@@ -431,10 +431,13 @@ export function taskView(rec, { state = taskState } = {}) {
 // deps (tests): cancel — lib/browser.js cancel
 export async function stopTask(rec, { cancel = null, settleMs = 3000 } = {}) {
   if (rec.result) return { ok: true, state: rec.result.state }
+  const was = rec.stopped
   rec.stopped = true
   const stop = cancel || ((u, id, o) => import('./browser.js').then((B) => B.cancel(u, id, o)))
   const ok = !!(await stop(rec.userId, rec.id, { why: L('사람이 화면에서 이 작업을 멈췄어요.', 'The person stopped this task from their screen.') }))
   console.log(`[agent-browser] stopped from the screen: ${rec.id} (${ok ? 'stopping' : 'not under way here'})`)
+  // (not stopped after all — not under way on this server: it keeps its handback)
+  if (!ok) rec.stopped = was
   if (ok && rec.run) await Promise.race([rec.run.catch(() => {}), sleep(settleMs)])
   // (the run's end is recorded right after it settles)
   if (ok) await sleep(0)

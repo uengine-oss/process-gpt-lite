@@ -6,7 +6,7 @@
 // turn decide what it may do, and payments, sending and deleting still wait for their approval on the card. A run nobody watches (a
 // scheduled run, a routine, no live turn) only reads, as before. A Process GPT chat room the person is in (the same agent service serves
 // Process GPT's own chat) gets a task with no chat in Lite: it only reads, posts nothing in Lite, and its screen follows it by its id
-// (routes/agentBrowser.js); another person's conversation or room, or one nobody knows, is refused.
+// (routes/agentBrowser.js); another person's conversation or room is refused; a conversation nobody knows goes on as before (read only in the person's own chat).
 import { z } from 'zod'
 import { L, langOf, withLang } from '../../lib/lang.js'
 import { browserSkills } from '../../lib/browserSkills.js'
