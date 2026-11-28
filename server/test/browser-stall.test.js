@@ -48,14 +48,15 @@ const llm = http.createServer((req, res) => {
   })
 })
 // ---- scripted judge: pages are fine; whether the page is busy is what busy.idle says ----
-const busy = { idle: 0.05 }
+const busy = { idle: 0.05, unseen: 0.02, asked: [] }
 const judgeServer = http.createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
   req.on('end', () => {
     const { options } = JSON.parse(raw)
     const keys = options.map((o) => o.key)
-    const probabilities = keys.includes('idle') ? { idle: busy.idle, busy: 1 - busy.idle } : Object.fromEntries(keys.map((k) => [k, k === 'ok' ? 0.96 : 0.01]))
+    if (keys.includes('idle')) busy.asked.push(keys)
+    const probabilities = keys.includes('idle') ? { idle: busy.idle, ...(keys.includes('unseen') ? { unseen: busy.unseen } : {}), busy: 1 - busy.idle - (keys.includes('unseen') ? busy.unseen : 0) } : Object.fromEntries(keys.map((k) => [k, k === 'ok' ? 0.96 : 0.01]))
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ probabilities, model: 'scripted' }))
   })
@@ -135,6 +136,36 @@ test('스스로 하는 일이 없는 페이지에서는 기다리지 않는다(�
   assert.ok(Date.now() - t0 < 10_000, `${Date.now() - t0}ms`)
   assert.match(told, /^refused: nothing on this page is working by itself/)
   assert.equal(r.stats.waits_refused, 1)
+})
+
+test('페이지가 쓰지 않을 말을 기다리면(다른 언어의 낱말) 기다리지 않고 이 페이지의 말로 다시 기다리라고 돌려준다(판정)', async () => {
+  // 2026-11-29 운영: 한국어 NotebookLM 에서 영어 「Relate」를 기다려 1분을 그냥 보냈다
+  busy.unseen = 0.9
+  let told = ''
+  const t0 = Date.now()
+  const r = await run('없는 말 기다림', [
+    ['wait_for_page', { minutes: 1, until_text: 'Relate' }],
+    (b) => { told = b.messages.filter((m) => m.role === 'tool').at(-1).content; return ['finish', { summary: '다시 기다릴게요.' }] },
+  ])
+  busy.unseen = 0.02
+  assert.ok(Date.now() - t0 < 10_000, `${Date.now() - t0}ms`)
+  assert.match(told, /^refused: the page is working by itself, but "Relate" is not something this page will show as written/)
+  assert.equal(r.stats.waits_reworded, 1)
+  assert.equal(r.stats.waits_refused, 0)
+  assert.ok(r.stats.wall_checks.some((c) => c.key === 'wait:unseen' && c.p === 0.9))
+})
+
+test('기다릴 말이 없는 기다림에는 「없는 말」 판정을 묻지 않는다', async () => {
+  busy.idle = 0.92
+  busy.asked.length = 0
+  const r = await run('말 없는 기다림', [
+    ['wait_for_page', { minutes: 2 }],
+    ['finish', { summary: '기다리지 않았어요.' }],
+  ])
+  busy.idle = 0.05
+  assert.equal(r.stats.waits_refused, 1)
+  assert.deepEqual(busy.asked, [['busy', 'idle']])
+  assert.ok(!r.stats.wall_checks.some((c) => c.key === 'wait:unseen'))
 })
 
 test('모델이 답하지 않으면: 카드에 「기다리는 중 · AI 모델의 답」 → 다시 시도로 그 걸음만 다시 묻고 끝까지 간다', async () => {

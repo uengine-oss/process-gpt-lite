@@ -318,7 +318,7 @@ const TOOLS = [
   ['login_failed', 'The site rejected the login you filled (wrong password / error after submitting). The server marks it rejected and asks the user for a corrected password', { reason: 'string' }],
   ['need_secret', 'A one-time value only the user has (SMS/e-mail verification code, OTP, 2FA). The server asks the user and types it into element i; you never see the value', { i: 'number', label: 'string' }],
   ['scroll', 'Scroll the page. To scroll a list or panel of its own (a map\'s result list, a frame), give i: an element inside it', { dy: 'number', i: 'number' }],
-  ['wait_for_page', 'Wait for slow work the page is doing by itself (something being generated, processed or uploaded) without using up your actions. Not for anything that comes only after you act (a list of suggestions after typing, results after pressing search): act instead. The page is checked every few seconds until until_text appears on it or gone_text is no longer on it, or the minutes run out. Files the page downloads meanwhile reach the person by themselves', { minutes: 'number', until_text: 'string', gone_text: 'string' }],
+  ['wait_for_page', 'Wait for slow work the page is doing by itself (something being generated, processed or uploaded) without using up your actions. Not for anything that comes only after you act (a list of suggestions after typing, results after pressing search): act instead. The page is checked every few seconds until until_text appears on it or gone_text is no longer on it, or the minutes run out. until_text and gone_text are words exactly as this page writes them, in the language the page is written in — copied from the page or from the skill for this site, never translated or guessed (a page in Korean never shows an English label). Without such words give neither, and the wait lasts the minutes given. Files the page downloads meanwhile reach the person by themselves', { minutes: 'number', until_text: 'string', gone_text: 'string' }],
   ['tell_user', 'Tell the person in the chat how a long task is going, in one or two sentences. Work goes on', { text: 'string' }],
   ['attach_file', 'Give one of this task\'s files (the person attached it, or you saved it with save_pdf) to the page: i is the file input or the control that opens the file picker', { i: 'number', name: 'string' }],
   ['pick_file', 'Find a file of this conversation to give to a site: what the AI made in this room, files posted in its chat, its linked folder, files teammates shared with the person. Say in want which file the work needs (kind and what it is about); the server picks the one that fits (asking the person on a card when several do) and makes it one of this task\'s files for attach_file. Use it before telling the person a file is missing — never ask them to attach a file to this task', { want: 'string' }],
@@ -1809,15 +1809,20 @@ const BUSY_OPTIONS = [
   { key: 'busy', label: 'Yes: the page is working on something by itself right now (being generated, processed, uploaded or loaded — a progress bar, a spinner, a "generating" or "in progress" message), so waiting makes sense' },
   { key: 'idle', label: 'No: nothing on the page is in progress; what the agent waits for would only come after it acts (types, picks a suggestion, presses a button, scrolls)' },
 ]
+// (with words to wait for: they may be words this page never writes — another language than the page's, a label of another site — so the
+// wait could only run out; 2026-11-29 production: NotebookLM in Korean, the agent waiting for an English 「Relate」)
+const UNSEEN_OPTION = { key: 'unseen', label: 'Yes, the page is working by itself, but the words the agent waits for would never appear on it as written: they are not in the language this page is written in, or not words this page would show' }
+// → 'idle' (nothing to wait for), 'unseen' (the page works, but the words waited for would never show on it as written) or '' (wait)
 async function pageIsIdle(s, task, { until, gone }) {
   const snap = await look(s)
-  if (snap.more?.unread) return false
+  if (snap.more?.unread) return ''
   const state = `${wallState(snap, task.goal)}\nThe agent waits until: ${until ? `"${until}" appears on the page` : gone ? `"${gone}" is no longer on the page` : 'the page changes'}`
   let r = null
-  try { r = await judge({ state: hide(task, state), question: BUSY_QUESTION, options: BUSY_OPTIONS }) } catch (e) { console.warn('[browser] busy check', e.message) }
-  const p = r?.probabilities?.idle || 0
+  try { r = await judge({ state: hide(task, state), question: BUSY_QUESTION, options: until ? [...BUSY_OPTIONS, UNSEEN_OPTION] : BUSY_OPTIONS }) } catch (e) { console.warn('[browser] busy check', e.message) }
+  const p = r?.probabilities?.idle || 0, unseen = until ? r?.probabilities?.unseen || 0 : 0
   task.stats.wall_checks.push({ host: hostOf(snap.url), key: 'wait:idle', p: Math.round(p * 100) / 100, ms: r?.ms ?? 0, via: r?.via || 'none' })
-  return p >= WALL_BAR
+  if (until) task.stats.wall_checks.push({ host: hostOf(snap.url), key: 'wait:unseen', p: Math.round(unseen * 100) / 100, ms: 0, via: r?.via || 'none' })
+  return p >= WALL_BAR ? 'idle' : unseen >= WALL_BAR ? 'unseen' : ''
 }
 
 // Waits for slow work on the page without the model's turns: checked every 2 s for the first half minute, then every
@@ -1841,7 +1846,12 @@ async function waitForPage(s, task, a) {
       if (text !== null && until && text.includes(until)) return `done: "${until}" is on the page now`
       if (text !== null && gone && !text.includes(gone)) return `done: "${gone}" is no longer on the page`
       // not there at once: a wait of more than a few seconds is first checked against the page itself
-      if (n === 0 && minutes >= 0.5 && await pageIsIdle(s, task, { until, gone })) {
+      const idle = n === 0 && minutes >= 0.5 ? await pageIsIdle(s, task, { until, gone }) : ''
+      if (idle === 'unseen') {
+        task.stats.waits_reworded = (task.stats.waits_reworded || 0) + 1
+        return `refused: the page is working by itself, but "${until}" is not something this page will show as written (checked) — it may be in another language than the page. Wait again with until_text in this page's own words (from the page or the site's skill), with gone_text set to words on the page now that will go, or with neither`
+      }
+      if (idle === 'idle') {
         task.stats.waits_refused++
         return `refused: nothing on this page is working by itself (checked), so ${until ? `"${until}"` : 'the change'} will not come by waiting. Act on the page instead — pick from what is shown, type, press or scroll — or finish with what you have.`
       }
