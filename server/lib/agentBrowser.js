@@ -29,6 +29,7 @@ import * as TP from './turnPlan.js'
 import { callingTurn } from './mailOut.js'
 import { runBrowserTask, taskState, relay, looseCard } from './browser.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
+import * as BF from './browserFiles.js'
 import { mainThread, setThreadStatus } from './store.js'
 import { scopePattern } from './projectTopics.js'
 import { L } from './lang.js'
@@ -150,11 +151,11 @@ export const unattendedLogins = () => process.env.PRO_BROWSER_TOOL_LOGINS === 'u
 export const browserLabel = (sk) => `${L('브라우저', 'Browser')}${sk ? ` · ${sk.label || sk.name}` : ''}`
 
 // Starts a browser task for the agent. user: {id, email, name} (the JWT's); conv: X-Conversation-Id; jwt: the token the call came with
-// (a handback's session when a fresh one cannot be had; dropped once the task is over). → the record (rec.id is the task's card id) — or
-// throws (refused, bad skill, too many under way).
+// (a handback's session when a fresh one cannot be had; dropped once the task is over). files: names of this conversation's files the
+// site work needs (browser_task files). → the record (rec.id is the task's card id) — or throws (refused, bad skill, too many under way).
 // deps (tests): run — lib/browser.js runBrowserTask; live — resolveCaller's
-// deps (tests): sitesOf — namedSites; cancel — lib/browser.js cancel (stopTasksOf); room — resolveCaller's (classicRoom)
-export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '' }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room } = {}) {
+// deps (tests): sitesOf — namedSites; cancel — lib/browser.js cancel (stopTasksOf); room — resolveCaller's (classicRoom); filesOf — lib/browserFiles.js namedFiles
+export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles } = {}) {
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) {
     throw Object.assign(new Error(`no browser skill named "${skill}" — use one of: ${browserSkills().map((s) => s.name).join(', ') || '(none)'}, or leave skill out`), { status: 400 })
@@ -187,11 +188,25 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   if (turn?.stopped) { uncount(); throw Object.assign(new Error(L('에이전트의 답이 멈춰서 브라우저 작업을 시작하지 않았어요.', "The agent's answer was stopped, so the browser task was not started.")), { status: 409 }) }
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
   const acting = !!turn && sites.length > 0
+  // the files the agent names, found in this conversation by name (and among what this turn wrote so far: their cards go up after the
+  // answer) — only for a task the person is there for (as pick_file: a run that only reads gets none). Each is the agent's, never one the
+  // person attached: it goes to a site only as the upload gate says (lib/browser.js uploadAllowed — their own words name the file and the
+  // site, or they approve it on a card). A lookup that fails starts nothing: the same call again is the way on, not a task without them
+  let named = { found: [], missing: [], ambiguous: [], dropped: [] }
+  if (Array.isArray(files) && files.length) {
+    try { named = await filesOf({ id: user.id }, acting ? who.threadId : null, files, { turn }) } catch (e) {
+      uncount()
+      console.warn('[agent-browser] files lookup', String(e.message || e).slice(0, 80))
+      throw Object.assign(new Error(L('이 대화의 파일을 지금 찾지 못해 브라우저 작업을 시작하지 않았어요. 잠시 뒤 같은 호출을 다시 하세요.',
+        "This conversation's files could not be looked up just now, so the browser task was not started. Make the same call again in a moment.")), { status: 503, retry: true })
+    }
+  }
+  const given = named.found.map((c) => ({ ...BF.asTaskFile(c), origin: 'agent' }))
   const args = acting
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // what reaches outside their workspace waits for their approval (lib/browser.js effect gate); other sites wait for their card
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: [said],
-      queue: { asked: said, default: 'after' }, background, sites }
+      queue: { asked: said, default: 'after' }, background, sites, ...(given.length ? { files: given } : {}) }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
     // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one
     : { userId: user.id, threadId: who.threadId, goal: `${goal}${READ_ONLY()}`, startUrl, ...(sk ? { skill: sk.name } : {}), unattended: true, noVault: classic || !unattendedLogins(),
@@ -211,6 +226,9 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     keep(rec)
     uncount()
   }
+  // what came of the files the agent named (givenShape — on the call's first answer)
+  rec.given = { files: given.map((f) => f.name), missing: named.missing || [], ambiguous: named.ambiguous || [], dropped: named.dropped || [], readOnly: !acting }
+  if (files?.length) console.log(`[agent-browser] ${rec.id}: files given ${given.length} · not found ${rec.given.missing.length} · ambiguous ${rec.given.ambiguous.length} · dropped ${rec.given.dropped.length}${acting ? '' : ' (read only)'}`)
   settled.then((r) => ended(rec, r))
   // (stopped while its card went up: the task stops at once — 멈추기 found no record of it then)
   if (turn?.stopped && !rec.result) stopTasksOf(turn, cancel ? { cancel } : {})
@@ -339,6 +357,26 @@ export function resultShape(rec) {
 }
 // the agent has the result (the call that returned it was answered — mcp/connectors/browser.js): no handback for it
 export function markDelivered(rec, out) { if (isFinal(out)) rec.delivered = true }
+// what came of the files the agent named (browser_task files), on the call that started the task: the names the task has, the ones not
+// found, the ones that fit more than one file, and the ones not given (a task that only reads, past the ten a task takes). A name it did
+// not get is never a reason for a second task: this one is already running and finds a file it needs itself (pick_file)
+const GIVEN_NOTE = {
+  missing: () => 'No file of this conversation has the names in files_not_found (looked at the files posted in the chat, what the AI made in this room — this turn\'s too —, the room\'s linked folder and files teammates shared).',
+  ambiguous: () => 'Each name in files_ambiguous fits more than one file of this conversation (each listed with where it is from, its size and path), so none of them was given.',
+  going: () => 'The task is already running: do not start another browser task for these files. It finds a file it needs among this conversation\'s files itself (pick_file), asking the person on its card when more than one fits.',
+  readOnly: () => 'This task only reads (see note), so it was given no files.',
+  dropped: () => `A task takes at most ${BF.MAX_NAMED} files: the rest were left out.`,
+}
+export function givenShape(rec) {
+  const g = rec?.given
+  if (!g) return {}
+  const notFound = g.readOnly ? [] : g.missing || [], ambiguous = g.readOnly ? [] : g.ambiguous || []
+  const notGiven = [...(g.readOnly ? g.missing || [] : []), ...(g.dropped || [])]
+  const notes = [notFound.length && GIVEN_NOTE.missing(), ambiguous.length && GIVEN_NOTE.ambiguous(), (notFound.length || ambiguous.length) && GIVEN_NOTE.going(),
+    g.readOnly && g.missing?.length && GIVEN_NOTE.readOnly(), g.dropped?.length && GIVEN_NOTE.dropped()].filter(Boolean)
+  return { ...(g.files.length ? { files_given: g.files } : {}), ...(notFound.length ? { files_not_found: notFound } : {}), ...(ambiguous.length ? { files_ambiguous: ambiguous } : {}),
+    ...(notGiven.length ? { files_not_given: notGiven } : {}), ...(notes.length ? { files_given_note: notes.join(' ') } : {}) }
+}
 
 // Follows a task for at most ms: back at once when it is over, or when it starts asking the person something the agent has not been
 // told of yet (its question's seq); else when the time is up, with how it stands. Meanwhile the plan card's live line follows the task.

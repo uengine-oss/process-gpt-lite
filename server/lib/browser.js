@@ -861,6 +861,11 @@ function newStats(extra = {}) {
     stalls: 0, retries: 0, model_retries: 0, step_timeouts: 0, waits_refused: 0, ...extra }
 }
 
+// Where a file of the task came from, beside its name in the agent's first message (how it may go to a site follows from it: uploadAllowed)
+const FILE_ORIGIN = { attached: 'attached by the person', agent: 'given by the assistant that started this task', picked: 'found in this conversation', made: 'saved by this task' }
+const FILE_FROM = { artifact: 'made by the AI in this room', chat: 'posted in the chat', folder: "in the room's folder", share: 'shared by a teammate', mail: 'a mail attachment' }
+const fileOrigin = (f) => `${f.name} — ${[FILE_ORIGIN[f.origin || 'attached'] || f.origin, FILE_FROM[f.from]].filter(Boolean).join(', ')}`
+
 // The agent's first message: the goal, its steps and the rules every browser task keeps.
 function agentPrompt({ goal, steps = [], files = [] }) {
   return `You operate a Chromium browser for the user. Goal: ${goal}
@@ -872,7 +877,7 @@ Before submitting a payment, sending a message or deleting anything, call approv
 Do only what the goal asks. ${asksToBuy(goal) ? 'Buy or order only what the goal names, and only after approve.' : 'The goal does not ask to buy anything: never click reorder, buy, add-to-cart, checkout, pay, subscribe or booking controls — the server refuses them.'}
 When an action completes a plan step, give that step's number as done on the action itself; use step_done only for a step that needs no action of its own. Use note to record every fact you will need in the final answer before navigating away. Finish with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for (one or two sentences) and contains all collected facts.
 Never claim a step you did not do with a tool: the summary the user sees lists only the actions you actually performed.
-${files.length ? `Files of this task (give them to a site with attach_file): ${files.map((f) => f.name).join(', ')}.\n` : ''}Other files of this conversation (what the AI made in this room, files posted in its chat, its linked folder, files teammates shared) are found with pick_file. Never ask the person to attach a file to this task.`.trimEnd()
+${files.length ? `Files of this task (give them to a site with attach_file): ${files.map((f) => f.name).join(', ')}.\nWhere they came from: ${files.map(fileOrigin).join('; ')}.\n` : ''}Other files of this conversation (what the AI made in this room, files posted in its chat, its linked folder, files teammates shared) are found with pick_file. Never ask the person to attach a file to this task.`.trimEnd()
 }
 // the first answer without a single browser action is sent back once: do the steps first
 const NUDGE = 'You have not performed any browser action yet (no goto/click/type/fill_secret/note). Do the plan steps with the tools now. Call finish only after you have actually done them; if the page already shows what the goal asks, record it with note first.'
@@ -2150,7 +2155,10 @@ async function doAct(s, task, name, a) {
       // only this task's own files — what the person attached to it, or one pick_file or save_pdf gave it (never a file by name from
       // elsewhere: 2026-11-25 review, a page could have made the agent upload any of the person's files)
       const list = task.files || []
-      const f = list.find((x) => x.name === a.name) || (!a.name && list.length === 1 ? list[0] : null)
+      const same = a.name ? list.filter((x) => BF.sameName(x.name, a.name)) : list.length === 1 ? list : []
+      // (two files of this task with that name cannot be told apart by it: neither goes)
+      if (same.length > 1) return `error: this task has ${same.length} files named '${a.name}' (${same.map((x) => aboutFile(x, { en: true }) || 'a file').join('; ')}) — they cannot be told apart by name, so none was uploaded. Tell the person with need_user which files there are and that you could not tell which one the site needs`
+      const f = same[0]
       if (!f) return `error: ${list.length ? `no file named '${a.name || ''}' among this task's files (${list.map((x) => x.name).join(', ')})` : 'this task has no file yet'} — call pick_file with what file the work needs; never ask the person to attach a file to this task`
       const signal = task.signal
       // a file the person did not attach to this task goes to a site only where they said so — in their own words, or on a card
@@ -2314,7 +2322,7 @@ async function pickFile(s, task, want = '') {
     chosen = offer.find((c) => String(answer).includes(`chose: ${c.name}.`)) || null
     if (!chosen) return `none: the person did not pick a file (${String(answer).slice(0, 200)})`
     confirmed = !!host
-    if (confirmed) task.uploadOk.add(uploadKey(chosen.name, host))
+    if (confirmed) task.uploadOk.add(uploadKey(chosen.id, host))
   }
   task.files = [...(task.files || []), { ...BF.asTaskFile(chosen), origin: 'picked' }]
   return `picked "${chosen.name}" (${chosen.kind || 'file'}${chosen.size ? `, ${Math.max(1, Math.round(chosen.size / 1024))} KB` : ''}, ${BF.fromText(chosen.from)}) — one of this task's files now: give it with attach_file name "${chosen.name}"`
@@ -2322,7 +2330,13 @@ async function pickFile(s, task, want = '') {
 
 // ---- uploads of files the person did not attach (2026-11-25 review: a page could make the agent upload the conversation's,
 // a folder's or a share's files, or a printed signed-in page, anywhere) ----
-const uploadKey = (name, host) => `${name}\n${host}`
+// (allowed by the file itself — where its bytes are — never by its name: another file with the same name is asked about again)
+export const fileId = (f) => f?.cid || f?.private?.key || f?.key || (f?.folder?.slug ? `folder:${f.folder.slug}:${f.folder.path}` : '') || (f?.share ? `share:${f.share}` : '')
+  || f?.path || f?.url || `name:${f?.name}`
+export const uploadKey = (id, host) => `${id}\n${host}`
+// what the person reads about a file beside its name (an approval card, the agent's error): where it came from and its size
+const aboutFile = (f, { en = false } = {}) => [f.from ? (en ? FILE_FROM[f.from] || f.from : BF.fromText(f.from))
+  : f.origin === 'made' ? (en ? 'printed by this task' : L('이 작업이 인쇄한 파일', 'printed by this task')) : '', BF.sizeText(f.size)].filter(Boolean).join(' · ')
 const UPLOAD_QUESTION = () => L('사용자의 말은 이 파일을 이 사이트에 올리라는 뜻을 담고 있나?', "Do the person's words ask for this file to be put on this site?")
 const UPLOAD_OPTIONS = () => [
   { key: 'named', label: L('예. 사용자가 이 파일(또는 이런 파일)과 이 사이트(서비스)를 모두 말했다', 'Yes: the person named both this file (or a file like it) and this site (service)') },
@@ -2331,10 +2345,10 @@ const UPLOAD_OPTIONS = () => [
 // → { yes, why }. The task's own attachments go anywhere the task goes (the person gave them for it). Any other file goes to a site
 // only when the person's own words (the message that asked for the task, what they said to it since) named both the file and that site
 // — read by the judge, never by matching words — or when they approve it on a card that names both. Once per file and site.
-async function uploadAllowed(s, task, f, signal) {
+export async function uploadAllowed(s, task, f, signal) {
   if (!f.origin || f.origin === 'attached') return { yes: true }
   const host = hostOf(s.driver?.url?.() || '')
-  const key = uploadKey(f.name, host)
+  const key = uploadKey(fileId(f), host)
   if (task.uploadOk.has(key)) return { yes: true }
   if (task.unattended || !host) return { yes: false, why: 'this file was not attached to this task and nobody is here to allow uploading it; do not upload it' }
   const said = [task.asked, ...(task.heard || [])].map((x) => String(x || '').trim()).filter(Boolean)
@@ -2350,7 +2364,8 @@ async function uploadAllowed(s, task, f, signal) {
   const answer = await waitForUser(s, task, { need: 'approve', site: host,
     reason: L(`「${f.name}」은(는) 이 작업에 첨부한 파일이 아니라서, ${host}에 올리기 전에 물어봐요. 카드에서 「승인」을 누르면 올리고, 「취소」를 누르면 올리지 않아요.`,
       `"${f.name}" was not attached to this task, so I ask before uploading it to ${host}. Press "Approve" on the card to upload it, or "Cancel" not to.`),
-    message: ['choice', { site: host, approval: true, upload: true, question: L(`「${f.name}」을(를) ${nameOn(task, host)}(${host})에 올릴까요?`, `Upload "${f.name}" to ${nameOn(task, host)} (${host})?`), options: L(['승인', '취소'], ['Approve', 'Cancel']), refusal: L('취소', 'Cancel') }] })
+    // (the card says which file it is — where it came from and its size — not only its name)
+    message: ['choice', { site: host, approval: true, upload: true, question: `${L(`「${f.name}」을(를) ${nameOn(task, host)}(${host})에 올릴까요?`, `Upload "${f.name}" to ${nameOn(task, host)} (${host})?`)}${aboutFile(f) ? ` (${aboutFile(f)})` : ''}`, options: L(['승인', '취소'], ['Approve', 'Cancel']), refusal: L('취소', 'Cancel') }] })
   if (/chose: (승인|Approve)\./.test(String(answer))) { task.uploadOk.add(key); return { yes: true } }
   return { yes: false, why: `the person did not allow uploading "${f.name}" to ${host}; do not upload it, say so when you finish` }
 }
@@ -2366,13 +2381,19 @@ export async function pagePdf(d, task, name, { keep = (key, buf) => P.put(key, b
   if (typeof d?.pdf !== 'function') return "error: this browser (the one on the person's PC) cannot save a page as PDF; use another way, or ask the person"
   const data = await d.pdf()
   if (!data?.length) return 'error: the page could not be printed as PDF within the time; look at the page again'
-  const title = String(name || (await d.title?.().catch(() => '')) || 'page').replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'page'
-  const fileName = `${title}.pdf`
+  const title = String(name || (await d.title?.().catch(() => '')) || 'page').normalize('NFC').replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'page'
+  // (a file of this task with that name that it did not print — the person's, the agent's, one pick_file found — is never replaced: the
+  // print gets a name of its own. One it printed before is replaced, and what was allowed for that one is not allowed for this one)
+  const taken = (n) => (task.files || []).some((f) => f.origin !== 'made' && BF.sameName(f.name, n))
+  let fileName = `${title}.pdf`
+  for (let i = 2; taken(fileName) && i < 100; i++) fileName = `${title} (${i}).pdf`
   const key = pdfKey(task.userId)
   const buf = Buffer.from(data)
   await bounded(keep(key, buf), 30000, { label: 'store' })
   await post(task.userId, task.threadId, 'agent', 'file', { name: fileName, private: { key }, ext: 'pdf', size: buf.length, type: 'application/pdf', taskId: task.id })
-  task.files = [...(task.files || []).filter((f) => f.name !== fileName), { name: fileName, private: { key }, size: buf.length, type: 'application/pdf', origin: 'made', cid: `made:${key}` }]
+  const replaced = (task.files || []).filter((f) => BF.sameName(f.name, fileName))
+  for (const f of replaced) for (const k of [...(task.uploadOk || [])]) if (k.startsWith(`${fileId(f)}\n`)) task.uploadOk.delete(k)
+  task.files = [...(task.files || []).filter((f) => !replaced.includes(f)), { name: fileName, private: { key }, size: buf.length, type: 'application/pdf', origin: 'made', cid: `made:${key}` }]
   return `saved ${fileName} (${Math.max(1, Math.round(buf.length / 1024))} KB) — one of this task's files now: give it to a site with attach_file name "${fileName}" (the person is asked first unless they said where it goes)`
 }
 
@@ -2389,7 +2410,7 @@ export async function insideWorkspace(there, root) {
   const st = await fs.promises.lstat(real).catch(() => null)
   return st?.isFile() ? real : null
 }
-async function localCopy(f, userId = null) {
+export async function localCopy(f, userId = null) {
   // (a file of this conversation the AI made: its place in the agent's workspace — inside it, never outside, not through a link)
   const inWorkspace = ownUploadPath(f.path) || (['artifact', 'chat'].includes(f.from) && typeof f.path === 'string' && f.path.startsWith('/workspace/') && !f.path.split('/').includes('..'))
   const root = inWorkspace && await workspaceHostPath('/workspace').catch(() => null)
@@ -2414,7 +2435,20 @@ async function localCopy(f, userId = null) {
   }
   const pub = `${config.supabaseUrl}/storage/v1/object/public/files/`
   const key = f.key || (String(f.url || '').startsWith(pub) ? decodeURIComponent(f.url.slice(pub.length)) : '')
-  if (!key) throw new Error('the attached file has no stored copy to give the page')
+  if (!key) {
+    // (a file of this conversation in the agent's workspace on other machines — its pods: the room's copy deepagents keeps in storage, as
+    // opening its card reads it (lib/fileCards.js), else the copy the agent's own stream named for it this turn)
+    const kept = inWorkspace && !root ? await import('./roomStore.js').then((R) => R.fetchRoomFile(f.path)).catch(() => null) : null
+    const got = kept?.buf || (f.origin === 'agent' && f.stream ? await streamCopy(f.stream) : null)
+    // (a file the agent's turn wrote on its own machines is stored only when that turn ends — lib/roomStore.js — so it cannot be had yet)
+    if (!got) throw new Error(String(f.cid || '').startsWith('turn:') && inWorkspace && !root
+      ? "the file is still only in the agent's workspace on another machine: it is stored when the agent's turn ends, so it cannot be given to the page yet"
+      : 'the attached file has no stored copy to give the page')
+    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pro-attach-'))
+    const file = path.join(dir, path.basename(String(f.name || 'file')) || 'file')
+    await fs.promises.writeFile(file, got, { mode: 0o600 })
+    return { file, done: () => fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}) }
+  }
   const { data, error } = await admin.storage.from('files').download(key)
   if (error) throw new Error(`could not read the attached file (${error.message})`)
   buf = Buffer.from(await data.arrayBuffer())
@@ -2422,6 +2456,22 @@ async function localCopy(f, userId = null) {
   const file = path.join(dir, path.basename(String(f.name || 'file')) || 'file')
   await fs.promises.writeFile(file, buf, { mode: 0o600 })
   return { file, done: () => fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}) }
+}
+
+// the copy of a file the agent's stream named for its turn (a signed address of the agent service's storage) — at most 50 MB, and only
+// from this company's own storage (the address comes from the agent's stream: never any other host)
+export function storageAddress(url, base = config.supabaseUrl) {
+  try {
+    const u = new URL(url), b = new URL(base)
+    return u.origin === b.origin && !u.username && !u.password && u.pathname.startsWith(`${b.pathname.replace(/\/$/, '')}/storage/v1/object/`)
+  } catch { return false }
+}
+async function streamCopy(url) {
+  if (!storageAddress(url)) return null
+  const r = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) }).catch(() => null)
+  if (!r?.ok || Number(r.headers.get('content-length')) > 50 * 1024 * 1024) { await r?.body?.cancel().catch(() => {}); return null }
+  const buf = Buffer.from(await r.arrayBuffer())
+  return buf.length <= 50 * 1024 * 1024 ? buf : null
 }
 
 // Fill a vault value into the page: the element remembers it (so the page guard does not "capture" it back) and is masked

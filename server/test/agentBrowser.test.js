@@ -14,6 +14,9 @@
 //   · 이어 하기(handback): 에이전트 턴이 끝난 뒤 끝난 작업을 한 번만 — 메시지에는 작업 id 와 상태만(사이트의 글 없음), 사람이 그 턴의
 //     메시지 뒤에 무엇이든 썼으면 · 멈춘 턴 · 이미 받은 결과면 아님
 //   · 도구 설명은 이 서버의 브라우저 스킬을 데이터로 싣는다
+//   · 에이전트가 browser_task 의 files 로 준 이름은 이 대화의 파일에서 찾아 「에이전트가 준 파일」(origin agent)로 — 사람이 붙인 파일로 보지
+//     않는다(올리기 판정을 거친다). 같은 턴에 쓴 파일(카드가 아직 없음)도 찾는다. 못 찾은 이름 · 여럿에 맞는 이름은 결과에 — 다른 작업을
+//     시작하지 말라고, 찾아보지 못했으면(DB) 작업을 시작하지 않고 다시 부르라고. 읽기만 하는 작업에는 파일이 없다, 열 개까지
 // 데이터베이스가 없으면 DB 시험은 건너뜀. 시험 사용자는 무작위 id(로그인 계정 아님), 끝나면 지움.
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -765,4 +768,81 @@ test('작업 카드가 서는 사이에 멈춘 턴: 그 작업은 바로 멈춘�
   await assert.rejects(AB.startTask({ user: { id: A }, conv: `conv-race2-${A}`, goal: 'x' }, { run: () => { started++; return new Promise(() => {}) }, sitesOf: async () => { t2.stopped = true; return [] } }), (e) => e.status === 409)
   assert.equal(started, 0)
   AB._tasks.delete(rec.id)
+})
+
+test('에이전트가 files 로 준 이름: 이 대화의 파일에서 찾아 origin agent 로(사람이 붙인 파일이 아니다) — 못 찾은 이름은 결과에, 읽기만 하는 작업에는 파일이 없다', { skip: !up }, async () => {
+  const { keptFiles } = await import('../lib/browser.js')
+  const conv = `conv-files-${A}`
+  const room = await thread(A, 'project', conv)
+  const NAME = 'Neo4j가 10주 만에 구현한 AI 에이전트용 임베디드 그래프.pdf'
+  await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2)`, [room, { name: NAME, path: '/workspace/.bpmn/ab-u/neo4j.pdf', size: 2048 }])
+  const t = liveTurn(A, room, conv)
+  TP.begin({ turn: t, userId: A, threadId: room, msgId: null, text: t.said, plan: false })
+  const runs = []
+  const run = (args) => { const id = crypto.randomUUID(); runs.push(args); args.onCard(id); return Promise.resolve({ state: 'done', summary: '', notes: [], taskId: id }) }
+  const rec = await AB.startTask({ user: { id: A }, conv, goal: '노트북에 그 글의 PDF 넣기', files: ['/workspace/.bpmn/ab-u/neo4j.pdf', NAME, '없는 파일.pdf'] }, { run, sitesOf: async () => ['notebooklm.google.com'] })
+  assert.equal(rec.attended, true)
+  const f = runs[0].files
+  assert.deepEqual(f.map((x) => [x.name, x.origin, x.from, x.path]), [[NAME, 'agent', 'artifact', '/workspace/.bpmn/ab-u/neo4j.pdf']], '경로 · 이름 둘 다 같은 파일 — 한 번')
+  // never as attached: as kept on the task's card (a task that goes on from it, 다시 시도) it is still the agent's
+  assert.ok(f.every((x) => x.origin === 'agent'))
+  assert.equal(keptFiles(f)[0].origin, 'agent')
+  const shape = AB.givenShape(rec)
+  assert.deepEqual({ ...shape, files_given_note: undefined }, { files_given: [NAME], files_not_found: ['없는 파일.pdf'], files_given_note: undefined })
+  // (not a reason for a second task: this one is running and finds a file itself)
+  assert.match(shape.files_given_note, /^No file of this conversation has the names in files_not_found .*The task is already running: do not start another browser task for these files\. It finds a file it needs among this conversation's files itself \(pick_file\)/)
+  // nothing named, nothing said about files
+  const none = await AB.startTask({ user: { id: A }, conv, goal: '노트북 목록 보기' }, { run, sitesOf: async () => ['notebooklm.google.com'] })
+  assert.equal(runs[1].files, undefined)
+  assert.deepEqual(AB.givenShape(none), {})
+  // the turn is over: nobody is there — the task only reads and is given no files (as pick_file: no file for a run nobody watches)
+  TP.end(t); t.finish()
+  let looked = 0
+  const ro = await AB.startTask({ user: { id: A }, conv, goal: '읽기', files: [NAME] }, { run, sitesOf: async () => ['notebooklm.google.com'],
+    filesOf: (u, threadId, names) => { if (threadId) looked++; return import('../lib/browserFiles.js').then((BF) => BF.namedFiles(u, threadId, names)) } })
+  assert.equal(runs[2].unattended, true)
+  assert.equal(runs[2].files, undefined)
+  assert.equal(looked, 0, '방의 파일을 찾아보지도 않는다')
+  assert.deepEqual(AB.givenShape(ro), { files_not_given: [NAME], files_given_note: 'This task only reads (see note), so it was given no files.' })
+  // the tool says what files is for
+  assert.match(B.TASK_DESCRIPTION(), /Pass in files the names of the files of this conversation the site work needs — files you made .* or files the person posted — e\.g\. a PDF you made of a page the site cannot import/)
+  assert.ok(B.browserConnector.tools.find((x) => x.name === 'browser_task').input().files.isOptional())
+})
+
+test('같은 턴에 쓴 파일(카드는 답 뒤에) · 여럿에 맞는 이름 · 찾아보지 못한 호출 · 열 개 한도', { skip: !up }, async () => {
+  const conv = `conv-files2-${A}`
+  const room = await thread(A, 'project', conv)
+  const t = liveTurn(A, room, conv)
+  TP.begin({ turn: t, userId: A, threadId: room, msgId: null, text: t.said, plan: false })
+  // what this turn wrote so far (lib/agent.js: turn.made) — no card in the room yet
+  t.made = [{ name: '같은 턴의 글.pdf', path: '/workspace/.bpmn/ab-u2/same-turn.pdf', ext: 'pdf' }]
+  for (const p of ['/workspace/.bpmn/ab-u2/a/보고서.pdf', '/workspace/.bpmn/ab-u2/b/보고서.pdf']) await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2)`, [room, { name: '보고서.pdf', path: p, size: 1000 }])
+  const runs = []
+  const run = (args) => { const id = crypto.randomUUID(); runs.push(args); args.onCard(id); return Promise.resolve({ state: 'done', summary: '', notes: [], taskId: id }) }
+  const rec = await AB.startTask({ user: { id: A }, conv, goal: '노트북에 넣기', files: ['같은 턴의 글.pdf', '보고서.pdf'] }, { run, sitesOf: async () => ['notebooklm.google.com'] })
+  assert.deepEqual(runs[0].files.map((x) => [x.name, x.origin, x.cid, x.path]), [['같은 턴의 글.pdf', 'agent', 'turn:/workspace/.bpmn/ab-u2/same-turn.pdf', '/workspace/.bpmn/ab-u2/same-turn.pdf']])
+  const shape = AB.givenShape(rec)
+  assert.deepEqual(shape.files_given, ['같은 턴의 글.pdf'])
+  assert.deepEqual(shape.files_ambiguous, [{ name: '보고서.pdf', options: [
+    { name: '보고서.pdf', from: 'made by the AI in this room', size: 1000, path: '/workspace/.bpmn/ab-u2/b/보고서.pdf' },
+    { name: '보고서.pdf', from: 'made by the AI in this room', size: 1000, path: '/workspace/.bpmn/ab-u2/a/보고서.pdf' }] }])
+  assert.match(shape.files_given_note, /fits more than one file .* so none of them was given\. The task is already running: do not start another browser task/)
+  // the lookup fails (the database): nothing starts, and the agent hears to make the same call again — not that the files are not there
+  const n = runs.length
+  await assert.rejects(AB.startTask({ user: { id: A }, conv, goal: '노트북에 넣기', files: ['같은 턴의 글.pdf'] }, { run, sitesOf: async () => ['notebooklm.google.com'], filesOf: async () => { throw new Error('connect ECONNREFUSED') } }),
+    (e) => e.status === 503 && e.retry === true && /다시 하세요|again in a moment/.test(e.message))
+  assert.equal(runs.length, n, '작업은 시작하지 않았다')
+  // (nor is it counted as under way: the next call starts)
+  await AB.startTask({ user: { id: A }, conv, goal: '노트북 보기' }, { run, sitesOf: async () => ['notebooklm.google.com'] })
+  assert.equal(runs.length, n + 1)
+  // at most ten names: the tool refuses more, and a longer list given here is cut with the rest said so
+  const input = B.browserConnector.tools.find((x) => x.name === 'browser_task').input().files
+  assert.equal(input.safeParse(Array.from({ length: 10 }, (_, i) => `f${i}`)).success, true)
+  assert.equal(input.safeParse(Array.from({ length: 11 }, (_, i) => `f${i}`)).success, false)
+  const many = await AB.startTask({ user: { id: A }, conv, goal: '노트북에 넣기', files: Array.from({ length: 12 }, (_, i) => `없음 ${i}.pdf`) }, { run, sitesOf: async () => ['notebooklm.google.com'] })
+  const ms = AB.givenShape(many)
+  assert.equal(ms.files_not_found.length, 10)
+  assert.deepEqual(ms.files_not_given, ['없음 10.pdf', '없음 11.pdf'])
+  assert.match(ms.files_given_note, /A task takes at most 10 files: the rest were left out\./)
+  TP.end(t); t.finish()
 })

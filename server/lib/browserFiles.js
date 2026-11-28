@@ -19,24 +19,33 @@ export const FILE_MAYBE = 0.2 // files the judge gives at least this are offered
 export const MAX_CANDIDATES = 30
 const cap = (t, n = 120) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n)
 export const kindOf = (name) => { const m = /\.([a-z0-9]{1,8})$/i.exec(String(name || '')); return m ? m[1].toLowerCase() : '' }
-const sizeText = (n) => (!n ? '' : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
-const FROM = { artifact: ['이 방에서 AI 가 만든 파일', 'made by the AI in this room'], chat: ['채팅에 올린 파일', 'posted in the chat'], folder: ['연결된 폴더의 파일', "in the room's folder"], share: ['동료가 공유한 파일', 'shared by a teammate'] }
+export const sizeText = (n) => (!n ? '' : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+const FROM = { artifact: ['이 방에서 AI 가 만든 파일', 'made by the AI in this room'], chat: ['채팅에 올린 파일', 'posted in the chat'], folder: ['연결된 폴더의 파일', "in the room's folder"], share: ['동료가 공유한 파일', 'shared by a teammate'],
+  mail: ['메일 첨부 파일', 'a mail attachment'] }
 export const fromText = (from) => L(FROM[from]?.[0] || from, FROM[from]?.[1] || from)
+// (names compared as the same text however their Hangul is composed)
+const nfc = (s) => String(s ?? '').normalize('NFC')
+export const sameName = (a, b) => !!a && !!b && nfc(a) === nfc(b)
+// where a candidate's bytes are: the same file shown on two cards is one file, two files with one name are two
+const placeOf = (c) => c.src?.slug ? `folder:${c.src.slug}:${c.src.path}` : c.src?.share ? `share:${c.src.share}`
+  : c.src?.private || c.src?.key || c.src?.path || c.src?.url ? `at:${c.src.private || c.src.key || c.src.path || c.src.url}` : c.id
 
 // → [{ id, name, kind, size, from, src }] newest first, one per name and place. deps: the folder and share helpers (tests)
-export async function fileCandidates(user, threadId, { deps = {} } = {}) {
+// all: every file of the conversation, kept apart by where its bytes are, with no cap — a lookup by name (namedFiles), not a choice
+export async function fileCandidates(user, threadId, { deps = {}, all = false } = {}) {
   const out = []
   const seen = new Set()
-  const add = (c) => { const k = `${c.from}:${c.name}`; if (seen.has(k) || out.length >= MAX_CANDIDATES) return; seen.add(k); out.push({ ...c, kind: kindOf(c.name) }) }
+  const add = (c) => { const k = all ? placeOf(c) : `${c.from}:${c.name}`; if (seen.has(k) || (!all && out.length >= MAX_CANDIDATES)) return; seen.add(k); out.push({ ...c, kind: kindOf(c.name) }) }
   // the room's file cards — only in the person's own room
   const cards = await q(`select m.id, m.role, m.content from pro_messages m join pro_threads t on t.id=m.thread_id
-    where m.thread_id=$1 and t.user_id=$2 and m.kind='file' order by m.created_at desc limit 80`, [threadId, user.id])
+    where m.thread_id=$1 and t.user_id=$2 and m.kind='file' order by m.created_at desc limit ${all ? 2000 : 80}`, [threadId, user.id])
   for (const m of cards) {
     const c = m.content || {}
     const name = String(c.name || path.posix.basename(String(c.path || c.url || ''))).trim()
     if (!name) continue
     // (a private card — a mail's attachment, a page a task printed — by its private key: read from the private bucket, never an address)
-    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}) } })
+    // (an edited copy of a mail's attachment is the person's mail, not something the AI made — lib/mailAttachments.js)
+    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt ? 'mail' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}) } })
   }
   // the folder the room works in (its main), as a member
   const folders = deps.folders || await import('./folders/service.js')
@@ -44,15 +53,57 @@ export async function fileCandidates(user, threadId, { deps = {} } = {}) {
   if (link?.slug) {
     try {
       const { folder } = await folders.access(link.slug, user, 'viewer')
-      for (const f of (await folders.tree(folder, 'main')).filter((x) => x.kind !== 'tree' && x.kind !== 'dir').slice(0, 60)) {
+      for (const f of (await folders.tree(folder, 'main')).filter((x) => x.kind !== 'tree' && x.kind !== 'dir').slice(0, all ? undefined : 60)) {
         add({ id: `folder:${link.slug}:${f.path}`, name: path.posix.basename(f.path), size: Number(f.size) || 0, from: 'folder', src: { slug: link.slug, path: f.path } })
       }
     } catch { /* not a member: not offered */ }
   }
   // what teammates shared with this person (their recipient copy)
-  const shares = deps.shares || (await q(`select id, name from pro_shares where recipient_id=$1 and revoked_at is null and tenant_id=$2 order by created_at desc limit 30`, [user.id, config.tenantId]).catch(() => []))
+  // (a lookup by name that cannot read them fails, rather than saying a shared file is not there)
+  const shares = deps.shares || (await q(`select id, name from pro_shares where recipient_id=$1 and revoked_at is null and tenant_id=$2 order by created_at desc limit ${all ? 500 : 30}`, [user.id, config.tenantId]).catch((e) => { if (all) throw e; return [] }))
   for (const s of shares) if (s?.name) add({ id: `share:${s.id}`, name: s.name, size: Number(s.size) || 0, from: 'share', src: { share: s.id } })
   return out
+}
+
+// What a live agent turn of the person's wrote so far (lib/agent.js keeps its file_artifact list on the turn as turn.made — their cards go
+// up only after the answer): the files it wrote (not paths its answer only named), in its workspace — never the person's uploads there.
+// stream: the copy the agent's stream named for it, where this server cannot see the workspace
+export function turnFiles(turn) {
+  return (Array.isArray(turn?.made) ? turn.made : [])
+    .filter((f) => f?.path && !f.collected && String(f.path).startsWith('/workspace/') && !String(f.path).startsWith('/workspace/uploads/') && !String(f.path).split('/').includes('..'))
+    .map((f) => ({ id: `turn:${f.path}`, name: String(f.name || path.posix.basename(f.path)), kind: kindOf(f.name || f.path), size: 0, from: 'artifact',
+      src: { path: f.path, ...(typeof f.src === 'string' && /^https?:\/\//.test(f.src) ? { stream: f.src } : {}) } }))
+}
+
+// The files the agent names for a browser task (browser_task files — 2026-11-29 production: NotebookLM could not import a blog link; the
+// agent had made a PDF of the article in the room, and the task never had it: 「url로 못 올리기 때문에 받아서 올려야 되는데, 파일을 만들어
+// 놨어. 얘가 pdf로. 근데 여기 올리지를 못 하고 있어」). Each name is looked up among every file of this conversation (the set pick_file reads,
+// with no cap) and what the live turn wrote so far (turn), by identity only, never by meaning: the path it is kept at, the file's own name,
+// or the last part of a path the agent gives (its workspace copy, /workspace/…/x.pdf). A name that fits more than one file gives none of
+// them (ambiguous: where each is from, its size and path). → { found: [candidate], missing: [name], ambiguous: [{name, options}],
+// dropped: [name] (past the MAX_NAMED a task takes) } — nothing is looked up without a thread (nobody to give files for)
+export const MAX_NAMED = 10
+const described = (c) => ({ name: c.name, from: FROM[c.from]?.[1] || c.from, ...(c.size ? { size: c.size } : {}), ...(c.src?.path ? { path: c.src.path } : {}) })
+export async function namedFiles(user, threadId, names, { list = null, turn = null, deps = {} } = {}) {
+  const asked = [...new Set((Array.isArray(names) ? names : []).map((n) => nfc(n).trim()).filter(Boolean))]
+  const wanted = asked.slice(0, MAX_NAMED), dropped = asked.slice(MAX_NAMED)
+  if (!wanted.length || !threadId) return { found: [], missing: wanted, ambiguous: [], dropped }
+  // (a card of a file the turn wrote is the same file: one per place)
+  const all = [], seen = new Set()
+  for (const c of [...(list || await fileCandidates(user, threadId, { deps, all: true })), ...turnFiles(turn)]) {
+    const k = placeOf(c)
+    if (!seen.has(k)) { seen.add(k); all.push(c) }
+  }
+  const found = [], missing = [], ambiguous = []
+  for (const n of wanted) {
+    const base = path.posix.basename(n)
+    const hits = [all.filter((c) => sameName(c.src?.path, n)), all.filter((c) => sameName(c.name, n)),
+      all.filter((c) => sameName(c.name, base) || sameName(c.src?.path && path.posix.basename(c.src.path), base))].find((t) => t.length) || []
+    if (!hits.length) missing.push(n)
+    else if (hits.length > 1) ambiguous.push({ name: n, options: hits.slice(0, 5).map(described) })
+    else if (!found.includes(hits[0])) found.push(hits[0])
+  }
+  return { found, missing, ambiguous, dropped }
 }
 
 // What the judge reads: the task (or what the person said), what the page wants (a kind, when known), and the candidates
@@ -85,6 +136,7 @@ export async function readFile(list, goal, { want = '' } = {}) {
 // A candidate as one of the task's files (what attach_file uses): where its bytes are, never a public address for a page
 export function asTaskFile(c) {
   return { name: c.name, cid: c.id, ...(c.size ? { size: c.size } : {}), from: c.from, ...(c.src?.private ? { private: { key: c.src.private } } : {}), ...(c.src?.path ? { path: c.src.path } : {}), ...(c.src?.key ? { key: c.src.key } : {}), ...(c.src?.url ? { url: c.src.url } : {}),
+    ...(c.src?.stream ? { stream: c.src.stream } : {}),
     ...(c.src?.slug ? { folder: { slug: c.src.slug, path: c.src.path } } : {}), ...(c.src?.share ? { share: c.src.share } : {}) }
 }
 // The bytes of a folder file or a share, read as the person (the room's own cards go by their workspace path or storage key —

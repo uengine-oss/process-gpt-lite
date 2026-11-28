@@ -467,7 +467,8 @@ test('BQ-I-10 웹사이트 소스가 「소스 0개」에 머무는 사이트: �
   // the PDF this task made is not a file the person attached: before it goes to a site, the person approves on a card naming both
   const ask = await until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.upload && m.content.state === 'pending'), 60000)
   assert.ok(ask, '올리기 전에 묻는 카드')
-  assert.match(ask.content.question, /^「Agentic AI in practice\.pdf」을\(를\) .+\(127\.0\.0\.1\)에 올릴까요\?$/)
+  // (which file it is — this task printed it, its size — not only its name)
+  assert.match(ask.content.question, /^「Agentic AI in practice\.pdf」을\(를\) .+\(127\.0\.0\.1\)에 올릴까요\? \(이 작업이 인쇄한 파일 · \d+(\.\d)? [KM]B\)$/)
   assert.equal(ask.content.approval, true)
   browser.resume(user.id, 'The user chose: 승인. Continue with that choice.')
   const r = await run
@@ -602,7 +603,7 @@ test('BQ-R-02i 사람이 붙이지 않은 파일은 그 사람의 말이 파일�
   const run = browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/nb`, own: true })
   // nobody said where it goes (no words of the person): asked on a card, and 「취소」 keeps it here
   const ask = await until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.upload && m.content.state === 'pending'), 60000)
-  assert.match(ask.content.question, /^「내부 보고서\.pdf」을\(를\) .+에 올릴까요\?$/)
+  assert.match(ask.content.question, /^「내부 보고서\.pdf」을\(를\) .+에 올릴까요\? \(이 방에서 AI 가 만든 파일 · 1 KB\)$/)
   browser.resume(user.id, 'The user chose: 취소. Continue with that choice.')
   const r = await run
   assert.equal(r.state, 'done')
