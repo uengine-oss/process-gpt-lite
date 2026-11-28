@@ -149,10 +149,30 @@ test('페이지가 쓰지 않을 말을 기다리면(다른 언어의 낱말) �
   ])
   busy.unseen = 0.02
   assert.ok(Date.now() - t0 < 10_000, `${Date.now() - t0}ms`)
-  assert.match(told, /^refused: the page is working by itself, but "Relate" is not something this page will show as written/)
+  assert.match(told, /^refused: "Relate" is not something this page will show as written/)
   assert.equal(r.stats.waits_reworded, 1)
   assert.equal(r.stats.waits_refused, 0)
-  assert.ok(r.stats.wall_checks.some((c) => c.key === 'wait:unseen' && c.p === 0.9))
+  assert.ok(r.stats.wall_checks.some((c) => c.key === 'wait:idle' && c.unseen === 0.9))
+})
+
+test('「하는 일 없음」과 「나오지 않을 말」이 반씩이어도 합이 확실하면 기다리지 않는다 · 같은 말을 다시 기다리면 「나오지 않을 말」은 묻지 않는다', async () => {
+  // (판정이 세 답에 나눠 주면 일 없는 페이지가 남의 말을 기다리게 될 수 있었다 — 검토 #141)
+  Object.assign(busy, { idle: 0.45, unseen: 0.35 })
+  busy.asked.length = 0
+  const told = []
+  const r = await run('반반 판정', [
+    ['wait_for_page', { minutes: 1, until_text: 'Relate' }],
+    (b) => { told.push(b.messages.filter((m) => m.role === 'tool').at(-1).content); Object.assign(busy, { idle: 0.2, unseen: 0.75 }); return ['wait_for_page', { minutes: 1, until_text: 'Sources' }] },
+    (b) => { told.push(b.messages.filter((m) => m.role === 'tool').at(-1).content); Object.assign(busy, { idle: 0.92, unseen: 0.02 }); return ['wait_for_page', { minutes: 1, until_text: 'Sources' }] },
+    (b) => { told.push(b.messages.filter((m) => m.role === 'tool').at(-1).content); return ['finish', { summary: '기다리지 않았어요.' }] },
+  ])
+  Object.assign(busy, { idle: 0.05, unseen: 0.02 })
+  assert.match(told[0], /^refused: nothing on this page is working by itself/)
+  assert.match(told[1], /^refused: "Sources" is not something this page will show as written/)
+  assert.match(told[2], /^refused: nothing on this page is working by itself/)
+  assert.deepEqual(busy.asked, [['busy', 'idle', 'unseen'], ['busy', 'idle', 'unseen'], ['busy', 'idle']])
+  assert.equal(r.stats.waits_refused, 2)
+  assert.equal(r.stats.waits_reworded, 1)
 })
 
 test('기다릴 말이 없는 기다림에는 「없는 말」 판정을 묻지 않는다', async () => {

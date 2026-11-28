@@ -1811,18 +1811,24 @@ const BUSY_OPTIONS = [
 ]
 // (with words to wait for: they may be words this page never writes — another language than the page's, a label of another site — so the
 // wait could only run out; 2026-11-29 production: NotebookLM in Korean, the agent waiting for an English 「Relate」)
-const UNSEEN_OPTION = { key: 'unseen', label: 'Yes, the page is working by itself, but the words the agent waits for would never appear on it as written: they are not in the language this page is written in, or not words this page would show' }
-// → 'idle' (nothing to wait for), 'unseen' (the page works, but the words waited for would never show on it as written) or '' (wait)
+// (names, titles, file names and text the agent itself entered may show in any language — only words this page would never write count)
+const UNSEEN_OPTION = { key: 'unseen', label: 'Whatever the page is doing, the words the agent waits for would never appear on it as written: they are a label or status in another language than the page\'s own (a name, a title, a file name or text the agent entered may appear in any language — those are not this case)' }
+// → 'idle' (nothing to wait for), 'unseen' (the words waited for would never show on this page as written) or '' (wait). Both mean
+// "do not wait": they are refused together when their sum is sure (a judge that spreads its answer over three options would otherwise let
+// an idle page wait for foreign words), and the larger one says why. Words already refused as unseen in this task are not asked about
+// again (the agent insisting on them: they may be right — only busy or idle is asked)
 async function pageIsIdle(s, task, { until, gone }) {
   const snap = await look(s)
   if (snap.more?.unread) return ''
   const state = `${wallState(snap, task.goal)}\nThe agent waits until: ${until ? `"${until}" appears on the page` : gone ? `"${gone}" is no longer on the page` : 'the page changes'}`
+  const askUnseen = !!until && !(task.unseenWords ||= new Set()).has(until)
   let r = null
-  try { r = await judge({ state: hide(task, state), question: BUSY_QUESTION, options: until ? [...BUSY_OPTIONS, UNSEEN_OPTION] : BUSY_OPTIONS }) } catch (e) { console.warn('[browser] busy check', e.message) }
-  const p = r?.probabilities?.idle || 0, unseen = until ? r?.probabilities?.unseen || 0 : 0
-  task.stats.wall_checks.push({ host: hostOf(snap.url), key: 'wait:idle', p: Math.round(p * 100) / 100, ms: r?.ms ?? 0, via: r?.via || 'none' })
-  if (until) task.stats.wall_checks.push({ host: hostOf(snap.url), key: 'wait:unseen', p: Math.round(unseen * 100) / 100, ms: 0, via: r?.via || 'none' })
-  return p >= WALL_BAR ? 'idle' : unseen >= WALL_BAR ? 'unseen' : ''
+  try { r = await judge({ state: hide(task, state), question: BUSY_QUESTION, options: askUnseen ? [...BUSY_OPTIONS, UNSEEN_OPTION] : BUSY_OPTIONS }) } catch (e) { console.warn('[browser] busy check', e.message) }
+  const p = r?.probabilities?.idle || 0, unseen = askUnseen ? r?.probabilities?.unseen || 0 : 0
+  task.stats.wall_checks.push({ host: hostOf(snap.url), key: 'wait:idle', p: Math.round(p * 100) / 100, ...(askUnseen ? { unseen: Math.round(unseen * 100) / 100 } : {}), ms: r?.ms ?? 0, via: r?.via || 'none' })
+  if (p + unseen < WALL_BAR) return ''
+  if (unseen > p) { task.unseenWords.add(until); return 'unseen' }
+  return 'idle'
 }
 
 // Waits for slow work on the page without the model's turns: checked every 2 s for the first half minute, then every
@@ -1849,7 +1855,7 @@ async function waitForPage(s, task, a) {
       const idle = n === 0 && minutes >= 0.5 ? await pageIsIdle(s, task, { until, gone }) : ''
       if (idle === 'unseen') {
         task.stats.waits_reworded = (task.stats.waits_reworded || 0) + 1
-        return `refused: the page is working by itself, but "${until}" is not something this page will show as written (checked) — it may be in another language than the page. Wait again with until_text in this page's own words (from the page or the site's skill), with gone_text set to words on the page now that will go, or with neither`
+        return `refused: "${until}" is not something this page will show as written (checked) — it may be in another language than the page. Wait again with until_text in this page's own words (from the page or the site's skill), or with gone_text set to words on the page now that will go`
       }
       if (idle === 'idle') {
         task.stats.waits_refused++
