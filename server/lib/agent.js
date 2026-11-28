@@ -769,7 +769,11 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     // structure: an attachment, an address — goes on to the room's rule or the router after the plan.
     if (pick === 'plan') {
       if (store) store.noteDone = true
-      const carries = files.length > 0 || hasLink(text)
+      // (words that also answer the agent's question waiting in this room go on to the agent after the plan, and the work goes on from where
+      // it asked — never by their wording: a question of the agent is waiting there, by the same bounds as a reply to it (lib/hitlResume.js).
+      // 2026-11-29 녹화 07:47: the answer to 「이 교육 프로젝트 관련 파일이 보이지 않아요. 어떻게 할까요?」 went into the plan and the work stopped)
+      const answering = !(files.length > 0 || hasLink(text)) ? await HR.anyWaiting(threadId, { except: said.id }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
+      const carries = files.length > 0 || hasLink(text) || answering
       if (!carries) noAgentTurn({ kind: 'action', label: L('계획에 넣기', 'Into the plan') })
       const r = await PN.addFromMessage({ user, threadId, text, fromId: said.id }).catch((e) => { console.warn('[project-plan] add', e.message); return null })
       // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace, never 「이미 있어요」)
@@ -784,7 +788,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
         return out
       }
       if (store?.plan && r?.saved) store.plan = r.saved
-      pick = rule ? 'run_rule' : 'other'
+      // (an answer goes to the agent that asked — not to the room's rule, which would start other work)
+      pick = rule && !answering ? 'run_rule' : 'other'
     }
     if (pick === 'set_rule') {
       noAgentTurn()
