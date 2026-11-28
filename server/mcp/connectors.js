@@ -56,6 +56,10 @@ export async function connectorStatus(userId) {
 // ctx: the call's conversation (X-Conversation-Id, filled by deepagents — mcp/mail.js conversationOf) and token, given to a tool's run
 // as its third argument with the user (the built-in browser puts its task in that conversation's chat — mcp/connectors/browser.js).
 // A tool's description and input may be functions (read when the list is built: the browser skills this server has).
+// A result may carry a small object for programs, apart from what the model reads: out[STRUCTURED] is sent as the MCP result's
+// structuredContent, next to the same JSON text (the built-in browser names its task there for Process GPT's screen —
+// mcp/connectors/browser.js). A symbol key: JSON.stringify leaves it out of the text.
+export const STRUCTURED = Symbol.for('pgl.mcp.structured')
 const now = (v) => (typeof v === 'function' ? v() : v)
 async function buildServer(user, only, ctx = {}) {
   const server = new McpServer({ name: only ? `pgpt-${only}` : 'pgpt-connectors', version: '1.0.0' })
@@ -72,7 +76,8 @@ async function buildServer(user, only, ctx = {}) {
         if (!connected) return { isError: true, content: [{ type: 'text', text: `${c.title} 이(가) 연결되지 않았어요. 설정 → 계정 → 연결에서 연결한 뒤 다시 시도하세요.` }] }
         try {
           const out = await t.run(user.id, args || {}, { ...ctx, user })
-          return { content: [{ type: 'text', text: JSON.stringify(out, null, 1) }] }
+          const structured = out && typeof out === 'object' ? out[STRUCTURED] : null
+          return { content: [{ type: 'text', text: JSON.stringify(out, null, 1) }], ...(structured ? { structuredContent: structured } : {}) }
         } catch (e) {
           // (a tool that cannot work without a setup step says which one, as data: mcp/connectors/youtube.js)
           return { isError: true, content: [{ type: 'text', text: e.detail ? JSON.stringify(e.detail, null, 1) : e.message }] }

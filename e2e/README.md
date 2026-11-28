@@ -2373,7 +2373,7 @@ e2e/
 
 ```bash
 cd server && node --test --test-concurrency=1 test/agentBrowser.test.js test/agentTools.test.js          # AB-U · agentTools
-cd server && node --test --test-concurrency=1 test/agentBrowser.integration.test.js                      # AB-I-01~15 (실제 DB · HTTP MCP · Chromium)
+cd server && node --test --test-concurrency=1 test/agentBrowser.integration.test.js                      # AB-I-01~18 (실제 DB · HTTP MCP · Chromium)
 cd e2e && npx playwright test --project=feature tests/feature/agent-browser.spec.js --workers=1   # 공용 녹화 잠금 안에서 실행 · F-AB-01~06
 ```
 
@@ -2381,6 +2381,7 @@ cd e2e && npx playwright test --project=feature tests/feature/agent-browser.spec
 |---|---|---|---|---|
 | 내장 브라우저가 기본 도구 목록에 포함된다 — `/api/config agentTools.browser`, 허브 묶음, 운영 점검 D-AT-browser. 연결기이면서 기본 도구여도 허브에는 한 번만 묶는다 | 운영 11-28 · 브리프 P0 | agentTools 「내장 브라우저(pgpt-browser) …」 · 「이름은 한 목록」 · 「shape」 · D-AT-browser | 단위 · deploy | ✅ |
 | 에이전트의 대화(`X-Conversation-Id`)로 해당 사용자의 방을 찾는다 — 그 사람의 진행 중인 턴, 해당 대화의 방, 프로젝트 주제를 확인한다. 다른 사람의 대화는 거절하고 어느 방에도 카드를 표시하지 않는다. 대화가 없으면 기존 방식을 따른다 | 브리프 P1 | AB-U 「대화 → 방」 · AB-I-02 · F-AB-04 | 단위 · DB · feature | ✅ |
+| Process GPT 채팅방(해당 사용자가 참여자)에서 호출한 작업은 Lite 채팅이 없는 작업이다 — 빈 브라우저에서 읽기만 하고, Lite에 방 · 메시지 · 카드를 만들지 않으며, 후속 턴을 시작하지 않는다. 결과의 `structuredContent`에 작업 id가 포함된다. 작업 주소(`/api/agent-browser/tasks?conversation=` · `/:id` · `/:id/frame` · `/:id/stop`)는 해당 작업을 시작한 회사에서 Bearer 토큰의 소유자에게만 응답한다(다른 사용자가 호출하거나 다른 회사의 주소로 호출하면 404). 다른 사람의 방은 어느 회사의 방이든 「다시 시도하지 마세요」와 함께 거절하고, 채팅방이 없는 대화 · 사람 없이 둔 방 · 다른 회사에 있는 자신의 방에서 호출하면 기존처럼 실행한다. 채팅방을 확인하지 못하면 다시 시도할 수 있는 오류(503)를 반환한다 | Process GPT 본판 연동 11-29 · 리뷰 11-29 | AB-U 「Process GPT 의 채팅방 …」 · 「채팅방을 읽지 못하면 …」 · 「Process GPT 의 채팅방에서 시작한 작업 …」 · 「다른 사람의 Process GPT 방에서 …」 · 「작업 주소는 그 작업을 시작한 회사에서만 …」 · 「화면에서 멈추기 …」 · AB-I-16~18 | 단위 · DB | ✅ |
 | 사람이 글로 쓴 메시지에 답하는 턴이면 그 사람의 작업으로 실행한다(own · 사람의 말 · 계획은 배경으로만 · 줄은 사람의 말로만). 루틴 · 예약 · 서버가 만든 턴 · 파일만 보낸 메시지이거나 턴이 끝난 뒤라면 공개 페이지를 읽기만 한다. 저장된 로그인을 쓰지 않으며(`PRO_BROWSER_TOOL_LOGINS=unattended`일 때만 예외), 무언가를 만드는 단추도 누르지 않는다 | 브리프 P1 · 보안 검토 2 · 6 | AB-U 「사람이 있는 턴」 · 「사람이 있으면 …」 · AB-I-01 · AB-I-03 | 단위 · DB | ✅ |
 | 에이전트가 시작한 작업에서 보내기 · 지우기 · 게시 · 공유 · 설정 바꾸기를 사람이 말하지 않았다면, 해당 단추와 사이트를 적은 카드에서 사람의 승인을 받는다(판정 0.7, 판정은 동작 · 페이지 · 사람의 말만 읽음, 판정이 없으면 승인 카드 표시, 승인은 한 번의 누름에만 적용). 자기 작업 공간에서는 승인 카드 없이 생성한다 | 보안 검토 1 | AB-U 「바깥에 영향을 주는 동작」 · 「판정이 읽는 것」 · AB-I-05 · F-AB-06 | 단위 · DB · feature | ✅ |
 | 에이전트가 시작한 작업은 사람이 있든 없든 PC의 내부망을 열지 않는다. 시작 주소는 공개 주소(끝에 점이 붙은 이름 · 내부 서비스 이름 · 한 단어로 된 이름은 받지 않음)나 회사가 허락한 주소여야 한다 | 보안 검토 3 · 7 | AB-U 「… PC 의 내부망을 열지 않는다」 · 「시작 주소」 | 단위 | ✅ |

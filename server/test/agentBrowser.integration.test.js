@@ -9,6 +9,11 @@
 //   AB-I-03 턴이 끝난 뒤의 같은 대화(사람이 없음) → 읽기만
 //   AB-I-04 오래 걸리는 작업: 4분 안(시험은 1.5초)에 running + task_id 로 돌아오고, 말 전하기는 카드에 「에이전트가 전한 말」, 턴이 먼저 끝나면
 //           작업이 끝난 뒤 같은 대화로 이어 하기 한 번(Lite 가 보냄 · composed), 두 번은 없다
+//   AB-I-16 Process GPT 채팅방(chat_rooms, 그 사람이 참여자)에서 부르면: Lite 에 방 · 메시지가 하나도 생기지 않고, 따로 연 빈 브라우저에서 읽기만,
+//           결과의 structuredContent 에 작업 id — 작업 주소(/api/agent-browser/tasks/:id · frame · ?conversation=)는 주인에게만, 남에게는 404
+//   AB-I-17 화면에서 멈추기(POST …/stop): 남에게는 404, 주인이 멈추면 cancelled
+//   AB-I-18 다른 사람의 Process GPT 방: 거절하고 「다시 시도하지 마세요」, 아무것도 생기지 않는다 — 방이 없는 대화 · 다른 회사에 사람 없이 둔 방(Lite
+//           의 대화)은 예전처럼 그 사람의 방에서 읽기만, 작업 주소는 다른 회사의 주소로는 404
 // 시험 사람은 고정 주소의 시험 계정(pro-rt-agentbrowser-*), 끝나면 그 사람의 방 · 메시지를 지운다. DB 가 없으면 건너뜀.
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -100,13 +105,15 @@ delete process.env.PRO_BROWSER_TOOL_MS
 delete process.env.PRO_BROWSER_HANDBACK
 
 const { config } = await import('../config.js')
-const { q, pool, sessionFor } = await import('../lib/supa.js')
+const { q, pool, sessionFor, userFromJwt } = await import('../lib/supa.js')
 const turns = await import('../lib/turns.js')
 const TP = await import('../lib/turnPlan.js')
 const { runTurn } = await import('../lib/agent.js')
 const browser = await import('../lib/browser.js')
 const { mountConnectors } = await import('../mcp/connectors.js')
 const { mainThread } = await import('../lib/store.js')
+const { agentBrowserRoutes } = await import('../routes/agentBrowser.js')
+const { tenantStore } = await import('../lib/tenantStore.js')
 
 const up = await q('select 1').then(() => true, () => false)
 
@@ -150,11 +157,35 @@ async function mcp(jwt, conv, name, args) {
   const text = j.result?.content?.[0]?.text || j.error?.message || ''
   let out = text
   try { out = JSON.parse(text) } catch { /* an error's words */ }
-  return { error: !!(j.error || j.result?.isError), out, text }
+  return { error: !!(j.error || j.result?.isError), out, text, structured: j.result?.structuredContent || null }
+}
+// the task's own address, as Process GPT's screen calls it (the person's own sign-in token)
+const api = (jwt, p, opts = {}) => realFetch(`${mcpUrl}/api${p}`, { ...opts, headers: { ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}), ...(opts.headers || {}) } })
+// (what server/index.js auth does with a Bearer token, for the routes this file mounts — index.js is never imported in tests)
+// (X-Test-Tenant: the request runs in that company, as index.js auth runs one of another company's address)
+async function bearerAuth(req, res, next) {
+  const jwt = (req.headers.authorization || '').replace(/^Bearer /, '')
+  const u = jwt ? await userFromJwt(jwt).catch(() => null) : null
+  if (!u) return res.status(401).json({ error: 'unauthorized' })
+  req.user = { id: u.id, email: u.email }
+  const t = req.headers['x-test-tenant']
+  return t ? tenantStore.run({ tenant: String(t) }, next) : next()
 }
 
 const A_MAIL = 'pro-rt-agentbrowser-a@uengine.org', B_MAIL = 'pro-rt-agentbrowser-b@uengine.org'
 let A, B, aSession, bSession, mainA
+const rooms = [] // Process GPT chat rooms this file seeds (chat_rooms), removed at the end
+async function chatRoom(people, tenant = config.tenantId) {
+  const id = crypto.randomUUID()
+  await q(`insert into chat_rooms(id, participants, name, tenant_id) values ($1,$2,'시험 방',$3)`, [id, JSON.stringify(people), tenant])
+  rooms.push(id)
+  return id
+}
+const AGENT = { id: 'process-gpt-agent', email: null, username: 'Process GPT Agent', is_agent: true }
+// every Lite row of these two people, and any row naming a task
+const liteRows = async () => (await q(`select (select count(*)::int from pro_threads where user_id = any($1)) as threads,
+  (select count(*)::int from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id = any($1)) as messages`, [[A.id, B.id]]))[0]
+const rowsOfTask = async (id) => (await q(`select count(*)::int as n from pro_messages where id::text=$1 or content->>'taskId'=$1`, [id]))[0].n
 const msgs = (tid) => q('select id, role, kind, content, created_at from pro_messages where thread_id=$1 order by created_at, id', [tid])
 const tasksOf = async (userId) => q(`select m.id, m.thread_id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$1 and m.kind='task' order by m.created_at`, [userId])
 
@@ -165,6 +196,7 @@ before(async () => {
   const app = express()
   app.use(express.json({ limit: '2mb' }))
   mountConnectors(app)
+  app.use('/api', agentBrowserRoutes(bearerAuth))
   server = http.createServer(app)
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   mcpUrl = `http://127.0.0.1:${server.address().port}`
@@ -187,6 +219,7 @@ after(async () => {
       await q('delete from pro_threads where user_id=$1', [u.id])
       await q('delete from context_threads where user_id=$1', [u.id]).catch(() => {})
     }
+    if (rooms.length) await q('delete from chat_rooms where id = any($1)', [rooms])
   }
   await site?.close()
   fx.srv?.close()
@@ -674,4 +707,121 @@ test('AB-I-15 페이지가 스스로 다른 호스트로 옮겨 가면(기다리
   assert.match(l.told[1], /^not done: the page had gone to localhost, .* and 'click' was not done/)
   assert.equal(f.hits.filter((x) => x === 'GET /pressed').length, pressed0, '누르지 않았다')
   await turn.done()
+})
+
+test('AB-I-16 Process GPT 채팅방에서 부르면: Lite 에 방 · 메시지 없이 읽기만, 결과에 작업 id — 작업 주소는 주인에게만', { skip: !up }, async () => {
+  const room = await chatRoom([{ id: A.id, email: A_MAIL, username: '시험 에이', is_agent: null }, AGENT])
+  const GOAL = 'Process GPT 방에서 스튜디오 제목 읽기'
+  const g = toldOf(GOAL)
+  g.script([(b) => ['click', { i: el(b, '생성').i }], (b) => ['note', { text: `제목: ${lastPage(b).title}` }], () => ['finish', { summary: '제목은 스튜디오예요.' }]])
+  const before = await liteRows()
+  const r = await mcp(aSession.access_token, room, 'browser_task', { goal: GOAL, start_url: site.url })
+  assert.equal(r.error, false, r.text)
+  assert.equal(r.out.state, 'done', r.text)
+  const id = r.out.task_id
+  // the task names itself for the screen, apart from the text the model reads (which is the same JSON as ever)
+  assert.deepEqual(r.structured, { browser_task: { task_id: id, state: 'done', read_only: true } })
+  assert.equal(JSON.parse(r.text).task_id, id)
+  // what the agent is told: nobody to ask in a chat — tell the person or ask with its own request_human_input
+  assert.match(r.out.note, /outside Process GPT Lite/)
+  assert.match(r.out.note, /request_human_input/)
+  // read only: 「생성」 was never pressed, in a browser of its own
+  assert.match(g.told[0], /^not done: nobody is watching this task, so it only reads/)
+  assert.match(r.out.page_text, /대기/)
+  const card = browser.looseCard(id)
+  assert.match(card.goal, /\(읽기만 하세요/)
+  assert.deepEqual({ readOnly: card.readOnly, noChat: card.noChat, why: card.where?.why }, { readOnly: true, noChat: true, why: 'fresh' })
+  assert.equal(card.shot, undefined, '메모리의 카드는 마지막 화면을 들고 있지 않다(작업 주소의 frame 이 보여 준다)')
+  // nothing in Lite: no thread, no message, no card
+  assert.deepEqual(await liteRows(), before)
+  assert.equal(await rowsOfTask(id), 0)
+  // the task's own address: the owner gets it with her own token — anyone else gets nothing
+  const mine = await api(aSession.access_token, `/agent-browser/tasks/${id}`)
+  assert.equal(mine.status, 200)
+  const v = await mine.json()
+  assert.deepEqual({ id: v.id, state: v.state, readOnly: v.readOnly, title: typeof v.title, ended: !!v.endedAt }, { id, state: 'done', readOnly: true, title: 'string', ended: true })
+  assert.match(v.result.summary, /^제목은 스튜디오예요\./)
+  assert.ok(v.steps.length >= 1 && v.steps.length <= 8, JSON.stringify(v.steps))
+  assert.equal((await api(bSession.access_token, `/agent-browser/tasks/${id}`)).status, 404)
+  assert.equal((await api(null, `/agent-browser/tasks/${id}`)).status, 401)
+  const list = await (await api(aSession.access_token, `/agent-browser/tasks?conversation=${room}`)).json()
+  assert.deepEqual(list.tasks.map((t) => t.id), [id])
+  assert.deepEqual((await (await api(bSession.access_token, `/agent-browser/tasks?conversation=${room}`)).json()).tasks, [])
+  const frame = await api(aSession.access_token, `/agent-browser/tasks/${id}/frame`)
+  assert.equal(frame.status, 200)
+  assert.equal(frame.headers.get('content-type'), 'image/jpeg')
+  const jpeg = Buffer.from(await frame.arrayBuffer())
+  assert.deepEqual([jpeg[0], jpeg[1]], [0xff, 0xd8], 'JPEG')
+  assert.equal((await api(bSession.access_token, `/agent-browser/tasks/${id}/frame`)).status, 404)
+  // the agent follows it as any task of its own, in the same conversation
+  const w = await mcp(aSession.access_token, room, 'browser_task_wait', { task_id: id, seconds: 1 })
+  assert.equal(w.out.state, 'done')
+  assert.equal(w.structured.browser_task.task_id, id)
+})
+
+test('AB-I-17 화면에서 멈추기: 남에게는 404, 주인이 멈추면 cancelled — 이어 하기 없음', { skip: !up }, async () => {
+  process.env.PRO_BROWSER_TOOL_MS = '1500'
+  const room = await chatRoom([{ id: A.id, email: A_MAIL }, AGENT])
+  const GOAL = 'Process GPT 방에서 오래 기다리기'
+  scripts[GOAL] = () => ['wait_for_page', { minutes: 1, until_text: '완료' }]
+  const n0 = streams.length
+  const r = await mcp(aSession.access_token, room, 'browser_task', { goal: GOAL, start_url: site.url })
+  assert.equal(r.out.state, 'running', r.text)
+  assert.deepEqual(r.structured, { browser_task: { task_id: r.out.task_id, state: 'running', read_only: true } })
+  assert.match(r.out.note, /only if their app draws it there/)
+  const id = r.out.task_id
+  assert.equal((await (await api(aSession.access_token, `/agent-browser/tasks/${id}`)).json()).state, 'running')
+  assert.equal((await api(bSession.access_token, `/agent-browser/tasks/${id}/stop`, { method: 'POST' })).status, 404)
+  assert.equal((await (await api(aSession.access_token, `/agent-browser/tasks/${id}`)).json()).state, 'running', '남의 멈추기는 닿지 않았다')
+  const stop = await (await api(aSession.access_token, `/agent-browser/tasks/${id}/stop`, { method: 'POST' })).json()
+  assert.equal(stop.ok, true)
+  const over = await until(async () => { const x = await (await api(aSession.access_token, `/agent-browser/tasks/${id}`)).json(); return x.state === 'cancelled' ? x : null }, 15000)
+  assert.ok(over, '멈췄다')
+  assert.match(over.result.summary, /사람이 화면에서 이 작업을 멈췄어요/)
+  const w = await mcp(aSession.access_token, room, 'browser_task_wait', { task_id: id, seconds: 1 })
+  assert.equal(w.out.state, 'cancelled')
+  assert.equal(await rowsOfTask(id), 0)
+  await new Promise((ok) => setTimeout(ok, 500))
+  assert.equal(streams.length, n0, '이어 하기 없음')
+  delete process.env.PRO_BROWSER_TOOL_MS
+})
+
+test('AB-I-18 다른 사람의 Process GPT 방은 「다시 시도하지 마세요」로 거절 · 방이 없는 대화와 다른 회사의 사람 없는 방은 예전처럼 · 작업 주소는 그 회사에서만', { skip: !up }, async () => {
+  const theirs = await chatRoom([{ id: B.id, email: B_MAIL }, AGENT])
+  const before = await liteRows()
+  const r = await mcp(aSession.access_token, theirs, 'browser_task', { goal: '읽기', start_url: site.url })
+  assert.equal(r.error, true)
+  assert.match(r.text, /이 대화에서는 이 도구를 쓸 수 없으니 다시 시도하지 마세요 — 다시 불러도 같은 답이에요/)
+  assert.equal(r.structured, null)
+  assert.deepEqual(await liteRows(), before)
+  // the room's own person may
+  scripts['비의 방에서 읽기'] = () => ['finish', { summary: '읽었어요.' }]
+  const mine = await mcp(bSession.access_token, theirs, 'browser_task', { goal: '비의 방에서 읽기', start_url: site.url })
+  assert.equal(mine.error, false, mine.text)
+  assert.equal(mine.structured.browser_task.task_id, mine.out.task_id)
+  assert.deepEqual(await liteRows(), before)
+  // the task's own address answers only in the company it was started for
+  const id = mine.out.task_id
+  const [t2] = await q(`select id from tenants where id <> $1 order by id limit 1`, [config.tenantId])
+  assert.ok(t2, '다른 회사가 있는 DB')
+  const away = { 'X-Test-Tenant': t2.id }
+  assert.equal((await api(bSession.access_token, `/agent-browser/tasks/${id}`)).status, 200)
+  assert.equal((await api(bSession.access_token, `/agent-browser/tasks/${id}`, { headers: away })).status, 404)
+  assert.equal((await api(bSession.access_token, `/agent-browser/tasks/${id}/frame`, { headers: away })).status, 404)
+  assert.equal((await api(bSession.access_token, `/agent-browser/tasks/${id}/stop`, { method: 'POST', headers: away })).status, 404)
+  assert.deepEqual((await (await api(bSession.access_token, `/agent-browser/tasks?conversation=${theirs}`, { headers: away })).json()).tasks, [])
+  // a conversation with no chat room (the agent service did not keep one), and one it keeps with nobody in it in another company (the
+  // token's company is not the room's — a Lite turn in the other company): today's guess, never 「다시 시도하지 마세요」 — her own chat, read only
+  const READ = '방이 없는 대화에서 읽기'
+  scripts[READ] = () => ['finish', { summary: '읽었어요.' }]
+  for (const conv of [crypto.randomUUID(), await chatRoom([], t2.id)]) {
+    const n0 = (await tasksOf(A.id)).length
+    const x = await mcp(aSession.access_token, conv, 'browser_task', { goal: READ, start_url: site.url })
+    assert.equal(x.error, false, x.text)
+    assert.equal(x.structured, null, 'Process GPT 의 방이 아니다')
+    assert.match(x.out.note, /only reads public pages/)
+    const card = (await tasksOf(A.id)).at(-1)
+    assert.equal((await tasksOf(A.id)).length, n0 + 1, '그 사람의 방에 카드')
+    assert.deepEqual({ id: card.id, thread: card.thread_id, readOnly: card.content.readOnly }, { id: x.out.task_id, thread: mainA, readOnly: true })
+  }
 })

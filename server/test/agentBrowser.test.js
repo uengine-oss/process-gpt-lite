@@ -1,6 +1,9 @@
 // 에이전트가 부르는 내장 브라우저(lib/agentBrowser.js · mcp/connectors/browser.js) — 판단만, 브라우저 없이:
 //   · 어느 채팅인가: 에이전트의 대화(X-Conversation-Id)가 이 사람의 것일 때만 — 진행 중인 이 사람의 턴, 그다음 이 사람의 방. 다른 사람의
 //     대화는 거절, 대화가 없으면 예전처럼(일하는 중인 방, 없으면 메인 채팅). 다른 사람의 대화 id 로 그 사람의 방에 닿지 않는다
+//   · Process GPT 의 채팅방(chat_rooms)에서 부른 것: 그 사람이 참여자인 이 회사의 방이면 Lite 채팅이 없는 작업(읽기만, Lite 에 아무것도 올리지
+//     않음), 다른 사람의 방(어느 회사든)은 「다시 시도하지 마세요」와 함께 거절. 방이 없는 대화 · 사람 없이 둔 방 · 다른 회사의 내 방은 예전처럼,
+//     채팅방을 읽지 못하면 다시 해 볼 수 있는 오류. 작업 주소는 그 작업을 시작한 회사에서만
 //   · 사람이 있는가: 사람이 글로 쓴 메시지에 답하는 턴만(자동 · 예약 · 서버가 지은 턴 · 멈춘 턴 · 파일만 보낸 메시지는 아님) — 그때 작업은
 //     그 사람의 것(own, 사람 말, 계획), 아니면 공개 페이지를 읽기만(저장된 로그인 없음). 에이전트가 시작한 작업은 늘 PC 의 내부망을 열지 않는다
 //   · 바깥에 영향을 주는 동작(보내기 · 게시 · 공유 · 지우기 · 설정)은 사람의 말이 그 동작을 말하지 않았으면 승인 카드 — 판정이 읽는 것은
@@ -36,6 +39,7 @@ process.env.SERVICE_ROLE_KEY ||= 'test-service-key'
 process.env.ANON_KEY ||= 'test-anon-key'
 
 const { q, pool } = await import('../lib/supa.js')
+const { config } = await import('../config.js')
 const turns = await import('../lib/turns.js')
 const TP = await import('../lib/turnPlan.js')
 // (loaded the way the server loads it: lib/agent.js first — mcp/connectors.js sits in an import cycle through it)
@@ -48,6 +52,12 @@ _resetBrowserSkills()
 const up = await q('select 1').then(() => true, () => false)
 const A = crypto.randomUUID(), OTHER = crypto.randomUUID()
 const made = []
+const rooms = [] // chat_rooms rows this file seeds (Process GPT's chat rooms, shared with it)
+async function chatRoom(people, id = crypto.randomUUID()) {
+  await q(`insert into chat_rooms(id, participants, name, tenant_id) values ($1,$2,'시험 방',$3)`, [id, JSON.stringify(people), config.tenantId])
+  rooms.push(id)
+  return id
+}
 async function thread(userId, kind = 'chat', conv = null, status = null) {
   const [t] = await q(`insert into pro_threads(user_id,kind,title,conversation_id,status) values ($1,$2,'시험',$3,$4) returning id`, [userId, kind, conv, status])
   made.push(t.id)
@@ -58,6 +68,9 @@ after(async () => {
   for (const t of live) { TP.end(t); t.finish() }
   fs.rmSync(skillsDir, { recursive: true, force: true })
   if (up) {
+    if (rooms.length) await q('delete from chat_rooms where id = any($1)', [rooms])
+    // (a company this file made for the other-company rooms — otherTenant)
+    if (madeTenant) await q('delete from tenants where id=$1', [awayTenant]).catch((e) => console.warn('[test] tenant', e.message))
     await q('delete from pro_messages where thread_id in (select id from pro_threads where user_id = any($1))', [[A, OTHER]])
     await q('delete from pro_threads where user_id = any($1)', [[A, OTHER]])
   }
@@ -105,6 +118,172 @@ test('대화 → 방: 진행 중인 이 사람의 턴 · 그 대화에 선 이 �
   // an unknown conversation (a scheduled run's own) is today's guess too
   r = await AB.resolveCaller(A, `conv-nowhere-${A}`)
   assert.equal(r.how, 'main')
+  // …a dashed id with no chat room as well (a background turn, a run with no report thread, a room the agent service did not keep)
+  r = await AB.resolveCaller(A, crypto.randomUUID())
+  assert.deepEqual({ how: r.how, threadId: r.threadId }, { how: 'main', threadId: main })
+  // a conversation the agent service keeps with nobody in it (it keeps one for every chat it runs — Lite's own look like that): today's guess
+  await chatRoom([], `conv-agent-${A}`)
+  r = await AB.resolveCaller(A, `conv-agent-${A}`)
+  assert.deepEqual({ how: r.how, threadId: r.threadId }, { how: 'main', threadId: main })
+})
+
+// another company to seed rooms in: one this database has, else a temporary one this file makes and removes
+let awayTenant = null, madeTenant = false
+async function otherTenant() {
+  if (awayTenant) return awayTenant
+  const [t] = await q(`select id from tenants where id <> $1 order by id limit 1`, [config.tenantId])
+  if (t) awayTenant = t.id
+  else {
+    awayTenant = `pro-rt-ab-away-${crypto.randomBytes(3).toString('hex')}`
+    await q(`insert into tenants(id) values ($1)`, [awayTenant])
+    madeTenant = true
+    console.log(`[test] no other company in this database: made ${awayTenant} for the other-company rooms (removed at the end)`)
+  }
+  return awayTenant
+}
+async function roomIn(tenant, people) {
+  const id = crypto.randomUUID()
+  await q(`insert into chat_rooms(id, participants, tenant_id) values ($1,$2,$3)`, [id, JSON.stringify(people), tenant])
+  rooms.push(id)
+  return id
+}
+
+test('Process GPT 의 채팅방: 그 사람이 참여자인 이 회사의 방이면 classic(Lite 방 없음) — 다른 사람의 방은 어느 회사든 거절, 다른 회사의 내 방 · 사람 없는 방 · Lite 의 대화는 예전처럼', { skip: !up }, async () => {
+  const agent = { id: 'process-gpt-agent', email: null, username: 'Process GPT Agent', is_agent: true }
+  // a room of hers, by her id (as Process GPT writes its people)
+  const mine = await chatRoom([{ id: A, email: 'a@example.test', username: '시험', is_agent: null }, agent])
+  let r = await AB.resolveCaller(A, mine, { email: 'a@example.test' })
+  assert.deepEqual(r, { threadId: null, turn: null, how: 'classic', conversationId: mine })
+  // by her address only (Process GPT's room list matches either)
+  const byMail = await chatRoom([{ email: 'A@Example.test', username: '시험' }, agent])
+  r = await AB.resolveCaller(A, byMail, { email: 'a@example.test' })
+  assert.equal(r.how, 'classic')
+  // (no address to go by: the id must match — the people in it are someone else)
+  assert.deepEqual(await AB.resolveCaller(A, byMail), { refused: true })
+  // another person's room: refused — never this person's chat
+  const theirs = await chatRoom([{ id: OTHER, email: 'other@example.test' }, agent])
+  assert.deepEqual(await AB.resolveCaller(A, theirs, { email: 'a@example.test' }), { refused: true })
+  assert.equal((await AB.resolveCaller(OTHER, theirs, { email: 'other@example.test' })).how, 'classic')
+  // another company (the call's company is the token's, which may not be the room's): another person's room there is still refused; her
+  // own room there, and a conversation the agent service keeps there with nobody in it (a Lite turn in the other company), keep
+  // today's guess — never refused with 「다시 시도하지 마세요」
+  const away = await otherTenant()
+  assert.deepEqual(await AB.resolveCaller(A, await roomIn(away, [{ id: OTHER }, agent]), { email: 'a@example.test' }), { refused: true })
+  assert.equal((await AB.resolveCaller(A, await roomIn(away, [{ id: A }, agent]), { email: 'a@example.test' })).how, 'main')
+  assert.equal((await AB.resolveCaller(A, await roomIn(away, []), { email: 'a@example.test' })).how, 'main')
+  // a Lite conversation that is also a room with people (a team chat): Lite's thread wins, as before
+  const team = await chatRoom([{ id: A }, { id: OTHER }])
+  const tt = await thread(A, 'team', team)
+  assert.deepEqual({ how: (r = await AB.resolveCaller(A, team, { email: 'a@example.test' })).how, threadId: r.threadId }, { how: 'thread', threadId: tt })
+  // no conversation: today's guess, unchanged (her main chat — the first one this file made)
+  assert.equal((await AB.resolveCaller(A, null)).how, 'main')
+})
+
+test('채팅방을 읽지 못하면: 다시 해 볼 수 있는 오류(503) — 「다시 시도하지 마세요」가 아니고, 작업도 시작하지 않는다', { skip: !up }, async () => {
+  const down = Object.assign(new Error('connection terminated'), { code: '57P01' })
+  await assert.rejects(AB.classicRoom(A, crypto.randomUUID(), '', { query: async () => { throw down } }),
+    (e) => e.status === 503 && e.retry === true && !e.refused && /잠시 뒤 다시 시도해 주세요/.test(e.message))
+  // an install without Process GPT's tables: no room, today's guess
+  assert.equal(await AB.classicRoom(A, 'x', '', { query: async () => { throw Object.assign(new Error('no table'), { code: '42P01' }) } }), null)
+  let started = 0
+  await assert.rejects(AB.startTask({ user: { id: A, email: 'a@example.test' }, conv: crypto.randomUUID(), goal: '읽기' },
+    { run: () => { started++; return new Promise(() => {}) }, sitesOf: async () => [], room: () => AB.classicRoom(A, 'x', '', { query: async () => { throw down } }) }),
+  (e) => e.status === 503 && e.retry === true && !e.refused && !/다시 시도하지 마세요/.test(e.message))
+  assert.equal(started, 0)
+})
+
+test('Process GPT 의 채팅방에서 시작한 작업: 읽기만 · Lite 채팅 없음(noChat) · 저장된 로그인 없음 · 이어 하기 없음 — 에이전트가 듣는 말은 「사람에게 묻지 못함」', { skip: !up }, async () => {
+  const agent = { id: 'process-gpt-agent', is_agent: true }
+  const room = await chatRoom([{ id: A, email: 'a@example.test' }, agent])
+  const user = { id: A, email: 'a@example.test', name: '시험' }
+  const runs = []
+  const run = (args) => { const id = crypto.randomUUID(); const r = { ...args, id }; runs.push(r); args.onCard(id); return new Promise((done) => { r.done = (x) => done({ ...x, taskId: id }) }) }
+  const threads0 = (await q('select count(*)::int as n from pro_threads where user_id=$1', [A]))[0].n
+  // (even when the company allows saved logins in runs nobody watches)
+  process.env.PRO_BROWSER_TOOL_LOGINS = 'unattended'
+  const rec = await AB.startTask({ user, conv: room, goal: '공개 페이지의 제목을 읽는다', startUrl: 'https://studio.example/' }, { run, sitesOf: async () => ['studio.example'] })
+  delete process.env.PRO_BROWSER_TOOL_LOGINS
+  const a = runs.at(-1)
+  assert.deepEqual({ threadId: a.threadId, noChat: a.noChat, unattended: a.unattended, byAgent: a.byAgent, noVault: a.noVault, own: a.own, said: a.said },
+    { threadId: null, noChat: true, unattended: true, byAgent: true, noVault: true, own: undefined, said: undefined })
+  assert.match(a.goal, /^공개 페이지의 제목을 읽는다\n\n\(읽기만 하세요/)
+  assert.deepEqual({ how: rec.how, threadId: rec.threadId, attended: rec.attended, conv: rec.conv }, { how: 'classic', threadId: null, attended: false, conv: room })
+  assert.equal((await q('select count(*)::int as n from pro_threads where user_id=$1', [A]))[0].n, threads0, 'Lite 방을 만들지 않았다')
+  // what the agent is told: no card in a chat, nobody to ask — tell the person or ask with request_human_input
+  const live = AB.liveShape(rec, { state: 'running', progress: ['열기'] })
+  assert.match(live.note, /shows in the person's chat only if their app draws it there/)
+  assert.match(live.note, /cannot ask the person anything/)
+  assert.match(live.note, /request_human_input/)
+  assert.doesNotMatch(live.note, /task card in the chat/)
+  // the screen's view of it (routes/agentBrowser.js): the owner's only, read only
+  assert.equal(AB.agentTaskOf(A, rec.id), rec)
+  assert.equal(AB.agentTaskOf(OTHER, rec.id), null)
+  assert.deepEqual(AB.agentTasksIn(A, room).map((x) => x.id), [rec.id])
+  assert.deepEqual(AB.agentTasksIn(OTHER, room), [])
+  let v = AB.taskView(rec, { state: () => ({ state: 'running', title: '제목 읽기', done: ['studio.example 열기'], doing: '페이지 읽는 중' }) })
+  assert.deepEqual({ id: v.id, state: v.state, title: v.title, steps: v.steps, readOnly: v.readOnly, endedAt: v.endedAt }, { id: rec.id, state: 'running', title: '제목 읽기', steps: ['studio.example 열기', '페이지 읽는 중'], readOnly: true, endedAt: null })
+  a.done({ state: 'done', summary: '제목은 스튜디오예요.', brief: '제목은 스튜디오예요.', notes: [], did: [{ kind: 'goto', text: 'studio.example 열기' }], url: 'https://studio.example/', files: [{ name: 'a.pdf', url: 'https://files.example/a.pdf', path: '/workspace/a.pdf' }] })
+  await new Promise((ok) => setTimeout(ok, 20))
+  const out = AB.resultShape(rec)
+  assert.match(out.note, /outside Process GPT Lite/)
+  assert.match(out.files_note, /not in the person's chat/)
+  v = AB.taskView(rec)
+  assert.deepEqual({ state: v.state, steps: v.steps, result: v.result }, { state: 'done', steps: ['studio.example 열기'], result: { summary: '제목은 스튜디오예요.', url: 'https://studio.example/', files: [{ name: 'a.pdf', url: 'https://files.example/a.pdf' }] } })
+  assert.ok(v.endedAt)
+  // no handback for it, ever
+  assert.equal(rec.handedBack, false)
+  assert.deepEqual(await AB.handback(rec, { runTurn: () => { throw new Error('no turn') } }), { started: false, why: 'not this one' })
+  // stopping one that is over: nothing to stop
+  assert.deepEqual(await AB.stopTask(rec, { cancel: () => { throw new Error('not called') } }), { ok: true, state: 'done' })
+  AB._tasks.delete(rec.id)
+})
+
+test('다른 사람의 Process GPT 방에서 시작하려 하면 시작하지 않고 「다시 시도하지 마세요」 — 모르는 대화는 예전처럼 읽기만', { skip: !up }, async () => {
+  const user = { id: A, email: 'a@example.test', name: '시험' }
+  const theirs = await chatRoom([{ id: OTHER }, { id: 'process-gpt-agent', is_agent: true }])
+  let started = 0
+  const hang = () => { started++; return new Promise(() => {}) }
+  await assert.rejects(AB.startTask({ user, conv: theirs, goal: '읽기' }, { run: hang, sitesOf: async () => [] }),
+    (e) => e.refused === true && e.status === 403 && /다시 시도하지 마세요 — 다시 불러도 같은 답이에요/.test(e.message))
+  assert.equal(started, 0)
+  // a conversation known nowhere: today's guess — this person's own chat, read only (no Lite chat is skipped)
+  const runs = []
+  const run = (args) => { const id = crypto.randomUUID(); runs.push(args); args.onCard(id); return Promise.resolve({ state: 'done', summary: '', notes: [], taskId: id }) }
+  const rec = await AB.startTask({ user, conv: crypto.randomUUID(), goal: '읽기' }, { run, sitesOf: async () => [] })
+  assert.deepEqual({ how: rec.how, unattended: runs[0].unattended, noChat: runs[0].noChat, hasThread: !!runs[0].threadId }, { how: 'main', unattended: true, noChat: undefined, hasThread: true })
+  AB._tasks.delete(rec.id)
+})
+
+test('작업 주소는 그 작업을 시작한 회사에서만 — 다른 회사의 주소로는 없는 것과 같다', { skip: !up }, async () => {
+  // (a request of another company's address runs in that company — server/index.js auth, lib/tenant.js)
+  const { tenantStore } = await import('../lib/tenantStore.js')
+  const inCompany = (t, fn) => tenantStore.run({ tenant: t }, fn)
+  const room = await chatRoom([{ id: A }, { id: 'process-gpt-agent', is_agent: true }])
+  let finish
+  const run = (args) => { const id = crypto.randomUUID(); args.onCard(id); return new Promise((done) => { finish = () => done({ state: 'done', summary: '', notes: [], taskId: id }) }) }
+  const rec = await AB.startTask({ user: { id: A }, conv: room, goal: '읽기' }, { run, sitesOf: async () => [] })
+  try {
+    assert.equal(rec.tenant, config.tenantId)
+    assert.equal(AB.agentTaskOf(A, rec.id), rec)
+    assert.deepEqual(AB.agentTasksIn(A, room), [rec])
+    const away = await otherTenant()
+    assert.equal(inCompany(away, () => AB.agentTaskOf(A, rec.id)), null)
+    assert.deepEqual(inCompany(away, () => AB.agentTasksIn(A, room)), [])
+    assert.equal(AB.agentTaskOf(A, rec.id, { tenant: away }), null)
+  } finally { finish(); AB._tasks.delete(rec.id) }
+})
+
+test('화면에서 멈추기: 진행 중인 작업을 멈추고 끝을 잠시 기다린다 — 이어 하기는 없다', { skip: !up }, async () => {
+  const room = await chatRoom([{ id: A }, { id: 'process-gpt-agent', is_agent: true }])
+  let finish
+  const run = (args) => { const id = crypto.randomUUID(); args.onCard(id); return new Promise((done) => { finish = (x) => done({ ...x, taskId: id }) }) }
+  const rec = await AB.startTask({ user: { id: A }, conv: room, goal: '오래 읽기' }, { run, sitesOf: async () => [] })
+  const asked = []
+  const r = await AB.stopTask(rec, { cancel: (u, id, o) => { asked.push({ u, id, why: o.why }); setTimeout(() => finish({ state: 'cancelled', summary: o.why, notes: [] }), 10); return true } })
+  assert.deepEqual(asked, [{ u: A, id: rec.id, why: '사람이 화면에서 이 작업을 멈췄어요.' }])
+  assert.deepEqual(r, { ok: true, state: 'cancelled' })
+  assert.equal(rec.stopped, true)
+  AB._tasks.delete(rec.id)
 })
 
 // ---------- 사람이 있는가 ----------
