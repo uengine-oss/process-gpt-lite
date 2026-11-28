@@ -620,11 +620,11 @@ const pendingCard = (test) => until(async () => (await msgs(mainA)).find((m) => 
 
 // ---- a file the agent made, given to the task by name (2026-11-29 production: NotebookLM could not import a blog link, and the PDF the
 // agent had made in the room never reached the site) ----
-//   AB-I-16 에이전트가 만든 PDF 를 browser_task 의 files 로 넘긴다(「파일을 만들어 놨어. 얘가 pdf로. 근데 여기 올리지를 못 하고 있어」): 작업의
+//   AB-I-19 에이전트가 만든 PDF 를 browser_task 의 files 로 넘긴다(「파일을 만들어 놨어. 얘가 pdf로. 근데 여기 올리지를 못 하고 있어」): 작업의
 //           파일(에이전트가 준 것)이 되고, 사람의 말이 그 파일을 말하지 않았으니 올리기 전에 승인 카드 — 승인하면 사이트의 파일 칸이 받는다.
 //           못 찾은 이름 · 다른 사람의 방에 있는 파일은 결과에 「못 찾음」(다른 작업을 시작하지 말라는 말과 함께)
-//   AB-I-17 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 찾는다 — 에이전트가 준 파일, 올리기 전에 승인 카드, 답 뒤에 카드
-//   AB-I-18 작업에 같은 이름의 파일이 둘이면 attach_file 은 어느 것도 올리지 않는다 · 한글 조합이 다른 이름은 같은 이름
+//   AB-I-20 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 찾는다 — 에이전트가 준 파일, 올리기 전에 승인 카드, 답 뒤에 카드
+//   AB-I-21 작업에 같은 이름의 파일이 둘이면 attach_file 은 어느 것도 올리지 않는다 · 한글 조합이 다른 이름은 같은 이름
 const { PGPT_ROOT } = await import('../lib/paths.js')
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
 const madeDirs = []
@@ -646,7 +646,7 @@ const uploads = (name) => [(b) => ['click', { i: el(b, '파일 업로드').i }],
   () => ['wait_for_page', { minutes: 0.2, until_text: '소스 1개' }], (b) => ['note', { text: lastPage(b).text.split('\n').find((l) => l.startsWith('소스')) }],
   () => ['finish', { summary: '소스로 넣었어요.' }]]
 
-test('AB-I-16 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파일(에이전트가 준 것) — 올리기 전에 승인 카드, 승인하면 사이트의 파일 칸이 받는다 · 못 찾은 이름 · 다른 사람의 방의 파일은 「못 찾음」', { skip: !up }, async () => {
+test('AB-I-19 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파일(에이전트가 준 것) — 올리기 전에 승인 카드, 승인하면 사이트의 파일 칸이 받는다 · 못 찾은 이름 · 다른 사람의 방의 파일은 「못 찾음」', { skip: !up }, async () => {
   const { startNotebooks } = await import('./fixtures/notebooks.mjs')
   const nb = await startNotebooks()
   try {
@@ -694,7 +694,7 @@ test('AB-I-16 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파�
   } finally { await nb.close() }
 })
 
-test('AB-I-17 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 — 에이전트가 준 파일, 올리기 전에 승인 카드, 승인하면 올라가고 답 뒤에 카드', { skip: !up }, async () => {
+test('AB-I-20 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 — 에이전트가 준 파일, 올리기 전에 승인 카드, 승인하면 올라가고 답 뒤에 카드', { skip: !up }, async () => {
   const { startNotebooks } = await import('./fixtures/notebooks.mjs')
   const nb = await startNotebooks()
   try {
@@ -734,7 +734,7 @@ test('AB-I-17 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)
   } finally { await nb.close() }
 })
 
-test('AB-I-18 작업에 같은 이름의 파일이 둘이면 attach_file 은 어느 것도 올리지 않는다 · 한글 조합이 다른 이름은 같은 이름', { skip: !up }, async () => {
+test('AB-I-21 작업에 같은 이름의 파일이 둘이면 attach_file 은 어느 것도 올리지 않는다 · 한글 조합이 다른 이름은 같은 이름', { skip: !up }, async () => {
   const { startNotebooks } = await import('./fixtures/notebooks.mjs')
   const nb = await startNotebooks()
   try {
