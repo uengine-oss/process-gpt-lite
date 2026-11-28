@@ -371,7 +371,7 @@ const TOOLS = [
   ['scroll', 'Scroll the page. To scroll a list or panel of its own (a map\'s result list, a frame), give i: an element inside it', { dy: 'number', i: 'number' }],
   ['wait_for_page', 'Wait for slow work the page is doing by itself (something being generated, processed or uploaded) without using up your actions. Not for anything that comes only after you act (a list of suggestions after typing, results after pressing search): act instead. The page is checked every few seconds until until_text appears on it or gone_text is no longer on it, or the minutes run out. until_text and gone_text are words exactly as this page writes them, in the language the page is written in — copied from the page or from the skill for this site, never translated or guessed (a page in Korean never shows an English label). Without such words give neither, and the wait lasts the minutes given. Files the page downloads meanwhile reach the person by themselves', { minutes: 'number', until_text: 'string', gone_text: 'string' }],
   ['tell_user', 'Tell the person in the chat how a long task is going, in one or two sentences. Work goes on', { text: 'string' }],
-  ['attach_file', 'Give one of this task\'s files (the person attached it, or you saved it with save_pdf) to the page: i is the file input or the control that opens the file picker', { i: 'number', name: 'string' }],
+  ['attach_file', 'Give one of this task\'s files (the person attached it, or you saved it with save_pdf) to the page: i is the file input or the control that opens the file picker (an upload button). Do not click that control first: a click only opens the picker with no file in it — attach_file presses it and puts the file in', { i: 'number', name: 'string' }],
   ['pick_file', 'Find a file of this conversation to give to a site: what the AI made in this room, files posted in its chat, its linked folder, files teammates shared with the person. Say in want which file the work needs (kind and what it is about); the server picks the one that fits (asking the person on a card when several do) and makes it one of this task\'s files for attach_file. Use it before telling the person a file is missing — never ask them to attach a file to this task', { want: 'string' }],
   ['save_pdf', 'Save the page now on screen as a PDF file, as the site prints it (in this browser, signed in as the person — sign in first where the site needs it). The file reaches the person as a file card and becomes one of this task\'s files, so attach_file can give it to another site', { name: 'string' }],
   ['step_done', 'Mark a plan step complete', { step: 'number', note: 'string' }],
@@ -2122,7 +2122,12 @@ async function doAct(s, task, name, a) {
       const held = await effectGate(s, task, { kind: 'press', control: what || target.name || '', host, url: d.url() })
       if (held) return held
       await point(s, task, a.i, 'click')
-      await d.click(a.i, { signal: task.signal })
+      const pressed = await d.click(a.i, { signal: task.signal })
+      // (a control that opens the file picker: a press chose nothing — attach_file gives it the file)
+      if (pressed?.picker) {
+        const names = (task.files || []).map((f) => f.name)
+        return `ok, but this control opens a file picker, and a press puts no file in it (nothing was chosen). To give the page a file, call attach_file with i ${a.i} and the file's name — attach_file presses this control itself${names.length ? ` (this task's files: ${names.join(', ')})` : '; this task has no file yet: call pick_file first'}`
+      }
       return 'ok'
     }
     case 'type': {

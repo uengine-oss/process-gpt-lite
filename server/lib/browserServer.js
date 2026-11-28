@@ -363,9 +363,14 @@ export class ServerDriver {
   }
   // After a press: a short pause for the page to react, and the new page's load when it navigated (bounded)
   settle(signal) { return settleAfter(this.page, { pauseMs: 500, docMs: 5000, signal }) }
+  // → { picker } — picker: the press opened the page's file picker (a control that makes its file field when pressed, as NotebookLM's
+  // 「파일 업로드」 does). A press gives it no file, and this browser shows no picker: lib/browser.js tells the agent to use attach_file,
+  // which presses it itself (2026-11-29 production: the agent pressed 「파일 업로드」, nothing came, and the upload never happened)
   async click(i, { signal } = {}) {
+    const picker = this.page.waitForEvent('filechooser', { timeout: 1200 }).then(() => true, () => false)
     await this.el(i).click({ timeout: 8000 })
     await this.settle(signal)
+    return { picker: await picker }
   }
   async fill(i, text, { enter = false, signal } = {}) {
     await this.el(i).fill(text, { timeout: 8000 })
@@ -420,8 +425,15 @@ export class ServerDriver {
   // a file (a path on this machine) into a file field, or through the file picker the control opens
   async attach(i, file) {
     if (await this.el(i).evaluate((e) => e.tagName === 'INPUT' && e.type === 'file', undefined, { timeout: 3000 })) { await this.el(i).setInputFiles(file); return }
-    const [chooser] = await Promise.all([this.page.waitForEvent('filechooser', { timeout: 8000 }), this.el(i).click({ timeout: 8000 })])
-    await chooser.setFiles(file)
+    const opened = this.page.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null)
+    await this.el(i).click({ timeout: 8000 })
+    const chooser = await opened
+    if (chooser) { await chooser.setFiles(file); return }
+    // no picker came: the control keeps its file field in the page instead (made when pressed, hidden) — that field, the newest one
+    const fields = this.page.locator('input[type=file]')
+    const n = await fields.count()
+    if (!n) throw new Error('the control opened no file picker and the page has no file field')
+    await fields.nth(n - 1).setInputFiles(file)
   }
   // Takeover: raw input forwarded from the live view (coords are 0..1 of the viewport).
   async input(ev) {

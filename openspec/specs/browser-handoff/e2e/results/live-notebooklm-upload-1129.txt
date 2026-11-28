@@ -1,0 +1,9 @@
+[harness] start {
+[step] {"done":false,"text":"NotebookLM에서 새 노트북을 만든다."}
+[step] {"done":false,"text":"새 노트북에서 소스 추가 또는 업로드를 선택한다."}
+[step] {"done":false,"text":"「임베디드-그래프-메모.pdf」를 업로드한다."}
+[step] {"done":false,"text":"소스 목록에 「임베디드-그래프-메모.pdf」가 포함된 것을 확인한다."}
+[harness] a file chooser opened (plain click) — nothing answers it
+[browser] task 16e31c2c-764e-4bbe-9871-01846669c228 done in 43s on this server · 8 turns · plan 3417ms · per turn snap 11ms, judge 1094ms, shot 58ms, llm 3052ms, act 757ms
+[harness] result {
+[harness] steps [
