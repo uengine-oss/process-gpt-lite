@@ -97,6 +97,8 @@ import { mountPanelApps } from './mcp/panelapps.js'
 // ask_teammate: the person is asked whether to ask a teammate on the messenger (mcp/team.js · lib/askTeammate.js · routes/askTeammate.js)
 import { mountTeam } from './mcp/team.js'
 import { askTeammateRoutes } from './routes/askTeammate.js'
+// the browser tasks the agent started, for the screen of the app it works in — Process GPT's own chat draws its card from them
+import { agentBrowserRoutes } from './routes/agentBrowser.js'
 import * as askTeammate from './lib/askTeammate.js'
 import { startFolderSteps } from './lib/folders/work.js'
 import { gitRoutes } from './lib/folders/gitHttp.js'
@@ -1343,6 +1345,7 @@ app.get('/api/vault/audit', auth, vaultRoute(async (req, res) => res.json(await 
 app.get('/api/vault/proof', auth, vaultRoute(async (req, res) => res.json(await vault.proof(req.user.id))))
 
 // ---------- browser ----------
+app.use('/api', agentBrowserRoutes(auth))
 app.get('/api/browser/frame', auth, (req, res) => res.json(browser.lastFrame(req.user.id)))
 app.post('/api/browser/input', auth, async (req, res) => { await browser.input(req.user.id, req.body); res.json({ ok: true }) })
 // The user picked one of the options the browser agent offered; it continues with that choice.

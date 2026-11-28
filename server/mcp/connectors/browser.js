@@ -4,7 +4,9 @@
 // server (the model never sees them). The agent's conversation (X-Conversation-Id: {{conversation_id}}, filled by deepagents) says which
 // chat it belongs in: when that is a live turn answering the person's own message, the task is theirs — attended, their words from that
 // turn decide what it may do, and payments, sending and deleting still wait for their approval on the card. A run nobody watches (a
-// scheduled run, a routine, no live turn) only reads, as before.
+// scheduled run, a routine, no live turn) only reads, as before. A Process GPT chat room the person is in (the same agent service serves
+// Process GPT's own chat) gets a task with no chat in Lite: it only reads, posts nothing in Lite, and its screen follows it by its id
+// (routes/agentBrowser.js); another person's conversation or room is refused; a conversation nobody knows goes on as before (read only in the person's own chat).
 import { z } from 'zod'
 import { L, langOf, withLang } from '../../lib/lang.js'
 import { browserSkills } from '../../lib/browserSkills.js'
@@ -48,7 +50,14 @@ const skillInput = () => {
 // (the agent calls this without the page's language: the person's saved language decides — as mcp/mail.js)
 const inTheirLang = async (userId, fn) => withLang(await langOf(userId).catch(() => 'ko'), fn)
 // the result goes back on a call that is still open: only then does the agent have it (no handback for it)
-const answered = (rec, out, ctx) => { if (!ctx.signal?.aborted) AB.markDelivered(rec, out); return out }
+// A task asked for from Process GPT's own chat (no chat in Lite) also names itself in the result's structuredContent, for that chat's screen
+// to follow without reading the text: {browser_task: {task_id, state, read_only}} (mcp/connectors.js STRUCTURED — the text is unchanged)
+const STRUCTURED = Symbol.for('pgl.mcp.structured')
+const answered = (rec, out, ctx) => {
+  if (!ctx.signal?.aborted) AB.markDelivered(rec, out)
+  if (AB.isClassic(rec) && out?.task_id) out[STRUCTURED] = { browser_task: { task_id: out.task_id, state: out.state, read_only: true } }
+  return out
+}
 const mine = async (userId, taskId) => {
   const rec = await AB.ownTask(userId, taskId)
   if (!rec) throw new Error(L('이 사람의 브라우저 작업에서 그 task_id 를 찾지 못했어요.', "No browser task of this person's has that task_id."))

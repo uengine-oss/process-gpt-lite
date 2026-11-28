@@ -16,7 +16,7 @@ import crypto from 'node:crypto'
 import { chat } from './llm.js'
 import { emit } from './bus.js'
 import { candidates, useItem, putItem, setStatus, audit, normSite, ownerDomain } from './vault.js'
-import { addMessage, updateMessage, setThreadStatus } from './store.js'
+import { addMessage as addRow, updateMessage as updateRow, setThreadStatus as setThreadRow } from './store.js'
 import { q, admin } from './supa.js'
 import { decide, sure } from './decide.js'
 import { config } from '../config.js'
@@ -66,6 +66,57 @@ export function clearStaleLocks(dir) {
 // s.driver is the one in use (s.server: this server's Chromium, launched when first needed; s.local: their PC's).
 const sessions = new Map() // userId -> { driver, server, local, task, threadId, frame, captures, queue, planning, joining }
 const launching = new Map() // userId -> the launch in progress (two tasks at once share it)
+
+// A task with no chat in Lite (noChat — lib/agentBrowser.js: an agent in Process GPT's own chat asked for it): its card is kept in this
+// server's memory only (looseCard), nothing else of it is posted (no file card, no question card, no line from the task) and no thread's
+// status changes. Every write of a card, a message or a thread's status in this file goes through the three below, so a task with a chat
+// writes exactly as before.
+// Kept like the agent's own task records (lib/agentBrowser.js): two hours after the task is over, a few hundred at most — and without the
+// last screen a card keeps (shot): the task's own address shows the newest frame (taskFrame) instead.
+const LOOSE_KEEP = 200
+const LOOSE_MS = 2 * 60 * 60_000
+const OVER = new Set(['done', 'failed', 'needs_review', 'cancelled'])
+const loose = new Map() // card id → { content, endedAt }
+function pruneLoose(now = Date.now()) {
+  for (const [id, c] of loose) if (c.endedAt && now - c.endedAt > LOOSE_MS) loose.delete(id)
+  while (loose.size > LOOSE_KEEP) loose.delete(loose.keys().next().value)
+}
+const noShot = (content) => { const { shot, ...rest } = content || {}; void shot; return rest }
+function looseCardFor(content) {
+  pruneLoose()
+  const id = crypto.randomUUID()
+  loose.set(id, { content: noShot(content), endedAt: 0 })
+  return { id, content: loose.get(id).content }
+}
+// the card of a task with no chat in Lite, as it stands (null for any other card)
+export const looseCard = (id) => loose.get(String(id || ''))?.content || null
+export const _loose = loose // (tests)
+const addMessage = (userId, threadId, role, kind, content) => (threadId ? addRow(userId, threadId, role, kind, content) : Promise.resolve(null))
+function updateMessage(userId, id, content) {
+  const c = loose.get(String(id || ''))
+  if (!c) return updateRow(userId, id, content)
+  Object.assign(c.content, noShot(content))
+  if (OVER.has(c.content.state) && !c.endedAt) c.endedAt = Date.now()
+  return Promise.resolve({ id, content: c.content })
+}
+const setThreadStatus = (userId, threadId, status) => (threadId ? setThreadRow(userId, threadId, status) : Promise.resolve())
+
+// The newest picture of each task's screen, by its card id (the last few dozen tasks, this server's memory only): what the task's own
+// address shows (routes/agentBrowser.js). The person's Lite screens get it live only for a task that has a chat there.
+// (the last few dozen, none older than two hours)
+const FRAMES_KEEP = 50
+const frames = new Map() // task id → { data (JPEG, base64), url, at }
+function showFrame(userId, task, data, url) {
+  if (task?.id && data) {
+    const now = Date.now()
+    frames.delete(task.id)
+    frames.set(task.id, { data, url, at: now })
+    for (const [id, f] of frames) if (now - f.at > LOOSE_MS) frames.delete(id)
+    while (frames.size > FRAMES_KEEP) frames.delete(frames.keys().next().value)
+  }
+  if (task?.threadId) emit(userId, 'browser.frame', { taskId: task.id, data, url })
+}
+export const taskFrame = (taskId) => { const f = frames.get(String(taskId || '')); return f && Date.now() - f.at <= LOOSE_MS ? f : null }
 
 // An address as shown and kept (lib/urlTokens.js): an OAuth answer's code is masked on this app's and its auth server's hosts too
 const shown = (u) => maskUrl(u, { authHost: (h) => onPlaces(`https://${h}/`, signInPlaces()) })
@@ -163,7 +214,7 @@ function hooksFor(userId, s) {
     frame: (d, data, url) => {
       if (s.driver !== d) return
       s.frame = data
-      if (s.task) emit(userId, 'browser.frame', { taskId: s.task.id, data, url: shown(url) })
+      if (s.task) showFrame(userId, s.task, data, shown(url))
     },
     wantsDownload: (d) => !!s.task && s.driver === d,
     download: (d, file) => keepDownload(userId, s, file).catch((e) => console.warn('[browser] download', e.message)),
@@ -297,7 +348,7 @@ async function pushFrame(userId, s) {
   const data = await s.driver?.frameShot().catch(() => null)
   if (!data) return null
   s.frame = data
-  if (s.task) emit(userId, 'browser.frame', { taskId: s.task.id, data, url: shown(s.driver.url()) })
+  if (s.task) showFrame(userId, s.task, data, shown(s.driver.url()))
   return data
 }
 
@@ -557,11 +608,14 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // byAgent: the agent started it (lib/agentBrowser.js) — the effect gate holds what reaches outside the person's workspace for their approval,
 // and it never opens the network of the PC it runs on. noVault: it does not use the person's saved logins (a run nobody watches)
 // sites: the sites the person's words name (lib/agentBrowser.js namedSites) — where a task the agent started may make or change things
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, joined = () => {} }) {
+// noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, noChat = false, joined = () => {} }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
+  // (a task with no chat in Lite has no thread, and no card to go on from)
+  if (noChat) threadId = null
   // the task to go on with: the same card (resume) or a new one that carries on from it (from)
-  const earlier = resume || from ? await earlierTask(userId, resume || from) : null
+  const earlier = (resume || from) && !noChat ? await earlierTask(userId, resume || from) : null
   if ((resume || from) && !earlier) {
     const reason = L('이어서 할 작업을 찾지 못했어요. 같은 말로 다시 시켜 주세요.', "I couldn't find the task to go on with. Ask again in the same words.")
     return { state: 'failed', need: 'other', reason, summary: reason, brief: reason, notes: [], stats: newStats() }
@@ -590,8 +644,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // the card goes up at once and the plan fills it in: a slow model must not leave "시작할게요" with nothing under it
   // (skill: the browser skill it runs — the router reads the card as one line with it, lib/turnPlan.js taskLine; a resumed task keeps its
   // own card: it says it runs again)
-  const card = resume ? { id: resume } : await addMessage(userId, threadId, 'agent', 'task', { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
-    ...(byAgent ? { byAgent: true, sites, ...(unattended ? { readOnly: true } : {}) } : {}) })
+  const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
+    ...(byAgent ? { byAgent: true, sites, ...(unattended ? { readOnly: true } : {}) } : {}) }
+  const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', content)
   if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null })
   s.planning.set(card.id, false)
   try { onCard?.(card.id) } catch { /* the caller's own */ }
@@ -609,7 +664,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (a task the agent started, the person there: a start address on a site they did not name waits for their card — not opened early)
   const leaving = !!byAgent && !unattended && !!startUrl && !onNamedSite(hostnameOf(startUrl), sites)
   const early = startUrl && idle && !leaving
-    ? (emit(userId, 'status', { threadId, text: L(`${hostOf(startUrl)} 여는 중`, `Opening ${hostOf(startUrl)}`) }),
+    ? (threadId && emit(userId, 'status', { threadId, text: L(`${hostOf(startUrl)} 여는 중`, `Opening ${hostOf(startUrl)}`) }),
       ready.then(() => { const d = s.driver; if (!where || offLimits(guarded, d, startUrl)) return; earlyTab = d.tab; return d.navigate(startUrl) }).then(() => true, () => true))
     : null
   if (early) { s.early = early; early.then(() => { if (s.early === early) s.early = null }) }
@@ -912,7 +967,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       pushed = 2
       // the same picture is the live view's newest frame (no second screenshot after the action)
       s.frame = shot.toString('base64')
-      emit(task.userId, 'browser.frame', { taskId: task.id, data: s.frame, url: shown(s.driver.url()) })
+      showFrame(task.userId, task, s.frame, shown(s.driver.url()))
     }
     t = Date.now()
     phase(task, 'model', L('다음 할 일 고르는 중', 'Deciding what to do next'), L('AI 모델의 답', "the AI model's answer"))
@@ -1889,7 +1944,7 @@ async function point(s, task, i, kind) {
   try {
     const b = await within(s.driver.box(i), 5000, null)
     if (!b) return
-    emit(task.userId, 'browser.click', { taskId: task.id, x: b.x, y: b.y, w: b.w, h: b.h, kind })
+    if (task.threadId) emit(task.userId, 'browser.click', { taskId: task.id, x: b.x, y: b.y, w: b.w, h: b.h, kind })
   } catch { /* the action itself reports what is wrong */ }
 }
 
@@ -2086,7 +2141,9 @@ async function doAct(s, task, name, a) {
       return 'ok'
     }
     case 'wait_for_page': return waitForPage(s, task, a)
-    case 'tell_user': await addMessage(task.userId, task.threadId, 'agent', 'text', { text: String(a.text || '').slice(0, 600) }); return 'told'
+    // (a task with no chat in Lite has nobody to tell here: what it found goes in a note or the summary)
+    case 'tell_user': if (!task.threadId) return 'not shown: this task has no chat to tell; record what matters with note, or say it when you finish'
+      await addMessage(task.userId, task.threadId, 'agent', 'text', { text: String(a.text || '').slice(0, 600) }); return 'told'
     case 'save_pdf': return pagePdf(d, task, a.name)
     case 'pick_file': return pickFile(s, task, a.want)
     case 'attach_file': {
@@ -2637,9 +2694,10 @@ export function retryStep(userId, taskId) {
 
 // The task in this thread that holds the browser and waits for the person: what it asked, its options, its card — null when none.
 // vault: a login, card or one-time code is asked (never answered from the chat).
+// (a task with no chat in Lite is in no thread here: never this one's)
 export function waitingIn(userId, threadId) {
   const t = sessions.get(userId)?.task
-  if (!t?.waiting || t.cancelled || t.over || (threadId && t.threadId !== threadId)) return null
+  if (!t?.waiting || t.cancelled || t.over || !t.threadId || (threadId && t.threadId !== threadId)) return null
   const a = t.asking || {}
   return { taskId: t.id, threadId: t.threadId, title: t.title, seq: a.seq || 0, need: a.need || '', question: a.question || a.reason || '', options: a.options || [], card: a.card || null, kind: a.kind || null,
     vault: !!a.vault, approval: !!a.approval, locked: !!a.locked }
@@ -2648,28 +2706,30 @@ export function waitingIn(userId, threadId) {
 // (a task whose turns are over — it is writing its end — is no longer under way: what is said now goes the way of an ended task)
 export function activeIn(userId, threadId) {
   const t = sessions.get(userId)?.task
-  if (!t || t.cancelled || t.over || (threadId && t.threadId !== threadId)) return null
+  if (!t || t.cancelled || t.over || !t.threadId || (threadId && t.threadId !== threadId)) return null
   const step = (t.steps || [])[Math.max(0, (t.stepsDone || 0))] || ''
   return { taskId: t.id, title: t.title, waiting: !!t.waiting, seq: t.waiting ? t.asking?.seq || 0 : 0, step, doing: t.doing || '', question: t.waiting ? String(t.asking?.question || t.asking?.reason || '') : '',
     vault: !!t.asking?.vault, locked: !!(t.waiting && t.asking?.locked) }
 }
 // A task of this person's by its card id, as it stands now, for an agent that asked for it (lib/agentBrowser.js): the one holding the
 // browser (running, or waiting for the person — what it asked), one waiting in line, or one whose plan is still being made. null: it is
-// not under way here (over, or another server's). progress: the last few things it did and noted, as on its card.
+// not under way here (over, or another server's). progress: the last few things it did and noted, as on its card; done: the last several
+// things it did (the task's own address — routes/agentBrowser.js)
 export function taskState(userId, taskId) {
   const s = sessions.get(userId)
   if (!s || !taskId) return null
   const t = s.task?.id === taskId ? s.task : null
   if (t && !t.cancelled) {
-    const did = (t.log || []).filter((x) => x.ok).slice(-4).map((x) => x.text)
+    const done = (t.log || []).filter((x) => x.ok).slice(-8).map((x) => x.text)
+    const did = done.slice(-4)
     const progress = [...did, ...(t.notes || []).slice(-3).map((n) => String(n).slice(0, 200)), ...(t.doing && !t.waiting ? [t.doing] : [])].slice(-6)
     const step = (t.steps || [])[Math.max(0, t.stepsDone || 0)] || ''
     if (t.waiting) {
       const a = t.asking || {}
       return { state: 'waiting_for_person', title: t.title, seq: a.seq || 0, question: String(a.question || a.reason || '').slice(0, 600), options: (a.options || []).map(String).slice(0, 8),
-        need: a.need || '', locked: !!(a.locked || a.vault), progress, step, over: !!t.over }
+        need: a.need || '', locked: !!(a.locked || a.vault), progress, done, step, over: !!t.over }
     }
-    return { state: 'running', title: t.title, progress, step, doing: t.doing || '', over: !!t.over }
+    return { state: 'running', title: t.title, progress, done, step, doing: t.doing || '', over: !!t.over }
   }
   const inLine = s.queue.find((x) => x.task.id === taskId)?.task
   if (inLine && !inLine.cancelled) return { state: 'queued', title: inLine.title, progress: [], step: '' }

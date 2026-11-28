@@ -6,8 +6,11 @@
 //
 // What it guarantees:
 //   - which chat the task belongs in: the agent's conversation (X-Conversation-Id, filled by deepagents) among this person's own — a live
-//     agent turn of theirs on it, else a thread of theirs that stands in it. Another person's conversation is refused; without one, the
-//     conversation the agent is answering in as before (this person's newest working thread, else their main chat)
+//     agent turn of theirs on it, else a thread of theirs that stands in it. A Process GPT chat room of this company that the person is in
+//     (the same agent service serves Process GPT's own chat) gets a task with no chat in Lite: nothing is posted in Lite, it only reads, and
+//     the agent follows it by its id; Process GPT's screen draws it from routes/agentBrowser.js. Another person's conversation or room is
+//     refused (the agent is told not to try again); without a conversation, or with one known nowhere as anyone's, the conversation the
+//     agent is answering in as before (this person's newest working thread, else their main chat)
 //   - the person is there only on a live turn that answers their own typed message (not a routine, a scheduled run, a turn the server
 //     composed, or a message of files only): the task's card and questions are in their chat, their words from that turn are what it may do
 //     (the purchase gate and the effect gate of lib/browser.js read those words — never the goal the agent wrote, never words the agent passed
@@ -24,11 +27,12 @@ import { q } from './supa.js'
 import * as turns from './turns.js'
 import * as TP from './turnPlan.js'
 import { callingTurn } from './mailOut.js'
-import { runBrowserTask, taskState, relay } from './browser.js'
+import { runBrowserTask, taskState, relay, looseCard } from './browser.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
 import { mainThread, setThreadStatus } from './store.js'
 import { scopePattern } from './projectTopics.js'
 import { L } from './lang.js'
+import { config } from '../config.js'
 
 // the agent's MCP call waits at most a few minutes for the answer (deepagents' streamable-HTTP read timeout is 5)
 export const WAIT_MS = () => Math.min(Number(process.env.PRO_BROWSER_TOOL_MS) || 240000, 240000)
@@ -44,9 +48,12 @@ const hostOf = (u) => { try { return new URL(u).host } catch { return '' } }
 
 // The thread (and the live agent turn, when there is one) the agent's call belongs to. conv: the agent's conversation, or null.
 // → {threadId, turn, how} — how: turn (a live agent turn of theirs on it) · run (a scheduled agent run of theirs) · thread (a thread of
-// theirs in it, no turn under way here) · working · main (no conversation: today's guess) — or {refused: true} for a conversation that is
-// someone else's. live(userId, conv): the live agent turns and runs of this person on it (lib/mailOut.js callingTurn — tests give their own)
-export async function resolveCaller(userId, conv, { live = callingTurn } = {}) {
+// theirs in it, no turn under way here) · classic (a Process GPT chat room of this company the person is in: no Lite thread, threadId
+// null) · working · main (no conversation, or one known nowhere as anyone's: today's guess) — or {refused: true} for a conversation that
+// is someone else's. live(userId, conv): the live agent turns and runs of this person on it (lib/mailOut.js callingTurn — tests give
+// their own); email: the person's sign-in address (Process GPT lists a room's people by id or by address); room: classicRoom (tests).
+// Throws a retryable error (status 503) when the chat room could not be read.
+export async function resolveCaller(userId, conv, { live = callingTurn, email = '', room = classicRoom } = {}) {
   const uid = String(userId)
   if (conv) {
     let hit = null
@@ -72,9 +79,38 @@ export async function resolveCaller(userId, conv, { live = callingTurn } = {}) {
     const [other] = await q(`select 1 from pro_threads where conversation_id=$2 and user_id::text<>$1
                              union all select 1 from context_threads where conversation_id=$2 and user_id<>$1 and user_id not like $3 limit 1`, [uid, conv, scopePattern(uid)])
     if (other) return { refused: true }
+    // Process GPT's own chat (the same agent service): a room of this company with this person among its people → a task with no chat in
+    // Lite; a room of other people, in any company → refused. Anything else (no room, a room with nobody in it — the agent service keeps
+    // one for every chat it runs, Lite's own included — or one of theirs in another company) keeps today's guess below.
+    const r = await room(uid, conv, email)
+    if (r === 'mine') return { threadId: null, turn: null, how: 'classic', conversationId: conv }
+    if (r === 'others') return { refused: true }
   }
   const [busy] = await q(`select id from pro_threads where user_id::text=$1 and status='working' order by updated_at desc limit 1`, [uid])
   return busy ? { threadId: busy.id, turn: null, how: 'working' } : { threadId: (await mainThread(uid)).id, turn: null, how: 'main' }
+}
+
+// The conversation as a Process GPT chat room (chat_rooms, shared with Process GPT): → 'mine' (a room of this company with this person
+// among its people — by their id, or by their address as Process GPT's room list matches it) · 'theirs-away' (theirs, in another company)
+// · 'others' (people are in it, this one is not — whichever company it is in) · 'nobody' (kept with nobody in it) · null (no such room;
+// an install without Process GPT's tables has none). A room that could not be read throws a retryable error (status 503, retry).
+// deps (tests): query — lib/supa.js q
+export async function classicRoom(userId, conv, email = '', { query = q } = {}) {
+  let r
+  try {
+    ;[r] = await query(`select r.tenant_id, jsonb_typeof(r.participants)='array' and jsonb_array_length(r.participants)>0 as people,
+      exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.participants)='array' then r.participants else '[]'::jsonb end) p
+              where p->>'id'=$2 or ($3 <> '' and lower(p->>'email')=lower($3))) as mine
+      from chat_rooms r where r.id=$1 limit 1`, [String(conv), String(userId), String(email || '')])
+  } catch (e) {
+    if (e.code === '42P01') return null
+    console.warn('[agent-browser] chat room', String(e.message || e).slice(0, 80))
+    throw Object.assign(new Error(L('대화가 어느 채팅방인지 지금 확인하지 못해 브라우저 작업을 시작하지 않았어요. 잠시 뒤 다시 시도해 주세요.',
+      "Couldn't check which chat room this conversation is right now, so the browser task was not started. Try again in a moment.")), { status: 503, retry: true })
+  }
+  if (!r) return null
+  if (r.mine) return r.tenant_id === config.tenantId ? 'mine' : 'theirs-away'
+  return r.people ? 'others' : 'nobody'
 }
 
 // Is the person there? A live agent turn that answers their own typed message in the chat (lib/agent.js delegate marks it): not a routine
@@ -117,17 +153,21 @@ export const browserLabel = (sk) => `${L('브라우저', 'Browser')}${sk ? ` · 
 // (a handback's session when a fresh one cannot be had; dropped once the task is over). → the record (rec.id is the task's card id) — or
 // throws (refused, bad skill, too many under way).
 // deps (tests): run — lib/browser.js runBrowserTask; live — resolveCaller's
-// deps (tests): sitesOf — namedSites; cancel — lib/browser.js cancel (stopTasksOf)
-export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '' }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null } = {}) {
+// deps (tests): sitesOf — namedSites; cancel — lib/browser.js cancel (stopTasksOf); room — resolveCaller's (classicRoom)
+export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '' }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room } = {}) {
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) {
     throw Object.assign(new Error(`no browser skill named "${skill}" — use one of: ${browserSkills().map((s) => s.name).join(', ') || '(none)'}, or leave skill out`), { status: 400 })
   }
-  const who = await resolveCaller(user.id, conv, live ? { live } : {})
+  const who = await resolveCaller(user.id, conv, { ...(live ? { live } : {}), ...(room ? { room } : {}), email: user.email || '' })
   if (who.refused) {
     console.warn(`[agent-browser] conversation is not this person's — refused user=${String(user.id).slice(0, 8)}`)
-    throw Object.assign(new Error(L('이 대화를 이 계정에서 찾지 못해 브라우저 작업을 시작하지 않았어요.', "This conversation isn't one of this account's, so the browser task was not started.")), { status: 403, refused: true })
+    // (the agent service tells its model to try a failed tool again: this says plainly that another call gives the same answer)
+    throw Object.assign(new Error(L('이 대화를 이 계정에서 찾지 못해 브라우저 작업을 시작하지 않았어요. 이 대화에서는 이 도구를 쓸 수 없으니 다시 시도하지 마세요 — 다시 불러도 같은 답이에요. 브라우저 없이 할 수 있는 만큼 하고, 브라우저로는 할 수 없었다고 사람에게 알려 주세요.',
+      "This conversation isn't one of this account's, so the browser task was not started. The tool can't be used from this conversation: do not retry — calling again gives the same answer. Do what you can without the browser, and tell the person it couldn't be done in the browser.")), { status: 403, refused: true })
   }
+  // Process GPT's own chat: a task with no chat in Lite (lib/browser.js noChat) — nobody is there for it in Lite, so it only reads
+  const classic = who.how === 'classic'
   const uid = String(user.id)
   if (underWay(uid) >= AGENT_TASKS()) {
     throw Object.assign(new Error(L(`에이전트가 시작한 브라우저 작업이 이미 ${AGENT_TASKS()}개 진행 중이에요. 하나가 끝난 뒤(browser_task_wait) 다시 시작하세요.`,
@@ -153,16 +193,18 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: [said],
       queue: { asked: said, default: 'after' }, background, sites }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
-    // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended)
-    : { userId: user.id, threadId: who.threadId, goal: `${goal}${READ_ONLY()}`, startUrl, ...(sk ? { skill: sk.name } : {}), unattended: true, noVault: !unattendedLogins() }
+    // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one
+    : { userId: user.id, threadId: who.threadId, goal: `${goal}${READ_ONLY()}`, startUrl, ...(sk ? { skill: sk.name } : {}), unattended: true, noVault: classic || !unattendedLogins(),
+      ...(classic ? { noChat: true } : {}) }
   let cardOf
   const card = new Promise((r) => { cardOf = r })
   let running
   try { running = Promise.resolve(run({ ...args, byAgent: true, onCard: (id) => cardOf(id) })) } catch (e) { uncount(); throw e }
-  const rec = { id: null, userId: String(user.id), user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: !!turn && !acting, byAgent: true, turn, said, goal,
+  // (tenant: the company the call came in for — the task's own address answers only there)
+  const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: !!turn && !acting, byAgent: true, turn, said, goal,
     skill: sk?.name || '', label: browserLabel(sk), steps: (view?.plan?.steps || []).map((s) => s.text || String(s)), run: running, result: null,
     delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || null, sites }
-  console.log(`[agent-browser] start ${rec.attended ? 'attended' : rec.noSite ? 'read only (the words name no site)' : 'unattended (read only)'} via ${who.how} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${String(who.threadId).slice(0, 8)}`)
+  console.log(`[agent-browser] start ${rec.attended ? 'attended' : rec.noSite ? 'read only (the words name no site)' : 'unattended (read only)'} via ${who.how} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
   const settled = running.then((r) => r, (e) => ({ state: 'failed', need: 'other', summary: e.message, reason: e.message, notes: [] }))
   try { rec.id = await Promise.race([card, settled.then((r) => r?.taskId || null)]) } finally {
     if (!rec.id) rec.id = `failed-${Date.now()}`
@@ -247,7 +289,8 @@ function ended(rec, r) {
   rec.endedAt = Date.now()
   const jwt = rec.jwt
   rec.jwt = ''
-  const busy = turns.agentTurnsOf(rec.userId).some((t) => t.threadId === rec.threadId)
+  // (a task with no chat in Lite has no thread to keep 「working」, and no turn to hand back to)
+  const busy = !!rec.threadId && turns.agentTurnsOf(rec.userId).some((t) => t.threadId === rec.threadId)
   if (busy) setThreadStatus(rec.userId, rec.threadId, 'working').catch(() => {})
   if (!rec.attended || !rec.turn || rec.stopped || !handbackOn()) return
   const after = () => { if (!rec.delivered) handback(rec, { jwt }).catch((e) => console.warn('[agent-browser] handback', e.message)) }
@@ -263,8 +306,14 @@ const GUIDE = {
   queued: () => 'The task waits in line behind another browser task of this person\'s. Call browser_task_wait to wait for it.',
   unattended: () => 'Nobody is watching this run, so the task only reads public pages (it does not sign in, post, send, delete, buy, book or change settings).',
   noSite: () => 'The person\'s words name no site to work on, so the task only read public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). To work on a site, the person names it.',
+  // a task asked for from Process GPT's own chat (no chat in Lite): nothing is shown in Lite, and nobody can answer it there
+  classicRunning: () => 'The task is working in the browser. Its progress shows in the person\'s chat only if their app draws it there. Call browser_task_wait with this task_id to wait for its result (up to 240 s a call).',
+  classic: () => 'This task was asked for from a conversation outside Process GPT Lite, so it only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings), and it cannot ask the person anything. If the work needs a sign-in, a choice or an approval, tell the person, or ask them with your own request_human_input — do not work around it.',
 }
 const FILES_NOTE = 'These files are already in the chat as file cards for the person. path, when given, is the copy in your workspace; otherwise read the file from its url.'
+const FILES_NOTE_CLASSIC = 'These files are not in the person\'s chat: give them the url of each one they need. path, when given, is the copy in your workspace; otherwise read the file from its url.'
+// a task asked for from Process GPT's own chat (resolveCaller how: classic)
+export const isClassic = (rec) => rec?.how === 'classic'
 const FINAL = new Set(['done', 'failed', 'needs_review', 'cancelled', 'stopped'])
 export const isFinal = (out) => FINAL.has(out?.state) && !!out?.task_id && 'summary' in (out || {})
 
@@ -274,7 +323,8 @@ export function liveShape(rec, live) {
   const out = { state, task_id: rec.id, ...(live?.title ? { title: live.title } : {}), progress: (live?.progress || []).slice(-6) }
   if (live?.step) out.step = live.step
   if (state === 'waiting_for_person') Object.assign(out, { question: live.question || '', ...(live.options?.length ? { options: live.options } : {}) })
-  out.note = [GUIDE[state] ? GUIDE[state](live?.locked) : GUIDE.running(), rec.attended || rec.fromCard ? '' : rec.noSite ? GUIDE.noSite() : GUIDE.unattended()].filter(Boolean).join(' ')
+  out.note = isClassic(rec) ? [state === 'queued' ? GUIDE.queued() : GUIDE.classicRunning(), GUIDE.classic()].join(' ')
+    : [GUIDE[state] ? GUIDE[state](live?.locked) : GUIDE.running(), rec.attended || rec.fromCard ? '' : rec.noSite ? GUIDE.noSite() : GUIDE.unattended()].filter(Boolean).join(' ')
   return out
 }
 // the task is over → {state, task_id, summary, notes, url, page_text, files?}
@@ -284,8 +334,8 @@ export function resultShape(rec) {
   return { state: r.state || 'failed', task_id: rec.id, summary: String(r.summary || r.brief || '').trim(),
     ...(r.state !== 'done' && r.reason && r.reason !== r.summary ? { reason: String(r.reason) } : {}),
     notes: (r.notes || []).slice(-20).map((n) => String(n).slice(0, 400)), url: r.url || '', page_text: String(r.pageText || '').slice(0, 4000),
-    ...(files.length ? { files, files_note: FILES_NOTE } : {}),
-    ...(rec.attended || rec.fromCard ? {} : { note: rec.noSite ? GUIDE.noSite() : GUIDE.unattended() }) }
+    ...(files.length ? { files, files_note: isClassic(rec) ? FILES_NOTE_CLASSIC : FILES_NOTE } : {}),
+    ...(rec.attended || rec.fromCard ? {} : { note: isClassic(rec) ? GUIDE.classic() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended() }) }
 }
 // the agent has the result (the call that returned it was answered — mcp/connectors/browser.js): no handback for it
 export function markDelivered(rec, out) { if (isFinal(out)) rec.delivered = true }
@@ -338,6 +388,62 @@ export function agentTask(userId, taskId, conv) {
   const rec = tasks.get(String(taskId || ''))
   return rec && rec.byAgent && rec.userId === String(userId) && (rec.conv || null) === (conv || null) ? rec : null
 }
+// ---------- the task's own address (routes/agentBrowser.js) ----------
+// For the screen of the app the agent works in — Process GPT's own chat draws a progress card from it; Lite's own agent tasks answer too.
+// Only tasks the agent started that this server still has in memory, only their owner's, and only in the company the task was started
+// for (tenant: the request's): anyone or anywhere else gets nothing.
+const ownedHere = (rec, userId, tenant) => !!rec && rec.byAgent && rec.userId === String(userId) && rec.tenant === tenant
+
+// → the record, or null
+export function agentTaskOf(userId, taskId, { tenant = config.tenantId } = {}) {
+  const rec = tasks.get(String(taskId || ''))
+  return ownedHere(rec, userId, tenant) ? rec : null
+}
+// the person's tasks the agent started in one conversation, newest first (a few) — the agent's call answers only once it is over or
+// after a few minutes, so the screen finds a task while it runs by its conversation
+export function agentTasksIn(userId, conv, { limit = 5, tenant = config.tenantId } = {}) {
+  if (!conv) return []
+  return [...tasks.values()].filter((r) => ownedHere(r, userId, tenant) && r.conv === String(conv))
+    .sort((a, b) => b.startedAt - a.startedAt).slice(0, limit)
+}
+const short = (t, n) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x }
+// The task as a screen draws it: {id, state, title, goal, steps (the last few things it did, short), question?, options?, result?,
+// startedAt, endedAt, readOnly}. state: running · waiting_for_person · queued while under way, then done · failed · needs_review · cancelled
+export function taskView(rec, { state = taskState } = {}) {
+  const r = rec.result
+  const live = r ? null : state(rec.userId, rec.id)
+  if (live?.title) rec.title = live.title
+  const card = looseCard(rec.id)
+  const goal = String(rec.goal || '').trim()
+  const did = r ? (r.did || []).map((d) => d?.text || d) : [...(live?.done || []), ...(live?.doing && live.state === 'running' ? [live.doing] : [])]
+  const steps = did.filter((x, i, a) => x && a.indexOf(x) === i).slice(-8).map((x) => short(x, 160))
+  const out = { id: rec.id, state: r?.state || live?.state || 'running', title: short(live?.title || rec.title || card?.title || goal.split('\n')[0], 120),
+    goal: short(goal, 300), steps, startedAt: new Date(rec.startedAt).toISOString(), endedAt: rec.endedAt ? new Date(rec.endedAt).toISOString() : null, readOnly: !rec.attended }
+  if (live?.state === 'waiting_for_person') Object.assign(out, { question: short(live.question, 600), ...(live.options?.length ? { options: live.options } : {}) })
+  if (r) {
+    const files = (r.files || []).filter((f) => f?.name).map((f) => ({ name: f.name, ...(f.url ? { url: f.url } : {}) }))
+    out.result = { summary: short(r.brief || r.summary || r.reason, 600), ...(r.url ? { url: r.url } : {}), ...(files.length ? { files } : {}) }
+  }
+  return out
+}
+// The person stops the task from the screen: it stops at once (the step under way ends), and nothing is handed back for it. Waits a moment
+// for its end. → {ok, state} — state: as the task stands then (cancelled once it is over)
+// deps (tests): cancel — lib/browser.js cancel
+export async function stopTask(rec, { cancel = null, settleMs = 3000 } = {}) {
+  if (rec.result) return { ok: true, state: rec.result.state }
+  const was = rec.stopped
+  rec.stopped = true
+  const stop = cancel || ((u, id, o) => import('./browser.js').then((B) => B.cancel(u, id, o)))
+  const ok = !!(await stop(rec.userId, rec.id, { why: L('사람이 화면에서 이 작업을 멈췄어요.', 'The person stopped this task from their screen.') }))
+  console.log(`[agent-browser] stopped from the screen: ${rec.id} (${ok ? 'stopping' : 'not under way here'})`)
+  // (not stopped after all — not under way on this server: it keeps its handback)
+  if (!ok) rec.stopped = was
+  if (ok && rec.run) await Promise.race([rec.run.catch(() => {}), sleep(settleMs)])
+  // (the run's end is recorded right after it settles)
+  if (ok) await sleep(0)
+  return { ok, state: taskView(rec).state }
+}
+
 // a card that is over → the result as the task left it on its card (no page text: that was not kept)
 async function cardResult(userId, id) {
   const [m] = await q(`select m.content from pro_messages m join pro_threads t on t.id=m.thread_id where m.id::text=$1 and t.user_id::text=$2`, [id, String(userId)])
