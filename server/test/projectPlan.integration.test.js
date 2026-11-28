@@ -15,6 +15,8 @@
 //           (미션은 라우터의 최근 대화 밖) 계획의 목적대로 그 스킬의 브라우저 작업, 규칙 실행 · 에이전트에게 가는 메시지에도 계획
 //   PP-I-10 바뀐 기록(11-27 사용자 「중간중간 방향을 개선하거나 수정한 내용 등이 이 파일에 관리」): 변경마다 언제 · 누가 · 무엇이 · 어느 메시지에서,
 //           사람이 직접 고친 것도 기록, 어느 기록이든 되돌리기(뒤에 다른 변경이 있으면 그 변경만), 되돌린 것도 기록, 칩도 「되돌렸어요」
+//   PP-I-26 (11-29 07:47): 에이전트가 물은 것에 답한 말이 계획에 넣는 말이어도 계획에 넣은 뒤 물은 일을 이어 간다(run_state + 쓴 말),
+//           하위 주제를 고르지 못하면 새 메시지로 에이전트에게, 질문이 없으면 전처럼 계획에서 끝
 //   PP-I-25: 검토 3차 — 서버가 만든 턴의 글은 구매를 허락하는 사람의 말이 아님
 //   PP-I-21 ~ PP-I-24: 검토 2차 — 팀원의 말은 고치기로도 계획이 되지 않음 · 구매는 사람이 시킨 말로 · 시트 저장의 가득 참 · 목적 충돌 · 빈 바탕 ·
 //           멈춘 첫 턴 뒤에는 계획 전체
@@ -991,3 +993,92 @@ test('PP-I-24 (2차 D) 에이전트가 받지 못한 첫 턴(거절)의 계획�
   await p
 })
 
+
+// ---------- 2026-11-29 녹화 07:47: 에이전트가 물은 것에 답한 말이 계획에도 들어갈 때 ----------
+const RS = (conv, question) => ({ pending_field: 'human_response', tool_name: 'request_human_input', last_question: question, checkpoint_thread_id: conv })
+// the agent stops to ask (deepagents' request_human_input: the question as done.content, with its run_state)
+function asksIn(h, conv, question) {
+  h.push('message', { type: 'token', content: '드라이브를 다시 찾아봤어요. 여쭤볼게요.' })
+  h.push('message', { type: 'tool_start', tool: 'request_human_input', input: { question } })
+  h.push('message', { type: 'done', content: JSON.stringify({ type: 'human_input_required', question, context: '드라이브에서 이 교육 프로젝트 파일을 찾지 못했어요.',
+    options: ['다른 폴더를 알려 줄게요', '공개 자료로 만들어 줘'], multi_select: false, run_state: RS(conv, question) }) })
+  h.end()
+}
+test('PP-I-26 (11-29 07:47) 에이전트가 물은 것에 답한 말이 계획에 넣는 말이어도, 계획에 넣은 뒤 물은 일을 멈춘 자리부터 이어 간다 — 하위 주제를 고르지 못하면 새 메시지로라도 에이전트에게, 질문이 없으면 전처럼 계획에서 끝', { skip: !up }, async () => {
+  resetScript()
+  const C = `pp-asked-${stamp}`
+  const tid = await room('AI PMO 교육 프로젝트', C)
+  await planned(tid)
+  const ASKED = '구글드라이브에는 다시 접근했는데, 이 교육 프로젝트 관련 파일이 보이지 않아요. 어떻게 할까요?'
+  const SAID = 'PMO 협회에서 만든 교재의 흐름과 우리 웹사이트의 AX School 메뉴에 있는 AI PMO 과정 튜토리얼을 참고해서 만들어 줘'
+  const ITEM = '교재는 PMO 협회 교재의 흐름과 AX School 의 AI PMO 과정 튜토리얼을 참고한다'
+  // (1) the agent asks in the project's conversation
+  roomJudged.push({ other: 1 })
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: 'AI PMO 교재' } })
+  const p1 = runTurn({ user, session, threadId: tid, text: '드라이브의 교육 자료로 AI PMO 교재를 만들어 줘' })
+  const h1 = await nth(streams.length + 1)
+  assert.equal(h1.body.conversation_id, C)
+  asksIn(h1, C, ASKED)
+  const m1 = await p1
+  assert.deepEqual(m1.content.ask?.run_state, RS(C, ASKED), '질문이 이어 갈 것을 남긴다')
+  // (2) the answer, which the room's judge reads as words for the plan: into the plan — and the run that asked goes on with those words
+  roomJudged.push({ set_rule: 0.03, plan: 0.9, run_rule: 0.02, other: 0.05 })
+  script.add.push({ to: 'decisions', text: ITEM, replaces: '' })
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: 'AI PMO 교재' } })
+  const n2 = streams.length
+  const p2 = runTurn({ user, session, threadId: tid, text: SAID })
+  // (waited for a while, not for good: before the fix the turn ended at the plan and no agent call came)
+  const h2 = await until(() => streams[n2], 8000)
+  assert.ok(h2, '계획에 넣은 뒤 에이전트에게 간다')
+  assert.equal(h2.body.conversation_id, C, '물은 대화로')
+  assert.deepEqual(h2.body.metadata.run_state, RS(C, ASKED))
+  assert.equal(h2.body.metadata.human_response_answer, SAID, '사람이 쓴 말 그대로')
+  const Q2 = '튜토리얼은 몇 장까지 참고할까요?'
+  asksIn(h2, C, Q2)
+  const m2 = await p2
+  assert.equal(m2.content.resumes, m1.id, '물었던 일을 이어 간 답')
+  assert.equal(m2.content.plan?.handler?.kind, 'agent', '처리 주체는 에이전트(계획에 넣기에서 끝나지 않음)')
+  let rows = await msgs(tid)
+  const chips = rows.filter((m) => m.kind === 'chip' && m.content.text === `계획에 넣었어요: ${ITEM}`)
+  assert.equal(chips.length, 1, '계획 칩은 한 번')
+  assert.ok(rows.indexOf(chips[0]) < rows.findIndex((m) => m.id === m2.id), '계획에 먼저 넣고, 그다음 일이 이어진다')
+  assert.ok((await N.noteRow(user.id, tid)).note.decisions.some((x) => x.text === ITEM), '계획의 정한 것에')
+  const said2 = rows.find((m) => m.role === 'user' && m.content.text === SAID)
+  assert.equal(rows.find((m) => m.id === m1.id).content.ask.answered, said2.id, '질문 카드는 답한 것')
+  assert.ok(!rows.some((m) => /계획에 넣지 못했어요|이미 계획에 있어요/.test(m.content?.text || '')))
+  // (3) the router cannot pick a sub-topic: the answer goes to the project's own conversation as a message of its own (#142: nothing is
+  // resumed) — still into the plan, and still to the agent: the work goes on
+  const SAID2 = '처음 다섯 장까지 참고하고, 교재 흐름은 협회 순서대로 해 줘'
+  const ITEM2 = '교재 흐름은 PMO 협회 순서대로 한다'
+  roomJudged.push({ set_rule: 0.03, plan: 0.9, run_rule: 0.02, other: 0.05 })
+  script.add.push({ to: 'decisions', text: ITEM2, replaces: '' })
+  const n3 = streams.length
+  const p3 = runTurn({ user, session, threadId: tid, text: SAID2 })
+  const h3 = await until(() => streams[n3], 8000)
+  assert.ok(h3, '새 메시지로라도 에이전트에게 간다')
+  assert.equal(h3.body.conversation_id, C, '프로젝트의 대화로')
+  assert.equal(h3.body.metadata.run_state, undefined, '고르지 못한 하위 주제: 이어 가지 않는다')
+  assert.equal(h3.body.metadata.human_response_answer, undefined)
+  assert.ok(String(h3.body.message).startsWith(SAID2), '새 메시지로 에이전트에게')
+  h3.push('message', { type: 'token', content: '다섯 장까지 참고해 협회 순서로 만들었어요.' }); h3.end()
+  const m3 = await p3
+  assert.equal(m3.content.resumes, undefined)
+  rows = await msgs(tid)
+  assert.equal(rows.filter((m) => m.kind === 'chip' && m.content.text === `계획에 넣었어요: ${ITEM2}`).length, 1)
+  // (4) control — the same words in a room where no question waits: into the plan, and the turn ends there (no agent), as before
+  const quiet = await room('질문 없는 교육 방', `pp-quiet-${stamp}`)
+  await planned(quiet)
+  roomJudged.push({ set_rule: 0.03, plan: 0.9, run_rule: 0.02, other: 0.05 })
+  script.add.push({ to: 'decisions', text: ITEM, replaces: '' })
+  const n4 = streams.length
+  const ack = await runTurn({ user, session, threadId: quiet, text: SAID })
+  assert.equal(ack.kind, 'chip')
+  assert.equal(ack.content.text, `계획에 넣었어요: ${ITEM}`)
+  assert.equal(streams.length, n4, '에이전트에 가지 않는다')
+  // …and in the first room once nothing waits there any more (the question was answered, the last answer asked nothing): the same
+  roomJudged.push({ set_rule: 0.03, plan: 0.9, run_rule: 0.02, other: 0.05 })
+  script.add.push({ to: 'constraints', text: '교재는 열 장 안으로 만든다', replaces: '' })
+  const ack2 = await runTurn({ user, session, threadId: tid, text: '교재는 열 장 안으로 만들어 줘' })
+  assert.equal(ack2.kind, 'chip')
+  assert.equal(streams.length, n4, '에이전트에 가지 않는다')
+})
