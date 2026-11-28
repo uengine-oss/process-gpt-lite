@@ -868,7 +868,9 @@ async function postMessage(req, res, t, clientId) {
   // headers and a comment now, one every 20 s: a slow first word is not cut by a proxy (lib/sse.js)
   const { send, end } = openStream(res)
   try {
-    const final = await runTurn({ user: req.user, session: req.session, threadId: t.id, text: req.body.text, context: req.body.context, files: pageFiles(req.user.id, req.body.files), conversation: req.body.conversation, fresh: !!req.body.fresh, openDoc: req.body.openDoc, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId, onDelta: (d) => send('delta', { d }),
+    // (answers: the agent question card the message was sent from — its reply buttons; the server checks that card itself: lib/hitlResume.js)
+    const answers = typeof req.body?.answers === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.answers) ? req.body.answers : null
+    const final = await runTurn({ user: req.user, session: req.session, threadId: t.id, text: req.body.text, context: req.body.context, files: pageFiles(req.user.id, req.body.files), conversation: req.body.conversation, fresh: !!req.body.fresh, openDoc: req.body.openDoc, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId, answers, onDelta: (d) => send('delta', { d }),
       // the draft answer turned out to be an interim text (a tool call followed it): the page clears the draft (lib/turnPlan.js)
       onRetract: () => send('retract', {}) })
     send('done', final)

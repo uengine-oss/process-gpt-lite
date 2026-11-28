@@ -2186,6 +2186,8 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-t
 ```bash
 cd server && node --test test/planGuard.test.js                                                 # PG-U-01~09
 cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/plan-guard.spec.js   # F-PG-01~06 (공용 잠금 rec.lock)
+cd server && node --test test/hitlResume.test.js && node --test --test-concurrency=1 test/hitlResume.integration.test.js   # HR-U · HR-I-01~11
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/hitl-resume.spec.js  # F-HR-01 (공용 잠금 rec.lock)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -2201,6 +2203,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/plan-
 | 계획을 넘길 때 「계획대로 할 수 없을 때:」 약속(다른 것으로 대신하지 말고 `request_human_input` 도구로 물음)을 함께 보낸다. 에이전트에게 없을 수 있는 할 일 목록 도구는 이름을 지정해 사용하도록 지시하지 않는다. 같은 상황을 deepagents · Claude Code · codex에서 실행한 실험에서, 약속이 없으면 대부분 글로만 설명하고 멈췄고 약속이 있으면 모든 실행에서 도구로 물었다(deepagents 18/18 · Claude Code 18/18 · codex 8/8, 정상적인 작업에서 불필요하게 멈춘 경우 0/6) | 사용자 지시 11-28 · 비교 실험 | TP-U-04 · TP-U-11 · F-TP-12 | 단위 · feature · 실험 | ✅ |
 | 에이전트가 약속대로 스스로 물으면(`request_human_input`) 지킴이는 그 턴을 더 판정하지 않고 멈추기도 보내지 않는다. 답은 에이전트의 질문과 보기다. 사람 없이 혼자 도는 습관 실행에는 약속을 붙이지 않는다 | 독립 검토 #136 | F-PG-06 · TP-U-11 | 단위 · feature | ✅ |
 | 지킴이의 비용과 정확도를 측정한다. 사례 24건 × 2회에서 멈춰야 할 턴은 모두 멈췄고(재현율 1.0), 맞는 멈춤의 확신은 모두 0.85 이상이었다. 경계 사례의 불필요한 멈춤은 6번이었다(정밀도 0.75). 이에 따라 멈추는 기준을 0.8로, 한 턴의 판정 횟수를 3번으로 정했다. 0.8에서 확신 0.70 · 0.72의 두 번은 사라지지만, 단계 순서를 바꾼 경우(0.92 두 번)와 이름이 비슷한 다른 파일로 진행한 경우(0.82 · 0.85) 네 번은 남는다(뒤의 것은 계획을 넘길 때의 약속에서도 묻는 경우다). 비용은 턴의 1~3%다 | 사용자 지시(비용 · 정확도) | PG-U-01 · PG-U-11 · `server/eval/planGuard` | 단위 · 실측 | ✅ |
+| 에이전트의 질문에 답하면(질문 카드의 답 단추 또는 질문 뒤에 써서 그 대화로 보내는 메시지) 같은 대화에서 멈춘 실행을 이어 간다. 고른 말을 그대로 답으로 보내고 계획 블록은 보내지 않는다. 답 위에는 질문한 턴의 계획을 보여 준다. 질문 카드의 답 단추는 사라지고 홈 카드 · 알림은 확인 처리된다. 다음은 이어 가지 않는다: 다른 대화로 가는 메시지, 에이전트의 다른 말 뒤에 보낸 메시지, 질문 전에 쓴 메시지, 지난 카드의 단추, 습관 턴, 24시간 지난 질문, 라우터를 거치지 않고 간 메시지, 화면 맥락이 붙은 메시지, 지킴이의 질문 | 사용자 지시 11-29 · 독립 검토 | F-HR-01 · HR-I-01~11 · HR-U-01~11 | 단위 · 통합 · feature | ✅ |
 | 실제 모델(운영 Sonnet 5.5)이 녹화 상황에서 확신 0.8을 넘기는지, 계속 찾는 중에는 멈추지 않는지 확인한다 | 운영 확인 | — | 운영 로그 | ◐ |
 
 ### 84. 에이전트의 Google Drive 검색 · 읽기 — 이름과 내용으로 공유 드라이브 · 공유받은 파일까지 검색하고, 찾은 슬라이드 · 문서의 글 읽기 (스펙 `google-connect` 「에이전트는 Google Drive 를 이름과 내용으로, 공유 드라이브까지 찾고, 찾은 슬라이드 · 문서의 글을 읽는다」)

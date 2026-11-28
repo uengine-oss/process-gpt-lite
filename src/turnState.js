@@ -25,6 +25,8 @@ export function applyTurnEvent(all, type, d, ended, now = Date.now()) {
   // seenAt: when the last event came (the live line's 「· 12초」 counts from it); skew: this clock against the server's
   const next = { ...t, lastAt: d.at || now, seenAt: now, skew: d.at ? now - d.at : (t.skew || 0), ...(d.conversationId ? { conversationId: d.conversationId } : {}) }
   if (type === 'turn.start') Object.assign(next, { msgId: d.msgId || null, startedAt: d.startedAt || d.at, planState: d.planState || next.planState || 'reading' })
+  // (none: the turn has no plan after all — it resumes an asked turn that had none: server lib/turnPlan.js resume)
+  else if (type === 'turn.plan' && d.none) Object.assign(next, { planState: 'off', handler: d.handler || null, plan: null })
   else if (type === 'turn.plan') Object.assign(next, { planState: 'planned', handler: d.handler || null,
     plan: { understood: d.understood, steps: d.steps || [], tier: d.tier, certainty: d.certainty, source: d.source, alternatives: d.alternatives || [] } })
   else if (type === 'turn.stage') next.stage = { stage: d.stage, text: d.text, ...(d.detail ? { detail: d.detail } : {}), at: d.at }

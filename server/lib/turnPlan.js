@@ -187,6 +187,8 @@ export function begin({ turn, userId, threadId, msgId, text, files = [], plan = 
   const v = {
     turn, turnId: turn.id, userId, threadId, msgId, startedAt: Date.now(), lastAt: Date.now(), plan: null, planState: 'reading',
     handler: null, stage: null, stages: [], todos: [], steps: [], notes: [], open: null, seq: 0, ended: null, abort: new AbortController(),
+    // (the front call alone: a turn that resumes an asked one does not want it — resume)
+    front: new AbortController(), resumed: false,
   }
   // (the front call switched off — PRO_FRONT_PLAN=off: the page shows no 「요청을 읽는 중」 head, only what the turn does)
   if (!plan) v.planState = 'off'
@@ -202,9 +204,11 @@ async function runFront(v, text, files) {
   // (the message itself is the last row: it is given as the message now)
   const hist = rows.filter((r) => ['text', 'doc'].includes(r.kind) && r.content?.text).map((r) => ({ role: r.role, text: r.content.text }))
   if (hist.length && hist[hist.length - 1].role === 'user') hist.pop()
-  const signal = AbortSignal.any([v.abort.signal, v.turn.abort.signal])
+  const signal = AbortSignal.any([v.abort.signal, v.turn.abort.signal, v.front.signal])
   const p = await frontPlan({ text, files, hist, tasks, ...room, signal }).catch(() => null)
   if (v.ended) return null
+  // (the turn resumes an asked one meanwhile: its plan is that turn's — resume)
+  if (v.resumed) return v.plan
   if (p) {
     console.log(`[turn-plan] model=${p.model} ms=${p.ms}${p.hedge ? ` hedge=${p.hedge}` : ''} tier=${p.tier} certainty=${p.certainty} steps=${p.steps.length} thread=${String(v.threadId).slice(0, 8)}`)
     v.plan = { understood: p.understood, steps: p.steps, tier: p.tier, certainty: p.certainty, model: p.model, ms: p.ms, source: 'front', ...(p.memory ? { memory: true } : {}) }
@@ -243,6 +247,36 @@ export function handler(turn, h) {
   if (!v || v.ended || v.handler?.kind === h.kind) return
   v.handler = { kind: h.kind, ...(h.skill ? { skill: h.skill } : {}), label: h.label || '' }
   if (v.plan) { sendPlan(v); logReadings(v) }
+}
+
+// The turn resumes the run an agent's question stopped (lib/hitlResume.js): the work goes on under the plan that turn showed. The front
+// call's plan for the short answer (「2번으로 해 주세요」) is not the task — it is not shown, not sent to the agent (planBlock) and the guard
+// does not judge against it. plan: the asked answer's saved plan (content.plan) — its steps again, its to-dos as they stood, on to done.
+// With no plan on the question (the front call was off, a routine's question), no plan: the card shows only what the turn does.
+export function resume(turn, plan) {
+  const v = viewOf(turn)
+  if (!v || v.ended) return
+  v.resumed = true
+  v.front.abort()
+  const p = plan && typeof plan === 'object' && String(plan.understood || '').trim() ? plan : null
+  if (!p) {
+    v.plan = null
+    v.planState = 'off'
+    send(v, 'turn.plan', { none: true, handler: v.handler })
+    return
+  }
+  const shown = (Array.isArray(p.steps) ? p.steps : []).slice(0, 20)
+    .map((s, i) => ({ id: String(s?.id || `p${i + 1}`).slice(0, 20), text: String(s?.text || '').replace(/\s+/g, ' ').trim().slice(0, 160), state: s?.state }))
+    .filter((s) => s.text)
+  v.plan = { understood: String(p.understood).replace(/\s+/g, ' ').trim().slice(0, 240), steps: shown.map(({ id, text }) => ({ id, text })),
+    tier: TIERS.includes(p.tier) ? p.tier : 'standard', certainty: 'sure', model: p.model || null, source: p.source === 'front' ? 'front' : 'fallback', resumed: true }
+  v.planState = 'planned'
+  sendPlan(v)
+  // (the asked turn's steps were the agent's to-dos: they stand as the agent left them — the done ones stay done)
+  if (p.fromTodos && shown.length) {
+    v.todos = shown.map((s, i) => ({ id: `t${i + 1}`, text: s.text, state: s.state === 'done' ? 'done' : s.state === 'active' ? 'active' : 'pending' }))
+    send(v, 'turn.todos', { todos: v.todos })
+  }
 }
 
 // Part of the agent's work done by another handler it called (the built-in browser — lib/agentBrowser.js): the handler line says so —
@@ -366,7 +400,7 @@ export function saved(turn, state, body = '', { outcomes = null, guard = null, c
   const steps = stepsOf(shown, { state, todos, outcomes, guard, checking })
   return {
     plan: { understood: v.plan.understood, steps, handler: v.handler, tier: v.plan.tier, model: v.plan.model || null, source: v.plan.source,
-      state, ms: Date.now() - v.startedAt, stages: v.stages.slice(0, 20), fromTodos: todos, ...(checking ? { checking: true } : {}) },
+      state, ms: Date.now() - v.startedAt, stages: v.stages.slice(0, 20), fromTodos: todos, ...(checking ? { checking: true } : {}), ...(v.plan.resumed ? { resumed: true } : {}) },
     ...(notes.length ? { notes } : {}),
   }
 }
@@ -389,9 +423,10 @@ export function settledPlan(plan, outcomes) {
 export const OFF_PLAN_KO = '계획대로 할 수 없을 때: 어떤 단계를 계획대로 할 수 없거나(찾는 자료가 없음, 파일이 열리지 않음, 권한이 없음, 필요한 도구가 없음 등) 계획과 다른 방법·자료·결과물이 있어야 할 것 같으면 다른 것으로 대신하지 마세요. request_human_input 도구로 무슨 일이 있었는지, 왜 계획대로 못 하는지, 고를 수 있는 길 2~3가지를 알리고 답을 기다리세요. 요청의 뜻을 그대로 지키는 작은 다듬기(검색어 바꾸기, 단계 나누기·합치기)는 묻지 않고 해도 됩니다.'
 export const OFF_PLAN_EN = 'When you cannot follow the plan: if a step cannot be done as planned (the material is not found, a file does not open, no permission, a needed tool is missing, …) or it seems to need a different method, source or deliverable than the plan, do not substitute something else. Call the request_human_input tool: say what happened, why the plan cannot be followed, and 2-3 options to choose from, then wait for the answer. Small refinements that keep the request\'s intent (changing search words, splitting or merging steps) are fine without asking.'
 // Waits for the front call (it ends by FRONT_MS from the message); nothing when it fell back or is off.
+// (a turn that resumes an asked one: nothing — its plan went with the turn that asked, and the agent goes on from there — resume)
 export async function planBlock(turn, { ask = true } = {}) {
   const v = viewOf(turn)
-  if (!v?.ready) return ''
+  if (!v?.ready || v.resumed) return ''
   const plan = v.plan || await Promise.race([v.ready, new Promise((r) => setTimeout(() => r(null), Math.max(0, FRONT_MS + 300 - (Date.now() - v.startedAt))))])
   if (!plan || plan.source !== 'front') return ''
   const steps = plan.steps.map((s, i) => `${i + 1}. ${s.text}`).join('\n')
@@ -468,6 +503,7 @@ export function createSegments({ promoteAt = PROMOTE_CHARS, onDelta, onRetract, 
 // → {question, context, options, quick, refusal} of that JSON, or null (the phone's notification of the question reads them: lib/askPerson.js).
 // quick: the asker marked the choice light enough to be answered from a lock screen's button; refusal: which option declines — only these
 // make a notification's answer buttons (review 11-26, PR #89); neither is guessed from the words
+// run_state: the paused run's state as deepagents sent it (the answer resumes that run — lib/hitlResume.js keeps a bounded copy), or null
 export function humanInputParts(text) {
   const t = String(text ?? '').trim()
   if (!t.startsWith('{')) return null
@@ -476,7 +512,8 @@ export function humanInputParts(text) {
   if (!j || j.type !== 'human_input_required' || !String(j.question || '').trim()) return null
   const options = (Array.isArray(j.options) ? j.options : []).map((o) => String(o && typeof o === 'object' ? o.label ?? o.text ?? o.value ?? '' : o ?? '').trim()).filter(Boolean).slice(0, 6)
   const refusal = typeof j.refusal === 'string' && options.includes(j.refusal.trim()) ? j.refusal.trim() : null
-  return { question: String(j.question).trim(), context: String(j.context || '').trim(), options, quick: j.quick === true, refusal }
+  const runState = j.run_state && typeof j.run_state === 'object' && !Array.isArray(j.run_state) ? j.run_state : null
+  return { question: String(j.question).trim(), context: String(j.context || '').trim(), options, quick: j.quick === true, refusal, run_state: runState }
 }
 export function humanInput(text) {
   const p = humanInputParts(text)
