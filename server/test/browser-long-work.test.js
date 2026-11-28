@@ -219,6 +219,17 @@ test('파일 고르는 창을 열지 않고 페이지에 숨은 파일 칸만 �
   const said = bodies.slice(before).flatMap((b) => b.messages || []).filter((m) => m.role === 'tool').map((m) => m.content)
   assert.ok(said.some((x) => /done: "소스 1개: 칸 메모\.pdf"/.test(x)), said.join(' | '))
 })
+test('파일 고르는 창도 열지 않고 새 파일 칸도 만들지 않는 단추면 attach_file 은 아무 칸에도 넣지 않는다(이미 있던 다른 파일 칸 포함)', async () => {
+  const file = await saveAttachment({ id: user }, '엉뚱한 단추.pdf', 'application/pdf', Buffer.from('%PDF-1.4 wrong'))
+  const before = bodies.length
+  await task('엉뚱한 단추', [
+    (b) => ['attach_file', { i: pick(b, '생성'), name: '엉뚱한 단추.pdf' }],
+    ['finish', { summary: '넣지 못했어요.' }],
+  ], { files: [file] })
+  const said = bodies.slice(before).flatMap((b) => b.messages || []).filter((m) => m.role === 'tool').map((m) => m.content)
+  assert.ok(said.some((x) => /made no file field of its own/.test(x)), said.join(' | '))
+  assert.ok(!said.some((x) => /^attached /.test(x)), said.join(' | '))
+})
 // (2026-11-25: never "attach it to this task" — the agent is pointed at pick_file, the conversation's own files: lib/browserFiles.js)
 test('올린 파일이 없으면 넣지 못한다고 답하고, 이 대화의 파일을 찾는 길(pick_file)을 알려 준다', async () => {
   await task('없는 파일', [(b) => ['attach_file', { i: pick(b, '파일 고르기') }], ['finish', { summary: '없어요.' }]])

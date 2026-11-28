@@ -367,10 +367,16 @@ export class ServerDriver {
   // 「파일 업로드」 does). A press gives it no file, and this browser shows no picker: lib/browser.js tells the agent to use attach_file,
   // which presses it itself (2026-11-29 production: the agent pressed 「파일 업로드」, nothing came, and the upload never happened)
   async click(i, { signal } = {}) {
-    const picker = this.page.waitForEvent('filechooser', { timeout: 1200 }).then(() => true, () => false)
-    await this.el(i).click({ timeout: 8000 })
-    await this.settle(signal)
-    return { picker: await picker }
+    // (heard while the press and its settling last — no wait of its own; a picker heard is not answered, so nothing is chosen)
+    let picker = false
+    const page = this.page
+    const heard = () => { picker = true }
+    page.on('filechooser', heard)
+    try {
+      await this.el(i).click({ timeout: 8000 })
+      await this.settle(signal)
+    } finally { page.off('filechooser', heard) }
+    return { picker }
   }
   async fill(i, text, { enter = false, signal } = {}) {
     await this.el(i).fill(text, { timeout: 8000 })
@@ -425,15 +431,20 @@ export class ServerDriver {
   // a file (a path on this machine) into a file field, or through the file picker the control opens
   async attach(i, file) {
     if (await this.el(i).evaluate((e) => e.tagName === 'INPUT' && e.type === 'file', undefined, { timeout: 3000 })) { await this.el(i).setInputFiles(file); return }
+    // the file fields already there (in the control's frame) are marked first: if no picker comes, only a field this press made is used
+    const scope = this.frameOf.get(Number(i)) || this.page
+    const fields = scope.locator('input[type=file]')
+    await fields.evaluateAll((els) => { for (const e of els) e.__proFieldBefore = true }).catch(() => {})
     const opened = this.page.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null)
     await this.el(i).click({ timeout: 8000 })
     const chooser = await opened
     if (chooser) { await chooser.setFiles(file); return }
-    // no picker came: the control keeps its file field in the page instead (made when pressed, hidden) — that field, the newest one
-    const fields = this.page.locator('input[type=file]')
+    // no picker came: the control made its file field in the page instead (hidden) — exactly one new field, else nothing is filled
+    const fresh = []
     const n = await fields.count()
-    if (!n) throw new Error('the control opened no file picker and the page has no file field')
-    await fields.nth(n - 1).setInputFiles(file)
+    for (let k = 0; k < n; k++) if (!(await fields.nth(k).evaluate((e) => !!e.__proFieldBefore).catch(() => true))) fresh.push(k)
+    if (fresh.length !== 1) throw new Error('the control opened no file picker and made no file field of its own')
+    await fields.nth(fresh[0]).setInputFiles(file)
   }
   // Takeover: raw input forwarded from the live view (coords are 0..1 of the viewport).
   async input(ev) {
