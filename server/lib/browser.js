@@ -861,6 +861,11 @@ function newStats(extra = {}) {
     stalls: 0, retries: 0, model_retries: 0, step_timeouts: 0, waits_refused: 0, ...extra }
 }
 
+// Where a file of the task came from, beside its name in the agent's first message (how it may go to a site follows from it: uploadAllowed)
+const FILE_ORIGIN = { attached: 'attached by the person', agent: 'given by the assistant that started this task', picked: 'found in this conversation', made: 'saved by this task' }
+const FILE_FROM = { artifact: 'made by the AI in this room', chat: 'posted in the chat', folder: "in the room's folder", share: 'shared by a teammate' }
+const fileOrigin = (f) => `${f.name} — ${[FILE_ORIGIN[f.origin || 'attached'] || f.origin, FILE_FROM[f.from]].filter(Boolean).join(', ')}`
+
 // The agent's first message: the goal, its steps and the rules every browser task keeps.
 function agentPrompt({ goal, steps = [], files = [] }) {
   return `You operate a Chromium browser for the user. Goal: ${goal}
@@ -872,7 +877,7 @@ Before submitting a payment, sending a message or deleting anything, call approv
 Do only what the goal asks. ${asksToBuy(goal) ? 'Buy or order only what the goal names, and only after approve.' : 'The goal does not ask to buy anything: never click reorder, buy, add-to-cart, checkout, pay, subscribe or booking controls — the server refuses them.'}
 When an action completes a plan step, give that step's number as done on the action itself; use step_done only for a step that needs no action of its own. Use note to record every fact you will need in the final answer before navigating away. Finish with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for (one or two sentences) and contains all collected facts.
 Never claim a step you did not do with a tool: the summary the user sees lists only the actions you actually performed.
-${files.length ? `Files of this task (give them to a site with attach_file): ${files.map((f) => f.name).join(', ')}.\n` : ''}Other files of this conversation (what the AI made in this room, files posted in its chat, its linked folder, files teammates shared) are found with pick_file. Never ask the person to attach a file to this task.`.trimEnd()
+${files.length ? `Files of this task (give them to a site with attach_file): ${files.map((f) => f.name).join(', ')}.\nWhere they came from: ${files.map(fileOrigin).join('; ')}.\n` : ''}Other files of this conversation (what the AI made in this room, files posted in its chat, its linked folder, files teammates shared) are found with pick_file. Never ask the person to attach a file to this task.`.trimEnd()
 }
 // the first answer without a single browser action is sent back once: do the steps first
 const NUDGE = 'You have not performed any browser action yet (no goto/click/type/fill_secret/note). Do the plan steps with the tools now. Call finish only after you have actually done them; if the page already shows what the goal asks, record it with note first.'

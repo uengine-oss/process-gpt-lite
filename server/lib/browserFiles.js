@@ -55,6 +55,28 @@ export async function fileCandidates(user, threadId, { deps = {} } = {}) {
   return out
 }
 
+// The files the agent names for a browser task (browser_task files — 2026-11-29 production: NotebookLM could not import a blog link; the
+// agent had made a PDF of the article in the room, and the task never had it: 「url로 못 올리기 때문에 받아서 올려야 되는데, 파일을 만들어
+// 놨어. 얘가 pdf로. 근데 여기 올리지를 못 하고 있어」). Each name is looked up among this conversation's files (the set pick_file reads) by
+// identity only, never by meaning: the path it is kept at, the file's own name, or the last part of a path the agent gives (its workspace
+// copy, /workspace/…/x.pdf). → { found: [candidate], missing: [name] } — nothing is found without a thread (nobody to give files for)
+export const MAX_NAMED = 10
+const same = (a, b) => !!a && !!b && String(a).normalize('NFC') === String(b).normalize('NFC')
+export async function namedFiles(user, threadId, names, { list = null, deps = {} } = {}) {
+  const asked = [...new Set((Array.isArray(names) ? names : []).map((n) => String(n ?? '').trim()).filter(Boolean))].slice(0, MAX_NAMED)
+  if (!asked.length || !threadId) return { found: [], missing: asked }
+  const all = list || await fileCandidates(user, threadId, { deps })
+  const found = [], missing = []
+  for (const n of asked) {
+    const base = path.posix.basename(n)
+    const hit = all.find((c) => same(c.src?.path, n)) || all.find((c) => same(c.name, n))
+      || all.find((c) => same(c.name, base) || same(c.src?.path && path.posix.basename(c.src.path), base))
+    if (!hit) missing.push(n)
+    else if (!found.includes(hit)) found.push(hit)
+  }
+  return { found, missing }
+}
+
 // What the judge reads: the task (or what the person said), what the page wants (a kind, when known), and the candidates
 export const FILE_QUESTION = () => L('이 작업이 사이트에 올려야 하는 파일은 아래 가운데 어느 것인가?', 'Which of these files is the one this task has to give to the site?')
 export const fileOptions = (list) => [...list.map((c, i) => ({ key: `f${i}`, label: `${cap(c.name, 100)} · ${c.kind || L('형식 모름', 'unknown kind')}${c.size ? ` · ${sizeText(c.size)}` : ''} · ${fromText(c.from)}` })),

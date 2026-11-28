@@ -14,6 +14,8 @@
 //   · 이어 하기(handback): 에이전트 턴이 끝난 뒤 끝난 작업을 한 번만 — 메시지에는 작업 id 와 상태만(사이트의 글 없음), 사람이 그 턴의
 //     메시지 뒤에 무엇이든 썼으면 · 멈춘 턴 · 이미 받은 결과면 아님
 //   · 도구 설명은 이 서버의 브라우저 스킬을 데이터로 싣는다
+//   · 에이전트가 browser_task 의 files 로 준 이름은 이 대화의 파일에서 찾아 「에이전트가 준 파일」(origin agent)로 — 사람이 붙인 파일로 보지
+//     않는다(올리기 판정을 거친다). 못 찾은 이름은 결과에, 읽기만 하는 작업에는 파일이 없다
 // 데이터베이스가 없으면 DB 시험은 건너뜀. 시험 사용자는 무작위 id(로그인 계정 아님), 끝나면 지움.
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -765,4 +767,41 @@ test('작업 카드가 서는 사이에 멈춘 턴: 그 작업은 바로 멈춘�
   await assert.rejects(AB.startTask({ user: { id: A }, conv: `conv-race2-${A}`, goal: 'x' }, { run: () => { started++; return new Promise(() => {}) }, sitesOf: async () => { t2.stopped = true; return [] } }), (e) => e.status === 409)
   assert.equal(started, 0)
   AB._tasks.delete(rec.id)
+})
+
+test('에이전트가 files 로 준 이름: 이 대화의 파일에서 찾아 origin agent 로(사람이 붙인 파일이 아니다) — 못 찾은 이름은 결과에, 읽기만 하는 작업에는 파일이 없다', { skip: !up }, async () => {
+  const { keptFiles } = await import('../lib/browser.js')
+  const conv = `conv-files-${A}`
+  const room = await thread(A, 'project', conv)
+  const NAME = 'Neo4j가 10주 만에 구현한 AI 에이전트용 임베디드 그래프.pdf'
+  await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2)`, [room, { name: NAME, path: '/workspace/.bpmn/ab-u/neo4j.pdf', size: 2048 }])
+  const t = liveTurn(A, room, conv)
+  TP.begin({ turn: t, userId: A, threadId: room, msgId: null, text: t.said, plan: false })
+  const runs = []
+  const run = (args) => { const id = crypto.randomUUID(); runs.push(args); args.onCard(id); return Promise.resolve({ state: 'done', summary: '', notes: [], taskId: id }) }
+  const rec = await AB.startTask({ user: { id: A }, conv, goal: '노트북에 그 글의 PDF 넣기', files: ['/workspace/.bpmn/ab-u/neo4j.pdf', NAME, '없는 파일.pdf'] }, { run, sitesOf: async () => ['notebooklm.google.com'] })
+  assert.equal(rec.attended, true)
+  const f = runs[0].files
+  assert.deepEqual(f.map((x) => [x.name, x.origin, x.from, x.path]), [[NAME, 'agent', 'artifact', '/workspace/.bpmn/ab-u/neo4j.pdf']], '경로 · 이름 둘 다 같은 파일 — 한 번')
+  // never as attached: as kept on the task's card (a task that goes on from it, 다시 시도) it is still the agent's
+  assert.ok(f.every((x) => x.origin === 'agent'))
+  assert.equal(keptFiles(f)[0].origin, 'agent')
+  assert.deepEqual(AB.givenShape(rec), { files_given: [NAME], files_not_found: ['없는 파일.pdf'],
+    files_given_note: 'No file of this conversation has these names (looked at the files posted in the chat, what the AI made in this room, the room\'s linked folder and files teammates shared), so the task started without them. Give each by its exact file name, or by its path in your workspace.' })
+  // nothing named, nothing said about files
+  const none = await AB.startTask({ user: { id: A }, conv, goal: '노트북 목록 보기' }, { run, sitesOf: async () => ['notebooklm.google.com'] })
+  assert.equal(runs[1].files, undefined)
+  assert.deepEqual(AB.givenShape(none), {})
+  // the turn is over: nobody is there — the task only reads and is given no files (as pick_file: no file for a run nobody watches)
+  TP.end(t); t.finish()
+  let looked = 0
+  const ro = await AB.startTask({ user: { id: A }, conv, goal: '읽기', files: [NAME] }, { run, sitesOf: async () => ['notebooklm.google.com'],
+    filesOf: (u, threadId, names) => { if (threadId) looked++; return import('../lib/browserFiles.js').then((BF) => BF.namedFiles(u, threadId, names)) } })
+  assert.equal(runs[2].unattended, true)
+  assert.equal(runs[2].files, undefined)
+  assert.equal(looked, 0, '방의 파일을 찾아보지도 않는다')
+  assert.deepEqual(AB.givenShape(ro), { files_not_given: [NAME], files_given_note: 'This task only reads (see note), so it was given no files.' })
+  // the tool says what files is for
+  assert.match(B.TASK_DESCRIPTION(), /Pass in files the names of the files of this conversation the site work needs — files you made .* or files the person posted — e\.g\. a PDF you made of a page the site cannot import/)
+  assert.ok(B.browserConnector.tools.find((x) => x.name === 'browser_task').input().files.isOptional())
 })

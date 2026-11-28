@@ -3,6 +3,9 @@
 //   BQ-F-01 후보: 이 방의 파일 카드(AI 가 만든 것 · 채팅에 올린 것), 연결된 폴더(구성원일 때만), 받은 공유 — 남의 방 카드는 없다
 //   BQ-F-02 판정: 하나가 확실하면 그것, 여럿이 그럴듯하면 카드에 올릴 것들, 맞는 것이 없으면 없음 — 판정이 읽는 것
 //   BQ-F-03 폴더 파일 · 공유는 그 사람으로 읽고(접근이 없으면 읽지 않음), 방의 카드는 여기서 읽지 않는다(작업 공간 · 비공개 저장소 경로)
+//   BQ-F-04 에이전트가 이름으로 준 파일(browser_task files — 2026-11-29 운영): 정확한 이름 · 작업 공간 경로 · 그 경로의 끝 이름으로만 찾는다
+//           (뜻으로 고르지 않음), 못 찾은 이름은 그대로 돌려주고, 방이 없으면 아무것도 찾지 않는다
+//   BQ-F-05 다른 사람의 방에 있는 파일은 이름 · 경로를 알아도 찾지 못한다
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -102,4 +105,44 @@ test('BQ-F-03 폴더 파일 · 공유는 그 사람으로 읽고, 방의 카드�
   assert.equal(String(await BF.bytesOf(me, { share: 's1' }, { deps: { shares } })), 'share:s1')
   await assert.rejects(BF.bytesOf(other, { share: 's1' }, { deps: { shares } }))
   assert.equal(await BF.bytesOf(me, { name: 'a.pdf', path: '/workspace/.bpmn/c/a.pdf' }), null)
+})
+
+test('BQ-F-04 이름으로 찾기: 정확한 이름 · 작업 공간 경로 · 그 경로의 끝 이름 — 비슷한 이름은 아니고, 못 찾은 이름은 그대로, 방이 없으면 아무것도', async () => {
+  const list = [
+    { id: 'card:1', name: 'Neo4j가 10주 만에 구현한 임베디드 그래프.pdf', kind: 'pdf', from: 'artifact', src: { card: 1, path: '/workspace/.bpmn/r1/neo4j-embedded.pdf' } },
+    { id: 'card:2', name: '회의 메모.txt', kind: 'txt', from: 'chat', src: { card: 2, url: 'https://storage.example/m' } },
+    { id: 'folder:d:docs/표.xlsx', name: '표.xlsx', kind: 'xlsx', from: 'folder', src: { slug: 'd', path: 'docs/표.xlsx' } },
+  ]
+  const ids = (r) => r.found.map((c) => c.id)
+  // the exact name; the file's own workspace path; the last part of a path the agent gives (its copy, elsewhere in its workspace)
+  assert.deepEqual(ids(await BF.namedFiles(me, 't1', ['Neo4j가 10주 만에 구현한 임베디드 그래프.pdf'], { list })), ['card:1'])
+  assert.deepEqual(ids(await BF.namedFiles(me, 't1', ['/workspace/.bpmn/r1/neo4j-embedded.pdf'], { list })), ['card:1'])
+  assert.deepEqual(ids(await BF.namedFiles(me, 't1', ['/workspace/outputs/회의 메모.txt'], { list })), ['card:2'])
+  assert.deepEqual(ids(await BF.namedFiles(me, 't1', ['/workspace/tmp/neo4j-embedded.pdf'], { list })), ['card:1'])
+  // (a name written in decomposed Hangul is the same name)
+  assert.deepEqual(ids(await BF.namedFiles(me, 't1', ['회의 메모.txt'.normalize('NFD')], { list })), ['card:2'])
+  // the same file named twice is given once; names not there come back as they were — a name that only looks alike is not the file
+  const r = await BF.namedFiles(me, 't1', ['표.xlsx', 'docs/표.xlsx', '  표.xlsx ', '없는 파일.pdf', 'Neo4j 임베디드 그래프.pdf', 'NEO4J-EMBEDDED.PDF', '', null], { list })
+  assert.deepEqual(ids(r), ['folder:d:docs/표.xlsx'])
+  assert.deepEqual(r.missing, ['없는 파일.pdf', 'Neo4j 임베디드 그래프.pdf', 'NEO4J-EMBEDDED.PDF'])
+  // no room (a run nobody watches, no chat): nothing is looked up, every name comes back
+  let looked = 0
+  assert.deepEqual(await BF.namedFiles(me, null, ['표.xlsx'], { list: new Proxy(list, { get: (t, k) => { looked++; return t[k] } }) }), { found: [], missing: ['표.xlsx'] })
+  assert.equal(looked, 0)
+  assert.deepEqual(await BF.namedFiles(me, 't1', [], { list }), { found: [], missing: [] })
+  assert.deepEqual(await BF.namedFiles(me, 't1', undefined, { list }), { found: [], missing: [] })
+  // as a task's file, it keeps where its bytes are and where it came from (the agent's origin is set by lib/agentBrowser.js)
+  assert.deepEqual(BF.asTaskFile(list[0]), { name: 'Neo4j가 10주 만에 구현한 임베디드 그래프.pdf', cid: 'card:1', from: 'artifact', path: '/workspace/.bpmn/r1/neo4j-embedded.pdf' })
+})
+
+test('BQ-F-05 다른 사람의 방에 있는 파일은 이름 · 경로를 알아도 찾지 못한다', { skip: !up }, async () => {
+  const tid = await room(me)
+  await card(tid, 'agent', { name: '내 보고서.pdf', path: '/workspace/.bpmn/f5/mine.pdf', size: 100 })
+  const theirs = await room(other)
+  await card(theirs, 'agent', { name: '남의 보고서.pdf', path: '/workspace/.bpmn/f5/theirs.pdf', size: 100 })
+  const r = await BF.namedFiles(me, tid, ['내 보고서.pdf', '남의 보고서.pdf', '/workspace/.bpmn/f5/theirs.pdf'], { deps: noFolder })
+  assert.deepEqual(r.found.map((c) => c.name), ['내 보고서.pdf'])
+  assert.deepEqual(r.missing, ['남의 보고서.pdf', '/workspace/.bpmn/f5/theirs.pdf'])
+  // asking about their room by its id gives nothing either
+  assert.deepEqual((await BF.namedFiles(me, theirs, ['남의 보고서.pdf'], { deps: noFolder })).found, [])
 })

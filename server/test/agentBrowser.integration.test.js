@@ -618,6 +618,75 @@ const approveOnCard = async (card) => {
 const taskEnded = (goal) => until(async () => { const t = (await tasksOf(A.id)).reverse().find((m) => String(m.content.goal || '').startsWith(goal)); return t && ['done', 'needs_review', 'failed', 'cancelled', 'stopped', 'error'].includes(t.content.state) }, 30000)
 const pendingCard = (test) => until(async () => (await msgs(mainA)).find((m) => m.kind === 'choice' && m.content.approval && m.content.state === 'pending' && test(m.content.question)), 30000)
 
+// ---- a file the agent made, given to the task by name (2026-11-29 production: NotebookLM could not import a blog link, and the PDF the
+// agent had made in the room never reached the site) ----
+//   AB-I-16 에이전트가 만든 PDF 를 browser_task 의 files 로 넘긴다(「파일을 만들어 놨어. 얘가 pdf로. 근데 여기 올리지를 못 하고 있어」): 작업의
+//           파일(에이전트가 준 것)이 되고, 사람의 말이 그 파일을 말하지 않았으니 올리기 전에 승인 카드 — 승인하면 사이트의 파일 칸이 받는다.
+//           못 찾은 이름 · 다른 사람의 방에 있는 파일은 결과에 「못 찾음」
+const { PGPT_ROOT } = await import('../lib/paths.js')
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
+const madeDirs = []
+after(() => { for (const d of madeDirs) fs.rmSync(d, { recursive: true, force: true }) })
+// a PDF the agent made in a room: in its workspace, and its file card in the chat → its workspace path
+async function madePdf(threadId, name) {
+  const rel = `/workspace/.bpmn/ab-files-${crypto.randomBytes(3).toString('hex')}/${name}`
+  const host = path.join(PGPT_ROOT, 'services/deepagents/workspace', config.tenantId, rel.slice('/workspace/'.length))
+  fs.mkdirSync(path.dirname(host), { recursive: true })
+  fs.writeFileSync(host, PDF)
+  madeDirs.push(path.dirname(host))
+  await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2)`, [threadId, { name, path: rel, size: PDF.length }])
+  return rel
+}
+
+test('AB-I-16 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파일(에이전트가 준 것) — 올리기 전에 승인 카드, 승인하면 사이트의 파일 칸이 받는다 · 못 찾은 이름 · 다른 사람의 방의 파일은 「못 찾음」', { skip: !up }, async () => {
+  const { startNotebooks } = await import('./fixtures/notebooks.mjs')
+  const nb = await startNotebooks()
+  try {
+    const NAME = 'Neo4j가 10주 만에 구현한 AI 에이전트용 임베디드 그래프.pdf'
+    const rel = await madePdf(mainA, NAME)
+    // a file in another person's room: its name and path are known, it is still not this conversation's
+    const [bt] = await q(`insert into pro_threads(user_id, kind, title) values ($1,'project','비의 프로젝트') returning id`, [B.id])
+    const theirs = await madePdf(bt.id, '비의 보고서.pdf')
+    const turn = await personTurn('노트북 사이트에 그 블로그 글을 넣고 오디오 오버뷰를 만들어 줘')
+    const GOAL = '노트북 사이트에 그 글의 PDF 를 소스로 넣는다'
+    const g = toldOf(GOAL)
+    const byType = (b, type) => lastPage(b).els.find((e) => e.type === type)?.i
+    g.script([(b) => ['click', { i: el(b, '파일 업로드').i }], (b) => ['attach_file', { i: byType(b, 'file'), name: NAME }],
+      () => ['wait_for_page', { minutes: 0.2, until_text: '소스 1개' }], (b) => ['note', { text: lastPage(b).text.split('\n').find((l) => l.startsWith('소스')) }],
+      () => ['finish', { summary: '그 글의 PDF 를 소스로 넣었어요.' }]])
+    const before = effects.length
+    const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/nb`, files: [rel, '없는 파일.pdf', '비의 보고서.pdf', theirs] })
+    // not a file the person attached: before it goes to the site, the person approves on a card naming the file and the site
+    const ask = await pendingCard((q) => q.startsWith(`「${NAME}」을(를)`))
+    assert.ok(ask, '올리기 전에 묻는 카드')
+    assert.equal(ask.content.upload, true)
+    assert.match(ask.content.question, /\(127\.0\.0\.1\)에 올릴까요\?$/)
+    const task = (await tasksOf(A.id)).at(-1)
+    assert.deepEqual(task.content.files.map((f) => [f.name, f.origin, f.from, f.path]), [[NAME, 'agent', 'artifact', rel]], '작업의 파일 — 에이전트가 준 것(사람이 붙인 파일이 아니다)')
+    // the gate read the person's own words (they name neither this file nor the site), never the goal the agent wrote
+    const gate = effects.slice(before).find((e) => e.state.includes(`올릴 파일: ${NAME}`))
+    assert.ok(gate, '올리기 판정')
+    assert.match(gate.state, /사용자가 한 말: 「노트북 사이트에 그 블로그 글을 넣고 오디오 오버뷰를 만들어 줘」/)
+    assert.doesNotMatch(gate.state, /그 글의 PDF 를 소스로 넣는다/)
+    // the call came back with the question, and with what came of the names it gave
+    const r = await call
+    assert.equal(r.error, false, r.text)
+    assert.equal(r.out.state, 'waiting_for_person', r.text)
+    assert.deepEqual(r.out.files_given, [NAME])
+    assert.deepEqual(r.out.files_not_found, ['없는 파일.pdf', '비의 보고서.pdf', theirs], '못 찾은 이름 · 다른 사람의 방의 파일')
+    assert.match(r.out.files_given_note, /No file of this conversation has these names/)
+    assert.ok(nb.hits.includes('/nb'))
+    await approveOnCard(ask)
+    const w = await mcp(aSession.access_token, CONV, 'browser_task_wait', { task_id: r.out.task_id, seconds: 30 })
+    assert.equal(w.out.state, 'done', w.text)
+    assert.equal(g.told[1], `attached ${NAME}`, JSON.stringify(g.told))
+    // the site's file field got the PDF the agent made
+    assert.equal(w.out.notes.at(-1), `소스 1개: ${NAME}`)
+    assert.match(w.out.page_text, new RegExp(`${NAME.replace(/[.()]/g, '\\$&')} \\(${PDF.length} bytes\\)`))
+    await turn.done()
+  } finally { await nb.close() }
+})
+
 test('AB-I-13 다른 호스트를 열도록 승인해도 동작의 승인은 아니다 — 카드는 주소 전체를 보여 주고, 무엇을 하는 주소는 따로 승인 카드', { skip: !up }, async () => {
   const f = await fixture()
   const other = f.url.replace('127.0.0.1', 'localhost')

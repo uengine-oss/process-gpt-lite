@@ -4,7 +4,8 @@
 //   BQ-T-01 save_pdf(lib/browser.js pagePdf): 페이지를 인쇄한 PDF 가 파일 카드가 되고 이 작업의 파일이 된다(attach_file 이 쓰는 이름)
 //   BQ-T-02 인쇄하지 못하는 브라우저(사람 PC 의 브라우저) · 시간 안에 못 찍은 페이지 → 그렇다고 돌려준다
 //   BQ-T-03 업로드(ServerDriver.attach): 파일 칸이면 그 칸에, 아니면 그 단추가 여는 파일 선택 창에
-//   BQ-T-04 NotebookLM 스킬이 웹사이트 소스가 안 들어갈 때의 길(열기 → PDF 저장 → 파일 업로드)과 Medium 은 바로 PDF 를 말한다
+//   BQ-T-04 NotebookLM 스킬이 웹사이트 소스가 안 들어갈 때의 길 — 작업이 받은 파일 → pick_file 「그 글의 PDF」 → 열기 · PDF 저장 → 파일 업로드
+//           차례로(2026-11-29: 에이전트가 만든 PDF 가 방에 있는데 올리지 못했다), Medium 은 바로 PDF 를 말한다
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -82,10 +83,12 @@ test('BQ-T-03 업로드: 파일 칸이면 그 칸에 바로, 아니면 그 단�
   assert.deepEqual(c.calls, [['pdf', { format: 'A4', printBackground: true }]])
 })
 
-test('BQ-T-04 NotebookLM 스킬: 웹사이트 소스가 「소스 0개」에 머물면 스스로 — 글 열기 → save_pdf → 「파일 업로드」 attach_file, Medium 은 바로 PDF', () => {
+test('BQ-T-04 NotebookLM 스킬: 웹사이트 소스에 오류 표시 · 「소스 0개」 그대로면 기다리지 않고 — 받은 파일 → pick_file → 글 열기 · save_pdf 차례로 「파일 업로드」 attach_file, Medium 은 바로 PDF', () => {
   const md = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'notebooklm', 'SKILL.md'), 'utf8')
   const part = md.split('## 웹사이트 소스가 들어가지 않을 때')[1]?.split('\n## ')[0] || ''
   assert.ok(part, '스킬에 그 절이 있다')
-  for (const w of ['소스 0개', 'save_pdf', '파일 업로드', 'attach_file', 'Medium']) assert.ok(part.includes(w), w)
-  assert.ok(part.indexOf('save_pdf') < part.indexOf('attach_file'), '저장한 다음 올린다')
+  for (const w of ['소스 0개', '오류 표시', '이 작업의 파일', 'pick_file', '그 글의 PDF', 'save_pdf', '파일 업로드', 'attach_file', 'Medium']) assert.ok(part.includes(w), w)
+  // (a) the file the task was given → (b) pick_file → (c) print it: in that order, and what save_pdf made is uploaded after it
+  assert.ok(part.indexOf('이 작업의 파일') < part.indexOf('pick_file') && part.indexOf('pick_file') < part.indexOf('save_pdf'), '받은 파일 → pick_file → save_pdf')
+  assert.ok(part.indexOf('save_pdf') < part.lastIndexOf('attach_file'), '저장한 다음 올린다')
 })
