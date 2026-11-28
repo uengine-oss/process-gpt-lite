@@ -622,21 +622,29 @@ const pendingCard = (test) => until(async () => (await msgs(mainA)).find((m) => 
 // agent had made in the room never reached the site) ----
 //   AB-I-16 에이전트가 만든 PDF 를 browser_task 의 files 로 넘긴다(「파일을 만들어 놨어. 얘가 pdf로. 근데 여기 올리지를 못 하고 있어」): 작업의
 //           파일(에이전트가 준 것)이 되고, 사람의 말이 그 파일을 말하지 않았으니 올리기 전에 승인 카드 — 승인하면 사이트의 파일 칸이 받는다.
-//           못 찾은 이름 · 다른 사람의 방에 있는 파일은 결과에 「못 찾음」
+//           못 찾은 이름 · 다른 사람의 방에 있는 파일은 결과에 「못 찾음」(다른 작업을 시작하지 말라는 말과 함께)
+//   AB-I-17 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 찾는다 — 에이전트가 준 파일, 올리기 전에 승인 카드, 답 뒤에 카드
+//   AB-I-18 작업에 같은 이름의 파일이 둘이면 attach_file 은 어느 것도 올리지 않는다 · 한글 조합이 다른 이름은 같은 이름
 const { PGPT_ROOT } = await import('../lib/paths.js')
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
 const madeDirs = []
 after(() => { for (const d of madeDirs) fs.rmSync(d, { recursive: true, force: true }) })
-// a PDF the agent made in a room: in its workspace, and its file card in the chat → its workspace path
-async function madePdf(threadId, name) {
+// a PDF the agent made in a room: in its workspace, and its file card in the chat (card: false — not yet, as in the turn that writes it)
+// → its workspace path
+async function madePdf(threadId, name, { card = true } = {}) {
   const rel = `/workspace/.bpmn/ab-files-${crypto.randomBytes(3).toString('hex')}/${name}`
   const host = path.join(PGPT_ROOT, 'services/deepagents/workspace', config.tenantId, rel.slice('/workspace/'.length))
   fs.mkdirSync(path.dirname(host), { recursive: true })
   fs.writeFileSync(host, PDF)
   madeDirs.push(path.dirname(host))
-  await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2)`, [threadId, { name, path: rel, size: PDF.length }])
+  if (card) await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2)`, [threadId, { name, path: rel, size: PDF.length }])
   return rel
 }
+const byType = (b, type) => lastPage(b).els.find((e) => e.type === type)?.i
+// the notebook site's upload: 「파일 업로드」 → attach_file name → 「소스 1개」 → note → finish
+const uploads = (name) => [(b) => ['click', { i: el(b, '파일 업로드').i }], (b) => ['attach_file', { i: byType(b, 'file'), name }],
+  () => ['wait_for_page', { minutes: 0.2, until_text: '소스 1개' }], (b) => ['note', { text: lastPage(b).text.split('\n').find((l) => l.startsWith('소스')) }],
+  () => ['finish', { summary: '소스로 넣었어요.' }]]
 
 test('AB-I-16 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파일(에이전트가 준 것) — 올리기 전에 승인 카드, 승인하면 사이트의 파일 칸이 받는다 · 못 찾은 이름 · 다른 사람의 방의 파일은 「못 찾음」', { skip: !up }, async () => {
   const { startNotebooks } = await import('./fixtures/notebooks.mjs')
@@ -650,7 +658,6 @@ test('AB-I-16 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파�
     const turn = await personTurn('노트북 사이트에 그 블로그 글을 넣고 오디오 오버뷰를 만들어 줘')
     const GOAL = '노트북 사이트에 그 글의 PDF 를 소스로 넣는다'
     const g = toldOf(GOAL)
-    const byType = (b, type) => lastPage(b).els.find((e) => e.type === type)?.i
     g.script([(b) => ['click', { i: el(b, '파일 업로드').i }], (b) => ['attach_file', { i: byType(b, 'file'), name: NAME }],
       () => ['wait_for_page', { minutes: 0.2, until_text: '소스 1개' }], (b) => ['note', { text: lastPage(b).text.split('\n').find((l) => l.startsWith('소스')) }],
       () => ['finish', { summary: '그 글의 PDF 를 소스로 넣었어요.' }]])
@@ -660,7 +667,7 @@ test('AB-I-16 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파�
     const ask = await pendingCard((q) => q.startsWith(`「${NAME}」을(를)`))
     assert.ok(ask, '올리기 전에 묻는 카드')
     assert.equal(ask.content.upload, true)
-    assert.match(ask.content.question, /\(127\.0\.0\.1\)에 올릴까요\?$/)
+    assert.match(ask.content.question, /\(127\.0\.0\.1\)에 올릴까요\? \(이 방에서 AI 가 만든 파일 · 1 KB\)$/, '어떤 파일인지 — 어디서 온 것 · 크기')
     const task = (await tasksOf(A.id)).at(-1)
     assert.deepEqual(task.content.files.map((f) => [f.name, f.origin, f.from, f.path]), [[NAME, 'agent', 'artifact', rel]], '작업의 파일 — 에이전트가 준 것(사람이 붙인 파일이 아니다)')
     // the gate read the person's own words (they name neither this file nor the site), never the goal the agent wrote
@@ -674,7 +681,7 @@ test('AB-I-16 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파�
     assert.equal(r.out.state, 'waiting_for_person', r.text)
     assert.deepEqual(r.out.files_given, [NAME])
     assert.deepEqual(r.out.files_not_found, ['없는 파일.pdf', '비의 보고서.pdf', theirs], '못 찾은 이름 · 다른 사람의 방의 파일')
-    assert.match(r.out.files_given_note, /No file of this conversation has these names/)
+    assert.match(r.out.files_given_note, /No file of this conversation has the names in files_not_found .* do not start another browser task/)
     assert.ok(nb.hits.includes('/nb'))
     await approveOnCard(ask)
     const w = await mcp(aSession.access_token, CONV, 'browser_task_wait', { task_id: r.out.task_id, seconds: 30 })
@@ -684,6 +691,71 @@ test('AB-I-16 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파�
     assert.equal(w.out.notes.at(-1), `소스 1개: ${NAME}`)
     assert.match(w.out.page_text, new RegExp(`${NAME.replace(/[.()]/g, '\\$&')} \\(${PDF.length} bytes\\)`))
     await turn.done()
+  } finally { await nb.close() }
+})
+
+test('AB-I-17 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 — 에이전트가 준 파일, 올리기 전에 승인 카드, 승인하면 올라가고 답 뒤에 카드', { skip: !up }, async () => {
+  const { startNotebooks } = await import('./fixtures/notebooks.mjs')
+  const nb = await startNotebooks()
+  try {
+    const NAME = '같은 턴에 만든 블로그 글.pdf'
+    const rel = await madePdf(mainA, NAME, { card: false })
+    const n0 = streams.length
+    const p = runTurn({ user: { id: A.id, email: A_MAIL, name: '시험 에이' }, session: aSession, threadId: mainA, text: '노트북 사이트에 그 블로그 글을 넣어 줘' })
+    const h = await nth(n0 + 1)
+    if (!h.body.conversation_id) h.meta(CONV)
+    const turn = await until(() => turns.agentTurnsOf(A.id).find((t) => t.conv === CONV))
+    // the agent writes the PDF in this turn: its card goes up only after the answer
+    h.push({ type: 'file_artifact', name: NAME, path: rel })
+    assert.ok(await until(() => turn.made?.some((f) => f.path === rel)), '턴이 쓴 파일')
+    assert.ok(!(await msgs(mainA)).some((m) => m.kind === 'file' && m.content.path === rel), '카드는 아직 없다')
+    const GOAL = '노트북 사이트에 같은 턴의 PDF 를 소스로 넣는다'
+    const g = toldOf(GOAL)
+    g.script(uploads(NAME))
+    const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/nb`, files: [NAME] })
+    const ask = await pendingCard((q) => q.startsWith(`「${NAME}」을(를)`))
+    assert.ok(ask, '올리기 전에 묻는 카드')
+    assert.match(ask.content.question, /에 올릴까요\? \(이 방에서 AI 가 만든 파일\)$/)
+    const task = (await tasksOf(A.id)).at(-1)
+    assert.deepEqual(task.content.files.map((f) => [f.name, f.origin, f.cid, f.path]), [[NAME, 'agent', `turn:${rel}`, rel]], '에이전트가 준 파일 — 이 턴이 쓴 것')
+    const r = await call
+    assert.equal(r.out.state, 'waiting_for_person', r.text)
+    assert.deepEqual(r.out.files_given, [NAME])
+    assert.equal(r.out.files_not_found, undefined)
+    await approveOnCard(ask)
+    const w = await mcp(aSession.access_token, CONV, 'browser_task_wait', { task_id: r.out.task_id, seconds: 30 })
+    assert.equal(w.out.state, 'done', w.text)
+    assert.equal(g.told[1], `attached ${NAME}`, JSON.stringify(g.told))
+    assert.equal(w.out.notes.at(-1), `소스 1개: ${NAME}`)
+    answer(h, '같은 턴의 PDF 를 노트북에 넣었어요.')
+    await p
+    // the turn's own card goes up after the answer, as before
+    assert.ok(await until(async () => (await msgs(mainA)).some((m) => m.kind === 'file' && m.content.path === rel)), '답 뒤의 파일 카드')
+  } finally { await nb.close() }
+})
+
+test('AB-I-18 작업에 같은 이름의 파일이 둘이면 attach_file 은 어느 것도 올리지 않는다 · 한글 조합이 다른 이름은 같은 이름', { skip: !up }, async () => {
+  const { startNotebooks } = await import('./fixtures/notebooks.mjs')
+  const nb = await startNotebooks()
+  try {
+    const NAME = '이름이 같은 보고서.pdf'
+    const [relA, relB] = [await madePdf(mainA, NAME, { card: false }), await madePdf(mainA, NAME, { card: false })]
+    const GOAL = '같은 이름의 두 파일 가운데 하나 올리기'
+    const g = toldOf(GOAL)
+    g.script([...uploads(NAME).slice(0, 2), () => ['finish', { summary: '올리지 않았어요.' }]])
+    const r = await browser.runBrowserTask({ userId: A.id, threadId: mainA, goal: GOAL, startUrl: `${nb.url}/nb`, own: true,
+      files: [{ name: NAME, path: relA, from: 'artifact', cid: `turn:${relA}`, origin: 'attached' }, { name: NAME, path: relB, from: 'artifact', cid: `turn:${relB}`, origin: 'attached' }] })
+    assert.match(g.told[1], /^error: this task has 2 files named '이름이 같은 보고서\.pdf' \(made by the AI in this room; made by the AI in this room\) — they cannot be told apart by name, so none was uploaded/, JSON.stringify(g.told))
+    assert.match(r.pageText, /소스 0개/, '올라가지 않았다')
+    // one file, its name written by the agent with decomposed Hangul: the same name
+    const ONE = '조합이 다른 이름.pdf'
+    const rel = await madePdf(mainA, ONE, { card: false })
+    const G2 = '조합이 다른 이름으로 올리기'
+    const g2 = toldOf(G2)
+    g2.script(uploads(ONE.normalize('NFD')))
+    const r2 = await browser.runBrowserTask({ userId: A.id, threadId: mainA, goal: G2, startUrl: `${nb.url}/nb`, own: true, files: [{ name: ONE, path: rel, from: 'artifact', origin: 'attached' }] })
+    assert.equal(g2.told[1], `attached ${ONE}`, JSON.stringify(g2.told))
+    assert.equal(r2.notes.at(-1), `소스 1개: ${ONE}`)
   } finally { await nb.close() }
 })
 

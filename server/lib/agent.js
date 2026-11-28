@@ -2043,6 +2043,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     onOpen: (t) => { if (mode !== 'skill' && Date.now() - openAt > 400) { openAt = Date.now(); TP.note(turn, t, { open: true }) } },
   })
   const files = []
+  // (what this turn wrote so far — a browser task the agent starts meanwhile is given its files by name: lib/browserFiles.js turnFiles)
+  turn.made = files
   // what the agent's ask_teammate offered (lib/askTeammate.js offerFromOutput)
   const offers = []
   const started = Date.now()

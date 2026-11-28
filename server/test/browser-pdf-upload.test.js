@@ -5,7 +5,12 @@
 //   BQ-T-02 인쇄하지 못하는 브라우저(사람 PC 의 브라우저) · 시간 안에 못 찍은 페이지 → 그렇다고 돌려준다
 //   BQ-T-03 업로드(ServerDriver.attach): 파일 칸이면 그 칸에, 아니면 그 단추가 여는 파일 선택 창에
 //   BQ-T-04 NotebookLM 스킬이 웹사이트 소스가 안 들어갈 때의 길 — 작업이 받은 파일 → pick_file 「그 글의 PDF」 → 열기 · PDF 저장 → 파일 업로드
-//           차례로(2026-11-29: 에이전트가 만든 PDF 가 방에 있는데 올리지 못했다), Medium 은 바로 PDF 를 말한다
+//           차례로(2026-11-29: 에이전트가 만든 PDF 가 방에 있는데 올리지 못했다), 「소스 N개」가 N+1 이 되지 않으면, 올리기를 취소하면 멈춘다,
+//           Medium 은 바로 PDF 를 말한다
+//   BQ-T-05 save_pdf 는 작업이 인쇄하지 않은 같은 이름의 파일(사람 · 에이전트 · pick_file 의 것)을 바꾸지 않고 새 이름을 쓴다 — 자기가
+//           인쇄한 같은 이름은 바꾸고, 그 파일에 받은 올리기 허락은 새 파일로 넘어가지 않는다
+//   BQ-T-06 올리기 허락은 파일 그 자체(어디에 있는 바이트인가)에 — 같은 이름의 다른 파일은 다시 묻는다
+//   BQ-T-07 작업 공간이 이 서버에 없는 파일: 에이전트가 이 턴에 준 파일은 에이전트 스트림이 알려 준 사본으로 — 다른 파일은 그 주소를 쓰지 않는다
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -14,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 // (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
-const { pagePdf } = await import('../lib/browser.js')
+const { pagePdf, uploadAllowed, uploadKey, fileId, localCopy, storageAddress } = await import('../lib/browser.js')
 const { ServerDriver } = await import('../lib/browserServer.js')
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
 
@@ -87,8 +92,80 @@ test('BQ-T-04 NotebookLM 스킬: 웹사이트 소스에 오류 표시 · 「소�
   const md = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'notebooklm', 'SKILL.md'), 'utf8')
   const part = md.split('## 웹사이트 소스가 들어가지 않을 때')[1]?.split('\n## ')[0] || ''
   assert.ok(part, '스킬에 그 절이 있다')
-  for (const w of ['소스 0개', '오류 표시', '이 작업의 파일', 'pick_file', '그 글의 PDF', 'save_pdf', '파일 업로드', 'attach_file', 'Medium']) assert.ok(part.includes(w), w)
+  for (const w of ['소스 N개', '소스 N+1개', '오류 표시', '이 작업의 파일', 'pick_file', '그 글의 PDF', 'save_pdf', '파일 업로드', 'attach_file', 'Medium']) assert.ok(part.includes(w), w)
+  // (the person cancels the upload on the card: it stops there — not the print route instead)
+  const cancel = part.split('\n').find((l) => l.includes('취소') && l.includes('not uploaded')) || ''
+  assert.match(cancel, /멈춘다/)
+  assert.match(cancel, /3 처럼 다른 길로 넣으려 하지 말고/)
   // (a) the file the task was given → (b) pick_file → (c) print it: in that order, and what save_pdf made is uploaded after it
   assert.ok(part.indexOf('이 작업의 파일') < part.indexOf('pick_file') && part.indexOf('pick_file') < part.indexOf('save_pdf'), '받은 파일 → pick_file → save_pdf')
   assert.ok(part.indexOf('save_pdf') < part.lastIndexOf('attach_file'), '저장한 다음 올린다')
+})
+
+test('BQ-T-05 save_pdf: 작업이 인쇄하지 않은 같은 이름의 파일은 그대로 두고 새 이름으로, 자기가 인쇄한 같은 이름은 바꾸되 그 파일의 올리기 허락은 넘어가지 않는다', async () => {
+  const d = { pdf: async () => PDF, title: async () => '그 글' }
+  const none = { keep: async () => {}, post: async () => {} }
+  const agentFile = { name: '그 글.pdf', cid: 'card:9', path: '/workspace/.bpmn/r/그 글.pdf', from: 'artifact', origin: 'agent' }
+  const task = { userId: 'u1', threadId: 't1', id: 'task5', files: [agentFile], uploadOk: new Set([uploadKey('card:9', 'notebooklm.google.com')]) }
+  const out = await pagePdf(d, task, '', none)
+  assert.match(out, /^saved 그 글 \(2\)\.pdf /, out)
+  assert.deepEqual(task.files.map((f) => [f.name, f.origin]), [['그 글.pdf', 'agent'], ['그 글 (2).pdf', 'made']], '에이전트가 준 파일은 그대로')
+  assert.ok(task.uploadOk.has(uploadKey('card:9', 'notebooklm.google.com')), '그 파일의 허락도 그대로')
+  // (decomposed Hangul is the same name: still not the agent's file, and its own print of that name is replaced — names kept composed)
+  await pagePdf(d, task, '그 글'.normalize('NFD'), none)
+  assert.deepEqual(task.files.map((f) => [f.name, f.origin]), [['그 글.pdf', 'agent'], ['그 글 (2).pdf', 'made']])
+  // its own print again under the same name: replaced, and what was allowed for the old one is not allowed for the new one
+  const old = task.files.find((f) => f.name === '그 글 (2).pdf')
+  task.uploadOk.add(uploadKey(fileId(old), 'notebooklm.google.com'))
+  await pagePdf(d, task, '그 글 (2)', none)
+  const now = task.files.filter((f) => f.name === '그 글 (2).pdf')
+  assert.equal(now.length, 1)
+  assert.notEqual(fileId(now[0]), fileId(old))
+  assert.ok(!task.uploadOk.has(uploadKey(fileId(old), 'notebooklm.google.com')), '바뀐 파일의 허락은 지운다')
+  assert.ok(!task.uploadOk.has(uploadKey(fileId(now[0]), 'notebooklm.google.com')), '새 파일은 다시 묻는다')
+})
+
+test('BQ-T-06 올리기 허락은 파일 그 자체에: 허락받은 파일은 그대로 올라가고, 이름이 같은 다른 파일은 허락받지 않은 것이다', async () => {
+  const s = { driver: { url: () => 'https://notebooklm.google.com/notebook/1' } }
+  const a = { name: '보고서.pdf', cid: 'card:1', from: 'artifact', origin: 'agent' }
+  const b = { name: '보고서.pdf', cid: 'folder:docs:보고서.pdf', from: 'folder', origin: 'picked' }
+  // (nobody to ask in this check: a file not allowed yet is refused rather than asked about)
+  const task = { id: 't6', unattended: true, uploadOk: new Set([uploadKey(fileId(a), 'notebooklm.google.com')]) }
+  assert.deepEqual(await uploadAllowed(s, task, a), { yes: true })
+  assert.equal((await uploadAllowed(s, task, b)).yes, false, '같은 이름 · 다른 파일')
+  assert.equal((await uploadAllowed({ driver: { url: () => 'https://elsewhere.example/' } }, task, a)).yes, false, '다른 사이트')
+  // the file is who it is by where its bytes are
+  assert.equal(fileId({ name: 'x.pdf', private: { key: 'browser/t/u/1/page.pdf' } }), 'browser/t/u/1/page.pdf')
+  assert.equal(fileId({ name: 'x.pdf', folder: { slug: 'd', path: 'a/x.pdf' } }), 'folder:d:a/x.pdf')
+  assert.equal(fileId({ name: 'x.pdf', path: '/workspace/.bpmn/r/x.pdf' }), '/workspace/.bpmn/r/x.pdf')
+  // the person's own attachment needs no allowing
+  assert.deepEqual(await uploadAllowed(s, { ...task, uploadOk: new Set() }, { name: '보고서.pdf', url: 'u', origin: 'attached' }), { yes: true })
+})
+
+test('BQ-T-07 작업 공간에서 찾을 수 없는 파일: 에이전트가 이 턴에 준 파일은 에이전트 스트림이 알려 준 사본으로 받고, 다른 출처의 파일은 그 주소를 쓰지 않는다', async () => {
+  const http = await import('node:http')
+  const srv = await new Promise((r) => { const x = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'application/pdf' }); res.end(PDF) }); x.listen(0, '127.0.0.1', () => r(x)) })
+  try {
+    // (the stream's address is read only from this company's storage: the test server stands in for it)
+    const { config } = await import('../config.js')
+    const keepBase = config.supabaseUrl
+    config.supabaseUrl = `http://127.0.0.1:${srv.address().port}`
+    const stream = `http://127.0.0.1:${srv.address().port}/storage/v1/object/sign/files/x.pdf?token=t`
+    const f = { name: '같은 턴의 글.pdf', path: `/workspace/.bpmn/bq-t07-${process.pid}/x.pdf`, from: 'artifact', cid: 'turn:x', origin: 'agent', stream }
+    // any other host — even this machine on another port — is never read
+    await assert.rejects(localCopy({ ...f, stream: `http://127.0.0.1:1/storage/v1/object/sign/files/x.pdf` }, 'u1'), /cannot be given|no stored copy/)
+    assert.equal(storageAddress('http://10.0.0.5/storage/v1/object/sign/a', 'https://db.example.com'), false)
+    assert.equal(storageAddress('https://db.example.com/storage/v1/object/sign/files/a?token=1', 'https://db.example.com'), true)
+    assert.equal(storageAddress('https://db.example.com/rest/v1/users', 'https://db.example.com'), false)
+    assert.equal(storageAddress('https://u:p@db.example.com/storage/v1/object/sign/a', 'https://db.example.com'), false)
+    let file, done
+    try { ({ file, done } = await localCopy(f, 'u1')) } finally { config.supabaseUrl = keepBase }
+    try {
+      assert.equal(path.basename(file), '같은 턴의 글.pdf')
+      assert.ok(fs.readFileSync(file).equals(PDF))
+    } finally { await done() }
+    assert.equal(fs.existsSync(file), false, '임시 사본은 지운다')
+    // (only a file the agent was given this turn reads that address: a picked one with the same field does not)
+    await assert.rejects(localCopy({ ...f, origin: 'picked' }, 'u1'), /no stored copy/)
+  } finally { srv.close() }
 })

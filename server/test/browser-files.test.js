@@ -6,6 +6,12 @@
 //   BQ-F-04 에이전트가 이름으로 준 파일(browser_task files — 2026-11-29 운영): 정확한 이름 · 작업 공간 경로 · 그 경로의 끝 이름으로만 찾는다
 //           (뜻으로 고르지 않음), 못 찾은 이름은 그대로 돌려주고, 방이 없으면 아무것도 찾지 않는다
 //   BQ-F-05 다른 사람의 방에 있는 파일은 이름 · 경로를 알아도 찾지 못한다
+//   BQ-F-06 한 이름이 여러 파일에 맞으면 어느 것도 주지 않고 「여럿」으로(어디서 온 것 · 크기 · 경로) — 경로로는 가려진다, 열 개가 넘는 이름은
+//           「넘침」으로
+//   BQ-F-07 같은 턴에 에이전트가 쓴 파일(카드는 답 뒤에 선다 — turn.made): 쓴 파일만(답이 이름만 댄 경로 · 사람의 업로드 · 「..」 아님),
+//           같은 경로의 카드와는 한 파일
+//   BQ-F-08 이름으로 찾기에는 후보 30개 한도가 없다(오래된 카드 · 폴더의 61번째 파일도) — pick_file 의 후보는 그대로 30개,
+//           고친 메일 첨부 사본의 카드는 「메일 첨부 파일」
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -127,10 +133,10 @@ test('BQ-F-04 이름으로 찾기: 정확한 이름 · 작업 공간 경로 · �
   assert.deepEqual(r.missing, ['없는 파일.pdf', 'Neo4j 임베디드 그래프.pdf', 'NEO4J-EMBEDDED.PDF'])
   // no room (a run nobody watches, no chat): nothing is looked up, every name comes back
   let looked = 0
-  assert.deepEqual(await BF.namedFiles(me, null, ['표.xlsx'], { list: new Proxy(list, { get: (t, k) => { looked++; return t[k] } }) }), { found: [], missing: ['표.xlsx'] })
+  assert.deepEqual(await BF.namedFiles(me, null, ['표.xlsx'], { list: new Proxy(list, { get: (t, k) => { looked++; return t[k] } }) }), { found: [], missing: ['표.xlsx'], ambiguous: [], dropped: [] })
   assert.equal(looked, 0)
-  assert.deepEqual(await BF.namedFiles(me, 't1', [], { list }), { found: [], missing: [] })
-  assert.deepEqual(await BF.namedFiles(me, 't1', undefined, { list }), { found: [], missing: [] })
+  assert.deepEqual(await BF.namedFiles(me, 't1', [], { list }), { found: [], missing: [], ambiguous: [], dropped: [] })
+  assert.deepEqual(await BF.namedFiles(me, 't1', undefined, { list }), { found: [], missing: [], ambiguous: [], dropped: [] })
   // as a task's file, it keeps where its bytes are and where it came from (the agent's origin is set by lib/agentBrowser.js)
   assert.deepEqual(BF.asTaskFile(list[0]), { name: 'Neo4j가 10주 만에 구현한 임베디드 그래프.pdf', cid: 'card:1', from: 'artifact', path: '/workspace/.bpmn/r1/neo4j-embedded.pdf' })
 })
@@ -145,4 +151,68 @@ test('BQ-F-05 다른 사람의 방에 있는 파일은 이름 · 경로를 알�
   assert.deepEqual(r.missing, ['남의 보고서.pdf', '/workspace/.bpmn/f5/theirs.pdf'])
   // asking about their room by its id gives nothing either
   assert.deepEqual((await BF.namedFiles(me, theirs, ['남의 보고서.pdf'], { deps: noFolder })).found, [])
+})
+
+test('BQ-F-06 한 이름이 여러 파일에 맞으면 어느 것도 주지 않는다 — 어디서 온 것 · 크기 · 경로와 함께 「여럿」, 경로로는 가려진다 · 열 개가 넘는 이름은 넘침', async () => {
+  const list = [
+    { id: 'card:1', name: '보고서.pdf', kind: 'pdf', size: 2048, from: 'artifact', src: { card: 1, path: '/workspace/.bpmn/r1/a/보고서.pdf' } },
+    { id: 'card:2', name: '보고서.pdf', kind: 'pdf', size: 900, from: 'chat', src: { card: 2, path: '/workspace/uploads/보고서.pdf' } },
+    { id: 'folder:d:docs/보고서.pdf', name: '보고서.pdf', kind: 'pdf', from: 'folder', src: { slug: 'd', path: 'docs/보고서.pdf' } },
+    { id: 'card:3', name: '표.xlsx', kind: 'xlsx', from: 'artifact', src: { card: 3, path: '/workspace/.bpmn/r1/표.xlsx' } },
+  ]
+  const r = await BF.namedFiles(me, 't1', ['보고서.pdf', '/workspace/.bpmn/r1/a/보고서.pdf', '표.xlsx'], { list })
+  assert.deepEqual(r.found.map((c) => c.id), ['card:1', 'card:3'], '경로로 준 것은 그 파일 하나')
+  assert.deepEqual(r.ambiguous, [{ name: '보고서.pdf', options: [
+    { name: '보고서.pdf', from: 'made by the AI in this room', size: 2048, path: '/workspace/.bpmn/r1/a/보고서.pdf' },
+    { name: '보고서.pdf', from: 'posted in the chat', size: 900, path: '/workspace/uploads/보고서.pdf' },
+    { name: '보고서.pdf', from: "in the room's folder", path: 'docs/보고서.pdf' }] }])
+  assert.deepEqual(r.missing, [])
+  // (a basename that fits two files is just as unsure)
+  assert.equal((await BF.namedFiles(me, 't1', ['/tmp/보고서.pdf'], { list })).ambiguous.length, 1)
+  // a task takes ten: the rest come back as left out
+  const many = Array.from({ length: 12 }, (_, i) => `f${i}.pdf`)
+  const m = await BF.namedFiles(me, 't1', many, { list })
+  assert.deepEqual(m.missing, many.slice(0, 10))
+  assert.deepEqual(m.dropped, ['f10.pdf', 'f11.pdf'])
+})
+
+test('BQ-F-07 같은 턴에 에이전트가 쓴 파일(카드는 답 뒤에): 쓴 파일만 — 답이 이름만 댄 경로 · 사람의 업로드 · 「..」 은 아니고, 같은 경로의 카드와는 한 파일', async () => {
+  const turn = { made: [
+    { name: 'Neo4j 임베디드 그래프.pdf', path: '/workspace/.bpmn/r7/neo4j.pdf', ext: 'pdf' },
+    { name: '답이 이름만 댄 것.pdf', path: '/workspace/.bpmn/r7/named.pdf', src: 'https://storage.example/signed/named.pdf', collected: true },
+    { name: '업로드.pdf', path: '/workspace/uploads/업로드.pdf' },
+    { name: '밖.pdf', path: '/workspace/.bpmn/r7/../../etc/밖.pdf' },
+    { name: '스트림 사본.pdf', path: '/workspace/.bpmn/r7/copy.pdf', src: 'https://storage.example/signed/copy.pdf' },
+  ] }
+  assert.deepEqual(BF.turnFiles(turn).map((c) => [c.id, c.name, c.from, c.src.stream || '']), [
+    ['turn:/workspace/.bpmn/r7/neo4j.pdf', 'Neo4j 임베디드 그래프.pdf', 'artifact', ''],
+    ['turn:/workspace/.bpmn/r7/copy.pdf', '스트림 사본.pdf', 'artifact', 'https://storage.example/signed/copy.pdf']])
+  assert.deepEqual(BF.turnFiles(null), [])
+  // found by name or path with no card yet; as a task's file it keeps its workspace path (and the stream's copy, where it has one)
+  const r = await BF.namedFiles(me, 't1', ['Neo4j 임베디드 그래프.pdf', '/workspace/.bpmn/r7/copy.pdf', '답이 이름만 댄 것.pdf', '업로드.pdf'], { list: [], turn })
+  assert.deepEqual(r.found.map((c) => c.id), ['turn:/workspace/.bpmn/r7/neo4j.pdf', 'turn:/workspace/.bpmn/r7/copy.pdf'])
+  assert.deepEqual(r.missing, ['답이 이름만 댄 것.pdf', '업로드.pdf'])
+  assert.deepEqual(BF.asTaskFile(r.found[1]), { name: '스트림 사본.pdf', cid: 'turn:/workspace/.bpmn/r7/copy.pdf', from: 'artifact', path: '/workspace/.bpmn/r7/copy.pdf', stream: 'https://storage.example/signed/copy.pdf' })
+  // the same path already on a card (an earlier turn's): one file, not two — the card's
+  const card = { id: 'card:7', name: 'Neo4j 임베디드 그래프.pdf', kind: 'pdf', size: 3000, from: 'artifact', src: { card: 7, path: '/workspace/.bpmn/r7/neo4j.pdf' } }
+  const both = await BF.namedFiles(me, 't1', ['Neo4j 임베디드 그래프.pdf'], { list: [card], turn })
+  assert.deepEqual([both.found.map((c) => c.id), both.ambiguous], [['card:7'], []])
+})
+
+test('BQ-F-08 이름으로 찾기에는 30개 한도가 없다 — 오래된 카드 · 폴더의 61번째 파일도, pick_file 의 후보는 그대로 30개 · 고친 메일 첨부 사본은 「메일 첨부 파일」', { skip: !up }, async () => {
+  const tid = await room(me)
+  // the oldest first: 35 cards, the first one the oldest
+  for (let i = 0; i < 35; i++) await q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'agent','file',$2, now() - ($3 || ' minutes')::interval)`, [tid, { name: `문서 ${i}.pdf`, path: `/workspace/.bpmn/f8/${i}.pdf`, size: 100 }, String(100 - i)])
+  await card(tid, 'agent', { name: '고친 첨부.docx', private: { key: 'mail/t/u/x/edited.docx' }, edited: true, mailAtt: { actionId: 'a1', i: 0, name: '고친 첨부.docx' } })
+  const tree = Array.from({ length: 70 }, (_, i) => ({ path: `docs/폴더 문서 ${i}.pdf`, kind: 'blob', size: 10 }))
+  const folders = { access: async () => ({ folder: { slug: 'f8' } }), tree: async () => tree }
+  const deps = { folders, link: { slug: 'f8' }, shares: [] }
+  const capped = await BF.fileCandidates(me, tid, { deps })
+  assert.equal(capped.length, BF.MAX_CANDIDATES, 'pick_file 의 후보는 30개')
+  assert.ok(!capped.some((c) => c.name === '문서 0.pdf'))
+  const r = await BF.namedFiles(me, tid, ['문서 0.pdf', '폴더 문서 69.pdf', '고친 첨부.docx'], { deps })
+  assert.deepEqual(r.found.map((c) => [c.name, c.from]), [['문서 0.pdf', 'artifact'], ['폴더 문서 69.pdf', 'folder'], ['고친 첨부.docx', 'mail']])
+  assert.deepEqual(r.missing, [])
+  assert.equal(capped.find((c) => c.name === '고친 첨부.docx')?.from, 'mail', '「이 방에서 AI 가 만든 파일」이 아니다')
+  assert.equal(BF.fromText('mail'), '메일 첨부 파일')
 })
