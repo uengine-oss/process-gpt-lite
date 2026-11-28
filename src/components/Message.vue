@@ -103,7 +103,11 @@ const guardReplies = () => {
   const o = c.value.guard?.stopped && Array.isArray(c.value.ask?.options) ? c.value.ask.options.filter(Boolean) : []
   return o.length ? { body: [c.value.guard.what, c.value.ask.question].filter(Boolean).join('\n\n'), options: o.map((label) => ({ label })) } : null
 }
-const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind === 'text' && !c.value.stopped ? guardReplies() || parseReplies(c.value.text) : null))
+// (a question the person already answered — its run went on with the answer, server lib/hitlResume.js — offers no buttons any more)
+const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind === 'text' && !c.value.stopped && !c.value.ask?.answered ? guardReplies() || parseReplies(c.value.text) : null))
+// a reply button of the agent's own question says which card it answers: the server resumes the run that asked (server lib/hitlResume.js);
+// the plan guard's question has no run waiting and goes as before
+const reply = (label) => app.send(label, props.msg.thread_id, undefined, undefined, c.value.ask && !c.value.guard ? { answers: props.msg.id } : {})
 const chipIcon = { clock: 'clock', panel: 'panel', check: 'check', bell: 'bell', refresh: 'refresh', folder: 'folder', send: 'up' }
 // the mails a message is about (모닝 브리프: its Home cards; a line about one mail): chips that open them (MailChips, server lib/mailFlow.js)
 const mailRefs = computed(() => (Array.isArray(c.value.mails) ? c.value.mails : c.value.mail && (c.value.mail.actionId || c.value.mail.mailId) ? [c.value.mail] : []))
@@ -338,7 +342,7 @@ onMounted(async () => {
         <p v-if="planErr" class="aerr">{{ planErr }}</p>
       </div>
       <div v-if="replies" class="replies">
-        <button v-for="o in replies.options" :key="o.label" class="reply press" :title="o.hint" @click="app.send(o.label, msg.thread_id)">{{ o.label }}</button>
+        <button v-for="o in replies.options" :key="o.label" class="reply press" :title="o.hint" @click="reply(o.label)">{{ o.label }}</button>
       </div>
       <!-- what it did (no buttons — they are in its menu): 「「…」에 공유했어요 · 방 열기」 -->
       <p v-if="sharedTo" class="ashared" data-test="answer-shared"><Icon name="check" :size="12" /><span>{{ sharedLine }}</span>
