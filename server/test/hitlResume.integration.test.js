@@ -13,6 +13,10 @@
 //   HR-I-09 습관 턴(routes/followups.js — habitId)은 이어 가지 않는다
 //   HR-I-10 오래된 질문(기본 24시간, PRO_HITL_RESUME_HOURS)은 이어 가지 않고, 라우터에 먼저 묻지도 않는다
 //   HR-I-11 화면 맥락(인스턴스 화면의 context)이 붙은 메시지는 이어 가지 않는다 — 이어 가면 에이전트가 그 맥락을 받지 못한다
+//   HR-I-12 프로젝트: 하위 주제를 라우터가 고르지 못해 프로젝트의 대화로 그냥 간 메시지는 이어 가지 않는다 — 하위 주제 보기에서 보낸 메시지,
+//           라우터가 그 하위 주제를 고른 메시지는 이어 간다
+//   HR-I-13 예약 실행 같은 제 대화: 질문 뒤에 그 대화에 들어온 것(실행이 남긴 파일 등)이 있으면 이어 가지 않고(그 내용이 메시지 앞에 붙음),
+//           질문 전의 것은 막지 않는다
 // 시험 사용자는 무작위 id(로그인 계정 아님), 끝나면 지움. 데이터베이스가 없으면 건너뜀.
 //   cd server && node --test --test-concurrency=1 test/hitlResume.integration.test.js
 import test, { after } from 'node:test'
@@ -73,7 +77,7 @@ function fakeLlm(b) {
 // ---- the fake context router and deepagents: every /chat/stream becomes a stream the test writes into ----
 const streams = []
 const routes = [] // what /route was asked
-let routeTo = null // the conversation the router picks (a function of the message), or 'down'
+let routeTo = null // the conversation the router picks (a function of the message, or {conv, action}), or 'down'
 let wake = []
 function stream(body, via, conv) {
   let ctl
@@ -83,15 +87,16 @@ function stream(body, via, conv) {
   h.end = () => { if (!h.closed) { h.closed = true; ctl.close() } }
   return { h, rs, abort: () => { if (!h.closed) { h.closed = true; ctl.error(Object.assign(new Error('aborted'), { name: 'AbortError' })) } } }
 }
-const decision = (c) => ({ conversation_id: c, action: 'continue', context: { conversation_id: c, title: `대화 ${c.slice(-4)}`, kind: 'conversation' }, decision: { confidence: 0.9, strategy: 'judge', notes: [] } })
+const decision = (c, action = 'continue') => ({ conversation_id: c, action, context: { conversation_id: c, title: `대화 ${c.slice(-4)}`, kind: 'conversation' }, decision: { confidence: 0.9, strategy: 'judge', notes: [] } })
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url)
   if (u.startsWith(config.llm.baseUrl)) return fakeLlm(opts.body ? JSON.parse(opts.body) : {})
   const body = opts.body ? JSON.parse(opts.body) : {}
   if (u.startsWith(config.contextRouterUrl)) {
-    const pick = typeof routeTo === 'function' ? routeTo(String(body.message || body.metadata?.route_text || '')) : routeTo
-    if (pick === 'down') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })
-    if (u.endsWith('/route')) { routes.push({ message: body.message, at: Date.now() }); return json(pick ? decision(pick) : {}) }
+    const picked = typeof routeTo === 'function' ? routeTo(String(body.message || body.metadata?.route_text || '')) : routeTo
+    if (picked === 'down') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })
+    const pick = picked && typeof picked === 'object' ? picked.conv : picked
+    if (u.endsWith('/route')) { routes.push({ message: body.message, at: Date.now() }); return json(pick ? decision(pick, picked?.action) : {}) }
     if (u.endsWith('/chat/stream')) {
       const s = stream(body, 'router', pick)
       opts.signal?.addEventListener('abort', s.abort)
@@ -453,4 +458,73 @@ test('HR-I-11 화면 맥락이 붙은 메시지는 이어 가지 않는다', { s
   assert.ok(String(t2.h.body.message).includes('교육 보고서 작성 · 2단계'), 'the page\'s context reaches the agent')
   answer(t2.h, '만들었어요.')
   assert.equal((await t2.p).content.resumes, undefined)
+})
+
+test('HR-I-12 프로젝트: 하위 주제를 고르지 못해 그냥 간 메시지는 이어 가지 않고, 하위 주제 보기 · 라우터가 고른 메시지는 이어 간다', { skip: !up }, async () => {
+  const P = `hr-m-${stamp}`
+  const [t] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project','교육 보고서 프로젝트') returning id`, [user.id])
+  threads.push(t.id)
+  const tid = t.id
+  routeTo = { conv: P, action: 'new' }
+  const t1 = await turn(tid, '교육 자료로 보고서 만들어 줘')
+  assert.equal(t1.h.body.conversation_id, P, 'the router picked the sub-topic')
+  asks(t1.h, P)
+  await t1.p
+  assert.equal((await q('select conversation_id from pro_threads where id=$1', [tid]))[0].conversation_id, P)
+  // the router cannot pick a sub-topic: the message goes to the project's own conversation (the one that asked) — as a message of its own
+  routeTo = 'down'
+  const t2 = await turn(tid, '공개 자료로 만들어 줘')
+  assert.equal(t2.h.body.conversation_id, P)
+  assert.equal(t2.h.body.metadata.run_state, undefined)
+  assert.equal(t2.h.body.metadata.human_response_answer, undefined)
+  asks(t2.h, P, '공개 자료는 어디 것을 쓸까요?')
+  const m2 = await t2.p
+  assert.equal(m2.content.resumes, undefined)
+  // from the sub-topic's own view (the page names it): it answers the question there
+  const t3 = await turn(tid, '정부 공개 자료로 해 줘', { conversation: { id: P, title: '교육 보고서' } })
+  assert.equal(t3.h.body.conversation_id, P)
+  assert.deepEqual(t3.h.body.metadata.run_state, RS(P, '공개 자료는 어디 것을 쓸까요?'))
+  assert.equal(t3.h.body.metadata.human_response_answer, '정부 공개 자료로 해 줘')
+  asks(t3.h, P, '몇 쪽으로 만들까요?')
+  const m3 = await t3.p
+  assert.equal(m3.content.resumes, m2.id)
+  // (a question asked again keeps the request that started this run — the message t2 went as one of its own — and the answers so far)
+  assert.equal(m3.content.ask.request, '공개 자료로 만들어 줘')
+  assert.deepEqual(m3.content.ask.qa, [{ q: '공개 자료는 어디 것을 쓸까요?', a: '정부 공개 자료로 해 줘' }])
+  // the router picks that sub-topic: the typed answer resumes it
+  routeTo = { conv: P, action: 'continue' }
+  const t4 = await turn(tid, '열 쪽으로')
+  assert.equal(t4.h.body.conversation_id, P)
+  assert.equal(t4.h.body.metadata.human_response_answer, '열 쪽으로')
+  answer(t4.h, '열 쪽으로 만들었어요.')
+  assert.equal((await t4.p).content.resumes, m3.id)
+  const g = await until(() => llm.guard.find((x) => x.user.includes('the person answered: "열 쪽으로"')))
+  assert.ok(g, 'the guard read the latest answer')
+  assert.match(g.user, /answered: "정부 공개 자료로 해 줘"/, '…and the earlier one')
+})
+
+test('HR-I-13 제 대화(예약 실행): 질문 뒤에 들어온 것이 있으면 이어 가지 않고, 질문 전의 것은 막지 않는다', { skip: !up }, async () => {
+  const C = `hr-n-${stamp}`
+  routeTo = C
+  const tid = await chatThread()
+  const t1 = await turn(tid, '매일 아침 교육 자료 보고서 만들어 줘')
+  asks(t1.h, C)
+  await t1.p
+  // the conversation is a scheduled task's own (lib/ownConversations.js), and a run's result came into it after the question
+  await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,kind,turns,updated_at) values ($1,$2,$3,'아침 보고서','',  'schedule',1,now())
+           on conflict (tenant_id,user_id,conversation_id) do update set kind='schedule'`, [config.tenantId, user.id, C])
+  // (a file the run left there — not a word of the agent's on that conversation: only this check keeps the answer from resuming)
+  await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2)`, [tid, { name: '오늘 자료.pdf', context: { conversationId: C, action: 'aside', kind: 'schedule' } }])
+  const t2 = await turn(tid, '공개 자료로 만들어 줘', { conversation: { id: C, title: '아침 보고서' } })
+  assert.equal(t2.h.body.conversation_id, C)
+  assert.equal(t2.h.body.metadata.run_state, undefined, 'something came in since the question')
+  assert.ok(String(t2.h.body.message).includes('오늘 자료.pdf'), 'it goes before the words, as before')
+  asks(t2.h, C, '몇 쪽으로 만들까요?')
+  const m2 = await t2.p
+  // nothing new since this question: the older result does not keep the answer from resuming it
+  const t3 = await turn(tid, '열 쪽으로', { conversation: { id: C, title: '아침 보고서' } })
+  assert.equal(t3.h.body.conversation_id, C)
+  assert.equal(t3.h.body.metadata.human_response_answer, '열 쪽으로')
+  answer(t3.h, '만들었어요.')
+  assert.equal((await t3.p).content.resumes, m2.id)
 })

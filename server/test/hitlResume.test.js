@@ -6,7 +6,7 @@
 //   HR-U-04 이어 갈 수 있는 질문: 에이전트 자신의 질문만 — 지킴이의 질문 · 멈춘 턴 · run_state 없는 질문 · 이미 답해 이어 간 질문은 아님
 //   HR-U-05 답으로 받을 수 있는 턴: 사람이 이 방에 직접 쓴 말 — 습관 실행 · 습관 턴 · 서버가 만든 말 · 다시 보내기 · 넘겨받기 · 첨부 ·
 //           화면 맥락(인스턴스 화면 · 열린 문서) · 더 이상 기다리지 않는 카드의 단추 · 스킬 만들기 · 예약/백그라운드 · 빈 말은 아님 (뜻은 읽지 않음)
-//   HR-U-06 지킴이가 읽는 요청: 처음 요청 + 물은 것 · 답
+//   HR-U-06 지킴이가 읽는 요청: 처음 요청 + 물은 것 · 답 — 요청이 1500자여도 가장 최근의 질문 · 답은 남고, 앞의 질문 · 답은 자리가 있는 만큼
 //   HR-U-07 이어 가는 턴의 계획 카드: 앞단 계획 호출을 멈추고 물었던 턴의 계획을 다시 보여 줌, 에이전트에게 계획 블록 없음, 저장되는 계획에 resumed
 //   HR-U-08 물었던 턴의 단계가 할 일 목록이었으면 그 상태 그대로(한 일은 한 일) · 계획이 없던 질문이면 계획 없음(turn.plan none → 화면 off)
 //   HR-U-09 human_input_required 의 run_state 를 읽음
@@ -77,6 +77,11 @@ test('HR-U-02 질문 메시지에 남기는 것 — 대화를 모르면 없음',
   assert.deepEqual(HR.askResume({ ...parts, run_state: null }, { conv: null }), {})
   assert.deepEqual(HR.askResume(null, { conv: 'x' }), {})
   assert.equal(HR.askResume(parts, { conv: 'c', request: '가'.repeat(3000) }).request.length, 1500)
+  // (a question asked again by a resumed run: the first request and the questions answered on the way, newest 3, each bounded)
+  const qa = [1, 2, 3, 4].map((i) => ({ q: `질문 ${i}`, a: `답 ${i}` }))
+  assert.deepEqual(HR.askResume(parts, { conv: 'c', request: '처음 요청', qa }).qa, qa.slice(1))
+  assert.equal(HR.askResume(parts, { conv: 'c', qa: [{ q: 'ㄱ'.repeat(900), a: '' }] }).qa, undefined, 'a pair without its answer is not kept')
+  assert.deepEqual(HR.qaAfter({ question: '세 번째?', qa: [{ q: '첫째?', a: 'A' }, { q: '둘째?', a: 'B' }] }, ' C '), [{ q: '첫째?', a: 'A' }, { q: '둘째?', a: 'B' }, { q: '세 번째?', a: 'C' }])
   // (a run_state without the conversation: the conversation it was asked in fills it)
   assert.equal(HR.askResume({ question: 'q?', run_state: null }, { conv: 'conv-z' }).run_state.checkpoint_thread_id, 'conv-z')
 })
@@ -120,6 +125,22 @@ test('HR-U-06 지킴이가 읽는 요청: 처음 요청 · 물은 것 · 답', (
   assert.equal(r, '드라이브의 교육 자료로 보고서를 만들어 줘\n\n(The assistant asked: "어떤 자료로 만들까요?" — the person answered: "공개 자료로 만들어 줘")')
   assert.equal(HR.resumedRequest({ request: '', question: 'q' }, 'a'), '(The assistant asked: "q" — the person answered: "a")')
   assert.ok(HR.resumedRequest({ request: 'ㄱ'.repeat(3000), question: 'q' }, 'a').length <= 1500)
+  // a request at its full 1500 characters: the answer is never the part cut off
+  const long = HR.resumedRequest({ request: '가'.repeat(1500), question: '어떤 자료로 만들까요?' }, '공개 자료로 만들어 줘')
+  assert.ok(long.length <= 1500, String(long.length))
+  assert.ok(long.endsWith('(The assistant asked: "어떤 자료로 만들까요?" — the person answered: "공개 자료로 만들어 줘")'))
+  assert.ok(long.startsWith('가'.repeat(100)), 'the request keeps its start')
+  // questions asked one after another: the latest always, the earlier ones in order while there is room, the request after them cut
+  const ask = { request: '나'.repeat(1500), question: '셋째?', qa: [{ q: '첫째?', a: 'A' }, { q: '둘째?', a: 'B' }] }
+  const chained = HR.resumedRequest(ask, 'C')
+  assert.ok(chained.length <= 1500)
+  assert.match(chained, /answered: "A"\)\n\n\(The assistant asked: "둘째\?" — the person answered: "B"\)\n\n\(The assistant asked: "셋째\?" — the person answered: "C"\)$/)
+  // long earlier pairs give way to the latest one and to at least 300 characters of the request
+  const big = { request: '다'.repeat(1500), question: '넷째?', qa: [1, 2, 3].map((i) => ({ q: `${i}${'질'.repeat(299)}`, a: '답'.repeat(300) })) }
+  const cut = HR.resumedRequest(big, 'D')
+  assert.ok(cut.length <= 1500, String(cut.length))
+  assert.ok(cut.endsWith('the person answered: "D")'))
+  assert.ok(cut.startsWith('다'.repeat(300)), 'the request keeps at least 300 characters')
 })
 
 // the turn's view, its events, and the reducer the page applies them with

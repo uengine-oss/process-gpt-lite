@@ -559,7 +559,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (only a conversation of this person's — an id from the page is never taken on its word: review 11-25 #1)
   const mine = conversation?.id ? await ownsConversation(userId, conversation.id).catch(() => null) : null
   if (conversation?.id && !mine) console.warn(`[turn] conversation from the page is not this person's — not taken user=${userId.slice(0, 8)}`)
-  if (mine) pinned.set(threadId, { conversationId: String(conversation.id), title: String(conversation.title || ''), ...(mine.kind ? { kind: mine.kind } : {}) })
+  const minePin = mine ? { conversationId: String(conversation.id), title: String(conversation.title || ''), ...(mine.kind ? { kind: mine.kind } : {}) } : null
+  if (minePin) pinned.set(threadId, minePin)
   else if (handback?.conv) pinned.set(threadId, { conversationId: String(handback.conv), title: String(handback.title || '') })
   // a key or a workspace path is only ever this person's own upload (lib/attachments.js); the page could send any other
   // (and the address itself: what the page sends is cut to the person's own uploads at the route — lib/attachments.js pageFiles —
@@ -634,10 +635,14 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     console.log(`[hitl] reply to card ${String(answers).slice(0, 8)}: it no longer waits — goes as a message of its own, resumes nothing thread=${String(threadId).slice(0, 8)}`)
   }
   if (card) {
-    pinned.set(threadId, { conversationId: card.conv, title: card.title || (mine && String(conversation.id) === card.conv ? String(conversation.title || '') : '') })
+    // (the card's conversation goes to delegate as this turn's own pin — never through the thread's shared map, where another message of the
+    // thread could take it while this one is on its way; the page's conversation set there above is this message's, so it goes)
+    if (minePin && pinned.get(threadId) === minePin) pinned.delete(threadId)
+    const same = minePin?.conversationId === card.conv ? minePin : null
     if (store) { store.answers = card; store.fresh = true }
     console.log(`[hitl] reply to card ${card.id.slice(0, 8)} → its conversation ${card.conv.slice(0, 12)} thread=${String(threadId).slice(0, 8)}`)
-    return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
+    return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta,
+      pin: { conversationId: card.conv, title: card.title || same?.title || '', ...(same?.kind ? { kind: same.kind } : {}) } })
   }
   // 「앞으로 …」 told outright: a habit (lib/followups.js). In a project room the room's judge reads it first — it may be the project's plan
   // or its rule (2026-11-27 녹화: 「내가 입력한 url 의 내용은 항상 …」 restated the project's purpose and became a habit) — so there it is
@@ -1733,6 +1738,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   let preRouted = false
   // routed among a project's sub-topics (the turn's row is the project's: PT.fileTopic, not the main chat's touchContext)
   let topicRouted = false
+  // …or not, and the message went to the project's own conversation as a fallback (no answer to a question there — runDelegated)
+  let topicFellBack = false
   try {
     let marked = false
     const queued = async () => {
@@ -1767,7 +1774,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         routing = r; preRouted = true; topicRouted = true
         turn.setConv(r.conversation_id)
         await PT.tagMessage(user.id, userMsgId, r.conversation_id).catch((e) => console.warn('[topics] tag', e.message))
-      } else turn.setConv(thread?.conversation_id)
+      } else { turn.setConv(thread?.conversation_id); topicFellBack = true }
     }
     let waited = (await turns.waitTurn(turn, queued)) || marked
     // a thread that had no conversation yet may have one now (the turn that went first started it)
@@ -1816,23 +1823,25 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const folderRead = adopted && mode !== 'skill' && !silent && !divider && !narrow && !pin?.folder ? store.folderRead || null : null
   if (adopted && !folderRead) store.folderRead?.drop()
   if (thread?.kind !== 'project') folderRead?.at({ conv: turn.conv || thread?.conversation_id, projectWork: null })
-  // the person asking inside a conversation of its own (a scheduled task's, the briefs', a mail's): what came into it that the agent never
-  // saw goes before what they said (lib/ownConversations.js ownExcerpt — review 11-25 #8) — read here, as it also keeps the message from
-  // resuming a run (that run would not get it)
-  const ownSeen = pin && !background && !pin.folder && ['schedule', 'brief', 'mail'].includes(pin.kind)
-    ? await ownExcerpt(user.id, threadId, pin.conversationId).catch(() => '') : ''
   // The person's message answers the question of the agent's that this conversation still waits on (lib/hitlResume.js): the run that
   // asked goes on (deepagents resumes it) — the conversation is the one the turn goes to (the thread's, the one the router picked, or the
   // card's when it was answered from its own buttons), and the question is still that conversation's last word, asked before this message
-  // and not long ago. A routed turn whose conversation the router picks only as it forwards the request is never one; nor a message the
-  // agent would need more with than the answer (a document open in the editor, what came into the conversation meanwhile). Confirmed
-  // once the request's conversation is known (streamTurn).
+  // and not long ago. A routed turn whose conversation the router picks only as it forwards the request is never one, nor a project's
+  // message whose sub-topic the router could not pick (it went to the project's own conversation as a fallback — a project's conversation
+  // is taken only from the router, its sub-topic's view or the card's buttons, and the last two pin it, so they never fall back here);
+  // nor a message the agent would need more with than the answer (a document open in an editor — on any of this person's pages, as
+  // the live link says no more — or what came into a conversation of its own since the question). Confirmed once the request's
+  // conversation is known (streamTurn).
   const convFor = turn.conv || pin?.conversationId || thread?.conversation_id || null
   const tapped = store?.answers || null
-  let resume = answerable && !routed && convFor && !live && !ownSeen
+  let resume = answerable && !routed && !topicFellBack && convFor && !live
     ? await HR.pendingAsk({ threadId, conv: convFor, except: userMsgId }).catch((e) => { console.warn('[hitl] pending', e.message); return null }) : null
   // (answered from a card's buttons: that card's question only — not a newer one asked since)
   if (resume && tapped && resume.id !== tapped.id) resume = null
+  if (resume && pin && !pin.folder && ['schedule', 'brief', 'mail'].includes(pin.kind) && await HR.asideSince({ threadId, conv: pin.conversationId, askId: resume.id }).catch(() => true)) {
+    console.log(`[hitl] not resumed: something came into the conversation since the question thread=${String(threadId).slice(0, 8)}`)
+    resume = null
+  }
   if (!resume && tapped) console.log(`[hitl] card ${tapped.id.slice(0, 8)} no longer waits — the message goes as it is thread=${String(threadId).slice(0, 8)}`)
   // 같은 요청 알아보기(lib/context/repeat.js): 나나 팀원이 이미 같은 요청을 해 답이 있으면 에이전트를 부르지 않고 카드로 묻는다
   // (그 답 보기 · 요청하기 · 그래도 새로 하기). 파일을 붙인 요청, 「새로 하기」로 다시 보낸 요청은 보지 않는다.
@@ -1879,8 +1888,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     }
   }
   folderRead?.at({ conv: turn.conv || thread?.conversation_id, projectWork })
-  // (what came into a conversation of its own that the agent never saw — read above)
-  if (ownSeen) text = `${ownSeen}\n\n${text}`
+  // the person asking inside a conversation of its own (a scheduled task's, the briefs', a mail's): what came into it that the agent never
+  // saw goes before what they said (lib/ownConversations.js ownExcerpt — review 11-25 #8)
+  if (pin && !background && !pin.folder && ['schedule', 'brief', 'mail'].includes(pin.kind)) {
+    const seen = await ownExcerpt(user.id, threadId, pin.conversationId).catch(() => '')
+    if (seen) text = `${seen}\n\n${text}`
+  }
   // the run stopped to ask (lib/planGuard.js): what happened and the question, its options as the chat's quick replies, and the question's
   // notice — a Home card and a push, as for an agent's own question (lib/askPerson.js)
   async function askOffPlan(v, extra = {}) {
@@ -2251,7 +2264,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const checking = !!guard && !ended && !hitl && guard.canSettle()
   // (the agent's own question keeps what resumes its run — the run_state deepagents sent, the conversation it went to, what was asked:
   // lib/hitlResume.js; the guard's question has none — no run waits on it)
-  const resumeOf = hitl && !ended && asks ? HR.askResume(asks, { conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null, request: guardRequest }) : {}
+  // (a question asked again by a resumed run keeps what the person first asked and the questions answered so far, newest last)
+  const resumeOf = hitl && !ended && asks ? HR.askResume(asks, { conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null,
+    request: resume ? resume.request : asked, qa: resume ? HR.qaAfter(resume, turn.said) : [] }) : {}
   const msg = await addMessage(user.id, threadId, 'agent', kind, { text: body, silent, ...(asks ? { ask: { question: asks.question, options: asks.options, ...(asks.quick ? { quick: true } : {}), ...(asks.refusal ? { refusal: asks.refusal } : {}), ...resumeOf } } : {}), ...(work.length ? { work } : {}), ...(context ? { context } : {}), ...(convNow ? { conv: convNow } : {}), ...(refer?.refer_id ? { refer_id: refer.refer_id } : {}),
     // (the question this answer resumed — lib/hitlResume.js)
     ...(resume ? { resumes: resume.id } : {}),

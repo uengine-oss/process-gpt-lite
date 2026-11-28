@@ -5,7 +5,8 @@
 // replica), it reads the answer as a follow-up of the message (core/agents/input_builder.py). Before this, the answer went as a new plain
 // message: deepagents started over and the tool call that asked was left without a result.
 //   - The agent message that asked keeps what deepagents needs back (content.ask.run_state, bounded), the conversation it was asked in
-//     (content.ask.conv) and what the person had asked (content.ask.request — the plan guard of the resumed turn reads it).
+//     (content.ask.conv), what the person first asked (content.ask.request) and the questions answered on the way (content.ask.qa) — the
+//     plan guard of the resumed turn reads those.
 //   - Whether a message is that answer is never read from its words. It is when the question is still the last word of its conversation in
 //     this thread and the turn goes to that conversation: the thread's conversation is fixed, the router picked it, or the message was sent
 //     from the question's own reply buttons (the page names the card: `answers`).
@@ -32,13 +33,20 @@ export function runStateOf(raw, { question = '', conv = '' } = {}) {
 }
 
 // What the agent message that asked keeps beside its question (content.ask): parts — lib/turnPlan.js humanInputParts of done.content;
-// conv — the conversation the turn went to; request — what the person had asked (the guard's request). Nothing without a conversation.
-export function askResume(parts, { conv = null, request = '' } = {}) {
+// conv — the conversation the turn went to; request — what the person first asked (never the questions after it); qa — the questions
+// of this same work answered before this one ([{q, a}], the newest QA_KEEP). Nothing without a conversation.
+const QA_KEEP = 3
+const qaOf = (list) => (Array.isArray(list) ? list : []).map((x) => ({ q: str(x?.q, 300), a: str(x?.a, 300) })).filter((x) => x.q && x.a).slice(-QA_KEEP)
+export function askResume(parts, { conv = null, request = '', qa = [] } = {}) {
   if (!parts?.question) return {}
   const c = str(String(conv ?? ''), 200) || str(parts.run_state?.checkpoint_thread_id, 200)
   if (!c) return {}
-  return { run_state: runStateOf(parts.run_state, { question: parts.question, conv: c }), conv: c, ...(str(String(request ?? ''), REQUEST_CHARS) ? { request: str(String(request), REQUEST_CHARS) } : {}) }
+  const r = str(String(request ?? ''), REQUEST_CHARS)
+  const pairs = qaOf(qa)
+  return { run_state: runStateOf(parts.run_state, { question: parts.question, conv: c }), conv: c, ...(r ? { request: r } : {}), ...(pairs.length ? { qa: pairs } : {}) }
 }
+// the questions answered on the way, with this one and its answer: what the next question of the same work keeps (askResume qa)
+export const qaAfter = (ask, answer) => qaOf([...(ask?.qa || []), { q: ask?.question, a: String(answer ?? '') }])
 
 // The metadata a resumed turn adds: {run_state, human_response_answer}. The answer is the person's own words — never the hints Lite adds
 // after them. null when there is nothing to answer with.
@@ -69,18 +77,22 @@ export function eligible({ adopted = false, auto = false, habit = false, compose
 // how long a question waits to be resumed (PRO_HITL_RESUME_HOURS, default a day): an answer to an older one goes as a new message
 export const resumeHours = () => { const h = Number(process.env.PRO_HITL_RESUME_HOURS); return Number.isFinite(h) && h > 0 ? h : 24 }
 
-// what the plan guard of a resumed turn is given as the request: what the person first asked, then the question and their answer (the
-// person may have chosen another way than the plan — that is not the work going off)
+// what the plan guard of a resumed turn is given as the request (at most REQUEST_CHARS): what the person first asked, then the questions
+// and their answers (the person may have chosen another way than the plan — that is not the work going off). The latest question and its
+// answer always fit; earlier ones while there is room with at least FIRST_MIN of the request left; the request is cut to what remains.
+const FIRST_MIN = 300
+const qaLine = (p) => `(The assistant asked: "${p.q}" — the person answered: "${p.a}")`
 export function resumedRequest(ask, answer) {
-  const first = str(ask?.request, REQUEST_CHARS)
-  const asked = str(ask?.question, 300)
-  const said = String(answer ?? '').trim().slice(0, 300)
-  return [first, asked && said ? `(The assistant asked: "${asked}" — the person answered: "${said}")` : ''].filter(Boolean).join('\n\n').slice(0, REQUEST_CHARS)
+  const lines = qaAfter(ask, answer).map(qaLine)
+  const kept = lines.length ? [lines.pop()] : []
+  let room = REQUEST_CHARS - (kept[0] ? kept[0].length + 2 : 0)
+  while (lines.length && room - lines[lines.length - 1].length - 2 >= FIRST_MIN) { room -= lines[lines.length - 1].length + 2; kept.unshift(lines.pop()) }
+  return [str(ask?.request, Math.max(0, room)), ...kept].filter(Boolean).join('\n\n')
 }
 
 const ofRow = (row) => ({
   id: row.id, conv: row.content.ask.conv, run_state: row.content.ask.run_state, question: String(row.content.ask.question || ''),
-  request: String(row.content.ask.request || ''), plan: row.content.plan || null, work: Array.isArray(row.content.work) ? row.content.work : [],
+  request: String(row.content.ask.request || ''), qa: qaOf(row.content.ask.qa), plan: row.content.plan || null, work: Array.isArray(row.content.work) ? row.content.work : [],
   title: String(row.content.context?.title || ''), at: row.created_at,
 })
 
@@ -135,4 +147,14 @@ export async function markAnswered(cardId, saidId) {
   const [m] = await q(`update pro_messages set content = jsonb_set(content, '{ask,answered}', to_jsonb($2::text)) where id=$1 and content ? 'ask' returning *`,
     [cardId, String(saidId || 'yes')]).catch(() => [])
   return m || null
+}
+
+// Whether something came into a conversation of its own (a scheduled task's, the briefs', a mail's — lib/ownConversations.js: Lite's own
+// cards filed aside there) after the question was asked: the run that asked has not seen it, and a resumed run would not get it
+export async function asideSince({ threadId, conv, askId }) {
+  if (!threadId || !conv || !askId) return false
+  const [r] = await q(`select 1 from pro_messages where thread_id=$1 and role <> 'user' and id::text <> $3
+                         and content->'context'->>'action' = 'aside' and content->'context'->>'conversationId' = $2
+                         and created_at > (select created_at from pro_messages where id::text = $3) limit 1`, [threadId, String(conv), String(askId)])
+  return !!r
 }
