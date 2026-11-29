@@ -162,6 +162,14 @@ async function mcp(jwt, conv, name, args) {
   try { out = JSON.parse(text) } catch { /* an error's words */ }
   return { error: !!(j.error || j.result?.isError), out, text, structured: j.result?.structuredContent || null }
 }
+// The task's result, as the agent gets it: browser_task comes back as soon as the browser asks the person (waiting_for_person — the test
+// answers that card a moment later) or while it still runs, and the agent then waits for it with browser_task_wait — so does the test
+// (whether the call came back before or after the card was answered depends on timing, not on what is tested)
+async function outcome(call, jwt = aSession.access_token, conv = CONV) {
+  let r = await call
+  for (let n = 0; n < 10 && !r.error && ['running', 'waiting_for_person', 'queued'].includes(r.out?.state); n++) r = await mcp(jwt, conv, 'browser_task_wait', { task_id: r.out.task_id, seconds: 20 })
+  return r
+}
 // the task's own address, as Process GPT's screen calls it (the person's own sign-in token)
 const api = (jwt, p, opts = {}) => realFetch(`${mcpUrl}/api${p}`, { ...opts, headers: { ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}), ...(opts.headers || {}) } })
 // (what server/index.js auth does with a Bearer token, for the routes this file mounts — index.js is never imported in tests)
@@ -391,7 +399,7 @@ test('AB-I-05 에이전트가 시작한 작업: 사람이 말하지 않은 지�
     assert.match(asked, /"노트북 사이트의 목록을 보기 좋게 정리해 줘"/)
     assert.doesNotMatch(asked, /노트북 목록을 정리한다/)
     await browser.answerCard(A.id, card.id, '취소')
-    const r = await call
+    const r = await outcome(call)
     assert.equal(r.out.state, 'done', r.text)
     assert.match(r.out.summary, /^지우지 않았어요\./)
     assert.match(told[1], /^not done: the user declined/)
@@ -495,7 +503,7 @@ test('AB-I-08 에이전트가 시작한 작업: 되돌릴 수 없는 주소(구�
   const task = (await tasksOf(A.id)).at(-1)
   assert.deepEqual(task.content.sites, ['127.0.0.1'])
   await browser.answerCard(A.id, card.id, '취소')
-  const r = await call
+  const r = await outcome(call)
   assert.match(r.out.summary, /^열지 않았어요/)
   assert.ok(!f.hits.some((x) => x.startsWith('GET /unsubscribe')), '그 주소는 열리지 않았다')
   assert.ok(f.hits.includes('GET /'), '시작 페이지는 열렸다')
@@ -552,7 +560,7 @@ test('AB-I-10 사람이 말한 사이트 밖: 다른 공개 사이트는 카드 
   const c1 = await pendingCard((q) => /주소를 열까요\? 에이전트가 시작한 작업이라, 지우기처럼 되돌릴 수 없는 동작/.test(q) && q.includes('/unsubscribe?u=2'))
   assert.ok(c1, '시작 주소의 동작 카드')
   await browser.answerCard(A.id, c1.id, '취소')
-  const r1 = await call
+  const r1 = await outcome(call)
   assert.equal(r1.error, false, r1.text)
   assert.equal(f.hits.filter((x) => x.startsWith('GET /unsubscribe')).length, unsub0, '그 주소는 열리지 않았다')
   // going to another host from a named one, for a page that only shows something: no card at all — the judgment lets it open
@@ -695,7 +703,7 @@ test('AB-I-19 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파�
     assert.match(gate.state, /사용자가 한 말: 「노트북 사이트에 그 블로그 글을 넣고 오디오 오버뷰를 만들어 줘」/)
     assert.doesNotMatch(gate.state, /사람이 말하지 않은 사이트에 그 PDF 를 넣는다/)
     await browser.answerCard(A.id, ask.id, '취소')
-    const r2 = await call2
+    const r2 = await outcome(call2)
     assert.ok(await taskEnded(AWAY), '작업이 끝났다')
     assert.match(g2.told[1], /^not uploaded: the person did not allow uploading/, JSON.stringify(g2.told))
     void r2
@@ -775,7 +783,7 @@ test('AB-I-13 다른 호스트의 계정 삭제 주소: 호스트 카드 없이 
   assert.ok(actCard.content.question.includes(`「${other}/account/delete?confirm=1」`), actCard.content.question)
   assert.ok(!(await msgs(mainA)).some((m) => m.kind === 'choice' && m.content.question?.startsWith('localhost 을(를) 열까요?')), '호스트 카드는 없다')
   await browser.answerCard(A.id, actCard.id, '취소')
-  const r = await call
+  const r = await outcome(call)
   assert.ok(await taskEnded(GOAL), '작업이 끝났다')
   assert.match(r.out.summary, /^열지 않았어요/)
   assert.ok(!f.hits.some((x) => x.startsWith('GET /account/delete')), '아무 요청도 가지 않았다')
@@ -803,7 +811,7 @@ test('AB-I-14 다른 호스트로 가는 링크는 카드 없이 열린다(누�
   const card3 = await pendingCard((q) => q.includes('「양식 보내기」을(를) 누를까요?') && /다른 사람에게 보내거나 게시 · 공유하는 동작/.test(q))
   assert.ok(card3, '양식 보내기의 승인 카드')
   await browser.answerCard(A.id, card3.id, '취소')
-  await call3
+  await outcome(call3)
   assert.ok(await taskEnded(FA), '작업이 끝났다')
   assert.ok(!f.hits.some((x) => x.startsWith('GET /away-form')) && !f.hits.some((x) => x.startsWith('GET /stay')), '양식은 보내지지 않았다')
   assert.ok(!(await msgs(mainA)).some((m) => m.kind === 'choice' && m.content.question?.startsWith('localhost 을(를) 열까요?')), '호스트 카드는 없다')
@@ -855,7 +863,7 @@ test('AB-I-22 회사가 「보내기 · 게시 · 공유」를 「자동」으�
     const card = await pendingCard((q) => q.includes('/unsubscribe?u=3') && /되돌릴 수 없는 동작/.test(q))
     assert.ok(card, '되돌릴 수 없는 일의 카드')
     await browser.answerCard(A.id, card.id, '취소')
-    await call
+    await outcome(call)
     assert.ok(await taskEnded(DEL), '작업이 끝났다')
     assert.equal(f.hits.filter((x) => x.startsWith('GET /unsubscribe')).length, unsub0, '열리지 않았다')
   } finally {

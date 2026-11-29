@@ -905,7 +905,8 @@ app.post('/api/threads/:id/stop', auth, async (req, res) => {
   const r = await stopTurns({ user: req.user, session: req.session, threadId: t.id, conversation: req.body?.conversation ? String(req.body.conversation) : null })
   // (a conversation that is not this person's — review 11-25 #1)
   if (r.refused) return res.status(404).json({ error: L('없는 대화예요.', 'No such conversation.') })
-  if (!r.stopped && browser.runningIn(req.user.id, t.id)) { browser.cancel(req.user.id); r.stopped = 1; r.browser = true }
+  // (this room's browser tasks — the ones under way, else the ones being planned or in line here; never another room's)
+  if (!r.stopped && browser.runningIn(req.user.id, t.id) && browser.cancelIn(req.user.id, t.id)) { r.stopped = 1; r.browser = true }
   res.json(r)
 })
 
@@ -1306,7 +1307,7 @@ app.post('/api/vault', auth, vaultRoute(async (req, res) => {
   const item = await vault.putItem(req.user.id, kind, site, data, { taskId: card?.content?.taskId })
   if (card) {
     await settleCard(req.user.id, card.id, { state: 'saved', label: item.label })
-    browser.resume(req.user.id, `the user saved a ${kind} for ${item.site} in the vault; use fill_secret`)
+    browser.resume(req.user.id, `the user saved a ${kind} for ${item.site} in the vault; use fill_secret`, card.content?.taskId || null)
   }
   res.json(item)
 }))
@@ -1317,7 +1318,7 @@ app.patch('/api/vault/:id', auth, vaultRoute(async (req, res) => {
   const item = await vault.updateItem(req.user.id, req.params.id, req.body.data, { taskId: card?.content?.taskId })
   if (card) {
     await settleCard(req.user.id, card.id, { state: 'saved', label: item.label })
-    browser.resume(req.user.id, `the user updated the saved login for ${item.site}; use fill_secret again`)
+    browser.resume(req.user.id, `the user updated the saved login for ${item.site}; use fill_secret again`, card.content?.taskId || null)
   }
   res.json(item)
 }))
@@ -1338,7 +1339,7 @@ app.post('/api/vault/requests/:msgId/dismiss', auth, vaultRoute(async (req, res)
   const card = await vaultCard(req.user.id, req.params.msgId)
   if (!card) return res.status(404).end()
   await settleCard(req.user.id, card.id, { state: 'dismissed' })
-  browser.resume(req.user.id, 'The user closed the request without providing it. Do not ask again; continue without it or finish and say what is missing.')
+  browser.resume(req.user.id, 'The user closed the request without providing it. Do not ask again; continue without it or finish and say what is missing.', card.content?.taskId || null)
   res.json({ ok: true })
 }))
 // a one-time code typed into a secret card: filled into the waiting page field, never stored
@@ -1346,7 +1347,7 @@ app.post('/api/vault/requests/:msgId/secret', auth, vaultRoute(async (req, res) 
   const card = await vaultCard(req.user.id, req.params.msgId)
   if (!card || card.content.kind !== 'secret' || card.content.state !== 'pending') return res.status(404).end()
   if (!String(req.body.value || '')) return res.status(400).json({ error: L('값을 입력해 주세요.', 'Please enter a value.') })
-  if (!await browser.provideSecret(req.user.id, String(req.body.value))) return res.status(409).json({ error: L('이 요청은 더 이상 기다리고 있지 않아요.', 'This request is no longer waiting.') })
+  if (!await browser.provideSecret(req.user.id, String(req.body.value), card.content?.taskId || null)) return res.status(409).json({ error: L('이 요청은 더 이상 기다리고 있지 않아요.', 'This request is no longer waiting.') })
   await settleCard(req.user.id, card.id, { state: 'used' })
   res.json({ ok: true })
 }))
@@ -1356,8 +1357,15 @@ app.get('/api/vault/proof', auth, vaultRoute(async (req, res) => res.json(await 
 
 // ---------- browser ----------
 app.use('/api', agentBrowserRoutes(auth))
-app.get('/api/browser/frame', auth, (req, res) => res.json(browser.lastFrame(req.user.id)))
-app.post('/api/browser/input', auth, async (req, res) => { await browser.input(req.user.id, req.body); res.json({ ok: true }) })
+// (taskId: that task's own screen — each task works in a tab of its own)
+app.get('/api/browser/frame', auth, (req, res) => res.json(browser.lastFrame(req.user.id, req.query.taskId ? String(req.query.taskId) : null)))
+// 직접 제어: input for one task's screen (taskId); one task's at a time — another one's while the person drives one is refused, saying which
+app.post('/api/browser/input', auth, async (req, res) => {
+  const r = await browser.input(req.user.id, req.body || {})
+  if (r?.needsTask) return res.status(400).json({ error: L('여러 작업이 진행 중이에요. 어느 작업의 화면인지 알려 주세요(taskId).', 'Several tasks are under way. Say whose screen this is (taskId).') })
+  if (r?.busy) return res.status(409).json({ error: L(`다른 작업('${r.busy}')을 직접 제어하는 중이에요. 그 작업에서 「제어 돌려주기」를 누른 뒤 해 주세요.`, `You are taking control of another task ('${r.busy}'). Press "Give control back" there first.`), busy: true })
+  res.json({ ok: r?.ok !== false, ...(r?.gone ? { gone: true } : {}) })
+})
 // The user picked one of the options the browser agent offered; it continues with that choice.
 app.post('/api/choices/:msgId', auth, async (req, res) => {
   const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='choice'`, [req.params.msgId, req.user.id])
@@ -1365,12 +1373,17 @@ app.post('/api/choices/:msgId', auth, async (req, res) => {
   const value = String(req.body.value || '')
   const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 returning *`, [m.id, JSON.stringify({ state: 'answered', value })])
   emit(req.user.id, 'message', u)
-  browser.resume(req.user.id, `The user chose: ${value}. Continue with that choice.`)
+  browser.resume(req.user.id, `The user chose: ${value}. Continue with that choice.`, m.content?.taskId || null)
   res.json({ ok: true })
 })
-app.post('/api/browser/resume', auth, (req, res) => { browser.resume(req.user.id, req.body.text); res.json({ ok: true }) })
+app.post('/api/browser/resume', auth, (req, res) => { browser.resume(req.user.id, req.body.text, req.body?.taskId ? String(req.body.taskId) : null); res.json({ ok: true }) })
 // the task holding the browser, or (taskId = its card) one waiting in line behind it
-app.post('/api/browser/cancel', auth, (req, res) => { res.json({ ok: browser.cancel(req.user.id, req.body?.taskId ? String(req.body.taskId) : undefined) }) })
+// (no taskId — an older screen: the task under way when there is one; with several, the screen names one)
+app.post('/api/browser/cancel', auth, (req, res) => {
+  const taskId = req.body?.taskId ? String(req.body.taskId) : undefined
+  if (!taskId && browser.underWayCount(req.user.id) > 1) return res.status(400).json({ ok: false, error: L('여러 작업이 진행 중이에요. 멈출 작업을 골라 주세요(taskId).', 'Several tasks are under way. Say which one to stop (taskId).') })
+  res.json({ ok: browser.cancel(req.user.id, taskId) })
+})
 // a card in line (lib/browser.js queueAction): 「이 말을 앞 작업의 답으로」 (answer) · 「앞 작업 멈추고 이것부터」 (first) · 「앞 작업 뒤에 줄 세우기」 (after)
 app.post('/api/browser/queue', auth, async (req, res) => {
   const action = ['answer', 'first', 'after'].includes(req.body?.action) ? req.body.action : null

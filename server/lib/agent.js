@@ -4,7 +4,7 @@ import { config } from '../config.js'
 import { chat } from './llm.js'
 import { q } from './supa.js'
 import { addMessage, history, getThread, setThreadStatus } from './store.js'
-import { runBrowserTask, runningIn, waitingIn, activeIn, answerWaiting, steer as steerBrowser } from './browser.js'
+import { runBrowserTask, runningIn, waitingIn, activeIn, activeAllIn, answerWaiting, steer as steerBrowser } from './browser.js'
 import * as BQ from './browserQueue.js'
 import * as AB from './agentBrowser.js'
 import { createSchedule, nextRun, cronAfter, dueAt, listSchedules } from './scheduler.js'
@@ -442,7 +442,10 @@ const fullText = (r) => {
 // is no such task. (the room judge's steer, and 「이번 작업에만 적용」 on a rule's confirm card)
 async function steerOrContinue({ user, threadId, text, onDelta, ended = null }) {
   const userId = user.id
-  const active = activeIn(userId, threadId)
+  // (several tasks side by side in this room — tabs of the person's browser: which one the words are for is the judge's reading,
+  // lib/browserQueue.js readActive; none sure, they go the way of a task that ended)
+  const list = activeAllIn(userId, threadId)
+  const active = list.length > 1 ? (await BQ.readActive(list, text))?.task || null : list[0] || null
   if (active && await steerBrowser(userId, active.taskId, text)) {
     const ok = BQ.steeredText(active.title)
     onDelta?.(ok)
@@ -683,15 +686,23 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // 넣어야 해」) — 뜻은 판정 모델이 읽는다. 그 밖의 말은 평소 길로 가고, 그 말로 시작한 브라우저 작업이 기다리는 작업 뒤에 서면 그 카드가
   // 세 갈래(답으로 · 이것부터 · 뒤에 줄 서기)를 판정이 가장 높게 본 것부터 보여 준다(waitRead.default).
   // (a composed turn's words never answer, steer or resume a browser task — they are not the person's)
-  const active = !habitId && !again && !composed && !files.length ? activeIn(userId, threadId) : null
+  // (several tasks of the person's may run in this room side by side — tabs of their one browser: the judge reads which one the words are
+  // for, with all of them listed — lib/browserQueue.js readActive; one task is read as before)
+  const actives = !habitId && !again && !composed && !files.length ? activeAllIn(userId, threadId) : []
+  const one = actives.length === 1 ? actives[0] : null
   // (the tasks that ended: only asked about when this room has one that stopped with work done, or one that just finished — structure;
   // asked alongside the judgment on the task under way, both with a short wait: lib/browserQueue.js JUDGE_MS)
   const ended = !habitId && !again && !composed && !files.length ? await BQ.recentEnded(userId, threadId).catch(() => []) : []
-  const w = active ? (active.waiting ? { ...active, ...waitingIn(userId, threadId) } : active) : null
-  const [activeRead, endedRead] = await Promise.all([w ? BQ.readWaiting(w, text) : null, ended.length ? BQ.readResume(ended, text) : null])
+  const w0 = one ? (one.waiting ? { ...one, ...waitingIn(userId, threadId) } : one) : null
+  const [activeRead, endedRead] = await Promise.all([w0 ? BQ.readWaiting(w0, text) : actives.length > 1 ? BQ.readActive(actives, text) : null, ended.length ? BQ.readResume(ended, text) : null])
+  // the task the words are for: the one under way, or the one the judge named among several
+  const active = one || activeRead?.task || null
+  const w = one ? w0 : active
+  if (activeRead) {
+    console.log(`[browser-queue] ${activeRead.pick}${activeRead.option != null ? ` o${activeRead.option}` : ''}${actives.length > 1 ? ` of ${actives.length} tasks${active ? ` → '${active.title}'` : ''}` : ''} ${JSON.stringify(activeRead.probabilities)} via ${activeRead.via} ${activeRead.ms} ms thread=${String(threadId).slice(0, 8)}${activeRead.error ? ` (${activeRead.error})` : ''}`)
+    if (store) store.waitRead = { taskId: active?.taskId || null, default: BQ.queueDefault(activeRead.p) }
+  }
   if (active && activeRead) {
-    console.log(`[browser-queue] ${activeRead.pick}${activeRead.option != null ? ` o${activeRead.option}` : ''} ${JSON.stringify(activeRead.probabilities)} via ${activeRead.via} ${activeRead.ms} ms thread=${String(threadId).slice(0, 8)}${activeRead.error ? ` (${activeRead.error})` : ''}`)
-    if (store) store.waitRead = { taskId: active.taskId, default: BQ.queueDefault(activeRead.p) }
     // (the question it was asked about: words for one question never answer the next one — seq)
     // (a turn stopped in its front stage delivers nothing: checked before the words reach the task — lib/turnPlan.js checkpoint)
     if (activeRead.pick === 'answer') checkpoint(store?.turn)
@@ -753,7 +764,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     if (store) store.plan = plan
     const rule = await ruleOf(userId, threadId).catch(() => null)
     // the person's browser tasks here (under way, just ended) are read with it: words for a task are not the room's rule
-    const tasks = BQ.taskContext(active, ended)
+    const tasks = BQ.taskContext(actives.length > 1 ? actives : active, ended)
     const read = await readRoom({ rule, text, files, tasks, plan: plan?.note || null })
     console.log(`[room] ${read.pick} ${JSON.stringify(read.probabilities)} via ${read.via} ${read.ms} ms thread=${String(threadId).slice(0, 8)}${read.error ? ` (${read.error})` : ''}`)
     if (store && read.error) store.roomUnread = true

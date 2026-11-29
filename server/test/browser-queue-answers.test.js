@@ -108,6 +108,8 @@ globalThis.fetch = async (url, opts = {}) => {
 }
 const { runTurn } = await import('../lib/agent.js')
 const browser = await import('../lib/browser.js')
+// (this file tests the line itself: one task at a time — PRO_BROWSER_PARALLEL=1; side by side is test/browser-parallel-tabs.test.js)
+browser.PARALLEL.person = 1
 const { PGPT_ROOT } = await import('../lib/paths.js')
 
 // ---- helpers ----
