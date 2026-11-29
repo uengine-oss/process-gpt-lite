@@ -72,6 +72,8 @@ export async function getDefinition(id) {
     id: n.id, name: n.name || n.id, role: n.role || '', kind: n.kind, description: n.description || '',
     formId: formIdOf(n) || byAct[n.id] || null, agentMode: n.agentMode || null, orchestration: n.orchestration || null,
     skills: Array.isArray(n.skills) ? n.skills : [],
+    // a snapshot of the company's process map (lib/ontology/run.js contractOf): its 체크리스트 · 완료 기준 · 레인 (lib/ontology/contracts.md)
+    checklist: Array.isArray(n.checkpoints) ? n.checkpoints : [], done: Array.isArray(n.done) ? n.done : [], lane: n.lane || null,
   }))
   const first = steps.find((s) => s.kind === 'human' || s.kind === 'agent')
   return {

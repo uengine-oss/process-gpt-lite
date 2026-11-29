@@ -81,6 +81,8 @@ export function settingOf(latest, procKey, role) {
   const co = latest.get(keyOf(ALL, role))
   return co ? { ...co, from: 'company' } : null
 }
+// a lane setting of the process's or the company's (not the task's own say, not none): it decides the step's kind and agent (stepPlan)
+export const isLaneDriven = (lane) => lane?.from === 'process' || lane?.from === 'company'
 // a task whose definition decides for itself (「이 일만」): it names a local CLI (agent: local:…), or says lane: own
 export const ownsLane = (def) => !!(def && (def.local || def.lane === 'own'))
 function taskLane(def) {
@@ -185,6 +187,12 @@ export async function processFoldersOf(procKey) {
 }
 export async function freezeLanes(procKey, roles = []) {
   return frozenOf(await latestFor(procKey), procKey, roles)
+}
+
+// the lanes kept on a case as it starts (sql/070 — before it is applied the column is missing: the case runs without, as before)
+export async function keepLanes(caseId, lanes) {
+  if (!caseId || !lanes) return
+  await q(`update pro_po_cases set lanes=$2 where id=$1`, [String(caseId), JSON.stringify(lanes)]).catch((e) => { if (e.code !== '42703') console.warn('[lanes] keep on case', e.message) })
 }
 
 // the folders a lane names must be this company's managed shared folders (a template folder, or any folder the screen offers); their name
