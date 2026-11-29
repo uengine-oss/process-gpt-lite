@@ -61,7 +61,7 @@ test('레인 배지: 사람 / 에이전트 순서 · 폴더 n, 맡을 사람이 
   assert.equal(none.warn, true)
   assert.equal(none.who, '맡을 사람 없음')
   assert.equal(none.folders, 2, '폴더 목록이면 그 수')
-  assert.equal(laneBadge({ people: [{ name: '가' }, { name: '나' }, { name: '다' }, { name: '라' }] }).who, '가 · 나 외 2명')
+  assert.equal(laneBadge({ people: [{ name: '가' }, { name: '나' }, { name: '다' }, { name: '라' }] }).who, '가 · 나 +2')
   assert.equal(laneBadge({ people: ['가'], warn: true }).warn, true, '서버가 경고라 하면 경고')
   // 트랙 B 의 레인: 사람은 {id, name}, warn 은 까닭, kind person · agent · starter
   const sev = laneBadge({ role: '영업', kind: 'person', people: [{ id: '1', name: '정하윤' }, { id: '2', name: '김도현' }], warn: 'several' })

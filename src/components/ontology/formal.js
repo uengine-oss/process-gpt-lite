@@ -81,7 +81,7 @@ export function laneBadge(lane = {}, catalog = null) {
   let warn = typeof lane.warn === 'string' ? lane.warn : lane.warn ? 'no_person' : ''
   if (!warn && kind === 'person' && !people.length) warn = lane.mode === 'complete' && (lane.agents || []).length && (lane.agents || []).every((a) => !isLocal(a)) ? 'no_handoff' : 'no_person'
   const who = kind === 'starter' ? '건을 시작한 사람' : kind === 'agent' && !people.length ? 'AI 가 해요'
-    : people.length ? (people.length > 2 ? `${people.slice(0, 2).join(' · ')} 외 ${people.length - 2}명` : people.join(' · ')) : WHO_WARN[warn] || '맡을 사람 없음'
+    : people.length ? (people.length > 2 ? `${people.slice(0, 2).join(' · ')} +${people.length - 2}` : people.join(' · ')) : WHO_WARN[warn] || '맡을 사람 없음'
   return {
     who, agents: agents.join(' → '), folders,
     mode: lane.mode && lane.mode !== 'person' && kind !== 'agent' ? modeKo(lane.mode) : '',

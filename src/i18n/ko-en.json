@@ -3943,7 +3943,39 @@
   "하는 동안 지킬 것": "What to keep to while working",
   "다 됐는지 체크하고 내요": "Check that it is all done, then submit",
   "돌아가서 확인": "Go back and check",
-  "그래도 내기": "Submit anyway"
+  "그래도 내기": "Submit anyway",
+  "모든 레인이 함께 보는 템플릿 폴더": "Template folders every lane refers to",
+  "정의를 찾지 못했어요.": "Couldn't find the definition.",
+  "지도에 이 흐름을 미리 그렸어요 — 아직 지도는 그대로예요": "This flow is previewed on the map — the map is unchanged so far",
+  "Classic 의 에이전트 역할 — 옮기면 레인 설정으로 남아요": "Classic's agent roles — moved, they stay as lane settings",
+  "설명 · 지시 · 체크포인트를 옮겨요 — 정의가 이미 있는 일은 그대로 둬요": "Moves descriptions · instructions · checkpoints — steps that already have a definition are left as they are",
+  "(그대로)": "(kept)",
+  "옮기지 않는 것": "Not moved",
+  "앞서 옮기던 작업이 있어 그 줄에 섰어요 — 끝나면 이어서 옮겨요…": "A move is already running, so these joined its queue — they move once it is done…",
+  "AI 제안대로": "As AI suggested",
+  "Classic 에서 옮김": "Moved from Classic",
+  "말로 고침": "Fixed in words",
+  "직접 고침": "Fixed by hand",
+  "없음 — AI 가 끝까지": "None — AI does it end to end",
+  "(읽을 수 없음)": "(can't read)",
+  "읽을 수 없어요": "Can't read it",
+  "업무 에이전트": "Business agent",
+  "Claude Code (서버)": "Claude Code (server)",
+  "넘길 사람 없음": "Nobody to hand to",
+  "AI 가 해요": "AI does it",
+  "건을 시작한 사람": "Whoever starts the case",
+  "건마다 골라요": "Picked per case",
+  "돌릴 에이전트 없음": "No agent to run",
+  "끝까지 감": "Reached the end",
+  "단계가 너무 많아 멈춤": "Stopped — too many steps",
+  "되풀이 상한에서 멈춤": "Stopped at the repeat limit",
+  "돌릴 에이전트 없는 단계": "Step with no agent to run",
+  "맡을 사람을 건마다 골라야 하는 레인": "Lane whose assignee is picked per case",
+  "넘길 사람 없는 AI 레인": "AI lane with nobody to hand to",
+  "새 프로세스를 그려 줘": "Draw a new process",
+  "살펴볼 레인": "Lanes to look at",
+  "나란히": "In parallel",
+  "프로세스 폴더": "Process folders"
  },
  "patterns": [
   [
@@ -8667,14 +8699,6 @@
    "Lanes with nobody assigned: {0}"
   ],
   [
-   "{0} 외 {1}명",
-   "{0} and {1} more"
-  ],
-  [
-   "{0} +{1}",
-   "{0} +{1}"
-  ],
-  [
    "지금 돌릴 수 있는 컴퓨터 {0}대",
    "Computers that can run it now: {0}"
   ],
@@ -8723,10 +8747,6 @@
    "Company default — who does it · agent priority · template folders"
   ],
   [
-   "{0}의 레인",
-   "Lanes of {0}"
-  ],
-  [
    "레인 「{0}」 설정을 따라요 — 이 일만 다르게 하려면 고르세요.",
    "Follows the \"{0}\" lane setting — choose to make this step differ."
   ],
@@ -8745,10 +8765,6 @@
   [
    "{0} 더하기",
    "Add {0}"
-  ],
-  [
-   "{0} {1}",
-   "{0} {1}"
   ],
   [
    "· 다음 일 {0}",
@@ -8772,7 +8788,7 @@
   ],
   [
    "예상 {0}",
-   "about {0}"
+   "est. {0}"
   ],
   [
    "약 {0}시간 {1}분",
@@ -8848,15 +8864,63 @@
   ],
   [
    "완료 기준 {0}개를 아직 체크하지 않았어요. 그래도 낼까요?",
-   "{0} definition-of-done items aren't checked yet. Submit anyway?"
+   "Definition-of-done items not checked yet: {0}. Submit anyway?"
   ],
   [
    "Classic 정의 {0}개를 지도로 옮겼어요 — 「관찰」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.",
-   "Moved {0} Classic definitions onto the map — at the \"Watch\" stage. Look at them as BPMN, set the lanes, then adopt."
+   "Moved Classic definitions onto the map: {0} — at the \"Watch\" stage. Look at them as BPMN, set the lanes, then adopt."
   ],
   [
    "{0} · 담당자의 컴퓨터",
    "{0} · the assignee's computer"
+  ],
+  [
+   "살펴볼 레인 {0}",
+   "Lanes to look at: {0}"
+  ],
+  [
+   "모두{0}",
+   "All{0}"
+  ],
+  [
+   "{0} 꺼짐",
+   "{0} off"
+  ],
+  [
+   "모두 꺼짐",
+   "All off"
+  ],
+  [
+   "「{0}」 레인은 AI 가 끝까지 하는데, 완료 기준을 못 채우면 넘길 사람이 없어요 — 설정의 팀 · 역할에서 사람을 정해 두세요.",
+   "The \"{0}\" lane is done end to end by AI, but if it misses the definition of done there is nobody to hand it to — set a person under Settings › Team · roles."
+  ],
+  [
+   "참고: {0}",
+   "See also: {0}"
+  ],
+  [
+   "{0}누가 하는지 · 에이전트 우선순위 · 템플릿 폴더",
+   "{0}who does it · agent priority · template folders"
+  ],
+  [
+   "미리 보기 · {0} — 아직 지도는 그대로예요",
+   "Preview · {0} — the map is unchanged so far"
+  ],
+  [
+   "프로세스 폴더 {0}",
+   "Process folders {0}"
+  ],
+  [
+   "일 정의 초안 {0}개",
+   "{0} step definition drafts"
+  ],
+  [
+   "{0} → 업무 에이전트",
+   "{0} → Business agent"
+  ],
+  [
+   "「{0}」의 레인",
+   "\"{0}\" lanes"
   ]
  ],
  "context": [

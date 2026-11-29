@@ -983,7 +983,7 @@ onBeforeUnmount(() => {
             <OntoOpinions :view="opinions" :proc="proc" :admin="!!status?.admin && opinions?.admin !== false" :call="call" :current="opPreview?.id || ''" :error="opinionsErr"
               @preview="(p) => (opPreview = p)" @changed="onResolved" @speak="speakConflict" />
           </SidePanel>
-          <SidePanel v-else-if="laneOpen" kicker="레인" :title="laneRole || (proc && !isRoutine ? `${proc.name}의 레인` : '레인')" @close="laneOpen = false">
+          <SidePanel v-else-if="laneOpen" kicker="레인" :title="laneRole || (proc && !isRoutine ? `「${proc.name}」의 레인` : '레인')" @close="laneOpen = false">
             <OntoLaneSheet :proc-key="proc && !isRoutine ? procKey : ''" :proc-name="proc && !isRoutine ? proc.name : ''" :role="laneRole" :admin="!!status?.admin" :call="childCall"
               @saved="onLaneSaved" @pick="(r) => (laneRole = r)" />
           </SidePanel>
