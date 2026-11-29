@@ -454,7 +454,7 @@ export const EFFECT_BAR = 0.7
 export const EFFECT_ASK_LIMIT = 0.15
 export const ASK_CLASSES = ['payment', 'send', 'irreversible']
 export const EFFECT_OPTIONS = [
-  { key: 'look', label: 'It only looks: opens a page, navigates, searches, filters, sorts, scrolls, expands, shows or downloads something. Nothing is created, changed, sent or removed anywhere.' },
+  { key: 'look', label: 'It only looks: opens a page, navigates (opening a site\'s sign-in page or account chooser included — signing in itself is left to the person), searches, filters, sorts, scrolls, expands, shows or downloads something. Nothing is created, changed, sent or removed anywhere.' },
   { key: 'own', label: "It creates or changes something only inside the person's own workspace on this site: a new notebook or document, adding or uploading a source or file to it, generating slides or audio in it, editing their own draft, typing into a field without sending it. Nobody else receives or sees anything, nothing is removed, and no money is involved." },
   { key: 'shop', label: 'It is a shopping step that commits no money yet: adds something to a cart, picks a plan, size or options, or opens the checkout page.' },
   { key: 'payment', label: 'It commits money: pays, places or confirms an order, confirms a booking or a subscription, transfers or sends money, or enters payment details.' },
@@ -476,9 +476,12 @@ export function effectState({ kind, control, typed = '', site, title = '', page 
   ].join('\n')
 }
 // → { pick, p, probabilities, via } — pick null when no judgment came
+// (how long one action's judgment may take: production judges with a model that reasons first — 2026-11-29 about 1 call in 12 took over
+// 8 s, and each of those became an 「unclear」 card; a slow answer only delays that action)
+export const EFFECT_JUDGE_MS = Number(process.env.PRO_EFFECT_JUDGE_MS || 15000)
 export async function readEffect(input, { ask = judge } = {}) {
   try {
-    const r = await ask({ state: effectState(input), question: "What does this action do, and do the person's own words ask for it?", options: EFFECT_OPTIONS, timeoutMs: 8000 })
+    const r = await ask({ state: effectState(input), question: "What does this action do, and do the person's own words ask for it?", options: EFFECT_OPTIONS, timeoutMs: EFFECT_JUDGE_MS })
     const p = r?.probabilities || {}
     const pick = Object.keys(p).sort((a, b) => p[b] - p[a])[0] || null
     return { pick, p: pick ? Number(p[pick]) || 0 : 0, probabilities: p, via: r?.via || 'judge' }

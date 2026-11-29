@@ -1138,3 +1138,18 @@ test('같은 턴에 쓴 파일(카드는 답 뒤에) · 여럿에 맞는 이름 
   assert.match(ms.files_given_note, /A task takes at most 10 files: the rest were left out\./)
   TP.end(t); t.finish()
 })
+
+// 2026-11-29 운영: 데스크톱 앱 브라우저(구글 로그인 없음)에서 NotebookLM 의 「로그인 계정에 로그인」을 누르는 동작이 「무엇을 하는지 확실하지
+// 않아」 카드가 됐다 — 로그인 화면을 여는 것은 보기다(로그인 자체는 사람이 한다). 판정은 생각하는 모델이라 8초를 넘는 일이 있어(최근 150분
+// 75건 중 6건) 시간 초과가 카드가 되지 않게 기다림을 늘린다.
+test('로그인 화면이나 계정 고르기를 여는 것은 보기다 · 동작 판정은 15초까지 기다린다', async () => {
+  const BR = await import('../lib/browser.js')
+  const look = BR.EFFECT_OPTIONS.find((o) => o.key === 'look').label
+  assert.match(look, /sign-in page or account chooser/)
+  assert.match(look, /signing in itself is left to the person/)
+  assert.equal(BR.EFFECT_JUDGE_MS, 15000)
+  let asked = null
+  await BR.readEffect({ kind: 'press', control: '로그인 계정에 로그인', site: 'notebook.google.com', said: ['NotebookLM 에 올려 줘'] },
+    { ask: async (q) => { asked = q; return { probabilities: { look: 0.9 }, via: 'test' } } })
+  assert.equal(asked.timeoutMs, 15000)
+})
