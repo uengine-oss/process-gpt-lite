@@ -2,7 +2,7 @@
 import { computed, ref, onMounted, markRaw } from 'vue'
 import { safeMarkdown } from '../safeMarkdown.js'
 import { googleSheetUrl, openOnGoogle } from '../sheetLink.js'
-import { connectAsLogin } from '../googleConnect.js'
+import { connectWithCare } from '../googleConnect.js'
 import { api } from '../api.js'
 // (sandbox and host paths in an answer read as file names: src/paths.js)
 import { hidePaths } from '../paths.js'
@@ -119,7 +119,7 @@ const gcErr = ref('')
 async function connectGoogle() {
   gcBusy.value = true
   gcErr.value = ''
-  try { await connectAsLogin() } catch (e) { gcErr.value = e.message || 'Google 연결을 시작하지 못했어요.'; gcBusy.value = false }
+  try { if (!(await connectWithCare())) gcBusy.value = false } catch (e) { gcErr.value = e.message || 'Google 연결을 시작하지 못했어요.'; gcBusy.value = false }
 }
 // the mails a message is about (모닝 브리프: its Home cards; a line about one mail): chips that open them (MailChips, server lib/mailFlow.js)
 const mailRefs = computed(() => (Array.isArray(c.value.mails) ? c.value.mails : c.value.mail && (c.value.mail.actionId || c.value.mail.mailId) ? [c.value.mail] : []))

@@ -3732,19 +3732,39 @@
   "Google 연결(로그인한 계정으로)": "Connect Google (signed-in account)",
   "Google 화면에 로그인한 계정이 먼저 선택돼요. 이 브라우저가 그 계정으로 Google 에 로그인돼 있으면 비밀번호 없이 「허용」만 누르면 돼요.": "Google's screen offers the account you signed in with first. If this browser is signed in to Google with it, just press \"Allow\" — no password.",
   "서버 브라우저에서 연결 · NotebookLM 도": "Connect in the server browser · NotebookLM too",
-  "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? 허용하면 이 화면으로 돌아와요.": "Go to the Google consent screen and allow writing to sheets? You will come back to this screen.",
   "Google 연결을 시작하지 못했어요.": "Couldn't start connecting Google.",
   "Google을 연결했어요.": "Google is connected.",
-  "이 브라우저에서 Google 동의 화면을 열어요. 로그인한 계정이 먼저 선택돼서, 그 계정으로 Google 에 로그인돼 있으면 「허용」만 누르면 돼요": "Opens Google's consent screen in this browser. The account you signed in with is offered first: if you are signed in to Google with it, just press \"Allow\""
+  "이 브라우저에서 Google 동의 화면을 열어요. 로그인한 계정이 먼저 선택돼서, 그 계정으로 Google 에 로그인돼 있으면 「허용」만 누르면 돼요": "Opens Google's consent screen in this browser. The account you signed in with is offered first: if you are signed in to Google with it, just press \"Allow\"",
+  "연결 요청이 만료됐어요. 처음부터 다시 시도해 주세요.": "The request has expired. Please start again.",
+  "이 브라우저에서 시작한 연결 요청이 아니에요. 처음부터 다시 시도해 주세요.": "This request wasn't started in this browser. Please start again.",
+  "다른 작업 공간에서 시작한 연결 요청이에요. 처음부터 다시 시도해 주세요.": "This request was started in another workspace. Please start again.",
+  "Google에서 허용하지 않았어요.": "Access was not allowed on Google.",
+  "이 회사의 Google 연결 설정이 지워졌어요. 관리자에게 알려 주세요.": "This company's Google connection settings were removed. Please tell an administrator.",
+  "Google 인증 코드를 확인하지 못했어요. 다시 시도해 주세요.": "Google's authorization code couldn't be checked. Please try again.",
+  "시트 쓰기 권한을 허용하지 않았어요. 패널의 「시트 쓰기 허용」을 다시 눌러, Google 화면에서 시트 편집을 허용해 주세요.": "Sheet writing was not allowed. Press \"Allow sheet writing\" on the panel again and allow editing sheets on the Google screen.",
+  "메일을 연결하려면 Gmail 읽기 권한이 필요해요. 다시 연결하면서 Gmail을 허용해 주세요.": "Connecting mail needs permission to read Gmail. Connect again and allow Gmail.",
+  "다른 Google 계정으로 허용했어요. 지금 연결된 계정으로 다시 「시트 쓰기 허용」을 해 주세요. 연결은 그대로 두었어요.": "You allowed it with another Google account. Press \"Allow sheet writing\" again with the connected account. The connection was left as it was.",
+  "메일 권한을 빼면 메일 읽기가 멈춰요. 「시트 쓰기 허용」을 다시 누르고 Gmail 도 허용해 주세요. 연결은 그대로 두었어요.": "Without the mail permission, reading your mail would stop. Press \"Allow sheet writing\" again and allow Gmail too. The connection was left as it was.",
+  "Google 연결을 마치지 못했어요. 다시 시도해 주세요.": "Google couldn't be connected. Please try again.",
+  "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and allow writing to sheets? You will come back to this screen.",
+  "Google 동의 화면으로 가서 Google 을 연결할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and connect Google? You will come back to this screen."
  },
  "patterns": [
   [
-   "Google 화면에 로그인한 계정({0})이 먼저 선택돼요. 이 브라우저가 그 계정으로 Google 에 로그인돼 있으면 비밀번호 없이 「허용」만 누르면 돼요.",
-   "Google's screen offers the account you signed in with ({0}) first. If this browser is signed in to Google with it, just press \"Allow\" — no password."
+   "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? Google 화면에 지금 연결된 계정({0})이 먼저 선택돼요. 끝나면 이 화면으로 돌아와요.",
+   "Go to the Google consent screen and allow writing to sheets? Google's screen offers the account connected now ({0}) first. You will come back to this screen."
   ],
   [
-   "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? Google 화면에 로그인한 계정({0})이 먼저 선택돼요. 허용하면 이 화면으로 돌아와요.",
-   "Go to the Google consent screen and allow writing to sheets? Google's screen offers the account you signed in with ({0}) first. You will come back to this screen."
+   "연결된 Google 계정({0}) 대신 로그인 계정({1})으로 다시 연결할까요? 메일 읽기도 로그인 계정의 메일함으로 옮겨 가요. 끝나면 이 화면으로 돌아와요.",
+   "Connect again with the signed-in account ({1}) instead of the connected Google account ({0})? Mail reading moves to the signed-in account's mailbox too. You will come back to this screen."
+  ],
+  [
+   "Google 동의 화면으로 가서 Google 을 연결할까요? Google 화면에 로그인한 계정({0})이 먼저 선택돼요. 끝나면 이 화면으로 돌아와요.",
+   "Go to the Google consent screen and connect Google? Google's screen offers the account you signed in with ({0}) first. You will come back to this screen."
+  ],
+  [
+   "Google 화면에 로그인한 계정({0})이 먼저 선택돼요. 이 브라우저가 그 계정으로 Google 에 로그인돼 있으면 비밀번호 없이 「허용」만 누르면 돼요.",
+   "Google's screen offers the account you signed in with ({0}) first. If this browser is signed in to Google with it, just press \"Allow\" — no password."
   ],
   [
    "연결된 Google 계정 · {0}",

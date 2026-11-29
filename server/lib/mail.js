@@ -61,10 +61,10 @@ export async function googleExchange(code, verifier, { client, redirectUri }) {
     body: new URLSearchParams({ code, client_id: client.clientId, client_secret: client.clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code', ...(verifier ? { code_verifier: verifier } : {}) }),
   })
   const tok = await res.json().catch(() => ({}))
-  if (!res.ok || !tok.access_token) throw new Error(L('Google 인증 코드를 확인하지 못했어요. 다시 시도해 주세요.', "Google's authorization code couldn't be checked. Please try again."))
+  if (!res.ok || !tok.access_token) throw Object.assign(new Error(L('Google 인증 코드를 확인하지 못했어요. 다시 시도해 주세요.', "Google's authorization code couldn't be checked. Please try again.")), { code: 'exchange_failed' })
   const info = await fetch(config.google.userinfoUrl, { headers: { Authorization: `Bearer ${tok.access_token}` } })
   const me = await info.json().catch(() => ({}))
-  if (!info.ok || !me.sub || !me.email || me.email_verified !== true) throw new Error(L('Google에서 확인된 이메일 계정이 필요해요.', 'A Google account with a verified e-mail address is needed.'))
+  if (!info.ok || !me.sub || !me.email || me.email_verified !== true) throw Object.assign(new Error(L('Google에서 확인된 이메일 계정이 필요해요.', 'A Google account with a verified e-mail address is needed.')), { code: 'unverified_email' })
   return { tok, me }
 }
 

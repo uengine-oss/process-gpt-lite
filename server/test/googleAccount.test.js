@@ -2,15 +2,16 @@
 // 사용자 「왜 구글 드라이브 연결이 SSO 연결로 바로 안되는 것인가?」(시트 패널이 「Sheets API off」 · 「Drive 404」로 실패한 화면):
 // Lite 로그인(공유 Supabase 의 Google 로그인)은 누구인지만 주고 Drive · Sheets 토큰은 주지 않는다. 그래서 「Google 연결」은 따로
 // 허락받되, 한 번 누르면 로그인한 계정이 Google 화면에 먼저 선택되게(login_hint) 하고, 연결된 계정이 로그인 계정과 다르면 그렇다고 말한다.
-//   - login_hint: 「Google 연결(로그인한 계정으로)」(mode here)는 늘 로그인 주소 — 시트 쓰기만 더할 때도
+//   - login_hint: 「Google 연결(로그인한 계정으로)」(mode here)는 로그인 주소 · 시트 쓰기만 더할 때는 지금 연결된 계정(계정을 옮기지 않는다)
 //   - 계정 비교: 대소문자 · 앞뒤 빈칸 무시, 모르는 주소는 「다른 계정」이 아님
-//   - 돌아올 곳: 이 앱의 경로만, 주소에는 이메일이 없다
+//   - 돌아올 곳: 이 앱의 경로만(%-로 쓴 「..」도 아님), 주소에는 이메일 · 문장 없이 정해진 코드만, 화면은 코드마다 정해진 문장
 //   - 거절: 404 · 403 + 다른 계정 → sheet_other_account(두 주소 · 다시 연결), Sheets · Drive API 꺼짐 → 회사 관리자의 GCP 설정
 //   - 패널 코드: 연결이 답인 거절에는 「Google 연결(로그인한 계정으로)」 · 「로그인 계정으로 다시 연결」 단추
 //   node --test test/googleAccount.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { otherAccount, otherAccountText, hintFor, backPath, backUrl } from '../lib/googleAccount.js'
+import { otherAccount, otherAccountText, hintFor, backPath, backUrl, CONNECT_ERRORS, errorCodeOf, noAddress } from '../lib/googleAccount.js'
+import { googleErrorText } from '../../src/googleBackWords.js'
 import { sheetFail } from '../lib/sheetPanels/gsheet.js'
 import { googleAuthUrl, extraScopes } from '../lib/mail.js'
 import { driveRefusal } from '../lib/google.js'
@@ -26,16 +27,17 @@ const consent = (mode, scopes = [], connected = '') => {
   return new URL(googleAuthUrl('st', { client, redirectUri: 'https://a.example/cb', connectMail: true, hint, extra })).searchParams
 }
 
-test('GS-01 「Google 연결(로그인한 계정으로)」은 로그인 주소를 login_hint 로 · 범위는 지금 그대로(drive.readonly), 시트 쓰기는 쓸 때만', () => {
+test('GS-01 「Google 연결(로그인한 계정으로)」은 로그인 주소를 login_hint 로 · 범위는 지금 그대로(drive.readonly), 시트 쓰기는 쓸 때만 · 시트 쓰기는 지금 연결된 계정을', () => {
   const p = consent('here')
   assert.equal(p.get('login_hint'), LOGIN)
   const scope = p.get('scope').split(' ')
   assert.ok(scope.includes('https://www.googleapis.com/auth/drive.readonly'))
   assert.ok(scope.includes('https://www.googleapis.com/auth/gmail.readonly'))
   assert.ok(!scope.includes('https://www.googleapis.com/auth/spreadsheets'), '읽기에는 시트 쓰기를 묻지 않는다')
-  // 「시트 쓰기 허용」: still the signed-in address, even when another account is connected
+  // 「시트 쓰기 허용」: the account already connected (the sheet was read with it) — adding a scope never moves the connection
   const w = consent('here', ['sheets'], OTHER)
-  assert.equal(w.get('login_hint'), LOGIN)
+  assert.equal(w.get('login_hint'), OTHER)
+  assert.equal(consent('here', ['sheets'], '').get('login_hint'), LOGIN, '연결이 없으면 로그인 주소')
   assert.ok(w.get('scope').split(' ').includes('https://www.googleapis.com/auth/spreadsheets'))
   assert.equal(w.get('include_granted_scopes'), 'true')
   // the other ways as before: the server browser / phone offer the signed-in address; adding a scope there offers the connected one
@@ -61,14 +63,25 @@ test('GS-02 다른 계정: 대소문자 · 빈칸은 같은 계정 · 모르는 
 test('GS-03 돌아올 곳: 시작한 화면의 경로(이 앱 안)만 · 아니면 설정 › 계정 · 주소에는 이메일이 없다', () => {
   assert.equal(backPath('/chat'), '/chat')
   assert.equal(backPath('/projects/p/inst-12_a.b'), '/projects/p/inst-12_a.b')
-  for (const bad of ['//evil.example', 'https://evil.example/x', '/a?b=1', '/a#b', '/\\evil', '/../x', 'chat', '', null, 42, '/한글']) assert.equal(backPath(bad), '/settings/accounts', String(bad))
+  for (const bad of ['//evil.example', 'https://evil.example/x', '/a?b=1', '/a#b', '/\\evil', '/../x', 'chat', '', null, 42, '/한글',
+    '/%2e%2e/x', '/a/%2E%2E', '/.%2e/x', '/%2F%2Fevil.example', '/%5cevil', '/%zz', '/a%00b']) assert.equal(backPath(bad), '/settings/accounts', String(bad))
+  assert.equal(backPath('/projects/p/%ED%95%9C'), '/projects/p/%ED%95%9C', '글자를 %-로 쓴 경로는 그대로')
   const base = 'https://uengine.process-gpt.io/lite'
   assert.equal(backUrl({ mode: 'here', base, back: '/chat' }), `${base}/chat?google=connected`)
   assert.equal(backUrl({ mode: 'here', base, back: '//evil.example' }), `${base}/settings/accounts?google=connected`)
   assert.equal(backUrl({ mode: 'phone', base, back: '/chat' }), `${base}/settings/accounts?google=connected`, '휴대폰에서 연결은 지금처럼 설정 › 계정')
-  const err = backUrl({ mode: 'here', base, back: '/chat' }, { error: 'Google에서 허용하지 않았어요.' })
-  assert.ok(err.startsWith(`${base}/chat?google_error=`))
-  assert.equal(new URL(err).searchParams.get('google_error'), 'Google에서 허용하지 않았어요.')
+  assert.equal(backUrl({ mode: 'here', base, back: '/chat' }, { error: 'denied' }), `${base}/chat?google_error=denied`)
+  assert.equal(backUrl({ mode: 'here', base, back: '/chat' }, { error: 'Google에서 허용하지 않았어요.' }), `${base}/chat?google_error=failed`, '문장은 싣지 않는다 — 코드만')
+  assert.equal(backUrl({ mode: 'phone', base }, { error: 'consent_other_account' }), `${base}/settings/accounts?google_error=consent_other_account`)
+})
+
+test('GS-07 돌아온 화면의 말: 정해진 코드마다 정해진 문장 · 모르는 값은 아무 말도 없다 · 기록의 말에서 주소를 뺀다', () => {
+  for (const code of CONNECT_ERRORS) assert.ok(googleErrorText(code), code)
+  for (const v of ['<b>속임</b> 여기에 비밀번호를 적으세요', 'constructor', '__proto__', 'toString', '', undefined, ['denied']]) assert.equal(googleErrorText(v), '', String(v))
+  assert.equal(errorCodeOf(Object.assign(new Error('x'), { code: 'consent_other_account' })), 'consent_other_account')
+  assert.equal(errorCodeOf(Object.assign(new Error('x'), { code: 'EACCES' })), 'failed')
+  assert.equal(errorCodeOf(null), 'failed')
+  assert.equal(noAddress(`다른 Google 계정(${OTHER})으로 — ${LOGIN} 끝`), '다른 Google 계정([address])으로 — [address] 끝')
 })
 
 test('GS-04 시트 거절: 404 · 403 + 다른 계정은 sheet_other_account(두 주소 · 다시 연결) · Sheets API 꺼짐은 회사 관리자의 Google Cloud 설정', () => {

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
-import { connectInBrowser, connectOnPhone, connectAsLogin, googleStatus } from '../googleConnect.js'
+import { connectInBrowser, connectOnPhone, connectWithCare, googleStatus } from '../googleConnect.js'
 
 // hark-style "연결" cards. Each connector is also a process-gpt system (systems registry) reached
 // through its own mcp-hub server, so connecting here makes its tools usable by agents and skills.
@@ -58,7 +58,8 @@ async function connectGoogle(where) {
   gErr.value = ''
   busy.value = true
   try {
-    if (where === 'login') await connectAsLogin()
+    // (another account connected: asks first, naming both and the mailbox that moves — src/googleConnect.js connectWithCare)
+    if (where === 'login') await connectWithCare()
     else if (where === 'phone') await connectOnPhone()
     else await connectInBrowser(app, router)
   } catch (e) { gErr.value = e.message } finally { busy.value = false }

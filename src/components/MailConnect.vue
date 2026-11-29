@@ -5,7 +5,7 @@ import Icon from './Icon.vue'
 import { api } from '../api.js'
 import { BASE } from '../base.js'
 import { useApp } from '../stores/app.js'
-import { connectInBrowser, connectOnPhone, connectAsLogin } from '../googleConnect.js'
+import { connectInBrowser, connectOnPhone, connectWithCare } from '../googleConnect.js'
 
 const emit = defineEmits(['close'])
 const app = useApp()
@@ -24,7 +24,7 @@ async function google(where) {
   err.value = ''
   try {
     // 「Google 연결(로그인한 계정으로)」: this browser, the signed-in account offered on Google's screen, back here
-    if (where === 'login') return await connectAsLogin()
+    if (where === 'login') return await connectWithCare()
     if (where === 'phone') return await connectOnPhone()
     await connectInBrowser(app, router)
     emit('close')

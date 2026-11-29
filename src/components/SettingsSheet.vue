@@ -32,6 +32,7 @@ import { useApp } from '../stores/app.js'
 import { useSky } from '../stores/sky.js'
 import { BASE } from '../base.js'
 import { currentEnv } from '../install.js'
+import { googleErrorText } from '../googleBackWords.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -176,8 +177,9 @@ async function saveName() {
 // 계정 › 연결 › 메일: switch Gmail ↔ IMAP ↔ 데모 메일함 with the onboarding sheet (MailConnect)
 const mailSheet = ref(false)
 // back from Google's consent on this device (휴대폰에서 연결, server/index.js callback): what came of it
+// (?google_error=<code>: a fixed sentence per code, nothing for any other value — src/googleBackWords.js)
 const googleBack = computed(() => (route.query.google === 'connected' ? { ok: true, text: 'Google을 연결했어요. 메일을 읽기 시작해요.' }
-  : route.query.google_error ? { ok: false, text: String(route.query.google_error) } : null))
+  : googleErrorText(route.query.google_error) ? { ok: false, text: googleErrorText(route.query.google_error) } : null))
 const mailLabel = { gmail: 'Gmail', imap: 'IMAP', demo: '데모 메일함' }
 async function mailClosed() {
   mailSheet.value = false

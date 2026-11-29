@@ -31,4 +31,4 @@ cd e2e && RT_REPORT=feature npx playwright test --project=feature tests/feature/
 | 머리글이 바뀌면 쓰지 않는다 | 통합 「머리글이 바뀌면 …」 |
 | 연결된 계정이 로그인 계정과 다르다(404 · 403 → `sheet_other_account`, 이미 만든 패널의 읽기도, 같은 계정이면 그대로) | `googleAccount.test.js` GS-04 · GS-06(패널 단추), `googleConnectSso.integration.test.js` GS-I-01 · GS-I-02 |
 | Sheets API 가 꺼져 있다(회사 관리자의 Google Cloud 설정 · 다시 연결 단추 없음) | `googleAccount.test.js` GS-04 · GS-06, `googleConnectSso.integration.test.js` GS-I-03(가짜 Sheets 의 `apiOff`) |
-| 「시트 쓰기 허용」은 로그인 계정을 먼저 · 로그인 계정이면 연결이 그 계정으로 | `googleAccount.test.js` GS-01, `googleConnectSso.integration.test.js` GS-I-04 |
+| 「시트 쓰기 허용」은 지금 연결된 계정을 먼저 · 다른 계정(로그인 계정이어도)으로 돌아오면 연결 · 메일함 그대로 | `googleAccount.test.js` GS-01, `googleConnectSso.integration.test.js` GS-I-04 |

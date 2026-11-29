@@ -32,7 +32,9 @@ export async function connectOnPhone(opts) {
   location.href = r.url
 }
 
-// 「Google 연결(로그인한 계정으로)」. scopes: ['sheets'] only where sheet writing is needed (「시트 쓰기 허용」)
+// 「Google 연결(로그인한 계정으로)」 — this browser, back to this page. scopes: ['sheets'] only where sheet writing is needed
+// (「시트 쓰기 허용」: then Google offers the account already connected — adding a scope never moves the connection). Screens call
+// connectWithCare, which asks first whenever the connection could move.
 export async function connectAsLogin(opts) {
   const scopes = Array.isArray(opts?.scopes) ? opts.scopes : []
   // (the app's own path, without the address prefix it is served under: the server puts it after its own base)
@@ -43,3 +45,23 @@ export async function connectAsLogin(opts) {
 
 // { enabled, connected, email (the Google account), loginEmail (the signed-in one), other, read, write, notice } — the person's own
 export const googleStatus = () => api('/auth/google/status')
+
+// The one way the screens start 「Google 연결(로그인한 계정으로)」 · 「로그인 계정으로 다시 연결」 · 「시트 쓰기 허용」. It asks first
+// (window.confirm) when the connection could move or the request came from a panel's own code:
+//   - sheets (「시트 쓰기 허용」): names the connected account Google offers — the same account, sheet writing added
+//   - another account is connected (「로그인 계정으로 다시 연결」): names both accounts and says the mail reading moves to the signed-in
+//     account's mailbox (a full connection replaces the other account's, mailbox included)
+//   - always (a panel's code asked — its code may be an agent's): says where it goes
+// A first connection from the app's own button goes straight on (one tap). → false when the person said no.
+export async function connectWithCare({ scopes = [], always = false } = {}) {
+  const s = await googleStatus().catch(() => null)
+  const sheets = scopes.includes('sheets')
+  const back = ' 끝나면 이 화면으로 돌아와요.'
+  let ask = ''
+  if (sheets) ask = `Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요?${s?.email ? ` Google 화면에 지금 연결된 계정(${s.email})이 먼저 선택돼요.` : ''}${back}`
+  else if (s?.other) ask = `연결된 Google 계정(${s.email}) 대신 로그인 계정(${s.loginEmail})으로 다시 연결할까요? 메일 읽기도 로그인 계정의 메일함으로 옮겨 가요.${back}`
+  else if (always) ask = `Google 동의 화면으로 가서 Google 을 연결할까요?${s?.loginEmail ? ` Google 화면에 로그인한 계정(${s.loginEmail})이 먼저 선택돼요.` : ''}${back}`
+  if (ask && !window.confirm(ask)) return false
+  await connectAsLogin({ scopes })
+  return true
+}

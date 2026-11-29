@@ -1,11 +1,13 @@
 <script setup>
 // Back from 「Google 연결(로그인한 계정으로)」 (src/googleConnect.js connectAsLogin) on the page it was started from: the server sent
-// ?google=connected or ?google_error=<words> (server lib/googleAccount.js backUrl). Says how it went — and, when the connected
-// Google account is not the signed-in one, which two accounts with 「로그인 계정으로 다시 연결」 (GET /api/auth/google/status;
-// the addresses never ride in the URL). Settings › Accounts says it on its own page (SettingsSheet googleBack · ConnectorCards).
+// ?google=connected or ?google_error=<code> (server lib/googleAccount.js backUrl). Says how it went — a fixed sentence per code
+// (src/googleBackWords.js), nothing at all for a value it does not know — and, when the connected Google account is not the
+// signed-in one, which two accounts with 「로그인 계정으로 다시 연결」 (GET /api/auth/google/status; the addresses never ride in the
+// URL). Settings › Accounts says it on its own page (SettingsSheet googleBack · ConnectorCards).
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { connectAsLogin, googleStatus } from '../googleConnect.js'
+import { connectWithCare, googleStatus } from '../googleConnect.js'
+import { googleErrorText } from '../googleBackWords.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,11 +16,12 @@ const busy = ref(false)
 
 watch(() => [route.path, route.query.google, route.query.google_error], async ([path, ok, error]) => {
   if (path === '/settings/accounts' || (!ok && !error)) return
-  shown.value = ok === 'connected' ? { ok: true, text: 'Google을 연결했어요.', notice: '' } : { ok: false, text: String(error || ''), notice: '' }
+  const said = ok === 'connected' ? { ok: true, text: 'Google을 연결했어요.', notice: '' } : googleErrorText(error) ? { ok: false, text: googleErrorText(error), notice: '' } : null
+  if (said) shown.value = said
   // (the page's address without them: a reload does not say it again)
   const { google, google_error: _e, ...rest } = route.query
   router.replace({ query: rest }).catch(() => {})
-  if (ok === 'connected') {
+  if (said?.ok) {
     const s = await googleStatus().catch(() => null)
     if (s?.other && shown.value?.ok) shown.value = { ...shown.value, notice: s.notice }
   }
@@ -26,7 +29,7 @@ watch(() => [route.path, route.query.google, route.query.google_error], async ([
 
 async function again() {
   busy.value = true
-  try { await connectAsLogin() } catch (e) { shown.value = { ok: false, text: e.message || 'Google 연결을 시작하지 못했어요.', notice: '' }; busy.value = false }
+  try { if (!(await connectWithCare())) busy.value = false } catch (e) { shown.value = { ok: false, text: e.message || 'Google 연결을 시작하지 못했어요.', notice: '' }; busy.value = false }
 }
 </script>
 

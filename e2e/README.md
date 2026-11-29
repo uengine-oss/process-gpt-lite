@@ -2429,8 +2429,8 @@ cd server && node --test --test-concurrency=1 test/agentBrowser.test.js test/bro
 cd server && node --test test/sheetPanels.test.js                                  # 단위 10
 cd server && node --test --test-concurrency=1 test/sheetPanels.integration.test.js   # 통합 14 (실제 DB · 가짜 Sheets API)
 cd e2e && RT_REPORT=feature npx playwright test --project=feature tests/feature/sheet-panels.spec.js --workers=1   # 공용 녹화 잠금 안에서 실행 · F-SP-01~03
-cd server && node --test test/googleAccount.test.js                                  # 단위 GS-01~06 — 로그인한 계정으로 한 번에(스펙 google-connect)
-cd server && node --test --test-concurrency=1 test/googleConnectSso.integration.test.js   # 통합 GS-I-01~06 (실제 DB · 보관함 · 라우트 · 가짜 Google OAuth · 가짜 Sheets/Drive)
+cd server && node --test test/googleAccount.test.js                                  # 단위 GS-01~07 — 로그인한 계정으로 한 번에(스펙 google-connect)
+cd server && node --test --test-concurrency=1 test/googleConnectSso.integration.test.js   # 통합 GS-I-01~08 (실제 DB · 보관함 · 연결 · 콜백 라우트 · 가짜 Google OAuth · 가짜 Sheets/Drive)
 ```
 
 2026-11-29 사용자 질문 「왜 구글 드라이브 연결이 SSO 연결로 바로 안되는 것인가?」(시트 패널이 「Sheets API off」 · 「Drive 404」로 실패한 화면): 운영 로그인(공유 Supabase Google 로그인)은 누구인지만 주고 Drive · Sheets 토큰은 주지 않는다. 공유 로그인은 그대로 두고, Lite 의 「Google 연결」을 한 번에 · 로그인 계정에 맞게 했다(스펙 `google-connect` 「Google 연결은 로그인한 계정으로 한 번에 …」).
@@ -2459,9 +2459,10 @@ cd server && node --test --test-concurrency=1 test/googleConnectSso.integration.
 | 연결된 Google 계정이 로그인 계정과 다르면 연결은 남기고 설정 › 계정 · 돌아온 화면에 두 주소와 「로그인 계정으로 다시 연결」을 보인다. 같은 계정이면 아무 말도 없다 | 위임 결정 11-29 | 단위 GS-02, 통합 GS-I-01 · GS-I-02(`GET /api/auth/google/status`) | 단위 · DB | ✅ |
 | 다른 계정일 때 시트 404 · 403 은 `sheet_other_account`(두 주소 · 다시 연결), 이미 만든 패널의 읽기도. 채팅 칩과 패널 안 단추가 바로 연결한다 | 사용자 11-29 화면(Drive 404) | 단위 GS-04 · GS-06, 통합 GS-I-02 | 단위 · DB | ✅ |
 | Sheets API · Drive API 가 꺼져 있으면 회사 관리자의 Google Cloud 설정이라 다시 연결해도 바뀌지 않는다고 말한다(프로젝트 번호는 옮기지 않음, 다시 연결 단추 없음) | 사용자 11-29 화면(Sheets API off) | 단위 GS-04 · GS-05 · GS-06, 통합 GS-I-03 | 단위 · DB | ✅ |
-| 「시트 쓰기 허용」은 로그인 주소를 먼저 제안하고, 로그인 계정으로 돌아오면 연결이 그 계정으로 바뀐다. 셋째 계정이면 그대로 두고, 돌아오는 주소에는 이메일 없이 까닭만 | 위임 결정 11-29 | 단위 GS-01, 통합 GS-I-04 | 단위 · DB | ✅ |
-| Drive 도구의 404 · 403 에 다른 계정이면 두 주소를 붙이고, 연결 없이 불린 Google 도구는 「Google 연결(로그인한 계정으로)」을 알린다 | 사용자 11-29 화면(Drive 404) | 단위 GS-05, 통합 GS-I-05 | 단위 · DB | ✅ |
-| 서버 기록 · 돌아오는 주소(URL)에 이메일이 없고, 새로 저장하는 것이 없다(로그인 주소는 동의 상태와 함께 메모리에만) | 위임 결정 11-29 | 통합 GS-I-06 · GS-I-02 · GS-I-04 | DB | ✅ |
+| 「시트 쓰기 허용」은 지금 연결된 계정을 먼저 제안하고 연결을 옮기지 않는다(다른 계정이면 로그인 계정이어도 연결 · 메일함 그대로, 주소에는 코드만). 옮기는 것은 「로그인 계정으로 다시 연결」뿐이고 확인 창이 두 주소와 메일함이 옮겨 감을 보인다 · 패널 코드가 부른 연결도 확인 · 갱신 토큰은 같은 계정만 | 보안 검토 PR #160 | 단위 GS-01, 통합 GS-I-04 · GS-I-02 · GS-I-06 | 단위 · DB | ✅ |
+| 돌아오는 주소는 정해진 코드만 싣고(`google_error=denied` 등), 화면은 코드마다 정해진 문장 · 모르는 값은 아무것도 보이지 않는다. 돌아올 경로는 %-로 쓴 「..」도 받지 않는다 · 콜백은 실제 라우트(`routes/googleConnect.js`)로 시험 | 보안 검토 PR #160 | 단위 GS-03 · GS-07, 통합 GS-I-05 | 단위 · DB | ✅ |
+| Drive 도구의 404 · 403 에 다른 계정이면 두 주소를 붙이고, 연결 없이 불린 Google 도구는 「Google 연결(로그인한 계정으로)」을 알린다 | 사용자 11-29 화면(Drive 404) | 단위 GS-05, 통합 GS-I-07 | 단위 · DB | ✅ |
+| 서버 기록 · 돌아오는 주소(URL)에 이메일이 없고, 새로 저장하는 것이 없다(로그인 주소는 동의 상태와 함께 메모리에만) | 위임 결정 11-29 | 통합 GS-I-08 · GS-I-02 · GS-I-05 | DB | ✅ |
 | 설정 › 계정 Google 카드 · 메일 연결 · 돌아온 화면 알림(`GoogleBack.vue`)을 실제 화면으로 | — | — | feature | ✗ |
 | 실제 Google 시트(회사 클라이언트 · Sheets API 켜짐 · 시트 쓰기 동의) | 운영 확인 | — | 운영 | ✗ |
 

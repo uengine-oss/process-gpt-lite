@@ -80,8 +80,9 @@ export function cookieState(header) {
   return hit ? decodeURIComponent(hit.slice(STATE_COOKIE.length + 1)) : ''
 }
 
+// code: what a page it comes back to is told (lib/googleAccount.js CONNECT_ERRORS)
 export class ConnectError extends Error {
-  constructor(message, st = null) { super(message); this.st = st }
+  constructor(message, st = null, code = 'expired') { super(message); this.st = st; this.code = code }
 }
 
 // The callback's state: the one this server handed out, still fresh, in the browser that started it
@@ -90,10 +91,10 @@ export function takeState(state, cookieHeader, tenant) {
   const st = typeof state === 'string' ? states.get(state) : null
   const expired = L('연결 요청이 만료됐어요. 처음부터 다시 시도해 주세요.', 'The request has expired. Please start again.')
   if (!st) throw new ConnectError(expired)
-  if (cookieState(cookieHeader) !== state) throw new ConnectError(L('이 브라우저에서 시작한 연결 요청이 아니에요. 처음부터 다시 시도해 주세요.', "This request wasn't started in this browser. Please start again."), null)
+  if (cookieState(cookieHeader) !== state) throw new ConnectError(L('이 브라우저에서 시작한 연결 요청이 아니에요. 처음부터 다시 시도해 주세요.', "This request wasn't started in this browser. Please start again."), null, 'other_browser')
   states.delete(state)
   if (Date.now() - st.at > st.ms) throw new ConnectError(expired, st)
-  if (st.tenant !== tenant) throw new ConnectError(L('다른 작업 공간에서 시작한 연결 요청이에요. 처음부터 다시 시도해 주세요.', 'This request was started in another workspace. Please start again.'), st)
+  if (st.tenant !== tenant) throw new ConnectError(L('다른 작업 공간에서 시작한 연결 요청이에요. 처음부터 다시 시도해 주세요.', 'This request was started in another workspace. Please start again.'), st, 'other_workspace')
   return st
 }
 
