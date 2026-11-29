@@ -113,7 +113,7 @@ test('CL-06 지문 · 키: 그림 자리 · 저장 시각은 지문을 바꾸지
   assert.equal(classicKey('hanbit', 'hanbit_quote'), classicKey('hanbit', 'hanbit_quote'))
   assert.notEqual(classicKey('hanbit', 'hanbit_quote'), classicKey('other-co', 'hanbit_quote'), '다른 회사의 같은 정의는 다른 프로세스')
   assert.match(classicKey('hanbit', 'hanbit_quote'), /^said:[0-9a-f]{12}$/)
-  assert.deepEqual(idsOf(['a', 'a', ' b ', '', null, 'x y', 'c'.repeat(300)]), ['a', 'b'])
+  assert.deepEqual(idsOf(['a', 'a', ' b ', '', null, '협력사 온보딩 및 리스크 실사 프로세스', 'bad\u0000id', 'c'.repeat(300)]), ['a', 'b', '협력사 온보딩 및 리스크 실사 프로세스'])
 })
 
 test('CL-07 16단계 상한은 옮기기에서만 푼다', async () => {

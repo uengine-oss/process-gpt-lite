@@ -32,7 +32,8 @@ export const RUN_MAX = 50       // definitions taken from the job's queue at a t
 export const QUEUE_MAX = 1000   // ids one request may queue
 export const STEP_MAX = 200     // a definition's steps (말로 고치기 draws 16 at a time — a definition is moved as it is)
 export const STALE_MIN = 15     // a running job that said nothing for this long stopped (its server went away)
-const ID = /^[\w.:@-]{1,200}$/u
+// a definition's id as Process GPT keeps it (an English key, a uuid, or a Korean name with spaces) — no control characters
+const ID = /^[^\u0000-\u001f\u007f]{1,200}$/u
 
 // the map process a definition becomes: fixed by the company and the definition (doing it again is the same process)
 export const classicKey = (tenant, defId) => `said:${sha(`${tenant}|classic|${defId}`)}`
@@ -191,7 +192,7 @@ const linkView = (link, hash) => (link && link.state !== 'removed'
 export async function listClassic() {
   const rows = await q(`select id, name, description, type, definition, saved_at from proc_def
                         where tenant_id=$1 and not coalesce(isdeleted,false) and coalesce(type,'') <> 'dmn' and id not like 'onto\\_%'
-                          and jsonb_typeof(definition->'activities') = 'array' and jsonb_array_length(definition->'activities') > 0
+                          and (case when jsonb_typeof(definition->'activities') = 'array' then jsonb_array_length(definition->'activities') else 0 end) > 0
                         order by saved_at desc nulls last limit 300`, [T()])
   const links = await linksOf()
   return {
