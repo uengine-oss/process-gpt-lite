@@ -24,9 +24,11 @@ test('IME-U-02 조합 중에 보내면, 곧이어 자판이 확정해 다시 넣
   const ime = imeModel(m, { now: () => t })
   const el = box()
   ime.onStart(); el.value = '다시해봐'; ime.onInput({ target: el })
-  ime.sent(); m.value = ''; el.value = ''
+  ime.sent('다시해봐'); m.value = ''; el.value = ''
   t += 50
-  el.value = '다시해봐'; ime.onInput({ target: el }); ime.onEnd({ target: el })
+  // (clearing the box may end the composition first — an empty compositionend — before the keyboard puts the word back)
+  el.value = ''; ime.onEnd({ target: el })
+  ime.onStart(); el.value = '다시해봐'; ime.onInput({ target: el }); ime.onEnd({ target: el })
   assert.equal(m.value, ''); assert.equal(el.value, '')
   t += CLEAR_MS + 10
   ime.onStart(); el.value = '고마워'; ime.onInput({ target: el })
@@ -37,8 +39,19 @@ test('IME-U-03 조합하지 않을 때 보내면(영어 · 확정된 말) 다음
   const m = { value: '' }
   const ime = imeModel(m, { now: () => t })
   const el = box('hello'); ime.onInput({ target: el })
-  ime.sent(); m.value = ''; el.value = ''
+  ime.sent('hello'); m.value = ''; el.value = ''
   t += 10
   el.value = 'n'; ime.onInput({ target: el })
   assert.equal(m.value, 'n')
+})
+test('IME-U-04 조합 중에 보낸 바로 뒤라도, 보낸 글과 다른 새 글은 받는다', () => {
+  let t = 0
+  const m = { value: '' }
+  const ime = imeModel(m, { now: () => t })
+  const el = box()
+  ime.onStart(); el.value = '다시해봐'; ime.onInput({ target: el })
+  ime.sent('다시해봐'); m.value = ''; el.value = ''
+  t += 100
+  ime.onStart(); el.value = '고'; ime.onInput({ target: el })
+  assert.equal(m.value, '고')
 })

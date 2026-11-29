@@ -289,7 +289,7 @@ async function send() {
     attach.value = []
     // … and the box is emptied only if that room is still the one open (another room's words, chips and @ stay as they are)
     if (team.active !== room) return
-    ime.sent(); draft.value = ''; ups.value = []; refs.value = []; aiOn.value = false; mentioned.value = []
+    ime.sent(text); draft.value = ''; ups.value = []; refs.value = []; aiOn.value = false; mentioned.value = []
   })
 }
 

@@ -9,22 +9,28 @@ export const CLEAR_MS = 400
 
 export function imeModel(model, { now = () => Date.now() } = {}) {
   let composing = false
-  let clearedAt = 0
-  const recent = () => clearedAt && now() - clearedAt < CLEAR_MS
+  let sentAt = 0
+  let sentText = ''
+  // what the keyboard puts back right after a send: the text just sent (or its last word), within a moment — never anything else typed
+  const echo = (v) => {
+    if (!sentAt || now() - sentAt >= CLEAR_MS) return false
+    const x = String(v || '').trim()
+    return !!x && (x === sentText || sentText.endsWith(x))
+  }
   const drop = (el) => { if (el) el.value = ''; model.value = '' }
   return {
     onInput(e) {
-      if (recent()) return drop(e.target)
+      if (echo(e.target.value)) return drop(e.target)
       model.value = e.target.value
     },
     onStart() { composing = true },
     onEnd(e) {
       composing = false
-      if (recent()) { clearedAt = 0; return drop(e.target) }
+      if (echo(e.target.value)) return drop(e.target)
       model.value = e.target.value
     },
-    // the box was emptied by sending: if a word was composing, its commit that follows is not taken back in
-    sent() { clearedAt = composing ? now() : 0 },
+    // the box was emptied by sending v: if a word was composing, its commit that follows (the same text) is not taken back in
+    sent(v = '') { if (composing) { sentAt = now(); sentText = String(v).trim() } else { sentAt = 0; sentText = '' } },
     get composing() { return composing },
   }
 }

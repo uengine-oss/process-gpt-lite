@@ -225,8 +225,8 @@ async function submit() {
   if (!v && !app.attachments.length && !app.fileRefs.some((r) => !r.error)) return
   // sending ends dictation first: nothing heard afterwards comes back into the emptied box
   dictation?.cancel()
-  if (tm.chips.value.length) { if (v) { ime.sent(); tm.send(v).then((ok) => { if (!ok) text.value = v }) } text.value = v ? '' : text.value; return }
-  ime.sent()
+  if (tm.chips.value.length) { if (v) { ime.sent(v); tm.send(v).then((ok) => { if (!ok) text.value = v }) } text.value = v ? '' : text.value; return }
+  ime.sent(v)
   text.value = ''
   // files dragged in go with this message only, once checked: a chip still 「확인하는 중…」 is waited for, never dropped (and a message
   // with nothing left — only refused files — is not sent) — PR #45 review
