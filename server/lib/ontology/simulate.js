@@ -1,0 +1,200 @@
+// 시뮬레이션(rec-1815 녹화 「이걸로 했을 때 일이 어떤 식으로 가는지 시뮬레이션」 · PLAN (d)): 채택하기 전에, 지금 지도 그대로 건 하나가
+// 어떻게 갈지 한 걸음씩 걸어 본다. 모델을 부르지 않고 · 아무것도 쓰지 않고 · 상태를 두지 않는다 — 여기는 순수 함수만(읽기는
+// procbpmn.js simulateProcess 가 모아 넘긴다).
+//   걷기: 시작 일부터 run.js unfold 가 펼치는 그대로(mapengine.js waysOut — θ · 고정 · 사람이 정한 길 · 꼭), 갈림은 사람이 고른 길(choices)
+//   → 금액 조건(amount) → 지난 건의 비율(pickWay, 글 조건은 모델 없이 읽지 않는다 — 「확실하지 않음」), 나란히 하는 두 일은 둘 다 한 뒤
+//   합류(joinNext). 같은 일은 세 번까지(pickWay maxRepeat), 걸음은 MAX_STEPS 까지.
+//   걸음마다: 레인(일의 역할 — lanes.js laneOf) · 하는 이(일 정의의 runner 가 먼저, 없으면 레인의 사람 / AI 초안 먼저 / AI 끝까지) · 맡을
+//   사람(bindings.js bindingFor — 설정의 담당자 → 프로세스의 담당자 → 시작한 사람) · 고른 에이전트와 앞에서 건너뛴 것의 까닭(pickAgent — 꺼진
+//   컴퓨터는 offline) · 템플릿 폴더(레인 + 프로세스 전체, 읽을 수 있는지) · 양식 · 체크리스트 · 완료 기준 · 멈추는 곳과 까닭(runmode.js
+//   decideStep — 엔진의 관문과 같은 판단) · 고정 · 보통 시간.
+//   채택 전 점검(warnings): 시작 일에서 닿는 모든 일에 대해 — 맡을 사람 없는 레인 · 여러 명인 레인 · 돌릴 에이전트 없는 단계 · 완료 기준 없는
+//   단계 · 읽을 수 없는 템플릿 폴더 · 조건 없는 갈림 · 되풀이 상한.
+import { END } from './stats.js'
+import { unfold } from './run.js'
+import { waysOut, pickWay, joinNext } from './mapengine.js'
+import { decideStep, whyLines } from './runmode.js'
+import { localOf, SERVER } from '../localAgents/agents.js'
+
+export const STARTER = '담당자'
+export const MAX_STEPS = 60
+export const MAX_REPEAT = 3
+// a role nobody set (lanes.js laneOf from: null)
+export const DEFAULT_LANE = Object.freeze({ mode: 'person', agents: [], waitMinutes: null, folders: [], from: null })
+const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase()
+const fin = (w) => { const c = String(w).trim().slice(-1).charCodeAt(0); return c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 : 0 }
+const eul = (w) => (fin(w) ? '을' : '를')
+const iga = (w) => (fin(w) ? '이' : '가')
+const list = (v) => (Array.isArray(v) ? v.map((x) => String(x ?? '').trim()).filter(Boolean) : [])
+
+// The agent of a step out of a lane's list (track A's localAgents/agents.js pickAgent has the same shape and wins when it is there — this
+// is the same rule, kept for a server without it): the first local CLI the assignee's computer runs, else the first server agent;
+// deepagents · cliagents are never first. device: a pro_local_devices row {caps:{clis:{…}}, prefs:{enabled}} or null (no computer, or off)
+export function pickFallback(agents = [], device = null, { waitMinutes = null } = {}) {
+  const tried = []
+  let agent = null
+  for (const [i, a] of agents.entries()) {
+    const local = localOf(a)
+    if (!local && !SERVER.includes(a)) { tried.push({ agent: a, why: 'unknown' }); continue }
+    if (!local && i === 0 && (a === 'deepagents' || a === 'cliagents')) { tried.push({ agent: a, why: 'not_first' }); continue }
+    if (local) {
+      if (!device) { tried.push({ agent: a, why: 'no_device' }); continue }
+      if (device.prefs?.enabled === false) { tried.push({ agent: a, why: 'disabled' }); continue }
+      const c = device.caps?.clis?.[local]
+      if (!c?.installed) { tried.push({ agent: a, why: 'not_installed' }); continue }
+      if (c.runnable === false || c.loggedIn === false) { tried.push({ agent: a, why: 'not_runnable' }); continue }
+    }
+    agent = a
+    break
+  }
+  const w = Number(waitMinutes) > 0 ? Math.round(Number(waitMinutes)) : null
+  return { agent, serverAgent: agents.find((a) => SERVER.includes(a) && a !== agent) || (SERVER.includes(agent) ? agent : 'onto'), local: !!localOf(agent), offline: w ? 'wait' : 'server', waitMinutes: w, tried }
+}
+
+// who does a step: the task's own say (its definition · 말로 고친 runner) first, then its lane's mode
+export function kindOf(def = {}, lane = DEFAULT_LANE) {
+  if (def.runner === 'agent') return 'agent'
+  if (def.runner === 'draft') return 'draft'
+  return lane?.mode === 'complete' ? 'agent' : lane?.mode === 'draft' ? 'draft' : 'person'
+}
+// the agents a step would try, in order: its lane's list, else the task's own (a local CLI then its server agent · a server agent), else
+// the business agent
+export function agentsOf(def = {}, lane = DEFAULT_LANE) {
+  if (lane?.agents?.length) return [...lane.agents]
+  if (def.local?.agent) return [`local:${def.local.agent}`, def.local.serverAgent || 'onto']
+  return [def.agent || 'onto']
+}
+// a split's choice a person made for this run: {task: next} or [{at, to}] → Map(task → next); 「끝」 is the end
+export function choicesOf(choices) {
+  const out = new Map()
+  const put = (at, to) => { const a = String(at || '').trim(), t = String(to || '').trim(); if (a && t) out.set(a, ['끝', 'end', END].includes(t) ? END : t) }
+  if (Array.isArray(choices)) for (const c of choices) put(c?.at ?? c?.from, c?.to)
+  else if (choices && typeof choices === 'object') for (const [a, t] of Object.entries(choices)) put(a, t)
+  return out
+}
+
+// One run of the process from `entry`. In (all read before — nothing here reads or writes):
+//   view {proc, tasks: Map, edges} (run.js procGraph) · entry · theta
+//   defs: Map task → {runner, checkpoints, outputs, done, local, agent} (taskdef.js taskDefinition + the front matter's done)
+//   facts: Map task → runmode.js stepFacts row (responsible · irreversible · policy) — optional
+//   lanes: Map role → laneOf(procKey, role) · processFolders [{folderId, label}]
+//   bindings: Map roleKey(role) → {userId, name, from, candidates?} (bindings.js resolveBindings) · roleKey (team.js)
+//   devices: Map userId → device row · offline: Set of userIds whose computer is off ('*': every one)
+//   folders: {exists: Set(folderId), readable: Map userId → Set(folderId)} — a folder nobody can check is taken as readable
+//   mode: hotl | hitl (runmode.js) · amount · choices · typical: Map task → minutes · pick: pickAgent(list, device, opts)
+export function simulate({ view, entry, theta, defs = new Map(), facts = new Map(), lanes = new Map(), processFolders = [], bindings = new Map(), roleKey = norm,
+  devices = new Map(), offline = new Set(), folders = null, mode = 'hitl', amount = null, choices = null, typical = new Map(), pick = pickFallback, maxSteps = MAX_STEPS } = {}) {
+  const th = Number.isFinite(theta) ? theta : view?.proc?.theta ?? 0.05
+  if (!view?.tasks?.has(entry)) throw Object.assign(new Error('그 일은 이 프로세스에 없어요.'), { status: 400 })
+  const { nodes } = unfold(view, entry, th)
+  const chosen = choicesOf(choices)
+  const amt = amount === null || amount === undefined || amount === '' ? null : Number(amount)
+  const off = offline instanceof Set ? offline : new Set(list(offline))
+  const warnings = [], warned = new Set()
+  const warn = (kind, at, text) => { const k = `${kind}\u0000${at}`; if (!warned.has(k)) { warned.add(k); warnings.push({ kind, at, text }) } }
+  const canRead = (f, person) => {
+    if (!folders) return true
+    if (folders.exists && !folders.exists.has(f.folderId)) return false
+    const r = person && folders.readable?.get(person.id)
+    return r ? r.has(f.folderId) : true
+  }
+
+  // ---- each step once: who · which agent · what it carries · where it stops
+  const info = new Map()
+  const stepInfo = (k) => {
+    if (info.has(k)) return info.get(k)
+    const t = view.tasks.get(k) || { key: k }
+    const d = defs.get(k) || {}
+    const role = t.role || STARTER
+    const lane = lanes.get(role) || DEFAULT_LANE
+    const kind = kindOf(d, lane)
+    const b = bindings.get(roleKey(role)) || null
+    const person = b?.userId ? { id: String(b.userId), name: b.name || '', from: b.from } : null
+    const s = { task: k, lane: role, kind, laneFrom: lane.from ?? null, tried: [], folders: [], checklist: list(d.checkpoints), done: list(d.done), pinned: !!t.pinned }
+    if (person) s.person = person
+    // a role with people steps and nobody to do them (no one set, no one starting) · several to pick from
+    if (kind !== 'agent' && b && !b.userId) {
+      if (b.from === 'several') warn('several', role, `「${role}」${iga(role)} 맡을 사람이 여러 명이에요 — 건마다 골라야 해요.`)
+      else warn('no_person', role, `「${role}」${eul(role)} 맡을 사람이 없어요 — 설정의 팀 · 역할에서 정해 주세요.`)
+    }
+    if (kind !== 'person') {
+      const agents = agentsOf(d, lane)
+      const device = person && !off.has('*') && !off.has(person.id) ? devices.get(person.id) || null : null
+      const r = pick(agents, device, { waitMinutes: lane.waitMinutes ?? d.local?.waitMinutes ?? null }) || {}
+      s.agent = r.agent || null
+      s.tried = Array.isArray(r.tried) ? r.tried : []
+      if (r.waitMinutes && s.tried.some((x) => localOf(x.agent))) s.waitMinutes = r.waitMinutes
+      if (!s.agent) warn('no_agent', k, `「${k}」${eul(k)} 돌릴 에이전트가 없어요 — 레인의 에이전트 순서를 정해 주세요.`)
+    }
+    for (const f of [...(lane.folders || []), ...processFolders]) {
+      if (!f?.folderId || s.folders.some((x) => x.folderId === f.folderId)) continue
+      const readable = canRead(f, person)
+      s.folders.push({ folderId: f.folderId, label: f.label || '', readable })
+      const label = f.label || '이름 없는 폴더'
+      if (!readable) warn('folder_unreadable', f.folderId, `템플릿 폴더 「${label}」${eul(label)} 읽을 수 없어요 — ${person?.name ? `${person.name}님에게 ` : ''}권한이 없거나 폴더가 없어졌을 수 있어요.`)
+    }
+    const form = (Array.isArray(d.outputs) ? d.outputs : []).map((o) => (typeof o === 'string' ? o : o?.template || o?.name || '')).find(Boolean)
+    if (form) s.form = form
+    if (!s.done.length) warn('no_done', k, `「${k}」에 완료 기준이 없어요.`)
+    // the gate the engine runs as the step comes (no approval yet, no 꼭 · 선택 reading — that needs the case)
+    const f = facts.get(k) || null
+    const g = decideStep({ mode, kind, responsible: !!f?.responsible?.on, irreversible: !!f?.irreversible?.on, policy: f?.policy || null })
+    if (kind === 'agent' && !s.agent) { s.stop = 'no_agent'; s.why = '돌릴 에이전트가 없어 사람에게 가요.' }
+    else if (g.act === 'wait') { s.stop = 'ask'; s.why = whyLines(g.why, f).join(' · ') || '사람이 정할 때까지 기다려요.' }
+    else if (g.draftFirst) { s.stop = 'draft_first'; s.why = whyLines(g.why, f).join(' · ') || '보낼 것을 초안으로 먼저 보이고 기다려요.' }
+    else if (kind !== 'agent' && b && !b.userId) { s.stop = 'no_person'; s.why = b.from === 'several' ? '맡을 사람을 골라야 해요.' : '맡을 사람이 없어요.' }
+    const min = typical.get(k)
+    if (Number.isFinite(min) && min > 0) s.typicalMin = Math.round(min)
+    info.set(k, s)
+    return s
+  }
+
+  // ---- 채택 전 점검: every step a case from here can reach, and every split without a condition
+  for (const k of nodes) {
+    if (k === END) continue
+    stepInfo(k)
+    const { outs, par } = waysOut(view, k, th)
+    if (!par && outs.length > 1 && !outs.some((o) => o.cond || o.condInfo || o.required)) warn('no_condition', k, `「${k}」 뒤 갈림에 조건이 없어요 — 지난 건의 비율로만 골라요.`)
+  }
+
+  // ---- the walk
+  const steps = [], count = new Map()
+  let x = entry, via = null, ended = 'end'
+  while (x && x !== END) {
+    if (steps.length >= maxSteps) { ended = 'cap'; break }
+    count.set(x, (count.get(x) || 0) + 1)
+    const s = { ...stepInfo(x), ...(via ? { via } : {}) }
+    steps.push(s)
+    const { outs, par } = waysOut(view, x, th)
+    if (par) {
+      // two side by side: both, then the step after both (the snapshot's join)
+      for (const t of par.targets) {
+        count.set(t, (count.get(t) || 0) + 1)
+        steps.push({ ...stepInfo(t), via: { how: 'parallel', from: x }, parallel: x })
+      }
+      const next = joinNext(view, par.targets, th)
+      s.next = { to: next === END ? '끝' : next, how: 'parallel', why: `「${par.targets.join('」 · 「')}」${eul(par.targets.at(-1))} 나란히 한 뒤 이어 가요` }
+      via = { how: 'join', from: par.targets.join(' · ') }
+      if (next !== END && (count.get(next) || 0) >= MAX_REPEAT) { ended = 'loop'; warn('loop', next, `「${next}」${eul(next)} ${MAX_REPEAT}번 해서 멈췄어요.`); break }
+      x = next
+      continue
+    }
+    if (!outs.length) break
+    let pickd
+    const c = chosen.get(x)
+    if (outs.length > 1 && c && outs.some((o) => o.to === c)) pickd = { to: c, how: 'chosen', why: '이 시뮬레이션에서 고른 길이에요' }
+    else pickd = outs.length === 1 ? { to: outs[0].to, how: 'single', why: '이 흐름의 다음 단계예요' } : pickWay(outs, { amount: Number.isFinite(amt) ? amt : null, done: count, maxRepeat: MAX_REPEAT })
+    s.next = { to: pickd.to === END ? '끝' : pickd.to, how: pickd.how, why: pickd.why || '', ...(pickd.unsure ? { unsure: true } : {}) }
+    if (pickd.to === END) break
+    if ((count.get(pickd.to) || 0) >= MAX_REPEAT) { ended = 'loop'; warn('loop', pickd.to, `「${pickd.to}」${eul(pickd.to)} ${MAX_REPEAT}번 해서 멈췄어요.`); break }
+    via = { how: pickd.how, from: x }
+    x = pickd.to
+  }
+
+  const people = new Set(steps.filter((s) => s.kind !== 'agent' && s.person).map((s) => s.person.id))
+  const summary = {
+    people: people.size, agents: steps.filter((s) => s.kind !== 'person' && s.agent).length, stops: steps.filter((s) => s.stop).length,
+    minutes: steps.reduce((n, s) => n + (s.typicalMin || 0), 0), steps: steps.length, personSteps: steps.filter((s) => s.kind === 'person').length, ended,
+  }
+  return { entry, mode, steps, summary, warnings }
+}
