@@ -25,7 +25,7 @@ const __p={};let __s=0;
 const __call=(type,payload)=>new Promise((res,rej)=>{const id=++__s;__p[id]={res,rej};parent.postMessage({__panel:1,id,type,payload},'*')});
 addEventListener('message',e=>{const m=e.data||{};if(m.__reply&&__p[m.id]){m.error?__p[m.id].rej(Object.assign(new Error(m.error),{code:m.code||''})):__p[m.id].res(m.result);delete __p[m.id]}if(m.__theme)document.documentElement.dataset.theme=m.__theme});
 window.panel={data:__DATA__,save(o){this.data=o;return __call('save',o)},fetch:u=>__call('fetch',u),ask:p=>__call('ask',p),open:u=>__call('open',u),chat:t=>__call('chat',t)};
-const __sheet=__SHEET__;if(__sheet)window.panel.sheet={info:__sheet,rows:()=>__call('sheet.rows'),append:v=>__call('sheet.append',v),open:()=>__call('sheet.open'),allowWrite:()=>__call('sheet.allowWrite')};
+const __sheet=__SHEET__;if(__sheet)window.panel.sheet={info:__sheet,rows:()=>__call('sheet.rows'),append:v=>__call('sheet.append',v),open:()=>__call('sheet.open'),allowWrite:()=>__call('sheet.allowWrite'),connect:()=>__call('sheet.connect')};
 window.$=s=>document.querySelector(s);
 window.ui={
  days:ts=>ts.map(t=>new Date(typeof t==='number'&&t<1e12?t*1000:t).toLocaleDateString('en-US',{weekday:'short'})).filter((d,i,a)=>i===0||d!==a[i-1]),

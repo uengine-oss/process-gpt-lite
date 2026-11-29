@@ -73,7 +73,7 @@ async function buildServer(user, only, ctx = {}) {
       server.registerTool(t.name, { description: now(t.description), inputSchema: now(t.input) }, async (args) => {
         if (!user) return { isError: true, content: [{ type: 'text', text: 'unauthorized: call with the user JWT (Authorization: Bearer {{user_jwt}})' }] }
         console.log(`[mcp] ${t.name} user=${user.id.slice(0, 8)}`)
-        if (!connected) return { isError: true, content: [{ type: 'text', text: `${c.title} 이(가) 연결되지 않았어요. 설정 → 계정 → 연결에서 연결한 뒤 다시 시도하세요.` }] }
+        if (!connected) return { isError: true, content: [{ type: 'text', text: c.notConnected?.() || `${c.title} 이(가) 연결되지 않았어요. 설정 → 계정 → 연결에서 연결한 뒤 다시 시도하세요.` }] }
         try {
           const out = await t.run(user.id, args || {}, { ...ctx, user })
           const structured = out && typeof out === 'object' ? out[STRUCTURED] : null

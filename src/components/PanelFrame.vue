@@ -6,7 +6,7 @@ import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { useSky } from '../stores/sky.js'
 import { googleSheetUrl, openOnGoogle } from '../sheetLink.js'
-import { connectOnPhone } from '../googleConnect.js'
+import { connectAsLogin } from '../googleConnect.js'
 
 const props = defineProps({ panel: Object })
 const app = useApp()
@@ -22,10 +22,17 @@ const codeKey = computed(() => props.panel.spec?.html + props.panel.spec?.script
 const sheet = computed(() => props.panel.spec?.source?.kind === 'gsheet' ? props.panel.spec.source : null)
 const sheetHref = computed(() => googleSheetUrl(sheet.value))
 function openSheet() { menu.value = false; openOnGoogle(sheet.value) }
-// 「시트 쓰기 허용」: the Google consent screen in this browser, asking for sheet writing on top of what is granted
+// 「시트 쓰기 허용」: the Google consent screen in this browser with the signed-in account offered first, asking for sheet writing on
+// top of what is granted; back on this page afterwards (src/googleConnect.js connectAsLogin)
 async function allowWrite() {
-  if (!window.confirm('Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? 허용하면 설정 › 계정으로 돌아와요.')) return false
-  await connectOnPhone({ scopes: ['sheets'] })
+  const who = app.me?.user?.email
+  if (!window.confirm(`Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요?${who ? ` Google 화면에 로그인한 계정(${who})이 먼저 선택돼요.` : ''} 허용하면 이 화면으로 돌아와요.`)) return false
+  await connectAsLogin({ scopes: ['sheets'] })
+  return true
+}
+// 「Google 연결(로그인한 계정으로)」 · 「로그인 계정으로 다시 연결」 from the panel's refusal (no connection, an old one, another account)
+async function connectGoogle() {
+  await connectAsLogin()
   return true
 }
 
@@ -56,6 +63,7 @@ async function onMessage(e) {
     else if (m.type === 'sheet.append' && sheet.value) reply(await api(`/panels/${props.panel.id}/sheet/rows`, { method: 'POST', body: { values: m.payload || {} } }))
     else if (m.type === 'sheet.open' && sheet.value) reply(openOnGoogle(sheet.value))
     else if (m.type === 'sheet.allowWrite' && sheet.value) reply(await allowWrite())
+    else if (m.type === 'sheet.connect' && sheet.value) reply(await connectGoogle())
   } catch (err) { reply(null, err.message, err.code) }
 }
 watch(theme, (t) => frame.value?.contentWindow?.postMessage({ __theme: t }, '*'))

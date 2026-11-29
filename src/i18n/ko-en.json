@@ -3726,9 +3726,30 @@
   "작업을 시킨 사람이 작업 카드에서": "the person who asked, on the task card",
   "동작의 갈래": "Kind of action",
   "보내기 · 공유": "Sending · sharing",
-  "되돌릴 수 없는 일": "Cannot be undone"
+  "되돌릴 수 없는 일": "Cannot be undone",
+  "Gmail·캘린더·Drive·YouTube 권한으로 연결해요. Lite 로그인은 누구인지만 알려 주고 이 권한은 주지 않아서, 한 번 따로 연결해요. 서버 브라우저에서 로그인하면 NotebookLM 같은 Google 사이트도 함께 로그인돼요. 캘린더 등록이 안 되면 다시 연결해 권한을 넓혀요.": "Connects with Gmail, Calendar, Drive and YouTube access. Signing in to Lite only says who you are and grants none of this, so it is connected once on its own. Signing in in the server browser signs Google sites such as NotebookLM in too. If adding calendar events fails, connect again to widen the permissions.",
+  "로그인 계정으로 다시 연결": "Connect again with the signed-in account",
+  "Google 연결(로그인한 계정으로)": "Connect Google (signed-in account)",
+  "Google 화면에 로그인한 계정이 먼저 선택돼요. 이 브라우저가 그 계정으로 Google 에 로그인돼 있으면 비밀번호 없이 「허용」만 누르면 돼요.": "Google's screen offers the account you signed in with first. If this browser is signed in to Google with it, just press \"Allow\" — no password.",
+  "서버 브라우저에서 연결 · NotebookLM 도": "Connect in the server browser · NotebookLM too",
+  "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? 허용하면 이 화면으로 돌아와요.": "Go to the Google consent screen and allow writing to sheets? You will come back to this screen.",
+  "Google 연결을 시작하지 못했어요.": "Couldn't start connecting Google.",
+  "Google을 연결했어요.": "Google is connected.",
+  "이 브라우저에서 Google 동의 화면을 열어요. 로그인한 계정이 먼저 선택돼서, 그 계정으로 Google 에 로그인돼 있으면 「허용」만 누르면 돼요": "Opens Google's consent screen in this browser. The account you signed in with is offered first: if you are signed in to Google with it, just press \"Allow\""
  },
  "patterns": [
+  [
+   "Google 화면에 로그인한 계정({0})이 먼저 선택돼요. 이 브라우저가 그 계정으로 Google 에 로그인돼 있으면 비밀번호 없이 「허용」만 누르면 돼요.",
+   "Google's screen offers the account you signed in with ({0}) first. If this browser is signed in to Google with it, just press \"Allow\" — no password."
+  ],
+  [
+   "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? Google 화면에 로그인한 계정({0})이 먼저 선택돼요. 허용하면 이 화면으로 돌아와요.",
+   "Go to the Google consent screen and allow writing to sheets? Google's screen offers the account you signed in with ({0}) first. You will come back to this screen."
+  ],
+  [
+   "연결된 Google 계정 · {0}",
+   "Connected Google account · {0}"
+  ],
   [
    "{0}단계 · 했음",
    "Step {0} · done"

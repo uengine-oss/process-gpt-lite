@@ -41,10 +41,13 @@ function say(text, err, action) {
   note.textContent = '';
   if (!text) return;
   note.appendChild(el('span', err ? 'sp-err' : 'p-muted', text));
-  if (action) { const b = el('button', 'sp-mini', action.label); b.type = 'button'; b.dataset.test = 'sheet-allow-write'; b.onclick = action.run; note.appendChild(b) }
+  if (action) { const b = el('button', 'sp-mini', action.label); b.type = 'button'; b.dataset.test = action.test || 'sheet-allow-write'; b.onclick = action.run; note.appendChild(b) }
 }
+// (connecting Google is the fix: one tap with the signed-in account — panel.sheet.connect, src/googleConnect.js connectAsLogin)
+const CONNECT = { google_not_connected: 1, google_expired: 1, sheet_read_scope: 1, sheet_other_account: 1 };
 function fail(e) {
   if (e && e.code === 'sheet_write_scope') return say(e.message, true, { label: T.allow, run: () => panel.sheet.allowWrite() });
+  if (e && CONNECT[e.code] && panel.sheet.connect) return say(e.message, true, { label: e.code === 'sheet_other_account' ? T.reconnect : T.connect, run: () => panel.sheet.connect(), test: 'sheet-connect' });
   say((e && e.message) || T.failed, true);
 }
 function render(d) {
@@ -136,6 +139,7 @@ export function sheetPanelCode() {
     total: L('전체', 'Total'), blank: L('(비어 있음)', '(blank)'), empty: L('아직 행이 없어요.', 'No rows yet.'), untitled: L('(제목 없음)', '(untitled)'),
     submit: L('시트에 추가', 'Add to the sheet'), added: L('시트에 추가했어요 ({n}행).', 'Added to the sheet (row {n}).'),
     allow: L('시트 쓰기 허용', 'Allow sheet writing'), failed: L('시트를 읽지 못했어요.', "Couldn't read the sheet."),
+    connect: L('Google 연결(로그인한 계정으로)', 'Connect Google (signed-in account)'), reconnect: L('로그인 계정으로 다시 연결', 'Connect again with the signed-in account'),
     required: L('{f}을(를) 적어 주세요.', 'Please fill in {f}.'),
     add: L('＋ 새 행 적기', '+ New row'), back: L('목록 보기', 'Back to the list'), open: L('Google 시트에서 열기', 'Open in Google Sheets'),
     changed: L('시트의 머리글이 바뀌었어요. 패널을 다시 만들어 주세요.', 'The sheet\'s headers changed. Make the panel again.'),

@@ -23,9 +23,9 @@ export function panelAppRoutes(auth) {
   r.post('/panel-apps', auth, h(async (req) => {
     // a Google Sheets link: a panel bound to that sheet on Google, not a data app with a copy in a Lite folder (spec sheet-panels)
     const ref = sheetRefIn(req.body.description)
-    if (ref) { const made = await createSheetPanel({ userId: req.user.id, description: req.body.description, ref }); return { kind: 'gsheet', panel: made.panel, canWrite: made.grant.write } }
+    if (ref) { const made = await createSheetPanel({ userId: req.user.id, description: req.body.description, ref, loginEmail: req.user.email }); return { kind: 'gsheet', panel: made.panel, canWrite: made.grant.write } }
     const d = await P.design(req.body.description)
-    if (d.kind === 'live') return { kind: 'live', panel: await generatePanel({ userId: req.user.id, description: req.body.description }) }
+    if (d.kind === 'live') return { kind: 'live', panel: await generatePanel({ userId: req.user.id, description: req.body.description, loginEmail: req.user.email }) }
     return { kind: 'data', app: await P.createApp(me(req), { description: req.body.description, def: d.def, rows: d.rows, folderHint: req.body.folder || '' }) }
   }))
   r.get('/panel-apps/:id/rows', auth, h((req) => P.rows(me(req), req.params.id)))

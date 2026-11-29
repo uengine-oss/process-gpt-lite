@@ -125,6 +125,8 @@ import { saveAttachment, pageFiles } from './lib/attachments.js'
 import { openStream } from './lib/sse.js'
 import { resolveLang, withLang, rememberLang, saveLang, L, isEn, asUser } from './lib/lang.js'
 import * as gconnect from './lib/googleConnect.js'
+import { hintFor, backPath, backUrl, otherAccount } from './lib/googleAccount.js'
+import { googleAccountRoutes } from './routes/googleAccount.js'
 import * as googleClient from './lib/googleClient.js'
 import { tenantMiddleware, withTenant, multiTenant, tenantOfAuthUser, forEachTenant } from './lib/tenant.js'
 import { withUsage, featureOf } from './lib/usage.js'
@@ -287,10 +289,12 @@ app.get('/api/auth/google/start', async (req, res) => {
 })
 
 // Connect Google for the signed-in person: mode 'browser' (default) in their server browser, 'phone' in this
-// browser (→ {url} of the consent screen, the state cookie set on this response)
+// browser (→ {url} of the consent screen, the state cookie set on this response), 'here' — 「Google 연결(로그인한 계정으로)」, the
+// default from the page itself: this browser too, the signed-in address offered first on Google's screen (lib/googleAccount.js
+// hintFor), back to the page it came from (back: its path)
 app.post('/api/auth/google/connect', auth, async (req, res) => {
   try {
-    const mode = req.body?.mode === 'phone' ? 'phone' : 'browser'
+    const mode = ['phone', 'here'].includes(req.body?.mode) ? req.body.mode : 'browser'
     const base = baseOf(req)
     if (!base) return res.status(400).json({ error: L('이 주소에서는 Google 연결을 시작할 수 없어요.', "A Google connection can't be started from this address.") })
     const client = await googleClient.clientFor()
@@ -299,13 +303,17 @@ app.post('/api/auth/google/connect', auth, async (req, res) => {
       const busy = browser.browserBusy(req.user.id)
       if (busy) return res.status(409).json({ error: L(`서버 브라우저가 지금 다른 작업('${busy}')을 하고 있어요. 그 작업이 끝나거나 멈춘 뒤 다시 연결하거나, 「휴대폰에서 연결」로 연결해 주세요.`, `The server browser is busy with another task ('${busy}'). Connect again when it is done or stopped, or use "Connect on phone".`), busy: true })
     }
-    // (scopes: ['sheets'] — 「시트 쓰기 허용」 on a panel bound to a Google sheet asks for sheet writing as well, offering the Google account
-    // already connected — the one the sheet was read with — rather than the Lite address)
+    // (scopes: ['sheets'] — 「시트 쓰기 허용」 on a panel bound to a Google sheet asks for sheet writing as well. Its button starts it as
+    // 'here', offering the signed-in address like every 'here' consent; 'phone' with scopes offers the Google account already connected
+    // — the one the sheet was read with — as before)
     const extra = mail.extraScopes(req.body?.scopes)
-    const { state, verifier } = gconnect.newState({ mode, userId: req.user.id, tenant: config.tenantId, base, lang: req.lang, extra })
-    const hint = extra.length ? await consentHint(req.user.id, req.user.email) : req.user.email
+    // (loginEmail: the signed-in address, kept with the state in this server's memory only, to tell after the consent whether the
+    // connected Google account is another one — never logged, never stored)
+    const { state, verifier } = gconnect.newState({ mode, userId: req.user.id, tenant: config.tenantId, base, lang: req.lang, extra, loginEmail: req.user.email,
+      ...(mode === 'here' ? { back: backPath(req.body?.back) } : {}) })
+    const hint = hintFor({ mode, loginEmail: req.user.email, connected: extra.length && mode !== 'here' ? await consentHint(req.user.id) : '', extra })
     const url = mail.googleAuthUrl(state, { client, redirectUri: gconnect.redirectUriOf(base), connectMail: true, verifier, hint, extra })
-    if (mode === 'phone') {
+    if (mode === 'phone' || mode === 'here') {
       stateCookie(res, base, state, mode)
       return res.json({ url })
     }
@@ -347,7 +355,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
         browser.googleConnected(st.userId, { ok: false, error: message }, st.taskId)
         return res.redirect(gconnect.doneUrlOf(st.base, { error: message, lang: st.lang }))
       }
-      return res.redirect(`${st.base}/settings/accounts?google_error=${encodeURIComponent(message)}`)
+      return res.redirect(backUrl(st, { error: message }))
     }
     try {
       if (refused) throw new Error(refused)
@@ -366,7 +374,9 @@ app.get('/api/auth/google/callback', async (req, res) => {
       // sheet writing needs that (not Gmail), and never replaces the connection with another account's or one without the mail it had
       // (lib/sheetPanels/gsheet.js saveGoogleConsent: the old connection stays, the reason goes back to the page)
       const userId = st.userId
-      const consent = await saveGoogleConsent({ userId, tok, me, client, tenant: st.tenant, extra: st.extra })
+      const consent = await saveGoogleConsent({ userId, tok, me, client, tenant: st.tenant, extra: st.extra, loginEmail: st.loginEmail })
+      // kept either way; Settings · the page it comes back to say so (GET /api/auth/google/status), the server browser's card too
+      const other = otherAccount(me.email, st.loginEmail)
       ensureHubBinding(userId, st.tenant).catch(() => {})
       // (the mailbox only when Gmail reading is granted: allowing sheet writing without it leaves the mail as it was)
       if (consent.mail) {
@@ -376,12 +386,13 @@ app.get('/api/auth/google/callback', async (req, res) => {
         setTimeout(() => asUser(userId, () => mail.pollUser(userId, { announce: true })).catch((e) => console.warn('[mail]', e.message)), 6000)
       }
       // done on the phone, too, ends a server-browser connection still waiting: the mail is connected
-      browser.googleConnected(userId, { ok: true, email: me.email, via: st.mode }, st.mode === 'browser' ? st.taskId : null)
+      browser.googleConnected(userId, { ok: true, email: me.email, via: st.mode, other }, st.mode === 'browser' ? st.taskId : null)
       if (st.mode === 'browser') return res.redirect(gconnect.doneUrlOf(st.base, { lang: st.lang }))
-      res.redirect(`${st.base}/settings/accounts?google=connected`)
+      res.redirect(backUrl(st))
     } catch (e) {
-      console.warn('[google connect]', st.mode, e.message)
-      fail(e.message)
+      // (the code, not the words: a consent's refusal names Google accounts — no address in a log; a URL gets the words without one)
+      console.warn('[google connect]', st.mode, e.code || e.message)
+      fail(st.mode === 'browser' ? e.message : e.plain || e.message)
     }
   })
 })
@@ -625,6 +636,8 @@ app.use('/api', filingRoutes(auth))
 app.use('/api', panelAppRoutes(auth))
 // a Home panel bound to a Google sheet: its rows and a new row, with the owner's own Google connection (routes/sheetPanels.js)
 app.use('/api', sheetPanelRoutes(auth))
+// the Google connection and the signed-in account (GET /api/auth/google/status — lib/googleAccount.js)
+app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
 app.use('/api', contextRoutes(auth))
@@ -1123,7 +1136,7 @@ app.post('/api/workroom/:kind/:id/steer', auth, async (req, res) => {
 app.get('/api/panels', auth, async (req, res) => res.json(await q('select * from pro_panels where user_id=$1 order by sort, updated_at', [req.user.id])))
 app.post('/api/panels', auth, async (req, res) => {
   // (a sheet that cannot be read says what is missing — {error, code}, 4xx — and no panel is made: lib/sheetPanels)
-  try { res.json(await generatePanel({ userId: req.user.id, description: req.body.description })) } catch (e) { res.status(e.status && e.status !== 401 ? e.status : 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) }
+  try { res.json(await generatePanel({ userId: req.user.id, description: req.body.description, loginEmail: req.user.email })) } catch (e) { res.status(e.status && e.status !== 401 ? e.status : 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) }
 })
 app.post('/api/panels/:id/revise', auth, async (req, res) =>
   res.json(await revisePanel({ userId: req.user.id, id: req.params.id, instruction: req.body.instruction })))

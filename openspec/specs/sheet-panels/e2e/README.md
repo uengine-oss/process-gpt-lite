@@ -29,3 +29,6 @@ cd e2e && RT_REPORT=feature npx playwright test --project=feature tests/feature/
 | 쓰기 동의가 다른 계정 · Gmail 을 뺀 채 돌아온다 · 적는 순간 오고 있던 읽기 | 통합 「「시트 쓰기 허용」 동의: 다른 계정 …」 · 「읽는 도중에 행을 적으면 …」 |
 | 수정하는 모델과 채팅 기록에 시트의 글이 전달되지 않음 · 시트 패널의 CSP · 쓰기 동의 시 계정 제안과 Gmail 처리 | 단위 「「패널 수정하기」의 모델과 …」 · 「「시트 쓰기 허용」 동의 …」 · 「패널 코드 …」, 통합 「「시트 쓰기 허용」은 연결된 …」 |
 | 머리글이 바뀌면 쓰지 않는다 | 통합 「머리글이 바뀌면 …」 |
+| 연결된 계정이 로그인 계정과 다르다(404 · 403 → `sheet_other_account`, 이미 만든 패널의 읽기도, 같은 계정이면 그대로) | `googleAccount.test.js` GS-04 · GS-06(패널 단추), `googleConnectSso.integration.test.js` GS-I-01 · GS-I-02 |
+| Sheets API 가 꺼져 있다(회사 관리자의 Google Cloud 설정 · 다시 연결 단추 없음) | `googleAccount.test.js` GS-04 · GS-06, `googleConnectSso.integration.test.js` GS-I-03(가짜 Sheets 의 `apiOff`) |
+| 「시트 쓰기 허용」은 로그인 계정을 먼저 · 로그인 계정이면 연결이 그 계정으로 | `googleAccount.test.js` GS-01, `googleConnectSso.integration.test.js` GS-I-04 |

@@ -7,6 +7,8 @@ cd server && node --test test/google-connect.test.js test/google.test.js
 cd server && node test/google-connect.e2e.mjs            # 설치형(+ 휴대폰 390 화면)
 cd server && node test/google-connect-gateway.e2e.mjs    # 운영처럼: PRO_TENANT_FROM_HEADER=1, /lite 를 떼고 X-Tenant-Id 를 붙이는 가짜 게이트웨이
 cd server && node --test test/driveSearch.test.js         # Drive 찾기 · 읽기: fetch 를 가짜로 바꾸고 보낸 주소를 본다(Google · DB 없음)
+cd server && node --test test/googleAccount.test.js       # 로그인한 계정으로 한 번에: login_hint · 계정 비교 · 돌아올 곳 · 거절 문장 · 패널 단추(DB 없음) GS-01~06
+cd server && node --test --test-concurrency=1 test/googleConnectSso.integration.test.js   # 같은 흐름을 실제 DB · 보관함 · 라우트 · 가짜 Google 로 GS-I-01~06
 ```
 
 e2e 는 끝에서 `process.exit` 를 하므로 성패는 출력의 ✔/✖ 줄로 본다.
@@ -40,5 +42,10 @@ e2e 는 끝에서 `process.exit` 를 하므로 성패는 출력의 ✔/✖ 줄�
 | (PR #133 검토 4) 내려받기는 복사 없이 모으고, 60초 안에 끝나지 않으면 멈추고 알린다 | `driveSearch.test.js` DS-12 · DS-06 · DS-07 |
 | (PR #133 검토 5) 큰따옴표를 지우고, 글자 · 숫자가 없는 토막은 낱말로 치지 않는다 | `driveSearch.test.js` DS-13 |
 | (PR #133 검토 6) 글이 안 나온 PDF 는 스캔본이거나 PDF 글 꺼내기 도구(pdftotext)가 없을 수 있다고 알린다 | `driveSearch.test.js` DS-14 |
+| 로그인한 계정으로 연결(`login_hint` = 로그인 주소, `drive.readonly` 있고 `spreadsheets` 없음, 같은 계정이면 경고 없음, 시작한 화면으로) | `googleAccount.test.js` GS-01 · GS-03, `googleConnectSso.integration.test.js` GS-I-01 |
+| 다른 계정을 고른다(연결은 남기고 두 주소 · 다시 연결하면 사라짐) | `googleAccount.test.js` GS-02, `googleConnectSso.integration.test.js` GS-I-02 |
+| 시트 쓰기만 더한다(로그인 주소 먼저 · 로그인 계정이면 바뀜 · 셋째 계정이면 그대로, URL 에 이메일 없음) | `googleAccount.test.js` GS-01, `googleConnectSso.integration.test.js` GS-I-04 |
+| Drive 의 파일이 보이지 않는다 · Drive API 가 꺼져 있다 · 연결 없이 Google 도구를 부른다 | `googleAccount.test.js` GS-05, `googleConnectSso.integration.test.js` GS-I-05 |
+| 주소는 기록하지 않는다 | `googleConnectSso.integration.test.js` GS-I-06 · GS-I-02 · GS-I-04(URL) |
 
 결과(`results/`): 단위 8/8, Drive 찾기 · 읽기 14/14(`drive-search.txt`, PR #133 검토 반영 포함, 실제 Google 에는 묻지 않음), 설치형 e2e 10/10, 게이트웨이 e2e 3/3. 시험에서는 실제 Google 에 로그인하지 않았다. 운영(11-22) 첫 시도에서 Google 이 서버 브라우저에 400 오류 화면을 냈고, 배포 뒤 다시 열자 비밀번호 화면까지 정상으로 열렸다(원인 미확인) — 결정 D-1122-02.

@@ -13,7 +13,9 @@
 //     to their Lite account (nor theirs to yours).
 //   - how (mode): 'browser' — in the person's server browser (lib/browser.js connectGoogle), so one
 //     sign-in also signs that browser in to Google (NotebookLM and other Google sites); 'phone' — in the
-//     person's own browser, mail only; 'login' — the installed sign-in.
+//     person's own browser, mail only; 'here' — 「Google 연결(로그인한 계정으로)」, the default from the page itself: this browser
+//     too, with the signed-in address offered first on Google's screen and back to the page it came from (lib/googleAccount.js);
+//     'login' — the installed sign-in.
 import crypto from 'node:crypto'
 import { config } from '../config.js'
 import { companyAddress } from './workroom.js'
@@ -21,7 +23,7 @@ import { urlOf } from './tenant.js'
 import { L } from './lang.js'
 
 export const STATE_COOKIE = 'pgpt-oauth-state'
-export const STATE_MS = { login: 10 * 60 * 1000, phone: 10 * 60 * 1000, browser: 15 * 60 * 1000 }
+export const STATE_MS = { login: 10 * 60 * 1000, phone: 10 * 60 * 1000, here: 10 * 60 * 1000, browser: 15 * 60 * 1000 }
 
 // the path the app is served under in the browser ('' at a domain root, '/lite' behind the gateway)
 export function publicPath() {
@@ -55,7 +57,8 @@ export const doneUrlOf = (base, { error, lang } = {}) => {
 export const signInValue = (v) => (typeof v === 'string' && /^[0-9a-f]{32,128}$/.test(v) ? v : '')
 export const loginDoneUrlOf = (base, login, n = '') => `${base}/auth/done${signInValue(n) ? `?n=${n}` : ''}#${encodeURIComponent(JSON.stringify(login))}`
 
-const states = new Map() // state -> { at, ms, mode, userId, tenant, verifier, base, redirectUri, lang, taskId, signIn }
+// (loginEmail: the signed-in address, compared with the Google account that comes back — in memory only, for STATE_MS at most)
+const states = new Map() // state -> { at, ms, mode, userId, tenant, verifier, base, redirectUri, lang, taskId, signIn, extra, loginEmail, back }
 function sweep() {
   for (const [k, v] of states) if (Date.now() - v.at > v.ms) states.delete(k)
 }

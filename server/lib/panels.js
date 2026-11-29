@@ -45,11 +45,12 @@ const system = () => (isEn()
     .replace("const list=[{s:'^KS11',n:'코스피'},{s:'TSLA',n:'테슬라'}]", "const list=[{s:'^KS11',n:'KOSPI'},{s:'TSLA',n:'Tesla'}]")
   : SYSTEM)
 
-export async function generatePanel({ userId, description }) {
+// loginEmail: the signed-in address (a sheet's refusal then says when the connected Google account is another one)
+export async function generatePanel({ userId, description, loginEmail = '' }) {
   // a Google Sheets link: a panel bound to that sheet, read with the person's own Google connection (lib/sheetPanels) —
   // never a panel made up without it
   const ref = sheetRefIn(description)
-  if (ref) return (await createSheetPanel({ userId, description, ref })).panel
+  if (ref) return (await createSheetPanel({ userId, description, ref, loginEmail })).panel
   const spec = await chatJson(system(), description)
   const [p] = await q(
     `insert into pro_panels(user_id,title,icon,spec,data) values ($1,$2,$3,$4,$5) returning *`,

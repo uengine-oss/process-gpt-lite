@@ -86,9 +86,11 @@ export const _cache = { clear: () => { cache.clear(); loading.clear(); windows.c
 // ---------- making a panel ----------
 // Reads the sheet (tabs, header, a sample) with the person's connection, has the model place the columns, and keeps the
 // panel. A sheet that cannot be read is a SheetError (what is missing and how to fix it): no panel is made then.
-export async function readForDesign(userId, ref, { tabTitle } = {}) {
-  const { token, grant } = await G.tokenFor(userId, 'read')
-  const ctx = { email: grant.email }
+// loginEmail (here and below): the signed-in address of the request — a refusal says when the connected Google account is another one
+const ctxOf = (grant) => ({ email: grant.email, loginEmail: grant.loginEmail, other: grant.other })
+export async function readForDesign(userId, ref, { tabTitle, loginEmail = '' } = {}) {
+  const { token, grant } = await G.tokenFor(userId, 'read', { loginEmail })
+  const ctx = ctxOf(grant)
   const meta = await slot(() => G.readMeta(token, ref.spreadsheetId, ctx))
   const tab = (tabTitle && meta.tabs.find((t) => t.title === tabTitle)) || G.pickTab(meta.tabs, ref.gid)
   if (!tab) throw G.sheetFail('sheet_not_found')
@@ -99,12 +101,12 @@ export async function readForDesign(userId, ref, { tabTitle } = {}) {
   return { grant, sheetTitle: meta.title, tabs: meta.tabs, tab, columns, values }
 }
 
-export async function createSheetPanel({ userId, description, ref }) {
-  let read = await readForDesign(userId, ref)
+export async function createSheetPanel({ userId, description, ref, loginEmail = '' }) {
+  let read = await readForDesign(userId, ref, { loginEmail })
   let out = await designSheetPanel(designInput({ description, ...read }))
   // the request named another tab (one of this sheet's): read that one and place its columns instead — once
   if (out?.tab && out.tab !== read.tab.title && read.tabs.some((t) => t.title === out.tab)) {
-    read = await readForDesign(userId, ref, { tabTitle: out.tab })
+    read = await readForDesign(userId, ref, { tabTitle: out.tab, loginEmail })
     out = await designSheetPanel(designInput({ description, ...read }))
   }
   const binding = normalizeBinding({ spreadsheetId: ref.spreadsheetId, sheetTitle: read.sheetTitle, tab: read.tab, columns: read.columns }, out || {})
@@ -113,7 +115,7 @@ export async function createSheetPanel({ userId, description, ref }) {
   const [p] = await q('insert into pro_panels(user_id,title,icon,spec,data) values ($1,$2,$3,$4,$5) returning *',
     [userId, title, icon, { ...code, description: String(description || '').slice(0, 4000), source }, {}])
   emit(userId, 'panel', p)
-  return { panel: p, binding: source, grant: { email: read.grant.email, write: read.grant.write } }
+  return { panel: p, binding: source, grant: { email: read.grant.email, write: read.grant.write, other: read.grant.other } }
 }
 
 // ---------- at run time ----------
@@ -130,10 +132,10 @@ async function boundPanel(userId, id) {
 const sameHeader = (a, b) => a.length === b.length && a.every((h, i) => h === b[i])
 const rowFilled = (r, boxes) => r.some((v, i) => v && (!boxes.has(i) || /^true$/i.test(v)))
 
-async function readRows(userId, b) {
+async function readRows(userId, b, loginEmail = '') {
   if (!take(`read:${config.tenantId}:${userId}`, SHEET_CAPS.readsPerMinute)) throw G.sheetFail('sheet_busy')
-  const { token, grant } = await G.tokenFor(userId, 'read')
-  const ctx = { email: grant.email }
+  const { token, grant } = await G.tokenFor(userId, 'read', { loginEmail })
+  const ctx = ctxOf(grant)
   const values = await slot(() => G.readValues(token, b.spreadsheetId, b.tab, b.width, ctx))
   const header = (values[0] || []).map(G.headerOf)
   const changed = !sameHeader(header, b.header)
@@ -162,26 +164,26 @@ async function readRows(userId, b) {
 }
 
 // GET: the panel's rows (newest first), counts by its status column — kept 30 s per person and tab on this server
-export async function rows(userId, id) {
+export async function rows(userId, id, { loginEmail = '' } = {}) {
   const { panel, b } = await boundPanel(userId, id)
   const k = keyOf(userId, panel.id, b)
   const hit = cache.get(k)
   if (hit && Date.now() - hit.at < SHEET_CAPS.cacheMs) return { ...hit.value, cached: true }
   if (!loading.has(k)) {
     const tab = tabOf(userId, b), gen = genOf(tab)
-    const p = readRows(userId, b).then((value) => { if (genOf(tab) === gen) keep(k, value); return value }).finally(() => { if (loading.get(k) === p) loading.delete(k) })
+    const p = readRows(userId, b, loginEmail).then((value) => { if (genOf(tab) === gen) keep(k, value); return value }).finally(() => { if (loading.get(k) === p) loading.delete(k) })
     loading.set(k, p)
   }
   return loading.get(k)
 }
 
 // POST: one new row in the bound sheet and tab — only its input columns, checked against the header as it is now
-export async function append(userId, id, values) {
+export async function append(userId, id, values, { loginEmail = '' } = {}) {
   const { b } = await boundPanel(userId, id)
   const row = buildRow(b, values)
   if (!take(`append:${config.tenantId}:${userId}`, SHEET_CAPS.appendsPerMinute)) throw G.sheetFail('sheet_busy')
-  const { token, grant } = await G.tokenFor(userId, 'write')
-  const ctx = { email: grant.email }
+  const { token, grant } = await G.tokenFor(userId, 'write', { loginEmail })
+  const ctx = ctxOf(grant)
   // (the columns may have moved since the panel was made: then nothing is written)
   const head = await slot(() => G.readHeader(token, b.spreadsheetId, b.tab, b.width, ctx))
   if (!sameHeader(head, b.header)) throw G.sheetFail('sheet_header_changed')

@@ -3366,7 +3366,7 @@ export function browserBusy(userId) {
 export function googleConnected(userId, result, taskId = null) {
   const c = connects.get(userId)
   if (!c || (taskId && c.taskId !== taskId)) return false
-  c.settle(result.ok ? { state: 'connected', email: result.email, via: result.via } : { state: 'error', error: result.error })
+  c.settle(result.ok ? { state: 'connected', email: result.email, via: result.via, other: !!result.other } : { state: 'error', error: result.error })
   return true
 }
 
@@ -3477,10 +3477,13 @@ async function runConnect(s, task, { url, cookie, ours }) {
   }
   const o = task.cancelled && !outcome ? { state: 'cancelled' } : outcome || { state: 'cancelled' }
   const end = {
+    // (other: the Google account is not the signed-in one — said without the signed-in address, which the card does not keep;
+    // Settings › Accounts shows both: lib/googleAccount.js)
     connected: () => ({ state: 'done', need: null, reason: '', steps: task.steps.map((t) => ({ text: t, done: true })),
-      summary: o.via === 'phone'
+      summary: (o.via === 'phone' || o.via === 'here'
         ? L(`휴대폰에서 Google을 연결했어요(${o.email}). 메일은 연결됐지만 이 서버 브라우저는 아직 Google에 로그인되지 않았어요.`, `Google was connected on the phone (${o.email}). The mail is connected; this server browser is not signed in to Google yet.`)
-        : L(`Google에 연결했어요(${o.email}). 메일을 읽기 시작하고, 이 브라우저도 Google에 로그인돼 있어서 NotebookLM 같은 Google 사이트를 바로 쓸 수 있어요.`, `Google is connected (${o.email}). I'm starting on your mail, and this browser is signed in to Google too, so Google sites such as NotebookLM work right away.`) }),
+        : L(`Google에 연결했어요(${o.email}). 메일을 읽기 시작하고, 이 브라우저도 Google에 로그인돼 있어서 NotebookLM 같은 Google 사이트를 바로 쓸 수 있어요.`, `Google is connected (${o.email}). I'm starting on your mail, and this browser is signed in to Google too, so Google sites such as NotebookLM work right away.`))
+        + (o.other ? ` ${L('연결된 Google 계정이 Lite 로그인 계정과 달라요 — 시트 · 파일이 로그인 계정 것이면 설정 › 계정에서 「로그인 계정으로 다시 연결」을 눌러 주세요.', 'The connected Google account is not the one you signed in to Lite with. If the sheet or file belongs to the signed-in account, press "Connect again with the signed-in account" in Settings › Accounts.')}` : '') }),
     blocked: () => {
       const reason = `${L('Google이 이 서버 브라우저에서 하는 로그인을 받아 주지 않았어요.', "Google won't accept a sign-in from this server's browser.")} ${PHONE_NEXT()}`
       return { state: 'failed', need: 'blocked', reason, summary: reason }

@@ -77,5 +77,5 @@ Sheet runtime (keep using it):
 - Never write the sheet's words into html or script: show them at run time only.
 - await panel.sheet.rows() -> {rows:[{row, cells:{A:"…"}, links:{M:"https://…"}}] newest first (at most ${SHEET_LIMITS.recent}), total, counts:[{value, n}] of the status column, truncated, changed}
 - await panel.sheet.append({A:"…", D:true}) -> {row}: only role "input" columns, by col letter; anything else is refused with error.message
-- panel.sheet.open(): opens the sheet itself on Google. panel.sheet.allowWrite(): asks the person to allow sheet writing (when an error has code "sheet_write_scope").
+- panel.sheet.open(): opens the sheet itself on Google. panel.sheet.allowWrite(): asks the person to allow sheet writing (when an error has code "sheet_write_scope"). panel.sheet.connect(): connects Google with the signed-in account (when an error has code "google_not_connected", "google_expired", "sheet_read_scope" or "sheet_other_account").
 - Show sheet values with textContent, not innerHTML.`
