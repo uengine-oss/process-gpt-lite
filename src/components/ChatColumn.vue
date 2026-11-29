@@ -1,5 +1,4 @@
 <script setup>
-import { pinnedTaskId } from '../pinnedTask.js'
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { safeMarkdown } from '../safeMarkdown.js'
 import { hidePaths } from '../paths.js'
@@ -16,6 +15,7 @@ import FileGroupCard from './FileGroupCard.vue'
 import { fileRuns } from '../fileGroups.js'
 import { useApp } from '../stores/app.js'
 import { dur, elapsed } from '../turnView.js'
+import { pinnedTaskId } from '../pinnedTask.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
 // MainView, src/artifactScope.js pileRoom), or nothing

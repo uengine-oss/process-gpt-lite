@@ -9,3 +9,12 @@ export function pinnedTaskId(list) {
   }
   return null
 }
+
+// The task the browser dock (BrowserDock.vue) shows: the newest one waiting for the person if any — with tasks side by side, a newer running
+// one must not hide an older one that needs them (the orange ring) — else the newest running one. → the message, or undefined
+export function dockTask(list) {
+  const tasks = (list || []).filter((m) => m?.kind === 'task')
+  for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i].content?.state === 'needs_input') return tasks[i]
+  for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i].content?.state === 'running') return tasks[i]
+  return undefined
+}

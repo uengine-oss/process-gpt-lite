@@ -538,7 +538,7 @@ onMounted(async () => {
 .reviewed.warn { background: rgba(240, 160, 40, .22); color: #ffc46b; }
 .row { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; animation: blur-in .5s var(--spring) both; }
 .row.r-user { align-items: flex-end; }
-/* a running browser task stays in view while the conversation scrolls under it */
+/* the newest running browser task stays in view while the conversation scrolls under it (ChatColumn: pin — src/pinnedTask.js) */
 .row.pinned { position: sticky; top: 0; z-index: 4; }
 .row.k-task { align-self: stretch; }
 .ts { position: absolute; right: calc(100% + 24px); top: 50%; translate: 0 -50%; white-space: nowrap; font-size: 14px; color: var(--text-secondary); opacity: 0; transition: opacity .2s; pointer-events: none; text-align: right; }
