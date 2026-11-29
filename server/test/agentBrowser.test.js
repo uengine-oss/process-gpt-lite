@@ -1162,3 +1162,22 @@ test('로그인 화면이나 계정 고르기를 여는 것은 보기다 · 동�
   assert.ok(Date.now() - t0 < 2000)
   assert.equal(BR.effectDecision(late, { attended: true, onSite: true }), 'approve')
 })
+
+// 2026-11-29 영상 데모: 결제 단추는 결제 카드(purchaseGate)를 승인한 뒤 동작 판정이 「결제」로 읽어 카드를 한 번 더 띄울 수 있었다 — 결제 하나에 카드 하나
+test('결제 카드를 막 승인한 누름은 동작 판정이 결제로 읽어도 다시 묻지 않는다 — 다른 갈래로 읽으면 묻고, 막아 둔 결제는 하지 않는다', async () => {
+  const BR = await import('../lib/browser.js')
+  const task = () => ({ id: 't', byAgent: true, unattended: false, said: ['쇼핑몰에서 이 상품 사 줘'], sites: ['shop.example'], stats: {}, notes: [], lastSnap: { title: '주문', text: '89,000원 결제하기' } })
+  const cards = []
+  const approve = async (x) => { cards.push(x); return 'approved: do it now' }
+  const at = { kind: 'press', control: '89,000원 결제하기', host: 'shop.example', url: 'https://shop.example/checkout' }
+  assert.equal(await BR.effectGate(null, task(), { ...at, paid: true }, { ask: async () => ({ probabilities: { payment: 0.9 } }), approve, policy: {} }), null)
+  assert.equal(cards.length, 0, '결제 카드 하나로 끝')
+  assert.equal(await BR.effectGate(null, task(), { ...at, paid: false }, { ask: async () => ({ probabilities: { payment: 0.9 } }), approve, policy: {} }), null)
+  assert.equal(cards.length, 1, '결제 카드 없이 온 누름은 묻는다')
+  await BR.effectGate(null, task(), { ...at, paid: true }, { ask: async () => ({ probabilities: { send: 0.9 } }), approve, policy: {} })
+  assert.equal(cards.length, 2, '결제가 아니라 보내기로 읽으면 따로 묻는다')
+  assert.match(await BR.effectGate(null, task(), { ...at, paid: true }, { ask: async () => ({ probabilities: { payment: 0.9 } }), approve, policy: { payment: 'deny' } }), /^not done: the company's policy/)
+  // a reading leaning to payment but also to sending: its card all the same
+  await BR.effectGate(null, task(), { ...at, paid: true }, { ask: async () => ({ probabilities: { payment: 0.55, send: 0.4 } }), approve, policy: {} })
+  assert.equal(cards.length, 3, '보내기 쪽 무게가 있으면 다시 묻는다')
+})
