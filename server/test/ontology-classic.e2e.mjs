@@ -33,9 +33,9 @@ const tenants = [TENANT, OTHER]
 after(async () => {
   for (const c of closers) c()
   for (const t of tenants) {
-    for (const table of ['pro_def_links', 'pro_onto_jobs', 'pro_corrections', 'pro_policy_decisions', 'pro_profile']) {
+    for (const table of ['pro_def_links', 'pro_onto_jobs', 'pro_corrections', 'pro_policy_decisions', 'pro_lane_agents', 'pro_profile']) {
       if (table === 'pro_profile') await q('delete from pro_profile where user_id = any($1::uuid[])', [users.filter((u) => u.tenant === t).map((u) => u.id)]).catch(() => {})
-      else await q(`delete from ${table} where tenant_id=$1`, [t]).catch((e) => console.warn('cleanup', table, e.message))
+      else await q(`delete from ${table} where tenant_id=$1`, [t]).catch((e) => { if (e.code !== '42P01') console.warn('cleanup', table, e.message) })
     }
     await q('delete from tenants where id=$1', [t]).catch((e) => console.warn('cleanup tenants', e.message)) // proc_def · users go with it (on delete cascade)
   }
@@ -141,7 +141,15 @@ test('CI-01 두 번 적용해도 프로세스 하나 · 기록 하나 · 연결 
   assert.deepEqual([link.proc_key, link.state, Object.keys(link.activity_map).length], [key, 'linked', 6])
   assert.ok(link.lossy.length > 0)
   const c1 = await counts(), snap1 = G.snapshot(TENANT), w1 = G.writes(TENANT)
-  assert.deepEqual([c1.corrections - c0.corrections, c1.links - c0.links, c1.ledger - c0.ledger], [1, 1, 1])
+  // the agent role's lane draft goes through track A's lanes.js setLane when it is there (one more ledger line); without it, only in the preview
+  const lanes = j1.detail.results[0].lanes
+  assert.deepEqual(p.lanes, [{ role: 'AI 리서처', mode: 'complete', agents: ['onto', 'deepagents'] }])
+  assert.ok(lanes.set === 1 || lanes.pending === 1, JSON.stringify(lanes))
+  if (lanes.set) {
+    const [row] = await q(`select mode, agents from pro_lane_agents where tenant_id=$1 and proc_key=$2 and role='AI 리서처' order by at desc limit 1`, [TENANT, key])
+    assert.deepEqual([row.mode, row.agents], ['complete', ['onto', 'deepagents']])
+  }
+  assert.deepEqual([c1.corrections - c0.corrections, c1.links - c0.links, c1.ledger - c0.ledger], [1, 1, 1 + (lanes.set || 0)])
 
   const j2 = await applyAndWait(boss, [DEF])
   assert.notEqual(j2.id, j1.id)
