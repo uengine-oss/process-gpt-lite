@@ -14,9 +14,10 @@
 //   - the person is there only on a live turn that answers their own typed message (not a routine, a scheduled run, a turn the server
 //     composed, or a message of files only), whether or not its plan card is up: the task's card and questions are in their chat, their
 //     words from that turn are what it may do (the purchase gate and the effect gate of lib/browser.js read those words — never the goal the
-//     agent wrote, never words the agent passed on), and only paying or ordering, sending or sharing with other people, and deleting or
-//     other changes that cannot be undone wait for their approval on a card — unless their words name that action on that site, or the
-//     company set that class to 자동 (lib/browserApprovals.js). Anything else only reads public pages, with no saved login
+//     agent wrote, never words the agent passed on), and only shopping or paying, sending or sharing with other people, deleting or
+//     other changes that cannot be undone, and typing on a site their words do not name wait for their approval on a card — unless their
+//     words name that action on that site, or the company set that class to 자동 (paying itself asks either way — lib/browserApprovals.js).
+//     Anything else only reads public pages, with no saved login
 //   - a task the agent started never opens the network of the PC it runs on, and stops with the agent's turn (멈추기)
 //   - the task followed by its card id: a call returns within the agent's MCP read timeout with the result, or with how it stands
 //     (running · waiting for the person · in line) and its last few steps; browser_task_wait follows it further, browser_task_say passes

@@ -3,17 +3,20 @@
 // 돌이킬 수 없는 것들 그런 것들이 아니면 다 자동 승인이야 물론 정책을 우리가 정할 수도 있겠지만」).
 //
 // Three classes of action ask by default; everything else goes on without a card:
-//   payment       buying, ordering, subscribing, booking, paying, entering payment details
+//   payment       shopping steps (adding to a cart, picking a plan or options, opening checkout) and committing money (paying, placing
+//                 or confirming an order, confirming a booking or subscription, entering payment details)
 //   send          sending mail or messages to other people, posting publicly, sharing with others or making something public, inviting
 //   irreversible  deleting, cancelling, transferring, closing an account, changing account, security or password settings
-// (looking, clicking · typing · making things in the person's own workspace, uploading the task's own files and opening other public
-// sites need no approval). Which class an action is, the judge reads (lib/browser.js EFFECT_OPTIONS — never a word list); whether a
-// class asks is the company's: one policy each in the policy engine (pro_policies, ids browser-ask-* — lib/policy/catalog.js), switched by
-// an administrator in Settings › 시스템 설정 › 브라우저 작업 승인 (or Settings › 정책). On = 묻기, off = 자동; a company that never touched
-// them asks (no row = the catalog's default). A policy whose decision an administrator edited to "deny" refuses that class.
-// What stays whatever the setting says (protections, not approvals): payment details are never filled in an agent's task, the final
-// control that spends money still asks (lib/browser.js purchaseGate), a run nobody watches only reads in a browser of its own, private
-// networks and sign-in walls keep their guards, another person's conversation is refused.
+// (looking, clicking · making things in the person's own workspace, typing on the sites the person's words name, uploading the task's
+// own files there and opening other public sites need no approval). Which class an action is, the judge reads (lib/browser.js
+// EFFECT_OPTIONS — never a word list); whether a class asks is the company's: one policy each in the policy engine (pro_policies, ids
+// browser-ask-* — lib/policy/catalog.js), switched by an administrator in Settings › 시스템 설정 › 브라우저 작업 승인 (or Settings › 정책).
+// On = 묻기, off = 자동; a company that never touched them asks (no row = the catalog's default). A policy whose decision an administrator
+// edited to "deny" refuses an action judged to be of that class (one whose class cannot be told still asks on a card).
+// What stays whatever the setting says (protections, not approvals): committing money asks in an agent's task even with payment on 자동
+// (자동 lets the shopping steps go on), payment details are never filled in an agent's task, the final control that spends money still
+// asks (lib/browser.js purchaseGate), a run nobody watches only reads in a browser of its own, private networks and sign-in walls keep
+// their guards, another person's conversation is refused.
 import { q } from './supa.js'
 import { config } from '../config.js'
 import { L } from './lang.js'
@@ -27,12 +30,13 @@ export const DEFAULTS = Object.freeze({ payment: 'ask', send: 'ask', irreversibl
 const TTL_MS = 30_000
 const cache = new Map() // tenant → {at, policy}
 
-// a policy row → 'ask' · 'auto' · 'deny' (no row: the catalog's default, ask)
+// a policy row → 'ask' · 'auto' · 'deny' (lib/policy/dsl.js DECISIONS): turned off → auto; on, by its decision — require_approval asks,
+// deny refuses, allow · allow_audit go on; no row, or a decision it does not know, asks (the catalog's default)
 export function modeOf(row) {
   if (!row) return 'ask'
   if (!row.enabled) return 'auto'
   const d = row.spec?.decide
-  return d === 'deny' ? 'deny' : d === 'require_approval' ? 'ask' : 'auto'
+  return d === 'deny' ? 'deny' : d === 'allow' || d === 'allow_audit' ? 'auto' : 'ask'
 }
 
 // → {payment, send, irreversible}: each 'ask' · 'auto' · 'deny'. A table that cannot be read asks (the safe default), and is read again

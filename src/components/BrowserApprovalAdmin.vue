@@ -1,8 +1,9 @@
 <script setup>
 // Settings › 시스템 설정 › 브라우저 작업 승인 (administrators, server lib/browserApprovals.js): what a browser task the agent started asks
-// on its card before doing — paying or ordering, sending or sharing with other people, deleting or what cannot be undone. Each is 묻기
-// (the default) or 자동 for the whole company. Everything else (looking, clicking, typing, making things, uploading the task's files,
-// opening other public sites) never asks. The same three are policies in Settings › 정책 (browser-ask-*).
+// on its card before doing — shopping or paying, sending or sharing with other people, deleting or what cannot be undone. Each is 묻기
+// (the default) or 자동 for the whole company; paying itself asks either way. Looking, clicking, making things and opening other public
+// sites never ask; typing and uploading the task's files go on on the sites the person named. The same three are policies in
+// Settings › 정책 (browser-ask-*); one whose decision was edited there to deny shows so.
 import { ref, onMounted } from 'vue'
 import { api } from '../api.js'
 
@@ -22,7 +23,7 @@ async function set(key, mode) {
 }
 // (whole sentences per class, so the English screen's dictionary finds each of them)
 const CLASSES = [
-  { key: 'payment', title: '결제 · 주문', about: '사기, 주문 · 구독 · 예약, 결제. 「자동」이어도 카드 번호 같은 결제 정보는 넣지 않고, 돈이 나가는 마지막 단추는 물어요.' },
+  { key: 'payment', title: '결제 · 주문', about: '장바구니 담기 · 요금제나 옵션 고르기 · 결제 화면 열기, 결제 · 주문 확정 · 예약이나 구독 확정. 「자동」이면 장바구니 · 결제 화면까지는 묻지 않고 하지만, 돈이 나가는 결제 자체는 여전히 묻고 카드 번호 같은 결제 정보는 넣지 않아요.' },
   { key: 'send', title: '보내기 · 게시 · 공유', about: '다른 사람에게 메일 · 메시지 보내기, 공개 게시 · 댓글, 다른 사람과 공유하거나 공개로 바꾸기, 초대하기.' },
   { key: 'irreversible', title: '지우기 · 되돌릴 수 없는 일', about: '지우기, 취소 · 해지, 송금 · 옮기기, 계정 닫기, 계정 · 보안 · 비밀번호 설정 바꾸기.' },
 ]
@@ -31,10 +32,10 @@ const CLASSES = [
 <template>
   <p class="cap">브라우저 작업 승인</p>
   <div class="list glass" data-test="browser-approvals">
-    <div class="li"><div class="main"><small>에이전트가 시작한 브라우저 작업은 보기 · 누르기 · 입력 · 만들기 · 파일 올리기 · 다른 공개 사이트 열기를 묻지 않고 해요. 아래 세 가지만 작업 카드에서 먼저 물어요. 사람이 그 사이트에서 바로 그 일을 하라고 말했으면 묻지 않아요. 「자동」으로 바꾸면 회사의 모든 사람의 작업이 그 일을 묻지 않고 해요.</small></div></div>
+    <div class="li"><div class="main"><small>에이전트가 시작한 브라우저 작업은 보기 · 누르기 · 만들기 · 다른 공개 사이트 열기를 묻지 않고 해요. 입력과 파일 올리기는 사람이 말한 사이트에서 묻지 않고 해요. 아래 세 가지는 작업 카드에서 먼저 물어요. 사람이 그 사이트에서 바로 그 일을 하라고 말했으면 묻지 않아요. 「자동」으로 바꾸면 회사의 모든 사람의 작업이 그 일을 묻지 않고 해요.</small></div></div>
     <div v-for="c in CLASSES" :key="c.key" class="li" :data-test="`browser-approval-${c.key}`">
       <div class="main"><b>{{ c.title }}</b><small>{{ c.about }}</small>
-        <small v-if="modes[c.key] === 'deny'" class="deny">설정 › 정책에서 「차단」으로 바꿔 두어, 에이전트 작업은 이 일을 하지 않아요.</small></div>
+        <small v-if="modes[c.key] === 'deny'" class="deny">설정 › 정책에서 「차단」으로 바꿔 두었어요. 에이전트 작업은 이 일로 판정된 동작을 하지 않고, 무슨 동작인지 확실하지 않으면 작업 카드에서 물어요.</small></div>
       <div class="seg" role="radiogroup" :aria-label="c.title">
         <button role="radio" :class="{ on: modes[c.key] !== 'auto' }" :aria-checked="modes[c.key] !== 'auto'" :disabled="!!busy" :data-test="`browser-approval-${c.key}-ask`" @click="set(c.key, 'ask')">묻기</button>
         <button role="radio" :class="{ on: modes[c.key] === 'auto' }" :aria-checked="modes[c.key] === 'auto'" :disabled="!!busy" :data-test="`browser-approval-${c.key}-auto`" @click="set(c.key, 'auto')">자동</button>

@@ -6,7 +6,8 @@
 //                    the marking words when it cannot answer), classification_source ('logprob'|'regex'), classification_p, attachments
 //   browser.payment  amount (KRW), merchant, new_merchant (bool)
 //   browser.approval class ('payment'|'send'|'irreversible' — the judge's reading of one action of a browser task the agent started:
-//                    lib/browser.js EFFECT_OPTIONS); each browser-ask-* policy's switch and decision are read by lib/browserApprovals.js
+//                    lib/browser.js EFFECT_OPTIONS, where a shopping step and committing money are both the payment class); each
+//                    browser-ask-* policy's switch and decision are read by lib/browserApprovals.js (committing money asks either way)
 //   purchase.approve amount (KRW), supplier_new (bool), category
 //   purchase.order   amount, approved (bool), speculative (bool)
 //   release.deploy   audience ('public'|'internal'|'beta'), features[{name, pii}], open_findings{privacy, security}, security_scan, weekday, hour
@@ -80,13 +81,14 @@ export const CATALOG = [
     title: ['처음 쓰는 판매처 결제는 승인 후', 'A new merchant waits for approval'], explain: ['처음 거래하는 판매처는 금액과 상관없이 승인합니다.', 'A merchant used for the first time is approved whatever the amount.'], sources: [SOURCES.inhouse] },
 
   // ── 브라우저 작업 승인 (에이전트가 시작한 브라우저 작업 — lib/browserApprovals.js, 2026-11-29 사용자 결정): 판정이 동작을 세 갈래로 읽고
-  //    (lib/browser.js EFFECT_OPTIONS), 켜 둔 갈래(묻기)는 작업 카드에서 사람이 승인한 뒤에, 끈 갈래(자동)는 바로 한다. 보기 · 사람의 공간에서
-  //    누르기 · 입력 · 만들기 · 작업 파일 올리기 · 다른 공개 사이트 열기는 정책 없이 언제나 바로. 시나리오와 상관없이 모든 회사에 있다.
+  //    (lib/browser.js EFFECT_OPTIONS), 켜 둔 갈래(묻기)는 작업 카드에서 사람이 승인한 뒤에, 끈 갈래(자동)는 바로 한다(돈이 나가는 결제는
+  //    끈 갈래여도 묻는다). 보기 · 사람의 공간에서 누르기 · 만들기 · 다른 공개 사이트 열기는 정책 없이 언제나 바로, 입력 · 작업 파일
+  //    올리기는 사람이 말한 사이트에서 바로. 시나리오와 상관없이 모든 회사에 있다.
   { id: 'browser-ask-payment', category: 'authority', scope: { action: ['browser.approval'] },
     when: { '==': [{ var: 'class' }, 'payment'] }, decide: 'require_approval', approver: { role: '작업을 시킨 사람', self: true },
     title: ['브라우저 작업: 결제 · 주문은 묻기', 'Browser tasks: ask before paying or ordering'],
-    explain: ['에이전트가 시작한 브라우저 작업이 사거나 주문 · 구독 · 예약 · 결제하려 하면 작업 카드에서 먼저 묻습니다. 끄면 묻지 않지만, 카드 번호 같은 결제 정보는 언제나 넣지 않고 돈이 나가는 마지막 단추는 여전히 묻습니다.',
-      'When a browser task the agent started is about to buy, order, subscribe, book or pay, it asks on the task card first. Turned off, it does not ask — but payment details are still never filled, and the final button that spends money still asks.'],
+    explain: ['에이전트가 시작한 브라우저 작업이 장바구니에 담거나 요금제 · 옵션을 고르거나 결제 화면을 열려 하면 작업 카드에서 먼저 묻습니다. 끄면 이 단계들은 묻지 않고 합니다. 결제 · 주문 확정 · 예약이나 구독 확정처럼 돈이 나가는 동작은 켜고 끄는 것과 상관없이 묻고, 카드 번호 같은 결제 정보는 넣지 않습니다.',
+      'When a browser task the agent started is about to add to a cart, pick a plan or options, or open checkout, it asks on the task card first. Turned off, those steps go on without asking. Paying, confirming an order and confirming a booking or subscription — anything that commits money — ask either way, and payment details are never filled.'],
     sources: [SOURCES.euAiAct14, SOURCES.inhouse] },
   { id: 'browser-ask-send', category: 'privacy', scope: { action: ['browser.approval'] },
     when: { '==': [{ var: 'class' }, 'send'] }, decide: 'require_approval', approver: { role: '작업을 시킨 사람', self: true },

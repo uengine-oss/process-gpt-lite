@@ -19,7 +19,8 @@ import * as BA from '../lib/browserApprovals.js'
 import { isAdmin } from '../lib/team.js'
 import { taskFrame } from '../lib/browser.js'
 
-export function agentBrowserRoutes(auth) {
+// deps (tests): admin — lib/team.js isAdmin
+export function agentBrowserRoutes(auth, { admin = isAdmin } = {}) {
   const r = express.Router()
   const h = (fn) => async (req, res) => {
     try {
@@ -53,7 +54,7 @@ export function agentBrowserRoutes(auth) {
   }))
   r.post('/agent-browser/tasks/:id/stop', auth, h((req) => AB.stopTask(mine(req))))
 
-  const adminOnly = async (req, res, next) => ((await isAdmin(req.user)) ? next()
+  const adminOnly = async (req, res, next) => ((await admin(req.user)) ? next()
     : res.status(403).json({ error: L('회사 관리자만 바꿀 수 있어요.', 'Only a company administrator can change this.') }))
   r.get('/admin/browser-approvals', auth, adminOnly, h(async () => ({ classes: await BA.approvalPolicy(config.tenantId) })))
   r.put('/admin/browser-approvals', auth, adminOnly, h(async (req) => ({ classes: await BA.setApproval(config.tenantId, String(req.body?.class || ''), String(req.body?.mode || ''), req.user.id) })))
