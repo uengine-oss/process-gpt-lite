@@ -261,10 +261,15 @@ const underWay = (s, id) => !!laneById(s, id) || s.queue.some((x) => x.task.id =
 // card (overnight) must not keep the company's other tasks in line (its person's own cap still counts it — they can answer it). A task that
 // goes on after its answer is not held back, so for a moment the server may run one more than its cap
 function placesTaken() { let n = 0; for (const x of sessions.values()) for (const l of x.lanes) if (!l.task?.waiting) n++; return n }
+// every task open on this server, waiting ones too (each holds a tab, or a browser of its own): bounded apart (PARALLEL.open) — a waiting
+// task has no time limit, and one answered goes on in the place it holds
+function placesOpen() { let n = 0; for (const x of sessions.values()) n += x.lanes.size; return n }
 // a place for one more task of this person's now (lib/browserCapacity.js)? toPc: it would run in their PC's browser
 // (pc: a lane that claimed the PC's browser — set before that browser is opened, so two tasks never both take it)
 const onPc = (l) => l.pc || (l.driver ? l.driver.kind === 'local' : l.toPc)
-const placeFor = (s, { toPc = false } = {}) => capacity({ mine: s.lanes.size, all: placesTaken(), pc: lanesOf(s).some(onPc), toPc })
+const placeFor = (s, { toPc = false } = {}) => capacity({ mine: s.lanes.size, all: placesTaken(), open: placesOpen(), pc: lanesOf(s).some(onPc), toPc })
+// the person's tasks working now (their plan made: a lane still planning has none) — whose screen or stop is meant, when no task is named
+const working = (s) => lanesOf(s).filter((l) => l.task?.id)
 // where a task would run, as takeBrowser decides it (routeFor): the PC's browser, which takes one task at a time — or this server's
 const wantsPc = (userId, { own = true, startUrl = '', fresh = false } = {}) => {
   if (fresh) return false
@@ -816,6 +821,7 @@ function queueReason(ahead, blocker, after, why = null, s = null) {
   const pc = why === 'pc' ? lanesOf(s).find(onPc) : null
   if (pc) return L(`PC 브라우저는 작업을 하나씩 해요. 앞 작업 '${pc.task?.title || pc.title}'이(가) 끝나면 시작해요.`, `The PC's browser takes one task at a time. Starts when '${pc.task?.title || pc.title}' is done.`)
   if (why === 'all') return L('지금 이 서버에서 브라우저 작업이 많이 돌고 있어요. 자리가 나면 바로 시작해요.', 'Many browser tasks are running on this server right now. This one starts as soon as there is room.')
+  if (why === 'open') return L('지금 이 서버에 열려 있는 브라우저 작업이 많아요(답을 기다리는 작업 포함). 하나가 끝나면 시작해요.', 'Many browser tasks are open on this server right now (ones waiting for an answer included). This one starts when one of them is over.')
   if (!ahead) return L('곧 시작해요', 'Starting now')
   return L(`앞 작업 '${ahead.title}'이(가) 끝나면 시작해요`, `Starts when the task ahead, '${ahead.title}', is done`)
 }
@@ -3309,7 +3315,7 @@ export async function queueAction(userId, taskId, action) {
   return { ok: false, error: 'action: answer | first | after' }
 }
 // how many tasks of the person's hold a place now (POST /api/browser/cancel without a task names one when there are several)
-export const underWayCount = (userId) => sessions.get(userId)?.lanes.size || 0
+export const underWayCount = (userId) => working(sessions.get(userId)).length
 const started = new Map() // `${userId}:${threadId}` → tasks begun and not yet over (planning, in line or running)
 export const runningIn = (userId, threadId) => (started.get(`${userId}:${threadId}`) || 0) > 0 || tasksOf(sessions.get(userId)).some((t) => t.threadId === threadId)
 
@@ -3503,7 +3509,7 @@ export async function input(userId, ev = {}) {
   const { taskId, ...raw } = ev || {}
   const id = taskId ? String(taskId) : null
   // (an older screen names no task: with several tasks under way, whose screen it is cannot be told — never another task's tab)
-  if (!id && s.lanes.size > 1) return { ok: false, needsTask: true }
+  if (!id && working(s).length > 1) return { ok: false, needsTask: true }
   const d = id ? screenOf(s, id) : s.driver
   if (!d) return { ok: false, gone: true }
   const held = s.takeover
@@ -3565,7 +3571,7 @@ export function lastFrame(userId, taskId = null) {
     return { data: f?.data || null, url: f?.url || '', running: false, taskId, where: null }
   }
   // (no task named, several under way: whose screen is meant cannot be told — nothing, rather than another task's)
-  if (s.lanes.size > 1) return { data: null, url: '', running: true, taskId: null, where: null, needsTask: true }
+  if (working(s).length > 1) return { data: null, url: '', running: true, taskId: null, where: null, needsTask: true }
   const t = laneByDriver(s, s.driver)?.task || tasksOf(s)[0] || null
   return { data: s.frame, url: shown(s.driver?.url() || ''), running: !!t, taskId: t?.id || null, where: t?.where || null }
 }
