@@ -279,6 +279,7 @@ export function formalMock(m, { admin = true } = {}) {
       if (j.status === 'running' && Date.now() - j.t0 > 1800) {
         j.status = 'done'
         if (j.kind === 'document') docs.procedures.unshift({ key: `proc:${j.name}`, name: j.name.replace(/\.[a-z]+$/i, '') + ' 절차', doc: j.name, doc_key: `doc:${j.name}`, steps: [{ key: 's1', name: '요청', order: 1 }, { key: 's2', name: '확인', order: 2 }, { key: 's3', name: '지급', order: 3 }], then: [], only_mail: [] })
+        if (j.kind === 'classic') j.results = []
         if (j.kind === 'classic') for (const id of j.ids) {
           const c = CLASSIC_OPS[id]
           const key = `classic:${c.name}`
@@ -289,10 +290,11 @@ export function formalMock(m, { admin = true } = {}) {
             Object.assign(p, { band: 'said', bandName: 'Classic 에서 옮김', status: 'paused' })
           }
           const d = CLASSIC.find((x) => x.id === id)
+          j.results.push({ id, name: c.name, state: d?.linked && !d.stale ? 'linked' : d?.linked ? 'reimported' : 'made', proc: key, steps: c.steps.length })
           if (d) Object.assign(d, { linked: true, stale: false })
         }
       }
-      return { id: j.id, kind: j.kind, status: j.status, detail: { feed: [{ at: j.t0, text: j.kind === 'classic' ? '정의를 지도로 옮기는 중…' : `「${j.name}」 읽는 중…` }] }, done: j.status === 'done' ? 1 : 0, total: 1 }
+      return { id: j.id, kind: j.kind, status: j.status, detail: { feed: [{ at: j.t0, text: j.kind === 'classic' ? '정의를 지도로 옮기는 중…' : `「${j.name}」 읽는 중…` }], ...(j.results ? { results: j.results } : {}) }, done: j.status === 'done' ? 1 : 0, total: 1 }
     }
     r = /^\/ontology\/processes\/([^/]+)\/lanes$/.exec(path)
     if (r) {
@@ -348,7 +350,10 @@ export function formalMock(m, { admin = true } = {}) {
     }
     r = /^\/ontology\/processes\/([^/]+)\/simulate$/.exec(path)
     if (r && method === 'POST') { const proc = decodeURIComponent(r[1]); procOf(proc); return simulate(proc, body) }
-    if (path === '/ontology/classic' && method === 'GET') return { defs: clone(CLASSIC) }
+    if (/^\/ontology\/classic(\?|$)/.test(path) && method === 'GET') {
+      const find = new URLSearchParams(path.split('?')[1] || '').get('q') || ''
+      return { defs: clone(CLASSIC).filter((d) => !find || String(d.name || d.id).includes(find) || String(d.id).includes(find)), more: false, next: null }
+    }
     if (path === '/ontology/classic/plan' && method === 'POST') {
       const known = new Set(m.tasks.map((t) => t.key))
       return { canApply: admin, plans: (body.ids || []).map((id) => {

@@ -21,7 +21,7 @@ import OntoTaskAgent from './OntoTaskAgent.vue'
 import OntoStepSettings from './OntoStepSettings.vue'
 import Icon from '../Icon.vue'
 import { ACT_KO, RUNNER_KO, AUTONOMY_KO, validFromOf, dayKo, EUL } from './ontoText.js'
-import { modeKo, laneBadge, readOpen, writeOpen } from './formal.js'
+import { modeKo, laneBadge, readOpen, writeOpen, stepRunner } from './formal.js'
 
 const props = defineProps({ taskKey: { type: String, required: true }, admin: Boolean, hideHeader: Boolean, procKey: { type: String, default: '' }, call: { type: Function, default: null } })
 const emit = defineEmits(['changed', 'lane'])
@@ -139,27 +139,41 @@ async function setLane(v) {
   if (!props.admin || busy.value) return
   busy.value = 'lane'; err.value = ''
   try {
-    const r = await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/settings`, { method: 'PUT', body: { lane: v } })
+    const r = await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/settings`, { method: 'PUT', body: { lane: v, ...(props.procKey ? { proc: props.procKey } : {}) } })
     if (r?.task) { d.value = r; text.value = r.definition || '' } else await load()
+    loadLanes()
     emit('changed', { kind: 'settings', key: props.taskKey })
   } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
-// 누가(이 일): 사람 / AI 초안 먼저 / AI 끝까지 — 일 정의의 runner(+ autonomy)
+// 누가(이 일): 사람 / AI 초안 먼저 / AI 끝까지 — 실제로 돌 것(formal.js stepRunner: 서버가 주는 effectiveMode, 없으면 lanes.js 와 같은 풀이).
+// 이 일이 레인을 따르고 그 레인(프로세스 · 회사)이 정해 두었으면 레인이 정한다 — 여기서는 바꾸지 않고(눌러도 돌지 않으니까) 「레인에서 정해요 —
+// 레인 설정 열기」, 이 일만 다르게 하려면 「이 일만 따로 정하기」. 이 일이 스스로 정하거나 레인에 정한 것이 없으면 고른 것이 돈다(아래 setRunner).
 const RUN3 = [{ key: 'person', ko: '사람' }, { key: 'draft', ko: 'AI 초안 먼저' }, { key: 'agent', ko: 'AI 끝까지' }]
-const run3 = computed(() => {
-  const r = p.value.runner
-  if (r === 'draft') return 'draft'
-  if (r === 'agent') return p.value.autonomy === 'draft' ? 'draft' : 'agent'
-  if (r === 'person') return 'person'
-  return { person: 'person', draft: 'draft', complete: 'agent' }[lane.value?.mode] || 'person'
+// (what the server says this step runs as in this process: the settings answer's effective (PUT …/settings?proc=), else this step on its
+// lane (GET …/lanes → lanes[].steps[{task, effectiveMode, from}]) — lanes.js effectiveFor · laneModes. 'mixed' is a lane's, never a step's)
+const stepEff = computed(() => {
+  const e = d.value?.effective?.task === props.taskKey && d.value.effective.proc === props.procKey ? d.value.effective : (lane.value?.steps || []).find((x) => x.task === props.taskKey)
+  return e && e.effectiveMode && e.effectiveMode !== 'mixed' ? e : null
 })
-const runFromLane = computed(() => !p.value.runner && !!lane.value?.mode && !ownAgent.value)
+const runner = computed(() => stepRunner({ runner: p.value.runner, own: ownAgent.value || stepEff.value?.from === 'task', lane: lane.value, effective: stepEff.value?.effectiveMode || null }))
+const run3 = computed(() => runner.value.mode)
+const runFromLane = computed(() => runner.value.fromLane)
+// (in a process, who does a step is first that process's own say — refine.js set_runner; a step moved from Classic or made by words carries
+// one in its 새 프로세스 row — and only then its definition: so in a process the choice is kept as the process's say for this step (one row
+// in 「고친 기록」, undone there); without a process, on the definition)
 async function setRunner(k) {
-  if (!props.admin || busy.value || k === run3.value) return
+  if (!props.admin || busy.value || k === run3.value || runFromLane.value) return
   busy.value = 'runner'; err.value = ''
   try {
-    const r = await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/settings`, { method: 'PUT', body: { runner: k } })
-    if (r?.task) { d.value = r; text.value = r.definition || '' } else await load()
+    if (props.procKey) {
+      const ko = RUN3.find((x) => x.key === k)?.ko || k
+      await api('/ontology/edit/apply', { method: 'POST', body: { proc: props.procKey, words: `단계 패널에서 「${props.taskKey}」의 누가를 「${ko}」로`, ops: [{ op: 'set_runner', args: { task: props.taskKey, runner: k } }] } })
+      await load()
+    } else {
+      const r = await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/settings`, { method: 'PUT', body: { runner: k } })
+      if (r?.task) { d.value = r; text.value = r.definition || '' } else await load()
+    }
+    await loadLanes()
     note.value = ''
     emit('changed', { kind: 'settings', key: props.taskKey })
   } catch (e) { err.value = e.message } finally { busy.value = '' }
@@ -197,11 +211,11 @@ watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
         <h4>일하는 방법</h4>
         <div class="hrow stack">
           <span class="hk">누가</span>
-          <div class="seg3" role="radiogroup" aria-label="누가 해요" data-testid="onto-task-runner" :data-runner="run3">
-            <button v-for="r in RUN3" :key="r.key" role="radio" class="press" :aria-checked="run3 === r.key" :class="{ on: run3 === r.key }" :disabled="!admin || !!busy" :data-testid="`onto-task-runner-${r.key}`" @click="setRunner(r.key)">{{ r.ko }}</button>
+          <div class="seg3" role="radiogroup" aria-label="누가 해요" data-testid="onto-task-runner" :data-runner="run3" :data-from-lane="runFromLane ? '1' : '0'">
+            <button v-for="r in RUN3" :key="r.key" role="radio" class="press" :aria-checked="run3 === r.key" :class="{ on: run3 === r.key }" :disabled="!admin || !!busy || runFromLane" :data-testid="`onto-task-runner-${r.key}`" @click="setRunner(r.key)">{{ r.ko }}</button>
           </div>
         </div>
-        <small v-if="runFromLane" class="hint">레인 「{{ t.role }}」 설정을 따라요 — 이 일만 다르게 하려면 고르세요.</small>
+        <small v-if="runFromLane" class="hint" data-testid="onto-task-runner-lane">레인에서 정해요 — <button class="lnk press" data-testid="onto-task-runner-lane-open" @click="emit('lane', t.role)">레인 「{{ t.role }}」 설정 열기</button><template v-if="admin"> · 이 일만 다르게 하려면 「이 일만 따로 정하기」</template></small>
         <div class="hrow top">
           <span class="hk">에이전트</span>
           <div class="hv">

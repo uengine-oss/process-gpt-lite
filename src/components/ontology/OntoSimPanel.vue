@@ -2,9 +2,10 @@
 // 시뮬레이션(녹화 rec-1815 「이걸로 했을 때 일이 어떤 식으로 가는지 시뮬레이션 해볼 수 있는 기능」) — POST /ontology/processes/:proc/simulate
 // (모델 없음 · 쓰기 없음): 시작 일 · 금액 · 꺼 둔 컴퓨터 · 단계 모드를 넣고 돌리면 단계마다 레인 · 맡을 사람 · 고른 에이전트와 건너뛴 까닭 ·
 // 템플릿 폴더 · 양식 · 체크리스트 · 완료 기준 · 멈추는 곳과 까닭. BPMN 탭에서 한 걸음씩 칠하고(emit paint), 옆에 표와 경고.
-// mode 'adopt' = 「채택」 단추: 같은 점검을 바로 돌려 경고를 보이고 「제안으로 / 자동으로」(경고가 있어도 관리자는 확인하고 채택 — 까닭이 결정
-// 기록에) → emit adopt({status, reason}).
-// emits paint(markers) · adopt({status, reason}) · task(key) · mode(m)
+// mode 'adopt' = 「채택」 단추와 「운영 › 이 프로세스의 단계」의 올리기 단추(target: 누른 단계): 같은 점검을 자동으로 돌려 경고를 보이고 「제안으로 /
+// 자동으로」(경고가 있어도 관리자는 확인하고 채택 — 까닭이 결정 기록에) → emit adopt({status, reason, warnings, ack}). warnings 는 화면에 보인
+// 경고 모두(서버 경고 + 넘길 사람 없는 AI 레인 — 까닭 글의 수와 같다), ack 는 확인 체크(서버도 자동으로 올릴 때 같은 점검을 다시 걸어 본다).
+// emits paint(markers) · adopt({status, reason, warnings, ack}) · task(key) · mode(m)
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import Icon from '../Icon.vue'
 import { api } from '../../api.js'
@@ -17,6 +18,7 @@ const props = defineProps({
   tasks: { type: Array, default: () => [] }, // the BPMN tab's [{key, elementId}]
   lanes: { type: Array, default: () => [] }, // the BPMN tab's lanes — their people (꺼 둘 컴퓨터: 그 사람의 데스크톱)
   mode: { type: String, default: 'sim' }, // 'sim' | 'adopt'
+  target: { type: String, default: '' }, // adopt: the stage the person pressed (운영 › 단계) — that choice is marked
   busy: { type: String, default: '' }, // the map's busy ('adopt' while adopting)
 })
 const emit = defineEmits(['paint', 'adopt', 'task', 'mode'])
@@ -42,7 +44,8 @@ async function run() {
   const my = ++seq
   running.value = true; err.value = ''; stop()
   try {
-    const body = { start: start.value || undefined, offline: allOff.value ? true : offline.value.length ? [...offline.value] : undefined, mode: stage.value }
+    // (채택 전 점검은 자동으로 걸어 본다 — 서버가 자동으로 올릴 때 다시 거는 점검과 같게)
+    const body = { start: start.value || undefined, offline: allOff.value ? true : offline.value.length ? [...offline.value] : undefined, mode: props.mode === 'adopt' ? 'adopted' : stage.value }
     const n = Number(String(amountMan.value).replace(/,/g, ''))
     if (n > 0) body.amount = Math.round(n * 10000)
     const x = await call(`/ontology/processes/${encodeURIComponent(props.proc.key)}/simulate`, { method: 'POST', body })
@@ -53,6 +56,8 @@ async function run() {
 }
 onMounted(run)
 watch(() => props.proc.key, () => { start.value = props.proc.entries?.[0] || ''; run() })
+// (from the stepper to the check, or back: the check walks as 자동 — again)
+watch(() => props.mode, (m, was) => { if (m !== was && (m === 'adopt' || was === 'adopt')) run() })
 
 const steps = computed(() => r.value?.steps || [])
 const cur = computed(() => steps.value[cursor.value] || null)
@@ -97,7 +102,7 @@ const LADDER = [
 ]
 function adopt(st) {
   if (!props.admin || props.busy || (!check.value.ok && !ack.value)) return
-  emit('adopt', { status: st, reason: check.value.reason, warnings: (r.value?.warnings || []).length })
+  emit('adopt', { status: st, reason: check.value.reason, warnings: check.value.n, ack: check.value.ok || ack.value })
 }
 </script>
 
@@ -151,7 +156,7 @@ function adopt(st) {
         <template v-if="admin">
           <label v-if="!check.ok" class="ack"><input v-model="ack" type="checkbox" data-testid="onto-adopt-ack" /> 경고 {{ check.n }}개를 봤고, 그래도 채택해요 — 까닭이 결정 기록에 남아요</label>
           <div class="choices">
-            <button v-for="c in LADDER" :key="c.key" class="choice press" :class="{ cur: proc.status === c.key }" :disabled="!!busy || (!check.ok && !ack) || proc.status === c.key" :data-testid="`onto-adopt-${c.key}`" @click="adopt(c.key)">
+            <button v-for="c in LADDER" :key="c.key" class="choice press" :class="{ cur: proc.status === c.key, want: target === c.key }" :disabled="!!busy || (!check.ok && !ack) || proc.status === c.key" :data-testid="`onto-adopt-${c.key}`" @click="adopt(c.key)">
               <b>{{ busy === 'adopt' ? '바꾸는 중…' : c.ko }}<small v-if="proc.status === c.key"> · 지금</small></b><small>{{ c.tip }}</small>
             </button>
           </div>
@@ -242,6 +247,7 @@ function adopt(st) {
 .choice b { font-size: 14px; font-weight: 600; }
 .choice small { font-size: 11.5px; line-height: 1.4; opacity: .75; }
 .choice:disabled { opacity: .4; cursor: default; }
+.choice.want { box-shadow: 0 0 0 2px var(--color-info); }
 .choice.cur { background: var(--field-bg); color: var(--text-primary); }
 .lnk { align-self: flex-start; font-size: 12.5px; color: var(--color-info); }
 .stepper { display: flex; align-items: center; gap: 6px; }

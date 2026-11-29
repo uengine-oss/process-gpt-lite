@@ -48,7 +48,7 @@ import OntoEditPreview from '../components/ontology/OntoEditPreview.vue'
 import OntoOpinions from '../components/ontology/OntoOpinions.vue'
 import { visibleGraph, eventGraph, flowView, edgeId, procsOf, inProc, isSimple, isSaid, withoutSimple } from '../components/ontology/mapView.js'
 import { BAND, dateKo, dateTimeKo, ymd, taskName } from '../components/ontology/fmt.js'
-import { materialRequest } from '../components/ontology/formal.js'
+import { materialRequest, classicNote } from '../components/ontology/formal.js'
 import { useApp } from '../stores/app.js'
 import { api } from '../api.js'
 import { narrow } from '../viewport.js'
@@ -362,13 +362,15 @@ async function submitCreate({ words, materials }) {
 function closeCreate() { newMode.value = false; editErr.value = ''; classicPv.value = null }
 // Classic 옮기기 미리 보기의 그림(plan.after): 지도가 그 흐름을 그린다(아직 지도는 그대로)
 const classicPv = ref(null)
-// Classic 정의를 지도로 옮겼다: 지도를 다시 읽고 옮긴 프로세스로
+// Classic 정의를 지도로 옮겼다(OntoClassicImport — 작업의 정의마다 결과): 지도를 다시 읽고 옮긴 프로세스로. 실제로 옮긴 것만 센다
 async function onClassicApplied(x) {
   await loadMap().catch((e) => { err.value = e.message })
-  const hit = (map.value?.processes || []).find((b) => (x?.names || []).includes(b.name))
+  const procs = map.value?.processes || []
+  const hit = procs.find((b) => (x?.procs || []).includes(b.key)) || procs.find((b) => (x?.names || []).includes(b.name))
   newMode.value = false
   if (hit) pickProc(hit.key)
-  editNote.value = { text: `Classic 정의 ${x?.ids?.length || 0}개를 지도로 옮겼어요 — 「제안」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.`, proc: hit?.key || '' }
+  const o = x?.outcome || { moved: x?.ids?.length || 0, reimported: 0, linked: 0, stale: 0, failed: 0 }
+  editNote.value = { text: classicNote(o), proc: hit?.key || '' }
 }
 // path: 말로 고치기(POST /ontology/edit/plan) · 재료로 새 프로세스(POST /ontology/edit/material) — 같은 미리 보기
 async function askPlan(body, path = '/ontology/edit/plan') {
@@ -565,9 +567,22 @@ function openSim(m = 'sim') {
   if (m === 'sim') setTab('bpmn')
 }
 function simTo(m) { simMode.value = m; if (m === 'sim') setTab('bpmn') }
+// 「운영 › 이 프로세스의 단계」의 단추: 올리기(관찰 → 제안 · 무엇이든 → 자동)는 채택 전 점검을 거친다(제목 줄의 「채택」과 같은 점검 ·
+// 같은 확인) — 바로 바꾸지 않는다. 내리기(관찰로 · 자동에서 제안으로)는 바로
+const simTarget = ref('')
+function ladderPick(k) {
+  if (!proc.value || proc.value.status === k) return
+  const up = k === 'adopted' || (k === 'suggested' && proc.value.status !== 'adopted')
+  if (!up) { adopt(k); return }
+  toolGroup.value = ''
+  closeSide(); sel.value = null
+  simTarget.value = k; simMode.value = 'adopt'; simOpen.value = true
+}
+watch(simOpen, (o) => { if (!o) simTarget.value = '' })
 watch(simOpen, (o) => { if (!o) simPaint.value = null })
 async function adoptFromSim(x) {
-  await adopt(x.status, { reason: x.reason || undefined, warnings: x.warnings || 0 })
+  err.value = ''
+  await adopt(x.status, { reason: x.reason || undefined, warnings: x.warnings || 0, ack: !!x.ack })
   if (!err.value) simOpen.value = false
 }
 watch(procKey, () => {
@@ -817,7 +832,7 @@ onBeforeUnmount(() => {
                 <div class="tsec">이 프로세스의 단계 <small>{{ status?.admin ? '새 건부터 적용돼요' : '관리자가 바꿔요' }}</small></div>
                 <div class="ladder glass" role="group" aria-label="이 프로세스의 단계" data-testid="onto-ladder" :data-status="proc.status">
                   <button v-for="st in LADDER" :key="st.key" class="press" :class="{ on: proc.status === st.key }" :disabled="!status?.admin || !!busy || proc.status === st.key"
-                    :title="st.tip" :data-testid="`onto-ladder-${st.key}`" @click="adopt(st.key)">{{ st.ko }}</button>
+                    :title="st.tip" :data-testid="`onto-ladder-${st.key}`" @click="ladderPick(st.key)">{{ st.ko }}</button>
                 </div>
                 <p class="tnote">{{ LADDER.find((s) => s.key === proc.status)?.tip }}</p>
               </template>
@@ -988,7 +1003,7 @@ onBeforeUnmount(() => {
               @saved="onLaneSaved" @pick="(r) => (laneRole = r)" />
           </SidePanel>
           <SidePanel v-else-if="simOpen && proc" :kicker="simMode === 'adopt' ? '채택 전 점검' : '시뮬레이션'" :title="proc.name" @close="simOpen = false">
-            <OntoSimPanel :proc="proc" :mode="simMode" :admin="!!status?.admin" :call="childCall" :tasks="bpmnInfo.tasks" :lanes="bpmnInfo.lanes" :busy="busy"
+            <OntoSimPanel :proc="proc" :mode="simMode" :target="simTarget" :admin="!!status?.admin" :call="childCall" :tasks="bpmnInfo.tasks" :lanes="bpmnInfo.lanes" :busy="busy"
               @paint="(m) => (simPaint = m)" @adopt="adoptFromSim" @mode="simTo" @task="(k) => { simOpen = false; sel = { kind: 'task', id: k } }" />
           </SidePanel>
           <SidePanel v-else-if="selEdge" kicker="관계" :title="`${taskName(selEdge.from)} → ${taskName(selEdge.to)}`" @close="sel = null">

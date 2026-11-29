@@ -79,16 +79,26 @@ export async function take(row, { gate: given = null } = {}) {
   // a lane's priority list (lib/ontology/lanes.js): the first agent the person's desktops can run, by what they last reported (agents.js
   // pickAgent — whether one is connected now is the queue's to find out); a server agent that comes first takes the step at once. What was
   // passed over and why stays on the work item (agent_config.local_pick — the step's card and the simulation say it)
+  // Nothing in the list runs now (its local CLIs on no desktop of the person's, deepagents · cliagents first): a lane that waits waits for
+  // the desktop (the queue's wait — on the list's CLI the person's desktops have); one that does not gives the step to its person (the
+  // way finishStep hands a step short of its 완료 기준 to them — never to a server agent the list does not name). A job's fallback (its
+  // server_agent) is the list's server agent, or the person (A.PERSON) when the list names none — delegate below.
   if (s.agents?.length) {
     const devices = await q(`select caps, prefs, revoked_at from pro_local_devices where tenant_id=$1 and user_id::text=$2 and revoked_at is null`, [T(), String(userId)]).catch(() => [])
     const pick = A.pickAgent(s.agents, devices, { waitMinutes: s.waitMinutes })
-    await q(`update todolist set agent_config = coalesce(agent_config, '{}'::jsonb) || $2 where id=$1`, [row.id, { local_pick: { agent: pick.agent, tried: pick.tried, at: new Date().toISOString() } }])
+    await q(`update todolist set agent_config = coalesce(agent_config, '{}'::jsonb) || $2 where id=$1`, [row.id, { local_pick: { agent: pick.agent, tried: pick.tried, at: new Date().toISOString(), ...(pick.agent ? {} : { then: pick.waitMinutes ? 'wait' : A.PERSON }) } }])
     if (pick.agent && !pick.local) {
       console.log(`[local-agents] ${row.activity_name}: ${pick.tried.map((x) => `${x.agent} (${x.why})`).join(', ') || '—'} → ${pick.agent}`)
       await handTo(row, pick.agent, slim(gate), userId, 'lane')
       return null
     }
-    if (pick.agent) s = { ...s, agent: A.localOf(pick.agent), serverAgent: pick.serverAgent }
+    if (!pick.agent && !pick.waitMinutes) {
+      console.log(`[local-agents] ${row.activity_name}: ${pick.tried.map((x) => `${x.agent} (${x.why})`).join(', ') || '—'} → the lane's person`)
+      await toPersonStep(row, slim(gate), userId, 'no_agent', pick.tried)
+      return null
+    }
+    const agent = pick.agent ? A.localOf(pick.agent) : A.waitOn(s.agents, devices)
+    s = { ...s, ...(agent ? { agent } : {}), serverAgent: pick.fallback === A.PERSON ? A.PERSON : pick.serverAgent, ...(pick.agent ? {} : { offline: 'wait', waitMinutes: pick.waitMinutes }) }
   }
   await q(`update todolist set agent_config = coalesce(agent_config, '{}'::jsonb) || $2 where id=$1`, [row.id, { local: s }])
   const [pp] = await q('select name, email from pro_profile where user_id::text=$1', [String(userId)]).catch(() => [])
@@ -102,8 +112,9 @@ async function personOf(userId) {
   return { id: String(userId), name: p?.name || p?.email || '', email: p?.email || '' }
 }
 const gitPublic = () => String(process.env.PRO_GIT_PUBLIC_URL || '').trim().replace(/\/+$/, '')
-// a template folder's place in a desktop run (desktop/src/runner/templates.js names it the same way)
-export const templateDir = (label) => String(label || '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^\.+/, '').trim().slice(0, 80) || 'template'
+// a template folder's place in a desktop run (desktop/src/runner/templates.js names it the same way — never the work folder itself: a
+// label of dots and spaces only is template-<the folder id's first 8>, agents.js templateDir)
+export const templateDir = A.templateDir
 
 // link: the desktop it goes to — its folder tokens are that device's for this job (the public git path takes only those)
 export async function prepare(job, link = null) {
@@ -137,7 +148,7 @@ export async function prepare(job, link = null) {
   const skills = await skillsFor(job, act, link).catch((e) => { console.warn('[local-agents] skills', e.message); return [] })
   // the template folders of the step's lane and of its process (the case's lanes), read only — only those the person may read now
   const templates = await templatesFor(job, act, link).catch((e) => { console.warn('[local-agents] templates', e.message); return [] })
-  // (a desktop that places them says so — caps.templates, desktop 0.2.9: the prompt names where they are; an older one gets none of it)
+  // (a desktop that places them says so — caps.templates, desktop 0.2.12: the prompt names where they are; an older one gets none of it)
   const placed = !link || link.caps?.templates === true
   const prompt = await withLang(lang, () => promptFor({ job, act, instName, person, ctx, out, skills, templates: placed ? templates : [] }))
   // the run was going when its desktop app went away (a restart): the same CLI session goes on, on the same run branch
@@ -230,8 +241,8 @@ async function promptFor({ job, act, instName, person, ctx, out, skills = [], te
   // 완료 기준(lib/ontology/taskdef.js): the result is judged against them when it comes back (ontology/run.js finishStep)
   const done = act.done?.length ? `\n${L('[완료 기준] 결과가 다음을 모두 채워야 이 단계가 끝나요(못 채우면 담당자에게 초안으로 넘어가요)', '[Definition of done] The result must meet all of these for the step to be done (otherwise it goes to the assignee as a draft)')}:\n${act.done.map((c) => `- ${c}`).join('\n')}\n` : ''
   const templateText = templates.length
-    ? L(`[템플릿 폴더] 이 일의 템플릿이 작업 폴더의 .pgl-templates/ 아래에 읽기 전용으로 있어요: ${templates.map((t) => `「${t.label}」(.pgl-templates/${templateDir(t.label)}/)`).join(' · ')}. 그 형식과 내용을 참고해 결과를 만들고, 템플릿 자체는 고치지 마세요.`,
-      `[Template folders] This work's templates are in the work folder under .pgl-templates/, read only: ${templates.map((t) => `"${t.label}" (.pgl-templates/${templateDir(t.label)}/)`).join(' · ')}. Follow their form and content; never change the templates themselves.`)
+    ? L(`[템플릿 폴더] 이 일의 템플릿이 작업 폴더의 .pgl-templates/ 아래에 읽기 전용으로 있어요: ${templates.map((t) => `「${t.label}」(.pgl-templates/${templateDir(t.label, t.folderId)}/)`).join(' · ')}. 그 형식과 내용을 참고해 결과를 만들고, 템플릿 자체는 고치지 마세요.`,
+      `[Template folders] This work's templates are in the work folder under .pgl-templates/, read only: ${templates.map((t) => `"${t.label}" (.pgl-templates/${templateDir(t.label, t.folderId)}/)`).join(' · ')}. Follow their form and content; never change the templates themselves.`)
     : ''
   const text = fill(tpl || '「{step}」 단계\n{definition}\n{work}\n결과는 {out}/ 에 두세요.', {
     inst: instName, step: job.activity_name, person: person.name || L('담당자', 'the assignee'), agent: A.LABEL[job.agent] || job.agent, ro: ro(A.LABEL[job.agent] || job.agent),
@@ -269,9 +280,34 @@ export async function complete(job, result) {
     agent: label,
     ...(v ? { branch: result.branch, files: result.files || [], folder_variation: { name: L(`작업 폴더의 변경안 · ${job.activity_name}`, `Work folder change · ${job.activity_name}`), folder: folder.slug, variation: v.id, branch: v.branch, url: `/folders/${folder.slug}/v/${v.id}` } } : {}),
   }
+  // what the CLI made, as the 완료 기준 are judged on it (run.js checkDone — 「견적서.xlsx 첨부」 is met by the file, not by the summary)
+  const made = v && act.done?.length ? await madeFiles(folder.repo_path, v.head_commit || result.branch, result.files).catch((e) => { console.warn('[local-agents] made files', e.message); return null }) : null
   await withLang(await langOf(job.user_id).catch(() => 'ko'), () => finishStep({ row, act, gate: job.gate || {}, values, owner: String(job.user_id), isDraft: job.mode === 'draft',
-    who: L(`${label} (담당자의 컴퓨터)`, `${label} (the assignee's computer)`), checks: [] }))
+    who: L(`${label} (담당자의 컴퓨터)`, `${label} (the assignee's computer)`), checks: [], ...(made ? { files: made } : {}) }))
   return { head }
+}
+
+// The files a run made, for the 완료 기준 judge: each one's name and size at the run's head, and the first lines of a small text file (a few
+// kilobytes — read from the folder's git, nothing else is opened). At most MADE_MAX files; what is gone at the head (deleted) is left out.
+export const MADE_MAX = 20, EXCERPT_BYTES = 8 * 1024, EXCERPT_CHARS = 600
+const TEXTISH = /\.(md|markdown|txt|csv|tsv|json|ya?ml|html?|xml|ini|toml|log|sql|js|ts|py|rst)$/i
+export async function madeFiles(repo, ref, files = []) {
+  const want = [...new Set((Array.isArray(files) ? files : []).map(String).filter(Boolean))].slice(0, MADE_MAX)
+  if (!want.length || !repo || !ref) return []
+  const G = await import('../folders/git.js')
+  const tree = new Map((await G.lsTree(repo, ref)).map((f) => [f.path, f]))
+  const out = []
+  for (const p of want) {
+    const f = tree.get(p)
+    if (!f) continue
+    const one = { name: p, size: f.size }
+    if (TEXTISH.test(p) && f.size > 0 && f.size <= EXCERPT_BYTES) {
+      const buf = await G.show(repo, ref, p).catch(() => null)
+      if (buf && !buf.includes(0)) one.excerpt = buf.toString('utf8').replace(/\r\n/g, '\n').trim().slice(0, EXCERPT_CHARS)
+    }
+    out.push(one)
+  }
+  return out
 }
 
 // ---------- the server agent ----------
@@ -292,8 +328,21 @@ export async function delegate(job) {
   const row = await todoOf(job.todo_id)
   if (!row || ['DONE', 'CANCELLED', 'SUBMITTED'].includes(String(row.status))) return
   await q(`update todolist set agent_config = (coalesce(agent_config, '{}'::jsonb) - 'local') || $2 where id=$1`,
-    [row.id, { local_delegated: { agent: job.agent, why: job.why, at: new Date().toISOString() } }])
+    [row.id, { local_delegated: { agent: job.agent, why: job.why, at: new Date().toISOString(), ...(job.server_agent === A.PERSON ? { to: A.PERSON } : {}) } }])
+  // (a lane's list of local CLIs only: its person does the step — take above)
+  if (job.server_agent === A.PERSON) return toPersonStep(row, job.gate || {}, String(job.user_id), job.why || 'offline', [{ agent: `local:${job.agent}`, why: job.why || 'offline' }])
   return toServerAgent(row, job.server_agent, job.gate || {}, String(job.user_id))
+}
+// (tests replace fn) the lane's person does the step: no agent of its list can run it (ontology/run.js handToPerson — the step becomes
+// theirs the way a result short of its 완료 기준 does, with why on the work item and in the instance's conversation)
+export const toPersonRun = {
+  fn: async (row, gate, owner, why, tried) => (await import('../ontology/run.js')).handToPerson(row, { owner, why, tried, gate }),
+}
+async function toPersonStep(row, gate, owner, why, tried = []) {
+  try { return await toPersonRun.fn(row, gate, owner, why, tried) } catch (e) {
+    console.warn('[local-agents] to the person', row.activity_name, e.message)
+    await failRow(row, e.message, L('이 단계의 에이전트를 돌릴 수 없고 맡을 사람도 찾지 못했어요', 'No agent of this step could run it, and nobody was found to do it'))
+  }
 }
 // the server agent takes the step: the business agent here, deepagents · cli-agent by their own worker (a cli-agent step gets the work
 // folder on the line — mailWork.stepFolders)
@@ -380,7 +429,14 @@ export function stateText(job, { device = '' } = {}) {
     case 'done': return L(`${iga(a)} 끝냈어요 — 결과를 이 일의 작업 폴더에 넣었어요`, `${a} finished — the result is in this work's folder`)
     case 'failed': return L(`로컬 실행이 멈췄어요: ${String(job.error || '').slice(0, 160)}`, `The local run stopped: ${String(job.error || '').slice(0, 160)}`)
     case 'cancelled': return L('단계가 닫혀 로컬 실행을 멈췄어요', 'The step was closed, so the local run stopped')
-    case 'delegated': return ({
+    // (a lane whose list names no server agent: the assignee does it — delegate)
+    case 'delegated': if (job.server_agent === A.PERSON) {
+      if (job.why === 'manual') return L('기다리지 않고 담당자가 직접 하도록 넘겼어요', 'Handed to the assignee to do without waiting')
+      if (job.why === 'declined') return L('담당자가 이번 로컬 실행을 하지 않기로 해 직접 해요(레인의 에이전트 목록에 서버 에이전트가 없어요)', 'The assignee declined this local run and does the step (the lane\'s agent list has no server agent)')
+      return L(`${a}${josa(a, '을', '를')} 담당자의 컴퓨터에서 돌릴 수 없어 담당자가 직접 하도록 넘겼어요(레인의 에이전트 목록에 서버 에이전트가 없어요)`,
+          `${a} could not run on the assignee's computer, so the assignee does the step (the lane's agent list has no server agent)`)
+    }
+    return ({
       offline: L(`담당자의 데스크톱이 꺼져 있어 ${server}에게 맡겼어요`, `The assignee's desktop is off, so it went to the ${server}`),
       timeout: L(`${job.wait_minutes}분을 기다려도 데스크톱이 켜지지 않아 ${server}에게 맡겼어요`, `The desktop was not on after ${job.wait_minutes} minutes, so it went to the ${server}`),
       declined: L(`담당자가 이번 로컬 실행을 하지 않기로 해 ${server}에게 맡겼어요`, `The assignee declined this local run, so it went to the ${server}`),

@@ -5,13 +5,34 @@
 //   server_agent: onto | deepagents | cliagents   — the server agent for that (default onto)
 //   wait_minutes: 120                — waiting longer than this hands it to the server agent (empty: wait as long as it takes)
 // Pure: no database here (test/localAgents.test.js).
+import { L } from '../lang.js'
 
 export const ORCH = 'pgpt-pro-local'
 export const LOCAL = ['claude-code', 'codex', 'openhands']
 export const SERVER = ['onto', 'deepagents', 'cliagents']
-export const LABEL = { 'claude-code': 'Claude Code', codex: 'Codex', openhands: 'OpenHands', onto: '업무 에이전트', deepagents: 'deepagents', cliagents: 'Claude Code (서버)' }
-export const LABEL_EN = { 'claude-code': 'Claude Code', codex: 'Codex', openhands: 'OpenHands', onto: 'Business agent', deepagents: 'deepagents', cliagents: 'Claude Code (server)' }
+// (PERSON: where a local run of a lane goes when its list names no server agent — the lane's person does the step; it is never one of
+// an activity's or a list's agents, only a job's server_agent: steps.js delegate)
+export const PERSON = 'person'
+export const LABEL = { 'claude-code': 'Claude Code', codex: 'Codex', openhands: 'OpenHands', onto: '업무 에이전트', deepagents: 'deepagents', cliagents: 'Claude Code (서버)', person: '담당자' }
+export const LABEL_EN = { 'claude-code': 'Claude Code', codex: 'Codex', openhands: 'OpenHands', onto: 'Business agent', deepagents: 'deepagents', cliagents: 'Claude Code (server)', person: 'assignee' }
 export const OFFLINE = ['server', 'wait']
+
+// ---------- a template folder's place in a desktop run ----------
+// The folder a template is copied to in a run: <work folder>/.pgl-templates/<this>/ (desktop/src/runner/templates.js dirOf names it the
+// same way — the prompt tells the CLI where it is, steps.js promptFor). Trimmed, its leading dots dropped (no hidden folder), the path's
+// characters made '-' — and a name of dots and spaces only (「..」, 「. ..」, 「 .」) is never a name: it would be the work folder itself,
+// whose .claude/settings.json the CLI loads (hooks run commands). Such a label falls back to template-<the folder id's first 8>.
+const UNSAFE = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g
+export const onlyDots = (s) => /^[.\s]*$/.test(String(s ?? ''))
+const nameOf = (label) => String(label ?? '').normalize('NFC').replace(UNSAFE, '-').trim().replace(/^\.+/, '').trim().slice(0, 80).trim()
+export function templateDir(label, folderId = '') {
+  const s = nameOf(label)
+  if (s && !onlyDots(s)) return s
+  const id = String(folderId || '').toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 8)
+  return id ? `template-${id}` : 'template'
+}
+// a label a lane may not save (lanes.js cleanLane · checkFolders): one given that names no folder — dots and spaces only (「..」 · 「. ..」 · 「 .」)
+export const badTemplateLabel = (label) => String(label ?? '').trim() !== '' && onlyDots(nameOf(label))
 
 // "local:claude-code" → "claude-code"; anything else → null
 export function localOf(agent) {
@@ -59,6 +80,10 @@ export function whyNot(devices, agent) {
 // cliagents not as the first). → {agent, serverAgent, local, offline, waitMinutes, tried: [{agent, why}]} — tried: what came before the
 // one taken and why it was passed over; agent null when nothing in the list can run (a list of local CLIs on a person with no desktop).
 // serverAgent: what a local run is handed to when its desktop is off after all — the first server agent after the one taken (else onto).
+// fallback: where the step goes when the agent taken cannot run it after all (its desktop is off, the person declines, the wait ran out)
+// or — agent null — at once (after the wait, when the lane waits): that server agent, or PERSON when the list names none (a list of local
+// CLIs only never goes to a server agent the administrator did not put in it — the lane's person does the step; steps.js take · delegate).
+// An empty list is the business agent (the server's default — no lane list at all).
 export function pickAgent(list, devices, { waitMinutes = null } = {}) {
   const tried = []
   let agent = null
@@ -73,9 +98,17 @@ export function pickAgent(list, devices, { waitMinutes = null } = {}) {
     tried.push({ agent: name, why })
   }
   const after = agent ? raw.slice(raw.indexOf(agent) + 1) : raw
-  const serverAgent = after.find((x) => SERVER.includes(x) && !(x === raw[0] && NOT_FIRST.includes(x))) || 'onto'
+  const named = after.find((x) => SERVER.includes(x) && !(x === raw[0] && NOT_FIRST.includes(x)))
+  const serverAgent = named || 'onto'
   const wait = int(waitMinutes)
-  return { agent, serverAgent, local: !!localOf(agent), offline: wait ? 'wait' : 'server', waitMinutes: wait, tried }
+  return { agent, serverAgent, fallback: named || (raw.length ? PERSON : 'onto'), local: !!localOf(agent), offline: wait ? 'wait' : 'server', waitMinutes: wait, tried }
+}
+// the local CLI a lane's step waits on when nothing in its list runs now and the lane waits (pickAgent agent null): the first of the list
+// one of the person's desktops has installed (off, local runs off, not signed in — it may run once that is back), else the list's first
+export function waitOn(list, devices) {
+  const ids = (Array.isArray(list) ? list : []).map(localOf).filter(Boolean)
+  const mine = (Array.isArray(devices) ? devices : devices ? [devices] : []).filter((d) => d && !d.revoked_at)
+  return ids.find((id) => mine.some((d) => d.caps?.clis?.[id]?.installed)) || ids[0] || null
 }
 export function settingsOf(front = {}) {
   const f = front || {}
@@ -90,8 +123,9 @@ export function settingsOf(front = {}) {
 export function frontOf(body = {}) {
   const agent = String(body.agent || '').trim()
   if (!agent || agent === 'onto') return { agent: null, when_offline: null, server_agent: null, wait_minutes: null }
-  if (SERVER.includes(agent)) throw Object.assign(new Error('활동의 에이전트로는 업무 에이전트나 담당자 컴퓨터의 CLI(local:claude-code · local:codex · local:openhands)를 골라요. deepagents · Claude Code(서버)는 데스크톱이 꺼져 있을 때 맡길 서버 에이전트로만 고를 수 있어요.'), { status: 400 })
-  if (!localOf(agent)) throw Object.assign(new Error('agent 는 local:claude-code · local:codex · local:openhands 이거나 업무 에이전트(onto)예요.'), { status: 400 })
+  if (SERVER.includes(agent)) throw Object.assign(new Error(L('활동의 에이전트로는 업무 에이전트나 담당자 컴퓨터의 CLI(local:claude-code · local:codex · local:openhands)를 골라요. deepagents · Claude Code(서버)는 데스크톱이 꺼져 있을 때 맡길 서버 에이전트로만 고를 수 있어요.',
+    "An activity's agent is the business agent or a CLI on the assignee's computer (local:claude-code · local:codex · local:openhands). deepagents · Claude Code (server) can only be the server agent a step goes to while the desktop is off.")), { status: 400 })
+  if (!localOf(agent)) throw Object.assign(new Error(L('agent 는 local:claude-code · local:codex · local:openhands 이거나 업무 에이전트(onto)예요.', 'agent is local:claude-code · local:codex · local:openhands or the business agent (onto).')), { status: 400 })
   const offline = OFFLINE.includes(body.whenOffline) ? body.whenOffline : 'server'
   const serverAgent = SERVER.includes(body.serverAgent) ? body.serverAgent : 'onto'
   const wait = offline === 'wait' ? int(body.waitMinutes) : null

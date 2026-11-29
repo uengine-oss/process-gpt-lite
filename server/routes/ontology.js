@@ -15,7 +15,35 @@ import { q } from '../lib/supa.js'
 import { updateMessage } from '../lib/store.js'
 import { config } from '../config.js'
 import { longJson } from '../lib/longJson.js'
+import { L } from '../lib/lang.js'
 import { formRoutes } from './ontologyForms.js'
+
+// The pre-adoption check's warnings as the screen counts them (OntoSimPanel adoptCheck → formal.js allWarnings): the simulation's warnings as
+// 자동, and a lane whose every step a server agent finishes with nobody on it (no_handoff — no one to hand an unmet 완료 기준 to). null when
+// the check cannot be walked (a routine, a process that is not there — the status change answers that).
+export function noHandoffOf(steps = []) {
+  const lanes = new Map()
+  for (const s of steps || []) {
+    if (!s?.lane) continue
+    const x = lanes.get(s.lane) || { all: true, person: false }
+    const agentDone = s.kind ? s.kind === 'agent' : !!s.agent && !s.stop
+    x.all &&= agentDone && !!s.agent && !String(s.agent).startsWith('local:')
+    x.person ||= !!s.person
+    lanes.set(s.lane, x)
+  }
+  return [...lanes].filter(([, x]) => x.all && !x.person).map(([lane]) => ({ kind: 'no_handoff', at: lane }))
+}
+async function adoptWarnings(me, key) {
+  try {
+    const sim = await (await import('../lib/ontology/procbpmn.js')).simulateProcess(me, key, { mode: 'adopted', typical: false })
+    const out = [...(sim?.warnings || [])]
+    for (const w of noHandoffOf(sim?.steps || [])) if (!out.some((x) => x.kind === w.kind && x.at === w.at)) out.push(w)
+    return { n: out.length, warnings: out }
+  } catch (e) {
+    if (!e.status) console.warn('[ontology] adopt check', e.message)
+    return null
+  }
+}
 
 export function ontologyRoutes(auth) {
   const r = express.Router()
@@ -63,7 +91,13 @@ export function ontologyRoutes(auth) {
     return diag({ n: num(req.query.n), mapRuns: num(req.query.map) ?? 3, write: req.query.write === '1' })
   }))
   r.post('/ontology/mail-history', auth, h((req) => S.readMailAndBuild(req.user, { days: Math.min(180, Math.max(7, Number(req.body?.days) || 90)) })))
-  r.get('/ontology/jobs/:id', auth, h((req) => S.job(req.params.id)))
+  // (a Classic 옮기기 job whose server went away — its heartbeat stopped — is taken over here, from the shared job row: classic.js resumeStale)
+  r.get('/ontology/jobs/:id', auth, h(async (req) => {
+    const j = await S.job(req.params.id)
+    if (j.kind !== 'classic' || j.status !== 'running') return j
+    const resumed = await (await import('../lib/ontology/classic.js')).resumeStale(j.id).catch((e) => { console.warn('[ontology] classic resume', e.message); return false })
+    return resumed ? { ...j, resumed: true } : j
+  }))
   // 규정 · 업무 정의서(design-v0.3 §17): 파일 그대로 올리면 process-gpt 의 문서 읽기로 절차를 뽑아 지도 곁에 둔다
   // the same upload takes a chat export (카카오톡 대화 내보내기 CSV · TXT, design-v0.3 §21): its messages are read like mail
   r.post('/ontology/documents', auth, express.raw({ type: () => true, limit: '60mb' }), h(async (req) => {
@@ -98,17 +132,35 @@ export function ontologyRoutes(auth) {
   // 프로세스 채택(관리자): 채택한 프로세스만 들어오는 메일을 받는다. 단계는 건의 실행 방식도 정한다(runmode.js modeOfStage — 제안:
   // 단계마다 사람이 정함 · 자동: 사람이 지켜봄). 건은 시작할 때의 방식을 지니므로(pro_po_cases.run_mode) 바꿔도 진행 중인 건은 그대로 —
   // 새 건부터 바뀐다(running: 그대로 가는 진행 중인 건 수, 화면이 알려 준다)
+  // 채택 전 점검(rec-1815 · 스펙 process-map-formal): the screen's check (OntoSimPanel) sends ack — true when the person saw the warnings and
+  // adopts anyway. To 자동 with ack in the body, the server walks the same check (simulateProcess as 자동 + 넘길 사람 없는 AI 레인, the screen's
+  // formal.js noHandoff): warnings without ack: 409; more warnings than the person saw (the map changed since the check): 409; the ledger
+  // keeps the server's count. A request without ack (scripts · tests · an older screen) is not checked — nearly every process has a
+  // 「완료 기준 없는 단계」 warning, so checking those would refuse them all.
   r.post('/ontology/processes/status', auth, h(async (req) => {
     await admin(req)
     const status = String(req.body?.status || '')
     if (!['adopted', 'paused', 'suggested'].includes(status)) throw S.err(400, 'status 는 adopted · paused · suggested 예요.')
+    let checked = null
+    if (status === 'adopted' && req.body && Object.hasOwn(req.body, 'ack')) {
+      checked = await adoptWarnings(req.user, String(req.body?.key || ''))
+      const seen = Math.max(0, Math.round(Number(req.body?.warnings) || 0))
+      if (checked?.n && req.body.ack !== true) {
+        throw Object.assign(S.err(409, L(`채택 전 점검에 경고 ${checked.n}개가 있어요 — 경고를 보고 「그래도 채택해요」를 체크한 뒤 채택해 주세요.`,
+          `The pre-adoption check has ${checked.n} warnings — tick "adopt anyway" after reading them.`)), { body: { warnings: checked.n, check: 'ack' } })
+      }
+      if (checked?.n && seen < checked.n) {
+        throw Object.assign(S.err(409, L(`점검한 뒤 경고가 늘었어요(${seen}개 → ${checked.n}개) — 다시 점검해 주세요.`, `The warnings went up since the check (${seen} → ${checked.n}) — check again.`)),
+          { body: { warnings: checked.n, check: 'stale' } })
+      }
+    }
     const rows = await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.owner=$owner RETURN b.key AS key, b.status AS status',
       { key: String(req.body?.key || ''), status, owner: req.user.email || '' }, { actor: req.user.email, reason: `프로세스 ${status === 'adopted' ? '자동으로 승격' : status === 'suggested' ? '제안으로' : '관찰로'}` })
     if (!rows.length) throw S.err(404, '프로세스를 찾지 못했어요.')
     // 조직이 정한 일(design-v0.3 §12): 승격은 결정 원장에 남는다. 채택 전 점검(시뮬레이션)의 경고를 보고도 채택하면 그 까닭 · 경고 수도
     // 함께(녹화 rec-1815 — 화면이 reason · warnings 를 보낸다)
     const reason = String(req.body?.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || null
-    const warnings = Math.max(0, Math.min(999, Math.round(Number(req.body?.warnings) || 0)))
+    const warnings = checked ? Math.min(999, checked.n) : Math.max(0, Math.min(999, Math.round(Number(req.body?.warnings) || 0)))
     await V.ledger(req.user, status === 'adopted' ? 'ontology.promote' : 'ontology.demote',
       `${status === 'adopted' ? '자동으로 승격' : status === 'suggested' ? '제안으로' : '관찰로'}: ${req.body?.name || rows[0].key}${warnings ? ` — 채택 전 점검 경고 ${warnings}개를 보고` : ''}`,
       { process: rows[0].key, status, ...(reason ? { reason } : {}), ...(warnings ? { warnings } : {}) })

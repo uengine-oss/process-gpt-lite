@@ -15,6 +15,7 @@ import { unfold } from './run.js'
 import { waysOut, pickWay, joinNext } from './mapengine.js'
 import { decideStep, whyLines } from './runmode.js'
 import { localOf, SERVER } from '../localAgents/agents.js'
+import { L } from '../lang.js'
 
 export const STARTER = '담당자'
 export const MAX_STEPS = 60
@@ -64,12 +65,12 @@ export function planFallback(def = {}, lane = null, { adopted = false } = {}) {
   if (!lane || lane.from === 'task' || lane.from == null) return { kind: before }
   return { kind: lane.mode === 'complete' ? 'agent' : lane.mode === 'draft' ? 'draft' : lane.mode === 'person' ? 'person' : before }
 }
-// the agents a step would try, in order: its lane's list, else the task's own (a local CLI then its server agent · a server agent), else
-// the business agent
+// the agents a step would try, in order: its lane's list, else the task's own local CLI then its server agent, else the business agent
+// (an empty list is the server's default: the engines run an activity's own deepagents · cliagents on the business agent too)
 export function agentsOf(def = {}, lane = DEFAULT_LANE) {
   if (lane?.agents?.length) return [...lane.agents]
   if (def.local?.agent) return [`local:${def.local.agent}`, def.local.serverAgent || 'onto']
-  return [def.agent || 'onto']
+  return ['onto']
 }
 // a split's choice a person made for this run: {task: next} or [{at, to}] → Map(task → next); 「끝」 is the end
 export function choicesOf(choices) {
@@ -93,7 +94,7 @@ export function choicesOf(choices) {
 export function simulate({ view, entry, theta, defs = new Map(), facts = new Map(), lanes = new Map(), taskLanes = new Map(), processFolders = [], bindings = new Map(), roleKey = norm,
   devices = new Map(), offline = new Set(), folders = null, mode = 'hitl', amount = null, choices = null, typical = new Map(), pick = pickFallback, plan = planFallback, maxSteps = MAX_STEPS } = {}) {
   const th = Number.isFinite(theta) ? theta : view?.proc?.theta ?? 0.05
-  if (!view?.tasks?.has(entry)) throw Object.assign(new Error('그 일은 이 프로세스에 없어요.'), { status: 400 })
+  if (!view?.tasks?.has(entry)) throw Object.assign(new Error(L('그 일은 이 프로세스에 없어요.', 'That step is not in this process.')), { status: 400 })
   const { nodes } = unfold(view, entry, th)
   const chosen = choicesOf(choices)
   const amt = amount === null || amount === undefined || amount === '' ? null : Number(amount)
@@ -123,8 +124,8 @@ export function simulate({ view, entry, theta, defs = new Map(), facts = new Map
     if (person) s.person = person
     // a role with people steps and nobody to do them (no one set, no one starting) · several to pick from
     if (kind !== 'agent' && b && !b.userId) {
-      if (b.from === 'several') warn('several', role, `「${role}」${iga(role)} 맡을 사람이 여러 명이에요 — 건마다 골라야 해요.`)
-      else warn('no_person', role, `「${role}」${eul(role)} 맡을 사람이 없어요 — 설정의 팀 · 역할에서 정해 주세요.`)
+      if (b.from === 'several') warn('several', role, L(`「${role}」${iga(role)} 맡을 사람이 여러 명이에요 — 건마다 골라야 해요.`, `Several people hold "${role}" — someone has to pick one for each case.`))
+      else warn('no_person', role, L(`「${role}」${eul(role)} 맡을 사람이 없어요 — 설정의 팀 · 역할에서 정해 주세요.`, `Nobody holds "${role}" — set someone in Settings › Team · roles.`))
     }
     if (kind !== 'person') {
       const agents = agentsOf(d, lane)
@@ -133,25 +134,34 @@ export function simulate({ view, entry, theta, defs = new Map(), facts = new Map
       s.agent = r.agent || null
       s.tried = Array.isArray(r.tried) ? r.tried : []
       if (r.waitMinutes && s.tried.some((x) => localOf(x.agent))) s.waitMinutes = r.waitMinutes
-      if (!s.agent) warn('no_agent', k, `「${k}」${eul(k)} 돌릴 에이전트가 없어요 — 레인의 에이전트 순서를 정해 주세요.`)
+      // nothing in the list runs (the runtime's rule — localAgents/steps.js take): a lane that waits waits for the computer, else the lane's
+      // person does the step (never a server agent the list does not name)
+      if (!s.agent) {
+        s.then = s.waitMinutes ? 'wait' : 'person'
+        warn('no_agent', k, L(`「${k}」${eul(k)} 돌릴 에이전트가 없어요 — 담당자가 직접 해요. 레인의 에이전트 순서를 확인해 주세요.`, `No agent can run "${k}" — the assignee does it. Check the lane's agent order.`))
+      }
     }
     for (const f of [...(lane.folders || []), ...processFolders]) {
       if (!f?.folderId || s.folders.some((x) => x.folderId === f.folderId)) continue
       const readable = canRead(f, person)
       s.folders.push({ folderId: f.folderId, label: f.label || '', readable })
       const label = f.label || '이름 없는 폴더'
-      if (!readable) warn('folder_unreadable', f.folderId, `템플릿 폴더 「${label}」${eul(label)} 읽을 수 없어요 — ${person?.name ? `${person.name}님에게 ` : ''}권한이 없거나 폴더가 없어졌을 수 있어요.`)
+      if (!readable) warn('folder_unreadable', f.folderId, L(`템플릿 폴더 「${label}」${eul(label)} 읽을 수 없어요 — ${person?.name ? `${person.name}님에게 ` : ''}권한이 없거나 폴더가 없어졌을 수 있어요.`,
+        `The template folder "${label}" cannot be read — ${person?.name ? `${person.name} may have no access to it, ` : 'nobody may have access to it, '}or it is gone.`))
     }
     const form = (Array.isArray(d.outputs) ? d.outputs : []).map((o) => (typeof o === 'string' ? o : o?.template || o?.name || '')).find(Boolean)
     if (form) s.form = form
-    if (!s.done.length) warn('no_done', k, `「${k}」에 완료 기준이 없어요.`)
+    if (!s.done.length) warn('no_done', k, L(`「${k}」에 완료 기준이 없어요.`, `"${k}" has no definition of done.`))
     // the gate the engine runs as the step comes (no approval yet, no 꼭 · 선택 reading — that needs the case)
     const f = facts.get(k) || null
     const g = decideStep({ mode, kind, responsible: !!f?.responsible?.on, irreversible: !!f?.irreversible?.on, policy: f?.policy || null })
-    if (kind === 'agent' && !s.agent) { s.stop = 'no_agent'; s.why = '돌릴 에이전트가 없어 사람에게 가요.' }
-    else if (g.act === 'wait') { s.stop = 'ask'; s.why = whyLines(g.why, f).join(' · ') || '사람이 정할 때까지 기다려요.' }
-    else if (g.draftFirst) { s.stop = 'draft_first'; s.why = whyLines(g.why, f).join(' · ') || '보낼 것을 초안으로 먼저 보이고 기다려요.' }
-    else if (kind !== 'agent' && b && !b.userId) { s.stop = 'no_person'; s.why = b.from === 'several' ? '맡을 사람을 골라야 해요.' : '맡을 사람이 없어요.' }
+    if (kind !== 'person' && !s.agent && s.then === 'wait') {
+      s.stop = 'wait'
+      s.why = L(`담당자 컴퓨터가 켜지기를 최대 ${s.waitMinutes}분 기다려요 — 그래도 돌릴 수 없으면 담당자가 직접 해요.`, `Waits up to ${s.waitMinutes} minutes for the assignee's computer — if it still cannot run, the assignee does it.`)
+    } else if (kind !== 'person' && !s.agent) { s.stop = 'no_agent'; s.why = L('레인의 에이전트를 돌릴 수 없어 담당자가 직접 해요.', 'No agent of the lane can run it, so the assignee does it.') }
+    else if (g.act === 'wait') { s.stop = 'ask'; s.why = whyLines(g.why, f).join(' · ') || L('사람이 정할 때까지 기다려요.', 'Waits until a person decides.') }
+    else if (g.draftFirst) { s.stop = 'draft_first'; s.why = whyLines(g.why, f).join(' · ') || L('보낼 것을 초안으로 먼저 보이고 기다려요.', 'Shows what would go out as a draft first, and waits.') }
+    else if (kind !== 'agent' && b && !b.userId) { s.stop = 'no_person'; s.why = b.from === 'several' ? L('맡을 사람을 골라야 해요.', 'Someone has to be picked to do it.') : L('맡을 사람이 없어요.', 'Nobody to do it.') }
     const min = typical.get(k)
     if (Number.isFinite(min) && min > 0) s.typicalMin = Math.round(min)
     info.set(k, s)
@@ -163,7 +173,7 @@ export function simulate({ view, entry, theta, defs = new Map(), facts = new Map
     if (k === END) continue
     stepInfo(k)
     const { outs, par } = waysOut(view, k, th)
-    if (!par && outs.length > 1 && !outs.some((o) => o.cond || o.condInfo || o.required)) warn('no_condition', k, `「${k}」 뒤 갈림에 조건이 없어요 — 지난 건의 비율로만 골라요.`)
+    if (!par && outs.length > 1 && !outs.some((o) => o.cond || o.condInfo || o.required)) warn('no_condition', k, L(`「${k}」 뒤 갈림에 조건이 없어요 — 지난 건의 비율로만 골라요.`, `The split after "${k}" has no condition — the way is picked by past cases' shares only.`))
   }
 
   // ---- the walk
@@ -182,20 +192,20 @@ export function simulate({ view, entry, theta, defs = new Map(), facts = new Map
         steps.push({ ...stepInfo(t), via: { how: 'parallel', from: x }, parallel: x })
       }
       const next = joinNext(view, par.targets, th)
-      s.next = { to: next === END ? '끝' : next, how: 'parallel', why: `「${par.targets.join('」 · 「')}」${eul(par.targets.at(-1))} 나란히 한 뒤 이어 가요` }
+      s.next = { to: next === END ? '끝' : next, how: 'parallel', why: L(`「${par.targets.join('」 · 「')}」${eul(par.targets.at(-1))} 나란히 한 뒤 이어 가요`, `Goes on after "${par.targets.join('" · "')}" are done side by side`) }
       via = { how: 'join', from: par.targets.join(' · ') }
-      if (next !== END && (count.get(next) || 0) >= MAX_REPEAT) { ended = 'loop'; warn('loop', next, `「${next}」${eul(next)} ${MAX_REPEAT}번 해서 멈췄어요.`); break }
+      if (next !== END && (count.get(next) || 0) >= MAX_REPEAT) { ended = 'loop'; warn('loop', next, L(`「${next}」${eul(next)} ${MAX_REPEAT}번 해서 멈췄어요.`, `Stopped: "${next}" was done ${MAX_REPEAT} times.`)); break }
       x = next
       continue
     }
     if (!outs.length) break
     let pickd
     const c = chosen.get(x)
-    if (outs.length > 1 && c && outs.some((o) => o.to === c)) pickd = { to: c, how: 'chosen', why: '이 시뮬레이션에서 고른 길이에요' }
-    else pickd = outs.length === 1 ? { to: outs[0].to, how: 'single', why: '이 흐름의 다음 단계예요' } : pickWay(outs, { amount: Number.isFinite(amt) ? amt : null, done: count, maxRepeat: MAX_REPEAT })
+    if (outs.length > 1 && c && outs.some((o) => o.to === c)) pickd = { to: c, how: 'chosen', why: L('이 시뮬레이션에서 고른 길이에요', 'The way picked for this simulation') }
+    else pickd = outs.length === 1 ? { to: outs[0].to, how: 'single', why: L('이 흐름의 다음 단계예요', 'The next step of this flow') } : pickWay(outs, { amount: Number.isFinite(amt) ? amt : null, done: count, maxRepeat: MAX_REPEAT })
     s.next = { to: pickd.to === END ? '끝' : pickd.to, how: pickd.how, why: pickd.why || '', ...(pickd.unsure ? { unsure: true } : {}) }
     if (pickd.to === END) break
-    if ((count.get(pickd.to) || 0) >= MAX_REPEAT) { ended = 'loop'; warn('loop', pickd.to, `「${pickd.to}」${eul(pickd.to)} ${MAX_REPEAT}번 해서 멈췄어요.`); break }
+    if ((count.get(pickd.to) || 0) >= MAX_REPEAT) { ended = 'loop'; warn('loop', pickd.to, L(`「${pickd.to}」${eul(pickd.to)} ${MAX_REPEAT}번 해서 멈췄어요.`, `Stopped: "${pickd.to}" was done ${MAX_REPEAT} times.`)); break }
     via = { how: pickd.how, from: x }
     x = pickd.to
   }

@@ -3,6 +3,10 @@
 // 순서, 로컬 CLI 는 「지금 돌릴 수 있는 컴퓨터 n」) · 못 쓸 때(다음 순위로 바로 / n 분 기다린 뒤) · 템플릿 폴더 여러 개 · 범위(이 프로세스 /
 // 회사 전체), 그리고 프로세스 전체 템플릿 폴더. BPMN 탭의 레인, 지도의 단계 패널 「일하는 방법」, 「운영 › 역할」에서 같은 시트가 열린다.
 // role 이 비면 이 프로세스의 레인 목록(고르면 emit pick). 저장은 관리자(PUT /ontology/processes/:proc/lanes), 새 건부터 걸린다.
+// 프로세스 안에서 열면 범위는 늘 「이 프로세스」로 시작한다(회사 기본을 따르는 레인도 — 저장하면 이 프로세스만의 설정). 회사 기본을 바꾸려면
+// 「회사 전체」를 골라야 하고, 저장 전에 「회사 기본을 바꾸면 이 역할이 있는 모든 프로세스에 적용돼요」를 한 번 더 확인한다. 「이 설정 지우기」는
+// 프로세스 안에서는 이 프로세스의 설정만 지운다(회사 기본은 그대로). 「기다리기」는 1분 이상을 적어야 저장되고, 「사람」으로 저장하면 에이전트
+// 순서 · 기다리기는 보내지 않는다(레인이 에이전트를 부르지 않으니까).
 // emits saved(lanesView) · pick(role)
 import { ref, computed, watch, onMounted } from 'vue'
 import { api } from '../../api.js'
@@ -33,11 +37,15 @@ const f = ref(null) // the form
 const pf = ref([]) // process-wide template folders (role '*')
 
 const lane = computed(() => view.value?.lanes?.find((l) => l.role === props.role) || null)
+// (inside a process the sheet always starts on this process — the company's default changes only when 「회사 전체」 is chosen and confirmed)
+const baseScope = computed(() => (company.value ? 'company' : 'process'))
+const confirmCo = ref(false) // the save is waiting for 「회사 기본을 바꿀까요?」
 function reset() {
   const l = lane.value || { mode: null, agents: [], waitMinutes: null, folders: [], from: null }
-  f.value = { mode: l.mode || null, agents: [...(l.agents || [])], wait: l.waitMinutes != null, waitMinutes: l.waitMinutes ?? 30, folders: [...(l.folders || [])],
-    scope: company.value || l.from === 'company' ? 'company' : 'process' }
+  f.value = { mode: l.mode || null, agents: l.mode === 'person' ? [] : [...(l.agents || [])], wait: l.mode !== 'person' && l.waitMinutes != null, waitMinutes: l.waitMinutes ?? 30, folders: [...(l.folders || [])],
+    scope: baseScope.value }
   pf.value = [...(view.value?.processFolders || [])]
+  confirmCo.value = false
 }
 async function load() {
   loading.value = true; err.value = ''
@@ -53,11 +61,17 @@ onMounted(async () => {
   templates.value = (Array.isArray(all) ? all : all?.folders || []).filter((x) => x.settings?.template && (x.kind || 'managed') === 'managed')
 })
 
+// what a save sends of the form: a lane people do calls no agent — no agent list, no waiting
+const bodyOf = (x) => {
+  const ai = x.mode === 'draft' || x.mode === 'complete' || x.mode == null
+  return { mode: x.mode || null, agents: ai ? x.agents : [], waitMinutes: ai && x.wait ? Number(x.waitMinutes) || null : null, folders: x.folders.map((y) => y.folderId) }
+}
 const dirty = computed(() => {
   const l = lane.value
   if (!f.value) return false
-  const was = { mode: l?.mode || null, agents: l?.agents || [], waitMinutes: l?.waitMinutes ?? null, folders: (l?.folders || []).map((x) => x.folderId), scope: company.value || l?.from === 'company' ? 'company' : 'process' }
-  const now = { mode: f.value.mode, agents: f.value.agents, waitMinutes: f.value.wait ? Number(f.value.waitMinutes) || null : null, folders: f.value.folders.map((x) => x.folderId), scope: f.value.scope }
+  const was = { ...bodyOf({ mode: l?.mode || null, agents: l?.agents || [], wait: l?.waitMinutes != null, waitMinutes: l?.waitMinutes, folders: l?.folders || [] }), scope: baseScope.value }
+  // (a lane that follows the company's default, opened in a process: saving it as it is would only copy it here — not a change)
+  const now = { ...bodyOf(f.value), scope: f.value.scope }
   return JSON.stringify(was) !== JSON.stringify(now)
 })
 const pfDirty = computed(() => JSON.stringify((view.value?.processFolders || []).map((x) => x.folderId)) !== JSON.stringify(pf.value.map((x) => x.folderId)))
@@ -65,6 +79,8 @@ const aiMode = computed(() => f.value?.mode === 'draft' || f.value?.mode === 'co
 const problem = computed(() => {
   if (!f.value || !aiMode.value) return ''
   if (!f.value.agents.length) return 'AI 가 맡는 레인이에요 — 에이전트를 하나 이상 넣어 주세요.'
+  // (기다리기를 골랐는데 시간이 비면 「바로 넘김」으로 저장되던 것 — 적어야 저장)
+  if (f.value.wait && !(Number(f.value.waitMinutes) >= 1)) return '기다릴 시간을 1분 이상으로 적어 주세요 — 기다리지 않으려면 「다음 순위로 바로 넘겨요」를 고르세요.'
   return agentProblem(f.value.agents)
 })
 const ro = computed(() => !props.admin || !!busy.value)
@@ -97,23 +113,30 @@ function pickFolder(x) {
 }
 const chosenIds = computed(() => new Set((picking.value === 'proc' ? pf.value : f.value?.folders || []).map((x) => x.folderId)))
 
+// the company's default changes every process with this role: asked once more before it is saved (inside a process)
+const coWarn = computed(() => `회사 기본을 바꾸면 「${props.role}」 역할이 있는 모든 프로세스에 적용돼요(프로세스에서 따로 정한 것은 빼고).`)
 async function save() {
   if (problem.value) { err.value = problem.value; return }
+  if (!company.value && f.value.scope === 'company' && !confirmCo.value) { confirmCo.value = true; return }
+  confirmCo.value = false
   busy.value = 'save'; err.value = ''; note.value = ''
   try {
-    const body = { role: props.role, scope: f.value.scope, ...(f.value.mode ? { mode: f.value.mode } : {}), agents: f.value.agents, waitMinutes: f.value.wait ? Number(f.value.waitMinutes) || null : null, folders: f.value.folders }
+    const b = bodyOf(f.value)
+    const body = { role: props.role, scope: f.value.scope, ...(b.mode ? { mode: b.mode } : {}), agents: b.agents, waitMinutes: b.waitMinutes, folders: f.value.folders }
     view.value = await call(procPath.value, { method: 'PUT', body })
     reset()
-    note.value = `저장했어요. ${f.value.scope === 'company' ? '이 역할이 나오는 모든 프로세스의 기본이에요 — ' : ''}새로 시작하는 건부터 이 설정으로 가요. 진행 중인 건은 시작할 때의 레인 그대로예요.`
+    note.value = `저장했어요. ${body.scope === 'company' ? '이 역할이 나오는 모든 프로세스의 기본이에요 — ' : ''}새로 시작하는 건부터 이 설정으로 가요. 진행 중인 건은 시작할 때의 레인 그대로예요.`
     emit('saved', view.value)
   } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
+// 지우기: 프로세스 안에서는 이 프로세스의 설정만(회사 기본은 「운영 › 역할」에서 프로세스 없이 열어 지운다), 회사 기본 시트에서는 회사 기본을
+const canClear = computed(() => (company.value ? lane.value?.from === 'company' : lane.value?.from === 'process'))
 async function clearIt() {
   busy.value = 'clear'; err.value = ''; note.value = ''
   try {
-    view.value = await call(procPath.value, { method: 'PUT', body: { role: props.role, scope: lane.value?.from === 'company' ? 'company' : 'process', clear: true } })
+    view.value = await call(procPath.value, { method: 'PUT', body: { role: props.role, scope: company.value ? 'company' : 'process', clear: true } })
     reset()
-    note.value = '설정을 지웠어요. 회사 기본이 있으면 그것을, 없으면 사람이 해요.'
+    note.value = company.value ? '회사 기본을 지웠어요. 이 역할은 프로세스마다 정한 것을, 없으면 일 정의대로 해요.' : '이 프로세스의 설정을 지웠어요. 회사 기본이 있으면 그것을, 없으면 일 정의대로 해요.'
     emit('saved', view.value)
   } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
@@ -137,7 +160,7 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
     <template v-else-if="!role">
       <p class="muted">{{ procName ? `「${procName}」의 레인(역할)마다 누가 하는지, 어떤 에이전트를 어떤 순서로 쓰는지, 어떤 템플릿 폴더를 보는지 정해요.` : '역할마다 누가 하는지 정해요.' }}</p>
       <button v-for="l in view?.lanes || []" :key="l.role" class="lrow press" data-testid="onto-lane-item" :data-role="l.role" @click="emit('pick', l.role)">
-        <span class="ln"><b>{{ l.role }}<i v-if="l.extra" class="xtra">지도에 없는 역할</i></b><small>{{ modeKo(l.mode) }}<template v-if="l.agents?.length"> · {{ badgeOf(l).agents }}</template><template v-if="l.folders?.length"> · 폴더 {{ l.folders.length }}</template></small></span>
+        <span class="ln"><b>{{ l.role }}<i v-if="l.extra" class="xtra">지도에 없는 역할</i></b><small>{{ modeKo(l.mode) }}<template v-if="badgeOf(l).agents"> · {{ badgeOf(l).agents }}</template><template v-if="l.folders?.length"> · 폴더 {{ l.folders.length }}</template></small></span>
         <span class="from" :class="{ none: !l.from }">{{ fromKo(l.from) }}</span>
         <Icon name="chevron" :size="13" />
       </button>
@@ -155,7 +178,7 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
       <div class="sec">
         <h4>누가 해요</h4>
         <div class="seg3" role="radiogroup" aria-label="누가 해요" data-testid="onto-lane-mode" :data-mode="f.mode">
-          <button v-for="m in MODES" :key="m.key" role="radio" class="press" :aria-checked="f.mode === m.key" :class="{ on: f.mode === m.key }" :disabled="ro" :data-testid="`onto-lane-mode-${m.key}`" @click="f.mode = m.key">{{ m.ko }}</button>
+          <button v-for="m in MODES" :key="m.key" role="radio" class="press" :aria-checked="f.mode === m.key" :class="{ on: f.mode === m.key }" :disabled="ro" :data-testid="`onto-lane-mode-${m.key}`" @click="f.mode = m.key; confirmCo = false">{{ m.ko }}</button>
         </div>
         <p class="tip">{{ MODES.find((m) => m.key === f.mode)?.tip || MODE_NONE_TIP }}</p>
       </div>
@@ -219,18 +242,26 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
       <div v-if="!company" class="sec">
         <h4>이 설정을 쓰는 곳</h4>
         <div class="seg3 two" role="radiogroup" aria-label="범위" data-testid="onto-lane-scope" :data-scope="f.scope">
-          <button role="radio" class="press" :aria-checked="f.scope === 'process'" :class="{ on: f.scope === 'process' }" :disabled="ro" @click="f.scope = 'process'">이 프로세스</button>
-          <button role="radio" class="press" :aria-checked="f.scope === 'company'" :class="{ on: f.scope === 'company' }" :disabled="ro" @click="f.scope = 'company'">회사 전체</button>
+          <button role="radio" class="press" :aria-checked="f.scope === 'process'" :class="{ on: f.scope === 'process' }" :disabled="ro" data-testid="onto-lane-scope-process" @click="f.scope = 'process'; confirmCo = false">이 프로세스</button>
+          <button role="radio" class="press" :aria-checked="f.scope === 'company'" :class="{ on: f.scope === 'company' }" :disabled="ro" data-testid="onto-lane-scope-company" @click="f.scope = 'company'">회사 전체</button>
         </div>
-        <p class="tip">{{ f.scope === 'company' ? `「${role}」 역할이 나오는 모든 프로세스의 기본이 돼요. 프로세스에서 따로 정한 것이 먼저예요.` : '이 프로세스의 이 레인에만 써요.' }}</p>
+        <p class="tip">{{ f.scope === 'company' ? `「${role}」 역할이 나오는 모든 프로세스의 기본이 돼요. 프로세스에서 따로 정한 것이 먼저예요.` : lane?.from === 'company' ? '지금은 회사 기본을 따라요 — 저장하면 이 프로세스에만 따로 정해져요(회사 기본은 그대로).' : '이 프로세스의 이 레인에만 써요.' }}</p>
       </div>
 
       <p v-if="problem" class="warn" data-testid="onto-lane-problem">{{ problem }}</p>
-      <div v-if="admin" class="btns">
-        <button v-if="lane?.from === 'process' || lane?.from === 'company'" class="lnk press" :disabled="!!busy" data-testid="onto-lane-clear" @click="clearIt">{{ busy === 'clear' ? '지우는 중…' : '이 설정 지우기' }}</button>
+      <!-- 회사 기본을 바꾸기 전에 한 번 더 -->
+      <div v-if="confirmCo" class="warn confirm" data-testid="onto-lane-company-confirm">
+        <span>{{ coWarn }}</span>
+        <span class="cbtns">
+          <button class="ghost press" :disabled="!!busy" data-testid="onto-lane-company-no" @click="confirmCo = false">그만두기</button>
+          <button class="go press" :disabled="!!busy" data-testid="onto-lane-company-yes" @click="save">{{ busy === 'save' ? '저장하는 중…' : '회사 기본 바꾸기' }}</button>
+        </span>
+      </div>
+      <div v-if="admin && !confirmCo" class="btns">
+        <button v-if="canClear" class="lnk press" :disabled="!!busy" data-testid="onto-lane-clear" @click="clearIt">{{ busy === 'clear' ? '지우는 중…' : company ? '회사 기본 지우기' : '이 프로세스 설정 지우기' }}</button>
         <span class="sp" />
         <button class="ghost press" :disabled="!!busy || !dirty" @click="reset">되돌리기</button>
-        <button class="go press" :disabled="!!busy || !dirty || !!problem" data-testid="onto-lane-save" @click="save">{{ busy === 'save' ? '저장하는 중…' : '저장' }}</button>
+        <button class="go press" :disabled="!!busy || !dirty || !!problem" data-testid="onto-lane-save" @click="save">{{ busy === 'save' ? '저장하는 중…' : !company && f.scope === 'company' ? '회사 기본으로 저장' : '저장' }}</button>
       </div>
       <p v-else class="muted sm">레인 설정은 관리자가 바꿔요.</p>
 
@@ -258,6 +289,8 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
 .muted.sm, .sm { font-size: 12px; }
 .err { margin: 0; font-size: 13px; color: var(--color-error); }
 .ok { margin: 0; font-size: 12.5px; color: var(--color-success); line-height: 1.5; }
+.warn.confirm { display: flex; flex-direction: column; gap: 8px; }
+.cbtns { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .warn { margin: 0; padding: 8px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.45; color: var(--text-primary); background: color-mix(in srgb, #e8590c 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #e8590c 40%, transparent); }
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .from { font-size: 12px; padding: 2px 9px; border-radius: 9999px; background: color-mix(in srgb, var(--color-info) 18%, transparent); color: var(--text-primary); white-space: nowrap; }

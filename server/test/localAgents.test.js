@@ -109,11 +109,40 @@ test('에이전트 고르기(pickAgent) 표: 우선순위 · 건너뛴 까닭 ·
     assert.equal(r.local, !!agent?.startsWith('local:'))
   }
   // the wait: 'wait' with the minutes (the queue's shape), none: 'server'
-  assert.deepEqual(A.pickAgent(L3, both, { waitMinutes: 30 }), { agent: 'local:claude-code', serverAgent: 'onto', local: true, offline: 'wait', waitMinutes: 30, tried: [] })
+  assert.deepEqual(A.pickAgent(L3, both, { waitMinutes: 30 }), { agent: 'local:claude-code', serverAgent: 'onto', fallback: 'onto', local: true, offline: 'wait', waitMinutes: 30, tried: [] })
+  // where a step goes when the one taken cannot run it, or nothing can (검토 C4): the list's server agent, else the lane's person — never a
+  // server agent the list does not name; an empty list is the business agent
+  const fb = [
+    [L3, both, 'onto'], [['local:claude-code', 'deepagents', 'onto'], both, 'deepagents'], [['local:claude-code', 'local:codex'], both, 'person'],
+    [['local:claude-code', 'local:codex'], null, 'person'], [['cliagents'], both, 'person'], [['deepagents', 'local:codex'], codexOnly, 'person'], [[], both, 'onto'],
+  ]
+  for (const [list, devices, fallback] of fb) assert.equal(A.pickAgent(list, devices).fallback, fallback, `${list.join(',')} fallback`)
+  // the CLI a waiting lane's step waits on: the first the person's desktops have (off, local runs off, not signed in), else the list's first
+  assert.equal(A.waitOn(['local:openhands', 'local:claude-code'], off), 'claude-code', '꺼 둔 데스크톱에 깔린 것')
+  assert.equal(A.waitOn(['local:openhands', 'local:claude-code'], noLogin), 'claude-code', '로그인 안 된 것')
+  assert.equal(A.waitOn(['local:openhands', 'local:codex'], [off, codexOnly]), 'codex')
+  assert.equal(A.waitOn(['local:openhands', 'local:codex'], null), 'openhands', '데스크톱이 없으면 목록의 첫 CLI')
+  assert.equal(A.waitOn(['local:codex'], [{ ...codexOnly, revoked_at: new Date() }]), 'codex')
+  assert.equal(A.waitOn(['onto'], both), null)
   assert.equal(A.pickAgent(L3, both).offline, 'server')
   // a lane's list rides along on the local settings, the old shape unchanged without it
   assert.deepEqual(A.normalize({ agent: 'local:codex', agents: ['local:codex', 'x', 'onto'] }), { agent: 'codex', offline: 'server', serverAgent: 'onto', waitMinutes: null, agents: ['local:codex', 'onto'] })
   assert.deepEqual(A.normalize({ agent: 'codex' }), { agent: 'codex', offline: 'server', serverAgent: 'onto', waitMinutes: null })
+})
+
+// 템플릿 폴더의 자리 이름(검토 S1): 점과 빈칸뿐인 이름(「. ..」 → 앞 점을 지우고 다듬으면 「..」)은 작업 폴더 자체가 되므로 쓰지 않는다 —
+// template-<폴더 id 앞 8자>. 데스크톱(desktop/src/runner/templates.js dirOf)과 같은 규칙, 프롬프트(steps.js promptFor)가 이 이름을 말한다.
+test('템플릿 폴더 자리 이름: 점 · 빈칸뿐이면 template-<id>, 앞 점은 지움, 경로 글자는 -', () => {
+  const F = '1a2b3c4d-1111-4111-8111-111111111111'
+  for (const l of ['. ..', '..', '.', ' .', '  ', '...', '. . .', ' ..', '.. ', '', null, undefined]) assert.equal(A.templateDir(l, F), 'template-1a2b3c4d', JSON.stringify(l))
+  assert.equal(A.templateDir('..'), 'template')
+  assert.equal(A.templateDir('견적/템플릿: v2'), '견적-템플릿- v2')
+  assert.equal(A.templateDir('.claude', F), 'claude')
+  assert.equal(A.templateDir('../../x', F), '-..-x')
+  assert.equal(A.templateDir(' 견적 템플릿 ', F), '견적 템플릿')
+  // what a lane may not save as a label (lanes.js): dots and spaces only — an empty label is the folder's own name
+  for (const l of ['. ..', '..', '.', ' .', '...']) assert.equal(A.badTemplateLabel(l), true, JSON.stringify(l))
+  for (const l of ['', '  ', '견적', '.claude', '-..', 'a..', '/']) assert.equal(A.badTemplateLabel(l), false, JSON.stringify(l))
 })
 
 // ---------- with the database ----------
@@ -284,6 +313,34 @@ test('꺼져 있고 「서버에 맡기기」면 바로 서버 에이전트로',
   assert.equal(k.state, 'delegated')
   assert.equal(k.why, 'unable')
   await H.gone(a.link)
+})
+
+// (검토 R13) 「다시 시도」로 다시 줄을 선 실행은 앞 시도가 받은 템플릿 폴더 목록을 지니지 않는다 — 다른 열처럼 비우고, 내줄 때마다 그 때의
+// 목록(빈 목록도)을 쓴다(작업 토큰이 읽을 수 있는 폴더 — devices.js gitAccess)
+test('다시 줄을 선 실행: 앞 시도의 템플릿 폴더 목록은 비우고, 내줄 때마다 그때의 목록', { skip: !db }, async () => {
+  H.reset()
+  const T1 = crypto.randomUUID()
+  J.setHooks({ prepare: async () => ({ prompt: 'p', git: { folder: { id: crypto.randomUUID() }, line: 'inst/x', branch: 'pgpt-agent/x' }, templates: [{ folderId: T1, label: '견적 템플릿' }] }) })
+  try {
+    const a = await desktop(userA)
+    const s = spec(userA)
+    const j = await J.enqueue(s)
+    assert.equal(j.state, 'offered')
+    assert.deepEqual((await J.byId(j.id)).sent_templates, [{ folderId: T1, label: '견적 템플릿' }])
+    await H.receive(a.link, { type: 'accept', jobId: j.id })
+    await H.receive(a.link, { type: 'failed', jobId: j.id, error: 'CLI 실패' })
+    await H.gone(a.link)
+    // 「다시 시도」 while no desktop is on: queued again, the earlier attempt's list gone with its other columns
+    const r = await J.enqueue(s)
+    assert.deepEqual([r.id, r.state, r.why], [j.id, 'queued', 'waiting'])
+    assert.deepEqual((await J.byId(j.id)).sent_templates, [])
+    // offered again — now with no template folders: an empty list, not the earlier one
+    J.setHooks({ prepare: record('prepare') })
+    const b = await desktop(userA)
+    assert.deepEqual(b.jobs(), [j.id])
+    assert.deepEqual((await J.byId(j.id)).sent_templates, [])
+    await H.gone(b.link)
+  } finally { J.setHooks({ prepare: record('prepare') }) }
 })
 
 test('기다리는 시간이 지나면 서버 에이전트로', { skip: !db }, async () => {

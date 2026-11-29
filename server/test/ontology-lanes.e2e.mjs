@@ -9,6 +9,9 @@
 //           항목마다 판단) · 다 채우면 끝 · 모델이 판단하지 못하면 채우지 못한 것으로
 //   LN-I-07 스냅샷 계약(run.js contractOf, 시연 모양): 고정한 「대표 승인」 앞의 재무 검토 갈래가 남고, 갈림길 흐름의 properties 는 객체,
 //           레인(영업 = AI 초안 먼저 · Claude Code → Codex → 업무 에이전트)이 활동에 실리고 영업 단계는 영업 레인에 남는다
+//   LN-I-08 모드 없는 레인(검토 C1): 폴더만 · 에이전트만 정한 레인은 mode null 로 남고, 자동 프로세스의 사람 단계는 초안 먼저(effectiveMode)
+//   LN-I-09 레인의 담당자(검토 C7): 모든 단계가 에이전트인 역할(건의 맡을 사람에 없음)도 설정의 담당자에게, 스냅샷 건도 — 못 찾으면 주인에게, 까닭
+//   LN-I-10 완료 기준은 만든 파일도 본다(검토 R8): 이름 · 크기 · 작은 글 파일의 앞부분 — 모델이 못 보면 여전히 채우지 못한 것
 // Run: ~/.claude/tools/lite/reclock.sh run pf-a -- node --test --test-concurrency=1 --test-timeout=180000 test/ontology-lanes.e2e.mjs
 //      (회사 「pro-ln-…」 하나를 새로 만들어 쓰고 끝나면 지운다)
 import test, { after, before } from 'node:test'
@@ -79,6 +82,10 @@ before(async () => {
   F.rules = await S.createFolder(boss, { name: `회사 규정 ${crypto.randomBytes(2).toString('hex')}`, description: '규정' })
   F.odd = await S.createFolder(boss, { name: `스킬 같은 것 ${crypto.randomBytes(2).toString('hex')}`, description: '' })
   await q(`update pro_folders set kind='skill' where id=$1`, [F.odd.id])
+  // 정하윤's own folder (김도현 is not a member) · a folder whose name is only dots
+  F.salesOnly = await S.createFolder(sales, { name: `내 견적 메모 ${crypto.randomBytes(2).toString('hex')}`, description: '' })
+  F.dots = await S.createFolder(boss, { name: `점 폴더 ${crypto.randomBytes(2).toString('hex')}`, description: '' })
+  await q(`update pro_folders set name='. ..' where id=$1`, [F.dots.id])
   await S.setMember(F.quote, boss, { type: 'user', id: sales.id, role: 'viewer' })
   const app = express()
   app.use(express.json())
@@ -93,7 +100,7 @@ after(async () => {
   await q(`delete from pro_messages where thread_id in (select id from pro_threads where user_id = any($1::uuid[]))`, [[boss.id, sales.id, finance.id]]).catch(() => {})
   await q(`delete from pro_threads where user_id = any($1::uuid[])`, [[boss.id, sales.id, finance.id]]).catch(() => {})
   await q(`delete from events where proc_inst_id like $1`, [`onto-map.${TENANT}-%`]).catch(() => {})
-  for (const t of ['pro_case_steps', 'todolist', 'bpm_proc_inst', 'pro_lane_agents', 'pro_po_cases', 'pro_policy_decisions', 'pro_folder_ref_events', 'pro_folder_refs', 'pro_folders', 'users']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch((e) => console.warn('cleanup', t, e.message))
+  for (const t of ['pro_case_steps', 'todolist', 'bpm_proc_inst', 'pro_lane_agents', 'pro_po_cases', 'pro_policy_decisions', 'pro_role_assignments', 'pro_folder_ref_events', 'pro_folder_refs', 'pro_folders', 'users']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch((e) => console.warn('cleanup', t, e.message))
   await q(`delete from pro_profile where email like $1`, [`%@${TENANT}.test`]).catch(() => {})
   await q('delete from tenants where id=$1', [TENANT]).catch((e) => console.warn('cleanup tenants', e.message))
   await pool.end()
@@ -130,8 +137,8 @@ test('LN-I-02 저장: 프로세스 레인 · 회사 기본 · 프로세스 전�
   assert.equal(await rowsOf(), n + 3)
   const v = (await call(sales, 'GET', `/ontology/processes/${enc(PROC)}/lanes`)).body
   const by = Object.fromEntries(v.lanes.map((l) => [l.role, l]))
-  assert.deepEqual(by['영업'], { role: '영업', mode: 'draft', agents: ['local:claude-code', 'local:codex', 'onto'], waitMinutes: 30, folders: [{ folderId: F.quote.id, label: F.quote.name }], from: 'process' })
-  assert.deepEqual(by['재무'], { role: '재무', mode: 'complete', agents: ['onto', 'deepagents'], waitMinutes: null, folders: [], from: 'company' })
+  assert.deepEqual(by['영업'], { role: '영업', mode: 'draft', effectiveMode: 'draft', steps: [], agents: ['local:claude-code', 'local:codex', 'onto'], waitMinutes: 30, folders: [{ folderId: F.quote.id, label: F.quote.name }], from: 'process' })
+  assert.deepEqual(by['재무'], { role: '재무', mode: 'complete', effectiveMode: 'complete', steps: [], agents: ['onto', 'deepagents'], waitMinutes: null, folders: [], from: 'company' })
   assert.equal(by['대표'].from, null)
   // the whole process: folders only (mode dropped)
   assert.deepEqual(v.processFolders, [{ folderId: F.rules.id, label: '회사 규정' }])
@@ -155,6 +162,13 @@ test('LN-I-03 거절: 1순위 deepagents · 모르는 이름 · 관리 폴더가
     [{ role: '*', scope: 'company', folders: [{ folderId: F.rules.id }] }, /프로세스마다/],
     [{ role: '', mode: 'person' }, /role/],
     [{ role: '영업', mode: 'auto' }, /mode/],
+    // (검토 S3) a folder of the company the saving administrator cannot read themselves
+    [{ role: '영업', folders: [{ folderId: F.salesOnly.id }] }, /읽을 수 없어요/],
+    // (검토 S1) a label of dots and spaces only — given, or the folder's own name
+    [{ role: '영업', folders: [{ folderId: F.quote.id, label: '. ..' }] }, /점/],
+    [{ role: '영업', folders: [{ folderId: F.dots.id }] }, /label/],
+    // 「기다리기」 chosen without its minutes
+    [{ role: '영업', mode: 'draft', agents: ['local:codex'], wait: true, waitMinutes: '' }, /몇 분/],
   ]
   for (const [body, why] of bad) {
     const r = await call(boss, 'PUT', `/ontology/processes/${enc(PROC)}/lanes`, body)
@@ -315,6 +329,114 @@ test('LN-I-07 스냅샷 계약: 고정 앞 갈래 · 흐름 properties 객체 ·
   const act = Object.fromEntries(els.filter((x) => x.elementType === 'Activity').map((x) => [x.name, x]))
   assert.deepEqual([act['견적서 작성'].role, act['견적서 작성'].agentMode, act['견적서 작성'].localAgent.agent, act['견적서 작성'].localAgent.agents],
     ['영업', 'draft', 'claude-code', ['local:claude-code', 'local:codex', 'onto']])
-  assert.deepEqual(act['견적서 작성'].lane, { role: '영업', mode: 'draft', agents: ['local:claude-code', 'local:codex', 'onto'], from: 'process' })
+  assert.deepEqual(act['견적서 작성'].lane, { role: '영업', mode: 'draft', effectiveMode: 'draft', agents: ['local:claude-code', 'local:codex', 'onto'], from: 'process' })
+  assert.equal(act['재무 검토'].lane.effectiveMode, 'person')
   assert.deepEqual([act['재무 검토'].agentMode, act['재무 검토'].lane.from, act['대표 승인'].role], ['none', null, '대표'])
+})
+
+test('LN-I-08 모드 없는 레인: mode 는 비운 채, 자동 프로세스의 사람 단계는 초안 먼저(effectiveMode)', async () => {
+  const P2 = 'process:모드 없는 레인'
+  const was = LN.deps.rolesOf
+  // the process as the map gives it: 영업's two steps (a person's · an agent's), 대표's one, adopted (자동)
+  LN.deps.rolesOf = async (k) => k === P2
+    ? { name: k, roles: ['영업', '대표'], adopted: true, tasks: [{ key: '견적서 작성', role: '영업', def: { runner: 'person' } }, { key: '대표 승인', role: '대표', def: { runner: 'person' } }] }
+    : was(k)
+  try {
+    // folders only (no mode): saved as such
+    const r = await call(boss, 'PUT', `/ontology/processes/${enc(P2)}/lanes`, { role: '영업', scope: 'process', folders: [{ folderId: F.quote.id }] })
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    const by = Object.fromEntries(r.body.lanes.map((l) => [l.role, l]))
+    assert.deepEqual([by['영업'].mode, by['영업'].effectiveMode, by['영업'].from], [null, 'draft', 'process'])
+    assert.deepEqual(by['영업'].steps, [{ task: '견적서 작성', effectiveMode: 'draft', from: 'process' }])
+    assert.deepEqual([by['대표'].mode, by['대표'].effectiveMode, by['대표'].from], [null, 'draft', null], '레인 없음과 같다')
+    assert.equal(r.body.adopted, true)
+    // the case frozen with it: the person's step is drafted first (the reviewer's probe)
+    const fz = await LN.freezeLanes(P2, ['영업', '대표'])
+    assert.equal(fz.roles['영업'].mode, null)
+    const def = { runner: 'person', local: null }
+    assert.equal(LN.stepPlan(def, LN.laneFor(fz, '영업', def), { adopted: true }).kind, 'draft')
+    assert.equal(LN.stepPlan(def, LN.laneFor(null, '영업', def), { adopted: true }).kind, 'draft')
+    // agents only: the same, its first CLI drafting
+    await call(boss, 'PUT', `/ontology/processes/${enc(P2)}/lanes`, { role: '영업', scope: 'process', agents: ['local:claude-code', 'onto'] })
+    const fz2 = await LN.freezeLanes(P2, ['영업'])
+    assert.deepEqual(LN.stepPlan(def, LN.laneFor(fz2, '영업', def), { adopted: true }).local?.agent, 'claude-code')
+    // 사람 drops the list on the server: a later mode change does not bring it back
+    const p = await call(boss, 'PUT', `/ontology/processes/${enc(P2)}/lanes`, { role: '영업', scope: 'process', mode: 'person', agents: ['local:claude-code', 'onto'], waitMinutes: 30 })
+    const sales1 = p.body.lanes.find((l) => l.role === '영업')
+    assert.deepEqual([sales1.mode, sales1.agents, sales1.waitMinutes, sales1.effectiveMode], ['person', [], null, 'person'])
+    // the step panel's one step (PUT …/settings?proc= answers with it — lanes.js effectiveFor)
+    assert.deepEqual(await LN.effectiveFor(P2, '견적서 작성'), { proc: P2, task: '견적서 작성', role: '영업', mode: 'person', effectiveMode: 'person', from: 'process', adopted: true })
+    assert.equal((await LN.effectiveFor(P2, '대표 승인')).effectiveMode, 'draft')
+    assert.equal(await LN.effectiveFor(P2, '없는 일'), null)
+  } finally { LN.deps.rolesOf = was }
+})
+
+// an agent's step of a case (as both engines make it), its case's bindings as given
+async function agentStepOf({ engine = 'map', role = '재무', bindings = [], withCase = true }) {
+  const R = await import('../lib/ontology/run.js')
+  const agent = await R.agentId()
+  const inst = engine === 'map' ? `onto-map.${TENANT}-${crypto.randomUUID()}` : `${TENANT}-snap-${crypto.randomUUID()}`
+  let caseId = null
+  if (withCase) {
+    ;[{ id: caseId }] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, engine, instances, bindings) values ($1,$2,'재무 검토',$3,$4,$5,$6,$7) returning id::text as id`,
+      [TENANT, PROC, boss.id, { kind: 'manual', subject: '재무 검토' }, engine, [inst], JSON.stringify(bindings)])
+  }
+  await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, participants) values ($1,'재무 검토',null,$2,'RUNNING',$3)`, [inst, TENANT, [boss.id]])
+  const [row] = await q(`insert into todolist (id, tenant_id, user_id, proc_inst_id, root_proc_inst_id, activity_id, activity_name, status, agent_mode, agent_orch, tool)
+                         values (gen_random_uuid(), $1, $2, $3, $3, 't_fin', '재무 검토', 'IN_PROGRESS', 'COMPLETE', 'pgpt-pro-onto', 'formHandler:fin_form') returning *`, [TENANT, agent, inst])
+  // (a Classic agent role · an AI-to-the-end lane: the step is filed under 업무 에이전트, its lane names the role)
+  const act = { id: 't_fin', name: '재무 검토', role: '업무 에이전트', tool: 'formHandler:fin_form', checkpoints: [], done: ['마진 15% 이상'], agentMode: 'complete', agent,
+    lane: { role, mode: null, agents: [], from: null } }
+  if (engine === 'map' && caseId) await q(`insert into pro_case_steps (tenant_id, case_id, proc_inst_id, todo_id, task, kind, mode, state, act) values ($1,$2,$3,$4,'재무 검토','agent','hotl','planned',$5)`, [TENANT, caseId, inst, row.id, act])
+  return { row, act, agent, inst, caseId }
+}
+
+test('LN-I-09 레인의 담당자: 에이전트뿐인 역할도 설정의 담당자에게, 스냅샷 건도 — 못 찾으면 주인에게(까닭과 함께)', async () => {
+  const R = await import('../lib/ontology/run.js')
+  // 재무 is held by 오세린 in the settings (company-wide); the cases bound only the agent's role (every step of 재무 an agent's)
+  await q(`insert into pro_role_assignments (tenant_id, proc_def_id, role, user_id) values ($1,'*','재무',$2)`, [TENANT, finance.id])
+  judge.fn = (items) => items.map((x) => ({ i: x.i, ok: false, note: '마진 12%' }))
+  const agentOnly = [{ role: '업무 에이전트', userId: null, name: '', from: 'agent' }]
+  for (const engine of ['map', 'bpm']) {
+    const a = await agentStepOf({ engine, bindings: agentOnly })
+    const r = await R.finishStep({ row: a.row, act: a.act, values: { result: '마진 12%로 검토' }, owner: boss.id, checks: [] })
+    assert.deepEqual([r.draft, r.to, r.toFrom, r.toWhy], [true, finance.id, 'settings', undefined], `${engine}: 「해당 레인의 담당자에게」`)
+    const [t] = await q(`select user_id, agent_mode::text as mode, agent_config from todolist where id=$1`, [a.row.id])
+    assert.ok(t.user_id.split(',').includes(finance.id))
+    assert.equal(t.mode, 'DRAFT')
+    assert.deepEqual([t.agent_config.to_person.userId, t.agent_config.to_person.role, t.agent_config.to_person.from], [finance.id, '재무', 'settings'])
+    // a map case keeps the person found (mapengine.js personOf does the same)
+    const [c] = await q(`select bindings from pro_po_cases where id=$1`, [a.caseId])
+    assert.equal(c.bindings.some((b) => b.role === '재무' && b.userId === finance.id), engine === 'map')
+  }
+  // nobody to find: no case at all — the owner, and why
+  const lone = await agentStepOf({ engine: 'bpm', withCase: false, role: '법무' })
+  const r = await R.finishStep({ row: lone.row, act: lone.act, values: { result: '검토' }, owner: boss.id, checks: [] })
+  assert.deepEqual([r.to, r.toFrom, r.toWhy], [boss.id, 'owner', 'no_case'])
+  const [t] = await q(`select agent_config from todolist where id=$1`, [lone.row.id])
+  assert.equal(t.agent_config.to_person.why, 'no_case')
+  // the role held by two people: the owner, why several
+  await q(`insert into pro_role_assignments (tenant_id, proc_def_id, role, user_id) values ($1,'p1','법무',$2), ($1,'p2','법무',$3)`, [TENANT, sales.id, finance.id])
+  const two = await agentStepOf({ engine: 'map', bindings: agentOnly, role: '법무' })
+  const r2 = await R.finishStep({ row: two.row, act: two.act, values: { result: '검토' }, owner: boss.id, checks: [] })
+  assert.deepEqual([r2.to, r2.toWhy], [boss.id, 'several'])
+  judge.fn = null
+})
+
+test('LN-I-10 완료 기준은 만든 파일도 본다: 이름 · 크기 · 작은 글 파일의 앞부분', async () => {
+  const R = await import('../lib/ontology/run.js')
+  let seen = ''
+  judge.fn = (items, output) => { seen = output; return items.map((x) => ({ i: x.i, ok: /견적서\.xlsx/.test(output) && (!/30일/.test(x.c) || /유효기간 30일/.test(output)), note: '' })) }
+  const files = [{ name: '산출물/01_견적서 작성/견적서.xlsx', size: 18234 }, { name: '산출물/01_견적서 작성/메모.md', size: 40, excerpt: '# 메모\n유효기간 30일로 적음' }]
+  const r = await R.checkDone(['견적서.xlsx 첨부', '유효기간 30일 기재'], { result: '견적서를 만들었어요' }, { files })
+  assert.deepEqual(r.met, ['견적서.xlsx 첨부', '유효기간 30일 기재'])
+  assert.match(seen, /\[작업 폴더에 만든 파일\]\n- 산출물\/01_견적서 작성\/견적서\.xlsx \(18234 bytes\)/)
+  assert.match(seen, /메모\.md \(40 bytes\)\n  # 메모\n  유효기간 30일로 적음/)
+  // a result that lists its files by name only (values.files): those too
+  const r2 = await R.checkDone(['견적서.xlsx 첨부'], { result: '끝냈어요', files: ['견적서.xlsx'] })
+  assert.deepEqual(r2.met, ['견적서.xlsx 첨부'])
+  // the model down: unmet, as before
+  judge.fn = null
+  const r3 = await R.checkDone(['견적서.xlsx 첨부'], { result: '끝냈어요' }, { files })
+  assert.deepEqual(r3.unmet, ['견적서.xlsx 첨부'])
 })

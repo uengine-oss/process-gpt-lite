@@ -4,7 +4,12 @@
 //   LA-L-02 기기가 없으면 목록의 업무 에이전트가 바로 맡는다(로컬 일 없음) · 서버 쪽 다음 순위가 deepagents 면 그 작업자에게
 //   LA-L-03 prepare: templates[] 는 건에 고정한 레인(프로세스 전체 + 그 단계 레인) 가운데 담당자가 지금 읽을 수 있는 폴더만 — 읽기만 하는 토큰 ·
 //           프롬프트에 완료 기준 · 템플릿 자리(caps.templates 를 말하는 데스크톱에만) · 작업 폴더에는 읽기 전용 참조 자리
-//   LA-L-04 작업 토큰으로 템플릿 폴더 읽기(gitAccess): 받은 폴더만, 쓰기는 거절, 담당자가 그 폴더를 못 읽게 되면 거절
+//   LA-L-04 작업 토큰으로 템플릿 폴더 읽기(gitAccess): 받은 폴더만, 쓰기는 거절, 담당자가 그 폴더를 못 읽게 되면 거절, 실행이 끝나면(done ·
+//           failed · cancelled) 거절(검토 C6)
+//   LA-L-05 목록의 어느 것도 돌릴 수 없고 기다리지 않는 레인(검토 C4): 로컬 일 없이 그 레인의 담당자가 직접 — 업무 에이전트로 가지 않는다
+//   LA-L-06 기다리는 레인: 데스크톱을 기다리고, 그래도 안 되면(서버 에이전트가 목록에 없으니) 담당자에게
+//   LA-L-07 만든 파일(검토 R8 madeFiles): 이름 · 크기 · 작은 글 파일의 앞부분, 지운 파일 · 바이너리의 내용은 없음
+//   LA-L-08 점뿐인 폴더 이름(검토 S1): 프롬프트가 말하는 자리는 .pgl-templates/template-<id>/
 // Run: ~/.claude/tools/lite/reclock.sh run pf-a -- node --test --test-concurrency=1 --test-timeout=180000 test/localAgents-lanes.e2e.mjs
 //      (회사 「pro-lal-…」 하나를 새로 만들어 쓰고 끝나면 지운다)
 import test, { after, before } from 'node:test'
@@ -18,7 +23,8 @@ process.env.DOTENV_CONFIG_QUIET = 'true'
 process.env.PRO_BACKGROUND = '0'
 const TENANT = `pro-lal-${crypto.randomBytes(3).toString('hex')}`
 const ROOT = await fs.mkdtemp(path.join(os.tmpdir(), 'pgl-lal-'))
-Object.assign(process.env, { PRO_TENANT_ID: TENANT, PRO_TENANT_HOSTS: '', PRO_FOLDERS_ROOT: path.join(ROOT, 'folders'), PRO_ONTOLOGY_BOLT_URL: '', PRO_LLM_BASE_URL: 'http://127.0.0.1:9/v1', PRO_GIT_PUBLIC_URL: '' })
+Object.assign(process.env, { PRO_TENANT_ID: TENANT, PRO_TENANT_HOSTS: '', PRO_FOLDERS_ROOT: path.join(ROOT, 'folders'), PRO_ONTOLOGY_BOLT_URL: '', PRO_LLM_BASE_URL: 'http://127.0.0.1:9/v1', PRO_GIT_PUBLIC_URL: '',
+  PRO_STEP_UI: 'off', PRO_ONTOLOGY_WORKER: '0' })
 delete process.env.PRO_TENANT_FROM_HEADER
 
 const { q, pool } = await import('../lib/supa.js')
@@ -51,6 +57,7 @@ before(async () => {
 after(async () => {
   for (const t of ['pro_local_jobs', 'pro_local_devices', 'pro_case_steps', 'todolist', 'bpm_proc_inst', 'pro_po_cases', 'pro_folder_ref_events', 'pro_folder_refs', 'pro_folders', 'users'])
     await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch((e) => console.warn('cleanup', t, e.message))
+  await q(`delete from pro_messages where thread_id in (select id from pro_threads where user_id = any($1::uuid[]))`, [[boss.id, sales.id]]).catch(() => {})
   await q(`delete from pro_threads where user_id = any($1::uuid[])`, [[boss.id, sales.id]]).catch(() => {})
   await q(`delete from pro_profile where email like $1`, [`%@${TENANT}.test`]).catch(() => {})
   await q('delete from tenants where id=$1', [TENANT]).catch((e) => console.warn('cleanup tenants', e.message))
@@ -59,10 +66,10 @@ after(async () => {
 })
 
 // a map case whose 영업 step is a draft on 정하윤's desktop by the lane (as mapengine.js createItem writes it), the case's lanes kept
-async function caseWithStep({ lanes, local, subject = '달빛커피 견적' }) {
+async function caseWithStep({ lanes, local, subject = '달빛커피 견적', bindings = null }) {
   const inst = `onto-map.${crypto.randomUUID()}`
-  const [c] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, engine, instances, lanes) values ($1,'process:견적 요청 처리','견적서 작성',$2,$3,'map',$4,$5) returning id::text as id`,
-    [TENANT, boss.id, { kind: 'manual', subject }, [inst], lanes ? JSON.stringify(lanes) : null])
+  const [c] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, engine, instances, lanes, bindings) values ($1,'process:견적 요청 처리','견적서 작성',$2,$3,'map',$4,$5,$6) returning id::text as id`,
+    [TENANT, boss.id, { kind: 'manual', subject }, [inst], lanes ? JSON.stringify(lanes) : null, bindings ? JSON.stringify(bindings) : null])
   await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, participants) values ($1,$2,null,$3,'RUNNING',$4)`, [inst, subject, TENANT, [boss.id, sales.id]])
   const [t] = await q(`insert into todolist (id, tenant_id, user_id, proc_inst_id, root_proc_inst_id, activity_id, activity_name, status, agent_mode, agent_orch, agent_config)
                        values (gen_random_uuid(), $1, $2, $3, $3, 't_quote', '견적서 작성', 'IN_PROGRESS', 'DRAFT', 'pgpt-pro-local', $4) returning *`, [TENANT, sales.id, inst, { local }])
@@ -163,8 +170,82 @@ test('LA-L-04 작업 토큰으로 템플릿 폴더 읽기: 받은 폴더만 · �
   assert.equal(await D.gitAccess(claims(F.quote.id)), 'this folder is not shared with you')
   // and prepare no longer sends it
   assert.deepEqual((await ST.templatesFor(job, { role: '영업' })).map((t) => t.folderId), [])
-  // a job that is over reads nothing
-  await q(`update pro_local_jobs set state='cancelled' where id=$1`, [job.id])
+  // a job that is over reads nothing — done and failed too (its own work folder it still may: a finished run's branch is fetched back)
   await S.setMember(F.quote, boss, { type: 'user', id: sales.id, role: 'viewer' })
-  assert.equal(await D.gitAccess(claims(F.quote.id)), 'this job is over')
+  for (const state of ['running', 'offered']) {
+    await q(`update pro_local_jobs set state=$2 where id=$1`, [job.id, state])
+    assert.equal(await D.gitAccess(claims(F.quote.id)), null, state)
+  }
+  for (const state of ['done', 'failed', 'cancelled', 'delegated', 'queued']) {
+    await q(`update pro_local_jobs set state=$2 where id=$1`, [job.id, state])
+    assert.equal(await D.gitAccess(claims(F.quote.id)), 'this job is over', state)
+  }
+})
+
+const SALES_BOUND = () => [{ role: '영업', userId: sales.id, name: sales.name, from: 'settings' }]
+test('LA-L-05 목록의 어느 것도 돌릴 수 없고 기다리지 않으면: 로컬 일 없이 레인의 담당자가 직접', async () => {
+  const LIST2 = ['local:claude-code', 'local:codex']
+  const { row } = await caseWithStep({ local: LN.stepPlan({ runner: 'person' }, { mode: 'draft', agents: LIST2, waitMinutes: null, folders: [], from: 'process' }).local, bindings: SALES_BOUND() })
+  ran.length = 0
+  assert.equal(await ST.take(row, { gate: { act: 'run' } }), null)
+  assert.equal(ran.length, 0, '업무 에이전트(목록에 없음)로 가지 않는다')
+  assert.equal((await q(`select count(*)::int as n from pro_local_jobs where todo_id=$1`, [String(row.id)]))[0].n, 0, '로컬 일은 없다')
+  const [t] = await q(`select user_id, agent_mode::text as mode, draft_status::text as ds, draft, agent_config from todolist where id=$1`, [row.id])
+  // (정하윤's desktop from LA-L-04 has neither CLI)
+  assert.deepEqual(t.agent_config.local_pick.tried.map((x) => x.agent), LIST2)
+  assert.ok(t.agent_config.local_pick.tried.every((x) => ['no_device', 'not_installed'].includes(x.why)))
+  assert.equal(t.agent_config.local_pick.then, 'person')
+  assert.deepEqual([t.mode, t.ds], ['DRAFT', 'COMPLETED'], '에이전트 몫은 끝 — 다시 집히지 않는다')
+  assert.equal(t.draft.t_quote_form.noAgent.why, 'no_agent')
+  assert.deepEqual(t.draft.t_quote_form.noAgent.tried.map((x) => x.agent), LIST2)
+  assert.ok(t.user_id.split(',').includes(sales.id))
+  assert.deepEqual([t.agent_config.to_person.userId, t.agent_config.to_person.from], [sales.id, 'settings'])
+  const [st] = await q(`select kind from pro_case_steps where todo_id=$1`, [row.id])
+  assert.equal(st.kind, 'draft')
+  // the person hears of it: the step's card on their main thread
+  const card = await q(`select m.content->>'todoId' as todo from pro_messages m join pro_threads th on th.id=m.thread_id where th.user_id=$1 and m.kind='todo'`, [sales.id])
+  assert.ok(card.some((c) => c.todo === String(row.id)))
+})
+
+test('LA-L-06 기다리는 레인: 데스크톱을 기다리고, 그래도 안 되면 담당자에게(서버 에이전트가 목록에 없음)', async () => {
+  const LIST2 = ['local:openhands', 'local:codex']
+  // 정하윤's desktop has Codex but local runs are off on it: the wait is on Codex (it may run once they are back on)
+  const { device } = await D.issue(sales, { name: '정하윤의 맥(끔)', platform: 'darwin' })
+  await q(`update pro_local_devices set caps=$2, prefs=$3 where id=$1`, [device.id, D.capsOf({ clis: { codex: { installed: true } } }), D.prefsOf({ enabled: false })])
+  const { row } = await caseWithStep({ local: LN.stepPlan({ runner: 'person' }, { mode: 'complete', agents: LIST2, waitMinutes: 20, folders: [], from: 'process' }).local, bindings: SALES_BOUND() })
+  ran.length = 0
+  const job = await ST.take(row, { gate: { act: 'run' } })
+  assert.deepEqual([job?.state, job?.agent, job?.offline, job?.wait_minutes, job?.server_agent], ['queued', 'codex', 'wait', 20, 'person'])
+  const [t] = await q(`select agent_config from todolist where id=$1`, [row.id])
+  assert.equal(t.agent_config.local_pick.then, 'wait')
+  assert.match(ST.stateText(job), /담당자에게 맡겨요/)
+  // the wait runs out (jobs.js sweep → delegate): the person, not the business agent
+  const [over] = await q(`update pro_local_jobs set state='delegated', why='timeout' where id=$1 returning *`, [job.id])
+  await ST.delegate(over)
+  assert.equal(ran.length, 0)
+  const [t2] = await q(`select agent_mode::text as mode, draft_status::text as ds, draft, agent_config from todolist where id=$1`, [row.id])
+  assert.deepEqual([t2.mode, t2.ds, t2.draft.t_quote_form.noAgent.why, t2.agent_config.local_delegated.to], ['DRAFT', 'COMPLETED', 'timeout', 'person'])
+  assert.match(ST.stateText(over), /담당자가 직접/)
+  await D.revoke(sales, device.id)
+})
+
+test('LA-L-07 만든 파일: 이름 · 크기 · 작은 글 파일의 앞부분', async () => {
+  const f = await S.folderById(F.quote.id)
+  await S.upload(f, boss, '그림.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1]))
+  const ref = f.default_branch || 'main'
+  const made = await ST.madeFiles(f.repo_path, ref, ['견적서 양식.md', '그림.png', '지운 파일.txt', '견적서 양식.md'])
+  assert.deepEqual(made.map((x) => [x.name, x.size > 0, x.excerpt ?? null]), [['견적서 양식.md', true, '# 견적서\n| 품목 | 단가 |'], ['그림.png', true, null]])
+  assert.deepEqual(await ST.madeFiles(f.repo_path, ref, []), [])
+})
+
+test('LA-L-08 점뿐인 폴더 이름: 프롬프트가 말하는 자리는 template-<id>', async () => {
+  const lanes = { at: new Date().toISOString(), processFolders: [], roles: { 영업: { mode: 'draft', agents: LIST, waitMinutes: null, folders: [{ folderId: F.quote.id, label: '. ..' }], from: 'process' } } }
+  const { inst, row } = await caseWithStep({ lanes, local: laneSettings() })
+  const [job] = await q(`insert into pro_local_jobs (tenant_id, user_id, todo_id, proc_inst_id, activity_name, agent, mode, state, person_name, device_id)
+                         values ($1,$2,$3,$4,'견적서 작성','claude-code','draft','offered','정하윤',$5) returning *`, [TENANT, sales.id, String(row.id), inst, crypto.randomUUID()])
+  const p = await ST.prepare(job, { id: job.device_id, caps: { templates: true } })
+  assert.equal(p.templates[0].label, '. ..')
+  assert.ok(p.prompt.includes(`(.pgl-templates/template-${F.quote.id.replace(/-/g, '').slice(0, 8)}/)`), p.prompt)
+  assert.ok(!p.prompt.includes('.pgl-templates/../'))
+  assert.ok(!/\(\.pgl-templates\/\.\.\/\)/.test(p.prompt))
 })

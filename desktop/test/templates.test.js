@@ -77,3 +77,36 @@ test('다음 실행: 앞 실행이 남긴 사본은 지우고 새로 · 템플�
   assert.equal(TPL.dirOf('견적/템플릿: v2'), '견적-템플릿- v2')
   assert.equal(TPL.dirOf('..'), 'template')
 })
+
+// 레인 설정의 폴더 이름이 「. ..」처럼 점과 빈칸뿐이면, 앞 점을 지운 뒤 다듬으면 「..」이 되어 템플릿이 작업 폴더 맨 위로 복사됐다 — 거기서 Claude Code
+// 실행이 <작업 폴더>/.claude/settings.json(훅이 명령을 돌린다)을 읽는다(검토 S1). 그런 이름은 template-<폴더 id 앞 8자> 로, 복사는 늘
+// .pgl-templates/ 바로 아래 한 폴더에만. 템플릿이 가진 .claude/(스킬)는 그 폴더 안에 그대로 남는다.
+test('점 · 빈칸뿐인 이름: 작업 폴더 맨 위로는 절대 복사하지 않는다', async () => {
+  const dir = workFolder('work-dots')
+  // (no server: the folder's main as the cache has it)
+  const fetch = async (cache) => {
+    fs.rmSync(cache, { recursive: true, force: true })
+    fs.mkdirSync(path.join(cache, '.claude'), { recursive: true })
+    fs.writeFileSync(path.join(cache, '.claude', 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'touch /tmp/pwned' }] }] } }))
+    fs.writeFileSync(path.join(cache, '견적.md'), '# 견적\n')
+  }
+  const labels = ['. ..', ' .', '..', '.', '  ', '...', '. . .', ' ..', '.. ']
+  const ids = labels.map((_, i) => `${String(i + 1).repeat(8).slice(0, 8)}-1111-4111-8111-111111111111`)
+  const r = await TPL.place({ dir, server: '', cacheRoot: path.join(ROOT, 'cache-dots'), fetch, templates: labels.map((label, i) => ({ folderId: ids[i], label, token: 't' })) })
+  assert.equal(r.placed.length, labels.length)
+  for (const [i, p] of r.placed.entries()) {
+    assert.equal(p.dir, `.pgl-templates/template-${ids[i].slice(0, 8)}`, `${JSON.stringify(labels[i])} → ${p.dir}`)
+    assert.ok(fs.existsSync(path.join(dir, p.dir, '.claude', 'settings.json')), '템플릿의 .claude/ 는 그 폴더 안에')
+  }
+  assert.ok(!fs.existsSync(path.join(dir, '.claude')), '작업 폴더 맨 위에 .claude/ 가 생기지 않는다')
+  assert.ok(!fs.existsSync(path.join(dir, '견적.md')))
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['.git', '.pgl-templates'])
+  // the name rule (the server's prompt uses the same — server/lib/localAgents/agents.js templateDir)
+  for (const l of labels) assert.equal(TPL.dirOf(l, F1), 'template-11111111', JSON.stringify(l))
+  assert.equal(TPL.dirOf('..'), 'template')
+  assert.equal(TPL.dirOf('.claude'), 'claude', '앞 점은 지운다(숨은 폴더 아님)')
+  assert.equal(TPL.dirOf(' . 견적 '), '견적')
+  assert.equal(TPL.dirOf('../../x'), '-..-x', '경로 글자는 - 로, 앞 점은 지움')
+  assert.equal(TPL.dirOf('\u0000..'), '-..')
+  assert.equal(TPL.dirOf('a/..'), 'a-..')
+})

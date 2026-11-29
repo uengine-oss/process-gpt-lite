@@ -10,11 +10,15 @@
 //   CL-07 16단계 상한은 옮기기에서만 풂(말로 고치기는 그대로 16)
 //   CL-08 옮길 수 있는 정의: dmn · 스냅샷(onto_…) · 활동 없는 정의 · 지운 정의는 빠짐
 //   CL-09 재료: 문서 절차(순서 · 조건) · 마이닝 추천(정의가 있으면 정의, 없으면 흔한 순서) → new_process 하나
+//   CL-10 줄의 항목: 부탁한 사람 · 다시 옮기기(again)가 정의마다, 옛 꼴(id 만)은 작업 주인의 것, 결과는 정의마다 마지막
+//   CL-11 재료 참조: 같은 것은 한 번 · 5개까지(넘으면 400) · 모델에게는 단계 · 메일의 글 · 문서의 절차들
+//   CL-12 화면에 보이는 서버 글은 영어 모드에서 영어(L) — 잃는 것 · 합쳐지는 일 · 작업 줄
 process.env.PRO_ONTOLOGY_BOLT_URL = ''
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classicOps, lossyOf, defHash, classicKey, isClassic, companyMerges, agentsOfOrch, idsOf, STEP_MAX } from '../lib/ontology/classic.js'
-import { checkOps, opsFromProcedure, opsFromSuggestion } from '../lib/ontology/editmap.js'
+import { classicOps, lossyOf, defHash, classicKey, isClassic, companyMerges, agentsOfOrch, idsOf, STEP_MAX, itemOf, itemsOf, resultsFor, requesterOf, lineOf, QUEUE_MAX, RESULTS_MAX } from '../lib/ontology/classic.js'
+import { checkOps, opsFromProcedure, opsFromSuggestion, materialRefs, materialInput, MATERIALS_MAX } from '../lib/ontology/editmap.js'
+import { withLang } from '../lib/lang.js'
 import { parseDefinition, taskDefinition } from '../lib/ontology/taskdef.js'
 import { END } from '../lib/ontology/stats.js'
 import { QUOTE_DEF } from './fixtures/classicQuote.mjs'
@@ -151,4 +155,49 @@ test('CL-09 재료 → 새 프로세스(모델 없음): 문서 절차 · 마이�
   const [s2] = opsFromSuggestion({ name: '견적 대응', pattern: { main_variant: ['요청 메일 접수', '견적서 작성', '고객 회신'], steps: [{ activity: '견적서 작성', role: '영업 담당' }] } })
   assert.deepEqual(s2.args.steps.map((s) => [s.name, s.role]), [['요청 메일 접수', ''], ['견적서 작성', '영업 담당'], ['고객 회신', '']])
   assert.equal(s2.args.ways.length, 2)
+})
+
+test('CL-10 줄의 항목: 부탁한 사람 · again 이 정의마다, 옛 꼴은 작업 주인의 것, 결과는 정의마다 마지막', () => {
+  const me = { id: '11111111-1111-4111-8111-111111111111', email: 'kim@hanbit.example', name: '김도현', token: 'secret', role: 'x' }
+  assert.deepEqual(requesterOf(me), { id: me.id, email: me.email, name: '김도현' }, '부탁한 사람은 id · 메일 · 이름만(토큰 같은 것은 남기지 않음)')
+  const items = itemsOf(me, { ids: ['a', 'b', 'a', ' c ', '\u0001bad'], again: ['b', 'zz'] })
+  assert.deepEqual(items.map((x) => [x.id, !!x.again]), [['a', false], ['b', true], ['c', false]], '같은 정의는 한 번, again 은 이 요청의 정의만')
+  assert.ok(items.every((x) => x.by.id === me.id))
+  const owner = { id: 'o', email: 'owner@x' }
+  assert.deepEqual(itemOf('d1', owner), { id: 'd1', by: owner }, '옛 꼴(id 만) — 작업 주인')
+  assert.deepEqual(itemOf({ id: 'd2', by: { id: 'p', email: 'p@x' }, again: true }, owner), { id: 'd2', by: { id: 'p', email: 'p@x' }, again: true })
+  assert.deepEqual(itemOf({ id: 'd3' }, owner).by, owner, '부탁한 사람이 없으면 작업 주인')
+  assert.equal(itemOf({ nope: 1 }, owner), null)
+  assert.equal(itemOf('\u0007', owner), null)
+  const rs = resultsFor([{ id: 'a', state: 'linked' }, { id: 'x', state: 'made' }, { id: 'a', state: 'made' }], ['a', 'b'])
+  assert.deepEqual(rs, [{ id: 'a', state: 'made' }], '이 요청의 정의마다 마지막 결과(아직 없는 것은 빠짐)')
+  assert.ok(QUEUE_MAX >= 1000 && RESULTS_MAX >= 100)
+})
+
+test('CL-11 재료 참조: 같은 것은 한 번 · 5개까지 · 모델에게는 단계 · 메일의 글 · 문서의 절차들', () => {
+  assert.deepEqual(materialRefs({ kind: 'procedure', id: 'p1' }), [{ kind: 'procedure', id: 'p1' }], '예전 꼴 {kind, id}')
+  assert.deepEqual(materialRefs({ materials: [{ kind: 'mail', id: 'm' }, { kind: 'mail', id: 'm' }, { kind: 'procedure', id: 'p' }] }), [{ kind: 'mail', id: 'm' }, { kind: 'procedure', id: 'p' }])
+  assert.throws(() => materialRefs({}), (e) => e.status === 400)
+  assert.throws(() => materialRefs({ materials: Array.from({ length: MATERIALS_MAX + 1 }, (_, i) => ({ kind: 'procedure', id: `p${i}` })) }), (e) => e.status === 400 && /5개까지/.test(e.message))
+  const proc = { kind: 'procedure', name: '출장비 정산', ops: opsFromProcedure({ name: '출장비 정산', steps: [{ name: '정산서 작성', role: '출장자', order: 1 }, { name: '정산서 확인', role: '팀장', order: 2 }] }) }
+  const x = materialInput(proc)
+  assert.deepEqual([x.kind, x.steps.map((s) => s.name), x.ways.map((w) => [w.from, w.to])], ['procedure', ['정산서 작성', '정산서 확인'], [['정산서 작성', '정산서 확인']]])
+  const mail = materialInput({ kind: 'mail', name: 'RE: 출장비', ops: [], text: '제목: RE: 출장비\n메일: 영수증을 첨부했어요' })
+  assert.deepEqual(mail, { kind: 'mail', name: 'RE: 출장비', text: '제목: RE: 출장비\n메일: 영수증을 첨부했어요' }, '메일은 그 글(서버가 다시 읽은 것)')
+  const doc = materialInput({ kind: 'document', name: '규정.pdf', ops: [], parts: [proc, { ...proc, name: '구매' }] })
+  assert.equal(doc.procedures.length, 2, '절차가 여럿인 문서는 그 절차들')
+  assert.equal(materialInput({ kind: 'suggestion', name: '빈 것', ops: [] }), null, '읽을 것이 없는 재료는 모델에게 보내지 않음')
+})
+
+test('CL-12 화면에 보이는 서버 글은 영어 모드에서 영어', async () => {
+  const c = classicOps(row())
+  const en = await withLang('en', async () => ({ lossy: lossyOf(QUOTE_DEF()), line: lineOf({ state: 'made', name: '견적 요청 처리', steps: 6 }), fail: lineOf({ state: 'failed', id: 'x', why: 'nope' }),
+    merges: companyMerges([{ name: '대표 승인' }], [], new Set(['대표 승인'])) }))
+  // (only the definition's own names, in quotes, stay Korean)
+  for (const x of en.lossy) assert.doesNotMatch(x.text.replace(/"[^"]*"/g, '').replace(/\([^)]*\)/g, ''), /[가-힣]/, `영어: ${x.text}`)
+  assert.match(en.line, /^Moved "견적 요청 처리" to the map \(6 tasks\)\.$/)
+  assert.match(en.fail, /^Couldn't move "x" — nope$/)
+  assert.match(en.merges[0].text, /already on the company map/)
+  assert.match(lineOf({ state: 'made', name: '견적 요청 처리', steps: 6 }), /지도로 옮겼어요\(일 6개\)/, '한국어는 그대로')
+  assert.ok(c.lossy.some((x) => /옮기지 않아요/.test(x.text)))
 })

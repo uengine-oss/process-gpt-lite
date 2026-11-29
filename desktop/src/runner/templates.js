@@ -1,5 +1,5 @@
 'use strict'
-// The template folders of a step in a local run (0.2.9 — the server's lib/ontology/lanes.js: the folders an administrator gave the step's
+// The template folders of a step in a local run (0.2.12 — the server's lib/ontology/lanes.js: the folders an administrator gave the step's
 // lane and its process, 녹화 rec-1815 「템플릿 폴더를 설정 … 해당 템플릿 폴더 기준으로 해서 핸드오버가 되면서 동작」). The server sends each over
 // git with a token that may only read (and only while the person may read that folder). Before the CLI starts they are brought up to date
 // (a cache clone per folder under <data>/local-agents/templates, fetched each job) and copied to <work folder>/.pgl-templates/<label>/ —
@@ -10,8 +10,22 @@ const path = require('node:path')
 const G = require('./git')
 
 const DIR = '.pgl-templates'
-// the same name the server's prompt uses (lib/localAgents/steps.js templateDir)
-const dirOf = (label) => String(label || '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^\.+/, '').trim().slice(0, 80) || 'template'
+// the same name the server's prompt uses (server/lib/localAgents/agents.js templateDir): trimmed, its leading dots dropped (no hidden
+// folder), the path's characters made '-'. A name of dots and spaces only (「..」, 「. ..」, 「 .」) is never used: it would be the work folder
+// itself, whose .claude/settings.json the CLI loads (its hooks run commands) — such a label is template-<the folder id's first 8>.
+const UNSAFE = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g
+const onlyDots = (s) => /^[.\s]*$/.test(String(s ?? ''))
+function dirOf(label, folderId = '') {
+  const s = String(label ?? '').normalize('NFC').replace(UNSAFE, '-').trim().replace(/^\.+/, '').trim().slice(0, 80).trim()
+  if (s && !onlyDots(s)) return s
+  const id = String(folderId || '').toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 8)
+  return id ? `template-${id}` : 'template'
+}
+// a copy goes only to one folder right under .pgl-templates/ — never the root, the work folder or anywhere else
+function inside(root, target) {
+  const rel = path.relative(root, target)
+  return !!rel && !path.isAbsolute(rel) && !rel.startsWith('..') && rel.split(/[\\/]/).length === 1
+}
 const walk = (root, rel = '') => {
   const out = []
   for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
@@ -52,10 +66,12 @@ async function place({ dir, templates = [], server = '', cacheRoot, log = () => 
   for (const t of list) {
     const cache = path.join(cacheRoot, String(t.folderId))
     try { await fetch(cache, t, server) } catch (e) { log(`[runner] template ${t.label || t.folderId}: ${e.message}`); continue }
-    let name = dirOf(t.label)
-    for (let n = 2; taken.has(name); n++) name = `${dirOf(t.label)} (${n})`
-    taken.add(name)
+    const base = dirOf(t.label, t.folderId)
+    let name = base
+    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`
     const target = path.join(root, name)
+    if (!inside(root, target)) { log(`[runner] template ${t.label || t.folderId}: not a folder name — left out`); continue }
+    taken.add(name)
     let files = 0
     for (const rel of walk(cache)) {
       const to = path.join(target, rel)

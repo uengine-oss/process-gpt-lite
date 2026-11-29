@@ -1,10 +1,10 @@
 <script setup>
 // 새 프로세스 패널(녹화 rec-1815 「새로운 프로세스를 만들 때는 거의 안 보이거든요 · 좀 더 활성화된 창으로 · 여러 가지 첨부 파일을 넣을 수도 ·
 // 그림은 우측으로 밀려나든」): 지도 왼쪽의 넓은 패널(~420px, 휴대폰은 화면 전체 시트). 큰 입력 칸에 말로 쓰고, 재료를 넣는다 — 문서(끌어다
-// 놓으면 POST /ontology/documents 로 읽어 그 절차를 재료로), 올려 둔 문서 절차, 마이닝 추천, 메일 스레드, Classic 정의(OntoClassicImport 로
-// 미리 보고 옮기기). 재료는 참조 {kind, id} 로만 보낸다(서버가 다시 읽는다) — 절차 · 추천 · Classic 정의는 POST /ontology/edit/material
-// (모델 없이 그 흐름을, 말이 있으면 모델이 함께 읽음), 그 밖은 말로 고치기(POST /ontology/edit/plan) — 어느 쪽이든 같은 미리 보기
-// (지도 화면이 formal.js materialRequest 로 정한다).
+// 놓으면 POST /ontology/documents 로 읽어 그 절차를 재료로), 올려 둔 문서 절차, 마이닝 추천(관리자), 메일 스레드, Classic 정의(OntoClassicImport
+// 로 미리 보고 옮기기 — 재료가 아니다: 옮기면 정의와 지도가 이어진다). 재료는 MATERIALS_MAX 개까지, 참조 {kind, id} 로만 보낸다 — 서버가 그
+// 사람의 권한으로 다시 읽는다(POST /ontology/edit/material {materials}: 재료 하나에 말이 없으면 모델 없이 그 흐름을, 말이 있거나 여럿이면 모델이
+// 모두 함께 읽음). 재료가 없으면 말로 고치기(POST /ontology/edit/plan) — 어느 쪽이든 같은 미리 보기(지도 화면이 formal.js materialRequest 로 정한다).
 // emits update:modelValue · submit({words, materials}) · close · classic(applied)
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Icon from '../Icon.vue'
@@ -12,7 +12,7 @@ import OntoClassicImport from './OntoClassicImport.vue'
 import { api, freshToken } from '../../api.js'
 import { BASE } from '../../base.js'
 import { narrow } from '../../viewport.js'
-import { MATERIAL_KO, materialKey, toggleMaterial } from './formal.js'
+import { MATERIAL_KO, MATERIALS_MAX, materialKey, toggleMaterial } from './formal.js'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
@@ -46,7 +46,12 @@ async function openTab(k) {
   } catch (e) { listErr.value = e.status === 403 ? '관리자만 볼 수 있어요.' : e.message; lists.value[k] = [] }
 }
 const chosenKeys = computed(() => new Set(materials.value.map(materialKey)))
-const pick = (m) => { materials.value = toggleMaterial(materials.value, m) }
+const full = ref(false) // a material pressed when MATERIALS_MAX are in
+const pick = (m) => {
+  const next = toggleMaterial(materials.value, m)
+  full.value = next.length === materials.value.length && !chosenKeys.value.has(materialKey(m))
+  materials.value = next
+}
 
 // ---------- 문서 끌어다 놓기 ----------
 const over = ref(false)
@@ -154,6 +159,7 @@ const PH = '어떤 일인지 말로 써 주세요.\n예: 견적 요청 메일이
           <span v-for="m in materials" :key="materialKey(m)" class="mchip" :data-kind="m.kind"><i>{{ MATERIAL_KO[m.kind] }}</i>{{ m.label }}
             <button class="mx press" :aria-label="`${m.label} 빼기`" @click="pick(m)"><Icon name="close" :size="10" /></button></span>
         </div>
+        <small v-if="full" class="muted" data-testid="onto-create-full">재료는 {{ MATERIALS_MAX }}개까지 넣어요 — 하나를 빼고 넣어 주세요.</small>
       </div>
     </div>
     <footer>

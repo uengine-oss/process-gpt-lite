@@ -20,6 +20,7 @@ import { createBpmnXml } from './casebpmn.js'
 import { resolveBindings, AGENT_ROLE } from './bindings.js'
 import { taskDefinition, parseDefinition } from './taskdef.js'
 import { simulate, pickFallback, planFallback, DEFAULT_LANE, STARTER } from './simulate.js'
+import { L } from '../lang.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -47,11 +48,11 @@ const laneOfRole = (D, frozen, role, def = null) => { try { return D.laneFor(fro
 // the process and where it starts: the start asked (it must be one of its steps), else its main start
 async function viewAndEntry(procKey, { entry = '', at } = {}) {
   const view = await procGraph(String(procKey || ''), { validAt: at || undefined })
-  if (view.proc.kind === 'routine') throw err(400, '루틴은 흐름이 없어요.')
+  if (view.proc.kind === 'routine') throw err(400, L('루틴은 흐름이 없어요.', 'A routine has no flow.'))
   const e = String(entry || '').trim()
-  if (e && !view.tasks.has(e)) throw err(400, `「${e}」${eul(e)} 이 프로세스에서 찾지 못했어요.`)
+  if (e && !view.tasks.has(e)) throw err(400, L(`「${e}」${eul(e)} 이 프로세스에서 찾지 못했어요.`, `"${e}" was not found in this process.`))
   const start = e || (view.proc.entries || []).find((k) => view.tasks.has(k)) || [...view.tasks.keys()][0]
-  if (!start) throw err(404, '이 프로세스에는 아직 일이 없어요.')
+  if (!start) throw err(404, L('이 프로세스에는 아직 일이 없어요.', 'This process has no steps yet.'))
   return { view, entry: start, theta: view.proc.theta ?? 0.05 }
 }
 
@@ -59,25 +60,29 @@ async function viewAndEntry(procKey, { entry = '', at } = {}) {
 // roles: the contract's roles ([{name}]) · byRole: role → the map steps in that lane · bindings: Map roleKey → binding · lanes: Map role →
 // the role's lane · taskRole: step → its own role (a step the business agent does on its own is in 업무 에이전트's lane; its settings are
 // its own role's) · needPerson: Map role → whether a step of the lane waits for a person (a lane whose every step an agent finishes on the
-// server needs nobody — no 「맡을 사람 없음」 there)
-export function laneSummaries({ roles = [], byRole = new Map(), bindings = new Map(), lanes = new Map(), taskRole = new Map(), needPerson = new Map() }) {
+// server needs nobody — no 「맡을 사람 없음」 there) · modes: Map role → Set of the modes its steps run in (the contract's activities —
+// effectiveMode: the one they share, 'mixed' when they differ; mode stays the lane's saved one, 'person' when none was saved).
+// No 「돌릴 에이전트 없음」 badge: an empty agent list is the business agent (the server's default), and whether a list's CLIs run is the
+// person's computers' to say (the simulation's, by them)
+export function laneSummaries({ roles = [], byRole = new Map(), bindings = new Map(), lanes = new Map(), taskRole = new Map(), needPerson = new Map(), modes = new Map() }) {
+  const shared = (role, none) => { const m = [...(modes.get(role) || [])]; return m.length === 1 ? m[0] : m.length > 1 ? 'mixed' : none }
   return roles.map((r) => {
     const role = r.name
     const steps = byRole.get(role) || []
     if (role === AGENT_ROLE) {
       const own = uniq(steps.map((k) => taskRole.get(k) || STARTER))
       const agents = uniq(own.flatMap((x) => lanes.get(x)?.agents || [])).filter(Boolean)
-      return { role, label: role, kind: 'agent', people: [], agents: agents.length ? agents : ['onto'], mode: 'complete', folders: uniq(own.flatMap((x) => (lanes.get(x)?.folders || []).map((f) => f.folderId))).length, steps }
+      return { role, label: role, kind: 'agent', people: [], agents: agents.length ? agents : ['onto'], mode: 'complete', effectiveMode: 'complete', folders: uniq(own.flatMap((x) => (lanes.get(x)?.folders || []).map((f) => f.folderId))).length, steps }
     }
     const lane = lanes.get(role) || DEFAULT_LANE
     // the lane of 요청 접수 only: whoever starts the case
-    if (role === STARTER && !steps.length) return { role, label: role, kind: 'starter', people: [], agents: [], mode: 'person', folders: 0, steps, from: 'starter' }
+    if (role === STARTER && !steps.length) return { role, label: role, kind: 'starter', people: [], agents: [], mode: 'person', effectiveMode: 'person', folders: 0, steps, from: 'starter' }
     const b = bindings.get(roleKey(role)) || null
     const people = b?.userId ? [{ id: String(b.userId), name: b.name || '', from: b.from }] : (b?.candidates || []).map((c) => ({ id: String(c.id), name: c.name || '', from: 'several' }))
     const need = needPerson.get(role) !== false
-    const warn = need && b?.from === 'several' ? 'several' : need && b && !b.userId ? 'no_person' : (lane.mode === 'draft' || lane.mode === 'complete') && lane.from && !(lane.agents || []).length ? 'no_agent' : null
-    return { role, label: people.length === 1 ? `${role} · ${people[0].name || '이름 없음'}` : role, kind: 'person', people, agents: [...(lane.agents || [])], mode: lane.mode || 'person',
-      waitMinutes: lane.waitMinutes ?? null, folders: (lane.folders || []).length, from: lane.from ?? null, steps, ...(warn ? { warn } : {}) }
+    const warn = need && b?.from === 'several' ? 'several' : need && b && !b.userId ? 'no_person' : null
+    return { role, label: people.length === 1 ? `${role} · ${people[0].name || L('이름 없음', 'no name')}` : role, kind: 'person', people, agents: [...(lane.agents || [])], mode: lane.mode || 'person',
+      effectiveMode: shared(role, lane.mode || 'person'), waitMinutes: lane.waitMinutes ?? null, folders: (lane.folders || []).length, from: lane.from ?? null, steps, ...(warn ? { warn } : {}) }
   })
 }
 
@@ -123,10 +128,13 @@ export async function processBpmn(me, procKey, { entry = '', at } = {}, deps = {
   const { nodes, contract } = await contractOf(view, start, theta, { starterRole: STARTER, key: `${T()}|${view.proc.key}|${start}|${theta}|view`, draft, lanes: frozen })
   const pd = viewModelOf(contract.processDefinition)
   const acts = pd.elements.filter((e) => e.elementType === 'Activity' && e.id !== 'intake')
-  const byRole = new Map(), needPerson = new Map()
+  const byRole = new Map(), needPerson = new Map(), modes = new Map()
+  const MODE = { complete: 'complete', draft: 'draft' }
   for (const a of acts) {
     if (!byRole.has(a.role)) byRole.set(a.role, [])
     byRole.get(a.role).push(a.name)
+    if (!modes.has(a.role)) modes.set(a.role, new Set())
+    modes.get(a.role).add(MODE[a.agentMode] || 'person')
     // a person does it, drafts it, or runs it on their own computer — only a step the server agent finishes needs nobody
     if (a.agentMode !== 'complete' || a.localAgent) needPerson.set(a.role, true)
     else if (!needPerson.has(a.role)) needPerson.set(a.role, false)
@@ -136,7 +144,7 @@ export async function processBpmn(me, procKey, { entry = '', at } = {}, deps = {
   const personRoles = pd.roles.map((r) => r.name).filter((r) => r !== AGENT_ROLE && (byRole.get(r) || []).length)
   const bound = personRoles.length ? await resolveBindings(view, start, { theta, roles: personRoles.map((r) => ({ role: r, tasks: byRole.get(r), agent: false })) }) : []
   const bindings = new Map(bound.map((b) => [roleKey(b.role), b]))
-  const summaries = laneSummaries({ roles: pd.roles, byRole, bindings, lanes, taskRole, needPerson })
+  const summaries = laneSummaries({ roles: pd.roles, byRole, bindings, lanes, taskRole, needPerson, modes })
   const processFolders = frozen?.processFolders || []
   return {
     proc: { key: view.proc.key, name: view.proc.name, status: view.proc.status }, entry: start, entries: (view.proc.entries || []).filter((k) => view.tasks.has(k)), theta,
@@ -197,5 +205,15 @@ export async function simulateProcess(me, procKey, body = {}, deps = {}) {
   const amount = body.amount === undefined || body.amount === null || body.amount === '' ? null : Number(String(body.amount).replace(/[,\s원]/g, ''))
   const r = simulate({ view, entry, theta, defs, facts, lanes, taskLanes, processFolders, bindings, roleKey, devices, offline: off, folders, mode,
     amount: Number.isFinite(amount) ? amount : null, choices: body.choices || null, typical, pick: D.pickAgent, plan: D.stepPlan })
-  return { proc: { key: view.proc.key, name: view.proc.name, status: view.proc.status }, theta, starter, amount: Number.isFinite(amount) ? amount : null, ...r }
+  // (who may read which folder and why a person's computer could not run an agent are the company administrators' to see — review S3)
+  const full = await (deps.isAdmin || (async (u) => (await import('./service.js')).isAdmin(u)))(me).catch(() => false)
+  return { proc: { key: view.proc.key, name: view.proc.name, status: view.proc.status }, theta, starter, amount: Number.isFinite(amount) ? amount : null, ...(full ? r : limitedView(r)), limited: !full }
+}
+
+// The simulation as someone who is not a company administrator sees it: the same walk — who does each step, which agent, where it stops
+// and the stop's general reason — without what it learned of the people: why each agent ahead was passed over on their computers (tried ·
+// waitMinutes' cause) and whether each of them may read each template folder (readable, and the warnings that say so). (pure)
+export function limitedView(r = {}) {
+  const step = ({ tried, folders, ...s }) => ({ ...s, tried: [], folders: (folders || []).map(({ readable, ...f }) => f) })
+  return { ...r, steps: (r.steps || []).map(step), warnings: (r.warnings || []).filter((w) => w.kind !== 'folder_unreadable') }
 }

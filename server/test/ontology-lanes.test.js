@@ -78,8 +78,52 @@ test('읽는 순서: 일 정의가 직접 정한 것 → 레인 → 없음, 고�
   // a role with no lane, and a case started before lanes were kept
   assert.deepEqual(LN.laneFor(frozen, '재무', { runner: 'agent' }), { mode: 'complete', agents: [], waitMinutes: null, folders: [], from: null })
   assert.deepEqual(LN.laneFor(null, '영업', { runner: 'person' }), { mode: 'person', agents: [], waitMinutes: null, folders: [], from: null })
-  // a lane saved without a mode: the definition says who
-  assert.equal(LN.laneFor({ roles: { 영업: { mode: null, agents: [], folders: [], from: 'company' } } }, '영업', { runner: 'draft' }).mode, 'draft')
+  // a lane saved without a mode keeps it null (the definition says who — stepPlan, review C1)
+  assert.equal(LN.laneFor({ roles: { 영업: { mode: null, agents: [], folders: [], from: 'company' } } }, '영업', { runner: 'draft' }).mode, null)
+  assert.equal(LN.laneFor({ roles: { 영업: { mode: 'auto', agents: [], folders: [], from: 'company' } } }, '영업', { runner: 'draft' }).mode, null, '모르는 모드는 없는 것')
+})
+
+// 검토 C1(리뷰어의 시험): 모드를 정하지 않은 레인(폴더만, 에이전트만)이 자동(채택) 프로세스의 사람 단계를 사람 단계로 만들어 AI 초안이 꺼졌다 —
+// laneFor 가 빈 모드를 일 정의의 runner 로 채워 stepPlan 이 「지금처럼」(채택하면 사람 단계도 초안 먼저)으로 가지 못했다.
+test('모드 없는 레인: 자동 프로세스의 사람 단계는 초안 먼저 그대로 — 레인 없음과 같다', () => {
+  const person = { runner: 'person', local: null }
+  const kind = (frozen, def = person, adopted = true) => LN.stepPlan(def, LN.laneFor(frozen, '영업', def), { adopted }).kind
+  // no lane → draft (as before)
+  assert.equal(kind(null), 'draft')
+  assert.equal(kind({ roles: {} }), 'draft')
+  // folders only → draft on an adopted process, person on a suggested one
+  const folders = { roles: { 영업: { mode: null, agents: [], waitMinutes: null, folders: [{ folderId: F1, label: '견적 템플릿' }], from: 'process' } } }
+  assert.equal(kind(folders), 'draft')
+  assert.equal(kind(folders, person, false), 'person')
+  // agents only → draft on an adopted process, and its first local CLI drafts it
+  const agents = { roles: { 영업: { mode: null, agents: ['local:claude-code', 'onto'], waitMinutes: null, folders: [], from: 'company' } } }
+  assert.deepEqual(LN.stepPlan(person, LN.laneFor(agents, '영업', person), { adopted: true }), { kind: 'draft',
+    local: { agent: 'claude-code', offline: 'server', serverAgent: 'onto', waitMinutes: null, agents: ['local:claude-code', 'onto'] } })
+  // the definition's own runner still decides on a lane without a mode: an agent's step, a draft
+  assert.equal(kind(folders, { runner: 'agent' }), 'agent')
+  assert.equal(kind(folders, { runner: 'draft' }, false), 'draft')
+  // a lane that says 사람 is a person's step even on an adopted process
+  assert.equal(kind({ roles: { 영업: { mode: 'person', agents: [], folders: [], from: 'process' } } }), 'person')
+  // what runs, as the screens read it (effectiveMode), and the lane as a whole (laneModes)
+  assert.equal(LN.effectiveModeOf(person, LN.laneFor(folders, '영업', person), { adopted: true }), 'draft')
+  const tasks = [{ key: '견적서 작성', role: '영업', def: person }, { key: '자료 조사', role: '영업', def: { runner: 'agent' } }, { key: '대표 승인', role: '대표', def: person }]
+  const setting = folders.roles['영업']
+  assert.deepEqual(LN.laneModes(setting, '영업', tasks, { adopted: true }), { effectiveMode: 'mixed', steps: [
+    { task: '견적서 작성', effectiveMode: 'draft', from: 'process' }, { task: '자료 조사', effectiveMode: 'complete', from: 'process' }] })
+  assert.deepEqual(LN.laneModes(setting, '영업', tasks.slice(0, 1), { adopted: true }).effectiveMode, 'draft')
+  assert.deepEqual(LN.laneModes(null, '대표', tasks, { adopted: false }), { effectiveMode: 'person', steps: [{ task: '대표 승인', effectiveMode: 'person', from: null }] })
+  // a step that decides for itself is its own, and the lane's mode is what the others share
+  const own = [{ key: '견적서 작성', role: '영업', def: { runner: 'agent', lane: 'own' } }, { key: '고객 회신', role: '영업', def: person }]
+  assert.deepEqual(LN.laneModes({ ...setting, mode: 'draft' }, '영업', own), { effectiveMode: 'draft', steps: [
+    { task: '견적서 작성', effectiveMode: 'complete', from: 'task' }, { task: '고객 회신', effectiveMode: 'draft', from: 'process' }] })
+  // no step of the lane: what a person's step of it would run as
+  assert.equal(LN.laneModes(setting, '재무', tasks, { adopted: true }).effectiveMode, 'draft')
+  assert.equal(LN.laneModes({ ...setting, mode: 'complete' }, '재무', []).effectiveMode, 'complete')
+  // the lanes view: mode as saved (null), effectiveMode as run
+  const latest = LN.latestOf([row('p1', '영업', { folders: [{ folderId: F1, label: '견적 템플릿' }] })])
+  const v = LN.lanesView(latest, 'p1', ['영업', '대표'], { tasks, adopted: true })
+  assert.deepEqual(v.lanes.map((l) => [l.role, l.mode, l.effectiveMode, l.from]), [['영업', null, 'mixed', 'process'], ['대표', null, 'draft', null]])
+  assert.equal(v.adopted, true)
 })
 
 test('단계의 꼴: 레인의 모드와 우선순위의 첫 로컬 CLI', () => {
@@ -122,7 +166,7 @@ test('회사 기본(프로세스 *): 회사 줄이 있는 역할 + 물은 역할
     row('said:a', '대표', { mode: 'person' }),
     row('said:a', '*', { folders: [{ folderId: F1, label: '회사 규정' }] }),
   ])
-  assert.deepEqual(LN.companyLanes(latest), { lanes: [{ role: '영업', mode: 'draft', agents: ['local:codex', 'onto'], waitMinutes: null, folders: [], from: 'company' }], processFolders: [] })
+  assert.deepEqual(LN.companyLanes(latest), { lanes: [{ role: '영업', mode: 'draft', effectiveMode: 'draft', steps: [], agents: ['local:codex', 'onto'], waitMinutes: null, folders: [], from: 'company' }], processFolders: [] })
   assert.deepEqual(LN.companyLanes(latest, ['대표', '영업', '*']).lanes.map((l) => [l.role, l.from]), [['영업', 'company'], ['대표', null]])
 })
 
@@ -148,4 +192,35 @@ test('그래프가 일을 내놓는 순서와 상관없이: 레인 목록은 흐
   const a = LN.frozenOf(latest, 'p1', ['재무', '대표', '영업'], at), b = LN.frozenOf(latest, 'p1', ['영업', '재무', '대표'], at)
   assert.equal(JSON.stringify(a), JSON.stringify(b))
   assert.deepEqual(Object.keys(a.roles), ['대표', '영업', '재무'])
+})
+
+// 레인 입력(검토): 「기다리기」를 고르고 분을 비우면 조용히 「다음 순위로 바로」로 저장되던 것 → 400. 「사람」으로 바꾸면 에이전트 목록 · 기다림은
+// 서버에서 버린다(나중에 모드를 바꿨을 때 묵은 목록이 살아나지 않게). 폴더 이름이 점과 빈칸뿐이면 400(검토 S1 — 그 이름은 작업 폴더 자체).
+test('레인 입력: 기다리기 분 · 사람 모드 · 점뿐인 폴더 이름 · 영어 문구', async () => {
+  // wait chosen, no minutes: refused; minutes given: kept; wait false: minutes dropped; no wait field: the minutes alone say it (as before)
+  assert.throws(() => LN.cleanLane({ mode: 'draft', agents: ['local:codex'], wait: true, waitMinutes: '' }), { status: 400, message: /몇 분/ })
+  assert.throws(() => LN.cleanLane({ mode: 'draft', agents: ['local:codex'], wait: true, waitMinutes: null }), { status: 400 })
+  assert.throws(() => LN.cleanLane({ mode: 'draft', agents: ['local:codex'], wait: true, waitMinutes: 0 }), { status: 400 })
+  assert.equal(LN.cleanLane({ mode: 'draft', agents: ['local:codex'], wait: true, waitMinutes: '45' }).waitMinutes, 45)
+  assert.equal(LN.cleanLane({ mode: 'draft', agents: ['local:codex'], wait: false, waitMinutes: '45' }).waitMinutes, null)
+  assert.equal(LN.cleanLane({ mode: 'draft', agents: ['local:codex'], waitMinutes: '45' }).waitMinutes, 45)
+  assert.equal(LN.cleanLane({ mode: 'draft', agents: ['local:codex'], waitMinutes: '' }).waitMinutes, null)
+  // 사람: no agents, no wait kept (folders stay — the case's work folder still gets them)
+  assert.deepEqual(LN.cleanLane({ mode: 'person', agents: ['local:claude-code', 'onto'], waitMinutes: 30, folders: [{ folderId: F1, label: '견적 템플릿' }] }),
+    { mode: 'person', agents: [], waitMinutes: null, folders: [{ folderId: F1, label: '견적 템플릿' }] })
+  // a person's lane with deepagents first is not refused for a list it does not keep… but a bad name still is
+  assert.throws(() => LN.cleanLane({ mode: 'person', agents: ['local:x'] }), { status: 400 })
+  // template folder names of dots and spaces only
+  for (const label of ['. ..', '..', '.', ' .', '...', '. . .']) assert.throws(() => LN.cleanLane({ folders: [{ folderId: F1, label }] }), { status: 400, message: /점/ }, JSON.stringify(label))
+  assert.deepEqual(LN.cleanLane({ folders: [{ folderId: F1, label: '  ' }] }).folders, [{ folderId: F1, label: '' }], '빈 이름은 폴더 이름으로(checkFolders)')
+  assert.deepEqual(LN.cleanLane({ folders: [{ folderId: F1, label: '.claude' }] }).folders, [{ folderId: F1, label: '.claude' }], '앞 점은 이름에서 지워질 뿐(.pgl-templates/claude/)')
+  // the screens' texts in English mode (lib/lang.js)
+  const { withLang } = await import('../lib/lang.js')
+  await withLang('en', async () => {
+    assert.throws(() => LN.cleanLane({ mode: 'auto' }), { status: 400, message: /^mode is one of/ })
+    assert.throws(() => LN.cleanLane({ agents: ['claude'] }), { message: /^Unknown agent/ })
+    assert.throws(() => LN.cleanLane({ agents: ['deepagents'] }), { message: /cannot come first/ })
+    assert.throws(() => LN.cleanLane({ wait: true }), { message: /how many minutes/ })
+    assert.throws(() => LN.cleanLane({ folders: [{ folderId: F1, label: '..' }] }), { message: /dots and spaces/ })
+  })
 })

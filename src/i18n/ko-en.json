@@ -3976,7 +3976,31 @@
   "새 프로세스를 그려 줘": "Draw a new process",
   "살펴볼 레인": "Lanes to look at",
   "나란히": "In parallel",
-  "프로세스 폴더": "Process folders"
+  "프로세스 폴더": "Process folders",
+  "레인 초안": "Lane drafts",
+  "· 고르면 지금 정의대로 다시 옮겨요": "· choose it to move it again as it is now",
+  "지금 정의대로 다시 옮겨요 — 같은 프로세스가 이 흐름으로 바뀌고, 사람이 고친 것은 그 위에 남아요. 레인 · 일 정의는 정해 둔 것을 그대로 둬요.": "Moves it again as the definition is now — the same process takes this flow, and what people changed stays on top of it. Lanes and step definitions already set are kept.",
+  "옮긴 정의가 없어요": "No definition was moved",
+  "옮긴 정의가 없어요.": "No definition was moved.",
+  "새 프로세스는 「제안」 단계로 지도에 있어요 — 채택하기 전에는 저절로 시작하지 않아요.": "The new processes are on the map at the \"Suggest\" stage — they do not start by themselves until adopted.",
+  "지금 정의대로 다시 옮겼어요": "Moved again as it is now",
+  "이미 옮겨져 있어요": "On the map already",
+  "정의가 바뀌었지만 그대로 뒀어요": "Changed, left as it was",
+  "옮기지 못했어요": "Couldn't move it",
+  "정의를 찾지 못했어요": "Definition not found",
+  "기다리는 중": "Waiting",
+  "옮겼어요": "Moved",
+  "지도에서 보기": "Show on the map",
+  "지금은 회사 기본을 따라요 — 저장하면 이 프로세스에만 따로 정해져요(회사 기본은 그대로).": "It follows the company default now — saving sets it for this process only (the company default stays).",
+  "회사 기본 바꾸기": "Change the company default",
+  "회사 기본 지우기": "Clear the company default",
+  "이 프로세스 설정 지우기": "Clear this process's setting",
+  "회사 기본으로 저장": "Save as the company default",
+  "기다릴 시간을 1분 이상으로 적어 주세요 — 기다리지 않으려면 「다음 순위로 바로 넘겨요」를 고르세요.": "Enter a wait of at least 1 minute — to not wait, choose \"Hand over to the next at once\".",
+  "회사 기본을 지웠어요. 이 역할은 프로세스마다 정한 것을, 없으면 일 정의대로 해요.": "Cleared the company default. This role now follows each process's own setting, or the step definitions.",
+  "이 프로세스의 설정을 지웠어요. 회사 기본이 있으면 그것을, 없으면 일 정의대로 해요.": "Cleared this process's setting. The company default applies if there is one, else the step definitions.",
+  "레인에서 정해요": "The lane decides",
+  "이 일만 다르게 하려면 「이 일만 따로 정하기」": "to do this step differently, use \"Set for this step only\""
  },
  "patterns": [
   [
@@ -3996,8 +4020,40 @@
    "Google's screen offers the account you signed in with ({0}) first. If this browser is signed in to Google with it, just press \"Allow\" — no password."
   ],
   [
+   "Classic 정의 {0}개를 지도로 옮겼어요(다시 옮김 {1}개) — 「제안」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.",
+   "Moved Classic definitions onto the map: {0} ({1} moved again) — at the \"Suggest\" stage. Look at them as BPMN, set the lanes, then adopt."
+  ],
+  [
+   "회사 기본을 바꾸면 「{0}」 역할이 있는 모든 프로세스에 적용돼요(프로세스에서 따로 정한 것은 빼고).",
+   "Changing the company default applies to every process with the \"{0}\" role (except processes that set their own)."
+  ],
+  [
+   "재료는 {0}개까지 넣어요 — 하나를 빼고 넣어 주세요.",
+   "Up to {0} materials — take one out first."
+  ],
+  [
+   "{0}개는 정의가 바뀌었지만 그대로 뒀어요.",
+   "{0} changed but were left as they were."
+  ],
+  [
    "연결된 Google 계정 · {0}",
    "Connected Google account · {0}"
+  ],
+  [
+   "「{0}」에 맞는 정의가 없어요.",
+   "No definition matches \"{0}\"."
+  ],
+  [
+   "{0}개는 이미 옮겨져 있어요.",
+   "{0} were on the map already."
+  ],
+  [
+   "{0}개는 옮기지 못했어요.",
+   "{0} couldn't be moved."
+  ],
+  [
+   "레인 「{0}」 설정 열기",
+   "Open the \"{0}\" lane settings"
   ],
   [
    "{0}단계 · 했음",
@@ -4018,6 +4074,10 @@
   [
    "{0}단계 · 아직",
    "Step {0} · not yet"
+  ],
+  [
+   "{0}개를 옮겼어요",
+   "Moved {0}"
   ],
   [
    "{0}단계 못 함",

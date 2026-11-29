@@ -2,8 +2,9 @@
 // 회사 그래프를 제품의 쓰기 길로만 채우고(재료로 새 프로세스 → Classic 옮기기 작업 → 단계 설정 → 레인 → 채택 → 지우고 다시 옮기기), 새 길마다
 // 실제 Express 라우트를 부른다(routes/ontologyFormal.js · ontologyLanes.js · ontology.js, 로그인만 헤더 대역 — index.js 는 띄우지 않는다).
 // DB 는 이 컴퓨터의 Supabase(새 회사 하나, 끝나면 그 회사의 행과 그래프를 모두 지움). 모델은 부르지 않는다. 사람 · 회사는 지어낸 것.
-//   묶음: schema(Task.done · 옛 그래프 올리기) · material · classic.list/plan/apply/reapply · settings · lanes · bpmn · simulate · adopt ·
-//         remove+re-move · map-screen(시간) — 묶음마다 확인 항목, 그 묶음이 보낸 Cypher(문장 · 행 · 쓰기 수 · ms)
+//   묶음: schema(Task.done · 옛 그래프 올리기 · 시계) · material · material.suggestion(materials:[…]) · classic.list/plan/apply/reapply ·
+//         settings · lanes · bpmn · simulate · adopt · classic.again(바뀐 정의 다시 옮기기 — reimported) · remove+re-move ·
+//         clock-ahead(이 서버 시계가 한 시간 앞서도 — graphNow) · map-screen(시간) — 묶음마다 확인 항목, 그 묶음이 보낸 Cypher(문장 · 행 · 쓰기 수 · ms)
 //   --parity: 같은 순서를 메모리 대역(test/fixtures/fakeGraph.mjs)으로 한 번 더 돌려(다른 회사) 묶음마다 응답을 맞대 본다
 // Run (server/, 엔진이 있을 때만 — 없으면 알리고 끝남):
 //   PRO_ONTOLOGY_BOLT_URL=bolt://127.0.0.1:7687 PRO_ONTOLOGY_USER=… PRO_ONTOLOGY_PASSWORD=… PRO_ONTOLOGY_INSTALL=bolt \
@@ -62,7 +63,7 @@ if (FAKE) {
   realReadGraph = real.readGraph
   const recorded = async (query, params = {}, meta = {}, ...rest) => {
     const t0 = performance.now()
-    const c = { group, q: norm(query), write: isWrite(norm(query)), ms: 0, rows: 0, err: null }
+    const c = { group, q: norm(query), write: isWrite(norm(query)), ms: 0, rows: 0, err: null, validFrom: meta?.validFrom || null }
     calls.push(c)
     try { const r = await real.cypher(query, params, meta, ...rest); c.rows = r.length; return r } catch (e) { c.err = String(e.message).slice(0, 300); throw e } finally { c.ms = performance.now() - t0 }
   }
@@ -84,7 +85,7 @@ if (!['127.0.0.1', 'localhost', '::1'].includes(String(config.db.host))) {
 }
 const { q, pool } = await import('../lib/supa.js')
 const { withTenant } = await import('../lib/tenant.js')
-const { classicKey } = await import('../lib/ontology/classic.js')
+const { classicKey, classicOps } = await import('../lib/ontology/classic.js')
 const { actId } = await import('../lib/ontology/run.js')
 const { QUOTE_DEF } = await import('../test/fixtures/classicQuote.mjs')
 
@@ -146,8 +147,8 @@ async function call(u, method, p, body) {
 }
 const pathOf = (key, p) => `/ontology/processes/${encodeURIComponent(key)}/${p}`
 const inT = (fn) => withTenant(TENANT, fn)
-async function applyAndWait(u, ids) {
-  const r = await call(u, 'POST', '/ontology/classic/apply', { ids })
+async function applyAndWait(u, ids, { again = null } = {}) {
+  const r = await call(u, 'POST', '/ontology/classic/apply', { ids, ...(again ? { again } : {}) })
   if (r.status !== 200) return { status: r.status, body: r.body }
   const until = Date.now() + 180_000
   for (;;) {
@@ -200,7 +201,8 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const writesIn = (name) => calls.filter((c) => c.group === name && c.write).length
 
 const T0 = Date.now()
-let procPurchase = null
+let procPurchase = null, procSuggestion = null
+const DEF3 = 'pfc_clock', KEY3 = classicKey(TENANT, DEF3)
 try {
   // ---- setup ----
   await q('insert into tenants (id) values ($1) on conflict (id) do nothing', [TENANT])
@@ -276,6 +278,18 @@ try {
       out.skewMs = Math.round(skews.sort((x, y) => x - y)[2])
       // (negative: this server's clock is ahead of the database's)
       check('this server’s clock is not ahead of the database’s by more than 50 ms', out.skewMs > -50, `${out.skewMs} ms`)
+      // graphNow (editmap.js — the time createSaid · removeSaid stamp) is Lite's database's now: the same clock as the engine's database in
+      // production (one Supabase); here it is measured against the engine's
+      const { graphNow } = await import('../lib/ontology/editmap.js')
+      const gn = []
+      for (let i = 0; i < 5; i++) {
+        const a = await graphNow()
+        const r = await s.run('RETURN datetime() AS t')
+        const b = await graphNow()
+        gn.push(Date.parse(String(r.records[0].get('t')).replace(/(\.\d{3})\d*/, '$1')) - (Date.parse(a) + Date.parse(b)) / 2)
+      }
+      out.graphNowMs = Math.round(gn.sort((x, y) => x - y)[2])
+      check('graphNow() (Lite’s database) and the engine’s database agree within 50 ms', Math.abs(out.graphNowMs) < 50, `${out.graphNowMs} ms`)
       await s.run(`CREATE (t:Task {key:'ahead', name:'ahead', status:'active', kind:'said', n:0})`, {}, { metadata: { validFrom: new Date(Date.now() + 5000).toISOString() } })
       const r = await s.run('MATCH (t:Task {key:$k}) SET t.definition_md=$md RETURN t.key AS k', { k: 'ahead', md: 'x' }, { metadata: { validFrom: new Date(Date.now() + 5100).toISOString() } })
       out.futureMatch = r.records.length
@@ -284,10 +298,13 @@ try {
     return out
   }, { realOnly: true })
 
-  // ---- material: a new process from one Classic definition (editmap planMaterial → edit/apply, a time-made key) ----
+  // ---- material: a Classic definition is not a material (400 — the Classic import links it); a new process with a time-made key from the
+  //      definition's steps as a chat draft gives them (classic.js classicOps → POST /ontology/edit/apply) ----
   await run('material', async () => {
-    const p = await call(boss, 'POST', '/ontology/edit/material', { kind: 'classic', id: DEF2 })
-    check('POST /ontology/edit/material 200', p.status === 200, JSON.stringify(p.body))
+    const refused = await call(boss, 'POST', '/ontology/edit/material', { kind: 'classic', id: DEF2 })
+    check('POST /ontology/edit/material refuses a Classic definition (400)', refused.status === 400, JSON.stringify(refused.body))
+    const [row] = await q(`select id, name, description, type, definition from proc_def where tenant_id=$1 and id=$2`, [TENANT, DEF2])
+    const p = { status: 200, body: { words: `「${row?.name}」을 말로 만든 프로세스로`, ops: classicOps(row || {}).ops, material: null, scope: 'new' } }
     const np = p.body?.ops?.find((x) => x.op === 'new_process')
     check('one new_process of 3 steps', np && np.args.steps.length === 3, JSON.stringify(p.body?.ops))
     const a = await call(boss, 'POST', '/ontology/edit/apply', { words: p.body?.words, ops: p.body?.ops })
@@ -300,6 +317,26 @@ try {
     check('3 HAS_TASK from it', g.hasTask.filter((x) => x.from === procPurchase).length === 3)
     check('its steps are said tasks', ['구매 요청서 작성', '대표 승인', '발주'].every((k) => g.tasks.find((t) => t.key === k)?.kind === 'said'))
     return { plan: { words: p.body?.words, ops: p.body?.ops, material: p.body?.material, scope: p.body?.scope }, apply: { applied: a.body?.applied?.map((x) => x.op), said: a.body?.said, steps: a.body?.steps }, graph: g }
+  })
+
+  // ---- material: a mining recommendation as materials:[…] (one material with steps and no words — no model), applied (a time-made key) ----
+  await run('material.suggestion', async () => {
+    const [sg] = await q(`insert into pro_mining_suggestions (tenant_id, pattern_key, process_id, name, summary, pattern) values ($1,'pfc','pfc',$2,$3,$4) returning id::text as id`,
+      [TENANT, '입고 검수', '마이닝 추천', { main_variant: ['입고 확인', '검수 기록', '대금 청구'], steps: [{ activity: '입고 확인', role: '품질' }, { activity: '검수 기록', role: '품질' }, { activity: '대금 청구', role: '재무' }] }])
+    const no = await call(ha, 'POST', '/ontology/edit/material', { materials: [{ kind: 'suggestion', id: sg.id }] })
+    check('a member may not use a mining recommendation (403)', no.status === 403, JSON.stringify(no.body))
+    const p = await call(boss, 'POST', '/ontology/edit/material', { materials: [{ kind: 'suggestion', id: sg.id }] })
+    check('POST /ontology/edit/material {materials:[…]} 200', p.status === 200, JSON.stringify(p.body))
+    const np = p.body?.ops?.find((x) => x.op === 'new_process')
+    check('its steps in the pattern’s order, with their roles', eq(np?.args?.steps?.map((x) => [x.name, x.role]), [['입고 확인', '품질'], ['검수 기록', '품질'], ['대금 청구', '재무']]), JSON.stringify(np?.args?.steps))
+    check('the materials it read', eq(p.body?.materials?.map((m) => [m.kind, m.name]), [['suggestion', '입고 검수']]), JSON.stringify(p.body?.materials))
+    const a = await call(boss, 'POST', '/ontology/edit/apply', { words: p.body?.words, ops: p.body?.ops })
+    check('POST /ontology/edit/apply 200', a.status === 200, JSON.stringify(a.body))
+    procSuggestion = a.body?.proc?.key || null
+    const g = await graphDump()
+    const b = g.processes.find((x) => x.key === procSuggestion)
+    check('the process is on the graph (제안, 3 steps, 3 HAS_TASK)', b?.status === 'suggested' && b.tasks.length === 3 && g.hasTask.filter((x) => x.from === procSuggestion).length === 3, JSON.stringify(b))
+    return { plan: { words: p.body?.words, ops: p.body?.ops, materials: p.body?.materials?.map(({ id, ...m }) => m) }, apply: { applied: a.body?.applied?.map((x) => x.op), steps: a.body?.steps }, process: b }
   })
 
   // ---- Classic: list · plan (nothing written) ----
@@ -370,9 +407,12 @@ try {
     check('readGraph parses done', eq(g.tasks.find((t) => t.key === '견적서 작성')?.done, DONE))
     const t = await call(ha, 'GET', `/ontology/tasks/${encodeURIComponent('견적서 작성')}`)
     check('GET /ontology/tasks/:key 200 with done', t.status === 200 && eq(t.body?.parsed?.done, DONE), JSON.stringify(t.body?.parsed))
+    // (with the process the panel is on: what the step now runs as there — lanes.js effectiveFor, read through the map)
+    const s4 = await call(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings?proc=${encodeURIComponent(KEY)}`, { done: DONE })
+    check('PUT settings ?proc= → effective (task · role · mode)', s4.status === 200 && s4.body?.effective?.task === '견적서 작성' && s4.body?.effective?.role === '영업' && s4.body?.effective?.proc === KEY && typeof s4.body?.effective?.effectiveMode === 'string', JSON.stringify(s4.body?.effective))
     const errs = calls.filter((c) => c.group === 'settings' && c.err)
     check('the SET with t.done ran without the fallback', !errs.length && calls.some((c) => c.group === 'settings' && /t\.done=\$done/.test(c.q)) || FAKE, JSON.stringify(errs))
-    return { parsed1: s1.body?.parsed, parsed2: s2.body?.parsed, raw, task: g.tasks.filter((x) => ['견적서 작성', '재무 검토'].includes(x.key)), get: t.body?.parsed }
+    return { parsed1: s1.body?.parsed, parsed2: s2.body?.parsed, effective: s4.body?.effective, raw, task: g.tasks.filter((x) => ['견적서 작성', '재무 검토'].includes(x.key)), get: t.body?.parsed }
   })
 
   // ---- lanes (lanes.js — rolesOf reads the map through procGraph) ----
@@ -427,8 +467,11 @@ try {
     check('warnings: 대표 has nobody · 고객 회신 has no criteria', big.body?.warnings?.some((w) => w.kind === 'no_person' && w.at === '대표') && big.body?.warnings?.some((w) => w.kind === 'no_done' && w.at === '고객 회신'), JSON.stringify(big.body?.warnings))
     const started = await call(ha, 'POST', pathOf(KEY, 'simulate'), { amount: 12_000_000, starter: mun.id, mode: 'adopted' })
     check('starter holds the empty role', at(started.body, '대표 승인')?.person?.id === mun.id, JSON.stringify(at(started.body, '대표 승인')))
-    const off = await call(ha, 'POST', pathOf(KEY, 'simulate'), { amount: 12_000_000, offline: [ha.id] })
-    check('computer off → the next agent (onto), tried no_device ×2', at(off.body, '견적서 작성')?.agent === 'onto' && eq(at(off.body, '견적서 작성')?.tried?.map((x) => x.why), ['no_device', 'no_device']), JSON.stringify(at(off.body, '견적서 작성')))
+    // (why each agent was skipped is for company admins — a member gets the same route without it)
+    const off = await call(boss, 'POST', pathOf(KEY, 'simulate'), { amount: 12_000_000, offline: [ha.id] })
+    check('computer off → the next agent (onto), tried no_device ×2 (admin)', at(off.body, '견적서 작성')?.agent === 'onto' && eq(at(off.body, '견적서 작성')?.tried?.map((x) => x.why), ['no_device', 'no_device']), JSON.stringify(at(off.body, '견적서 작성')))
+    const offM = await call(ha, 'POST', pathOf(KEY, 'simulate'), { amount: 12_000_000, offline: [ha.id] })
+    check('a member: the same agent, no skip reasons (limited)', offM.body?.limited === true && at(offM.body, '견적서 작성')?.agent === 'onto' && !(at(offM.body, '견적서 작성')?.tried || []).length, JSON.stringify(at(offM.body, '견적서 작성')))
     const chosen = await call(ha, 'POST', pathOf(KEY, 'simulate'), { amount: 12_000_000, choices: { '대표 승인': '끝' } })
     check('a chosen way', chosen.body?.steps?.at(-1)?.task === '대표 승인')
     check('no graph write', FAKE ? FG.writes(TENANT) === cur.w0 : writesIn('simulate') === 0, writesIn('simulate'))
@@ -454,11 +497,70 @@ try {
     return { status: r.body, process: b, simMode: sim.body?.mode, bpmnLanes: v.body?.lanes }
   })
 
+  // ---- Classic: the definition changed after it was moved — 「정의가 바뀜」 only, then chosen again (again) → the same process takes the
+  //      definition as it is now (createSaid replace: SET name · summary · tasks · entries), its stage (adopted) kept ----
+  await run('classic.again', async () => {
+    const def = QUOTE_DEF()
+    def.processDefinitionName = '견적 요청 처리(개정)'
+    def.activities.find((a) => a.id === 'reply').name = '고객 회신 메일'
+    // (대표 승인 → 대표이사 승인: the old step is the purchase process's too — it stays; 고객 회신 is this process's own — it goes off the map)
+    def.activities.find((a) => a.id === 'ceo').name = '대표이사 승인'
+    await q(`update proc_def set name=$3, definition=$4 where tenant_id=$1 and id=$2`, [TENANT, DEF, '견적 요청 처리(개정)', def])
+    const l = await call(boss, 'GET', `/ontology/classic?q=${encodeURIComponent(DEF)}`)
+    check('listed as moved · changed (stale)', eq(l.body?.defs?.map((d) => [d.id, d.linked, d.stale]), [[DEF, true, true]]), JSON.stringify(l.body?.defs))
+    const g0 = await graphDump()
+    const w0 = calls.filter((c) => c.write).length
+    const s = await applyAndWait(boss, [DEF])
+    check('without again: stale, the map as it was', s.body?.detail?.results?.[0]?.state === 'stale' && eq(await graphDump(), g0) && (FAKE || calls.filter((c) => c.write).length === w0), JSON.stringify(s.body?.detail?.results))
+    const j = await applyAndWait(boss, [DEF], { again: [DEF] })
+    const r = j.body?.detail?.results?.[0] || {}
+    check('again: reimported, the same key, 6 steps', r.state === 'reimported' && r.proc === KEY && r.steps === 6 && r.again === true, JSON.stringify(r))
+    const g = await graphDump()
+    const ps = g.processes.filter((x) => x.key === KEY)
+    const b = ps[0]
+    check('one process with the key', ps.length === 1)
+    check('name · steps replaced (고객 회신 → 고객 회신 메일, 대표 승인 → 대표이사 승인), start kept', b?.name === '견적 요청 처리(개정)' && b.tasks.includes('고객 회신 메일') && b.tasks.includes('대표이사 승인')
+      && !b.tasks.includes('고객 회신') && !b.tasks.includes('대표 승인') && eq(b.entries, ['요청 접수']), JSON.stringify(b))
+    // the steps it no longer has: its own (made by words, no cases, no other process) off the map — another process's step stays; HAS_TASK stays
+    check('retired: 고객 회신 only (in the job result)', eq(r.retired, ['고객 회신']), JSON.stringify(r.retired))
+    check('고객 회신 is gone — not on the map read', (await rawTask('고객 회신', 'status')) === 'gone' && !g.tasks.some((t) => t.key === '고객 회신'))
+    check('대표 승인 stays (the purchase process lists it), active, the purchase process’s only', g.tasks.find((t) => t.key === '대표 승인')?.status === 'active' && eq(g.tasks.find((t) => t.key === '대표 승인')?.procs, [procPurchase]),
+      JSON.stringify(g.tasks.find((t) => t.key === '대표 승인')))
+    const links = FAKE ? FG.graph(TENANT).rels.filter((x) => x.type === 'HAS_TASK' && x.from === KEY).map((x) => x.to)
+      : (await inT(() => realCypher('MATCH (b:Process {key:$key})-[:HAS_TASK]->(t:Task) RETURN t.key AS key', { key: KEY }))).map((x) => x.key)
+    check('the HAS_TASK to the retired step is kept (no DELETE) — the map read leaves it out', links.includes('고객 회신') && !g.hasTask.some((x) => x.from === KEY && x.to === '고객 회신'), JSON.stringify(links))
+    check('the retire ran as 이 프로세스 지우기’s statement', FAKE || calls.some((c) => c.group === 'classic.again' && c.q === "UNWIND $keys AS k MATCH (t:Task {key:k}) SET t.status='gone'" && !c.err))
+    const [led] = await q(`select facts, subject from pro_policy_decisions where tenant_id=$1 and action_kind='ontology.edit' and subject like '%다시 옮긴%'`, [TENANT])
+    check('the ledger line names it', eq(led?.facts?.retired, ['고객 회신']) && /지도에서 내린 일: 고객 회신/.test(led?.subject || ''), JSON.stringify(led))
+    const mp = await call(ha, 'GET', '/ontology/map')
+    check('the map leaves the retired step out', mp.status === 200 && !(mp.body?.tasks || []).some((t) => t.key === '고객 회신') && (mp.body?.tasks || []).some((t) => t.key === '대표 승인'))
+    check('the stage kept (adopted, its owner)', b?.status === 'adopted' && b?.owner === boss.email, JSON.stringify(b && { status: b.status, owner: b.owner }))
+    check('each step of the process has one HAS_TASK', b && b.tasks.every((k) => g.hasTask.filter((x) => x.from === KEY && x.to === k).length === 1), JSON.stringify(g.hasTask.filter((x) => x.from === KEY).map((x) => x.to)))
+    check('the new step is a said task', g.tasks.find((t) => t.key === '고객 회신 메일')?.kind === 'said')
+    check('the replace ran as one SET (name · summary · tasks · entries)', FAKE || calls.some((c) => c.group === 'classic.again' && /SET b\.name=\$name, b\.summary=\$summary, b\.tasks=\$tasks, b\.entries=\$entries$/.test(c.q) && !c.err))
+    const cs = await q(`select args, why from pro_corrections where tenant_id=$1 and proc_key=$2 and op='new_process'`, [TENANT, KEY])
+    check('one 새 프로세스 row, now with the new step, its note names the retired one', cs.length === 1 && cs[0].args.steps.some((x) => x.name === '고객 회신 메일') && /지도에서 내린 일: 고객 회신/.test(cs[0].why || ''),
+      JSON.stringify(cs.map((c) => [c.args?.steps?.map((x) => x.name), c.why])))
+    const [link] = await q('select state from pro_def_links where tenant_id=$1 and proc_def_id=$2', [TENANT, DEF])
+    check('pro_def_links linked again', link?.state === 'linked')
+    check('the lane a person may have set is kept', r.lanes?.kept === 1, JSON.stringify(r.lanes))
+    const v = await call(ha, 'GET', pathOf(KEY, 'bpmn'))
+    check('BPMN draws the new step', v.status === 200 && v.body?.tasks?.some((t) => t.key === '고객 회신 메일') && !v.body?.tasks?.some((t) => t.key === '고객 회신'), JSON.stringify(v.body?.tasks?.map((t) => t.key)))
+    const sim = await call(boss, 'POST', pathOf(KEY, 'simulate'), { amount: 12_000_000 })
+    check('the simulation ends at the new step', sim.body?.steps?.at(-1)?.task === '고객 회신 메일', JSON.stringify(sim.body?.steps?.map((x) => x.task)))
+    const once = await applyAndWait(boss, [DEF], { again: [DEF] })
+    const g2 = await graphDump()
+    check('again once more, nothing changed: linked, nothing written', once.body?.detail?.results?.[0]?.state === 'linked' && eq(g2, g), JSON.stringify(once.body?.detail?.results))
+    // (the steps the definition no longer has: what is left of them — the same on both stores)
+    const left = { retired: { status: await rawTask('고객 회신', 'status'), link: links.includes('고객 회신') }, kept: { status: await rawTask('대표 승인', 'status'), link: links.includes('대표 승인') } }
+    return { result: { ...r, by: undefined }, process: b, hasTask: g.hasTask.filter((x) => x.from === KEY).map((x) => x.to).sort(), left, bpmn: v.body?.tasks?.map((t) => t.key), sim: sim.body?.steps?.map((x) => x.task) }
+  })
+
   // ---- remove (이 프로세스 지우기) and move again: the same key comes back as 제안, no second HAS_TASK ----
   await run('remove+re-move', async () => {
     const d = await call(boss, 'DELETE', `/ontology/said/${encodeURIComponent(KEY)}`)
     check('DELETE said 200', d.status === 200, JSON.stringify(d.body))
-    check('대표 승인 stays (another process has it)', !(d.body?.tasks || []).includes('대표 승인') && (d.body?.tasks || []).length === 5, JSON.stringify(d.body?.tasks))
+    check('its 6 own steps off the map (대표 승인 is no longer its step — the purchase process keeps it)', !(d.body?.tasks || []).includes('대표 승인') && (d.body?.tasks || []).length === 6, JSON.stringify(d.body?.tasks))
     const gone = await inT(() => (realReadGraph || store.readGraph)({}))
     check('off the map', !gone.processes.some((b) => b.key === KEY) && !gone.tasks.some((t) => t.key === '견적서 작성'))
     const j = await applyAndWait(boss, [DEF])
@@ -467,12 +569,46 @@ try {
     const g = await graphDump()
     const b = g.processes.find((x) => x.key === KEY)
     check('back as 제안 with its 6 steps', b?.status === 'suggested' && b.tasks.length === 6, JSON.stringify(b))
-    check('still 6 HAS_TASK (none doubled)', g.hasTask.filter((x) => x.from === KEY).length === 6, JSON.stringify(g.hasTask.filter((x) => x.from === KEY).map((x) => x.to)))
+    check('each of its 6 steps has one HAS_TASK (none doubled)', b && b.tasks.every((k) => g.hasTask.filter((x) => x.from === KEY && x.to === k).length === 1), JSON.stringify(g.hasTask.filter((x) => x.from === KEY).map((x) => x.to)))
     check('its tasks active again', b && b.tasks.every((k) => g.tasks.find((t) => t.key === k)?.status === 'active'))
     check('the settings kept (견적서 작성 done)', eq(g.tasks.find((t) => t.key === '견적서 작성')?.done, ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']))
     const n = Number((await q(`select count(*) n from pro_corrections where tenant_id=$1 and proc_key=$2 and op='new_process'`, [TENANT, KEY]))[0].n)
     check('one 새 프로세스 row', n === 1, n)
     return { removed: d.body, result: r, graph: g }
+  })
+
+  // ---- this server's clock an hour ahead of the database's (as found on the engine): a Classic move still makes its process whole — the
+  //      writes are stamped with the database's time (editmap graphNow), so the MATCHes after them find what was just made ----
+  await run('clock-ahead', async () => {
+    const def = { processDefinitionId: DEF3, processDefinitionName: '시계 확인', roles: [{ name: '총무' }], events: [{ id: 'start', type: 'startEvent' }, { id: 'end', type: 'endEvent' }], gateways: [],
+      activities: [{ id: 'a1', name: '비품 요청 접수', role: '총무', type: 'userTask', agentMode: 'none', description: '요청 품목을 확인해요.' },
+        { id: 'a2', name: '비품 지급', role: '총무', type: 'userTask', agentMode: 'none', description: '지급하고 기록해요.' }],
+      sequences: [{ id: 's1', source: 'start', target: 'a1' }, { id: 's2', source: 'a1', target: 'a2' }, { id: 's3', source: 'a2', target: 'end' }] }
+    await q(`insert into proc_def (id, name, definition, tenant_id, type, isdeleted, saved_at) values ($1,$2,$3,$4,'bpmn',false, now())`, [DEF3, '시계 확인', def, TENANT])
+    const RealDate = Date, SKEW = 3600_000
+    class Ahead extends RealDate {
+      constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + SKEW) }
+      static now() { return RealDate.now() + SKEW }
+    }
+    const n0 = calls.length
+    let j
+    globalThis.Date = Ahead
+    try { j = await applyAndWait(boss, [DEF3]) } finally { globalThis.Date = RealDate }
+    const r = j.body?.detail?.results?.[0] || {}
+    check('made', r.state === 'made' && r.proc === KEY3, JSON.stringify(r))
+    const g = await graphDump()
+    const b = g.processes.find((x) => x.key === KEY3)
+    check('the process is there now (read at the database’s now)', b?.status === 'suggested' && eq(b?.tasks, ['비품 요청 접수', '비품 지급']), JSON.stringify(b))
+    check('its 2 HAS_TASK were made (their MATCH found the new tasks)', g.hasTask.filter((x) => x.from === KEY3).length === 2, JSON.stringify(g.hasTask.filter((x) => x.from === KEY3)))
+    check('the definition drafts were written (writeDrafts’ MATCH found them)', ['비품 요청 접수', '비품 지급'].every((k) => /classic: pfc_clock/.test(g.tasks.find((t) => t.key === k)?.definition_md || '')), JSON.stringify(g.tasks.filter((t) => t.key.startsWith('비품')).map((t) => [t.key, !!t.definition_md])))
+    let stamped = []
+    if (!FAKE) {
+      const [db] = await q(`select (extract(epoch from now()) * 1000)::float8 as ms`)
+      stamped = calls.slice(n0).filter((c) => c.validFrom)
+      check('every stamped write carries the database’s time, not this server’s (an hour ahead)', stamped.length >= 5 && stamped.every((c) => Math.abs(Date.parse(c.validFrom) - Number(db.ms)) < 120_000),
+        JSON.stringify(stamped.map((c) => c.validFrom).slice(0, 4)))
+    }
+    return { result: { state: r.state, steps: r.steps, drafts: r.drafts }, process: b, hasTask: g.hasTask.filter((x) => x.from === KEY3).map((x) => x.to) }
   })
 
   // ---- the map screen: status + map (load), BPMN tab (bpmn + lanes), step panel, simulation ----
@@ -537,7 +673,7 @@ if (!FAKE) await store.closeOntology().catch(() => {})
 
 // ---------- normalize (ids, times, the company's own keys) for the side-by-side ----------
 function normalizer() {
-  const swaps = [[TENANT, '<company>'], [KEY, '<proc:quote>'], ...(procPurchase ? [[procPurchase, '<proc:purchase>']] : []),
+  const swaps = [[TENANT, '<company>'], [KEY, '<proc:quote>'], [KEY3, '<proc:clock>'], ...(procPurchase ? [[procPurchase, '<proc:purchase>']] : []), ...(procSuggestion ? [[procSuggestion, '<proc:suggestion>']] : []),
     ...Object.values(users).flatMap((u) => [[u.id, `<user:${u.label}>`], [u.email, `<email:${u.label}>`]])]
   const s = (v) => {
     let x = v
@@ -605,6 +741,7 @@ if (results.schema) {
   say('')
   say(`schema: ensure_graph (fresh company graph, first call) ${s.ensureMs} ms · legacy graph upgrade ${s.upgradeMs} ms → ${JSON.stringify(s.upgrade)} · again ${JSON.stringify(s.again)}`)
   say(`        undeclared Task.done (a graph never upgraded): ${s.undeclared}, read back ${JSON.stringify(s.undeclaredRead)} — so saveDefinition’s retry without done never runs on this engine · after the upgrade: ${JSON.stringify(s.after)}`)
+  say(`        graphNow(): engine database − Lite database ${s.graphNowMs} ms (createSaid · removeSaid stamp validFrom with it — production keeps both in one Supabase)`)
   say(`        clock: database − this server ${s.skewMs} ms (createSaid’s validFrom is this server’s clock; its own MATCHes and writeDrafts’ read at the database’s now — a node made ahead of it was matched ${s.futureMatch}×)`)
 }
 say('')

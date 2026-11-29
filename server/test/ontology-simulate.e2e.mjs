@@ -6,6 +6,9 @@
 //   SE-03 레인(트랙 A laneFor 꼴을 대역으로): 영업 레인 AI 초안 먼저 · Claude Code → Codex → 업무 에이전트, 컴퓨터 꺼짐이면 다음 순위,
 //         없는 템플릿 폴더는 경고
 //   SE-04 없는 프로세스 404 · 프로세스에 없는 시작 일 400 · 관리자가 아니어도 볼 수 있음
+//   SE-03 은 관리자(김도현)로 — 사람마다의 폴더 읽기 · 컴퓨터에서 건너뛴 까닭이 보이고, 관리자가 아닌 정하윤에게는 같은 걸음에 그것만 빠진다(검토 S3)
+//   SE-05 단계 설정(PUT /ontology/tasks/:key/settings?proc=)의 응답에 그 프로세스에서 실제로 도는 꼴(effective) · 레인 목록의 effectiveMode ·
+//         steps(검토 C1 — 화면이 레인의 mode 대신 읽는 것)
 // Run (shared lock — e2e/README): ~/.claude/tools/lite/reclock.sh run pf-b -- node --test --experimental-test-module-mocks --test-concurrency=1 --test-timeout=180000 test/ontology-simulate.e2e.mjs
 process.env.DOTENV_CONFIG_QUIET = 'true'
 import test, { after, mock } from 'node:test'
@@ -34,7 +37,7 @@ const KEY = classicKey(TENANT, DEF)
 const users = [], closers = []
 after(async () => {
   for (const c of closers) c()
-  for (const table of ['pro_def_links', 'pro_onto_jobs', 'pro_corrections', 'pro_policy_decisions', 'pro_role_assignments', 'pro_local_devices', 'pro_lane_agents']) {
+  for (const table of ['pro_def_links', 'pro_onto_jobs', 'pro_corrections', 'pro_policy_decisions', 'pro_role_assignments', 'pro_local_devices', 'pro_lane_agents', 'pro_folders']) {
     await q(`delete from ${table} where tenant_id=$1`, [TENANT]).catch((e) => { if (e.code !== '42P01') console.warn('cleanup', table, e.message) })
   }
   await q('delete from pro_profile where user_id = any($1::uuid[])', [users.map((u) => u.id)]).catch(() => {})
@@ -162,9 +165,10 @@ test('SE-03 레인(트랙 A 꼴의 대역): AI 초안 먼저 · 우선순위 · 
     영업: { mode: 'draft', agents: ['local:claude-code', 'local:codex', 'onto'], waitMinutes: null, folders: [], from: 'process' },
     재무: { mode: 'complete', agents: ['onto'], waitMinutes: null, folders: [], from: 'process' } } }
   const deps = { freezeLanes: async () => frozen, laneFor: (f, role) => ({ ...(f?.roles?.[role] || { mode: 'person', agents: [], waitMinutes: null, folders: [], from: null }) }), stepPlan: planFallback, pickAgent: pickFallback }
-  const me = { id: ha.id, email: ha.email }
+  const me = { id: boss.id, email: boss.email }
   const c0 = await counts()
   const on = await withTenant(TENANT, () => simulateProcess(me, KEY, { amount: 12_000_000, typical: false }, deps))
+  assert.equal(on.limited, false)
   const q1 = at(on, '견적서 작성')
   assert.deepEqual([q1.kind, q1.agent, q1.tried], ['draft', 'local:claude-code', []], '정하윤의 맥북에서 Claude Code')
   assert.deepEqual([at(on, '재무 검토').kind, at(on, '재무 검토').agent], ['agent', 'onto'])
@@ -173,6 +177,18 @@ test('SE-03 레인(트랙 A 꼴의 대역): AI 초안 먼저 · 우선순위 · 
   assert.equal(q1.folders[0].readable, false)
   const off = await withTenant(TENANT, () => simulateProcess(me, KEY, { amount: 12_000_000, offline: [ha.id], typical: false }, deps))
   assert.deepEqual([at(off, '견적서 작성').agent, at(off, '견적서 작성').tried.map((x) => x.why)], ['onto', ['no_device', 'no_device']])
+  // 정하윤 (not an administrator): the same walk and agents, without the people's own facts (tried · readable · folder warnings)
+  const mine = await withTenant(TENANT, () => simulateProcess({ id: ha.id, email: ha.email }, KEY, { amount: 12_000_000, offline: [ha.id], typical: false }, deps))
+  assert.equal(mine.limited, true)
+  assert.deepEqual(mine.steps.map((x) => [x.task, x.kind, x.agent, x.stop || null]), off.steps.map((x) => [x.task, x.kind, x.agent, x.stop || null]))
+  assert.deepEqual(at(mine, '견적서 작성').tried, [])
+  assert.ok(at(mine, '견적서 작성').folders.every((f) => !('readable' in f)))
+  assert.ok(!mine.warnings.some((w) => w.kind === 'folder_unreadable'))
+  // over HTTP too (routes/ontologyFormal.js passes the person)
+  const http = await call(ha, 'POST', path('simulate'), { amount: 12_000_000, offline: [ha.id] })
+  assert.equal(http.body.limited, true)
+  assert.ok(http.body.steps.every((x) => !x.tried.length))
+  assert.equal((await call(boss, 'POST', path('simulate'), { amount: 12_000_000 })).body.limited, false)
   assert.deepEqual(await counts(), c0)
 })
 
@@ -183,4 +199,49 @@ test('SE-04 없는 프로세스 · 없는 시작 일 · 관리자가 아니어�
   assert.equal((await call(ha, 'GET', `${path('bpmn')}?entry=${encodeURIComponent('없는 일')}`)).status, 400)
   const fromMid = await call(mun, 'POST', path('simulate'), { start: '대표 승인' })
   assert.deepEqual(fromMid.body.steps.map((s) => s.task), ['대표 승인', '고객 회신'])
+})
+
+test('SE-05 단계 설정의 응답 · 레인 목록: 실제로 도는 꼴(effectiveMode)', async () => {
+  const express = (await import('express')).default
+  const { ontologyLaneRoutes } = await import('../routes/ontologyLanes.js')
+  const app = express()
+  app.use(express.json())
+  app.use('/api', ontologyLaneRoutes((req, res, next) => {
+    const me = users.find((x) => x.id === req.headers['x-test-user'])
+    if (!me) return res.status(401).json({ error: 'unauthorized' })
+    req.user = { id: me.id, email: me.email, name: me.name }
+    withTenant(TENANT, next)
+  }))
+  const srv = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)) })
+  closers.push(() => srv.close())
+  const lb = `http://127.0.0.1:${srv.address().port}/api`
+  const go = async (u, method, p, body) => { const r = await fetch(`${lb}${p}`, { method, headers: { 'x-test-user': u.id, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json().catch(() => null) } }
+  // a folders-only lane on 영업 (mode left empty): 견적서 작성 stays a draft (Classic's draft mode — the definition decides)
+  // (a folder row only — no repository is made: the lane checks the row and that 김도현 may read it)
+  const [F] = await q(`insert into pro_folders (tenant_id, slug, name, kind, repo_path) values ($1,$2,'견적 템플릿','managed','/nonexistent/se-05') returning id::text as id`, [TENANT, `se-${crypto.randomBytes(3).toString('hex')}`])
+  await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role) values ($1,'user',$2,'owner')`, [F.id, boss.id])
+  {
+    const put = await go(boss, 'PUT', path('lanes'), { role: '영업', scope: 'process', folders: [{ folderId: F.id }] })
+    assert.equal(put.status, 200, JSON.stringify(put.body))
+    const sales = put.body.lanes.find((l) => l.role === '영업')
+    assert.equal(sales.mode, null)
+    assert.ok(['draft', 'mixed'].includes(sales.effectiveMode), sales.effectiveMode)
+    assert.ok(sales.steps.some((x) => x.task === '견적서 작성' && x.effectiveMode === 'draft'), JSON.stringify(sales.steps))
+  }
+  const r = await go(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings?proc=${encodeURIComponent(KEY)}`, { checkpoints: ['단가는 지난 견적과 비교', '납기 기재'] })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.equal(r.body.task.key, '견적서 작성')
+  assert.deepEqual([r.body.effective.proc, r.body.effective.task, r.body.effective.role, r.body.effective.effectiveMode], [KEY, '견적서 작성', '영업', 'draft'])
+  // 「이 일만」: the step's own say — effective follows at once (the moved Classic process keeps its own say on who does it, draft: refine.js
+  // set_runner wins over the definition's runner, as the engines read it)
+  const own = await go(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { lane: 'own', runner: 'agent', proc: KEY })
+  assert.equal(own.body.effective.from, 'task')
+  assert.deepEqual(own.body.effective, await withTenant(TENANT, () => (import('../lib/ontology/lanes.js')).then((LN) => LN.effectiveFor(KEY, '견적서 작성'))))
+  // without proc: the definition only (as before)
+  const plain = await go(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { lane: 'follow', runner: 'draft' })
+  assert.equal(plain.body.effective, undefined)
+  // not an administrator: 403, in English when asked
+  const en = await fetch(`${lb}/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { method: 'PUT', headers: { 'x-test-user': ha.id, 'content-type': 'application/json' }, body: JSON.stringify({ done: ['x'] }) })
+  assert.equal(en.status, 403)
+  await q(`delete from pro_folder_members where folder_id=$1`, [F.id]).then(() => q(`delete from pro_folders where id=$1`, [F.id])).catch(() => {})
 })

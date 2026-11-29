@@ -13,6 +13,7 @@ import { formFields, readFile, formKey } from './mailbody.js'
 import { prompt, rules as skillRules } from './discovery.js'
 import { formsDirOf } from './history.js'
 import { settingsOf as localSettingsOf, agentPatch, withFront } from '../localAgents/agents.js'
+import { L } from '../lang.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURES = path.join(here, '..', '..', 'scripts', 'fixtures')
@@ -20,9 +21,33 @@ const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
 
 // ---------- the front matter (a small YAML subset: scalars, [a, b], "- item" lists, lists of maps) ----------
-const unq = (s) => String(s).trim().replace(/^["']|["']$/g, '')
+// (a value wrapped in one pair of quotes loses them; a quote on one end only is the value's own — 「"정확히" 기재」 stays as it is)
+const unq = (s) => { const t = String(s).trim(); return t.length >= 2 && (t[0] === '"' || t[0] === "'") && t.at(-1) === t[0] ? t.slice(1, -1) : t }
+// a quoted scalar — "…" with JSON's escapes (what toDefinition writes), or '…' ('' is a quote) — and what follows its closing quote
+function quoted(s) {
+  if (s[0] === '"') {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i] === '\\') { i++; continue }
+      if (s[i] === '"') { try { return { value: JSON.parse(s.slice(0, i + 1)), rest: s.slice(i + 1) } } catch { return null } }
+    }
+    return null
+  }
+  if (s[0] === "'") {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i] !== "'") continue
+      if (s[i + 1] === "'") { i++; continue }
+      return { value: s.slice(1, i).replace(/''/g, "'"), rest: s.slice(i + 1) }
+    }
+  }
+  return null
+}
+// A scalar: a quoted one is decoded whole before anything is read as a comment (「"PO #1234 기재"」 is that text, not 「PO」 — review C5);
+// a plain one loses a trailing 「 # comment」, then [a, b] is a list, true · false are booleans
 const scalar = (v) => {
-  const s = String(v).replace(/\s+#.*$/, '').trim()
+  const raw = String(v).trim()
+  const qd = quoted(raw)
+  if (qd && (!qd.rest.trim() || /^\s+#/.test(qd.rest))) return qd.value
+  const s = raw.replace(/\s+#.*$/, '').trim()
   if (/^\[.*\]$/.test(s)) return s.slice(1, -1).split(',').map(unq).filter(Boolean)
   if (s === 'true' || s === 'false') return s === 'true'
   return unq(s)
@@ -51,7 +76,14 @@ export function parseDefinition(md) {
   }
   return { front, body: m[2] }
 }
-const y = (v) => (/[:#\[\]{}]|^\s|\s$/.test(String(v)) ? JSON.stringify(String(v)) : String(v))
+// a value as the front matter writes it: plain when it reads back as the same text (parseDefinition), else quoted with JSON's escapes —
+// a colon, #, brackets, a quote anywhere, a line break, space at an end, a leading dash, or a text that would read as a boolean or as
+// nothing. A boolean or a number is written as it is.
+const y = (v) => {
+  if (typeof v === 'boolean' || typeof v === 'number') return String(v)
+  const s = String(v ?? '')
+  return /[:#[\]{}"'\u0000-\u001f\u007f]|^\s|\s$|^-|^(true|false)$|^$/.test(s) ? JSON.stringify(s) : s
+}
 export function toDefinition(front, body = '') {
   const out = ['---']
   for (const [k, v] of Object.entries(front)) {
@@ -76,18 +108,19 @@ export function settingsPatch(body = {}) {
   const patch = {}
   for (const k of ['done', 'checkpoints']) {
     if (body[k] === undefined) continue
-    if (body[k] !== null && !Array.isArray(body[k])) throw err(400, `${k} 는 글 목록이에요.`)
+    if (body[k] !== null && !Array.isArray(body[k])) throw err(400, L(`${k} 는 글 목록이에요.`, `${k} is a list of texts.`))
     const items = [...new Set(listOf(body[k] || []))]
-    if (items.length > LIST_MAX) throw err(400, `${k === 'done' ? '완료 기준' : '체크리스트'}은 ${LIST_MAX}개까지예요.`)
-    if (items.some((x) => x.length > LIST_CHARS)) throw err(400, `${k === 'done' ? '완료 기준' : '체크리스트'} 한 줄은 ${LIST_CHARS}자까지예요.`)
+    const what = k === 'done' ? L('완료 기준', 'The definition of done') : L('체크리스트', 'The checklist')
+    if (items.length > LIST_MAX) throw err(400, L(`${what}은 ${LIST_MAX}개까지예요.`, `${what} holds up to ${LIST_MAX} items.`))
+    if (items.some((x) => x.length > LIST_CHARS)) throw err(400, L(`${what} 한 줄은 ${LIST_CHARS}자까지예요.`, `An item of ${what.toLowerCase()} is up to ${LIST_CHARS} characters.`))
     patch[k] = items.length ? items : null
   }
   if (body.runner !== undefined && body.runner !== null) {
-    if (!['person', 'draft', 'agent'].includes(body.runner)) throw err(400, 'runner 는 person · draft · agent 가운데 하나예요.')
+    if (!['person', 'draft', 'agent'].includes(body.runner)) throw err(400, L('runner 는 person · draft · agent 가운데 하나예요.', 'runner is one of person · draft · agent.'))
     patch.runner = body.runner
   }
   if (body.lane !== undefined && body.lane !== null) {
-    if (!['own', 'follow'].includes(body.lane)) throw err(400, "lane 은 'own'(이 일만) · 'follow'(레인을 따름) 가운데 하나예요.")
+    if (!['own', 'follow'].includes(body.lane)) throw err(400, L("lane 은 'own'(이 일만) · 'follow'(레인을 따름) 가운데 하나예요.", "lane is 'own' (this step only) or 'follow' (as its lane says)."))
     patch.lane = body.lane === 'own' ? 'own' : null
   }
   return patch
@@ -329,7 +362,7 @@ export async function setAgent(me, key, body = {}) {
 // kept as it is (a task with no definition yet gets one, as setAgent does)
 export async function setSettings(me, key, body = {}) {
   const patch = settingsPatch(body)
-  if (!Object.keys(patch).length) throw err(400, '바꿀 것(done · checkpoints · runner · lane)을 하나 이상 보내 주세요.')
+  if (!Object.keys(patch).length) throw err(400, L('바꿀 것(done · checkpoints · runner · lane)을 하나 이상 보내 주세요.', 'Send at least one thing to change (done · checkpoints · runner · lane).'))
   const t = await getTask(key)
   const { front, body: text } = parseDefinition(t.definition || '')
   const base = t.definition ? front : { name: key, kind: 'task', ...(t.task?.role ? { role: t.task.role } : {}) }

@@ -6,6 +6,7 @@ import {
   agentLabel, devicesOf, agentProblem, moveItem, addableAgents, whyKo, modeKo, fromKo, laneBadge, laneForElement, laneElementIds,
   taskForElement, elementForTask, cleanList, sameList, simMarkers, minutesKo, simSummary, adoptCheck, groupWarnings, toggleMaterial, materialRefs,
   classicPlanSummary, lossyText, mergeText, readOpen, writeOpen, doneInitial, doneUnchecked, withDoneChecked, noHandoff, allWarnings, materialRequest,
+  MATERIALS_MAX, stepRunner, laneAgents, classicOutcome, classicNote,
 } from '../../src/components/ontology/formal.js'
 
 const catalog = {
@@ -88,12 +89,52 @@ test('넘길 사람 없는 AI 레인: 레인의 모든 단계를 서버 에이�
   assert.equal(adoptCheck({ steps, warnings: [] }).n, 1, '채택 전 점검에도')
 })
 
-test('새 프로세스 패널의 보내기: 절차 · 추천 · Classic 은 재료 경로로, 나머지 재료는 말에 이름만', () => {
+test('새 프로세스 패널의 보내기: 재료는 모두 참조로 재료 경로에(서버가 다시 읽는다) — 이름 · 글은 보내지 않고, Classic 은 재료가 아니다', () => {
+  // (R12: 메일 · 문서도 이름만 말에 덧붙이지 않고 {kind, id} 로 — 서버가 그 사람의 권한으로 다시 읽는다)
   assert.deepEqual(materialRequest('팀장 승인도 넣어 줘', [{ kind: 'mail', id: 'm1', label: 'RE: 출장비' }, { kind: 'procedure', id: 'p1', label: '출장비 정산 절차' }]),
-    { path: '/ontology/edit/material', body: { kind: 'procedure', id: 'p1', words: '팀장 승인도 넣어 줘\n참고: 메일 스레드 「RE: 출장비」' } })
-  assert.deepEqual(materialRequest('', [{ kind: 'suggestion', id: 's1', label: '샘플' }]), { path: '/ontology/edit/material', body: { kind: 'suggestion', id: 's1', words: '' } }, '말이 없으면 모델 없이')
+    { path: '/ontology/edit/material', body: { materials: [{ kind: 'mail', id: 'm1' }, { kind: 'procedure', id: 'p1' }], words: '팀장 승인도 넣어 줘' } })
+  assert.deepEqual(materialRequest('', [{ kind: 'suggestion', id: 's1', label: '샘플' }]), { path: '/ontology/edit/material', body: { materials: [{ kind: 'suggestion', id: 's1' }], words: '' } }, '말이 없으면 서버가 모델 없이')
   assert.deepEqual(materialRequest('견적 프로세스', []), { path: '/ontology/edit/plan', body: { words: '견적 프로세스' } })
-  assert.deepEqual(materialRequest('', [{ kind: 'document', id: 'a.pdf', label: 'a.pdf' }]), { path: '/ontology/edit/plan', body: { words: '새 프로세스를 그려 줘\n참고: 문서 「a.pdf」' } })
+  assert.deepEqual(materialRequest('', [{ kind: 'document', id: 'a.pdf', label: 'a.pdf' }]), { path: '/ontology/edit/material', body: { materials: [{ kind: 'document', id: 'a.pdf' }], words: '' } })
+  assert.deepEqual(materialRequest('그려 줘', [{ kind: 'classic', id: 'd1' }]), { path: '/ontology/edit/plan', body: { words: '그려 줘' } }, 'Classic 정의는 재료로 보내지 않는다(가져오기로)')
+  const many = Array.from({ length: 8 }, (_, i) => ({ kind: 'procedure', id: `p${i}` }))
+  assert.equal(materialRequest('', many).body.materials.length, MATERIALS_MAX, `${MATERIALS_MAX}개까지`)
+})
+
+test('단계 패널의 「누가」: 실제로 돌 것 — 레인이 정하면 레인, 이 일이 스스로 정하거나 레인이 안 정하면 일 정의, 서버의 effectiveMode 가 먼저', () => {
+  // C2: 일 정의의 runner 는 늘 있다(taskDefinition 기본 person) — 그래도 레인(프로세스 · 회사)이 mode 를 정하면 그 레인이 돈다
+  assert.deepEqual(stepRunner({ runner: 'person', lane: { mode: 'draft', from: 'process' } }), { mode: 'draft', fromLane: true })
+  assert.deepEqual(stepRunner({ runner: 'person', lane: { mode: 'complete', from: 'company' } }), { mode: 'agent', fromLane: true })
+  assert.deepEqual(stepRunner({ runner: 'agent', own: true, lane: { mode: 'person', from: 'process' } }), { mode: 'agent', fromLane: false }, '이 일만(lane: own): 일 정의')
+  assert.deepEqual(stepRunner({ runner: 'draft', lane: { mode: null, from: 'process' } }), { mode: 'draft', fromLane: false }, '레인에 mode 가 없으면 일 정의')
+  assert.deepEqual(stepRunner({ runner: 'agent', lane: null }), { mode: 'agent', fromLane: false }, '「AI 끝까지」는 「AI 초안 먼저」로 보이지 않는다(autonomy 와 섞지 않음)')
+  assert.deepEqual(stepRunner({ runner: 'person', lane: { mode: 'draft', from: 'process' }, effective: 'complete' }), { mode: 'agent', fromLane: true }, '서버가 준 effectiveMode')
+  assert.equal(stepRunner({ runner: 'person', own: true, effective: 'draft' }).mode, 'draft')
+})
+
+test('「사람」 레인은 에이전트 순서를 보이지 않는다(예전 설정에 목록이 남아 있어도)', () => {
+  assert.deepEqual(laneAgents({ mode: 'person', agents: ['local:codex', 'onto'] }), [])
+  assert.deepEqual(laneAgents({ mode: 'draft', agents: ['local:codex'] }), ['local:codex'])
+  assert.equal(laneBadge({ role: '대표', people: ['문태경'], mode: 'person', agents: ['local:codex', 'onto'] }, catalog).agents, '')
+})
+
+test('Classic 옮기기 결과: 정의마다 옮김 · 다시 옮김 · 이미 옮김 · 그대로 · 못 함(까닭) · 없음, 실제로 옮긴 것만 센다', () => {
+  const results = [
+    { id: 'a', state: 'linked', name: '견적' }, { id: 'a', state: 'made', name: '견적', steps: 6, proc: 'said:a' },
+    { id: 'b', state: 'failed', name: '구매', why: '적용은 관리자만 할 수 있어요' }, { id: 'c', state: 'missing' }, { id: 'd', state: 'reimported', name: '납품', proc: 'said:d' },
+    { id: 'zz', state: 'made', name: '남의 요청' },
+  ]
+  const o = classicOutcome(results, ['a', 'b', 'c', 'd'], { c: '없는 정의' })
+  assert.deepEqual(o.rows.map((r) => [r.id, r.state]), [['a', 'made'], ['b', 'failed'], ['c', 'missing'], ['d', 'reimported']], '같은 정의는 마지막 결과, 남의 정의는 빼고')
+  assert.deepEqual([o.moved, o.reimported, o.failed, o.done, o.all], [2, 1, 2, true, false])
+  assert.equal(o.rows[1].why, '적용은 관리자만 할 수 있어요')
+  assert.equal(o.rows[2].name, '없는 정의')
+  assert.match(classicNote(o), /^Classic 정의 2개를 지도로 옮겼어요\(다시 옮김 1개\) — 「제안」 단계예요\..* · 2개는 옮기지 못했어요\.$/)
+  const none = classicOutcome([{ id: 'x', state: 'failed', why: 'x' }], ['x'])
+  assert.equal(none.moved, 0)
+  assert.doesNotMatch(classicNote(none), /지도로 옮겼어요/, '모두 실패면 「옮겼어요」라 하지 않는다')
+  assert.equal(classicOutcome([], ['q']).done, false, '아직 결과가 없으면 기다림')
+  assert.equal(classicNote(classicOutcome([{ id: 'k', state: 'made' }], ['k'])), 'Classic 정의 1개를 지도로 옮겼어요 — 「제안」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.')
 })
 
 test('BPMN 요소 → 레인: 이름이 맞는 것 먼저, 없으면 Lane_i 의 순서', () => {
@@ -159,6 +200,9 @@ test('새 프로세스의 재료: 같은 것을 다시 누르면 빠지고, 서�
   assert.equal(m.length, 2)
   m = toggleMaterial(m, { kind: 'procedure', id: 'p1' })
   assert.deepEqual(materialRefs(m), [{ kind: 'mail', id: 'a9' }])
+  let full = []
+  for (let i = 0; i < MATERIALS_MAX + 2; i++) full = toggleMaterial(full, { kind: 'procedure', id: `p${i}` })
+  assert.equal(full.length, MATERIALS_MAX, `${MATERIALS_MAX}개가 차면 더 넣지 않는다`)
 })
 
 test('Classic 옮기기 미리 보기: new_process 를 이름 · 단계 · 역할로, 잃는 것 · 같은 일로 봄은 글로', () => {

@@ -92,3 +92,29 @@ test('단계 설정 거르기: 목록 · 개수 · 길이 · runner · lane', as
   assert.throws(() => settingsPatch({ runner: 'robot' }), { status: 400 })
   assert.throws(() => settingsPatch({ lane: 'mine' }), { status: 400 })
 })
+
+// 머리말 값의 따옴표 · # (검토 C5): 따옴표로 감싼 값은 통째로 읽은 뒤에야 주석을 본다 — 「"PO #1234 기재"」가 「PO」로, 「"정확히" 기재」가
+// 「정확히" 기재」로 읽히던 것. toDefinition 이 쓴 값은 parseDefinition 이 같은 글로 읽는다(목록 · 맵 목록 · 위 키 모두).
+test('머리말 왕복: # · 따옴표 · 콜론 · 앞 대시 · 한글 · true 같은 글 · 줄바꿈', async () => {
+  const { parseDefinition, toDefinition, taskDefinition } = await import('../lib/ontology/taskdef.js')
+  const hard = ['PO #1234 기재', '"정확히" 기재', "고객의 '확정' 문구", '합계: 품목 금액의 합', '- 앞에 대시', '-5% 할인 반영', '견적서.xlsx 첨부', '[참고] 지난 견적',
+    '{중괄호} 그대로', 'true', 'false', '#처음부터 샵', '끝에 샵 #', 'C:\\양식\\견적.xlsx', '줄바꿈\n두 줄', '탭\t하나', '  앞뒤 빈칸  ', '그냥 한글 문장', 'a "b" c', '\'', '"']
+  const front = { name: '견적서 작성', kind: 'task', description: hard[1], runner: 'draft', done: hard, checkpoints: hard.slice(0, 6),
+    outputs: [{ name: hard[0], format: 'xlsx', template: hard[3] }, { name: '- 대시 이름', note: '"따옴표" #샵' }], pinned: true, skills: ['form-fill', 'doc-draft'] }
+  const md = toDefinition(front, '## 하는 일\n1. 견적서를 쓴다')
+  const back = parseDefinition(md)
+  assert.deepEqual(back.front, front, md)
+  assert.equal(back.body, '\n## 하는 일\n1. 견적서를 쓴다\n')
+  // and once more: the same text again
+  assert.equal(toDefinition(back.front, '## 하는 일\n1. 견적서를 쓴다'), md)
+  // what a step reads of it: the criteria as written (listOf only folds their spaces)
+  const d = await taskDefinition('견적서 작성', { definition_md: md })
+  assert.equal(d.done[0], 'PO #1234 기재')
+  assert.equal(d.done[1], '"정확히" 기재')
+  assert.equal(d.description, '"정확히" 기재')
+  // hand-written front matter: a quoted value with a comment after it, single quotes, a plain value's comment
+  const hand = parseDefinition(`---\nname: x\nkind: task\ndone:\n  - "PO #1234 기재"  # 발주 번호\n  - 'it''s fine'\n  - 유효기간 30일 # 주석\n  - "정확히" 기재\ndescription: "a # b" # c\nflag: true\n---\n본문`)
+  assert.deepEqual(hand.front.done, ['PO #1234 기재', "it's fine", '유효기간 30일', '"정확히" 기재'])
+  assert.equal(hand.front.description, 'a # b')
+  assert.equal(hand.front.flag, true)
+})

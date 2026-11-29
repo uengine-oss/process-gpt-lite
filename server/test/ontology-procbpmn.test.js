@@ -1,6 +1,7 @@
 // 프로세스 하나의 BPMN 보기(lib/ontology/procbpmn.js)의 순수한 부분 — 레인 머리 배지(맡을 사람 · 에이전트 순서 · 폴더 수 · 경고)와 레인 이름을
 // 단 XML. DB · 그래프 · 모델 없음(계약은 run.js contractOf 가 내는 모양 그대로 시험이 적는다). 회사 · 사람은 지어낸 것(한빛정밀 · 정하윤).
-//   BP-01 사람 레인: 한 명이면 「역할 · 이름」, 여러 명이면 후보와 경고 several, 없으면 no_person, AI 레인인데 에이전트가 없으면 no_agent
+//   BP-01 사람 레인: 한 명이면 「역할 · 이름」, 여러 명이면 후보와 경고 several, 없으면 no_person. AI 레인의 빈 에이전트 목록은 업무 에이전트
+//         (서버의 기본) — 「돌릴 에이전트 없음」 배지는 없다(검토 C4: 실행 · 시뮬레이션과 같은 규칙). effectiveMode: 레인의 일들이 실제로 도는 꼴
 //   BP-02 업무 에이전트 레인: 그 일들의 역할 레인에 적은 에이전트 순서(없으면 업무 에이전트) · 폴더 수, 사람 없음
 //   BP-03 요청 접수만 있는 시작 레인: 시작한 사람이 맡음(경고 없음)
 //   BP-04 XML: 레인 이름에 사람 · 일의 요소 id 는 run.js actId · 가로 배치 · 레인마다 그 일의 flowNodeRef
@@ -40,7 +41,7 @@ const lanes = () => new Map([
 ])
 const lane = (list, role) => list.find((l) => l.role === role)
 
-test('BP-01 사람 레인: 한 명 · 여러 명 · 없음 · AI 레인인데 에이전트 없음', () => {
+test('BP-01 사람 레인: 한 명 · 여러 명 · 없음 · AI 레인의 빈 목록은 업무 에이전트', () => {
   const bindings = new Map([['영업', { role: '영업', userId: HA, name: '정하윤', from: 'settings' }], ['대표', { role: '대표', userId: null, name: '', from: 'none' }]])
   const l = laneSummaries({ roles: contract().roles, byRole, bindings, lanes: lanes(), taskRole })
   const sales = lane(l, '영업')
@@ -56,7 +57,17 @@ test('BP-01 사람 레인: 한 명 · 여러 명 · 없음 · AI 레인인데 �
   assert.deepEqual(lane(several, '대표').people.map((p) => p.name), ['문태경', '김도현'])
   const L = lanes(); L.set('영업', { mode: 'complete', agents: [], waitMinutes: null, folders: [], from: 'process' })
   const noAgent = laneSummaries({ roles: contract().roles, byRole, lanes: L, taskRole, bindings: new Map([['영업', { role: '영업', userId: HA, name: '정하윤', from: 'settings' }]]) })
-  assert.equal(lane(noAgent, '영업').warn, 'no_agent')
+  assert.equal(lane(noAgent, '영업').warn, undefined, '빈 목록 = 업무 에이전트: 배지 없음')
+  const draftEmpty = lanes(); draftEmpty.set('영업', { mode: 'draft', agents: [], waitMinutes: null, folders: [], from: 'company' })
+  assert.equal(lane(laneSummaries({ roles: contract().roles, byRole, lanes: draftEmpty, taskRole, bindings: new Map([['영업', { role: '영업', userId: HA, name: '정하윤', from: 'settings' }]]) }), '영업').warn, undefined)
+  // effectiveMode: what the lane's steps run as (the contract's activities), mode stays what was saved
+  const modes = new Map([['영업', new Set(['draft'])], ['대표', new Set(['person'])]])
+  const em = laneSummaries({ roles: contract().roles, byRole, lanes: new Map([['영업', { mode: null, agents: [], waitMinutes: null, folders: [{ folderId: 'f1' }], from: 'process' }]]), taskRole, modes, bindings })
+  assert.deepEqual([lane(em, '영업').mode, lane(em, '영업').effectiveMode], ['person', 'draft'], '폴더만 정한 레인의 자동 프로세스: 초안 먼저')
+  assert.equal(lane(em, '대표').effectiveMode, 'person')
+  assert.equal(lane(em, AGENT_ROLE).effectiveMode, 'complete')
+  const mixed = laneSummaries({ roles: contract().roles, byRole, lanes: lanes(), taskRole, modes: new Map([['영업', new Set(['draft', 'person'])]]), bindings })
+  assert.equal(lane(mixed, '영업').effectiveMode, 'mixed')
   // a lane the server agent finishes on its own (트랙 A: an AI-run step stays in its own role's lane) needs nobody
   const L2 = lanes(); L2.set('대표', { mode: 'complete', agents: ['onto'], waitMinutes: null, folders: [], from: 'process' })
   const agentLane = laneSummaries({ roles: contract().roles, byRole, lanes: L2, taskRole, needPerson: new Map([['대표', false]]),
@@ -80,7 +91,7 @@ test('BP-02 업무 에이전트 레인: 그 일들의 역할 레인 순서 · �
 
 test('BP-03 요청 접수만 있는 시작 레인은 시작한 사람이 맡는다', () => {
   const l = laneSummaries({ roles: contract().roles, byRole, bindings: new Map(), lanes: lanes(), taskRole })
-  assert.deepEqual(lane(l, '담당자'), { role: '담당자', label: '담당자', kind: 'starter', people: [], agents: [], mode: 'person', folders: 0, steps: [], from: 'starter' })
+  assert.deepEqual(lane(l, '담당자'), { role: '담당자', label: '담당자', kind: 'starter', people: [], agents: [], mode: 'person', effectiveMode: 'person', folders: 0, steps: [], from: 'starter' })
 })
 
 test('BP-04 XML: 레인 이름에 사람, 일의 요소 id, 가로 배치, 레인마다 그 일', () => {

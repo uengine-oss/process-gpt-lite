@@ -81,6 +81,7 @@ export async function enqueue(spec) {
                          again('device_name', 'null'), again('session_id', 'null'), again('run_branch', 'null'), again('result', 'null'), again('offered_at', 'null'),
                          again('started_at', 'null'), again('finished_at', 'null'), again('steers', `'[]'::jsonb`), again('suggestions', `'[]'::jsonb`),
                          again('lines', `'[]'::jsonb`), again('terminal', 'false'), again('screen', 'null'), again('sent_skills', `'[]'::jsonb`),
+                         again('sent_templates', `'[]'::jsonb`),
                          again('transcript', 'null'), again('idle_until', 'null'),
                          again('user_id', 'excluded.user_id'), again('agent', 'excluded.agent'), again('mode', 'excluded.mode'), again('offline', 'excluded.offline'),
                          again('server_agent', 'excluded.server_agent'), again('wait_minutes', 'excluded.wait_minutes'), again('gate', 'excluded.gate'),
@@ -120,10 +121,11 @@ async function offer(job, link) {
   }
   // (the skill folders it is given: a skill edit it sends back is taken only for these — knowhow.js)
   const sent = (payload.skills || []).filter((k) => k?.folder?.id).map((k) => ({ name: String(k.name || ''), folderId: String(k.folder.id) }))
-  // (the template folders it is given — its token reads only these, never writes: devices.js gitAccess; lib/ontology/lanes.js)
+  // (the template folders it is given — its token reads only these, never writes: devices.js gitAccess; lib/ontology/lanes.js. This offer's
+  // list, an empty one too: what an earlier offer of the same job sent is not this one's)
   const templates = (payload.templates || []).filter((t) => t?.folderId).map((t) => ({ folderId: String(t.folderId), label: String(t.label || '') }))
   const j = await set(claimed, { folder_id: payload.git?.folder?.id || null, line: payload.git?.line || null, run_branch: payload.git?.branch || null, prompt: payload.prompt || null,
-    sent_skills: sent, ...(templates.length ? { sent_templates: templates } : {}) })
+    sent_skills: sent, sent_templates: templates })
   // (its card first, its message ids kept on the job: a desktop may accept the moment the job reaches it, and that answer then finds the
   // card — sent first, the accept could come back before the card was kept and make a second one, 2026-11-26)
   await hk(j).note(j, 'offered').catch((e) => console.warn('[local-agents] offered', e.message))

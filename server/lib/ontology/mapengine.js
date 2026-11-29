@@ -26,7 +26,7 @@ import { END } from './stats.js'
 import { taskDefinition } from './taskdef.js'
 import { procGraph, unfold, parallelPair, skippedOf, triggerOf, agentId, actId, getCase, ORCH } from './run.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
-import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes } from './lanes.js'
+import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -289,7 +289,7 @@ export async function createItem(c, task, { via = {}, par = null, mapAt = new Da
   const aid = actId(t.key), formId = `${MAP_PREFIX.replace(/\.$/, '')}_${aid}_form`
   const act = { id: aid, name: t.key, role, tool: `formHandler:${formId}`, skills: d.skills, checkpoints: d.checkpoints, done: d.done, outputs: d.outputs, description: d.description || '',
     instruction: d.instruction || '', runner: d.runner, ...(agent ? { agent, agentMode: runner ? 'complete' : 'draft', orchestration: local ? LOCAL_ORCH : ORCH } : { agentMode: 'none' }),
-    ...(local ? { localAgent: local } : {}), lane: { role: laneRoleOf(t), mode: lane.mode, agents: lane.agents, from: lane.from } }
+    ...(local ? { localAgent: local } : {}), lane: { role: laneRoleOf(t), mode: lane.mode, effectiveMode: modeOfKind(kind), agents: lane.agents, from: lane.from } }
   const ids = (kind === 'agent' ? [agent, ...(local ? [person] : [])] : kind === 'draft' ? [agent, person] : [person]).filter(Boolean)
   const names = new Map((await q(`select id::text as id, username from users where tenant_id=$1 and id::text = any($2)`, [T(), ids])).map((u) => [u.id, u.username]))
   const assignees = [{ name: role, endpoint: ids, default: [person || agent].filter(Boolean), origin: 'created', resolutionRule: `프로세스 지도: ${who.binding ? (await import('./bindings.js')).FROM_KO[who.binding.from] || '' : '에이전트가 해요'}` }]

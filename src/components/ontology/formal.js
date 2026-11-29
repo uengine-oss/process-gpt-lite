@@ -75,7 +75,8 @@ export const nameOf = (p) => (typeof p === 'string' ? p : p?.name || p?.email ||
 const WHO_WARN = { no_person: '맡을 사람 없음', no_handoff: '넘길 사람 없음' }
 export function laneBadge(lane = {}, catalog = null) {
   const people = (lane.people || []).map(nameOf).filter(Boolean)
-  const agents = (lane.agents || []).map((a) => agentLabel(a, catalog))
+  // (a lane people do: its agent list is not used — not shown, even when an older setting kept one)
+  const agents = lane.mode === 'person' ? [] : laneAgents(lane).map((a) => agentLabel(a, catalog))
   const folders = Array.isArray(lane.folders) ? lane.folders.length : Number(lane.folders || 0)
   const kind = lane.kind || 'person'
   let warn = typeof lane.warn === 'string' ? lane.warn : lane.warn ? 'no_person' : ''
@@ -88,6 +89,23 @@ export function laneBadge(lane = {}, catalog = null) {
     warn: !!warn, why: warn, note: warn === 'several' ? '건마다 골라요' : warn === 'no_agent' ? '돌릴 에이전트 없음' : '',
   }
 }
+// 레인의 에이전트 순서 — 「사람」 레인은 에이전트를 부르지 않는다(예전 설정에 목록이 남아 있어도 보이지 않는다)
+export const laneAgents = (lane = {}) => (lane?.mode === 'person' ? [] : lane?.agents || [])
+
+// ---------- 단계 패널의 「누가」 ----------
+// 레인 mode ↔ 일 정의 runner
+export const RUNNER_OF_MODE = { person: 'person', draft: 'draft', complete: 'agent' }
+const RUNNERS = ['person', 'draft', 'agent']
+const asRunner = (m) => (RUNNERS.includes(m) ? m : RUNNER_OF_MODE[m] || null)
+// 실제로 돌 「누가」(server lanes.js laneFor → stepPlan): 서버가 effectiveMode 를 주면 그것. 아니면 — 이 일이 스스로 정한 일(lane: own · 제
+// 로컬 CLI)이거나 레인에 정한 mode 가 없으면 일 정의의 runner, 프로세스 · 회사 레인에 mode 가 있으면 그 레인의 mode(이 일의 runner 는 쓰이지
+// 않는다). → {mode: 'person'|'draft'|'agent', fromLane}  fromLane: 레인이 정한다 — 「누가」를 이 일에서 바꿔도 소용없다
+export function stepRunner({ runner = 'person', own = false, lane = null, effective = null } = {}) {
+  const fromLane = !own && !!lane?.mode && (lane.from === 'process' || lane.from === 'company')
+  const mode = asRunner(effective) || (fromLane ? asRunner(lane.mode) : asRunner(runner)) || 'person'
+  return { mode, fromLane }
+}
+
 // BPMN 의 레인 요소 → 레인: 이름(label · role)이 맞는 것, 없으면 Lane_i 의 i 번째(createBpmnXml 은 역할 순서대로 Lane_0, Lane_1 …)
 export function laneForElement(lanes = [], el = {}) {
   const name = String(el.name || '').trim()
@@ -217,25 +235,53 @@ export function adoptCheck(sim) {
 
 // ---------- 새 프로세스의 재료 ----------
 export const MATERIAL_KO = { document: '문서', procedure: '문서 절차', suggestion: '마이닝 추천', mail: '메일 스레드', classic: 'Classic 정의' }
-// 서버가 재료로 읽는 것(POST /ontology/edit/material — 모델 없이 그 절차 · 추천 · 정의를 새 프로세스로, 말이 있으면 모델이 함께 읽음)
-export const MATERIAL_KINDS = ['procedure', 'suggestion', 'classic']
-// 새 프로세스 패널의 보내기 → {path, body}: 읽을 수 있는 재료가 있으면 그 첫 것을 재료 경로로(나머지 재료는 이름을 말에 덧붙임),
-// 없으면 말로 고치기(POST /ontology/edit/plan, 메일 · 문서는 이름을 말에 덧붙임)
+// 서버가 재료로 다시 읽는 것(POST /ontology/edit/material {materials: [{kind, id}]}) — 문서 절차 · 문서 · 마이닝 추천 · 메일 스레드. 재료가
+// 하나이고 말이 없으면 모델 없이 그 흐름을, 말이 있거나 재료가 여럿이면 모델이 모두 함께 읽는다. Classic 정의는 재료가 아니다(「Classic 정의」
+// 가져오기 — 정의와 지도가 이어진다)
+export const MATERIAL_KINDS = ['procedure', 'document', 'suggestion', 'mail']
+export const MATERIALS_MAX = 5
+// 새 프로세스 패널의 보내기 → {path, body}: 재료가 있으면 모두 참조로 재료 경로에, 없으면 말로 고치기(POST /ontology/edit/plan)
 export function materialRequest(words = '', materials = []) {
   const said = String(words || '').trim()
-  const main = (materials || []).find((m) => MATERIAL_KINDS.includes(m.kind)) || null
-  const rest = (materials || []).filter((m) => m !== main)
-  const also = rest.length ? `참고: ${rest.map((m) => `${MATERIAL_KO[m.kind] || m.kind} 「${m.label || m.id}」`).join(' · ')}` : ''
-  if (main) return { path: '/ontology/edit/material', body: { kind: main.kind, id: main.id, words: [said, also].filter(Boolean).join('\n') } }
-  return { path: '/ontology/edit/plan', body: { words: [said || '새 프로세스를 그려 줘', also].filter(Boolean).join('\n') } }
+  const refs = materialRefs((materials || []).filter((m) => MATERIAL_KINDS.includes(m?.kind))).slice(0, MATERIALS_MAX)
+  if (refs.length) return { path: '/ontology/edit/material', body: { materials: refs, words: said } }
+  return { path: '/ontology/edit/plan', body: { words: said || '새 프로세스를 그려 줘' } }
 }
 export const materialKey = (m) => `${m.kind}:${m.id}`
+// 같은 것을 다시 누르면 빠지고, MATERIALS_MAX 개가 차면 더 넣지 않는다(넣지 못한 까닭은 화면이 말한다)
 export function toggleMaterial(list = [], m) {
   const k = materialKey(m)
-  return list.some((x) => materialKey(x) === k) ? list.filter((x) => materialKey(x) !== k) : [...list, m].slice(0, 12)
+  if (list.some((x) => materialKey(x) === k)) return list.filter((x) => materialKey(x) !== k)
+  return list.length >= MATERIALS_MAX ? list : [...list, m]
 }
 // 서버에는 참조만({kind, id}) — 이름 · 글은 서버가 다시 읽는다
 export const materialRefs = (list = []) => list.map(({ kind, id }) => ({ kind, id }))
+
+// ---------- Classic 옮기기 결과(작업의 detail.results) ----------
+// 정의마다의 끝: 옮김(made) · 다시 옮김(reimported — 정의가 바뀐 뒤 다시 고른 것) · 이미 옮김(linked) · 정의가 바뀜(stale — 다시 고르지 않아
+// 그대로) · 옮기지 못함(failed, 까닭) · 찾지 못함(missing). 이 요청의 정의마다 마지막 결과(같은 정의가 줄에 두 번 서면 나중 것)
+export const CLASSIC_STATE_KO = { made: '옮겼어요', reimported: '지금 정의대로 다시 옮겼어요', linked: '이미 옮겨져 있어요', stale: '정의가 바뀌었지만 그대로 뒀어요', failed: '옮기지 못했어요', missing: '정의를 찾지 못했어요' }
+export function classicOutcome(results = [], ids = [], names = {}) {
+  const last = new Map()
+  for (const r of Array.isArray(results) ? results : []) if (r && ids.includes(r.id)) last.set(r.id, r)
+  const rows = ids.map((id) => {
+    const r = last.get(id) || { id, state: 'pending' }
+    return { id, name: r.name || names[id] || id, state: r.state, why: r.why || '', proc: r.proc || '', steps: r.steps || 0, text: CLASSIC_STATE_KO[r.state] || '기다리는 중' }
+  })
+  const n = (st) => rows.filter((r) => st.includes(r.state)).length
+  return { rows, moved: n(['made', 'reimported']), reimported: n(['reimported']), linked: n(['linked']), stale: n(['stale']), failed: n(['failed', 'missing']),
+    done: rows.every((r) => r.state !== 'pending'), all: rows.length > 0 && rows.every((r) => r.state === 'made' || r.state === 'reimported') }
+}
+// 지도 위 한 줄: 실제로 옮긴 것만 「옮겼어요」로 센다
+export function classicNote(o) {
+  const parts = []
+  if (o.moved) parts.push(`Classic 정의 ${o.moved}개를 지도로 옮겼어요${o.reimported ? `(다시 옮김 ${o.reimported}개)` : ''} — 「제안」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.`)
+  if (o.linked) parts.push(`${o.linked}개는 이미 옮겨져 있어요.`)
+  if (o.stale) parts.push(`${o.stale}개는 정의가 바뀌었지만 그대로 뒀어요.`)
+  if (o.failed) parts.push(`${o.failed}개는 옮기지 못했어요.`)
+  // (parts joined by 「 · 」: the English mode translates each part on its own — src/i18n/translate.js)
+  return parts.join(' · ') || '옮긴 정의가 없어요.'
+}
 
 // ---------- Classic 옮기기 미리 보기 ----------
 // opsFromContract 의 new_process 한 개 → 이름 · 단계 · 역할 · 길

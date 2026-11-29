@@ -210,3 +210,68 @@ test('SIM-09 에이전트 고르기(pickFallback)와 하는 이', () => {
   assert.deepEqual(agentsOf({ local: { agent: 'codex', serverAgent: 'deepagents' } }, DEFAULT_LANE), ['local:codex', 'deepagents'])
   assert.deepEqual(agentsOf({ agent: 'cliagents' }, { mode: 'complete', agents: ['onto'] }), ['onto'], '레인의 순서가 먼저')
 })
+
+// 검토 C4: 레인 목록에서 아무것도 돌릴 수 없을 때 — 실행(localAgents/steps.js take)과 같은 답. 기다리는 레인은 담당자 컴퓨터를 기다리고
+// (stop 'wait'), 아니면 그 레인의 담당자가 직접 한다(stop 'no_agent') — 목록에 없는 서버 에이전트(업무 에이전트)로 가지 않는다. 빈 목록은
+// 업무 에이전트(서버의 기본): 멈춤도 경고도 없다.
+test('SIM-10 돌릴 에이전트가 없을 때: 기다림 · 담당자 · 빈 목록은 업무 에이전트 (실행과 같은 규칙)', async () => {
+  const { pickAgent } = await import('../lib/localAgents/agents.js')
+  const { stepPlan } = await import('../lib/ontology/lanes.js')
+  const cliOnly = (x = {}) => { const l = LANES(); l.set('영업', { mode: 'draft', agents: ['local:claude-code', 'local:codex'], waitMinutes: null, folders: [], from: 'process', ...x }); return l }
+  // the person's computer off: nothing in the list runs → the person, no business agent
+  const off = await run({ amount: 5_000_000, lanes: cliOnly(), offline: [HA], pick: pickAgent, plan: stepPlan })
+  const q = at(off, '견적서 작성')
+  assert.deepEqual([q.kind, q.agent, q.stop, q.then], ['draft', null, 'no_agent', 'person'])
+  assert.match(q.why, /담당자가 직접/)
+  assert.deepEqual(q.tried.map((x) => x.why), ['no_device', 'no_device'])
+  assert.ok(off.warnings.some((w) => w.kind === 'no_agent' && w.at === '견적서 작성'))
+  // the lane waits: it waits for the computer first
+  const wait = await run({ amount: 5_000_000, lanes: cliOnly({ waitMinutes: 45 }), offline: [HA], pick: pickAgent, plan: stepPlan })
+  assert.deepEqual([at(wait, '견적서 작성').stop, at(wait, '견적서 작성').then, at(wait, '견적서 작성').waitMinutes], ['wait', 'wait', 45])
+  assert.match(at(wait, '견적서 작성').why, /45분/)
+  // the computer on: its CLI drafts it, no stop
+  const on = await run({ amount: 5_000_000, lanes: cliOnly(), pick: pickAgent, plan: stepPlan })
+  assert.deepEqual([at(on, '견적서 작성').agent, at(on, '견적서 작성').stop], ['local:claude-code', undefined])
+  // an AI lane with an empty list: the business agent, no stop, no warning (and no 「AI 레인인데 에이전트 없음」 badge — procbpmn)
+  const empty = LANES(); empty.set('재무', { mode: 'complete', agents: [], waitMinutes: null, folders: [], from: 'process' })
+  const e = await run({ amount: 12_000_000, lanes: empty, pick: pickAgent, plan: stepPlan })
+  assert.deepEqual([at(e, '재무 검토').kind, at(e, '재무 검토').agent, at(e, '재무 검토').stop], ['agent', 'onto', undefined])
+  assert.ok(!e.warnings.some((w) => w.kind === 'no_agent'))
+  // an activity's own deepagents (no lane list) runs on the business agent, as the engines run it
+  const { agentsOf } = await import('../lib/ontology/simulate.js')
+  assert.deepEqual(agentsOf({ agent: 'deepagents' }, DEFAULT_LANE), ['onto'])
+  // the runtime's pick says the same: nothing runs → fallback the person; a list with a server agent → that one
+  assert.deepEqual([pickAgent(['local:claude-code', 'local:codex'], null).agent, pickAgent(['local:claude-code', 'local:codex'], null).fallback], [null, 'person'])
+  assert.equal(pickAgent(['local:claude-code', 'deepagents'], DEVICE).fallback, 'deepagents')
+  assert.equal(pickAgent(['local:claude-code', 'local:codex'], DEVICE).fallback, 'person', '목록에 서버 에이전트가 없으면 데스크톱이 꺼져도 담당자에게')
+  assert.equal(pickAgent([], DEVICE).fallback, 'onto')
+})
+
+// 검토 S3: 회사 관리자가 아니면 사람마다의 폴더 읽기 권한 · 컴퓨터에서 에이전트를 건너뛴 까닭을 보이지 않는다 — 걸음 · 하는 이 · 고른 에이전트 ·
+// 멈춤과 그 까닭은 그대로(procbpmn.js limitedView)
+test('SIM-11 관리자가 아닌 사람의 시뮬레이션: 걸음은 같고 사람마다의 사정은 빠진다', async () => {
+  const { limitedView } = await import('../lib/ontology/procbpmn.js')
+  const full = await run({ amount: 12_000_000, offline: [HA], folders: { exists: new Set(['f-quote']), readable: new Map([[HA, new Set()]]) } })
+  assert.ok(full.steps.some((s) => s.tried.length))
+  assert.ok(full.steps.some((s) => s.folders.some((f) => f.readable === false)))
+  assert.ok(full.warnings.some((w) => w.kind === 'folder_unreadable'))
+  const lim = limitedView(full)
+  assert.deepEqual(lim.steps.map((s) => [s.task, s.kind, s.agent, s.stop, s.why, s.person?.id]), full.steps.map((s) => [s.task, s.kind, s.agent, s.stop, s.why, s.person?.id]))
+  assert.ok(lim.steps.every((s) => Array.isArray(s.tried) && !s.tried.length))
+  assert.ok(lim.steps.every((s) => s.folders.every((f) => !('readable' in f) && f.folderId)))
+  assert.ok(!lim.warnings.some((w) => w.kind === 'folder_unreadable'))
+  assert.deepEqual(lim.warnings, full.warnings.filter((w) => w.kind !== 'folder_unreadable'))
+  assert.deepEqual(lim.summary, full.summary)
+})
+
+test('SIM-12 영어 모드의 경고 · 멈춤 글', async () => {
+  const { withLang } = await import('../lib/lang.js')
+  const b = BINDINGS(); b.set('대표', { role: '대표', userId: null, name: '', from: 'none' })
+  const r = await withLang('en', () => run({ amount: 12_000_000, bindings: b, lanes: (() => { const l = LANES(); l.set('재무', { mode: 'complete', agents: ['deepagents'], folders: [], from: 'process' }); return l })() }))
+  const text = (kind) => r.warnings.find((w) => w.kind === kind)?.text || ''
+  assert.match(text('no_person'), /^Nobody holds "대표"/)
+  assert.match(text('no_agent'), /^No agent can run "재무 검토"/)
+  assert.match(text('no_done'), /has no definition of done/)
+  assert.match(at(r, '재무 검토').why, /assignee does it/)
+  assert.ok(r.warnings.every((w) => !/[가-힣]{2,}(이에요|어요|해요)/.test(w.text)), r.warnings.map((w) => w.text).join(' / '))
+})
