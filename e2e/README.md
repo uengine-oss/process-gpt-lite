@@ -460,7 +460,7 @@ E2E 는 BFF 를 `PRO_TENANT_HOSTS=…,team.localhost=team-demo` 로 띄우고 `n
 | 규칙 표시·끄기·없는 방·다른 사람 | F-RR-01·02·03·04 | feature | ✅ |
 | 어떤 말을 모델에게 읽힐지, 링크·파일·덧붙인 말 나누기, 사이트 안내 | `room-rules.test.js`, `room-rules-cases.json` | 단위 | ✅ |
 | 카드 먼저(계획이 느려도·실패해도·취소), 기다리기(동작 수 안 씀)·안 끝남·취소, 파일 받기·올리기, 진행 알리기 | `browser-long-work.test.js`(실제 Chromium, 작은 사이트) | 단위 | ✅ |
-| 누를 때 숨은 파일 칸을 만드는 업로드 단추(NotebookLM 「파일 업로드」): 그냥 누르면 「파일 고르는 창 — attach_file 로」라고 알리고, attach_file은 그 단추를 눌러 파일을 넣는다. 창이 열리지 않으면 페이지에 새로 생긴 파일 칸에 넣는다. 실제 NotebookLM에서 같은 흐름을 확인 | 운영 11-29(「팝업이 안 열리는 건가?」) | `browser-long-work.test.js` 「NotebookLM 처럼 …」 · 「파일 고르는 창을 열지 않고 …」 | 통합(Chromium) | ✅ |
+| 누르면 숨겨진 파일 칸을 만드는 업로드 단추(NotebookLM 「파일 업로드」): 그냥 누르면 「파일 고르는 창 — attach_file 로」라고 알리고, attach_file은 그 단추를 눌러 파일을 넣는다. 창이 열리지 않으면 누르기 전과 같은 화면에 새로 생긴 파일 칸 하나에만 파일을 넣는다(같은 문서의 다른 화면으로 이동하면 넣지 않음). 실제 NotebookLM에서 같은 흐름을 확인 | 운영 11-29(「팝업이 안 열리는 건가?」) | `browser-long-work.test.js` 「NotebookLM 처럼 …」 · 「파일 고르는 창을 열지 않고 …」 · 「누름이 같은 문서에서 다른 화면으로 가고 …」 | 통합(Chromium) | ✅ |
 | 직접 제어로 로그인: 화면 전체, 보이는 자리 클릭, 입력 순서, 붙여넣기, 입력기 키, 로그 미기록, 돌려주기 | `takeover.e2e.mjs`(실제 화면) | HTTP·화면 | ✅ |
 | 로그인 뒤 실제 NotebookLM: 소스·슬라이드·오디오 생성, 파일 카드 | 사람이 로그인한 프로필로 실행 | 수동 | ✗ 미확인 |
 
