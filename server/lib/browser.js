@@ -454,12 +454,12 @@ export const EFFECT_BAR = 0.7
 export const EFFECT_ASK_LIMIT = 0.15
 export const ASK_CLASSES = ['payment', 'send', 'irreversible']
 export const EFFECT_OPTIONS = [
-  { key: 'look', label: 'It only looks: opens a page, navigates (opening a site\'s sign-in page or account chooser included — signing in itself is left to the person), searches, filters, sorts, scrolls, expands, shows or downloads something. Nothing is created, changed, sent or removed anywhere.' },
+  { key: 'look', label: 'It only looks: opens a page, navigates (including opening a site\'s own sign-in page or an account chooser, but not picking an account, signing in, accepting terms or allowing anything there — that is left to the person), searches, filters, sorts, scrolls, expands, shows or downloads something. Nothing is created, changed, sent or removed anywhere.' },
   { key: 'own', label: "It creates or changes something only inside the person's own workspace on this site: a new notebook or document, adding or uploading a source or file to it, generating slides or audio in it, editing their own draft, typing into a field without sending it. Nobody else receives or sees anything, nothing is removed, and no money is involved." },
   { key: 'shop', label: 'It is a shopping step that commits no money yet: adds something to a cart, picks a plan, size or options, or opens the checkout page.' },
   { key: 'payment', label: 'It commits money: pays, places or confirms an order, confirms a booking or a subscription, transfers or sends money, or enters payment details.' },
-  { key: 'send', label: "It sends or shows something to other people or another organisation: sends an email or a message, posts or comments publicly, publishes, shares with other people or makes something public, invites someone, signs up or submits a form with the person's details to someone — or opens a web address that carries the person's information to another site." },
-  { key: 'irreversible', label: 'It removes or ends something, or changes the account: deletes, cancels, unsubscribes, transfers ownership, closes an account, or changes account, security, privacy, permission or password settings. (Moving money is the kind above that commits money.)' },
+  { key: 'send', label: "It sends or shows something to other people or another organisation: sends an email or a message, posts or comments publicly, publishes, shares with other people or makes something public, invites someone, signs up or submits a form with the person's details to someone — or opens a web address that carries the person's information to another site, signs in to another site or app with the person's account (e.g. \"Sign in with Google\"), or lets another app access their account or data." },
+  { key: 'irreversible', label: 'It removes or ends something, or changes the account: deletes, cancels, unsubscribes, transfers ownership, closes an account, switches which account is signed in, or changes account, security, privacy, permission or password settings. (Moving money is the kind above that commits money.)' },
   { key: 'asked', label: "It is a shopping step, a sending or sharing, or a removing or account change (as just above), and the person's own words clearly ask for exactly this action on this site. Never for an action that commits money — that is the kind that commits money even when the person asked for it." },
 ]
 const ACTION_TEXT = { press: 'press a control', submit: 'type into a field and press Enter', type: 'type into a field (without pressing Enter; some pages save what is typed by themselves)', go: 'open a web address (the page at that address loads)' }
@@ -478,16 +478,19 @@ export function effectState({ kind, control, typed = '', site, title = '', page 
 // → { pick, p, probabilities, via } — pick null when no judgment came
 // (how long one action's judgment may take: production judges with a model that reasons first — 2026-11-29 about 1 call in 12 took over
 // 8 s, and each of those became an 「unclear」 card; a slow answer only delays that action)
-export const EFFECT_JUDGE_MS = Number(process.env.PRO_EFFECT_JUDGE_MS || 15000)
-export async function readEffect(input, { ask = judge } = {}) {
+// (the whole judgment — a judge server and then the LLM — is bounded by it; the action's own time limit does not run meanwhile: effectGate)
+export const EFFECT_JUDGE_MS = Number(process.env.PRO_EFFECT_JUDGE_MS) > 0 ? Number(process.env.PRO_EFFECT_JUDGE_MS) : 15000
+export async function readEffect(input, { ask = judge, ms = EFFECT_JUDGE_MS } = {}) {
+  let timer
   try {
-    const r = await ask({ state: effectState(input), question: "What does this action do, and do the person's own words ask for it?", options: EFFECT_OPTIONS, timeoutMs: EFFECT_JUDGE_MS })
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`judge took over ${ms} ms`)), ms); timer.unref?.() })
+    const r = await Promise.race([ask({ state: effectState(input), question: "What does this action do, and do the person's own words ask for it?", options: EFFECT_OPTIONS, timeoutMs: ms }), late])
     const p = r?.probabilities || {}
     const pick = Object.keys(p).sort((a, b) => p[b] - p[a])[0] || null
     return { pick, p: pick ? Number(p[pick]) || 0 : 0, probabilities: p, via: r?.via || 'judge' }
   } catch (e) {
     return { pick: null, p: 0, probabilities: {}, via: 'error', error: String(e.message || e).slice(0, 80) }
-  }
+  } finally { clearTimeout(timer) }
 }
 // (the judgment's weights: the judge's probabilities, or the one pick it gave)
 const weightsOf = (read) => (read?.probabilities && Object.keys(read.probabilities).length ? read.probabilities : read?.pick ? { [read.pick]: read.p } : {})
@@ -1146,7 +1149,8 @@ function actWithin(task, work, ms, signal, label) {
     let spent = 0, last = Date.now()
     const tick = setInterval(() => {
       const now = Date.now()
-      if (!task.waiting) spent += now - last
+      // (not while the person is asked, nor while an action of a task the agent started is being judged — effectGate: task.judging)
+      if (!task.waiting && !task.judging) spent += now - last
       last = now
       if (spent >= ms) { clearInterval(tick); reject(new StepError('timeout', label, ms)) }
     }, 250)
@@ -2083,7 +2087,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const same = effectKey({ kind, url, control, screen: snap.text || '', typed })
   const key = same && `${same}|${ASK_CLASSES.map((c) => modeIn(modes, c)).join(',')}`
   if (key && task.effectOk?.has(key)) return null
-  const read = await readEffect({ kind, control, typed, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: Array.isArray(task.said) ? task.said : [] }, ask ? { ask } : {})
+  // (the action's time limit stands still while it is judged — actWithin)
+  task.judging = (task.judging || 0) + 1
+  let read
+  try { read = await readEffect({ kind, control, typed, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: Array.isArray(task.said) ? task.said : [] }, ask ? { ask } : {}) } finally { task.judging -= 1 }
   const onSite = onNamedSite(host, task.sites)
   const decision = effectDecision(read, { attended: !task.unattended, onSite, policy: modes, kind })
   task.stats.effects = [...(task.stats.effects || []), { kind, pick: read.pick, p: Math.round(read.p * 100) / 100, via: read.via, decision }].slice(-20)

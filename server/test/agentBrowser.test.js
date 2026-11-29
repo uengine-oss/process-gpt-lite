@@ -1145,11 +1145,20 @@ test('같은 턴에 쓴 파일(카드는 답 뒤에) · 여럿에 맞는 이름 
 test('로그인 화면이나 계정 고르기를 여는 것은 보기다 · 동작 판정은 15초까지 기다린다', async () => {
   const BR = await import('../lib/browser.js')
   const look = BR.EFFECT_OPTIONS.find((o) => o.key === 'look').label
-  assert.match(look, /sign-in page or account chooser/)
-  assert.match(look, /signing in itself is left to the person/)
+  assert.match(look, /own sign-in page or an account chooser/)
+  assert.match(look, /not picking an account, signing in, accepting terms or allowing anything there/)
+  assert.match(BR.EFFECT_OPTIONS.find((o) => o.key === 'send').label, /Sign in with Google.*lets another app access their account/)
+  assert.match(BR.EFFECT_OPTIONS.find((o) => o.key === 'irreversible').label, /switches which account is signed in/)
   assert.equal(BR.EFFECT_JUDGE_MS, 15000)
   let asked = null
   await BR.readEffect({ kind: 'press', control: '로그인 계정에 로그인', site: 'notebook.google.com', said: ['NotebookLM 에 올려 줘'] },
     { ask: async (q) => { asked = q; return { probabilities: { look: 0.9 }, via: 'test' } } })
   assert.equal(asked.timeoutMs, 15000)
+  // the whole judgment is bounded (a judge server and then the LLM each have their own wait): a judge that never answers is an unclear one
+  const t0 = Date.now()
+  const late = await BR.readEffect({ kind: 'press', control: '만들기', site: 'notebook.google.com', said: [] }, { ask: () => new Promise(() => {}), ms: 150 })
+  assert.equal(late.via, 'error')
+  assert.match(late.error, /judge took over 150 ms/)
+  assert.ok(Date.now() - t0 < 2000)
+  assert.equal(BR.effectDecision(late, { attended: true, onSite: true }), 'approve')
 })
