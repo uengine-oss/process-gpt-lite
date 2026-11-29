@@ -1,4 +1,5 @@
 <script setup>
+import { imeModel } from '../../imeModel.js'
 // The team messenger sheet: one list of conversations (1:1 and group rooms) and chips over it (2026-11-28 「받은 편지함 = 대화의
 // 거르개」 — the 받은 편지함 tab and its own blocks are gone): 전체 · 나에게 온 것 (the rooms' shares, mentions, file links, mail mentions,
 // questions and answers from others — each drawn as its room draws it, RoomMessage.vue, with 「어느 방 · 누가」 over it; pressed, the room
@@ -55,6 +56,8 @@ watch(() => team.active, (id) => { if (id) mt.loadRoom(id) }, { immediate: true 
 const roomMeeting = computed(() => mt.roomOf(team.active))
 const router = useRouter()
 const draft = ref('')
+// (the value while a word is still composing too — src/imeModel.js: the send button turns on with the first letters, in Korean as well)
+const ime = imeModel(draft)
 const attach = ref([])         // my file cards to send along
 const attachOpen = ref(false)
 const picking = ref(false)     // new thread: choose teammates
@@ -286,7 +289,7 @@ async function send() {
     attach.value = []
     // … and the box is emptied only if that room is still the one open (another room's words, chips and @ stay as they are)
     if (team.active !== room) return
-    draft.value = ''; ups.value = []; refs.value = []; aiOn.value = false; mentioned.value = []
+    ime.sent(); draft.value = ''; ups.value = []; refs.value = []; aiOn.value = false; mentioned.value = []
   })
 }
 
@@ -703,7 +706,7 @@ onBeforeUnmount(() => {
             <div class="box">
               <button class="ic press" title="파일 첨부" aria-label="산출물 첨부" data-test="msg-clip" @click="attachOpen = !attachOpen"><Icon name="clip" :size="18" /></button>
               <span v-if="aiOn" class="aichip" data-test="msg-ai-chip" title="AI 에게 보내요 — 대화방에서 AI 가 답해요">✦ AI<button aria-label="AI 빼기" @click="aiOn = false">×</button></span>
-              <textarea ref="taEl" v-model="draft" rows="1" :placeholder="aiOn ? 'AI 에게 부탁하기 — 예: 이력서 첨부해 · 견적서 찾아서 올려 줘' : '메시지 보내기 · @ 로 AI 부르기'" @keydown="onKey" @focus="attachOpen = false" @paste="onPaste"
+              <textarea ref="taEl" :value="draft" rows="1" @input="ime.onInput" @compositionstart="ime.onStart" @compositionend="ime.onEnd" :placeholder="aiOn ? 'AI 에게 부탁하기 — 예: 이력서 첨부해 · 견적서 찾아서 올려 줘' : '메시지 보내기 · @ 로 AI 부르기'" @keydown="onKey" @focus="attachOpen = false" @paste="onPaste"
                 @click="atUpdate" @blur="atBlur" />
               <button class="send press" aria-label="보내기" data-test="msg-send" :disabled="busy === 'send' || (!draft.trim() && !attach.length && !ups.length && !refs.length && !aiOn)" @click="send"><Icon name="up" :size="18" /></button>
             </div>

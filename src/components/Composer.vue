@@ -1,4 +1,5 @@
 <script setup>
+import { imeModel } from '../imeModel.js'
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
@@ -28,6 +29,8 @@ const props = defineProps({ placeholder: { type: String, default: 'process gpt�
 const emit = defineEmits(['send', 'escape', 'stop'])
 const app = useApp()
 const text = ref('')
+// (the value while a word is still composing too — src/imeModel.js: the send button shows with the first letters, in Korean as well)
+const ime = imeModel(text)
 const ta = ref(null)
 // voice dictation (src/useDictation.js): on from a tap (or while the mic is held) until the person turns it off — pauses do not end
 // it, and it never sends. dict: { on, phase: off | starting | listening, error }
@@ -222,7 +225,8 @@ async function submit() {
   if (!v && !app.attachments.length && !app.fileRefs.some((r) => !r.error)) return
   // sending ends dictation first: nothing heard afterwards comes back into the emptied box
   dictation?.cancel()
-  if (tm.chips.value.length) { if (v) tm.send(v).then((ok) => { if (!ok) text.value = v }); text.value = v ? '' : text.value; return }
+  if (tm.chips.value.length) { if (v) { ime.sent(); tm.send(v).then((ok) => { if (!ok) text.value = v }) } text.value = v ? '' : text.value; return }
+  ime.sent()
   text.value = ''
   // files dragged in go with this message only, once checked: a chip still 「확인하는 중…」 is waited for, never dropped (and a message
   // with nothing left — only refused files — is not sent) — PR #45 review
@@ -335,7 +339,7 @@ defineExpose({ focus: () => ta.value?.focus() })
     <div class="box glass-thin">
       <input ref="picker" type="file" multiple hidden @change="picked" />
       <span v-if="app.panelMode && !text" :key="si" class="icons blur-in"><i v-for="(ic, k) in suggestions[si].icons" :key="k">{{ ic }}</i></span>
-      <textarea ref="ta" v-model="text" rows="1" :placeholder="ph" @keydown="onKey" @paste="onPaste" @focus="focused = true" @blur="focused = false" />
+      <textarea ref="ta" :value="text" rows="1" :placeholder="ph" @input="ime.onInput" @compositionstart="ime.onStart" @compositionend="ime.onEnd" @keydown="onKey" @paste="onPaste" @focus="focused = true" @blur="focused = false" />
       <ComposerClip v-if="!app.panelMode" :folders="!overlay" @files="picker.click()" />
       <ComposerAgent v-if="agentKey && !tight" :chat-key="agentKey" />
       <button v-if="sendable" class="send press" :class="{ last: sendLast }" aria-label="보내기" @click="submit"><Icon name="up" :size="20" /></button>
