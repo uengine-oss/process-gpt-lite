@@ -10,16 +10,33 @@ const path = require('node:path')
 const G = require('./git')
 
 const DIR = '.pgl-templates'
-// the same name the server's prompt uses (server/lib/localAgents/agents.js templateDir): trimmed, its leading dots dropped (no hidden
-// folder), the path's characters made '-'. A name of dots and spaces only (「..」, 「. ..」, 「 .」) is never used: it would be the work folder
-// itself, whose .claude/settings.json the CLI loads (its hooks run commands) — such a label is template-<the folder id's first 8>.
+// the same name the server's prompt uses (server/lib/localAgents/agents.js templateDir · templateDirs): trimmed, its leading dots dropped (no
+// hidden folder) and its trailing ones too (Windows drops them: 「양식.」 would be 「양식」), the path's characters made '-'. A name of dots and
+// spaces only (「..」, 「. ..」, 「 .」) is never used: it would be the work folder itself, whose .claude/settings.json the CLI loads (its hooks
+// run commands) — such a label is template-<the folder id's first 8>. A name Windows keeps for a device (CON · PRN · AUX · NUL · COM1–9 ·
+// LPT1–9, with or without an extension, in any case) gets a leading 「_」.
 const UNSAFE = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
 const onlyDots = (s) => /^[.\s]*$/.test(String(s ?? ''))
 function dirOf(label, folderId = '') {
-  const s = String(label ?? '').normalize('NFC').replace(UNSAFE, '-').trim().replace(/^\.+/, '').trim().slice(0, 80).trim()
-  if (s && !onlyDots(s)) return s
+  const s = String(label ?? '').normalize('NFC').replace(UNSAFE, '-').trim().replace(/^\.+/, '').trim().slice(0, 80).trim().replace(/[.\s]+$/, '')
+  if (s && !onlyDots(s)) return RESERVED.test(s) ? `_${s}` : s
   const id = String(folderId || '').toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 8)
   return id ? `template-${id}` : 'template'
+}
+// The places of a run's template folders, in the order the server listed them — before any is fetched, so a folder that cannot be fetched
+// does not move the others' (the server's prompt names the same: agents.js templateDirs). Names are told apart as macOS and Windows tell
+// them apart — in any case, after NFC (「Forms」 and 「forms」 would be one folder there): a name taken gets 「 (2)」, 「 (3)」 …
+const fold = (s) => String(s).normalize('NFC').toLowerCase()
+function dirsOf(templates = []) {
+  const taken = new Set()
+  return (Array.isArray(templates) ? templates : []).map((t) => {
+    const base = dirOf(t?.label, t?.folderId)
+    let name = base
+    for (let n = 2; taken.has(fold(name)); n++) name = `${base} (${n})`
+    taken.add(fold(name))
+    return name
+  })
 }
 // a copy goes only to one folder right under .pgl-templates/ — never the root, the work folder or anywhere else
 function inside(root, target) {
@@ -54,36 +71,45 @@ async function fetchMain(cache, t, server) {
   await G.git(cache, ['checkout', '-q', '-f', '--detach', `refs/remotes/origin/${base}`])
 }
 
-// → {placed: [{label, folderId, dir (relative), files}], names}
+// → {placed: [{label, folderId, dir (relative), files}], names, skipped: [{label, folderId, why: 'fetch' | 'name' | 'copy'}]} — one template
+// that cannot be fetched or copied is left out (what it copied so far removed), the run goes on with the rest (runner.js says which)
 async function place({ dir, templates = [], server = '', cacheRoot, log = () => {}, fetch = fetchMain }) {
   const root = path.join(dir, DIR)
   fs.rmSync(root, { recursive: true, force: true })
   const placed = []
-  const list = (Array.isArray(templates) ? templates : []).filter((t) => t?.token && /^[0-9a-f-]{36}$/i.test(String(t.folderId || '')))
-  if (!list.length) return { placed, names: [] }
+  const skipped = []
+  const all = Array.isArray(templates) ? templates : []
+  const names = dirsOf(all)
+  const list = all.map((t, i) => ({ t, name: names[i] })).filter(({ t }) => t?.token && /^[0-9a-f-]{36}$/i.test(String(t.folderId || '')))
+  if (!list.length) return { placed, names: [], skipped }
   exclude(dir)
-  const taken = new Set()
-  for (const t of list) {
+  for (const { t, name } of list) {
+    const label = t.label || name
+    const skip = (why, m) => { log(`[runner] template ${t.label || t.folderId}: ${m}`); skipped.push({ label, folderId: String(t.folderId), why }) }
     const cache = path.join(cacheRoot, String(t.folderId))
-    try { await fetch(cache, t, server) } catch (e) { log(`[runner] template ${t.label || t.folderId}: ${e.message}`); continue }
-    const base = dirOf(t.label, t.folderId)
-    let name = base
-    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`
+    try { await fetch(cache, t, server) } catch (e) { skip('fetch', e.message); continue }
     const target = path.join(root, name)
-    if (!inside(root, target)) { log(`[runner] template ${t.label || t.folderId}: not a folder name — left out`); continue }
-    taken.add(name)
+    if (!inside(root, target)) { skip('name', 'not a folder name — left out'); continue }
     let files = 0
-    for (const rel of walk(cache)) {
-      const to = path.join(target, rel)
-      fs.mkdirSync(path.dirname(to), { recursive: true })
-      fs.copyFileSync(path.join(cache, rel), to)
-      fs.chmodSync(to, 0o444)
-      files++
+    try {
+      for (const rel of walk(cache)) {
+        const to = path.join(target, rel)
+        fs.mkdirSync(path.dirname(to), { recursive: true })
+        fs.copyFileSync(path.join(cache, rel), to)
+        fs.chmodSync(to, 0o444)
+        files++
+      }
+      fs.mkdirSync(target, { recursive: true })
+    } catch (e) {
+      // (what it copied so far goes: half a template is not one — its read-only files made writable to be removed)
+      try { for (const rel of walk(target)) fs.chmodSync(path.join(target, rel), 0o644) } catch { /* nothing there */ }
+      fs.rmSync(target, { recursive: true, force: true })
+      skip('copy', e.message)
+      continue
     }
-    fs.mkdirSync(target, { recursive: true })
-    placed.push({ label: t.label || name, folderId: String(t.folderId), dir: `${DIR}/${name}`, files })
+    placed.push({ label, folderId: String(t.folderId), dir: `${DIR}/${name}`, files })
   }
-  return { placed, names: placed.map((p) => p.label) }
+  return { placed, names: placed.map((p) => p.label), skipped }
 }
 
-module.exports = { place, dirOf, DIR }
+module.exports = { place, dirOf, dirsOf, DIR }

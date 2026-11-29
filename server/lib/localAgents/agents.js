@@ -23,13 +23,29 @@ export const OFFLINE = ['server', 'wait']
 // characters made '-' — and a name of dots and spaces only (「..」, 「. ..」, 「 .」) is never a name: it would be the work folder itself,
 // whose .claude/settings.json the CLI loads (hooks run commands). Such a label falls back to template-<the folder id's first 8>.
 const UNSAFE = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g
+// (a name Windows keeps for a device — CON · PRN · AUX · NUL · COM1–9 · LPT1–9, with or without an extension, any case — gets a leading 「_」;
+// trailing dots go, as Windows drops them)
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
 export const onlyDots = (s) => /^[.\s]*$/.test(String(s ?? ''))
-const nameOf = (label) => String(label ?? '').normalize('NFC').replace(UNSAFE, '-').trim().replace(/^\.+/, '').trim().slice(0, 80).trim()
+const nameOf = (label) => String(label ?? '').normalize('NFC').replace(UNSAFE, '-').trim().replace(/^\.+/, '').trim().slice(0, 80).trim().replace(/[.\s]+$/, '')
 export function templateDir(label, folderId = '') {
   const s = nameOf(label)
-  if (s && !onlyDots(s)) return s
+  if (s && !onlyDots(s)) return RESERVED.test(s) ? `_${s}` : s
   const id = String(folderId || '').toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 8)
   return id ? `template-${id}` : 'template'
+}
+// the places of a run's template folders, in the order they are sent (desktop/src/runner/templates.js dirsOf — the desktop names them
+// before it fetches any): a name taken in any case after NFC (macOS · Windows keep one folder for 「Forms」 and 「forms」) gets 「 (2)」 …
+export function templateDirs(templates = []) {
+  const fold = (s) => String(s).normalize('NFC').toLowerCase()
+  const taken = new Set()
+  return (Array.isArray(templates) ? templates : []).map((t) => {
+    const base = templateDir(t?.label, t?.folderId)
+    let name = base
+    for (let n = 2; taken.has(fold(name)); n++) name = `${base} (${n})`
+    taken.add(fold(name))
+    return name
+  })
 }
 // a label a lane may not save (lanes.js cleanLane · checkFolders): one given that names no folder — dots and spaces only (「..」 · 「. ..」 · 「 .」)
 export const badTemplateLabel = (label) => String(label ?? '').trim() !== '' && onlyDots(nameOf(label))

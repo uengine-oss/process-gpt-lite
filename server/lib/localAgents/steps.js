@@ -115,6 +115,7 @@ const gitPublic = () => String(process.env.PRO_GIT_PUBLIC_URL || '').trim().repl
 // a template folder's place in a desktop run (desktop/src/runner/templates.js names it the same way — never the work folder itself: a
 // label of dots and spaces only is template-<the folder id's first 8>, agents.js templateDir)
 export const templateDir = A.templateDir
+export const templateDirs = A.templateDirs
 
 // link: the desktop it goes to — its folder tokens are that device's for this job (the public git path takes only those)
 export async function prepare(job, link = null) {
@@ -240,9 +241,11 @@ async function promptFor({ job, act, instName, person, ctx, out, skills = [], te
     : ''
   // 완료 기준(lib/ontology/taskdef.js): the result is judged against them when it comes back (ontology/run.js finishStep)
   const done = act.done?.length ? `\n${L('[완료 기준] 결과가 다음을 모두 채워야 이 단계가 끝나요(못 채우면 담당자에게 초안으로 넘어가요)', '[Definition of done] The result must meet all of these for the step to be done (otherwise it goes to the assignee as a draft)')}:\n${act.done.map((c) => `- ${c}`).join('\n')}\n` : ''
+  // (the places the desktop gives them — the same names in the same order, told apart in any case: templates.js dirsOf)
+  const dirs = templateDirs(templates)
   const templateText = templates.length
-    ? L(`[템플릿 폴더] 이 일의 템플릿이 작업 폴더의 .pgl-templates/ 아래에 읽기 전용으로 있어요: ${templates.map((t) => `「${t.label}」(.pgl-templates/${templateDir(t.label, t.folderId)}/)`).join(' · ')}. 그 형식과 내용을 참고해 결과를 만들고, 템플릿 자체는 고치지 마세요.`,
-      `[Template folders] This work's templates are in the work folder under .pgl-templates/, read only: ${templates.map((t) => `"${t.label}" (.pgl-templates/${templateDir(t.label, t.folderId)}/)`).join(' · ')}. Follow their form and content; never change the templates themselves.`)
+    ? L(`[템플릿 폴더] 이 일의 템플릿이 작업 폴더의 .pgl-templates/ 아래에 읽기 전용으로 있어요: ${templates.map((t, i) => `「${t.label}」(.pgl-templates/${dirs[i]}/)`).join(' · ')}. 그 형식과 내용을 참고해 결과를 만들고, 템플릿 자체는 고치지 마세요.`,
+      `[Template folders] This work's templates are in the work folder under .pgl-templates/, read only: ${templates.map((t, i) => `"${t.label}" (.pgl-templates/${dirs[i]}/)`).join(' · ')}. Follow their form and content; never change the templates themselves.`)
     : ''
   const text = fill(tpl || '「{step}」 단계\n{definition}\n{work}\n결과는 {out}/ 에 두세요.', {
     inst: instName, step: job.activity_name, person: person.name || L('담당자', 'the assignee'), agent: A.LABEL[job.agent] || job.agent, ro: ro(A.LABEL[job.agent] || job.agent),

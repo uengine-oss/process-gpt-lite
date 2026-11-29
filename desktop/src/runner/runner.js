@@ -464,6 +464,8 @@ class Runner extends EventEmitter {
     for (const t of job.templates || []) if (t?.token) this.secrets.add(t.token)
     st.templates = await TPL.place({ dir, templates: job.templates || [], server: this.server, cacheRoot: path.join(this.dataDir, 'templates', key), log: (m) => this.log(m) })
     if (st.templates.names.length) this.progress(st, 'status', T(lang, `템플릿 폴더 ${st.templates.names.length}개를 받았어요(읽기 전용): ${st.templates.names.join(', ')}`, `Got ${st.templates.names.length} template folder(s), read only: ${st.templates.names.join(', ')}`))
+    // (one that could not be brought in is left out — the step goes on with the rest, and says so)
+    for (const s of st.templates.skipped || []) this.progress(st, 'status', T(lang, `템플릿 폴더 「${s.label}」 — 가져오지 못해 빼고 시작해요`, `Template folder "${s.label}" could not be brought in — starting without it`))
     if (st.resumeFrom?.outDir) job.outDir = st.resumeFrom.outDir
     const out = this.outPath(job, dir)
     fs.mkdirSync(out, { recursive: true })
