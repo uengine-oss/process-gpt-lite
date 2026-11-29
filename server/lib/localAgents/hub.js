@@ -54,8 +54,10 @@ export async function open(transport, hello) {
   if (old) { old.replaced = true; old.close(4409, 'replaced by a newer link of this device') }
   links.get(k).set(link.id, link)
   await withTenant(link.tenant, () => D.seen(link.id, { caps: link.caps, prefs: link.prefs, name: hello.device?.name, appVersion: hello.device?.appVersion })).catch(() => {})
-  const [u] = await withTenant(link.tenant, async () => (await import('../supa.js')).q('select name from pro_profile where user_id=$1', [link.userId])).catch(() => [])
-  link.send({ type: 'welcome', device: { id: link.id, name: link.name }, user: { id: link.userId, name: u?.name || '' } })
+  // (email: the desktop carries the app window's Google sign-in into its task browser only when that Google account is this person's —
+  // process-gpt-lite-desktop googleSignIn.js; it is the person's own address, sent only on their own device's link)
+  const [u] = await withTenant(link.tenant, async () => (await import('../supa.js')).q('select name, email from pro_profile where user_id=$1', [link.userId])).catch(() => [])
+  link.send({ type: 'welcome', device: { id: link.id, name: link.name }, user: { id: link.userId, name: u?.name || '', email: u?.email || '' } })
   console.log(`[local-agents] ${link.name} (${link.userId.slice(0, 8)}) online · ${Object.entries(link.caps.clis).filter(([, c]) => c.installed).map(([k, c]) => `${k} ${c.version || ''}`.trim()).join(', ') || 'no CLI'}`)
   await withTenant(link.tenant, () => handlers.online(link)).catch((e) => console.warn('[local-agents] online', e.message))
   // (the working copies this computer holds as the server has them: it makes its own list match — folders/seatLink.js)

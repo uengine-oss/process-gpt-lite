@@ -84,6 +84,7 @@ after(async () => {
   if (db) {
     for (const t of ['pro_local_jobs', 'pro_local_devices', 'todolist', 'bpm_proc_inst', 'proc_def', 'pro_team_members', 'pro_folders', 'notifications', 'agent_skills', 'tenant_skills', 'pro_skill_visibility']) await q(`delete from ${t} where tenant_id=$1`, [T]).catch(() => {})
     await q(`delete from users where tenant_id=$1 and is_agent and email like '%@localagent.test'`, [T]).catch(() => {})
+    await q(`delete from pro_profile where email like '%@localagent.test'`).catch(() => {})
   }
   await pool.end()
   await fsp.rm(FROOT, { recursive: true, force: true })
@@ -497,6 +498,8 @@ test('연결: WebSocket 으로 hello → welcome, 끊은 토큰은 4401, 같은 
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const url = `ws://127.0.0.1:${server.address().port}/api/local-agents/link`
   const { token, device } = await D.issue(userA, { name: '웹소켓 맥' })
+  // (the person's own address — pro_profile — goes in the welcome: the desktop's Google sign-in carry checks it)
+  await q(`insert into pro_profile(user_id, email, name) values ($1,$2,$3) on conflict (user_id) do update set email=excluded.email`, [userA.id, userA.email, userA.name])
   const connect = () => new Promise((resolve) => {
     const ws = new WebSocket(url)
     const got = []
@@ -507,6 +510,9 @@ test('연결: WebSocket 으로 hello → welcome, 끊은 토큰은 4401, 같은 
   const one = await connect()
   assert.equal(one.got[0].type, 'welcome')
   assert.equal(one.got[0].device.id, device.id)
+  // (the person's own address on their own device's link: the desktop carries the app window's Google sign-in only to the person whose account it is)
+  assert.equal(one.got[0].user.email, userA.email)
+  assert.ok(!('token' in one.got[0].user))
   assert.equal(H.linksOf(T, userA.id).length, 1)
   const closed = new Promise((r) => { one.ws.onclose = (e) => r(e.code) })
   const two = await connect()
