@@ -247,14 +247,17 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   const key = keyOf(thread.id, conv)
   // (the message is in the chat first, whatever happens next: a refusal — a project folder the person may not edit — is said under it)
   const tag = { id: agent, label: LABEL(agent), where: HERE() }
-  const msg = await addMessage(user.id, thread.id, 'user', 'text', { text: String(text || '').trim().slice(0, 8000) || (pointed?.shown?.length ? L('첨부한 파일을 확인해 줘', 'Please look at the attached files') : ''), agent: tag,
+  // (what the person typed, as the chat shows it — the run card's 「대화」 shows this as their message; the links of attached files and the
+  // context of files pointed at go only into what the CLI is given)
+  const typed = String(text || '').trim().slice(0, 8000) || (pointed?.shown?.length ? L('첨부한 파일을 확인해 줘', 'Please look at the attached files') : '')
+  const msg = await addMessage(user.id, thread.id, 'user', 'text', { text: typed, agent: tag,
     ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(conv ? { conv } : {}),
     // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
     ...(clientId ? { clientId: String(clientId) } : {}) })
   for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) if (f?.url || f?.name) await addMessage(user.id, thread.id, 'user', 'file', { name: f.name, url: f.url, ...(conv ? { conv } : {}) })
   const open = await openJob(user, thread.id, key, agent)
   const where = open ? null : await folderFor(user, thread)
-  const said = { id: msg.id, text: words, at: new Date().toISOString() }
+  const said = { id: msg.id, text: words, typed, at: new Date().toISOString() }
   if (open && ['offered', 'running'].includes(open.state)) {
     const r = await J.steer(open, user, words)
     await q(`update pro_local_jobs set chat = jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $2::jsonb) where id=$1`, [open.id, JSON.stringify([{ ...said, steerId: r.steer.id }])])
@@ -262,8 +265,9 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   }
   if (open) {
     // still waiting for the desktop: the message goes with the one it starts with
-    const [j] = await q(`update pro_local_jobs set prompt = coalesce(prompt, '') || $2, chat = jsonb_set(jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $3::jsonb),
-                           '{message}', to_jsonb(coalesce(chat->>'message', '') || $2)), updated_at=now() where id=$1 returning *`, [open.id, `\n\n${words}`, JSON.stringify([said])])
+    const [j] = await q(`update pro_local_jobs set prompt = coalesce(prompt, '') || $2, chat = jsonb_set(jsonb_set(jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $3::jsonb),
+                           '{message}', to_jsonb(coalesce(chat->>'message', '') || $2)), '{typed}', to_jsonb(coalesce(chat->>'typed', '') || $4)), updated_at=now() where id=$1 returning *`,
+    [open.id, `\n\n${words}`, JSON.stringify([said]), typed ? `\n\n${typed}` : ''])
     await note(j, 'queued')
     return { jobId: open.id, queued: true }
   }
@@ -274,7 +278,7 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   const resumeOf = await lastSession(user, thread.id, key, agent)
   const title = (conv && convTitle) || thread.title || L('채팅', 'Chat')
   const chat = { key, threadId: String(thread.id), conv, convTitle, title, mode: where.mode, folderId: where.folder.id, folderName: where.folder.name, folderSlug: where.folder.slug,
-    line: where.line, variation: where.variation, message: words, messages: [said], replies: [], carded: [], ...(resumeOf ? { resumeOf } : {}),
+    line: where.line, variation: where.variation, message: words, typed, messages: [said], replies: [], carded: [], ...(resumeOf ? { resumeOf } : {}),
     ...(where.projectSettings === false ? { leaveOff: true } : {}) }
   let j
   try {
@@ -591,12 +595,14 @@ async function carryOver(job) {
   const c = job.chat || {}
   // (the messages are in the chat already: only the run is started — its first message is what did not get in)
   const words = lost.map((s) => s.text).join('\n\n')
+  // (what the person typed for each of them — the chat's own words, without the links and context the CLI was given)
+  const typed = lost.map((s) => (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || '').filter(Boolean).join('\n\n')
   const where = await folderFor({ id: String(job.user_id), name: job.person_name || '' }, thread).catch(() => null)
   if (!where) return
   const person = await personOf(job.user_id)
   const lang = await langOf(job.user_id).catch(() => 'ko')
   const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap: '', message: words, template: where.template }))
-  const chat = { ...c, message: words, messages: lost.map((s) => ({ text: s.text, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
+  const chat = { ...c, message: words, typed, messages: lost.map((s) => ({ text: s.text, typed: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || undefined, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
     leaveOff: where.projectSettings === false || undefined,
     resumeOf: job.session_id || c.resumeOf || null }
   let [j] = await q(`insert into pro_local_jobs (tenant_id, user_id, todo_id, kind, thread_id, activity_name, agent, mode, offline, server_agent, person_name, chat, prompt, folder_id, line)
@@ -650,9 +656,10 @@ export function cardOf(job, { worker = false } = {}) {
     conversation: (Array.isArray(job.transcript) && job.transcript.length > 0) || (live && !!(job.device_id && H.linkOf(T(), String(job.device_id))?.caps?.conversation)) || (R.stats(R.find(T(), KIND, job.id))?.items || 0) > 0,
     folder: c.folderId ? { name: c.folderName || '', slug: c.folderSlug || '', mode: c.mode || 'personal' } : null,
     files: (c.carded || []).map((x) => x.path).slice(-20), replies: (c.replies || []).length, resumed: !!c.resumeOf,
-    // the person's own words this run started with (the 「대화」 view shows them as the first message, the hand-over folded under them —
-    // whoever sees the card sees the chat they were sent in)
-    words: String(c.message || '').slice(0, 4000),
+    // what the person typed for this run (the 「대화」 view shows it as the first message, the hand-over folded under it — whoever sees the
+    // card sees the chat it was typed in). Only the typed words: the links of attached files and the context of files pointed at (a mail's
+    // body, a document's text) stay in the hand-over the CLI was given. (A run from before `typed` was kept: none — the hand-over is folded whole.)
+    words: String(c.typed || '').trim().slice(0, 4000),
     canSuggest: !worker, suggestions: base.suggestions,
     canFallback: !!worker && stuck,
   }

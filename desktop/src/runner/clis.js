@@ -169,7 +169,9 @@ async function offersOf(id, p, { env, version = null, runFn = run } = {}) {
 //           A CLI that does not offer it runs as 'edits'.
 //   edits — Claude Code `--permission-mode acceptEdits` (edits inside the work folder go without asking — what every session did until
 //           0.2.12); Codex: nothing more (its own trusted-folder default)
-//   ask   — Claude Code asks for everything: `manual` (newer), `default` (older), or no flag when its help named neither; Codex: nothing more
+//   ask   — Claude Code asks for everything: `manual` (newer), `default` (older); when its help could not be read or named neither,
+//           `acceptEdits` (a flag always goes: without one the person's own defaultMode — possibly bypassPermissions — would decide); Codex:
+//           nothing more
 // offers: what clis.detect learned from that CLI's --help ({permissionModes} · {approveForMe}); unknown → as 'edits'
 const PERMISSIONS = ['auto', 'edits', 'ask']
 const permissionOf = (v) => (PERMISSIONS.includes(v) ? v : 'auto')
@@ -178,7 +180,8 @@ function permissionArgs(agent, pref, offers = {}) {
   if (agent === 'codex') return want === 'auto' && offers?.approveForMe === true ? ['--approve-for-me'] : []
   const modes = Array.isArray(offers?.permissionModes) ? offers.permissionModes : []
   if (want === 'auto' && modes.includes('auto')) return ['--permission-mode', 'auto']
-  if (want === 'ask') return modes.includes('manual') ? ['--permission-mode', 'manual'] : modes.includes('default') ? ['--permission-mode', 'default'] : []
+  if (want === 'ask' && modes.includes('manual')) return ['--permission-mode', 'manual']
+  if (want === 'ask' && modes.includes('default')) return ['--permission-mode', 'default']
   return ['--permission-mode', 'acceptEdits']
 }
 

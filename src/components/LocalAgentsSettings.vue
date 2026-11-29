@@ -29,14 +29,17 @@ const prefText = (p) => (PREFS.find(([k]) => k === p) || PREFS[0])[1]
 const setBrowserPref = (browser) => run('browser', () => setPrefs({ browser }))
 // 「권한 확인」 (desktop 0.2.12 — desktop/src/runner/clis.js permissionArgs): how the CLI in a run's terminal asks before it acts. 'auto' (the
 // default): Claude Code's auto mode · Codex's automatic review, where the installed CLI has it (else as 'edits'); 'edits': edits in the work
-// folder go without asking (every run before 0.2.12); 'ask': it asks each time. A new choice counts from the next run.
+// folder go without asking (every run before 0.2.12); 'ask': it asks each time. A new choice counts from the next run. Only runs the person
+// starts themselves — a chat handed to their PC — follow it: a process step's run starts by itself when its job comes and carries mail
+// text, so it stays 「편집만 허락」 (runner.js openSession).
 const PERMISSIONS = [['auto', '자동(auto mode)'], ['edits', '편집만 허락'], ['ask', '매번 묻기']]
 const permissionHint = computed(() => {
   const p = st.value?.prefs?.permission
   const without = clis.value.filter(([, c]) => c.installed && c.autoMode === false).map(([, c]) => c.label)
-  if (p === 'ask') return '명령 · 파일 고치기마다 CLI 가 터미널에서 물어요 — 실행 카드에서 답해요. 바꾸면 다음 실행부터예요'
-  if (p === 'edits') return '작업 폴더 안의 파일 고치기는 묻지 않고, 명령은 CLI 가 물어요. 바꾸면 다음 실행부터예요'
-  return `CLI 가 안전한 일은 스스로 판단해 진행하고, 위험한 일만 물어요${without.length ? ` — ${eunNeun(without.join(' · '))} 자동 모드가 없는 판이라 「편집만 허락」으로 돌아요` : ''}. 바꾸면 다음 실행부터예요`
+  const scope = '채팅에서 넘긴 실행에 적용돼요 — 프로세스 단계 실행은 지금처럼 편집만 허락. 바꾸면 다음 실행부터예요'
+  if (p === 'ask') return `명령 · 파일 고치기마다 CLI 가 터미널에서 물어요 — 실행 카드에서 답해요. ${scope}`
+  if (p === 'edits') return `작업 폴더 안의 파일 고치기는 묻지 않고, 명령은 CLI 가 물어요. ${scope}`
+  return `CLI 가 안전한 일은 스스로 판단해 진행하고, 위험한 일만 물어요${without.length ? ` — ${eunNeun(without.join(' · '))} 자동 모드가 없는 판이라 「편집만 허락」으로 돌아요` : ''}. ${scope}`
 })
 const whereLine = (w, nobody) => {
   if (!w) return ''

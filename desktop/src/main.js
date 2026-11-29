@@ -579,7 +579,7 @@ ipcMain.handle('pgl:runner:prefs', (e, v) => {
   if (!fromServerPage(e)) return null
   // (a setting the page does not send — an older page — keeps what was chosen)
   settings.set({ runnerPrefs: { enabled: v?.enabled !== false, ask: v?.ask === true, finishMinutes: settings.finishMinutesOf(v?.finishMinutes), browser: settings.browserPrefOf(v?.browser ?? settings.runnerPrefs().browser),
-    permission: settings.permissionPrefOf(v?.permission ?? settings.runnerPrefs().permission) } })
+    permission: settings.permissionPrefOf(v?.permission, settings.runnerPrefs().permission) } })
   runner?.prefsChanged()
   sendRunnerState()
   return settings.runnerPrefs()

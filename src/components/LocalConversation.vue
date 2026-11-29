@@ -101,19 +101,65 @@ const hasDetail = (it) => {
   return !!(diffOf(it).length || i.content || i.command || res?.out || i.todos?.length || res?.answers || i.questions?.length)
 }
 const firstLines = (t, n = 2) => { const ls = String(t || '').split('\n').filter((l) => l.trim()); return ls.slice(0, n).join('\n') + (ls.length > n ? ' …' : '') }
-// a pasted message as Claude Code records it (2.1.332: <pasted_content id="…">…</pasted_content>) → the words that were pasted
-const unwrap = (t) => String(t || '').replace(/<pasted_content\b[^>]*>\n?/g, '').replace(/\n?<\/pasted_content>/g, '')
+// a pasted message as Claude Code records it (2.1.332: <pasted_content id="…">…</pasted_content>) → the words that were pasted. Only the
+// CLI's own wrapper is taken off — one that starts the item (and its closing tag at the end): the same tag in the middle of what a person
+// wrote stays as they wrote it
+const unwrap = (t) => {
+  const s = String(t || '')
+  const open = /^\s*<pasted_content\b[^>]*>\n?/.exec(s)
+  return open ? s.slice(open[0].length).replace(/\n?<\/pasted_content>\s*$/, '') : s
+}
 const flat = (t) => String(t || '').replace(/\s+/g, ' ').trim()
 // the run's own first message: the one the desktop marked; else (a desktop that could not tell — the wrapped paste) a step's first message
-// in its session, a chat's message that carries this run's words with more around them (the hand-over)
+// in its session, and for a chat this run's message: among the person's messages from when the run started on (a resumed session's
+// history comes first — older; a minute for the clocks), not a steer, newest first, the first that is this run's — a hand-over whose
+// person's part (after 「[<사람> 님의 메시지]」 — skills/process-discovery/prompts/local-chat.md; 「's message]」 in a company's English
+// wording) holds the run's words, the words themselves (a resumed session is given only them, with any attachments after them), or a
+// message that holds them with more around it. Newest first: a short reply — 「네」 — is also in older hand-overs and their recaps.
+// (our hand-over's own markers only — never the person's words: the section header promptFor's template writes on a line of its own, and
+// the language note langInstruction() puts after the message in English mode)
+const MESSAGE_HEAD = /^\[[^\]\n]*(?: 님의 메시지|'s message)\]$/gm
+const LANG_NOTE = '\n\n[Instruction] '
+const personPart = (t) => {
+  let m, last = null
+  MESSAGE_HEAD.lastIndex = 0
+  while ((m = MESSAGE_HEAD.exec(t))) last = m
+  if (!last) return null
+  const rest = t.slice(last.index + last[0].length)
+  const k = rest.indexOf(LANG_NOTE)
+  return k >= 0 ? rest.slice(0, k) : rest
+}
 const firstId = computed(() => {
   const users = items.value.filter((it) => it.t === 'user' && !it.cmd)
   const marked = users.find((it) => it.first)
   if (marked) return marked.id
   if (!r.value.chat) return users[0]?.id || null
   const w = flat(r.value.words).slice(0, 60)
-  return (w && users.find((it) => { const t = flat(unwrap(it.text)); return t.length > w.length && t.includes(w) })?.id) || null
+  if (!w) return null
+  const since = Date.parse(r.value.startedAt || '') - 60_000
+  const recent = users.filter((it) => !it.steerId && !(Date.parse(it.at) < since)).reverse()
+  return recent.find((it) => {
+    const t = flat(unwrap(it.text))
+    const part = personPart(unwrap(it.text))
+    return part != null ? flat(part).includes(w) : t.startsWith(w) || (t.length > w.length && t.includes(w))
+  })?.id || null
 })
+// what was handed over besides the words: a hand-over (the chat's recap, the folder's notes), or attachments after the words — nothing when
+// the message is the words alone (a resumed session)
+const isHandOver = (it) => personPart(unwrap(it.text)) != null
+// A message shown as the person's words with the rest folded: this chat run's first message, and any other message that has the shape of
+// a hand-over (a resumed session's history holds the hand-overs of the chat's earlier runs) — never a step's prompt (「단계 프롬프트」 keeps
+// its fold) nor a command. → {said, first} or null
+function handOverOf(it) {
+  if (it.t !== 'user' || it.cmd || (!r.value.chat && it.id === firstId.value)) return null
+  const first = it.id === firstId.value && !!r.value.chat
+  if (first && r.value.words) return { said: r.value.words, first }
+  const part = isHandOver(it) ? personPart(unwrap(it.text)).trim() : null
+  return part ? { said: part, first } : null
+}
+// what was handed over besides the words: a hand-over (the chat's recap, the folder's notes), or attachments after the words — nothing when
+// the message is the words alone (a resumed session)
+const handedMore = (it) => flat(unwrap(it.text)) !== flat(handOverOf(it)?.said)
 const toggle = (id) => { open.value = { ...open.value, [id]: !open.value[id] } }
 const md = (t) => safeMarkdown(t)
 
@@ -172,12 +218,13 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
         <template v-else>남은 대화가 없어요</template>
       </p>
       <template v-for="it in rows" :key="it.id">
-        <!-- a chat run's first message: the person's own words, the hand-over folded under them -->
-        <div v-if="it.t === 'user' && it.id === firstId && run.chat && run.words" class="msg user handover" data-test="local-run-conv-user" data-first="yes">
-          <small class="who" data-test="local-run-conv-who">{{ person }} · {{ run.resumed ? '채팅에서 이어서 보냄' : '채팅에서 보냄' }}</small>
-          <div class="bubble" data-test="local-run-conv-words"><pre class="plain">{{ run.words }}</pre></div>
-          <div class="think given">
-            <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> 넘겨준 내용 — 대화 요약 · 작업 폴더 안내</button>
+        <!-- a chat run's first message, or an earlier run's hand-over in a resumed session's history: the person's own words, the hand-over
+             folded under them -->
+        <div v-if="handOverOf(it)" class="msg user handover" data-test="local-run-conv-user" :data-first="handOverOf(it).first ? 'yes' : null" data-handover="yes">
+          <small class="who" data-test="local-run-conv-who">{{ person }} · {{ handOverOf(it).first ? (run.resumed ? '채팅에서 이어서 보냄' : '채팅에서 보냄') : '앞선 실행 · 채팅에서 보냄' }}</small>
+          <div class="bubble" data-test="local-run-conv-words"><pre class="plain">{{ handOverOf(it).said }}</pre></div>
+          <div v-if="handedMore(it)" class="think given">
+            <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ isHandOver(it) ? '넘겨준 내용 — 대화 요약 · 작업 폴더 안내' : '넘겨준 내용 — 첨부한 파일' }}</button>
             <pre v-if="open[it.id]" class="given-tx" data-test="local-run-conv-given-text">{{ unwrap(it.text) }}</pre>
           </div>
         </div>
@@ -248,6 +295,7 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
       <div v-if="wait" class="ask startwait" data-test="local-run-wait" :data-key="wait.key || ''">
         <b class="q">{{ agentName }}{{ josa(agentName) }} 시작하기 전에 터미널에서 답을 기다려요</b>
         <small v-if="wait.explain" class="sub explain" data-test="local-run-wait-explain">{{ wait.explain }}</small>
+        <small v-if="wait.consent" class="sub consent" data-test="local-run-wait-consent">허락을 묻는 화면이에요 — 내용을 읽고 직접 골라 주세요</small>
         <pre v-if="wait.lines?.length" ref="screenBox" class="screen" data-test="local-run-wait-screen">{{ wait.lines.join('\n') }}</pre>
         <div v-if="owner" class="keys" data-test="local-run-wait-keys">
           <button v-for="[k, label] in WAIT_KEYS" :key="k" type="button" class="key press" :class="{ rec: wait.key === k }" :disabled="!!pressed" :data-key="k"
@@ -338,6 +386,7 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
   font-size: 12.5px; line-height: 1.55; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--hairline); }
 /* the CLI waits before its first message: the screen in a box of its own (never wider than the card), the keys */
 .startwait .explain { color: var(--text-primary); font-size: 13px; line-height: 1.5; }
+.startwait .consent { color: var(--color-attention, var(--color-info)); font-size: 12.5px; font-weight: 600; }
 .screen { margin: 0; max-height: 200px; overflow: auto; padding: 8px 10px; border-radius: 10px; background: var(--button-bg); font: 11.5px/1.45 "SF Mono", Menlo, monospace;
   white-space: pre; max-width: 100%; min-width: 0; }
 .keys { display: flex; flex-wrap: wrap; gap: 6px; }

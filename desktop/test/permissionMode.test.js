@@ -15,7 +15,7 @@ const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const C = require('../src/runner/clis')
-const { CliSession, tookFirst } = require('../src/runner/session')
+const { CliSession, tookFirst, unwrapPaste, sameStart } = require('../src/runner/session')
 const { Runner } = require('../src/runner/runner')
 const P = require('../src/runner/pty')
 const settings = require('../src/settings')
@@ -80,7 +80,7 @@ test('도움말에서 읽기: Claude Code 의 --permission-mode 선택지 · Cod
   assert.deepEqual(C.permissionModesOf(CLAUDE_NEW.replace(/\n/g, '\r\n')), ['acceptEdits', 'auto', 'bypassPermissions', 'manual', 'dontAsk', 'plan'])
 })
 
-test('설정 → CLI 의 플래그: 자동은 그 CLI 가 내놓을 때만, 없으면 지금까지처럼(acceptEdits · 아무것도) — 매번 묻기는 manual · default · 없음', () => {
+test('설정 → CLI 의 플래그: 자동은 그 CLI 가 내놓을 때만, 없으면 지금까지처럼(acceptEdits · 아무것도) — 매번 묻기는 manual · default, 없으면 acceptEdits', () => {
   const NEW = { permissionModes: C.permissionModesOf(CLAUDE_NEW) }
   const OLD = { permissionModes: C.permissionModesOf(CLAUDE_OLD) }
   const UNKNOWN = {}
@@ -90,7 +90,10 @@ test('설정 → CLI 의 플래그: 자동은 그 CLI 가 내놓을 때만, 없�
   assert.deepEqual(C.permissionArgs('claude-code', 'edits', NEW), ['--permission-mode', 'acceptEdits'])
   assert.deepEqual(C.permissionArgs('claude-code', 'ask', NEW), ['--permission-mode', 'manual'])
   assert.deepEqual(C.permissionArgs('claude-code', 'ask', OLD), ['--permission-mode', 'default'])
-  assert.deepEqual(C.permissionArgs('claude-code', 'ask', UNKNOWN), [], '모르는 선택지는 넘기지 않는다(CLI 가 시작을 거절함)')
+  // (its help could not be read, or names neither: acceptEdits — never no flag, which would leave it to the person's own defaultMode)
+  assert.deepEqual(C.permissionArgs('claude-code', 'ask', UNKNOWN), ['--permission-mode', 'acceptEdits'])
+  assert.deepEqual(C.permissionArgs('claude-code', 'ask', { permissionModes: ['acceptEdits', 'plan'] }), ['--permission-mode', 'acceptEdits'])
+  for (const pref of ['auto', 'edits', 'ask']) for (const o of [NEW, OLD, UNKNOWN]) assert.ok(C.permissionArgs('claude-code', pref, o).includes('--permission-mode'), `${pref}: always a flag`)
   // no setting, or one this app does not know: the default, auto
   for (const v of [undefined, null, '', 'bypassPermissions', 'yolo']) assert.deepEqual(C.permissionArgs('claude-code', v, NEW), ['--permission-mode', 'auto'])
   assert.deepEqual(C.permissionArgs('codex', 'auto', { approveForMe: true }), ['--approve-for-me'])
@@ -187,20 +190,59 @@ test('세션의 명령: Claude Code 는 --permission-mode auto(없으면 acceptE
   assert.ok(resumed.includes('--approve-for-me'), '이어서 하는 세션에도(codex resume 이 받는 옵션)')
 })
 
-test('runner: 사람의 설정과 그 CLI 가 내놓는 것을 세션에 넘긴다', { skip: !P.load() && 'node-pty 없음' }, () => {
+test('runner: 사람의 설정은 채팅 실행에만 — 단계(사람 없이 시작, 메일 글)는 편집만 허락 그대로 · 그 CLI 가 내놓는 것을 세션에 넘긴다', { skip: !P.load() && 'node-pty 없음' }, () => {
   const dataDir = path.join(ROOT, 'runner')
   let pref = 'ask'
   const r = new Runner({ dataDir, server: 'http://127.0.0.1:9', prefs: () => ({ enabled: true, ask: false, permission: pref }), mode: 'auto',
     caps: { 'claude-code': { installed: true, version: '2.1.332', permissionModes: C.permissionModesOf(CLAUDE_NEW) }, codex: { installed: true, approveForMe: true } } })
   const cwd = path.join(dataDir, 'w')
   fs.mkdirSync(cwd, { recursive: true })
-  const S = r.openSession({ kind: 'dev', ref: 'x', agent: 'claude-code', cwd, stateDir: path.join(dataDir, 's'), start: false })
+  const S = r.openSession({ kind: 'chat', ref: 'x', agent: 'claude-code', cwd, stateDir: path.join(dataDir, 's'), start: false })
   assert.equal(S.permission, 'ask')
   assert.deepEqual(S.offers.permissionModes, C.permissionModesOf(CLAUDE_NEW))
   pref = undefined
-  const X = r.openSession({ kind: 'dev', ref: 'y', agent: 'codex', cwd, stateDir: path.join(dataDir, 's2'), start: false })
+  const X = r.openSession({ kind: 'chat', ref: 'y', agent: 'codex', cwd, stateDir: path.join(dataDir, 's2'), start: false })
   assert.equal(C.permissionOf(X.permission), 'auto')
   assert.equal(X.offers.approveForMe, true)
+  assert.ok(X.codexArgs().args.includes('--approve-for-me'))
+  // a process step's run (it starts by itself when its job comes; its prompt carries mail text): acceptEdits whatever the setting — and
+  // so is any other kind of session
+  pref = 'auto'
+  for (const kind of ['step', 'dev']) {
+    const T = r.openSession({ kind, ref: `z-${kind}`, agent: 'claude-code', cwd, stateDir: path.join(dataDir, `s3-${kind}`), start: false })
+    assert.equal(T.permission, 'edits', kind)
+    fs.mkdirSync(T.stateDir, { recursive: true })
+    T.realCwd = fs.realpathSync(cwd)
+    T.env = { CLAUDE_CONFIG_DIR: path.join(dataDir, 'cc') }
+    const a = T.claudeArgs().args
+    assert.equal(a[a.indexOf('--permission-mode') + 1], 'acceptEdits', kind)
+    const K = r.openSession({ kind, ref: `c-${kind}`, agent: 'codex', cwd, stateDir: path.join(dataDir, `s4-${kind}`), start: false })
+    K.realCwd = fs.realpathSync(cwd)
+    assert.ok(!K.codexArgs().args.includes('--approve-for-me'), kind)
+  }
+  r.sessions.clear()
+})
+
+test('터미널을 알릴 때 첫 메시지가 아직 남았는지(pending)도 — 줄 첫 메시지가 없는 세션(다시 붙은 실행)은 false', { skip: !P.load() && 'node-pty 없음' }, () => {
+  const dataDir = path.join(ROOT, 'runner-pending')
+  const sent = []
+  const r = new Runner({ dataDir, server: 'http://127.0.0.1:9', prefs: () => ({ enabled: true, ask: false }), mode: 'auto', caps: { 'claude-code': { installed: true } } })
+  r.send = (m) => sent.push(m)
+  const cwd = path.join(dataDir, 'w')
+  fs.mkdirSync(cwd, { recursive: true })
+  const A = r.openSession({ kind: 'chat', ref: 'a', agent: 'claude-code', cwd, stateDir: path.join(dataDir, 'sa'), start: false, prompt: '첫 메시지' })
+  const B = r.openSession({ kind: 'chat', ref: 'b', agent: 'claude-code', cwd, stateDir: path.join(dataDir, 'sb'), start: false })
+  assert.equal(A.pendingFirst(), true)
+  assert.equal(B.pendingFirst(), false, 'nothing to give: a run attached again to a session that took its message')
+  // the CLI's records show it: no longer pending — and the terminal said again says so
+  A.records([{ id: 'u1', t: 'user', text: wrapped('첫 메시지') }])
+  assert.equal(A.pendingFirst(), false)
+  r.announce(A.id, r.sessions.get(A.id))
+  r.announce(B.id, r.sessions.get(B.id))
+  assert.deepEqual(sent.filter((m) => m.type === 'term-open').map((m) => m.pending), [false, false])
+  const C2 = r.openSession({ kind: 'chat', ref: 'c', agent: 'claude-code', cwd, stateDir: path.join(dataDir, 'sc'), start: false, prompt: '또 다른 첫 메시지' })
+  r.announce(C2.id, r.sessions.get(C2.id))
+  assert.equal(sent.filter((m) => m.type === 'term-open').at(-1).pending, true)
   r.sessions.clear()
 })
 
@@ -213,6 +255,9 @@ test('데스크톱 설정 「권한 확인」: 기본은 자동, 모르는 값�
     settings.init(dir)
     assert.equal(settings.runnerPrefs().permission, 'edits', '앱을 다시 켜도')
     for (const v of ['yolo', '', null, undefined, 1]) assert.equal(settings.permissionPrefOf(v), 'auto')
+    // (what the page sends that this app does not know keeps the current setting — main.js pgl:runner:prefs)
+    for (const v of ['yolo', '', null, undefined, 1]) assert.equal(settings.permissionPrefOf(v, 'ask'), 'ask')
+    assert.equal(settings.permissionPrefOf('edits', 'ask'), 'edits')
     assert.deepEqual(settings.PERMISSION_PREFS, ['auto', 'edits', 'ask'])
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
@@ -229,6 +274,28 @@ test('붙여 넣은 첫 메시지가 <pasted_content> 에 싸여 기록돼도 �
   assert.equal(out.find((x) => x.id === 'u1').first, true)
   assert.equal(out.find((x) => x.id === 'u2').first, undefined, '첫 항목은 한 번만')
   assert.equal(out.find((x) => x.id === 'c1').first, undefined)
+})
+
+test('이어서 연 세션: 지난 기록의 비슷한 첫 메시지가 아니라 이 세션에서 받은 것만 첫 항목으로', () => {
+  const S = new CliSession({ agent: 'claude-code', cwd: ROOT, stateDir: path.join(ROOT, 'state-resumed'), prompt: FIRST, resume: crypto.randomUUID(), pty: {} })
+  S.startedAt = Date.now()
+  const out = []
+  S.on('tx', (items) => out.push(...items))
+  const old = new Date(S.startedAt - 10 * 60_000).toISOString()
+  S.records([{ id: 'h1', t: 'user', at: old, text: wrapped(FIRST) }, { id: 'h2', t: 'text', at: old, text: '지난 답' }])
+  assert.equal(out.find((x) => x.id === 'h1').first, undefined, 'history')
+  assert.equal(S.pendingFirst(), true)
+  S.records([{ id: 'u1', t: 'user', at: new Date().toISOString(), text: wrapped(FIRST) }])
+  assert.equal(out.find((x) => x.id === 'u1').first, true)
+  assert.equal(S.pendingFirst(), false)
+})
+
+test('감싼 표시는 메시지를 시작하는 것만 벗긴다 — 사람이 쓴 글 가운데의 같은 표시는 그대로', () => {
+  assert.equal(unwrapPaste(wrapped('붙여 넣은 글')), '붙여 넣은 글')
+  assert.equal(unwrapPaste(`  ${wrapped('앞에 빈칸')}  `), '앞에 빈칸')
+  const typed = '설명: <pasted_content id="x"> 라는 표시가 보여요 </pasted_content> 이건 뭐죠'
+  assert.equal(unwrapPaste(typed), typed)
+  assert.equal(sameStart(`설명: ${wrapped('붙여 넣은 글')}`, '붙여 넣은 글'), false, 'a wrapper in the middle is not taken off')
 })
 
 test('LA-TERM-RESUME: 다시 켠 앱이 CLI 기록에서 첫 메시지를 찾는다 — <pasted_content> 에 싸여 있어도(다시 넣지 않음)', () => {

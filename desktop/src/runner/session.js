@@ -363,6 +363,9 @@ class CliSession extends EventEmitter {
   }
   // the asks still open (a viewer that comes later sees them in the conversation)
   openAsks() { return [...this.asks.values()] }
+  // a first message is still to be taken in this session (one was given and the CLI's records have not shown it yet) — the server reads a
+  // quiet screen only then (relay.js: what the CLI waits for before its first message); a run attached again to a session that took it has none
+  pendingFirst() { return !!this.prompt0 && !this.sawFirst }
   resize(cols, rows) {
     const c = Math.max(20, Math.min(400, cols | 0)), r = Math.max(5, Math.min(200, rows | 0))
     if (this.exited || !this.p || (c === this.cols && r === this.rows)) return
@@ -494,8 +497,10 @@ class CliSession extends EventEmitter {
       if (it.t === 'tool') this.calls.set(it.call, { name: it.name, input: it.input })
       else if (it.t === 'result') { const c = this.calls.get(it.call); this.calls.delete(it.call); if (c) this.closeAsks(c.name) }
     }
-    // (the step's own first message — the prompt the runner pasted, or Codex's pointer to its prompt file)
-    if (this.prompt0 && !this.sawFirst) for (const it of items) if (it.t === 'user' && (sameStart(it.text, this.prompt0) || sameStart(it.text, PROMPT_POINTER))) { it.first = true; this.sawFirst = true; break }
+    // (the step's own first message — the prompt the runner pasted, or Codex's pointer to its prompt file — taken in this session: a resumed
+    // session's history comes first and may hold an older first message that starts the same way; this computer's clock wrote both)
+    const since = (this.startedAt || 0) - 5000
+    if (this.prompt0 && !this.sawFirst) for (const it of items) if (it.t === 'user' && !(Date.parse(it.at) < since) && (sameStart(it.text, this.prompt0) || sameStart(it.text, PROMPT_POINTER))) { it.first = true; this.sawFirst = true; break }
     this.emitTx(items)
     if (items.some((it) => it.t === 'note' && it.kind === 'interrupted') && this.busy) {
       this.busy = false
@@ -610,8 +615,13 @@ function codexMcp(tools) {
 
 // A paste as Claude Code records it: 2.1.332 keeps a bracketed paste in its session jsonl inside <pasted_content id="…">…</pasted_content>
 // (measured 2026-11-29 — a chat run's first message came back as `<pasted_content id="16b5">[이 대화의 앞부분 …`). The wrapper is the
-// CLI's own markup around the words, not part of them: it is taken off before the words are compared.
-const unwrapPaste = (s) => String(s ?? '').replace(/<pasted_content\b[^>]*>\n?/g, '').replace(/\n?<\/pasted_content>/g, '')
+// CLI's own markup around the words, not part of them: it is taken off before the words are compared — only a wrapper that starts the
+// message (and its closing tag at the end); the same tag inside what a person wrote stays.
+const unwrapPaste = (v) => {
+  const s = String(v ?? '')
+  const open = /^\s*<pasted_content\b[^>]*>\n?/.exec(s)
+  return open ? s.slice(open[0].length).replace(/\n?<\/pasted_content>\s*$/, '') : s
+}
 // the step's first message as the CLI recorded it (its first words — a paste may come back with its line breaks changed, or wrapped)
 const sameStart = (a, b) => { const n = (x) => unwrapPaste(x).replace(/\s+/g, ' ').trim().slice(0, 60); return !!n(b) && n(a).startsWith(n(b)) }
 const PROMPT_POINTER = 'Read .pgl-run/prompt.md in this folder and do the work it describes. / 이 폴더의 .pgl-run/prompt.md 를 읽고 거기 적힌 일을 하세요.'

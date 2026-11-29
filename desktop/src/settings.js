@@ -135,7 +135,8 @@ const browserPrefOf = (v) => (BROWSER_PREFS.includes(v) ? v : 'own')
 // 「권한 확인」 — how the person's CLI asks before it acts in a run's terminal (0.2.12; 2026-11-29 「기본적으로 오토모드로 쉘을 띄울 때부터 띄울 수
 // 없나?」): 'auto' (the default) · 'edits' · 'ask'
 const PERMISSION_PREFS = ['auto', 'edits', 'ask']
-const permissionPrefOf = (v) => (PERMISSION_PREFS.includes(v) ? v : 'auto')
+// (fallback: what an unknown value becomes — 'auto' for what is stored; the page's unknown value keeps the current setting — main.js)
+const permissionPrefOf = (v, fallback = 'auto') => (PERMISSION_PREFS.includes(v) ? v : fallback)
 const runnerPrefs = () => ({ enabled: data.runnerPrefs?.enabled !== false, ask: data.runnerPrefs?.ask === true, finishMinutes: finishMinutesOf(data.runnerPrefs?.finishMinutes),
   browser: browserPrefOf(data.runnerPrefs?.browser), permission: permissionPrefOf(data.runnerPrefs?.permission) })
 

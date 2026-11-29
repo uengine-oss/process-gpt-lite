@@ -203,8 +203,9 @@ cd e2e && npx playwright test --project=feature tests/feature/local-agents-colla
 
 | 시험 | 결과 |
 |---|---|
-| `server/test/localStartWait.test.js` | 7/7(화면 모델이 없는 경우와 `@xterm/headless`를 NODE_PATH로 지정한 경우 모두) |
-| `e2e/tests/feature/local-agents-startwait.spec.js` | 5/5 |
-| `desktop/test/permissionMode.test.js` | 10/10 |
+| `server/test/localStartWait.test.js` | 12/12(검토 반영 뒤 — 허락을 묻는 화면 · 읽는 도중의 첫 메시지 · 60줄 × 200자 · 사람별 · 프로세스별 예산 · 가장 새 세션 · `pending`)(화면 모델이 없는 경우와 `@xterm/headless`를 NODE_PATH로 지정한 경우 모두) |
+| `e2e/tests/feature/local-agents-startwait.spec.js` | 5/5(F-LA-05는 같은 세션을 이어 연 「네」까지) |
+| `server/test/chatAgents.test.js` | 12/12(카드의 `words`에는 입력한 글만 포함) |
+| `desktop/test/permissionMode.test.js` | 13/13(단계는 acceptEdits · 「매번 묻기」의 대체 방식 · `pending` · 이어 연 세션의 첫 항목 · 시작 부분의 감싼 표시만 제거) |
 
-사진(390px): `results/start-wait/la01-viewer-wait.png` · `la02-owner-wait-theme.png` · `la02-owner-wait-notes.png` · `la02-owner-terminal.png` · `la02-owner-taken.png` · `la03-chat-starting.png` · `la04-chat-first-folded.png` · `la04-chat-first-open.png` · `la05-old-desktop-folded.png`. 이 시험 스택의 서버에는 `@xterm/headless`가 없어 카드의 화면 줄에 바이트의 끝부분이 표시된다(이전 화면의 끝이 함께 보임). 운영 서버에서는 화면 모델에 보이는 줄을 표시한다.
+사진(390px): `results/start-wait/la01-viewer-wait.png` · `la02-owner-wait-theme.png` · `la02-owner-wait-notes.png` · `la02-owner-terminal.png` · `la02-owner-taken.png` · `la03-chat-starting.png` · `la04-chat-first-folded.png` · `la04-chat-first-open.png` · `la05-old-desktop-folded.png` · `la05-old-desktop-resumed.png`. 이 시험 스택의 서버에는 `@xterm/headless`가 없어 카드의 화면 줄에 바이트의 끝부분이 표시된다(이전 화면의 끝이 함께 보임). 운영 서버에서는 화면 모델에 보이는 줄을 표시한다.

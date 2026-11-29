@@ -11,10 +11,12 @@
 // F-LA-01 서하린 (390px): the card — the model's line, the screen, 「윤태호님이 터미널에서 답해야 해요」, no keys; the 「터미널」 tab's dot
 // F-LA-02 윤태호 (390px): the keys, Enter recommended → pressed → the next screen (unsure: no recommendation) → 「터미널 보기」 → Enter
 //         from the card → the CLI takes the step's prompt: the card is gone for both, the prompt folded as 「단계 프롬프트」 without the
-//         wrapper; the CLI started in auto mode
+//         wrapper; a process step's CLI started as before (acceptEdits — the 「권한 확인」 setting is for chat runs only)
 // F-LA-03 a chat run still starting (output flowing — nothing read yet): the empty line points to 「터미널」, 「터미널 보기」 switches
 // F-LA-04 the chat run's first message: his own words as the bubble, 「넘겨준 내용 — 대화 요약 · 작업 폴더 안내」 folded, plain text, no wrapper
-// F-LA-05 an older desktop that does not mark the first message (the conversation's `first` taken out on the way): still folded
+// F-LA-05 an older desktop that does not mark the first message (the conversation's `first` taken out on the way): still folded — and in
+//         the chat's next run (the same CLI session resumed: the older hand-over is in its conversation too, and the CLI is given only the
+//         words) a short reply 「네」 is this run's message, not the older hand-over that also holds 「네」 — which is folded too
 // It starts its own stack (lib/localStack.js: a BFF in tenant localagent-wait and Vite, on free ports from 8790 · 5190).
 //   cd e2e && npx playwright test --project=feature tests/feature/local-agents-startwait.spec.js
 import { test, expect } from '@playwright/test'
@@ -41,7 +43,8 @@ function startModel() {
     const b = (() => { try { return JSON.parse(raw) } catch { return {} } })()
     const user = String(b.messages?.find((m) => m.role === 'user')?.content || '')
     if (!req.url.includes('/chat/completions') || !/\[지금 화면\]/.test(user)) { res.writeHead(503); return res.end('{}') }
-    const screen = user.split('[지금 화면]')[1] || ''
+    // (the screen is the prompt's last section — the prompt names 「[지금 화면]」 once more before it, saying it is data)
+    const screen = user.split('[지금 화면]').pop() || ''
     asked.push({ screen })
     const a = /Security notes/.test(screen) ? { key: 'enter', confidence: 0.55, say: NOTES_SAYS }
       : /Choose the text style/.test(screen) ? { key: 'enter', confidence: 0.93, say: THEME_SAYS }
@@ -174,9 +177,9 @@ test('F-LA-02 윤태호(390px): 추천 키(Enter)를 누르면 다음 화면을 
   }
   // (the CLI's own record kept the wrapper — the view never shows it)
   expect(cliLog().some((x) => x.received && x.session)).toBe(true)
-  // started in auto mode (desktop 0.2.12 — the fake's help offers it)
+  // a process step's run: acceptEdits as before, whatever the setting (it starts by itself and its prompt carries mail text)
   const start = cliLog().find((x) => Array.isArray(x.args) && x.kind === 'claude')
-  expect(start.args.join(' ')).toContain('--permission-mode auto')
+  expect(start.args.join(' ')).toContain('--permission-mode acceptEdits')
   await card(phoneT, job.id).scrollIntoViewIfNeeded()
   await shot(phoneT, 'la02-owner-taken')
   const done = await S.settled(todo, 60000)
@@ -185,7 +188,8 @@ test('F-LA-02 윤태호(390px): 추천 키(Enter)를 누르면 다음 화면을 
 })
 
 let chatJob
-const WORDS = '다음 주 회의 메모를 남겨 줘\nWRITE 회의.md :: 안건 1. 예산 2. 일정'
+// (「네」 is in it on purpose: F-LA-05's next message is just 「네」, which this older hand-over then holds too)
+const WORDS = '다음 주 회의 메모를 네 줄로 남겨 줘\nWRITE 회의.md :: 안건 1. 예산 2. 일정'
 test('F-LA-03 채팅 실행이 아직 켜지는 중이면(출력이 이어짐 — 읽기 전): 빈 줄이 「터미널」을 가리키고 「터미널 보기」로 바뀐다', async () => {
   await phoneT.goto('/chat')
   await expect(phoneT.locator('.composer textarea').first()).toBeVisible({ timeout: 20000 })
@@ -198,6 +202,8 @@ test('F-LA-03 채팅 실행이 아직 켜지는 중이면(출력이 이어짐 �
   await r.text()
   chatJob = (await waitFor(async () => (await chatJobs())[0], 15000, 'the chat job')).id
   await waitFor(() => starts() > before, 20000, 'its CLI started')
+  // (a chat run the person started: auto mode — desktop 0.2.12, the setting's default, offered by the fake's help)
+  expect(cliLog().filter((x) => Array.isArray(x.args) && x.kind === 'claude').at(-1).args.join(' ')).toContain('--permission-mode auto')
   delete process.env.FAKE_TUI_SLOW_START
   // (a phone opens on 홈: the chat is its 「채팅」 tab)
   await phoneT.locator('.top .seg button[data-tab="chat"]').click()
@@ -263,5 +269,36 @@ test('F-LA-05 첫 메시지 표시가 없는 이전 데스크톱(대화 항목�
   await expect(c.locator('[data-test=local-run-conv-user]')).toHaveCount(1)
   await first.scrollIntoViewIfNeeded()
   await shot(old, 'la05-old-desktop-folded')
+  // the chat's next run: 「네」 — the same CLI session resumed, so its conversation starts with the older hand-over (which holds 「네」 too)
+  await waitFor(async () => (await chatJobs())[0]?.state === 'done', 30000, 'the first run ended')
+  const took = () => cliLog().filter((x) => x.received).length
+  const tookBefore = took()
+  const r = await fetch(`http://127.0.0.1:${S.apiPort}/api/threads/${main.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TH.token}` },
+    body: JSON.stringify({ text: '네', agent: 'claude-code' }) })
+  await r.text()
+  const next = await waitFor(async () => (await chatJobs())[1], 15000, 'the next run')
+  expect(next.chat.resumeOf).toBeTruthy()
+  await waitFor(() => took() > tookBefore, 30000, 'its CLI took the hand-over')
+  const c2 = card(old, next.id)
+  await expect(tab(c2, 'chat')).toHaveAttribute('aria-selected', 'true', { timeout: 20000 })
+  const mine = c2.locator('[data-test=local-run-conv-user][data-first=yes]')
+  await expect(mine).toHaveCount(1, { timeout: 30000 })
+  await expect(mine.locator('[data-test=local-run-conv-words]')).toHaveText('네')
+  await expect(mine.locator('[data-test=local-run-conv-who]')).toHaveText('윤태호 · 채팅에서 이어서 보냄')
+  // (a resumed session is given only the words — nothing more was handed over, so nothing is folded)
+  await expect(mine.locator('[data-test=local-run-conv-given]')).toHaveCount(0)
+  // the older hand-over is still in this session's conversation — not this run's first, and folded like one: its person's words as the
+  // bubble, the recap and the folder's notes under 「넘겨준 내용」 (found by the hand-over's own section header, the wrapper gone, no `first`)
+  const older = c2.locator('[data-test=local-run-conv-user][data-handover=yes]:not([data-first])')
+  await expect(older).toHaveCount(1)
+  await expect(older.locator('[data-test=local-run-conv-words]')).toHaveText(WORDS)
+  await expect(older.locator('[data-test=local-run-conv-who]')).toHaveText('윤태호 · 앞선 실행 · 채팅에서 보냄')
+  await expect(older.locator('[data-test=local-run-conv-given]')).toHaveText(/넘겨준 내용 — 대화 요약 · 작업 폴더 안내/)
+  await expect(older.locator('[data-test=local-run-conv-given-text]')).toHaveCount(0)
+  await expect(c2.locator('[data-test=local-run-conversation]')).not.toContainText('git 명령')
+  await expect(c2.locator('[data-test=local-run-conversation]')).not.toContainText('님의 메시지]')
+  await expect(c2.locator('[data-test=local-run-conversation]')).not.toContainText('pasted_content')
+  await mine.scrollIntoViewIfNeeded()
+  await shot(old, 'la05-old-desktop-resumed')
   expect(old.errors).toEqual([])
 })
