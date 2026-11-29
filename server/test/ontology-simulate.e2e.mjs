@@ -34,7 +34,9 @@ const KEY = classicKey(TENANT, DEF)
 const users = [], closers = []
 after(async () => {
   for (const c of closers) c()
-  for (const table of ['pro_def_links', 'pro_onto_jobs', 'pro_corrections', 'pro_policy_decisions', 'pro_role_assignments', 'pro_local_devices']) await q(`delete from ${table} where tenant_id=$1`, [TENANT]).catch((e) => console.warn('cleanup', table, e.message))
+  for (const table of ['pro_def_links', 'pro_onto_jobs', 'pro_corrections', 'pro_policy_decisions', 'pro_role_assignments', 'pro_local_devices', 'pro_lane_agents']) {
+    await q(`delete from ${table} where tenant_id=$1`, [TENANT]).catch((e) => { if (e.code !== '42P01') console.warn('cleanup', table, e.message) })
+  }
   await q('delete from pro_profile where user_id = any($1::uuid[])', [users.map((u) => u.id)]).catch(() => {})
   await q('delete from tenants where id=$1', [TENANT]).catch((e) => console.warn('cleanup tenants', e.message))
   await pool.end()
