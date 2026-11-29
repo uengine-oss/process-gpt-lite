@@ -14,6 +14,8 @@
 //   AB-I-17 화면에서 멈추기(POST …/stop): 남에게는 404, 주인이 멈추면 cancelled
 //   AB-I-18 다른 사람의 Process GPT 방: 거절하고 「다시 시도하지 마세요」, 아무것도 생기지 않는다 — 방이 없는 대화 · 다른 회사에 사람 없이 둔 방(Lite
 //           의 대화)은 예전처럼 그 사람의 방에서 읽기만, 작업 주소는 다른 회사의 주소로는 404
+// 승인은 세 갈래뿐(2026-11-29 사용자 결정 — lib/browserApprovals.js): 결제 · 보내기 · 되돌릴 수 없는 일만 카드, 다른 공개 사이트 열기와 작업
+// 파일 올리기는 카드 없이(AB-I-10 · 13 · 14 · 15 · 19 · 20), 회사가 한 갈래를 「자동」으로 두면 그 카드도 없다(AB-I-22)
 // 시험 사람은 고정 주소의 시험 계정(pro-rt-agentbrowser-*), 끝나면 그 사람의 방 · 메시지를 지운다. DB 가 없으면 건너뜀.
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -38,10 +40,11 @@ const judgeServer = await new Promise((r) => {
       const b = JSON.parse(raw)
       const keys = (b.options || []).map((o) => o.key)
       effects.push({ state: String(b.state || '') })
-      // the effect gate (lib/browser.js EFFECT_OPTIONS): removing is outside the person's workspace, generating is in it, the rest only looks
+      // the effect gate (lib/browser.js EFFECT_OPTIONS): removing cannot be undone, sharing or sending reaches other people, generating is in
+      // the person's own workspace, the rest only looks
       const control = /Control: "([^"]*)"/.exec(String(b.state || ''))?.[1] || /Web address: "([^"]*)"/.exec(String(b.state || ''))?.[1] || ''
-      if (keys.includes('outside')) {
-        const p = /삭제|delete|unsubscribe|공유/i.test(control) ? { outside: 0.92 } : /생성/.test(control) ? { own: 0.9 } : { look: 0.9 }
+      if (keys.includes('irreversible')) {
+        const p = /삭제|delete|unsubscribe/i.test(control) ? { irreversible: 0.92 } : /공유|보내기/.test(control) ? { send: 0.92 } : /생성/.test(control) ? { own: 0.9 } : { look: 0.9 }
         return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ probabilities: p, model: 'scripted' }))
       }
       const p = keys.includes('login_needed') ? { ok: 1 } : keys.includes('idle') ? { busy: 1 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { other: 1 }
@@ -474,7 +477,7 @@ test('AB-I-07 브라우저의 이동은 웹 주소(http · https)만 — 사람�
   assert.ok(!f.hits.includes('POST /submit'))
 })
 
-test('AB-I-08 에이전트가 시작한 작업: 무엇을 하는 주소(구독 해지)를 여는 것은 승인 카드 · 파일 칸이 아닌 단추로 올리기도 승인 카드', { skip: !up }, async () => {
+test('AB-I-08 에이전트가 시작한 작업: 되돌릴 수 없는 주소(구독 해지)를 여는 것은 승인 카드 · 공유하며 올리는 단추도 승인 카드(보내기 · 공유)', { skip: !up }, async () => {
   const f = await fixture()
   const n0 = streams.length
   const p = runTurn({ user: { id: A.id, email: A_MAIL, name: '시험 에이' }, session: aSession, threadId: mainA, text: '시험 사이트에서 목록을 보기 좋게 정리해 줘' })
@@ -498,7 +501,7 @@ test('AB-I-08 에이전트가 시작한 작업: 무엇을 하는 주소(구독 �
   assert.ok(f.hits.includes('GET /'), '시작 페이지는 열렸다')
   answer(h, '정리했어요.')
   await p
-  // a control that is not a file field, pressed to open the picker: the card too (a task the agent started, with a file of its own)
+  // a control that is not a file field, pressed to open the picker, that shares as it uploads: the card too (send — a task the agent started)
   const UP = '시험 사이트에 파일 올리기'
   const u = toldOf(UP)
   u.script([(b) => { const e = el(b, '공유하며 올리기'); return e ? ['attach_file', { i: e.i, name: 'a.pdf' }] : ['finish', { summary: '단추가 없어요.' }] }, (b) => ['finish', { summary: /^not done/.test(lastTool(b)) ? '올리지 않았어요.' : '올렸어요.' }]])
@@ -532,7 +535,7 @@ test('AB-I-09 사람이 없는 에이전트의 작업은 그 사람의 브라우
   assert.match(again.pageText, new RegExp(SECRET))
 })
 
-test('AB-I-10 사람이 말한 사이트 밖: 시작 주소도 주소 열기도 판정과 상관없이 「<호스트> 을(를) 열까요?」 카드 — 「취소」면 열리지 않는다', { skip: !up }, async () => {
+test('AB-I-10 사람이 말한 사이트 밖: 다른 공개 사이트는 카드 없이 열린다 — 시작 주소가 되돌릴 수 없는 일을 하는 주소(구독 해지)면 그 동작의 승인 카드 하나, 「취소」면 열리지 않는다', { skip: !up }, async () => {
   const f = await fixture()
   const other = f.url.replace('127.0.0.1', 'localhost') // the same made-up site under another name: not a site the person named
   const n0 = streams.length
@@ -540,31 +543,29 @@ test('AB-I-10 사람이 말한 사이트 밖: 시작 주소도 주소 열기도 
   const h = await nth(n0 + 1)
   if (!h.body.conversation_id) h.meta(CONV)
   await until(() => turns.agentTurnsOf(A.id).find((t) => t.conv === CONV))
-  const cardFor = (host) => until(async () => (await msgs(mainA)).find((m) => m.kind === 'choice' && m.content.approval && m.content.state === 'pending' && m.content.question.startsWith(`${host} 을(를) 열까요?`)), 30000)
-  // a start address on another host: the card before it is opened
+  const hostCards = async () => (await msgs(mainA)).filter((m) => m.kind === 'choice' && m.content.approval && m.content.question.startsWith('localhost 을(를) 열까요?'))
+  // a start address on another host that does something: no host card — the address itself is judged, and it cannot be undone
   const START = '다른 이름의 시작 주소'
   scripts[START] = (b) => ['finish', { summary: lastPage(b).url === 'about:blank' || !lastPage(b).url ? '열지 않았어요.' : '열었어요.' }]
   const unsub0 = f.hits.filter((x) => x.startsWith('GET /unsubscribe')).length
   const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: START, start_url: `${other}/unsubscribe?u=2` })
-  const c1 = await cardFor('localhost')
-  assert.ok(c1, '시작 주소의 카드')
+  const c1 = await pendingCard((q) => /주소를 열까요\? 에이전트가 시작한 작업이라, 지우기처럼 되돌릴 수 없는 동작/.test(q) && q.includes('/unsubscribe?u=2'))
+  assert.ok(c1, '시작 주소의 동작 카드')
   await browser.answerCard(A.id, c1.id, '취소')
   const r1 = await call
   assert.equal(r1.error, false, r1.text)
   assert.equal(f.hits.filter((x) => x.startsWith('GET /unsubscribe')).length, unsub0, '그 주소는 열리지 않았다')
-  // going to another host from a named one: the card, even for a page that only shows something
+  // going to another host from a named one, for a page that only shows something: no card at all — the judgment lets it open
   const GO = '다른 이름으로 옮겨 가기'
   const g = toldOf(GO)
-  g.script([() => ['goto', { url: `${other}/look-only` }], (b) => ['finish', { summary: /^not opened/.test(lastTool(b)) ? '옮기지 않았어요.' : '옮겼어요.' }]])
+  g.script([() => ['goto', { url: `${other}/look-only` }], (b) => ['finish', { summary: lastTool(b) === 'ok' ? '옮겼어요.' : '옮기지 않았어요.' }]])
   const before = effects.length
-  const call2 = mcp(aSession.access_token, CONV, 'browser_task', { goal: GO, start_url: `${f.url}/` })
-  const c2 = await cardFor('localhost')
-  assert.ok(c2, '주소 열기의 카드')
-  await browser.answerCard(A.id, c2.id, '취소')
-  const r2 = await call2
-  assert.match(r2.out.summary, /^옮기지 않았어요/)
-  assert.ok(!f.hits.includes('GET /look-only'), '열리지 않았다')
-  assert.ok(!effects.slice(before).some((e) => e.state.includes('/look-only')), '판정에 묻지 않고 사람에게')
+  const r2 = await mcp(aSession.access_token, CONV, 'browser_task', { goal: GO, start_url: `${f.url}/` })
+  assert.equal(r2.out.state, 'done', r2.text)
+  assert.match(r2.out.summary, /^옮겼어요/)
+  assert.ok(f.hits.includes('GET /look-only'), '열렸다')
+  assert.ok(effects.slice(before).some((e) => e.state.includes('/look-only')), '그 주소도 판정을 거쳤다')
+  assert.equal((await hostCards()).length, 0, '「<호스트> 을(를) 열까요?」 카드는 없다')
   answer(h, '정리했어요.')
   await p
 })
@@ -621,9 +622,9 @@ const pendingCard = (test) => until(async () => (await msgs(mainA)).find((m) => 
 // ---- a file the agent made, given to the task by name (2026-11-29 production: NotebookLM could not import a blog link, and the PDF the
 // agent had made in the room never reached the site) ----
 //   AB-I-19 에이전트가 만든 PDF 를 browser_task 의 files 로 넘긴다(「파일을 만들어 놨어. 얘가 pdf로. 근데 여기 올리지를 못 하고 있어」): 작업의
-//           파일(에이전트가 준 것)이 되고, 사람의 말이 그 파일을 말하지 않았으니 올리기 전에 승인 카드 — 승인하면 사이트의 파일 칸이 받는다.
-//           못 찾은 이름 · 다른 사람의 방에 있는 파일은 결과에 「못 찾음」(다른 작업을 시작하지 말라는 말과 함께)
-//   AB-I-20 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 찾는다 — 에이전트가 준 파일, 올리기 전에 승인 카드, 답 뒤에 카드
+//           파일(에이전트가 준 것)이 되고, 사람의 말이 그 파일을 말하지 않았어도 사람이 말한 사이트에는 카드 없이 올라간다(2026-11-29) — 사람이
+//           말하지 않은 사이트에는 올리기 전에 승인 카드. 못 찾은 이름 · 다른 사람의 방에 있는 파일은 결과에 「못 찾음」(다른 작업을 시작하지 말라는 말과 함께)
+//   AB-I-20 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 찾는다 — 에이전트가 준 파일, 카드 없이 올라가고, 답 뒤에 파일 카드
 //   AB-I-21 작업에 같은 이름의 파일이 둘이면 attach_file 은 어느 것도 올리지 않는다 · 한글 조합이 다른 이름은 같은 이름
 const { PGPT_ROOT } = await import('../lib/paths.js')
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n')
@@ -646,7 +647,7 @@ const uploads = (name) => [(b) => ['click', { i: el(b, '파일 업로드').i }],
   () => ['wait_for_page', { minutes: 0.2, until_text: '소스 1개' }], (b) => ['note', { text: lastPage(b).text.split('\n').find((l) => l.startsWith('소스')) }],
   () => ['finish', { summary: '소스로 넣었어요.' }]]
 
-test('AB-I-19 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파일(에이전트가 준 것) — 올리기 전에 승인 카드, 승인하면 사이트의 파일 칸이 받는다 · 못 찾은 이름 · 다른 사람의 방의 파일은 「못 찾음」', { skip: !up }, async () => {
+test('AB-I-19 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파일(에이전트가 준 것) — 사람이 말한 사이트에는 카드 없이 올라가고, 말하지 않은 사이트에는 승인 카드 · 못 찾은 이름 · 다른 사람의 방의 파일은 「못 찾음」', { skip: !up }, async () => {
   const { startNotebooks } = await import('./fixtures/notebooks.mjs')
   const nb = await startNotebooks()
   try {
@@ -662,39 +663,47 @@ test('AB-I-19 에이전트가 만든 PDF 를 files 로 넘기면 작업의 파�
       () => ['wait_for_page', { minutes: 0.2, until_text: '소스 1개' }], (b) => ['note', { text: lastPage(b).text.split('\n').find((l) => l.startsWith('소스')) }],
       () => ['finish', { summary: '그 글의 PDF 를 소스로 넣었어요.' }]])
     const before = effects.length
-    const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/nb`, files: [rel, '없는 파일.pdf', '비의 보고서.pdf', theirs] })
-    // not a file the person attached: before it goes to the site, the person approves on a card naming the file and the site
-    const ask = await pendingCard((q) => q.startsWith(`「${NAME}」을(를)`))
-    assert.ok(ask, '올리기 전에 묻는 카드')
-    assert.equal(ask.content.upload, true)
-    assert.match(ask.content.question, /\(127\.0\.0\.1\)에 올릴까요\? \(이 방에서 AI 가 만든 파일 · 1 KB\)$/, '어떤 파일인지 — 어디서 온 것 · 크기')
+    // (the person's words name the site — 127.0.0.1 here — but not this file: it goes up without a card all the same)
+    const r = await mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/nb`, files: [rel, '없는 파일.pdf', '비의 보고서.pdf', theirs] })
+    assert.equal(r.error, false, r.text)
+    assert.equal(r.out.state, 'done', r.text)
+    assert.equal(g.told[1], `attached ${NAME}`, JSON.stringify(g.told))
+    assert.equal(r.out.notes.at(-1), `소스 1개: ${NAME}`)
+    assert.match(r.out.page_text, new RegExp(`${NAME.replace(/[.()]/g, '\\$&')} \\(${PDF.length} bytes\\)`))
+    assert.ok(!(await msgs(mainA)).some((m) => m.kind === 'choice' && m.content.upload), '올리기 카드는 없다')
+    assert.ok(!effects.slice(before).some((e) => e.state.includes(`올릴 파일: ${NAME}`)), '사람이 말한 사이트에서는 올리기 판정도 묻지 않는다')
     const task = (await tasksOf(A.id)).at(-1)
     assert.deepEqual(task.content.files.map((f) => [f.name, f.origin, f.from, f.path]), [[NAME, 'agent', 'artifact', rel]], '작업의 파일 — 에이전트가 준 것(사람이 붙인 파일이 아니다)')
-    // the gate read the person's own words (they name neither this file nor the site), never the goal the agent wrote
-    const gate = effects.slice(before).find((e) => e.state.includes(`올릴 파일: ${NAME}`))
-    assert.ok(gate, '올리기 판정')
-    assert.match(gate.state, /사용자가 한 말: 「노트북 사이트에 그 블로그 글을 넣고 오디오 오버뷰를 만들어 줘」/)
-    assert.doesNotMatch(gate.state, /그 글의 PDF 를 소스로 넣는다/)
-    // the call came back with the question, and with what came of the names it gave
-    const r = await call
-    assert.equal(r.error, false, r.text)
-    assert.equal(r.out.state, 'waiting_for_person', r.text)
+    // what came of the names it gave
     assert.deepEqual(r.out.files_given, [NAME])
     assert.deepEqual(r.out.files_not_found, ['없는 파일.pdf', '비의 보고서.pdf', theirs], '못 찾은 이름 · 다른 사람의 방의 파일')
     assert.match(r.out.files_given_note, /No file of this conversation has the names in files_not_found .* do not start another browser task/)
     assert.ok(nb.hits.includes('/nb'))
-    await approveOnCard(ask)
-    const w = await mcp(aSession.access_token, CONV, 'browser_task_wait', { task_id: r.out.task_id, seconds: 30 })
-    assert.equal(w.out.state, 'done', w.text)
-    assert.equal(g.told[1], `attached ${NAME}`, JSON.stringify(g.told))
-    // the site's file field got the PDF the agent made
-    assert.equal(w.out.notes.at(-1), `소스 1개: ${NAME}`)
-    assert.match(w.out.page_text, new RegExp(`${NAME.replace(/[.()]/g, '\\$&')} \\(${PDF.length} bytes\\)`))
+    // a site the person's words did not name (the same notebooks under another name): before the file goes there, the card naming both
+    const away = nb.url.replace('127.0.0.1', 'localhost')
+    const AWAY = '사람이 말하지 않은 사이트에 그 PDF 를 넣는다'
+    const g2 = toldOf(AWAY)
+    g2.script([(b) => ['click', { i: el(b, '파일 업로드').i }], (b) => ['attach_file', { i: byType(b, 'file'), name: NAME }], (b) => ['finish', { summary: /^not uploaded/.test(lastTool(b)) ? '올리지 않았어요.' : '올렸어요.' }]])
+    const call2 = mcp(aSession.access_token, CONV, 'browser_task', { goal: AWAY, start_url: `${away}/nb`, files: [rel] })
+    const ask = await pendingCard((q) => q.startsWith(`「${NAME}」을(를)`))
+    assert.ok(ask, '사람이 말하지 않은 사이트에 올리기 전에 묻는 카드')
+    assert.equal(ask.content.upload, true)
+    assert.match(ask.content.question, /\(localhost\)에 올릴까요\? \(이 방에서 AI 가 만든 파일 · 1 KB\)$/, '어떤 파일인지 — 어디서 온 것 · 크기')
+    // the gate read the person's own words (they name neither this file nor that site), never the goal the agent wrote
+    const gate = effects.slice(before).find((e) => e.state.includes(`올릴 파일: ${NAME}`))
+    assert.ok(gate, '올리기 판정')
+    assert.match(gate.state, /사용자가 한 말: 「노트북 사이트에 그 블로그 글을 넣고 오디오 오버뷰를 만들어 줘」/)
+    assert.doesNotMatch(gate.state, /사람이 말하지 않은 사이트에 그 PDF 를 넣는다/)
+    await browser.answerCard(A.id, ask.id, '취소')
+    const r2 = await call2
+    assert.ok(await taskEnded(AWAY), '작업이 끝났다')
+    assert.match(g2.told[1], /^not uploaded: the person did not allow uploading/, JSON.stringify(g2.told))
+    void r2
     await turn.done()
   } finally { await nb.close() }
 })
 
-test('AB-I-20 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 — 에이전트가 준 파일, 올리기 전에 승인 카드, 승인하면 올라가고 답 뒤에 카드', { skip: !up }, async () => {
+test('AB-I-20 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)도 files 로 — 에이전트가 준 파일, 카드 없이 올라가고 답 뒤에 파일 카드', { skip: !up }, async () => {
   const { startNotebooks } = await import('./fixtures/notebooks.mjs')
   const nb = await startNotebooks()
   try {
@@ -712,21 +721,15 @@ test('AB-I-20 같은 턴에 에이전트가 쓴 PDF(카드는 답 뒤에 선다)
     const GOAL = '노트북 사이트에 같은 턴의 PDF 를 소스로 넣는다'
     const g = toldOf(GOAL)
     g.script(uploads(NAME))
-    const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/nb`, files: [NAME] })
-    const ask = await pendingCard((q) => q.startsWith(`「${NAME}」을(를)`))
-    assert.ok(ask, '올리기 전에 묻는 카드')
-    assert.match(ask.content.question, /에 올릴까요\? \(이 방에서 AI 가 만든 파일\)$/)
-    const task = (await tasksOf(A.id)).at(-1)
-    assert.deepEqual(task.content.files.map((f) => [f.name, f.origin, f.cid, f.path]), [[NAME, 'agent', `turn:${rel}`, rel]], '에이전트가 준 파일 — 이 턴이 쓴 것')
-    const r = await call
-    assert.equal(r.out.state, 'waiting_for_person', r.text)
+    const r = await mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/nb`, files: [NAME] })
+    assert.equal(r.out.state, 'done', r.text)
     assert.deepEqual(r.out.files_given, [NAME])
     assert.equal(r.out.files_not_found, undefined)
-    await approveOnCard(ask)
-    const w = await mcp(aSession.access_token, CONV, 'browser_task_wait', { task_id: r.out.task_id, seconds: 30 })
-    assert.equal(w.out.state, 'done', w.text)
     assert.equal(g.told[1], `attached ${NAME}`, JSON.stringify(g.told))
-    assert.equal(w.out.notes.at(-1), `소스 1개: ${NAME}`)
+    assert.equal(r.out.notes.at(-1), `소스 1개: ${NAME}`)
+    assert.ok(!(await msgs(mainA)).some((m) => m.kind === 'choice' && m.content.upload && m.content.question?.startsWith(`「${NAME}」`)), '올리기 카드는 없다')
+    const task = (await tasksOf(A.id)).at(-1)
+    assert.deepEqual(task.content.files.map((f) => [f.name, f.origin, f.cid, f.path]), [[NAME, 'agent', `turn:${rel}`, rel]], '에이전트가 준 파일 — 이 턴이 쓴 것')
     answer(h, '같은 턴의 PDF 를 노트북에 넣었어요.')
     await p
     // the turn's own card goes up after the answer, as before
@@ -759,7 +762,7 @@ test('AB-I-21 작업에 같은 이름의 파일이 둘이면 attach_file 은 어
   } finally { await nb.close() }
 })
 
-test('AB-I-13 다른 호스트를 열도록 승인해도 동작의 승인은 아니다 — 카드는 주소 전체를 보여 주고, 무엇을 하는 주소는 따로 승인 카드', { skip: !up }, async () => {
+test('AB-I-13 다른 호스트의 계정 삭제 주소: 호스트 카드 없이 그 주소의 승인 카드 하나 — 카드는 주소 전체를 보여 주고, 「취소」면 아무 요청도 가지 않는다', { skip: !up }, async () => {
   const f = await fixture()
   const other = f.url.replace('127.0.0.1', 'localhost')
   const turn = await personTurn('시험 사이트에서 목록을 정리해 줘')
@@ -767,12 +770,10 @@ test('AB-I-13 다른 호스트를 열도록 승인해도 동작의 승인은 아
   const g = toldOf(GOAL)
   g.script([() => ['goto', { url: `${other}/account/delete?confirm=1` }], (b) => ['finish', { summary: /^not done/.test(lastTool(b)) ? '열지 않았어요.' : '열었어요.' }]])
   const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${f.url}/` })
-  const hostCard = await pendingCard((q) => q.startsWith('localhost 을(를) 열까요?'))
-  assert.ok(hostCard.content.question.includes(`(${other}/account/delete?confirm=1)`), hostCard.content.question)
-  await approveOnCard(hostCard)
-  // the host is approved; the address itself still has its card
   const actCard = await pendingCard((q) => /주소를 열까요\?/.test(q) && q.includes('/account/delete'))
   assert.ok(actCard, '주소의 승인 카드')
+  assert.ok(actCard.content.question.includes(`「${other}/account/delete?confirm=1」`), actCard.content.question)
+  assert.ok(!(await msgs(mainA)).some((m) => m.kind === 'choice' && m.content.question?.startsWith('localhost 을(를) 열까요?')), '호스트 카드는 없다')
   await browser.answerCard(A.id, actCard.id, '취소')
   const r = await call
   assert.ok(await taskEnded(GOAL), '작업이 끝났다')
@@ -781,73 +782,88 @@ test('AB-I-13 다른 호스트를 열도록 승인해도 동작의 승인은 아
   await turn.done()
 })
 
-test('AB-I-14 다른 호스트로 가는 링크는 누르기 전에 호스트 카드 — 「취소」면 그 페이지는 열리지 않는다', { skip: !up }, async () => {
+test('AB-I-14 다른 호스트로 가는 링크는 카드 없이 열린다(누르기는 판정을 거친다) — 다른 호스트로 양식을 보내는 단추는 보내기라 승인 카드, 「취소」면 보내지 않는다', { skip: !up }, async () => {
   const f = await fixture()
   const turn = await personTurn('시험 사이트에서 링크를 정리해 줘')
   const GOAL = '다른 곳으로 가는 링크 누르기'
   const g = toldOf(GOAL)
-  g.script([(b) => ['click', { i: el(b, '다른 곳으로').i }], (b) => ['finish', { summary: /^not opened/.test(lastTool(b)) ? '누르지 않았어요.' : '눌렀어요.' }]])
-  const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${f.url}/links` })
-  const card = await pendingCard((q) => q.startsWith('localhost 을(를) 열까요?') && q.includes('/away'))
-  assert.ok(card, '링크의 호스트 카드')
-  await browser.answerCard(A.id, card.id, '취소')
-  const r = await call
+  g.script([(b) => ['click', { i: el(b, '다른 곳으로').i }], (b) => ['finish', { summary: lastTool(b) === 'ok' ? '눌렀어요.' : '누르지 않았어요.' }]])
+  const before = effects.length
+  const r = await mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${f.url}/links` })
   assert.ok(await taskEnded(GOAL), '작업이 끝났다')
-  assert.match(r.out.summary, /^누르지 않았어요/)
-  assert.ok(!f.hits.includes('GET /away'), '그 페이지는 열리지 않았다')
-  // 「승인」: the link is pressed and that page opens (the press itself still went through the effect gate)
-  const OK = '다른 곳으로 가는 링크 누르기(승인)'
-  const g2 = toldOf(OK)
-  g2.script([(b) => ['click', { i: el(b, '다른 곳으로').i }], (b) => ['finish', { summary: lastTool(b) === 'ok' ? '눌렀어요.' : '누르지 않았어요.' }]])
-  const call2 = mcp(aSession.access_token, CONV, 'browser_task', { goal: OK, start_url: `${f.url}/links` })
-  const card2 = await pendingCard((q) => q.startsWith('localhost 을(를) 열까요?') && q.includes('/away'))
-  await approveOnCard(card2)
-  await call2
-  assert.ok(await taskEnded(OK), '작업이 끝났다')
-  assert.match(g2.told[0], /^ok/, JSON.stringify(g2.told))
-  assert.ok(await until(() => f.hits.includes('GET /away'), 5000), '승인한 뒤에는 열렸다')
-  // a submit button whose own formaction goes to another host: the card comes before the press too
+  assert.match(r.out.summary, /^눌렀어요/, r.text)
+  assert.match(g.told[0], /^ok/, JSON.stringify(g.told))
+  assert.ok(await until(() => f.hits.includes('GET /away'), 5000), '그 페이지가 열렸다')
+  assert.ok(effects.slice(before).some((e) => e.state.includes('Control: "다른 곳으로"')), '누르기는 판정을 거쳤다')
+  // a submit button whose own formaction goes to another host: sending a form to someone — the card before the press
   const FA = '다른 곳으로 보내는 양식 단추 누르기'
   const g3 = toldOf(FA)
-  g3.script([(b) => ['click', { i: el(b, '양식 보내기').i }], (b) => ['finish', { summary: /^not opened/.test(lastTool(b)) ? '누르지 않았어요.' : '눌렀어요.' }]])
+  g3.script([(b) => ['click', { i: el(b, '양식 보내기').i }], (b) => ['finish', { summary: /^not done/.test(lastTool(b)) ? '누르지 않았어요.' : '눌렀어요.' }]])
   const call3 = mcp(aSession.access_token, CONV, 'browser_task', { goal: FA, start_url: `${f.url}/links` })
-  const card3 = await pendingCard((q) => q.startsWith('localhost 을(를) 열까요?') && q.includes('/away-form'))
-  assert.ok(card3, '양식 단추의 formaction 호스트 카드')
+  const card3 = await pendingCard((q) => q.includes('「양식 보내기」을(를) 누를까요?') && /다른 사람에게 보내거나 게시 · 공유하는 동작/.test(q))
+  assert.ok(card3, '양식 보내기의 승인 카드')
   await browser.answerCard(A.id, card3.id, '취소')
   await call3
   assert.ok(await taskEnded(FA), '작업이 끝났다')
   assert.ok(!f.hits.some((x) => x.startsWith('GET /away-form')) && !f.hits.some((x) => x.startsWith('GET /stay')), '양식은 보내지지 않았다')
+  assert.ok(!(await msgs(mainA)).some((m) => m.kind === 'choice' && m.content.question?.startsWith('localhost 을(를) 열까요?')), '호스트 카드는 없다')
   await turn.done()
 })
 
-test('AB-I-15 페이지가 스스로 다른 호스트로 옮겨 가면(기다리는 동안 · 동작 사이) 다음 동작 전에 호스트 카드 — 「취소」면 돌아오고 그 동작은 하지 않는다', { skip: !up }, async () => {
+test('AB-I-15 페이지가 스스로 다른 호스트로 옮겨 가도(기다리는 동안 · 동작 사이) 카드 없이 — 다음 동작은 그 페이지에서 판정을 거쳐 한다', { skip: !up }, async () => {
   const f = await fixture()
   const turn = await personTurn('시험 사이트에서 결과를 기다렸다가 정리해 줘')
   const pressed0 = f.hits.filter((x) => x === 'GET /pressed').length
-  // while waiting: the page moves during wait_for_page
+  // while waiting: the page moves during wait_for_page — the wait ends on the other host's page, and its 「누르기」 is pressed there
   const W = '기다리는 동안 옮겨 가는 페이지'
   const w = toldOf(W)
   w.script([() => ['wait_for_page', { minutes: 0.2, until_text: '도착' }], (b) => (el(b, '누르기') ? ['click', { i: el(b, '누르기').i }] : ['finish', { summary: '누를 것이 없어요.' }]), () => ['finish', { summary: '끝났어요.' }]])
-  const c1 = mcp(aSession.access_token, CONV, 'browser_task', { goal: W, start_url: `${f.url}/redirect-during` })
-  const card1 = await pendingCard((q) => q.startsWith('localhost 을(를) 열까요?') && q.includes('/landing'))
-  assert.ok(card1, '기다리는 동안 옮겨 간 페이지의 카드')
-  await browser.answerCard(A.id, card1.id, '취소')
-  await c1
+  const r1 = await mcp(aSession.access_token, CONV, 'browser_task', { goal: W, start_url: `${f.url}/redirect-during` })
   assert.ok(await taskEnded(W), '작업이 끝났다')
-  assert.match(w.told[0], /the page had gone to localhost/)
-  // between two actions: the page moves after the model looked and before it presses
-  const L2 = '동작 사이에 옮겨 가는 페이지'
-  const l = toldOf(L2)
-  l.script([() => ['note', { text: '대기 화면을 봤어요' }], async (b) => { const i = el(b, '누르기')?.i; await new Promise((ok) => setTimeout(ok, 1500)); return ['click', { i }] }, () => ['finish', { summary: '끝났어요.' }]])
-  const c2 = mcp(aSession.access_token, CONV, 'browser_task', { goal: L2, start_url: `${f.url}/redirect-later` })
-  const card2 = await pendingCard((q) => q.startsWith('localhost 을(를) 열까요?') && q.includes('/landing'))
-  assert.ok(card2, '동작 사이에 옮겨 간 페이지의 카드')
-  await browser.answerCard(A.id, card2.id, '취소')
-  await c2
-  assert.ok(await taskEnded(L2), '작업이 끝났다')
-  assert.match(l.told[1], /^not done: the page had gone to localhost, .* and 'click' was not done/)
-  assert.equal(f.hits.filter((x) => x === 'GET /pressed').length, pressed0, '누르지 않았다')
+  assert.equal(r1.out.state, 'done', r1.text)
+  assert.doesNotMatch(w.told[0], /the page had gone to/, JSON.stringify(w.told))
+  assert.match(w.told[1], /^ok/, JSON.stringify(w.told))
+  assert.ok(await until(() => f.hits.filter((x) => x === 'GET /pressed').length > pressed0, 5000), '옮겨 간 페이지에서 눌렀다')
+  assert.ok(!(await msgs(mainA)).some((m) => m.kind === 'choice' && m.content.question?.startsWith('localhost 을(를) 열까요?')), '호스트 카드는 없다')
   await turn.done()
+})
+
+test('AB-I-22 회사가 「보내기 · 게시 · 공유」를 「자동」으로 두면 그 카드는 없다 — 되돌릴 수 없는 일은 그대로 묻는다', { skip: !up }, async () => {
+  const BA = await import('../lib/browserApprovals.js')
+  const f = await fixture()
+  const id = BA.POLICY_ID.send
+  // (this company's own row, put back as it was at the end)
+  const [prev] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [config.tenantId, id])
+  const turn = await personTurn('시험 사이트에서 목록을 정리해 줘')
+  try {
+    assert.equal((await BA.setApproval(config.tenantId, 'send', 'auto', null)).send, 'auto')
+    const SEND = '시험 사이트의 양식 보내기(자동)'
+    const g = toldOf(SEND)
+    g.script([(b) => ['click', { i: el(b, '보내기').i }], (b) => ['finish', { summary: lastTool(b) === 'ok' ? '보냈어요.' : '보내지 않았어요.' }]])
+    const posts = f.hits.filter((x) => x === 'POST /submit').length
+    const r = await mcp(aSession.access_token, CONV, 'browser_task', { goal: SEND, start_url: `${f.url}/form` })
+    assert.equal(r.out.state, 'done', r.text)
+    assert.match(r.out.summary, /^보냈어요/, JSON.stringify(g.told))
+    assert.ok(await until(() => f.hits.filter((x) => x === 'POST /submit').length > posts, 5000), '양식이 보내졌다')
+    assert.ok(!(await msgs(mainA)).some((m) => m.kind === 'choice' && m.content.approval && /「보내기」을\(를\) 누를까요/.test(m.content.question || '')), '보내기 카드는 없다')
+    // what cannot be undone still asks
+    const DEL = '시험 사이트의 구독 해지(자동 아님)'
+    const d = toldOf(DEL)
+    d.script([() => ['goto', { url: `${f.url}/unsubscribe?u=3` }], (b) => ['finish', { summary: /^not done/.test(lastTool(b)) ? '열지 않았어요.' : '열었어요.' }]])
+    const unsub0 = f.hits.filter((x) => x.startsWith('GET /unsubscribe')).length
+    const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: DEL, start_url: `${f.url}/` })
+    const card = await pendingCard((q) => q.includes('/unsubscribe?u=3') && /되돌릴 수 없는 동작/.test(q))
+    assert.ok(card, '되돌릴 수 없는 일의 카드')
+    await browser.answerCard(A.id, card.id, '취소')
+    await call
+    assert.ok(await taskEnded(DEL), '작업이 끝났다')
+    assert.equal(f.hits.filter((x) => x.startsWith('GET /unsubscribe')).length, unsub0, '열리지 않았다')
+  } finally {
+    if (prev) await q('update pro_policies set enabled=$3, spec=$4 where tenant_id=$1 and id=$2', [config.tenantId, id, prev.enabled, prev.spec])
+    else await q('delete from pro_policies where tenant_id=$1 and id=$2', [config.tenantId, id])
+    BA._reset()
+    await turn.done()
+  }
 })
 
 test('AB-I-16 Process GPT 채팅방에서 부르면: Lite 에 방 · 메시지 없이 읽기만, 결과에 작업 id — 작업 주소는 주인에게만', { skip: !up }, async () => {

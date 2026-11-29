@@ -12,10 +12,12 @@
 //     refused (the agent is told not to try again); without a conversation, or with one known nowhere as anyone's, the conversation the
 //     agent is answering in as before (this person's newest working thread, else their main chat)
 //   - the person is there only on a live turn that answers their own typed message (not a routine, a scheduled run, a turn the server
-//     composed, or a message of files only): the task's card and questions are in their chat, their words from that turn are what it may do
-//     (the purchase gate and the effect gate of lib/browser.js read those words — never the goal the agent wrote, never words the agent passed
-//     on), and an action with an effect outside the person's own workspace (sending, posting, sharing, deleting, changing settings) waits
-//     for their approval on a card unless their words name it. Anything else only reads public pages, with no saved login
+//     composed, or a message of files only), whether or not its plan card is up: the task's card and questions are in their chat, their
+//     words from that turn are what it may do (the purchase gate and the effect gate of lib/browser.js read those words — never the goal the
+//     agent wrote, never words the agent passed on), and only shopping or paying, sending or sharing with other people, deleting or
+//     other changes that cannot be undone, and typing on a site their words do not name wait for their approval on a card — unless their
+//     words name that action on that site, or the company set that class to 자동 (paying itself asks either way — lib/browserApprovals.js).
+//     Anything else only reads public pages, with no saved login
 //   - a task the agent started never opens the network of the PC it runs on, and stops with the agent's turn (멈추기)
 //   - the task followed by its card id: a call returns within the agent's MCP read timeout with the result, or with how it stands
 //     (running · waiting for the person · in line) and its last few steps; browser_task_wait follows it further, browser_task_say passes
@@ -115,12 +117,23 @@ export async function classicRoom(userId, conv, email = '', { query = q } = {}) 
 }
 
 // Is the person there? A live agent turn that answers their own typed message in the chat (lib/agent.js delegate marks it): not a routine
-// (auto), not one the server composed (a teammate's words, a Home card, a handback), not stopped, with its plan card up (TP view), and with
-// words of theirs — a message of files or references only gives no words to go by, so its agent's tasks only read.
-export function attendedBy(turn, view = TP.viewOf(turn)) {
-  return !!turn && !!turn.agent && !!turn.fromUser && !turn.auto && !turn.composed && !turn.handback && !turn.finished && !turn.stopped && !!view
-    && !!String(turn.said || '').trim()
+// (auto), not one the server composed (a teammate's words, a Home card, a handback), not finished or stopped, and with words of theirs — a
+// message of files or references only gives no words to go by, so its agent's tasks only read. Its plan card is not part of it (2026-11-29
+// production: a typed request in a project room got a task that only read, in an empty browser with no sign-in): the card is how the turn
+// is shown, not whether the person is there. → why not (a short reason, logged), or '' when they are
+export function notAttended(turn) {
+  if (!turn) return 'no live turn'
+  if (!turn.agent) return 'not an agent turn'
+  if (!turn.fromUser) return "not the person's message"
+  if (turn.auto) return 'routine'
+  if (turn.composed) return 'composed'
+  if (turn.handback) return 'handback'
+  if (turn.finished) return 'finished'
+  if (turn.stopped) return 'stopped'
+  if (!String(turn.said || '').trim()) return 'no words'
+  return ''
 }
+export const attendedBy = (turn) => !notAttended(turn)
 
 // The background a task the person is there for gets (lib/browser.js backgroundNote): the project's plan, and the steps the person was
 // shown for this request
@@ -182,7 +195,8 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   let counted = true
   const uncount = () => { if (!counted) return; counted = false; const n = (starting.get(uid) || 1) - 1; if (n > 0) starting.set(uid, n); else starting.delete(uid) }
   const background = turn ? await backgroundOf(user.id, who.threadId, view).catch(() => '') : ''
-  // where it may make or change things: the sites the person's words name (none → it only looks, and anything else waits for a card)
+  // the sites the person's words name: what their words may ask for there counts, and the task's files go up there without a card (none →
+  // the task only reads public pages, in a browser of its own)
   const sites = turn ? await Promise.resolve(sitesOf(said)).catch(() => []) : []
   // (the turn was stopped meanwhile: nothing starts)
   if (turn?.stopped) { uncount(); throw Object.assign(new Error(L('에이전트의 답이 멈춰서 브라우저 작업을 시작하지 않았어요.', "The agent's answer was stopped, so the browser task was not started.")), { status: 409 }) }
@@ -190,8 +204,9 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const acting = !!turn && sites.length > 0
   // the files the agent names, found in this conversation by name (and among what this turn wrote so far: their cards go up after the
   // answer) — only for a task the person is there for (as pick_file: a run that only reads gets none). Each is the agent's, never one the
-  // person attached: it goes to a site only as the upload gate says (lib/browser.js uploadAllowed — their own words name the file and the
-  // site, or they approve it on a card). A lookup that fails starts nothing: the same call again is the way on, not a task without them
+  // person attached: it goes to a site as the upload gate says (lib/browser.js uploadAllowed — without a card on the sites their words
+  // name; elsewhere only when their words name the file and that site, or they approve it on a card). A lookup that fails starts nothing:
+  // the same call again is the way on, not a task without them
   let named = { found: [], missing: [], ambiguous: [], dropped: [] }
   if (Array.isArray(files) && files.length) {
     try { named = await filesOf({ id: user.id }, acting ? who.threadId : null, files, { turn }) } catch (e) {
@@ -204,7 +219,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const given = named.found.map((c) => ({ ...BF.asTaskFile(c), origin: 'agent' }))
   const args = acting
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
-    // what reaches outside their workspace waits for their approval (lib/browser.js effect gate); other sites wait for their card
+    // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: [said],
       queue: { asked: said, default: 'after' }, background, sites, ...(given.length ? { files: given } : {}) }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
@@ -219,7 +234,8 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: !!turn && !acting, byAgent: true, turn, said, goal,
     skill: sk?.name || '', label: browserLabel(sk), steps: (view?.plan?.steps || []).map((s) => s.text || String(s)), run: running, result: null,
     delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || null, sites }
-  console.log(`[agent-browser] start ${rec.attended ? 'attended' : rec.noSite ? 'read only (the words name no site)' : 'unattended (read only)'} via ${who.how} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
+  // (why a task only reads, in the log: the caller found — how — and, for a live turn, what it lacked)
+  console.log(`[agent-browser] start ${rec.attended ? 'attended' : rec.noSite ? 'read only (the words name no site)' : `unattended (read only: ${who.turn ? notAttended(who.turn) : 'no live turn'})`} via ${who.how} sites=${sites.length} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
   const settled = running.then((r) => r, (e) => ({ state: 'failed', need: 'other', summary: e.message, reason: e.message, notes: [] }))
   try { rec.id = await Promise.race([card, settled.then((r) => r?.taskId || null)]) } finally {
     if (!rec.id) rec.id = `failed-${Date.now()}`
@@ -276,7 +292,9 @@ export async function namedSites(said, { skills = browserSkills(), ask = null } 
     const { chatJson } = ask ? { chatJson: ask } : await import('./llm.js')
     const { config } = await import('../config.js')
     const list = skills.map((k) => `- ${k.name}${k.label ? ` (${k.label})` : ''}: ${(k.hosts || []).join(', ') || k.startUrl || '-'}`).join('\n') || '(none)'
-    const j = await chatJson(SITES_PROMPT + list, `The person's own words: "${String(said).slice(0, 1500)}"`, { model: config.llm.fastModel, temperature: 0, timeoutMs: 8000, maxTokens: 1024, effort: 'low' })
+    // (2,048 tokens: a model that reasons before it answers ran out of 1,024 now and then and gave no reading — lib/judge.js LLM_TOKENS —
+    // and no reading means the task only reads, in an empty browser)
+    const j = await chatJson(SITES_PROMPT + list, `The person's own words: "${String(said).slice(0, 1500)}"`, { model: config.llm.fastModel, temperature: 0, timeoutMs: 8000, maxTokens: 2048, effort: 'low' })
     const picked = (Array.isArray(j?.skills) ? j.skills : []).map(String)
     const skillHosts = skills.filter((k) => picked.includes(k.name)).flatMap((k) => k.hosts || [])
     return [...new Set([...cleanSites(j?.sites), ...cleanSites(skillHosts)])].slice(0, 6)

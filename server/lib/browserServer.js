@@ -434,7 +434,8 @@ export class ServerDriver {
     // the file fields already there (in the control's frame) are marked first: if no picker comes, only a field this press made is used
     const scope = this.frameOf.get(Number(i)) || this.page
     const fields = scope.locator('input[type=file]')
-    await fields.evaluateAll((els) => { for (const e of els) e.__proFieldBefore = true }).catch(() => {})
+    // (a page that will not run it is left unmarked: then no field counts as the press's own, and nothing is filled without a picker)
+    await Promise.resolve().then(() => fields.evaluateAll((els) => { for (const e of els) e.__proFieldBefore = true })).catch(() => {})
     const opened = this.page.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null)
     await this.el(i).click({ timeout: 8000 })
     const chooser = await opened

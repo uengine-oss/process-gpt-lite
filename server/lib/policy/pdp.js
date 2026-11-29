@@ -18,9 +18,9 @@ const catalogById = new Map(CATALOG.map((s) => [s.id, s]))
 const latestText = (r) => (r.version === 1 && catalogById.has(r.id) ? { ...r, spec: { ...r.spec, explain: catalogById.get(r.id).explain } } : r)
 
 // the demo scenarios' policies (mail · payment · purchase · release · data actions): every one but the team context's
-// (context.access). With the scenarios off (config.scenarios, PRO_SCENARIOS=off) a company is not seeded with them and the
-// catalog does not list them; team context sharing keeps its own.
-export const isScenarioPolicy = (s) => !(s?.scope?.action || []).every((a) => String(a).startsWith('context.'))
+// (context.access) and the browser task approvals' (browser.approval — lib/browserApprovals.js). With the scenarios off (config.scenarios,
+// PRO_SCENARIOS=off) a company is not seeded with them and the catalog does not list them; those two keep theirs.
+export const isScenarioPolicy = (s) => !(s?.scope?.action || []).every((a) => String(a).startsWith('context.') || a === 'browser.approval')
 const inUse = (s) => config.scenarios || !isScenarioPolicy(s)
 
 // the company's policies; the catalog seeds a company the first time (new catalog entries join later ones too)

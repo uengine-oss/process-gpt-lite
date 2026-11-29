@@ -24,7 +24,7 @@ const time = (t) => new Date(t).toLocaleTimeString(loc, { hour: 'numeric', minut
 const DEC = { allow: '허용', allow_audit: '기록', require_approval: '승인 필요', deny: '차단' }
 const DEC_HINT = { allow: '바로 실행해요', allow_audit: '실행하고 감사 기록에 남겨요 · 되돌리기 창', require_approval: '승인자가 승인하면 실행해요', deny: '실행하지 않아요' }
 const CATS = [['privacy', '개인정보'], ['security', '보안'], ['authority', '권한·결재'], ['legal', '법무·계약'], ['audit', '기록·감사'], ['quality', '품질·운영'], ['cost', '비용'], ['ethics', '윤리']]
-const KINDS = { 'mail.send': '메일 보내기', 'browser.payment': '결제 (브라우저 에이전트)', 'purchase.approve': '구매 승인', 'purchase.order': '발주', 'release.deploy': '배포', 'data.export': '데이터 반출', 'data.delete': '데이터 삭제', 'context.access': '팀원 맥락 참고' }
+const KINDS = { 'mail.send': '메일 보내기', 'browser.payment': '결제 (브라우저 에이전트)', 'purchase.approve': '구매 승인', 'purchase.order': '발주', 'release.deploy': '배포', 'data.export': '데이터 반출', 'data.delete': '데이터 삭제', 'context.access': '팀원 맥락 참고', 'browser.approval': '브라우저 작업 승인' }
 const kindName = (k) => KINDS[k] || k
 const PII_KIND = { resident_id: '주민등록번호', mobile: '휴대전화', email: '메일 주소', bank_account: '계좌번호' }
 const FACT = {
@@ -33,12 +33,12 @@ const FACT = {
   amount: '금액', merchant: '판매처', new_merchant: '처음 쓰는 판매처', supplier_new: '신규 공급사', category: '분류',
   approved: '승인됨', speculative: '되돌릴 수 있는 준비', audience: '공개 대상', features: '기능', open_findings: '열린 위험', security_scan: '보안 점검',
   weekday: '요일', hour: '시', rows: '행', pii_rows: '개인정보 행', destination_external: '외부로', count: '건수',
-  sensitive: '민감 표시', topic: '민감할 수 있는 주제', topic_source: '판별 방법', topic_p: '민감 확률', topic_model: '판별 모델', relation: '요청한 사람', depth: '깊이', owner_rule: '주인 규칙',
+  sensitive: '민감 표시', class: '동작의 갈래', topic: '민감할 수 있는 주제', topic_source: '판별 방법', topic_p: '민감 확률', topic_model: '판별 모델', relation: '요청한 사람', depth: '깊이', owner_rule: '주인 규칙',
 }
 const FACT_ORDER = Object.keys(FACT)
 const VALUE = { confidential: '기밀', general: '일반', public: '일반 공개', internal: '내부', beta: '베타', passed: '통과', failed: '실패',
   format: '형식 일치', logprob: '모델이 글을 읽음', regex: '낱말 일치(모델이 답하지 못함)', unread: '모델이 끊겨 읽지 못함',
-  team: '같은 팀', department: '같은 부서', company: '같은 회사', outside: '조직도 밖', summary: '요약', content: '원문', allow: '자동 허용', ask: '묻기', deny: '거절' }
+  team: '같은 팀', department: '같은 부서', company: '같은 회사', outside: '조직도 밖', payment: '결제 · 주문', send: '보내기 · 공유', irreversible: '되돌릴 수 없는 일', summary: '요약', content: '원문', allow: '자동 허용', ask: '묻기', deny: '거절' }
 function fmt(k, v) {
   if (typeof v === 'boolean') return v ? '예' : '아니오'
   if (typeof v === 'number' && k.endsWith('_p')) return `${Math.round(v * 100)}%`
@@ -286,7 +286,7 @@ onUnmounted(() => clearInterval(timer))
               <small class="ex">{{ pick(p.spec.explain) }}</small>
               <div class="meta">
                 <span class="kd">{{ scopeText(p.spec) }}</span>
-                <span v-if="p.spec.approver?.role" class="ap"><span>승인·예외</span> <b>{{ p.spec.approver.role }}</b> <span v-if="p.spec.approver.owner" class="none">그 맥락의 주인이 홈 카드에서</span><span v-else-if="holderOf(p.spec.approver.role)" data-no-i18n>{{ holderOf(p.spec.approver.role) }}</span><span v-else class="none">담당 없음 → 관리자</span></span>
+                <span v-if="p.spec.approver?.role" class="ap"><span>승인·예외</span> <b>{{ p.spec.approver.role }}</b> <span v-if="p.spec.approver.owner" class="none">그 맥락의 주인이 홈 카드에서</span><span v-else-if="p.spec.approver.self" class="none">작업을 시킨 사람이 작업 카드에서</span><span v-else-if="holderOf(p.spec.approver.role)" data-no-i18n>{{ holderOf(p.spec.approver.role) }}</span><span v-else class="none">담당 없음 → 관리자</span></span>
               </div>
               <small v-if="p.spec.window" class="rule">{{ windowText(p.spec.window) }}</small>
               <small v-if="p.spec.tolerance" class="rule">{{ toleranceText(p.spec.tolerance) }}</small>

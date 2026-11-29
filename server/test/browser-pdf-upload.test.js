@@ -11,6 +11,9 @@
 //           인쇄한 같은 이름은 바꾸고, 그 파일에 받은 올리기 허락은 새 파일로 넘어가지 않는다
 //   BQ-T-06 올리기 허락은 파일 그 자체(어디에 있는 바이트인가)에 — 같은 이름의 다른 파일은 다시 묻는다
 //   BQ-T-07 작업 공간이 이 서버에 없는 파일: 에이전트가 이 턴에 준 파일은 에이전트 스트림이 알려 준 사본으로 — 다른 파일은 그 주소를 쓰지 않는다
+//   BQ-T-08 카드 없이 올리는 작업의 파일은 사람이 채팅에서 시킨 작업(own)의 것뿐 — 사람의 것이 아닌 실행(회사 루틴: own 아님 · 읽기 전용도 아님)이
+//           만든 파일은 판정 · 카드를 거친다(카드에서 「취소」면 올리지 않음)
+//   BQ-T-09 에이전트가 시작한 작업: 사람이 말한 사이트에는 카드 없이, 다른 사이트에는 판정 · 카드를 거친다
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -40,10 +43,10 @@ test('BQ-T-01 save_pdf: 지금 화면을 인쇄한 PDF 가 비공개 저장소(�
   assert.equal(card.taskId, 'task1')
   const made = task.files.at(-1)
   assert.deepEqual(task.files.map((f) => f.name), ['메모.pdf', 'Agentic AI in practice Medium.pdf'], '이 작업의 파일 — attach_file 이 이 이름으로 쓴다')
-  assert.equal(made.origin, 'made', '사람이 붙인 파일이 아니다: 다른 사이트에 올리기 전에 묻는다')
+  assert.equal(made.origin, 'made', '사람이 붙인 파일이 아니다: 에이전트의 작업이 사람이 말하지 않은 사이트에 올리기 전에는 묻는다')
   assert.deepEqual(made.private, { key: kept[0].key })
   assert.equal(made.url, undefined)
-  assert.match(out, /^saved Agentic AI in practice Medium\.pdf \(1 KB\) — one of this task's files now: give it to a site with attach_file name "Agentic AI in practice Medium\.pdf" \(the person is asked first unless they said where it goes\)$/)
+  assert.match(out, /^saved Agentic AI in practice Medium\.pdf \(1 KB\) — one of this task's files now: give it to a site with attach_file name "Agentic AI in practice Medium\.pdf"$/)
   // a name given by the agent wins; the same name again replaces, not doubles
   await pagePdf(d, task, 'medium-article.pdf', { keep: async () => {}, post: async () => {} })
   await pagePdf(d, task, 'medium-article', { keep: async () => {}, post: async () => {} })
@@ -168,4 +171,55 @@ test('BQ-T-07 작업 공간에서 찾을 수 없는 파일: 에이전트가 이 
     // (only a file the agent was given this turn reads that address: a picked one with the same field does not)
     await assert.rejects(localCopy({ ...f, origin: 'picked' }, 'u1'), /no stored copy/)
   } finally { srv.close() }
+})
+
+// (the upload gate's judge and card, faked: what the person's words say, what they pressed)
+const uploadDeps = (named, choice = '취소') => {
+  const seen = { judged: [], cards: [] }
+  return { seen, deps: { ask: async (x) => { seen.judged.push(x); return { probabilities: named ? { named: 0.9, not: 0.1 } : { named: 0.05, not: 0.95 }, via: 'test' } },
+    wait: async (s, task, x) => { seen.cards.push(x); return `chose: ${choice}.` } } }
+}
+const madeFile = { name: '보고서.pdf', private: { key: 'browser/t/u/9/page.pdf' }, origin: 'made' }
+const onSite = (host) => ({ driver: { url: () => `https://${host}/x` } })
+const taskOf = (more) => ({ id: 'tu', uploadOk: new Set(), asked: '보고서 정리해 줘', heard: [], unattended: false, ...more })
+
+test('BQ-T-08 카드 없이 올리는 것은 사람이 채팅에서 시킨 작업뿐: 회사 루틴처럼 사람의 것이 아닌 실행이 만든 파일은 판정 · 카드를 거친다', async () => {
+  // the person's own chat task: no judge, no card
+  const own = uploadDeps(false)
+  assert.deepEqual(await uploadAllowed(onSite('notes.example'), taskOf({ own: true }), madeFile, undefined, own.deps), { yes: true })
+  assert.deepEqual([own.seen.judged.length, own.seen.cards.length], [0, 0])
+  // a routine's run (own false, not marked unattended): its words are judged, then the card — 「취소」 leaves the file where it is
+  const routine = uploadDeps(false)
+  const r = await uploadAllowed(onSite('notes.example'), taskOf({ own: false }), madeFile, undefined, routine.deps)
+  assert.equal(r.yes, false)
+  assert.match(r.why, /did not allow uploading "보고서\.pdf" to notes\.example/)
+  assert.equal(routine.seen.judged.length, 1)
+  assert.equal(routine.seen.cards.length, 1)
+  assert.match(routine.seen.cards[0].message[1].question, /「보고서\.pdf」을\(를\) notes\.example\(notes\.example\)에 올릴까요\?/)
+  // approved on the card: it goes, and is not asked about again on that site
+  const ok = uploadDeps(false, '승인')
+  const t = taskOf({ own: false })
+  assert.deepEqual(await uploadAllowed(onSite('notes.example'), t, madeFile, undefined, ok.deps), { yes: true })
+  assert.deepEqual(await uploadAllowed(onSite('notes.example'), t, madeFile, undefined, ok.deps), { yes: true })
+  assert.equal(ok.seen.cards.length, 1)
+  // nobody watching at all: not uploaded, nobody asked
+  const none = uploadDeps(true, '승인')
+  assert.equal((await uploadAllowed(onSite('notes.example'), taskOf({ own: false, unattended: true }), madeFile, undefined, none.deps)).yes, false)
+  assert.deepEqual([none.seen.judged.length, none.seen.cards.length], [0, 0])
+})
+
+test('BQ-T-09 에이전트가 시작한 작업의 파일: 사람이 말한 사이트에는 카드 없이, 다른 사이트에는 판정 · 카드를 거친다', async () => {
+  const agent = (more) => taskOf({ own: true, byAgent: true, sites: ['notebooklm.google.com'], ...more })
+  const named = uploadDeps(false)
+  assert.deepEqual(await uploadAllowed(onSite('notebooklm.google.com'), agent(), { ...madeFile, origin: 'agent' }, undefined, named.deps), { yes: true })
+  assert.deepEqual([named.seen.judged.length, named.seen.cards.length], [0, 0])
+  // another site: the person's words do not name it → the card, and 「취소」 keeps it off
+  const off = uploadDeps(false)
+  const r = await uploadAllowed(onSite('other.example'), agent(), { ...madeFile, origin: 'agent' }, undefined, off.deps)
+  assert.equal(r.yes, false)
+  assert.deepEqual([off.seen.judged.length, off.seen.cards.length], [1, 1])
+  // their own words named that file and that site: it goes without the card
+  const said = uploadDeps(true)
+  assert.deepEqual(await uploadAllowed(onSite('other.example'), agent({ asked: '보고서.pdf 를 other.example 에 올려 줘' }), { ...madeFile, origin: 'agent' }, undefined, said.deps), { yes: true })
+  assert.deepEqual([said.seen.judged.length, said.seen.cards.length], [1, 0])
 })
