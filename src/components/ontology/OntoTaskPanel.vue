@@ -188,7 +188,7 @@ watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
       <!-- 일하는 방법: 누가 · 에이전트(레인에서 / 이 일만) · 스킬 · 템플릿 폴더 -->
       <div class="sec how" data-testid="onto-task-how">
         <h4>일하는 방법</h4>
-        <div class="hrow">
+        <div class="hrow stack">
           <span class="hk">누가</span>
           <div class="seg3" role="radiogroup" aria-label="누가 해요" data-testid="onto-task-runner" :data-runner="run3">
             <button v-for="r in RUN3" :key="r.key" role="radio" class="press" :aria-checked="run3 === r.key" :class="{ on: run3 === r.key }" :disabled="!admin || !!busy" :data-testid="`onto-task-runner-${r.key}`" @click="setRunner(r.key)">{{ r.ko }}</button>
@@ -376,6 +376,8 @@ h4 small { font-weight: 400; color: var(--text-tertiary); margin-left: 4px; }
 .how h4 { margin: 0; }
 .hrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .hrow.top { align-items: flex-start; }
+.hrow.stack { flex-direction: column; align-items: stretch; gap: 5px; }
+.hrow.stack .hk { width: auto; padding: 0; }
 .hk { flex: none; width: 64px; font-size: 12.5px; color: var(--text-secondary); padding-top: 2px; }
 .hv { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .src { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 9999px; background: var(--field-bg); color: var(--text-secondary); }
@@ -386,7 +388,7 @@ h4 small { font-weight: 400; color: var(--text-tertiary); margin-left: 4px; }
 .lnk { font-size: 12.5px; color: var(--color-info); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--color-info) 40%, transparent); text-underline-offset: 2px; }
 .hint { font-size: 12px; color: var(--text-tertiary); line-height: 1.45; }
 .muted.sm { font-size: 12px; }
-.seg3 { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; gap: 2px; border-radius: 13px; background: var(--field-bg); }
+.seg3 { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; gap: 2px; border-radius: 13px; background: var(--field-bg); }
 .seg3 button { min-height: 30px; padding: 0 4px; border-radius: 10px; font-size: 12.5px; color: var(--text-secondary); }
 .seg3 button.on { background: var(--ink); color: var(--ink-inverse); font-weight: 600; }
 .seg3 button:disabled:not(.on) { opacity: .6; cursor: default; }

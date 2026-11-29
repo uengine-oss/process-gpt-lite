@@ -1065,7 +1065,7 @@ onBeforeUnmount(() => {
 .pmap { position: absolute; inset: 0; }
 .content { position: absolute; top: 76px; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 1440px; padding: 0 24px 16px; display: flex; flex-direction: column; gap: 10px; }
 .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ttl { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ttl { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 340px; }
 h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
 .rtn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-secondary); text-decoration: none; }
 .rtn:hover { color: var(--text-primary); }

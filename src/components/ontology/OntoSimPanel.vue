@@ -65,8 +65,16 @@ function play() {
 }
 const go = (d) => { stop(); cursor.value = Math.max(0, Math.min(steps.value.length - 1, cursor.value + d)) }
 onBeforeUnmount(() => { stop(); emit('paint', null) })
+// (the table scrolls by itself — not the whole panel)
 const rowEls = ref([])
-watch(cursor, (i) => rowEls.value[i]?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }))
+const tblEl = ref(null)
+watch(cursor, (i) => {
+  const box = tblEl.value, row = rowEls.value[i]
+  if (!box || !row) return
+  const top = row.offsetTop
+  if (top < box.scrollTop) box.scrollTo({ top, behavior: 'smooth' })
+  else if (top + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTo({ top: top + row.offsetHeight - box.clientHeight, behavior: 'smooth' })
+})
 
 const toggleOff = (a) => { offline.value = offline.value.includes(a) ? offline.value.filter((x) => x !== a) : [...offline.value, a] }
 const whoOf = (s) => (s.agent ? agentLabel(s.agent) : s.person || '맡을 사람 없음')
@@ -118,7 +126,7 @@ function adopt(st) {
 
       <!-- 경고 -->
       <div v-if="groups.length" class="warns" data-testid="onto-sim-warnings">
-        <details v-for="g in groups" :key="g.kind" class="wg" :open="groups.length <= 2 || mode === 'adopt'">
+        <details v-for="g in groups" :key="g.kind" class="wg" :open="g.items.length <= 2">
           <summary><i class="dot" /><b>{{ g.title || g.items[0].text }}</b><small v-if="g.items.length > 1">{{ g.items.length }}</small></summary>
           <ul><li v-for="(w, i) in g.items" :key="i">{{ w.text }}</li></ul>
         </details>
@@ -148,7 +156,7 @@ function adopt(st) {
           <button class="ib press" :disabled="cursor >= steps.length - 1" aria-label="다음 단계" data-testid="onto-sim-next" @click="go(1)"><Icon name="chevron" :size="14" /></button>
           <small class="pos">{{ cursor + 1 }} / {{ steps.length }} 단계</small>
         </div>
-        <ol class="tbl" data-testid="onto-sim-steps">
+        <ol ref="tblEl" class="tbl" data-testid="onto-sim-steps">
           <li v-for="(s, i) in steps" :key="i" :ref="(el) => (rowEls[i] = el)" class="tr press" :class="{ cur: i === cursor, past: i < cursor, stop: s.stop }" data-testid="onto-sim-step" :data-task="s.task" @click="stop(); cursor = i">
             <span class="no">{{ i + 1 }}</span>
             <span class="tn"><b>{{ s.task }}</b><small>{{ s.lane || '–' }} · {{ whoOf(s) }}</small></span>
@@ -228,7 +236,7 @@ function adopt(st) {
 .stepper .ib:first-child :deep(svg) { rotate: 0deg; }
 .ib.play { padding: 0 13px; font-weight: 600; background: var(--ink); color: var(--ink-inverse); }
 .pos { margin-left: auto; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.tbl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
+.tbl { position: relative; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
 .tr { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; cursor: pointer; text-align: left; }
 .tr:hover { background: var(--field-bg); }
 .tr.cur { background: color-mix(in srgb, var(--color-info) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--color-info); }

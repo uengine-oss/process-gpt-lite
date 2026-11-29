@@ -165,10 +165,10 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
             @dragstart="onDragStart(i, $event)" @dragover.prevent="dragOver = i" @dragleave="dragOver = -1" @drop.prevent="onDrop(i)" @dragend="dragOver = -1">
             <span class="grip" aria-hidden="true"><Icon name="grip" :size="14" /></span>
             <span class="no">{{ i + 1 }}</span>
-            <span class="an"><b>{{ agentLabel(a, catalog) }}</b><small :class="{ off: devicesOf(a, catalog) === 0 }">{{ isLocal(a) ? '담당자 컴퓨터 · ' : '' }}{{ availText(a) }}</small></span>
+            <span class="an"><b>{{ agentLabel(a, catalog) }}</b><small :class="{ off: devicesOf(a, catalog) === 0 }">{{ availText(a) }}</small></span>
             <span v-if="!ro" class="ops">
               <button class="ib press" :disabled="i === 0" aria-label="위로" @click="move(i, -1)"><Icon name="up" :size="12" /></button>
-              <button class="ib press" :disabled="i === f.agents.length - 1" aria-label="아래로" @click="move(i, 1)"><Icon name="down" :size="12" /></button>
+              <button class="ib press dn" :disabled="i === f.agents.length - 1" aria-label="아래로" @click="move(i, 1)"><Icon name="up" :size="12" /></button>
               <button class="ib press" aria-label="빼기" :data-testid="`onto-lane-agent-remove-${i}`" @click="removeAgent(i)"><Icon name="close" :size="12" /></button>
             </span>
           </li>
@@ -190,8 +190,8 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
       <div v-if="aiMode" class="sec">
         <h4>앞 순위를 못 쓸 때</h4>
         <label class="rad"><input v-model="f.wait" type="radio" :value="false" :disabled="ro" data-testid="onto-lane-next-now" /> 다음 순위로 바로 넘겨요</label>
-        <label class="rad"><input v-model="f.wait" type="radio" :value="true" :disabled="ro" data-testid="onto-lane-wait" /> 담당자 컴퓨터가 켜지길
-          <input v-model="f.waitMinutes" class="num" type="number" min="1" max="20160" :disabled="ro || !f.wait" aria-label="기다리는 시간(분)" data-testid="onto-lane-wait-min" /> 분 기다린 뒤 다음 순위로</label>
+        <label class="rad"><input v-model="f.wait" type="radio" :value="true" :disabled="ro" data-testid="onto-lane-wait" /> 담당자 컴퓨터가 켜지길 기다렸다가 넘겨요</label>
+        <label v-if="f.wait" class="rad sub">최대 <input v-model="f.waitMinutes" class="num" type="number" min="1" max="20160" :disabled="ro" aria-label="기다리는 시간(분)" data-testid="onto-lane-wait-min" /> 분</label>
       </div>
 
       <!-- 템플릿 폴더 -->
@@ -283,7 +283,8 @@ h4 small { display: block; margin-top: 2px; font-weight: 400; font-size: 12px; c
 .ib { width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; color: var(--text-secondary); }
 .ib:hover:not(:disabled) { background: var(--button-bg); color: var(--text-primary); }
 .ib:disabled { opacity: .3; cursor: default; }
-.ops .ib:first-child svg, .ops .ib:nth-child(2) svg { rotate: 0deg; }
+.ib.dn :deep(svg) { rotate: 180deg; }
+.rad.sub { padding-left: 24px; color: var(--text-secondary); }
 .addrow { display: flex; flex-direction: column; gap: 6px; }
 .addlist, .picker { display: flex; flex-direction: column; gap: 4px; }
 .picker { padding: 8px; border-radius: 14px; background: var(--cell-bg); box-shadow: inset 0 0 0 1px var(--hairline); }

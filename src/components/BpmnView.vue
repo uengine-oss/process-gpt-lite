@@ -25,9 +25,10 @@ import { bpmnInk } from '../lib/bpmnInk.js'
 // The process map's BPMN tab (ontology/OntoBpmnTab.vue — 녹화 rec-1815):
 //   pickable: pressing a lane · a step · a way emits pick({id, type, name, kind: 'lane' | 'task' | 'flow' | 'other'}) — the tab opens the
 //     lane's sheet or the step's panel
-//   badges: {elementId: {chips: [{text, kind}], warn, title}} — a small row of chips at the head of that element (a lane's people / agent
-//     order · folders n, in the warning colour when nobody takes it); drawn as bpmn-js overlays again after every import, pressing one picks
-//     its element
+//   badges: {elementId: {chips: [{text, kind}], compact?: [{text, kind}], warn, title}} — a small row of chips at the head of that element (a
+//     lane's people / agent order · folders n, in the warning colour when nobody takes it); drawn as bpmn-js overlays again after every
+//     import, pressing one picks its element. Zoomed far out (a long flow fitted to the box) the compact chips stand in for them, so they
+//     do not cover the steps
 //   fill: the box keeps the given height (a tab the diagram fills) instead of shrinking to the diagram
 //   ready emits the drawn elements [{id, type, name}] (the tab finds its lanes' elements by them)
 const props = defineProps({
@@ -68,8 +69,14 @@ function paint() {
 const kindOf = (type) => (/Lane$/.test(type) ? 'lane' : /Task$|CallActivity|SubProcess/.test(type) ? 'task' : /SequenceFlow/.test(type) ? 'flow' : 'other')
 function elementsNow() {
   if (!viewer) return []
-  return viewer.get('elementRegistry').getAll().filter((e) => e.businessObject && e.type !== 'label')
-    .map((e) => ({ id: e.id, type: e.type, name: String(e.businessObject.name || '').trim() }))
+  const reg = viewer.get('elementRegistry')
+  const lanes = reg.getAll().filter((e) => /Lane$/.test(e.type))
+  // a node's lane: the lane whose flowNodeRef lists it
+  const laneOf = (id) => lanes.find((l) => (l.businessObject.flowNodeRef || []).some((n) => n.id === id))
+  return reg.getAll().filter((e) => e.businessObject && e.type !== 'label').map((e) => {
+    const l = /Lane$|Participant$|SequenceFlow/.test(e.type) ? null : laneOf(e.id)
+    return { id: e.id, type: e.type, name: String(e.businessObject.name || '').trim(), ...(l ? { lane: l.id, laneName: String(l.businessObject.name || '').trim() } : {}) }
+  })
 }
 function pickOf(el) {
   if (!el || el.type === 'label') el = el?.labelTarget || el
@@ -82,25 +89,29 @@ function drawBadges() {
   const overlays = viewer.get('overlays')
   const reg = viewer.get('elementRegistry')
   overlays.remove({ type: 'pgl-badge' })
+  const ZOOM = 0.3
   for (const [id, b] of Object.entries(props.badges || {})) {
     const el = reg.get(id)
     if (!el || !b) continue
-    const box = document.createElement('div')
-    box.className = `pgl-badge${b.warn ? ' warn' : ''}${props.pickable ? ' pickable' : ''}`
-    box.dataset.testid = 'bpmn-badge'
-    box.dataset.element = id
-    if (b.title) box.title = b.title
-    for (const c of b.chips || []) {
-      if (!c?.text) continue
-      const sp = document.createElement('span')
-      sp.className = `c ${c.kind || ''}`
-      sp.textContent = c.text
-      box.appendChild(sp)
+    for (const [chips, show, compact] of [[b.chips, b.compact ? { minZoom: ZOOM } : undefined, false], [b.compact, { maxZoom: ZOOM }, true]]) {
+      if (!chips?.length) continue
+      const box = document.createElement('div')
+      box.className = `pgl-badge${b.warn ? ' warn' : ''}${props.pickable ? ' pickable' : ''}${compact ? ' compact' : ''}`
+      box.dataset.testid = 'bpmn-badge'
+      box.dataset.element = id
+      if (b.title) box.title = b.title
+      for (const c of chips) {
+        if (!c?.text) continue
+        const sp = document.createElement('span')
+        sp.className = `c ${c.kind || ''}`
+        sp.textContent = c.text
+        box.appendChild(sp)
+      }
+      if (props.pickable) box.addEventListener('click', (e) => { e.stopPropagation(); const p = pickOf(el); if (p) emit('pick', p) })
+      // a lane's head band (its name) is the left 30px: the chips sit just right of it, at its top
+      const lane = /Lane$|Participant$/.test(el.type)
+      overlays.add(id, 'pgl-badge', { position: lane ? { top: 6, left: 36 } : { top: -26, left: 0 }, scale: { min: compact ? 0.8 : 0.85, max: 1.15 }, ...(show ? { show } : {}), html: box })
     }
-    if (props.pickable) box.addEventListener('click', (e) => { e.stopPropagation(); const p = pickOf(el); if (p) emit('pick', p) })
-    // a lane's head band (its name) is the left 30px: the chips sit just right of it, at its top
-    const lane = /Lane$|Participant$/.test(el.type)
-    overlays.add(id, 'pgl-badge', { position: lane ? { top: 6, left: 36 } : { top: -26, left: 0 }, scale: { min: 0.85, max: 1.15 }, html: box })
   }
 }
 
@@ -260,11 +271,13 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
 .host :deep(.djs-connection.cs-skipped .djs-visual > path) { stroke-dasharray: 2 4; opacity: .45; }
 /* the BPMN tab: lanes and steps answer a press; a lane nobody takes is tinted; the picked lane · step is outlined */
 .bpmn.pickable .host :deep(.djs-element:not(.djs-connection) .djs-hit) { cursor: pointer; }
+.host :deep(.djs-container:focus), .host :deep(svg:focus), .host :deep(.djs-container:focus-visible) { outline: none; }
 .host :deep(.djs-shape.cs-warn[data-element-id] .djs-visual > rect) { fill: color-mix(in srgb, #e8590c 9%, transparent) !important; stroke: color-mix(in srgb, #e8590c 55%, transparent) !important; }
 .host :deep(.djs-shape.cs-picked .djs-visual > :is(rect, circle, polygon)) { stroke: var(--color-info) !important; stroke-width: 2.5px !important; }
 .host :deep(.djs-shape.cs-picked[data-element-id^="Lane"] .djs-visual > rect) { fill: color-mix(in srgb, var(--color-info) 7%, transparent) !important; }
 .host :deep(.pgl-badge) { display: flex; gap: 4px; flex-wrap: nowrap; white-space: nowrap; font: 500 11.5px/1 var(--font-sans); transform-origin: 0 0; pointer-events: auto; }
 .host :deep(.pgl-badge.pickable) { cursor: pointer; }
+.host :deep(.pgl-badge.compact .c) { height: 17px; padding: 0 6px; font-size: 10.5px; }
 .host :deep(.pgl-badge .c) { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; color: var(--text-primary);
   background: var(--regular-solid-bg); box-shadow: 0 1px 4px rgba(0 0 0 / .14), inset 0 0 0 1px var(--hairline); }
 .host :deep(.pgl-badge .c.agents) { color: color-mix(in srgb, #7c3aed 70%, var(--text-primary)); }
