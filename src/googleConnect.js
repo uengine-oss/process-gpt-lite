@@ -19,7 +19,9 @@ export async function connectInBrowser(app, router) {
   return r.taskId
 }
 
-export async function connectOnPhone() {
-  const r = await api('/auth/google/connect', { method: 'POST', body: { mode: 'phone', origin: location.origin } })
+// scopes: more than the usual (['sheets'] — 「시트 쓰기 허용」 on a panel bound to a Google sheet)
+export async function connectOnPhone(opts) {
+  const scopes = Array.isArray(opts?.scopes) ? opts.scopes : []
+  const r = await api('/auth/google/connect', { method: 'POST', body: { mode: 'phone', origin: location.origin, ...(scopes.length ? { scopes } : {}) } })
   location.href = r.url
 }

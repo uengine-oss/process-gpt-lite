@@ -180,6 +180,8 @@ export const config = {
     gmailUploadUrl: get('PRO_GOOGLE_GMAIL_UPLOAD_URL', 'https://gmail.googleapis.com/upload/gmail/v1'),
     // a mail card's event (lib/mailCard.js) and the agent's calendar tools (lib/google.js)
     calendarUrl: get('PRO_GOOGLE_CALENDAR_URL', 'https://www.googleapis.com/calendar/v3'),
+    // a Home panel bound to a Google sheet reads and appends rows with the person's own connection (lib/sheetPanels)
+    sheetsUrl: get('PRO_GOOGLE_SHEETS_URL', 'https://sheets.googleapis.com/v4'),
   },
   // a shared YouTube Data API v3 key, used after the person's own (mcp/connectors/youtube.js)
   youtubeApiKey: get('PRO_YOUTUBE_API_KEY', ''),

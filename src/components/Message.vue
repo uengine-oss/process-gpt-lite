@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, onMounted, markRaw } from 'vue'
 import { safeMarkdown } from '../safeMarkdown.js'
+import { googleSheetUrl, openOnGoogle } from '../sheetLink.js'
 import { api } from '../api.js'
 // (sandbox and host paths in an answer read as file names: src/paths.js)
 import { hidePaths } from '../paths.js'
@@ -109,6 +110,7 @@ const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind ===
 // the plan guard's question has no run waiting and goes as before
 const reply = (label) => app.send(label, props.msg.thread_id, undefined, undefined, c.value.ask && !c.value.guard ? { answers: props.msg.id } : {})
 const chipIcon = { clock: 'clock', panel: 'panel', check: 'check', bell: 'bell', refresh: 'refresh', folder: 'folder', send: 'up' }
+const sheetChip = computed(() => (props.msg.kind === 'chip' ? googleSheetUrl(c.value.source) : null))
 // the mails a message is about (모닝 브리프: its Home cards; a line about one mail): chips that open them (MailChips, server lib/mailFlow.js)
 const mailRefs = computed(() => (Array.isArray(c.value.mails) ? c.value.mails : c.value.mail && (c.value.mail.actionId || c.value.mail.mailId) ? [c.value.mail] : []))
 // what the answer did on the way (server lib/workTrail.js): folded to one line of the sites it read
@@ -498,6 +500,14 @@ onMounted(async () => {
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
+    <!-- a panel bound to a Google sheet (server lib/sheetPanels): the chip opens the sheet itself on Google, not in IeumOffice -->
+    <button v-else-if="msg.kind === 'chip' && sheetChip" class="chip link press" data-test="gsheet-chip" :title="sheetChip" @click="openOnGoogle(c.source)">
+      <Icon :name="chipIcon[c.icon] || 'panel'" :size="16" /> <span class="ct">{{ c.text }}</span> <span class="cgo">Google 시트</span>
+    </button>
+    <!-- what is missing to read a Google sheet: the Google connection in Settings › Accounts -->
+    <button v-else-if="msg.kind === 'chip' && c.go === 'accounts'" class="chip link press" data-test="google-accounts-chip" @click="router.push('/settings/accounts')">
+      <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
+    </button>
     <div v-else-if="msg.kind === 'chip'" class="chip"><Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> {{ c.text }}</div>
     <!-- 팀 맥락 공유: 관계있지만 아직 볼 수 없는 팀원의 맥락(답 아래 요청 후보) -->
     <ReferChips v-if="msg.role === 'agent' && c.refer_id" part="requestable" :refer-id="c.refer_id" :thread="msg.thread_id" />

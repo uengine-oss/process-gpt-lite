@@ -30,14 +30,20 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/drive.readonly',
   'https://www.googleapis.com/auth/youtube.readonly',
 ]
+// Asked for only when the person allows it, on top of GOOGLE_SCOPES (incremental consent: include_granted_scopes keeps
+// what was granted before). sheets: appending rows from a panel bound to a Google sheet (lib/sheetPanels) — reading
+// works with drive.readonly above.
+export const EXTRA_SCOPES = { sheets: 'https://www.googleapis.com/auth/spreadsheets' }
+export const extraScopes = (names) => [...new Set((Array.isArray(names) ? names : []).filter((n) => Object.hasOwn(EXTRA_SCOPES, n)))]
 // whether this request's (or job's) tenant can connect Google
 export const googleEnabled = async (tenant = config.tenantId) => !!(await clientFor(tenant))
 
 // connectMail: Gmail and the rest (consent, offline); otherwise sign-in only. hint: the account to offer first.
-export function googleAuthUrl(state, { client, redirectUri, connectMail = false, verifier, hint } = {}) {
+// extra: names of EXTRA_SCOPES the person allows as well (with connectMail only)
+export function googleAuthUrl(state, { client, redirectUri, connectMail = false, verifier, hint, extra = [] } = {}) {
   const p = new URLSearchParams({
     client_id: client.clientId, redirect_uri: redirectUri, response_type: 'code',
-    scope: (connectMail ? GOOGLE_SCOPES : GOOGLE_SCOPES.slice(0, 3)).join(' '),
+    scope: (connectMail ? [...GOOGLE_SCOPES, ...extraScopes(extra).map((n) => EXTRA_SCOPES[n])] : GOOGLE_SCOPES.slice(0, 3)).join(' '),
     prompt: connectMail ? 'consent' : 'select_account', state,
     ...(connectMail ? { include_granted_scopes: 'true' } : {}),
     ...(connectMail ? { access_type: 'offline' } : {}),

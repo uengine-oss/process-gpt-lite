@@ -7,6 +7,7 @@ import { officeDocOf } from './stores/app.js'
 import { openPlan, isDrive, loose } from './openPlan.js'
 import { mediaKindOf } from './mediaKind.js'
 import { safeHref } from './safeMarkdown.js'
+import { openOnGoogle } from './sheetLink.js'
 export { isDrive, mediaKindOf }
 
 export const kindOf = (n) => ({ hwp: 'hwp', hwpx: 'hwp', docx: 'doc', odt: 'doc', xlsx: 'xls', xlsm: 'xls', xls: 'xls', csv: 'xls', pptx: 'ppt', pdf: 'pdf', md: 'md', markdown: 'md', txt: 'txt', html: 'web', htm: 'web', xmind: 'map', dxf: 'cad', dwg: 'cad', svg: 'vec', vectorcraft: 'vec', psd: 'img', psb: 'img', pcraft: 'img', png: 'img', jpg: 'img', jpeg: 'img', webp: 'img', gif: 'img', avif: 'img', bmp: 'img', tif: 'img', tiff: 'img', wav: 'snd', mp3: 'snd', m4a: 'snd', aac: 'snd', opus: 'snd', oga: 'snd', flac: 'snd', ogg: 'snd', weba: 'snd', soundcraft: 'snd', scraftz: 'snd', mp4: 'vid', m4v: 'vid', mov: 'vid', webm: 'vid', fcproj: 'vid' })[String(n || '').split('.').pop().toLowerCase()] || 'etc'
@@ -96,6 +97,8 @@ async function openCard(app, router, msg, { link, edit }) {
     viewMedia(app, { kind: plan.media, url: plan.url, name: c.name, editWith: plan.editWith, edit: () => openArtifact(app, router, card, { link, edit: true }) })
     return { ...plan, opened: true }
   }
+  // bound to a Google sheet: the sheet on Google (src/sheetLink.js)
+  if (plan.how === 'google') return { ...plan, opened: link ? openOnGoogle(c.source) : false }
   if (plan.how === 'drive') return { ...plan, opened: await openDrive(app, c.url, c.name) }
   if (plan.how === 'office') {
     // false: the open document could not be saved yet and stays (its sheet says so; a second try replaces it)
