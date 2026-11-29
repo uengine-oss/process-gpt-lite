@@ -56,6 +56,16 @@ test('BP-01 사람 레인: 한 명 · 여러 명 · 없음 · AI 레인인데 �
   const L = lanes(); L.set('영업', { mode: 'complete', agents: [], waitMinutes: null, folders: [], from: 'process' })
   const noAgent = laneSummaries({ roles: contract().roles, byRole, lanes: L, taskRole, bindings: new Map([['영업', { role: '영업', userId: HA, name: '정하윤', from: 'settings' }]]) })
   assert.equal(lane(noAgent, '영업').warn, 'no_agent')
+  // a lane the server agent finishes on its own (트랙 A: an AI-run step stays in its own role's lane) needs nobody
+  const L2 = lanes(); L2.set('대표', { mode: 'complete', agents: ['onto'], waitMinutes: null, folders: [], from: 'process' })
+  const agentLane = laneSummaries({ roles: contract().roles, byRole, lanes: L2, taskRole, needPerson: new Map([['대표', false]]),
+    bindings: new Map([['대표', { role: '대표', userId: null, name: '', from: 'none' }]]) })
+  assert.equal(lane(agentLane, '대표').warn, undefined)
+  assert.deepEqual(lane(agentLane, '대표').agents, ['onto'])
+  // a lane without a setting of its own (from null) is the business agent as before — not 「돌릴 에이전트 없음」
+  const unset = laneSummaries({ roles: contract().roles, byRole, taskRole, bindings: new Map([['영업', { role: '영업', userId: HA, name: '정하윤', from: 'settings' }]]),
+    lanes: new Map([['영업', { mode: 'complete', agents: [], waitMinutes: null, folders: [], from: null }]]) })
+  assert.equal(lane(unset, '영업').warn, undefined)
 })
 
 test('BP-02 업무 에이전트 레인: 그 일들의 역할 레인 순서 · 폴더 수', () => {

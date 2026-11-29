@@ -28,22 +28,27 @@ const iga = (w) => (fin(w) ? '이' : '가')
 const list = (v) => (Array.isArray(v) ? v.map((x) => String(x ?? '').trim()).filter(Boolean) : [])
 
 // The agent of a step out of a lane's list (track A's localAgents/agents.js pickAgent has the same shape and wins when it is there — this
-// is the same rule, kept for a server without it): the first local CLI the assignee's computer runs, else the first server agent;
-// deepagents · cliagents are never first. device: a pro_local_devices row {caps:{clis:{…}}, prefs:{enabled}} or null (no computer, or off)
-export function pickFallback(agents = [], device = null, { waitMinutes = null } = {}) {
+// is the same rule, kept for a server without it): the first local CLI one of the assignee's computers runs, else the first server agent;
+// deepagents · cliagents are never first. devices: the person's pro_local_devices rows {caps:{clis:{…}}, prefs:{enabled}} (one or a list;
+// none — no computer, or it is off)
+export function pickFallback(agents = [], devices = null, { waitMinutes = null } = {}) {
+  const list = (Array.isArray(devices) ? devices : devices ? [devices] : []).filter((d) => d && !d.revoked_at)
+  const whyNot = (local) => {
+    if (!list.length) return 'no_device'
+    const on = list.filter((d) => d.prefs?.enabled !== false)
+    if (!on.length) return 'disabled'
+    const have = on.filter((d) => d.caps?.clis?.[local]?.installed)
+    if (!have.length) return 'not_installed'
+    return have.some((d) => d.caps.clis[local].runnable !== false && d.caps.clis[local].loggedIn !== false) ? null : 'not_runnable'
+  }
   const tried = []
   let agent = null
   for (const [i, a] of agents.entries()) {
     const local = localOf(a)
     if (!local && !SERVER.includes(a)) { tried.push({ agent: a, why: 'unknown' }); continue }
     if (!local && i === 0 && (a === 'deepagents' || a === 'cliagents')) { tried.push({ agent: a, why: 'not_first' }); continue }
-    if (local) {
-      if (!device) { tried.push({ agent: a, why: 'no_device' }); continue }
-      if (device.prefs?.enabled === false) { tried.push({ agent: a, why: 'disabled' }); continue }
-      const c = device.caps?.clis?.[local]
-      if (!c?.installed) { tried.push({ agent: a, why: 'not_installed' }); continue }
-      if (c.runnable === false || c.loggedIn === false) { tried.push({ agent: a, why: 'not_runnable' }); continue }
-    }
+    const why = local ? whyNot(local) : null
+    if (why) { tried.push({ agent: a, why }); continue }
     agent = a
     break
   }
@@ -51,11 +56,13 @@ export function pickFallback(agents = [], device = null, { waitMinutes = null } 
   return { agent, serverAgent: agents.find((a) => SERVER.includes(a) && a !== agent) || (SERVER.includes(agent) ? agent : 'onto'), local: !!localOf(agent), offline: w ? 'wait' : 'server', waitMinutes: w, tried }
 }
 
-// who does a step: the task's own say (its definition · 말로 고친 runner) first, then its lane's mode
-export function kindOf(def = {}, lane = DEFAULT_LANE) {
-  if (def.runner === 'agent') return 'agent'
-  if (def.runner === 'draft') return 'draft'
-  return lane?.mode === 'complete' ? 'agent' : lane?.mode === 'draft' ? 'draft' : 'person'
+// Who does a step (track A's lanes.js stepPlan has the same rule and wins when it is there): a lane of the process's or the company's
+// decides (사람 · AI 초안 먼저 · AI 끝까지); without one — or when the task decides for itself (lane from 'task') — as before: the
+// definition's runner, every person's step of an adopted (자동) process drafted first. → {kind: agent | draft | person}
+export function planFallback(def = {}, lane = null, { adopted = false } = {}) {
+  const before = def?.runner === 'agent' ? 'agent' : def?.runner === 'draft' || adopted ? 'draft' : 'person'
+  if (!lane || lane.from === 'task' || lane.from == null) return { kind: before }
+  return { kind: lane.mode === 'complete' ? 'agent' : lane.mode === 'draft' ? 'draft' : lane.mode === 'person' ? 'person' : before }
 }
 // the agents a step would try, in order: its lane's list, else the task's own (a local CLI then its server agent · a server agent), else
 // the business agent
@@ -77,19 +84,21 @@ export function choicesOf(choices) {
 //   view {proc, tasks: Map, edges} (run.js procGraph) · entry · theta
 //   defs: Map task → {runner, checkpoints, outputs, done, local, agent} (taskdef.js taskDefinition + the front matter's done)
 //   facts: Map task → runmode.js stepFacts row (responsible · irreversible · policy) — optional
-//   lanes: Map role → laneOf(procKey, role) · processFolders [{folderId, label}]
+//   lanes: Map role → laneOf(procKey, role) · taskLanes: Map task → laneOf(procKey, role, {def}) (wins — a task that decides for itself)
+//   · processFolders [{folderId, label}] · plan: stepPlan(def, lane, {adopted}) → {kind}
 //   bindings: Map roleKey(role) → {userId, name, from, candidates?} (bindings.js resolveBindings) · roleKey (team.js)
-//   devices: Map userId → device row · offline: Set of userIds whose computer is off ('*': every one)
+//   devices: Map userId → the person's device rows · offline: Set of userIds whose computer is off ('*': every one)
 //   folders: {exists: Set(folderId), readable: Map userId → Set(folderId)} — a folder nobody can check is taken as readable
 //   mode: hotl | hitl (runmode.js) · amount · choices · typical: Map task → minutes · pick: pickAgent(list, device, opts)
-export function simulate({ view, entry, theta, defs = new Map(), facts = new Map(), lanes = new Map(), processFolders = [], bindings = new Map(), roleKey = norm,
-  devices = new Map(), offline = new Set(), folders = null, mode = 'hitl', amount = null, choices = null, typical = new Map(), pick = pickFallback, maxSteps = MAX_STEPS } = {}) {
+export function simulate({ view, entry, theta, defs = new Map(), facts = new Map(), lanes = new Map(), taskLanes = new Map(), processFolders = [], bindings = new Map(), roleKey = norm,
+  devices = new Map(), offline = new Set(), folders = null, mode = 'hitl', amount = null, choices = null, typical = new Map(), pick = pickFallback, plan = planFallback, maxSteps = MAX_STEPS } = {}) {
   const th = Number.isFinite(theta) ? theta : view?.proc?.theta ?? 0.05
   if (!view?.tasks?.has(entry)) throw Object.assign(new Error('그 일은 이 프로세스에 없어요.'), { status: 400 })
   const { nodes } = unfold(view, entry, th)
   const chosen = choicesOf(choices)
   const amt = amount === null || amount === undefined || amount === '' ? null : Number(amount)
   const off = offline instanceof Set ? offline : new Set(list(offline))
+  const adopted = view.proc?.status === 'adopted'
   const warnings = [], warned = new Set()
   const warn = (kind, at, text) => { const k = `${kind}\u0000${at}`; if (!warned.has(k)) { warned.add(k); warnings.push({ kind, at, text }) } }
   const canRead = (f, person) => {
@@ -106,8 +115,8 @@ export function simulate({ view, entry, theta, defs = new Map(), facts = new Map
     const t = view.tasks.get(k) || { key: k }
     const d = defs.get(k) || {}
     const role = t.role || STARTER
-    const lane = lanes.get(role) || DEFAULT_LANE
-    const kind = kindOf(d, lane)
+    const lane = taskLanes.get(k) || lanes.get(role) || DEFAULT_LANE
+    const kind = plan(d, lane, { adopted })?.kind || 'person'
     const b = bindings.get(roleKey(role)) || null
     const person = b?.userId ? { id: String(b.userId), name: b.name || '', from: b.from } : null
     const s = { task: k, lane: role, kind, laneFrom: lane.from ?? null, tried: [], folders: [], checklist: list(d.checkpoints), done: list(d.done), pinned: !!t.pinned }

@@ -12,7 +12,7 @@
 process.env.PRO_ONTOLOGY_BOLT_URL = ''
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { simulate, pickFallback, kindOf, agentsOf, choicesOf, DEFAULT_LANE } from '../lib/ontology/simulate.js'
+import { simulate, pickFallback, planFallback, agentsOf, choicesOf, DEFAULT_LANE } from '../lib/ontology/simulate.js'
 import { normFix, baseOf, refinedView } from '../lib/ontology/refine.js'
 import { toDefinition, taskDefinition, parseDefinition } from '../lib/ontology/taskdef.js'
 import { END } from '../lib/ontology/stats.js'
@@ -197,9 +197,16 @@ test('SIM-09 에이전트 고르기(pickFallback)와 하는 이', () => {
   const p = pickFallback(['local:codex', 'deepagents'], DEVICE, { waitMinutes: 20 })
   assert.deepEqual([p.agent, p.local, p.serverAgent, p.offline, p.waitMinutes], ['local:codex', true, 'deepagents', 'wait', 20])
   assert.equal(pickFallback([], DEVICE).agent, null)
-  assert.equal(kindOf({ runner: 'agent' }, { mode: 'person' }), 'agent', '일 정의가 먼저')
-  assert.equal(kindOf({ runner: 'person' }, { mode: 'draft' }), 'draft', '사람(기본)이면 레인을 따른다')
-  assert.equal(kindOf({}, DEFAULT_LANE), 'person')
+  // who does it (트랙 A stepPlan 과 같은 규칙): 레인 설정이 있으면 레인이, 없거나 일이 스스로 정했으면 일 정의 · 자동 프로세스는 초안
+  assert.equal(planFallback({ runner: 'agent' }, { mode: 'complete', from: null }).kind, 'agent', '레인 설정이 없으면 일 정의대로')
+  assert.equal(planFallback({ runner: 'agent' }, { mode: 'person', from: 'process' }).kind, 'person', '레인이 정하면 레인대로')
+  assert.equal(planFallback({ runner: 'person' }, { mode: 'draft', from: 'company' }).kind, 'draft')
+  assert.equal(planFallback({ runner: 'draft' }, { mode: 'person', from: 'task' }).kind, 'draft', '「이 일만」은 일 정의대로')
+  assert.equal(planFallback({}, DEFAULT_LANE).kind, 'person')
+  assert.equal(planFallback({}, DEFAULT_LANE, { adopted: true }).kind, 'draft', '자동 프로세스는 사람 단계도 초안 먼저')
+  // a person with several desktops: one that can run it is enough
+  assert.equal(pickFallback(['local:codex', 'onto'], [{ caps: {}, prefs: {} }, DEVICE]).agent, 'local:codex')
+  assert.deepEqual(pickFallback(['local:codex', 'onto'], [{ caps: DEVICE.caps, prefs: { enabled: false } }]).tried, [{ agent: 'local:codex', why: 'disabled' }])
   assert.deepEqual(agentsOf({ local: { agent: 'codex', serverAgent: 'deepagents' } }, DEFAULT_LANE), ['local:codex', 'deepagents'])
   assert.deepEqual(agentsOf({ agent: 'cliagents' }, { mode: 'complete', agents: ['onto'] }), ['onto'], '레인의 순서가 먼저')
 })
