@@ -213,9 +213,10 @@ async function runnersOf(view) {
   return out
 }
 
-// what the model gets: the scope's steps and ways (a range: the picked ones and their neighbours, marked), the company's roles — no mail
-export async function modelInput({ kind, proc, view, range, words, answer, roles, company, runners, requirements, R }) {
-  if (kind === 'new') return { scope: 'new', roles: roles.slice(0, 60), company_steps: company.slice(0, R.companySteps), words, ...(answer ? { answer } : {}) }
+// what the model gets: the scope's steps and ways (a range: the picked ones and their neighbours, marked), the company's roles — no mail.
+// material (a new process only): the steps and ways of what the person attached (materialInput — names only)
+export async function modelInput({ kind, proc, view, range, words, answer, roles, company, runners, requirements, R, material = null }) {
+  if (kind === 'new') return { scope: 'new', roles: roles.slice(0, 60), company_steps: company.slice(0, R.companySteps), words, ...(answer ? { answer } : {}), ...(material ? { material } : {}) }
   const inside = range ? new Set([...range.tasks, ...range.ways.flatMap((w) => [w.from, w.to])]) : null
   let keys = [...view.tasks.keys()]
   if (inside) {
@@ -352,8 +353,9 @@ export function previewOf({ kind, base, cs, ok, newProc = null, g = null }) {
 }
 export const changesOf = (ok) => ok.map((x) => ({ kind: KIND_OF[x.op] || 'change', text: x.label }))
 
-// words → the plan. me: who asks (적용 is the admin's; anyone may leave it as an opinion)
-export async function planEdit(me, { proc: procKey = '', scope = null, words = '', answer = '' } = {}) {
+// words → the plan. me: who asks (적용 is the admin's; anyone may leave it as an opinion). material: what the person attached to a new
+// process (materialOps — planMaterial): the model reads its steps beside the words
+export async function planEdit(me, { proc: procKey = '', scope = null, words = '', answer = '', material = null } = {}) {
   const R = await editRules()
   const said = clean(words).slice(0, R.wordsChars || 600)
   if (!said) throw err(400, '무엇을 바꿀지 말해 주세요.')
@@ -370,7 +372,8 @@ export async function planEdit(me, { proc: procKey = '', scope = null, words = '
     requirements = await (await import('./edgecond.js')).stepRequirementsOf(procKey, ctx.view).catch(() => new Map())
     if (range) for (const k of range.tasks) if (!ctx.view.tasks.has(k)) throw err(400, `고른 「${k}」${iga(k)} 이 프로세스의 흐름에 없어요.`)
   }
-  const input = await modelInput({ kind, proc: ctx?.proc, view: ctx?.view, range, words: said, answer: clean(answer).slice(0, 300), roles, company: companyByN, runners, requirements, R })
+  const input = await modelInput({ kind, proc: ctx?.proc, view: ctx?.view, range, words: said, answer: clean(answer).slice(0, 300), roles, company: companyByN, runners, requirements, R,
+    material: kind === 'new' ? materialInput(material) : null })
   const m = masker(await peopleOf(roles), null)
   const { r, model } = await judge(await prompt('edit-map'), m.mask(JSON.stringify(input)), { judge: R.judge, timeoutMs: R.timeoutMs })
   const out = m.unmask(r || {})
@@ -409,8 +412,10 @@ async function shapePlan(me, { kind, ctx, range, words, checked, g, question = '
 
 // a plan from operations already made (a chat draft's contract, an opinion): no model
 // matchNames: false — the names are the ones a preview already matched (적용 asks no model)
-export async function planOps(me, { proc: procKey = '', scope = null, words = '', ops = [], kind: forced = null, matchNames = true } = {}) {
-  const R = await editRules()
+// maxSteps: how many steps a new process may have — only Classic 옮기기(classic.js) lifts the cap (a definition is moved as it is)
+export async function planOps(me, { proc: procKey = '', scope = null, words = '', ops = [], kind: forced = null, matchNames = true, maxSteps = null } = {}) {
+  const R0 = await editRules()
+  const R = maxSteps ? { ...R0, maxSteps } : R0
   const { g } = await mapFacts()
   const kind = forced || (!procKey ? 'new' : rangeOf(scope) ? 'range' : 'process')
   const range = kind === 'range' ? rangeOf(scope) : null
@@ -421,11 +426,14 @@ export async function planOps(me, { proc: procKey = '', scope = null, words = ''
 }
 
 // ---------- 적용 ----------
-// a process made by words on the map: its new steps as tasks (kind said, n 0), the process (stage 제안), its membership
-async function createSaid(me, args) {
+// a process made by words on the map: its new steps as tasks (kind said, n 0), the process (stage 제안), its membership.
+// key: a fixed key (Classic 옮기기 — one process per definition, classic.js classicKey) instead of one made from the name and the time, so
+// doing it again is the same process: one already there (a run that stopped half way) gets only the steps and links it lacks, one taken off
+// the map (이 프로세스 지우기) comes back as 제안. reason: the line the graph's history keeps
+async function createSaid(me, args, { key: fixed = null, reason = '' } = {}) {
   const now = new Date().toISOString()
-  const w = { validFrom: now, actor: me.email || String(me.id), reason: `말로 만든 프로세스 — ${args.name}` }
-  const key = `said:${sha(`${T()}|${args.name}|${now}`)}`
+  const w = { validFrom: now, actor: me.email || String(me.id), reason: reason || `말로 만든 프로세스 — ${args.name}` }
+  const key = fixed || `said:${sha(`${T()}|${args.name}|${now}`)}`
   const have = new Map((await cypher('MATCH (t:Task) RETURN t.key AS key, t.status AS status')).map((r) => [r.key, r.status]))
   const steps = args.steps.map((s) => s.name)
   for (const s of args.steps) {
@@ -434,29 +442,44 @@ async function createSaid(me, args) {
         { key: s.name, role: s.role || '', sources: JSON.stringify({ said: 1 }) }, w)
     } else if (have.get(s.name) === 'gone') await cypher('MATCH (t:Task {key:$key}) SET t.status=$status', { key: s.name, status: 'active' }, w)
   }
-  await cypher(`CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'flow', status:'suggested', autonomy:'draft', tasks:$tasks, entries:$entries, cases:0, band:'said',
-                 theta:0.05, summary_theta:0, half_life:0, theta_start:false, owner:$owner})`,
-  { key, name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]], owner: me.email || '' }, w)
-  for (const s of steps) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key, task: s }, w)
+  const [was] = fixed ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status', { key }) : []
+  if (!was) {
+    await cypher(`CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'flow', status:'suggested', autonomy:'draft', tasks:$tasks, entries:$entries, cases:0, band:'said',
+                   theta:0.05, summary_theta:0, half_life:0, theta_start:false, owner:$owner})`,
+    { key, name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]], owner: me.email || '' }, w)
+    for (const s of steps) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key, task: s }, w)
+    return key
+  }
+  if (was.status === 'gone') {
+    await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.name=$name, b.summary=$summary, b.tasks=$tasks, b.entries=$entries',
+      { key, status: 'suggested', name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]] }, w)
+  }
+  const linked = new Set((await cypher('MATCH (b:Process {key:$key})-[:HAS_TASK]->(t:Task) RETURN t.key AS key', { key })).map((r) => r.key))
+  for (const s of steps) if (!linked.has(s)) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key, task: s }, w)
   return key
 }
 
-export async function applyEdit(me, { proc: procKey = '', scope = null, words = '', ops = [], messageId = null, resolve = null, opinionId = null, source = 'said' } = {}) {
+// key · maxSteps · reason: Classic 옮기기 only (classic.js — never from a request): a fixed process key (doing it again makes no second
+// process and no second 새 프로세스 row), the step cap lifted, the graph history's line
+export async function applyEdit(me, { proc: procKey = '', scope = null, words = '', ops = [], messageId = null, resolve = null, opinionId = null, source = 'said', key: fixedKey = null, maxSteps = null, reason = '' } = {}) {
   const { isAdmin } = await import('./service.js')
   if (!(await isAdmin(me))) throw err(403, ADMIN_ONLY)
-  const plan = await planOps(me, { proc: procKey, scope, words, ops, matchNames: false })
+  const plan = await planOps(me, { proc: procKey, scope, words, ops, matchNames: false, maxSteps })
   if (!plan.ops.length) throw err(409, `적용할 것이 없어요${plan.refused.length ? ` — ${plan.refused.map((x) => `${x.label}: ${x.why}`).join(' / ')}` : '.'}`)
   const why = clean(words).slice(0, 300) || '말로 고침'
   const batch = crypto.randomUUID()
   const applied = []
-  let key = procKey, name = plan.proc?.name || ''
+  let key = procKey, name = plan.proc?.name || '', steps = null
   if (plan.scope === 'new') {
     const np = plan.ops.find((x) => x.op === 'new_process')
-    key = await createSaid(me, np.args)
+    key = await createSaid(me, np.args, { key: fixedKey, reason })
     name = np.args.name
-    const id = await insertCorrection(me, key, { op: 'new_process', args: np.args, why, source, batch, opinionId })
+    steps = np.args.steps.map((s) => s.name)
+    // (a fixed key's process may have its row already — a run that stopped after it)
+    const [had] = fixedKey ? await q(`select id::text as id from pro_corrections where tenant_id=$1 and proc_key=$2 and op='new_process' order by at limit 1`, [T(), key]) : []
+    const id = had?.id || await insertCorrection(me, key, { op: 'new_process', args: np.args, why, source, batch, opinionId })
     applied.push({ id, op: 'new_process', label: np.label })
-    await ledger(me, 'ontology.edit', `말로 만든 프로세스 「${name}」: ${np.label}`, { proc: key, op: 'new_process', words: why, batch, id, steps: np.args.steps.map((s) => s.name) })
+    if (!had) await ledger(me, 'ontology.edit', `${source === 'classic' ? 'Classic 정의에서 옮긴' : '말로 만든'} 프로세스 「${name}」: ${np.label}`, { proc: key, op: 'new_process', words: why, batch, id, source, steps })
   } else {
     for (const x of plan.ops) {
       let args = x.args
@@ -473,7 +496,7 @@ export async function applyEdit(me, { proc: procKey = '', scope = null, words = 
       await ledger(me, 'ontology.edit', `말로 고침 「${name}」: ${x.label}`, { proc: key, op: x.op, args, words: why, batch, id, ...(opinionId ? { opinion: opinionId } : {}) })
     }
   }
-  const result = { proc: { key, name }, applied, refused: plan.refused, said: isSaidKey(key), batch }
+  const result = { proc: { key, name }, applied, refused: plan.refused, said: isSaidKey(key), batch, ...(steps ? { steps, matched: plan.matched } : {}) }
   if (resolve?.opinions?.length) await (await import('./opinions.js')).closeAs(me, key, resolve.opinions, { state: 'merged', note: resolve.note || '', batch })
   if (messageId) await markMessage(me, messageId, { applied: result })
   return result
@@ -508,6 +531,8 @@ export async function removeSaid(me, procKey) {
   await q(`delete from pro_step_requirements where tenant_id=$1 and proc_key=$2`, [T(), procKey])
   await q(`delete from pro_edge_conditions where tenant_id=$1 and proc_key=$2`, [T(), procKey]).catch(() => {})
   await q(`update pro_map_opinions set state='declined', note='프로세스를 지웠어요', decided_by=$3, decided_at=now(), updated_at=now() where tenant_id=$1 and proc_key=$2 and state='open'`, [T(), procKey, String(me.id)]).catch(() => {})
+  // a process moved from a Classic definition (sql/071): the definition can be moved again (the definition itself was never touched)
+  await q(`update pro_def_links set state='removed', by_user=$3, at=now() where tenant_id=$1 and proc_key=$2`, [T(), procKey, me.email || String(me.id)]).catch(() => {})
   await ledger(me, 'ontology.edit', `말로 만든 프로세스 지움: ${p.name}`, { proc: procKey, tasks: mine })
   return { removed: procKey, tasks: mine }
 }
@@ -576,6 +601,77 @@ export function whenOfText(text) {
   }
   if (m && /[<>]/.test(m[1])) return { amount: { op: m[1], value: Number(m[2].replace(/,/g, '')) } }
   return { text: t.slice(0, 120) }
+}
+
+// ---------- materials (rec-1815 새 프로세스 패널): what a person attaches becomes one new_process operation, without a model ----------
+// The same preview as words (planOps kind new, names matched by spelling only), applied with 적용 like any. A material is named by a
+// reference {kind, id} only: procedure (a procedure an uploaded document describes — documents.js, the Procedure node's key) · suggestion
+// (a process mining recommendation, pro_mining_suggestions.id) · classic (a Process GPT definition, proc_def.id — classic.js moves those
+// in bulk; here one, as a draft to change before 적용).
+export const MATERIALS = ['procedure', 'suggestion', 'classic']
+const stepRef = (p) => ({ name: clean(p.name).slice(0, 60), role: clean(p.role).slice(0, 40) })
+// a document's procedure (documents.js documents(): {name, description, steps:[{name, role, order}], then:[{from, to, cond}]}): its steps in
+// the document's order, the ways the document gives (their conditions as amounts when they read as one), else one after another
+export function opsFromProcedure(p) {
+  const steps = []
+  for (const s of [...(p?.steps || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
+    const x = stepRef(s)
+    if (x.name && !steps.some((y) => y.name === x.name)) steps.push({ ...x, runner: 'person' })
+  }
+  const names = new Set(steps.map((s) => s.name))
+  let ways = (p?.then || []).map((t) => ({ from: clean(t.from).slice(0, 60), to: clean(t.to).slice(0, 60), cond: clean(t.cond) }))
+    .filter((w) => names.has(w.from) && names.has(w.to) && w.from !== w.to).map(({ cond, ...w }) => ({ ...w, ...(cond ? { when: whenOfText(cond) } : {}) }))
+  if (!ways.length) ways = steps.slice(1).map((s, i) => ({ from: steps[i].name, to: s.name }))
+  const into = new Set(ways.map((w) => w.to))
+  return [{ op: 'new_process', args: { name: clean(p?.name).slice(0, 40), summary: clean(p?.description).slice(0, 200), start: steps.find((s) => !into.has(s.name))?.name || steps[0]?.name || '', steps, ways } }]
+}
+// a mining recommendation: the definition the miner drew (the same reading as a chat draft), else its pattern's usual order
+export function opsFromSuggestion(row) {
+  const def = row?.definition && typeof row.definition === 'object' ? row.definition : null
+  if (def && ((Array.isArray(def.activities) && def.activities.length) || (Array.isArray(def.elements) && def.elements.length))) {
+    return opsFromContract({ processDefinition: { ...def, processDefinitionName: clean(row.name) || def.processDefinitionName, description: clean(row.summary) || def.description || '' } })
+  }
+  const pat = row?.pattern || {}
+  const roleOf = new Map((pat.steps || []).map((s) => [clean(s.activity), clean(s.role)]))
+  const order = [...new Set([...(pat.main_variant || []), ...(pat.core_activities || [])].map(clean).filter(Boolean))]
+  const steps = order.map((n) => ({ ...stepRef({ name: n, role: roleOf.get(n) || '' }), runner: 'person' })).filter((s) => s.name)
+  return [{ op: 'new_process', args: { name: clean(row?.name).slice(0, 40), summary: clean(row?.summary).slice(0, 200), start: steps[0]?.name || '', steps, ways: steps.slice(1).map((s, i) => ({ from: steps[i].name, to: s.name })) } }]
+}
+// a material by its reference → {kind, id, name, ops} (404 when this company has no such thing)
+export async function materialOps({ kind = '', id = '' } = {}) {
+  const k = clean(kind), ref = clean(id)
+  if (!MATERIALS.includes(k) || !ref) throw err(400, `재료는 ${MATERIALS.join(' · ')} 중 하나와 그 id 예요.`)
+  if (k === 'procedure') {
+    const p = (await (await import('./documents.js')).documents()).procedures.find((x) => x.key === ref)
+    if (!p) throw err(404, '그 문서 절차를 찾지 못했어요.')
+    return { kind: k, id: ref, name: p.name, ops: opsFromProcedure(p) }
+  }
+  if (k === 'suggestion') {
+    if (!/^[0-9a-f-]{36}$/i.test(ref)) throw err(404, '그 마이닝 추천을 찾지 못했어요.')
+    const [row] = await q(`select id::text as id, name, summary, pattern, definition from pro_mining_suggestions where tenant_id=$1 and id=$2`, [T(), ref])
+    if (!row) throw err(404, '그 마이닝 추천을 찾지 못했어요.')
+    return { kind: k, id: ref, name: row.name, ops: opsFromSuggestion(row) }
+  }
+  const C = await import('./classic.js')
+  const row = await C.defRow(ref)
+  if (!row) throw err(404, '그 Classic 정의를 찾지 못했어요.')
+  return { kind: k, id: ref, name: row.name, ops: C.classicOps(row).ops }
+}
+// 「재료로 만들기」: the material's process, previewed like words (no model). words: what the person said with it — then the model reads both
+// (planEdit with the material's steps in its input) and the plan is the model's
+export async function planMaterial(me, { kind = '', id = '', words = '' } = {}) {
+  const m = await materialOps({ kind, id })
+  const said = clean(words)
+  if (said) return { ...(await planEdit(me, { words: said, material: m })), material: { kind: m.kind, id: m.id, name: m.name } }
+  const plan = await planOps(me, { words: `${{ procedure: '문서 절차', suggestion: '마이닝 추천', classic: 'Classic 정의' }[m.kind]} 「${m.name}」에서 만듦`, ops: m.ops, kind: 'new', matchNames: false })
+  return { ...plan, material: { kind: m.kind, id: m.id, name: m.name } }
+}
+// what the model is shown of a material: its steps and ways, as names (no mail, no file text)
+export const materialInput = (m) => {
+  const np = (m?.ops || []).find((x) => x.op === 'new_process')
+  if (!np) return null
+  return { kind: m.kind, name: m.name, steps: np.args.steps.map((s) => ({ name: s.name, role: s.role || '', ...(s.runner && s.runner !== 'person' ? { runner: s.runner } : {}) })),
+    ways: np.args.ways.map((w) => ({ from: w.from, to: w.to === END ? '끝' : w.to, ...(w.when ? { when: w.when } : {}) })) }
 }
 
 const ownMessage = async (me, id, kind) => (await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2${kind ? ' and m.kind=$3' : ''}`, kind ? [id, me.id, kind] : [id, me.id]))[0] || null
