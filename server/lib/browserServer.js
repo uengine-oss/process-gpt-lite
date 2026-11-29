@@ -434,13 +434,18 @@ export class ServerDriver {
     // the file fields already there (in the control's frame) are marked first: if no picker comes, only a field this press made is used
     const scope = this.frameOf.get(Number(i)) || this.page
     const fields = scope.locator('input[type=file]')
-    // (a page that will not run it is left unmarked: then no field counts as the press's own, and nothing is filled without a picker)
-    await Promise.resolve().then(() => fields.evaluateAll((els) => { for (const e of els) e.__proFieldBefore = true })).catch(() => {})
+    // (a page that will not run the mark is left unmarked: then no field counts as the press's own, and nothing is filled without a picker)
+    let marked = false
+    await Promise.resolve().then(() => fields.evaluateAll((els) => { for (const e of els) e.__proFieldBefore = true })).then(() => { marked = true }, () => {})
+    const urlOf = () => { try { return scope.url() } catch { return '' } }
+    const before = urlOf()
     const opened = this.page.waitForEvent('filechooser', { timeout: 8000 }).catch(() => null)
     await this.el(i).click({ timeout: 8000 })
     const chooser = await opened
     if (chooser) { await chooser.setFiles(file); return }
-    // no picker came: the control made its file field in the page instead (hidden) — exactly one new field, else nothing is filled
+    // no picker came: the control made its file field in the page instead (hidden) — exactly one new field, else nothing is filled.
+    // Not when the press moved the page to another view (a single-page site's route: its fields are not this control's)
+    if (!marked || urlOf() !== before) throw new Error('the control opened no file picker and made no file field of its own')
     const fresh = []
     const n = await fields.count()
     for (let k = 0; k < n; k++) if (!(await fields.nth(k).evaluate((e) => !!e.__proFieldBefore).catch(() => true))) fresh.push(k)
