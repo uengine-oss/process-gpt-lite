@@ -12,8 +12,18 @@
 //     (desktop/src/runner/transcript.js) — kept here per session within the same kind of bounds as the bytes, replayed to a viewer of the
 //     「대화」 view, and what the CLI asks (a permission, a choice) answered by its owner only (answer → the keys, on the desktop).
 //   · A viewer may come before the terminal is open (the run card shows as soon as the run is sent): it waits here for it (pending).
+//   · What the CLI waits for before its first message (design §5.13 — a phone showed only 「CLI 가 시작하기를 기다려요」 while Claude Code
+//     sat on its first-run theme choice, 2026-11-29): when the terminal is open, the run's first message has not been taken, and its
+//     output has been quiet for a moment (waitQuietMs), the screen as it is now goes to the model (startWait.js — once per distinct
+//     screen, at most waitJudgeMax a session, never while output flows) and every viewer gets {type: 'wait', wait: {lines, explain, key,
+//     at}} — the screen's lines, the model's line, the key it recommends (only when sure) — until the first message is taken or the
+//     CLI ends (wait: null). The trigger is the session's shape only; what the screen means is the model's. The key is pressed by the
+//     owner, as any key (input) — the server never types.
 // One server process holds them in memory (like hub.js presence); a step's last screen and its conversation are kept on its job when the
-// session ends — the screen as it was at the last turn's end (term-keep), not the one the CLI leaves when it is closed.
+// session ends — the screen as it was at the last turn's end (term-keep), not the one the CLI leaves when it is closed. (The startup wait
+// rides on that same per-process session state — the design principle of openspec/config.yaml (D-1129-07) says what changes when the
+// relay runs on several servers: the session's owner server by a lease, viewers forwarded to it; nothing here adds state of its own
+// across processes.)
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
@@ -34,8 +44,12 @@ const TICKET_MS = 60_000
 // how long a session stays in memory once its CLI ended (viewers that are on keep its screen; later ones get the job's kept screen —
 // a kind's stored()), and once its desktop went away without coming back
 // how much of a session's conversation is kept (items · bytes; the oldest go first)
+// the startup wait (below): how long the output must be quiet, how many model readings a session gets, how sure a key must be to be
+// recommended
 const limits = { keepMs: Number(process.env.PRO_LOCAL_TERM_KEEP_MS || 10 * 60_000), detachMs: Number(process.env.PRO_LOCAL_TERM_DETACH_MS || 60 * 60_000),
-  txItems: Number(process.env.PRO_LOCAL_TX_ITEMS || 2000), txBytes: Number(process.env.PRO_LOCAL_TX_BYTES || 1536 * 1024) }
+  txItems: Number(process.env.PRO_LOCAL_TX_ITEMS || 2000), txBytes: Number(process.env.PRO_LOCAL_TX_BYTES || 1536 * 1024),
+  waitQuietMs: Number(process.env.PRO_LOCAL_WAIT_QUIET_MS || 2000), waitJudgeMax: Number(process.env.PRO_LOCAL_WAIT_JUDGE_MAX || 6),
+  waitSure: Number(process.env.PRO_LOCAL_WAIT_SURE || 0.7) }
 export function setLimits(next = {}) { const was = { ...limits }; Object.assign(limits, next); return was }
 const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -76,7 +90,8 @@ export async function receive(link, msg) {
     if (!S) {
       S = { tenant: link.tenant, sid, kind, ref, userId: link.userId, deviceId: link.id, deviceName: link.name, agent: String(msg.agent || '').slice(0, 20),
         cli: msg.cli ? String(msg.cli).slice(0, 100) : null, cols: clamp(msg.cols, 20, 400, 100), rows: clamp(msg.rows, 5, 200, 30), buf: '', viewers: new Set(),
-        screen: null, hooks: [], files: new Map(), exited: false, code: null, dropped: 0, inputs: 0, openedAt: Date.now(), tx: [], txBytes: 0, asks: new Map(), kept: null }
+        screen: null, hooks: [], files: new Map(), exited: false, code: null, dropped: 0, inputs: 0, openedAt: Date.now(), tx: [], txBytes: 0, asks: new Map(), kept: null,
+        took: false, wait: null, waitSeen: new Map(), waitCalls: 0, quietTimer: null }
       if (Headless) S.screen = new Headless({ cols: S.cols, rows: S.rows, scrollback: 2000, allowProposedApi: true })
       sessions.set(keyOf(S.tenant, sid), S)
     }
@@ -86,6 +101,7 @@ export async function receive(link, msg) {
     // (a restarted server, or a link that came back: the desktop sends its screen so far)
     if (typeof msg.replay === 'string' && msg.replay && !S.buf) feed(S, msg.replay, false)
     if (msg.exited) S.exited = true
+    armWait(S)
     if (fresh) {
       // (viewers that came before the terminal was open: served now)
       const k = `${S.tenant}:${S.kind}:${S.ref}`
@@ -103,6 +119,7 @@ export async function receive(link, msg) {
   if (msg.type === 'tx') {
     const added = pushTx(S, msg.items, { replay: !!msg.replay })
     if (added.length) broadcast(S, { type: 'tx', items: added }, 'tx')
+    if (!S.took && added.some((it) => tookMessage(S, it))) taken(S)
     return
   }
   // the screen to keep (a turn ended; the run is about to close the CLI): a snapshot of the screen model as it is now
@@ -112,6 +129,7 @@ export async function receive(link, msg) {
     S.exited = true
     S.code = Number.isFinite(msg.code) ? msg.code : null
     S.asks.clear()
+    taken(S)
     // (the screen a viewer keeps is the one kept at the last turn's end — the CLI clears its own on its way out)
     if (S.kept) {
       await flushed(S)
@@ -129,6 +147,8 @@ export async function receive(link, msg) {
     const h = { event: String(msg.event || '').slice(0, 40), data: msg.data && typeof msg.data === 'object' ? msg.data : {}, at: new Date().toISOString() }
     S.hooks.push(h)
     if (S.hooks.length > HOOKS_KEPT) S.hooks.splice(0, S.hooks.length - HOOKS_KEPT)
+    // (Claude Code took a message: no history replays a hook)
+    if (h.event === 'UserPromptSubmit') taken(S)
     events.emit('hook', { ...view(S), ...h })
     return
   }
@@ -147,8 +167,80 @@ export async function receive(link, msg) {
 function feed(S, data, live) {
   S.buf = (S.buf + data).slice(-SCROLLBACK)
   S.screen?.write(data)
-  if (live) broadcast(S, { type: 'output', data }, 'term')
+  if (live) { broadcast(S, { type: 'output', data }, 'term'); armWait(S) }
 }
+
+// ---------- what the CLI waits for before its first message ----------
+// The run's first message is taken when the CLI says it took a message in this session: a turn began (its hook — Claude Code's
+// UserPromptSubmit, Codex's user_message — as a 'turn' item or the hook itself), the desktop marked the item as the run's first, or a
+// person's message newer than the terminal (a resumed session's history comes first — its messages are older; a minute for the clocks)
+const HISTORY_MS = 60_000
+const tookMessage = (S, it) => (it.t === 'turn' && it.state === 'start')
+  || (it.t === 'user' && !it.cmd && (it.first || !(Date.parse(it.at) < S.openedAt - HISTORY_MS)))
+// what reads the screen (tests put a fake here): → {key, p, explain} | null
+export const waitJudge = { fn: async (a) => (await import('./startWait.js')).judgeScreen(a) }
+const WAIT_KEYS = new Set(['enter', 'up', 'down', 'esc', 'tab', '1', '2', '3', '4', 'y', 'n'])
+const shownWait = (w) => (w ? { lines: w.lines, explain: w.explain, key: w.key, at: w.at } : null)
+function setWait(S, w) {
+  if (!w && !S.wait) return
+  S.wait = w
+  broadcast(S, { type: 'wait', wait: shownWait(w) })
+}
+// the first message was taken (or the CLI ended): no more waiting, no more readings
+function taken(S) {
+  S.took = true
+  clearTimeout(S.quietTimer)
+  S.quietTimer = null
+  setWait(S, null)
+}
+// output came (or the terminal opened): the screen is read once it has been quiet for waitQuietMs — not while it keeps changing
+function armWait(S) {
+  if (S.took || S.exited) return
+  clearTimeout(S.quietTimer)
+  S.quietTimer = setTimeout(() => { S.quietTimer = null; readWait(S).catch((e) => console.warn('[local-agents] startup wait', e.message)) }, limits.waitQuietMs)
+  S.quietTimer.unref?.()
+}
+// the visible rows as plain text: trailing spaces and the blank rows around them dropped
+function screenText(S) {
+  const lines = (screenOf(S)?.lines || []).map((l) => String(l || '').replace(/\s+$/, ''))
+  while (lines.length && !lines[0].trim()) lines.shift()
+  while (lines.length && !lines.at(-1).trim()) lines.pop()
+  return lines
+}
+const hashOf = (lines) => crypto.createHash('sha1').update(lines.join('\n')).digest('hex')
+async function readWait(S) {
+  if (S.took || S.exited || S.detached || sessions.get(keyOf(S.tenant, S.sid)) !== S) return
+  // (one reading at a time: a screen that changed meanwhile is read when this one is done)
+  if (S.waitBusy) { S.waitAgain = true; return }
+  S.waitBusy = true
+  try { await readScreen(S) } finally {
+    S.waitBusy = false
+    if (S.waitAgain) { S.waitAgain = false; if (!S.quietTimer) armWait(S) }
+  }
+}
+async function readScreen(S) {
+  await flushed(S)
+  const lines = screenText(S)
+  if (!lines.length) return
+  const hash = hashOf(lines)
+  if (S.wait?.hash === hash) return
+  let j = S.waitSeen.get(hash)
+  if (j === undefined && S.waitCalls < limits.waitJudgeMax) {
+    S.waitCalls++
+    try { j = await waitJudge.fn({ text: lines.join('\n'), agent: S.agent, userId: S.userId, tenant: S.tenant }) } catch (e) { console.warn('[local-agents] startup wait judge', e.message); j = null }
+    S.waitSeen.set(hash, j)
+    if (S.took || S.exited) return
+    // the screen moved on while the model read it: this reading is kept for that screen, and the screen as it is now is read next
+    await flushed(S)
+    if (hashOf(screenText(S)) !== hash) { S.waitAgain = true; return }
+  }
+  const p = Number(j?.p) || 0
+  // (the model is sure it waits for no key — still starting, working, or its own message box: nothing to show)
+  if (j?.key === 'none' && p >= limits.waitSure) { setWait(S, null); return }
+  setWait(S, { lines: lines.slice(-40).map((l) => l.slice(0, 400)), explain: j?.explain ? String(j.explain).slice(0, 240) : null,
+    key: WAIT_KEYS.has(j?.key) && p >= limits.waitSure ? j.key : null, at: new Date().toISOString(), hash })
+}
+export const waitOf = (S) => shownWait(S?.wait)
 
 // ---------- the conversation ----------
 // items from the desktop (transcript.js · session.js): checked for shape and size, kept within the bounds (the oldest go first), what the
@@ -246,6 +338,8 @@ function later(S, ms) {
 function drop(S) {
   if (sessions.get(keyOf(S.tenant, S.sid)) !== S) return
   sessions.delete(keyOf(S.tenant, S.sid))
+  clearTimeout(S.quietTimer)
+  S.took = true
   for (const ws of S.viewers) try { ws.close(1000, 'ended') } catch { /* gone */ }
   S.viewers.clear()
   try { S.screen?.dispose() } catch { /* fine */ }
@@ -275,7 +369,7 @@ export function screenOf(S) {
 export const hooksOf = (S) => (S ? S.hooks.slice() : [])
 export const filesOf = (S) => (S ? Object.fromEntries(S.files) : {})
 export const stats = (S) => (S ? { viewers: S.viewers.size, inputs: S.inputs, dropped: S.dropped, bytes: S.buf.length, exited: S.exited, detached: !!S.detached,
-  items: S.tx.length, itemBytes: S.txBytes, asks: S.asks.size, kept: !!S.kept } : null)
+  items: S.tx.length, itemBytes: S.txBytes, asks: S.asks.size, kept: !!S.kept, took: !!S.took, waiting: !!S.wait, waitReadings: S.waitCalls } : null)
 
 // ---------- input from a viewer ----------
 // only the owner's reaches the desktop; anyone else's is dropped (counted)
@@ -374,6 +468,8 @@ function serve(ws, t, S, stored, streams = new Set(['term'])) {
   S.viewers.add(ws)
   send(ws, { type: 'session', mode: 'local', owner, live: !S.exited, detached: !!S.detached, cols: S.cols, rows: S.rows, agent: S.agent, device: S.deviceName })
   for (const x of ws.streams) replay(ws, S, null, x)
+  // (what the CLI waits for before its first message: a viewer that comes later sees it too)
+  if (S.wait) send(ws, { type: 'wait', wait: shownWait(S.wait) })
   if (S.exited) send(ws, { type: 'exit', code: S.code })
   ws.on('message', (raw) => {
     let m

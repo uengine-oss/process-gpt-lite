@@ -55,6 +55,8 @@ const view = computed(() => (views.value.some((v) => v[0] === chosen.value) ? ch
 const shown = ref({ [view.value]: true })  // (a view once shown stays mounted: switching back is instant)
 watch(view, (v) => { shown.value = { ...shown.value, [v]: true } })
 function setView(v) { chosen.value = v; try { localStorage.setItem(VIEW_KEY, v) } catch { /* private mode */ } }
+// 「터미널 보기」 in the 「대화」 view (the CLI waits in its terminal): this card shows its terminal now — the remembered choice stays
+function showTerm() { chosen.value = 'term' }
 // the session: a terminal open now, about to open (sent to a desktop that runs steps in a terminal), or a finished run's kept one
 const session = computed(() => !props.compact && !!(r.value.terminal || r.value.terminalSoon || r.value.conversation))
 const relay = ref(null)
@@ -165,9 +167,9 @@ async function delegate() {
       <template v-if="session && relay">
         <div class="views" role="tablist" data-test="local-run-views">
           <button v-for="v in views" :key="v[0]" type="button" role="tab" class="vt press" :class="{ on: view === v[0] }" :aria-selected="view === v[0]"
-            :data-view="v[0]" data-test="local-run-view" @click="setView(v[0])">{{ v[1] }}</button>
+            :data-view="v[0]" data-test="local-run-view" @click="setView(v[0])">{{ v[1] }}<span v-if="v[0] === 'term' && relay.st.wait && live" class="tdot" data-test="local-run-term-dot" aria-label="터미널에서 답을 기다려요" /></button>
         </div>
-        <LocalConversation v-if="shown.chat" v-show="view === 'chat'" :key="`c-${r.jobId}`" :relay="relay" :run="r" />
+        <LocalConversation v-if="shown.chat" v-show="view === 'chat'" :key="`c-${r.jobId}`" :relay="relay" :run="r" @terminal="showTerm" />
         <LocalTerminal v-if="shown.term" v-show="view === 'term'" :key="`t-${r.jobId}`" :relay="relay" :agent="r.agent" />
       </template>
       <ol v-else-if="lines.length" ref="out" class="lines" data-test="local-run-lines">
@@ -257,6 +259,8 @@ async function delegate() {
 .views { display: inline-flex; align-self: flex-start; gap: 2px; padding: 2px; border-radius: 12px; background: var(--button-bg); }
 .vt { height: 28px; padding: 0 14px; border-radius: 10px; font-size: 13px; color: var(--text-secondary); }
 .vt.on { background: var(--regular-solid-bg); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 3px rgba(0 0 0 / .12); }
+.vt { position: relative; }
+.tdot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-attention, var(--color-info)); }
 .lines { max-height: 220px; overflow-y: auto; font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; }
 .compact .lines { max-height: 90px; }
 .lines li { display: flex; gap: 6px; min-width: 0; }

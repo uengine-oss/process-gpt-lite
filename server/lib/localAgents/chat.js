@@ -650,6 +650,9 @@ export function cardOf(job, { worker = false } = {}) {
     conversation: (Array.isArray(job.transcript) && job.transcript.length > 0) || (live && !!(job.device_id && H.linkOf(T(), String(job.device_id))?.caps?.conversation)) || (R.stats(R.find(T(), KIND, job.id))?.items || 0) > 0,
     folder: c.folderId ? { name: c.folderName || '', slug: c.folderSlug || '', mode: c.mode || 'personal' } : null,
     files: (c.carded || []).map((x) => x.path).slice(-20), replies: (c.replies || []).length, resumed: !!c.resumeOf,
+    // the person's own words this run started with (the 「대화」 view shows them as the first message, the hand-over folded under them —
+    // whoever sees the card sees the chat they were sent in)
+    words: String(c.message || '').slice(0, 4000),
     canSuggest: !worker, suggestions: base.suggestions,
     canFallback: !!worker && stuck,
   }

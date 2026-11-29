@@ -1,0 +1,272 @@
+// What a CLI waits for before its first message (lib/localAgents/relay.js · startWait.js — design docs/local-agents/design.md §5.13,
+// the phone recording of 2026-11-29 20:13: the 「대화」 view said only 「CLI 가 시작하기를 기다려요」 while Claude Code sat on its first-run
+// theme choice). A fake desktop link and fake screens; the model is a fake (relay.waitJudge) — and, for the judge's own plumbing, a fake
+// OpenAI-compatible server. No database is needed (no job rows: the kind's open() lets the fake desktop open its terminal).
+// Run: node --test --test-timeout=120000 test/localStartWait.test.js
+import test, { after, before } from 'node:test'
+import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
+import http from 'node:http'
+
+// the judge's fake model (below): the LLM path only, no judge server unless a test names one
+const calls = { llm: [], server: 0 }
+let answer = { key: 'enter', confidence: 0.92, say: 'Claude Code 를 처음 켤 때 고르는 화면 테마예요. Enter 를 누르면 기본 테마로 시작해요' }
+const fake = http.createServer(async (req, res) => {
+  let raw = ''
+  for await (const c of req) raw += c
+  if (req.url.endsWith('/judge')) { calls.server++; res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ probabilities: { enter: 1 }, model: 'judge' })) }
+  if (!req.url.includes('/chat/completions')) { res.writeHead(404); return res.end() }
+  const b = JSON.parse(raw)
+  calls.llm.push(b)
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: JSON.stringify(answer) }, finish_reason: 'stop' }] }))
+})
+await new Promise((r) => fake.listen(0, '127.0.0.1', r))
+const FAKE = `http://127.0.0.1:${fake.address().port}`
+Object.assign(process.env, { PRO_TENANT_ID: 'localwait-test', PRO_TENANT_HOSTS: '', PRO_LLM_BASE_URL: `${FAKE}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
+  PRO_JUDGE_URL: `${FAKE}/judge`, PRO_JUDGE_LLM: '1' })
+
+const R = await import('../lib/localAgents/relay.js')
+const T = 'localwait-test'
+const owner = { id: crypto.randomUUID(), name: '윤태호' }
+const other = { id: crypto.randomUUID(), name: '서하린' }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const waitUntil = async (fn, ms = 5000) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > ms) throw new Error('timed out'); await sleep(10) } }
+const QUIET = 80
+let was
+before(() => { was = R.setLimits({ waitQuietMs: QUIET, waitJudgeMax: 6, waitSure: 0.7 }) })
+after(async () => {
+  R.setLimits(was)
+  R.reset()
+  fake.close()
+  const { pool, quickPool } = await import('../lib/supa.js').catch(() => ({}))
+  await Promise.all([pool?.end().catch(() => {}), quickPool?.end().catch(() => {})])
+})
+
+// a desktop link (what hub.js hands relay.receive) and a viewer socket (what the run card holds)
+function desktop(user = owner) {
+  const got = []
+  return { tenant: T, userId: user.id, id: crypto.randomUUID(), name: '윤태호의 MacBook', send: (m) => { got.push(m); return true }, got }
+}
+function viewer(S, streams = ['tx']) {
+  const got = []
+  const ws = { readyState: 1, streams: new Set(streams), send: (d) => got.push(JSON.parse(d)) }
+  S.viewers.add(ws)
+  return got
+}
+// A whole screen: cleared, then 13 rows each ending its line (the terminal has 14) — the same visible rows whether the server reads them
+// from its screen model (@xterm/headless) or, where that module is missing, from the tail of the plain scrollback
+const screenOf = (...rows) => `\x1b[2J\x1b[H${[...rows, ...Array(Math.max(0, 13 - rows.length)).fill('')].slice(0, 13).map((l) => `${l}\r\n`).join('')}`
+const THEME = screenOf(' ✻ Welcome to Claude Code v2.1.332', '', ' Let\'s get started.', '', ' Choose the text style that looks best with your terminal',
+  ' To change this later, run /theme', '', ' ❯ 1. Dark mode ✔', '   2. Light mode', '   3. Dark mode (colorblind-friendly)')
+const NOTES = screenOf(' Security notes:', '', ' 1. Claude can make mistakes', ' 2. Due to prompt injection risks, only use it with code you trust', '', ' Press Enter to continue…')
+// a fake model that counts what it was asked
+function judgeWith(answers) {
+  const seen = []
+  R.waitJudge.fn = async (a) => { seen.push(a); const x = typeof answers === 'function' ? answers(a) : answers; return x }
+  return seen
+}
+async function opened(link, { agent = 'claude-code' } = {}) {
+  R.reset()
+  R.registerKind('step', { open: async () => true, view: async () => true })
+  const sid = crypto.randomUUID()
+  await R.receive(link, { type: 'term-open', sid, kind: 'step', ref: crypto.randomUUID(), agent, cols: 80, rows: 14 })
+  return R.get(T, sid)
+}
+const pty = (link, S, data) => R.receive(link, { type: 'pty', sid: S.sid, data })
+const waits = (got) => got.filter((m) => m.type === 'wait')
+
+test('출력이 흐르는 동안은 판정하지 않고, 조용해지면 지금 화면을 한 번 판정해 보는 사람 모두에게 알린다', async () => {
+  const a = desktop()
+  const S = await opened(a)
+  const seen = judgeWith({ key: 'enter', p: 0.93, explain: '처음 켤 때 고르는 화면 테마예요. Enter 를 누르면 기본 테마로 시작해요' })
+  const got = viewer(S, ['tx'])
+  const term = viewer(S, ['term'])
+  // output keeps coming (a spinner, every 20 ms — shorter than the quiet): nothing is read
+  for (let i = 0; i < 12; i++) { await pty(a, S, `\r⠋ 켜는 중 ${i}`); await sleep(20) }
+  assert.equal(seen.length, 0, 'no reading while the output flows')
+  await pty(a, S, `\r\n${THEME}`)
+  await waitUntil(() => waits(got).length)
+  assert.equal(seen.length, 1)
+  assert.match(seen[0].text, /Choose the text style that looks best with your terminal/)
+  if (S.screen) assert.doesNotMatch(seen[0].text, /켜는 중/, 'the screen as it is now, not the scrollback')
+  assert.deepEqual([seen[0].agent, seen[0].userId, seen[0].tenant], ['claude-code', owner.id, T])
+  const w = waits(got)[0].wait
+  assert.equal(w.key, 'enter')
+  assert.match(w.explain, /Enter 를 누르면 기본 테마/)
+  assert.ok(w.lines.some((l) => l.includes('❯ 1. Dark mode')), JSON.stringify(w.lines))
+  assert.ok(!w.lines.at(-1).match(/^\s*$/) && !w.lines[0].match(/^\s*$/), 'blank rows around the screen are trimmed')
+  assert.ok(w.at)
+  assert.equal(waits(term).length, 1, 'a viewer of the terminal only gets it too (the tab\'s dot)')
+  assert.equal(R.waitOf(S).key, 'enter')
+})
+
+test('화면마다 한 번: 같은 화면은 다시 묻지 않고(돌아온 화면도), 세션마다 상한, 키는 0.7 이상일 때만 · 목록에 있는 키만', async () => {
+  const a = desktop()
+  const S = await opened(a)
+  const seen = judgeWith((x) => (/Security notes/.test(x.text) ? { key: 'enter', p: 0.55, explain: '보안 안내예요' } : /Dark mode/.test(x.text) ? { key: 'enter', p: 0.9, explain: '테마' } : { key: 'ctrl-c', p: 0.99, explain: '?' }))
+  const got = viewer(S)
+  await pty(a, S, THEME)
+  await waitUntil(() => waits(got).length === 1)
+  // the cursor moves, the screen's text stays: no new reading, no new message
+  await pty(a, S, '\x1b[H\x1b[?25l')
+  await sleep(QUIET * 3)
+  assert.equal(seen.length, 1)
+  assert.equal(waits(got).length, 1)
+  // the next screen: unsure → shown without a key
+  await pty(a, S, NOTES)
+  await waitUntil(() => waits(got).length === 2)
+  assert.equal(seen.length, 2)
+  assert.deepEqual([waits(got)[1].wait.key, waits(got)[1].wait.explain], [null, '보안 안내예요'])
+  // back to the first screen: its reading is kept (no call), shown again
+  await pty(a, S, THEME)
+  await waitUntil(() => waits(got).length === 3)
+  assert.equal(seen.length, 2)
+  assert.equal(waits(got)[2].wait.key, 'enter')
+  // a key that is not one of the card's: none recommended
+  await pty(a, S, screenOf(' 무언가 다른 화면'))
+  await waitUntil(() => waits(got).length === 4)
+  assert.equal(waits(got)[3].wait.key, null)
+  // the cap: no more readings this session — the screen is still shown, with no line and no key
+  R.setLimits({ waitJudgeMax: 3 })
+  await pty(a, S, screenOf(' 네 번째 화면'))
+  await waitUntil(() => waits(got).length === 5)
+  assert.equal(seen.length, 3)
+  assert.deepEqual([waits(got)[4].wait.key, waits(got)[4].wait.explain], [null, null])
+  assert.ok(waits(got)[4].wait.lines.includes(' 네 번째 화면'))
+  R.setLimits({ waitJudgeMax: 6 })
+})
+
+test('모델이 기다리는 키가 없다고 자신하면 카드가 없고, 모델이 없으면 화면과 키만 보인다', async () => {
+  const a = desktop()
+  let S = await opened(a)
+  judgeWith({ key: 'none', p: 0.95, explain: '켜지는 중이에요' })
+  let got = viewer(S)
+  await pty(a, S, screenOf(' ✻ Claude Code', ' ❯'))
+  await sleep(QUIET * 4)
+  assert.equal(waits(got).length, 0)
+  assert.equal(R.waitOf(S), null)
+  // no model (judge says nothing): the screen and the keys, no line, no recommendation
+  S = await opened(a)
+  judgeWith(null)
+  got = viewer(S)
+  await pty(a, S, THEME)
+  await waitUntil(() => waits(got).length)
+  assert.deepEqual([waits(got)[0].wait.key, waits(got)[0].wait.explain], [null, null])
+  // a model that fails: the same
+  S = await opened(a)
+  R.waitJudge.fn = async () => { throw new Error('gateway down') }
+  got = viewer(S)
+  await pty(a, S, NOTES)
+  await waitUntil(() => waits(got).length)
+  assert.equal(waits(got)[0].wait.key, null)
+})
+
+test('첫 메시지를 받으면 사라지고 더는 판정하지 않는다 — 이어서 연 세션의 지난 기록은 첫 메시지가 아니다', async () => {
+  const a = desktop()
+  const S = await opened(a)
+  const seen = judgeWith({ key: 'enter', p: 0.9, explain: '테마' })
+  const got = viewer(S)
+  await pty(a, S, THEME)
+  await waitUntil(() => waits(got).length === 1)
+  // a resumed session's history (its messages are older than this terminal): still waiting
+  const old = new Date(Date.now() - 10 * 60_000).toISOString()
+  await R.receive(a, { type: 'tx', sid: S.sid, items: [{ id: 'h1', t: 'user', at: old, text: '지난번 메시지' }, { id: 'h2', t: 'text', at: old, text: '지난번 답' }] })
+  assert.ok(R.waitOf(S), 'history is not the first message')
+  assert.equal(R.stats(S).took, false)
+  // the run's first message (the desktop read it from the CLI's record): gone for every viewer
+  await R.receive(a, { type: 'tx', sid: S.sid, items: [{ id: 'u1', t: 'user', at: new Date().toISOString(), text: '<pasted_content id="16b5">[작업 폴더] …</pasted_content>' }] })
+  assert.equal(waits(got).at(-1).wait, null)
+  assert.equal(R.waitOf(S), null)
+  // the CLI works on: no more readings
+  await pty(a, S, screenOf(' 다른 화면 — 일하는 중'))
+  await sleep(QUIET * 4)
+  assert.equal(seen.length, 1)
+  assert.equal(waits(got).length, 2)
+})
+
+test('턴의 시작(훅 · turn 항목)도 첫 메시지를 받은 것이고, CLI 가 끝나면 사라진다', async () => {
+  const a = desktop()
+  let S = await opened(a)
+  judgeWith({ key: 'enter', p: 0.9, explain: '테마' })
+  let got = viewer(S)
+  await pty(a, S, THEME)
+  await waitUntil(() => waits(got).length === 1)
+  await R.receive(a, { type: 'hook', sid: S.sid, event: 'UserPromptSubmit', data: {} })
+  assert.equal(waits(got).at(-1).wait, null)
+  S = await opened(a, { agent: 'codex' })
+  got = viewer(S)
+  await pty(a, S, screenOf(' Update available! Press enter to continue'))
+  await waitUntil(() => waits(got).length === 1)
+  await R.receive(a, { type: 'tx', sid: S.sid, items: [{ id: 't1', t: 'turn', at: new Date().toISOString(), state: 'start' }] })
+  assert.equal(waits(got).at(-1).wait, null)
+  S = await opened(a)
+  got = viewer(S)
+  await pty(a, S, NOTES)
+  await waitUntil(() => waits(got).length === 1)
+  await R.receive(a, { type: 'term-exit', sid: S.sid, code: 0 })
+  assert.equal(waits(got).at(-1).wait, null)
+  assert.ok(got.some((m) => m.type === 'exit'))
+})
+
+test('나중에 붙은 사람도 받고, 키는 그 CLI 를 가진 사람의 것만 데스크톱에 간다', async () => {
+  const { WebSocket: WS } = await import('ws')
+  const server = http.createServer()
+  R.attach(server)
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const port = server.address().port
+  const open = []
+  try {
+    const a = desktop()
+    const S = await opened(a)
+    judgeWith({ key: 'enter', p: 0.9, explain: '처음 켤 때 고르는 화면 테마예요' })
+    await pty(a, S, THEME)
+    await waitUntil(() => !!R.waitOf(S))
+    const join = (user) => new Promise((resolve) => {
+      const ws = new WS(`ws://127.0.0.1:${port}/api/local-agents/term?ticket=${R.issueTicket(user, { kind: 'step', ref: S.ref, tenant: T })}&streams=tx`, { headers: { Origin: `http://127.0.0.1:${port}` } })
+      const got = []
+      open.push(ws)
+      ws.on('message', (d) => got.push(JSON.parse(String(d))))
+      ws.on('open', () => resolve({ ws, got }))
+    })
+    const late = await join(other)
+    const mine = await join(owner)
+    await waitUntil(() => late.got.some((m) => m.type === 'wait') && mine.got.some((m) => m.type === 'wait'))
+    assert.equal(late.got.find((m) => m.type === 'wait').wait.key, 'enter')
+    assert.equal(late.got.find((m) => m.type === 'session').owner, false)
+    // the card's keys are input frames, like the terminal's key bar: another person's are dropped, the owner's reach the desktop
+    const before = a.got.length
+    late.ws.send(JSON.stringify({ type: 'input', data: '\r' }))
+    mine.ws.send(JSON.stringify({ type: 'input', data: '\r' }))
+    await waitUntil(() => a.got.length > before)
+    await sleep(50)
+    assert.deepEqual(a.got.slice(before).map((m) => [m.type, m.data, m.byId]), [['pty-input', '\r', owner.id]])
+    assert.equal(R.stats(S).dropped, 1)
+  } finally {
+    for (const ws of open) try { ws.terminate() } catch { /* gone */ }
+    server.close()
+  }
+})
+
+test('판정기: 화면을 상태로, 고를 키와 한 줄을 그 호출 안에서 — 판정 서버가 아닌 모델에게(한 줄이 필요해서)', async () => {
+  const SW = await import('../lib/localAgents/startWait.js')
+  calls.llm.length = 0
+  calls.server = 0
+  answer = { key: 'enter', confidence: 0.92, say: 'Claude Code 를 처음 켤 때 고르는 화면 테마예요. Enter 를 누르면 기본 테마로 시작해요' }
+  const r = await SW.judgeScreen({ text: 'Choose the text style that looks best with your terminal\n❯ 1. Dark mode ✔\n  2. Light mode', agent: 'claude-code', tenant: T })
+  assert.deepEqual([r.key, r.p, r.via], ['enter', 0.92, 'llm'])
+  assert.match(r.explain, /기본 테마로 시작해요/)
+  assert.equal(calls.server, 0, 'the judge server scores options only: not asked for a judgment with a line')
+  assert.equal(calls.llm.length, 1)
+  const [sys, user] = calls.llm[0].messages
+  assert.match(sys.content, /"say"/)
+  assert.match(user.content, /Choose the text style that looks best with your terminal/)
+  assert.match(user.content, /Claude Code가 터미널로 켜졌어요/, 'the skill prompt, its agent and particle filled in')
+  assert.match(user.content, /- none: /)
+  for (const k of SW.KEYS) assert.match(user.content, new RegExp(`- ${k}: `))
+  // a judgment without a line still goes to the judge server first (as before)
+  const J = await import('../lib/judge.js')
+  const plain = await J.judge({ state: 's', question: 'q', options: [{ key: 'enter', label: 'Enter' }, { key: 'esc', label: 'Esc' }] })
+  assert.equal(plain.via, 'server')
+  assert.equal(calls.server, 1)
+})

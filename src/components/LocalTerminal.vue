@@ -14,6 +14,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { TERM_FONT, MIN_CONTRAST, themeFor, themeMode, watchTheme } from '../localTermTheme.js'
+import { TERM_KEYS } from '../localRelay.js'
 
 const props = defineProps({ relay: { type: Object, required: true }, agent: String })
 const el = ref(null)
@@ -45,7 +46,8 @@ function fitTo(cols, rows) {
 }
 
 // ---------- the owner's keys ----------
-const KEYS = { esc: '\x1b', tab: '\t', '↑': '\x1b[A', '↓': '\x1b[B', 'ctrl-c': '\x03', enter: '\r' }
+// (its bar: these keys, in this order — their bytes are the shared ones)
+const KEYS = Object.fromEntries(['esc', 'tab', '↑', '↓', 'ctrl-c', 'enter'].map((k) => [k, TERM_KEYS[k]]))
 const EXIT_GUARD_MS = 3000
 let exitKey = { data: '', at: -Infinity }
 function guardExitKey(data) {

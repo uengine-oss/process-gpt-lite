@@ -98,7 +98,8 @@ function excludeIn(dir, list) {
 
 class Runner extends EventEmitter {
   // dataDir: the app's data folder (work folders and the outbox live under it) · server: the Lite base address (the folder's git path is
-  // joined to it) · prefs(): {enabled, ask} · ask(job): the person's yes before a run (prefs.ask) · caps: from clis.detect
+  // joined to it) · prefs(): {enabled, ask, finishMinutes, permission} · ask(job): the person's yes before a run (prefs.ask) · caps: from
+  // clis.detect (with what each CLI offers for permissions — clis.offersOf)
   // mode: 'auto' (a terminal when node-pty loads) | 'headless' · sessionEnv: extra environment for the CLI (e.g. its config folder)
   // tools: the Process GPT tools a chat run's CLI gets (tools.js ToolDesk — desktop 0.2.8), when the server gave the run their token
   // toolSearch: Claude Code's ENABLE_TOOL_SEARCH for chat runs ('true' · 'false' · 'auto'; null: the app's default — toolSearchEnv)
@@ -784,8 +785,11 @@ class Runner extends EventEmitter {
   // (start false: the caller listens first, then calls S.start())
   openSession({ kind, ref, agent, cwd, resume = null, prompt = '', stateDir, watch = [], env = {}, start = true, annotate = null, tools = null }) {
     if (!this.interactive()) throw new Error(`no terminal here: ${P.why() || 'headless mode'}`)
+    // (how it asks for permission: the person's setting, as far as the installed CLI offers it — clis.permissionArgs)
+    const cap = this.caps[agent] || {}
     const S = new CliSession({ agent, cwd, resume, prompt, stateDir, trustRoot: this.dataDir, searchPath: this.searchPath, env: { ...this.sessionEnv, ...env },
-      watch, cols: this.size.cols, rows: this.size.rows, log: (m) => this.log(m), version: this.caps[agent]?.version || null, annotate, tools })
+      watch, cols: this.size.cols, rows: this.size.rows, log: (m) => this.log(m), version: cap.version || null, annotate, tools,
+      permission: (this.prefs() || {}).permission, offers: { permissionModes: cap.permissionModes || null, approveForMe: cap.approveForMe === true } })
     const x = { S, kind, ref, out: '', timer: null, typedAt: 0, tx: [], txOut: [], txTimer: null }
     this.sessions.set(S.id, x)
     const flush = () => { x.timer = null; if (x.out) { this.send({ type: 'pty', sid: S.id, data: x.out }); x.out = '' } }

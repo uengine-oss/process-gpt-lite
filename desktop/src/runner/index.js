@@ -90,7 +90,10 @@ function createLocalRunner({ server, token, dataDir, device = {}, prefs, ask, lo
     return {
       server, connected: state.connected, refused: state.refused ? { code: state.refused.code, reason: state.refused.reason || '' } : null,
       user: state.user, device: state.device, prefs: prefs(),
-      clis: Object.fromEntries(Object.entries(caps).map(([k, c]) => [k, { label: C.CLIS[k].label, installed: c.installed, version: c.version, loggedIn: c.loggedIn, runnable: c.runnable }])),
+      // (autoMode: whether this CLI offers its auto mode — the 「권한 확인」 setting's 「자동」 runs as 「편집만 허락」 where it does not;
+      // null: its help could not be read)
+      clis: Object.fromEntries(Object.entries(caps).map(([k, c]) => [k, { label: C.CLIS[k].label, installed: c.installed, version: c.version, loggedIn: c.loggedIn, runnable: c.runnable,
+        autoMode: k === 'claude-code' ? (Array.isArray(c.permissionModes) ? c.permissionModes.includes('auto') : null) : k === 'codex' ? (typeof c.approveForMe === 'boolean' ? c.approveForMe : null) : null }])),
       running: runner.status(), terminal: runner.interactive(),
     }
   }
