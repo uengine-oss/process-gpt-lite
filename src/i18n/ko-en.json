@@ -8705,6 +8705,11 @@
    "[data-test=\"share-put\"]",
    "넣기",
    "Add"
+  ],
+  [
+   ".rlist .head .title",
+   "프로세스",
+   "Processes"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

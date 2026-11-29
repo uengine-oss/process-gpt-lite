@@ -70,7 +70,7 @@ export function followState(card, mail, F = FOLLOW_DEFAULTS) {
 
 // where the result of an agent action stays, in words (the action's `says`)
 export const whereOf = (card) => (card?.source?.inst?.instId
-  ? L(`루틴 「${card.source.inst.name || '진행 중인 일'}」의 대화와 작업 폴더`, `the conversation and work folder of the routine "${card.source.inst.name || 'the running work'}"`)
+  ? L(`프로세스 「${card.source.inst.name || '진행 중인 일'}」의 대화와 작업 폴더`, `the conversation and work folder of the process "${card.source.inst.name || 'the running work'}"`)
   : L('채팅의 새 대화', 'a new conversation in the chat'))
 export const companyOf = (who) => (who.name && who.domain && who.name !== who.address ? `${who.name} · ${who.domain}` : who.domain || who.name || L('보낸 사람', 'the sender'))
 
@@ -170,7 +170,7 @@ export async function knownAbout(user, card, who, F = FOLLOW_DEFAULTS) {
       if (m.mail_id && seen.has(m.mail_id)) continue
       if (m.mail_id) seen.add(m.mail_id)
       mails.push(`- ${[day(m.at), m.sent ? L('보낸 메일', 'sent') : L('받은 메일', 'received'), `「${clean(m.subject) || L('(제목 없음)', '(no subject)')}」`,
-        m.inst ? L(`루틴 「${m.inst}」`, `routine "${m.inst}"`) : ''].filter(Boolean).join(' · ')}`)
+        m.inst ? L(`프로세스 「${m.inst}」`, `process "${m.inst}"`) : ''].filter(Boolean).join(' · ')}`)
       if (mails.length >= F.knownMails) break
     }
     const proc = await q(`select c.bundle as proc, c.status, coalesce(c.trigger->>'subject', c.request->>'subject', '') as subject, c.updated_at as at,
@@ -189,7 +189,7 @@ export async function knownAbout(user, card, who, F = FOLLOW_DEFAULTS) {
   }
   const top = flowTop(card)
   if (top) cases.unshift(L(`- 이 메일은 ‘${top.name}’의 시작으로 보여요(확신 ${Math.round((top.p || 0) * 100)}%)`, `- This mail reads as the start of '${top.name}' (${Math.round((top.p || 0) * 100)}% sure)`))
-  if (card.source.inst?.instId) cases.unshift(L(`- 이 메일은 루틴 「${card.source.inst.name || card.source.inst.instId}」에 이어져 있어요`, `- This mail is part of the routine "${card.source.inst.name || card.source.inst.instId}"`))
+  if (card.source.inst?.instId) cases.unshift(L(`- 이 메일은 프로세스 「${card.source.inst.name || card.source.inst.instId}」에 이어져 있어요`, `- This mail is part of the process "${card.source.inst.name || card.source.inst.instId}"`))
   const none = L('(아직 없음)', '(nothing yet)')
   return [L('[Lite 가 아는 것 — 이 사람의 메일함 · 공유 폴더 · 회사 프로세스 지도에서, 이 사람이 볼 수 있는 것만]', '[What Lite already knows — from this person\'s mailbox, shared folders and the company process map, only what they may see]'),
     personal ? L(`보낸 사람(${who.address})과 주고받은 이전 메일 — 개인 메일 주소라 회사는 본문과 서명으로 알아봐야 해요:`, `Earlier mails with the sender (${who.address}) — a personal address: the company is in the body and signature:`)

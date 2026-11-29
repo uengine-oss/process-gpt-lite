@@ -7,7 +7,7 @@
 //            들어오고 켜짐
 //   F-NAV-03 영어 화면: Chat · Projects · Team · Folders · Processes(「팀」도 영어로)
 //   F-NAV-04 「프로세스」가 여는 화면의 제목도 「프로세스」(2026-11-30 사용자: 「프로세스 메뉴 클릭시에 루틴이라고 나오는 페이지 타이틀도 프로세스로
-//            변경해야.」) — 목록의 제목 · 빈 목록 안내 · 왼쪽 칸 이름에 「루틴」이 없다, PC 1280 · 휴대폰 390
+//            변경해야.」) — 목록의 제목 · 빈 목록 안내에 「루틴」이 없다(왼쪽 칸 이름은 DL-U-05 · F-DL-03), PC 1280 · 휴대폰 390
 // 자기 스택(lib/localStack.js: 회사 top-tabs-ui 의 BFF + Vite, 8861 · 5261 부터 빈 포트)을 띄우고 지운다. 모델 · 지도 저장소는 부르지 않는다
 // (PRO_ONTOLOGY_BOLT_URL= — 지도 없는 회사: 「프로세스」는 목록으로). 사람은 지어낸 것이다(정하윤).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js
