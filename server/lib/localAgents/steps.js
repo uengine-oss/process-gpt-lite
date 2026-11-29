@@ -206,7 +206,7 @@ export async function templatesFor(job, act = {}, link = null) {
     if (!(await S.roleOf(folder, { id: String(job.user_id) }))) continue
     const p = `/api/local-git/${folder.id}.git`
     const url = gitPublic() ? `${gitPublic()}${p}` : null
-    out.push({ folderId: String(folder.id), label: f.label || folder.name, slug: folder.slug, path: p, url, gitUrl: url || p, readOnly: true,
+    out.push({ folderId: String(folder.id), label: f.label || folder.name, slug: folder.slug, path: p, url, gitUrl: url || p, base: folder.default_branch || 'main', readOnly: true,
       token: mintToken({ tenant: T(), folderId: folder.id, push: '', ...deviceScope(job, link) }) })
   }
   return out

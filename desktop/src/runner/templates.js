@@ -1,0 +1,73 @@
+'use strict'
+// The template folders of a step in a local run (0.2.9 — the server's lib/ontology/lanes.js: the folders an administrator gave the step's
+// lane and its process, 녹화 rec-1815 「템플릿 폴더를 설정 … 해당 템플릿 폴더 기준으로 해서 핸드오버가 되면서 동작」). The server sends each over
+// git with a token that may only read (and only while the person may read that folder). Before the CLI starts they are brought up to date
+// (a cache clone per folder under <data>/local-agents/templates, fetched each job) and copied to <work folder>/.pgl-templates/<label>/ —
+// read only (its files 0444), never committed (the work folder's .git/info/exclude), what an earlier run left there removed first. The
+// server's prompt names that place (lib/localAgents/steps.js promptFor) only for a desktop that says caps.templates.
+const fs = require('node:fs')
+const path = require('node:path')
+const G = require('./git')
+
+const DIR = '.pgl-templates'
+// the same name the server's prompt uses (lib/localAgents/steps.js templateDir)
+const dirOf = (label) => String(label || '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^\.+/, '').trim().slice(0, 80) || 'template'
+const walk = (root, rel = '') => {
+  const out = []
+  for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+    if (e.name === '.git') continue
+    const r = rel ? `${rel}/${e.name}` : e.name
+    if (e.isDirectory()) out.push(...walk(root, r))
+    else if (e.isFile()) out.push(r)
+  }
+  return out
+}
+
+function exclude(dir) {
+  const f = path.join(dir, '.git', 'info', 'exclude')
+  let have = ''
+  try { have = fs.readFileSync(f, 'utf8') } catch { /* none yet */ }
+  if (!have.split('\n').includes(`${DIR}/`)) {
+    fs.mkdirSync(path.dirname(f), { recursive: true })
+    fs.appendFileSync(f, `\n${DIR}/\n`)
+  }
+}
+
+// the folder's main, current from the server (tests replace it)
+async function fetchMain(cache, t, server) {
+  const base = t.base || 'main'
+  await G.sync(cache, { url: t.url || `${server}${t.path}`, token: t.token, base })
+  await G.git(cache, ['checkout', '-q', '-f', '--detach', `refs/remotes/origin/${base}`])
+}
+
+// → {placed: [{label, folderId, dir (relative), files}], names}
+async function place({ dir, templates = [], server = '', cacheRoot, log = () => {}, fetch = fetchMain }) {
+  const root = path.join(dir, DIR)
+  fs.rmSync(root, { recursive: true, force: true })
+  const placed = []
+  const list = (Array.isArray(templates) ? templates : []).filter((t) => t?.token && /^[0-9a-f-]{36}$/i.test(String(t.folderId || '')))
+  if (!list.length) return { placed, names: [] }
+  exclude(dir)
+  const taken = new Set()
+  for (const t of list) {
+    const cache = path.join(cacheRoot, String(t.folderId))
+    try { await fetch(cache, t, server) } catch (e) { log(`[runner] template ${t.label || t.folderId}: ${e.message}`); continue }
+    let name = dirOf(t.label)
+    for (let n = 2; taken.has(name); n++) name = `${dirOf(t.label)} (${n})`
+    taken.add(name)
+    const target = path.join(root, name)
+    let files = 0
+    for (const rel of walk(cache)) {
+      const to = path.join(target, rel)
+      fs.mkdirSync(path.dirname(to), { recursive: true })
+      fs.copyFileSync(path.join(cache, rel), to)
+      fs.chmodSync(to, 0o444)
+      files++
+    }
+    fs.mkdirSync(target, { recursive: true })
+    placed.push({ label: t.label || name, folderId: String(t.folderId), dir: `${DIR}/${name}`, files })
+  }
+  return { placed, names: placed.map((p) => p.label) }
+}
+
+module.exports = { place, dirOf, DIR }

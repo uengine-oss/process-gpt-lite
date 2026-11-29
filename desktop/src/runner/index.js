@@ -42,6 +42,8 @@ function createLocalRunner({ server, token, dataDir, device = {}, prefs, ask, lo
       browser: !!browser, browserGuard: !!browser, folders: !!folderStore, seats: !!seatStore,
       // (a folder's own run settings — hooks · permissions · MCP servers — left off for a person who may not edit it: runSettings.js)
       leaveOffSettings: true,
+      // (0.2.9: a step's template folders, read only in the run's .pgl-templates/ — templates.js)
+      templates: true,
       // (0.2.8: a chat run's CLI gets the Process GPT tools — 「스킬을 등록할까요?」 · 「폴더를 올릴까요?」; liteFolders: it can upload the
       // folder a card names — the champion folders' engine is on)
       liteTools: !!desk, liteFolders: !!(desk && folderStore) },
