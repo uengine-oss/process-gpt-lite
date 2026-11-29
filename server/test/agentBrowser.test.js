@@ -724,13 +724,15 @@ test('회사 설정은 정책 엔진에(pro_policies 의 browser-ask-*): 행이 
   }
 })
 
-test('「차단」: 사람이 말한 동작도 그 사이트에서 카드 없이 가지 않고(어느 갈래인지 모르니 카드), 차단한 갈래로 기운 판정은 기준 아래여도 하지 않는다 — 갈래를 알 수 없으면 카드', async () => {
+test('「차단」: 사람이 말한 동작으로 기운 판정은 하지 않고(차단한 갈래일 수 있어 카드로 승인할 수 없게), 차단한 갈래로 기운 판정은 기준 아래여도 하지 않는다 — 갈래를 알 수 없으면 카드', async () => {
   const BR = await import('../lib/browser.js')
   const yes = (pick, p = 0.9) => ({ pick, p })
   const w = (probabilities) => ({ pick: Object.keys(probabilities)[0], p: Object.values(probabilities)[0], probabilities })
   const deny = (cls, more = {}) => ({ attended: true, onSite: true, policy: { [cls]: 'deny' }, ...more })
-  // 'asked' does not count while a class is refused: a card that cannot name the class
-  assert.equal(BR.effectDecision(yes('asked'), deny('send')), 'approve')
+  // 'asked' does not count while a class is refused, and a judgment leaning to it is not done (it may be the refused class — a card
+  // would let the person approve what the company refuses)
+  assert.equal(BR.effectDecision(yes('asked'), deny('send')), 'refuse')
+  assert.equal(BR.effectDecision(w({ asked: 0.6, send: 0.4 }), deny('irreversible')), 'refuse')
   assert.equal(BR.effectDecision(yes('asked'), { attended: true, onSite: true, policy: {} }), 'ok', '차단이 없으면 예전처럼')
   assert.equal(BR.effectClass(yes('asked'), { send: 'deny' }), null)
   // below the bar, leaning to the refused class: not done
@@ -742,15 +744,33 @@ test('「차단」: 사람이 말한 동작도 그 사이트에서 카드 없이
   // no judgment, or one with no class: a card
   assert.equal(BR.effectDecision({ pick: null, p: 0 }, deny('irreversible')), 'approve')
   assert.equal(BR.effectDecision(w({ look: 0.5, own: 0.1 }), deny('irreversible')), 'approve')
-  // through the gate: the asked action on the named site waits for a card that says it is unclear
+  // through the gate: the asked action on the named site is not done, with no card; one leaning to a class that asks gets that card
   const cards = []
   const task = { id: 't', byAgent: true, unattended: false, said: ['노트 사이트에서 이 노트를 팀에 공유해 줘'], sites: ['notes.example'], stats: {}, notes: [], lastSnap: { title: '노트', text: '공유' } }
   assert.match(await BR.effectGate(null, task, { kind: 'press', control: '공유', host: 'notes.example', url: 'https://notes.example/x' },
-    { ask: async () => ({ probabilities: { asked: 0.9, send: 0.1 }, via: 'test' }), approve: async (x) => { cards.push(x); return 'the user declined: do not do it' }, policy: { irreversible: 'deny' } }), /^not done: the user declined/)
-  assert.match(cards[0], /다른 사람에게 보내거나 게시 · 공유하는 동작은 승인한 뒤에만 해요\.$/)
+    { ask: async () => ({ probabilities: { asked: 0.9, send: 0.1 }, via: 'test' }), approve: async (x) => { cards.push(x); return 'approved: do it now' }, policy: { irreversible: 'deny' } }), /^not done: the company's policy/)
+  assert.equal(cards.length, 0, '차단한 갈래일 수 있는 동작은 카드로 승인할 수 없다')
   assert.match(await BR.effectGate(null, { ...task, notes: [] }, { kind: 'press', control: '공유', host: 'notes.example', url: 'https://notes.example/x' },
-    { ask: async () => ({ probabilities: { asked: 0.9 }, via: 'test' }), approve: async (x) => { cards.push(x); return 'the user declined: do not do it' }, policy: { irreversible: 'deny' } }), /^not done: the user declined/)
-  assert.match(cards[1], /무엇을 하는지 확실하지 않아, 승인한 뒤에만 해요\.$/)
+    { ask: async () => ({ probabilities: { send: 0.8, asked: 0.2 }, via: 'test' }), approve: async (x) => { cards.push(x); return 'the user declined: do not do it' }, policy: { irreversible: 'deny' } }), /^not done: the user declined/)
+  assert.match(cards[0], /다른 사람에게 보내거나 게시 · 공유하는 동작은 승인한 뒤에만 해요\.$/)
+})
+
+test('돈이 나가는 동작은 사람이 말했어도 · 송금이어도 카드: 「사람이 말한 동작」에 결제는 들지 않고, 송금은 결제 갈래 — 쓸 수 없는 「사람이 말한 동작」의 무게는 묻는 쪽', async () => {
+  const BR = await import('../lib/browser.js')
+  const opt = (k) => BR.EFFECT_OPTIONS.find((o) => o.key === k).label
+  assert.match(opt('asked'), /Never for an action that commits money/)
+  assert.match(opt('payment'), /transfers or sends money/)
+  assert.doesNotMatch(opt('irreversible'), /transfers money/)
+  const w = (probabilities) => ({ pick: Object.keys(probabilities)[0], p: Object.values(probabilities)[0], probabilities })
+  for (const payment of ['ask', 'auto']) {
+    assert.equal(BR.effectDecision(w({ payment: 0.9, asked: 0.1 }), { attended: true, onSite: true, policy: { payment } }), 'approve', `결제 ${payment}`)
+  }
+  // irreversible on 자동 does not let a transfer through: the judge names it payment
+  assert.equal(BR.effectDecision(w({ payment: 0.85, irreversible: 0.15 }), { attended: true, onSite: true, policy: { irreversible: 'auto' } }), 'approve')
+  // where 'asked' does not count (another site), its weight is on the asking side: under the bar of 0.15 only
+  assert.equal(BR.effectDecision(w({ look: 0.72, asked: 0.28 }), { attended: true, onSite: false }), 'approve')
+  assert.equal(BR.effectDecision(w({ look: 0.9, asked: 0.1 }), { attended: true, onSite: false }), 'ok')
+  assert.equal(BR.effectDecision(w({ look: 0.72, asked: 0.28 }), { attended: true, onSite: true }), 'ok', '사람이 말한 사이트에서는 그대로')
 })
 
 test('결제 갈래: 장바구니 · 옵션 · 결제 화면(shop)은 회사 설정대로, 돈이 나가는 결제(payment)는 「자동」이어도 카드 — 「차단」이면 둘 다 하지 않는다, 사람이 말한 사이트의 「사람이 말한 동작」은 예전대로', async () => {

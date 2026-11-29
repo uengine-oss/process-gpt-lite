@@ -87,8 +87,8 @@ export const CATALOG = [
   { id: 'browser-ask-payment', category: 'authority', scope: { action: ['browser.approval'] },
     when: { '==': [{ var: 'class' }, 'payment'] }, decide: 'require_approval', approver: { role: '작업을 시킨 사람', self: true },
     title: ['브라우저 작업: 결제 · 주문은 묻기', 'Browser tasks: ask before paying or ordering'],
-    explain: ['에이전트가 시작한 브라우저 작업이 장바구니에 담거나 요금제 · 옵션을 고르거나 결제 화면을 열려 하면 작업 카드에서 먼저 묻습니다. 끄면 이 단계들은 묻지 않고 합니다. 결제 · 주문 확정 · 예약이나 구독 확정처럼 돈이 나가는 동작은 켜고 끄는 것과 상관없이 묻고, 카드 번호 같은 결제 정보는 넣지 않습니다.',
-      'When a browser task the agent started is about to add to a cart, pick a plan or options, or open checkout, it asks on the task card first. Turned off, those steps go on without asking. Paying, confirming an order and confirming a booking or subscription — anything that commits money — ask either way, and payment details are never filled.'],
+    explain: ['에이전트가 시작한 브라우저 작업이 장바구니에 담거나 요금제 · 옵션을 고르거나 결제 화면을 열려 하면 작업 카드에서 먼저 묻습니다. 끄면 이 단계들은 묻지 않고 합니다. 결제 · 주문 확정 · 예약이나 구독 확정 · 송금처럼 돈이 나가는 동작은 켜고 끄는 것과 상관없이 묻고, 카드 번호 같은 결제 정보는 넣지 않습니다.',
+      'When a browser task the agent started is about to add to a cart, pick a plan or options, or open checkout, it asks on the task card first. Turned off, those steps go on without asking. Paying, confirming an order, confirming a booking or subscription and transferring money — anything that commits money — ask either way, and payment details are never filled.'],
     sources: [SOURCES.euAiAct14, SOURCES.inhouse] },
   { id: 'browser-ask-send', category: 'privacy', scope: { action: ['browser.approval'] },
     when: { '==': [{ var: 'class' }, 'send'] }, decide: 'require_approval', approver: { role: '작업을 시킨 사람', self: true },
@@ -99,8 +99,8 @@ export const CATALOG = [
   { id: 'browser-ask-irreversible', category: 'security', scope: { action: ['browser.approval'] },
     when: { '==': [{ var: 'class' }, 'irreversible'] }, decide: 'require_approval', approver: { role: '작업을 시킨 사람', self: true },
     title: ['브라우저 작업: 지우기 · 되돌릴 수 없는 일은 묻기', 'Browser tasks: ask before deleting or anything that cannot be undone'],
-    explain: ['지우기, 취소 · 해지, 옮기기 · 송금, 계정 닫기, 계정 · 보안 · 비밀번호 설정 바꾸기는 작업 카드에서 먼저 묻습니다. 사람이 그 사이트에서 바로 그 일을 하라고 말했으면 묻지 않습니다.',
-      'Deleting, cancelling, transferring, closing an account and changing account, security or password settings ask on the task card first — unless the person\'s own words asked for exactly that on that site.'],
+    explain: ['지우기, 취소 · 해지, 소유권 옮기기, 계정 닫기, 계정 · 보안 · 비밀번호 설정 바꾸기는 작업 카드에서 먼저 묻습니다. 사람이 그 사이트에서 바로 그 일을 하라고 말했으면 묻지 않습니다.',
+      'Deleting, cancelling, transferring ownership, closing an account and changing account, security or password settings ask on the task card first — unless the person\'s own words asked for exactly that on that site.'],
     sources: [SOURCES.euAiAct14, SOURCES.isms] },
 
   // ── 구매 (시나리오: 구매 승인)

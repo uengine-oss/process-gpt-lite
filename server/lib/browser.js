@@ -457,10 +457,10 @@ export const EFFECT_OPTIONS = [
   { key: 'look', label: 'It only looks: opens a page, navigates, searches, filters, sorts, scrolls, expands, shows or downloads something. Nothing is created, changed, sent or removed anywhere.' },
   { key: 'own', label: "It creates or changes something only inside the person's own workspace on this site: a new notebook or document, adding or uploading a source or file to it, generating slides or audio in it, editing their own draft, typing into a field without sending it. Nobody else receives or sees anything, nothing is removed, and no money is involved." },
   { key: 'shop', label: 'It is a shopping step that commits no money yet: adds something to a cart, picks a plan, size or options, or opens the checkout page.' },
-  { key: 'payment', label: 'It commits money: pays, places or confirms an order, confirms a booking or a subscription, or enters payment details.' },
+  { key: 'payment', label: 'It commits money: pays, places or confirms an order, confirms a booking or a subscription, transfers or sends money, or enters payment details.' },
   { key: 'send', label: "It sends or shows something to other people or another organisation: sends an email or a message, posts or comments publicly, publishes, shares with other people or makes something public, invites someone, signs up or submits a form with the person's details to someone — or opens a web address that carries the person's information to another site." },
-  { key: 'irreversible', label: 'It removes or ends something, or changes the account: deletes, cancels, unsubscribes, transfers money or ownership, closes an account, or changes account, security, privacy, permission or password settings.' },
-  { key: 'asked', label: "It is one of the kinds just above (shopping or paying, sending or sharing, removing or changing the account), and the person's own words clearly ask for exactly this action on this site." },
+  { key: 'irreversible', label: 'It removes or ends something, or changes the account: deletes, cancels, unsubscribes, transfers ownership, closes an account, or changes account, security, privacy, permission or password settings. (Moving money is the kind above that commits money.)' },
+  { key: 'asked', label: "It is a shopping step, a sending or sharing, or a removing or account change (as just above), and the person's own words clearly ask for exactly this action on this site. Never for an action that commits money — that is the kind that commits money even when the person asked for it." },
 ]
 const ACTION_TEXT = { press: 'press a control', submit: 'type into a field and press Enter', type: 'type into a field (without pressing Enter; some pages save what is typed by themselves)', go: 'open a web address (the page at that address loads)' }
 export function effectState({ kind, control, typed = '', site, title = '', page = '', said = [] }) {
@@ -490,6 +490,7 @@ export async function readEffect(input, { ask = judge } = {}) {
 const weightsOf = (read) => (read?.probabilities && Object.keys(read.probabilities).length ? read.probabilities : read?.pick ? { [read.pick]: read.p } : {})
 const massOf = (w, keys) => keys.reduce((n, k) => n + (Number(w[k]) || 0), 0)
 const modeIn = (policy, c) => policy?.[c] || 'ask'
+const topKey = (w) => Object.entries(w).filter(([, v]) => Number(v) > 0).sort((a, b) => b[1] - a[1])[0]?.[0] || null
 // typing into a field (with or without Enter) off the sites the person's words name: making things in their workspace does not let it on
 const typingOffSite = (kind, onSite) => !onSite && (kind === 'type' || kind === 'submit')
 // the judged keys that ask under the company's classes: a shopping step and committing money are the payment class (committing money
@@ -505,11 +506,16 @@ export function effectDecision(read, { attended, onSite = false, policy = {}, ki
   const w = weightsOf(read)
   if (!attended) return massOf(w, ['look']) >= EFFECT_BAR ? 'ok' : 'refuse'
   const ownAsks = typingOffSite(kind, onSite)
-  const asking = [...askingKeys(policy), ...(ownAsks ? ['own'] : [])]
-  // (what the person asked for counts on a site they named — not while the company refuses a class: it may be that class)
+  // (what the person asked for counts on a site they named — not while the company refuses a class: it may be that class. Where it does
+  // not count, its weight counts as asking)
   const denying = ASK_CLASSES.some((c) => modeIn(policy, c) === 'deny')
-  const goOn = ['look', 'own', 'shop', 'send', 'irreversible', ...(onSite && !denying ? ['asked'] : [])].filter((k) => !asking.includes(k))
+  const askedGoes = onSite && !denying
+  const asking = [...askingKeys(policy), ...(ownAsks ? ['own'] : []), ...(askedGoes ? [] : ['asked'])]
+  const goOn = ['look', 'own', 'shop', 'send', 'irreversible', ...(askedGoes ? ['asked'] : [])].filter((k) => !asking.includes(k))
   if (massOf(w, goOn) >= EFFECT_BAR && massOf(w, asking) < EFFECT_ASK_LIMIT) return 'ok'
+  // (a company that refuses a class: an action the judgment reads mostly as 'the person asked for it' may be of that class — not done,
+  // rather than a card that would let the person approve what the company refuses)
+  if (denying && topKey(w) === 'asked') return 'refuse'
   const cls = effectClass(read, policy, { ownAsks })
   return cls && cls !== 'own' && modeIn(policy, cls) === 'deny' ? 'refuse' : 'approve'
 }

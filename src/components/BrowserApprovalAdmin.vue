@@ -23,9 +23,9 @@ async function set(key, mode) {
 }
 // (whole sentences per class, so the English screen's dictionary finds each of them)
 const CLASSES = [
-  { key: 'payment', title: '결제 · 주문', about: '장바구니 담기 · 요금제나 옵션 고르기 · 결제 화면 열기, 결제 · 주문 확정 · 예약이나 구독 확정. 「자동」이면 장바구니 · 결제 화면까지는 묻지 않고 하지만, 돈이 나가는 결제 자체는 여전히 묻고 카드 번호 같은 결제 정보는 넣지 않아요.' },
+  { key: 'payment', title: '결제 · 주문', about: '장바구니 담기 · 요금제나 옵션 고르기 · 결제 화면 열기, 결제 · 주문 확정 · 예약이나 구독 확정 · 송금. 「자동」이면 장바구니 · 결제 화면까지는 묻지 않고 하지만, 돈이 나가는 결제 자체는 여전히 묻고 카드 번호 같은 결제 정보는 넣지 않아요.' },
   { key: 'send', title: '보내기 · 게시 · 공유', about: '다른 사람에게 메일 · 메시지 보내기, 공개 게시 · 댓글, 다른 사람과 공유하거나 공개로 바꾸기, 초대하기.' },
-  { key: 'irreversible', title: '지우기 · 되돌릴 수 없는 일', about: '지우기, 취소 · 해지, 송금 · 옮기기, 계정 닫기, 계정 · 보안 · 비밀번호 설정 바꾸기.' },
+  { key: 'irreversible', title: '지우기 · 되돌릴 수 없는 일', about: '지우기, 취소 · 해지, 소유권 옮기기, 계정 닫기, 계정 · 보안 · 비밀번호 설정 바꾸기.' },
 ]
 </script>
 
