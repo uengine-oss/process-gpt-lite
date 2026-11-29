@@ -452,8 +452,8 @@ test('F-PO-22 루틴 탭 — 지도가 뜨고, 진행 중인 루틴에 Lite · �
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15000 }).toBe('/process-map')
   await expect(page.locator('nav.seg button[data-tab=routine]')).toHaveClass(/\bon\b/)
   const link = page.getByTestId('onto-routines-link')
-  await expect(link).toContainText('진행 중인 루틴', { timeout: 20000 })
-  await expect(link).toContainText(/진행 중인 루틴 \d+/)
+  await expect(link).toContainText('진행 중인 프로세스', { timeout: 20000 })
+  await expect(link).toContainText(/진행 중인 프로세스 \d+/)
   await link.click()
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15000 }).toBe('/routines')
 

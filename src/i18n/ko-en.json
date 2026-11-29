@@ -3747,7 +3747,17 @@
   "메일 권한을 빼면 메일 읽기가 멈춰요. 「시트 쓰기 허용」을 다시 누르고 Gmail 도 허용해 주세요. 연결은 그대로 두었어요.": "Without the mail permission, reading your mail would stop. Press \"Allow sheet writing\" again and allow Gmail too. The connection was left as it was.",
   "Google 연결을 마치지 못했어요. 다시 시도해 주세요.": "Google couldn't be connected. Please try again.",
   "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and allow writing to sheets? You will come back to this screen.",
-  "Google 동의 화면으로 가서 Google 을 연결할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and connect Google? You will come back to this screen."
+  "Google 동의 화면으로 가서 Google 을 연결할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and connect Google? You will come back to this screen.",
+  "프로세스 목록": "Process list",
+  "프로세스 종류": "Process kinds",
+  "아직 진행한 프로세스가 없어요. 채팅에서 등록된 프로세스를 시작하거나 프로세스 지도에서 건을 시작하면 여기에 모여요.": "No processes yet. Start a registered process from the chat, or start a case from the process map, and it shows up here.",
+  "프로세스를 열지 못했어요": "Couldn't open the process",
+  "프로세스 여는 중…": "Opening the process…",
+  "프로세스는 정해진 절차를 따라 진행되는 일입니다.": "A process is work that follows a set procedure.",
+  "홈에서 닫기 — 프로세스에는 남아요": "Close on Home — it stays in Processes",
+  "프로세스 목록 펼치기": "Show the process list",
+  "프로세스 목록 접기": "Hide the process list",
+  "프로세스 목록 펼치기 · 문서를 보는 동안 접어 두었어요": "Show the process list · put away while a document is open"
  },
  "patterns": [
   [
@@ -3771,6 +3781,22 @@
    "Connected Google account · {0}"
   ],
   [
+   "내 입력이 필요한 프로세스 {0}개",
+   "{0} processes need your input"
+  ],
+  [
+   "프로세스 · {0}에 기록했어요.",
+   "Recorded in process · {0}."
+  ],
+  [
+   "진행 중인 프로세스 {0}",
+   "Processes in progress {0}"
+  ],
+  [
+   "프로세스 · {0} 열기",
+   "Open process · {0}"
+  ],
+  [
    "{0}단계 · 했음",
    "Step {0} · done"
   ],
@@ -3789,6 +3815,10 @@
   [
    "{0}단계 · 아직",
    "Step {0} · not yet"
+  ],
+  [
+   "프로세스 · {0}",
+   "Process · {0}"
   ],
   [
    "{0}단계 못 함",

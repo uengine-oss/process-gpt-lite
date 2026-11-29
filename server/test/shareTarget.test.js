@@ -185,7 +185,7 @@ test('U-ST-07 「어디에 넣을까요?」의 줄 — 마지막으로 연 곳(�
   assert.equal(c.chat, null)
   assert.equal(c.first.sub, 'AI에게 이 파일로 질문하기')
   // a place the lists do not show (a project, a routine): its kind
-  assert.equal(chooserRows({ rooms, files: 1, first: { kind: 'routine', id: 'd.1', title: '견적 승인' } }).first.sub, '루틴')
+  assert.equal(chooserRows({ rooms, files: 1, first: { kind: 'routine', id: 'd.1', title: '견적 승인' } }).first.sub, '프로세스')
   assert.deepEqual(pathOf({ kind: 'chat', id: '' }), '/chat')
   assert.equal(pathOf({ kind: 'chat', id: 'a b' }), '/chat/c/a%20b')
   assert.equal(pathOf({ kind: 'room', id: 'r' }), null)

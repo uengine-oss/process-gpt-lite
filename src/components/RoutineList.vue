@@ -41,16 +41,16 @@ const go = (i) => router.push(routineTarget(i))
 <template>
   <aside class="rlist scroll" data-testid="routine-list">
     <div class="head">
-      <span class="title">루틴</span>
+      <span class="title">프로세스</span>
       <router-link v-if="mapOn" class="imp" to="/process-map" data-testid="routine-map-link">프로세스 지도 →</router-link>
       <router-link class="imp sub" :to="{ path: '/improve', query: { classic: '1' } }" data-testid="routine-classic-improve">{{ mapOn ? '클래식 개선 분석' : '개선 분석 →' }}</router-link>
     </div>
-    <div v-if="kinds.lite && kinds.classic" class="kinds" role="group" aria-label="루틴 종류" data-testid="routine-kinds">
+    <div v-if="kinds.lite && kinds.classic" class="kinds" role="group" aria-label="프로세스 종류" data-testid="routine-kinds">
       <button class="press" :class="{ on: kind === 'all' }" data-kind="all" @click="kind = 'all'">모두 <small>{{ kinds.lite + kinds.classic }}</small></button>
       <button class="press" :class="{ on: kind === 'lite' }" data-kind="lite" @click="kind = 'lite'">Lite <small>{{ kinds.lite }}</small></button>
       <button class="press" :class="{ on: kind === 'classic' }" data-kind="classic" @click="kind = 'classic'">클래식 <small>{{ kinds.classic }}</small></button>
     </div>
-    <p v-if="!app.instances.length" class="empty">아직 루틴이 없어요. 채팅에서 등록된 프로세스를 시작하거나 프로세스 지도에서 건을 시작하면 여기에 모여요.</p>
+    <p v-if="!app.instances.length" class="empty">아직 진행한 프로세스가 없어요. 채팅에서 등록된 프로세스를 시작하거나 프로세스 지도에서 건을 시작하면 여기에 모여요.</p>
     <section v-for="g in groups" :key="g.id">
       <div class="sec" :class="{ attn: g.id === 'mine' }"><Icon v-if="g.id === 'mine'" name="alert" :size="13" /> {{ g.label }}</div>
       <TransitionGroup name="arc" tag="div" class="items">
@@ -72,7 +72,7 @@ const go = (i) => router.push(routineTarget(i))
           </template>
         </button>
       </TransitionGroup>
-      <button v-if="g.id === 'done' && hiddenDone && !showDone" class="more" @click="showDone = true">완료된 루틴 {{ hiddenDone }}개 더 보기</button>
+      <button v-if="g.id === 'done' && hiddenDone && !showDone" class="more" @click="showDone = true">완료된 프로세스 {{ hiddenDone }}개 더 보기</button>
     </section>
   </aside>
 </template>

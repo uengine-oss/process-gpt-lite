@@ -79,7 +79,7 @@ watch(() => app.flashCard, async (id) => {
     <span v-else-if="tile" class="ico letter">{{ letter }}</span>
     <span class="txt" :class="{ 'shimmer-text': action.status === 'running' }">{{ action.text }}</span>
     <span v-if="due" class="due">{{ due }}</span>
-    <span v-if="inst" class="link" data-test="action-inst"><Icon name="refresh" :size="14" /> <span>루틴 · {{ inst.name || '진행 중인 일' }}</span></span>
+    <span v-if="inst" class="link" data-test="action-inst"><Icon name="refresh" :size="14" /> <span>프로세스 · {{ inst.name || '진행 중인 일' }}</span></span>
     <span v-else-if="offer" class="link offer" data-test="action-offer"><Icon name="refresh" :size="14" /> <span>‘{{ offer.name }}’의 시작으로 보여요</span></span>
     <!-- a follow-up action of the mail's sheet (이 회사 알아보기 …): where its result is -->
     <span v-if="run" class="link run" :class="run.status" role="button" data-test="action-follow" :data-status="run.status" @click.stop="run.status === 'done' ? openResult() : tap()">

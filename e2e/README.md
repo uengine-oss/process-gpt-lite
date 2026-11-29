@@ -2171,7 +2171,7 @@ miner 가 없으면 F-MN-02.
 사용자 요청(2026-11-28): 「그리고 루틴은 "프로세스" 로 바꾸고 맨 뒤 메뉴로 옮겨... 메뉴 순서는 채팅-프로젝트-팀-폴더-프로세스」. 「루틴」 탭은 이미 회사 프로세스 지도(지도가 없는 회사는 진행 중인 일 목록)를 열고 있었으므로 이름을 기능에 맞게 바꿨다. 탭 id(`routine`)와 주소(`/process-map` · `/routines`)는 그대로이므로 다른 시험의 선택자는 바뀌지 않는다. 탭 이름으로 「루틴」 탭을 찾아 누르던 `home-dismiss.spec.js` F-HD-02는 id로 탭을 찾도록 바꿨다.
 
 ```bash
-cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js   # F-NAV-01~03 (공용 잠금 rec.lock)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js   # F-NAV-01~04 (공용 잠금 rec.lock)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -2180,6 +2180,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-t
 | 「프로세스」를 누르면 회사 프로세스 지도(지도가 없는 회사는 진행 중인 일 목록)가 열리고 탭이 활성화됨 · 「팀」 · 「폴더」가 여는 화면은 그대로 유지됨 · 목록을 주소로 열어도 「프로세스」 탭이 활성화됨 | 사용자 요청 | F-NAV-01 · F-PO-22 | feature | ✅ |
 | 휴대폰 메뉴는 「홈 · 채팅 · 프로젝트 · 팀 · 폴더 · 프로세스」 순서이며, 화면 너비를 넘으면 옆으로 밀어 볼 수 있고 누른 「프로세스」 탭은 알약 모양 메뉴 영역 안으로 이동해 활성화됨(어두운 화면) | 사용자 요청 · 2026-11-18 디자인 규칙 | F-NAV-02 | feature | ✅ |
 | 영어 화면은 「Chat · Projects · Team · Folders · Processes」(번역이 없던 「팀」에 「Team」을 추가, 다른 탭처럼 복수형) | 영문판 · PR #128 검토 | F-NAV-03 | feature | ✅ |
+| 「프로세스」에서 여는 진행 중인 일 목록의 제목과 안내, 왼쪽 칸의 이름, 해당 건으로 이동하는 칩에도 「프로세스」를 쓴다(「루틴」이라는 제목은 없고, 지도의 「역할 루틴」은 그대로 둔다) | 사용자 요청 2026-11-30 | F-NAV-04 · `docLayout.test.js` · `shareTarget.test.js` | feature · 단위 | ✅ |
 
 ---
 ### 83. 계획에서 벗어나면 멈추고 묻는다 · 저장된 계획은 답 위에서 각 단계의 결과를 보여 준다 (스펙 `turn-plan` 「요청이나 계획에서 벗어나면 멈추고 사람에게 묻는다」 · 「완료된 답 위에 계획이 남고, 각 단계의 결과가 보인다」)

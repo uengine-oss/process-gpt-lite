@@ -170,7 +170,7 @@ async function syncRoute() {
     try {
       await app.openInstance(id, () => seq === routeSeq)
     } catch (e) {
-      if (seq === routeSeq) instError.value = e.message || '루틴을 열지 못했어요'
+      if (seq === routeSeq) instError.value = e.message || '프로세스를 열지 못했어요'
     } finally {
       if (seq === routeSeq) instLoading.value = false
     }
@@ -364,10 +364,10 @@ function onConnect() {
               <button class="pill-btn" @click="closeInstance">닫기</button>
             </div>
           </template>
-          <p v-else class="shimmer-text">루틴 여는 중…</p>
+          <p v-else class="shimmer-text">프로세스 여는 중…</p>
         </div>
         <div v-if="ready && noRoutine && !narrow" class="np serif">
-          <Typewriter text="루틴은 정해진 절차를 따라 진행되는 일입니다." :cps="18" />
+          <Typewriter text="프로세스는 정해진 절차를 따라 진행되는 일입니다." :cps="18" />
         </div>
         <div v-if="ready && mobileHome" class="mfoot">
           <Composer :placeholder="app.panelMode ? '만들 패널을 설명해 주세요' : 'process gpt에 메시지 보내기'" @send="sendFromHome" />

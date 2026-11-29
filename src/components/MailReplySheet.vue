@@ -377,7 +377,7 @@ function showFiles() {
         <!-- where this mail's work is: its instance, the card on Home (from a chat chip) -->
         <nav v-if="instLink || homeCard || workFolder" class="links">
           <button v-if="instLink" class="lk press" data-test="mail-inst" @click="goInst(instLink.instId)">
-            <Icon name="refresh" :size="14" /> <span>루틴 · {{ instLink.name || '진행 중인 일' }} 열기</span> <Icon name="chevron" :size="12" />
+            <Icon name="refresh" :size="14" /> <span>프로세스 · {{ instLink.name || '진행 중인 일' }} 열기</span> <Icon name="chevron" :size="12" />
           </button>
           <button v-if="workFolder" class="lk press" data-test="mail-folder" @click="goFolder(workFolder.slug)">
             <Icon name="folder" :size="14" /> <span>작업 폴더 · {{ workFolder.name }}</span> <Icon name="chevron" :size="12" />
@@ -522,7 +522,7 @@ function showFiles() {
               <small>{{ sent.to }} · {{ sent.subject }}</small>
               <small v-if="sent.via === 'drafts'">메일 앱의 임시 보관함에서 보내 주세요.</small>
               <small v-if="sent.via === 'demo'">데모 메일함이라 실제로 보내지 않았어요.</small>
-              <small v-if="linkedInst" data-test="mail-sent-inst">루틴 · {{ linkedInst.name || '진행 중인 일' }}에 기록했어요.</small>
+              <small v-if="linkedInst" data-test="mail-sent-inst">프로세스 · {{ linkedInst.name || '진행 중인 일' }}에 기록했어요.</small>
             </div>
           </section>
 

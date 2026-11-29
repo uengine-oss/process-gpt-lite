@@ -411,7 +411,7 @@ const ix = computed(() => folder.value?.index_state || {})
           <small v-if="isSkill">작성자 {{ skill?.author?.name || '—' }} · {{ canMerge ? '반영할 수 있어요' : '고칠 점은 변형으로 제안해요' }}</small>
           <small v-else>{{ folder.description }} · 내 권한 {{ roleLabel[folder.role] }}</small>
           <!-- a work folder (server lib/mailWork.js): back to the instance it belongs to -->
-          <router-link v-if="work" class="wk" :to="`/routines/${encodeURIComponent(work.instId)}`" data-test="folder-work-inst"><Icon name="refresh" :size="13" /> 루틴 · {{ work.inst || folder.name }}</router-link>
+          <router-link v-if="work" class="wk" :to="`/routines/${encodeURIComponent(work.instId)}`" data-test="folder-work-inst"><Icon name="refresh" :size="13" /> 프로세스 · {{ work.inst || folder.name }}</router-link>
         </div>
         <span class="sp" />
         <button class="mem press" :title="folder.members.map((m) => `${m.name}(${roleLabel[m.role]})`).join(', ')" @click="sharing = true">
