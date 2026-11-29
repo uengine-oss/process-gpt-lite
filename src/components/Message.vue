@@ -65,7 +65,8 @@ import { openMailAttachment } from '../mailAttach.js'
 import PlanFold from './PlanFold.vue'
 
 // narrowed: the chat shows one conversation (or a project one sub-topic) — the bar over the list already names it
-const props = defineProps({ msg: Object, narrowed: Boolean })
+// pin: this is the running browser task card that stays in view (ChatColumn: the newest running one only)
+const props = defineProps({ msg: Object, narrowed: Boolean, pin: Boolean })
 const emit = defineEmits(['connect'])
 const openFile = () => openArtifact(app, router, props.msg)
 const dragCard = (e) => startDrag(e, [cardItem(props.msg)])
@@ -246,7 +247,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { pinned: msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
+  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
     <span v-if="msg.kind !== 'divider'" class="ts">{{ time }}</span>
 
     <!-- which context this answer belongs to, as the context-router decided (hark-style threads) — in the whole chat only: inside one
@@ -537,7 +538,7 @@ onMounted(async () => {
 .reviewed.warn { background: rgba(240, 160, 40, .22); color: #ffc46b; }
 .row { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; animation: blur-in .5s var(--spring) both; }
 .row.r-user { align-items: flex-end; }
-/* a running browser task stays in view while the conversation scrolls under it */
+/* the newest running browser task stays in view while the conversation scrolls under it (ChatColumn: pin — src/pinnedTask.js) */
 .row.pinned { position: sticky; top: 0; z-index: 4; }
 .row.k-task { align-self: stretch; }
 .ts { position: absolute; right: calc(100% + 24px); top: 50%; translate: 0 -50%; white-space: nowrap; font-size: 14px; color: var(--text-secondary); opacity: 0; transition: opacity .2s; pointer-events: none; text-align: right; }

@@ -2482,6 +2482,7 @@ cd server && PRO_BROWSER_PARALLEL=1 PRO_BACKGROUND=0 node --test --test-concurre
 | 상한은 한곳에서 판단한다(사람 · PC는 하나씩 · 서버 전체, 0 = 없음) — 작업 파드 풀로 전환할 때 교체할 부분이다 | 설계 원칙 11-29 | BT-P-U | 단위 | ✅ |
 | 상한 1(`PRO_BROWSER_PARALLEL=1`)이면 대기열 · 카드 · 문구가 예전과 같다 | 회귀 방지 | `browser-tasks` · `browser-queue-answers` · `browser-queue-review` · `browser-stall` 등(상한 1로) | 통합 | ✅ |
 | 탭 하나의 메모리(Chromium 프로세스 전체 RSS, 시험 사이트): 가벼운 페이지는 탭마다 약 106 MB, 무거운 페이지는 약 138 MB를 사용하며, 닫으면 메모리가 반환된다 | 실측 11-29 | `docs/browser-parallel-tabs.md` 「메모리」 | 실측 | ✅ |
+| 진행 중인 작업 카드가 여럿이면 가장 최근에 시작한 작업 카드 하나만 채팅 위에 붙는다(서로 가리지 않음) | 영상 데모 11-29 | `server/test/pinnedTask.test.js` | 단위 | ✅ |
 | PC 브라우저의 동시 작업(한 번에 하나로 제한), 실제 사이트에서 두 탭의 동시 로그인, 운영 파드의 메모리 | — | — | — | ✗ |
 
 ### 쓸 때 주의

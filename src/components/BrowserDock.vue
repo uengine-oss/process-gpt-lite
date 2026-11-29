@@ -6,11 +6,12 @@
 // there. While it waits on the person it rings orange, and a tap goes to the card that asks (조치 필요).
 import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue'
 import TaskCard from './TaskCard.vue'
+import { dockTask } from '../pinnedTask.js'
 import { useApp } from '../stores/app.js'
 
 const emit = defineEmits(['pending'])
 const app = useApp()
-const task = computed(() => [...app.thread].reverse().find((m) => m.kind === 'task' && ['running', 'needs_input'].includes(m.content?.state)))
+const task = computed(() => dockTask(app.thread))
 const frame = computed(() => task.value && (app.frames[task.value.id]?.data || task.value.content.shot))
 const needs = computed(() => task.value?.content.state === 'needs_input')
 // nothing has moved for a while (content.stall): an amber ring — a tap opens the card, which says what it waits on

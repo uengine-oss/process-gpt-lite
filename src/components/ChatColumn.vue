@@ -15,6 +15,7 @@ import FileGroupCard from './FileGroupCard.vue'
 import { fileRuns } from '../fileGroups.js'
 import { useApp } from '../stores/app.js'
 import { dur, elapsed } from '../turnView.js'
+import { pinnedTaskId } from '../pinnedTask.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
 // MainView, src/artifactScope.js pileRoom), or nothing
@@ -25,6 +26,9 @@ const scroller = ref(null)
 // (a project's plan is a row of its room, never a chat message — server lib/projectNote.js; the plan chip opens it)
 const list = computed(() => (app.thread || []).filter((m) => m.kind !== 'note'))
 const runs = computed(() => fileRuns(list.value))
+// (one running browser task card stays in view at the top while the chat scrolls: the newest one — with several tasks running side by side
+// (#154) every pinned card sat at the same spot on top of the others; the rest stay where they are in the conversation)
+const pinnedTask = computed(() => pinnedTaskId(list.value))
 const draft = computed(() => app.drafts[app.activeId])
 const status = computed(() => app.status[app.activeId] || (app.active?.status === 'working' ? '작업하는 중' : null))
 // (raw HTML in it reads as text; only plain document elements reach the page — src/safeMarkdown.js)
@@ -193,7 +197,7 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
         <template v-for="(m, i) in list" :key="m.id">
           <div v-if="newDay(i)" class="day">{{ dayOf(m) }}</div>
           <FileGroupCard v-if="runs.lead.has(m.id)" :msgs="runs.lead.get(m.id)" />
-          <Message v-else-if="!runs.member.has(m.id)" :msg="m" :narrowed="!!narrowed" @connect="emit('connect')" />
+          <Message v-else-if="!runs.member.has(m.id)" :msg="m" :narrowed="!!narrowed" :pin="m.id === pinnedTask" @connect="emit('connect')" />
           <div v-if="seen(m)" class="seen">··· 읽음</div>
           <TurnPlanCard v-for="t in cardsUnder(m.id)" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" />
         </template>
