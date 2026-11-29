@@ -11,7 +11,7 @@ cd desktop && node --test test/templates.test.js
 
 2026-11-29 결과: 서버 108/108, 데스크톱 2/2.
 
-- 레인(`lib/ontology/lanes.js`, 트랙 A): 저장할 값(모드 · 이름 · 1순위 제한 · 대기 시간 · 폴더), 이력 테이블의 「가장 늦은 줄」, 읽는 순서(일 정의 → 프로세스 → 회사 → 없음), 단계 구조(`stepPlan`), 회사 기본값(`companyLanes`, 프로세스 `*`)
+- 레인(`lib/ontology/lanes.js`, 트랙 A): 저장할 값(모드 · 이름 · 1순위 제한 · 대기 시간 · 폴더), 이력 테이블의 「가장 늦은 행」, 읽는 순서(일 정의 → 프로세스 → 회사 → 없음), 단계 구조(`stepPlan`), 회사 기본값(`companyLanes`, 프로세스 `*`)
 - 에이전트 선택(`localAgents/agents.js pickAgent`), 완료 기준 · 체크리스트 저장 후 다시 읽기와 단계 설정 필터링(`taskdef.js`), 고정 뒤 앞 갈래 처리(`mapengine.js`)
 - Classic 옮기기(`classic.js`, 트랙 B, CL-01~09), 시뮬레이션(`simulate.js`, SIM-01~09), BPMN 보기(`procbpmn.js`, BP-01~05)
 - 화면의 순수 함수(`src/components/ontology/formal.js`, 트랙 C — `ontology-formalview.test.js` 17개)

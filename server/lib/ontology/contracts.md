@@ -31,9 +31,9 @@ laneOf(procKey, role, { def? }) → {          // def: 그 일의 taskDefinition
 읽는 순서(mode · agents · waitMinutes):
 1. 일 정의가 직접 정함(`from:'task'`) — 머리말 `agent: local:*`(PUT /ontology/tasks/:key/agent 로 고른 CLI) 이거나 `lane: own`
    (단계 패널의 「이 일만」, PUT …/settings `lane:'own'`). mode 는 그 일의 runner(person→person · draft→draft · agent→complete).
-2. (프로세스, 역할) 줄(`from:'process'`) → 3. (`*`, 역할) 줄 = 회사 기본(`from:'company'`)
+2. (프로세스, 역할) 행(`from:'process'`) → 3. (`*`, 역할) 행 = 회사 기본(`from:'company'`)
 4. 없음(`from:null`) — mode 는 일 정의의 runner(일을 안 주면 `person`), agents `[]` = 지금처럼(업무 에이전트).
-folders 는 1 과 상관없이 레인 줄(2, 없으면 3)에서. 프로세스 전체 템플릿 폴더는 role `*` 줄 — `processFoldersOf(procKey)`.
+folders 는 1 과 상관없이 레인 행(2, 없으면 3)에서. 프로세스 전체 템플릿 폴더는 role `*` 행 — `processFoldersOf(procKey)`.
 
 같은 파일의 다른 내보내기(B · 실행이 씀):
 ```
@@ -43,8 +43,8 @@ laneFor(frozenOrNull, role, def) → 위 laneOf 꼴(일 정의 def = taskDefinit
 stepPlan(def, lane, { adopted }) → { kind: 'agent'|'draft'|'person', local: {agent, offline, serverAgent, waitMinutes, agents}|null }
 ```
 
-표 `pro_lane_agents`(SQL 069) — 이력 표(047 `pro_edge_conditions` 처럼): 저장할 때마다 한 줄, (tenant, proc_key, role) 마다
-가장 늦은 줄이 지금 설정. 지우기는 `cleared=true` 한 줄. `proc_key='*'` = 회사 기본, `role='*'` = 프로세스 전체(폴더만 씀).
+테이블 `pro_lane_agents`(SQL 069) — 이력 테이블(047 `pro_edge_conditions` 처럼): 저장할 때마다 한 행, (tenant, proc_key, role) 마다
+가장 늦은 행이 지금 설정. 지우기는 `cleared=true` 한 행. `proc_key='*'` = 회사 기본, `role='*'` = 프로세스 전체(폴더만 씀).
 
 ## 에이전트 고르기 — `server/lib/localAgents/agents.js`
 
@@ -83,7 +83,7 @@ PUT /ontology/processes/:proc/lanes            (관리자)
   body { role: string | '*', scope: 'process' | 'company', mode?, agents?, waitMinutes?, folders?, clear?, reason? }
     role '*'           → 프로세스 전체 템플릿 폴더(folders 만 읽음)
     scope 'company'    → proc_key '*' 로 저장(이 회사의 모든 프로세스에서 그 역할의 기본)
-    clear: true        → 그 설정을 비움(cleared 줄)
+    clear: true        → 그 설정을 비움(cleared 행)
   → GET 과 같은 꼴(저장 뒤 다시 읽은 것)
   400: agents 1순위가 deepagents · cliagents, 모르는 이름, mode 값이 틀림, 폴더를 읽을 수 없음(folders[].folderId 가 관리 폴더가 아님)
 ```
@@ -134,7 +134,7 @@ POST /ontology/processes/:proc/simulate { start?, amount?, choices?, offline?[],
          summary:{ people, agents, stops, minutes }, warnings:[{ kind, at, text }] }
 GET  /ontology/classic → { defs:[{ id, name, steps, linked?, stale? }] }
 POST /ontology/classic/plan { ids[] } → { plans:[{ id, ops, lossy[], merges[] }] }
-POST /ontology/classic/apply { ids[] } → { job }   (작업 표 /ontology/jobs/:id)
+POST /ontology/classic/apply { ids[] } → { job }   (작업 테이블 /ontology/jobs/:id)
 ```
 
 B 의 시뮬레이션 · BPMN 은 레인을 `lanesOf` · `laneFor` 로, 에이전트를 `pickAgent` 로 읽는다(쓰기 없음). B 의 라우터는
