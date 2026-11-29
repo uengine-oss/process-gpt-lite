@@ -64,7 +64,7 @@ export async function take(row, { gate: given = null } = {}) {
   // the gate first, whoever runs it: it may hold the step for a person (hitl) or want a draft first
   const gate = given || await deps.gate(row).catch((e) => { console.warn('[local-agents] gate', e.message); return { act: 'run' } })
   if (gate.act === 'wait' || gate.act === 'skip') return null
-  const s = await settingsFor(row)
+  let s = await settingsFor(row)
   if (!s) {
     // (an activity whose local setting was removed meanwhile): the business agent, as before — with what the gate said
     console.warn(`[local-agents] ${row.activity_name}: no local agent set — the business agent runs it`)
@@ -75,6 +75,20 @@ export async function take(row, { gate: given = null } = {}) {
   if (!userId) {
     await failRow(row, 'no person to run this step for', L('이 단계를 맡은 사람을 찾지 못했어요', 'Nobody was found to run this step for'))
     return null
+  }
+  // a lane's priority list (lib/ontology/lanes.js): the first agent the person's desktops can run, by what they last reported (agents.js
+  // pickAgent — whether one is connected now is the queue's to find out); a server agent that comes first takes the step at once. What was
+  // passed over and why stays on the work item (agent_config.local_pick — the step's card and the simulation say it)
+  if (s.agents?.length) {
+    const devices = await q(`select caps, prefs, revoked_at from pro_local_devices where tenant_id=$1 and user_id::text=$2 and revoked_at is null`, [T(), String(userId)]).catch(() => [])
+    const pick = A.pickAgent(s.agents, devices, { waitMinutes: s.waitMinutes })
+    await q(`update todolist set agent_config = coalesce(agent_config, '{}'::jsonb) || $2 where id=$1`, [row.id, { local_pick: { agent: pick.agent, tried: pick.tried, at: new Date().toISOString() } }])
+    if (pick.agent && !pick.local) {
+      console.log(`[local-agents] ${row.activity_name}: ${pick.tried.map((x) => `${x.agent} (${x.why})`).join(', ') || '—'} → ${pick.agent}`)
+      await handTo(row, pick.agent, slim(gate), userId, 'lane')
+      return null
+    }
+    if (pick.agent) s = { ...s, agent: A.localOf(pick.agent), serverAgent: pick.serverAgent }
   }
   await q(`update todolist set agent_config = coalesce(agent_config, '{}'::jsonb) || $2 where id=$1`, [row.id, { local: s }])
   const [pp] = await q('select name, email from pro_profile where user_id::text=$1', [String(userId)]).catch(() => [])
@@ -88,6 +102,8 @@ async function personOf(userId) {
   return { id: String(userId), name: p?.name || p?.email || '', email: p?.email || '' }
 }
 const gitPublic = () => String(process.env.PRO_GIT_PUBLIC_URL || '').trim().replace(/\/+$/, '')
+// a template folder's place in a desktop run (desktop/src/runner/templates.js names it the same way)
+export const templateDir = (label) => String(label || '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^\.+/, '').trim().slice(0, 80) || 'template'
 
 // link: the desktop it goes to — its folder tokens are that device's for this job (the public git path takes only those)
 export async function prepare(job, link = null) {
@@ -119,14 +135,18 @@ export async function prepare(job, link = null) {
   const lang = await langOf(job.user_id).catch(() => 'ko')
   // the skills the server agent would get for this activity, and the person's own private ones — each its skill folder, read only
   const skills = await skillsFor(job, act, link).catch((e) => { console.warn('[local-agents] skills', e.message); return [] })
-  const prompt = await withLang(lang, () => promptFor({ job, act, instName, person, ctx, out, skills }))
+  // the template folders of the step's lane and of its process (the case's lanes), read only — only those the person may read now
+  const templates = await templatesFor(job, act, link).catch((e) => { console.warn('[local-agents] templates', e.message); return [] })
+  // (a desktop that places them says so — caps.templates, desktop 0.2.9: the prompt names where they are; an older one gets none of it)
+  const placed = !link || link.caps?.templates === true
+  const prompt = await withLang(lang, () => promptFor({ job, act, instName, person, ctx, out, skills, templates: placed ? templates : [] }))
   // the run was going when its desktop app went away (a restart): the same CLI session goes on, on the same run branch
   const resume = job.session_id && job.started_at && job.run_branch ? { sessionId: job.session_id } : null
   // (this run's own branch — pgpt-agent/local/<person>/<job>-…, gitHttp.js; a resumed run keeps the one it had, an old name too)
   const branch = runBranchFor(job, resume ? job.run_branch : null)
   return {
     todoId: String(job.todo_id), instId: inst, instName, activity: job.activity_name, agent: job.agent, label: A.LABEL[job.agent] || job.agent, mode: job.mode,
-    prompt, outDir: out, resultFile: dirs.result, person, lang, skills,
+    prompt, outDir: out, resultFile: dirs.result, person, lang, skills, templates,
     git: {
       path: `/api/local-git/${folder.id}.git`, url: gitPublic() ? `${gitPublic()}/api/local-git/${folder.id}.git` : null,
       // (pushes only to this job's own branches; read and push only while this job is this device's — devices.js gitAccess)
@@ -167,7 +187,32 @@ export async function skillsFor(job, act, link = null) {
   return out
 }
 
-async function promptFor({ job, act, instName, person, ctx, out, skills = [] }) {
+// The template folders a desktop run reads (lib/ontology/lanes.js — the process's and the step's lane's, frozen on the case as it started),
+// each over git with a token that may only read (the job's sent_templates — devices.js gitAccess reads only those, and checks again on every
+// read that its person may). A folder the person may not read now is left out, as is one that is gone or not a managed shared folder.
+export async function templatesFor(job, act = {}, link = null) {
+  const [c] = await q(`select lanes from pro_po_cases where tenant_id=$1 and $2 = any(instances) limit 1`, [T(), String(job.proc_inst_id || '')]).catch(() => [])
+  if (!c?.lanes) return []
+  const { foldersOf } = await import('../ontology/lanes.js')
+  const role = act?.lane?.role || act?.role || ''
+  const list = foldersOf(c.lanes, role ? [role] : [])
+  if (!list.length) return []
+  const S = await import('../folders/service.js')
+  const { mintToken } = await import('../folders/gitHttp.js')
+  const out = []
+  for (const f of list) {
+    const folder = await S.folderById(f.folderId).catch(() => null)
+    if (!folder || String(folder.tenant_id) !== String(T()) || folder.kind !== 'managed') continue
+    if (!(await S.roleOf(folder, { id: String(job.user_id) }))) continue
+    const p = `/api/local-git/${folder.id}.git`
+    const url = gitPublic() ? `${gitPublic()}${p}` : null
+    out.push({ folderId: String(folder.id), label: f.label || folder.name, slug: folder.slug, path: p, url, gitUrl: url || p, readOnly: true,
+      token: mintToken({ tenant: T(), folderId: folder.id, push: '', ...deviceScope(job, link) }) })
+  }
+  return out
+}
+
+async function promptFor({ job, act, instName, person, ctx, out, skills = [], templates = [] }) {
   let tpl = ''
   try { tpl = await (await import('../ontology/discovery.js')).prompt('local-step') } catch { /* the bundled skill has it */ }
   const fill = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
@@ -182,9 +227,15 @@ async function promptFor({ job, act, instName, person, ctx, out, skills = [] }) 
     ? L(`[스킬] 이 일에 쓰는 회사 스킬이 작업 폴더에 있어요: ${skills.map((k) => `「${k.name}」`).join(' · ')}. 해당하는 일이면 그 스킬(SKILL.md)의 방법대로 하세요.`,
       `[Skills] The company skills for this work are in the work folder: ${skills.map((k) => `"${k.name}"`).join(' · ')}. Where one applies, do it its way (its SKILL.md).`)
     : ''
+  // 완료 기준(lib/ontology/taskdef.js): the result is judged against them when it comes back (ontology/run.js finishStep)
+  const done = act.done?.length ? `\n${L('[완료 기준] 결과가 다음을 모두 채워야 이 단계가 끝나요(못 채우면 담당자에게 초안으로 넘어가요)', '[Definition of done] The result must meet all of these for the step to be done (otherwise it goes to the assignee as a draft)')}:\n${act.done.map((c) => `- ${c}`).join('\n')}\n` : ''
+  const templateText = templates.length
+    ? L(`[템플릿 폴더] 이 일의 템플릿이 작업 폴더의 .pgl-templates/ 아래에 읽기 전용으로 있어요: ${templates.map((t) => `「${t.label}」(.pgl-templates/${templateDir(t.label)}/)`).join(' · ')}. 그 형식과 내용을 참고해 결과를 만들고, 템플릿 자체는 고치지 마세요.`,
+      `[Template folders] This work's templates are in the work folder under .pgl-templates/, read only: ${templates.map((t) => `"${t.label}" (.pgl-templates/${templateDir(t.label)}/)`).join(' · ')}. Follow their form and content; never change the templates themselves.`)
+    : ''
   const text = fill(tpl || '「{step}」 단계\n{definition}\n{work}\n결과는 {out}/ 에 두세요.', {
     inst: instName, step: job.activity_name, person: person.name || L('담당자', 'the assignee'), agent: A.LABEL[job.agent] || job.agent, ro: ro(A.LABEL[job.agent] || job.agent),
-    definition, checkpoints: `${checkpoints}${io}`, work: ctx?.note?.trim() || L('(아직 앞 단계 결과가 없어요)', '(no earlier results yet)'), out, mode, skills: skillText,
+    definition, checkpoints: `${checkpoints}${io}${done}`, work: ctx?.note?.trim() || L('(아직 앞 단계 결과가 없어요)', '(no earlier results yet)'), out, mode, skills: skillText, templates: templateText,
   })
   return `${text.trim()}${langInstruction()}`
 }
@@ -242,9 +293,19 @@ export async function delegate(job) {
   if (!row || ['DONE', 'CANCELLED', 'SUBMITTED'].includes(String(row.status))) return
   await q(`update todolist set agent_config = (coalesce(agent_config, '{}'::jsonb) - 'local') || $2 where id=$1`,
     [row.id, { local_delegated: { agent: job.agent, why: job.why, at: new Date().toISOString() } }])
-  if (job.server_agent === 'onto') return runOnServer.fn({ ...row, agent_config: { ...(row.agent_config || {}) } }, job.gate || {}, String(job.user_id))
-  // deepagents · cli-agent: their own worker takes the item (a cli-agent step gets the work folder on the line — mailWork.stepFolders)
-  await q(`update todolist set agent_orch=$2, draft_status=null, consumer=null where id=$1`, [row.id, job.server_agent])
+  return toServerAgent(row, job.server_agent, job.gate || {}, String(job.user_id))
+}
+// the server agent takes the step: the business agent here, deepagents · cli-agent by their own worker (a cli-agent step gets the work
+// folder on the line — mailWork.stepFolders)
+async function toServerAgent(row, serverAgent, gate, owner) {
+  if (serverAgent === 'onto' || !A.SERVER.includes(serverAgent)) return runOnServer.fn({ ...row, agent_config: { ...(row.agent_config || {}) } }, gate, owner)
+  await q(`update todolist set agent_orch=$2, draft_status=null, consumer=null where id=$1`, [row.id, serverAgent])
+}
+// a lane whose first runnable agent is a server agent: straight to it, no local job
+async function handTo(row, serverAgent, gate, owner, why) {
+  await q(`update todolist set agent_config = (coalesce(agent_config, '{}'::jsonb) - 'local') || $2 where id=$1`,
+    [row.id, { local_delegated: { agent: null, why, to: serverAgent, at: new Date().toISOString() } }])
+  return toServerAgent(row, serverAgent, gate, owner)
 }
 
 async function failRow(row, raw, friendly) {

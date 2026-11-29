@@ -120,8 +120,10 @@ async function offer(job, link) {
   }
   // (the skill folders it is given: a skill edit it sends back is taken only for these — knowhow.js)
   const sent = (payload.skills || []).filter((k) => k?.folder?.id).map((k) => ({ name: String(k.name || ''), folderId: String(k.folder.id) }))
+  // (the template folders it is given — its token reads only these, never writes: devices.js gitAccess; lib/ontology/lanes.js)
+  const templates = (payload.templates || []).filter((t) => t?.folderId).map((t) => ({ folderId: String(t.folderId), label: String(t.label || '') }))
   const j = await set(claimed, { folder_id: payload.git?.folder?.id || null, line: payload.git?.line || null, run_branch: payload.git?.branch || null, prompt: payload.prompt || null,
-    sent_skills: sent })
+    sent_skills: sent, ...(templates.length ? { sent_templates: templates } : {}) })
   // (its card first, its message ids kept on the job: a desktop may accept the moment the job reaches it, and that answer then finds the
   // card — sent first, the accept could come back before the card was kept and make a second one, 2026-11-26)
   await hk(j).note(j, 'offered').catch((e) => console.warn('[local-agents] offered', e.message))

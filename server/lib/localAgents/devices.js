@@ -54,10 +54,20 @@ export async function gitAccess(claims, { push = false } = {}) {
   if (!/^[0-9a-f-]{36}$/i.test(String(claims?.device || '')) || !/^[0-9a-f-]{36}$/i.test(String(claims?.job || ''))) return 'not a desktop job token'
   const [d] = await q('select revoked_at from pro_local_devices where id=$1 and tenant_id=$2', [claims.device, claims.tenant])
   if (!d || d.revoked_at) return 'this desktop is not linked any more'
-  const [j] = await q('select state, device_id, folder_id, sent_skills from pro_local_jobs where id=$1 and tenant_id=$2', [claims.job, claims.tenant])
+  const [j] = await q('select * from pro_local_jobs where id=$1 and tenant_id=$2', [claims.job, claims.tenant])
   if (!j || String(j.device_id || '') !== claims.device) return 'this job is not this desktop\'s'
   // (the job's work folder, or a skill folder it was given — read only)
   const skill = (j.sent_skills || []).some((k) => String(k.folderId) === claims.folder)
+  // (a template folder of the step's lane — lib/ontology/lanes.js: read only, and only while its person may read that folder)
+  const template = String(j.folder_id || '') !== claims.folder && !skill && (j.sent_templates || []).some((k) => String(k.folderId) === claims.folder)
+  if (template) {
+    if (push) return 'a template folder is read only'
+    if (!['offered', 'running', 'done', 'failed'].includes(j.state)) return 'this job is over'
+    const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [claims.folder, claims.tenant])
+    if (!f || f.kind !== 'managed') return 'this folder is not served over git'
+    const { roleOf } = await import('../folders/service.js')
+    return (await roleOf(f, { id: String(j.user_id) })) ? null : 'this folder is not shared with you'
+  }
   if (String(j.folder_id || '') !== claims.folder && !skill) return 'this job does not use that folder'
   if (push && !(['offered', 'running'].includes(j.state) && !skill)) return 'this job is not running on this desktop'
   if (!['offered', 'running', 'done', 'failed'].includes(j.state)) return 'this job is over'
@@ -173,7 +183,9 @@ export function capsOf(raw = {}) {
     leaveOffSettings: raw?.leaveOffSettings === true,
     // (liteTools: a chat run's CLI gets the Process GPT tools — 「스킬을 등록할까요?」 · 「폴더를 올릴까요?」, desktop 0.2.8, pcTools.js ·
     // liteFolders: it can upload the folder such a card names — its champion folders' engine is on)
-    liteTools: raw?.liteTools === true, liteFolders: raw?.liteFolders === true }
+    liteTools: raw?.liteTools === true, liteFolders: raw?.liteFolders === true,
+    // (templates: it places a step's template folders read only in the run — .pgl-templates/, desktop 0.2.9, lib/ontology/lanes.js)
+    templates: raw?.templates === true }
 }
 // browser: 「브라우저 작업은 내 PC에서」 — this PC's own setting (desktop 0.2.3): 'own' (the person's own tasks, the default) · 'all' (also tasks
 // nobody watches) · 'off' (lib/browserRemote.js routeOf)
