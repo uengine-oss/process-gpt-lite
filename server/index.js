@@ -546,7 +546,7 @@ app.use('/api', ontologyLaneRoutes(auth))
 try {
   const { ontologyFormalRoutes } = await import('./routes/ontologyFormal.js')
   app.use('/api', ontologyFormalRoutes(auth))
-} catch (e) { if (!(e.code === 'ERR_MODULE_NOT_FOUND' && String(e.message).includes('ontologyFormal.js'))) throw e }
+} catch (e) { if (!(e.code === 'ERR_MODULE_NOT_FOUND' && /Cannot find module '[^']*\/routes\/ontologyFormal\.js'/.test(String(e.message)))) throw e }
 // the ontology's agent steps (orchestration pgpt-pro-onto) and habit questions run here even with PRO_BACKGROUND=0:
 // no other server polls that orchestration, so nothing races for them (PRO_ONTOLOGY_WORKER=0 turns it off)
 import('./lib/ontology/run.js').then((m) => m.startOntologyWorker()).catch((e) => console.warn('[onto-worker]', e.message))
