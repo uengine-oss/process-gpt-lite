@@ -867,7 +867,8 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // and it never opens the network of the PC it runs on. noVault: it does not use the person's saved logins (a run nobody watches)
 // sites: the sites the person's words name (lib/agentBrowser.js namedSites) — where a task the agent started may make or change things
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, noChat = false, joined = () => {} }) {
+// readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, noChat = false, readOnlyWhy = '', joined = () => {} }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -903,7 +904,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (skill: the browser skill it runs — the router reads the card as one line with it, lib/turnPlan.js taskLine; a resumed task keeps its
   // own card: it says it runs again)
   const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
-    ...(byAgent ? { byAgent: true, sites, ...(unattended ? { readOnly: true } : {}) } : {}) }
+    ...(byAgent ? { byAgent: true, sites, ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', content)
   if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null })
   s.planning.set(card.id, false)

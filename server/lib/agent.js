@@ -605,6 +605,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       ...(clientId ? { clientId: String(clientId) } : {}),
       // (words the server composed, not typed by the person — the plan's updates read them as context only: lib/projectNote.js)
       ...(composed ? { composed: true } : {}),
+      // (the person typed words of their own — not files or references alone, not words a habit or Lite put in: a browser task the agent's run
+      // asks for when no turn of this server knows of it any more is theirs only on such a message — lib/agentBrowser.js pendingRequest)
+      ...(typed && !composed && !habitId && !handback ? { typed: true } : {}),
       // (the screen says Lite sent it, not the person — components/Message.vue)
       ...(handback?.taskId ? { handback: { taskId: String(handback.taskId), title: String(handback.title || '').slice(0, 120) } } : {}) })
   const store = turnCtx.getStore()

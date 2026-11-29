@@ -117,6 +117,8 @@ const { mountConnectors } = await import('../mcp/connectors.js')
 const { mainThread } = await import('../lib/store.js')
 const { agentBrowserRoutes } = await import('../routes/agentBrowser.js')
 const { tenantStore } = await import('../lib/tenantStore.js')
+const AB = await import('../lib/agentBrowser.js')
+const PT = await import('../lib/projectTopics.js')
 
 const up = await q('select 1').then(() => true, () => false)
 
@@ -126,8 +128,18 @@ const streams = []
 let wake = []
 const enc = new TextEncoder()
 const json = (v) => new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } })
+// the context router (AB-I-23 only — config.contextRouterUrl is set there): a project's message goes to this sub-topic, as the router's
+// logprob reading picked it in production
+let routeTo = null
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url)
+  if (config.contextRouterUrl && u.startsWith(config.contextRouterUrl)) {
+    if (u.endsWith('/route') && routeTo) {
+      return json({ conversation_id: routeTo.conv, action: 'continue', context: { conversation_id: routeTo.conv, title: routeTo.title, kind: 'conversation' },
+        decision: { confidence: 0.97, strategy: 'logprob', notes: [] } })
+    }
+    return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } })
+  }
   if (u.startsWith(config.deepagentsUrl)) {
     const body = opts.body ? JSON.parse(opts.body) : {}
     if (u.endsWith('/chat/stream')) {
@@ -228,7 +240,7 @@ after(async () => {
       fs.rmSync(path.join(browser.PROFILES, u.id), { recursive: true, force: true })
       await q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [u.id])
       await q('delete from pro_threads where user_id=$1', [u.id])
-      await q('delete from context_threads where user_id=$1', [u.id]).catch(() => {})
+      await q('delete from context_threads where user_id=$1 or user_id like $2', [u.id, PT.scopePattern(u.id)]).catch(() => {})
     }
     if (rooms.length) await q('delete from chat_rooms where id = any($1)', [rooms])
   }
@@ -988,5 +1000,78 @@ test('AB-I-18 다른 사람의 Process GPT 방은 「다시 시도하지 마세�
     const card = (await tasksOf(A.id)).at(-1)
     assert.equal((await tasksOf(A.id)).length, n0 + 1, '그 사람의 방에 카드')
     assert.deepEqual({ id: card.id, thread: card.thread_id, readOnly: card.content.readOnly }, { id: x.out.task_id, thread: mainA, readOnly: true })
+  }
+})
+
+// ---- a project room with sub-topics, and a server that started again (2026-11-29 production, ~14:10 KST: in a project room whose messages
+// the context router files into sub-topics, 「이 방에 있는 … .pdf 파일을 NotebookLM 에서 새 노트북을 만들어 소스로 올려 줘. … 로그인이 필요하면
+// 나에게 로그인을 요청해 줘」 went to the sub-topic the router picked (logprob 0.97), and the agent's browser task ran read only — 「이번에는
+// '지켜보는 사람이 없는 작업'으로 처리돼 읽기만 할 수 있었어요」. Lite was restarted three times meanwhile (images at 14:17 · 14:18 · 14:22, one
+// pod, strategy Recreate); the agent service goes on with a run after Lite's stream is gone) ----
+//   AB-I-23 the person's request, routed into a sub-topic: a browser task the agent starts while its turn is live is the person's; after Lite
+//           starts again (the turn is in no process's memory) a task of the same run is still the person's — their words from their message in
+//           that sub-topic; once that request is answered, or after a message Lite composed there, a task only reads, and why it reads only is
+//           on its card, on its address (owner only) and in the tool's result
+test('AB-I-23 프로젝트 방의 주제로 간 요청: Lite 가 다시 시작돼 턴이 메모리에 없어도 그 사람의 작업 — 답한 뒤 · 서버가 지은 메시지 뒤에는 읽기만, 까닭은 카드 · 작업 주소 · 도구 결과에', { skip: !up, timeout: 240000 }, async () => {
+  const TOPIC = `topic-ab-${crypto.randomBytes(4).toString('hex')}`
+  const TITLE = 'https://digitalbourgeois.tistory.com/m/4765?fb'
+  const jwt = aSession.access_token
+  const [room] = await q(`insert into pro_threads(user_id, kind, title, conversation_id) values ($1,'project','시험 프로젝트',$2) returning id`, [A.id, `${TOPIC}-own`])
+  // (the sub-topic the router made for an earlier request of this room)
+  await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at) values ($1,$2,$3,$4,'','','conversation',1,now())`,
+    [config.tenantId, PT.scopeKey(A.id, room.id), TOPIC, TITLE])
+  const router0 = config.contextRouterUrl
+  config.contextRouterUrl = 'http://ctx-router.test'
+  routeTo = { conv: TOPIC, title: TITLE }
+  try {
+    const n0 = streams.length
+    const ASKED = '이 방에 있는 보고서.pdf 파일을 스튜디오 사이트에서 새 보고서로 만들어 받아 줘. 다른 것은 넣지 말고, 받은 것까지 확인해 줘. 로그인이 필요하면 나에게 로그인을 요청해 줘.'
+    const p = runTurn({ user: { id: A.id, email: A_MAIL, name: '시험 에이' }, session: aSession, threadId: room.id, text: ASKED })
+    const h = await nth(n0 + 1)
+    assert.equal(h.body.conversation_id, TOPIC, '라우터가 고른 주제의 대화로')
+    const said = (await msgs(room.id)).find((m) => m.role === 'user')
+    assert.equal(said.content.conv, TOPIC, '사람의 메시지는 곧바로 그 주제')
+    assert.equal(said.content.typed, true, '사람이 직접 쓴 말이라는 표시')
+    await until(() => turns.agentTurnsOf(A.id).find((t) => t.conv === TOPIC))
+    // the agent's first task, while its turn is live: the person's own
+    const G1 = '스튜디오 첫 화면을 연다'
+    scripts[G1] = () => ['finish', { summary: '열었어요.' }]
+    const r1 = await outcome(mcp(jwt, TOPIC, 'browser_task', { goal: G1, start_url: site.url }), jwt, TOPIC)
+    assert.equal(r1.error, false, r1.text)
+    const c1 = (await tasksOf(A.id)).at(-1)
+    assert.deepEqual({ thread: c1.thread_id, goal: c1.content.goal, readOnly: c1.content.readOnly ?? null, note: r1.out.note ?? null }, { thread: room.id, goal: G1, readOnly: null, note: null })
+    // Lite starts again (an image update — one pod, Recreate): what it kept in memory is gone; the agent's run goes on in its own service
+    turns._live.clear()
+    AB._tasks.clear()
+    assert.equal(turns.agentTurnsOf(A.id).length, 0, '이 서버에는 진행 중인 턴이 없다')
+    const G2 = '스튜디오에서 새 보고서를 만든다'
+    const g2 = toldOf(G2)
+    g2.script([(b) => ['click', { i: el(b, '생성').i }], () => ['finish', { summary: '생성을 눌렀어요.' }]])
+    const r2 = await outcome(mcp(jwt, TOPIC, 'browser_task', { goal: G2, start_url: site.url }), jwt, TOPIC)
+    assert.equal(r2.error, false, r2.text)
+    const c2 = (await tasksOf(A.id)).at(-1)
+    assert.deepEqual({ thread: c2.thread_id, goal: c2.content.goal, readOnly: c2.content.readOnly ?? null, why: c2.content.readOnlyWhy ?? null, note: r2.out.note ?? null, roWhy: r2.out.read_only_why ?? null },
+      { thread: room.id, goal: G2, readOnly: null, why: null, note: null, roWhy: null }, `그 사람의 작업 — ${r2.text.slice(0, 600)}`)
+    assert.doesNotMatch(g2.told[0] || '', /nobody is watching/, '「생성」을 눌렀다')
+    // the request is answered: a call in that sub-topic now is nobody's — it reads only, and says why
+    answer(h, '스튜디오에서 새 보고서를 만들었어요.')
+    await p
+    const G3 = '스튜디오 첫 화면의 제목을 읽는다'
+    scripts[G3] = () => ['finish', { summary: '제목은 스튜디오예요.' }]
+    const r3 = await outcome(mcp(jwt, TOPIC, 'browser_task', { goal: G3, start_url: site.url }), jwt, TOPIC)
+    assert.match(r3.out.note || '', /Nobody is watching/)
+    assert.match(r3.out.read_only_why || '', /^no live turn — its request was answered/, r3.text.slice(0, 600))
+    const c3 = (await tasksOf(A.id)).at(-1)
+    assert.deepEqual({ readOnly: c3.content.readOnly, why: c3.content.readOnlyWhy }, { readOnly: true, why: r3.out.read_only_why })
+    const v = await (await api(jwt, `/agent-browser/tasks/${c3.id}`)).json()
+    assert.deepEqual({ readOnly: v.readOnly, why: v.readOnlyWhy }, { readOnly: true, why: r3.out.read_only_why })
+    assert.equal((await api(bSession.access_token, `/agent-browser/tasks/${c3.id}`)).status, 404, '남에게는 없다')
+    // a message Lite composed in that sub-topic (a teammate's words picked up, a handback) is the newest: not the person there
+    await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'user','text',$2)`, [room.id, JSON.stringify({ text: '동료가 보낸 내용으로 이어서 해 줘', composed: true, conv: TOPIC })])
+    const r4 = await outcome(mcp(jwt, TOPIC, 'browser_task', { goal: G3, start_url: site.url }), jwt, TOPIC)
+    assert.match(r4.out.read_only_why || '', /^no live turn — the newest request there was composed by Lite/, r4.text.slice(0, 600))
+  } finally {
+    config.contextRouterUrl = router0
+    routeTo = null
   }
 })

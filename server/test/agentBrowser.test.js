@@ -994,7 +994,16 @@ test('사람의 말이 가리키는 사이트: 모델이 한 번 읽어 정확�
   assert.equal(BR.onNamedSite('notebooklm.google.com', sites), true)
   assert.equal(BR.onNamedSite('mail.google.com', sites), false)
   assert.deepEqual(await AB.namedSites('', { ask }), [])
-  assert.deepEqual(await AB.namedSites('x', { ask: async () => { throw new Error('down') } }), [])
+  // a reading that does not come is asked for once more; none at all is told (unread), apart from words that name no site
+  let n = 0, told = null
+  assert.deepEqual(await AB.namedSites('스튜디오에서 만들어 줘', { ask: async () => { if (n++ === 0) throw new Error('timeout'); return { sites: ['studio.example'], skills: [] } }, skills: [] }), ['studio.example'])
+  assert.equal(n, 2, '한 번 더 읽었다')
+  n = 0
+  assert.deepEqual(await AB.namedSites('x', { ask: async () => { n++; throw new Error('down') }, unread: (why) => { told = why } }), [])
+  assert.deepEqual({ n, told }, { n: 2, told: 'down' })
+  told = null
+  assert.deepEqual(await AB.namedSites('x', { ask: async () => ({ sites: [], skills: [] }), unread: (why) => { told = why } }), [])
+  assert.equal(told, null, '사이트가 없다는 답은 읽은 것')
   // full host names only: two labels or more, not a shared ending by itself
   assert.deepEqual(AB.cleanSites(['com', 'co.kr']), [])
   assert.deepEqual(AB.cleanSites(['go.kr', 'github.io', 'vercel.app', 'localhost', 'kr']), [])
@@ -1040,7 +1049,86 @@ test('사람의 말에 사이트가 없으면: 작업 전체가 임시 브라우
   assert.match(runs[0].goal, /\(읽기만 하세요/)
   await new Promise((ok) => setTimeout(ok, 10))
   assert.match(AB.resultShape(rec).note, /name no site to work on/)
+  // why it reads only: on the task (its card — browser.js), its address and the tool's result
+  assert.deepEqual({ why: rec.readOnlyWhy, card: runs[0].readOnlyWhy, result: AB.resultShape(rec).read_only_why, view: AB.taskView(rec).readOnlyWhy },
+    { why: "the person's words name no site", card: "the person's words name no site", result: "the person's words name no site", view: "the person's words name no site" })
+  // …and a reading that never came says so (not 「no site」)
+  const r2 = await AB.startTask({ user: { id: A }, conv: `conv-nosite-${A}`, goal: '알아보기' }, { run, sitesOf: async (said, o) => { o.unread('timeout'); return [] } })
+  assert.equal(r2.readOnlyWhy, "no reading of the person's words came (timeout)")
+  assert.equal(AB.liveShape(r2, { state: 'running' }).read_only_why, r2.readOnlyWhy)
   TP.end(t); t.finish()
+})
+
+// ---------- 턴 기록이 없는 대화 ----------
+// 2026-11-29 production: Lite runs as one pod replaced on every image update (Recreate — 14:17 · 14:18 · 14:22 KST), and the agent
+// service goes on with a run after Lite's stream is gone; a browser task that run asked for afterwards found no turn here and only read
+test('턴 기록이 없는 대화(Lite 가 다시 시작됨): 그 대화로 간 사람의 마지막 메시지가 그 사람의 말이면 그 사람의 작업 — 서버가 지은 말 · 습관 · 파일만 · 오래된 것 · 답한 것 · 진행 중인 다른 턴은 읽기만, 까닭과 함께', { skip: !up }, async () => {
+  const conv = `conv-orphan-${A}`
+  const room = await thread(A, 'project', `${conv}-own`)
+  const say = async (content, { role = 'user', kind = 'text', ago = 0, c = conv } = {}) => (await q(`insert into pro_messages(thread_id, role, kind, content, created_at)
+    values ($1,$2,$3,$4, now() - ($5::int * interval '1 minute')) returning id`, [room, role, kind, JSON.stringify({ conv: c, ...content }), ago]))[0].id
+  // (the sub-topic's row under the project's key: resolveCaller finds the room by it)
+  await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at) values ($1,$2,$3,'주제','','','conversation',1,now())`, [config.tenantId, `${A}/project/${room}`, conv])
+  const runs = []
+  const run = (args) => { const id = crypto.randomUUID(); runs.push(args); args.onCard(id); return Promise.resolve({ state: 'done', summary: '', notes: [], taskId: id }) }
+  const user = { id: A, email: 'a@example.test', name: '시험' }
+  assert.deepEqual(await AB.pendingRequest(room, conv), { why: 'no request of the person in that conversation' })
+  const SAID = '이 방에 있는 보고서.pdf 파일을 스튜디오에서 새 보고서로 만들어 줘. 로그인이 필요하면 나에게 로그인을 요청해 줘.'
+  const id = await say({ text: SAID, typed: true })
+  assert.deepEqual(await AB.pendingRequest(room, conv), { request: { msgId: id, said: SAID } })
+  assert.equal(turns.agentTurnsOf(A).filter((t) => t.conv === conv).length, 0, '이 서버에는 그 대화의 턴이 없다')
+  const rec = await AB.startTask({ user, conv, goal: '스튜디오에서 새 보고서를 만든다' }, { run, sitesOf: async (said) => { assert.equal(said, SAID, '사람의 말을 읽는다'); return ['studio.example'] } })
+  const a = runs.at(-1)
+  assert.deepEqual({ attended: rec.attended, from: rec.from, how: rec.how, msgId: rec.msgId, turn: rec.turn, why: rec.readOnlyWhy },
+    { attended: true, from: 'request', how: 'thread', msgId: id, turn: null, why: '' })
+  assert.deepEqual({ own: a.own, unattended: a.unattended, noVault: a.noVault, threadId: a.threadId, said: a.said, readOnlyWhy: a.readOnlyWhy },
+    { own: true, unattended: false, noVault: undefined, threadId: room, said: [SAID], readOnlyWhy: undefined }, '그 사람의 브라우저 · 그 사람의 말')
+  assert.doesNotMatch(a.goal, /읽기만/)
+  // (no live turn: nothing to hand the result back to — the run that asked reads it with browser_task_wait)
+  await rec.run
+  await new Promise((ok) => setTimeout(ok, 10))
+  assert.equal(rec.handedBack, false)
+  AB._tasks.delete(rec.id)
+  // the newest message there decides — never an older typed one behind it
+  const readOnly = async (re) => {
+    const r = await AB.startTask({ user, conv, goal: '읽기' }, { run, sitesOf: async () => ['studio.example'] })
+    assert.equal(r.attended, false)
+    assert.equal(runs.at(-1).unattended, true)
+    assert.match(r.readOnlyWhy, re)
+    assert.equal(runs.at(-1).readOnlyWhy, r.readOnlyWhy, '카드에도')
+    AB._tasks.delete(r.id)
+    return r
+  }
+  await say({ text: '동료가 보낸 내용으로 이어서 해 줘', composed: true })
+  await readOnly(/^no live turn — the newest request there was composed by Lite$/)
+  await say({ text: '브라우저 작업이 끝났어요.', composed: true, handback: { taskId: 'x' } })
+  await readOnly(/composed by Lite/)
+  await say({ text: '매일 아침 보고서 받아 줘', fromHabit: true })
+  await readOnly(/^no live turn — the newest request there was a routine$/)
+  // a message of files only, written before the typed mark (its text is the words Lite put in) — and with the mark absent but no files: taken
+  await say({ text: '첨부한 파일을 확인해 줘', files: [{ name: 'a.pdf', url: 'https://x.example/a.pdf' }] })
+  await readOnly(/^no live turn — the newest request there has no words of the person$/)
+  const old = await say({ text: '스튜디오에서 보고서를 만들어 줘' })
+  assert.deepEqual(await AB.pendingRequest(room, conv), { request: { msgId: old, said: '스튜디오에서 보고서를 만들어 줘' } })
+  // answered in that conversation since: nobody's
+  await say({ text: '만들었어요.' }, { role: 'agent' })
+  const answered = await readOnly(/^no live turn — its request was answered$/)
+  assert.equal(AB.resultShape(answered).read_only_why, answered.readOnlyWhy)
+  // too long ago (PENDING_MS, 30 minutes)
+  const conv2 = `${conv}-old`
+  await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at) values ($1,$2,$3,'주제','','','conversation',1,now())`, [config.tenantId, `${A}/project/${room}`, conv2])
+  await say({ text: '스튜디오에서 보고서를 만들어 줘', typed: true }, { ago: 45, c: conv2 })
+  assert.deepEqual(await AB.pendingRequest(room, conv2), { why: 'its request is older than 30 minutes' })
+  // a live turn on the conversation still decides: one Lite composed reads only, whatever the records say
+  const conv3 = `${conv}-live`
+  await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at) values ($1,$2,$3,'주제','','','conversation',1,now())`, [config.tenantId, `${A}/project/${room}`, conv3])
+  await say({ text: '스튜디오에서 보고서를 만들어 줘', typed: true }, { c: conv3 })
+  const c = liveTurn(A, room, conv3, { composed: true })
+  const r3 = await AB.startTask({ user, conv: conv3, goal: '읽기' }, { run, sitesOf: async () => ['studio.example'] })
+  assert.deepEqual({ attended: r3.attended, how: r3.how, why: r3.readOnlyWhy }, { attended: false, how: 'turn', why: 'composed' })
+  c.finish()
+  AB._tasks.delete(r3.id)
+  await q('delete from context_threads where user_id=$1', [`${A}/project/${room}`])
 })
 
 test('작업 카드가 서는 사이에 멈춘 턴: 그 작업은 바로 멈춘다 · 시작 전에 멈췄으면 시작하지 않는다', { skip: !up }, async () => {

@@ -12,12 +12,15 @@
 //     refused (the agent is told not to try again); without a conversation, or with one known nowhere as anyone's, the conversation the
 //     agent is answering in as before (this person's newest working thread, else their main chat)
 //   - the person is there only on a live turn that answers their own typed message (not a routine, a scheduled run, a turn the server
-//     composed, or a message of files only), whether or not its plan card is up: the task's card and questions are in their chat, their
+//     composed, or a message of files only), whether or not its plan card is up — or, with no turn of this server's on that conversation
+//     (Lite started again while the agent's run went on), on their own typed request there that nothing has answered yet (pendingRequest):
+//     the task's card and questions are in their chat, their
 //     words from that turn are what it may do (the purchase gate and the effect gate of lib/browser.js read those words — never the goal the
 //     agent wrote, never words the agent passed on), and only shopping or paying, sending or sharing with other people, deleting or
 //     other changes that cannot be undone, and typing on a site their words do not name wait for their approval on a card — unless their
 //     words name that action on that site, or the company set that class to 자동 (paying itself asks either way — lib/browserApprovals.js).
-//     Anything else only reads public pages, with no saved login
+//     Anything else only reads public pages, with no saved login — and why it only reads is kept on the task (readOnlyWhy: its card, its
+//     address, the tool's result)
 //   - a task the agent started never opens the network of the PC it runs on, and stops with the agent's turn (멈추기)
 //   - the task followed by its card id: a call returns within the agent's MCP read timeout with the result, or with how it stands
 //     (running · waiting for the person · in line) and its last few steps; browser_task_wait follows it further, browser_task_say passes
@@ -50,34 +53,43 @@ const hostOf = (u) => { try { return new URL(u).host } catch { return '' } }
 // ---------- whose chat ----------
 
 // The thread (and the live agent turn, when there is one) the agent's call belongs to. conv: the agent's conversation, or null.
-// → {threadId, turn, how} — how: turn (a live agent turn of theirs on it) · run (a scheduled agent run of theirs) · thread (a thread of
-// theirs in it, no turn under way here) · classic (a Process GPT chat room of this company the person is in: no Lite thread, threadId
-// null) · working · main (no conversation, or one known nowhere as anyone's: today's guess) — or {refused: true} for a conversation that
-// is someone else's. live(userId, conv): the live agent turns and runs of this person on it (lib/mailOut.js callingTurn — tests give
-// their own); email: the person's sign-in address (Process GPT lists a room's people by id or by address); room: classicRoom (tests).
+// → {threadId, turn, how, request?, why?} — how: turn (a live agent turn of theirs on it) · run (a scheduled agent run of theirs) · thread
+// (a thread of theirs in it, no turn under way here) · classic (a Process GPT chat room of this company the person is in: no Lite thread,
+// threadId null) · working · main (no conversation, or one known nowhere as anyone's: today's guess) — or {refused: true} for a
+// conversation that is someone else's. request: with no live turn here, the person's own request that conversation is still answering,
+// from the chat's records (pendingRequest — {msgId, said}); why: with neither, why nobody is taken to be there (startTask readOnlyWhy).
+// live(userId, conv): the live agent turns and runs of this person on it (lib/mailOut.js callingTurn — tests give their own); email: the
+// person's sign-in address (Process GPT lists a room's people by id or by address); room: classicRoom (tests).
 // Throws a retryable error (status 503) when the chat room could not be read.
 export async function resolveCaller(userId, conv, { live = callingTurn, email = '', room = classicRoom } = {}) {
   const uid = String(userId)
   if (conv) {
-    let hit = null
+    let hit = null, two = false
     // (two runs of this person on one conversation cannot be told apart: neither is taken as the caller — the thread is found below)
-    try { hit = live(uid, conv) } catch { hit = null }
+    try { hit = live(uid, conv) } catch { hit = null; two = true }
     if (hit?.agent) return { threadId: hit.threadId, turn: hit, how: 'turn' }
-    if (hit) return { threadId: hit.threadId, turn: null, how: 'run' }
+    if (hit) return { threadId: hit.threadId, turn: null, how: 'run', why: 'a scheduled run' }
+    // a thread of theirs it stands in: no turn of this server's answers there now — the person's request it may still be answering (Lite
+    // started again while the agent's run went on in its own service), from the records; never one of two runs it cannot tell apart
+    const inThread = async (threadId) => {
+      if (two) return { threadId, turn: null, how: 'thread', why: 'two live runs on that conversation' }
+      const p = await pendingRequest(threadId, conv).catch((e) => ({ why: `its request could not be read (${String(e.message || e).slice(0, 60)})` }))
+      return { threadId, turn: null, how: 'thread', ...(p.request ? { request: p.request } : { why: `no live turn — ${p.why}` }) }
+    }
     const [own] = await q(`select id from pro_threads where user_id::text=$1 and conversation_id=$2 order by updated_at desc limit 1`, [uid, conv])
-    if (own) return { threadId: own.id, turn: null, how: 'thread' }
+    if (own) return inThread(own.id)
     // a project's sub-topic (lib/projectTopics.js — its row is kept under the project's key) or a message of theirs filed to it
     const [topic] = await q(`select user_id from context_threads where user_id like $1 and conversation_id=$2 limit 1`, [scopePattern(uid), conv])
     const fromKey = topic ? String(topic.user_id).slice(scopePattern(uid).length - 1) : ''
     if (fromKey) {
       const [t] = await q(`select id from pro_threads where user_id::text=$1 and id::text=$2`, [uid, fromKey])
-      if (t) return { threadId: t.id, turn: null, how: 'thread' }
+      if (t) return inThread(t.id)
     }
     const [tagged] = await q(`select m.thread_id from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id::text=$1
                               and (m.content->>'conv'=$2 or m.content->'context'->>'conversationId'=$2) order by m.created_at desc limit 1`, [uid, conv])
-    if (tagged) return { threadId: tagged.thread_id, turn: null, how: 'thread' }
+    if (tagged) return inThread(tagged.thread_id)
     const [listed] = await q(`select 1 from context_threads where user_id=$1 and conversation_id=$2 limit 1`, [uid, conv])
-    if (listed) return { threadId: (await mainThread(uid)).id, turn: null, how: 'thread' }
+    if (listed) return inThread((await mainThread(uid)).id)
     // someone else's: never their thread, and never this person's as if it were theirs
     const [other] = await q(`select 1 from pro_threads where conversation_id=$2 and user_id::text<>$1
                              union all select 1 from context_threads where conversation_id=$2 and user_id<>$1 and user_id not like $3 limit 1`, [uid, conv, scopePattern(uid)])
@@ -90,7 +102,39 @@ export async function resolveCaller(userId, conv, { live = callingTurn, email = 
     if (r === 'others') return { refused: true }
   }
   const [busy] = await q(`select id from pro_threads where user_id::text=$1 and status='working' order by updated_at desc limit 1`, [uid])
-  return busy ? { threadId: busy.id, turn: null, how: 'working' } : { threadId: (await mainThread(uid)).id, turn: null, how: 'main' }
+  const why = conv ? 'a conversation no thread of theirs stands in' : 'no conversation'
+  return busy ? { threadId: busy.id, turn: null, how: 'working', why } : { threadId: (await mainThread(uid)).id, turn: null, how: 'main', why }
+}
+
+// How long a request of the person's stays one the agent may still be answering when no turn of this server knows of it
+// (PRO_BROWSER_PENDING_MS, 30 minutes — the agent service gives up on a quiet stream after 15)
+export const PENDING_MS = () => Math.max(60_000, Number(process.env.PRO_BROWSER_PENDING_MS) || 30 * 60_000)
+// The person's own request a conversation of theirs is still answering, from the chat's records — for a call no live turn of this server
+// knows of. 2026-11-29 production: Lite runs as one pod that is replaced on every image update (strategy Recreate: 14:17 · 14:18 · 14:22
+// KST that afternoon), and the agent service goes on with a run after Lite's stream is gone (its run outlives the request), so a browser
+// task the run asked for after a restart found no turn here and only read — in a room where the person had just asked for it in words.
+// Only the newest message of the person's in that thread that is tagged with that conversation (a project's sub-topic — lib/
+// projectTopics.js tagMessage — or a message sent inside one), and only when it is their own typed words: not one Lite composed (a
+// teammate's words, a Home card, a handback), not a routine's, not files or references alone (content.typed — lib/agent.js; a message
+// written before that mark counts only without files or references), sent within PENDING_MS, with no answer of the agent's in that
+// conversation since. → {request: {msgId, said}} — said: the message's words, as lib/agent.js delegate keeps them for a live turn — or
+// {why} (a short reason)
+export async function pendingRequest(threadId, conv, { within = PENDING_MS() } = {}) {
+  if (!threadId || !conv) return { why: 'no conversation' }
+  const [m] = await q(`select id, content, created_at, created_at > now() - ($3::float8 * interval '1 millisecond') as recent from pro_messages
+                        where thread_id=$1 and role='user' and kind='text' and (content->>'conv'=$2 or content->'context'->>'conversationId'=$2)
+                        order by created_at desc limit 1`, [threadId, String(conv), within])
+  if (!m) return { why: 'no request of the person in that conversation' }
+  const c = m.content || {}
+  if (c.composed || c.handback) return { why: 'the newest request there was composed by Lite' }
+  if (c.fromHabit) return { why: 'the newest request there was a routine' }
+  const said = String(c.text || '').trim()
+  if (!said || (c.typed !== true && ((Array.isArray(c.files) && c.files.length) || (Array.isArray(c.refs) && c.refs.length)))) return { why: 'the newest request there has no words of the person' }
+  if (!m.recent) return { why: `its request is older than ${Math.round(within / 60_000)} minutes` }
+  const [answered] = await q(`select 1 from pro_messages where thread_id=$1 and role='agent' and kind in ('text','doc') and created_at > $3
+                              and (content->>'conv'=$2 or content->'context'->>'conversationId'=$2) limit 1`, [threadId, String(conv), m.created_at])
+  if (answered) return { why: 'its request was answered' }
+  return { request: { msgId: m.id, said } }
 }
 
 // The conversation as a Process GPT chat room (chat_rooms, shared with Process GPT): → 'mine' (a room of this company with this person
@@ -188,20 +232,30 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       `${AGENT_TASKS()} browser tasks the agent started are already under way. Start this one after one of them is over (browser_task_wait).`)), { status: 429, busy: true })
   }
   const turn = who.turn && attendedBy(who.turn) ? who.turn : null
+  // (no turn of this server's on that conversation — Lite started again while the agent's run went on: the person's own request it is still
+  // answering, from the chat's records — resolveCaller request. Their words from that message are what it may do, as from a live turn's)
+  const request = !turn && !classic && who.request?.said ? who.request : null
+  const person = !!turn || !!request
   const view = turn ? TP.viewOf(turn) : null
-  const said = turn ? String(turn.said).trim() : ''
+  const said = turn ? String(turn.said).trim() : request ? String(request.said).trim() : ''
   // (counted as under way from here — no wait between the check above and this — so two calls at once cannot both pass the limit)
   starting.set(uid, (starting.get(uid) || 0) + 1)
   let counted = true
   const uncount = () => { if (!counted) return; counted = false; const n = (starting.get(uid) || 1) - 1; if (n > 0) starting.set(uid, n); else starting.delete(uid) }
-  const background = turn ? await backgroundOf(user.id, who.threadId, view).catch(() => '') : ''
+  const background = person ? await backgroundOf(user.id, who.threadId, view).catch(() => '') : ''
   // the sites the person's words name: what their words may ask for there counts, and the task's files go up there without a card (none →
-  // the task only reads public pages, in a browser of its own)
-  const sites = turn ? await Promise.resolve(sitesOf(said)).catch(() => []) : []
+  // the task only reads public pages, in a browser of its own). unread: the reading did not come (said in readOnlyWhy)
+  let unread = ''
+  const sites = person ? await Promise.resolve(sitesOf(said, { unread: (why) => { unread = String(why || 'no reading') } })).catch((e) => { unread = String(e?.message || e).slice(0, 80); return [] }) : []
   // (the turn was stopped meanwhile: nothing starts)
   if (turn?.stopped) { uncount(); throw Object.assign(new Error(L('에이전트의 답이 멈춰서 브라우저 작업을 시작하지 않았어요.', "The agent's answer was stopped, so the browser task was not started.")), { status: 409 }) }
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
-  const acting = !!turn && sites.length > 0
+  const acting = person && sites.length > 0
+  // why a task only reads (kept on the task, its card and its address, and given in the tool's result — 2026-11-29 production: a task that
+  // only read left no trace of why but a server log line)
+  const readOnlyWhy = acting ? '' : classic ? 'a Process GPT chat room (no chat in Lite)'
+    : person ? (unread ? `no reading of the person's words came (${unread})` : "the person's words name no site")
+      : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
   // the files the agent names, found in this conversation by name (and among what this turn wrote so far: their cards go up after the
   // answer) — only for a task the person is there for (as pick_file: a run that only reads gets none). Each is the agent's, never one the
   // person attached: it goes to a site as the upload gate says (lib/browser.js uploadAllowed — without a card on the sites their words
@@ -225,17 +279,19 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
     // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one
     : { userId: user.id, threadId: who.threadId, goal: `${goal}${READ_ONLY()}`, startUrl, ...(sk ? { skill: sk.name } : {}), unattended: true, noVault: classic || !unattendedLogins(),
-      ...(classic ? { noChat: true } : {}) }
+      readOnlyWhy, ...(classic ? { noChat: true } : {}) }
   let cardOf
   const card = new Promise((r) => { cardOf = r })
   let running
   try { running = Promise.resolve(run({ ...args, byAgent: true, onCard: (id) => cardOf(id) })) } catch (e) { uncount(); throw e }
   // (tenant: the company the call came in for — the task's own address answers only there)
-  const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: !!turn && !acting, byAgent: true, turn, said, goal,
+  // (from: what told it the person is there — their live turn, or their request in the records when no turn here knows of it)
+  const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: person && !acting, byAgent: true, turn, said, goal,
     skill: sk?.name || '', label: browserLabel(sk), steps: (view?.plan?.steps || []).map((s) => s.text || String(s)), run: running, result: null,
-    delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || null, sites }
-  // (why a task only reads, in the log: the caller found — how — and, for a live turn, what it lacked)
-  console.log(`[agent-browser] start ${rec.attended ? 'attended' : rec.noSite ? 'read only (the words name no site)' : `unattended (read only: ${who.turn ? notAttended(who.turn) : 'no live turn'})`} via ${who.how} sites=${sites.length} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
+    delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites,
+    from: turn ? 'turn' : request ? 'request' : null, readOnlyWhy }
+  // (why a task only reads, in the log too: the caller found — how — and what it lacked)
+  console.log(`[agent-browser] start ${rec.attended ? `attended (${rec.from})` : `read only: ${readOnlyWhy}`} via ${who.how} sites=${sites.length} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
   const settled = running.then((r) => r, (e) => ({ state: 'failed', need: 'other', summary: e.message, reason: e.message, notes: [] }))
   try { rec.id = await Promise.race([card, settled.then((r) => r?.taskId || null)]) } finally {
     if (!rec.id) rec.id = `failed-${Date.now()}`
@@ -285,23 +341,30 @@ export function cleanSites(list) {
   return out.slice(0, 3)
 }
 // the sites the person's own words name: the hosts the reading gave, and the hosts of the browser skills it picked (their metadata —
-// lib/browserSkills.js hostsOf). → host names ([] when none, or no reading came)
-export async function namedSites(said, { skills = browserSkills(), ask = null } = {}) {
+// lib/browserSkills.js hostsOf). → host names ([] when none, or no reading came). A reading that does not come (an error, a timeout, an
+// answer cut off) is asked for once more; unread(why) is told when none came at all (startTask readOnlyWhy — not the same as words
+// that name no site)
+export async function namedSites(said, { skills = browserSkills(), ask = null, unread = null } = {}) {
   if (!String(said || '').trim()) return []
-  try {
-    const { chatJson } = ask ? { chatJson: ask } : await import('./llm.js')
-    const { config } = await import('../config.js')
-    const list = skills.map((k) => `- ${k.name}${k.label ? ` (${k.label})` : ''}: ${(k.hosts || []).join(', ') || k.startUrl || '-'}`).join('\n') || '(none)'
-    // (2,048 tokens: a model that reasons before it answers ran out of 1,024 now and then and gave no reading — lib/judge.js LLM_TOKENS —
-    // and no reading means the task only reads, in an empty browser)
-    const j = await chatJson(SITES_PROMPT + list, `The person's own words: "${String(said).slice(0, 1500)}"`, { model: config.llm.fastModel, temperature: 0, timeoutMs: 8000, maxTokens: 2048, effort: 'low' })
-    const picked = (Array.isArray(j?.skills) ? j.skills : []).map(String)
-    const skillHosts = skills.filter((k) => picked.includes(k.name)).flatMap((k) => k.hosts || [])
-    return [...new Set([...cleanSites(j?.sites), ...cleanSites(skillHosts)])].slice(0, 6)
-  } catch (e) {
-    console.warn('[agent-browser] named sites', String(e.message || e).slice(0, 80))
-    return []
+  const { chatJson } = ask ? { chatJson: ask } : await import('./llm.js')
+  const { config } = await import('../config.js')
+  const list = skills.map((k) => `- ${k.name}${k.label ? ` (${k.label})` : ''}: ${(k.hosts || []).join(', ') || k.startUrl || '-'}`).join('\n') || '(none)'
+  let why = ''
+  for (let n = 0; n < 2; n++) {
+    try {
+      // (2,048 tokens: a model that reasons before it answers ran out of 1,024 now and then and gave no reading — lib/judge.js LLM_TOKENS —
+      // and no reading means the task only reads, in an empty browser)
+      const j = await chatJson(SITES_PROMPT + list, `The person's own words: "${String(said).slice(0, 1500)}"`, { model: config.llm.fastModel, temperature: 0, timeoutMs: 8000, maxTokens: 2048, effort: 'low' })
+      const picked = (Array.isArray(j?.skills) ? j.skills : []).map(String)
+      const skillHosts = skills.filter((k) => picked.includes(k.name)).flatMap((k) => k.hosts || [])
+      return [...new Set([...cleanSites(j?.sites), ...cleanSites(skillHosts)])].slice(0, 6)
+    } catch (e) {
+      why = String(e.message || e).slice(0, 80)
+      console.warn(`[agent-browser] named sites${n ? ' (again)' : ''}`, why)
+    }
   }
+  try { unread?.(why) } catch { /* the caller's own */ }
+  return []
 }
 
 // 멈추기 (lib/agent.js stopTurn): the browser tasks the agent started in that turn stop too, and none of them is handed back
@@ -353,6 +416,8 @@ export const isClassic = (rec) => rec?.how === 'classic'
 const FINAL = new Set(['done', 'failed', 'needs_review', 'cancelled', 'stopped'])
 export const isFinal = (out) => FINAL.has(out?.state) && !!out?.task_id && 'summary' in (out || {})
 
+// why a task the agent started only reads (startTask readOnlyWhy), in what the agent gets: {read_only_why}
+const readOnlyOf = (rec) => (!rec.attended && !rec.fromCard && rec.readOnlyWhy ? { read_only_why: rec.readOnlyWhy } : {})
 // a task under way → {state, task_id, progress, question?, options?, note}
 export function liveShape(rec, live) {
   const state = live?.state || 'running'
@@ -361,7 +426,7 @@ export function liveShape(rec, live) {
   if (state === 'waiting_for_person') Object.assign(out, { question: live.question || '', ...(live.options?.length ? { options: live.options } : {}) })
   out.note = isClassic(rec) ? [state === 'queued' ? GUIDE.queued() : GUIDE.classicRunning(), GUIDE.classic()].join(' ')
     : [GUIDE[state] ? GUIDE[state](live?.locked) : GUIDE.running(), rec.attended || rec.fromCard ? '' : rec.noSite ? GUIDE.noSite() : GUIDE.unattended()].filter(Boolean).join(' ')
-  return out
+  return { ...out, ...readOnlyOf(rec) }
 }
 // the task is over → {state, task_id, summary, notes, url, page_text, files?}
 export function resultShape(rec) {
@@ -371,7 +436,7 @@ export function resultShape(rec) {
     ...(r.state !== 'done' && r.reason && r.reason !== r.summary ? { reason: String(r.reason) } : {}),
     notes: (r.notes || []).slice(-20).map((n) => String(n).slice(0, 400)), url: r.url || '', page_text: String(r.pageText || '').slice(0, 4000),
     ...(files.length ? { files, files_note: isClassic(rec) ? FILES_NOTE_CLASSIC : FILES_NOTE } : {}),
-    ...(rec.attended || rec.fromCard ? {} : { note: isClassic(rec) ? GUIDE.classic() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended() }) }
+    ...(rec.attended || rec.fromCard ? {} : { note: isClassic(rec) ? GUIDE.classic() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended() }), ...readOnlyOf(rec) }
 }
 // the agent has the result (the call that returned it was answered — mcp/connectors/browser.js): no handback for it
 export function markDelivered(rec, out) { if (isFinal(out)) rec.delivered = true }
@@ -474,7 +539,8 @@ export function taskView(rec, { state = taskState } = {}) {
   const did = r ? (r.did || []).map((d) => d?.text || d) : [...(live?.done || []), ...(live?.doing && live.state === 'running' ? [live.doing] : [])]
   const steps = did.filter((x, i, a) => x && a.indexOf(x) === i).slice(-8).map((x) => short(x, 160))
   const out = { id: rec.id, state: r?.state || live?.state || 'running', title: short(live?.title || rec.title || card?.title || goal.split('\n')[0], 120),
-    goal: short(goal, 300), steps, startedAt: new Date(rec.startedAt).toISOString(), endedAt: rec.endedAt ? new Date(rec.endedAt).toISOString() : null, readOnly: !rec.attended }
+    goal: short(goal, 300), steps, startedAt: new Date(rec.startedAt).toISOString(), endedAt: rec.endedAt ? new Date(rec.endedAt).toISOString() : null, readOnly: !rec.attended,
+    ...(!rec.attended && rec.readOnlyWhy ? { readOnlyWhy: rec.readOnlyWhy } : {}) }
   if (live?.state === 'waiting_for_person') Object.assign(out, { question: short(live.question, 600), ...(live.options?.length ? { options: live.options } : {}) })
   if (r) {
     const files = (r.files || []).filter((f) => f?.name).map((f) => ({ name: f.name, ...(f.url ? { url: f.url } : {}) }))
