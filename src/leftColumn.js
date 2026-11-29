@@ -18,8 +18,8 @@ export const LEFT_W = 420
 // the column laid over the chat: this far from the page's left edge
 export const OVER_X = 12
 // the top bar's button for a folded list: its name (aria) and its short label
-export const LEFT_LABEL = { home: 'Home', threads: '대화 목록', projects: '프로젝트 목록', routines: '루틴 목록' }
-export const LEFT_SHORT = { home: 'Home', threads: '대화', projects: '프로젝트', routines: '루틴' }
+export const LEFT_LABEL = { home: 'Home', threads: '대화 목록', projects: '프로젝트 목록', routines: '프로세스 목록' }
+export const LEFT_SHORT = { home: 'Home', threads: '대화', projects: '프로젝트', routines: '프로세스' }
 
 // docW: the document panel's width while it is open beside the page (0: none)
 export const fitsBeside = ({ pageW, docW = 0 }) => !docW || Number(pageW) - Number(docW) - LEFT_W >= CHAT_MIN

@@ -99,7 +99,8 @@ function excludeIn(dir, list) {
 
 class Runner extends EventEmitter {
   // dataDir: the app's data folder (work folders and the outbox live under it) · server: the Lite base address (the folder's git path is
-  // joined to it) · prefs(): {enabled, ask} · ask(job): the person's yes before a run (prefs.ask) · caps: from clis.detect
+  // joined to it) · prefs(): {enabled, ask, finishMinutes, permission} · ask(job): the person's yes before a run (prefs.ask) · caps: from
+  // clis.detect (with what each CLI offers for permissions — clis.offersOf)
   // mode: 'auto' (a terminal when node-pty loads) | 'headless' · sessionEnv: extra environment for the CLI (e.g. its config folder)
   // tools: the Process GPT tools a chat run's CLI gets (tools.js ToolDesk — desktop 0.2.8), when the server gave the run their token
   // toolSearch: Claude Code's ENABLE_TOOL_SEARCH for chat runs ('true' · 'false' · 'auto'; null: the app's default — toolSearchEnv)
@@ -187,7 +188,8 @@ class Runner extends EventEmitter {
   }
   // an open terminal said again: the screen so far and the conversation with it (the server builds its copy from them)
   announce(sid, x) {
-    this.send({ type: 'term-open', sid, kind: x.kind, ref: x.ref, agent: x.S.agent, cli: x.S.cli, cols: x.S.cols, rows: x.S.rows, replay: x.S.buf.slice(-200_000), exited: x.S.exited })
+    this.send({ type: 'term-open', sid, kind: x.kind, ref: x.ref, agent: x.S.agent, cli: x.S.cli, cols: x.S.cols, rows: x.S.rows, replay: x.S.buf.slice(-200_000), exited: x.S.exited,
+      pending: x.S.pendingFirst() })
     if (x.tx.length) this.send({ type: 'tx', sid, items: x.tx, replay: true })
   }
   // The server offers a run this app still has — its CLI session is alive here: the run stays as it is (nothing goes into the CLI again).
@@ -791,8 +793,14 @@ class Runner extends EventEmitter {
   // (start false: the caller listens first, then calls S.start())
   openSession({ kind, ref, agent, cwd, resume = null, prompt = '', stateDir, watch = [], env = {}, start = true, annotate = null, tools = null }) {
     if (!this.interactive()) throw new Error(`no terminal here: ${P.why() || 'headless mode'}`)
+    // (how it asks for permission: the person's setting, as far as the installed CLI offers it — clis.permissionArgs — for a run the person
+    // started themselves: a chat handed to this PC. A process step's run starts by itself when its job comes and its prompt carries mail
+    // text: it stays 'edits' (acceptEdits), as before — the same reason the headless command stays narrow)
+    const cap = this.caps[agent] || {}
+    const permission = kind === 'chat' ? ((this.prefs() || {}).permission ?? 'auto') : 'edits'
     const S = new CliSession({ agent, cwd, resume, prompt, stateDir, trustRoot: this.dataDir, searchPath: this.searchPath, env: { ...this.sessionEnv, ...env },
-      watch, cols: this.size.cols, rows: this.size.rows, log: (m) => this.log(m), version: this.caps[agent]?.version || null, annotate, tools })
+      watch, cols: this.size.cols, rows: this.size.rows, log: (m) => this.log(m), version: cap.version || null, annotate, tools,
+      permission, offers: { permissionModes: cap.permissionModes || null, approveForMe: cap.approveForMe === true, approveForMeResume: cap.approveForMeResume === true } })
     const x = { S, kind, ref, out: '', timer: null, typedAt: 0, tx: [], txOut: [], txTimer: null }
     this.sessions.set(S.id, x)
     const flush = () => { x.timer = null; if (x.out) { this.send({ type: 'pty', sid: S.id, data: x.out }); x.out = '' } }
@@ -812,7 +820,8 @@ class Runner extends EventEmitter {
     S.on('files', (files) => this.send({ type: 'files', sid: S.id, files }))
     S.on('session', (id) => this.send({ type: 'term-session', sid: S.id, cli: id }))
     S.on('exit', ({ code }) => { flush(); flushTx(); this.send({ type: 'term-exit', sid: S.id, code }); setTimeout(() => this.sessions.delete(S.id), 1000).unref?.() })
-    const announce = () => this.send({ type: 'term-open', sid: S.id, kind, ref, agent, cli: S.cli || resume || null, cols: S.cols, rows: S.rows })
+    // (pending: whether a first message is still to go in — 0.2.12; an older desktop says nothing and the server reads as before)
+    const announce = () => this.send({ type: 'term-open', sid: S.id, kind, ref, agent, cli: S.cli || resume || null, cols: S.cols, rows: S.rows, pending: S.pendingFirst() })
     // (announced when it starts: its CLI session id is known by then)
     const go = S.start.bind(S)
     S.start = () => { const out = go(); announce(); return out }

@@ -32,7 +32,7 @@ const verbOf = (r) => {
 }
 const chips = computed(() => props.refs.filter((r) => r && (r.actionId || r.mailId)).map((r) => {
   const inst = instOf(r)
-  const label = inst ? `루틴 · ${inst.name || '진행 중인 일'}` : r.text || `메일 · ${r.subject || '(제목 없음)'}`
+  const label = inst ? `프로세스 · ${inst.name || '진행 중인 일'}` : r.text || `메일 · ${r.subject || '(제목 없음)'}`
   return { r, inst, label, verb: inst ? '' : r.text ? verbOf(r) : '' }
 }))
 

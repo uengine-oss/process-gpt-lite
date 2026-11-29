@@ -211,7 +211,7 @@ test.describe('메일 칩 · 시트 · 인스턴스 — 채팅의 메일 줄에�
     await expect(sheet.locator('[data-test="mail-inst"]')).toHaveCount(0) // already on its page
     await sheet.locator('[data-test="mail-body"]').fill(DRAFT.body.replace('[날짜]', '11월 26일'))
     await sheet.locator('[data-test="mail-send"]').click()
-    await expect(sheet.locator('[data-test="mail-sent-inst"]')).toHaveText(`루틴 · ${run.name}에 기록했어요.`)
+    await expect(sheet.locator('[data-test="mail-sent-inst"]')).toHaveText(`프로세스 · ${run.name}에 기록했어요.`)
     await settled(sheet)
     await shot(page, 'f-mt-04b.png')
     await sheet.getByRole('button', { name: '닫기' }).click()
@@ -219,7 +219,7 @@ test.describe('메일 칩 · 시트 · 인스턴스 — 채팅의 메일 줄에�
     // back in the chat: the brief's chip opens the instance (the way a schedule's chip opens the schedule)
     await page.goto('/chat')
     const chip = page.locator('[data-test="mail-chip-inst"]')
-    await expect(chip).toContainText(`루틴 · ${run.name}`)
+    await expect(chip).toContainText(`프로세스 · ${run.name}`)
     await shot(page, 'f-mt-04c.png')
     await chip.click()
     await page.waitForURL(`**/routines/${encodeURIComponent(run.instId)}`)
@@ -256,7 +256,7 @@ test.describe('메일 칩 · 시트 · 인스턴스 — 채팅의 메일 줄에�
     // Home's card now says where the mail is, and opens it
     await page.goto('/chat')
     await expect(card).toBeVisible()
-    await expect(card.locator('[data-test="action-inst"]')).toContainText(`루틴 · ${run.name}`)
+    await expect(card.locator('[data-test="action-inst"]')).toContainText(`프로세스 · ${run.name}`)
     await shot(page, 'f-mt-05c.png')
     await card.click()
     await page.waitForURL(`**/routines/${encodeURIComponent(run.instId)}`)

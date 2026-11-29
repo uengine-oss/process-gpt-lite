@@ -776,7 +776,7 @@ onBeforeUnmount(() => {
           <h1>회사 프로세스 지도</h1>
           <!-- the 「프로세스」 tab (once 루틴) lands here; its list — Lite's cases and the classic ones — is one step away -->
           <router-link class="rtn press" to="/routines" data-testid="onto-routines-link">
-            진행 중인 루틴 {{ openRoutines }}<b v-if="routinesMine" class="rmine" :title="`내 입력이 필요한 루틴 ${routinesMine}개`">{{ routinesMine }}</b> ›
+            진행 중인 프로세스 {{ openRoutines }}<b v-if="routinesMine" class="rmine" :title="`내 입력이 필요한 프로세스 ${routinesMine}개`">{{ routinesMine }}</b> ›
           </router-link>
           <span v-if="phase === 'map'" class="src"><template v-for="(x, i) in sourceParts" :key="i"><i v-if="i"> · </i><span>{{ x }}</span></template></span>
         </div>

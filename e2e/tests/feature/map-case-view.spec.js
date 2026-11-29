@@ -129,7 +129,7 @@ test.describe('지도에서 바로 도는 건의 인스턴스 화면 — 건의 
 
     await page.goto('/chat')
     const chip = page.locator('[data-test="mail-chip-inst"]').first()
-    await expect(chip).toContainText(`루틴 · ${k.name}`)
+    await expect(chip).toContainText(`프로세스 · ${k.name}`)
     await shot(page, 'f-cv-01a-chip', page.locator('.center')) // (the conversation only — Home's weather card shows where this machine is)
     await chip.click()
     // the instance page — and it stays there (it used to replace itself with /process-map?proc=…&case=…)

@@ -65,6 +65,6 @@ test('DL-U-04 접힌 목록의 단추를 누르면 채팅 위에 펼침 · Home 
 })
 
 test('DL-U-05 단추의 이름', () => {
-  assert.deepEqual(LEFT_LABEL, { home: 'Home', threads: '대화 목록', projects: '프로젝트 목록', routines: '루틴 목록' })
-  assert.deepEqual(LEFT_SHORT, { home: 'Home', threads: '대화', projects: '프로젝트', routines: '루틴' })
+  assert.deepEqual(LEFT_LABEL, { home: 'Home', threads: '대화 목록', projects: '프로젝트 목록', routines: '프로세스 목록' })
+  assert.deepEqual(LEFT_SHORT, { home: 'Home', threads: '대화', projects: '프로젝트', routines: '프로세스' })
 })
