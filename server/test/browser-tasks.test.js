@@ -41,6 +41,8 @@ process.env.PRO_LLM_BASE_URL = `http://127.0.0.1:${llm.address().port}`
 process.env.PRO_LLM_API_KEY = 'test'
 
 const browser = await import('../lib/browser.js')
+// (this file tests the line itself: one task at a time — PRO_BROWSER_PARALLEL=1; side by side is test/browser-parallel-tabs.test.js)
+browser.PARALLEL.person = 1
 const { q, pool } = await import('../lib/supa.js')
 
 const user = crypto.randomUUID()

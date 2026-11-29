@@ -36,7 +36,8 @@ onMounted(async () => {
     nextTick(() => screen.value?.focus())
   }
   if (app.frames[props.msg.id] || !['running', 'needs_input'].includes(c.value.state)) return
-  const last = await api('/browser/frame').catch(() => null)
+  // (this task's own screen: several tasks may run side by side, each in a tab of its own)
+  const last = await api(`/browser/frame?taskId=${encodeURIComponent(props.msg.id)}`).catch(() => null)
   if (last?.data && last.taskId === props.msg.id && !app.frames[props.msg.id]) app.frames[props.msg.id] = { taskId: last.taskId, data: last.data, url: last.url }
 })
 // hark: while it runs, the pill says what the agent is doing right now (the live line, lib/browser.js say), not
@@ -92,9 +93,11 @@ const vaultIn = computed(() => (running.value && c.value.signingIn?.via === 'vau
 // a sign-in form with no login saved for it: the vault's card beside 「직접 로그인」 asks for one
 const saveCard = computed(() => (answerCard.value?.kind === 'vault' && answerCard.value.content.kind === 'login' && answerCard.value.content.mode === 'request' ? answerCard.value : null))
 
-// one at a time, in order: a password typed fast must not arrive shuffled
+// one at a time, in order: a password typed fast must not arrive shuffled — to this task's own screen (taskId). 직접 제어 is one task's at a
+// time: the server says so when the person drives another task's screen (takeErr)
 let sending = Promise.resolve()
-const send = (body) => { sending = sending.then(() => api('/browser/input', { method: 'POST', body })).catch(() => {}) }
+const takeErr = ref('')
+const send = (body) => { sending = sending.then(() => api('/browser/input', { method: 'POST', body: { ...body, taskId: props.msg.id } })).then(() => { takeErr.value = '' }, (e) => { takeErr.value = e.message }) }
 function onClick(e) {
   if (!takeover.value) return
   const r = e.currentTarget.getBoundingClientRect()
@@ -142,7 +145,8 @@ function onKbEnter(e) {
 }
 function finishTakeover() {
   takeover.value = false
-  api('/browser/resume', { method: 'POST', body: { text: 'The user took over and finished the manual part. Re-check the page and continue.' } })
+  takeErr.value = ''
+  api('/browser/resume', { method: 'POST', body: { taskId: props.msg.id, text: 'The user took over and finished the manual part. Re-check the page and continue.' } })
 }
 // this card's task, whether it holds the browser or waits in line
 const cancel = () => api('/browser/cancel', { method: 'POST', body: { taskId: props.msg.id } })
@@ -174,7 +178,8 @@ const queueActs = computed(() => {
     const d = keys.includes(offer.value.default) ? offer.value.default : 'after'
     return [{ ...all[d], big: true }, ...keys.filter((k) => k !== d).map((k) => all[k]), drop]
   }
-  return [all.first, drop]
+  // (in line only for the server's places, nothing of the person's is under way to stop for it: server content.noFront)
+  return c.value.noFront ? [drop] : [all.first, drop]
 })
 // repetitive work that keeps changing the page (deleting one item after another): how many rounds so far, not a stop
 const progressN = computed(() => (running.value || needs.value ? c.value.progress?.count || 0 : 0))
@@ -345,6 +350,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       <button v-if="onPc && (running || needs || pcKept)" class="pill press" data-testid="task-show-pc" @click="showOnPc"><Icon name="expand" :size="16" /> 이 PC에서 보기</button>
       <button v-if="running || needs || queued" class="pill press" @click="cancel">작업 취소</button>
     </div>
+    <p v-if="full && takeErr" class="aerr take" data-testid="task-takeover-error">{{ takeErr }}</p>
     <input v-if="full && takeover && touch" ref="kbd" class="kbd" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
       placeholder="화면의 칸을 누르고 여기에 입력해요" data-testid="takeover-kbd" @input="onKbInput" @keydown.enter="onKbEnter" />
 
