@@ -7,6 +7,10 @@
 // v0.3(design-v0.3 §6): 프로세스는 흐름 · 루틴(한 역할이 결과물 뒤에 혼자 이어서 하는 일), 「사건 보기」로 일 사이의 사건
 // (메일 · 결과물 · 채팅)을 넣어 보고(루틴은 늘 사건으로), 「역할」로 역할마다 정의 · 역량 · 수행자 · 지표를 본다.
 // 고른 프로세스는 주소의 ?proc= 에 둔다.
+// 정식 프로세스(녹화 rec-1815): 제목 줄 오른쪽의 보기 탭 「지도 | BPMN」(?view=bpmn — 같은 모델의 두 보기, 옛 「보기 › 스냅샷 보기」 대신),
+// BPMN 탭(OntoBpmnTab)의 레인을 누르면 레인 시트(OntoLaneSheet — 누가 · 에이전트 우선순위 · 템플릿 폴더), 단계를 누르면 지도와 같은 단계 패널.
+// 제목 줄의 단계 배지 + 「채택」 → 시뮬레이션 점검과 「제안으로 / 자동으로」(OntoSimPanel mode adopt), BPMN 탭의 「시뮬레이션」 → 한 걸음씩.
+// 「＋ 새 프로세스」 → 왼쪽의 넓은 패널(OntoCreatePanel — 큰 입력 + 문서 · 절차 · 마이닝 추천 · 메일 · Classic 정의를 재료로), 지도는 오른쪽으로.
 // 말로 고치기 · 더하기 · 의견: 지도 아래의 입력 칸(OntoEditBox)에 말하면 계획(POST /ontology/edit/plan)을 미리 보기 패널(OntoEditPreview)과
 // 지도(고친 뒤의 더함 · 뺌 · 바뀜)로 보여 주고, 적용(관리자) · 의견으로 남기기. 사람이 고친 프로세스는 다듬은 흐름이 기본(「다듬은 것 · 찾은 대로」),
 // 말로 만든 프로세스는 「말로 정함」. 남은 의견은 지도에 「의견 N」 · 「해소 필요」, 「의견 · 해소」 패널(OntoOpinions)에서 정한다.
@@ -26,7 +30,10 @@ import OntoEdgeActions from '../components/ontology/OntoEdgeActions.vue'
 import OntoTaskPanel from '../components/ontology/OntoTaskPanel.vue'
 import OntoReviewPanel from '../components/ontology/OntoReviewPanel.vue'
 import OntoCasePanel from '../components/ontology/OntoCasePanel.vue'
-import OntoSnapshotPanel from '../components/ontology/OntoSnapshotPanel.vue'
+import OntoBpmnTab from '../components/ontology/OntoBpmnTab.vue'
+import OntoLaneSheet from '../components/ontology/OntoLaneSheet.vue'
+import OntoSimPanel from '../components/ontology/OntoSimPanel.vue'
+import OntoCreatePanel from '../components/ontology/OntoCreatePanel.vue'
 import EventPanel from '../components/ontology/EventPanel.vue'
 import OntoRolePanel from '../components/ontology/OntoRolePanel.vue'
 import OntoDocsPanel from '../components/ontology/OntoDocsPanel.vue'
@@ -49,8 +56,10 @@ const app = useApp()
 const route = useRoute()
 const router = useRouter()
 let call = api
+// the panels' own calls go to the same mock (null: they call the server themselves)
+const childCall = ref(null)
 const ready = import.meta.env.DEV && route.query.mock
-  ? import('../components/ontology/mock.js').then((m) => { call = m.mockApi(String(route.query.mock)) })
+  ? import('../components/ontology/mock.js').then((m) => { call = m.mockApi(String(route.query.mock)); childCall.value = call })
   : Promise.resolve()
 
 const status = ref(null)
@@ -71,7 +80,6 @@ const docsOpen = ref(false)
 const roleKey = ref('')
 const valuesOpen = ref(false)
 const reviewOpen = ref(false)
-const snapOpen = ref(false)
 const caseId = ref(String(route.query.case || ''))
 const labelsOpen = ref(false)
 const labels = ref([])
@@ -263,7 +271,8 @@ async function rebuild() {
 
 // ---------- 고르기 · 패널 ----------
 const selEdge = computed(() => (sel.value?.kind === 'edge' ? (map.value?.edges || []).find((e) => edgeId(e) === sel.value.id) || null : null))
-const selTask = computed(() => (sel.value?.kind === 'task' ? (map.value?.tasks || []).find((t) => t.key === sel.value.id) || null : null))
+// (a step pressed on the BPMN tab that the map does not show — a moved Classic step not yet seen in mail — still opens its panel)
+const selTask = computed(() => (sel.value?.kind === 'task' ? (map.value?.tasks || []).find((t) => t.key === sel.value.id) || (bpmnOn.value ? { key: sel.value.id, name: sel.value.id, procs: procKey.value ? [procKey.value] : [] } : null) : null))
 const selEvent = computed(() => (sel.value?.kind === 'event' ? (map.value?.events || []).find((e) => e.key === sel.value.id) || null : null))
 // 간선 설정(edge-step-condition): 사건 보기에서 프로세스를 골랐을 때 사건 → 일 간선을 누르면 그 간선의 설정(OntoEdgeRule)
 const triggerPick = computed(() => eventsShown.value && !!procKey.value && !isRoutine.value)
@@ -285,8 +294,8 @@ async function loadEdgeMarks() {
 watch(triggerPick, loadEdgeMarks)
 watch(procKey, () => { if (triggerPick.value) loadEdgeMarks() })
 // a side panel covers the map's right (the map keeps room, the box moves left of it)
-const sideOpen = computed(() => !!(selEdge.value || selTask.value || selEvent.value || selTrigger.value || valuesOpen.value || reviewOpen.value || snapOpen.value || rolesOpen.value || docsOpen.value
-  || timerOpen.value || caseId.value || candOpen.value || flowOpen.value || plan.value || opinionsOpen.value))
+const sideOpen = computed(() => !!(selEdge.value || selTask.value || selEvent.value || selTrigger.value || valuesOpen.value || reviewOpen.value || rolesOpen.value || docsOpen.value
+  || timerOpen.value || caseId.value || candOpen.value || flowOpen.value || plan.value || opinionsOpen.value || laneOpen.value || simOpen.value))
 watch(procKey, (k) => {
   if (String(route.query.proc || '') === k) return
   const query = { ...route.query, proc: k || undefined }
@@ -297,8 +306,8 @@ function pickProc(k) { procKey.value = k; sel.value = null; newMode.value = fals
 // 일 패널의 「프로세스」에서: 그 프로세스로 옮기고 그 일은 계속 고른 채로
 function openProc(k) { const id = sel.value?.kind === 'task' ? sel.value.id : null; pickProc(k); if (id) sel.value = { kind: 'task', id } }
 const closeSide = () => {
-  valuesOpen.value = false; reviewOpen.value = false; snapOpen.value = false; rolesOpen.value = false; docsOpen.value = false; roleKey.value = ''; caseId.value = ''
-  plan.value = null; opinionsOpen.value = false; opPreview.value = null
+  valuesOpen.value = false; reviewOpen.value = false; rolesOpen.value = false; docsOpen.value = false; roleKey.value = ''; caseId.value = ''
+  plan.value = null; opinionsOpen.value = false; opPreview.value = null; laneOpen.value = false; simOpen.value = false
 }
 // while a plan is previewed the map is the plan's drawing: a click there opens nothing
 function onSelect(x) { if (plan.value) return; if (x) closeSide(); sel.value = x }
@@ -340,7 +349,25 @@ function chipsWheel(e) {
   e.preventDefault()
   el.scrollLeft += e.deltaY
 }
-function startNew() { closeSide(); sel.value = null; procKey.value = ''; newMode.value = true; clearChosen(); boxEl.value?.focus() }
+function startNew() { closeSide(); sel.value = null; procKey.value = ''; newMode.value = true; tabView.value = 'map'; clearChosen(); createEl.value?.focus() }
+// 새 프로세스 패널: 말 + 재료(참조 {kind, id}) → 같은 미리 보기(POST /ontology/edit/plan). 휴대폰은 전체 시트라 미리 보기 동안 접는다
+const createEl = ref(null)
+const createOn = computed(() => newMode.value && phase.value === 'map' && !at.value && !(narrow.value && plan.value))
+async function submitCreate({ words, materials }) {
+  if (editBusy.value) return
+  const body = { words }
+  if (materials?.length) body.materials = materials
+  await askPlan(body)
+}
+function closeCreate() { newMode.value = false; editErr.value = '' }
+// Classic 정의를 지도로 옮겼다: 지도를 다시 읽고 옮긴 프로세스로
+async function onClassicApplied(x) {
+  await loadMap().catch((e) => { err.value = e.message })
+  const hit = (map.value?.processes || []).find((b) => (x?.names || []).includes(b.name))
+  newMode.value = false
+  if (hit) pickProc(hit.key)
+  editNote.value = { text: `Classic 정의 ${x?.ids?.length || 0}개를 지도로 옮겼어요 — 「관찰」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.`, proc: hit?.key || '' }
+}
 async function askPlan(body) {
   editBusy.value = 'plan'; editErr.value = ''
   try {
@@ -368,6 +395,7 @@ async function applyPlan() {
     if (resolveCtx.value) body.resolve = { opinions: [...resolveCtx.value.opinions], note: resolveCtx.value.note || '' }
     const r = await call('/ontology/edit/apply', { method: 'POST', body })
     const key = r?.proc?.key || p.proc?.key || ''
+    if (newMode.value) editWords.value = ''
     plan.value = null; planAsk.value = null; resolveCtx.value = null; newMode.value = false; clearChosen()
     await loadMap()
     if (key && map.value?.processes?.some((b) => b.key === key)) { procKey.value = key; sel.value = null }
@@ -487,11 +515,59 @@ watch(procKey, (k) => {
 })
 function toggleValues() { const open = !valuesOpen.value; closeSide(); sel.value = null; valuesOpen.value = open }
 function toggleReview() { const open = !reviewOpen.value; closeSide(); sel.value = null; reviewOpen.value = open }
-function toggleSnap() { const open = !snapOpen.value; closeSide(); sel.value = null; snapOpen.value = open }
 function toggleRoles() { const open = !rolesOpen.value; closeSide(); sel.value = null; rolesOpen.value = open }
 function toggleDocs() { const open = !docsOpen.value; closeSide(); sel.value = null; docsOpen.value = open }
 // 일 패널의 역할 이름 · 역할 목록에서: 그 역할로
 function openRole(key) { closeSide(); sel.value = null; rolesOpen.value = true; roleKey.value = key || '' }
+
+// ---------- 보기 탭 · BPMN · 레인 · 시뮬레이션 · 채택 ----------
+// 지도 | BPMN(?view=bpmn): 프로세스(흐름)를 하나 골랐을 때 BPMN 으로. 프로세스가 없으면 BPMN 을 누를 때 가장 흔한 흐름을 고른다
+const tabView = ref(String(route.query.view || '') === 'bpmn' ? 'bpmn' : 'map')
+const bpmnOn = computed(() => tabView.value === 'bpmn' && phase.value === 'map' && !!proc.value && !isRoutine.value)
+function setTab(v) {
+  if (v === 'bpmn' && (!proc.value || isRoutine.value)) { const first = flowProcs.value.find((b) => !routineOf(b)); if (first) pickProc(first.key) }
+  if (v === 'bpmn') { newMode.value = false; plan.value = null; opPreview.value = null }
+  tabView.value = v
+}
+watch(tabView, (v) => {
+  const cur = String(route.query.view || '')
+  if (v === 'bpmn' && cur !== 'bpmn') router.replace({ query: { ...route.query, view: 'bpmn' } }).catch(() => {})
+  if (v === 'map' && cur === 'bpmn') { const query = { ...route.query }; delete query.view; router.replace({ query }).catch(() => {}) }
+})
+// 레인 시트: BPMN 의 레인 · 단계 패널의 「레인 설정」 · 운영 › 역할에서 — laneRole 이 비면 레인 목록
+const laneOpen = ref(false)
+const laneRole = ref('')
+const laneVersion = ref(0)
+function openLane(role) { closeSide(); sel.value = null; laneRole.value = role || ''; laneOpen.value = true }
+function onLaneSaved() { laneVersion.value += 1 }
+const bpmnInfo = ref({ lanes: [], tasks: [] })
+const bpmnPicked = computed(() => (laneOpen.value && laneRole.value ? { kind: 'lane', id: laneRole.value } : sel.value?.kind === 'task' ? { kind: 'task', id: sel.value.id } : null))
+function onBpmnPick(x) {
+  if (x.kind === 'lane') openLane(x.role)
+  else if (x.kind === 'task') { closeSide(); sel.value = { kind: 'task', id: x.key } }
+}
+// 시뮬레이션(BPMN 탭에서 한 걸음씩) · 채택 전 점검(제목 줄의 「채택」)
+const simOpen = ref(false)
+const simMode = ref('sim') // 'sim' | 'adopt'
+const simPaint = ref(null)
+function openSim(m = 'sim') {
+  const again = simOpen.value && simMode.value === m
+  closeSide(); sel.value = null
+  if (again) return
+  simMode.value = m; simOpen.value = true
+  if (m === 'sim') setTab('bpmn')
+}
+function simTo(m) { simMode.value = m; if (m === 'sim') setTab('bpmn') }
+watch(simOpen, (o) => { if (!o) simPaint.value = null })
+async function adoptFromSim(x) {
+  await adopt(x.status, { reason: x.reason || undefined, warnings: x.warnings || 0 })
+  if (!err.value) simOpen.value = false
+}
+watch(procKey, () => {
+  laneOpen.value = false; simOpen.value = false; simPaint.value = null; bpmnInfo.value = { lanes: [], tasks: [] }
+  // (전체 · 루틴에는 BPMN 이 없다: 지도로)
+  if (tabView.value === 'bpmn' && map.value && (!proc.value || isRoutine.value)) tabView.value = 'map'
+})
 const roleName = computed(() => (map.value?.roles || []).find((r) => r.key === roleKey.value)?.name || roleKey.value)
 // 프로세스 채택(관리자): 채택한 프로세스만 들어오는 메일을 받아 스냅샷으로 돈다. 단계가 시작과 진행을 함께 정해요(server
 // lib/ontology/runmode.js modeOfStage) — 제안: 단계마다 사람이 정함 · 자동: 사람이 지켜봄. 건은 시작할 때의 단계대로 끝까지 가요.
@@ -539,11 +615,12 @@ async function setEngine(k) {
     runModeMsg.value = `실행 방식의 엔진: 「${ENGINES.find((x) => x.key === k)?.ko || k}」. 새로 들어오는 건부터 이 엔진으로 가요 — 진행 중인 건은 시작할 때의 엔진 그대로예요.${engine.value?.env ? ` (지금은 서버 설정 PRO_ONTO_ENGINE=${engine.value.env}이 우선해요.)` : ''}`
   } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
-async function adopt(status) {
+// extra: 채택 전 점검에서 경고를 보고 채택할 때의 까닭(reason) · 경고 수(warnings) — 서버가 결정 기록에 남길 수 있게 함께 보낸다
+async function adopt(status, extra = {}) {
   if (!proc.value) return
   busy.value = 'adopt'; runModeMsg.value = ''
   try {
-    const r = await call('/ontology/processes/status', { method: 'POST', body: { key: proc.value.key, status, name: proc.value.name } })
+    const r = await call('/ontology/processes/status', { method: 'POST', body: { key: proc.value.key, status, name: proc.value.name, ...extra } })
     await loadMap()
     const st = LADDER.find((x) => x.key === status)
     runModeMsg.value = `${st?.to || status} 바꿨어요. ${LADDER_NOTE[status] || ''}${r?.running ? ` 진행 중인 건 ${r.running}개는 시작할 때 방식 그대로 가요.` : ''}`
@@ -601,7 +678,7 @@ function pick(fn) { toolGroup.value = ''; fn() }
 function toggleCand() { sel.value = null; candOpen.value = !candOpen.value }
 function openRefine() { refineOpen.value = true }
 function toggleTimer() { timerOpen.value = !timerOpen.value }
-const viewOn = computed(() => valuesOpen.value || labelsOpen.value || docsOpen.value || snapOpen.value)
+const viewOn = computed(() => valuesOpen.value || labelsOpen.value || docsOpen.value)
 const fixOn = computed(() => flowOpen.value || refineOpen.value || opinionsOpen.value)
 const runOn = computed(() => reviewOpen.value || rolesOpen.value || candOpen.value || timerOpen.value)
 const ladderKo = computed(() => (proc.value && !isRoutine.value ? LADDER.find((s) => s.key === proc.value.status)?.ko : '') || '')
@@ -673,6 +750,16 @@ onBeforeUnmount(() => {
           <span v-if="phase === 'map'" class="src"><template v-for="(x, i) in sourceParts" :key="i"><i v-if="i"> · </i><span>{{ x }}</span></template></span>
         </div>
         <span class="sp" />
+        <!-- 보기 탭: 같은 모델을 지도로 · BPMN 으로 -->
+        <div v-if="phase === 'map'" class="vtabs glass" role="tablist" aria-label="보기" data-testid="onto-view-tabs" :data-view="bpmnOn ? 'bpmn' : 'map'">
+          <button role="tab" class="press" :aria-selected="!bpmnOn" :class="{ on: !bpmnOn }" data-testid="onto-view-map" @click="setTab('map')">지도</button>
+          <button role="tab" class="press" :aria-selected="bpmnOn" :class="{ on: bpmnOn }" :disabled="!flowProcs.length" :title="proc && !isRoutine ? '같은 프로세스를 BPMN 으로' : '가장 흔한 흐름을 BPMN 으로'" data-testid="onto-view-bpmn" @click="setTab('bpmn')">BPMN</button>
+        </div>
+        <!-- 채택: 이 프로세스의 단계와, 시뮬레이션 점검 뒤 「제안으로 / 자동으로」 -->
+        <div v-if="phase === 'map' && proc && !isRoutine && !at" class="adoptbox" data-testid="onto-adopt-box" :data-status="proc.status">
+          <span class="stg" :data-status="proc.status" title="이 프로세스의 단계">{{ ladderKo }}</span>
+          <button class="hbtn adoptb press" :class="{ on: simOpen && simMode === 'adopt' }" data-testid="onto-adopt-button" @click="openSim('adopt')">{{ proc.status === 'adopted' ? '점검' : '채택' }}</button>
+        </div>
         <div v-if="phase === 'map'" ref="toolsEl" class="tools" data-testid="onto-tools">
           <!-- 보기: 지도가 스스로 정한 값과, 지도를 만든 근거 -->
           <div class="tgrp">
@@ -683,7 +770,6 @@ onBeforeUnmount(() => {
               <button role="menuitem" class="titem press" :class="{ on: valuesOpen }" @click="pick(toggleValues)"><b>값 보기</b><small>지도가 스스로 정한 θ · 반감기 · 띠와 그 근거</small></button>
               <button role="menuitem" class="titem press" :class="{ on: labelsOpen }" @click="pick(openLabels)"><b>이름 맞춘 기록</b><small>메일 · 인계 글이 어느 일 이름으로 맞춰졌는지</small></button>
               <button role="menuitem" class="titem press" :class="{ on: docsOpen }" data-testid="onto-docs-button" @click="pick(toggleDocs)"><b>문서</b><small>규정 · 업무 정의서를 올려 실제 흐름과 나란히 봐요</small></button>
-              <button v-if="proc && !isRoutine" role="menuitem" class="titem press" :class="{ on: snapOpen }" @click="pick(toggleSnap)"><b>스냅샷 보기</b><small>이 일부터 시작하면 엔진이 돌릴 프로세스 정의</small></button>
             </div>
           </div>
           <!-- 고치기: 지금 막힌 곳을 보고, 흐름을 바로잡고, 남은 의견을 정한다 -->
@@ -812,8 +898,11 @@ onBeforeUnmount(() => {
       <FirstRun v-else-if="phase !== 'map'" :phase="phase" :job="phase === 'build' ? job || status?.build : job" :busy="busy === 'mail' || busy === 'retry'" :note="note" @start="startMail" @retry="retry" />
 
       <template v-else>
-        <div class="card glass" @pointerdown="full && (menuOpen = false)">
-          <div class="ctl">
+        <div class="card glass" :class="{ creating: createOn && !narrow, bp: bpmnOn }" @pointerdown="full && (menuOpen = false)">
+          <!-- 새 프로세스: 왼쪽의 넓은 패널(휴대폰은 화면 전체 시트), 지도는 오른쪽으로 -->
+          <OntoCreatePanel v-if="createOn" ref="createEl" v-model="editWords" :pending="editBusy === 'plan'" :error="plan ? '' : editErr" :admin="!!status?.admin" :call="childCall"
+            @submit="submitCreate" @close="closeCreate" @classic="onClassicApplied" />
+          <div v-if="!bpmnOn" class="ctl">
             <ThetaControl v-if="!isRoutine" v-model:mode="mode" :proc="proc" />
             <p v-else class="rnote">「{{ proc.role }}」 역할에서 결과물이 나오면 혼자 이어서 하는 일이에요. 같은 역할 여러 사람의 습관을 셈했어요.</p>
             <!-- 사람이 고친 프로세스: 다듬은 것(기본) · 찾은 대로 -->
@@ -836,14 +925,18 @@ onBeforeUnmount(() => {
               <Icon :name="full ? 'shrink' : 'expand'" :size="14" /> {{ full ? '나가기' : '전체 화면' }}
             </button>
           </div>
-          <div ref="stageEl" class="stage" :data-preview="preview?.kind || ''" :data-side="pside" :data-flow="flowMode">
+          <div ref="stageEl" class="stage" :class="{ bp: bpmnOn, side: sideOpen && !narrow }" :data-preview="preview?.kind || ''" :data-side="pside" :data-flow="flowMode">
+          <!-- BPMN 탭: 같은 프로세스를 레인 · 단계로(레인을 누르면 레인 시트, 단계를 누르면 단계 패널) -->
+          <OntoBpmnTab v-if="bpmnOn" :proc="proc" :at="at" :admin="!!status?.admin" :call="childCall" :picked="bpmnPicked" :sim-markers="simPaint" :version="laneVersion" :sim-on="simOpen && simMode === 'sim'"
+            @pick="onBpmnPick" @loaded="(x) => (bpmnInfo = x)" @sim="openSim('sim')" />
+          <template v-else>
           <p v-if="!graph.tasks.length" class="none">{{ at ? '그날에는 아직 그린 지도가 없어요.' : '이 θ 로는 남는 일이 없어요.' }}</p>
           <MapGraph v-else :whole="full" :marks="marks" :edge-marks="previewGraph ? new Map() : edgeMarks" :trigger-pick="triggerPick && !previewGraph" :tasks="graph.tasks" :edges="graph.edges" :entries="graph.entries" :events="previewGraph ? [] : view.events || []" :selected="sel" :dir="narrow ? 'TB' : 'LR'" :side="sideOpen" :scale="shareScale"
             :picked="chosen" :pickable="!!procKey && !previewGraph" :notes="notes" :only-notes="onlyNotes && !!notes"
             :badges="flowOpen && !previewGraph ? flowHeat.badges : NO_BADGES" :hot-ways="flowOpen && !previewGraph ? flowHeat.ways : NO_WAYS" @select="onSelect" @pick="onPick" />
           <!-- 아래쪽: 말로 고치기 입력 칸(넓은 화면) 바로 밑에 범례 -->
           <div class="dock" :class="{ side: sideOpen && !narrow }">
-          <OntoEditBox v-if="boxOn && !narrow" ref="boxEl" v-model="editWords" :placeholder="editPlaceholder" :scope="editScope" :pending="editBusy === 'plan'" :picked="chosenN" :context="editContext" :error="plan ? '' : editErr"
+          <OntoEditBox v-if="boxOn && !narrow && !newMode" ref="boxEl" v-model="editWords" :placeholder="editPlaceholder" :scope="editScope" :pending="editBusy === 'plan'" :picked="chosenN" :context="editContext" :error="plan ? '' : editErr"
             @submit="submitEdit" @clear-pick="clearChosen" @clear-context="resolveCtx = null" />
           <div v-if="graph.tasks.length && eventsShown && !previewGraph" class="legend">
             <span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--color-info)" stroke-width="1.6" /></svg>메일</span>
@@ -873,6 +966,7 @@ onBeforeUnmount(() => {
           </div>
           <MapLegend v-else-if="graph.tasks.length" :refined="!!(view.decided || previewGraph)" :preview="!!previewGraph" :notes="notesOn" />
           </div>
+          </template>
 
           <SidePanel v-if="plan" kicker="말로 고치기" :title="planTitle" @close="stopPlan">
             <OntoEditPreview v-model:side="pside" :plan="plan" :admin="!!status?.admin" :busy="editBusy" :resolving="resolveCtx?.opinions?.length || 0" :error="editErr"
@@ -881,6 +975,14 @@ onBeforeUnmount(() => {
           <SidePanel v-else-if="opinionsOpen && proc" kicker="의견 · 해소" :title="proc.name" @close="closeOpinions">
             <OntoOpinions :view="opinions" :proc="proc" :admin="!!status?.admin && opinions?.admin !== false" :call="call" :current="opPreview?.id || ''" :error="opinionsErr"
               @preview="(p) => (opPreview = p)" @changed="onResolved" @speak="speakConflict" />
+          </SidePanel>
+          <SidePanel v-else-if="laneOpen" kicker="레인" :title="laneRole || (proc && !isRoutine ? `${proc.name}의 레인` : '레인')" @close="laneOpen = false">
+            <OntoLaneSheet :proc-key="proc && !isRoutine ? procKey : ''" :proc-name="proc && !isRoutine ? proc.name : ''" :role="laneRole" :admin="!!status?.admin" :call="childCall"
+              @saved="onLaneSaved" @pick="(r) => (laneRole = r)" />
+          </SidePanel>
+          <SidePanel v-else-if="simOpen && proc" :kicker="simMode === 'adopt' ? '채택 전 점검' : '시뮬레이션'" :title="proc.name" @close="simOpen = false">
+            <OntoSimPanel :proc="proc" :mode="simMode" :admin="!!status?.admin" :call="childCall" :tasks="bpmnInfo.tasks" :busy="busy"
+              @paint="(m) => (simPaint = m)" @adopt="adoptFromSim" @mode="simTo" @task="(k) => { simOpen = false; sel = { kind: 'task', id: k } }" />
           </SidePanel>
           <SidePanel v-else-if="selEdge" kicker="관계" :title="`${taskName(selEdge.from)} → ${taskName(selEdge.to)}`" @close="sel = null">
             <EdgePanel :edge="selEdge">
@@ -895,15 +997,15 @@ onBeforeUnmount(() => {
           </SidePanel>
           <SidePanel v-else-if="selTask" kicker="일" :title="selTask.name" @close="sel = null">
             <TaskPanel :task="selTask" :edges="map.edges" :processes="processes" @edge="(e) => onSelect({ kind: 'edge', id: edgeId(e) })" @role="openRole" @proc="openProc">
-              <template #actions><OntoTaskPanel :task-key="selTask.key" :admin="!!status?.admin" hide-header @changed="loadMap"></OntoTaskPanel></template>
+              <template #actions><OntoTaskPanel :task-key="selTask.key" :admin="!!status?.admin" hide-header :proc-key="proc && !isRoutine ? procKey : ''" :call="childCall" @changed="loadMap" @lane="openLane"></OntoTaskPanel></template>
             </TaskPanel>
           </SidePanel>
           <SidePanel v-else-if="reviewOpen" kicker="학습 순환" title="검토 안건" @close="reviewOpen = false">
             <OntoReviewPanel :admin="!!status?.admin" :habits="map.habits || null" @changed="loadMap" @open-edge="(e) => onSelect({ kind: 'edge', id: edgeId(e) })" @open-task="(k) => showTask(k)" />
           </SidePanel>
           <SidePanel v-else-if="rolesOpen" kicker="역할" :title="roleKey ? roleName : '역할'" @close="rolesOpen = false; roleKey = ''">
-            <OntoRolePanel :role-key="roleKey" :roles="map.roles || []" :events="map.events || []" :triggers="map.triggers || []" :tasks="map.tasks" :admin="!!status?.admin"
-              @pick="(k) => (roleKey = k)" @task="showTask" @changed="loadMap" />
+            <OntoRolePanel :role-key="roleKey" :roles="map.roles || []" :events="map.events || []" :triggers="map.triggers || []" :tasks="map.tasks" :admin="!!status?.admin" :proc-name="proc && !isRoutine ? proc.name : ''"
+              @pick="(k) => (roleKey = k)" @task="showTask" @changed="loadMap" @lane="openLane" />
           </SidePanel>
           <SidePanel v-else-if="docsOpen" kicker="규정 · 업무 정의서" title="문서대로와 실제" @close="docsOpen = false">
             <OntoDocsPanel :tasks="map.tasks" @task="showTask" @proc="(k) => { docsOpen = false; pickProc(k) }" @changed="loadMap" />
@@ -931,9 +1033,6 @@ onBeforeUnmount(() => {
               <small v-if="timerMsg" class="tnote" data-testid="onto-timer-msg">{{ timerMsg }}</small>
             </div>
           </SidePanel>
-          <SidePanel v-else-if="snapOpen && proc" kicker="실행 모델" :title="`${proc.name} 스냅샷`" @close="snapOpen = false">
-            <OntoSnapshotPanel :proc="proc" :at="at" />
-          </SidePanel>
           <SidePanel v-else-if="caseId" kicker="건" title="이 건의 흐름" @close="caseId = ''">
             <OntoCasePanel :case-id="caseId" hide-header @open-task="(k) => showTask(k)" @moved="loadMap" />
           </SidePanel>
@@ -949,7 +1048,7 @@ onBeforeUnmount(() => {
           </SidePanel>
           </div>
           <!-- 폰: 입력 칸은 지도 아래 -->
-          <div v-if="boxOn && narrow" class="under">
+          <div v-if="boxOn && narrow && !newMode && !bpmnOn" class="under">
             <OntoEditBox ref="boxEl" v-model="editWords" :placeholder="editPlaceholder" :scope="editScope" :pending="editBusy === 'plan'" :picked="chosenN" :context="editContext" :error="plan ? '' : editErr"
               @submit="submitEdit" @clear-pick="clearChosen" @clear-context="resolveCtx = null" />
           </div>
@@ -1067,6 +1166,22 @@ h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
 .lg.agent { background: color-mix(in srgb, #2f9e6e 14%, transparent); border: 1.5px dashed #2f9e6e; }
 .lg.out { border: 1.5px dotted var(--text-tertiary); }
 .legend .and { font-weight: 600; color: var(--color-info); }
+/* 보기 탭(지도 | BPMN) · 단계 배지 + 채택 — 제목 줄 오른쪽 */
+.vtabs { display: inline-flex; height: 38px; padding: 3px; gap: 2px; border-radius: 19px; }
+.vtabs button { min-width: 58px; padding: 0 14px; border-radius: 16px; font-size: 13.5px; font-weight: 500; color: var(--text-secondary); }
+.vtabs button.on { background: var(--ink); color: var(--text-primary-on); font-weight: 600; }
+.vtabs button:disabled { opacity: .45; cursor: default; }
+.adoptbox { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 3px 0 12px; border-radius: 19px; background: var(--thin-bg); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.stg { font-size: 12.5px; font-weight: 600; padding: 2px 9px; border-radius: 10px; background: rgba(127 127 127 / .18); color: var(--text-secondary); white-space: nowrap; }
+.stg[data-status="suggested"] { background: color-mix(in srgb, var(--color-info) 22%, transparent); color: var(--text-primary); }
+.stg[data-status="adopted"] { background: color-mix(in srgb, var(--color-success) 26%, transparent); color: var(--text-primary); }
+.hbtn.adoptb { height: 32px; padding: 0 14px; border-radius: 16px; font-weight: 600; background: var(--ink); color: var(--text-primary-on); }
+.adoptbox[data-status="adopted"] .hbtn.adoptb:not(.on) { background: var(--button-bg); color: var(--text-primary); }
+/* 새 프로세스 패널이 왼쪽을 차지하면 지도와 그 위 줄은 오른쪽으로 */
+.card.creating > .ctl, .card.creating > .stage { margin-left: 432px; }
+/* BPMN 탭: 카드 전체 너비, 오른쪽 패널이 열리면 그만큼 비켜 준다 */
+.stage.bp { display: flex; flex-direction: column; padding-top: 12px; }
+.stage.bp.side :deep(.bt) { padding-right: 362px; }
 /* 아래쪽: 말로 고치기 입력 칸 + 범례(범례는 칸 바로 밑, 칸 높이와 상관없이) */
 .dock { position: absolute; z-index: 3; left: 16px; right: 170px; bottom: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
 .dock.side { right: 370px; }
@@ -1123,6 +1238,10 @@ h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
 .narrow .reread { width: 34px; padding: 0; justify-content: center; }
 .narrow .reread .lbl { display: none; }
 .narrow .hbtn { height: 34px; padding: 0 12px; font-size: 13px; }
+.narrow .vtabs, .narrow .adoptbox { height: 34px; }
+.narrow .vtabs button { min-width: 50px; padding: 0 12px; font-size: 13px; }
+.narrow .hbtn.adoptb { height: 28px; }
+.narrow .stage.bp { padding-top: 8px; }
 .narrow .src { font-size: 12.5px; line-height: 1.5; }
 .narrow .bar { flex-wrap: wrap; gap: 8px; }
 .narrow .chips { flex-basis: 100%; }

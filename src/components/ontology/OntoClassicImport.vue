@@ -1,0 +1,155 @@
+<script setup>
+// Classic 정의를 지도로 옮기기(녹화 rec-1815 「클래식에서 라이트로 넘어올 때 기존의 프로세스들을 마이그레이션 할 수 있는 기능」 — 계약
+// GET /ontology/classic · POST /ontology/classic/plan · POST /ontology/classic/apply → 작업 표 /ontology/jobs/:id): 회사의 Classic 프로세스
+// 정의를 고르고 → 미리 보기(단계 · 역할 · 길, 옮기며 잃는 것, 같은 일로 봄 — 같은 이름의 일은 하나로 합쳐짐) → 관리자가 「지도로 옮기기」.
+// 원 정의는 그대로(「옮김」 표시만), 옮긴 정의를 다시 옮겨도 하나. 한 번에 50개까지.
+// emits applied({job, ids}) · close
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import Icon from '../Icon.vue'
+import { api } from '../../api.js'
+import { classicPlanSummary, lossyText, mergeText } from './formal.js'
+
+const props = defineProps({ admin: Boolean, call: { type: Function, default: null } })
+const emit = defineEmits(['applied', 'close'])
+const call = (...a) => (props.call || api)(...a)
+const MAX = 50
+
+const defs = ref(null)
+const err = ref('')
+const busy = ref('')
+const chosen = ref([])
+const plans = ref(null) // [{id, ops, lossy, merges}]
+const job = ref(null)
+const q = ref('')
+onMounted(async () => {
+  try { defs.value = (await call('/ontology/classic')).defs || [] } catch (e) { err.value = e.status === 404 ? 'Classic 옮기기를 아직 쓸 수 없어요 — 서버가 이 기능을 아직 몰라요.' : e.message; defs.value = [] }
+})
+const shown = computed(() => (defs.value || []).filter((d) => !q.value.trim() || String(d.name || d.id).includes(q.value.trim())))
+// 옮긴 정의(linked)는 다시 옮기지 않는다 — 정의가 바뀐 것(stale)만 다시
+const can = (d) => !d.linked || d.stale
+function toggle(d) {
+  if (!can(d)) return
+  chosen.value = chosen.value.includes(d.id) ? chosen.value.filter((x) => x !== d.id) : chosen.value.length >= MAX ? chosen.value : [...chosen.value, d.id]
+  plans.value = null
+}
+const nameOf = (id) => defs.value?.find((d) => d.id === id)?.name || id
+async function preview() {
+  busy.value = 'plan'; err.value = ''
+  try { plans.value = (await call('/ontology/classic/plan', { method: 'POST', body: { ids: [...chosen.value] } })).plans || [] } catch (e) { err.value = e.message } finally { busy.value = '' }
+}
+let timer = 0
+async function apply() {
+  busy.value = 'apply'; err.value = ''
+  try {
+    const r = await call('/ontology/classic/apply', { method: 'POST', body: { ids: [...chosen.value] } })
+    job.value = { id: r.job, status: 'running' }
+    const ids = [...chosen.value]
+    const tick = async () => {
+      const j = await call(`/ontology/jobs/${encodeURIComponent(r.job)}`).catch(() => null)
+      if (j) job.value = { id: r.job, status: j.status, error: j.error, feed: j.detail?.feed || [] }
+      if (!j || j.status === 'running') { timer = setTimeout(tick, 1200); return }
+      busy.value = ''
+      if (j.status === 'failed') { err.value = j.error || '옮기지 못했어요.'; return }
+      for (const d of defs.value || []) if (ids.includes(d.id)) Object.assign(d, { linked: true, stale: false })
+      chosen.value = []
+      emit('applied', { job: r.job, ids, names: ids.map(nameOf) })
+    }
+    tick()
+  } catch (e) { err.value = e.message; busy.value = '' }
+}
+onBeforeUnmount(() => clearTimeout(timer))
+const sums = computed(() => (plans.value || []).map((p) => ({ ...p, s: classicPlanSummary(p) })))
+</script>
+
+<template>
+  <div class="ci" data-testid="onto-classic-import">
+    <div class="hd">
+      <b>Classic 정의에서 가져오기</b>
+      <button class="x press" aria-label="닫기" @click="emit('close')"><Icon name="close" :size="14" /></button>
+    </div>
+    <p class="muted">Classic 에서 쓰던 프로세스 정의를 지도로 옮겨요. 원래 정의는 그대로 두고, 옮긴 뒤에는 지도가 기준이 돼요.</p>
+    <p v-if="err" class="err" data-testid="onto-classic-error">{{ err }}</p>
+    <p v-if="!defs" class="muted pulse">정의를 불러오는 중…</p>
+
+    <!-- 고르기 -->
+    <template v-else-if="!plans">
+      <input v-if="defs.length > 6" v-model="q" class="find" placeholder="정의 이름으로 찾기" aria-label="정의 찾기" />
+      <p v-if="!defs.length && !err" class="muted">이 회사에는 옮길 Classic 정의가 없어요.</p>
+      <button v-for="d in shown" :key="d.id" class="def press" :class="{ on: chosen.includes(d.id), off: !can(d) }" :disabled="!can(d)" data-testid="onto-classic-def" :data-def="d.id" @click="toggle(d)">
+        <span class="ck"><Icon v-if="chosen.includes(d.id)" name="check" :size="12" /></span>
+        <span class="dn"><b>{{ d.name || d.id }}</b><small>단계 {{ d.steps || 0 }}개</small></span>
+        <span v-if="d.linked && d.stale" class="tag stale">정의가 바뀜</span>
+        <span v-else-if="d.linked" class="tag moved">옮김</span>
+      </button>
+      <div class="btns">
+        <small class="muted">{{ chosen.length ? `${chosen.length}개 골랐어요` : '옮길 정의를 고르세요' }}{{ chosen.length >= MAX ? ` — 한 번에 ${MAX}개까지` : '' }}</small>
+        <button class="go press" :disabled="!chosen.length || !!busy" data-testid="onto-classic-preview" @click="preview">{{ busy === 'plan' ? '미리 보는 중…' : '미리 보기' }}</button>
+      </div>
+    </template>
+
+    <!-- 미리 보기 -->
+    <template v-else>
+      <div v-for="p in sums" :key="p.id" class="plan" data-testid="onto-classic-plan" :data-def="p.id">
+        <div class="ph"><b>{{ p.s.name || nameOf(p.id) }}</b><small>단계 {{ p.s.steps }} · 길 {{ p.s.ways }}<template v-if="p.s.roles.length"> · 역할 {{ p.s.roles.join(' · ') }}</template><template v-if="p.s.agents"> · 에이전트 단계 {{ p.s.agents }}</template></small></div>
+        <ol class="steps"><li v-for="n in p.s.stepNames" :key="n" :class="{ start: n === p.s.start }">{{ n }}</li></ol>
+        <div v-if="p.merges?.length" class="box same" data-testid="onto-classic-merges">
+          <h5>같은 일로 봄 <small>이름이 같거나 거의 같은 일은 지도에서 하나로 합쳐요</small></h5>
+          <ul><li v-for="(m, i) in p.merges" :key="i">{{ mergeText(m) }}</li></ul>
+        </div>
+        <div v-if="p.lossy?.length" class="box lossy" data-testid="onto-classic-lossy">
+          <h5>옮기며 잃는 것 <small>지도에는 이런 것이 없어요 — 원래 정의에는 남아요</small></h5>
+          <ul><li v-for="(x, i) in p.lossy" :key="i">{{ lossyText(x) }}</li></ul>
+        </div>
+        <p v-else class="okline"><Icon name="check" :size="12" /> 잃는 것 없이 옮겨져요.</p>
+      </div>
+      <p v-if="job?.status === 'running'" class="muted pulse" data-testid="onto-classic-job">지도로 옮기는 중…</p>
+      <p v-else-if="job?.status === 'done'" class="ok" data-testid="onto-classic-done">옮겼어요. 새 프로세스는 「관찰」 단계로 지도에 있어요.</p>
+      <div class="btns">
+        <button class="ghost press" :disabled="!!busy" @click="plans = null">다시 고르기</button>
+        <button v-if="admin" class="go press" :disabled="!!busy || job?.status === 'done'" data-testid="onto-classic-apply" @click="apply">{{ busy === 'apply' ? '옮기는 중…' : '지도로 옮기기' }}</button>
+        <small v-else class="muted">옮기기는 관리자가 해요.</small>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.ci { display: flex; flex-direction: column; gap: 8px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hd b { font-size: 14.5px; font-weight: 600; }
+.x { width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--button-bg); color: var(--text-secondary); }
+.muted { margin: 0; font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
+.err { margin: 0; font-size: 13px; color: var(--color-error); }
+.ok { margin: 0; font-size: 12.5px; color: var(--color-success); }
+.find { height: 34px; padding: 0 12px; border-radius: 12px; border: 0; background: var(--field-bg); color: var(--text-primary); font: inherit; font-size: 13px; }
+.def { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 13px; background: var(--cell-bg); text-align: left; }
+.def.on { box-shadow: inset 0 0 0 1.5px var(--color-info); }
+.def.off { opacity: .55; cursor: default; }
+.ck { flex: none; width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--hairline); color: var(--color-info); }
+.dn { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dn b { font-size: 13.5px; font-weight: 600; }
+.dn small { font-size: 12px; color: var(--text-secondary); }
+.tag { flex: none; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 9999px; }
+.tag.moved { background: color-mix(in srgb, var(--color-success) 20%, transparent); }
+.tag.stale { background: color-mix(in srgb, #e8590c 20%, transparent); }
+.btns { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.btns small { margin-right: auto; }
+.go { height: 34px; padding: 0 16px; border-radius: 9999px; font-size: 13.5px; font-weight: 600; background: var(--ink); color: var(--ink-inverse); }
+.ghost { height: 34px; padding: 0 14px; border-radius: 9999px; font-size: 13px; color: var(--text-secondary); }
+.go:disabled, .ghost:disabled { opacity: .45; cursor: default; }
+.plan { padding: 12px; border-radius: 16px; background: var(--cell-bg); display: flex; flex-direction: column; gap: 8px; }
+.ph { display: flex; flex-direction: column; gap: 2px; }
+.ph b { font-size: 14px; font-weight: 600; }
+.ph small { font-size: 12px; color: var(--text-secondary); }
+.steps { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; counter-reset: s; }
+.steps li { counter-increment: s; font-size: 12.5px; padding: 3px 9px; border-radius: 9999px; background: var(--field-bg); }
+.steps li::before { content: counter(s) '. '; color: var(--text-tertiary); }
+.steps li.start { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-success) 55%, transparent); }
+.box { padding: 8px 10px; border-radius: 12px; }
+.box.same { background: color-mix(in srgb, var(--color-info) 10%, transparent); }
+.box.lossy { background: color-mix(in srgb, #e8590c 10%, transparent); }
+h5 { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; }
+h5 small { display: block; font-weight: 400; color: var(--text-secondary); font-size: 11.5px; }
+.box ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.45; }
+.okline { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--color-success); }
+</style>
