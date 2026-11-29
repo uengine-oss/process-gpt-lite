@@ -1,0 +1,147 @@
+// 정식 프로세스 화면의 순수 도우미(src/components/ontology/formal.js — 녹화 rec-1815: 지도 · BPMN 탭, 레인 시트, 단계 패널의 완료 기준,
+// 시뮬레이션, 채택 전 점검, 새 프로세스의 재료, Classic 옮기기 미리 보기).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  agentLabel, devicesOf, agentProblem, moveItem, addableAgents, whyKo, modeKo, fromKo, laneBadge, laneForElement, laneElementIds,
+  taskForElement, elementForTask, cleanList, sameList, simMarkers, minutesKo, simSummary, adoptCheck, toggleMaterial, materialRefs,
+  classicPlanSummary, lossyText, mergeText, readOpen, writeOpen,
+} from '../../src/components/ontology/formal.js'
+
+const catalog = {
+  local: [{ id: 'local:claude-code', label: 'Claude Code', devices: 2 }, { id: 'local:codex', label: 'Codex', devices: 0 }, { id: 'local:openhands', label: 'OpenHands', devices: 0 }],
+  server: [{ id: 'onto', label: '업무 에이전트' }, { id: 'deepagents', label: 'deepagents' }, { id: 'cliagents', label: 'Claude Code (서버)' }],
+}
+
+test('에이전트 이름 · 지금 돌릴 수 있는 컴퓨터 수 — 카탈로그가 있으면 그 이름, 서버 에이전트는 컴퓨터 수가 없다', () => {
+  assert.equal(agentLabel('local:codex', catalog), 'Codex')
+  assert.equal(agentLabel('onto'), '업무 에이전트')
+  assert.equal(agentLabel('local:mystery'), 'mystery')
+  assert.equal(devicesOf('local:claude-code', catalog), 2)
+  assert.equal(devicesOf('local:codex', catalog), 0)
+  assert.equal(devicesOf('onto', catalog), null)
+})
+
+test('우선순위: deepagents · cliagents 는 1순위로 못 두고(2순위는 됨), 같은 것 두 번도 막는다', () => {
+  assert.match(agentProblem(['deepagents', 'onto']), /1순위로 못 둬요/)
+  assert.match(agentProblem(['cliagents']), /Claude Code \(서버\)/)
+  assert.equal(agentProblem(['local:claude-code', 'deepagents']), '')
+  assert.match(agentProblem(['onto', 'onto']), /두 번/)
+  assert.equal(agentProblem([]), '')
+})
+
+test('순서 바꾸기는 새 목록을 돌려주고, 범위 밖이면 그대로', () => {
+  const a = ['local:claude-code', 'local:codex', 'onto']
+  assert.deepEqual(moveItem(a, 2, 0), ['onto', 'local:claude-code', 'local:codex'])
+  assert.deepEqual(moveItem(a, 0, 1), ['local:codex', 'local:claude-code', 'onto'])
+  assert.deepEqual(moveItem(a, 0, 9), a)
+  assert.deepEqual(a, ['local:claude-code', 'local:codex', 'onto'], '원래 목록은 그대로')
+  assert.deepEqual(addableAgents(a, catalog), ['local:openhands', 'deepagents', 'cliagents'])
+  assert.deepEqual(addableAgents([], null).slice(0, 3), ['local:claude-code', 'local:codex', 'local:openhands'])
+})
+
+test('화면 말: 건너뛴 까닭 · 누가 · 어디서 온 설정', () => {
+  assert.match(whyKo('no_device'), /꺼져/)
+  assert.equal(whyKo('something_new'), 'something_new')
+  assert.equal(modeKo('draft'), 'AI 초안 먼저')
+  assert.equal(modeKo(undefined), '사람')
+  assert.equal(fromKo('company'), '회사 기본을 따름')
+  assert.match(fromKo(null), /아직 정하지 않았어요/)
+})
+
+test('레인 배지: 사람 / 에이전트 순서 · 폴더 n, 맡을 사람이 없으면 경고', () => {
+  const b = laneBadge({ role: '영업', people: ['정하윤'], agents: ['local:claude-code', 'local:codex', 'onto'], folders: 1, mode: 'draft' }, catalog)
+  assert.equal(b.who, '정하윤')
+  assert.equal(b.agents, 'Claude Code → Codex → 업무 에이전트')
+  assert.equal(b.folders, 1)
+  assert.equal(b.mode, 'AI 초안 먼저')
+  assert.equal(b.warn, false)
+  const none = laneBadge({ role: '대표', people: [], agents: [], folders: [{ folderId: 'f' }, { folderId: 'g' }] })
+  assert.equal(none.warn, true)
+  assert.equal(none.who, '맡을 사람 없음')
+  assert.equal(none.folders, 2, '폴더 목록이면 그 수')
+  assert.equal(laneBadge({ people: [{ name: '가' }, { name: '나' }, { name: '다' }, { name: '라' }] }).who, '가 · 나 외 2명')
+  assert.equal(laneBadge({ people: ['가'], warn: true }).warn, true, '서버가 경고라 하면 경고')
+})
+
+test('BPMN 요소 → 레인: 이름이 맞는 것 먼저, 없으면 Lane_i 의 순서', () => {
+  const lanes = [{ role: '영업', label: '영업 · 정하윤' }, { role: '재무', label: '재무' }, { role: '대표' }]
+  assert.equal(laneForElement(lanes, { id: 'Lane_9', name: '재무' }).role, '재무')
+  assert.equal(laneForElement(lanes, { id: 'Lane_0', name: '영업 · 정하윤' }).role, '영업')
+  assert.equal(laneForElement(lanes, { id: 'Lane_2', name: '' }).role, '대표')
+  assert.equal(laneForElement(lanes, { id: 'Task_1', name: '견적서 작성' }), null)
+  const ids = laneElementIds(lanes, [{ id: 'Lane_0', type: 'bpmn:Lane', name: '영업 · 정하윤' }, { id: 'Lane_1', type: 'bpmn:Lane', name: '재무' }, { id: 'Lane_2', type: 'bpmn:Lane', name: '' }])
+  assert.deepEqual([...ids], [['영업', 'Lane_0'], ['재무', 'Lane_1'], ['대표', 'Lane_2']])
+  const tasks = [{ key: '견적서 작성', elementId: 'Activity_2' }]
+  assert.equal(taskForElement(tasks, 'Activity_2'), '견적서 작성')
+  assert.equal(taskForElement(tasks, 'Activity_9'), null)
+  assert.equal(elementForTask(tasks, '견적서 작성'), 'Activity_2')
+})
+
+test('체크리스트 · 완료 기준 목록은 서버와 같이 다듬는다(공백 · 빈 것 · 같은 것 · 20개 · 200자)', () => {
+  assert.deepEqual(cleanList(['  견적 금액 확인 ', '', '견적 금액 확인', '  할인율  10% 이하 ']), ['견적 금액 확인', '할인율 10% 이하'])
+  assert.equal(cleanList(Array.from({ length: 30 }, (_, i) => `항목 ${i}`)).length, 20)
+  assert.equal(cleanList(['가'.repeat(300)])[0].length, 200)
+  assert.equal(sameList(['a ', 'b'], ['a', 'b', '']), true)
+  assert.equal(sameList(['a'], ['b']), false)
+})
+
+test('시뮬레이션 칠하기: 지나온 단계 done, 지금 running(멈춤이면 waiting), 남은 길 next — 되풀이면 지금이 이긴다', () => {
+  const tasks = [{ key: 'A', elementId: 'E_A' }, { key: 'B', elementId: 'E_B' }, { key: 'C', elementId: 'E_C' }]
+  const steps = [{ task: 'A' }, { task: 'B', stop: true }, { task: 'A' }, { task: 'C' }]
+  assert.deepEqual(simMarkers(steps, tasks, 1), { E_A: 'done', E_B: 'waiting', E_C: 'next' })
+  assert.deepEqual(simMarkers(steps, tasks, 2), { E_A: 'running', E_B: 'done', E_C: 'next' })
+  assert.deepEqual(simMarkers(steps, tasks, -1), { E_A: 'next', E_B: 'next', E_C: 'next' })
+  assert.deepEqual(simMarkers([{ task: 'X' }], tasks, 0), {}, '그림에 없는 단계는 건너뛴다')
+})
+
+test('걸리는 시간 · 요약 조각', () => {
+  assert.equal(minutesKo(45), '45분')
+  assert.equal(minutesKo(200), '약 3시간 20분')
+  assert.equal(minutesKo(180), '약 3시간')
+  assert.equal(minutesKo(60 * 24 * 2 + 300), '약 2일')
+  assert.equal(minutesKo(0), '')
+  assert.deepEqual(simSummary({ people: 2, agents: 3, stops: 1, minutes: 90 }), ['사람 2명', '에이전트 3번', '멈춤 1곳', '예상 약 1시간 30분'])
+  assert.deepEqual(simSummary({}), ['사람 0명', '에이전트 0번', '멈춤 0곳'])
+})
+
+test('채택 전 점검: 경고가 없으면 ok, 있으면 결정 기록에 남길 까닭', () => {
+  assert.deepEqual(adoptCheck({ warnings: [] }), { ok: true, n: 0, reason: '' })
+  const c = adoptCheck({ warnings: [{ kind: 'no_person', text: '「대표」 레인에 맡을 사람이 없어요' }, { kind: 'no_done' }] })
+  assert.equal(c.ok, false)
+  assert.equal(c.n, 2)
+  assert.match(c.reason, /경고 2개를 보고 채택: 「대표」 레인에 맡을 사람이 없어요 \/ 완료 기준 없는 단계/)
+})
+
+test('새 프로세스의 재료: 같은 것을 다시 누르면 빠지고, 서버에는 참조 {kind, id} 만', () => {
+  let m = toggleMaterial([], { kind: 'procedure', id: 'p1', label: '출장비 정산 규정' })
+  m = toggleMaterial(m, { kind: 'mail', id: 'a9', label: '견적 요청' })
+  assert.equal(m.length, 2)
+  m = toggleMaterial(m, { kind: 'procedure', id: 'p1' })
+  assert.deepEqual(materialRefs(m), [{ kind: 'mail', id: 'a9' }])
+})
+
+test('Classic 옮기기 미리 보기: new_process 를 이름 · 단계 · 역할로, 잃는 것 · 같은 일로 봄은 글로', () => {
+  const s = classicPlanSummary({ id: 'd1', ops: [{ op: 'new_process', args: { name: '견적 요청 처리', start: '요청 접수', steps: [{ name: '요청 접수', role: '영업', runner: 'person' }, { name: '견적서 작성', role: '영업' }, { name: '재무 검토', role: '재무' }, { name: '초안', runner: 'agent', role: '' }], ways: [{ from: '요청 접수', to: '견적서 작성' }] } }] })
+  assert.equal(s.name, '견적 요청 처리')
+  assert.equal(s.steps, 4)
+  assert.equal(s.agents, 1)
+  assert.deepEqual(s.roles, ['영업', '재무'])
+  assert.equal(s.ways, 1)
+  assert.equal(lossyText('양식 칸 배치'), '양식 칸 배치')
+  assert.equal(lossyText({ kind: 'due', at: '대표 승인' }), '기한 「대표 승인」')
+  assert.equal(lossyText({ kind: 'x', text: '그대로' }), '그대로')
+  assert.equal(mergeText({ into: '견적서 작성', from: ['견적서 작성하기', '견적서 작성'] }), '「견적서 작성하기」 → 「견적서 작성」')
+  assert.equal(mergeText('「A」 = 「B」'), '「A」 = 「B」')
+})
+
+test('접어 둔 칸의 상태는 이 기기에 기억하고, 저장소가 막혀도 기본값', () => {
+  const m = new Map()
+  const store = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v) }
+  assert.equal(readOpen('onto.flowInfo', false, store), false)
+  writeOpen('onto.flowInfo', true, store)
+  assert.equal(readOpen('onto.flowInfo', false, store), true)
+  const broken = { getItem: () => { throw new Error('private') }, setItem: () => { throw new Error('private') } }
+  assert.equal(readOpen('x', true, broken), true)
+  assert.doesNotThrow(() => writeOpen('x', true, broken))
+})
