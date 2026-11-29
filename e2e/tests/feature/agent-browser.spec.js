@@ -104,9 +104,9 @@ function answerLlm(b) {
   if (/제목을|A title for/.test(sys)) return { content: '스튜디오 보고서' }
   return { content: b.response_format ? '{}' : 'OK' }
 }
-// (the effect gate — server lib/browser.js EFFECT_OPTIONS: removing reaches outside the person's workspace, generating stays in it)
-const effectOf = (state) => { const c = /Control: "([^"]*)"/.exec(state)?.[1] || /Web address: "([^"]*)"/.exec(state)?.[1] || ''; return /삭제|delete/i.test(c) ? { outside: 0.92 } : /생성/.test(c) ? { own: 0.9 } : { look: 0.9 } }
-const judgeOf = (keys, state = '') => (keys.includes('outside') ? effectOf(state) : keys.includes('login_needed') ? { ok: 1 } : keys.includes('idle') ? { busy: 1 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { other: 1 })
+// (the effect gate — server lib/browser.js EFFECT_OPTIONS: removing cannot be undone, generating stays in the person's own workspace)
+const effectOf = (state) => { const c = /Control: "([^"]*)"/.exec(state)?.[1] || /Web address: "([^"]*)"/.exec(state)?.[1] || ''; return /삭제|delete/i.test(c) ? { irreversible: 0.92 } : /생성/.test(c) ? { own: 0.9 } : { look: 0.9 } }
+const judgeOf = (keys, state = '') => (keys.includes('irreversible') ? effectOf(state) : keys.includes('login_needed') ? { ok: 1 } : keys.includes('idle') ? { busy: 1 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { other: 1 })
 
 // ---- the fake deepagents: to-dos, then Lite's /mcp/browser in the middle of its stream, then the answer from the result ----
 const agent = { calls: [], handbacks: [] }

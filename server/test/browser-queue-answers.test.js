@@ -463,16 +463,10 @@ test('BQ-I-10 웹사이트 소스가 「소스 0개」에 머무는 사이트: �
     (b) => ['note', { text: lastPage(b).text.split('\n').find((l) => l.startsWith('소스')) }],
     ['finish', { summary: 'Medium 글을 PDF 로 저장해 소스로 넣었어요.' }],
   ] }
-  const run = browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/nb`, own: true })
-  // the PDF this task made is not a file the person attached: before it goes to a site, the person approves on a card naming both
-  const ask = await until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.upload && m.content.state === 'pending'), 60000)
-  assert.ok(ask, '올리기 전에 묻는 카드')
-  // (which file it is — this task printed it, its size — not only its name)
-  assert.match(ask.content.question, /^「Agentic AI in practice\.pdf」을\(를\) .+\(127\.0\.0\.1\)에 올릴까요\? \(이 작업이 인쇄한 파일 · \d+(\.\d)? [KM]B\)$/)
-  assert.equal(ask.content.approval, true)
-  browser.resume(user.id, 'The user chose: 승인. Continue with that choice.')
-  const r = await run
+  // the PDF this task printed is one of its own files: with the person there it goes up without a card (2026-11-29 — lib/browserApprovals.js)
+  const r = await browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/nb`, own: true })
   assert.equal(r.state, 'done', r.summary)
+  assert.ok(!(await msgs(tid)).some((m) => m.kind === 'choice' && m.content.upload), '올리기 카드는 없다')
   assert.ok(bodies.some((b) => goalOf(b) === goal && /still waiting after/.test(lastTool(b))), '웹사이트 소스는 들어가지 않았다')
   assert.equal(r.notes.at(-1), '소스 1개: Agentic AI in practice.pdf')
   const file = (await msgs(tid)).find((m) => m.kind === 'file' && m.content.type === 'application/pdf')
@@ -513,15 +507,12 @@ test('BQ-I-11 이 방에서 AI 가 만든 PDF 하나 → 「이 PDF로 NotebookL
   scripts[goal] = uploader(goal, name)
   routes.push({ goal, start_url: `${site.url}/nb`, ack: '네, NotebookLM 브라우저를 열어 PDF를 소스로 넣고 팟캐스트를 만들게요.' })
   judged.file.push({ f0: 0.93, none: 0.07 })
-  judged.upload.push({ named: 0.91, not: 0.09 })
   const j0 = judgeCalls.length
   await runTurn({ user, session, threadId: tid, text: '이 PDF로 NotebookLM 팟캐스트 만들어 줘' })
   const c = await done(tid, 'NotebookLM 팟캐스트')
-  // the upload of a file the person did not attach: allowed by their own words, which named the file and the site (judged)
-  const uc = judgeCalls.slice(j0).find((x) => x.kind === 'upload')
-  assert.match(uc.state, /사용자가 한 말: 「이 PDF로 NotebookLM 팟캐스트 만들어 줘」/)
-  assert.match(uc.state, new RegExp(`올릴 파일: ${name.replace(/[.()]/g, '\\$&')}`))
-  assert.match(uc.state, /올릴 곳: 127\.0\.0\.1/)
+  // the upload of a file the person did not attach: one of this conversation's, found for the task — up without a card and without a
+  // judgment of the person's words (2026-11-29 — lib/browserApprovals.js)
+  assert.ok(!judgeCalls.slice(j0).some((x) => x.kind === 'upload'), '올리기 판정은 묻지 않는다')
   const fc = judgeCalls.slice(j0).find((x) => x.kind === 'file')
   assert.match(fc.options[0].label, /통신망 장애 온톨로지·광선로 단선 진단 보고서\.pdf · pdf · 1 KB · 이 방에서 AI 가 만든 파일/)
   assert.deepEqual(c.content.files.map((f) => f.name), [name])
@@ -585,7 +576,7 @@ test('BQ-R-01i 승인 카드를 기다리는 작업에 입력창으로 「응 �
   assert.equal(r.notes[0], 'the user approved: do it now')
 })
 
-test('BQ-R-02i 사람이 붙이지 않은 파일은 그 사람의 말이 파일과 사이트를 함께 말했거나 카드에서 승인했을 때만 올라간다 — 이름으로 다른 파일을 가져오지 않는다', { skip: !up }, async () => {
+test('BQ-R-02i 사람이 붙이지 않은 이 대화의 파일(작업이 찾은 것)은 사람이 있으면 카드 없이 올라간다(2026-11-29) — 이름으로 다른 파일을 가져오지는 않는다', { skip: !up }, async () => {
   const tid = await thread()
   const name = '내부 보고서.pdf'
   await madePdf(tid, name, 'r02')
@@ -600,17 +591,15 @@ test('BQ-R-02i 사람이 붙이지 않은 파일은 그 사람의 말이 파일�
     (b) => { said.push(lastTool(b)); return ['attach_file', { i: byType(b, 'file'), name }] },
     (b) => { said.push(lastTool(b)); return ['finish', { summary: '끝.' }] }] }
   judged.file.push({ f0: 0.05, f1: 0.9, none: 0.05 }) // at the start: the report (picked — not attached by the person)
-  const run = browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/nb`, own: true })
-  // nobody said where it goes (no words of the person): asked on a card, and 「취소」 keeps it here
-  const ask = await until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.upload && m.content.state === 'pending'), 60000)
-  assert.match(ask.content.question, /^「내부 보고서\.pdf」을\(를\) .+에 올릴까요\? \(이 방에서 AI 가 만든 파일 · 1 KB\)$/)
-  browser.resume(user.id, 'The user chose: 취소. Continue with that choice.')
-  const r = await run
+  const r = await browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/nb`, own: true })
   assert.equal(r.state, 'done')
+  // by a name it was never given: refused — only the files the existing rules resolved are the task's
   assert.match(said[0], /^error: no file named '다른 방의 것 같은 파일\.pdf' among this task's files \(내부 보고서\.pdf\)/)
-  assert.match(said[1], /^not uploaded: the person did not allow uploading "내부 보고서\.pdf" to 127\.0\.0\.1/)
-  assert.ok(!judgeCalls.some((c) => c.kind === 'upload' && c.state.includes(name)), '사람의 말이 없으면 판정에 묻지 않고 카드로')
-  assert.match(r.pageText, /소스 0개/, '올라가지 않았다')
+  // the file it found among this conversation's: up without a card, and without asking the judge
+  assert.equal(said[1], `attached ${name}`)
+  assert.ok(!(await msgs(tid)).some((m) => m.kind === 'choice' && m.content.upload), '올리기 카드는 없다')
+  assert.ok(!judgeCalls.some((c) => c.kind === 'upload' && c.state.includes(name)), '올리기 판정도 묻지 않는다')
+  assert.match(r.pageText, /소스 1개/, '올라갔다')
 })
 
 test('BQ-R-05i 프로젝트 방의 「A 마치고 B」: 순서가 정해지면 방 판정은 묻지 않는다(규칙 · 지시로 새지 않음)', { skip: !up }, async () => {

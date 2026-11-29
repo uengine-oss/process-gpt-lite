@@ -40,10 +40,10 @@ test('BQ-T-01 save_pdf: 지금 화면을 인쇄한 PDF 가 비공개 저장소(�
   assert.equal(card.taskId, 'task1')
   const made = task.files.at(-1)
   assert.deepEqual(task.files.map((f) => f.name), ['메모.pdf', 'Agentic AI in practice Medium.pdf'], '이 작업의 파일 — attach_file 이 이 이름으로 쓴다')
-  assert.equal(made.origin, 'made', '사람이 붙인 파일이 아니다: 다른 사이트에 올리기 전에 묻는다')
+  assert.equal(made.origin, 'made', '사람이 붙인 파일이 아니다: 에이전트의 작업이 사람이 말하지 않은 사이트에 올리기 전에는 묻는다')
   assert.deepEqual(made.private, { key: kept[0].key })
   assert.equal(made.url, undefined)
-  assert.match(out, /^saved Agentic AI in practice Medium\.pdf \(1 KB\) — one of this task's files now: give it to a site with attach_file name "Agentic AI in practice Medium\.pdf" \(the person is asked first unless they said where it goes\)$/)
+  assert.match(out, /^saved Agentic AI in practice Medium\.pdf \(1 KB\) — one of this task's files now: give it to a site with attach_file name "Agentic AI in practice Medium\.pdf"$/)
   // a name given by the agent wins; the same name again replaces, not doubles
   await pagePdf(d, task, 'medium-article.pdf', { keep: async () => {}, post: async () => {} })
   await pagePdf(d, task, 'medium-article', { keep: async () => {}, post: async () => {} })
