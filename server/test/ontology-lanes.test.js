@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as LN from '../lib/ontology/lanes.js'
 import { normalize } from '../lib/localAgents/agents.js'
+import { flowOrder, END } from '../lib/ontology/refine.js'
 
 const F1 = '11111111-1111-4111-8111-111111111111'
 const F2 = '22222222-2222-4222-8222-222222222222'
@@ -123,4 +124,28 @@ test('회사 기본(프로세스 *): 회사 줄이 있는 역할 + 물은 역할
   ])
   assert.deepEqual(LN.companyLanes(latest), { lanes: [{ role: '영업', mode: 'draft', agents: ['local:codex', 'onto'], waitMinutes: null, folders: [], from: 'company' }], processFolders: [] })
   assert.deepEqual(LN.companyLanes(latest, ['대표', '영업', '*']).lanes.map((l) => [l.role, l.from]), [['영업', 'company'], ['대표', null]])
+})
+
+// (2026-11-29 실제 엔진 점검 scripts/check-formal-graph.mjs: ontological-outside 는 순서 없는 MATCH 를 저장 순서로 답하고, 그 순서는 일을 쓸
+// 때마다 바뀐다 — 지도의 역할 순서 · 건에 고정한 레인이 그 순서를 따르면 안 된다)
+test('그래프가 일을 내놓는 순서와 상관없이: 레인 목록은 흐름 순서, 건에 고정한 레인은 같은 꼴', () => {
+  // the tasks as the engine gave them after a few writes (재무 검토 · 요청 접수 written last), the flow the corrections draw
+  const t = (key, role) => [key, { key, role, n: 0 }]
+  const view = {
+    proc: { key: 'said:q', entries: ['요청 접수'] },
+    tasks: new Map([t('대표 승인', '대표'), t('고객 회신', '영업'), t('재무 검토', '재무'), t('견적서 작성', '영업'), t('자료 조사', 'AI 리서처'), t('요청 접수', '영업')]),
+    edges: [['요청 접수', '자료 조사'], ['자료 조사', '견적서 작성'], ['견적서 작성', '재무 검토'], ['견적서 작성', '대표 승인'], ['재무 검토', '대표 승인'], ['대표 승인', '고객 회신'], ['고객 회신', END]]
+      .map(([from, to]) => ({ from, to, n: 0, p: 1 })),
+  }
+  assert.deepEqual(LN.rolesInFlow(view, flowOrder), ['영업', 'AI 리서처', '재무', '대표'])
+  // the same tasks in another storage order: the same lanes
+  const shuffled = { ...view, tasks: new Map([...view.tasks].reverse()) }
+  assert.deepEqual(LN.rolesInFlow(shuffled, flowOrder), ['영업', 'AI 리서처', '재무', '대표'])
+  assert.deepEqual(LN.rolesInFlow({ proc: {}, tasks: new Map(), edges: [] }, flowOrder), [])
+  // a case's frozen lanes (and the snapshot key that hashes them — run.js) do not depend on the order the roles came in
+  const latest = LN.latestOf([row('p1', '영업', { mode: 'draft', agents: ['onto'] }), row('*', '재무', { mode: 'complete', agents: ['onto'] }), row('p1', '대표', { mode: 'person' })])
+  const at = new Date('2026-11-29T11:00:00Z')
+  const a = LN.frozenOf(latest, 'p1', ['재무', '대표', '영업'], at), b = LN.frozenOf(latest, 'p1', ['영업', '재무', '대표'], at)
+  assert.equal(JSON.stringify(a), JSON.stringify(b))
+  assert.deepEqual(Object.keys(a.roles), ['대표', '영업', '재무'])
 })

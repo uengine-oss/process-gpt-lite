@@ -213,8 +213,12 @@ test('CI-04 옮긴 뒤 정의가 바뀌면 「정의가 바뀜」 표시만', as
 
 test('CI-05 지도에서 지운 프로세스는 다시 옮길 수 있다 — 같은 키로 되살아남', async () => {
   const key = classicKey(TENANT, DEF)
+  const order = [...graphProc(TENANT, key).tasks]
   const del = await call(boss, 'DELETE', `/ontology/said/${encodeURIComponent(key)}`)
   assert.equal(del.status, 200, JSON.stringify(del.body))
+  // the steps it took off, in the process's order — not the graph's row order (the engine's storage order moves as tasks are written)
+  assert.ok(del.body.tasks.length > 0)
+  assert.deepEqual(del.body.tasks, order.filter((k) => del.body.tasks.includes(k)))
   assert.equal(graphProc(TENANT, key).status, 'gone')
   assert.equal((await q(`select state from pro_def_links where tenant_id=$1 and proc_def_id=$2`, [TENANT, DEF]))[0].state, 'removed')
   assert.equal((await call(boss, 'GET', '/ontology/classic')).body.defs[0].linked, false)

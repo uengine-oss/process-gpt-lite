@@ -1,0 +1,84 @@
+check-formal-graph — 정식 프로세스 Cypher on a real Ontological engine (2026-11-29)
+engine: og-outside-bolt 0.1.0 (b7587c7) · Postgres TLS disable · Bolt bolt://127.0.0.1:27861 · install bolt · company <company> (graph pgpt_<company>, dropped at the end) · rounds 5
+setup: ghcr.io/uengine-oss/ontological-outside:b7587c7 (production tag, linux/amd64 under emulation on arm64) · supabase/postgres:15.8.1.060 · install SQL og-outside-install.sql (b7587c7) run as postgres, not a superuser · Bolt login postgres · TLS off (production: require) · own docker network
+started 2026-11-29T11:42:52.103Z · took 12 s
+
+groups
+  PASS  schema            checks 7/7 · cypher 0 (writes 0, errors 0, 0 ms) · 3279 ms
+  PASS  material          checks 7/7 · cypher 10 (writes 7, errors 0, 192 ms) · 314 ms
+  PASS  classic.list+plan checks 10/10 · cypher 1 (writes 0, errors 0, 33 ms) · 121 ms
+  PASS  classic.apply     checks 8/8 · cypher 21 (writes 16, errors 0, 143 ms) · 431 ms
+  PASS  classic.reapply   checks 3/3 · cypher 0 (writes 0, errors 0, 0 ms) · 257 ms
+  PASS  settings          checks 8/8 · cypher 7 (writes 2, errors 0, 25 ms) · 96 ms
+  PASS  lanes             checks 8/8 · cypher 3 (writes 0, errors 0, 120 ms) · 162 ms
+  PASS  bpmn              checks 10/10 · cypher 2 (writes 0, errors 0, 66 ms) · 232 ms
+  PASS  simulate          checks 11/11 · cypher 15 (writes 0, errors 0, 511 ms) · 782 ms
+  PASS  adopt             checks 6/6 · cypher 6 (writes 2, errors 0, 150 ms) · 233 ms
+  PASS  remove+re-move    checks 9/9 · cypher 15 (writes 8, errors 0, 167 ms) · 477 ms
+  PASS  map-screen        checks 43/43 · cypher 48 (writes 0, errors 0, 1551 ms) · 1970 ms
+
+schema: ensure_graph (fresh company graph, first call) 774 ms · legacy graph upgrade 11 ms → {"graph":"pgpt_pfcheck_015ba5_legacy","graph_created":false,"types_created":[],"properties_added":["Task.done"],"temporal_enabled":[],"round_trips":20,"ms":7.846} · again {"graph":"pgpt_pfcheck_015ba5_legacy","graph_created":false,"types_created":[],"properties_added":[],"temporal_enabled":[],"round_trips":6,"ms":1.552}
+        undeclared Task.done (a graph never upgraded): accepted, read back "[\"x\"]" — so saveDefinition’s retry without done never runs on this engine · after the upgrade: "[\"완료 기준\"]"
+        clock: database − this server 0 ms (createSaid’s validFrom is this server’s clock; its own MATCHes and writeDrafts’ read at the database’s now — a node made ahead of it was matched 0×)
+
+statements (distinct Cypher text the product sent through store.cypher, with the groups that sent them — readGraph() is one line per call: its 15 reads go together, Server-Timing counts them one by one)
+   1. R ×74    37 ms/call · rows 561 · errors 0 · material, classic.list+plan, classic.apply, lanes, bpmn, simulate, adopt, remove+re-move, map-screen
+      readGraph() — MATCH (t:Task) RETURN t · NEXT · End · Process · Event · TRIGGERS · RAISES · STARTS_ON · HAS_TASK · Role · PERFORMED_BY · Performer · PLAYS · OF_ROLE · Way · Meta
+   2. R ×11     2 ms/call · rows 11 · errors 0 · settings, map-screen
+      MATCH (t:Task {key:$key}) RETURN t
+   3. W ×9      5 ms/call · rows 0 · errors 0 · material, classic.apply
+      MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)
+   4. W ×8      3 ms/call · rows 0 · errors 0 · material, classic.apply
+      CREATE (t:Task {key:$key, name:$key, role:$role, kind:'…', n:0, n_cases:0, entry_share:0, exit_share:0, people:0, status:'…', pinned:false, candidate:false, sources:$sources})
+   5. W ×5      4 ms/call · rows 0 · errors 0 · remove+re-move
+      MATCH (t:Task {key:$key}) SET t.status=$status
+   6. W ×4      5 ms/call · rows 0 · errors 0 · classic.apply
+      MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut
+   7. R ×3      3 ms/call · rows 11 · errors 0 · material, classic.apply, remove+re-move
+      MATCH (t:Task) RETURN t.key AS key, t.status AS status
+   8. W ×2      3 ms/call · rows 0 · errors 0 · material, classic.apply
+      CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'…', status:'…', autonomy:'…', tasks:$tasks, entries:$entries, cases:0, band:'…', theta:0.05, summary_theta:0, half_life:0, theta_start:false, owner:$owner})
+   9. R ×2      2 ms/call · rows 1 · errors 0 · classic.apply, remove+re-move
+      MATCH (b:Process {key:$key}) RETURN b.status AS status
+  10. R ×2      3 ms/call · rows 8 · errors 0 · classic.apply, remove+re-move
+      UNWIND $keys AS k MATCH (t:Task {key:k}) RETURN t.key AS key, t.definition_md AS md
+  11. W ×2      6 ms/call · rows 0 · errors 0 · settings
+      MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut, t.done=$done
+  12. W ×2      4 ms/call · rows 1 · errors 0 · adopt
+      MATCH (b:Process {key:$key}) SET b.status=$status, b.owner=$owner RETURN b.key AS key, b.status AS status
+  13. W ×1      5 ms/call · rows 0 · errors 0 · remove+re-move
+      MATCH (b:Process {key:$key}) SET b.status=$status
+  14. W ×1      8 ms/call · rows 0 · errors 0 · remove+re-move
+      UNWIND $keys AS k MATCH (t:Task {key:k}) SET t.status='…'
+  15. W ×1      5 ms/call · rows 0 · errors 0 · remove+re-move
+      MATCH (b:Process {key:$key}) SET b.status=$status, b.name=$name, b.summary=$summary, b.tasks=$tasks, b.entries=$entries
+  16. R ×1      4 ms/call · rows 6 · errors 0 · remove+re-move
+      MATCH (b:Process {key:$key})-[:HAS_TASK]->(t:Task) RETURN t.key AS key
+
+timings (5 rounds after one warm-up, wall ms in this process · p50 / max · Server-Timing cypher count · cypher ms p50)
+  status       40 /    85 ms · cypher x16 34 ms
+  map          40 /    48 ms · cypher x16 34 ms
+  bpmn         49 /    55 ms · cypher x16 34 ms
+  lanes        37 /    50 ms · cypher x- 
+  task          6 /     9 ms · cypher x1 2 ms
+  simulate    136 /   154 ms · cypher x48 103 ms
+  classic       4 /     5 ms · cypher x0 0 ms
+  map screen (status + map + bpmn + lanes): p50 163 ms · max 227 ms
+
+parity with the stand-in (test/fixtures/fakeGraph.mjs, the same steps on another company — normalized ids · times · keys)
+  SAME  material          stand-in checks 7/7
+  SAME  classic.list+plan stand-in checks 10/10
+  SAME  classic.apply     stand-in checks 8/8
+  SAME  classic.reapply   stand-in checks 3/3
+  SAME  settings          stand-in checks 8/8
+  SAME  lanes             stand-in checks 8/8
+  SAME  bpmn              stand-in checks 10/10
+  SAME  simulate          stand-in checks 11/11
+  SAME  adopt             stand-in checks 6/6
+  SAME  remove+re-move    stand-in checks 9/9
+  SAME  map-screen        stand-in checks 15/15
+  row order of MATCH (t:Task) RETURN t (no ORDER BY): differs in 2/3 dumps — the engine answers in storage order, which moves as tasks are written (e.g. classic.apply: engine 구매 요청서 작성 › 대표 승인 › 발주 › 고객 회신 › 재무 검토 › 요청 접수 › 견적서 작성 › 자료 조사 · stand-in 구매 요청서 작성 › 대표 승인 › 발주 › 고객 회신 › 요청 접수 › 자료 조사 › 견적서 작성 › 재무 검토)
+  stand-in cleanup: rows left {} · tenant row 0
+
+cleanup: graph dropped true · rows written {"proc_def":2,"pro_policy_decisions":9,"users":5,"pro_local_devices":1,"pro_onto_jobs":3,"pro_corrections":2,"pro_role_assignments":2,"pro_lane_agents":4,"pro_def_links":1} · rows left {} · tenant row 0 · profiles 0
+result: 12/12 groups pass

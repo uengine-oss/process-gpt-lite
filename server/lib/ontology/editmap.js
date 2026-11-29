@@ -524,7 +524,9 @@ export async function removeSaid(me, procKey) {
   const w = { validFrom: new Date().toISOString(), actor: me.email || String(me.id), reason: `말로 만든 프로세스 지움 — ${p.name}` }
   await cypher('MATCH (b:Process {key:$key}) SET b.status=$status', { key: procKey, status: 'gone' }, w)
   const others = new Set(g.processes.filter((x) => x.key !== procKey).flatMap((x) => x.tasks || []))
-  const mine = g.tasks.filter((t) => (p.tasks || []).includes(t.key) && t.kind === 'said' && !others.has(t.key) && !(t.n > 0)).map((t) => t.key)
+  // (in the process's own order — the graph gives its tasks in the engine's storage order, which moves as they are written)
+  const own = new Set(g.tasks.filter((t) => t.kind === 'said' && !others.has(t.key) && !(t.n > 0)).map((t) => t.key))
+  const mine = [...new Set(p.tasks || [])].filter((k) => own.has(k))
   if (mine.length) await cypher(`UNWIND $keys AS k MATCH (t:Task {key:k}) SET t.status='gone'`, { keys: mine }, w)
   for (const s of g.startsOn.filter((x) => x.from === procKey && String(x.to).startsWith('timer:'))) await (await import('./timers.js')).setTimerStatus(me, s.to, 'gone').catch(() => {})
   await q(`delete from pro_corrections where tenant_id=$1 and proc_key=$2`, [T(), procKey])

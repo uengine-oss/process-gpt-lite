@@ -142,7 +142,8 @@ export function frozenOf(latest, procKey, roles = [], at = new Date()) {
   const names = new Set(roles.map((r) => clean(r)).filter(Boolean))
   for (const k of latest.keys()) { const [p, r] = k.split('\u0000'); if ((p === procKey || p === ALL) && r !== ALL) names.add(r) }
   const out = {}
-  for (const role of names) { const s = settingOf(latest, procKey, role); if (s) out[role] = s }
+  // (in a fixed order: the roles come in the graph's order, which the engine does not fix — run.js snapshot hashes these)
+  for (const role of [...names].sort()) { const s = settingOf(latest, procKey, role); if (s) out[role] = s }
   return { at: new Date(at).toISOString(), processFolders: latest.get(keyOf(procKey, ALL))?.folders || [], roles: out }
 }
 
@@ -155,15 +156,18 @@ export function foldersOf(frozen, roles = null) {
   return out
 }
 
+// a process's roles in the order its flow goes (order: refine.js flowOrder). Not the order the graph gives its tasks in: an unordered
+// MATCH on the engine answers in its storage order, which moves as tasks are written (a refined view's proc.tasks is in that order)
+export const rolesInFlow = (view, order) => [...new Set(order([...(view?.tasks?.values() || [])], view?.edges || [], view?.proc?.entries || []).filter(Boolean).map(laneRoleOf))]
+
 // ---------- the database ----------
 // (tests replace rolesOf: the process's roles come from the map — the graph)
 export const deps = {
   rolesOf: async (procKey) => {
     const { procGraph } = await import('./run.js')
+    const { flowOrder } = await import('./refine.js')
     const view = await procGraph(procKey)
-    const order = (view.proc?.tasks || []).map((k) => view.tasks.get(k)).filter(Boolean)
-    const tasks = order.length ? order : [...view.tasks.values()]
-    return { name: view.proc?.name || procKey, roles: [...new Set(tasks.map(laneRoleOf))] }
+    return { name: view.proc?.name || procKey, roles: rolesInFlow(view, flowOrder) }
   },
 }
 

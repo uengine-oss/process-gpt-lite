@@ -2,7 +2,9 @@
 // no Ontological DB (a local dev machine has none — e2e/README). One graph per tenant, as the real store keeps one graph per company:
 // cypher(query, params) understands the small set of statements the server's write paths send (CREATE a node · MATCH … SET · MATCH … CREATE a
 // relationship · MATCH … RETURN · UNWIND $keys AS k MATCH …) and throws on anything else, so a new statement is noticed; readGraph() answers
-// the way the real one shapes its result. Writes are counted per tenant (a read-only route must leave the count as it was).
+// the way the real one shapes its result — and, like the engine (ontological-outside), not in the order the nodes were made: a node a SET
+// wrote comes after the others (code must not read the graph's row order as the flow's). Writes are counted per tenant (a read-only route
+// must leave the count as it was).
 //   const G = await fakeGraph(mock)      — before importing anything that imports lib/ontology/store.js
 //   G.seed(tenant, { tasks, processes, next, roles }) · G.graph(tenant) · G.writes(tenant) · G.snapshot(tenant)
 // Needs: node --test --experimental-test-module-mocks
@@ -124,6 +126,10 @@ export async function fakeGraph(mock) {
       if (verb === 'SET') {
         const [set, ret] = tail.split(/ RETURN /)
         for (const r of rows) assign(r, set, p)
+        // the engine writes a node's new version as a new row: an unordered MATCH (readGraph has no ORDER BY) then gives it after the
+        // nodes not written since — the order of a label's nodes is not the order they were made in (checked on ontological-outside)
+        const vars = [...new Set(splitTop(set).map((part) => /^\s*(\w+)\./.exec(part)?.[1]).filter(Boolean))]
+        for (const r of rows) for (const v of vars) { const label = r[`${v}:label`]; const n = r[v]; if (label && n?.key !== undefined && nodes(g, label).get(n.key) === n) { nodes(g, label).delete(n.key); nodes(g, label).set(n.key, n) } }
         if (rows.length) bump(tenant)
         return ret ? rows.map((r) => project(r, ret)) : []
       }
