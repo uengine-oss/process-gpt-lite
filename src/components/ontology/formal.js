@@ -61,7 +61,9 @@ export const MODES = [
   { key: 'draft', ko: 'AI 초안 먼저', tip: '에이전트가 초안을 먼저 만들고, 사람이 확인하고 내요.' },
   { key: 'complete', ko: 'AI 끝까지', tip: '에이전트가 끝까지 하고 결과로 단계를 끝내요. 완료 기준을 못 채우면 사람에게 넘겨요.' },
 ]
-export const modeKo = (m) => MODES.find((x) => x.key === m)?.ko || '사람'
+// (null = 레인에 정하지 않음 — 단계마다 일 정의대로)
+export const modeKo = (m) => MODES.find((x) => x.key === m)?.ko || (m == null ? '일 정의대로' : '사람')
+export const MODE_NONE_TIP = '레인에 정하지 않았어요 — 단계마다 일 정의대로 해요(정의가 없으면 사람).'
 // 어디서 온 설정인가(laneOf from)
 export const FROM_KO = { task: '이 일에 직접 정함', process: '이 프로세스에서 정함', company: '회사 기본을 따름' }
 export const fromKo = (f) => FROM_KO[f] || '아직 정하지 않았어요 — 사람이 해요'
@@ -162,6 +164,17 @@ export function groupWarnings(list = []) {
     g.items.push({ at: w.at || '', text: w.text || warnKo(k) })
   }
   return out
+}
+
+// ---------- 사람 단계의 완료 기준(제출 화면) ----------
+// 처음 체크: 에이전트 초안이 채웠다고 본 것(doneCheck.met)
+export const doneInitial = (done = [], doneCheck = null) => (done || []).filter((d) => (doneCheck?.met || []).includes(d))
+// 제출 전에 한 번 물을 것: 체크하지 않은 완료 기준
+export const doneUnchecked = (done = [], checked = []) => (done || []).filter((d) => !(checked || []).includes(d))
+// 제출 values 에 싣기(완료 기준이 있을 때만 doneChecked — 서버는 막지 않고 남기기만 한다)
+export function withDoneChecked(values = {}, done = [], checked = []) {
+  if (!(done || []).length) return values
+  return { ...values, doneChecked: (done || []).filter((d) => (checked || []).includes(d)) }
 }
 
 // ---------- 채택 ----------

@@ -2,7 +2,7 @@
 // 단계의 체크리스트와 완료 기준(녹화 rec-1815 「체크리스트가 없네 · 완료 기준이 있어야 하지, Definition of done」 — 계약 「단계 설정」):
 // 일 정의 머리말의 checkpoints(화면 이름 「체크리스트」)와 done(완료 기준)을 목록으로 고친다. 저장은 관리자(PUT /ontology/tasks/:key/settings,
 // 머리말만 바뀌고 본문은 그대로). 완료 기준이 없으면 채택 전 점검이 알려 준다.
-// emits saved(task)
+// emits saved(view) — PUT 이 돌려준 일 보기(GET /ontology/tasks/:key 와 같은 꼴)
 import { ref, computed, watch, nextTick } from 'vue'
 import { api } from '../../api.js'
 import Icon from '../Icon.vue'
@@ -55,10 +55,11 @@ async function save() {
   try {
     const body = { checkpoints: cleanList(lists.value.checkpoints), done: cleanList(lists.value.done) }
     const r = await call(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/settings`, { method: 'PUT', body })
-    saved.value = { checkpoints: cleanList(r?.task?.checkpoints ?? body.checkpoints), done: cleanList(r?.task?.done ?? body.done) }
+    const got = r?.parsed || r?.task || {}
+    saved.value = { checkpoints: cleanList(got.checkpoints ?? body.checkpoints), done: cleanList(got.done ?? body.done) }
     lists.value = { checkpoints: [...saved.value.checkpoints], done: [...saved.value.done] }
     note.value = '저장했어요. 다음에 열리는 단계부터 이 체크리스트와 완료 기준으로 확인해요.'
-    emit('saved', r?.task || null)
+    emit('saved', r || null)
   } catch (e) { err.value = e.message } finally { busy.value = false }
 }
 const SECS = [

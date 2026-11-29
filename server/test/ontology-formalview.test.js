@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {
   agentLabel, devicesOf, agentProblem, moveItem, addableAgents, whyKo, modeKo, fromKo, laneBadge, laneForElement, laneElementIds,
   taskForElement, elementForTask, cleanList, sameList, simMarkers, minutesKo, simSummary, adoptCheck, groupWarnings, toggleMaterial, materialRefs,
-  classicPlanSummary, lossyText, mergeText, readOpen, writeOpen,
+  classicPlanSummary, lossyText, mergeText, readOpen, writeOpen, doneInitial, doneUnchecked, withDoneChecked,
 } from '../../src/components/ontology/formal.js'
 
 const catalog = {
@@ -44,7 +44,8 @@ test('화면 말: 건너뛴 까닭 · 누가 · 어디서 온 설정', () => {
   assert.match(whyKo('no_device'), /꺼져/)
   assert.equal(whyKo('something_new'), 'something_new')
   assert.equal(modeKo('draft'), 'AI 초안 먼저')
-  assert.equal(modeKo(undefined), '사람')
+  assert.equal(modeKo(undefined), '일 정의대로', '레인에 정하지 않음(mode null)')
+  assert.equal(modeKo('weird'), '사람')
   assert.equal(fromKo('company'), '회사 기본을 따름')
   assert.match(fromKo(null), /아직 정하지 않았어요/)
 })
@@ -140,6 +141,16 @@ test('Classic 옮기기 미리 보기: new_process 를 이름 · 단계 · 역�
   assert.equal(lossyText({ kind: 'x', text: '그대로' }), '그대로')
   assert.equal(mergeText({ into: '견적서 작성', from: ['견적서 작성하기', '견적서 작성'] }), '「견적서 작성하기」 → 「견적서 작성」')
   assert.equal(mergeText('「A」 = 「B」'), '「A」 = 「B」')
+})
+
+test('제출 화면의 완료 기준: 에이전트 초안이 채운 것은 처음부터 체크, 안 한 것만 묻고, values 에 doneChecked', () => {
+  const done = ['모든 칸이 채워짐', '합계가 맞음', '고객 이름이 바름']
+  assert.deepEqual(doneInitial(done, { met: ['합계가 맞음', '딴 것'], unmet: ['모든 칸이 채워짐'] }), ['합계가 맞음'])
+  assert.deepEqual(doneInitial(done, null), [])
+  assert.deepEqual(doneUnchecked(done, ['합계가 맞음']), ['모든 칸이 채워짐', '고객 이름이 바름'])
+  assert.deepEqual(doneUnchecked([], ['x']), [])
+  assert.deepEqual(withDoneChecked({ a: 1 }, done, ['고객 이름이 바름', '모든 칸이 채워짐']), { a: 1, doneChecked: ['모든 칸이 채워짐', '고객 이름이 바름'] }, '완료 기준 순서대로')
+  assert.deepEqual(withDoneChecked({ a: 1 }, [], ['x']), { a: 1 }, '완료 기준이 없으면 그대로')
 })
 
 test('접어 둔 칸의 상태는 이 기기에 기억하고, 저장소가 막혀도 기본값', () => {

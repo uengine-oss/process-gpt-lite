@@ -153,6 +153,8 @@ export function formalMock(m, { admin = true } = {}) {
   lanes.set(`${DESIGN}\u0000재무`, { mode: 'complete', agents: ['onto'], waitMinutes: null, folders: [] })
   lanes.set(`${DESIGN}\u0000*`, { folders: [{ folderId: 'f-rules', label: '회사 규정' }] })
   lanes.set('*\u0000설계', { mode: 'draft', agents: ['local:codex', 'onto'], waitMinutes: null, folders: [{ folderId: 'f-design', label: '설계 표준 도면' }] })
+  // a role this process no longer has on the map (GET lanes: extra)
+  lanes.set(`${DESIGN}\u0000견적팀`, { mode: 'complete', agents: ['onto'], waitMinutes: null, folders: [] })
   settings.set('견적서 작성', { checkpoints: ['단가표의 최신 단가로 계산', '할인율 10% 넘으면 재무에 알림'], done: ['견적서.xlsx 의 모든 칸이 채워짐', '합계 금액이 요청 범위와 맞음', '고객 이름 · 날짜가 바름'], runner: 'draft' })
 
   const procOf = (key) => m.processes.find((p) => p.key === key) || fail('그런 프로세스가 없어요.', 404)
@@ -168,9 +170,13 @@ export function formalMock(m, { admin = true } = {}) {
     if (own) return { role, mode: own.mode || 'person', agents: own.agents || [], waitMinutes: own.waitMinutes ?? null, folders: own.folders || [], from: 'process' }
     const co = lanes.get(`*\u0000${role}`)
     if (co) return { role, mode: co.mode || 'person', agents: co.agents || [], waitMinutes: co.waitMinutes ?? null, folders: co.folders || [], from: 'company' }
-    return { role, mode: 'person', agents: [], waitMinutes: null, folders: [], from: null }
+    return { role, mode: null, agents: [], waitMinutes: null, folders: [], from: null }
   }
-  const lanesView = (proc) => ({ lanes: rolesOf(proc).map((r) => laneOf(proc, r)), processFolders: lanes.get(`${proc}\u0000*`)?.folders || [] })
+  const lanesView = (proc) => {
+    const roles = rolesOf(proc)
+    const extra = [...lanes.keys()].filter((k) => k.startsWith(`${proc}\u0000`)).map((k) => k.split('\u0000')[1]).filter((r) => r !== '*' && !roles.includes(r))
+    return { lanes: [...roles.map((r) => laneOf(proc, r)), ...extra.map((r) => ({ ...laneOf(proc, r), extra: true }))], processFolders: lanes.get(`${proc}\u0000*`)?.folders || [] }
+  }
   // pickAgent: 담당자 컴퓨터가 돌릴 수 있는 첫 로컬 CLI, 없으면 첫 서버 에이전트(deepagents · cliagents 는 1순위로 못 둔다)
   function pick(list, offline = []) {
     const tried = []
@@ -191,10 +197,10 @@ export function formalMock(m, { admin = true } = {}) {
     const runner = s.runner || t.runner || (t.role === '재무' ? 'agent' : 'person')
     const form = FORMS[key]
     return {
-      task: { key, name: t.name || key, role: t.role || '', pinned: pins.has(key), n: t.n || 0, status: t.status || 'active', done: s.done || [], checkpoints: s.checkpoints || [], runner },
-      definition: `---\nname: ${key}\nkind: task\nrunner: ${runner}\n${(s.checkpoints || []).length ? `checkpoints:\n${s.checkpoints.map((c) => `  - ${c}`).join('\n')}\n` : ''}${(s.done || []).length ? `done:\n${s.done.map((c) => `  - ${c}`).join('\n')}\n` : ''}---\n\n## 하는 일\n1. 요청 메일과 첨부를 읽어요.\n2. ${form || '결과물'}을 만들어요.\n`,
+      task: { key, name: t.name || key, role: t.role || '', pinned: pins.has(key), n: t.n || 0, status: t.status || 'active' },
+      definition: `---\nname: ${key}\nkind: task\nrunner: ${runner}\n${s.lane === 'own' ? 'lane: own\n' : ''}${(s.checkpoints || []).length ? `checkpoints:\n${s.checkpoints.map((c) => `  - ${c}`).join('\n')}\n` : ''}${(s.done || []).length ? `done:\n${s.done.map((c) => `  - ${c}`).join('\n')}\n` : ''}---\n\n## 하는 일\n1. 요청 메일과 첨부를 읽어요.\n2. ${form || '결과물'}을 만들어요.\n`,
       parsed: { runner, description: `「${key}」 — 메일 · 인계에서 찾은 일이에요.`, skills: key === '견적서 작성' ? ['quote-draft'] : [], outputs: form ? [{ name: form.replace(/\.[a-z]+$/, ''), format: form.split('.').pop(), template: form }] : [],
-        checkpoints: s.checkpoints || [], done: s.done || [] },
+        checkpoints: s.checkpoints || [], done: s.done || [], ...(s.lane === 'own' ? { lane: 'own' } : {}) },
       labels: [], templates: form ? [{ name: form, file: `templates/${form}`, seen: 12 }] : [],
     }
   }
@@ -211,7 +217,8 @@ export function formalMock(m, { admin = true } = {}) {
       seen.set(at, (seen.get(at) || 0) + 1)
       if (seen.get(at) > 3) break
       const t = F.tasks.find((x) => x.key === at) || { key: at, role: '' }
-      const L = laneOf(proc, t.role)
+      const L0 = laneOf(proc, t.role)
+      const L = { ...L0, mode: L0.mode || (t.runner === 'agent' ? 'complete' : 'person') }
       const people = PEOPLE[t.role] || []
       const s = settings.get(at) || {}
       const chosen = L.mode === 'person' ? { agent: null, tried: [] } : pick(L.agents, offline)
@@ -302,9 +309,10 @@ export function formalMock(m, { admin = true } = {}) {
       if (!admin) fail('단계 설정은 관리자만 바꿀 수 있어요.', 403)
       const key = decodeURIComponent(r[1])
       const cur = settings.get(key) || {}
-      settings.set(key, { ...cur, ...(body.done ? { done: body.done } : {}), ...(body.checkpoints ? { checkpoints: body.checkpoints } : {}), ...(body.runner ? { runner: body.runner } : {}) })
-      const v = taskView(key)
-      return { task: { ...v.task, definition_md: v.definition } }
+      settings.set(key, { ...cur, ...(body.done ? { done: body.done } : {}), ...(body.checkpoints ? { checkpoints: body.checkpoints } : {}), ...(body.runner ? { runner: body.runner } : {}),
+        ...(body.lane === 'own' ? { lane: 'own' } : body.lane === 'follow' ? { lane: undefined } : {}) })
+      // the same shape as GET /ontology/tasks/:key
+      return taskView(key)
     }
     r = /^\/ontology\/tasks\/([^/]+)\/pin$/.exec(path)
     if (r && method === 'POST') { const key = decodeURIComponent(r[1]); if (body.pinned === false) pins.delete(key); else pins.add(key); return { key, pinned: body.pinned !== false } }
@@ -320,7 +328,7 @@ export function formalMock(m, { admin = true } = {}) {
       const xml = bpmnOf(p.name, roles, D)
       return {
         xml,
-        lanes: roles.map((role) => { const L = laneOf(proc, role); return { role, label: role, people: PEOPLE[role] || [], agents: L.mode === 'person' ? [] : L.agents, mode: L.mode, folders: L.folders.length, warn: !(PEOPLE[role] || []).length } }),
+        lanes: roles.map((role) => { const L = laneOf(proc, role); return { role, label: role, people: PEOPLE[role] || [], agents: L.mode === 'person' || !L.mode ? [] : L.agents, mode: L.mode, folders: L.folders.length, warn: !(PEOPLE[role] || []).length } }),
         tasks: D.order.map((k, i) => ({ key: k, elementId: `Activity_${i + 1}` })),
       }
     }

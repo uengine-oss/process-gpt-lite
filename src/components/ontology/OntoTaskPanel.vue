@@ -132,37 +132,44 @@ async function skilled(x) { await load(); note.value = ''; emit('changed', { kin
 const lane = computed(() => (lanes.value?.lanes || []).find((l) => l.role === t.value.role) || null)
 const laneB = computed(() => (lane.value ? laneBadge(lane.value) : null))
 const procFolders = computed(() => lanes.value?.processFolders || [])
-// 이 일만 따로 정한 에이전트(일 정의 머리말 agent · local)가 있으면 그것이 레인보다 먼저
-const ownAgent = computed(() => !!(p.value.local || p.value.agent))
-const showOwn = ref(false)
-watch(() => props.taskKey, () => { showOwn.value = false })
+// 이 일만 따로 정함(일 정의 머리말 lane: own, 또는 agent: local:*)이면 그것이 레인보다 먼저 — 「이 일만 따로 정하기」 · 「레인 따르기」
+// (PUT …/settings {lane:'own'|'follow'})
+const ownAgent = computed(() => p.value.lane === 'own' || !!p.value.local)
+async function setLane(v) {
+  if (!props.admin || busy.value) return
+  busy.value = 'lane'; err.value = ''
+  try {
+    const r = await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/settings`, { method: 'PUT', body: { lane: v } })
+    if (r?.task) { d.value = r; text.value = r.definition || '' } else await load()
+    emit('changed', { kind: 'settings', key: props.taskKey })
+  } catch (e) { err.value = e.message } finally { busy.value = '' }
+}
 // 누가(이 일): 사람 / AI 초안 먼저 / AI 끝까지 — 일 정의의 runner(+ autonomy)
 const RUN3 = [{ key: 'person', ko: '사람' }, { key: 'draft', ko: 'AI 초안 먼저' }, { key: 'agent', ko: 'AI 끝까지' }]
 const run3 = computed(() => {
-  const r = t.value.runner || p.value.runner
+  const r = p.value.runner
   if (r === 'draft') return 'draft'
   if (r === 'agent') return p.value.autonomy === 'draft' ? 'draft' : 'agent'
   if (r === 'person') return 'person'
-  return lane.value ? ({ person: 'person', draft: 'draft', complete: 'agent' }[lane.value.mode] || 'person') : 'person'
+  return { person: 'person', draft: 'draft', complete: 'agent' }[lane.value?.mode] || 'person'
 })
-const runFromLane = computed(() => !(t.value.runner || p.value.runner) && !!lane.value)
+const runFromLane = computed(() => !p.value.runner && !!lane.value?.mode && !ownAgent.value)
 async function setRunner(k) {
   if (!props.admin || busy.value || k === run3.value) return
   busy.value = 'runner'; err.value = ''
   try {
     const r = await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/settings`, { method: 'PUT', body: { runner: k } })
-    await load()
-    if (r?.task?.runner) d.value = { ...d.value, task: { ...d.value.task, runner: r.task.runner } }
+    if (r?.task) { d.value = r; text.value = r.definition || '' } else await load()
     note.value = ''
     emit('changed', { kind: 'settings', key: props.taskKey })
   } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
-function onSettings(task) {
-  if (task && d.value) d.value = { ...d.value, task: { ...d.value.task, done: task.done, checkpoints: task.checkpoints }, parsed: { ...d.value.parsed, done: task.done, checkpoints: task.checkpoints } }
+function onSettings(view) {
+  if (view?.task) { d.value = view; text.value = view.definition || '' }
   emit('changed', { kind: 'settings', key: props.taskKey })
 }
-const doneList = computed(() => t.value.done || p.value.done || [])
-const checkList = computed(() => t.value.checkpoints || p.value.checkpoints || [])
+const doneList = computed(() => p.value.done || [])
+const checkList = computed(() => p.value.checkpoints || [])
 // 일 정의 원문: 접어 두고 이 기기에 기억
 const defOpen = ref(readOpen('onto.taskDefOpen', false))
 watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
@@ -178,7 +185,7 @@ watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
         <h3>{{ t.name || t.key }}</h3></template>
         <div class="meta">
           <span v-if="t.role" class="tag">{{ t.role }}</span>
-          <span v-if="p.runner || t.runner" class="tag" :class="run3 === 'person' ? 'person' : 'agent'">{{ RUN3.find((r) => r.key === run3)?.ko }}</span>
+          <span v-if="p.runner" class="tag" :class="run3 === 'person' ? 'person' : 'agent'">{{ RUN3.find((r) => r.key === run3)?.ko }}</span>
           <span v-if="t.pinned" class="tag pin" data-testid="onto-task-pinned">고정</span>
           <span v-if="t.status === 'retired'" class="tag ret">은퇴함</span>
           <small v-if="t.n">{{ t.n }}번 나왔어요</small>
@@ -198,8 +205,8 @@ watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
         <div class="hrow top">
           <span class="hk">에이전트</span>
           <div class="hv">
-            <template v-if="ownAgent || showOwn">
-              <span class="src own">이 일만</span>
+            <template v-if="ownAgent">
+              <span class="src own" data-testid="onto-task-lane-own">이 일만</span>
               <OntoTaskAgent :task-key="taskKey" :parsed="p" :admin="admin" :call="call" @saved="load(); emit('changed', { kind: 'definition', key: taskKey })" />
               <small v-if="lane" class="hint">레인 「{{ t.role }}」 설정보다 이것이 먼저예요.</small>
             </template>
@@ -210,7 +217,8 @@ watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
             </template>
             <span class="links">
               <button v-if="t.role && procKey" class="lnk press" data-testid="onto-task-lane-open" @click="emit('lane', t.role)">레인 「{{ t.role }}」 설정</button>
-              <button v-if="admin && !ownAgent && !showOwn" class="lnk press" data-testid="onto-task-own-agent" @click="showOwn = true">이 일만 따로 정하기</button>
+              <button v-if="admin && !ownAgent" class="lnk press" :disabled="!!busy" data-testid="onto-task-own-agent" @click="setLane('own')">이 일만 따로 정하기</button>
+              <button v-if="admin && ownAgent && p.lane === 'own'" class="lnk press" :disabled="!!busy" data-testid="onto-task-follow-lane" @click="setLane('follow')">레인 설정 따르기</button>
             </span>
           </div>
         </div>

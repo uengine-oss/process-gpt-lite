@@ -7,7 +7,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { api } from '../../api.js'
 import Icon from '../Icon.vue'
-import { MODES, modeKo, fromKo, agentLabel, devicesOf, isLocal, agentProblem, moveItem, addableAgents, laneBadge } from './formal.js'
+import { MODES, MODE_NONE_TIP, modeKo, fromKo, agentLabel, devicesOf, isLocal, agentProblem, moveItem, addableAgents, laneBadge } from './formal.js'
 
 const props = defineProps({
   procKey: { type: String, default: '' },
@@ -34,8 +34,8 @@ const pf = ref([]) // process-wide template folders (role '*')
 
 const lane = computed(() => view.value?.lanes?.find((l) => l.role === props.role) || null)
 function reset() {
-  const l = lane.value || { mode: 'person', agents: [], waitMinutes: null, folders: [], from: null }
-  f.value = { mode: l.mode || 'person', agents: [...(l.agents || [])], wait: l.waitMinutes != null, waitMinutes: l.waitMinutes ?? 30, folders: [...(l.folders || [])],
+  const l = lane.value || { mode: null, agents: [], waitMinutes: null, folders: [], from: null }
+  f.value = { mode: l.mode || null, agents: [...(l.agents || [])], wait: l.waitMinutes != null, waitMinutes: l.waitMinutes ?? 30, folders: [...(l.folders || [])],
     scope: company.value || l.from === 'company' ? 'company' : 'process' }
   pf.value = [...(view.value?.processFolders || [])]
 }
@@ -54,12 +54,12 @@ onMounted(async () => {
 const dirty = computed(() => {
   const l = lane.value
   if (!f.value) return false
-  const was = { mode: l?.mode || 'person', agents: l?.agents || [], waitMinutes: l?.waitMinutes ?? null, folders: (l?.folders || []).map((x) => x.folderId), scope: company.value || l?.from === 'company' ? 'company' : 'process' }
+  const was = { mode: l?.mode || null, agents: l?.agents || [], waitMinutes: l?.waitMinutes ?? null, folders: (l?.folders || []).map((x) => x.folderId), scope: company.value || l?.from === 'company' ? 'company' : 'process' }
   const now = { mode: f.value.mode, agents: f.value.agents, waitMinutes: f.value.wait ? Number(f.value.waitMinutes) || null : null, folders: f.value.folders.map((x) => x.folderId), scope: f.value.scope }
   return JSON.stringify(was) !== JSON.stringify(now)
 })
 const pfDirty = computed(() => JSON.stringify((view.value?.processFolders || []).map((x) => x.folderId)) !== JSON.stringify(pf.value.map((x) => x.folderId)))
-const aiMode = computed(() => f.value?.mode !== 'person')
+const aiMode = computed(() => f.value?.mode === 'draft' || f.value?.mode === 'complete')
 const problem = computed(() => {
   if (!f.value || !aiMode.value) return ''
   if (!f.value.agents.length) return 'AI 가 맡는 레인이에요 — 에이전트를 하나 이상 넣어 주세요.'
@@ -99,7 +99,7 @@ async function save() {
   if (problem.value) { err.value = problem.value; return }
   busy.value = 'save'; err.value = ''; note.value = ''
   try {
-    const body = { role: props.role, scope: f.value.scope, mode: f.value.mode, agents: f.value.agents, waitMinutes: f.value.wait ? Number(f.value.waitMinutes) || null : null, folders: f.value.folders }
+    const body = { role: props.role, scope: f.value.scope, ...(f.value.mode ? { mode: f.value.mode } : {}), agents: f.value.agents, waitMinutes: f.value.wait ? Number(f.value.waitMinutes) || null : null, folders: f.value.folders }
     view.value = await call(procPath.value, { method: 'PUT', body })
     reset()
     note.value = `저장했어요. ${f.value.scope === 'company' ? '이 역할이 나오는 모든 프로세스의 기본이에요 — ' : ''}새로 시작하는 건부터 이 설정으로 가요. 진행 중인 건은 시작할 때의 레인 그대로예요.`
@@ -135,7 +135,7 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
     <template v-else-if="!role">
       <p class="muted">{{ procName ? `「${procName}」의 레인(역할)마다 누가 하는지, 어떤 에이전트를 어떤 순서로 쓰는지, 어떤 템플릿 폴더를 보는지 정해요.` : '역할마다 누가 하는지 정해요.' }}</p>
       <button v-for="l in view?.lanes || []" :key="l.role" class="lrow press" data-testid="onto-lane-item" :data-role="l.role" @click="emit('pick', l.role)">
-        <span class="ln"><b>{{ l.role }}</b><small>{{ modeKo(l.mode) }}<template v-if="l.agents?.length"> · {{ badgeOf(l).agents }}</template><template v-if="l.folders?.length"> · 폴더 {{ l.folders.length }}</template></small></span>
+        <span class="ln"><b>{{ l.role }}<i v-if="l.extra" class="xtra">지도에 없는 역할</i></b><small>{{ modeKo(l.mode) }}<template v-if="l.agents?.length"> · {{ badgeOf(l).agents }}</template><template v-if="l.folders?.length"> · 폴더 {{ l.folders.length }}</template></small></span>
         <span class="from" :class="{ none: !l.from }">{{ fromKo(l.from) }}</span>
         <Icon name="chevron" :size="13" />
       </button>
@@ -145,6 +145,7 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
     <template v-else-if="f">
       <div class="head">
         <span class="from" :class="{ none: !lane?.from }" data-testid="onto-lane-from">{{ fromKo(lane?.from) }}</span>
+        <span v-if="lane?.extra" class="from xtra" data-testid="onto-lane-extra" title="이 프로세스의 지도에는 이제 이 역할이 없어요 — 설정만 남아 있어요">지도에 없는 역할</span>
         <small class="muted">새로 시작하는 건부터 걸려요</small>
       </div>
 
@@ -154,7 +155,7 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
         <div class="seg3" role="radiogroup" aria-label="누가 해요" data-testid="onto-lane-mode" :data-mode="f.mode">
           <button v-for="m in MODES" :key="m.key" role="radio" class="press" :aria-checked="f.mode === m.key" :class="{ on: f.mode === m.key }" :disabled="ro" :data-testid="`onto-lane-mode-${m.key}`" @click="f.mode = m.key">{{ m.ko }}</button>
         </div>
-        <p class="tip">{{ MODES.find((m) => m.key === f.mode)?.tip }}</p>
+        <p class="tip">{{ MODES.find((m) => m.key === f.mode)?.tip || MODE_NONE_TIP }}</p>
       </div>
 
       <!-- 에이전트 우선순위 -->
@@ -259,6 +260,8 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .from { font-size: 12px; padding: 2px 9px; border-radius: 9999px; background: color-mix(in srgb, var(--color-info) 18%, transparent); color: var(--text-primary); white-space: nowrap; }
 .from.none { background: var(--field-bg); color: var(--text-secondary); }
+.from.xtra, .xtra { background: color-mix(in srgb, #e8590c 16%, transparent); color: var(--text-primary); }
+.ln .xtra { margin-left: 6px; font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9999px; }
 .sec { padding: 12px; border-radius: 16px; background: var(--cell-bg); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .sec.whole { margin-top: 4px; box-shadow: inset 0 0 0 1px var(--hairline); }
 h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
