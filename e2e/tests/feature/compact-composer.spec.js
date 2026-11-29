@@ -629,3 +629,33 @@ test('F-CC-10 화면 분할 — 입력 중이 아닐 때 줄어든 화면 높이
   expect(p.errors).toEqual([])
   await p.context().close()
 })
+
+// 2026-11-29 휴대폰 사진: 「다시해봐」를 치는 동안(자판이 낱말을 아직 조합하는 중) 보내기 단추가 없고 📎 · 마이크만 있었다 — v-model 은 조합이
+// 끝나야 값을 받는다(src/imeModel.js). 자판의 조합은 페이지가 흉내 낸다: compositionstart → 조합 중인 input → (보낸 뒤) 확정
+const composing = (ta, word) => ta.evaluate((el, w) => {
+  el.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }))
+  el.value = w
+  el.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText', data: w, isComposing: true }))
+}, word)
+test('F-CC-11 390px · 한글 낱말을 조합하는 동안에도 보내기 단추가 보이고, 조합 중에 보내면 자판이 확정해 넣는 그 낱말은 입력창에 다시 들어오지 않는다', async ({ browser }) => {
+  await clearMain()
+  const p = await open(browser, PHONE, { theme: 'light' })
+  const ta = composer(p).locator('textarea')
+  await ta.tap()
+  await composing(ta, '다시해봐')
+  const send = composer(p).getByRole('button', { name: '보내기' })
+  await expect(send).toBeVisible()
+  await expect(composer(p).getByRole('button', { name: /받아쓰기/ })).toBeVisible()
+  await shot(p, 'f-cc-11-composing-send')
+  await send.tap()
+  // the keyboard commits the word it was composing a moment later
+  await ta.evaluate((el) => {
+    el.value = '다시해봐'
+    el.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText', data: '다시해봐', isComposing: true }))
+    el.dispatchEvent(new CompositionEvent('compositionend', { data: '다시해봐' }))
+  })
+  await expect(ta).toHaveValue('')
+  await expect(p.getByText('다시해봐', { exact: true }).first()).toBeVisible({ timeout: 10_000 })
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
