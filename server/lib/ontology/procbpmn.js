@@ -2,6 +2,7 @@
 //   GET  /ontology/processes/:proc/bpmn?entry&at — 같은 지도(다듬은 흐름)를 스냅샷 실행이 펼치는 그대로(run.js contractOf: 역할마다 레인,
 //        에이전트가 하는 일은 「업무 에이전트」 레인, 나란히 · 갈림) BPMN XML 로(casebpmn.js createBpmnXml). 저장하지 않는다 — proc_def ·
 //        form_def 행도, Snapshot 노드도 만들지 않는다(「보기 › 스냅샷 보기」(GET /ontology/snapshot)는 볼 때마다 proc_def 를 저장했다).
+//        스냅샷이 엔진을 위해 넣는 요청 접수(intake)는 그림에서 뺀다(viewModelOf — 지도의 첫 일이 「요청 접수」면 두 번 보였다).
 //        레인은 지금 레인 설정 그대로(lanes.js freezeLanes 를 contractOf 에 — AI 가 하는 단계도 레인이 정했으면 그 역할의 레인에 남는다).
 //        레인마다 머리 배지: 맡을 사람(bindings.js — 설정의 담당자 → 프로세스의 담당자, 시작 전이라 시작한 사람은 모름), 에이전트 순서 · 템플릿
 //        폴더 수(트랙 A laneFor), 경고(맡을 사람 없음 · 여러 명 — 서버 에이전트가 끝까지 하는 레인은 빼고 · 돌릴 에이전트 없음). 일 ↔ 요소
@@ -80,10 +81,34 @@ export function laneSummaries({ roles = [], byRole = new Map(), bindings = new M
   })
 }
 
+// The snapshot's contract as a picture of the map (pure): the snapshot's own 요청 접수 (intake — how the bpm engine takes a request in) is
+// left out, the start event leads to the first step and sits in its lane, the end in the lane of a step that ends — as the map's case
+// diagram draws it (casebpmn.js caseContract); a lane nothing is left in goes. A sequence's properties come as JSON text from contractOf
+// (save_contract reads them so); createBpmnXml wants an object.
+const asObject = (p) => { if (p && typeof p === 'object') return p; try { const o = JSON.parse(p || '{}'); return o && typeof o === 'object' ? o : {} } catch { return {} } }
+export function viewModelOf(pd = {}) {
+  let els = (pd.elements || []).map((e) => (e.elementType === 'Sequence' ? { ...e, ...(e.properties !== undefined ? { properties: asObject(e.properties) } : {}) } : { ...e }))
+  const next = els.find((e) => e.elementType === 'Sequence' && e.source === 'intake')?.target
+  if (els.some((e) => e.id === 'intake')) {
+    els = els.filter((e) => e.id !== 'intake' && !(e.elementType === 'Sequence' && (e.source === 'intake' || e.target === 'intake')))
+    if (next) els.push({ elementType: 'Sequence', id: `s_start_${next}`, source: 'start', target: next, condition: '' })
+  }
+  const roleOf = (id) => els.find((e) => e.id === id && e.elementType !== 'Sequence')?.role
+  const start = els.find((e) => e.elementType === 'Event' && e.type === 'StartEvent')
+  const first = start && els.find((e) => e.elementType === 'Sequence' && e.source === start.id)?.target
+  if (start && roleOf(first)) start.role = roleOf(first)
+  const end = els.find((e) => e.elementType === 'Event' && e.type === 'EndEvent')
+  const last = end && els.filter((e) => e.elementType === 'Sequence' && e.target === end.id).map((s) => roleOf(s.source)).find(Boolean)
+  if (end && last) end.role = last
+  const used = new Set(els.filter((e) => e.elementType !== 'Sequence').map((e) => e.role))
+  return { ...pd, elements: els, roles: (pd.roles || []).filter((r) => used.has(r.name)) }
+}
+
 // the contract's process definition with the lanes' labels → the XML (left to right: the BPMN tab is the card's whole width)
 export function bpmnOf(processDefinition, lanes = []) {
   const label = new Map(lanes.map((l) => [l.role, l.label]))
-  return createBpmnXml({ ...processDefinition, roles: (processDefinition.roles || []).map((r) => ({ ...r, label: label.get(r.name) || r.name })) }, true)
+  const model = viewModelOf(processDefinition)
+  return createBpmnXml({ ...model, roles: model.roles.map((r) => ({ ...r, label: label.get(r.name) || r.name })) }, true)
 }
 
 // GET /ontology/processes/:proc/bpmn
@@ -96,7 +121,7 @@ export async function processBpmn(me, procKey, { entry = '', at } = {}, deps = {
   // the lanes as they are now, once — the same the diagram's steps are drawn with (contractOf lanes)
   const frozen = await D.freezeLanes(view.proc.key, uniq(taskRole.values())).catch(() => null)
   const { nodes, contract } = await contractOf(view, start, theta, { starterRole: STARTER, key: `${T()}|${view.proc.key}|${start}|${theta}|view`, draft, lanes: frozen })
-  const pd = contract.processDefinition
+  const pd = viewModelOf(contract.processDefinition)
   const acts = pd.elements.filter((e) => e.elementType === 'Activity' && e.id !== 'intake')
   const byRole = new Map(), needPerson = new Map()
   for (const a of acts) {

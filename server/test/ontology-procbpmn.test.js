@@ -4,10 +4,11 @@
 //   BP-02 업무 에이전트 레인: 그 일들의 역할 레인에 적은 에이전트 순서(없으면 업무 에이전트) · 폴더 수, 사람 없음
 //   BP-03 요청 접수만 있는 시작 레인: 시작한 사람이 맡음(경고 없음)
 //   BP-04 XML: 레인 이름에 사람 · 일의 요소 id 는 run.js actId · 가로 배치 · 레인마다 그 일의 flowNodeRef
+//   BP-05 그림 모델: 스냅샷의 요청 접수(intake)는 빼고 시작 → 첫 일, 시작 · 끝 이벤트는 그 일의 레인, 빈 레인은 없앰, 길의 properties 글은 객체로
 process.env.PRO_ONTOLOGY_BOLT_URL = ''
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { laneSummaries, bpmnOf } from '../lib/ontology/procbpmn.js'
+import { laneSummaries, bpmnOf, viewModelOf } from '../lib/ontology/procbpmn.js'
 import { actId } from '../lib/ontology/run.js'
 import { AGENT_ROLE } from '../lib/ontology/bindings.js'
 import { DEFAULT_LANE } from '../lib/ontology/simulate.js'
@@ -26,7 +27,7 @@ function contract() {
       A('견적서 작성', '영업'), A('재무 검토', AGENT_ROLE), A('대표 승인', '대표'), A('고객 회신', '영업'),
       { elementType: 'Event', id: 'end', name: '끝', role: '담당자', type: 'EndEvent' },
       S('start', 'intake'), S('intake', actId('견적서 작성')), S(actId('견적서 작성'), actId('재무 검토')), S(actId('재무 검토'), actId('대표 승인')),
-      S(actId('대표 승인'), actId('고객 회신')), S(actId('고객 회신'), 'end'),
+      S(actId('대표 승인'), actId('고객 회신')), { ...S(actId('고객 회신'), 'end'), properties: JSON.stringify({ priority: 0, default: true }) },
     ],
   }
 }
@@ -86,10 +87,25 @@ test('BP-04 XML: 레인 이름에 사람, 일의 요소 id, 가로 배치, 레�
   const bindings = new Map([['영업', { role: '영업', userId: HA, name: '정하윤', from: 'settings' }]])
   const l = laneSummaries({ roles: contract().roles, byRole, bindings, lanes: lanes(), taskRole })
   const xml = bpmnOf(contract(), l)
-  assert.match(xml, /<bpmn:lane id="Lane_1" name="영업 · 정하윤"/)
+  assert.match(xml, /<bpmn:lane id="Lane_\d+" name="영업 · 정하윤"/)
   assert.match(xml, new RegExp(`<bpmn:userTask id="${actId('견적서 작성')}" name="견적서 작성"`))
-  const sales = /<bpmn:lane id="Lane_1"[^>]*>([\s\S]*?)<\/bpmn:lane>/.exec(xml)[1]
+  const sales = /<bpmn:lane id="Lane_\d+" name="영업 · 정하윤"[^>]*>([\s\S]*?)<\/bpmn:lane>/.exec(xml)[1]
   assert.ok(sales.includes(actId('견적서 작성')) && sales.includes(actId('고객 회신')) && !sales.includes(actId('대표 승인')))
   assert.match(xml, /isHorizontal="true"/)
   assert.ok(!/저장|proc_def/.test(xml))
+})
+
+test('BP-05 그림 모델: 요청 접수(intake) 없이 시작 → 첫 일, 이벤트는 일의 레인, 빈 레인 없음, properties 는 객체', () => {
+  const m = viewModelOf(contract())
+  assert.ok(!m.elements.some((e) => e.id === 'intake' || e.source === 'intake' || e.target === 'intake'))
+  assert.ok(m.elements.some((e) => e.elementType === 'Sequence' && e.source === 'start' && e.target === actId('견적서 작성')))
+  assert.equal(m.elements.find((e) => e.id === 'start').role, '영업')
+  assert.equal(m.elements.find((e) => e.id === 'end').role, '영업')
+  assert.deepEqual(m.roles.map((r) => r.name), ['영업', AGENT_ROLE, '대표'], '담당자 레인은 비어 없어짐')
+  assert.deepEqual(m.elements.find((e) => e.source === actId('고객 회신') && e.target === 'end').properties, { priority: 0, default: true })
+  const xml = bpmnOf(contract(), [])
+  assert.ok(!/"0":"\{"/.test(xml), '글을 펼친 json 이 아님')
+  assert.match(xml, /<uengine:json>\{"priority":0,"default":true\}<\/uengine:json>/)
+  assert.ok(!/name="담당자"/.test(xml))
+  assert.deepEqual(viewModelOf(m).elements.length, m.elements.length, '두 번 해도 같음')
 })
