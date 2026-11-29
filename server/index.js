@@ -1362,6 +1362,7 @@ app.get('/api/browser/frame', auth, (req, res) => res.json(browser.lastFrame(req
 // 직접 제어: input for one task's screen (taskId); one task's at a time — another one's while the person drives one is refused, saying which
 app.post('/api/browser/input', auth, async (req, res) => {
   const r = await browser.input(req.user.id, req.body || {})
+  if (r?.needsTask) return res.status(400).json({ error: L('여러 작업이 진행 중이에요. 어느 작업의 화면인지 알려 주세요(taskId).', 'Several tasks are under way. Say whose screen this is (taskId).') })
   if (r?.busy) return res.status(409).json({ error: L(`다른 작업('${r.busy}')을 직접 제어하는 중이에요. 그 작업에서 「제어 돌려주기」를 누른 뒤 해 주세요.`, `You are taking control of another task ('${r.busy}'). Press "Give control back" there first.`), busy: true })
   res.json({ ok: r?.ok !== false, ...(r?.gone ? { gone: true } : {}) })
 })
@@ -1377,7 +1378,12 @@ app.post('/api/choices/:msgId', auth, async (req, res) => {
 })
 app.post('/api/browser/resume', auth, (req, res) => { browser.resume(req.user.id, req.body.text, req.body?.taskId ? String(req.body.taskId) : null); res.json({ ok: true }) })
 // the task holding the browser, or (taskId = its card) one waiting in line behind it
-app.post('/api/browser/cancel', auth, (req, res) => { res.json({ ok: browser.cancel(req.user.id, req.body?.taskId ? String(req.body.taskId) : undefined) }) })
+// (no taskId — an older screen: the task under way when there is one; with several, the screen names one)
+app.post('/api/browser/cancel', auth, (req, res) => {
+  const taskId = req.body?.taskId ? String(req.body.taskId) : undefined
+  if (!taskId && browser.underWayCount(req.user.id) > 1) return res.status(400).json({ ok: false, error: L('여러 작업이 진행 중이에요. 멈출 작업을 골라 주세요(taskId).', 'Several tasks are under way. Say which one to stop (taskId).') })
+  res.json({ ok: browser.cancel(req.user.id, taskId) })
+})
 // a card in line (lib/browser.js queueAction): 「이 말을 앞 작업의 답으로」 (answer) · 「앞 작업 멈추고 이것부터」 (first) · 「앞 작업 뒤에 줄 세우기」 (after)
 app.post('/api/browser/queue', auth, async (req, res) => {
   const action = ['answer', 'first', 'after'].includes(req.body?.action) ? req.body.action : null

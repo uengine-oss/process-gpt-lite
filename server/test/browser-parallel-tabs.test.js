@@ -12,6 +12,10 @@
 //   BT-P-07 실시간 화면은 작업마다 따로 · 새 탭은 그 탭을 연 작업을 따라간다
 //   BT-P-08 같은 사이트의 로그인은 한 작업씩 — 다른 작업이 로그인하는 동안 기다렸다가, 그 로그인으로 이어 간다 · 직접 제어는 한 작업씩
 //   BT-P-09 두 작업이 함께 승인 카드를 띄워도, 알림의 「취소」는 그 카드의 작업에만 간다
+//   BT-P-10 사람의 답을 기다리는 작업은 서버 전체 자리에 세지 않는다 — 답이 없는 카드가 다른 사람의 작업을 막지 않는다
+//   BT-P-11 카드를 쓰다 DB 가 실패해도 자리 · 탭이 남지 않는다
+//   BT-P-12 에이전트가 시작한 작업 곁의 사람의 작업 — 승인 판정과 카드는 에이전트 작업의 것만
+//   BT-P-13 사람을 기다리며 끝난 작업의 탭은 잠시 남아 「직접 제어」가 닿고, 때가 지나면 닫힌다
 //   BT-P-U  상한 판단(lib/browserCapacity.js) · 여러 작업 중 어느 작업에 하는 말인지(판정의 보기와 고르기)
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -37,7 +41,9 @@ const llm = http.createServer((req, res) => {
   req.on('end', async () => {
     const body = JSON.parse(raw)
     let message
-    if (body.response_format) message = { role: 'assistant', content: JSON.stringify({ title: String(body.messages[1].content).split('\n')[0], steps: ['열기', '보기', '정리'] }) }
+    // (a goal that asks for it gets a title the DB will not take — a lone surrogate: the card's write fails, BT-P-11)
+    const first = String(body.messages[1]?.content || '').split('\n')[0]
+    if (body.response_format) message = { role: 'assistant', content: JSON.stringify({ title: /깨진 제목/.test(first) ? `${first} \uD800` : first, steps: ['열기', '보기', '정리'] }) }
     else {
       const goal = goalOf(body)
       ;(bodies[goal] ||= []).push(body)
@@ -66,6 +72,8 @@ const judgeServer = http.createServer((req, res) => {
     judged.asked.push({ keys, state })
     let p
     if (keys.includes('login_needed')) p = /로그인해 주세요/.test(state) ? { login_needed: 0.92, ok: 0.04 } : { ok: 0.96 }
+    // (the effect gate of a task the agent started: 「지우기」 cannot be undone, anything else only looks)
+    else if (keys.includes('irreversible')) p = /Control: "지우기"/.test(state) ? { irreversible: 0.92, look: 0.04 } : { look: 0.94 }
     else if (keys.includes('idle')) p = { busy: 0.95, idle: 0.05 }
     else if (keys.some((k) => /^t\d+steer$/.test(k))) p = judged.tasks.shift() || { other: 1 }
     else p = { [['ok', 'none', 'other', 'not'].find((k) => keys.includes(k)) || keys[0]]: 0.96 }
@@ -78,6 +86,7 @@ await new Promise((r) => judgeServer.listen(0, '127.0.0.1', r))
 Object.assign(process.env, { PRO_LLM_BASE_URL: `http://127.0.0.1:${llm.address().port}`, PRO_LLM_API_KEY: 'test', PRO_JUDGE_URL: `http://127.0.0.1:${judgeServer.address().port}/judge`, PRO_JUDGE_LLM: '0', PRO_CONTEXT_ROUTER_URL: '' })
 
 const browser = await import('../lib/browser.js')
+const { claimPc, _laneFor, _dropLane, KEPT } = browser
 const BQ = await import('../lib/browserQueue.js')
 const { capacity, PARALLEL } = await import('../lib/browserCapacity.js')
 const bus = await import('../lib/bus.js')
@@ -105,7 +114,7 @@ before(async () => {
   site = await startTabs()
   ;[{ id: threadId }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','browser tabs test') returning id`, [user])
   ;[{ id: otherThread }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','browser tabs test (other)') returning id`, [other])
-  Object.assign(PARALLEL, { person: 3, all: 8 })
+  Object.assign(PARALLEL, { person: 3, all: 6 })
 })
 after(async () => {
   Object.assign(PARALLEL, keep)
@@ -187,7 +196,7 @@ test('BT-P-03 서버 전체 상한 — 다른 사람의 작업으로 자리가 �
     assert.equal((await rt).state, 'done')
     release(mine[1])
     assert.deepEqual((await Promise.all(runs)).map((r) => r.state), ['done', 'done'])
-  } finally { PARALLEL.all = 8 }
+  } finally { PARALLEL.all = 6 }
 })
 
 test('BT-P-04 하나를 멈춰도 다른 하나는 이어서 끝난다', async () => {
@@ -340,18 +349,117 @@ test('BT-P-09 두 작업이 함께 승인 카드를 띄워도, 알림의 「취�
   assert.match(a.notes[0], /declined/)
 })
 
+test('BT-P-10 사람의 답을 기다리는 작업은 서버 전체 자리에 세지 않는다 — 답이 없는 카드가 다른 사람의 작업을 막지 않는다', async () => {
+  PARALLEL.all = 2
+  try {
+    const mine = ['P10 내 묻는 작업 하나', 'P10 내 묻는 작업 둘'], theirs = 'P10 다른 사람의 작업'
+    const runs = mine.map((g, i) => run(g, [['need_user', { reason: '어느 쪽?', options: ['하나', '둘'] }], (b) => ['note', { text: lastTool(b) }], ['finish', { summary: '골랐어요.' }]], `${site.url}/page/p10${i}`))
+    for (const g of mine) assert.ok(await until(async () => (await card(g))?.content.state === 'needs_input'), `${g} 가 묻지 않았다`)
+    // two places taken by tasks waiting on their person: the server's cap (2) does not hold the other person's task
+    const rt = run(theirs, [['note', { text: '열림' }], ['finish', { summary: '다른 사람 끝' }]], `${site.url}/page/p10x`, { u: other, t: otherThread })
+    const t = await rt
+    assert.equal(t.state, 'done')
+    const states = await q(`select content->>'state' s from pro_messages where id=$1`, [(await card(theirs, otherThread)).id])
+    assert.equal(states[0].s, 'done')
+    // the person's own cap still counts them
+    assert.equal(browser.underWayCount(user), 2)
+    for (const g of mine) {
+      const c = (await q(`select id, content from pro_messages where thread_id=$1 and kind='choice' and content->>'state'='pending' and content->>'taskId'=$2`, [threadId, (await card(g)).id]))[0]
+      browser.resume(user, 'The user chose: 하나. Continue with that choice.', c.content.taskId)
+    }
+    assert.deepEqual((await Promise.all(runs)).map((r) => r.state), ['done', 'done'])
+  } finally { PARALLEL.all = 6 }
+})
+
+test('BT-P-11 카드를 쓰다 DB 가 실패해도 자리 · 탭이 남지 않는다', async () => {
+  const A = 'P11 첫 탭을 쥔 작업', B = 'P11 깨진 제목 작업'
+  const ra = run(A, ['hold', ['note', { text: '그대로' }], ['finish', { summary: '끝.' }]], `${site.url}/page/p11a`)
+  assert.ok(await until(() => held.has(A)))
+  const ctx = await browser.contextFor(user)
+  const pages0 = ctx.pages().length
+  // B takes a tab of its own while it plans; its card's next write fails (the title the DB will not take)
+  await assert.rejects(run(B, [['finish', { summary: '안 됨' }]], `${site.url}/page/p11b`))
+  assert.equal(browser.underWayCount(user), 1, '실패한 작업의 자리가 남았다')
+  assert.ok(await until(() => ctx.pages().length === pages0, 5000), `탭 ${ctx.pages().length}개 (전 ${pages0})`)
+  // the places are there for the next tasks: two more start at once beside A
+  const more = ['P11 다음 하나', 'P11 다음 둘'].map((g, i) => run(g, [['note', { text: 'ok' }], ['finish', { summary: '끝.' }]], `${site.url}/page/p11${i}`))
+  assert.deepEqual((await Promise.all(more)).map((r) => r.state), ['done', 'done'])
+  release(A)
+  assert.equal((await ra).state, 'done')
+})
+
+test('BT-P-12 에이전트가 시작한 작업 곁의 사람의 작업 — 승인 판정과 카드는 에이전트 작업의 것만', async () => {
+  const A = 'P12 에이전트가 시작한 작업', B = 'P12 사람이 시킨 작업'
+  const press = [(b) => ['click', { i: pick(b, '지우기') }], (b) => ['finish', { summary: /^not done/.test(lastTool(b)) ? '누르지 않았어요.' : '눌렀어요.' }]]
+  scripts[A] = { i: 0, moves: press }
+  scripts[B] = { i: 0, moves: press }
+  const asked0 = judged.asked.filter((x) => x.keys.includes('irreversible')).length
+  const ra = browser.runBrowserTask({ userId: user, threadId, goal: A, startUrl: `${site.url}/page/p12a`, gates: false, own: true, byAgent: true, said: ['테스트 페이지를 정리해 줘'], sites: ['127.0.0.1'] })
+  const approval = await until(async () => (await q(`select id, content from pro_messages where thread_id=$1 and kind='choice' and content->>'state'='pending' and (content->>'approval')::boolean`, [threadId])).find((m) => /지우기/.test(m.content.question || '')))
+  assert.ok(approval, '에이전트 작업의 승인 카드')
+  const b = await run(B, press, `${site.url}/page/p12b`)
+  assert.equal(b.state, 'done')
+  assert.match(b.summary, /^눌렀어요/)
+  assert.ok(await until(() => site.hits.some((h) => h.path === '/did/p12b'), 3000), '사람의 작업은 눌렀다')
+  assert.equal(judged.asked.filter((x) => x.keys.includes('irreversible')).length - asked0, 1, '판정은 에이전트 작업의 누르기에만')
+  const ca = await card(A)
+  assert.equal(ca.content.state, 'needs_input', '사람의 작업이 에이전트 작업의 기다림을 풀었다')
+  assert.equal(approval.content.taskId, ca.id)
+  assert.equal(await browser.answerCard(user, approval.id, '취소'), true)
+  const a = await ra
+  assert.match(a.summary, /^누르지 않았어요/)
+  assert.ok(!site.hits.some((h) => h.path === '/did/p12a'), '에이전트 작업은 누르지 않았다')
+})
+
+test('BT-P-13 사람을 기다리며 끝난 작업의 탭은 잠시 남아 「직접 제어」가 닿고, 때가 지나면 닫힌다', async () => {
+  const keepMs = KEPT.ms
+  KEPT.ms = 1500
+  try {
+    const A = 'P13 첫 탭을 쥔 작업', B = 'P13 아무것도 못 한 작업'
+    const ra = run(A, ['hold', ['note', { text: '그대로' }], ['finish', { summary: '끝.' }]], `${site.url}/page/p13a`)
+    assert.ok(await until(() => held.has(A)))
+    const ctx = await browser.contextFor(user)
+    const pages0 = ctx.pages().length
+    // B did nothing in the browser: it ends needing the person (확인 필요) — its tab stays for 「직접 제어」 on its card
+    const b = await run(B, [['finish', { summary: '했어요.' }]], `${site.url}/page/p13b`)
+    assert.equal(b.state, 'needs_review')
+    const cb = await card(B)
+    assert.equal(ctx.pages().length, pages0 + 1, '끝난 작업의 탭이 남지 않았다')
+    assert.deepEqual(await browser.input(user, { taskId: cb.id, type: 'scroll', dy: 10 }), { ok: true })
+    // the time is up: the tab closes, and its card's screen is gone
+    assert.ok(await until(() => ctx.pages().length === pages0, 5000), `탭 ${ctx.pages().length}개`)
+    assert.deepEqual(await browser.input(user, { taskId: cb.id, type: 'scroll', dy: 10 }), { ok: false, gone: true })
+    release(A)
+    assert.equal((await ra).state, 'done')
+  } finally { KEPT.ms = keepMs }
+})
+
+test('BT-P-U PC 의 브라우저는 기다림 없이 잡는다 — 먼저 잡은 작업이 있으면 다른 작업은 잡지 못하고, 놓으면 잡을 수 있다', () => {
+  const who = crypto.randomUUID()
+  const a = _laneFor(who), b = _laneFor(who)
+  b.session = a.session
+  try {
+    assert.equal(claimPc(a), true)
+    // (a has not opened the PC's browser yet — no driver: its claim alone keeps b off it)
+    assert.equal(a.driver, null)
+    assert.equal(claimPc(b), false)
+    _dropLane(a)
+    assert.equal(claimPc(b), true)
+  } finally { _dropLane(a); _dropLane(b) }
+})
+
 test('BT-P-U 상한 판단 — 사람마다 · PC 는 하나씩 · 서버 전체(0 = 없음)', () => {
-  Object.assign(PARALLEL, { person: 3, all: 8 })
+  Object.assign(PARALLEL, { person: 3, all: 6 })
   assert.deepEqual(capacity({ mine: 2, all: 5 }), { ok: true })
   assert.deepEqual(capacity({ mine: 3, all: 3 }), { ok: false, why: 'person' })
-  assert.deepEqual(capacity({ mine: 1, all: 8 }), { ok: false, why: 'all' })
+  assert.deepEqual(capacity({ mine: 1, all: 6 }), { ok: false, why: 'all' })
   assert.deepEqual(capacity({ mine: 1, all: 2, pc: true, toPc: true }), { ok: false, why: 'pc' })
   assert.deepEqual(capacity({ mine: 1, all: 2, pc: true, toPc: false }), { ok: true })
   PARALLEL.all = 0
   assert.deepEqual(capacity({ mine: 0, all: 500 }), { ok: true })
   PARALLEL.person = 1
   assert.deepEqual(capacity({ mine: 1, all: 1 }), { ok: false, why: 'person' })
-  Object.assign(PARALLEL, { person: 3, all: 8 })
+  Object.assign(PARALLEL, { person: 3, all: 6 })
 })
 
 test('BT-P-U 여러 작업 중 어느 작업에 하는 말인지 — 보기는 작업마다, 잠긴 기다림에는 답이 없고, 고르기는 한 작업만', () => {

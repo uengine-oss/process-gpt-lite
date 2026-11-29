@@ -124,7 +124,8 @@ class PageDriver {
     this.dialogs = [] // a page's alert · confirm · prompt since the last look (answered at once: dismissed, a beforeunload accepted)
     this.refused = [] // what was refused since the last look: { where, why } (guardSignIn)
     this.refusals = 0
-    this.targets = new Set() // the CDP target ids of its pages: a refusal of the guard goes to the tab it was for
+    this.frames = new Map() // each of its pages → the CDP ids of the frames in it (its main frame's is the page's target id): a refusal of the
+    // guard goes to the tab it was for (gone with the page)
   }
 
   get tab() { return this.page } // changes when the work moves to another tab
@@ -149,6 +150,7 @@ class PageDriver {
     if (this.dialogs.length > 5) this.dialogs.shift()
     ;(d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {})
   }
+  ownsFrame(id) { for (const ids of this.frames.values()) if (ids.has(id)) return true; return false }
   // a request the guard refused for this tab (exact: it was this tab's own page — the next navigate() says so; else the look only)
   noteRefused(where, why, exact) {
     if (exact) { this.refusals++; this.refusedWhy = why }
@@ -207,9 +209,18 @@ class PageDriver {
     const page = this.page
     const cdp = await this.ctx.newCDPSession(page)
     this.cdp = cdp
-    // (which tab a request the guard refuses is for: its main frame's id is the page's target id)
+    // (which tab a request the guard refuses is for: the page's frames — its main frame's id is the page's target id, then the frames it
+    // has and attaches)
+    let ids = this.frames.get(page)
+    if (!ids) { ids = new Set(); this.frames.set(page, ids); page.once('close', () => this.frames.delete(page)) }
+    cdp.on('Page.frameAttached', (e) => { if (e?.frameId) ids.add(e.frameId) })
+    cdp.on('Page.frameNavigated', (e) => { if (e?.frame?.id) ids.add(e.frame.id) })
     const info = await within(cdp.send('Target.getTargetInfo'), 2000, null)
-    if (info?.targetInfo?.targetId) this.targets.add(info.targetInfo.targetId)
+    if (info?.targetInfo?.targetId) ids.add(info.targetInfo.targetId)
+    await within(cdp.send('Page.enable'), 2000, null)
+    const tree = await within(cdp.send('Page.getFrameTree'), 2000, null)
+    const walk = (t) => { if (t?.frame?.id) ids.add(t.frame.id); for (const c of t?.childFrames || []) walk(c) }
+    walk(tree?.frameTree)
     throttledScreencast(cdp, {
       minMs: LIVE.minMs,
       onFrame: (f) => { if (this.page === page && this.cdp === cdp) this.on.frame?.(this, f.data, page.url()) },
@@ -224,10 +235,14 @@ class PageDriver {
   async freshPage() {
     const answers = (p) => within(p.evaluate(() => 1).then(() => true), 3000, false)
     // the stuck renderer is ended first (CDP Page.crash runs on its IO thread, which a looping script does not hold):
-    // a new tab of the same site would otherwise be put in that same process and be stuck as well
+    // a new tab of the same site would otherwise be put in that same process and be stuck as well. Not while another task works in a tab
+    // of this browser — a renderer may hold that tab's page too, and it would go with it: then only this page is closed
     const old = this.page
-    const cdp = this.cdp || await within(this.ctx.newCDPSession(old), 2000, null)
-    await within(cdp?.send('Page.crash'), 2000, null)
+    if (this.browser.othersWork(this)) await within(old.close({ runBeforeUnload: false }), 3000, null)
+    else {
+      const cdp = this.cdp || await within(this.ctx.newCDPSession(old), 2000, null)
+      await within(cdp?.send('Page.crash'), 2000, null)
+    }
     const p = await within(this.ctx.newPage(), 5000, null)
     if (!p || !await answers(p)) return null
     this.own(p)
@@ -399,6 +414,7 @@ export class ServerDriver extends PageDriver {
     this.owners = new WeakMap() // page → the driver it belongs to (none: this one)
     this.tabs = new Set() // the other tabs open now (ServerTab)
     this.watched = new WeakSet()
+    this.gen = 0 // how many times this browser was launched: a task that took it before a restart finds its pages gone
   }
 
   // dir: a profile folder of its own (a browser with nothing stored — lib/browser.js takeBrowser fresh), else the person's
@@ -413,11 +429,14 @@ export class ServerDriver extends PageDriver {
   get closed() { return !this.ctx || !!this.ctx._closed }
   get dir() { return this.ownDir || path.join(PROFILES, this.userId) }
   ownerOf(page) { return (page && this.owners.get(page)) || this }
+  // another task works in a tab of this browser now (held: lib/browser.js sets it on the tab a task takes — its first tab too)
+  othersWork(but = null) { return [this, ...this.tabs].some((d) => d !== but && d.held) }
 
   // Chromium on the person's profile. The profile is freed first: lock links a Chromium that is gone left behind (another
   // pod, a crash), and a Chromium of this server's own that stopped answering (lib/browserSteps.js releaseProfile). A launch
   // that fails is tried once more after freeing it again.
   async launch() {
+    this.gen++
     const dir = this.dir
     fs.mkdirSync(dir, { recursive: true })
     const freed = await releaseProfile(dir, { pid: this.pid })
@@ -492,16 +511,14 @@ export class ServerDriver extends PageDriver {
     if (!await within(cdp.send('Fetch.enable', { patterns }).then(() => true), 5000, false)) throw new Error('the sign-in guard could not be turned on')
   }
   // why: 'sign-in' · 'private' · 'mailbox' (only where it was — host and path — is said and logged: never the query)
-  // frameId: the frame the request was for — a tab's own page (its main frame's id is the page's target id) hears it as its own; with
-  // other tabs open, one that cannot be told apart (a frame inside a page) is said in every tab's next look, as nobody's own
+  // frameId: the frame the request was for — the tab whose page holds that frame hears it (the next look, and navigate() for its own page's
+  // load); with other tabs open, one no tab's frames name is only logged, never told to another task
   refuse(url, why = 'sign-in', frameId = '') {
     let where = ''
     try { const u = new URL(url); where = `${u.host}${u.pathname}` } catch { /* not an address */ }
-    const drivers = [this, ...this.tabs]
-    const mine = frameId ? drivers.find((d) => d.targets.has(frameId)) : null
+    const mine = frameId ? [this, ...this.tabs].find((d) => d.ownsFrame(frameId)) : null
     if (mine) mine.noteRefused(where, why, true)
     else if (!this.tabs.size) this.noteRefused(where, why, true)
-    else for (const d of drivers) d.noteRefused(where, why, false)
     console.warn(`[browser] refused (${REFUSED[why] || REFUSED['sign-in']}): ${where}`)
   }
 
@@ -526,7 +543,7 @@ export class ServerDriver extends PageDriver {
     if (this.closed) return this.relaunch('the browser closed')
     if (await this.answers()) return this
     if (await this.freshPage()) return this
-    if ([...this.tabs].some((t) => t.held)) throw new Error('the page stopped answering')
+    if (this.othersWork(this)) throw new Error('the page stopped answering')
     return this.relaunch('the page stopped answering')
   }
 
@@ -559,7 +576,8 @@ export class ServerTab extends PageDriver {
   }
   get browser() { return this.base }
   get ctx() { return this.base.ctx }
-  get closed() { return this.gone || this.base.closed }
+  // (a tab whose page is of a browser that was opened again since — it crashed — is as good as closed)
+  get closed() { return this.gone || this.base.closed || (!!this.page && this.page.context() !== this.base.ctx) }
   get dir() { return this.base.dir }
 
   async open() {

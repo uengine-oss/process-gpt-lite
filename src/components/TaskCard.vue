@@ -174,7 +174,8 @@ const queueActs = computed(() => {
   const drop = { key: 'q-cancel', label: '취소', run: cancel }
   if (offer.value) {
     // (a task ahead that waits for an approval or a sign-in takes no answer from here: offer.answer false)
-    const keys = ['answer', 'first', 'after'].filter((k) => k !== 'answer' || offer.value.answer !== false)
+    // (nothing of this room's under way to stop for it — content.noFront: no 「앞 작업 멈추고 이것부터」)
+    const keys = ['answer', 'first', 'after'].filter((k) => (k !== 'answer' || offer.value.answer !== false) && (k !== 'first' || !c.value.noFront))
     const d = keys.includes(offer.value.default) ? offer.value.default : 'after'
     return [{ ...all[d], big: true }, ...keys.filter((k) => k !== d).map((k) => all[k]), drop]
   }

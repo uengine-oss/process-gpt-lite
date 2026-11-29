@@ -98,6 +98,9 @@ function looseCardFor(content) {
 // the card of a task with no chat in Lite, as it stands (null for any other card)
 export const looseCard = (id) => loose.get(String(id || ''))?.content || null
 export const _loose = loose // (tests)
+// (tests: a lane of a made-up session, for the PC claim)
+export const _laneFor = (userId) => addLane(sessionRec(userId), crypto.randomUUID(), 'test')
+export const _dropLane = (ln) => releaseLane(ln.session, ln)
 const addMessage = (userId, threadId, role, kind, content) => (threadId ? addRow(userId, threadId, role, kind, content) : Promise.resolve(null))
 function updateMessage(userId, id, content) {
   const c = loose.get(String(id || ''))
@@ -218,15 +221,15 @@ function sessionRec(userId) {
 }
 
 // ---- lanes: a task under way and the browser page it works in (docs/browser-parallel-tabs.md) ----
-// A lane is one place of the person's: { id (the task's card), title, task, driver, frame, tab, fresh, toPc, at, signIn }. Its driver is
+// A lane is one place of the person's: { id (the task's card), title, task, driver, frame, tab, fresh, toPc, pc, at, signIn }. Its driver is
 // the first tab of the person's browser on this server when no other task works there (as with one task at a time), a tab of its own
 // beside it (tab), their PC's browser (one task at a time), or a browser of its own (fresh). A place is taken when a task gets the browser
 // (or while it plans, when one is free) and given back when it is over (releaseLane) — then the tasks in line start (pump).
 // The task's loop below (drive and what it calls) takes the lane where it says s: s.driver, s.frame and s.task there are that task's
 // own, and s.session is the person's session.
 let laneSeq = 0
-function addLane(s, id, title, { toPc = false } = {}) {
-  const ln = { session: s, userId: s.userId, id, title: title || '', task: null, driver: null, frame: null, tab: null, fresh: null, toPc: !!toPc, at: ++laneSeq, signIn: null }
+function addLane(s, id, title, { toPc = false, threadId = null } = {}) {
+  const ln = { session: s, userId: s.userId, id, title: title || '', threadId, task: null, driver: null, frame: null, tab: null, fresh: null, toPc: !!toPc, pc: false, at: ++laneSeq, signIn: null }
   s.lanes.add(ln)
   return ln
 }
@@ -241,23 +244,26 @@ function blockerFor(s, threadId) {
   const waiting = tasksOf(s).filter((t) => t.waiting && !t.cancelled).reverse()
   return waiting.find((t) => t.threadId === threadId) || waiting[0] || null
 }
-// what 「앞 작업 멈추고 이것부터」 stops for a card in line: the task waiting for the person, else the newest task of this thread, else the
-// newest one — with one task at a time, the one holding the browser (a lane whose plan is still being made counts by its card)
+// what 「앞 작업 멈추고 이것부터」 stops for a card in line: a task of the same room only — the one waiting for the person, else the newest
+// one there (a lane whose plan is still being made counts by its card's room). null: nothing of this room to stop (the card does not
+// offer it)
 function frontFor(s, threadId) {
-  const b = blockerFor(s, threadId)
-  if (b) return { id: b.id, title: b.title }
-  const all = lanesOf(s).filter((l) => l.id).reverse()
-  const ln = all.find((l) => l.task?.threadId === threadId) || all[0]
+  const waiting = tasksOf(s).filter((t) => t.waiting && !t.cancelled && t.threadId === threadId).at(-1)
+  if (waiting) return { id: waiting.id, title: waiting.title }
+  const ln = lanesOf(s).filter((l) => l.id && (l.task?.threadId ?? l.threadId) === threadId).at(-1)
   return ln ? { id: ln.id, title: ln.task?.title || ln.title } : null
 }
 // a task's title by its card, under way or in line
 const titleOf = (s, id) => laneById(s, id)?.task?.title || laneById(s, id)?.title || s.queue.find((x) => x.task.id === id)?.task.title || ''
 // still to come or under way: holding a place, in line, or being planned
 const underWay = (s, id) => !!laneById(s, id) || s.queue.some((x) => x.task.id === id) || s.planning.has(id)
-// everyone's places on this server
-function placesTaken() { let n = 0; for (const x of sessions.values()) n += x.lanes.size; return n }
+// everyone's places on this server — but a task waiting on its person: it holds no work of the server's while it waits, and an unanswered
+// card (overnight) must not keep the company's other tasks in line (its person's own cap still counts it — they can answer it). A task that
+// goes on after its answer is not held back, so for a moment the server may run one more than its cap
+function placesTaken() { let n = 0; for (const x of sessions.values()) for (const l of x.lanes) if (!l.task?.waiting) n++; return n }
 // a place for one more task of this person's now (lib/browserCapacity.js)? toPc: it would run in their PC's browser
-const onPc = (l) => (l.driver ? l.driver.kind === 'local' : l.toPc)
+// (pc: a lane that claimed the PC's browser — set before that browser is opened, so two tasks never both take it)
+const onPc = (l) => l.pc || (l.driver ? l.driver.kind === 'local' : l.toPc)
 const placeFor = (s, { toPc = false } = {}) => capacity({ mine: s.lanes.size, all: placesTaken(), pc: lanesOf(s).some(onPc), toPc })
 // where a task would run, as takeBrowser decides it (routeFor): the PC's browser, which takes one task at a time — or this server's
 const wantsPc = (userId, { own = true, startUrl = '', fresh = false } = {}) => {
@@ -274,9 +280,12 @@ function pump() {
   for (const s of sessions.values()) for (const e of s.queue) line.push({ s, e })
   line.sort((a, b) => (b.e.first ? 1 : 0) - (a.e.first ? 1 : 0) || a.e.n - b.e.n)
   for (const { s, e } of line) {
-    if (!s.queue.includes(e) || (e.after && underWay(s, e.after)) || !placeFor(s, { toPc: e.toPc }).ok) continue
+    if (!s.queue.includes(e) || (e.after && underWay(s, e.after))) continue
+    // (where it would run, as it is now — the PC may have come on or gone off while it waited)
+    e.toPc = wantsPc(s.userId, e.route || {})
+    if (!placeFor(s, { toPc: e.toPc }).ok) continue
     s.queue.splice(s.queue.indexOf(e), 1)
-    const ln = addLane(s, e.task.id, e.task.title, { toPc: e.toPc })
+    const ln = addLane(s, e.task.id, e.task.title, { toPc: e.toPc, threadId: e.task.threadId })
     ln.task = e.task
     e.go()
   }
@@ -286,11 +295,15 @@ function pump() {
 function releaseLane(s, ln) {
   if (!ln || !s.lanes.delete(ln)) return
   signedIn(ln)
+  ln.pc = false
   if (ln.tab) ln.tab.held = false
+  if (ln.driver && ln.driver === s.server && !laneByDriver(s, s.server)) s.server.held = false
   // (the browser used last is no tab that is gone: the first tab again)
   if (ln.tab?.closed && s.driver === ln.tab) s.driver = s.server && !s.server.closed ? s.server : null
   if (s.takeover?.taskId === ln.id && !s.keptTabs.has(ln.id)) s.takeover = null
   pump()
+  // (the cards still in line say what they wait on now)
+  if (s.queue.length) refreshQueue(s.userId, s)
 }
 
 // A tab whose task ended needing the person (「직접 제어로 마지막 화면을 확인해 주세요」) stays a while, so 「직접 제어」 on that card works on
@@ -359,6 +372,13 @@ async function localDriver(userId, s, link) {
   s.local = await RemoteDriver.open(link, userId, hooksFor(userId, s))
   return s.local
 }
+// The PC's browser for this lane, claimed at once (no await between the look and the claim): false when another task of the person's has
+// claimed it or works in it. Given back with the lane (releaseLane), or when that browser did not open.
+export function claimPc(ln) {
+  if (lanesOf(ln.session).some((l) => l !== ln && (l.pc || l.driver?.kind === 'local'))) return false
+  ln.pc = true
+  return true
+}
 // This server's browser for a lane: its first tab when no other task works there (as one task at a time had it: the page a task left
 // stays for the next one, and a task that goes on from that card finds it), else a tab of its own beside it — a tab kept for the card it
 // goes on from (reuse: keepTab) is taken again
@@ -372,7 +392,7 @@ async function serverFor(ln, { reuse = null } = {}) {
     if (!kept.tab.closed && kept.tab.browser === d) { kept.tab.held = true; ln.tab = kept.tab; ln.driver = kept.tab; return ln.driver }
     kept.tab.close().catch(() => {})
   }
-  if (!lanesOf(s).some((l) => l !== ln && l.driver === d)) { ln.tab = null; ln.driver = d; return d }
+  if (!lanesOf(s).some((l) => l !== ln && l.driver === d)) { ln.tab = null; ln.driver = d; d.held = true; return d }
   const t = await d.newTab()
   t.held = true
   ln.tab = t
@@ -397,6 +417,7 @@ async function takeBrowser(userId, ln, { own = true, unattended = false, startUr
       ln.fresh = { driver: d, dir }
       ln.driver = s.driver = d
       await d.healthy().catch((e) => console.warn('[browser] health check', e.message))
+      ln.gen = d.gen
       return { kind: 'server', why: 'fresh' }
     } catch (e) {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -404,8 +425,9 @@ async function takeBrowser(userId, ln, { own = true, unattended = false, startUr
     }
   }
   let r = await routeFor(userId, { own, startUrl }).catch((e) => { console.warn('[browser] route', e.message); return { kind: 'server', why: 'error' } })
-  // (the PC's browser takes one task at a time: one that finds it taken — the PC came on meanwhile — runs on this server)
-  if (r.kind === 'local' && lanesOf(s).some((l) => l !== ln && l.driver?.kind === 'local')) r = { kind: 'server', why: 'pc-busy' }
+  // (the PC's browser takes one task at a time: one that finds it taken — the PC came on meanwhile — runs on this server). The claim is made
+  // here, before anything is awaited, so two tasks never both open it
+  if (r.kind === 'local' && !claimPc(ln)) r = { kind: 'server', why: 'pc-busy' }
   let why = r.why || null
   if (r.kind === 'local') {
     try {
@@ -416,11 +438,23 @@ async function takeBrowser(userId, ln, { own = true, unattended = false, startUr
       return { kind: 'local', device: ln.driver.device.name, deviceId: ln.driver.device.id }
     } catch (e) {
       console.warn(`[browser] the browser on ${r.link.name} did not open (${e.message}) — this server's browser takes the task`)
+      ln.pc = false
+      ln.driver = null
       why = 'local-failed'
     }
   }
-  s.driver = await serverFor(ln, { reuse })
-  await ln.driver.healthy().catch((e) => console.warn('[browser] health check', e.message))
+  // (a page that does not answer, beside another task's tab — the browser is not opened again under it: this task does not start, and says
+  // why; a tab opened for it is closed again)
+  try {
+    s.driver = await serverFor(ln, { reuse })
+    await ln.driver.healthy()
+    ln.gen = ln.driver.browser?.gen ?? null
+  } catch (e) {
+    if (ln.tab) { await ln.tab.close().catch(() => {}); ln.tab = null }
+    if (ln.driver === s.server && !lanesOf(s).some((l) => l !== ln && l.driver === s.server)) s.server.held = false
+    ln.driver = null
+    throw Object.assign(e, { stuck: /stopped answering/.test(String(e.message)) })
+  }
   return { kind: 'server', ...(why ? { why } : {}) }
 }
 
@@ -795,12 +829,17 @@ function aheadOf(s) {
   return ln ? { id: ln.id, title: ln.task?.title || ln.title } : null
 }
 // The cards of the tasks in line, again: what they wait on changes when a task under way starts or stops waiting
+// (and whether there is anything of this room's to stop for it — noFront — as the tasks under way change)
 function refreshQueue(userId, s) {
   let ahead = lanesOf(s).at(-1)?.task || null
-  for (const { task, toPc } of s.queue) {
+  for (const e of s.queue) {
+    const { task, toPc } = e
     const room = placeFor(s, { toPc })
     const blocker = task.afterTitle && room.ok ? null : blockerFor(s, task.threadId)
-    updateMessage(userId, task.id, { reason: queueReason(ahead || task, blocker, task.afterTitle, room.ok ? null : room.why, s), blocked: blockedOf(blocker) }).catch(() => {})
+    const nf = !frontFor(s, task.threadId)
+    const front = nf !== !!e.noFront ? { noFront: nf ? true : null } : {}
+    e.noFront = nf
+    updateMessage(userId, task.id, { reason: queueReason(ahead || task, blocker, task.afterTitle, room.ok ? null : room.why, s), blocked: blockedOf(blocker), ...front }).catch(() => {})
     ahead = task
   }
 }
@@ -864,23 +903,28 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   s.planning.set(card.id, false)
   s.planned.set(card.id, threadId)
   try { onCard?.(card.id) } catch { /* the caller's own */ }
+  // (a place taken for this task is given back however the function ends — a write that fails on the way, the browser not had: the finally
+  // at the end; the main one below gives it back when the task ran)
+  let lane = null, ln = null, ready = null, early = null
+  try {
   // a place free now (lib/browserCapacity.js; not for a task asked to come after another one) is taken at once — where it runs is decided
   // (the person's PC or this server: takeBrowser), its page checked (a page a task before left stuck: a fresh tab or browser — healthy) —
   // and the start page opens in it while the plan is being made (that page is this task's alone: its own tab, or the first tab when no
   // other task works there)
-  const toPc = wantsPc(userId, { own, startUrl, fresh })
-  const lane = !after && placeFor(s, { toPc }).ok ? addLane(s, card.id, firstLine(goal), { toPc }) : null
+  const route = { own, startUrl, fresh }
+  let toPc = wantsPc(userId, route)
+  lane = !after && placeFor(s, { toPc }).ok ? addLane(s, card.id, firstLine(goal), { toPc, threadId }) : null
   let earlyTab = null // the tab the start page was opened in
   let where = null
   let notTaken = null
   // (nobody watches it: unattended, or not the person's own — not their PC's own network; nor a task the agent started)
   const guarded = noPrivateFor({ unattended, own, byAgent })
   const reuse = resume || from || null
-  const ready = lane ? takeBrowser(userId, lane, { own, unattended, startUrl, noPrivate: guarded, fresh, reuse }).then((w) => { where = w }, (e) => { notTaken = e; console.warn('[browser] take', e.message) }) : null
+  ready = lane ? takeBrowser(userId, lane, { own, unattended, startUrl, noPrivate: guarded, fresh, reuse }).then((w) => { where = w }, (e) => { notTaken = e; console.warn('[browser] take', e.message) }) : null
   // (not this PC's own network for a task nobody watches: the start page waits for the check below)
   // (a task the agent started, the person there: a start address on a site they did not name is judged before it opens — not opened early)
   const leaving = !!byAgent && !unattended && !!startUrl && !onNamedSite(hostnameOf(startUrl), sites)
-  const early = startUrl && lane && !leaving
+  early = startUrl && lane && !leaving
     ? (threadId && emit(userId, 'status', { threadId, text: L(`${hostOf(startUrl)} 여는 중`, `Opening ${hostOf(startUrl)}`) }),
       ready.then(() => { const d = lane.driver; if (!where || offLimits(guarded, d, startUrl)) return; earlyTab = d.tab; return d.navigate(startUrl) }).then(() => true, () => true))
     : null
@@ -902,9 +946,11 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   const cancelledEarly = s.planning.get(card.id)
   s.planning.delete(card.id)
   s.planned.delete(card.id)
-  // not given a place at the start: one now, when one is free and the task it comes after is over; else a place in line
-  let ln = lane
-  if (!ln && !cancelledEarly && !(after && underWay(s, after)) && placeFor(s, { toPc }).ok) ln = addLane(s, card.id, p.title, { toPc })
+  // not given a place at the start: one now, when one is free and the task it comes after is over; else a place in line (where it would run,
+  // as it is now: the PC may have come on or gone off while it planned)
+  ln = lane
+  if (!ln) toPc = wantsPc(userId, route)
+  if (!ln && !cancelledEarly && !(after && underWay(s, after)) && placeFor(s, { toPc }).ok) ln = addLane(s, card.id, p.title, { toPc, threadId })
   const queued = !ln
   const room = queued ? placeFor(s, { toPc }) : null
   const ahead = queued ? aheadOf(s) : null
@@ -944,7 +990,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   else if (!task.cancelled) {
     console.log(`[browser] task ${card.id} waits in line ${room.ok ? '' : `(${room.why}) `}behind '${ahead?.title || '-'}'${blocker ? ' (it waits for the person)' : ''}${offer ? ` · offer ${offer.default}` : ''}`)
     // (pump gives it a place — a lane with this task in it — when one is free, in the order the line came)
-    await new Promise((go) => { s.queue.push({ task, go, n: ++queueSeq, after, toPc }); joined() })
+    await new Promise((go) => { s.queue.push({ task, go, n: ++queueSeq, after, toPc, route, noFront }); joined() })
     ln = laneById(s, task.id)
   }
   if (task.cancelled) {
@@ -971,7 +1017,11 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   }
   if (!where) {
     console.warn(`[browser] task ${card.id}: no browser — ${notTaken?.message}`)
-    const reason = L('브라우저를 열지 못해 작업을 시작하지 못했어요. 잠시 후 같은 말로 다시 시켜 주세요.', "The browser didn't open, so the task didn't start. Ask again in a moment.")
+    // (a page of the person's browser that stopped answering while another task works in it: the browser is not opened again under that task)
+    const reason = notTaken?.stuck
+      ? L('브라우저의 페이지가 답하지 않아 작업을 시작하지 못했어요. 같은 브라우저에서 다른 작업이 돌고 있어 브라우저를 새로 열지 않았어요. 그 작업이 끝난 뒤 같은 말로 다시 시켜 주세요.',
+        "The browser's page stopped answering, so the task didn't start. Another task is working in the same browser, so it was not opened again. Ask again once that task is done.")
+      : L('브라우저를 열지 못해 작업을 시작하지 못했어요. 잠시 후 같은 말로 다시 시켜 주세요.', "The browser didn't open, so the task didn't start. Ask again in a moment.")
     await updateMessage(userId, card.id, { state: 'failed', need: 'other', reason, summary: reason }).catch(() => {})
     await setThreadStatus(userId, threadId, null).catch(() => {})
     if (ln.tab) await ln.tab.close().catch(() => {})
@@ -1092,6 +1142,20 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     await releaseFresh(ln)
     releaseLane(s, ln)
   }
+  } finally {
+    s.planning.delete(card.id)
+    s.planned.delete(card.id)
+    const left = [lane, ln].find((l) => l && s.lanes.has(l))
+    if (left) {
+      // (the browser taken for it while it planned lands first: nothing opened for it is left behind)
+      if (ready) await ready
+      if (early) await early
+      console.warn(`[browser] task ${card.id}: ended before its place was given back — given back now`)
+      if (left.tab) await left.tab.close().catch(() => {})
+      await releaseFresh(left)
+      releaseLane(s, left)
+    } else pump() // (one in line may have waited for this one: 「① … 마저 끝내고 → ② …」)
+  }
 }
 
 // What a task counts, for its log line and the tests (stats.turn_ms: what each turn's steps took).
@@ -1153,6 +1217,14 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       if (off.end) { result = off.end; ended = true; break }
       turn--
       continue
+    }
+    // this server's browser closed under the task (it crashed: every tab of it went with it): the task ends saying so — the next task opens
+    // the browser again
+    if (s.driver.kind === 'server' && (s.driver.closed || (s.gen != null && s.driver.browser?.gen !== s.gen))) {
+      const reason = failReason(new Error('browser has disconnected'))
+      result = { state: 'failed', need: 'other', reason, summary: reason }
+      ended = true
+      break
     }
     try {
     phase(task, 'read', L('페이지 읽는 중', 'Reading the page'), L('페이지 읽기', 'reading the page'))
@@ -2065,6 +2137,11 @@ async function whenOffline(s, task, messages) {
 async function toServer(s, task, messages, { url, device }) {
   s.session.driver = await serverFor(s)
   await s.driver.healthy().catch((e) => console.warn('[browser] health check', e.message))
+  s.gen = s.driver.browser?.gen ?? null
+  // (the PC's place is free: a task in line for it may start)
+  s.pc = false
+  s.toPc = false
+  pump()
   task.where = { kind: 'server', from: 'local', device: device.name || '' }
   task.moves = (task.moves || 0) + 1
   await updateMessage(task.userId, task.id, { where: task.where })
@@ -2575,12 +2652,15 @@ async function signInTurn(ln, host) {
       while ((other = holder()) && Date.now() - t0 < SIGNIN_WAIT.ms) await pause(SIGNIN_WAIT.everyMs, task?.signal)
     } finally { task?.dog?.go('read', L('페이지 읽기', 'reading the page')) }
     console.log(`[browser] task ${task?.id}: waited ${Math.round((Date.now() - t0) / 1000)} s for another task's sign-in to ${k}`)
-    const at = ln.driver?.url?.()
-    if (at && webAddress(at) && at !== 'about:blank') await ln.driver.navigate(at, { signal: task?.signal }).catch((e) => { if (isStop(e)) throw e })
   }
+  // (the turn is this task's before anything more is awaited: another task coming there while this page loads again waits for it)
   signedIn(ln)
   s.signing.set(k, ln)
   ln.signIn = k
+  if (waited) {
+    const at = ln.driver?.url?.()
+    if (at && webAddress(at) && at !== 'about:blank') await ln.driver.navigate(at, { signal: ln.task?.signal }).catch((e) => { if (isStop(e)) throw e })
+  }
   return waited
 }
 function signedIn(ln) {
@@ -2850,6 +2930,8 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   if (posted && task.asking) task.asking.card = posted.id
   await updateMessage(task.userId, task.id, { state: 'needs_input', need, reason: reason || '', site, siteName: siteName || nameOn(task, normSite(site)), answered: null, ...(extra || {}) })
   const s0 = sessions.get(task.userId)
+  // (a task waiting on its person holds no server place: a task in line — anyone's — may start now)
+  pump()
   if (s0?.queue.length) refreshQueue(task.userId, s0)
   say(task, null)
   // a notice of the wait (a Home card, and a push to the person's phone): its card, else the task card for a wait on the screen — not for
@@ -3018,8 +3100,9 @@ export function resume(userId, text = 'user resolved it, continue', taskId = nul
 // at once (task.abort: a model call, a navigation, a wait), a page still loading stops, and the browser goes to the
 // next task in line — also when the page is stuck (the next task finds that out first: healthy()).
 // why: what its card says instead of 「작업을 취소했어요」 (another task went first, its words went to the task ahead)
-// No taskId: every task of the person's under way (멈추기 for all — closing the session).
-export function cancel(userId, taskId, { why = '' } = {}) {
+// No taskId: the task under way when there is one; with several, none — the caller names one (taskId), or all: true (closing the session).
+// → true when something was cancelled
+export function cancel(userId, taskId, { why = '', all = false } = {}) {
   const s = sessions.get(userId)
   if (taskId && s?.planning.has(taskId)) { // its card is up, the plan is not back yet
     s.planning.set(taskId, true)
@@ -3027,9 +3110,11 @@ export function cancel(userId, taskId, { why = '' } = {}) {
     return true
   }
   const inLine = taskId && s?.queue.find((x) => x.task.id === taskId)
-  if (inLine) { s.queue.splice(s.queue.indexOf(inLine), 1); inLine.task.cancelled = true; if (why) inLine.task.cancelWhy = why; inLine.go(); return true }
+  // (a task in line after it — 「① … 마저 끝내고 → ② …」 — may start now)
+  if (inLine) { s.queue.splice(s.queue.indexOf(inLine), 1); inLine.task.cancelled = true; if (why) inLine.task.cancelWhy = why; inLine.go(); pump(); return true }
   // (a lane whose task is still being given its place — pump, the plan — is cancelled by its card the same way)
   const lanes = lanesOf(s).filter((l) => l.task && !l.task.cancelled && (!taskId || l.id === taskId))
+  if (!taskId && !all && lanes.length > 1) return false
   for (const ln of lanes) {
     const t = ln.task
     t.cancelled = true
@@ -3206,8 +3291,8 @@ export async function queueAction(userId, taskId, action) {
     return { ok: true }
   }
   if (action === 'first') {
-    // the place it takes: a task of this person's under way (frontFor — the one waiting for them, else the newest of this room); in line
-    // only for the server's places, nothing of theirs is stopped for it
+    // the place it takes: a task of this person's under way in the same room (frontFor — the one waiting for them, else the newest there);
+    // a task of another room is never stopped for it, nor anything when it waits only for the server's places
     const front = frontFor(s, entry.task.threadId)
     if (!front) return { ok: false, error: 'nothing of yours ahead to stop' }
     s.queue.splice(s.queue.indexOf(entry), 1)
@@ -3223,6 +3308,8 @@ export async function queueAction(userId, taskId, action) {
   }
   return { ok: false, error: 'action: answer | first | after' }
 }
+// how many tasks of the person's hold a place now (POST /api/browser/cancel without a task names one when there are several)
+export const underWayCount = (userId) => sessions.get(userId)?.lanes.size || 0
 const started = new Map() // `${userId}:${threadId}` → tasks begun and not yet over (planning, in line or running)
 export const runningIn = (userId, threadId) => (started.get(`${userId}:${threadId}`) || 0) > 0 || tasksOf(sessions.get(userId)).some((t) => t.threadId === threadId)
 
@@ -3322,6 +3409,7 @@ async function runConnect(s, task, { url, cookie, ours }) {
   try {
     s.session.driver = await serverFor(s)
     await s.driver.healthy().catch((e) => console.warn('[browser] health check', e.message))
+    s.gen = s.driver.browser?.gen ?? null
     await s.driver.addCookies([{ name: cookie.name, value: cookie.value, domain: cookie.domain, path: cookie.path, httpOnly: true, secure: cookie.secure,
       sameSite: cookie.sameSite, expires: Math.floor((Date.now() + cookie.maxAgeMs) / 1000) }])
     say(task, L('Google 여는 중', 'Opening Google'))
@@ -3414,6 +3502,8 @@ export async function input(userId, ev = {}) {
   if (!s) return { ok: false, gone: true }
   const { taskId, ...raw } = ev || {}
   const id = taskId ? String(taskId) : null
+  // (an older screen names no task: with several tasks under way, whose screen it is cannot be told — never another task's tab)
+  if (!id && s.lanes.size > 1) return { ok: false, needsTask: true }
   const d = id ? screenOf(s, id) : s.driver
   if (!d) return { ok: false, gone: true }
   const held = s.takeover
@@ -3451,7 +3541,10 @@ export async function showOnPc(userId, taskId, on = true) {
 // Closes the user's browsers (the profiles stay: this server's on disk, the PC's on the PC).
 export async function close(userId) {
   const s = sessions.get(userId)
-  if (s?.lanes.size) cancel(userId)
+  // (every task of the person's: under way, in line, being planned)
+  for (const e of [...(s?.queue || [])]) cancel(userId, e.task.id)
+  for (const id of [...(s?.planning.keys() || [])]) cancel(userId, id)
+  if (s?.lanes.size) cancel(userId, null, { all: true })
   sessions.delete(userId)
   if (!s) return
   for (const id of [...s.keptTabs.keys()]) dropKept(s, id)
@@ -3471,6 +3564,8 @@ export function lastFrame(userId, taskId = null) {
     const f = taskFrame(taskId)
     return { data: f?.data || null, url: f?.url || '', running: false, taskId, where: null }
   }
+  // (no task named, several under way: whose screen is meant cannot be told — nothing, rather than another task's)
+  if (s.lanes.size > 1) return { data: null, url: '', running: true, taskId: null, where: null, needsTask: true }
   const t = laneByDriver(s, s.driver)?.task || tasksOf(s)[0] || null
   return { data: s.frame, url: shown(s.driver?.url() || ''), running: !!t, taskId: t?.id || null, where: t?.where || null }
 }

@@ -3,7 +3,8 @@
 //
 // Today one Lite server runs every browser of its company: a person's tasks run side by side as tabs of that person's one browser (the
 // same sign-ins), at most PARALLEL.person at once (PRO_BROWSER_PARALLEL, default 3 — 1 is one at a time, as before), and the server runs at
-// most PARALLEL.all at once for everyone (PRO_BROWSER_PARALLEL_ALL, default 8 — 0: no server-wide cap). A Lite server serves one company,
+// most PARALLEL.all at once for everyone (PRO_BROWSER_PARALLEL_ALL, default 6 — 0: no server-wide cap; a task waiting on its person is not
+// counted there, lib/browser.js placesTaken). A Lite server serves one company,
 // so that cap is the company's too. A person's PC browser takes one task at a time. Past a cap a task waits in line, its card says why.
 //
 // lib/browser.js asks only capacity(), with the counts it keeps in this server's memory. When browsers move to a pool of worker pods
@@ -18,7 +19,8 @@ const count = (v, fallback) => {
 // (read when this module loads; tests set them directly)
 export const PARALLEL = {
   person: Math.max(1, count(process.env.PRO_BROWSER_PARALLEL, 3)),
-  all: count(process.env.PRO_BROWSER_PARALLEL_ALL, 8),
+  // (6: an agent's task nobody watches is a whole browser of its own — about 0.3 GB; kept tabs and idle browsers are not counted)
+  all: count(process.env.PRO_BROWSER_PARALLEL_ALL, 6),
 }
 
 // mine: this person's tasks holding a place now (running, waiting for them, or taking the browser) · all: everyone's on this server ·
