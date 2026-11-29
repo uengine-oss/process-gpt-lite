@@ -3,11 +3,13 @@
 // on the assignee's own computer (Claude Code · Codex · OpenHands) — then what happens when that computer is off: hand it to a server agent,
 // or wait for it (at most so long, then the server agent). Kept in the task's definition (front matter agent · when_offline · server_agent ·
 // wait_minutes; runner agent = 끝까지 · draft = 초안만). A local agent no desktop has reported yet is shown, not offered.
+// (call: 개발용 가짜 응답(?mock=…)을 쓸 때 지도 화면이 넘긴다)
 import { ref, computed, watch, onMounted } from 'vue'
-import { api } from '../../api.js'
+import { api as realApi } from '../../api.js'
 
-const props = defineProps({ taskKey: { type: String, required: true }, parsed: { type: Object, default: () => ({}) }, admin: Boolean })
+const props = defineProps({ taskKey: { type: String, required: true }, parsed: { type: Object, default: () => ({}) }, admin: Boolean, call: { type: Function, default: null } })
 const emit = defineEmits(['saved'])
+const api = (...a) => (props.call || realApi)(...a)
 const cat = ref({ local: [], server: [] })
 const edit = ref(false)
 const busy = ref(false)
