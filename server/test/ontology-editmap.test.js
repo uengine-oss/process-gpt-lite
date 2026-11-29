@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyCorrections, refinedView, normFix, labelOf, baseOf, saidWays, condOfWhen, normWhen } from '../lib/ontology/refine.js'
-import { inRange, checkOps, sameName, sameWork, touchOf, flowOf, diffFlows, opsFromContract, whenOfText, masker, previewOf, pickProcess, OUT_OF_RANGE } from '../lib/ontology/editmap.js'
+import { inRange, checkOps, sameName, sameWork, touchOf, flowOf, diffFlows, opsFromContract, whenOfText, masker, previewOf, pickProcess, OUT_OF_RANGE, retiredOf } from '../lib/ontology/editmap.js'
 import { normOps, opsKey, conflictsBetween, groupsOf, marksOf, textPairs } from '../lib/ontology/opinions.js'
 import { keptAfterBuild } from '../lib/ontology/build.js'
 import { unfold, parallelPair, contractOf } from '../lib/ontology/run.js'
@@ -331,4 +331,19 @@ test('상충 묶음: 이어진 의견끼리 한 묶음, 이미 정한 것과 어
   assert.deepEqual(m.tasks['강의자료 준비'], { n: 3, conflict: true })
   assert.deepEqual(m.tasks['교육 진행'], { n: 1, conflict: false })
   assert.equal(touchOf(op('add_task', { name: 'x', after: 'a', before: 'b' })).ways[0].join('>'), 'a>b')
+})
+
+// Classic 다시 옮기기에서 빠진 일(retiredOf — 이 프로세스 지우기와 같은 규칙): 말로 만든 · 건 없는 · 다른 프로세스에 없는 일만 지도에서 내린다
+test('다시 옮기기에서 빠진 일: 건이 없으면 내리고, 건이 있거나 다른 프로세스의 일 · 말로 만들지 않은 일은 그대로', () => {
+  const t = (key, x = {}) => ({ key, kind: 'said', n: 0, status: 'active', ...x })
+  const g = {
+    processes: [{ key: 'said:q', tasks: ['접수', '검토', '안내', '보관', '회사 일'] }, { key: 'process:other', tasks: ['안내'] }],
+    tasks: [t('접수'), t('검토', { n: 3 }), t('안내'), t('보관'), t('회사 일', { kind: 'flow' }), t('새 일')],
+  }
+  assert.deepEqual(retiredOf(g, 'said:q', ['접수', '검토', '안내', '보관', '회사 일'], ['접수', '새 일']), ['보관'])
+  // nothing dropped · the step only renamed back · no process facts
+  assert.deepEqual(retiredOf(g, 'said:q', ['접수', '보관'], ['접수', '보관']), [])
+  assert.deepEqual(retiredOf({}, 'said:q', ['접수'], []), [])
+  // a step already gone is not in readGraph's tasks: nothing to retire again
+  assert.deepEqual(retiredOf({ ...g, tasks: g.tasks.filter((x) => x.key !== '보관') }, 'said:q', ['보관'], []), [])
 })

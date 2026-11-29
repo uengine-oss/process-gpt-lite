@@ -18,6 +18,8 @@ import { taskDefinition } from './taskdef.js'
 import { END } from './stats.js'
 import { refinedView, baseOf } from './refine.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
+import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
+import { L } from '../lang.js'
 
 export const ORCH = 'pgpt-pro-onto'
 const T = () => config.tenantId
@@ -26,8 +28,9 @@ export const actId = (task) => `t_${sha(task).slice(0, 10)}`
 const err = (status, message) => Object.assign(new Error(message), { status })
 const fmtWon = (n) => new Intl.NumberFormat('ko-KR').format(n)
 const isoDay = (d = new Date()) => new Date(d).toISOString()
-// a refined flow's steps with their lanes (a corrected role makes another snapshot)
-const t2 = (tasks) => [...tasks.values()].map((t) => `${t.key}:${t.role || ''}${t.runner ? `:${t.runner}` : ''}`).join(',')
+// a refined flow's steps with their lanes (a corrected role makes another snapshot — and a runner the step said itself, which an adopted
+// process no longer drafts: lanes.js personSaid)
+const t2 = (tasks) => [...tasks.values()].map((t) => `${t.key}:${t.role || ''}${t.runner ? `:${t.runner}` : ''}${t.runnerSaid ? '!' : ''}`).join(',')
 
 // ---------- reading a proc ----------
 // found: the process as the map found it; otherwise as a person refined it (프로세스 다듬기, refine.js — the found flow with the
@@ -37,7 +40,7 @@ const t2 = (tasks) => [...tasks.values()].map((t) => `${t.key}:${t.role || ''}${
 export async function procGraph(procKey, { validAt, found = false, settingsAt } = {}) {
   const g = await readGraph({ validAt })
   const proc = g.processes.find((b) => b.key === procKey)
-  if (!proc) throw err(404, '프로세스를 찾지 못했어요.')
+  if (!proc) throw err(404, L('프로세스를 찾지 못했어요.', 'The process was not found.'))
   // as of validAt: the corrections and requirements a person had made by then (the graph itself is read at that time)
   const cs = await q(`select id::text as id, op, args from pro_corrections where tenant_id=$1 and proc_key=$2 and ($3::timestamptz is null or at <= $3) order by at, id`, [T(), procKey, validAt || null]).catch(() => [])
   // (a process made by words: only the ways a person said are its own — refine.js baseOf)
@@ -94,11 +97,13 @@ export function unfold({ proc, tasks, edges }, entry, theta) {
   // a way a person decided (a correction made it, refine.js) is in whatever θ, like a pinned one
   let ok = edges.filter((e) => e.status !== 'retired' && !retiredTask(e.from) && !(e.to !== END && retiredTask(e.to)) && (e.p >= theta || e.pinned || e.decided || e.required || (e.to !== END && pinnedTask(e.to))))
   // 고정 · 꼭: a split that can reach a pinned task, or whose way out is 꼭 (edge settings — edgecond.js edgeRequiredView), goes through it —
-  // the ways around it are dropped
+  // the ways around it are dropped. A way that still reaches the pinned task (an earlier step only some cases take on the way to it —
+  // 견적서 작성 → (1천만 원 이상) 재무 검토 → 대표 승인[고정]) does not go around it and stays (rec-1815: pinning 대표 승인 dropped 재무 검토)
   for (const x of new Set(ok.map((e) => e.from))) {
     const outs = ok.filter((e) => e.from === x)
-    const pin = outs.find((e) => e.to !== END && e.required === true) || outs.find((e) => e.to !== END && e.required) || outs.find((e) => e.to !== END && pinnedTask(e.to))
-    if (pin && outs.length > 1) ok = ok.filter((e) => e.from !== x || e === pin || (e.to !== END && isUpstream(ok, e.to, x)))
+    const req = outs.find((e) => e.to !== END && e.required === true) || outs.find((e) => e.to !== END && e.required)
+    const pin = req || outs.find((e) => e.to !== END && pinnedTask(e.to))
+    if (pin && outs.length > 1) ok = ok.filter((e) => e.from !== x || e === pin || (e.to !== END && isUpstream(ok, e.to, x)) || (!req && e.to !== END && isUpstream(ok, e.to, pin.to)))
   }
   if (proc.band === 'open') ok = ok.filter((e) => e.from === entry && e.to === END)
   const nodes = [], seen = new Set([entry]), queue = [entry]
@@ -131,7 +136,9 @@ export async function agentId() {
 }
 
 // the snapshot's process definition contract (process-gpt's generation contract, saved with its own save path)
-export async function contractOf(view, entry, theta, { starterRole = '담당자', key, draft = false }) {
+// lanes: the lanes of the case it is made for (lanes.js freezeLanes — who does each role's steps, its agents in order, its template folders);
+// none (null): every step as its definition says, as before. A step its lane decides stays in its role's lane, the lane's agent on it.
+export async function contractOf(view, entry, theta, { starterRole = '담당자', key, draft = false, lanes = null }) {
   const { nodes, flows } = unfold(view, entry, theta)
   const pid = `onto_${sha(key).slice(0, 12)}`
   const roles = new Map()
@@ -146,23 +153,30 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
     checkpoints: [], skills: [], description: '들어온 메일 · 요청을 확인하고 이 건을 시작합니다.', instruction: '', agentMode: 'none' })
   const defs = new Map()
   for (const k of nodes) defs.set(k, await taskDefinition(k, view.tasks.get(k)))
+  const agentNodes = new Set()
   for (const k of nodes) {
     const t = view.tasks.get(k), d = defs.get(k)
     const id = actId(k)
     const fid = `${pid}_${id}_form`
-    const runner = d.runner === 'agent'
+    // who does it (lanes.js): the task's own say, else its lane, else as its definition says (a promoted process drafts every person's step)
+    const lane = laneFor(lanes, laneRoleOf(t), d)
+    const plan = stepPlan(d, lane, { adopted: draft })
+    const runner = plan.kind === 'agent'
     // a CLI agent on the assignee's own desktop (lib/localAgents): the step stays in its person's lane — it runs on their desktop
-    const local = runner || draft || d.runner === 'draft' ? d.local : null
-    const r = runner && !local ? '업무 에이전트' : (t?.role || '담당자')
-    role(r, runner && !local ? agent : '')
+    const local = plan.local
+    const own = runner && !local && !isLaneDriven(lane)
+    const r = own ? '업무 에이전트' : (t?.role || '담당자')
+    role(r, own ? agent : '')
+    if (runner) agentNodes.add(k)
     forms.push({ activity_id: id, form_id: fid, html: formHtml(fid, k, [{ key: 'result', text: `${k} 결과`, type: 'textarea' }]) })
     const base = { elementType: 'Activity', id, name: k, role: r, type: 'UserActivity', tool: `formHandler:${fid}`, duration: 1, inputData: [], outputData: [k],
-      checkpoints: d.checkpoints, skills: d.skills, outputs: d.outputs, description: d.description || '', instruction: d.instruction || '' }
+      checkpoints: d.checkpoints, done: d.done, skills: d.skills, outputs: d.outputs, description: d.description || '', instruction: d.instruction || '',
+      lane: { role: laneRoleOf(t), mode: lane.mode, effectiveMode: modeOfKind(plan.kind), agents: lane.agents, from: lane.from } }
     // an agent's step completes itself; a person's step of a promoted process gets the agent's draft first (Process GPT's
     // draft mode: the agent is put beside the person on the work item, its result lands in the item's draft)
     const orch = local ? LOCAL_ORCH : ORCH
     const lx = local ? { localAgent: local } : {}
-    elements.push(runner ? { ...base, agent, agentMode: 'complete', orchestration: orch, ...lx } : draft || d.runner === 'draft' ? { ...base, agent, agentMode: 'draft', orchestration: orch, ...lx } : { ...base, agentMode: 'none' })
+    elements.push(runner ? { ...base, agent, agentMode: 'complete', orchestration: orch, ...lx } : plan.kind === 'draft' ? { ...base, agent, agentMode: 'draft', orchestration: orch, ...lx } : { ...base, agentMode: 'none' })
   }
   elements.push({ elementType: 'Event', id: 'end', name: '끝', role: starterRole, type: 'EndEvent' })
   const node = (k) => (k === END ? 'end' : actId(k))
@@ -205,7 +219,8 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
     outs.forEach((f, i) => seq(g, node(f.to), {
       condition: conds.length ? condOf(f) : '',
       name: condOf(f) || (f === best ? `가장 흔함 ${Math.round(f.p * 100)}%` : `${Math.round(f.p * 100)}%`),
-      properties: JSON.stringify({ priority: f === best ? 0 : i + 1, ...(f === best ? { default: true } : {}) }),
+      // (an object, as casebpmn.js createBpmnXml and process-gpt's save_contract both take it — the save writes it as JSON text itself)
+      properties: { priority: f === best ? 0 : i + 1, ...(f === best ? { default: true } : {}) },
     }))
   }
   const els = elements
@@ -216,30 +231,34 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
       processDefinition: { processDefinitionId: pid, processDefinitionName: `${view.proc.name} · ${entry}부터`, isHorizontal: true, data: [],
         description: `회사 프로세스 지도에서 뽑은 스냅샷(θ ${theta}, ${entry}부터). 일 ${nodes.length}개.`, roles: [...roles.values()], elements: els },
       forms,
-      agents: [{ id: agent, skills: [...new Set(nodes.flatMap((k) => defs.get(k).runner === 'agent' ? defs.get(k).skills : []))] }],
+      agents: [{ id: agent, skills: [...new Set(nodes.flatMap((k) => agentNodes.has(k) ? defs.get(k).skills : []))] }],
       skills: [...new Set(nodes.flatMap((k) => defs.get(k).skills))],
     },
   }
 }
 
 // a snapshot for (proc, entry, θ) as of validAt — reused when the key is the same
-export async function snapshot({ procKey, entry, theta, validAt, starterRole }) {
+// lanes: the case's lanes (lanes.js freezeLanes); left out: the lanes now (what a new case would get), null: none (a case started before
+// lanes were kept) — a snapshot made with other lanes is another snapshot
+export async function snapshot({ procKey, entry, theta, validAt, starterRole, lanes }) {
   const view = await procGraph(procKey, { validAt })
   if (!view.tasks.has(entry)) throw err(400, '그 일은 이 프로세스에 없어요.')
+  if (lanes === undefined) lanes = await freezeLanes(procKey, [...view.tasks.values()].map(laneRoleOf)).catch(() => null)
+  const laneKey = lanes && (Object.keys(lanes.roles || {}).length || lanes.processFolders?.length) ? `|lanes:${sha(JSON.stringify({ r: lanes.roles, f: lanes.processFolders || [] })).slice(0, 10)}` : ''
   const th = Number.isFinite(theta) ? theta : view.proc.theta ?? 0.05
   const structural = [...view.tasks.values()].map((t) => `${t.key}:${t.pinned ? 1 : 0}:${t.status}:${t.definition_md ? sha(t.definition_md).slice(0, 6) : ''}`).join('|') +
     view.edges.map((e) => `${e.from}>${e.to}:${e.status}:${e.pinned ? 1 : 0}${e.decided ? `:d${e.cond ? sha(e.cond).slice(0, 6) : ''}${e.parallel ? 'p' : ''}` : ''}`).join('|') + (view.refined ? `|refined:${t2(view.tasks)}` : '') + (view.requirements ? `|req:${view.requirements}` : '')
   const week = Math.floor(new Date(validAt || Date.now()).getTime() / (7 * 86_400_000))
   // a promoted process (자동, design-v0.3 §12): its people's steps arrive with a draft the agent made in the background
   const draft = view.proc.status === 'adopted'
-  const key = `${T()}|${procKey}|${entry}|${th}|${sha(structural).slice(0, 12)}|${week}|${starterRole || ''}${draft ? '|draft' : ''}`
+  const key = `${T()}|${procKey}|${entry}|${th}|${sha(structural).slice(0, 12)}|${week}|${starterRole || ''}${draft ? '|draft' : ''}${laneKey}`
   const [have] = await cypher(`MATCH (s:Snapshot {key:$key}) RETURN s.proc_def_id AS pid, s.tasks AS tasks`, { key })
   const skipped = await skippedOf(view, entry)
   if (have?.pid) {
     const [d] = await q('select 1 from proc_def where id=$1 and tenant_id=$2', [have.pid, T()])
     if (d) return { key, procDefId: have.pid, reused: true, nodes: have.tasks || [], skipped, theta: th, proc: view.proc, draft }
   }
-  const { pid, nodes, flows, contract } = await contractOf(view, entry, th, { starterRole, key, draft })
+  const { pid, nodes, flows, contract } = await contractOf(view, entry, th, { starterRole, key, draft, lanes })
   const saved = await saveGenerated(contract)
   const defId = saved.proc_def_id || pid
   // save_contract keeps the activities' own fields, but make sure each carries its skills, checkpoints and runner
@@ -247,6 +266,7 @@ export async function snapshot({ procKey, entry, theta, validAt, starterRole }) 
   const [row] = await q('select definition from proc_def where id=$1 and tenant_id=$2', [defId, T()])
   if (row?.definition?.activities) {
     const acts = row.definition.activities.map((a) => ({ ...a, skills: byId[a.id]?.skills || [], checkpoints: byId[a.id]?.checkpoints || a.checkpoints || [], instruction: byId[a.id]?.instruction || a.instruction || '',
+      ...(byId[a.id] ? { done: byId[a.id].done || [], lane: byId[a.id].lane || null } : {}),
       ...(byId[a.id]?.agent ? { orchestration: byId[a.id].orchestration || ORCH, agentMode: byId[a.id].agentMode || 'complete', agent: byId[a.id].agent,
         ...(byId[a.id].localAgent ? { localAgent: byId[a.id].localAgent } : {}) } : {}) }))
     await q(`update proc_def set definition = jsonb_set(definition, '{activities}', $3::jsonb) where id=$1 and tenant_id=$2`, [defId, T(), JSON.stringify(acts)])
@@ -342,8 +362,10 @@ export async function startCase(me, { procKey, entry, subject = '', body = '', f
   const M = await import('./mapengine.js')
   if ((engine || (await M.engineOf()).engine) === 'map') return M.startMapCase(me, { procKey, entry, subject, body, from, customer, odds, kind, file, picks })
   const starterRole = await roleOfPerson(me.id)
-  const snap = await snapshot({ procKey, entry, starterRole, validAt })
   const view = await procGraph(procKey, { validAt })
+  // the lanes now, kept on the case (sql/070): a change of a lane goes for the cases that start after it
+  const lanes = await freezeLanes(procKey, [...view.tasks.values()].map(laneRoleOf)).catch((e) => { console.warn('[ontology] lanes', e.message); return null })
+  const snap = await snapshot({ procKey, entry, starterRole, validAt, lanes })
   const B = await import('./bindings.js')
   const bindings = await B.resolveBindings(view, entry, { starter: me.id, picks }).catch((e) => { console.warn('[ontology] bindings', e.message); return [] })
   const { modeOfStage } = await import('./runmode.js')
@@ -352,6 +374,7 @@ export async function startCase(me, { procKey, entry, subject = '', body = '', f
   const [c] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, entry_odds, snapshots, history, engine, request, run_mode, bindings)
                        values ($1,$2,$3,$4,$5,$6,$7,$8,'bpm',$9,$10,$11) returning *, bundle as proc`, [T(), procKey, entry, me.id, triggerOf({ kind, subject, from, customer, file }), odds, [snap.procDefId],
     JSON.stringify(snap.skipped.map((t) => ({ task: t, state: 'skipped', at: isoDay() }))), values, modeOfStage(view.proc.status), JSON.stringify(bindings)])
+  await keepLanes(c.id, lanes)
   // (a role nobody could be found for goes as the engine would send it — to the starter: the snapshot path has no step that waits for it)
   const roles = Object.fromEntries(bindings.filter((b) => b.userId && b.from !== 'agent').map((b) => [b.role, b.userId]))
   const { instId, instName } = await startProcess({ me, defId: snap.procDefId, values, roles })
@@ -400,7 +423,8 @@ export async function moveCase(me, id, { task, reason = '', state = 'moved', lea
     await q(`update bpm_proc_inst set status='COMPLETED' where proc_inst_id=$1`, [cur])
   }
   const starterRole = await roleOfPerson(me.id)
-  const snap = await snapshot({ procKey: c.proc, entry: task, starterRole })
+  // (the case's lanes as it started — none for a case from before they were kept)
+  const snap = await snapshot({ procKey: c.proc, entry: task, starterRole, lanes: c.lanes || null })
   const intake = await caseIntake(c)
   const { startProcess } = await import('../engine.js')
   const { instId, instName } = await startProcess({ me, defId: snap.procDefId, values: { subject: c.trigger?.subject || intake.subject || '', customer: c.trigger?.customer || intake.customer || '',
@@ -433,8 +457,8 @@ export async function chatSuggest({ user, threadId, said, conv, answer = '', mad
 }
 
 // ---------- agent steps (orchestration pgpt-pro-onto) ----------
-async function checkOutputs(checkpoints, file) {
-  if (!checkpoints?.length || !file?.url) return []
+// a made file's text as the checks read it (an Excel form's cells, a Word · PowerPoint · 한글 file's paragraphs) — '' when it cannot be read
+async function outputText(file) {
   let text = ''
   try {
     const ExcelJS = (await import('exceljs')).default
@@ -451,6 +475,11 @@ async function checkOutputs(checkpoints, file) {
       text = sheets.map((sh) => sh.cells.map((c) => `${c.cell} ${c.value}`).join('\n')).join('\n\n')
     }
   } catch (e) { text = e.doc || '' }
+  return text
+}
+async function checkOutputs(checkpoints, file) {
+  if (!checkpoints?.length || !file?.url) return []
+  const text = await outputText(file)
   if (!text) return checkpoints.map((c) => ({ checkpoint: c, ok: null, note: '파일을 읽지 못했어요' }))
   try {
     const r = await chatJson('산출물이 점검 항목을 지키는지 봅니다. JSON {"results":[{"i":번호,"ok":true|false,"note":"근거 한 줄"}]} 로만 답하세요.', JSON.stringify({ checkpoints: checkpoints.map((c, i) => ({ i, c })), output: text.slice(0, 6000) }), { temperature: 0, timeoutMs: 60000 })
@@ -503,6 +532,7 @@ async function definitionText(name, act) {
     act.instruction ? `이 일의 정의(회사 업무 지도에서):\n${act.instruction}` : '',
     form ? `회사가 메일로 주고받아 온 양식 「${t.name}」의 칸이에요. 위의 품목 표 안내와 다르면 이 양식을 따르세요 — 머리 칸 · 표의 열 이름 · 안내 문구를 그대로 두고 채우세요:\n${form}` : '',
     act.checkpoints?.length ? `만든 파일은 다음을 모두 지켜야 해요(빠짐없이 파일 안에 적으세요):\n${act.checkpoints.map((c) => `- ${c}`).join('\n')}` : '',
+    act.done?.length ? `완료 기준 — 결과가 다음을 모두 채워야 이 단계가 끝난 것으로 봐요(못 채우면 담당자에게 초안으로 넘어가요):\n${act.done.map((c) => `- ${c}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n')
 }
 
@@ -597,7 +627,7 @@ export async function runStep(row, gate = {}, { owner: given = null } = {}) {
       const prev = await prevOf(row)
       const ask = isDraft
         ? `프로세스의 '${row.activity_name}' 단계를 맡은 사람(${act.role || '담당자'})이 받기 전에 초안을 만들어 두는 일이에요. ${act.description || ''} ${act.instruction || ''}\n앞 단계 값: ${JSON.stringify(prev).slice(0, 2000)}\n점검 항목: ${(act.checkpoints || []).join(' / ') || '없음'}\n담당자가 그대로 확인하고 낼 수 있게, 이 단계의 결과(판단 · 근거 · 다음에 할 일)를 다섯 줄 안으로 써 주세요. 파일은 만들지 마세요.`
-        : `프로세스의 '${row.activity_name}' 단계예요. ${act.instruction || act.description || ''}\n앞 단계 값: ${JSON.stringify(prev).slice(0, 2000)}\n점검 항목: ${(act.checkpoints || []).join(' / ')}\n쓸 스킬: ${(act.skills || []).join(', ')}`
+        : `프로세스의 '${row.activity_name}' 단계예요. ${act.instruction || act.description || ''}\n앞 단계 값: ${JSON.stringify(prev).slice(0, 2000)}\n점검 항목: ${(act.checkpoints || []).join(' / ')}${act.done?.length ? `\n완료 기준: ${act.done.join(' / ')}` : ''}\n쓸 스킬: ${(act.skills || []).join(', ')}`
       const msg = await delegate({ user, session, threadId, silent: true, text: withWork(ask) })
       r = { values: { result: String(msg?.content?.text || '').slice(0, 3000) }, say: null }
     }
@@ -605,18 +635,132 @@ export async function runStep(row, gate = {}, { owner: given = null } = {}) {
   return finishStep({ row, act, gate, values: r.values, owner, threadId, isDraft })
 }
 
+// 완료 기준(act.done — the task definition's Definition of Done): the result read against each item, the way the checkpoints are (its file's
+// text and what it says) → {met, unmet, notes: {item: why}} | null (no criteria). An item the model could not judge counts as unmet: the
+// person looks at it (the step goes to them as a draft rather than past them unchecked).
+// files: what a local CLI run made in the work folder ([{name, size, excerpt?}] — localAgents/steps.js madeFiles), else the names a result
+// lists (values.files): a criterion like 「견적서.xlsx 첨부」 is met by the file, which a summary may not mention
+export const filesText = (files = []) => (Array.isArray(files) ? files : []).slice(0, 20).map((f) => (typeof f === 'string' ? { name: f } : f || {})).filter((f) => f.name)
+  .map((f) => `- ${f.name}${Number.isFinite(f.size) ? ` (${f.size} bytes)` : ''}${f.excerpt ? `\n  ${String(f.excerpt).slice(0, 600).replace(/\n/g, '\n  ')}` : ''}`).join('\n')
+export async function checkDone(done, values = {}, { files = null } = {}) {
+  const items = (Array.isArray(done) ? done : []).map(String).filter(Boolean)
+  if (!items.length) return null
+  const file = values.quote || values.proposal || values.document || null
+  const fileText = file?.url ? await outputText(file).catch(() => '') : ''
+  const said = ['title', 'summary', 'result', 'text'].map((k) => (typeof values[k] === 'string' ? values[k] : '')).filter(Boolean).join('\n')
+  const made = filesText(files || values.files)
+  // (the made files' list keeps its room however long the words are)
+  const output = [made ? said.slice(0, 4000) : said, made ? `[작업 폴더에 만든 파일]\n${made.slice(0, 2500)}` : '', fileText ? `[만든 파일 ${file.name || ''}]\n${fileText}` : ''].filter(Boolean).join('\n\n').slice(0, 7000)
+  let results = []
+  if (output) {
+    try {
+      const r = await chatJson('단계의 결과가 완료 기준을 채우는지 봅니다. 결과에 드러나지 않은 것은 채우지 못한 것으로 봅니다. JSON {"results":[{"i":번호,"ok":true|false,"note":"근거 한 줄"}]} 로만 답하세요.',
+        JSON.stringify({ done: items.map((c, i) => ({ i, c })), output }), { temperature: 0, timeoutMs: 60000 })
+      results = Array.isArray(r?.results) ? r.results : []
+    } catch (e) { console.warn('[onto-worker] done check', e.message) }
+  }
+  const met = [], unmet = [], notes = {}
+  items.forEach((c, i) => {
+    const x = results.find((y) => Number(y?.i) === i) || {}
+    ;(x.ok === true ? met : unmet).push(c)
+    notes[c] = String(x.note || (output ? (results.length ? '' : '판단하지 못했어요') : '결과가 비어 있어요')).slice(0, 200)
+  })
+  return { met, unmet, notes }
+}
+
+// The person of a step's role in its case, as the engines resolve a person's role (both — a map case's and a snapshot case's people are
+// on the case, bindings.js): the case's binding of the role; a role the case has no person for (every step of it an agent's — a Classic
+// agent role, a lane that runs it to the end — or one the map gained since) is resolved now the way the case's were (bindings.js
+// resolveBindings: the settings' holder → the process's → the case's starter — mapengine.js personOf), and kept on a map case as personOf
+// keeps it. Nobody (several hold it, nobody at all): the owner given — with why. → {person, role, from, why?}
+export async function personForRole(row, act = {}, owner = null) {
+  const B = await import('./bindings.js')
+  const role = String(act.lane?.role || act.role || '').trim()
+  const [c] = await q(`select id::text as id, bindings, started_by::text as started_by, engine from pro_po_cases where tenant_id=$1 and $2 = any(instances) limit 1`, [T(), row.proc_inst_id]).catch(() => [])
+  let b = role ? B.findBinding(c?.bindings, role) : null
+  if (role && role !== B.AGENT_ROLE && (!b || b.from === 'agent')) {
+    const had = !!b
+    ;[b] = await B.resolveBindings(null, null, { starter: c?.started_by || null, roles: [{ role, tasks: [row.activity_name], agent: false }] }).catch((e) => { console.warn('[onto-worker] role person', e.message); return [null] })
+    // (kept on the case in one UPDATE — appended unless another step's lookup kept this role meanwhile: never a read-then-write over a binding
+    // written in between)
+    if (b?.userId && c?.engine === 'map' && !had) {
+      await q(`update pro_po_cases set bindings = coalesce(bindings, '[]'::jsonb) || jsonb_build_array($2::jsonb)
+               where id=$1 and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(bindings) = 'array' then bindings else '[]'::jsonb end) x where x->>'role' = $3)`,
+      [c.id, JSON.stringify(b), String(b.role || role)]).catch(() => {})
+    }
+  }
+  if (b?.userId && b.from !== 'agent') return { person: String(b.userId), role, from: b.from }
+  const why = !role ? 'no_role' : !c ? 'no_case' : b?.from === 'several' ? 'several' : 'none'
+  return { person: owner ? String(owner) : null, role, from: 'owner', why }
+}
+
+// An agent's step (agentMode COMPLETE) whose result falls short of its 완료 기준 becomes a draft for its person (the same way a promoted
+// process's drafts reach people): the step is not finished, its person checks and hands it in. The person: the step's role's in its case
+// (personForRole — 「해당 레인의 담당자에게」), else whom the agent worked for; which and why are kept on the work item (agent_config.to_person).
+// → {person, role, from, why?} | null
+async function toPersonDraft(row, act, owner) {
+  const M = await import('./mapengine.js')
+  const who = await personForRole(row, act, owner)
+  const person = who.person
+  if (!person) return null
+  if (who.why) console.log(`[onto-worker] ${row.activity_name}: 「${who.role}」 담당자를 찾지 못해(${who.why}) ${person} 에게`)
+  const ids = [...new Set([...String(row.user_id || '').split(',').map((x) => x.trim()).filter(Boolean), person])]
+  const names = new Map((await q(`select id::text as id, username from users where tenant_id=$1 and id::text = any($2)`, [T(), ids]).catch(() => [])).map((u) => [u.id, u.username]))
+  await q(`update todolist set agent_mode='DRAFT', user_id=$2, username=$3, agent_config = coalesce(agent_config, '{}'::jsonb) || $4 where id=$1`,
+    [row.id, ids.join(','), ids.map((i) => names.get(i) || '').join(','), { to_person: { userId: person, role: who.role, from: who.from, ...(who.why ? { why: who.why } : {}), at: new Date().toISOString() } }])
+  if (M.isMapInst(row.proc_inst_id)) await q(`update pro_case_steps set kind='draft', act = jsonb_set(coalesce(act, '{}'::jsonb), '{agentMode}', '"draft"') where todo_id=$1`, [row.id]).catch(() => {})
+  return who
+}
+
+// A step no agent of its lane can run (localAgents/steps.js take · delegate — nothing in the lane's list runs on the person's computers
+// and the list names no server agent): the lane's person does it, the way a result short of its 완료 기준 reaches them (toPersonDraft) — an
+// agent's step becomes theirs, a draft step stays theirs without the AI's draft. The agent's part ends (draft_status COMPLETED — no worker
+// takes it again); the draft holds only why (noAgent), the person's input screen is made again (a map case), they get the step's card and
+// the instance's conversation says why. → {person, role, from, why?}
+export async function handToPerson(row, { owner = null, why = 'no_agent', tried = [] } = {}) {
+  const M = await import('./mapengine.js')
+  const map = M.isMapInst(row.proc_inst_id)
+  const act = await actOf(row).catch(() => ({}))
+  const who = await toPersonDraft(row, act, owner)
+  if (!who?.person) throw new Error('no person to hand this step to')
+  const formId = (act.tool || '').startsWith('formHandler:') ? act.tool.slice(12) : `${row.activity_id}_form`
+  const text = L('이 단계의 레인에 정한 에이전트를 지금 돌릴 수 없어 담당자가 직접 해요.', 'No agent of this step\'s lane can run it now, so the assignee does it.')
+  const { error } = await admin.rpc('save_task_result', { p_todo_id: row.id, p_payload: { [formId]: { noAgent: { why, tried, text } } }, p_final: true })
+  if (error) throw new Error('save_task_result: ' + error.message)
+  if (map) import('../stepUi/index.js').then((U) => U.soon(row.id, { redo: true })).catch(() => {})
+  const person = who.person
+  emit(person, 'notifications', {})
+  // (the step's card in the person's own conversation — not when they are the owner the agent worked for: the instance's conversation
+  // below tells them already, as finishStep does)
+  if (String(person) !== String(owner || '')) {
+    const th = await mainThread(person).catch(() => null)
+    if (th) await addMessage(person, th.id, 'agent', 'todo', { todoId: String(row.id), name: row.activity_name }).catch(() => {})
+  }
+  const W = await import('../mining/worker.js')
+  const say = owner || person
+  const threadId = await W.instanceThread(say, row.proc_inst_id).catch(() => null)
+  if (threadId) await addMessage(say, threadId, 'agent', 'text', { text: L(`${row.activity_name}: 레인의 에이전트를 돌릴 수 없어 ${who.why ? '' : `「${who.role}」 `}담당자에게 넘겼어요 — 직접 해 주세요.`,
+    `${row.activity_name}: no agent of the lane could run it, so it went to ${who.why ? 'the assignee' : `the ${who.role} assignee`} to do by hand.`), draftOf: row.id }).catch(() => {})
+  emit(say, 'process', { instId: row.proc_inst_id, type: 'changed' })
+  console.log(`[onto-worker] ${row.activity_name}: 에이전트 없음(${why}) → 담당자 ${person}`)
+  return who
+}
+
 // A step's result into the engine (the business agent's own run above, or a run of a local CLI agent on the assignee's desktop —
 // lib/localAgents/steps.js): checked against the step's checkpoints, then kept as the draft of an outward step that waits for a person,
 // saved as the step's result (a map case: the map says what comes next), or as a draft for the person (draft mode); the owner's
 // instance conversation says so. who: whose work it was (업무 에이전트 · Claude Code …); checks: already made (skip the file check).
-export async function finishStep({ row, act = {}, gate = {}, values: made = {}, owner, threadId = null, isDraft = false, who = '업무 에이전트', checks: given = null }) {
+export async function finishStep({ row, act = {}, gate = {}, values: made = {}, owner, threadId = null, isDraft = false, who = '업무 에이전트', checks: given = null, files = null }) {
   const W = await import('../mining/worker.js')
   const M = await import('./mapengine.js')
   const map = M.isMapInst(row.proc_inst_id)
   threadId ||= owner ? await W.instanceThread(owner, row.proc_inst_id) : null
   const base = { job_id: crypto.randomUUID(), todo_id: row.id, proc_inst_id: row.proc_inst_id, crew_type: ORCH }
   const checks = given || await checkOutputs(act.checkpoints || [], made.quote || made.proposal || made.document || null)
-  const values = { ...made, ...(checks.length ? { checkpoints: checks } : {}) }
+  // 완료 기준: judged on every agent result (a draft's too, so its person sees what is still missing)
+  // (files: what a local CLI run made — localAgents/steps.js madeFiles)
+  const doneCheck = await checkDone(act.done || [], made, { files })
+  const values = { ...made, ...(checks.length ? { checkpoints: checks } : {}), ...(doneCheck ? { doneCheck } : {}) }
   const formId = (act.tool || '').startsWith('formHandler:') ? act.tool.slice(12) : `${row.activity_id}_form`
   const payload = { [formId]: values }
   // a map case moved or rewound while this step ran: its work item is closed, what it made is not used
@@ -628,14 +772,25 @@ export async function finishStep({ row, act = {}, gate = {}, values: made = {}, 
     if (owner) emit(owner, 'process', { instId: row.proc_inst_id, type: 'changed' })
     return { held: true, payload }
   }
+  // below the bar: an agent's step that does not meet every 완료 기준 is not finished — its person gets it as a draft
+  const shortWho = !isDraft && doneCheck?.unmet?.length ? await toPersonDraft(row, act, owner).catch((e) => { console.warn('[onto-worker] to draft', e.message); return null }) : null
+  const short = shortWho?.person || null
+  const asDraft = isDraft || !!short
   // the engine's save (an agent's step: SUBMITTED, the engine goes on; a draft: kept on the item) — a map case's agent step ends here and
   // the map says what comes next (mapengine.js finishItem; a draft stays the engine's way: it only fills the item)
-  if (map && !isDraft) await M.finishItem(row.id, payload)
+  if (map && !asDraft) await M.finishItem(row.id, payload)
   else {
     const { error } = await admin.rpc('save_task_result', { p_todo_id: row.id, p_payload: payload, p_final: true })
     if (error) throw new Error('save_task_result: ' + error.message)
     // a map case's draft: the person's input screen is made again with it as the first values (lib/stepUi)
-    if (map && isDraft) import('../stepUi/index.js').then((U) => U.soon(row.id, { redo: true })).catch(() => {})
+    if (map && asDraft) import('../stepUi/index.js').then((U) => U.soon(row.id, { redo: true })).catch(() => {})
+  }
+  if (short) {
+    emit(short, 'notifications', {})
+    if (String(short) !== String(owner)) {
+      const th = await mainThread(short).catch(() => null)
+      if (th) await addMessage(short, th.id, 'agent', 'todo', { todoId: String(row.id), name: row.activity_name }).catch(() => {})
+    }
   }
   await W.events([
     { ...base, crew_type: 'result', event_type: 'task_completed', data: payload },
@@ -643,13 +798,17 @@ export async function finishStep({ row, act = {}, gate = {}, values: made = {}, 
   ])
   const passed = checks.filter((c) => c.ok === true).length
   const amount = values.amount ? ` 합계 ${fmtWon(Number(values.amount))}원.` : ''
+  const doneText = doneCheck ? ` 완료 기준 ${doneCheck.met.length + doneCheck.unmet.length}개 중 ${doneCheck.met.length}개 채움.` : ''
   if (threadId) {
-    await addMessage(owner, threadId, 'agent', 'text', { text: isDraft
-      ? `${who} · ${row.activity_name}: 초안을 만들어 두었어요. 확인하고 고칠 곳만 고쳐 내 주세요.${amount}${checks.length ? ` 점검 항목 ${checks.length}개 중 ${passed}개 통과.` : ''}`
-      : `${who} · ${row.activity_name}: 일 정의대로 만들었어요.${amount}${checks.length ? ` 점검 항목 ${checks.length}개 중 ${passed}개 통과.` : ''}`, checks, ...(isDraft ? { draftOf: row.id } : {}) })
+    await addMessage(owner, threadId, 'agent', 'text', { text: short
+      ? `${who} · ${row.activity_name}: 완료 기준 ${doneCheck.met.length + doneCheck.unmet.length}개 가운데 ${doneCheck.unmet.length}개를 채우지 못해 끝내지 않고 담당자에게 초안으로 넘겼어요 — ${doneCheck.unmet.join(' · ')}${amount}`
+      : isDraft
+        ? `${who} · ${row.activity_name}: 초안을 만들어 두었어요. 확인하고 고칠 곳만 고쳐 내 주세요.${amount}${checks.length ? ` 점검 항목 ${checks.length}개 중 ${passed}개 통과.` : ''}${doneText}`
+        : `${who} · ${row.activity_name}: 일 정의대로 만들었어요.${amount}${checks.length ? ` 점검 항목 ${checks.length}개 중 ${passed}개 통과.` : ''}${doneText}`,
+    checks, ...(doneCheck ? { doneCheck } : {}), ...(asDraft ? { draftOf: row.id } : {}) })
   }
   if (owner) emit(owner, 'process', { instId: row.proc_inst_id, type: 'changed' })
-  return { saved: true, payload }
+  return { saved: true, payload, ...(short ? { draft: true, to: short, toFrom: shortWho.from, ...(shortWho.why ? { toWhy: shortWho.why } : {}), unmet: doneCheck.unmet } : {}) }
 }
 
 export function startOntologyWorker() {

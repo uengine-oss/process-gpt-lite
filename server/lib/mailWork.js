@@ -179,10 +179,40 @@ async function makeFolder(userId, inst) {
     procName: inst.procName || null, owner: String(userId), line: lineOf(inst.instId), dirs: DIRS(), mails: [], recorded: [], at: new Date().toISOString() }
   const [row] = await q(`update pro_folders set settings = settings || jsonb_build_object('work', $2::jsonb) where id=$1 returning *`, [f.id, JSON.stringify(work)])
   for (const id of sharedWith(c?.bindings, userId, await workRules())) await S.setMember(row, me, { id, role: 'viewer' }).catch(() => {})
+  // the case's template folders (its process's and its lanes' — lib/ontology/lanes.js, kept on the case as it started): read-only reference
+  // slots of this folder, so every step's agent reads them beside the mails (sql/070 not applied yet: none)
+  if (c?.id) {
+    const [lc] = await q(`select lanes from pro_po_cases where id=$1`, [c.id]).catch(() => [])
+    await attachTemplates(row, me, lc?.lanes).catch((e) => console.warn('[mail work] templates', e.message))
+  }
   const { instanceThread } = await import('./engine.js')
   const th = await instanceThread(userId, inst.instId, iname || undefined)
   await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'ref') on conflict (thread_id) do nothing`, [th, userId, row.id]).catch((e) => console.warn('[mail work] attach', e.message))
   return row
+}
+
+// The template folders of a case's lanes as reference slots 템플릿/<label> of its work folder (folders/refs.js — read only there, the
+// source's own folder untouched): only those its owner may read now (refs.add refuses the rest — they are kept as skipped, with why), so
+// the folder never shows what its person could not open. → [{folderId, label, slot?, state: 'ok' | 'skipped', why?}] (settings.work.templates)
+export async function attachTemplates(folder, me, lanes) {
+  const { foldersOf } = await import('./ontology/lanes.js')
+  const list = foldersOf(lanes)
+  if (!list.length) return []
+  const R = await import('./folders/refs.js')
+  const role = await S.roleOf(folder, me)
+  const out = []
+  for (const f of list) {
+    const label = clean(f.label) || L('템플릿', 'Template')
+    const slot = `${L('템플릿', 'Templates')}/${safeName(label, 60, L('템플릿', 'template'))}`
+    try {
+      const r = await R.add(folder, role, me, { source: f.folderId, slot, label })
+      out.push({ folderId: f.folderId, label, slot: r?.slot || slot, state: 'ok' })
+    } catch (e) {
+      out.push({ folderId: f.folderId, label, state: 'skipped', why: e.status === 404 ? 'no_access' : e.code || (e.status ? `http_${e.status}` : 'error') })
+    }
+  }
+  await q(`update pro_folders set settings = jsonb_set(settings, '{work,templates}', $2::jsonb) where id=$1`, [folder.id, JSON.stringify(out)])
+  return out
 }
 
 // ---------- a mail into the folder ----------

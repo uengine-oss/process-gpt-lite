@@ -13,6 +13,7 @@ import { formFields, readFile, formKey } from './mailbody.js'
 import { prompt, rules as skillRules } from './discovery.js'
 import { formsDirOf } from './history.js'
 import { settingsOf as localSettingsOf, agentPatch, withFront } from '../localAgents/agents.js'
+import { L } from '../lang.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURES = path.join(here, '..', '..', 'scripts', 'fixtures')
@@ -20,9 +21,33 @@ const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
 
 // ---------- the front matter (a small YAML subset: scalars, [a, b], "- item" lists, lists of maps) ----------
-const unq = (s) => String(s).trim().replace(/^["']|["']$/g, '')
+// (a value wrapped in one pair of quotes loses them; a quote on one end only is the value's own — 「"정확히" 기재」 stays as it is)
+const unq = (s) => { const t = String(s).trim(); return t.length >= 2 && (t[0] === '"' || t[0] === "'") && t.at(-1) === t[0] ? t.slice(1, -1) : t }
+// a quoted scalar — "…" with JSON's escapes (what toDefinition writes), or '…' ('' is a quote) — and what follows its closing quote
+function quoted(s) {
+  if (s[0] === '"') {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i] === '\\') { i++; continue }
+      if (s[i] === '"') { try { return { value: JSON.parse(s.slice(0, i + 1)), rest: s.slice(i + 1) } } catch { return null } }
+    }
+    return null
+  }
+  if (s[0] === "'") {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i] !== "'") continue
+      if (s[i + 1] === "'") { i++; continue }
+      return { value: s.slice(1, i).replace(/''/g, "'"), rest: s.slice(i + 1) }
+    }
+  }
+  return null
+}
+// A scalar: a quoted one is decoded whole before anything is read as a comment (「"PO #1234 기재"」 is that text, not 「PO」 — review C5);
+// a plain one loses a trailing 「 # comment」, then [a, b] is a list, true · false are booleans
 const scalar = (v) => {
-  const s = String(v).replace(/\s+#.*$/, '').trim()
+  const raw = String(v).trim()
+  const qd = quoted(raw)
+  if (qd && (!qd.rest.trim() || /^\s+#/.test(qd.rest))) return qd.value
+  const s = raw.replace(/\s+#.*$/, '').trim()
   if (/^\[.*\]$/.test(s)) return s.slice(1, -1).split(',').map(unq).filter(Boolean)
   if (s === 'true' || s === 'false') return s === 'true'
   return unq(s)
@@ -51,7 +76,14 @@ export function parseDefinition(md) {
   }
   return { front, body: m[2] }
 }
-const y = (v) => (/[:#\[\]{}]|^\s|\s$/.test(String(v)) ? JSON.stringify(String(v)) : String(v))
+// a value as the front matter writes it: plain when it reads back as the same text (parseDefinition), else quoted with JSON's escapes —
+// a colon, #, brackets, a quote anywhere, a line break, space at an end, a leading dash, or a text that would read as a boolean or as
+// nothing. A boolean or a number is written as it is.
+const y = (v) => {
+  if (typeof v === 'boolean' || typeof v === 'number') return String(v)
+  const s = String(v ?? '')
+  return /[:#[\]{}"'\u0000-\u001f\u007f]|^\s|\s$|^-|^(true|false)$|^$/.test(s) ? JSON.stringify(s) : s
+}
 export function toDefinition(front, body = '') {
   const out = ['---']
   for (const [k, v] of Object.entries(front)) {
@@ -67,6 +99,33 @@ export function toDefinition(front, body = '') {
   return out.join('\n')
 }
 
+// a front matter list of short lines (done · checkpoints): text items, trimmed, at most LIST_MAX of LIST_CHARS each
+export const LIST_MAX = 20, LIST_CHARS = 200
+export const listOf = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map((x) => String(x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+// The front matter keys the step settings change (PUT /ontology/tasks/:key/settings — the step panel's 체크리스트 · 완료 기준 · 누가 ·
+// 레인/이 일만): only the keys the request names; an empty list removes its key. → the patch for withFront (400 on a bad value)
+export function settingsPatch(body = {}) {
+  const patch = {}
+  for (const k of ['done', 'checkpoints']) {
+    if (body[k] === undefined) continue
+    if (body[k] !== null && !Array.isArray(body[k])) throw err(400, L(`${k} 는 글 목록이에요.`, `${k} is a list of texts.`))
+    const items = [...new Set(listOf(body[k] || []))]
+    const what = k === 'done' ? L('완료 기준', 'The definition of done') : L('체크리스트', 'The checklist')
+    if (items.length > LIST_MAX) throw err(400, L(`${what}은 ${LIST_MAX}개까지예요.`, `${what} holds up to ${LIST_MAX} items.`))
+    if (items.some((x) => x.length > LIST_CHARS)) throw err(400, L(`${what} 한 줄은 ${LIST_CHARS}자까지예요.`, `An item of ${what.toLowerCase()} is up to ${LIST_CHARS} characters.`))
+    patch[k] = items.length ? items : null
+  }
+  if (body.runner !== undefined && body.runner !== null) {
+    if (!['person', 'draft', 'agent'].includes(body.runner)) throw err(400, L('runner 는 person · draft · agent 가운데 하나예요.', 'runner is one of person · draft · agent.'))
+    patch.runner = body.runner
+  }
+  if (body.lane !== undefined && body.lane !== null) {
+    if (!['own', 'follow'].includes(body.lane)) throw err(400, L("lane 은 'own'(이 일만) · 'follow'(레인을 따름) 가운데 하나예요.", "lane is 'own' (this step only) or 'follow' (as its lane says)."))
+    patch.lane = body.lane === 'own' ? 'own' : null
+  }
+  return patch
+}
+
 // what a snapshot needs from a task (defaults when it has no definition yet: a person's step)
 export async function taskDefinition(key, task) {
   const { front, body } = parseDefinition(task?.definition_md || '')
@@ -75,6 +134,14 @@ export async function taskDefinition(key, task) {
     runner: ['agent', 'person', 'draft'].includes(task?.runner) ? task.runner : front.runner === 'agent' ? 'agent' : front.runner === 'draft' ? 'draft' : 'person',
     skills: Array.isArray(front.skills) ? front.skills : [],
     checkpoints: Array.isArray(front.checkpoints) ? front.checkpoints.map(String) : [],
+    // 완료 기준(Definition of Done, 녹화 rec-1815): what must hold for the step to count as done — an agent's result is judged against it
+    // (run.js finishStep: below it, a draft for the person), a person's hand-in screen shows it to tick
+    done: listOf(front.done),
+    // lane: own — the step decides who does it itself (「이 일만」), not its lane (lanes.js laneFor)
+    lane: front.lane === 'own' ? 'own' : null,
+    // (검토 N5) who does it is the step's own explicit choice — the process said it for this step (set_runner, refine.js runnerSaid), or the
+    // step decides for itself (lane: own): a 「사람」 of its own then wins over an adopted process's 「AI 초안 먼저」 default (lanes.js stepPlan)
+    runnerOwn: !!task?.runnerSaid || front.lane === 'own',
     outputs: Array.isArray(front.outputs) ? front.outputs : [],
     autonomy: front.autonomy || 'draft',
     description: front.description || '',
@@ -270,19 +337,61 @@ export async function saveDefinition(me, key, md) {
   const { front } = parseDefinition(md)
   if (front.kind && front.kind !== 'task') throw err(400, '일 정의는 kind: task 여야 해요.')
   const d = await taskDefinition(key, { definition_md: md })
-  await cypher(`MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut`,
-    { key, md, skills: d.skills, cp: JSON.stringify(d.checkpoints), outs: JSON.stringify(d.outputs), aut: d.autonomy },
-    { actor: me.email || String(me.id), reason: '일 정의 저장' })
+  const params = { key, md, skills: d.skills, cp: JSON.stringify(d.checkpoints), outs: JSON.stringify(d.outputs), aut: d.autonomy, done: JSON.stringify(d.done) }
+  const meta = { actor: me.email || String(me.id), reason: '일 정의 저장' }
+  const SET = 'MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut'
+  // (done is also read from the definition itself — a graph its installer made without the property keeps the definition all the same)
+  try { await cypher(`${SET}, t.done=$done`, params, meta) } catch (e) {
+    if (!/done/i.test(e.message || '')) throw e
+    console.warn('[ontology] task done property', e.message)
+    await cypher(SET, params, meta)
+  }
   return getTask(key)
 }
 
 // 이 일을 할 에이전트(활동의 에이전트 설정 — lib/localAgents): the definition's front matter keys agent · when_offline · server_agent ·
 // wait_minutes, and the runner when the request names one (agent: 끝까지 · draft: 초안만). A task with no definition yet gets one.
+// proc (검토 N5): the process the step panel is on — a local CLI chosen there also makes that process's say for the step agree (alignRunner)
 export async function setAgent(me, key, body = {}) {
   const t = await getTask(key)
   const { front, body: text } = parseDefinition(t.definition || '')
   // (what the step was before a local agent made it an agent's is put back when the activity goes back — agents.js agentPatch)
   const patch = agentPatch(front, body)
+  const base = t.definition ? front : { name: key, kind: 'task', ...(t.task?.role ? { role: t.task.role } : {}) }
+  const next = withFront(base, patch)
+  const md = toDefinition(next, text || (t.definition ? '' : `## 하는 일\n1. ${key}`))
+  const view = await saveDefinition(me, key, md)
+  const proc = String(body.proc || '').trim()
+  const local = String(next.agent || '').startsWith('local:')
+  // (the definition is saved by now: a process that cannot take the row says so in the log, the answer is the definition's)
+  const aligned = proc && local ? await alignRunner(me, proc, key, next.runner === 'agent' ? 'agent' : 'draft').catch((e) => { console.warn('[ontology] align runner', proc, key, e.message); return null }) : null
+  return aligned ? { ...view, aligned } : view
+}
+
+// (검토 N5) A process may say who does one of its steps itself (말로 고치기 set_runner, or the runner its 새 프로세스 row gave the step —
+// refine.js): that comes before the definition's runner (taskDefinition). So when a local CLI is chosen for a step in the step panel of a
+// process (the definition's runner: 끝까지 agent · 초안만 draft), and that process says another runner for the step, the choice would not
+// run there. The process gets the same choice as one row of 「고친 기록」 (set_runner — undone there like any other) — the panel's choice and
+// the process's say agree. → {proc, runner, id} | null (nothing to align: the process says nothing of its own, or the same)
+export const RUNNER_KO = { person: '사람', draft: 'AI 초안 먼저', agent: 'AI 끝까지' }
+export async function alignRunner(me, procKey, key, runner) {
+  if (!procKey || !RUNNER_KO[runner]) return null
+  const { procGraph } = await import('./run.js')
+  const view = await procGraph(procKey).catch((e) => { if (e.status === 404) return null; throw e })
+  const task = view?.tasks?.get(key)
+  if (!task?.runner || task.runner === runner) return null
+  const { applyEdit } = await import('./editmap.js')
+  const a = await applyEdit(me, { proc: procKey, words: `단계 패널에서 에이전트를 고르며 「${key}」의 누가를 「${RUNNER_KO[runner]}」로`, ops: [{ op: 'set_runner', args: { task: key, runner } }] })
+  return { proc: procKey, runner, was: task.runner, id: a.applied?.[0]?.id || null }
+}
+
+// 단계 설정(PUT /ontology/tasks/:key/settings): 완료 기준 · 체크리스트 · 누가 · 레인을 따르는지 — the definition's front matter only, its body
+// kept as it is (a task with no definition yet gets one, as setAgent does)
+export async function setSettings(me, key, body = {}) {
+  const patch = settingsPatch(body)
+  if (!Object.keys(patch).length) throw err(400, L('바꿀 것(done · checkpoints · runner · lane)을 하나 이상 보내 주세요.', 'Send at least one thing to change (done · checkpoints · runner · lane).'))
+  const t = await getTask(key)
+  const { front, body: text } = parseDefinition(t.definition || '')
   const base = t.definition ? front : { name: key, kind: 'task', ...(t.task?.role ? { role: t.task.role } : {}) }
   const md = toDefinition(withFront(base, patch), text || (t.definition ? '' : `## 하는 일\n1. ${key}`))
   return saveDefinition(me, key, md)

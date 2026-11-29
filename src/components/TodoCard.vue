@@ -4,7 +4,9 @@ import { ref, computed, onMounted, onBeforeUnmount, defineAsyncComponent } from 
 import FormCard from './FormCard.vue'
 import BriefCard from './BriefCard.vue'
 import Icon from './Icon.vue'
+import OntoDoneList from './ontology/OntoDoneList.vue'
 import { api } from '../api.js'
+import { doneInitial, doneUnchecked, withDoneChecked } from './ontology/formal.js'
 
 // the step's own input screen (server lib/stepUi — A2UI, made for this case and step): its renderer loads only when one is shown
 const A2uiSurface = defineAsyncComponent(() => import('./a2ui/A2uiSurface.vue'))
@@ -29,13 +31,24 @@ const handed = ref(null)
 const useUi = computed(() => !!data.value?.ui && !plain.value)
 const making = computed(() => data.value?.uiState === 'making' && !plain.value)
 const readonlyValues = computed(() => handed.value || data.value?.uiValues || null)
+// 체크리스트 · 완료 기준(step.checklist · step.done — 정식 프로세스, rec-1815): 완료 기준을 체크하고 내고, 체크 안 한 것이 있으면 한 번 묻는다.
+// 에이전트 초안이 채운 기준(values.doneCheck.met)은 처음부터 체크, 못 채운 것(unmet)은 위에 알린다. 제출 values 에 doneChecked
+const doneItems = computed(() => data.value?.step?.done || [])
+const checkItems = computed(() => data.value?.step?.checklist || [])
+const doneCheck = computed(() => data.value?.values?.doneCheck || null)
+const checked = ref([])
+const asking = ref(false)
+let asked = false
+let pending = null
 
 let timer = 0, waitedFrom = 0, alive = true, first = true
 async function load() {
   const [d, b] = await Promise.all([api(`/todos/${props.todoId}`), first ? api(`/purchase/briefs/${props.todoId}?open=1`).catch(() => null) : null])
   first = false
   if (b?.brief?.state === 'ready') { brief.value = b.brief; d.values = { ...(b.brief.prefill || {}), ...Object.fromEntries(Object.entries(d.values || {}).filter(([, v]) => v !== '' && v != null)) } }
+  const was = data.value
   data.value = d
+  if (!was) checked.value = doneInitial(d.step?.done || [], d.values?.doneCheck || null)
   if (['DONE', 'SUBMITTED'].includes(d.todo.status)) sent.value = true
   // the screen is being made: look again shortly; past its wait, the form
   clearTimeout(timer)
@@ -49,15 +62,20 @@ onMounted(() => load())
 onBeforeUnmount(() => { alive = false; clearTimeout(timer) })
 function decided() { sent.value = true; emit('submitted') }
 async function submit(values, a2ui = null) {
+  // 체크하지 않은 완료 기준: 제출 전에 한 번 묻는다(서버는 막지 않는다)
+  if (!asked && doneUnchecked(doneItems.value, checked.value).length) { asking.value = true; pending = [values, a2ui]; return }
+  asking.value = false
   busy.value = true
   err.value = ''
   try {
-    await api(`/todos/${props.todoId}/submit`, { method: 'POST', body: { values, messageId: props.msgId, ...(a2ui ? { a2ui } : {}) } })
+    await api(`/todos/${props.todoId}/submit`, { method: 'POST', body: { values: withDoneChecked(values, doneItems.value, checked.value), messageId: props.msgId, ...(a2ui ? { a2ui } : {}) } })
     if (a2ui) handed.value = values
     sent.value = true
     emit('submitted')
   } catch (e) { err.value = '제출하지 못했어요. ' + e.message.slice(0, 160) } finally { busy.value = false }
 }
+function submitAnyway() { asked = true; const p = pending; pending = null; if (p) submit(...p) }
+function backToCheck() { asking.value = false; pending = null }
 </script>
 
 <template>
@@ -71,6 +89,7 @@ async function submit(values, a2ui = null) {
   <div v-else class="todo">
     <StepOutputs :todo-id="data.todo.id" class="outs-top" />
     <BriefCard v-if="brief" :brief="brief" compact class="brief-top" @decided="decided" />
+    <OntoDoneList v-model="checked" :done="doneItems" :checklist="checkItems" :done-check="doneCheck" :asking="asking" @confirm="submitAnyway" @cancel="backToCheck" />
     <div v-if="making" class="making glass" data-test="a2ui-making">
       <b class="serif">{{ data.todo.activity_name }}</b>
       <p class="shimmer-text">이 단계에 맞는 입력 화면을 준비하고 있어요</p>

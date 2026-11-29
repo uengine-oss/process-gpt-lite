@@ -78,7 +78,7 @@ export const SCHEMA = [
   ['Task', 'entity', [['key', S, true], ['name', S], ['aliases', A], ['description', S], ['role', S], ['proc', S], ['definition_md', S],
     ['skills', A], ['checkpoints', S], ['outputs', S], ['autonomy', S], ['split_type', S], ['join_type', S], ['pinned', B], ['pinned_by', S], ['pin_reason', S],
     ['status', S], ['n', N], ['n_cases', N], ['entry_share', N], ['exit_share', N], ['first_seen', S], ['last_seen', S], ['sources', S], ['people', N],
-    ['candidate', B], ['stale', B], ['kind', S]], true],
+    ['candidate', B], ['stale', B], ['kind', S], ['done', S]], true],
   ['NEXT', 'relation', [['n', N], ['p', N], ['share', N], ['dependency', N], ['w', N], ['wait_h', N], ['ci_low', N], ['ci_high', N], ['thin', B],
     ['first_seen', S], ['last_seen', S], ['cond', S], ['cond_cases', S], ['pinned', B], ['status', S], ['stale', B], ['expected', N], ['p_value', N],
     ['gap_days', N], ['by_source', S], ['people', N], ['parallel', B], ['retired_by', S], ['retire_reason', S]], true],
@@ -184,7 +184,7 @@ export async function dropGraph(tenant = config.tenantId) {
 
 // ---------- reads ----------
 const J = (s, d) => { try { return s ? JSON.parse(s) : d } catch { return d } }
-export const parseTask = (t) => t && ({ ...t, checkpoints: J(t.checkpoints, []), outputs: J(t.outputs, []), sources: J(t.sources, {}), aliases: t.aliases || [], skills: t.skills || [] })
+export const parseTask = (t) => t && ({ ...t, checkpoints: J(t.checkpoints, []), outputs: J(t.outputs, []), sources: J(t.sources, {}), aliases: t.aliases || [], skills: t.skills || [], done: J(t.done, []) })
 export const parseEdge = (e) => e && ({ ...e, cond_cases: J(e.cond_cases, null), by_source: J(e.by_source, {}) })
 export const parseProcess = (b) => b && ({ ...b, curve: J(b.curve, []), hl_scores: J(b.hl_scores, []), tasks: b.tasks || [], entries: b.entries || [] })
 

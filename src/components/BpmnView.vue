@@ -22,12 +22,26 @@ import { bpmnInk } from '../lib/bpmnInk.js'
 //   emits failed (the XML could not be shown) · ready (imported and painted)
 // src: an API path that answers BPMN XML in place of a saved definition's (a recommendation's preview
 // before 정식 등록 — nothing saved yet); a new src draws again
+// The process map's BPMN tab (ontology/OntoBpmnTab.vue — 녹화 rec-1815):
+//   pickable: pressing a lane · a step · a way emits pick({id, type, name, kind: 'lane' | 'task' | 'flow' | 'other'}) — the tab opens the
+//     lane's sheet or the step's panel
+//   badges: {elementId: {chips: [{text, kind}], compact?: [{text, kind}], warn, title}} — a small row of chips at the head of that element (a
+//     lane's people / agent order · folders n, in the warning colour when nobody takes it); drawn as bpmn-js overlays again after every
+//     import, pressing one picks its element. Zoomed far out (a long flow fitted to the box) the compact chips stand in for them, so they
+//     do not cover the steps
+//   fill: the box keeps the given height (a tab the diagram fills) instead of shrinking to the diagram
+//   ready emits the drawn elements [{id, type, name}] (the tab finds its lanes' elements by them)
+//   minZoom: a long flow fitted to the box shrinks its labels past reading (rec-1815 at 1280: 12 steps → 0.45, step names ~5px): below this
+//     scale it is drawn at this scale from its start instead, the rest a drag or a scroll away (「맞춤」 still shows it whole), and a step the
+//     markers say is running · waiting is scrolled into view. labelSize: the label font size in diagram units (bpmn-js's own is 12)
 const props = defineProps({
   defId: String, src: String, steps: { type: Array, default: () => [] }, height: { type: Number, default: 360 },
   xml: { type: String, default: null }, bigXml: { type: String, default: null }, markers: { type: Object, default: null }, attrs: { type: Object, default: null },
   wheel: { type: Boolean, default: true }, emptyText: { type: String, default: '' },
+  pickable: Boolean, badges: { type: Object, default: null }, fill: Boolean,
+  minZoom: { type: Number, default: 0 }, labelSize: { type: Number, default: 0 },
 })
-const emit = defineEmits(['failed', 'ready', 'loaded'])
+const emit = defineEmits(['failed', 'ready', 'loaded', 'pick'])
 const host = ref(null)
 const empty = ref(false)
 const loading = ref(false)
@@ -52,6 +66,68 @@ function paint() {
   for (const [id, m] of painted) if (want.get(id) !== m) { if (reg.get(id)) canvas.removeMarker(id, m); painted.delete(id) }
   for (const [id, m] of want) if (!painted.has(id)) { canvas.addMarker(id, m); painted.set(id, m) }
   decorate()
+  drawBadges()
+  reveal()
+}
+// (a readable scale cut the flow: the step a simulation is on is kept in view)
+function reveal() {
+  if (!viewer || !props.minZoom || !clipped.value) return
+  const id = Object.entries(props.markers || {}).find(([, st]) => st === 'running' || st === 'waiting')?.[0]
+  const el = id && viewer.get('elementRegistry').get(id)
+  if (!el) return
+  const vb = viewer.get('canvas').viewbox()
+  const inView = el.x >= vb.x && el.y >= vb.y && el.x + el.width <= vb.x + vb.width && el.y + el.height <= vb.y + vb.height
+  if (!inView) viewer.get('canvas').scrollToElement(el, { top: 60, bottom: 60, left: 120, right: 120 })
+}
+
+// the elements drawn now (a lane, a step, a way …) — what pick and the tab's lane lookup speak of
+const kindOf = (type) => (/Lane$/.test(type) ? 'lane' : /Task$|CallActivity|SubProcess/.test(type) ? 'task' : /SequenceFlow/.test(type) ? 'flow' : 'other')
+function elementsNow() {
+  if (!viewer) return []
+  const reg = viewer.get('elementRegistry')
+  const lanes = reg.getAll().filter((e) => /Lane$/.test(e.type))
+  // a node's lane: the lane whose flowNodeRef lists it
+  const laneOf = (id) => lanes.find((l) => (l.businessObject.flowNodeRef || []).some((n) => n.id === id))
+  return reg.getAll().filter((e) => e.businessObject && e.type !== 'label').map((e) => {
+    const l = /Lane$|Participant$|SequenceFlow/.test(e.type) ? null : laneOf(e.id)
+    return { id: e.id, type: e.type, name: String(e.businessObject.name || '').trim(), ...(l ? { lane: l.id, laneName: String(l.businessObject.name || '').trim() } : {}) }
+  })
+}
+function pickOf(el) {
+  if (!el || el.type === 'label') el = el?.labelTarget || el
+  if (!el?.businessObject || /Process$|Collaboration$/.test(el.type)) return null
+  return { id: el.id, type: el.type, name: String(el.businessObject.name || '').trim(), kind: kindOf(el.type) }
+}
+// badges at the head of an element: chips of text (never HTML from the caller)
+function drawBadges() {
+  if (!viewer) return
+  const overlays = viewer.get('overlays')
+  const reg = viewer.get('elementRegistry')
+  overlays.remove({ type: 'pgl-badge' })
+  const ZOOM = 0.3
+  for (const [id, b] of Object.entries(props.badges || {})) {
+    const el = reg.get(id)
+    if (!el || !b) continue
+    for (const [chips, show, compact] of [[b.chips, b.compact ? { minZoom: ZOOM } : undefined, false], [b.compact, { maxZoom: ZOOM }, true]]) {
+      if (!chips?.length) continue
+      const box = document.createElement('div')
+      box.className = `pgl-badge${b.warn ? ' warn' : ''}${props.pickable ? ' pickable' : ''}${compact ? ' compact' : ''}`
+      box.dataset.testid = 'bpmn-badge'
+      box.dataset.element = id
+      if (b.title) box.title = b.title
+      for (const c of chips) {
+        if (!c?.text) continue
+        const sp = document.createElement('span')
+        sp.className = `c ${c.kind || ''}`
+        sp.textContent = c.text
+        box.appendChild(sp)
+      }
+      if (props.pickable) box.addEventListener('click', (e) => { e.stopPropagation(); const p = pickOf(el); if (p) emit('pick', p) })
+      // a lane's head band (its name) is the left 30px: the chips sit just right of it, at its top
+      const lane = /Lane$|Participant$/.test(el.type)
+      overlays.add(id, 'pgl-badge', { position: lane ? { top: 6, left: 36 } : { top: -26, left: 0 }, scale: { min: compact ? 0.8 : 0.85, max: 1.15 }, ...(show ? { show } : {}), html: box })
+    }
+  }
 }
 
 // attributes and a hover title on the elements' drawings (the drawing is made again by every import)
@@ -106,9 +182,9 @@ async function load() {
     // a given diagram: as drawn at its fitted scale, which fit-viewport never takes past 1)
     const inner = viewer.get('canvas').viewbox().inner
     const w = host.value.clientWidth || 600
-    if (!big.value) h.value = Math.max(180, Math.min(props.height, Math.round(given ? inner.height * Math.min(1, w / inner.width) : w * inner.height / inner.width) + 48))
+    if (!big.value) h.value = props.fill ? props.height : Math.max(180, Math.min(props.height, Math.round(given ? inner.height * Math.min(1, w / inner.width) : w * inner.height / inner.width) + 48))
     paint()
-    emit('ready')
+    emit('ready', elementsNow())
     // the box animates to its new height; fit once it has settled
     await new Promise((r) => setTimeout(r, 420))
     if (my === seq) { fit(); fitted.value = true }
@@ -121,18 +197,39 @@ async function load() {
 }
 
 onMounted(() => {
-  viewer = new NavigatedViewer({ container: host.value, zoomScroll: { enabled: props.wheel }, bpmnRenderer: bpmnInk })
+  viewer = new NavigatedViewer({ container: host.value, zoomScroll: { enabled: props.wheel }, bpmnRenderer: bpmnInk,
+    ...(props.labelSize ? { textRenderer: { defaultStyle: { fontSize: props.labelSize, lineHeight: 1.22 }, externalStyle: { fontSize: Math.max(11, props.labelSize - 2) } } } : {}) })
+  viewer.get('eventBus').on('element.click', (e) => { if (!props.pickable) return; const p = pickOf(e.element); if (p) emit('pick', p) })
   load()
 })
 let gone = false
 onBeforeUnmount(() => { gone = true; viewer?.destroy() })
 watch(() => props.steps.map((s) => s.state + s.mine).join(), paint)
 watch(() => [props.markers, props.attrs], paint, { deep: true })
+watch(() => props.badges, drawBadges, { deep: true })
+// a tab the diagram fills follows the tab's height
+watch(() => props.height, (v) => { if (props.fill && !big.value) { h.value = v; setTimeout(fit, 380) } })
 watch(() => props.defId, () => { if (props.xml == null) load() })
 watch(() => props.src, () => { if (props.xml == null) load() })
 watch(() => props.xml, (x, was) => { if (x !== was) load() })
 watch(() => props.bigXml, (x, was) => { if (x !== was && big.value) load() })
-const fit = () => { viewer?.get('canvas').resized(); viewer?.get('canvas').zoom('fit-viewport', 'auto') }
+// fitted to the box — but never below minZoom (whole: 「맞춤」 shows all of it however small)
+const clipped = ref(false)
+function fit(whole = false) {
+  if (!viewer) return
+  const canvas = viewer.get('canvas')
+  canvas.resized()
+  const z = canvas.zoom('fit-viewport', 'auto')
+  clipped.value = false
+  if (whole === true || !props.minZoom || !(z < props.minZoom)) return
+  const { inner, outer } = canvas.viewbox()
+  const zz = Math.min(1, props.minZoom)
+  const w = outer.width / zz, hh = outer.height / zz
+  // from the flow's start; a diagram shorter than the box sits in its middle
+  canvas.viewbox({ x: inner.x - 24, y: inner.height <= hh - 48 ? inner.y - (hh - inner.height) / 2 : inner.y - 24, width: w, height: hh })
+  clipped.value = true
+  reveal()
+}
 async function toggleBig() {
   big.value = !big.value
   if (!props.wheel) viewer?.get('zoomScroll').toggle(big.value)
@@ -141,6 +238,7 @@ async function toggleBig() {
   if (props.xml != null && props.bigXml && props.bigXml !== props.xml) await load()
   else fit()
 }
+const fitAll = () => fit(true)
 // (a caller's own 「크게 보기」 — a map case's flowchart puts one in its heading: the box's own button sits at its bottom)
 defineExpose({ fit, toggleBig, isBig: () => big.value })
 </script>
@@ -149,12 +247,13 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
   <div v-if="big" class="spacer" :style="{ height: h + 'px' }" />
   <Teleport to="body" :disabled="!big">
   <div v-if="big" class="scrim" @click="toggleBig" />
-  <div class="bpmn" :class="{ big }" :style="{ height: big ? null : h + 'px' }" :data-ready="fitted ? '1' : '0'">
+  <div class="bpmn" :class="{ big, pickable }" :style="{ height: big ? null : h + 'px' }" :data-ready="fitted ? '1' : '0'">
     <div ref="host" class="host" />
     <p v-if="loading" class="none wait"><span class="shimmer-text">그리는 중</span></p>
     <p v-else-if="empty" class="none">{{ failed || emptyText || '이 프로세스에는 저장된 BPMN 다이어그램이 없어요.' }}</p>
     <div v-else class="tools">
-      <button class="press" aria-label="화면에 맞추기" @click="fit">맞춤</button>
+      <small v-if="clipped" class="drag" data-testid="bpmn-clipped">끌거나 스크롤해서 나머지를 봐요</small>
+      <button class="press" aria-label="화면에 맞추기" data-testid="bpmn-fit" @click="fitAll">맞춤</button>
       <button class="press" :aria-label="big ? '작게 보기' : '크게 보기'" data-testid="bpmn-big" @click="toggleBig">{{ big ? '닫기' : '크게 보기' }}</button>
     </div>
   </div>
@@ -172,6 +271,7 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
 .scrim { position: fixed; inset: 0; z-index: 59; background: rgba(5 7 13 / .45); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); animation: fade-in .3s both; }
 .bpmn.big { position: fixed; inset: 40px; z-index: 60; height: auto; background: var(--regular-solid-bg); box-shadow: 0 30px 80px rgba(0 0 0 / .35); animation: pop-in .4s var(--spring) both; }
 .tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.tools .drag { align-self: center; padding: 0 10px; height: 26px; display: inline-flex; align-items: center; border-radius: 9999px; font-size: 12px; color: var(--text-secondary); background: color-mix(in srgb, var(--regular-solid-bg) 80%, transparent); }
 .tools button { height: 30px; padding: 0 12px; border-radius: 9999px; background: var(--regular-solid-bg); font-size: 12px; box-shadow: 0 2px 8px rgba(0 0 0 / .1); }
 /* diagram ink follows the theme; bpmn-js draws with inline styles, so override strokes/fills here */
 .host :deep(.bjs-powered-by) { display: none; }
@@ -204,4 +304,19 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
 .host :deep(.djs-connection.cs-extra .djs-visual > path) { stroke-width: 2.2px !important; stroke-dasharray: 5 3; }
 .host :deep(.djs-connection.cs-rewound .djs-visual > path) { stroke-width: 2.2px !important; stroke-dasharray: 5 3; }
 .host :deep(.djs-connection.cs-skipped .djs-visual > path) { stroke-dasharray: 2 4; opacity: .45; }
+/* the BPMN tab: lanes and steps answer a press; a lane nobody takes is tinted; the picked lane · step is outlined */
+.bpmn.pickable .host :deep(.djs-element:not(.djs-connection) .djs-hit) { cursor: pointer; }
+.host :deep(.djs-container:focus), .host :deep(svg:focus), .host :deep(.djs-container:focus-visible) { outline: none; }
+.host :deep(.djs-shape.cs-warn[data-element-id] .djs-visual > rect) { fill: color-mix(in srgb, #e8590c 9%, transparent) !important; stroke: color-mix(in srgb, #e8590c 55%, transparent) !important; }
+.host :deep(.djs-shape.cs-picked .djs-visual > :is(rect, circle, polygon)) { stroke: var(--color-info) !important; stroke-width: 2.5px !important; }
+.host :deep(.djs-shape.cs-picked[data-element-id^="Lane"] .djs-visual > rect) { fill: color-mix(in srgb, var(--color-info) 7%, transparent) !important; }
+.host :deep(.pgl-badge) { display: flex; gap: 4px; flex-wrap: nowrap; white-space: nowrap; font: 500 11.5px/1 var(--font-sans); transform-origin: 0 0; pointer-events: auto; }
+.host :deep(.pgl-badge.pickable) { cursor: pointer; }
+.host :deep(.pgl-badge.compact .c) { height: 17px; padding: 0 6px; font-size: 10.5px; }
+.host :deep(.pgl-badge .c) { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; color: var(--text-primary);
+  background: var(--regular-solid-bg); box-shadow: 0 1px 4px rgba(0 0 0 / .14), inset 0 0 0 1px var(--hairline); }
+.host :deep(.pgl-badge .c.agents) { color: color-mix(in srgb, #7c3aed 70%, var(--text-primary)); }
+.host :deep(.pgl-badge .c.mode) { background: color-mix(in srgb, #7c3aed 16%, var(--regular-solid-bg)); }
+.host :deep(.pgl-badge .c.folders) { color: var(--text-secondary); }
+.host :deep(.pgl-badge.warn .c.who) { color: #fff; background: #e8590c; box-shadow: none; }
 </style>

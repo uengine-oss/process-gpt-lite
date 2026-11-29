@@ -128,7 +128,8 @@ function strip(after) {
 }
 
 // ---------- the map ----------
-function addSaid(m, key, name, F) {
+// (mock-formal.js puts a Classic definition moved onto the map the same way)
+export function addSaid(m, key, name, F) {
   for (const ft of F.tasks) {
     const node = m.tasks.find((t) => t.key === (ft.origin || ft.key))
     if (node) node.procs = [...new Set([...(Array.isArray(node.procs) ? node.procs : node.proc ? [node.proc] : []), key])]

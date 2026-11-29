@@ -3,7 +3,9 @@
 // 있으면 그 역할: 정의 · 역량(근거, 확정됨/초안) · 수행자(사람 · 에이전트, 지정 안 됨) · 맡은 일(몫, 한 사람에게만) ·
 // 루틴(같은 역할 사람 수) · 지표(사람 · 주당 부하 · 에이전트 몫 · 인계). 관리자는 정의 초안 만들기 → 고치기 → 확정.
 // 루틴은 지도와 같은 기준(개인 습관 보이기 설정)으로: 지도에 보이는 TRIGGERS(triggers)만.
-// emits pick(key | '') · task(key) · changed
+// 레인(녹화 rec-1815 — 「운영 › 역할」에서도 같은 레인 시트): 역할마다 누가 하는지 · 에이전트 우선순위 · 템플릿 폴더는 레인 시트에서 정한다
+// (emit lane(role) — 지도 화면이 OntoLaneSheet 를 연다, 프로세스를 골랐으면 그 프로세스의 레인, 아니면 회사 기본).
+// emits pick(key | '') · task(key) · changed · lane(role)
 import { ref, computed, watch } from 'vue'
 import { api } from '../../api.js'
 import { pct, TRIG_SOURCE_KO } from './fmt.js'
@@ -11,13 +13,14 @@ import { eventLabel } from './mapView.js'
 
 const props = defineProps({
   roleKey: { type: String, default: '' },
+  procName: { type: String, default: '' }, // 지금 고른 프로세스(레인 시트가 그 프로세스의 레인을 연다)
   roles: { type: Array, default: () => [] },
   events: { type: Array, default: () => [] },
   triggers: { type: Array, default: () => [] },
   tasks: { type: Array, default: () => [] },
   admin: Boolean,
 })
-const emit = defineEmits(['pick', 'task', 'changed'])
+const emit = defineEmits(['pick', 'task', 'changed', 'lane'])
 
 const list = computed(() => [...props.roles].sort((a, b) => (!!a.outside - !!b.outside) || (b.n || 0) - (a.n || 0)))
 const d = ref(null)
@@ -129,6 +132,12 @@ const canSave = computed(() => !!defText.value.trim() && comps.value.some((c) =>
         <small v-if="note" class="ok" data-testid="onto-role-note">{{ note }}</small>
       </div>
 
+      <!-- 레인: 누가 · 에이전트 우선순위 · 템플릿 폴더 -->
+      <button v-if="!r.outside" class="lane press" data-testid="onto-role-lane" @click="emit('lane', roleKey)">
+        <span><b>레인 설정</b><small>{{ procName ? `「${procName}」에서 ` : '회사 기본 — ' }}누가 하는지 · 에이전트 우선순위 · 템플릿 폴더</small></span>
+        <span class="chev" aria-hidden="true">›</span>
+      </button>
+
       <!-- 지표 -->
       <dl class="kv">
         <dt>사람</dt><dd><b>{{ r.members || 0 }}명</b></dd>
@@ -230,4 +239,9 @@ h4 small { font-weight: 400; color: var(--text-tertiary); margin-left: 4px; }
 .ghost2 { height: 34px; padding: 0 14px; border-radius: 9999px; font-size: 13px; font-weight: 500; background: var(--field-bg); }
 .go { height: 34px; padding: 0 16px; border-radius: 9999px; font-size: 13.5px; font-weight: 600; background: var(--ink); color: var(--ink-inverse); }
 .go:disabled, .ghost:disabled, .ghost2:disabled { opacity: .45; cursor: default; }
+.lane { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 16px; text-align: left; background: color-mix(in srgb, #7c3aed 12%, var(--cell-bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #7c3aed 30%, transparent); }
+.lane > span:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lane b { font-size: 14px; font-weight: 600; }
+.lane small { font-size: 12px; color: var(--text-secondary); line-height: 1.4; }
+.lane .chev { font-size: 18px; color: var(--text-tertiary); }
 </style>

@@ -3,7 +3,7 @@
 // the server agent; the wait running out → the server agent; never another person's desktop), the steering relay, and the link itself
 // over a real WebSocket. The step side (prepare · complete · delegate) is replaced by recorders: no process engine here.
 // Run: node --test test/localAgents.test.js  (needs the local database; rows go to the test tenant "localagent-test" and are removed)
-import test, { after, before } from 'node:test'
+import test, { after, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import http from 'node:http'
@@ -64,6 +64,85 @@ test('누구의 데스크톱: 담당자 가운데 사람(에이전트가 아닌)
   assert.equal(A.overdue(old), true)
   assert.equal(A.overdue({ ...old, wait_minutes: null }), false)
   assert.equal(A.overdue({ ...old, offline: 'server' }), false)
+})
+
+// 레인의 우선순위(lib/ontology/lanes.js — 녹화 rec-1815 「클로드 코드 · 코덱스 · 서버 쪽 … 우선순위를 정할 수 있고, 가장 최선의 걸 상황 따라 못 쓸
+// 수도 있기 때문에」): 담당자의 데스크톱(DB 의 caps)이 돌릴 수 있는 첫 CLI, 없으면 다음 순위, 서버 에이전트는 늘 있음(deepagents · cliagents 는
+// 1순위가 아닐 때만). tried 는 건너뛴 것과 까닭.
+test('에이전트 고르기(pickAgent) 표: 우선순위 · 건너뛴 까닭 · 서버로 넘길 곳', () => {
+  const mac = (clis, prefs = { enabled: true }) => ({ caps: { clis }, prefs })
+  const both = mac({ 'claude-code': { installed: true }, codex: { installed: true } })
+  const codexOnly = mac({ codex: { installed: true } })
+  const off = mac({ 'claude-code': { installed: true } }, { enabled: false })
+  const noLogin = mac({ 'claude-code': { installed: true, runnable: false } })
+  const L3 = ['local:claude-code', 'local:codex', 'onto']
+  const rows = [
+    // [list, devices, → agent, tried, serverAgent]
+    [L3, both, 'local:claude-code', [], 'onto'],
+    [L3, codexOnly, 'local:codex', [{ agent: 'local:claude-code', why: 'not_installed' }], 'onto'],
+    [L3, null, 'onto', [{ agent: 'local:claude-code', why: 'no_device' }, { agent: 'local:codex', why: 'no_device' }], 'onto'],
+    [L3, [], 'onto', [{ agent: 'local:claude-code', why: 'no_device' }, { agent: 'local:codex', why: 'no_device' }], 'onto'],
+    [L3, off, 'onto', [{ agent: 'local:claude-code', why: 'disabled' }, { agent: 'local:codex', why: 'disabled' }], 'onto'],
+    [L3, noLogin, 'onto', [{ agent: 'local:claude-code', why: 'not_runnable' }, { agent: 'local:codex', why: 'not_installed' }], 'onto'],
+    // two desktops: one that can run it is enough
+    [L3, [off, codexOnly], 'local:codex', [{ agent: 'local:claude-code', why: 'not_installed' }], 'onto'],
+    // a revoked desktop counts as none
+    [['local:claude-code', 'deepagents'], [{ ...both, revoked_at: new Date() }], 'deepagents', [{ agent: 'local:claude-code', why: 'no_device' }], 'onto'],
+    // the server agent to hand a local run to: the first after the one taken
+    [['local:claude-code', 'deepagents', 'onto'], both, 'local:claude-code', [], 'deepagents'],
+    [['local:codex', 'cliagents'], both, 'local:codex', [], 'cliagents'],
+    // the business agent first: always that
+    [['onto', 'local:claude-code'], both, 'onto', [], 'onto'],
+    // deepagents · cliagents first: passed over (2nd place on only)
+    [['deepagents', 'local:codex'], codexOnly, 'local:codex', [{ agent: 'deepagents', why: 'not_first' }], 'onto'],
+    [['cliagents'], both, null, [{ agent: 'cliagents', why: 'not_first' }], 'onto'],
+    // nothing in the list runs: null (the queue's own wait · hand-over takes it from there)
+    [['local:claude-code', 'local:openhands'], codexOnly, null, [{ agent: 'local:claude-code', why: 'not_installed' }, { agent: 'local:openhands', why: 'not_installed' }], 'onto'],
+    [['claude', 'local:codex'], codexOnly, 'local:codex', [{ agent: 'claude', why: 'unknown' }], 'onto'],
+    [[], both, null, [], 'onto'],
+  ]
+  for (const [list, devices, agent, tried, serverAgent] of rows) {
+    const r = A.pickAgent(list, devices)
+    assert.equal(r.agent, agent, `${list.join(',')} → ${agent}`)
+    assert.deepEqual(r.tried, tried, `${list.join(',')} tried`)
+    assert.equal(r.serverAgent, serverAgent, `${list.join(',')} serverAgent`)
+    assert.equal(r.local, !!agent?.startsWith('local:'))
+  }
+  // the wait: 'wait' with the minutes (the queue's shape), none: 'server'
+  assert.deepEqual(A.pickAgent(L3, both, { waitMinutes: 30 }), { agent: 'local:claude-code', serverAgent: 'onto', fallback: 'onto', local: true, offline: 'wait', waitMinutes: 30, tried: [] })
+  // where a step goes when the one taken cannot run it, or nothing can (검토 C4): the list's server agent, else the lane's person — never a
+  // server agent the list does not name; an empty list is the business agent
+  const fb = [
+    [L3, both, 'onto'], [['local:claude-code', 'deepagents', 'onto'], both, 'deepagents'], [['local:claude-code', 'local:codex'], both, 'person'],
+    [['local:claude-code', 'local:codex'], null, 'person'], [['cliagents'], both, 'person'], [['deepagents', 'local:codex'], codexOnly, 'person'], [[], both, 'onto'],
+  ]
+  for (const [list, devices, fallback] of fb) assert.equal(A.pickAgent(list, devices).fallback, fallback, `${list.join(',')} fallback`)
+  // the CLI a waiting lane's step waits on: the first the person's desktops have (off, local runs off, not signed in), else the list's first
+  assert.equal(A.waitOn(['local:openhands', 'local:claude-code'], off), 'claude-code', '꺼 둔 데스크톱에 깔린 것')
+  assert.equal(A.waitOn(['local:openhands', 'local:claude-code'], noLogin), 'claude-code', '로그인 안 된 것')
+  assert.equal(A.waitOn(['local:openhands', 'local:codex'], [off, codexOnly]), 'codex')
+  assert.equal(A.waitOn(['local:openhands', 'local:codex'], null), 'openhands', '데스크톱이 없으면 목록의 첫 CLI')
+  assert.equal(A.waitOn(['local:codex'], [{ ...codexOnly, revoked_at: new Date() }]), 'codex')
+  assert.equal(A.waitOn(['onto'], both), null)
+  assert.equal(A.pickAgent(L3, both).offline, 'server')
+  // a lane's list rides along on the local settings, the old shape unchanged without it
+  assert.deepEqual(A.normalize({ agent: 'local:codex', agents: ['local:codex', 'x', 'onto'] }), { agent: 'codex', offline: 'server', serverAgent: 'onto', waitMinutes: null, agents: ['local:codex', 'onto'] })
+  assert.deepEqual(A.normalize({ agent: 'codex' }), { agent: 'codex', offline: 'server', serverAgent: 'onto', waitMinutes: null })
+})
+
+// 템플릿 폴더의 자리 이름(검토 S1): 점과 빈칸뿐인 이름(「. ..」 → 앞 점을 지우고 다듬으면 「..」)은 작업 폴더 자체가 되므로 쓰지 않는다 —
+// template-<폴더 id 앞 8자>. 데스크톱(desktop/src/runner/templates.js dirOf)과 같은 규칙, 프롬프트(steps.js promptFor)가 이 이름을 말한다.
+test('템플릿 폴더 자리 이름: 점 · 빈칸뿐이면 template-<id>, 앞 점은 지움, 경로 글자는 -', () => {
+  const F = '1a2b3c4d-1111-4111-8111-111111111111'
+  for (const l of ['. ..', '..', '.', ' .', '  ', '...', '. . .', ' ..', '.. ', '', null, undefined]) assert.equal(A.templateDir(l, F), 'template-1a2b3c4d', JSON.stringify(l))
+  assert.equal(A.templateDir('..'), 'template')
+  assert.equal(A.templateDir('견적/템플릿: v2'), '견적-템플릿- v2')
+  assert.equal(A.templateDir('.claude', F), 'claude')
+  assert.equal(A.templateDir('../../x', F), '-..-x')
+  assert.equal(A.templateDir(' 견적 템플릿 ', F), '견적 템플릿')
+  // what a lane may not save as a label (lanes.js): dots and spaces only — an empty label is the folder's own name
+  for (const l of ['. ..', '..', '.', ' .', '...']) assert.equal(A.badTemplateLabel(l), true, JSON.stringify(l))
+  for (const l of ['', '  ', '견적', '.claude', '-..', 'a..', '/']) assert.equal(A.badTemplateLabel(l), false, JSON.stringify(l))
 })
 
 // ---------- with the database ----------
@@ -234,6 +313,74 @@ test('꺼져 있고 「서버에 맡기기」면 바로 서버 에이전트로',
   assert.equal(k.state, 'delegated')
   assert.equal(k.why, 'unable')
   await H.gone(a.link)
+})
+
+// (검토 R13) 「다시 시도」로 다시 줄을 선 실행은 앞 시도가 받은 템플릿 폴더 목록을 지니지 않는다 — 다른 열처럼 비우고, 내줄 때마다 그 때의
+// 목록(빈 목록도)을 쓴다(작업 토큰이 읽을 수 있는 폴더 — devices.js gitAccess)
+test('다시 줄을 선 실행: 앞 시도의 템플릿 폴더 목록은 비우고, 내줄 때마다 그때의 목록', { skip: !db }, async () => {
+  H.reset()
+  const T1 = crypto.randomUUID()
+  J.setHooks({ prepare: async () => ({ prompt: 'p', git: { folder: { id: crypto.randomUUID() }, line: 'inst/x', branch: 'pgpt-agent/x' }, templates: [{ folderId: T1, label: '견적 템플릿' }] }) })
+  try {
+    const a = await desktop(userA)
+    const s = spec(userA)
+    const j = await J.enqueue(s)
+    assert.equal(j.state, 'offered')
+    assert.deepEqual((await J.byId(j.id)).sent_templates, [{ folderId: T1, label: '견적 템플릿' }])
+    await H.receive(a.link, { type: 'accept', jobId: j.id })
+    await H.receive(a.link, { type: 'failed', jobId: j.id, error: 'CLI 실패' })
+    await H.gone(a.link)
+    // 「다시 시도」 while no desktop is on: queued again, the earlier attempt's list gone with its other columns
+    const r = await J.enqueue(s)
+    assert.deepEqual([r.id, r.state, r.why], [j.id, 'queued', 'waiting'])
+    assert.deepEqual((await J.byId(j.id)).sent_templates, [])
+    // offered again — now with no template folders: an empty list, not the earlier one
+    J.setHooks({ prepare: record('prepare') })
+    const b = await desktop(userA)
+    assert.deepEqual(b.jobs(), [j.id])
+    assert.deepEqual((await J.byId(j.id)).sent_templates, [])
+    await H.gone(b.link)
+  } finally { J.setHooks({ prepare: record('prepare') }) }
+})
+
+// (검토 N1) SQL 069 가 아직 돌지 않은 DB(pro_local_jobs.sent_templates 가 없음): 그 열을 이름하는 문장은 42703 — 그 열 없이 다시 보내, 단계는
+// 그대로 줄을 서고 데스크톱으로 가며(「offered」에 남지 않음) 알림은 한 번. q() 는 대역(그 열을 이름하면 42703, 나머지는 실제 DB). 대역은
+// 모듈 대역이 있어야(--experimental-test-module-mocks) — 없으면 건너뜀
+test('069 전의 DB(sent_templates 없음): 그 열 없이 다시 보내 줄을 서고 데스크톱으로 감 · 알림은 한 번', { skip: !db || typeof mock.module !== 'function' }, async (t) => {
+  H.reset()
+  const supaUrl = new URL('../lib/supa.js', import.meta.url).href
+  const real = await import(supaUrl)
+  const refused = []
+  const stub = async (sql, args) => {
+    if (/sent_templates/.test(sql)) { refused.push(sql.replace(/\s+/g, ' ').trim().slice(0, 30)); throw Object.assign(new Error('column "sent_templates" of relation "pro_local_jobs" does not exist'), { code: '42703' }) }
+    return real.q(sql, args)
+  }
+  const m = mock.module(supaUrl, { namedExports: { ...real, q: stub } })
+  const warn = t.mock.method(console, 'warn', () => {})
+  try {
+    // (a fresh copy of jobs.js that reads the stand-in — the hub and the desktops are the shared ones)
+    const J2 = await import(`../lib/localAgents/jobs.js?no069=${Date.now()}`)
+    J2.setHooks({ prepare: async () => ({ prompt: 'p', git: { folder: { id: crypto.randomUUID() }, line: 'inst/x', branch: 'pgpt-agent/x' }, templates: [{ folderId: crypto.randomUUID(), label: '견적 템플릿' }] }) })
+    const a = await desktop(userA)
+    const j = await J2.enqueue(spec(userA))
+    assert.equal(j.state, 'offered', '줄을 서고 내줌')
+    assert.deepEqual(a.jobs(), [j.id], '데스크톱이 받음')
+    const row = await J.byId(j.id)
+    assert.deepEqual([row.state, String(row.device_id), row.prompt], ['offered', a.device.id, 'p'], '내준 것이 남음(그 열만 빼고)')
+    assert.equal(refused.length, 1, '처음 문장(줄 세우기)만 거절되고, 그 뒤로는 그 열을 빼고 보냄')
+    assert.match(refused[0], /^insert into pro_local_jobs/)
+    assert.deepEqual(row.sent_templates, [], '내주기도 그 열 없이(이 DB 에는 열이 있어 기본값 그대로)')
+    const said = () => warn.mock.calls.filter((c) => /sent_templates/.test(String(c.arguments[0]))).length
+    assert.equal(said(), 1, '알림은 한 번')
+    // the next job: the column is left out at once — nothing refused, nothing said again
+    const k = await J2.enqueue(spec(userA))
+    assert.equal(k.state, 'offered')
+    assert.equal(refused.length, 1)
+    assert.equal(said(), 1)
+    // any other error is not taken for a missing column
+    await assert.rejects(J2.enqueue({ ...spec(userA), userId: 'not-a-uuid' }), (e) => e.code !== '42703')
+    await H.gone(a.link)
+  } finally { m.restore() }
 })
 
 test('기다리는 시간이 지나면 서버 에이전트로', { skip: !db }, async () => {

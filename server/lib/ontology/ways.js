@@ -15,6 +15,7 @@ import { nameHabits } from './names.js'
 import { cypher, ontologyEnabled } from './store.js'
 import { CLS_KO } from './structure.js'
 import { shownRoutine } from './structure.js'
+import { graphNow } from './clock.js' // (validFrom: the database's time, not this server's)
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -186,7 +187,7 @@ export async function routineFor(userId, classes, settings) {
 // 역할 루틴 단계의 승격(관리자, design-v0.3 §12): 자동이면 그 역할 사람의 결과물이 나올 때 묻지 않고 회사가 고른 방법대로 한다
 export async function setRoutineAutonomy(me, { role, task, auto }) {
   const rows = await cypher(`MATCH (e:Event)-[t:TRIGGERS]->(x:Task {key:$task}) WHERE t.scope = $scope SET t.autonomy = $a RETURN e.key AS event`,
-    { task, scope: `role:${role}`, a: auto ? 'auto' : 'ask' }, { actor: me.email || String(me.id), reason: auto ? '역할 루틴 자동으로 승격' : '역할 루틴 묻기로', validFrom: new Date().toISOString() })
+    { task, scope: `role:${role}`, a: auto ? 'auto' : 'ask' }, { actor: me.email || String(me.id), reason: auto ? '역할 루틴 자동으로 승격' : '역할 루틴 묻기로', validFrom: await graphNow() })
   if (!rows.length) throw err(404, '그 역할 루틴 단계를 찾지 못했어요.')
   const { ledger } = await import('./review.js')
   await ledger(me, auto ? 'ontology.promote' : 'ontology.demote', `${auto ? '자동으로 승격' : '묻기로'}: ${role} 루틴 · ${task}`, { role, task, auto: !!auto })
