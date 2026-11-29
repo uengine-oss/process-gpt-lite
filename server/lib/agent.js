@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto'
 import { standInPath } from './craftWork.js'
 import { generatePanel } from './panels.js'
 import * as PanelApps from './panelApps/service.js'
+import * as SheetPanels from './sheetPanels/service.js'
 import { valuesFromText } from './panelApps/sheet.js'
 import { emit } from './bus.js'
 import { listDefinitions, listInstances, myTodos, getDefinition } from './processes.js'
@@ -2479,6 +2480,9 @@ async function processTurn(userId, threadId, args) {
 async function makePanel({ user, threadId, description }) {
   const userId = user.id
   const status = (t) => emit(userId, 'status', { threadId, text: t })
+  // a Google Sheets link: a panel bound to that sheet on Google (spec sheet-panels) — not a data app with a Lite copy
+  const ref = SheetPanels.sheetRefIn(description)
+  if (ref) return makeSheetPanel({ user, threadId, description, ref, status })
   status(L('패널 설계하는 중', 'Designing the panel'))
   try {
     const d = await PanelApps.design(description)
@@ -2503,6 +2507,25 @@ async function makePanel({ user, threadId, description }) {
     await addMessage(userId, threadId, 'agent', 'text', { text: L(`패널을 만들지 못했어요: ${e.message}`, `I couldn't make the panel: ${e.message}`) })
   } finally { status(null) }
 }
+// A panel bound to a Google sheet: read with the person's own Google connection, designed from its real columns. A sheet
+// that cannot be read makes no panel: the answer says what is missing and how to fix it (a chip to the Google connection).
+const SHEET_FIX = new Set(['google_not_connected', 'google_expired', 'sheet_read_scope', 'sheet_no_access'])
+async function makeSheetPanel({ user, threadId, description, ref, status }) {
+  const userId = user.id
+  status(L('Google 시트 읽는 중', 'Reading the Google sheet'))
+  try {
+    const { panel, binding, grant } = await SheetPanels.createSheetPanel({ userId, description, ref })
+    // (counts only: this answer is read again as the chat's history — the sheet's own words stay on the panel; the chip, which is not, names it)
+    await addMessage(userId, threadId, 'agent', 'text', { text: SheetPanels.madeText(binding, { write: grant.write }) })
+    await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', text: L(`'${panel.title}' 패널이 Home에 올라갔어요`, `'${panel.title}' is now on Home`), panelId: panel.id,
+      source: { kind: 'gsheet', spreadsheetId: binding.spreadsheetId, gid: binding.gid } })
+  } catch (e) {
+    if (!e.code) console.warn('[sheetPanels] create', e.message)
+    await addMessage(userId, threadId, 'agent', 'text', { text: L(`패널을 만들지 못했어요. ${e.message}`, `I couldn't make the panel. ${e.message}`) })
+    if (SHEET_FIX.has(e.code)) await addMessage(userId, threadId, 'agent', 'chip', { icon: 'refresh', text: L('설정 › 계정에서 Google 연결 열기', 'Open the Google connection in Settings › Accounts'), go: 'accounts' })
+  } finally { status(null) }
+}
+
 // where a new app keeps its data, in English (makePanel)
 function whereEn(app) {
   if (app.kind === 'events') return `Every change is kept as a record (${app.def.events.map((e) => e.label).join(' · ')}), and ${app.def.projections.map((p) => p.label).join(' · ')} ${app.def.projections.length > 1 ? 'are' : 'is'} recalculated from the records. ${app.tier === 'db' ? 'The data is stored in the database.' : `The records go to the 'Events' tab of ${app.sheetPath.split('/').pop()} in the '${app.folder.name}' folder.`}`

@@ -2,6 +2,7 @@
 import express from 'express'
 import * as P from '../lib/panelApps/service.js'
 import { generatePanel } from '../lib/panels.js'
+import { sheetRefIn, createSheetPanel } from '../lib/sheetPanels/service.js'
 
 // a db row's version is a timestamp ("…12.700084+00"); sent unencoded, its "+" arrives as a space
 const rowVersion = (v) => (typeof v === 'string' ? v.replace(/ (\d{2}(?::?\d{2})?)$/, '+$1') : v)
@@ -11,7 +12,7 @@ export function panelAppRoutes(auth) {
   const h = (fn) => async (req, res) => {
     try { const out = await fn(req, res); if (out !== undefined && !res.headersSent) res.json(out) } catch (e) {
       if (!e.status) console.warn('[panelApps]', req.method, req.path, e.message)
-      if (!res.headersSent) res.status(e.status || 500).json({ error: e.message, problems: e.problems, needConfirm: e.needConfirm })
+      if (!res.headersSent) res.status(e.status || 500).json({ error: e.message, problems: e.problems, needConfirm: e.needConfirm, ...(e.code ? { code: e.code } : {}) })
     }
   }
   // the JWT goes along: a db app's reads and writes run as this person in the database (RLS)
@@ -20,6 +21,9 @@ export function panelAppRoutes(auth) {
   r.get('/panel-apps', auth, h((req) => P.listApps(me(req), { all: req.query.all === '1' })))
   // design + create from a description (the Home button and the chat use the same function)
   r.post('/panel-apps', auth, h(async (req) => {
+    // a Google Sheets link: a panel bound to that sheet on Google, not a data app with a copy in a Lite folder (spec sheet-panels)
+    const ref = sheetRefIn(req.body.description)
+    if (ref) { const made = await createSheetPanel({ userId: req.user.id, description: req.body.description, ref }); return { kind: 'gsheet', panel: made.panel, canWrite: made.grant.write } }
     const d = await P.design(req.body.description)
     if (d.kind === 'live') return { kind: 'live', panel: await generatePanel({ userId: req.user.id, description: req.body.description }) }
     return { kind: 'data', app: await P.createApp(me(req), { description: req.body.description, def: d.def, rows: d.rows, folderHint: req.body.folder || '' }) }

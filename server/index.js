@@ -53,6 +53,8 @@ import * as webpush from './lib/webpush.js'
 import * as TF from './lib/folders/threadFolders.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
+import { sheetPanelRoutes } from './routes/sheetPanels.js'
+import { consentHint, consentResult } from './lib/sheetPanels/gsheet.js'
 import { teamRoutes } from './routes/team.js'
 import { contextRoutes } from './routes/context.js'
 import { teamActivityRoutes } from './routes/teamActivity.js'
@@ -297,8 +299,12 @@ app.post('/api/auth/google/connect', auth, async (req, res) => {
       const busy = browser.browserBusy(req.user.id)
       if (busy) return res.status(409).json({ error: L(`서버 브라우저가 지금 다른 작업('${busy}')을 하고 있어요. 그 작업이 끝나거나 멈춘 뒤 다시 연결하거나, 「휴대폰에서 연결」로 연결해 주세요.`, `The server browser is busy with another task ('${busy}'). Connect again when it is done or stopped, or use "Connect on phone".`), busy: true })
     }
-    const { state, verifier } = gconnect.newState({ mode, userId: req.user.id, tenant: config.tenantId, base, lang: req.lang })
-    const url = mail.googleAuthUrl(state, { client, redirectUri: gconnect.redirectUriOf(base), connectMail: true, verifier, hint: req.user.email })
+    // (scopes: ['sheets'] — 「시트 쓰기 허용」 on a panel bound to a Google sheet asks for sheet writing as well, offering the Google account
+    // already connected — the one the sheet was read with — rather than the Lite address)
+    const extra = mail.extraScopes(req.body?.scopes)
+    const { state, verifier } = gconnect.newState({ mode, userId: req.user.id, tenant: config.tenantId, base, lang: req.lang, extra })
+    const hint = extra.length ? await consentHint(req.user.id, req.user.email) : req.user.email
+    const url = mail.googleAuthUrl(state, { client, redirectUri: gconnect.redirectUriOf(base), connectMail: true, verifier, hint, extra })
     if (mode === 'phone') {
       stateCookie(res, base, state, mode)
       return res.json({ url })
@@ -357,7 +363,10 @@ app.get('/api/auth/google/callback', async (req, res) => {
         return res.redirect(gconnect.loginDoneUrlOf(st.base, login, st.signIn))
       }
       const granted = new Set((tok.scope || '').split(' '))
-      if (!granted.has('https://www.googleapis.com/auth/gmail.readonly')) throw new Error(L('메일을 연결하려면 Gmail 읽기 권한이 필요해요. 다시 연결하면서 Gmail을 허용해 주세요.', 'Connecting mail needs permission to read Gmail. Connect again and allow Gmail.'))
+      // (a consent that only added sheet writing needs that, not Gmail — lib/sheetPanels/gsheet.js consentResult)
+      const consent = consentResult(granted, st.extra)
+      if (consent.missing === 'sheets') throw new Error(L('시트 쓰기 권한을 허용하지 않았어요. 패널의 「시트 쓰기 허용」을 다시 눌러, Google 화면에서 시트 편집을 허용해 주세요.', 'Sheet writing was not allowed. Press "Allow sheet writing" on the panel again and allow editing sheets on the Google screen.'))
+      if (consent.missing === 'gmail') throw new Error(L('메일을 연결하려면 Gmail 읽기 권한이 필요해요. 다시 연결하면서 Gmail을 허용해 주세요.', 'Connecting mail needs permission to read Gmail. Connect again and allow Gmail.'))
       // the person who started it, in the tenant they started it in — whichever Google account they picked
       const userId = st.userId
       const previous = await vault.getSecret(userId, 'oauth', config.google.vaultSite)
@@ -366,10 +375,13 @@ app.get('/api/auth/google/callback', async (req, res) => {
         expires_at: Date.now() + tok.expires_in * 1000, scope: tok.scope, client_id: client.clientId, tenant: st.tenant,
       })
       ensureHubBinding(userId, st.tenant).catch(() => {})
-      await q(`insert into pro_mail_accounts(user_id,provider,address) values ($1,'gmail',$2)
-               on conflict (user_id) do update set provider='gmail', address=$2`, [userId, me.email])
-      onboardConnected(userId, L(`${me.email} 연결됨`, `${me.email} connected`)).catch(() => {})
-      setTimeout(() => asUser(userId, () => mail.pollUser(userId, { announce: true })).catch((e) => console.warn('[mail]', e.message)), 6000)
+      // (the mailbox only when Gmail reading is granted: allowing sheet writing without it leaves the mail as it was)
+      if (consent.mail) {
+        await q(`insert into pro_mail_accounts(user_id,provider,address) values ($1,'gmail',$2)
+                 on conflict (user_id) do update set provider='gmail', address=$2`, [userId, me.email])
+        onboardConnected(userId, L(`${me.email} 연결됨`, `${me.email} connected`)).catch(() => {})
+        setTimeout(() => asUser(userId, () => mail.pollUser(userId, { announce: true })).catch((e) => console.warn('[mail]', e.message)), 6000)
+      }
       // done on the phone, too, ends a server-browser connection still waiting: the mail is connected
       browser.googleConnected(userId, { ok: true, email: me.email, via: st.mode }, st.mode === 'browser' ? st.taskId : null)
       if (st.mode === 'browser') return res.redirect(gconnect.doneUrlOf(st.base, { lang: st.lang }))
@@ -618,6 +630,8 @@ app.use('/api', folderRoutes(auth))
 // 폴더에 정리: a document that came in, suggested a folder by the judge and filed there (routes/filing.js)
 app.use('/api', filingRoutes(auth))
 app.use('/api', panelAppRoutes(auth))
+// a Home panel bound to a Google sheet: its rows and a new row, with the owner's own Google connection (routes/sheetPanels.js)
+app.use('/api', sheetPanelRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
 app.use('/api', contextRoutes(auth))
@@ -1114,7 +1128,8 @@ app.post('/api/workroom/:kind/:id/steer', auth, async (req, res) => {
 // ---------- panels ----------
 app.get('/api/panels', auth, async (req, res) => res.json(await q('select * from pro_panels where user_id=$1 order by sort, updated_at', [req.user.id])))
 app.post('/api/panels', auth, async (req, res) => {
-  try { res.json(await generatePanel({ userId: req.user.id, description: req.body.description })) } catch (e) { res.status(500).json({ error: e.message }) }
+  // (a sheet that cannot be read says what is missing — {error, code}, 4xx — and no panel is made: lib/sheetPanels)
+  try { res.json(await generatePanel({ userId: req.user.id, description: req.body.description })) } catch (e) { res.status(e.status && e.status !== 401 ? e.status : 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) }
 })
 app.post('/api/panels/:id/revise', auth, async (req, res) =>
   res.json(await revisePanel({ userId: req.user.id, id: req.params.id, instruction: req.body.instruction })))

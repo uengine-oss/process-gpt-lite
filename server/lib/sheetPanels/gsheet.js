@@ -1,0 +1,263 @@
+// Google Sheets for a Home panel bound to a sheet (spec sheet-panels), with the person's own Google connection.
+//   - which sheet: a docs.google.com/spreadsheets link in the request (its gid picks the tab)
+//   - reading needs a Drive or Sheets read scope (drive.readonly is granted at connect today); appending a row needs
+//     https://www.googleapis.com/auth/spreadsheets — asked for only when the person allows sheet writing (re-consent)
+//   - every refusal is a SheetError with a code and words that say what is missing and how to fix it; nothing here
+//     throws a 401 (the app's own 401 signs the person out)
+//   - bounded: rows, columns and cell length are capped (SHEET_LIMITS); values are written RAW (a "=…" text stays text)
+import { config } from '../../config.js'
+import { getSecret } from '../vault.js'
+import { googleAccessToken } from '../mail.js'
+import { clientFor } from '../googleClient.js'
+import { L } from '../lang.js'
+
+const num = (k, d) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : d }
+export const SHEET_LIMITS = {
+  get maxRows() { return num('PRO_SHEET_PANEL_MAX_ROWS', 2000) }, // body rows read per request
+  get maxBytes() { return num('PRO_SHEET_PANEL_MAX_BYTES', 8 * 1024 * 1024) }, // one answer from Google, read at most
+  maxCols: 40, cellChars: 1000, headerChars: 120, noteChars: 300,
+  recent: 50, // rows handed to a panel at most (newest first)
+  gridRows: 40, // rows read with their formulas · checkboxes · notes when a panel is designed
+}
+
+export const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets'
+const READ_SCOPES = [SHEETS_SCOPE, 'https://www.googleapis.com/auth/spreadsheets.readonly', 'https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/drive.readonly']
+const WRITE_SCOPES = [SHEETS_SCOPE, 'https://www.googleapis.com/auth/drive']
+
+// ---------- links ----------
+const ID = /^[A-Za-z0-9_-]{20,128}$/
+// The first Google Sheets link in a text → { spreadsheetId, gid, url } (gid null when the link names no tab), else null.
+export function parseSheetUrl(text) {
+  const m = /https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,128})(?![A-Za-z0-9_-])[^\s<>"'`)\]]*/.exec(String(text || ''))
+  if (!m) return null
+  const g = /[?#&]gid=(\d{1,12})(?!\d)/.exec(m[0])
+  return { spreadsheetId: m[1], gid: g ? Number(g[1]) : null, url: m[0] }
+}
+// The sheet's own address on Google, built from the binding only (never from a page's or a model's text)
+export function sheetUrl({ spreadsheetId, gid } = {}) {
+  if (!ID.test(String(spreadsheetId || ''))) return null
+  return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit${Number.isInteger(gid) && gid >= 0 ? `#gid=${gid}` : ''}`
+}
+
+export const colLetter = (i) => { let s = ''; for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s }
+export const colIndex = (a) => (/^[A-Z]{1,3}$/.test(String(a || '')) ? [...String(a)].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1 : -1)
+const quoteTab = (t) => `'${String(t).replace(/'/g, "''")}'`
+const clip = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t }
+// a header cell as a binding keeps it (the same from every read, so a header can be compared)
+export const headerOf = (v) => clip(String(v ?? '').trim(), SHEET_LIMITS.headerChars)
+
+// ---------- refusals ----------
+export class SheetError extends Error {
+  constructor(status, code, message, extra = {}) { super(message); Object.assign(this, { status, code, ...extra }) }
+}
+const WORDS = {
+  google_off: [409, () => L('이 회사에는 아직 Google 연결이 설정되지 않았어요. 관리자가 설정 › 시스템 설정 › 회사 Google 연결에 OAuth 클라이언트를 넣어야 해요.',
+    "Google connections aren't set up for this company yet. An administrator has to add the OAuth client in Settings › System › Company Google connection.")],
+  // (signing in to Lite with Google gives Lite no access to your files: the panel reads with the Google connection of Settings › Accounts)
+  google_not_connected: [409, () => L('구글 연결이 필요해요. 패널은 내 Google 계정으로 이 시트를 읽는데, Lite 에 Google 로 로그인한 것만으로는 시트를 읽을 수 없어요. 설정 › 계정에서 「Google 연결」을 한 번 마친 뒤 다시 요청해 주세요.',
+    "Google needs to be connected. The panel reads this sheet with your own Google account, and signing in to Lite with Google alone doesn't let it read sheets. Connect Google once in Settings › Accounts, then ask again.")],
+  google_expired: [409, () => L('Google 연결이 만료됐어요. 설정 › 계정에서 Google 을 다시 연결해 주세요.', 'The Google connection has expired. Connect Google again in Settings › Accounts.')],
+  sheet_read_scope: [403, (x) => L(`지금 Google 연결${x.email ? `(${x.email})` : ''}에는 시트를 읽을 권한이 없어요. 시트가 막힌 게 아니라 연결할 때 허용한 범위가 좁은 거예요. 설정 › 계정에서 Google 을 다시 연결하면서 Google Drive 보기를 허용해 주세요.`,
+    `The current Google connection${x.email ? ` (${x.email})` : ''} has no permission to read sheets. The sheet isn't blocked: the connection was allowed too little. Connect Google again in Settings › Accounts and allow viewing Google Drive.`)],
+  sheet_write_scope: [403, () => L('구글 연결에서 시트 쓰기 권한을 허용해 주세요. 지금 연결은 시트를 읽기만 할 수 있어요. 패널의 「시트 쓰기 허용」을 누르면 Google 동의 화면이 열려요.',
+    'Allow writing to sheets in your Google connection. The current connection can only read sheets. "Allow sheet writing" on the panel opens the Google consent screen.')],
+  // (a write refused on a sheet the account can read: a viewer or commenter there, or the columns lie in a protected range)
+  sheet_no_edit: [403, (x) => L(`이 시트를 볼 수는 있지만 고칠 수는 없어요. 연결된 Google 계정${x.email ? `(${x.email})` : ''}에 보기 권한만 있거나, 적으려는 칸이 보호되어 있어요. 시트 주인에게 편집 권한을 받아 주세요.`,
+    `You can view this sheet but not edit it. The connected Google account${x.email ? ` (${x.email})` : ''} can only view it, or the columns written to are protected. Ask the sheet's owner for edit access.`)],
+  // (an Excel file kept in Drive and opened in Google Sheets: the Sheets API does not work on it)
+  sheet_not_native: [422, () => L('이 파일은 Google 시트가 아니라 Google 시트에서 연 Excel(.xlsx) 파일이에요. Google 시트에서 파일 › Google Sheets로 저장을 한 뒤, 새로 생긴 시트의 주소로 다시 요청해 주세요.',
+    'This file is an Excel (.xlsx) file opened in Google Sheets, not a Google Sheets file. In Google Sheets choose File › Save as Google Sheets, then ask again with the new sheet\'s link.')],
+  sheet_too_big: [413, () => L('시트가 너무 커요. 패널이 한 번에 읽을 수 있는 양을 넘었어요. 행이나 열이 적은 탭을 쓰거나, 오래된 행을 다른 탭으로 옮긴 뒤 다시 해 주세요.',
+    'The sheet is too big: it is more than a panel can read at once. Use a tab with fewer rows or columns, or move old rows to another tab, and try again.')],
+  sheet_no_access: [403, (x) => L(`이 시트를 볼 권한이 없어요. 연결된 Google 계정${x.email ? `(${x.email})` : ''}으로 시트를 공유받거나, 시트를 볼 수 있는 계정으로 다시 연결해 주세요.`,
+    `You don't have access to this sheet. Ask for it to be shared with the connected Google account${x.email ? ` (${x.email})` : ''}, or connect an account that can see it.`)],
+  sheet_not_found: [404, (x) => L(`시트를 찾지 못했어요. 주소가 맞는지, 지워지지 않았는지 확인해 주세요.${x.email ? ` 연결된 Google 계정(${x.email})이 시트 주인의 계정과 다르면 그 계정에서는 시트가 보이지 않을 수 있어요.` : ''}`,
+    `The sheet wasn't found. Check the link and that the sheet still exists.${x.email ? ` If the connected Google account (${x.email}) is not the one that owns the sheet, it may not see it.` : ''}`)],
+  sheets_api_off: [409, () => L('회사 Google 클라이언트의 Google Cloud 프로젝트에서 Google Sheets API 가 꺼져 있어요. 관리자가 그 프로젝트에서 Google Sheets API 를 켜야 해요.',
+    "The Google Sheets API is turned off in the Google Cloud project of the company's Google client. An administrator has to turn it on there.")],
+  sheet_no_header: [422, () => L('시트의 첫 행에 머리글이 없어요. 첫 행에 열 이름을 적은 뒤 다시 요청해 주세요.', 'The first row of the sheet has no headers. Name the columns in the first row and ask again.')],
+  sheet_header_changed: [409, () => L('시트의 머리글이 패널을 만든 뒤 바뀌었어요. 새 머리글에 맞게 패널을 다시 만들어 주세요.', 'The sheet\'s headers changed after the panel was made. Make the panel again for the new headers.')],
+  sheet_busy: [429, () => L('Google 시트 요청이 많아요. 조금 뒤 다시 해 주세요.', 'Too many Google Sheets requests. Please try again in a moment.')],
+  sheet_failed: [502, (x) => L(`Google 시트에 닿지 못했어요${x.detail ? ` (${x.detail})` : ''}. 조금 뒤 다시 해 주세요.`, `Couldn't reach Google Sheets${x.detail ? ` (${x.detail})` : ''}. Please try again in a moment.`)],
+}
+export function sheetFail(code, extra = {}) {
+  const [status, words] = WORDS[code] || WORDS.sheet_failed
+  return new SheetError(status, code, words(extra))
+}
+
+// ---------- the person's grant ----------
+// { connected, email, read, write } from the connection kept in the vault (no token leaves here)
+export async function grantOf(userId) {
+  const sec = await getSecret(userId, 'oauth', config.google.vaultSite).catch(() => null)
+  if (!sec || !(sec.refresh_token || sec.access_token)) return { connected: false, read: false, write: false }
+  const scopes = new Set(String(sec.scope || '').split(/\s+/).filter(Boolean))
+  return { connected: true, email: String(sec.username || ''), read: READ_SCOPES.some((s) => scopes.has(s)), write: WRITE_SCOPES.some((s) => scopes.has(s)) }
+}
+
+// an access token for reading ('read') or appending ('write'), or the refusal that says what is missing
+export async function tokenFor(userId, need = 'read') {
+  const grant = await grantOf(userId)
+  if (!grant.connected) throw sheetFail((await clientFor()) ? 'google_not_connected' : 'google_off')
+  if (!grant.read) throw sheetFail('sheet_read_scope', { email: grant.email })
+  if (need === 'write' && !grant.write) throw sheetFail('sheet_write_scope')
+  let token
+  try { token = await googleAccessToken(userId) } catch { throw sheetFail('google_expired') }
+  return { token, grant }
+}
+
+// ---------- the API ----------
+const MS = () => num('PRO_GOOGLE_API_MS', 30000)
+// the answer's text, read only up to SHEET_LIMITS.maxBytes (a bigger one is cut off and refused)
+async function capped(res) {
+  const cap = SHEET_LIMITS.maxBytes
+  if (Number(res.headers.get('content-length') || 0) > cap) { await res.body?.cancel().catch(() => {}); throw sheetFail('sheet_too_big') }
+  const parts = []
+  let n = 0
+  try {
+    for await (const c of res.body || []) {
+      n += c.byteLength
+      if (n > cap) throw sheetFail('sheet_too_big')
+      parts.push(Buffer.from(c.buffer, c.byteOffset, c.byteLength))
+    }
+  } catch (e) {
+    if (e instanceof SheetError) { await res.body?.cancel().catch(() => {}); throw e }
+    throw sheetFail('sheet_failed', { detail: e?.name === 'TimeoutError' ? L('시간 초과', 'timed out') : L('연결 끊김', 'connection lost') })
+  }
+  return Buffer.concat(parts, n).toString('utf8')
+}
+async function call(token, p, { method = 'GET', body, write = false, email = '' } = {}) {
+  let res
+  try {
+    res = await fetch(`${config.google.sheetsUrl}${p}`, {
+      method, signal: AbortSignal.timeout(MS()),
+      headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  } catch (e) { throw sheetFail('sheet_failed', { detail: e?.name === 'TimeoutError' ? L('시간 초과', 'timed out') : L('연결 실패', 'no connection') }) }
+  const text = await capped(res)
+  let j = null
+  try { j = text ? JSON.parse(text) : {} } catch { j = null }
+  if (res.ok && j) return j
+  if (res.ok) throw sheetFail('sheet_failed', { detail: 'not JSON' })
+  // Google's own reasons (ErrorInfo.reason, the older errors[].reason) tell a missing scope or a turned-off API from no access
+  const e = j?.error || {}
+  const reasons = new Set([...(e.details || []).map((d) => d?.reason), ...(e.errors || []).map((x) => x?.reason)].filter(Boolean))
+  if (res.status === 401) throw sheetFail('google_expired')
+  if (res.status === 403 && (reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT') || reasons.has('insufficientPermissions'))) throw sheetFail(write ? 'sheet_write_scope' : 'sheet_read_scope', { email })
+  if (res.status === 403 && (reasons.has('SERVICE_DISABLED') || reasons.has('accessNotConfigured'))) throw sheetFail('sheets_api_off')
+  if (res.status === 403) throw sheetFail(write ? 'sheet_no_edit' : 'sheet_no_access', { email })
+  if (res.status === 404) throw sheetFail('sheet_not_found', { email })
+  if (res.status === 400 && e.status === 'FAILED_PRECONDITION') throw sheetFail('sheet_not_native')
+  if (res.status === 429) throw sheetFail('sheet_busy')
+  throw sheetFail('sheet_failed', { detail: String(res.status) })
+}
+const sid = (id) => encodeURIComponent(id)
+
+// the spreadsheet's title and tabs
+export async function readMeta(token, id, ctx = {}) {
+  const fields = 'spreadsheetId,properties(title),sheets(properties(sheetId,title,index,hidden,gridProperties(rowCount,columnCount)))'
+  const j = await call(token, `/spreadsheets/${sid(id)}?fields=${encodeURIComponent(fields)}`, ctx)
+  const tabs = (j.sheets || []).map((s) => s.properties || {}).map((p) => ({
+    sheetId: p.sheetId ?? 0, title: String(p.title || ''), index: p.index ?? 0, hidden: !!p.hidden,
+    rows: p.gridProperties?.rowCount || 0, cols: p.gridProperties?.columnCount || 0,
+  }))
+  return { title: clip(j.properties?.title || '', 200), tabs }
+}
+// the tab a link's gid names; else the first tab shown
+export const pickTab = (tabs, gid) => (gid != null && tabs.find((t) => t.sheetId === gid)) || [...tabs].filter((t) => !t.hidden).sort((a, b) => a.index - b.index)[0] || tabs[0] || null
+
+// What a column is, from the sheet itself (for designing a panel): the header row with its notes, and over the first
+// rows whether the column holds formulas, is a checkbox or a list of set values, is hidden, or lies in a protected range.
+// (sheetId 0 and row/column index 0 are left out of Google's answers: ?? 0)
+export async function readFacts(token, id, tab, ctx = {}) {
+  const cols = Math.max(1, Math.min(tab.cols || SHEET_LIMITS.maxCols, SHEET_LIMITS.maxCols))
+  const rows = Math.max(2, Math.min(tab.rows || SHEET_LIMITS.gridRows, SHEET_LIMITS.gridRows))
+  const range = `${quoteTab(tab.title)}!A1:${colLetter(cols - 1)}${rows}`
+  const fields = 'sheets(properties(sheetId),protectedRanges(range,warningOnly),data(columnMetadata(hiddenByUser),rowData(values(formattedValue,userEnteredValue,note,dataValidation(condition(type,values(userEnteredValue)))))))'
+  const j = await call(token, `/spreadsheets/${sid(id)}?ranges=${encodeURIComponent(range)}&includeGridData=true&fields=${encodeURIComponent(fields)}`, ctx)
+  const sheet = (j.sheets || []).find((s) => (s.properties?.sheetId ?? 0) === tab.sheetId) || j.sheets?.[0] || {}
+  const data = sheet.data?.[0] || {}
+  const grid = (data.rowData || []).map((r) => r.values || [])
+  const head = grid[0] || []
+  const prot = (sheet.protectedRanges || []).map((p) => p.range || {}).filter((r) => (r.sheetId ?? 0) === tab.sheetId)
+    // (a range over the data rows: the header's own protection says nothing about a column)
+    .filter((r) => (r.startRowIndex ?? 0) <= 1 && (r.endRowIndex ?? Infinity) > 1)
+  const out = []
+  for (let c = 0; c < cols; c++) {
+    const header = headerOf(head[c]?.formattedValue)
+    const cells = grid.slice(1).map((r) => r[c] || {})
+    const kinds = new Set(cells.map((x) => x.dataValidation?.condition?.type).filter(Boolean))
+    const list = cells.map((x) => x.dataValidation?.condition).find((k) => k?.type === 'ONE_OF_LIST')
+    out.push({
+      col: colLetter(c), index: c, header,
+      ...(head[c]?.note ? { note: clip(String(head[c].note).trim(), SHEET_LIMITS.noteChars) } : {}),
+      formula: cells.some((x) => typeof x.userEnteredValue?.formulaValue === 'string'),
+      checkbox: kinds.has('BOOLEAN'),
+      ...(list ? { choices: (list.values || []).map((v) => clip(String(v.userEnteredValue ?? ''), 60)).filter(Boolean).slice(0, 20) } : {}),
+      hidden: !!data.columnMetadata?.[c]?.hiddenByUser,
+      protected: prot.some((r) => (r.startColumnIndex ?? 0) <= c && (r.endColumnIndex ?? Infinity) > c),
+    })
+  }
+  return out
+}
+
+// every row's shown values (row 1 = the header), up to the row cap
+export async function readValues(token, id, tab, width, ctx = {}) {
+  const range = `${quoteTab(tab)}!A1:${colLetter(width - 1)}${SHEET_LIMITS.maxRows + 1}`
+  const j = await call(token, `/spreadsheets/${sid(id)}/values/${encodeURIComponent(range)}?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE`, ctx)
+  return (j.values || []).map((r) => Array.from({ length: width }, (_, i) => clip(String(r?.[i] ?? ''), SHEET_LIMITS.cellChars)))
+}
+
+// the header row as it is now (before a row is appended)
+export async function readHeader(token, id, tab, width, ctx = {}) {
+  const range = `${quoteTab(tab)}!A1:${colLetter(width - 1)}1`
+  const j = await call(token, `/spreadsheets/${sid(id)}/values/${encodeURIComponent(range)}?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE`, ctx)
+  return Array.from({ length: width }, (_, i) => headerOf(j.values?.[0]?.[i]))
+}
+
+// the web links in rows r0..r1 (1-based, inclusive) of the given columns: Map(row → { col: url }). A cell's link is its
+// hyperlink or the first link in its text; only http(s).
+export async function readLinks(token, id, tab, r0, r1, cols, ctx = {}) {
+  const out = new Map()
+  const idx = [...new Set(cols.map(colIndex).filter((i) => i >= 0))].sort((a, b) => a - b)
+  if (!idx.length || r1 < r0) return out
+  const range = `${quoteTab(tab)}!A${r0}:${colLetter(idx.at(-1))}${r1}`
+  const fields = 'sheets(data(rowData(values(hyperlink,textFormatRuns(format(link(uri)))))))'
+  const j = await call(token, `/spreadsheets/${sid(id)}?ranges=${encodeURIComponent(range)}&includeGridData=true&fields=${encodeURIComponent(fields)}`, ctx)
+  const rows = j.sheets?.[0]?.data?.[0]?.rowData || []
+  rows.forEach((r, k) => {
+    const links = {}
+    for (const i of idx) {
+      const v = r.values?.[i] || {}
+      const url = [v.hyperlink, ...(v.textFormatRuns || []).map((t) => t.format?.link?.uri)].find((u) => /^https?:\/\//i.test(String(u || '')))
+      if (url) links[colLetter(i)] = clip(url, 2000)
+    }
+    if (Object.keys(links).length) out.set(r0 + k, links)
+  })
+  return out
+}
+
+// One row after the tab's table (RAW: typed text is never read as a formula; null leaves a cell as it is) → its row number
+export async function appendRow(token, id, tab, width, row, ctx = {}) {
+  const range = `${quoteTab(tab)}!A:${colLetter(width - 1)}`
+  const j = await call(token, `/spreadsheets/${sid(id)}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=OVERWRITE&includeValuesInResponse=false`,
+    { ...ctx, method: 'POST', body: { majorDimension: 'ROWS', values: [row] }, write: true })
+  const at = /!([A-Z]+)(\d+)/.exec(String(j.updates?.updatedRange || ''))
+  return { row: at ? Number(at[2]) : null, range: j.updates?.updatedRange || null }
+}
+
+// ---------- 「시트 쓰기 허용」 (the consent that adds sheet writing) ----------
+// the account Google offers first: the one already connected (the sheet was read with it), else the Lite address
+export async function consentHint(userId, fallback = '') {
+  const sec = await getSecret(userId, 'oauth', config.google.vaultSite).catch(() => null)
+  return String(sec?.username || fallback || '')
+}
+// What a consent that came back must have granted. extra: the EXTRA_SCOPES names it asked for (lib/mail.js). A consent asked only
+// to add sheet writing needs sheet writing (not Gmail: that flow is not connecting mail); otherwise Gmail reading, as before.
+// → { ok, missing: 'sheets' | 'gmail' | null, mail: whether the mail account may be (re)set from it }
+export function consentResult(granted, extra = []) {
+  const has = (s) => granted.has(s)
+  const gmail = has('https://www.googleapis.com/auth/gmail.readonly')
+  if (Array.isArray(extra) && extra.includes('sheets')) return has(SHEETS_SCOPE) ? { ok: true, missing: null, mail: gmail } : { ok: false, missing: 'sheets', mail: false }
+  return gmail ? { ok: true, missing: null, mail: true } : { ok: false, missing: 'gmail', mail: false }
+}
