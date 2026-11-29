@@ -6,7 +6,7 @@
 //     throws a 401 (the app's own 401 signs the person out)
 //   - bounded: rows, columns and cell length are capped (SHEET_LIMITS); values are written RAW (a "=…" text stays text)
 import { config } from '../../config.js'
-import { getSecret } from '../vault.js'
+import { getSecret, putItem } from '../vault.js'
 import { googleAccessToken } from '../mail.js'
 import { clientFor } from '../googleClient.js'
 import { L } from '../lang.js'
@@ -260,4 +260,33 @@ export function consentResult(granted, extra = []) {
   const gmail = has('https://www.googleapis.com/auth/gmail.readonly')
   if (Array.isArray(extra) && extra.includes('sheets')) return has(SHEETS_SCOPE) ? { ok: true, missing: null, mail: gmail } : { ok: false, missing: 'sheets', mail: false }
   return gmail ? { ok: true, missing: null, mail: true } : { ok: false, missing: 'gmail', mail: false }
+}
+
+// Keeping what a consent screen gave (the callback of POST /api/auth/google/connect). A consent asked only to add sheet writing
+// (extra) must not cost the person the connection they have: when it comes back for another Google account than the connected
+// one, or without the Gmail reading the connection had, nothing is replaced — the person is told why and the old connection
+// stays (mail reading goes on). → consentResult's { ok, missing, mail }; a refusal is a SheetError with code consent_*.
+const GMAIL_READ = 'https://www.googleapis.com/auth/gmail.readonly'
+export async function saveGoogleConsent({ userId, tok, me, client, tenant, extra = [] }) {
+  const granted = new Set(String(tok?.scope || '').split(/\s+/).filter(Boolean))
+  const consent = consentResult(granted, extra)
+  if (consent.missing === 'sheets') throw new SheetError(400, 'consent_no_sheets', L('시트 쓰기 권한을 허용하지 않았어요. 패널의 「시트 쓰기 허용」을 다시 눌러, Google 화면에서 시트 편집을 허용해 주세요.', 'Sheet writing was not allowed. Press "Allow sheet writing" on the panel again and allow editing sheets on the Google screen.'))
+  if (consent.missing === 'gmail') throw new SheetError(400, 'consent_no_gmail', L('메일을 연결하려면 Gmail 읽기 권한이 필요해요. 다시 연결하면서 Gmail을 허용해 주세요.', 'Connecting mail needs permission to read Gmail. Connect again and allow Gmail.'))
+  const previous = await getSecret(userId, 'oauth', config.google.vaultSite)
+  if (Array.isArray(extra) && extra.length && previous) {
+    const was = String(previous.username || '').trim(), now = String(me?.email || '').trim()
+    if (was && now && was.toLowerCase() !== now.toLowerCase()) {
+      throw new SheetError(409, 'consent_other_account', L(`다른 Google 계정(${now})으로 허용했어요. 지금 연결된 계정(${was})으로 다시 「시트 쓰기 허용」을 해 주세요. 연결은 그대로 두었어요.`,
+        `You allowed it with another Google account (${now}). Press "Allow sheet writing" again with the connected account (${was}). The connection was left as it was.`))
+    }
+    if (String(previous.scope || '').split(/\s+/).includes(GMAIL_READ) && !granted.has(GMAIL_READ)) {
+      throw new SheetError(409, 'consent_dropped_mail', L('메일 권한을 빼면 메일 읽기가 멈춰요. 「시트 쓰기 허용」을 다시 누르고 Gmail 도 허용해 주세요. 연결은 그대로 두었어요.',
+        'Without the mail permission, reading your mail would stop. Press "Allow sheet writing" again and allow Gmail too. The connection was left as it was.'))
+    }
+  }
+  await putItem(userId, 'oauth', config.google.vaultSite, {
+    username: me.email, access_token: tok.access_token, refresh_token: tok.refresh_token || previous?.refresh_token,
+    expires_at: Date.now() + tok.expires_in * 1000, scope: tok.scope, client_id: client.clientId, tenant,
+  })
+  return consent
 }

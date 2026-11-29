@@ -78,8 +78,10 @@ export function fakeSheets() {
     if (s.xlsx) return json(400, { error: { code: 400, message: 'This operation is not supported for this document', status: 'FAILED_PRECONDITION' } })
     if (!s.readers.has(who.email) && !s.writers.has(who.email)) return denied()
     if (write && !s.writers.has(who.email)) return denied()
-    // values
+    // values (slowOnce: the next read of values is taken now but answered that many ms later — a read still on its way)
     if (rest[0] === 'values') {
+      const slow = method === 'GET' ? state.slowOnce : 0
+      if (slow) state.slowOnce = 0
       const tail = decodeURIComponent(rest.slice(1).join('/'))
       const append = tail.endsWith(':append')
       const r = parseRange(append ? tail.slice(0, -':append'.length) : tail)
@@ -93,7 +95,7 @@ export function fakeSheets() {
         let last = 0
         g.forEach((rw, i) => { if (rw.some((v, k) => v !== '' && !(CHECKBOXES.includes(k) && v === 'FALSE'))) last = i })
         const at = last + 1 // 0-based grid index of the new row
-        while (g.length <= at) t.rows.push(row({}))
+        while (t.rows.length < at) t.rows.push(row({})) // (the grid is the header and the rows: grow the rows themselves)
         const target = at === 0 ? t.header : t.rows[at - 1]
         vals.forEach((v, k) => { if (v !== null && v !== undefined) target[k] = v === true ? 'TRUE' : v === false ? 'FALSE' : String(v) })
         return json(200, { spreadsheetId: rawId, updates: { updatedRange: `'${t.title}'!A${at + 1}:${letter(vals.length - 1)}${at + 1}`, updatedRows: 1 } })
@@ -104,7 +106,9 @@ export function fakeSheets() {
       // (Google leaves out trailing empty cells and rows)
       const trimmed = out.map((rw) => { const x = [...rw]; while (x.length && x.at(-1) === '') x.pop(); return x })
       while (trimmed.length && !trimmed.at(-1).length) trimmed.pop()
-      return json(200, { range: tail, majorDimension: 'ROWS', ...(trimmed.length ? { values: trimmed } : {}) })
+      const answer = json(200, { range: tail, majorDimension: 'ROWS', ...(trimmed.length ? { values: trimmed } : {}) })
+      if (slow) await new Promise((r) => setTimeout(r, slow))
+      return answer
     }
     const fields = u.searchParams.get('fields') || ''
     const ranges = u.searchParams.get('ranges')

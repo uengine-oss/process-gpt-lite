@@ -69,8 +69,19 @@ function keep(k, value) {
   cacheBytes += bytes
   while (cache.size > SHEET_CAPS.cacheMax || cacheBytes > SHEET_CAPS.cacheBytes) drop(cache.keys().next().value)
 }
-const forget = (userId, b) => { const tab = `${config.tenantId}|${userId}|${b.spreadsheetId}|${b.gid}|`; for (const k of [...cache.keys()]) if (k.startsWith(tab)) drop(k) }
-export const _cache = { clear: () => { cache.clear(); loading.clear(); windows.clear(); cacheBytes = 0 }, size: () => cache.size, bytes: () => cacheBytes }
+const tabOf = (userId, b) => `${config.tenantId}|${userId}|${b.spreadsheetId}|${b.gid}|`
+// an append also outdates the reads still on their way: they finish for whoever waits on them, but are not kept, and a new read
+// does not join them (a generation per person and tab)
+const gens = new Map() // tabOf -> n
+const genOf = (tab) => gens.get(tab) || 0
+const forget = (userId, b) => {
+  const tab = tabOf(userId, b)
+  gens.set(tab, genOf(tab) + 1)
+  if (gens.size > 5000) gens.clear()
+  for (const k of [...cache.keys()]) if (k.startsWith(tab)) drop(k)
+  for (const k of [...loading.keys()]) if (k.startsWith(tab)) loading.delete(k)
+}
+export const _cache = { clear: () => { cache.clear(); loading.clear(); windows.clear(); gens.clear(); cacheBytes = 0 }, size: () => cache.size, bytes: () => cacheBytes }
 
 // ---------- making a panel ----------
 // Reads the sheet (tabs, header, a sample) with the person's connection, has the model place the columns, and keeps the
@@ -157,7 +168,8 @@ export async function rows(userId, id) {
   const hit = cache.get(k)
   if (hit && Date.now() - hit.at < SHEET_CAPS.cacheMs) return { ...hit.value, cached: true }
   if (!loading.has(k)) {
-    const p = readRows(userId, b).then((value) => { keep(k, value); return value }).finally(() => loading.delete(k))
+    const tab = tabOf(userId, b), gen = genOf(tab)
+    const p = readRows(userId, b).then((value) => { if (genOf(tab) === gen) keep(k, value); return value }).finally(() => { if (loading.get(k) === p) loading.delete(k) })
     loading.set(k, p)
   }
   return loading.get(k)

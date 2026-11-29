@@ -2425,7 +2425,7 @@ cd server && node --test --test-concurrency=1 test/agentBrowser.test.js test/bro
 
 ```bash
 cd server && node --test test/sheetPanels.test.js                                  # 단위 10
-cd server && node --test --test-concurrency=1 test/sheetPanels.integration.test.js   # 통합 12 (실제 DB · 가짜 Sheets API)
+cd server && node --test --test-concurrency=1 test/sheetPanels.integration.test.js   # 통합 14 (실제 DB · 가짜 Sheets API)
 cd e2e && RT_REPORT=feature npx playwright test --project=feature tests/feature/sheet-panels.spec.js --workers=1   # 공용 녹화 잠금 안에서 실행 · F-SP-01~03
 ```
 
@@ -2445,6 +2445,7 @@ cd e2e && RT_REPORT=feature npx playwright test --project=feature tests/feature/
 | 사람마다 읽기 · 쓰기 횟수에 상한을 둔다(429 `sheet_busy`) | 설계 원칙 | 통합 「상한: …」 | DB | ✅ |
 | 보기 권한만 있는 시트에 쓰면 「볼 수는 있지만 고칠 수는 없어요」(403 `sheet_no_edit`)로 알린다. Google 시트에서 연 Excel 파일은 「파일 › Google Sheets로 저장」(422 `sheet_not_native`)으로 안내한다 | 검토 11-29 | 통합 「보기 권한만 있는 시트에 적기: …」 | DB | ✅ |
 | 읽은 행은 패널마다 보관하며, 전체 보관량에는 바이트 상한이 있다. Google 응답이 너무 크면 「시트가 너무 커요」(413 `sheet_too_big`)로 알린다 | 검토 11-29 | 통합 「보관은 패널마다 …」 | DB | ✅ |
+| 「시트 쓰기 허용」 동의가 다른 Google 계정으로, 또는 연결에 있던 Gmail 없이 돌아오면 연결을 바꾸지 않고 까닭을 알린다 · 행을 적는 순간 오고 있던 읽기는 보관하지 않는다 | 재검토 PR #153 | 통합 「「시트 쓰기 허용」 동의: 다른 계정 …」 · 「읽는 도중에 행을 적으면 …」 | DB | ✅ |
 | 「패널 수정하기」의 모델과 채팅 기록에는 시트의 글을 전달하지 않는다(열 글자 · 역할 · 형식과 개수만 전달한다). 시트 패널의 틀은 외부에서 아무것도 불러오지 않는다(CSP). 「시트 쓰기 허용」은 연결된 Google 계정을 먼저 제안하고 Gmail을 허용하지 않아도 받아들인다 | 검토 11-29 | 단위 「「패널 수정하기」의 모델과 …」 · 「「시트 쓰기 허용」 동의 …」 · 「패널 코드 …」, 통합 「「시트 쓰기 허용」은 연결된 …」 | 단위 · DB | ✅ |
 | 패널 제목 · 「Google 시트」 표시 · 메뉴 · 패널 안 「Google 시트에서 열기」 · 채팅 칩은 모두 Google 시트를 연다. 이음오피스를 열거나 Drive 사본을 만들지 않는다 | 사용자 11-29 | F-SP-03 · 단위 「여는 길 …」 | feature · 단위 | ✅ |
 | Lite의 xlsx는 지금처럼 이음오피스에서 열고, 프로세스 산출물의 Drive 링크는 지금처럼 앱 안의 보기 화면에서 연다 | 사용자 11-29 · 결정 11-18 | 단위 「여는 길 …」 | 단위 | ✅ |

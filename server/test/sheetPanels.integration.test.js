@@ -422,3 +422,64 @@ test('「시트 쓰기 허용」은 연결된 Google 계정을 먼저 제안한�
   assert.equal(n.spec.source.spreadsheetId, SHEET_ID, '바인딩은 그대로')
   assert.equal(n.spec.script, "$('#x').textContent = panel.sheet.info.title")
 })
+
+// 재검토(PR #153): 「시트 쓰기 허용」 동의가 다른 Google 계정으로, 또는 연결에 있던 Gmail 없이 돌아오면 연결을 바꾸지 않는다 — 메일 읽기가 멈추지 않게
+test('「시트 쓰기 허용」 동의: 다른 계정 · Gmail 을 뺀 동의는 연결을 바꾸지 않고 까닭을 말한다 · 같은 계정 + Gmail 이면 쓰기 범위가 더해진다', { skip: !db }, async () => {
+  const { saveGoogleConsent } = await import('../lib/sheetPanels/gsheet.js')
+  const u = await person('송유나')
+  const WITH_MAIL = `${READ_SCOPE} https://www.googleapis.com/auth/calendar.events`
+  await connect(u, WITH_MAIL, 'yuna.work@example.test')
+  const before = await vault.getSecret(u.id, 'oauth', config.google.vaultSite)
+  const client = { clientId: 'cid-sheet-test' }
+  const tok = (scope) => ({ access_token: `at-new-${crypto.randomBytes(4).toString('hex')}`, refresh_token: 'rt-new', expires_in: 3600, scope })
+  const kept = async () => { const now = await vault.getSecret(u.id, 'oauth', config.google.vaultSite); assert.equal(now.access_token, before.access_token); assert.equal(now.username, 'yuna.work@example.test'); assert.equal(now.scope, before.scope) }
+  // another Google account
+  await assert.rejects(saveGoogleConsent({ userId: u.id, tok: tok(WRITE_SCOPE), me: { email: 'yuna.home@example.test' }, client, tenant: 'localhost', extra: ['sheets'] }),
+    (e) => e.code === 'consent_other_account' && /지금 연결된 계정\(yuna\.work@example\.test\)/.test(e.message) && /연결은 그대로 두었어요/.test(e.message))
+  await kept()
+  // the same account, Gmail unticked
+  await assert.rejects(saveGoogleConsent({ userId: u.id, tok: tok('openid email https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets'), me: { email: 'Yuna.Work@example.test' }, client, tenant: 'localhost', extra: ['sheets'] }),
+    (e) => e.code === 'consent_dropped_mail' && /메일 권한을 빼면 메일 읽기가 멈춰요/.test(e.message))
+  await kept()
+  // sheet writing not allowed
+  await assert.rejects(saveGoogleConsent({ userId: u.id, tok: tok(READ_SCOPE), me: { email: 'yuna.work@example.test' }, client, tenant: 'localhost', extra: ['sheets'] }), (e) => e.code === 'consent_no_sheets')
+  await kept()
+  // the same account with Gmail: replaced, now with sheet writing
+  const ok = await saveGoogleConsent({ userId: u.id, tok: tok(WRITE_SCOPE), me: { email: 'yuna.work@example.test' }, client, tenant: 'localhost', extra: ['sheets'] })
+  assert.deepEqual(ok, { ok: true, missing: null, mail: true })
+  const after = await vault.getSecret(u.id, 'oauth', config.google.vaultSite)
+  assert.notEqual(after.access_token, before.access_token)
+  assert.match(after.scope, /auth\/spreadsheets/)
+  // a connection that never had Gmail may add sheet writing without it
+  const v = await person('오하은')
+  await connect(v, 'openid email https://www.googleapis.com/auth/drive.readonly', 'haeun@example.test')
+  const r = await saveGoogleConsent({ userId: v.id, tok: tok('openid email https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets'), me: { email: 'haeun@example.test' }, client, tenant: 'localhost', extra: ['sheets'] })
+  assert.equal(r.mail, false)
+  // an ordinary (re)connection is as before: another account replaces it
+  const w = await saveGoogleConsent({ userId: u.id, tok: tok(WRITE_SCOPE), me: { email: 'yuna.home@example.test' }, client, tenant: 'localhost', extra: [] })
+  assert.equal(w.mail, true)
+  assert.equal((await vault.getSecret(u.id, 'oauth', config.google.vaultSite)).username, 'yuna.home@example.test')
+})
+
+test('읽는 도중에 행을 적으면, 그 읽기(적기 전의 행)는 보관하지 않는다 · 다음 읽기는 새로 읽는다', { skip: !db }, async () => {
+  SP._cache.clear()
+  const u = await person('임채원', { google: WRITE_SCOPE })
+  S.readers.add(u.email); S.writers.add(u.email)
+  const made = await call(u, 'POST', '/panel-apps', { description: `${URL0} 요약 패널` })
+  assert.equal(made.status, 200, made.text)
+  const id = made.body.panel.id
+  const total = sheets.tabOf('요청').rows.filter((r) => r[0]).length
+  sheets.state.slowOnce = 600 // this read's values come late
+  const reading = call(u, 'GET', `/panels/${id}/sheet`)
+  await new Promise((r) => setTimeout(r, 100))
+  const w = await call(u, 'POST', `/panels/${id}/sheet/rows`, { values: { A: '읽는 도중에 적은 요청' } })
+  assert.equal(w.status, 200, w.text)
+  const early = await reading
+  assert.equal(early.status, 200, early.text)
+  assert.equal(early.body.total, total, '도중의 읽기는 적기 전의 행')
+  const next = await call(u, 'GET', `/panels/${id}/sheet`)
+  assert.equal(next.body.cached, undefined, '적기 전의 읽기를 보관하지 않았다')
+  assert.equal(next.body.total, total + 1)
+  assert.equal(next.body.rows[0].cells.A, '읽는 도중에 적은 요청')
+  SP._cache.clear()
+})

@@ -54,7 +54,7 @@ import * as TF from './lib/folders/threadFolders.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
-import { consentHint, consentResult } from './lib/sheetPanels/gsheet.js'
+import { consentHint, saveGoogleConsent } from './lib/sheetPanels/gsheet.js'
 import { teamRoutes } from './routes/team.js'
 import { contextRoutes } from './routes/context.js'
 import { teamActivityRoutes } from './routes/teamActivity.js'
@@ -362,18 +362,11 @@ app.get('/api/auth/google/callback', async (req, res) => {
         await rememberGooglePicture(login.user.id, me.picture).catch((e) => console.warn('[picture] google', e.message))
         return res.redirect(gconnect.loginDoneUrlOf(st.base, login, st.signIn))
       }
-      const granted = new Set((tok.scope || '').split(' '))
-      // (a consent that only added sheet writing needs that, not Gmail — lib/sheetPanels/gsheet.js consentResult)
-      const consent = consentResult(granted, st.extra)
-      if (consent.missing === 'sheets') throw new Error(L('시트 쓰기 권한을 허용하지 않았어요. 패널의 「시트 쓰기 허용」을 다시 눌러, Google 화면에서 시트 편집을 허용해 주세요.', 'Sheet writing was not allowed. Press "Allow sheet writing" on the panel again and allow editing sheets on the Google screen.'))
-      if (consent.missing === 'gmail') throw new Error(L('메일을 연결하려면 Gmail 읽기 권한이 필요해요. 다시 연결하면서 Gmail을 허용해 주세요.', 'Connecting mail needs permission to read Gmail. Connect again and allow Gmail.'))
-      // the person who started it, in the tenant they started it in — whichever Google account they picked
+      // the person who started it, in the tenant they started it in — whichever Google account they picked. A consent that only added
+      // sheet writing needs that (not Gmail), and never replaces the connection with another account's or one without the mail it had
+      // (lib/sheetPanels/gsheet.js saveGoogleConsent: the old connection stays, the reason goes back to the page)
       const userId = st.userId
-      const previous = await vault.getSecret(userId, 'oauth', config.google.vaultSite)
-      await vault.putItem(userId, 'oauth', config.google.vaultSite, {
-        username: me.email, access_token: tok.access_token, refresh_token: tok.refresh_token || previous?.refresh_token,
-        expires_at: Date.now() + tok.expires_in * 1000, scope: tok.scope, client_id: client.clientId, tenant: st.tenant,
-      })
+      const consent = await saveGoogleConsent({ userId, tok, me, client, tenant: st.tenant, extra: st.extra })
       ensureHubBinding(userId, st.tenant).catch(() => {})
       // (the mailbox only when Gmail reading is granted: allowing sheet writing without it leaves the mail as it was)
       if (consent.mail) {
