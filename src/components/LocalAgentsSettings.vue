@@ -9,6 +9,7 @@ import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { runner, pairThis, disconnectThis, setPrefs, detectClis, desktopApp, olderVersion } from '../localRunner.js'
 import { chatAgents, refreshAgents } from '../chatAgent.js'
+import { eunNeun } from '../josa.js'
 
 const app = useApp()
 const devices = ref([])
@@ -26,6 +27,20 @@ async function load() {
 const PREFS = [['own', '내가 시킨 작업만'], ['all', '단계 · 예약 작업까지 모두'], ['off', '쓰지 않음']]
 const prefText = (p) => (PREFS.find(([k]) => k === p) || PREFS[0])[1]
 const setBrowserPref = (browser) => run('browser', () => setPrefs({ browser }))
+// 「권한 확인」 (desktop 0.2.12 — desktop/src/runner/clis.js permissionArgs): how the CLI in a run's terminal asks before it acts. 'auto' (the
+// default): Claude Code's auto mode · Codex's automatic review, where the installed CLI has it (else as 'edits'); 'edits': edits in the work
+// folder go without asking (every run before 0.2.12); 'ask': it asks each time. A new choice counts from the next run. Only runs the person
+// starts themselves — a chat handed to their PC — follow it: a process step's run starts by itself when its job comes and carries mail
+// text, so it stays 「편집만 허락」 (runner.js openSession).
+const PERMISSIONS = [['auto', '자동(auto mode)'], ['edits', '편집만 허락'], ['ask', '매번 묻기']]
+const permissionHint = computed(() => {
+  const p = st.value?.prefs?.permission
+  const without = clis.value.filter(([, c]) => c.installed && c.autoMode === false).map(([, c]) => c.label)
+  const scope = '채팅에서 넘긴 실행에 적용돼요 — 프로세스 단계 실행은 지금처럼 편집만 허락. 바꾸면 다음 실행부터예요'
+  if (p === 'ask') return `명령 · 파일 고치기마다 CLI 가 터미널에서 물어요 — 실행 카드에서 답해요. ${scope}`
+  if (p === 'edits') return `작업 폴더 안의 파일 고치기는 묻지 않고, 명령은 CLI 가 물어요. ${scope}`
+  return `CLI 가 안전한 일은 스스로 판단해 진행하고, 위험한 일만 물어요${without.length ? ` — ${eunNeun(without.join(' · '))} 자동 모드가 없는 판이라 「편집만 허락」으로 돌아요` : ''}. ${scope}`
+})
 const whereLine = (w, nobody) => {
   if (!w) return ''
   if (w.where === 'local') return `「${w.device?.name || 'PC'}」의 브라우저에서 해요 — 그 PC 에서 한 로그인을 그대로 쓰고, 로그인은 그 PC 에 남아요`
@@ -88,6 +103,13 @@ const cliLine = (c) => (!c.installed ? '설치돼 있지 않아요' : [c.version
           <div class="main"><b>턴이 끝난 뒤 기다리기</b><small>그동안 새 제안 · 입력이 없으면 단계가 저절로 끝나요(실행 카드의 「끝내기」로 바로 끝낼 수도 있어요)</small></div>
           <select class="sel" :value="st?.prefs?.finishMinutes || 5" data-test="local-finish-minutes" @change="(e) => setPrefs({ finishMinutes: Number(e.target.value) })">
             <option v-for="m in [1, 3, 5, 10, 30, 60]" :key="m" :value="m">{{ m }}분</option>
+          </select>
+        </div>
+        <!-- how the CLI asks before it acts in a run's terminal (desktop 0.2.12 — an older app has no such setting: not shown) -->
+        <div v-if="st?.prefs?.permission" class="li">
+          <div class="main"><b>권한 확인</b><small data-test="local-permission-hint">{{ permissionHint }}</small></div>
+          <select class="sel" :value="st.prefs.permission" :disabled="!!busy" data-test="local-permission-pref" @change="(e) => run('permission', () => setPrefs({ permission: e.target.value }))">
+            <option v-for="[k, t] in PERMISSIONS" :key="k" :value="k">{{ t }}</option>
           </select>
         </div>
         <!-- this PC's consent for browser tasks (kept by the app, sent with its link — the server's routing reads it) -->

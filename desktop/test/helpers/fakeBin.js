@@ -1,6 +1,6 @@
 'use strict'
 // A folder with `claude` and `codex` that are the fake CLIs — put first on the runner's search path. Headless calls (`claude -p`,
-// `codex exec`, `--version`, `auth status`, `login status`) go to test/fixtures/fake-cli.js; the interactive CLI (in a PTY) to
+// `codex exec`, `--version`, `--help`, `auth status`, `login status`) go to test/fixtures/fake-cli.js; the interactive CLI (in a PTY) to
 // test/fixtures/fake-tui.js.
 //   macOS · Linux: a sh script each (claude, codex)
 //   Windows: claude.cmd · codex.cmd — batch files like the shims npm writes (`"node" "<script>" %*`, nothing else read from the
@@ -12,7 +12,7 @@ const path = require('node:path')
 const FAKE = path.join(__dirname, '..', 'fixtures', 'fake-cli.js')
 const TUI = path.join(__dirname, '..', 'fixtures', 'fake-tui.js')
 const ENTRY = path.join(__dirname, '..', 'fixtures', 'fake-entry.js')
-const HEADLESS = { claude: ['-p', '--version', 'auth'], codex: ['exec', '--version', 'login'] }
+const HEADLESS = { claude: ['-p', '--version', '--help', 'auth'], codex: ['exec', '--version', '--help', 'login'] }
 
 function fakeBin(dir, { kinds = ['claude', 'codex'], platform = process.platform } = {}) {
   fs.mkdirSync(dir, { recursive: true })
@@ -22,7 +22,8 @@ function fakeBin(dir, { kinds = ['claude', 'codex'], platform = process.platform
       continue
     }
     const p = path.join(dir, k)
-    const headless = HEADLESS[k].map((a) => `"$1" = ${a}`).join(' -o ')
+    // (and `<cli> <command> --help` — `codex resume --help`)
+    const headless = [...HEADLESS[k].map((a) => `"$1" = ${a}`), '"$2" = --help'].join(' -o ')
     fs.writeFileSync(p, `#!/bin/sh\nif [ ${headless} ]; then FAKE_CLI_KIND=${k} exec "${process.execPath}" "${FAKE}" "$@"; fi\nFAKE_CLI_KIND=${k} exec "${process.execPath}" "${TUI}" "$@"\n`, { mode: 0o755 })
   }
   return dir

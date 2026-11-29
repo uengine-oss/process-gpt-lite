@@ -7,6 +7,9 @@
 // (127.0.0.1:8896) failed every call there: a meeting heard "자료 좀 찾아줄래?" and did nothing, and team
 // rooms never got a suggestion (2026-11-18). PRO_JUDGE_URL='' turns the server off; PRO_JUDGE_LLM=0 the LLM.
 // The answer has the server's shape: {probabilities: {key: p}, model, ms, via}.
+// say: a judgment that also needs one short line for a person (what the model saw — the local CLI's startup wait,
+// lib/localAgents/startWait.js) asks for it in its own call: the judge server only scores options, so the LLM answers it,
+// with the line as `say`.
 import { config } from '../config.js'
 import { chatJson } from './llm.js'
 
@@ -40,25 +43,28 @@ export function spread(options, key, confidence) {
   return Object.fromEntries(keys.map((k) => [k, k === key ? c : 0]))
 }
 
-async function viaLlm({ state, question, options, timeoutMs = LLM_MS }) {
+async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS }) {
   const list = options.map((o) => `- ${o.key}: ${o.label}`).join('\n')
   const system = 'You classify one remark for an assistant. Read the situation, then pick exactly one option key. '
-    + 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>}. '
+    + (say ? 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>, "say": "<the line asked for>"}. '
+      : 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>}. ')
     + 'Be strict: pick an option only when the remark clearly is that; when unsure, give a low confidence.'
-  const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}`,
+  const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}${say ? `\n\nsay: ${say}` : ''}`,
     { model: config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: LLM_TOKENS, effort: 'low' })
-  return { probabilities: spread(options, String(j.key || ''), j.confidence), model: config.llm.fastModel, via: 'llm' }
+  return { probabilities: spread(options, String(j.key || ''), j.confidence), model: config.llm.fastModel, via: 'llm',
+    ...(say ? { say: String(j.say || '').replace(/\s+/g, ' ').trim().slice(0, 240) || null } : {}) }
 }
 
 // timeoutMs: a shorter wait for a judgment asked on every message (lib/browserQueue.js) — for the server and the LLM each
-export async function judge({ state, question, options, timeoutMs = 0 }) {
+// say: what the line the LLM also writes should say (above) — the judge server is then not asked
+export async function judge({ state, question, options, timeoutMs = 0, say = '' }) {
   const t0 = Date.now()
-  if (JUDGE_URL && Date.now() > downUntil) {
+  if (JUDGE_URL && !say && Date.now() > downUntil) {
     try { return { ...(await viaServer({ state, question, options, ...(timeoutMs ? { timeoutMs } : {}) })), ms: Date.now() - t0 } } catch (e) {
       downUntil = Date.now() + 60_000
       if (!LLM_ON) throw e
     }
   }
   if (!LLM_ON) throw new Error('no judge')
-  return { ...(await viaLlm({ state, question, options, ...(timeoutMs ? { timeoutMs } : {}) })), ms: Date.now() - t0 }
+  return { ...(await viaLlm({ state, question, options, say, ...(timeoutMs ? { timeoutMs } : {}) })), ms: Date.now() - t0 }
 }

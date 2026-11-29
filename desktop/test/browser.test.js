@@ -192,7 +192,7 @@ test('이 PC 의 설정 「브라우저 작업」은 실행 설정과 함께 간
     settings.init(dir)
     assert.equal(settings.runnerPrefs().browser, 'own')
     settings.set({ runnerPrefs: { ...settings.runnerPrefs(), browser: 'all' } })
-    assert.deepEqual(settings.runnerPrefs(), { enabled: true, ask: false, finishMinutes: 5, browser: 'all' })
+    assert.deepEqual(settings.runnerPrefs(), { enabled: true, ask: false, finishMinutes: 5, browser: 'all', permission: 'auto' })
     settings.init(dir)
     assert.equal(settings.runnerPrefs().browser, 'all', '앱을 다시 켜도')
     for (const v of ['everything', '', null, undefined, 3]) assert.equal(settings.browserPrefOf(v), 'own')

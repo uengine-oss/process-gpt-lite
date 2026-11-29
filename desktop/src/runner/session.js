@@ -201,10 +201,14 @@ class CliSession extends EventEmitter {
   // tools: the Process GPT tools of a chat run (runner/tools.js — {program: {command, args, env}}): an MCP server of the app's own the CLI
   // starts with the person's own ones (Claude Code: --mcp-config, its tools allowed without asking — each only proposes, the person's yes is
   // the card in the chat; Codex: -c mcp_servers.…)
+  // permission: the person's desktop setting — 'auto' (the CLI's auto mode, when the installed CLI has it) · 'edits' (the default: a session
+  // nobody said anything about asks as every session did before 0.2.12) · 'ask'
+  // (clis.permissionArgs) · offers: what the installed CLI offers, from its own --help (clis.detect: permissionModes · approveForMe)
   constructor({ id = crypto.randomUUID(), agent, cwd, resume = null, prompt = '', stateDir, trustRoot = null, searchPath = C.augmentedPath(), env = {},
-    watch = [], cols = 100, rows = 30, log = () => {}, pty = null, version = null, annotate = null, tools = null } = {}) {
+    watch = [], cols = 100, rows = 30, log = () => {}, pty = null, version = null, annotate = null, tools = null, permission = 'edits', offers = null } = {}) {
     super()
-    Object.assign(this, { id, agent, cwd, resume, firstPrompt: prompt, stateDir, trustRoot, searchPath, extraEnv: env, watchPaths: watch, cols, rows, logFn: log, version, tools })
+    Object.assign(this, { id, agent, cwd, resume, firstPrompt: prompt, stateDir, trustRoot, searchPath, extraEnv: env, watchPaths: watch, cols, rows, logFn: log, version, tools,
+      permission, offers: offers || {} })
     this.annotate = annotate || ((it) => it)
     this.prompt0 = String(prompt || '')
     this.asks = new Map()     // the questions it shows now (prompts.js), oldest first
@@ -280,14 +284,19 @@ class CliSession extends EventEmitter {
     }
     if (this.trustRoot) { try { trustClaudeFolder(this.cwd, { root: this.trustRoot, env: this.env }) } catch (e) { this.log(`trust: ${e.message}`) } }
     this.emit('session', this.cli)
-    // the person's own settings, sign-in and commands stay (no --setting-sources); edits inside the work folder go without asking
-    return { bin: C.CLIS['claude-code'].bin, args: [...(this.resume ? ['--resume', this.cli] : ['--session-id', this.cli]), '--settings', this.settingsFile, ...mcp, '--permission-mode', 'acceptEdits'] }
+    // the person's own settings, sign-in and commands stay (no --setting-sources); how it asks is the person's desktop setting — auto mode
+    // when this Claude Code has it (its own classifier approves what is safe), else edits inside the work folder go without asking
+    // (clis.permissionArgs — 2026-11-29: 「기본적으로 오토모드로 쉘을 띄울 때부터 띄울 수 없나?」)
+    return { bin: C.CLIS['claude-code'].bin, args: [...(this.resume ? ['--resume', this.cli] : ['--session-id', this.cli]), '--settings', this.settingsFile, ...mcp,
+      ...C.permissionArgs('claude-code', this.permission, this.offers)] }
   }
 
   codexArgs() {
     // trusted for this session only (on the command line — the person's config.toml is not written), no update dialog in a run
     const trust = `projects.${JSON.stringify(this.realCwd)}.trust_level="trusted"`
-    const args = [...(this.resume ? ['resume', this.resume] : []), '-c', trust, '-c', 'check_for_update_on_startup=false', ...codexMcp(this.tools), '-C', this.realCwd]
+    // (auto: its approvals go through Codex's own automatic review — --approve-for-me, when this Codex has it — clis.permissionArgs)
+    const args = [...(this.resume ? ['resume', this.resume] : []), '-c', trust, '-c', 'check_for_update_on_startup=false', ...codexMcp(this.tools),
+      ...C.permissionArgs('codex', this.permission, this.offers, { resume: !!this.resume }), '-C', this.realCwd]
     // the first message: a short pointer to the prompt file (the prompt itself stays out of the process list); Codex submits it itself
     // once its composer is up — whatever dialog the person's setup shows first
     if (this.firstPrompt) {
@@ -355,6 +364,9 @@ class CliSession extends EventEmitter {
   }
   // the asks still open (a viewer that comes later sees them in the conversation)
   openAsks() { return [...this.asks.values()] }
+  // a first message is still to be taken in this session (one was given and the CLI's records have not shown it yet) — the server reads a
+  // quiet screen only then (relay.js: what the CLI waits for before its first message); a run attached again to a session that took it has none
+  pendingFirst() { return !!this.prompt0 && !this.sawFirst }
   resize(cols, rows) {
     const c = Math.max(20, Math.min(400, cols | 0)), r = Math.max(5, Math.min(200, rows | 0))
     if (this.exited || !this.p || (c === this.cols && r === this.rows)) return
@@ -486,8 +498,10 @@ class CliSession extends EventEmitter {
       if (it.t === 'tool') this.calls.set(it.call, { name: it.name, input: it.input })
       else if (it.t === 'result') { const c = this.calls.get(it.call); this.calls.delete(it.call); if (c) this.closeAsks(c.name) }
     }
-    // (the step's own first message — the prompt the runner pasted, or Codex's pointer to its prompt file)
-    if (this.prompt0 && !this.sawFirst) for (const it of items) if (it.t === 'user' && (sameStart(it.text, this.prompt0) || sameStart(it.text, PROMPT_POINTER))) { it.first = true; this.sawFirst = true; break }
+    // (the step's own first message — the prompt the runner pasted, or Codex's pointer to its prompt file — taken in this session: a resumed
+    // session's history comes first and may hold an older first message that starts the same way; this computer's clock wrote both)
+    const since = (this.startedAt || 0) - 5000
+    if (this.prompt0 && !this.sawFirst) for (const it of items) if (it.t === 'user' && !(Date.parse(it.at) < since) && (sameStart(it.text, this.prompt0) || sameStart(it.text, PROMPT_POINTER))) { it.first = true; this.sawFirst = true; break }
     this.emitTx(items)
     if (items.some((it) => it.t === 'note' && it.kind === 'interrupted') && this.busy) {
       this.busy = false
@@ -600,8 +614,17 @@ function codexMcp(tools) {
   return ['-c', `${k}.command=${JSON.stringify(p.command)}`, '-c', `${k}.args=${JSON.stringify(p.args || [])}`, '-c', `${k}.env={${env}}`, '-c', `${k}.tool_timeout_sec=600`]
 }
 
-// the step's first message as the CLI recorded it (its first words — a paste may come back with its line breaks changed)
-const sameStart = (a, b) => { const n = (x) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 60); return !!n(b) && n(a).startsWith(n(b)) }
+// A paste as Claude Code records it: 2.1.332 keeps a bracketed paste in its session jsonl inside <pasted_content id="…">…</pasted_content>
+// (measured 2026-11-29 — a chat run's first message came back as `<pasted_content id="16b5">[이 대화의 앞부분 …`). The wrapper is the
+// CLI's own markup around the words, not part of them: it is taken off before the words are compared — only a wrapper that starts the
+// message (and its closing tag at the end); the same tag inside what a person wrote stays.
+const unwrapPaste = (v) => {
+  const s = String(v ?? '')
+  const open = /^\s*<pasted_content\b[^>]*>\n?/.exec(s)
+  return open ? s.slice(open[0].length).replace(/\n?<\/pasted_content>\s*$/, '') : s
+}
+// the step's first message as the CLI recorded it (its first words — a paste may come back with its line breaks changed, or wrapped)
+const sameStart = (a, b) => { const n = (x) => unwrapPaste(x).replace(/\s+/g, ' ').trim().slice(0, 60); return !!n(b) && n(a).startsWith(n(b)) }
 const PROMPT_POINTER = 'Read .pgl-run/prompt.md in this folder and do the work it describes. / 이 폴더의 .pgl-run/prompt.md 를 읽고 거기 적힌 일을 하세요.'
 const safeReal = (p) => { try { return fs.realpathSync(p) } catch { return p } }
 // one folder however it is spelled (Windows: \\?\ prefix, either slash, any case)
@@ -615,4 +638,4 @@ function briefOf(input = {}, rel = (s) => s) {
   return short(rel(String(i.file_path || i.path || i.command || i.pattern || i.description || i.url || '')), 120)
 }
 
-module.exports = { CliSession, codexMcp, Tail, inputLine, trustClaudeFolder, claudeConfigFile, claudeKey, codexRollouts, codexMeta, codexRolloutOf, cliRecordOf, sizeOf, tookFirst, samePath, hookProgram, PROMPT_POINTER }
+module.exports = { CliSession, codexMcp, Tail, inputLine, trustClaudeFolder, claudeConfigFile, claudeKey, codexRollouts, codexMeta, codexRolloutOf, cliRecordOf, sizeOf, tookFirst, samePath, hookProgram, PROMPT_POINTER, sameStart, unwrapPaste }

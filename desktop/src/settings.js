@@ -12,8 +12,10 @@
 //   lang         — 'ko' | 'en': the web app's language last seen (menu labels)
 //   runner       — { [server]: {token, enc, deviceId, userId, userName} }: this computer's device token for the local CLI agents of the
 //                  person signed in on that server (runner/, design docs/local-agents/design.md); the token encrypted like the gate's
-//   runnerPrefs  — {enabled, ask, finishMinutes, browser}: local runs on or off, asking before each run, and how long a step waits after its CLI's
-//                  turn ended for the people on the instance before it ends by itself (runner/settle.js — default 5)
+//   runnerPrefs  — {enabled, ask, finishMinutes, browser, permission}: local runs on or off, asking before each run, and how long a step waits after its CLI's
+//                  turn ended for the people on the instance before it ends by itself (runner/settle.js — default 5); permission: how the
+//                  interactive CLI asks before it acts — 'auto' (its auto mode where the installed CLI has it — the default, 0.2.12) · 'edits'
+//                  (edits in the work folder without asking — every session before 0.2.12) · 'ask' (runner/clis.js permissionArgs)
 //   runnerOptOut — { [server]: [userId…] }: people who disconnected this computer here (it is not paired again by itself)
 //   folders      — { [server]: [{folderId, userId, path, label, include, exclude, sourceId, branch, state, why, paths, head, taken, files, bytes,
 //                  lastPushedAt, boundAt}] }: the folders of this computer kept as Lite folders (챔피언 폴더 — runner/sync.js), per server and
@@ -130,8 +132,13 @@ const finishMinutesOf = (v) => (FINISH_MINUTES.includes(Number(v)) ? Number(v) :
 // default) · 'all' (also tasks nobody watches: process steps, scheduled and agents' runs) · 'off'
 const BROWSER_PREFS = ['own', 'all', 'off']
 const browserPrefOf = (v) => (BROWSER_PREFS.includes(v) ? v : 'own')
+// 「권한 확인」 — how the person's CLI asks before it acts in a run's terminal (0.2.12; 2026-11-29 「기본적으로 오토모드로 쉘을 띄울 때부터 띄울 수
+// 없나?」): 'auto' (the default) · 'edits' · 'ask'
+const PERMISSION_PREFS = ['auto', 'edits', 'ask']
+// (fallback: what an unknown value becomes — 'auto' for what is stored; the page's unknown value keeps the current setting — main.js)
+const permissionPrefOf = (v, fallback = 'auto') => (PERMISSION_PREFS.includes(v) ? v : fallback)
 const runnerPrefs = () => ({ enabled: data.runnerPrefs?.enabled !== false, ask: data.runnerPrefs?.ask === true, finishMinutes: finishMinutesOf(data.runnerPrefs?.finishMinutes),
-  browser: browserPrefOf(data.runnerPrefs?.browser) })
+  browser: browserPrefOf(data.runnerPrefs?.browser), permission: permissionPrefOf(data.runnerPrefs?.permission) })
 
 // ---------- the web app's sign-in (0.2.6 — main.js pgl:session:*) ----------
 // Only sealed: when the keychain cannot be used (some Linux — no keyring, or the 'basic_text' store, whose key is the same everywhere)
@@ -209,5 +216,5 @@ function seatStore(server, userId) {
   }
 }
 
-module.exports = { init, get, set, useServer, noteAuthOrigins, setGate, gate, setPairing, pairing, forgetPairing, optedOut, runnerPrefs, finishMinutesOf, FINISH_MINUTES, browserPrefOf, BROWSER_PREFS, folderStore,
+module.exports = { init, get, set, useServer, noteAuthOrigins, setGate, gate, setPairing, pairing, forgetPairing, optedOut, runnerPrefs, finishMinutesOf, FINISH_MINUTES, browserPrefOf, BROWSER_PREFS, permissionPrefOf, PERMISSION_PREFS, folderStore,
   seatStore, canSealWeb, setNoSeal, webSession, setWebSession, forgetWebSession, webSessionKept, MAX_WEB_SESSION }
