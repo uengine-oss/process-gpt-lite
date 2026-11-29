@@ -241,7 +241,7 @@ test('F-DL-03 루틴: 루틴 화면에 문서를 열어도 루틴 목록 · 채�
     await store(page, (app, a) => app.setOfficeDoc(a), { url: x.url, name: '강의 계획서.xlsx' })
     await expect(page.locator('[data-test="office-sheet"]')).toHaveClass(/\bside\b/, { timeout: 20_000 })
     await expectPlace(page, w)
-    if (!besideAt(w)) await expect(fold(page)).toHaveAttribute('aria-label', '루틴 목록 펼치기')
+    if (!besideAt(w)) await expect(fold(page)).toHaveAttribute('aria-label', '프로세스 목록 펼치기')
     await boxes(page, w)
     await shot(page, `f-dl-03-routine-${w}`)
     await closeDoc(page)

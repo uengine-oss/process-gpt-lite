@@ -49,7 +49,7 @@ cd e2e && PGPT_URL=http://localhost:5193 API_URL=http://127.0.0.1:8793 PRO_FOLDE
 - `results/ontology-regression.txt`: `ontology-*.test.js` 28개를 하나씩 — 224/224.
 - `results/e2e.txt`: F-MW-01~04 4/4, 같은 서버에서 `mail-thread-flow` 7 · `mail-reply` 7 · `home-dismiss` 3 · `folders` 10 도 통과(31/31).
 - 화면: `results/f-mw-*.png`
-  - `01a` PC 인스턴스 화면의 「작업 폴더」 · `01b` 작업 폴더(메일/01_….eml · .md, 「작업 폴더」 · 「루틴 · …」) · `01c` 메일 .md 미리보기
+  - `01a` PC 인스턴스 화면의 「작업 폴더」 · `01b` 작업 폴더(메일/01_….eml · .md, 「작업 폴더」 · 「프로세스 · …」) · `01c` 메일 .md 미리보기
   - `02a` 휴대폰 인스턴스 화면 · `02b` 인스턴스 대화의 폴더 칩 · `02c` 휴대폰 작업 폴더
   - `03a` 메일 시트의 「작업 폴더 · …」 · `03b` 폴더 목록의 「작업 폴더」 · `03c` 메일 01 · 02
   - `04a` 「단계 결과 1개 · 단계 결과 보기」 · `04b` 인스턴스 라인 변형의 `산출물/01_견적서 작성/결과.md`

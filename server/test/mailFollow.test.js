@@ -97,7 +97,7 @@ test('시트의 줄: 고정(이 회사 알아보기 · 대화방에 공유 · �
   // a mail of an instance: the result stays in its conversation and work folder; a run kept on the card goes with its action
   const inst = { ...CARD, source: { ...CARD.source, inst: { instId: 'inst-1', name: '데이터 이전 협업 검토' }, follow: { runs: { research: { status: 'done', conv: null, inst: { instId: 'inst-1' } } } } } }
   const r2 = F.rowOf(inst, { catalog, picks: [] })
-  assert.match(r2[0].says, /루틴 「데이터 이전 협업 검토」의 대화와 작업 폴더/)
+  assert.match(r2[0].says, /프로세스 「데이터 이전 협업 검토」의 대화와 작업 폴더/)
   assert.equal(r2[0].run.status, 'done')
   // a process the map read the mail as: 「‘견적 요청’ 시작」, from its task
   const flow = { ...CARD, source: { ...CARD.source, flow: { matches: [{ proc: 'p-quote', name: '견적 요청', stage: 'suggested', task: '견적서 작성', p: 0.8 }] } } }
@@ -151,7 +151,7 @@ test('에이전트가 읽는 메일 맥락: 보낸 사람 · 받은 때 · 제�
   assert.match(t, /- 제목: 데이터 이전 협업 제안드립니다/)
   assert.match(t, /- 첨부: 회사소개서\.pdf, 제안_개요\.pptx/)
   assert.match(t, /- 메일 스레드: https:\/\/mail\.google\.com\/mail\/\?authuser=jiwoo%40lite\.example&#all\/thr18c9a2b7/)
-  assert.match(t, /- 이어진 일: 루틴 「데이터 이전 협업 검토」 \(\/routines\/inst-9\)/)
+  assert.match(t, /- 이어진 일: 프로세스 「데이터 이전 협업 검토」 \(\/routines\/inst-9\)/)
   assert.match(t, /"""\n안녕하세요, 하늘데이터 윤서진입니다\.[\s\S]*윤서진 드림\n"""\)$/)
   // a long body is cut (at a line break when one is near) and says so
   const long = MM.mailContextText({ ...MAIL, text: `${'가나다라마바사 '.repeat(40)}\n`.repeat(30) }, { chars: 1000, intro: false })

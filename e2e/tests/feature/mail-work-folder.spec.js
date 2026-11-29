@@ -126,7 +126,7 @@ test.describe('일의 작업 폴더 — 메일과 단계 결과가 한곳에', (
     await page.waitForURL(`**/folders/${f.slug}`)
     await expect(page.locator('h1 .hn')).toHaveText(run.name)
     await expect(page.locator('[data-test="folder-work-badge"]')).toHaveText('작업 폴더')
-    await expect(page.locator('[data-test="folder-work-inst"]')).toContainText(`루틴 · ${run.name}`)
+    await expect(page.locator('[data-test="folder-work-inst"]')).toContainText(`프로세스 · ${run.name}`)
     await expect(page.locator('.fr.dir', { hasText: '메일' })).toBeVisible()
     const stem = `01_${today()}_${FIRST.subject}`
     await expect(page.locator('.fr.file .nm', { hasText: `${stem}.eml` })).toBeVisible()

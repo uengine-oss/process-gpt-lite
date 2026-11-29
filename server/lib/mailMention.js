@@ -72,7 +72,7 @@ export function mailContextText(m, { chars = DEFAULT_CHARS, link = null, inst = 
     `- ${L('제목', 'Subject')}: ${clean(m.subject) || L('(제목 없음)', '(no subject)')}`,
     `- ${L('첨부', 'Attachments')}: ${atts.length ? atts.join(', ') : L('없음', 'none')}`,
     link ? `- ${L('메일 스레드', 'Mail thread')}: ${link}` : '',
-    inst?.instId ? `- ${L('이어진 일', 'Part of')}: ${L('루틴', 'Routine')} 「${inst.name || inst.instId}」 (/routines/${inst.instId})` : '',
+    inst?.instId ? `- ${L('이어진 일', 'Part of')}: ${L('프로세스', 'Process')} 「${inst.name || inst.instId}」 (/routines/${inst.instId})` : '',
     `- ${body.cut ? L(`본문(앞 ${body.text.length}자 / 전체 ${body.length}자)`, `Body (first ${body.text.length} of ${body.length} characters)`) : L('본문', 'Body')}:`,
     '"""', body.text || L('(본문 없음)', '(empty)'), '"""',
   ].filter(Boolean)

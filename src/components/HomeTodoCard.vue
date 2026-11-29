@@ -22,7 +22,7 @@ function open() { if (!sw.swiped()) emit('open', props.todo) }
     <span class="verb">{{ verb(todo.activity_name) }}</span>
     <span class="txt">{{ todo.activity_name }}</span>
     <span class="due">{{ todo.proc_inst_name || todo.def_name }}</span>
-    <span class="x" role="button" aria-label="닫기" title="홈에서 닫기 — 루틴에는 남아요" data-test="todo-close" @click.stop="app.dismissTodo(todo)">×</span>
+    <span class="x" role="button" aria-label="닫기" title="홈에서 닫기 — 프로세스에는 남아요" data-test="todo-close" @click.stop="app.dismissTodo(todo)">×</span>
   </button>
 </template>
 

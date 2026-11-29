@@ -86,7 +86,7 @@ async function knowFor(last, files) {
 function labelOf(t, known = {}) {
   if (t.kind === 'room') return team.threads.find((x) => x.id === t.id)?.title || '대화'
   if (t.kind === 'project') return app.projects.find((x) => x.id === t.id)?.title || '프로젝트'
-  if (t.kind === 'routine') return known.routineName || '루틴'
+  if (t.kind === 'routine') return known.routineName || '프로세스'
   if (t.kind === 'folder') return known.folder?.name || t.id
   if (t.kind === 'chat' && t.id) return app.conversations.find((c) => c.id === t.id)?.title || 'Process GPT 채팅'
   return 'Process GPT 채팅'

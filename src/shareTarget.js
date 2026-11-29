@@ -212,7 +212,7 @@ export function chooserRows({ rooms = [], folders = [], recent = [], meId = null
     .map((f) => ({ kind: 'folder', id: String(f.slug), title: f.name || f.slug, sub: seen.includes(f) ? '최근에 연 폴더' : '공유 폴더' })) : []
   const chat = { kind: 'chat', id: '', title: 'Process GPT 채팅', sub: files ? 'AI에게 이 파일로 질문하기' : 'AI에게 이 글로 질문하기' }
   // (the place offered first keeps the look and the line of its kind: a room's face and 「단체방 · 3명」, a folder's icon …)
-  const KIND = { room: '대화', chat: '채팅의 대화', project: '프로젝트', routine: '루틴', folder: '공유 폴더' }
+  const KIND = { room: '대화', chat: '채팅의 대화', project: '프로젝트', routine: '프로세스', folder: '공유 폴더' }
   const base = first ? (first.kind === 'room' ? roomRows.find(same) : first.kind === 'folder' ? folderRows.find(same) : first.kind === 'chat' && !first.id ? chat : null) : null
   const firstRow = first ? { ...(base || {}), ...first, sub: base?.sub || KIND[first.kind] || '' } : null
   return {
