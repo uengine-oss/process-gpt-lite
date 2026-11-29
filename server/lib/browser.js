@@ -2372,7 +2372,14 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   }
   const cls = effectClass(read, modes, { ownAsks: typingOffSite(kind, onSite) })
   // (approved on the purchase card a moment ago, and what it reads as is paying: that approval stands for this press)
-  if (paid && cls === 'payment') return null
+  // (only when nothing else it may do weighs in: a reading that also leans to sending or removing still gets its card)
+  if (paid && cls === 'payment') {
+    const w = weightsOf(read)
+    if (massOf(w, ['send', 'irreversible', 'asked']) < EFFECT_ASK_LIMIT) {
+      task.stats.effects[task.stats.effects.length - 1].decision = 'paid'
+      return null
+    }
+  }
   const tail = EFFECT_TAIL[cls || 'unclear']()
   const summary = (kind === 'go' ? L(`「${shown(control)}」 주소를 열까요?`, `Open the address "${shown(control)}"?`)
     : kind === 'submit' ? L(`${host}에서 「${what}」에 입력한 내용을 보낼까요?`, `Submit what was typed into "${what}" on ${host}?`)

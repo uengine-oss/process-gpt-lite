@@ -1177,4 +1177,7 @@ test('결제 카드를 막 승인한 누름은 동작 판정이 결제로 읽어
   await BR.effectGate(null, task(), { ...at, paid: true }, { ask: async () => ({ probabilities: { send: 0.9 } }), approve, policy: {} })
   assert.equal(cards.length, 2, '결제가 아니라 보내기로 읽으면 따로 묻는다')
   assert.match(await BR.effectGate(null, task(), { ...at, paid: true }, { ask: async () => ({ probabilities: { payment: 0.9 } }), approve, policy: { payment: 'deny' } }), /^not done: the company's policy/)
+  // a reading leaning to payment but also to sending: its card all the same
+  await BR.effectGate(null, task(), { ...at, paid: true }, { ask: async () => ({ probabilities: { payment: 0.55, send: 0.4 } }), approve, policy: {} })
+  assert.equal(cards.length, 3, '보내기 쪽 무게가 있으면 다시 묻는다')
 })
