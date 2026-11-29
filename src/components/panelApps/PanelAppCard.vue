@@ -162,7 +162,9 @@ async function removeApp() {
 </script>
 
 <template>
-  <div class="pa glass">
+  <!-- (the menu open: the card goes above the cards after it — .glass's backdrop-filter makes each card its own stacking context, so the
+       menu's z-index alone stayed under the next card, 2026-11-29 「앱 지우기 위치가 아래 패널에 가려서 클릭이 안됨」) -->
+  <div class="pa glass" :class="{ lifted: menu }">
     <div class="head">
       <span class="ico">{{ app.icon }}</span>
       <span class="title">{{ app.title }}</span>
@@ -262,6 +264,7 @@ async function removeApp() {
 
 <style scoped>
 .pa { border-radius: 24px; padding: 16px; position: relative; color: var(--text-primary); }
+.pa.lifted { z-index: 30; }
 .head { display: flex; align-items: center; gap: 10px; margin: 2px 2px 12px 4px; font-size: 16px; position: relative; }
 .ico { width: 28px; height: 28px; border-radius: 9999px; display: grid; place-items: center; background: var(--cell-bg); font-size: 15px; }
 .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -157,6 +157,7 @@ PGPT_URL=http://localhost:18080 MAILPIT_URL=http://localhost:18025 npm run test:
 | 모든 통로에서 같은 규칙(API·MCP) | S-41, F-PA-03 | smoke/feature | ◐ (스냅샷·검색 ✗) |
 | Home 패널 카드 | F-PA-07 | feature | ✅ |
 | Home 패널 카드에서 db 단계 앱의 내 행 지우기 | F-PA-09 | feature | ✅ (B2 고침) |
+| Home 패널 카드의 ⋯ 메뉴는 아래 카드에 가려지지 않는다(맨 아래 「앱 지우기」까지 보이고 누를 수 있다 — 스펙 `panel-cards`, 사용자 11-29 「컨텍스트 메뉴의 앱 지우기 위치가 아래 패널에 가려서 클릭이 안됨」) | F-PA-10 | feature | ✅ |
 
 ### 7. 이음오피스 편집기 (spec `pgpt-pro_office-editor`, 영상 `5J0w5A9ylN0` · `39F2rgTL5B0`)
 
