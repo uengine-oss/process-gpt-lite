@@ -22,7 +22,8 @@ function fakeBin(dir, { kinds = ['claude', 'codex'], platform = process.platform
       continue
     }
     const p = path.join(dir, k)
-    const headless = HEADLESS[k].map((a) => `"$1" = ${a}`).join(' -o ')
+    // (and `<cli> <command> --help` — `codex resume --help`)
+    const headless = [...HEADLESS[k].map((a) => `"$1" = ${a}`), '"$2" = --help'].join(' -o ')
     fs.writeFileSync(p, `#!/bin/sh\nif [ ${headless} ]; then FAKE_CLI_KIND=${k} exec "${process.execPath}" "${FAKE}" "$@"; fi\nFAKE_CLI_KIND=${k} exec "${process.execPath}" "${TUI}" "$@"\n`, { mode: 0o755 })
   }
   return dir

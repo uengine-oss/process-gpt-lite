@@ -101,6 +101,10 @@ test('설정 → CLI 의 플래그: 자동은 그 CLI 가 내놓을 때만, 없�
   assert.deepEqual(C.permissionArgs('codex', 'auto', {}), [])
   assert.deepEqual(C.permissionArgs('codex', 'edits', { approveForMe: true }), [])
   assert.deepEqual(C.permissionArgs('codex', 'ask', { approveForMe: true }), [])
+  // a resumed Codex session: only when `codex resume --help` names it
+  assert.deepEqual(C.permissionArgs('codex', 'auto', { approveForMe: true, approveForMeResume: true }, { resume: true }), ['--approve-for-me'])
+  assert.deepEqual(C.permissionArgs('codex', 'auto', { approveForMe: true }, { resume: true }), [])
+  assert.deepEqual(C.permissionArgs('codex', 'auto', { approveForMe: true, approveForMeResume: false }, { resume: true }), [])
   assert.deepEqual(C.PERMISSIONS, ['auto', 'edits', 'ask'])
 })
 
@@ -127,6 +131,14 @@ test('도움말은 실행 파일마다 한 번: 같은 경로 · 판이면 다�
   // a help that timed out or crashed teaches nothing and is asked again
   let bad = 0
   const failing = async () => { bad++; return { code: 1, stdout: '', stderr: '' } }
+  // Codex: its help and its resume command's help, both once per binary
+  const cx = path.join(ROOT, 'cache', 'codex')
+  fs.writeFileSync(cx, '#!/bin/sh\n', { mode: 0o755 })
+  const asked = []
+  const codexRun = async (p, args) => { asked.push(args.join(' ')); return { code: 0, stdout: args[0] === 'resume' ? 'Options:\n  -C, --cd <DIR>\n' : 'Options:\n      --approve-for-me\n          Route approval requests\n', stderr: '' } }
+  assert.deepEqual(await C.offersOf('codex', cx, { version: '0.162.1', runFn: codexRun }), { approveForMe: true, approveForMeResume: false })
+  await C.offersOf('codex', cx, { version: '0.162.1', runFn: codexRun })
+  assert.deepEqual(asked, ['--help', 'resume --help'])
   assert.deepEqual(await C.offersOf('codex', bin, { version: '0.1.0', runFn: failing }), {})
   assert.deepEqual(await C.offersOf('codex', bin, { version: '0.1.0', runFn: failing }), {})
   assert.equal(bad, 2)
@@ -142,13 +154,14 @@ test('detect: 가짜 CLI 의 도움말로 auto · --approve-for-me 를 알고(�
   assert.ok(Date.now() - t < 6000, `detect took ${Date.now() - t} ms`)
   assert.ok(caps['claude-code'].permissionModes.includes('auto'))
   assert.equal(caps.codex.approveForMe, true)
+  assert.equal(caps.codex.approveForMeResume, true, '`codex resume --help` read too')
   // the same binaries again: from the cache (the fake logs each --help it answers)
   const log = path.join(ROOT, 'help.log')
   const was = process.env.FAKE_CLI_LOG
   process.env.FAKE_CLI_LOG = log
   try {
     await C.detect({ searchPath: [fresh, ...systemPath()].join(path.delimiter) })
-    const helps = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter((l) => l.includes('"help":true')).length : 0
+    const helps = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter((l) => /"help":(true|"resume")/.test(l)).length : 0
     assert.equal(helps, 0, '이미 읽은 실행 파일의 도움말은 다시 돌리지 않음')
     // an older CLI (another binary): no auto mode, no --approve-for-me
     const older = path.join(ROOT, 'bin-old')
@@ -158,6 +171,13 @@ test('detect: 가짜 CLI 의 도움말로 auto · --approve-for-me 를 알고(�
     assert.ok(!o['claude-code'].permissionModes.includes('auto'))
     assert.ok(o['claude-code'].permissionModes.includes('default'))
     assert.equal(o.codex.approveForMe, false)
+    assert.equal(o.codex.approveForMeResume, false)
+    // a Codex whose resume command does not take it (another binary)
+    const nr = path.join(ROOT, 'bin-no-resume')
+    fakeBin(nr)
+    process.env.FAKE_CLI_HELP = 'no-resume'
+    const n = await C.detect({ searchPath: [nr, ...systemPath()].join(path.delimiter) })
+    assert.deepEqual([n.codex.approveForMe, n.codex.approveForMeResume], [true, false])
   } finally {
     delete process.env.FAKE_CLI_HELP
     if (was === undefined) delete process.env.FAKE_CLI_LOG; else process.env.FAKE_CLI_LOG = was
@@ -177,7 +197,8 @@ test('세션의 명령: Claude Code 는 --permission-mode auto(없으면 acceptE
   }
   const modes = C.permissionModesOf(CLAUDE_NEW)
   const flag = (a) => a[a.indexOf('--permission-mode') + 1]
-  assert.equal(flag(make('claude-code', { offers: { permissionModes: modes } }, 'a').claudeArgs().args), 'auto', '설정이 없으면 자동')
+  assert.equal(flag(make('claude-code', { offers: { permissionModes: modes } }, 'a').claudeArgs().args), 'acceptEdits', '아무도 정하지 않은 세션은 편집만 허락(닫힌 쪽으로)')
+  assert.equal(flag(make('claude-code', { permission: 'auto', offers: { permissionModes: modes } }, 'a2').claudeArgs().args), 'auto')
   assert.equal(flag(make('claude-code', { permission: 'edits', offers: { permissionModes: modes } }, 'b').claudeArgs().args), 'acceptEdits')
   assert.equal(flag(make('claude-code', { permission: 'ask', offers: { permissionModes: modes } }, 'c').claudeArgs().args), 'manual')
   assert.equal(flag(make('claude-code', { permission: 'auto', offers: { permissionModes: C.permissionModesOf(CLAUDE_OLD) } }, 'd').claudeArgs().args), 'acceptEdits')
@@ -185,9 +206,11 @@ test('세션의 명령: Claude Code 는 --permission-mode auto(없으면 acceptE
   const cx = make('codex', { permission: 'auto', offers: { approveForMe: true } }, 'f').codexArgs().args
   assert.ok(cx.indexOf('--approve-for-me') >= 0 && cx.indexOf('--approve-for-me') < cx.indexOf('-C'))
   assert.ok(!make('codex', { permission: 'edits', offers: { approveForMe: true } }, 'g').codexArgs().args.includes('--approve-for-me'))
-  const resumed = make('codex', { permission: 'auto', resume: crypto.randomUUID(), offers: { approveForMe: true } }, 'h').codexArgs().args
+  const resumed = make('codex', { permission: 'auto', resume: crypto.randomUUID(), offers: { approveForMe: true, approveForMeResume: true } }, 'h').codexArgs().args
   assert.equal(resumed[0], 'resume')
-  assert.ok(resumed.includes('--approve-for-me'), '이어서 하는 세션에도(codex resume 이 받는 옵션)')
+  assert.ok(resumed.includes('--approve-for-me'), '이어서 하는 세션에도(codex resume 의 도움말에 있을 때)')
+  const resumedOld = make('codex', { permission: 'auto', resume: crypto.randomUUID(), offers: { approveForMe: true } }, 'h2').codexArgs().args
+  assert.ok(!resumedOld.includes('--approve-for-me'), 'codex resume 의 도움말에 없으면 넣지 않음')
 })
 
 test('runner: 사람의 설정은 채팅 실행에만 — 단계(사람 없이 시작, 메일 글)는 편집만 허락 그대로 · 그 CLI 가 내놓는 것을 세션에 넘긴다', { skip: !P.load() && 'node-pty 없음' }, () => {

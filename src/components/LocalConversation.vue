@@ -110,52 +110,73 @@ const unwrap = (t) => {
   return open ? s.slice(open[0].length).replace(/\n?<\/pasted_content>\s*$/, '') : s
 }
 const flat = (t) => String(t || '').replace(/\s+/g, ' ').trim()
-// the run's own first message: the one the desktop marked; else (a desktop that could not tell — the wrapped paste) a step's first message
-// in its session, and for a chat this run's message: among the person's messages from when the run started on (a resumed session's
-// history comes first — older; a minute for the clocks), not a steer, newest first, the first that is this run's — a hand-over whose
-// person's part (after 「[<사람> 님의 메시지]」 — skills/process-discovery/prompts/local-chat.md; 「's message]」 in a company's English
-// wording) holds the run's words, the words themselves (a resumed session is given only them, with any attachments after them), or a
-// message that holds them with more around it. Newest first: a short reply — 「네」 — is also in older hand-overs and their recaps.
-// (our hand-over's own markers only — never the person's words: the section header promptFor's template writes on a line of its own, and
-// the language note langInstruction() puts after the message in English mode)
-const MESSAGE_HEAD = /^\[[^\]\n]*(?: 님의 메시지|'s message)\]$/gm
-const LANG_NOTE = '\n\n[Instruction] '
-const personPart = (t) => {
-  let m, last = null
-  MESSAGE_HEAD.lastIndex = 0
-  while ((m = MESSAGE_HEAD.exec(t))) last = m
-  if (!last) return null
-  const rest = t.slice(last.index + last[0].length)
-  const k = rest.indexOf(LANG_NOTE)
-  return k >= 0 ? rest.slice(0, k) : rest
+// Our hand-over's own markers only — never a keyword in the person's words (server lib/localAgents/chat.js promptFor · wordsOf, lib/fileRefs.js
+// turnRefs, lib/lang.js langInstruction):
+//   · the section header promptFor's template writes on a line of its own — 「[<사람> 님의 메시지]」 (skills/process-discovery/prompts/
+//     local-chat.md; 「[… 's message]」 in a company's English wording) — the first one: the recap above it is flattened to single lines,
+//     which cannot hold one
+//   · after it, the paragraphs the server added to the person's words: the attached files' list (「[첨부한 파일]」 · 「[Attached files]」),
+//     the files and mails they pointed at (「(사용자가 끌어다 놓아 가리킨 파일 — …)」 · 「(사용자가 가리킨 메일 — …)」 and their English), and
+//     English mode's language note (「[Instruction] …」) — words queued after the note stay
+const MESSAGE_HEAD = /^\[[^\]\n]*(?: 님의 메시지|'s message)\]$/m
+const ADDED = ['[첨부한 파일]\n', '[Attached files]\n', '[Instruction] ']
+const POINTED = ['(사용자가 끌어다 놓아 가리킨 파일 — ', '(Files the person dragged in to point at — ', '(사용자가 가리킨 메일 — ', '(The mail the person pointed at — ',
+  '(The mails the person pointed at — ']
+// the person's own words in a hand-over (null: not a hand-over)
+function personPart(t) {
+  const m = MESSAGE_HEAD.exec(t)
+  if (!m) return null
+  const paras = t.slice(m.index + m[0].length).split(/\n{2,}/).map((x) => x.replace(/^\n+/, ''))
+  const out = []
+  for (let i = 0; i < paras.length; i++) {
+    const p = paras[i]
+    if (ADDED.some((x) => p.startsWith(x))) continue
+    // (a pointed block runs to its closing parenthesis — a mail's body may hold blank lines)
+    if (POINTED.some((x) => p.startsWith(x))) { while (i < paras.length && !paras[i].trimEnd().endsWith(')')) i++; continue }
+    out.push(p)
+  }
+  return out.join('\n\n')
 }
+const isHandOver = (it) => personPart(unwrap(it.text)) != null
+const startedMs = computed(() => Date.parse(r.value.startedAt || ''))
+// the run's own first message. For a chat, among the person's messages from when the run started on (a resumed session's history comes
+// first — older; a minute for the clocks), not a steer, newest first, the first that is this run's: a hand-over whose person's words hold
+// the run's words, the words themselves (a resumed session is given only them, with any attachments after them), or a message that holds them
+// with more around it — newest first: a short reply (「네」) is also in older hand-overs and their recaps. Else, or for a step, the one the
+// desktop marked — only one from this run: a desktop up to 0.2.11 marks any message of a resumed session's history that starts with the run's
+// words — and else a step's first message in its session.
 const firstId = computed(() => {
   const users = items.value.filter((it) => it.t === 'user' && !it.cmd)
-  const marked = users.find((it) => it.first)
+  const since = startedMs.value - 60_000
+  const ofRun = (it) => !(Date.parse(it.at) < since)
+  const w = r.value.chat ? flat(r.value.words).slice(0, 60) : ''
+  if (w) {
+    const found = users.filter((it) => !it.steerId && ofRun(it)).reverse().find((it) => {
+      const part = personPart(unwrap(it.text))
+      if (part != null) return flat(part).includes(w)
+      const t = flat(unwrap(it.text))
+      return t.startsWith(w) || (t.length > w.length && t.includes(w))
+    })
+    if (found) return found.id
+  }
+  const marked = users.find((it) => it.first && ofRun(it))
   if (marked) return marked.id
-  if (!r.value.chat) return users[0]?.id || null
-  const w = flat(r.value.words).slice(0, 60)
-  if (!w) return null
-  const since = Date.parse(r.value.startedAt || '') - 60_000
-  const recent = users.filter((it) => !it.steerId && !(Date.parse(it.at) < since)).reverse()
-  return recent.find((it) => {
-    const t = flat(unwrap(it.text))
-    const part = personPart(unwrap(it.text))
-    return part != null ? flat(part).includes(w) : t.startsWith(w) || (t.length > w.length && t.includes(w))
-  })?.id || null
+  return r.value.chat ? null : users[0]?.id || null
 })
-// what was handed over besides the words: a hand-over (the chat's recap, the folder's notes), or attachments after the words — nothing when
-// the message is the words alone (a resumed session)
-const isHandOver = (it) => personPart(unwrap(it.text)) != null
-// A message shown as the person's words with the rest folded: this chat run's first message, and any other message that has the shape of
-// a hand-over (a resumed session's history holds the hand-overs of the chat's earlier runs) — never a step's prompt (「단계 프롬프트」 keeps
-// its fold) nor a command. → {said, first} or null
+// A message shown as the person's words with the rest folded: this chat run's first message, and an earlier run's hand-over in a resumed
+// session's history (older than this run, not a steer — a steer or what was typed in the terminal keeps its 「… 제안 · … 입력」) — never a
+// step's prompt (「단계 프롬프트」 keeps its fold) nor a command. → {said, first} or null
 function handOverOf(it) {
-  if (it.t !== 'user' || it.cmd || (!r.value.chat && it.id === firstId.value)) return null
-  const first = it.id === firstId.value && !!r.value.chat
-  if (first && r.value.words) return { said: r.value.words, first }
-  const part = isHandOver(it) ? personPart(unwrap(it.text)).trim() : null
-  return part ? { said: part, first } : null
+  if (it.t !== 'user' || it.cmd) return null
+  if (it.id === firstId.value) {
+    if (!r.value.chat) return null
+    if (r.value.words) return { said: r.value.words, first: true }
+    const part = personPart(unwrap(it.text))?.trim()
+    return part ? { said: part, first: true } : null
+  }
+  if (it.steerId || !(Date.parse(it.at) < startedMs.value)) return null
+  const part = personPart(unwrap(it.text))?.trim()
+  return part ? { said: part, first: false } : null
 }
 // what was handed over besides the words: a hand-over (the chat's recap, the folder's notes), or attachments after the words — nothing when
 // the message is the words alone (a resumed session)
@@ -296,6 +317,7 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
         <b class="q">{{ agentName }}{{ josa(agentName) }} 시작하기 전에 터미널에서 답을 기다려요</b>
         <small v-if="wait.explain" class="sub explain" data-test="local-run-wait-explain">{{ wait.explain }}</small>
         <small v-if="wait.consent" class="sub consent" data-test="local-run-wait-consent">허락을 묻는 화면이에요 — 내용을 읽고 직접 골라 주세요</small>
+        <small v-if="wait.limited" class="sub" data-test="local-run-wait-limited">설명 한도에 닿아 화면만 보여요</small>
         <pre v-if="wait.lines?.length" ref="screenBox" class="screen" data-test="local-run-wait-screen">{{ wait.lines.join('\n') }}</pre>
         <div v-if="owner" class="keys" data-test="local-run-wait-keys">
           <button v-for="[k, label] in WAIT_KEYS" :key="k" type="button" class="key press" :class="{ rec: wait.key === k }" :disabled="!!pressed" :data-key="k"

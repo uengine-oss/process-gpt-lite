@@ -20,9 +20,11 @@
 //     CLI ends (wait: null). The trigger is the session's shape only; what the screen means is the model's. The key is pressed by the
 //     owner, as any key (input) — the server never types. A screen that asks the person to grant something (trust, tools, permissions,
 //     a key, a payment — the model's 'consent') gets no recommended key: the person reads it and chooses.
-//     Budgets: the screen text the model reads is capped (WAIT_TEXT_LINES × WAIT_TEXT_COLS); readings per session (waitJudgeMax), per
-//     person and per server process an hour (waitUserHour · waitAllHour — in memory, per process, like the sessions themselves); only
-//     the newest session of a run is read. Over a budget: the screen and the keys, no line. A desktop that says no first message is
+//     Budgets: the screen text the model reads is capped (WAIT_TEXT_LINES × WAIT_TEXT_COLS); model calls per session (waitJudgeMax), and
+//     an hour per person, per company (tenant) and for this server process (waitUserHour · waitTenantHour · waitAllHour — in memory, per
+//     process, like the sessions themselves; 0 turns one off); a call is charged only when a model can answer; only the newest session of
+//     a run is read (and is still the newest when its reading comes back). Over a budget: the screen and the keys, no line, and the card
+//     says why (wait.limited).
 //     pending in this session (term-open pending: false — 0.2.12: a run attached again after a restart) is not read at all.
 // One server process holds them in memory (like hub.js presence); a step's last screen and its conversation are kept on its job when the
 // session ends — the screen as it was at the last turn's end (term-keep), not the one the CLI leaves when it is closed. (The startup wait
@@ -55,7 +57,7 @@ const limits = { keepMs: Number(process.env.PRO_LOCAL_TERM_KEEP_MS || 10 * 60_00
   txItems: Number(process.env.PRO_LOCAL_TX_ITEMS || 2000), txBytes: Number(process.env.PRO_LOCAL_TX_BYTES || 1536 * 1024),
   waitQuietMs: Number(process.env.PRO_LOCAL_WAIT_QUIET_MS || 2000), waitJudgeMax: Number(process.env.PRO_LOCAL_WAIT_JUDGE_MAX || 6),
   waitSure: Number(process.env.PRO_LOCAL_WAIT_SURE || 0.7), waitUserHour: Number(process.env.PRO_LOCAL_WAIT_USER_HOUR || 30),
-  waitAllHour: Number(process.env.PRO_LOCAL_WAIT_ALL_HOUR || 300) }
+  waitTenantHour: Number(process.env.PRO_LOCAL_WAIT_TENANT_HOUR || 100), waitAllHour: Number(process.env.PRO_LOCAL_WAIT_ALL_HOUR || 1000) }
 export function setLimits(next = {}) { const was = { ...limits }; Object.assign(limits, next); return was }
 const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -186,13 +188,14 @@ function feed(S, data, live) {
 const HISTORY_MS = 60_000
 const tookMessage = (S, it) => (it.t === 'turn' && it.state === 'start')
   || (it.t === 'user' && !it.cmd && (it.first || !(Date.parse(it.at) < S.openedAt - HISTORY_MS)))
-// what reads the screen (tests put a fake here): → {key, p, explain} | null
-export const waitJudge = { fn: async (a) => (await import('./startWait.js')).judgeScreen(a) }
+// what reads the screen (tests put a fake here): fn → {key, p, explain} | null — given spend(): one more model call charged to the budgets
+// (false: over a budget — a second question is not asked); ready(): a model can answer (no budget is charged otherwise)
+export const waitJudge = { fn: async (a) => (await import('./startWait.js')).judgeScreen(a), ready: async () => (await import('./startWait.js')).ready() }
 const WAIT_KEYS = new Set(['enter', 'up', 'down', 'esc', 'tab', '1', '2', '3', '4', 'y', 'n'])
 // what the model reads of the screen: its last lines, each cut (a screen is small; this bounds what one reading sends)
 const WAIT_TEXT_LINES = 60
 const WAIT_TEXT_COLS = 200
-const shownWait = (w) => (w ? { lines: w.lines, explain: w.explain, key: w.key, consent: !!w.consent, at: w.at } : null)
+const shownWait = (w) => (w ? { lines: w.lines, explain: w.explain, key: w.key, consent: !!w.consent, limited: !!w.limited, at: w.at } : null)
 function setWait(S, w) {
   if (!w && !S.wait) return
   // (the first message was taken meanwhile: nothing more is shown)
@@ -222,25 +225,31 @@ function screenText(S) {
   return lines
 }
 const hashOf = (lines) => crypto.createHash('sha1').update(lines.join('\n')).digest('hex')
-// Readings an hour, per person and for this server process — fixed windows in memory (per process, as the sessions are: several servers
-// would each count their own)
-const budgets = { all: { from: 0, n: 0 }, users: new Map() }
-function spendReading(userId) {
+// Model calls an hour, per person, per company and for this server process — fixed windows in memory (per process, as the sessions are:
+// several servers would each count their own). A limit of 0 is no limit.
+const budgets = { all: { from: 0, n: 0 }, tenants: new Map(), users: new Map() }
+function spendReading(S) {
   const now = Date.now()
   const fresh = (b) => { if (now - b.from >= 3600_000) { b.from = now; b.n = 0 } return b }
+  const of = (map, k) => {
+    if (map.size > 10_000) for (const [x, b] of map) if (now - b.from >= 3600_000) map.delete(x)
+    return fresh(map.get(k) || map.set(k, { from: now, n: 0 }).get(k))
+  }
   const all = fresh(budgets.all)
-  if (budgets.users.size > 10_000) for (const [k, b] of budgets.users) if (now - b.from >= 3600_000) budgets.users.delete(k)
-  const mine = fresh(budgets.users.get(userId) || budgets.users.set(userId, { from: now, n: 0 }).get(userId))
-  if (all.n >= limits.waitAllHour || mine.n >= limits.waitUserHour) return false
+  const tenant = of(budgets.tenants, S.tenant)
+  const mine = of(budgets.users, `${S.tenant}:${S.userId}`)
+  const over = (b, max) => max > 0 && b.n >= max
+  if (over(all, limits.waitAllHour) || over(tenant, limits.waitTenantHour) || over(mine, limits.waitUserHour)) return false
   all.n++
+  tenant.n++
   mine.n++
   return true
 }
 const live = (S) => !S.took && !S.exited && !S.detached && sessions.get(keyOf(S.tenant, S.sid)) === S
+// (and still its run's newest session — an older one of the same run is on its way out)
+const current = (S) => live(S) && find(S.tenant, S.kind, S.ref) === S
 async function readWait(S) {
-  if (!live(S)) return
-  // (a run's newest session only — an older one of the same run is on its way out)
-  if (find(S.tenant, S.kind, S.ref) !== S) return
+  if (!current(S)) return
   // (one reading at a time: a screen that changed meanwhile is read when this one is done)
   if (S.waitBusy) { S.waitAgain = true; return }
   S.waitBusy = true
@@ -256,18 +265,29 @@ async function readScreen(S) {
   const hash = hashOf(lines)
   if (S.wait?.hash === hash) return
   let j = S.waitSeen.get(hash)
-  if (j === undefined && S.waitCalls < limits.waitJudgeMax && spendReading(S.userId)) {
-    S.waitCalls++
-    const text = lines.slice(-WAIT_TEXT_LINES).map((l) => l.slice(0, WAIT_TEXT_COLS)).join('\n')
-    try { j = await waitJudge.fn({ text, agent: S.agent, userId: S.userId, tenant: S.tenant }) } catch (e) { console.warn('[local-agents] startup wait judge', e.message); j = null }
-    S.waitSeen.set(hash, j)
-    if (!live(S)) return
+  let limited = false
+  if (j === undefined) {
+    // (no model to ask: nothing is charged — the screen and the keys)
+    const ready = await Promise.resolve(waitJudge.ready?.() ?? true).catch(() => false)
+    if (!ready) j = null
+    else if ((limits.waitJudgeMax > 0 && S.waitCalls >= limits.waitJudgeMax) || !spendReading(S)) limited = true
+    else {
+      S.waitCalls++
+      const text = lines.slice(-WAIT_TEXT_LINES).map((l) => l.slice(0, WAIT_TEXT_COLS)).join('\n')
+      // (a second question in the same reading — startWait.js's check for a screen that asks to grant something — is charged to the hourly
+      // budgets too; spend() says whether it may be asked)
+      const spend = () => spendReading(S)
+      try { j = await waitJudge.fn({ text, agent: S.agent, userId: S.userId, tenant: S.tenant, spend, sure: limits.waitSure }) } catch (e) { console.warn('[local-agents] startup wait judge', e.message); j = null }
+    }
+    if (!limited) S.waitSeen.set(hash, j)
+    if (!current(S)) return
     // the screen moved on while the model read it: this reading is kept for that screen, and the screen as it is now is read next
     await flushed(S)
     if (hashOf(screenText(S)) !== hash) { S.waitAgain = true; return }
   }
-  // (the first message may have been taken, or the CLI gone, while the screen was flushed or read: checked again right before it is shown)
-  if (!live(S)) return
+  // (the first message may have been taken, the CLI gone or a newer session of the run opened, while the screen was flushed or read: checked
+  // again right before it is shown)
+  if (!current(S)) return
   const p = Number(j?.p) || 0
   const sure = p >= limits.waitSure
   // (the model is sure it waits for no key — still starting, working, or its own message box: nothing to show)
@@ -275,7 +295,7 @@ async function readScreen(S) {
   // (a screen that asks the person to grant something: no key is recommended — they read it and choose)
   const consent = j?.key === 'consent' && sure
   setWait(S, { lines: lines.slice(-40).map((l) => l.slice(0, 400)), explain: j?.explain ? String(j.explain).slice(0, 240) : null,
-    key: !consent && WAIT_KEYS.has(j?.key) && sure ? j.key : null, consent, at: new Date().toISOString(), hash })
+    key: !consent && WAIT_KEYS.has(j?.key) && sure ? j.key : null, consent, limited, at: new Date().toISOString(), hash })
 }
 export const waitOf = (S) => shownWait(S?.wait)
 
@@ -522,6 +542,7 @@ function serve(ws, t, S, stored, streams = new Set(['term'])) {
 // (tests)
 export function reset() {
   budgets.all = { from: 0, n: 0 }
+  budgets.tenants.clear()
   budgets.users.clear()
   for (const S of [...sessions.values()]) { clearTimeout(S.dropTimer); drop(S) }
   sessions.clear(); tickets.clear()

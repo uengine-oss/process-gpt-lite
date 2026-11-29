@@ -45,8 +45,11 @@ function startModel() {
     if (!req.url.includes('/chat/completions') || !/\[지금 화면\]/.test(user)) { res.writeHead(503); return res.end('{}') }
     // (the screen is the prompt's last section — the prompt names 「[지금 화면]」 once more before it, saying it is data)
     const screen = user.split('[지금 화면]').pop() || ''
-    asked.push({ screen })
-    const a = /Security notes/.test(screen) ? { key: 'enter', confidence: 0.55, say: NOTES_SAYS }
+    // (the second question after a recommended key: does the screen ask to grant something? — these screens do not)
+    const consentCheck = /\n- yes: /.test(user)
+    asked.push({ screen, consentCheck })
+    const a = consentCheck ? { key: 'no', confidence: 0.9 }
+      : /Security notes/.test(screen) ? { key: 'enter', confidence: 0.55, say: NOTES_SAYS }
       : /Choose the text style/.test(screen) ? { key: 'enter', confidence: 0.93, say: THEME_SAYS }
         : { key: 'none', confidence: 0.9, say: '켜지는 중이에요' }
     res.writeHead(200, { 'content-type': 'application/json' })
@@ -142,7 +145,9 @@ test('F-LA-02 윤태호(390px): 추천 키(Enter)를 누르면 다음 화면을 
   expect(await noOverflow(phoneT)).toBe(true)
   await w.scrollIntoViewIfNeeded()
   await shot(phoneT, 'la02-owner-wait-theme')
-  const readings = asked.length
+  const readings = asked.filter((x) => !x.consentCheck).length
+  // (the recommended Enter was checked once more: the theme screen asks to grant nothing)
+  expect(asked.some((x) => x.consentCheck && /Choose the text style/.test(x.screen))).toBe(true)
   // Enter, as the terminal's key bar sends it: the theme is kept, the security notes come — read again, unsure (no recommendation)
   await w.locator('[data-test=local-run-wait-key][data-key=enter]').click()
   await expect(w.locator('[data-test=local-run-wait-sent]')).toContainText('Enter를 눌렀어요')
@@ -153,7 +158,7 @@ test('F-LA-02 윤태호(390px): 추천 키(Enter)를 누르면 다음 화면을 
   await expect(w.locator('[data-test=local-run-wait-screen]')).toContainText('Press Enter to continue')
   // (the screen box opens at its bottom — where the terminal asks — not at the theme lines above it)
   await expect.poll(() => w.locator('[data-test=local-run-wait-screen]').evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop), { timeout: 5000 }).toBeLessThan(4)
-  expect(asked.length - readings).toBe(1)
+  expect(asked.filter((x) => !x.consentCheck).length - readings).toBe(1)
   await expect(card(phoneH, job.id).locator('[data-test=local-run-wait-explain]')).toHaveText(NOTES_SAYS)
   await w.scrollIntoViewIfNeeded()
   await shot(phoneT, 'la02-owner-wait-notes')
@@ -249,12 +254,23 @@ test('F-LA-04 채팅 실행의 첫 메시지: 보낸 말 그대로가 말풍선,
 })
 
 test('F-LA-05 첫 메시지 표시가 없는 이전 데스크톱(대화 항목의 first 를 빼고 전달): 그래도 보낸 말이 말풍선, 넘겨준 내용은 접혀 있다', async ({ browser }) => {
-  // (the conversation's items on their way to this page lose their `first` mark — what a desktop before 0.2.12 sends for 2.1.332's record)
+  // (the conversation's items on their way to this page are as a desktop up to 0.2.11 sends them for 2.1.332's record: no `first` on the
+  // wrapped hand-over — and, in a resumed session, `first` on the first older message that starts with the run's words: 「네, 그렇게 해 주세요」
+  // for 「네」)
+  const startsYes = (t) => /^\s*(?:<pasted_content[^>]*>\n?)?네/.test(String(t || ''))
   const old = await page(browser, TH, { route: (ws) => {
     const server = ws.connectToServer()
     ws.onMessage((m) => server.send(m))
     server.onMessage((m) => {
-      try { const x = JSON.parse(String(m)); if (x.type === 'tx' && Array.isArray(x.items)) { for (const it of x.items) delete it.first; return ws.send(JSON.stringify(x)) } } catch { /* as it came */ }
+      try {
+        const x = JSON.parse(String(m))
+        if (x.type === 'tx' && Array.isArray(x.items)) {
+          for (const it of x.items) delete it.first
+          const yes = x.items.find((it) => it.t === 'user' && startsYes(it.text) && !/^\s*(?:<pasted_content[^>]*>\n?)?네\s*$/.test(it.text))
+          if (yes) yes.first = true
+          return ws.send(JSON.stringify(x))
+        }
+      } catch { /* as it came */ }
       ws.send(m)
     })
   } })
@@ -269,16 +285,24 @@ test('F-LA-05 첫 메시지 표시가 없는 이전 데스크톱(대화 항목�
   await expect(c.locator('[data-test=local-run-conv-user]')).toHaveCount(1)
   await first.scrollIntoViewIfNeeded()
   await shot(old, 'la05-old-desktop-folded')
-  // the chat's next run: 「네」 — the same CLI session resumed, so its conversation starts with the older hand-over (which holds 「네」 too)
-  await waitFor(async () => (await chatJobs())[0]?.state === 'done', 30000, 'the first run ended')
+  // the chat's next runs, the same CLI session resumed each time: 「네, 그렇게 해 주세요」, then 「네」 — the last one's conversation starts with the
+  // older hand-over (which holds 「네」 too) and the older 「네, 그렇게 해 주세요」 (which an old desktop marks as 「네」's first)
   const took = () => cliLog().filter((x) => x.received).length
-  const tookBefore = took()
-  const r = await fetch(`http://127.0.0.1:${S.apiPort}/api/threads/${main.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TH.token}` },
-    body: JSON.stringify({ text: '네', agent: 'claude-code' }) })
-  await r.text()
-  const next = await waitFor(async () => (await chatJobs())[1], 15000, 'the next run')
-  expect(next.chat.resumeOf).toBeTruthy()
-  await waitFor(() => took() > tookBefore, 30000, 'its CLI took the hand-over')
+  const say = async (text, n) => {
+    await waitFor(async () => (await chatJobs())[n - 1]?.state === 'done', 30000, `run ${n} ended`)
+    const before = took()
+    const r = await fetch(`http://127.0.0.1:${S.apiPort}/api/threads/${main.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TH.token}` },
+      body: JSON.stringify({ text, agent: 'claude-code' }) })
+    await r.text()
+    const job = await waitFor(async () => (await chatJobs())[n], 15000, `run ${n + 1}`)
+    expect(job.chat.resumeOf).toBeTruthy()
+    await waitFor(() => took() > before, 30000, `run ${n + 1}'s CLI took its message`)
+    return job
+  }
+  const yesJob = await say('네, 그렇게 해 주세요', 1)
+  const next = await say('네', 2)
+  const cy = card(old, yesJob.id)
+  await expect(cy.locator('[data-test=local-run-conv-user][data-first=yes] [data-test=local-run-conv-words]')).toHaveText('네, 그렇게 해 주세요', { timeout: 30000 })
   const c2 = card(old, next.id)
   await expect(tab(c2, 'chat')).toHaveAttribute('aria-selected', 'true', { timeout: 20000 })
   const mine = c2.locator('[data-test=local-run-conv-user][data-first=yes]')
@@ -298,6 +322,12 @@ test('F-LA-05 첫 메시지 표시가 없는 이전 데스크톱(대화 항목�
   await expect(c2.locator('[data-test=local-run-conversation]')).not.toContainText('git 명령')
   await expect(c2.locator('[data-test=local-run-conversation]')).not.toContainText('님의 메시지]')
   await expect(c2.locator('[data-test=local-run-conversation]')).not.toContainText('pasted_content')
+  // (the older 「네, 그렇게 해 주세요」 an old desktop marked as the first: a message of an earlier run — not this run's, not folded, its own credit)
+  const yesOld = c2.locator('[data-test=local-run-conv-user]', { hasText: '네, 그렇게 해 주세요' })
+  await expect(yesOld).toHaveCount(1)
+  await expect(yesOld).not.toHaveAttribute('data-first', 'yes')
+  await expect(yesOld).not.toHaveAttribute('data-handover', 'yes')
+  await expect(yesOld.locator('[data-test=local-run-conv-who]')).toHaveText('윤태호 입력')
   await mine.scrollIntoViewIfNeeded()
   await shot(old, 'la05-old-desktop-resumed')
   expect(old.errors).toEqual([])

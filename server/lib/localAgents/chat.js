@@ -644,6 +644,8 @@ export function stateText(job) {
 }
 // the run as its card shows it (LocalRunCard — chat: true): the step card's parts (state, lines, steers, terminal, conversation, the wait)
 // with the chat's own words, its folder, and 「기본으로 다시 보내기」 when the run cannot answer now
+// what the person typed for a steer of a chat run (its chat message — send()), '' when the run kept none
+const typedOf = (c, steerId) => String((c.messages || []).find((m) => m.steerId && m.steerId === steerId)?.typed || '').slice(0, 4000)
 export function cardOf(job, { worker = false } = {}) {
   const c = job.chat || {}
   const base = ST.cardOf(job, { canSteer: false, canDelegate: false, worker })
@@ -660,6 +662,10 @@ export function cardOf(job, { worker = false } = {}) {
     // card sees the chat it was typed in). Only the typed words: the links of attached files and the context of files pointed at (a mail's
     // body, a document's text) stay in the hand-over the CLI was given. (A run from before `typed` was kept: none — the hand-over is folded whole.)
     words: String(c.typed || '').trim().slice(0, 4000),
+    // the same for what went in while it ran: a steer's text is what the person typed for it (its chat message, by the steer's id) — never
+    // the words the CLI was given with their links and pointed files; the run's own lines that repeat a steer are left out
+    steers: (base.steers || []).map((s) => ({ ...s, text: typedOf(c, s.id) })),
+    lines: (base.lines || []).filter((l) => l.kind !== 'steer'),
     canSuggest: !worker, suggestions: base.suggestions,
     canFallback: !!worker && stuck,
   }

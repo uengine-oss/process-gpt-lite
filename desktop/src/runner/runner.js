@@ -790,10 +790,10 @@ class Runner extends EventEmitter {
     // started themselves: a chat handed to this PC. A process step's run starts by itself when its job comes and its prompt carries mail
     // text: it stays 'edits' (acceptEdits), as before — the same reason the headless command stays narrow)
     const cap = this.caps[agent] || {}
-    const permission = kind === 'chat' ? (this.prefs() || {}).permission : 'edits'
+    const permission = kind === 'chat' ? ((this.prefs() || {}).permission ?? 'auto') : 'edits'
     const S = new CliSession({ agent, cwd, resume, prompt, stateDir, trustRoot: this.dataDir, searchPath: this.searchPath, env: { ...this.sessionEnv, ...env },
       watch, cols: this.size.cols, rows: this.size.rows, log: (m) => this.log(m), version: cap.version || null, annotate, tools,
-      permission, offers: { permissionModes: cap.permissionModes || null, approveForMe: cap.approveForMe === true } })
+      permission, offers: { permissionModes: cap.permissionModes || null, approveForMe: cap.approveForMe === true, approveForMeResume: cap.approveForMeResume === true } })
     const x = { S, kind, ref, out: '', timer: null, typedAt: 0, tx: [], txOut: [], txTimer: null }
     this.sessions.set(S.id, x)
     const flush = () => { x.timer = null; if (x.out) { this.send({ type: 'pty', sid: S.id, data: x.out }); x.out = '' } }

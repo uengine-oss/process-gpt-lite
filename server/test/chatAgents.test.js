@@ -254,6 +254,13 @@ test('실행 카드의 words 는 사람이 친 말만 — 첨부 파일의 링�
   await sendOf(a, t, '하나 더 — 표로', 'claude-code', { files })
   const s = mine.got.find((m) => m.type === 'steer' && /하나 더 — 표로/.test(m.text))
   assert.match(s.text, /token=secret/)
+  // the card: the steer as typed — its links never; the run's own line that repeats the steer is left out
+  await J.onMessage(mine.link, { type: 'progress', jobId: r1.jobId, lines: [{ kind: 'steer', text: s.text }, { kind: 'tool', text: '읽음 · 견적서.pdf' }] })
+  const lc = CH.cardOf(await J.byId(r1.jobId))
+  assert.deepEqual(lc.steers.map((x) => x.text), ['하나 더 — 표로'])
+  assert.ok(!lc.lines.some((l) => l.kind === 'steer'))
+  assert.ok(lc.lines.some((l) => l.kind === 'tool'))
+  assert.doesNotMatch(JSON.stringify(lc), /token=secret|첨부한 파일|files\.example\.test/)
   await J.onMessage(mine.link, { type: 'steer-failed', jobId: r1.jobId, steerId: s.steerId, reason: 'finishing' })
   await J.onMessage(mine.link, { type: 'done', jobId: r1.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'sess-w' })
   const carried = await waitUntil(async () => (await q(`select * from pro_local_jobs where thread_id=$1 and kind='chat' and state in ('queued','offered') order by created_at desc limit 1`, [t.id]))[0])

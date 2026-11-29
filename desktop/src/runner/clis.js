@@ -159,7 +159,12 @@ async function offersOf(id, p, { env, version = null, runFn = run } = {}) {
   const text = `${h.stdout}\n${h.stderr}`
   // (a help that did not come whole — a timeout, a crash — teaches nothing: today's flags, and it is asked again next time)
   if (h.code !== 0) return {}
-  const v = id === 'codex' ? { approveForMe: offersOption(text, '--approve-for-me') } : { permissionModes: permissionModesOf(text) }
+  let v = { permissionModes: permissionModesOf(text) }
+  if (id === 'codex') {
+    // (`codex resume` takes its own options: read from its own help — the flag goes on a resumed session only when that help names it)
+    const r = await runFn(p, ['resume', '--help'], { env, timeout: 5000 }).catch(() => ({ code: 1, stdout: '', stderr: '' }))
+    v = { approveForMe: offersOption(text, '--approve-for-me'), approveForMeResume: r.code === 0 && offersOption(`${r.stdout}\n${r.stderr}`, '--approve-for-me') }
+  }
   helpCache.set(key, v)
   return v
 }
@@ -172,12 +177,13 @@ async function offersOf(id, p, { env, version = null, runFn = run } = {}) {
 //   ask   — Claude Code asks for everything: `manual` (newer), `default` (older); when its help could not be read or named neither,
 //           `acceptEdits` (a flag always goes: without one the person's own defaultMode — possibly bypassPermissions — would decide); Codex:
 //           nothing more
-// offers: what clis.detect learned from that CLI's --help ({permissionModes} · {approveForMe}); unknown → as 'edits'
+// offers: what clis.detect learned from that CLI's --help ({permissionModes} · {approveForMe} · {approveForMeResume} — `codex resume --help`);
+// unknown → as 'edits'. resume: a Codex session resumed (`codex resume <id>`): its flag only when that command's own help names it
 const PERMISSIONS = ['auto', 'edits', 'ask']
 const permissionOf = (v) => (PERMISSIONS.includes(v) ? v : 'auto')
-function permissionArgs(agent, pref, offers = {}) {
+function permissionArgs(agent, pref, offers = {}, { resume = false } = {}) {
   const want = permissionOf(pref)
-  if (agent === 'codex') return want === 'auto' && offers?.approveForMe === true ? ['--approve-for-me'] : []
+  if (agent === 'codex') return want === 'auto' && (resume ? offers?.approveForMeResume === true : offers?.approveForMe === true) ? ['--approve-for-me'] : []
   const modes = Array.isArray(offers?.permissionModes) ? offers.permissionModes : []
   if (want === 'auto' && modes.includes('auto')) return ['--permission-mode', 'auto']
   if (want === 'ask' && modes.includes('manual')) return ['--permission-mode', 'manual']

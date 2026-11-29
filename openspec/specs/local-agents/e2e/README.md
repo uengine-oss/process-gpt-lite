@@ -203,7 +203,7 @@ cd e2e && npx playwright test --project=feature tests/feature/local-agents-colla
 
 | 시험 | 결과 |
 |---|---|
-| `server/test/localStartWait.test.js` | 12/12(검토 반영 뒤 — 허락을 묻는 화면 · 읽는 도중의 첫 메시지 · 60줄 × 200자 · 사람별 · 프로세스별 예산 · 가장 새 세션 · `pending`)(화면 모델이 없는 경우와 `@xterm/headless`를 NODE_PATH로 지정한 경우 모두) |
+| `server/test/localStartWait.test.js` | 15/15(검토 2차 — 경계 줄 · 허락을 묻는가 두 번째 물음 · 회사 한도 · 0 은 없음 · 모델 없으면 세지 않음 · 판정 뒤 가장 새 세션도)(검토 반영 뒤 — 허락을 묻는 화면 · 읽는 도중의 첫 메시지 · 60줄 × 200자 · 사람별 · 프로세스별 예산 · 가장 새 세션 · `pending`)(화면 모델이 없는 경우와 `@xterm/headless`를 NODE_PATH로 지정한 경우 모두) |
 | `e2e/tests/feature/local-agents-startwait.spec.js` | 5/5(F-LA-05는 같은 세션을 이어 연 「네」까지) |
 | `server/test/chatAgents.test.js` | 12/12(카드의 `words`에는 입력한 글만 포함) |
 | `desktop/test/permissionMode.test.js` | 13/13(단계는 acceptEdits · 「매번 묻기」의 대체 방식 · `pending` · 이어 연 세션의 첫 항목 · 시작 부분의 감싼 표시만 제거) |

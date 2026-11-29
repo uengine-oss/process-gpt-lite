@@ -201,10 +201,11 @@ class CliSession extends EventEmitter {
   // tools: the Process GPT tools of a chat run (runner/tools.js — {program: {command, args, env}}): an MCP server of the app's own the CLI
   // starts with the person's own ones (Claude Code: --mcp-config, its tools allowed without asking — each only proposes, the person's yes is
   // the card in the chat; Codex: -c mcp_servers.…)
-  // permission: the person's desktop setting — 'auto' (the CLI's auto mode, when the installed CLI has it) · 'edits' · 'ask'
+  // permission: the person's desktop setting — 'auto' (the CLI's auto mode, when the installed CLI has it) · 'edits' (the default: a session
+  // nobody said anything about asks as every session did before 0.2.12) · 'ask'
   // (clis.permissionArgs) · offers: what the installed CLI offers, from its own --help (clis.detect: permissionModes · approveForMe)
   constructor({ id = crypto.randomUUID(), agent, cwd, resume = null, prompt = '', stateDir, trustRoot = null, searchPath = C.augmentedPath(), env = {},
-    watch = [], cols = 100, rows = 30, log = () => {}, pty = null, version = null, annotate = null, tools = null, permission = 'auto', offers = null } = {}) {
+    watch = [], cols = 100, rows = 30, log = () => {}, pty = null, version = null, annotate = null, tools = null, permission = 'edits', offers = null } = {}) {
     super()
     Object.assign(this, { id, agent, cwd, resume, firstPrompt: prompt, stateDir, trustRoot, searchPath, extraEnv: env, watchPaths: watch, cols, rows, logFn: log, version, tools,
       permission, offers: offers || {} })
@@ -295,7 +296,7 @@ class CliSession extends EventEmitter {
     const trust = `projects.${JSON.stringify(this.realCwd)}.trust_level="trusted"`
     // (auto: its approvals go through Codex's own automatic review — --approve-for-me, when this Codex has it — clis.permissionArgs)
     const args = [...(this.resume ? ['resume', this.resume] : []), '-c', trust, '-c', 'check_for_update_on_startup=false', ...codexMcp(this.tools),
-      ...C.permissionArgs('codex', this.permission, this.offers), '-C', this.realCwd]
+      ...C.permissionArgs('codex', this.permission, this.offers, { resume: !!this.resume }), '-C', this.realCwd]
     // the first message: a short pointer to the prompt file (the prompt itself stays out of the process list); Codex submits it itself
     // once its composer is up — whatever dialog the person's setup shows first
     if (this.firstPrompt) {

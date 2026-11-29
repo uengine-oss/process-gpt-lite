@@ -27,6 +27,15 @@ const arg = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : nu
 if (args[0] === '--version') { console.log(kind === 'codex' ? 'codex-cli 9.9.9-fake' : '9.9.9 (Claude Code fake)'); process.exit(0) }
 // `--help`: the part of the real help the desktop reads (src/runner/clis.js offersOf — Claude Code 2.1.332's --permission-mode choices,
 // Codex 0.162.1's --approve-for-me); FAKE_CLI_HELP=old: a CLI from before them (no "auto" — "default" where a newer one says "manual")
+// (`codex resume --help`: its own options — FAKE_CLI_HELP=old or no-resume: without --approve-for-me)
+if (kind === 'codex' && args[0] === 'resume' && args[1] === '--help') {
+  log({ help: 'resume' })
+  const has = !['old', 'no-resume'].includes(process.env.FAKE_CLI_HELP)
+  console.log(['Resume a previous interactive session', '', 'Usage: codex resume [OPTIONS] [SESSION_ID] [PROMPT]', '', 'Options:',
+    ...(has ? ['      --approve-for-me', '          Route approval requests through automatic review using the workspace-write sandbox', ''] : []),
+    '  -C, --cd <DIR>', '          Tell the agent to use the specified directory as its working root'].join('\n'))
+  process.exit(0)
+}
 if (args[0] === '--help') {
   log({ help: true })
   const old = process.env.FAKE_CLI_HELP === 'old'

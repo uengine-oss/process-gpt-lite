@@ -4,4 +4,4 @@
 // as the sh scripts on macOS do.
 const kind = process.env.FAKE_CLI_KIND || 'claude'
 const headless = kind === 'codex' ? ['exec', '--version', '--help', 'login'] : ['-p', '--version', '--help', 'auth']
-require(headless.includes(process.argv[2]) ? './fake-cli.js' : './fake-tui.js')
+require(headless.includes(process.argv[2]) || process.argv[3] === '--help' ? './fake-cli.js' : './fake-tui.js')
