@@ -7,6 +7,8 @@
 //   LN-I-05 건 작업 폴더의 템플릿 참조(mailWork.attachTemplates): 주인이 읽을 수 있는 폴더만 읽기 전용 자리 「템플릿/…」로, 못 읽는 폴더는 건너뜀(까닭)
 //   LN-I-06 완료 기준(run.js finishStep): 에이전트 단계의 결과가 기준 하나를 못 채우면 끝내지 않고 그 레인의 담당자에게 초안으로(가짜 모델이
 //           항목마다 판단) · 다 채우면 끝 · 모델이 판단하지 못하면 채우지 못한 것으로
+//   LN-I-07 스냅샷 계약(run.js contractOf, 시연 모양): 고정한 「대표 승인」 앞의 재무 검토 갈래가 남고, 갈림길 흐름의 properties 는 객체,
+//           레인(영업 = AI 초안 먼저 · Claude Code → Codex → 업무 에이전트)이 활동에 실리고 영업 단계는 영업 레인에 남는다
 // Run: ~/.claude/tools/lite/reclock.sh run pf-a -- node --test --test-concurrency=1 --test-timeout=180000 test/ontology-lanes.e2e.mjs
 //      (회사 「pro-ln-…」 하나를 새로 만들어 쓰고 끝나면 지운다)
 import test, { after, before } from 'node:test'
@@ -290,4 +292,29 @@ test('LN-I-06 완료 기준: 못 채우면 레인의 담당자에게 초안으�
   assert.equal(judge.seen, seen, '기준이 없으면 모델을 부르지 않는다')
   assert.equal(R.checkDone([], {}) instanceof Promise, true)
   assert.equal(await R.checkDone([], {}), null)
+})
+
+test('LN-I-07 스냅샷 계약: 고정 앞 갈래 · 흐름 properties 객체 · 레인이 실린 활동', async () => {
+  const R = await import('../lib/ontology/run.js')
+  const { END } = await import('../lib/ontology/stats.js')
+  const info = { attr: 'amount', threshold: 10_000_000 }
+  const t = (key, role, x = {}) => [key, { key, role, status: 'active', ...x }]
+  const e = (from, to, p, x = {}) => ({ from, to, p, status: 'active', ...x })
+  const view = { proc: { key: PROC, name: '견적 요청 처리', theta: 0.05, entries: ['견적서 작성'], status: 'suggested' },
+    tasks: new Map([t('견적서 작성', '영업'), t('재무 검토', '재무'), t('대표 승인', '대표', { pinned: true }), t('고객 회신', '영업')]),
+    edges: [e('견적서 작성', '재무 검토', 0.3, { cond: '금액(amount)이 10,000,000원 이상', cond_cases: info }), e('견적서 작성', '대표 승인', 0.7, { cond: '금액(amount)이 10,000,000원 미만', cond_cases: info }),
+      e('재무 검토', '대표 승인', 1), e('대표 승인', '고객 회신', 1), e('고객 회신', END, 1)] }
+  const lanes = { roles: { 영업: { mode: 'draft', agents: ['local:claude-code', 'local:codex', 'onto'], waitMinutes: null, folders: [], from: 'process' } }, processFolders: [] }
+  const { contract, nodes } = await R.contractOf(view, '견적서 작성', 0.05, { key: `test|${TENANT}`, lanes })
+  assert.deepEqual(nodes, ['견적서 작성', '재무 검토', '대표 승인', '고객 회신'])
+  const els = contract.processDefinition.elements
+  const seqs = els.filter((x) => x.elementType === 'Sequence' && x.properties)
+  assert.ok(seqs.length >= 2, '갈림길 흐름마다 properties')
+  for (const sq of seqs) assert.equal(typeof sq.properties, 'object', `${sq.id}: 객체`)
+  assert.deepEqual(seqs.map((x) => x.properties).find((p) => p.default), { priority: 0, default: true })
+  const act = Object.fromEntries(els.filter((x) => x.elementType === 'Activity').map((x) => [x.name, x]))
+  assert.deepEqual([act['견적서 작성'].role, act['견적서 작성'].agentMode, act['견적서 작성'].localAgent.agent, act['견적서 작성'].localAgent.agents],
+    ['영업', 'draft', 'claude-code', ['local:claude-code', 'local:codex', 'onto']])
+  assert.deepEqual(act['견적서 작성'].lane, { role: '영업', mode: 'draft', agents: ['local:claude-code', 'local:codex', 'onto'], from: 'process' })
+  assert.deepEqual([act['재무 검토'].agentMode, act['재무 검토'].lane.from, act['대표 승인'].role], ['none', null, '대표'])
 })

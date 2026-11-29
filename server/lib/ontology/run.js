@@ -95,11 +95,13 @@ export function unfold({ proc, tasks, edges }, entry, theta) {
   // a way a person decided (a correction made it, refine.js) is in whatever θ, like a pinned one
   let ok = edges.filter((e) => e.status !== 'retired' && !retiredTask(e.from) && !(e.to !== END && retiredTask(e.to)) && (e.p >= theta || e.pinned || e.decided || e.required || (e.to !== END && pinnedTask(e.to))))
   // 고정 · 꼭: a split that can reach a pinned task, or whose way out is 꼭 (edge settings — edgecond.js edgeRequiredView), goes through it —
-  // the ways around it are dropped
+  // the ways around it are dropped. A way that still reaches the pinned task (an earlier step only some cases take on the way to it —
+  // 견적서 작성 → (1천만 원 이상) 재무 검토 → 대표 승인[고정]) does not go around it and stays (rec-1815: pinning 대표 승인 dropped 재무 검토)
   for (const x of new Set(ok.map((e) => e.from))) {
     const outs = ok.filter((e) => e.from === x)
-    const pin = outs.find((e) => e.to !== END && e.required === true) || outs.find((e) => e.to !== END && e.required) || outs.find((e) => e.to !== END && pinnedTask(e.to))
-    if (pin && outs.length > 1) ok = ok.filter((e) => e.from !== x || e === pin || (e.to !== END && isUpstream(ok, e.to, x)))
+    const req = outs.find((e) => e.to !== END && e.required === true) || outs.find((e) => e.to !== END && e.required)
+    const pin = req || outs.find((e) => e.to !== END && pinnedTask(e.to))
+    if (pin && outs.length > 1) ok = ok.filter((e) => e.from !== x || e === pin || (e.to !== END && isUpstream(ok, e.to, x)) || (!req && e.to !== END && isUpstream(ok, e.to, pin.to)))
   }
   if (proc.band === 'open') ok = ok.filter((e) => e.from === entry && e.to === END)
   const nodes = [], seen = new Set([entry]), queue = [entry]
@@ -215,7 +217,8 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
     outs.forEach((f, i) => seq(g, node(f.to), {
       condition: conds.length ? condOf(f) : '',
       name: condOf(f) || (f === best ? `가장 흔함 ${Math.round(f.p * 100)}%` : `${Math.round(f.p * 100)}%`),
-      properties: JSON.stringify({ priority: f === best ? 0 : i + 1, ...(f === best ? { default: true } : {}) }),
+      // (an object, as casebpmn.js createBpmnXml and process-gpt's save_contract both take it — the save writes it as JSON text itself)
+      properties: { priority: f === best ? 0 : i + 1, ...(f === best ? { default: true } : {}) },
     }))
   }
   const els = elements
