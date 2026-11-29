@@ -2342,7 +2342,8 @@ const EFFECT_TAIL = {
 // approval (purchaseGate).
 // kind: press · submit · type · go; url: the page it is on (go: the address to open — control is that address)
 // deps (tests): ask — the judge; approve — the card (act 'approve'); policy — the company's classes (lib/browserApprovals.js)
-export async function effectGate(s, task, { kind, control, typed = '', host, url = '' }, { ask, approve, policy } = {}) {
+// paid: the person approved this very press on the purchase card (a payment-class reading needs no second card)
+export async function effectGate(s, task, { kind, control, typed = '', host, url = '', paid = false }, { ask, approve, policy } = {}) {
   if (!task.byAgent) return null
   const snap = task.lastSnap || {}
   // (the company's classes first — kept 30 s, lib/browserApprovals.js: a judgment that let an action go on is kept under the classes it
@@ -2369,7 +2370,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     task.notes.push(L(`${host}: 회사 정책이 에이전트 작업에서 「${what}」 같은 동작을 막아 두어 하지 않음`, `${host}: "${what}" not done — the company's policy does not let an agent's task do this`))
     return `not done: the company's policy does not let a task the agent started do '${what}'. Do not do it or try another way; tell the person, and finish with what you have.`
   }
-  const tail = EFFECT_TAIL[effectClass(read, modes, { ownAsks: typingOffSite(kind, onSite) }) || 'unclear']()
+  const cls = effectClass(read, modes, { ownAsks: typingOffSite(kind, onSite) })
+  // (approved on the purchase card a moment ago, and what it reads as is paying: that approval stands for this press)
+  if (paid && cls === 'payment') return null
+  const tail = EFFECT_TAIL[cls || 'unclear']()
   const summary = (kind === 'go' ? L(`「${shown(control)}」 주소를 열까요?`, `Open the address "${shown(control)}"?`)
     : kind === 'submit' ? L(`${host}에서 「${what}」에 입력한 내용을 보낼까요?`, `Submit what was typed into "${what}" on ${host}?`)
       : kind === 'type' ? L(`${host}의 「${what}」에 입력할까요?`, `Type into "${what}" on ${host}?`)
@@ -2433,12 +2437,16 @@ async function doAct(s, task, name, a) {
       const target = task.target
       const what = target.what || ''
       const gate = purchaseGate(task, what)
+      // (the person approved this very press as a payment on the purchase card: the effect gate does not ask again for the payment class —
+      // one card per payment; any other class it reads still asks)
+      let paid = false
       if (gate !== 'ok') {
         if (gate === 'refuse') return `${REFUSED_PURCHASE} '${what}' starts a purchase or order, and the goal does not ask to buy anything. Do not press it; do what the goal asks and finish.`
         if (!task.approved) {
           const ok = await act(s, task, 'approve', { summary: L(`'${what}'을(를) 눌러 결제·주문을 진행할까요?`, `Press '${what}' to go ahead with the payment or order?`) })
           task.target = target
           if (!/approved: do it now/.test(String(ok))) return `not pressed: ${ok}`
+          paid = true
         }
       }
       // (a link — or a form's address — to a host the person did not name: the host card before the press, so that page does not load first)
@@ -2446,7 +2454,7 @@ async function doAct(s, task, name, a) {
         const left = await leaveGate(s, task, target.to)
         if (left) return left
       }
-      const held = await effectGate(s, task, { kind: 'press', control: what || target.name || '', host, url: d.url() })
+      const held = await effectGate(s, task, { kind: 'press', control: what || target.name || '', host, url: d.url(), paid })
       if (held) return held
       await point(s, task, a.i, 'click')
       const pressed = await d.click(a.i, { signal: task.signal })
