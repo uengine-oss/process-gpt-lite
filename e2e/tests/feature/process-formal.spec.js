@@ -1,0 +1,544 @@
+// 정식 프로세스 — 지도 · BPMN 두 보기, 레인(역할)마다 에이전트 우선순위 · 템플릿 폴더, 단계의 체크리스트 · 완료 기준, 시뮬레이션, 채택 전 점검,
+// 새 프로세스 패널(문서 첨부), Classic 정의 옮기기(녹화 rec-1815 2026-11-29: 「클래식에서 라이트로 넘어올 때는 기존의 프로세스들을 마이그레이션 할
+// 수 있는 기능이 있어야 합니다」 · 「BPMN으로 보기가 아예 있는 게 낫겠지. 위에 상단에.」 · 「클로드 코드를 쓸 건지 코덱스가 될 건지, 우리가 설정을
+// 여기서 곧바로 할 수 있어야 해」 · 「Definition of done이 있어야 하는데」 · 「시뮬레이션 해볼 수 있는 기능」).
+// 스펙 openspec/specs/process-map-formal (e2e/README.md 의 표) · 단위 server/test/ontology-{lanes,classic,simulate,procbpmn,formalview}.test.js.
+//   F-PO-24 BPMN 탭 · 레인 배지 · 읽히는 단계 이름 · 보기만 해서는 정의가 늘지 않음
+//   F-PO-25 레인 시트(AI 초안 먼저 · Claude Code → Codex → 업무 에이전트 · 템플릿 폴더 · 프로세스 전체 폴더) 저장 → 지도 보기의 단계 패널에도
+//   F-PO-26 단계 패널 순서(일하는 방법 → 고정 → 양식 → 체크리스트 → 완료 기준 → 접힌 흐름 정보 → 접힌 원문) · 완료 기준 저장 · 접힘 기억
+//   F-PO-27 시뮬레이션: 금액에 따라 길이 갈림 · 담당자 컴퓨터가 꺼지면 다음 순위 · 아무것도 쓰지 않음
+//   F-PO-28 채택 전 점검(경고 · 확인) → 자동으로 → 결정 원장에 까닭 · 경고 수
+//   F-PO-29 새 프로세스 패널(왼쪽 넓은 패널) — 문서를 붙이면 그 절차가 재료로, 미리 보기 → 적용
+//   F-PO-30 Classic 정의 옮기기: 미리 보기(잃는 것) → 적용, 두 번 옮겨도 프로세스 하나
+//   F-PO-31 휴대폰 390: BPMN 탭은 레인 목록, 레인 시트 · 단계 패널은 화면 전체, 가로 넘침 없음
+// 자기 스택을 띄운다(lib/localStack.js — 실제 BFF(테넌트 pf-formal-e2e, PRO_BACKGROUND=0) + 로컬 Supabase + Vite, BFF :9141 · 웹 :5541). 로컬에는
+// Ontological 이 없어 회사 그래프만 BFF 안의 대역(server/test/fixtures/graphBoot.mjs, 제어 문 :9146)이고, 모델은 대역(:9147 — 문서 읽기에
+// 정해 둔 절차를 돌려준다)이다. 회사 · 사람은 지어낸 것(한빛정밀(주): 김도현 관리자 · 정하윤 영업 · 오세린 재무 · 문태경 대표).
+//   cd e2e && ~/.claude/tools/lite/reclock.sh run pf-d -- npx playwright test --project=feature tests/feature/process-formal.spec.js
+// 찍은 화면: openspec/specs/process-map-formal/e2e/results/
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { startStack, waitFor, REPO } from '../../lib/localStack.js'
+import { QUOTE_DEF } from '../../../server/test/fixtures/classicQuote.mjs'
+
+test.use({ channel: 'chromium' })
+test.describe.configure({ mode: 'serial' })
+
+const TENANT = 'pf-formal-e2e'
+const SHOTS = path.join(REPO, 'openspec/specs/process-map-formal/e2e/results')
+const WIDE = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' }
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, locale: 'ko-KR' }
+const NOWHERE = 'http://127.0.0.1:9'
+const MODEL_PORT = 9147
+const DEF = 'hanbit_quote'
+const DEF2 = 'hanbit_delivery'
+// a second Classic definition (납품 검수) — F-PO-30 moves it through the screen
+const DELIVERY_DEF = () => ({
+  processDefinitionId: DEF2, processDefinitionName: '납품 검수', description: '납품된 부품을 검수하고 대금을 지급해요',
+  roles: [{ name: '품질', endpoint: '', resolutionRule: '' }, { name: '재무', endpoint: '', resolutionRule: '' }],
+  events: [{ id: 'start', name: '납품 도착', type: 'startEvent' }, { id: 'end', name: '끝', type: 'endEvent' }],
+  gateways: [],
+  activities: [
+    { id: 'inspect', name: '입고 검사', role: '품질', type: 'userTask', agentMode: 'none', description: '수량 · 외관을 확인해요.', tool: 'formHandler:hanbit_delivery_inspect_form' },
+    { id: 'report', name: '검사 성적서 작성', role: '품질', type: 'userTask', agentMode: 'draft', description: '측정값으로 성적서를 채워요.' },
+    { id: 'pay', name: '대금 지급', role: '재무', type: 'userTask', agentMode: 'none' },
+  ],
+  sequences: [
+    { id: 's1', source: 'start', target: 'inspect' }, { id: 's2', source: 'inspect', target: 'report' },
+    { id: 's3', source: 'report', target: 'pay' }, { id: 's4', source: 'pay', target: 'end' },
+  ],
+})
+// what the model stand-in reads out of 「출장비 정산 규정」 (PDF2BPMN's entities — the document reader's own format)
+const DOC_NAME = '출장비 정산 규정.txt'
+const DOC_TEXT = '출장비 정산 규정\n1. 출장자는 출장을 마치면 3일 안에 출장비 정산서를 작성한다.\n2. 팀장은 정산서와 영수증을 확인한다.\n3. 재무는 확인된 정산서로 출장비를 지급한다.\n'
+const TRAVEL = {
+  processes: [{ name: '출장비 정산', description: '출장을 마친 뒤 경비를 정산해요' }],
+  tasks: [{ name: '출장비 정산서 작성', order: 1, description: '출장 3일 안에 작성' }, { name: '정산서 확인', order: 2, description: '영수증과 함께 확인' }, { name: '출장비 지급', order: 3 }],
+  roles: [{ name: '출장자' }, { name: '팀장' }, { name: '재무' }],
+  gateways: [], events: [], decisions: [], rules: [], skills: [],
+  task_role_mappings: [{ task_name: '출장비 정산서 작성', role_name: '출장자' }, { task_name: '정산서 확인', role_name: '팀장' }, { task_name: '출장비 지급', role_name: '재무' }],
+  task_process_mappings: ['출장비 정산서 작성', '정산서 확인', '출장비 지급'].map((t) => ({ task_name: t, process_name: '출장비 정산' })),
+  role_skill_mappings: [],
+  sequence_flows: [{ from_task: '출장비 정산서 작성', to_task: '정산서 확인' }, { from_task: '정산서 확인', to_task: '출장비 지급' }],
+}
+
+// ---------- the model stand-in (OpenAI chat completions): the document reader's prompt gets TRAVEL, naming gets nothing ----------
+let model = null
+const asked = []
+function startModel() {
+  return new Promise((ok) => {
+    model = http.createServer((req, res) => {
+      let s = ''
+      req.on('data', (d) => { s += d })
+      req.on('end', () => {
+        let b = {}
+        try { b = JSON.parse(s || '{}') } catch { /* not JSON */ }
+        const text = JSON.stringify(b.messages || [])
+        const kind = /task_role_mappings|sequence_flows/.test(text) ? 'extract' : /known_tasks/.test(text) ? 'names' : 'other'
+        asked.push(kind)
+        const content = kind === 'extract' ? JSON.stringify(TRAVEL) : kind === 'names' ? JSON.stringify({ items: [] }) : '{}'
+        if (b.stream) {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+          res.write(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: null }] })}\n\n`)
+          res.write(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`)
+          return res.end()
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ id: 'x', object: 'chat.completion', created: 0, model: b.model || 'stand-in',
+          choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }))
+      })
+    }).listen(MODEL_PORT, '127.0.0.1', ok)
+  })
+}
+
+let S, KIM, HA, OH, MUN, KEY, FOLDERS
+const ppl = () => [KIM, HA, OH, MUN].filter(Boolean)
+// everything of the test company, in any table that has a tenant_id (several passes: foreign keys)
+async function cleanTenant(q) {
+  const tables = (await q(`select c.table_name as t from information_schema.columns c join information_schema.tables t on t.table_name=c.table_name and t.table_schema=c.table_schema
+                           where c.column_name='tenant_id' and c.table_schema='public' and t.table_type='BASE TABLE'`)).map((r) => r.t).filter((t) => t !== 'tenants')
+  for (let pass = 0; pass < 3; pass++) for (const t of tables) await q(`delete from "${t}" where tenant_id=$1`, [TENANT]).catch(() => {})
+  await q('delete from tenants where id=$1', [TENANT]).catch(() => {})
+}
+const count = async (sql) => Number((await S.q(sql, [TENANT]))[0].n)
+const calm = (page) => page.evaluate(() => Promise.race([
+  Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity).map((a) => a.finished.catch(() => {}))),
+  new Promise((ok) => setTimeout(ok, 2500)),
+]))
+async function shot(page, name) {
+  await calm(page)
+  fs.mkdirSync(SHOTS, { recursive: true })
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
+}
+async function open(browser, who, opts = WIDE, url = `/process-map?proc=${encodeURIComponent(KEY)}`) {
+  const ctx = await browser.newContext({ ...opts, baseURL: S.web })
+  await ctx.addInitScript((s) => { if (window.top === window) localStorage.setItem('pgpt-pro-session', s) }, JSON.stringify(who.session))
+  const page = await ctx.newPage()
+  page.errors = []
+  page.on('pageerror', (e) => page.errors.push(String(e?.message || e)))
+  await page.goto(url)
+  await expect(page.getByTestId('onto-view-tabs')).toBeVisible({ timeout: 30_000 })
+  return page
+}
+async function bpmnTab(page) {
+  await page.getByTestId('onto-view-bpmn').click()
+  await expect(page.getByTestId('onto-bpmn-tab')).toBeVisible()
+  await expect(page.locator('.bpmn[data-ready="1"]')).toBeVisible({ timeout: 20_000 })
+}
+const laneEl = (page, role) => page.locator(`[data-testid=bpmn-lane][data-role="${role}"]`)
+async function laneBadge(page, role) {
+  const id = await laneEl(page, role).getAttribute('data-element-id')
+  return page.locator(`[data-testid=bpmn-badge][data-element="${id}"]:visible`).first()
+}
+async function jobDone(token, id) {
+  return waitFor(async () => { const j = await S.api(token, `/ontology/jobs/${id}`); return j.status !== 'running' ? j : null }, 60_000, `job ${id}`)
+}
+
+test.beforeAll(async () => {
+  test.setTimeout(300_000)
+  fs.mkdirSync(SHOTS, { recursive: true })
+  await startModel()
+  S = await startStack({ tenant: TENANT, apiFrom: 9141, webFrom: 5541, graph: true, graphPort: 9146, env: {
+    PRO_LLM_BASE_URL: `http://127.0.0.1:${MODEL_PORT}/v1`, PRO_LLM_API_KEY: 'stand-in', PRO_LLM_KEYS: 'off', PRO_LLM_MODEL: 'stand-in', PRO_LLM_FAST_MODEL: 'stand-in',
+    PRO_DEEPAGENTS_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_JUDGE_URL: NOWHERE, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '', PRO_MEMENTO_URL: NOWHERE,
+  } })
+  console.log(`[process-formal] BFF ${S.apiPort} · web ${S.webPort}`)
+  await cleanTenant(S.q)
+  await S.q('insert into tenants (id) values ($1) on conflict (id) do nothing', [TENANT])
+  KIM = await S.person('pro-rt-pf-formal-kim@uengine.org', '김도현')
+  HA = await S.person('pro-rt-pf-formal-ha@uengine.org', '정하윤')
+  OH = await S.person('pro-rt-pf-formal-oh@uengine.org', '오세린')
+  MUN = await S.person('pro-rt-pf-formal-mun@uengine.org', '문태경')
+  for (const p of ppl()) { await S.join(p); await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }).catch(() => {}) }
+  await S.q('update users set is_admin=true where id=$1', [KIM.id])
+  for (const [role, who] of [['영업', HA], ['재무', OH], ['대표', MUN]]) {
+    await S.q(`insert into pro_role_assignments (tenant_id, proc_def_id, role, user_id) values ($1,'*',$2,$3)`, [TENANT, role, who.id])
+  }
+  // 정하윤's computer: Claude Code and Codex installed (as the desktop app reports them)
+  await S.q(`insert into pro_local_devices (tenant_id, user_id, name, token_hash, caps, prefs) values ($1,$2,'정하윤 맥북',$3,$4,$5)`,
+    [TENANT, HA.id, `pf-formal-${Date.now()}`, { clis: { 'claude-code': { installed: true, loggedIn: true }, codex: { installed: true, loggedIn: true } } }, { enabled: true }])
+  await S.q(`insert into proc_def (id, name, definition, tenant_id, type, isdeleted, saved_at) values ($1,$2,$3,$4,'bpmn',false, now() - interval '30 days')`, [DEF, '견적 요청 처리', QUOTE_DEF(), TENANT])
+  await S.q(`insert into proc_def (id, name, definition, tenant_id, type, isdeleted, saved_at) values ($1,$2,$3,$4,'bpmn',false, now() - interval '20 days')`, [DEF2, '납품 검수', DELIVERY_DEF(), TENANT])
+  // template folders (managed, marked 「템플릿으로 쓰기」)
+  FOLDERS = {}
+  for (const name of ['견적 템플릿', '회사 규정']) {
+    const f = await S.api(KIM.token, '/folders', { method: 'POST', body: { name, description: name === '견적 템플릿' ? '견적서.xlsx · 단가표' : '출장 · 구매 · 견적 규정' } })
+    await S.api(KIM.token, `/folders/${f.slug}`, { method: 'PATCH', body: { template: true } })
+    FOLDERS[name] = f
+  }
+  // 「견적 요청 처리」 is on the map already (the same move F-PO-30 makes through the screen)
+  const r = await S.api(KIM.token, '/ontology/classic/apply', { method: 'POST', body: { ids: [DEF] } })
+  const j = await jobDone(KIM.token, r.job)
+  expect(j.status, JSON.stringify(j)).toBe('done')
+  KEY = j.detail.results[0].proc
+})
+
+test.afterAll(async () => {
+  if (S) {
+    fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
+    fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
+    await cleanTenant(S.q).catch(() => {})
+    await S.stop()
+  }
+  model?.close()
+})
+
+test('F-PO-24 BPMN 탭 — 같은 지도를 BPMN 으로, 레인 배지 · 읽히는 단계 이름, 보기만 해서는 정의가 늘지 않음', async ({ browser }) => {
+  const defs0 = await count('select count(*) n from proc_def where tenant_id=$1')
+  const page = await open(browser, KIM)
+  // 제목 줄의 보기 탭: 지도 | BPMN — 「보기 › 스냅샷 보기」는 없다
+  await expect(page.getByTestId('onto-view-tabs')).toHaveAttribute('data-view', 'map')
+  await page.getByTestId('onto-group-view').click()
+  await expect(page.getByTestId('onto-group-view-menu')).toBeVisible()
+  await expect(page.getByTestId('onto-group-view-menu')).not.toContainText('스냅샷')
+  await page.getByTestId('onto-group-view').click()
+  await expect(page.getByTestId('onto-group-view-menu')).toBeHidden()
+  await bpmnTab(page)
+  await expect(page).toHaveURL(/view=bpmn/)
+  await expect(page.getByTestId('onto-view-tabs')).toHaveAttribute('data-view', 'bpmn')
+  // 레인마다 머리 배지: 맡을 사람(설정의 팀 · 역할 담당자)
+  for (const [role, name] of [['영업', '정하윤'], ['재무', '오세린'], ['대표', '문태경']]) {
+    await expect(laneEl(page, role)).toHaveCount(1)
+    await expect(await laneBadge(page, role)).toContainText(name)
+  }
+  await expect(page.locator('[data-testid=bpmn-task]')).toHaveCount(6)
+  // 단계 이름이 읽히는 크기(rec-1815 1280 화면에서 5px 남짓이던 것): 화면 위 글자 높이 11px 이상, 긴 흐름은 앞에서부터
+  const h = await page.locator('[data-testid=bpmn-task][data-task="견적서 작성"] text').first().evaluate((el) => el.getBoundingClientRect().height)
+  expect(h).toBeGreaterThanOrEqual(11)
+  await shot(page, '1280-24-bpmn-tab')
+  // 보기만 해서는 proc_def 가 늘지 않는다(스냅샷 보기는 볼 때마다 저장했다)
+  expect(await count('select count(*) n from proc_def where tenant_id=$1')).toBe(defs0)
+  // 지도로 돌아가면 ?view 가 빠진다
+  await page.getByTestId('onto-view-map').click()
+  await expect(page).not.toHaveURL(/view=bpmn/)
+  expect(page.errors).toEqual([])
+  await page.context().close()
+})
+
+test('F-PO-25 레인 시트 — AI 초안 먼저 · Claude Code → Codex → 업무 에이전트 · 템플릿 폴더, 저장하면 BPMN 배지와 지도 보기 단계 패널에 같은 설정', async ({ browser }) => {
+  const page = await open(browser, KIM, WIDE, `/process-map?proc=${encodeURIComponent(KEY)}&view=bpmn`)
+  await expect(page.locator('.bpmn[data-ready="1"]')).toBeVisible({ timeout: 20_000 })
+  await (await laneBadge(page, '영업')).click()
+  const sheet = page.locator('[data-testid=onto-lane-sheet][data-role="영업"]')
+  await expect(sheet).toBeVisible()
+  await sheet.getByTestId('onto-lane-mode-draft').click()
+  for (const a of ['local:claude-code', 'local:codex', 'onto']) {
+    await sheet.getByTestId('onto-lane-agent-add').click()
+    await sheet.locator(`[data-testid=onto-lane-agent-opt][data-agent="${a}"]`).click()
+  }
+  await expect(sheet.getByTestId('onto-lane-agent')).toHaveText([/Claude Code/, /Codex/, /업무 에이전트/])
+  // 로컬 CLI 는 지금 돌릴 수 있는 컴퓨터 수
+  await expect(sheet.locator('[data-testid=onto-lane-agent][data-agent="local:claude-code"]')).toContainText('컴퓨터')
+  await sheet.getByTestId('onto-lane-folder-add').click()
+  await sheet.locator(`[data-testid=onto-lane-folder-opt][data-folder="${FOLDERS['견적 템플릿'].id}"]`).click()
+  await expect(sheet.getByTestId('onto-lane-folders')).toContainText('견적 템플릿')
+  await shot(page, '1280-25-lane-sheet')
+  await sheet.getByTestId('onto-lane-save').click()
+  await expect(sheet.getByTestId('onto-lane-note')).toContainText('새로 시작하는 건부터')
+  // 프로세스 전체 템플릿 폴더
+  await sheet.getByTestId('onto-lane-proc-folder-add').click()
+  await sheet.locator(`[data-testid=onto-lane-folder-opt][data-folder="${FOLDERS['회사 규정'].id}"]`).click()
+  await sheet.getByTestId('onto-lane-proc-folders-save').click()
+  await expect(sheet.getByTestId('onto-lane-note')).toContainText('프로세스 전체 템플릿 폴더')
+  const rows = await S.q(`select role, mode, agents, folders from pro_lane_agents where tenant_id=$1 and proc_key=$2 order by at`, [TENANT, KEY])
+  const sales = rows.filter((r) => r.role === '영업').pop()
+  expect([sales.mode, sales.agents, sales.folders.map((f) => f.label)]).toEqual(['draft', ['local:claude-code', 'local:codex', 'onto'], ['견적 템플릿']])
+  expect(rows.filter((r) => r.role === '*').pop().folders.map((f) => f.label)).toEqual(['회사 규정'])
+  // (재무 레인: 업무 에이전트가 끝까지 — 시연 시나리오, API 로)
+  await S.api(KIM.token, `/ontology/processes/${encodeURIComponent(KEY)}/lanes`, { method: 'PUT', body: { role: '재무', scope: 'process', mode: 'complete', agents: ['onto'] } })
+  // 같은 설정이 BPMN 배지에
+  await page.reload()
+  await expect(page.locator('.bpmn[data-ready="1"]')).toBeVisible({ timeout: 20_000 })
+  await expect(await laneBadge(page, '영업')).toContainText('Claude Code → Codex → 업무 에이전트')
+  await expect(await laneBadge(page, '영업')).toContainText('폴더 1')
+  // … 그리고 지도 보기의 단계 패널 「일하는 방법」에
+  await page.getByTestId('onto-view-map').click()
+  await page.locator('g[data-task="견적서 작성"]').first().click()
+  const panel = page.getByTestId('onto-task-panel')
+  await expect(panel).toBeVisible()
+  await expect(panel.getByTestId('onto-task-lane-summary')).toContainText('AI 초안 먼저 · Claude Code → Codex → 업무 에이전트')
+  await expect(panel.getByTestId('onto-task-folders')).toContainText('회사 규정')
+  await expect(panel.getByTestId('onto-task-folders')).toContainText('견적 템플릿')
+  await shot(page, '1280-25-map-step-panel')
+  // 회사 기본(프로세스 없이 — 「운영 › 역할」 전체 지도): GET · PUT /ontology/processes/*/lanes
+  const co = await S.api(KIM.token, `/ontology/processes/*/lanes?role=${encodeURIComponent('대표')}`)
+  expect(co.lanes.map((l) => [l.role, l.from])).toEqual([['대표', null]])
+  const put = await S.api(KIM.token, '/ontology/processes/*/lanes', { method: 'PUT', body: { role: '대표', scope: 'process', mode: 'person' } })
+  expect(put.lanes.find((l) => l.role === '대표')).toMatchObject({ mode: 'person', from: 'company' })
+  await S.api(KIM.token, '/ontology/processes/*/lanes', { method: 'PUT', body: { role: '대표', clear: true } })
+  await expect(S.api(HA.token, '/ontology/processes/*/lanes', { method: 'PUT', body: { role: '대표', mode: 'person' } })).rejects.toThrow(/403/)
+  expect(page.errors).toEqual([])
+  await page.context().close()
+})
+
+test('F-PO-26 단계 패널 — 설정이 먼저(일하는 방법 → 고정 → 양식 → 체크리스트 → 완료 기준), 흐름 정보 · 원문은 접힘, 완료 기준 저장', async ({ browser }) => {
+  const page = await open(browser, KIM)
+  await page.evaluate(() => { localStorage.removeItem('onto.flowInfoOpen'); localStorage.removeItem('onto.taskDefOpen') })
+  await page.locator('g[data-task="견적서 작성"]').first().click()
+  const panel = page.getByTestId('onto-task-panel')
+  await expect(panel).toBeVisible()
+  const y = async (id) => (await page.getByTestId(id).first().boundingBox())?.y ?? -1
+  const order = ['onto-task-how', 'onto-task-pin', 'onto-forms', 'onto-step-checkpoints', 'onto-step-done', 'onto-task-def', 'onto-task-flow-info']
+  const ys = []
+  for (const id of order) ys.push(await y(id))
+  expect(ys.every((v) => v >= 0), `${order} → ${ys}`).toBe(true)
+  for (let i = 1; i < 6; i++) expect(ys[i], `${order[i - 1]} 다음에 ${order[i]}`).toBeGreaterThan(ys[i - 1])
+  expect(ys[6], '흐름 정보는 설정들 아래').toBeGreaterThan(ys[4])
+  // 흐름 정보(다음 일 · 앞 일)와 일 정의 원문은 접혀 있다
+  await expect(page.getByTestId('onto-task-flow-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('onto-task-def-toggle')).toHaveAttribute('aria-expanded', 'false')
+  // 체크리스트는 Classic 에서 옮긴 두 줄, 완료 기준 세 줄을 더해 저장
+  await expect(page.getByTestId('onto-step-checkpoints-item')).toHaveCount(2)
+  for (const d of ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']) {
+    await page.getByTestId('onto-step-done-input').fill(d)
+    await page.getByTestId('onto-step-done-add').click()
+  }
+  await page.getByTestId('onto-step-settings-save').click()
+  await expect(page.getByTestId('onto-step-settings-note')).toBeVisible()
+  const t = await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('견적서 작성')}`)
+  expect(t.parsed.done).toEqual(['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재'])
+  expect(t.parsed.checkpoints).toEqual(['단가는 지난 견적과 비교', '납기 기재'])
+  expect(t.definition).toMatch(/지난 견적 단가를 먼저 확인한다/) // 본문은 그대로
+  // 흐름 정보를 펼치면 이 기기에 기억
+  await page.getByTestId('onto-task-flow-toggle').click()
+  await expect(page.getByTestId('onto-task-flow-toggle')).toHaveAttribute('aria-expanded', 'true')
+  await shot(page, '1280-26-step-panel')
+  await page.reload()
+  await expect(page.getByTestId('onto-view-tabs')).toBeVisible({ timeout: 30_000 })
+  await page.locator('g[data-task="견적서 작성"]').first().click()
+  await expect(page.getByTestId('onto-task-flow-toggle')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('onto-step-done-item')).toHaveCount(3)
+  // (고객 회신 · 대표 승인 · 재무 검토의 완료 기준은 API 로 — 시연 시나리오)
+  await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('재무 검토')}/settings`, { method: 'PUT', body: { done: ['마진 15% 이상 확인'] } })
+  expect(page.errors).toEqual([])
+  await page.context().close()
+})
+
+test('F-PO-27 시뮬레이션 — 금액에 따라 길이 갈리고, 담당자 컴퓨터가 꺼지면 다음 순위, 아무것도 쓰지 않음', async ({ browser }) => {
+  const tables = ['proc_def', 'todolist', 'bpm_proc_inst', 'pro_po_cases', 'pro_local_jobs', 'pro_lane_agents']
+  const before = {}
+  for (const t of tables) before[t] = await count(`select count(*) n from ${t} where tenant_id=$1`)
+  const w0 = await S.graph.writes()
+  const page = await open(browser, KIM, WIDE, `/process-map?proc=${encodeURIComponent(KEY)}&view=bpmn`)
+  await expect(page.locator('.bpmn[data-ready="1"]')).toBeVisible({ timeout: 20_000 })
+  await page.getByTestId('onto-bpmn-sim').click()
+  const sim = page.locator('[data-testid=onto-sim-panel][data-mode=sim]')
+  await expect(sim).toBeVisible()
+  const path = () => sim.getByTestId('onto-sim-step').evaluateAll((els) => els.map((e) => e.dataset.task))
+  // (one walk at a time: the answer of this press, then the rows it drew)
+  const runIt = async () => {
+    const answered = page.waitForResponse((r) => r.url().includes('/simulate') && r.request().method() === 'POST')
+    await sim.getByTestId('onto-sim-run').click()
+    await answered
+    await expect(sim.getByTestId('onto-sim-run')).toHaveText('다시 돌려 보기')
+  }
+  await expect(sim.getByTestId('onto-sim-run')).toHaveText('다시 돌려 보기')
+  await sim.getByTestId('onto-sim-amount').fill('1200')
+  await runIt()
+  await expect.poll(path).toEqual(['요청 접수', '자료 조사', '견적서 작성', '재무 검토', '대표 승인', '고객 회신'])
+  await sim.locator('[data-testid=onto-sim-step][data-task="견적서 작성"]').click()
+  const det = sim.getByTestId('onto-sim-detail')
+  await expect(det.locator('.dh b')).toHaveText('견적서 작성')
+  await expect(det).toContainText('Claude Code')
+  await expect(det).not.toContainText('건너뜀')
+  await expect(det).toContainText('정하윤')
+  await expect(det).toContainText('견적서.xlsx 첨부')
+  await expect(det).toContainText('견적 템플릿')
+  // BPMN 위에 지금 단계가 칠해진다
+  await expect(page.locator('[data-testid=bpmn-task][data-task="견적서 작성"].cs-running, [data-testid=bpmn-task][data-task="견적서 작성"].cs-waiting')).toHaveCount(1)
+  await shot(page, '1280-27-simulation')
+  await sim.getByTestId('onto-sim-amount').fill('500')
+  await runIt()
+  await expect.poll(path).toEqual(['요청 접수', '자료 조사', '견적서 작성', '대표 승인', '고객 회신'])
+  // 정하윤의 컴퓨터를 꺼 두면: Claude Code · Codex 를 건너뛰고 다음 순위(업무 에이전트)
+  await sim.locator(`[data-testid=onto-sim-offline][data-person="${HA.id}"]`).click()
+  await runIt()
+  await sim.locator('[data-testid=onto-sim-step][data-task="견적서 작성"]').click()
+  await expect(det.locator('.dh b')).toHaveText('견적서 작성')
+  await expect(det).toContainText('업무 에이전트')
+  await expect(det).toContainText('Claude Code 건너뜀')
+  await expect(det).toContainText('Codex 건너뜀')
+  await shot(page, '1280-27-simulation-offline')
+  // 모델 없이 · 쓰기 없이
+  for (const t of tables) expect(await count(`select count(*) n from ${t} where tenant_id=$1`), t).toBe(before[t])
+  expect(await S.graph.writes()).toBe(w0)
+  expect(page.errors).toEqual([])
+  await page.context().close()
+})
+
+test('F-PO-28 채택 — 시뮬레이션 점검의 경고를 보고 확인한 뒤 「자동으로」, 결정 원장에 까닭 · 경고 수', async ({ browser }) => {
+  const page = await open(browser, KIM)
+  await expect(page.getByTestId('onto-adopt-box')).toHaveAttribute('data-status', 'suggested')
+  await page.getByTestId('onto-adopt-button').click()
+  const sim = page.locator('[data-testid=onto-sim-panel][data-mode=adopt]')
+  await expect(sim).toBeVisible()
+  await expect(sim.getByTestId('onto-sim-warnings')).toBeVisible()
+  await expect(sim.getByTestId('onto-sim-warnings')).toContainText('완료 기준 없는 단계')
+  await expect(sim.getByTestId('onto-adopt-adopted')).toBeDisabled()
+  await sim.getByTestId('onto-adopt-ack').check()
+  await shot(page, '1280-28-adopt-check')
+  await sim.getByTestId('onto-adopt-adopted').click()
+  await expect(page.getByTestId('onto-runmode-note')).toBeVisible()
+  await expect(page.getByTestId('onto-adopt-box')).toHaveAttribute('data-status', 'adopted')
+  const map = await S.api(KIM.token, '/ontology/map')
+  expect(map.processes.find((p) => p.key === KEY).status).toBe('adopted')
+  const [led] = await S.q(`select subject, facts from pro_policy_decisions where tenant_id=$1 and action_kind='ontology.promote' order by created_at desc limit 1`, [TENANT])
+  expect(led.facts.process).toBe(KEY)
+  expect(led.facts.warnings).toBeGreaterThan(0)
+  expect(led.facts.reason).toMatch(/경고 \d+개를 보고 채택/)
+  expect(led.subject).toMatch(/채택 전 점검 경고 \d+개를 보고/)
+  await shot(page, '1280-28-adopted')
+  expect(page.errors).toEqual([])
+  await page.context().close()
+})
+
+test('F-PO-29 새 프로세스 패널 — 왼쪽 넓은 패널, 문서를 붙이면 그 절차가 재료로, 미리 보기 → 적용', async ({ browser }) => {
+  const page = await open(browser, KIM, WIDE, '/process-map')
+  await page.getByTestId('onto-new-proc').click()
+  const cp = page.getByTestId('onto-create-panel')
+  await expect(cp).toBeVisible()
+  const box = await cp.boundingBox()
+  expect(box.width).toBeGreaterThanOrEqual(380)
+  expect(box.x).toBeLessThan(80) // 왼쪽 — 지도는 오른쪽으로 밀린다
+  await expect(page.getByTestId('onto-create-input')).toBeFocused()
+  await page.getByTestId('onto-create-file').setInputFiles({ name: DOC_NAME, mimeType: 'text/plain', buffer: Buffer.from(DOC_TEXT, 'utf8') })
+  await expect(page.getByTestId('onto-create-upload')).toHaveAttribute('data-status', 'done', { timeout: 90_000 })
+  await expect(page.getByTestId('onto-create-materials')).toContainText('출장비 정산')
+  expect(asked).toContain('extract')
+  await shot(page, '1280-29-create-panel')
+  await page.getByTestId('onto-create-send').click()
+  // 미리 보기: 오른쪽 패널(새 프로세스 「출장비 정산」, 일 3개)과 지도에 그 흐름 — 아직 지도는 그대로
+  const pv = page.getByTestId('onto-edit-preview')
+  await expect(pv).toBeVisible({ timeout: 30_000 })
+  await expect(pv).toContainText('출장비 정산')
+  await expect(pv).toContainText('일 3개')
+  await expect(page.getByTestId('onto-preview-tag')).toBeVisible()
+  for (const s of ['출장비 정산서 작성', '정산서 확인', '출장비 지급']) await expect(page.locator(`g[data-task="${s}"]`).first()).toBeVisible()
+  await shot(page, '1280-29-create-preview')
+  await pv.getByTestId('onto-edit-preview-apply').click()
+  await expect(page.locator('[data-testid=onto-proc-chip]', { hasText: '출장비 정산' })).toBeVisible({ timeout: 30_000 })
+  expect(page.errors).toEqual([])
+  await page.context().close()
+})
+
+test('F-PO-30 Classic 정의 옮기기 — 미리 보기(잃는 것) → 적용, 두 번 옮겨도 프로세스 하나', async ({ browser }) => {
+  const defs0 = await S.q(`select id, definition from proc_def where tenant_id=$1 order by id`, [TENANT])
+  const page = await open(browser, KIM, WIDE, '/process-map')
+  await page.getByTestId('onto-new-proc').click()
+  await page.getByTestId('onto-create-tab-classic').click()
+  const ci = page.getByTestId('onto-classic-import')
+  await expect(ci).toBeVisible()
+  // 이미 옮긴 정의는 고를 수 없다(「견적 요청 처리」)
+  await expect(ci.locator(`[data-testid=onto-classic-def][data-def="${DEF}"]`)).toBeDisabled()
+  await ci.locator(`[data-testid=onto-classic-def][data-def="${DEF2}"]`).click()
+  await ci.getByTestId('onto-classic-preview').click()
+  const plan = ci.locator(`[data-testid=onto-classic-plan][data-def="${DEF2}"]`)
+  await expect(plan).toBeVisible()
+  await expect(plan.getByTestId('onto-classic-lossy')).toBeVisible()
+  await shot(page, '1280-30-classic-preview')
+  await ci.getByTestId('onto-classic-apply').click()
+  // 다 옮기면 패널이 닫히고 옮긴 프로세스로 — 「제안」 단계(채택 전에는 저절로 시작하지 않음)
+  await expect(page.getByTestId('onto-edit-note')).toContainText('Classic 정의 1개를 지도로 옮겼어요 — 「제안」 단계예요', { timeout: 60_000 })
+  await expect(page.locator('[data-testid=onto-proc-chip]', { hasText: '납품 검수' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('onto-adopt-box')).toHaveAttribute('data-status', 'suggested')
+  for (const t of ['입고 검사', '검사 성적서 작성', '대금 지급']) await expect(page.locator(`g[data-task="${t}"]`).first()).toBeVisible()
+  await shot(page, '1280-30-classic-applied')
+  // 두 번째: 화면은 옮긴 정의를 막고, 서버에 다시 보내도 같은 프로세스 하나
+  await page.reload()
+  await expect(page.getByTestId('onto-view-tabs')).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('onto-new-proc').click()
+  await page.getByTestId('onto-create-tab-classic').click()
+  await expect(page.locator(`[data-testid=onto-classic-def][data-def="${DEF2}"]`)).toBeDisabled()
+  const again = await S.api(KIM.token, '/ontology/classic/apply', { method: 'POST', body: { ids: [DEF2] } })
+  const j = await jobDone(KIM.token, again.job)
+  expect(j.status).toBe('done')
+  const procs = Object.values((await S.graph.snapshot()).nodes.Process || []).filter((p) => p.name === '납품 검수' && p.status !== 'gone')
+  expect(procs.length).toBe(1)
+  expect(await count(`select count(*) n from pro_def_links where tenant_id=$1 and proc_def_id='${DEF2}'`)).toBe(1)
+  // 원 정의는 그대로
+  expect(await S.q(`select id, definition from proc_def where tenant_id=$1 order by id`, [TENANT])).toEqual(defs0)
+  const map = await S.api(KIM.token, '/ontology/map')
+  expect(map.processes.filter((p) => p.name === '납품 검수').length).toBe(1)
+  expect(page.errors).toEqual([])
+  await page.context().close()
+})
+
+test('F-PO-31 휴대폰 390 — BPMN 탭은 레인 목록, 레인 시트 · 단계 패널, 가로 넘침 없음', async ({ browser }) => {
+  const page = await open(browser, KIM, PHONE, `/process-map?proc=${encodeURIComponent(KEY)}&view=bpmn`)
+  const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+  await expect(page.getByTestId('onto-bpmn-lanes')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('[data-testid=onto-bpmn-lane-row][data-role="영업"]')).toContainText('Claude Code → Codex → 업무 에이전트')
+  expect(await noOverflow()).toBe(true)
+  await shot(page, '390-31-bpmn-lanes')
+  await page.locator('[data-testid=onto-bpmn-lane-row][data-role="영업"]').click()
+  const sheet = page.locator('[data-testid=onto-lane-sheet][data-role="영업"]')
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByTestId('onto-lane-agent')).toHaveCount(3)
+  const sb = await sheet.boundingBox()
+  expect(sb.x).toBeGreaterThanOrEqual(0)
+  expect(sb.x + sb.width).toBeLessThanOrEqual(391)
+  expect(await noOverflow()).toBe(true)
+  await shot(page, '390-31-lane-sheet')
+  await page.keyboard.press('Escape')
+  await page.goto(`/process-map?proc=${encodeURIComponent(KEY)}&view=bpmn`)
+  await expect(page.getByTestId('onto-bpmn-lanes')).toBeVisible({ timeout: 20_000 })
+  await page.locator('[data-testid=onto-bpmn-step][data-task="견적서 작성"]').click()
+  await expect(page.getByTestId('onto-task-panel')).toBeVisible()
+  await expect(page.getByTestId('onto-step-done-item')).toHaveCount(3)
+  expect(await noOverflow()).toBe(true)
+  await shot(page, '390-31-step-panel')
+  expect(page.errors).toEqual([])
+  await page.context().close()
+})
+
+test('F-PO-32 데스크톱 CLI — 레인의 템플릿 폴더가 담당자 컴퓨터의 단계에 읽기 전용으로 닿는다', async () => {
+  test.setTimeout(180_000)
+  // 정하윤 may read 「견적 템플릿」 (viewer) — 「회사 규정」 she may not: it is left out
+  const tpl = FOLDERS['견적 템플릿']
+  await S.api(KIM.token, `/folders/${tpl.slug}/members`, { method: 'POST', body: { type: 'user', id: HA.id, role: 'viewer' } })
+  const up = await fetch(`http://127.0.0.1:${S.apiPort}/api/folders/${tpl.slug}/files?path=${encodeURIComponent('견적서 양식.md')}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${KIM.token}`, 'Content-Type': 'application/octet-stream' }, body: Buffer.from('# 견적서\n| 품목 | 수량 | 단가 |\n') })
+  expect(up.ok).toBe(true)
+  // a case of 「견적 요청 처리」 whose lanes were kept when it started (the lanes saved in F-PO-25), its 견적서 작성 step on 정하윤's computer
+  const rows = await S.q(`select distinct on (role) role, mode, agents, wait_minutes, folders from pro_lane_agents where tenant_id=$1 and proc_key=$2 order by role, at desc`, [TENANT, KEY])
+  const lane = (r) => ({ mode: r.mode, agents: r.agents, waitMinutes: r.wait_minutes, folders: r.folders, from: 'process' })
+  const lanes = { at: new Date().toISOString(), processFolders: rows.find((r) => r.role === '*').folders, roles: Object.fromEntries(rows.filter((r) => r.role !== '*').map((r) => [r.role, lane(r)])) }
+  const inst = await S.instance('견적 요청 처리 · 달빛커피 세미나', [{ id: 'quote', name: '견적서 작성', role: '영업',
+    instruction: ['THINK :: 템플릿 폴더의 견적서 양식을 먼저 보자', 'WRITE_OUT 견적서.md :: | 대관 | 1 | 1,000,000원 |', 'SAY :: 견적서 초안을 만들었어요'].join('\n') }], [HA], { owner: KIM.id })
+  // (an adopted process's case: 사람이 지켜봄)
+  await S.q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, engine, instances, lanes, status, run_mode) values ($1,$2,'요청 접수',$3,$4,'bpm',$5,$6,'running','hotl')`,
+    [TENANT, KEY, KIM.id, { kind: 'manual', subject: '달빛커피 세미나 견적' }, [inst.inst], JSON.stringify(lanes)])
+  // her desktop app, linked (the computer the simulation knew only from the database is put away)
+  await S.q(`update pro_local_devices set revoked_at=now() where tenant_id=$1 and user_id=$2`, [TENANT, HA.id])
+  const log = []
+  const pc = await S.pc(HA, { name: '정하윤 맥북 프로', log })
+  const todo = await inst.step({ id: 'quote', name: '견적서 작성' }, HA, { agent: 'claude-code', offline: 'server', serverAgent: 'onto', agents: ['local:claude-code', 'local:codex', 'onto'] })
+  try {
+    // 견적서 작성 decides the amount's branch — a responsibility step: the case waits for a person even when 사람이 지켜봄; 김도현 says 「진행」
+    const step = await waitFor(async () => (await S.q(`select id::text as id, state, why from pro_case_steps where todo_id=$1 and state='waiting'`, [todo]))[0], 60_000, 'the step waits')
+    expect(step.why).toContain('responsible')
+    await S.api(KIM.token, `/ontology/steps/${step.id}`, { method: 'POST', body: { action: 'go' } })
+    const job = await S.settled(todo, 90_000).catch(async (e) => {
+      console.log('[F-PO-32] jobs', JSON.stringify(await S.q('select state, agent, device_id, offline, error, sent_templates from pro_local_jobs where todo_id=$1', [todo])))
+      console.log('[F-PO-32] todo', JSON.stringify(await S.q('select status, agent_orch, agent_config from todolist where id=$1', [todo])))
+      console.log('[F-PO-32] runner', log.slice(-30).join('\n'))
+      throw e
+    })
+    expect(job.state, JSON.stringify(job).slice(0, 400)).toBe('done')
+    expect(job.agent).toBe('claude-code')
+    expect((job.sent_templates || []).map((t) => t.label)).toEqual(['견적 템플릿'])
+    // on the computer: <work folder>/.pgl-templates/견적 템플릿/견적서 양식.md, read only, not committed
+    const found = []
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name === '견적서 양식.md' && p.includes(`${path.sep}.pgl-templates${path.sep}견적 템플릿${path.sep}`)) found.push(p) } }
+    walk(S.root)
+    expect(found.length, '작업 폴더의 .pgl-templates/견적 템플릿/').toBeGreaterThan(0)
+    expect(fs.statSync(found[0]).mode & 0o222).toBe(0)
+    expect(fs.readFileSync(found[0], 'utf8')).toContain('| 품목 | 수량 | 단가 |')
+    // the CLI was told where they are
+    const calls = fs.readFileSync(S.fakeEnv.FAKE_CLI_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    expect(JSON.stringify(calls)).toContain('.pgl-templates/견적 템플릿/')
+    expect(log.join('\n')).not.toMatch(/template .*:/)
+  } finally { pc.stop() }
+})

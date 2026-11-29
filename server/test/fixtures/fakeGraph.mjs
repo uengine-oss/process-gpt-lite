@@ -83,42 +83,62 @@ export async function fakeGraph(mock) {
       row[m[1]][m[2]] = value(m[3], p)
     }
   }
+  // WHERE v.p = $x | v.p <> 'lit' [AND …] (the simple filters the server's statements use)
+  const whereOk = (row, where, p) => !where || where.split(/ AND /i).every((c) => {
+    const w = /^\s*(\w+)\.(\w+)\s*(=|<>)\s*(.+?)\s*$/.exec(c)
+    if (!w) throw new Error(`fake graph: cannot read where ${c}`)
+    const v = row[w[1]]?.[w[2]], x = value(w[4], p)
+    return w[3] === '=' ? v === x : v !== x
+  })
   function run(query, p = {}, tenant) {
     const g = G(tenant)
     const qy = query.replace(/\s+/g, ' ').trim()
     let m
-    // CREATE (v:Label {…})
-    if ((m = /^CREATE \((\w+):(\w+) (\{.*\})\)$/.exec(qy))) {
+    // CREATE (v:Label {…}) [RETURN …]
+    if ((m = /^CREATE \((\w+):(\w+) (\{.*\})\)(?: RETURN (.*))?$/.exec(qy))) {
       const n = props(m[3], p)
       if (nodes(g, m[2]).has(n.key)) throw new Error(`fake graph: ${m[2]} ${n.key} exists`)
       nodes(g, m[2]).set(n.key, n)
       bump(tenant)
-      return []
+      return m[4] ? [project({ [m[1]]: n }, m[4])] : []
     }
     let scope = [{}]
     let rest = qy
     if ((m = /^UNWIND \$(\w+) AS (\w+) (.*)$/.exec(rest))) { scope = (p[m[1]] || []).map((k) => ({ [m[2]]: k })); rest = m[3] }
-    // MATCH <pattern> [SET … | CREATE (a)-[:TYPE {…}]->(b) | RETURN …]
+    // MATCH <pattern> [WHERE …] [SET … [RETURN …] | CREATE (a)-[r:TYPE {…}]->(b) [RETURN …] | RETURN …]
     if ((m = /^MATCH (.+?) (SET|CREATE|RETURN) (.*)$/.exec(rest))) {
-      const [, pattern, verb, tail] = m
-      const rel = /^\((\w+):(\w+)(?:\s*\{\s*key\s*:\s*(\$\w+)\s*\})?\)-\[(?:\w+)?:(\w+)\]->\((\w+):(\w+)(?:\s*\{\s*key\s*:\s*(\$\w+)\s*\})?\)$/.exec(pattern)
+      let [, pattern, verb, tail] = m
+      let where = ''
+      const wm = /^(.*?) WHERE (.*)$/.exec(pattern)
+      if (wm) { pattern = wm[1]; where = wm[2] }
+      const rel = /^\((\w+):(\w+)(?:\s*\{\s*key\s*:\s*(\$\w+)\s*\})?\)-\[(\w+)?:(\w+)\]->\((\w+):(\w+)(?:\s*\{\s*key\s*:\s*(\$\w+)\s*\})?\)$/.exec(pattern)
       let rows
       if (rel) {
-        const [, a, la, ka, type, b, lb, kb] = rel
+        const [, a, la, ka, rv, type, b, lb, kb] = rel
         rows = g.rels.filter((r) => r.type === type && r.fromLabel === la && r.toLabel === lb && (!ka || r.from === p[ka.slice(1)]) && (!kb || r.to === p[kb.slice(1)]))
-          .map((r) => ({ [a]: nodes(g, la).get(r.from), [b]: nodes(g, lb).get(r.to) })).filter((r) => r[a] && r[b])
-      } else rows = scope.flatMap((s) => bindings(g, pattern, p, s))
+          .map((r) => ({ [a]: nodes(g, la).get(r.from), [b]: nodes(g, lb).get(r.to), ...(rv ? { [rv]: (r.props ||= {}) } : {}) })).filter((r) => r[a] && r[b])
+      } else if (/-\[/.test(pattern)) throw new Error(`fake graph: cannot follow the path ${pattern}`) // (a longer path — not read as nodes side by side)
+      else rows = scope.flatMap((s) => bindings(g, pattern, p, s))
+      rows = rows.filter((r) => whereOk(r, where, p))
       if (verb === 'RETURN') return rows.map((r) => project(r, tail))
-      if (verb === 'SET') { for (const r of rows) assign(r, tail, p); if (rows.length) bump(tenant); return [] }
-      const c = /^\((\w+)\)-\[:(\w+) (\{.*\})\]->\((\w+)\)$/.exec(tail)
+      if (verb === 'SET') {
+        const [set, ret] = tail.split(/ RETURN /)
+        for (const r of rows) assign(r, set, p)
+        if (rows.length) bump(tenant)
+        return ret ? rows.map((r) => project(r, ret)) : []
+      }
+      const c = /^\((\w+)\)-\[(\w+)?:(\w+)(?: (\{.*\}))?\]->\((\w+)\)(?: RETURN (.*))?$/.exec(tail)
       if (!c) throw new Error(`fake graph: cannot create ${tail}`)
-      for (const r of rows) g.rels.push({ type: c[2], fromLabel: r[`${c[1]}:label`], from: r[c[1]].key, toLabel: r[`${c[4]}:label`], to: r[c[4]].key, props: props(c[3], p) })
+      const [, from, , type, pr, to, ret] = c
+      for (const r of rows) g.rels.push({ type, fromLabel: r[`${from}:label`], from: r[from].key, toLabel: r[`${to}:label`], to: r[to].key, props: pr ? props(pr, p) : {} })
       if (rows.length) bump(tenant)
-      return []
+      return ret ? rows.map((r) => project(r, ret)) : []
     }
     throw new Error(`fake graph: unknown statement ${qy.slice(0, 120)}`)
   }
-  async function cypher(query, params = {}, meta = {}, tenant = config.tenantId) { return run(query, params, tenant) }
+  async function cypher(query, params = {}, meta = {}, tenant = config.tenantId) {
+    try { return run(query, params, tenant) } catch (e) { if (/^fake graph/.test(e.message)) console.warn('[fake graph]', e.message); throw e }
+  }
   async function readGraph() {
     const g = G()
     const all = [...nodes(g, 'Task').values()].map((t) => ({ ...real.parseTask(clone(t)), kind: t.kind || 'flow' }))
