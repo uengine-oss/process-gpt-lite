@@ -301,9 +301,15 @@ export async function saveDefinition(me, key, md) {
   const { front } = parseDefinition(md)
   if (front.kind && front.kind !== 'task') throw err(400, '일 정의는 kind: task 여야 해요.')
   const d = await taskDefinition(key, { definition_md: md })
-  await cypher(`MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut, t.done=$done`,
-    { key, md, skills: d.skills, cp: JSON.stringify(d.checkpoints), outs: JSON.stringify(d.outputs), aut: d.autonomy, done: JSON.stringify(d.done) },
-    { actor: me.email || String(me.id), reason: '일 정의 저장' })
+  const params = { key, md, skills: d.skills, cp: JSON.stringify(d.checkpoints), outs: JSON.stringify(d.outputs), aut: d.autonomy, done: JSON.stringify(d.done) }
+  const meta = { actor: me.email || String(me.id), reason: '일 정의 저장' }
+  const SET = 'MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut'
+  // (done is also read from the definition itself — a graph its installer made without the property keeps the definition all the same)
+  try { await cypher(`${SET}, t.done=$done`, params, meta) } catch (e) {
+    if (!/done/i.test(e.message || '')) throw e
+    console.warn('[ontology] task done property', e.message)
+    await cypher(SET, params, meta)
+  }
   return getTask(key)
 }
 

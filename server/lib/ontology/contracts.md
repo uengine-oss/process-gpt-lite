@@ -75,7 +75,8 @@ cliagents 가 맨 앞이면 `not_first` 로 건너뜀). `devices` = DB `pro_loca
 
 ```
 GET /ontology/processes/:proc/lanes
-  → { lanes: [{ role, mode, agents, waitMinutes, folders, from }],   // 프로세스의 역할마다(지도의 역할 순서), from 은 위와 같음
+  → { lanes: [{ role, mode, agents, waitMinutes, folders, from, extra? }],   // 프로세스의 역할마다(지도의 역할 순서), from 은 위와 같음
+                                                                    // mode null = 레인에 정하지 않음(일 정의대로) · extra: 지도에는 없는 역할의 설정
       processFolders: [{ folderId, label }] }                       // 프로세스 전체 템플릿 폴더
 
 PUT /ontology/processes/:proc/lanes            (관리자)
@@ -139,3 +140,12 @@ POST /ontology/classic/apply { ids[] } → { job }   (작업 표 /ontology/jobs/
 B 의 시뮬레이션 · BPMN 은 레인을 `lanesOf` · `laneFor` 로, 에이전트를 `pickAgent` 로 읽는다(쓰기 없음). B 의 라우터는
 `server/routes/ontologyFormal.js` 의 `export function ontologyFormalRoutes(auth)` — A 가 server/index.js 에 등록해 둔다(파일이 아직
 없으면 건너뛰는 import). `contractOf(view, entry, theta, { …, lanes })` 는 lanes(freezeLanes 결과)를 받아 활동마다 `lane` · `done` 을 싣는다.
+
+## 알려 둘 한계(트랙 A)
+
+- 건 시작 때 맡을 사람 고르기(bindings.js)는 레인을 모른다: 레인이 업무 에이전트에게 끝까지 맡긴 역할도 시작 카드에서 사람을 고른다
+  (그 단계는 사람을 기다리지 않는다 — mapengine createItem 의 에이전트 단계는 사람 없이 열림).
+- 레인이 정한 에이전트 단계(AI 끝까지 · 업무 에이전트)는 스냅샷 BPMN 에서도 그 역할의 레인에 남는다(전에는 「업무 에이전트」 레인으로 옮겨 감).
+- 데스크톱이 실제로 연결돼 있는지는 고를 때 보지 않는다(DB caps) — 고른 CLI 의 데스크톱이 꺼져 있으면 jobs.js route 가 기다리거나 넘긴다.
+- 서버 메모리에 프로세스별 상태를 두지 않는다(레인 · 고정 · 고른 결과 모두 DB). 원래 있던 것(mailWork making · mapengine chains 의 같은 서버
+  안 직렬화)은 그대로.
