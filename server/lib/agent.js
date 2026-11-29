@@ -1640,6 +1640,9 @@ export async function stopTurns({ user, session, threadId, conversation }) {
   if (!list.length) {
     const thread = await getThread(user.id, threadId)
     const conv = conversation || thread?.conversation_id
+    // (no turn here — Lite started again while the agent's run went on: the browser tasks that run started on the person's request stop
+    // too, and the request counts as answered, so its next call only reads — lib/agentBrowser.js stopRequests)
+    await AB.stopRequests({ userId: user.id, threadId, conv: conversation || null }).catch((e) => console.warn('[turn] stop requests', e.message))
     const ok = await askStop(session, conv)
     await setThreadStatus(user.id, threadId, null)
     return { stopped: ok ? 1 : 0, waiting: turns.waiting({ userId: user.id, threadId }).length }

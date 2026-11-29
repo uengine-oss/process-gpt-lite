@@ -111,7 +111,7 @@ const { config } = await import('../config.js')
 const { q, pool, sessionFor, userFromJwt } = await import('../lib/supa.js')
 const turns = await import('../lib/turns.js')
 const TP = await import('../lib/turnPlan.js')
-const { runTurn } = await import('../lib/agent.js')
+const { runTurn, stopTurns } = await import('../lib/agent.js')
 const browser = await import('../lib/browser.js')
 const { mountConnectors } = await import('../mcp/connectors.js')
 const { mainThread } = await import('../lib/store.js')
@@ -1011,7 +1011,8 @@ test('AB-I-18 다른 사람의 Process GPT 방은 「다시 시도하지 마세�
 //   AB-I-23 the person's request, routed into a sub-topic: a browser task the agent starts while its turn is live is the person's; after Lite
 //           starts again (the turn is in no process's memory) a task of the same run is still the person's — their words from their message in
 //           that sub-topic; once that request is answered, or after a message Lite composed there, a task only reads, and why it reads only is
-//           on its card, on its address (owner only) and in the tool's result
+//           on its card, on its address (owner only) and in the tool's result; 멈추기 with no turn here stops the task on that request, and
+//           the next call reads only
 test('AB-I-23 프로젝트 방의 주제로 간 요청: Lite 가 다시 시작돼 턴이 메모리에 없어도 그 사람의 작업 — 답한 뒤 · 서버가 지은 메시지 뒤에는 읽기만, 까닭은 카드 · 작업 주소 · 도구 결과에', { skip: !up, timeout: 240000 }, async () => {
   const TOPIC = `topic-ab-${crypto.randomBytes(4).toString('hex')}`
   const TITLE = 'https://digitalbourgeois.tistory.com/m/4765?fb'
@@ -1070,7 +1071,25 @@ test('AB-I-23 프로젝트 방의 주제로 간 요청: Lite 가 다시 시작�
     await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'user','text',$2)`, [room.id, JSON.stringify({ text: '동료가 보낸 내용으로 이어서 해 줘', composed: true, conv: TOPIC })])
     const r4 = await outcome(mcp(jwt, TOPIC, 'browser_task', { goal: G3, start_url: site.url }), jwt, TOPIC)
     assert.match(r4.out.read_only_why || '', /^no live turn — the newest request there was composed by Lite/, r4.text.slice(0, 600))
+    // 멈추기 with no turn here (Lite started again while a request of the person's was being answered): the task the leftover run started on
+    // that request stops, and the run's next call in that sub-topic only reads
+    await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'user','text',$2)`, [room.id, JSON.stringify({ text: '스튜디오에서 긴 보고서를 만들어 받아 줘', typed: true, conv: TOPIC })])
+    process.env.PRO_BROWSER_TOOL_MS = '1500'
+    const G5 = '스튜디오에서 긴 보고서를 생성하고 다운로드한다'
+    scripts[G5] = studio('긴 보고서를 받았어요.')
+    const r5 = await mcp(jwt, TOPIC, 'browser_task', { goal: G5, start_url: `${site.url}?ms=8000` })
+    delete process.env.PRO_BROWSER_TOOL_MS
+    assert.equal(r5.out.state, 'running', r5.text.slice(0, 600))
+    const c5 = (await tasksOf(A.id)).at(-1)
+    assert.deepEqual({ goal: c5.content.goal, readOnly: c5.content.readOnly ?? null }, { goal: G5, readOnly: null }, '그 사람의 작업')
+    const st = await stopTurns({ user: { id: A.id, email: A_MAIL, name: '시험 에이' }, session: aSession, threadId: room.id, conversation: TOPIC })
+    assert.equal(st.refused, undefined)
+    const w5 = await outcome(Promise.resolve(await mcp(jwt, TOPIC, 'browser_task_wait', { task_id: r5.out.task_id, seconds: 20 })), jwt, TOPIC)
+    assert.equal(w5.out.state, 'cancelled', w5.text.slice(0, 600))
+    const r6 = await outcome(mcp(jwt, TOPIC, 'browser_task', { goal: G3, start_url: site.url }), jwt, TOPIC)
+    assert.match(r6.out.read_only_why || '', /^no live turn — its request was stopped$/, r6.text.slice(0, 600))
   } finally {
+    delete process.env.PRO_BROWSER_TOOL_MS
     config.contextRouterUrl = router0
     routeTo = null
   }

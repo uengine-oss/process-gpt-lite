@@ -73,7 +73,8 @@ export async function resolveCaller(userId, conv, { live = callingTurn, email = 
     // started again while the agent's run went on in its own service), from the records; never one of two runs it cannot tell apart
     const inThread = async (threadId) => {
       if (two) return { threadId, turn: null, how: 'thread', why: 'two live runs on that conversation' }
-      const p = await pendingRequest(threadId, conv).catch((e) => ({ why: `its request could not be read (${String(e.message || e).slice(0, 60)})` }))
+      // (a fixed reason only — never a database's own words: readOnlyWhy goes to the agent and the screen)
+      const p = await pendingRequest(uid, threadId, conv).catch((e) => { console.warn('[agent-browser] pending request', String(e.message || e).slice(0, 80)); return { why: 'its request could not be read' } })
       return { threadId, turn: null, how: 'thread', ...(p.request ? { request: p.request } : { why: `no live turn — ${p.why}` }) }
     }
     const [own] = await q(`select id from pro_threads where user_id::text=$1 and conversation_id=$2 order by updated_at desc limit 1`, [uid, conv])
@@ -113,28 +114,61 @@ export const PENDING_MS = () => Math.max(60_000, Number(process.env.PRO_BROWSER_
 // knows of. 2026-11-29 production: Lite runs as one pod that is replaced on every image update (strategy Recreate: 14:17 · 14:18 · 14:22
 // KST that afternoon), and the agent service goes on with a run after Lite's stream is gone (its run outlives the request), so a browser
 // task the run asked for after a restart found no turn here and only read — in a room where the person had just asked for it in words.
-// Only the newest message of the person's in that thread that is tagged with that conversation (a project's sub-topic — lib/
-// projectTopics.js tagMessage — or a message sent inside one), and only when it is their own typed words: not one Lite composed (a
-// teammate's words, a Home card, a handback), not a routine's, not files or references alone (content.typed — lib/agent.js; a message
-// written before that mark counts only without files or references), sent within PENDING_MS, with no answer of the agent's in that
-// conversation since. → {request: {msgId, said}} — said: the message's words, as lib/agent.js delegate keeps them for a live turn — or
-// {why} (a short reason)
-export async function pendingRequest(threadId, conv, { within = PENDING_MS() } = {}) {
-  if (!threadId || !conv) return { why: 'no conversation' }
-  const [m] = await q(`select id, content, created_at, created_at > now() - ($3::float8 * interval '1 millisecond') as recent from pro_messages
-                        where thread_id=$1 and role='user' and kind='text' and (content->>'conv'=$2 or content->'context'->>'conversationId'=$2)
-                        order by created_at desc limit 1`, [threadId, String(conv), within])
+// Only a thread of this person's, and the newest message of theirs there that is tagged with that conversation (a project's sub-topic —
+// lib/projectTopics.js tagMessage — or a message sent inside one) and that reached the agent — one still waiting its place (queued) or
+// dropped when Lite started again never did, so a run left over from an earlier request is never taken to answer it. That message counts
+// only when Lite marked it as the person's own typed words (content.typed — lib/agent.js: not one Lite composed — a teammate's words, a
+// Home card, a handback — nor a routine's, nor files or references alone; a message without the mark, written before it or by another
+// path, does not count), sent within PENDING_MS, not stopped since (멈추기 — stopRequests), and with nothing in the thread since that
+// ends it: an answer of the agent's in that conversation, a failure or a stop written in the thread (those rows carry no conversation),
+// or the 「이미 한 요청」 card. → {request: {msgId, said}} — said: the message's words, as lib/agent.js delegate keeps them for a live turn —
+// or {why} (a short fixed reason)
+export async function pendingRequest(userId, threadId, conv, { within = PENDING_MS() } = {}) {
+  if (!userId || !threadId || !conv) return { why: 'no conversation' }
+  const [m] = await q(`select m.id, m.content, m.created_at > now() - ($3::float8 * interval '1 millisecond') as recent from pro_messages m
+                        join pro_threads t on t.id=m.thread_id
+                        where m.thread_id=$1 and t.user_id::text=$4 and m.role='user' and m.kind='text'
+                          and (m.content->>'conv'=$2 or m.content->'context'->>'conversationId'=$2)
+                          and not (m.content ? 'queued') and not (m.content ? 'dropped')
+                        order by m.created_at desc limit 1`, [threadId, String(conv), within, String(userId)])
   if (!m) return { why: 'no request of the person in that conversation' }
   const c = m.content || {}
   if (c.composed || c.handback) return { why: 'the newest request there was composed by Lite' }
   if (c.fromHabit) return { why: 'the newest request there was a routine' }
   const said = String(c.text || '').trim()
-  if (!said || (c.typed !== true && ((Array.isArray(c.files) && c.files.length) || (Array.isArray(c.refs) && c.refs.length)))) return { why: 'the newest request there has no words of the person' }
+  if (c.typed !== true || !said) return { why: 'the newest request there was not typed by the person' }
+  if (c.stopAt) return { why: 'its request was stopped' }
   if (!m.recent) return { why: `its request is older than ${Math.round(within / 60_000)} minutes` }
-  const [answered] = await q(`select 1 from pro_messages where thread_id=$1 and role='agent' and kind in ('text','doc') and created_at > $3
-                              and (content->>'conv'=$2 or content->'context'->>'conversationId'=$2) limit 1`, [threadId, String(conv), m.created_at])
+  // (after it by the database's own clock — never a time cut to milliseconds on the way)
+  const [answered] = await q(`select 1 from pro_messages a where a.thread_id=$1 and a.role='agent'
+                                and a.created_at > (select created_at from pro_messages where id=$3)
+                                and ((a.kind in ('text','doc') and (a.content->>'conv'=$2 or a.content->'context'->>'conversationId'=$2))
+                                  or a.kind='repeat' or a.content->>'failed'='true' or a.content->>'stopped'='true') limit 1`, [threadId, String(conv), m.id])
   if (answered) return { why: 'its request was answered' }
   return { request: { msgId: m.id, said } }
+}
+
+// 멈추기 with no turn of this server's in that thread (lib/agent.js stopTurns — Lite started again meanwhile): the browser tasks a run
+// left over from then started on the person's request there (startTask from: request) stop, and that request counts as answered — the
+// person's own requests there within PENDING_MS are marked stopped (content.stopAt), so the run's next call only reads. conv: the
+// conversation the person's view was narrowed to; none (a project's whole view, the main chat) — every one of that thread's
+// deps (tests): cancel — lib/browser.js cancel. → how many tasks it stopped
+export async function stopRequests({ userId, threadId, conv = null }, { cancel = null, within = PENDING_MS() } = {}) {
+  const uid = String(userId)
+  let n = 0
+  for (const rec of tasks.values()) {
+    if (rec.from !== 'request' || rec.result || rec.userId !== uid || String(rec.threadId) !== String(threadId) || (conv && rec.conv !== String(conv))) continue
+    rec.stopped = true
+    const stop = cancel || ((u, id, o) => import('./browser.js').then((B) => B.cancel(u, id, o)))
+    Promise.resolve(stop(rec.userId, rec.id, { why: L('멈추기를 눌러 이 작업도 멈췄어요.', 'Stop was pressed, so this task stopped too.') })).catch(() => {})
+    n++
+  }
+  await q(`update pro_messages m set content = m.content || jsonb_build_object('stopAt', now()) from pro_threads t
+           where t.id=m.thread_id and t.user_id::text=$1 and m.thread_id=$2 and m.role='user' and m.kind='text'
+             and m.created_at > now() - ($4::float8 * interval '1 millisecond')
+             and ($3::text is null or m.content->>'conv'=$3 or m.content->'context'->>'conversationId'=$3)`, [uid, String(threadId), conv ? String(conv) : null, within])
+  if (n) console.log(`[agent-browser] stopped with no turn here: ${n} browser task(s) on the person's request stopped too thread=${String(threadId).slice(0, 8)}`)
+  return n
 }
 
 // The conversation as a Process GPT chat room (chat_rooms, shared with Process GPT): → 'mine' (a room of this company with this person
@@ -245,8 +279,8 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const background = person ? await backgroundOf(user.id, who.threadId, view).catch(() => '') : ''
   // the sites the person's words name: what their words may ask for there counts, and the task's files go up there without a card (none →
   // the task only reads public pages, in a browser of its own). unread: the reading did not come (said in readOnlyWhy)
-  let unread = ''
-  const sites = person ? await Promise.resolve(sitesOf(said, { unread: (why) => { unread = String(why || 'no reading') } })).catch((e) => { unread = String(e?.message || e).slice(0, 80); return [] }) : []
+  let unread = false
+  const sites = person ? await Promise.resolve(sitesOf(said, { unread: () => { unread = true } })).catch(() => { unread = true; return [] }) : []
   // (the turn was stopped meanwhile: nothing starts)
   if (turn?.stopped) { uncount(); throw Object.assign(new Error(L('에이전트의 답이 멈춰서 브라우저 작업을 시작하지 않았어요.', "The agent's answer was stopped, so the browser task was not started.")), { status: 409 }) }
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
@@ -254,7 +288,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // why a task only reads (kept on the task, its card and its address, and given in the tool's result — 2026-11-29 production: a task that
   // only read left no trace of why but a server log line)
   const readOnlyWhy = acting ? '' : classic ? 'a Process GPT chat room (no chat in Lite)'
-    : person ? (unread ? `no reading of the person's words came (${unread})` : "the person's words name no site")
+    : person ? (unread ? "no reading of the person's words came" : "the person's words name no site")
       : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
   // the files the agent names, found in this conversation by name (and among what this turn wrote so far: their cards go up after the
   // answer) — only for a task the person is there for (as pick_file: a run that only reads gets none). Each is the agent's, never one the
@@ -342,8 +376,8 @@ export function cleanSites(list) {
 }
 // the sites the person's own words name: the hosts the reading gave, and the hosts of the browser skills it picked (their metadata —
 // lib/browserSkills.js hostsOf). → host names ([] when none, or no reading came). A reading that does not come (an error, a timeout, an
-// answer cut off) is asked for once more; unread(why) is told when none came at all (startTask readOnlyWhy — not the same as words
-// that name no site)
+// answer cut off) is asked for once more; unread() is told when none came at all (startTask readOnlyWhy — not the same as words that
+// name no site; the model service's own words stay in the log)
 export async function namedSites(said, { skills = browserSkills(), ask = null, unread = null } = {}) {
   if (!String(said || '').trim()) return []
   const { chatJson } = ask ? { chatJson: ask } : await import('./llm.js')
@@ -363,15 +397,17 @@ export async function namedSites(said, { skills = browserSkills(), ask = null, u
       console.warn(`[agent-browser] named sites${n ? ' (again)' : ''}`, why)
     }
   }
-  try { unread?.(why) } catch { /* the caller's own */ }
+  try { unread?.() } catch { /* the caller's own */ }
   return []
 }
 
 // 멈추기 (lib/agent.js stopTurn): the browser tasks the agent started in that turn stop too, and none of them is handed back
 export function stopTasksOf(turn, { cancel = null } = {}) {
+  if (!turn) return 0
   let n = 0
   for (const rec of tasks.values()) {
-    if (rec.turn !== turn || rec.result) continue
+    // (a task with no turn — one on the person's request in the records — is stopRequests' to stop, never a turn's)
+    if (!rec.turn || rec.turn !== turn || rec.result) continue
     rec.stopped = true
     const stop = cancel || ((u, id, o) => import('./browser.js').then((B) => B.cancel(u, id, o)))
     Promise.resolve(stop(rec.userId, rec.id, { why: L('에이전트의 답을 멈춰서 이 작업도 멈췄어요.', 'The agent\'s answer was stopped, so this task stopped too.') })).catch(() => {})
