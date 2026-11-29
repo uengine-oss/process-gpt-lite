@@ -105,8 +105,13 @@ export function ontologyRoutes(auth) {
     const rows = await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.owner=$owner RETURN b.key AS key, b.status AS status',
       { key: String(req.body?.key || ''), status, owner: req.user.email || '' }, { actor: req.user.email, reason: `프로세스 ${status === 'adopted' ? '자동으로 승격' : status === 'suggested' ? '제안으로' : '관찰로'}` })
     if (!rows.length) throw S.err(404, '프로세스를 찾지 못했어요.')
-    // 조직이 정한 일(design-v0.3 §12): 승격은 결정 원장에 남는다
-    await V.ledger(req.user, status === 'adopted' ? 'ontology.promote' : 'ontology.demote', `${status === 'adopted' ? '자동으로 승격' : status === 'suggested' ? '제안으로' : '관찰로'}: ${req.body?.name || rows[0].key}`, { process: rows[0].key, status })
+    // 조직이 정한 일(design-v0.3 §12): 승격은 결정 원장에 남는다. 채택 전 점검(시뮬레이션)의 경고를 보고도 채택하면 그 까닭 · 경고 수도
+    // 함께(녹화 rec-1815 — 화면이 reason · warnings 를 보낸다)
+    const reason = String(req.body?.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || null
+    const warnings = Math.max(0, Math.min(999, Math.round(Number(req.body?.warnings) || 0)))
+    await V.ledger(req.user, status === 'adopted' ? 'ontology.promote' : 'ontology.demote',
+      `${status === 'adopted' ? '자동으로 승격' : status === 'suggested' ? '제안으로' : '관찰로'}: ${req.body?.name || rows[0].key}${warnings ? ` — 채택 전 점검 경고 ${warnings}개를 보고` : ''}`,
+      { process: rows[0].key, status, ...(reason ? { reason } : {}), ...(warnings ? { warnings } : {}) })
     const [run] = await q(`select count(*)::int as n from pro_po_cases where tenant_id=$1 and bundle=$2 and status='running'`, [config.tenantId, rows[0].key]).catch(() => [])
     return { ...rows[0], running: run?.n || 0 }
   }))

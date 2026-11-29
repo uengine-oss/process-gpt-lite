@@ -174,7 +174,22 @@ export async function latestFor(procKey) {
   return latestOf(rows)
 }
 
+// the company's defaults (proc '*' — 「운영 › 역할」 on the whole map): each role that has a company setting, then the roles asked for
+// (roles — e.g. the one the sheet opened on) without one (from null). No process folders: they are a process's own.
+export function companyLanes(latest, roles = []) {
+  const named = [...latest.keys()].map((k) => k.split('\u0000')).filter(([p, r]) => p === ALL && r !== ALL && latest.get(keyOf(p, r))).map(([, r]) => r)
+  const names = [...new Set([...named, ...roles.map((r) => clean(r)).filter((r) => r && r !== ALL)])]
+  return {
+    lanes: names.map((role) => {
+      const s = latest.get(keyOf(ALL, role))
+      return { role, mode: s?.mode || null, agents: s?.agents || [], waitMinutes: s?.waitMinutes ?? null, folders: s?.folders || [], from: s ? 'company' : null }
+    }),
+    processFolders: [],
+  }
+}
+
 export async function lanesOf(procKey, roles = null) {
+  if (clean(procKey) === ALL) return companyLanes(await latestFor(ALL), roles || [])
   const rs = roles || (await deps.rolesOf(procKey)).roles
   return lanesView(await latestFor(procKey), procKey, rs)
 }
@@ -212,10 +227,11 @@ async function checkFolders(folders) {
 // PUT /ontology/processes/:proc/lanes (an administrator — the route checks): one row of history, the decision ledger, then the lanes again
 export async function setLane(me, procKey, body = {}) {
   const proc = clean(procKey)
-  if (!proc || proc === ALL) throw err(400, '프로세스를 골라 주세요.')
+  if (!proc) throw err(400, '프로세스를 골라 주세요.')
   const role = clean(body.role).slice(0, 120)
   if (!role) throw err(400, 'role 을 적어 주세요(역할 이름, 프로세스 전체 템플릿 폴더는 *).')
-  const scope = body.scope === 'company' ? 'company' : 'process'
+  // proc '*' (the company's defaults — 「운영 › 역할」 on the whole map) always saves the company's row
+  const scope = proc === ALL || body.scope === 'company' ? 'company' : 'process'
   if (role === ALL && scope === 'company') throw err(400, '프로세스 전체 템플릿 폴더는 프로세스마다 정해요(scope: process).')
   const at = scope === 'company' ? ALL : proc
   const why = clean(body.reason).slice(0, 300) || null
@@ -233,7 +249,7 @@ export async function setLane(me, procKey, body = {}) {
   const now = (await latestFor(proc)).get(keyOf(at, role)) || null
   await ledger(me, 'ontology.lane', `${scope === 'company' ? '회사 전체' : `「${proc}」`} ${role === ALL ? '프로세스 전체 템플릿 폴더' : `「${role}」 레인`}: ${body.clear === true ? '설정 비움' : laneText(now)}`,
     { process: proc, role, scope, setting: now, was, reason: why })
-  return lanesOf(proc)
+  return lanesOf(proc, proc === ALL ? [role] : null)
 }
 export const laneText = (s) => (!s ? '설정 없음' : [s.mode ? MODE_KO[s.mode] : null, s.agents?.length ? s.agents.join(' → ') : null,
   s.waitMinutes ? `못 쓰면 ${s.waitMinutes}분 기다림` : null, s.folders?.length ? `템플릿 폴더 ${s.folders.length}` : null].filter(Boolean).join(' · ') || '빈 설정')

@@ -113,3 +113,14 @@ test('레인 이름 · 모드 글', () => {
   assert.equal(LN.laneText({ mode: 'draft', agents: ['local:claude-code', 'onto'], waitMinutes: 10, folders: [{ folderId: F1 }] }), 'AI 초안 먼저 · local:claude-code → onto · 못 쓰면 10분 기다림 · 템플릿 폴더 1')
   assert.equal(LN.laneText(null), '설정 없음')
 })
+
+test('회사 기본(프로세스 *): 회사 줄이 있는 역할 + 물은 역할, 프로세스 줄 · 프로세스 전체 폴더는 섞이지 않음', () => {
+  const latest = LN.latestOf([
+    row('*', '영업', { mode: 'draft', agents: ['local:codex', 'onto'] }),
+    row('*', '재무', { cleared: true }),
+    row('said:a', '대표', { mode: 'person' }),
+    row('said:a', '*', { folders: [{ folderId: F1, label: '회사 규정' }] }),
+  ])
+  assert.deepEqual(LN.companyLanes(latest), { lanes: [{ role: '영업', mode: 'draft', agents: ['local:codex', 'onto'], waitMinutes: null, folders: [], from: 'company' }], processFolders: [] })
+  assert.deepEqual(LN.companyLanes(latest, ['대표', '영업', '*']).lanes.map((l) => [l.role, l.from]), [['영업', 'company'], ['대표', null]])
+})

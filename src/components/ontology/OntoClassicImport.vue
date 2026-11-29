@@ -130,7 +130,7 @@ const sums = computed(() => (plans.value || []).map((p) => ({ ...p, s: classicPl
         <p v-else-if="!p.missing" class="okline"><Icon name="check" :size="12" /> 잃는 것 없이 옮겨져요.</p>
       </div>
       <p v-if="job?.status === 'running'" class="muted pulse" data-testid="onto-classic-job">{{ job.queued ? '앞서 옮기던 작업이 있어 그 줄에 섰어요 — 끝나면 이어서 옮겨요…' : '지도로 옮기는 중…' }}</p>
-      <p v-else-if="job?.status === 'done'" class="ok" data-testid="onto-classic-done">옮겼어요. 새 프로세스는 「관찰」 단계로 지도에 있어요.</p>
+      <p v-else-if="job?.status === 'done'" class="ok" data-testid="onto-classic-done">옮겼어요. 새 프로세스는 「제안」 단계로 지도에 있어요 — 채택하기 전에는 저절로 시작하지 않아요.</p>
       <div class="btns">
         <button class="ghost press" :disabled="!!busy" @click="back">다시 고르기</button>
         <button v-if="mayApply" class="go press" :disabled="!!busy || job?.status === 'done' || !ok.length" data-testid="onto-classic-apply" @click="apply">{{ busy === 'apply' ? '옮기는 중…' : '지도로 옮기기' }}</button>

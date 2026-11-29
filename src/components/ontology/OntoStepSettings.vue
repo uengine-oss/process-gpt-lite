@@ -29,7 +29,12 @@ function reset() {
   lists.value = { checkpoints: [...saved.value.checkpoints], done: [...saved.value.done] }
   drafts.value = { checkpoints: '', done: '' }
 }
-watch(() => [props.taskKey, props.checkpoints, props.done], () => { reset(); note.value = ''; err.value = '' }, { immediate: true, deep: true })
+// (the panel hands back what was just saved — the 「저장했어요」 line stays; another step, or lists changed elsewhere, clears it)
+watch(() => [props.taskKey, props.checkpoints, props.done], ([k], was) => {
+  const same = !!was && k === was[0] && sameList(props.checkpoints, saved.value.checkpoints) && sameList(props.done, saved.value.done)
+  reset()
+  if (!same) { note.value = ''; err.value = '' }
+}, { immediate: true, deep: true })
 
 const dirty = computed(() => !sameList(lists.value.checkpoints, saved.value.checkpoints) || !sameList(lists.value.done, saved.value.done)
   || !!drafts.value.checkpoints.trim() || !!drafts.value.done.trim())

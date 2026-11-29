@@ -2,6 +2,7 @@
 // 부른다. 보기는 로그인한 사람, 바꾸기는 회사 관리자(다른 ontology 관리 경로와 같은 검사 — routes/ontology.js admin).
 //   GET /ontology/processes/:proc/lanes   → {lanes:[{role, mode, agents, waitMinutes, folders, from}], processFolders}
 //   PUT /ontology/processes/:proc/lanes   {role|'*', scope:'process'|'company', mode?, agents?, waitMinutes?, folders?, clear?, reason?} → 같은 꼴
+//     proc '*' = 회사 기본(「운영 › 역할」 전체 지도에서): GET 은 회사 기본이 있는 역할들(?role= 이면 그 역할도), PUT 은 늘 scope company
 //   PUT /ontology/tasks/:key/settings     {done?, checkpoints?, runner?, lane?} → GET /ontology/tasks/:key 의 꼴
 import express from 'express'
 import * as S from '../lib/ontology/service.js'
@@ -17,7 +18,8 @@ export function ontologyLaneRoutes(auth) {
     }
   }
   const admin = async (req) => { if (!(await S.isAdmin(req.user))) throw S.err(403, '관리자만 할 수 있어요.') }
-  r.get('/ontology/processes/:proc/lanes', auth, h((req) => LN.lanesOf(req.params.proc)))
+  // (proc '*' = the company's defaults; ?role= also lists that role when it has no company setting yet)
+  r.get('/ontology/processes/:proc/lanes', auth, h((req) => LN.lanesOf(req.params.proc, req.params.proc === LN.ALL && req.query.role ? [String(req.query.role)] : null)))
   r.put('/ontology/processes/:proc/lanes', auth, h(async (req) => { await admin(req); return LN.setLane(req.user, req.params.proc, req.body || {}) }))
   r.put('/ontology/tasks/:key/settings', auth, h(async (req) => { await admin(req); return D.setSettings(req.user, req.params.key, req.body || {}) }))
   return r

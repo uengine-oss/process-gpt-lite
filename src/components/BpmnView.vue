@@ -31,11 +31,15 @@ import { bpmnInk } from '../lib/bpmnInk.js'
 //     do not cover the steps
 //   fill: the box keeps the given height (a tab the diagram fills) instead of shrinking to the diagram
 //   ready emits the drawn elements [{id, type, name}] (the tab finds its lanes' elements by them)
+//   minZoom: a long flow fitted to the box shrinks its labels past reading (rec-1815 at 1280: 12 steps → 0.45, step names ~5px): below this
+//     scale it is drawn at this scale from its start instead, the rest a drag or a scroll away (「맞춤」 still shows it whole), and a step the
+//     markers say is running · waiting is scrolled into view. labelSize: the label font size in diagram units (bpmn-js's own is 12)
 const props = defineProps({
   defId: String, src: String, steps: { type: Array, default: () => [] }, height: { type: Number, default: 360 },
   xml: { type: String, default: null }, bigXml: { type: String, default: null }, markers: { type: Object, default: null }, attrs: { type: Object, default: null },
   wheel: { type: Boolean, default: true }, emptyText: { type: String, default: '' },
   pickable: Boolean, badges: { type: Object, default: null }, fill: Boolean,
+  minZoom: { type: Number, default: 0 }, labelSize: { type: Number, default: 0 },
 })
 const emit = defineEmits(['failed', 'ready', 'loaded', 'pick'])
 const host = ref(null)
@@ -63,6 +67,17 @@ function paint() {
   for (const [id, m] of want) if (!painted.has(id)) { canvas.addMarker(id, m); painted.set(id, m) }
   decorate()
   drawBadges()
+  reveal()
+}
+// (a readable scale cut the flow: the step a simulation is on is kept in view)
+function reveal() {
+  if (!viewer || !props.minZoom || !clipped.value) return
+  const id = Object.entries(props.markers || {}).find(([, st]) => st === 'running' || st === 'waiting')?.[0]
+  const el = id && viewer.get('elementRegistry').get(id)
+  if (!el) return
+  const vb = viewer.get('canvas').viewbox()
+  const inView = el.x >= vb.x && el.y >= vb.y && el.x + el.width <= vb.x + vb.width && el.y + el.height <= vb.y + vb.height
+  if (!inView) viewer.get('canvas').scrollToElement(el, { top: 60, bottom: 60, left: 120, right: 120 })
 }
 
 // the elements drawn now (a lane, a step, a way …) — what pick and the tab's lane lookup speak of
@@ -182,7 +197,8 @@ async function load() {
 }
 
 onMounted(() => {
-  viewer = new NavigatedViewer({ container: host.value, zoomScroll: { enabled: props.wheel }, bpmnRenderer: bpmnInk })
+  viewer = new NavigatedViewer({ container: host.value, zoomScroll: { enabled: props.wheel }, bpmnRenderer: bpmnInk,
+    ...(props.labelSize ? { textRenderer: { defaultStyle: { fontSize: props.labelSize, lineHeight: 1.22 }, externalStyle: { fontSize: Math.max(11, props.labelSize - 2) } } } : {}) })
   viewer.get('eventBus').on('element.click', (e) => { if (!props.pickable) return; const p = pickOf(e.element); if (p) emit('pick', p) })
   load()
 })
@@ -197,7 +213,23 @@ watch(() => props.defId, () => { if (props.xml == null) load() })
 watch(() => props.src, () => { if (props.xml == null) load() })
 watch(() => props.xml, (x, was) => { if (x !== was) load() })
 watch(() => props.bigXml, (x, was) => { if (x !== was && big.value) load() })
-const fit = () => { viewer?.get('canvas').resized(); viewer?.get('canvas').zoom('fit-viewport', 'auto') }
+// fitted to the box — but never below minZoom (whole: 「맞춤」 shows all of it however small)
+const clipped = ref(false)
+function fit(whole = false) {
+  if (!viewer) return
+  const canvas = viewer.get('canvas')
+  canvas.resized()
+  const z = canvas.zoom('fit-viewport', 'auto')
+  clipped.value = false
+  if (whole === true || !props.minZoom || !(z < props.minZoom)) return
+  const { inner, outer } = canvas.viewbox()
+  const zz = Math.min(1, props.minZoom)
+  const w = outer.width / zz, hh = outer.height / zz
+  // from the flow's start; a diagram shorter than the box sits in its middle
+  canvas.viewbox({ x: inner.x - 24, y: inner.height <= hh - 48 ? inner.y - (hh - inner.height) / 2 : inner.y - 24, width: w, height: hh })
+  clipped.value = true
+  reveal()
+}
 async function toggleBig() {
   big.value = !big.value
   if (!props.wheel) viewer?.get('zoomScroll').toggle(big.value)
@@ -206,6 +238,7 @@ async function toggleBig() {
   if (props.xml != null && props.bigXml && props.bigXml !== props.xml) await load()
   else fit()
 }
+const fitAll = () => fit(true)
 // (a caller's own 「크게 보기」 — a map case's flowchart puts one in its heading: the box's own button sits at its bottom)
 defineExpose({ fit, toggleBig, isBig: () => big.value })
 </script>
@@ -219,7 +252,8 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
     <p v-if="loading" class="none wait"><span class="shimmer-text">그리는 중</span></p>
     <p v-else-if="empty" class="none">{{ failed || emptyText || '이 프로세스에는 저장된 BPMN 다이어그램이 없어요.' }}</p>
     <div v-else class="tools">
-      <button class="press" aria-label="화면에 맞추기" @click="fit">맞춤</button>
+      <small v-if="clipped" class="drag" data-testid="bpmn-clipped">끌거나 스크롤해서 나머지를 봐요</small>
+      <button class="press" aria-label="화면에 맞추기" data-testid="bpmn-fit" @click="fitAll">맞춤</button>
       <button class="press" :aria-label="big ? '작게 보기' : '크게 보기'" data-testid="bpmn-big" @click="toggleBig">{{ big ? '닫기' : '크게 보기' }}</button>
     </div>
   </div>
@@ -237,6 +271,7 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
 .scrim { position: fixed; inset: 0; z-index: 59; background: rgba(5 7 13 / .45); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); animation: fade-in .3s both; }
 .bpmn.big { position: fixed; inset: 40px; z-index: 60; height: auto; background: var(--regular-solid-bg); box-shadow: 0 30px 80px rgba(0 0 0 / .35); animation: pop-in .4s var(--spring) both; }
 .tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.tools .drag { align-self: center; padding: 0 10px; height: 26px; display: inline-flex; align-items: center; border-radius: 9999px; font-size: 12px; color: var(--text-secondary); background: color-mix(in srgb, var(--regular-solid-bg) 80%, transparent); }
 .tools button { height: 30px; padding: 0 12px; border-radius: 9999px; background: var(--regular-solid-bg); font-size: 12px; box-shadow: 0 2px 8px rgba(0 0 0 / .1); }
 /* diagram ink follows the theme; bpmn-js draws with inline styles, so override strokes/fills here */
 .host :deep(.bjs-powered-by) { display: none; }

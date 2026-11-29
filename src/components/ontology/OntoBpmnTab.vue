@@ -137,7 +137,8 @@ onBeforeUnmount(() => ro?.disconnect())
     <div ref="box" class="dg">
       <p v-if="err" class="none err" data-testid="onto-bpmn-error">{{ err }}</p>
       <p v-else-if="busy && !v" class="none pulse">그리는 중…</p>
-      <BpmnView v-if="v?.xml" ref="bv" :xml="v.xml" :height="h" fill pickable :badges="badges" :markers="markers" :attrs="attrs" empty-text="이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요."
+      <!-- (넓은 화면: 단계 이름이 읽히는 크기 아래로는 줄이지 않는다 — 긴 흐름은 앞에서부터, 나머지는 끌어서) -->
+      <BpmnView v-if="v?.xml" ref="bv" :xml="v.xml" :height="h" fill pickable :min-zoom="narrow ? 0 : 0.82" :label-size="14" :badges="badges" :markers="markers" :attrs="attrs" empty-text="이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요."
         @pick="onPick" @ready="(els) => (elements = els || [])" />
     </div>
     <!-- 휴대폰: 레인 목록(배지 · 단계) -->

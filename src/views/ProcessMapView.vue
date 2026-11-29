@@ -368,7 +368,7 @@ async function onClassicApplied(x) {
   const hit = (map.value?.processes || []).find((b) => (x?.names || []).includes(b.name))
   newMode.value = false
   if (hit) pickProc(hit.key)
-  editNote.value = { text: `Classic 정의 ${x?.ids?.length || 0}개를 지도로 옮겼어요 — 「관찰」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.`, proc: hit?.key || '' }
+  editNote.value = { text: `Classic 정의 ${x?.ids?.length || 0}개를 지도로 옮겼어요 — 「제안」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.`, proc: hit?.key || '' }
 }
 // path: 말로 고치기(POST /ontology/edit/plan) · 재료로 새 프로세스(POST /ontology/edit/material) — 같은 미리 보기
 async function askPlan(body, path = '/ontology/edit/plan') {

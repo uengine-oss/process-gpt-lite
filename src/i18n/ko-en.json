@@ -72,6 +72,7 @@
   "이 프로세스에는 저장된 BPMN 다이어그램이 없어요.": "This process has no saved BPMN diagram.",
   "맞춤": "Fit",
   "화면에 맞추기": "Fit to screen",
+  "끌거나 스크롤해서 나머지를 봐요": "Drag or scroll to see the rest",
   "작게 보기": "Smaller",
   "크게 보기": "Larger",
   "작업하는 중": "Working",
@@ -3923,7 +3924,7 @@
   "지도에는 이런 것이 없어요 — 원래 정의에는 남아요": "The map has none of these — they stay in the original definition",
   "잃는 것 없이 옮겨져요.": "Moves without losing anything.",
   "지도로 옮기는 중…": "Moving onto the map…",
-  "옮겼어요. 새 프로세스는 「관찰」 단계로 지도에 있어요.": "Moved. The new process is on the map at the \"Watch\" stage.",
+  "옮겼어요. 새 프로세스는 「제안」 단계로 지도에 있어요 — 채택하기 전에는 저절로 시작하지 않아요.": "Moved. The new process is on the map at the \"Suggest\" stage — it does not start on its own until it is adopted.",
   "다시 고르기": "Choose again",
   "지도로 옮기기": "Move onto the map",
   "옮기기는 관리자가 해요.": "An admin does the move.",
@@ -8867,8 +8868,8 @@
    "Definition-of-done items not checked yet: {0}. Submit anyway?"
   ],
   [
-   "Classic 정의 {0}개를 지도로 옮겼어요 — 「관찰」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.",
-   "Moved Classic definitions onto the map: {0} — at the \"Watch\" stage. Look at them as BPMN, set the lanes, then adopt."
+   "Classic 정의 {0}개를 지도로 옮겼어요 — 「제안」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.",
+   "Moved Classic definitions onto the map: {0} — at the \"Suggest\" stage. Look at them as BPMN, set the lanes, then adopt."
   ],
   [
    "{0} · 담당자의 컴퓨터",

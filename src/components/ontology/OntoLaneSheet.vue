@@ -41,7 +41,9 @@ function reset() {
 }
 async function load() {
   loading.value = true; err.value = ''
-  try { view.value = await call(procPath.value) } catch (e) { err.value = e.message; view.value = { lanes: [], processFolders: [] } } finally { loading.value = false }
+  // (회사 기본: 이 역할이 아직 회사 기본이 없어도 목록에 — ?role=)
+  const path = company.value && props.role ? `${procPath.value}?role=${encodeURIComponent(props.role)}` : procPath.value
+  try { view.value = await call(path) } catch (e) { err.value = e.message; view.value = { lanes: [], processFolders: [] } } finally { loading.value = false }
   reset()
 }
 watch(() => [props.procKey, props.role], () => { note.value = ''; load() }, { immediate: true })
