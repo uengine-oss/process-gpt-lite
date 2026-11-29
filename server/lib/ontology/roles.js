@@ -7,6 +7,7 @@ import { cypher, readGraph } from './store.js'
 import { CLS_KO, shownRoutine } from './structure.js'
 import { prompt } from './discovery.js'
 import { habitSettings } from './service.js'
+import { graphNow } from './clock.js' // (validFrom: the database's time, not this server's)
 
 const err = (status, message) => Object.assign(new Error(message), { status })
 const J = (s, d) => { try { return typeof s === 'string' ? JSON.parse(s) : s ?? d } catch { return d } }
@@ -47,7 +48,7 @@ export async function saveRole(me, key, { definition, competencies }) {
   const list = (Array.isArray(competencies) ? competencies : []).map((c) => ({ name: String(c.name || '').slice(0, 60), evidence: String(c.evidence || '').slice(0, 200) })).filter((c) => c.name)
   const rows = await cypher('MATCH (r:Role {key:$key}) SET r.definition=$definition, r.competencies=$competencies, r.confirmed=true, r.confirmed_by=$by RETURN r.key AS key',
     { key, definition: String(definition || '').slice(0, 600), competencies: JSON.stringify(list), by: me.email || String(me.id) },
-    { actor: me.email || String(me.id), reason: '역할 정의 확정', validFrom: new Date().toISOString() })
+    { actor: me.email || String(me.id), reason: '역할 정의 확정', validFrom: await graphNow() })
   if (!rows.length) throw err(404, '역할을 찾지 못했어요.')
   return roleView(key)
 }

@@ -14,6 +14,7 @@ import { periodOf, cronOfHint } from './mailbody.js'
 import { prompt, rules as skillRules } from './discovery.js'
 import { chatJson } from '../llm.js'
 import { scheduleConversation, briefConversation, aside, listOwn } from '../ownConversations.js'
+import { graphNow } from './clock.js' // (validFrom: the database's time, not this server's)
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -91,7 +92,7 @@ export async function writeTimers(habits, peopleOf, w) {
 // a schedule made, paused or removed: its timer event right away (the next count adds it to the role routine)
 export async function syncSchedule(id, { actor = 'system' } = {}) {
   if (!ontologyEnabled()) return null
-  const w = { validFrom: new Date().toISOString(), actor, reason: '예약 → 타이머 사건' }
+  const w = { validFrom: await graphNow(), actor, reason: '예약 → 타이머 사건' }
   const [s] = await schedulesOf([String(id)])
   if (!s) {
     await cypher(`MATCH (e:Event {key:$key})-[t:TRIGGERS]->(x:Task) SET t.status='gone' RETURN e.key AS key`, { key: `timer:${id}` }, w).catch(() => [])
@@ -153,7 +154,7 @@ export async function addProcessTimer(me, { proc, entry, cron, name }) {
   if (!start || !(p.tasks || []).includes(start)) throw err(400, '시작할 일을 이 프로세스의 일 중에서 골라 주세요.')
   if (cronKo(cron) === cron && String(cron).trim().split(/\s+/).length !== 5) throw err(400, '주기를 읽지 못했어요(분 시 일 월 요일).')
   const key = `timer:proc:${shaOf(`${proc}|${start}|${cron}`)}`
-  const w = { validFrom: new Date().toISOString(), actor: me.email || String(me.id), reason: `프로세스 타이머 — ${p.name}` }
+  const w = { validFrom: await graphNow(), actor: me.email || String(me.id), reason: `프로세스 타이머 — ${p.name}` }
   const [was] = await cypher('MATCH (e:Event {key:$key}) RETURN e.status AS status, e.schedule AS schedule', { key }).catch(() => [])
   await putNode('Event', key, { kind: 'timer', cls: '', name: cronKo(cron), n: 0, cron, tz: TZ, status: 'active', scope: 'company', schedule: '' }, { actor: w.actor, reason: w.reason })
   await putRel('TRIGGERS', ['Event', key], ['Task', start], { n: 0, p: 1, split: '', cond: '', source: 'told', scope: 'company', people: 0, shared: 0, status: 'active', pinned: true, autonomy: 'process' }, w)
@@ -181,7 +182,7 @@ export async function setTimerStatus(me, key, status) {
   if (!['active', 'paused', 'gone'].includes(status)) throw err(400, 'status 는 active · paused · gone 중 하나예요.')
   const [e] = await cypher('MATCH (e:Event {key:$key}) WHERE e.kind = $kind RETURN e.schedule AS schedule, e.name AS name', { key, kind: 'timer' })
   if (!e) throw err(404, '타이머를 찾지 못했어요.')
-  const w = { validFrom: new Date().toISOString(), actor: me.email || String(me.id), reason: `타이머 ${status === 'active' ? '켬' : status === 'paused' ? '멈춤' : '지움'}` }
+  const w = { validFrom: await graphNow(), actor: me.email || String(me.id), reason: `타이머 ${status === 'active' ? '켬' : status === 'paused' ? '멈춤' : '지움'}` }
   await cypher('MATCH (e:Event {key:$key}) SET e.status=$status RETURN e.key AS key', { key, status }, { actor: w.actor, reason: w.reason })
   await cypher('MATCH (e:Event {key:$key})-[t:TRIGGERS]->(x:Task) SET t.status=$status RETURN e.key AS key', { key, status }, w).catch(() => [])
   // the clock follows the graph

@@ -13,7 +13,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import Icon from '../Icon.vue'
 import { api } from '../../api.js'
-import { classicPlanSummary, lossyText, mergeText, modeKo, agentLabel, classicOutcome } from './formal.js'
+import { classicPlanSummary, lossyText, mergeText, modeKo, agentLabel, classicOutcome, CLASSIC_TRIMMED_KO } from './formal.js'
 
 const props = defineProps({ admin: Boolean, call: { type: Function, default: null } })
 const emit = defineEmits(['applied', 'close', 'preview'])
@@ -33,18 +33,25 @@ const q = ref('')
 const searched = ref('') // what the list on screen was found with
 // the definitions seen (a chosen one stays known when a search no longer lists it)
 const known = new Map()
+// (검토: 늦게 온 찾기 응답이 나중 것을 덮지 않게 — 마지막으로 보낸 것만 화면에)
+let loadSeq = 0
 async function load({ append = false } = {}) {
+  const my = ++loadSeq
   const find = q.value.trim()
   const off = append ? more.value || 0 : 0
   busy.value = append ? 'more' : busy.value === 'plan' ? busy.value : 'list'
   try {
     const qs = new URLSearchParams({ ...(find ? { q: find } : {}), ...(off ? { offset: String(off) } : {}) }).toString()
     const r = await call(`/ontology/classic${qs ? `?${qs}` : ''}`)
+    if (my !== loadSeq) return
     for (const d of r.defs || []) known.set(d.id, d)
     defs.value = append ? [...(defs.value || []), ...(r.defs || [])] : r.defs || []
     more.value = r.more ? r.next : null
     searched.value = find
-  } catch (e) { err.value = e.status === 404 ? 'Classic 옮기기를 아직 쓸 수 없어요 — 서버가 이 기능을 아직 몰라요.' : e.message; if (!append) defs.value = [] } finally { if (busy.value === 'list' || busy.value === 'more') busy.value = '' }
+  } catch (e) {
+    if (my !== loadSeq) return
+    err.value = e.status === 404 ? 'Classic 옮기기를 아직 쓸 수 없어요 — 서버가 이 기능을 아직 몰라요.' : e.message; if (!append) defs.value = []
+  } finally { if (my === loadSeq && (busy.value === 'list' || busy.value === 'more')) busy.value = '' }
 }
 onMounted(() => load())
 // (찾기는 서버에서: 치는 동안 조금 기다렸다가)
@@ -86,11 +93,14 @@ async function apply() {
     const r = await call('/ontology/classic/apply', { method: 'POST', body: { ids, ...(again.length ? { again } : {}) } })
     job.value = { id: r.job, status: 'running', queued: !!r.queued }
     doneIds.value = ids
+    // (이 요청의 것만 — r.req: 같은 정의를 앞서 다른 요청이 옮긴 결과는 이 요청의 것이 아니다. 줄 · 손에 든 것에도 결과에도 없는 정의는
+    // 결과가 밀려난 것: 기다리지 않는다. 예전 서버(req 없음)에서는 정의마다 마지막 결과)
+    const opts = (d) => (r.req ? { req: r.req, queue: d?.queue || [], batch: d?.batch || [] } : {})
     const tick = async () => {
       const j = await call(`/ontology/jobs/${encodeURIComponent(r.job)}`).catch(() => null)
       if (j) {
         job.value = { id: r.job, status: j.status, error: j.error, queued: job.value?.queued, feed: j.detail?.feed || [] }
-        outcome.value = classicOutcome(j.detail?.results || [], ids, names)
+        outcome.value = classicOutcome(j.detail?.results || [], ids, names, opts(j.detail))
       }
       if (!j || (j.status === 'running' && !outcome.value?.done)) { timer = setTimeout(tick, 1200); return }
       busy.value = ''
@@ -105,6 +115,8 @@ async function apply() {
         if (known.has(row.id)) Object.assign(known.get(row.id), patch)
       }
       chosen.value = chosen.value.filter((id) => !(outcome.value?.rows || []).some((x) => x.id === id && ['made', 'reimported', 'linked'].includes(x.state)))
+      // (결과가 밀려난 정의: 옮겼는지는 목록이 안다 — 다시 읽어 둔다)
+      if (outcome.value?.gone) load()
       if (outcome.value?.all && j.status !== 'failed') finish()
     }
     tick()
@@ -121,7 +133,7 @@ const sums = computed(() => (plans.value || []).map((p) => ({ ...p, s: classicPl
 // (the results come under the previews: brought into view when they are in)
 const resEl = ref(null)
 watch(() => outcome.value?.done, (d) => { if (d) nextTick(() => resEl.value?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })) })
-const RES_ICON = { made: 'check', reimported: 'check', linked: 'check', stale: 'alert', failed: 'alert', missing: 'alert', pending: 'clock' }
+const RES_ICON = { made: 'check', reimported: 'check', linked: 'check', stale: 'alert', failed: 'alert', missing: 'alert', gone: 'alert', pending: 'clock' }
 </script>
 
 <template>
@@ -188,6 +200,7 @@ const RES_ICON = { made: 'check', reimported: 'check', linked: 'check', stale: '
             <Icon :name="RES_ICON[x.state] || 'alert'" :size="12" /> <b>{{ x.name }}</b> <span class="rt">{{ x.text }}</span><small v-if="x.why" class="rw">{{ x.why }}</small>
           </li>
         </ul>
+        <small v-if="outcome.gone" class="trim" data-testid="onto-classic-trimmed">{{ CLASSIC_TRIMMED_KO }} — 옮겼는지는 「다시 고르기」의 목록에서 「옮김」 표시로 확인해 주세요.</small>
       </div>
       <div class="btns">
         <button class="ghost press" :disabled="busy === 'apply'" @click="back">다시 고르기</button>
@@ -259,4 +272,6 @@ h5 small { display: block; font-weight: 400; color: var(--text-secondary); font-
 .box.res li.made, .box.res li.reimported { color: var(--text-primary); }
 .box.res li.linked, .box.res li.stale { color: var(--text-secondary); }
 .box.res li.failed, .box.res li.missing { color: var(--color-error); }
+.box.res li.gone { color: var(--text-secondary); }
+.box.res .trim { display: block; margin-top: 6px; font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
 </style>

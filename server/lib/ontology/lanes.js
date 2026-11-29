@@ -120,12 +120,15 @@ export function laneFor(frozen, role, def = null) {
 // decide itself (from process · company): its mode says person · draft · agent (a lane left without a mode: as the definition says), its
 // list's first local CLI is where the step starts (the whole list rides along — the desktop is chosen when the step is taken), a list
 // that starts with the business agent runs it on the business agent. Otherwise (the task's own say, or no lane) as before: the
-// definition's runner, every person's step of an adopted process drafted first, the definition's own local agent.
+// definition's runner, every person's step of an adopted process drafted first, the definition's own local agent. A step whose 「사람」 is
+// its own explicit choice (def.runnerOwn — the process's set_runner for it, or its own lane: own) stays a person's step in an adopted
+// process too (검토 N5: an explicit choice for the step wins over the adoption default).
 // → {kind: 'agent' | 'draft' | 'person', local: {agent, offline, serverAgent, waitMinutes, agents?} | null}
+export const personSaid = (def = {}) => !!def.runnerOwn && (def.runner || 'person') === 'person'
 export function stepPlan(def = {}, lane = null, { adopted = false } = {}) {
   const asBefore = () => {
     const runner = def.runner === 'agent'
-    const draft = !runner && (def.runner === 'draft' || adopted)
+    const draft = !runner && (def.runner === 'draft' || (adopted && !personSaid(def)))
     return { kind: runner ? 'agent' : draft ? 'draft' : 'person', local: runner || draft ? def.local || null : null }
   }
   if (!lane || lane.from === 'task' || lane.from == null) return asBefore()
@@ -266,13 +269,18 @@ export async function keepLanes(caseId, lanes) {
 
 // the folders a lane names must be this company's managed shared folders (a template folder, or any folder the screen offers) that the
 // administrator saving it may read themselves (folders/service.js roleOf — an id alone is not enough: the lane hands the folder to the
-// lane's people's runs); their name is the label when none was given — a name of dots and spaces only is refused (agents.js templateDir)
-async function checkFolders(folders, me) {
-  if (!folders.length) return folders
-  const rows = await q(`select * from pro_folders where tenant_id=$1 and id = any($2::uuid[])`, [T(), folders.map((f) => f.folderId)])
+// lane's people's runs); their name is the label when none was given — a name of dots and spaces only is refused (agents.js templateDir).
+// Only the folders this save adds are checked (검토 N3): one the lane's latest row holds already was checked when it was added — an
+// administrator who cannot read a folder another administrator put on the lane can still save other changes (kept keeps its label)
+async function checkFolders(folders, me, kept = []) {
+  const had = new Map((kept || []).map((f) => [String(f.folderId), f]))
+  for (const f of folders) if (had.has(f.folderId) && !f.label) f.label = had.get(f.folderId).label || ''
+  const added = folders.filter((f) => !had.has(f.folderId))
+  if (!added.length) return folders
+  const rows = await q(`select * from pro_folders where tenant_id=$1 and id = any($2::uuid[])`, [T(), added.map((f) => f.folderId)])
   const by = new Map(rows.map((r) => [String(r.id), r]))
   const { roleOf } = await import('../folders/service.js')
-  for (const f of folders) {
+  for (const f of added) {
     const r = by.get(f.folderId)
     if (!r || r.kind !== 'managed') throw err(400, L('템플릿 폴더로 쓸 수 없는 폴더예요 — 이 회사의 공유 폴더(관리형)만 골라요.', 'That folder cannot be a template folder — pick one of this company\'s shared (managed) folders.'))
     if (!me?.id || !(await roleOf(r, { id: String(me.id) }))) throw err(400, L(`템플릿 폴더 「${clean(r.name)}」을 읽을 수 없어요 — 내가 읽을 수 있는 공유 폴더만 레인에 둘 수 있어요.`, `You cannot read the template folder "${clean(r.name)}" — a lane can only hold shared folders you can read.`))
@@ -299,7 +307,7 @@ export async function setLane(me, procKey, body = {}) {
     await q(`insert into pro_lane_agents (tenant_id, proc_key, role, cleared, reason, by_user) values ($1,$2,$3,true,$4,$5)`, [T(), at, role, why, by])
   } else {
     const v = cleanLane(body, { role })
-    await checkFolders(v.folders, me)
+    await checkFolders(v.folders, me, was?.folders || [])
     await q(`insert into pro_lane_agents (tenant_id, proc_key, role, mode, agents, wait_minutes, folders, reason, by_user) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [T(), at, role, v.mode, JSON.stringify(v.agents), v.waitMinutes, JSON.stringify(v.folders), why, by])
   }

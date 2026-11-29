@@ -9,12 +9,15 @@
 //          항목마다 부탁한 사람이 남아, 다른 관리자의 작업에 선 정의도 부탁한 사람으로 옮기고 기록된다. 한 번에 RUN_MAX 개씩 줄에서 꺼내
 //          작업 행에 「손에 든 것」(batch)으로 두고, 하나 끝날 때마다 batch 에서 빼고 결과(최근 RESULTS_MAX 개)를 더한다. 정의마다
 //          editmap.js applyEdit(source classic) — 키는 회사 · 정의로 정해져(classicKey) 다시 돌려도 프로세스 · 기록이 하나, pro_def_links 가
-//          있으면 건너뛴다. 옮긴 뒤 정의가 바뀐 것(stale)은 again 에 있을 때만 다시 옮긴다(같은 키 · 같은 「새 프로세스」 기록을 지금 정의로 —
-//          reimported), 아니면 「정의가 바뀜」 표시만(지도는 그대로).
+//          있으면 건너뛴다. 옮긴 뒤 정의가 바뀐 것(stale)은 again 에 있을 때만 다시 옮긴다(같은 키의 프로세스를 지금 정의로 — reimported.
+//          「새 프로세스」 기록은 앞 것을 그대로 두고 하나 더: 그 전 시각의 건 · 보기는 앞 흐름 — editmap.js · refine.js currentRows), 아니면
+//          「정의가 바뀜」 표시만(지도는 그대로). 적용마다 요청 id(req)가 줄의 항목 · 결과에 실려, 화면은 제 요청의 결과만 본다.
 //   여러 대(설계 원칙 D-1129-07): 작업은 받은 BFF 안에서 돌지만 상태는 모두 작업 행에 있다 — 줄 · 손에 든 것 · 결과 · 맥박(beat, DB 시각, 30초마다)
 //          · 임자(owner, 그 실행의 표). 맥박이 LEASE_SEC 넘게 멎은 작업은 어느 BFF 든 조건부 UPDATE … RETURNING 으로 넘겨받아(임대) 손에 든
 //          것부터 다시 돈다(옮기기는 같은 키라 다시 해도 하나) — 화면이 보는 작업 GET · 다음 적용 · 목록 GET 에서. 같은 정의에서 STUCK_MAX 번
-//          멈추면 그 정의는 실패로 두고 나머지를 이어 간다. 임자가 바뀐 작업은 옛 실행이 다음 쓰기에서 알아채고 멈춘다.
+//          멈추면 그 정의는 실패로 두고 나머지를 이어 간다. 맥박은 뛰는데 정의 하나를 HOLD_SEC 넘게 든 작업(그 옮기기가 멈춤)도 넘겨받아
+//          그 정의를 곧바로 실패(stuck)로 둔다. 임자가 바뀐 작업은 옛 실행이 맥박(행을 못 찾음) · 다음 정의를 들 때(holdItem) · 다음 쓰기에서
+//          알아채고 멈춘다.
 // 원래 정의(proc_def · form_def)는 읽기만 한다. 옮긴 프로세스는 제안 단계(채택은 따로).
 import crypto from 'node:crypto'
 import { config } from '../../config.js'
@@ -44,7 +47,13 @@ export const STEP_MAX = 200     // a definition's steps (말로 고치기 draws 
 export const LEASE_SEC = 120    // a running job whose heartbeat is older than this: its server went away — any server takes it over
 export const BEAT_MS = 30_000   // the running server's heartbeat
 export const STUCK_MAX = 3      // taken over this many times on the same definition: that one is set aside as failed
+export const HOLD_SEC = 600     // one definition held this long while its server still beats: its move hangs (a graph call that never answers) —
+                                // any server takes the job over and sets that definition aside as failed (stuck)
 export const LIST_PAGE = 100    // definitions in one page of the list
+export const OFFSET_MAX = 100_000 // the list's furthest offset (a page past every company's definitions)
+// (SQL over the job row) its heartbeat stopped · it has held its definition in hand for so long while it kept beating
+const BEAT_OLD = (p) => `coalesce((detail->>'beat')::timestamptz, started_at) < now() - make_interval(secs => ${p})`
+const HELD_LONG = (p) => `coalesce((detail->>'heldAt')::timestamptz < coalesce((detail->>'beat')::timestamptz, started_at) - make_interval(secs => ${p}), false)`
 // a definition's id as Process GPT keeps it (an English key, a uuid, or a Korean name with spaces) — no control characters
 const ID = /^[^\u0000-\u001f\u007f]{1,200}$/u
 
@@ -54,23 +63,27 @@ export const idsOf = (ids) => uniq((Array.isArray(ids) ? ids : []).map((x) => St
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // who asked for a definition to be moved (kept on its queue item — the job may be another administrator's, or taken over by another server)
 export const requesterOf = (me) => ({ id: String(me?.id ?? ''), email: String(me?.email || ''), ...(me?.name ? { name: String(me.name).slice(0, 80) } : {}) })
-// a queue item {id, by, again?} (an id alone — a job written before items carried their requester — is the job owner's)
+// a queue item {id, by, again?, req?} (an id alone — a job written before items carried their requester — is the job owner's). req: the
+// request that queued it (startClassic) — its result carries it, so a screen reads only its own request's results
+const REQ = /^[0-9a-f-]{8,64}$/i
 export function itemOf(x, owner = { id: '', email: '' }) {
   if (typeof x === 'string') return ID.test(x) ? { id: x, by: owner } : null
   if (!x || typeof x !== 'object' || !ID.test(String(x.id ?? ''))) return null
-  return { id: String(x.id), by: x.by?.id ? { id: String(x.by.id), email: String(x.by.email || ''), ...(x.by.name ? { name: String(x.by.name) } : {}) } : owner, ...(x.again ? { again: true } : {}) }
+  return { id: String(x.id), by: x.by?.id ? { id: String(x.by.id), email: String(x.by.email || ''), ...(x.by.name ? { name: String(x.by.name) } : {}) } : owner, ...(x.again ? { again: true } : {}),
+    ...(REQ.test(String(x.req || '')) ? { req: String(x.req) } : {}) }
 }
 const ownerOf = (j) => ({ id: j?.user_id ? String(j.user_id) : '', email: String(j?.detail?.by || '') })
-// a request's items: each id once, again only for the ids it names
-export function itemsOf(me, { ids = [], again = [] } = {}) {
+// a request's items: each id once, again only for the ids it names, each stamped with the request (req)
+export function itemsOf(me, { ids = [], again = [] } = {}, req = null) {
   const re = new Set(idsOf(again))
   const by = requesterOf(me)
-  return idsOf(ids).map((id) => ({ id, by, ...(re.has(id) ? { again: true } : {}) }))
+  return idsOf(ids).map((id) => ({ id, by, ...(re.has(id) ? { again: true } : {}), ...(req ? { req } : {}) }))
 }
-// of a job's results, each of these ids' latest (a definition queued twice answers with its last move)
-export function resultsFor(results = [], ids = []) {
+// of a job's results, each of these ids' latest — of one request when req is given (a definition queued twice answers with its last move;
+// another request's result for the same id is not this one's)
+export function resultsFor(results = [], ids = [], req = null) {
   const want = new Set(ids), out = new Map()
-  for (const r of Array.isArray(results) ? results : []) if (r && want.has(r.id)) out.set(r.id, r)
+  for (const r of Array.isArray(results) ? results : []) if (r && want.has(r.id) && (!req || r.req === req)) out.set(r.id, r)
   return ids.filter((id) => out.has(id)).map((id) => out.get(id))
 }
 
@@ -229,7 +242,7 @@ const likeOf = (s) => `%${String(s).replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 export async function listClassic({ q: find = '', offset = 0, limit = LIST_PAGE } = {}) {
   const f = clean(find).slice(0, 80)
   const n = Math.min(Math.max(1, Math.floor(Number(limit) || LIST_PAGE)), 200)
-  const off = Math.max(0, Math.floor(Number(offset) || 0))
+  const off = Math.min(OFFSET_MAX, Math.max(0, Math.floor(Number(offset) || 0)))
   await resumeStale().catch((e) => console.warn('[ontology] classic resume', e.message))
   const rows = await q(`select id, name, description, type, definition, saved_at from proc_def
                         where tenant_id=$1 and not coalesce(isdeleted,false) and coalesce(type,'') <> 'dmn' and id not like 'onto\\_%'
@@ -278,66 +291,80 @@ export async function planClassic(me, { ids = [] } = {}) {
 }
 
 // ---------- 적용 (a job) ----------
-// POST /ontology/classic/apply {ids, again?} → {job, queued?, resumed?}: a running job of the company takes these into its queue (one job per
-// company at a time) — within the cap, in the same UPDATE (two requests at once cannot both pass it); a full queue is 400, nothing dropped.
-// again: the ids among them to move again although they were moved before (their definition changed since — the screen's 「정의가 바뀜」)
+// POST /ontology/classic/apply {ids, again?} → {job, req, queued?, resumed?}: a running job of the company takes these into its queue (one job
+// per company at a time) — within the cap, in the same UPDATE (two requests at once cannot both pass it); a full queue is 400, nothing dropped.
+// again: the ids among them to move again although they were moved before (their definition changed since — the screen's 「정의가 바뀜」).
+// req: this request's id, on each of its queue items and results (a screen reads only its own request's results — resultsFor)
+export const START_TRIES = 5
 export async function startClassic(me, { ids = [], again = [] } = {}) {
   const { isAdmin } = await import('./service.js')
   if (!(await isAdmin(me))) throw err(403, L('옮기기는 관리자만 할 수 있어요.', 'Only an administrator can move definitions.'))
   if (idsOf(ids).length > QUEUE_MAX) throw err(400, L(`한 번에 ${QUEUE_MAX}개까지 줄에 세워요 — 나눠서 옮겨 주세요.`, `Up to ${QUEUE_MAX} definitions can wait at once — move them in parts.`))
-  const items = itemsOf(me, { ids, again })
+  const req = crypto.randomUUID()
+  const items = itemsOf(me, { ids, again }, req)
   if (!items.length) throw err(400, L('옮길 정의를 골라 주세요.', 'Choose the definitions to move.'))
   const tenant = T()
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < START_TRIES; i++) {
     const [run] = await q(`update pro_onto_jobs set detail = jsonb_set(detail, '{queue}', coalesce(detail->'queue', '[]'::jsonb) || $2::jsonb), total = total + $3
                            where tenant_id=$1 and kind='classic' and status='running'
                              and jsonb_array_length(coalesce(detail->'queue', '[]'::jsonb)) + jsonb_array_length(coalesce(detail->'batch', '[]'::jsonb)) + $3 <= $4
-                           returning id, coalesce((detail->>'beat')::timestamptz, started_at) < now() - make_interval(secs => $5) as stale`,
-    [tenant, JSON.stringify(items), items.length, QUEUE_MAX, LEASE_SEC])
+                           returning id, (${BEAT_OLD('$5')} or ${HELD_LONG('$6')}) as stale`,
+    [tenant, JSON.stringify(items), items.length, QUEUE_MAX, LEASE_SEC, HOLD_SEC])
     if (run) {
       const resumed = run.stale ? await resumeStale(run.id).catch((e) => { console.warn('[ontology] classic resume', e.message); return false }) : false
-      return { job: run.id, queued: true, ...(resumed ? { resumed: true } : {}) }
+      return { job: run.id, req, queued: true, ...(resumed ? { resumed: true } : {}) }
     }
     const [full] = await q(`select jsonb_array_length(coalesce(detail->'queue', '[]'::jsonb)) + jsonb_array_length(coalesce(detail->'batch', '[]'::jsonb)) as n
                             from pro_onto_jobs where tenant_id=$1 and kind='classic' and status='running'`, [tenant])
-    if (full) {
+    // (full only when these do not fit — a job another request started after the UPDATE above, with room, is joined on the next round)
+    if (full && Number(full.n) + items.length > QUEUE_MAX) {
       throw err(400, L(`옮기는 작업의 줄이 가득 찼어요 — 지금 ${full.n}개가 기다리고 있고 줄은 ${QUEUE_MAX}개까지예요. 줄이 줄어든 뒤 다시 옮겨 주세요.`,
         `The moving job's queue is full — ${full.n} definitions are waiting and it holds ${QUEUE_MAX}. Move these once it has gone down.`))
     }
+    if (full) continue
     const token = crypto.randomUUID()
     const [job] = await q(`insert into pro_onto_jobs (tenant_id, user_id, kind, total, detail) values ($1, $2, 'classic', $3, $4::jsonb || jsonb_build_object('beat', now()))
                            on conflict (tenant_id) where kind = 'classic' and status = 'running' do nothing returning id`,
     [tenant, UUID.test(String(me.id)) ? me.id : null, items.length, JSON.stringify({ queue: items, batch: [], results: [], owner: token, stuck: 0, by: me.email || String(me.id) })])
-    if (job) { launch(tenant, job.id, token); return { job: job.id } }
+    if (job) { launch(tenant, job.id, token); return { job: job.id, req } }
   }
   throw err(409, L('옮기는 작업을 시작하지 못했어요 — 잠시 뒤 다시 해 주세요.', "Couldn't start moving — please try again in a moment."))
 }
 
-// the company's running job (or the one named) whose heartbeat stopped: taken over here — claimed with one conditional UPDATE (the lease:
-// two servers asking at once, one gets it) and run from the batch it held. → true when this server took it
+// the company's running job (or the one named) whose heartbeat stopped, or that has held one definition for HOLD_SEC while it kept beating
+// (that move hangs): taken over here — claimed with one conditional UPDATE (the lease: two servers asking at once, one gets it) and run from
+// the batch it held. → true when this server took it
 export async function resumeStale(jobId = null) {
   const tenant = T()
   if (jobId && !UUID.test(String(jobId))) return false
   const [j] = await q(`select id from pro_onto_jobs where tenant_id=$1 and kind='classic' and status='running' and ($2::uuid is null or id=$2::uuid)
-                         and coalesce((detail->>'beat')::timestamptz, started_at) < now() - make_interval(secs => $3) limit 1`, [tenant, jobId, LEASE_SEC])
+                         and (${BEAT_OLD('$3')} or ${HELD_LONG('$4')}) limit 1`, [tenant, jobId, LEASE_SEC, HOLD_SEC])
   if (!j) return false
   const token = await claim(j.id)
   if (!token) return false
   launch(tenant, j.id, token)
   return true
 }
+const STUCK_WHY = {
+  beat: () => L('옮기는 동안 서버가 여러 번 멈췄어요 — 이 정의는 건너뛰었어요. 다시 옮겨 보세요.', 'The server stopped several times while moving it — this definition was skipped. Try moving it again.'),
+  held: () => L(`이 정의를 옮기는 데 ${Math.round(HOLD_SEC / 60)}분 넘게 걸려 멈춘 것으로 봤어요 — 이 정의는 건너뛰었어요. 다시 옮겨 보세요.`,
+    `Moving this definition took more than ${Math.round(HOLD_SEC / 60)} minutes, so it was taken as stuck and skipped. Try moving it again.`),
+}
+// takeover: why — 'beat' (the heartbeat stopped) · 'held' (one definition held too long while it beat: that definition is set aside at once)
 async function claim(jobId) {
   const token = crypto.randomUUID()
-  const [j] = await q(`update pro_onto_jobs set detail = detail || jsonb_build_object('beat', now(), 'owner', $2::text, 'stuck', coalesce((detail->>'stuck')::int, 0) + 1)
-                       where id=$1 and status='running' and coalesce((detail->>'beat')::timestamptz, started_at) < now() - make_interval(secs => $3)
-                       returning user_id, detail`, [jobId, token, LEASE_SEC])
+  const [j] = await q(`update pro_onto_jobs set detail = (detail - 'heldAt') || jsonb_build_object('beat', now(), 'owner', $2::text, 'stuck', coalesce((detail->>'stuck')::int, 0) + 1,
+                         'takeover', case when ${HELD_LONG('$4')} then 'held' else 'beat' end)
+                       where id=$1 and status='running' and (${BEAT_OLD('$3')} or ${HELD_LONG('$4')})
+                       returning user_id, detail`, [jobId, token, LEASE_SEC, HOLD_SEC])
   if (!j) return null
   const batch = Array.isArray(j.detail?.batch) ? j.detail.batch : []
-  if (Number(j.detail?.stuck) >= STUCK_MAX && batch.length) {
-    // the definition in hand stopped its server again and again: set aside as failed, the rest go on
+  const held = j.detail?.takeover === 'held'
+  if ((held || Number(j.detail?.stuck) >= STUCK_MAX) && batch.length) {
+    // the definition in hand hung its move, or stopped its server again and again: set aside as failed (stuck), the rest go on
     const item = itemOf(batch[0], ownerOf(j))
-    const r = { id: item?.id || String(batch[0]?.id || batch[0]), state: 'failed', by: item?.by?.email || item?.by?.id || '',
-      why: L('옮기는 동안 서버가 여러 번 멈췄어요 — 이 정의는 건너뛰었어요. 다시 옮겨 보세요.', 'The server stopped several times while moving it — this definition was skipped. Try moving it again.') }
+    const r = { id: item?.id || String(batch[0]?.id || batch[0]), state: 'failed', stuck: true, by: item?.by?.email || item?.by?.id || '', why: STUCK_WHY[held ? 'held' : 'beat'](),
+      ...(item?.again ? { again: true } : {}), ...(item?.req ? { req: item.req } : {}) }
     await finishItem(jobId, token, r.id, r)
   }
   return token
@@ -354,8 +381,15 @@ const withTenant = async (tenant, fn) => (await import('../tenant.js')).withTena
 
 // the batch in hand (left half done by a server that went away: again — a move is idempotent), else the next RUN_MAX of the queue moved
 // into it; an empty queue ends the job. The row is locked meanwhile; a job whose owner is not this run any more gives nothing (it was taken
-// over — this run stops)
+// over — this run stops). A batch of items none of which could be read is dropped and the next one taken — after the connection is back
+const AGAIN = Symbol('again')
 async function takeBatch(jobId, token) {
+  for (;;) {
+    const got = await takeOnce(jobId, token)
+    if (got !== AGAIN) return got
+  }
+}
+async function takeOnce(jobId, token) {
   const c = await pool.connect()
   try {
     await c.query('begin')
@@ -370,7 +404,7 @@ async function takeBatch(jobId, token) {
     }
     const queue = Array.isArray(j.detail?.queue) ? j.detail.queue : []
     if (!queue.length) {
-      await c.query(`update pro_onto_jobs set status='done', finished_at=now(), detail = detail || jsonb_build_object('batch', '[]'::jsonb, 'beat', now()) where id=$1`, [jobId])
+      await c.query(`update pro_onto_jobs set status='done', finished_at=now(), detail = (detail - 'heldAt') || jsonb_build_object('batch', '[]'::jsonb, 'beat', now()) where id=$1`, [jobId])
       await c.query('commit')
       return null
     }
@@ -379,18 +413,27 @@ async function takeBatch(jobId, token) {
       [jobId, JSON.stringify(queue.slice(RUN_MAX)), JSON.stringify(next)])
     await c.query('commit')
     // (an item that could not be read — none, unless the row was written by hand — is dropped with the batch it came in)
-    return next.length ? next : takeBatch(jobId, token)
+    return next.length ? next : AGAIN
   } catch (e) {
     await c.query('rollback').catch(() => {})
     throw e
   } finally { c.release() }
 }
 
+// the definition about to be moved, taken in hand by this run: only while this run still owns the job and it is the first in hand (false:
+// taken over — stop before moving it). The time it was taken (heldAt) lets any server take over a move that hangs (HOLD_SEC)
+async function holdItem(jobId, token, id) {
+  const [row] = await q(`update pro_onto_jobs set detail = detail || jsonb_build_object('heldAt', now(), 'beat', now())
+                         where id=$1 and status='running' and detail->>'owner'=$2 and (detail->'batch'->0->>'id' = $3 or detail->'batch'->>0 = $3) returning id`,
+  [jobId, token, String(id)])
+  return !!row
+}
+
 // one definition done: out of the batch in hand, its result in (the newest RESULTS_MAX kept), the heartbeat — only while this run still owns
 // the job and the definition is the first in hand (false: taken over; stop)
 async function finishItem(jobId, token, id, r) {
   const [row] = await q(`update pro_onto_jobs set done = done + 1, found = found + $4,
-                           detail = jsonb_set(jsonb_set(jsonb_set(jsonb_set(detail,
+                           detail = jsonb_set(jsonb_set(jsonb_set(jsonb_set(detail - 'heldAt',
                              '{batch}', coalesce(detail->'batch', '[]'::jsonb) - 0),
                              '{results}', (select coalesce(jsonb_agg(e order by o), '[]'::jsonb) from (select e, o from jsonb_array_elements(coalesce(detail->'results', '[]'::jsonb) || $5::jsonb)
                                            with ordinality t(e, o) order by o desc limit $6) s)),
@@ -412,36 +455,51 @@ const LINE = {
 }
 export const lineOf = (r) => (LINE[r?.state] || LINE.failed)(r)
 // the job's run on this server: batch by batch, each definition moved as the person who asked for it (their language too), the heartbeat
-// every BEAT_MS while it runs. → the people it moved definitions for (told when it ends)
-export async function runClassic(jobId, token) {
+// every BEAT_MS while it runs. A heartbeat that finds the job no longer this run's (taken over) stops the beat, and the run stops before its
+// next definition; before each definition it takes it in hand as the owner (holdItem), else it stops. → the people it moved definitions for
+// (told when it ends)
+// (beatMs · move: tests — a short heartbeat, a move that waits)
+export async function runClassic(jobId, token, { beatMs = BEAT_MS, move = moveOne } = {}) {
   const { sayer } = await import('./feed.js')
   const say = sayer(jobId, 120)
   const people = new Set()
-  const beat = setInterval(() => {
-    q(`update pro_onto_jobs set detail = jsonb_set(detail, '{beat}', to_jsonb(now())) where id=$1 and status='running' and detail->>'owner'=$2`, [jobId, token]).catch(() => {})
-  }, BEAT_MS)
-  beat.unref?.()
+  const beat = beater(jobId, token, beatMs)
   try {
     for (;;) {
+      if (beat.lost) return [...people]
       const batch = await takeBatch(jobId, token)
       if (!batch) return [...people]
       for (const item of batch) {
+        if (beat.lost || !(await holdItem(jobId, token, item.id))) return [...people] // (taken over — the new owner goes on from its batch)
         const me = item.by
         const lang = await langOf(UUID.test(me.id) ? me.id : null).catch(() => 'ko')
         const r = await withLang(lang, async () => {
-          try { return await moveOne(me, item.id, { again: !!item.again }) } catch (e) {
+          try { return await move(me, item.id, { again: !!item.again }) } catch (e) {
             if (!e.status) console.warn('[ontology] classic', item.id, e.message)
             return { id: item.id, state: 'failed', why: e.status ? e.message : L('처리하지 못했어요.', "Couldn't process it.") }
           }
         })
-        const out = { ...r, by: me.email || me.id, ...(item.again ? { again: true } : {}) }
+        const out = { ...r, by: me.email || me.id, ...(item.again ? { again: true } : {}), ...(item.req ? { req: item.req } : {}) }
         if (!(await finishItem(jobId, token, item.id, out))) return [...people] // (taken over by another server — it goes on from here)
         if (UUID.test(me.id)) people.add(me.id)
         await withLang(lang, () => say(lineOf(out), out.state))
       }
     }
-  } finally { clearInterval(beat) }
+  } finally { beat.stop() }
 }
+
+// the run's heartbeat: every ms the job's beat, only while this run owns it. An UPDATE that finds no row (another server took the job over,
+// or it ended) means the lease is lost: lost turns true and the beat stops. → {lost, stop()}
+export function beater(jobId, token, ms = BEAT_MS) {
+  const b = { lost: false, stop: () => clearInterval(timer) }
+  const timer = setInterval(() => {
+    q(`update pro_onto_jobs set detail = jsonb_set(detail, '{beat}', to_jsonb(now())) where id=$1 and status='running' and detail->>'owner'=$2 returning id`, [jobId, token])
+      .then((rows) => { if (!rows.length && !b.lost) { b.lost = true; clearInterval(timer) } }).catch(() => {})
+  }, ms)
+  timer.unref?.()
+  return b
+}
+export { holdItem }
 
 // one definition onto the map (or nothing, when it is there already). again: moved before, its definition changed since, and the person
 // chose it again — the same process (the same key, the same 새 프로세스 row) takes the definition as it is now

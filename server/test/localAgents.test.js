@@ -3,7 +3,7 @@
 // the server agent; the wait running out → the server agent; never another person's desktop), the steering relay, and the link itself
 // over a real WebSocket. The step side (prepare · complete · delegate) is replaced by recorders: no process engine here.
 // Run: node --test test/localAgents.test.js  (needs the local database; rows go to the test tenant "localagent-test" and are removed)
-import test, { after, before } from 'node:test'
+import test, { after, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import http from 'node:http'
@@ -341,6 +341,46 @@ test('다시 줄을 선 실행: 앞 시도의 템플릿 폴더 목록은 비우�
     assert.deepEqual((await J.byId(j.id)).sent_templates, [])
     await H.gone(b.link)
   } finally { J.setHooks({ prepare: record('prepare') }) }
+})
+
+// (검토 N1) SQL 069 가 아직 돌지 않은 DB(pro_local_jobs.sent_templates 가 없음): 그 열을 이름하는 문장은 42703 — 그 열 없이 다시 보내, 단계는
+// 그대로 줄을 서고 데스크톱으로 가며(「offered」에 남지 않음) 알림은 한 번. q() 는 대역(그 열을 이름하면 42703, 나머지는 실제 DB). 대역은
+// 모듈 대역이 있어야(--experimental-test-module-mocks) — 없으면 건너뜀
+test('069 전의 DB(sent_templates 없음): 그 열 없이 다시 보내 줄을 서고 데스크톱으로 감 · 알림은 한 번', { skip: !db || typeof mock.module !== 'function' }, async (t) => {
+  H.reset()
+  const supaUrl = new URL('../lib/supa.js', import.meta.url).href
+  const real = await import(supaUrl)
+  const refused = []
+  const stub = async (sql, args) => {
+    if (/sent_templates/.test(sql)) { refused.push(sql.replace(/\s+/g, ' ').trim().slice(0, 30)); throw Object.assign(new Error('column "sent_templates" of relation "pro_local_jobs" does not exist'), { code: '42703' }) }
+    return real.q(sql, args)
+  }
+  const m = mock.module(supaUrl, { namedExports: { ...real, q: stub } })
+  const warn = t.mock.method(console, 'warn', () => {})
+  try {
+    // (a fresh copy of jobs.js that reads the stand-in — the hub and the desktops are the shared ones)
+    const J2 = await import(`../lib/localAgents/jobs.js?no069=${Date.now()}`)
+    J2.setHooks({ prepare: async () => ({ prompt: 'p', git: { folder: { id: crypto.randomUUID() }, line: 'inst/x', branch: 'pgpt-agent/x' }, templates: [{ folderId: crypto.randomUUID(), label: '견적 템플릿' }] }) })
+    const a = await desktop(userA)
+    const j = await J2.enqueue(spec(userA))
+    assert.equal(j.state, 'offered', '줄을 서고 내줌')
+    assert.deepEqual(a.jobs(), [j.id], '데스크톱이 받음')
+    const row = await J.byId(j.id)
+    assert.deepEqual([row.state, String(row.device_id), row.prompt], ['offered', a.device.id, 'p'], '내준 것이 남음(그 열만 빼고)')
+    assert.equal(refused.length, 1, '처음 문장(줄 세우기)만 거절되고, 그 뒤로는 그 열을 빼고 보냄')
+    assert.match(refused[0], /^insert into pro_local_jobs/)
+    assert.deepEqual(row.sent_templates, [], '내주기도 그 열 없이(이 DB 에는 열이 있어 기본값 그대로)')
+    const said = () => warn.mock.calls.filter((c) => /sent_templates/.test(String(c.arguments[0]))).length
+    assert.equal(said(), 1, '알림은 한 번')
+    // the next job: the column is left out at once — nothing refused, nothing said again
+    const k = await J2.enqueue(spec(userA))
+    assert.equal(k.state, 'offered')
+    assert.equal(refused.length, 1)
+    assert.equal(said(), 1)
+    // any other error is not taken for a missing column
+    await assert.rejects(J2.enqueue({ ...spec(userA), userId: 'not-a-uuid' }), (e) => e.code !== '42703')
+    await H.gone(a.link)
+  } finally { m.restore() }
 })
 
 test('기다리는 시간이 지나면 서버 에이전트로', { skip: !db }, async () => {

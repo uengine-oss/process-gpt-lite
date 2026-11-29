@@ -61,7 +61,9 @@ export function pickFallback(agents = [], devices = null, { waitMinutes = null }
 // decides (사람 · AI 초안 먼저 · AI 끝까지); without one — or when the task decides for itself (lane from 'task') — as before: the
 // definition's runner, every person's step of an adopted (자동) process drafted first. → {kind: agent | draft | person}
 export function planFallback(def = {}, lane = null, { adopted = false } = {}) {
-  const before = def?.runner === 'agent' ? 'agent' : def?.runner === 'draft' || adopted ? 'draft' : 'person'
+  // (a 「사람」 the step chose itself — def.runnerOwn — is not drafted in an adopted process: lanes.js personSaid)
+  const own = !!def?.runnerOwn && (def?.runner || 'person') === 'person'
+  const before = def?.runner === 'agent' ? 'agent' : def?.runner === 'draft' || (adopted && !own) ? 'draft' : 'person'
   if (!lane || lane.from === 'task' || lane.from == null) return { kind: before }
   return { kind: lane.mode === 'complete' ? 'agent' : lane.mode === 'draft' ? 'draft' : lane.mode === 'person' ? 'person' : before }
 }

@@ -512,6 +512,10 @@ try {
     const w0 = calls.filter((c) => c.write).length
     const s = await applyAndWait(boss, [DEF])
     check('without again: stale, the map as it was', s.body?.detail?.results?.[0]?.state === 'stale' && eq(await graphDump(), g0) && (FAKE || calls.filter((c) => c.write).length === w0), JSON.stringify(s.body?.detail?.results))
+    // (검토 N9: a case pinned to its start before the re-import reads the map as of then — the time the next move must not change)
+    const { graphNow } = await import('../lib/ontology/clock.js')
+    const pin = await graphNow()
+    await new Promise((ok) => setTimeout(ok, 20))
     const j = await applyAndWait(boss, [DEF], { again: [DEF] })
     const r = j.body?.detail?.results?.[0] || {}
     check('again: reimported, the same key, 6 steps', r.state === 'reimported' && r.proc === KEY && r.steps === 6 && r.again === true, JSON.stringify(r))
@@ -538,9 +542,15 @@ try {
     check('each step of the process has one HAS_TASK', b && b.tasks.every((k) => g.hasTask.filter((x) => x.from === KEY && x.to === k).length === 1), JSON.stringify(g.hasTask.filter((x) => x.from === KEY).map((x) => x.to)))
     check('the new step is a said task', g.tasks.find((t) => t.key === '고객 회신 메일')?.kind === 'said')
     check('the replace ran as one SET (name · summary · tasks · entries)', FAKE || calls.some((c) => c.group === 'classic.again' && /SET b\.name=\$name, b\.summary=\$summary, b\.tasks=\$tasks, b\.entries=\$entries$/.test(c.q) && !c.err))
-    const cs = await q(`select args, why from pro_corrections where tenant_id=$1 and proc_key=$2 and op='new_process'`, [TENANT, KEY])
-    check('one 새 프로세스 row, now with the new step, its note names the retired one', cs.length === 1 && cs[0].args.steps.some((x) => x.name === '고객 회신 메일') && /지도에서 내린 일: 고객 회신/.test(cs[0].why || ''),
+    const cs = await q(`select args, why, at from pro_corrections where tenant_id=$1 and proc_key=$2 and op='new_process' order by at, id`, [TENANT, KEY])
+    check('새 프로세스 rows: the earlier kept as it was, the re-import one more (after the pin) with the new step, its note names the retired one',
+      cs.length === 2 && cs[0].args.steps.some((x) => x.name === '고객 회신') && !cs[0].args.steps.some((x) => x.name === '고객 회신 메일')
+      && cs[1].args.steps.some((x) => x.name === '고객 회신 메일') && /지도에서 내린 일: 고객 회신/.test(cs[1].why || '') && new Date(cs[1].at) > new Date(pin),
       JSON.stringify(cs.map((c) => [c.args?.steps?.map((x) => x.name), c.why])))
+    // the map as of the pin (a pinned case · a past view): the earlier steps — the graph's then and the earlier row
+    const past = await call(ha, 'GET', `${pathOf(KEY, 'bpmn')}?at=${encodeURIComponent(pin)}`)
+    check('BPMN as of before the re-import draws the earlier steps', past.status === 200 && past.body?.tasks?.some((t) => t.key === '고객 회신') && !past.body?.tasks?.some((t) => t.key === '고객 회신 메일'),
+      JSON.stringify(past.body?.tasks?.map((t) => t.key) || past.body))
     const [link] = await q('select state from pro_def_links where tenant_id=$1 and proc_def_id=$2', [TENANT, DEF])
     check('pro_def_links linked again', link?.state === 'linked')
     check('the lane a person may have set is kept', r.lanes?.kept === 1, JSON.stringify(r.lanes))
@@ -553,7 +563,8 @@ try {
     check('again once more, nothing changed: linked, nothing written', once.body?.detail?.results?.[0]?.state === 'linked' && eq(g2, g), JSON.stringify(once.body?.detail?.results))
     // (the steps the definition no longer has: what is left of them — the same on both stores)
     const left = { retired: { status: await rawTask('고객 회신', 'status'), link: links.includes('고객 회신') }, kept: { status: await rawTask('대표 승인', 'status'), link: links.includes('대표 승인') } }
-    return { result: { ...r, by: undefined }, process: b, hasTask: g.hasTask.filter((x) => x.from === KEY).map((x) => x.to).sort(), left, bpmn: v.body?.tasks?.map((t) => t.key), sim: sim.body?.steps?.map((x) => x.task) }
+    return { result: { ...r, by: undefined, req: undefined }, process: b, hasTask: g.hasTask.filter((x) => x.from === KEY).map((x) => x.to).sort(), left, bpmn: v.body?.tasks?.map((t) => t.key),
+      pastBpmn: past.body?.tasks?.map((t) => t.key), sim: sim.body?.steps?.map((x) => x.task) }
   })
 
   // ---- remove (이 프로세스 지우기) and move again: the same key comes back as 제안, no second HAS_TASK ----

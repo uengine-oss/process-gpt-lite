@@ -202,9 +202,16 @@ test('LA-L-05 목록의 어느 것도 돌릴 수 없고 기다리지 않으면: 
   assert.deepEqual([t.agent_config.to_person.userId, t.agent_config.to_person.from], [sales.id, 'settings'])
   const [st] = await q(`select kind from pro_case_steps where todo_id=$1`, [row.id])
   assert.equal(st.kind, 'draft')
-  // the person hears of it: the step's card on their main thread
+  // the person hears of it — here they are the one the agent worked for (the step's owner): the instance's conversation says so, and no
+  // second card goes to their main thread (검토 2회차, as finishStep does)
+  const msgs = await q(`select m.kind, m.content from pro_messages m join pro_threads th on th.id=m.thread_id where th.user_id=$1`, [sales.id])
+  assert.ok(!msgs.some((m) => m.kind === 'todo' && m.content?.todoId === String(row.id)), '주인에게는 메인 대화에 카드를 따로 두지 않음')
+  assert.ok(msgs.some((m) => m.kind === 'text' && String(m.content?.draftOf) === String(row.id)), '인스턴스 대화가 말함')
+  // handed to someone else than the owner (the lane's person is another): the step's card on their main thread
+  const { row: row2 } = await caseWithStep({ local: LN.stepPlan({ runner: 'person' }, { mode: 'draft', agents: LIST2, waitMinutes: null, folders: [], from: 'process' }).local, bindings: SALES_BOUND() })
+  await (await import('../lib/ontology/run.js')).handToPerson(row2, { owner: boss.id, why: 'no_agent', tried: [] })
   const card = await q(`select m.content->>'todoId' as todo from pro_messages m join pro_threads th on th.id=m.thread_id where th.user_id=$1 and m.kind='todo'`, [sales.id])
-  assert.ok(card.some((c) => c.todo === String(row.id)))
+  assert.ok(card.some((c) => c.todo === String(row2.id)), '주인이 아닌 담당자에게는 카드')
 })
 
 test('LA-L-06 기다리는 레인: 데스크톱을 기다리고, 그래도 안 되면 담당자에게(서버 에이전트가 목록에 없음)', async () => {

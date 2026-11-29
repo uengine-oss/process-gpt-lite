@@ -440,3 +440,32 @@ test('LN-I-10 완료 기준은 만든 파일도 본다: 이름 · 크기 · 작�
   const r3 = await R.checkDone(['견적서.xlsx 첨부'], { result: '끝냈어요' }, { files })
   assert.deepEqual(r3.unmet, ['견적서.xlsx 첨부'])
 })
+
+// (검토 N3) 저장할 때 폴더를 읽을 수 있는지는 이 저장이 새로 더한 폴더만 본다 — 다른 관리자가 둔 폴더(내가 그 폴더의 구성원이 아님)가 있는
+// 레인도 다른 설정을 바꿔 저장할 수 있고, 그 폴더의 이름(label)은 그대로. 새로 더하는 폴더는 여전히 내가 읽을 수 있어야(400)
+test('LN-I-11 다른 관리자가 둔 폴더가 있는 레인도 저장된다 — 새로 더한 폴더만 읽을 수 있는지 본다', async () => {
+  const boss2 = person('문태경')
+  people.set(boss2.id, boss2)
+  await q(`insert into users (id, username, email, tenant_id, is_admin) values ($1,$2,$3,$4,true)`, [boss2.id, boss2.name, boss2.email, TENANT])
+  await q(`insert into pro_profile (user_id, name, email) values ($1,$2,$3) on conflict (user_id) do nothing`, [boss2.id, boss2.name, boss2.email])
+  // 문태경's own folder — 김도현 is not a member
+  const theirs = await S.createFolder(boss2, { name: `대표 보고 양식 ${crypto.randomBytes(2).toString('hex')}`, description: '' })
+  const put = (who, body) => call(who, 'PUT', `/ontology/processes/${enc(PROC)}/lanes`, { role: '대표', scope: 'process', ...body })
+  const a = await put(boss2, { mode: 'draft', agents: ['onto'], folders: [{ folderId: theirs.id, label: '보고 양식' }] })
+  assert.equal(a.status, 200, JSON.stringify(a.body))
+  // 김도현 changes only the mode — the screen sends the lane's folders as they are (here without their label)
+  const n = await rowsOf()
+  const b = await put(boss, { mode: 'complete', agents: ['onto'], folders: [{ folderId: theirs.id }] })
+  assert.equal(b.status, 200, JSON.stringify(b.body))
+  assert.equal(await rowsOf(), n + 1)
+  const lane = b.body.lanes.find((l) => l.role === '대표')
+  assert.deepEqual([lane.mode, lane.folders], ['complete', [{ folderId: theirs.id, label: '보고 양식' }]], '폴더 · 이름은 그대로')
+  // a folder he adds now must still be one he can read
+  const c = await put(boss, { mode: 'complete', agents: ['onto'], folders: [{ folderId: theirs.id }, { folderId: F.salesOnly.id }] })
+  assert.equal(c.status, 400)
+  assert.match(c.body.error, /읽을 수 없어요/)
+  assert.equal(await rowsOf(), n + 1, '거절된 저장은 줄을 남기지 않는다')
+  // after the lane was cleared, the folder is new again: checked
+  assert.equal((await put(boss, { clear: true })).status, 200)
+  assert.equal((await put(boss, { mode: 'complete', folders: [{ folderId: theirs.id }] })).status, 400)
+})

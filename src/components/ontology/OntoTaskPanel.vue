@@ -21,7 +21,7 @@ import OntoTaskAgent from './OntoTaskAgent.vue'
 import OntoStepSettings from './OntoStepSettings.vue'
 import Icon from '../Icon.vue'
 import { ACT_KO, RUNNER_KO, AUTONOMY_KO, validFromOf, dayKo, EUL } from './ontoText.js'
-import { modeKo, laneBadge, readOpen, writeOpen, stepRunner } from './formal.js'
+import { modeKo, laneBadge, readOpen, writeOpen, stepRunner, laneOfTask } from './formal.js'
 
 const props = defineProps({ taskKey: { type: String, required: true }, admin: Boolean, hideHeader: Boolean, procKey: { type: String, default: '' }, call: { type: Function, default: null } })
 const emit = defineEmits(['changed', 'lane'])
@@ -129,7 +129,10 @@ async function applyPin() {
 async function skilled(x) { await load(); note.value = ''; emit('changed', { kind: 'skill', key: props.taskKey, name: x.name }) }
 
 // ---------- 일하는 방법 ----------
-const lane = computed(() => (lanes.value?.lanes || []).find((l) => l.role === t.value.role) || null)
+// (검토 N6) 이 일이 도는 레인: 레인마다의 steps[](서버가 그 프로세스의 흐름 — 고친 역할 반영 — 으로 센 일)에서 일 키로, 없으면 역할 이름(없으면
+// 「담당자」)으로 — 그래프의 역할만으로 찾으면 역할 없는 일 · 「역할 바꾸기」로 고친 일이 레인을 못 찾았다(formal.js laneOfTask)
+const lane = computed(() => laneOfTask(lanes.value?.lanes || [], props.taskKey, t.value.role))
+const laneRole = computed(() => lane.value?.role || t.value.role || '')
 const laneB = computed(() => (lane.value ? laneBadge(lane.value) : null))
 const procFolders = computed(() => lanes.value?.processFolders || [])
 // 이 일만 따로 정함(일 정의 머리말 lane: own, 또는 agent: local:*)이면 그것이 레인보다 먼저 — 「이 일만 따로 정하기」 · 「레인 따르기」
@@ -215,14 +218,14 @@ watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
             <button v-for="r in RUN3" :key="r.key" role="radio" class="press" :aria-checked="run3 === r.key" :class="{ on: run3 === r.key }" :disabled="!admin || !!busy || runFromLane" :data-testid="`onto-task-runner-${r.key}`" @click="setRunner(r.key)">{{ r.ko }}</button>
           </div>
         </div>
-        <small v-if="runFromLane" class="hint" data-testid="onto-task-runner-lane">레인에서 정해요 — <button class="lnk press" data-testid="onto-task-runner-lane-open" @click="emit('lane', t.role)">레인 「{{ t.role }}」 설정 열기</button><template v-if="admin"> · 이 일만 다르게 하려면 「이 일만 따로 정하기」</template></small>
+        <small v-if="runFromLane" class="hint" data-testid="onto-task-runner-lane">레인에서 정해요 — <button class="lnk press" data-testid="onto-task-runner-lane-open" @click="emit('lane', laneRole)">레인 「{{ laneRole }}」 설정 열기</button><template v-if="admin"> · 이 일만 다르게 하려면 「이 일만 따로 정하기」</template></small>
         <div class="hrow top">
           <span class="hk">에이전트</span>
           <div class="hv">
             <template v-if="ownAgent">
               <span class="src own" data-testid="onto-task-lane-own">이 일만</span>
-              <OntoTaskAgent :task-key="taskKey" :parsed="p" :admin="admin" :call="call" @saved="load(); emit('changed', { kind: 'definition', key: taskKey })" />
-              <small v-if="lane" class="hint">레인 「{{ t.role }}」 설정보다 이것이 먼저예요.</small>
+              <OntoTaskAgent :task-key="taskKey" :parsed="p" :admin="admin" :call="call" :proc-key="procKey" @saved="load(); loadLanes(); emit('changed', { kind: 'definition', key: taskKey })" />
+              <small v-if="lane" class="hint">레인 「{{ laneRole }}」 설정보다 이것이 먼저예요.</small>
             </template>
             <template v-else>
               <span class="src">레인에서</span>
@@ -230,7 +233,7 @@ watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
               <span v-else class="lsum muted">{{ procKey ? '이 레인은 아직 정하지 않았어요 — 사람이 해요' : '프로세스를 고르면 그 레인 설정이 보여요' }}</span>
             </template>
             <span class="links">
-              <button v-if="t.role && procKey" class="lnk press" data-testid="onto-task-lane-open" @click="emit('lane', t.role)">레인 「{{ t.role }}」 설정</button>
+              <button v-if="laneRole && procKey" class="lnk press" data-testid="onto-task-lane-open" @click="emit('lane', laneRole)">레인 「{{ laneRole }}」 설정</button>
               <button v-if="admin && !ownAgent" class="lnk press" :disabled="!!busy" data-testid="onto-task-own-agent" @click="setLane('own')">이 일만 따로 정하기</button>
               <button v-if="admin && ownAgent && p.lane === 'own'" class="lnk press" :disabled="!!busy" data-testid="onto-task-follow-lane" @click="setLane('follow')">레인 설정 따르기</button>
             </span>

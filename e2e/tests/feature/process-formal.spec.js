@@ -14,6 +14,7 @@
 //   (검토 반영 · PR #161) F-PO-25b 프로세스 안의 레인 시트는 「이 프로세스」로 시작 · 회사 기본은 고르고 확인해야 · 기다리기는 분을 적어야 · 「사람」은
 //   에이전트 없이 · F-PO-26b 단계 패널의 「누가」는 실제로 돌 것(레인이 정하면 레인에서) · F-PO-28a 「운영 › 단계」의 올리기 단추도 채택 전 점검을 거침 ·
 //   F-PO-30b 정의가 바뀐 것을 다시 고르면 지금 정의대로 다시 옮기고, 정의마다의 결과(다시 옮김 · 찾지 못함)를 보이며 옮긴 것만 센다
+//   (검토 2회차) F-PO-28 에 채택 전 점검은 시뮬레이션의 입력 없이 서버와 같은 몸 · 서버가 409 면 다시 점검하고 확인을 비움
 // 자기 스택을 띄운다(lib/localStack.js — 실제 BFF(테넌트 pf-formal-e2e, PRO_BACKGROUND=0) + 로컬 Supabase + Vite, BFF :9141 · 웹 :5541). 로컬에는
 // Ontological 이 없어 회사 그래프만 BFF 안의 대역(server/test/fixtures/graphBoot.mjs, 제어 문 :9146)이고, 모델은 대역(:9147 — 문서 읽기에
 // 정해 둔 절차를 돌려준다)이다. 회사 · 사람은 지어낸 것(한빛정밀(주): 김도현 관리자 · 정하윤 영업 · 오세린 재무 · 문태경 대표).
@@ -494,9 +495,18 @@ test('F-PO-28a 「운영 › 이 프로세스의 단계」에서 「자동」을
 })
 
 test('F-PO-28 채택 — 시뮬레이션 점검의 경고를 보고 확인한 뒤 「자동으로」, 결정 원장에 까닭 · 경고 수', async ({ browser }) => {
-  const page = await open(browser, KIM)
+  // (검토 N8) 한 걸음씩 보기에서 바꾼 입력(금액 · 꺼 둔 컴퓨터)은 채택 전 점검에 쓰지 않는다 — 서버가 자동으로 올릴 때 다시 거는 점검과 같은 몸만
+  const page = await open(browser, KIM, WIDE, `/process-map?proc=${encodeURIComponent(KEY)}&view=bpmn`)
+  await expect(page.locator('.bpmn[data-ready="1"]')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId('onto-adopt-box')).toHaveAttribute('data-status', 'suggested')
+  await page.getByTestId('onto-bpmn-sim').click()
+  const walk = page.locator('[data-testid=onto-sim-panel][data-mode=sim]')
+  await expect(walk.getByTestId('onto-sim-run')).toHaveText('다시 돌려 보기')
+  await walk.getByTestId('onto-sim-amount').fill('500')
+  await walk.locator(`[data-testid=onto-sim-offline][data-person="${HA.id}"]`).click()
+  const checkReq = page.waitForRequest((r) => r.url().includes('/simulate') && r.method() === 'POST' && r.postDataJSON()?.mode === 'adopted')
   await page.getByTestId('onto-adopt-button').click()
+  expect((await checkReq).postDataJSON(), '점검은 서버의 점검과 같은 몸만').toEqual({ mode: 'adopted', typical: false })
   const sim = page.locator('[data-testid=onto-sim-panel][data-mode=adopt]')
   await expect(sim).toBeVisible()
   await expect(sim.getByTestId('onto-sim-warnings')).toBeVisible()
@@ -504,8 +514,28 @@ test('F-PO-28 채택 — 시뮬레이션 점검의 경고를 보고 확인한 �
   await expect(sim.getByTestId('onto-adopt-adopted')).toBeDisabled()
   await sim.getByTestId('onto-adopt-ack').check()
   await shot(page, '1280-28-adopt-check')
-  await sim.getByTestId('onto-adopt-adopted').click()
-  await expect(page.getByTestId('onto-runmode-note')).toBeVisible()
+  // (검토 N8) the map changes after the check — 견적서 작성 loses its 완료 기준, one more warning on the server's check: 409, and the screen walks
+  // the check again (the same body) and asks again for the new count
+  const seen = Number(/경고 (\d+)개/.exec(await sim.locator('label.ack').textContent())[1])
+  const DONE = ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']
+  await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { method: 'PUT', body: { done: [] } })
+  try {
+    const rechecked = page.waitForRequest((r) => r.url().includes('/simulate') && r.method() === 'POST')
+    await sim.getByTestId('onto-adopt-adopted').click()
+    expect((await rechecked).postDataJSON()).toEqual({ mode: 'adopted', typical: false })
+    await expect(sim.getByTestId('onto-adopt-recheck')).toContainText(`점검한 뒤 경고가 늘었어요(${seen}개 → ${seen + 1}개)`)
+    await expect(sim.getByTestId('onto-adopt-recheck')).toContainText(`지금 경고 ${seen + 1}개를 보고 다시 확인해 주세요`)
+    await expect(sim.getByTestId('onto-adopt-ack')).not.toBeChecked()
+    await expect(sim.getByTestId('onto-adopt-adopted')).toBeDisabled()
+    await expect(page.getByTestId('onto-adopt-box')).toHaveAttribute('data-status', 'suggested')
+    await shot(page, '1280-28b-adopt-recheck')
+    await sim.getByTestId('onto-adopt-ack').check()
+    await sim.getByTestId('onto-adopt-adopted').click()
+    await expect(page.getByTestId('onto-runmode-note')).toBeVisible()
+  } finally {
+    // (견적서 작성's 완료 기준 back — F-PO-31 reads them)
+    await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { method: 'PUT', body: { done: DONE } })
+  }
   await expect(page.getByTestId('onto-adopt-box')).toHaveAttribute('data-status', 'adopted')
   const map = await S.api(KIM.token, '/ontology/map')
   expect(map.processes.find((p) => p.key === KEY).status).toBe('adopted')
@@ -628,7 +658,9 @@ test('F-PO-30b 정의가 바뀐 것을 다시 고르면 지금 정의대로 다�
   expect(procs.length).toBe(1)
   expect(procs[0].tasks).toContain('대금 지급 요청')
   expect(await count(`select count(*) n from pro_def_links where tenant_id=$1 and proc_def_id='${DEF2}' and state='linked'`)).toBe(1)
-  expect(await count(`select count(*) n from pro_corrections where tenant_id=$1 and op='new_process' and proc_key='${procs[0].key}'`)).toBe(1)
+  // (검토 N9) 「새 프로세스」 기록: 처음 옮긴 것은 그대로(그 전에 시작한 건 · 그때의 지도가 쓴다), 다시 옮긴 것이 하나 더 — 가장 늦은 것이 지금
+  const np = await S.q(`select args from pro_corrections where tenant_id=$1 and op='new_process' and proc_key=$2 order by at, id`, [TENANT, procs[0].key])
+  expect(np.map((x) => x.args.steps.map((st) => st.name).includes('대금 지급 요청'))).toEqual([false, true])
   expect(page.errors).toEqual([])
   await page.context().close()
 })

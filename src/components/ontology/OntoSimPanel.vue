@@ -9,7 +9,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import Icon from '../Icon.vue'
 import { api } from '../../api.js'
-import { simMarkers, simSummary, groupWarnings, allWarnings, adoptCheck, agentLabel, whyKo, minutesKo, nameOf } from './formal.js'
+import { simMarkers, simSummary, groupWarnings, allWarnings, adoptCheck, agentLabel, whyKo, minutesKo, nameOf, simBody } from './formal.js'
 
 const props = defineProps({
   proc: { type: Object, required: true },
@@ -20,6 +20,8 @@ const props = defineProps({
   mode: { type: String, default: 'sim' }, // 'sim' | 'adopt'
   target: { type: String, default: '' }, // adopt: the stage the person pressed (운영 › 단계) — that choice is marked
   busy: { type: String, default: '' }, // the map's busy ('adopt' while adopting)
+  recheck: { type: Number, default: 0 }, // (검토 N8) the server refused the adoption (409 — its check differs): check again, ask again
+  notice: { type: String, default: '' }, // what the server said then
 })
 const emit = defineEmits(['paint', 'adopt', 'task', 'mode'])
 const call = (...a) => (props.call || api)(...a)
@@ -44,10 +46,9 @@ async function run() {
   const my = ++seq
   running.value = true; err.value = ''; stop()
   try {
-    // (채택 전 점검은 자동으로 걸어 본다 — 서버가 자동으로 올릴 때 다시 거는 점검과 같게)
-    const body = { start: start.value || undefined, offline: allOff.value ? true : offline.value.length ? [...offline.value] : undefined, mode: props.mode === 'adopt' ? 'adopted' : stage.value }
-    const n = Number(String(amountMan.value).replace(/,/g, ''))
-    if (n > 0) body.amount = Math.round(n * 10000)
+    // (채택 전 점검은 시뮬레이션의 입력을 쓰지 않고 서버가 자동으로 올릴 때 다시 거는 점검과 같은 것만 보낸다 — 화면과 서버의 경고 수가 같게:
+    // formal.js simBody · ADOPT_SIM)
+    const body = simBody(props.mode, { start: start.value, amountMan: amountMan.value, offline: offline.value, allOff: allOff.value, stage: stage.value })
     const x = await call(`/ontology/processes/${encodeURIComponent(props.proc.key)}/simulate`, { method: 'POST', body })
     if (my !== seq) return
     r.value = x
@@ -57,7 +58,9 @@ async function run() {
 onMounted(run)
 watch(() => props.proc.key, () => { start.value = props.proc.entries?.[0] || ''; run() })
 // (from the stepper to the check, or back: the check walks as 자동 — again)
-watch(() => props.mode, (m, was) => { if (m !== was && (m === 'adopt' || was === 'adopt')) run() })
+watch(() => props.mode, (m, was) => { if (m !== was && (m === 'adopt' || was === 'adopt')) { ack.value = false; run() } })
+// (the server's check found more than this one showed: walk it again, the person ticks again for the new count)
+watch(() => props.recheck, (n, was) => { if (n !== was) { ack.value = false; run() } })
 
 const steps = computed(() => r.value?.steps || [])
 const cur = computed(() => steps.value[cursor.value] || null)
@@ -154,6 +157,7 @@ function adopt(st) {
       <!-- 채택 -->
       <div v-if="mode === 'adopt'" class="sec adopt" data-testid="onto-adopt">
         <template v-if="admin">
+          <p v-if="notice" class="err" data-testid="onto-adopt-recheck">{{ notice }} 점검을 다시 걸었어요 — 지금 경고 {{ check.n }}개를 보고 다시 확인해 주세요.</p>
           <label v-if="!check.ok" class="ack"><input v-model="ack" type="checkbox" data-testid="onto-adopt-ack" /> 경고 {{ check.n }}개를 봤고, 그래도 채택해요 — 까닭이 결정 기록에 남아요</label>
           <div class="choices">
             <button v-for="c in LADDER" :key="c.key" class="choice press" :class="{ cur: proc.status === c.key, want: target === c.key }" :disabled="!!busy || (!check.ok && !ack) || proc.status === c.key" :data-testid="`onto-adopt-${c.key}`" @click="adopt(c.key)">

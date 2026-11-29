@@ -174,6 +174,20 @@ test('CL-10 줄의 항목: 부탁한 사람 · again 이 정의마다, 옛 꼴�
   assert.ok(QUEUE_MAX >= 1000 && RESULTS_MAX >= 100)
 })
 
+// (검토 N4) 적용마다 요청 id(req): 줄의 항목 · 결과에 실려, 같은 정의를 앞서 다른 요청이 옮긴 결과 · 실패는 이 요청의 것이 아니다
+test('CL-10b 요청 id: 항목마다 실리고 · 읽을 때 남고 · 결과는 이 요청의 것만', () => {
+  const me = { id: '11111111-1111-4111-8111-111111111111', email: 'kim@hanbit.example' }
+  const req = '6f1c2a7e-0b9d-4c55-9a3e-2d7b8c1f0e11'
+  const items = itemsOf(me, { ids: ['a', 'b'] }, req)
+  assert.deepEqual(items.map((x) => [x.id, x.req]), [['a', req], ['b', req]])
+  assert.equal(itemOf(items[0]).req, req, '읽어도 남는다(넘겨받은 서버도 결과에 싣는다)')
+  assert.equal(itemOf({ id: 'a', req: "x'; drop" }).req, undefined, '요청 id 꼴이 아니면 버림')
+  assert.equal(itemsOf(me, { ids: ['a'] })[0].req, undefined, '요청 id 없이(예전 꼴)')
+  const results = [{ id: 'a', state: 'failed', req: 'old-request-1234' }, { id: 'b', state: 'made', req }, { id: 'a', state: 'made', req }, { id: 'c', state: 'made', req: 'old-request-1234' }]
+  assert.deepEqual(resultsFor(results, ['a', 'b', 'c'], req).map((r) => [r.id, r.state]), [['a', 'made'], ['b', 'made']], '다른 요청의 결과는 빼고')
+  assert.deepEqual(resultsFor([{ id: 'a', state: 'failed', req: 'old-request-1234' }], ['a'], req), [], '앞선 요청의 실패만 있으면 이 요청은 아직')
+})
+
 test('CL-11 재료 참조: 같은 것은 한 번 · 5개까지 · 모델에게는 단계 · 메일의 글 · 문서의 절차들', () => {
   assert.deepEqual(materialRefs({ kind: 'procedure', id: 'p1' }), [{ kind: 'procedure', id: 'p1' }], '예전 꼴 {kind, id}')
   assert.deepEqual(materialRefs({ materials: [{ kind: 'mail', id: 'm' }, { kind: 'mail', id: 'm' }, { kind: 'procedure', id: 'p' }] }), [{ kind: 'mail', id: 'm' }, { kind: 'procedure', id: 'p' }])

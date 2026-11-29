@@ -7,6 +7,9 @@
 // must leave the count as it was).
 //   const G = await fakeGraph(mock)      — before importing anything that imports lib/ontology/store.js
 //   G.seed(tenant, { tasks, processes, next, roles }) · G.graph(tenant) · G.writes(tenant) · G.snapshot(tenant)
+// Like the engine, it keeps the valid time (검토 N9): a write's meta.validFrom (else now) is when a node or relationship it made begins and when
+// the values a SET replaced end — readGraph({validAt}) answers with the graph as it was then (a case pinned to its start, a past view).
+// Nodes · relationships seeded or written by hand into G.graph() have always been there.
 // Needs: node --test --experimental-test-module-mocks
 const J = (s, d) => { try { return s ? JSON.parse(s) : d } catch { return d } }
 const clone = (x) => JSON.parse(JSON.stringify(x))
@@ -53,6 +56,12 @@ export async function fakeGraph(mock) {
   const { config } = await import('../../config.js')
   const graphs = new Map()
   const writes = new Map()
+  // valid time: per tenant, 'Label\u0000key' → when the node began · [{until, props}] the values it had before each SET; a relationship → when
+  // it began (relationships made by a write only)
+  const born = new Map(), hist = new Map(), relBorn = new WeakMap()
+  const per = (m, t) => { if (!m.has(t)) m.set(t, new Map()); return m.get(t) }
+  const clock = () => performance.timeOrigin + performance.now() // (not Date: a test may move this server's clock — CI-10)
+  const whenOf = (meta) => { const v = Date.parse(meta?.validFrom || ''); return Number.isFinite(v) ? v : clock() }
   const G = (t = config.tenantId) => {
     if (!graphs.has(t)) graphs.set(t, { nodes: {}, rels: [] })
     return graphs.get(t)
@@ -92,8 +101,9 @@ export async function fakeGraph(mock) {
     const v = row[w[1]]?.[w[2]], x = value(w[4], p)
     return w[3] === '=' ? v === x : v !== x
   })
-  function run(query, p = {}, tenant) {
+  function run(query, p = {}, tenant, meta = {}) {
     const g = G(tenant)
+    const at = whenOf(meta)
     const qy = query.replace(/\s+/g, ' ').trim()
     let m
     // CREATE (v:Label {…}) [RETURN …]
@@ -101,6 +111,7 @@ export async function fakeGraph(mock) {
       const n = props(m[3], p)
       if (nodes(g, m[2]).has(n.key)) throw new Error(`fake graph: ${m[2]} ${n.key} exists`)
       nodes(g, m[2]).set(n.key, n)
+      per(born, tenant).set(`${m[2]}\u0000${n.key}`, at)
       bump(tenant)
       return m[4] ? [project({ [m[1]]: n }, m[4])] : []
     }
@@ -125,6 +136,16 @@ export async function fakeGraph(mock) {
       if (verb === 'RETURN') return rows.map((r) => project(r, tail))
       if (verb === 'SET') {
         const [set, ret] = tail.split(/ RETURN /)
+        // (what each node was until now: kept for a read of an earlier time)
+        const setVars = [...new Set(splitTop(set).map((part) => /^\s*(\w+)\./.exec(part)?.[1]).filter(Boolean))]
+        for (const r of rows) for (const v of setVars) {
+          const label = r[`${v}:label`], n = r[v]
+          if (label && n?.key !== undefined && nodes(g, label).get(n.key) === n) {
+            const k = `${label}\u0000${n.key}`, list = per(hist, tenant).get(k) || []
+            list.push({ until: at, props: clone(n) })
+            per(hist, tenant).set(k, list)
+          }
+        }
         for (const r of rows) assign(r, set, p)
         // the engine writes a node's new version as a new row: an unordered MATCH (readGraph has no ORDER BY) then gives it after the
         // nodes not written since — the order of a label's nodes is not the order they were made in (checked on ontological-outside)
@@ -136,17 +157,35 @@ export async function fakeGraph(mock) {
       const c = /^\((\w+)\)-\[(\w+)?:(\w+)(?: (\{.*\}))?\]->\((\w+)\)(?: RETURN (.*))?$/.exec(tail)
       if (!c) throw new Error(`fake graph: cannot create ${tail}`)
       const [, from, , type, pr, to, ret] = c
-      for (const r of rows) g.rels.push({ type, fromLabel: r[`${from}:label`], from: r[from].key, toLabel: r[`${to}:label`], to: r[to].key, props: pr ? props(pr, p) : {} })
+      for (const r of rows) { const rel = { type, fromLabel: r[`${from}:label`], from: r[from].key, toLabel: r[`${to}:label`], to: r[to].key, props: pr ? props(pr, p) : {} }; g.rels.push(rel); relBorn.set(rel, at) }
       if (rows.length) bump(tenant)
       return ret ? rows.map((r) => project(r, ret)) : []
     }
     throw new Error(`fake graph: unknown statement ${qy.slice(0, 120)}`)
   }
   async function cypher(query, params = {}, meta = {}, tenant = config.tenantId) {
-    try { return run(query, params, tenant) } catch (e) { if (/^fake graph/.test(e.message)) console.warn('[fake graph]', e.message); throw e }
+    try { return run(query, params, tenant, meta || {}) } catch (e) { if (/^fake graph/.test(e.message)) console.warn('[fake graph]', e.message); throw e }
   }
-  async function readGraph() {
-    const g = G()
+  // the graph as of validAt (none: now) — the nodes that had begun by then with the values they had then, the relationships made by then
+  function asOf(t, validAt) {
+    const g = G(t)
+    const when = Date.parse(validAt || '')
+    if (!Number.isFinite(when)) return g
+    const b = per(born, t), h = per(hist, t)
+    const out = { nodes: {}, rels: g.rels.filter((r) => !(relBorn.get(r) > when)) }
+    for (const [label, m] of Object.entries(g.nodes)) {
+      const keep = new Map()
+      for (const [key, n] of m) {
+        const k = `${label}\u0000${key}`
+        if (b.get(k) > when) continue
+        keep.set(key, (h.get(k) || []).find((x) => x.until > when)?.props || n)
+      }
+      out.nodes[label] = keep
+    }
+    return out
+  }
+  async function readGraph(at = {}) {
+    const g = asOf(config.tenantId, at?.validAt)
     const all = [...nodes(g, 'Task').values()].map((t) => ({ ...real.parseTask(clone(t)), kind: t.kind || 'flow' }))
     const tasks = all.filter((t) => t.status !== 'gone')
     const gone = new Set(all.filter((t) => t.status === 'gone').map((t) => t.key))

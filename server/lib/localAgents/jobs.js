@@ -45,10 +45,31 @@ export async function byTodo(todoId) {
   const [j] = await q('select * from pro_local_jobs where todo_id=$1 and tenant_id=$2', [String(todoId), T()])
   return j || null
 }
+// Columns a later SQL file adds to pro_local_jobs (069: sent_templates). The SQL runs before the deploy; should a server meet a database it has
+// not reached yet, a statement naming one fails with 42703 (undefined column) — it is sent again without that column (said once per column),
+// so a local step still goes out instead of failing to queue or staying 「offered」. The column is tried again after LATE_RETRY_MS.
+export const LATE_COLUMNS = ['sent_templates']
+const LATE_RETRY_MS = 10 * 60_000
+const lateGone = new Map() // column → until (ms)
+const lateSaid = new Set()
+const skipped = () => new Set([...lateGone].filter(([, until]) => until > Date.now()).map(([c]) => c))
+async function tolerant(build) {
+  for (;;) {
+    const [sql, args] = build(skipped())
+    try { return await q(sql, args) } catch (e) {
+      const col = e?.code === '42703' ? LATE_COLUMNS.find((c) => !skipped().has(c) && String(e.message || '').includes(c)) : null
+      if (!col) throw e
+      lateGone.set(col, Date.now() + LATE_RETRY_MS)
+      if (!lateSaid.has(col)) { lateSaid.add(col); console.warn(`[local-agents] pro_local_jobs.${col} is not in this database yet (SQL 069) — sending without it`) }
+    }
+  }
+}
 async function set(job, patch) {
-  const keys = Object.keys(patch)
-  const [j] = await q(`update pro_local_jobs set ${keys.map((k, i) => `${k}=$${i + 2}`).join(', ')}, updated_at=now() where id=$1 returning *`,
-    [job.id, ...keys.map((k) => (patch[k] && typeof patch[k] === 'object' && !(patch[k] instanceof Date) ? JSON.stringify(patch[k]) : patch[k]))])
+  const [j] = await tolerant((skip) => {
+    const keys = Object.keys(patch).filter((k) => !skip.has(k))
+    return [`update pro_local_jobs set ${keys.map((k, i) => `${k}=$${i + 2}, `).join('')}updated_at=now() where id=$1 returning *`,
+      [job.id, ...keys.map((k) => (patch[k] && typeof patch[k] === 'object' && !(patch[k] instanceof Date) ? JSON.stringify(patch[k]) : patch[k]))]]
+  })
   return j || job
 }
 
@@ -74,14 +95,14 @@ export async function freeLinks(job) {
 const REDO = `pro_local_jobs.state in ('failed','cancelled','delegated','done')`
 const again = (col, val, keep = `pro_local_jobs.${col}`) => `${col} = case when ${REDO} then ${val} else ${keep} end`
 export async function enqueue(spec) {
-  const [j] = await q(`insert into pro_local_jobs (tenant_id, user_id, todo_id, proc_inst_id, activity_name, agent, mode, offline, server_agent, wait_minutes, gate, person_name)
+  const [j] = await tolerant((skip) => [`insert into pro_local_jobs (tenant_id, user_id, todo_id, proc_inst_id, activity_name, agent, mode, offline, server_agent, wait_minutes, gate, person_name)
                        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
                        on conflict (tenant_id, todo_id) do update set ${[
                          again('state', `'queued'`), again('error', 'null'), again('why', `'retry'`), again('created_at', 'now()'), again('device_id', 'null'),
                          again('device_name', 'null'), again('session_id', 'null'), again('run_branch', 'null'), again('result', 'null'), again('offered_at', 'null'),
                          again('started_at', 'null'), again('finished_at', 'null'), again('steers', `'[]'::jsonb`), again('suggestions', `'[]'::jsonb`),
                          again('lines', `'[]'::jsonb`), again('terminal', 'false'), again('screen', 'null'), again('sent_skills', `'[]'::jsonb`),
-                         again('sent_templates', `'[]'::jsonb`),
+                         ...(skip.has('sent_templates') ? [] : [again('sent_templates', `'[]'::jsonb`)]),
                          again('transcript', 'null'), again('idle_until', 'null'),
                          again('user_id', 'excluded.user_id'), again('agent', 'excluded.agent'), again('mode', 'excluded.mode'), again('offline', 'excluded.offline'),
                          again('server_agent', 'excluded.server_agent'), again('wait_minutes', 'excluded.wait_minutes'), again('gate', 'excluded.gate'),
@@ -89,7 +110,7 @@ export async function enqueue(spec) {
                          updated_at = now()
                        returning *`,
   [T(), spec.userId, String(spec.todoId), spec.instId || null, spec.activity || null, spec.agent, spec.mode === 'draft' ? 'draft' : 'complete',
-    spec.offline === 'wait' ? 'wait' : 'server', spec.serverAgent || 'onto', spec.waitMinutes || null, spec.gate ? JSON.stringify(spec.gate) : null, spec.personName || null])
+    spec.offline === 'wait' ? 'wait' : 'server', spec.serverAgent || 'onto', spec.waitMinutes || null, spec.gate ? JSON.stringify(spec.gate) : null, spec.personName || null]])
   if (j.state !== 'queued') return j
   return route(j)
 }
@@ -124,8 +145,15 @@ async function offer(job, link) {
   // (the template folders it is given — its token reads only these, never writes: devices.js gitAccess; lib/ontology/lanes.js. This offer's
   // list, an empty one too: what an earlier offer of the same job sent is not this one's)
   const templates = (payload.templates || []).filter((t) => t?.folderId).map((t) => ({ folderId: String(t.folderId), label: String(t.label || '') }))
-  const j = await set(claimed, { folder_id: payload.git?.folder?.id || null, line: payload.git?.line || null, run_branch: payload.git?.branch || null, prompt: payload.prompt || null,
-    sent_skills: sent, sent_templates: templates })
+  let j
+  try {
+    j = await set(claimed, { folder_id: payload.git?.folder?.id || null, line: payload.git?.line || null, run_branch: payload.git?.branch || null, prompt: payload.prompt || null,
+      sent_skills: sent, sent_templates: templates })
+  } catch (e) {
+    // (not kept: never left 「offered」 to a desktop it was not sent to — back in the queue while it is still this offer)
+    await q(`update pro_local_jobs set state='queued', device_id=null, updated_at=now() where id=$1 and state='offered' and device_id=$2`, [claimed.id, link.id]).catch(() => {})
+    throw e
+  }
   // (its card first, its message ids kept on the job: a desktop may accept the moment the job reaches it, and that answer then finds the
   // card — sent first, the accept could come back before the card was kept and make a second one, 2026-11-26)
   await hk(j).note(j, 'offered').catch((e) => console.warn('[local-agents] offered', e.message))

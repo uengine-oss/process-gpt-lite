@@ -139,6 +139,9 @@ export async function taskDefinition(key, task) {
     done: listOf(front.done),
     // lane: own — the step decides who does it itself (「이 일만」), not its lane (lanes.js laneFor)
     lane: front.lane === 'own' ? 'own' : null,
+    // (검토 N5) who does it is the step's own explicit choice — the process said it for this step (set_runner, refine.js runnerSaid), or the
+    // step decides for itself (lane: own): a 「사람」 of its own then wins over an adopted process's 「AI 초안 먼저」 default (lanes.js stepPlan)
+    runnerOwn: !!task?.runnerSaid || front.lane === 'own',
     outputs: Array.isArray(front.outputs) ? front.outputs : [],
     autonomy: front.autonomy || 'draft',
     description: front.description || '',
@@ -348,14 +351,38 @@ export async function saveDefinition(me, key, md) {
 
 // 이 일을 할 에이전트(활동의 에이전트 설정 — lib/localAgents): the definition's front matter keys agent · when_offline · server_agent ·
 // wait_minutes, and the runner when the request names one (agent: 끝까지 · draft: 초안만). A task with no definition yet gets one.
+// proc (검토 N5): the process the step panel is on — a local CLI chosen there also makes that process's say for the step agree (alignRunner)
 export async function setAgent(me, key, body = {}) {
   const t = await getTask(key)
   const { front, body: text } = parseDefinition(t.definition || '')
   // (what the step was before a local agent made it an agent's is put back when the activity goes back — agents.js agentPatch)
   const patch = agentPatch(front, body)
   const base = t.definition ? front : { name: key, kind: 'task', ...(t.task?.role ? { role: t.task.role } : {}) }
-  const md = toDefinition(withFront(base, patch), text || (t.definition ? '' : `## 하는 일\n1. ${key}`))
-  return saveDefinition(me, key, md)
+  const next = withFront(base, patch)
+  const md = toDefinition(next, text || (t.definition ? '' : `## 하는 일\n1. ${key}`))
+  const view = await saveDefinition(me, key, md)
+  const proc = String(body.proc || '').trim()
+  const local = String(next.agent || '').startsWith('local:')
+  // (the definition is saved by now: a process that cannot take the row says so in the log, the answer is the definition's)
+  const aligned = proc && local ? await alignRunner(me, proc, key, next.runner === 'agent' ? 'agent' : 'draft').catch((e) => { console.warn('[ontology] align runner', proc, key, e.message); return null }) : null
+  return aligned ? { ...view, aligned } : view
+}
+
+// (검토 N5) A process may say who does one of its steps itself (말로 고치기 set_runner, or the runner its 새 프로세스 row gave the step —
+// refine.js): that comes before the definition's runner (taskDefinition). So when a local CLI is chosen for a step in the step panel of a
+// process (the definition's runner: 끝까지 agent · 초안만 draft), and that process says another runner for the step, the choice would not
+// run there. The process gets the same choice as one row of 「고친 기록」 (set_runner — undone there like any other) — the panel's choice and
+// the process's say agree. → {proc, runner, id} | null (nothing to align: the process says nothing of its own, or the same)
+export const RUNNER_KO = { person: '사람', draft: 'AI 초안 먼저', agent: 'AI 끝까지' }
+export async function alignRunner(me, procKey, key, runner) {
+  if (!procKey || !RUNNER_KO[runner]) return null
+  const { procGraph } = await import('./run.js')
+  const view = await procGraph(procKey).catch((e) => { if (e.status === 404) return null; throw e })
+  const task = view?.tasks?.get(key)
+  if (!task?.runner || task.runner === runner) return null
+  const { applyEdit } = await import('./editmap.js')
+  const a = await applyEdit(me, { proc: procKey, words: `단계 패널에서 에이전트를 고르며 「${key}」의 누가를 「${RUNNER_KO[runner]}」로`, ops: [{ op: 'set_runner', args: { task: key, runner } }] })
+  return { proc: procKey, runner, was: task.runner, id: a.applied?.[0]?.id || null }
 }
 
 // 단계 설정(PUT /ontology/tasks/:key/settings): 완료 기준 · 체크리스트 · 누가 · 레인을 따르는지 — the definition's front matter only, its body

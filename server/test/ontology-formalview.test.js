@@ -6,7 +6,7 @@ import {
   agentLabel, devicesOf, agentProblem, moveItem, addableAgents, whyKo, modeKo, fromKo, laneBadge, laneForElement, laneElementIds,
   taskForElement, elementForTask, cleanList, sameList, simMarkers, minutesKo, simSummary, adoptCheck, groupWarnings, toggleMaterial, materialRefs,
   classicPlanSummary, lossyText, mergeText, readOpen, writeOpen, doneInitial, doneUnchecked, withDoneChecked, noHandoff, allWarnings, materialRequest,
-  MATERIALS_MAX, stepRunner, laneAgents, classicOutcome, classicNote,
+  MATERIALS_MAX, stepRunner, laneAgents, classicOutcome, classicNote, CLASSIC_TRIMMED_KO, simBody, ADOPT_SIM, laneOfTask,
 } from '../../src/components/ontology/formal.js'
 
 const catalog = {
@@ -135,6 +135,49 @@ test('Classic 옮기기 결과: 정의마다 옮김 · 다시 옮김 · 이미 �
   assert.doesNotMatch(classicNote(none), /지도로 옮겼어요/, '모두 실패면 「옮겼어요」라 하지 않는다')
   assert.equal(classicOutcome([], ['q']).done, false, '아직 결과가 없으면 기다림')
   assert.equal(classicNote(classicOutcome([{ id: 'k', state: 'made' }], ['k'])), 'Classic 정의 1개를 지도로 옮겼어요 — 「제안」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.')
+})
+
+// (검토 N4) 이 요청(req)의 결과만: 앞선 요청의 같은 정의 「실패」로 기다림이 바로 끝나지 않고, 결과가 밀려나 남지 않은 정의(줄 · 손에 든 것에도
+// 없음)는 기다리지 않고 gone
+test('Classic 옮기기 결과는 이 요청의 것만 — 앞선 요청의 실패로 끝나지 않고, 밀려난 결과는 기다리지 않음', () => {
+  const req = 'b6f1c2a7-0b9d-4c55-9a3e-2d7b8c1f0e11', old = '0a1b2c3d-0000-4000-8000-000000000000'
+  const ids = ['a', 'b', 'c']
+  const results = [{ id: 'a', state: 'failed', why: '앞선 요청', req: old }, { id: 'b', state: 'made', req }]
+  const queue = [{ id: 'a', req }], batch = [{ id: 'z', req: old }]
+  const o = classicOutcome(results, ids, {}, { req, queue, batch })
+  assert.deepEqual(o.rows.map((r) => [r.id, r.state]), [['a', 'pending'], ['b', 'made'], ['c', 'gone']], 'a 는 아직 줄에(앞선 요청의 실패는 이 요청의 것이 아님) · c 는 밀려남')
+  assert.deepEqual([o.done, o.gone, o.failed], [false, 1, 0])
+  const later = classicOutcome([...results, { id: 'a', state: 'made', req }], ids, {}, { req, queue: [], batch: [] })
+  assert.deepEqual([later.done, later.moved, later.gone, later.all], [true, 2, 1, false], '남은 것이 다 끝나면 끝 — 밀려난 것은 기다리지 않음')
+  assert.match(classicNote(later), new RegExp(`${CLASSIC_TRIMMED_KO} — 1개는 결과를 볼 수 없어요\\.$`))
+  assert.equal(later.rows[2].text, '결과가 남지 않았어요')
+  // an older server (no req): each id's latest, as before — queue · batch not given: never gone
+  assert.deepEqual(classicOutcome(results, ['a'], {}).rows.map((r) => r.state), ['failed'])
+  assert.deepEqual(classicOutcome([], ['q']).rows.map((r) => r.state), ['pending'])
+})
+
+// (검토 N8) 채택 전 점검은 한 걸음씩 보기의 입력을 쓰지 않는다 — 서버가 자동으로 올릴 때 거는 점검과 같은 몸
+test('시뮬레이션 요청: 채택 전 점검은 서버의 점검과 같은 몸만, 한 걸음씩 보기는 입력대로', () => {
+  const inputs = { start: '견적서 작성', amountMan: '1,200', offline: ['p1'], allOff: false, stage: 'suggested' }
+  assert.deepEqual(simBody('adopt', inputs), { mode: 'adopted', typical: false })
+  assert.deepEqual(simBody('adopt', { ...inputs, allOff: true }), ADOPT_SIM)
+  assert.deepEqual(simBody('sim', inputs), { start: '견적서 작성', offline: ['p1'], mode: 'suggested', amount: 12_000_000 })
+  assert.deepEqual(simBody('sim', { allOff: true, stage: 'adopted' }), { start: undefined, offline: true, mode: 'adopted' })
+  assert.throws(() => { ADOPT_SIM.mode = 'x' }, TypeError, '고정된 몸')
+})
+
+// (검토 N6) 단계 패널의 레인은 레인마다의 steps[] 에서 일 키로 — 역할 없는 일(「담당자」 레인) · 역할을 고친 일도
+test('단계의 레인: steps[] 에서 일 키로 찾고, 없으면 역할 이름(비면 담당자)', () => {
+  const lanes = [
+    { role: '영업', steps: [{ task: '견적서 작성' }] },
+    { role: '재무', steps: [{ task: '재무 검토' }, { task: '견적서 검토' }] }, // 견적서 검토: 그래프에서는 영업, 말로 고쳐 재무
+    { role: '담당자', steps: [{ task: '자료 정리' }] },
+  ]
+  assert.equal(laneOfTask(lanes, '견적서 검토', '영업').role, '재무', '고친 역할의 레인')
+  assert.equal(laneOfTask(lanes, '자료 정리', '').role, '담당자', '역할 없는 일')
+  assert.equal(laneOfTask([{ role: '영업' }, { role: '담당자' }], '새 일', '').role, '담당자', 'steps 없는 응답: 역할 이름(비면 담당자)')
+  assert.equal(laneOfTask([{ role: '영업' }], '새 일', '대표'), null)
+  assert.equal(laneOfTask(null, 'x', 'y'), null)
 })
 
 test('BPMN 요소 → 레인: 이름이 맞는 것 먼저, 없으면 Lane_i 의 순서', () => {

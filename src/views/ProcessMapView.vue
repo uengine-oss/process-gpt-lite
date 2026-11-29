@@ -580,10 +580,19 @@ function ladderPick(k) {
 }
 watch(simOpen, (o) => { if (!o) simTarget.value = '' })
 watch(simOpen, (o) => { if (!o) simPaint.value = null })
+// (검토 N8) 서버가 자동으로 올릴 때 다시 건 점검이 화면의 것과 다르면(점검한 뒤 지도 · 레인이 바뀜) 409 — 막힌 채 두지 않고 화면이 점검을 다시 걸어
+// 새 경고를 보이고, 확인 체크를 비워 다시 확인하게 한다(simRecheck · simNotice → OntoSimPanel)
+const simRecheck = ref(0)
+const simNotice = ref('')
+watch(simOpen, (o) => { if (!o) simNotice.value = '' })
 async function adoptFromSim(x) {
-  err.value = ''
-  await adopt(x.status, { reason: x.reason || undefined, warnings: x.warnings || 0, ack: !!x.ack })
-  if (!err.value) simOpen.value = false
+  err.value = ''; simNotice.value = ''
+  try {
+    await adopt(x.status, { reason: x.reason || undefined, warnings: x.warnings || 0, ack: !!x.ack }, { rethrow: true })
+    simOpen.value = false
+  } catch (e) {
+    if (e.status === 409) { simNotice.value = e.message; simRecheck.value += 1 } else err.value = e.message
+  }
 }
 watch(procKey, () => {
   laneOpen.value = false; simOpen.value = false; simPaint.value = null; bpmnInfo.value = { lanes: [], tasks: [] }
@@ -638,7 +647,7 @@ async function setEngine(k) {
   } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
 // extra: 채택 전 점검에서 경고를 보고 채택할 때의 까닭(reason) · 경고 수(warnings) — 서버가 결정 기록에 남길 수 있게 함께 보낸다
-async function adopt(status, extra = {}) {
+async function adopt(status, extra = {}, { rethrow = false } = {}) {
   if (!proc.value) return
   busy.value = 'adopt'; runModeMsg.value = ''
   try {
@@ -646,7 +655,7 @@ async function adopt(status, extra = {}) {
     await loadMap()
     const st = LADDER.find((x) => x.key === status)
     runModeMsg.value = `${st?.to || status} 바꿨어요. ${LADDER_NOTE[status] || ''}${r?.running ? ` 진행 중인 건 ${r.running}개는 시작할 때 방식 그대로 가요.` : ''}`
-  } catch (e) { err.value = e.message } finally { busy.value = '' }
+  } catch (e) { if (rethrow) throw e; err.value = e.message } finally { busy.value = '' }
 }
 async function openLabels() {
   labelsOpen.value = true
@@ -1003,7 +1012,7 @@ onBeforeUnmount(() => {
               @saved="onLaneSaved" @pick="(r) => (laneRole = r)" />
           </SidePanel>
           <SidePanel v-else-if="simOpen && proc" :kicker="simMode === 'adopt' ? '채택 전 점검' : '시뮬레이션'" :title="proc.name" @close="simOpen = false">
-            <OntoSimPanel :proc="proc" :mode="simMode" :target="simTarget" :admin="!!status?.admin" :call="childCall" :tasks="bpmnInfo.tasks" :lanes="bpmnInfo.lanes" :busy="busy"
+            <OntoSimPanel :proc="proc" :mode="simMode" :target="simTarget" :admin="!!status?.admin" :call="childCall" :tasks="bpmnInfo.tasks" :lanes="bpmnInfo.lanes" :busy="busy" :recheck="simRecheck" :notice="simNotice"
               @paint="(m) => (simPaint = m)" @adopt="adoptFromSim" @mode="simTo" @task="(k) => { simOpen = false; sel = { kind: 'task', id: k } }" />
           </SidePanel>
           <SidePanel v-else-if="selEdge" kicker="관계" :title="`${taskName(selEdge.from)} → ${taskName(selEdge.to)}`" @close="sel = null">

@@ -28,8 +28,9 @@ export const actId = (task) => `t_${sha(task).slice(0, 10)}`
 const err = (status, message) => Object.assign(new Error(message), { status })
 const fmtWon = (n) => new Intl.NumberFormat('ko-KR').format(n)
 const isoDay = (d = new Date()) => new Date(d).toISOString()
-// a refined flow's steps with their lanes (a corrected role makes another snapshot)
-const t2 = (tasks) => [...tasks.values()].map((t) => `${t.key}:${t.role || ''}${t.runner ? `:${t.runner}` : ''}`).join(',')
+// a refined flow's steps with their lanes (a corrected role makes another snapshot — and a runner the step said itself, which an adopted
+// process no longer drafts: lanes.js personSaid)
+const t2 = (tasks) => [...tasks.values()].map((t) => `${t.key}:${t.role || ''}${t.runner ? `:${t.runner}` : ''}${t.runnerSaid ? '!' : ''}`).join(',')
 
 // ---------- reading a proc ----------
 // found: the process as the map found it; otherwise as a person refined it (프로세스 다듬기, refine.js — the found flow with the
@@ -680,7 +681,13 @@ export async function personForRole(row, act = {}, owner = null) {
   if (role && role !== B.AGENT_ROLE && (!b || b.from === 'agent')) {
     const had = !!b
     ;[b] = await B.resolveBindings(null, null, { starter: c?.started_by || null, roles: [{ role, tasks: [row.activity_name], agent: false }] }).catch((e) => { console.warn('[onto-worker] role person', e.message); return [null] })
-    if (b?.userId && c?.engine === 'map' && !had) await q(`update pro_po_cases set bindings=$2 where id=$1`, [c.id, JSON.stringify([...(Array.isArray(c.bindings) ? c.bindings : []), b])]).catch(() => {})
+    // (kept on the case in one UPDATE — appended unless another step's lookup kept this role meanwhile: never a read-then-write over a binding
+    // written in between)
+    if (b?.userId && c?.engine === 'map' && !had) {
+      await q(`update pro_po_cases set bindings = coalesce(bindings, '[]'::jsonb) || jsonb_build_array($2::jsonb)
+               where id=$1 and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(bindings) = 'array' then bindings else '[]'::jsonb end) x where x->>'role' = $3)`,
+      [c.id, JSON.stringify(b), String(b.role || role)]).catch(() => {})
+    }
   }
   if (b?.userId && b.from !== 'agent') return { person: String(b.userId), role, from: b.from }
   const why = !role ? 'no_role' : !c ? 'no_case' : b?.from === 'several' ? 'several' : 'none'
@@ -723,8 +730,12 @@ export async function handToPerson(row, { owner = null, why = 'no_agent', tried 
   if (map) import('../stepUi/index.js').then((U) => U.soon(row.id, { redo: true })).catch(() => {})
   const person = who.person
   emit(person, 'notifications', {})
-  const th = await mainThread(person).catch(() => null)
-  if (th) await addMessage(person, th.id, 'agent', 'todo', { todoId: String(row.id), name: row.activity_name }).catch(() => {})
+  // (the step's card in the person's own conversation — not when they are the owner the agent worked for: the instance's conversation
+  // below tells them already, as finishStep does)
+  if (String(person) !== String(owner || '')) {
+    const th = await mainThread(person).catch(() => null)
+    if (th) await addMessage(person, th.id, 'agent', 'todo', { todoId: String(row.id), name: row.activity_name }).catch(() => {})
+  }
   const W = await import('../mining/worker.js')
   const say = owner || person
   const threadId = await W.instanceThread(say, row.proc_inst_id).catch(() => null)

@@ -106,6 +106,14 @@ export function stepRunner({ runner = 'person', own = false, lane = null, effect
   return { mode, fromLane }
 }
 
+// 단계 패널의 레인(검토 N6): 이 일이 실제로 도는 레인 — 레인마다의 steps[](GET …/lanes: 서버가 그 프로세스의 흐름으로 센 일, 「역할 바꾸기」로
+// 고친 역할 · 역할 없는 일의 「담당자」 레인까지)에서 일 키로 찾고, 없으면(steps 를 주지 않는 예전 응답) 그 일의 역할 이름(비면 「담당자」)으로
+export function laneOfTask(lanes = [], key = '', role = '') {
+  const list = Array.isArray(lanes) ? lanes : []
+  const name = String(role || '').trim() || '담당자'
+  return list.find((l) => (l?.steps || []).some((s) => s?.task === key)) || list.find((l) => l?.role === name) || null
+}
+
 // BPMN 의 레인 요소 → 레인: 이름(label · role)이 맞는 것, 없으면 Lane_i 의 i 번째(createBpmnXml 은 역할 순서대로 Lane_0, Lane_1 …)
 export function laneForElement(lanes = [], el = {}) {
   const name = String(el.name || '').trim()
@@ -228,6 +236,17 @@ export function withDoneChecked(values = {}, done = [], checked = []) {
 
 // ---------- 채택 ----------
 // 채택 전 점검: 경고 수와, 관리자가 그래도 채택할 때 결정 기록에 남길 까닭
+// 시뮬레이션 요청의 몸(검토 N8). 채택 전 점검(mode 'adopt')은 한 걸음씩 보기의 입력(시작 일 · 금액 · 꺼 둔 컴퓨터 · 단계)을 쓰지 않는다 — 서버가
+// 자동으로 올릴 때 다시 거는 점검(routes/ontology.js adoptWarnings: simulateProcess {mode:'adopted', typical:false})과 같은 것만 보내야 화면과
+// 서버의 경고 수가 같다(다르면 「점검한 뒤 경고가 늘었어요」 409 가 풀리지 않았다)
+export const ADOPT_SIM = Object.freeze({ mode: 'adopted', typical: false })
+export function simBody(mode, { start = '', amountMan = '', offline = [], allOff = false, stage = 'suggested' } = {}) {
+  if (mode === 'adopt') return { ...ADOPT_SIM }
+  const body = { start: start || undefined, offline: allOff ? true : offline?.length ? [...offline] : undefined, mode: stage }
+  const n = Number(String(amountMan ?? '').replace(/,/g, ''))
+  if (n > 0) body.amount = Math.round(n * 10000)
+  return body
+}
 export function adoptCheck(sim) {
   const warnings = allWarnings(sim)
   return { ok: !warnings.length, n: warnings.length, reason: warnings.length ? `경고 ${warnings.length}개를 보고 채택: ${warnings.map((w) => w.text || warnKo(w.kind)).filter(Boolean).slice(0, 5).join(' / ')}` : '' }
@@ -259,17 +278,24 @@ export const materialRefs = (list = []) => list.map(({ kind, id }) => ({ kind, i
 
 // ---------- Classic 옮기기 결과(작업의 detail.results) ----------
 // 정의마다의 끝: 옮김(made) · 다시 옮김(reimported — 정의가 바뀐 뒤 다시 고른 것) · 이미 옮김(linked) · 정의가 바뀜(stale — 다시 고르지 않아
-// 그대로) · 옮기지 못함(failed, 까닭) · 찾지 못함(missing). 이 요청의 정의마다 마지막 결과(같은 정의가 줄에 두 번 서면 나중 것)
-export const CLASSIC_STATE_KO = { made: '옮겼어요', reimported: '지금 정의대로 다시 옮겼어요', linked: '이미 옮겨져 있어요', stale: '정의가 바뀌었지만 그대로 뒀어요', failed: '옮기지 못했어요', missing: '정의를 찾지 못했어요' }
-export function classicOutcome(results = [], ids = [], names = {}) {
+// 그대로) · 옮기지 못함(failed, 까닭) · 찾지 못함(missing). 이 요청의 정의마다 마지막 결과(같은 정의가 줄에 두 번 서면 나중 것).
+// opts.req(검토 N4): 적용이 돌려준 이 요청의 id — 결과 · 줄의 항목 가운데 이 요청의 것만 본다(같은 정의를 앞서 다른 요청이 옮긴 결과 ·
+// 실패는 이 요청의 것이 아니다). opts.queue · opts.batch(작업 행의 detail.queue · batch)를 주면, 이 요청의 정의가 줄에도 손에 든 것에도
+// 결과에도 없을 때 그 결과는 밀려난 것(작업은 최근 결과 500개만 남긴다) — 기다리지 않고 gone(「결과가 너무 많아 일부만 남았어요」)
+export const CLASSIC_STATE_KO = { made: '옮겼어요', reimported: '지금 정의대로 다시 옮겼어요', linked: '이미 옮겨져 있어요', stale: '정의가 바뀌었지만 그대로 뒀어요', failed: '옮기지 못했어요', missing: '정의를 찾지 못했어요', gone: '결과가 남지 않았어요' }
+export const CLASSIC_TRIMMED_KO = '결과가 너무 많아 일부만 남았어요'
+export function classicOutcome(results = [], ids = [], names = {}, { req = null, queue = null, batch = null } = {}) {
+  const mine = (x) => !req || (x && typeof x === 'object' && x.req === req)
   const last = new Map()
-  for (const r of Array.isArray(results) ? results : []) if (r && ids.includes(r.id)) last.set(r.id, r)
+  for (const r of Array.isArray(results) ? results : []) if (r && ids.includes(r.id) && mine(r)) last.set(r.id, r)
+  const known = Array.isArray(queue) || Array.isArray(batch)
+  const waiting = new Set([...(queue || []), ...(batch || [])].filter((x) => (typeof x === 'string' ? !req : mine(x))).map((x) => (typeof x === 'string' ? x : x?.id)))
   const rows = ids.map((id) => {
-    const r = last.get(id) || { id, state: 'pending' }
+    const r = last.get(id) || { id, state: known && !waiting.has(id) ? 'gone' : 'pending' }
     return { id, name: r.name || names[id] || id, state: r.state, why: r.why || '', proc: r.proc || '', steps: r.steps || 0, text: CLASSIC_STATE_KO[r.state] || '기다리는 중' }
   })
   const n = (st) => rows.filter((r) => st.includes(r.state)).length
-  return { rows, moved: n(['made', 'reimported']), reimported: n(['reimported']), linked: n(['linked']), stale: n(['stale']), failed: n(['failed', 'missing']),
+  return { rows, moved: n(['made', 'reimported']), reimported: n(['reimported']), linked: n(['linked']), stale: n(['stale']), failed: n(['failed', 'missing']), gone: n(['gone']),
     done: rows.every((r) => r.state !== 'pending'), all: rows.length > 0 && rows.every((r) => r.state === 'made' || r.state === 'reimported') }
 }
 // 지도 위 한 줄: 실제로 옮긴 것만 「옮겼어요」로 센다
@@ -279,6 +305,7 @@ export function classicNote(o) {
   if (o.linked) parts.push(`${o.linked}개는 이미 옮겨져 있어요.`)
   if (o.stale) parts.push(`${o.stale}개는 정의가 바뀌었지만 그대로 뒀어요.`)
   if (o.failed) parts.push(`${o.failed}개는 옮기지 못했어요.`)
+  if (o.gone) parts.push(`${CLASSIC_TRIMMED_KO} — ${o.gone}개는 결과를 볼 수 없어요.`)
   // (parts joined by 「 · 」: the English mode translates each part on its own — src/i18n/translate.js)
   return parts.join(' · ') || '옮긴 정의가 없어요.'
 }

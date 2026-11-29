@@ -126,6 +126,42 @@ test('모드 없는 레인: 자동 프로세스의 사람 단계는 초안 먼�
   assert.equal(v.adopted, true)
 })
 
+// (검토 N5) 단계가 스스로 고른 「사람」은 채택(자동) 프로세스의 「AI 초안 먼저」보다 먼저: 프로세스가 그 단계에 말한 set_runner person(새 프로세스
+// 행이 모든 단계에 준 runner 와 달리 runnerSaid), 「이 일만」(lane: own)의 사람. 나머지는 그대로(정하지 않은 사람 단계는 초안 먼저)
+test('단계가 스스로 고른 「사람」은 자동 프로세스에서도 사람 — set_runner person · 이 일만', async () => {
+  const kind = (def, adopted = true) => LN.stepPlan(def, LN.laneFor(null, '영업', def), { adopted }).kind
+  assert.equal(kind({ runner: 'person' }), 'draft', '정하지 않은 사람 단계: 초안 먼저(그대로)')
+  assert.equal(kind({ runner: 'person', runnerOwn: true }), 'person', 'set_runner person')
+  assert.equal(kind({ runner: 'person', lane: 'own', runnerOwn: true }), 'person', '이 일만 · 사람')
+  assert.equal(kind({ runner: 'draft', runnerOwn: true }), 'draft')
+  assert.equal(kind({ runner: 'agent', runnerOwn: true }), 'agent')
+  assert.equal(kind({ runner: 'person', runnerOwn: true }, false), 'person')
+  // a lane without a mode: as the step says — its own 「사람」 too
+  const folders = { roles: { 영업: { mode: null, agents: [], folders: [{ folderId: F1, label: 't' }], from: 'process' } } }
+  assert.equal(LN.stepPlan({ runner: 'person', runnerOwn: true }, LN.laneFor(folders, '영업', { runner: 'person', runnerOwn: true }), { adopted: true }).kind, 'person')
+  // a lane with a mode still decides (the panel sends to the lane)
+  const draftLane = { roles: { 영업: { mode: 'draft', agents: ['onto'], folders: [], from: 'process' } } }
+  assert.equal(LN.stepPlan({ runner: 'person', runnerOwn: true }, LN.laneFor(draftLane, '영업', { runner: 'person', runnerOwn: true }), { adopted: true }).kind, 'draft')
+  assert.equal(LN.effectiveModeOf({ runner: 'person', runnerOwn: true }, null, { adopted: true }), 'person', '단계 패널이 읽는 것(effectiveMode)')
+  // the simulation's own fallback (simulate.js — when track A's stepPlan is not there) says the same
+  const { planFallback } = await import('../lib/ontology/simulate.js')
+  assert.equal(planFallback({ runner: 'person', runnerOwn: true }, null, { adopted: true }).kind, 'person')
+  assert.equal(planFallback({ runner: 'person' }, null, { adopted: true }).kind, 'draft')
+  // refine.js: a set_runner over the runner a 새 프로세스 row gave the step is still said (runnerSaid) — said twice, refused
+  const { applyCorrections } = await import('../lib/ontology/refine.js')
+  const np = { id: 'n1', op: 'new_process', args: { name: '견적', start: '견적서 작성', steps: [{ name: '견적서 작성', role: '영업', runner: 'person' }, { name: '고객 회신', role: '영업', runner: 'person' }], ways: [{ from: '견적서 작성', to: '고객 회신' }] } }
+  const r = applyCorrections({ tasks: [], edges: [] }, [np, { id: 's1', op: 'set_runner', args: { task: '견적서 작성', runner: 'person' } }])
+  assert.deepEqual(r.skipped, [], '새 프로세스가 준 「사람」 위에 말한 「사람」도 적용')
+  assert.deepEqual(r.tasks.map((t) => [t.key, t.runner, !!t.runnerSaid]), [['견적서 작성', 'person', true], ['고객 회신', 'person', false]])
+  const twice = applyCorrections({ tasks: [], edges: [] }, [np, { id: 's1', op: 'set_runner', args: { task: '견적서 작성', runner: 'person' } }, { id: 's2', op: 'set_runner', args: { task: '견적서 작성', runner: 'person' } }])
+  assert.deepEqual(twice.skipped.map((x) => x.id), ['s2'], '두 번 말하면 「이미 사람이 해요」')
+  // taskdef.js: the process's say (runnerSaid on the step) or lane: own → runnerOwn
+  const TD = await import('../lib/ontology/taskdef.js')
+  assert.equal((await TD.taskDefinition('견적서 작성', { runner: 'person', runnerSaid: true })).runnerOwn, true)
+  assert.equal((await TD.taskDefinition('견적서 작성', { runner: 'person' })).runnerOwn, false, '새 프로세스 행의 runner 만으로는 아님')
+  assert.equal((await TD.taskDefinition('견적서 작성', { definition_md: '---\nname: 견적서 작성\nkind: task\nlane: own\n---\n' })).runnerOwn, true)
+})
+
 test('단계의 꼴: 레인의 모드와 우선순위의 첫 로컬 CLI', () => {
   const lane = (x) => ({ mode: 'draft', agents: [], waitMinutes: null, folders: [], from: 'process', ...x })
   // AI 초안 먼저 · Claude Code → Codex → 업무 에이전트: a draft that starts on the desktop, the whole list along

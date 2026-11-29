@@ -4,10 +4,12 @@
 // or wait for it (at most so long, then the server agent). Kept in the task's definition (front matter agent · when_offline · server_agent ·
 // wait_minutes; runner agent = 끝까지 · draft = 초안만). A local agent no desktop has reported yet is shown, not offered.
 // (call: 개발용 가짜 응답(?mock=…)을 쓸 때 지도 화면이 넘긴다)
+// procKey(검토 N5): 패널이 열린 프로세스 — 그 프로세스가 이 단계의 누가를 따로 정해 두었으면(고친 기록 · Classic 에서 옮긴 단계) 그것이 일 정의보다
+// 먼저라, 담당자 컴퓨터의 CLI 를 고르면 서버가 그 프로세스에도 같은 것을 고친 기록 한 행으로 남긴다(aligned) — 고른 것이 그 프로세스에서 돈다
 import { ref, computed, watch, onMounted } from 'vue'
 import { api as realApi } from '../../api.js'
 
-const props = defineProps({ taskKey: { type: String, required: true }, parsed: { type: Object, default: () => ({}) }, admin: Boolean, call: { type: Function, default: null } })
+const props = defineProps({ taskKey: { type: String, required: true }, parsed: { type: Object, default: () => ({}) }, admin: Boolean, call: { type: Function, default: null }, procKey: { type: String, default: '' } })
 const emit = defineEmits(['saved'])
 const api = (...a) => (props.call || realApi)(...a)
 const cat = ref({ local: [], server: [] })
@@ -20,6 +22,7 @@ const f = ref({})
 // handed to when the desktop is off (server lib/localAgents/agents.js frontOf)
 const AGENT_KO = { onto: '업무 에이전트' }
 const SERVER_KO = { onto: '업무 에이전트', deepagents: 'deepagents', cliagents: 'Claude Code (서버)' }
+const RUN_KO = { agent: 'AI 끝까지', draft: 'AI 초안 먼저', person: '사람' }
 const cur = computed(() => {
   const p = props.parsed || {}
   if (p.local) return { agent: `local:${p.local.agent}`, whenOffline: p.local.offline, serverAgent: p.local.serverAgent, waitMinutes: p.local.waitMinutes || '', runner: p.runner === 'agent' ? 'agent' : 'draft' }
@@ -41,11 +44,12 @@ async function save() {
   busy.value = true; err.value = ''; note.value = ''
   try {
     const body = { agent: f.value.agent, whenOffline: f.value.whenOffline, serverAgent: f.value.serverAgent, waitMinutes: f.value.whenOffline === 'wait' && f.value.waitMinutes ? Number(f.value.waitMinutes) : null,
-      ...(isLocal(f.value.agent) ? { runner: f.value.runner } : {}) }
-    await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/agent`, { method: 'PUT', body })
+      ...(isLocal(f.value.agent) ? { runner: f.value.runner } : {}), ...(props.procKey ? { proc: props.procKey } : {}) }
+    const r = await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/agent`, { method: 'PUT', body })
     edit.value = false
-    note.value = '저장했어요. 다음에 열리는 단계부터 이 에이전트로 실행해요.'
-    emit('saved')
+    note.value = r?.aligned ? `저장했어요. 이 프로세스가 이 일의 「누가」를 따로 정해 두어서, 그것도 「${RUN_KO[r.aligned.runner] || r.aligned.runner}」로 맞췄어요 — 「고친 기록」에 한 줄 남아요.`
+      : '저장했어요. 다음에 열리는 단계부터 이 에이전트로 실행해요.'
+    emit('saved', r?.aligned || null)
   } catch (e) { err.value = e.message } finally { busy.value = false }
 }
 </script>

@@ -23,6 +23,7 @@ import { judge } from './judge.js'
 import { ledger } from './review.js'
 import { L } from '../lang.js'
 import { ALL_OPS, EDIT_OPS, SIDE_OPS, normFix, labelOf, applyCorrections, refinedView, insertCorrection, correctionsOf, baseOf, isSaidKey, wontApply, flowOrder } from './refine.js'
+import { graphNow } from './clock.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -431,14 +432,8 @@ export async function planOps(me, { proc: procKey = '', scope = null, words = ''
 }
 
 // ---------- 적용 ----------
-// The time a write is stamped with: the database's clock, not this server's. The company graph lives in the same Postgres as Lite's tables
-// (ontological-outside), and the engine reads every MATCH at the database's now — a node stamped by a server whose clock runs ahead is in
-// the future there, so the writes that follow it (HAS_TASK, a definition draft, a SET with no validFrom) match nothing and are lost without
-// an error (found on the real engine). One read per write path.
-export async function graphNow() {
-  const [r] = await q(`select to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as now`)
-  return r.now
-}
+// (graphNow — the time a write is stamped with, the database's clock, not this server's: clock.js; kept here for the callers that import it)
+export { graphNow }
 
 // The steps a process no longer has after Classic 다시 옮기기 (the definition dropped or renamed them) that go off the map with it — the rule
 // 이 프로세스 지우기 (removeSaid) uses: a step made by words (kind said), with no cases of its own (n 0), that no other live process lists. A
@@ -457,8 +452,8 @@ export function retiredOf(g, key, before = [], after = []) {
 // the map (이 프로세스 지우기) comes back as 제안. replace (Classic 다시 옮기기 — a definition changed since it was moved): the process there
 // takes the new name · summary · steps · start (its stage stays), and the steps it no longer has go off the map by retiredOf (their HAS_TASK
 // stays — the map leaves gone steps out, as after 이 프로세스 지우기). reason: the line the graph's history keeps → {key, retired}
-async function createSaid(me, args, { key: fixed = null, reason = '', replace = false } = {}) {
-  const now = await graphNow()
+async function createSaid(me, args, { key: fixed = null, reason = '', replace = false, now: at = null } = {}) {
+  const now = at || await graphNow()
   const w = { validFrom: now, actor: me.email || String(me.id), reason: reason || `말로 만든 프로세스 — ${args.name}` }
   const key = fixed || `said:${sha(`${T()}|${args.name}|${now}`)}`
   const have = new Map((await cypher('MATCH (t:Task) RETURN t.key AS key, t.status AS status')).map((r) => [r.key, r.status]))
@@ -495,9 +490,10 @@ async function createSaid(me, args, { key: fixed = null, reason = '', replace = 
 }
 
 // key · maxSteps · reason · replace: Classic 옮기기 only (classic.js — never from a request): a fixed process key (doing it again makes no
-// second process and no second 새 프로세스 row), the step cap lifted, the graph history's line, and — 다시 옮기기 of a definition that changed
-// since — its 새 프로세스 row and the process's steps take the definition as it is now (still one row, one process; the corrections made
-// after it stay on top of it, as 다듬기 lays them)
+// second process), the step cap lifted, the graph history's line, and — 다시 옮기기 of a definition that changed since — the process's steps
+// take the definition as it is now, and a new 「새 프로세스」 row stamped with the graph's time stands for the process from then on (검토 N9:
+// the earlier row stays as it was — a case pinned to before, a view of a time before, still reads the earlier flow; refine.js currentRows
+// lays the latest row as of a time in the first one's place, so the corrections made after it stay on top of it, as 다듬기 lays them)
 export async function applyEdit(me, { proc: procKey = '', scope = null, words = '', ops = [], messageId = null, resolve = null, opinionId = null, source = 'said', key: fixedKey = null, maxSteps = null, reason = '', replace = false } = {}) {
   const { isAdmin } = await import('./service.js')
   if (!(await isAdmin(me))) throw err(403, ADMIN_ONLY)
@@ -510,18 +506,20 @@ export async function applyEdit(me, { proc: procKey = '', scope = null, words = 
   if (plan.scope === 'new') {
     const np = plan.ops.find((x) => x.op === 'new_process')
     const again = !!(fixedKey && replace)
-    ;({ key, retired } = await createSaid(me, np.args, { key: fixedKey, reason, replace: again }))
+    // (one time for the graph's writes and the row: a case pinned to a time reads both as of then — refine.js currentRows)
+    const at = await graphNow()
+    ;({ key, retired } = await createSaid(me, np.args, { key: fixedKey, reason, replace: again, now: at }))
     name = np.args.name
     steps = np.args.steps.map((s) => s.name)
     // (a fixed key's process may have its row already — a run that stopped after it, or the definition moved before)
     const [had] = fixedKey ? await q(`select id::text as id from pro_corrections where tenant_id=$1 and proc_key=$2 and op='new_process' order by at limit 1`, [T(), key]) : []
-    const id = had?.id || await insertCorrection(me, key, { op: 'new_process', args: np.args, why, source, batch, opinionId })
+    // (검토 N9) moved again: the earlier 「새 프로세스」 row stays as it was (the cases and views before now keep their flow) and a new one,
+    // stamped with the graph's time, is the process from now on — the history keeps both. Its note names the steps that went off the map
+    const off = had && again && retired.length ? ` — 지도에서 내린 일: ${retired.join(' · ')}` : ''
+    const id = had && !again ? had.id : await insertCorrection(me, key, { op: 'new_process', args: np.args, why: `${why}${off}`, source, batch, opinionId, at })
     applied.push({ id, op: 'new_process', label: np.label })
     if (had && again) {
-      // (the steps it no longer has, off the map: on the 새 프로세스 row's note and the ledger)
-      const off = retired.length ? ` — 지도에서 내린 일: ${retired.join(' · ')}` : ''
-      await q(`update pro_corrections set args=$3, why=$4 where tenant_id=$1 and id::text=$2`, [T(), had.id, JSON.stringify(np.args), `${why}${off}`.slice(0, 500)])
-      await ledger(me, 'ontology.edit', `Classic 정의에서 다시 옮긴 프로세스 「${name}」: ${np.label}${off}`, { proc: key, op: 'new_process', words: why, batch, id, source, steps, again: true, retired })
+      await ledger(me, 'ontology.edit', `Classic 정의에서 다시 옮긴 프로세스 「${name}」: ${np.label}${off}`, { proc: key, op: 'new_process', words: why, batch, id, source, steps, again: true, retired, earlier: had.id })
     } else if (!had) await ledger(me, 'ontology.edit', `${source === 'classic' ? 'Classic 정의에서 옮긴' : '말로 만든'} 프로세스 「${name}」: ${np.label}`, { proc: key, op: 'new_process', words: why, batch, id, source, steps })
   } else {
     for (const x of plan.ops) {
