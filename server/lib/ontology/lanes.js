@@ -1,0 +1,231 @@
+// 레인(역할)마다 누가 하나 · 에이전트 우선순위 · 템플릿 폴더 (녹화 rec-1815 2026-11-29 — 「스윔레인에 대해서 해당 에이전트가 곧바로 사용되는
+// 걸로, 그 에이전트 설정할 때 템플릿 폴더를 설정할 수도 있고 … 전체 흐름의 템플릿 폴더가 있을 수도 있겠고 … 우선순위를 정할 수 있고, 그 중에서
+// 가장 최선의 걸 상황 따라 못 쓸 수도 있기 때문에」). 계약: lib/ontology/contracts.md.
+//   표 sql/069 pro_lane_agents — 이력: 저장할 때마다 한 줄, (proc_key, role)마다 가장 늦은 줄이 지금 설정(047 간선 설정처럼). proc_key '*' =
+//     회사 기본, role '*' = 프로세스 전체(템플릿 폴더만).
+//   읽는 순서: 일 정의가 직접 정한 것(머리말 agent: local:* · lane: own) → (프로세스, 역할) → (회사, 역할) → 없음(지금처럼).
+//   건은 시작할 때 그때의 레인을 고정한다(sql/070 pro_po_cases.lanes — freezeLanes): 바꾸면 새 건부터, 진행 중인 건은 고정한 것을 쓴다. 고정한
+//     것이 없는 건(070 전에 시작한 건)은 레인 없이 지금처럼 돈다.
+//   단계가 만들어질 때(mapengine.js createItem · run.js contractOf) laneFor → stepPlan 이 단계의 꼴(사람 · 초안 · 에이전트)과 로컬 CLI 설정을
+//     정하고, 데스크톱 CLI 는 그 단계를 가져갈 때 우선순위 목록에서 고른다(localAgents/steps.js take → agents.js pickAgent).
+// 상태는 모두 DB 에 — 이 파일은 메모리에 아무것도 두지 않는다(서버가 여러 대여도 같다).
+import { config } from '../../config.js'
+import { q } from '../supa.js'
+import { NAMES, NOT_FIRST, SERVER, localOf, normalize } from '../localAgents/agents.js'
+
+const T = () => config.tenantId
+const err = (status, message) => Object.assign(new Error(message), { status })
+const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim()
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export const ALL = '*'
+export const MODES = ['person', 'draft', 'complete']
+export const MODE_KO = { person: '사람', draft: 'AI 초안 먼저', complete: 'AI 끝까지' }
+export const MAX_AGENTS = 6
+export const MAX_FOLDERS = 10
+export const MAX_WAIT = 60 * 24 * 14
+// the lane a task of the map is in: its role (an agent's step of the map stays in its role's lane — the lane names its agent)
+export const laneRoleOf = (t) => clean(t?.role) || '담당자'
+// a task's runner as a lane's mode
+export const runnerMode = (runner) => (runner === 'agent' ? 'complete' : runner === 'draft' ? 'draft' : 'person')
+
+// ---------- pure ----------
+// A request to set a lane → {mode, agents, waitMinutes, folders} (400 with what is wrong). role '*' (the process as a whole) holds only folders.
+export function cleanLane(body = {}, { role = '' } = {}) {
+  const whole = role === ALL
+  let mode = body.mode == null || body.mode === '' ? null : String(body.mode)
+  if (mode !== null && !MODES.includes(mode)) throw err(400, `mode 는 ${MODES.join(' · ')} 가운데 하나예요(사람 · AI 초안 먼저 · AI 끝까지).`)
+  const raw = Array.isArray(body.agents) ? body.agents.map((x) => clean(x)).filter(Boolean) : []
+  const unknown = raw.filter((x) => !NAMES.includes(x))
+  if (unknown.length) throw err(400, `모르는 에이전트예요: ${unknown.join(', ')} — ${NAMES.join(' · ')} 가운데서 골라요.`)
+  const agents = [...new Set(raw)]
+  if (agents.length > MAX_AGENTS) throw err(400, `에이전트는 ${MAX_AGENTS}개까지 순서를 정해요.`)
+  if (NOT_FIRST.includes(agents[0])) throw err(400, 'deepagents · Claude Code(서버)는 1순위로 둘 수 없어요 — 2순위부터 골라요(앞 순위를 못 쓸 때 넘길 곳).')
+  let waitMinutes = null
+  if (body.waitMinutes != null && body.waitMinutes !== '') {
+    const n = Number(body.waitMinutes)
+    if (!Number.isFinite(n) || n <= 0) throw err(400, 'waitMinutes 는 1 이상의 분이거나 비워 두세요(다음 순위로 바로).')
+    waitMinutes = Math.min(Math.round(n), MAX_WAIT)
+  }
+  const fs = Array.isArray(body.folders) ? body.folders : []
+  if (fs.length > MAX_FOLDERS) throw err(400, `템플릿 폴더는 ${MAX_FOLDERS}개까지예요.`)
+  const folders = []
+  for (const f of fs) {
+    const id = String(f?.folderId || f?.id || '').trim()
+    if (!UUID.test(id)) throw err(400, '템플릿 폴더는 폴더 id(folderId)로 골라요.')
+    if (folders.some((x) => x.folderId === id)) continue
+    folders.push({ folderId: id, label: clean(f?.label).slice(0, 80) })
+  }
+  if (whole) { mode = null; agents.length = 0; waitMinutes = null }
+  return { mode, agents, waitMinutes, folders }
+}
+
+const keyOf = (proc, role) => `${proc}\u0000${role}`
+// a lane row as a setting (a cleared row is no setting)
+export const rowLane = (r) => (!r || r.cleared ? null : {
+  mode: MODES.includes(r.mode) ? r.mode : null,
+  agents: (Array.isArray(r.agents) ? r.agents : []).filter((x) => NAMES.includes(x)),
+  waitMinutes: Number.isFinite(Number(r.wait_minutes)) && Number(r.wait_minutes) > 0 ? Number(r.wait_minutes) : null,
+  folders: (Array.isArray(r.folders) ? r.folders : []).filter((f) => f?.folderId).map((f) => ({ folderId: String(f.folderId), label: String(f.label || '') })),
+})
+// the latest row of each (proc_key, role) — rows newest first (the history's order) → Map(key → setting | null)
+export function latestOf(rows = []) {
+  const out = new Map()
+  for (const r of rows) { const k = keyOf(r.proc_key, r.role); if (!out.has(k)) out.set(k, rowLane(r)) }
+  return out
+}
+// the lane setting of a role in a process from the latest rows: the process's own, else the company's (null: none)
+export function settingOf(latest, procKey, role) {
+  const own = latest.get(keyOf(procKey, role))
+  if (own) return { ...own, from: 'process' }
+  const co = latest.get(keyOf(ALL, role))
+  return co ? { ...co, from: 'company' } : null
+}
+// a task whose definition decides for itself (「이 일만」): it names a local CLI (agent: local:…), or says lane: own
+export const ownsLane = (def) => !!(def && (def.local || def.lane === 'own'))
+function taskLane(def) {
+  const mode = runnerMode(def.runner)
+  const agents = def.local ? [`local:${def.local.agent}`, def.local.serverAgent || 'onto'] : mode === 'person' ? [] : ['onto']
+  return { mode, agents: [...new Set(agents)], waitMinutes: def.local?.waitMinutes ?? null }
+}
+
+// The lane a step follows, from a case's frozen lanes (freezeLanes; null — a case started before lanes were kept: no lane) and the
+// task's definition (taskdef.js taskDefinition — its own say comes first). → {mode, agents, waitMinutes, folders, from}
+export function laneFor(frozen, role, def = null) {
+  const lane = frozen?.roles?.[role] || null
+  const folders = lane?.folders || []
+  if (ownsLane(def)) return { ...taskLane(def), folders, from: 'task' }
+  if (lane) return { mode: lane.mode || runnerMode(def?.runner), agents: lane.agents || [], waitMinutes: lane.waitMinutes ?? null, folders, from: lane.from || 'process' }
+  return { mode: runnerMode(def?.runner), agents: [], waitMinutes: null, folders: [], from: null }
+}
+
+// What a step is (kind) and which local CLI settings it carries, from its definition and its lane (laneFor). A lane the task does not
+// decide itself (from process · company): its mode says person · draft · agent (a lane left without a mode: as the definition says), its
+// list's first local CLI is where the step starts (the whole list rides along — the desktop is chosen when the step is taken), a list
+// that starts with the business agent runs it on the business agent. Otherwise (the task's own say, or no lane) as before: the
+// definition's runner, every person's step of an adopted process drafted first, the definition's own local agent.
+// → {kind: 'agent' | 'draft' | 'person', local: {agent, offline, serverAgent, waitMinutes, agents?} | null}
+export function stepPlan(def = {}, lane = null, { adopted = false } = {}) {
+  const asBefore = () => {
+    const runner = def.runner === 'agent'
+    const draft = !runner && (def.runner === 'draft' || adopted)
+    return { kind: runner ? 'agent' : draft ? 'draft' : 'person', local: runner || draft ? def.local || null : null }
+  }
+  if (!lane || lane.from === 'task' || lane.from == null) return asBefore()
+  const kind = lane.mode === 'complete' ? 'agent' : lane.mode === 'draft' ? 'draft' : lane.mode === 'person' ? 'person' : asBefore().kind
+  if (kind === 'person') return { kind, local: null }
+  const agents = lane.agents || []
+  const first = agents[0]
+  if (!localOf(first)) return { kind, local: null }
+  const serverAgent = agents.find((x, i) => i > 0 && SERVER.includes(x)) || 'onto'
+  return { kind, local: normalize({ agent: first, offline: lane.waitMinutes ? 'wait' : 'server', serverAgent, waitMinutes: lane.waitMinutes, agents }) }
+}
+
+// the process's lanes as the screen lists them: its roles in the map's order (then roles with a setting of this process the map no
+// longer has — extra), each with its setting and where it came from
+export function lanesView(latest, procKey, roles = []) {
+  const names = [...new Set(roles.map((r) => clean(r)).filter((r) => r && r !== ALL))]
+  const extra = [...latest.keys()].map((k) => k.split('\u0000')).filter(([p, r]) => p === procKey && r !== ALL && !names.includes(r) && latest.get(keyOf(p, r))).map(([, r]) => r)
+  const lanes = [...names, ...extra].map((role) => {
+    const s = settingOf(latest, procKey, role)
+    return { role, mode: s?.mode || null, agents: s?.agents || [], waitMinutes: s?.waitMinutes ?? null, folders: s?.folders || [], from: s?.from || null,
+      ...(extra.includes(role) ? { extra: true } : {}) }
+  })
+  return { lanes, processFolders: latest.get(keyOf(procKey, ALL))?.folders || [] }
+}
+
+// a case's lanes, kept on it when it starts → {at, processFolders, roles: {role: {mode, agents, waitMinutes, folders, from}}} (only the
+// roles that have a setting — of this process, or the company's)
+export function frozenOf(latest, procKey, roles = [], at = new Date()) {
+  const names = new Set(roles.map((r) => clean(r)).filter(Boolean))
+  for (const k of latest.keys()) { const [p, r] = k.split('\u0000'); if ((p === procKey || p === ALL) && r !== ALL) names.add(r) }
+  const out = {}
+  for (const role of names) { const s = settingOf(latest, procKey, role); if (s) out[role] = s }
+  return { at: new Date(at).toISOString(), processFolders: latest.get(keyOf(procKey, ALL))?.folders || [], roles: out }
+}
+
+// every template folder a case's lanes name (the process's, then each lane's), once
+export function foldersOf(frozen, roles = null) {
+  const seen = new Set(), out = []
+  const add = (f) => { if (f?.folderId && !seen.has(f.folderId)) { seen.add(f.folderId); out.push({ folderId: f.folderId, label: f.label || '' }) } }
+  for (const f of frozen?.processFolders || []) add(f)
+  for (const [role, l] of Object.entries(frozen?.roles || {})) if (!roles || roles.includes(role)) for (const f of l.folders || []) add(f)
+  return out
+}
+
+// ---------- the database ----------
+// (tests replace rolesOf: the process's roles come from the map — the graph)
+export const deps = {
+  rolesOf: async (procKey) => {
+    const { procGraph } = await import('./run.js')
+    const view = await procGraph(procKey)
+    const order = (view.proc?.tasks || []).map((k) => view.tasks.get(k)).filter(Boolean)
+    const tasks = order.length ? order : [...view.tasks.values()]
+    return { name: view.proc?.name || procKey, roles: [...new Set(tasks.map(laneRoleOf))] }
+  },
+}
+
+// the latest rows that bear on a process: its own and the company's (the history keeps the rest)
+export async function latestFor(procKey) {
+  const rows = await q(`select distinct on (proc_key, role) * from pro_lane_agents where tenant_id=$1 and proc_key = any($2)
+                        order by proc_key, role, at desc, id desc`, [T(), [String(procKey), ALL]]).catch((e) => { if (e.code === '42P01') return []; throw e })
+  return latestOf(rows)
+}
+
+export async function lanesOf(procKey, roles = null) {
+  const rs = roles || (await deps.rolesOf(procKey)).roles
+  return lanesView(await latestFor(procKey), procKey, rs)
+}
+export async function laneOf(procKey, role, { def = null } = {}) {
+  const latest = await latestFor(procKey)
+  return laneFor(frozenOf(latest, procKey, [role]), role, def)
+}
+export async function processFoldersOf(procKey) {
+  return (await latestFor(procKey)).get(keyOf(procKey, ALL))?.folders || []
+}
+export async function freezeLanes(procKey, roles = []) {
+  return frozenOf(await latestFor(procKey), procKey, roles)
+}
+
+// the folders a lane names must be this company's managed shared folders (a template folder, or any folder the screen offers); their name
+// is the label when none was given
+async function checkFolders(folders) {
+  if (!folders.length) return folders
+  const rows = await q(`select id::text as id, kind, name from pro_folders where tenant_id=$1 and id = any($2::uuid[])`, [T(), folders.map((f) => f.folderId)])
+  const by = new Map(rows.map((r) => [r.id, r]))
+  for (const f of folders) {
+    const r = by.get(f.folderId)
+    if (!r || r.kind !== 'managed') throw err(400, '템플릿 폴더로 쓸 수 없는 폴더예요 — 이 회사의 공유 폴더(관리형)만 골라요.')
+    if (!f.label) f.label = clean(r.name).slice(0, 80)
+  }
+  return folders
+}
+
+// PUT /ontology/processes/:proc/lanes (an administrator — the route checks): one row of history, the decision ledger, then the lanes again
+export async function setLane(me, procKey, body = {}) {
+  const proc = clean(procKey)
+  if (!proc || proc === ALL) throw err(400, '프로세스를 골라 주세요.')
+  const role = clean(body.role).slice(0, 120)
+  if (!role) throw err(400, 'role 을 적어 주세요(역할 이름, 프로세스 전체 템플릿 폴더는 *).')
+  const scope = body.scope === 'company' ? 'company' : 'process'
+  if (role === ALL && scope === 'company') throw err(400, '프로세스 전체 템플릿 폴더는 프로세스마다 정해요(scope: process).')
+  const at = scope === 'company' ? ALL : proc
+  const why = clean(body.reason).slice(0, 300) || null
+  const by = me?.email || String(me?.id || '')
+  const was = (await latestFor(proc)).get(keyOf(at, role)) || null
+  if (body.clear === true) {
+    await q(`insert into pro_lane_agents (tenant_id, proc_key, role, cleared, reason, by_user) values ($1,$2,$3,true,$4,$5)`, [T(), at, role, why, by])
+  } else {
+    const v = cleanLane(body, { role })
+    await checkFolders(v.folders)
+    await q(`insert into pro_lane_agents (tenant_id, proc_key, role, mode, agents, wait_minutes, folders, reason, by_user) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [T(), at, role, v.mode, JSON.stringify(v.agents), v.waitMinutes, JSON.stringify(v.folders), why, by])
+  }
+  const { ledger } = await import('./review.js')
+  const now = (await latestFor(proc)).get(keyOf(at, role)) || null
+  await ledger(me, 'ontology.lane', `${scope === 'company' ? '회사 전체' : `「${proc}」`} ${role === ALL ? '프로세스 전체 템플릿 폴더' : `「${role}」 레인`}: ${body.clear === true ? '설정 비움' : laneText(now)}`,
+    { process: proc, role, scope, setting: now, was, reason: why })
+  return lanesOf(proc)
+}
+export const laneText = (s) => (!s ? '설정 없음' : [s.mode ? MODE_KO[s.mode] : null, s.agents?.length ? s.agents.join(' → ') : null,
+  s.waitMinutes ? `못 쓰면 ${s.waitMinutes}분 기다림` : null, s.folders?.length ? `템플릿 폴더 ${s.folders.length}` : null].filter(Boolean).join(' · ') || '빈 설정')

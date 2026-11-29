@@ -66,6 +66,56 @@ test('누구의 데스크톱: 담당자 가운데 사람(에이전트가 아닌)
   assert.equal(A.overdue({ ...old, offline: 'server' }), false)
 })
 
+// 레인의 우선순위(lib/ontology/lanes.js — 녹화 rec-1815 「클로드 코드 · 코덱스 · 서버 쪽 … 우선순위를 정할 수 있고, 가장 최선의 걸 상황 따라 못 쓸
+// 수도 있기 때문에」): 담당자의 데스크톱(DB 의 caps)이 돌릴 수 있는 첫 CLI, 없으면 다음 순위, 서버 에이전트는 늘 있음(deepagents · cliagents 는
+// 1순위가 아닐 때만). tried 는 건너뛴 것과 까닭.
+test('에이전트 고르기(pickAgent) 표: 우선순위 · 건너뛴 까닭 · 서버로 넘길 곳', () => {
+  const mac = (clis, prefs = { enabled: true }) => ({ caps: { clis }, prefs })
+  const both = mac({ 'claude-code': { installed: true }, codex: { installed: true } })
+  const codexOnly = mac({ codex: { installed: true } })
+  const off = mac({ 'claude-code': { installed: true } }, { enabled: false })
+  const noLogin = mac({ 'claude-code': { installed: true, runnable: false } })
+  const L3 = ['local:claude-code', 'local:codex', 'onto']
+  const rows = [
+    // [list, devices, → agent, tried, serverAgent]
+    [L3, both, 'local:claude-code', [], 'onto'],
+    [L3, codexOnly, 'local:codex', [{ agent: 'local:claude-code', why: 'not_installed' }], 'onto'],
+    [L3, null, 'onto', [{ agent: 'local:claude-code', why: 'no_device' }, { agent: 'local:codex', why: 'no_device' }], 'onto'],
+    [L3, [], 'onto', [{ agent: 'local:claude-code', why: 'no_device' }, { agent: 'local:codex', why: 'no_device' }], 'onto'],
+    [L3, off, 'onto', [{ agent: 'local:claude-code', why: 'disabled' }, { agent: 'local:codex', why: 'disabled' }], 'onto'],
+    [L3, noLogin, 'onto', [{ agent: 'local:claude-code', why: 'not_runnable' }, { agent: 'local:codex', why: 'not_installed' }], 'onto'],
+    // two desktops: one that can run it is enough
+    [L3, [off, codexOnly], 'local:codex', [{ agent: 'local:claude-code', why: 'not_installed' }], 'onto'],
+    // a revoked desktop counts as none
+    [['local:claude-code', 'deepagents'], [{ ...both, revoked_at: new Date() }], 'deepagents', [{ agent: 'local:claude-code', why: 'no_device' }], 'onto'],
+    // the server agent to hand a local run to: the first after the one taken
+    [['local:claude-code', 'deepagents', 'onto'], both, 'local:claude-code', [], 'deepagents'],
+    [['local:codex', 'cliagents'], both, 'local:codex', [], 'cliagents'],
+    // the business agent first: always that
+    [['onto', 'local:claude-code'], both, 'onto', [], 'onto'],
+    // deepagents · cliagents first: passed over (2nd place on only)
+    [['deepagents', 'local:codex'], codexOnly, 'local:codex', [{ agent: 'deepagents', why: 'not_first' }], 'onto'],
+    [['cliagents'], both, null, [{ agent: 'cliagents', why: 'not_first' }], 'onto'],
+    // nothing in the list runs: null (the queue's own wait · hand-over takes it from there)
+    [['local:claude-code', 'local:openhands'], codexOnly, null, [{ agent: 'local:claude-code', why: 'not_installed' }, { agent: 'local:openhands', why: 'not_installed' }], 'onto'],
+    [['claude', 'local:codex'], codexOnly, 'local:codex', [{ agent: 'claude', why: 'unknown' }], 'onto'],
+    [[], both, null, [], 'onto'],
+  ]
+  for (const [list, devices, agent, tried, serverAgent] of rows) {
+    const r = A.pickAgent(list, devices)
+    assert.equal(r.agent, agent, `${list.join(',')} → ${agent}`)
+    assert.deepEqual(r.tried, tried, `${list.join(',')} tried`)
+    assert.equal(r.serverAgent, serverAgent, `${list.join(',')} serverAgent`)
+    assert.equal(r.local, !!agent?.startsWith('local:'))
+  }
+  // the wait: 'wait' with the minutes (the queue's shape), none: 'server'
+  assert.deepEqual(A.pickAgent(L3, both, { waitMinutes: 30 }), { agent: 'local:claude-code', serverAgent: 'onto', local: true, offline: 'wait', waitMinutes: 30, tried: [] })
+  assert.equal(A.pickAgent(L3, both).offline, 'server')
+  // a lane's list rides along on the local settings, the old shape unchanged without it
+  assert.deepEqual(A.normalize({ agent: 'local:codex', agents: ['local:codex', 'x', 'onto'] }), { agent: 'codex', offline: 'server', serverAgent: 'onto', waitMinutes: null, agents: ['local:codex', 'onto'] })
+  assert.deepEqual(A.normalize({ agent: 'codex' }), { agent: 'codex', offline: 'server', serverAgent: 'onto', waitMinutes: null })
+})
+
 // ---------- with the database ----------
 const T = 'localagent-test'
 // each test its own two people: a queue left by one test is not another's

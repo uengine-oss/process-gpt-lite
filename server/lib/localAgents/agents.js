@@ -22,13 +22,60 @@ export function localOf(agent) {
 const int = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 60 * 24 * 14) : null }
 
 // local settings in their one shape {agent, offline, serverAgent, waitMinutes} (an act's localAgent, a work item's agent_config.local),
-// from that shape or a front matter's keys → null when it is not a local agent
+// from that shape or a front matter's keys → null when it is not a local agent. A lane's setting (lib/ontology/lanes.js stepPlan) also
+// carries its priority list (agents: ['local:claude-code', 'local:codex', 'onto'] …): the step's desktop is chosen from it when it is
+// taken (steps.js take → pickAgent), the first local CLI being where it starts
 export function normalize(s) {
   if (!s || typeof s !== 'object') return null
   const agent = LOCAL.includes(s.agent) ? s.agent : localOf(s.agent)
   if (!agent) return null
   const offline = OFFLINE.includes(s.offline) ? s.offline : 'server'
-  return { agent, offline, serverAgent: SERVER.includes(s.serverAgent) ? s.serverAgent : 'onto', waitMinutes: offline === 'wait' ? int(s.waitMinutes) : null }
+  const agents = cleanList(s.agents)
+  return { agent, offline, serverAgent: SERVER.includes(s.serverAgent) ? s.serverAgent : 'onto', waitMinutes: offline === 'wait' ? int(s.waitMinutes) : null,
+    ...(agents.length ? { agents } : {}) }
+}
+
+// ---------- a priority list (a lane's agents, lib/ontology/lanes.js) ----------
+// every name a list may hold: the assignee's own CLIs, then the server agents
+export const NAMES = [...LOCAL.map((a) => `local:${a}`), ...SERVER]
+// deepagents · cliagents never come first: the engines run an activity's own agent on the business agent (frontOf above), so they are
+// only what a step is handed to when the one before them cannot run it
+export const NOT_FIRST = ['deepagents', 'cliagents']
+const cleanList = (list) => [...new Set((Array.isArray(list) ? list : []).map((x) => String(x || '').trim()).filter((x) => NAMES.includes(x)))]
+
+// why one of a person's desktops cannot run `agent` (a LOCAL id) now, by what it last told the server (pro_local_devices caps · prefs):
+// null when one can
+export function whyNot(devices, agent) {
+  const list = (Array.isArray(devices) ? devices : devices ? [devices] : []).filter((d) => d && !d.revoked_at)
+  if (!list.length) return 'no_device'
+  if (list.some((d) => canRun(d, agent))) return null
+  if (list.every((d) => d.prefs?.enabled === false)) return 'disabled'
+  return list.some((d) => d.prefs?.enabled !== false && d.caps?.clis?.[agent]?.installed) ? 'not_runnable' : 'not_installed'
+}
+
+// The agent of a step from a priority list, for the person whose desktop(s) these are: the list is read from the front — a local CLI is
+// taken when one of the person's desktops can run it (by its caps in the database: whether it is connected right now is the queue's to
+// find out — jobs.js route waits or hands it on, as an activity's own local agent does), a server agent is always there (deepagents ·
+// cliagents not as the first). → {agent, serverAgent, local, offline, waitMinutes, tried: [{agent, why}]} — tried: what came before the
+// one taken and why it was passed over; agent null when nothing in the list can run (a list of local CLIs on a person with no desktop).
+// serverAgent: what a local run is handed to when its desktop is off after all — the first server agent after the one taken (else onto).
+export function pickAgent(list, devices, { waitMinutes = null } = {}) {
+  const tried = []
+  let agent = null
+  const raw = Array.isArray(list) ? list.map((x) => String(x || '').trim()).filter(Boolean) : []
+  for (const [i, name] of raw.entries()) {
+    if (!NAMES.includes(name)) { tried.push({ agent: name, why: 'unknown' }); continue }
+    if (i === 0 && NOT_FIRST.includes(name)) { tried.push({ agent: name, why: 'not_first' }); continue }
+    const id = localOf(name)
+    if (!id) { agent = name; break }
+    const why = whyNot(devices, id)
+    if (!why) { agent = name; break }
+    tried.push({ agent: name, why })
+  }
+  const after = agent ? raw.slice(raw.indexOf(agent) + 1) : raw
+  const serverAgent = after.find((x) => SERVER.includes(x) && !(x === raw[0] && NOT_FIRST.includes(x))) || 'onto'
+  const wait = int(waitMinutes)
+  return { agent, serverAgent, local: !!localOf(agent), offline: wait ? 'wait' : 'server', waitMinutes: wait, tried }
 }
 export function settingsOf(front = {}) {
   const f = front || {}
