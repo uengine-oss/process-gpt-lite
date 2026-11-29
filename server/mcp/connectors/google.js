@@ -2,12 +2,25 @@ import { z } from 'zod'
 import * as g from '../../lib/google.js'
 import { getSecret } from '../../lib/vault.js'
 import { config } from '../../config.js'
+import { L } from '../../lib/lang.js'
 
 const has = (sec, scope) => String(sec?.scope || '').includes(scope)
+// Drive's refusal said plainly (lib/google.js driveRefusal): the connected Google account against the signed-in one (ctx.user —
+// the caller's JWT), the Drive API off in the company's Google Cloud project
+const drive = (fn) => async (u, a, ctx) => {
+  try { return await fn(u, a) } catch (e) {
+    if (!e?.googleStatus) throw e
+    const sec = await getSecret(u, 'oauth', config.google.vaultSite).catch(() => null)
+    throw g.driveRefusal(e, { connected: sec?.username, login: ctx?.user?.email })
+  }
+}
 
 export const google = {
   name: 'google',
   title: 'Google (Gmail·캘린더·Drive)',
+  // a call before Google is connected: the one tap that connects it with the signed-in account (src/googleConnect.js connectAsLogin)
+  notConnected: () => L('Google 이 연결되지 않았어요. Lite 로그인은 누구인지만 알려 주고 Gmail · Drive 권한은 주지 않아요. 설정 › 계정의 「Google 연결(로그인한 계정으로)」을 한 번 누르면 로그인한 계정으로 연결돼요. 연결한 뒤 다시 시도하세요.',
+    'Google is not connected. Signing in to Lite says who you are but gives no Gmail or Drive access. Press "Connect Google (signed-in account)" once in Settings › Accounts to connect the account you signed in with, then try again.'),
   connected: async (userId) => {
     const sec = await getSecret(userId, 'oauth', config.google.vaultSite)
     return !!sec?.refresh_token || !!sec?.access_token
@@ -69,7 +82,7 @@ export const google = {
         + 'Each result has id, name, mimeType, modifiedTime, webViewLink, owner or shared drive, and folder. '
         + 'If nothing fits, search again with fewer or other words before saying the file is not there. Read a result with drive_read.',
       input: { query: z.string(), max: z.number().int().max(30).optional() },
-      run: (u, a) => g.driveSearch(u, a),
+      run: drive((u, a) => g.driveSearch(u, a)),
     },
     {
       name: 'drive_read',
@@ -77,7 +90,7 @@ export const google = {
         + 'and uploaded PowerPoint, Word, Excel, PDF and Hangul files (.pptx, .docx, .xlsx, .pdf, .hwpx) as their extracted text — a slide deck\'s slides in order. '
         + 'The result says when a file is too large or has no readable text (too_big, no_text).',
       input: { fileId: z.string() },
-      run: (u, a) => g.driveRead(u, a),
+      run: drive((u, a) => g.driveRead(u, a)),
     },
   ],
 }

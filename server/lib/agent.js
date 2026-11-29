@@ -2525,13 +2525,16 @@ async function makePanel({ user, threadId, description }) {
   } finally { status(null) }
 }
 // A panel bound to a Google sheet: read with the person's own Google connection, designed from its real columns. A sheet
-// that cannot be read makes no panel: the answer says what is missing and how to fix it (a chip to the Google connection).
-const SHEET_FIX = new Set(['google_not_connected', 'google_expired', 'sheet_read_scope', 'sheet_no_access'])
+// that cannot be read makes no panel: the answer says what is missing and how to fix it — a chip that connects Google with the
+// signed-in account in one tap (go: 'google-connect', src/googleConnect.js connectAsLogin) when connecting is the fix, the
+// Google connection in Settings › Accounts when the account can't see the sheet; none when it is the company's setting (sheets_api_off)
+const SHEET_CONNECT = new Set(['google_not_connected', 'google_expired', 'sheet_read_scope', 'sheet_other_account'])
+const SHEET_FIX = new Set(['sheet_no_access'])
 async function makeSheetPanel({ user, threadId, description, ref, status }) {
   const userId = user.id
   status(L('Google 시트 읽는 중', 'Reading the Google sheet'))
   try {
-    const { panel, binding, grant } = await SheetPanels.createSheetPanel({ userId, description, ref })
+    const { panel, binding, grant } = await SheetPanels.createSheetPanel({ userId, description, ref, loginEmail: user.email })
     // (counts only: this answer is read again as the chat's history — the sheet's own words stay on the panel; the chip, which is not, names it)
     await addMessage(userId, threadId, 'agent', 'text', { text: SheetPanels.madeText(binding, { write: grant.write }) })
     await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', text: L(`'${panel.title}' 패널이 Home에 올라갔어요`, `'${panel.title}' is now on Home`), panelId: panel.id,
@@ -2539,7 +2542,10 @@ async function makeSheetPanel({ user, threadId, description, ref, status }) {
   } catch (e) {
     if (!e.code) console.warn('[sheetPanels] create', e.message)
     await addMessage(userId, threadId, 'agent', 'text', { text: L(`패널을 만들지 못했어요. ${e.message}`, `I couldn't make the panel. ${e.message}`) })
-    if (SHEET_FIX.has(e.code)) await addMessage(userId, threadId, 'agent', 'chip', { icon: 'refresh', text: L('설정 › 계정에서 Google 연결 열기', 'Open the Google connection in Settings › Accounts'), go: 'accounts' })
+    if (SHEET_CONNECT.has(e.code)) {
+      await addMessage(userId, threadId, 'agent', 'chip', { icon: 'refresh', go: 'google-connect',
+        text: e.code === 'sheet_other_account' ? L('로그인 계정으로 다시 연결', 'Connect again with the signed-in account') : L('Google 연결(로그인한 계정으로)', 'Connect Google (signed-in account)') })
+    } else if (SHEET_FIX.has(e.code)) await addMessage(userId, threadId, 'agent', 'chip', { icon: 'refresh', text: L('설정 › 계정에서 Google 연결 열기', 'Open the Google connection in Settings › Accounts'), go: 'accounts' })
   } finally { status(null) }
 }
 

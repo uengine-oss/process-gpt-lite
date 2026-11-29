@@ -15,7 +15,8 @@ export function sheetPanelRoutes(auth) {
       res.status(status).json({ error: e.message, ...(e.code ? { code: e.code } : {}), ...(e.problems ? { problems: e.problems } : {}) })
     }
   }
-  r.get('/panels/:id/sheet', auth, h((req) => SP.rows(req.user.id, req.params.id)))
-  r.post('/panels/:id/sheet/rows', auth, h((req) => SP.append(req.user.id, req.params.id, req.body?.values)))
+  // (the signed-in address goes along: a refusal says when the connected Google account is another one)
+  r.get('/panels/:id/sheet', auth, h((req) => SP.rows(req.user.id, req.params.id, { loginEmail: req.user.email })))
+  r.post('/panels/:id/sheet/rows', auth, h((req) => SP.append(req.user.id, req.params.id, req.body?.values, { loginEmail: req.user.email })))
   return r
 }

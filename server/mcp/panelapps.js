@@ -64,7 +64,7 @@ async function callTool(user, name, args = {}) {
     // with made-up fields (spec sheet-panels); a sheet that cannot be read is an error that says what is missing
     const ref = sheetRefIn(args.description)
     if (ref) {
-      const { panel, binding, grant } = await createSheetPanel({ userId: user.id, description: args.description, ref })
+      const { panel, binding, grant } = await createSheetPanel({ userId: user.id, description: args.description, ref, loginEmail: user.email })
       // (counts and letters only: the sheet's own words stay on the panel)
       return text({ created: true, panel_id: panel.id, kind: 'google_sheet',
         storage: L('Google 시트 그대로(Lite 에 복사하지 않음). 패널을 누르면 Google 시트가 열려요.', 'The Google sheet itself (nothing copied into Lite). The panel opens the Google sheet.'),

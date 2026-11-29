@@ -9,6 +9,7 @@ import { config } from '../../config.js'
 import { getSecret, putItem } from '../vault.js'
 import { googleAccessToken } from '../mail.js'
 import { clientFor } from '../googleClient.js'
+import { otherAccount, otherAccountText } from '../googleAccount.js'
 import { L } from '../lang.js'
 
 const num = (k, d) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : d }
@@ -53,9 +54,10 @@ export class SheetError extends Error {
 const WORDS = {
   google_off: [409, () => L('이 회사에는 아직 Google 연결이 설정되지 않았어요. 관리자가 설정 › 시스템 설정 › 회사 Google 연결에 OAuth 클라이언트를 넣어야 해요.',
     "Google connections aren't set up for this company yet. An administrator has to add the OAuth client in Settings › System › Company Google connection.")],
-  // (signing in to Lite with Google gives Lite no access to your files: the panel reads with the Google connection of Settings › Accounts)
-  google_not_connected: [409, () => L('구글 연결이 필요해요. 패널은 내 Google 계정으로 이 시트를 읽는데, Lite 에 Google 로 로그인한 것만으로는 시트를 읽을 수 없어요. 설정 › 계정에서 「Google 연결」을 한 번 마친 뒤 다시 요청해 주세요.',
-    "Google needs to be connected. The panel reads this sheet with your own Google account, and signing in to Lite with Google alone doesn't let it read sheets. Connect Google once in Settings › Accounts, then ask again.")],
+  // (signing in to Lite with Google gives Lite no access to your files: the panel reads with the Google connection — one tap,
+  // 「Google 연결(로그인한 계정으로)」, which offers the signed-in account on Google's screen: lib/googleAccount.js)
+  google_not_connected: [409, () => L('구글 연결이 필요해요. 패널은 내 Google 계정으로 이 시트를 읽는데, Lite 에 Google 로 로그인한 것만으로는 시트를 읽을 수 없어요(로그인은 누구인지만 알려 줘요). 「Google 연결(로그인한 계정으로)」을 한 번 누르면 Google 화면에 로그인한 계정이 먼저 선택돼요. 연결한 뒤 다시 요청해 주세요.',
+    "Google needs to be connected. The panel reads this sheet with your own Google account, and signing in to Lite with Google alone doesn't let it read sheets (signing in only says who you are). Press \"Connect Google (signed-in account)\" once: Google's screen offers the account you signed in with. Then ask again.")],
   google_expired: [409, () => L('Google 연결이 만료됐어요. 설정 › 계정에서 Google 을 다시 연결해 주세요.', 'The Google connection has expired. Connect Google again in Settings › Accounts.')],
   sheet_read_scope: [403, (x) => L(`지금 Google 연결${x.email ? `(${x.email})` : ''}에는 시트를 읽을 권한이 없어요. 시트가 막힌 게 아니라 연결할 때 허용한 범위가 좁은 거예요. 설정 › 계정에서 Google 을 다시 연결하면서 Google Drive 보기를 허용해 주세요.`,
     `The current Google connection${x.email ? ` (${x.email})` : ''} has no permission to read sheets. The sheet isn't blocked: the connection was allowed too little. Connect Google again in Settings › Accounts and allow viewing Google Drive.`)],
@@ -63,7 +65,8 @@ const WORDS = {
     'Allow writing to sheets in your Google connection. The current connection can only read sheets. "Allow sheet writing" on the panel opens the Google consent screen.')],
   // (a write refused on a sheet the account can read: a viewer or commenter there, or the columns lie in a protected range)
   sheet_no_edit: [403, (x) => L(`이 시트를 볼 수는 있지만 고칠 수는 없어요. 연결된 Google 계정${x.email ? `(${x.email})` : ''}에 보기 권한만 있거나, 적으려는 칸이 보호되어 있어요. 시트 주인에게 편집 권한을 받아 주세요.`,
-    `You can view this sheet but not edit it. The connected Google account${x.email ? ` (${x.email})` : ''} can only view it, or the columns written to are protected. Ask the sheet's owner for edit access.`)],
+    `You can view this sheet but not edit it. The connected Google account${x.email ? ` (${x.email})` : ''} can only view it, or the columns written to are protected. Ask the sheet's owner for edit access.`)
+    + (x.other ? ` ${otherAccountText(x.email, x.loginEmail)}` : '')],
   // (an Excel file kept in Drive and opened in Google Sheets: the Sheets API does not work on it)
   sheet_not_native: [422, () => L('이 파일은 Google 시트가 아니라 Google 시트에서 연 Excel(.xlsx) 파일이에요. Google 시트에서 파일 › Google Sheets로 저장을 한 뒤, 새로 생긴 시트의 주소로 다시 요청해 주세요.',
     'This file is an Excel (.xlsx) file opened in Google Sheets, not a Google Sheets file. In Google Sheets choose File › Save as Google Sheets, then ask again with the new sheet\'s link.')],
@@ -73,30 +76,49 @@ const WORDS = {
     `You don't have access to this sheet. Ask for it to be shared with the connected Google account${x.email ? ` (${x.email})` : ''}, or connect an account that can see it.`)],
   sheet_not_found: [404, (x) => L(`시트를 찾지 못했어요. 주소가 맞는지, 지워지지 않았는지 확인해 주세요.${x.email ? ` 연결된 Google 계정(${x.email})이 시트 주인의 계정과 다르면 그 계정에서는 시트가 보이지 않을 수 있어요.` : ''}`,
     `The sheet wasn't found. Check the link and that the sheet still exists.${x.email ? ` If the connected Google account (${x.email}) is not the one that owns the sheet, it may not see it.` : ''}`)],
-  sheets_api_off: [409, () => L('회사 Google 클라이언트의 Google Cloud 프로젝트에서 Google Sheets API 가 꺼져 있어요. 관리자가 그 프로젝트에서 Google Sheets API 를 켜야 해요.',
-    "The Google Sheets API is turned off in the Google Cloud project of the company's Google client. An administrator has to turn it on there.")],
+  // (Google's own reason SERVICE_DISABLED · accessNotConfigured: a setting of the company's Google Cloud project — not of the account
+  // or the sheet, so connecting again changes nothing; nothing is guessed about which project or why)
+  sheets_api_off: [409, () => L('회사 Google 클라이언트의 Google Cloud 프로젝트에서 Google Sheets API 가 꺼져 있어요. 연결한 계정이나 시트의 문제가 아니라 회사 관리자의 Google Cloud 설정이라, 다시 연결해도 바뀌지 않아요. 회사 관리자에게 그 프로젝트에서 Google Sheets API 를 켜 달라고 알려 주세요.',
+    "The Google Sheets API is turned off in the Google Cloud project of the company's Google client. That is the company administrator's Google Cloud setting, not your account or the sheet, so connecting again changes nothing. Ask the company administrator to turn the Google Sheets API on in that project.")],
+  // (404 · 403 from Google while the connected account is not the signed-in one: a sheet of the signed-in account is not visible
+  // to another account — Google never says "wrong account", so this says which two accounts and what to do)
+  sheet_other_account: [404, (x) => `${x.found ? L('이 시트를 볼 권한이 없어요.', "You don't have access to this sheet.") : L('시트를 찾지 못했어요.', "The sheet wasn't found.")} ${otherAccountText(x.email, x.loginEmail)}`],
   sheet_no_header: [422, () => L('시트의 첫 행에 머리글이 없어요. 첫 행에 열 이름을 적은 뒤 다시 요청해 주세요.', 'The first row of the sheet has no headers. Name the columns in the first row and ask again.')],
   sheet_header_changed: [409, () => L('시트의 머리글이 패널을 만든 뒤 바뀌었어요. 새 머리글에 맞게 패널을 다시 만들어 주세요.', 'The sheet\'s headers changed after the panel was made. Make the panel again for the new headers.')],
   sheet_busy: [429, () => L('Google 시트 요청이 많아요. 조금 뒤 다시 해 주세요.', 'Too many Google Sheets requests. Please try again in a moment.')],
   sheet_failed: [502, (x) => L(`Google 시트에 닿지 못했어요${x.detail ? ` (${x.detail})` : ''}. 조금 뒤 다시 해 주세요.`, `Couldn't reach Google Sheets${x.detail ? ` (${x.detail})` : ''}. Please try again in a moment.`)],
 }
+// extra.status: another HTTP status for the same code (sheet_other_account from a 403)
 export function sheetFail(code, extra = {}) {
   const [status, words] = WORDS[code] || WORDS.sheet_failed
-  return new SheetError(status, code, words(extra))
+  return new SheetError(extra.status || status, code, words(extra))
 }
 
 // ---------- the person's grant ----------
-// { connected, email, read, write } from the connection kept in the vault (no token leaves here)
-export async function grantOf(userId) {
+// { connected, email, loginEmail, other, read, write } from the connection kept in the vault (no token leaves here). loginEmail: the
+// signed-in (SSO) address of the request; other: the connected Google account is another one (lib/googleAccount.js otherAccount)
+export async function grantOf(userId, { loginEmail = '' } = {}) {
   const sec = await getSecret(userId, 'oauth', config.google.vaultSite).catch(() => null)
-  if (!sec || !(sec.refresh_token || sec.access_token)) return { connected: false, read: false, write: false }
+  const login = String(loginEmail || '')
+  if (!sec || !(sec.refresh_token || sec.access_token)) return { connected: false, loginEmail: login, other: false, read: false, write: false }
   const scopes = new Set(String(sec.scope || '').split(/\s+/).filter(Boolean))
-  return { connected: true, email: String(sec.username || ''), read: READ_SCOPES.some((s) => scopes.has(s)), write: WRITE_SCOPES.some((s) => scopes.has(s)) }
+  const email = String(sec.username || '')
+  return { connected: true, email, loginEmail: login, other: otherAccount(email, login), read: READ_SCOPES.some((s) => scopes.has(s)), write: WRITE_SCOPES.some((s) => scopes.has(s)) }
 }
 
-// an access token for reading ('read') or appending ('write'), or the refusal that says what is missing
-export async function tokenFor(userId, need = 'read') {
-  const grant = await grantOf(userId)
+// What Settings · a panel · the landing notice show of the connection (GET /api/auth/google/status): whether the company can connect
+// Google, the connected account and the signed-in one, whether they differ — with the sentence to show — and what it allows. Made
+// from what the vault keeps; nothing is stored for it.
+export async function googleStatus(userId, loginEmail = '') {
+  const [g, client] = await Promise.all([grantOf(userId, { loginEmail }), clientFor().catch(() => null)])
+  return { enabled: !!client, connected: g.connected, email: g.email || '', loginEmail: g.loginEmail, other: g.other, read: g.read, write: g.write,
+    notice: g.other ? otherAccountText(g.email, g.loginEmail) : '' }
+}
+
+// an access token for reading ('read') or appending ('write'), or the refusal that says what is missing.
+// loginEmail: the signed-in address (a refusal then says when the connected account is another one)
+export async function tokenFor(userId, need = 'read', { loginEmail = '' } = {}) {
+  const grant = await grantOf(userId, { loginEmail })
   if (!grant.connected) throw sheetFail((await clientFor()) ? 'google_not_connected' : 'google_off')
   if (!grant.read) throw sheetFail('sheet_read_scope', { email: grant.email })
   if (need === 'write' && !grant.write) throw sheetFail('sheet_write_scope')
@@ -125,7 +147,8 @@ async function capped(res) {
   }
   return Buffer.concat(parts, n).toString('utf8')
 }
-async function call(token, p, { method = 'GET', body, write = false, email = '' } = {}) {
+// ctx: { email, loginEmail, other } of the grant (grantOf) — what a refusal says about the accounts
+async function call(token, p, { method = 'GET', body, write = false, email = '', loginEmail = '', other = false } = {}) {
   let res
   try {
     res = await fetch(`${config.google.sheetsUrl}${p}`, {
@@ -145,8 +168,10 @@ async function call(token, p, { method = 'GET', body, write = false, email = '' 
   if (res.status === 401) throw sheetFail('google_expired')
   if (res.status === 403 && (reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT') || reasons.has('insufficientPermissions'))) throw sheetFail(write ? 'sheet_write_scope' : 'sheet_read_scope', { email })
   if (res.status === 403 && (reasons.has('SERVICE_DISABLED') || reasons.has('accessNotConfigured'))) throw sheetFail('sheets_api_off')
-  if (res.status === 403) throw sheetFail(write ? 'sheet_no_edit' : 'sheet_no_access', { email })
-  if (res.status === 404) throw sheetFail('sheet_not_found', { email })
+  const who = { email, loginEmail, other }
+  if (res.status === 403 && write) throw sheetFail('sheet_no_edit', who)
+  if (res.status === 403) throw other ? sheetFail('sheet_other_account', { ...who, found: true, status: 403 }) : sheetFail('sheet_no_access', who)
+  if (res.status === 404) throw sheetFail(other ? 'sheet_other_account' : 'sheet_not_found', who)
   if (res.status === 400 && e.status === 'FAILED_PRECONDITION') throw sheetFail('sheet_not_native')
   if (res.status === 429) throw sheetFail('sheet_busy')
   throw sheetFail('sheet_failed', { detail: String(res.status) })
@@ -265,7 +290,9 @@ export function consentResult(granted, extra = []) {
 // Keeping what a consent screen gave (the callback of POST /api/auth/google/connect). A consent asked only to add sheet writing
 // (extra) must not cost the person the connection they have: when it comes back for another Google account than the connected
 // one, or without the Gmail reading the connection had, nothing is replaced — the person is told why and the old connection
-// stays (mail reading goes on). → consentResult's { ok, missing, mail }; a refusal is a SheetError with code consent_*.
+// stays (mail reading goes on) — also when the other account is the signed-in one: moving the connection (and the mailbox) to it
+// is 「로그인 계정으로 다시 연결」, a full connection the person confirms. → consentResult's { ok, missing, mail }; a refusal is a
+// SheetError with code consent_* (the page it comes back to gets the code only: lib/googleAccount.js CONNECT_ERRORS)
 const GMAIL_READ = 'https://www.googleapis.com/auth/gmail.readonly'
 export async function saveGoogleConsent({ userId, tok, me, client, tenant, extra = [] }) {
   const granted = new Set(String(tok?.scope || '').split(/\s+/).filter(Boolean))
@@ -275,7 +302,7 @@ export async function saveGoogleConsent({ userId, tok, me, client, tenant, extra
   const previous = await getSecret(userId, 'oauth', config.google.vaultSite)
   if (Array.isArray(extra) && extra.length && previous) {
     const was = String(previous.username || '').trim(), now = String(me?.email || '').trim()
-    if (was && now && was.toLowerCase() !== now.toLowerCase()) {
+    if (otherAccount(was, now)) {
       throw new SheetError(409, 'consent_other_account', L(`다른 Google 계정(${now})으로 허용했어요. 지금 연결된 계정(${was})으로 다시 「시트 쓰기 허용」을 해 주세요. 연결은 그대로 두었어요.`,
         `You allowed it with another Google account (${now}). Press "Allow sheet writing" again with the connected account (${was}). The connection was left as it was.`))
     }
@@ -285,7 +312,8 @@ export async function saveGoogleConsent({ userId, tok, me, client, tenant, extra
     }
   }
   await putItem(userId, 'oauth', config.google.vaultSite, {
-    username: me.email, access_token: tok.access_token, refresh_token: tok.refresh_token || previous?.refresh_token,
+    // (an earlier refresh token only for the same account: another account's would refresh into that other account)
+    username: me.email, access_token: tok.access_token, refresh_token: tok.refresh_token || (previous && !otherAccount(previous.username, me.email) ? previous.refresh_token : undefined),
     expires_at: Date.now() + tok.expires_in * 1000, scope: tok.scope, client_id: client.clientId, tenant,
   })
   return consent

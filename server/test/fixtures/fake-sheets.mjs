@@ -6,7 +6,8 @@
 //   POST /spreadsheets/<id>/values/<range>:append                      one row after the last row with a value (null = untouched)
 // Tokens are given out by the test: tokens[token] = { email, scopes:[…] }. A sheet answers only the accounts it is shared
 // with (readers · writers): others get Google's 403 PERMISSION_DENIED; a token without a Sheets/Drive scope gets
-// ACCESS_TOKEN_SCOPE_INSUFFICIENT. log keeps every call (path, method, token) and every append.
+// ACCESS_TOKEN_SCOPE_INSUFFICIENT; with apiOff on, every call gets the 403 SERVICE_DISABLED of a Google Cloud project where the
+// Sheets API is turned off. log keeps every call (path, method, token) and every append.
 // The sample is a work-request sheet like the one of the 2026-11-29 report; people's names are made up.
 import http from 'node:http'
 
@@ -52,13 +53,15 @@ export function fakeSheets() {
         tabs: [{ sheetId: 0, title: '요청', header: [...HEADER], rows: sampleRows() }, { sheetId: 812, title: '보드', header: ['일', '상태'], rows: [['a', 'b']] }],
       },
     },
-    log: [], appends: [],
+    log: [], appends: [], apiOff: false,
   }
   state.sheets[XLSX_ID] = { title: '견적.xlsx', xlsx: true, readers: new Set(), writers: new Set(), tabs: [] }
   const tabOf = (s, title) => s.tabs.find((t) => t.title === title)
   const grid = (t) => [t.header, ...t.rows]
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
   const denied = () => json(403, { error: { code: 403, message: 'The caller does not have permission', status: 'PERMISSION_DENIED' } })
+  const apiOff = () => json(403, { error: { code: 403, message: 'Google Sheets API has not been used in project 000000000000 before or it is disabled.', status: 'PERMISSION_DENIED',
+    details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'SERVICE_DISABLED', domain: 'googleapis.com', metadata: { service: 'sheets.googleapis.com', consumer: 'projects/000000000000' } }] } })
   const noScope = () => json(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.', status: 'PERMISSION_DENIED', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT', domain: 'googleapis.com' }] } })
 
   async function handle(url, init = {}) {
@@ -70,6 +73,7 @@ export function fakeSheets() {
     state.log.push({ method, path: decodeURIComponent(u.pathname), query: Object.fromEntries(u.searchParams), token })
     const who = state.tokens[token]
     if (!who) return json(401, { error: { code: 401, message: 'Request had invalid authentication credentials.', status: 'UNAUTHENTICATED' } })
+    if (state.apiOff) return apiOff()
     const [rawId, ...rest] = p.split('/')
     const s = state.sheets[decodeURIComponent(rawId)]
     if (!s) return json(404, { error: { code: 404, message: 'Requested entity was not found.', status: 'NOT_FOUND' } })

@@ -5,7 +5,7 @@ import Icon from './Icon.vue'
 import { api } from '../api.js'
 import { BASE } from '../base.js'
 import { useApp } from '../stores/app.js'
-import { connectInBrowser, connectOnPhone } from '../googleConnect.js'
+import { connectInBrowser, connectOnPhone, connectWithCare } from '../googleConnect.js'
 
 const emit = defineEmits(['close'])
 const app = useApp()
@@ -23,6 +23,8 @@ async function google(where) {
   busy.value = true
   err.value = ''
   try {
+    // 「Google 연결(로그인한 계정으로)」: this browser, the signed-in account offered on Google's screen, back here
+    if (where === 'login') return await connectWithCare()
     if (where === 'phone') return await connectOnPhone()
     await connectInBrowser(app, router)
     emit('close')
@@ -43,6 +45,9 @@ async function connect(provider) {
     <div class="sheet glass">
       <div class="h"><span>메일 연결</span><button aria-label="닫기" @click="emit('close')"><Icon name="close" :size="18" /></button></div>
       <template v-if="mode === 'pick'">
+        <button v-if="cfg.google" class="opt press" :disabled="busy" data-testid="mail-google-login" @click="google('login')">
+          <b>Google 연결(로그인한 계정으로)</b><small>이 브라우저에서 Google 동의 화면을 열어요. 로그인한 계정이 먼저 선택돼서, 그 계정으로 Google 에 로그인돼 있으면 「허용」만 누르면 돼요</small>
+        </button>
         <button class="opt press" :disabled="!cfg.google || busy" data-testid="mail-google" @click="google('browser')">
           <b>Google 계정</b><small>{{ cfg.google ? '서버 브라우저에서 Google에 로그인해 연결해요. NotebookLM 같은 Google 사이트도 함께 로그인돼요' : '회사 관리자가 설정 › 시스템 설정에서 Google 연결을 켜야 해요' }}</small>
         </button>

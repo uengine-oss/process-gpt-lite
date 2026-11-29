@@ -1,6 +1,7 @@
 // Google Calendar / Gmail / Drive calls made with the user's own OAuth token from the vault.
 import { config } from '../config.js'
 import { googleAccessToken } from './mail.js'
+import { otherAccount, otherAccountText } from './googleAccount.js'
 import { L } from './lang.js'
 
 // token: an access token the caller already has (Drive resolves it once per call; the unit tests give one) instead of
@@ -17,11 +18,39 @@ async function gapi(userId, url, { method = 'GET', body, raw, token, signal = Ab
   })
   if (raw) return res
   const text = await res.text()
-  if (!res.ok) {
-    const msg = (() => { try { return JSON.parse(text).error?.message } catch { return text.slice(0, 200) } })()
-    throw new Error(`Google ${res.status}: ${msg}`)
-  }
+  if (!res.ok) throw googleError(`Google ${res.status}`, res.status, text)
   return text ? JSON.parse(text) : {}
+}
+
+// A refusal from Google with its status and Google's own reasons (ErrorInfo.reason, errors[].reason) as data — googleStatus, not
+// status: a route must never answer Google's 401 as the app's own (that signs the person out)
+function googleError(head, status, text) {
+  let j = null
+  try { j = JSON.parse(text) } catch { /* not JSON */ }
+  const e = j?.error || {}
+  const msg = j ? e.message : String(text || '').slice(0, 200)
+  const reasons = [...(e.details || []).map((d) => d?.reason), ...(e.errors || []).map((x) => x?.reason)].filter(Boolean)
+  return Object.assign(new Error(`${head}${msg ? `: ${msg}` : ''}`), { googleStatus: status, googleReasons: reasons })
+}
+
+// A Drive refusal said plainly (spec google-connect 「Google 연결은 로그인한 계정으로 한 번에」), for the agent to pass on:
+//   - the Drive API turned off in the company client's Google Cloud project (SERVICE_DISABLED · accessNotConfigured): the company
+//     administrator's setting — not the account or the file, nothing else guessed
+//   - a file the connected account can't see (404, or 403 that is not a missing scope) while that account is not the signed-in
+//     one (connected · login: their addresses): which two accounts, and to connect again with the signed-in one
+// Anything else as it was.
+export function driveRefusal(e, { connected = '', login = '' } = {}) {
+  const status = e?.googleStatus
+  const reasons = new Set(e?.googleReasons || [])
+  if (status === 403 && (reasons.has('SERVICE_DISABLED') || reasons.has('accessNotConfigured'))) {
+    return Object.assign(new Error(L('회사 Google 클라이언트의 Google Cloud 프로젝트에서 Google Drive API 가 꺼져 있어요. 연결한 계정이나 파일의 문제가 아니라 회사 관리자의 Google Cloud 설정이라, 다시 연결해도 바뀌지 않아요. 회사 관리자에게 그 프로젝트에서 Google Drive API 를 켜 달라고 알려 주세요.',
+      "The Google Drive API is turned off in the Google Cloud project of the company's Google client. That is the company administrator's Google Cloud setting, not the account or the file, so connecting again changes nothing. Ask the company administrator to turn the Google Drive API on in that project.")), { code: 'drive_api_off' })
+  }
+  const scope = reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT') || reasons.has('insufficientPermissions')
+  if ((status === 404 || (status === 403 && !scope)) && otherAccount(connected, login)) {
+    return Object.assign(new Error(`${e.message} — ${otherAccountText(connected, login, 'file')}`), { code: 'drive_other_account', googleStatus: status })
+  }
+  return e
 }
 
 const CAL = () => `${config.google.calendarUrl}/calendars`
@@ -232,9 +261,7 @@ const READABLE = new Set(['pptx', 'docx', 'xlsx', 'pdf', 'hwpx', 'md', 'markdown
 const mb = (b) => `${Math.round(b / 1024 / 1024)}MB`
 
 async function driveFail(res) {
-  const t = await res.text().catch(() => '')
-  const msg = (() => { try { return JSON.parse(t).error?.message } catch { return t.slice(0, 200) } })()
-  return new Error(`Drive ${res.status}${msg ? `: ${msg}` : ''}`)
+  return googleError(`Drive ${res.status}`, res.status, await res.text().catch(() => ''))
 }
 // the body up to cap bytes; null when it is bigger (the rest is not read)
 async function readCapped(res, cap) {
