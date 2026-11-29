@@ -65,7 +65,8 @@ import { openMailAttachment } from '../mailAttach.js'
 import PlanFold from './PlanFold.vue'
 
 // narrowed: the chat shows one conversation (or a project one sub-topic) — the bar over the list already names it
-const props = defineProps({ msg: Object, narrowed: Boolean })
+// pin: this is the running browser task card that stays in view (ChatColumn: the newest running one only)
+const props = defineProps({ msg: Object, narrowed: Boolean, pin: Boolean })
 const emit = defineEmits(['connect'])
 const openFile = () => openArtifact(app, router, props.msg)
 const dragCard = (e) => startDrag(e, [cardItem(props.msg)])
@@ -246,7 +247,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { pinned: msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
+  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
     <span v-if="msg.kind !== 'divider'" class="ts">{{ time }}</span>
 
     <!-- which context this answer belongs to, as the context-router decided (hark-style threads) — in the whole chat only: inside one
