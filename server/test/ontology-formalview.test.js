@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   agentLabel, devicesOf, agentProblem, moveItem, addableAgents, whyKo, modeKo, fromKo, laneBadge, laneForElement, laneElementIds,
-  taskForElement, elementForTask, cleanList, sameList, simMarkers, minutesKo, simSummary, adoptCheck, toggleMaterial, materialRefs,
+  taskForElement, elementForTask, cleanList, sameList, simMarkers, minutesKo, simSummary, adoptCheck, groupWarnings, toggleMaterial, materialRefs,
   classicPlanSummary, lossyText, mergeText, readOpen, writeOpen,
 } from '../../src/components/ontology/formal.js'
 
@@ -111,6 +111,13 @@ test('채택 전 점검: 경고가 없으면 ok, 있으면 결정 기록에 남�
   assert.equal(c.ok, false)
   assert.equal(c.n, 2)
   assert.match(c.reason, /경고 2개를 보고 채택: 「대표」 레인에 맡을 사람이 없어요 \/ 완료 기준 없는 단계/)
+})
+
+test('경고는 종류마다 한 묶음, 모르는 종류는 서버 글만', () => {
+  const g = groupWarnings([{ kind: 'no_done', at: 'A', text: '「A」에 완료 기준이 없어요' }, { kind: 'no_person', at: '대표', text: 'x' }, { kind: 'no_done', at: 'B' }, { kind: 'mystery', text: '새 경고' }])
+  assert.deepEqual(g.map((x) => [x.kind, x.title, x.items.length]), [['no_done', '완료 기준 없는 단계', 2], ['no_person', '맡을 사람 없는 레인', 1], ['mystery', '', 1]])
+  assert.equal(g[0].items[1].text, '완료 기준 없는 단계', '글이 없으면 종류 이름')
+  assert.deepEqual(groupWarnings(undefined), [])
 })
 
 test('새 프로세스의 재료: 같은 것을 다시 누르면 빠지고, 서버에는 참조 {kind, id} 만', () => {

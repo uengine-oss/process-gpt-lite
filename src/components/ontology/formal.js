@@ -152,6 +152,17 @@ export const WARN_KO = {
   folder: '읽을 수 없는 템플릿 폴더', unreadable_folder: '읽을 수 없는 템플릿 폴더', no_condition: '조건 없는 갈림', loop: '되풀이 상한',
 }
 export const warnKo = (k) => WARN_KO[k] || ''
+// 같은 종류의 경고는 한 묶음으로(완료 기준 없는 단계 6개처럼) — 서버가 준 순서대로
+export function groupWarnings(list = []) {
+  const out = []
+  for (const w of list || []) {
+    const k = w?.kind || 'other'
+    let g = out.find((x) => x.kind === k)
+    if (!g) out.push(g = { kind: k, title: warnKo(k), items: [] })
+    g.items.push({ at: w.at || '', text: w.text || warnKo(k) })
+  }
+  return out
+}
 
 // ---------- 채택 ----------
 // 채택 전 점검: 경고 수와, 관리자가 그래도 채택할 때 결정 기록에 남길 까닭
