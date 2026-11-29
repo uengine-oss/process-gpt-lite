@@ -70,6 +70,7 @@ import { backofficeRoutes } from './routes/backoffice.js'
 import { agenticRoutes } from './routes/agentic.js'
 import { followupRoutes } from './routes/followups.js'
 import { ontologyRoutes } from './routes/ontology.js'
+import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
 import { scenarioMailRoutes } from './routes/scenario-mail.js'
 import { scenarioPurchaseRoutes } from './routes/scenario-purchase.js'
 import { scenarioReleaseRoutes } from './routes/scenario-release.js'
@@ -539,6 +540,13 @@ app.use('/api', followupRoutes(auth))
 app.use('/api', askTeammateRoutes(auth))
 // 프로세스 온톨로지: 메일 이력 + 채팅 핸드오버 → Ontological 의 회사 프로세스 지도, 스냅샷 실행, 고정 · 노화 (lib/ontology)
 app.use('/api', ontologyRoutes(auth))
+// 정식 프로세스(lib/ontology/contracts.md): 레인 설정 · 단계 설정(routes/ontologyLanes.js), Classic 옮기기 · BPMN · 시뮬레이션
+// (routes/ontologyFormal.js — 따로 만드는 중이면 아직 없을 수 있어 그때는 건너뛴다)
+app.use('/api', ontologyLaneRoutes(auth))
+try {
+  const { ontologyFormalRoutes } = await import('./routes/ontologyFormal.js')
+  app.use('/api', ontologyFormalRoutes(auth))
+} catch (e) { if (!(e.code === 'ERR_MODULE_NOT_FOUND' && String(e.message).includes('ontologyFormal.js'))) throw e }
 // the ontology's agent steps (orchestration pgpt-pro-onto) and habit questions run here even with PRO_BACKGROUND=0:
 // no other server polls that orchestration, so nothing races for them (PRO_ONTOLOGY_WORKER=0 turns it off)
 import('./lib/ontology/run.js').then((m) => m.startOntologyWorker()).catch((e) => console.warn('[onto-worker]', e.message))

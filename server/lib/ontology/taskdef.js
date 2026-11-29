@@ -67,6 +67,32 @@ export function toDefinition(front, body = '') {
   return out.join('\n')
 }
 
+// a front matter list of short lines (done · checkpoints): text items, trimmed, at most LIST_MAX of LIST_CHARS each
+export const LIST_MAX = 20, LIST_CHARS = 200
+export const listOf = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map((x) => String(x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+// The front matter keys the step settings change (PUT /ontology/tasks/:key/settings — the step panel's 체크리스트 · 완료 기준 · 누가 ·
+// 레인/이 일만): only the keys the request names; an empty list removes its key. → the patch for withFront (400 on a bad value)
+export function settingsPatch(body = {}) {
+  const patch = {}
+  for (const k of ['done', 'checkpoints']) {
+    if (body[k] === undefined) continue
+    if (body[k] !== null && !Array.isArray(body[k])) throw err(400, `${k} 는 글 목록이에요.`)
+    const items = [...new Set(listOf(body[k] || []))]
+    if (items.length > LIST_MAX) throw err(400, `${k === 'done' ? '완료 기준' : '체크리스트'}은 ${LIST_MAX}개까지예요.`)
+    if (items.some((x) => x.length > LIST_CHARS)) throw err(400, `${k === 'done' ? '완료 기준' : '체크리스트'} 한 줄은 ${LIST_CHARS}자까지예요.`)
+    patch[k] = items.length ? items : null
+  }
+  if (body.runner !== undefined && body.runner !== null) {
+    if (!['person', 'draft', 'agent'].includes(body.runner)) throw err(400, 'runner 는 person · draft · agent 가운데 하나예요.')
+    patch.runner = body.runner
+  }
+  if (body.lane !== undefined && body.lane !== null) {
+    if (!['own', 'follow'].includes(body.lane)) throw err(400, "lane 은 'own'(이 일만) · 'follow'(레인을 따름) 가운데 하나예요.")
+    patch.lane = body.lane === 'own' ? 'own' : null
+  }
+  return patch
+}
+
 // what a snapshot needs from a task (defaults when it has no definition yet: a person's step)
 export async function taskDefinition(key, task) {
   const { front, body } = parseDefinition(task?.definition_md || '')
@@ -75,6 +101,11 @@ export async function taskDefinition(key, task) {
     runner: ['agent', 'person', 'draft'].includes(task?.runner) ? task.runner : front.runner === 'agent' ? 'agent' : front.runner === 'draft' ? 'draft' : 'person',
     skills: Array.isArray(front.skills) ? front.skills : [],
     checkpoints: Array.isArray(front.checkpoints) ? front.checkpoints.map(String) : [],
+    // 완료 기준(Definition of Done, 녹화 rec-1815): what must hold for the step to count as done — an agent's result is judged against it
+    // (run.js finishStep: below it, a draft for the person), a person's hand-in screen shows it to tick
+    done: listOf(front.done),
+    // lane: own — the step decides who does it itself (「이 일만」), not its lane (lanes.js laneFor)
+    lane: front.lane === 'own' ? 'own' : null,
     outputs: Array.isArray(front.outputs) ? front.outputs : [],
     autonomy: front.autonomy || 'draft',
     description: front.description || '',
@@ -270,8 +301,8 @@ export async function saveDefinition(me, key, md) {
   const { front } = parseDefinition(md)
   if (front.kind && front.kind !== 'task') throw err(400, '일 정의는 kind: task 여야 해요.')
   const d = await taskDefinition(key, { definition_md: md })
-  await cypher(`MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut`,
-    { key, md, skills: d.skills, cp: JSON.stringify(d.checkpoints), outs: JSON.stringify(d.outputs), aut: d.autonomy },
+  await cypher(`MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut, t.done=$done`,
+    { key, md, skills: d.skills, cp: JSON.stringify(d.checkpoints), outs: JSON.stringify(d.outputs), aut: d.autonomy, done: JSON.stringify(d.done) },
     { actor: me.email || String(me.id), reason: '일 정의 저장' })
   return getTask(key)
 }
@@ -283,6 +314,18 @@ export async function setAgent(me, key, body = {}) {
   const { front, body: text } = parseDefinition(t.definition || '')
   // (what the step was before a local agent made it an agent's is put back when the activity goes back — agents.js agentPatch)
   const patch = agentPatch(front, body)
+  const base = t.definition ? front : { name: key, kind: 'task', ...(t.task?.role ? { role: t.task.role } : {}) }
+  const md = toDefinition(withFront(base, patch), text || (t.definition ? '' : `## 하는 일\n1. ${key}`))
+  return saveDefinition(me, key, md)
+}
+
+// 단계 설정(PUT /ontology/tasks/:key/settings): 완료 기준 · 체크리스트 · 누가 · 레인을 따르는지 — the definition's front matter only, its body
+// kept as it is (a task with no definition yet gets one, as setAgent does)
+export async function setSettings(me, key, body = {}) {
+  const patch = settingsPatch(body)
+  if (!Object.keys(patch).length) throw err(400, '바꿀 것(done · checkpoints · runner · lane)을 하나 이상 보내 주세요.')
+  const t = await getTask(key)
+  const { front, body: text } = parseDefinition(t.definition || '')
   const base = t.definition ? front : { name: key, kind: 'task', ...(t.task?.role ? { role: t.task.role } : {}) }
   const md = toDefinition(withFront(base, patch), text || (t.definition ? '' : `## 하는 일\n1. ${key}`))
   return saveDefinition(me, key, md)
