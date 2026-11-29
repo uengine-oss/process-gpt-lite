@@ -185,6 +185,30 @@ test.describe('패널 앱 · 화면', () => {
     expect(page.errors).toEqual([])
   })
 
+  // 2026-11-29 사용자 사진: ⋯ 메뉴의 「Home에서 숨기기」 · 「앱 지우기」가 아래 패널 카드에 가려 눌리지 않았다 — 유리 카드(backdrop-filter)가
+  // 카드마다 쌓임 맥락을 만들어 메뉴의 z-index 가 카드 안에서만 통했다. 메뉴가 열린 동안 카드를 위로 올린다.
+  test('F-PA-10 Home 패널 카드의 ⋯ 메뉴는 아래 카드에 가리지 않고 맨 아래 항목까지 눌린다', async ({ pageAs, lib, db, cleanup }) => {
+    const page = await pageAs('pa-owner')
+    const o = page.user
+    const first = await makeApp(lib, o, { ...LEAVE, title: `${LEAVE.title} 메뉴 위` }).then((x) => { cleanup(() => x.cleanup(db)); return x })
+    await makeApp(lib, o, { ...LEAVE, title: `${LEAVE.title} 메뉴 아래` }).then((x) => { cleanup(() => x.cleanup(db)); return x })
+    await page.goto('/chat')
+    const card = page.locator('.dock .pa').filter({ hasText: first.app.title }).first()
+    await expect(card).toBeVisible({ timeout: 20_000 })
+    await card.hover()
+    await card.getByRole('button', { name: '패널 메뉴' }).click()
+    for (const name of ['Home에서 숨기기', '앱 지우기']) {
+      const item = card.locator('.menu button', { hasText: name })
+      await expect(item).toBeVisible()
+      // the element at the item's centre is the item itself — not the next card on top of it
+      const onTop = await item.evaluate((el) => { const r = el.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!at && (at === el || el.contains(at)) })
+      expect(onTop, `「${name}」 위에 다른 것이 덮여 있다`).toBe(true)
+    }
+    await card.locator('.menu button', { hasText: 'Home에서 숨기기' }).click()
+    await expect(page.locator('.dock .pa').filter({ hasText: first.app.title })).toHaveCount(0, { timeout: 10_000 })
+    expect(page.errors).toEqual([])
+  })
+
   test('F-PA-09 Home 패널 카드(db 단계)에서 내 행을 지운다', async ({ pageAs, lib, db, cleanup }) => {
     const page = await pageAs('pa-owner')
     const o = page.user

@@ -61,7 +61,8 @@ async function remove() {
 </script>
 
 <template>
-  <div class="panel glass">
+  <!-- (the menu open: the card goes above the cards after it — see PanelAppCard.vue .lifted) -->
+  <div class="panel glass" :class="{ lifted: menu }">
     <div class="head">
       <span class="ico">{{ panel.icon }}</span>
       <span class="title">{{ panel.title }}</span>
@@ -80,6 +81,7 @@ async function remove() {
 
 <style scoped>
 .panel { border-radius: 24px; padding: 16px; position: relative; }
+.panel.lifted { z-index: 30; }
 .head { display: flex; align-items: center; gap: 10px; margin: 2px 2px 12px 4px; font-size: 16px; position: relative; }
 .ico { width: 28px; height: 28px; border-radius: 9999px; display: grid; place-items: center; background: var(--cell-bg); font-size: 15px; }
 .title { flex: 1; }
