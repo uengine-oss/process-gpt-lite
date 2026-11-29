@@ -2,7 +2,9 @@
 // 새 프로세스 패널(녹화 rec-1815 「새로운 프로세스를 만들 때는 거의 안 보이거든요 · 좀 더 활성화된 창으로 · 여러 가지 첨부 파일을 넣을 수도 ·
 // 그림은 우측으로 밀려나든」): 지도 왼쪽의 넓은 패널(~420px, 휴대폰은 화면 전체 시트). 큰 입력 칸에 말로 쓰고, 재료를 넣는다 — 문서(끌어다
 // 놓으면 POST /ontology/documents 로 읽어 그 절차를 재료로), 올려 둔 문서 절차, 마이닝 추천, 메일 스레드, Classic 정의(OntoClassicImport 로
-// 미리 보고 옮기기). 재료는 참조 {kind, id} 로만 보낸다(서버가 다시 읽는다) — 보내면 지금처럼 말로 고치기 미리 보기(POST /ontology/edit/plan).
+// 미리 보고 옮기기). 재료는 참조 {kind, id} 로만 보낸다(서버가 다시 읽는다) — 절차 · 추천 · Classic 정의는 POST /ontology/edit/material
+// (모델 없이 그 흐름을, 말이 있으면 모델이 함께 읽음), 그 밖은 말로 고치기(POST /ontology/edit/plan) — 어느 쪽이든 같은 미리 보기
+// (지도 화면이 formal.js materialRequest 로 정한다).
 // emits update:modelValue · submit({words, materials}) · close · classic(applied)
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Icon from '../Icon.vue'
@@ -10,7 +12,7 @@ import OntoClassicImport from './OntoClassicImport.vue'
 import { api, freshToken } from '../../api.js'
 import { BASE } from '../../base.js'
 import { narrow } from '../../viewport.js'
-import { MATERIAL_KO, materialKey, toggleMaterial, materialRefs } from './formal.js'
+import { MATERIAL_KO, materialKey, toggleMaterial } from './formal.js'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
@@ -19,17 +21,17 @@ const props = defineProps({
   admin: Boolean,
   call: { type: Function, default: null },
 })
-const emit = defineEmits(['update:modelValue', 'submit', 'close', 'classic'])
+const emit = defineEmits(['update:modelValue', 'submit', 'close', 'classic', 'preview'])
 const call = (...a) => (props.call || api)(...a)
 
 const ta = ref(null)
 const materials = ref([]) // [{kind, id, label, sub}]
 const tab = ref('') // '' | 'procedure' | 'mining' | 'mail' | 'classic'
-const lists = ref({ procedure: null, mining: null, mail: null })
+const lists = ref({ procedure: null, suggestion: null, mail: null })
 const listErr = ref('')
 const TABS = [
   { key: 'procedure', ko: '문서 절차', icon: 'doc' },
-  { key: 'mining', ko: '마이닝 추천', icon: 'plan' },
+  { key: 'suggestion', ko: '마이닝 추천', icon: 'plan' },
   { key: 'mail', ko: '메일 스레드', icon: 'mail' },
   { key: 'classic', ko: 'Classic 정의', icon: 'list' },
 ]
@@ -39,7 +41,7 @@ async function openTab(k) {
   if (!tab.value || tab.value === 'classic' || lists.value[k]) return
   try {
     if (k === 'procedure') lists.value.procedure = ((await call('/ontology/documents')).procedures || []).map((p) => ({ kind: 'procedure', id: p.key, label: p.name, sub: `${p.doc} · 단계 ${(p.steps || []).length}개` }))
-    if (k === 'mining') lists.value.mining = (await call('/mining/suggestions') || []).map((s) => ({ kind: 'mining', id: s.id, label: s.name, sub: s.summary || `건 ${s.case_count || 0}개` }))
+    if (k === 'suggestion') lists.value.suggestion = (await call('/mining/suggestions') || []).map((s) => ({ kind: 'suggestion', id: s.id, label: s.name, sub: s.summary || `건 ${s.case_count || 0}개` }))
     if (k === 'mail') lists.value.mail = (await call('/mail/cards') || []).slice(0, 30).map((a) => ({ kind: 'mail', id: a.source?.mail_id || a.id, label: a.source?.subject || a.text || '(제목 없음)', sub: String(a.source?.from || '').replace(/\s*<[^>]*>/, '') }))
   } catch (e) { listErr.value = e.status === 403 ? '관리자만 볼 수 있어요.' : e.message; lists.value[k] = [] }
 }
@@ -90,15 +92,14 @@ onBeforeUnmount(() => timers.forEach(clearTimeout))
 const canSend = computed(() => !props.pending && (props.modelValue.trim() || materials.value.length))
 function send() {
   if (!canSend.value) return
-  const words = props.modelValue.trim() || `${materials.value.map((m) => `「${m.label}」`).join(' · ')}대로 새 프로세스를 그려 줘`
-  emit('submit', { words, materials: materialRefs(materials.value) })
+  emit('submit', { words: props.modelValue.trim(), materials: materials.value.map(({ kind, id, label }) => ({ kind, id, label })) })
 }
 function onKey(e) {
   if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229) return
   e.preventDefault()
   send()
 }
-function onClassic(x) { tab.value = ''; emit('classic', x) }
+function onClassic(x) { tab.value = ''; emit('preview', null); emit('classic', x) }
 const onEsc = (e) => { if (e.key === 'Escape' && narrow.value) emit('close') }
 onMounted(() => { window.addEventListener('keydown', onEsc); nextTick(() => ta.value?.focus()) })
 onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
@@ -139,11 +140,11 @@ const PH = '어떤 일인지 말로 써 주세요.\n예: 견적 요청 메일이
             <Icon :name="t.icon" :size="13" /> {{ t.ko }}
           </button>
         </div>
-        <OntoClassicImport v-if="tab === 'classic'" class="inner" :admin="admin" :call="props.call" @applied="onClassic" @close="tab = ''" />
+        <OntoClassicImport v-if="tab === 'classic'" class="inner" :admin="admin" :call="props.call" @applied="onClassic" @preview="(x) => emit('preview', x)" @close="tab = ''; emit('preview', null)" />
         <div v-else-if="tab" class="list" data-testid="onto-create-list" :data-kind="tab">
           <p v-if="listErr" class="err">{{ listErr }}</p>
           <p v-else-if="!lists[tab]" class="muted pulse">불러오는 중…</p>
-          <p v-else-if="!lists[tab].length" class="muted">{{ tab === 'procedure' ? '올려 둔 문서 절차가 없어요 — 위에 문서를 끌어다 놓으세요.' : tab === 'mining' ? '마이닝 추천이 아직 없어요.' : '메일에서 만든 카드가 아직 없어요.' }}</p>
+          <p v-else-if="!lists[tab].length" class="muted">{{ tab === 'procedure' ? '올려 둔 문서 절차가 없어요 — 위에 문서를 끌어다 놓으세요.' : tab === 'suggestion' ? '마이닝 추천이 아직 없어요.' : '메일에서 만든 카드가 아직 없어요.' }}</p>
           <button v-for="m in lists[tab] || []" :key="m.id" class="opt press" :class="{ on: chosenKeys.has(materialKey(m)) }" data-testid="onto-create-opt" :data-kind="m.kind" :data-id="m.id" @click="pick(m)">
             <span class="ck"><Icon v-if="chosenKeys.has(materialKey(m))" name="check" :size="12" /></span>
             <span class="on2"><b>{{ m.label }}</b><small v-if="m.sub">{{ m.sub }}</small></span>

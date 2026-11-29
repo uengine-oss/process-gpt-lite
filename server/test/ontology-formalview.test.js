@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {
   agentLabel, devicesOf, agentProblem, moveItem, addableAgents, whyKo, modeKo, fromKo, laneBadge, laneForElement, laneElementIds,
   taskForElement, elementForTask, cleanList, sameList, simMarkers, minutesKo, simSummary, adoptCheck, groupWarnings, toggleMaterial, materialRefs,
-  classicPlanSummary, lossyText, mergeText, readOpen, writeOpen, doneInitial, doneUnchecked, withDoneChecked,
+  classicPlanSummary, lossyText, mergeText, readOpen, writeOpen, doneInitial, doneUnchecked, withDoneChecked, noHandoff, allWarnings, materialRequest,
 } from '../../src/components/ontology/formal.js'
 
 const catalog = {
@@ -63,6 +63,37 @@ test('레인 배지: 사람 / 에이전트 순서 · 폴더 n, 맡을 사람이 
   assert.equal(none.folders, 2, '폴더 목록이면 그 수')
   assert.equal(laneBadge({ people: [{ name: '가' }, { name: '나' }, { name: '다' }, { name: '라' }] }).who, '가 · 나 외 2명')
   assert.equal(laneBadge({ people: ['가'], warn: true }).warn, true, '서버가 경고라 하면 경고')
+  // 트랙 B 의 레인: 사람은 {id, name}, warn 은 까닭, kind person · agent · starter
+  const sev = laneBadge({ role: '영업', kind: 'person', people: [{ id: '1', name: '정하윤' }, { id: '2', name: '김도현' }], warn: 'several' })
+  assert.deepEqual([sev.who, sev.warn, sev.note], ['정하윤 · 김도현', true, '건마다 골라요'])
+  const ai = laneBadge({ role: '업무 에이전트', kind: 'agent', people: [], agents: ['onto'], mode: 'complete' })
+  assert.deepEqual([ai.who, ai.warn, ai.mode], ['AI 가 해요', false, ''], '업무 에이전트 레인은 사람이 없어도 된다')
+  assert.equal(laneBadge({ role: '요청 접수', kind: 'starter', people: [] }).warn, false)
+  const solo = laneBadge({ role: '재무', kind: 'person', people: [], agents: ['onto'], mode: 'complete' })
+  assert.deepEqual([solo.who, solo.why], ['넘길 사람 없음', 'no_handoff'], 'AI 끝까지 · 서버 에이전트뿐 · 사람 없음 — 서버는 경고하지 않지만 넘길 사람이 없다')
+  assert.equal(laneBadge({ role: '영업', people: [], agents: ['local:codex'], mode: 'complete' }).why, 'no_person', '로컬 CLI 는 담당자 컴퓨터가 있어야')
+})
+
+test('넘길 사람 없는 AI 레인: 레인의 모든 단계를 서버 에이전트가 끝까지 하고 사람이 없을 때만', () => {
+  const steps = [
+    { task: '재무 검토', lane: '재무', kind: 'agent', agent: 'onto' },
+    { task: '대표 승인', lane: '대표', kind: 'person', person: { id: 'x', name: '문태경' } },
+    { task: '견적서 작성', lane: '영업', kind: 'draft', agent: 'local:claude-code', person: { id: 'y', name: '정하윤' } },
+    { task: '세금계산서', lane: '회계', kind: 'agent', agent: 'local:codex' },
+    { task: '정산', lane: '정산', kind: 'agent', agent: 'onto' }, { task: '정산 확인', lane: '정산', kind: 'person' },
+  ]
+  assert.deepEqual(noHandoff(steps).map((w) => w.at), ['재무'])
+  const all = allWarnings({ steps, warnings: [{ kind: 'no_done', at: '재무 검토', text: 'x' }, { kind: 'no_handoff', at: '재무', text: '서버가 이미' }] })
+  assert.equal(all.length, 2, '같은 종류 · 같은 곳은 한 번')
+  assert.equal(adoptCheck({ steps, warnings: [] }).n, 1, '채택 전 점검에도')
+})
+
+test('새 프로세스 패널의 보내기: 절차 · 추천 · Classic 은 재료 경로로, 나머지 재료는 말에 이름만', () => {
+  assert.deepEqual(materialRequest('팀장 승인도 넣어 줘', [{ kind: 'mail', id: 'm1', label: 'RE: 출장비' }, { kind: 'procedure', id: 'p1', label: '출장비 정산 절차' }]),
+    { path: '/ontology/edit/material', body: { kind: 'procedure', id: 'p1', words: '팀장 승인도 넣어 줘\n참고: 메일 스레드 「RE: 출장비」' } })
+  assert.deepEqual(materialRequest('', [{ kind: 'suggestion', id: 's1', label: '샘플' }]), { path: '/ontology/edit/material', body: { kind: 'suggestion', id: 's1', words: '' } }, '말이 없으면 모델 없이')
+  assert.deepEqual(materialRequest('견적 프로세스', []), { path: '/ontology/edit/plan', body: { words: '견적 프로세스' } })
+  assert.deepEqual(materialRequest('', [{ kind: 'document', id: 'a.pdf', label: 'a.pdf' }]), { path: '/ontology/edit/plan', body: { words: '새 프로세스를 그려 줘\n참고: 문서 「a.pdf」' } })
 })
 
 test('BPMN 요소 → 레인: 이름이 맞는 것 먼저, 없으면 Lane_i 의 순서', () => {
@@ -104,6 +135,7 @@ test('걸리는 시간 · 요약 조각', () => {
   assert.equal(minutesKo(0), '')
   assert.deepEqual(simSummary({ people: 2, agents: 3, stops: 1, minutes: 90 }), ['사람 2명', '에이전트 3번', '멈춤 1곳', '예상 약 1시간 30분'])
   assert.deepEqual(simSummary({}), ['사람 0명', '에이전트 0번', '멈춤 0곳'])
+  assert.deepEqual(simSummary({ steps: 5, people: 1, agents: 2, stops: 1, ended: 'loop' }), ['단계 5개', '사람 1명', '에이전트 2번', '멈춤 1곳', '되풀이 상한에서 멈춤'])
 })
 
 test('채택 전 점검: 경고가 없으면 ok, 있으면 결정 기록에 남길 까닭', () => {
@@ -141,6 +173,7 @@ test('Classic 옮기기 미리 보기: new_process 를 이름 · 단계 · 역�
   assert.equal(lossyText({ kind: 'x', text: '그대로' }), '그대로')
   assert.equal(mergeText({ into: '견적서 작성', from: ['견적서 작성하기', '견적서 작성'] }), '「견적서 작성하기」 → 「견적서 작성」')
   assert.equal(mergeText('「A」 = 「B」'), '「A」 = 「B」')
+  assert.equal(mergeText({ kind: 'company', name: '견적', task: '견적서 작성', text: '회사 지도에 이미 있는 일 「견적서 작성」과 같은 일이 돼요' }), '회사 지도에 이미 있는 일 「견적서 작성」과 같은 일이 돼요', '서버 글이 있으면 그대로')
 })
 
 test('제출 화면의 완료 기준: 에이전트 초안이 채운 것은 처음부터 체크, 안 한 것만 묻고, values 에 doneChecked', () => {

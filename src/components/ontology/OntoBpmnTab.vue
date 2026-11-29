@@ -63,7 +63,7 @@ const badges = computed(() => {
     const b = laneBadge(l)
     out[id] = {
       warn: b.warn, title: `${l.label || l.role} — 눌러서 레인 설정`,
-      chips: [{ text: b.who, kind: 'who' }, b.mode && { text: b.mode, kind: 'mode' }, b.agents && { text: b.agents, kind: 'agents' }, b.folders && { text: `폴더 ${b.folders}`, kind: 'folders' }].filter(Boolean),
+      chips: [{ text: b.who, kind: 'who' }, b.note && { text: b.note, kind: 'who' }, b.mode && { text: b.mode, kind: 'mode' }, b.agents && { text: b.agents, kind: 'agents' }, b.folders && { text: `폴더 ${b.folders}`, kind: 'folders' }].filter(Boolean),
       // zoomed far out: who, and the first agent (+ how many after it)
       compact: [{ text: b.who, kind: 'who' }, (l.agents || []).length && { text: `${agentLabel(l.agents[0])}${l.agents.length > 1 ? ` +${l.agents.length - 1}` : ''}`, kind: 'agents' }].filter(Boolean),
     }
@@ -128,7 +128,8 @@ onBeforeUnmount(() => ro?.disconnect())
         </select>
       </label>
       <small v-if="v" class="cnt">레인 {{ lanes.length }} · 단계 {{ (v.tasks || []).length }}</small>
-      <small v-if="warnN" class="wn" data-testid="onto-bpmn-warn"><i class="dot" />맡을 사람 없는 레인 {{ warnN }}</small>
+      <small v-if="v?.processFolders" class="cnt" title="모든 레인이 함께 보는 템플릿 폴더">프로세스 폴더 {{ v.processFolders }}</small>
+      <small v-if="warnN" class="wn" data-testid="onto-bpmn-warn"><i class="dot" />살펴볼 레인 {{ warnN }}</small>
       <span class="sp" />
       <small class="hint">레인을 누르면 에이전트 · 템플릿 폴더, 단계를 누르면 그 단계의 설정</small>
       <button class="sim press" :class="{ on: simOn }" data-testid="onto-bpmn-sim" @click="emit('sim')"><Icon name="plan" :size="14" /> 시뮬레이션</button>
@@ -144,7 +145,7 @@ onBeforeUnmount(() => ro?.disconnect())
       <li v-for="l in lanes" :key="l.role" class="ln" :class="{ warn: laneBadge(l).warn, on: picked?.kind === 'lane' && picked.id === l.role }">
         <button class="lh press" data-testid="onto-bpmn-lane-row" :data-role="l.role" @click="emit('pick', { kind: 'lane', role: l.role })">
           <b>{{ l.label || l.role }}</b>
-          <span class="bd"><i class="who">{{ laneBadge(l).who }}</i><i v-if="laneBadge(l).mode" class="mode">{{ laneBadge(l).mode }}</i><i v-if="laneBadge(l).agents" class="ag">{{ laneBadge(l).agents }}</i><i v-if="laneBadge(l).folders" class="fd">폴더 {{ laneBadge(l).folders }}</i></span>
+          <span class="bd"><i class="who">{{ laneBadge(l).who }}</i><i v-if="laneBadge(l).note" class="who">{{ laneBadge(l).note }}</i><i v-if="laneBadge(l).mode" class="mode">{{ laneBadge(l).mode }}</i><i v-if="laneBadge(l).agents" class="ag">{{ laneBadge(l).agents }}</i><i v-if="laneBadge(l).folders" class="fd">폴더 {{ laneBadge(l).folders }}</i></span>
         </button>
         <span class="steps">
           <button v-for="k in laneSteps.get(l.role) || []" :key="k" class="st press" :class="{ on: picked?.kind === 'task' && picked.id === k, [simMarkers?.[(v.tasks || []).find((t) => t.key === k)?.elementId] || '']: true }"

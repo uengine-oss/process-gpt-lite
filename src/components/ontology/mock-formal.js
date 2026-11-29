@@ -5,13 +5,16 @@
 //   GET /ontology/processes/:proc/bpmn · POST /ontology/processes/:proc/simulate
 //   GET /ontology/classic · POST /ontology/classic/plan · POST /ontology/classic/apply(+ /ontology/jobs/:id)
 //   GET /local-agents/catalog · GET /folders(템플릿 폴더) · GET|POST /ontology/documents · GET /mining/suggestions · GET /mail/cards
-// 「설계 제안 · 견적」의 사람: 영업 정하윤 · 김도현, 설계 박서연, 재무 오세린, 대표 문태경, 디자이너는 아무도 없음(경고).
+// 모양은 트랙 A · B 의 최종 계약(사람은 {id, name}, 레인 warn 은 까닭, 시뮬레이션 offline 은 사람 id 목록 또는 true).
+// 「설계 제안 · 견적」의 사람: 영업 정하윤, 설계 박서연, 재무 오세린, 대표 문태경, 디자이너는 아무도 없음 — 회사 기본이 「AI 끝까지 · 업무
+// 에이전트」라 서버는 경고하지 않지만 넘길 사람이 없다(화면이 「넘길 사람 없음」).
 import { END } from './fmt.js'
 import { addSaid } from './mock-edit.js'
 
 const clone = (x) => JSON.parse(JSON.stringify(x))
+const person = (name) => (name ? { id: name, name, from: 'role' } : null)
 const fail = (msg, status = 400) => { throw Object.assign(new Error(msg), { status }) }
-const PEOPLE = { 영업: ['정하윤', '김도현'], 설계: ['박서연'], 재무: ['오세린'], 대표: ['문태경'], 디자이너: [], 구매: ['한지우'], 법무: [], '현장 관리': ['최민수'] }
+const PEOPLE = { 영업: ['정하윤'], 설계: ['박서연'], 재무: ['오세린'], 대표: ['문태경'], 디자이너: [], 구매: ['한지우'], 법무: [], '현장 관리': ['최민수'] }
 const CATALOG = {
   local: [{ id: 'local:claude-code', cli: 'claude-code', label: 'Claude Code', devices: 2, people: 2 }, { id: 'local:codex', cli: 'codex', label: 'Codex', devices: 1, people: 1 },
     { id: 'local:openhands', cli: 'openhands', label: 'OpenHands', devices: 0, people: 0 }],
@@ -152,6 +155,7 @@ export function formalMock(m, { admin = true } = {}) {
   lanes.set(`${DESIGN}\u0000영업`, { mode: 'draft', agents: ['local:claude-code', 'local:codex', 'onto'], waitMinutes: 30, folders: [{ folderId: 'f-quote', label: '견적 템플릿' }] })
   lanes.set(`${DESIGN}\u0000재무`, { mode: 'complete', agents: ['onto'], waitMinutes: null, folders: [] })
   lanes.set(`${DESIGN}\u0000*`, { folders: [{ folderId: 'f-rules', label: '회사 규정' }] })
+  lanes.set('*\u0000디자이너', { mode: 'complete', agents: ['onto'], waitMinutes: null, folders: [] })
   lanes.set('*\u0000설계', { mode: 'draft', agents: ['local:codex', 'onto'], waitMinutes: null, folders: [{ folderId: 'f-design', label: '설계 표준 도면' }] })
   // a role this process no longer has on the map (GET lanes: extra)
   lanes.set(`${DESIGN}\u0000견적팀`, { mode: 'complete', agents: ['onto'], waitMinutes: null, folders: [] })
@@ -178,14 +182,15 @@ export function formalMock(m, { admin = true } = {}) {
     return { lanes: [...roles.map((r) => laneOf(proc, r)), ...extra.map((r) => ({ ...laneOf(proc, r), extra: true }))], processFolders: lanes.get(`${proc}\u0000*`)?.folders || [] }
   }
   // pickAgent: 담당자 컴퓨터가 돌릴 수 있는 첫 로컬 CLI, 없으면 첫 서버 에이전트(deepagents · cliagents 는 1순위로 못 둔다)
-  function pick(list, offline = []) {
+  // off: the assignee's desktop is off (simulate offline: true · '*' · that person's id)
+  function pick(list, off = false) {
     const tried = []
     for (const [i, a] of list.entries()) {
       if (i === 0 && (a === 'deepagents' || a === 'cliagents')) { tried.push({ agent: a, why: 'not_first' }); continue }
       if (a.startsWith('local:')) {
         const c = CATALOG.local.find((x) => x.id === a)
-        if (offline.includes(a)) { tried.push({ agent: a, why: 'offline' }); continue }
-        if (!c?.devices) { tried.push({ agent: a, why: c ? 'no_device' : 'unknown' }); continue }
+        if (off) { tried.push({ agent: a, why: 'no_device' }); continue }
+        if (!c?.devices) { tried.push({ agent: a, why: c ? 'not_installed' : 'unknown' }); continue }
       }
       return { agent: a, tried }
     }
@@ -208,7 +213,7 @@ export function formalMock(m, { admin = true } = {}) {
     const F = flowOf(m, proc)
     const D = dagOf(F, 0.3)
     const amount = Number(body.amount || 0)
-    const offline = body.offline || []
+    const offOf = (name) => body.offline === true || body.offline === '*' || (Array.isArray(body.offline) && body.offline.includes(name))
     const steps = []
     const warnings = []
     let at = body.start && D.order.includes(body.start) ? body.start : D.start
@@ -221,15 +226,16 @@ export function formalMock(m, { admin = true } = {}) {
       const L = { ...L0, mode: L0.mode || (t.runner === 'agent' ? 'complete' : 'person') }
       const people = PEOPLE[t.role] || []
       const s = settings.get(at) || {}
-      const chosen = L.mode === 'person' ? { agent: null, tried: [] } : pick(L.agents, offline)
-      const folders = [...(lanes.get(`${proc}\u0000*`)?.folders || []), ...L.folders].map((f) => f.label)
+      const chosen = L.mode === 'person' ? { agent: null, tried: [] } : pick(L.agents, offOf(people[0]))
+      const folders = [...(lanes.get(`${proc}\u0000*`)?.folders || []), ...L.folders].map((f) => ({ folderId: f.folderId, label: f.label, readable: true }))
+      const kind = L.mode === 'complete' ? 'agent' : L.mode === 'draft' ? 'draft' : 'person'
       const pinned = pins.has(at) || t.key === '대표 승인'
       let stop = false, why = ''
       if (!people.length && L.mode !== 'complete') { stop = true; why = '맡을 사람이 없어 멈춰요' }
       else if (L.mode === 'person') { stop = true; why = `${people[0]}님이 할 때까지 기다려요` }
       else if (L.mode === 'draft') { stop = true; why = chosen.agent ? `초안이 나오면 ${people[0] || '담당자'}님이 확인하고 내요` : '돌릴 에이전트가 없어 사람에게 넘겨요' }
       else if (!chosen.agent) { stop = true; why = '돌릴 에이전트가 없어 사람에게 넘겨요' }
-      steps.push({ task: at, lane: t.role || '', person: people[0] || null, agent: chosen.agent, tried: chosen.tried, folders, form: FORMS[at] || null,
+      steps.push({ task: at, lane: t.role || '', kind, ...(people[0] ? { person: person(people[0]) } : {}), agent: chosen.agent, tried: chosen.tried, folders, form: FORMS[at] || null,
         checklist: s.checkpoints || [], done: s.done || [], stop, why, pinned, typicalMin: TYPICAL[at] || 60 })
       // 다음: 갈림 선택 · 금액 규칙 · 가장 흔한 길
       const out = D.ways.filter((w) => w.from === at)
@@ -237,17 +243,18 @@ export function formalMock(m, { admin = true } = {}) {
       if (at === '견적서 작성' && out.some((w) => w.to === '재무 검토')) next = amount >= 10_000_000 ? '재무 검토' : (out.find((w) => w.to === '고객 회신')?.to || next)
       if (at === '재무 검토' && amount >= 10_000_000 && out.some((w) => w.to === '대표 승인')) next = '대표 승인'
       if (body.choices?.[at]) next = body.choices[at]
+      steps.at(-1).next = { to: !next || next === END ? '끝' : next, how: out.length > 1 ? 'likely' : 'single', why: out.length > 1 ? '지난 건에서 가장 흔한 길이에요' : '이 흐름의 다음 단계예요' }
       at = next
     }
     const lanesUsed = [...new Set(steps.map((s) => s.lane))]
-    for (const r of lanesUsed) if (!(PEOPLE[r] || []).length) warnings.push({ kind: 'no_person', at: r, text: `「${r}」 레인에 맡을 사람이 없어요` })
-    for (const r of lanesUsed) { const L = laneOf(proc, r); if (L.mode !== 'person' && !pick(L.agents, offline).agent) warnings.push({ kind: 'no_agent', at: r, text: `「${r}」 레인은 AI 가 맡는데 지금 돌릴 에이전트가 없어요` }) }
+    for (const r of lanesUsed) if (!(PEOPLE[r] || []).length && steps.some((s) => s.lane === r && s.kind !== 'agent')) warnings.push({ kind: 'no_person', at: r, text: `「${r}」${'을'} 맡을 사람이 없어요 — 설정의 팀 · 역할에서 정해 주세요.` })
+    for (const s of steps) if (s.kind !== 'person' && !s.agent) warnings.push({ kind: 'no_agent', at: s.task, text: `「${s.task}」 돌릴 에이전트가 없어요 — 레인의 에이전트 순서를 정해 주세요.` })
     for (const s of steps) if (!s.done.length && !warnings.some((w) => w.kind === 'no_done' && w.at === s.task)) warnings.push({ kind: 'no_done', at: s.task, text: `「${s.task}」에 완료 기준이 없어요` })
     for (const w of D.ways) if (D.ways.filter((x) => x.from === w.from).length > 1 && !w.cond && !warnings.some((x) => x.kind === 'no_condition' && x.at === w.from)) warnings.push({ kind: 'no_condition', at: w.from, text: `「${w.from}」 뒤 갈림에 조건이 없어요 — 가장 흔한 길로 갔어요` })
     return {
       steps,
-      summary: { people: new Set(steps.filter((s) => !s.agent || s.stop).map((s) => s.person).filter(Boolean)).size, agents: steps.filter((s) => s.agent).length, stops: steps.filter((s) => s.stop).length,
-        minutes: steps.reduce((a, s) => a + (s.typicalMin || 0), 0) },
+      summary: { people: new Set(steps.filter((s) => s.kind !== 'agent' && s.person).map((s) => s.person.id)).size, agents: steps.filter((s) => s.kind !== 'person' && s.agent).length, stops: steps.filter((s) => s.stop).length,
+        minutes: steps.reduce((a, s) => a + (s.typicalMin || 0), 0), steps: steps.length, personSteps: steps.filter((s) => s.kind === 'person').length, ended: steps.length >= 24 ? 'cap' : 'end' },
       warnings,
     }
   }
@@ -328,22 +335,44 @@ export function formalMock(m, { admin = true } = {}) {
       const xml = bpmnOf(p.name, roles, D)
       return {
         xml,
-        lanes: roles.map((role) => { const L = laneOf(proc, role); return { role, label: role, people: PEOPLE[role] || [], agents: L.mode === 'person' || !L.mode ? [] : L.agents, mode: L.mode, folders: L.folders.length, warn: !(PEOPLE[role] || []).length } }),
-        tasks: D.order.map((k, i) => ({ key: k, elementId: `Activity_${i + 1}` })),
+        lanes: roles.map((role) => {
+          const L = laneOf(proc, role)
+          const people = (PEOPLE[role] || []).map(person)
+          // (every step of an AI-end-to-end lane is the server agent's: nobody needed to start — no warning from the server there)
+          const warn = !people.length && L.mode !== 'complete' ? 'no_person' : people.length > 1 ? 'several' : null
+          return { role, label: role, kind: 'person', people, agents: L.mode === 'person' || !L.mode ? [] : L.agents, mode: L.mode || 'person', waitMinutes: L.waitMinutes, from: L.from, folders: L.folders.length, ...(warn ? { warn } : {}) }
+        }),
+        processFolders: (lanes.get(`${proc}\u0000*`)?.folders || []).length, entry: D.start, entries: (p.entries || []).slice(),
+        tasks: D.order.map((k, i) => ({ key: k, elementId: `Activity_${i + 1}`, lane: D.tasks[i]?.role || '' })),
       }
     }
     r = /^\/ontology\/processes\/([^/]+)\/simulate$/.exec(path)
     if (r && method === 'POST') { const proc = decodeURIComponent(r[1]); procOf(proc); return simulate(proc, body) }
     if (path === '/ontology/classic' && method === 'GET') return { defs: clone(CLASSIC) }
     if (path === '/ontology/classic/plan' && method === 'POST') {
-      return { plans: (body.ids || []).filter((id) => CLASSIC_OPS[id]).map((id) => {
+      const known = new Set(m.tasks.map((t) => t.key))
+      return { canApply: admin, plans: (body.ids || []).map((id) => {
         const c = CLASSIC_OPS[id]
-        return { id, ops: [{ op: 'new_process', args: { name: c.name, start: c.start, steps: c.steps.map(([name, role]) => ({ name, role, runner: 'person' })), ways: c.ways.map(([from, to, when]) => ({ from, to, ...(when ? { when } : {}) })) } }],
-          lossy: c.lossy.slice(), merges: clone(c.merges) }
+        if (!c) return { id, missing: true, ops: [], lossy: [], merges: [], why: '정의를 찾지 못했어요(지웠거나 옮길 수 없는 정의).' }
+        const d = CLASSIC.find((x) => x.id === id) || {}
+        const after = { tasks: c.steps.map(([key, role]) => ({ key, role, n: 0, said: true, decided: true, diff: 'add', ...(known.has(key) ? { origin: key } : { unseen: true }) })),
+          edges: [...c.ways.map(([from, to, cond]) => ({ from, to, n: 0, p: 0, added: true, decided: true, unseen: true, diff: 'add', ...(cond ? { cond } : {}) })), { from: c.steps.at(-1)[0], to: END, n: 0, p: 0, added: true, decided: true, diff: 'add' }],
+          entries: [c.start] }
+        return { id, name: c.name, key: `classic:${id}`, linked: !!d.linked, stale: !!d.stale, steps: c.steps.length,
+          ops: [{ op: 'new_process', args: { name: c.name, start: c.start, steps: c.steps.map(([name, role]) => ({ name, role, runner: 'person' })), ways: c.ways.map(([from, to, when]) => ({ from, to, ...(when ? { when } : {}) })) } }],
+          matched: c.steps.filter(([n]) => known.has(n)).map(([n]) => ({ said: n, task: n })), refused: [],
+          lossy: c.lossy.map((text) => ({ kind: 'note', at: '', text })),
+          merges: [...clone(c.merges).map((x) => ({ kind: 'same_name', name: x.into, text: `「${x.from.join('」 · 「')}」${'이'} 「${x.into}」${'와'} 한 일로 합쳐져요.` })),
+            ...c.steps.filter(([n]) => known.has(n)).map(([n]) => ({ kind: 'company', name: n, task: n, text: `회사 지도에 이미 있는 일 「${n}」과 같은 일이 돼요 — 일 정의와 기록을 함께 써요.` }))],
+          lanes: id === 'quote_request' ? [{ role: '재무', mode: 'complete', agents: ['onto'] }] : [],
+          drafts: c.steps.map(([n]) => ({ task: n, kept: known.has(n) })), after }
       }) }
     }
     if (path === '/ontology/classic/apply' && method === 'POST') {
       if (!admin) fail('옮기기는 관리자만 할 수 있어요.', 403)
+      // one job per company: a running one takes these ids into its queue
+      const run = [...jobs.values()].find((j) => j.kind === 'classic' && j.status === 'running')
+      if (run) { run.ids.push(...(body.ids || []).filter((x) => CLASSIC_OPS[x] && !run.ids.includes(x))); return { job: run.id, queued: true } }
       const id = `mock-classic-${Date.now()}`
       jobs.set(id, { id, kind: 'classic', status: 'running', t0: Date.now(), ids: (body.ids || []).filter((x) => CLASSIC_OPS[x]) })
       return { job: id }

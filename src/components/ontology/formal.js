@@ -67,17 +67,25 @@ export const MODE_NONE_TIP = '레인에 정하지 않았어요 — 단계마다 
 // 어디서 온 설정인가(laneOf from)
 export const FROM_KO = { task: '이 일에 직접 정함', process: '이 프로세스에서 정함', company: '회사 기본을 따름' }
 export const fromKo = (f) => FROM_KO[f] || '아직 정하지 않았어요 — 사람이 해요'
-const nameOf = (p) => (typeof p === 'string' ? p : p?.name || p?.email || '')
-// 레인 머리 배지(BPMN 레인 · 레인 목록): 사람 / 에이전트 순서 · 폴더 n, 맡을 사람이 없으면 경고
+export const nameOf = (p) => (typeof p === 'string' ? p : p?.name || p?.email || '')
+// 레인 머리 배지(BPMN 레인 · 레인 목록): 사람 / 에이전트 순서 · 폴더 n. 경고(warn 은 그 까닭):
+//   서버가 준 것(no_person 맡을 사람 없음 · several 건마다 골라야 함 · no_agent 돌릴 에이전트 없음), 그리고 서버가 경고하지 않는 것 —
+//   모든 단계를 서버 에이전트가 끝까지 하는 레인(AI 끝까지)에 사람이 없으면 완료 기준을 못 채웠을 때 넘길 사람이 없다(no_handoff).
+//   업무 에이전트 레인(kind agent) · 요청 접수 레인(kind starter)은 사람이 없어도 된다.
+const WHO_WARN = { no_person: '맡을 사람 없음', no_handoff: '넘길 사람 없음' }
 export function laneBadge(lane = {}, catalog = null) {
   const people = (lane.people || []).map(nameOf).filter(Boolean)
   const agents = (lane.agents || []).map((a) => agentLabel(a, catalog))
   const folders = Array.isArray(lane.folders) ? lane.folders.length : Number(lane.folders || 0)
-  const who = people.length ? (people.length > 2 ? `${people.slice(0, 2).join(' · ')} 외 ${people.length - 2}명` : people.join(' · ')) : '맡을 사람 없음'
+  const kind = lane.kind || 'person'
+  let warn = typeof lane.warn === 'string' ? lane.warn : lane.warn ? 'no_person' : ''
+  if (!warn && kind === 'person' && !people.length) warn = lane.mode === 'complete' && (lane.agents || []).length && (lane.agents || []).every((a) => !isLocal(a)) ? 'no_handoff' : 'no_person'
+  const who = kind === 'starter' ? '건을 시작한 사람' : kind === 'agent' && !people.length ? 'AI 가 해요'
+    : people.length ? (people.length > 2 ? `${people.slice(0, 2).join(' · ')} 외 ${people.length - 2}명` : people.join(' · ')) : WHO_WARN[warn] || '맡을 사람 없음'
   return {
     who, agents: agents.join(' → '), folders,
-    mode: lane.mode && lane.mode !== 'person' ? modeKo(lane.mode) : '',
-    warn: !!lane.warn || !people.length,
+    mode: lane.mode && lane.mode !== 'person' && kind !== 'agent' ? modeKo(lane.mode) : '',
+    warn: !!warn, why: warn, note: warn === 'several' ? '건마다 골라요' : warn === 'no_agent' ? '돌릴 에이전트 없음' : '',
   }
 }
 // BPMN 의 레인 요소 → 레인: 이름(label · role)이 맞는 것, 없으면 Lane_i 의 i 번째(createBpmnXml 은 역할 순서대로 Lane_0, Lane_1 …)
@@ -142,16 +150,39 @@ export function minutesKo(min) {
   return `약 ${d}일`
 }
 // 요약 한 줄의 조각(영어 모드 사전이 조각 단위로 옮긴다)
+export const ENDED_KO = { end: '끝까지 감', cap: '단계가 너무 많아 멈춤', loop: '되풀이 상한에서 멈춤' }
 export function simSummary(s = {}) {
-  const parts = [`사람 ${s.people || 0}명`, `에이전트 ${s.agents || 0}번`, `멈춤 ${s.stops || 0}곳`]
+  const parts = [...(s.steps ? [`단계 ${s.steps}개`] : []), `사람 ${s.people || 0}명`, `에이전트 ${s.agents || 0}번`, `멈춤 ${s.stops || 0}곳`]
   const t = minutesKo(s.minutes)
   if (t) parts.push(`예상 ${t}`)
+  if (s.ended && ENDED_KO[s.ended]) parts.push(ENDED_KO[s.ended])
   return parts
 }
 // 경고 종류(B 가 정하는 kind) → 짧은 이름. 모르는 종류는 서버 글(text)만
 export const WARN_KO = {
-  no_person: '맡을 사람 없는 레인', no_agent: '돌릴 에이전트 없는 레인', no_done: '완료 기준 없는 단계',
-  folder: '읽을 수 없는 템플릿 폴더', unreadable_folder: '읽을 수 없는 템플릿 폴더', no_condition: '조건 없는 갈림', loop: '되풀이 상한',
+  no_person: '맡을 사람 없는 레인', several: '맡을 사람을 건마다 골라야 하는 레인', no_agent: '돌릴 에이전트 없는 단계', no_done: '완료 기준 없는 단계',
+  folder_unreadable: '읽을 수 없는 템플릿 폴더', no_condition: '조건 없는 갈림', loop: '되풀이 상한', no_handoff: '넘길 사람 없는 AI 레인',
+}
+// 서버가 경고하지 않는 것: 레인의 모든 단계를 서버 에이전트가 끝까지 하고(kind agent) 그 레인에 사람이 없으면, 완료 기준을 못 채운
+// 초안을 넘길 사람이 없다
+export function noHandoff(steps = []) {
+  const lanes = new Map()
+  for (const s of steps || []) {
+    if (!s?.lane) continue
+    const x = lanes.get(s.lane) || { all: true, person: false }
+    const agentDone = s.kind ? s.kind === 'agent' : !!s.agent && !s.stop
+    x.all &&= agentDone && !!s.agent && !isLocal(s.agent)
+    x.person ||= !!s.person
+    lanes.set(s.lane, x)
+  }
+  return [...lanes].filter(([, x]) => x.all && !x.person)
+    .map(([lane]) => ({ kind: 'no_handoff', at: lane, text: `「${lane}」 레인은 AI 가 끝까지 하는데, 완료 기준을 못 채우면 넘길 사람이 없어요 — 설정의 팀 · 역할에서 사람을 정해 두세요.` }))
+}
+// 서버 경고 + 화면이 더하는 경고(같은 종류 · 같은 곳은 한 번)
+export function allWarnings(sim) {
+  const out = [...(sim?.warnings || [])]
+  for (const w of noHandoff(sim?.steps || [])) if (!out.some((x) => x.kind === w.kind && x.at === w.at)) out.push(w)
+  return out
 }
 export const warnKo = (k) => WARN_KO[k] || ''
 // 같은 종류의 경고는 한 묶음으로(완료 기준 없는 단계 6개처럼) — 서버가 준 순서대로
@@ -180,12 +211,24 @@ export function withDoneChecked(values = {}, done = [], checked = []) {
 // ---------- 채택 ----------
 // 채택 전 점검: 경고 수와, 관리자가 그래도 채택할 때 결정 기록에 남길 까닭
 export function adoptCheck(sim) {
-  const warnings = sim?.warnings || []
+  const warnings = allWarnings(sim)
   return { ok: !warnings.length, n: warnings.length, reason: warnings.length ? `경고 ${warnings.length}개를 보고 채택: ${warnings.map((w) => w.text || warnKo(w.kind)).filter(Boolean).slice(0, 5).join(' / ')}` : '' }
 }
 
 // ---------- 새 프로세스의 재료 ----------
-export const MATERIAL_KO = { document: '문서', procedure: '문서 절차', mining: '마이닝 추천', mail: '메일 스레드', classic: 'Classic 정의' }
+export const MATERIAL_KO = { document: '문서', procedure: '문서 절차', suggestion: '마이닝 추천', mail: '메일 스레드', classic: 'Classic 정의' }
+// 서버가 재료로 읽는 것(POST /ontology/edit/material — 모델 없이 그 절차 · 추천 · 정의를 새 프로세스로, 말이 있으면 모델이 함께 읽음)
+export const MATERIAL_KINDS = ['procedure', 'suggestion', 'classic']
+// 새 프로세스 패널의 보내기 → {path, body}: 읽을 수 있는 재료가 있으면 그 첫 것을 재료 경로로(나머지 재료는 이름을 말에 덧붙임),
+// 없으면 말로 고치기(POST /ontology/edit/plan, 메일 · 문서는 이름을 말에 덧붙임)
+export function materialRequest(words = '', materials = []) {
+  const said = String(words || '').trim()
+  const main = (materials || []).find((m) => MATERIAL_KINDS.includes(m.kind)) || null
+  const rest = (materials || []).filter((m) => m !== main)
+  const also = rest.length ? `참고: ${rest.map((m) => `${MATERIAL_KO[m.kind] || m.kind} 「${m.label || m.id}」`).join(' · ')}` : ''
+  if (main) return { path: '/ontology/edit/material', body: { kind: main.kind, id: main.id, words: [said, also].filter(Boolean).join('\n') } }
+  return { path: '/ontology/edit/plan', body: { words: [said || '새 프로세스를 그려 줘', also].filter(Boolean).join('\n') } }
+}
 export const materialKey = (m) => `${m.kind}:${m.id}`
 export function toggleMaterial(list = [], m) {
   const k = materialKey(m)
@@ -215,6 +258,7 @@ export function lossyText(x) {
 }
 export function mergeText(x) {
   if (typeof x === 'string') return x
+  if (x?.text) return x.text
   const into = x?.into || x?.task || x?.name || ''
   const from = (x?.from || x?.names || []).filter((n) => n && n !== into)
   return from.length ? `「${from.join('」 · 「')}」 → 「${into}」` : `「${into}」`

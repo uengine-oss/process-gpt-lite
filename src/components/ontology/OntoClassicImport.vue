@@ -3,14 +3,17 @@
 // GET /ontology/classic · POST /ontology/classic/plan · POST /ontology/classic/apply → 작업 표 /ontology/jobs/:id): 회사의 Classic 프로세스
 // 정의를 고르고 → 미리 보기(단계 · 역할 · 길, 옮기며 잃는 것, 같은 일로 봄 — 같은 이름의 일은 하나로 합쳐짐) → 관리자가 「지도로 옮기기」.
 // 원 정의는 그대로(「옮김」 표시만), 옮긴 정의를 다시 옮겨도 하나. 한 번에 50개까지.
-// emits applied({job, ids}) · close
+// 미리 보기(트랙 B planClassic)는 정의마다 단계 · 회사에 이미 있는 일로 맞춘 것(matched) · 레인 초안(lanes, 에이전트 역할) · 일 정의 초안
+// (drafts — 이미 정의가 있으면 덮지 않음) · 뺀 동작(refused) · 그림(after — 지도가 그린다, emit preview), canApply(관리자). 적용은 회사당
+// 작업 하나 — 이미 도는 작업이 있으면 그 줄에 선다(queued).
+// emits applied({job, ids, names}) · preview({after, name} | null) · close
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import Icon from '../Icon.vue'
 import { api } from '../../api.js'
-import { classicPlanSummary, lossyText, mergeText } from './formal.js'
+import { classicPlanSummary, lossyText, mergeText, modeKo, agentLabel } from './formal.js'
 
 const props = defineProps({ admin: Boolean, call: { type: Function, default: null } })
-const emit = defineEmits(['applied', 'close'])
+const emit = defineEmits(['applied', 'close', 'preview'])
 const call = (...a) => (props.call || api)(...a)
 const MAX = 50
 
@@ -18,7 +21,9 @@ const defs = ref(null)
 const err = ref('')
 const busy = ref('')
 const chosen = ref([])
-const plans = ref(null) // [{id, ops, lossy, merges}]
+const plans = ref(null) // [{id, ops, lossy, merges, matched?, lanes?, drafts?, refused?, after?, missing?, why?}]
+const canApply = ref(null) // the plan's canApply (null: not told — the admin flag decides)
+const shown1 = ref('') // the plan whose drawing the map shows
 const job = ref(null)
 const q = ref('')
 onMounted(async () => {
@@ -35,18 +40,28 @@ function toggle(d) {
 const nameOf = (id) => defs.value?.find((d) => d.id === id)?.name || id
 async function preview() {
   busy.value = 'plan'; err.value = ''
-  try { plans.value = (await call('/ontology/classic/plan', { method: 'POST', body: { ids: [...chosen.value] } })).plans || [] } catch (e) { err.value = e.message } finally { busy.value = '' }
+  try {
+    const r = await call('/ontology/classic/plan', { method: 'POST', body: { ids: [...chosen.value] } })
+    plans.value = r.plans || []
+    canApply.value = typeof r.canApply === 'boolean' ? r.canApply : null
+    const first = plans.value.find((p) => p.after?.tasks?.length)
+    if (first) drawn(first)
+  } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
+function drawn(p) { shown1.value = p.id; emit('preview', p.after?.tasks?.length ? { after: p.after, name: p.name || nameOf(p.id) } : null) }
+function back() { plans.value = null; shown1.value = ''; emit('preview', null) }
+const mayApply = computed(() => (canApply.value == null ? props.admin : canApply.value))
+const ok = computed(() => (plans.value || []).filter((p) => !p.missing))
 let timer = 0
 async function apply() {
   busy.value = 'apply'; err.value = ''
   try {
-    const r = await call('/ontology/classic/apply', { method: 'POST', body: { ids: [...chosen.value] } })
-    job.value = { id: r.job, status: 'running' }
+    const r = await call('/ontology/classic/apply', { method: 'POST', body: { ids: ok.value.map((p) => p.id) } })
+    job.value = { id: r.job, status: 'running', queued: !!r.queued }
     const ids = [...chosen.value]
     const tick = async () => {
       const j = await call(`/ontology/jobs/${encodeURIComponent(r.job)}`).catch(() => null)
-      if (j) job.value = { id: r.job, status: j.status, error: j.error, feed: j.detail?.feed || [] }
+      if (j) job.value = { id: r.job, status: j.status, error: j.error, queued: job.value?.queued, feed: j.detail?.feed || [] }
       if (!j || j.status === 'running') { timer = setTimeout(tick, 1200); return }
       busy.value = ''
       if (j.status === 'failed') { err.value = j.error || '옮기지 못했어요.'; return }
@@ -65,7 +80,7 @@ const sums = computed(() => (plans.value || []).map((p) => ({ ...p, s: classicPl
   <div class="ci" data-testid="onto-classic-import">
     <div class="hd">
       <b>Classic 정의에서 가져오기</b>
-      <button class="x press" aria-label="닫기" @click="emit('close')"><Icon name="close" :size="14" /></button>
+      <button class="x press" aria-label="닫기" @click="emit('preview', null); emit('close')"><Icon name="close" :size="14" /></button>
     </div>
     <p class="muted">Classic 에서 쓰던 프로세스 정의를 지도로 옮겨요. 원래 정의는 그대로 두고, 옮긴 뒤에는 지도가 기준이 돼요.</p>
     <p v-if="err" class="err" data-testid="onto-classic-error">{{ err }}</p>
@@ -89,9 +104,21 @@ const sums = computed(() => (plans.value || []).map((p) => ({ ...p, s: classicPl
 
     <!-- 미리 보기 -->
     <template v-else>
-      <div v-for="p in sums" :key="p.id" class="plan" data-testid="onto-classic-plan" :data-def="p.id">
-        <div class="ph"><b>{{ p.s.name || nameOf(p.id) }}</b><small>단계 {{ p.s.steps }} · 길 {{ p.s.ways }}<template v-if="p.s.roles.length"> · 역할 {{ p.s.roles.join(' · ') }}</template><template v-if="p.s.agents"> · 에이전트 단계 {{ p.s.agents }}</template></small></div>
-        <ol class="steps"><li v-for="n in p.s.stepNames" :key="n" :class="{ start: n === p.s.start }">{{ n }}</li></ol>
+      <div v-for="p in sums" :key="p.id" class="plan" :class="{ on: shown1 === p.id, miss: p.missing }" data-testid="onto-classic-plan" :data-def="p.id" @click="!p.missing && drawn(p)">
+        <div class="ph"><b>{{ p.s.name || p.name || nameOf(p.id) }}<span v-if="p.linked && p.stale" class="tag stale">정의가 바뀜</span><span v-else-if="p.linked" class="tag moved">옮김</span></b>
+          <small v-if="p.missing" class="werr">{{ p.why || '정의를 찾지 못했어요.' }}</small>
+          <small v-else>단계 {{ p.s.steps }} · 길 {{ p.s.ways }}<template v-if="p.s.roles.length"> · 역할 {{ p.s.roles.join(' · ') }}</template><template v-if="p.s.agents"> · 에이전트 단계 {{ p.s.agents }}</template></small></div>
+        <ol v-if="!p.missing" class="steps"><li v-for="n in p.s.stepNames" :key="n" :class="{ start: n === p.s.start, known: (p.matched || []).some((m) => m.task === n) }">{{ n }}</li></ol>
+        <small v-if="shown1 === p.id && p.after?.tasks?.length" class="drawn">지도에 이 흐름을 미리 그렸어요 — 아직 지도는 그대로예요</small>
+        <div v-if="p.lanes?.length" class="box lane" data-testid="onto-classic-lanes">
+          <h5>레인 초안 <small>Classic 의 에이전트 역할 — 옮기면 레인 설정으로 남아요</small></h5>
+          <ul><li v-for="l in p.lanes" :key="l.role">「{{ l.role }}」 {{ modeKo(l.mode) }}<template v-if="l.agents?.length"> · {{ l.agents.map((a) => agentLabel(a)).join(' → ') }}</template></li></ul>
+        </div>
+        <div v-if="p.drafts?.length" class="box draft">
+          <h5>일 정의 초안 {{ p.drafts.length }}개 <small>설명 · 지시 · 체크포인트를 옮겨요 — 정의가 이미 있는 일은 그대로 둬요</small></h5>
+          <ul class="inl"><li v-for="d in p.drafts" :key="d.task" :class="{ kept: d.kept }">{{ d.task }}<template v-if="d.kept"> (그대로)</template></li></ul>
+        </div>
+        <div v-if="p.refused?.length" class="box lossy"><h5>옮기지 않는 것</h5><ul><li v-for="(x, i) in p.refused" :key="i">{{ x.why || x.label || x }}</li></ul></div>
         <div v-if="p.merges?.length" class="box same" data-testid="onto-classic-merges">
           <h5>같은 일로 봄 <small>이름이 같거나 거의 같은 일은 지도에서 하나로 합쳐요</small></h5>
           <ul><li v-for="(m, i) in p.merges" :key="i">{{ mergeText(m) }}</li></ul>
@@ -100,13 +127,13 @@ const sums = computed(() => (plans.value || []).map((p) => ({ ...p, s: classicPl
           <h5>옮기며 잃는 것 <small>지도에는 이런 것이 없어요 — 원래 정의에는 남아요</small></h5>
           <ul><li v-for="(x, i) in p.lossy" :key="i">{{ lossyText(x) }}</li></ul>
         </div>
-        <p v-else class="okline"><Icon name="check" :size="12" /> 잃는 것 없이 옮겨져요.</p>
+        <p v-else-if="!p.missing" class="okline"><Icon name="check" :size="12" /> 잃는 것 없이 옮겨져요.</p>
       </div>
-      <p v-if="job?.status === 'running'" class="muted pulse" data-testid="onto-classic-job">지도로 옮기는 중…</p>
+      <p v-if="job?.status === 'running'" class="muted pulse" data-testid="onto-classic-job">{{ job.queued ? '앞서 옮기던 작업이 있어 그 줄에 섰어요 — 끝나면 이어서 옮겨요…' : '지도로 옮기는 중…' }}</p>
       <p v-else-if="job?.status === 'done'" class="ok" data-testid="onto-classic-done">옮겼어요. 새 프로세스는 「관찰」 단계로 지도에 있어요.</p>
       <div class="btns">
-        <button class="ghost press" :disabled="!!busy" @click="plans = null">다시 고르기</button>
-        <button v-if="admin" class="go press" :disabled="!!busy || job?.status === 'done'" data-testid="onto-classic-apply" @click="apply">{{ busy === 'apply' ? '옮기는 중…' : '지도로 옮기기' }}</button>
+        <button class="ghost press" :disabled="!!busy" @click="back">다시 고르기</button>
+        <button v-if="mayApply" class="go press" :disabled="!!busy || job?.status === 'done' || !ok.length" data-testid="onto-classic-apply" @click="apply">{{ busy === 'apply' ? '옮기는 중…' : '지도로 옮기기' }}</button>
         <small v-else class="muted">옮기기는 관리자가 해요.</small>
       </div>
     </template>
@@ -148,6 +175,17 @@ const sums = computed(() => (plans.value || []).map((p) => ({ ...p, s: classicPl
 .box { padding: 8px 10px; border-radius: 12px; }
 .box.same { background: color-mix(in srgb, var(--color-info) 10%, transparent); }
 .box.lossy { background: color-mix(in srgb, #e8590c 10%, transparent); }
+.box.lane { background: color-mix(in srgb, #7c3aed 12%, transparent); }
+.box.draft { background: var(--field-bg); }
+.box ul.inl { list-style: none; padding: 0; flex-direction: row; flex-wrap: wrap; gap: 4px 10px; }
+.box li.kept { color: var(--text-secondary); }
+.plan { cursor: pointer; }
+.plan.on { box-shadow: inset 0 0 0 1.5px var(--color-info); }
+.plan.miss { cursor: default; opacity: .75; }
+.ph b { display: inline-flex; align-items: center; gap: 6px; }
+.werr { color: var(--color-error) !important; }
+.drawn { font-size: 11.5px; color: var(--color-info); }
+.steps li.known { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-info) 55%, transparent); }
 h5 { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; }
 h5 small { display: block; font-weight: 400; color: var(--text-secondary); font-size: 11.5px; }
 .box ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.45; }

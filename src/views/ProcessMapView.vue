@@ -48,6 +48,7 @@ import OntoEditPreview from '../components/ontology/OntoEditPreview.vue'
 import OntoOpinions from '../components/ontology/OntoOpinions.vue'
 import { visibleGraph, eventGraph, flowView, edgeId, procsOf, inProc, isSimple, isSaid, withoutSimple } from '../components/ontology/mapView.js'
 import { BAND, dateKo, dateTimeKo, ymd, taskName } from '../components/ontology/fmt.js'
+import { materialRequest } from '../components/ontology/formal.js'
 import { useApp } from '../stores/app.js'
 import { api } from '../api.js'
 import { narrow } from '../viewport.js'
@@ -355,11 +356,12 @@ const createEl = ref(null)
 const createOn = computed(() => newMode.value && phase.value === 'map' && !at.value && !(narrow.value && plan.value))
 async function submitCreate({ words, materials }) {
   if (editBusy.value) return
-  const body = { words }
-  if (materials?.length) body.materials = materials
-  await askPlan(body)
+  const { path, body } = materialRequest(words, materials)
+  await askPlan(body, path)
 }
-function closeCreate() { newMode.value = false; editErr.value = '' }
+function closeCreate() { newMode.value = false; editErr.value = ''; classicPv.value = null }
+// Classic 옮기기 미리 보기의 그림(plan.after): 지도가 그 흐름을 그린다(아직 지도는 그대로)
+const classicPv = ref(null)
 // Classic 정의를 지도로 옮겼다: 지도를 다시 읽고 옮긴 프로세스로
 async function onClassicApplied(x) {
   await loadMap().catch((e) => { err.value = e.message })
@@ -368,12 +370,13 @@ async function onClassicApplied(x) {
   if (hit) pickProc(hit.key)
   editNote.value = { text: `Classic 정의 ${x?.ids?.length || 0}개를 지도로 옮겼어요 — 「관찰」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.`, proc: hit?.key || '' }
 }
-async function askPlan(body) {
+// path: 말로 고치기(POST /ontology/edit/plan) · 재료로 새 프로세스(POST /ontology/edit/material) — 같은 미리 보기
+async function askPlan(body, path = '/ontology/edit/plan') {
   editBusy.value = 'plan'; editErr.value = ''
   try {
-    const r = await call('/ontology/edit/plan', { method: 'POST', body })
-    closeSide(); sel.value = null
-    plan.value = r; planAsk.value = body; pside.value = 'after'
+    const r = await call(path, { method: 'POST', body })
+    closeSide(); sel.value = null; classicPv.value = null
+    plan.value = r; planAsk.value = { path, body }; pside.value = 'after'
     return true
   } catch (e) { editErr.value = e.message; return false } finally { editBusy.value = '' }
 }
@@ -385,7 +388,10 @@ async function submitEdit() {
   if (editScope.value === 'range') body.scope = { tasks: [...chosen.value.tasks], ways: toWays(chosen.value.ways) }
   if (await askPlan(body)) editWords.value = ''
 }
-const answerPlan = (a) => planAsk.value && askPlan({ ...planAsk.value, answer: a })
+// (재료 경로는 answer 를 받지 않는다: 답을 말에 붙여 다시)
+const answerPlan = (a) => planAsk.value && (planAsk.value.path === '/ontology/edit/plan'
+  ? askPlan({ ...planAsk.value.body, answer: a })
+  : askPlan({ ...planAsk.value.body, words: [planAsk.value.body.words, a].filter(Boolean).join('\n') }, planAsk.value.path))
 async function applyPlan() {
   const p = plan.value
   if (!p || editBusy.value) return
@@ -419,12 +425,13 @@ async function voicePlan() {
   } catch (e) { editErr.value = e.message } finally { editBusy.value = '' }
 }
 // 고쳐 말하기: the words back in the box (the range and a 말로 정리하기 stay)
-function rephrase() { editWords.value = plan.value?.words || editWords.value; plan.value = null; planAsk.value = null; boxEl.value?.focus() }
+function rephrase() { editWords.value = plan.value?.words || editWords.value; plan.value = null; planAsk.value = null; (newMode.value ? createEl : boxEl).value?.focus() }
 function stopPlan() { plan.value = null; planAsk.value = null; resolveCtx.value = null; editErr.value = '' }
 // 고친 뒤(또는 고치기 전) 그림: 계획 · 고른 의견을 미리 볼 때 지도는 그 Flow 를 그린다(더함 · 뺌 · 바뀜)
 const opPreview = ref(null) // {id, before, after} of the opinion the 의견 패널 shows
 const preview = computed(() => (plan.value?.after ? { kind: 'plan', before: plan.value.before || null, after: plan.value.after, proc: plan.value.proc?.key || '' }
-  : opPreview.value?.after ? { kind: 'opinion', before: opPreview.value.before || null, after: opPreview.value.after, proc: procKey.value } : null))
+  : opPreview.value?.after ? { kind: 'opinion', before: opPreview.value.before || null, after: opPreview.value.after, proc: procKey.value }
+    : newMode.value && classicPv.value?.after ? { kind: 'classic', before: null, after: classicPv.value.after, proc: '' } : null))
 watch(preview, () => { pside.value = 'after' })
 const previewGraph = computed(() => {
   const p = preview.value
@@ -901,7 +908,7 @@ onBeforeUnmount(() => {
         <div class="card glass" :class="{ creating: createOn && !narrow, bp: bpmnOn }" @pointerdown="full && (menuOpen = false)">
           <!-- 새 프로세스: 왼쪽의 넓은 패널(휴대폰은 화면 전체 시트), 지도는 오른쪽으로 -->
           <OntoCreatePanel v-if="createOn" ref="createEl" v-model="editWords" :pending="editBusy === 'plan'" :error="plan ? '' : editErr" :admin="!!status?.admin" :call="childCall"
-            @submit="submitCreate" @close="closeCreate" @classic="onClassicApplied" />
+            @submit="submitCreate" @close="closeCreate" @classic="onClassicApplied" @preview="(x) => (classicPv = x)" />
           <div v-if="!bpmnOn" class="ctl">
             <ThetaControl v-if="!isRoutine" v-model:mode="mode" :proc="proc" />
             <p v-else class="rnote">「{{ proc.role }}」 역할에서 결과물이 나오면 혼자 이어서 하는 일이에요. 같은 역할 여러 사람의 습관을 셈했어요.</p>
@@ -981,7 +988,7 @@ onBeforeUnmount(() => {
               @saved="onLaneSaved" @pick="(r) => (laneRole = r)" />
           </SidePanel>
           <SidePanel v-else-if="simOpen && proc" :kicker="simMode === 'adopt' ? '채택 전 점검' : '시뮬레이션'" :title="proc.name" @close="simOpen = false">
-            <OntoSimPanel :proc="proc" :mode="simMode" :admin="!!status?.admin" :call="childCall" :tasks="bpmnInfo.tasks" :busy="busy"
+            <OntoSimPanel :proc="proc" :mode="simMode" :admin="!!status?.admin" :call="childCall" :tasks="bpmnInfo.tasks" :lanes="bpmnInfo.lanes" :busy="busy"
               @paint="(m) => (simPaint = m)" @adopt="adoptFromSim" @mode="simTo" @task="(k) => { simOpen = false; sel = { kind: 'task', id: k } }" />
           </SidePanel>
           <SidePanel v-else-if="selEdge" kicker="관계" :title="`${taskName(selEdge.from)} → ${taskName(selEdge.to)}`" @close="sel = null">

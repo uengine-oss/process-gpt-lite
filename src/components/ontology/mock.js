@@ -58,6 +58,8 @@ export function mockApi(kind) {
     if (p === '/ontology/status') { tickMail(); tickBuild(); return { enabled: true, admin, mail, build, meta: built ? data.now.meta : null } }
     const f = formal(p, method, body)
     if (f !== undefined) return f
+    // 재료로 새 프로세스(POST /ontology/edit/material): 말로 고치기와 같은 미리 보기
+    if (p === '/ontology/edit/material' && method === 'POST') return edit('/ontology/edit/plan', 'POST', { words: body?.words || `재료 「${body?.id}」에서 만듦` })
     if (p.startsWith('/ontology/jobs/')) { const id = p.split('/').pop(); return id === mail?.id ? tickMail() : tickBuild() }
     if (p === '/ontology/mail-history' && method === 'POST') {
       mail = { id: 'mock-mail', kind: 'mail_history', status: 'running', total: 412, done: 0, kept: 0, found: 0, t0: Date.now(), rate: 70, from: 0 }

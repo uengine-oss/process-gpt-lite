@@ -3747,7 +3747,203 @@
   "메일 권한을 빼면 메일 읽기가 멈춰요. 「시트 쓰기 허용」을 다시 누르고 Gmail 도 허용해 주세요. 연결은 그대로 두었어요.": "Without the mail permission, reading your mail would stop. Press \"Allow sheet writing\" again and allow Gmail too. The connection was left as it was.",
   "Google 연결을 마치지 못했어요. 다시 시도해 주세요.": "Google couldn't be connected. Please try again.",
   "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and allow writing to sheets? You will come back to this screen.",
-  "Google 동의 화면으로 가서 Google 을 연결할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and connect Google? You will come back to this screen."
+  "Google 동의 화면으로 가서 Google 을 연결할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and connect Google? You will come back to this screen.",
+  "지도": "Map",
+  "BPMN": "BPMN",
+  "채택": "Adopt",
+  "점검": "Check",
+  "채택 전 점검": "Check before adopting",
+  "같은 프로세스를 BPMN 으로": "The same process as BPMN",
+  "가장 흔한 흐름을 BPMN 으로": "The most common flow as BPMN",
+  "＋ 새 프로세스": "＋ New process",
+  "새 프로세스": "New process",
+  "레인": "Lane",
+  "그리는 중": "Drawing",
+  "그리는 중…": "Drawing…",
+  "시작 일": "Start step",
+  "BPMN 보기를 아직 그릴 수 없어요 — 서버가 이 기능을 아직 몰라요.": "Can't draw the BPMN view yet — the server doesn't know this feature yet.",
+  "레인을 누르면 에이전트 · 템플릿 폴더, 단계를 누르면 그 단계의 설정": "Press a lane for its agents · template folders, a step for its settings",
+  "이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요.": "This process has no steps to draw as BPMN yet.",
+  "맡을 사람 없음": "Nobody assigned",
+  "AI 초안 먼저": "AI drafts first",
+  "AI 끝까지": "AI end to end",
+  "일 정의대로": "As each step defines",
+  "이 레인의 일은 사람이 해요. 에이전트는 부르지 않아요.": "People do this lane's work. No agent is called.",
+  "에이전트가 초안을 먼저 만들고, 사람이 확인하고 내요.": "An agent drafts first; a person checks and submits.",
+  "에이전트가 끝까지 하고 결과로 단계를 끝내요. 완료 기준을 못 채우면 사람에게 넘겨요.": "An agent does it end to end and its result ends the step. If it misses the definition of done, it goes to a person.",
+  "레인에 정하지 않았어요 — 단계마다 일 정의대로 해요(정의가 없으면 사람).": "Not set for the lane — each step follows its own definition (a person when there is none).",
+  "이 일에 직접 정함": "Set on this step",
+  "이 프로세스에서 정함": "Set in this process",
+  "회사 기본을 따름": "Follows the company default",
+  "아직 정하지 않았어요 — 사람이 해요": "Not set yet — a person does it",
+  "AI 가 맡는 레인이에요 — 에이전트를 하나 이상 넣어 주세요.": "AI takes this lane — add at least one agent.",
+  "서버": "Server",
+  "지금 켜진 컴퓨터 없음": "No computer on now",
+  "담당자 컴퓨터 ·": "Assignee's computer ·",
+  "이 역할이 나오는 모든 프로세스의 기본이에요 —": "It's the default in every process with this role —",
+  "설정을 지웠어요. 회사 기본이 있으면 그것을, 없으면 사람이 해요.": "Setting cleared. The company default applies if there is one, otherwise a person does it.",
+  "프로세스 전체 템플릿 폴더를 저장했어요. 새 건의 작업 폴더 곁에 읽기 전용으로 붙어요.": "Saved the process-wide template folders. They're attached read-only next to each new case's work folder.",
+  "역할마다 누가 하는지 정해요.": "Choose who does the work of each role.",
+  "지도에 없는 역할": "Role not on the map",
+  "이 프로세스에는 아직 역할이 없어요.": "This process has no roles yet.",
+  "이 프로세스의 지도에는 이제 이 역할이 없어요 — 설정만 남아 있어요": "This process's map no longer has this role — only its setting remains",
+  "새로 시작하는 건부터 걸려요": "Applies to new cases from now",
+  "누가 해요": "Who does it",
+  "에이전트 우선순위": "Agent priority",
+  "위에서부터 — 담당자 컴퓨터에서 못 돌리면 다음 순위로": "Top first — if the assignee's computer can't run it, the next one",
+  "아직 고른 에이전트가 없어요.": "No agents chosen yet.",
+  "＋ 에이전트 더하기": "＋ Add agent",
+  "deepagents · Claude Code (서버)는 2순위부터 둘 수 있어요.": "deepagents · Claude Code (server) can be second or later only.",
+  "앞 순위를 못 쓸 때": "When an earlier one can't be used",
+  "다음 순위로 바로 넘겨요": "Go to the next one right away",
+  "담당자 컴퓨터가 켜지길 기다렸다가 넘겨요": "Wait for the assignee's computer, then go on",
+  "기다리는 시간(분)": "Wait (minutes)",
+  "최대": "Up to",
+  "이 레인의 템플릿 폴더": "This lane's template folders",
+  "에이전트가 일할 때 읽기 전용으로 곁에 둬요": "Kept read-only beside the agent while it works",
+  "＋ 템플릿 폴더": "＋ Template folder",
+  "템플릿으로 표시한 폴더가 없어요. 폴더 화면에서 「템플릿으로 쓰기」를 켜면 여기 나와요.": "No folders are marked as templates. Turn on \"Use as template\" on the Folders screen and they show here.",
+  "이 설정을 쓰는 곳": "Where this setting applies",
+  "이 프로세스": "This process",
+  "이 프로세스의 이 레인에만 써요.": "Only this lane of this process.",
+  "이 설정 지우기": "Clear this setting",
+  "지우는 중…": "Clearing…",
+  "레인 설정은 관리자가 바꿔요.": "An admin changes lane settings.",
+  "모든 레인": "all lanes",
+  "프로세스 전체 템플릿 폴더": "Process-wide template folders",
+  "프로세스 폴더 저장": "Save process folders",
+  "레인 설정": "Lane settings",
+  "회사 기본 —": "Company default —",
+  "일하는 방법": "How the work is done",
+  "누가": "Who",
+  "이 일만": "This step only",
+  "레인에서": "From the lane",
+  "이 레인은 아직 정하지 않았어요 — 사람이 해요": "This lane isn't set yet — a person does it",
+  "프로세스를 고르면 그 레인 설정이 보여요": "Pick a process to see its lane settings",
+  "이 일만 따로 정하기": "Set for this step only",
+  "레인 설정 따르기": "Follow the lane setting",
+  "템플릿 폴더": "Template folders",
+  "없음 — 레인 설정에서 더해요": "None — add them in the lane settings",
+  "무조건 하는 일(고정)": "Always done (pinned)",
+  "켜면 확률이 낮아도 이 프로세스의 건은 늘 이 단계를 거쳐요(꼭 하는 단계).": "When on, every case of this process goes through this step even if it's rare (a must-do step).",
+  "켜져 있어요 — 이 프로세스의 건은 늘 이 단계를 거쳐요. 지도가 돌아가는 길을 찾아도 건너뛰지 않아요.": "On — every case of this process goes through this step. It isn't skipped even when the map finds a way around.",
+  "고정 아님": "Not pinned",
+  "일 정의 원문": "Step definition (source)",
+  "흐름 정보": "Flow info",
+  "근거 보기": "See evidence",
+  "· 루틴": "· routine",
+  "완료 기준": "Definition of done",
+  "하는 동안 지킬 것 — 에이전트도 단계마다 확인해요": "What to keep to while working — agents check it at every step too",
+  "이것이 다 되면 끝 — 못 채우면 에이전트는 초안으로 사람에게 넘기고, 사람은 제출 전에 한 번 확인해요": "When all of this is met, it's done — an agent that misses it hands a draft to a person, and a person confirms once before submitting",
+  "아직 체크리스트가 없어요.": "No checklist yet.",
+  "완료 기준이 없어요 — 채택 전 점검에서 알려 드려요.": "No definition of done — the check before adopting will flag it.",
+  "예: 단가표의 최신 단가로 계산": "e.g. Priced with the latest price list",
+  "예: 견적서의 모든 칸이 채워짐": "e.g. Every field of the quote is filled",
+  "체크리스트 · 완료 기준 저장": "Save checklist · definition of done",
+  "저장했어요. 다음에 열리는 단계부터 이 체크리스트와 완료 기준으로 확인해요.": "Saved. Steps opened from now are checked against this checklist and definition of done.",
+  "시뮬레이션을 아직 돌릴 수 없어요 — 서버가 이 기능을 아직 몰라요.": "Can't run the simulation yet — the server doesn't know this feature yet.",
+  "제안으로": "As suggested",
+  "자동으로": "As automatic",
+  "이 일로 보이는 요청이 오면 진행할지 묻고, 단계마다 사람이 정해요.": "When a request that looks like this comes in, it asks whether to proceed, and a person decides at each step.",
+  "요청이 오면 저절로 시작하고 사람은 지켜봐요. 사람 단계는 에이전트가 초안을 먼저 만들어 둬요.": "When a request comes in it starts by itself and people watch. For people's steps an agent drafts first.",
+  "만 원": "× ₩10,000",
+  "예: 1200": "e.g. 1200",
+  "꺼 둘 컴퓨터": "Computers to turn off",
+  "걸어 보는 중…": "Walking through…",
+  "다시 돌려 보기": "Run again",
+  "돌려 보기": "Run",
+  "모델을 부르지 않고, 아무것도 저장하지 않아요. 지금 지도 · 레인 · 단계 설정으로 걸어 봐요.": "No model is called and nothing is saved. It walks through with the current map · lanes · step settings.",
+  "채택하기 전에 지금 설정으로 한 건을 걸어 봤어요. 경고가 있으면 까닭을 보고 정하세요.": "Before adopting, one case was walked through with the current settings. If there are warnings, read why and decide.",
+  "경고 없이 끝까지 갔어요.": "Went to the end without warnings.",
+  "· 지금": "· now",
+  "새로 들어오는 건부터 적용돼요. 진행 중인 건은 시작할 때 방식 그대로 가요.": "Applies to new cases. Cases in progress keep the way they started.",
+  "채택은 관리자가 해요. 점검 결과는 누구나 볼 수 있어요.": "An admin adopts. Anyone can see the check.",
+  "한 걸음씩 보기 ›": "Step by step ›",
+  "앞 단계": "Previous step",
+  "다음 단계": "Next step",
+  "차례로": "Play",
+  "처음부터 차례로": "Play from the start",
+  "단계 설정 ›": "Step settings ›",
+  "맡을 사람": "Assignee",
+  "부르지 않음": "Not called",
+  "양식": "Form",
+  "멈추는 곳": "Where it stops",
+  "여기서 멈춰요": "It stops here",
+  "무조건 하는 일": "Always done",
+  "보통 시간": "Usual time",
+  "걸어 볼 단계가 없어요.": "No steps to walk through.",
+  "담당자 컴퓨터가 없거나 꺼져 있어요": "The assignee's computer is missing or off",
+  "그 컴퓨터가 일 받기를 꺼 뒀어요": "That computer has taking work turned off",
+  "그 컴퓨터에 설치돼 있지 않아요": "It isn't installed on that computer",
+  "설치됐지만 돌릴 수 없어요(로그인 필요)": "Installed but can't run (sign-in needed)",
+  "1순위로는 못 둬요 — 2순위부터": "Can't be first — second or later",
+  "모르는 에이전트예요": "Unknown agent",
+  "시뮬레이션에서 꺼 둔 컴퓨터예요": "Turned off in the simulation",
+  "같은 에이전트가 두 번 들어 있어요.": "The same agent is listed twice.",
+  "맡을 사람 없는 레인": "Lane with nobody assigned",
+  "돌릴 에이전트 없는 레인": "Lane with no agent to run",
+  "완료 기준 없는 단계": "Step without a definition of done",
+  "읽을 수 없는 템플릿 폴더": "Template folder that can't be read",
+  "조건 없는 갈림": "Branch without a condition",
+  "되풀이 상한": "Repeat limit",
+  "말과 재료로 그려요": "Draw it from words and materials",
+  "재료": "Materials",
+  "참고할 것을 넣으면 그 순서 · 역할을 읽어 그려요": "Add something to refer to and its order · roles are read into the drawing",
+  "문서를 여기로 끌어다 놓거나 눌러서 고르세요": "Drop documents here or press to choose",
+  "규정 · 업무 정의서 · 매뉴얼 — PDF · 한글 · 워드 · 파워포인트 · 엑셀 · 텍스트": "Rules · work definitions · manuals — PDF · Hangul · Word · PowerPoint · Excel · text",
+  "읽는 중…": "Reading…",
+  "절차를 재료로 넣었어요": "Added its procedure as material",
+  "문서 절차": "Document procedures",
+  "마이닝 추천": "Mining suggestions",
+  "메일 스레드": "Mail threads",
+  "Classic 정의": "Classic definitions",
+  "올린 문서": "Uploaded document",
+  "문서를 읽지 못했어요.": "Couldn't read the document.",
+  "올려 둔 문서 절차가 없어요 — 위에 문서를 끌어다 놓으세요.": "No uploaded document procedures — drop a document above.",
+  "마이닝 추천이 아직 없어요.": "No mining suggestions yet.",
+  "재료 없이 말만으로도 돼요": "Words alone are fine too",
+  "지도에 그려 보기": "Draw on the map",
+  "지도에 그려 보기 (⌘ Enter)": "Draw on the map (⌘ Enter)",
+  "말과 재료를 지도로 옮기는 중…": "Putting the words and materials on the map…",
+  "어떤 일인지 말로 써 주세요.\n예: 견적 요청 메일이 오면 영업이 견적서를 만들고, 1천만 원 이상이면 재무가 검토한 뒤 대표가 승인해요. 승인되면 영업이 고객에게 회신해요.": "Describe the work in words.\ne.g. When a quote request mail comes in, Sales makes the quote; if it is ₩10,000,000 or more, Finance reviews it and the CEO approves. Once approved, Sales replies to the customer.",
+  "Classic 정의에서 가져오기": "Import Classic definitions",
+  "Classic 에서 쓰던 프로세스 정의를 지도로 옮겨요. 원래 정의는 그대로 두고, 옮긴 뒤에는 지도가 기준이 돼요.": "Moves process definitions used in Classic onto the map. The original definitions stay as they are; once moved, the map is the reference.",
+  "정의를 불러오는 중…": "Loading definitions…",
+  "정의 이름으로 찾기": "Find by definition name",
+  "정의 찾기": "Find definitions",
+  "이 회사에는 옮길 Classic 정의가 없어요.": "This company has no Classic definitions to move.",
+  "정의가 바뀜": "Definition changed",
+  "옮김": "Moved",
+  "옮길 정의를 고르세요": "Choose definitions to move",
+  "미리 보기": "Preview",
+  "미리 보는 중…": "Previewing…",
+  "같은 일로 봄": "Treated as the same step",
+  "이름이 같거나 거의 같은 일은 지도에서 하나로 합쳐요": "Steps with the same or nearly the same name become one on the map",
+  "옮기며 잃는 것": "What is lost in the move",
+  "지도에는 이런 것이 없어요 — 원래 정의에는 남아요": "The map has none of these — they stay in the original definition",
+  "잃는 것 없이 옮겨져요.": "Moves without losing anything.",
+  "지도로 옮기는 중…": "Moving onto the map…",
+  "옮겼어요. 새 프로세스는 「관찰」 단계로 지도에 있어요.": "Moved. The new process is on the map at the \"Watch\" stage.",
+  "다시 고르기": "Choose again",
+  "지도로 옮기기": "Move onto the map",
+  "옮기기는 관리자가 해요.": "An admin does the move.",
+  "옮기지 못했어요.": "Couldn't move it.",
+  "Classic 옮기기를 아직 쓸 수 없어요 — 서버가 이 기능을 아직 몰라요.": "Classic import isn't available yet — the server doesn't know this feature yet.",
+  "양식 칸 배치": "Form field layout",
+  "글로 쓴 조건": "Conditions written as text",
+  "서브프로세스": "Subprocesses",
+  "스크립트": "Scripts",
+  "반복": "Loops",
+  "다중 인스턴스": "Multi-instance",
+  "데이터 매핑": "Data mapping",
+  "기한": "Due dates",
+  "역할 규칙": "Role rules",
+  "좌표": "Coordinates",
+  "깊은 게이트웨이": "Deep gateways",
+  "하는 동안 지킬 것": "What to keep to while working",
+  "다 됐는지 체크하고 내요": "Check that it is all done, then submit",
+  "돌아가서 확인": "Go back and check",
+  "그래도 내기": "Submit anyway"
  },
  "patterns": [
   [
@@ -8453,6 +8649,214 @@
   [
    "{0} 메뉴 열기",
    "Open the menu of {0}"
+  ],
+  [
+   "{0} — 눌러서 레인 설정",
+   "{0} — press for lane settings"
+  ],
+  [
+   "폴더 {0}",
+   "Folders {0}"
+  ],
+  [
+   "레인 {0} · 단계 {1}",
+   "Lanes {0} · steps {1}"
+  ],
+  [
+   "맡을 사람 없는 레인 {0}",
+   "Lanes with nobody assigned: {0}"
+  ],
+  [
+   "{0} 외 {1}명",
+   "{0} and {1} more"
+  ],
+  [
+   "{0} +{1}",
+   "{0} +{1}"
+  ],
+  [
+   "지금 돌릴 수 있는 컴퓨터 {0}대",
+   "Computers that can run it now: {0}"
+  ],
+  [
+   "저장했어요. {0}새로 시작하는 건부터 이 설정으로 가요. 진행 중인 건은 시작할 때의 레인 그대로예요.",
+   "Saved. {0}New cases use this setting from now. Cases in progress keep the lanes they started with."
+  ],
+  [
+   "「{0}」의 레인(역할)마다 누가 하는지, 어떤 에이전트를 어떤 순서로 쓰는지, 어떤 템플릿 폴더를 보는지 정해요.",
+   "For each lane (role) of \"{0}\", choose who does the work, which agents in what order, and which template folders to refer to."
+  ],
+  [
+   "· 폴더 {0}",
+   "· folders {0}"
+  ],
+  [
+   "「{0}」 역할이 나오는 모든 프로세스의 기본이 돼요. 프로세스에서 따로 정한 것이 먼저예요.",
+   "Becomes the default in every process with the \"{0}\" role. A process's own setting comes first."
+  ],
+  [
+   "「{0}」의 모든 레인이 함께 봐요",
+   "All lanes of \"{0}\" refer to them"
+  ],
+  [
+   "{0}이 함께 봐요",
+   "{0} refer to them"
+  ],
+  [
+   "「{0}」의 모든 레인",
+   "all lanes of \"{0}\""
+  ],
+  [
+   "{0} 빼기",
+   "Remove {0}"
+  ],
+  [
+   "「{0}」는 1순위로 못 둬요 — 2순위부터 둘 수 있어요.",
+   "\"{0}\" can't be first — it can be second or later."
+  ],
+  [
+   "「{0}」에서 누가 하는지 · 에이전트 우선순위 · 템플릿 폴더",
+   "In \"{0}\": who does it · agent priority · template folders"
+  ],
+  [
+   "회사 기본 — 누가 하는지 · 에이전트 우선순위 · 템플릿 폴더",
+   "Company default — who does it · agent priority · template folders"
+  ],
+  [
+   "{0}의 레인",
+   "Lanes of {0}"
+  ],
+  [
+   "레인 「{0}」 설정을 따라요 — 이 일만 다르게 하려면 고르세요.",
+   "Follows the \"{0}\" lane setting — choose to make this step differ."
+  ],
+  [
+   "레인 「{0}」 설정보다 이것이 먼저예요.",
+   "This comes before the \"{0}\" lane setting."
+  ],
+  [
+   "레인 「{0}」 설정",
+   "\"{0}\" lane settings"
+  ],
+  [
+   "{0} 항목 빼기",
+   "Remove {0} item"
+  ],
+  [
+   "{0} 더하기",
+   "Add {0}"
+  ],
+  [
+   "{0} {1}",
+   "{0} {1}"
+  ],
+  [
+   "· 다음 일 {0}",
+   "· next {0}"
+  ],
+  [
+   "· 앞 일 {0}",
+   "· before {0}"
+  ],
+  [
+   "사람 {0}명",
+   "{0} people"
+  ],
+  [
+   "에이전트 {0}번",
+   "agent {0}×"
+  ],
+  [
+   "멈춤 {0}곳",
+   "{0} stops"
+  ],
+  [
+   "예상 {0}",
+   "about {0}"
+  ],
+  [
+   "약 {0}시간 {1}분",
+   "~{0}h {1}m"
+  ],
+  [
+   "약 {0}시간",
+   "~{0} hrs"
+  ],
+  [
+   "약 {0}일",
+   "~{0} days"
+  ],
+  [
+   "{0} / {1} 단계",
+   "Step {0} / {1}"
+  ],
+  [
+   "{0} 건너뜀 — {1}",
+   "{0} skipped — {1}"
+  ],
+  [
+   "경고 {0}개를 봤고, 그래도 채택해요 — 까닭이 결정 기록에 남아요",
+   "I saw the {0} warnings and adopt anyway — the reason goes into the decision log"
+  ],
+  [
+   "경고 {0}개를 보고 채택: {1}",
+   "Adopted after seeing {0} warnings: {1}"
+  ],
+  [
+   "{0} · 단계 {1}개",
+   "{0} · {1} steps"
+  ],
+  [
+   "단계 {0}개",
+   "{0} steps"
+  ],
+  [
+   "{0}대로 새 프로세스를 그려 줘",
+   "Draw a new process following {0}"
+  ],
+  [
+   "재료 {0}개와 함께",
+   "With {0} materials"
+  ],
+  [
+   "{0} · 그리기 전에 미리 보여 줘요",
+   "{0} · previewed before it is drawn"
+  ],
+  [
+   "— 한 번에 {0}개까지",
+   "— up to {0} at a time"
+  ],
+  [
+   "{0}개 골랐어요 — 한 번에 {1}개까지",
+   "{0} chosen — up to {1} at a time"
+  ],
+  [
+   "단계 {0} · 길 {1}",
+   "{0} steps · {1} ways"
+  ],
+  [
+   "· 역할 {0}",
+   "· roles {0}"
+  ],
+  [
+   "· 에이전트 단계 {0}",
+   "· agent steps {0}"
+  ],
+  [
+   "에이전트가 채우지 못한 완료 기준 {0}개",
+   "Definition-of-done items the agent did not meet: {0}"
+  ],
+  [
+   "완료 기준 {0}개를 아직 체크하지 않았어요. 그래도 낼까요?",
+   "{0} definition-of-done items aren't checked yet. Submit anyway?"
+  ],
+  [
+   "Classic 정의 {0}개를 지도로 옮겼어요 — 「관찰」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.",
+   "Moved {0} Classic definitions onto the map — at the \"Watch\" stage. Look at them as BPMN, set the lanes, then adopt."
+  ],
+  [
+   "{0} · 담당자의 컴퓨터",
+   "{0} · the assignee's computer"
   ]
  ],
  "context": [
