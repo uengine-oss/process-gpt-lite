@@ -7,7 +7,7 @@
 //        레인마다 머리 배지: 맡을 사람(bindings.js — 설정의 담당자 → 프로세스의 담당자, 시작 전이라 시작한 사람은 모름), 에이전트 순서 · 템플릿
 //        폴더 수(트랙 A laneFor), 경고(맡을 사람 없음 · 여러 명 — 서버 에이전트가 끝까지 하는 레인은 빼고 · 돌릴 에이전트 없음). 일 ↔ 요소
 //        id(run.js actId) — 화면이 누른 요소를 단계 패널로 잇는다.
-//   POST /ontology/processes/:proc/simulate — simulate.js(순수)에 넘길 것을 모두 읽기만 해서 모은다: 일 정의 · 완료 기준 · 단계의 관문 사실
+//   POST /ontology/processes/:proc/simulate — simulate.js(순수)에 넘길 것을 모두 읽기만 해서 모은다: 일 정의(체크포인트 — 목록 하나) · 단계의 관문 사실
 //        (runmode.js stepFacts) · 레인 · 맡을 사람 · 담당자 컴퓨터(pro_local_devices) · 템플릿 폴더를 읽을 수 있는지 · 보통 시간(flowload.js).
 // 둘 다 모델을 부르지 않고 쓰지 않는다. contractOf 가 부르는 업무 에이전트 사용자(run.js agentId)는 회사마다 한 번 만들어 두는 행이라
 // 이미 있으면 그대로다(on conflict do nothing).
@@ -18,7 +18,7 @@ import { END } from './stats.js'
 import { procGraph, contractOf, unfold, actId } from './run.js'
 import { createBpmnXml } from './casebpmn.js'
 import { resolveBindings, AGENT_ROLE } from './bindings.js'
-import { taskDefinition, parseDefinition } from './taskdef.js'
+import { taskDefinition } from './taskdef.js'
 import { simulate, pickFallback, planFallback, DEFAULT_LANE, STARTER } from './simulate.js'
 import { L } from '../lang.js'
 
@@ -162,9 +162,8 @@ export async function simulateProcess(me, procKey, body = {}, deps = {}) {
   const keys = nodes.filter((k) => k !== END)
   const defs = new Map()
   for (const k of keys) {
-    const t = view.tasks.get(k)
-    const d = await taskDefinition(k, t)
-    defs.set(k, { ...d, done: strList(parseDefinition(t?.definition_md || '').front.done) })
+    // (체크포인트 하나: the definition's checkpoints — an old done list folded in — are the step's one list)
+    defs.set(k, await taskDefinition(k, view.tasks.get(k)))
   }
   const R = await import('./runmode.js')
   const facts = await R.stepFacts(view.proc.key, { view }).catch(() => new Map())

@@ -143,7 +143,7 @@ ${flows.map((x) => { const a = mid(pos.get(x.from)), b = mid(pos.get(x.to)); ret
 // ---------- the mock ----------
 export function formalMock(m, { admin = true } = {}) {
   const lanes = new Map() // `${proc}\u0000${role}` → {mode, agents, waitMinutes, folders}; proc '*' = 회사 기본, role '*' = 프로세스 전체 폴더
-  const settings = new Map() // task → {done, checkpoints, runner}
+  const settings = new Map() // task → {checkpoints, runner} (체크포인트 하나 — 옛 done 은 checkpoints 에 합친다)
   const pins = new Set(['고객 회신'])
   const jobs = new Map()
   const docs = { documents: [{ key: 'doc:출장비', name: '출장비 정산 규정.pdf', at: '2026-11-20T02:00:00Z' }], procedures: [
@@ -159,7 +159,7 @@ export function formalMock(m, { admin = true } = {}) {
   lanes.set('*\u0000설계', { mode: 'draft', agents: ['local:codex', 'onto'], waitMinutes: null, folders: [{ folderId: 'f-design', label: '설계 표준 도면' }] })
   // a role this process no longer has on the map (GET lanes: extra)
   lanes.set(`${DESIGN}\u0000견적팀`, { mode: 'complete', agents: ['onto'], waitMinutes: null, folders: [] })
-  settings.set('견적서 작성', { checkpoints: ['단가표의 최신 단가로 계산', '할인율 10% 넘으면 재무에 알림'], done: ['견적서.xlsx 의 모든 칸이 채워짐', '합계 금액이 요청 범위와 맞음', '고객 이름 · 날짜가 바름'], runner: 'draft' })
+  settings.set('견적서 작성', { checkpoints: ['단가표의 최신 단가로 계산', '할인율 10% 넘으면 재무에 알림', '견적서.xlsx 의 모든 칸이 채워짐', '합계 금액이 요청 범위와 맞음', '고객 이름 · 날짜가 바름'], runner: 'draft' })
 
   const procOf = (key) => m.processes.find((p) => p.key === key) || fail('그런 프로세스가 없어요.', 404)
   const rolesOf = (key) => {
@@ -203,9 +203,9 @@ export function formalMock(m, { admin = true } = {}) {
     const form = FORMS[key]
     return {
       task: { key, name: t.name || key, role: t.role || '', pinned: pins.has(key), n: t.n || 0, status: t.status || 'active' },
-      definition: `---\nname: ${key}\nkind: task\nrunner: ${runner}\n${s.lane === 'own' ? 'lane: own\n' : ''}${(s.checkpoints || []).length ? `checkpoints:\n${s.checkpoints.map((c) => `  - ${c}`).join('\n')}\n` : ''}${(s.done || []).length ? `done:\n${s.done.map((c) => `  - ${c}`).join('\n')}\n` : ''}---\n\n## 하는 일\n1. 요청 메일과 첨부를 읽어요.\n2. ${form || '결과물'}을 만들어요.\n`,
+      definition: `---\nname: ${key}\nkind: task\nrunner: ${runner}\n${s.lane === 'own' ? 'lane: own\n' : ''}${(s.checkpoints || []).length ? `checkpoints:\n${s.checkpoints.map((c) => `  - ${c}`).join('\n')}\n` : ''}---\n\n## 하는 일\n1. 요청 메일과 첨부를 읽어요.\n2. ${form || '결과물'}을 만들어요.\n`,
       parsed: { runner, description: `「${key}」 — 메일 · 인계에서 찾은 일이에요.`, skills: key === '견적서 작성' ? ['quote-draft'] : [], outputs: form ? [{ name: form.replace(/\.[a-z]+$/, ''), format: form.split('.').pop(), template: form }] : [],
-        checkpoints: s.checkpoints || [], done: s.done || [], ...(s.lane === 'own' ? { lane: 'own' } : {}) },
+        checkpoints: s.checkpoints || [], ...(s.lane === 'own' ? { lane: 'own' } : {}) },
       labels: [], templates: form ? [{ name: form, file: `templates/${form}`, seen: 12 }] : [],
     }
   }
@@ -236,7 +236,7 @@ export function formalMock(m, { admin = true } = {}) {
       else if (L.mode === 'draft') { stop = true; why = chosen.agent ? `초안이 나오면 ${people[0] || '담당자'}님이 확인하고 내요` : '돌릴 에이전트가 없어 사람에게 넘겨요' }
       else if (!chosen.agent) { stop = true; why = '돌릴 에이전트가 없어 사람에게 넘겨요' }
       steps.push({ task: at, lane: t.role || '', kind, ...(people[0] ? { person: person(people[0]) } : {}), agent: chosen.agent, tried: chosen.tried, folders, form: FORMS[at] || null,
-        checklist: s.checkpoints || [], done: s.done || [], stop, why, pinned, typicalMin: TYPICAL[at] || 60 })
+        checkpoints: s.checkpoints || [], stop, why, pinned, typicalMin: TYPICAL[at] || 60 })
       // 다음: 갈림 선택 · 금액 규칙 · 가장 흔한 길
       const out = D.ways.filter((w) => w.from === at)
       let next = out[0]?.to
@@ -249,7 +249,7 @@ export function formalMock(m, { admin = true } = {}) {
     const lanesUsed = [...new Set(steps.map((s) => s.lane))]
     for (const r of lanesUsed) if (!(PEOPLE[r] || []).length && steps.some((s) => s.lane === r && s.kind !== 'agent')) warnings.push({ kind: 'no_person', at: r, text: `「${r}」${'을'} 맡을 사람이 없어요 — 설정의 팀 · 역할에서 정해 주세요.` })
     for (const s of steps) if (s.kind !== 'person' && !s.agent) warnings.push({ kind: 'no_agent', at: s.task, text: `「${s.task}」 돌릴 에이전트가 없어요 — 레인의 에이전트 순서를 정해 주세요.` })
-    for (const s of steps) if (!s.done.length && !warnings.some((w) => w.kind === 'no_done' && w.at === s.task)) warnings.push({ kind: 'no_done', at: s.task, text: `「${s.task}」에 완료 기준이 없어요` })
+    for (const s of steps) if (!s.checkpoints.length && !warnings.some((w) => w.kind === 'no_checkpoints' && w.at === s.task)) warnings.push({ kind: 'no_checkpoints', at: s.task, text: `「${s.task}」에 체크포인트(완료 기준)가 없어요.` })
     for (const w of D.ways) if (D.ways.filter((x) => x.from === w.from).length > 1 && !w.cond && !warnings.some((x) => x.kind === 'no_condition' && x.at === w.from)) warnings.push({ kind: 'no_condition', at: w.from, text: `「${w.from}」 뒤 갈림에 조건이 없어요 — 가장 흔한 길로 갔어요` })
     return {
       steps,
@@ -318,7 +318,9 @@ export function formalMock(m, { admin = true } = {}) {
       if (!admin) fail('단계 설정은 관리자만 바꿀 수 있어요.', 403)
       const key = decodeURIComponent(r[1])
       const cur = settings.get(key) || {}
-      settings.set(key, { ...cur, ...(body.done ? { done: body.done } : {}), ...(body.checkpoints ? { checkpoints: body.checkpoints } : {}), ...(body.runner ? { runner: body.runner } : {}),
+      // (an older screen's done is folded into checkpoints, as the server does)
+      const cps = body.checkpoints || body.done ? [...new Set([...(body.checkpoints || cur.checkpoints || []), ...(body.done || [])])] : null
+      settings.set(key, { ...cur, ...(cps ? { checkpoints: cps } : {}), ...(body.runner ? { runner: body.runner } : {}),
         ...(body.lane === 'own' ? { lane: 'own' } : body.lane === 'follow' ? { lane: undefined } : {}) })
       // the same shape as GET /ontology/tasks/:key
       return taskView(key)

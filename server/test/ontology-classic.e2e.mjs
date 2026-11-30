@@ -477,7 +477,7 @@ test('CI-13 자동으로 올릴 때 화면의 점검(ack)이 오면 서버도 �
   assert.equal(noAck.status, 409, JSON.stringify(noAck.body))
   assert.equal(noAck.body.check, 'ack')
   const seen = noAck.body.warnings
-  assert.ok(seen > 0, '완료 기준 없는 단계 같은 경고가 있다')
+  assert.ok(seen > 0, '체크포인트(완료 기준) 없는 단계 같은 경고가 있다')
   const fewer = await call(boss, 'POST', '/ontology/processes/status', { ...body, ack: true, warnings: seen - 1, reason: '경고를 보고 채택' })
   assert.deepEqual([fewer.status, fewer.body.check], [409, 'stale'], '본 것보다 경고가 많다(점검 뒤에 지도가 바뀜)')
   assert.equal(graphProc(TENANT, key).status, 'suggested', '거절되면 단계는 그대로')

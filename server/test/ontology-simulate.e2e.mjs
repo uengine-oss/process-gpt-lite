@@ -8,7 +8,9 @@
 //   SE-04 없는 프로세스 404 · 프로세스에 없는 시작 일 400 · 관리자가 아니어도 볼 수 있음
 //   SE-03 은 관리자(김도현)로 — 사람마다의 폴더 읽기 · 컴퓨터에서 건너뛴 까닭이 보이고, 관리자가 아닌 정하윤에게는 같은 걸음에 그것만 빠진다(검토 S3)
 //   SE-05 단계 설정(PUT /ontology/tasks/:key/settings?proc=)의 응답에 그 프로세스에서 실제로 도는 꼴(effective) · 레인 목록의 effectiveMode ·
-//         steps(검토 C1 — 화면이 레인의 mode 대신 읽는 것)
+//         steps(검토 C1 — 화면이 레인의 mode 대신 읽는 것) · 옛 화면이 보낸 done 은 checkpoints 에 합쳐 저장(체크포인트 하나)
+//   SE-06 옛 일 정의 합치기(R14 · design process-interop §4.1): 회사 그래프의 done 이 남은 정의를 checkpoints 하나로 — 작업 행 하나, 다시
+//         돌려도 같음, 그 사이 사람이 저장한 정의는 덮지 않음, 다른 회사는 그대로, 관리자만(POST /ontology/checkpoints/fold)
 // Run (shared lock — e2e/README): ~/.claude/tools/lite/reclock.sh run pf-b -- node --test --experimental-test-module-mocks --test-concurrency=1 --test-timeout=180000 test/ontology-simulate.e2e.mjs
 process.env.DOTENV_CONFIG_QUIET = 'true'
 import test, { after, mock } from 'node:test'
@@ -29,7 +31,7 @@ const { classicKey, moveOne } = await import('../lib/ontology/classic.js')
 const { simulateProcess } = await import('../lib/ontology/procbpmn.js')
 const { pickFallback, planFallback } = await import('../lib/ontology/simulate.js')
 const { actId } = await import('../lib/ontology/run.js')
-const { toDefinition, parseDefinition } = await import('../lib/ontology/taskdef.js')
+const { parseDefinition, foldJob, foldOne, getTask } = await import('../lib/ontology/taskdef.js')
 const { QUOTE_DEF } = await import('./fixtures/classicQuote.mjs')
 
 const DEF = 'hanbit_quote'
@@ -85,18 +87,21 @@ const path = (p) => `/ontology/processes/${encodeURIComponent(KEY)}/${p}`
 const at = (r, k) => r.steps.find((s) => s.task === k)
 
 let boss, ha, mun
-test('준비: Classic 정의를 지도로 옮기고 완료 기준 · 담당자 · 데스크톱을 둔다', async () => {
+// an old definition as an earlier Lite wrote it — a done list (완료 기준) beside its checkpoints, the text left as it was (no migration run)
+const OLD_DONE = (md, done) => String(md).replace(/\n---\n/, `\ndone:\n${done.map((d) => `  - ${d}`).join('\n')}\n---\n`)
+test('준비: Classic 정의를 지도로 옮기고 옛 완료 기준(done) · 담당자 · 데스크톱을 둔다', async () => {
   boss = await person('김도현', { admin: true })
   ha = await person('정하윤')
   mun = await person('문태경')
   await q(`insert into proc_def (id, name, definition, tenant_id, type, isdeleted, saved_at) values ($1,$2,$3,$4,'bpmn',false, now())`, [DEF, '견적 요청 처리', QUOTE_DEF(), TENANT])
   const r = await withTenant(TENANT, () => moveOne({ id: boss.id, email: boss.email }, DEF))
   assert.equal(r.state, 'made', JSON.stringify(r))
-  // 완료 기준(트랙 A 의 머리말 done:) — the test writes the graph as the settings screen would
+  // 옛 완료 기준(머리말 done:) — the test writes the graph as an earlier settings screen did: the old text stays until something folds it
   const t = G.graph(TENANT).nodes.Task
-  const withDone = (k, done) => { const { front, body } = parseDefinition(t.get(k).definition_md || `---\nname: ${k}\nkind: task\n---\n`); t.get(k).definition_md = toDefinition({ ...front, done }, body) }
+  const withDone = (k, done) => { t.get(k).definition_md = OLD_DONE(t.get(k).definition_md || `---\nname: ${k}\nkind: task\n---\n`, done) }
   withDone('견적서 작성', ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재'])
   withDone('재무 검토', ['마진 15% 이상'])
+  assert.deepEqual(parseDefinition(t.get('견적서 작성').definition_md, { fold: false }).front.done, ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재'])
   await q(`insert into pro_role_assignments (tenant_id, proc_def_id, role, user_id) values ($1,'*','영업',$2)`, [TENANT, ha.id])
   await q(`insert into pro_local_devices (tenant_id, user_id, name, token_hash, caps, prefs) values ($1,$2,'정하윤 맥북',$3,$4,$5)`,
     [TENANT, ha.id, `se-${crypto.randomUUID()}`, { clis: { 'claude-code': { installed: true, loggedIn: true }, codex: { installed: true, loggedIn: true } } }, { enabled: true }])
@@ -112,15 +117,18 @@ test('SE-01 시뮬레이션은 행을 늘리지 않고 그래프에도 쓰지 �
   assert.equal(small.body.amount, 5_000_000)
   const q1 = at(big.body, '견적서 작성')
   assert.deepEqual([q1.kind, q1.agent, q1.person?.name, q1.person?.from], ['draft', 'onto', '정하윤', 'settings'], 'Classic 의 초안 모드 · 설정의 영업 담당자')
-  assert.deepEqual(q1.done, ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재'])
-  assert.deepEqual(q1.checklist, ['단가는 지난 견적과 비교', '납기 기재'])
+  // (체크포인트 하나: Classic's checkpoints, then the old done — read folded, nothing migrated)
+  assert.deepEqual(q1.checkpoints, ['단가는 지난 견적과 비교', '납기 기재', '견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재'])
+  assert.deepEqual([q1.checklist, q1.done], [undefined, undefined])
+  assert.deepEqual(at(big.body, '재무 검토').checkpoints, ['마진 15% 이상'])
   assert.equal(at(big.body, '자료 조사').kind, 'agent')
   assert.equal(big.body.mode, 'hitl', '제안 단계의 프로세스')
   assert.equal(at(big.body, '대표 승인').stop, 'ask')
   const kinds = big.body.warnings.map((w) => `${w.kind}:${w.at}`)
   assert.ok(kinds.includes('no_person:대표'), kinds.join(' / '))
-  assert.ok(kinds.includes('no_done:고객 회신'))
-  assert.ok(!kinds.includes('no_done:견적서 작성'))
+  assert.ok(kinds.includes('no_checkpoints:고객 회신'))
+  assert.ok(!kinds.includes('no_checkpoints:견적서 작성'))
+  assert.ok(!kinds.includes('no_checkpoints:재무 검토'), 'done 만 있던 옛 정의도 체크포인트가 있다')
   assert.equal(big.body.summary.steps, 6)
   // who starts it: the role nobody holds goes to them, as when a case starts
   const started = await call(ha, 'POST', path('simulate'), { amount: 12_000_000, starter: mun.id, mode: 'adopted' })
@@ -201,6 +209,7 @@ test('SE-04 없는 프로세스 · 없는 시작 일 · 관리자가 아니어�
   assert.deepEqual(fromMid.body.steps.map((s) => s.task), ['대표 승인', '고객 회신'])
 })
 
+let goLanes = null
 test('SE-05 단계 설정의 응답 · 레인 목록: 실제로 도는 꼴(effectiveMode)', async () => {
   const express = (await import('express')).default
   const { ontologyLaneRoutes } = await import('../routes/ontologyLanes.js')
@@ -216,6 +225,7 @@ test('SE-05 단계 설정의 응답 · 레인 목록: 실제로 도는 꼴(effec
   closers.push(() => srv.close())
   const lb = `http://127.0.0.1:${srv.address().port}/api`
   const go = async (u, method, p, body) => { const r = await fetch(`${lb}${p}`, { method, headers: { 'x-test-user': u.id, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json().catch(() => null) } }
+  goLanes = go
   // a folders-only lane on 영업 (mode left empty): 견적서 작성 stays a draft (Classic's draft mode — the definition decides)
   // (a folder row only — no repository is made: the lane checks the row and that 김도현 may read it)
   const [F] = await q(`insert into pro_folders (tenant_id, slug, name, kind, repo_path) values ($1,$2,'견적 템플릿','managed','/nonexistent/se-05') returning id::text as id`, [TENANT, `se-${crypto.randomBytes(3).toString('hex')}`])
@@ -228,8 +238,15 @@ test('SE-05 단계 설정의 응답 · 레인 목록: 실제로 도는 꼴(effec
     assert.ok(['draft', 'mixed'].includes(sales.effectiveMode), sales.effectiveMode)
     assert.ok(sales.steps.some((x) => x.task === '견적서 작성' && x.effectiveMode === 'draft'), JSON.stringify(sales.steps))
   }
+  // (체크포인트 하나) an older screen still sends done beside checkpoints: folded into checkpoints, the definition keeps no done
+  const legacy = await go(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { checkpoints: ['단가는 지난 견적과 비교'], done: ['견적서.xlsx 첨부', '단가는 지난 견적과 비교'] })
+  assert.equal(legacy.status, 200, JSON.stringify(legacy.body))
+  assert.deepEqual(legacy.body.parsed.checkpoints, ['단가는 지난 견적과 비교', '견적서.xlsx 첨부'])
+  assert.doesNotMatch(legacy.body.definition, /^done:/m)
+  assert.match(legacy.body.definition, /지난 견적 단가를 먼저 확인한다/, '본문은 그대로')
   const r = await go(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings?proc=${encodeURIComponent(KEY)}`, { checkpoints: ['단가는 지난 견적과 비교', '납기 기재'] })
   assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.deepEqual(r.body.parsed.checkpoints, ['단가는 지난 견적과 비교', '납기 기재'])
   assert.equal(r.body.task.key, '견적서 작성')
   assert.deepEqual([r.body.effective.proc, r.body.effective.task, r.body.effective.role, r.body.effective.effectiveMode], [KEY, '견적서 작성', '영업', 'draft'])
   // 「이 일만」: the step's own say — effective follows at once (the moved Classic process keeps its own say on who does it, draft: refine.js
@@ -244,4 +261,61 @@ test('SE-05 단계 설정의 응답 · 레인 목록: 실제로 도는 꼴(effec
   const en = await fetch(`${lb}/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { method: 'PUT', headers: { 'x-test-user': ha.id, 'content-type': 'application/json' }, body: JSON.stringify({ done: ['x'] }) })
   assert.equal(en.status, 403)
   await q(`delete from pro_folder_members where folder_id=$1`, [F.id]).then(() => q(`delete from pro_folders where id=$1`, [F.id])).catch(() => {})
+})
+
+// R14(design §4.8): 옛 정의는 읽을 때 합친 목록이고, 합치는 작업(작업 행 하나)이 그래프의 정의를 checkpoints 하나로 다시 쓴다 — 두 번 돌려도
+// 같고, 그 사이 사람이 저장한 정의는 덮지 않으며, 다른 회사의 그래프는 건드리지 않는다. 그래프의 Task.done 속성은 지우지 않는다. SQL 없음.
+test('SE-06 옛 일 정의 합치기: done 이 남은 정의를 checkpoints 하나로 — 작업 행 하나, 다시 돌려도 같다', async () => {
+  const t = G.graph(TENANT).nodes.Task
+  const raw = (k) => t.get(k).definition_md
+  // 재무 검토 still has the old done (the 준비 step); 대표 승인 gets one now (done only, no checkpoints), 고객 회신 an old one with the same text twice
+  t.get('대표 승인').definition_md = OLD_DONE('---\nname: 대표 승인\nkind: task\nrole: 대표\n---\n\n## 하는 일\n1. 승인한다\n', ['승인 또는 반려'])
+  t.get('고객 회신').definition_md = OLD_DONE('---\nname: 고객 회신\nkind: task\ncheckpoints:\n  - 견적서 첨부\n---\n', ['견적서 첨부', '회신 메일 발송'])
+  t.get('재무 검토').done = '["마진 15% 이상"]' // (the graph property an earlier Lite also wrote — left as it is)
+  // another company's graph with an old definition: not this company's job
+  const OTHER = `${TENANT}-other`
+  G.seed(OTHER, { tasks: [{ key: '딴 회사 일', definition_md: OLD_DONE('---\nname: 딴 회사 일\nkind: task\n---\n', ['x']) }] })
+  const otherBefore = G.snapshot(OTHER)
+  // before the job: read folded already (GET /ontology/tasks/:key — getTask)
+  const before = await withTenant(TENANT, () => getTask('대표 승인'))
+  assert.deepEqual(before.parsed.checkpoints, ['승인 또는 반려'])
+  assert.match(before.definition, /^done:/m, '읽기만 해서는 그래프를 바꾸지 않는다')
+  const w0 = G.writes(TENANT)
+  const j0 = Number((await q(`select count(*) n from pro_onto_jobs where tenant_id=$1 and kind='fold_checkpoints'`, [TENANT]))[0].n)
+  const r = await withTenant(TENANT, () => foldJob())
+  assert.ok(r.job, JSON.stringify(r))
+  assert.deepEqual([r.folded, r.raced, r.over], [3, 0, []], JSON.stringify(r))
+  assert.equal(G.writes(TENANT) - w0, 3, '합칠 정의마다 한 번씩만 쓴다')
+  for (const [k, want] of [['재무 검토', ['마진 15% 이상']], ['대표 승인', ['승인 또는 반려']], ['고객 회신', ['견적서 첨부', '회신 메일 발송']]]) {
+    assert.doesNotMatch(raw(k), /^done:/m, k)
+    assert.deepEqual(parseDefinition(raw(k), { fold: false }).front.checkpoints, want, k)
+    assert.deepEqual(JSON.parse(t.get(k).checkpoints), want, `${k}: Task.checkpoints 도 같은 목록`)
+  }
+  assert.match(raw('대표 승인'), /## 하는 일\n1\. 승인한다/, '본문은 그대로')
+  assert.equal(t.get('재무 검토').done, '["마진 15% 이상"]', 'Task.done 속성은 지우지 않는다')
+  const [job] = await q(`select status, total, done, found, detail from pro_onto_jobs where id=$1`, [r.job])
+  assert.deepEqual([job.status, job.done, job.found], ['done', 3, 0])
+  assert.equal(Number((await q(`select count(*) n from pro_onto_jobs where tenant_id=$1 and kind='fold_checkpoints'`, [TENANT]))[0].n), j0 + 1, '작업 행 하나')
+  assert.equal(G.snapshot(OTHER), otherBefore, '다른 회사의 그래프는 그대로')
+  // the same again: the company's done row — not read again; forced: nothing left to fold, nothing written
+  assert.deepEqual(await withTenant(TENANT, () => foldJob()), { skipped: 'done' })
+  const snap = G.snapshot(TENANT), w1 = G.writes(TENANT)
+  const again = await withTenant(TENANT, () => foldJob({ force: true }))
+  assert.equal(again.folded, 0)
+  assert.equal(G.writes(TENANT), w1)
+  assert.equal(G.snapshot(TENANT), snap, '두 번 돌려도 같다')
+  // a person's save between the job's read and its write wins: the write is conditional on the text read (taskdef.js foldOne)
+  const read = OLD_DONE(raw('대표 승인'), ['승인 사유 기록'])
+  t.get('대표 승인').definition_md = read
+  t.get('대표 승인').definition_md = '---\nname: 대표 승인\nkind: task\ncheckpoints:\n  - 사람이 고친 것\n---\n' // (the person's save, after the read)
+  const w2 = G.writes(TENANT)
+  assert.deepEqual(await withTenant(TENANT, () => foldOne({ key: '대표 승인', md: read })), { state: 'raced', n: 2 })
+  assert.equal(G.writes(TENANT), w2, '덮지 않는다')
+  assert.deepEqual(parseDefinition(raw('대표 승인'), { fold: false }).front.checkpoints, ['사람이 고친 것'], '사람이 저장한 정의는 그대로')
+  // over HTTP: an administrator only
+  assert.equal((await goLanes(ha, 'POST', '/ontology/checkpoints/fold')).status, 403)
+  const http = await goLanes(boss, 'POST', '/ontology/checkpoints/fold')
+  assert.equal(http.status, 200, JSON.stringify(http.body))
+  assert.equal(http.body.folded, 0)
+  await (await import('../lib/ontology/store.js')).dropGraph(OTHER)
 })

@@ -3,7 +3,8 @@
 //   LA-L-01 레인 목록(Claude Code → Codex → 업무 에이전트)과 Codex 만 깔린 기기: 단계는 Codex 로 줄을 서고, 건너뛴 까닭이 할 일에 남는다
 //   LA-L-02 기기가 없으면 목록의 업무 에이전트가 바로 맡는다(로컬 일 없음) · 서버 쪽 다음 순위가 deepagents 면 그 작업자에게
 //   LA-L-03 prepare: templates[] 는 건에 고정한 레인(프로세스 전체 + 그 단계 레인) 가운데 담당자가 지금 읽을 수 있는 폴더만 — 읽기만 하는 토큰 ·
-//           프롬프트에 완료 기준 · 템플릿 자리(caps.templates 를 말하는 데스크톱에만) · 작업 폴더에는 읽기 전용 참조 자리
+//           프롬프트에 체크포인트(완료 기준 — 목록 하나; 목록 하나 전에 시작한 건의 단계는 checkpoints 와 done 을 합쳐) · 템플릿 자리
+//           (caps.templates 를 말하는 데스크톱에만) · 작업 폴더에는 읽기 전용 참조 자리
 //   LA-L-04 작업 토큰으로 템플릿 폴더 읽기(gitAccess): 받은 폴더만, 쓰기는 거절, 담당자가 그 폴더를 못 읽게 되면 거절, 실행이 끝나면(done ·
 //           failed · cancelled) 거절(검토 C6)
 //   LA-L-05 목록의 어느 것도 돌릴 수 없고 기다리지 않는 레인(검토 C4): 로컬 일 없이 그 레인의 담당자가 직접 — 업무 에이전트로 가지 않는다
@@ -136,8 +137,10 @@ test('LA-L-03 prepare: 읽을 수 있는 템플릿 폴더만 · 읽기만 하는
   assert.equal(claims.folder, F.quote.id)
   assert.equal(claims.push, '', '읽기만')
   assert.deepEqual([claims.scope, claims.device, claims.job], ['device', job.device_id, job.id])
-  // the prompt: the criteria, and where the templates are
-  assert.match(p.prompt, /\[완료 기준\][^\n]*\n- 고객사 이름과 담당자가 적혀 있다\n- 합계가 품목 금액의 합과 같다/)
+  // the prompt: the checkpoints — one block, the step's checkpoints then its old done (a case started before the one list) — and where the
+  // templates are
+  assert.match(p.prompt, /\[체크포인트\(완료 기준\)\][^\n]*\n- 품목마다 단가\n- 고객사 이름과 담당자가 적혀 있다\n- 합계가 품목 금액의 합과 같다/)
+  assert.doesNotMatch(p.prompt, /\[완료 기준\]|\[점검 항목\]/, '두 칸이 아니라 하나')
   assert.match(p.prompt, /\[템플릿 폴더\][^\n]*「견적 템플릿」\(\.pgl-templates\/견적 템플릿\/\)/)
   // an older desktop (no caps.templates): the folders go along, the prompt does not name a place it will not have
   const old = await ST.prepare(job, { id: job.device_id, caps: {} })

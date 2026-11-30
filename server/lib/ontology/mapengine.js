@@ -24,6 +24,7 @@ import { rules as skillRules } from './discovery.js'
 import { ledger } from './review.js'
 import { END } from './stats.js'
 import { taskDefinition } from './taskdef.js'
+import { checkpointsOf } from './checkpoints.js'
 import { procGraph, unfold, parallelPair, skippedOf, triggerOf, agentId, actId, getCase, ORCH } from './run.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
 import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
@@ -287,7 +288,8 @@ export async function createItem(c, task, { via = {}, par = null, mapAt = new Da
   if (local && runner && who.unbound) who = { ...who, userId: c.started_by ? String(c.started_by) : who.userId, unbound: false }
   const person = who.userId
   const aid = actId(t.key), formId = `${MAP_PREFIX.replace(/\.$/, '')}_${aid}_form`
-  const act = { id: aid, name: t.key, role, tool: `formHandler:${formId}`, skills: d.skills, checkpoints: d.checkpoints, done: d.done, outputs: d.outputs, description: d.description || '',
+  // (체크포인트 하나 — design process-interop §4.1: the step record carries checkpoints only; an older record's done is folded where it is read)
+  const act = { id: aid, name: t.key, role, tool: `formHandler:${formId}`, skills: d.skills, checkpoints: d.checkpoints, outputs: d.outputs, description: d.description || '',
     instruction: d.instruction || '', runner: d.runner, ...(agent ? { agent, agentMode: runner ? 'complete' : 'draft', orchestration: local ? LOCAL_ORCH : ORCH } : { agentMode: 'none' }),
     ...(local ? { localAgent: local } : {}), lane: { role: laneRoleOf(t), mode: lane.mode, effectiveMode: modeOfKind(kind), agents: lane.agents, from: lane.from } }
   const ids = (kind === 'agent' ? [agent, ...(local ? [person] : [])] : kind === 'draft' ? [agent, person] : [person]).filter(Boolean)
@@ -625,9 +627,9 @@ export async function todoView(t) {
   const form = { id: formId, fields: [{ key: 'result', text: `${t.activity_name} 결과`, type: 'textarea' }] }
   const step = { id: t.activity_id, name: t.activity_name, role: act.role || '', kind: act.agentMode === 'complete' ? 'agent' : 'human', description: act.description || '', formId,
     agentMode: act.agentMode || null, orchestration: act.orchestration || null, skills: act.skills || [],
-    // 체크리스트 · 완료 기준 · 레인(contracts.md): the hand-in screen shows the criteria to tick (todolist.agent_mode: an agent's step that fell
-    // short of them is a draft now — run.js finishStep)
-    checklist: act.checkpoints || [], done: act.done || [], lane: act.lane || null }
+    // 체크포인트(완료 기준) · 레인(contracts.md): the hand-in screen shows the checkpoints, every one to tick (todolist.agent_mode: an agent's
+    // step that fell short of them is a draft now — run.js finishStep). A step record made before the one list may carry done: folded in
+    checkpoints: checkpointsOf(act), lane: act.lane || null }
   const vals = t.draft || t.output || {}
   // the step's input screen, made for this case and step (lib/stepUi — A2UI v1.0): ui next to form
   const ui = await import('../stepUi/index.js').then((U) => U.viewFor(t, { formId })).catch((e) => { console.warn('[step-ui] view', e.message); return {} })
