@@ -91,15 +91,17 @@ test('표시가 있어도 세션 없이 여는 몇 곳만 닿는다 — 앱 설�
   } finally { s.close() }
 })
 
-test('index.js: Google 콜백은 표시가 있는 요청에 서버 브라우저의 연결(mode browser)만 받는다 — 로그인 · 휴대폰 연결은 거절', async () => {
+test('routes/googleConnect.js: Google 콜백은 표시가 있는 요청에 서버 브라우저의 연결(mode browser)만 받는다 — 로그인 · 휴대폰 연결은 거절', async () => {
   const fs = await import('node:fs/promises')
-  const src = await fs.readFile(new URL('../index.js', import.meta.url), 'utf8')
-  const route = src.indexOf("app.get('/api/auth/google/callback'")
+  // (the callback moved out of index.js into routes/googleConnect.js — r.get('/auth/google/callback'), mounted under /api)
+  const src = await fs.readFile(new URL('../routes/googleConnect.js', import.meta.url), 'utf8')
+  const route = src.indexOf("r.get('/auth/google/callback'")
   const take = src.indexOf('gconnect.takeState(', route)
   const check = src.indexOf("if (fromAgentBrowser(req) && st.mode !== 'browser')", route)
   const login = src.indexOf("if (st.mode === 'login')", route)
   assert.ok(route > 0 && take > route && check > take && login > check)
-  assert.ok(src.includes('appOrigins: ownOrigins()'), '/api/config 이 이 서버의 주소를 알린다')
+  const index = await fs.readFile(new URL('../index.js', import.meta.url), 'utf8')
+  assert.ok(index.includes('appOrigins: ownOrigins()'), '/api/config 이 이 서버의 주소를 알린다')
 })
 
 test('표시가 없는 요청은 그대로 지나간다', async () => {
