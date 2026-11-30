@@ -345,14 +345,15 @@ test('F-CA-13 프로젝트 방의 계획 · 규칙이 내 PC 의 Claude Code 에
   await phone.context().close()
   await S.api(TH.token, `/local-agents/jobs/${job.id}/finish`, { method: 'POST' })
   await waitFor(async () => (await S.q('select state from pro_local_jobs where id=$1', [job.id]))[0]?.state === 'done', 30000, 'the run ended')
-  // the next message resumes the same CLI session (the recording's case — 「같은 세션을 이어서」): the CLI gets his words, the room's part
-  // after them; the new card's 「대화」 shows his words, the room's part folded
+  // the plan changes between runs; the next message resumes the same CLI session (the recording's case — 「같은 세션을 이어서」): the CLI
+  // gets his words, what changed of the room after them; the new card's 「대화」 shows his words, the room's part folded
+  await plan('링크를 받아 슬라이드 · 팟캐스트 · 요약을 만든다')
   const end = cliLog().length
   await send(desk, 'https://blog.example.com/m/5000\nSAY :: 다음 링크도요')
   const again = await waitFor(async () => (await chatJobs()).filter((j) => String(j.thread_id) === room.id).find((j) => j.id !== job.id), 15000, 'the next run')
   expect(again.chat.resumeOf).toBeTruthy()
   const third = await waitFor(() => cliLog().slice(end).find((l) => l.received?.includes('다음 링크도요')), 30000, 'the resumed run\'s first words')
-  expect(third.received).toMatch(/^https:\/\/blog\.example\.com\/m\/5000\nSAY :: 다음 링크도요\n\n\[이 방에서 정해 둔 것\][\s\S]*\[이 방의 규칙\]/)
+  expect(third.received).toMatch(/^https:\/\/blog\.example\.com\/m\/5000\nSAY :: 다음 링크도요\n\n\[이 방에서 정해 둔 것\][\s\S]*슬라이드 · 팟캐스트 · 요약을 만든다/)
   const card2 = runCard(desk, again.id)
   await expect(card2).toBeVisible({ timeout: 15000 })
   await card2.locator('[data-test=local-run-view][data-view=chat]').click()
