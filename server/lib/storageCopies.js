@@ -77,20 +77,32 @@ async function namedElsewhere(cands) {
 }
 
 // the folder still holds this content in main, and the owner may open it → true
-async function folderHolds(filed, ownerId, deps) {
+// (trees: a run's cache of each folder's main — Map folderId → Set of blobs; none when checked again just before removing)
+async function folderHolds(filed, ownerId, deps, trees = null) {
   const S = deps.S || await import('./folders/service.js')
   const G = deps.G || await import('./folders/git.js')
   const [f] = await q('select * from pro_folders where id=$1', [filed.folderId])
   if (!f || f.kind !== 'managed') return false
   if (!(await S.roleOf(f, { id: ownerId }))) return false
-  const tree = await G.lsTree(f.repo_path, f.default_branch)
-  return tree.some((x) => x.sha === filed.blob)
+  let blobs = trees?.get(f.id)
+  if (!blobs) {
+    blobs = new Set((await G.lsTree(f.repo_path, f.default_branch)).map((x) => x.sha))
+    trees?.set(f.id, blobs)
+  }
+  return blobs.has(filed.blob)
 }
 async function blobSize(filed) {
   const G = await import('./folders/git.js')
   const [f] = await q('select repo_path from pro_folders where id=$1', [filed.folderId])
   if (!f) return -1
   return Number((await G.git(f.repo_path, ['cat-file', '-s', filed.blob], { check: false })).trim()) || -1
+}
+
+// the folder still holds the filed content, its owner may still open it, and the stored copy is that size
+async function stillFiled(c, deps = {}, trees = null) {
+  if (!await folderHolds(c.filed, c.owner, deps, trees)) return false
+  const [o] = await q(`select coalesce((metadata->>'size')::bigint, -1) as size from storage.objects where bucket_id=$1 and name=$2`, [BUCKET, c.key])
+  return !!o && Number(o.size) === await blobSize(c.filed)
 }
 
 // → the copies that may go: [{id, key, why, owner}] (at most max). users: only these people's cards (tests — a shared development database)
@@ -101,6 +113,7 @@ export async function removableCopies({ limits = COPY_LIMITS(), max = MAX_PER_RU
       where: `m.content->'filing'->'filed'->>'folderId' is not null and m.content->'filing'->'filed'->>'blob' is not null and m.content->'filing'->'filed'->>'url' = m.content->>'url'` } : null,
     limits.downloadDays > 0 ? { why: 'old', days: limits.downloadDays, age: 'm.created_at', where: `m.content ? 'taskId' and m.content->'filing'->'filed' is null` } : null,
   ].filter(Boolean)
+  const trees = new Map()
   for (const k of kinds) {
     let after = null
     for (;;) {
@@ -110,23 +123,16 @@ export async function removableCopies({ limits = COPY_LIMITS(), max = MAX_PER_RU
                               and ($2::text[] is null or t.user_id::text = any($2))
                               and ($3::timestamptz is null or (${k.age}, m.id::text) > ($3::timestamptz, $4::text))
                             order by ${k.age}, m.id::text limit $5`, [k.days, users, after?.age ?? null, after?.id ?? '', PAGE])
-      const page = []
-      for (const r of rows) {
-        try {
-          const key = ownKey(r.content.url, r.user_id)
-          if (!key) continue
-          const filed = r.content.filing?.filed
-          if (k.why === 'filed') {
-            if (!await folderHolds(filed, r.user_id, deps)) continue
-            const [o] = await q(`select coalesce((metadata->>'size')::bigint, -1) as size from storage.objects where bucket_id=$1 and name=$2`, [BUCKET, key])
-            if (!o || Number(o.size) !== await blobSize(filed)) continue
-          }
-          page.push({ id: r.id, key, why: k.why, owner: r.user_id, url: r.content.url })
-        } catch (e) { console.warn('[storage] copy check', String(e.message).slice(0, 80)) }
-      }
+      // (what anything else names stays — a file the person posted is named by their own message, so it always does: checked first, in one
+      // look a page, before the folder is read)
+      const page = rows.map((r) => ({ id: r.id, key: ownKey(r.content.url, r.user_id), why: k.why, owner: r.user_id, url: r.content.url, filed: r.content.filing?.filed }))
+        .filter((c) => c.key)
       const named = await namedElsewhere(page)
       for (const c of page) {
         if (named.has(c.key)) continue
+        try {
+          if (k.why === 'filed' && !await stillFiled(c, deps, trees)) continue
+        } catch (e) { console.warn('[storage] copy check', String(e.message).slice(0, 80)); continue }
         out.push(c)
         if (out.length >= max) return out
       }
@@ -147,6 +153,10 @@ export async function sweepCopies({ remove = (keys) => admin.storage.from(BUCKET
       const removed = []
       for (const c of await removableCopies(opts)) {
         try {
+          // (looked at again just before: the run may have taken a while — a file taken out of the folder, a membership ended or a new
+          // reference meanwhile keeps the copy)
+          if (c.why === 'filed' && !await stillFiled(c, opts.deps || {})) continue
+          if ((await namedElsewhere([c])).size) continue
           const [done] = await q(`update pro_messages set content = (content - 'url') || jsonb_build_object('copyGone', jsonb_build_object('at', now(), 'why', $3::text))
                                   where id=$1 and content->>'url'=$2 returning id`, [c.id, c.url, c.why])
           if (!done) continue

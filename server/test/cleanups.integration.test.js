@@ -168,8 +168,15 @@ test('CL-03 저장소 사본: 폴더가 같은 내용을 갖고 있고 넣은 �
   assert.equal(opened.fromFolder.slug, folder.slug)
   assert.equal(opened.folder.editable, false)
   assert.equal(await (await fetch(opened.url)).text(), '%PDF 견적서')
+  // still a document: put into another folder, its bytes come from the folder that holds them
+  const again = await F.putMany(u, [{ ref: { messageId: filed.id } }], { newFolder: `다시 넣기 ${id.slice(0, 4)}` })
+  const folder2 = await S.folderBySlug(again.folder.slug)
+  folders.push(folder2.id)
+  assert.deepEqual(again.placed.map((x) => x.path), ['견적서.pdf'], JSON.stringify(again.skipped))
+  // (the card's filing is the newer one now: it opens from there)
+  assert.equal((await openFileCard(u, filed.id)).fromFolder.slug, folder2.slug)
   // someone no longer in the folder: told so
-  await q(`delete from pro_folder_members where folder_id=$1 and principal_id=$2`, [folder.id, id])
+  await q(`delete from pro_folder_members where folder_id=$1 and principal_id=$2`, [folder2.id, id])
   await assert.rejects(openFileCard(u, filed.id), (e) => e.status === 403 && /구성원만/.test(e.message))
   // the only copy goes only when switched on — then the card says so
   const on = await SC.sweepCopies({ limits: { filedDays: 30, downloadDays: 30, everyMs: 0 }, users: [id] })

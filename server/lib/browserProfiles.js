@@ -47,6 +47,10 @@ export async function lastUsed(p) {
   if (!t) { try { t = (await fs.promises.stat(p)).mtimeMs } catch { /* gone */ } }
   return t
 }
+// the folders being emptied now → their work (browserServer.js launch() waits for it before a browser opens that folder)
+export const EMPTYING = new Map()
+export const emptied = (p) => EMPTYING.get(path.resolve(p)) || null
+
 // everything but the sign-ins → the names removed
 export async function slim(p) {
   const gone = []
@@ -78,7 +82,10 @@ export async function sweepProfiles({ dir, isOpen = () => true, now = Date.now()
       if (!idle && !big) continue
       // (looked at again just before: a browser that opened it meanwhile keeps it whole)
       if (isOpen(p)) continue
-      const removed = await slim(p)
+      const job = slim(p)
+      EMPTYING.set(path.resolve(p), job.catch(() => []))
+      let removed
+      try { removed = await job } finally { EMPTYING.delete(path.resolve(p)) }
       // (an idle profile emptied before has nothing left to remove: not said again)
       if (removed.length) out.push({ id, why: idle ? 'idle' : 'size', removed })
     } catch (e) { console.warn('[browser] profile sweep', id.slice(0, 8), String(e.message).slice(0, 80)) }

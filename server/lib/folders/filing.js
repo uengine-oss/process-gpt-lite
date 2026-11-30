@@ -142,7 +142,7 @@ const fail404 = () => { throw fail(404, L('받은 파일을 찾지 못했어요.
 
 async function cardDoc(user, m) {
   const c = m.content || {}
-  if (!c.url && !c.path && !c.private?.key) throw fail(400, L('내용이 없는 카드예요.', 'This card has no file behind it.'))
+  if (!c.url && !c.path && !c.private?.key && c.copyGone?.why !== 'filed') throw fail(400, L('내용이 없는 카드예요.', 'This card has no file behind it.'))
   return {
     key: `card:${m.id}`, kind: 'card', messageId: m.id, threadId: m.thread_id, url: c.url || '', name: safeName(c.name || path.posix.basename(String(c.path || c.url || '')) || 'file'),
     instIds: [m.thread_kind === 'process' ? m.thread_ref : null, c.inst?.instId, c.instId].filter(Boolean).map(String),
