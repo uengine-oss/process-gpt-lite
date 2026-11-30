@@ -149,27 +149,43 @@ export async function trashFolder(folder, user, role, { now = Date.now() } = {})
 
 // Chat file cards filed into this folder whose own storage copy went once the folder held the same content (storageCopies.js — the card
 // then read that content from the folder): each gets its copy back, where it was (the card owner's att/ key, as saveAttachment makes one —
-// a new one there when the old address is not the owner's), from the blob the filing named; the card's address again, copyGone gone. A
-// blob the folder no longer has: the card says it is gone (copyGone why 'folder-gone'). A copy that cannot be saved: the rest still go on,
-// and it throws at the end (left) — the folder is that card's only source, so a purge never goes on without it (never relaxed: a purge
-// waits for it, however many times it failed). → {kept, gone}
+// a new one there when the old address is not the owner's), from the blob the filing named; the card's address again, copyGone gone.
+// A card is said to be gone (copyGone why 'folder-gone') only when the folder's repository is there and readable and git itself answers it
+// has no such object (`cat-file -e` → 1) — or the filing never named a blob id at all. Anything else — the repository missing (a tombstone,
+// a disk not mounted), a git error, a time-out, storage refusing the copy — leaves that card as it is (left) and throws at the end, after
+// the rest went on: the folder is that card's only source, so a purge never goes on without it (never relaxed). → {kept, gone}
+// whether a folder's repository is there and git reads it: its own top folder (never a repository around it)
+async function repoReadable(repo) {
+  if (!repo || !(await fs.lstat(repo).catch(() => null))?.isDirectory()) return false
+  const top = (await deps.git(repo, ['rev-parse', '--show-toplevel'], { check: false }).catch(() => '')).trim()
+  if (!top) return false
+  const real = async (p) => fs.realpath(p).catch(() => path.resolve(p))
+  return (await real(top)) === (await real(repo))
+}
+// what git says of one object in a readable repository: 'present' · 'absent' (git's own answer: no such object) · 'unknown' (anything else)
+async function blobState(repo, sha) {
+  try { await deps.git(repo, ['cat-file', '-e', sha]); return 'present' } catch (e) { return e?.code === 1 ? 'absent' : 'unknown' }
+}
 export async function keepFiledCards(folder) {
   const rows = await q(`select m.id, m.content, t.user_id::text as owner from pro_messages m join pro_threads t on t.id=m.thread_id
                         where m.kind='file' and m.content->'copyGone'->>'why'='filed' and m.content->'filing'->'filed'->>'folderId'=$1`, [String(folder.id)])
   if (!rows.length) return { kept: 0, gone: 0 }
   const { ownKey } = await import('../storageCopies.js')
+  const readable = await repoReadable(folder.repo_path)
   let kept = 0, gone = 0
   const left = []
+  const markGone = async (r) => { await q(`update pro_messages set content = jsonb_set(content, '{copyGone,why}', '"folder-gone"'::jsonb) where id=$1 and content->'copyGone'->>'why'='filed'`, [r.id]); gone++ }
   for (const r of rows) {
     const filed = r.content?.filing?.filed || {}
     const name = String(r.content?.name || filed.path || 'file')
     const ext = (path.extname(name).slice(1).toLowerCase().replace(/[^a-z0-9]/g, '') || path.extname(String(filed.path || '')).slice(1).toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin')
-    const buf = SHA.test(String(filed.blob || '')) ? await deps.git(folder.repo_path, ['cat-file', 'blob', filed.blob], { buffer: true, check: false }).catch(() => null) : null
-    if (!buf?.length) {
-      await q(`update pro_messages set content = jsonb_set(content, '{copyGone,why}', '"folder-gone"'::jsonb) where id=$1 and content->'copyGone'->>'why'='filed'`, [r.id])
-      gone++
-      continue
-    }
+    if (!SHA.test(String(filed.blob || ''))) { await markGone(r); continue }
+    if (!readable) { left.push(`${r.id} (the folder's repository is not there or not readable)`); continue }
+    const state = await blobState(folder.repo_path, filed.blob)
+    if (state === 'absent') { await markGone(r); continue }
+    let buf = null
+    if (state === 'present') buf = await deps.git(folder.repo_path, ['cat-file', 'blob', filed.blob], { buffer: true }).catch(() => null)
+    if (!buf) { left.push(`${r.id} (its content could not be read now)`); continue }
     const key = ownKey(filed.url, r.owner) || `pgpt-pro/${r.owner}/att/${crypto.randomUUID()}.${ext}`
     const { error } = (await deps.upload('files', key, buf, S.MIME[ext] || r.content?.type || 'application/octet-stream').catch((e) => ({ error: e }))) || {}
     if (error) { left.push(`${r.id} (${String(error.message || error).slice(0, 80)})`); continue }
@@ -268,7 +284,7 @@ async function repositoryBack(f) {
   if (f.kind === 'linked' || !insideRoot(f.repo_path)) throw missing()
   const tombs = (await fs.readdir(tombRoot()).catch(() => [])).map((n) => ({ n, t: tombOf(n) })).filter((x) => x.t?.id === String(f.id).toLowerCase()).sort((a, b) => b.t.at - a.t.at)
   for (const { n } of tombs) {
-    try { await deps.rename(path.join(tombRoot(), n), f.repo_path); console.warn(`[folders trash] ${f.tenant_id}/${f.slug}: its repository came back from a tombstone before the restore`); return } catch {
+    try { await deps.rename(path.join(tombRoot(), n), f.repo_path); console.warn(`[folders trash] ${f.tenant_id}/${f.slug}: its repository came back from a tombstone`); return } catch {
       if (await fs.lstat(f.repo_path).catch(() => null)) return // (put back meanwhile — the sweep)
     }
   }
@@ -443,6 +459,12 @@ export async function purge(id, { cutoff = null, sweep = false } = {}) {
   const unmark = () => q(`update pro_folders set settings = settings #- '{trash,purging}' where id=$1 and settings->'trash'->'purging'->>'token'=$2`, [id, token]).catch(() => {})
   let stored
   try {
+    // (its repository in its place first — a tombstone of it, left by a purge that stopped after its move, comes back; none: not now —
+    // what its cards still need may be in it, and nothing proves it is gone)
+    await repositoryBack(marked).catch((e) => {
+      if (e.code !== 'trash_repository') throw e
+      throw err(409, L('이 폴더의 저장소를 찾지 못해 영구 삭제하지 않았어요 — 폴더는 휴지통에 그대로예요.', "This folder's repository can't be found, so it was not deleted for good — it is still in the trash."), 'trash_repository')
+    })
     await keepFiledCards(marked)
     stored = await dropStored(marked, { lenient: (Number(marked.settings.trash.tries) || 0) >= PURGE_TRIES })
   } catch (e) {

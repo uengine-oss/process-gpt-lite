@@ -186,7 +186,8 @@ async function finish(folder, row, user) {
   const { TRASH_COMMITTER_EMAIL } = await import('./pushCheck.js')
   const forged = (await G.git(folder.repo_path, ['log', '--format=%ce', `${folder.default_branch}..${result}`], { check: false })).split('\n').map((x) => x.trim().toLowerCase())
   if (forged.includes(TRASH_COMMITTER_EMAIL)) {
-    await q(`update pro_folder_integrations set status='aborted', updated_at=now() where id=$1`, [row.id])
+    // (put away as 「그만두기」 does: the integration's worktree goes, its variations stay as they were)
+    await abort(folder, row)
     throw err(409, L('반영할 변형에 서버의 휴지통 이름으로 만든 커밋이 있어 반영하지 않았어요.', "A variation to merge holds a commit made in the name of this server's folder trash, so nothing was merged."), 'trash_forged')
   }
   // people may have edited main meanwhile: keep their edit, then try to move main forward

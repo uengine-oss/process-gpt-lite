@@ -33,6 +33,9 @@
 //   TR-I-24 git 으로 올린 커밋이 서버의 휴지통 이름(committer)을 쓰면 올리기 거절
 //   TR-I-25 영구 삭제 중 표시가 있는 동안 되살리기는 바로 거절(잠금 없이), 오래된 표시는 무시, 저장소가 묘비에 있으면 되찾고 없으면 거절
 //   TR-I-26 일괄 반영은 서버의 휴지통 이름으로 만든 커밋이 든 변형을 받지 않음
+//   TR-I-27 저장소가 묘비에 있는데 행이 남은 폴더(옮긴 뒤 멈춘 영구 삭제): 「지금 영구 삭제」와 10분 안의 쓸기가 저장소를 먼저 되찾아 카드 사본을 살린 뒤
+//            지움 — 카드는 「사라짐」이 되지 않음, 저장소도 묘비도 없으면 지우지 않음(409)
+//   TR-I-28 휴지통에 넣을 때 git 읽기가 잠깐 실패해도 카드는 「사라짐」이 되지 않음 — git 이 「그런 개체 없음」이라고 답할 때만
 // Run: node --test --test-concurrency=1 --test-timeout=180000 test/folderTrash.test.js  (folders go to a temporary directory, rows in the
 // tenant "folder-trash-test"; everything is removed afterwards)
 import test, { after } from 'node:test'
@@ -997,4 +1000,79 @@ test('TR-I-26 일괄 반영은 서버의 휴지통 이름으로 만든 커밋이
   assert.equal(r.status, 409, JSON.stringify(r).slice(0, 200)); assert.match(r.message, /휴지통 이름/)
   assert.equal(await G.head(f.repo_path, 'main'), head, 'main untouched')
   assert.equal((await TR.folderTrash(f)).items.length, 0)
+  // (put away as 「그만두기」 does: its worktree gone, the integration aborted)
+  const [ig] = await q('select status, worktree_path from pro_folder_integrations where folder_id=$1 order by created_at desc limit 1', [f.id])
+  assert.deepEqual({ status: ig.status, worktree: ig.worktree_path }, { status: 'aborted', worktree: null })
+  assert.equal((await G.worktrees(f.repo_path)).length, 1, 'no integration worktree left')
+})
+
+// a chat file card whose own copy went because this folder held its content (storageCopies.js), for the tests below
+async function filedCard(f, p, { thread }) {
+  const key = `pgpt-pro/${owner.id}/att/${crypto.randomUUID()}.md`
+  putKeys.push(['files', key])
+  const { config } = await import('../config.js')
+  const [m] = await q(`insert into pro_messages (thread_id, role, kind, content) values ($1,'assistant','file',$2) returning id`,
+    [thread, { name: p, copyGone: { at: new Date().toISOString(), why: 'filed' }, filing: { filed: { folderId: f.id, slug: f.slug, name: f.name, path: p, blob: await blobOf(f, p), url: `${config.supabaseUrl}/storage/v1/object/public/files/${key}` } } }])
+  return { id: m.id, key }
+}
+const cardOf = async (id) => (await q('select content from pro_messages where id=$1', [id]))[0].content
+
+test('TR-I-27 저장소가 묘비에 있고 행이 남은 폴더: 영구 삭제는 저장소를 먼저 되찾아 카드 사본을 살린 뒤 지우고, 저장소가 아예 없으면 지우지 않는다', { skip: !db && 'no database' }, async () => {
+  const [th] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'chat','묘비 카드') returning id`, [owner.id])
+  // (as a purge that stopped after its move leaves it: the row in the trash, its repository in a young tombstone)
+  const stopped = async (label) => {
+    const f = await folderWith(label, { '계약.md': `# 계약 ${hex()}\n` })
+    const card = await filedCard(f, '계약.md', { thread: th.id })
+    await TR.trashFolder(await S.folderById(f.id), owner, 'owner')
+    // (trashing gave the card its copy back: take it away again, as if the folder had held it only)
+    await q(`update pro_messages set content = (content - 'url') || jsonb_build_object('copyGone', jsonb_build_object('why', 'filed')) where id=$1`, [card.id])
+    await admin.storage.from('files').remove([card.key])
+    await fs.mkdir(TR.tombRoot(), { recursive: true })
+    await fs.rename(f.repo_path, path.join(TR.tombRoot(), TR.tombName(f)))
+    return { f, card }
+  }
+  // 「지금 영구 삭제」 (it never looks at tombstones itself): the repository comes back first, the card gets its copy, then the folder goes
+  const a = await stopped('묘비 카드 A')
+  const outA = await TR.purgeNow(a.f.id, owner, a.f.id)
+  assert.equal(outA.id, a.f.id)
+  let c = await cardOf(a.card.id)
+  assert.equal(c.copyGone, undefined, 'not marked gone')
+  assert.ok(c.url.includes(a.card.key))
+  assert.match(await (await fetch(c.url)).text(), /^# 계약 /)
+  // a sweep within ten minutes (the tombstone is young — dropTombs leaves it): the same
+  const b = await stopped('묘비 카드 B')
+  const r = await TR.sweepTrash({ now: Date.now() + 31 * DAY })
+  assert.ok(r.removed.some((x) => x.id === b.f.id))
+  c = await cardOf(b.card.id)
+  assert.equal(c.copyGone, undefined)
+  assert.match(await (await fetch(c.url)).text(), /^# 계약 /)
+  assert.ok(!(await fs.readdir(TR.tombRoot())).some((n) => [a.f.id, b.f.id].includes(TR.tombOf(n)?.id)), 'no tombstone of them left')
+  // neither the repository nor a tombstone of it: not deleted, the card not marked gone
+  const k = await stopped('묘비 카드 K')
+  for (const n of await fs.readdir(TR.tombRoot())) if (TR.tombOf(n)?.id === k.f.id) await fs.rm(path.join(TR.tombRoot(), n), { recursive: true, force: true })
+  await assert.rejects(TR.purgeNow(k.f.id, owner, k.f.id), (e) => e.status === 409 && e.code === 'trash_repository')
+  assert.equal((await TR.sweepTrash({ now: Date.now() + 31 * DAY })).removed.some((x) => x.id === k.f.id), false)
+  assert.ok(await raw(k.f.id), 'still in the trash')
+  assert.equal((await cardOf(k.card.id)).copyGone.why, 'filed', 'never marked gone without proof')
+})
+
+test('TR-I-28 휴지통에 넣을 때 git 읽기가 잠깐 실패해도 카드는 「사라짐」이 되지 않고, git 이 개체가 없다고 답할 때만 그렇다', { skip: !db && 'no database' }, async () => {
+  const [th] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'chat','잠깐 실패') returning id`, [owner.id])
+  const f = await folderWith('git 잠깐 실패', { '견적.md': `# 견적 ${hex()}\n` })
+  const card = await filedCard(f, '견적.md', { thread: th.id })
+  const real = TR.deps.git
+  TR.deps.git = (repo, args, o) => (args[0] === 'cat-file' ? Promise.reject(new Error('git timed out (test)')) : real(repo, args, o))
+  try { await TR.trashFolder(await S.folderById(f.id), owner, 'owner') } finally { TR.deps.git = real }
+  assert.equal((await cardOf(card.id)).copyGone.why, 'filed', 'a git error is not proof the content is gone')
+  // git working again: the purge gives the card its copy, and only then the folder goes
+  assert.equal((await TR.purgeNow(f.id, owner, f.id)).id, f.id)
+  const c = await cardOf(card.id)
+  assert.equal(c.copyGone, undefined)
+  assert.match(await (await fetch(c.url)).text(), /^# 견적 /)
+  // git's own answer that there is no such object: then (and only then) the card is said to be gone
+  const g = await folderWith('정말 없음', { '표.md': `# 표 ${hex()}\n` })
+  const lost = await filedCard(g, '표.md', { thread: th.id })
+  await q(`update pro_messages set content = jsonb_set(content, '{filing,filed,blob}', to_jsonb($2::text)) where id=$1`, [lost.id, 'f'.repeat(40)])
+  await TR.trashFolder(await S.folderById(g.id), owner, 'owner')
+  assert.equal((await cardOf(lost.id)).copyGone.why, 'folder-gone')
 })
