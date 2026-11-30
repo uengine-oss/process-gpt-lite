@@ -253,7 +253,7 @@ const sharedLine = computed(() => {
 const openRoom = (id) => team.openMessenger(id)
 onMounted(async () => {
   if (menuHere.value) claimHint(props.msg.id)
-  if (!media.value || c.value.url || (!c.value.path && !c.value.filing?.filed?.slug)) return
+  if (!media.value || c.value.url || (!c.value.path && !c.value.copyGone)) return
   try { resolved.value = (await api(`/messages/${encodeURIComponent(props.msg.id)}/open-file`, { method: 'POST' }))?.url || '' } catch (e) { mediaErr.value = `${media.value === 'image' ? '미리 볼' : '재생할'} 파일을 가져오지 못했어요 · ${e.message}` }
 })
 </script>

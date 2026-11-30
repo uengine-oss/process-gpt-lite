@@ -144,7 +144,7 @@ async function cardDoc(user, m) {
   const c = m.content || {}
   if (!c.url && !c.path && !c.private?.key) throw fail(400, L('내용이 없는 카드예요.', 'This card has no file behind it.'))
   return {
-    key: `card:${m.id}`, kind: 'card', messageId: m.id, threadId: m.thread_id, name: safeName(c.name || path.posix.basename(String(c.path || c.url || '')) || 'file'),
+    key: `card:${m.id}`, kind: 'card', messageId: m.id, threadId: m.thread_id, url: c.url || '', name: safeName(c.name || path.posix.basename(String(c.path || c.url || '')) || 'file'),
     instIds: [m.thread_kind === 'process' ? m.thread_ref : null, c.inst?.instId, c.instId].filter(Boolean).map(String),
     mailIds: [c.mail_id].filter(Boolean).map(String),
     filing: c.filing || null,
@@ -374,7 +374,9 @@ export async function file(user, ref, { slug, sub = '', newFolder = '', by = 'pe
     return { path: p, already: false, commit }
   })
   if (!out.already || made) (await import('./indexer.js')).reindex(await S.folderById(folder.id)).catch((e) => console.warn('[filing] index', e.message))
-  const filed = { slug: folder.slug, name: folder.name, path: out.path, already: out.already, made, commit: out.commit, by, at: new Date().toISOString() }
+  // (folderId · blob · url: which folder holds which content, and the card's address then — lib/storageCopies.js)
+  const filed = { slug: folder.slug, name: folder.name, path: out.path, already: out.already, made, commit: out.commit, by, at: new Date().toISOString(),
+    folderId: folder.id, blob, ...(doc.url ? { url: doc.url } : {}) }
   // (read again: a suggestion made meanwhile stays with it)
   const now = await docOf(user, ref, deps).catch(() => doc)
   const filing = { ...(now.filing || doc.filing || {}), filed }
@@ -491,15 +493,15 @@ export async function putMany(user, items, { slug = '', newFolder = '', sub = ''
     try {
       if (d.rel) {
         p = S.safeRel([dir, ...d.rel.split('/').map((x) => safeName(x, 120, '')).filter(Boolean)].filter(Boolean).join('/'))
-        if (atPath.get(p) === blob) { placed.push({ name: d.doc.name, path: p, already: true, doc: d.doc }); continue }
+        if (atPath.get(p) === blob) { placed.push({ name: d.doc.name, path: p, already: true, doc: d.doc, blob }); continue }
         if (taken.has(p)) p = freePath(p, taken)
       } else {
-        if (byBlob.has(blob)) { placed.push({ name: d.doc.name, path: byBlob.get(blob), already: true, doc: d.doc }); continue }
+        if (byBlob.has(blob)) { placed.push({ name: d.doc.name, path: byBlob.get(blob), already: true, doc: d.doc, blob }); continue }
         p = S.safeRel(freePath(dir ? `${dir}/${d.doc.name}` : d.doc.name, taken))
       }
     } catch { skipped.push({ name: d.doc.name, why: refusedWhy({ reason: 'path' }) }); continue }
     taken.add(p)
-    write.push({ path: p, buf: d.buf, doc: d.doc })
+    write.push({ path: p, buf: d.buf, doc: d.doc, blob })
   }
   let commit = null
   if (write.length) {
@@ -512,8 +514,8 @@ export async function putMany(user, items, { slug = '', newFolder = '', sub = ''
     const done = new Set(out.written), same = new Set(out.same || [])
     for (const w of write) {
       const at = moved.get(w.path) || w.path
-      if (done.has(at)) placed.push({ name: w.doc.name, path: at, already: false, doc: w.doc })
-      else if (same.has(w.path)) placed.push({ name: w.doc.name, path: w.path, already: true, doc: w.doc })
+      if (done.has(at)) placed.push({ name: w.doc.name, path: at, already: false, doc: w.doc, blob: w.blob })
+      else if (same.has(w.path)) placed.push({ name: w.doc.name, path: w.path, already: true, doc: w.doc, blob: w.blob })
     }
     for (const r of out.refused) {
       const w = write.find((x) => x.path === r.path || moved.get(x.path) === r.path)
@@ -525,7 +527,7 @@ export async function putMany(user, items, { slug = '', newFolder = '', sub = ''
   const at = new Date().toISOString()
   for (const x of placed) {
     if (x.doc.kind !== 'card') continue
-    const filed = { slug: folder.slug, name: folder.name, path: x.path, already: x.already, made, commit, by, at }
+    const filed = { slug: folder.slug, name: folder.name, path: x.path, already: x.already, made, commit, by, at, folderId: folder.id, blob: x.blob, ...(x.doc.url ? { url: x.doc.url } : {}) }
     await x.doc.save({ ...(x.doc.filing || {}), filed }).catch((e) => console.warn('[filing] card', e.message))
   }
   emit(user.id, 'folders', { slug: folder.slug })

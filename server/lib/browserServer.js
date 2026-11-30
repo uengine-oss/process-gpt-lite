@@ -42,6 +42,8 @@ export function profilesDir(env = process.env, data = '/data') {
   return path.join(here, '..', '.browser-profiles')
 }
 export const PROFILES = profilesDir()
+// the profile folders a browser of this server has open, or is opening (lib/browserProfiles.js never empties one of them)
+export const PROFILES_IN_USE = new Set()
 try { fs.mkdirSync(PROFILES, { recursive: true }) } catch (e) { console.warn('[browser] profiles', PROFILES, e.message) }
 
 export const VIEW = { width: 1280, height: 800 }
@@ -445,6 +447,7 @@ export class ServerDriver extends PageDriver {
     this.gen++
     const dir = this.dir
     fs.mkdirSync(dir, { recursive: true })
+    PROFILES_IN_USE.add(dir)
     const freed = await releaseProfile(dir, { pid: this.pid })
     if (freed.stopped || freed.cleared.length) console.log('[browser] freed the profile', this.userId, freed.stopped ? `stopped ${freed.stopped}` : '', freed.cleared.join(','))
     // (names of one label resolve to nothing in this browser but the allowed ones: lib/privateNet.js hostRules)
@@ -456,9 +459,9 @@ export class ServerDriver extends PageDriver {
     try { ctx = await chromium.launchPersistentContext(dir, options) } catch (e) {
       console.warn('[browser] launch failed, once more:', String(e.message).split('\n')[0])
       await releaseProfile(dir)
-      ctx = await chromium.launchPersistentContext(dir, options)
+      ctx = await chromium.launchPersistentContext(dir, options).catch((err) => { PROFILES_IN_USE.delete(dir); throw err })
     }
-    ctx.on('close', () => { ctx._closed = true })
+    ctx.on('close', () => { ctx._closed = true; PROFILES_IN_USE.delete(dir) })
     // (before any page loads: a browser whose guard cannot be turned on is not used)
     this.places = signInPlaces()
     try { await this.guardSignIn(ctx) } catch (e) {

@@ -35,20 +35,23 @@ export async function openFileCard(user, msgId) {
   if (!m) throw err(404, L('파일 카드를 찾지 못했어요.', "I couldn't find the file card."))
   const c = m.content || {}
   if (c.url) return c
-  // (a card whose own copy went after it was put into a shared folder — lib/storageCopies.js: the folder's file, with this person's own
-  // access to that folder; never kept on the card)
-  const filed = c.filing?.filed
-  if (filed?.slug && filed?.path) {
+  // (a card whose own copy went once a shared folder held the same content — lib/storageCopies.js: that content from the folder, with this
+  // person's own access to it, read only (officeDocOf: a folder that is not editable); never kept on the card)
+  const filed = c.copyGone?.why === 'filed' ? c.filing?.filed : null
+  if (filed?.slug && filed?.blob) {
     const S = await import('./folders/service.js')
-    try {
-      const { folder } = await S.access(filed.slug, user, 'viewer')
-      const pub = await S.publishFile(folder, filed.path)
-      return { ...c, url: pub.url, fromFolder: { slug: folder.slug, name: folder.name, path: filed.path } }
-    } catch (e) {
-      if (e.status === 403) throw err(403, L(`이 파일은 폴더 「${filed.name || filed.slug}」에 있어요. 그 폴더의 구성원만 열 수 있어요.`, `This file is in the folder "${filed.name || filed.slug}". Only its members can open it.`))
-      if (c.copyGone) throw err(410, L(`폴더 「${filed.name || filed.slug}」에서 「${filed.path}」를 찾지 못했어요. 이 카드의 사본은 폴더에 넣은 지 오래되어 지웠어요.`, `"${filed.path}" is no longer in the folder "${filed.name || filed.slug}", and this card's own copy was removed a while after it was put there.`))
-      if (!c.path && !c.private?.key) throw e
+    const G = await import('./folders/git.js')
+    let folder
+    try { ({ folder } = await S.access(filed.slug, user, 'viewer')) } catch (e) {
+      throw err(e.status === 403 ? 403 : 410, e.status === 403
+        ? L(`이 파일은 폴더 「${filed.name || filed.slug}」에 있어요. 그 폴더의 구성원만 열 수 있어요.`, `This file is in the folder "${filed.name || filed.slug}". Only its members can open it.`)
+        : L(`폴더 「${filed.name || filed.slug}」를 찾지 못했어요.`, `The folder "${filed.name || filed.slug}" can't be found.`))
     }
+    const at = folder.id === filed.folderId ? (await G.lsTree(folder.repo_path, folder.default_branch)).find((x) => x.sha === filed.blob) : null
+    if (!at) throw err(410, L(`폴더 「${filed.name || filed.slug}」에 이 파일이 더 이상 없어요.`, `This file is no longer in the folder "${filed.name || filed.slug}".`))
+    const pub = await S.publishBlob(folder, at.path, filed.blob, { private: await S.privateRef(folder, folder.default_branch).catch(() => false) })
+    return { ...c, url: pub.url, fromFolder: { slug: folder.slug, name: folder.name, path: at.path },
+      folder: { slug: folder.slug, name: folder.name, path: at.path, sha: filed.blob, editable: false } }
   }
   if (c.copyGone) throw err(410, L('이 파일은 받은 지 오래되어 저장소에서 지웠어요.', 'This file was removed from storage a while after it was received.'))
   // a private card (a mail's attachment, its edited copy — lib/mailAttachments.js): a signed address for this opening, never stored

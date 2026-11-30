@@ -334,6 +334,16 @@ export function commandOf(pid) {
 const onProfile = (cmd, dir) => cmd.includes(`--user-data-dir=${dir}`) && !/\s--type=/.test(cmd)
 // The Chromium browser process running on profile dir (not its renderers), when it is a child of this process: the
 // headless shell keeps no lock link to read it from.
+// the profile folders any Chromium on this machine runs on now (whoever started it) → Set of folders
+export function profilesRunning() {
+  const out = new Set()
+  let cmds = []
+  try { cmds = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map((d) => commandOf(d)) } catch {
+    try { cmds = execFileSync('ps', ['-axww', '-o', 'command='], { encoding: 'utf8', timeout: 3000, maxBuffer: 8 << 20 }).split('\n') } catch { return out }
+  }
+  for (const c of cmds) { const m = /--user-data-dir=(\S+)/.exec(c); if (m) out.add(path.resolve(m[1])) }
+  return out
+}
 export function browserPidFor(dir) {
   let list = []
   try { list = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map((d) => [Number(d), commandOf(d)]) } catch {
