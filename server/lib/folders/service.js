@@ -39,8 +39,11 @@ export const RANK = { viewer: 1, runner: 2, editor: 3, owner: 4 }
 const err = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
 
 // ---------- folders & permissions ----------
-// a linked folder (a repository registered where it is) exists only where linking is on (linkingOn)
-const usable = (f) => (f && (f.kind !== 'linked' || linkingOn()) ? f : null)
+// a linked folder (a repository registered where it is) exists only where linking is on (linkingOn); a folder in the trash
+// (folders/trash.js — settings.trash) is there for nobody: only the trash's own routes read it, by id, for its owners
+const usable = (f) => (f && !f.settings?.trash && (f.kind !== 'linked' || linkingOn()) ? f : null)
+// a folder that is not in the trash, in SQL (alias: the folders' table — folders/trash.js)
+export const notTrashed = (a = 'f') => `not (coalesce(${a}.settings, '{}'::jsonb) ? 'trash')`
 export async function folderBySlug(slug) {
   const [f] = await q('select * from pro_folders where tenant_id=$1 and slug=$2', [T(), slug])
   return usable(f)
@@ -75,13 +78,23 @@ export async function access(slug, user, need = 'viewer') {
 }
 export async function readableFolderIds(userId) {
   return (await q(`select f.id from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
-                   where f.tenant_id=$1 and (f.kind <> 'linked' or $3)`, [T(), String(userId), linkingOn()])).map((r) => r.id)
+                   where f.tenant_id=$1 and (f.kind <> 'linked' or $3) and ${notTrashed('f')}`, [T(), String(userId), linkingOn()])).map((r) => r.id)
 }
 
 const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+// A slug is taken by any folder of the company — one in the trash keeps its own —, by one of the folders API's own words, and by anything
+// already on the disk where its repository would go (a repository a purge could not remove is never someone else's history: folders/trash.js)
+const RESERVED = new Set(['search', 'caps', 'people', 'skills', 'link', 'upload-rules', 'agents', 'trash'])
+export async function slugTaken(slug) {
+  if (RESERVED.has(slug)) return true
+  if ((await q('select 1 from pro_folders where tenant_id=$1 and slug=$2', [T(), slug])).length) return true
+  const dir = path.join(foldersRoot(), slug)
+  const st = await fs.lstat(dir).catch(() => null)
+  return !!st && (!st.isDirectory() || (await fs.readdir(dir).catch(() => ['?'])).length > 0)
+}
 async function freeSlug(base) {
   let slug = base || `folder-${crypto.randomBytes(3).toString('hex')}`
-  for (let i = 2; await folderBySlug(slug); i++) slug = `${base || 'folder'}-${i}`
+  for (let i = 2; await slugTaken(slug); i++) slug = `${base || 'folder'}-${i}`
   return slug
 }
 
@@ -121,10 +134,13 @@ export async function championAttributes(dir) {
 export async function createFolder(user, { name, description = '', slug, champion = false }) {
   name = String(name || '').trim()
   if (!name) throw err(400, L('폴더 이름을 적어 주세요.', 'Please enter a folder name.'))
-  if ((await q('select 1 from pro_folders where tenant_id=$1 and name=$2', [T(), name])).length) throw err(409, L('같은 이름의 폴더가 이미 있어요.', 'A folder with that name already exists.'))
+  // (a folder in the trash does not keep its name: restoring it takes 「(되살림)」 when the name is taken meanwhile — folders/trash.js)
+  if ((await q(`select 1 from pro_folders f where tenant_id=$1 and name=$2 and ${notTrashed('f')}`, [T(), name])).length) throw err(409, L('같은 이름의 폴더가 이미 있어요.', 'A folder with that name already exists.'))
   slug = await freeSlug(slugify(slug) || slugify(name))
   const dir = path.join(foldersRoot(), slug)
   await fs.mkdir(dir, { recursive: true })
+  // (a new folder starts in an empty directory: never on top of what is there — another folder's repository is never adopted)
+  if ((await fs.readdir(dir)).length) throw err(409, L('폴더 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The folder's place couldn't be made. Please try again in a moment."))
   await G.git(dir, ['init', '-q', '-b', 'main'])
   if (champion) {
     await championAttributes(dir)
@@ -185,6 +201,7 @@ export async function linkRepo(user, { repoPath, name, description = '' }) {
   if (!(await isAdmin(user))) throw err(403, L('저장소 연결은 관리자만 할 수 있어요.', 'Only an administrator can link a repository.'))
   const dir = await linkTarget(repoPath)
   const existing = (await q('select * from pro_folders where tenant_id=$1 and repo_path=$2', [T(), dir]))[0]
+  if (existing?.settings?.trash) throw err(409, L('이 저장소를 연결한 폴더가 휴지통에 있어요. 휴지통에서 되살리거나 영구 삭제한 뒤에 다시 연결해 주세요.', 'The folder that links this repository is in the trash. Restore it, or delete it for good, before linking again.'))
   if (existing) throw err(409, L('이 저장소는 이미 연결돼 있어요. 그 폴더의 구성원으로 초대받아 주세요.', 'This repository is already linked. Ask to be invited to that folder.'))
   return registerLinked(user, dir, { name, description })
 }
@@ -206,7 +223,7 @@ export async function listFolders(user) {
       (select count(*) from pro_folder_variations v where v.folder_id=f.id and v.status='open' and ${UNLISTED})::int as open,
       (select count(*) from pro_folder_variations v where v.folder_id=f.id and v.status='ready' and ${UNLISTED})::int as ready
     from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
-    where f.tenant_id=$1 and f.kind <> 'skill' and (f.kind <> 'linked' or $3) order by f.updated_at desc`, [T(), String(user.id), linkingOn()])
+    where f.tenant_id=$1 and f.kind <> 'skill' and (f.kind <> 'linked' or $3) and ${notTrashed('f')} order by f.updated_at desc`, [T(), String(user.id), linkingOn()])
   // (everyone's members at once: one lookup of names for the whole list, not one per folder)
   const all = await membersOfFolders(rows.map((f) => f.id))
   // (the agent assets found in each, by type — a card's 「스킬 6 · 명령 4」: kit.js)
@@ -254,6 +271,16 @@ export const STATUS = { open: '작업 중', ready: '반영 대기', conflicted: 
 export const STATUS_EN = { open: 'in progress', ready: 'ready to merge', conflicted: 'conflict', merged: 'merged', discarded: 'discarded' }
 export const statusText = (s) => L(STATUS, STATUS_EN)[s]
 
+// The folder's name, description and some settings changed — merged into what the row holds now (never the settings as read a moment ago:
+// a mark another request set meanwhile, like the trash's, stays), and never on a folder in the trash. set: keys to set · drop: keys to
+// remove → the row; 404 when the folder went to the trash meanwhile
+export async function patchFolder(folder, { name = null, description = null, set = {}, drop = [] } = {}) {
+  const [row] = await q(`update pro_folders set name=coalesce($2,name), description=coalesce($3,description),
+                           settings = (coalesce(settings, '{}'::jsonb) - $5::text[]) || $4::jsonb, updated_at=now()
+                         where id=$1 and ${notTrashed('pro_folders')} returning *`, [folder.id, name || null, description ?? null, JSON.stringify(set || {}), drop || []])
+  if (!row) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
+  return row
+}
 export async function setMember(folder, me, { type = 'user', id, role }) {
   if (!RANK[role]) throw err(400, L('권한은 owner·editor·runner·viewer 중 하나예요.', 'The role is one of owner, editor, runner, viewer.'))
   await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,$2,$3,$4,$5)
@@ -497,13 +524,10 @@ export async function uploadMany(folder, user, items, { label = '', part = 1, pa
   })
   return { commit, written, refused, ...(beside ? { same, moved } : {}) }
 }
+// a file — or a folder inside — goes to the folder's trash: one commit that removes it, marked so the trash finds it (folders/trash.js
+// trashPath — restored from there as a new commit). → the commit
 export async function removeFile(folder, user, rel) {
-  if (folder.kind === 'linked') throw err(400, L('연결형 폴더의 파일은 지울 수 없어요.', "Files of a linked folder can't be deleted."))
-  const p = safeRel(rel)
-  await REFS.assertWritable(folder, p)
-  await assertNoLink(folder.repo_path, p)
-  await fs.rm(path.join(folder.repo_path, p), { force: true })
-  return commitMain(folder, { name: user.name, email: user.email }, L(`지우기: ${p}`, `Delete: ${p}`))
+  return (await (await import('./trash.js')).trashPath(folder, user, rel)).commit
 }
 
 // files of main (from the index) or of a variation (from git)

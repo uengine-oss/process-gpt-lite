@@ -4153,9 +4153,56 @@
   "카드 만들기": "Make the card",
   "이 메일로 시작할 프로젝트의 확인 카드를 채팅에 만들어요. 카드에서 확인하고 「만들기」를 눌러야 프로젝트가 생겨요.": "Makes a confirm card in the chat for a project started from this mail. The project is made only when you press Make on the card.",
   "고른 프로젝트의 입력창에 이 메일을 멘션으로 붙여요. 할 일을 적어 보내면 그 프로젝트에서 에이전트가 메일을 읽고 해요.": "Puts this mail in the composer of the project you pick, as a mention. Write what to do and send it — the agent reads the mail and does it in that project.",
-  "메일은 프로젝트 방에 붙어 있어요": "The mail is attached in the project's room"
+  "메일은 프로젝트 방에 붙어 있어요": "The mail is attached in the project's room",
+  "휴지통으로": "To the trash",
+  "되살리기": "Restore",
+  "폴더 지우기": "Delete folder",
+  "둘러보기": "Browse",
+  "계속 보관": "Kept",
+  "오늘 지워져요": "Goes today",
+  "찾는 중": "Searching",
+  "영구 삭제": "Delete for good",
+  "지금 영구 삭제": "Delete for good now",
+  "폴더로": "To the folder",
+  "모든 휴지통": "All of the trash",
+  "휴지통에서 이름으로 찾기": "Find in the trash by name",
+  "휴지통을 여는 중…": "Opening the trash…",
+  "지운 폴더": "Deleted folders",
+  "연결형 — 저장소는 그대로예요": "Linked — the repository stays as it is",
+  "안에 든 것": "What's inside",
+  "찾는 이름이 이 폴더의 휴지통에 없어요.": "That name isn't in this folder's trash.",
+  "이 폴더의 휴지통이 비어 있어요.": "This folder's trash is empty.",
+  "찾는 이름이 휴지통에 없어요": "That name isn't in the trash",
+  "휴지통이 비어 있어요": "The trash is empty",
+  "폴더 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 폴더가 여기에 모여요.": "Files and sub-folders deleted on a folder's screen, and folders you delete, gather here.",
+  "휴지통 · 읽기 전용": "Trash · read only",
+  "휴지통 · 지우기 전 판": "Trash · the version before it was deleted",
+  "파일이 없는 폴더예요.": "A folder with no files.",
+  "이 Lite 에서 이 폴더의 연결과 기록(구성원 · 변형 · 색인)을 지워요. 연결했던 저장소는 그대로예요.": "Removes this folder's link and records (members, variations, index) from this Lite. The linked repository stays as it is.",
+  "폴더의 파일과 이력, 구성원 · 변형 · 색인을 모두 지워요.": "Removes the folder's files and history, and its members, variations and index.",
+  "되돌릴 수 없어요. 이 폴더를 가리키던 다른 폴더의 참조는 「원본에서 찾을 수 없음」이 돼요.": "This can't be undone. References to it from other folders become “original not found”.",
+  "지운 폴더와 파일은 지울 때까지 여기 있어요. 되살리면 지우기 전 그대로 돌아와요.": "Deleted folders and files stay here until they are deleted for good. Restored, they come back as they were.",
+  "휴지통에서 언제든 되살릴 수 있어요.": "You can restore it from the trash any time.",
+  "지운 기록은 이 폴더의 이력에 계속 남아요.": "The deletion stays in this folder's history.",
+  "휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있어요.": "You can restore it from the trash with its members, settings and history as they were.",
+  "연결형 폴더라 이 Lite 의 연결만 지워요 — 저장소는 그대로예요.": "This is a linked folder: only its link in this Lite is removed — the repository stays as it is.",
+  "휴지통 · 폴더 지우기": "Trash · delete folder",
+  "이 폴더의 휴지통": "This folder's trash",
+  "지운 파일 · 하위 폴더 — 미리 보기 · 되살리기": "Deleted files and sub-folders — preview, restore",
+  "휴지통으로 · 되살릴 수 있어요": "To the trash · can be restored",
+  "폴더를 휴지통으로": "Move the folder to the trash",
+  "원본 폴더가 휴지통에 있음": "Original folder is in the trash",
+  "휴지통에 있는 파일": "File in the trash",
+  "· 지우기 전 판 · 읽기 전용": "· the version before it was deleted · read only",
+  "휴지통에 있는 파일이라 지우기 전 판을 읽기만 해요. 문서 카드는 되살린 뒤에 다시 생겨요.": "This file is in the trash: its version before deletion is read only. Its document card comes back once it is restored.",
+  "채팅에서 이 폴더로 정리했던 파일 카드는 카드의 사본을 되살려 두어 그대로 열려요.": "Chat file cards filed into this folder get their own copy back, so they keep opening.",
+  "채팅의 파일 카드와 메신저 공유가 가리키는 이 폴더의 파일은 남겨 두어 그대로 열려요.": "Files of this folder that chat file cards and messenger shares point at are kept, so they keep opening."
  },
  "patterns": [
+  [
+   "지운 폴더와 파일은 {0}일 동안 여기 있어요. 되살리면 지우기 전 그대로 돌아와요. 날이 지나면 폴더 전체는 영구 삭제되고, 폴더 안에서 지운 파일 · 하위 폴더는 이 목록에서만 빠져요 — 그 폴더의 이력에는 계속 남아요.",
+   "Deleted folders and files stay here for {0} days. Restored, they come back as they were. After that a whole folder is deleted for good, while files and sub-folders deleted inside a folder only leave this list — that folder's history keeps them."
+  ],
   [
    "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? Google 화면에 지금 연결된 계정({0})이 먼저 선택돼요. 끝나면 이 화면으로 돌아와요.",
    "Go to the Google consent screen and allow writing to sheets? Google's screen offers the account connected now ({0}) first. You will come back to this screen."
@@ -4193,12 +4240,28 @@
    "The “{0}” role carries the to-dos of {1} processes at once — a constraint you can't see from one process alone."
   ],
   [
+   "{0}일 동안 휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있고, 그 뒤에는 영구 삭제돼요.",
+   "For {0} days it can be restored from the trash with its members, settings and history as they were; after that it is deleted for good."
+  ],
+  [
    "「{0}」에 할 일이 {1}건 쌓였어요. 보통 건이 지나는 길 위에 있어서 이 기다림이 리드타임이 돼요.",
    "{1} to-dos have piled up at “{0}”. It's on the path a usual case takes, so this wait becomes the lead time."
   ],
   [
    "「{0}」 역할은 바꾼 뒤에도 들어오는 일이 처리하는 빠르기보다 많아요 — 할 일이 계속 쌓여요.",
    "Even after the change, more comes in to the “{0}” role than it can handle — to-dos keep piling up."
+  ],
+  [
+   "안에 든 파일 {0}개(하위 폴더 포함)가 함께 옮겨져요. {1}일 동안 휴지통에서 되살릴 수 있어요.",
+   "The {0} files in it (sub-folders included) go with it. You can restore it from the trash for {1} days."
+  ],
+  [
+   "폴더 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 폴더가 여기에 {0}일 동안 모여요.",
+   "Files and sub-folders deleted on a folder's screen, and folders you delete, gather here for {0} days."
+  ],
+  [
+   "안에 든 파일 {0}개(하위 폴더 포함)가 함께 옮겨져요. 휴지통에서 언제든 되살릴 수 있어요.",
+   "The {0} files in it (sub-folders included) go with it. You can restore it from the trash any time."
   ],
   [
    "사람 {0}명의 몫은 관리자에게만 보여요 — 누가 어떤 할 일을 쥐고 있는지는 관리자가 봐요.",
@@ -4209,8 +4272,20 @@
    "Assumed AI drafts take {0} off people's work (an assumption — check it against measurements once it's in place)."
   ],
   [
+   "채팅에서 이 폴더로 정리한 파일 카드 {0}개는 카드의 사본을 되살려 두어 그대로 열려요.",
+   "{0} chat file cards filed into this folder get their own copy back, so they keep opening."
+  ],
+  [
+   "{0}의 진행 중인 변형 {1}개도 함께 휴지통으로 가요 — 영구 삭제되면 함께 지워져요.",
+   "{0}'s {1} variations in progress go to the trash with it — and are deleted with it for good."
+  ],
+  [
    "AI 후보예요({0}). 「{1}」의 초안을 에이전트가 먼저 쓰면 사람 시간이 줄어요.",
    "It's an AI candidate ({0}). If an agent writes the first draft of “{1}”, people spend less time on it."
+  ],
+  [
+   "‘{0}’ 폴더를 되살렸어요 — 같은 이름의 폴더가 생겨서 ‘{1}’ 로 바꿨어요",
+   "Restored the folder \"{0}\" — a folder of that name was made meanwhile, so it is now \"{1}\""
   ],
   [
    "병목 「{0}」은 흔한 길 밖에 있어요. 그 길로 가는 건만 늦어져요.",
@@ -4229,12 +4304,24 @@
    "{1} to-dos have piled up at “{0}” — the oldest has waited {2} of working time."
   ],
   [
+   "구성원 {0}명 모두의 목록 · 검색 · 에이전트에서 바로 사라져요.",
+   "It disappears at once from the lists, search and agents of all {0} members."
+  ],
+  [
    "병목이 「{0}」에서 「{1}」로 옮겨 가요 — 그다음은 그 일을 봐요.",
    "The bottleneck moves from “{0}” to “{1}” — look at that step next."
   ],
   [
+   "‘{0}’ 폴더를 되살렸어요 — 구성원 · 설정 · 이력 그대로예요",
+   "Restored the folder \"{0}\" — members, settings and history as they were"
+  ],
+  [
    "병목 「{0}」을 AI가 도울 수 있는지는 아직 보지 않았어요.",
    "Whether AI can help with the bottleneck “{0}” hasn't been checked yet."
+  ],
+  [
+   "원래 자리(‘{0}’)에 다른 것이 있어 옆에 되살렸어요 — {1}",
+   "Something else is at its place (\"{0}\"), so it was restored beside it — {1}"
   ],
   [
    "「{0}」{1} AI가 초안을 먼저 씀(사람 일 {2} 덜기, 가정)",
@@ -4245,12 +4332,44 @@
    "Where the share of skipped cases is unknown, I assumed {0}."
   ],
   [
+   "다른 사람의 진행 중인 변형 {0}개도 함께 지워져요.",
+   "{0} variations in progress of other people are deleted with it."
+  ],
+  [
+   "휴지통으로 옮겼어요 — ‘{0}’ 폴더 · 파일 {1}개",
+   "Moved to the trash — the folder \"{0}\" · {1} files"
+  ],
+  [
    "효력일 뒤 근무일 {0}일 · 할 일 {1}개(건 {2}개)",
    "{0} working days since the effective date · {1} to-dos ({2} cases)"
   ],
   [
    "들어오는 건이 {0}% 바뀐다고 봤어요(가정).",
    "Assumed incoming cases change by {0}%."
+  ],
+  [
+   "{0}일 동안 휴지통에서 되살릴 수 있어요.",
+   "You can restore it from the trash for {0} days."
+  ],
+  [
+   "‘{0}’ 을(를) 휴지통으로 옮길까요?",
+   "Move \"{0}\" to the trash?"
+  ],
+  [
+   "‘{0}’ 폴더를 지금 영구 삭제할까요?",
+   "Delete the folder \"{0}\" for good now?"
+  ],
+  [
+   "‘{0}’ 폴더를 휴지통으로 옮길까요?",
+   "Move the folder \"{0}\" to the trash?"
+  ],
+  [
+   "휴지통에 {0}일 · 되살릴 수 있어요",
+   "In the trash for {0} days · can be restored"
+  ],
+  [
+   "그 밖에 {0}명의 변형도 함께 가요.",
+   "Variations of {0} more people go with it too."
   ],
   [
    "「{0}」에 할 일이 {1}건 쌓였어요{2}.{3}",
@@ -4293,6 +4412,14 @@
    "Couldn't find the “{0}” role."
   ],
   [
+   "휴지통으로 옮겼어요 — ‘{0}’",
+   "Moved to the trash — \"{0}\""
+  ],
+  [
+   "‘{0}’ 폴더를 영구 삭제했어요",
+   "Deleted the folder \"{0}\" for good"
+  ],
+  [
    "＋ 「{0}」 작은 건 건너뛰기",
    "＋ “{0}” skips small cases"
   ],
@@ -4313,6 +4440,14 @@
    "＋ “{0}” taken by an agent"
   ],
   [
+   "내가 소유한 폴더 · {0}개",
+   "Folders I own · {0}"
+  ],
+  [
+   "옆에 되살렸어요 — ‘{0}’",
+   "Restored beside it — \"{0}\""
+  ],
+  [
    "「{0}」{1} 「{2}」 역할이 맡음",
    "The “{2}” role takes “{0}”"
   ],
@@ -4331,6 +4466,14 @@
   [
    "「{0}」 역할에 {1}명을 더함",
    "Add {1} people to the “{0}” role"
+  ],
+  [
+   "지운 파일 · 폴더 {0}개",
+   "{0} deleted files and folders"
+  ],
+  [
+   "폴더 ‘{0}’ (파일 {1}개)",
+   "the folder \"{0}\" ({1} files)"
   ],
   [
    "「{0}」{1} 「{2}」{3} 나란히 함",
@@ -4389,6 +4532,14 @@
    "{2} of cases skip “{0}”"
   ],
   [
+   "‘{0}’ 폴더의 휴지통",
+   "Trash of the folder \"{0}\""
+  ],
+  [
+   "되살렸어요 — ‘{0}’",
+   "Restored — \"{0}\""
+  ],
+  [
    "기록 {0}건 · 추정",
    "{0} records · estimated"
   ],
@@ -4421,6 +4572,10 @@
    "“{0}” removed from the flow"
   ],
   [
+   "폴더 · 파일 {0}개",
+   "Folder · {0} files"
+  ],
+  [
    "「{0}」 한 사람당",
    "Per person in “{0}”"
   ],
@@ -4439,6 +4594,10 @@
   [
    "보통 {0} · 추정",
    "Typical {0} · estimated"
+  ],
+  [
+   "되살렸어요 — {0}",
+   "Restored — {0}"
   ],
   [
    "{0}단계 · 했음",
@@ -5631,6 +5790,10 @@
   [
    "보통 {0}",
    "Typical {0}"
+  ],
+  [
+   "{0} 지움",
+   "deleted {0}"
   ],
   [
    "시작{0}",

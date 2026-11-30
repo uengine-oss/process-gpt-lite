@@ -100,8 +100,9 @@ export const chipState = (p) => (p?.mode === 'ref' && p.working ? 'working' : p?
 // ---------- the link ----------
 export async function linkOf(threadId) {
   if (!threadId) return null
+  // (a folder in the trash is not attached while it is there — folders/trash.js; the link comes back with it)
   const [l] = await q(`select l.*, f.slug, f.name, f.kind as folder_kind, f.repo_path, f.default_branch
-                       from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id=$1`, [threadId])
+                       from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id=$1 and ${S.notTrashed('f')}`, [threadId])
   return l || null
 }
 
@@ -126,7 +127,7 @@ export const folderPayload = async (threadId) => payloadOf(await linkOf(threadId
 export async function withFolders(rows) {
   if (!rows?.length) return rows
   const links = await q(`select l.*, f.slug, f.name, f.kind as folder_kind, f.repo_path, f.default_branch
-                         from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id = any($1)`, [rows.map((r) => r.id)])
+                         from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id = any($1) and ${S.notTrashed('f')}`, [rows.map((r) => r.id)])
   const by = new Map(links.map((l) => [String(l.thread_id), l]))
   return Promise.all(rows.map(async (r) => ({ ...r, folder: await payloadOf(by.get(String(r.id))).catch(() => null) })))
 }
@@ -159,8 +160,16 @@ export async function projectFolder(user, { folder, newFolder } = {}) {
   return (await folderFrom(user, folder, 'runner')).folder
 }
 
+// A project's link to a folder in the trash (folders/trash.js) is kept as it is while the folder is there — it is the project's, and comes
+// back with the folder: nothing else is linked over it meanwhile
+async function trashedProjectLink(threadId) {
+  const [l] = await q(`select l.mode from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id=$1 and l.mode='project' and not ${S.notTrashed('f')}`, [threadId])
+  return !!l
+}
+const trashedRefusal = () => err(409, L('이 프로젝트의 폴더가 휴지통에 있어요 — 폴더를 되살리면 다시 이어져요.', "This project's folder is in the trash — it comes back once the folder is restored."))
 export async function linkProject(user, thread, folder) {
   if (!folder) return null
+  if (await trashedProjectLink(thread.id)) throw trashedRefusal()
   await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'project')
            on conflict (thread_id) do update set folder_id=$3, mode='project', variation_id=null, updated_at=now()`, [thread.id, user.id, folder.id])
   // a template: the project's own workspace now, from the template's main as it is at this moment
@@ -173,6 +182,7 @@ export async function attach(user, thread, key) {
   const { folder } = await folderFrom(user, key, 'viewer')
   const cur = await linkOf(thread.id)
   if (cur?.mode === 'project') throw err(409, L('이 프로젝트는 이미 폴더에서 작업하고 있어요.', 'This project already works in a folder.'))
+  if (await trashedProjectLink(thread.id)) throw trashedRefusal()
   await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'ref')
            on conflict (thread_id) do update set folder_id=$3, mode='ref', variation_id=null, updated_at=now()`, [thread.id, user.id, folder.id])
   await announce(user.id, thread.id)
@@ -362,7 +372,7 @@ export async function linkInstance(userId, messageId, instId) {
 export async function projectStepFolders() {
   const rows = await q(`select t.id, t.proc_inst_id, t.root_proc_inst_id, l.folder_id, l.variation_id
                         from todolist t join pro_thread_folders l on l.mode='project' and coalesce(t.root_proc_inst_id, t.proc_inst_id) = any(l.instances)
-                        join pro_folders f on f.id=l.folder_id and f.tenant_id=$1
+                        join pro_folders f on f.id=l.folder_id and f.tenant_id=$1 and ${S.notTrashed('f')}
                         where t.tenant_id=$1 and t.agent_orch is not null and t.agent_orch <> 'pgpt-pro-folders'
                         and not (coalesce(t.agent_config, '{}'::jsonb) ? 'folder') and t.status::text not in ('DONE','SUBMITTED','COMPLETED','CANCELLED')
                         and t.updated_at > now() - interval '2 days'`, [T()])

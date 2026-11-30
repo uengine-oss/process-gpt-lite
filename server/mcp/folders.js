@@ -130,6 +130,8 @@ export async function callTool(user, name, args = {}, ctx = {}) {
     const via = await REFS.resolve(own, asked, user)
     if (via?.state === 'locked') return text({ folder: own.name, path: asked, locked: true, note: L('이 사용자가 볼 수 없는 참조예요. 원본 폴더의 구성원만 내용을 봐요(사용자는 폴더 화면의 「접근 요청」으로 요청할 수 있어요).', "This user can't read this reference. Only members of its original folder see its content (they can ask with 「접근 요청」 on the folder screen).") })
     if (via?.state === 'dangling') return text({ folder: own.name, path: asked, note: L('원본에서 찾을 수 없는 참조예요.', "This reference's original can't be found.") })
+    // (its original folder is in the trash — lib/folders/trash.js: nothing of it until it is restored)
+    if (via?.state === 'trashed') return text({ folder: own.name, path: asked, note: REFS.refusal(via).message })
     const ok = via?.state === 'ok' ? via : null
     if (ok && !ok.path) return text(L('파일이 없어요.', "That file isn't there."))
     const folder = ok ? ok.source : own

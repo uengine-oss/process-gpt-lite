@@ -220,7 +220,7 @@ async function mailDoc(user, actionId, name, deps) {
 // the managed folders I edit (owner · editor), newest first; a work folder only for a document of its work
 export async function candidates(user, doc = {}) {
   const rows = await q(`select f.*, m.role from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
-                        where f.tenant_id=$1 and f.kind='managed' and m.role in ('owner','editor') order by f.updated_at desc`, [T(), String(user.id)])
+                        where f.tenant_id=$1 and f.kind='managed' and m.role in ('owner','editor') and ${S.notTrashed('f')} order by f.updated_at desc`, [T(), String(user.id)])
   return rows.filter((f) => ofWork(f.settings?.work, doc))
 }
 
@@ -409,7 +409,8 @@ export async function targetFolder(user, { slug = '', newFolder = '', why = '' }
     // (the look and the making of one name as one step here, under a lock taken before anything waits: a second call for the same name
     // takes the folder the first made. Across servers the folder's unique slug keeps it to one; the call that loses is told to try again)
     const out = await S.serial(`mk:${T()}:${name}`, async () => {
-      const [same] = await q('select * from pro_folders where tenant_id=$1 and name=$2', [T(), name])
+      // (a folder in the trash is not this name's folder any more — folders/trash.js)
+      const [same] = await q(`select * from pro_folders f where tenant_id=$1 and name=$2 and ${S.notTrashed('f')}`, [T(), name])
       if (same) {
         return { folder: (await S.access(same.slug, user, 'editor').catch((e) => {
           throw e.status === 403 ? fail(409, L(`같은 이름의 폴더 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A folder named ‘${name}’ already exists. Please choose another name.`)) : e

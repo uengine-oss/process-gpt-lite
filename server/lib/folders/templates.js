@@ -84,7 +84,8 @@ export function templateSettings(folder, user, on) {
 }
 export async function setTemplate(folder, user, on) {
   const settings = templateSettings(folder, user, on)
-  await q('update pro_folders set settings=$2, updated_at=now() where id=$1', [folder.id, settings])
+  // (only the mark changes, in the row as it is now — never a folder in the trash: S.patchFolder)
+  await S.patchFolder(folder, on ? { set: { template: settings.template } } : { drop: ['template'] })
   emit(user.id, 'folders', { slug: folder.slug })
   return { template: !!on }
 }

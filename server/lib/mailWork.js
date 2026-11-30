@@ -142,14 +142,15 @@ export function resultMarkdown(row, out, copied, by, { inst = '' } = {}) {
 // ---------- the folder of an instance ----------
 // by the instance; else the folder of its case (a case moved on: run.js moveCase starts a new instance of the same work), which then
 // knows this instance too
+// (a work folder in the trash — lib/folders/trash.js — is not this work's any more: a new one is made if the work goes on)
 export async function workFolderOf(instId) {
   if (!instId) return null
-  const [f] = await q(`select * from pro_folders where tenant_id=$1 and settings ? 'work' and (settings->'work'->'instances') ? $2 order by created_at limit 1`, [T(), String(instId)])
+  const [f] = await q(`select * from pro_folders where tenant_id=$1 and settings ? 'work' and not (settings ? 'trash') and (settings->'work'->'instances') ? $2 order by created_at limit 1`, [T(), String(instId)])
   if (f) return f
   const [c] = await q(`select id::text as id from pro_po_cases where tenant_id=$1 and $2 = any(instances) limit 1`, [T(), String(instId)]).catch(() => [])
   if (!c) return null
   const [g] = await q(`update pro_folders set settings = jsonb_set(settings, '{work,instances}', coalesce(settings->'work'->'instances', '[]'::jsonb) || to_jsonb($3::text))
-                       where id = (select id from pro_folders where tenant_id=$1 and settings->'work'->>'caseId' = $2 order by created_at limit 1) returning *`, [T(), c.id, String(instId)])
+                       where id = (select id from pro_folders where tenant_id=$1 and settings->'work'->>'caseId' = $2 and not (settings ? 'trash') order by created_at limit 1) returning *`, [T(), c.id, String(instId)])
   return g || null
 }
 
@@ -459,7 +460,7 @@ export async function folderView(instId, user) {
 // Lite's own step workers (pgpt-pro-*) read it through stepContext instead
 export async function stepFolders() {
   const rows = await q(`select t.id, f.id as folder_id
-                        from todolist t join pro_folders f on f.tenant_id=$1 and f.settings ? 'work' and (f.settings->'work'->'instances') ? coalesce(t.root_proc_inst_id, t.proc_inst_id)
+                        from todolist t join pro_folders f on f.tenant_id=$1 and f.settings ? 'work' and not (f.settings ? 'trash') and (f.settings->'work'->'instances') ? coalesce(t.root_proc_inst_id, t.proc_inst_id)
                         where t.tenant_id=$1 and t.agent_orch is not null and t.agent_orch::text not like 'pgpt-pro-%'
                           and not (coalesce(t.agent_config, '{}'::jsonb) ? 'folder') and t.status::text not in ('DONE','SUBMITTED','COMPLETED','CANCELLED')
                           and t.updated_at > now() - interval '2 days'`, [T()])
@@ -471,7 +472,8 @@ export async function stepFolders() {
 }
 // work folders with a finished step not yet recorded
 export async function sweep() {
-  const rows = await q(`select f.id from pro_folders f where f.tenant_id=$1 and f.settings ? 'work' and exists (
+  // (a work folder in the trash records nothing — lib/folders/trash.js)
+  const rows = await q(`select f.id from pro_folders f where f.tenant_id=$1 and f.settings ? 'work' and not (f.settings ? 'trash') and exists (
                           select 1 from todolist t where t.proc_inst_id in (select jsonb_array_elements_text(f.settings->'work'->'instances'))
                             and t.status::text in ('DONE','SUBMITTED') and t.output is not null and not (coalesce(f.settings->'work'->'recorded', '[]'::jsonb) ? t.id::text)
                             and not (coalesce(t.agent_config, '{}'::jsonb) ? 'folder') and not (coalesce(t.agent_config, '{}'::jsonb) ? 'local') and t.updated_at > now() - interval '14 days')

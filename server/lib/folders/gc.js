@@ -80,7 +80,8 @@ export async function dropQuarantines(repo) {
 
 // every folder of the current tenant, one at a time, one log line each
 export async function gcTenant(opts = {}) {
-  const rows = await q(`select * from pro_folders where tenant_id=$1 and kind <> 'linked' order by created_at`, [config.tenantId])
+  // (a folder in the trash is packed no more — it goes for good after its days: folders/trash.js)
+  const rows = await q(`select * from pro_folders where tenant_id=$1 and kind <> 'linked' and not (coalesce(settings, '{}'::jsonb) ? 'trash') order by created_at`, [config.tenantId])
   const done = []
   for (const f of rows) {
     const where = `${config.tenantId}/${f.slug}`

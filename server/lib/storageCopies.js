@@ -28,7 +28,7 @@ const PAGE = 200
 const LOCK = 'pgpt-lite/storage-copies'
 const BUCKET = 'files'
 // the places, besides messages and shares, that may hold a stored address (cardCopies.js SCANS — the same list)
-const SCANS = [
+export const SCANS = [
   ['pro_refers', 'message'], ['pro_refers', 'used'], ['pro_refers', 'requestable'],
   ['pro_schedules', 'prompt'], ['pro_schedules', 'params'], ['pro_schedules', 'state'],
   ['pro_local_jobs', null],
@@ -82,7 +82,8 @@ async function folderHolds(filed, ownerId, deps, trees = null) {
   const S = deps.S || await import('./folders/service.js')
   const G = deps.G || await import('./folders/git.js')
   const [f] = await q('select * from pro_folders where id=$1', [filed.folderId])
-  if (!f || f.kind !== 'managed') return false
+  // (a folder in the trash holds nothing for this: its card keeps its own copy — lib/folders/trash.js gives one back to those that lost it)
+  if (!f || f.kind !== 'managed' || f.settings?.trash) return false
   if (!(await S.roleOf(f, { id: ownerId }))) return false
   let blobs = trees?.get(f.id)
   if (!blobs) {

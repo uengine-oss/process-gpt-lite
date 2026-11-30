@@ -498,7 +498,8 @@ export function gitRoutes({ maxPush = MAX_PUSH, device = false, check = null, af
           if (why) return deny(res, 403, why)
         }
         const [folder] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [folderId, claims.tenant])
-        if (!folder) return deny(res, 404, 'no such folder')
+        // (a folder in the trash is served to nobody — folders/trash.js)
+        if (!folder || folder.settings?.trash) return deny(res, 404, 'no such folder')
         if (folder.kind === 'linked') return deny(res, 403, 'a linked folder is not served over git')
         if (service !== 'git-receive-pack' || pathInfo === '/info/refs') return await backend(req, res, folder, pathInfo, null, { hide: await hiddenFor(folder, claims) })
         // a push: which refs it may name is decided here, before git sees it; what it brought, by git's pre-receive check (pushCheck.js)

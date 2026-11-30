@@ -181,6 +181,15 @@ export const pendingJwt = new Map()
 
 async function finish(folder, row, user) {
   const result = await G.head(row.worktree_path)
+  // (a commit in what comes in that says this server's folder trash made it — only the trash itself, on main, makes those: folders/trash.js
+  // reads its marks from them — is never merged: a workroom's own git, or anything else that set that name, would forge one)
+  const { TRASH_COMMITTER_EMAIL } = await import('./pushCheck.js')
+  const forged = (await G.git(folder.repo_path, ['log', '--format=%ce', `${folder.default_branch}..${result}`], { check: false })).split('\n').map((x) => x.trim().toLowerCase())
+  if (forged.includes(TRASH_COMMITTER_EMAIL)) {
+    // (put away as 「그만두기」 does: the integration's worktree goes, its variations stay as they were)
+    await abort(folder, row)
+    throw err(409, L('반영할 변형에 서버의 휴지통 이름으로 만든 커밋이 있어 반영하지 않았어요.', "A variation to merge holds a commit made in the name of this server's folder trash, so nothing was merged."), 'trash_forged')
+  }
   // people may have edited main meanwhile: keep their edit, then try to move main forward
   // (one writer in main: an IeumOffice save does not land between the save and the fast-forward)
   const ff = await S.serial(folder.id, async () => {

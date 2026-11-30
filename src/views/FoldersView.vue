@@ -17,7 +17,7 @@ const app = useApp()
 const route = useRoute()
 const slug = computed(() => route.params.slug || '')
 const vid = computed(() => route.params.variation || '')
-const preview = ref(null)   // { folder, file, ref, refLabel }
+const preview = ref(null)   // { folder, file, ref, refLabel, trash?, onRestore? } — trash: a file in the trash (FilePreview, read only)
 function open(p) { preview.value = { ref: 'main', ...p } }
 // a document edited in place was saved into the folder: the file list and 이력 follow
 const detail = ref(null)
@@ -53,7 +53,8 @@ watch(() => [slug.value, route.query.file, route.query.ref], async ([s, file, at
       <FolderDetail v-else-if="slug" ref="detail" :key="slug" :slug="slug" @preview="open" />
       <FolderList v-else @preview="open" />
     </div>
-    <FilePreview v-if="preview" ref="sheet" :file="preview.file" :folder="preview.folder" :ref_="preview.ref" :ref-label="preview.refLabel" @close="preview = null" @changed="refresh" />
+    <FilePreview v-if="preview" ref="sheet" :file="preview.file" :folder="preview.folder" :ref_="preview.ref" :ref-label="preview.refLabel" :trash="preview.trash || null" @close="preview = null" @changed="refresh"
+      @restore="() => { const p = preview; preview = null; p?.onRestore?.() }" />
   </div>
 </template>
 
