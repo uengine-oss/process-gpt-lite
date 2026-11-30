@@ -10,6 +10,8 @@
 // 정식 프로세스(녹화 rec-1815): 제목 줄 오른쪽의 보기 탭 「지도 | BPMN」(?view=bpmn — 같은 모델의 두 보기, 옛 「보기 › 스냅샷 보기」 대신),
 // BPMN 탭(OntoBpmnTab)의 레인을 누르면 레인 시트(OntoLaneSheet — 누가 · 에이전트 우선순위 · 템플릿 폴더), 단계를 누르면 지도와 같은 단계 패널.
 // 제목 줄의 단계 배지 + 「채택」 → 시뮬레이션 점검과 「제안으로 / 자동으로」(OntoSimPanel mode adopt), BPMN 탭의 「시뮬레이션」 → 한 걸음씩.
+// 「고치기 › 병목 보기」를 연 채 BPMN 탭으로 가면 같은 칠 · 꼬리표 · 흔한 길 · 범례가 BPMN 위에(2026-11-30 「기존 BPMN 위에다가 뿌리던 병목 그
+// 표시 방법」 — flowBpmn.js), 시뮬레이션이 칠하는 동안은 시뮬레이션이 이긴다.
 // 「＋ 새 프로세스」 → 왼쪽의 넓은 패널(OntoCreatePanel — 큰 입력 + 문서 · 절차 · 마이닝 추천 · 메일 · Classic 정의를 재료로), 지도는 오른쪽으로.
 // 말로 고치기 · 더하기 · 의견: 지도 아래의 입력 칸(OntoEditBox)에 말하면 계획(POST /ontology/edit/plan)을 미리 보기 패널(OntoEditPreview)과
 // 지도(고친 뒤의 더함 · 뺌 · 바뀜)로 보여 주고, 적용(관리자) · 의견으로 남기기. 사람이 고친 프로세스는 다듬은 흐름이 기본(「다듬은 것 · 찾은 대로」),
@@ -40,6 +42,8 @@ import OntoDocsPanel from '../components/ontology/OntoDocsPanel.vue'
 import OntoBranch from '../components/ontology/OntoBranch.vue'
 import OntoCandidatesPanel from '../components/ontology/OntoCandidatesPanel.vue'
 import OntoFlowPanel from '../components/ontology/OntoFlowPanel.vue'
+import OntoFlowLegend from '../components/ontology/OntoFlowLegend.vue'
+import { heatSig } from '../components/ontology/flowBpmn.js'
 import OntoRefine from '../components/ontology/OntoRefine.vue'
 import OntoEdgeRule from '../components/ontology/OntoEdgeRule.vue'
 import MapLegend from '../components/ontology/MapLegend.vue'
@@ -596,6 +600,8 @@ async function adoptFromSim(x) {
 }
 watch(procKey, () => {
   laneOpen.value = false; simOpen.value = false; simPaint.value = null; bpmnInfo.value = { lanes: [], tasks: [] }
+  // (병목 보기: the old process's count is not painted on the new one's steps while the panel counts it)
+  if (flowOpen.value) { clearFlowHeat(); marks.value = new Map() }
   // (전체 · 루틴에는 BPMN 이 없다: 지도로)
   if (tabView.value === 'bpmn' && map.value && (!proc.value || isRoutine.value)) tabView.value = 'map'
 })
@@ -685,13 +691,25 @@ const marks = ref(new Map())
 watch(candOpen, (on) => { if (on) flowOpen.value = false; else if (!flowOpen.value) marks.value = new Map() })
 // 병목 보기(OntoFlowPanel): 지금 쌓인 할 일로 일을 칠하고(병목 · 많고 적음 · 에이전트 구간 · 바깥 대기), 꼬리표를 달고, 흔한 길을 굵게
 // ?view=flow (옛 /improve 주소가 넘어오는 곳) — 지도를 열면 병목 보기부터
+// BPMN 탭에도 같은 칠(flowBpmn.js flowOnBpmn — 일 → BPMN 요소, 흔한 길 → 시퀀스 흐름): 패널은 열린 채, 같은 셈을 다시 읽지 않고 보이는 쪽에 칠한다.
+// 시뮬레이션이 한 걸음씩 칠하는 동안은 그 칠이 이기고, 끝나면 돌아온다
 const flowOpen = ref(String(route.query.view || '') === 'flow')
-const flowHeat = ref({ badges: new Map(), ways: new Set() })
+const NO_HEAT = () => ({ proc: '', marks: new Map(), badges: new Map(), ways: new Set(), steps: new Map(), path: { keys: [], parallel: [] } })
+const flowHeat = ref(NO_HEAT())
 const NO_BADGES = new Map(), NO_WAYS = new Set()
-function onFlowHeat(h) { if (!flowOpen.value) return; marks.value = h.marks; flowHeat.value = { badges: h.badges, ways: h.ways } }
+// (the panel counts again every 10 s: the same picture is not handed on again — the map and the BPMN keep their overlays and tooltips)
+let flowSig = heatSig(flowHeat.value)
+function onFlowHeat(h) {
+  if (!flowOpen.value) return
+  const sig = heatSig(h)
+  if (sig === flowSig) return
+  flowSig = sig
+  marks.value = h.marks; flowHeat.value = h
+}
+function clearFlowHeat() { flowHeat.value = NO_HEAT(); flowSig = heatSig(flowHeat.value) }
 watch(flowOpen, (on) => {
   if (on) { candOpen.value = false; return }
-  flowHeat.value = { badges: new Map(), ways: new Set() }
+  clearFlowHeat()
   if (!candOpen.value) marks.value = new Map()
 })
 function toggleFlow() { sel.value = null; flowOpen.value = !flowOpen.value }
@@ -768,7 +786,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="pmap ontomap" :class="{ full }">
     <TopBar v-show="!full" />
-    <div class="content" :class="{ narrow, sheet: narrow && (sel || valuesOpen || plan || opinionsOpen) }">
+    <div class="content" :class="{ narrow, sheet: narrow && (sel || valuesOpen || plan || opinionsOpen || (flowOpen && bpmnOn)) }">
       <div v-if="full" class="hot" aria-hidden="true" @mouseenter="menuIn" />
       <div ref="menuEl" class="menu" :class="{ drawer: full, open: full && menuOpen, glass: full, tg: !!toolGroup }" data-testid="onto-menu" @mouseenter="menuIn" @mouseleave="menuOut">
       <div class="head">
@@ -959,6 +977,7 @@ onBeforeUnmount(() => {
           <div ref="stageEl" class="stage" :class="{ bp: bpmnOn, side: sideOpen && !narrow }" :data-preview="preview?.kind || ''" :data-side="pside" :data-flow="flowMode">
           <!-- BPMN 탭: 같은 프로세스를 레인 · 단계로(레인을 누르면 레인 시트, 단계를 누르면 단계 패널) -->
           <OntoBpmnTab v-if="bpmnOn" :proc="proc" :at="at" :admin="!!status?.admin" :call="childCall" :picked="bpmnPicked" :sim-markers="simPaint" :version="laneVersion" :sim-on="simOpen && simMode === 'sim'"
+            :flow="flowOpen ? flowHeat : null"
             @pick="onBpmnPick" @loaded="(x) => (bpmnInfo = x)" @sim="openSim('sim')" />
           <template v-else>
           <p v-if="!graph.tasks.length" class="none">{{ at ? '그날에는 아직 그린 지도가 없어요.' : '이 θ 로는 남는 일이 없어요.' }}</p>
@@ -982,13 +1001,7 @@ onBeforeUnmount(() => {
               <span>사건 → 일 간선을 눌러 정해요</span>
             </template>
           </div>
-          <div v-else-if="graph.tasks.length && flowOpen" class="legend" data-testid="onto-flow-legend">
-            <span><i class="lg bott" />병목(할 일이 가장 많이 쌓인 사람 단계)</span>
-            <span><i class="lg heat" />할 일이 쌓인 일 — 짙을수록 많아요</span>
-            <span><i class="lg agent" />에이전트 구간</span>
-            <span><i class="lg out" />바깥 대기(고객)</span>
-            <span><svg width="26" height="10"><path d="M1 5h24" stroke="#d6336c" stroke-width="3.5" /></svg>흔한 길(크리티컬 패스)</span>
-          </div>
+          <OntoFlowLegend v-else-if="graph.tasks.length && flowOpen" />
           <div v-else-if="graph.tasks.length && marks.size" class="legend" data-testid="onto-cand-legend">
             <span><i class="lg high" />AI가 맡을 수 있는 일</span>
             <span><i class="lg mid" />AI가 초안 · 사람이 확인</span>
@@ -1192,10 +1205,6 @@ h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
 .lg.mid { background: color-mix(in srgb, #2f9e6e 14%, transparent); border: 1.5px dashed #2f9e6e; }
 .lg.human { background: color-mix(in srgb, #d9822b 26%, transparent); border: 2px solid #d9822b; }
 .lg.dim { border: 1px solid var(--hairline); opacity: .5; }
-.lg.bott { background: color-mix(in srgb, #d6336c 30%, transparent); border: 2.5px solid #d6336c; }
-.lg.heat { background: linear-gradient(90deg, color-mix(in srgb, #e8590c 9%, transparent), color-mix(in srgb, #e8590c 34%, transparent)); border: 2px solid #e8590c; }
-.lg.agent { background: color-mix(in srgb, #2f9e6e 14%, transparent); border: 1.5px dashed #2f9e6e; }
-.lg.out { border: 1.5px dotted var(--text-tertiary); }
 .legend .and { font-weight: 600; color: var(--color-info); }
 /* 보기 탭(지도 | BPMN) · 단계 배지 + 채택 — 제목 줄 오른쪽 */
 .vtabs { display: inline-flex; height: 38px; padding: 3px; gap: 2px; border-radius: 19px; }

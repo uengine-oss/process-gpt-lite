@@ -17,6 +17,9 @@
 //   에이전트 없이 · F-PO-26b 단계 패널의 「누가」는 실제로 돌 것(레인이 정하면 레인에서) · F-PO-28a 「운영 › 단계」의 올리기 단추도 채택 전 점검을 거침 ·
 //   F-PO-30b 정의가 바뀐 것을 다시 고르면 지금 정의대로 다시 옮기고, 정의마다의 결과(다시 옮김 · 찾지 못함)를 보이며 옮긴 것만 센다
 //   (검토 2회차) F-PO-28 에 채택 전 점검은 시뮬레이션의 입력 없이 서버와 같은 몸 · 서버가 409 면 다시 점검하고 확인을 비움
+//   F-PO-33 병목 보기를 BPMN 위에(2026-11-30 「지금 라이트 버전에 만들어 놓은 기존 BPMN 위에다가 뿌리던 병목 그 표시 방법하고 에이전트의 그 뭐 구간
+//   분석하고 … 다 연동이 되면 좋겠어요」): 건 · 할 일을 넣고 병목 보기 → BPMN — 병목 칠 · 꼬리표 · 굵은 흔한 길 · 범례 · 에이전트 구간, 지도 ↔ BPMN 에서
+//   패널은 그대로(다시 읽지 않음), 단계를 누르면 단계 패널, 고쳐 보기의 「→」, 시뮬레이션이 칠하는 동안은 시뮬레이션 · 닫으면 돌아옴, 휴대폰은 단계 단추마다
 // 자기 스택을 띄운다(lib/localStack.js — 실제 BFF(테넌트 pf-formal-e2e, PRO_BACKGROUND=0) + 로컬 Supabase + Vite, BFF :9141 · 웹 :5541). 로컬에는
 // Ontological 이 없어 회사 그래프만 BFF 안의 대역(server/test/fixtures/graphBoot.mjs, 제어 문 :9146)이고, 모델은 대역(:9147 — 문서 읽기에
 // 정해 둔 절차를 돌려준다)이다. 회사 · 사람은 지어낸 것(한빛정밀(주): 김도현 관리자 · 정하윤 영업 · 오세린 재무 · 문태경 대표).
@@ -851,4 +854,179 @@ test('F-PO-32 데스크톱 CLI — 레인의 템플릿 폴더가 담당자 컴�
     expect(JSON.stringify(calls)).toContain('.pgl-templates/견적 템플릿/')
     expect(log.join('\n')).not.toMatch(/template .*:/)
   } finally { pc.stop() }
+})
+
+// 병목 보기의 재료(F-PO-33): 「견적 요청 처리」의 지도 건 — 끝난 건 8개(요청 접수 → 자료 조사(업무 에이전트가 끝까지) → 견적서 작성 → 대표 승인 →
+// 고객 회신)와 열린 건 9개(견적서 작성에 6 · 대표 승인에 2 · 요청 접수에 1). 할 일(todolist)의 일 이름이 지도의 일이고, 시각 열은 한국 시각 벽시계.
+// 걸린 시간은 근무 시간(평일 9~18시)으로 재므로, 건은 지난 평일의 근무 시간에 두고 견적서 작성은 2~6시간으로 고르지 않게(빠른 건 = 일, 나머지 = 기다림).
+// 맡은 이가 여럿인 할 일도 엔진처럼(mapengine.js — user_id · username 은 쉼표 목록): 자료 조사 둘은 정하윤 컴퓨터의 Claude Code 가 끝까지
+// [Claude Code, 정하윤], 열린 견적서 작성 둘은 AI 초안 [업무 에이전트, 정하윤]. 에이전트는 users.is_agent 인 사용자다
+const FLOW_SEED = 'pf-flow'
+const AGENT_ID = '00000000-0000-4000-8000-00000000a9e1'
+const CLI_ID = '00000000-0000-4000-8000-00000000a9e2'
+async function seedFlow() {
+  for (const [id, name, alias] of [[AGENT_ID, '업무 에이전트', 'onto-agent'], [CLI_ID, 'Claude Code', 'local-claude-code']]) {
+    await S.q(`insert into users (id, username, email, tenant_id, is_agent, is_admin, is_draft, agent_type, alias, permission_ids) values ($1,$2,$3,$4,true,false,false,'agent',$5,'{}')
+               on conflict (id, tenant_id) do nothing`, [id, name, `${alias}@${TENANT}`, TENANT, alias])
+  }
+  const CLI = { id: `${CLI_ID},${HA.id}`, name: 'Claude Code,정하윤', agent: true }
+  const DRAFT = { id: `${AGENT_ID},${HA.id}`, name: '업무 에이전트,정하윤', mode: 'DRAFT' }
+  const H = 3_600_000, D = 24 * H, KST = 9 * H, now = Date.now()
+  // the weekdays before today, each at its midnight in Korea's clock
+  const days = []
+  for (let d = Math.floor((now + KST) / D) * D - KST - D; days.length < 12; d -= D) { const wd = new Date(d + KST).getUTCDay(); if (wd !== 0 && wd !== 6) days.push(d) }
+  const ORDER = ['요청 접수', '자료 조사', '견적서 작성', '대표 승인', '고객 회신']
+  const who = { '요청 접수': HA, '자료 조사': { id: AGENT_ID, name: '업무 에이전트', agent: true }, '견적서 작성': HA, '대표 승인': MUN, '고객 회신': HA }
+  const hours = (task, i) => ({ '요청 접수': 0.5, '자료 조사': 0.1, '견적서 작성': [2, 3, 3.5, 4, 4.5, 5, 5.5, 6][i % 8], '대표 승인': 1, '고객 회신': 0.5 }[task])
+  // open: the step index a case waits at (ORDER.length: done)
+  const plan = [
+    ...Array.from({ length: 8 }, (_, i) => ({ start: days[i + 1] + 9.5 * H, open: ORDER.length })),
+    ...Array.from({ length: 6 }, (_, i) => ({ start: days[i % 3] + (10 + i * 0.5) * H, open: 2 })),
+    ...Array.from({ length: 2 }, (_, i) => ({ start: days[i + 4] + 11 * H, open: 3 })),
+    { start: days[0] + 16 * H, open: 0 },
+  ]
+  const kst = (ms) => `(to_timestamp(${(ms / 1000).toFixed(3)}) at time zone 'Asia/Seoul')`
+  let n = 0
+  for (const c of plan) {
+    const i = n, inst = `${FLOW_SEED}-${n++}-${now}`
+    const done = c.open >= ORDER.length
+    await S.q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, status, tenant_id, participants) values ($1,$2,null,$3,$4,$5)`,
+      [inst, `견적 요청 처리 · 시험 ${n}`, done ? 'COMPLETED' : 'RUNNING', TENANT, [HA.id, MUN.id]])
+    await S.q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, engine, instances, status, run_mode, created_at) values ($1,$2,'요청 접수',$3,$4,'map',$5,$6,'hitl', to_timestamp($7))`,
+      [TENANT, KEY, KIM.id, { kind: 'manual', subject: `시험 견적 ${n}`, seed: FLOW_SEED }, [inst], done ? 'done' : 'running', c.start / 1000])
+    let t = c.start
+    for (let k = 0; k <= Math.min(c.open, ORDER.length - 1); k++) {
+      const task = ORDER[k], open = k === c.open
+      const w = task === '자료 조사' && i < 2 ? CLI : task === '견적서 작성' && open && i >= 8 && i < 10 ? DRAFT : who[task]
+      const end = open ? null : t + hours(task, i) * H
+      await S.q(`insert into todolist (id, tenant_id, user_id, username, proc_inst_id, root_proc_inst_id, activity_id, activity_name, status, agent_mode, start_date, end_date)
+                 values (gen_random_uuid(), $1, $2, $3, $4, $4, $5, $6, $7::todo_status, $8, ${kst(t)}, ${end ? kst(end) : 'null'})`,
+        [TENANT, w.id, w.name, inst, `${FLOW_SEED}-${k}`, task, open ? 'IN_PROGRESS' : 'DONE', w.agent ? 'COMPLETE' : w.mode || null])
+      if (end) t = end
+    }
+  }
+}
+
+test('F-PO-33 병목 보기를 BPMN 위에 — 병목 칠 · 꼬리표 · 굵은 흔한 길 · 범례, 지도 ↔ BPMN 에서 같은 패널, 시뮬레이션이 칠하는 동안은 시뮬레이션', async ({ browser }) => {
+  test.setTimeout(180_000)
+  await seedFlow()
+  // the same analysis the panel reads: 견적서 작성 is the bottleneck (6 open, a person's step), 자료 조사 an agent's (its runs)
+  const f = await S.api(KIM.token, `/ontology/flow?proc=${encodeURIComponent(KEY)}`)
+  expect(f.bottleneck?.key, JSON.stringify(f.bottleneck)).toBe('견적서 작성')
+  // (F-PO-32's desktop case may still hold its 견적서 작성 when this runs after it)
+  const W = f.bottleneck.wip
+  expect(W).toBeGreaterThanOrEqual(6)
+  expect(f.agentSteps.map((a) => a.key)).toContain('자료 조사')
+  expect(f.tasks.find((t) => t.key === '견적서 작성').time.grade).toBe('run')
+  const keys = f.path.steps.map((s) => s.key)
+  expect(keys.slice(0, 3), keys.join(' → ')).toEqual(['요청 접수', '자료 조사', '견적서 작성'])
+  // 사람 · 에이전트마다(관리자): 정하윤은 한 줄(자기 행 · AI 초안 행 · 컴퓨터의 CLI 행이 한 사람) — 할 일 6 이상, 에이전트 줄은 에이전트의 이름만
+  const R = f.resources.list
+  expect(R.filter((r) => r.kind === 'person' && r.name === '정하윤')).toHaveLength(1)
+  expect(R.find((r) => r.kind === 'person' && r.name === '정하윤').wip).toBeGreaterThanOrEqual(6)
+  expect(R.find((r) => r.kind === 'agent' && r.name === '업무 에이전트')?.steps).toEqual(['자료 조사'])
+  expect(R.find((r) => r.kind === 'agent' && r.name === 'Claude Code')?.userId).toBe(CLI_ID)
+  expect(R.filter((r) => /,/.test(`${r.name}${r.userId || ''}`)), JSON.stringify(R)).toHaveLength(0)
+  // 관리자가 아닌 사람(정하윤): 누가 어떤 할 일을 쥐고 있는지는 빼고 — 에이전트 줄(사용자 id 없이)과 사람 수만
+  const fh = await S.api(HA.token, `/ontology/flow?proc=${encodeURIComponent(KEY)}`)
+  expect(fh.resources.limited).toBe(true)
+  expect(fh.resources.list.map((r) => r.name).sort()).toEqual(['Claude Code', '업무 에이전트'])
+  expect(fh.resources.list.every((r) => r.kind === 'agent' && !('userId' in r))).toBe(true)
+  expect(fh.resources.people, '정하윤 · 문태경 — 초안 행의 [에이전트, 사람] 을 두 사람으로 세지 않는다').toBe(2)
+  for (const leak of ['정하윤', '문태경', HA.id, MUN.id]) expect(JSON.stringify(fh.resources)).not.toContain(leak)
+
+  const page = await open(browser, KIM, WIDE, `/process-map?proc=${encodeURIComponent(KEY)}&view=flow`)
+  const flowReads = []
+  page.on('request', (r) => { if (r.url().includes('/api/ontology/flow?')) flowReads.push(Date.now()) })
+  const panel = page.getByTestId('onto-flow')
+  await expect(panel.getByTestId('onto-flow-bottleneck')).toHaveAttribute('data-task', '견적서 작성')
+  await expect(panel.getByTestId('onto-flow-resources')).toContainText('정하윤')
+  // 지도: 꼬리표 · 범례
+  await expect(page.locator('[data-testid=onto-flow-badge][data-kind=bott]')).toHaveCount(1)
+  await expect(page.getByTestId('onto-flow-legend')).toBeVisible()
+  // the panel's element: still the same one after the switch (not mounted again — no second count)
+  await panel.evaluate((el) => { el.dataset.keep = 'same' })
+  const reads0 = flowReads.length
+  await bpmnTab(page)
+  const tab = page.getByTestId('onto-bpmn-tab')
+  const task = (k) => tab.locator(`[data-testid=bpmn-task][data-task="${k}"]`)
+  await expect(task('견적서 작성')).toHaveClass(/cs-fl-bott/)
+  await expect(task('자료 조사')).toHaveClass(/cs-fl-agent/)
+  await expect(task('대표 승인')).toHaveClass(/cs-fl-heat/)
+  const bott = tab.locator('[data-testid=bpmn-flow-badge][data-kind=bott]:visible')
+  await expect(bott).toHaveCount(1)
+  await expect(bott).toContainText(`병목 · 할 일 ${W}`)
+  await expect(bott).toContainText('보통')
+  await expect(tab.locator('[data-testid=bpmn-flow-badge][data-kind=agent]:visible')).toContainText('에이전트')
+  await expect(task('견적서 작성').locator('title')).toContainText(`지금 할 일 ${W}`)
+  // 흔한 길: 요청 접수 → 자료 조사 의 흐름이 굵게(지도와 같은 색), 흔한 길이 아닌 흐름은 흐리게
+  const idOf = (k) => task(k).getAttribute('data-element-id')
+  const way = tab.locator(`[data-testid=bpmn-flow][data-source="${await idOf('요청 접수')}"][data-target="${await idOf('자료 조사')}"]`)
+  await expect(way).toHaveClass(/cs-fl-path/)
+  expect(await way.locator('.djs-visual > path').first().evaluate((el) => parseFloat(getComputedStyle(el).strokeWidth))).toBeGreaterThanOrEqual(3)
+  expect(await tab.locator('.djs-connection.cs-fl-path').count()).toBeGreaterThanOrEqual(keys.length - 1)
+  await expect(tab.getByTestId('onto-flow-legend')).toBeVisible()
+  await expect(tab.getByTestId('onto-flow-legend')).toContainText('흔한 길')
+  // the same panel (not mounted again), nothing read again by switching — at most the panel's own 10 s refresh may land in between
+  await expect(panel).toHaveAttribute('data-keep', 'same')
+  expect(flowReads.length - reads0, '탭을 바꿔도 병목 보기를 다시 셈하지 않는다').toBeLessThanOrEqual(1)
+  await shot(page, '1280-33-bpmn-flow')
+  // 고쳐 보기: 「견적서 작성」 AI 초안 먼저(사람의 일이 반으로) → BPMN 의 병목 꼬리표에도 「할 일 6 → n」
+  await panel.locator('[data-testid=onto-plan-chip][data-kind=draft][data-task="견적서 작성"]').click()
+  await expect(panel.getByTestId('onto-plan-result')).toBeVisible({ timeout: 20_000 })
+  await expect(bott).toContainText('→')
+  await shot(page, '1280-33-bpmn-flow-plan')
+  // 지도로 돌아가도 같은 패널 · 같은 칠
+  await page.getByTestId('onto-view-map').click()
+  await expect(page.locator('[data-testid=onto-flow-badge][data-kind=bott]')).toContainText('→')
+  await expect(panel).toHaveAttribute('data-keep', 'same')
+  await bpmnTab(page)
+  // 칠한 단계를 누르면 지도와 같은 단계 패널(칠은 그대로)
+  await task('견적서 작성').click()
+  await expect(page.getByTestId('onto-task-panel')).toBeVisible()
+  await expect(page.locator('aside.side .tt b')).toHaveText('견적서 작성')
+  await expect(task('견적서 작성')).toHaveClass(/cs-fl-bott/)
+  await expect(task('견적서 작성')).toHaveClass(/cs-picked/)
+  await page.locator('aside.side button[aria-label="닫기"]').click()
+  await expect(panel).toBeVisible()
+  // 시뮬레이션이 한 걸음씩 칠하는 동안은 시뮬레이션의 색만 — 병목 칠 · 꼬리표 · 범례는 쉰다
+  await page.getByTestId('onto-bpmn-sim').click()
+  const sim = page.locator('[data-testid=onto-sim-panel][data-mode=sim]')
+  await expect(sim.getByTestId('onto-sim-run')).toHaveText('다시 돌려 보기', { timeout: 20_000 })
+  await expect(tab.locator('[data-testid=bpmn-task][class*="cs-running"], [data-testid=bpmn-task][class*="cs-waiting"], [data-testid=bpmn-task][class*="cs-next"]').first()).toBeVisible()
+  await expect(tab.locator('[data-testid=bpmn-task][class*="cs-fl-"]')).toHaveCount(0)
+  await expect(tab.locator('[data-testid=bpmn-flow-badge]')).toHaveCount(0)
+  await expect(tab.getByTestId('onto-flow-legend')).toHaveCount(0)
+  await shot(page, '1280-33-bpmn-flow-sim')
+  // 시뮬레이션을 닫으면 병목 보기가 돌아온다
+  await page.locator('aside.side button[aria-label="닫기"]').click()
+  await expect(panel).toBeVisible()
+  await expect(task('견적서 작성')).toHaveClass(/cs-fl-bott/)
+  await expect(bott).toHaveCount(1)
+  await expect(tab.getByTestId('onto-flow-legend')).toBeVisible()
+  expect(page.errors).toEqual([])
+  await page.context().close()
+
+  // 휴대폰 390: 그림 아래 레인 목록의 단계 단추마다 같은 색 · 꼬리표, 범례는 그림 아래, 가로 넘침 없음
+  const phone = await open(browser, KIM, PHONE, `/process-map?proc=${encodeURIComponent(KEY)}&view=flow`)
+  await expect(phone.getByTestId('onto-flow')).toBeVisible({ timeout: 20_000 })
+  await phone.getByTestId('onto-view-bpmn').click()
+  await expect(phone.getByTestId('onto-bpmn-lanes')).toBeVisible({ timeout: 20_000 })
+  const step = phone.locator('[data-testid=onto-bpmn-step][data-task="견적서 작성"]').first()
+  await expect(step).toHaveAttribute('data-mark', 'bott')
+  await expect(step.getByTestId('onto-bpmn-step-flow')).toHaveText(`병목 · 할 일 ${W}`)
+  await expect(phone.locator('[data-testid=onto-bpmn-step][data-task="자료 조사"]').first()).toHaveAttribute('data-mark', 'agent')
+  await expect(phone.getByTestId('onto-bpmn-tab').getByTestId('onto-flow-legend')).toBeVisible()
+  await expect(phone.locator('[data-testid=bpmn-task][data-task="견적서 작성"]')).toHaveClass(/cs-fl-bott/)
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  // the page makes room under the 병목 보기 sheet: the lane list scrolls up above it, the sheet stays open
+  await phone.getByTestId('onto-bpmn-tab').getByTestId('onto-flow-legend').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  await calm(phone)
+  const sheet = await phone.locator('aside.side.sheet').boundingBox()
+  const box = await step.boundingBox()
+  expect(box.y + box.height, '견적서 작성 단추가 시트 위에 보인다').toBeLessThanOrEqual(sheet.y)
+  await shot(phone, '390-33-bpmn-flow')
+  expect(phone.errors).toEqual([])
+  await phone.context().close()
+  // (the seed goes with the company at the end — afterAll)
 })

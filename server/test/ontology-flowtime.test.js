@@ -169,3 +169,82 @@ test('제안: 찾기 → 최대 활용 → 맞추기 → 늘리기 → 다시 �
   assert.equal(F.fmtH(4), '4시간')
   assert.equal(F.fmtH(27), '3일')
 })
+
+test('사람 · 에이전트마다: 한 사람(에이전트)에게 온 할 일을 모아 근무일마다 들어옴 · 넘김 · 지금 할 일 · 넘긴 것의 보통 시간 — 맡은 사람 없는 행은 뺀다', () => {
+  const now = kst('2026-11-19T15:00:00')
+  const r = (task, status, start, end, who) => ({ task, status, start: kst(start), end: end ? kst(end) : NaN, ...who })
+  const HA = { userId: 'u-ha', who: '정하윤' }, MUN = { userId: 'u-mun', who: '문태경' }, AG = { userId: 'u-agent', who: '업무 에이전트', agent: true }
+  const rows = [
+    r('견적서 작성', 'IN_PROGRESS', '2026-11-18T10:00:00', null, HA), r('견적서 작성', 'IN_PROGRESS', '2026-11-19T10:00:00', null, HA),
+    r('고객 회신', 'DONE', '2026-11-17T10:00:00', '2026-11-17T13:00:00', HA),
+    r('대표 승인', 'DONE', '2026-11-17T10:00:00', '2026-11-17T11:00:00', MUN),
+    r('자료 조사', 'DONE', '2026-11-17T10:00:00', '2026-11-17T10:06:00', AG), r('자료 조사', 'DONE', '2026-11-18T10:00:00', '2026-11-18T10:06:00', AG),
+    r('요청 접수', 'TODO', '2026-11-19T09:00:00', null, {}), // nobody holds it yet
+  ]
+  const R = F.resourcesOf(rows, { now })
+  assert.deepEqual(R.map((x) => [x.kind, x.name, x.wip]), [['person', '정하윤', 2], ['agent', '업무 에이전트', 0], ['person', '문태경', 0]])
+  const ha = R[0]
+  assert.deepEqual(ha.steps, ['견적서 작성', '고객 회신'])
+  assert.equal(ha.userId, 'u-ha')
+  assert.equal(ha.growing, true, '들어온 것(3)이 넘긴 것(1)보다 많다')
+  assert.ok(ha.inPerDay > ha.perDay)
+  assert.equal(ha.medH, 3, '넘긴 것의 보통 시간(근무 시간)')
+  const ag = R.find((x) => x.kind === 'agent')
+  assert.equal(ag.key, 'agent:u-agent')
+  assert.equal(ag.medH, 0.1)
+  assert.equal(R.some((x) => x.steps.includes('요청 접수')), false)
+  assert.deepEqual(F.resourcesOf([]), [])
+})
+
+// a work item's holders are a comma list (mapengine.js): a CLI on the person's computer that finishes the step is [agent, person], an AI draft
+// step is [agent, person] with agent_mode DRAFT
+const composite = () => {
+  const now = kst('2026-11-19T15:00:00')
+  const r = (task, status, start, end, who) => ({ task, status, start: kst(start), end: end ? kst(end) : NaN, ...who })
+  const CLI = { userId: 'u-cli,u-ha', who: 'Claude Code,정하윤', agent: true }
+  const DRAFT = { userId: 'u-agent,u-ha', who: '업무 에이전트,정하윤', draft: true, agentMode: 'DRAFT' }
+  const HA = { userId: 'u-ha', who: '정하윤' }, MUN = { userId: 'u-mun', who: '문태경' }
+  return { now, rows: [
+    r('자료 조사', 'DONE', '2026-11-17T10:00:00', '2026-11-17T10:30:00', CLI), r('자료 조사', 'IN_PROGRESS', '2026-11-19T10:00:00', null, CLI),
+    r('견적서 작성', 'IN_PROGRESS', '2026-11-18T10:00:00', null, DRAFT), r('견적서 작성', 'IN_PROGRESS', '2026-11-19T10:00:00', null, DRAFT),
+    r('고객 회신', 'DONE', '2026-11-17T10:00:00', '2026-11-17T13:00:00', HA), r('대표 승인', 'DONE', '2026-11-17T10:00:00', '2026-11-17T11:00:00', MUN),
+  ] }
+}
+
+test('맡은 이가 여럿인 할 일: 에이전트가 끝까지 하는 행은 에이전트의 id · 이름만 에이전트 줄에, 사람은 사람 줄에 — users.is_agent 를 먼저, 모르면 첫 id', () => {
+  const { rows } = composite()
+  assert.deepEqual(F.holdersOf(rows[0]), [{ kind: 'agent', id: 'u-cli', name: 'Claude Code' }, { kind: 'person', id: 'u-ha', name: '정하윤' }])
+  // is_agent says the second id is the agent (an order nobody promised): that one is the agent
+  assert.deepEqual(F.holdersOf({ userId: 'u-ha,u-cli', who: '정하윤,Claude Code', agent: true }, { agentIds: new Set(['u-cli']) }),
+    [{ kind: 'agent', id: 'u-cli', name: 'Claude Code' }, { kind: 'person', id: 'u-ha', name: '정하윤' }])
+  // a draft is the person's item: the drafting agent is not credited
+  assert.deepEqual(F.holdersOf(rows[2]), [{ kind: 'person', id: 'u-ha', name: '정하윤' }])
+  assert.deepEqual(F.holdersOf({ userId: 'u-ha', who: '정하윤' }), [{ kind: 'person', id: 'u-ha', name: '정하윤' }])
+  assert.deepEqual(F.holdersOf({ userId: null, who: '' }), [])
+  // users were read and the only id is nobody's agent: a person (their name does not go out as an agent's)
+  assert.deepEqual(F.holdersOf({ userId: 'u-ha', who: '정하윤', agent: true }, { agentIds: new Set(['u-agent']) }), [{ kind: 'person', id: 'u-ha', name: '정하윤' }])
+  assert.deepEqual(F.holdersOf({ userId: 'u-ha', who: '정하윤', agent: true }, { agentIds: new Set() }), [{ kind: 'person', id: 'u-ha', name: '정하윤' }])
+  // without users read (a test, an old caller): an agent row's first id is the agent
+  assert.deepEqual(F.holdersOf({ userId: 'u-agent', who: '업무 에이전트', agent: true }), [{ kind: 'agent', id: 'u-agent', name: '업무 에이전트' }])
+  const R = F.resourcesOf(rows, { now: composite().now })
+  const agent = R.find((x) => x.kind === 'agent')
+  assert.equal(agent.key, 'agent:u-cli')
+  assert.equal(agent.name, 'Claude Code', '에이전트 줄에 사람 이름이 섞이지 않는다')
+  assert.equal(agent.userId, 'u-cli')
+  assert.equal(R.filter((x) => x.kind === 'person' && x.name === '정하윤').length, 1, '정하윤은 한 줄(초안 행 · CLI 행 · 자기 행이 한 사람)')
+  assert.equal(R.find((x) => x.name === '정하윤').wip, 3, '초안 2 + 컴퓨터에서 도는 CLI 1')
+  assert.equal(R.some((x) => /,/.test(x.name) || /,/.test(x.userId || '')), false)
+})
+
+test('관리자가 아닌 사람에게(resourcesFor): 에이전트 줄만, 사용자 id 없이 — 사람 이름 · id 는 어디에도 없고, 사람 수는 실제 사람 수', () => {
+  const { rows, now } = composite()
+  const admin = F.resourcesFor(rows, { now, admin: true })
+  assert.equal(admin.limited, false)
+  assert.deepEqual(admin.list.filter((x) => x.kind === 'person').map((x) => x.name).sort(), ['문태경', '정하윤'])
+  const other = F.resourcesFor(rows, { now, admin: false })
+  assert.equal(other.limited, true)
+  assert.equal(other.people, 2, '초안 행의 [에이전트, 사람] 을 두 사람으로 세지 않는다')
+  assert.deepEqual(other.list.map((x) => [x.kind, x.name]), [['agent', 'Claude Code']])
+  const text = JSON.stringify(other)
+  for (const leak of ['정하윤', '문태경', 'u-ha', 'u-mun', 'u-cli']) assert.equal(text.includes(leak), false, `관리자가 아닌 사람에게 「${leak}」`)
+})
