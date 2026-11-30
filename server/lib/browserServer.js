@@ -162,8 +162,14 @@ class PageDriver {
   async download(d, from) {
     try {
       if (!this.on.wantsDownload?.(this)) return await d.cancel().catch(() => {})
-      await this.on.download?.(this, { name: d.suggestedFilename(), read: async () => fs.promises.readFile(await d.path()) })
-    } finally { await this.dropDownloadTabs(from) }
+      await this.on.download?.(this, { name: d.suggestedFilename(), size: async () => (await fs.promises.stat(await d.path())).size, read: async () => fs.promises.readFile(await d.path()) })
+    } finally {
+      // (kept in storage by now — its file card — or refused: the browser's own copy goes. A person's browser on this server stays open
+      // for the server's life, and Playwright removes a download's file only when its browser closes: every file a task downloaded
+      // stayed in the pod's temporary folder until the next deploy)
+      await d.delete().catch(() => {})
+      await this.dropDownloadTabs(from)
+    }
   }
 
   // A link that downloads into a new tab leaves that tab with no page of its own (the download is the opener's);

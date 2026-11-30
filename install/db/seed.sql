@@ -22,7 +22,7 @@ update public.tenants
            'process-gpt-office', jsonb_build_object('url', 'http://office-host:5390/office/mcp', 'type', 'streamable-http', 'enabled', true,
                'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}')),
            'pgpt-folders', jsonb_build_object('url', 'http://server:8787/mcp/folders', 'type', 'streamable-http', 'enabled', true,
-               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}')),
+               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}', 'X-Conversation-Id', '{{conversation_id}}')),
            'pgpt-panelapps', jsonb_build_object('url', 'http://server:8787/mcp/panelapps', 'type', 'streamable-http', 'enabled', true,
                'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}')),
            'pgpt-improve', jsonb_build_object('url', 'http://server:8787/mcp/improve', 'type', 'streamable-http', 'enabled', true,

@@ -25,6 +25,7 @@ import * as mailCode from './mailCode.js'
 import { saveAttachment } from './attachments.js'
 import { nameByContent } from './fileSniff.js'
 import { workspaceHostPath } from './missions.js'
+import * as TD from './tempDirs.js'
 import { browserSkill, browserSkills, readBrowserSkill, browserSkillCatalog } from './browserSkills.js'
 import { judge } from './judge.js'
 import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder } from './browserSteps.js'
@@ -168,9 +169,14 @@ async function keepDownload(userId, ln, file) {
 }
 // the downloads a task is still keeping, waited for at most ms
 const downloadsKept = (task, ms = 2000) => (task?.pending?.size ? within(Promise.allSettled([...task.pending]), ms, null) : null)
+// (the most a file card takes — lib/attachments.js saveAttachment)
+const DOWNLOAD_MAX = 50 * 1024 * 1024
 async function keepDownloadFor(userId, task, file) {
   let name = file.name
   try {
+    // (a file past what a card takes is not read into memory at all — the driver says its size first)
+    const size = file.size ? await file.size().catch(() => 0) : 0
+    if (size > DOWNLOAD_MAX) throw Object.assign(new Error('too large'), { status: 413 })
     const data = await file.read()
     // a site that names nothing ("download"): the type its bytes show, so the card plays or opens it in place
     name = await nameByContent(name, data, (ext) => !!MEDIA[ext])
@@ -517,7 +523,12 @@ export function sweepFresh({ dir = os.tmpdir(), olderMs = 10 * 60_000, now = Dat
   if (n) console.log(`[browser] removed ${n} empty browser folder(s) left from an earlier run`)
   return n
 }
-if (process.env.PRO_BROWSER_SWEEP !== '0') setTimeout(() => sweepFresh(), 0).unref?.()
+// (and again every half hour — a browser of its own a stopped task left, a copy a path forgot: lib/tempDirs.js)
+if (process.env.PRO_BROWSER_SWEEP !== '0') {
+  const sweepAll = () => { sweepFresh(); TD.sweepTemp() }
+  setTimeout(sweepAll, 0).unref?.()
+  setInterval(sweepAll, TD.SWEEP_MS).unref?.()
+}
 
 // The live view's newest picture (when the page changes, frames come by themselves; this is one now) — s: the task's lane
 async function pushFrame(userId, s) {
@@ -2822,18 +2833,18 @@ export async function localCopy(f, userId = null) {
   let buf
   // a private copy (a page this task printed, a mail's attachment): from the private bucket, never an address
   if (f.private?.key) {
-    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pro-attach-'))
+    const dir = await TD.makeTemp('pro-attach-')
     const file = path.join(dir, path.basename(String(f.name || 'file')) || 'file')
     await fs.promises.writeFile(file, (await P.bytes(f.private.key)).buf, { mode: 0o600 })
-    return { file, done: () => fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}) }
+    return { file, done: () => TD.dropTemp(dir) }
   }
   // a folder's file or a teammate's share: read as the person, into a private temporary folder
   const own = userId && (f.folder || f.share) ? await BF.bytesOf({ id: userId }, f) : null
   if (own) {
-    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pro-attach-'))
+    const dir = await TD.makeTemp('pro-attach-')
     const file = path.join(dir, path.basename(String(f.name || 'file')) || 'file')
     await fs.promises.writeFile(file, own, { mode: 0o600 })
-    return { file, done: () => fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}) }
+    return { file, done: () => TD.dropTemp(dir) }
   }
   const pub = `${config.supabaseUrl}/storage/v1/object/public/files/`
   const key = f.key || (String(f.url || '').startsWith(pub) ? decodeURIComponent(f.url.slice(pub.length)) : '')
@@ -2846,18 +2857,18 @@ export async function localCopy(f, userId = null) {
     if (!got) throw new Error(String(f.cid || '').startsWith('turn:') && inWorkspace && !root
       ? "the file is still only in the agent's workspace on another machine: it is stored when the agent's turn ends, so it cannot be given to the page yet"
       : 'the attached file has no stored copy to give the page')
-    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pro-attach-'))
+    const dir = await TD.makeTemp('pro-attach-')
     const file = path.join(dir, path.basename(String(f.name || 'file')) || 'file')
     await fs.promises.writeFile(file, got, { mode: 0o600 })
-    return { file, done: () => fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}) }
+    return { file, done: () => TD.dropTemp(dir) }
   }
   const { data, error } = await admin.storage.from('files').download(key)
   if (error) throw new Error(`could not read the attached file (${error.message})`)
   buf = Buffer.from(await data.arrayBuffer())
-  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pro-attach-'))
+  const dir = await TD.makeTemp('pro-attach-')
   const file = path.join(dir, path.basename(String(f.name || 'file')) || 'file')
   await fs.promises.writeFile(file, buf, { mode: 0o600 })
-  return { file, done: () => fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}) }
+  return { file, done: () => TD.dropTemp(dir) }
 }
 
 // the copy of a file the agent's stream named for its turn (a signed address of the agent service's storage) — at most 50 MB, and only
