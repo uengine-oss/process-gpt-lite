@@ -154,6 +154,8 @@ const open = () => {
       <p><b data-no-i18n>「{{ c.project?.title || c.title }}」</b><template v-if="startedFrom"> · <span data-test="offer-started-from">{{ startedFrom }}</span></template></p>
       <small v-if="moving && c.moved" data-test="offer-moved">대화(메시지 {{ c.moved.count }}개)를 이 프로젝트로 옮겼어요</small>
       <small v-else-if="moving && c.moveError" class="err" data-test="offer-move-error">{{ c.moveError }}</small>
+      <!-- (made from a mail — 「프로젝트로 시작」 in the mail sheet: there was no conversation to keep; the mail is in the project's room) -->
+      <small v-else-if="c.via === 'mail'" data-test="offer-from-mail">메일은 프로젝트 방에 붙어 있어요</small>
       <small v-else>원래 대화는 그대로 있어요</small>
       <button class="go press" data-test="offer-open" @click="open">프로젝트 열기 <Icon name="chevron" :size="13" /></button>
     </div>
