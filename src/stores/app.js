@@ -219,6 +219,15 @@ export const useApp = defineStore('app', {
       this.activeId = this.mainThread.id
       await Promise.all([this.load(this.mainThread.id), this.loadActions(), this.loadPanels(), this.loadPanelApps(), this.loadProjects(), this.loadProcesses(), this.loadNotifications(), this.loadConversations(), this.loadLocalActive()])
       events((t, d) => this.onEvent(t, d))
+      // (the page back after 30 s or more hidden — a phone's tab in the background, its live events may have stopped without a word)
+      if (typeof document !== 'undefined') {
+        let hiddenAt = 0
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') hiddenAt = Date.now()
+          else if (hiddenAt && Date.now() - hiddenAt >= 30_000) { hiddenAt = 0; this.resync().catch(() => {}) }
+          else hiddenAt = 0
+        })
+      }
     },
     async load(id) {
       this.messages[id] = await api(`/threads/${id}/messages`)
@@ -305,6 +314,34 @@ export const useApp = defineStore('app', {
     },
     openTodo(t) { return api(`/todos/${t.id}/open`, { method: 'POST' }) },
     async loadProjects() { this.projects = await api('/threads?kind=project') },
+    // What happened while the live events did not reach this page (src/api.js 'reconnect' — a phone that slept, a network that dropped;
+    // or the page coming back after a while hidden): read again, not waited for. The 2026-12-01 recording: a turn ended while the phone
+    // slept, and 50 minutes later its room still said 「찾아보는 중」 with no answer — the end, the answer and its 32 file cards were events
+    // the page never got, and a reconnect read only the running turns.
+    //   - the running turns (their cards and the pill's stage)
+    //   - the open room's messages (an answer and its files that came unseen); what this page has not saved yet stays
+    //   - each room's status: a 「…하는 중」 left by an end not seen goes, and so does 「생각하는 중」 when nothing runs there now
+    async resync() {
+      const ids = [...new Set([...Object.keys(this.turns), this.activeId].filter(Boolean))]
+      const open = this.activeId
+      const [, msgs, main, projects] = await Promise.all([
+        Promise.all(ids.map((id) => this.loadTurns(id).catch(() => {}))),
+        open ? api(`/threads/${open}/messages`).catch(() => null) : null,
+        api('/threads').then((r) => (Array.isArray(r) ? r[0] : null)).catch(() => null),
+        api('/threads?kind=project').catch(() => null),
+      ])
+      if (open && Array.isArray(msgs)) {
+        const unsaved = (this.messages[open] || []).filter((m) => m.content?.local && !msgs.some((x) => x.id === m.id))
+        this.messages[open] = [...msgs, ...unsaved]
+      }
+      if (main && main.id === this.mainThread?.id) this.mainThread = { ...this.mainThread, ...main }
+      if (Array.isArray(projects)) this.projects = projects.map((p) => ({ ...(this.projects.find((x) => x.id === p.id) || {}), ...p }))
+      for (const t of [main, ...(Array.isArray(projects) ? projects : [])].filter(Boolean)) {
+        if (t.status) continue
+        this.status[t.id] = null
+        if (!Object.values(this.turns[t.id] || {}).length && this.drafts[t.id] === '') this.drafts[t.id] = null
+      }
+    },
 
     onEvent(type, d) {
       if (type === 'message') {
@@ -385,8 +422,8 @@ export const useApp = defineStore('app', {
       } else if (type.startsWith('turn.')) {
         this.onTurn(type, d)
       } else if (type === 'reconnect') {
-        // the live events were cut and came back (src/api.js): what ran meanwhile — a turn that ended unseen — is read again
-        for (const id of new Set([...Object.keys(this.turns), this.activeId].filter(Boolean))) this.loadTurns(id)
+        // the live events were cut and came back (src/api.js): what happened meanwhile is read again (resync)
+        this.resync().catch(() => {})
       } else if (type === 'status') {
         this.status[d.threadId] = d.text
       } else if (type === 'browser.frame') {

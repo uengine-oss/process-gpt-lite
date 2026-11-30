@@ -344,8 +344,10 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap, message: words, template: where.template, room: room.text }))
   // a run that resumes the chat's CLI session is given `message` only (the desktop's runner.js firstWords): the room's part goes after the
   // words there, now — what is added while it waits goes after it, so the message the desktop took stays the start of the one it is given
-  // again (its newWords). Only when the session's last run had other: the session has the rest already.
-  const message = resumeOf && room.text && room.sig !== (last?.roomSig || '') ? withRoom(words, room.text, Infinity).text : words
+  // again (its newWords). Every resumed run carries it: what a run before was sent is not what its CLI took (a steer never taken, a run
+  // stopped or handed back before its first message got in) — once a run costs little, a room part said as given and never got does not.
+  // (was: what the session's last run had — a rule turned off or a plan emptied since is said)
+  const message = resumeOf && room.text ? withRoom(words, room.text, Infinity).text : words
   const title = (conv && convTitle) || thread.title || L('채팅', 'Chat')
   const chat = { key, threadId: String(thread.id), conv, convTitle, title, mode: where.mode, folderId: where.folder.id, folderName: where.folder.name, folderSlug: where.folder.slug,
     line: where.line, variation: where.variation, message, typed, messages: [said], replies: [], carded: [], ...(resumeOf ? { resumeOf } : {}),
@@ -428,22 +430,24 @@ async function roomNow(job) {
   const [thread] = await q('select * from pro_threads where id=$1', [job.thread_id])
   if (!thread) return job
   const lang = await langOf(String(job.user_id)).catch(() => 'ko')
-  // (what the session had before this run — its last run's: a resumed run says only what changed since, as send() did)
+  // (what the session had before this run — its last run's: a rule turned off or a plan emptied since is said, as send() does)
   const [prev] = c.resumeOf ? await q(`select chat->>'roomSig' as room_sig from pro_local_jobs where tenant_id=$1 and user_id=$2 and kind='chat' and session_id=$3 and id<>$4
                                        order by created_at desc limit 1`, [T(), String(job.user_id), c.resumeOf, job.id]).catch(() => []) : []
-  const was = prev?.room_sig || ''
-  const room = await withLang(lang, () => roomOf({ id: String(job.user_id), name: job.person_name || '' }, thread, { was }))
-  if (room.sig === (c.roomSig || '') || (!room.text && !c.roomText)) return job
+  const room = await withLang(lang, () => roomOf({ id: String(job.user_id), name: job.person_name || '' }, thread, { was: prev?.room_sig || '' }))
+  const same = room.sig === (c.roomSig || '')
   let prompt = String(job.prompt || '')
-  if (c.roomText && prompt.includes(c.roomText)) prompt = prompt.replace(c.roomText, () => room.text)
-  else if (room.text) prompt = `${room.text}\n\n${prompt}`
+  if (!same) {
+    if (c.roomText && prompt.includes(c.roomText)) prompt = prompt.replace(c.roomText, () => room.text)
+    else if (room.text) prompt = `${room.text}\n\n${prompt}`
+  }
+  // (a resumed run: its words — the first and any added while it waited, chat.messages — then the room's part, last; nothing of it was
+  // taken yet, so it is made again whole)
   let message = String(c.message || '')
   if (c.resumeOf) {
-    // (its words — the first and any added while it waited, chat.messages — then the room's part when it differs from what the session
-    // had, as send() makes it; nothing of it was taken yet)
     const words = (c.messages || []).map((m) => m.text).filter(Boolean).join('\n\n') || message
-    message = room.text && room.sig !== was ? withLang(lang, () => withRoom(words, room.text, Infinity)).text : words
+    message = room.text ? withLang(lang, () => withRoom(words, room.text, Infinity)).text : words
   }
+  if (same && message === String(c.message || '')) return job
   const [j] = await q(`update pro_local_jobs set prompt=$2, chat = (coalesce(chat, '{}'::jsonb) - 'roomSig' - 'roomText')
                          || jsonb_build_object('roomSig', $3::text, 'message', $5::text)
                          || (case when $4::text = '' then '{}'::jsonb else jsonb_build_object('roomText', $4::text) end) where id=$1 and started_at is null returning *`,
@@ -714,7 +718,7 @@ async function carryOver(job) {
   const room = await withLang(lang, () => roomOf(who, thread, { was: had })).catch(() => ({ text: '', sig: had }))
   const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap: '', message: words, template: where.template, room: room.text }))
   const resumes = !!(job.session_id || c.resumeOf)
-  const message = resumes && room.text && room.sig !== had ? withLang(lang, () => withRoom(words, room.text, Infinity)).text : words
+  const message = resumes && room.text ? withLang(lang, () => withRoom(words, room.text, Infinity)).text : words
   const chat = { ...c, roomSig: room.sig, roomText: room.text || undefined, message, typed, messages: lost.map((s) => ({ text: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.text || s.text, typed: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || undefined, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
     leaveOff: where.projectSettings === false || undefined,
     resumeOf: job.session_id || c.resumeOf || null }

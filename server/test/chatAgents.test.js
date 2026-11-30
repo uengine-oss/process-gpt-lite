@@ -340,12 +340,14 @@ test('LA-CHAT-ROOM 프로젝트 방의 계획 · 규칙이 내 PC 의 CLI 에 �
   assert.ok(s3.text.startsWith(`팟캐스트도\n\n${ROOM}`), s3.text.slice(0, 80))
   assert.match(s3.text, /슬라이드와 팟캐스트를 만든다[\s\S]*\[이 방의 규칙\]/)
   assert.equal((await into('고마워')).text, '고마워', 'only once')
-  // the run ends; the next one resumes the session — the desktop types only `message`. Nothing changed since: the session has it all
+  // the run ends; the next one resumes the session — the desktop types only `message`: her words, then the room's part (every resumed run —
+  // what an earlier run was sent is not what its CLI took)
   await J.onMessage(mine.link, { type: 'done', jobId: r1.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'room-1' })
   const r2 = await sendOf(a, t, 'https://blog.example.com/m/5000')
   const sent2 = mine.jobs().find((x) => x.id === r2.jobId)
   assert.deepEqual(sent2.resume, { sessionId: 'room-1' })
-  assert.equal(sent2.message, 'https://blog.example.com/m/5000', 'the session had this plan and rule already')
+  assert.ok(sent2.message.startsWith(`https://blog.example.com/m/5000\n\n${ROOM}`), sent2.message.slice(0, 80))
+  assert.match(sent2.message, /슬라이드와 팟캐스트를 만든다[\s\S]*\[이 방의 규칙\]/)
   assert.match(sent2.prompt, /슬라이드와 팟캐스트를 만든다/, 'the hand-over has them, for a desktop without the session')
   await J.onMessage(mine.link, { type: 'accept', jobId: r2.jobId })
   await J.onMessage(mine.link, { type: 'session', jobId: r2.jobId, sessionId: 'room-1' })
@@ -437,6 +439,16 @@ test('LA-CHAT-ROOM-RESUME 이어 여는 실행: 실행 사이에 꺼진 규칙�
   const now = (await J.byId(r2.jobId)).chat.message
   assert.ok(now.startsWith(took), 'what the desktop took stays the start')
   assert.ok(now.endsWith('\n\n셋째 문의도'))
+  // a run stopped before its message got in (「기본으로 다시 보내기」): the next resumed run carries the room again — what was sent is not
+  // what the CLI took
+  await CH.fallback(a, await J.byId(r2.jobId))
+  const mine2 = await desktop(a)
+  const r3 = await sendOf(a, t, '넷째 문의')
+  const sent3 = await waitUntil(() => mine2.jobs().find((x) => x.id === r3.jobId))
+  assert.deepEqual(sent3.resume, { sessionId: 'resume-1' })
+  assert.ok(sent3.message.startsWith(`넷째 문의\n\n${ROOM}`), sent3.message.slice(0, 60))
+  assert.match(sent3.message, /고객 문의를 받아 답장 초안을 만든다/)
+  await H.gone(mine2.link)
 })
 
 test('누가: 보낸 사람만 보고 · 입력하고 · 끝내고 · 다시 보낸다(그 밖 403) — 프로젝트 폴더의 구성원은 보기만', { skip: !db }, async () => {
