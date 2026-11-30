@@ -198,6 +198,30 @@ test('PG-U-08 답 앞의 짧은 딴 줄은 답에 붙지 않고, 긴 요약 뒤 
   assert.equal(TP.finalAnswer(c4, mid).text, `${s4}\n\n${c4}`)
 })
 
+test('PG-U-09 done 이 실행 전체의 글이어도(SDK) 도구 앞의 메모는 답에 붙지 않는다 — 2026-12-01 저장된 답 앞의 「Let me try …」', () => {
+  // the stream as the agent wrote it: notes, each followed by a tool call, then the answer (a heading and a body)
+  const notes = ['Let me try the other Drive search tool, which may use the user\'s own Google connection.', '드라이브에 접근돼요. 이제 자료 내용을 확인할게요.', 'Now I\'ll build v1.']
+  const answer = '# 교육 자료 v1 개요\n\n커리큘럼 · 시나리오 · 평가 기준을 만들었어요.'
+  const segs = TP.createSegments({ stream: false })
+  for (const n of notes) { segs.token(n); segs.cut() }
+  segs.token(answer)
+  // done.content: every token of the run, glued (process-gpt-agent-sdk chat_mode — the executor's accumulated text)
+  const whole = notes.join('') + answer
+  assert.equal(TP.finalAnswer(whole, segs).text, answer)
+  // the last message only (the old done.content): the same answer
+  assert.equal(TP.finalAnswer(answer, segs).text, answer)
+  // a summary, write_todos, a closing line — the whole run's text has no paragraph break between them: still the whole segment
+  const long = '교육 과정을 다시 설계했어요. '.repeat(30)
+  const sum = TP.createSegments({ stream: false })
+  sum.token('먼저 자료를 찾아볼게요.'); sum.cut()
+  sum.token(long); sum.mark(); sum.token('모든 단계를 마쳤어요.')
+  assert.equal(TP.finalAnswer(`먼저 자료를 찾아볼게요.${long}모든 단계를 마쳤어요.`, sum).text, `${long}\n\n모든 단계를 마쳤어요.`)
+  // a done.content that does not end with what was streamed (another form): kept as it is
+  assert.equal(TP.finalAnswer('다른 형식의 답', segs).text, '다른 형식의 답')
+  // the agent asking the person: still the question
+  assert.match(TP.finalAnswer(JSON.stringify({ type: 'human_input_required', question: '어느 폴더에 둘까요?', options: ['PMO 협회', '새 폴더'] }), segs).text, /어느 폴더에 둘까요\?/)
+})
+
 test('PG-U-09 멈춘 턴의 메시지 — 무엇이 있었나 · 질문 · 보기가 빠른 답 단추로', () => {
   const t = PG.askText(OFF)
   assert.ok(t.startsWith(OFF.what))

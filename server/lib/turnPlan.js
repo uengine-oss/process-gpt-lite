@@ -497,7 +497,11 @@ export function createSegments({ promoteAt = PROMOTE_CHARS, onDelta, onRetract, 
 }
 
 // ---------- the answer saved for a turn (§3.4) ----------
-// deepagents' done.content is the last assistant message — or, when the agent stopped to ask the person (request_human_input), the
+// deepagents' done.content was the last assistant message; through process-gpt-agent-sdk (chat_mode _finalize — the executor's final
+// artifact) it is the whole run's text, every token: the short notes the agent writes before its tool calls too (2026-12-01: two answers
+// saved as 「# … Let me try the other Drive search tool, which may use the user's own Google connection.jyjang@… 이제 자료 내용을
+// 확인할게요. …」 once the company's default model became one that writes such notes). finalAnswer takes the answer as the stream's own
+// segments split it (createSegments) when done.content is that whole text — or, when the agent stopped to ask the person (request_human_input), the
 // interrupt as JSON: {"type":"human_input_required","question","context","options","run_state"} (deepagents executor.py). That JSON
 // was saved as the answer (review 11-25 #1). The question becomes the answer; any other JSON is never taken as answer text.
 // → {question, context, options, quick, refusal} of that JSON, or null (the phone's notification of the question reads them: lib/askPerson.js).
@@ -534,6 +538,11 @@ export function finalAnswer(done, segs) {
   // (review #132-11: a 400-character summary before a longer closing is still kept)
   const before = d && seg.length > d.length && seg.endsWith(d) ? seg.slice(0, seg.length - d.length).trim() : ''
   if (before && (before.includes('\n') || before.length > PROMOTE_CHARS)) return { text: seg }
+  // done.content as the whole run's text (above): it ends with the answer segment and holds more before it — the notes before tool
+  // calls — so the segment is the answer. Compared without whitespace: the segments put a paragraph break between two messages around a
+  // bookkeeping call (mark), the run's text does not. (A form the stream did not segment the same way keeps done.content, as before.)
+  const bare = (t) => String(t).replace(/\s+/g, '')
+  if (d && seg && bare(d).length > bare(seg).length && bare(d).endsWith(bare(seg))) return { text: seg }
   return { text: d || seg }
 }
 
