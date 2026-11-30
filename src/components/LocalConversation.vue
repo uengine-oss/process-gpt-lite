@@ -138,14 +138,21 @@ function personPart(t) {
   return out.join('\n\n')
 }
 const isHandOver = (it) => personPart(unwrap(it.text)) != null
-// the room's plan and rule the server put first (chat.js roomOf — its own section headers, on lines of their own; never the person's words)
-const ROOM_HEAD = /^\[(?:프로젝트 계획|이 방의 규칙|Project plan|This room's rule)\]/m
+// the room's plan and rule the server gave with a message (server chat.js roomOf · withRoom): in a hand-over before the folder's notes, and
+// after the person's words in a message into a running CLI or a resumed session's first words — known by its own section headers on lines
+// of their own (never by the person's words)
+const ROOM_HEAD = /^\[(?:이 방에서 정해 둔 것|프로젝트 계획|이 방의 규칙|What this room has set|Project plan|This room's rule)\]/m
 const hasRoom = (it) => ROOM_HEAD.test(unwrap(it.text))
-// a message that went into a running chat CLI with more than was typed: the room's plan and rule when they changed, attached files' links.
-// The card's steers carry what was typed (server chat.js cardOf); that is the bubble, the rest is folded. '' when the CLI got just that.
+// A chat CLI's message that holds more than the person typed: the room's plan and rule after the words, attached files' links. The bubble is
+// what they typed (the card's steers carry it — server chat.js cardOf), else the words before the room's part; the rest is folded.
+// '' when the CLI got just that.
 const steerSaid = (it) => {
-  const t = r.value.chat && it.steerId ? String(steerOf(it.steerId)?.text || '').trim() : ''
-  return t && flat(t) !== flat(unwrap(it.text)) ? t : ''
+  if (!r.value.chat || it.t !== 'user' || it.cmd) return ''
+  const t = unwrap(it.text)
+  const typed = it.steerId ? String(steerOf(it.steerId)?.text || '').trim() : ''
+  if (typed && flat(typed) !== flat(t)) return typed
+  const m = ROOM_HEAD.exec(t)
+  return m && m.index > 0 ? t.slice(0, m.index).trim() : ''
 }
 const startedMs = computed(() => Date.parse(r.value.startedAt || ''))
 // the run's own first message. For a chat, among the person's messages from when the run started on (a resumed session's history comes
@@ -254,7 +261,7 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
           <small class="who" data-test="local-run-conv-who">{{ person }} · {{ handOverOf(it).first ? (run.resumed ? '채팅에서 이어서 보냄' : '채팅에서 보냄') : '앞선 실행 · 채팅에서 보냄' }}</small>
           <div class="bubble" data-test="local-run-conv-words"><pre class="plain">{{ handOverOf(it).said }}</pre></div>
           <div v-if="handedMore(it)" class="think given">
-            <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ !isHandOver(it) ? '넘겨준 내용 — 첨부한 파일' : hasRoom(it) ? '넘겨준 내용 — 방의 계획 · 규칙 · 대화 요약 · 작업 폴더 안내' : '넘겨준 내용 — 대화 요약 · 작업 폴더 안내' }}</button>
+            <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ !isHandOver(it) ? (hasRoom(it) ? '넘겨준 내용 — 방의 계획 · 규칙' : '넘겨준 내용 — 첨부한 파일') : hasRoom(it) ? '넘겨준 내용 — 방의 계획 · 규칙 · 대화 요약 · 작업 폴더 안내' : '넘겨준 내용 — 대화 요약 · 작업 폴더 안내' }}</button>
             <pre v-if="open[it.id]" class="given-tx" data-test="local-run-conv-given-text">{{ unwrap(it.text) }}</pre>
           </div>
         </div>
@@ -268,7 +275,7 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
           <template v-else-if="steerSaid(it)">
             <div class="bubble" data-test="local-run-conv-words"><pre class="plain">{{ steerSaid(it) }}</pre></div>
             <div class="think given">
-              <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ hasRoom(it) ? '넘겨준 내용 — 바뀐 방의 계획 · 규칙' : '넘겨준 내용 — 첨부한 파일' }}</button>
+              <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ hasRoom(it) ? '넘겨준 내용 — 방의 계획 · 규칙' : '넘겨준 내용 — 첨부한 파일' }}</button>
               <pre v-if="open[it.id]" class="given-tx" data-test="local-run-conv-given-text">{{ unwrap(it.text) }}</pre>
             </div>
           </template>

@@ -210,33 +210,52 @@ async function recapOf(thread, conv, beforeId) {
 // The 2026-12-01 recording: 「이 프로젝트 룸마다의 미션이 지금 전달이 되는지 확인해 줘」. A project room's plan comes from
 // lib/projectNote.js, which every server turn there reads. The room's rule comes from lib/roomRules.js, e.g. 「링크를 올리면 NotebookLM
 // 으로 슬라이드」. Both now reach the person's CLI too:
-//   - in the first message of every run, fresh or resumed (the desktop may no longer have the session, so it gets them again);
-//   - with the next message into a running CLI, when either has changed since the run got them.
-// They are background, as for the server agent: the message decides what to do. The reader is the sender, as on the server (noteRow and
-// ruleOf read a room its own person owns).
-// → { text, sig }. sig names the versions given (the plan's row, the rule's message and its skill); '' text when the room has neither.
-export async function roomOf(user, thread) {
+//   - a run's first message: in the hand-over (prompt) before the folder's notes — and, since a run that resumes the chat's CLI session is
+//     given only the person's words (the desktop's runner.js firstWords: job.message), after those words too (prepare);
+//   - a message into a running CLI: after the person's words, when either has changed since the run got them.
+// After the words, never before: the desktop knows a message by how it starts (the steer it was, the run's first message).
+// Background, as for the server agent: the message decides what to do. The reader is the sender, as on the server (noteRow and ruleOf read a
+// room its own person owns).
+// was: the sig of what the run had — a plan emptied or a rule turned off since is said, so the CLI stops following it.
+// → { text, sig }. sig: what was given, by content (a plan saved again unchanged is not given again); '' text when there is nothing to say.
+const hashOf = (t) => crypto.createHash('sha1').update(String(t)).digest('hex').slice(0, 12)
+export const ROOM_MAX = 4000
+export async function roomOf(user, thread, { was = '' } = {}) {
   if (!thread?.id) return { text: '', sig: '' }
   const PN = await import('../projectNote.js')
   const RR = await import('../roomRules.js')
   const row = thread.kind === 'project' ? await PN.noteRow(user.id, thread.id).catch(() => null) : null
   const plan = row ? PN.noteText(row.note) : ''
   const rule = await RR.ruleOf(user.id, thread.id).catch(() => null)
-  const sig = `${plan ? row.id : ''}|${rule ? `${rule.id}:${rule.skill || ''}` : ''}`
-  if (!plan && !rule) return { text: '', sig }
-  const person = (await personOf(user.id).catch(() => null))?.name || user.name || L('사용자', 'the user')
+  const sig = `${plan ? hashOf(plan) : ''}|${rule ? hashOf([rule.said, rule.action, rule.skill || ''].join('\u0000')) : ''}`
+  const [hadPlan, hadRule] = String(was || '').split('|')
   const lines = []
   if (plan) lines.push(plan)
+  else if (hadPlan) lines.push(L('[프로젝트 계획] 이 방의 계획이 비었어요 — 앞서 받은 계획은 더는 이 방의 배경이 아니에요.', "[Project plan] This room's plan is now empty — the plan given earlier is no longer this room's background."))
   if (rule) {
+    const person = (await personOf(user.id).catch(() => null))?.name || user.name || L('사용자', 'the user')
     lines.push(L(`[이 방의 규칙] ${person} 님이 이 방에 정해 둔 규칙이에요: 「${rule.said}」`, `[This room's rule] ${person} set this rule for the room: "${rule.said}"`))
     if (rule.action) lines.push(`${L('할 일', 'What to do')}: ${rule.action}`)
     // (a rule the server runs with one of its browser skills: the PC may have no such tool — it says so rather than doing other work)
     if (rule.skill) lines.push(L(`(Process GPT 서버는 이 규칙을 서버 브라우저 스킬 「${rule.label || rule.skill}」로 해요. 이 PC 에서 같은 일을 할 수 없으면 다른 일로 바꾸지 마세요. 할 수 없는 까닭을 말하고, 이 메시지를 「기본」 에이전트로 보내면 서버가 규칙대로 한다고 알려 주세요.)`,
       `(The Process GPT server does this rule with its browser skill "${rule.label || rule.skill}". If you cannot do the same on this PC, do not swap in other work: say why, and tell ${person} that sending the message to the "Default" agent has the server follow the rule.)`))
-  }
-  lines.push(L('[이 방에서 일하는 법] 위의 계획과 규칙은 이 방의 모든 대화가 받는 배경이에요. 무엇을 할지는 이번 메시지가 정해요. 이번 메시지가 계획이나 규칙에 적힌 이 방의 일이면(링크나 파일만 보낸 경우도) 그 일로 받아 주세요.',
+  } else if (hadRule) lines.push(L('[이 방의 규칙] 이 방의 규칙이 꺼졌어요 — 앞서 받은 규칙은 더는 따르지 않아요.', "[This room's rule] This room's rule was turned off — do not follow the rule given earlier any more."))
+  if (!lines.length) return { text: '', sig }
+  if (plan || rule) lines.push(L('[이 방에서 일하는 법] 위의 계획과 규칙은 이 방의 모든 대화가 받는 배경이에요. 무엇을 할지는 이번 메시지가 정해요. 이번 메시지가 계획이나 규칙에 적힌 이 방의 일이면(링크나 파일만 보낸 경우도) 그 일로 받아 주세요.',
     "[How this room works] The plan and rule above are background every conversation of this room gets; the message decides what to do. When the message is this room's work as the plan or the rule describes it (a link or a file sent alone included), take it as that work."))
   return { text: lines.join('\n'), sig }
+}
+// The person's words with the room's part after them, as one message to the CLI (a steer, a resumed session's first words) — within what a
+// message may carry (jobs.js steer, the desktop: ROOM_MAX). The words are never cut: the room's part is shortened, or left out when too
+// little room is left (given: false — it goes with the next message).
+export function withRoom(words, roomText, max = ROOM_MAX) {
+  const w = String(words || '')
+  if (!roomText) return { text: w, given: false }
+  const head = L('[이 방에서 정해 둔 것] 위의 말이 이번 메시지예요. 아래는 이 방의 계획과 규칙이에요.', "[What this room has set] The words above are the message; below are this room's plan and rule.")
+  const room = `${head}\n${roomText}`
+  const left = max - w.length - 2
+  if (left < 300) return { text: w, given: false }
+  return { text: `${w}\n\n${room.length > left ? `${room.slice(0, left - 1)}…` : room}`, given: true }
 }
 
 // (template: a project started from a template — its own workspace, told as the server agent's turns there are: threadFolders.workspaceNote)
@@ -298,12 +317,14 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   if (open && ['offered', 'running'].includes(open.state)) {
     // (the room's plan or rule changed since this run got them — or it began before runs got them: they go first, once)
     const lang = await langOf(user.id).catch(() => 'ko')
-    const room = await withLang(lang, () => roomOf(user, thread)).catch(() => ({ text: '', sig: '' }))
-    const fresh = room.text && room.sig !== (open.chat?.roomSig || '')
-    const r = await J.steer(open, user, fresh ? `${room.text}\n\n${words}` : words)
+    const had = open.chat?.roomSig || ''
+    const room = await withLang(lang, () => roomOf(user, thread, { was: had })).catch(() => ({ text: '', sig: had }))
+    const joined = room.sig !== had && room.text ? withLang(lang, () => withRoom(words, room.text)) : { text: words, given: false }
+    const r = await J.steer(open, user, joined.text)
+    // (said.text stays the person's words — carryOver starts a run with them, never with an old room part)
     await q(`update pro_local_jobs set chat = jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $2::jsonb)
                                          || (case when $3::text is null then '{}'::jsonb else jsonb_build_object('roomSig', $3::text) end) where id=$1`,
-    [open.id, JSON.stringify([{ ...said, steerId: r.steer.id }]), fresh ? room.sig : null])
+    [open.id, JSON.stringify([{ ...said, steerId: r.steer.id }]), joined.given ? room.sig : null])
     return { jobId: open.id, steered: true, delivered: r.delivered }
   }
   if (open) {
@@ -323,7 +344,7 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   const title = (conv && convTitle) || thread.title || L('채팅', 'Chat')
   const chat = { key, threadId: String(thread.id), conv, convTitle, title, mode: where.mode, folderId: where.folder.id, folderName: where.folder.name, folderSlug: where.folder.slug,
     line: where.line, variation: where.variation, message: words, typed, messages: [said], replies: [], carded: [], ...(resumeOf ? { resumeOf } : {}),
-    ...(room.text ? { roomSig: room.sig } : {}),
+    ...(room.text ? { roomSig: room.sig, roomText: room.text } : {}),
     ...(where.projectSettings === false ? { leaveOff: true } : {}) }
   let j
   try {
@@ -394,8 +415,29 @@ async function settingsNote(job, folder, { files, front }) {
 }
 const SETTINGS_OFF_KO = '이번 실행에서는 템플릿 「{folder}」의 실행 설정({what})을 켜지 않았어요. 실행 설정은 템플릿을 고칠 수 있는 사람(편집자 이상)의 PC에서만 켜져요. 스킬의 내용과 CLAUDE.md는 그대로 사용하지만, 도구를 쓸 때 PC가 허용 여부를 물어볼 수 있어요.'
 const SETTINGS_OFF_EN = 'This run left the run settings of the template "{folder}" ({what}) off. Run settings turn on only on the PCs of people who can edit the template (editors and above). The skills\' content and CLAUDE.md are used as usual, but your PC may ask before a tool is used.'
+// A run not started yet, with the room's part brought up to date: its hand-over gets the plan and rule as they are now (in place of the
+// ones it was made with), and its chat keeps what it was given (roomSig · roomText). → the job as it is now
+async function roomNow(job) {
+  const c = job.chat || {}
+  const [thread] = await q('select * from pro_threads where id=$1', [job.thread_id])
+  if (!thread) return job
+  const lang = await langOf(String(job.user_id)).catch(() => 'ko')
+  const room = await withLang(lang, () => roomOf({ id: String(job.user_id), name: job.person_name || '' }, thread))
+  const given = c.roomText ? (c.roomSig || '') : ''
+  if (!room.text && !given) return job
+  if (room.text && room.sig === given) return job
+  let prompt = String(job.prompt || '')
+  if (c.roomText && prompt.includes(c.roomText)) prompt = prompt.replace(c.roomText, () => room.text)
+  else if (room.text) prompt = `${room.text}\n\n${prompt}`
+  const [j] = await q(`update pro_local_jobs set prompt=$2, chat = (coalesce(chat, '{}'::jsonb) - 'roomSig' - 'roomText')
+                         || (case when $4::text = '' then '{}'::jsonb else jsonb_build_object('roomSig', $3::text, 'roomText', $4::text) end) where id=$1 and started_at is null returning *`,
+  [job.id, prompt, room.sig, room.text])
+  return j || job
+}
 const gitPublic = () => String(process.env.PRO_GIT_PUBLIC_URL || '').trim().replace(/\/+$/, '')
 export async function prepare(job, link = null) {
+  // (a run that has not started yet — it waited for the desktop: the room's plan and rule as they are now, not as they were when it was sent)
+  if (!job.started_at) job = await roomNow(job).catch((e) => { console.warn('[local-agents] chat room', e.message); return job })
   const c = job.chat || {}
   const S = await import('../folders/service.js')
   const G = await import('../folders/git.js')
@@ -458,7 +500,8 @@ export async function prepare(job, link = null) {
   }
   return {
     kind: KIND, todoId: String(job.todo_id), instId: null, instName: c.title || '', activity: c.title || L('채팅', 'Chat'), agent: job.agent, label: A.LABEL[job.agent] || job.agent,
-    mode: 'complete', prompt, message: c.message || '', person, lang, skills: [], projectSettings, ...(tools ? { tools } : {}),
+    // (a run that resumes the chat's CLI session is given only `message` — the room's part goes after the words: withRoom)
+    mode: 'complete', prompt, message: c.resumeOf && c.roomText ? withLang(lang, () => withRoom(c.message || '', c.roomText)).text : c.message || '', person, lang, skills: [], projectSettings, ...(tools ? { tools } : {}),
     chat: { key: c.key, threadId: String(job.thread_id), title: c.title || '' },
     git: {
       path: `/api/local-git/${folder.id}.git`, url: gitPublic() ? `${gitPublic()}/api/local-git/${folder.id}.git` : null,
@@ -639,7 +682,8 @@ async function carryOver(job) {
   if (!thread) return
   const c = job.chat || {}
   // (the messages are in the chat already: only the run is started — its first message is what did not get in)
-  const words = lost.map((s) => s.text).join('\n\n')
+  // (the words as the person gave them — said.text, by the steer's id: the steer's own text may carry an older room part after them)
+  const words = lost.map((s) => (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.text || s.text).join('\n\n')
   // (what the person typed for each of them — the chat's own words, without the links and context the CLI was given)
   const typed = lost.map((s) => (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || '').filter(Boolean).join('\n\n')
   const where = await folderFor({ id: String(job.user_id), name: job.person_name || '' }, thread).catch(() => null)
@@ -649,7 +693,7 @@ async function carryOver(job) {
   const who = { id: String(job.user_id), name: job.person_name || '' }
   const room = await withLang(lang, () => roomOf(who, thread)).catch(() => ({ text: '', sig: '' }))
   const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap: '', message: words, template: where.template, room: room.text }))
-  const chat = { ...c, roomSig: room.text ? room.sig : undefined, message: words, typed, messages: lost.map((s) => ({ text: s.text, typed: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || undefined, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
+  const chat = { ...c, roomSig: room.text ? room.sig : undefined, roomText: room.text || undefined, message: words, typed, messages: lost.map((s) => ({ text: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.text || s.text, typed: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || undefined, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
     leaveOff: where.projectSettings === false || undefined,
     resumeOf: job.session_id || c.resumeOf || null }
   let [j] = await q(`insert into pro_local_jobs (tenant_id, user_id, todo_id, kind, thread_id, activity_name, agent, mode, offline, server_agent, person_name, chat, prompt, folder_id, line)

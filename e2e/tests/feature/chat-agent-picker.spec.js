@@ -13,7 +13,8 @@
 // F-CA-09 a wide window, the composer itself narrow (docked messenger · side panel): the picker over the box, the words on one line
 // F-CA-13 a project room with a plan and a rule (the 2026-12-01 recording: 「이 프로젝트 룸마다의 미션이 지금 전달이 되는지 확인해 줘」):
 //         a link alone to Claude Code · 내 PC — the CLI gets the room's plan and rule first; the card's 「대화」 shows his words, the rest
-//         folded (「방의 계획 · 규칙」); after the plan changes, his next message carries it once more, folded under his words — 1280 and 390px
+//         folded (「방의 계획 · 규칙」); after the plan changes, his next message carries it once more after his words, folded under them;
+//         the next run resumes the same session and gets it after his words too — 1280 and 390px
 // It starts its own stack (lib/localStack.js: a BFF in tenant chatagent-ui and Vite, on free ports from 8892 · 5292). No model, no shared
 // service (deepagents · completion · the context router point nowhere).
 //   cd e2e && npx playwright test --project=feature tests/feature/chat-agent-picker.spec.js
@@ -320,11 +321,12 @@ test('F-CA-13 프로젝트 방의 계획 · 규칙이 내 PC 의 Claude Code 에
   const mid = cliLog().length
   await send(desk, 'SAY :: 팟캐스트도 할게요')
   const next = await waitFor(() => cliLog().slice(mid).find((l) => l.received?.includes('팟캐스트도')), 30000, 'the second message in the CLI')
-  expect(next.received).toMatch(/^\[프로젝트 계획\][\s\S]*슬라이드와 팟캐스트를 만든다/)
+  // (his words first — the desktop knows a message by how it starts — then the room's part)
+  expect(next.received).toMatch(/^SAY :: 팟캐스트도 할게요\n\n\[이 방에서 정해 둔 것\][\s\S]*슬라이드와 팟캐스트를 만든다/)
   const steerRow = card.locator('[data-test=local-run-conv-user]').filter({ hasText: '팟캐스트도 할게요' }).last()
   await expect(steerRow).toBeVisible({ timeout: 20000 })
   await expect(steerRow.locator('[data-test=local-run-conv-words]')).toHaveText('SAY :: 팟캐스트도 할게요')
-  await expect(steerRow.locator('[data-test=local-run-conv-given]')).toContainText('바뀐 방의 계획 · 규칙')
+  await expect(steerRow.locator('[data-test=local-run-conv-given]')).toContainText('넘겨준 내용 — 방의 계획 · 규칙')
   await steerRow.scrollIntoViewIfNeeded()
   await shot(desk, 'ca13-room-changed')
   // a phone (390px): the same card, nothing sideways
@@ -342,5 +344,24 @@ test('F-CA-13 프로젝트 방의 계획 · 규칙이 내 PC 의 Claude Code 에
   expect(phone.errors).toEqual([])
   await phone.context().close()
   await S.api(TH.token, `/local-agents/jobs/${job.id}/finish`, { method: 'POST' })
+  await waitFor(async () => (await S.q('select state from pro_local_jobs where id=$1', [job.id]))[0]?.state === 'done', 30000, 'the run ended')
+  // the next message resumes the same CLI session (the recording's case — 「같은 세션을 이어서」): the CLI gets his words, the room's part
+  // after them; the new card's 「대화」 shows his words, the room's part folded
+  const end = cliLog().length
+  await send(desk, 'https://blog.example.com/m/5000\nSAY :: 다음 링크도요')
+  const again = await waitFor(async () => (await chatJobs()).filter((j) => String(j.thread_id) === room.id).find((j) => j.id !== job.id), 15000, 'the next run')
+  expect(again.chat.resumeOf).toBeTruthy()
+  const third = await waitFor(() => cliLog().slice(end).find((l) => l.received?.includes('다음 링크도요')), 30000, 'the resumed run\'s first words')
+  expect(third.received).toMatch(/^https:\/\/blog\.example\.com\/m\/5000\nSAY :: 다음 링크도요\n\n\[이 방에서 정해 둔 것\][\s\S]*\[이 방의 규칙\]/)
+  const card2 = runCard(desk, again.id)
+  await expect(card2).toBeVisible({ timeout: 15000 })
+  await card2.locator('[data-test=local-run-view][data-view=chat]').click()
+  const first2 = card2.locator('[data-test=local-run-conv-words]').last()
+  await expect(first2).toContainText('다음 링크도요', { timeout: 20000 })
+  await expect(first2).not.toContainText('[이 방의 규칙]')
+  await expect(card2.locator('[data-test=local-run-conv-given]').last()).toContainText('넘겨준 내용 — 방의 계획 · 규칙')
+  await card2.scrollIntoViewIfNeeded()
+  await shot(desk, 'ca13-room-resumed')
+  await S.api(TH.token, `/local-agents/jobs/${again.id}/finish`, { method: 'POST' })
   expect(desk.errors).toEqual([])
 })
