@@ -369,7 +369,9 @@ function removeFolder() {
   asking.value = { kind: 'folder', title: `‘${f.name}’ 폴더를 휴지통으로 옮길까요?`, ok: '휴지통으로',
     lines: [`구성원 ${people}명 모두의 목록 · 검색 · 에이전트에서 바로 사라져요.`,
       trashDays.value > 0 ? `${trashDays.value}일 동안 휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있고, 그 뒤에는 영구 삭제돼요.` : '휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있어요.',
-      ...(f.kind === 'linked' ? ['연결형 폴더라 이 Lite 의 연결만 지워요 — 저장소는 그대로예요.'] : [])] }
+      ...(f.kind === 'linked' ? ['연결형 폴더라 이 Lite 의 연결만 지워요 — 저장소는 그대로예요.'] : []),
+      // (what goes with it — other people's variations in progress, chat file cards filed into it: server lib/folders/trash.js trashWarnings)
+      ...(f.trash?.warn || [])] }
 }
 const trashNote = ref(null)   // {text, id} — 「휴지통으로 옮겼어요 · 되살리기」
 let noteTimer = null

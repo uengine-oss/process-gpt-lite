@@ -4194,7 +4194,8 @@
   "원본 폴더가 휴지통에 있음": "Original folder is in the trash",
   "휴지통에 있는 파일": "File in the trash",
   "· 지우기 전 판 · 읽기 전용": "· the version before it was deleted · read only",
-  "휴지통에 있는 파일이라 지우기 전 판을 읽기만 해요. 문서 카드는 되살린 뒤에 다시 생겨요.": "This file is in the trash: its version before deletion is read only. Its document card comes back once it is restored."
+  "휴지통에 있는 파일이라 지우기 전 판을 읽기만 해요. 문서 카드는 되살린 뒤에 다시 생겨요.": "This file is in the trash: its version before deletion is read only. Its document card comes back once it is restored.",
+  "채팅에서 이 폴더로 정리했던 파일 카드는 카드의 사본을 되살려 두어 그대로 열려요.": "Chat file cards filed into this folder get their own copy back, so they keep opening."
  },
  "patterns": [
   [
@@ -4270,6 +4271,14 @@
    "Assumed AI drafts take {0} off people's work (an assumption — check it against measurements once it's in place)."
   ],
   [
+   "채팅에서 이 폴더로 정리한 파일 카드 {0}개는 카드의 사본을 되살려 두어 그대로 열려요.",
+   "{0} chat file cards filed into this folder get their own copy back, so they keep opening."
+  ],
+  [
+   "{0}의 진행 중인 변형 {1}개도 함께 휴지통으로 가요 — 영구 삭제되면 함께 지워져요.",
+   "{0}'s {1} variations in progress go to the trash with it — and are deleted with it for good."
+  ],
+  [
    "AI 후보예요({0}). 「{1}」의 초안을 에이전트가 먼저 쓰면 사람 시간이 줄어요.",
    "It's an AI candidate ({0}). If an agent writes the first draft of “{1}”, people spend less time on it."
   ],
@@ -4322,6 +4331,10 @@
    "Where the share of skipped cases is unknown, I assumed {0}."
   ],
   [
+   "다른 사람의 진행 중인 변형 {0}개도 함께 지워져요.",
+   "{0} variations in progress of other people are deleted with it."
+  ],
+  [
    "휴지통으로 옮겼어요 — ‘{0}’ 폴더 · 파일 {1}개",
    "Moved to the trash — the folder \"{0}\" · {1} files"
   ],
@@ -4352,6 +4365,10 @@
   [
    "휴지통에 {0}일 · 되살릴 수 있어요",
    "In the trash for {0} days · can be restored"
+  ],
+  [
+   "그 밖에 {0}명의 변형도 함께 가요.",
+   "Variations of {0} more people go with it too."
   ],
   [
    "「{0}」에 할 일이 {1}건 쌓였어요{2}.{3}",

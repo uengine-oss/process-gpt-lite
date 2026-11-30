@@ -82,7 +82,8 @@ async function folderHolds(filed, ownerId, deps, trees = null) {
   const S = deps.S || await import('./folders/service.js')
   const G = deps.G || await import('./folders/git.js')
   const [f] = await q('select * from pro_folders where id=$1', [filed.folderId])
-  if (!f || f.kind !== 'managed') return false
+  // (a folder in the trash holds nothing for this: its card keeps its own copy — lib/folders/trash.js gives one back to those that lost it)
+  if (!f || f.kind !== 'managed' || f.settings?.trash) return false
   if (!(await S.roleOf(f, { id: ownerId }))) return false
   let blobs = trees?.get(f.id)
   if (!blobs) {

@@ -82,9 +82,16 @@ export async function readableFolderIds(userId) {
 }
 
 const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
-// (a slug is taken by any folder of the company — one in the trash keeps its own; and never one of the folders API's own words)
+// A slug is taken by any folder of the company — one in the trash keeps its own —, by one of the folders API's own words, and by anything
+// already on the disk where its repository would go (a repository a purge could not remove is never someone else's history: folders/trash.js)
 const RESERVED = new Set(['search', 'caps', 'people', 'skills', 'link', 'upload-rules', 'agents', 'trash'])
-const slugTaken = async (slug) => RESERVED.has(slug) || (await q('select 1 from pro_folders where tenant_id=$1 and slug=$2', [T(), slug])).length > 0
+export async function slugTaken(slug) {
+  if (RESERVED.has(slug)) return true
+  if ((await q('select 1 from pro_folders where tenant_id=$1 and slug=$2', [T(), slug])).length) return true
+  const dir = path.join(foldersRoot(), slug)
+  const st = await fs.lstat(dir).catch(() => null)
+  return !!st && (!st.isDirectory() || (await fs.readdir(dir).catch(() => ['?'])).length > 0)
+}
 async function freeSlug(base) {
   let slug = base || `folder-${crypto.randomBytes(3).toString('hex')}`
   for (let i = 2; await slugTaken(slug); i++) slug = `${base || 'folder'}-${i}`
@@ -132,6 +139,8 @@ export async function createFolder(user, { name, description = '', slug, champio
   slug = await freeSlug(slugify(slug) || slugify(name))
   const dir = path.join(foldersRoot(), slug)
   await fs.mkdir(dir, { recursive: true })
+  // (a new folder starts in an empty directory: never on top of what is there — another folder's repository is never adopted)
+  if ((await fs.readdir(dir)).length) throw err(409, L('폴더 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The folder's place couldn't be made. Please try again in a moment."))
   await G.git(dir, ['init', '-q', '-b', 'main'])
   if (champion) {
     await championAttributes(dir)
@@ -262,6 +271,16 @@ export const STATUS = { open: '작업 중', ready: '반영 대기', conflicted: 
 export const STATUS_EN = { open: 'in progress', ready: 'ready to merge', conflicted: 'conflict', merged: 'merged', discarded: 'discarded' }
 export const statusText = (s) => L(STATUS, STATUS_EN)[s]
 
+// The folder's name, description and some settings changed — merged into what the row holds now (never the settings as read a moment ago:
+// a mark another request set meanwhile, like the trash's, stays), and never on a folder in the trash. set: keys to set · drop: keys to
+// remove → the row; 404 when the folder went to the trash meanwhile
+export async function patchFolder(folder, { name = null, description = null, set = {}, drop = [] } = {}) {
+  const [row] = await q(`update pro_folders set name=coalesce($2,name), description=coalesce($3,description),
+                           settings = (coalesce(settings, '{}'::jsonb) - $5::text[]) || $4::jsonb, updated_at=now()
+                         where id=$1 and ${notTrashed('pro_folders')} returning *`, [folder.id, name || null, description ?? null, JSON.stringify(set || {}), drop || []])
+  if (!row) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
+  return row
+}
 export async function setMember(folder, me, { type = 'user', id, role }) {
   if (!RANK[role]) throw err(400, L('권한은 owner·editor·runner·viewer 중 하나예요.', 'The role is one of owner, editor, runner, viewer.'))
   await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,$2,$3,$4,$5)
