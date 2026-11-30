@@ -5,6 +5,8 @@
 //         saved, the room's status cleared — with no event reaching the page. Back after 30 s or more: the room shows the answer and the
 //         file, and the 「…하는 중」 row goes — 1280 and 390px. (The same reading again runs when the live events reconnect — src/api.js
 //         'reconnect'; Playwright's offline mode does not cut an open event stream, so the test takes the page's own way back.)
+// F-RS-06 she sends a message while that reading is on its way (the room's messages answer late): her message stays — the reading's older
+//         snapshot does not take it away — and the room's line is not reset under her new message (review of #173, round 4)
 // It starts its own stack (lib/localStack.js: a BFF in tenant resync-ui and Vite, on free ports from 8975 · 5375). No model.
 //   cd e2e && npx playwright test --project=feature tests/feature/chat-resync.spec.js
 import { test, expect } from '@playwright/test'
@@ -79,3 +81,42 @@ for (const [label, opts] of [['desk', DESK], ['phone', PHONE]]) {
     await p.context().close()
   })
 }
+
+test('F-RS-06 다시 읽는 동안 보낸 메시지는 그 읽기에 덮이지 않는다', async ({ browser }) => {
+  const [room] = await S.q(`insert into pro_threads (user_id, kind, title, status) values ($1, 'project', '견적 자료', 'working') returning *`, [HY.id])
+  await S.q(`insert into pro_messages (thread_id, role, kind, content) values ($1, 'user', 'text', $2)`, [room.id, { text: '견적 정리해 줘' }])
+  const p = await page(browser, DESK)
+  await p.goto(`/projects/${room.id}`)
+  await expect(p.getByTestId('chat-working').first()).toBeVisible({ timeout: 20000 })
+  await p.waitForTimeout(1000)
+  await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')) })
+  await S.q(`insert into pro_messages (thread_id, role, kind, content) values ($1, 'agent', 'text', $2)`, [room.id, { text: '견적을 정리했어요.' }])
+  await S.q(`update pro_threads set status=null where id=$1`, [room.id])
+  // the room's messages answer late — only the reading that comes now (the page's back)
+  let hold = null
+  const held = new Promise((ok) => { hold = ok })
+  let delayed = false
+  await p.route(`**/api/threads/${room.id}/messages`, async (route) => {
+    if (route.request().method() === 'GET' && !delayed) { delayed = true; const r = await route.fetch(); await held; return route.fulfill({ response: r }) }
+    return route.continue()
+  })
+  await p.evaluate(() => {
+    const real = Date.now.bind(Date)
+    Date.now = () => real() + 31_000
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect.poll(() => delayed, { timeout: 10000 }).toBe(true)
+  // meanwhile she sends: the server saves it (its live event comes) while the reading's snapshot — taken before it — is still on the way
+  await p.locator('.composer textarea').first().fill('추가로 단가표도 붙여 줘')
+  await p.keyboard.press('Enter')
+  await expect(p.getByText('추가로 단가표도 붙여 줘').first()).toBeVisible({ timeout: 10000 })
+  await expect.poll(async () => (await S.q(`select count(*)::int n from pro_messages where thread_id=$1 and content->>'text'=$2`, [room.id, '추가로 단가표도 붙여 줘']))[0].n, { timeout: 10000 }).toBe(1)
+  hold()
+  await p.waitForTimeout(1500)
+  // the reading landed: the answer that came unseen is there, and so is her message — once
+  await expect(p.getByText('견적을 정리했어요.').first()).toBeVisible({ timeout: 10000 })
+  await expect(p.getByText('추가로 단가표도 붙여 줘')).toHaveCount(1)
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})

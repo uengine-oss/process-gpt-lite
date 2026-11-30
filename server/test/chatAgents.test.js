@@ -451,6 +451,30 @@ test('LA-CHAT-ROOM-RESUME 이어 여는 실행: 실행 사이에 꺼진 규칙�
   await H.gone(mine2.link)
 })
 
+test('LA-CHAT-ROOM-STEER 이어 여는 실행이 받기 전에 넣은 말은 시작할 때 한 번만 — 다시 만든 첫 메시지에는 넣지 않는다', { skip: !db }, async () => {
+  const a = await person('서하린')
+  const t = await thread(a, 'project', '견적 검토')
+  await planOf(t, { intent: '견적서를 검토해 고칠 점을 적는다' })
+  let mine = await desktop(a)
+  const r1 = await sendOf(a, t, '첫 견적')
+  await J.onMessage(mine.link, { type: 'accept', jobId: r1.jobId })
+  await J.onMessage(mine.link, { type: 'session', jobId: r1.jobId, sessionId: 'steer-1' })
+  await J.onMessage(mine.link, { type: 'done', jobId: r1.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'steer-1' })
+  // the next run (resumed) is offered; she adds words before it is taken — they go as a steer, typed after it starts
+  const r2 = await sendOf(a, t, '두 번째 견적')
+  assert.equal((await J.byId(r2.jobId)).state, 'offered')
+  const r2b = await sendOf(a, t, '세 번째 견적도')
+  assert.equal(r2b.steered, true)
+  // its desktop goes away before taking it: the run waits again, then comes back to a desktop
+  await H.gone(mine.link)
+  await waitUntil(async () => (await J.byId(r2.jobId)).state === 'queued')
+  mine = await desktop(a)
+  const sent = await waitUntil(() => mine.jobs().find((x) => x.id === r2.jobId))
+  assert.ok(sent.message.startsWith('두 번째 견적'), sent.message.slice(0, 40))
+  assert.ok(!sent.message.includes('세 번째 견적도'), 'the steer is not in the first message as well')
+  await H.gone(mine.link)
+})
+
 test('누가: 보낸 사람만 보고 · 입력하고 · 끝내고 · 다시 보낸다(그 밖 403) — 프로젝트 폴더의 구성원은 보기만', { skip: !db }, async () => {
   const a = await person('윤태호')
   const b = await person('서하린')

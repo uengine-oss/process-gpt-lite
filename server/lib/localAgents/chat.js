@@ -444,7 +444,8 @@ async function roomNow(job) {
   // taken yet, so it is made again whole)
   let message = String(c.message || '')
   if (c.resumeOf) {
-    const words = (c.messages || []).map((m) => m.text).filter(Boolean).join('\n\n') || message
+    // (not the messages that went as steers while it was offered — those wait in its steers and are typed after it is taken)
+    const words = (c.messages || []).filter((m) => !m.steerId).map((m) => m.text).filter(Boolean).join('\n\n') || message
     message = room.text ? withLang(lang, () => withRoom(words, room.text, Infinity)).text : words
   }
   if (same && message === String(c.message || '')) return job
