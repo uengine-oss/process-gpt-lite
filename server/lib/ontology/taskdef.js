@@ -89,9 +89,10 @@ const y = (v) => {
   return /[:#[\]{}"'\u0000-\u001f\u007f]|^\s|\s$|^-|^(true|false)$|^$/.test(s) ? JSON.stringify(s) : s
 }
 // (체크포인트 하나) only checkpoints are written: a front matter handed in with an old done list is written with it folded (foldFront)
-export function toDefinition(front, body = '') {
+// ({fold: false}: the front matter as it is — sameAsWritten below)
+export function toDefinition(front, body = '', { fold = true } = {}) {
   const out = ['---']
-  for (const [k, v] of Object.entries(foldFront(front) || {})) {
+  for (const [k, v] of Object.entries((fold ? foldFront(front) : front) || {})) {
     if (Array.isArray(v) && v.every((x) => typeof x !== 'object')) {
       if (k === 'skills') out.push(`${k}: [${v.join(', ')}]`)
       else { out.push(`${k}:`); for (const x of v) out.push(`  - ${y(x)}`) }
@@ -102,6 +103,15 @@ export function toDefinition(front, body = '') {
   }
   out.push('---', '', String(body || '').trim(), '')
   return out.join('\n')
+}
+
+// Whether a definition's text is what this writer would write of it (its front matter read and written again gives the same text).
+// A text written by hand or by a model may hold what the small reader does not keep (a comment, a block text, a nested map): writing it
+// again would lose that, so such a text is not rewritten unasked — reads fold its done list anyway (parseDefinition).
+export function sameAsWritten(md) {
+  const text = String(md || '')
+  const { front, body } = parseDefinition(text, { fold: false })
+  return toDefinition(front, body, { fold: false }).trim() === text.trim()
 }
 
 // a front matter list of short lines (checkpoints): text items, trimmed (checkpoints.js — LIST_MAX of LIST_CHARS each when a person edits it)
@@ -352,7 +362,8 @@ export async function saveDefinition(me, key, md) {
   const { front, body } = parseDefinition(md, { fold: false })
   if (front.kind && front.kind !== 'task') throw err(400, '일 정의는 kind: task 여야 해요.')
   // (체크포인트 하나) a definition written with the old done list (by hand, an older screen) is saved with it folded into checkpoints
-  if (Object.hasOwn(front, 'done')) md = toDefinition(front, body)
+  // — when the text is one this writer wrote (sameAsWritten); any other text is kept as the person wrote it, and read folded
+  if (Object.hasOwn(front, 'done') && sameAsWritten(md)) md = toDefinition(front, body)
   const d = await taskDefinition(key, { definition_md: md })
   const params = { key, md, skills: d.skills, cp: JSON.stringify(d.checkpoints), outs: JSON.stringify(d.outputs), aut: d.autonomy }
   // (the graph's Task.done property — store.js SCHEMA — is left as it is and no longer written: design §4.1)
@@ -365,28 +376,31 @@ export async function saveDefinition(me, key, md) {
 // Every task definition of the company's graph that still has a done list is written once more with it folded into its checkpoints
 // (toDefinition) — only while the definition is still the text read (a person's save in between wins: that save folded it already). Reads
 // fold anyway (parseDefinition), so nothing waits for this; it leaves the graph with one list. Idempotent: a second run finds nothing to
-// fold. The graph's Task.done property is left as it is (no SQL, no schema change). → {tasks, folded, raced, over: [{task, n}]} (over: folded
+// fold. The graph's Task.done property is left as it is (no SQL, no schema change). → {tasks, folded, raced, kept, over: [{task, n}]} (kept: not rewritten — a text this writer did not write; over: folded
 // past LIST_MAX — the step panel asks to shorten those)
 export async function foldCheckpoints(me = null) {
   const rows = await cypher('MATCH (t:Task) RETURN t.key AS key, t.definition_md AS md')
-  let folded = 0, raced = 0
+  let folded = 0, raced = 0, kept = 0
   const over = []
   for (const r of rows) {
     const x = await foldOne(r, me)
     if (!x) continue
+    if (x.state === 'kept') { kept++; continue }
     if (x.state === 'folded') folded++
     else raced++
     if (x.n > LIST_MAX) over.push({ task: r.key, n: x.n })
   }
-  return { tasks: rows.length, folded, raced, over }
+  return { tasks: rows.length, folded, raced, kept, over }
 }
-// one definition as it was read ({key, md}): written folded only while the graph still holds that text → {state: 'folded' | 'raced', n} | null
+// one definition as it was read ({key, md}): written folded only while the graph still holds that text → {state: 'folded' | 'raced' | 'kept', n} | null
 // (no done to fold). n: how many checkpoints it has now
 export async function foldOne({ key, md }, me = null) {
   const text = typeof md === 'string' ? md : ''
   if (!text) return null
   const { front, body } = parseDefinition(text, { fold: false })
   if (!Object.hasOwn(front, 'done')) return null
+  // (a text this writer did not write is left as it is — writing it again could lose what the reader does not keep; it is read folded)
+  if (!sameAsWritten(text)) return { state: 'kept', n: foldedList(front.checkpoints, front.done).length }
   const next = toDefinition(front, body)
   const d = await taskDefinition(key, { definition_md: next })
   const wrote = await cypher('MATCH (t:Task {key:$key}) WHERE t.definition_md = $old SET t.definition_md=$md, t.checkpoints=$cp RETURN t.key AS key',
@@ -432,7 +446,7 @@ export async function foldOnce() {
   if (at === 0 || (at && Date.now() - at < FOLD_LEASE_MIN * 60_000)) return null
   folds.set(t, Date.now())
   const r = await foldJob().catch((e) => { console.warn('[ontology] fold checkpoints', e.message); return null })
-  if (r && r.skipped !== 'held') folds.set(t, 0)
+  if (r && r.skipped !== 'held' && r.skipped !== 'no_map') folds.set(t, 0)
   return r
 }
 

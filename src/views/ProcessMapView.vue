@@ -598,6 +598,8 @@ function ladderPick(k) {
 }
 watch(simOpen, (o) => { if (!o) simTarget.value = '' })
 watch(simOpen, (o) => { if (!o) { simPaint.value = null; simMapPaint.value = null } else ensureBpmnInfo() })
+// (another day on the 지도 tab: the lanes' people of that day — the BPMN tab reads its own again)
+watch(at, () => { if (bpmnOn.value) return; infoSeq += 1; bpmnInfo.value = { lanes: [], tasks: [] }; if (simOpen.value) ensureBpmnInfo() })
 // (검토 N8) 서버가 자동으로 올릴 때 다시 건 점검이 화면의 것과 다르면(점검한 뒤 지도 · 레인이 바뀜) 409 — 막힌 채 두지 않고 화면이 점검을 다시 걸어
 // 새 경고를 보이고, 확인 체크를 비워 다시 확인하게 한다(simRecheck · simNotice → OntoSimPanel)
 const simRecheck = ref(0)
@@ -1019,8 +1021,8 @@ onBeforeUnmount(() => {
               <span>사건 → 일 간선을 눌러 정해요</span>
             </template>
           </div>
-          <OntoFlowLegend v-else-if="graph.tasks.length && flowOpen" />
-          <div v-else-if="graph.tasks.length && marks.size" class="legend" data-testid="onto-cand-legend">
+          <OntoFlowLegend v-else-if="graph.tasks.length && flowOpen && !simMapPaint" />
+          <div v-else-if="graph.tasks.length && marks.size && !simMapPaint" class="legend" data-testid="onto-cand-legend">
             <span><i class="lg high" />AI가 맡을 수 있는 일</span>
             <span><i class="lg mid" />AI가 초안 · 사람이 확인</span>
             <span><i class="lg human" />사람이 꼭 해야 하는 일</span>

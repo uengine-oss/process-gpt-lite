@@ -47,7 +47,11 @@ async function load() {
   if (b?.brief?.state === 'ready') { brief.value = b.brief; d.values = { ...(b.brief.prefill || {}), ...Object.fromEntries(Object.entries(d.values || {}).filter(([, v]) => v !== '' && v != null)) } }
   const was = data.value
   data.value = d
+  // (the agent's judgement may arrive after the card was opened — while its draft was being made: what it met is ticked then, what the
+  // person ticked meanwhile stays)
+  const judged = (x) => { const r = checkResultOf(x?.values); return !!(r && (r.met?.length || r.unmet?.length)) }
   if (!was) checked.value = checkInitial(d.step?.checkpoints || [], checkResultOf(d.values))
+  else if (!judged(was) && judged(d)) checked.value = [...new Set([...(checked.value || []), ...checkInitial(d.step?.checkpoints || [], checkResultOf(d.values))])]
   if (['DONE', 'SUBMITTED'].includes(d.todo.status)) sent.value = true
   // the screen is being made: look again shortly; past its wait, the form
   clearTimeout(timer)

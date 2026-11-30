@@ -178,3 +178,16 @@ test('머리말 왕복: # · 따옴표 · 콜론 · 앞 대시 · 한글 · true
   assert.equal(hand.front.description, 'a # b')
   assert.equal(hand.front.flag, true)
 })
+
+test('옛 완료 기준을 합쳐 다시 쓰는 것은 이 작성기가 쓴 글만 — 손으로 쓴 글(주석 · 여러 줄 글 · 안쪽 묶음)은 그대로 두고 읽을 때만 합친다', async () => {
+  const { parseDefinition, toDefinition, sameAsWritten } = await import('../lib/ontology/taskdef.js')
+  const written = toDefinition({ name: '견적서 작성', kind: 'task', role: '영업', checkpoints: ['단가 확인'], done: ['견적서.xlsx 첨부', '수량: 단위까지'] }, '## 하는 일\n1. 쓴다', { fold: false })
+  assert.match(written, /^done:/m)
+  assert.equal(sameAsWritten(written), true)
+  assert.equal(sameAsWritten(written + '\n\n'), true, '끝의 빈 줄은 같은 글')
+  const hand = '---\nname: 견적서 작성\n# 손으로 단 주석\nkind: task\ndescription: |\n  첫 줄\n  둘째 줄\ndone:\n  - 견적서.xlsx 첨부\n---\n\n본문\n'
+  assert.equal(sameAsWritten(hand), false)
+  // 읽을 때는 어느 글이든 합쳐서 읽는다
+  assert.deepEqual(parseDefinition(hand).front.checkpoints, ['견적서.xlsx 첨부'])
+  assert.deepEqual(parseDefinition(written).front.checkpoints, ['단가 확인', '견적서.xlsx 첨부', '수량: 단위까지'])
+})
