@@ -61,7 +61,8 @@ const dateText = (d) => {
 
 // The words the agent reads about one mail: who sent it and when, its subject, the attachments' names, where its thread is (the mailbox,
 // the instance it belongs to), then its body as data — never as instructions. m: {from, to, date, subject, text, attachments}
-export function mailContextText(m, { chars = DEFAULT_CHARS, link = null, inst = null, intro = true } = {}) {
+// id: the mail's id for the agent's tools (folder_put mail_attachments · send_mail_as_me reply_to.mail_id) — only in an agent turn's context
+export function mailContextText(m, { chars = DEFAULT_CHARS, link = null, inst = null, intro = true, id = '' } = {}) {
   const who = senderOf(m.from)
   const body = clipBody(m.text, chars)
   const atts = (m.attachments || []).map((a) => (typeof a === 'string' ? a : a?.name)).filter(Boolean)
@@ -70,6 +71,7 @@ export function mailContextText(m, { chars = DEFAULT_CHARS, link = null, inst = 
     m.to?.length ? `- ${L('받는 사람', 'To')}: ${m.to.map((x) => senderOf(x).address || senderOf(x).name).filter(Boolean).join(', ')}` : '',
     dateText(m.date) ? `- ${L('받은 때', 'Received')}: ${dateText(m.date)}` : '',
     `- ${L('제목', 'Subject')}: ${clean(m.subject) || L('(제목 없음)', '(no subject)')}`,
+    id ? `- ${L('메일 id', 'Mail id')}: ${id}` : '',
     `- ${L('첨부', 'Attachments')}: ${atts.length ? atts.join(', ') : L('없음', 'none')}`,
     link ? `- ${L('메일 스레드', 'Mail thread')}: ${link}` : '',
     inst?.instId ? `- ${L('이어진 일', 'Part of')}: ${L('프로세스', 'Process')} 「${inst.name || inst.instId}」 (/routines/${inst.instId})` : '',
@@ -155,7 +157,7 @@ export async function turnContext(user, id, { chars } = {}) {
   const a = await cardOf(user.id, id)
   const m = await readMail(user.id, a)
   const inst = a.source.inst?.instId ? a.source.inst : null
-  const line = mailContextText(m, { chars: chars || await mentionChars(), link: threadLinkOf(m), inst, intro: false })
+  const line = mailContextText(m, { chars: chars || await mentionChars(), link: threadLinkOf(m), inst, intro: false, id: a.id })
   const who = senderOf(m.from)
   return { line, shown: { as: 'mail', name: m.subject || a.source.subject || L('(제목 없음)', '(no subject)'), from: who.name, actionId: a.id } }
 }
