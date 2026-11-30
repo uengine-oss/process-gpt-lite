@@ -5,13 +5,18 @@
 // (markers)를 그대로 그린다. 「시뮬레이션」 단추 → emit sim.
 // 휴대폰(좁은 화면): 가로로 긴 그림은 너비에 맞추면 글이 읽히지 않아 그림은 위에 낮게(크게 보기로 펼침) 두고, 그 아래에 레인 목록 — 레인마다
 // 같은 배지와 그 레인의 단계(누르면 레인 시트 · 단계 패널).
+// 병목 보기(flow — OntoFlowPanel 의 flowHeat, 패널이 열려 있는 동안): 지도와 같은 칠 · 꼬리표(「병목 · 할 일 8」 + 「보통 2시간」) · 흔한 길(시퀀스
+// 흐름 굵게, 나머지 흐리게) · 범례를 BPMN 위에(flowBpmn.js flowOnBpmn — 일 → 요소 id, 길 → 흐름의 양 끝). 시뮬레이션이 칠하는 동안(simMarkers)은
+// 시뮬레이션만, 끝나면 돌아온다. 휴대폰은 단계 단추마다 같은 색 · 짧은 꼬리표.
 // emits pick({kind:'lane', role} | {kind:'task', key}) · loaded({lanes, tasks}) · sim
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import BpmnView from '../BpmnView.vue'
 import Icon from '../Icon.vue'
+import OntoFlowLegend from './OntoFlowLegend.vue'
 import { api } from '../../api.js'
 import { narrow } from '../../viewport.js'
 import { agentLabel, laneBadge, laneForElement, laneElementIds, taskForElement, elementForTask } from './formal.js'
+import { flowOnBpmn, stepChip } from './flowBpmn.js'
 
 const props = defineProps({
   proc: { type: Object, required: true },
@@ -22,6 +27,7 @@ const props = defineProps({
   simMarkers: { type: Object, default: null }, // {elementId: state}
   version: { type: Number, default: 0 }, // a lane saved elsewhere: draw again
   simOn: Boolean,
+  flow: { type: Object, default: null }, // 병목 보기 (flowBpmn.js flowHeat) — null when its panel is closed
 })
 const emit = defineEmits(['pick', 'loaded', 'sim'])
 const call = (...a) => (props.call || api)(...a)
@@ -54,9 +60,14 @@ watch(() => [props.proc.key, props.at, entry.value, props.version], load, { imme
 
 const lanes = computed(() => v.value?.lanes || [])
 const laneIds = computed(() => laneElementIds(lanes.value, elements.value))
+// 병목 보기 on the BPMN — not while a simulation walk paints it, and only this process's count (a count for the process before — the new
+// diagram may arrive first — would land on its steps of the same name)
+const flowOn = computed(() => !!props.flow && props.flow.proc === props.proc.key && !props.simMarkers && !!v.value && (!v.value.proc?.key || v.value.proc.key === props.proc.key))
+const flowPaint = computed(() => (flowOn.value ? flowOnBpmn(props.flow, { tasks: v.value?.tasks || [], elements: elements.value }) : null))
 const badges = computed(() => {
   const out = {}
   if (narrow.value) return out
+  for (const [id, b] of Object.entries(flowPaint.value?.badges || {})) out[id] = b
   for (const l of lanes.value) {
     const id = laneIds.value.get(l.role)
     if (!id) continue
@@ -71,19 +82,26 @@ const badges = computed(() => {
   return out
 })
 const markers = computed(() => {
-  const out = { ...(props.simMarkers || {}) }
+  const out = { ...(props.simMarkers || flowPaint.value?.markers || {}) }
   for (const l of lanes.value) if (laneBadge(l).warn && laneIds.value.get(l.role)) out[laneIds.value.get(l.role)] = 'warn'
   const p = props.picked
   if (p?.kind === 'lane' && laneIds.value.get(p.id)) out[laneIds.value.get(p.id)] = 'picked'
-  if (p?.kind === 'task') { const id = elementForTask(v.value?.tasks || [], p.id); if (id && !out[id]) out[id] = 'picked' }
+  // (a simulation's colour wins over the pick; a 병목 보기 colour keeps it, with the pick's glow)
+  if (p?.kind === 'task') { const id = elementForTask(v.value?.tasks || [], p.id); if (id && !props.simMarkers?.[id]) out[id] = out[id] ? [out[id], 'picked'] : 'picked' }
   return out
 })
 const attrs = computed(() => {
   const out = {}
-  for (const t of v.value?.tasks || []) out[t.elementId] = { 'data-testid': 'bpmn-task', 'data-task': t.key }
+  // (a hover title only where 병목 보기 paints — BpmnView takes away the ones it put when they are no longer given)
+  const titles = flowPaint.value?.titles || {}
+  for (const t of v.value?.tasks || []) out[t.elementId] = { 'data-testid': 'bpmn-task', 'data-task': t.key, ...(titles[t.elementId] ? { title: titles[t.elementId] } : {}) }
   for (const [role, id] of laneIds.value) out[id] = { 'data-testid': 'bpmn-lane', 'data-role': role }
+  // the flows by their ends (the usual way's are drawn bold)
+  for (const e of elements.value) if (e.source && e.target) out[e.id] = { 'data-testid': 'bpmn-flow', 'data-source': e.source, 'data-target': e.target }
   return out
 })
+// 휴대폰의 단계 단추: 지도와 같은 칠 · 짧은 꼬리표
+const chipOf = (k) => (flowOn.value ? stepChip(props.flow, k) : null)
 function onPick(x) {
   if (x.kind === 'lane') { const l = laneForElement(lanes.value, x); if (l) emit('pick', { kind: 'lane', role: l.role }) }
   else if (x.kind === 'task') { const key = taskForElement(v.value?.tasks || [], x.id) || x.name; if (key) emit('pick', { kind: 'task', key }) }
@@ -134,6 +152,8 @@ onBeforeUnmount(() => ro?.disconnect())
       <small class="hint">레인을 누르면 에이전트 · 템플릿 폴더, 단계를 누르면 그 단계의 설정</small>
       <button class="sim press" :class="{ on: simOn }" data-testid="onto-bpmn-sim" @click="emit('sim')"><Icon name="plan" :size="14" /> 시뮬레이션</button>
     </div>
+    <!-- 병목 보기의 범례(지도와 같은 것): 그림 위 한 줄 — 그림의 단추 · 단계를 가리지 않게 -->
+    <OntoFlowLegend v-if="flowPaint && !narrow" class="fleg" time />
     <div ref="box" class="dg">
       <p v-if="err" class="none err" data-testid="onto-bpmn-error">{{ err }}</p>
       <p v-else-if="busy && !v" class="none pulse">그리는 중…</p>
@@ -141,6 +161,8 @@ onBeforeUnmount(() => ro?.disconnect())
       <BpmnView v-if="v?.xml" ref="bv" :xml="v.xml" :height="h" fill pickable :min-zoom="narrow ? 0 : 0.82" :label-size="14" :badges="badges" :markers="markers" :attrs="attrs" empty-text="이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요."
         @pick="onPick" @ready="(els) => (elements = els || [])" />
     </div>
+    <!-- 휴대폰: 병목 보기의 범례는 작은 그림 아래 -->
+    <OntoFlowLegend v-if="flowPaint && narrow" class="fleg" time />
     <!-- 휴대폰: 레인 목록(배지 · 단계) -->
     <ul v-if="narrow && v" class="lanes" data-testid="onto-bpmn-lanes">
       <li v-for="l in lanes" :key="l.role" class="ln" :class="{ warn: laneBadge(l).warn, on: picked?.kind === 'lane' && picked.id === l.role }">
@@ -149,8 +171,10 @@ onBeforeUnmount(() => ro?.disconnect())
           <span class="bd"><i class="who">{{ laneBadge(l).who }}</i><i v-if="laneBadge(l).note" class="who">{{ laneBadge(l).note }}</i><i v-if="laneBadge(l).mode" class="mode">{{ laneBadge(l).mode }}</i><i v-if="laneBadge(l).agents" class="ag">{{ laneBadge(l).agents }}</i><i v-if="laneBadge(l).folders" class="fd">폴더 {{ laneBadge(l).folders }}</i></span>
         </button>
         <span class="steps">
-          <button v-for="k in laneSteps.get(l.role) || []" :key="k" class="st press" :class="{ on: picked?.kind === 'task' && picked.id === k, [simMarkers?.[(v.tasks || []).find((t) => t.key === k)?.elementId] || '']: true }"
-            data-testid="onto-bpmn-step" :data-task="k" @click="emit('pick', { kind: 'task', key: k })">{{ k }}</button>
+          <button v-for="k in laneSteps.get(l.role) || []" :key="k" class="st press" :class="{ on: picked?.kind === 'task' && picked.id === k, [simMarkers?.[(v.tasks || []).find((t) => t.key === k)?.elementId] || '']: true, [`fl-${chipOf(k)?.mark}`]: !!chipOf(k) }"
+            :title="chipOf(k)?.title || null" data-testid="onto-bpmn-step" :data-task="k" :data-mark="chipOf(k)?.mark || null" @click="emit('pick', { kind: 'task', key: k })">
+            {{ k }}<i v-if="chipOf(k)?.text" class="fb" :class="chipOf(k).kind" data-testid="onto-bpmn-step-flow">{{ chipOf(k).text }}</i>
+          </button>
         </span>
       </li>
     </ul>
@@ -189,6 +213,23 @@ onBeforeUnmount(() => ro?.disconnect())
 .st.running { box-shadow: inset 0 0 0 2px var(--color-info); }
 .st.waiting { background: color-mix(in srgb, #b26a00 26%, var(--regular-solid-bg)); }
 .st.next { box-shadow: inset 0 0 0 1px var(--color-info); border: 0; opacity: .85; }
+/* 병목 보기 on the phone's step buttons: the map's colours (MapGraph mk-*) and its tag (a button without them stays as it was) */
+.st[data-mark] { display: inline-flex; align-items: center; gap: 6px; }
+.st.fl-heat1 { background: color-mix(in srgb, #e8590c 9%, var(--regular-solid-bg)); box-shadow: inset 0 0 0 1.5px #e8590c; }
+.st.fl-heat2 { background: color-mix(in srgb, #e8590c 20%, var(--regular-solid-bg)); box-shadow: inset 0 0 0 2px #e8590c; }
+.st.fl-heat3 { background: color-mix(in srgb, #e8590c 32%, var(--regular-solid-bg)); box-shadow: inset 0 0 0 2.5px #e8590c; }
+.st.fl-bott { background: color-mix(in srgb, #d6336c 30%, var(--regular-solid-bg)); box-shadow: inset 0 0 0 3px #d6336c; font-weight: 700; }
+.st.fl-agent { background: color-mix(in srgb, #2f9e6e 14%, var(--regular-solid-bg)); box-shadow: none; outline: 1.5px dashed #2f9e6e; outline-offset: -1.5px; }
+.st.fl-out { box-shadow: none; outline: 1.5px dotted var(--text-tertiary); outline-offset: -1.5px; }
+.st[class*='fl-'].on { filter: drop-shadow(0 0 2px var(--color-info)); }
+.fb { font-style: normal; font-size: 10.5px; font-weight: 700; line-height: 1; padding: 3px 6px; border-radius: 9999px; color: #fff; background: #e8590c; white-space: nowrap; }
+.fb.bott { background: #d6336c; }
+.fb.agent { background: #2f9e6e; }
+.fb.out { background: var(--text-tertiary); }
+.fb.time { background: var(--field-bg); color: var(--text-secondary); font-weight: 500; }
+/* the 병목 보기 legend: a row between the toolbar and the diagram (on the phone under the small diagram) */
+.bt .fleg { position: static; padding: 0 4px; gap: 3px 14px; }
+@media (max-width: 760px) { .bt .fleg { padding: 0 2px; font-size: 11px; gap: 3px 10px; } }
 .dg :deep(.bpmn) { border-radius: 16px; }
 .none { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: var(--text-secondary); font-size: 14px; }
 .none.err { color: var(--color-error); }

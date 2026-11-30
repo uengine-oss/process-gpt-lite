@@ -57,7 +57,7 @@ export async function runRows({ validAt } = {}) {
     }
     const agent = r.kind === 'agent' || String(r.agent_mode || '').toUpperCase() === 'COMPLETE'
     return { id: r.id, caseId: r.case_id, proc: r.proc, caseStatus: r.case_status, engine: r.engine, subject: r.subject || '', task: r.task, status, start, end,
-      agent, draft: r.kind === 'draft', userId: r.user_id, who: r.username || '', gate: r.gate || null }
+      agent, draft: r.kind === 'draft', agentMode: String(r.agent_mode || '').toUpperCase(), userId: r.user_id, who: r.username || '', gate: r.gate || null }
   }).filter(Boolean)
 }
 
@@ -69,6 +69,14 @@ async function headcount() {
                           join users u on u.id = x.user_id and u.tenant_id = $1 and not coalesce(u.is_agent,false)
                         group by x.role`, [T()]).catch(() => [])
   return new Map(rows.map((r) => [r.role, r.n]))
+}
+
+// the agent users among the work items' holders (user_id is a comma list)
+async function agentUsers(rows) {
+  const all = [...new Set(rows.flatMap((r) => String(r.userId || '').split(',').map((x) => x.trim()).filter(Boolean)))]
+  if (!all.length) return new Set()
+  const got = await q(`select id::text as id from users where tenant_id=$1 and coalesce(is_agent,false) and id::text = any($2)`, [T(), all]).catch(() => [])
+  return new Set(got.map((u) => u.id))
 }
 
 async function candidates() {
@@ -207,6 +215,10 @@ async function compute(me, { proc = '', validAt, since = null, model: wantModel 
   const bRole = b ? C.roles.find((r) => r.role === b.role) || null : null
   const suggestions = F.suggestionsOf({ bott: b, cand: b?.cand, cls: b?.cls, optional: b?.optional, onPath: !!path?.bottOnPath, role: bRole, constraint: C.key })
   const runCases = new Set(mine.map((r) => r.caseId)).size
+  // 사람 · 에이전트마다(a process only): who holds which open items is an administrator's to see (설계 결정 2) — others see the agents and
+  // how many people there are
+  // (a work item's holders are a comma list — an agent and the person it works for: which ids are agents is the users table's to say)
+  const resources = view ? F.resourcesFor(mine, { now, admin, agentIds: await agentUsers(mine) }) : null
   const result = {
     proc: view ? { key: view.proc.key, name: view.proc.name, status: view.proc.status, cases: view.proc.cases, theta: view.proc.theta } : null,
     at: validAt || null, now: new Date(now).toISOString(), admin,
@@ -220,6 +232,7 @@ async function compute(me, { proc = '', validAt, since = null, model: wantModel 
     constraint: { key: C.key, roles: C.roles, companyWip: company.by.size ? [...company.by.values()].reduce((s, x) => s + x.wip, 0) : 0 },
     agentSteps: out.filter((x) => x.agent).map((x) => ({ key: x.key, role: x.role, wip: x.wip, run: x.agentRun })),
     outsideSteps: out.filter((x) => x.outside && x.wip).map((x) => ({ key: x.key, role: x.role, wip: x.wip })),
+    resources,
     suggestions,
   }
   if (!wantModel) return { view: result }
