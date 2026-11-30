@@ -4,7 +4,7 @@
 // runs. A snapshot with the same key (proc · start task · θ · last structural change · statistics week) is reused.
 // A case that jumps somewhere its snapshot does not go is moved: the running instance is closed and a new snapshot
 // from the target task continues the same case. Agent steps run here (orchestration pgpt-pro-onto): the step's skills,
-// and its checkpoints checked against what it produced.
+// and its checkpoints(완료 기준 — one list, checkpoints.js) checked against what it produced.
 import crypto from 'node:crypto'
 import { config } from '../../config.js'
 import { q, admin } from '../supa.js'
@@ -15,6 +15,7 @@ import { mainThread, addMessage } from '../store.js'
 import { saveGenerated } from '../generated.js'
 import { cypher, readGraph, ontologyEnabled } from './store.js'
 import { taskDefinition } from './taskdef.js'
+import { checkpointsOf, checksOf } from './checkpoints.js'
 import { END } from './stats.js'
 import { refinedView, baseOf } from './refine.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
@@ -170,7 +171,8 @@ export async function contractOf(view, entry, theta, { starterRole = '담당자'
     if (runner) agentNodes.add(k)
     forms.push({ activity_id: id, form_id: fid, html: formHtml(fid, k, [{ key: 'result', text: `${k} 결과`, type: 'textarea' }]) })
     const base = { elementType: 'Activity', id, name: k, role: r, type: 'UserActivity', tool: `formHandler:${fid}`, duration: 1, inputData: [], outputData: [k],
-      checkpoints: d.checkpoints, done: d.done, skills: d.skills, outputs: d.outputs, description: d.description || '', instruction: d.instruction || '',
+      // (체크포인트 하나 — design process-interop §4.1: the activity carries checkpoints only, Classic's own field; no done beside it)
+      checkpoints: d.checkpoints, skills: d.skills, outputs: d.outputs, description: d.description || '', instruction: d.instruction || '',
       lane: { role: laneRoleOf(t), mode: lane.mode, effectiveMode: modeOfKind(plan.kind), agents: lane.agents, from: lane.from } }
     // an agent's step completes itself; a person's step of a promoted process gets the agent's draft first (Process GPT's
     // draft mode: the agent is put beside the person on the work item, its result lands in the item's draft)
@@ -266,7 +268,7 @@ export async function snapshot({ procKey, entry, theta, validAt, starterRole, la
   const [row] = await q('select definition from proc_def where id=$1 and tenant_id=$2', [defId, T()])
   if (row?.definition?.activities) {
     const acts = row.definition.activities.map((a) => ({ ...a, skills: byId[a.id]?.skills || [], checkpoints: byId[a.id]?.checkpoints || a.checkpoints || [], instruction: byId[a.id]?.instruction || a.instruction || '',
-      ...(byId[a.id] ? { done: byId[a.id].done || [], lane: byId[a.id].lane || null } : {}),
+      ...(byId[a.id] ? { lane: byId[a.id].lane || null } : {}),
       ...(byId[a.id]?.agent ? { orchestration: byId[a.id].orchestration || ORCH, agentMode: byId[a.id].agentMode || 'complete', agent: byId[a.id].agent,
         ...(byId[a.id].localAgent ? { localAgent: byId[a.id].localAgent } : {}) } : {}) }))
     await q(`update proc_def set definition = jsonb_set(definition, '{activities}', $3::jsonb) where id=$1 and tenant_id=$2`, [defId, T(), JSON.stringify(acts)])
@@ -477,16 +479,6 @@ async function outputText(file) {
   } catch (e) { text = e.doc || '' }
   return text
 }
-async function checkOutputs(checkpoints, file) {
-  if (!checkpoints?.length || !file?.url) return []
-  const text = await outputText(file)
-  if (!text) return checkpoints.map((c) => ({ checkpoint: c, ok: null, note: '파일을 읽지 못했어요' }))
-  try {
-    const r = await chatJson('산출물이 점검 항목을 지키는지 봅니다. JSON {"results":[{"i":번호,"ok":true|false,"note":"근거 한 줄"}]} 로만 답하세요.', JSON.stringify({ checkpoints: checkpoints.map((c, i) => ({ i, c })), output: text.slice(0, 6000) }), { temperature: 0, timeoutMs: 60000 })
-    return checkpoints.map((c, i) => { const x = (r.results || []).find((y) => Number(y.i) === i) || {}; return { checkpoint: c, ok: x.ok === true ? true : x.ok === false ? false : null, note: String(x.note || '') } })
-  } catch { return checkpoints.map((c) => ({ checkpoint: c, ok: null, note: '점검하지 못했어요' })) }
-}
-
 let busy = false
 const CONSUMER = `pgpt-pro-onto-${process.pid}`
 async function tick() {
@@ -531,8 +523,8 @@ async function definitionText(name, act) {
   return [
     act.instruction ? `이 일의 정의(회사 업무 지도에서):\n${act.instruction}` : '',
     form ? `회사가 메일로 주고받아 온 양식 「${t.name}」의 칸이에요. 위의 품목 표 안내와 다르면 이 양식을 따르세요 — 머리 칸 · 표의 열 이름 · 안내 문구를 그대로 두고 채우세요:\n${form}` : '',
-    act.checkpoints?.length ? `만든 파일은 다음을 모두 지켜야 해요(빠짐없이 파일 안에 적으세요):\n${act.checkpoints.map((c) => `- ${c}`).join('\n')}` : '',
-    act.done?.length ? `완료 기준 — 결과가 다음을 모두 채워야 이 단계가 끝난 것으로 봐요(못 채우면 담당자에게 초안으로 넘어가요):\n${act.done.map((c) => `- ${c}`).join('\n')}` : '',
+    // (체크포인트 하나: what the file must keep and what ends the step are one list — a running case's frozen step may still carry done)
+    checkpointsOf(act).length ? `체크포인트(완료 기준) — 결과가 다음을 모두 채워야 이 단계가 끝난 것으로 봐요. 만든 파일 안에도 빠짐없이 드러나게 하세요(못 채우면 담당자에게 초안으로 넘어가요):\n${checkpointsOf(act).map((c) => `- ${c}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n')
 }
 
@@ -550,7 +542,7 @@ export const ONTO_SKILLS = {
     const earlier = c ? await RM.earlierOfCase(c) : []
     const chars = R.textChars || 2500
     const input = { today: new Date().toLocaleDateString('sv-SE', { timeZone: process.env.PRO_TZ || 'Asia/Seoul' }), step: row.activity_name, role: act.role || '', kind,
-      definition: { description: act.description || '', instruction: String(act.instruction || '').slice(0, 2000), checkpoints: act.checkpoints || [] },
+      definition: { description: act.description || '', instruction: String(act.instruction || '').slice(0, 2000), checkpoints: checkpointsOf(act) },
       request: { subject: intake.subject || c?.trigger?.subject || '', body: String(intake.body || '').slice(0, chars), from: intake.sender || c?.trigger?.from || '' },
       earlier: earlier.slice(-4).map((x) => ({ step: x.task, text: String(x.text || '').slice(0, 1200) })),
       ...(work ? { work: { folder: work.folder.name, mails: work.mails.map((m) => ({ n: m.n, date: m.date, from: m.from, subject: m.subject, attachments: m.attachments, text: m.text })),
@@ -598,7 +590,7 @@ export async function runStep(row, gate = {}, { owner: given = null } = {}) {
   // text only (no tools): the task's own doc-draft skill; an outward step with no skill of its own (its message is drafted here and
   // waits for a person — runmode.js); a person's step's draft (a draft must not act: a draft made with tools could already have)
   const textOnly = (act.skills || []).includes('doc-draft') || (gate.draftFirst && !skill) || (isDraft && !skill)
-  await W.events([{ ...base, event_type: 'task_started', data: { goal: `${row.activity_name} — 일 정의(스킬 ${(act.skills || []).join(', ') || '없음'} · 점검 ${(act.checkpoints || []).length}개)`, name: '업무 에이전트', role: row.activity_name } }])
+  await W.events([{ ...base, event_type: 'task_started', data: { goal: `${row.activity_name} — 일 정의(스킬 ${(act.skills || []).join(', ') || '없음'} · 체크포인트 ${checkpointsOf(act).length}개)`, name: '업무 에이전트', role: row.activity_name } }])
   // the work's folder (lib/mailWork.js, 2026-11-24): every mail of the work so far — the first one, and those that joined it — and what the
   // earlier steps left there; every kind of step below reads it (its finished steps are recorded into it first)
   const work = await (await import('../mailWork.js')).stepContext(row.proc_inst_id).catch((e) => { console.warn('[onto-worker] work folder', e.message); return null })
@@ -626,8 +618,8 @@ export async function runStep(row, gate = {}, { owner: given = null } = {}) {
       const { user, session } = await sessionFor(p.email, p.name)
       const prev = await prevOf(row)
       const ask = isDraft
-        ? `프로세스의 '${row.activity_name}' 단계를 맡은 사람(${act.role || '담당자'})이 받기 전에 초안을 만들어 두는 일이에요. ${act.description || ''} ${act.instruction || ''}\n앞 단계 값: ${JSON.stringify(prev).slice(0, 2000)}\n점검 항목: ${(act.checkpoints || []).join(' / ') || '없음'}\n담당자가 그대로 확인하고 낼 수 있게, 이 단계의 결과(판단 · 근거 · 다음에 할 일)를 다섯 줄 안으로 써 주세요. 파일은 만들지 마세요.`
-        : `프로세스의 '${row.activity_name}' 단계예요. ${act.instruction || act.description || ''}\n앞 단계 값: ${JSON.stringify(prev).slice(0, 2000)}\n점검 항목: ${(act.checkpoints || []).join(' / ')}${act.done?.length ? `\n완료 기준: ${act.done.join(' / ')}` : ''}\n쓸 스킬: ${(act.skills || []).join(', ')}`
+        ? `프로세스의 '${row.activity_name}' 단계를 맡은 사람(${act.role || '담당자'})이 받기 전에 초안을 만들어 두는 일이에요. ${act.description || ''} ${act.instruction || ''}\n앞 단계 값: ${JSON.stringify(prev).slice(0, 2000)}\n체크포인트(완료 기준): ${checkpointsOf(act).join(' / ') || '없음'}\n담당자가 그대로 확인하고 낼 수 있게, 이 단계의 결과(판단 · 근거 · 다음에 할 일)를 다섯 줄 안으로 써 주세요. 파일은 만들지 마세요.`
+        : `프로세스의 '${row.activity_name}' 단계예요. ${act.instruction || act.description || ''}\n앞 단계 값: ${JSON.stringify(prev).slice(0, 2000)}\n체크포인트(완료 기준 — 결과가 모두 채워야 이 단계가 끝나요): ${checkpointsOf(act).join(' / ') || '없음'}\n쓸 스킬: ${(act.skills || []).join(', ')}`
       const msg = await delegate({ user, session, threadId, silent: true, text: withWork(ask) })
       r = { values: { result: String(msg?.content?.text || '').slice(0, 3000) }, say: null }
     }
@@ -635,15 +627,16 @@ export async function runStep(row, gate = {}, { owner: given = null } = {}) {
   return finishStep({ row, act, gate, values: r.values, owner, threadId, isDraft })
 }
 
-// 완료 기준(act.done — the task definition's Definition of Done): the result read against each item, the way the checkpoints are (its file's
-// text and what it says) → {met, unmet, notes: {item: why}} | null (no criteria). An item the model could not judge counts as unmet: the
-// person looks at it (the step goes to them as a draft rather than past them unchecked).
+// 체크포인트(완료 기준 — design process-interop §4.1, one list: checkpoints.js checkpointsOf(act)): the result read against each item — what
+// it says, the text of the file it made, and the files a local CLI made → {met, unmet, notes: {item: why}} (checkpointCheck) | null (no
+// checkpoints). An item the model could not judge counts as unmet: the person looks at it (the step goes to them as a draft rather than past
+// them unchecked). The same judge for every agent step — the old file-only checklist check is folded into it.
 // files: what a local CLI run made in the work folder ([{name, size, excerpt?}] — localAgents/steps.js madeFiles), else the names a result
-// lists (values.files): a criterion like 「견적서.xlsx 첨부」 is met by the file, which a summary may not mention
+// lists (values.files): a checkpoint like 「견적서.xlsx 첨부」 is met by the file, which a summary may not mention
 export const filesText = (files = []) => (Array.isArray(files) ? files : []).slice(0, 20).map((f) => (typeof f === 'string' ? { name: f } : f || {})).filter((f) => f.name)
   .map((f) => `- ${f.name}${Number.isFinite(f.size) ? ` (${f.size} bytes)` : ''}${f.excerpt ? `\n  ${String(f.excerpt).slice(0, 600).replace(/\n/g, '\n  ')}` : ''}`).join('\n')
-export async function checkDone(done, values = {}, { files = null } = {}) {
-  const items = (Array.isArray(done) ? done : []).map(String).filter(Boolean)
+export async function checkCheckpoints(checkpoints, values = {}, { files = null } = {}) {
+  const items = (Array.isArray(checkpoints) ? checkpoints : []).map(String).filter(Boolean)
   if (!items.length) return null
   const file = values.quote || values.proposal || values.document || null
   const fileText = file?.url ? await outputText(file).catch(() => '') : ''
@@ -654,10 +647,10 @@ export async function checkDone(done, values = {}, { files = null } = {}) {
   let results = []
   if (output) {
     try {
-      const r = await chatJson('단계의 결과가 완료 기준을 채우는지 봅니다. 결과에 드러나지 않은 것은 채우지 못한 것으로 봅니다. JSON {"results":[{"i":번호,"ok":true|false,"note":"근거 한 줄"}]} 로만 답하세요.',
-        JSON.stringify({ done: items.map((c, i) => ({ i, c })), output }), { temperature: 0, timeoutMs: 60000 })
+      const r = await chatJson('단계의 결과가 체크포인트(완료 기준)를 하나하나 채우는지 봅니다. 결과에 드러나지 않은 것은 채우지 못한 것으로 봅니다. JSON {"results":[{"i":번호,"ok":true|false,"note":"근거 한 줄"}]} 로만 답하세요.',
+        JSON.stringify({ checkpoints: items.map((c, i) => ({ i, c })), output }), { temperature: 0, timeoutMs: 60000 })
       results = Array.isArray(r?.results) ? r.results : []
-    } catch (e) { console.warn('[onto-worker] done check', e.message) }
+    } catch (e) { console.warn('[onto-worker] checkpoint check', e.message) }
   }
   const met = [], unmet = [], notes = {}
   items.forEach((c, i) => {
@@ -694,7 +687,7 @@ export async function personForRole(row, act = {}, owner = null) {
   return { person: owner ? String(owner) : null, role, from: 'owner', why }
 }
 
-// An agent's step (agentMode COMPLETE) whose result falls short of its 완료 기준 becomes a draft for its person (the same way a promoted
+// An agent's step (agentMode COMPLETE) whose result falls short of its checkpoints becomes a draft for its person (the same way a promoted
 // process's drafts reach people): the step is not finished, its person checks and hands it in. The person: the step's role's in its case
 // (personForRole — 「해당 레인의 담당자에게」), else whom the agent worked for; which and why are kept on the work item (agent_config.to_person).
 // → {person, role, from, why?} | null
@@ -713,7 +706,7 @@ async function toPersonDraft(row, act, owner) {
 }
 
 // A step no agent of its lane can run (localAgents/steps.js take · delegate — nothing in the lane's list runs on the person's computers
-// and the list names no server agent): the lane's person does it, the way a result short of its 완료 기준 reaches them (toPersonDraft) — an
+// and the list names no server agent): the lane's person does it, the way a result short of its checkpoints reaches them (toPersonDraft) — an
 // agent's step becomes theirs, a draft step stays theirs without the AI's draft. The agent's part ends (draft_status COMPLETED — no worker
 // takes it again); the draft holds only why (noAgent), the person's input screen is made again (a map case), they get the step's card and
 // the instance's conversation says why. → {person, role, from, why?}
@@ -747,20 +740,21 @@ export async function handToPerson(row, { owner = null, why = 'no_agent', tried 
 }
 
 // A step's result into the engine (the business agent's own run above, or a run of a local CLI agent on the assignee's desktop —
-// lib/localAgents/steps.js): checked against the step's checkpoints, then kept as the draft of an outward step that waits for a person,
+// lib/localAgents/steps.js): judged against the step's checkpoints, then kept as the draft of an outward step that waits for a person,
 // saved as the step's result (a map case: the map says what comes next), or as a draft for the person (draft mode); the owner's
-// instance conversation says so. who: whose work it was (업무 에이전트 · Claude Code …); checks: already made (skip the file check).
-export async function finishStep({ row, act = {}, gate = {}, values: made = {}, owner, threadId = null, isDraft = false, who = '업무 에이전트', checks: given = null, files = null }) {
+// instance conversation says so. who: whose work it was (업무 에이전트 · Claude Code …).
+export async function finishStep({ row, act = {}, gate = {}, values: made = {}, owner, threadId = null, isDraft = false, who = '업무 에이전트', files = null }) {
   const W = await import('../mining/worker.js')
   const M = await import('./mapengine.js')
   const map = M.isMapInst(row.proc_inst_id)
   threadId ||= owner ? await W.instanceThread(owner, row.proc_inst_id) : null
   const base = { job_id: crypto.randomUUID(), todo_id: row.id, proc_inst_id: row.proc_inst_id, crew_type: ORCH }
-  const checks = given || await checkOutputs(act.checkpoints || [], made.quote || made.proposal || made.document || null)
-  // 완료 기준: judged on every agent result (a draft's too, so its person sees what is still missing)
-  // (files: what a local CLI run made — localAgents/steps.js madeFiles)
-  const doneCheck = await checkDone(act.done || [], made, { files })
-  const values = { ...made, ...(checks.length ? { checkpoints: checks } : {}), ...(doneCheck ? { doneCheck } : {}) }
+  // 체크포인트(완료 기준): judged on every agent result (a draft's too, so its person sees what is still missing) — the one list, a running
+  // case's frozen step with an old done beside its checkpoints judged on both (checkpointsOf). (files: what a local CLI run made —
+  // localAgents/steps.js madeFiles.) The result keeps one shape, checkpointCheck {met, unmet, notes}
+  const items = checkpointsOf(act)
+  const checkpointCheck = await checkCheckpoints(items, made, { files })
+  const values = { ...made, ...(checkpointCheck ? { checkpointCheck } : {}) }
   const formId = (act.tool || '').startsWith('formHandler:') ? act.tool.slice(12) : `${row.activity_id}_form`
   const payload = { [formId]: values }
   // a map case moved or rewound while this step ran: its work item is closed, what it made is not used
@@ -772,8 +766,8 @@ export async function finishStep({ row, act = {}, gate = {}, values: made = {}, 
     if (owner) emit(owner, 'process', { instId: row.proc_inst_id, type: 'changed' })
     return { held: true, payload }
   }
-  // below the bar: an agent's step that does not meet every 완료 기준 is not finished — its person gets it as a draft
-  const shortWho = !isDraft && doneCheck?.unmet?.length ? await toPersonDraft(row, act, owner).catch((e) => { console.warn('[onto-worker] to draft', e.message); return null }) : null
+  // below the bar: an agent's step that does not meet every checkpoint is not finished — its lane's person gets it as a draft
+  const shortWho = !isDraft && checkpointCheck?.unmet?.length ? await toPersonDraft(row, act, owner).catch((e) => { console.warn('[onto-worker] to draft', e.message); return null }) : null
   const short = shortWho?.person || null
   const asDraft = isDraft || !!short
   // the engine's save (an agent's step: SUBMITTED, the engine goes on; a draft: kept on the item) — a map case's agent step ends here and
@@ -796,19 +790,20 @@ export async function finishStep({ row, act = {}, gate = {}, values: made = {}, 
     { ...base, crew_type: 'result', event_type: 'task_completed', data: payload },
     { job_id: 'CREW_FINISHED', todo_id: row.id, proc_inst_id: row.proc_inst_id, crew_type: 'crew', event_type: 'crew_completed', data: 'Task completed successfully' },
   ])
-  const passed = checks.filter((c) => c.ok === true).length
   const amount = values.amount ? ` 합계 ${fmtWon(Number(values.amount))}원.` : ''
-  const doneText = doneCheck ? ` 완료 기준 ${doneCheck.met.length + doneCheck.unmet.length}개 중 ${doneCheck.met.length}개 채움.` : ''
+  const n = checkpointCheck ? checkpointCheck.met.length + checkpointCheck.unmet.length : 0
+  const metText = checkpointCheck ? ` 체크포인트 ${n}개 중 ${checkpointCheck.met.length}개 채움.` : ''
   if (threadId) {
     await addMessage(owner, threadId, 'agent', 'text', { text: short
-      ? `${who} · ${row.activity_name}: 완료 기준 ${doneCheck.met.length + doneCheck.unmet.length}개 가운데 ${doneCheck.unmet.length}개를 채우지 못해 끝내지 않고 담당자에게 초안으로 넘겼어요 — ${doneCheck.unmet.join(' · ')}${amount}`
+      ? `${who} · ${row.activity_name}: 체크포인트 ${n}개 가운데 ${checkpointCheck.unmet.length}개를 채우지 못해 끝내지 않고 담당자에게 초안으로 넘겼어요 — ${checkpointCheck.unmet.join(' · ')}${amount}`
       : isDraft
-        ? `${who} · ${row.activity_name}: 초안을 만들어 두었어요. 확인하고 고칠 곳만 고쳐 내 주세요.${amount}${checks.length ? ` 점검 항목 ${checks.length}개 중 ${passed}개 통과.` : ''}${doneText}`
-        : `${who} · ${row.activity_name}: 일 정의대로 만들었어요.${amount}${checks.length ? ` 점검 항목 ${checks.length}개 중 ${passed}개 통과.` : ''}${doneText}`,
-    checks, ...(doneCheck ? { doneCheck } : {}), ...(asDraft ? { draftOf: row.id } : {}) })
+        ? `${who} · ${row.activity_name}: 초안을 만들어 두었어요. 확인하고 고칠 곳만 고쳐 내 주세요.${amount}${metText}`
+        : `${who} · ${row.activity_name}: 일 정의대로 만들었어요.${amount}${metText}`,
+    // (checks: the ✓ · ✗ list the conversation shows — Message.vue onto-checks)
+    checks: checksOf(items, checkpointCheck), ...(checkpointCheck ? { checkpointCheck } : {}), ...(asDraft ? { draftOf: row.id } : {}) })
   }
   if (owner) emit(owner, 'process', { instId: row.proc_inst_id, type: 'changed' })
-  return { saved: true, payload, ...(short ? { draft: true, to: short, toFrom: shortWho.from, ...(shortWho.why ? { toWhy: shortWho.why } : {}), unmet: doneCheck.unmet } : {}) }
+  return { saved: true, payload, ...(short ? { draft: true, to: short, toFrom: shortWho.from, ...(shortWho.why ? { toWhy: shortWho.why } : {}), unmet: checkpointCheck.unmet } : {}) }
 }
 
 export function startOntologyWorker() {
@@ -867,6 +862,8 @@ export async function sweepCases() {
   try {
     const { forEachTenant } = await import('../tenant.js')
     await forEachTenant(async () => {
+      // 체크포인트 하나: the company's old definitions folded once (taskdef.js foldOnce — one job row per company, idempotent)
+      await (await import('./taskdef.js')).foldOnce().catch((e) => console.warn('[onto-worker] fold checkpoints', e.message))
       await checkCases().catch((e) => console.warn('[onto-worker] cases', e.message))
       // a person's step of a running case (no agent on it) passes the run mode's gate as it opens (runmode.js)
       await (await import('./runmode.js')).gatePersonSteps().catch((e) => { if (!/pro_case_steps/.test(e.message)) console.warn('[onto-worker] person steps', e.message) })

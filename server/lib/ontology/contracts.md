@@ -1,10 +1,10 @@
-# 정식 프로세스(지도 · BPMN · 레인 · 완료 기준 · 시뮬레이션) — 트랙 사이 계약
+# 정식 프로세스(지도 · BPMN · 레인 · 체크포인트(완료 기준) · 시뮬레이션) — 트랙 사이 계약
 
 녹화 rec-1815(2026-11-29) 반영 작업을 세 트랙이 나눠 한다. 트랙 A(레인 · 단계 설정 · 실행 반영)가 이 파일을 먼저 적고,
 B(Classic 옮기기 · BPMN · 시뮬레이션)와 C(화면)는 이 모양을 따른다. 바꿀 때는 이 파일부터 고친다. PR #161 검토 반영(2026-11-29)으로
 바뀐 곳은 「(검토)」로 적었다.
 
-원칙: 뜻(일 정의 · 완료 기준 · 체크리스트)은 그래프에, 회사 운영 설정 · 기록(레인 설정 · 건에 고정한 레인)은 Supabase pro_* 에.
+원칙: 뜻(일 정의 · 체크포인트(완료 기준))은 그래프에, 회사 운영 설정 · 기록(레인 설정 · 건에 고정한 레인)은 Supabase pro_* 에.
 proc_def · todolist 는 고치지 않는다. 모든 상태는 DB 에 — 서버 프로세스 메모리에 프로세스별 상태를 두지 않는다(여러 대여도 같게).
 
 ## 에이전트 이름
@@ -111,7 +111,7 @@ cliagents 가 맨 앞이면 `not_first` 로 건너뜀). `devices` = DB `pro_loca
 고른 결과는 todolist.agent_config 에 남는다:
 - `local_pick: { agent, tried, at, then? }` — (검토) `then` 은 agent null 일 때만: `'wait'`(기다림) · `'person'`(담당자에게)
 - `local_delegated: { agent, why, at, to? }` — (검토) `to: 'person'` 은 담당자에게 넘겼을 때
-- `to_person: { userId, role, from, why?, at }` — (검토) 단계를 사람에게 넘긴 기록(아래 「실행에서 완료 기준」 personForRole). why 는 찾지
+- `to_person: { userId, role, from, why?, at }` — (검토) 단계를 사람에게 넘긴 기록(아래 「실행에서 체크포인트」 personForRole). why 는 찾지
   못해 주인에게 갔을 때만(`no_role` · `no_case` · `several` · `none`)
 - 담당자에게 넘긴 단계의 초안(draft)에는 `{ [formId]: { noAgent: { why, tried, text } } }` 만, draft_status COMPLETED(에이전트 몫 끝 — 다시
   집히지 않음), 지도 건이면 입력 화면을 다시 만든다. 담당자의 주 대화에 할 일 카드, 건의 대화에 까닭 한 줄.
@@ -160,12 +160,25 @@ agents · waitMinutes 를 보내지 않는다.
 
 ```
 PUT /ontology/tasks/:key/settings[?proc=]      (관리자)
-  body { done?: string[], checkpoints?: string[], runner?: 'person' | 'draft' | 'agent', lane?: 'own' | 'follow', proc? }
+  body { checkpoints?: string[], runner?: 'person' | 'draft' | 'agent', lane?: 'own' | 'follow', proc?, done?: string[](옛 화면) }
     — lane 'own' = 이 일은 레인 설정을 따르지 않음(「이 일만」), 'follow' = 레인을 따름(머리말 lane 지움). 안 주면 그대로.
     — 일 정의의 머리말만 바꾸고 본문은 그대로(agents.js withFront). 빈 목록은 그 키를 지움. 항목은 앞뒤 공백 없앤 글, 최대 20개 · 200자.
+    — (체크포인트 하나, docs/process-interop/design.md §4.1) 머리말에는 checkpoints 만 쓴다 — done 키는 늘 지운다. 옛 화면 · 옛 데스크톱 앱이
+      보내는 done 은 한동안 받아 checkpoints 뒤에 합친다(같은 글은 하나로). checkpoints 없이 done 만 오면 정의의 지금 checkpoints(아직
+      합치지 않은 정의면 그 정의에 쓴 checkpoints) 뒤에 합친다. 보낸 목록마다 20개까지 — 합친 것은 40개까지 될 수 있다(PI-06).
     — proc(검토, 쿼리 또는 본문): 그 프로세스에서 이 일이 실제로 도는 꼴을 함께 돌려준다(lanes.js effectiveFor).
-  → GET /ontology/tasks/:key 와 같은 꼴 { task, definition, parsed, labels, templates } — parsed 에 done[] · checkpoints[] · runner · lane · runnerOwn
+  → GET /ontology/tasks/:key 와 같은 꼴 { task, definition, parsed, labels, templates } — parsed 에 checkpoints[](옛 done 을 합친 목록,
+    40개까지) · checkpointsOver?(40개를 넘은 정의의 전체 수) · runner · lane · runnerOwn
     + proc 가 있으면 effective: { proc, task, role, mode, effectiveMode, from, adopted }(그 프로세스의 일이 아니면 없음)
+
+POST /ontology/checkpoints/fold      (관리자) → { job, tasks, folded, raced, over:[{ task, n }] }
+    — 옛 일 정의 합치기(taskdef.js foldJob · foldCheckpoints): 회사 그래프에서 머리말에 done 이 남은 일 정의를 checkpoints 하나로 다시 쓴다
+      (읽은 글이 그대로일 때만 — WHERE t.definition_md = 읽은 글; 그 사이 사람이 저장했으면 raced, 그 저장이 이미 합쳤다). 작업 행
+      pro_onto_jobs kind `fold_checkpoints` 하나. 서버의 훑기(run.js sweepCases → foldOnce)가 회사마다 한 번 저절로 돌린다 — done 행이
+      있으면 다시 읽지 않고, 다른 서버가 10분 안에 시작한 행이 있으면 기다린다. DB 에 지도의 흔적(다른 지도 작업 · 고친 기록 · 이름표)이
+      하나도 없는 회사는 그래프를 읽지 않는다(`{skipped:'no_map'}` — 읽기만 해도 그래프가 만들어지므로; 이제부터 만드는 지도는 checkpoints
+      만 쓴다). 다시 돌려도 같다(합칠 것이 없으면 folded 0). 그래프의
+      Task.done 속성은 지우지 않고 더 쓰지도 읽지도 않는다. SQL 없음.
 
 PUT /ontology/tasks/:key/agent      (관리자 — 이 일을 할 에이전트, 화면 OntoTaskAgent)
   body { agent, whenOffline?, serverAgent?, waitMinutes?, runner?: 'agent'|'draft', proc? }
@@ -176,8 +189,11 @@ PUT /ontology/tasks/:key/agent      (관리자 — 이 일을 할 에이전트, 
   → GET /ontology/tasks/:key 와 같은 꼴 + 맞췄으면 aligned: { proc, runner, was, id }
 ```
 
-일 정의 머리말 `done:` = 완료 기준(Definition of Done) 목록, `checkpoints:` = 체크리스트(화면 이름 「체크리스트」). 그래프 Task 에도
-`done`(JSON 글) 속성(store.js SCHEMA) — installGraph 가 빠진 속성을 더한다.
+일 정의 머리말 `checkpoints:` = 체크포인트(완료 기준 · Definition of Done) — 목록 하나, Classic 활동의 `checkpoints: string[]` 와 같은 이름
+(docs/process-interop/design.md §4.1, 사용자 2026-11-30). 화면 이름 「체크포인트(완료 기준)」. 옛 머리말의 `done:`(완료 기준)은 읽을 때
+`checkpoints` 뒤에 합친다(checkpoints.js `foldFront` — taskdef.js `parseDefinition` · `toDefinition` 이 늘 거친다: 순서 유지, 같은 글은 하나,
+읽기는 40개까지). 쓸 때는 `checkpoints` 만. 그래프 Task 의 `done`(JSON 글) 속성(store.js SCHEMA)은 남아 있지만 더 쓰지 않고 읽지 않는다
+(parseTask 가 뺀다).
 머리말 값(검토, taskdef.js `toDefinition` · `parseDefinition`): 다시 읽어 같은 글이 되지 않을 값(콜론 · `#` · 대괄호 · 중괄호 · 따옴표 ·
 제어 글자 · 줄바꿈 · 앞뒤 공백 · 맨 앞 대시 · `true`/`false` 와 같은 글 · 빈 글)은 JSON 따옴표로 쓰고, 따옴표로 감싼 값은 통째로 읽은 뒤에야
 ` # 주석`을 본다. 한쪽에만 붙은 따옴표는 값의 것이다.
@@ -187,9 +203,13 @@ PUT /ontology/tasks/:key/agent      (관리자 — 이 일을 할 에이전트, 
 때 프로세스 안에서는 `POST /ontology/edit/apply { proc, ops:[{ op:'set_runner', args:{ task, runner } }] }`(고친 기록 한 행 — 되돌리기 가능,
 refine.js set_runner 가 일 정의의 runner 보다 먼저), 프로세스 밖에서는 PUT …/settings `runner`.
 
-### 실행에서 완료 기준
+### 실행에서 체크포인트(완료 기준)
 
-- 에이전트 단계: finishStep 이 결과를 `done[]` 항목마다 판단한다(체크포인트와 같은 판단, run.js `checkDone(done, values, { files })`).
+- 판단하는 목록: 활동(스냅샷의 activity · 지도 건의 pro_case_steps.act)의 `checkpoints` — checkpoints.js `checkpointsOf(act)`. 목록 하나가
+  나오기 전에 시작한 건의 활동에 `done` 이 따로 있으면 둘을 합쳐 판단한다(도는 중에 기준이 사라지지 않게).
+- 에이전트 단계: finishStep 이 결과를 체크포인트 항목마다 판단한다(run.js `checkCheckpoints(items, values, { files })` — 결과의 글, 만든
+  파일(values.quote · proposal · document)의 글, 로컬 CLI 가 만든 파일). 파일이 있을 때만 따로 하던 옛 체크리스트 판단(checkOutputs)은 이것
+  하나로 합쳤다.
   (검토) 로컬 CLI 실행이면 steps.js `complete` 가 `madeFiles(repo, head, result.files)` 로 실행이 만든 파일을 함께 준다 —
   `[{ name, size, excerpt? }]`(최대 20개, 글 파일(.md · .txt · .csv · .json …)이고 8 KB 이하이면 앞 600자, 지운 파일은 빠짐). 없으면
   `values.files`(이름만). 판단 입력에 「[작업 폴더에 만든 파일]」 칸으로 들어간다. 모델이 판단하지 못한 항목은 채우지 못한 것.
@@ -203,11 +223,17 @@ refine.js set_runner 가 일 정의의 runner 보다 먼저), 프로세스 밖�
 - 레인의 에이전트를 돌릴 수 없을 때(검토, run.js `handToPerson(row, { owner, why, tried, gate })`): 같은 personForRole 로 넘긴다(위
   「에이전트 고르기」의 초안 · 카드 · 대화). (검토 2회차) 넘겨받는 사람이 owner(에이전트가 대신 일한 사람)이면 그 사람의 메인 대화에 단계
   카드를 따로 두지 않는다 — 인스턴스 대화가 알린다(finishStep 과 같게).
-- 사람 단계: 제출 화면이 완료 기준을 체크 목록으로 보인다. 체크하지 않은 것이 있으면 제출 전에 한 번 묻는다(화면 = C).
-  서버는 막지 않는다 — 화면은 제출 values 안에 `doneChecked: string[]`(체크한 항목)을 넣어 보내고, 서버는 결과와 함께 남기기만 한다.
-- 단계 · 할 일 응답에 붙는 것(C 가 읽음): GET /todos/:id 의 `step` 에 `done: string[]`, `checklist: string[]`(= checkpoints),
-  `lane: { role, mode, agents, from } | null`. 계약의 활동(run.js contractOf · mapengine createItem)의 `lane` 에는 (검토) `effectiveMode` 도
-  실린다. 에이전트가 만든 결과 · 초안(values)에는 `doneCheck: { met: string[], unmet: string[], notes: {[item]: string} }`(완료 기준이 있을 때만).
+- 사람 단계(PI-05): 제출 화면이 체크포인트를 체크 목록으로 보이고, **모두 체크해야 낸다** — Classic 의 할 일 화면과 같다(화면 = C,
+  TodoCard · OntoCheckpoints). 남은 채 내려 하면 「체크포인트 N개를 아직 체크하지 않았어요 — 모두 체크해야 낼 수 있어요.」. 서버는 막지
+  않는다(Classic 도 화면이 막는다) — 화면은 제출 values 안에 `checkpointsChecked: string[]`(체크한 항목)을 넣어 보내고, 서버는 결과와 함께
+  남기기만 한다. (옛 화면이 보낸 `doneChecked` 도 그대로 남는다.)
+- 단계 · 할 일 응답에 붙는 것(C 가 읽음): GET /todos/:id 의 `step` 에 `checkpoints: string[]`(목록 하나 — 옛 활동의 done 은 합쳐서),
+  `lane: { role, mode, agents, from } | null`. 계약의 활동(run.js contractOf · mapengine createItem)에는 `checkpoints` 만(덧붙이던 `done` 은
+  없앴다), `lane` 에는 (검토) `effectiveMode` 도 실린다.
+- 결과에 남는 모양(두 제품이 같게): 에이전트가 만든 결과 · 초안(values)에 `checkpointCheck: { met: string[], unmet: string[], notes: {[item]: string} }`
+  (체크포인트가 있을 때만). 옛 결과의 `doneCheck`(같은 꼴)와 `checkpoints: [{ checkpoint, ok, note }]`(옛 파일 판단 — ok null 은 못 채움)도
+  읽는다(checkpoints.js `checkResultOf` · 화면 formal.js `checkResultOf`). 건의 대화 글에는 `checks: [{ checkpoint, ok, note }]`(✓ · ✗ 목록)와
+  `checkpointCheck`.
 
 ### 템플릿 폴더 전달
 
@@ -237,12 +263,14 @@ GET  /ontology/processes/:proc/bpmn?entry&at → { xml, lanes:[{ role, label, pe
      — folders 는 개수(number). (검토) effectiveMode: 그 레인 활동들의 agentMode 가 함께 도는 꼴(다르면 'mixed'), mode 는 저장한 것(없으면 'person').
        warn: 'no_person' · 'several'(맡을 사람) — 'no_agent' 는 더 내지 않는다(빈 목록 = 업무 에이전트)
 POST /ontology/processes/:proc/simulate { start?, amount?, choices?, offline?[], starter?, mode? }
-     → { steps:[{ task, lane, kind, person?, agent?, tried[], waitMinutes?, then?, folders[], form?, checklist[], done[], stop?, why?, pinned, typicalMin? }],
+     → { steps:[{ task, lane, kind, person?, agent?, tried[], waitMinutes?, then?, folders[], form?, checkpoints[], stop?, why?, pinned, typicalMin? }],
          summary:{ people, agents, stops, minutes }, warnings:[{ kind, at, text }], limited }
      — (검토) agent null 이면 then: 'wait'(기다리는 레인) | 'person'. stop: 'wait'(담당자 컴퓨터를 기다림) · 'no_agent'(돌릴 에이전트 없음 — 담당자가
        직접, 초안 단계도) · 'ask' · 'draft_first' · 'no_person'. 빈 목록 = ['onto'](활동 자체의 deepagents · cliagents 도 업무 에이전트로 — 엔진과 같게).
      — (검토) limited: 회사 관리자가 아니면 true — procbpmn.js limitedView: steps[].tried 는 [], folders[] 에 readable 없음,
        warnings 에 folder_unreadable 없음. 걸음 · kind · person · agent · stop · why · summary 는 같다.
+     — (체크포인트 하나) 걸음의 `checkpoints` 는 일 정의의 목록 하나(옛 `checklist` · `done` 둘 대신). 체크포인트가 없는 단계의 경고는
+       kind `no_checkpoints`(「체크포인트(완료 기준) 없는 단계」 — 옛 `no_done`).
 GET  /ontology/classic?q=&offset=&limit= → { defs:[{ id, name, description, steps, savedAt, linked, stale, proc, linkedAt? }], max, q, offset, more, next }
      — (검토) q: 이름 · id 찾기(서버에서, ilike — %·_ 는 글자 그대로), 한 쪽 LIST_PAGE(100, limit 최대 200), more · next(다음 offset 또는 null).
        목록을 읽을 때 맥박이 멎은 회사의 작업을 넘겨받는다(resumeStale)
@@ -300,7 +328,8 @@ at 으로 한 new_process 행을 하나 더한다(SQL 변경 없음 — `pro_cor
 
 B 의 시뮬레이션 · BPMN 은 레인을 `lanesOf` · `laneFor` 로, 에이전트를 `pickAgent` 로 읽는다(쓰기 없음). B 의 라우터는
 `server/routes/ontologyFormal.js` 의 `export function ontologyFormalRoutes(auth)` — A 가 server/index.js 에 등록해 둔다(파일이 아직
-없으면 건너뛰는 import). `contractOf(view, entry, theta, { …, lanes })` 는 lanes(freezeLanes 결과)를 받아 활동마다 `lane` · `done` 을 싣는다.
+없으면 건너뛰는 import). `contractOf(view, entry, theta, { …, lanes })` 는 lanes(freezeLanes 결과)를 받아 활동마다 `lane` 을 싣는다(기준은
+`checkpoints` 하나 — `done` 은 싣지 않는다).
 
 ### 채택(검토)
 
@@ -310,7 +339,7 @@ POST /ontology/processes/status { key, status: 'adopted'|'suggested'|'paused', n
 - body 에 `ack` 가 있고 status 가 `adopted` 이면 서버가 화면과 같은 점검을 다시 건다(routes/ontology.js `adoptWarnings` = simulateProcess 를
   `mode:'adopted'` 로 + `noHandoffOf`(넘길 사람 없는 AI 레인 — 화면 formal.js noHandoff 와 같게)). 경고가 있는데 `ack !== true` → 409
   `{ warnings, check:'ack' }`, `warnings`(화면이 본 수) < 서버의 수 → 409 `{ warnings, check:'stale' }`. 받아들이면 원장 facts.warnings 는
-  서버의 수. `ack` 가 없는 요청(스크립트 · 시험 · 예전 화면)은 점검하지 않는다 — 거의 모든 프로세스에 「완료 기준 없는 단계」 경고가 있어서.
+  서버의 수. `ack` 가 없는 요청(스크립트 · 시험 · 예전 화면)은 점검하지 않는다 — 거의 모든 프로세스에 「체크포인트(완료 기준) 없는 단계」 경고가 있어서.
 - 화면(C): 채택 전 점검(OntoSimPanel mode adopt)은 고른 단계와 상관없이 `mode:'adopted'` 로 시뮬레이션하고, emit
   `adopt({ status, reason, warnings: 화면에 보인 경고 수, ack })`. (검토 2회차 N8) 점검의 요청 몸은 `{ mode:'adopted', typical:false }` 뿐이다
   (formal.js `ADOPT_SIM` · `simBody` — adoptWarnings 와 같은 입력; 한 걸음씩 보기의 시작 일 · 금액 · 꺼 둔 컴퓨터는 보내지 않음). 409 를 받으면

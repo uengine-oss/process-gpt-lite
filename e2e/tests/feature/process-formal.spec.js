@@ -1,11 +1,13 @@
-// 정식 프로세스 — 지도 · BPMN 두 보기, 레인(역할)마다 에이전트 우선순위 · 템플릿 폴더, 단계의 체크리스트 · 완료 기준, 시뮬레이션, 채택 전 점검,
+// 정식 프로세스 — 지도 · BPMN 두 보기, 레인(역할)마다 에이전트 우선순위 · 템플릿 폴더, 단계의 체크포인트(완료 기준), 시뮬레이션, 채택 전 점검,
 // 새 프로세스 패널(문서 첨부), Classic 정의 옮기기(녹화 rec-1815 2026-11-29: 「클래식에서 라이트로 넘어올 때는 기존의 프로세스들을 마이그레이션 할
 // 수 있는 기능이 있어야 합니다」 · 「BPMN으로 보기가 아예 있는 게 낫겠지. 위에 상단에.」 · 「클로드 코드를 쓸 건지 코덱스가 될 건지, 우리가 설정을
 // 여기서 곧바로 할 수 있어야 해」 · 「Definition of done이 있어야 하는데」 · 「시뮬레이션 해볼 수 있는 기능」).
 // 스펙 openspec/specs/process-map-formal (e2e/README.md 의 표) · 단위 server/test/ontology-{lanes,classic,simulate,procbpmn,formalview}.test.js.
 //   F-PO-24 BPMN 탭 · 레인 배지 · 읽히는 단계 이름 · 보기만 해서는 정의가 늘지 않음
 //   F-PO-25 레인 시트(AI 초안 먼저 · Claude Code → Codex → 업무 에이전트 · 템플릿 폴더 · 프로세스 전체 폴더) 저장 → 지도 보기의 단계 패널에도
-//   F-PO-26 단계 패널 순서(일하는 방법 → 고정 → 양식 → 체크리스트 → 완료 기준 → 접힌 흐름 정보 → 접힌 원문) · 완료 기준 저장 · 접힘 기억
+//   F-PO-26 단계 패널 순서(일하는 방법 → 고정 → 양식 → 체크포인트(완료 기준 — 목록 하나) → 접힌 흐름 정보 → 접힌 원문) · 체크포인트 저장 · 접힘 기억
+//   F-PO-34 사람 단계: Classic 처럼 체크포인트를 모두 체크해야 낸다(화면이 막고 서버는 막지 않음) · 초안이 채운 것은 처음부터 체크(2026-11-30
+//   「체크 포인트와 던의 자료 구조가 … 그냥 하나로 가도 될 것 같은데」, docs/process-interop/design.md §4.1 · PI-05)
 //   F-PO-27 시뮬레이션: 금액에 따라 길이 갈림 · 담당자 컴퓨터가 꺼지면 다음 순위 · 아무것도 쓰지 않음
 //   F-PO-28 채택 전 점검(경고 · 확인) → 자동으로 → 결정 원장에 까닭 · 경고 수
 //   F-PO-29 새 프로세스 패널(왼쪽 넓은 패널) — 문서를 붙이면 그 절차가 재료로, 미리 보기 → 적용
@@ -340,45 +342,52 @@ test('F-PO-25b 프로세스 안에서 연 레인 시트는 「이 프로세스�
   await page.context().close()
 })
 
-test('F-PO-26 단계 패널 — 설정이 먼저(일하는 방법 → 고정 → 양식 → 체크리스트 → 완료 기준), 흐름 정보 · 원문은 접힘, 완료 기준 저장', async ({ browser }) => {
+test('F-PO-26 단계 패널 — 설정이 먼저(일하는 방법 → 고정 → 양식 → 체크포인트(완료 기준)), 흐름 정보 · 원문은 접힘, 체크포인트 저장', async ({ browser }) => {
   const page = await open(browser, KIM)
   await page.evaluate(() => { localStorage.removeItem('onto.flowInfoOpen'); localStorage.removeItem('onto.taskDefOpen') })
   await page.locator('g[data-task="견적서 작성"]').first().click()
   const panel = page.getByTestId('onto-task-panel')
   await expect(panel).toBeVisible()
   const y = async (id) => (await page.getByTestId(id).first().boundingBox())?.y ?? -1
-  const order = ['onto-task-how', 'onto-task-pin', 'onto-forms', 'onto-step-checkpoints', 'onto-step-done', 'onto-task-def', 'onto-task-flow-info']
+  const order = ['onto-task-how', 'onto-task-pin', 'onto-forms', 'onto-step-checkpoints', 'onto-task-def', 'onto-task-flow-info']
   const ys = []
   for (const id of order) ys.push(await y(id))
   expect(ys.every((v) => v >= 0), `${order} → ${ys}`).toBe(true)
-  for (let i = 1; i < 6; i++) expect(ys[i], `${order[i - 1]} 다음에 ${order[i]}`).toBeGreaterThan(ys[i - 1])
-  expect(ys[6], '흐름 정보는 설정들 아래').toBeGreaterThan(ys[4])
+  for (let i = 1; i < 5; i++) expect(ys[i], `${order[i - 1]} 다음에 ${order[i]}`).toBeGreaterThan(ys[i - 1])
+  expect(ys[5], '흐름 정보는 설정들 아래').toBeGreaterThan(ys[3])
+  // (체크포인트 하나: 체크리스트 · 완료 기준 두 칸이 아니라 한 칸)
+  await expect(page.getByTestId('onto-step-done')).toHaveCount(0)
+  await expect(page.getByTestId('onto-step-checkpoints')).toContainText('체크포인트(완료 기준)')
   // 흐름 정보(다음 일 · 앞 일)와 일 정의 원문은 접혀 있다
   await expect(page.getByTestId('onto-task-flow-toggle')).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByTestId('onto-task-def-toggle')).toHaveAttribute('aria-expanded', 'false')
-  // 체크리스트는 Classic 에서 옮긴 두 줄, 완료 기준 세 줄을 더해 저장
+  // Classic 에서 옮긴 체크포인트 두 줄에 세 줄을 더해 저장 — 같은 목록 하나
   await expect(page.getByTestId('onto-step-checkpoints-item')).toHaveCount(2)
   for (const d of ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']) {
-    await page.getByTestId('onto-step-done-input').fill(d)
-    await page.getByTestId('onto-step-done-add').click()
+    await page.getByTestId('onto-step-checkpoints-input').fill(d)
+    await page.getByTestId('onto-step-checkpoints-add').click()
   }
   await page.getByTestId('onto-step-settings-save').click()
-  await expect(page.getByTestId('onto-step-settings-note')).toBeVisible()
+  await expect(page.getByTestId('onto-step-settings-note')).toHaveText('저장했어요. 다음에 열리는 단계부터 이 체크포인트로 확인해요.')
   const t = await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('견적서 작성')}`)
-  expect(t.parsed.done).toEqual(['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재'])
-  expect(t.parsed.checkpoints).toEqual(['단가는 지난 견적과 비교', '납기 기재'])
+  expect(t.parsed.checkpoints).toEqual(['단가는 지난 견적과 비교', '납기 기재', '견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재'])
+  expect(t.parsed.done).toBeUndefined()
+  expect(t.definition).not.toMatch(/^done:/m) // 쓰는 것은 checkpoints 하나
   expect(t.definition).toMatch(/지난 견적 단가를 먼저 확인한다/) // 본문은 그대로
   // 흐름 정보를 펼치면 이 기기에 기억
   await page.getByTestId('onto-task-flow-toggle').click()
   await expect(page.getByTestId('onto-task-flow-toggle')).toHaveAttribute('aria-expanded', 'true')
+  await page.getByTestId('onto-step-checkpoints').scrollIntoViewIfNeeded()
   await shot(page, '1280-26-step-panel')
   await page.reload()
   await expect(page.getByTestId('onto-view-tabs')).toBeVisible({ timeout: 30_000 })
   await page.locator('g[data-task="견적서 작성"]').first().click()
   await expect(page.getByTestId('onto-task-flow-toggle')).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByTestId('onto-step-done-item')).toHaveCount(3)
-  // (고객 회신 · 대표 승인 · 재무 검토의 완료 기준은 API 로 — 시연 시나리오)
-  await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('재무 검토')}/settings`, { method: 'PUT', body: { done: ['마진 15% 이상 확인'] } })
+  await expect(page.getByTestId('onto-step-checkpoints-item')).toHaveCount(5)
+  // (고객 회신 · 대표 승인 · 재무 검토의 체크포인트는 API 로 — 시연 시나리오; 재무 검토는 옛 화면처럼 done 으로 보내도 checkpoints 에 합쳐진다)
+  const f = await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('재무 검토')}/settings`, { method: 'PUT', body: { done: ['마진 15% 이상 확인'] } })
+  expect(f.parsed.checkpoints).toEqual(['마진 15% 이상 확인'])
+  expect(f.definition).not.toMatch(/^done:/m)
   expect(page.errors).toEqual([])
   await page.context().close()
 })
@@ -423,6 +432,96 @@ test('F-PO-26b 단계 패널의 「누가」는 실제로 돌 것 — 레인이 
   await page.context().close()
 })
 
+// 사람 단계의 체크포인트(F-PO-34): 지도에서 바로 도는 건의 「계약서 검토」 — 목록 하나 전에 시작한 건이라 단계 기록에 checkpoints 와 옛 done 이
+// 따로 있다(합쳐서 세 줄). 에이전트 초안은 「계약 금액 확인」을 채우고 「서명란 확인」을 못 채웠다. 정하윤의 채팅에 할 일 카드.
+// (이 일은 지도의 일이 아니다 — 병목 보기의 할 일 수에 들지 않는다)
+async function personStep() {
+  const ITEMS = ['계약 금액 확인', '서명란 확인', '납기 조항 확인']
+  const inst = `onto-map.${globalThis.crypto.randomUUID()}`
+  const aid = 't_pf_contract', formId = `onto-map_${aid}_form`
+  const [c] = await S.q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, engine, instances, status, run_mode) values ($1,'said:pf-checkpoints','계약서 검토',$2,$3,'map',$4,'running','hotl') returning id::text as id`,
+    [TENANT, KIM.id, { kind: 'manual', subject: '계약서 검토 · 달빛커피' }, [inst]])
+  await S.q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, start_date, participants, current_activity_ids, updated_at) values ($1,'계약서 검토 · 달빛커피',null,$2,'RUNNING',now(),$3,'{}',now())`, [inst, TENANT, [HA.id]])
+  const draft = { [formId]: { result: '달빛커피 계약서 초안을 검토했어요. 계약 금액 1,200만 원.', checkpointCheck: { met: ['계약 금액 확인'], unmet: ['서명란 확인'], notes: { '서명란 확인': '서명란이 비어 있어요' } } } }
+  const [t] = await S.q(`insert into todolist (id, tenant_id, user_id, username, proc_inst_id, root_proc_inst_id, activity_id, activity_name, status, tool, draft, start_date)
+                         values (gen_random_uuid(),$1,$2,'정하윤',$3,$3,$4,'계약서 검토','IN_PROGRESS',$5,$6,now()) returning id::text as id`, [TENANT, HA.id, inst, aid, `formHandler:${formId}`, draft])
+  const act = { id: aid, name: '계약서 검토', role: '영업', tool: `formHandler:${formId}`, skills: [], checkpoints: ITEMS.slice(0, 2), done: ITEMS.slice(2), agentMode: 'none', runner: 'person' }
+  await S.q(`insert into pro_case_steps (tenant_id, case_id, proc_inst_id, todo_id, task, kind, mode, state, act) values ($1,$2,$3,$4,'계약서 검토','person','hotl','released',$5)`, [TENANT, c.id, inst, t.id, act])
+  // (no input screen for this step — the classic field)
+  await S.q(`insert into pro_step_ui (todo_id, tenant_id, proc_inst_id, status) values ($1,$2,$3,'fallback')`, [t.id, TENANT, inst])
+  // (her main chat as the chat screen opens it — the test account's, emptied first as e2e/lib/db.js clearMain does)
+  const [th] = await S.q(`select id from pro_threads where user_id=$1 and kind='chat' order by created_at limit 1`, [HA.id])
+  const thread = th?.id || (await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','채팅') returning id`, [HA.id]))[0].id
+  await S.q('delete from pro_messages where thread_id=$1', [thread])
+  await S.q(`update pro_threads set conversation_id=null, status=null where id=$1`, [thread])
+  await S.q('delete from context_threads where tenant_id=$1 and user_id=$2', [TENANT, HA.id]).catch(() => {})
+  const [m] = await S.q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','todo',$2) returning id`, [thread, { todoId: t.id, name: '계약서 검토' }])
+  return { ITEMS, inst, todo: t.id, formId, message: m.id }
+}
+
+test('F-PO-34 사람 단계 — 체크포인트를 모두 체크해야 낸다(화면이 막고 서버는 막지 않음), 초안이 채운 것은 처음부터 체크', async ({ browser }) => {
+  const P = await personStep()
+  try {
+    for (const [opts, w] of [[PHONE, 390], [WIDE, 1280]]) {
+      const ctx = await browser.newContext({ ...opts, baseURL: S.web })
+      await ctx.addInitScript((x) => { if (window.top === window) localStorage.setItem('pgpt-pro-session', x) }, JSON.stringify(HA.session))
+      const page = await ctx.newPage()
+      page.errors = []
+      page.on('pageerror', (e) => page.errors.push(String(e?.message || e)))
+      const posts = []
+      page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes(`/todos/${P.todo}/submit`)) posts.push(r.postDataJSON()) })
+      await page.goto('/chat')
+      // (a phone opens on Home — its card for the step is there too: the chat tab has the work item's card)
+      if (w === 390) await page.locator('.seg button').filter({ hasText: '채팅' }).click()
+      // (this step's card — the newest 계약서 검토 card of her chat)
+      const card = page.locator('.todo').filter({ has: page.locator('[data-test=todo-checkpoints]') }).filter({ hasText: '계약서 검토' }).last()
+      const list = card.locator('[data-test=todo-checkpoints]')
+      await expect(list).toBeVisible({ timeout: 30_000 })
+      await list.scrollIntoViewIfNeeded()
+      // one list: the step's checkpoints, then the old done of its step record — 「체크포인트(완료 기준)」
+      await expect(list.locator('h5')).toContainText('체크포인트(완료 기준)')
+      await expect(list.locator('[data-test=todo-checkpoint-item]')).toHaveText(P.ITEMS)
+      const box = (i) => list.locator('[data-test=todo-checkpoint-item]').nth(i).locator('input')
+      await expect(box(0)).toBeChecked() // 초안이 채운 것
+      await expect(box(1)).not.toBeChecked()
+      await expect(list.locator('[data-test=todo-checkpoints-unmet]')).toContainText('에이전트가 채우지 못한 체크포인트 1개')
+      await expect(list.locator('[data-test=todo-checkpoints-unmet]')).toContainText('서명란 확인 — 서명란이 비어 있어요')
+      const send = card.locator('form.form button.dark-btn')
+      // two left: the screen stops the hand-in (no request), says how many
+      await send.click()
+      await expect(list.locator('[data-test=todo-checkpoints-block]')).toHaveText('체크포인트 2개를 아직 체크하지 않았어요 — 모두 체크해야 낼 수 있어요.')
+      await expect(list.locator('.ck.miss')).toHaveCount(2)
+      await box(1).check()
+      await send.click()
+      await expect(list.locator('[data-test=todo-checkpoints-block]')).toContainText('체크포인트 1개를')
+      expect(posts, '모두 체크하기 전에는 내지 않는다').toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), '가로 넘침 없음').toBe(true)
+      await shot(page, `${w}-34-person-checkpoints`)
+      if (w === 390) { expect(page.errors).toEqual([]); await ctx.close(); continue }
+      // all ticked: handed in, with what was ticked (the server keeps it with the result)
+      await box(2).check()
+      await expect(list.locator('[data-test=todo-checkpoints-block]')).toHaveCount(0)
+      await send.click()
+      await expect(page.locator('.sent').filter({ hasText: '계약서 검토 제출됨' }).last()).toBeVisible({ timeout: 20_000 })
+      expect(posts.length).toBe(1)
+      expect(posts[0].values.checkpointsChecked).toEqual(P.ITEMS)
+      const [row] = await S.q(`select status::text as status, output from todolist where id=$1`, [P.todo])
+      expect(row.status).toBe('DONE')
+      expect(row.output[P.formId].checkpointsChecked).toEqual(P.ITEMS)
+      expect(page.errors).toEqual([])
+      await ctx.close()
+    }
+    // the server does not stop a hand-in without every checkpoint (Classic's way — the screen does): an older screen's hand-in goes through
+    const Q = await personStep()
+    const r = await S.api(HA.token, `/todos/${Q.todo}/submit`, { method: 'POST', body: { values: { result: '옛 화면에서 냄' } } })
+    expect(r.ok).toBe(true)
+    expect((await S.q(`select status::text as status from todolist where id=$1`, [Q.todo]))[0].status).toBe('DONE')
+    await S.q('delete from pro_messages where id=$1', [Q.message])
+  } finally {
+    await S.q('delete from pro_messages where id=$1', [P.message]).catch(() => {})
+  }
+})
+
 test('F-PO-27 시뮬레이션 — 금액에 따라 길이 갈리고, 담당자 컴퓨터가 꺼지면 다음 순위, 아무것도 쓰지 않음', async ({ browser }) => {
   const tables = ['proc_def', 'todolist', 'bpm_proc_inst', 'pro_po_cases', 'pro_local_jobs', 'pro_lane_agents']
   const before = {}
@@ -452,6 +551,8 @@ test('F-PO-27 시뮬레이션 — 금액에 따라 길이 갈리고, 담당자 �
   await expect(det).not.toContainText('건너뜀')
   await expect(det).toContainText('정하윤')
   await expect(det).toContainText('견적서.xlsx 첨부')
+  // (체크포인트 하나: Classic 에서 온 체크포인트와 더한 것이 한 목록에)
+  await expect(det.getByTestId('onto-sim-checkpoints')).toContainText('단가는 지난 견적과 비교')
   await expect(det).toContainText('견적 템플릿')
   // BPMN 위에 지금 단계가 칠해진다
   await expect(page.locator('[data-testid=bpmn-task][data-task="견적서 작성"].cs-running, [data-testid=bpmn-task][data-task="견적서 작성"].cs-waiting')).toHaveCount(1)
@@ -513,15 +614,15 @@ test('F-PO-28 채택 — 시뮬레이션 점검의 경고를 보고 확인한 �
   const sim = page.locator('[data-testid=onto-sim-panel][data-mode=adopt]')
   await expect(sim).toBeVisible()
   await expect(sim.getByTestId('onto-sim-warnings')).toBeVisible()
-  await expect(sim.getByTestId('onto-sim-warnings')).toContainText('완료 기준 없는 단계')
+  await expect(sim.getByTestId('onto-sim-warnings')).toContainText('체크포인트(완료 기준) 없는 단계')
   await expect(sim.getByTestId('onto-adopt-adopted')).toBeDisabled()
   await sim.getByTestId('onto-adopt-ack').check()
   await shot(page, '1280-28-adopt-check')
-  // (검토 N8) the map changes after the check — 견적서 작성 loses its 완료 기준, one more warning on the server's check: 409, and the screen walks
+  // (검토 N8) the map changes after the check — 견적서 작성 loses its checkpoints, one more warning on the server's check: 409, and the screen walks
   // the check again (the same body) and asks again for the new count
   const seen = Number(/경고 (\d+)개/.exec(await sim.locator('label.ack').textContent())[1])
-  const DONE = ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']
-  await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { method: 'PUT', body: { done: [] } })
+  const ALL = ['단가는 지난 견적과 비교', '납기 기재', '견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']
+  await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { method: 'PUT', body: { checkpoints: [] } })
   try {
     const rechecked = page.waitForRequest((r) => r.url().includes('/simulate') && r.method() === 'POST')
     await sim.getByTestId('onto-adopt-adopted').click()
@@ -536,8 +637,8 @@ test('F-PO-28 채택 — 시뮬레이션 점검의 경고를 보고 확인한 �
     await sim.getByTestId('onto-adopt-adopted').click()
     await expect(page.getByTestId('onto-runmode-note')).toBeVisible()
   } finally {
-    // (견적서 작성's 완료 기준 back — F-PO-31 reads them)
-    await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { method: 'PUT', body: { done: DONE } })
+    // (견적서 작성's checkpoints back — F-PO-31 reads them)
+    await S.api(KIM.token, `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { method: 'PUT', body: { checkpoints: ALL } })
   }
   await expect(page.getByTestId('onto-adopt-box')).toHaveAttribute('data-status', 'adopted')
   const map = await S.api(KIM.token, '/ontology/map')
@@ -698,7 +799,7 @@ test('F-PO-31 휴대폰 390 — BPMN 탭은 레인 목록, 레인 시트 · 단�
   await expect(page.getByTestId('onto-bpmn-lanes')).toBeVisible({ timeout: 20_000 })
   await page.locator('[data-testid=onto-bpmn-step][data-task="견적서 작성"]').click()
   await expect(page.getByTestId('onto-task-panel')).toBeVisible()
-  await expect(page.getByTestId('onto-step-done-item')).toHaveCount(3)
+  await expect(page.getByTestId('onto-step-checkpoints-item')).toHaveCount(5)
   expect(await noOverflow()).toBe(true)
   await shot(page, '390-31-step-panel')
   expect(page.errors).toEqual([])
@@ -928,4 +1029,51 @@ test('F-PO-33 병목 보기를 BPMN 위에 — 병목 칠 · 꼬리표 · 굵은
   expect(phone.errors).toEqual([])
   await phone.context().close()
   // (the seed goes with the company at the end — afterAll)
+})
+
+test('F-PO-35 전체 화면은 BPMN 탭에서도 같은 것, 시뮬레이션은 지도 탭에서도 — 지도의 일 위에 한 걸음씩, 탭을 옮겨도 이어짐', async ({ browser }) => {
+  const page = await open(browser, KIM, WIDE)
+  const node = (k) => page.locator(`.node[data-task="${k}"]`)
+  // 지도 탭: 시뮬레이션 단추 — 탭을 옮기지 않고 지도의 일을 칠한다
+  await page.getByTestId('onto-map-sim').click()
+  const sim = page.locator('[data-testid=onto-sim-panel][data-mode=sim]')
+  await expect(sim.getByTestId('onto-sim-run')).toHaveText('다시 돌려 보기', { timeout: 20_000 })
+  await expect(page.getByTestId('onto-view-tabs')).toHaveAttribute('data-view', 'map')
+  await sim.getByTestId('onto-sim-amount').fill('1200')
+  const answered = page.waitForResponse((r) => r.url().includes('/simulate') && r.request().method() === 'POST')
+  await sim.getByTestId('onto-sim-run').click()
+  await answered
+  await sim.locator('[data-testid=onto-sim-step][data-task="견적서 작성"]').click()
+  await expect(node('견적서 작성')).toHaveClass(/mk-sim(run|wait)/)
+  await expect(node('요청 접수')).toHaveClass(/mk-simdone/)
+  await expect(node('고객 회신')).toHaveClass(/mk-simnext/)
+  // (꺼 둘 컴퓨터의 사람은 BPMN 탭을 거치지 않아도 보인다)
+  await expect(sim.locator('[data-testid=onto-sim-offline]').first()).toBeVisible()
+  await shot(page, '1280-35-map-simulation')
+  // BPMN 탭으로 옮겨도 같은 걸음이 이어진다(패널은 그대로, 칠은 BPMN 의 단계에)
+  await bpmnTab(page)
+  await expect(sim).toBeVisible()
+  const tab = page.getByTestId('onto-bpmn-tab')
+  await expect(tab.locator('[data-testid=bpmn-task][data-task="견적서 작성"].cs-running, [data-testid=bpmn-task][data-task="견적서 작성"].cs-waiting')).toHaveCount(1)
+  await page.locator('aside.side button[aria-label="닫기"]').click()
+  await expect(sim).toHaveCount(0)
+  // BPMN 탭의 전체 화면: 지도와 같은 전체 화면(이 그림만의 「크게 보기」는 없다) — 그림이 화면을 채운다
+  await expect(tab.getByTestId('bpmn-big')).toHaveCount(0)
+  const before = await tab.locator('.bpmn').boundingBox()
+  await tab.getByTestId('onto-bpmn-fullscreen').click()
+  await expect(page.locator('.pmap.full')).toBeVisible()
+  await expect.poll(async () => (await tab.locator('.bpmn').boundingBox()).height).toBeGreaterThan(before.height + 80)
+  const big = await tab.locator('.bpmn').boundingBox()
+  expect(big.width, '그림이 화면 폭을 채운다').toBeGreaterThan(1280 - 40)
+  expect(big.height, '그림이 화면 높이를 거의 채운다').toBeGreaterThan(860 - 160)
+  await expect(tab.getByTestId('onto-bpmn-fullscreen')).toHaveText(/나가기/)
+  await shot(page, '1280-35-bpmn-fullscreen')
+  // Esc 로 나가고, BPMN 탭의 시뮬레이션 단추는 BPMN 탭에 머문다
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.pmap.full')).toHaveCount(0)
+  await tab.getByTestId('onto-bpmn-sim').click()
+  await expect(sim).toBeVisible()
+  await expect(page.getByTestId('onto-view-tabs')).toHaveAttribute('data-view', 'bpmn')
+  expect(page.errors).toEqual([])
+  await page.context().close()
 })

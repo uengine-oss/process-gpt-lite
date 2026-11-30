@@ -588,6 +588,13 @@ const evTitle = (n) => `${n.ev.ev.name} · ${n.ev.ev.n || 0}번${n.ev.and ? ' ·
 .node.mk-agent > rect { fill: color-mix(in srgb, #2f9e6e 14%, var(--regular-solid-bg)); stroke: #2f9e6e; stroke-width: 1.8; stroke-dasharray: 5 3; }
 .node.mk-out > rect { fill: color-mix(in srgb, var(--text-primary) 4%, var(--regular-solid-bg)); stroke: var(--text-tertiary); stroke-width: 1.5; stroke-dasharray: 2 3; }
 .node.mk-calm > rect { stroke-width: 1.2; }
+/* 시뮬레이션의 한 걸음씩(BPMN 의 cs-done · running · waiting · next 와 같은 색): 지나온 일 · 지금 일 · 멈추는 곳 · 남은 길 */
+.node.mk-simdone > rect { fill: color-mix(in srgb, var(--color-success) 20%, var(--regular-solid-bg)); stroke: color-mix(in srgb, var(--color-success) 70%, transparent); stroke-width: 1.8; }
+.node.mk-simrun > rect { fill: color-mix(in srgb, var(--color-info) 22%, var(--regular-solid-bg)); stroke: var(--color-info); stroke-width: 3; }
+.node.mk-simrun .nm { font-weight: 800; }
+.node.mk-simwait > rect { fill: color-mix(in srgb, var(--color-warning, #b26a00) 20%, var(--regular-solid-bg)); stroke: var(--color-warning, #b26a00); stroke-width: 3; }
+.node.mk-simwait .nm { font-weight: 800; }
+.node.mk-simnext > rect { stroke: var(--color-info); stroke-width: 1.4; stroke-dasharray: 5 3; }
 .edge.hot .line { stroke: #d6336c; opacity: 1; }
 .edge.hot .tip { fill: #d6336c; opacity: 1; }
 .edge.cool { opacity: .32; }

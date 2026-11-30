@@ -3,8 +3,11 @@
 //   GET /ontology/processes/:proc/lanes   → {lanes:[{role, mode, agents, waitMinutes, folders, from}], processFolders}
 //   PUT /ontology/processes/:proc/lanes   {role|'*', scope:'process'|'company', mode?, agents?, waitMinutes?, folders?, clear?, reason?} → 같은 꼴
 //     proc '*' = 회사 기본(「운영 › 역할」 전체 지도에서): GET 은 회사 기본이 있는 역할들(?role= 이면 그 역할도), PUT 은 늘 scope company
-//   PUT /ontology/tasks/:key/settings     {done?, checkpoints?, runner?, lane?, proc?} → GET /ontology/tasks/:key 의 꼴
+//   PUT /ontology/tasks/:key/settings     {checkpoints?, runner?, lane?, proc?} → GET /ontology/tasks/:key 의 꼴
 //     (?proc= 또는 body.proc 가 있으면 + effective: {proc, task, role, mode, effectiveMode, from, adopted} — 그 프로세스에서 이 일이 실제로 도는 꼴)
+//     체크포인트 하나(docs/process-interop/design.md §4.1): 옛 화면 · 옛 데스크톱 앱이 보내는 done(완료 기준)도 한동안 받아 checkpoints 에 합쳐 저장
+//   POST /ontology/checkpoints/fold      (관리자) 옛 일 정의의 done 을 checkpoints 에 합치는 작업을 다시 돌린다 → {job, tasks, folded, raced, over}
+//     (작업 테이블 pro_onto_jobs kind fold_checkpoints — 서버가 회사마다 한 번 저절로 돌리고, 다시 돌려도 같다: taskdef.js foldJob)
 import express from 'express'
 import * as S from '../lib/ontology/service.js'
 import * as LN from '../lib/ontology/lanes.js'
@@ -31,5 +34,6 @@ export function ontologyLaneRoutes(auth) {
     const effective = proc ? await LN.effectiveFor(proc, req.params.key).catch((e) => { console.warn('[ontology lanes] effective', e.message); return null }) : null
     return effective ? { ...view, effective } : view
   }))
+  r.post('/ontology/checkpoints/fold', auth, h(async (req) => { await admin(req); return D.foldJob({ me: req.user, force: true }) }))
   return r
 }

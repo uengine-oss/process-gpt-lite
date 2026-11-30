@@ -110,8 +110,11 @@ await step('에이전트가 일 정의대로 견적서를 만들고 점검 항�
   const v = Object.values(t.output || {})[0] || {}
   assert.ok(v.quote?.url, 'xlsx 없음')
   assert.ok(Number(v.amount) > 0, `amount ${v.amount}`)
-  assert.ok(Array.isArray(v.checkpoints) && v.checkpoints.length >= 3, 'checkpoints')
-  return { file: v.quote.name, amount: Number(v.amount), checks: v.checkpoints.map((c) => `${c.ok ? '✓' : c.ok === false ? '✗' : '?'} ${c.checkpoint}`) }
+  // (체크포인트 하나 — design process-interop §4.1: the judgement is checkpointCheck {met, unmet, notes}; a step with one unmet does not reach
+  // DONE — it goes to its person as a draft)
+  const check = v.checkpointCheck
+  assert.ok(check && check.met.length + check.unmet.length >= 3, 'checkpointCheck')
+  return { file: v.quote.name, amount: Number(v.amount), checks: [...check.met.map((c) => `✓ ${c}`), ...check.unmet.map((c) => `✗ ${c}`)] }
 })
 
 await step('배운 조건대로: 1천만 원 이상이면 재무 검토(박서연)', async () => {

@@ -4133,7 +4133,19 @@
   "아직 AI 후보를 보지 않은 일이에요. 「AI 후보」로 이 일을 AI가 도울 수 있는지 먼저 봐요.": "This step hasn't been checked for AI yet. Use “AI candidates” first to see whether AI can help with it.",
   "해도 되고 안 해도 되는 단계로 정해 두면(단계 규칙) 작은 건은 건너뛰어요.": "Mark it as an optional step (step rule) and small cases skip it.",
   "고친 뒤 할 일이 줄면 병목은 다른 일로 옮겨 가요. 이 화면이 그때의 병목을 다시 보여 줘요.": "Once the to-dos shrink after a change, the bottleneck moves to another step. This screen shows the new bottleneck then.",
-  "추정": "estimated"
+  "추정": "estimated",
+  "체크포인트(완료 기준)": "Checkpoints (definition of done)",
+  "이것이 다 채워져야 끝 — 에이전트의 결과는 항목마다 확인해 못 채우면 담당자에게 초안으로 넘기고, 사람은 모두 체크해야 내요": "The step is done only when all of these hold — an agent's result is checked item by item and goes to the assignee as a draft if one is unmet; a person ticks them all to hand in",
+  "예: 견적서.xlsx 의 모든 칸이 채워짐": "e.g. every cell of the quote .xlsx is filled",
+  "체크포인트가 없어요 — 채택 전 점검에서 알려 드려요.": "No checkpoints — the check before adopting will flag it.",
+  "체크포인트 저장": "Save checkpoints",
+  "저장했어요. 다음에 열리는 단계부터 이 체크포인트로 확인해요.": "Saved. Steps opened from now are checked against these checkpoints.",
+  "체크포인트(완료 기준) 없는 단계": "Step without checkpoints (definition of done)",
+  "체크포인트": "Checkpoints",
+  "모두 체크해야 낼 수 있어요": "Tick them all to hand in",
+  "에이전트가 끝까지 하고 결과로 단계를 끝내요. 체크포인트를 못 채우면 사람에게 넘겨요.": "An agent does it end to end and its result ends the step. If it misses a checkpoint, it goes to a person.",
+  "BPMN 을 화면 가득 (F)": "Fill the screen with the BPMN (F)",
+  "이 프로세스로 일이 어떻게 가는지 한 걸음씩 걸어 봐요": "Walk a case through this process step by step"
  },
  "patterns": [
   [
@@ -9499,6 +9511,30 @@
   [
    "「{0}」의 레인",
    "\"{0}\" lanes"
+  ],
+  [
+   "「{0}」 레인은 AI 가 끝까지 하는데, 체크포인트를 못 채우면 넘길 사람이 없어요 — 설정의 팀 · 역할에서 사람을 정해 두세요.",
+   "The \"{0}\" lane is done end to end by AI, but if it misses a checkpoint there is nobody to hand it to — set a person under Settings › Team · roles."
+  ],
+  [
+   "체크포인트가 {0}개예요 — 옛 완료 기준을 합치며 늘었어요. {1}개까지로 줄여 주세요(줄이기 전에는 저장하지 않아요).",
+   "There are {0} checkpoints — the old definition of done was folded in. Shorten them to {1} (nothing is saved until then)."
+  ],
+  [
+   "체크포인트 {0}개를 아직 체크하지 않았어요 — 모두 체크해야 낼 수 있어요.",
+   "{0} checkpoints are not ticked yet — tick them all to hand in."
+  ],
+  [
+   "체크포인트가 {0}개라 {1}개까지만 읽어요 — {2}개까지로 줄여 주세요.",
+   "There are {0} checkpoints, so only {1} are read — shorten them to {2}."
+  ],
+  [
+   "「{0}」에 체크포인트(완료 기준)가 없어요.",
+   "\"{0}\" has no checkpoints (definition of done)."
+  ],
+  [
+   "에이전트가 채우지 못한 체크포인트 {0}개",
+   "{0} checkpoints the agent did not meet"
   ]
  ],
  "context": [

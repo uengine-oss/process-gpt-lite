@@ -43,6 +43,7 @@ const props = defineProps({
   wheel: { type: Boolean, default: true }, emptyText: { type: String, default: '' },
   pickable: Boolean, badges: { type: Object, default: null }, fill: Boolean,
   minZoom: { type: Number, default: 0 }, labelSize: { type: Number, default: 0 },
+  noBig: Boolean, // the page has its own full screen (the process map): no 「크게 보기」 of this view's own
 })
 const emit = defineEmits(['failed', 'ready', 'loaded', 'pick'])
 const host = ref(null)
@@ -282,7 +283,7 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
     <div v-else class="tools">
       <small v-if="clipped" class="drag" data-testid="bpmn-clipped">끌거나 스크롤해서 나머지를 봐요</small>
       <button class="press" aria-label="화면에 맞추기" data-testid="bpmn-fit" @click="fitAll">맞춤</button>
-      <button class="press" :aria-label="big ? '작게 보기' : '크게 보기'" data-testid="bpmn-big" @click="toggleBig">{{ big ? '닫기' : '크게 보기' }}</button>
+      <button v-if="!noBig" class="press" :aria-label="big ? '작게 보기' : '크게 보기'" data-testid="bpmn-big" @click="toggleBig">{{ big ? '닫기' : '크게 보기' }}</button>
     </div>
   </div>
   </Teleport>

@@ -73,6 +73,7 @@ export async function cypher(query, params = {}, meta = {}, tenant = config.tena
 
 // ---------- install-time: the company's graph ----------
 // [type, kind, [[prop, datatype, isKey?]], temporal?]
+// (Task.done — the old 완료 기준 — stays declared for the graphs that have it; it is no longer written or read: design process-interop §4.1)
 const N = 'float8', S = 'text', B = 'bool', A = 'text[]'
 export const SCHEMA = [
   ['Task', 'entity', [['key', S, true], ['name', S], ['aliases', A], ['description', S], ['role', S], ['proc', S], ['definition_md', S],
@@ -184,7 +185,9 @@ export async function dropGraph(tenant = config.tenantId) {
 
 // ---------- reads ----------
 const J = (s, d) => { try { return s ? JSON.parse(s) : d } catch { return d } }
-export const parseTask = (t) => t && ({ ...t, checkpoints: J(t.checkpoints, []), outputs: J(t.outputs, []), sources: J(t.sources, {}), aliases: t.aliases || [], skills: t.skills || [], done: J(t.done, []) })
+// (체크포인트 하나 — design process-interop §4.1: the old Task.done property stays in the schema but is neither written nor read; a task's
+// criteria are its definition's checkpoints, taskdef.js taskDefinition)
+export const parseTask = (t) => { if (!t) return t; const { done: _old, ...x } = t; return { ...x, checkpoints: J(t.checkpoints, []), outputs: J(t.outputs, []), sources: J(t.sources, {}), aliases: t.aliases || [], skills: t.skills || [] } }
 export const parseEdge = (e) => e && ({ ...e, cond_cases: J(e.cond_cases, null), by_source: J(e.by_source, {}) })
 export const parseProcess = (b) => b && ({ ...b, curve: J(b.curve, []), hl_scores: J(b.hl_scores, []), tasks: b.tasks || [], entries: b.entries || [] })
 

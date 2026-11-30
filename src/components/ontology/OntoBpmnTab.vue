@@ -28,8 +28,9 @@ const props = defineProps({
   version: { type: Number, default: 0 }, // a lane saved elsewhere: draw again
   simOn: Boolean,
   flow: { type: Object, default: null }, // 병목 보기 (flowBpmn.js flowHeat) — null when its panel is closed
+  full: Boolean, // the map's 전체 화면 is on (the same one as the 지도 tab's — this tab only shows its button)
 })
-const emit = defineEmits(['pick', 'loaded', 'sim'])
+const emit = defineEmits(['pick', 'loaded', 'sim', 'full'])
 const call = (...a) => (props.call || api)(...a)
 
 const entry = ref(props.proc.entries?.[0] || '')
@@ -126,7 +127,7 @@ onMounted(() => {
   ro = new ResizeObserver(() => {
     const r = box.value?.getBoundingClientRect()
     if (!r?.height) return
-    h.value = narrow.value ? 240 : Math.max(260, Math.round(r.height))
+    h.value = narrow.value && !props.full ? 240 : Math.max(narrow.value ? 240 : 260, Math.round(r.height))
     // a panel opened or closed beside it: fit the drawing to the new width
     if (w && Math.abs(r.width - w) > 8) { clearTimeout(t); t = setTimeout(() => bv.value?.fit(), 380) }
     w = r.width
@@ -137,7 +138,7 @@ onBeforeUnmount(() => ro?.disconnect())
 </script>
 
 <template>
-  <div class="bt" data-testid="onto-bpmn-tab" :data-proc="proc.key">
+  <div class="bt" :class="{ full }" data-testid="onto-bpmn-tab" :data-proc="proc.key">
     <div class="tb">
       <label class="ent">
         <span>시작 일</span>
@@ -151,6 +152,8 @@ onBeforeUnmount(() => ro?.disconnect())
       <span class="sp" />
       <small class="hint">레인을 누르면 에이전트 · 템플릿 폴더, 단계를 누르면 그 단계의 설정</small>
       <button class="sim press" :class="{ on: simOn }" data-testid="onto-bpmn-sim" @click="emit('sim')"><Icon name="plan" :size="14" /> 시뮬레이션</button>
+      <!-- 지도 탭과 같은 전체 화면(이 그림만의 「크게 보기」는 작아서 뺐다) -->
+      <button class="sim fsb press" :class="{ on: full }" :title="full ? '전체 화면 나가기 (Esc)' : 'BPMN 을 화면 가득 (F)'" data-testid="onto-bpmn-fullscreen" @click="emit('full')"><Icon :name="full ? 'shrink' : 'expand'" :size="14" /> {{ full ? '나가기' : '전체 화면' }}</button>
     </div>
     <!-- 병목 보기의 범례(지도와 같은 것): 그림 위 한 줄 — 그림의 단추 · 단계를 가리지 않게 -->
     <OntoFlowLegend v-if="flowPaint && !narrow" class="fleg" time />
@@ -158,7 +161,7 @@ onBeforeUnmount(() => ro?.disconnect())
       <p v-if="err" class="none err" data-testid="onto-bpmn-error">{{ err }}</p>
       <p v-else-if="busy && !v" class="none pulse">그리는 중…</p>
       <!-- (넓은 화면: 단계 이름이 읽히는 크기 아래로는 줄이지 않는다 — 긴 흐름은 앞에서부터, 나머지는 끌어서) -->
-      <BpmnView v-if="v?.xml" ref="bv" :xml="v.xml" :height="h" fill pickable :min-zoom="narrow ? 0 : 0.82" :label-size="14" :badges="badges" :markers="markers" :attrs="attrs" empty-text="이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요."
+      <BpmnView v-if="v?.xml" ref="bv" :xml="v.xml" :height="h" fill pickable no-big :min-zoom="narrow ? 0 : 0.82" :label-size="14" :badges="badges" :markers="markers" :attrs="attrs" empty-text="이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요."
         @pick="onPick" @ready="(els) => (elements = els || [])" />
     </div>
     <!-- 휴대폰: 병목 보기의 범례는 작은 그림 아래 -->
@@ -237,5 +240,7 @@ onBeforeUnmount(() => ro?.disconnect())
   .bt { padding: 0 8px 8px; overflow-y: auto; }
   .hint { display: none; }
   .dg { flex: none; height: 240px; min-height: 240px; }
+  /* 전체 화면: the diagram takes what the screen has (the lane list scrolls under it) */
+  .bt.full .dg { height: 62vh; min-height: 240px; }
 }
 </style>
