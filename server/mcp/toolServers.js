@@ -22,7 +22,7 @@ export const LITE_TOOL_SERVERS = [
   // the built-in browser (mcp/connectors/browser.js · lib/agentBrowser.js): work inside a website in the person's account, its task card
   // in their chat — answered by the connectors' route (/mcp/:connector), which is also where an mcp-hub finds it
   { key: 'browser', paths: ['browser'] },
-  // the person's own Google — Gmail · Calendar · Drive (search, read, list, upload, new folder) · Sheets — with the account they connected
+  // the person's own Google — Gmail · Calendar · Drive (search, read, list, upload, new folder) — with the account they connected
   // (mcp/connectors/google.js). A tool of a person who has not connected (or not allowed uploads) answers so and puts the connect button
   // in their chat. Production has no hub: without the common list's line the agent never sees drive_upload (2026-11-30: a company Drive
   // tool with a service account kept failing — 「반영이 제대로 안된건지 여전히 안되는데」)

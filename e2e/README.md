@@ -1170,7 +1170,7 @@ cd server && node --test test/agentTools.test.js
 | 웹 편집기와 CLI 가 설치된 ArtCraft 앱은 에이전트 도구로도 이어져 있다 — 없으면 앱 이름과 「missing tenant MCP registration」(낡은 같은 이름 항목이면 「stale tenant MCP registration」, 허브가 거르면 「mcp-hub … does not have」)으로 실패 | 사용자 11-25 | D-AT-cadcraft · vectorcraft · photocraft · soundcraft · filmcraft | deploy | ✅ (운영: 서버 배포 전 「too old」 10건 실패, 11-25) |
 | 이음오피스 편집기를 내는 설치(`/office/sheets/` 가 편집기 페이지)는 편집 도구(`pgpt-ieumoffice-live-editor`)가 이어져 있다 | 앞선 보고(「AI 수정 요청」 미반영) | D-AT-office | deploy | ✅ |
 | 공유 폴더 · 패널 앱 · 프로세스 개선은 늘 이어져 있다 | — | D-AT-folders · panelapps · improve | deploy | ✅ |
-| 내 구글(`pgpt-google` — 사용자가 연결한 계정의 Gmail · 캘린더 · 드라이브 · 시트)은 항상 연결되어 있다. 운영 공통 목록에 한 줄(사용자 토큰 · `X-Conversation-Id`)이 없으면 에이전트가 `drive_upload`를 볼 수 없어 회사 서비스 계정 도구로 업로드하다 실패한다 | 사용자 11-30 「반영이 제대로 안된건지 여전히 안되는데」 | D-AT-google, 서버 `test/agentTools.test.js` | deploy · 단위 | ✅ |
+| 내 구글(`pgpt-google` — 사용자가 연결한 계정의 Gmail · 캘린더 · 드라이브)은 항상 연결되어 있다. 운영 공통 목록에 한 줄(사용자 토큰 · `X-Conversation-Id`)이 없으면 에이전트가 `drive_upload`를 볼 수 없어 회사 서비스 계정 도구로 업로드하다 실패한다 | 사용자 11-30 「반영이 제대로 안된건지 여전히 안되는데」 | D-AT-google, 서버 `test/agentTools.test.js` | deploy · 단위 | ✅ |
 | 판단 규칙: tenant(켜진 항목, 주소가 이 서버의 `/mcp/<경로>`, 사람의 토큰, 에이전트가 다른 곳이면 localhost 아님 — 키 이름은 보지 않음) · common(`/mcp/common` 의 이름, 회사의 같은 이름 항목이 url · command 를 가지면 그 항목이 이김, 없으면 얹힘 · `enabled:false` 는 끔). 허브는 출처가 아니고 거르기만(`hub-filtered`). 회사 목록을 못 읽으면 모두 false, 허브 · 공통 목록이 없거나 404 면 그것만 빠짐, 1분 기억(실패 10초) | deepagents `merge_common_mcp_servers` | 서버 `test/agentTools.test.js` (17) | 단위 | ✅ |
 | 허브가 묶는 목록 · 공통 목록 이름 · ArtCraft 앱 · 이음오피스 이름이 한 목록 | — | 서버 `test/agentTools.test.js` 「이름은 한 목록」 | 단위 | ✅ |
 | 에이전트가 실제로 열린 PhotoCraft · 이음오피스를 대화로 고친다(운영) | 사용자 11-25 | A-06 · A-11(로컬, 실제 모델), 운영은 D-AT 통과 뒤 사람 확인 | agent | ◐ |
@@ -2610,6 +2610,7 @@ cd server && node --test --test-concurrency=1 --test-timeout=180000 test/googleC
 | 파일을 찾지 못했거나, 같은 이름이 여럿이거나, 아직 내용을 가져올 수 없으면 올리지 않고 까닭을 알린다 | 설계 | GD-07 | 단위 | ✅ |
 | Google 의 거절을 풀어서 알린다: 저장 공간 가득 · 쓸 수 없는 폴더 · 다른 계정(두 주소). 토큰의 범위가 모자라다는 거절에는 같은 허용 단추를 올린다. 그 밖의 거절은 Google 의 안내 그대로 | 사용자 11-30 | GD-08 | 단위 | ✅ |
 | 올리기 · 새 폴더 도구는 범위가 없어도 목록에 보인다. 찾기 · 읽기 · 폴더 보기는 읽기 범위가 있어야 보인다(올리기 범위만으로는 보이지 않음) | 설계 | GD-09 | 단위 | ✅ |
+| 에이전트가 이름을 지정한 대화가 이 사용자의 Lite 채팅으로 확인되지 않으면(작업 중인 채팅 · 기본 채팅은 추정일 뿐), 단추를 표시하지 않고 해당 채팅의 파일도 찾지 않는다. 대화 이름이 없는 호출은 지금처럼 해당 사용자의 채팅을 사용한다 | 검토 11-30 | GD-11 | 단위 | ✅ |
 | 채팅의 「Drive 에 올리기 허용」 단추 · 설정 › 계정의 같은 단추 · 확인 창을 실제 화면에서 확인한다 | — | — | feature | ✗ |
 | 운영의 에이전트 파드에서 이번 답에 만든 파일을 올린다(저장소 사본 경로) · 실제 Google Drive(회사 클라이언트 · `drive.file` 동의 · 이미 있던 폴더에 넣기) | 운영 확인 | — | 운영 | ✗ |
 

@@ -37,8 +37,10 @@ export const google = {
     : google.notConnectedText()),
   notConnectedText: () => L('Google 이 연결되지 않았어요. Lite 로그인은 누구인지만 알려 주고 Gmail · Drive 권한은 주지 않아요. 설정 › 계정의 「Google 연결(로그인한 계정으로)」을 한 번 누르면 로그인한 계정으로 연결돼요. 연결한 뒤 다시 시도하세요.',
     'Google is not connected. Signing in to Lite says who you are but gives no Gmail or Drive access. Press "Connect Google (signed-in account)" once in Settings › Accounts to connect the account you signed in with, then try again.'),
-  connected: async (userId) => {
-    const sec = await getSecret(userId, 'oauth', config.google.vaultSite)
+  // (the connection, read once for a request's whole tool list — mcp/connectors.js buildServer passes it to connected and allowed)
+  load: (userId) => getSecret(userId, 'oauth', config.google.vaultSite),
+  connected: async (userId, sec) => {
+    if (sec === undefined) sec = await google.load(userId)
     return !!sec?.refresh_token || !!sec?.access_token
   },
   // tools whose scope the user has not granted are hidden instead of failing at call time
@@ -46,10 +48,10 @@ export const google = {
     calendar_create_event: 'calendar.events', calendar_update_event: 'calendar.events',
     gmail_draft: 'gmail.compose', drive_search: ['drive', 'drive.readonly'], drive_read: ['drive', 'drive.readonly'], drive_list: ['drive', 'drive.readonly'],
   },
-  allowed: async (userId, tool) => {
+  allowed: async (userId, tool, sec) => {
     const need = google.scopes[tool]
     if (!need) return true
-    return has(await getSecret(userId, 'oauth', config.google.vaultSite), need)
+    return has(sec === undefined ? await google.load(userId) : sec, need)
   },
   tools: [
     {
@@ -118,7 +120,8 @@ export const google = {
     {
       name: 'drive_upload',
       description: 'Upload one file to the user\'s OWN Google Drive — the Google account this person connected to Process GPT Lite, with their own storage. '
-        + 'This is not a company or shared service account: when another Drive tool refuses an upload (no storage quota, a service account, no permission), use this one instead of telling the person to ask an administrator. '
+        + 'This is not a company or shared service account. Use it when the person asks for their own Drive (내 드라이브, my Drive) — also when another Drive tool refused that request (no storage quota, a service account, no permission) — '
+        + 'never to put a file meant for a company or shared Drive into the person\'s own one. '
         + 'Give either file — the name of a file of this conversation (a file you made, also earlier in this answer; a file the person posted; a file of the room\'s folder), or its path in your workspace — '
         + 'or content (text to save) with name. name renames the uploaded file; folderId puts it in that Drive folder (an id from drive_list, drive_search or drive_create_folder), else at the top of My Drive. At most 50 MB. '
         + 'Returns id, name, webViewLink and the account it went to: give the person the link. '

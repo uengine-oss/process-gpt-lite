@@ -7,7 +7,7 @@
 //   - D-AT-00   the server reports agentTools (server/lib/agentTools.js); an older server is a failure, not a pass
 //   - D-AT-<app> every ArtCraft app whose web editor and CLI are installed (/api/config craft: web && cli) is wired
 //   - D-AT-office the IeumOffice editor is served (/office/sheets/ is the editor page) → its live-editing tools are wired
-//   - D-AT-google: the person's own Google (Gmail · Calendar · Drive · Sheets, mcp/connectors/google.js) — the common list needs its
+//   - D-AT-google: the person's own Google (Gmail · Calendar · Drive, mcp/connectors/google.js) — the common list needs its
 //     pgpt-google line with X-Conversation-Id (a refusal's connect button goes in that chat)
 //   - D-AT-folders · panelapps · improve · team · mail · browser: built in everywhere → wired (team: ask_teammate, mcp/team.js; mail: 「내 계정으로
 //     보내기」, mcp/mail.js; browser: the built-in browser the agent calls in its turn, mcp/connectors/browser.js — the production common list
