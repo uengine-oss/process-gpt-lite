@@ -3,7 +3,7 @@
 // 정의 편집 · 양식에서 초안 · 고정은 관리자만. hideHeader: 바깥 틀(SidePanel)이 이름을 보일 때 이름 줄을 빼고 태그만.
 // 방법 후보(v0.3 §10, OntoWays): 같은 일을 사람마다 다르게 하는 방법 — 고른 방법이 스킬이 되면 정의를 다시 불러온다.
 // 순서(녹화 rec-1815 「중요한 건 얘에 대한 설정 · 실제 일을 어떻게 할 건지」): 일하는 방법(누가 · 에이전트 — 레인에서 / 이 일만 · 스킬 ·
-// 템플릿 폴더) → 무조건 하는 일(고정)과 그 뜻 → 양식 → 체크리스트 → 완료 기준(OntoStepSettings) → AI 판단 · 근거 · 다른 이름 · 방법 후보 →
+// 템플릿 폴더) → 무조건 하는 일(고정)과 그 뜻 → 양식 → 체크포인트(완료 기준 — 목록 하나, OntoStepSettings) → AI 판단 · 근거 · 다른 이름 · 방법 후보 →
 // 접힌 「일 정의 원문」(이 기기에 열림 상태 기억). 레인 설정은 레인 시트(OntoLaneSheet)에서 — emit lane(role).
 // procKey: 지금 고른 프로세스(그 프로세스의 레인을 읽는다 — GET /ontology/processes/:proc/lanes). call: 개발용 가짜 응답(?mock=…)을 쓸 때.
 // emits changed({kind:'definition'|'pin'|'skill'|'settings', ...}) · lane(role)
@@ -185,7 +185,6 @@ function onSettings(view) {
   if (view?.task) { d.value = view; text.value = view.definition || '' }
   emit('changed', { kind: 'settings', key: props.taskKey })
 }
-const doneList = computed(() => p.value.done || [])
 const checkList = computed(() => p.value.checkpoints || [])
 // 일 정의 원문: 접어 두고 이 기기에 기억
 const defOpen = ref(readOpen('onto.taskDefOpen', false))
@@ -277,8 +276,8 @@ watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
       <!-- 메일에서 본 양식: 이 일이 쓰는 양식(정해 둔 · 자동), 어디서 왔는지, 이음오피스로 열기, 형식 규칙(OntoForms) -->
       <OntoForms :task-key="taskKey" :admin="admin" @loaded="(x) => (usedForm = x?.chosen?.name || '')" @changed="(e) => emit('changed', e)" />
 
-      <!-- 체크리스트 · 완료 기준(Definition of Done) -->
-      <OntoStepSettings :task-key="taskKey" :checkpoints="checkList" :done="doneList" :admin="admin" :call="call" @saved="onSettings" />
+      <!-- 체크포인트(완료 기준 — Definition of Done, Classic 의 checkpoints 와 같은 목록 하나) -->
+      <OntoStepSettings :task-key="taskKey" :checkpoints="checkList" :over="p.checkpointsOver || 0" :admin="admin" :call="call" @saved="onSettings" />
 
       <!-- AI 판단: 맡길 수 있는지 · 사람이 꼭 해야 하는지(지도 색과 같은 말) -->
       <OntoTaskAi :task-key="taskKey" :admin="admin" @changed="emit('changed', { kind: 'candidate', key: taskKey })" />

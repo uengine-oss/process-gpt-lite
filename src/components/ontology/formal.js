@@ -1,4 +1,4 @@
-// 정식 프로세스 화면(지도 · BPMN · 레인 · 완료 기준 · 시뮬레이션 · 채택 — 녹화 rec-1815, 계약 contracts.md)의 순수 도우미.
+// 정식 프로세스 화면(지도 · BPMN · 레인 · 체크포인트(완료 기준) · 시뮬레이션 · 채택 — 녹화 rec-1815, 계약 contracts.md)의 순수 도우미.
 // 화면 말 · 순서 바꾸기 · 목록 다듬기 · BPMN 요소 ↔ 레인 · 일 · 시뮬레이션 칠하기. Vue 없이 — server/test/ontology-formalview.test.js 가 부른다.
 
 // ---------- 에이전트 ----------
@@ -59,7 +59,7 @@ export const whyKo = (w) => WHY_KO[w] || String(w || '')
 export const MODES = [
   { key: 'person', ko: '사람', tip: '이 레인의 일은 사람이 해요. 에이전트는 부르지 않아요.' },
   { key: 'draft', ko: 'AI 초안 먼저', tip: '에이전트가 초안을 먼저 만들고, 사람이 확인하고 내요.' },
-  { key: 'complete', ko: 'AI 끝까지', tip: '에이전트가 끝까지 하고 결과로 단계를 끝내요. 완료 기준을 못 채우면 사람에게 넘겨요.' },
+  { key: 'complete', ko: 'AI 끝까지', tip: '에이전트가 끝까지 하고 결과로 단계를 끝내요. 체크포인트를 못 채우면 사람에게 넘겨요.' },
 ]
 // (null = 레인에 정하지 않음 — 단계마다 일 정의대로)
 export const modeKo = (m) => MODES.find((x) => x.key === m)?.ko || (m == null ? '일 정의대로' : '사람')
@@ -70,7 +70,7 @@ export const fromKo = (f) => FROM_KO[f] || '아직 정하지 않았어요 — �
 export const nameOf = (p) => (typeof p === 'string' ? p : p?.name || p?.email || '')
 // 레인 머리 배지(BPMN 레인 · 레인 목록): 사람 / 에이전트 순서 · 폴더 n. 경고(warn 은 그 까닭):
 //   서버가 준 것(no_person 맡을 사람 없음 · several 건마다 골라야 함 · no_agent 돌릴 에이전트 없음), 그리고 서버가 경고하지 않는 것 —
-//   모든 단계를 서버 에이전트가 끝까지 하는 레인(AI 끝까지)에 사람이 없으면 완료 기준을 못 채웠을 때 넘길 사람이 없다(no_handoff).
+//   모든 단계를 서버 에이전트가 끝까지 하는 레인(AI 끝까지)에 사람이 없으면 체크포인트를 못 채웠을 때 넘길 사람이 없다(no_handoff).
 //   업무 에이전트 레인(kind agent) · 요청 접수 레인(kind starter)은 사람이 없어도 된다.
 const WHO_WARN = { no_person: '맡을 사람 없음', no_handoff: '넘길 사람 없음' }
 export function laneBadge(lane = {}, catalog = null) {
@@ -140,18 +140,23 @@ export function laneElementIds(lanes = [], elements = []) {
 export const taskForElement = (tasks = [], id) => tasks.find((t) => t.elementId === id)?.key || null
 export const elementForTask = (tasks = [], key) => tasks.find((t) => t.key === key)?.elementId || null
 
-// ---------- 목록(체크리스트 · 완료 기준) ----------
-// 서버와 같은 다듬기: 앞뒤 공백 없애고, 빈 것 · 같은 것 빼고, 최대 20개 · 200자
-export function cleanList(list = []) {
+// ---------- 목록(체크포인트 — 완료 기준, 목록 하나: 서버 lib/ontology/checkpoints.js) ----------
+// 서버와 같은 다듬기: 앞뒤 공백 없애고, 빈 것 · 같은 것 빼고, 최대 max 개(고칠 때 LIST_MAX 20) · 200자
+export const LIST_MAX = 20
+// (PI-06) 옛 완료 기준을 합친 목록은 20개를 넘을 수 있다 — 읽을 때는 READ_MAX 까지 자르지 않고 보이고, 「줄여 주세요」로 알린다
+export const READ_MAX = 40
+export function cleanList(list = [], max = LIST_MAX) {
   const out = []
   for (const x of list || []) {
     const s = String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
     if (s && !out.includes(s)) out.push(s)
-    if (out.length >= 20) break
+    if (out.length >= max) break
   }
   return out
 }
-export const sameList = (a = [], b = []) => JSON.stringify(cleanList(a)) === JSON.stringify(cleanList(b))
+export const sameList = (a = [], b = [], max = READ_MAX) => JSON.stringify(cleanList(a, max)) === JSON.stringify(cleanList(b, max))
+// 단계 패널: 20개를 넘는 목록(옛 완료 기준을 합치며 늘어난 것)은 줄이기 전에는 저장하지 않는다 → 알림 글 | ''
+export const overText = (list = []) => (list.length > LIST_MAX ? `체크포인트가 ${list.length}개예요 — 옛 완료 기준을 합치며 늘었어요. ${LIST_MAX}개까지로 줄여 주세요(줄이기 전에는 저장하지 않아요).` : '')
 
 // ---------- 시뮬레이션 ----------
 // 한 걸음씩: 지나온 단계 done, 지금 단계 running(멈추는 곳이면 waiting), 남은 길 next — 같은 단계가 되풀이되면 지금 것이 이긴다
@@ -165,6 +170,19 @@ export function simMarkers(steps = [], tasks = [], cursor = -1) {
     if (!out[id] || rank[st] > rank[out[id]]) out[id] = st
   })
   return out
+}
+// 지도 쪽 칠(시뮬레이션은 지도 탭에서도 걷는다): 일 key → simdone · simrun · simwait · simnext (MapGraph mk-*). BPMN 의 관문 · 사건처럼
+// 지도에 없는 걸음은 건너뛴다
+const SIM_MK = { done: 'simdone', running: 'simrun', waiting: 'simwait', next: 'simnext' }
+export function simTaskMarks(steps = [], cursor = -1) {
+  const st = {}
+  const rank = { running: 3, waiting: 3, done: 2, next: 1 }
+  steps.forEach((s, i) => {
+    if (!s.task) return
+    const x = i < cursor ? 'done' : i === cursor ? (s.stop ? 'waiting' : 'running') : 'next'
+    if (!st[s.task] || rank[x] > rank[st[s.task]]) st[s.task] = x
+  })
+  return new Map(Object.entries(st).map(([k, x]) => [k, SIM_MK[x]]))
 }
 // 걸리는 시간(분) → 「45분」 · 「약 3시간 20분」 · 「약 2일」
 export function minutesKo(min) {
@@ -186,10 +204,10 @@ export function simSummary(s = {}) {
 }
 // 경고 종류(B 가 정하는 kind) → 짧은 이름. 모르는 종류는 서버 글(text)만
 export const WARN_KO = {
-  no_person: '맡을 사람 없는 레인', several: '맡을 사람을 건마다 골라야 하는 레인', no_agent: '돌릴 에이전트 없는 단계', no_done: '완료 기준 없는 단계',
+  no_person: '맡을 사람 없는 레인', several: '맡을 사람을 건마다 골라야 하는 레인', no_agent: '돌릴 에이전트 없는 단계', no_checkpoints: '체크포인트(완료 기준) 없는 단계',
   folder_unreadable: '읽을 수 없는 템플릿 폴더', no_condition: '조건 없는 갈림', loop: '되풀이 상한', no_handoff: '넘길 사람 없는 AI 레인',
 }
-// 서버가 경고하지 않는 것: 레인의 모든 단계를 서버 에이전트가 끝까지 하고(kind agent) 그 레인에 사람이 없으면, 완료 기준을 못 채운
+// 서버가 경고하지 않는 것: 레인의 모든 단계를 서버 에이전트가 끝까지 하고(kind agent) 그 레인에 사람이 없으면, 체크포인트를 못 채운
 // 초안을 넘길 사람이 없다
 export function noHandoff(steps = []) {
   const lanes = new Map()
@@ -202,7 +220,7 @@ export function noHandoff(steps = []) {
     lanes.set(s.lane, x)
   }
   return [...lanes].filter(([, x]) => x.all && !x.person)
-    .map(([lane]) => ({ kind: 'no_handoff', at: lane, text: `「${lane}」 레인은 AI 가 끝까지 하는데, 완료 기준을 못 채우면 넘길 사람이 없어요 — 설정의 팀 · 역할에서 사람을 정해 두세요.` }))
+    .map(([lane]) => ({ kind: 'no_handoff', at: lane, text: `「${lane}」 레인은 AI 가 끝까지 하는데, 체크포인트를 못 채우면 넘길 사람이 없어요 — 설정의 팀 · 역할에서 사람을 정해 두세요.` }))
 }
 // 서버 경고 + 화면이 더하는 경고(같은 종류 · 같은 곳은 한 번)
 export function allWarnings(sim) {
@@ -211,7 +229,7 @@ export function allWarnings(sim) {
   return out
 }
 export const warnKo = (k) => WARN_KO[k] || ''
-// 같은 종류의 경고는 한 묶음으로(완료 기준 없는 단계 6개처럼) — 서버가 준 순서대로
+// 같은 종류의 경고는 한 묶음으로(체크포인트 없는 단계 6개처럼) — 서버가 준 순서대로
 export function groupWarnings(list = []) {
   const out = []
   for (const w of list || []) {
@@ -223,15 +241,37 @@ export function groupWarnings(list = []) {
   return out
 }
 
-// ---------- 사람 단계의 완료 기준(제출 화면) ----------
-// 처음 체크: 에이전트 초안이 채웠다고 본 것(doneCheck.met)
-export const doneInitial = (done = [], doneCheck = null) => (done || []).filter((d) => (doneCheck?.met || []).includes(d))
-// 제출 전에 한 번 물을 것: 체크하지 않은 완료 기준
-export const doneUnchecked = (done = [], checked = []) => (done || []).filter((d) => !(checked || []).includes(d))
-// 제출 values 에 싣기(완료 기준이 있을 때만 doneChecked — 서버는 막지 않고 남기기만 한다)
-export function withDoneChecked(values = {}, done = [], checked = []) {
-  if (!(done || []).length) return values
-  return { ...values, doneChecked: (done || []).filter((d) => (checked || []).includes(d)) }
+// ---------- 사람 단계의 체크포인트(제출 화면 — Classic 처럼 모두 체크해야 낸다, PI-05) ----------
+// 에이전트가 판단한 것 하나의 꼴 {met, unmet, notes}: checkpointCheck, 옛 결과면 doneCheck · checkpoints [{checkpoint, ok, note}] (서버
+// checkpoints.js checkResultOf 와 같다)
+export function checkResultOf(values) {
+  const v = values && typeof values === 'object' ? values : {}
+  const one = (x) => (x && typeof x === 'object' && (Array.isArray(x.met) || Array.isArray(x.unmet)) ? x : null)
+  const a = one(v.checkpointCheck), b = one(v.doneCheck)
+  const rows = Array.isArray(v.checkpoints) ? v.checkpoints.filter((x) => x && typeof x === 'object' && 'checkpoint' in x) : []
+  if (!a && !b && !rows.length) return null
+  const met = [], unmet = [], notes = {}
+  const put = (item, ok, note) => {
+    const c = String(item ?? '').replace(/\s+/g, ' ').trim()
+    if (!c || met.includes(c) || unmet.includes(c)) return
+    ;(ok ? met : unmet).push(c)
+    if (note) notes[c] = String(note)
+  }
+  for (const x of [a, b].filter(Boolean)) {
+    for (const c of x.met || []) put(c, true, x.notes?.[c])
+    for (const c of x.unmet || []) put(c, false, x.notes?.[c])
+  }
+  for (const r of rows) put(r.checkpoint, r.ok === true, r.note)
+  return { met, unmet, notes }
+}
+// 처음 체크: 에이전트 초안이 채웠다고 본 것(checkpointCheck.met)
+export const checkInitial = (items = [], check = null) => (items || []).filter((d) => (check?.met || []).includes(d))
+// 아직 체크하지 않은 체크포인트 — 하나라도 있으면 화면이 제출을 막는다(서버는 막지 않는다, Classic 과 같다)
+export const uncheckedOf = (items = [], checked = []) => (items || []).filter((d) => !(checked || []).includes(d))
+// 제출 values 에 싣기(체크포인트가 있을 때만 checkpointsChecked — 서버는 결과와 함께 남기기만 한다)
+export function withChecked(values = {}, items = [], checked = []) {
+  if (!(items || []).length) return values
+  return { ...values, checkpointsChecked: (items || []).filter((d) => (checked || []).includes(d)) }
 }
 
 // ---------- 채택 ----------

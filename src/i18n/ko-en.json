@@ -4012,7 +4012,140 @@
   "레인에서 정해요": "The lane decides",
   "이 일만 다르게 하려면 「이 일만 따로 정하기」": "to do this step differently, use \"Set for this step only\"",
   "결과가 남지 않았어요": "No result kept",
-  "결과가 너무 많아 일부만 남았어요 — 옮겼는지는 「다시 고르기」의 목록에서 「옮김」 표시로 확인해 주세요.": "Too many results, so only some were kept — check the \"Moved\" mark in the list under \"Choose again\"."
+  "결과가 너무 많아 일부만 남았어요 — 옮겼는지는 「다시 고르기」의 목록에서 「옮김」 표시로 확인해 주세요.": "Too many results, so only some were kept — check the \"Moved\" mark in the list under \"Choose again\".",
+  "AI가 맡음": "AI takes it",
+  "걷어냄": "Removed",
+  "사람이 꼭": "Person required",
+  "사람이 함": "A person does it",
+  "병목(할 일이 가장 많이 쌓인 사람 단계)": "Bottleneck (the person step with the most open to-dos)",
+  "할 일이 쌓인 일 — 짙을수록 많아요": "Steps with open to-dos — darker means more",
+  "에이전트 구간": "Agent segment",
+  "바깥 대기(고객)": "Waiting outside (customer)",
+  "흔한 길(크리티컬 패스)": "Common path (critical path)",
+  "넘긴 것의 보통 시간(근무 시간)": "Typical time to hand on (working hours)",
+  "보통 n시간": "Typical n hrs",
+  "늘리기": "Elevate",
+  "다시 보기": "Repeat",
+  "맞추기": "Subordinate",
+  "최대 활용": "Exploit",
+  "아직 지도에서 돈 건이 없어서, 메일 · 대화 기록으로 잰 「보통 쌓여 있던 양」(추정)이 가장 큰 일이에요.": "No case has run on the map yet, so this is the step with the largest “usual backlog” measured from mail and chat records (estimated).",
+  "우리 쪽 사람 단계 가운데 지금 할 일이 가장 많이 쌓였어요": "Of our people's steps, this one has the most open to-dos now",
+  "최근 2주 동안 들어온 것이 넘긴 것보다 많아요": "More came in than was handed on over the last 2 weeks",
+  "보통 건이 지나는 길 위에 있어요": "It's on the path a usual case takes",
+  "잴 수 없음": "Can't measure",
+  "세는 중…": "Counting…",
+  "· 추정": "· estimated",
+  "회사의 제약": "Company constraint",
+  "흔한 길 · 지금 들어오면": "Common path · if it came in now",
+  "다시 세기": "Count again",
+  "지금 할 일": "Open now",
+  "가장 오래 기다림": "Longest wait",
+  "근무일마다 들어옴 · 넘김": "In · out per working day",
+  "쌓인 것 치우기": "Time to clear the backlog",
+  "처리 없음": "Nothing handed on",
+  "흔한 길 · 크리티컬 패스": "Common path · critical path",
+  "지도가 마이닝에서 센 자주 일어난 길을 엔진처럼 매번 가장 흔한 쪽으로 따라갔어요. 파란 막대는 지난 건이 그 일에서 걸린 시간(기다림 포함), 주황은 지금 줄이 선 일에서 더 기다릴 시간(쌓인 할 일 ÷ 하루 처리량)이에요.": "Like the engine, this follows the most common way each time along the frequent paths the map counted from mining. Blue bars are the time past cases took at that step (waiting included); orange is the extra wait at steps with a queue now (open to-dos ÷ handed on per day).",
+  "· 나란히(더하지 않음)": "· side by side (not added)",
+  "· 넘긴 것 없이 쌓임": "· piling up, nothing handed on",
+  "병목이 흔한 길 위의 가장 긴 고리예요. 이 일 앞의 기다림이 줄면 리드타임이 그만큼 줄어요.": "The bottleneck is the longest link on the common path. Less waiting in front of it cuts the lead time by the same amount.",
+  "지금 줄 때문에 더 기다릴 시간": "Extra wait from today's queue",
+  "지난 건이 걸린 시간": "Time past cases took",
+  "일마다": "By step",
+  "할 일 · 들어옴/넘김(근무일마다) · 걸린 시간": "To-dos · in/out (per working day) · time taken",
+  "들어온 것이 넘긴 것보다 많아요": "More came in than was handed on",
+  "메일 · 대화 기록 · 앞 일이 넘긴 때부터": "Mail and chat records · from when the step before handed on",
+  "오래 걸리는 구간": "Slow stretches",
+  "모든 프로세스의 할 일을 역할로": "Every process's to-dos by role",
+  "회사의 제약 · 역할마다": "Company constraint · by role",
+  "건/사람": "per person",
+  "쌓인 할 일 없음": "No open to-dos",
+  "근무일마다 들어옴 / 넘김 · 지금 할 일 · 넘긴 것의 보통 시간": "In / out per working day · open now · typical time to hand on",
+  "사람 · 에이전트마다": "By person and agent",
+  "지도의 할 일에는 만든 때와 넘긴 때만 있어서 일한 시간을 따로 재지 못해요. 그래서 처리 능력 대신 근무일마다 넘긴 수로 보여요 — 들어옴이 넘김보다 많으면(↑) 그 사람 앞에 할 일이 쌓여요.": "Map to-dos only record when they were made and when they were handed on, so working time can't be measured on its own. Instead of capacity, this shows how many were handed on per working day — when more come in than go out (↑), to-dos pile up in front of that person.",
+  "사람의 처리 능력에 넣지 않아요": "Not counted in people's capacity",
+  "에이전트가 맡는 일": "A step an agent does",
+  "AI 후보 보기": "See AI candidates",
+  "개선 제안": "Suggestions",
+  "제약 이론의 다섯 걸음": "Five focusing steps of the theory of constraints",
+  "할 일 = 지도에서 돈 건이 단계마다 넣은 할 일 목록(todolist)의 행 가운데 아직 끝나지 않은 것을 일(activity_id)마다 센 수예요. 기다림 = 할 일 ÷ 근무일마다 넘긴 수(리틀의 법칙).": "To-dos = the rows of the to-do list (todolist) that map cases added at each step and that aren't finished yet, counted per step (activity_id). Waiting = to-dos ÷ handed on per working day (Little's law).",
+  "다른 역할이 맡음": "Another role takes it",
+  "흐름에서 빼기": "Remove from the flow",
+  "들어오는 건(가정)": "Incoming cases (assumed)",
+  "그대로예요": "Unchanged",
+  "나빠졌어요": "Got worse",
+  "예상만큼": "As expected",
+  "예상보다 좋아요": "Better than expected",
+  "예상의 일부만": "Only part of what was expected",
+  "무엇을 바꿀지 골라 주세요.": "Pick what to change.",
+  "지금 들어오면": "If it came in now",
+  "자리 잡은 뒤 보통 건": "Usual case once settled",
+  "한 달 사람 시간": "People-hours a month",
+  "고쳐 보기": "Try a change",
+  "지금 지도의 숫자로 앞 · 뒤를 셈해요 — 저장하기 전에는 아무것도 바뀌지 않아요": "Counts before and after with today's map numbers — nothing changes until you save",
+  "직접 고르기": "Choose yourself",
+  "일 고르기": "Pick a step",
+  "맡을 역할": "Role to take it",
+  "일 하나": "One step",
+  "다른 일": "Other step",
+  "역할 고르기": "Pick a role",
+  "가정": "assumed",
+  "덜기": "off",
+  "사람은 나중에 정함": "Decide the person later",
+  "고친 뒤(예상)": "After (expected)",
+  "안 이름(예: 초안 먼저 + 한 사람 더)": "Proposal name (e.g. draft first + one more person)",
+  "개선안으로 저장": "Save as proposal",
+  "개선안": "Improvement proposals",
+  "나란히 보기": "Compare side by side",
+  "— 다른 의견은 지도의 「의견」에서 함께 봐요.": "— see other opinions together under “Opinions” on the map.",
+  "합의에 올리기": "Put up for agreement",
+  "같은 의견": "Agree",
+  "다시 얹어 보기": "Try again",
+  "정하기": "Decide",
+  "하지 않기": "Don't do it",
+  "정하면 지도의 고침이 고친 기록에 들어가고(새 건부터), 사람 더하기는 역할에 들어가요. 오늘이 효력일이에요.": "Deciding puts the map changes into the change history (from new cases on) and adds the people to their roles. Today is the effective date.",
+  "하지 않는 까닭을 한 줄 적어 주세요.": "Write one line on why not.",
+  "까닭": "Reason",
+  "한 줄 메모(선택)": "One-line note (optional)",
+  "이 안으로 정하기": "Decide on this proposal",
+  "하지 않기로 정하기": "Decide not to do it",
+  "시행 전후": "Before and after",
+  "실측": "Measured",
+  "예상": "Expected",
+  "전": "Before",
+  "효력일 뒤에 돈 건이 아직 없어요 — 건이 돌면 실측이 채워져요.": "No case has run since the effective date yet — the measurements fill in as cases run.",
+  "AI가 초안 · 사람이 확인": "AI drafts · a person checks",
+  "AI는 돕기만": "AI only assists",
+  "AI가 맡을 수 있음": "AI can take it",
+  "꼭 하는 관문": "Required gate",
+  "아직 그린 지도가 없어요.": "No map has been drawn yet.",
+  "어느 프로세스를 고쳐 볼지 골라 주세요.": "Pick a process to try changes on.",
+  "들어오는 건": "Incoming cases",
+  "(가정)": "(assumed)",
+  "이미 에이전트가 해요.": "An agent already does it.",
+  "에이전트가 하는 일이에요.": "An agent does this step.",
+  "두 단계가 모두 이 프로세스에 있어야 해요.": "Both steps must be in this process.",
+  "일과 기다림은 빠른 건(20%)이 걸린 시간을 일로 보고 나눴어요. 기다림은 역할 앞에 선 줄의 길이만큼 늘고 줄어요(추정).": "Work and waiting were split by taking the time of the fast cases (20%) as work. Waiting grows and shrinks with the queue in front of the role (estimated).",
+  "보통 건(흔한 길)": "Usual case (common path)",
+  "예상보다 더 좋아졌어요": "Better than expected",
+  "오히려 나빠졌어요": "Got worse instead",
+  "보통 건이 지나는 길 위에 있어서 이 기다림이 리드타임이 돼요.": "It's on the path a usual case takes, so this wait becomes the lead time.",
+  "단계 가르기에서 「AI가 맡음」으로 나눈 일이에요. 에이전트에 맡기면 이 역할의 짐이 줄어요.": "Step split marked this step “AI takes it”. Giving it to an agent lightens this role's load.",
+  "아직 AI 후보를 보지 않은 일이에요. 「AI 후보」로 이 일을 AI가 도울 수 있는지 먼저 봐요.": "This step hasn't been checked for AI yet. Use “AI candidates” first to see whether AI can help with it.",
+  "해도 되고 안 해도 되는 단계로 정해 두면(단계 규칙) 작은 건은 건너뛰어요.": "Mark it as an optional step (step rule) and small cases skip it.",
+  "고친 뒤 할 일이 줄면 병목은 다른 일로 옮겨 가요. 이 화면이 그때의 병목을 다시 보여 줘요.": "Once the to-dos shrink after a change, the bottleneck moves to another step. This screen shows the new bottleneck then.",
+  "추정": "estimated",
+  "체크포인트(완료 기준)": "Checkpoints (definition of done)",
+  "이것이 다 채워져야 끝 — 에이전트의 결과는 항목마다 확인해 못 채우면 담당자에게 초안으로 넘기고, 사람은 모두 체크해야 내요": "The step is done only when all of these hold — an agent's result is checked item by item and goes to the assignee as a draft if one is unmet; a person ticks them all to hand in",
+  "예: 견적서.xlsx 의 모든 칸이 채워짐": "e.g. every cell of the quote .xlsx is filled",
+  "체크포인트가 없어요 — 채택 전 점검에서 알려 드려요.": "No checkpoints — the check before adopting will flag it.",
+  "체크포인트 저장": "Save checkpoints",
+  "저장했어요. 다음에 열리는 단계부터 이 체크포인트로 확인해요.": "Saved. Steps opened from now are checked against these checkpoints.",
+  "체크포인트(완료 기준) 없는 단계": "Step without checkpoints (definition of done)",
+  "체크포인트": "Checkpoints",
+  "모두 체크해야 낼 수 있어요": "Tick them all to hand in",
+  "에이전트가 끝까지 하고 결과로 단계를 끝내요. 체크포인트를 못 채우면 사람에게 넘겨요.": "An agent does it end to end and its result ends the step. If it misses a checkpoint, it goes to a person.",
+  "BPMN 을 화면 가득 (F)": "Fill the screen with the BPMN (F)",
+  "이 프로세스로 일이 어떻게 가는지 한 걸음씩 걸어 봐요": "Walk a case through this process step by step"
  },
  "patterns": [
   [
@@ -4032,6 +4165,94 @@
    "Google's screen offers the account you signed in with ({0}) first. If this browser is signed in to Google with it, just press \"Allow\" — no password."
   ],
   [
+   "지도에서 돈 건 {0}개의 할 일 {1}개(지금 열린 것 {2}개)와 메일 · 대화 기록 {3}건으로 셈했어요. 시간은 근무 시간(평일 9~18시)이에요.",
+   "Counted from {1} to-dos of {0} cases run on the map ({2} open now) and {3} mail and chat records. Times are working hours (weekdays 9–18)."
+  ],
+  [
+   "「{0}」에 할 일이 {1}건 쌓였어요 — 가장 오래 기다린 것은 근무 {2}. 보통 건이 지나는 길 위에 있어서 이 기다림이 리드타임이 돼요.",
+   "{1} to-dos have piled up at “{0}” — the oldest has waited {2} of working time. It's on the path a usual case takes, so this wait becomes the lead time."
+  ],
+  [
+   "앞 단계는 「{0}」가 처리하는 빠르기(근무일마다 {1}건)에 맞춰 넘겨요. 더 빨리 넘겨도 이 앞에 쌓이기만 해요.",
+   "Steps before it hand on at the pace “{0}” handles ({1} per working day). Handing on faster only piles work up in front of it."
+  ],
+  [
+   "「{0}」 역할은 {1}명이 할 일 {2}건을 맡고 있어요(한 사람당 {3}건). 사람을 더하면 이 일의 처리량이 늘어요.",
+   "The “{0}” role has {1} people holding {2} to-dos ({3} per person). Adding people raises this step's throughput."
+  ],
+  [
+   "「{0}」 역할은 {1}개 프로세스의 할 일을 함께 짊어지고 있어요. 한 프로세스만 보면 보이지 않는 제약이에요.",
+   "The “{0}” role carries the to-dos of {1} processes at once — a constraint you can't see from one process alone."
+  ],
+  [
+   "「{0}」에 할 일이 {1}건 쌓였어요. 보통 건이 지나는 길 위에 있어서 이 기다림이 리드타임이 돼요.",
+   "{1} to-dos have piled up at “{0}”. It's on the path a usual case takes, so this wait becomes the lead time."
+  ],
+  [
+   "「{0}」 역할은 바꾼 뒤에도 들어오는 일이 처리하는 빠르기보다 많아요 — 할 일이 계속 쌓여요.",
+   "Even after the change, more comes in to the “{0}” role than it can handle — to-dos keep piling up."
+  ],
+  [
+   "사람 {0}명의 몫은 관리자에게만 보여요 — 누가 어떤 할 일을 쥐고 있는지는 관리자가 봐요.",
+   "Only admins see the share of the {0} people — who holds which to-dos is for admins to see."
+  ],
+  [
+   "AI 초안이 사람 일을 {0} 덜어 준다고 봤어요(가정 — 시행한 뒤 실측으로 맞춰 봐요).",
+   "Assumed AI drafts take {0} off people's work (an assumption — check it against measurements once it's in place)."
+  ],
+  [
+   "AI 후보예요({0}). 「{1}」의 초안을 에이전트가 먼저 쓰면 사람 시간이 줄어요.",
+   "It's an AI candidate ({0}). If an agent writes the first draft of “{1}”, people spend less time on it."
+  ],
+  [
+   "병목 「{0}」은 흔한 길 밖에 있어요. 그 길로 가는 건만 늦어져요.",
+   "The bottleneck “{0}” is off the common path. Only cases that go that way are delayed."
+  ],
+  [
+   "병목이 「{0}」에서 「{1}」로 옮겨 갔어요. 다음 개선은 그 일부터예요.",
+   "The bottleneck moved from “{0}” to “{1}”. The next improvement starts with that step."
+  ],
+  [
+   "회사 전체로는 「{0}」 역할이 더 무거워요. 그 역할도 함께 보세요.",
+   "Company-wide, the “{0}” role carries more. Look at that role too."
+  ],
+  [
+   "「{0}」에 할 일이 {1}건 쌓였어요 — 가장 오래 기다린 것은 근무 {2}.",
+   "{1} to-dos have piled up at “{0}” — the oldest has waited {2} of working time."
+  ],
+  [
+   "병목이 「{0}」에서 「{1}」로 옮겨 가요 — 그다음은 그 일을 봐요.",
+   "The bottleneck moves from “{0}” to “{1}” — look at that step next."
+  ],
+  [
+   "병목 「{0}」을 AI가 도울 수 있는지는 아직 보지 않았어요.",
+   "Whether AI can help with the bottleneck “{0}” hasn't been checked yet."
+  ],
+  [
+   "「{0}」{1} AI가 초안을 먼저 씀(사람 일 {2} 덜기, 가정)",
+   "AI drafts “{0}” first ({2} less person work, assumed)"
+  ],
+  [
+   "건너뛰는 건의 몫을 모르는 단계는 {0}로 봤어요(가정).",
+   "Where the share of skipped cases is unknown, I assumed {0}."
+  ],
+  [
+   "효력일 뒤 근무일 {0}일 · 할 일 {1}개(건 {2}개)",
+   "{0} working days since the effective date · {1} to-dos ({2} cases)"
+  ],
+  [
+   "들어오는 건이 {0}% 바뀐다고 봤어요(가정).",
+   "Assumed incoming cases change by {0}%."
+  ],
+  [
+   "「{0}」에 할 일이 {1}건 쌓였어요{2}.{3}",
+   "{1} to-dos have piled up at “{0}”{2}.{3}"
+  ],
+  [
+   "— 가장 오래 기다린 것은 근무 {0}",
+   "— the oldest has waited {0} of working time"
+  ],
+  [
    "연결된 Google 계정 · {0}",
    "Connected Google account · {0}"
   ],
@@ -4040,16 +4261,176 @@
    "{0} processes need your input"
   ],
   [
+   "지난 건 {0} · 지금 들어오면 {1}",
+   "Past cases {0} · if it came in now {1}"
+  ],
+  [
+   "근무일마다 들어옴 {0} · 넘김 {1}",
+   "In {0} · out {1} per working day"
+  ],
+  [
+   "병목 · 할 일 {0} → 에이전트",
+   "Bottleneck · {0} open → agent"
+  ],
+  [
    "프로세스 · {0}에 기록했어요.",
    "Recorded in process · {0}."
+  ],
+  [
+   "보통 건 {0}가 이 길과 같아요",
+   "{0} of usual cases follow this path"
+  ],
+  [
+   "「{0}」 역할을 찾지 못했어요.",
+   "Couldn't find the “{0}” role."
+  ],
+  [
+   "＋ 「{0}」 작은 건 건너뛰기",
+   "＋ “{0}” skips small cases"
+  ],
+  [
+   "「{0}」{1} 건 {2}가 건너뜀(가정)",
+   "{2} of cases skip “{0}” (assumed)"
+  ],
+  [
+   "「{0}」 역할에 {1} 님을 더함",
+   "Add {1} to the “{0}” role"
+  ],
+  [
+   "＋ 「{0}」 AI 초안 먼저",
+   "＋ “{0}” AI drafts first"
+  ],
+  [
+   "＋ 「{0}」 에이전트가 맡음",
+   "＋ “{0}” taken by an agent"
+  ],
+  [
+   "「{0}」{1} 「{2}」 역할이 맡음",
+   "The “{2}” role takes “{0}”"
+  ],
+  [
+   "들어오는 건 {0}%(가정)",
+   "Incoming cases {0}% (assumed)"
+  ],
+  [
+   "「{0}」 한 사람당 할 일",
+   "To-dos per person in “{0}”"
+  ],
+  [
+   "병목 · 할 일 {0} → {1}",
+   "Bottleneck · {0} → {1} open"
+  ],
+  [
+   "「{0}」 역할에 {1}명을 더함",
+   "Add {1} people to the “{0}” role"
+  ],
+  [
+   "「{0}」{1} 「{2}」{3} 나란히 함",
+   "“{0}” and “{2}” side by side"
+  ],
+  [
+   "할 일 {0} → 에이전트",
+   "{0} open → agent"
+  ],
+  [
+   "＋ 「{0}」 사람 더하기",
+   "＋ Add a person to “{0}”"
+  ],
+  [
+   "「{0}」{1} 건 {2}가 건너뜀{3}",
+   "{2} of cases skip “{0}”{3}"
+  ],
+  [
+   "· 가장 긴 고리 「{0}」",
+   "· longest link “{0}”"
+  ],
+  [
+   "「{0}」 작은 건 건너뛰기",
+   "“{0}” skips small cases"
+  ],
+  [
+   "하지 않기로 한 안 {0}개",
+   "Proposals not taken: {0}"
   ],
   [
    "진행 중인 프로세스 {0}",
    "Processes in progress {0}"
   ],
   [
+   "「{0}」 AI 초안 먼저",
+   "“{0}” AI drafts first"
+  ],
+  [
+   "「{0}」 에이전트가 맡음",
+   "“{0}” taken by an agent"
+  ],
+  [
+   "역할에 넣은 사람: {0}",
+   "People added to roles: {0}"
+  ],
+  [
+   "「{0}」{1} 에이전트가 맡음",
+   "An agent takes “{0}”"
+  ],
+  [
    "프로세스 · {0} 열기",
    "Open process · {0}"
+  ],
+  [
+   "「{0}」{1} 건 {2}가 건너뜀",
+   "{2} of cases skip “{0}”"
+  ],
+  [
+   "기록 {0}건 · 추정",
+   "{0} records · estimated"
+  ],
+  [
+   "(줄 때문에 +{0})",
+   "(+{0} from the queue)"
+  ],
+  [
+   "일 {0}개 모두 보기",
+   "Show all {0} steps"
+  ],
+  [
+   "「{0}」 사람 더하기",
+   "Add a person to “{0}”"
+  ],
+  [
+   "{0} · {1} · {2} 지도",
+   "{0} · {1} · map of {2}"
+  ],
+  [
+   "· 보통 건 {0} →",
+   "· usual case {0} →"
+  ],
+  [
+   "병목 · 할 일 {0}",
+   "Bottleneck · {0} open"
+  ],
+  [
+   "「{0}」{1} 흐름에서 뺌",
+   "“{0}” removed from the flow"
+  ],
+  [
+   "「{0}」 한 사람당",
+   "Per person in “{0}”"
+  ],
+  [
+   "· 정한 것 {0}개",
+   "· {0} decided"
+  ],
+  [
+   "{0} · 바깥 대기",
+   "{0} · waiting outside"
+  ],
+  [
+   "단계 가르기: {0}",
+   "Step split: {0}"
+  ],
+  [
+   "보통 {0} · 추정",
+   "Typical {0} · estimated"
   ],
   [
    "{0}단계 · 했음",
@@ -4076,8 +4457,56 @@
    "Process · {0}"
   ],
   [
+   "한 사람당 {0}건",
+   "{0} per person"
+  ],
+  [
+   "{0} 기준이에요.",
+   "As of {0}."
+  ],
+  [
+   "AI 후보: {0}",
+   "AI candidate: {0}"
+  ],
+  [
+   "에이전트가 {0}번",
+   "Run by an agent {0}×"
+  ],
+  [
+   "{0} · 할 일 {1}",
+   "{0} · {1} open"
+  ],
+  [
+   "{0}개 견주는 중",
+   "Comparing {0}"
+  ],
+  [
+   "정함 · {0}부터",
+   "Decided · from {0}"
+  ],
+  [
+   "지금 할 일 {0}",
+   "{0} open now"
+  ],
+  [
+   "에이전트 · {0}",
+   "Agent · {0}"
+  ],
+  [
+   "할 일 {0} → {1}",
+   "{0} → {1} open"
+  ],
+  [
    "{0}단계 못 함",
    "Step {0} not done"
+  ],
+  [
+   "「{0}」 할 일",
+   "Open at “{0}”"
+  ],
+  [
+   "바깥 대기 {0}",
+   "{0} waiting outside"
   ],
   [
    "{0}단계 바꿈",
@@ -4956,6 +5385,34 @@
    "Reference · {0}"
   ],
   [
+   "할 일 {0}건",
+   "{0} open"
+  ],
+  [
+   "지난 건 {0}",
+   "Past cases {0}"
+  ],
+  [
+   "병목 · {0}",
+   "Bottleneck · {0}"
+  ],
+  [
+   "→ 지금 {0}",
+   "→ now {0}"
+  ],
+  [
+   "{0} · 바깥",
+   "{0} · outside"
+  ],
+  [
+   "{0}명 → {1}명",
+   "{0} → {1} people"
+  ],
+  [
+   "보통 {0}({1})",
+   "Typical {0} ({1})"
+  ],
+  [
    "{0}(소유)",
    "{0} (owner)"
   ],
@@ -5072,6 +5529,26 @@
    "{0} removed"
   ],
   [
+   "실행 {0}건",
+   "{0} runs"
+  ],
+  [
+   "{0} 기다림",
+   "{0} waiting"
+  ],
+  [
+   "{0}건 · {1}",
+   "{0} · {1}"
+  ],
+  [
+   "기록 {0}건",
+   "{0} records"
+  ],
+  [
+   "할 일 {0}",
+   "{0} open"
+  ],
+  [
    "나: {0}",
    "Me: {0}"
   ],
@@ -5142,6 +5619,10 @@
   [
    "참조 {0}",
    "Reference {0}"
+  ],
+  [
+   "보통 {0}",
+   "Typical {0}"
   ],
   [
    "시작{0}",
@@ -9030,6 +9511,30 @@
   [
    "「{0}」의 레인",
    "\"{0}\" lanes"
+  ],
+  [
+   "「{0}」 레인은 AI 가 끝까지 하는데, 체크포인트를 못 채우면 넘길 사람이 없어요 — 설정의 팀 · 역할에서 사람을 정해 두세요.",
+   "The \"{0}\" lane is done end to end by AI, but if it misses a checkpoint there is nobody to hand it to — set a person under Settings › Team · roles."
+  ],
+  [
+   "체크포인트가 {0}개예요 — 옛 완료 기준을 합치며 늘었어요. {1}개까지로 줄여 주세요(줄이기 전에는 저장하지 않아요).",
+   "There are {0} checkpoints — the old definition of done was folded in. Shorten them to {1} (nothing is saved until then)."
+  ],
+  [
+   "체크포인트 {0}개를 아직 체크하지 않았어요 — 모두 체크해야 낼 수 있어요.",
+   "{0} checkpoints are not ticked yet — tick them all to hand in."
+  ],
+  [
+   "체크포인트가 {0}개라 {1}개까지만 읽어요 — {2}개까지로 줄여 주세요.",
+   "There are {0} checkpoints, so only {1} are read — shorten them to {2}."
+  ],
+  [
+   "「{0}」에 체크포인트(완료 기준)가 없어요.",
+   "\"{0}\" has no checkpoints (definition of done)."
+  ],
+  [
+   "에이전트가 채우지 못한 체크포인트 {0}개",
+   "{0} checkpoints the agent did not meet"
   ]
  ],
  "context": [

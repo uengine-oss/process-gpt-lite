@@ -1,11 +1,11 @@
-// 정식 프로세스 화면의 순수 도우미(src/components/ontology/formal.js — 녹화 rec-1815: 지도 · BPMN 탭, 레인 시트, 단계 패널의 완료 기준,
+// 정식 프로세스 화면의 순수 도우미(src/components/ontology/formal.js — 녹화 rec-1815: 지도 · BPMN 탭, 레인 시트, 단계 패널의 체크포인트(완료 기준),
 // 시뮬레이션, 채택 전 점검, 새 프로세스의 재료, Classic 옮기기 미리 보기).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   agentLabel, devicesOf, agentProblem, moveItem, addableAgents, whyKo, modeKo, fromKo, laneBadge, laneForElement, laneElementIds,
-  taskForElement, elementForTask, cleanList, sameList, simMarkers, minutesKo, simSummary, adoptCheck, groupWarnings, toggleMaterial, materialRefs,
-  classicPlanSummary, lossyText, mergeText, readOpen, writeOpen, doneInitial, doneUnchecked, withDoneChecked, noHandoff, allWarnings, materialRequest,
+  taskForElement, elementForTask, cleanList, sameList, simMarkers, simTaskMarks, minutesKo, simSummary, adoptCheck, groupWarnings, toggleMaterial, materialRefs,
+  classicPlanSummary, lossyText, mergeText, readOpen, writeOpen, checkInitial, uncheckedOf, withChecked, checkResultOf, overText, LIST_MAX, READ_MAX, noHandoff, allWarnings, materialRequest,
   MATERIALS_MAX, stepRunner, laneAgents, classicOutcome, classicNote, CLASSIC_TRIMMED_KO, simBody, ADOPT_SIM, laneOfTask,
 } from '../../src/components/ontology/formal.js'
 
@@ -84,7 +84,7 @@ test('넘길 사람 없는 AI 레인: 레인의 모든 단계를 서버 에이�
     { task: '정산', lane: '정산', kind: 'agent', agent: 'onto' }, { task: '정산 확인', lane: '정산', kind: 'person' },
   ]
   assert.deepEqual(noHandoff(steps).map((w) => w.at), ['재무'])
-  const all = allWarnings({ steps, warnings: [{ kind: 'no_done', at: '재무 검토', text: 'x' }, { kind: 'no_handoff', at: '재무', text: '서버가 이미' }] })
+  const all = allWarnings({ steps, warnings: [{ kind: 'no_checkpoints', at: '재무 검토', text: 'x' }, { kind: 'no_handoff', at: '재무', text: '서버가 이미' }] })
   assert.equal(all.length, 2, '같은 종류 · 같은 곳은 한 번')
   assert.equal(adoptCheck({ steps, warnings: [] }).n, 1, '채택 전 점검에도')
 })
@@ -194,12 +194,18 @@ test('BPMN 요소 → 레인: 이름이 맞는 것 먼저, 없으면 Lane_i 의 
   assert.equal(elementForTask(tasks, '견적서 작성'), 'Activity_2')
 })
 
-test('체크리스트 · 완료 기준 목록은 서버와 같이 다듬는다(공백 · 빈 것 · 같은 것 · 20개 · 200자)', () => {
+test('체크포인트 목록은 서버와 같이 다듬는다(공백 · 빈 것 · 같은 것 · 20개 · 200자) — 옛 완료 기준을 합친 목록은 40개까지 자르지 않고 줄이라고 알린다', () => {
   assert.deepEqual(cleanList(['  견적 금액 확인 ', '', '견적 금액 확인', '  할인율  10% 이하 ']), ['견적 금액 확인', '할인율 10% 이하'])
-  assert.equal(cleanList(Array.from({ length: 30 }, (_, i) => `항목 ${i}`)).length, 20)
+  assert.equal(cleanList(Array.from({ length: 30 }, (_, i) => `항목 ${i}`)).length, LIST_MAX)
   assert.equal(cleanList(['가'.repeat(300)])[0].length, 200)
   assert.equal(sameList(['a ', 'b'], ['a', 'b', '']), true)
   assert.equal(sameList(['a'], ['b']), false)
+  // (PI-06) a folded list: read up to READ_MAX, the panel asks to shorten it (and saves nothing until it is 20 or fewer)
+  const folded = Array.from({ length: 25 }, (_, i) => `항목 ${i}`)
+  assert.equal(cleanList(folded, READ_MAX).length, 25)
+  assert.equal(sameList(folded, [...folded]), true, '20개를 넘어도 같은 목록은 같다')
+  assert.match(overText(folded), /체크포인트가 25개예요 — 옛 완료 기준을 합치며 늘었어요\. 20개까지로 줄여 주세요/)
+  assert.equal(overText(folded.slice(0, LIST_MAX)), '')
 })
 
 test('시뮬레이션 칠하기: 지나온 단계 done, 지금 running(멈춤이면 waiting), 남은 길 next — 되풀이면 지금이 이긴다', () => {
@@ -209,6 +215,10 @@ test('시뮬레이션 칠하기: 지나온 단계 done, 지금 running(멈춤이
   assert.deepEqual(simMarkers(steps, tasks, 2), { E_A: 'running', E_B: 'done', E_C: 'next' })
   assert.deepEqual(simMarkers(steps, tasks, -1), { E_A: 'next', E_B: 'next', E_C: 'next' })
   assert.deepEqual(simMarkers([{ task: 'X' }], tasks, 0), {}, '그림에 없는 단계는 건너뛴다')
+  // 지도 쪽 칠: 일 key 로(그림의 요소 없이) — 같은 걸음, 관문처럼 일이 아닌 걸음은 건너뛴다
+  assert.deepEqual([...simTaskMarks(steps, 1)], [['A', 'simdone'], ['B', 'simwait'], ['C', 'simnext']])
+  assert.deepEqual([...simTaskMarks(steps, 2)], [['A', 'simrun'], ['B', 'simdone'], ['C', 'simnext']])
+  assert.deepEqual([...simTaskMarks([{ elementId: 'G1' }, { task: 'A' }], 0)], [['A', 'simnext']])
 })
 
 test('걸리는 시간 · 요약 조각', () => {
@@ -224,16 +234,16 @@ test('걸리는 시간 · 요약 조각', () => {
 
 test('채택 전 점검: 경고가 없으면 ok, 있으면 결정 기록에 남길 까닭', () => {
   assert.deepEqual(adoptCheck({ warnings: [] }), { ok: true, n: 0, reason: '' })
-  const c = adoptCheck({ warnings: [{ kind: 'no_person', text: '「대표」 레인에 맡을 사람이 없어요' }, { kind: 'no_done' }] })
+  const c = adoptCheck({ warnings: [{ kind: 'no_person', text: '「대표」 레인에 맡을 사람이 없어요' }, { kind: 'no_checkpoints' }] })
   assert.equal(c.ok, false)
   assert.equal(c.n, 2)
-  assert.match(c.reason, /경고 2개를 보고 채택: 「대표」 레인에 맡을 사람이 없어요 \/ 완료 기준 없는 단계/)
+  assert.match(c.reason, /경고 2개를 보고 채택: 「대표」 레인에 맡을 사람이 없어요 \/ 체크포인트\(완료 기준\) 없는 단계/)
 })
 
 test('경고는 종류마다 한 묶음, 모르는 종류는 서버 글만', () => {
-  const g = groupWarnings([{ kind: 'no_done', at: 'A', text: '「A」에 완료 기준이 없어요' }, { kind: 'no_person', at: '대표', text: 'x' }, { kind: 'no_done', at: 'B' }, { kind: 'mystery', text: '새 경고' }])
-  assert.deepEqual(g.map((x) => [x.kind, x.title, x.items.length]), [['no_done', '완료 기준 없는 단계', 2], ['no_person', '맡을 사람 없는 레인', 1], ['mystery', '', 1]])
-  assert.equal(g[0].items[1].text, '완료 기준 없는 단계', '글이 없으면 종류 이름')
+  const g = groupWarnings([{ kind: 'no_checkpoints', at: 'A', text: '「A」에 체크포인트(완료 기준)가 없어요.' }, { kind: 'no_person', at: '대표', text: 'x' }, { kind: 'no_checkpoints', at: 'B' }, { kind: 'mystery', text: '새 경고' }])
+  assert.deepEqual(g.map((x) => [x.kind, x.title, x.items.length]), [['no_checkpoints', '체크포인트(완료 기준) 없는 단계', 2], ['no_person', '맡을 사람 없는 레인', 1], ['mystery', '', 1]])
+  assert.equal(g[0].items[1].text, '체크포인트(완료 기준) 없는 단계', '글이 없으면 종류 이름')
   assert.deepEqual(groupWarnings(undefined), [])
 })
 
@@ -263,14 +273,15 @@ test('Classic 옮기기 미리 보기: new_process 를 이름 · 단계 · 역�
   assert.equal(mergeText({ kind: 'company', name: '견적', task: '견적서 작성', text: '회사 지도에 이미 있는 일 「견적서 작성」과 같은 일이 돼요' }), '회사 지도에 이미 있는 일 「견적서 작성」과 같은 일이 돼요', '서버 글이 있으면 그대로')
 })
 
-test('제출 화면의 완료 기준: 에이전트 초안이 채운 것은 처음부터 체크, 안 한 것만 묻고, values 에 doneChecked', () => {
-  const done = ['모든 칸이 채워짐', '합계가 맞음', '고객 이름이 바름']
-  assert.deepEqual(doneInitial(done, { met: ['합계가 맞음', '딴 것'], unmet: ['모든 칸이 채워짐'] }), ['합계가 맞음'])
-  assert.deepEqual(doneInitial(done, null), [])
-  assert.deepEqual(doneUnchecked(done, ['합계가 맞음']), ['모든 칸이 채워짐', '고객 이름이 바름'])
-  assert.deepEqual(doneUnchecked([], ['x']), [])
-  assert.deepEqual(withDoneChecked({ a: 1 }, done, ['고객 이름이 바름', '모든 칸이 채워짐']), { a: 1, doneChecked: ['모든 칸이 채워짐', '고객 이름이 바름'] }, '완료 기준 순서대로')
-  assert.deepEqual(withDoneChecked({ a: 1 }, [], ['x']), { a: 1 }, '완료 기준이 없으면 그대로')
+test('제출 화면의 체크포인트(PI-05): 에이전트 초안이 채운 것은 처음부터 체크, 남은 것이 있으면 막고, values 에 checkpointsChecked', () => {
+  const items = ['모든 칸이 채워짐', '합계가 맞음', '고객 이름이 바름']
+  assert.deepEqual(checkInitial(items, { met: ['합계가 맞음', '딴 것'], unmet: ['모든 칸이 채워짐'] }), ['합계가 맞음'])
+  assert.deepEqual(checkInitial(items, null), [])
+  assert.deepEqual(checkInitial(items, checkResultOf({ checkpoints: [{ checkpoint: '고객 이름이 바름', ok: true }] })), ['고객 이름이 바름'], '옛 결과의 checkpoints 행도')
+  assert.deepEqual(uncheckedOf(items, ['합계가 맞음']), ['모든 칸이 채워짐', '고객 이름이 바름'])
+  assert.deepEqual(uncheckedOf([], ['x']), [])
+  assert.deepEqual(withChecked({ a: 1 }, items, ['고객 이름이 바름', '모든 칸이 채워짐', '합계가 맞음']), { a: 1, checkpointsChecked: items }, '체크포인트 순서대로')
+  assert.deepEqual(withChecked({ a: 1 }, [], ['x']), { a: 1 }, '체크포인트가 없으면 그대로')
 })
 
 test('접어 둔 칸의 상태는 이 기기에 기억하고, 저장소가 막혀도 기본값', () => {

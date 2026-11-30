@@ -11,6 +11,7 @@ import crypto from 'node:crypto'
 import { q } from '../supa.js'
 import { config } from '../../config.js'
 import { rules as skillRules } from '../ontology/discovery.js'
+import { checkpointsOf } from '../ontology/checkpoints.js'
 import { CATALOG_ID } from './catalogInfo.js'
 import { checkAction } from './validate.js'
 import { readSubmit, resultText } from './values.js'
@@ -65,7 +66,7 @@ export async function inputOf(t, s, act, draft, R, lang) {
     today: new Date().toISOString().slice(0, 10),
     step: t.activity_name,
     role: act.role || '',
-    definition: { description: cut(act.description, 1500), instruction: cut(act.instruction, 1500), outputs: act.outputs || [], checkpoints: act.checkpoints || [] },
+    definition: { description: cut(act.description, 1500), instruction: cut(act.instruction, 1500), outputs: act.outputs || [], checkpoints: checkpointsOf(act) },
     request: { subject: cut(req.subject || s?.trigger?.subject, 300), body: cut(req.body, C.request ?? 1500), from: cut(req.sender || s?.trigger?.from, 200), customer: cut(req.customer, 200) },
     earlier: earlier.slice(-(C.earlierSteps ?? 5)).map((e) => ({ step: e.task, title: cut(e.title, 160), text: cut(e.text, C.earlier ?? 600) })),
     ...(draft ? { draft: { title: cut(draft.title, 200), summary: cut(draft.summary, 400), text: cut(draft.result, C.draft ?? 3000) } } : {}),

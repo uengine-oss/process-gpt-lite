@@ -6,16 +6,17 @@
 //   합류(joinNext). 같은 일은 세 번까지(pickWay maxRepeat), 걸음은 MAX_STEPS 까지.
 //   걸음마다: 레인(일의 역할 — lanes.js laneOf) · 하는 이(일 정의의 runner 가 먼저, 없으면 레인의 사람 / AI 초안 먼저 / AI 끝까지) · 맡을
 //   사람(bindings.js bindingFor — 설정의 담당자 → 프로세스의 담당자 → 시작한 사람) · 고른 에이전트와 앞에서 건너뛴 것의 까닭(pickAgent — 꺼진
-//   컴퓨터는 offline) · 템플릿 폴더(레인 + 프로세스 전체, 읽을 수 있는지) · 양식 · 체크리스트 · 완료 기준 · 멈추는 곳과 까닭(runmode.js
+//   컴퓨터는 offline) · 템플릿 폴더(레인 + 프로세스 전체, 읽을 수 있는지) · 양식 · 체크포인트(완료 기준 — 목록 하나, checkpoints.js) · 멈추는 곳과 까닭(runmode.js
 //   decideStep — 엔진의 관문과 같은 판단) · 고정 · 보통 시간.
-//   채택 전 점검(warnings): 시작 일에서 닿는 모든 일에 대해 — 맡을 사람 없는 레인 · 여러 명인 레인 · 돌릴 에이전트 없는 단계 · 완료 기준 없는
-//   단계 · 읽을 수 없는 템플릿 폴더 · 조건 없는 갈림 · 되풀이 상한.
+//   채택 전 점검(warnings): 시작 일에서 닿는 모든 일에 대해 — 맡을 사람 없는 레인 · 여러 명인 레인 · 돌릴 에이전트 없는 단계 · 체크포인트 없는
+//   단계(no_checkpoints) · 읽을 수 없는 템플릿 폴더 · 조건 없는 갈림 · 되풀이 상한.
 import { END } from './stats.js'
 import { unfold } from './run.js'
 import { waysOut, pickWay, joinNext } from './mapengine.js'
 import { decideStep, whyLines } from './runmode.js'
 import { localOf, SERVER } from '../localAgents/agents.js'
 import { L } from '../lang.js'
+import { checkpointsOf } from './checkpoints.js'
 
 export const STARTER = '담당자'
 export const MAX_STEPS = 60
@@ -85,7 +86,8 @@ export function choicesOf(choices) {
 
 // One run of the process from `entry`. In (all read before — nothing here reads or writes):
 //   view {proc, tasks: Map, edges} (run.js procGraph) · entry · theta
-//   defs: Map task → {runner, checkpoints, outputs, done, local, agent} (taskdef.js taskDefinition + the front matter's done)
+//   defs: Map task → {runner, checkpoints, outputs, local, agent} (taskdef.js taskDefinition — checkpoints the one list; a def handed in with an
+//   old done beside them is read folded, checkpoints.js checkpointsOf)
 //   facts: Map task → runmode.js stepFacts row (responsible · irreversible · policy) — optional
 //   lanes: Map role → laneOf(procKey, role) · taskLanes: Map task → laneOf(procKey, role, {def}) (wins — a task that decides for itself)
 //   · processFolders [{folderId, label}] · plan: stepPlan(def, lane, {adopted}) → {kind}
@@ -122,7 +124,7 @@ export function simulate({ view, entry, theta, defs = new Map(), facts = new Map
     const kind = plan(d, lane, { adopted })?.kind || 'person'
     const b = bindings.get(roleKey(role)) || null
     const person = b?.userId ? { id: String(b.userId), name: b.name || '', from: b.from } : null
-    const s = { task: k, lane: role, kind, laneFrom: lane.from ?? null, tried: [], folders: [], checklist: list(d.checkpoints), done: list(d.done), pinned: !!t.pinned }
+    const s = { task: k, lane: role, kind, laneFrom: lane.from ?? null, tried: [], folders: [], checkpoints: checkpointsOf(d), pinned: !!t.pinned }
     if (person) s.person = person
     // a role with people steps and nobody to do them (no one set, no one starting) · several to pick from
     if (kind !== 'agent' && b && !b.userId) {
@@ -153,7 +155,7 @@ export function simulate({ view, entry, theta, defs = new Map(), facts = new Map
     }
     const form = (Array.isArray(d.outputs) ? d.outputs : []).map((o) => (typeof o === 'string' ? o : o?.template || o?.name || '')).find(Boolean)
     if (form) s.form = form
-    if (!s.done.length) warn('no_done', k, L(`「${k}」에 완료 기준이 없어요.`, `"${k}" has no definition of done.`))
+    if (!s.checkpoints.length) warn('no_checkpoints', k, L(`「${k}」에 체크포인트(완료 기준)가 없어요.`, `"${k}" has no checkpoints (definition of done).`))
     // the gate the engine runs as the step comes (no approval yet, no 꼭 · 선택 reading — that needs the case)
     const f = facts.get(k) || null
     const g = decideStep({ mode, kind, responsible: !!f?.responsible?.on, irreversible: !!f?.irreversible?.on, policy: f?.policy || null })

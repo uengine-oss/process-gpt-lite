@@ -22,6 +22,7 @@ import * as J from './jobs.js'
 import * as H from './hub.js'
 import * as KH from './knowhow.js'
 import * as R from './relay.js'
+import { checkpointsOf } from '../ontology/checkpoints.js'
 
 const T = () => config.tenantId
 const CONSUMER = `pgpt-pro-local-${process.pid}`
@@ -81,7 +82,7 @@ export async function take(row, { gate: given = null } = {}) {
   // passed over and why stays on the work item (agent_config.local_pick — the step's card and the simulation say it)
   // Nothing in the list runs now (its local CLIs on no desktop of the person's, deepagents · cliagents first): a lane that waits waits for
   // the desktop (the queue's wait — on the list's CLI the person's desktops have); one that does not gives the step to its person (the
-  // way finishStep hands a step short of its 완료 기준 to them — never to a server agent the list does not name). A job's fallback (its
+  // way finishStep hands a step short of its checkpoints to them — never to a server agent the list does not name). A job's fallback (its
   // server_agent) is the list's server agent, or the person (A.PERSON) when the list names none — delegate below.
   if (s.agents?.length) {
     const devices = await q(`select caps, prefs, revoked_at from pro_local_devices where tenant_id=$1 and user_id::text=$2 and revoked_at is null`, [T(), String(userId)]).catch(() => [])
@@ -229,7 +230,10 @@ async function promptFor({ job, act, instName, person, ctx, out, skills = [], te
   try { tpl = await (await import('../ontology/discovery.js')).prompt('local-step') } catch { /* the bundled skill has it */ }
   const fill = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
   const definition = [act.description, act.instruction].filter(Boolean).join('\n').trim() || L(`「${job.activity_name}」 단계의 일을 하세요.`, `Do the work of the step "${job.activity_name}".`)
-  const checkpoints = act.checkpoints?.length ? `\n${L('[점검 항목] 만든 결과는 다음을 모두 지켜야 해요', '[Checkpoints] What you make must keep all of these')}:\n${act.checkpoints.map((c) => `- ${c}`).join('\n')}\n` : ''
+  // 체크포인트(완료 기준 — one list, lib/ontology/checkpoints.js; a running case's frozen step may still carry done beside them): the result
+  // is judged against each when it comes back (ontology/run.js finishStep — one unmet, a draft for the assignee)
+  const items = checkpointsOf(act)
+  const checkpoints = items.length ? `\n${L('[체크포인트(완료 기준)] 만든 결과가 다음을 모두 채워야 이 단계가 끝나요(못 채우면 담당자에게 초안으로 넘어가요)', '[Checkpoints (definition of done)] What you make must meet all of these for the step to be done (otherwise it goes to the assignee as a draft)')}:\n${items.map((c) => `- ${c}`).join('\n')}\n` : ''
   const mode = job.mode === 'draft'
     ? L('- 이 결과는 담당자가 확인하고 고쳐서 내는 초안이에요. 담당자가 판단할 것(금액 확정 · 발송 · 약속)은 정하지 말고 초안으로 두세요.', '- This is a draft the assignee checks and hands in. Leave what the assignee decides (final amounts, sending, promises) as a draft.')
     : ''
@@ -239,8 +243,6 @@ async function promptFor({ job, act, instName, person, ctx, out, skills = [], te
     ? L(`[스킬] 이 일에 쓰는 회사 스킬이 작업 폴더에 있어요: ${skills.map((k) => `「${k.name}」`).join(' · ')}. 해당하는 일이면 그 스킬(SKILL.md)의 방법대로 하세요.`,
       `[Skills] The company skills for this work are in the work folder: ${skills.map((k) => `"${k.name}"`).join(' · ')}. Where one applies, do it its way (its SKILL.md).`)
     : ''
-  // 완료 기준(lib/ontology/taskdef.js): the result is judged against them when it comes back (ontology/run.js finishStep)
-  const done = act.done?.length ? `\n${L('[완료 기준] 결과가 다음을 모두 채워야 이 단계가 끝나요(못 채우면 담당자에게 초안으로 넘어가요)', '[Definition of done] The result must meet all of these for the step to be done (otherwise it goes to the assignee as a draft)')}:\n${act.done.map((c) => `- ${c}`).join('\n')}\n` : ''
   // (the places the desktop gives them — the same names in the same order, told apart in any case: templates.js dirsOf)
   const dirs = templateDirs(templates)
   const templateText = templates.length
@@ -249,7 +251,7 @@ async function promptFor({ job, act, instName, person, ctx, out, skills = [], te
     : ''
   const text = fill(tpl || '「{step}」 단계\n{definition}\n{work}\n결과는 {out}/ 에 두세요.', {
     inst: instName, step: job.activity_name, person: person.name || L('담당자', 'the assignee'), agent: A.LABEL[job.agent] || job.agent, ro: ro(A.LABEL[job.agent] || job.agent),
-    definition, checkpoints: `${checkpoints}${io}${done}`, work: ctx?.note?.trim() || L('(아직 앞 단계 결과가 없어요)', '(no earlier results yet)'), out, mode, skills: skillText, templates: templateText,
+    definition, checkpoints: `${checkpoints}${io}`, work: ctx?.note?.trim() || L('(아직 앞 단계 결과가 없어요)', '(no earlier results yet)'), out, mode, skills: skillText, templates: templateText,
   })
   return `${text.trim()}${langInstruction()}`
 }
@@ -283,14 +285,14 @@ export async function complete(job, result) {
     agent: label,
     ...(v ? { branch: result.branch, files: result.files || [], folder_variation: { name: L(`작업 폴더의 변경안 · ${job.activity_name}`, `Work folder change · ${job.activity_name}`), folder: folder.slug, variation: v.id, branch: v.branch, url: `/folders/${folder.slug}/v/${v.id}` } } : {}),
   }
-  // what the CLI made, as the 완료 기준 are judged on it (run.js checkDone — 「견적서.xlsx 첨부」 is met by the file, not by the summary)
-  const made = v && act.done?.length ? await madeFiles(folder.repo_path, v.head_commit || result.branch, result.files).catch((e) => { console.warn('[local-agents] made files', e.message); return null }) : null
+  // what the CLI made, as the checkpoints are judged on it (run.js checkCheckpoints — 「견적서.xlsx 첨부」 is met by the file, not by the summary)
+  const made = v && checkpointsOf(act).length ? await madeFiles(folder.repo_path, v.head_commit || result.branch, result.files).catch((e) => { console.warn('[local-agents] made files', e.message); return null }) : null
   await withLang(await langOf(job.user_id).catch(() => 'ko'), () => finishStep({ row, act, gate: job.gate || {}, values, owner: String(job.user_id), isDraft: job.mode === 'draft',
-    who: L(`${label} (담당자의 컴퓨터)`, `${label} (the assignee's computer)`), checks: [], ...(made ? { files: made } : {}) }))
+    who: L(`${label} (담당자의 컴퓨터)`, `${label} (the assignee's computer)`), ...(made ? { files: made } : {}) }))
   return { head }
 }
 
-// The files a run made, for the 완료 기준 judge: each one's name and size at the run's head, and the first lines of a small text file (a few
+// The files a run made, for the checkpoint judge: each one's name and size at the run's head, and the first lines of a small text file (a few
 // kilobytes — read from the folder's git, nothing else is opened). At most MADE_MAX files; what is gone at the head (deleted) is left out.
 export const MADE_MAX = 20, EXCERPT_BYTES = 8 * 1024, EXCERPT_CHARS = 600
 const TEXTISH = /\.(md|markdown|txt|csv|tsv|json|ya?ml|html?|xml|ini|toml|log|sql|js|ts|py|rst)$/i
@@ -337,7 +339,7 @@ export async function delegate(job) {
   return toServerAgent(row, job.server_agent, job.gate || {}, String(job.user_id))
 }
 // (tests replace fn) the lane's person does the step: no agent of its list can run it (ontology/run.js handToPerson — the step becomes
-// theirs the way a result short of its 완료 기준 does, with why on the work item and in the instance's conversation)
+// theirs the way a result short of its checkpoints does, with why on the work item and in the instance's conversation)
 export const toPersonRun = {
   fn: async (row, gate, owner, why, tried) => (await import('../ontology/run.js')).handToPerson(row, { owner, why, tried, gate }),
 }

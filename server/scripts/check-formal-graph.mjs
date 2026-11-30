@@ -3,7 +3,7 @@
 // 실제 Express 라우트를 부른다(routes/ontologyFormal.js · ontologyLanes.js · ontology.js, 로그인만 헤더 대역 — index.js 는 띄우지 않는다).
 // DB 는 이 컴퓨터의 Supabase(새 회사 하나, 끝나면 그 회사의 행과 그래프를 모두 지움). 모델은 부르지 않는다. 사람 · 회사는 지어낸 것.
 //   묶음: schema(Task.done · 옛 그래프 올리기 · 시계) · material · material.suggestion(materials:[…]) · classic.list/plan/apply/reapply ·
-//         settings · lanes · bpmn · simulate · adopt · classic.again(바뀐 정의 다시 옮기기 — reimported) · remove+re-move ·
+//         settings(체크포인트 하나) · fold(옛 정의의 done 합치기 — 조건부 쓰기) · lanes · bpmn · simulate · adopt · classic.again(바뀐 정의 다시 옮기기 — reimported) · remove+re-move ·
 //         clock-ahead(이 서버 시계가 한 시간 앞서도 — graphNow) · map-screen(시간) — 묶음마다 확인 항목, 그 묶음이 보낸 Cypher(문장 · 행 · 쓰기 수 · ms)
 //   --parity: 같은 순서를 메모리 대역(test/fixtures/fakeGraph.mjs)으로 한 번 더 돌려(다른 회사) 묶음마다 응답을 맞대 본다
 // Run (server/, 엔진이 있을 때만 — 없으면 알리고 끝남):
@@ -391,28 +391,61 @@ try {
     return { result: r }
   })
 
-  // ---- step settings: 완료 기준 · 체크리스트 (taskdef setSettings → saveDefinition SET … t.done) ----
+  // ---- step settings: 체크포인트(완료 기준) — one list (taskdef setSettings → saveDefinition SET … t.checkpoints; t.done no longer written) ----
   await run('settings', async () => {
     const DONE = ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']
+    const ALL = ['단가는 지난 견적과 비교', '납기 기재', ...DONE]
+    // (an older screen still sends done beside checkpoints: folded into checkpoints)
     const s1 = await call(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings`, { done: DONE, checkpoints: ['단가는 지난 견적과 비교', '납기 기재'] })
     check('PUT settings 200', s1.status === 200, JSON.stringify(s1.body))
-    check('parsed.done', eq(s1.body?.parsed?.done, DONE), JSON.stringify(s1.body?.parsed))
+    check('parsed.checkpoints: the one list (checkpoints, then done)', eq(s1.body?.parsed?.checkpoints, ALL) && s1.body?.parsed?.done === undefined, JSON.stringify(s1.body?.parsed))
+    check('the definition has no done', !/^done:/m.test(s1.body?.definition || '') && /지난 견적 단가를 먼저 확인한다/.test(s1.body?.definition || ''), s1.body?.definition)
     const s2 = await call(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('재무 검토')}/settings`, { done: ['마진 15% 이상'], runner: 'person' })
-    check('PUT settings (재무 검토) 200', s2.status === 200, JSON.stringify(s2.body))
-    const s3 = await call(ha, 'PUT', `/ontology/tasks/${encodeURIComponent('재무 검토')}/settings`, { done: ['x'] })
+    check('PUT settings (재무 검토, done only) 200 → checkpoints', s2.status === 200 && eq(s2.body?.parsed?.checkpoints, ['마진 15% 이상']), JSON.stringify(s2.body))
+    const s3 = await call(ha, 'PUT', `/ontology/tasks/${encodeURIComponent('재무 검토')}/settings`, { checkpoints: ['x'] })
     check('a non-admin gets 403', s3.status === 403)
-    const raw = await rawTask('견적서 작성', 'done')
-    check('Task.done kept as JSON text', raw === JSON.stringify(DONE), JSON.stringify(raw))
+    const raw = await rawTask('견적서 작성', 'checkpoints')
+    check('Task.checkpoints kept as JSON text', raw === JSON.stringify(ALL), JSON.stringify(raw))
+    check('Task.done not written', (await rawTask('견적서 작성', 'done')) == null, JSON.stringify(await rawTask('견적서 작성', 'done')))
     const g = await graphDump()
-    check('readGraph parses done', eq(g.tasks.find((t) => t.key === '견적서 작성')?.done, DONE))
+    check('readGraph: checkpoints, no done', eq(g.tasks.find((t) => t.key === '견적서 작성')?.checkpoints, ALL) && g.tasks.find((t) => t.key === '견적서 작성')?.done == null)
     const t = await call(ha, 'GET', `/ontology/tasks/${encodeURIComponent('견적서 작성')}`)
-    check('GET /ontology/tasks/:key 200 with done', t.status === 200 && eq(t.body?.parsed?.done, DONE), JSON.stringify(t.body?.parsed))
+    check('GET /ontology/tasks/:key 200 with checkpoints', t.status === 200 && eq(t.body?.parsed?.checkpoints, ALL), JSON.stringify(t.body?.parsed))
     // (with the process the panel is on: what the step now runs as there — lanes.js effectiveFor, read through the map)
-    const s4 = await call(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings?proc=${encodeURIComponent(KEY)}`, { done: DONE })
+    const s4 = await call(boss, 'PUT', `/ontology/tasks/${encodeURIComponent('견적서 작성')}/settings?proc=${encodeURIComponent(KEY)}`, { checkpoints: ALL })
     check('PUT settings ?proc= → effective (task · role · mode)', s4.status === 200 && s4.body?.effective?.task === '견적서 작성' && s4.body?.effective?.role === '영업' && s4.body?.effective?.proc === KEY && typeof s4.body?.effective?.effectiveMode === 'string', JSON.stringify(s4.body?.effective))
     const errs = calls.filter((c) => c.group === 'settings' && c.err)
-    check('the SET with t.done ran without the fallback', !errs.length && calls.some((c) => c.group === 'settings' && /t\.done=\$done/.test(c.q)) || FAKE, JSON.stringify(errs))
+    check('no statement failed · none writes t.done', !errs.length && !calls.some((c) => c.group === 'settings' && /t\.done/.test(c.q)), JSON.stringify(errs))
     return { parsed1: s1.body?.parsed, parsed2: s2.body?.parsed, effective: s4.body?.effective, raw, task: g.tasks.filter((x) => ['견적서 작성', '재무 검토'].includes(x.key)), get: t.body?.parsed }
+  })
+
+  // ---- the fold job (taskdef.js foldJob — POST /ontology/checkpoints/fold): an old definition with done, as an earlier Lite wrote it, is written
+  //      again with checkpoints only — the write conditional on the text read (WHERE t.definition_md = $old); again: nothing ----
+  await run('fold', async () => {
+    const KEYF = '구매 요청서 작성'
+    const OLD = `---\nname: ${KEYF}\nkind: task\nrole: 영업\ncheckpoints:\n  - 부품 번호 기재\ndone:\n  - 부품 번호 기재\n  - "수량: 단위까지"\n---\n\n## 하는 일\n1. 요청서를 쓴다\n`
+    await inT(() => store.cypher('MATCH (t:Task {key:$key}) SET t.definition_md=$md', { key: KEYF, md: OLD }, { reason: '옛 Lite 가 쓴 일 정의(점검)' }))
+    const want = ['부품 번호 기재', '수량: 단위까지']
+    const before = await call(ha, 'GET', `/ontology/tasks/${encodeURIComponent(KEYF)}`)
+    check('read folded before the job (no migration run)', eq(before.body?.parsed?.checkpoints, want) && /^done:/m.test(before.body?.definition || ''), JSON.stringify(before.body?.parsed))
+    const w0 = FAKE ? FG.writes(TENANT) : calls.filter((c) => c.write).length
+    const r = await call(boss, 'POST', '/ontology/checkpoints/fold')
+    check('POST fold 200 · folded 1', r.status === 200 && r.body?.folded === 1 && r.body?.raced === 0 && r.body?.tasks > 1, JSON.stringify(r.body))
+    const md = await rawTask(KEYF, 'definition_md')
+    check('the definition: checkpoints only, the body as it was', !/^done:/m.test(md || '') && /checkpoints:\n  - 부품 번호 기재\n  - "수량: 단위까지"/.test(md || '') && /## 하는 일\n1\. 요청서를 쓴다/.test(md || ''), md)
+    check('Task.checkpoints: the folded list', (await rawTask(KEYF, 'checkpoints')) === JSON.stringify(want))
+    check('one write (the conditional SET)', (FAKE ? FG.writes(TENANT) : calls.filter((c) => c.write).length) - w0 === 1)
+    check('the conditional SET ran on the engine', FAKE || calls.some((c) => c.group === 'fold' && /WHERE t\.definition_md = \$old SET t\.definition_md=\$md, t\.checkpoints=\$cp RETURN t\.key AS key$/.test(c.q) && !c.err && c.rows === 1))
+    const again = await call(boss, 'POST', '/ontology/checkpoints/fold')
+    check('again: nothing to fold', again.status === 200 && again.body?.folded === 0, JSON.stringify(again.body))
+    check('a non-admin gets 403', (await call(ha, 'POST', '/ontology/checkpoints/fold')).status === 403)
+    // the text changed after it was read: no write (a person's save wins)
+    const { foldOne } = await import('../lib/ontology/taskdef.js')
+    const raced = await inT(() => foldOne({ key: KEYF, md: OLD }))
+    check('a text read before a save: raced, nothing written', raced?.state === 'raced' && (await rawTask(KEYF, 'definition_md')) === md, JSON.stringify(raced))
+    const [jobs] = await q(`select count(*)::int as n from pro_onto_jobs where tenant_id=$1 and kind='fold_checkpoints' and status='done'`, [TENANT])
+    check('a job row per run', jobs.n === 2, JSON.stringify(jobs))
+    return { first: r.body, again: again.body }
   })
 
   // ---- lanes (lanes.js — rolesOf reads the map through procGraph) ----
@@ -462,9 +495,9 @@ try {
     const small = await call(ha, 'POST', pathOf(KEY, 'simulate'), { amount: '5,000,000원' })
     check('500만 원 skips 재무 검토', eq(small.body?.steps?.map((s) => s.task), ['요청 접수', '자료 조사', '견적서 작성', '대표 승인', '고객 회신']), JSON.stringify(small.body?.steps?.map((s) => s.task)))
     const q1 = at(big.body, '견적서 작성')
-    check('견적서 작성: AI 초안 먼저 on the person’s computer (Claude Code), the 3 criteria', q1?.kind === 'draft' && q1?.agent === 'local:claude-code' && eq(q1?.done, ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']), JSON.stringify(q1))
+    check('견적서 작성: AI 초안 먼저 on the person’s computer (Claude Code), the 5 checkpoints', q1?.kind === 'draft' && q1?.agent === 'local:claude-code' && eq(q1?.checkpoints, ['단가는 지난 견적과 비교', '납기 기재', '견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']), JSON.stringify(q1))
     check('재무 검토: the company lane — the business agent to the end', at(big.body, '재무 검토')?.kind === 'agent' && at(big.body, '재무 검토')?.agent === 'onto', JSON.stringify(at(big.body, '재무 검토')))
-    check('warnings: 대표 has nobody · 고객 회신 has no criteria', big.body?.warnings?.some((w) => w.kind === 'no_person' && w.at === '대표') && big.body?.warnings?.some((w) => w.kind === 'no_done' && w.at === '고객 회신'), JSON.stringify(big.body?.warnings))
+    check('warnings: 대표 has nobody · 고객 회신 has no checkpoints', big.body?.warnings?.some((w) => w.kind === 'no_person' && w.at === '대표') && big.body?.warnings?.some((w) => w.kind === 'no_checkpoints' && w.at === '고객 회신'), JSON.stringify(big.body?.warnings))
     const started = await call(ha, 'POST', pathOf(KEY, 'simulate'), { amount: 12_000_000, starter: mun.id, mode: 'adopted' })
     check('starter holds the empty role', at(started.body, '대표 승인')?.person?.id === mun.id, JSON.stringify(at(started.body, '대표 승인')))
     // (why each agent was skipped is for company admins — a member gets the same route without it)
@@ -582,7 +615,8 @@ try {
     check('back as 제안 with its 6 steps', b?.status === 'suggested' && b.tasks.length === 6, JSON.stringify(b))
     check('each of its 6 steps has one HAS_TASK (none doubled)', b && b.tasks.every((k) => g.hasTask.filter((x) => x.from === KEY && x.to === k).length === 1), JSON.stringify(g.hasTask.filter((x) => x.from === KEY).map((x) => x.to)))
     check('its tasks active again', b && b.tasks.every((k) => g.tasks.find((t) => t.key === k)?.status === 'active'))
-    check('the settings kept (견적서 작성 done)', eq(g.tasks.find((t) => t.key === '견적서 작성')?.done, ['견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']))
+    check('the settings kept (견적서 작성 checkpoints)', eq(g.tasks.find((t) => t.key === '견적서 작성')?.checkpoints, ['단가는 지난 견적과 비교', '납기 기재', '견적서.xlsx 첨부', '합계 금액 확인', '유효기간 기재']),
+      JSON.stringify(g.tasks.find((t) => t.key === '견적서 작성')?.checkpoints))
     const n = Number((await q(`select count(*) n from pro_corrections where tenant_id=$1 and proc_key=$2 and op='new_process'`, [TENANT, KEY]))[0].n)
     check('one 새 프로세스 row', n === 1, n)
     return { removed: d.body, result: r, graph: g }

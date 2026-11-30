@@ -5,7 +5,8 @@
 ```bash
 cd server && ~/.claude/tools/lite/reclock.sh run pf -- node --test --experimental-test-module-mocks --test-timeout=120000 \
   test/ontology-lanes.test.js test/localAgents.test.js test/ontology-taskdef.test.js test/ontology-mapengine.test.js \
-  test/ontology-classic.test.js test/ontology-simulate.test.js test/ontology-procbpmn.test.js test/ontology-formalview.test.js
+  test/ontology-classic.test.js test/ontology-simulate.test.js test/ontology-procbpmn.test.js test/ontology-formalview.test.js \
+  test/ontology-flowbpmn.test.js test/ontology-flowtime.test.js
 cd desktop && node --test test/templates.test.js
 ```
 
@@ -15,6 +16,7 @@ cd desktop && node --test test/templates.test.js
 - 에이전트 선택(`localAgents/agents.js pickAgent` — 검토 반영: `fallback` · `waitOn`), 템플릿 폴더의 디렉터리 이름(`templateDir` · `badTemplateLabel`), 다시 대기열에 들어간 실행의 템플릿 폴더 목록(DB 시험)을 확인한다. 2회차: SQL 069 전의 DB(`q()` 대역이 `sent_templates`를 언급한 문장에 42703 반환 — 그 열 없이 다시 보내 대기열 · 데스크톱으로 가고 알림은 한 번만 남기며, 다른 오류는 그대로)를 확인한다. 완료 기준 · 체크리스트를 저장한 뒤 다시 읽기와 단계 설정 필터링(`taskdef.js` — 검토 반영: `#` · 따옴표 · 콜론 · 맨 앞의 대시가 든 머리말을 저장하고 다시 읽기), 고정 뒤 이전 갈래 처리(`mapengine.js`)도 확인한다
 - Classic 옮기기(`classic.js`, 트랙 B, CL-01~12 — CL-10 대기열 항목(요청한 사람 · again) · CL-10b 요청 id(항목 · 결과 · `resultsFor`) · CL-11 재료 참조 · CL-12 영어 모드의 서버 문구), 시뮬레이션(`simulate.js`, SIM-01~12 — SIM-10 실행할 에이전트가 없을 때 · SIM-11 관리자가 아닌 사람의 보기 · SIM-12 영어 모드), BPMN 보기(`procbpmn.js`, BP-01~05 — BP-01은 에이전트 목록이 비어 있으면 업무 에이전트 사용 · effectiveMode)를 확인한다
 - 화면의 순수 함수(`src/components/ontology/formal.js`, 트랙 C — `ontology-formalview.test.js` 23개: 검토 반영으로 재료 보내기 · 단계 패널의 「누가」(`stepRunner`) · 「사람」 레인의 에이전트 순서 · Classic 옮기기 결과(`classicOutcome` · `classicNote`)를 확인한다. 2회차에는 이 요청의 결과만 보기 · 밀려난 결과(gone) · 채택 전 점검의 요청 본문(`simBody` · `ADOPT_SIM`) · 단계의 레인(`laneOfTask`)을 확인한다)
+- (2026-11-30) BPMN 위의 병목 보기(`src/components/ontology/flowBpmn.js` — `ontology-flowbpmn.test.js` 9개): 지도의 색 · 꼬리표 · 흔한 길(`flowHeat` — 지도에서 쓰던 방식 그대로, 고쳐 보기의 「6 → 1」 · 「→ 에이전트」 포함), 일 → BPMN 요소 id 연결, 흔한 길 → 시퀀스 흐름 연결(`routeFlows` · `pathFlows` — 게이트웨이를 지나 양 끝을 기준으로 찾음, 갈림길에서는 선택한 갈래만, AND 갈림에서는 두 갈래와 합류, 시작 · 끝), 표시할 요소(`flowOnBpmn` — fl-bott · heat · agent · calm, fl-path · fl-cool, 단계 아래에 꼬리표 + 보통 시간 표시, 멀리서는 꼬리표만 표시), 휴대폰의 단계 단추(`stepChip`)를 확인한다. 「사람 · 에이전트마다」(`flowtime.js resourcesOf` — `ontology-flowtime.test.js` 1개): 사람 · 에이전트별로 들어온 수 · 넘긴 수 · 지금 할 일 · 넘긴 것의 보통 시간을 확인하고, 맡은 사람이 없는 행은 제외한다
 - 데스크톱 실행기의 템플릿 폴더 배치(`desktop/src/runner/templates.js` — 검토 반영: 점과 공백뿐인 이름은 `template-<폴더 id 앞 8자리>`로 정하고, `.pgl-templates/` 바로 아래 한 폴더에만 복사)를 확인한다
 
 ## 통합 시험 (로컬 Supabase 실제 DB, 회사 그래프는 메모리 대역 `server/test/fixtures/fakeGraph.mjs`)
@@ -59,7 +61,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pf -- npx playwright test --projec
 
 회사 · 사람은 지어낸 것이다: 한빛정밀(주) — 관리자 김도현, 영업 정하윤, 재무 오세린, 대표 문태경. Classic 정의는 「견적 요청 처리」(`server/test/fixtures/classicQuote.mjs` — 1천만 원 이상이면 재무 검토)와 「납품 검수」, 템플릿 폴더는 「견적 템플릿」 · 「회사 규정」이다. 찍은 화면은 `results/`(1280×860 · 390×844)에 있다.
 
-시험 수: 13개(F-PO-24~32와 검토 반영 F-PO-25b · 26b · 28a · 30b). 2026-11-29 검토 반영 전 결과는 9/9 통과다(`results/e2e.txt`). 2회차: F-PO-28에 채택 전 점검의 요청 본문(한 걸음씩 보기에서 금액 · 꺼 둔 컴퓨터를 바꾼 뒤에도 `{mode:'adopted', typical:false}`)과 점검한 뒤 지도가 바뀐 경우(견적서 작성의 완료 기준을 비움 → 서버 409 「n개 → n+1개」 → 화면이 다시 점검하고 확인을 비움 → 다시 확인해 채택)를 확인하는 단계를 더했다. F-PO-30b는 「새 프로세스」 기록 2개(이전 것 그대로)를 확인한다.
+시험 수: 16개(F-PO-24~35와 검토 반영 F-PO-25b · 26b · 28a · 30b). F-PO-35(2026-11-30 두 탭의 전체 화면 · 시뮬레이션)는 지도 탭의 시뮬레이션과 BPMN 탭의 전체 화면을 확인한다. F-PO-34(2026-11-30 체크포인트 하나)는 사람 단계의 체크포인트를 실제 BFF 로 확인한다. F-PO-33(2026-11-30 BPMN 위의 병목 보기)은 「견적 요청 처리」에 지도 건 17개와 할 일 67개를 넣고 시작한다. 걸린 시간은 근무 시간으로 재므로, 지난 평일의 근무 시간에 해당하도록 넣는다. 2026-11-30 결과: 16/16 통과. 2026-11-29 검토 반영 전 결과는 9/9 통과다(`results/e2e.txt`). 2회차: F-PO-28에 채택 전 점검의 요청 본문을 확인하는 단계를 추가했다(한 걸음씩 보기에서 금액 · 꺼 둔 컴퓨터를 바꾼 뒤에도 `{mode:'adopted', typical:false}`). 점검한 뒤 지도가 바뀐 경우를 확인하는 단계도 추가했다(견적서 작성의 완료 기준을 비움 → 서버 409 「n개 → n+1개」 → 화면이 다시 점검하고 확인을 비움 → 다시 확인해 채택). F-PO-30b는 「새 프로세스」 기록 2개가 이전과 같은지 확인한다.
 
 | 스펙 시나리오 | 시험 |
 |---|---|
@@ -74,6 +76,14 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pf -- npx playwright test --projec
 | BPMN 탭을 누른다 | F-PO-24(`view=bpmn` · 레인 · 사람 배지 · 「스냅샷」 없음 · 글자 높이 11px 이상) · BP-01~05 |
 | 보기만 해서는 정의가 늘지 않는다 | F-PO-24 · SE-02 |
 | 휴대폰에서 연다(BPMN) | F-PO-31 |
+| 병목 보기를 연 채 BPMN 탭으로 간다 | F-PO-33(API: 견적서 작성이 병목 · 할 일 6 이상 · 자료 조사는 에이전트 구간 · 실행 기록 등급 · 흔한 길은 요청 접수 → 자료 조사 → 견적서 작성 · 화면: `cs-fl-bott` · `cs-fl-agent` · `cs-fl-heat` · 「병목 · 할 일 6」 · 「보통」 꼬리표 · 풍선 도움말 · 요청 접수 → 자료 조사 흐름 `cs-fl-path`의 굵기 3px 이상 · 범례 · 같은 패널 유지(`data-keep`) · 탭을 바꿔도 다시 계산하지 않음) · 단위 `flowOnBpmn` · `pathFlows` |
+| 색을 표시한 단계를 누른다 | F-PO-33(단계 패널 「견적서 작성」 · `cs-fl-bott` + `cs-picked`) |
+| 고쳐 본다(BPMN) | F-PO-33(「AI 초안 먼저」 → BPMN 꼬리표에 「→」 표시 · 지도로 돌아가도 같은 패널 유지 · 지도 꼬리표에 「→」 표시) · 단위 「고쳐 보기의 결과」 |
+| 시뮬레이션과 함께 쓴다 | F-PO-33(시뮬레이션 색만 표시 · `cs-fl-*` · 꼬리표 · 범례 0 → 닫으면 다시 표시) |
+| 지도 탭에서 시뮬레이션한다 | F-PO-35(지도 탭 유지 · `mk-simrun`/`mk-simwait` · `mk-simdone` · `mk-simnext` · 꺼 둘 컴퓨터의 사람 · BPMN 탭으로 전환해도 패널 유지 `cs-running`/`cs-waiting`) · 단위 「시뮬레이션 칠하기」(`simTaskMarks`) |
+| BPMN 탭에서 전체 화면으로 본다 | F-PO-35(「크게 보기」 0 · 그림 너비 1240 초과 · 높이 700 초과 · 단추 「나가기」 · Esc로 종료 · BPMN 탭의 「시뮬레이션」 실행 시 BPMN 탭 유지) |
+| 휴대폰에서 본다(병목 보기) | F-PO-33(단계 단추 `data-mark`의 bott · agent · 「병목 · 할 일 6」 · 그림 아래 범례 · 가로 넘침 없음 · 목록을 시트 위로 올려 볼 수 있음) · 단위 `stepChip` |
+| 사람 · 에이전트별로 본다 | F-PO-33(API: 관리자에게는 정하윤의 할 일 6 · 업무 에이전트의 자료 조사 표시 · 관리자가 아닌 정하윤에게는 에이전트 행과 사람 수만 표시, 화면: 패널에 정하윤 표시) · 단위 `resourcesOf` |
 | 영업 레인을 AI 초안 먼저로 설정한다 | F-PO-25(레인 시트 저장 → BPMN 배지 · 지도 보기 단계 패널의 「일하는 방법」 · 템플릿 폴더에 반영) · LN-I-02 |
 | deepagents를 1순위에 둔다 | LN-I-03 · 단위 「저장할 값」 · formalview 「우선순위」 |
 | 서버가 저장을 거절하는 레인 | LN-I-03(읽을 수 없는 폴더 · 점과 공백뿐인 이름 · 분 없는 기다리기) · LN-I-08(「사람」은 에이전트 · 기다리기 제거) · 단위 「레인 입력」 |
@@ -88,18 +98,23 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pf -- npx playwright test --projec
 | 읽을 수 없게 된다 | LA-L-04(구성원에서 빠지면 거절 · 끝남 · 실패 · 취소 · 넘김 · 다시 기다림이면 거절) |
 | 폴더 이름이 점과 공백뿐이다 | LA-L-08 · `desktop/test/templates.test.js` 「점 · 빈칸뿐인 이름」 · 단위 「템플릿 폴더 자리 이름」 |
 | 다시 시도한 작업 | 단위 「다시 줄을 선 실행」(`localAgents.test.js`, DB 필요) |
-| 견적서 작성 단계 패널을 연다 | F-PO-26(위에서 아래로 표시하는 순서 · 접힌 두 칸) |
-| 완료 기준을 저장한다 | F-PO-26(「저장했어요」 유지 · 머리말만 변경 · 본문 유지) · 단위 「완료 기준 · 체크리스트 왕복」 |
+| 견적서 작성 단계 패널을 연다 | F-PO-26(위에서 아래로 표시하는 순서 · 체크포인트 한 칸 · 접힌 두 칸) |
+| 체크포인트를 저장한다 | F-PO-26(「저장했어요」 유지 · 머리말 `checkpoints` 다섯 줄 · `done` 없음 · 본문 유지) · 단위 「체크포인트 왕복」 |
 | 흐름 정보를 펼쳐 둔다 | F-PO-26 · formalview 「접어 둔 칸」 |
-| 기호가 든 완료 기준 | 단위 「머리말 왕복」(`ontology-taskdef.test.js`) |
+| 기호가 있는 체크포인트 | 단위 「머리말 왕복」(`ontology-taskdef.test.js`) |
 | 레인이 정하는 단계의 「누가」 | F-PO-26b(「레인에서 정해요」 · 단추 비활성화 · 레인 시트 열기 · 이 일만 「AI 끝까지」 · 고친 기록 set_runner 한 행 · 레인 따르기) · SE-05 · formalview 「단계 패널의 「누가」」 · formalview 「단계의 레인」(역할 없는 일 · 고친 역할) |
 | 자동 프로세스에서 단계를 「사람」으로 정한다 | CI-19(`effectiveFor` person · 시뮬레이션 person) · 단위 「단계가 스스로 고른 「사람」」 — 화면 시험 없음 |
 | 이 일만 정한 단계에서 담당자 컴퓨터의 CLI를 고른다 | CI-19(aligned · 고친 기록 한 행 · 같은 설정이면 더하지 않음) — 화면 시험 없음 |
-| 에이전트가 완료 기준을 충족하지 못한다 | LN-I-06 |
+| 옛 정의를 읽는다 | 단위 「R14 옛 정의」(`ontology-taskdef.test.js`) · SE-01(옮긴 정의에 옛 done을 둔 채 시뮬레이션) · SIM-01 |
+| 옛 정의를 한 번에 합친다 | SE-06(작업 행 하나 · 쓰기 세 번 · 다시 실행해도 같은 결과 · 사람이 저장한 정의는 덮어쓰지 않음 · 다른 회사는 그대로 유지 · 관리자만 실행) · 실제 엔진 묶음 fold(`--fake`로 확인) |
+| 옛 화면이 완료 기준을 보낸다 | SE-05 · F-PO-26(재무 검토에 done으로 전송) · 단위 「옛 화면의 done」 · 실제 엔진 묶음 settings |
+| 합친 목록이 20개를 넘는다 | 단위 「PI-06」 · formalview 「체크포인트 목록」(화면 증거 없음) |
+| 에이전트가 체크포인트를 충족하지 못한다 | LN-I-06(`checkpointCheck` 하나 · 대화의 ✓ · ✗ 목록) |
+| 목록을 하나로 합치기 전에 시작한 건 | LN-I-06(옛 단계 기록 — 네 항목으로 판단) · LA-L-03(CLI 지시에 한 칸) · 단위 `ontology-checkpoints.test.js` |
 | 모든 단계를 에이전트가 하는 역할 | LN-I-09(지도 건 · 스냅샷 건 · 설정의 담당자 · 찾지 못하면 주인에게 넘기고 까닭 no_case · several 기록) |
-| CLI가 만든 파일로 완료 기준을 판단한다 | LN-I-10 · LA-L-07 |
-| 사람이 제출한다 | formalview 「제출 화면의 완료 기준」(화면 증거: 트랙 C의 목업 화면 `1280-19/20-todo-done*`, 실제 서버를 사용하는 화면 시험은 아직 없음) |
-| 1,200만 원과 500만 원으로 실행한다 | F-PO-27(경로 · Claude Code · 정하윤 · 완료 기준 · 템플릿 폴더 · BPMN 색 표시) · SE-01 · SIM-01 · SIM-02 |
+| CLI가 만든 파일로 체크포인트를 판단한다 | LN-I-10 · LA-L-07 |
+| 사람이 모두 체크해야 제출할 수 있다 | F-PO-34(실제 BFF · 초안이 충족한 항목은 체크 · 충족하지 못한 항목은 알림 · 체크하지 않은 항목이 남으면 요청을 보내지 않고 제출을 막음 · 모두 체크하면 `checkpointsChecked`와 함께 제출 · 서버는 제출을 막지 않음 · 390에서 가로 넘침 없음) · 단위 「R16」 · formalview 「제출 화면의 체크포인트」 |
+| 1,200만 원과 500만 원으로 실행한다 | F-PO-27(경로 · Claude Code · 정하윤 · 체크포인트 · 템플릿 폴더 · BPMN 색 표시) · SE-01 · SIM-01 · SIM-02 |
 | 담당자 컴퓨터를 꺼 둔다 | F-PO-27(업무 에이전트 · 「Claude Code 건너뜀」 · 「Codex 건너뜀」) · SIM-03 · SE-03(관리자가 아닌 정하윤에게는 까닭 · 읽기 권한 · 폴더 경고를 표시하지 않음) · SIM-11 |
 | 실행할 에이전트가 없다 | SIM-10(담당자가 직접 처리 · 45분 기다림 · 빈 목록은 업무 에이전트 사용 · 실행과 같은 fallback) · SIM-12(영어 모드) · BP-01(「돌릴 에이전트 없음」 배지 없음) |
 | 아무것도 쓰지 않는다 | F-PO-27(6개 테이블의 행 수 · 그래프 쓰기 수 유지) · SE-01 |
@@ -126,7 +141,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pf -- npx playwright test --projec
 | `1280-25-lane-sheet.png` | 영업 레인 시트 — AI 초안 먼저 · 우선순위 · 템플릿 폴더 선택 |
 | `1280-25-map-step-panel.png` | 지도 보기 단계 패널의 「일하는 방법」에 반영된 같은 레인 설정 |
 | `1280-25b-lane-company-confirm.png` | 프로세스 안의 「대표」 레인 시트에서 「회사 전체」로 저장하기 전의 확인 |
-| `1280-26-step-panel.png` | 완료 기준 저장 · 접힌 원문 · 펼친 흐름 정보 |
+| `1280-26-step-panel.png` | 체크포인트(완료 기준 — 한 칸) 저장 · 접힌 원문 · 펼친 흐름 정보 |
 | `1280-26b-runner-from-lane.png` · `1280-26b-runner-own.png` | 단계 패널의 「누가」 — 레인에서 정해요(바꿀 수 없음) · 이 일만 「AI 끝까지」 |
 | `1280-27-simulation.png` · `1280-27-simulation-offline.png` | 시뮬레이션(1,200만 원) · 정하윤 컴퓨터 꺼짐 → 업무 에이전트 |
 | `1280-28-adopt-check.png` · `1280-28-adopted.png` | 채택 전 점검(경고 확인) · 「자동」으로 바뀐 뒤 |
@@ -137,10 +152,14 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pf -- npx playwright test --projec
 | `1280-30b-classic-results.png` | 바뀐 정의를 다시 옮긴 뒤 정의별 결과(다시 옮김 · 찾지 못함) |
 | `390-31-bpmn-lanes.png` · `390-31-lane-sheet.png` · `390-31-step-panel.png` | 휴대폰 — 레인 목록 · 레인 시트 · 단계 패널 |
 | `390-31-lane-company-confirm.png` | 휴대폰 — 회사 기본으로 저장하기 전의 확인 |
+| `1280-33-bpmn-flow.png` | 병목 보기를 연 상태의 BPMN — 병목(견적서 작성) · 할 일 · 에이전트 구간의 색, 단계 아래 꼬리표(「병목 · 할 일 6」 · 「보통 4.8시간」), 굵게 표시한 흔한 길, 그림 위 범례, 열린 병목 보기 패널 |
+| `1280-33-bpmn-flow-plan.png` | 고쳐 보기에서 「AI 초안 먼저」를 적용한 뒤의 BPMN 꼬리표 「병목 · 할 일 6 → 3.9」 |
+| `1280-33-bpmn-flow-sim.png` | 시뮬레이션이 색을 표시하는 동안 — 시뮬레이션 색만 표시(병목 보기의 색 · 꼬리표 · 범례 없음) |
+| `390-33-bpmn-flow.png` | 휴대폰 — 레인 목록의 단계 단추마다 같은 색과 꼬리표 표시, 그림 아래 범례, 병목 보기 시트 위로 올린 목록 |
+| `1280-34-person-checkpoints.png` · `390-34-person-checkpoints.png` | 사람 단계의 할 일 카드 — 체크포인트(완료 기준) 세 줄, 초안이 채운 것은 체크, 에이전트가 채우지 못한 것 알림, 하나 남아 「체크포인트 1개를 아직 체크하지 않았어요」로 제출을 막음 |
+| `1280-35-map-simulation.png` · `1280-35-bpmn-fullscreen.png` | 지도 탭의 시뮬레이션(지도의 일 위에 지난 단계 · 현재 단계 · 남은 경로) · BPMN 탭의 전체 화면 |
 
 ## 남은 것
-
-- 사람이 제출하는 화면의 완료 기준은 실제 서버를 쓰는 화면 시험으로 확인하지 않았다(목업 화면과 순수 함수 시험만 있음).
 - BFF 두 대로는 시험하지 않았다. 작업 넘겨받기는 한 BFF 안에서 같은 작업 행으로 확인했다(CI-06 · CI-08).
 - 2회차에 더한 것 가운데 「이 요청의 결과만 · 밀려난 결과」, 「자동 프로세스에서 「사람」」, 「CLI 를 고르면 누가도 맞춤」, 「역할 없는 일의 레인」은 화면 시험이 없다(순수 함수 · 통합 시험만).
 - 대기열이 「막 시작한 작업」 때문에 가득 찬 것처럼 보이는 경합(N7)은 시험으로 만들지 않았다. 조건만 바꿨다.

@@ -10,6 +10,8 @@
 // 정식 프로세스(녹화 rec-1815): 제목 줄 오른쪽의 보기 탭 「지도 | BPMN」(?view=bpmn — 같은 모델의 두 보기, 옛 「보기 › 스냅샷 보기」 대신),
 // BPMN 탭(OntoBpmnTab)의 레인을 누르면 레인 시트(OntoLaneSheet — 누가 · 에이전트 우선순위 · 템플릿 폴더), 단계를 누르면 지도와 같은 단계 패널.
 // 제목 줄의 단계 배지 + 「채택」 → 시뮬레이션 점검과 「제안으로 / 자동으로」(OntoSimPanel mode adopt), BPMN 탭의 「시뮬레이션」 → 한 걸음씩.
+// 「고치기 › 병목 보기」를 연 채 BPMN 탭으로 가면 같은 칠 · 꼬리표 · 흔한 길 · 범례가 BPMN 위에(2026-11-30 「기존 BPMN 위에다가 뿌리던 병목 그
+// 표시 방법」 — flowBpmn.js), 시뮬레이션이 칠하는 동안은 시뮬레이션이 이긴다.
 // 「＋ 새 프로세스」 → 왼쪽의 넓은 패널(OntoCreatePanel — 큰 입력 + 문서 · 절차 · 마이닝 추천 · 메일 · Classic 정의를 재료로), 지도는 오른쪽으로.
 // 말로 고치기 · 더하기 · 의견: 지도 아래의 입력 칸(OntoEditBox)에 말하면 계획(POST /ontology/edit/plan)을 미리 보기 패널(OntoEditPreview)과
 // 지도(고친 뒤의 더함 · 뺌 · 바뀜)로 보여 주고, 적용(관리자) · 의견으로 남기기. 사람이 고친 프로세스는 다듬은 흐름이 기본(「다듬은 것 · 찾은 대로」),
@@ -40,6 +42,8 @@ import OntoDocsPanel from '../components/ontology/OntoDocsPanel.vue'
 import OntoBranch from '../components/ontology/OntoBranch.vue'
 import OntoCandidatesPanel from '../components/ontology/OntoCandidatesPanel.vue'
 import OntoFlowPanel from '../components/ontology/OntoFlowPanel.vue'
+import OntoFlowLegend from '../components/ontology/OntoFlowLegend.vue'
+import { heatSig } from '../components/ontology/flowBpmn.js'
 import OntoRefine from '../components/ontology/OntoRefine.vue'
 import OntoEdgeRule from '../components/ontology/OntoEdgeRule.vue'
 import MapLegend from '../components/ontology/MapLegend.vue'
@@ -559,14 +563,28 @@ function onBpmnPick(x) {
 const simOpen = ref(false)
 const simMode = ref('sim') // 'sim' | 'adopt'
 const simPaint = ref(null)
+// (the walk on the 지도 tab: 일 → simdone · simrun · simwait · simnext — while it paints, it wins over 병목 보기 · AI 후보, as on the BPMN)
+const simMapPaint = ref(null)
+function onSimPaint(m, tm) { simPaint.value = m; simMapPaint.value = tm || null }
 function openSim(m = 'sim') {
   const again = simOpen.value && simMode.value === m
   closeSide(); sel.value = null
   if (again) return
   simMode.value = m; simOpen.value = true
-  if (m === 'sim') setTab('bpmn')
 }
-function simTo(m) { simMode.value = m; if (m === 'sim') setTab('bpmn') }
+// (시뮬레이션은 보고 있는 탭에서 걷는다 — 지도면 지도의 일을, BPMN 이면 BPMN 의 단계를 칠한다. 탭을 옮겨도 같은 걸음이 이어진다)
+function simTo(m) { simMode.value = m }
+// the walk's panel wants the lanes' people (꺼 둘 컴퓨터) and the BPMN's elements — the BPMN tab hands them on when it draws; opened on the 지도
+// tab, the page reads them once itself
+let infoSeq = 0
+async function ensureBpmnInfo() {
+  if (bpmnOn.value || bpmnInfo.value.tasks.length || !proc.value) return
+  const my = ++infoSeq, key = proc.value.key
+  try {
+    const r = await call(`/ontology/processes/${encodeURIComponent(key)}/bpmn${at.value ? `?at=${at.value}T12:00:00Z` : ""}`)
+    if (my === infoSeq && proc.value?.key === key && !bpmnInfo.value.tasks.length) bpmnInfo.value = { lanes: r.lanes || [], tasks: r.tasks || [] }
+  } catch { /* the walk still runs: only the people to switch off are missing */ }
+}
 // 「운영 › 이 프로세스의 단계」의 단추: 올리기(관찰 → 제안 · 무엇이든 → 자동)는 채택 전 점검을 거친다(제목 줄의 「채택」과 같은 점검 ·
 // 같은 확인) — 바로 바꾸지 않는다. 내리기(관찰로 · 자동에서 제안으로)는 바로
 const simTarget = ref('')
@@ -579,7 +597,9 @@ function ladderPick(k) {
   simTarget.value = k; simMode.value = 'adopt'; simOpen.value = true
 }
 watch(simOpen, (o) => { if (!o) simTarget.value = '' })
-watch(simOpen, (o) => { if (!o) simPaint.value = null })
+watch(simOpen, (o) => { if (!o) { simPaint.value = null; simMapPaint.value = null } else ensureBpmnInfo() })
+// (another day on the 지도 tab: the lanes' people of that day — the BPMN tab reads its own again)
+watch(at, () => { if (bpmnOn.value) return; infoSeq += 1; bpmnInfo.value = { lanes: [], tasks: [] }; if (simOpen.value) ensureBpmnInfo() })
 // (검토 N8) 서버가 자동으로 올릴 때 다시 건 점검이 화면의 것과 다르면(점검한 뒤 지도 · 레인이 바뀜) 409 — 막힌 채 두지 않고 화면이 점검을 다시 걸어
 // 새 경고를 보이고, 확인 체크를 비워 다시 확인하게 한다(simRecheck · simNotice → OntoSimPanel)
 const simRecheck = ref(0)
@@ -595,7 +615,9 @@ async function adoptFromSim(x) {
   }
 }
 watch(procKey, () => {
-  laneOpen.value = false; simOpen.value = false; simPaint.value = null; bpmnInfo.value = { lanes: [], tasks: [] }
+  infoSeq += 1; laneOpen.value = false; simOpen.value = false; simPaint.value = null; simMapPaint.value = null; bpmnInfo.value = { lanes: [], tasks: [] }
+  // (병목 보기: the old process's count is not painted on the new one's steps while the panel counts it)
+  if (flowOpen.value) { clearFlowHeat(); marks.value = new Map() }
   // (전체 · 루틴에는 BPMN 이 없다: 지도로)
   if (tabView.value === 'bpmn' && map.value && (!proc.value || isRoutine.value)) tabView.value = 'map'
 })
@@ -685,13 +707,25 @@ const marks = ref(new Map())
 watch(candOpen, (on) => { if (on) flowOpen.value = false; else if (!flowOpen.value) marks.value = new Map() })
 // 병목 보기(OntoFlowPanel): 지금 쌓인 할 일로 일을 칠하고(병목 · 많고 적음 · 에이전트 구간 · 바깥 대기), 꼬리표를 달고, 흔한 길을 굵게
 // ?view=flow (옛 /improve 주소가 넘어오는 곳) — 지도를 열면 병목 보기부터
+// BPMN 탭에도 같은 칠(flowBpmn.js flowOnBpmn — 일 → BPMN 요소, 흔한 길 → 시퀀스 흐름): 패널은 열린 채, 같은 셈을 다시 읽지 않고 보이는 쪽에 칠한다.
+// 시뮬레이션이 한 걸음씩 칠하는 동안은 그 칠이 이기고, 끝나면 돌아온다
 const flowOpen = ref(String(route.query.view || '') === 'flow')
-const flowHeat = ref({ badges: new Map(), ways: new Set() })
+const NO_HEAT = () => ({ proc: '', marks: new Map(), badges: new Map(), ways: new Set(), steps: new Map(), path: { keys: [], parallel: [] } })
+const flowHeat = ref(NO_HEAT())
 const NO_BADGES = new Map(), NO_WAYS = new Set()
-function onFlowHeat(h) { if (!flowOpen.value) return; marks.value = h.marks; flowHeat.value = { badges: h.badges, ways: h.ways } }
+// (the panel counts again every 10 s: the same picture is not handed on again — the map and the BPMN keep their overlays and tooltips)
+let flowSig = heatSig(flowHeat.value)
+function onFlowHeat(h) {
+  if (!flowOpen.value) return
+  const sig = heatSig(h)
+  if (sig === flowSig) return
+  flowSig = sig
+  marks.value = h.marks; flowHeat.value = h
+}
+function clearFlowHeat() { flowHeat.value = NO_HEAT(); flowSig = heatSig(flowHeat.value) }
 watch(flowOpen, (on) => {
   if (on) { candOpen.value = false; return }
-  flowHeat.value = { badges: new Map(), ways: new Set() }
+  clearFlowHeat()
   if (!candOpen.value) marks.value = new Map()
 })
 function toggleFlow() { sel.value = null; flowOpen.value = !flowOpen.value }
@@ -768,7 +802,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="pmap ontomap" :class="{ full }">
     <TopBar v-show="!full" />
-    <div class="content" :class="{ narrow, sheet: narrow && (sel || valuesOpen || plan || opinionsOpen) }">
+    <div class="content" :class="{ narrow, sheet: narrow && (sel || valuesOpen || plan || opinionsOpen || (flowOpen && bpmnOn)) }">
       <div v-if="full" class="hot" aria-hidden="true" @mouseenter="menuIn" />
       <div ref="menuEl" class="menu" :class="{ drawer: full, open: full && menuOpen, glass: full, tg: !!toolGroup }" data-testid="onto-menu" @mouseenter="menuIn" @mouseleave="menuOut">
       <div class="head">
@@ -952,19 +986,24 @@ onBeforeUnmount(() => {
               <span class="knob" /> 해소 필요만
             </button>
             <small class="cnt">{{ countText }}<template v-if="!procKey && hideSimple && shownMap?.hidden"> · 단순 {{ shownMap.hidden }}개 뺌</template></small>
+            <!-- 시뮬레이션: BPMN 탭의 것과 같은 걸음을 지도의 일 위에 -->
+            <button v-if="proc && !isRoutine && !previewGraph" class="fs simb press" :class="{ on: simOpen && simMode === 'sim' }" title="이 프로세스로 일이 어떻게 가는지 한 걸음씩 걸어 봐요" data-testid="onto-map-sim" @click="openSim('sim')">
+              <Icon name="plan" :size="14" /> 시뮬레이션
+            </button>
             <button class="fs press" :class="{ on: full }" :title="full ? '전체 화면 나가기 (Esc)' : '지도를 화면 가득 (F)'" data-testid="onto-fullscreen" @click="toggleFull">
               <Icon :name="full ? 'shrink' : 'expand'" :size="14" /> {{ full ? '나가기' : '전체 화면' }}
             </button>
           </div>
           <div ref="stageEl" class="stage" :class="{ bp: bpmnOn, side: sideOpen && !narrow }" :data-preview="preview?.kind || ''" :data-side="pside" :data-flow="flowMode">
           <!-- BPMN 탭: 같은 프로세스를 레인 · 단계로(레인을 누르면 레인 시트, 단계를 누르면 단계 패널) -->
-          <OntoBpmnTab v-if="bpmnOn" :proc="proc" :at="at" :admin="!!status?.admin" :call="childCall" :picked="bpmnPicked" :sim-markers="simPaint" :version="laneVersion" :sim-on="simOpen && simMode === 'sim'"
-            @pick="onBpmnPick" @loaded="(x) => (bpmnInfo = x)" @sim="openSim('sim')" />
+          <OntoBpmnTab v-if="bpmnOn" :proc="proc" :at="at" :admin="!!status?.admin" :call="childCall" :picked="bpmnPicked" :sim-markers="simPaint" :version="laneVersion" :sim-on="simOpen && simMode === 'sim'" :full="full"
+            :flow="flowOpen ? flowHeat : null"
+            @pick="onBpmnPick" @loaded="(x) => (bpmnInfo = x)" @sim="openSim('sim')" @full="toggleFull" />
           <template v-else>
           <p v-if="!graph.tasks.length" class="none">{{ at ? '그날에는 아직 그린 지도가 없어요.' : '이 θ 로는 남는 일이 없어요.' }}</p>
-          <MapGraph v-else :whole="full" :marks="marks" :edge-marks="previewGraph ? new Map() : edgeMarks" :trigger-pick="triggerPick && !previewGraph" :tasks="graph.tasks" :edges="graph.edges" :entries="graph.entries" :events="previewGraph ? [] : view.events || []" :selected="sel" :dir="narrow ? 'TB' : 'LR'" :side="sideOpen" :scale="shareScale"
+          <MapGraph v-else :whole="full" :marks="simMapPaint || marks" :edge-marks="previewGraph ? new Map() : edgeMarks" :trigger-pick="triggerPick && !previewGraph" :tasks="graph.tasks" :edges="graph.edges" :entries="graph.entries" :events="previewGraph ? [] : view.events || []" :selected="sel" :dir="narrow ? 'TB' : 'LR'" :side="sideOpen" :scale="shareScale"
             :picked="chosen" :pickable="!!procKey && !previewGraph" :notes="notes" :only-notes="onlyNotes && !!notes"
-            :badges="flowOpen && !previewGraph ? flowHeat.badges : NO_BADGES" :hot-ways="flowOpen && !previewGraph ? flowHeat.ways : NO_WAYS" @select="onSelect" @pick="onPick" />
+            :badges="flowOpen && !previewGraph && !simMapPaint ? flowHeat.badges : NO_BADGES" :hot-ways="flowOpen && !previewGraph && !simMapPaint ? flowHeat.ways : NO_WAYS" @select="onSelect" @pick="onPick" />
           <!-- 아래쪽: 말로 고치기 입력 칸(넓은 화면) 바로 밑에 범례 -->
           <div class="dock" :class="{ side: sideOpen && !narrow }">
           <OntoEditBox v-if="boxOn && !narrow && !newMode" ref="boxEl" v-model="editWords" :placeholder="editPlaceholder" :scope="editScope" :pending="editBusy === 'plan'" :picked="chosenN" :context="editContext" :error="plan ? '' : editErr"
@@ -982,14 +1021,8 @@ onBeforeUnmount(() => {
               <span>사건 → 일 간선을 눌러 정해요</span>
             </template>
           </div>
-          <div v-else-if="graph.tasks.length && flowOpen" class="legend" data-testid="onto-flow-legend">
-            <span><i class="lg bott" />병목(할 일이 가장 많이 쌓인 사람 단계)</span>
-            <span><i class="lg heat" />할 일이 쌓인 일 — 짙을수록 많아요</span>
-            <span><i class="lg agent" />에이전트 구간</span>
-            <span><i class="lg out" />바깥 대기(고객)</span>
-            <span><svg width="26" height="10"><path d="M1 5h24" stroke="#d6336c" stroke-width="3.5" /></svg>흔한 길(크리티컬 패스)</span>
-          </div>
-          <div v-else-if="graph.tasks.length && marks.size" class="legend" data-testid="onto-cand-legend">
+          <OntoFlowLegend v-else-if="graph.tasks.length && flowOpen && !simMapPaint" />
+          <div v-else-if="graph.tasks.length && marks.size && !simMapPaint" class="legend" data-testid="onto-cand-legend">
             <span><i class="lg high" />AI가 맡을 수 있는 일</span>
             <span><i class="lg mid" />AI가 초안 · 사람이 확인</span>
             <span><i class="lg human" />사람이 꼭 해야 하는 일</span>
@@ -1013,7 +1046,7 @@ onBeforeUnmount(() => {
           </SidePanel>
           <SidePanel v-else-if="simOpen && proc" :kicker="simMode === 'adopt' ? '채택 전 점검' : '시뮬레이션'" :title="proc.name" @close="simOpen = false">
             <OntoSimPanel :proc="proc" :mode="simMode" :target="simTarget" :admin="!!status?.admin" :call="childCall" :tasks="bpmnInfo.tasks" :lanes="bpmnInfo.lanes" :busy="busy" :recheck="simRecheck" :notice="simNotice"
-              @paint="(m) => (simPaint = m)" @adopt="adoptFromSim" @mode="simTo" @task="(k) => { simOpen = false; sel = { kind: 'task', id: k } }" />
+              @paint="onSimPaint" @adopt="adoptFromSim" @mode="simTo" @task="(k) => { simOpen = false; sel = { kind: 'task', id: k } }" />
           </SidePanel>
           <SidePanel v-else-if="selEdge" kicker="관계" :title="`${taskName(selEdge.from)} → ${taskName(selEdge.to)}`" @close="sel = null">
             <EdgePanel :edge="selEdge">
@@ -1192,10 +1225,6 @@ h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
 .lg.mid { background: color-mix(in srgb, #2f9e6e 14%, transparent); border: 1.5px dashed #2f9e6e; }
 .lg.human { background: color-mix(in srgb, #d9822b 26%, transparent); border: 2px solid #d9822b; }
 .lg.dim { border: 1px solid var(--hairline); opacity: .5; }
-.lg.bott { background: color-mix(in srgb, #d6336c 30%, transparent); border: 2.5px solid #d6336c; }
-.lg.heat { background: linear-gradient(90deg, color-mix(in srgb, #e8590c 9%, transparent), color-mix(in srgb, #e8590c 34%, transparent)); border: 2px solid #e8590c; }
-.lg.agent { background: color-mix(in srgb, #2f9e6e 14%, transparent); border: 1.5px dashed #2f9e6e; }
-.lg.out { border: 1.5px dotted var(--text-tertiary); }
 .legend .and { font-weight: 600; color: var(--color-info); }
 /* 보기 탭(지도 | BPMN) · 단계 배지 + 채택 — 제목 줄 오른쪽 */
 .vtabs { display: inline-flex; height: 38px; padding: 3px; gap: 2px; border-radius: 19px; }
@@ -1293,6 +1322,10 @@ h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
 .pmap.full .content > * + * { margin-top: 0; }
 .pmap.full .card { flex: 1; height: auto; min-height: 0; border-radius: 0; }
 .pmap.full .ctl { padding-top: 32px; }
+.pmap.full .stage.bp { padding-top: 34px; }
+.fs.simb { margin-left: auto; font-weight: 600; color: var(--text-primary); }
+.fs.simb.on { background: var(--ink); color: var(--ink-inverse); }
+.fs.simb + .fs { margin-left: 0; }
 .hot { position: absolute; z-index: 7; top: 0; left: 0; right: 0; height: 14px; }
 .menu.drawer { position: absolute; z-index: 8; top: 0; left: 0; right: 0; padding: 16px 24px 14px; border-radius: 0 0 22px 22px; translate: 0 -100%; transition: translate .32s var(--spring), box-shadow .32s; }
 .menu.drawer.open { translate: 0 0; box-shadow: 0 12px 40px rgba(0 0 0 / .22); }

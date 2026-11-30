@@ -118,9 +118,14 @@ export function outputsOf(row) {
   if (row?.output_url) files.push({ key: 'output_url', name: path.posix.basename(String(row.output_url).split('?')[0]) || 'result', url: String(row.output_url) })
   return { files, fields }
 }
+// (a step's checkpointCheck {met, unmet, notes} — the one checkpoint list's judgement, lib/ontology/checkpoints.js — and an older record's
+// checkpoints [{checkpoint, ok, note}]: a ✓ · ✗ list)
+const checkLines = (rows) => rows.map((x) => `- ${x.ok === true ? '✓' : x.ok === false ? '✗' : '·'} ${x.checkpoint}${x.note ? ` — ${x.note}` : ''}`).join('\n')
 const valueText = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' || typeof v === 'boolean' ? String(v)
-  : Array.isArray(v) && v.every((x) => x && typeof x === 'object' && 'checkpoint' in x) ? v.map((x) => `- ${x.ok === true ? '✓' : x.ok === false ? '✗' : '·'} ${x.checkpoint}${x.note ? ` — ${x.note}` : ''}`).join('\n')
-    : `\`\`\`json\n${JSON.stringify(v, null, 2)}\n\`\`\``)
+  : Array.isArray(v) && v.every((x) => x && typeof x === 'object' && 'checkpoint' in x) ? checkLines(v)
+    : v && typeof v === 'object' && Array.isArray(v.met) && Array.isArray(v.unmet)
+      ? checkLines([...v.met.map((c) => ({ checkpoint: c, ok: true, note: v.notes?.[c] })), ...v.unmet.map((c) => ({ checkpoint: c, ok: false, note: v.notes?.[c] }))])
+      : `\`\`\`json\n${JSON.stringify(v, null, 2)}\n\`\`\``)
 // a step's 결과.md: who did it and when, its files, its values
 export function resultMarkdown(row, out, copied, by, { inst = '' } = {}) {
   // (end_at: the work item's end as the engine keeps it — Korean time without a zone, see ontology/mapengine.js NOW_KST)

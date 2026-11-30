@@ -1,15 +1,15 @@
 <script setup>
 // 시뮬레이션(녹화 rec-1815 「이걸로 했을 때 일이 어떤 식으로 가는지 시뮬레이션 해볼 수 있는 기능」) — POST /ontology/processes/:proc/simulate
 // (모델 없음 · 쓰기 없음): 시작 일 · 금액 · 꺼 둔 컴퓨터 · 단계 모드를 넣고 돌리면 단계마다 레인 · 맡을 사람 · 고른 에이전트와 건너뛴 까닭 ·
-// 템플릿 폴더 · 양식 · 체크리스트 · 완료 기준 · 멈추는 곳과 까닭. BPMN 탭에서 한 걸음씩 칠하고(emit paint), 옆에 표와 경고.
+// 템플릿 폴더 · 양식 · 체크포인트(완료 기준 — 목록 하나) · 멈추는 곳과 까닭. 지도 · BPMN 어느 탭에서든 한 걸음씩 칠하고(emit paint — BPMN 요소의 칠, 지도 일의 칠), 옆에 표와 경고.
 // mode 'adopt' = 「채택」 단추와 「운영 › 이 프로세스의 단계」의 올리기 단추(target: 누른 단계): 같은 점검을 자동으로 돌려 경고를 보이고 「제안으로 /
 // 자동으로」(경고가 있어도 관리자는 확인하고 채택 — 까닭이 결정 기록에) → emit adopt({status, reason, warnings, ack}). warnings 는 화면에 보인
 // 경고 모두(서버 경고 + 넘길 사람 없는 AI 레인 — 까닭 글의 수와 같다), ack 는 확인 체크(서버도 자동으로 올릴 때 같은 점검을 다시 걸어 본다).
-// emits paint(markers) · adopt({status, reason, warnings, ack}) · task(key) · mode(m)
+// emits paint(markers, taskMarks) · adopt({status, reason, warnings, ack}) · task(key) · mode(m)
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import Icon from '../Icon.vue'
 import { api } from '../../api.js'
-import { simMarkers, simSummary, groupWarnings, allWarnings, adoptCheck, agentLabel, whyKo, minutesKo, nameOf, simBody } from './formal.js'
+import { simMarkers, simTaskMarks, simSummary, groupWarnings, allWarnings, adoptCheck, agentLabel, whyKo, minutesKo, nameOf, simBody } from './formal.js'
 
 const props = defineProps({
   proc: { type: Object, required: true },
@@ -68,7 +68,7 @@ const cur = computed(() => steps.value[cursor.value] || null)
 const groups = computed(() => groupWarnings(allWarnings(r.value)))
 const summary = computed(() => (r.value ? simSummary(r.value.summary || {}) : []))
 const check = computed(() => adoptCheck(r.value))
-watch([steps, cursor, () => props.tasks, () => props.mode], () => emit('paint', props.mode === 'adopt' || !steps.value.length ? null : simMarkers(steps.value, props.tasks, cursor.value)), { immediate: true })
+watch([steps, cursor, () => props.tasks, () => props.mode], () => { const off = props.mode === 'adopt' || !steps.value.length; emit('paint', off ? null : simMarkers(steps.value, props.tasks, cursor.value), off ? null : simTaskMarks(steps.value, cursor.value)) }, { immediate: true })
 
 // ---------- 한 걸음씩 ----------
 let timer = 0
@@ -81,7 +81,7 @@ function play() {
   timer = setInterval(() => { if (cursor.value >= steps.value.length - 1) stop(); else cursor.value += 1 }, 1100)
 }
 const go = (d) => { stop(); cursor.value = Math.max(0, Math.min(steps.value.length - 1, cursor.value + d)) }
-onBeforeUnmount(() => { stop(); emit('paint', null) })
+onBeforeUnmount(() => { stop(); emit('paint', null, null) })
 // (the table scrolls by itself — not the whole panel)
 const rowEls = ref([])
 const tblEl = ref(null)
@@ -199,8 +199,7 @@ function adopt(st) {
             </dd>
             <template v-if="cur.folders?.length"><dt>템플릿 폴더</dt><dd><span v-for="(f, i) in cur.folders" :key="f.folderId || f" :class="{ wtxt: f.readable === false }" :title="f.readable === false ? '읽을 수 없어요' : ''">{{ i ? ' · ' : '' }}{{ f.label || f }}<template v-if="f.readable === false"> (읽을 수 없음)</template></span></dd></template>
             <template v-if="cur.form"><dt>양식</dt><dd>{{ cur.form.name || cur.form }}</dd></template>
-            <template v-if="cur.checklist?.length"><dt>체크리스트</dt><dd><ul class="lst"><li v-for="c in cur.checklist" :key="c">{{ c }}</li></ul></dd></template>
-            <dt>완료 기준</dt><dd><ul v-if="cur.done?.length" class="lst done"><li v-for="c in cur.done" :key="c">{{ c }}</li></ul><span v-else class="wtxt">없음</span></dd>
+            <dt>체크포인트</dt><dd data-testid="onto-sim-checkpoints"><ul v-if="cur.checkpoints?.length" class="lst done"><li v-for="c in cur.checkpoints" :key="c">{{ c }}</li></ul><span v-else class="wtxt">없음</span></dd>
             <template v-if="cur.stop || cur.why"><dt>멈추는 곳</dt><dd class="why">{{ cur.why || '여기서 멈춰요' }}</dd></template>
             <template v-if="cur.pinned"><dt>고정</dt><dd>무조건 하는 일</dd></template>
             <template v-if="cur.typicalMin"><dt>보통 시간</dt><dd>{{ minutesKo(cur.typicalMin) }}</dd></template>

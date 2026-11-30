@@ -4,6 +4,7 @@ import { statusSql } from './enums.js'
 import { config } from '../config.js'
 import { failures } from './stepRetry.js'
 import { L } from './lang.js'
+import { checkpointsOf } from './ontology/checkpoints.js'
 
 const T = () => config.tenantId
 
@@ -72,8 +73,10 @@ export async function getDefinition(id) {
     id: n.id, name: n.name || n.id, role: n.role || '', kind: n.kind, description: n.description || '',
     formId: formIdOf(n) || byAct[n.id] || null, agentMode: n.agentMode || null, orchestration: n.orchestration || null,
     skills: Array.isArray(n.skills) ? n.skills : [],
-    // a snapshot of the company's process map (lib/ontology/run.js contractOf): its 체크리스트 · 완료 기준 · 레인 (lib/ontology/contracts.md)
-    checklist: Array.isArray(n.checkpoints) ? n.checkpoints : [], done: Array.isArray(n.done) ? n.done : [], lane: n.lane || null,
+    // 체크포인트(완료 기준 — Classic's checkpoints, one list: lib/ontology/checkpoints.js) — every one to tick on the hand-in screen; a snapshot
+    // of the company's process map made before the one list (lib/ontology/run.js contractOf) may carry done beside them: folded in. Its 레인
+    // (lib/ontology/contracts.md)
+    checkpoints: checkpointsOf(n), lane: n.lane || null,
   }))
   const first = steps.find((s) => s.kind === 'human' || s.kind === 'agent')
   return {

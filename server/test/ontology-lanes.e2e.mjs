@@ -5,13 +5,14 @@
 //   LN-I-03 거절: deepagents 1순위 · 모르는 이름 · 관리 폴더가 아닌 폴더 · 회사 범위의 프로세스 전체 폴더 — 아무 줄도 늘지 않음
 //   LN-I-04 새 건 고정 · 진행 중 건 그대로: 건 A 가 시작한 뒤 레인을 바꾸면 A 는 시작할 때의 레인, 그 뒤에 시작한 B 는 바뀐 레인 — 비우기도 새 건부터
 //   LN-I-05 건 작업 폴더의 템플릿 참조(mailWork.attachTemplates): 주인이 읽을 수 있는 폴더만 읽기 전용 자리 「템플릿/…」로, 못 읽는 폴더는 건너뜀(까닭)
-//   LN-I-06 완료 기준(run.js finishStep): 에이전트 단계의 결과가 기준 하나를 못 채우면 끝내지 않고 그 레인의 담당자에게 초안으로(가짜 모델이
-//           항목마다 판단) · 다 채우면 끝 · 모델이 판단하지 못하면 채우지 못한 것으로
+//   LN-I-06 체크포인트(완료 기준 — 목록 하나, run.js finishStep · R15): 에이전트 단계의 결과가 체크포인트 하나를 못 채우면 끝내지 않고 그 레인의
+//           담당자에게 초안으로(가짜 모델이 항목마다 판단 — Classic 에서 들여온 단계의 checkpoints 도) · 다 채우면 끝 · 모델이 판단하지 못하면
+//           채우지 못한 것으로 · 결과는 checkpointCheck 하나 · 목록 하나 전에 시작한 건의 단계(checkpoints 와 done 둘)는 둘을 합쳐 판단
 //   LN-I-07 스냅샷 계약(run.js contractOf, 시연 모양): 고정한 「대표 승인」 앞의 재무 검토 갈래가 남고, 갈림길 흐름의 properties 는 객체,
 //           레인(영업 = AI 초안 먼저 · Claude Code → Codex → 업무 에이전트)이 활동에 실리고 영업 단계는 영업 레인에 남는다
 //   LN-I-08 모드 없는 레인(검토 C1): 폴더만 · 에이전트만 정한 레인은 mode null 로 남고, 자동 프로세스의 사람 단계는 초안 먼저(effectiveMode)
 //   LN-I-09 레인의 담당자(검토 C7): 모든 단계가 에이전트인 역할(건의 맡을 사람에 없음)도 설정의 담당자에게, 스냅샷 건도 — 못 찾으면 주인에게, 까닭
-//   LN-I-10 완료 기준은 만든 파일도 본다(검토 R8): 이름 · 크기 · 작은 글 파일의 앞부분 — 모델이 못 보면 여전히 채우지 못한 것
+//   LN-I-10 체크포인트 판단은 만든 파일도 본다(검토 R8): 이름 · 크기 · 작은 글 파일의 앞부분 — 모델이 못 보면 여전히 채우지 못한 것
 // Run: ~/.claude/tools/lite/reclock.sh run pf-a -- node --test --test-concurrency=1 --test-timeout=180000 test/ontology-lanes.e2e.mjs
 //      (회사 「pro-ln-…」 하나를 새로 만들어 쓰고 끝나면 지운다)
 import test, { after, before } from 'node:test'
@@ -23,8 +24,8 @@ import path from 'node:path'
 import http from 'node:http'
 import express from 'express'
 
-// ---- the fake model: the done check's answer, as the test sets it (judge: (items, output) → results) ----
-const judge = { fn: null, seen: 0 }
+// ---- the fake model: the checkpoint check's answer, as the test sets it (judge: (items, output) → results) ----
+const judge = { fn: null, seen: 0, items: null }
 const llm = http.createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
@@ -32,8 +33,8 @@ const llm = http.createServer((req, res) => {
     const b = JSON.parse(raw || '{}')
     const sys = String(b.messages?.[0]?.content || '')
     const reply = (content) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] })) }
-    if (sys.includes('완료 기준') && judge.fn) { judge.seen++; const u = JSON.parse(b.messages.at(-1).content); return reply(JSON.stringify({ results: judge.fn(u.done, u.output) })) }
-    if (sys.includes('완료 기준')) { res.writeHead(500); return res.end('down') }
+    if (sys.includes('체크포인트') && judge.fn) { judge.seen++; const u = JSON.parse(b.messages.at(-1).content); judge.items = u.checkpoints; return reply(JSON.stringify({ results: judge.fn(u.checkpoints, u.output) })) }
+    if (sys.includes('체크포인트')) { res.writeHead(500); return res.end('down') }
     return reply('{}')
   })
 })
@@ -117,12 +118,21 @@ test('LN-I-01 보기는 누구나 · 바꾸기는 관리자만', async () => {
   assert.equal(put.status, 403)
   assert.match(put.body.error, /관리자/)
   assert.equal(await rowsOf(), n, '거절된 저장은 줄을 남기지 않는다')
-  const settings = await call(sales, 'PUT', `/ontology/tasks/${enc('견적서 작성')}/settings`, { done: ['합계가 맞다'] })
+  const settings = await call(sales, 'PUT', `/ontology/tasks/${enc('견적서 작성')}/settings`, { checkpoints: ['합계가 맞다'] })
   assert.equal(settings.status, 403)
   // an administrator's bad request is refused before the graph is read; a good one reaches the graph (not configured here: 503, never 500)
-  assert.equal((await call(boss, 'PUT', `/ontology/tasks/${enc('견적서 작성')}/settings`, { done: '하나' })).status, 400)
+  assert.equal((await call(boss, 'PUT', `/ontology/tasks/${enc('견적서 작성')}/settings`, { checkpoints: '하나' })).status, 400)
   assert.equal((await call(boss, 'PUT', `/ontology/tasks/${enc('견적서 작성')}/settings`, {})).status, 400)
+  assert.equal((await call(boss, 'PUT', `/ontology/tasks/${enc('견적서 작성')}/settings`, { checkpoints: ['합계가 맞다'] })).status, 503)
+  // (an older screen's done: still taken — checked the same way, folded into checkpoints)
+  assert.equal((await call(boss, 'PUT', `/ontology/tasks/${enc('견적서 작성')}/settings`, { done: '하나' })).status, 400)
   assert.equal((await call(boss, 'PUT', `/ontology/tasks/${enc('견적서 작성')}/settings`, { done: ['합계가 맞다'] })).status, 503)
+  // the fold job is an administrator's to run again — and on its own it leaves a company with no map alone: its graph is not read (none is
+  // configured here — a read would fail), no job row is made
+  assert.equal((await call(sales, 'POST', '/ontology/checkpoints/fold')).status, 403)
+  const { foldJob } = await import('../lib/ontology/taskdef.js')
+  assert.deepEqual(await foldJob(), { skipped: 'no_map' })
+  assert.equal((await q(`select count(*)::int as n from pro_onto_jobs where tenant_id=$1`, [TENANT]))[0].n, 0)
 })
 
 test('LN-I-02 저장: 프로세스 레인 · 회사 기본 · 프로세스 전체 폴더, 이력 한 줄씩 · 결정 원장', async () => {
@@ -241,8 +251,9 @@ test('LN-I-05 건 작업 폴더의 템플릿 참조: 주인이 읽을 수 있는
   assert.deepEqual(await attachTemplates(await S.folderById(W.id), sales, null), [])
 })
 
-// an agent's step of a map case (the business agent to the end — the 영업 lane), as mapengine.js createItem makes it
-async function agentStep(done) {
+// an agent's step of a map case (the business agent to the end — the 영업 lane), as mapengine.js createItem makes it — its checkpoints
+// (extra: what a step record made before the one list may also carry — its old done)
+async function agentStep(checkpoints, extra = {}) {
   const R = await import('../lib/ontology/run.js')
   const agent = await R.agentId()
   const inst = `onto-map.${TENANT}-${crypto.randomUUID()}`
@@ -251,19 +262,20 @@ async function agentStep(done) {
   await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, participants) values ($1,'달빛커피 견적',null,$2,'RUNNING',$3)`, [inst, TENANT, [boss.id]])
   const [row] = await q(`insert into todolist (id, tenant_id, user_id, proc_inst_id, root_proc_inst_id, activity_id, activity_name, status, agent_mode, agent_orch, tool)
                          values (gen_random_uuid(), $1, $2, $3, $3, 't_quote', '견적서 작성', 'IN_PROGRESS', 'COMPLETE', 'pgpt-pro-onto', 'formHandler:onto-map_t_quote_form') returning *`, [TENANT, agent, inst])
-  const act = { id: 't_quote', name: '견적서 작성', role: '영업', tool: 'formHandler:onto-map_t_quote_form', checkpoints: [], done, agentMode: 'complete', orchestration: 'pgpt-pro-onto', agent,
-    lane: { role: '영업', mode: 'complete', agents: ['onto'], from: 'process' } }
+  const act = { id: 't_quote', name: '견적서 작성', role: '영업', tool: 'formHandler:onto-map_t_quote_form', checkpoints, agentMode: 'complete', orchestration: 'pgpt-pro-onto', agent,
+    lane: { role: '영업', mode: 'complete', agents: ['onto'], from: 'process' }, ...extra }
   await q(`insert into pro_case_steps (tenant_id, case_id, proc_inst_id, todo_id, task, kind, mode, state, act) values ($1,$2,$3,$4,'견적서 작성','agent','hotl','planned',$5)`, [TENANT, c.id, inst, row.id, act])
   return { row, act, agent, inst, caseId: c.id }
 }
 
-test('LN-I-06 완료 기준: 못 채우면 레인의 담당자에게 초안으로 · 다 채우면 끝', async () => {
+test('LN-I-06 체크포인트: 못 채우면 레인의 담당자에게 초안으로 · 다 채우면 끝 (R15)', async () => {
   const R = await import('../lib/ontology/run.js')
+  // (the checkpoints of a step moved from Classic — its activity's checkpoints, now the step's one list: judged at the end too)
   const DONE = ['고객사 이름과 담당자가 적혀 있다', '합계가 품목 금액의 합과 같다', '유효기간 30일이 적혀 있다']
   // one item short: the model says the total does not add up
   judge.fn = (items) => items.map((x) => ({ i: x.i, ok: !/합계/.test(x.c), note: /합계/.test(x.c) ? '합계 1,150만 원 ≠ 품목 합 1,200만 원' : '적혀 있음' }))
   const a = await agentStep(DONE)
-  const r = await R.finishStep({ row: a.row, act: a.act, values: { result: '달빛커피 한서윤 님께 드리는 견적서. 합계 1,150만 원. 유효기간 30일.' }, owner: boss.id, checks: [] })
+  const r = await R.finishStep({ row: a.row, act: a.act, values: { result: '달빛커피 한서윤 님께 드리는 견적서. 합계 1,150만 원. 유효기간 30일.' }, owner: boss.id })
   assert.deepEqual([r.draft, r.to, r.unmet], [true, sales.id, ['합계가 품목 금액의 합과 같다']])
   const [t] = await q(`select status::text as status, agent_mode::text as mode, user_id, draft, output, draft_status::text as ds from todolist where id=$1`, [a.row.id])
   assert.equal(t.status, 'IN_PROGRESS', '끝내지 않았다')
@@ -271,41 +283,53 @@ test('LN-I-06 완료 기준: 못 채우면 레인의 담당자에게 초안으�
   assert.deepEqual(t.user_id.split(','), [a.agent, sales.id], '그 레인의 담당자(정하윤)에게')
   assert.equal(t.output, null)
   const vals = t.draft['onto-map_t_quote_form']
-  assert.deepEqual(vals.doneCheck.met, ['고객사 이름과 담당자가 적혀 있다', '유효기간 30일이 적혀 있다'])
-  assert.deepEqual(vals.doneCheck.unmet, ['합계가 품목 금액의 합과 같다'])
-  assert.match(vals.doneCheck.notes['합계가 품목 금액의 합과 같다'], /1,150만/)
+  assert.deepEqual(vals.checkpointCheck.met, ['고객사 이름과 담당자가 적혀 있다', '유효기간 30일이 적혀 있다'])
+  assert.deepEqual(vals.checkpointCheck.unmet, ['합계가 품목 금액의 합과 같다'])
+  assert.match(vals.checkpointCheck.notes['합계가 품목 금액의 합과 같다'], /1,150만/)
+  assert.deepEqual([vals.doneCheck, vals.checkpoints], [undefined, undefined], '결과의 모양은 checkpointCheck 하나')
   const [s] = await q(`select kind, act->>'agentMode' as mode from pro_case_steps where todo_id=$1`, [a.row.id])
   assert.deepEqual([s.kind, s.mode], ['draft', 'draft'])
   // the person's step card now reads as a person's, with the criteria to tick (what the hand-in screen shows)
   const view = await (await import('../lib/ontology/mapengine.js')).todoView({ ...a.row, agent_mode: 'DRAFT' })
-  assert.deepEqual([view.step.kind, view.step.done, view.step.lane.role], ['human', DONE, '영업'])
+  assert.deepEqual([view.step.kind, view.step.checkpoints, view.step.lane.role], ['human', DONE, '영업'])
+  assert.deepEqual([view.step.done, view.step.checklist], [undefined, undefined])
   // the owner's conversation says why, the person gets the step's card
   const said = await q(`select m.content->>'text' as text from pro_messages m join pro_threads th on th.id=m.thread_id where th.user_id=$1 and th.ref=$2 order by m.created_at`, [boss.id, a.inst])
-  assert.ok(said.some((m) => /완료 기준 3개 가운데 1개를 채우지 못해 끝내지 않고 담당자에게 초안으로/.test(m.text || '')), JSON.stringify(said))
+  assert.ok(said.some((m) => /체크포인트 3개 가운데 1개를 채우지 못해 끝내지 않고 담당자에게 초안으로/.test(m.text || '')), JSON.stringify(said))
+  // (the conversation's ✓ · ✗ list — Message.vue onto-checks — is the same judgement)
+  const [line] = await q(`select m.content from pro_messages m join pro_threads th on th.id=m.thread_id where th.user_id=$1 and th.ref=$2 and m.content->>'text' like '%체크포인트 3개 가운데%'`, [boss.id, a.inst])
+  assert.deepEqual(line.content.checks.map((x) => [x.checkpoint, x.ok]), [[DONE[0], true], [DONE[1], false], [DONE[2], true]])
   const card = await q(`select m.kind, m.content->>'todoId' as todo from pro_messages m join pro_threads th on th.id=m.thread_id where th.user_id=$1 and m.kind='todo'`, [sales.id])
   assert.deepEqual(card.map((x) => x.todo), [String(a.row.id)])
 
   // every item met: the step ends (the map goes on — no next step here, the case ends)
   judge.fn = (items) => items.map((x) => ({ i: x.i, ok: true, note: '적혀 있음' }))
   const b = await agentStep(DONE)
-  const r2 = await R.finishStep({ row: b.row, act: b.act, values: { result: '견적서 — 모두 맞음' }, owner: boss.id, checks: [] })
+  const r2 = await R.finishStep({ row: b.row, act: b.act, values: { result: '견적서 — 모두 맞음' }, owner: boss.id })
   assert.equal(r2.draft, undefined)
   const [t2] = await q(`select status::text as status, agent_mode::text as mode, output from todolist where id=$1`, [b.row.id])
   assert.deepEqual([t2.status, t2.mode], ['DONE', 'COMPLETE'])
-  assert.equal(t2.output['onto-map_t_quote_form'].doneCheck.unmet.length, 0)
+  assert.equal(t2.output['onto-map_t_quote_form'].checkpointCheck.unmet.length, 0)
+
+  // a case started before the one list: its frozen step carries checkpoints and done side by side — judged on both, nothing lost on the way
+  judge.fn = (items) => items.map((x) => ({ i: x.i, ok: x.c !== '유효기간 30일이 적혀 있다', note: '' }))
+  const old = await agentStep(['품목마다 단가'], { done: DONE })
+  const r5 = await R.finishStep({ row: old.row, act: old.act, values: { result: '견적서' }, owner: boss.id })
+  assert.deepEqual(judge.items.map((x) => x.c), ['품목마다 단가', ...DONE], '옛 단계는 둘을 합쳐 판단')
+  assert.deepEqual([r5.draft, r5.unmet], [true, ['유효기간 30일이 적혀 있다']])
 
   // the model cannot judge: unmet (the person looks), and a step without criteria is not checked at all
   judge.fn = null
   const seen = judge.seen
   const c = await agentStep(DONE.slice(0, 1))
-  const r3 = await R.finishStep({ row: c.row, act: c.act, values: { result: '견적서' }, owner: boss.id, checks: [] })
+  const r3 = await R.finishStep({ row: c.row, act: c.act, values: { result: '견적서' }, owner: boss.id })
   assert.deepEqual([r3.draft, r3.unmet], [true, DONE.slice(0, 1)])
   const d = await agentStep([])
-  const r4 = await R.finishStep({ row: d.row, act: d.act, values: { result: '견적서' }, owner: boss.id, checks: [] })
+  const r4 = await R.finishStep({ row: d.row, act: d.act, values: { result: '견적서' }, owner: boss.id })
   assert.equal(r4.draft, undefined)
-  assert.equal(judge.seen, seen, '기준이 없으면 모델을 부르지 않는다')
-  assert.equal(R.checkDone([], {}) instanceof Promise, true)
-  assert.equal(await R.checkDone([], {}), null)
+  assert.equal(judge.seen, seen, '체크포인트가 없으면 모델을 부르지 않는다')
+  assert.equal(R.checkCheckpoints([], {}) instanceof Promise, true)
+  assert.equal(await R.checkCheckpoints([], {}), null)
 })
 
 test('LN-I-07 스냅샷 계약: 고정 앞 갈래 · 흐름 properties 객체 · 레인이 실린 활동', async () => {
@@ -385,7 +409,7 @@ async function agentStepOf({ engine = 'map', role = '재무', bindings = [], wit
   const [row] = await q(`insert into todolist (id, tenant_id, user_id, proc_inst_id, root_proc_inst_id, activity_id, activity_name, status, agent_mode, agent_orch, tool)
                          values (gen_random_uuid(), $1, $2, $3, $3, 't_fin', '재무 검토', 'IN_PROGRESS', 'COMPLETE', 'pgpt-pro-onto', 'formHandler:fin_form') returning *`, [TENANT, agent, inst])
   // (a Classic agent role · an AI-to-the-end lane: the step is filed under 업무 에이전트, its lane names the role)
-  const act = { id: 't_fin', name: '재무 검토', role: '업무 에이전트', tool: 'formHandler:fin_form', checkpoints: [], done: ['마진 15% 이상'], agentMode: 'complete', agent,
+  const act = { id: 't_fin', name: '재무 검토', role: '업무 에이전트', tool: 'formHandler:fin_form', checkpoints: ['마진 15% 이상'], agentMode: 'complete', agent,
     lane: { role, mode: null, agents: [], from: null } }
   if (engine === 'map' && caseId) await q(`insert into pro_case_steps (tenant_id, case_id, proc_inst_id, todo_id, task, kind, mode, state, act) values ($1,$2,$3,$4,'재무 검토','agent','hotl','planned',$5)`, [TENANT, caseId, inst, row.id, act])
   return { row, act, agent, inst, caseId }
@@ -399,7 +423,7 @@ test('LN-I-09 레인의 담당자: 에이전트뿐인 역할도 설정의 담당
   const agentOnly = [{ role: '업무 에이전트', userId: null, name: '', from: 'agent' }]
   for (const engine of ['map', 'bpm']) {
     const a = await agentStepOf({ engine, bindings: agentOnly })
-    const r = await R.finishStep({ row: a.row, act: a.act, values: { result: '마진 12%로 검토' }, owner: boss.id, checks: [] })
+    const r = await R.finishStep({ row: a.row, act: a.act, values: { result: '마진 12%로 검토' }, owner: boss.id })
     assert.deepEqual([r.draft, r.to, r.toFrom, r.toWhy], [true, finance.id, 'settings', undefined], `${engine}: 「해당 레인의 담당자에게」`)
     const [t] = await q(`select user_id, agent_mode::text as mode, agent_config from todolist where id=$1`, [a.row.id])
     assert.ok(t.user_id.split(',').includes(finance.id))
@@ -411,33 +435,33 @@ test('LN-I-09 레인의 담당자: 에이전트뿐인 역할도 설정의 담당
   }
   // nobody to find: no case at all — the owner, and why
   const lone = await agentStepOf({ engine: 'bpm', withCase: false, role: '법무' })
-  const r = await R.finishStep({ row: lone.row, act: lone.act, values: { result: '검토' }, owner: boss.id, checks: [] })
+  const r = await R.finishStep({ row: lone.row, act: lone.act, values: { result: '검토' }, owner: boss.id })
   assert.deepEqual([r.to, r.toFrom, r.toWhy], [boss.id, 'owner', 'no_case'])
   const [t] = await q(`select agent_config from todolist where id=$1`, [lone.row.id])
   assert.equal(t.agent_config.to_person.why, 'no_case')
   // the role held by two people: the owner, why several
   await q(`insert into pro_role_assignments (tenant_id, proc_def_id, role, user_id) values ($1,'p1','법무',$2), ($1,'p2','법무',$3)`, [TENANT, sales.id, finance.id])
   const two = await agentStepOf({ engine: 'map', bindings: agentOnly, role: '법무' })
-  const r2 = await R.finishStep({ row: two.row, act: two.act, values: { result: '검토' }, owner: boss.id, checks: [] })
+  const r2 = await R.finishStep({ row: two.row, act: two.act, values: { result: '검토' }, owner: boss.id })
   assert.deepEqual([r2.to, r2.toWhy], [boss.id, 'several'])
   judge.fn = null
 })
 
-test('LN-I-10 완료 기준은 만든 파일도 본다: 이름 · 크기 · 작은 글 파일의 앞부분', async () => {
+test('LN-I-10 체크포인트 판단은 만든 파일도 본다: 이름 · 크기 · 작은 글 파일의 앞부분', async () => {
   const R = await import('../lib/ontology/run.js')
   let seen = ''
   judge.fn = (items, output) => { seen = output; return items.map((x) => ({ i: x.i, ok: /견적서\.xlsx/.test(output) && (!/30일/.test(x.c) || /유효기간 30일/.test(output)), note: '' })) }
   const files = [{ name: '산출물/01_견적서 작성/견적서.xlsx', size: 18234 }, { name: '산출물/01_견적서 작성/메모.md', size: 40, excerpt: '# 메모\n유효기간 30일로 적음' }]
-  const r = await R.checkDone(['견적서.xlsx 첨부', '유효기간 30일 기재'], { result: '견적서를 만들었어요' }, { files })
+  const r = await R.checkCheckpoints(['견적서.xlsx 첨부', '유효기간 30일 기재'], { result: '견적서를 만들었어요' }, { files })
   assert.deepEqual(r.met, ['견적서.xlsx 첨부', '유효기간 30일 기재'])
   assert.match(seen, /\[작업 폴더에 만든 파일\]\n- 산출물\/01_견적서 작성\/견적서\.xlsx \(18234 bytes\)/)
   assert.match(seen, /메모\.md \(40 bytes\)\n  # 메모\n  유효기간 30일로 적음/)
   // a result that lists its files by name only (values.files): those too
-  const r2 = await R.checkDone(['견적서.xlsx 첨부'], { result: '끝냈어요', files: ['견적서.xlsx'] })
+  const r2 = await R.checkCheckpoints(['견적서.xlsx 첨부'], { result: '끝냈어요', files: ['견적서.xlsx'] })
   assert.deepEqual(r2.met, ['견적서.xlsx 첨부'])
   // the model down: unmet, as before
   judge.fn = null
-  const r3 = await R.checkDone(['견적서.xlsx 첨부'], { result: '끝냈어요' }, { files })
+  const r3 = await R.checkCheckpoints(['견적서.xlsx 첨부'], { result: '끝냈어요' }, { files })
   assert.deepEqual(r3.unmet, ['견적서.xlsx 첨부'])
 })
 
