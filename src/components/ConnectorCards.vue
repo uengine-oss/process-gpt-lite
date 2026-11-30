@@ -60,6 +60,8 @@ async function connectGoogle(where) {
   try {
     // (another account connected: asks first, naming both and the mailbox that moves — src/googleConnect.js connectWithCare)
     if (where === 'login') await connectWithCare()
+    // 「Drive 에 올리기 허용」: the connected account, with uploading to its Drive added (the agent's drive_upload · drive_create_folder)
+    else if (where === 'drive') await connectWithCare({ scopes: ['drive_upload'] })
     else if (where === 'phone') await connectOnPhone()
     else await connectInBrowser(app, router)
   } catch (e) { gErr.value = e.message } finally { busy.value = false }
@@ -98,6 +100,9 @@ async function saveToken() {
           <div v-if="c.connected && gs?.other" class="gwarn" role="status" data-testid="google-other-account">
             <span>{{ gs.notice }}</span>
             <button class="dark-btn sm press" :disabled="busy" data-testid="google-reconnect-login" @click="connectGoogle('login')">로그인 계정으로 다시 연결</button>
+          </div>
+          <div v-if="c.connected && gs && gs.upload === false" class="alts">
+            <button class="re" :disabled="busy" data-testid="google-allow-drive-upload" @click="connectGoogle('drive')">Drive 에 올리기 허용</button>
           </div>
           <template v-if="!c.connected">
             <button class="dark-btn login press" :disabled="busy" data-testid="connect-google-login" @click="connectGoogle('login')">Google 연결(로그인한 계정으로)</button>

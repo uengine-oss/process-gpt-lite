@@ -10,6 +10,8 @@
 //   GS-I-05 돌아가는 곳과 말: 거절 → google_error=<코드> · 다른 브라우저 · 두 번 · 이상한 경로 · 휴대폰에서 연결, 주소에 이메일 없음
 //   GS-I-06 앞의 갱신 토큰은 같은 계정일 때만 이어 쓴다
 //   GS-I-07 Drive 도구: 다른 계정의 404 는 두 주소와 함께 · 연결이 없으면 「Google 연결(로그인한 계정으로)」
+//   GS-I-09 Drive 에 올리기: 올리기 범위가 없는 연결은 채팅에 「Drive 에 올리기 허용」 단추(한 번만) · 허용하면 연결된 계정 그대로 범위만 더해지고
+//           그 사람의 Drive 에 올라간다 · 연결이 없으면 「Google 연결(로그인한 계정으로)」 단추 (2026-11-30)
 //   GS-I-08 로그에 주소가 없다
 // Run: node --test --test-concurrency=1 --test-timeout=180000 test/googleConnectSso.integration.test.js  (needs the local Supabase)
 import test, { after } from 'node:test'
@@ -62,11 +64,16 @@ const ANSWER = {
   status: 'J', titleCol: 'A', show: ['J', 'K'], links: [], recent: 5,
 }
 const llm = { design: 0 }
-const drive = { calls: [] }
+const drive = { calls: [], uploads: [] }
 const real = globalThis.fetch
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url)
   if (u.startsWith(config.google.sheetsUrl)) return sheets.handle(u, init)
+  // (uploads: the person's own Drive takes the file — GS-I-09)
+  if (u.startsWith('https://www.googleapis.com/upload/drive/v3/')) {
+    drive.uploads.push({ url: u, auth: init.headers?.Authorization })
+    return Response.json({ id: 'up-1', name: '회의 요약.txt', mimeType: 'text/plain', webViewLink: 'https://drive.google.com/file/d/up-1/view', size: '12' })
+  }
   if (u.startsWith('https://www.googleapis.com/drive/v3/')) {
     drive.calls.push(u)
     return Response.json({ error: { code: 404, message: 'File not found: 1DriveFileOfTheSignedInAccount.', errors: [{ reason: 'notFound', domain: 'global' }] } }, { status: 404 })
@@ -86,6 +93,8 @@ after(async () => {
   for (const c of closers) c()
   for (const u of users) {
     await q('delete from pro_panels where user_id=$1', [u.id]).catch(() => {})
+    await q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [u.id]).catch(() => {})
+    await q('delete from pro_threads where user_id=$1', [u.id]).catch(() => {})
     for (const t of ['pro_mail_accounts', 'pro_vault_items', 'pro_vault_keys', 'pro_vault_audit', 'pro_team_members', 'pro_profile']) await q(`delete from ${t} where user_id=$1`, [u.id]).catch(() => {})
     await q('delete from users where id=$1', [u.id]).catch(() => {})
   }
@@ -343,6 +352,59 @@ test('GS-I-07 Drive 도구: 다른 계정의 404 는 두 주소와 함께 · 같
     (e) => e.code === 'drive_other_account' && e.message.includes('minjae.home@example.test') && e.message.includes(v.email) && /파일이 로그인 계정 것이면 로그인 계정으로 다시 연결하세요/.test(e.message))
   assert.ok(drive.calls.length >= 2)
   assert.match(connector.notConnected(), /「Google 연결\(로그인한 계정으로\)」/)
+})
+
+test('GS-I-09 Drive 에 올리기: 범위가 없으면 채팅에 「Drive 에 올리기 허용」 단추 하나 · 허용하면 같은 계정에 범위만 더해져 그 사람의 Drive 에 올라간다 · 연결이 없으면 연결 단추', { skip: !db }, async () => {
+  const { google: connector } = await import('../mcp/connectors/google.js')
+  const { GOOGLE_SCOPES } = await import('../lib/mail.js')
+  const FILE = 'https://www.googleapis.com/auth/drive.file'
+  const tool = (n) => connector.tools.find((t) => t.name === n)
+  const chips = (u) => q(`select m.content from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$1 and m.kind='chip' order by m.created_at`, [u.id])
+  const u = await person('서지안')
+  const ctx = { user: { id: u.id, email: u.email }, conv: null }
+  // a connection made before uploads were asked for: everything but drive.file
+  google.state.scope = GOOGLE_SCOPES.filter((x) => x !== FILE).join(' ')
+  try { await connectVia(u) } finally { google.state.scope = null }
+  assert.equal((await call(u, 'GET', '/auth/google/status')).body.upload, false)
+  assert.equal(await connector.allowed(u.id, 'drive_search'), true)
+  const refused = await tool('drive_upload').run(u.id, { content: '오늘 회의 요약', name: '회의 요약.txt' }, ctx).then(() => null, (e) => e)
+  assert.equal(refused?.detail?.error, 'drive_upload_not_allowed')
+  assert.equal(refused.detail.button_in_chat, true)
+  assert.match(refused.detail.message, /회사 관리자에게 요청할 일이 아니에요/)
+  await tool('drive_create_folder').run(u.id, { name: '자료' }, ctx).catch(() => {})
+  const offered = await chips(u)
+  assert.equal(offered.length, 1, '단추는 하나')
+  assert.deepEqual([offered[0].content.go, offered[0].content.scopes, offered[0].content.text], ['google-connect', ['drive_upload'], 'Drive 에 올리기 허용'])
+  assert.equal(drive.uploads.length, 0, 'Google 에는 아무것도 보내지 않았다')
+  // the button: the connected account first, drive.file added, back in the chat
+  const allow = await connectVia(u, { scopes: ['drive_upload'], back: '/chat' })
+  assert.equal(allow.asked.login_hint, u.email)
+  assert.ok(allow.asked.scope.split(' ').includes(FILE))
+  assert.ok(!allow.asked.scope.split(' ').includes('https://www.googleapis.com/auth/drive'), 'Drive 전체 범위는 묻지 않는다')
+  assert.equal(allow.location, `${PUBLIC}/chat?google=connected`)
+  assert.equal((await call(u, 'GET', '/auth/google/status')).body.upload, true)
+  assert.deepEqual(await mailboxOf(u), { provider: 'gmail', address: u.email }, '메일함은 그대로')
+  const out = await tool('drive_upload').run(u.id, { content: '오늘 회의 요약', name: '회의 요약.txt' }, ctx)
+  assert.deepEqual([out.id, out.webViewLink, out.account], ['up-1', 'https://drive.google.com/file/d/up-1/view', u.email])
+  assert.equal(drive.uploads.length, 1)
+  assert.equal(drive.uploads[0].auth, `Bearer ${(await secOf(u)).access_token}`, '그 사람의 토큰으로')
+  assert.equal((await chips(u)).length, 1)
+  // the consent that comes back without the permission: said by its code, the connection as it was
+  const w = await person('문가온')
+  google.state.scope = GOOGLE_SCOPES.filter((x) => x !== FILE).join(' ')
+  try {
+    await connectVia(w)
+    const no = await connectVia(w, { scopes: ['drive_upload'] })
+    assert.equal(errorOf(no.location), 'consent_no_drive_upload')
+  } finally { google.state.scope = null }
+  assert.equal((await call(w, 'GET', '/auth/google/status')).body.upload, false)
+  // no connection at all: the button that connects, in their chat
+  const n = await person('표다온')
+  const said = JSON.parse(await connector.notConnected('drive_upload', { user: { id: n.id, email: n.email }, conv: null }))
+  assert.equal(said.error, 'google_not_connected')
+  assert.equal(said.button_in_chat, true)
+  const nc = await chips(n)
+  assert.deepEqual([nc.length, nc[0].content.go, nc[0].content.scopes, nc[0].content.text], [1, 'google-connect', undefined, 'Google 연결(로그인한 계정으로)'])
 })
 
 test('GS-I-08 서버 기록에 주소가 없다', { skip: !db }, async () => {

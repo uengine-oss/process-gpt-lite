@@ -2431,7 +2431,7 @@ cd server && node --test test/sheetPanels.test.js                               
 cd server && node --test --test-concurrency=1 test/sheetPanels.integration.test.js   # 통합 14 (실제 DB · 가짜 Sheets API)
 cd e2e && RT_REPORT=feature npx playwright test --project=feature tests/feature/sheet-panels.spec.js --workers=1   # 공용 녹화 잠금 안에서 실행 · F-SP-01~03
 cd server && node --test test/googleAccount.test.js                                  # 단위 GS-01~07 — 로그인한 계정으로 한 번에 연결(스펙 google-connect)
-cd server && node --test --test-concurrency=1 test/googleConnectSso.integration.test.js   # 통합 GS-I-01~08 (실제 DB · 보관함 · 연결 · 콜백 라우트 · 가짜 Google OAuth · 가짜 Sheets/Drive)
+cd server && node --test --test-concurrency=1 test/googleConnectSso.integration.test.js   # 통합 GS-I-01~09 (실제 DB · 보관함 · 연결 · 콜백 라우트 · 가짜 Google OAuth · 가짜 Sheets/Drive)
 ```
 
 2026-11-29 사용자 질문 「왜 구글 드라이브 연결이 SSO 연결로 바로 안되는 것인가?」(시트 패널이 「Sheets API off」 · 「Drive 404」로 실패한 화면): 운영 로그인(공유 Supabase Google 로그인)은 사용자가 누구인지만 알려 주고 Drive · Sheets 토큰은 주지 않는다. 공유 로그인은 그대로 두고, Lite의 「Google 연결」을 로그인 계정으로 한 번에 할 수 있게 했다(스펙 `google-connect` 「Google 연결은 로그인한 계정으로 한 번에 …」).
@@ -2577,6 +2577,32 @@ cd server && PRO_ONTOLOGY_BOLT_URL=bolt://127.0.0.1:7687 PRO_ONTOLOGY_USER=… P
 | 실제 Ontological 엔진(운영 이미지 b7587c7)에서 제품의 라우트를 통해 이 기능의 Cypher를 실행한다(15개 묶음, 대역과 비교) | 실제 엔진 11-29 | `server/scripts/check-formal-graph.mjs` → `openspec/specs/process-map-formal/e2e/results/real-engine.txt` | 실측(직접 실행) | ✅(15/15, CI 아님) |
 | 휴대폰 390: BPMN 탭에서 레인 목록을 보여 준다. 레인 시트 · 단계 패널이 열리며, 가로로 넘치지 않는다 | 녹화 rec-1815 | F-PO-31 | feature | ✅ |
 | BFF를 여러 대 띄웠을 때 다른 서버에서도 같은 레인 · 연결을 확인한다(서버 메모리에 상태 없음) | 확장 원칙 | — | — | ✗(설계상 보장, 두 서버 시험 없음 — 작업 넘겨받기는 CI-06 · CI-08에서 한 BFF 안의 같은 작업 행으로 확인) |
+
+### 92. 사람 자신의 Google Drive 에 올리기 · 새 폴더 · 폴더 보기 — 올리기 범위가 없으면 채팅에 「Drive 에 올리기 허용」 단추 (스펙 `google-connect` 「에이전트는 사람 자신의 Google Drive 에 파일을 올리고 폴더를 만든다」)
+
+근거: 2026-11-30 사용자 — 「lite 에서는 회사에서 설정한 공용 계정외에 사용자 자신의 구글 계정 연동된 구글 드라이브도 동작해야함」. 에이전트가 회사에서 설정한 Drive 도구(서비스 계정)로 파일을 올리다 저장 공간이 없다는 거절을 받고, 사람에게 관리자에게 요청하라고 답한 대화. 이제 그 사람이 연결한 자기 Google 계정의 Drive 에 올린다(`drive_upload` · `drive_create_folder` · `drive_list`).
+
+Google 은 부르지 않는다. 단위 시험은 시험 안에서 띄운 가짜 Drive(127.0.0.1, 빈 포트)를 `config.google.driveUrl` · `driveUploadUrl` 이 가리키고, 통합 시험은 실제 DB · 보관함 · 연결 라우트에 가짜 Google OAuth 를 쓴다. Playwright 시험은 없다(채팅 단추는 기존 「Google 연결」 칩과 같은 화면 요소이고, 그 칩에도 화면 시험이 없다). 그래서 「단계별 시험 수」 표는 그대로다.
+
+```bash
+cd server && node --test --test-timeout=120000 test/driveWrite.test.js                                             # 단위 GD-01~09 (가짜 Drive)
+cd server && node --test --test-concurrency=1 --test-timeout=180000 test/googleConnectSso.integration.test.js   # 통합 GS-I-09 (실제 DB · 보관함 · 가짜 Google OAuth)
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 이 대화의 파일(에이전트가 만든 파일 · 사람이 올린 파일)을 이름이나 작업 폴더 경로로 지정하면 그 사람의 토큰으로 그 사람의 Drive 에 올리고, id · 이름 · 여는 링크 · 올라간 계정을 돌려준다. 폴더를 지정하지 않으면 내 드라이브 맨 위에 올린다 | 사용자 11-30 | GD-01 · GD-02, GS-I-09 | 단위 · DB | ✅ |
+| 글을 바로 올릴 수 있고(`content` + `name`), 올릴 이름을 바꿀 수 있다. `file` 과 `content` 는 하나만 받는다 | 설계 | GD-02 | 단위 | ✅ |
+| 5MB 를 넘는 파일은 올리기 세션으로 보낸다. 50MB 를 넘으면 내용을 가져오지도 Google 에 보내지도 않는다. 세션 주소가 Drive 의 올리기 주소가 아니면 아무것도 보내지 않는다 | 설계 | GD-03 | 단위 | ✅ |
+| 새 폴더를 만들고 그 안에 올린다. 폴더 안을 폴더 먼저, 이름 순으로 본다. 이름이 없는 폴더와 형식이 다른 폴더 id 는 받지 않는다 | 사용자 11-30 | GD-04 | 단위 | ✅ |
+| 연결에 올리기 범위가 없으면 Google 에 아무것도 보내지 않고, 채팅에 「Drive 에 올리기 허용」 단추를 한 번만 올린다. 응답은 본인이 허용하는 권한이며 관리자에게 요청할 일이 아니라고 알린다. 허용 동의는 `drive.file` 만 묻고 Drive 전체 범위는 묻지 않는다 | 사용자 11-30 | GD-05, GS-I-09 | 단위 · DB | ✅ |
+| 단추로 허용하면 연결된 계정을 먼저 제안하고, 범위만 더해진 채 채팅으로 돌아온다(메일함은 그대로). 허용하지 않고 돌아오면 `google_error=consent_no_drive_upload` 로 알리고 연결은 그대로 둔다 | 위임 결정 11-30 | GS-I-09 | DB | ✅ |
+| Google 이 연결되지 않았으면 채팅에 「Google 연결(로그인한 계정으로)」 단추를 올린다. Lite 채팅이 아닌 대화에서는 단추 없이 설정 › 계정을 안내한다 | 사용자 11-30 | GD-06, GS-I-09 | 단위 · DB | ✅ |
+| 파일을 찾지 못했거나, 같은 이름이 여럿이거나, 아직 내용을 가져올 수 없으면 올리지 않고 까닭을 알린다 | 설계 | GD-07 | 단위 | ✅ |
+| Google 의 거절을 풀어서 알린다: 저장 공간 가득 · 쓸 수 없는 폴더 · 다른 계정(두 주소). 토큰의 범위가 모자라다는 거절에는 같은 허용 단추를 올린다. 그 밖의 거절은 Google 의 안내 그대로 | 사용자 11-30 | GD-08 | 단위 | ✅ |
+| 올리기 · 새 폴더 도구는 범위가 없어도 목록에 보인다. 찾기 · 읽기 · 폴더 보기는 읽기 범위가 있어야 보인다(올리기 범위만으로는 보이지 않음) | 설계 | GD-09 | 단위 | ✅ |
+| 채팅의 「Drive 에 올리기 허용」 단추 · 설정 › 계정의 같은 단추 · 확인 창을 실제 화면에서 확인한다 | — | — | feature | ✗ |
+| 운영의 에이전트 파드에서 이번 답에 만든 파일을 올린다(저장소 사본 경로) · 실제 Google Drive(회사 클라이언트 · `drive.file` 동의 · 이미 있던 폴더에 넣기) | 운영 확인 | — | 운영 | ✗ |
 
 ### 쓸 때 주의
 

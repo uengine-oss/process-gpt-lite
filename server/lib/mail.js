@@ -28,12 +28,18 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/gmail.compose',
   'https://www.googleapis.com/auth/drive.readonly',
+  // the agent's Drive uploads and new folders in the person's own Drive (mcp/connectors/google.js drive_upload · drive_create_folder,
+  // 2026-11-30 「사용자 자신의 구글 계정 연동된 구글 드라이브도 동작해야함」): drive.file — a non-sensitive scope that lets Lite make files
+  // and folders and change only the ones it made, never the rest of the Drive (reading everything is drive.readonly's, above)
+  'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/youtube.readonly',
 ]
 // Asked for only when the person allows it, on top of GOOGLE_SCOPES (incremental consent: include_granted_scopes keeps
 // what was granted before). sheets: appending rows from a panel bound to a Google sheet (lib/sheetPanels) — reading
-// works with drive.readonly above.
-export const EXTRA_SCOPES = { sheets: 'https://www.googleapis.com/auth/spreadsheets' }
+// works with drive.readonly above. drive_upload: drive.file for a connection made before it was among GOOGLE_SCOPES (or whose
+// person left it out on Google's screen) — 「Drive 에 올리기 허용」, offered when an upload is refused for it.
+export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
+export const EXTRA_SCOPES = { sheets: 'https://www.googleapis.com/auth/spreadsheets', drive_upload: DRIVE_FILE_SCOPE }
 export const extraScopes = (names) => [...new Set((Array.isArray(names) ? names : []).filter((n) => Object.hasOwn(EXTRA_SCOPES, n)))]
 // whether this request's (or job's) tenant can connect Google
 export const googleEnabled = async (tenant = config.tenantId) => !!(await clientFor(tenant))

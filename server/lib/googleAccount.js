@@ -46,7 +46,7 @@ export function backPath(v) {
 // What a connection that comes back to a page may say went wrong: these codes only (the screen has a fixed sentence for each —
 // src/googleBackWords.js — and shows nothing for any other value)
 export const CONNECT_ERRORS = ['expired', 'other_browser', 'other_workspace', 'denied', 'google_failed', 'no_code', 'client_removed', 'exchange_failed',
-  'unverified_email', 'consent_no_sheets', 'consent_no_gmail', 'consent_other_account', 'consent_dropped_mail', 'failed']
+  'unverified_email', 'consent_no_sheets', 'consent_no_drive_upload', 'consent_no_gmail', 'consent_other_account', 'consent_dropped_mail', 'failed']
 export const errorCodeOf = (e) => (CONNECT_ERRORS.includes(e?.code) ? e.code : 'failed')
 
 // Where a connection started in this browser lands: 'here' on the page it came from, 'phone' on Settings › Accounts — with
