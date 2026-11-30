@@ -15,6 +15,9 @@ import FIcon from './FIcon.vue'
 import Avatar from './Avatar.vue'
 import FileView from '../files/FileView.vue'
 import { folders as F, rawUrl, whoOf, ago } from '../../foldersApi.js'
+// a file in the trash (server lib/folders/trash.js): read only — from the version before it went (ref_ = that commit), or from a folder
+// that is itself in the trash (trash.folderId: its owner's own routes)
+import { trash as TR, trashRawUrl } from './trashApi.js'
 import { useApp } from '../../stores/app.js'
 import { viewOf, kindOf, kindLabel, baseName, fmtSize } from './fileKind.js'
 
@@ -23,8 +26,10 @@ const props = defineProps({
   folder: Object,        // { slug, name }
   ref_: { type: String, default: 'main' }, // 'main' or a variation id
   refLabel: String,
+  trash: { type: Object, default: null }, // { folderId?, restore?: true } — a file in the trash
 })
-const emit = defineEmits(['close', 'changed'])
+const emit = defineEmits(['close', 'changed', 'restore'])
+const inTrashFolder = computed(() => props.trash?.folderId || '')
 const router = useRouter()
 const app = useApp()
 const maximized = ref(false)
@@ -36,7 +41,7 @@ const err = ref('')
 const kindPath = computed(() => props.file?.source_path || info.value?.ref?.from?.path || props.file?.path)
 const view = computed(() => viewOf(kindPath.value))
 const isText = computed(() => ['markdown', 'code', 'text', 'csv'].includes(view.value) || view.value === 'none')
-const url = computed(() => rawUrl(props.folder.slug, props.file.path, props.ref_))
+const url = computed(() => (inTrashFolder.value ? trashRawUrl(inTrashFolder.value, props.file.path) : rawUrl(props.folder.slug, props.file.path, props.ref_)))
 const card = computed(() => info.value?.card || props.file.card || null)
 // a file under a reference slot (server lib/folders/refs.js): read from its original folder, never edited from here — 「원본 열기」 goes there
 const origin = computed(() => (props.ref_ === 'main' && info.value?.ref?.from) || null)
@@ -48,9 +53,9 @@ function openOrigin() {
 
 watch(() => [props.file?.path, props.ref_], async () => {
   text.value = null; info.value = null; err.value = ''
-  if (props.ref_ === 'main') info.value = await F.file(props.folder.slug, props.file.path).catch(() => null)
+  if (props.ref_ === 'main' && !inTrashFolder.value) info.value = await F.file(props.folder.slug, props.file.path).catch(() => null)
   if (isText.value) {
-    try { text.value = await F.text(props.folder.slug, props.file.path, props.ref_) } catch (e) { err.value = e.message }
+    try { text.value = inTrashFolder.value ? await TR.folderText(inTrashFolder.value, props.file.path) : await F.text(props.folder.slug, props.file.path, props.ref_) } catch (e) { err.value = e.message }
   }
 }, { immediate: true })
 // editing main's document in IeumOffice: {path, base (the version opened), session} while it is open
@@ -62,6 +67,7 @@ let closing = false
 let changed = false
 const session = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 async function editorUrl() {
+  if (inTrashFolder.value) { const t = await TR.folderPublish(inTrashFolder.value, props.file.path); editing.value = null; return { url: t.url, editable: false } }
   const r = await F.publishInfo(props.folder.slug, props.file.path, props.ref_)
   editing.value = r.editable ? { path: props.file.path, base: r.sha, session: session() } : null
   return { url: r.url, editable: !!r.editable }
@@ -124,11 +130,11 @@ async function downloadSource({ last = false } = {}) {
   const moved = p !== props.file.path
   // (a slot named without the extension: the original's, for the saved file)
   const ext = !/\.[^./]+$/.test(baseName(p)) ? (/\.[^./]+$/.exec(kindPath.value || '') || [''])[0] : ''
-  return { url: rawUrl(props.folder.slug, p, props.ref_, true), name: baseName(p) + ext, ...(moved ? { note: `다른 사람이 먼저 고쳐 내 수정은 따로 저장돼 있어요 — 그 파일을 내려받았어요 · ${baseName(p)}` } : {}) }
+  return { url: inTrashFolder.value ? trashRawUrl(inTrashFolder.value, p, true) : rawUrl(props.folder.slug, p, props.ref_, true), name: baseName(p) + ext, ...(moved ? { note: `다른 사람이 먼저 고쳐 내 수정은 따로 저장돼 있어요 — 그 파일을 내려받았어요 · ${baseName(p)}` } : {}) }
 }
 defineExpose({ leave })
 // (a commit: the version a file mention named — 멘션한 때의 판)
-const where = computed(() => (props.ref_ === 'main' ? '기준본(main)' : /^[0-9a-f]{40}$/.test(props.ref_ || '') ? props.refLabel || '이전 판' : `변형 ${props.refLabel || ''}`))
+const where = computed(() => (props.trash ? '휴지통 · 읽기 전용' : props.ref_ === 'main' ? '기준본(main)' : /^[0-9a-f]{40}$/.test(props.ref_ || '') ? props.refLabel || '이전 판' : `변형 ${props.refLabel || ''}`))
 // the chat composer gets the question started; the folder name makes the agent work in this folder
 function ask() {
   const draft = `${props.folder.name} 폴더의 ${props.file.path} `
@@ -153,6 +159,12 @@ function ask() {
           <button class="tb ic press" title="닫기" @click="close"><Icon name="close" :size="16" /></button>
         </header>
         <div class="body">
+          <!-- a file in the trash: read only here, 「되살리기」 brings it back -->
+          <div v-if="trash" class="refband trashband" data-test="trash-band" role="note">
+            <Icon name="trash" :size="15" />
+            <span class="rbt"><b>휴지통에 있는 파일</b><span class="rbo"> · 지우기 전 판 · 읽기 전용</span></span>
+            <button v-if="trash.restore" class="tb press" data-test="trash-preview-restore" @click="emit('restore')">되살리기</button>
+          </div>
           <div v-if="origin" class="refband" data-test="ref-band" role="note">
             <FIcon name="ref" :size="15" />
             <span class="rbt"><b>참조된 자료</b><span class="rbo"> · 원본: {{ origin.name }}/{{ origin.path }}</span></span>
@@ -174,6 +186,7 @@ function ask() {
           <p class="abs">{{ card.abstract }}</p>
           <div v-if="card.keywords?.length" class="kws"><span v-for="k in card.keywords" :key="k">{{ k }}</span></div>
         </template>
+        <p v-else-if="trash" class="muted" data-test="trash-preview-note">휴지통에 있는 파일이라 지우기 전 판을 읽기만 해요. 문서 카드는 되살린 뒤에 다시 생겨요.</p>
         <p v-else-if="ref_ !== 'main'" class="muted">문서 카드는 main 에 반영된 파일에 만들어요.</p>
         <p v-else-if="info?.card_error" class="muted">카드를 만들지 못했어요({{ info.card_error }}). 파일은 이름과 위치로 찾아져요.</p>
         <p v-else-if="info && /\.(md|txt|csv|docx|xlsx|pptx|hwpx|pdf)$/i.test(file.path)" class="muted">카드를 만드는 중이에요. 잠시 뒤 다시 열어 보세요.</p>
@@ -188,7 +201,7 @@ function ask() {
           <dt>색인</dt><dd>{{ card?.abstract ? '문서 카드' : '파일 목록' }}</dd>
         </dl>
 
-        <div class="acts">
+        <div v-if="!trash" class="acts">
           <button class="act press" @click="ask"><FIcon name="chat" :size="16" /> 에이전트에게 이 파일로 묻기</button>
         </div>
       </aside>
@@ -234,6 +247,10 @@ function ask() {
 .rbt b { font-weight: 600; color: #1f63b8; }
 .rbo { color: var(--text-secondary); }
 :root[data-theme="dark"] .body > .refband { background: rgba(120, 175, 255, .12); color: #9cc7ff; }
+.body > .trashband { background: rgba(226, 150, 40, .1); color: #a86400; }
+.trashband .rbt b { color: #a86400; }
+:root[data-theme="dark"] .body > .trashband { background: rgba(240, 180, 90, .12); color: #f0b45a; }
+:root[data-theme="dark"] .trashband .rbt b { color: #f0b45a; }
 :root[data-theme="dark"] .rbt b { color: #9cc7ff; }
 /* a phone: the status takes the title's row room */
 @media (max-width: 520px) { .hd { flex-wrap: wrap; height: auto; min-height: 60px; padding-top: 8px; padding-bottom: 8px; } .sv { order: 10; max-width: 100%; flex-basis: 100%; } }

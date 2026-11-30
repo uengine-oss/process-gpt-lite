@@ -59,7 +59,7 @@ async function findFolder(user, key) {
   const k = nfc(key)
   const editRoles = Object.keys(S.RANK).filter((r) => S.RANK[r] >= S.RANK.editor)
   const mine = await q(`select f.slug, f.name from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
-                        where f.tenant_id=$1 and f.kind='managed' and m.role = any($3) order by f.updated_at desc nulls last limit 500`,
+                        where f.tenant_id=$1 and f.kind='managed' and m.role = any($3) and ${S.notTrashed('f')} order by f.updated_at desc nulls last limit 500`,
   [(await import('../config.js')).config.tenantId, String(user.id), editRoles])
   const exact = mine.find((x) => x.slug === k || nfc(x.name) === k)
   if (exact) return exact

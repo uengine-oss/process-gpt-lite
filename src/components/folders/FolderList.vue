@@ -17,14 +17,16 @@ import { desktopApp, runner, pairThis } from '../../localRunner.js'
 // a folder of the computer dropped on the list (or on 「새 폴더」): a new folder by its name, its contents up once — previewed first
 // (src/folderDrop.js, FolderDropSheet.vue); in the desktop app with its bridge it can instead become a 「내 PC 폴더」 (pickPcFolder)
 import FolderDropSheet from './FolderDropSheet.vue'
+// 휴지통 — 「휴지통 뒤지기」: my trashed folders and what was deleted in the folders I edit (server lib/folders/trash.js)
+import TrashView from './TrashView.vue'
 import { compileRules, entriesOf, walk } from '../../folderDrop.js'
 import { useApp } from '../../stores/app.js'
 
 const emit = defineEmits(['preview'])
 const router = useRouter()
 const route = useRoute()
-// 폴더 | 스킬: skills are folders too (variations, 반영 요청, review), listed on their own
-const tab = computed(() => (route.query.tab === 'skills' ? 'skills' : 'folders'))
+// 폴더 | 스킬 | 휴지통: skills are folders too (variations, 반영 요청, review), listed on their own; ?tab=trash&folder=<slug> is one folder's trash
+const tab = computed(() => (route.query.tab === 'skills' ? 'skills' : route.query.tab === 'trash' ? 'trash' : 'folders'))
 const skills = ref(null)
 const skillFilter = ref('all')
 async function loadSkills() { try { skills.value = await F.skills() } catch (e) { err.value = e.message } }
@@ -211,6 +213,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
       <div class="seg glass-thin">
         <button :class="{ on: tab === 'folders' }" @click="router.replace({ query: {} })">폴더</button>
         <button :class="{ on: tab === 'skills' }" @click="router.replace({ query: { tab: 'skills' } })">스킬</button>
+        <button :class="{ on: tab === 'trash' }" data-test="folder-tab-trash" @click="router.replace({ query: { tab: 'trash' } })">휴지통</button>
       </div>
       <div v-if="tab === 'skills'" class="seg sm glass-thin">
         <button :class="{ on: skillFilter === 'all' }" @click="skillFilter = 'all'">전체</button>
@@ -245,7 +248,8 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
       <p v-if="!searching && !hits.length" class="empty">찾는 내용이 색인에 없어요. 다른 낱말로 찾아 보세요.</p>
     </div>
 
-    <p v-if="err" class="empty">{{ err }}</p>
+    <TrashView v-if="tab === 'trash'" :slug="String(route.query.folder || '')" @preview="emit('preview', $event)" />
+    <p v-else-if="err" class="empty">{{ err }}</p>
     <div v-else-if="tab === 'skills'" class="grid">
       <div class="row sk th"><span>스킬</span><span>공개</span><span>작성자</span><span>변형</span></div>
       <button v-for="k in shownSkills" :key="k.name" class="row sk glass press" @click="openSkill(k)">
@@ -404,6 +408,8 @@ button.row:hover { background: var(--regular-solid-bg); }
 .dark-btn { background: var(--ink); color: var(--ink-inverse); }
 @media (max-width: 900px) { .row { grid-template-columns: 1fr auto; } .row > :nth-child(2), .row > :nth-child(3), .row > :nth-child(4) { display: none; } }
 .tabs { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+/* a row of pills that fills a phone scrolls sideways — it never shrinks the pills */
+@media (max-width: 760px) { .tabs { overflow-x: auto; scrollbar-width: none; margin-left: -4px; margin-right: -4px; padding: 0 4px; } .tabs::-webkit-scrollbar { display: none; } .tabs .seg { flex: none; } .seg button { flex: none; white-space: nowrap; } }
 .pchint { flex-basis: 100%; display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary); margin-top: -8px; }
 .pairbtn { height: 28px; padding: 0 12px; border-radius: 14px; font-size: 12.5px; font-weight: 600; color: var(--text-primary); background: var(--button-bg); }
 .wb.pcb { background: rgba(42 120 214 / .14); color: #2a78d6; }

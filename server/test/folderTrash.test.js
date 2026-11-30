@@ -1,0 +1,519 @@
+// 폴더 휴지통 (2026-11-30 사용자, 운영 Lite: 「만든 폴더를 삭제하는 기능이 없구만... 폴더내의 폴더만 지우는 옵션도 없고... 지우면 실제
+// 지우지는 말고 휴지통으로 들어가고 30일...」 · 「휴지통 뒤지는 기능도 있어야 하고..」) — server/lib/folders/trash.js, with the local
+// database and real git:
+//   TR-I-01  폴더 전체 → 휴지통: 소유자만, 모두에게서 사라짐(목록 · slug · 검색 · 에이전트 도구 · 구성원 행 · 대화에 붙은 폴더 · git HTTP)
+//   TR-I-02  휴지통 목록: 소유자에게만, 누가 · 언제 · 남은 날, 이름으로 찾기
+//   TR-I-03  되살리기: 구성원 · 권한 · 설정 · 이력 그대로, 그사이 같은 이름이 생겼으면 「(되살림)」
+//   TR-I-04  영구 삭제: 날이 지나면 쓸기(시계 주입 · 환경 변수로 짧게)가 행과 저장소를 지움, 되살린 폴더 · 0일은 그대로, 지금 영구 삭제는 확인 뒤,
+//            다른 서버가 쓸고 있으면 쉰다(잠금)
+//   TR-I-05  연결형 폴더: 이 Lite 의 연결만 지우고 저장소는 그대로, 휴지통에 있는 동안 같은 저장소를 다시 연결하면 거절
+//   TR-I-06  지우지 않는 폴더와 까닭: 스킬 · 「내 PC」 대화 폴더 · 진행 중인 업무의 작업 폴더(끝나면 됨) · 작업본이 열린 변형 · 진행 중인 일괄 반영 ·
+//            프로젝트가 일하는 템플릿
+//   TR-I-07  참조: 원본 폴더가 휴지통에 있으면 「휴지통에 있음」(읽기 404 ref_trashed), 되살리면 다시 읽힘
+//   TR-I-08  하위 폴더 지우기 → 휴지통(경로 · 종류 · 누가 · 언제 · 남은 날 · 파일 수), 미리 보기 바이트는 지우기 전 판, 되살리기는 새 커밋
+//   TR-I-09  되살릴 자리가 차 있으면 옆에(「(되살림)」) — 파일 · 하위 폴더, 무엇이 어디로 돌아왔는지 말함
+//   TR-I-10  날이 지나면 목록에서만 빠짐(되살리기 410), 폴더 이력에는 그대로
+//   TR-I-11  권한: 보기 권한은 지우기 · 되살리기 · 휴지통 보기 모두 403, 편집자는 파일은 지우지만 폴더 전체는 못 지움, 둘러보기는 편집할 수 있는 폴더만
+//   TR-I-12  HTTP: 지우기 → 「휴지통 뒤지기」 검색 → 미리 보기(raw ?ref=) → 되살리기, 휴지통의 폴더 파일 목록 · 바이트 · 비공개 사본은 소유자에게만
+// Run: node --test --test-concurrency=1 --test-timeout=180000 test/folderTrash.test.js  (folders go to a temporary directory, rows in the
+// tenant "folder-trash-test"; everything is removed afterwards)
+import test, { after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+
+const ROOT = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'pgl-foldertrash-')))
+const TENANT = 'folder-trash-test'
+process.env.PRO_TENANT_ID = TENANT
+process.env.PRO_FOLDERS_ROOT = path.join(ROOT, 'folders')
+process.env.PRO_LLM_BASE_URL = 'http://127.0.0.1:9/v1'
+process.env.PRO_TENANT_HOSTS = ''
+delete process.env.PRO_FOLDER_TRASH_DAYS
+delete process.env.PRO_FOLDERS_LINK
+
+const { q, pool, admin } = await import('../lib/supa.js')
+const db = await q('select 1 from pro_folders limit 1').then(() => true).catch(() => false)
+const S = await import('../lib/folders/service.js')
+const G = await import('../lib/folders/git.js')
+const TR = await import('../lib/folders/trash.js')
+const R = await import('../lib/folders/refs.js')
+const { reindex, search, catalog } = await import('../lib/folders/indexer.js')
+const PS = await import('../lib/privateStore.js')
+
+const DAY = 86400_000
+const enc = (s) => Buffer.from(s)
+const hex = () => crypto.randomBytes(2).toString('hex')
+const person = (name, email) => ({ id: crypto.randomUUID(), name, email })
+const owner = person('정하윤', 'trash-owner@example.test')
+const editor = person('서하린', 'trash-editor@example.test')
+const viewer = person('한지민', 'trash-viewer@example.test')
+const outsider = person('오세훈', 'trash-out@example.test')
+const putKeys = []
+// (the company itself: a process definition belongs to one — TR-I-06)
+const hadTenant = db && (await q('select 1 from tenants where id=$1', [TENANT]).catch(() => [])).length > 0
+if (db && !hadTenant) await q('insert into tenants (id) values ($1) on conflict (id) do nothing', [TENANT]).catch((e) => console.warn('tenant row', e.message))
+after(async () => {
+  if (db) {
+    await q('delete from pro_thread_folders where user_id = any($1::uuid[])', [[owner.id, editor.id]]).catch(() => {})
+    await q('delete from pro_threads where user_id = any($1::uuid[])', [[owner.id, editor.id]]).catch(() => {})
+    await q('delete from pro_folder_ref_events where tenant_id=$1', [TENANT]).catch(() => {})
+    await q('delete from pro_folders where tenant_id=$1', [TENANT]).catch(() => {})
+    await q('delete from bpm_proc_inst where tenant_id=$1', [TENANT]).catch(() => {})
+    await q('delete from proc_def where tenant_id=$1', [TENANT]).catch(() => {})
+    if (!hadTenant) await q('delete from tenants where id=$1', [TENANT]).catch(() => {})
+    if (putKeys.length) await admin.storage.from(PS.BUCKET).remove(putKeys).catch(() => {})
+  }
+  await pool.end()
+  await fs.rm(ROOT, { recursive: true, force: true })
+})
+
+const put = async (f, p, body, who = owner) => { await S.upload(f, who, p, enc(body)); await reindex(await S.folderById(f.id), { cards: false }) }
+// a folder of 정하윤 with 서하린 as editor and 한지민 as viewer
+async function folderWith(label, files = {}) {
+  const f = await S.createFolder(owner, { name: `한빛상사 ${label} ${hex()}`, description: `${label} 자료` })
+  await S.setMember(f, owner, { type: 'user', id: editor.id, role: 'editor' })
+  await S.setMember(f, owner, { type: 'user', id: viewer.id, role: 'viewer' })
+  for (const [p, b] of Object.entries(files)) await put(f, p, b)
+  return S.folderById(f.id)
+}
+const raw = async (id) => (await q('select * from pro_folders where id=$1', [id]))[0]
+const membersOf = async (id) => (await q(`select principal_id, role from pro_folder_members where folder_id=$1 and principal_type='user' order by role`, [id])).map((m) => `${m.principal_id}:${m.role}`)
+const exists = (p) => fs.stat(p).then(() => true, () => false)
+
+test('TR-I-01 폴더 전체 → 휴지통: 소유자만, 모든 사람의 목록 · 검색 · 에이전트 도구 · 대화 · git 에서 사라진다', { skip: !db && 'no database' }, async () => {
+  const f = await folderWith('견적 모음', { '견적/2026 견적서.md': '# 견적서\n한빛상사 견적 단가\n', '안내.md': '# 안내\n' })
+  // (a conversation of 서하린 has it attached)
+  const [th] = await q(`insert into pro_threads (user_id, kind, title) values ($1,'chat','견적 묻기') returning id`, [editor.id])
+  await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'ref')`, [th.id, editor.id, f.id])
+  const TF = await import('../lib/folders/threadFolders.js')
+  assert.equal((await TF.linkOf(th.id))?.slug, f.slug)
+  // an editor may not delete the whole folder
+  await assert.rejects(TR.trashFolder(f, editor, 'editor'), (e) => e.status === 403 && /소유자/.test(e.message))
+  const before = await G.head(f.repo_path, 'main')
+  const out = await TR.trashFolder(f, owner, 'owner')
+  assert.equal(out.ok, true); assert.equal(out.daysLeft, 30)
+  assert.deepEqual(out.members.sort(), [owner.id, editor.id, viewer.id].sort())
+  // nobody's list, slug, search, readable ids, the agents' catalog
+  for (const u of [owner, editor, viewer]) {
+    assert.ok(!(await S.listFolders(u)).some((x) => x.id === f.id), `${u.name}'s list`)
+    await assert.rejects(S.access(f.slug, u), (e) => e.status === 404)
+    assert.ok(!(await S.readableFolderIds(u.id)).includes(f.id))
+    assert.ok(!(await search(u.id, '견적서')).some((h) => h.folder?.id === f.id || h.folder?.slug === f.slug))
+    assert.ok(!(await catalog(u.id, '')).some((x) => x.slug === f.slug))
+  }
+  assert.equal(await S.folderBySlug(f.slug), null)
+  assert.equal(await S.folderById(f.id), null)
+  // the agent's tools: folder_catalog · folder_files · folder_read do not find it
+  const MCP = await import('../mcp/folders.js')
+  const cat = JSON.stringify(await MCP.callTool(editor, 'folder_catalog', {}))
+  assert.ok(!cat.includes(f.slug))
+  assert.match(JSON.stringify(await MCP.callTool(editor, 'folder_files', { folder: f.slug })), /찾지 못했어요|couldn't find/)
+  // membership rows: none while it is there — kept in the mark
+  assert.deepEqual(await membersOf(f.id), [])
+  const row = await raw(f.id)
+  assert.equal(row.settings.trash.by, owner.id)
+  assert.equal(row.settings.trash.members.length, 3)
+  // the conversation no longer has it attached
+  assert.equal(await TF.linkOf(th.id), null)
+  // the repository and its history are untouched
+  assert.equal(await G.head(f.repo_path, 'main'), before)
+  // a second trash: not found
+  await assert.rejects(TR.trashFolder(f, owner, 'owner'), (e) => e.status === 404 || e.status === 409)
+  // a new folder may take its name (the trashed one keeps its slug)
+  const again = await S.createFolder(owner, { name: f.name })
+  assert.notEqual(again.slug, f.slug)
+  await q('delete from pro_folders where id=$1', [again.id])
+  await fs.rm(again.repo_path, { recursive: true, force: true })
+  await TR.restoreFolder(f.id, owner)
+  assert.equal((await TF.linkOf(th.id))?.slug, f.slug, 'attached again once restored')
+})
+
+test('TR-I-02 휴지통 목록: 소유자에게만 — 누가 · 언제 · 남은 날, 이름으로 찾기', { skip: !db && 'no database' }, async () => {
+  const f = await folderWith('회의록', { '11월.md': '# 11월\n' })
+  const now = Date.now()
+  await TR.trashFolder(f, owner, 'owner', { now })
+  const mine = await TR.trashedFolders(owner, { now: now + 2 * DAY })
+  const it = mine.find((x) => x.id === f.id)
+  assert.ok(it)
+  assert.equal(it.by.id, owner.id)
+  assert.equal(it.daysLeft, 28)
+  assert.equal(it.members, 3)
+  assert.equal(it.files, 1)
+  assert.ok(Date.parse(it.leavesAt) - Date.parse(it.at) === 30 * DAY)
+  assert.ok((await TR.trashedFolders(owner, { query: '회의록' })).some((x) => x.id === f.id))
+  assert.ok(!(await TR.trashedFolders(owner, { query: '없는 이름' })).some((x) => x.id === f.id))
+  // an editor or viewer of it does not see it — and cannot open its files
+  for (const u of [editor, viewer, outsider]) {
+    assert.ok(!(await TR.trashedFolders(u)).some((x) => x.id === f.id))
+    await assert.rejects(TR.trashedTree(f.id, u), (e) => e.status === 404)
+    await assert.rejects(TR.restoreFolder(f.id, u), (e) => e.status === 404)
+  }
+  const tree = await TR.trashedTree(f.id, owner)
+  assert.deepEqual(tree.files.map((x) => x.path), ['11월.md'])
+  await TR.restoreFolder(f.id, owner)
+})
+
+test('TR-I-03 되살리기: 구성원 · 권한 · 설정 · 이력 그대로, 그사이 같은 이름이 생겼으면 「(되살림)」', { skip: !db && 'no database' }, async () => {
+  const f = await folderWith('계약', { '계약서.md': '# 계약서\n' })
+  await q(`update pro_folders set settings = settings || '{"fulltext": true}'::jsonb where id=$1`, [f.id])
+  const members = await membersOf(f.id)
+  const head = await G.head(f.repo_path, 'main')
+  await TR.trashFolder(await S.folderById(f.id), owner, 'owner')
+  // the same name taken meanwhile
+  const other = await S.createFolder(editor, { name: f.name })
+  const back = await TR.restoreFolder(f.id, owner)
+  assert.equal(back.renamed, `${f.name} (되살림)`)
+  assert.equal(back.folder.slug, f.slug)
+  assert.deepEqual(await membersOf(f.id), members)
+  const row = await raw(f.id)
+  assert.equal(row.settings.fulltext, true)
+  assert.equal(row.settings.trash, undefined)
+  assert.equal(await G.head(f.repo_path, 'main'), head)
+  for (const [u, r] of [[owner, 'owner'], [editor, 'editor'], [viewer, 'viewer']]) assert.equal((await S.access(f.slug, u)).role, r)
+  assert.ok((await S.listFolders(editor)).some((x) => x.id === f.id))
+  // a second restore: not in the trash any more
+  await assert.rejects(TR.restoreFolder(f.id, owner), (e) => e.status === 404)
+  await q('delete from pro_folders where id=$1', [other.id])
+})
+
+test('TR-I-04 영구 삭제: 날이 지나면 쓸기가 행과 저장소를 지운다 — 되살린 것 · 0일은 그대로, 지금 영구 삭제는 확인 뒤, 잠금', { skip: !db && 'no database' }, async () => {
+  const a = await folderWith('오래된 자료', { 'a.md': '# a\n' })
+  const b = await folderWith('되살릴 자료', { 'b.md': '# b\n' })
+  const t0 = Date.now()
+  await TR.trashFolder(a, owner, 'owner', { now: t0 })
+  await TR.trashFolder(b, owner, 'owner', { now: t0 })
+  await TR.restoreFolder(b.id, owner)
+  // before the days: nothing goes
+  assert.equal((await TR.sweepTrash({ now: t0 + 29 * DAY })).removed.some((x) => x.id === a.id), false)
+  assert.ok(await raw(a.id))
+  // days 0: never
+  assert.equal((await TR.sweepTrash({ now: t0 + 400 * DAY, days: 0 })).count, 0)
+  // another server is sweeping: this one rests
+  const c = await pool.connect()
+  try {
+    await c.query('select pg_advisory_lock(hashtext($1))', [`pgpt-lite/folder-trash/${TENANT}`])
+    assert.equal((await TR.sweepTrash({ now: t0 + 31 * DAY })).busy, true)
+  } finally { await c.query('select pg_advisory_unlock(hashtext($1))', [`pgpt-lite/folder-trash/${TENANT}`]); c.release() }
+  const r = await TR.sweepTrash({ now: t0 + 31 * DAY })
+  assert.ok(r.removed.some((x) => x.id === a.id))
+  assert.equal(await raw(a.id), undefined)
+  assert.equal(await exists(a.repo_path), false, 'its repository is gone')
+  assert.deepEqual(await membersOf(a.id), [])
+  // the restored one stays
+  assert.ok(await raw(b.id))
+  assert.ok(await exists(b.repo_path))
+  // the time shortened with the environment (a fraction of a day)
+  const c2 = await folderWith('짧게', { 'c.md': '# c\n' })
+  process.env.PRO_FOLDER_TRASH_DAYS = String(1 / 86400) // one second
+  try {
+    await TR.trashFolder(c2, owner, 'owner')
+    await new Promise((ok) => setTimeout(ok, 1300))
+    assert.ok((await TR.sweepTrash()).removed.some((x) => x.id === c2.id))
+    assert.equal(await raw(c2.id), undefined)
+  } finally { delete process.env.PRO_FOLDER_TRASH_DAYS }
+  // 「지금 영구 삭제」: the owner, with the confirmation
+  const d = await folderWith('바로 지움', { 'd.md': '# d\n' })
+  await TR.trashFolder(d, owner, 'owner')
+  await assert.rejects(TR.purgeNow(d.id, owner, ''), (e) => e.status === 400)
+  await assert.rejects(TR.purgeNow(d.id, editor, d.id), (e) => e.status === 404)
+  assert.equal((await TR.purgeNow(d.id, owner, d.id)).id, d.id)
+  assert.equal(await raw(d.id), undefined)
+  assert.equal(await exists(d.repo_path), false)
+})
+
+test('TR-I-05 연결형 폴더: 이 Lite 의 연결만 지우고 저장소는 그대로', { skip: !db && 'no database' }, async () => {
+  const repo = path.join(ROOT, 'outside', `repo-${hex()}`)
+  await fs.mkdir(repo, { recursive: true })
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...a], { cwd: repo, stdio: 'pipe' })
+  git('init', '-q', '-b', 'main')
+  await fs.writeFile(path.join(repo, 'README.md'), '# 바깥 저장소\n')
+  git('add', '-A'); git('commit', '-q', '-m', 'init')
+  const head = git('rev-parse', 'HEAD').toString().trim()
+  const f = await S.registerLinked(owner, repo, { name: `한빛상사 연결 ${hex()}` })
+  await TR.trashFolder(f, owner, 'owner')
+  // while it is in the trash, the same repository is not linked again as another folder (정하윤 an administrator here: the company's owner)
+  const madeAdmin = await q(`update tenants set owner=$2 where id=$1 returning id`, [TENANT, owner.id]).then((r) => r.length > 0, () => false)
+  try {
+    if (madeAdmin) await assert.rejects(S.linkRepo(owner, { repoPath: repo, name: 'x' }), (e) => e.status === 409 && /휴지통/.test(e.message))
+    else await assert.rejects(S.linkRepo(owner, { repoPath: repo, name: 'x' }), (e) => [403, 409].includes(e.status))
+  } finally { if (madeAdmin) await q('update tenants set owner=null where id=$1', [TENANT]).catch(() => {}) }
+  await TR.purgeNow(f.id, owner, f.id)
+  assert.equal(await raw(f.id), undefined)
+  assert.equal(await exists(path.join(repo, 'README.md')), true, 'the outside repository stays')
+  assert.equal(git('rev-parse', 'HEAD').toString().trim(), head)
+})
+
+test('TR-I-06 지우지 않는 폴더와 까닭', { skip: !db && 'no database' }, async () => {
+  const why = async (f) => TR.whyNotTrash(await S.folderById(f.id) || f, 'owner')
+  // a skill's folder
+  const skillDir = path.join(S.foldersRoot(), `skill-t-${hex()}`)
+  await fs.mkdir(skillDir, { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: skillDir })
+  const [sk] = await q(`insert into pro_folders (tenant_id, slug, name, kind, repo_path, settings) values ($1,$2,$3,'skill',$4,$5) returning *`, [TENANT, path.basename(skillDir), `스킬 ${hex()}`, skillDir, { skill_name: `s-${hex()}` }])
+  assert.match(await TR.whyNotTrash(sk, 'owner'), /스킬/)
+  // the chat's 「내 PC」 folder
+  const pc = await folderWith('내 PC')
+  await q(`update pro_folders set settings = settings || $2::jsonb where id=$1`, [pc.id, { local_chat: { owner: owner.id } }])
+  assert.match(await why(pc), /내 PC/)
+  // a work folder of a process still under way — then done
+  const w = await folderWith('작업 폴더')
+  const def = `trash_${hex()}`
+  const inst = `${def}.${crypto.randomUUID()}`
+  await q(`insert into proc_def (id, name, definition, tenant_id) values ($1,'견적 처리','{}'::jsonb,$2)`, [def, TENANT])
+  await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, status, tenant_id) values ($1,'견적 처리',$2,'RUNNING',$3)`, [inst, def, TENANT])
+  await q(`update pro_folders set settings = settings || $2::jsonb where id=$1`, [w.id, { work: { instId: inst, instances: [inst] } }])
+  assert.match(await why(w), /진행 중인 업무/)
+  await q(`update bpm_proc_inst set status='COMPLETED' where proc_inst_id=$1`, [inst])
+  assert.equal(await why(w), null)
+  // a variation's working copy out
+  const v = await folderWith('작업본')
+  const va = await S.createVariation(v, { title: '내 수정안', holder: { type: 'user', id: editor.id, name: editor.name }, createdBy: editor.id })
+  await q('update pro_folder_variations set worktree_path=$2 where id=$1', [va.id, path.join(ROOT, 'nowhere')])
+  assert.match(await why(v), /작업본.*내 수정안/)
+  await q('update pro_folder_variations set worktree_path=null where id=$1', [va.id])
+  assert.equal(await why(v), null)
+  // a merge under way
+  await q(`insert into pro_folder_integrations (folder_id, variation_ids, status) values ($1, $2, 'conflicted')`, [v.id, [va.id]])
+  assert.match(await why(v), /일괄 반영/)
+  await q(`update pro_folder_integrations set status='aborted' where folder_id=$1`, [v.id])
+  // a template whose projects work in it
+  const t = await folderWith('템플릿')
+  const ws = await S.createVariation(t, { title: '프로젝트 작업 공간', holder: { type: 'user', id: editor.id, name: editor.name }, source: { template: { commit: 'x' } }, createdBy: editor.id })
+  assert.match(await why(t), /프로젝트 1개/)
+  await q(`update pro_folder_variations set status='discarded' where id=$1`, [ws.id])
+  assert.equal(await why(t), null)
+  // the route answers 409 with the reason for the owner
+  await assert.rejects(TR.trashFolder(await S.folderById(pc.id), owner, 'owner'), (e) => e.status === 409 && e.code === 'trash_refused')
+})
+
+test('TR-I-07 참조: 원본 폴더가 휴지통에 있으면 「휴지통에 있음」, 되살리면 다시 읽힌다', { skip: !db && 'no database' }, async () => {
+  const src = await folderWith('영업 자료', { '가격표.md': '# 가격표\n' })
+  const comp = await folderWith('제안 준비')
+  const ref = await R.add(comp, 'owner', owner, { source: src.slug, slot: '영업' })
+  assert.equal(ref.state, 'ok')
+  await TR.trashFolder(src, owner, 'owner')
+  const list = await R.list(comp, editor)
+  const one = list.find((x) => x.id === ref.id)
+  assert.equal(one.state, 'trashed')
+  assert.equal(one.from, undefined, 'nothing of the source')
+  const res = await R.resolve(comp, '영업/가격표.md', owner)
+  assert.equal(res.state, 'trashed')
+  assert.equal(R.refusal(res).code, 'ref_trashed')
+  assert.equal(R.refusal(res).status, 404)
+  assert.deepEqual(await R.treeRows(comp, owner), [])
+  // no new reference to it either
+  await assert.rejects(R.add(comp, 'owner', owner, { source: src.id, slot: '다시' }), (e) => e.status === 404)
+  await TR.restoreFolder(src.id, owner)
+  assert.equal((await R.list(comp, editor)).find((x) => x.id === ref.id).state, 'ok')
+  assert.equal((await R.resolve(comp, '영업/가격표.md', owner)).state, 'ok')
+})
+
+test('TR-I-08 하위 폴더 지우기 → 휴지통 → 미리 보기 → 되살리기', { skip: !db && 'no database' }, async () => {
+  const f = await folderWith('제안서', { '자료/1차/초안.md': '# 초안\n첫 줄\n', '자료/1차/표.csv': 'a,b\n1,2\n', '자료/남김.md': '# 남김\n', '목차.md': '# 목차\n' })
+  const out = await TR.trashPath(f, editor, '자료/1차/')
+  assert.equal(out.kind, 'dir'); assert.equal(out.path, '자료/1차'); assert.equal(out.files, 2)
+  // one commit, by the editor, with its marks
+  const [msg, an] = (await G.git(f.repo_path, ['log', '-1', '--format=%B%x00%an', 'main'])).split('\0')
+  assert.match(msg, /^휴지통으로: 자료\/1차 \(파일 2개\)/)
+  assert.match(msg, /^Trash-Path: "자료\/1차"$/m)
+  assert.match(msg, /^Trash-Kind: dir$/m)
+  assert.equal(an.trim(), editor.name)
+  await reindex(await S.folderById(f.id), { cards: false })
+  const tree = (await S.tree(await S.folderById(f.id))).map((x) => x.path)
+  assert.deepEqual(tree.sort(), ['목차.md', '자료/남김.md'])
+  assert.equal(await exists(path.join(f.repo_path, '자료/1차')), false)
+  // the folder's trash
+  const { items, days } = await TR.folderTrash(f)
+  assert.equal(days, 30)
+  assert.equal(items.length, 1)
+  const it = items[0]
+  assert.deepEqual({ path: it.path, name: it.name, dir: it.dir, kind: it.kind, by: it.by, files: it.files, daysLeft: it.daysLeft }, { path: '자료/1차', name: '1차', dir: '자료', kind: 'dir', by: editor.name, files: 2, daysLeft: 30 })
+  assert.equal(it.id, out.commit)
+  // what it held, and a file's bytes from the version before it went (the preview reads ?ref=<rev>)
+  const held = await TR.itemFiles(f, it.id)
+  assert.deepEqual(held.files.map((x) => x.path).sort(), ['자료/1차/초안.md', '자료/1차/표.csv'])
+  assert.equal((await S.readBlob(f, held.rev, '자료/1차/초안.md')).toString(), '# 초안\n첫 줄\n')
+  assert.equal(await S.commitVisible(f, held.rev, viewer), true, 'the version before is on main: members read it')
+  // 되살리기: a new commit, at its place
+  const back = await TR.restoreItem(f, owner, it.id)
+  assert.deepEqual({ to: back.to, beside: back.beside, kind: back.kind, files: back.files }, { to: '자료/1차', beside: false, kind: 'dir', files: 2 })
+  const [bmsg] = (await G.git(f.repo_path, ['log', '-1', '--format=%B', 'main'])).split('\0')
+  assert.match(bmsg, /^되살리기: 자료\/1차/)
+  assert.match(bmsg, new RegExp(`^Restored-From: ${it.id}$`, 'm'))
+  assert.equal(await fs.readFile(path.join(f.repo_path, '자료/1차/초안.md'), 'utf8'), '# 초안\n첫 줄\n')
+  assert.equal((await G.git(f.repo_path, ['status', '--porcelain'])).trim(), '', 'main is clean')
+  assert.equal((await TR.folderTrash(f)).items.length, 0)
+  await assert.rejects(TR.restoreItem(f, owner, it.id), (e) => e.status === 409)
+  // a file: the same way (S.removeFile — the folder screen's delete — goes to the trash too)
+  await S.removeFile(f, owner, '목차.md')
+  const file = (await TR.folderTrash(f)).items[0]
+  assert.deepEqual({ path: file.path, kind: file.kind, files: file.files }, { path: '목차.md', kind: 'file', files: 1 })
+  assert.equal(file.size, Buffer.byteLength('# 목차\n'))
+  // nothing that is not there, no .gitattributes, no reference slot
+  await assert.rejects(TR.trashPath(f, owner, '없는/것'), (e) => e.status === 404)
+  await assert.rejects(TR.trashPath(f, owner, '.gitattributes'), (e) => e.status === 400)
+  await assert.rejects(TR.trashPath(f, owner, '../밖'), (e) => e.status === 400)
+})
+
+test('TR-I-09 되살릴 자리가 차 있으면 옆에 「(되살림)」 — 파일 · 하위 폴더', { skip: !db && 'no database' }, async () => {
+  const f = await folderWith('견적서', { '견적/견적서.md': '# 옛 견적\n', '견적/부록/표.md': '# 표\n' })
+  const a = await TR.trashPath(f, owner, '견적/견적서.md')
+  const b = await TR.trashPath(f, owner, '견적/부록')
+  // the same names are taken again meanwhile
+  await put(f, '견적/견적서.md', '# 새 견적\n', editor)
+  await put(f, '견적/부록/새 표.md', '# 새 표\n', editor)
+  const ra = await TR.restoreItem(f, editor, a.commit)
+  assert.deepEqual({ to: ra.to, beside: ra.beside }, { to: '견적/견적서 (되살림).md', beside: true })
+  assert.equal(await fs.readFile(path.join(f.repo_path, '견적/견적서 (되살림).md'), 'utf8'), '# 옛 견적\n')
+  assert.equal(await fs.readFile(path.join(f.repo_path, '견적/견적서.md'), 'utf8'), '# 새 견적\n', 'the new one is left as it is')
+  const rb = await TR.restoreItem(f, editor, b.commit)
+  assert.equal(rb.to, '견적/부록 (되살림)')
+  assert.equal(await fs.readFile(path.join(f.repo_path, '견적/부록 (되살림)/표.md'), 'utf8'), '# 표\n')
+  assert.match((await G.git(f.repo_path, ['log', '-1', '--format=%s', 'main'])).trim(), /^되살리기: 견적\/부록 → 견적\/부록 \(되살림\)$/)
+  // a second file of the same name beside: 「(되살림 2)」
+  const c = await TR.trashPath(f, owner, '견적/견적서.md')
+  await put(f, '견적/견적서.md', '# 세 번째\n', editor)
+  assert.equal((await TR.restoreItem(f, owner, c.commit)).to, '견적/견적서 (되살림 2).md')
+})
+
+test('TR-I-10 날이 지나면 목록에서만 빠진다 — 되살리기 410, 폴더 이력에는 그대로', { skip: !db && 'no database' }, async () => {
+  const f = await folderWith('보관', { '옛 자료.md': '# 옛 자료\n' })
+  const x = await TR.trashPath(f, owner, '옛 자료.md')
+  const later = Date.now() + 31 * DAY
+  assert.equal((await TR.folderTrash(f, { now: later })).items.length, 0)
+  const { browse } = TR
+  assert.ok(!(await browse(owner, { now: later })).groups.some((g) => g.folder.id === f.id))
+  // the restore within the days works; past them it says why
+  process.env.PRO_FOLDER_TRASH_DAYS = String(1 / 86400)
+  try {
+    await new Promise((ok) => setTimeout(ok, 1300))
+    await assert.rejects(TR.restoreItem(f, owner, x.commit), (e) => e.status === 410)
+  } finally { delete process.env.PRO_FOLDER_TRASH_DAYS }
+  // the history still has it: the commit, and the file in the version before
+  assert.match(await G.git(f.repo_path, ['log', '--format=%s', 'main']), /휴지통으로: 옛 자료\.md/)
+  assert.equal((await G.show(f.repo_path, `${x.commit}^`, '옛 자료.md')).toString(), '# 옛 자료\n')
+  // days 0: kept in the list
+  process.env.PRO_FOLDER_TRASH_DAYS = '0'
+  try {
+    const { items, days } = await TR.folderTrash(f, { now: Date.now() + 400 * DAY })
+    assert.equal(days, 0); assert.equal(items.length, 1); assert.equal(items[0].daysLeft, null)
+  } finally { delete process.env.PRO_FOLDER_TRASH_DAYS }
+})
+
+// ---------- over HTTP (routes/folders.js) ----------
+const express = (await import('express')).default
+const { folderRoutes } = await import('../routes/folders.js')
+const PEOPLE = new Map([owner, editor, viewer, outsider].map((u) => [u.id, u]))
+const app = express()
+app.use(express.json())
+app.use('/api', folderRoutes((req, res, next) => {
+  const u = PEOPLE.get(String(req.headers['x-test-user'] || ''))
+  if (!u) return res.status(401).json({ error: 'sign in' })
+  req.user = { ...u }; req.session = { access_token: 'test' }
+  next()
+}))
+const server = app.listen(0)
+after(() => server.close())
+const base = () => `http://127.0.0.1:${server.address().port}/api`
+async function call(u, method, p, body) {
+  const r = await fetch(`${base()}${p}`, { method, headers: { 'x-test-user': u.id, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
+  const buf = Buffer.from(await r.arrayBuffer())
+  let json = null
+  try { json = JSON.parse(buf.toString('utf8')) } catch { /* bytes */ }
+  return { status: r.status, body: json, buf, type: r.headers.get('content-type') }
+}
+
+test('TR-I-11 권한: 보기 권한은 지우기 · 되살리기 · 휴지통 보기 403, 편집자는 파일만, 둘러보기는 편집할 수 있는 폴더만', { skip: !db && 'no database' }, async () => {
+  const f = await folderWith('권한', { '공지.md': '# 공지\n', '내부/메모.md': '# 메모\n' })
+  const enc2 = encodeURIComponent
+  assert.equal((await call(viewer, 'DELETE', `/folders/${f.slug}/files?path=${enc2('공지.md')}`)).status, 403)
+  assert.equal((await call(outsider, 'DELETE', `/folders/${f.slug}/files?path=${enc2('공지.md')}`)).status, 403)
+  const del = await call(editor, 'DELETE', `/folders/${f.slug}/files?path=${enc2('내부')}`)
+  assert.equal(del.status, 200)
+  assert.equal(del.body.trash.kind, 'dir'); assert.equal(del.body.trash.days, 30)
+  assert.equal((await call(viewer, 'GET', `/folders/${f.slug}/trash/items`)).status, 403)
+  assert.equal((await call(viewer, 'POST', `/folders/${f.slug}/trash/items/${del.body.trash.id}/restore`)).status, 403)
+  // the whole folder: an editor is refused, the owner sees whether it may go
+  const t = await call(editor, 'POST', `/folders/${f.slug}/trash`)
+  assert.equal(t.status, 403)
+  const d = await call(owner, 'GET', `/folders/${f.slug}`)
+  assert.deepEqual(d.body.trash, { days: 30, why: null })
+  assert.equal((await call(editor, 'GET', `/folders/${f.slug}`)).body.trash.why, undefined)
+  // 「휴지통 뒤지기」: the viewer's view has no group of this folder; the editor's has it
+  assert.ok(!(await call(viewer, 'GET', '/folders/_trash')).body.groups.some((g) => g.folder.slug === f.slug))
+  const eb = (await call(editor, 'GET', '/folders/_trash')).body
+  assert.ok(eb.groups.some((g) => g.folder.slug === f.slug && g.items[0].path === '내부'))
+  assert.ok(!eb.folders.length || eb.folders.every((x) => x.id !== f.id))
+  // one folder's trash only (the folder screen's 「휴지통」)
+  const only = (await call(editor, 'GET', `/folders/_trash?folder=${f.slug}`)).body
+  assert.deepEqual(only.groups.map((g) => g.folder.slug), [f.slug])
+  assert.equal((await call(viewer, 'GET', `/folders/_trash?folder=${f.slug}`)).status, 403)
+})
+
+test('TR-I-12 HTTP: 지우기 → 휴지통에서 찾기 → 미리 보기 바이트 → 되살리기, 휴지통의 폴더는 소유자만 둘러봄', { skip: !db && 'no database' }, async () => {
+  const f = await folderWith('발표', { '발표/본문.md': '# 발표 본문\n둘째 줄\n', '발표/그림.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>', '요약.md': '# 요약\n' })
+  const enc2 = encodeURIComponent
+  const del = await call(owner, 'DELETE', `/folders/${f.slug}/files?path=${enc2('발표')}`)
+  assert.equal(del.status, 200)
+  // search by name
+  const found = (await call(owner, 'GET', `/folders/_trash?q=${enc2('발표')}`)).body
+  const g = found.groups.find((x) => x.folder.slug === f.slug)
+  assert.equal(g.items.length, 1)
+  const it = g.items[0]
+  assert.equal((await call(owner, 'GET', `/folders/_trash?q=${enc2('전혀 없는 이름')}`)).body.groups.some((x) => x.folder.slug === f.slug), false)
+  // what it held, and a preview's bytes through the folder's own raw route at the version before it went
+  const held = (await call(owner, 'GET', `/folders/${f.slug}/trash/items/${it.id}/files`)).body
+  assert.deepEqual(held.files.map((x) => x.path).sort(), ['발표/그림.svg', '발표/본문.md'])
+  const bytes = await call(viewer, 'GET', `/folders/${f.slug}/raw?ref=${held.rev}&path=${enc2('발표/본문.md')}`)
+  assert.equal(bytes.status, 200)
+  assert.equal(bytes.buf.toString('utf8'), '# 발표 본문\n둘째 줄\n')
+  // main no longer has it
+  assert.equal((await call(owner, 'GET', `/folders/${f.slug}/raw?path=${enc2('발표/본문.md')}`)).status, 404)
+  // 되살리기
+  const back = await call(owner, 'POST', `/folders/${f.slug}/trash/items/${it.id}/restore`)
+  assert.equal(back.status, 200)
+  assert.deepEqual({ to: back.body.to, files: back.body.files, beside: back.body.beside }, { to: '발표', files: 2, beside: false })
+  assert.equal((await call(owner, 'GET', `/folders/${f.slug}/raw?path=${enc2('발표/본문.md')}`)).buf.toString('utf8'), '# 발표 본문\n둘째 줄\n')
+  assert.ok((await call(owner, 'GET', `/folders/${f.slug}/tree`)).body.some((x) => x.path === '발표/본문.md'), 'the index has it again')
+
+  // the whole folder: its owner browses its files, reads one, opens a private copy; nobody else
+  const tr = await call(owner, 'POST', `/folders/${f.slug}/trash`)
+  assert.equal(tr.status, 200)
+  assert.equal(tr.body.daysLeft, 30)
+  assert.equal(tr.body.members, undefined, 'who was a member is not handed out')
+  assert.equal((await call(editor, 'GET', `/folders/${f.slug}`)).status, 404)
+  assert.equal((await call(owner, 'GET', '/folders')).body.some((x) => x.slug === f.slug), false)
+  const list = (await call(owner, 'GET', `/folders/_trash?q=${enc2('발표')}`)).body
+  const mine = list.folders.find((x) => x.id === f.id)
+  assert.ok(mine)
+  assert.equal(mine.by.id, owner.id)
+  const tree = await call(owner, 'GET', `/folders/_trash/folders/${f.id}/tree`)
+  assert.deepEqual(tree.body.files.map((x) => x.path).sort(), ['발표/그림.svg', '발표/본문.md', '요약.md'])
+  const one = await call(owner, 'GET', `/folders/_trash/folders/${f.id}/raw?path=${enc2('요약.md')}`)
+  assert.equal(one.status, 200); assert.equal(one.buf.toString('utf8'), '# 요약\n')
+  const svg = await call(owner, 'GET', `/folders/_trash/folders/${f.id}/raw?path=${enc2('발표/그림.svg')}`)
+  assert.match(svg.type, /svg/)
+  for (const u of [editor, viewer, outsider]) {
+    assert.equal((await call(u, 'GET', `/folders/_trash/folders/${f.id}/tree`)).status, 404)
+    assert.equal((await call(u, 'GET', `/folders/_trash/folders/${f.id}/raw?path=${enc2('요약.md')}`)).status, 404)
+    assert.equal((await call(u, 'POST', `/folders/_trash/folders/${f.id}/restore`)).status, 404)
+    assert.equal((await call(u, 'DELETE', `/folders/_trash/folders/${f.id}?confirm=${f.id}`)).status, 404)
+  }
+  const pub = await call(owner, 'POST', `/folders/_trash/folders/${f.id}/publish`, { path: '요약.md' })
+  if (pub.status === 200) {
+    assert.equal(pub.body.private, true); assert.equal(pub.body.editable, false)
+    putKeys.push(pub.body.key)
+  } else console.warn('(storage not reachable — the private copy was not checked)', pub.status, pub.body?.error)
+  // 되살리기 over HTTP, then 「지금 영구 삭제」 needs the confirmation
+  const rb = await call(owner, 'POST', `/folders/_trash/folders/${f.id}/restore`)
+  assert.equal(rb.status, 200); assert.equal(rb.body.folder.slug, f.slug)
+  assert.equal((await call(editor, 'GET', `/folders/${f.slug}`)).body.role, 'editor')
+  assert.equal((await call(owner, 'POST', `/folders/${f.slug}/trash`)).status, 200)
+  assert.equal((await call(owner, 'DELETE', `/folders/_trash/folders/${f.id}`)).status, 400)
+  const gone = await call(owner, 'DELETE', `/folders/_trash/folders/${f.id}?confirm=${f.id}`)
+  assert.equal(gone.status, 200)
+  assert.equal(await raw(f.id), undefined)
+})

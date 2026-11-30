@@ -1354,6 +1354,14 @@ const server = app.listen(config.port, async () => {
       const r = await sweepCopies()
       if (r.busy) console.log('[storage] another server is cleaning copies')
     }, { first: 90_000 })
+    // shared folders in the trash past PRO_FOLDER_TRASH_DAYS (30; 0: never) removed for good, every PRO_FOLDER_TRASH_SWEEP_HOURS (24; 0:
+    // never) — one server at a time per company (lib/folders/trash.js)
+    const { sweepTrash, TRASH } = await import('./lib/folders/trash.js')
+    every(TRASH().everyMs, () => forEachTenant(async () => {
+      const r = await sweepTrash()
+      if (r.busy) console.log('[folders trash] another server is sweeping the trash')
+      else if (r.count) console.log(`[folders trash] ${r.count} folder(s) removed for good`)
+    }, 'folders trash'), { first: 120_000 })
   }
   // every company's plan, re-applied to LiteLLM every ten minutes (lib/plans/apply.js)
   startPlanSync(forEachTenant)

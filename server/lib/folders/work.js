@@ -54,7 +54,7 @@ export async function folderFor(user, text) {
     }
   }
   const rows = await q(`select f.* from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
-                        where f.tenant_id=$1 and f.kind='managed' and m.role in ('owner','editor','runner')`, [T(), String(user.id)])
+                        where f.tenant_id=$1 and f.kind='managed' and m.role in ('owner','editor','runner') and ${S.notTrashed('f')}`, [T(), String(user.id)])
   return folderMatch(text, rows)
 }
 
@@ -310,7 +310,7 @@ export async function stepOne(row) {
 const STARTED = new Date()
 async function recoverChatRuns() {
   const rows = await q(`select v.*, f.slug from pro_folder_variations v join pro_folders f on f.id=v.folder_id
-                        where f.tenant_id=$1 and v.kind='chat' and v.status='open' and v.worktree_path is not null and v.created_at < $2`, [T(), STARTED])
+                        where f.tenant_id=$1 and v.kind='chat' and v.status='open' and v.worktree_path is not null and v.created_at < $2 and ${S.notTrashed('f')}`, [T(), STARTED])
   for (const v of rows) {
     try {
       const folder = await S.folderById(v.folder_id)

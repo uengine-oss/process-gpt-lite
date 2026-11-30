@@ -105,6 +105,8 @@ function sourceOf(sid, cache) {
   if (!cache.has(key)) {
     cache.set(key, (async () => {
       const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [sid, T()])
+      // (a source in the trash — folders/trash.js: the slot says so, nothing of it is read; it reads again once the folder is restored)
+      if (f?.settings?.trash) return { trashed: true }
       return f && f.kind !== 'skill' && (f.kind !== 'linked' || S.linkingOn()) ? f : null
     })())
   }
@@ -142,6 +144,7 @@ async function states(rows, user, { cache = new Map(), check = true } = {}) {
   const info = new Map()
   await eachLimit([...bySrc.entries()], AT_ONCE, async ([sid, list]) => {
     const src = await sourceOf(sid, cache)
+    if (src?.trashed) return info.set(sid, { trashed: true })
     const role = src && user ? await roleIn(src, user, cache) : null
     if (!src || !role) return info.set(sid, { src, role })
     const head = await headOf(src, cache)
@@ -150,6 +153,7 @@ async function states(rows, user, { cache = new Map(), check = true } = {}) {
   })
   return eachLimit(rows, AT_ONCE, async (r) => {
     const i = info.get(String(r.source_folder_id || ''))
+    if (i?.trashed) return { r, st: { state: 'trashed' } }
     if (!i?.src) return { r, st: { state: 'dangling' } }
     if (!i.role) return { r, st: { state: 'locked' } }
     const pinned = r.track === 'pin'
@@ -186,6 +190,7 @@ export async function resolve(folder, rel, user, { rows, cache } = {}) {
 export function refusal(res) {
   if (!res || res.state === 'ok') return null
   if (res.state === 'locked') return err(403, L('볼 수 없는 참조예요. 원본 폴더의 구성원만 내용을 봐요.', "This reference can't be read. Only members of its original folder see its content."), 'ref_locked')
+  if (res.state === 'trashed') return err(404, L('원본 폴더가 휴지통에 있어요. 되살리면 다시 보여요.', "The original folder is in the trash. It shows again once it is restored."), 'ref_trashed')
   return err(404, L('원본에서 찾을 수 없는 참조예요.', "This reference's original can't be found."), 'ref_dangling')
 }
 
@@ -340,6 +345,7 @@ export async function hint(link, user) {
   const line = (x) => (x.state === 'ok'
     ? L(`- ${x.slot}${x.type === 'file' ? '' : '/'} — 원본: 「${x.from}」 폴더${x.type === 'folder' ? ' 전체' : x.type === 'dir' ? '의 하위 폴더' : '의 파일'}`, `- ${x.slot}${x.type === 'file' ? '' : '/'} — original: the "${x.from}" folder${x.type === 'folder' ? '' : x.type === 'dir' ? ' (a sub-folder of it)' : ' (one file of it)'}`)
     : x.state === 'locked' ? L(`- ${x.slot} — 이 사용자가 볼 수 없는 참조예요(내용 없음)`, `- ${x.slot} — a reference this user can't read (no content)`)
+      : x.state === 'trashed' ? L(`- ${x.slot} — 원본 폴더가 휴지통에 있어 지금은 읽을 수 없는 참조예요`, `- ${x.slot} — its original folder is in the trash, so it can't be read now`)
       : L(`- ${x.slot} — 원본을 찾을 수 없는 참조예요`, `- ${x.slot} — a reference whose original can't be found`))
   return L(`\n\n(이 폴더에는 다른 폴더의 자료를 가리키는 참조 자리가 있어요. 자리 아래 파일은 같은 폴더 이름(folder: '${link.slug}')과 '자리/파일' 경로로 folder_files · folder_read 도구에서 읽어요:
 ${refs.map(line).join('\n')}
@@ -409,7 +415,7 @@ export async function add(folder, role, user, { source, path: srcRel = '', slot,
   const [src] = UUID.test(key) ? await q('select * from pro_folders where id=$1 and tenant_id=$2', [key, T()]) : await q('select * from pro_folders where slug=$1 and tenant_id=$2', [key, T()])
   // (a folder that is not there, of another company, a linked one where linking is off, or one this person is not a member of: one and
   // the same answer — whether it exists, and what kind it is, is said only to its members)
-  const usable = src && src.tenant_id === T() && (src.kind !== 'linked' || S.linkingOn()) && await S.roleOf(src, user)
+  const usable = src && src.tenant_id === T() && !src.settings?.trash && (src.kind !== 'linked' || S.linkingOn()) && await S.roleOf(src, user)
   if (!usable) throw err(404, L('원본 폴더를 찾지 못했어요. 내가 구성원인 폴더만 참조로 더할 수 있어요.', "I couldn't find the original folder. Only folders you are a member of can be referenced."))
   if (src.kind === 'skill') throw err(400, L('스킬 폴더는 참조할 수 없어요.', "A skill's folder can't be referenced."))
   if (String(src.id) === String(folder.id)) throw err(400, L('폴더가 자기 자신을 참조할 수는 없어요.', "A folder can't reference itself."))

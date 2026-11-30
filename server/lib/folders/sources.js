@@ -48,7 +48,8 @@ async function allowed(link, folderId, need = 'editor') {
   const [d] = await q('select revoked_at from pro_local_devices where id=$1 and tenant_id=$2', [link.id, link.tenant])
   if (!d || d.revoked_at) return { why: 'device_revoked' }
   const [folder] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [folderId, link.tenant])
-  if (!folder) return { why: 'no_folder' }
+  // (a folder in the trash takes nothing from a computer — folders/trash.js)
+  if (!folder || folder.settings?.trash) return { why: 'no_folder' }
   if (folder.kind !== 'managed' || !folder.settings?.champion) return { why: 'not_managed' }
   const role = await S.roleOf(folder, { id: link.userId })
   if (!role) return { why: 'no_folder' }

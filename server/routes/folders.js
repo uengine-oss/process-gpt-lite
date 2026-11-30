@@ -27,6 +27,8 @@ import * as SECRETS from '../lib/folders/secrets.js'
 import { readBatch } from '../lib/folders/batchBody.js'
 import * as SE from '../lib/folders/seats.js'
 import * as SL from '../lib/folders/seatLink.js'
+// 휴지통 (lib/folders/trash.js): a whole folder (its owner), a file or a sub-folder inside one (its editors)
+import * as TR from '../lib/folders/trash.js'
 import { iga } from '../lib/josa.js'
 import { emit } from '../lib/bus.js'
 
@@ -111,6 +113,30 @@ export function folderRoutes(auth) {
     return { ok: true }
   }))
 
+  // ---------- 휴지통 (lib/folders/trash.js) — before /folders/:slug: 「_trash」 is never a folder's slug (a-z, 0-9 and - only) ----------
+  // 「휴지통 뒤지기」: my trashed folders and the trash of the folders I edit (folder: that folder's only), by name (q)
+  r.get('/folders/_trash', auth, h((req) => TR.browse(req.user, { query: String(req.query.q || '').slice(0, 200), slug: String(req.query.folder || '') })))
+  r.post('/folders/_trash/folders/:id/restore', auth, h(async (req) => {
+    const out = await TR.restoreFolder(req.params.id, user(req))
+    for (const uid of out.members) emit(uid, 'folders', { slug: out.folder.slug })
+    return { folder: out.folder, renamed: out.renamed }
+  }))
+  // 「지금 영구 삭제」 (confirm: the folder's id again — the page asks first)
+  r.delete('/folders/_trash/folders/:id', auth, h(async (req) => ({ ok: true, removed: await TR.purgeNow(req.params.id, user(req), req.query.confirm) })))
+  // a trashed folder's files, read only, for its owners
+  r.get('/folders/_trash/folders/:id/tree', auth, h((req) => TR.trashedTree(req.params.id, user(req))))
+  r.get('/folders/_trash/folders/:id/raw', tokenAuth, auth, h(async (req, res) => {
+    const { folder, path: p, sha } = await TR.trashedBlob(req.params.id, user(req), req.query.path)
+    const ext = path.extname(p).slice(1).toLowerCase()
+    res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    if (/^(html?|svg|xml)$/.test(ext)) res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'")
+    if (req.query.download) res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(p))}`)
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.end(await G.git(folder.repo_path, ['cat-file', 'blob', sha], { buffer: true }))
+  }))
+  r.post('/folders/_trash/folders/:id/publish', auth, h((req) => TR.trashedPublish(req.params.id, user(req), req.body?.path)))
+
   r.get('/folders/:slug', auth, h(async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user)
     const [members, variations, history] = await Promise.all([S.members(folder.id), S.variations(folder), S.history(folder, 30)])
@@ -118,8 +144,10 @@ export function folderRoutes(auth) {
     // where each variation's working copy is (its seat — lib/folders/seats.js): every member sees it, no path, no device id (a project's
     // workspace from a template is in no list — S.variations)
     const seats = await SE.viewsOf(folder, variations, { me: req.user, role }).catch((e) => { console.warn('[seats] list', e.message); return new Map() })
+    // (an owner: whether 「폴더 지우기」 may go now, and why not — lib/folders/trash.js; the days the trash keeps things)
+    const trash = { days: TR.TRASH().days, ...(role === 'owner' ? { why: await TR.whyNotTrash(folder, role).catch(() => null) } : {}) }
     return { ...S.publicFolder(folder), role, members, variations: variations.map(({ worktree_path, ...v }) => ({ ...v, worktree_path: worktree_path ? true : null, seat: seats.get(String(v.id)) || null })), history, integration: integration || null,
-      template: await TPL.infoOf(folder).catch(() => null) }
+      template: await TPL.infoOf(folder).catch(() => null), trash }
   }))
   // 「템플릿으로 시작」: a project whose own workspace is a variation of this template (runner and up — the same right a project's folder needs)
   r.post('/folders/:slug/start-project', auth, h(async (req) => {
@@ -153,6 +181,30 @@ export function folderRoutes(auth) {
   r.delete('/folders/:slug', auth, h(async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user)
     return S.discardEmptyChampion(folder, role)
+  }))
+  // 「폴더 지우기」: the whole folder to the trash — its owner only; gone for everyone else at once (lib/folders/trash.js)
+  r.post('/folders/:slug/trash', auth, h(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user)
+    const { members, ...out } = await TR.trashFolder(folder, user(req), role)
+    for (const uid of members) emit(uid, 'folders', { slug: folder.slug, trashed: true })
+    return out
+  }))
+  // this folder's own trash (editors and up): the files and sub-folders deleted within the days, by name (q)
+  r.get('/folders/:slug/trash/items', auth, h(async (req) => {
+    const { folder } = await S.access(req.params.slug, req.user, 'editor')
+    return TR.folderTrash(folder, { query: String(req.query.q || '').slice(0, 200) })
+  }))
+  // what a trashed sub-folder held (each opens with ?ref=<rev> — the version before it went)
+  r.get('/folders/:slug/trash/items/:sha/files', auth, h(async (req) => {
+    const { folder } = await S.access(req.params.slug, req.user, 'editor')
+    return TR.itemFiles(folder, req.params.sha)
+  }))
+  // 「되살리기」: back as a new commit — at its place, or beside it when that is taken
+  r.post('/folders/:slug/trash/items/:sha/restore', auth, h(async (req) => {
+    const { folder } = await S.access(req.params.slug, req.user, 'editor')
+    const out = await TR.restoreItem(folder, user(req), req.params.sha)
+    await reindex(folder)
+    return out
   }))
   // the agent assets in main (skills · commands · instructions · rules · specs — lib/folders/kit.js)
   r.get('/folders/:slug/kit', auth, h(async (req) => {
@@ -328,11 +380,12 @@ export function folderRoutes(auth) {
       if (who) { const n = (sendingOf.get(who) || 1) - 1; if (n > 0) sendingOf.set(who, n); else sendingOf.delete(who) }
     }
   })
+  // a file or a sub-folder to the folder's trash (one commit; 「되살리기」 brings it back — lib/folders/trash.js)
   r.delete('/folders/:slug/files', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
-    await S.removeFile(folder, user(req), req.query.path)
+    const out = await TR.trashPath(folder, user(req), req.query.path)
     await reindex(folder)
-    return { ok: true }
+    return { ok: true, trash: { id: out.commit, path: out.path, kind: out.kind, files: out.files, days: TR.TRASH().days } }
   }))
 
   // ---------- reference slots (lib/folders/refs.js) ----------

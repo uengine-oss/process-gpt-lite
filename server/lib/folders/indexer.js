@@ -192,7 +192,8 @@ const UNREAD = ['본문을 읽지 못했어요', "Couldn't read the text"]
 export async function retryUnreadCards() {
   const served = config.tenantFromHeader ? null : tenants()
   const rows = await q(`select distinct f.id, f.tenant_id, f.repo_path from pro_folder_files x join pro_folders f on f.id=x.folder_id
-                         where x.card is null and x.card_error = any($1) and x.kind = any($2) and f.kind <> 'linked' and ($3::text[] is null or f.tenant_id = any($3))`,
+                         where x.card is null and x.card_error = any($1) and x.kind = any($2) and f.kind <> 'linked' and ($3::text[] is null or f.tenant_id = any($3))
+                           and not (coalesce(f.settings, '{}'::jsonb) ? 'trash')`,
   [UNREAD, ['docx', 'xlsx', 'pptx', 'hwpx', 'pdf'], served])
   let n = 0
   for (const r of rows) {

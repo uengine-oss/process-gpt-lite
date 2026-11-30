@@ -100,8 +100,9 @@ export const chipState = (p) => (p?.mode === 'ref' && p.working ? 'working' : p?
 // ---------- the link ----------
 export async function linkOf(threadId) {
   if (!threadId) return null
+  // (a folder in the trash is not attached while it is there — folders/trash.js; the link comes back with it)
   const [l] = await q(`select l.*, f.slug, f.name, f.kind as folder_kind, f.repo_path, f.default_branch
-                       from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id=$1`, [threadId])
+                       from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id=$1 and ${S.notTrashed('f')}`, [threadId])
   return l || null
 }
 
@@ -126,7 +127,7 @@ export const folderPayload = async (threadId) => payloadOf(await linkOf(threadId
 export async function withFolders(rows) {
   if (!rows?.length) return rows
   const links = await q(`select l.*, f.slug, f.name, f.kind as folder_kind, f.repo_path, f.default_branch
-                         from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id = any($1)`, [rows.map((r) => r.id)])
+                         from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id = any($1) and ${S.notTrashed('f')}`, [rows.map((r) => r.id)])
   const by = new Map(links.map((l) => [String(l.thread_id), l]))
   return Promise.all(rows.map(async (r) => ({ ...r, folder: await payloadOf(by.get(String(r.id))).catch(() => null) })))
 }
@@ -362,7 +363,7 @@ export async function linkInstance(userId, messageId, instId) {
 export async function projectStepFolders() {
   const rows = await q(`select t.id, t.proc_inst_id, t.root_proc_inst_id, l.folder_id, l.variation_id
                         from todolist t join pro_thread_folders l on l.mode='project' and coalesce(t.root_proc_inst_id, t.proc_inst_id) = any(l.instances)
-                        join pro_folders f on f.id=l.folder_id and f.tenant_id=$1
+                        join pro_folders f on f.id=l.folder_id and f.tenant_id=$1 and ${S.notTrashed('f')}
                         where t.tenant_id=$1 and t.agent_orch is not null and t.agent_orch <> 'pgpt-pro-folders'
                         and not (coalesce(t.agent_config, '{}'::jsonb) ? 'folder') and t.status::text not in ('DONE','SUBMITTED','COMPLETED','CANCELLED')
                         and t.updated_at > now() - interval '2 days'`, [T()])
