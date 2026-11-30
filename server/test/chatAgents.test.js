@@ -285,6 +285,196 @@ test('턴의 답: 보통의 답 메시지로 한 번 — 같은 턴을 다시 �
   await H.gone(mine.link)
 })
 
+// 2026-12-01 녹화: 「이 프로젝트 룸마다의 미션이 지금 전달이 되는지 확인해 줘」. 프로젝트 방의 계획(lib/projectNote.js)과 방 규칙
+// (lib/roomRules.js)을 서버 턴처럼 내 PC 의 CLI 에도 준다.
+//   - 실행의 첫 메시지: 넘김 글(prompt)에 작업 폴더 안내보다 앞에, 그리고 세션을 이어 여는 실행이 받는 message 에도 사람의 말 뒤에
+//     (데스크톱 runner.js firstWords — 이어 연 세션에는 message 만 친다)
+//   - 실행 중 입력: 바뀌었을 때만 사람의 말 뒤에 한 번(말이 앞 — 데스크톱은 메시지를 첫머리로 알아본다), 꺼진 규칙 · 빈 계획도 알림
+//   - 말은 자르지 않는다(4000 자 안에서 방의 부분을 줄이거나 다음으로 미룸), 넘긴 실행은 사람의 말만 이어받는다
+//   - 계획도 규칙도 없는 방은 그대로다.
+const ROOM = '[이 방에서 정해 둔 것]'
+async function planOf(t, note) {
+  await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2)`, [t.id, { projectNote: { v: 1, deliverables: [], tools: [], constraints: [], decisions: [], ...note } }])
+}
+async function ruleIn(user, t, rule) {
+  const [m] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'agent', 'text', $2) returning id`, [t.id, { text: '이 방의 규칙으로 정했어요.', roomRule: { runs: 0, ...rule } }])
+  return m.id
+}
+const count = (s, part) => String(s).split(part).length - 1
+test('LA-CHAT-ROOM 프로젝트 방의 계획 · 규칙이 내 PC 의 CLI 에 간다 — 첫 메시지 · 이어 연 세션 · 바뀐 뒤의 입력, 꺼진 규칙, 말은 자르지 않음', { skip: !db }, async () => {
+  const a = await person('정하윤')
+  const t = await thread(a, 'project', '링크 슬라이드')
+  await planOf(t, { intent: '링크를 받아 NotebookLM 으로 슬라이드를 만든다', deliverables: [{ text: '슬라이드 PDF' }], constraints: [{ text: '원문 링크를 함께 남긴다' }] })
+  const ruleId = await ruleIn(a, t, { said: '앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드 만들어 줘', action: '링크를 NotebookLM 노트북 소스로 넣고 슬라이드를 만든다', skill: 'notebooklm' })
+  const mine = await desktop(a)
+  // a message into the running CLI, taken by it (the desktop says so — as a real one does): → the steer it went as
+  const into = async (text, starts = text) => {
+    await sendOf(a, t, text)
+    const st = [...mine.got].reverse().find((m) => m.type === 'steer' && m.text.startsWith(starts))
+    assert.ok(st, `the steer of 「${starts.slice(0, 20)}」`)
+    await J.onMessage(mine.link, { type: 'steered', jobId: st.jobId, steerId: st.steerId, how: 'live' })
+    return st
+  }
+  // a link alone, to Claude Code on her PC: its hand-over carries the plan, the rule and how the room works before the folder's notes
+  const r1 = await sendOf(a, t, 'https://blog.example.com/m/4791')
+  await J.onMessage(mine.link, { type: 'accept', jobId: r1.jobId })
+  await J.onMessage(mine.link, { type: 'session', jobId: r1.jobId, sessionId: 'room-1' })
+  const sent = mine.jobs().find((x) => x.id === r1.jobId)
+  assert.match(sent.prompt, /\[프로젝트 계획\][\s\S]*목적: 링크를 받아 NotebookLM 으로 슬라이드를 만든다/)
+  assert.match(sent.prompt, /지킬 것:\n- 원문 링크를 함께 남긴다/)
+  assert.match(sent.prompt, /\[이 방의 규칙\] 정하윤 님이 이 방에 정해 둔 규칙이에요: 「앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드 만들어 줘」/)
+  assert.match(sent.prompt, /할 일: 링크를 NotebookLM 노트북 소스로 넣고 슬라이드를 만든다/)
+  assert.match(sent.prompt, /서버 브라우저 스킬 「[^」]+」로 해요[\s\S]*「기본」 에이전트로 보내면/)
+  assert.match(sent.prompt, /링크나 파일만 보낸 경우도/)
+  assert.ok(sent.prompt.indexOf('[이 방의 규칙]') < sent.prompt.indexOf('[작업 폴더]'))
+  assert.ok(sent.prompt.indexOf('[작업 폴더]') < sent.prompt.lastIndexOf('https://blog.example.com/m/4791'))
+  assert.equal(sent.message, 'https://blog.example.com/m/4791', 'a fresh session: the hand-over has it all')
+  // the next message while it runs, nothing changed: her words alone
+  assert.equal((await into('슬라이드는 10장 안으로')).text, '슬라이드는 10장 안으로')
+  // the plan is saved again unchanged: still her words alone
+  await planOf(t, { intent: '링크를 받아 NotebookLM 으로 슬라이드를 만든다', deliverables: [{ text: '슬라이드 PDF' }], constraints: [{ text: '원문 링크를 함께 남긴다' }] })
+  assert.equal((await into('표지는 빼고')).text, '표지는 빼고')
+  // the plan changes: her next message first, the room's part after it — once
+  await planOf(t, { intent: '링크를 받아 NotebookLM 으로 슬라이드와 팟캐스트를 만든다', deliverables: [{ text: '슬라이드 PDF' }, { text: '팟캐스트' }] })
+  const s3 = await into('팟캐스트도')
+  assert.ok(s3.text.startsWith(`팟캐스트도\n\n${ROOM}`), s3.text.slice(0, 80))
+  assert.match(s3.text, /슬라이드와 팟캐스트를 만든다[\s\S]*\[이 방의 규칙\]/)
+  assert.equal((await into('고마워')).text, '고마워', 'only once')
+  // the run ends; the next one resumes the session — the desktop types only `message`: her words, then the room's part (every resumed run —
+  // what an earlier run was sent is not what its CLI took)
+  await J.onMessage(mine.link, { type: 'done', jobId: r1.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'room-1' })
+  const r2 = await sendOf(a, t, 'https://blog.example.com/m/5000')
+  const sent2 = mine.jobs().find((x) => x.id === r2.jobId)
+  assert.deepEqual(sent2.resume, { sessionId: 'room-1' })
+  assert.ok(sent2.message.startsWith(`https://blog.example.com/m/5000\n\n${ROOM}`), sent2.message.slice(0, 80))
+  assert.match(sent2.message, /슬라이드와 팟캐스트를 만든다[\s\S]*\[이 방의 규칙\]/)
+  assert.match(sent2.prompt, /슬라이드와 팟캐스트를 만든다/, 'the hand-over has them, for a desktop without the session')
+  await J.onMessage(mine.link, { type: 'accept', jobId: r2.jobId })
+  await J.onMessage(mine.link, { type: 'session', jobId: r2.jobId, sessionId: 'room-1' })
+  await J.onMessage(mine.link, { type: 'done', jobId: r2.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'room-1' })
+  // the plan changes between runs: the next resumed run gets it after her words
+  await planOf(t, { intent: '링크를 받아 슬라이드 · 팟캐스트 · 요약을 만든다' })
+  const r3 = await sendOf(a, t, 'https://blog.example.com/m/6000')
+  const sent3 = mine.jobs().find((x) => x.id === r3.jobId)
+  assert.ok(sent3.message.startsWith(`https://blog.example.com/m/6000\n\n${ROOM}`), sent3.message.slice(0, 80))
+  assert.match(sent3.message, /슬라이드 · 팟캐스트 · 요약을 만든다[\s\S]*\[이 방의 규칙\]/)
+  // the rule is turned off while it runs: her next message says so
+  await J.onMessage(mine.link, { type: 'accept', jobId: r3.jobId })
+  await J.onMessage(mine.link, { type: 'session', jobId: r3.jobId, sessionId: 'room-1' })
+  await q(`update pro_messages set content = jsonb_set(content, '{roomRule,off}', '"1"') where id=$1`, [ruleId])
+  const s4 = await into('규칙 없이 요약만')
+  assert.match(s4.text, /\[이 방의 규칙\] 이 방의 규칙이 꺼졌어요/)
+  assert.doesNotMatch(s4.text, /NotebookLM 노트북 소스로 넣고/)
+  // a long message after a change: her words whole, the room's part — whole or not at all — waits for the next one
+  await planOf(t, { intent: '링크를 받아 팟캐스트만 만든다' })
+  const long = '가'.repeat(3800)
+  const s5 = await into(long, '가가가')
+  assert.equal(s5.text, long, 'her words, nothing cut, no part of the room added')
+  const s6 = await into('그리고 제목은 짧게')
+  assert.match(s6.text, /팟캐스트만 만든다[\s\S]*\[이 방에서 일하는 법\]/, 'the room part whole, with the next message')
+  // a message the run could not take (it was closing): the next run starts with her words — and the room's part that went with it never
+  // got in, so it comes again after them
+  await planOf(t, { intent: '링크를 받아 팟캐스트와 요약을 만든다' })
+  await sendOf(a, t, '넷째 말')
+  const s7 = mine.got.find((m) => m.type === 'steer' && m.text.startsWith('넷째 말'))
+  assert.ok(s7.text.includes(ROOM))
+  await J.onMessage(mine.link, { type: 'steer-failed', jobId: r3.jobId, steerId: s7.steerId, reason: 'finishing' })
+  await J.onMessage(mine.link, { type: 'done', jobId: r3.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'room-1' })
+  const carried = await waitUntil(async () => (await q(`select * from pro_local_jobs where thread_id=$1 and kind='chat' and state in ('queued','offered') order by created_at desc limit 1`, [t.id]))[0])
+  assert.equal(carried.chat.messages[0].text, '넷째 말')
+  assert.ok(carried.chat.message.startsWith(`넷째 말\n\n${ROOM}`), carried.chat.message.slice(0, 60))
+  assert.equal(count(carried.chat.message, '[프로젝트 계획]'), 1, 'once')
+  assert.equal(count(carried.prompt, '[프로젝트 계획]'), 1, 'the room once, in the hand-over')
+  const sent5 = await waitUntil(() => mine.jobs().find((x) => x.id === carried.id))
+  assert.match(sent5.message, /팟캐스트와 요약을 만든다/)
+  await J.onMessage(mine.link, { type: 'accept', jobId: carried.id })
+  await J.onMessage(mine.link, { type: 'session', jobId: carried.id, sessionId: 'room-1' })
+  await J.onMessage(mine.link, { type: 'done', jobId: carried.id, branch: '', pushed: false, files: [], summary: '', sessionId: 'room-1' })
+  // a room with neither (her main chat): nothing of the kind
+  const plain = await thread(a)
+  const rp = await sendOf(a, plain, '회의록 정리해 줘', 'codex')
+  const sent4 = await J.byId(rp.jobId)
+  assert.doesNotMatch(sent4.prompt, /\[프로젝트 계획\]|\[이 방의 규칙\]|\[이 방에서 일하는 법\]/)
+  await H.gone(mine.link)
+})
+
+test('LA-CHAT-ROOM-WAIT PC 가 꺼진 동안 기다린 실행은 시작할 때의 계획 · 규칙을 받는다', { skip: !db }, async () => {
+  const a = await person('백서진')
+  const t = await thread(a, 'project', '주간 보고')
+  await planOf(t, { intent: '매주 금요일 보고서를 만든다' })
+  const r = await sendOf(a, t, '이번 주 보고서 초안')
+  assert.equal((await J.byId(r.jobId)).state, 'queued', 'her PC is off')
+  await planOf(t, { intent: '매주 목요일 보고서를 만든다' })
+  const mine = await desktop(a)
+  const sent = await waitUntil(() => mine.jobs().find((x) => x.id === r.jobId))
+  assert.match(sent.prompt, /매주 목요일 보고서를 만든다/)
+  assert.doesNotMatch(sent.prompt, /매주 금요일/)
+  assert.equal(count(sent.prompt, '[프로젝트 계획]'), 1)
+  await H.gone(mine.link)
+})
+
+test('LA-CHAT-ROOM-RESUME 이어 여는 실행: 실행 사이에 꺼진 규칙도 알리고, 기다리는 동안 더한 말은 이미 받은 메시지 뒤에 붙는다', { skip: !db }, async () => {
+  const a = await person('윤가람')
+  const t = await thread(a, 'project', '고객 문의')
+  await planOf(t, { intent: '고객 문의를 받아 답장 초안을 만든다' })
+  const ruleId = await ruleIn(a, t, { said: '앞으로 이 방에 오는 메일은 답장 초안으로', action: '메일을 읽고 답장 초안을 만든다' })
+  const mine = await desktop(a)
+  const r1 = await sendOf(a, t, '첫 문의')
+  await J.onMessage(mine.link, { type: 'accept', jobId: r1.jobId })
+  await J.onMessage(mine.link, { type: 'session', jobId: r1.jobId, sessionId: 'resume-1' })
+  await J.onMessage(mine.link, { type: 'done', jobId: r1.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'resume-1' })
+  // the rule is turned off between runs: the next run — the same session, which still has the rule — is told
+  await q(`update pro_messages set content = jsonb_set(content, '{roomRule,off}', '"1"') where id=$1`, [ruleId])
+  const r2 = await sendOf(a, t, '둘째 문의')
+  const sent = mine.jobs().find((x) => x.id === r2.jobId)
+  assert.deepEqual(sent.resume, { sessionId: 'resume-1' })
+  assert.match(sent.message, /^둘째 문의\n\n\[이 방에서 정해 둔 것\][\s\S]*이 방의 규칙이 꺼졌어요/)
+  // the run was taken, then its desktop went away (the run waits again — started, so its message stays what was taken) and she adds words:
+  // they come after the message the desktop took, so it can tell what is new
+  await J.onMessage(mine.link, { type: 'accept', jobId: r2.jobId })
+  const took = (await J.byId(r2.jobId)).chat.message
+  await H.gone(mine.link)
+  await q(`update pro_local_jobs set state='queued', started_at=coalesce(started_at, now()) where id=$1`, [r2.jobId])
+  await sendOf(a, t, '셋째 문의도')
+  const now = (await J.byId(r2.jobId)).chat.message
+  assert.ok(now.startsWith(took), 'what the desktop took stays the start')
+  assert.ok(now.endsWith('\n\n셋째 문의도'))
+  // a run stopped before its message got in (「기본으로 다시 보내기」): the next resumed run carries the room again — what was sent is not
+  // what the CLI took
+  await CH.fallback(a, await J.byId(r2.jobId))
+  const mine2 = await desktop(a)
+  const r3 = await sendOf(a, t, '넷째 문의')
+  const sent3 = await waitUntil(() => mine2.jobs().find((x) => x.id === r3.jobId))
+  assert.deepEqual(sent3.resume, { sessionId: 'resume-1' })
+  assert.ok(sent3.message.startsWith(`넷째 문의\n\n${ROOM}`), sent3.message.slice(0, 60))
+  assert.match(sent3.message, /고객 문의를 받아 답장 초안을 만든다/)
+  await H.gone(mine2.link)
+})
+
+test('LA-CHAT-ROOM-STEER 이어 여는 실행이 받기 전에 넣은 말은 시작할 때 한 번만 — 다시 만든 첫 메시지에는 넣지 않는다', { skip: !db }, async () => {
+  const a = await person('서하린')
+  const t = await thread(a, 'project', '견적 검토')
+  await planOf(t, { intent: '견적서를 검토해 고칠 점을 적는다' })
+  let mine = await desktop(a)
+  const r1 = await sendOf(a, t, '첫 견적')
+  await J.onMessage(mine.link, { type: 'accept', jobId: r1.jobId })
+  await J.onMessage(mine.link, { type: 'session', jobId: r1.jobId, sessionId: 'steer-1' })
+  await J.onMessage(mine.link, { type: 'done', jobId: r1.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'steer-1' })
+  // the next run (resumed) is offered; she adds words before it is taken — they go as a steer, typed after it starts
+  const r2 = await sendOf(a, t, '두 번째 견적')
+  assert.equal((await J.byId(r2.jobId)).state, 'offered')
+  const r2b = await sendOf(a, t, '세 번째 견적도')
+  assert.equal(r2b.steered, true)
+  // its desktop goes away before taking it: the run waits again, then comes back to a desktop
+  await H.gone(mine.link)
+  await waitUntil(async () => (await J.byId(r2.jobId)).state === 'queued')
+  mine = await desktop(a)
+  const sent = await waitUntil(() => mine.jobs().find((x) => x.id === r2.jobId))
+  assert.ok(sent.message.startsWith('두 번째 견적'), sent.message.slice(0, 40))
+  assert.ok(!sent.message.includes('세 번째 견적도'), 'the steer is not in the first message as well')
+  await H.gone(mine.link)
+})
+
 test('누가: 보낸 사람만 보고 · 입력하고 · 끝내고 · 다시 보낸다(그 밖 403) — 프로젝트 폴더의 구성원은 보기만', { skip: !db }, async () => {
   const a = await person('윤태호')
   const b = await person('서하린')

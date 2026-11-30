@@ -36,6 +36,12 @@ const endedTurns = new Map()
 // again, once things settle (the router writes its row as the turn ends)
 // rooms a conversation moved into (or back to) before they were opened here: read whole when they open (onConversationMove)
 const unread = new Set()
+// resync (below): one at a time — asked again while one runs, it runs once more after it; what live events brought while it read
+// (message ids, rooms) is kept over its snapshot. The page-back listener is put on once, however often the page boots.
+let resyncing = null
+let resyncAgain = false
+let syncWatch = null
+let visBound = false
 let convReload = null
 // the same for a project's sub-topics (src/projectTopics.js): threadId → timer
 const topicReload = {}
@@ -219,6 +225,16 @@ export const useApp = defineStore('app', {
       this.activeId = this.mainThread.id
       await Promise.all([this.load(this.mainThread.id), this.loadActions(), this.loadPanels(), this.loadPanelApps(), this.loadProjects(), this.loadProcesses(), this.loadNotifications(), this.loadConversations(), this.loadLocalActive()])
       events((t, d) => this.onEvent(t, d))
+      // (the page back after 30 s or more hidden — a phone's tab in the background, its live events may have stopped without a word)
+      if (typeof document !== 'undefined' && !visBound) {
+        visBound = true
+        let hiddenAt = 0
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') hiddenAt = Date.now()
+          else if (hiddenAt && Date.now() - hiddenAt >= 30_000) { hiddenAt = 0; this.resync().catch(() => {}) }
+          else hiddenAt = 0
+        })
+      }
     },
     async load(id) {
       this.messages[id] = await api(`/threads/${id}/messages`)
@@ -305,8 +321,72 @@ export const useApp = defineStore('app', {
     },
     openTodo(t) { return api(`/todos/${t.id}/open`, { method: 'POST' }) },
     async loadProjects() { this.projects = await api('/threads?kind=project') },
+    // What happened while the live events did not reach this page (src/api.js 'reconnect' — a phone that slept, a network that dropped;
+    // or the page coming back after a while hidden): read again, not waited for. The 2026-12-01 recording: a turn ended while the phone
+    // slept, and 50 minutes later its room still said 「찾아보는 중」 with no answer — the end, the answer and its 32 file cards were events
+    // the page never got, and a reconnect read only the running turns.
+    //   - the running turns (their cards and the pill's stage)
+    //   - the open room's messages (an answer and its files that came unseen); what this page has not saved yet stays
+    //   - each room's status: a 「…하는 중」 left by an end not seen goes, and so does 「생각하는 중」 when nothing runs there now
+    resync() {
+      if (resyncing) { resyncAgain = true; return resyncing }
+      resyncing = (async () => {
+        do { resyncAgain = false; await this.resyncOnce() } while (resyncAgain)
+      })().finally(() => { resyncing = null })
+      return resyncing
+    },
+    async resyncOnce() {
+      const began = Date.now()
+      const watch = (syncWatch = { msgs: new Set(), rooms: new Set() })
+      try {
+        const ids = [...new Set([...Object.keys(this.turns), this.activeId].filter(Boolean))]
+        const open = this.activeId
+        const [, msgs, main, projects] = await Promise.all([
+          Promise.all(ids.map((id) => this.loadTurns(id).catch(() => {}))),
+          open ? api(`/threads/${open}/messages`).catch(() => null) : null,
+          api('/threads').then((r) => (Array.isArray(r) ? r[0] : null)).catch(() => null),
+          api('/threads?kind=project').catch(() => null),
+        ])
+        // the open room: the snapshot, merged — what a live event brought or changed while it was read keeps the page's copy, and what this
+        // page has not saved yet stays (unless the snapshot has it: the server's copy of a user message shown before it was saved)
+        if (open && open === this.activeId && Array.isArray(msgs)) {
+          const cur = this.messages[open] || []
+          const has = new Set(msgs.map((m) => m.id))
+          const saved = (m) => msgs.some((x) => x.role === 'user' && x.kind === 'text' && x.content?.text === m.content?.text)
+          const merged = msgs.map((m) => (watch.msgs.has(m.id) ? cur.find((x) => x.id === m.id) || m : m))
+          for (const m of cur) if (!has.has(m.id) && (watch.msgs.has(m.id) || (m.content?.local && !saved(m)))) merged.push(m)
+          this.messages[open] = merged
+        } else if (open && open !== this.activeId) {
+          // (the room changed while it was read: that one is read again when opened, and the room now open is read once more)
+          unread.add(open)
+          resyncAgain = true
+        }
+        // the other rooms this page holds: read again when opened (an answer that came unseen there too)
+        for (const id of Object.keys(this.messages)) if (id !== open && !id.startsWith('draft-')) unread.add(id)
+        if (main && main.id === this.mainThread?.id && !watch.rooms.has(main.id)) this.mainThread = { ...this.mainThread, ...main }
+        if (Array.isArray(projects)) {
+          const got = new Set(projects.map((p) => p.id))
+          // (a room a live event changed or added while the list was read keeps the page's copy)
+          this.projects = [...projects.map((p) => (watch.rooms.has(p.id) ? this.projects.find((x) => x.id === p.id) || p : { ...(this.projects.find((x) => x.id === p.id) || {}), ...p })),
+            ...this.projects.filter((p) => !got.has(p.id) && watch.rooms.has(p.id))]
+        }
+        // each room the server says is idle: its 「…하는 중」 goes, and 「생각하는 중」 when nothing runs there — not a room something happened
+        // in while this was read, nor one this page sent to since (its turn may not be on the server yet)
+        for (const t of [main, ...(Array.isArray(projects) ? projects : [])].filter(Boolean)) {
+          if (t.status || watch.rooms.has(t.id) || (this.askedAt[t.id] || 0) >= began) continue
+          this.status[t.id] = null
+          if (!Object.values(this.turns[t.id] || {}).length && this.drafts[t.id] === '') this.drafts[t.id] = null
+        }
+      } finally { if (syncWatch === watch) syncWatch = null }
+    },
 
     onEvent(type, d) {
+      // (a resync reading meanwhile keeps what this brings over its snapshot)
+      if (syncWatch) {
+        if (type === 'message' && d?.id) { syncWatch.msgs.add(d.id); if (d.thread_id) syncWatch.rooms.add(d.thread_id) }
+        else if (type === 'thread' && d?.id) syncWatch.rooms.add(d.id)
+        else if ((type === 'status' || type.startsWith('turn.')) && d?.threadId) syncWatch.rooms.add(d.threadId)
+      }
       if (type === 'message') {
         const list = (this.messages[d.thread_id] ||= [])
         const i = list.findIndex((m) => m.id === d.id)
@@ -385,8 +465,8 @@ export const useApp = defineStore('app', {
       } else if (type.startsWith('turn.')) {
         this.onTurn(type, d)
       } else if (type === 'reconnect') {
-        // the live events were cut and came back (src/api.js): what ran meanwhile — a turn that ended unseen — is read again
-        for (const id of new Set([...Object.keys(this.turns), this.activeId].filter(Boolean))) this.loadTurns(id)
+        // the live events were cut and came back (src/api.js): what happened meanwhile is read again (resync)
+        this.resync().catch(() => {})
       } else if (type === 'status') {
         this.status[d.threadId] = d.text
       } else if (type === 'browser.frame') {
