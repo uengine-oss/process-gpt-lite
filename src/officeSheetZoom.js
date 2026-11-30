@@ -27,6 +27,7 @@ export const ZOOM_MAX = 3    // to here
 export const HEADER = { x: 46, y: 20 }
 const SET_ZOOM = 'sheet.operation.set-zoom-ratio'
 const WATCH_MS = 300         // how often the page is looked at: the API appearing, a sheet shown, a zoom the editor put back
+export const FIT_WAIT_MS = 15_000 // how long a sheet with no cells yet is waited for before its opening zoom is left as it is
 const STEP = 0.01            // a zoom change smaller than this is not applied
 
 const round2 = (z) => Math.round(z * 100) / 100
@@ -68,6 +69,7 @@ export function installSheetZoom(win, { fit = false, isGrid = isSheetGrid, api: 
   let fitOn = !!fit
   const shown = new Map() // sheet id → the zoom this opening shows it at (fitted, or two fingers) — put back when the editor resets it
   const fitted = new Set() // sheet ids whose opening zoom was decided (fitted or left as it was)
+  const waiting = new Map() // sheet id → when it was first seen with no cells yet
   let ours = false         // the zoom event being fired is ours
   let subscribed = null    // the API the editor's own zoom is watched on
   let off = null
@@ -131,8 +133,15 @@ export function installSheetZoom(win, { fit = false, isGrid = isSheetGrid, api: 
     if (!fitOn || fitted.has(s.id)) return
     const avail = availWidth()
     if (!(avail > 0)) return
+    // (the editor draws an empty sheet first and fetches its cells after: no cells yet is not "nothing to fit" — looked at again for
+    // FIT_WAIT_MS, then left as it is)
+    const used = usedWidth(s.ws)
+    if (!used) {
+      if (!waiting.has(s.id)) waiting.set(s.id, Date.now())
+      if (Date.now() - waiting.get(s.id) < FIT_WAIT_MS) return
+    }
     fitted.add(s.id)
-    const z = fitRatio({ avail, used: usedWidth(s.ws), current: now })
+    const z = fitRatio({ avail, used, current: now })
     if (Math.abs(z - now) >= STEP) { setZoom(s, z); shown.set(s.id, z) }
   }
   const timer = win.setInterval(look, WATCH_MS)

@@ -95,8 +95,11 @@ async function seed() {
   const [card] = await S.q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'agent', 'file', $2) returning id`, [main.id, { name: FILE, url: up.url }])
   return card.id
 }
-async function open(browser, opts) {
+async function open(browser, opts, { readApi = false } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
+  // (the wide editor: Lite puts no zoom handling on it and does not expose the editor's API — this test turns the editor's own flag on only to
+  // read the zoom it opened at)
+  if (readApi) await ctx.addInitScript(() => { if (window.top !== window) window.__genofficeDebugHooks = true })
   // (only the session: the editor's API flag is the frame's to set — this test does not help it)
   await ctx.addInitScript((s) => { if (window.top === window) localStorage.setItem('pgpt-pro-session', s) }, JSON.stringify(HY.session))
   // a phone is the recording's Android (the editor reads navigator.platform)
@@ -339,14 +342,15 @@ test('F-OM-08 고쳐서 저장해도 보던 확대는 그대로 — 저장한 �
 
 test('F-OM-09 넓은 화면은 그대로: 파일의 130 %, 편집기 폭 규칙 그대로', async ({ browser }, testInfo) => {
   await seed()
-  const p = await open(browser, DESK)
+  const p = await open(browser, DESK, { readApi: true })
   await expect.poll(async () => (await view(p)).api, { timeout: 30_000 }).toBe(true)
   await p.waitForTimeout(2000)
   const v = await view(p)
   expect(v.zoom).toBe(1.3)
   expect(v.compact).toBe(false)
   expect(v.bodyMin).toBe('720px')
-  expect(await p.frame().evaluate(() => window.__pgptSheetZoom?.shown())).toEqual({})
+  // (a wide editor keeps the browser's own touch handling: the zoom handling is not put on it at all)
+  expect(await p.frame().evaluate(() => window.__pgptSheetZoom === undefined)).toBe(true)
   await shot(p, testInfo, 'op-8-desktop')
   expect(p.errors).toEqual([])
   await p.ctx.close()

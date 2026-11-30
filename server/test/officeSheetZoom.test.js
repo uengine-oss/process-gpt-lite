@@ -5,7 +5,7 @@
 //   cd server && node --test test/officeSheetZoom.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { installSheetZoom, fitRatio, pinchRatio, keepUnder, exposeSheetApi, sheetApi, FIT_MIN, ZOOM_MIN, ZOOM_MAX, HEADER } from '../../src/officeSheetZoom.js'
+import { installSheetZoom, fitRatio, pinchRatio, keepUnder, exposeSheetApi, sheetApi, FIT_MIN, FIT_WAIT_MS, ZOOM_MIN, ZOOM_MAX, HEADER } from '../../src/officeSheetZoom.js'
 
 class FakeEvent {
   constructor(type, init = {}) { Object.assign(this, init); this.type = type }
@@ -19,7 +19,7 @@ function fakeApi({ zoom = 1.3, widths = [48, 96, 560, 112, 96], editing = false 
   const ws = { zoom, id: 'S1', drawn: true }
   Object.assign(ws, {
     getSheetId: () => ws.id, getZoom: () => ws.zoom, getVisibleRange: () => (ws.drawn ? { startRow: 0, endRow: 9, startColumn: 0, endColumn: 2 } : null),
-    getLastColumn: () => widths.length - 1, getColumnWidth: (c) => widths[c],
+    getLastColumn: () => (ws.empty ? -1 : widths.length - 1), getColumnWidth: (c) => widths[c],
   })
   const wb = { getId: () => 'WB', getActiveSheet: () => ws, isCellEditing: () => editing }
   const api = {
@@ -226,4 +226,30 @@ test('installed once per page; dispose takes the listeners away; the API flag', 
   w.__genofficeDebug = { univerAPI: { ok: 1 } }
   assert.deepEqual(sheetApi(w), { ok: 1 })
   assert.equal(sheetApi(null), null)
+})
+
+test('the empty sheet the editor draws first (its cells still on the way): not taken as nothing to fit — fitted once the cells come', () => {
+  const t = setup()
+  t.ws.empty = true
+  t.tick(); t.tick()
+  assert.equal(t.calls.length, 0, 'no cells yet: no zoom decided')
+  t.ws.empty = false
+  t.tick()
+  assert.equal(t.calls.length, 1, 'fitted when the cells came')
+  assert.equal(t.calls[0].params.zoomRatio, FIT_MIN)
+  // a sheet that stays empty: after FIT_WAIT_MS it is left at the file's zoom (and not looked at again)
+  const u = setup()
+  u.ws.empty = true
+  const real = Date.now
+  try {
+    const t0 = real()
+    Date.now = () => t0
+    u.tick()
+    Date.now = () => t0 + FIT_WAIT_MS + 1
+    u.tick(); u.tick()
+    assert.equal(u.calls.length, 0)
+    u.ws.empty = false
+    u.tick()
+    assert.equal(u.calls.length, 0, 'decided: left as it was')
+  } finally { Date.now = real }
 })

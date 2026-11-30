@@ -192,9 +192,12 @@ function dressEditor() {
     // a finger scrolls a spreadsheet (tap selects, double tap edits, hold-then-drag selects a range);
     // the editor's grid would read every drag as a selection (src/officeTouchPan.js)
     installSheetTouchPan(w)
-    // two fingers zoom it; on a phone each sheet opens at a zoom that shows its columns (src/officeSheetZoom.js)
-    exposeSheetApi(w)
-    installSheetZoom(w, { fit: compact.value })
+    // two fingers zoom it; on a phone each sheet opens at a zoom that shows its columns (src/officeSheetZoom.js) — only on a phone: a wide
+    // editor keeps the browser's own touch handling and its own zoom control
+    if (compact.value) {
+      exposeSheetApi(w)
+      installSheetZoom(w, { fit: true })
+    }
   }
 }
 // The sheets editor's own API (the zoom — src/officeSheetZoom.js): its flag goes on the editor page as soon as the page exists, before
@@ -203,7 +206,7 @@ let exposeTimer = null
 function exposeEarly() {
   clearInterval(exposeTimer)
   exposeTimer = null
-  if (editor() !== 'sheets') return
+  if (editor() !== 'sheets' || !compact.value) return
   const t0 = Date.now()
   // (another file in the same frame: the page before it is still there until the new one comes)
   let before = null

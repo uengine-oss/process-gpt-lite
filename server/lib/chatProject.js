@@ -164,6 +164,11 @@ function offerBudget(userId, n = Number(process.env.PRO_PROJECT_OFFERS_PER_MIN) 
   list.push(now)
   offered.set(userId, list)
 }
+// the same limit looked at without spending it (before a mailbox is read for a card the limit would refuse anyway)
+function offerBudgetLeft(userId, n = Number(process.env.PRO_PROJECT_OFFERS_PER_MIN) || 8, ms = 60_000) {
+  const now = Date.now()
+  if ((offered.get(userId) || []).filter((t) => now - t < ms).length >= n) throw fail(429, L('잠시 후에 다시 해 주세요.', 'Please try again in a moment.'), 'busy')
+}
 // the 「새 프로젝트로」 옮기기 card still open for this conversation (one per conversation), and the ones being written now (this server)
 const moveOffering = new Map()
 async function openMoveOffer(threadId, conv) {
@@ -340,6 +345,7 @@ export async function offerFromMail(user, actionId, deps = {}) {
   const t = await mainThread(user.id)
   const open = await openOfferForMail(t.id, card.id)
   if (open) return open
+  offerBudgetLeft(user.id)
   const sk = deps.skill || await projectSkill()
   const m = deps.mail || await MM.readMail(user.id, card)
   const who = MM.senderOf(m.from || card.source.from)
@@ -506,7 +512,7 @@ export async function make(user, id, body = {}, deps = {}) {
       const note = planOf(doing)
       if (!PN.isEmpty(note)) {
         const d = PN.diff(null, PN.normalize(note))
-        const saved = await PN.saveNote(user.id, project.id, note, { editedBy: 'assistant', change: PN.changeOf(d, { kind: 'backfill', by: 'assistant', text: L(`채팅에서 옮겨 온 계획이에요${note.intent ? `: ${clip(note.intent, 80)}` : ''}`, `The plan brought from the chat${note.intent ? `: ${clip(note.intent, 80)}` : ''}`) }) })
+        const saved = await PN.saveNote(user.id, project.id, note, { editedBy: 'assistant', change: PN.changeOf(d, { kind: 'backfill', by: 'assistant', text: c.via === 'mail' ? L(`받은 메일에서 시작한 계획이에요${note.intent ? `: ${clip(note.intent, 80)}` : ''}`, `The plan started from a received mail${note.intent ? `: ${clip(note.intent, 80)}` : ''}`) : L(`채팅에서 옮겨 온 계획이에요${note.intent ? `: ${clip(note.intent, 80)}` : ''}`, `The plan brought from the chat${note.intent ? `: ${clip(note.intent, 80)}` : ''}`) }) })
         await addMessage(user.id, project.id, 'agent', 'chip', { icon: 'check', text: PN.changeText(d, { backfill: true }), planChange: { noteId: saved.id, prevId: null, backfill: true, intent: d.intent || null, added: d.added, removed: d.removed } })
       }
     }
