@@ -298,7 +298,8 @@ test('GD-09 도구: 올리기 · 새 폴더 · 폴더 보기가 목록에 있고
   for (const n of ['drive_search', 'drive_read', 'drive_list', 'drive_upload', 'drive_create_folder']) assert.ok(names.includes(n), n)
   const up = connector.tools.find((t) => t.name === 'drive_upload')
   assert.match(up.description, /OWN Google Drive/)
-  assert.match(up.description, /instead of telling the person to ask an administrator/)
+  assert.match(up.description, /asks for their own Drive/)
+  assert.match(up.description, /never to put a file meant for a company or shared Drive into the person's own one/)
   assert.deepEqual(Object.keys(up.input).sort(), ['content', 'file', 'folderId', 'mimeType', 'name'])
   // 쓰는 도구는 범위가 없어도 보인다(불렸을 때 허용 단추를 낸다) · 읽는 도구는 읽기 범위가 있어야 보인다
   assert.equal(connector.scopes.drive_upload, undefined)
@@ -317,4 +318,29 @@ test('GD-10 이번 답이 쓴 파일은 이 대화의 방 폴더 것만 — 다�
   assert.equal(inOwnRoom({ from: 'artifact', src: { path: '/workspace/.bpmn/room-b/보고서.pdf' } }, turn), false)
   assert.equal(inOwnRoom({ from: 'artifact', src: { path: '/workspace/.bpmn/room-b/보고서.pdf' } }, null), false)
   assert.equal(inOwnRoom({ from: 'chat', src: { path: '/workspace/.bpmn/room-b/보고서.pdf' } }, turn), true, '이 대화의 파일 카드는 대화의 주인을 이미 확인했다')
+})
+
+test('GD-11 이름 있는 대화가 이 사람의 Lite 채팅으로 확인되지 않으면(추측 — 일하는 중인 채팅 · 기본 채팅) 단추를 올리지 않고 파일도 찾지 않는다 · 대화 이름이 없는 호출은 지금처럼', async () => {
+  for (const how of ['working', 'main']) {
+    const w = world({ grant: { connected: true, email: ME.email, upload: false }, files: { '회의록.md': { bytes: Buffer.from('x') } } })
+    w.deps.who = async () => ({ threadId: 't-guess', turn: null, how })
+    // 올리기 허용이 없다: 추측한 채팅에는 단추가 가지 않고, 거절은 설정 › 계정을 가리킨다
+    const e = await thrown(DW.upload(ME, { file: '회의록.md' }, { conv: 'conv-elsewhere' }, w.deps))
+    assert.equal(e.code, 'drive_upload_not_allowed', how)
+    assert.equal(w.chips.length, 0, `${how}: 추측한 채팅에 단추를 올리지 않는다`)
+    assert.notEqual(e.detail.button_in_chat, true, how)
+    // 올리기가 허용된 연결이어도 추측한 채팅의 파일은 찾지 않는다(같은 이름의 다른 대화 파일)
+    const ok = world({ files: { '회의록.md': { bytes: Buffer.from('x') } } })
+    ok.deps.who = async () => ({ threadId: 't-guess', turn: null, how })
+    const f = await thrown(DW.upload(ME, { file: '회의록.md' }, { conv: 'conv-elsewhere' }, ok.deps))
+    assert.equal(ok.copied.length, 0, `${how}: 파일 내용을 가져오지 않는다`)
+    assert.equal(uploads().length, 0, how)
+    assert.ok(f.code, how)
+  }
+  // 대화 이름이 없는 호출(X-Conversation-Id 없는 회사 줄): 지금처럼 그 사람의 채팅을 쓴다
+  const w = world({ grant: { connected: true, email: ME.email, upload: false } })
+  w.deps.who = async () => ({ threadId: 't-main', turn: null, how: 'main' })
+  await thrown(DW.upload(ME, { content: '메모', name: '메모.txt' }, {}, w.deps))
+  assert.equal(w.chips.length, 1)
+  assert.equal(w.chips[0].threadId, 't-main')
 })

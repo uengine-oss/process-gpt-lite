@@ -66,10 +66,12 @@ async function buildServer(user, only, ctx = {}) {
   for (const c of CONNECTORS.filter((x) => !only || x.name === only)) {
     // A per-connector endpoint always lists its tools (an MCP server with none fails the client's
     // tools/list); calls on a connector the user has not connected explain how to connect it.
-    const connected = user ? await c.connected(user.id).catch(() => false) : false
+    // (a connector that reads its connection once — load — gives it to connected and allowed: one read per request, not one per tool)
+    const state = user && c.load ? await c.load(user.id).catch(() => null) : undefined
+    const connected = user ? await c.connected(user.id, state).catch(() => false) : false
     if (user && !connected && !only) continue
     for (const t of c.tools) {
-      if (user && connected && c.allowed && !(await c.allowed(user.id, t.name))) continue
+      if (user && connected && c.allowed && !(await c.allowed(user.id, t.name, state))) continue
       server.registerTool(t.name, { description: now(t.description), inputSchema: now(t.input) }, async (args) => {
         if (!user) return { isError: true, content: [{ type: 'text', text: 'unauthorized: call with the user JWT (Authorization: Bearer {{user_jwt}})' }] }
         console.log(`[mcp] ${t.name} user=${user.id.slice(0, 8)}`)

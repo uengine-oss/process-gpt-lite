@@ -43,9 +43,15 @@ const real = {
 
 // The chat of the agent turn that called (the same reading as a browser task's card): → { threadId, turn } — threadId null when the
 // conversation is not one of this person's in Lite (Process GPT's own chat, someone else's)
+// Only a chat the conversation is known to be (a live turn, a run, a thread of theirs it stands in): resolveCaller's guess — the
+// newest working thread, or the main chat — is no chat of this call's when a conversation was named and found nowhere of theirs
+// (Process GPT's own chat in another company, a room of nobody's): no button goes there and no file is looked up there. A call that
+// names no conversation at all (a tenant line without X-Conversation-Id) keeps the guess.
+const KNOWN = new Set(['turn', 'run', 'thread'])
 async function chatOf(user, ctx, d) {
   const who = await d.who(user.id, ctx.conv || null, user.email || '').catch((e) => { console.warn('[drive] whose chat', cut(e.message, 80)); return null })
-  return who && !who.refused && who.threadId ? { threadId: who.threadId, turn: who.turn || null } : { threadId: null, turn: null }
+  const sure = who && !who.refused && who.threadId && (!ctx.conv || KNOWN.has(who.how))
+  return sure ? { threadId: who.threadId, turn: who.turn || null } : { threadId: null, turn: null }
 }
 
 // The button in the chat for what the connection lacks. why: 'not_connected' | 'no_upload_scope'. → true when the chat has it
