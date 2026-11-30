@@ -1,15 +1,15 @@
 <script setup>
 // 시뮬레이션(녹화 rec-1815 「이걸로 했을 때 일이 어떤 식으로 가는지 시뮬레이션 해볼 수 있는 기능」) — POST /ontology/processes/:proc/simulate
 // (모델 없음 · 쓰기 없음): 시작 일 · 금액 · 꺼 둔 컴퓨터 · 단계 모드를 넣고 돌리면 단계마다 레인 · 맡을 사람 · 고른 에이전트와 건너뛴 까닭 ·
-// 템플릿 폴더 · 양식 · 체크포인트(완료 기준 — 목록 하나) · 멈추는 곳과 까닭. BPMN 탭에서 한 걸음씩 칠하고(emit paint), 옆에 표와 경고.
+// 템플릿 폴더 · 양식 · 체크포인트(완료 기준 — 목록 하나) · 멈추는 곳과 까닭. 지도 · BPMN 어느 탭에서든 한 걸음씩 칠하고(emit paint — BPMN 요소의 칠, 지도 일의 칠), 옆에 표와 경고.
 // mode 'adopt' = 「채택」 단추와 「운영 › 이 프로세스의 단계」의 올리기 단추(target: 누른 단계): 같은 점검을 자동으로 돌려 경고를 보이고 「제안으로 /
 // 자동으로」(경고가 있어도 관리자는 확인하고 채택 — 까닭이 결정 기록에) → emit adopt({status, reason, warnings, ack}). warnings 는 화면에 보인
 // 경고 모두(서버 경고 + 넘길 사람 없는 AI 레인 — 까닭 글의 수와 같다), ack 는 확인 체크(서버도 자동으로 올릴 때 같은 점검을 다시 걸어 본다).
-// emits paint(markers) · adopt({status, reason, warnings, ack}) · task(key) · mode(m)
+// emits paint(markers, taskMarks) · adopt({status, reason, warnings, ack}) · task(key) · mode(m)
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import Icon from '../Icon.vue'
 import { api } from '../../api.js'
-import { simMarkers, simSummary, groupWarnings, allWarnings, adoptCheck, agentLabel, whyKo, minutesKo, nameOf, simBody } from './formal.js'
+import { simMarkers, simTaskMarks, simSummary, groupWarnings, allWarnings, adoptCheck, agentLabel, whyKo, minutesKo, nameOf, simBody } from './formal.js'
 
 const props = defineProps({
   proc: { type: Object, required: true },
@@ -68,7 +68,7 @@ const cur = computed(() => steps.value[cursor.value] || null)
 const groups = computed(() => groupWarnings(allWarnings(r.value)))
 const summary = computed(() => (r.value ? simSummary(r.value.summary || {}) : []))
 const check = computed(() => adoptCheck(r.value))
-watch([steps, cursor, () => props.tasks, () => props.mode], () => emit('paint', props.mode === 'adopt' || !steps.value.length ? null : simMarkers(steps.value, props.tasks, cursor.value)), { immediate: true })
+watch([steps, cursor, () => props.tasks, () => props.mode], () => { const off = props.mode === 'adopt' || !steps.value.length; emit('paint', off ? null : simMarkers(steps.value, props.tasks, cursor.value), off ? null : simTaskMarks(steps.value, cursor.value)) }, { immediate: true })
 
 // ---------- 한 걸음씩 ----------
 let timer = 0
@@ -81,7 +81,7 @@ function play() {
   timer = setInterval(() => { if (cursor.value >= steps.value.length - 1) stop(); else cursor.value += 1 }, 1100)
 }
 const go = (d) => { stop(); cursor.value = Math.max(0, Math.min(steps.value.length - 1, cursor.value + d)) }
-onBeforeUnmount(() => { stop(); emit('paint', null) })
+onBeforeUnmount(() => { stop(); emit('paint', null, null) })
 // (the table scrolls by itself — not the whole panel)
 const rowEls = ref([])
 const tblEl = ref(null)

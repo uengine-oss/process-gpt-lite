@@ -4143,7 +4143,9 @@
   "체크포인트(완료 기준) 없는 단계": "Step without checkpoints (definition of done)",
   "체크포인트": "Checkpoints",
   "모두 체크해야 낼 수 있어요": "Tick them all to hand in",
-  "에이전트가 끝까지 하고 결과로 단계를 끝내요. 체크포인트를 못 채우면 사람에게 넘겨요.": "An agent does it end to end and its result ends the step. If it misses a checkpoint, it goes to a person."
+  "에이전트가 끝까지 하고 결과로 단계를 끝내요. 체크포인트를 못 채우면 사람에게 넘겨요.": "An agent does it end to end and its result ends the step. If it misses a checkpoint, it goes to a person.",
+  "BPMN 을 화면 가득 (F)": "Fill the screen with the BPMN (F)",
+  "이 프로세스로 일이 어떻게 가는지 한 걸음씩 걸어 봐요": "Walk a case through this process step by step"
  },
  "patterns": [
   [

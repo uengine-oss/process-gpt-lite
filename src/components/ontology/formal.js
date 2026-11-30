@@ -171,6 +171,19 @@ export function simMarkers(steps = [], tasks = [], cursor = -1) {
   })
   return out
 }
+// 지도 쪽 칠(시뮬레이션은 지도 탭에서도 걷는다): 일 key → simdone · simrun · simwait · simnext (MapGraph mk-*). BPMN 의 관문 · 사건처럼
+// 지도에 없는 걸음은 건너뛴다
+const SIM_MK = { done: 'simdone', running: 'simrun', waiting: 'simwait', next: 'simnext' }
+export function simTaskMarks(steps = [], cursor = -1) {
+  const st = {}
+  const rank = { running: 3, waiting: 3, done: 2, next: 1 }
+  steps.forEach((s, i) => {
+    if (!s.task) return
+    const x = i < cursor ? 'done' : i === cursor ? (s.stop ? 'waiting' : 'running') : 'next'
+    if (!st[s.task] || rank[x] > rank[st[s.task]]) st[s.task] = x
+  })
+  return new Map(Object.entries(st).map(([k, x]) => [k, SIM_MK[x]]))
+}
 // 걸리는 시간(분) → 「45분」 · 「약 3시간 20분」 · 「약 2일」
 export function minutesKo(min) {
   const m = Math.round(Number(min) || 0)

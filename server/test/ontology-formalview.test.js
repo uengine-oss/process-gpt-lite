@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   agentLabel, devicesOf, agentProblem, moveItem, addableAgents, whyKo, modeKo, fromKo, laneBadge, laneForElement, laneElementIds,
-  taskForElement, elementForTask, cleanList, sameList, simMarkers, minutesKo, simSummary, adoptCheck, groupWarnings, toggleMaterial, materialRefs,
+  taskForElement, elementForTask, cleanList, sameList, simMarkers, simTaskMarks, minutesKo, simSummary, adoptCheck, groupWarnings, toggleMaterial, materialRefs,
   classicPlanSummary, lossyText, mergeText, readOpen, writeOpen, checkInitial, uncheckedOf, withChecked, checkResultOf, overText, LIST_MAX, READ_MAX, noHandoff, allWarnings, materialRequest,
   MATERIALS_MAX, stepRunner, laneAgents, classicOutcome, classicNote, CLASSIC_TRIMMED_KO, simBody, ADOPT_SIM, laneOfTask,
 } from '../../src/components/ontology/formal.js'
@@ -215,6 +215,10 @@ test('시뮬레이션 칠하기: 지나온 단계 done, 지금 running(멈춤이
   assert.deepEqual(simMarkers(steps, tasks, 2), { E_A: 'running', E_B: 'done', E_C: 'next' })
   assert.deepEqual(simMarkers(steps, tasks, -1), { E_A: 'next', E_B: 'next', E_C: 'next' })
   assert.deepEqual(simMarkers([{ task: 'X' }], tasks, 0), {}, '그림에 없는 단계는 건너뛴다')
+  // 지도 쪽 칠: 일 key 로(그림의 요소 없이) — 같은 걸음, 관문처럼 일이 아닌 걸음은 건너뛴다
+  assert.deepEqual([...simTaskMarks(steps, 1)], [['A', 'simdone'], ['B', 'simwait'], ['C', 'simnext']])
+  assert.deepEqual([...simTaskMarks(steps, 2)], [['A', 'simrun'], ['B', 'simdone'], ['C', 'simnext']])
+  assert.deepEqual([...simTaskMarks([{ elementId: 'G1' }, { task: 'A' }], 0)], [['A', 'simnext']])
 })
 
 test('걸리는 시간 · 요약 조각', () => {
