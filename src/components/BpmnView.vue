@@ -13,8 +13,9 @@ import { bpmnInk } from '../lib/bpmnInk.js'
 // steps: [{id, state: done|active|pending|skipped, mine}]
 // Or a diagram made elsewhere (xml — a map case's flow drawn on the fly, server lib/ontology/casebpmn.js), laid out the same way and
 // imported again only when the XML changes:
-//   markers: {elementId: state} painted as cs-<state> — a step's done · running · person · waiting · skipped · next · closed, a way's
-//     taken · extra · rewound · skipped; painted again on every change without importing again
+//   markers: {elementId: state | [state, …]} painted as cs-<state> — a step's done · running · person · waiting · skipped · next · closed, a way's
+//     taken · extra · rewound · skipped; the map's 병목 보기 (ontology/flowBpmn.js): a step's fl-bott · fl-heat1~3 · fl-agent · fl-out · fl-calm, a
+//     way's fl-path (the usual way, bold) · fl-cool; painted again on every change without importing again
 //   attrs: {elementId: {attribute: value, title}} put on the element's drawing (test ids, a hover title), again after each import
 //   bigXml: the same diagram for 크게 보기 (left to right where the narrow box shows it top to bottom — the same element ids)
 //   wheel: false leaves the wheel to the page (a fitted diagram in a scrolling panel) — 크게 보기 takes it back
@@ -28,7 +29,9 @@ import { bpmnInk } from '../lib/bpmnInk.js'
 //   badges: {elementId: {chips: [{text, kind}], compact?: [{text, kind}], warn, title}} — a small row of chips at the head of that element (a
 //     lane's people / agent order · folders n, in the warning colour when nobody takes it); drawn as bpmn-js overlays again after every
 //     import, pressing one picks its element. Zoomed far out (a long flow fitted to the box) the compact chips stand in for them, so they
-//     do not cover the steps
+//     do not cover the steps. testid · kind: the badge's data-testid (else bpmn-badge) and data-kind — a 병목 보기 tag is bpmn-flow-badge;
+//     position: where it sits on its element (diagram-js overlay position — else a lane's top left · a step's top)
+//   ready's elements: a sequence flow also carries its ends (source · target element ids)
 //   fill: the box keeps the given height (a tab the diagram fills) instead of shrinking to the diagram
 //   ready emits the drawn elements [{id, type, name}] (the tab finds its lanes' elements by them)
 //   minZoom: a long flow fitted to the box shrinks its labels past reading (rec-1815 at 1280: 12 steps → 0.45, step names ~5px): below this
@@ -62,9 +65,22 @@ function paint() {
     const m = s.mine ? 'st-mine' : s.state === 'done' ? 'st-done' : s.state === 'active' ? 'st-active' : s.state === 'skipped' ? 'st-skipped' : null
     if (m) canvas.addMarker(s.id, m)
   }
-  const want = new Map(Object.entries(props.markers || {}).filter(([id, st]) => st && reg.get(id)).map(([id, st]) => [id, `cs-${st}`]))
-  for (const [id, m] of painted) if (want.get(id) !== m) { if (reg.get(id)) canvas.removeMarker(id, m); painted.delete(id) }
-  for (const [id, m] of want) if (!painted.has(id)) { canvas.addMarker(id, m); painted.set(id, m) }
+  // (an element may carry several: a 병목 보기 colour and the pick)
+  const want = new Map()
+  for (const [id, st] of Object.entries(props.markers || {})) {
+    const list = [].concat(st || []).filter(Boolean)
+    if (list.length && reg.get(id)) want.set(id, new Set(list.map((s) => `cs-${s}`)))
+  }
+  for (const [id, set] of painted) {
+    const w = want.get(id)
+    for (const m of [...set]) if (!w?.has(m)) { if (reg.get(id)) canvas.removeMarker(id, m); set.delete(m) }
+    if (!set.size) painted.delete(id)
+  }
+  for (const [id, w] of want) {
+    const set = painted.get(id) || new Set()
+    for (const m of w) if (!set.has(m)) { canvas.addMarker(id, m); set.add(m) }
+    painted.set(id, set)
+  }
   decorate()
   drawBadges()
   reveal()
@@ -72,7 +88,7 @@ function paint() {
 // (a readable scale cut the flow: the step a simulation is on is kept in view)
 function reveal() {
   if (!viewer || !props.minZoom || !clipped.value) return
-  const id = Object.entries(props.markers || {}).find(([, st]) => st === 'running' || st === 'waiting')?.[0]
+  const id = Object.entries(props.markers || {}).find(([, st]) => [].concat(st || []).some((s) => s === 'running' || s === 'waiting'))?.[0]
   const el = id && viewer.get('elementRegistry').get(id)
   if (!el) return
   const vb = viewer.get('canvas').viewbox()
@@ -90,7 +106,9 @@ function elementsNow() {
   const laneOf = (id) => lanes.find((l) => (l.businessObject.flowNodeRef || []).some((n) => n.id === id))
   return reg.getAll().filter((e) => e.businessObject && e.type !== 'label').map((e) => {
     const l = /Lane$|Participant$|SequenceFlow/.test(e.type) ? null : laneOf(e.id)
-    return { id: e.id, type: e.type, name: String(e.businessObject.name || '').trim(), ...(l ? { lane: l.id, laneName: String(l.businessObject.name || '').trim() } : {}) }
+    // a flow's ends (the 병목 보기 finds the usual way's flows by them)
+    const ends = e.waypoints && e.businessObject.sourceRef && e.businessObject.targetRef ? { source: e.businessObject.sourceRef.id, target: e.businessObject.targetRef.id } : {}
+    return { id: e.id, type: e.type, name: String(e.businessObject.name || '').trim(), ...ends, ...(l ? { lane: l.id, laneName: String(l.businessObject.name || '').trim() } : {}) }
   })
 }
 function pickOf(el) {
@@ -112,8 +130,9 @@ function drawBadges() {
       if (!chips?.length) continue
       const box = document.createElement('div')
       box.className = `pgl-badge${b.warn ? ' warn' : ''}${props.pickable ? ' pickable' : ''}${compact ? ' compact' : ''}`
-      box.dataset.testid = 'bpmn-badge'
+      box.dataset.testid = b.testid || 'bpmn-badge'
       box.dataset.element = id
+      if (b.kind) box.dataset.kind = b.kind
       if (b.title) box.title = b.title
       for (const c of chips) {
         if (!c?.text) continue
@@ -125,25 +144,34 @@ function drawBadges() {
       if (props.pickable) box.addEventListener('click', (e) => { e.stopPropagation(); const p = pickOf(el); if (p) emit('pick', p) })
       // a lane's head band (its name) is the left 30px: the chips sit just right of it, at its top
       const lane = /Lane$|Participant$/.test(el.type)
-      overlays.add(id, 'pgl-badge', { position: lane ? { top: 6, left: 36 } : { top: -26, left: 0 }, scale: { min: compact ? 0.8 : 0.85, max: 1.15 }, ...(show ? { show } : {}), html: box })
+      overlays.add(id, 'pgl-badge', { position: b.position || (lane ? { top: 6, left: 36 } : { top: -26, left: 0 }), scale: { min: compact ? 0.8 : 0.85, max: 1.15 }, ...(show ? { show } : {}), html: box })
     }
   }
 }
 
-// attributes and a hover title on the elements' drawings (the drawing is made again by every import)
+// attributes and a hover title on the elements' drawings (the drawing is made again by every import). A title is put only where one is
+// given; one put before and no longer given is taken away (no empty <title>s)
+const titled = new Set()
 function decorate() {
   if (!viewer || !props.attrs) return
   const reg = viewer.get('elementRegistry')
+  const titleOf = (gfx) => [...gfx.children].find((c) => c.tagName === 'title')
+  const want = new Set()
   for (const [id, a] of Object.entries(props.attrs)) {
     const gfx = reg.get(id) && reg.getGraphics(id)
     if (!gfx) continue
     for (const [k, v] of Object.entries(a || {})) {
       if (k !== 'title') { gfx.setAttribute(k, v == null ? '' : String(v)); continue }
-      let t = [...gfx.children].find((c) => c.tagName === 'title')
+      if (!v) continue
+      let t = titleOf(gfx)
       if (!t) { t = document.createElementNS('http://www.w3.org/2000/svg', 'title'); gfx.insertBefore(t, gfx.firstChild) }
-      t.textContent = String(v || '')
+      if (t.textContent !== String(v)) t.textContent = String(v)
+      want.add(id)
     }
   }
+  for (const id of titled) if (!want.has(id)) { const gfx = reg.get(id) && reg.getGraphics(id); const t = gfx && titleOf(gfx); if (t) t.remove() }
+  titled.clear()
+  for (const id of want) titled.add(id)
 }
 
 let seq = 0
@@ -177,7 +205,7 @@ async function load() {
     if (gone || my !== seq) return
     await viewer.importXML(laid)
     if (gone || my !== seq) return
-    painted.clear()
+    painted.clear(); titled.clear()
     // size the box to the diagram's aspect so wide flows are not shrunk to a sliver (not while 크게 보기: the box left behind keeps its place;
     // a given diagram: as drawn at its fitted scale, which fit-viewport never takes past 1)
     const inner = viewer.get('canvas').viewbox().inner
@@ -319,4 +347,24 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
 .host :deep(.pgl-badge .c.mode) { background: color-mix(in srgb, #7c3aed 16%, var(--regular-solid-bg)); }
 .host :deep(.pgl-badge .c.folders) { color: var(--text-secondary); }
 .host :deep(.pgl-badge.warn .c.who) { color: #fff; background: #e8590c; box-shadow: none; }
+/* 병목 보기 on the BPMN tab (ontology/flowBpmn.js): the map's colours (MapGraph.vue mk-bott · heat · agent · out, its hot ways · tags) */
+.host :deep(.djs-shape.cs-fl-heat1 .djs-visual > rect) { fill: color-mix(in srgb, #e8590c 9%, var(--regular-solid-bg)) !important; stroke: #e8590c !important; stroke-width: 1.6px !important; }
+.host :deep(.djs-shape.cs-fl-heat2 .djs-visual > rect) { fill: color-mix(in srgb, #e8590c 20%, var(--regular-solid-bg)) !important; stroke: #e8590c !important; stroke-width: 2.2px !important; }
+.host :deep(.djs-shape.cs-fl-heat3 .djs-visual > rect) { fill: color-mix(in srgb, #e8590c 32%, var(--regular-solid-bg)) !important; stroke: #e8590c !important; stroke-width: 2.8px !important; }
+.host :deep(.djs-shape.cs-fl-bott .djs-visual > rect) { fill: color-mix(in srgb, #d6336c 30%, var(--regular-solid-bg)) !important; stroke: #d6336c !important; stroke-width: 4.5px !important; }
+.host :deep(.djs-shape.cs-fl-bott .djs-visual text) { font-weight: 800; }
+.host :deep(.djs-shape.cs-fl-agent .djs-visual > rect) { fill: color-mix(in srgb, #2f9e6e 14%, var(--regular-solid-bg)) !important; stroke: #2f9e6e !important; stroke-width: 1.8px !important; stroke-dasharray: 5 3; }
+.host :deep(.djs-shape.cs-fl-out .djs-visual > rect) { fill: color-mix(in srgb, var(--text-primary) 4%, var(--regular-solid-bg)) !important; stroke: var(--text-tertiary) !important; stroke-width: 1.5px !important; stroke-dasharray: 2 3; }
+.host :deep(.djs-shape.cs-fl-calm .djs-visual > rect) { stroke-width: 1.2px !important; }
+/* a coloured step keeps its colour when picked: a glow shows the pick (as on the map) */
+.host :deep(.djs-shape.cs-picked[class*='cs-fl-'] .djs-visual > rect) { filter: drop-shadow(0 0 3px var(--color-info)) drop-shadow(0 0 1px var(--color-info)); }
+.host :deep(.djs-connection.cs-fl-path) { --flow: #d6336c; --bpmn-ink: #d6336c; }
+.host :deep(.djs-connection.cs-fl-path .djs-visual > path) { stroke-width: 3.5px !important; }
+.host :deep(.djs-connection.cs-fl-cool) { opacity: .32; }
+.host :deep(.pgl-badge .c:is(.fl-bott, .fl-hot, .fl-agent, .fl-out)) { color: #fff; font-weight: 700; box-shadow: 0 1px 4px rgba(0 0 0 / .18); }
+.host :deep(.pgl-badge .c.fl-hot) { background: #e8590c; }
+.host :deep(.pgl-badge .c.fl-bott) { background: #d6336c; }
+.host :deep(.pgl-badge .c.fl-agent) { background: #2f9e6e; }
+.host :deep(.pgl-badge .c.fl-out) { background: var(--text-tertiary); }
+.host :deep(.pgl-badge .c.fl-time) { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 </style>

@@ -6,10 +6,12 @@
 //     그 앞에 쌓인 것을 치우는 데 드는 시간(리틀의 법칙)을 더한 것
 //   - 걸린 시간: 실행 건이 5건 이상이면 실행 기록, 아니면 메일 · 대화 기록에서 잰 응답 시간(추정) — 근무 시간(평일 9~18시)
 //   - 에이전트 구간: 에이전트가 한 단계(실행 기록) · AI 후보 · 단계 가르기 — 사람의 처리 능력에 넣지 않는다
-// emits heat({marks, badges, ways}) 지도에 칠할 것 · task(일) · role(역할) · candidates(AI 후보 열기)
+//   - 사람 · 에이전트마다: 이 프로세스의 할 일을 맡은 사람(관리자에게만)과 에이전트의 들어옴 · 넘김 · 지금 할 일(개선 화면의 「사람·에이전트별
+//     수요와 처리 능력」을 지도의 할 일로 — 처리 능력은 일한 시간을 따로 재지 못해 넘김으로)
+// emits heat(flowBpmn.js flowHeat — {marks, badges, ways, steps, path}) 지도와 BPMN 탭에 칠할 것 · task(일) · role(역할) · candidates(AI 후보 열기)
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { api } from '../../api.js'
-import { edgeId } from './mapView.js'
+import { flowHeat, fmtH, FIT_KO } from './flowBpmn.js'
 import OntoFlowPlan from './OntoFlowPlan.vue'
 
 const props = defineProps({ procKey: { type: String, default: '' }, at: { type: String, default: '' }, admin: Boolean })
@@ -22,28 +24,26 @@ const busy = ref(false)
 const showAll = ref(false)
 let timer = 0, alive = true
 
-const WORK_H = 9
-function fmtH(h) {
-  if (h == null || !Number.isFinite(h)) return '—'
-  if (h < 1) return `${Math.max(1, Math.round(h * 60))}분`
-  if (h < WORK_H) return `${Math.round(h * 10) / 10}시간`
-  return `${Math.round((h / WORK_H) * 10) / 10}일`
-}
 const n1 = (v) => (v == null ? '—' : Math.round(v * 10) / 10)
 const pct = (v) => `${Math.round((v || 0) * 100)}%`
 const STEP_KO = { find: '찾기', exploit: '최대 활용', subordinate: '맞추기', elevate: '늘리기', repeat: '다시 보기' }
-const FIT_KO = { high: 'AI가 맡을 수 있음', mid: 'AI가 초안 · 사람이 확인', low: 'AI는 돕기만', none: '사람이 함' }
 
+// (one count at a time: an answer for an earlier process or day — a slow first count, a refresh already on its way — is dropped)
+let seq = 0
 async function load(quiet = false) {
+  const my = ++seq
+  clearTimeout(timer)
   if (!quiet) busy.value = true
   try {
     const qs = new URLSearchParams()
     if (props.procKey) qs.set('proc', props.procKey)
     if (props.at) qs.set('at', props.at)
-    d.value = await api(`/ontology/flow?${qs}`)
+    const r = await api(`/ontology/flow?${qs}`)
+    if (my !== seq) return
+    d.value = r
     err.value = ''
-  } catch (e) { err.value = e.message } finally { busy.value = false }
-  clearTimeout(timer)
+  } catch (e) { if (my === seq) err.value = e.message } finally { if (my === seq) busy.value = false }
+  if (my !== seq) return
   // the open work items move as people hand in their steps: read again now and then while the panel is open (not for a past day)
   if (alive && !props.at) timer = setTimeout(() => load(true), 10_000)
 }
@@ -51,7 +51,8 @@ async function load(quiet = false) {
 const onFocus = () => { if (!props.at && document.visibilityState !== 'hidden') load(true) }
 onMounted(() => { load(); window.addEventListener('focus', onFocus); document.addEventListener('visibilitychange', onFocus) })
 onBeforeUnmount(() => { alive = false; clearTimeout(timer); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus) })
-watch(() => [props.procKey, props.at], () => { preview.value = null; load() })
+// another process or day: the old count is not painted on the new one's steps (a step of the same name) while the new one is counted
+watch(() => [props.procKey, props.at], () => { preview.value = null; d.value = null; err.value = ''; load() })
 defineExpose({ load })
 
 const tasks = computed(() => d.value?.tasks || [])
@@ -63,27 +64,11 @@ const path = computed(() => d.value?.path || null)
 const pathMax = computed(() => Math.max(1, ...(path.value?.steps || []).map((s) => s.nowH || 0)))
 const shownTasks = computed(() => (showAll.value ? tasks.value : tasks.value.filter((t) => t.wip || t.inPath || (t.share || 0) >= 0.02).slice(0, 12)))
 const wipMax = computed(() => Math.max(1, ...tasks.value.map((t) => t.wip || 0)))
+const resMax = computed(() => Math.max(1, ...(d.value?.resources?.list || []).map((r) => r.wip || 0)))
 
-// what the map paints: the bottleneck, the heat of the open items, an agent's steps, an outside role's steps; the usual way bold
-watch([d, preview], ([v, w]) => {
-  const marks = new Map(), badges = new Map()
-  // 고쳐 본 뒤 그 일이 짊어질 할 일(예상): 바뀌는 일만 「8 → 1」
-  const after = new Map((w?.after?.steps || []).map((s) => [s.key, s]))
-  const arrow = (t) => { const s = after.get(t.key); if (!s) return ''; const n = Math.round((s.ahead ?? 0) * 10) / 10; return Math.abs(n - (t.wip || 0)) >= 0.5 ? ` → ${s.agent && !t.agent ? '에이전트' : n}` : '' }
-  for (const t of v?.tasks || []) {
-    if (t.key === v.bottleneck?.key) { marks.set(t.key, 'bott'); badges.set(t.key, { text: `병목 · 할 일 ${t.wip}${arrow(t)}`, kind: 'bott' }); continue }
-    if (t.outside) { marks.set(t.key, 'out'); if (t.wip) badges.set(t.key, { text: `바깥 대기 ${t.wip}`, kind: 'out' }); continue }
-    if (t.agent) { marks.set(t.key, 'agent'); badges.set(t.key, { text: t.wip ? `에이전트 · ${t.wip}` : '에이전트', kind: 'agent' }); continue }
-    marks.set(t.key, t.heat ? `heat${t.heat}` : 'calm')
-    if (t.wip) badges.set(t.key, { text: `할 일 ${t.wip}${arrow(t)}`, kind: 'hot' })
-  }
-  const ways = new Set()
-  const keys = (v?.path?.steps || []).map((s) => s.key)
-  for (let i = 0; i + 1 < keys.length; i++) ways.add(edgeId({ from: keys[i], to: keys[i + 1] }))
-  // two steps side by side: both ways out of the step before them
-  for (const [a, x] of v?.path?.parallel || []) { const i = keys.indexOf(a); if (i > 0) { ways.add(edgeId({ from: keys[i - 1], to: x })); ways.add(edgeId({ from: x, to: keys[i + 2] || '' })) } }
-  emit('heat', { marks, badges, ways })
-}, { immediate: true })
+// what the map and the BPMN tab paint (flowBpmn.js flowHeat): the bottleneck, the heat of the open items, an agent's steps, an outside role's
+// steps, 고쳐 본 뒤의 「8 → 1」; the usual way bold
+watch([d, preview], ([v, w]) => emit('heat', flowHeat(v, w)), { immediate: true })
 
 const why = computed(() => {
   const x = b.value
@@ -185,6 +170,21 @@ const taskOf = (k) => tasks.value.find((t) => t.key === k)
         <p v-if="cRole && cRole.procs.length > 1" class="sm">「{{ cRole.role }}」 역할은 {{ cRole.procs.length }}개 프로세스의 할 일을 함께 짊어지고 있어요. 한 프로세스만 보면 보이지 않는 제약이에요.</p>
       </section>
 
+      <!-- 사람 · 에이전트마다(한 프로세스): 들어옴(수요) · 넘김 · 지금 할 일 -->
+      <section v-if="d.resources && (d.resources.list.length || d.resources.people)" class="box" data-testid="onto-flow-resources">
+        <h4>사람 · 에이전트마다<small>근무일마다 들어옴 / 넘김 · 지금 할 일 · 넘긴 것의 보통 시간</small></h4>
+        <ul class="res">
+          <li v-for="r in d.resources.list" :key="r.key" :class="{ agent: r.kind === 'agent' }" data-testid="onto-flow-resource" :data-kind="r.kind" :data-name="r.name">
+            <span class="nm"><i class="kd">{{ r.kind === 'agent' ? '에이전트' : '사람' }}</i><b>{{ r.name || '이름 없음' }}</b><small>{{ r.steps.join(' · ') }}</small></span>
+            <span class="io">{{ n1(r.inPerDay) }} / {{ n1(r.perDay) }}<b v-if="r.growing" class="up" title="들어온 것이 넘긴 것보다 많아요">↑</b></span>
+            <span class="wip"><i :style="{ width: `${(100 * (r.wip || 0)) / resMax}%` }" /><b>{{ r.wip }}</b></span>
+            <span class="tm">{{ fmtH(r.medH) }}</span>
+          </li>
+        </ul>
+        <p v-if="d.resources.limited && d.resources.people" class="sm" data-testid="onto-flow-resources-limited">사람 {{ d.resources.people }}명의 몫은 관리자에게만 보여요 — 누가 어떤 할 일을 쥐고 있는지는 관리자가 봐요.</p>
+        <p class="sm">지도의 할 일에는 만든 때와 넘긴 때만 있어서 일한 시간을 따로 재지 못해요. 그래서 처리 능력 대신 근무일마다 넘긴 수로 보여요 — 들어옴이 넘김보다 많으면(↑) 그 사람 앞에 할 일이 쌓여요.</p>
+      </section>
+
       <!-- 에이전트 구간 -->
       <section v-if="d.agentSteps?.length || bTask" class="box" data-testid="onto-flow-agents">
         <h4>에이전트 구간<small>사람의 처리 능력에 넣지 않아요</small></h4>
@@ -263,6 +263,13 @@ i.q, .legend i.q { background: #e8590c; }
 .tm { display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; font-variant-numeric: tabular-nums; }
 .tm small { font-size: 10.5px; color: var(--text-tertiary); white-space: nowrap; }
 .tm small.est { color: #b5651d; }
+.res { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.res li { display: grid; grid-template-columns: 1fr 54px 64px 56px; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 9px; }
+.res .nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.res .nm small { flex-basis: 100%; font-size: 11px; color: var(--text-tertiary); }
+.res .kd { font-style: normal; font-size: 10.5px; padding: 1px 6px; border-radius: 9999px; background: var(--cell-bg); color: var(--text-secondary); }
+.res li.agent .kd { background: color-mix(in srgb, #2f9e6e 16%, transparent); color: #2f9e6e; }
+.res .tm { align-items: flex-end; }
 .roles li { display: grid; grid-template-columns: 82px 74px 1fr; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 9px; }
 .roles li.top { background: color-mix(in srgb, #d6336c 10%, transparent); }
 .pp { font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; }

@@ -2530,15 +2530,17 @@ cd server && PRO_BROWSER_PARALLEL=1 PRO_BACKGROUND=0 node --test --test-concurre
 
 ---
 
-### 91. 정식 프로세스 — 지도 | BPMN 탭, 레인(담당자 · 에이전트 우선순위 · 템플릿 폴더), 단계별 체크리스트 · 완료 기준, 시뮬레이션, 채택 전 점검, 새 프로세스 패널(문서 첨부), Classic 정의 옮기기 (스펙 `process-map-formal`, 증거 표 `openspec/specs/process-map-formal/e2e/README.md`)
+### 91. 정식 프로세스 — 지도 | BPMN 탭, 레인(담당자 · 에이전트 우선순위 · 템플릿 폴더), 단계별 체크리스트 · 완료 기준, 시뮬레이션, 채택 전 점검, 새 프로세스 패널(문서 첨부), Classic 정의 옮기기, BPMN 위의 병목 보기 (스펙 `process-map-formal`, 증거 표 `openspec/specs/process-map-formal/e2e/README.md`)
 
 근거: 2026-11-29 「프로세스」 탭 검토 녹화(rec-1815). 사용자의 말: 「클래식에서 라이트로 넘어올 때는 기존의 프로세스들을 마이그레이션 할 수 있는 기능이 있어야 합니다」 · 「BPMN으로 보기가 아예 있는 게 낫겠지. 위에 상단에.」 · 「클로드 코드를 쓸 건지 코덱스가 될 건지, 우리가 설정을 여기서 곧바로 할 수 있어야 해」 · 「Definition of done이 있어야 하는데」 · 「시뮬레이션 해볼 수 있는 기능」. PR #161 검토 반영(2026-11-29)으로 F-PO-25b · 26b · 28a · 30b, CI-07~13, CL-10~12, SIM-10~12, SE-05, LN-I-08~10, LA-L-05~08을 더했다. 2회차 검토 반영으로 CI-15~19, CL-10b, LN-I-11, F-PO-28의 점검 요청 본문 · 409 단계, 단위 시험(069 전의 DB · 스스로 고른 「사람」 · 단계의 레인 · 시뮬레이션 요청 · 이 요청의 결과)을 더했다. Playwright 시험은 실제 BFF(:9141) · 로컬 Supabase · Vite(:5541)로 스택을 직접 띄운다(빈 포트는 `PF_API` · `PF_WEB`에서부터 찾는다). 로컬에는 Ontological이 없어 회사 그래프만 BFF 안의 대역(`server/test/fixtures/graphBoot.mjs`, 제어 포트 :9146)을 쓰고, 모델도 대역(:9147)을 쓴다. 데스크톱 시험(F-PO-32)은 데스크톱 앱의 실행기와 가짜 CLI를 쓴다. 회사와 사람은 가상으로 설정했다(한빛정밀(주)). 운영에 반영하기 전에 SQL 069 → 070 → 071을 차례로 실행해야 한다.
+
+2026-11-30 요청에 따라 BPMN 위의 병목 보기(F-PO-33)를 추가했다. 사용자의 말: 「그리고 우리가 이제 이렇게 프로세스 BPMN으로 저장이 되고 할 수 있으니까 병목에 대한 그 인스턴스 정보를 기반으로 이제 병목에 대한 그 표시나 이런 게 기존에 있던 그 표시 방법 클래식 버전이 아니고 그 지금 라이트 버전에 만들어 놓은 기존 BPMN 위에다가 뿌리던 병목 그 표시 방법하고 에이전트의 그 뭐 구간 분석하고 뭐 이런 것들이 잘 되어 있어서 그거하고 다 연동이 되면 좋겠어요.」 F-PO-33은 「견적 요청 처리」에 지도 건 17개와 할 일 67개를 직접 넣는다. 걸린 시간은 근무 시간으로 재므로, 지난 평일의 근무 시간에 해당하도록 넣는다. 새 SQL은 없다.
 
 실제 Ontological 엔진 확인은 `server/scripts/check-formal-graph.mjs`로 한다(직접 실행하는 점검 — 엔진이 있어야 하며 CI에는 없음). Bolt 주소 · 계정 · 암호와 `PRO_ONTOLOGY_INSTALL=bolt`를 지정하고 `--parity`로 실행한다. Bolt 주소가 없으면 아무것도 실행하지 않고 종료 코드 2로 끝난다. 실행 방법과 2026-11-29 결과(운영 이미지 b7587c7에서 15/15 묶음 통과, 대역과 같음)는 증거 표의 「실제 엔진 확인」과 `openspec/specs/process-map-formal/e2e/results/real-engine.txt`에 있다.
 
 ```bash
 cd e2e && ~/.claude/tools/lite/reclock.sh run pf -- npx playwright test --project=feature tests/feature/process-formal.spec.js
-cd server && node --test --experimental-test-module-mocks --test-timeout=120000 test/ontology-lanes.test.js test/localAgents.test.js test/ontology-taskdef.test.js test/ontology-mapengine.test.js test/ontology-classic.test.js test/ontology-simulate.test.js test/ontology-procbpmn.test.js test/ontology-formalview.test.js
+cd server && node --test --experimental-test-module-mocks --test-timeout=120000 test/ontology-lanes.test.js test/localAgents.test.js test/ontology-taskdef.test.js test/ontology-mapengine.test.js test/ontology-classic.test.js test/ontology-simulate.test.js test/ontology-procbpmn.test.js test/ontology-formalview.test.js test/ontology-flowbpmn.test.js test/ontology-flowtime.test.js
 cd server && node --test --experimental-test-module-mocks --test-concurrency=1 --test-timeout=240000 test/ontology-lanes.e2e.mjs test/localAgents-lanes.e2e.mjs test/ontology-classic.e2e.mjs test/ontology-simulate.e2e.mjs
 cd desktop && node --test test/templates.test.js
 # 실제 엔진(직접 실행, 엔진이 있을 때만)
@@ -2576,6 +2578,8 @@ cd server && PRO_ONTOLOGY_BOLT_URL=bolt://127.0.0.1:7687 PRO_ONTOLOGY_USER=… P
 | 지도에 새 프로세스를 만들거나 지울 때 그래프에 남기는 시각은 DB의 시각이다(서버의 시계가 앞서도 일 · 소속 · 일 정의 초안이 빠지지 않음). 역할 정의 확정 · 프로세스 타이머 · 예약의 타이머 사건 · 역할 루틴 승격도 같다 | 검토 반영 · 실제 엔진 · 2회차 | CI-10 · 실제 엔진 clock-ahead | 통합 · 실측 | ✅(2회차에 더한 쓰기 경로는 시험 없음 — 같은 `graphNow()`) |
 | 실제 Ontological 엔진(운영 이미지 b7587c7)에서 제품의 라우트를 통해 이 기능의 Cypher를 실행한다(15개 묶음, 대역과 비교) | 실제 엔진 11-29 | `server/scripts/check-formal-graph.mjs` → `openspec/specs/process-map-formal/e2e/results/real-engine.txt` | 실측(직접 실행) | ✅(15/15, CI 아님) |
 | 휴대폰 390: BPMN 탭에서 레인 목록을 보여 준다. 레인 시트 · 단계 패널이 열리며, 가로로 넘치지 않는다 | 녹화 rec-1815 | F-PO-31 | feature | ✅ |
+| BPMN 위의 병목 보기: 「고치기 › 병목 보기」(`?view=flow`)를 연 채 BPMN 탭으로 가면 지도와 같은 색(병목 · 할 일의 많고 적음 · 에이전트 구간 · 바깥 대기), 단계 아래 꼬리표(「병목 · 할 일 n」 + 「보통 n시간」), 굵게 표시한 흔한 길(시퀀스 흐름 — 게이트웨이를 지나 양 끝을 기준으로 찾고, 나머지는 흐리게 표시), 그림 위 범례를 보여 준다. 색을 표시한 단계를 누르면 지도와 같은 단계 패널을 연다. 지도 ↔ BPMN을 전환해도 같은 패널을 유지하며 다시 계산하지 않는다. 고쳐 보기의 「6 → n」도 BPMN 꼬리표에 보인다. 시뮬레이션이 색을 표시하는 동안에는 시뮬레이션의 색만 보이고, 닫으면 병목 보기가 다시 나타난다. 휴대폰에서는 단계 단추마다 같은 색과 꼬리표가 붙고 범례는 그림 아래에 있으며, 목록을 시트 위로 올려 볼 수 있다 | 2026-11-30 요청 | F-PO-33 · `ontology-flowbpmn.test.js`(9) | feature · 단위 | ✅ |
+| 병목 보기 패널의 「사람 · 에이전트마다」(한 프로세스): 근무일마다 들어온 수 / 넘긴 수 · 지금 할 일 · 넘긴 것의 보통 시간을 보여 준다. 사람별 행은 관리자에게만 보이고, 관리자가 아닌 사람에게는 에이전트 행과 사람 수만 보인다. 지도의 할 일에는 일을 시작한 시각이 없으므로 개선 화면의 처리 능력 · 가동률은 계산하지 않는다 | 2026-11-30 요청 | F-PO-33(API · 화면) · `ontology-flowtime.test.js` 「사람 · 에이전트마다」 | feature · 단위 | ✅ |
 | BFF를 여러 대 띄웠을 때 다른 서버에서도 같은 레인 · 연결을 확인한다(서버 메모리에 상태 없음) | 확장 원칙 | — | — | ✗(설계상 보장, 두 서버 시험 없음 — 작업 넘겨받기는 CI-06 · CI-08에서 한 BFF 안의 같은 작업 행으로 확인) |
 
 ### 쓸 때 주의

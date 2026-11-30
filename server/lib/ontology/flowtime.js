@@ -216,6 +216,58 @@ export function loadOf(rows, { now = Date.now(), days = 14 } = {}) {
   return { by, workDays: round(workDays, 1), from, now, days }
 }
 
+// 사람 · 에이전트마다(개선 화면 lib/improve/toc.js 의 「사람·에이전트별 수요와 처리 능력」을 지도의 할 일로): 한 사람(에이전트)에게 온 할 일을 모아
+// 근무일마다 들어옴(수요) · 넘김, 지금 할 일, 넘긴 것의 보통 시간(근무 시간, 만든 때 → 넘긴 때). 지도의 할 일에는 일을 시작한 때가 따로 없어
+// (만든 때와 넘긴 때뿐) 일한 시간 ÷ 건당 작업 시간으로 재는 처리 능력(toc.js μ · 가동률 ρ)은 셈하지 않는다 — 넘김이 그 사람이 지금 처리하는
+// 빠르기다.
+// 할 일의 user_id · username 은 쉼표로 이은 목록이다(mapengine.js — 담당자 컴퓨터의 CLI 가 끝까지 하는 단계는 [에이전트, 사람], AI 초안 단계는
+// [에이전트, 사람]): 한 행을 맡은 이마다 나눈다. 에이전트는 users.is_agent 로 알아보고(agentIds), 모르면 에이전트 · 초안 행의 첫 id 다 —
+// 다만 users 를 읽었는데 에이전트가 아닌 id 하나뿐인 행은 사람이다(사람의 이름이 에이전트 줄로 새지 않게).
+// 에이전트가 끝까지 하는 행은 그 에이전트에게(에이전트의 id · 이름만), 사람의 id 는 사람 줄에 — 초안 행은 사람의 일이라 사람 줄에만 센다.
+const ids = (v) => String(v ?? '').split(',').map((x) => x.trim())
+export function holdersOf(r, { agentIds = null } = {}) {
+  const id = ids(r.userId), name = ids(r.who)
+  const out = []
+  const looked = agentIds instanceof Set
+  const known = looked ? id.findIndex((x) => x && agentIds.has(x)) : -1
+  const agentLike = r.agent || r.draft || String(r.agentMode || '').toUpperCase() === 'DRAFT'
+  const at = known >= 0 ? known : agentLike && id[0] && (!looked || id.filter(Boolean).length > 1) ? 0 : -1
+  if (r.agent) {
+    if (at >= 0) out.push({ kind: 'agent', id: id[at], name: name[at] || '' })
+    else if (!id.some(Boolean) && name.some(Boolean)) out.push({ kind: 'agent', id: '', name: name.find(Boolean) })
+  }
+  id.forEach((x, i) => { if (x && i !== at) out.push({ kind: 'person', id: x, name: name[i] || '' }) })
+  return out
+}
+// rows: runRows 의 행 [{task, status, start, end, agent, draft, agentMode, userId, who}] · agentIds: 에이전트 사용자 id(Set) → [{key, kind: person ·
+// agent, userId, name, steps, wip, inPerDay, perDay, growing, clearH, medH, n}] — 할 일이 많은 쪽부터. 맡은 이가 없는 행(아직 아무에게도 가지 않음)은 뺀다
+export function resourcesOf(rows = [], { now = Date.now(), days = 14, agentIds = null } = {}) {
+  const groups = new Map()
+  for (const r of rows) {
+    for (const h of holdersOf(r, { agentIds })) {
+      const key = `${h.kind}:${h.id || h.name}`
+      if (!groups.has(key)) groups.set(key, { key, kind: h.kind, userId: h.id || null, name: h.name, rows: [] })
+      const g = groups.get(key)
+      g.rows.push(r)
+      if (!g.name && h.name) g.name = h.name
+    }
+  }
+  return [...groups.values()].map((g) => {
+    const l = loadOf(g.rows.map((r) => ({ ...r, task: g.key })), { now, days }).by.get(g.key)
+    const done = runSamples(g.rows)
+    return { key: g.key, kind: g.kind, userId: g.userId, name: g.name, steps: [...new Set(g.rows.map((r) => r.task))], wip: l.wip, inPerDay: l.inPerDay, perDay: l.perDay,
+      growing: !!l.growing, clearH: l.clearH, medH: round(quantile(done.map((x) => x.workMs / HOUR), 0.5)), n: g.rows.length }
+  }).sort((a, b) => b.wip - a.wip || b.inPerDay - a.inPerDay || String(a.name).localeCompare(String(b.name)))
+}
+// what the flow view sends (설계 결정 2 — who holds which open items is an administrator's to see): an administrator gets every row; anyone
+// else the agents' rows without their user ids, and how many people there are
+export function resourcesFor(rows = [], { now = Date.now(), days = 14, agentIds = null, admin = false } = {}) {
+  const res = resourcesOf(rows, { now, days, agentIds })
+  const people = res.filter((r) => r.kind === 'person').length
+  if (admin) return { list: res, people, limited: false }
+  return { list: res.filter((r) => r.kind === 'agent').map(({ userId, key, ...r }, i) => ({ ...r, key: `agent:${i}` })), people, limited: true }
+}
+
 // a task's usual backlog from the records alone (no run yet): arrivals per working day × response time (리틀의 법칙 L = λW, 추정)
 export function minedBacklog(mined, { from, to } = {}) {
   if (!mined.length) return null
