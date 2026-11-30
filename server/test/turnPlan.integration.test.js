@@ -9,6 +9,7 @@
 //   TP-I-06 (#6) 말이 있는 한국어 메시지에는 언어 지시가 붙지 않고, 링크만 보낸 메시지에는 붙음
 //   TP-I-07 (#7) 「멈췄어요」를 쓸 수 없어도(대화방이 지워짐) 턴의 끝(turn.end)이 나가고 진행 상태가 남지 않음
 //   TP-I-09 (#9) 질문 카드에 대한 「아니요」 읽기가 4.2초 걸려도 읽힘(예전 3초 한도에서는 지나쳤음)
+//   TP-I-10 done.content 가 실행 전체의 글(process-gpt-agent-sdk)이어도 도구 앞의 메모는 답에 붙지 않고 메모로 남음(2026-12-01)
 //   cd server && node --test --test-concurrency=1 test/turnPlan.integration.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -237,6 +238,31 @@ test('TP-I-07 (#7) 「멈췄어요」를 쓸 수 없어도 턴의 끝이 나가�
   assert.ok(err instanceof Error, 'the turn failed to write its message')
   assert.ok(seen.some((e) => e.t === 'turn.end' && e.d.turnId === turnId && e.d.state === 'stopped'), JSON.stringify(seen.map((e) => e.t)))
   assert.equal(TP.snapshot(user.id, tid).length, 0)
+})
+
+test('TP-I-10 done 이 실행 전체의 글이어도 도구 앞의 메모는 답에 붙지 않고 메모로 남는다', { skip: !up }, async () => {
+  routerReply = () => ({ content: 'DELEGATE' })
+  const tid = await chatThread()
+  const n0 = streams.length
+  const p = runTurn({ user, session, threadId: tid, text: '드라이브의 교육 자료로 v1 을 만들어 줘' })
+  const h = await nth(n0 + 1)
+  const notes = ['Let me try the other Drive search tool, which may use the user\'s own Google connection.', '드라이브에 접근돼요. 이제 자료 내용을 확인할게요.', "Now I'll build v1."]
+  const tools = ['drive_search', 'drive_download', 'write_file']
+  for (let i = 0; i < notes.length; i++) {
+    h.push({ type: 'token', content: notes[i] })
+    h.push({ type: 'tool_start', tool: tools[i], input: {} })
+    h.push({ type: 'tool_end', tool: tools[i], output: 'ok' })
+  }
+  const answer = '# 교육 자료 v1 개요\n\n커리큘럼 · 시나리오 · 평가 기준을 만들었어요.'
+  h.push({ type: 'token', content: answer })
+  // done.content: every token of the run (the SDK's final artifact — the executor's accumulated text)
+  h.push({ type: 'done', content: notes.join('') + answer })
+  h.end()
+  const m = await p
+  assert.equal(m.content.text, answer)
+  assert.ok(!/Let me try|Now I'll build/.test(m.content.text))
+  // the notes are kept as the turn's notes (the progress panel's 「메모」, the folded plan above the answer)
+  assert.ok((m.content.notes || []).some((n) => n.includes('Let me try the other Drive search tool')), JSON.stringify(m.content.notes))
 })
 
 test('TP-I-09 (#9) 질문 카드에 대한 「아니요」 읽기가 4.2초 걸려도 읽힌다', { skip: !up }, async () => {
