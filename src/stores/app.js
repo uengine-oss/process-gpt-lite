@@ -356,6 +356,10 @@ export const useApp = defineStore('app', {
           const merged = msgs.map((m) => (watch.msgs.has(m.id) ? cur.find((x) => x.id === m.id) || m : m))
           for (const m of cur) if (!has.has(m.id) && (watch.msgs.has(m.id) || (m.content?.local && !saved(m)))) merged.push(m)
           this.messages[open] = merged
+        } else if (open && open !== this.activeId) {
+          // (the room changed while it was read: that one is read again when opened, and the room now open is read once more)
+          unread.add(open)
+          resyncAgain = true
         }
         // the other rooms this page holds: read again when opened (an answer that came unseen there too)
         for (const id of Object.keys(this.messages)) if (id !== open && !id.startsWith('draft-')) unread.add(id)
