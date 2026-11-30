@@ -33,7 +33,8 @@ export function openPlan(c, { craftMissing = () => false, edit = false } = {}) {
   if (sheet) return { how: 'google', url: sheet }
   if (isDrive(f.url)) return { how: 'drive' }
   // (a private card — a mail's attachment, its edit — is opened by a short-lived signed address the server makes: fetch it first)
-  if (!f.url && (loose(f.path) || f.private?.key)) return { how: 'fetch' }
+  // (…and a card whose own copy went once it was put into a shared folder: the server opens the folder's file — lib/storageCopies.js)
+  if (!f.url && (loose(f.path) || f.private?.key || f.filing?.filed?.slug || f.copyGone)) return { how: 'fetch' }
   const editor = officeEditorFor(f.name || f.url)
   const media = f.url && !edit ? mediaKindOf(f) : ''
   if (media) {

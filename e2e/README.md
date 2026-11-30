@@ -2621,6 +2621,7 @@ cd server && node --test --test-concurrency=1 --test-timeout=180000 test/googleC
 ```bash
 cd server && node --test --test-concurrency=1 --test-timeout=180000 test/chatFolders.integration.test.js   # CF-00~06
 cd server && node --test --test-timeout=60000 test/tempDirs.test.js                                       # TD-01~02
+cd server && node --test --test-concurrency=1 --test-timeout=180000 test/cleanups.integration.test.js      # CL-01~03
 cd server && node --test --test-concurrency=1 --test-timeout=300000 test/browser-walls.e2e.mjs             # 받은 파일의 브라우저 사본(실제 Chromium)
 ```
 
@@ -2635,6 +2636,10 @@ cd server && node --test --test-concurrency=1 --test-timeout=300000 test/browser
 | 받은 파일의 브라우저 사본은 카드로 올린 뒤 서버 임시 폴더에 남지 않는다. 50MB를 넘는 파일은 읽기 전에 거절한다 | 사용자 11-30 | browser-walls 「이름 없이 받은 파일」 | 실제 Chromium | ✅ |
 | 임시 폴더(작업에 넘길 사본 · 가져온 대화 폴더)는 서버 시작 시와 30분마다 정리한다. 사용 중이거나 만든 지 1시간 미만이거나 이름이 다른 폴더는 그대로 둔다 | 사용자 11-30 | TD-01 · TD-02 | 단위 | ✅ |
 | 운영에서 에이전트가 폴더를 만들어 파일을 옮겨 달라는 요청에 이 도구를 사용하고, 메일의 링크 첨부를 묻지 않고 브라우저로 받아 폴더에 넣는다 | 운영 확인 | — | 운영 | ✗ |
+| 사용자별 브라우저 프로필이 500MB를 넘거나 30일 동안 사용되지 않으면 로그인 정보(쿠키 · 저장된 로그인 · Local Storage · 설정)만 남기고 비운다. 브라우저가 열려 있거나 크기가 작고 사용 중인 프로필은 유지하며, 이미 비운 프로필은 다시 알리지 않는다 | 사용자 11-30 | CL-01 | 단위 | ✅ |
+| 값은 환경 변수로 설정한다(기본 500MB · 30일 · 24시간 · 30일 · 0 · 60분 · 30분). 0이면 해당 규칙을 끄고, 잘못된 값이면 기본값을 사용한다 | 사용자 11-30 | CL-02 | 단위 | ✅ |
+| 폴더에 넣은 파일 카드의 저장소 사본은 30일 뒤 삭제하고 카드는 폴더의 파일로 연다. 유일한 다운로드 사본은 기본적으로 유지한다(켜면 삭제하고 410). 30일이 지나지 않은 사본 · 다른 카드가 사용하는 사본 · 다른 사용자의 사본은 유지한다 | 사용자 11-30 | CL-03 | DB | ✅ |
+| 운영 환경에서 서버 `/tmp`는 5Gi emptyDir로 구성하고, 위 값은 Deployment 환경 변수로 설정한다 | 사용자 11-30 | — | 운영 | ✗ |
 
 ### 쓸 때 주의
 

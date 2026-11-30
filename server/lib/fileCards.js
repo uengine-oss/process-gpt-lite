@@ -35,6 +35,22 @@ export async function openFileCard(user, msgId) {
   if (!m) throw err(404, L('파일 카드를 찾지 못했어요.', "I couldn't find the file card."))
   const c = m.content || {}
   if (c.url) return c
+  // (a card whose own copy went after it was put into a shared folder — lib/storageCopies.js: the folder's file, with this person's own
+  // access to that folder; never kept on the card)
+  const filed = c.filing?.filed
+  if (filed?.slug && filed?.path) {
+    const S = await import('./folders/service.js')
+    try {
+      const { folder } = await S.access(filed.slug, user, 'viewer')
+      const pub = await S.publishFile(folder, filed.path)
+      return { ...c, url: pub.url, fromFolder: { slug: folder.slug, name: folder.name, path: filed.path } }
+    } catch (e) {
+      if (e.status === 403) throw err(403, L(`이 파일은 폴더 「${filed.name || filed.slug}」에 있어요. 그 폴더의 구성원만 열 수 있어요.`, `This file is in the folder "${filed.name || filed.slug}". Only its members can open it.`))
+      if (c.copyGone) throw err(410, L(`폴더 「${filed.name || filed.slug}」에서 「${filed.path}」를 찾지 못했어요. 이 카드의 사본은 폴더에 넣은 지 오래되어 지웠어요.`, `"${filed.path}" is no longer in the folder "${filed.name || filed.slug}", and this card's own copy was removed a while after it was put there.`))
+      if (!c.path && !c.private?.key) throw e
+    }
+  }
+  if (c.copyGone) throw err(410, L('이 파일은 받은 지 오래되어 저장소에서 지웠어요.', 'This file was removed from storage a while after it was received.'))
   // a private card (a mail's attachment, its edited copy — lib/mailAttachments.js): a signed address for this opening, never stored
   if (c.private?.key) return (await import('./mailAttachments.js')).openPrivateCard(c)
   const p = String(c.path || '')

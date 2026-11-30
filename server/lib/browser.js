@@ -26,6 +26,7 @@ import { saveAttachment } from './attachments.js'
 import { nameByContent } from './fileSniff.js'
 import { workspaceHostPath } from './missions.js'
 import * as TD from './tempDirs.js'
+import * as BP from './browserProfiles.js'
 import { browserSkill, browserSkills, readBrowserSkill, browserSkillCatalog } from './browserSkills.js'
 import { judge } from './judge.js'
 import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder } from './browserSteps.js'
@@ -506,6 +507,11 @@ async function releaseFresh(ln) {
 
 // What a browser of its own leaves behind when a server stops in the middle of its task (pgl-fresh-* in the temporary folder): removed when
 // this server starts, once it is older than a few minutes and no running Chromium holds it. → how many were removed
+// People's browser profiles on the data volume emptied of all but their sign-ins when too big or long unused (lib/browserProfiles.js) —
+// started by the server's background work (index.js), never a profile whose browser is open
+export function sweepProfiles(o = {}) {
+  return BP.sweepProfiles({ dir: PROFILES, isOpen: (p) => !!lockHolder(p)?.alive, ...o })
+}
 export function sweepFresh({ dir = os.tmpdir(), olderMs = 10 * 60_000, now = Date.now() } = {}) {
   let n = 0
   let names = []
@@ -527,7 +533,7 @@ export function sweepFresh({ dir = os.tmpdir(), olderMs = 10 * 60_000, now = Dat
 if (process.env.PRO_BROWSER_SWEEP !== '0') {
   const sweepAll = () => { sweepFresh(); TD.sweepTemp() }
   setTimeout(sweepAll, 0).unref?.()
-  setInterval(sweepAll, TD.SWEEP_MS).unref?.()
+  if (TD.SWEEP_MS > 0) setInterval(sweepAll, TD.SWEEP_MS).unref?.()
 }
 
 // The live view's newest picture (when the page changes, frames come by themselves; this is one now) — s: the task's lane

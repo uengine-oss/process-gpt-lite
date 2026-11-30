@@ -8,8 +8,10 @@ import os from 'node:os'
 import path from 'node:path'
 
 export const PREFIXES = ['pro-attach-', 'pro-room-']
-export const OLDER_MS = 60 * 60_000
-export const SWEEP_MS = 30 * 60_000
+// (PRO_TEMP_KEEP_MINUTES · PRO_TEMP_SWEEP_MINUTES: how old a left folder must be, how often to look — 0 switches the periodic look off)
+const num = (name, d) => { const v = Number(process.env[name]); return process.env[name] !== undefined && process.env[name] !== '' && Number.isFinite(v) && v >= 0 ? v : d }
+export const OLDER_MS = num('PRO_TEMP_KEEP_MINUTES', 60) * 60_000
+export const SWEEP_MS = num('PRO_TEMP_SWEEP_MINUTES', 30) * 60_000
 const live = new Set()
 
 // a new temporary folder held until drop(dir)
