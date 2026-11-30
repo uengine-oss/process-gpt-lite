@@ -162,6 +162,20 @@ export async function cardBytes(card) {
     if (error || !data) throw new TeamError(410, `'${c.name}' 의 원본 파일이 더 이상 없어요.`)
     return { buf: Buffer.from(await data.arrayBuffer()), type: data.type }
   }
+  // (its own copy removed once a shared folder held the same content — lib/storageCopies.js: that content from the folder, while the
+  // card's owner is still a member of it)
+  const filed = c.copyGone?.why === 'filed' ? c.filing?.filed : null
+  if (filed?.folderId && /^[0-9a-f]{40}$/.test(String(filed.blob || ''))) {
+    const S = await import('../folders/service.js')
+    const G = await import('../folders/git.js')
+    const [f] = await q('select * from pro_folders where id=$1', [filed.folderId])
+    const [t] = f ? await q('select user_id from pro_threads where id=$1', [card.thread_id]) : []
+    if (f && t && await S.roleOf(f, { id: t.user_id })) {
+      const buf = await G.git(f.repo_path, ['cat-file', 'blob', filed.blob], { buffer: true, check: false }).catch(() => null)
+      if (buf?.length) return { buf: Buffer.from(buf), type: '' }
+    }
+    throw new TeamError(410, `'${c.name}' 은(는) 폴더 「${filed.name || ''}」에서 더 이상 읽을 수 없어요.`)
+  }
   if (/^\/workspace\//.test(c.path || '') && !String(c.path).split('/').includes('..')) {
     const host = await workspaceHostPath(c.path).catch(() => null)
     if (host) return { buf: await fs.readFile(host), type: '' }

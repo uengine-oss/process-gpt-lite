@@ -1341,6 +1341,20 @@ const server = app.listen(config.port, async () => {
   // turns wait their turn in memory (lib/turns.js): a message still marked 대기 will not be answered now
   await q(`update pro_messages set content = (content - 'queued') || '{"dropped":true}'::jsonb where role='user' and content ? 'queued'`)
   mail.startPoller()
+  // what grows by itself on this server and in storage (2026-11-30): people's browser profiles emptied of all but their sign-ins when too
+  // big or long unused (lib/browserProfiles.js), and a file card's own copy in storage once a shared folder holds the same content
+  // (lib/storageCopies.js) — a minute or two after start, then every PRO_BROWSER_PROFILE_SWEEP_HOURS / PRO_STORAGE_SWEEP_HOURS (0: never)
+  {
+    const { every } = await import('./lib/every.js')
+    const { sweepProfiles } = await import('./lib/browser.js')
+    const { PROFILE_LIMITS } = await import('./lib/browserProfiles.js')
+    const { sweepCopies, COPY_LIMITS } = await import('./lib/storageCopies.js')
+    every(PROFILE_LIMITS().everyMs, () => sweepProfiles(), { first: 60_000 })
+    every(COPY_LIMITS().everyMs, async () => {
+      const r = await sweepCopies()
+      if (r.busy) console.log('[storage] another server is cleaning copies')
+    }, { first: 90_000 })
+  }
   // every company's plan, re-applied to LiteLLM every ten minutes (lib/plans/apply.js)
   startPlanSync(forEachTenant)
   startBrowserWorker()

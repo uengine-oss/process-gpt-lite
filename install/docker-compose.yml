@@ -377,6 +377,15 @@ services:
       # process mining recommendations (mining profile: http://process-miner:8014); empty = off
       PRO_MINER_URL: ${MINER_URL:-}
       PRO_BROWSER_GATES: ${BROWSER_GATES:-off}
+      # what grows by itself — browser profiles, a file card's copy in storage, left temporary folders (README 「운영 설정」; 0 switches a rule off)
+      PRO_BROWSER_PROFILE_MAX_MB: ${BROWSER_PROFILE_MAX_MB:-500}
+      PRO_BROWSER_PROFILE_IDLE_DAYS: ${BROWSER_PROFILE_IDLE_DAYS:-30}
+      PRO_BROWSER_PROFILE_SWEEP_HOURS: ${BROWSER_PROFILE_SWEEP_HOURS:-24}
+      PRO_FILED_COPY_DAYS: ${FILED_COPY_DAYS:-30}
+      PRO_DOWNLOAD_COPY_DAYS: ${DOWNLOAD_COPY_DAYS:-0}
+      PRO_STORAGE_SWEEP_HOURS: ${STORAGE_SWEEP_HOURS:-24}
+      PRO_TEMP_KEEP_MINUTES: ${TEMP_KEEP_MINUTES:-60}
+      PRO_TEMP_SWEEP_MINUTES: ${TEMP_SWEEP_MINUTES:-30}
       PRO_MCP_HUB_URL: http://mcp-hub:8500
       PRO_MCP_VALIDATE_BASE: http://server:8787
       PRO_MCP_RUNTIME_BASE: http://server:8787

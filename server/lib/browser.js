@@ -26,9 +26,11 @@ import { saveAttachment } from './attachments.js'
 import { nameByContent } from './fileSniff.js'
 import { workspaceHostPath } from './missions.js'
 import * as TD from './tempDirs.js'
+import * as BP from './browserProfiles.js'
+import { every } from './every.js'
 import { browserSkill, browserSkills, readBrowserSkill, browserSkillCatalog } from './browserSkills.js'
 import { judge } from './judge.js'
-import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder } from './browserSteps.js'
+import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder, profilesRunning } from './browserSteps.js'
 import { ServerDriver, within, blankOf, lookAt } from './browserServer.js'
 import { RemoteDriver, routeFor, routeOf, privateAddress, browsesHere } from './browserRemote.js'
 import { PARALLEL, capacity } from './browserCapacity.js'
@@ -48,6 +50,7 @@ import { refusalOf } from './pushActions.js'
 export { STEP } from './browserSteps.js'
 export { PARALLEL } from './browserCapacity.js'
 export { PROFILES, profilesDir, LIVE } from './browserServer.js'
+import { PROFILES, PROFILES_IN_USE } from './browserServer.js'
 
 // Chromium's lock links in a profile. A pod replaced by a new one (Recreate) leaves them on the volume,
 // naming a host that is gone, and Chromium may refuse a profile it thinks another machine holds. They
@@ -506,6 +509,15 @@ async function releaseFresh(ln) {
 
 // What a browser of its own leaves behind when a server stops in the middle of its task (pgl-fresh-* in the temporary folder): removed when
 // this server starts, once it is older than a few minutes and no running Chromium holds it. → how many were removed
+// People's browser profiles on the data volume emptied of all but their sign-ins when too big or long unused (lib/browserProfiles.js) —
+// started by the server's background work (index.js), never a profile whose browser is open
+// "may be open": a browser of this server has it or is opening it (PROFILES_IN_USE), a Chromium on this machine runs on it (the headless
+// shell keeps no lock link — its command line names the folder), or any lock link is on it (a live one, or one from another machine)
+export function sweepProfiles(o = {}) {
+  const running = profilesRunning()
+  const isOpen = (p) => PROFILES_IN_USE.has(p) || running.has(path.resolve(p)) || !!lockHolder(p)
+  return BP.sweepProfiles({ dir: PROFILES, isOpen, ...o })
+}
 export function sweepFresh({ dir = os.tmpdir(), olderMs = 10 * 60_000, now = Date.now() } = {}) {
   let n = 0
   let names = []
@@ -525,9 +537,8 @@ export function sweepFresh({ dir = os.tmpdir(), olderMs = 10 * 60_000, now = Dat
 }
 // (and again every half hour — a browser of its own a stopped task left, a copy a path forgot: lib/tempDirs.js)
 if (process.env.PRO_BROWSER_SWEEP !== '0') {
-  const sweepAll = () => { sweepFresh(); TD.sweepTemp() }
-  setTimeout(sweepAll, 0).unref?.()
-  setInterval(sweepAll, TD.SWEEP_MS).unref?.()
+  setTimeout(() => sweepFresh(), 0).unref?.()
+  every(TD.SWEEP_MS, () => { sweepFresh(); TD.sweepTemp() })
 }
 
 // The live view's newest picture (when the page changes, frames come by themselves; this is one now) — s: the task's lane
