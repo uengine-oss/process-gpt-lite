@@ -27,7 +27,7 @@ const entry = (url, more = {}) => ({ url, type: 'streamable-http', headers: { Au
 const ALL = LITE_TOOL_SERVERS.map((t) => t.key)
 
 test('이름은 한 목록: 허브가 묶는 이름 = 공통 목록 이름 = pgpt-<이 서버의 경로>, ArtCraft 앱 · 이음오피스 이름과 같다', async () => {
-  assert.deepEqual(LITE_TOOL_SERVER_NAMES, ['pgpt-folders', 'pgpt-panelapps', 'pgpt-improve', 'pgpt-team', 'pgpt-cadcraft', 'pgpt-vectorcraft', 'pgpt-photocraft', 'pgpt-soundcraft', 'pgpt-filmcraft', 'pgpt-ieumoffice-live-editor', 'pgpt-mail', 'pgpt-browser'])
+  assert.deepEqual(LITE_TOOL_SERVER_NAMES, ['pgpt-folders', 'pgpt-panelapps', 'pgpt-improve', 'pgpt-team', 'pgpt-cadcraft', 'pgpt-vectorcraft', 'pgpt-photocraft', 'pgpt-soundcraft', 'pgpt-filmcraft', 'pgpt-ieumoffice-live-editor', 'pgpt-mail', 'pgpt-browser', 'pgpt-google'])
   // (entered the way the server's imports reach them: test/craftInstall.test.js)
   await import('../lib/craftWork.js')
   const { CRAFT_APPS } = await import('../mcp/craft.js')
@@ -45,6 +45,9 @@ test('내장 브라우저(pgpt-browser): 목록에 있고 /mcp/browser 는 연�
   await import('../lib/agent.js')
   const C = await import('../mcp/connectors.js')
   assert.ok(C.CONNECTORS.some((c) => c.name === 'browser' && C.hubServerName(c.name) === tool('browser').server), '연결기 이름 = 기본 도구 이름')
+  // the person's own Google: a connector and, since 2026-11-30, a built-in one too (the common list carries it)
+  assert.deepEqual(tool('google'), { key: 'google', paths: ['google'], server: 'pgpt-google' })
+  assert.ok(C.CONNECTORS.some((c) => c.name === 'google' && C.hubServerName(c.name) === tool('google').server), '구글 연결기 이름 = 기본 도구 이름')
   // the hub binding: a hub that has pgpt-browser, a person the browser connector counts as connected
   const servers = LITE_TOOL_SERVER_NAMES.map((name, i) => ({ id: `s${i}`, name }))
   const puts = []
@@ -221,9 +224,9 @@ test('localhost 주소: 에이전트가 이 기계에서 돌면(로컬 개발) �
   }
 })
 
-test('shape: /api/config 모양 — office · folders · panelapps · improve · team · mail · browser 와 craft.<앱>', () => {
+test('shape: /api/config 모양 — office · folders · panelapps · improve · team · mail · browser · google 과 craft.<앱>', () => {
   const s = shape(decide({ tenant: null, common: new Set(['pgpt-photocraft']) }), (v) => v.length > 0)
-  assert.deepEqual(s, { folders: false, panelapps: false, improve: false, team: false, office: false, mail: false, browser: false,
+  assert.deepEqual(s, { folders: false, panelapps: false, improve: false, team: false, office: false, mail: false, browser: false, google: false,
     craft: { cadcraft: false, vectorcraft: false, photocraft: true, soundcraft: false, filmcraft: false } })
 })
 

@@ -1363,7 +1363,7 @@ async function folderTurn({ user, session, threadId, text, onDelta, folder }) {
 // [words, its tools, the MCP server (mcp/connectors.js) that serves them]
 const CONNECTOR_HINTS = [
   [/유튜브|youtube|채널|영상/i, 'youtube_trending, youtube_search, youtube_channel_videos, youtube_video_info, youtube_transcript', 'pgpt-youtube'],
-  [/캘린더|일정|gmail|메일함|구글 ?드라이브|drive|\bcalendar\b|\binbox\b/i, 'calendar_find_events, calendar_create_event, gmail_search, gmail_read, drive_search', 'pgpt-google'],
+  [/캘린더|일정|gmail|메일함|구글 ?드라이브|drive|\bcalendar\b|\binbox\b/i, 'calendar_find_events, calendar_create_event, gmail_search, gmail_read, drive_search, drive_list, drive_upload', 'pgpt-google'],
   [/slack|슬랙/i, 'slack_list_channels, slack_read_channel, slack_post_message', 'pgpt-slack'],
   [/github|깃허브|\bPR\b/i, 'github_list_prs, github_search_issues, github_create_issue', 'pgpt-github'],
   [/notion|노션/i, 'notion_search, notion_read_page, notion_create_page', 'pgpt-notion'],

@@ -9,7 +9,7 @@
 
 같은 날 사용자는 다음과 같이 결정했다: 「기본 툴들은 공통 mcp 이므로, 테넌트에 따로 등록 관계없이 등록될 수 있도록」. 이제 deepagents는 공통 MCP 목록(`COMMON_MCP_SERVERS`, process-gpt-k8s의 `process-gpt-deepagents-config`)을 모든 회사의 목록에 합치고, 공통 목록에 있는 이름을 `GET /mcp/common`으로 알린다(deepagents e28c370, 설정과 함께 운영에 반영). 이 스펙은 기본 도구가 실제로 에이전트에 연결되어 있는지를 Lite가 알리고, 운영 점검에서 이를 확인하는 방법을 다룬다. 공통 목록 자체의 규칙은 craft-apps 스펙의 「기본 도구는 모든 회사의 에이전트에 공통 MCP 로 이어진다」에 있다.
 
-- 기본 도구(12개, `server/mcp/toolServers.js`의 단일 목록): 공유 폴더 `pgpt-folders` · 패널 앱 `pgpt-panelapps` · 프로세스 개선 `pgpt-improve` · 팀원에게 묻기 `pgpt-team` · ArtCraft 5종 `pgpt-cadcraft` · `pgpt-vectorcraft` · `pgpt-photocraft` · `pgpt-soundcraft` · `pgpt-filmcraft` · 이음오피스 `pgpt-ieumoffice-live-editor` · 내 계정으로 보내기 `pgpt-mail`(2026-11-27, 스펙 `mail-reply-review`) · 내장 브라우저 `pgpt-browser`(2026-11-28, 스펙 `agent-browser` — 연결기 경로 `/mcp/:connector`가 응답하며, 허브에는 한 번만 묶인다). 서버 경로는 `/mcp/<pgpt- 를 뺀 이름>`이다(이음오피스는 `/mcp/office`도 같은 경로로 취급한다). 로컬 mcp-hub도 이 목록을 사용해 도구를 묶는다(`server/mcp/connectors.js`).
+- 기본 도구(13개, `server/mcp/toolServers.js`의 단일 목록)는 공유 폴더 `pgpt-folders` · 패널 앱 `pgpt-panelapps` · 프로세스 개선 `pgpt-improve` · 팀원에게 묻기 `pgpt-team` · ArtCraft 5종 `pgpt-cadcraft` · `pgpt-vectorcraft` · `pgpt-photocraft` · `pgpt-soundcraft` · `pgpt-filmcraft` · 이음오피스 `pgpt-ieumoffice-live-editor` · 내 계정으로 보내기 `pgpt-mail`(2026-11-27, 스펙 `mail-reply-review`) · 내장 브라우저 `pgpt-browser`(2026-11-28, 스펙 `agent-browser` — 연결기 경로 `/mcp/:connector`가 응답하며 허브에 한 번만 묶인다) · 내 구글 `pgpt-google`(2026-11-30 — 사용자가 연결한 계정의 Gmail · 캘린더 · 드라이브 · 시트를 제공하며 연결기 경로가 응답한다. 연결하지 않았거나 업로드를 허용하지 않은 사용자에게는 해당 채팅에 연결 단추를 표시한다)이다. 서버 경로는 `/mcp/<pgpt- 를 뺀 이름>`이다(이음오피스는 `/mcp/office`도 같은 경로로 취급한다). 로컬 mcp-hub도 이 목록으로 도구를 묶는다(`server/mcp/connectors.js`).
 - 연결 여부 판단: `server/lib/agentTools.js` → `GET /api/config`의 `agentTools`(참 · 거짓), `agentToolsVia`(이름표).
 - 운영 점검: `e2e/tests/deploy/agent-tools.spec.js`(D-AT-*, 로그인 없이 읽기만 수행).
 
@@ -28,7 +28,7 @@ mcp-hub는 연결의 출처가 아니다. 허브는 에이전트에 연결을 �
 
 회사 목록을 읽지 못하면(데이터베이스 오류 · 시간 초과) 모든 도구가 연결되지 않은 것으로 응답한다. 공통 목록이나 허브가 응답하지 않으면(공통 목록이 없는 deepagents는 404) 응답하지 않은 쪽만 판단에서 제외한다. 응답은 1분 동안 캐시한다.
 
-운영 점검(D-AT-*)에서는 웹 편집기와 CLI가 모두 설치된 각 ArtCraft 앱이 연결되어 있어야 한다. 이음오피스 편집기를 제공하는 설치 환경에서는 이음오피스 편집 도구도 연결되어 있어야 한다. 공유 폴더 · 패널 앱 · 프로세스 개선 · 팀원에게 묻기 · 내 계정으로 보내기 · 내장 브라우저는 항상 연결되어 있어야 한다. 하나라도 연결되지 않으면 점검은 실패하며, 메시지에 해당 도구 이름과 「회사 MCP 등록이 없다」(또는 「회사 항목이 다른 곳을 가리킨다」, 「허브에 없다」)를 적는다. `agentTools`를 알리지 않는 서버는 「이 설치의 서버가 너무 오래돼 알 수 없다」라는 메시지와 함께 실패로 처리한다.
+운영 점검(D-AT-*)에서는 웹 편집기와 CLI가 모두 설치된 각 ArtCraft 앱이 연결되어 있어야 한다. 이음오피스 편집기를 제공하는 설치 환경에서는 이음오피스 편집 도구도 연결되어 있어야 한다. 공유 폴더 · 패널 앱 · 프로세스 개선 · 팀원에게 묻기 · 내 계정으로 보내기 · 내장 브라우저 · 내 구글은 항상 연결되어 있어야 한다. 하나라도 연결되지 않으면 점검은 실패하며, 메시지에 해당 도구 이름과 「회사 MCP 등록이 없다」(또는 「회사 항목이 다른 곳을 가리킨다」, 「허브에 없다」)를 표시한다. `agentTools`를 알리지 않는 서버는 「이 설치의 서버가 너무 오래돼 알 수 없다」라는 메시지와 함께 실패로 처리한다.
 
 #### Scenario: PhotoCraft 가 회사 목록에도 공통 목록에도 없다
 - **WHEN** 서버에 PhotoCraft 웹 편집기와 CLI가 있고(`craft.photocraft`가 `{web: true, cli: true}`), 회사의 MCP 목록에 PhotoCraft를 가리키는 항목이 없으며, deepagents의 공통 목록에도 `pgpt-photocraft`가 없다(또는 `/mcp/common`이 404)
@@ -49,6 +49,12 @@ mcp-hub는 연결의 출처가 아니다. 허브는 에이전트에 연결을 �
 - **WHEN** 회사 목록에 이름은 다르지만(`my-photo`) 활성화되어 있고, 주소가 이 서버의 `/mcp/photocraft`이며, `Authorization: Bearer {{user_jwt}}`를 전달하는 항목이 있다
 - **THEN** `agentTools.craft.photocraft`는 `true`이고, 이름표에 `tenant`가 있다
 - **AND** 그 항목이 비활성화되어 있거나(`enabled: false`), 다른 경로(`/mcp`, `/mcp/photocraft-old`)를 가리키거나, 토큰을 전달하지 않으면 `false`이다
+
+#### Scenario: 내 구글 도구가 공통 목록에 없어 회사 드라이브 도구만 보인다
+- **GIVEN** 허브가 없는 운영 환경에서 사용자가 구글을 연결했고, 회사 목록에는 서비스 계정용 드라이브 도구만 있으며, 공통 목록에는 `pgpt-google`이 없다
+- **WHEN** 사용자가 「이 파일을 내 구글 드라이브에 올려 줘」라고 한다
+- **THEN** 에이전트는 `drive_upload`를 볼 수 없어 서비스 계정 도구로 업로드하다 실패하고, `agentTools.google`은 `false`이며 D-AT-google은 「missing tenant MCP registration」으로 실패한다
+- **AND** 공통 목록에 `pgpt-google`(사용자 토큰과 `X-Conversation-Id` 머리글)을 넣으면 `agentTools.google`은 `true`이고, 에이전트는 사용자 자신의 연결로 업로드하며, 업로드를 아직 허용하지 않은 사용자에게는 해당 채팅에 「Drive 에 올리기 허용」 단추를 표시한다
 
 #### Scenario: 허브만으로는 이어지지 않는다
 - **WHEN** 로컬 mcp-hub의 목록에는 `pgpt-photocraft`가 있지만, 회사 목록과 공통 목록에는 모두 PhotoCraft가 없다
