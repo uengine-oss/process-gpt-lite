@@ -285,6 +285,66 @@ test('턴의 답: 보통의 답 메시지로 한 번 — 같은 턴을 다시 �
   await H.gone(mine.link)
 })
 
+// 2026-12-01 녹화: 「이 프로젝트 룸마다의 미션이 지금 전달이 되는지 확인해 줘」. 프로젝트 방의 계획(lib/projectNote.js)과 방 규칙
+// (lib/roomRules.js)을 서버 턴처럼 내 PC 의 CLI 에도 준다.
+//   - 실행의 첫 메시지에 늘 들어간다(이어 가는 세션도 데스크톱에 없을 수 있다).
+//   - 실행 중에는 바뀌었을 때만 다음 입력 앞에 한 번 붙는다.
+//   - 계획도 규칙도 없는 방은 그대로다.
+async function planOf(t, note) {
+  await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2)`, [t.id, { projectNote: { v: 1, deliverables: [], tools: [], constraints: [], decisions: [], ...note } }])
+}
+async function ruleIn(user, t, rule) {
+  await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'agent', 'text', $2)`, [t.id, { text: '이 방의 규칙으로 정했어요.', roomRule: { runs: 0, ...rule } }])
+}
+test('LA-CHAT-ROOM 프로젝트 방의 계획 · 규칙이 내 PC 의 CLI 에 간다 — 실행의 첫 메시지마다, 실행 중에는 바뀌었을 때 한 번', { skip: !db }, async () => {
+  const a = await person('정하윤')
+  const t = await thread(a, 'project', '링크 슬라이드')
+  await planOf(t, { intent: '링크를 받아 NotebookLM 으로 슬라이드를 만든다', deliverables: [{ text: '슬라이드 PDF' }], constraints: [{ text: '원문 링크를 함께 남긴다' }] })
+  await ruleIn(a, t, { said: '앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드 만들어 줘', action: '링크를 NotebookLM 노트북 소스로 넣고 슬라이드를 만든다', skill: 'notebooklm' })
+  const mine = await desktop(a)
+  // a link alone, to Claude Code on her PC: its first message carries the plan, the rule and how the room works, then her words
+  const r1 = await sendOf(a, t, 'https://blog.example.com/m/4791')
+  await J.onMessage(mine.link, { type: 'accept', jobId: r1.jobId })
+  await J.onMessage(mine.link, { type: 'session', jobId: r1.jobId, sessionId: 'room-1' })
+  const sent = mine.jobs().find((x) => x.id === r1.jobId)
+  assert.match(sent.prompt, /\[프로젝트 계획\][\s\S]*목적: 링크를 받아 NotebookLM 으로 슬라이드를 만든다/)
+  assert.match(sent.prompt, /지킬 것:\n- 원문 링크를 함께 남긴다/)
+  assert.match(sent.prompt, /\[이 방의 규칙\] 정하윤 님이 이 방에 정해 둔 규칙이에요: 「앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드 만들어 줘」/)
+  assert.match(sent.prompt, /할 일: 링크를 NotebookLM 노트북 소스로 넣고 슬라이드를 만든다/)
+  assert.match(sent.prompt, /서버 브라우저 스킬 「[^」]+」로 해요[\s\S]*「기본」 에이전트로 보내면/)
+  assert.match(sent.prompt, /링크나 파일만 보낸 경우도/)
+  // (before the folder's notes and her message: background first)
+  assert.ok(sent.prompt.indexOf('[이 방의 규칙]') < sent.prompt.indexOf('[작업 폴더]'))
+  assert.ok(sent.prompt.indexOf('[작업 폴더]') < sent.prompt.lastIndexOf('https://blog.example.com/m/4791'))
+  assert.equal(sent.message, 'https://blog.example.com/m/4791', 'the card shows only her words')
+  // the next message while it runs, nothing changed: her words alone
+  await sendOf(a, t, '슬라이드는 10장 안으로')
+  assert.ok(mine.got.some((m) => m.type === 'steer' && m.text === '슬라이드는 10장 안으로'))
+  // the plan changes (a new version of it), then her next message: the room's part once more, before her words
+  await planOf(t, { intent: '링크를 받아 NotebookLM 으로 슬라이드와 팟캐스트를 만든다', deliverables: [{ text: '슬라이드 PDF' }, { text: '팟캐스트' }] })
+  await sendOf(a, t, '팟캐스트도')
+  const s3 = mine.got.find((m) => m.type === 'steer' && /팟캐스트도$/.test(m.text))
+  assert.ok(s3, 'the steer with her words')
+  assert.match(s3.text, /^\[프로젝트 계획\][\s\S]*슬라이드와 팟캐스트를 만든다[\s\S]*\[이 방의 규칙\][\s\S]*\n\n팟캐스트도$/)
+  // and only once
+  await sendOf(a, t, '고마워')
+  assert.ok(mine.got.some((m) => m.type === 'steer' && m.text === '고마워'))
+  // the run ends; the next one resumes the session and carries the room again (the desktop may not have that session)
+  await J.onMessage(mine.link, { type: 'done', jobId: r1.jobId, branch: '', pushed: false, files: [], summary: '', sessionId: 'room-1' })
+  const r2 = await sendOf(a, t, 'https://blog.example.com/m/5000')
+  const sent2 = mine.jobs().find((x) => x.id === r2.jobId)
+  assert.deepEqual(sent2.resume, { sessionId: 'room-1' })
+  assert.match(sent2.prompt, /슬라이드와 팟캐스트를 만든다/)
+  assert.match(sent2.prompt, /\[이 방의 규칙\]/)
+  // a room with neither (her main chat): nothing of the kind
+  const plain = await thread(a)
+  const r3 = await sendOf(a, plain, '회의록 정리해 줘', 'codex')
+  // (what its run is given — its desktop already has this chat's runs on, so it may wait)
+  const sent3 = await J.byId(r3.jobId)
+  assert.doesNotMatch(sent3.prompt, /\[프로젝트 계획\]|\[이 방의 규칙\]|\[이 방에서 일하는 법\]/)
+  await H.gone(mine.link)
+})
+
 test('누가: 보낸 사람만 보고 · 입력하고 · 끝내고 · 다시 보낸다(그 밖 403) — 프로젝트 폴더의 구성원은 보기만', { skip: !db }, async () => {
   const a = await person('윤태호')
   const b = await person('서하린')

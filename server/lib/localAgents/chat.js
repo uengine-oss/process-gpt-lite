@@ -206,8 +206,42 @@ async function recapOf(thread, conv, beforeId) {
   }
   return out.length ? `${L(`[이 대화의 앞부분 — 최근 ${out.length}개]`, `[Earlier in this chat — the last ${out.length}]`)}\n${out.join('\n')}\n\n` : ''
 }
+// ---------- the room: its plan and its rule ----------
+// The 2026-12-01 recording: 「이 프로젝트 룸마다의 미션이 지금 전달이 되는지 확인해 줘」. A project room's plan comes from
+// lib/projectNote.js, which every server turn there reads. The room's rule comes from lib/roomRules.js, e.g. 「링크를 올리면 NotebookLM
+// 으로 슬라이드」. Both now reach the person's CLI too:
+//   - in the first message of every run, fresh or resumed (the desktop may no longer have the session, so it gets them again);
+//   - with the next message into a running CLI, when either has changed since the run got them.
+// They are background, as for the server agent: the message decides what to do. The reader is the sender, as on the server (noteRow and
+// ruleOf read a room its own person owns).
+// → { text, sig }. sig names the versions given (the plan's row, the rule's message and its skill); '' text when the room has neither.
+export async function roomOf(user, thread) {
+  if (!thread?.id) return { text: '', sig: '' }
+  const PN = await import('../projectNote.js')
+  const RR = await import('../roomRules.js')
+  const row = thread.kind === 'project' ? await PN.noteRow(user.id, thread.id).catch(() => null) : null
+  const plan = row ? PN.noteText(row.note) : ''
+  const rule = await RR.ruleOf(user.id, thread.id).catch(() => null)
+  const sig = `${plan ? row.id : ''}|${rule ? `${rule.id}:${rule.skill || ''}` : ''}`
+  if (!plan && !rule) return { text: '', sig }
+  const person = (await personOf(user.id).catch(() => null))?.name || user.name || L('사용자', 'the user')
+  const lines = []
+  if (plan) lines.push(plan)
+  if (rule) {
+    lines.push(L(`[이 방의 규칙] ${person} 님이 이 방에 정해 둔 규칙이에요: 「${rule.said}」`, `[This room's rule] ${person} set this rule for the room: "${rule.said}"`))
+    if (rule.action) lines.push(`${L('할 일', 'What to do')}: ${rule.action}`)
+    // (a rule the server runs with one of its browser skills: the PC may have no such tool — it says so rather than doing other work)
+    if (rule.skill) lines.push(L(`(Process GPT 서버는 이 규칙을 서버 브라우저 스킬 「${rule.label || rule.skill}」로 해요. 이 PC 에서 같은 일을 할 수 없으면 다른 일로 바꾸지 마세요. 할 수 없는 까닭을 말하고, 이 메시지를 「기본」 에이전트로 보내면 서버가 규칙대로 한다고 알려 주세요.)`,
+      `(The Process GPT server does this rule with its browser skill "${rule.label || rule.skill}". If you cannot do the same on this PC, do not swap in other work: say why, and tell ${person} that sending the message to the "Default" agent has the server follow the rule.)`))
+  }
+  lines.push(L('[이 방에서 일하는 법] 위의 계획과 규칙은 이 방의 모든 대화가 받는 배경이에요. 무엇을 할지는 이번 메시지가 정해요. 이번 메시지가 계획이나 규칙에 적힌 이 방의 일이면(링크나 파일만 보낸 경우도) 그 일로 받아 주세요.',
+    "[How this room works] The plan and rule above are background every conversation of this room gets; the message decides what to do. When the message is this room's work as the plan or the rule describes it (a link or a file sent alone included), take it as that work."))
+  return { text: lines.join('\n'), sig }
+}
+
 // (template: a project started from a template — its own workspace, told as the server agent's turns there are: threadFolders.workspaceNote)
-async function promptFor({ person, folder, mode, recap, message, template = null }) {
+// room: the room's plan and rule (roomOf), before the folder's notes
+async function promptFor({ person, folder, mode, recap, message, template = null, room = '' }) {
   let tpl = ''
   try { tpl = await (await import('../ontology/discovery.js')).prompt('local-chat') } catch { /* the bundled skill has it */ }
   const fill = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
@@ -215,8 +249,11 @@ async function promptFor({ person, folder, mode, recap, message, template = null
     ? L(` — 템플릿 「${template.name}」에서 시작한 이 프로젝트 전용 작업 공간이에요(여기서 바꾼 것은 이 프로젝트에만 남고 템플릿 원본은 바뀌지 않아요). 결과물은 '${template.outputs}/' 아래에 새 파일로 두고, 템플릿의 안내(TEMPLATE.md) · 양식 · 스킬(.claude/skills)을 따라 일하세요. 템플릿 파일 자체(양식 · 스킬)를 고쳐야 하면 작업 공간의 그 파일을 고치고, ${person.name || '사용자'} 님이 프로젝트 위의 「원본에 반영 요청」으로 그 파일만 보낼 수 있다고 알려 주세요`,
       ` — this project's own workspace, started from the template "${template.name}" (what changes here stays in this project; the template's original does not change). Put outputs as new files under '${template.outputs}/' and follow the template's notes (TEMPLATE.md), forms and skills (.claude/skills). If a template file itself (a form, a skill) needs fixing, fix it in the workspace and tell ${person.name || 'the user'} they can send just that file with 「원본에 반영 요청」 above the project`)
     : mode === 'project' ? L(' — 이 프로젝트의 변형이에요(원본은 사람이 「반영」으로 바꿔요)', " — this project's variation (a person merges it into the original)") : ''
-  const text = fill(tpl || '{recap}[{person} 님의 메시지]\n{message}', {
-    recap, folder: folder.name, person: person.name || L('사용자', 'the user'), message, where,
+  const roomPart = room ? `${room}\n\n` : ''
+  const base = tpl || '{recap}{room}[{person} 님의 메시지]\n{message}'
+  // (a company's own copy of the prompt without {room}: the room's part goes first, so it is never lost)
+  const text = fill(base.includes('{room}') ? base : `{room}${base}`, {
+    recap, room: roomPart, folder: folder.name, person: person.name || L('사용자', 'the user'), message, where,
   })
   return `${text.trim()}${langInstruction()}`
 }
@@ -259,8 +296,14 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   const where = open ? null : await folderFor(user, thread)
   const said = { id: msg.id, text: words, typed, at: new Date().toISOString() }
   if (open && ['offered', 'running'].includes(open.state)) {
-    const r = await J.steer(open, user, words)
-    await q(`update pro_local_jobs set chat = jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $2::jsonb) where id=$1`, [open.id, JSON.stringify([{ ...said, steerId: r.steer.id }])])
+    // (the room's plan or rule changed since this run got them — or it began before runs got them: they go first, once)
+    const lang = await langOf(user.id).catch(() => 'ko')
+    const room = await withLang(lang, () => roomOf(user, thread)).catch(() => ({ text: '', sig: '' }))
+    const fresh = room.text && room.sig !== (open.chat?.roomSig || '')
+    const r = await J.steer(open, user, fresh ? `${room.text}\n\n${words}` : words)
+    await q(`update pro_local_jobs set chat = jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $2::jsonb)
+                                         || (case when $3::text is null then '{}'::jsonb else jsonb_build_object('roomSig', $3::text) end) where id=$1`,
+    [open.id, JSON.stringify([{ ...said, steerId: r.steer.id }]), fresh ? room.sig : null])
     return { jobId: open.id, steered: true, delivered: r.delivered }
   }
   if (open) {
@@ -274,11 +317,13 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   const person = await personOf(user.id)
   const lang = await langOf(user.id).catch(() => 'ko')
   const recap = await recapOf(thread, conv, msg.id)
-  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap, message: words, template: where.template }))
+  const room = await withLang(lang, () => roomOf(user, thread)).catch(() => ({ text: '', sig: '' }))
+  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap, message: words, template: where.template, room: room.text }))
   const resumeOf = await lastSession(user, thread.id, key, agent)
   const title = (conv && convTitle) || thread.title || L('채팅', 'Chat')
   const chat = { key, threadId: String(thread.id), conv, convTitle, title, mode: where.mode, folderId: where.folder.id, folderName: where.folder.name, folderSlug: where.folder.slug,
     line: where.line, variation: where.variation, message: words, typed, messages: [said], replies: [], carded: [], ...(resumeOf ? { resumeOf } : {}),
+    ...(room.text ? { roomSig: room.sig } : {}),
     ...(where.projectSettings === false ? { leaveOff: true } : {}) }
   let j
   try {
@@ -601,8 +646,10 @@ async function carryOver(job) {
   if (!where) return
   const person = await personOf(job.user_id)
   const lang = await langOf(job.user_id).catch(() => 'ko')
-  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap: '', message: words, template: where.template }))
-  const chat = { ...c, message: words, typed, messages: lost.map((s) => ({ text: s.text, typed: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || undefined, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
+  const who = { id: String(job.user_id), name: job.person_name || '' }
+  const room = await withLang(lang, () => roomOf(who, thread)).catch(() => ({ text: '', sig: '' }))
+  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap: '', message: words, template: where.template, room: room.text }))
+  const chat = { ...c, roomSig: room.text ? room.sig : undefined, message: words, typed, messages: lost.map((s) => ({ text: s.text, typed: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || undefined, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
     leaveOff: where.projectSettings === false || undefined,
     resumeOf: job.session_id || c.resumeOf || null }
   let [j] = await q(`insert into pro_local_jobs (tenant_id, user_id, todo_id, kind, thread_id, activity_name, agent, mode, offline, server_agent, person_name, chat, prompt, folder_id, line)
