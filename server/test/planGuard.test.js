@@ -198,7 +198,7 @@ test('PG-U-08 답 앞의 짧은 딴 줄은 답에 붙지 않고, 긴 요약 뒤 
   assert.equal(TP.finalAnswer(c4, mid).text, `${s4}\n\n${c4}`)
 })
 
-test('PG-U-09 done 이 실행 전체의 글이어도(SDK) 도구 앞의 메모는 답에 붙지 않는다 — 2026-12-01 저장된 답 앞의 「Let me try …」', () => {
+test('PG-U-14 done 이 실행 전체의 글이어도 도구 앞의 메모는 답에 붙지 않는다 · 긴 답 뒤 짧은 맺음 한 줄은 긴 답과 함께 — 2026-12-01 저장된 답 앞의 「Let me try …」', () => {
   // the stream as the agent wrote it: notes, each followed by a tool call, then the answer (a heading and a body)
   const notes = ['Let me try the other Drive search tool, which may use the user\'s own Google connection.', '드라이브에 접근돼요. 이제 자료 내용을 확인할게요.', 'Now I\'ll build v1.']
   const answer = '# 교육 자료 v1 개요\n\n커리큘럼 · 시나리오 · 평가 기준을 만들었어요.'
@@ -218,6 +218,18 @@ test('PG-U-09 done 이 실행 전체의 글이어도(SDK) 도구 앞의 메모�
   assert.equal(TP.finalAnswer(`먼저 자료를 찾아볼게요.${long}모든 단계를 마쳤어요.`, sum).text, `${long}\n\n모든 단계를 마쳤어요.`)
   // a done.content that does not end with what was streamed (another form): kept as it is
   assert.equal(TP.finalAnswer('다른 형식의 답', segs).text, '다른 형식의 답')
+  // a long answer, a real tool call (saved to a file), then one short closing line: the long answer and that line — not the line alone
+  const report = '# 주간 보고\n' + '이번 주 진행 상황을 정리했어요. '.repeat(20)
+  const filed = TP.createSegments({ stream: false })
+  filed.token('먼저 자료를 모을게요.'); filed.cut()
+  filed.token(report); filed.cut()
+  filed.token('파일로도 저장했어요.')
+  assert.equal(TP.finalAnswer(`먼저 자료를 모을게요.${report}파일로도 저장했어요.`, filed).text, `${report.trim()}\n\n파일로도 저장했어요.`)
+  // …but a short note before the tool call is not taken along
+  const brief = TP.createSegments({ stream: false })
+  brief.token('보고서를 파일로 저장할게요.'); brief.cut()
+  brief.token('저장했어요.')
+  assert.equal(TP.finalAnswer('보고서를 파일로 저장할게요.저장했어요.', brief).text, '저장했어요.')
   // the agent asking the person: still the question
   assert.match(TP.finalAnswer(JSON.stringify({ type: 'human_input_required', question: '어느 폴더에 둘까요?', options: ['PMO 협회', '새 폴더'] }), segs).text, /어느 폴더에 둘까요\?/)
 })

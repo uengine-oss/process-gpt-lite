@@ -497,8 +497,9 @@ export function createSegments({ promoteAt = PROMOTE_CHARS, onDelta, onRetract, 
 }
 
 // ---------- the answer saved for a turn (§3.4) ----------
-// deepagents' done.content was the last assistant message; through process-gpt-agent-sdk (chat_mode _finalize — the executor's final
-// artifact) it is the whole run's text, every token: the short notes the agent writes before its tool calls too (2026-12-01: two answers
+// deepagents' done.content is the last assistant message — unless deepagents could not read that message's text (core/utils/
+// output_utils.py extract_final_text): then it is the streamed fallback, the whole run's text, every token: the short notes the agent
+// writes before its tool calls too (2026-12-01: two answers
 // saved as 「# … Let me try the other Drive search tool, which may use the user's own Google connection.jyjang@… 이제 자료 내용을
 // 확인할게요. …」 once the company's default model became one that writes such notes). finalAnswer takes the answer as the stream's own
 // segments split it (createSegments) when done.content is that whole text — or, when the agent stopped to ask the person (request_human_input), the
@@ -542,7 +543,16 @@ export function finalAnswer(done, segs) {
   // calls — so the segment is the answer. Compared without whitespace: the segments put a paragraph break between two messages around a
   // bookkeeping call (mark), the run's text does not. (A form the stream did not segment the same way keeps done.content, as before.)
   const bare = (t) => String(t).replace(/\s+/g, '')
-  if (d && seg && bare(d).length > bare(seg).length && bare(d).endsWith(bare(seg))) return { text: seg }
+  if (d && seg && bare(d).length > bare(seg).length && bare(d).endsWith(bare(seg))) {
+    // …unless the answer ends with one short line after a real tool call (「파일로도 저장했어요.」 once the long answer was also saved
+    // to a file or sent): then the long text just before that call is the answer too, as done.content kept it (review of #174)
+    const prev = segs?.lastClosed?.() || ''
+    const last = segs?.current?.() || ''
+    if (last && last === seg && !last.includes('\n') && last.length <= PROMOTE_CHARS && prev.length > PROMOTE_CHARS && bare(d).endsWith(bare(prev) + bare(last))) {
+      return { text: `${prev}\n\n${last}` }
+    }
+    return { text: seg }
+  }
   return { text: d || seg }
 }
 
