@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import * as g from './google.js'
 import { L } from './lang.js'
+import { roomOf } from './provenance.js'
 
 export const ALLOW_SCOPE = 'drive_upload'
 const cut = (s, n = 200) => String(s ?? '').slice(0, n)
@@ -99,7 +100,16 @@ async function allowed(user, ctx, d, at = null) {
 async function refused(e, user, ctx, grant, d, { parentId = '', at = null } = {}) {
   if (!e?.googleStatus) return e
   const r = g.driveRefusal(e, { connected: grant.email, login: user.email || '', write: true, parentId })
-  return r.code === 'drive_upload_scope' ? refuse(user, ctx, 'no_upload_scope', d, at) : r
+  // (a connection that already holds the upload scope is not sent to the same button again: Google's refusal is said as it is)
+  return r.code === 'drive_upload_scope' && (!grant.upload || r.tokenScope) ? refuse(user, ctx, 'no_upload_scope', d, at) : r
+}
+
+// A room-folder path (/workspace/.bpmn/<room>/…) is this conversation's only when <room> is the calling turn's own room
+export function inOwnRoom(c, turn) {
+  const m = /^\/workspace\/\.bpmn\/([^/]+)\//.exec(String(c?.src?.path || ''))
+  if (!m || c.from !== 'artifact') return true
+  const own = roomOf(turn?.conv)
+  return !!own && own === `/workspace/.bpmn/${m[1]}`
 }
 
 // drive_create_folder → { id, name, mimeType, webViewLink }
@@ -126,6 +136,8 @@ export async function upload(user, { file, content, name, folderId, mimeType } =
     if (named.ambiguous?.length) throw fail(L(`「${cut(asked)}」(이)라는 파일이 여럿이라 올리지 않았어요. 경로(path)로 하나를 골라 다시 부르세요.`, `Several files are named "${cut(asked)}", so nothing was uploaded. Call again with the path of one.`), 'drive_file_ambiguous', { options: named.ambiguous[0].options })
     const c = named.found?.[0]
     if (!c) throw fail(L(`이 대화에서 「${cut(asked)}」 파일을 찾지 못했어요. 이 대화의 파일 카드에 있는 이름이나, 이번 답에서 만든 파일의 작업 폴더 경로를 그대로 주세요.`, `No file "${cut(asked)}" was found in this conversation. Give the name on a file card of this conversation, or the workspace path of a file made in this answer, as it is.`), 'drive_file_not_found')
+    // (a file the turn wrote is taken only from this conversation's own room folder — never another room's)
+    if (c && !inOwnRoom(c, at.turn)) throw fail(L(`이 대화에서 「${cut(asked)}」 파일을 찾지 못했어요.`, `No file "${cut(asked)}" was found in this conversation.`), 'drive_file_not_found')
     if (c.size > g.DRIVE_UPLOAD.maxBytes) throw g.tooBigForDrive(c.size)
     const { asTaskFile } = await import('./browserFiles.js')
     let copy

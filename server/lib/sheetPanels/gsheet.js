@@ -28,7 +28,9 @@ const WRITE_SCOPES = [SHEETS_SCOPE, 'https://www.googleapis.com/auth/drive']
 // only what Lite makes — lib/mail.js GOOGLE_SCOPES; the full drive scope a company may have granted does it too)
 export const DRIVE_FULL_SCOPE = 'https://www.googleapis.com/auth/drive'
 const DRIVE_READ_SCOPES = [DRIVE_FULL_SCOPE, 'https://www.googleapis.com/auth/drive.readonly']
-const DRIVE_UPLOAD_SCOPES = [DRIVE_FULL_SCOPE, 'https://www.googleapis.com/auth/drive.file']
+// (uploads go only with drive.file — the scope Lite asks for: Google itself then keeps Lite to the files and folders it made. A connection
+// that holds the full drive scope without it is asked to allow drive.file like any other)
+const DRIVE_UPLOAD_SCOPES = ['https://www.googleapis.com/auth/drive.file']
 
 // ---------- links ----------
 const ID = /^[A-Za-z0-9_-]{20,128}$/

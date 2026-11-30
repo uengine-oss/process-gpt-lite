@@ -309,3 +309,12 @@ test('GD-09 도구: 올리기 · 새 폴더 · 폴더 보기가 목록에 있고
   assert.match(connector.notConnected(), /「Google 연결\(로그인한 계정으로\)」/)
   assert.match(connector.notConnected('drive_search', { user: ME }), /「Google 연결\(로그인한 계정으로\)」/)
 })
+
+test('GD-10 이번 답이 쓴 파일은 이 대화의 방 폴더 것만 — 다른 방의 경로는 이 대화의 파일이 아니다', async () => {
+  const { inOwnRoom } = await import('../lib/driveWrite.js')
+  const turn = { conv: 'room-a' }
+  assert.equal(inOwnRoom({ from: 'artifact', src: { path: '/workspace/.bpmn/room-a/보고서.pdf' } }, turn), true)
+  assert.equal(inOwnRoom({ from: 'artifact', src: { path: '/workspace/.bpmn/room-b/보고서.pdf' } }, turn), false)
+  assert.equal(inOwnRoom({ from: 'artifact', src: { path: '/workspace/.bpmn/room-b/보고서.pdf' } }, null), false)
+  assert.equal(inOwnRoom({ from: 'chat', src: { path: '/workspace/.bpmn/room-b/보고서.pdf' } }, turn), true, '이 대화의 파일 카드는 대화의 주인을 이미 확인했다')
+})

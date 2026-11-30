@@ -59,7 +59,7 @@ export function driveRefusal(e, { connected = '', login = '', write = false, par
   if ((status === 404 || (status === 403 && !scope)) && otherAccount(connected, login)) {
     return Object.assign(new Error(`${e.message} — ${otherAccountText(connected, login, 'file')}`), { code: 'drive_other_account', googleStatus: status })
   }
-  if (write && status === 403 && scope) return Object.assign(e, { code: 'drive_upload_scope' })
+  if (write && status === 403 && scope) return Object.assign(e, { code: 'drive_upload_scope', tokenScope: reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT') })
   if (write && parentId && (status === 404 || status === 403)) {
     return Object.assign(new Error(L(`그 폴더(${parentId})에는 넣지 못했어요: 폴더가 없거나, 이 연결로는 그 폴더에 쓸 수 없어요. Lite 는 새 파일과 폴더를 만들 수만 있고 이미 있는 것은 바꾸지 않아요. 폴더를 지정하지 않고 내 드라이브 맨 위에 올리거나, drive_create_folder 로 새 폴더를 만들어 거기에 올려 주세요.`,
       `Nothing could be put in that folder (${parentId}): it is not there, or this connection may not write into it. Lite can only make new files and folders and never changes what is already there. Upload without a folder (the top of My Drive), or make a new folder with drive_create_folder and upload there.`)), { code: 'drive_folder_unusable', googleStatus: status })
@@ -397,7 +397,7 @@ export async function driveUpload(userId, { name, bytes, mimeType, parentId } = 
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes ?? '')
   if (buf.length > DRIVE_UPLOAD.maxBytes) throw tooBigForDrive(buf.length)
   // (a media type as a header value: anything else is sent as plain bytes)
-  const type = /^[\w.+-]+\/[\w.+-]+(?:;\s*charset=[\w-]+)?$/.test(String(mimeType || '')) ? String(mimeType) : 'application/octet-stream'
+  const type = /^[\w.+-]+\/[\w.+-]+(?:;[ \t]*charset=[\w-]+)?$/.test(String(mimeType || '')) ? String(mimeType) : 'application/octet-stream'
   const meta = { name: n, ...(parentId ? { parents: [String(parentId)] } : {}) }
   const tok = token || await googleAccessToken(userId)
   const signal = AbortSignal.timeout(DRIVE_UPLOAD.timeoutMs)
