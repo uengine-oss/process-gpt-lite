@@ -21,7 +21,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { L } from './lang.js'
-import { roomOf } from './provenance.js'
+import { roomOf, slug } from './provenance.js'
 import { signedIn } from './people.js'
 import { q } from './supa.js'
 
@@ -88,7 +88,7 @@ async function caller(user, ctx, d) {
   if (!there) throw fail(L('공유 폴더에는 사람이 이 대화에서 직접 요청한 답에서만 만들고 넣어요(예약 · 루틴 실행에서는 하지 않아요).', 'Shared folders are made and filled only in an answer to what the person asked in this conversation (not from a schedule or a routine).'), 'folder_not_asked')
   // (the room is the conversation's own: the one the call named, else the turn's, else the thread's)
   const raw = ctx.conv || who.turn?.conv || (await d.thread(user.id, who.threadId))?.conversation_id || null
-  const conv = raw && !/^[.]*$/.test(String(raw)) ? String(raw) : null
+  const conv = raw && !/^[.]*$/.test(slug(raw)) ? String(raw) : null
   return { threadId: who.threadId, turn: who.turn || null, conv, room: conv ? roomOf(conv) : null }
 }
 
@@ -131,7 +131,7 @@ async function roomEntries(room, rel, d, max) {
   // (where the asked one sits: a folder's files keep their place under it, a file goes in by its own name)
   const under = (full) => (full === base ? path.posix.basename(full) : base ? full.slice(base.length + 1) : full)
   const inside = (full) => !base || full === base || full.startsWith(`${base}/`)
-  for (const f of await d.roomFiles(room).catch((e) => { console.warn('[chat-folders] room list', cut(e.message)); return [] })) {
+  for (const f of await d.roomFiles(room, { under: base }).catch((e) => { console.warn('[chat-folders] room list', cut(e.message)); return [] })) {
     if (!inside(f.rel)) continue
     out.set(f.rel, { rel: under(f.rel), name: path.posix.basename(f.rel), size: f.size || 0, read: () => d.roomObject(room, f.key) })
     if (out.size >= max) break
@@ -147,13 +147,14 @@ async function roomEntries(room, rel, d, max) {
     const walk = async (dir, depth = 0) => {
       if (depth > 12) return
       for (const e of await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => [])) {
-        if (out.size >= max) return
         if (e.name.startsWith('.git') || e.isSymbolicLink()) continue
         const full = path.join(dir, e.name)
         if (e.isDirectory()) await walk(full, depth + 1)
         else if (e.isFile()) {
           const r = path.relative(realTop, full).split(path.sep).join('/')
           if (r.startsWith('..') || !inside(r)) continue
+          // (past max only a newer copy of a file already listed takes its place)
+          if (out.size >= max && !out.has(r)) continue
           const st = await fs.promises.stat(full).catch(() => null)
           out.set(r, { rel: under(r), name: e.name, size: st?.size || 0, read: readInside(full) })
         }

@@ -432,7 +432,9 @@ function chargeSession(folder, user, session, items) {
 // Only a managed folder takes it (not a linked repository, not a skill's folder).
 // items: [{path, buf}] · label: what went up (the dropped folder's name) · part/parts: this request's place in the upload · session: the
 // upload's id → {commit, written: [path], refused: [{path, reason, line}]}
-export async function uploadMany(folder, user, items, { label = '', part = 1, parts = 1, session = '' } = {}) {
+// beside (the agent's folder_put — folders/filing.js putMany): a path already in main is not written over — the same content there is
+// left (same), other content goes to the next free name beside it (moved: [{from, to}]); looked at inside the folder's lock
+export async function uploadMany(folder, user, items, { label = '', part = 1, parts = 1, session = '', beside = false } = {}) {
   if (folder.kind !== 'managed') throw err(400, L('이 폴더에는 폴더째 올릴 수 없어요.', "A folder can't be uploaded into this folder."))
   chargeSession(folder, user, session, items)
   const refused = []
@@ -455,7 +457,24 @@ export async function uploadMany(folder, user, items, { label = '', part = 1, pa
   const what = name || L('파일', 'files')
   const of = Number(parts) > 1 ? ` (${Math.max(1, Number(part) | 0)}/${Number(parts) | 0})` : ''
   let written = []
+  const same = [], moved = []
   const commit = await serial(folder.id, async () => {
+    if (beside) {
+      const tree = await G.lsTree(folder.repo_path, folder.default_branch)
+      const shaAt = new Map(tree.map((x) => [x.path, x.sha]))
+      const used = new Set([...tree.map((x) => x.path.toLowerCase()), ...[...take.keys()].map((p) => p.toLowerCase()), ...(await REFS.slotPaths(folder)).map((p) => p.toLowerCase())])
+      const blobOf = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex')
+      for (const [p, buf] of [...take]) {
+        if (!shaAt.has(p)) continue
+        take.delete(p)
+        if (shaAt.get(p) === blobOf(buf)) { same.push(p); continue }
+        const ext = path.posix.extname(p), stem = p.slice(0, p.length - ext.length)
+        let i = 2
+        while (used.has(`${stem} (${i})${ext}`.toLowerCase())) i++
+        const to = `${stem} (${i})${ext}`
+        used.add(to.toLowerCase()); take.set(to, buf); moved.push({ from: p, to })
+      }
+    }
     // what the folder's own .gitignore leaves out (git would not take it) and what differs only in case from a file or folder already there:
     // said, never written
     const ignored = await ignoredOf(folder.repo_path, [...take.keys()])
@@ -476,7 +495,7 @@ export async function uploadMany(folder, user, items, { label = '', part = 1, pa
     const message = L(`폴더 올리기: ${what} · 파일 ${written.length}개${of}`, `Upload a folder: ${what} · ${written.length} files${of}`)
     return commitWritten(folder, written, { name: user.name, email: user.email }, message)
   })
-  return { commit, written, refused }
+  return { commit, written, refused, ...(beside ? { same, moved } : {}) }
 }
 export async function removeFile(folder, user, rel) {
   if (folder.kind === 'linked') throw err(400, L('연결형 폴더의 파일은 지울 수 없어요.', "Files of a linked folder can't be deleted."))

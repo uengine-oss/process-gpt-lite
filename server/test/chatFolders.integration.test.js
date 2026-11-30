@@ -132,10 +132,11 @@ test('CF-01 folder_create: 내가 주인인 관리형 폴더, 같은 이름을 �
   await assert.rejects(CF.createFolder(b, { name }, { conv: tb.conv }, asked(tb.threadId, tb.conv)), (e) => e.status === 409 && /같은 이름의 폴더/.test(e.message))
   // two calls for one new name at once: one folder
   const twin = `한빛상사 ${crypto.randomUUID().slice(0, 4)}`
-  const [x, y] = await Promise.all([CF.createFolder(a, { name: twin }, { conv }, asked(threadId, conv)), CF.createFolder(a, { name: twin }, { conv }, asked(threadId, conv))])
-  folders.push((await S.folderBySlug(x.folder.slug)).id)
-  assert.equal(x.folder.slug, y.folder.slug)
-  assert.deepEqual([x.made, y.made].sort(), [false, true])
+  const all = await Promise.all([1, 2, 3, 4].map(() => CF.createFolder(a, { name: twin }, { conv }, asked(threadId, conv))))
+  folders.push((await S.folderBySlug(all[0].folder.slug)).id)
+  assert.equal(new Set(all.map((x) => x.folder.slug)).size, 1, '네 번 불러도 폴더 하나')
+  assert.equal(all.filter((x) => x.made).length, 1)
+  assert.equal((await q('select count(*)::int n from pro_folders where name=$1', [twin]))[0].n, 1)
 })
 
 test('CF-02 folder_put files: 채팅에 올린 파일 · 브라우저가 받아 온 파일 → 새 폴더에 한 커밋, 카드에 정리 기록, 같은 내용은 다시 넣지 않음', { skip: !db }, async () => {
@@ -201,6 +202,18 @@ test('CF-03 folder_put room_paths: 대화 폴더의 하위 폴더째 — 2025/ �
   const again = await put(a, { folder: f.slug, room_paths: ['산출물'] }, threadId, conv)
   assert.deepEqual(again.placed.map((x) => [x.path, x.already]).sort(), [['2025/견적_01.xlsx', true], ['2025/로고.png', true], ['2026/견적_03.xlsx', true], ['2026/로고.png', true]])
   assert.equal((await commits(f.slug)).length, n0)
+  // a file written meanwhile at the same name with other content (another call, a person's filing): never written over — the next
+  // free name beside it (the places are looked at again inside the folder's lock)
+  const S2 = await import('../lib/folders/service.js')
+  await S2.uploadMany(f, { id: a.id, name: '서하린', email: 'x@example.test' }, [{ path: '메모 사본.md', buf: Buffer.from('사람이 먼저 쓴 메모') }], { session: 'cf03-person-write' })
+  const F = await import('../lib/folders/filing.js')
+  const moved = await F.putMany({ id: a.id, name: '정하윤', email: a.email }, [{ name: '메모 사본.md', ref: { bytes: { name: '메모 사본.md', buf: Buffer.from('에이전트가 넣는 다른 메모') } } }], { slug: f.slug })
+  assert.deepEqual(moved.placed.map((x) => x.path), ['메모 사본 (2).md'])
+  assert.equal(Buffer.from(await G.git(f.repo_path, ['show', `${f.default_branch}:메모 사본.md`], { buffer: true })).toString(), '사람이 먼저 쓴 메모')
+  // and in the lock itself: a path the caller chose from an older listing, written by someone in between
+  const beside = await S2.uploadMany(f, { id: a.id, name: '정하윤', email: a.email }, [{ path: '메모 사본.md', buf: Buffer.from('또 다른 메모') }, { path: '메모.md', buf: Buffer.from('대화 메모') }], { session: 'cf03-beside', beside: true })
+  assert.deepEqual(beside.moved, [{ from: '메모 사본.md', to: '메모 사본 (3).md' }])
+  assert.deepEqual(beside.same, ['메모.md'])
   const none = await put(a, { folder: f.slug, room_paths: ['없는폴더'] }, threadId, conv)
   assert.match(none.skipped[0].why, /그 경로가 없어요/)
   // a file over 50 MB in the listing is said, and never read

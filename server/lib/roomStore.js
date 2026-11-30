@@ -39,11 +39,13 @@ const listObjects = async (prefix) => (await q(
 // The files kept for a room folder (or a folder under it) in storage, as paths relative to dir (decoded) with their keys — nothing
 // downloaded. [] when storage has none (or dir is not a room folder)
 export const ROOM_LIST_MAX = 5000
-export async function roomFiles(dir, { max = ROOM_LIST_MAX } = {}) {
+// under: a path in the room (a folder or a file) — only what is there is listed, so a big room's late names are not cut off
+export async function roomFiles(dir, { max = ROOM_LIST_MAX, under = '' } = {}) {
   const prefix = roomPrefix(dir)
   if (!prefix || /^skills\/[^/]+$/.test(prefix)) return []
+  const sub = under ? roomPrefix(`${String(dir).replace(/\/+$/, '')}/${under}`) : ''
   const rows = await q(`select name as key, coalesce((metadata->>'size')::bigint, 0) as size from storage.objects
-                        where bucket_id='files' and starts_with(name, $1) order by name limit $2`, [`${prefix}/`, max])
+                        where bucket_id='files' and starts_with(name, $1) and ($3 = '' or name = $3 or starts_with(name, $3 || '/')) order by name limit $2`, [`${prefix}/`, max, sub || ''])
   return rows.map((o) => ({ rel: o.key.slice(prefix.length + 1).split('/').map(decodeSegment).join('/'), key: o.key, size: Number(o.size) || 0 }))
     .filter((x) => x.rel && !x.rel.split('/').some((seg) => !seg || seg === '..' || seg === '.'))
 }
@@ -64,17 +66,20 @@ export async function fetchRoomDir(dir) {
   const keys = (await listObjects(prefix)).sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt))).map((o) => o.key)
   if (!keys.length) return null
   const tmp = await TD.makeTemp('pro-room-')
-  const local = path.join(tmp, path.basename(String(dir).replace(/\/+$/, '')))
-  for (const key of keys) {
-    const rel = key.slice(prefix.length + 1).split('/').map(decodeSegment).join('/')
-    const dest = path.join(local, rel)
-    if (!dest.startsWith(local + path.sep)) continue
-    const { data, error } = await admin.storage.from('files').download(key)
-    if (error) throw error
-    await fs.mkdir(path.dirname(dest), { recursive: true })
-    await fs.writeFile(dest, Buffer.from(await data.arrayBuffer()))
-  }
-  return local
+  // (a download that fails leaves no held folder behind: it goes, and the error is the caller's)
+  try {
+    const local = path.join(tmp, path.basename(String(dir).replace(/\/+$/, '')))
+    for (const key of keys) {
+      const rel = key.slice(prefix.length + 1).split('/').map(decodeSegment).join('/')
+      const dest = path.join(local, rel)
+      if (!dest.startsWith(local + path.sep)) continue
+      const { data, error } = await admin.storage.from('files').download(key)
+      if (error) throw error
+      await fs.mkdir(path.dirname(dest), { recursive: true })
+      await fs.writeFile(dest, Buffer.from(await data.arrayBuffer()))
+    }
+    return local
+  } catch (e) { await TD.dropTemp(tmp); throw e }
 }
 // one file of a room folder from storage, or null
 export async function fetchRoomFile(file) {

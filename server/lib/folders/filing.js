@@ -398,28 +398,24 @@ async function writeInto(folder, rel, buf) {
 
 // The folder a document goes into: an existing one I edit (slug), or a new one (newFolder: its name — one of the same name I edit is
 // taken as it is). why: what it is made for (its description). → { folder, made }
-const making = new Map() // `${tenant}:${name}` → the folder being made
 export async function targetFolder(user, { slug = '', newFolder = '', why = '' } = {}) {
   let folder
   let made = false
   if (newFolder) {
     const name = safeName(newFolder, 40, '')
     if (!name) throw fail(400, L('새 폴더 이름을 적어 주세요.', 'Please name the new folder.'))
-    // (one making of a name at a time here: a second call for the same name takes the folder the first made)
-    const key = `${T()}:${name}`
-    while (making.has(key)) await making.get(key).catch(() => {})
-    const [same] = await q('select * from pro_folders where tenant_id=$1 and name=$2', [T(), name])
-    if (same) {
-      folder = (await S.access(same.slug, user, 'editor').catch((e) => {
-        throw e.status === 403 ? fail(409, L(`같은 이름의 폴더 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A folder named ‘${name}’ already exists. Please choose another name.`)) : e
-      })).folder
-    }
-    else {
-      const job = S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: why ? L(`「${why}」를 정리하며 만든 폴더`, `Made while filing "${why}"`) : '' })
-      making.set(key, job)
-      try { folder = await job } finally { making.delete(key) }
-      made = true
-    }
+    // (the look and the making of one name as one step here, under a lock taken before anything waits: a second call for the same name
+    // takes the folder the first made. Across servers the folder's unique slug keeps it to one; the call that loses is told to try again)
+    const out = await S.serial(`mk:${T()}:${name}`, async () => {
+      const [same] = await q('select * from pro_folders where tenant_id=$1 and name=$2', [T(), name])
+      if (same) {
+        return { folder: (await S.access(same.slug, user, 'editor').catch((e) => {
+          throw e.status === 403 ? fail(409, L(`같은 이름의 폴더 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A folder named ‘${name}’ already exists. Please choose another name.`)) : e
+        })).folder, made: false }
+      }
+      return { folder: await S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: why ? L(`「${why}」를 정리하며 만든 폴더`, `Made while filing "${why}"`) : '' }), made: true }
+    })
+    folder = out.folder; made = out.made
   } else {
     if (!slug) throw fail(400, L('정리할 폴더를 골라 주세요.', 'Please choose a folder.'))
     folder = (await S.access(String(slug), user, 'editor')).folder
@@ -456,7 +452,7 @@ const refusedWhy = (r) => {
 }
 export async function putMany(user, items, { slug = '', newFolder = '', sub = '', by = 'agent', deps = {} } = {}) {
   // (the sub-path first: a bad one makes no folder)
-  const dir = clean(sub) ? S.safeRel(clean(sub)) : ''
+  const dir = clean(sub) ? S.safeRel(clean(sub).normalize('NFC')) : ''
   const SECRETS = await import('./secrets.js')
   // (one mail is read once for all its attachments)
   const mails = new Map()
@@ -508,12 +504,19 @@ export async function putMany(user, items, { slug = '', newFolder = '', sub = ''
   let commit = null
   if (write.length) {
     const author = { id: user.id, name: user.name, email: user.email }
-    const out = await S.uploadMany(folder, author, write.map((w) => ({ path: w.path, buf: w.buf })), { label: L('대화에서 정리', 'filed from a chat'), session: crypto.randomUUID().replace(/-/g, '') })
+    // (beside: the places are looked at again inside the folder's lock — a path written meanwhile with other content gets the next free
+    // name, with the same content it is 「already」; never written over)
+    const out = await S.uploadMany(folder, author, write.map((w) => ({ path: w.path, buf: w.buf })), { label: L('대화에서 정리', 'filed from a chat'), session: crypto.randomUUID().replace(/-/g, ''), beside: true })
     commit = out.commit
-    const done = new Set(out.written)
-    for (const w of write) if (done.has(w.path)) placed.push({ name: w.doc.name, path: w.path, already: false, doc: w.doc })
+    const moved = new Map((out.moved || []).map((m) => [m.from, m.to]))
+    const done = new Set(out.written), same = new Set(out.same || [])
+    for (const w of write) {
+      const at = moved.get(w.path) || w.path
+      if (done.has(at)) placed.push({ name: w.doc.name, path: at, already: false, doc: w.doc })
+      else if (same.has(w.path)) placed.push({ name: w.doc.name, path: w.path, already: true, doc: w.doc })
+    }
     for (const r of out.refused) {
-      const w = write.find((x) => x.path === r.path)
+      const w = write.find((x) => x.path === r.path || moved.get(x.path) === r.path)
       skipped.push({ name: w?.doc.name || r.path, why: refusedWhy(r) })
     }
   }
