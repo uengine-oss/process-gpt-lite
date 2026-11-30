@@ -24,6 +24,13 @@ export const SHEET_LIMITS = {
 export const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets'
 const READ_SCOPES = [SHEETS_SCOPE, 'https://www.googleapis.com/auth/spreadsheets.readonly', 'https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/drive.readonly']
 const WRITE_SCOPES = [SHEETS_SCOPE, 'https://www.googleapis.com/auth/drive']
+// the agent's Drive tools (mcp/connectors/google.js): reading the person's whole Drive, and making files and folders in it (drive.file:
+// only what Lite makes — lib/mail.js GOOGLE_SCOPES; the full drive scope a company may have granted does it too)
+export const DRIVE_FULL_SCOPE = 'https://www.googleapis.com/auth/drive'
+const DRIVE_READ_SCOPES = [DRIVE_FULL_SCOPE, 'https://www.googleapis.com/auth/drive.readonly']
+// (uploads go only with drive.file — the scope Lite asks for: Google itself then keeps Lite to the files and folders it made. A connection
+// that holds the full drive scope without it is asked to allow drive.file like any other)
+const DRIVE_UPLOAD_SCOPES = ['https://www.googleapis.com/auth/drive.file']
 
 // ---------- links ----------
 const ID = /^[A-Za-z0-9_-]{20,128}$/
@@ -95,15 +102,18 @@ export function sheetFail(code, extra = {}) {
 }
 
 // ---------- the person's grant ----------
-// { connected, email, loginEmail, other, read, write } from the connection kept in the vault (no token leaves here). loginEmail: the
-// signed-in (SSO) address of the request; other: the connected Google account is another one (lib/googleAccount.js otherAccount)
+// { connected, email, loginEmail, other, read, write, drive, upload, driveAll } from the connection kept in the vault (no token leaves
+// here). loginEmail: the signed-in (SSO) address of the request; other: the connected Google account is another one (lib/googleAccount.js
+// otherAccount). read · write: sheets; drive: reading the whole Drive; upload: making files and folders in it (drive.file or drive);
+// driveAll: the full drive scope (files and folders Lite did not make can be written to as well)
 export async function grantOf(userId, { loginEmail = '' } = {}) {
   const sec = await getSecret(userId, 'oauth', config.google.vaultSite).catch(() => null)
   const login = String(loginEmail || '')
-  if (!sec || !(sec.refresh_token || sec.access_token)) return { connected: false, loginEmail: login, other: false, read: false, write: false }
+  if (!sec || !(sec.refresh_token || sec.access_token)) return { connected: false, loginEmail: login, other: false, read: false, write: false, drive: false, upload: false, driveAll: false }
   const scopes = new Set(String(sec.scope || '').split(/\s+/).filter(Boolean))
   const email = String(sec.username || '')
-  return { connected: true, email, loginEmail: login, other: otherAccount(email, login), read: READ_SCOPES.some((s) => scopes.has(s)), write: WRITE_SCOPES.some((s) => scopes.has(s)) }
+  return { connected: true, email, loginEmail: login, other: otherAccount(email, login), read: READ_SCOPES.some((s) => scopes.has(s)), write: WRITE_SCOPES.some((s) => scopes.has(s)),
+    drive: DRIVE_READ_SCOPES.some((s) => scopes.has(s)), upload: DRIVE_UPLOAD_SCOPES.some((s) => scopes.has(s)), driveAll: scopes.has(DRIVE_FULL_SCOPE) }
 }
 
 // What Settings · a panel · the landing notice show of the connection (GET /api/auth/google/status): whether the company can connect
@@ -111,7 +121,7 @@ export async function grantOf(userId, { loginEmail = '' } = {}) {
 // from what the vault keeps; nothing is stored for it.
 export async function googleStatus(userId, loginEmail = '') {
   const [g, client] = await Promise.all([grantOf(userId, { loginEmail }), clientFor().catch(() => null)])
-  return { enabled: !!client, connected: g.connected, email: g.email || '', loginEmail: g.loginEmail, other: g.other, read: g.read, write: g.write,
+  return { enabled: !!client, connected: g.connected, email: g.email || '', loginEmail: g.loginEmail, other: g.other, read: g.read, write: g.write, upload: g.upload,
     notice: g.other ? otherAccountText(g.email, g.loginEmail) : '' }
 }
 
@@ -278,17 +288,24 @@ export async function consentHint(userId, fallback = '') {
   return String(sec?.username || fallback || '')
 }
 // What a consent that came back must have granted. extra: the EXTRA_SCOPES names it asked for (lib/mail.js). A consent asked only
-// to add sheet writing needs sheet writing (not Gmail: that flow is not connecting mail); otherwise Gmail reading, as before.
-// → { ok, missing: 'sheets' | 'gmail' | null, mail: whether the mail account may be (re)set from it }
+// to add sheet writing needs sheet writing, one asked only to add Drive uploads (「Drive 에 올리기 허용」) needs drive.file (or the full
+// drive scope) — not Gmail: those flows are not connecting mail; otherwise Gmail reading, as before.
+// → { ok, missing: 'sheets' | 'drive_upload' | 'gmail' | null, mail: whether the mail account may be (re)set from it }
 export function consentResult(granted, extra = []) {
   const has = (s) => granted.has(s)
   const gmail = has('https://www.googleapis.com/auth/gmail.readonly')
-  if (Array.isArray(extra) && extra.includes('sheets')) return has(SHEETS_SCOPE) ? { ok: true, missing: null, mail: gmail } : { ok: false, missing: 'sheets', mail: false }
+  const asked = Array.isArray(extra) ? extra : []
+  if (asked.includes('sheets') && !has(SHEETS_SCOPE)) return { ok: false, missing: 'sheets', mail: false }
+  if (asked.includes('drive_upload') && !DRIVE_UPLOAD_SCOPES.some(has)) return { ok: false, missing: 'drive_upload', mail: false }
+  if (asked.includes('sheets') || asked.includes('drive_upload')) return { ok: true, missing: null, mail: gmail }
   return gmail ? { ok: true, missing: null, mail: true } : { ok: false, missing: 'gmail', mail: false }
 }
+// the button a scope-adding consent was started from, named in what its refusal says
+const allowButton = (extra) => (Array.isArray(extra) && extra.includes('drive_upload') && !extra.includes('sheets')
+  ? L('「Drive 에 올리기 허용」', '"Allow Drive uploads"') : L('「시트 쓰기 허용」', '"Allow sheet writing"'))
 
-// Keeping what a consent screen gave (the callback of POST /api/auth/google/connect). A consent asked only to add sheet writing
-// (extra) must not cost the person the connection they have: when it comes back for another Google account than the connected
+// Keeping what a consent screen gave (the callback of POST /api/auth/google/connect). A consent asked only to add sheet writing or
+// Drive uploads (extra) must not cost the person the connection they have: when it comes back for another Google account than the connected
 // one, or without the Gmail reading the connection had, nothing is replaced — the person is told why and the old connection
 // stays (mail reading goes on) — also when the other account is the signed-in one: moving the connection (and the mailbox) to it
 // is 「로그인 계정으로 다시 연결」, a full connection the person confirms. → consentResult's { ok, missing, mail }; a refusal is a
@@ -298,17 +315,18 @@ export async function saveGoogleConsent({ userId, tok, me, client, tenant, extra
   const granted = new Set(String(tok?.scope || '').split(/\s+/).filter(Boolean))
   const consent = consentResult(granted, extra)
   if (consent.missing === 'sheets') throw new SheetError(400, 'consent_no_sheets', L('시트 쓰기 권한을 허용하지 않았어요. 패널의 「시트 쓰기 허용」을 다시 눌러, Google 화면에서 시트 편집을 허용해 주세요.', 'Sheet writing was not allowed. Press "Allow sheet writing" on the panel again and allow editing sheets on the Google screen.'))
+  if (consent.missing === 'drive_upload') throw new SheetError(400, 'consent_no_drive_upload', L('Drive 에 파일 올리기 권한을 허용하지 않았어요. 채팅의 「Drive 에 올리기 허용」을 다시 눌러, Google 화면에서 Drive 파일 만들기를 허용해 주세요.', 'Uploading to Drive was not allowed. Press "Allow Drive uploads" in the chat again and allow making Drive files on the Google screen.'))
   if (consent.missing === 'gmail') throw new SheetError(400, 'consent_no_gmail', L('메일을 연결하려면 Gmail 읽기 권한이 필요해요. 다시 연결하면서 Gmail을 허용해 주세요.', 'Connecting mail needs permission to read Gmail. Connect again and allow Gmail.'))
   const previous = await getSecret(userId, 'oauth', config.google.vaultSite)
   if (Array.isArray(extra) && extra.length && previous) {
     const was = String(previous.username || '').trim(), now = String(me?.email || '').trim()
     if (otherAccount(was, now)) {
-      throw new SheetError(409, 'consent_other_account', L(`다른 Google 계정(${now})으로 허용했어요. 지금 연결된 계정(${was})으로 다시 「시트 쓰기 허용」을 해 주세요. 연결은 그대로 두었어요.`,
-        `You allowed it with another Google account (${now}). Press "Allow sheet writing" again with the connected account (${was}). The connection was left as it was.`))
+      throw new SheetError(409, 'consent_other_account', L(`다른 Google 계정(${now})으로 허용했어요. 지금 연결된 계정(${was})으로 다시 ${allowButton(extra)}을 해 주세요. 연결은 그대로 두었어요.`,
+        `You allowed it with another Google account (${now}). Press ${allowButton(extra)} again with the connected account (${was}). The connection was left as it was.`))
     }
     if (String(previous.scope || '').split(/\s+/).includes(GMAIL_READ) && !granted.has(GMAIL_READ)) {
-      throw new SheetError(409, 'consent_dropped_mail', L('메일 권한을 빼면 메일 읽기가 멈춰요. 「시트 쓰기 허용」을 다시 누르고 Gmail 도 허용해 주세요. 연결은 그대로 두었어요.',
-        'Without the mail permission, reading your mail would stop. Press "Allow sheet writing" again and allow Gmail too. The connection was left as it was.'))
+      throw new SheetError(409, 'consent_dropped_mail', L(`메일 권한을 빼면 메일 읽기가 멈춰요. ${allowButton(extra)}을 다시 누르고 Gmail 도 허용해 주세요. 연결은 그대로 두었어요.`,
+        `Without the mail permission, reading your mail would stop. Press ${allowButton(extra)} again and allow Gmail too. The connection was left as it was.`))
     }
   }
   await putItem(userId, 'oauth', config.google.vaultSite, {

@@ -114,12 +114,15 @@ const reply = (label) => app.send(label, props.msg.thread_id, undefined, undefin
 const chipIcon = { clock: 'clock', panel: 'panel', check: 'check', bell: 'bell', refresh: 'refresh', folder: 'folder', send: 'up' }
 const sheetChip = computed(() => (props.msg.kind === 'chip' ? googleSheetUrl(c.value.source) : null))
 // 「Google 연결(로그인한 계정으로)」 · 「로그인 계정으로 다시 연결」 chip: this browser goes to Google's consent screen
+// (「Drive 에 올리기 허용」 — the chip of a Drive upload the connection may not make yet, server lib/driveWrite.js: scopes ['drive_upload'],
+// the connected account offered and only that permission added)
 const gcBusy = ref(false)
 const gcErr = ref('')
 async function connectGoogle() {
   gcBusy.value = true
   gcErr.value = ''
-  try { if (!(await connectWithCare())) gcBusy.value = false } catch (e) { gcErr.value = e.message || 'Google 연결을 시작하지 못했어요.'; gcBusy.value = false }
+  const scopes = Array.isArray(c.value.scopes) ? c.value.scopes.filter((s) => s === 'drive_upload') : []
+  try { if (!(await connectWithCare({ scopes }))) gcBusy.value = false } catch (e) { gcErr.value = e.message || 'Google 연결을 시작하지 못했어요.'; gcBusy.value = false }
 }
 // the mails a message is about (모닝 브리프: its Home cards; a line about one mail): chips that open them (MailChips, server lib/mailFlow.js)
 const mailRefs = computed(() => (Array.isArray(c.value.mails) ? c.value.mails : c.value.mail && (c.value.mail.actionId || c.value.mail.mailId) ? [c.value.mail] : []))
@@ -517,7 +520,7 @@ onMounted(async () => {
     <!-- what is missing to read a Google sheet: connecting Google with the signed-in account, one tap (src/googleConnect.js) — back to
          this chat afterwards; or the Google connection in Settings › Accounts -->
     <span v-else-if="msg.kind === 'chip' && c.go === 'google-connect'" class="gcwrap">
-      <button class="chip link press" data-test="google-connect-chip" :disabled="gcBusy" @click="connectGoogle">
+      <button class="chip link press" data-test="google-connect-chip" :data-scope="Array.isArray(c.scopes) && c.scopes.includes('drive_upload') ? 'drive_upload' : null" :disabled="gcBusy" @click="connectGoogle">
         <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <span class="cgo">Google</span>
       </button>
       <small v-if="gcErr" class="aerr">{{ gcErr }}</small>

@@ -1,4 +1,5 @@
 // Google Calendar / Gmail / Drive calls made with the user's own OAuth token from the vault.
+import crypto from 'node:crypto'
 import { config } from '../config.js'
 import { googleAccessToken } from './mail.js'
 import { otherAccount, otherAccountText } from './googleAccount.js'
@@ -38,10 +39,18 @@ function googleError(head, status, text) {
 //     administrator's setting — not the account or the file, nothing else guessed
 //   - a file the connected account can't see (404, or 403 that is not a missing scope) while that account is not the signed-in
 //     one (connected · login: their addresses): which two accounts, and to connect again with the signed-in one
+//   - the account's storage is full (storageQuotaExceeded): the person's own Drive has no room — said as that
+//   - a write (write: an upload or a new folder) Google refuses for the token's scope: code drive_upload_scope — the caller offers
+//     「Drive 에 올리기 허용」 (lib/driveWrite.js); into a folder (parentId) Google does not let this connection write to (404, or 403
+//     that is not a missing scope, same account): which folder, and where a file can go instead
 // Anything else as it was.
-export function driveRefusal(e, { connected = '', login = '' } = {}) {
+export function driveRefusal(e, { connected = '', login = '', write = false, parentId = '' } = {}) {
   const status = e?.googleStatus
   const reasons = new Set(e?.googleReasons || [])
+  if (status === 403 && reasons.has('storageQuotaExceeded')) {
+    return Object.assign(new Error(L('연결한 Google 계정의 Drive 저장 공간이 가득 차서 올리지 못했어요. 그 계정의 Drive 에서 자리를 비우거나 저장 공간을 늘린 뒤 다시 올려 주세요.',
+      "The connected Google account's Drive storage is full, so nothing was uploaded. Free up space in that account's Drive (or add storage) and try again.")), { code: 'drive_full', googleStatus: status })
+  }
   if (status === 403 && (reasons.has('SERVICE_DISABLED') || reasons.has('accessNotConfigured'))) {
     return Object.assign(new Error(L('회사 Google 클라이언트의 Google Cloud 프로젝트에서 Google Drive API 가 꺼져 있어요. 연결한 계정이나 파일의 문제가 아니라 회사 관리자의 Google Cloud 설정이라, 다시 연결해도 바뀌지 않아요. 회사 관리자에게 그 프로젝트에서 Google Drive API 를 켜 달라고 알려 주세요.',
       "The Google Drive API is turned off in the Google Cloud project of the company's Google client. That is the company administrator's Google Cloud setting, not the account or the file, so connecting again changes nothing. Ask the company administrator to turn the Google Drive API on in that project.")), { code: 'drive_api_off' })
@@ -49,6 +58,11 @@ export function driveRefusal(e, { connected = '', login = '' } = {}) {
   const scope = reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT') || reasons.has('insufficientPermissions')
   if ((status === 404 || (status === 403 && !scope)) && otherAccount(connected, login)) {
     return Object.assign(new Error(`${e.message} — ${otherAccountText(connected, login, 'file')}`), { code: 'drive_other_account', googleStatus: status })
+  }
+  if (write && status === 403 && scope) return Object.assign(e, { code: 'drive_upload_scope', tokenScope: reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT') })
+  if (write && parentId && (status === 404 || status === 403)) {
+    return Object.assign(new Error(L(`그 폴더(${parentId})에는 넣지 못했어요: 폴더가 없거나, 이 연결로는 그 폴더에 쓸 수 없어요. Lite 는 새 파일과 폴더를 만들 수만 있고 이미 있는 것은 바꾸지 않아요. 폴더를 지정하지 않고 내 드라이브 맨 위에 올리거나, drive_create_folder 로 새 폴더를 만들어 거기에 올려 주세요.`,
+      `Nothing could be put in that folder (${parentId}): it is not there, or this connection may not write into it. Lite can only make new files and folders and never changes what is already there. Upload without a folder (the top of My Drive), or make a new folder with drive_create_folder and upload there.`)), { code: 'drive_folder_unusable', googleStatus: status })
   }
   return e
 }
@@ -130,7 +144,9 @@ export async function gmailDraft(userId, { to, subject, body }) {
 // `fullText contains '…'` phrase to My Drive only (recording 11-28 20:49): a course's proposal deck whose name held
 // three of the four words asked for never matched, shared-drive files never came back, and a found .pptx read as
 // '(binary file)'.
-const DR = 'https://www.googleapis.com/drive/v3'
+// (config.google.driveUrl · driveUploadUrl: Google's own unless a test points them at a fake Drive)
+const DR = () => config.google.driveUrl
+const UP = () => config.google.driveUploadUrl
 const FOLDER = 'application/vnd.google-apps.folder'
 const SHORTCUT = 'application/vnd.google-apps.shortcut'
 export const DRIVE_SEARCH = { maxWords: 8, maxResults: 30, fetch: 100 }
@@ -151,7 +167,7 @@ export function driveQuery(words, mode = 'all') {
 // files.list over every drive the person can see (shared drives need all three parameters)
 export function driveListUrl(q, pageSize) {
   const p = new URLSearchParams({ q, pageSize: String(pageSize), corpora: 'allDrives', includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', fields: `incompleteSearch,files(${FILE_FIELDS})` })
-  return `${DR}/files?${p}`
+  return `${DR()}/files?${p}`
 }
 // How many of the words the name holds, counted the way Drive matches a name: `name contains` matches from the start
 // of a word of the name (words split at anything that is not a letter or digit), so 「교육」 is in 「교육과정」 but
@@ -178,8 +194,8 @@ async function placeNames(userId, files, token) {
   const one = (url) => gapi(userId, url, { token }).then((r) => r?.name || null, () => null)
   const drives = [...new Set(files.map((f) => f.driveId).filter(Boolean))]
   const parents = [...new Set(files.filter((f) => f.parents?.[0] && f.parents[0] !== f.driveId).map((f) => f.parents[0]))]
-  const jobs = [...drives.map((id) => ['d', id, `${DR}/drives/${encodeURIComponent(id)}?fields=name`]),
-    ...parents.map((id) => ['f', id, `${DR}/files/${encodeURIComponent(id)}?fields=name&supportsAllDrives=true`])]
+  const jobs = [...drives.map((id) => ['d', id, `${DR()}/drives/${encodeURIComponent(id)}?fields=name`]),
+    ...parents.map((id) => ['f', id, `${DR()}/files/${encodeURIComponent(id)}?fields=name&supportsAllDrives=true`])]
   const names = await mapLimit(jobs, DRIVE_NAME_LOOKUPS, ([, , url]) => one(url))
   const drive = new Map(), folder = new Map()
   jobs.forEach(([kind, id], i) => (kind === 'd' ? drive : folder).set(id, names[i]))
@@ -278,7 +294,7 @@ async function readCapped(res, cap) {
 
 export async function driveRead(userId, { fileId } = {}, { token } = {}) {
   const tok = token || await googleAccessToken(userId)
-  const metaOf = (id) => gapi(userId, `${DR}/files/${encodeURIComponent(id)}?fields=${encodeURIComponent(FILE_FIELDS)}&supportsAllDrives=true`, { token: tok })
+  const metaOf = (id) => gapi(userId, `${DR()}/files/${encodeURIComponent(id)}?fields=${encodeURIComponent(FILE_FIELDS)}&supportsAllDrives=true`, { token: tok })
   let meta = await metaOf(fileId)
   if (meta.mimeType === SHORTCUT && meta.shortcutDetails?.targetId) meta = await metaOf(meta.shortcutDetails.targetId)
   const base = { id: meta.id, name: meta.name, mimeType: meta.mimeType, modifiedTime: meta.modifiedTime, webViewLink: meta.webViewLink }
@@ -308,7 +324,7 @@ export async function driveRead(userId, { fileId } = {}, { token } = {}) {
   const exportAs = EXPORT[meta.mimeType]
   if (exportAs) {
     const text = await (async () => {
-      const res = await gapi(userId, `${DR}/files/${encodeURIComponent(meta.id)}/export?mimeType=${encodeURIComponent(exportAs)}`, { raw: true, token: tok, signal })
+      const res = await gapi(userId, `${DR()}/files/${encodeURIComponent(meta.id)}/export?mimeType=${encodeURIComponent(exportAs)}`, { raw: true, token: tok, signal })
       if (!res.ok) throw await driveFail(res)
       return res.text()
     })().catch(slow)
@@ -320,11 +336,103 @@ export async function driveRead(userId, { fileId } = {}, { token } = {}) {
     `Text can't be read from this kind of file (${meta.mimeType}). Readable: Google Docs, Sheets and Slides, PowerPoint, Word and Excel (.pptx, .docx, .xlsx), PDF, Hangul (.hwpx) and text files.`) }
   if (size > DRIVE_READ.maxBytes) return tooBig()
   const buf = await (async () => {
-    const res = await gapi(userId, `${DR}/files/${encodeURIComponent(meta.id)}?alt=media&supportsAllDrives=true`, { raw: true, token: tok, signal })
+    const res = await gapi(userId, `${DR()}/files/${encodeURIComponent(meta.id)}?alt=media&supportsAllDrives=true`, { raw: true, token: tok, signal })
     if (!res.ok) throw await driveFail(res)
     return readCapped(res, DRIVE_READ.maxBytes)
   })().catch(slow)
   if (!buf) return tooBig()
   const { text, pages } = await extract(`file.${ext}`, buf)
   return out(text, ext === 'pptx' || ext === 'pdf' ? { pages } : {}, ext)
+}
+
+// ---------- Drive: listing a folder, uploading, new folders (2026-11-30) ----------
+// The person's own Drive with their own connection (「사용자 자신의 구글 계정 연동된 구글 드라이브도 동작해야함」): a company's Drive tool that
+// writes with a service account has no storage of its own, so a file the agent made had nowhere to go. Listing reads with drive.readonly;
+// uploads and new folders use drive.file (lib/mail.js GOOGLE_SCOPES) — Lite makes files and folders and never changes the ones it did not make.
+const idOk = (id) => /^[A-Za-z0-9_-]{1,200}$/.test(String(id || ''))
+const badId = () => Object.assign(new Error(L('폴더 id 가 올바르지 않아요. drive_search · drive_list 가 돌려준 id 를 그대로 주세요.', 'That is not a folder id. Give the id drive_search or drive_list returned, as it is.')), { code: 'drive_bad_id' })
+const slimFile = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, ...(f.modifiedTime ? { modifiedTime: f.modifiedTime } : {}), ...(f.webViewLink ? { webViewLink: f.webViewLink } : {}),
+  ...(f.size ? { size: Number(f.size) } : {}), ...(f.mimeType === FOLDER ? { folder: true } : {}) })
+
+// What is in one folder (folderId; none: the top of My Drive), folders first then by name. → { folder, files, more? }
+export const DRIVE_LIST = { maxResults: 100 }
+export async function driveList(userId, { folderId, max = 50 } = {}, { token } = {}) {
+  const parent = folderId ? String(folderId) : 'root'
+  if (!idOk(parent)) throw badId()
+  const n = Math.max(1, Math.min(DRIVE_LIST.maxResults, Math.trunc(Number(max)) || 50))
+  const p = new URLSearchParams({ q: `${driveQuoted(parent)} in parents and trashed = false`, pageSize: String(n), orderBy: 'folder,name', corpora: 'allDrives',
+    includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', fields: `nextPageToken,files(${FILE_FIELDS})` })
+  const r = await gapi(userId, `${DR()}/files?${p}`, { token })
+  return { folder: parent === 'root' ? L('내 드라이브', 'My Drive') : parent, files: (r.files || []).map(slimFile),
+    ...(r.nextPageToken ? { more: true, note: L(`앞의 ${n}개만 보여요. 찾는 파일이 없으면 drive_search 로 이름을 찾으세요.`, `Only the first ${n} are here. If the file is not among them, find it by name with drive_search.`) } : {}) }
+}
+
+// a name as Drive keeps it: one line, no control characters, at most 200 characters
+const driveName = (name) => String(name ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200)
+const noName = () => Object.assign(new Error(L('이름을 주세요.', 'Give a name.')), { code: 'drive_no_name' })
+const created = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, webViewLink: f.webViewLink || (f.id ? `https://drive.google.com/open?id=${f.id}` : ''), ...(f.size ? { size: Number(f.size) } : {}) })
+const CREATED_FIELDS = 'id,name,mimeType,webViewLink,size,parents'
+
+// A new folder in the person's Drive (parentId; none: the top of My Drive). → { id, name, mimeType, webViewLink }
+export async function driveCreateFolder(userId, { name, parentId } = {}, { token } = {}) {
+  const n = driveName(name)
+  if (!n) throw noName()
+  if (parentId && !idOk(parentId)) throw badId()
+  const f = await gapi(userId, `${DR()}/files?supportsAllDrives=true&fields=${encodeURIComponent(CREATED_FIELDS)}`,
+    { method: 'POST', token, body: { name: n, mimeType: FOLDER, ...(parentId ? { parents: [String(parentId)] } : {}) } })
+  return created(f)
+}
+
+// One file into the person's Drive. bytes: a Buffer; parentId: a folder's id (none: the top of My Drive).
+// Up to multipartBytes it goes in one request (metadata + bytes); a bigger file opens an upload session and sends the bytes to the
+// address Google answers with — only when that address is Drive's upload address (the token goes nowhere else).
+// → { id, name, mimeType, webViewLink, size }
+export const DRIVE_UPLOAD = { maxBytes: 50 * 1024 * 1024, multipartBytes: 5 * 1024 * 1024, timeoutMs: 180_000 }
+export const tooBigForDrive = (size) => Object.assign(new Error(L(`파일이 너무 커서 올리지 않았어요(${mb(size)}, 최대 ${mb(DRIVE_UPLOAD.maxBytes)}).`,
+  `The file is too large to upload (${mb(size)}; the limit is ${mb(DRIVE_UPLOAD.maxBytes)}).`)), { code: 'drive_too_big' })
+export async function driveUpload(userId, { name, bytes, mimeType, parentId } = {}, { token } = {}) {
+  const n = driveName(name)
+  if (!n) throw noName()
+  if (parentId && !idOk(parentId)) throw badId()
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes ?? '')
+  if (buf.length > DRIVE_UPLOAD.maxBytes) throw tooBigForDrive(buf.length)
+  // (a media type as a header value: anything else is sent as plain bytes)
+  const type = /^[\w.+-]+\/[\w.+-]+(?:;[ \t]*charset=[\w-]+)?$/.test(String(mimeType || '')) ? String(mimeType) : 'application/octet-stream'
+  const meta = { name: n, ...(parentId ? { parents: [String(parentId)] } : {}) }
+  const tok = token || await googleAccessToken(userId)
+  const signal = AbortSignal.timeout(DRIVE_UPLOAD.timeoutMs)
+  const tail = `supportsAllDrives=true&fields=${encodeURIComponent(CREATED_FIELDS)}`
+  const slow = (e) => {
+    if (e?.name !== 'TimeoutError' && e?.name !== 'AbortError') throw e
+    throw Object.assign(new Error(L(`Drive 에 ${Math.round(DRIVE_UPLOAD.timeoutMs / 1000)}초 안에 올리지 못했어요. 잠시 뒤 다시 올려 보세요.`,
+      `The upload to Drive did not finish within ${Math.round(DRIVE_UPLOAD.timeoutMs / 1000)} seconds. Try again later.`)), { code: 'drive_slow' })
+  }
+  const done = async (res) => {
+    if (!res.ok) throw await driveFail(res)
+    return created(await res.json())
+  }
+  if (buf.length <= DRIVE_UPLOAD.multipartBytes) {
+    const boundary = `pgl-${crypto.randomUUID()}`
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: ${type}\r\n\r\n`),
+      buf, Buffer.from(`\r\n--${boundary}--\r\n`)])
+    return fetch(`${UP()}/files?uploadType=multipart&${tail}`, { method: 'POST', body, signal,
+      headers: { Authorization: `Bearer ${tok}`, 'Content-Type': `multipart/related; boundary=${boundary}` } }).then(done).catch(slow)
+  }
+  return (async () => {
+    const open = await fetch(`${UP()}/files?uploadType=resumable&${tail}`, { method: 'POST', body: JSON.stringify(meta), signal,
+      headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(buf.length) } })
+    if (!open.ok) throw await driveFail(open)
+    const session = open.headers.get('location') || ''
+    await open.body?.cancel().catch(() => {})
+    if (!sameUploadPlace(session)) throw Object.assign(new Error(L('Drive 가 올릴 곳을 알려 주지 않았어요. 잠시 뒤 다시 올려 보세요.', 'Drive did not say where to send the file. Try again later.')), { code: 'drive_no_session' })
+    return done(await fetch(session, { method: 'PUT', body: buf, signal, headers: { Authorization: `Bearer ${tok}`, 'Content-Type': type } }))
+  })().catch(slow)
+}
+// the upload session's address is under Drive's upload address (config.google.driveUploadUrl): same origin, under its path
+export function sameUploadPlace(session, base = UP()) {
+  try {
+    const s = new URL(session), b = new URL(base)
+    return s.origin === b.origin && !s.username && !s.password && s.pathname.startsWith(b.pathname.replace(/\/$/, ''))
+  } catch { return false }
 }

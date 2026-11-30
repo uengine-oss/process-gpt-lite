@@ -25,7 +25,7 @@ export async function connectInBrowser(app, router) {
   return r.taskId
 }
 
-// scopes: more than the usual (['sheets'] — 「시트 쓰기 허용」 on a panel bound to a Google sheet)
+// scopes: more than the usual (['sheets'] — 「시트 쓰기 허용」 on a panel bound to a Google sheet; ['drive_upload'] — 「Drive 에 올리기 허용」)
 export async function connectOnPhone(opts) {
   const scopes = Array.isArray(opts?.scopes) ? opts.scopes : []
   const r = await api('/auth/google/connect', { method: 'POST', body: { mode: 'phone', origin: location.origin, ...(scopes.length ? { scopes } : {}) } })
@@ -43,12 +43,13 @@ export async function connectAsLogin(opts) {
   location.href = r.url
 }
 
-// { enabled, connected, email (the Google account), loginEmail (the signed-in one), other, read, write, notice } — the person's own
+// { enabled, connected, email (the Google account), loginEmail (the signed-in one), other, read, write, upload (Drive uploads), notice } — the person's own
 export const googleStatus = () => api('/auth/google/status')
 
 // The one way the screens start 「Google 연결(로그인한 계정으로)」 · 「로그인 계정으로 다시 연결」 · 「시트 쓰기 허용」. It asks first
 // (window.confirm) when the connection could move or the request came from a panel's own code:
 //   - sheets (「시트 쓰기 허용」): names the connected account Google offers — the same account, sheet writing added
+//   - drive_upload (「Drive 에 올리기 허용」 — a chat chip, Settings › Accounts): the same, uploading to that account's Drive added
 //   - another account is connected (「로그인 계정으로 다시 연결」): names both accounts and says the mail reading moves to the signed-in
 //     account's mailbox (a full connection replaces the other account's, mailbox included)
 //   - always (a panel's code asked — its code may be an agent's): says where it goes
@@ -58,7 +59,10 @@ export async function connectWithCare({ scopes = [], always = false } = {}) {
   const sheets = scopes.includes('sheets')
   const back = ' 끝나면 이 화면으로 돌아와요.'
   let ask = ''
-  if (sheets) ask = `Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요?${s?.email ? ` Google 화면에 지금 연결된 계정(${s.email})이 먼저 선택돼요.` : ''}${back}`
+  const drive = scopes.includes('drive_upload')
+  const offered = s?.email ? ` Google 화면에 지금 연결된 계정(${s.email})이 먼저 선택돼요.` : ''
+  if (drive && !sheets) ask = `Google 동의 화면으로 가서 Drive 에 파일 올리기를 허용할까요? Lite 가 만든 파일과 폴더만 다룰 수 있어요.${offered}${back}`
+  else if (sheets) ask = `Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요?${s?.email ? ` Google 화면에 지금 연결된 계정(${s.email})이 먼저 선택돼요.` : ''}${back}`
   else if (s?.other) ask = `연결된 Google 계정(${s.email}) 대신 로그인 계정(${s.loginEmail})으로 다시 연결할까요? 메일 읽기도 로그인 계정의 메일함으로 옮겨 가요.${back}`
   else if (always) ask = `Google 동의 화면으로 가서 Google 을 연결할까요?${s?.loginEmail ? ` Google 화면에 로그인한 계정(${s.loginEmail})이 먼저 선택돼요.` : ''}${back}`
   if (ask && !window.confirm(ask)) return false

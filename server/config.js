@@ -182,6 +182,9 @@ export const config = {
     calendarUrl: get('PRO_GOOGLE_CALENDAR_URL', 'https://www.googleapis.com/calendar/v3'),
     // a Home panel bound to a Google sheet reads and appends rows with the person's own connection (lib/sheetPanels)
     sheetsUrl: get('PRO_GOOGLE_SHEETS_URL', 'https://sheets.googleapis.com/v4'),
+    // the agent's Drive tools (lib/google.js · mcp/connectors/google.js): the person's own Drive, with their own connection
+    driveUrl: get('PRO_GOOGLE_DRIVE_URL', 'https://www.googleapis.com/drive/v3'),
+    driveUploadUrl: get('PRO_GOOGLE_DRIVE_UPLOAD_URL', 'https://www.googleapis.com/upload/drive/v3'),
   },
   // a shared YouTube Data API v3 key, used after the person's own (mcp/connectors/youtube.js)
   youtubeApiKey: get('PRO_YOUTUBE_API_KEY', ''),

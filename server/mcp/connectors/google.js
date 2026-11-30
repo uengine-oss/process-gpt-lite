@@ -2,9 +2,20 @@ import { z } from 'zod'
 import * as g from '../../lib/google.js'
 import { getSecret } from '../../lib/vault.js'
 import { config } from '../../config.js'
-import { L } from '../../lib/lang.js'
+import { L, langOf, withLang } from '../../lib/lang.js'
+import * as DW from '../../lib/driveWrite.js'
 
-const has = (sec, scope) => String(sec?.scope || '').includes(scope)
+// the connection holds one of these scopes (short names of https://www.googleapis.com/auth/<name>), as whole scopes: drive.file — making
+// files — is not reading the Drive
+const has = (sec, names) => {
+  const granted = new Set(String(sec?.scope || '').split(/\s+/).filter(Boolean))
+  return [].concat(names).some((n) => granted.has(`https://www.googleapis.com/auth/${n}`))
+}
+// the Drive tools that write (lib/driveWrite.js): always listed — a connection that may not upload yet is offered 「Drive 에 올리기 허용」
+// in the chat when they are called, instead of the tool not being there
+const WRITES = new Set(['drive_upload', 'drive_create_folder'])
+const inTheirLang = async (userId, fn) => withLang(await langOf(userId).catch(() => 'ko'), fn)
+const person = (userId, ctx) => ({ id: userId, email: ctx?.user?.email || '' })
 // Drive's refusal said plainly (lib/google.js driveRefusal): the connected Google account against the signed-in one (ctx.user —
 // the caller's JWT), the Drive API off in the company's Google Cloud project
 const drive = (fn) => async (u, a, ctx) => {
@@ -19,7 +30,12 @@ export const google = {
   name: 'google',
   title: 'Google (Gmail·캘린더·Drive)',
   // a call before Google is connected: the one tap that connects it with the signed-in account (src/googleConnect.js connectAsLogin)
-  notConnected: () => L('Google 이 연결되지 않았어요. Lite 로그인은 누구인지만 알려 주고 Gmail · Drive 권한은 주지 않아요. 설정 › 계정의 「Google 연결(로그인한 계정으로)」을 한 번 누르면 로그인한 계정으로 연결돼요. 연결한 뒤 다시 시도하세요.',
+  // (a Drive upload or new folder: the button goes up in the chat of the turn that called — lib/driveWrite.js refuse)
+  // (a sentence for every other tool; a promise of the refusal's data for those two)
+  notConnected: (tool, ctx) => (WRITES.has(tool) && ctx?.user
+    ? inTheirLang(ctx.user.id, () => DW.refuse(person(ctx.user.id, ctx), ctx, 'not_connected')).then((e) => JSON.stringify(e.detail, null, 1))
+    : google.notConnectedText()),
+  notConnectedText: () => L('Google 이 연결되지 않았어요. Lite 로그인은 누구인지만 알려 주고 Gmail · Drive 권한은 주지 않아요. 설정 › 계정의 「Google 연결(로그인한 계정으로)」을 한 번 누르면 로그인한 계정으로 연결돼요. 연결한 뒤 다시 시도하세요.',
     'Google is not connected. Signing in to Lite says who you are but gives no Gmail or Drive access. Press "Connect Google (signed-in account)" once in Settings › Accounts to connect the account you signed in with, then try again.'),
   connected: async (userId) => {
     const sec = await getSecret(userId, 'oauth', config.google.vaultSite)
@@ -28,7 +44,7 @@ export const google = {
   // tools whose scope the user has not granted are hidden instead of failing at call time
   scopes: {
     calendar_create_event: 'calendar.events', calendar_update_event: 'calendar.events',
-    gmail_draft: 'gmail.compose', drive_search: 'drive', drive_read: 'drive',
+    gmail_draft: 'gmail.compose', drive_search: ['drive', 'drive.readonly'], drive_read: ['drive', 'drive.readonly'], drive_list: ['drive', 'drive.readonly'],
   },
   allowed: async (userId, tool) => {
     const need = google.scopes[tool]
@@ -91,6 +107,34 @@ export const google = {
         + 'The result says when a file is too large or has no readable text (too_big, no_text).',
       input: { fileId: z.string() },
       run: drive((u, a) => g.driveRead(u, a)),
+    },
+    {
+      name: 'drive_list',
+      description: 'List what is in one folder of the user\'s own Google Drive: folderId is a folder\'s id (from drive_search, drive_list or drive_create_folder); leave it out for the top of My Drive. '
+        + 'Folders come first, then files by name; each has id, name, mimeType, modifiedTime, webViewLink, and folder: true for a folder. Use it to find the folder to upload into.',
+      input: { folderId: z.string().optional(), max: z.number().int().max(100).optional() },
+      run: drive((u, a) => g.driveList(u, a)),
+    },
+    {
+      name: 'drive_upload',
+      description: 'Upload one file to the user\'s OWN Google Drive — the Google account this person connected to Process GPT Lite, with their own storage. '
+        + 'This is not a company or shared service account: when another Drive tool refuses an upload (no storage quota, a service account, no permission), use this one instead of telling the person to ask an administrator. '
+        + 'Give either file — the name of a file of this conversation (a file you made, also earlier in this answer; a file the person posted; a file of the room\'s folder), or its path in your workspace — '
+        + 'or content (text to save) with name. name renames the uploaded file; folderId puts it in that Drive folder (an id from drive_list, drive_search or drive_create_folder), else at the top of My Drive. At most 50 MB. '
+        + 'Returns id, name, webViewLink and the account it went to: give the person the link. '
+        + 'If the result says the upload is not allowed yet (drive_upload_not_allowed, google_not_connected), a button was put in the chat: tell the person to press it and do not call again before they have.',
+      input: { file: z.string().optional().describe('Name (or workspace path) of a file of this conversation'), content: z.string().optional().describe('Text to save as a file, instead of file'),
+        name: z.string().optional().describe('The file name in Drive (required with content)'), folderId: z.string().optional().describe('The Drive folder to put it in; none: the top of My Drive'),
+        mimeType: z.string().optional() },
+      run: (u, a, ctx = {}) => inTheirLang(u, () => DW.upload(person(u, ctx), a, ctx)),
+    },
+    {
+      name: 'drive_create_folder',
+      description: 'Make a new folder in the user\'s OWN Google Drive (the account this person connected). name is the folder\'s name; folderId is the parent folder\'s id (none: the top of My Drive). '
+        + 'Returns id, name and webViewLink; upload into it with drive_upload folderId. '
+        + 'If the result says it is not allowed yet (drive_upload_not_allowed, google_not_connected), a button was put in the chat: tell the person to press it and do not call again before they have.',
+      input: { name: z.string(), folderId: z.string().optional() },
+      run: (u, a, ctx = {}) => inTheirLang(u, () => DW.createFolder(person(u, ctx), a, ctx)),
     },
   ],
 }
