@@ -142,14 +142,15 @@ export function resultMarkdown(row, out, copied, by, { inst = '' } = {}) {
 // ---------- the folder of an instance ----------
 // by the instance; else the folder of its case (a case moved on: run.js moveCase starts a new instance of the same work), which then
 // knows this instance too
+// (a work folder in the trash — lib/folders/trash.js — is not this work's any more: a new one is made if the work goes on)
 export async function workFolderOf(instId) {
   if (!instId) return null
-  const [f] = await q(`select * from pro_folders where tenant_id=$1 and settings ? 'work' and (settings->'work'->'instances') ? $2 order by created_at limit 1`, [T(), String(instId)])
+  const [f] = await q(`select * from pro_folders where tenant_id=$1 and settings ? 'work' and not (settings ? 'trash') and (settings->'work'->'instances') ? $2 order by created_at limit 1`, [T(), String(instId)])
   if (f) return f
   const [c] = await q(`select id::text as id from pro_po_cases where tenant_id=$1 and $2 = any(instances) limit 1`, [T(), String(instId)]).catch(() => [])
   if (!c) return null
   const [g] = await q(`update pro_folders set settings = jsonb_set(settings, '{work,instances}', coalesce(settings->'work'->'instances', '[]'::jsonb) || to_jsonb($3::text))
-                       where id = (select id from pro_folders where tenant_id=$1 and settings->'work'->>'caseId' = $2 order by created_at limit 1) returning *`, [T(), c.id, String(instId)])
+                       where id = (select id from pro_folders where tenant_id=$1 and settings->'work'->>'caseId' = $2 and not (settings ? 'trash') order by created_at limit 1) returning *`, [T(), c.id, String(instId)])
   return g || null
 }
 
