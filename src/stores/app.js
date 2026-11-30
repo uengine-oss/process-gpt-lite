@@ -851,7 +851,11 @@ export const useApp = defineStore('app', {
     mailRooms(id, { only } = {}) { return api(`/actions/${id}/rooms${only ? `?only=${only}` : ''}`) },
     shareMailToRoom(id, body) { return api(`/actions/${id}/rooms`, { method: 'POST', body }) },
     stopMailRoom(id, room, what) { return api(`/actions/${id}/rooms/${encodeURIComponent(room)}/stop`, { method: 'POST', body: { what } }) },
-    // 「채팅에서 이어서」: the mail as a chip in the chat composer (src/fileDrag.js mailItem — the agent turn reads it), the composer focused
+    // 「프로젝트로 시작」 on a mail's sheet (server lib/chatProject.js offerFromMail): the confirm card about that mail in the chat → {offer};
+    // nothing is made before its 「만들기」
+    mailProjectOffer(id) { return api(`/actions/${id}/project-offer`, { method: 'POST' }) },
+    // 「채팅에서 이어서」 · 「프로젝트에서 이어서」: the mail as a chip in the composer of the chat or the project open now (src/fileDrag.js mailItem —
+    // the agent turn reads it), the composer focused
     async mailToChat(item) {
       await this.addFileRefs([item])
       this.focusTick = (this.focusTick || 0) + 1

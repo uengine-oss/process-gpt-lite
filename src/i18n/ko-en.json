@@ -4145,7 +4145,15 @@
   "모두 체크해야 낼 수 있어요": "Tick them all to hand in",
   "에이전트가 끝까지 하고 결과로 단계를 끝내요. 체크포인트를 못 채우면 사람에게 넘겨요.": "An agent does it end to end and its result ends the step. If it misses a checkpoint, it goes to a person.",
   "BPMN 을 화면 가득 (F)": "Fill the screen with the BPMN (F)",
-  "이 프로세스로 일이 어떻게 가는지 한 걸음씩 걸어 봐요": "Walk a case through this process step by step"
+  "이 프로세스로 일이 어떻게 가는지 한 걸음씩 걸어 봐요": "Walk a case through this process step by step",
+  "카드 만드는 중…": "Making the card…",
+  "이어서 할 프로젝트": "Projects to continue in",
+  "아직 프로젝트가 없어요 · 「프로젝트로 시작」으로 만들 수 있어요": "No projects yet · \"Start a project\" makes one",
+  "프로젝트에서 이어서": "Continue in a project",
+  "카드 만들기": "Make the card",
+  "이 메일로 시작할 프로젝트의 확인 카드를 채팅에 만들어요. 카드에서 확인하고 「만들기」를 눌러야 프로젝트가 생겨요.": "Makes a confirm card in the chat for a project started from this mail. The project is made only when you press Make on the card.",
+  "고른 프로젝트의 입력창에 이 메일을 멘션으로 붙여요. 할 일을 적어 보내면 그 프로젝트에서 에이전트가 메일을 읽고 해요.": "Puts this mail in the composer of the project you pick, as a mention. Write what to do and send it — the agent reads the mail and does it in that project.",
+  "메일은 프로젝트 방에 붙어 있어요": "The mail is attached in the project's room"
  },
  "patterns": [
   [

@@ -148,7 +148,8 @@ test.describe('메일에 답장만 하지 않는다 — 할 일 줄 · 이 회�
     const { page, u, a, ran } = await setup(pageAs, db, 'mf-sheet')
     const sheet = await openSheet(page, a)
     const row = sheet.locator('[data-test="follow-row"]')
-    await expect(row.locator('[data-test^="follow-"][data-do]')).toHaveText(['이 회사 알아보기', '대화방에 공유', '채팅에서 이어서', '회의 잡기', '제안서 초안'])
+    // (「프로젝트로 시작」 · 「프로젝트에서 이어서」 right after 「채팅에서 이어서」 — 2026-11-30, mail-to-project.spec.js)
+    await expect(row.locator('[data-test^="follow-"][data-do]')).toHaveText(['이 회사 알아보기', '대화방에 공유', '채팅에서 이어서', '프로젝트로 시작', '프로젝트에서 이어서', '회의 잡기', '제안서 초안'])
     // the reply is still the main section, under the row
     await expect(sheet.locator('[data-test="mail-body"]')).toHaveValue(DRAFT.body)
     const [rb, rr] = [await row.boundingBox(), await sheet.locator('[data-test="mail-reply"]').boundingBox()]

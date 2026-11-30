@@ -17,6 +17,7 @@ import { api } from '../api.js'
 import { officeDocOf } from '../stores/app.js'
 import { openMailAttachment, askInChat, attItem, attBadge, sizeText } from '../mailAttach.js'
 import { narrow } from '../viewport.js'
+import { useTeam } from '../stores/team.js'
 
 // A mail's Home card, opened: the mail as it arrived, and the card's own work as the main action — a reply the person reads,
 // changes and sends themselves (lib/mailReply.js), an event they check and add to their calendar (lib/mailCard.js), or the card's
@@ -28,7 +29,11 @@ import { narrow } from '../viewport.js'
 const props = defineProps({ action: Object })
 const emit = defineEmits(['close'])
 const app = useApp()
+const team = useTeam()
 const id = props.action.id
+// going on somewhere from the mail (a process, a folder, the chat, Home), a floating messenger — the mailbox the sheet may have been opened
+// from — goes too: it lies over the page (2026-11-30 휴대폰 녹화 「저기 화면이 닫히든지 해야 모바일에서는 특히 저게 가려지거든」); docked beside it, it stays
+const unveil = () => { if (team.open && team.dockNow === 'float') team.open = false }
 const info = ref(null)          // {provider, mode, mail, files, to, reply, sent}
 const loadErr = ref('')
 const draft = ref(null)         // {to, cc, subject, body}
@@ -198,7 +203,7 @@ const joinQ = computed(() => { const n = joins.value[0]?.name || ''; return `진
 const instLink = computed(() => (linkedInst.value && String(route.params.instId || '') !== linkedInst.value.instId ? linkedInst.value : null))
 // the work's folder (server lib/mailWork.js): this mail and the others of its work, and what the steps made
 const workFolder = computed(() => linkedInst.value?.folder || live.value.source?.inst?.folder || null)
-function goFolder(slug) { emit('close'); router.push(`/folders/${encodeURIComponent(slug)}`) }
+function goFolder(slug) { emit('close'); unveil(); router.push(`/folders/${encodeURIComponent(slug)}`) }
 
 async function loadFlow() {
   flowLoading.value = true
@@ -206,7 +211,7 @@ async function loadFlow() {
   try { flow.value = await app.mailFlow(id) } catch (e) { flow.value = null; console.warn('[mail flow]', e.message) }
   flowLoading.value = false
 }
-function goInst(instId) { emit('close'); router.push(`/routines/${encodeURIComponent(instId)}`) }
+function goInst(instId) { emit('close'); unveil(); router.push(`/routines/${encodeURIComponent(instId)}`) }
 async function start(m) {
   flowBusy.value = `start:${m.proc}`; flowErr.value = ''
   try { goInst((await app.startMailFlow(id, { proc: m.proc, task: m.task })).instId) } catch (e) { flowErr.value = e.message }
@@ -224,6 +229,7 @@ async function decline(undo = false) {
 }
 function toHome() {
   emit('close')
+  unveil()
   app.dockOpen = true
   if (route.path !== '/chat') router.push('/chat')
   app.flashCard = id
@@ -313,6 +319,7 @@ async function openAtt(a, i, { download = false } = {}) {
 async function askAtt(list) {
   attMenu.value = -1
   emit('close')
+  unveil()
   if (narrow.value) app.dockOpen = false
   if (route.path !== '/chat') await router.push('/chat')
   await askInChat(app, live.value, list)

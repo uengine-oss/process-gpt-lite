@@ -42,6 +42,7 @@ import { kindOf, kindLabel } from '../artifacts.js'
 import { openLiveLink } from '../liveLink.js'
 import { watchEdits, pressSave, editorClean, saveAsHideCss, saveKindOf } from '../officeAutosave.js'
 import { installSheetTouchPan } from '../officeTouchPan.js'
+import { installSheetZoom, exposeSheetApi } from '../officeSheetZoom.js'
 import { KEEPALIVE_MS, SAVE_WAIT_MS, saveBadge } from '../officeSave.js'
 
 const props = defineProps({
@@ -148,6 +149,13 @@ const COMPACT_CSS = [
   // the status bar keeps "슬라이드 3/9" whole
   'html.pgpt-compact .status-bar .zoom-slider { width: 64px; }',
   'html.pgpt-no-thumbs .slide-list, html.pgpt-no-thumbs .thumb-resizer { display: none !important; }',
+  // the spreadsheet keeps a desktop window's width (its body: min-width 720px; its status message never wraps): in a phone's frame
+  // it laid itself out ~700px wide and the right half of the sheet, its scroll bar and its zoom were off screen (2026-11-30).
+  // It fits the frame now; the message ends in … (src/officeSheetZoom.js picks the zoom)
+  'html.pgpt-compact.pgpt-sheet body { min-width: 0 !important; }',
+  'html.pgpt-compact.pgpt-sheet .status-bar { min-width: 0; overflow: hidden; }',
+  'html.pgpt-compact.pgpt-sheet .status-bar .status-left { min-width: 0; flex: 1 1 auto; overflow: hidden; }',
+  'html.pgpt-compact.pgpt-sheet .status-bar .status-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
 ].join('\n')
 // The text editor (a .txt · .json, CodeMirror) paints the line under the caret in an opaque colour above its selection, which it draws
 // behind the text: a selection on that line — Shift+→, Shift+End — was there (typing replaced it) but could not be seen (2026-11-27 사용자
@@ -178,9 +186,35 @@ function dressEditor() {
   }
   doc.documentElement.classList.toggle('pgpt-compact', compact.value)
   doc.documentElement.classList.toggle('pgpt-no-thumbs', compact.value && deck.value && !thumbsOpen.value)
-  // a finger scrolls a spreadsheet (tap selects, double tap edits, hold-then-drag selects a range);
-  // the editor's grid would read every drag as a selection (src/officeTouchPan.js)
-  if (editor() === 'sheets') installSheetTouchPan(frame.value.contentWindow)
+  doc.documentElement.classList.toggle('pgpt-sheet', editor() === 'sheets')
+  if (editor() === 'sheets') {
+    const w = frame.value.contentWindow
+    // a finger scrolls a spreadsheet (tap selects, double tap edits, hold-then-drag selects a range);
+    // the editor's grid would read every drag as a selection (src/officeTouchPan.js)
+    installSheetTouchPan(w)
+    // two fingers zoom it; on a phone each sheet opens at a zoom that shows its columns (src/officeSheetZoom.js)
+    exposeSheetApi(w)
+    installSheetZoom(w, { fit: compact.value })
+  }
+}
+// The sheets editor's own API (the zoom — src/officeSheetZoom.js): its flag goes on the editor page as soon as the page exists, before
+// its workbook comes over the host's socket (the editor hands the API over when a workbook opens with the flag set)
+let exposeTimer = null
+function exposeEarly() {
+  clearInterval(exposeTimer)
+  exposeTimer = null
+  if (editor() !== 'sheets') return
+  const t0 = Date.now()
+  // (another file in the same frame: the page before it is still there until the new one comes)
+  let before = null
+  try { before = frame.value?.contentDocument || null } catch { /* not ours */ }
+  exposeTimer = setInterval(() => {
+    const w = frame.value?.contentWindow
+    let page = false
+    try { page = w?.document !== before && /\/office\/sheets\//.test(w?.location?.pathname || '') } catch { /* not the editor's page */ }
+    if (page) exposeSheetApi(w)
+    if (page || Date.now() - t0 > 60000) { clearInterval(exposeTimer); exposeTimer = null }
+  }, 15)
 }
 watch([compact, thumbsOpen], () => { dressEditor(); syncSoon() })
 // where the deck is ("슬라이드 3/9" in its status bar) and the middle of its stage, for the buttons
@@ -629,6 +663,7 @@ async function load() {
   openingTimer = setTimeout(() => { openingSlow.value = true; openingTimer = setTimeout(opened, 60000) }, 3000)
   frameSrc.value = officeEditorUrl({ fileUrl: props.fileUrl, name: props.name, readOnly: props.readOnly, assistant: props.assistant ? 'parent' : '', token })
   if (!frameSrc.value) { opened(); emptyText.value = '이 문서는 편집기로 열 수 없어요.'; return }
+  exposeEarly()
   const key = RIBBON_KEYS[editor()]
   if (key) try { localStorage.setItem(key, '1') } catch { /* private mode: the editor opens unfolded */ }
   ribbonOpen.value = false
@@ -764,7 +799,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('message', onMessage); document.removeEventListener('fullscreenchange', onFs); clearTimeout(timer); clearTimeout(busyTimer); alive = false; stopLive()
   document.removeEventListener('visibilitychange', onHide); window.removeEventListener('beforeunload', onLeave); unwatch?.(); clearTimeout(idleTimer); opened()
-  coarseMq?.removeEventListener?.('change', onCoarse); boxObserver?.disconnect(); stopDeck()
+  coarseMq?.removeEventListener?.('change', onCoarse); boxObserver?.disconnect(); stopDeck(); clearInterval(exposeTimer)
   stopKeepAlive(); clearTimeout(pressTimer); answer()
 })
 </script>

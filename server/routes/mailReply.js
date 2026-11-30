@@ -19,6 +19,8 @@
 // Not only a reply (lib/mailFollow.js) — the sheet's row of follow-up actions; an agent action runs only when pressed:
 //   GET  /actions/:id/follow       {actions: [{key, do, label, go, says, p?, run?}], read}   이 회사 알아보기 · 채팅에서 이어서 · the judge's picks
 //   POST /actions/:id/follow/:key  {again?} → {run, already?}                        an agent action (research …) — its result's place stays on the card
+//   POST /actions/:id/project-offer → {offer}                                        「프로젝트로 시작」: the confirm card in the chat (lib/chatProject.js
+//                                                                                    offerFromMail — the mail its source; nothing is made before 「만들기」)
 // The mail to a conversation (lib/mailRooms.js) — nothing is sent before 보내기:
 //   GET  /actions/:id/rooms[?only=shared] {rooms: [{id, title, why, suggested}], people, shared, choices, choice, files}   the picker, the likeliest first
 //   POST /actions/:id/rooms        {room | person, note?, body?, files?, follow?} → {room, message, shared}         a mail mention in that room
@@ -29,6 +31,7 @@ import * as MF from '../lib/mailFlow.js'
 import * as C from '../lib/mailCard.js'
 import * as F from '../lib/mailFollow.js'
 import * as MR from '../lib/mailRooms.js'
+import * as CP from '../lib/chatProject.js'
 import { rateLimit, requireMember } from '../lib/team/access.js'
 import { mailCards } from '../lib/homeCards.js'
 import { L } from '../lib/lang.js'
@@ -56,6 +59,8 @@ export function mailReplyRoutes(auth) {
   r.post('/actions/:id/flow/join', auth, (req, res) => send(res, MF.joinFromCard(req.user, req.params.id, { instId: String(req.body?.instId || '') })))
   r.post('/actions/:id/flow/decline', auth, (req, res) => send(res, MF.declineFlow(req.user, req.params.id, { undo: req.body?.undo === true })))
   r.get('/actions/:id/follow', auth, (req, res) => send(res, F.followOfCard(req.user, req.params.id)))
+  // (the owner's own mail only — someone else's card is not found, 404; the card still open for this mail comes back as it is)
+  r.post('/actions/:id/project-offer', auth, (req, res) => send(res, CP.offerFromMail({ id: req.user.id, email: req.user.email, name: req.user.name }, req.params.id).then((offer) => ({ offer }))))
   r.post('/actions/:id/follow/:key', auth, (req, res) => send(res, F.runFollow(req.user, req.session, req.params.id, String(req.params.key || ''), { again: req.body?.again === true })))
   // (the rooms are the team's: someone signed in but not on the team gets none — routes/team.js does the same)
   // (where it is shared stays the owner's to see — and to switch off — after they left the team)
