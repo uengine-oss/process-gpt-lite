@@ -41,6 +41,10 @@ export async function openFileCard(user, msgId) {
   if (filed?.slug && filed?.blob) {
     const S = await import('./folders/service.js')
     const G = await import('./folders/git.js')
+    // (that folder in the trash — folders/trash.js: its content is read for a card of someone who was its member, privately, until the
+    // card has its own copy again — a purge never goes before that)
+    const trashed = await (await import('./folders/trash.js')).filedFromTrash(filed, user).catch(() => null)
+    if (trashed) return { ...c, url: trashed.url, fromFolder: { slug: filed.slug, name: filed.name || '', path: trashed.path, trashed: true } }
     let folder
     try { ({ folder } = await S.access(filed.slug, user, 'viewer')) } catch (e) {
       throw err(e.status === 403 ? 403 : 410, e.status === 403

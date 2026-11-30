@@ -150,14 +150,16 @@ export async function trashFolder(folder, user, role, { now = Date.now() } = {})
 // Chat file cards filed into this folder whose own storage copy went once the folder held the same content (storageCopies.js — the card
 // then read that content from the folder): each gets its copy back, where it was (the card owner's att/ key, as saveAttachment makes one —
 // a new one there when the old address is not the owner's), from the blob the filing named; the card's address again, copyGone gone. A
-// blob the folder no longer has: the card says it is gone (copyGone why 'folder-gone'). A storage failure throws — a purge waits for it —;
-// lenient (a purge that failed PURGE_TRIES times already): that card is left as it is and said in the log, the rest go on. → {kept, gone, left}
-export async function keepFiledCards(folder, { lenient = false } = {}) {
+// blob the folder no longer has: the card says it is gone (copyGone why 'folder-gone'). A copy that cannot be saved: the rest still go on,
+// and it throws at the end (left) — the folder is that card's only source, so a purge never goes on without it (never relaxed: a purge
+// waits for it, however many times it failed). → {kept, gone}
+export async function keepFiledCards(folder) {
   const rows = await q(`select m.id, m.content, t.user_id::text as owner from pro_messages m join pro_threads t on t.id=m.thread_id
                         where m.kind='file' and m.content->'copyGone'->>'why'='filed' and m.content->'filing'->'filed'->>'folderId'=$1`, [String(folder.id)])
-  if (!rows.length) return { kept: 0, gone: 0, left: 0 }
+  if (!rows.length) return { kept: 0, gone: 0 }
   const { ownKey } = await import('../storageCopies.js')
-  let kept = 0, gone = 0, left = 0
+  let kept = 0, gone = 0
+  const left = []
   for (const r of rows) {
     const filed = r.content?.filing?.filed || {}
     const name = String(r.content?.name || filed.path || 'file')
@@ -170,17 +172,27 @@ export async function keepFiledCards(folder, { lenient = false } = {}) {
     }
     const key = ownKey(filed.url, r.owner) || `pgpt-pro/${r.owner}/att/${crypto.randomUUID()}.${ext}`
     const { error } = (await deps.upload('files', key, buf, S.MIME[ext] || r.content?.type || 'application/octet-stream').catch((e) => ({ error: e }))) || {}
-    if (error) {
-      if (!lenient) throw new Error(`storage: ${error.message || error}`)
-      console.warn(`[folders trash] ${folder.tenant_id}/${folder.slug}: left the chat file card ${r.id} without its own copy (storage: ${String(error.message || error).slice(0, 80)})`)
-      left++
-      continue
-    }
+    if (error) { left.push(`${r.id} (${String(error.message || error).slice(0, 80)})`); continue }
     const url = `${config.supabaseUrl}/storage/v1/object/public/files/${key}`
     await q(`update pro_messages set content = (content - 'copyGone') || jsonb_build_object('url', $2::text) where id=$1 and content->'copyGone'->>'why'='filed'`, [r.id, url])
     kept++
   }
-  return { kept, gone, left }
+  if (left.length) throw Object.assign(new Error(`${left.length} chat file card(s) could not get their own copy back: ${left.slice(0, 3).join(', ')}`), { cards: left.length })
+  return { kept, gone }
+}
+
+// A chat file card's filed content while its folder is in the trash (lib/fileCards.js openFileCard): for a person who was a member of it
+// (the trash's mark keeps them), the blob the filing named, as a private copy (a signed address) → {url, path} | null (not in the trash,
+// not theirs, no such content)
+export async function filedFromTrash(filed, user) {
+  if (!UUID.test(String(filed?.folderId || '')) || !SHA.test(String(filed?.blob || '')) || !user?.id) return null
+  const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [filed.folderId, T()])
+  if (!isTrashed(f)) return null
+  if (!(f.settings.trash.members || []).some((m) => m.principal_type === 'user' && String(m.principal_id) === String(user.id))) return null
+  if ((await G.git(f.repo_path, ['cat-file', '-t', filed.blob], { check: false })).trim() !== 'blob') return null
+  const p = S.safeRel(filed.path || `file.${path.extname(String(filed.path || '')).slice(1) || 'bin'}`)
+  const pub = await S.publishBlob(f, p, filed.blob, { private: true })
+  return { url: pub.url, path: p }
 }
 
 // a trashed folder of this tenant by id, for one of its owners — else 404 (whether it is there is said to its owners only)
@@ -216,11 +228,16 @@ export async function trashedFolders(user, { query = '', now = Date.now() } = {}
 
 // Back as it was: its members, settings and history. A name another folder took meanwhile → 「<name> (되살림)」 (said: renamed). A linked
 // folder whose repository was linked again as another folder meanwhile is not brought back (the other one is that repository's folder now).
+// A folder a purge is clearing now (settings.trash.purging, fresher than PURGING_MS) is not brought back; its repository must be there — a
+// tombstone of it (a purge that stopped after the move) goes back first; neither: refused rather than an empty folder.
 export async function restoreFolder(id, user) {
   const f0 = await trashedFor(id, user)
+  if (purgingNow(f0)) throw purgingRefusal()
+  await repositoryBack(f0)
   const out = await tx(async (tq) => {
     const [f] = await tq('select * from pro_folders where id=$1 and tenant_id=$2 for update', [f0.id, T()])
     if (!f || !isTrashed(f) || !ownerOf(f, user)) throw err(404, L('휴지통에서 그 폴더를 찾지 못했어요.', "That folder isn't in your trash."))
+    if (purgingNow(f)) throw purgingRefusal()
     if (f.kind === 'linked') {
       const [other] = await tq(`select name from pro_folders f where tenant_id=$1 and repo_path=$2 and id<>$3 and ${LIVE('f')}`, [T(), f.repo_path, f.id])
       if (other) throw err(409, L(`이 저장소가 「${other.name}」 폴더로 다시 연결돼 있어 되살리지 않았어요.`, `This repository is linked again as "${other.name}", so it was not brought back.`), 'trash_taken')
@@ -237,6 +254,25 @@ export async function restoreFolder(id, user) {
   })
   console.log(`[folders trash] ${T()}/${out.row.slug}: restored by ${String(user.id).slice(0, 8)}`)
   return { folder: S.publicFolder(out.row), renamed: out.renamed, members: out.members }
+}
+
+// a purge's mark: {at, token} while it clears the folder's copies (purge); one older than PURGING_MS is a purge that stopped — not one now
+export const PURGING_MS = 30 * 60_000
+const purgingNow = (f, now = Date.now()) => { const at = Date.parse(f?.settings?.trash?.purging?.at || ''); return Number.isFinite(at) && now - at < PURGING_MS }
+const purgingRefusal = () => err(409, L('영구 삭제 중이라 되살릴 수 없어요.', "It is being deleted for good, so it can't be restored."), 'trash_purging')
+// the folder's repository in its place before it comes back: there — fine; a tombstone of it (this folder's full id) — moved back; neither
+// — refused (a linked folder's repository, which this server only points at, must be there as it is)
+async function repositoryBack(f) {
+  if (await fs.lstat(f.repo_path).catch(() => null)) return
+  const missing = () => err(409, L('이 폴더의 저장소를 찾지 못해 되살리지 않았어요.', "This folder's repository can't be found, so it was not brought back."), 'trash_repository')
+  if (f.kind === 'linked' || !insideRoot(f.repo_path)) throw missing()
+  const tombs = (await fs.readdir(tombRoot()).catch(() => [])).map((n) => ({ n, t: tombOf(n) })).filter((x) => x.t?.id === String(f.id).toLowerCase()).sort((a, b) => b.t.at - a.t.at)
+  for (const { n } of tombs) {
+    try { await deps.rename(path.join(tombRoot(), n), f.repo_path); console.warn(`[folders trash] ${f.tenant_id}/${f.slug}: its repository came back from a tombstone before the restore`); return } catch {
+      if (await fs.lstat(f.repo_path).catch(() => null)) return // (put back meanwhile — the sweep)
+    }
+  }
+  throw missing()
 }
 
 // ---------- for good ----------
@@ -381,47 +417,62 @@ async function dropMemento(f, { lenient = false } = {}) {
   return { removed, left }
 }
 
-// Removed for good, in one transaction that holds the folder's row (a restore waits for it, and finds nothing after; a restore that came
-// first makes it find the folder back and do nothing): the chat file cards filed into it get their own copy back (keepFiledCards), its
-// copies in storage go (dropStored — what something still names stays), its repository moves to a tombstone and its row goes (members,
-// variations, the index, references to it — those show 「찾을 수 없음」); then a panel app's table and the tombstone, what its variations left,
-// its merge worktrees. A linked folder's repository, which this server only pointed at, is never touched. A step that fails stops it — the
-// row stays, the repository goes back in place, the next purge tries again; after PURGE_TRIES failed purges (settings.trash.tries) what
-// still fails is left and said in the log, and the folder goes. cutoff: only when it went to the trash at or before that time (the sweep).
-// Call it under the trash's lock (purgeNow · sweepTrash). → {id, slug, name, kind, left} | null
+// Removed for good, in three steps, none of them a long transaction:
+//   1. under the folder's row lock, briefly: still in the trash and due? — then marked settings.trash.purging = {at, token} (a restore
+//      refuses it from then on: 「영구 삭제 중이라 되살릴 수 없어요」; a restore that came first leaves nothing marked, and the purge does nothing)
+//   2. with no lock held: the chat file cards filed into it get their own copy back (keepFiledCards — never relaxed: one that cannot
+//      waits for the next try), its own copies in storage go (dropStored — what something still names stays; relaxed after PURGE_TRIES
+//      failed sweeps: what still fails is left and said)
+//   3. under the row lock, briefly: still marked by this purge — its repository moves to a tombstone and its row goes (members, variations,
+//      the index, references to it — those show 「찾을 수 없음」); then a panel app's table and the tombstone, what its variations left, its
+//      merge worktrees. A linked folder's repository, which this server only pointed at, is never touched.
+// A step that fails clears the mark (the row stays, the repository goes back in place); a sweep's failure counts one try (settings.trash.
+// tries — never a 「지금 영구 삭제」 click's). cutoff: only when it went to the trash at or before that time (the sweep). sweep: this is the
+// sweep's try. Call it under the trash's lock (purgeNow · sweepTrash). → {id, slug, name, kind, left} | null
 export const PURGE_TRIES = 3
-export async function purge(id, { cutoff = null } = {}) {
+export async function purge(id, { cutoff = null, sweep = false } = {}) {
   const still = (f) => f && isTrashed(f) && !(cutoff && new Date(f.settings.trash.at).getTime() > cutoff)
+  const token = crypto.randomUUID()
+  const marked = await tx(async (tq) => {
+    const [f] = await tq('select * from pro_folders where id=$1 for update', [id])
+    if (!still(f)) return null
+    const [row] = await tq(`update pro_folders set settings = jsonb_set(settings, '{trash,purging}', $2::jsonb) where id=$1 returning *`, [f.id, JSON.stringify({ at: new Date().toISOString(), token })])
+    return row
+  })
+  if (!marked) return null
+  const unmark = () => q(`update pro_folders set settings = settings #- '{trash,purging}' where id=$1 and settings->'trash'->'purging'->>'token'=$2`, [id, token]).catch(() => {})
+  let stored
+  try {
+    await keepFiledCards(marked)
+    stored = await dropStored(marked, { lenient: (Number(marked.settings.trash.tries) || 0) >= PURGE_TRIES })
+  } catch (e) {
+    await unmark()
+    if (sweep) await q(`update pro_folders set settings = jsonb_set(settings, '{trash,tries}', to_jsonb(coalesce((settings->'trash'->>'tries')::int, 0) + 1)) where id=$1 and settings ? 'trash'`, [id]).catch(() => {})
+    throw e
+  }
   // (its panel apps, read first — a table that is not there must not end the transaction below)
   const apps = await q(`select * from pro_panel_apps where folder_id=$1`, [id]).catch(() => [])
-  let tomb = null, from = null, stepFailed = false
+  let tomb = null, from = null
   let gone
   try {
     gone = await tx(async (tq) => {
       const [f] = await tq('select * from pro_folders where id=$1 for update', [id])
-      if (!still(f)) return null
-      const lenient = (Number(f.settings.trash.tries) || 0) >= PURGE_TRIES
-      let cards, stored
-      try {
-        cards = await keepFiledCards(f, { lenient })
-        stored = await dropStored(f, { lenient })
-      } catch (e) { stepFailed = true; throw e }
+      if (!isTrashed(f) || f.settings.trash.purging?.token !== token) return null
       const vids = (await tq('select id::text as id from pro_folder_variations where folder_id=$1', [f.id])).map((r) => r.id)
       from = f.repo_path
       tomb = await entomb(f)
       await tq('delete from pro_folders where id=$1', [f.id])
-      return { f, vids, left: (cards.left || 0) + (stored.left || 0) }
+      return { f, vids }
     })
   } catch (e) {
-    // (the row stayed: its repository goes back where it was, and this try is counted)
+    // (the row stayed: its repository goes back where it was)
     if (tomb) await fs.rename(tomb, from).catch((e2) => console.warn('[folders trash] tombstone back', e2.message))
-    if (stepFailed) {
-      await q(`update pro_folders set settings = jsonb_set(settings, '{trash,tries}', to_jsonb(coalesce((settings->'trash'->>'tries')::int, 0) + 1)) where id=$1 and settings ? 'trash'`, [id]).catch(() => {})
-    }
+    await unmark()
     throw e
   }
-  if (!gone) return null
-  const { f, vids, left } = gone
+  if (!gone) { await unmark(); return null }
+  const { f, vids } = gone
+  const left = stored?.left || 0
   // (a panel app whose rows were in a table of their own: that table goes too — panelApps/db.js)
   for (const a of apps.filter((x) => x.tier === 'db')) {
     await (await import('../panelApps/db.js')).dropTable(a).catch((e) => console.warn('[folders trash] panel table', String(e.message).slice(0, 80)))
@@ -433,7 +484,7 @@ export async function purge(id, { cutoff = null } = {}) {
     const kept = path.join(S.keptRootOf(), v)
     if (insideRoot(kept)) await deps.rm(kept, { recursive: true, force: true }).catch(() => {})
   }
-  console.log(`[folders trash] ${f.tenant_id}/${f.slug}: removed for good${f.kind === 'linked' ? ' (the link only — the repository stays)' : ''}${left ? ` — ${left} thing(s) could not be cleared and were left (see above)` : ''}`)
+  console.log(`[folders trash] ${f.tenant_id}/${f.slug}: removed for good${f.kind === 'linked' ? ' (the link only — the repository stays)' : ''}${left ? ` — ${left} of its own storage copies could not be cleared and were left (see above)` : ''}`)
   return { id: f.id, slug: f.slug, name: f.name, kind: f.kind, left }
 }
 // 「지금 영구 삭제」 — an owner, now (confirm: the folder's id again — the page asks first), under the trash's lock (a sweep running: it
@@ -445,6 +496,8 @@ export async function purgeNow(id, user, confirm, { wait = 5000 } = {}) {
     try { return { gone: await purge(f.id) } } catch (e) {
       if (e.status) throw e
       console.warn('[folders trash] purge', String(e.message).slice(0, 160))
+      // (a chat file card whose only source is this folder could not get its own copy: the folder waits for it, never goes without it)
+      if (e.cards) throw err(503, L('채팅 파일 카드의 사본을 먼저 저장해야 하는데 저장소가 받지 않아 지우지 않았어요 — 폴더는 휴지통에 그대로예요. 잠시 뒤 다시 해 주세요.', "A chat file card's own copy has to be saved first and storage did not take it, so the folder was not deleted — it is still in the trash. Please try again in a moment."), 'trash_cards')
       throw err(503, L('저장소의 사본을 정리하지 못해 지우지 않았어요 — 폴더는 휴지통에 그대로예요. 잠시 뒤 다시 해 주세요.', "The folder's copies in storage couldn't be cleared, so it was not deleted — it is still in the trash. Please try again in a moment."))
     }
   }, { wait })
@@ -464,7 +517,7 @@ export async function sweepTrash({ now = Date.now(), days = TRASH().days } = {})
                           order by settings->'trash'->>'at' limit $3`, [T(), new Date(cutoff).toISOString(), MAX_PER_RUN])
     const removed = []
     for (const r of rows) {
-      try { const x = await purge(r.id, { cutoff }); if (x) removed.push(x) } catch (e) { console.warn('[folders trash] sweep — tried again next time:', String(e.message).slice(0, 120)) }
+      try { const x = await purge(r.id, { cutoff, sweep: true }); if (x) removed.push(x) } catch (e) { console.warn('[folders trash] sweep — tried again next time:', String(e.message).slice(0, 160)) }
     }
     return { count: removed.length, removed }
   })
