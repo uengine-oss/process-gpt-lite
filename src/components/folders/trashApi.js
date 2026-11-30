@@ -16,7 +16,8 @@ async function call(path, opts) {
 export const trash = {
   // {days, folders: [my trashed folders], groups: [{folder, items}]} — folder: that folder's own trash only
   browse: ({ q = '', folder = '' } = {}) => call(`/folders/_trash?q=${enc(q)}${folder ? `&folder=${enc(folder)}` : ''}`),
-  // the whole folder to the trash (its owner)
+  // the whole folder to the trash (its owner): first whether it may go and what goes with it (asked when the sheet opens), then the move
+  checkFolder: (slug) => call(`/folders/${enc(slug)}/trash/check`),
   trashFolder: (slug) => call(`/folders/${enc(slug)}/trash`, { method: 'POST' }),
   restoreFolder: (id) => call(`/folders/_trash/folders/${enc(id)}/restore`, { method: 'POST' }),
   purge: (id) => call(`/folders/_trash/folders/${enc(id)}?confirm=${enc(id)}`, { method: 'DELETE' }),

@@ -28,7 +28,7 @@ const PAGE = 200
 const LOCK = 'pgpt-lite/storage-copies'
 const BUCKET = 'files'
 // the places, besides messages and shares, that may hold a stored address (cardCopies.js SCANS — the same list)
-const SCANS = [
+export const SCANS = [
   ['pro_refers', 'message'], ['pro_refers', 'used'], ['pro_refers', 'requestable'],
   ['pro_schedules', 'prompt'], ['pro_schedules', 'params'], ['pro_schedules', 'state'],
   ['pro_local_jobs', null],

@@ -18,6 +18,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ZERO = /^0{40}$|^0{64}$/
+// the identity this server commits a folder's trash and restore commits as (folders/trash.js reads its marks only from commits of it):
+// a push may not bring a commit that claims it
+export const TRASH_COMMITTER_EMAIL = 'folder-trash@pgpt-lite.local'
 const OID = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/
 
 // git's hidden-ref rule (transfer.hideRefs, read in order — a later !ref shows what an earlier entry hid; trailing slashes do not count;
@@ -113,6 +116,12 @@ export async function check({ commands, hide, count, cwd = process.cwd(), env = 
   if (aside.length) {
     const stray = new Set(idsOf(await run(['rev-list', '--stdin'], { cwd, env, input: lines([...aside, ...tips.map((t) => `^${t}`)]) })))
     if (aside.some((id) => stray.has(id))) return 'it carries commits none of its refs reach'
+  }
+  // …and none of the client's commits says this server's trash made it (folders/trash.js would read a mark from it)
+  if (sentCommits.length) {
+    const who = (await run(['rev-list', '--no-walk', '--format=%ce', '--stdin'], { cwd, env: came, input: lines(sentCommits) })).split('\n')
+      .filter((l) => l && !l.startsWith('commit ')).map((l) => l.trim().toLowerCase())
+    if (who.includes(TRASH_COMMITTER_EMAIL)) return 'it carries a commit made in the name of this server\'s folder trash'
   }
   // 2. the bases git added for a thin pack: held by a ref the token sees
   if (!added.length) return null

@@ -145,8 +145,8 @@ export function folderRoutes(auth) {
     // workspace from a template is in no list — S.variations)
     const seats = await SE.viewsOf(folder, variations, { me: req.user, role }).catch((e) => { console.warn('[seats] list', e.message); return new Map() })
     // (an owner: whether 「폴더 지우기」 may go now, and why not — lib/folders/trash.js; the days the trash keeps things)
-    // (warn: what goes with it, said before — other people's variations in progress, chat file cards filed into it)
-    const trash = { days: TR.TRASH().days, ...(role === 'owner' ? { why: await TR.whyNotTrash(folder, role).catch(() => null), warn: await TR.trashWarnings(folder, req.user).catch(() => []) } : {}) }
+    // (what goes with it — other people's variations, chat file cards filed into it — is asked when the delete sheet opens: …/trash/check)
+    const trash = { days: TR.TRASH().days, ...(role === 'owner' ? { why: await TR.whyNotTrash(folder, role).catch(() => null) } : {}) }
     return { ...S.publicFolder(folder), role, members, variations: variations.map(({ worktree_path, ...v }) => ({ ...v, worktree_path: worktree_path ? true : null, seat: seats.get(String(v.id)) || null })), history, integration: integration || null,
       template: await TPL.infoOf(folder).catch(() => null), trash }
   }))
@@ -182,6 +182,12 @@ export function folderRoutes(auth) {
   r.delete('/folders/:slug', auth, h(async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user)
     return S.discardEmptyChampion(folder, role)
+  }))
+  // 「폴더 지우기」 sheet: whether it may go now (why not) and what goes with it (warn) — read only when the sheet opens
+  r.get('/folders/:slug/trash/check', auth, h(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user)
+    const why = await TR.whyNotTrash(folder, role)
+    return { days: TR.TRASH().days, why, warn: why ? [] : await TR.trashWarnings(folder, req.user).catch(() => []) }
   }))
   // 「폴더 지우기」: the whole folder to the trash — its owner only; gone for everyone else at once (lib/folders/trash.js)
   r.post('/folders/:slug/trash', auth, h(async (req) => {
