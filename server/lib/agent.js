@@ -880,7 +880,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   }
   // in a project room, a habit told outright is read once the room's judge has said the words are none of the room's (not when the judge
   // could not read them at all: a standing instruction the room could not read is not sent to the habits instead)
-  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone) {
+  // (nor an administrator's change of the company's guardrails the judge already read as one — it goes on to the router's card)
+  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone && !(guardRead && await guardRead)) {
     const r = await habitTold()
     if (r) return r
   }

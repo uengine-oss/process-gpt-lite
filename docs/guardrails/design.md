@@ -1,6 +1,6 @@
 # 브라우저 에이전트의 가드레일 — 설계 노트
 
-스펙: `openspec/specs/guardrails`(새로), `openspec/specs/agent-browser`(「… 결제 · 보내기 · 게시 · 되돌릴 수 없는 일만 사람의 승인 카드를 거친다」를 고침). 시험 증거: `openspec/specs/guardrails/e2e/README.md`. 카탈로그 `e2e/README.md` 102절.
+스펙: `openspec/specs/guardrails`(새로), `openspec/specs/agent-browser`(「… 결제 · 보내기 · 게시 · 되돌릴 수 없는 일만 사람의 승인 카드를 거친다」를 고침). 시험 증거: `openspec/specs/guardrails/e2e/README.md`. 카탈로그 `e2e/README.md` 103절.
 
 ---
 
