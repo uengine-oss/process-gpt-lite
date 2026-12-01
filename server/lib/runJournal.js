@@ -24,7 +24,7 @@ const BATCH = 100
 const MAX_BUFFER = 5000 // the database away for a while: the oldest rows go first, never the server's memory
 const TEXT = 300
 const KEYS = 24
-const SOURCES = new Set(['browser', 'agent', 'mcp', 'pc'])
+const SOURCES = new Set(['browser', 'agent', 'mcp', 'pc', 'route'])
 const READ_MAX = 2000
 
 let buffer = []
@@ -44,7 +44,8 @@ const SECRET_KEY = /^(.*pass(word)?|.*secret|(.*_)?token|jwt|cookies?|authorizat
 
 export function scrub(value, depth = 0) {
   if (value == null) return value
-  if (typeof value === 'string') { const s = maskToken(value); return s.length > TEXT ? `${s.slice(0, TEXT)}…` : s }
+  // (\u0000: the database refuses it in text — the row would be refused whole)
+  if (typeof value === 'string') { const s = maskToken(value).replace(/\u0000/g, ''); return s.length > TEXT ? `${s.slice(0, TEXT)}…` : s }
   if (typeof value === 'number' || typeof value === 'boolean') return value
   if (depth > 3) return '…'
   if (Array.isArray(value)) return value.slice(0, 20).map((v) => scrub(v, depth + 1))
@@ -59,18 +60,29 @@ export function scrub(value, depth = 0) {
   return String(value).slice(0, TEXT)
 }
 
+// (a time that is not one would make the insert throw before the database sees it — and be kept and tried again forever)
+const whenOf = (at) => { const d = at instanceof Date ? at : new Date(at); return Number.isNaN(d.getTime()) ? new Date() : d }
 const str = (v, n = 80) => (v == null || v === '' ? null : String(v).slice(0, n))
 
 // One event. → the row as it will be written (tests), or null when it is not kept
 export function note({ userId, threadId = null, taskId = null, conv = null, source, kind, data = {}, at = new Date() } = {}) {
   if (!LIMITS().on || !userId || !SOURCES.has(source) || !kind) return null
   const row = { tenant_id: String(config.tenantId || ''), user_id: String(userId), thread_id: str(threadId), task_id: str(taskId), conv: str(conv, 120), source,
-    kind: String(kind).slice(0, 60), data: scrub(data && typeof data === 'object' ? data : { value: data }) || {}, at: at instanceof Date ? at : new Date(at) }
+    kind: String(kind).slice(0, 60), data: scrub(data && typeof data === 'object' ? data : { value: data }) || {}, at: whenOf(at) }
   buffer.push(row)
   if (buffer.length > MAX_BUFFER) buffer.splice(0, buffer.length - MAX_BUFFER)
   if (buffer.length >= BATCH) flush()
   else if (!timer) { timer = setTimeout(() => { timer = null; flush() }, FLUSH_MS); timer.unref?.() }
   return row
+}
+
+// An answer to a question, as kept: an option it offered — picked on the card, which reaches the task as its own sentence (line: lib/browser.js
+// choseLine) — as it is; anything else only by its length (a typed answer can be anything the person wrote: review #176 — and a pick on the
+// card was kept as 「(typed, 49 chars)」 until the demo recording of 12-01 showed it)
+export function answerKept(answer, offered = [], line = null) {
+  const s = String(answer ?? '')
+  const o = (Array.isArray(offered) ? offered : []).map(String).find((x) => s === x || (typeof line === 'function' && s === line(x)))
+  return o != null ? o.slice(0, 160) : `(typed, ${s.length} chars)`
 }
 
 // The rows waiting go to the database (one insert of up to BATCH rows at a time, on the small quick pool — a slow database never ties up
@@ -85,16 +97,18 @@ export async function flush() {
   if (now < backoffUntil) { timer = setTimeout(() => { timer = null; flush() }, backoffUntil - now); timer.unref?.(); return 0 }
   flushing = (async () => {
     let n = 0
+    // (the database is failing, not the rows: they are kept for the next try, oldest first, within MAX_BUFFER)
+    const later = (rows, e) => {
+      buffer = [...rows, ...buffer].slice(-MAX_BUFFER)
+      backoffUntil = Date.now() + BACKOFF_MS
+      console.warn(`[journal] ${String(e?.message || e).slice(0, 160)} — trying again in ${BACKOFF_MS / 1000}s`)
+      if (!timer) { timer = setTimeout(() => { timer = null; flush() }, BACKOFF_MS); timer.unref?.() }
+    }
+    const refused = (e) => /^2[23]/.test(String(e?.code || ''))
     while (buffer.length) {
       const rows = buffer.splice(0, BATCH)
       try {
-        const params = []
-        const values = rows.map((r, i) => {
-          params.push(r.tenant_id, r.user_id, r.thread_id, r.task_id, r.conv, r.source, r.kind, JSON.stringify(r.data), r.at.toISOString())
-          const b = i * 9
-          return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8}::jsonb,$${b + 9}::timestamptz)`
-        })
-        await qQuick(`insert into pro_run_journal (tenant_id, user_id, thread_id, task_id, conv, source, kind, data, at) values ${values.join(',')}`, params)
+        await insertRows(rows)
         n += rows.length
       } catch (e) {
         const msg = String(e?.message || e)
@@ -105,12 +119,21 @@ export async function flush() {
           warned = true
         } else if (/pool after calling end/i.test(msg)) {
           buffer = [] // (the pool was closed — a server or a test going away: these rows go, quietly)
+        } else if (refused(e)) {
+          // (a row itself is refused — a data or constraint error, e.g. a source a database that has not run 073 does not know: the batch
+          // is written row by row and only the refused rows go — retrying the batch would hold every later row behind it: review #177.
+          // Any other failure on the way is the database's: the rows not yet written are kept and tried again later, none dropped)
+          let dropped = 0, failed = null
+          for (let i = 0; i < rows.length; i++) {
+            try { await insertRows([rows[i]]); n++ } catch (e2) {
+              if (refused(e2)) { dropped++; continue }
+              failed = e2; later(rows.slice(i), e2); break
+            }
+          }
+          if (dropped) console.warn(`[journal] ${dropped} row(s) refused (${e.code}): ${msg.slice(0, 120)}`)
+          if (!failed) continue
         } else {
-          // (kept for the next try, oldest first, within MAX_BUFFER)
-          buffer = [...rows, ...buffer].slice(-MAX_BUFFER)
-          backoffUntil = Date.now() + BACKOFF_MS
-          console.warn(`[journal] ${msg.slice(0, 160)} — trying again in ${BACKOFF_MS / 1000}s`)
-          if (!timer) { timer = setTimeout(() => { timer = null; flush() }, BACKOFF_MS); timer.unref?.() }
+          later(rows, e)
         }
         break
       }
@@ -118,6 +141,17 @@ export async function flush() {
     return n
   })()
   try { return await flushing } finally { flushing = null }
+}
+
+// one insert of the rows given
+async function insertRows(rows) {
+  const params = []
+  const values = rows.map((r, i) => {
+    params.push(r.tenant_id, r.user_id, r.thread_id, r.task_id, r.conv, r.source, r.kind, JSON.stringify(r.data), r.at.toISOString())
+    const b = i * 9
+    return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8}::jsonb,$${b + 9}::timestamptz)`
+  })
+  await qQuick(`insert into pro_run_journal (tenant_id, user_id, thread_id, task_id, conv, source, kind, data, at) values ${values.join(',')}`, params)
 }
 
 // What a tool's output was, without its words (review #176 — a mail's body, a page's words or a one-time code must never be kept): its
@@ -142,11 +176,17 @@ export function firstLine(s, n = 160) { return maskToken(String(s ?? '').split('
 // The person's own rows of one task or one thread (a thread: its turns, its tasks, the tools its agent called), oldest first.
 // since: rows from that time on (ISO), the same moment included — a row written in the same millisecond is not missed (the card drops the
 // rows it already has). → [{at, source, kind, task_id, conv, data}]
-export async function read({ userId, taskId = null, threadId = null, since = null, limit = READ_MAX } = {}) {
-  if (!userId || (!taskId && !threadId)) return []
+// source: only rows of that source (route — a route's unexpected errors, which name no task or thread; routes/journal.js lets an
+// administrator read their own)
+// everyone: the route rows of everyone in the company (an administrator's post-mortem — the route checks who asks: routes/journal.js);
+// only with source route and no task or thread, and each row then names its person (user_id)
+export async function read({ userId, taskId = null, threadId = null, source = null, since = null, limit = READ_MAX, everyone = false } = {}) {
+  if (!userId || (!taskId && !threadId && !SOURCES.has(source))) return []
+  const all = everyone === true && source === 'route' && !taskId && !threadId
   await flush().catch(() => {})
-  const where = ['tenant_id=$1', 'user_id=$2']
+  const where = ['tenant_id=$1', all ? '$2::text is not null' : 'user_id=$2']
   const params = [String(config.tenantId || ''), String(userId)]
+  if (SOURCES.has(source)) { params.push(String(source)); where.push(`source=$${params.length}`) }
   if (taskId) { params.push(String(taskId)); where.push(`task_id=$${params.length}`) }
   // (a thread: its own rows and its tasks' — a task row names its thread too — and the gateway's rows of the conversations its turns went
   // to: a Lite tool call knows its conversation, not the chat it belongs to)
@@ -157,9 +197,9 @@ export async function read({ userId, taskId = null, threadId = null, since = nul
   }
   if (since && !Number.isNaN(Date.parse(since))) { params.push(new Date(since).toISOString()); where.push(`at >= $${params.length}::timestamptz`) }
   params.push(Math.max(1, Math.min(READ_MAX, Number(limit) || READ_MAX)))
-  const rows = await q(`select at, source, kind, task_id, conv, data from (select * from pro_run_journal where ${where.join(' and ')} order by at desc, id desc limit $${params.length}) x order by at, id`, params)
+  const rows = await q(`select at, source, kind, task_id, conv, user_id, data from (select * from pro_run_journal where ${where.join(' and ')} order by at desc, id desc limit $${params.length}) x order by at, id`, params)
     .catch((e) => { if (e?.code === '42P01') return []; throw e })
-  return rows.map((r) => ({ at: r.at instanceof Date ? r.at.toISOString() : r.at, source: r.source, kind: r.kind, ...(r.task_id ? { task_id: r.task_id } : {}), ...(r.conv ? { conv: r.conv } : {}), data: r.data || {} }))
+  return rows.map((r) => ({ at: r.at instanceof Date ? r.at.toISOString() : r.at, source: r.source, kind: r.kind, ...(r.task_id ? { task_id: r.task_id } : {}), ...(r.conv ? { conv: r.conv } : {}), ...(all ? { user_id: r.user_id } : {}), data: r.data || {} }))
 }
 
 // Rows past the days kept go, in slices (a long delete holds no lock for long). → how many went

@@ -150,7 +150,7 @@ export async function api(path, { method = 'GET', body, raw, signal } = {}) {
   if (r.ok && r.headers.get('X-Long-Json')) {
     const j = await r.json()
     if (j && typeof j === 'object' && !Array.isArray(j) && j.error && Number(j.status) >= 400) {
-      throw Object.assign(new Error(String(j.error).slice(0, 300)), { status: Number(j.status), ...(j.conflicts ? { conflicts: j.conflicts } : {}), ...(j.code ? { code: j.code } : {}) })
+      throw Object.assign(new Error(withDetail(j)), { status: Number(j.status), ...(j.conflicts ? { conflicts: j.conflicts } : {}), ...(j.code ? { code: j.code } : {}) })
     }
     return j
   }
@@ -159,13 +159,20 @@ export async function api(path, { method = 'GET', body, raw, signal } = {}) {
     const t = await r.text()
     let m = t, extra = {}
     // (a refusal that says where something went or who is concerned — 409 moved {place}, confirm_members {members}: the caller follows it)
-    try { const j = JSON.parse(t); m = j.error || t; if (j.conflicts) extra = { conflicts: j.conflicts }; if (j.code) extra.code = j.code; if (j.place) extra.place = j.place; if (j.members) extra.members = j.members } catch { /* plain text */ }
+    try { const j = JSON.parse(t); m = j.error ? withDetail(j) : t; if (j.conflicts) extra = { conflicts: j.conflicts }; if (j.code) extra.code = j.code; if (j.place) extra.place = j.place; if (j.members) extra.members = j.members } catch { /* plain text */ }
     // an error page made by something in front of the server (Cloudflare's 502 page, a proxy's): its markup
     // is no message — say the server did not answer, with the status (2026-11-23: the Telegram card showed HTML)
     if (m === t && htmlPage(r, t)) m = `서버가 응답하지 못했어요 (${r.status}). 잠시 후 다시 시도해 주세요.`
     throw Object.assign(new Error(String(m).slice(0, 300)), { status: r.status, ...extra })
   }
   return r.json()
+}
+
+// an unexpected failure's first line, which the server gives an administrator of the company only (admin_detail — server lib/routeErrors.js): shown after
+// the plain message, so the person who can act on it sees what failed — 「처리하지 못했어요. (42703 column … does not exist)」
+function withDetail(j) {
+  const base = String(j.error)
+  return (j.admin_detail ? `${base} (${String(j.admin_detail)})` : base).slice(0, 300)
 }
 
 // POST that streams SSE events back: onEvent(type, data)

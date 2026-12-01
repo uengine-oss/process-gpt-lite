@@ -4,7 +4,7 @@
 
 ```bash
 cd server
-node --test --test-concurrency=1 test/runJournal.test.js                       # RJ-U-01~06 · AT-U-01~04
+node --test --test-concurrency=1 test/runJournal.test.js                       # RJ-U-01~07 · AT-U-01~04
 node --test --test-concurrency=1 --test-name-pattern "AB-I-(01|30) " test/agentBrowser.integration.test.js   # AB-I-30
 node --test test/planGuard.test.js                                             # PG-U-07 (확인 못 함)
 ```
@@ -28,3 +28,5 @@ node --test test/planGuard.test.js                                             #
 | 테이블이 아직 없는 운영 | `runJournal.js` flush의 42P01 처리(코드 확인) — 운영 SQL 적용 전 배포에서 확인한다 |
 | PC 쪽에서 명령이 끝나지 않는다 · 서버와의 연결이 끊겼다 다시 이어진다 | LOG-01~06(`desktop/test/logFile.test.js`) |
 | (턴 계획) 단계의 결과를 판단하는 모델이 답하지 못한다 | PG-U-07, F-PG-04 |
+| 관리자가 시작한 건이 데이터베이스 오류로 실패한다 · 관리자가 아닌 사람 · 관리자가 경로 오류 기록을 읽는다 · SQL 073을 적용하기 전의 데이터베이스 | RE-U-01(관리자에게만 admin_detail 제공, 확인에 실패하거나 확인 시간이 2초를 넘어도 오류를 던지지 않고 곧바로 응답함) · RE-U-02(작업 기록 한 행 — 경로 · err_code · 첫 줄, 주소는 사이트까지만 남김, 사용자가 없는 요청은 기록하지 않음) · RE-U-03(데이터베이스가 거절하는 행 — 073 적용 전의 route 행과 같은 처리 경로: 해당 행만 버리고 같은 묶음의 다른 행은 기록하며 다음 쓰기는 기다리지 않음, 데이터베이스가 받지 않는 글자는 빼고 기록함) · RE-U-04(`?source=route` — 관리자에게는 200과 회사 구성원 모두의 행(사람마다 이름), 관리자가 아닌 사람에게는 403, 작업 조건과 함께 사용하면 400) · `test/ontology-declines.integration.test.js`(경로 묶음이 그대로 동작) |
+| (카드에서 고른 보기) | RJ-U-07(카드 · 채팅에서 고른 보기는 그대로, 제시하지 않은 보기와 직접 쓴 답은 글자 수만) |
