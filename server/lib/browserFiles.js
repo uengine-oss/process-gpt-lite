@@ -15,6 +15,7 @@ import { q } from './supa.js'
 import { L } from './lang.js'
 import { judge } from './judge.js'
 import { config } from '../config.js'
+import { shown, NAME_MAX, PATH_MAX, FOLDER_MAX } from './roomOutputs.js'
 
 export const FILE_BAR = 0.6 // one file is used without asking at this
 export const FILE_MAYBE = 0.2 // files the judge gives at least this are offered on a card when none is sure
@@ -94,7 +95,12 @@ export const MAX_NAMED = 10
 const described = (c) => ({ name: c.name, from: FROM[c.from]?.[1] || c.from, ...(c.size ? { size: c.size } : {}), ...(c.src?.path ? { path: c.src.path } : {}),
   ...(c.src?.local?.path && !c.src?.path ? { path: c.src.local.path, ...(c.src.local.folder ? { folder: c.src.local.folder } : {}) } : {}) })
 // a 「내 PC」 card by the path it has in its run's folder (as 「이 방의 최근 결과물」 gives it), with or without the folder's name before it
-const localPath = (c, n) => !!c.src?.local?.path && (sameName(c.src.local.path, n) || sameName(`${c.src.local.folder}/${c.src.local.path}`, n))
+const localPath = (c, n) => !!c.src?.local?.path && [c.src.local.path, `${c.src.local.folder}/${c.src.local.path}`, shown(c.src.local.path, PATH_MAX).trim(),
+  `${shown(c.src.local.folder, FOLDER_MAX)}/${shown(c.src.local.path, PATH_MAX)}`.trim()].some((x) => sameName(x, n))
+// 「[이 방의 최근 결과물]」 gives each file as its card's id too (card) and its name in the form it shows (lib/roomOutputs.js shown — a long
+// name cut in its middle): both are this conversation's file by identity
+const cardHandle = (c, n) => !!c.src?.card && (sameName(String(c.src.card), n) || sameName(`card:${c.src.card}`, n))
+const shownName = (c, n) => sameName(c.name, n) || sameName(shown(c.name, NAME_MAX).trim(), n)
 export async function namedFiles(user, threadId, names, { list = null, turn = null, deps = {} } = {}) {
   const asked = [...new Set((Array.isArray(names) ? names : []).map((n) => nfc(n).trim()).filter(Boolean))]
   const wanted = asked.slice(0, MAX_NAMED), dropped = asked.slice(MAX_NAMED)
@@ -108,7 +114,7 @@ export async function namedFiles(user, threadId, names, { list = null, turn = nu
   const found = [], missing = [], ambiguous = []
   for (const n of wanted) {
     const base = path.posix.basename(n)
-    const hits = [all.filter((c) => sameName(c.src?.path, n) || localPath(c, n)), all.filter((c) => sameName(c.name, n)),
+    const hits = [all.filter((c) => sameName(c.src?.path, n) || localPath(c, n) || cardHandle(c, n)), all.filter((c) => shownName(c, n)),
       all.filter((c) => sameName(c.name, base) || sameName(c.src?.path && path.posix.basename(c.src.path), base))].find((t) => t.length) || []
     if (!hits.length) missing.push(n)
     else if (hits.length > 1) ambiguous.push({ name: n, options: hits.slice(0, 5).map(described) })

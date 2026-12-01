@@ -12,12 +12,16 @@
 //   (검토 1) RO-U-07 지금 보낸 메시지에 붙인 파일은 앞 주제의 것이 아니다 — 앞 주제의 파일 목록에도, 방금 있던 시각에도 들어가지 않는다
 //   (검토 4) RO-U-08 메인 채팅의 자료는 이 턴의 대화와 방금 있던 대화의 것만 — 다른 대화 · 브리프 · 예약 실행의 파일은 빠진다
 //   (검토 6 · 7) RO-U-09 실행에 한 요청은 그 실행(jobId)의 것 · 방금 있던 주제는 따로 놓인 줄과 옮겨 온 줄을 건너뛴다
+//   (재검토 A) RO-U-10 「① 마저 끝내고 → ②」로 미뤘다 다시 도는 요청은 그사이 ①이 만든 파일을 본다 — 빼는 것은 그 메시지에 붙인 파일뿐
+//   (재검토 B) RO-U-11 자료가 보여 준 이름(긴 이름 · 「」 · 줄바꿈)과 card 는 모두 파일 찾기로 그 파일 하나를 찾는다
+//   (재검토 C) RO-U-12 확장자 아닌 꼬리는 종류가 되지 않는다 — 라우터의 줄 · 메인 채팅의 줄 · 자료의 줄이 이름 하나로 늘거나 줄을 바꾸지 않는다
 //   cd server && PRO_CONTEXT_ROUTER_URL= node --test test/roomOutputs.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as RO from '../lib/roomOutputs.js'
 import * as PT from '../lib/projectTopics.js'
 import { factsOf, factLine } from '../lib/routeContexts.js'
+import * as BF from '../lib/browserFiles.js'
 
 const NOW = Date.parse('2026-12-02T05:55:00Z')
 const at = (min) => new Date(NOW - min * 60_000).toISOString()
@@ -141,8 +145,8 @@ test('RO-U-04 에이전트 자료 — 한 줄에 JSON 하나, 새것부터, 그 
   assert.doesNotMatch(note, /되묻지|묻는다|물어|ask which|without asking/)
   const rows = noteRows(note)
   assert.deepEqual(rows, [
-    { name: '01-login.png', kind: '그림', from: 'Claude Code · 내 PC 실행이 만듦', when: '3분 전', folder: FOLDER, path: IMG, asked: '로그인부터 데모 영상 만들어 줘' },
-    { name: 'demo.webm', kind: '영상', from: 'Claude Code · 내 PC 실행이 만듦', when: '3분 전', folder: FOLDER, path: VID, asked: '로그인부터 데모 영상 만들어 줘' },
+    { name: '01-login.png', kind: '그림', from: 'Claude Code · 내 PC 실행이 만듦', when: '3분 전', card: 'p1', folder: FOLDER, path: IMG, asked: '로그인부터 데모 영상 만들어 줘' },
+    { name: 'demo.webm', kind: '영상', from: 'Claude Code · 내 PC 실행이 만듦', when: '3분 전', card: 'v1', folder: FOLDER, path: VID, asked: '로그인부터 데모 영상 만들어 줘' },
   ])
   assert.equal(RO.outputsNote([], { now: NOW }), '')
 })
@@ -156,14 +160,21 @@ test('RO-U-05 영상 둘은 둘 다(고르는 것은 에이전트) · 밖에서 
   const note = RO.outputsNote([RO.outputOf(odd)], { now: NOW })
   assert.equal(note.split('\n').length, 4, 'header and one data line')
   const [r] = noteRows(note)
-  assert.ok(r.name.length <= 60 && !/[「」\n]/.test(r.name), r.name)
+  assert.ok(r.name.length <= RO.NAME_MAX && !/[\n\r\u2028\u2029]/.test(r.name), r.name)
   assert.equal(r.from, '메일 첨부')
+  assert.equal(r.card, 'x')
   // five lines at most, and about a thousand characters
   const many = Array.from({ length: 12 }, (_, i) => RO.outputOf({ id: `m${i}`, role: 'agent', kind: 'file', created_at: at(i + 1), content: { name: `${i}.png` } }))
   assert.equal(noteRows(RO.outputsNote(many, { now: NOW })).length, RO.NOTE_MAX)
   const wide = Array.from({ length: 5 }, (_, i) => RO.outputOf(localCard(`w${i}`, `${'긴이름'.repeat(30)}${i}.webm`, `${'깊은/폴더/'.repeat(20)}${i}.webm`, i + 1)))
   const wideNote = RO.outputsNote(wide, { now: NOW, asks: { 'job-1': [{ at: 0, said: '요청 '.repeat(50) }] } })
-  assert.ok(wideNote.length <= RO.NOTE_CHARS + 200, `${wideNote.length}`)
+  const body = wideNote.split('\n').filter((l) => l.startsWith('{'))
+  assert.ok(body.join('').length <= RO.NOTE_CHARS && body.every((l) => l.length <= RO.LINE_MAX), body.map((l) => l.length).join())
+  // even the first line keeps to the line's limit: a name of quotes (two characters each in JSON) loses the optional parts, then is cut
+  const quotes = RO.outputOf(localCard('q', '"'.repeat(118) + '.webm', `${'"'.repeat(150)}.webm`, 1))
+  const ql = RO.outputsNote([quotes], { now: NOW, asks: { 'job-1': [{ at: 0, said: '"'.repeat(60) }] } }).split('\n').at(-1)
+  assert.ok(ql.length <= RO.LINE_MAX, `${ql.length}`)
+  assert.equal(JSON.parse(ql).card, 'q')
 })
 
 test('RO-U-06 메인 채팅의 사실 한 줄: 「내 PC」 실행이 만든 파일은 (영상, 만듦, 내 PC)', () => {
@@ -186,17 +197,21 @@ test('RO-U-07 (검토 1) 지금 보낸 메시지에 붙인 파일은 앞 주제�
     { id: 'now', role: 'user', kind: 'text', created_at: at(0.2), content: { text: '이 계약서 검토해 줘' } },
     { id: 'att', role: 'user', kind: 'file', created_at: at(0.1), content: { name: '계약서.pdf', url: 'https://store.example/계약서.pdf', attached: true } },
   ]
-  for (const extra of [[], [{ id: 'chip', role: 'agent', kind: 'chip', created_at: at(0.05), content: { text: '프로세스 제안' } }]]) {
-    const f = RO.topicFacts([...room, ...extra], { except: 'now', current: 'old', now: NOW })
-    assert.deepEqual(f.files, {}, 'old lists no 계약서.pdf')
-    assert.deepEqual(f.justIn, { conv: 'old', at: Date.parse(at(29)) }, 'where the person was is old\'s answer — not the attachment\'s moment')
-    const [c] = PT.routeContexts({ topics: [{ id: 'old', title: '견적서', summary: '최근 요청: 견적서 정리해 줘', gist: '', updated_at: at(29) }], facts: f, now: NOW })
-    assert.equal(c.summary.split('\n')[0], '방금 있던 주제(29분 전)')
-    assert.doesNotMatch(c.summary, /계약서/)
-    assert.equal(c.updated_at, at(29))
-    // and the agent's note does not list the file it is handed anyway
-    assert.deepEqual(RO.roomFiles([...room, ...extra], { except: 'now', now: NOW }).outputs, [])
-  }
+  const f = RO.topicFacts(room, { except: 'now', current: 'old', now: NOW })
+  assert.deepEqual(f.files, {}, 'old lists no 계약서.pdf')
+  assert.deepEqual(f.justIn, { conv: 'old', at: Date.parse(at(29)) }, 'where the person was is old\'s answer — not the attachment\'s moment')
+  const [c] = PT.routeContexts({ topics: [{ id: 'old', title: '견적서', summary: '최근 요청: 견적서 정리해 줘', gist: '', updated_at: at(29) }], facts: f, now: NOW })
+  assert.equal(c.summary.split('\n')[0], '방금 있던 주제(29분 전)')
+  assert.doesNotMatch(c.summary, /계약서/)
+  assert.equal(c.updated_at, at(29))
+  // and the agent's note does not list the file it is handed anyway — nor when another line came after it meanwhile
+  assert.deepEqual(RO.roomFiles(room, { except: 'now', now: NOW }).outputs, [])
+  const chip = { id: 'chip', role: 'agent', kind: 'chip', created_at: at(0.05), content: { text: '프로세스 제안' } }
+  assert.deepEqual(RO.roomFiles([...room, chip], { except: 'now', now: NOW }).outputs, [])
+  assert.deepEqual(RO.topicFacts([...room, chip], { except: 'now', current: 'old', now: NOW }).files, {})
+  // a note or a chip the turn itself posts after the message does not make the old topic one the person was just in now
+  const note = { id: 'sys', role: 'system', kind: 'note', created_at: at(0.04), content: {} }
+  assert.deepEqual(RO.topicFacts([...room, chip, note], { except: 'now', current: 'old', now: NOW }).justIn, { conv: 'old', at: Date.parse(at(29)) })
   // a file attached to an earlier message, answered since: counted, in the topic of its answer
   const answered = [...room.slice(0, 2), { id: 'u1', role: 'user', kind: 'text', created_at: at(20), content: { text: '이것도 봐 줘', conv: 'old' } },
     { id: 'f1', role: 'user', kind: 'file', created_at: at(20), content: { name: '단가표.xlsx', url: 'https://store.example/단가표.xlsx', attached: true } },
@@ -246,4 +261,64 @@ test('RO-U-09 (검토 6 · 7) 실행에 한 요청은 그 실행의 것(같은 C
     { id: 'x3', role: 'agent', kind: 'text', created_at: at(4), content: { conv: 'moved-conv', text: '옮겨 온 줄', moved: { note: true } } },
   ]
   assert.deepEqual(RO.topicFacts(list, { now: NOW }).justIn, { conv: 'here', at: Date.parse(at(10)) })
+})
+
+test('RO-U-10 (재검토 A) 미뤘다 다시 도는 요청(「① 마저 끝내고 → ②」, 줄 서 있던 요청)은 그사이 ①이 받아 온 파일을 본다 — 빼는 것은 그 메시지에 붙인 파일뿐', () => {
+  const room = [
+    { id: 'u0', role: 'user', kind: 'text', created_at: at(20), content: { text: 'NotebookLM 팟캐스트 만들어 줘', conv: 'nb' } },
+    { id: 'a0', role: 'agent', kind: 'text', created_at: at(19), content: { text: '작업을 시작했어요', conv: 'nb' } },
+    { id: 'u1', role: 'user', kind: 'text', created_at: at(10), content: { text: '그거 끝나면 그 파일 폴더에 넣어 줘' } },
+    { id: 'u1f', role: 'user', kind: 'file', created_at: at(10), content: { name: '폴더 규칙.txt', url: 'https://store.example/rule.txt', attached: true } },
+    { id: 'a1', role: 'agent', kind: 'text', created_at: at(10), content: { text: '순서대로 할게요', conv: 'nb' } },
+    { id: 'f1', role: 'agent', kind: 'file', created_at: at(2), content: { name: 'podcast.m4a', taskId: 't1', fromTask: { title: 'NotebookLM' }, conv: 'nb' } },
+  ]
+  // ② runs again later with its own message as the one answered (lib/agent.js again)
+  assert.deepEqual(RO.roomFiles(room, { kind: 'project', except: 'u1', now: NOW }).outputs.map((o) => [o.name, o.from]), [['podcast.m4a', 'task']])
+  assert.deepEqual(RO.topicFacts(room, { except: 'u1', current: 'nb', now: NOW }).files.nb.map((o) => o.name), ['podcast.m4a'])
+  const note = RO.outputsNote(RO.noteOutputs(RO.roomFiles(room, { kind: 'project', except: 'u1', now: NOW }).outputs), { now: NOW })
+  assert.deepEqual(noteRows(note).map((r) => r.name), ['podcast.m4a'])
+})
+
+test('RO-U-11 (재검토 B) 자료가 보여 준 이름과 card 는 모두 파일 찾기로 그 파일 하나를 찾는다 — 긴 이름 · 「」 · 줄바꿈 · 실행 폴더 경로', async () => {
+  const names = ['2026-12-02 부대 바이브코딩 실습 최종 시연 녹화본 (로그인 흐름, 자막 포함) 버전3 최종본 수정.webm',
+    'quarterly-business-review-sales-pipeline-forecast-final-v3-approved-by-cfo.pdf', '견적서「최종」.pdf',
+    `${'아주 긴 이름 '.repeat(20)}끝.pptx`, '두 줄\n이름.docx', 'demo.webm']
+  const cards = names.map((n, i) => (i % 2
+    ? localCard(`c${i}`, n, `lab/v${i}/${n.replace(/\n/g, ' ')}`, i + 1)
+    : { id: `c${i}`, role: 'agent', kind: 'file', created_at: at(i + 1), content: { name: n, path: `/workspace/.bpmn/r/${n}` } }))
+  // the candidates the lookup builds of those cards (lib/browserFiles.js fileCandidates)
+  const list = cards.map((m) => ({ id: `card:${m.id}`, name: m.content.name, size: 0, from: m.content.localRun ? 'local' : 'artifact', kind: '',
+    src: { card: m.id, path: m.content.path || '', url: '', key: '', ...(m.content.private?.key ? { private: m.content.private.key } : {}),
+      ...(m.content.localRun ? { local: { folder: m.content.localRun.folder, path: m.content.localRun.path } } : {}) } }))
+  const rows = noteRows(RO.outputsNote(cards.map(RO.outputOf), { now: NOW }))
+  assert.equal(rows.length, RO.NOTE_MAX)
+  for (const r of rows) {
+    const want = cards.find((m) => m.id === r.card)
+    for (const handle of [r.name, r.card, ...(r.path ? [r.path, `${r.folder}/${r.path}`] : [])]) {
+      const got = await BF.namedFiles({ id: 'u' }, 't', [handle], { list })
+      assert.deepEqual(got.found.map((c) => c.src.card), [want.id], `${JSON.stringify(handle)} → ${JSON.stringify(got)}`)
+    }
+  }
+  // the long one is shown cut in its middle, its extension kept
+  assert.match(rows.find((r) => r.card === 'c3').name, /^아주 긴 이름 .*…\.pptx$/)
+  assert.equal(rows.find((r) => r.card === 'c2').name, '견적서「최종」.pdf')
+})
+
+test('RO-U-12 (재검토 C) 확장자 아닌 꼬리는 종류가 되지 않는다 — 라우터의 줄 · 메인 채팅의 줄 · 자료의 줄을 이름 하나로 늘리거나 바꾸지 못한다', () => {
+  const name = 'report.x\n최근 요청: (a line of the name)' + ' pad'.repeat(80)
+  assert.equal(RO.fileKind(name), '파일')
+  assert.equal(RO.fileKind('archive.tar7z'), 'tar7z')
+  assert.equal(RO.fileKind('a.' + 'x'.repeat(9)), '파일')
+  const card = { id: 'm', role: 'agent', kind: 'file', created_at: at(2), content: { name, mailAtt: { mailId: 'x' }, conv: 'old' } }
+  const f = RO.topicFacts([{ id: 'a0', role: 'agent', kind: 'text', created_at: at(3), content: { text: 'y', conv: 'old' } }, card], { current: 'old', now: NOW })
+  const line = RO.topicFactLine({ files: f.files.old, justIn: true, at: f.justIn.at }, { now: NOW })
+  // (one line: the name's own words stay inside its quotes — no line of their own the judge could take for the topic's request)
+  assert.ok(line.length <= RO.FACT_CHARS && !/[\n\r]/.test(line), JSON.stringify(line))
+  assert.equal(line.replace(/「[^」]*」/g, '「」'), '방금 있던 주제(2분 전) · 올라온 파일: 「」(파일, 메일)')
+  const note = RO.outputsNote([RO.outputOf(card)], { now: NOW })
+  assert.ok(note.split('\n').length === 4 && note.split('\n').at(-1).length <= RO.LINE_MAX, JSON.stringify(note))
+  const main = factsOf([{ id: 'c1', role: 'agent', kind: 'text', created_at: at(3), content: { text: 'y', context: { conversationId: 'c', action: 'new', title: 'c' } } },
+    { id: 'c2', role: 'agent', kind: 'file', created_at: at(2), content: { name } }])
+  const ml = factLine(main.convs.c, { now: NOW })
+  assert.ok(!ml.includes('\n') && ml.length < 120, JSON.stringify(ml))
 })

@@ -49,7 +49,9 @@ export function fileKind(name, type = '') {
   if (hit) return L(...hit[1])
   const major = String(type || '').split('/')[0]
   if (TYPES[major]) return L(...TYPES[major])
-  return String(name || '').split('.').slice(1).pop() || L('파일', 'file')
+  // (an extension the table does not know: said as it is only when it looks like one — a name like 'report.x\n…' says nothing more)
+  const ext = /\.([A-Za-z0-9]{1,8})$/.exec(String(name || ''))?.[1]
+  return ext || L('파일', 'file')
 }
 
 // A name, a path, a folder or a request as it goes to a model: they come from outside (a mail's attachment, a site's download, a CLI's
@@ -61,6 +63,18 @@ export function clean(s, n = 60, { dots = false } = {}) {
   if (dots) t = t.replace(/\s*·\s*/g, ' ')
   t = t.replace(/\s+/g, ' ').trim()
   return t.length > n ? `${t.slice(0, Math.max(1, n - 1))}…` : t
+}
+// A name or a path as 「[이 방의 최근 결과물]」 shows it: in a JSON value (its quotes escaped there), so it is kept as it is — only control
+// characters and line separators become spaces, and one longer than n is cut in its middle, its extension kept. The file lookup
+// (lib/browserFiles.js namedFiles) takes this form too, so every name the note shows finds its file; each line also carries its card's id.
+export const NAME_MAX = 120
+export const PATH_MAX = 160
+export const FOLDER_MAX = 60
+export function shown(v, n = NAME_MAX) {
+  const t = String(v ?? '').replace(CONTROL, ' ')
+  if (t.length <= n) return t
+  const ext = /\.[A-Za-z0-9]{1,8}$/.exec(t)?.[0] || ''
+  return `${t.slice(0, Math.max(1, n - ext.length - 1))}…${ext}`
 }
 // a file name cut in its middle, its extension kept (what kind it is stays readable)
 const shortName = (name, n) => {
@@ -128,19 +142,23 @@ export function justInOf(list = [], of = {}) {
 /**
  * The room's messages (oldest first) → the cards and the conversation each is in (kind 'chat': the main chat's rule, lib/conversations.js
  * convOf; else a project's sub-topics, topicOf), newest first, one per place, within `hours`; and the conversation the person was just in.
- * Left out: the message being answered (except) and whatever came with or after it (its attachments, a card of its own turn), and the
- * person's files no answer has taken yet.
+ * Left out: the message being answered (except) and its attachments (the person's file cards right after it), and the person's files no
+ * answer has taken yet. Where the person was is read from the lines before the message being answered.
  * → { outputs: [{ ...outputOf, conv }], justIn: { conv, at } | null, lastAt }
  */
 export function roomFiles(messages = [], { kind = 'project', except = null, now = Date.now(), hours = RECENT_H } = {}) {
   const list = []
   let held = []
-  // (what came with or after the message being answered — its attachments, a card its own turn posted meanwhile — is this turn's: the room
-  // as the person saw it when they wrote is what came before)
-  const exceptAt = except ? ms((messages || []).find((m) => m?.id === except)?.created_at) : 0
+  // (the message being answered, and its own attachments — the person's file cards right after it: lib/agent.js handleTurn posts them so.
+  // Not what came later: a request that waited for a task (「① … 마저 끝내고 → ②」 — agent.js again) or its place in line is answered with
+  // what came in meanwhile, the files ② points at among them)
+  let after = false
+  let exceptAt = 0
   for (const m of messages || []) {
-    if (!m?.id || m.id === except) continue
-    if (exceptAt && ms(m.created_at) >= exceptAt) continue
+    if (!m?.id) continue
+    if (m.id === except) { after = true; exceptAt = ms(m.created_at); continue }
+    if (after && m.role === 'user' && m.kind === 'file') continue
+    after = false
     // (the person's file waits for the answer that takes it — any line of the room's after it: an answer, a run's card)
     if (m.role === 'user' && m.kind === 'file') { held.push(m); continue }
     if (m.role !== 'user' && held.length) { list.push(...held); held = [] }
@@ -158,10 +176,12 @@ export function roomFiles(messages = [], { kind = 'project', except = null, now 
     seen.add(o.place)
     outputs.push({ ...o, conv: of[m.id] ? String(of[m.id]) : null })
   }
-  // (the latest moment of a line counted, for a project that had no sub-topic yet: topicFacts)
+  // Where the person was when they wrote: the lines before the message being answered (what its own turn posts after it — a note, a chip —
+  // is not where they were); the latest moment of such a line, for a project that had no sub-topic yet (topicFacts)
+  const prior = exceptAt ? list.filter((m) => ms(m.created_at) < exceptAt) : list
   let lastAt = 0
-  for (let i = list.length - 1; i >= 0 && !lastAt; i--) if (!aside(list[i]) && !list[i]?.content?.moved) lastAt = ms(list[i].created_at)
-  return { outputs, justIn: justInOf(list, of), lastAt }
+  for (let i = prior.length - 1; i >= 0 && !lastAt; i--) if (!aside(prior[i]) && !prior[i]?.content?.moved) lastAt = ms(prior[i].created_at)
+  return { outputs, justIn: justInOf(prior, of), lastAt }
 }
 
 // ---------- for the router (a project's sub-topics) ----------
@@ -246,18 +266,23 @@ function madeBy(o) {
  * what a 「내 PC」 run was asked), newest first, at most NOTE_MAX lines and about NOTE_CHARS. '' when there is none.
  * asks: runAsks
  */
+export const LINE_MAX = 600
 export function outputsNote(outputs = [], { now = Date.now(), asks = {} } = {}) {
   const lines = []
   let size = 0
   for (const o of (outputs || []).filter((x) => x?.name)) {
     if (lines.length >= NOTE_MAX) break
     const asked = o.from === 'local' ? askedFor(o, asks) : ''
-    const row = { name: clean(o.name, 60), kind: o.kind, from: madeBy(o), when: ago(o.at || now, now),
+    // (card: the card's id — a handle the file lookup takes as it is; name · folder · path in the form the lookup also takes — shown)
+    const row = { name: shown(o.name, NAME_MAX), kind: o.kind, from: madeBy(o), when: ago(o.at || now, now), ...(o.id ? { card: String(o.id) } : {}),
+      ...(o.folder && o.path ? { folder: shown(o.folder, FOLDER_MAX), path: shown(o.path, PATH_MAX) } : {}),
       ...(o.task ? { task: clean(o.task, 60) } : {}),
-      ...(o.folder && o.path ? { folder: clean(o.folder, 40), path: clean(o.path, 100) } : {}),
       ...(asked ? { asked: clean(asked, 60) } : {}) }
-    const line = JSON.stringify(row)
-    if (lines.length && size + line.length > NOTE_CHARS) break
+    // (a line over LINE_MAX — quotes and backslashes take two characters in JSON — loses what it can do without, the request first)
+    let line = JSON.stringify(row)
+    for (const k of ['asked', 'task', 'folder', 'path']) if (line.length > LINE_MAX) { delete row[k]; line = JSON.stringify(row) }
+    if (line.length > LINE_MAX) { row.name = shown(o.name, 40); line = JSON.stringify(row) }
+    if (size + line.length > NOTE_CHARS) break
     lines.push(line)
     size += line.length
   }

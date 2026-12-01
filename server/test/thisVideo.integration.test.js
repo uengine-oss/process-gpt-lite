@@ -11,6 +11,8 @@
 //   TV-I-05 영상이 둘이면: 에이전트 자료에 둘 다 적히고 라우터 후보에도 둘 다
 //   (검토 1) TV-I-06 계약서를 붙여 새 일을 시키면: 라우터 후보의 앞 주제에도, 에이전트 자료에도 그 계약서가 없다
 //   (검토 4 · 8) TV-I-07 메인 채팅의 자료는 방금 있던 대화의 것만(다른 대화 · 브리프 없음), 다른 사람의 id 로는 방을 읽지 못한다
+//   (재검토 A · B) TV-I-08 「① 마저 끝내고 → ②」로 미뤘다 다시 도는 ②(실제 runTurn again)는 그사이 ①이 받아 온 팟캐스트를 라우터 후보와 자료에서 본다 ·
+//           자료의 줄마다 이름과 card 로 파일 찾기가 그 파일을 찾는다
 // Run: cd server && node --test --test-concurrency=1 test/thisVideo.integration.test.js  (needs the local Supabase)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -176,7 +178,8 @@ test('TV-I-01 · 02 라우터가 받는 후보에 바로 위의 영상 · 새 �
   const rows = noteRows(msg)
   assert.deepEqual(rows.map((r) => r.name), ['01-login.png', 'demo.webm'], 'newest first (the picture was carded after the video)')
   const v = rows.find((r) => r.name === 'demo.webm')
-  assert.deepEqual({ ...v, when: '' }, { name: 'demo.webm', kind: '영상', from: 'Claude Code · 내 PC 실행이 만듦', when: '', folder: FOLDER, path: VID, asked: '로그인부터 화면 데모 영상 만들어 줘' })
+  const { video } = { video: (await q(`select id from pro_messages where thread_id=$1 and kind='file' and content->>'name'='demo.webm'`, [t.id]))[0] }
+  assert.deepEqual({ ...v, when: '' }, { name: 'demo.webm', kind: '영상', from: 'Claude Code · 내 PC 실행이 만듦', when: '', card: video.id, folder: FOLDER, path: VID, asked: '로그인부터 화면 데모 영상 만들어 줘' })
   // the person's message is filed under the new sub-topic, as before
   const [mine] = await q(`select content from pro_messages where thread_id=$1 and role='user' and content->>'text'=$2 and not (content ? 'agent')`, [t.id, WORDS])
   assert.equal(mine.content.conv, 'fresh-topic-1')
@@ -242,7 +245,7 @@ test('TV-I-05 영상이 둘이면 자료와 후보에 둘 다 — 고르는 것�
   assert.match(cand.summary.split('\n')[0], /외 1개$|「소개 영상\.mp4」\(영상\)$/)
   // what to do when one or several fit is in the tools' descriptions, not in the per-turn data
   const { TASK_DESCRIPTION } = await import('../mcp/connectors/browser.js')
-  assert.match(TASK_DESCRIPTION(), /when exactly one of them fits, pass it without asking which one; when several fit, ask which/)
+  assert.match(TASK_DESCRIPTION(), /when exactly one of them fits, pass it \(its name, or its card\) without asking which one; when several fit, ask which/)
   assert.doesNotMatch(String(call.message), /without asking|되묻지/)
 })
 
@@ -258,7 +261,8 @@ test('TV-I-06 (검토 1) 계약서를 붙여 새 일을 시키면 — 라우터 
   const { call, route } = await ask(t, { text: '이 계약서 검토해 줘', files: [{ name: '계약서.pdf', url: 'http://127.0.0.1:9/storage/v1/object/public/files/u/계약서.pdf' }] })
   const cand = route.metadata.contexts.find((c) => c.conversation_id === old)
   assert.doesNotMatch(cand.summary, /계약서/)
-  assert.match(cand.summary.split('\n')[0], /^방금 있던 주제\(29분 전\)$/)
+  const dbg = (await q(`select role, kind, created_at, content->>'name' as name, content->>'text' as text, content->>'attached' as att from pro_messages where thread_id=$1 order by created_at`, [t.id])).map((m) => `${m.role}/${m.kind}/${new Date(m.created_at).toISOString().slice(11, 23)}/${m.name || String(m.text || '').slice(0, 20)}/${m.att || ''}`).join(' | ')
+  assert.match(cand.summary.split('\n')[0], /^방금 있던 주제\(29분 전\)$/, dbg)
   assert.ok(Date.now() - new Date(cand.updated_at).getTime() > 28 * 60_000, `its time is old's answer, not the attachment's: ${cand.updated_at}`)
   assert.doesNotMatch(String(call.message), /\[이 방의 최근 결과물\]/)
 })
@@ -289,4 +293,34 @@ test('TV-I-07 (검토 4 · 8) 메인 채팅의 자료는 방금 있던 대화의
   assert.deepEqual(await RO.roomMessages(chat.id, other), [])
   assert.equal(await RO.outputsNoteFor({ threadId: chat.id, userId: other, kind: 'chat' }), '')
   assert.deepEqual(await RO.runAsks([run], other), {})
+})
+
+test('TV-I-08 (재검토 A · B) 미뤘다 다시 도는 ②는 그사이 ①이 받아 온 팟캐스트를 본다 · 자료의 줄마다 이름과 card 로 그 파일을 찾는다', async () => {
+  await who()
+  const [t] = await q(`insert into pro_threads(user_id,kind,title,conversation_id) values ($1,'project','팟캐스트',$2) returning *`, [me.id, `nb-${crypto.randomBytes(3).toString('hex')}`])
+  const nb = t.conversation_id
+  await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at) values ($1,$2,$3,'NotebookLM 팟캐스트','최근 요청: NotebookLM 팟캐스트 만들어 줘','','conversation',1,$4)`,
+    [TENANT, PT.scopeKey(me.id, t.id), nb, ago(19)])
+  const SECOND = '그거 끝나면 그 파일 폴더에 넣어 줘'
+  await ins(t.id, 'user', 'text', { text: 'NotebookLM 팟캐스트 만들어 줘', conv: nb }, 20)
+  await ins(t.id, 'agent', 'text', { text: '작업을 시작했어요', conv: nb }, 19)
+  // ② was said while ① ran: the order was told (「순서대로」), and the same words run again once ① is over (lib/agent.js again)
+  await ins(t.id, 'user', 'text', { text: SECOND, typed: true }, 10)
+  await ins(t.id, 'agent', 'text', { text: '순서대로 할게요', conv: nb }, 10)
+  const pod = await ins(t.id, 'agent', 'file', { name: 'OKF v0.3 「요약」 — Gemini Notebook 오디오 개요 (한국어, 긴 버전) 2026-12-02 최종본 다시 받은 것.m4a', type: 'audio/mp4',
+    url: 'http://127.0.0.1:9/storage/v1/object/public/files/u/pod.m4a', taskId: crypto.randomUUID(), fromTask: { title: 'NotebookLM' }, conv: nb }, 2)
+  router.answer = () => ({ conversation_id: nb, action: 'continue', context: null, decision: { strategy: 'logprob', confidence: 0.9 } })
+  const { runTurn } = await import('../lib/agent.js')
+  const before = agentCalls.length, routed = router.calls.length
+  await runTurn({ user: me, session: { access_token: 'test' }, threadId: t.id, text: SECOND, again: true })
+  const call = agentCalls.slice(before).at(-1), route = router.calls.slice(routed).at(-1)
+  assert.ok(call && route, 'the deferred request ran')
+  assert.match(route.metadata.contexts.find((c) => c.conversation_id === nb).summary.split('\n')[0], /올라온 파일: 「OKF v0\.3 "요약".*\.m4a」\(소리, 브라우저 작업\)/)
+  const rows = noteRows(call.message)
+  assert.deepEqual(rows.map((r) => r.card), [pod.id])
+  // every line of the note finds its file — by the name it shows, and by its card
+  for (const r of rows) for (const handle of [r.name, r.card]) {
+    const got = await BF.namedFiles(me, t.id, [handle], { deps: { link: null, shares: [] } })
+    assert.deepEqual(got.found.map((c) => c.src.card), [pod.id], `${handle} → ${JSON.stringify(got)}`)
+  }
 })
