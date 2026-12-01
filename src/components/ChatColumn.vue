@@ -14,6 +14,7 @@ import TurnProgress from './TurnProgress.vue'
 import FileGroupCard from './FileGroupCard.vue'
 import { fileRuns } from '../fileGroups.js'
 import { useApp } from '../stores/app.js'
+import { useRoute } from 'vue-router'
 import { dur, elapsed } from '../turnView.js'
 import { pinnedTaskId } from '../pinnedTask.js'
 
@@ -123,6 +124,24 @@ onMounted(() => {
   if (inner.value) grown.observe(inner.value)
 })
 onBeforeUnmount(() => grown?.disconnect())
+// ?m=<message id> — a link to one message (a guardrail change's 「지시한 메시지 보기」, GuardrailGroup.vue): once it is in the list, it is
+// brought to the middle and lit for a moment, and the list stops following the bottom until the person scrolls back down
+const route = useRoute()
+let focusedId = ''
+watch(() => [route.query.m, list.value.length], ([m]) => {
+  const id = typeof m === 'string' ? m : ''
+  if (!id || id === focusedId || !list.value.some((x) => x.id === id)) return
+  focusedId = id
+  // (after the list's own first scroll to the bottom has run)
+  setTimeout(() => {
+    const el = scroller.value?.querySelector(`[data-id="${CSS.escape(id)}"]`)
+    if (!el) return
+    stick = false
+    el.scrollIntoView({ block: 'center' })
+    el.classList.add('lit')
+    setTimeout(() => el.classList.remove('lit'), 2600)
+  }, 450)
+}, { immediate: true })
 // Where the composer is (the files' pile in the #aside slot keeps clear of it — src/artifactScope.js pilePlace): how far its top is
 // from the column's bottom (it grows with what is typed, and with the row over its box), how far its box's top is (without that row),
 // how much room is right of it, and how tall a notice over it is (0 when there is none)
@@ -233,6 +252,7 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 </template>
 
 <style scoped>
+:deep(.row.lit) { background: color-mix(in srgb, var(--color-attention) 12%, transparent); border-radius: 14px; transition: background-color .6s; }
 .col { position: absolute; inset: 0; }
 /* (the bottom: clear of the composer and the row over its box — a plan card's last line hid under the old pill row on a phone — and of the
    files' pile when it floats over the chat, 12px under it: --aside-room) */

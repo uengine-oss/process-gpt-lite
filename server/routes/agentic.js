@@ -12,6 +12,8 @@ import { answer, undo, canApprove } from '../lib/policy/pep.js'
 import { graphOf, saveObjective, saveLink, removeObjective } from '../lib/strategy/graph.js'
 import { report, suggestions, applySuggestion } from '../lib/policy/insights.js'
 import { named } from '../lib/people.js'
+import { recordChange, isGuardrail } from '../lib/policy/guardrails.js'
+import { forget } from '../lib/browserApprovals.js'
 
 const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
   if (!e.status) console.warn('[agentic]', e.stack || e.message)
@@ -29,8 +31,17 @@ export function agenticRoutes(auth) {
   r.get('/policies', auth, (req, res) => send(res, (async () => ({ admin: await isAdmin(req.user), policies: await policiesOf(T(), { all: true }), reading: readingStatus() }))()))
   r.put('/policies/:id', auth, (req, res) => send(res, (async () => {
     await mustAdmin(req.user)
+    const [was] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [T(), req.params.id])
     if (req.body.spec) await savePolicy(req.user, { ...req.body.spec, id: req.params.id }, { enabled: req.body.enabled !== false })
     else await setEnabled(req.user, req.params.id, req.body.enabled)
+    // (kept as evidence when the change log is there — lib/policy/guardrails.js; a browser guardrail's item is read again at once)
+    const [now] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [T(), req.params.id])
+    const shape = (r) => (r ? { enabled: r.enabled !== false, decide: r.spec?.decide || null, ...(Array.isArray(r.spec?.sites) ? { sites: r.spec.sites } : {}) } : null)
+    if (now && JSON.stringify(shape(was)) !== JSON.stringify(shape(now))) {
+      await recordChange({ policyId: req.params.id, before: shape(was), after: shape(now), scope: now.spec?.sites || [], actor: req.user, via: 'settings', instruction: String(req.body.reason || '') })
+        .catch((e) => console.warn('[agentic] change log', e.message))
+    }
+    if (isGuardrail(req.params.id)) forget(T())
     return { ok: true }
   })()))
   // try an action against the policies without running or recording it

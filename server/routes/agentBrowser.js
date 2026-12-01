@@ -9,8 +9,9 @@
 // company's address, the task does not exist (404). Tasks are this server's memory (a couple of hours).
 // (the tenant is the request's — server/index.js auth runs the route inside it — read by lib/agentBrowser.js agentTaskOf · agentTasksIn)
 // And the company's switch for what those tasks ask first (Settings › 시스템 설정 › 브라우저 작업 승인, administrators — lib/browserApprovals.js):
-//   GET  /api/admin/browser-approvals                  {classes: {payment, send, irreversible}} — each 'ask' · 'auto' (· 'deny')
-//   PUT  /api/admin/browser-approvals {class, mode}    mode 'ask' · 'auto' → {classes}
+//   GET  /api/admin/browser-approvals                  {classes: {asked, publish, send, payment, irreversible, unclear, leave, account}} — each
+//                                                      'auto' · 'audit' · 'ask' · 'deny' (the guardrail items with no site — routes/guardrails.js has them all)
+//   PUT  /api/admin/browser-approvals {class, mode}    payment · send · publish · irreversible, mode 'ask' · 'auto' → {classes} (kept as evidence)
 import express from 'express'
 import { config } from '../config.js'
 import { L } from '../lib/lang.js'
@@ -57,6 +58,6 @@ export function agentBrowserRoutes(auth, { admin = isAdmin } = {}) {
   const adminOnly = async (req, res, next) => ((await admin(req.user)) ? next()
     : res.status(403).json({ error: L('회사 관리자만 바꿀 수 있어요.', 'Only a company administrator can change this.') }))
   r.get('/admin/browser-approvals', auth, adminOnly, h(async () => ({ classes: await BA.approvalPolicy(config.tenantId) })))
-  r.put('/admin/browser-approvals', auth, adminOnly, h(async (req) => ({ classes: await BA.setApproval(config.tenantId, String(req.body?.class || ''), String(req.body?.mode || ''), req.user.id) })))
+  r.put('/admin/browser-approvals', auth, adminOnly, h(async (req) => ({ classes: await BA.setApproval(config.tenantId, String(req.body?.class || ''), String(req.body?.mode || ''), req.user.id, { actor: req.user }) })))
   return r
 }

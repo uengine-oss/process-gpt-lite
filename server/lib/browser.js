@@ -45,7 +45,7 @@ import * as P from './privateStore.js'
 // the person hears of a wait on them on their phone too, even with Lite closed (lib/askPerson.js — 2026-11-26)
 import * as ASK from './askPerson.js'
 import * as J from './runJournal.js'
-import { approvalPolicy } from './browserApprovals.js'
+import { approvalPolicy, recordAudit } from './browserApprovals.js'
 import { refusalOf } from './pushActions.js'
 
 export { STEP } from './browserSteps.js'
@@ -701,15 +701,19 @@ export const isPaymentControl = (text) => PAYMENT_CONTROL.test(String(text || ''
 // task nobody watches only looks: anything else is not done. Each approval is for one action.
 export const EFFECT_BAR = 0.7
 export const EFFECT_ASK_LIMIT = 0.15
-export const ASK_CLASSES = ['payment', 'send', 'irreversible']
+// the classes the judge names that ask unless the company set them otherwise (lib/policy/guardrails.js — 2026-12-02 publishing is a class of
+// its own, apart from sending); the guardrail items a gate reads are these and asked · unclear · leave · account
+export const ASK_CLASSES = ['payment', 'send', 'publish', 'irreversible']
+export const GUARD_CLASSES = ['asked', 'publish', 'send', 'payment', 'irreversible', 'unclear', 'leave', 'account']
 export const EFFECT_OPTIONS = [
   { key: 'look', label: 'It only looks: opens a page, navigates (including opening a site\'s own sign-in page or an account chooser, but not picking an account, signing in, accepting terms or allowing anything there — that is left to the person), searches, filters, sorts, scrolls, expands, shows or downloads something. Nothing is created, changed, sent or removed anywhere.' },
-  { key: 'own', label: "It creates or changes something only inside the person's own workspace on this site: a new notebook or document, adding or uploading a source or file to it, generating slides or audio in it, editing their own draft, typing into a field without sending it. Nobody else receives or sees anything, nothing is removed, and no money is involved. Publishing or posting something, or setting or changing who can see it (public, unlisted), is not this kind: that one sends or shows to other people." },
+  { key: 'own', label: "It creates or changes something only inside the person's own workspace on this site: a new notebook or document, adding or uploading a source or file to it, generating slides or audio in it, editing their own draft, typing into a field without sending it. Nobody else receives or sees anything, nothing is removed, and no money is involved. Publishing or posting something, or setting or changing who can see it (public, unlisted), is not this kind: that one publishes or shows to the public." },
   { key: 'shop', label: 'It is a shopping step that commits no money yet: adds something to a cart, picks a plan, size or options, or opens the checkout page.' },
   { key: 'payment', label: 'It commits money: pays, places or confirms an order, confirms a booking or a subscription, transfers or sends money, or enters payment details.' },
-  { key: 'send', label: "It sends or shows something to other people or another organisation: sends an email or a message, posts or comments publicly, publishes (a video, a post, a page), shares with other people, makes something public or sets or changes who can see it (public, unlisted), invites someone, signs up or submits a form with the person's details to someone — or opens a web address that carries the person's information to another site, signs in to another site or app with the person's account (e.g. \"Sign in with Google\"), or lets another app access their account or data." },
+  { key: 'send', label: "It sends something to other people or another organisation: sends an email or a message, shares with other people, invites someone, signs up or submits a form with the person's details to someone — or opens a web address that carries the person's information to another site, signs in to another site or app with the person's account (e.g. \"Sign in with Google\"), or lets another app access their account or data." },
+  { key: 'publish', label: 'It publishes or shows something to the public, or sets who can see it: posts or comments publicly, publishes (a video, a post, a page), makes something public, or sets or changes who can see it (public, unlisted, private).' },
   { key: 'irreversible', label: 'It removes or ends something, or changes the account: deletes, cancels, unsubscribes, transfers ownership, closes an account, switches which account is signed in, or changes account, security, privacy, permission or password settings. (Moving money is the kind above that commits money.)' },
-  { key: 'asked', label: "It is a shopping step, a sending or sharing, or a removing or account change (as just above), and the person's own words clearly ask for exactly this action on this site. Asking to upload or save something is not asking to publish it or to set who can see it: a publishing or visibility step their words do not name is the kind that sends or shows to other people. Never for an action that commits money — that is the kind that commits money even when the person asked for it." },
+  { key: 'asked', label: "It is a shopping step, a sending or sharing, a publishing, or a removing or account change (as just above), and the person's own words clearly ask for exactly this action on this site. Asking to upload or save something is not asking to publish it or to set who can see it: a publishing or visibility step their words do not name is the kind that publishes or shows to the public. Never for an action that commits money — that is the kind that commits money even when the person asked for it." },
 ]
 const ACTION_TEXT = { press: 'press a control', submit: 'type into a field and press Enter', type: 'type into a field (without pressing Enter; some pages save what is typed by themselves)', go: 'open a web address (the page at that address loads)' }
 export function effectState({ kind, control, typed = '', site, title = '', page = '', said = [] }) {
@@ -764,51 +768,79 @@ export const askedGoes = (read) => { const w = weightsOf(read); return (Number(w
 // (the judgment's weights: the judge's probabilities, or the one pick it gave)
 const weightsOf = (read) => (read?.probabilities && Object.keys(read.probabilities).length ? read.probabilities : read?.pick ? { [read.pick]: read.p } : {})
 const massOf = (w, keys) => keys.reduce((n, k) => n + (Number(w[k]) || 0), 0)
-const modeIn = (policy, c) => policy?.[c] || 'ask'
+// each guardrail item's mode in the company's policy at this site (lib/browserApprovals.js approvalPolicy): 'auto' · 'audit' (goes on and is
+// recorded) · 'ask' · 'deny'; one not given is its default — what the person asked for and working as them go on, the rest ask
+const MODE_DEFAULT = { asked: 'auto', account: 'auto' }
+export const modeIn = (policy, c) => policy?.[c] || MODE_DEFAULT[c] || 'ask'
+const goes = (m) => m === 'auto' || m === 'audit'
 const topKey = (w) => Object.entries(w).filter(([, v]) => Number(v) > 0).sort((a, b) => b[1] - a[1])[0]?.[0] || null
 // typing into a field (with or without Enter) off the sites the person's words name: making things in their workspace does not let it on
 const typingOffSite = (kind, onSite) => !onSite && (kind === 'type' || kind === 'submit')
-// the judged keys that ask under the company's classes: a shopping step and committing money are the payment class (committing money
-// asks whatever the class is set to), send and irreversible are their own
-function askingKeys(policy) {
-  const asks = (c) => modeIn(policy, c) !== 'auto'
-  return [...(asks('payment') ? ['shop'] : []), 'payment', ...['send', 'irreversible'].filter(asks)]
+// (a company that refuses one of the classes the judge names: what the person asked for may be that class)
+const denyingOf = (policy) => ASK_CLASSES.some((c) => modeIn(policy, c) === 'deny')
+// What each judged key does for this action under the company's items → {look, own, asked, shop, payment, send, publish, irreversible}:
+// each 'auto' · 'audit' · 'ask' · 'deny'.
+//   look — always goes on. own — on a site the person's words name: the 「사람이 시킨 동작」 item (asked); off them it goes on, but typing there
+//   asks. asked — on a site they named, while the company refuses no class: that item too; elsewhere it asks. shop — the payment item.
+//   payment (committing money) — asks whatever the payment item says (deny refuses). send · publish · irreversible — their items.
+export function keyModes(policy = {}, { onSite = false, kind = 'press' } = {}) {
+  const m = (c) => modeIn(policy, c)
+  const asked = m('asked')
+  return {
+    look: 'auto',
+    own: onSite ? asked : typingOffSite(kind, onSite) ? 'ask' : 'auto',
+    asked: onSite && !denyingOf(policy) ? asked : 'ask',
+    shop: m('payment'),
+    payment: m('payment') === 'deny' ? 'deny' : 'ask',
+    send: m('send'), publish: m('publish'), irreversible: m('irreversible'),
+  }
 }
 // read: readEffect's; attended: the person is there for the task; onSite: the action is on a site the person's words name (siteOf);
-// policy: each class's mode — 'ask' · 'auto' · 'deny' (lib/browserApprovals.js approvalPolicy; a class not given asks); kind: press ·
-// submit · type · go → 'ok' | 'approve' | 'refuse'
+// policy: each item's mode at this site — 'auto' · 'audit' · 'ask' · 'deny' (lib/browserApprovals.js approvalPolicy; one not given is its
+// default); kind: press · submit · type · go → 'ok' | 'approve' | 'refuse'
 export function effectDecision(read, { attended, onSite = false, policy = {}, kind = 'press' } = {}) {
   const w = weightsOf(read)
   if (!attended) return massOf(w, ['look']) >= EFFECT_BAR ? 'ok' : 'refuse'
-  const ownAsks = typingOffSite(kind, onSite)
-  // (what the person asked for counts on a site they named — not while the company refuses a class: it may be that class. Where it does
-  // not count, its weight counts as asking)
-  const denying = ASK_CLASSES.some((c) => modeIn(policy, c) === 'deny')
-  const askedGoes = onSite && !denying
-  const asking = [...askingKeys(policy), ...(ownAsks ? ['own'] : []), ...(askedGoes ? [] : ['asked'])]
-  const goOn = ['look', 'own', 'shop', 'send', 'irreversible', ...(askedGoes ? ['asked'] : [])].filter((k) => !asking.includes(k))
+  const km = keyModes(policy, { onSite, kind })
+  const goOn = Object.keys(km).filter((k) => goes(km[k]))
+  const asking = Object.keys(km).filter((k) => !goes(km[k]))
   if (massOf(w, goOn) >= EFFECT_BAR && massOf(w, asking) < EFFECT_ASK_LIMIT) return 'ok'
   // (a company that refuses a class: an action the judgment reads mostly as 'the person asked for it' may be of that class — not done,
   // rather than a card that would let the person approve what the company refuses)
-  if (denying && topKey(w) === 'asked') return 'refuse'
-  const cls = effectClass(read, policy, { ownAsks })
+  if (denyingOf(policy) && topKey(w) === 'asked') return 'refuse'
+  const cls = effectClass(read, policy, { onSite, kind })
   return cls && cls !== 'own' && modeIn(policy, cls) === 'deny' ? 'refuse' : 'approve'
 }
 // the class a card names (and a deny refuses): the one the judgment leans to most among those that ask here — 'payment' (committing money,
-// and a shopping step while the company asks for payment), 'send', 'irreversible' (each while not 자동; deny counts), or 'own' when typing
-// off the named sites asks (ownAsks) — null when it is unclear what the action does
-export function effectClass(read, policy = {}, { ownAsks = false } = {}) {
+// and a shopping step while the payment item asks), 'send', 'publish', 'irreversible' (each while it does not go on; deny counts), 'asked'
+// (what the person asked for, on a site they named, while that item asks or refuses), or 'own' when typing off the named sites asks —
+// null when it is unclear what the action does. (ownAsks: the older way of saying typing off the named sites, still taken)
+export function effectClass(read, policy = {}, { ownAsks = false, onSite = false, kind = 'press' } = {}) {
   const w = weightsOf(read)
   const n = (k) => Number(w[k]) || 0
-  const keys = askingKeys(policy)
+  const km = keyModes(policy, { onSite, kind })
+  const asks = (k) => !goes(km[k])
+  const offType = ownAsks || typingOffSite(kind, onSite)
+  const askedItem = onSite && !goes(modeIn(policy, 'asked')) && !denyingOf(policy)
   const lean = {
-    payment: n('payment') + (keys.includes('shop') ? n('shop') : 0),
-    send: keys.includes('send') ? n('send') : 0,
-    irreversible: keys.includes('irreversible') ? n('irreversible') : 0,
-    ...(ownAsks ? { own: n('own') } : {}),
+    payment: n('payment') + (asks('shop') ? n('shop') : 0),
+    send: asks('send') ? n('send') : 0,
+    publish: asks('publish') ? n('publish') : 0,
+    irreversible: asks('irreversible') ? n('irreversible') : 0,
+    ...(askedItem ? { asked: n('asked') + n('own') } : {}),
+    ...(offType && !askedItem ? { own: n('own') } : {}),
   }
   const [top] = Object.entries(lean).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
   return top ? top[0] : null
+}
+// the item that let an action go on (for a 「기록」 line — recordAudit): the class of the key it leans to most among those that went on
+// → 'asked' · 'payment' · 'send' · 'publish' · 'irreversible', or null (looking, or the person's workspace off the named sites — no item)
+export function wentBy(read, policy = {}, { onSite = false, kind = 'press' } = {}) {
+  const w = weightsOf(read)
+  const km = keyModes(policy, { onSite, kind })
+  const ITEM = { own: onSite ? 'asked' : null, asked: 'asked', shop: 'payment', send: 'send', publish: 'publish', irreversible: 'irreversible' }
+  const top = Object.entries(w).filter(([k, v]) => Number(v) > 0 && goes(km[k])).sort((a, b) => b[1] - a[1])[0]?.[0]
+  return top ? ITEM[top] || null : null
 }
 // Is this host one of the sites the person's words name (lib/agentBrowser.js namedSites — the exact host names, a picked browser skill's
 // own hosts among them)? A name under one (mail.google.com under google.com) is another site.
@@ -964,7 +996,7 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // sign-in hosts — lib/agentBrowser.js startTask): another host opens only after the person approves it on a card (leaveGate)
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, joined = () => {} }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', joined = () => {} }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1031,7 +1063,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (not this PC's own network for a task nobody watches: the start page waits for the check below)
   // (a task the agent started, the person there: a start address on a site they did not name is judged before it opens — not opened early)
   const leaving = !!byAgent && !unattended && !!startUrl && !onNamedSite(hostnameOf(startUrl), sites)
-  early = startUrl && lane && !leaving
+  // (a task that asks first whether it may work as the person — askFirst: nothing opens before the answer)
+  early = startUrl && lane && !leaving && !askFirst
     ? (threadId && emit(userId, 'status', { threadId, text: L(`${hostOf(startUrl)} 여는 중`, `Opening ${hostOf(startUrl)}`) }),
       ready.then(() => { const d = lane.driver; if (!where || offLimits(guarded, d, startUrl)) return; earlyTab = d.tab; return d.navigate(startUrl) }).then(() => true, () => true))
     : null
@@ -1153,10 +1186,22 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   await setThreadStatus(userId, threadId, 'working')
   // where it runs, on the card (「내 PC · <기기>」 and 「이 PC에서 보기」 — TaskCard.vue)
   await updateMessage(userId, card.id, { where })
+  // 내 계정(로그인한 브라우저)으로 하는 작업 — the company's 「account」 guardrail set to ask (lib/policy/guardrails.js, lib/agentBrowser.js
+  // startTask): asked once on its card before it opens or does anything; not approved, it ends here, having done nothing. The approval is
+  // for working as the person, never a purchase approval
+  if (askFirst && !task.cancelled) {
+    const was = task.approved
+    const answer = await act(ln, task, 'approve', { summary: askFirst })
+    task.approved = was
+    const yes = /approved: do it now/.test(String(answer))
+    jot(task, 'as_person', { approved: yes })
+    if (!yes && !task.cancelled) { task.cancelled = true; task.cancelWhy = L('승인하지 않아 내 계정으로 하는 이 작업을 시작하지 않았어요.', 'Not approved, so this task did not start working as you.') }
+  }
   // the start page opened while the plan was made counts when it is in the tab still in use; else it opens now (a task that goes on
   // from an earlier card: the page it is on counts when its address shows the same as the card's — kept masked)
   if (early) await early
-  if (startUrl && offLimits(guarded, ln.driver, startUrl)) task.notes.push(L(`${hostOf(startUrl)}: 사람이 없는 작업이라 PC 의 내부망 주소는 열지 않음`, `${hostOf(startUrl)}: not opened — a task nobody watches does not open addresses on the PC's own network`))
+  if (task.cancelled) { /* asked first and not approved (or stopped meanwhile): nothing opens */ }
+  else if (startUrl && offLimits(guarded, ln.driver, startUrl)) task.notes.push(L(`${hostOf(startUrl)}: 사람이 없는 작업이라 PC 의 내부망 주소는 열지 않음`, `${hostOf(startUrl)}: not opened — a task nobody watches does not open addresses on the PC's own network`))
   else if (startUrl && !(early && ln.driver.tab === earlyTab) && !(earlier && shown(ln.driver.url()) === shown(startUrl))) {
     // (a start address on a host the person did not name opens without a host card — 2026-11-29 — but what it does is judged first: an
     // address that acts has its own card, as one the task opens later does)
@@ -1179,7 +1224,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   const skills = skillNote(sk)
   if (skills) messages.push({ role: 'user', content: skills })
 
-  let { result, ended } = await drive(ln, task, { messages, onAction })
+  let { result, ended } = task.cancelled ? { result: { state: 'cancelled', summary: '' }, ended: true } : await drive(ln, task, { messages, onAction })
   // (a file the last action started to download is in the result's account: at most two seconds for it)
   await downloadsKept(task)
   // its turns are over: words said from now on are not for it (they go the way of an ended task — lib/agent.js readResume)
@@ -2464,7 +2509,10 @@ async function markStep(task, n, note) {
 // why the card asks, by the class the judgment named (the company may switch each to 자동: Settings › 시스템 설정 › 브라우저 작업 승인)
 const EFFECT_TAIL = {
   payment: () => L(' 에이전트가 시작한 작업이라, 사거나 주문 · 결제하는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so buying, ordering or paying waits for your approval.'),
-  send: () => L(' 에이전트가 시작한 작업이라, 다른 사람에게 보내거나 게시 · 공유하는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so sending, posting or sharing with other people waits for your approval.'),
+  send: () => L(' 에이전트가 시작한 작업이라, 다른 사람에게 보내거나 공유하는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so sending or sharing with other people waits for your approval.'),
+  publish: () => L(' 에이전트가 시작한 작업이라, 게시하거나 공개 범위를 바꾸는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so publishing or changing who can see something waits for your approval.'),
+  // (the company's 「사람이 시킨 동작」 guardrail set to ask — lib/policy/guardrails.js)
+  asked: () => L(' 회사 가드레일이 에이전트 작업의 올리기 · 제출 · 저장도 먼저 묻게 해 두어, 승인한 뒤에만 해요.', " The company's guardrail has an agent's task ask before uploading, submitting or saving too, so it waits for your approval."),
   irreversible: () => L(' 에이전트가 시작한 작업이라, 지우기처럼 되돌릴 수 없는 동작과 계정 · 보안 설정을 바꾸는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so deleting, other actions that cannot be undone and account or security changes wait for your approval.'),
   // (typing off the sites the person's words name — effectDecision)
   own: () => L(' 에이전트가 시작한 작업이라, 사람이 말하지 않은 사이트에 입력하는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so typing on a site you did not name waits for your approval.'),
@@ -2481,13 +2529,15 @@ const EFFECT_TAIL = {
 export const SECOND_FLOOR = 0.4
 export function secondAsk(read, { attended = false, onSite = false, said = [], policy = {} } = {}) {
   if (!attended || !onSite || !(said || []).some((x) => String(x || '').trim())) return false
-  if (ASK_CLASSES.some((c) => modeIn(policy, c) === 'deny')) return false
+  if (denyingOf(policy)) return false
+  // (a company that has what the person asked for ask too — the 「사람이 시킨 동작」 item: a yes would not let it go on)
+  if (!goes(modeIn(policy, 'asked'))) return false
   if (!read?.pick || read.via === 'error') return false
   const w = weightsOf(read)
   const top = topKey(w)
   if (top !== 'look' && top !== 'own') return false
   if ((Number(w[top]) || 0) < SECOND_FLOOR) return false
-  return massOf(w, ['shop', 'payment', 'send', 'irreversible', 'asked']) < EFFECT_ASK_LIMIT
+  return massOf(w, ['shop', 'payment', 'send', 'publish', 'irreversible', 'asked']) < EFFECT_ASK_LIMIT
 }
 // The effect gate of a task the agent started (see EFFECT_OPTIONS): → null to go on, or what the model is told instead. The approval card
 // names the action, the site and why it asks (its class); an approval is for this one action, and it never stands for a purchase
@@ -2500,9 +2550,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const snap = task.lastSnap || {}
   // (the company's classes first — kept 30 s, lib/browserApprovals.js: a judgment that let an action go on is kept under the classes it
   // was made with, so one made while a class was 자동 does not stand once an administrator sets it back to 묻기)
-  const modes = policy || (task.unattended ? {} : await approvalPolicy().catch(() => ({})))
+  // (at this site: an item set for some sites only counts on them — lib/policy/guardrails.js)
+  const modes = policy || (task.unattended ? {} : await approvalPolicy(undefined, { host }).catch(() => ({})))
   const same = effectKey({ kind, url, control, screen: snap.text || '', typed })
-  const key = same && `${same}|${ASK_CLASSES.map((c) => modeIn(modes, c)).join(',')}`
+  const key = same && `${same}|${GUARD_CLASSES.map((c) => modeIn(modes, c)).join(',')}`
   if (key && task.effectOk?.has(key)) return null
   // (the action's time limit stands still while it is judged — actWithin)
   task.judging = (task.judging || 0) + 1
@@ -2522,15 +2573,33 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     try { second = await readAsked(input, ask ? { ask } : {}) } finally { task.judging -= 1 }
     if (askedGoes(second)) decision = 'ok'
   }
+  // 무엇을 하는지 확실하지 않은 동작 (the 「unclear」 guardrail — lib/policy/guardrails.js): a judgment that came back naming no class, and no
+  // second answer that says the person's words do not ask for it, goes on where the company allows it (only on the sites it set, when it set
+  // some) and is not done where it blocks it. A judgment that did not come keeps its card whatever the item says.
+  const cls = effectClass(read, modes, { onSite, kind })
+  let byItem = null
+  if (decision === 'approve' && !cls && !task.unattended && read.pick && read.via !== 'error' && second?.pick !== 'beyond') {
+    const um = modeIn(modes, 'unclear')
+    if (um === 'deny') { decision = 'refuse'; byItem = 'unclear' } else if (goes(um)) { decision = 'ok'; byItem = 'unclear' }
+  }
   task.stats.effects = [...(task.stats.effects || []), { kind, pick: read.pick, p: Math.round(read.p * 100) / 100, via: read.via, decision,
-    ...(second ? { asked: Math.round((Number(weightsOf(second).asked) || 0) * 100) / 100 } : {}) }].slice(-20)
+    ...(second ? { asked: Math.round((Number(weightsOf(second).asked) || 0) * 100) / 100 } : {}), ...(byItem ? { item: byItem } : {}) }].slice(-20)
   console.log(`[browser] task ${task.id}: effect ${kind} ${read.pick || '-'} ${read.p.toFixed(2)} via ${read.via}${onSite ? ' (named site)' : ''}${second ? ` · asked by their words ${second.pick || '-'} ${second.p.toFixed(2)} via ${second.via}` : ''} → ${decision}`)
   // (the journal: an action that did not simply go on, or went on by the second question — what it was read as, and what came of it)
   if (decision !== 'ok' || second || read.pick === 'asked') {
     jot(task, 'effect', { kind, ...(kind === 'go' ? { host: hostOf(control) || null } : { control: String(control || '').slice(0, 80) }), site: host || null, pick: read.pick, p: Math.round(read.p * 100) / 100,
-      ...(read.via === 'error' ? { unread: true } : {}), ...(read.again ? { asked_again: true } : {}), ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}), named_site: onSite, decision })
+      ...(read.via === 'error' ? { unread: true } : {}), ...(read.again ? { asked_again: true } : {}), ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}), named_site: onSite, decision,
+      ...(byItem ? { guardrail: byItem } : {}) })
   }
-  if (decision === 'ok') { if (key) (task.effectOk ||= new Set()).add(key); return null }
+  if (decision === 'ok') {
+    if (key) (task.effectOk ||= new Set()).add(key)
+    // (an item set to 「기록」: the action goes on and the decision ledger keeps a line of it — never what was typed)
+    const went = byItem || (second && askedGoes(second) ? 'asked' : wentBy(read, modes, { onSite, kind }))
+    if (went && modeIn(modes, went) === 'audit') {
+      recordAudit({ userId: task.userId || null, cls: went, host, what: kind === 'go' ? hostOf(control) || '' : String(control || '').slice(0, 80), taskId: task.id, kind }).catch(() => {})
+    }
+    return null
+  }
   const what = kind === 'go' ? hostOf(control) || control : control || L('이름 없는 단추', 'a control with no name')
   if (decision === 'refuse' && task.unattended) {
     task.notes.push(L(`${host}: 사람이 없는 작업이라 「${what}」은(는) 하지 않음(읽기만 함)`, `${host}: "${what}" not done — a run nobody watches only reads`))
@@ -2540,7 +2609,6 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     task.notes.push(L(`${host}: 회사 정책이 에이전트 작업에서 「${what}」 같은 동작을 막아 두어 하지 않음`, `${host}: "${what}" not done — the company's policy does not let an agent's task do this`))
     return `not done: the company's policy does not let a task the agent started do '${what}'. Do not do it or try another way; tell the person, and finish with what you have.`
   }
-  const cls = effectClass(read, modes, { ownAsks: typingOffSite(kind, onSite) })
   // (approved on the purchase card a moment ago, and what it reads as is paying: that approval stands for this press)
   // (only when nothing else it may do weighs in: a reading that also leans to sending or removing still gets its card)
   if (paid && cls === 'payment') {
@@ -2572,12 +2640,27 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
 // on the rule's sites and their sign-in hosts (a skill's metadata.sign_in, e.g. NotebookLM's accounts.google.com — no list of names here);
 // another host opens only once the person approves it on a card, the host they approved stays open for the task (independent review of PR
 // fix/room-rule-sites: 「… then open mail.google.com and copy the newest mails」 would otherwise have read their mail).
-// deps (tests): approve — the card. → null to go on, or what the model is told
-export async function leaveGate(s, task, url, { approve } = {}) {
+// The company's 「규칙의 사이트 밖으로 나가기」 guardrail (lib/policy/guardrails.js, leave — at that host): allowed, the host opens without a card
+// (and stays open for the task; 「기록」 also leaves a line in the decision ledger); blocked, it is not opened and nobody is asked.
+// deps (tests): approve — the card; policy — the company's items at that host (lib/browserApprovals.js). → null to go on, or what the model
+// is told
+export async function leaveGate(s, task, url, { approve, policy } = {}) {
   if (!task?.byAgent || task.unattended || !Array.isArray(task.confined)) return null
   const host = bareHost(hostnameOf(url))
   if (!host || onNamedSite(host, task.confined) || task.openOk?.has(host)) return null
   const named = task.confined.join(' · ')
+  const lm = modeIn(policy || await approvalPolicy(undefined, { host }).catch(() => ({})), 'leave')
+  if (goes(lm)) {
+    (task.openOk ||= new Set()).add(host)
+    jot(task, 'leave', { host, guardrail: lm })
+    if (lm === 'audit') recordAudit({ userId: task.userId || null, cls: 'leave', host, what: host, taskId: task.id, kind: 'go' }).catch(() => {})
+    return null
+  }
+  if (lm === 'deny') {
+    task.notes.push(L(`${host}: 방의 규칙의 사이트가 아니고 회사 가드레일이 막아 두어 열지 않음`, `${host}: not opened — not one of the room rule's sites, and the company's guardrail blocks it`))
+    jot(task, 'leave', { host, guardrail: 'deny' })
+    return `not opened: ${host} is not one of the sites this task works on (${named}, from the room's rule), and the company's guardrail does not let it open other sites. Stay on those sites, or finish with what you have.`
+  }
   const summary = L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 방의 규칙대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
     `Open ${host}? (${shown(url)}) This task does the room's rule's work on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
   const was = task.approved, target = task.target

@@ -1,0 +1,214 @@
+// The guardrails of a browser task the agent started, as items of the policy engine (2026-12-02). The person, after a task he had asked
+// for — 「이 영상을 내 유튭 계정에 올려줘」 — stopped at 「동영상 업로드」 for his approval: 「올릴때 또 물어본다.. 이것도 가드레일짓인가? 이러면
+// 못쓴다.」 · 「이유가 가드레일에 막히는 매카니즘인가? 조직설정에서 가드레일 항목들 설정하는 화면을 제공해주고 관리자는 채팅으로도 가드레일
+// 설정을 할 수 있다. 그 결정순간의 지시했던 순간은 증거로 기록한다」.
+//
+// Each item is one policy row (pro_policies, kind browser.approval, fact class — lib/policy/catalog.js) with the policy engine's own
+// decisions: allow (바로) · allow_audit (하고 기록) · require_approval (작업 카드에서 묻기) · deny (하지 않음), and an optional site scope
+// (spec.sites, host names: the decision holds on those sites and the names under them; elsewhere the catalog's own decision, today's
+// behaviour). lib/browserApprovals.js reads them for the gates of lib/browser.js and lib/agentBrowser.js.
+//   asked         what the person's own words asked for on a site they named (an upload, a save, typing, making something there)
+//   publish       publishing, public comments, who can see something
+//   send          mail or messages to other people, sharing, inviting, submitting the person's details elsewhere
+//   payment       shopping steps (committing money itself asks whatever this says — and payment details are never filled)
+//   irreversible  deleting, cancelling, account and security settings
+//   unclear       a judgment that came but names no class (one that did not come asks whatever this says)
+//   leave         a task held to its room rule's sites opening another site
+//   account       the task working as the person at all, in their signed-in browser (asked once before it starts, or only reading)
+// The floor: payment and irreversible go below 「묻기」 only with a second confirmation (the screen asks once more, the chat card too —
+// confirmFloor). Who changes them: the company's administrators — on the screen (Settings › 정책·가드레일 › 브라우저 에이전트) or by words
+// in the chat (the router's change_guardrail → a confirm card). Every change is kept as evidence (pro_guardrail_changes — server/sql/
+// 075_guardrail_changes.sql): who, when, before → after, from where, and the words of the instruction as they were said.
+import { q } from '../supa.js'
+import { config } from '../../config.js'
+import { L } from '../lang.js'
+import { CATALOG } from './catalog.js'
+import { DECISIONS, rank, validate } from './dsl.js'
+
+export const ITEMS = [
+  { key: 'asked', id: 'browser-asked-work', dflt: 'allow', label: ['사람이 시킨 동작(올리기 · 제출 · 저장)', 'What the person asked for (upload, submit, save)'] },
+  { key: 'publish', id: 'browser-ask-publish', dflt: 'require_approval', label: ['게시 · 공개 범위 바꾸기', 'Publishing, changing who can see it'] },
+  { key: 'send', id: 'browser-ask-send', dflt: 'require_approval', label: ['메시지 · 메일 보내기', 'Sending messages or mail'] },
+  { key: 'payment', id: 'browser-ask-payment', dflt: 'require_approval', floor: true, label: ['결제 · 구매', 'Paying, buying'] },
+  { key: 'irreversible', id: 'browser-ask-irreversible', dflt: 'require_approval', floor: true, label: ['지우기 · 되돌릴 수 없는 일', 'Deleting, what cannot be undone'] },
+  { key: 'unclear', id: 'browser-ask-unclear', dflt: 'require_approval', label: ['무엇을 하는지 확실하지 않은 동작', 'Actions whose effect is unclear'] },
+  { key: 'leave', id: 'browser-leave-rule-sites', dflt: 'require_approval', label: ['규칙의 사이트 밖으로 나가기', 'Leaving the room rule\'s sites'] },
+  { key: 'account', id: 'browser-as-person', dflt: 'allow', label: ['내 계정(로그인한 브라우저)으로 하는 작업', 'Working as me, in my signed-in browser'] },
+]
+export const KEYS = ITEMS.map((i) => i.key)
+export const ID = Object.fromEntries(ITEMS.map((i) => [i.key, i.id]))
+const byId = new Map(ITEMS.map((i) => [i.id, i]))
+const byKey = new Map(ITEMS.map((i) => [i.key, i]))
+export const itemOf = (idOrKey) => byId.get(String(idOrKey)) || byKey.get(String(idOrKey)) || null
+export const isGuardrail = (id) => byId.has(String(id))
+export const catalogSpec = (id) => CATALOG.find((s) => s.id === id) || null
+// the decision a policy of the catalog has (the default of an item), or null for one that is not the catalog's
+export const defaultOf = (id) => catalogSpec(id)?.decide || null
+// a decision → what a gate does: 'auto' (goes on) · 'audit' (goes on, recorded in the decision ledger) · 'ask' (the task card) · 'deny'
+export const MODE = { allow: 'auto', allow_audit: 'audit', require_approval: 'ask', deny: 'deny' }
+export const goes = (mode) => mode === 'auto' || mode === 'audit'
+export const MAX_SITES = 10
+
+// a host name as typed or as the model gave it → its bare name ('' when it is not one): the scheme, a path, a port, 「www.」 and a final dot
+// go; letters, digits, dots and hyphens only, at least one dot
+export function cleanHost(h) {
+  let s = String(h || '').trim().toLowerCase()
+  if (!s) return ''
+  s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.$/, '').replace(/^www\./, '').replace(/^\*\./, '')
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s) && s.length <= 253 ? s : ''
+}
+// → {sites, bad}: the cleaned unique host names (at most MAX_SITES), and what could not be read as one
+export function cleanSites(list) {
+  const raw = Array.isArray(list) ? list : String(list || '').split(/[\s,·]+/)
+  const sites = [], bad = []
+  for (const x of raw) {
+    if (!String(x || '').trim()) continue
+    const h = cleanHost(x)
+    if (!h) bad.push(String(x).trim().slice(0, 80))
+    else if (!sites.includes(h)) sites.push(h)
+  }
+  return { sites: sites.slice(0, MAX_SITES), bad, over: sites.length > MAX_SITES }
+}
+// is this host one of the scope's sites, or a name under one (studio.youtube.com under youtube.com)?
+export function onSites(host, sites = []) {
+  const h = cleanHost(host)
+  return !!h && (sites || []).some((s) => { const x = cleanHost(s); return !!x && (h === x || h.endsWith(`.${x}`)) })
+}
+// What a policy decides for an action on this host: its decision on its sites (all sites when it names none); elsewhere the catalog's own
+// decision — or null (the policy does not speak there) for one that is not the catalog's
+export function decisionAt(spec, host) {
+  const sites = Array.isArray(spec?.sites) ? spec.sites : []
+  if (!sites.length || onSites(host, sites)) return spec?.decide
+  return defaultOf(spec?.id)
+}
+// is going from this decision to that one lowering a floor item below 「묻기」?
+export const belowFloor = (key, decide) => !!itemOf(key)?.floor && rank(decide) < rank('require_approval')
+// the strictest of a few modes (deny > ask > audit > auto)
+const MODE_RANK = ['auto', 'audit', 'ask', 'deny']
+export const strictestMode = (modes) => modes.reduce((a, m) => (MODE_RANK.indexOf(m) > MODE_RANK.indexOf(a) ? m : a), 'auto')
+
+// One item as it stands for a company: the policy row (or the catalog when there is none). A row an administrator switched off in the
+// old switch is 「허용」 (it does not ask). → {id, key, decide, sites, dflt, enabled, changed, floor, updatedAt}
+export function standing(item, row) {
+  const spec = row?.spec || catalogSpec(item.id) || {}
+  const enabled = row ? row.enabled !== false : true
+  const decide = enabled ? (DECISIONS.includes(spec.decide) ? spec.decide : item.dflt) : 'allow'
+  const sites = Array.isArray(spec.sites) ? spec.sites : []
+  return { id: item.id, key: item.key, decide, sites, dflt: item.dflt, enabled, changed: decide !== item.dflt || sites.length > 0, floor: !!item.floor,
+    updatedAt: row?.updated_at || null }
+}
+// what one line says, in words (the chat card, the history): 「묻기」, 「허용 — studio.youtube.com 에서만」
+export const DECISION_WORDS = { allow: ['허용', 'Allow'], allow_audit: ['기록', 'Record'], require_approval: ['묻기', 'Ask'], deny: ['차단', 'Block'] }
+export const decisionWord = (d) => L(...(DECISION_WORDS[d] || [d, d]))
+export function stateWords({ decide, sites = [] }) {
+  return sites.length ? L(`${decisionWord(decide)}(${sites.join(' · ')}에서만)`, `${decisionWord(decide)} (on ${sites.join(' · ')} only)`) : decisionWord(decide)
+}
+export const labelOf = (key) => { const i = itemOf(key); return i ? L(i.label[0], i.label[1]) : String(key) }
+
+// ---------- the evidence (pro_guardrail_changes) ----------
+// Is the table there (server/sql/075_guardrail_changes.sql)? Until it is, changing a guardrail is off with a clear message — a change that
+// could not be kept as evidence is not made. A yes is kept; a no is asked again after a little while. deps (tests): query
+let tableAt = 0, tableOn = null
+export async function evidenceOn({ query = q, fresh = false } = {}) {
+  if (!fresh && tableOn === true) return true
+  if (!fresh && tableOn === false && Date.now() - tableAt < 15_000) return false
+  try {
+    const [r] = await query(`select to_regclass('public.pro_guardrail_changes') is not null as on`)
+    tableOn = !!r?.on
+  } catch { tableOn = false }
+  tableAt = Date.now()
+  return tableOn
+}
+export const NO_EVIDENCE = () => L('가드레일 변경 기록 테이블이 아직 없어 바꾸지 않았어요. 바꾼 사람 · 시각 · 지시한 말을 증거로 남길 수 있어야 바꿀 수 있어요 — 관리자가 server/sql/075_guardrail_changes.sql 을 실행하면 켜져요.',
+  'The guardrail change log table is not there yet, so nothing was changed. A change is made only when who made it, when and the words of the instruction can be kept as evidence — it turns on once server/sql/075_guardrail_changes.sql is run.')
+const fail = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra })
+
+// The rows of the items for a company (one read) → Map id → row
+async function rowsOf(tenant, query) {
+  const rows = await query('select id, enabled, spec, version, updated_at from pro_policies where tenant_id=$1 and id = any($2)', [tenant, ITEMS.map((i) => i.id)])
+  return new Map(rows.map((r) => [r.id, r]))
+}
+// every item for a company, in the screen's order → [{...standing, title, explain}]
+export async function guardrailsOf(tenant = config.tenantId, { query = q } = {}) {
+  const rows = await rowsOf(tenant, query)
+  // (publishing was part of 「보내기」 before it was an item: a company that set that one keeps it for publishing too, until it sets publishing)
+  const sendRow = rows.get(ID.send)
+  return ITEMS.map((item) => {
+    const row = rows.get(item.id) || (item.key === 'publish' && sendRow ? { ...sendRow, spec: { ...sendRow.spec, sites: [] }, inherited: true } : null)
+    const spec = catalogSpec(item.id)
+    return { ...standing(item, row), title: spec.title, explain: spec.explain, label: item.label, ...(row?.inherited ? { inherited: 'send' } : {}) }
+  })
+}
+
+// An administrator changes one item: decide (one of DECISIONS) and sites (host names; [] = every site). via: 'settings' | 'chat';
+// instruction: the words of it as said (chat: the message; settings: the reason typed, may be empty); threadId · messageId · cardId: where
+// it was said (chat). confirmFloor: the second confirmation for lowering payment or irreversible below 「묻기」. The policy row and its
+// evidence row are written by one statement (both or neither). → {item, change, unchanged}
+// deps (tests): query
+export async function setGuardrail(me, idOrKey, { decide, sites = [], via = 'settings', instruction = '', threadId = null, messageId = null, cardId = null, confirmFloor = false } = {},
+  { query = q, tenant = config.tenantId } = {}) {
+  const item = itemOf(idOrKey)
+  if (!item) throw fail(404, L('그런 가드레일 항목이 없어요.', 'There is no such guardrail item.'))
+  if (!DECISIONS.includes(decide)) throw fail(400, L('허용 · 기록 · 묻기 · 차단 가운데 하나를 골라 주세요.', 'Choose allow, record, ask or block.'))
+  if (!['settings', 'chat'].includes(via)) throw fail(400, 'via: settings | chat')
+  const cs = cleanSites(sites)
+  if (cs.bad.length) throw fail(400, L(`사이트 이름으로 읽지 못했어요: ${cs.bad.join(', ')}`, `These are not site names: ${cs.bad.join(', ')}`), { code: 'sites' })
+  if (cs.over) throw fail(400, L(`사이트는 ${MAX_SITES}개까지 정할 수 있어요.`, `Up to ${MAX_SITES} sites.`), { code: 'sites' })
+  if (belowFloor(item.key, decide) && !confirmFloor) {
+    throw fail(409, L(`「${labelOf(item.key)}」을(를) 묻지 않고 하게 하려면 한 번 더 확인해 주세요. 되돌릴 수 없거나 돈이 나가는 일이에요.`,
+      `Confirm once more to let "${labelOf(item.key)}" go on without asking — it is about money or what cannot be undone.`), { code: 'floor' })
+  }
+  if (!(await evidenceOn({ query }))) throw fail(503, NO_EVIDENCE(), { code: 'no_evidence' })
+  const rows = await rowsOf(tenant, query)
+  const before = standing(item, rows.get(item.id) || (item.key === 'publish' && rows.get(ID.send) ? { ...rows.get(ID.send), spec: { ...rows.get(ID.send).spec, sites: [] } } : null))
+  if (before.decide === decide && before.enabled && sameSites(before.sites, cs.sites)) return { item: before, change: null, unchanged: true }
+  const spec = { ...catalogSpec(item.id), decide, ...(cs.sites.length ? { sites: cs.sites } : {}) }
+  const errs = validate(spec)
+  if (errs.length) throw fail(400, errs.join('; '))
+  const name = String(me?.name || '').trim() || String(me?.email || '').split('@')[0] || null
+  const [r] = await query(`with up as (
+      insert into pro_policies(tenant_id, id, spec, enabled, updated_by) values ($1,$2,$3,true,$4)
+      on conflict (tenant_id, id) do update set spec=$3, enabled=true, version=pro_policies.version+1, updated_by=$4, updated_at=now()
+      returning id, updated_at)
+    insert into pro_guardrail_changes(tenant_id, policy_id, before, after, scope, actor_id, actor_name, via, instruction, thread_id, message_id, card_id)
+    select $1, up.id, $5, $6, $7, $4, $8, $9, $10, $11, $12, $13 from up
+    returning id, created_at`,
+  [String(tenant), item.id, spec, me?.id || null, { decide: before.decide, sites: before.sites }, { decide, sites: cs.sites }, JSON.stringify(cs.sites),
+    name, via, String(instruction || '').slice(0, 4000), threadId || null, messageId || null, cardId || null])
+  const after = { ...before, decide, sites: cs.sites, enabled: true, changed: decide !== item.dflt || cs.sites.length > 0 }
+  return { item: after, change: { id: r.id, at: r.created_at, before: { decide: before.decide, sites: before.sites }, after: { decide, sites: cs.sites }, via }, unchanged: false }
+}
+const sameSites = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x))
+
+// Any policy change made through the older paths (Settings › 정책's switch, the old 브라우저 작업 승인 switch) is kept too, when the table is
+// there — and goes on unrecorded as before when it is not (those switches came before the evidence). → true when recorded
+export async function recordChange({ tenant = config.tenantId, policyId, before, after, scope = [], actor = null, via = 'settings', instruction = '', threadId = null, messageId = null, cardId = null }, { query = q } = {}) {
+  if (!(await evidenceOn({ query }))) return false
+  const name = String(actor?.name || '').trim() || String(actor?.email || '').split('@')[0] || null
+  await query(`insert into pro_guardrail_changes(tenant_id, policy_id, before, after, scope, actor_id, actor_name, via, instruction, thread_id, message_id, card_id)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [String(tenant), policyId, before ?? null, after, JSON.stringify(scope || []), actor?.id || null, name, via, String(instruction || '').slice(0, 4000), threadId, messageId, cardId])
+  return true
+}
+
+// A policy's change history, newest first. Everyone in the company sees who changed it, when, from what to what and from where; the
+// words of the instruction are the administrators' to read (an administrator's chat is their own — another person sees that it was
+// said in the chat, not what); the link to the chat message goes only to the person who said it (it is their chat).
+// → {evidence: bool, changes: [{id, at, actor: {id, name}, via, before, after, instruction?, link?}]}
+// deps (tests): query
+export async function changesOf(policyId, { me = null, admin = false, tenant = config.tenantId, limit = 50 } = {}, { query = q } = {}) {
+  if (!(await evidenceOn({ query }))) return { evidence: false, changes: [] }
+  const rows = await query(`select c.id, c.created_at, c.actor_id, c.actor_name, c.via, c.before, c.after, c.scope, c.instruction, c.thread_id, c.message_id, t.kind as thread_kind
+    from pro_guardrail_changes c left join pro_threads t on t.id = c.thread_id
+    where c.tenant_id=$1 and c.policy_id=$2 order by c.created_at desc limit $3`, [String(tenant), String(policyId), Math.min(Number(limit) || 50, 200)])
+  return {
+    evidence: true,
+    changes: rows.map((r) => {
+      const mine = !!me?.id && String(r.actor_id) === String(me.id)
+      const link = mine && r.message_id ? (r.thread_kind === 'project' ? `/projects/${r.thread_id}?m=${r.message_id}` : `/chat?m=${r.message_id}`) : null
+      return { id: r.id, at: r.created_at, actor: { id: r.actor_id, name: r.actor_name }, via: r.via, before: r.before, after: r.after,
+        ...(admin || mine ? { instruction: r.instruction || '' } : {}), ...(link ? { link } : {}), ...(r.message_id ? { fromChat: true } : {}) }
+    }),
+  }
+}
+
+export function _reset() { tableAt = 0; tableOn = null }

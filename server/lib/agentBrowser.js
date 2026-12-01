@@ -41,6 +41,8 @@ import { scopePattern } from './projectTopics.js'
 import { L } from './lang.js'
 import { config } from '../config.js'
 import * as J from './runJournal.js'
+import * as BA from './browserApprovals.js'
+import { strictestMode } from './policy/guardrails.js'
 
 // the agent's MCP call waits at most a few minutes for the answer (deepagents' streamable-HTTP read timeout is 5)
 export const WAIT_MS = () => Math.min(Number(process.env.PRO_BROWSER_TOOL_MS) || 240000, 240000)
@@ -243,13 +245,20 @@ export const unattendedLogins = () => process.env.PRO_BROWSER_TOOL_LOGINS === 'u
 // The label people know the work by: 「브라우저 · NotebookLM」
 export const browserLabel = (sk) => `${L('브라우저', 'Browser')}${sk ? ` · ${sk.label || sk.name}` : ''}`
 
+// The company's 「account」 guardrail at the sites a task would work on (lib/policy/guardrails.js — the strictest of them): 'auto' · 'audit' ·
+// 'ask' · 'deny'. A policy that cannot be read is the default (it goes on, as before the item)
+export async function asPersonMode(sites = []) {
+  const modes = await Promise.all((sites.length ? sites : ['']).map((host) => BA.approvalPolicy(undefined, { host }).then((p) => p.account || 'auto').catch(() => 'auto')))
+  return strictestMode(modes)
+}
+
 // Starts a browser task for the agent. user: {id, email, name} (the JWT's); conv: X-Conversation-Id; jwt: the token the call came with
 // (a handback's session when a fresh one cannot be had; dropped once the task is over). files: names of this conversation's files the
 // site work needs (browser_task files). → the record (rec.id is the task's card id) — or throws (refused, bad skill, too many under way).
 // deps (tests): run — lib/browser.js runBrowserTask; live — resolveCaller's
 // deps (tests): sitesOf — namedSites; cancel — lib/browser.js cancel (stopTasksOf); room — resolveCaller's (classicRoom); filesOf — lib/browserFiles.js namedFiles
-// ruleOf — lib/roomRules.js ruleOf (the room's rule)
-export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf } = {}) {
+// ruleOf — lib/roomRules.js ruleOf (the room's rule); guardOf — asPersonMode (the 「account」 guardrail at the task's sites)
+export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode } = {}) {
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) {
     throw Object.assign(new Error(`no browser skill named "${skill}" — use one of: ${browserSkills().map((s) => s.name).join(', ') || '(none)'}, or leave skill out`), { status: 400 })
@@ -339,12 +348,22 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       "The reading of which site the person's words mean did not come back this time, so the browser task was not started. It is a passing failure: do not ask the person — make the same call again now.")), { status: 503, retry: true, unread: true })
   }
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
-  const acting = person && sites.length > 0 && forRule
+  const wouldAct = person && sites.length > 0 && forRule
+  // 내 계정(로그인한 브라우저)으로 하는 작업 (the company's 「account」 guardrail — lib/policy/guardrails.js, at the task's sites: the strictest
+  // of them): allowed, as before; 「기록」, as before with a line in the decision ledger; 「묻기」, the task asks once on its card before it
+  // opens or does anything (lib/browser.js askFirst); 「차단」, it only reads public pages, in a browser of its own
+  const accountMode = wouldAct ? await Promise.resolve(guardOf(sites)).catch(() => 'auto') : 'auto'
+  const acting = wouldAct && accountMode !== 'deny'
   // why a task only reads (kept on the task, its card and its address, and given in the tool's result — 2026-11-29 production: a task that
   // only read left no trace of why but a server log line)
   const readOnlyWhy = acting ? '' : classic ? 'a Process GPT chat room (no chat in Lite)'
-    : person ? (unread ? `no reading of the person's words came${again ? ' (asked twice)' : ''}` : !forRule ? "the room's rule names another site than this task's" : "the person's words name no site")
-      : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
+    : wouldAct ? "the company's guardrail does not let a task the agent started work as the person (their signed-in browser)"
+      : person ? (unread ? `no reading of the person's words came${again ? ' (asked twice)' : ''}` : !forRule ? "the room's rule names another site than this task's" : "the person's words name no site")
+        : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
+  const askFirst = acting && accountMode === 'ask'
+    ? L(`에이전트가 시작한 이 작업이 내 계정(로그인한 브라우저)으로 ${sites.join(' · ')} 에서 일해도 될까요? 회사 가드레일이 이런 작업을 시작하기 전에 묻게 해 두었어요. 승인하면 이 작업 안에서는 다시 묻지 않아요(결제 · 보내기처럼 따로 묻는 동작은 그대로 물어요).`,
+      `May this task the agent started work as you (your signed-in browser) on ${sites.join(' · ')}? The company's guardrail has such tasks ask before they begin. Once approved it does not ask this again (actions that ask on their own — paying, sending — still do).`)
+    : ''
   // (what came of the reading, for the journal: on the first try, on the second, or none — and whether the room's rule was this message's)
   const sitesRead = !person ? null : unread ? (again ? 'none, asked twice' : 'none') : again ? 'second try' : 'first try'
   const ruleSaid = !rule ? null : ruled ? `applied${ruleRun ? ' (the room took the message as the rule\'s)' : ''}${forRule ? '' : ', not to this task\'s site'}`
@@ -368,7 +387,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confine ? { confined: confine } : {}),
-      queue: { asked: said, default: 'after' }, background, sites, ...(given.length ? { files: given } : {}) }
+      queue: { asked: said, default: 'after' }, background, sites, ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}) }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
     // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one
     : { userId: user.id, threadId: who.threadId, goal: `${goal}${READ_ONLY()}`, startUrl, ...(sk ? { skill: sk.name } : {}), unattended: true, noVault: classic || !unattendedLogins(),
@@ -381,7 +400,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   try { running = Promise.resolve(run({ ...args, ...(conv ? { conv: String(conv) } : {}), byAgent: true, onCard: (id) => cardOf(id) })) } catch (e) { uncount(); throw e }
   // (tenant: the company the call came in for — the task's own address answers only there)
   // (from: what told it the person is there — their live turn, or their request in the records when no turn here knows of it)
-  const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: person && !acting, unread: person && !acting && unread,
+  const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: person && !acting && !wouldAct, unread: person && !acting && unread, guarded: wouldAct && !acting,
     otherSite: person && !acting && !unread && !forRule, byAgent: true, turn, said, goal,
     skill: sk?.name || '', label: browserLabel(sk), steps: (view?.plan?.steps || []).map((s) => s.text || String(s)), run: running, result: null,
     delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites,
@@ -395,6 +414,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     // (the run journal: whether it acts for the person or only reads, and why — lib/runJournal.js)
     J.note({ userId: rec.userId, threadId: rec.threadId || null, taskId: rec.id, conv: rec.conv || null, source: 'agent', kind: 'browser_task',
       data: { attended: !!rec.attended, ...(rec.from ? { from: rec.from } : {}), how: who.how || null, ...(readOnlyWhy ? { read_only_why: readOnlyWhy } : {}), sites: sites.length,
+        ...(accountMode !== 'auto' ? { as_person: accountMode } : {}),
         ...(sitesRead ? { sites_read: sitesRead } : {}), ...(fails.length ? { sites_read_failed: fails.slice(0, 3) } : {}), ...(ruleSaid ? { room_rule: ruleSaid } : {}), skill: rec.skill || null, host: hostOf(startUrl) || null } })
     uncount()
   }
@@ -402,6 +422,8 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   rec.given = { files: given.map((f) => f.name), missing: named.missing || [], ambiguous: named.ambiguous || [], dropped: named.dropped || [], readOnly: !acting }
   if (files?.length) console.log(`[agent-browser] ${rec.id}: files given ${given.length} · not found ${rec.given.missing.length} · ambiguous ${rec.given.ambiguous.length} · dropped ${rec.given.dropped.length}${acting ? '' : ' (read only)'}`)
   settled.then((r) => ended(rec, r))
+  // (「기록」: the task works as the person, and the decision ledger keeps a line of it)
+  if (acting && accountMode === 'audit') BA.recordAudit({ userId: rec.userId, cls: 'account', host: sites.join(' · '), what: L('내 계정으로 일하는 작업', 'a task working as the person'), taskId: rec.id }).catch(() => {})
   // (stopped while its card went up: the task stops at once — 멈추기 found no record of it then)
   if (turn?.stopped && !rec.result) stopTasksOf(turn, cancel ? { cancel } : {})
   if (turn) {
@@ -586,6 +608,8 @@ const GUIDE = {
   // in a room whose rule already said what to do) — they are told plainly, once, with what they can do
   unread: () => 'Again no reading of which site the person\'s words mean came back (the model that reads them did not answer), so this task only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). '
     + 'Do not start another browser task for this now. Tell the person in one line that the site could not be worked out just now: naming the site in their message, or sending it again in a moment, will do it. Do not ask them to sign in or to allow their account — that is not what was missing.',
+  // the company's 「account」 guardrail blocks tasks the agent starts from working as the person (lib/policy/guardrails.js)
+  guarded: () => 'The company\'s guardrail does not let a task the agent started work as the person (in their signed-in browser), so this task only read public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). Do not start another browser task for the same work. Tell the person in one line; a company administrator can change it in Settings › 정책·가드레일 › 브라우저 에이전트.',
   // the room's rule gave the sites, and this task is not for one of them
   otherSite: () => 'The sites this task may work on come from the room\'s rule the person set, and this task is not for one of them (its skill and start address are elsewhere), so it only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). The rule\'s own work is done with the rule\'s skill or on its site, and that task stays on the rule\'s sites: another site opens only if the person approves it on a card.',
   // a task asked for from Process GPT's own chat (no chat in Lite): nothing is shown in Lite, and nobody can answer it there
@@ -600,7 +624,7 @@ const FINAL = new Set(['done', 'failed', 'needs_review', 'cancelled', 'stopped']
 export const isFinal = (out) => FINAL.has(out?.state) && !!out?.task_id && 'summary' in (out || {})
 
 // what the agent is told about a task that only reads, the person there: no reading came · their words name no site; else nobody watches
-const readOnlyNote = (rec) => (rec.unread ? GUIDE.unread() : rec.otherSite ? GUIDE.otherSite() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended())
+const readOnlyNote = (rec) => (rec.guarded ? GUIDE.guarded() : rec.unread ? GUIDE.unread() : rec.otherSite ? GUIDE.otherSite() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended())
 // why a task the agent started only reads (startTask readOnlyWhy), in what the agent gets: {read_only_why}
 const readOnlyOf = (rec) => (!rec.attended && !rec.fromCard && rec.readOnlyWhy ? { read_only_why: rec.readOnlyWhy } : {})
 // a task under way → {state, task_id, progress, question?, options?, note}
