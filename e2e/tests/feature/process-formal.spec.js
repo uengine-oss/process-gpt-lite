@@ -20,6 +20,7 @@
 //   F-PO-33 병목 보기를 BPMN 위에(2026-11-30 「지금 라이트 버전에 만들어 놓은 기존 BPMN 위에다가 뿌리던 병목 그 표시 방법하고 에이전트의 그 뭐 구간
 //   분석하고 … 다 연동이 되면 좋겠어요」): 건 · 할 일을 넣고 병목 보기 → BPMN — 병목 칠 · 꼬리표 · 굵은 흔한 길 · 범례 · 에이전트 구간, 지도 ↔ BPMN 에서
 //   패널은 그대로(다시 읽지 않음), 단계를 누르면 단계 패널, 고쳐 보기의 「→」, 시뮬레이션이 칠하는 동안은 시뮬레이션 · 닫으면 돌아옴, 휴대폰은 단계 단추마다
+//   F-PO-36 휴대폰 가로(915×412): 지도 · BPMN 화면이 아래로 스크롤되어 지도 칸이 화면 가득 — 큰 창은 그대로 한 화면(2026-12-01 08:45 녹화)
 // 자기 스택을 띄운다(lib/localStack.js — 실제 BFF(테넌트 pf-formal-e2e, PRO_BACKGROUND=0) + 로컬 Supabase + Vite, BFF :9141 · 웹 :5541). 로컬에는
 // Ontological 이 없어 회사 그래프만 BFF 안의 대역(server/test/fixtures/graphBoot.mjs, 제어 문 :9146)이고, 모델은 대역(:9147 — 문서 읽기에
 // 정해 둔 절차를 돌려준다)이다. 회사 · 사람은 지어낸 것(한빛정밀(주): 김도현 관리자 · 정하윤 영업 · 오세린 재무 · 문태경 대표).
@@ -1076,4 +1077,41 @@ test('F-PO-35 전체 화면은 BPMN 탭에서도 같은 것, 시뮬레이션은 
   await expect(page.getByTestId('onto-view-tabs')).toHaveAttribute('data-view', 'bpmn')
   expect(page.errors).toEqual([])
   await page.context().close()
+})
+
+// 2026-12-01 08:45 휴대폰 녹화: 「여기 세로모드에서는 스크롤이 되는데 이 프로세스 지도 메뉴에서 이렇게 가로 모드가 되면 스크롤이 안됩니다」 — 가로로 돌린
+// 휴대폰(폭 915 > 휴대폰 배치 760, 높이 412)은 데스크톱 배치가 되는데, 그 배치는 창 높이에 묶여 스크롤이 없어 지도 칸이 아래로 잘려 있었다.
+const LANDSCAPE = { viewport: { width: 915, height: 412 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2.625, locale: 'ko-KR' }
+test('F-PO-36 휴대폰 가로 — 지도 · BPMN 화면이 아래로 스크롤되어 지도 칸이 화면 가득 보이고, 큰 창은 스크롤 없이 그대로', async ({ browser }) => {
+  for (const [view, name] of [['', 'map'], ['&view=bpmn', 'bpmn']]) {
+    const page = await open(browser, KIM, LANDSCAPE, `/process-map?proc=${encodeURIComponent(KEY)}${view}`)
+    if (view) await expect(page.locator('.bpmn[data-ready="1"]')).toBeVisible({ timeout: 20_000 })
+    const content = page.locator('.pmap > .content')
+    const card = page.locator('.pmap > .content > .card')
+    await expect(card).toBeVisible()
+    const before = await content.evaluate((el) => ({ top: el.scrollTop, sh: el.scrollHeight, ch: el.clientHeight, oy: getComputedStyle(el).overflowY }))
+    expect(before.oy).toBe('auto')
+    expect(before.sh, '창보다 긴 화면').toBeGreaterThan(before.ch)
+    await shot(page, `915x412-36-${name}-top`)
+    // 손가락으로 올리듯(지도 칸 밖 — 제목 위에서): 화면이 내려가 지도 칸의 아래 끝까지 보인다
+    const title = await page.locator('.pmap .head h1').boundingBox()
+    await page.mouse.move(title.x + 20, title.y + 10)
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 250)
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(before.top + 100)
+    await content.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    const box = await card.boundingBox()
+    expect(box.height, '지도 칸은 화면 가득(가로 휴대폰 높이 412 - 96)').toBeGreaterThanOrEqual(300)
+    expect(box.y + box.height, '지도 칸의 아래 끝이 화면 안').toBeLessThanOrEqual(412 + 1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), '가로 넘침 없음').toBe(true)
+    await shot(page, `915x412-36-${name}-scrolled`)
+    expect(page.errors).toEqual([])
+    await page.context().close()
+  }
+  // 큰 창(1280×860)은 예전처럼 한 화면 — 스크롤이 생기지 않고 지도 칸이 남은 높이를 채운다
+  const wide = await open(browser, KIM, WIDE)
+  const w = await wide.locator('.pmap > .content').evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }))
+  expect(w.sh).toBeLessThanOrEqual(w.ch + 1)
+  const wb = await wide.locator('.pmap > .content > .card').boundingBox()
+  expect(wb.height).toBeGreaterThan(400)
+  await wide.context().close()
 })
