@@ -80,6 +80,9 @@ export const browserConnector = {
         files: z.array(z.string()).max(10).optional().describe('Names (or workspace paths) of files of this conversation the site work needs, at most 10 — e.g. a PDF you made of a page the site cannot import') }),
       // ctx: {conv, jwt, user} — the call's conversation and token (mcp/connectors.js)
       run: (userId, { goal, start_url, skill, files }, ctx = {}) => inTheirLang(userId, async () => {
+        // (the call's whole answer stays within the agent's MCP read timeout — deepagents' langchain-mcp-adapters streamable-HTTP default,
+        // 300 s: the time startTask took — reading the person's words, up to 12 + 20 s — comes off the wait that follows)
+        const t0 = Date.now()
         // (or one the company lets its tasks open on its own network — PRO_BROWSER_PRIVATE_ALLOW, lib/privateNet.js)
         if (start_url && !publicAddress(start_url) && !allowedHere(start_url)) throw new Error(L(`공개 웹 주소만 열 수 있어요: ${start_url}`, `Only public web addresses can be opened: ${start_url}`))
         if (!String(goal || '').trim()) throw new Error(L('할 일(goal)이 비어 있어요.', 'The goal is empty.'))
@@ -88,7 +91,7 @@ export const browserConnector = {
         const rec = await AB.startTask({ user: { id: userId, email: u.email || '', name }, conv: ctx.conv || null, jwt: ctx.jwt || '', goal: String(goal).trim(), startUrl: start_url || '', skill: skill || '',
           files: Array.isArray(files) ? files.map(String) : [] })
         // (what came of the files it named: on this first answer only)
-        return answered(rec, { ...await AB.follow(rec, AB.WAIT_MS(), { signal: ctx.signal }), ...AB.givenShape(rec) }, ctx)
+        return answered(rec, { ...await AB.follow(rec, Math.max(5_000, AB.WAIT_MS() - (Date.now() - t0)), { signal: ctx.signal }), ...AB.givenShape(rec) }, ctx)
       }),
     },
     {

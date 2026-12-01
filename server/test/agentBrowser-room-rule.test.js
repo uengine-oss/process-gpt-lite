@@ -181,8 +181,22 @@ test('링크만 + 내가 이 방에 정한 NotebookLM 규칙: 작업은 내 계�
   assert.ok(m.calls[0].user.includes(RULE_SAID), '사이트 읽기가 규칙의 말을 받았다')
   const d = await journalOf(rec)
   if (journal) assert.deepEqual({ read: d?.sites_read, rule: d?.room_rule, why: d?.read_only_why ?? null }, { read: 'first try', rule: 'applied', why: null })
-  t.finish()
   AB._tasks.delete(rec.id)
+  // the rule gave the only sites: another task the agent starts in that turn — for the page the link opens, no skill — only reads
+  // (independent review: the rule's site must not make every task of the turn the person's own)
+  const m2 = linkReader()
+  const r2 = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '링크의 글을 읽어 요약한다', startUrl: LINK }, { run, sitesOf: reading(m2) })
+  assert.deepEqual({ attended: r2.attended, why: r2.readOnlyWhy, unattended: runs.at(-1).unattended, noVault: runs.at(-1).noVault },
+    { attended: false, why: "the room's rule names another site than this task's", unattended: true, noVault: true })
+  assert.match(AB.resultShape({ ...r2, result: { state: 'done' } }).note, /come from the room's rule the person set, and this task is not for one of them/)
+  const d2 = await journalOf(r2)
+  if (journal) assert.equal(d2?.room_rule, "applied, not to this task's site")
+  AB._tasks.delete(r2.id)
+  // …and one that starts on the rule's site, with no skill, acts
+  const r3 = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '노트북을 만든다', startUrl: 'https://notebooklm.google.com/' }, { run, sitesOf: reading(linkReader()) })
+  assert.equal(r3.attended, true)
+  AB._tasks.delete(r3.id)
+  t.finish()
 })
 
 test('규칙이 없는 방의 링크만: 예전처럼 공개 페이지를 읽기만 — 사이트 읽기에 규칙도 가지 않는다', { skip: !up }, async () => {
@@ -247,46 +261,64 @@ test('사이트 읽기가 한 번 오지 않으면 한 번 더 — 두 번째에
   AB._tasks.delete(rec.id)
 })
 
-test('두 번 다 오지 않으면 읽기만(안전한 기본) — 까닭에 「asked twice」, 에이전트에게는 사람에게 다시 묻지 말고 한 번 더 시작하라고', { skip: !up }, async () => {
+test('두 번 다 오지 않으면: 그 턴의 첫 번째는 작업을 시작하지 않고 에이전트에게 지금 다시 부르라고(사람에게 묻지 말고), 두 번째는 예전처럼 읽기만 — 사람에게 한 줄로 알리라고', { skip: !up }, async () => {
   const conv = `conv-rr-unread-${HARIN}`
   const tid = await room(HARIN, conv)
   await setRule(tid, { by: HARIN })
   const t = liveTurn(HARIN, tid, conv, { said: '이 영상을 내 유튭 계정에 올려줘' })
-  const m = fakeModel([timeout(), timeout()])
-  const rec = await call(HARIN, conv, m)
+  const n0 = runs.length
+  // the first time in the turn: nothing starts (a task that only reads is of no use) — a retryable error that says to call again now
+  await assert.rejects(call(HARIN, conv, fakeModel([timeout(), timeout()])), (e) => e.status === 503 && e.retry === true && /같은 호출을 지금 한 번 더 하세요/.test(e.message) && /사람에게 묻지 말고/.test(e.message))
+  assert.equal(runs.length, n0, '작업 카드가 서지 않았다')
+  if (journal) {
+    const rows = (await J.read({ userId: HARIN, threadId: tid })).filter((r) => r.kind === 'browser_task_unread')
+    assert.deepEqual(rows.map((r) => ({ read: r.data.sites_read, failed: r.data.sites_read_failed })), [{ read: 'none, asked twice', failed: ['timeout', 'timeout'] }])
+  }
+  // the second time in that turn: the task starts as before, reading only — and the agent tells the person, it does not try again
+  const rec = await call(HARIN, conv, fakeModel([timeout(), new Error('LLM 502: words of the gateway')]))
   assert.deepEqual({ attended: rec.attended, why: rec.readOnlyWhy }, { attended: false, why: "no reading of the person's words came (asked twice)" })
   assert.equal(runs.at(-1).unattended, true)
   assert.equal(runs.at(-1).readOnlyWhy, rec.readOnlyWhy, '카드에도')
   const out = AB.resultShape({ ...rec, result: { state: 'done' } })
   assert.equal(out.read_only_why, rec.readOnlyWhy)
-  assert.match(out.note, /do not ask them to name the site, to sign in or to allow their account/)
-  assert.match(out.note, /start the same browser_task once more/)
-  assert.doesNotMatch(out.note, /the person names it/)
-  assert.match(AB.liveShape(rec, { state: 'running' }).note, /passing failure/)
+  assert.match(out.note, /Do not start another browser task for this now\. Tell the person in one line/)
+  assert.match(out.note, /Do not ask them to sign in or to allow their account/)
+  assert.doesNotMatch(out.note, /the person names it|start the same browser_task/)
+  assert.match(AB.liveShape(rec, { state: 'running' }).note, /Again no reading/)
   const d = await journalOf(rec)
-  if (journal) assert.deepEqual({ read: d?.sites_read, failed: d?.sites_read_failed, why: d?.read_only_why, rule: d?.room_rule }, { read: 'none, asked twice', failed: ['timeout', 'timeout'], why: rec.readOnlyWhy, rule: 'not known (no reading came)' })
+  if (journal) assert.deepEqual({ read: d?.sites_read, failed: d?.sites_read_failed, why: d?.read_only_why, rule: d?.room_rule }, { read: 'none, asked twice', failed: ['timeout', 'model service 502'], why: rec.readOnlyWhy, rule: 'not known (no reading came)' })
   t.finish()
   AB._tasks.delete(rec.id)
+  // (a new turn counts afresh)
+  const t2 = liveTurn(HARIN, tid, conv, { said: '이 영상을 내 유튭 계정에 올려줘' })
+  await assert.rejects(call(HARIN, conv, fakeModel([timeout(), timeout()])), (e) => e.status === 503)
+  t2.finish()
 })
 
-test('방 판정이 규칙 실행으로 고른 턴(스킬 없는 규칙의 실행 · ruleRun): 사이트 읽기가 오지 않아도 규칙의 스킬 사이트에서 한다', { skip: !up }, async () => {
+test('방 판정이 규칙 실행으로 고른 턴(스킬 없는 규칙 · ruleRun): 사이트 읽기는 규칙의 일로 읽고, 규칙의 말이 가리키는 사이트에서 한다 — 읽기가 오지 않으면 다른 턴과 같다', { skip: !up }, async () => {
+  // (a rule with a browser skill is run by the room itself — lib/agent.js startBrowserTurn: only a rule with none reaches the agent this way)
   const conv = `conv-rr-run-${HARIN}`
   const tid = await room(HARIN, conv)
-  const ruleId = await setRule(tid, { by: HARIN })
+  const NOTES_SAID = '앞으로 이 방에 올리는 링크는 notes.example 에 정리해 줘'
+  const [{ id: ruleId }] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','text',$2) returning id`,
+    [tid, JSON.stringify({ text: '알겠습니다.', roomRule: { said: NOTES_SAID, action: '이 링크를 notes.example 에 정리한다', skill: '', runs: 0, by: HARIN } })])
   const t = liveTurn(HARIN, tid, conv, { ruleRun: ruleId })
-  const m = fakeModel([timeout(), timeout()])
-  const rec = await call(HARIN, conv, m)
+  // the reading is told the room took it as the rule's: the rule's sites count even with 「rule」 left out of its answer
+  const m = fakeModel([{ sites: [], skills: [], rule_sites: ['notes.example'], rule_skills: [] }])
+  const rec = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '링크를 정리한다', startUrl: 'https://notes.example/new' }, { run, sitesOf: reading(m) })
   assert.deepEqual({ attended: rec.attended, why: rec.readOnlyWhy, rule: rec.rule }, { attended: true, why: '', rule: { id: ruleId, applied: true, byRoom: true } })
-  assert.deepEqual(runs.at(-1).sites, ['notebooklm.google.com', 'notebook.google.com'])
-  assert.deepEqual(runs.at(-1).said, [LINK, RULE_SAID])
+  assert.deepEqual(runs.at(-1).sites, ['notes.example'])
+  assert.deepEqual(runs.at(-1).said, [LINK, NOTES_SAID])
   assert.match(m.calls[0].user, /already took this message as one the rule is about/)
   const d = await journalOf(rec)
-  if (journal) assert.deepEqual({ read: d?.sites_read, rule: d?.room_rule }, { read: 'none, asked twice', rule: "applied (the room took the message as the rule's)" })
-  t.finish()
+  if (journal) assert.deepEqual({ read: d?.sites_read, rule: d?.room_rule }, { read: 'first try', rule: "applied (the room took the message as the rule's)" })
   AB._tasks.delete(rec.id)
+  // no reading: as in any turn — nothing starts the first time (a rule with no skill has no sites of its own to fall back on)
+  await assert.rejects(AB.startTask({ user: { id: HARIN }, conv, goal: '링크를 정리한다', startUrl: 'https://notes.example/new' }, { run, sitesOf: reading(fakeModel([timeout(), timeout()])) }), (e) => e.status === 503)
+  t.finish()
   // (a turn marked with another rule — one turned off and set again since — is not this rule's run)
   const t2 = liveTurn(HARIN, tid, conv, { ruleRun: crypto.randomUUID() })
-  const r2 = await call(HARIN, conv, fakeModel([timeout(), timeout()]))
+  const r2 = await AB.startTask({ user: { id: HARIN }, conv, goal: '링크를 정리한다', startUrl: 'https://notes.example/new' }, { run, sitesOf: reading(fakeModel([{ sites: [], skills: [], rule: false, rule_sites: ['notes.example'] }])) })
   assert.equal(r2.attended, false)
   t2.finish()
   AB._tasks.delete(r2.id)
@@ -321,7 +353,9 @@ test('규칙을 읽지 못하면(데이터베이스) 규칙 없이 — 작업은
 // ---------- 동작 판정: 사람의 말이 시킨 동작은 묻지 않는다(no database) ----------
 // 2026-12-02 06:08 휴대폰: 「이 영상을 내 유튭 계정에 올려줘」 — studio.youtube.com 에서 「동영상 업로드」가 「이 동작이 무엇을 하는지 확실하지
 // 않아」 카드로 멈췄다(「올릴때 또 물어본다.. 이것도 가드레일짓인가? 이러면 못쓴다.」). 흐린 판정은 말한 사이트에서 「사람의 말이 이 동작을
-// 시키는가」를 한 번 더 묻고, 그렇다면(0.7 이상, 반대쪽 0.15 미만) 카드 없이 한다. 결제 · 보내기 · 지우기로 기운 판정은 그 카드 그대로.
+// 시키는가」를 한 번 더 묻고, 그렇다면(0.7 이상, 반대쪽 0.15 미만) 카드 없이 한다. 둘째 질문은 첫 판정이 와서 보기 · 자기 작업 공간으로 0.4 이상
+// 기울고 묻는 갈래(장보기 · 결제 · 보내기 · 지우기 · 사람이 말한 동작)에는 모두 합쳐 0.15 미만일 때만 — 판정이 오지 않으면 같은 판정을 한 번 더
+// 묻고, 그래도 없으면 카드. 결제 · 보내기 · 지우기 · 사람이 말한 동작으로 기운 판정은 그 카드 그대로(독립 검토).
 const YT_SAID = ['이 영상을 내 유튭 계정에 올려줘']
 const ytTask = (more = {}) => ({ id: 't', byAgent: true, unattended: false, said: YT_SAID, sites: ['studio.youtube.com'], stats: {}, notes: [],
   lastSnap: { title: '채널 콘텐츠 - YouTube Studio', text: '채널 콘텐츠 동영상 업로드 만들기' }, ...more })
@@ -332,7 +366,8 @@ function gateJudge({ first, second }) {
   const ask = async (x) => {
     const asked = x.options.some((o) => o.key === 'beyond')
     calls.push({ asked, state: x.state, question: x.question })
-    const a = asked ? second : first
+    const a0 = asked ? second : first
+    const a = Array.isArray(a0) ? (a0.length > 1 ? a0.shift() : a0[0]) : a0
     if (a instanceof Error) throw a
     return { probabilities: a, via: 'test' }
   }
@@ -356,10 +391,11 @@ test('동작 판정: 「올려줘」의 업로드는 말한 사이트에서 카�
   // (kept like any judgment that let it go on: the same control on the same screen is not asked again)
   assert.equal(await BR.effectGate(null, task, at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {} }), null)
   assert.equal(j.calls.length, 2)
-  // no first judgment at all (the model did not answer in time): the second question still decides
-  j = gateJudge({ first: new Error('judge took over 15000 ms'), second: { asked: 0.9 } })
-  assert.equal(await BR.effectGate(null, ytTask(), at('파일 선택'), { ask: j.ask, approve: c.approve, policy: {} }), null)
-  assert.equal(c.cards.length, 0)
+  // no first judgment (the model did not answer in time): the same seven-way question once more — never the second question in its place
+  j = gateJudge({ first: [new Error('judge took over 15000 ms'), { own: 0.6 }], second: { asked: 0.9 } })
+  const t2 = ytTask()
+  assert.equal(await BR.effectGate(null, t2, at('파일 선택'), { ask: j.ask, approve: c.approve, policy: {} }), null)
+  assert.deepEqual({ firsts: j.firsts(), seconds: j.seconds(), cards: c.cards.length }, { firsts: 2, seconds: 1, cards: 0 })
   // with the room rule's words among the person's (lib/agentBrowser.js passes them when the rule is this message's): the judge sees both
   j = gateJudge({ first: { own: 0.5 }, second: { asked: 0.9 } })
   const NBT = { ...ytTask(), said: [LINK, RULE_SAID], sites: ['notebooklm.google.com'] }
@@ -397,11 +433,46 @@ test('동작 판정: 말하지 않은 공개 게시 · 지우기 · 결제는 �
   c = cardsOf()
   assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
   assert.equal(c.cards.length, 1)
-  // the second question gives no answer: the card says it is unclear, as before
-  j = gateJudge({ first: { own: 0.5 }, second: new Error('judge took over 15000 ms') })
-  c = cardsOf()
-  assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
-  assert.match(c.cards[0], /이 동작이 무엇을 하는지 확실하지 않아/)
+  // the second question gives no answer, or a yes too weak: the card says it is unclear, as before (「not in your words」 only for a no)
+  for (const second of [new Error('judge took over 15000 ms'), { asked: 0.6 }]) {
+    j = gateJudge({ first: { own: 0.5 }, second })
+    c = cardsOf()
+    assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+    assert.match(c.cards[0], /이 동작이 무엇을 하는지 확실하지 않아/)
+  }
+})
+
+test('동작 판정(독립 검토): 「올려줘」 뒤의 게시 · 판정이 오지 않은 동작 · 묻는 갈래에 고르게 나뉜 판정은 둘째 질문 없이 카드', async () => {
+  const BR = await import('../lib/browser.js')
+  const cases = [
+    // a publish step read as 「what the person asked for」 below the bar — re-asking it until yes would be no gate
+    ['게시', { asked: 0.6 }, { asked: 0.75, beyond: 0 }],
+    // no first judgment, twice: a card — the binary question never decides alone
+    ['게시', new Error('judge took over 15000 ms'), { asked: 0.8 }],
+    // a judge server's spread reading: not unsure about their workspace
+    ['완료', { own: 0.34, send: 0.33, irreversible: 0.33 }, { asked: 0.95 }],
+    // barely leaning to their workspace (under SECOND_FLOOR)
+    ['다음', { own: 0.1 }, { asked: 0.95 }],
+  ]
+  for (const [control, first, second] of cases) {
+    const j = gateJudge({ first, second })
+    const c = cardsOf()
+    assert.match(await BR.effectGate(null, ytTask(), at(control), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/, JSON.stringify(first))
+    assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 }, JSON.stringify(first))
+  }
+  // (the first judgment that did not come was asked again, once)
+  const j = gateJudge({ first: new Error('judge took over 15000 ms'), second: { asked: 0.8 } })
+  await BR.effectGate(null, ytTask(), at('게시'), { ask: j.ask, approve: cardsOf().approve, policy: {} })
+  assert.equal(j.firsts(), 2)
+  // the upload click itself, unsure and leaning to their workspace: asked, and it goes on
+  const up = gateJudge({ first: { own: 0.6 }, second: { asked: 0.9 } })
+  assert.equal(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: up.ask, approve: cardsOf().approve, policy: {} }), null)
+  assert.equal(up.seconds(), 1)
+  // the options: the yes stays inside their workspace; publishing or visibility they did not name is the other side, upload is not publish
+  const yes = BR.ASKED_OPTIONS.find((o) => o.key === 'asked').label, no = BR.ASKED_OPTIONS.find((o) => o.key === 'beyond').label
+  assert.match(yes, /shows nothing to anyone else and changes nothing outside their own workspace/)
+  assert.match(no, /publishes, posts or makes something public, sets or changes who can see it/)
+  assert.match(no, /asking to upload or save something does not ask to publish it/)
 })
 
 test('동작 판정의 둘째 질문은 말한 사이트 · 사람이 있는 작업 · 사람의 말이 있을 때만, 회사가 막아 둔 갈래가 있으면 묻지 않는다', async () => {
@@ -409,22 +480,24 @@ test('동작 판정의 둘째 질문은 말한 사이트 · 사람이 있는 작
   const unsure = { pick: 'own', p: 0.5, probabilities: { own: 0.5 } }
   const base = { attended: true, onSite: true, said: YT_SAID, policy: {}, kind: 'press' }
   assert.equal(BR.secondAsk(unsure, base), true)
-  assert.equal(BR.secondAsk({ pick: null, p: 0 }, base), true, '판정이 오지 않음')
+  assert.equal(BR.secondAsk({ pick: null, p: 0 }, base), false, '판정이 오지 않음 — 카드')
+  assert.equal(BR.secondAsk({ pick: null, p: 0, probabilities: {}, via: 'error' }, base), false)
+  assert.equal(BR.secondAsk({ pick: 'asked', p: 0.6, probabilities: { asked: 0.6 } }, base), false, '사람이 말한 동작(장보기 · 보내기 · 지우기)으로 기운 판정')
+  assert.equal(BR.secondAsk({ pick: 'own', p: 0.3, probabilities: { own: 0.3 } }, base), false, 'SECOND_FLOOR 아래')
+  assert.equal(BR.secondAsk({ pick: 'look', p: 0.5, probabilities: { look: 0.5 } }, base), true)
   assert.equal(BR.secondAsk(unsure, { ...base, onSite: false }), false, '말하지 않은 사이트')
   assert.equal(BR.secondAsk(unsure, { ...base, attended: false }), false, '사람이 없는 작업')
   assert.equal(BR.secondAsk(unsure, { ...base, said: [] }), false, '사람의 말이 없음')
   assert.equal(BR.secondAsk(unsure, { ...base, policy: { irreversible: 'deny' } }), false, '막아 둔 갈래')
   for (const k of ['shop', 'payment', 'send', 'irreversible']) assert.equal(BR.secondAsk({ pick: k, p: 0.6, probabilities: { [k]: 0.6, own: 0.4 } }, base), false, k)
-  // (a judge server's softmax: leaning to their own workspace with a little on sending is unsure, and asked; a little on money is never)
-  assert.equal(BR.secondAsk({ pick: 'own', p: 0.55, probabilities: { own: 0.55, send: 0.3, look: 0.15 } }, base), true)
+  // (a judge server's softmax: next to nothing on what asks is unsure, and asked; 0.15 or more on sending, removing or money is not)
+  assert.equal(BR.secondAsk({ pick: 'own', p: 0.55, probabilities: { own: 0.55, send: 0.1, look: 0.35 } }, base), true)
+  assert.equal(BR.secondAsk({ pick: 'own', p: 0.55, probabilities: { own: 0.55, send: 0.3, look: 0.15 } }, base), false, '보내기')
+  assert.equal(BR.secondAsk({ pick: 'own', p: 0.55, probabilities: { own: 0.55, send: 0.08, irreversible: 0.08, look: 0.29 } }, base), false, '보내기 + 지우기')
   assert.equal(BR.secondAsk({ pick: 'own', p: 0.55, probabilities: { own: 0.55, payment: 0.2, look: 0.25 } }, base), false, '돈')
   // through the gate: off the named site, the unsure judgment is a card with no second question
   const j = gateJudge({ first: { own: 0.5 }, second: { asked: 0.99 } })
   const c = cardsOf()
   assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드', 'www.youtube.com'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
-  // the options: money is never 「asked」, and making something public that the words do not ask for is the other side
-  const yes = BR.ASKED_OPTIONS.find((o) => o.key === 'asked').label, no = BR.ASKED_OPTIONS.find((o) => o.key === 'beyond').label
-  assert.match(yes, /never commits money/)
-  assert.match(no, /publishes or makes something public, changes who can see it/)
 })

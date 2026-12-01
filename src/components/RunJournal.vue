@@ -163,7 +163,7 @@ const LINES = {
   error: (d) => join(L('오류', 'Error'), d.error),
   // an agent's task: an action judged before it was done (server lib/browser.js effectGate) — what it was read as, whether the person's words
   // ask for it (the second question), and what came of it
-  effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(),
+  effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(), d.asked_again ? L('한 번 더 물음', 'asked again') : '',
     d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') : '',
     d.named_site ? L('말한 사이트', 'named site') : '', ({ ok: L('진행', 'went on'), approve: L('승인 카드', 'approval card'), refuse: L('하지 않음', 'not done') })[d.decision] || d.decision),
   end: (d) => join(L(`끝 · ${state(d.state)}`, `Ended · ${state(d.state)}`) + (d.need ? ` (${need(d.need)})` : ''),
@@ -174,6 +174,9 @@ const LINES = {
     // (the reading of which sites the words name — first try, second, or none — and the room's rule)
     d.sites_read ? L(`사이트 읽기: ${d.sites_read}`, `site reading: ${d.sites_read}`) + (Array.isArray(d.sites_read_failed) && d.sites_read_failed.length ? ` (${d.sites_read_failed.join(', ')})` : '') : '',
     d.room_rule ? L(`방 규칙: ${d.room_rule}`, `room rule: ${d.room_rule}`) : '', d.host),
+  // no reading of which site the person's words mean came: the first time in a turn no task starts, and the agent calls again (lib/agentBrowser.js)
+  'agent:browser_task_unread': (d) => join(L('에이전트가 맡긴 작업 · 시작하지 않음', 'Task from the agent · not started'), d.sites_read ? L(`사이트 읽기: ${d.sites_read}`, `site reading: ${d.sites_read}`) + (Array.isArray(d.sites_read_failed) && d.sites_read_failed.length ? ` (${d.sites_read_failed.join(', ')})` : '') : '',
+    L('에이전트가 다시 부름', 'the agent calls again')),
   // the room's judge on a project room's message (server lib/agent.js — lib/roomRules.js readRoom): which way it went
   'agent:room': (d) => join(L(`방 판정 · ${d.pick || '?'}`, `Room reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
     d.rule ? L('규칙 있음', 'has a rule') : L('규칙 없음', 'no rule'), d.via, num(d.ms) != null ? dur(d.ms) : ''),

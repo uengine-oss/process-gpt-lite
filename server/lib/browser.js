@@ -709,16 +709,19 @@ async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question,
 }
 // The second question (2026-12-02, phone 06:08): 「이 영상을 내 유튭 계정에 올려줘」 — the task, on studio.youtube.com (a site their words
 // name), stopped at 「동영상 업로드」 with the 「무엇을 하는지 확실하지 않아」 card: 「올릴때 또 물어본다.. 이것도 가드레일짓인가? 이러면 못쓴다.」
-// A judgment among the seven kinds above that is unsure, or does not come, names no class. On a site the person's words name, with their
-// words, it is asked one narrower question instead — do the person's own words ask for this action? — and the action goes on only when the
-// answer is yes at the bar with next to nothing on the other side (askedGoes); else the card, as before. Never for a judgment that leans
-// most to a class that asks (paying, a shopping step, sending, removing: that class's own card) or weighs money at all, never while the
-// company refuses a class, never off the named sites, never in a task nobody watches (secondAsk). What counts is the person's own words only (task.said — this
-// turn's, and their room rule's when it is this message's: lib/agentBrowser.js), never the goal the agent wrote.
+// A judgment among the seven kinds above that came back leaning to looking or to the person's own workspace, but below the bar, names no
+// class. On a site the person's words name, with their words, it is asked one narrower question — do the person's own words ask for this
+// action? — and the action goes on only when the answer is yes at the bar with next to nothing on the other side (askedGoes); else the
+// card, as before. It never stands in for a judgment that did not come (that one is asked again once, the same question — effectGate),
+// and never for one that leans to a class that asks or to 「what the person asked for」 (a shopping step, a sending or publishing, a
+// removing — re-asking that one until it says yes would be no gate at all): secondAsk. What counts is the person's own words only
+// (task.said — this turn's, and their room rule's when it is this message's: lib/agentBrowser.js), never the goal the agent wrote.
+// (independent review of PR fix/room-rule-sites: the first version also asked it when no judgment came, and when the judgment leaned to
+// 「asked」 — a publish step after 「올려줘」 could go on with no card)
 export const ASKED_QUESTION = "Do the person's own words ask for this action?"
 export const ASKED_OPTIONS = [
-  { key: 'asked', label: "Yes: the person's own words ask for this very action on this site, or for the work it is a plain step of (they asked to upload a file here, and this opens the upload or picks the file). It goes no further than their words: it does not publish or make anything public, change who can see something, share or send anything to other people, remove anything or change the account unless their words ask for exactly that, and it never commits money." },
-  { key: 'beyond', label: 'No, or not clearly: it does something their words do not ask for — it publishes or makes something public, changes who can see it, shares or sends something to other people, removes or ends something, commits money, changes the account or its settings — or it is work their words do not mention.' },
+  { key: 'asked', label: "Yes: the person's own words ask for this very action on this site, or it is a plain step, inside their own workspace, of the work they asked for (they asked to upload a file here, and this opens the upload or picks the file). It shows nothing to anyone else and changes nothing outside their own workspace." },
+  { key: 'beyond', label: 'No, or not clearly: it does something their words do not ask for by name — it publishes, posts or makes something public, sets or changes who can see it (public, unlisted, private), shares or sends something to other people, removes or ends something, commits money, or changes the account or its settings (asking to upload or save something does not ask to publish it) — or it is work their words do not mention.' },
 ]
 export const readAsked = (input, o = {}) => judgeAction(input, { ...o, question: ASKED_QUESTION, options: ASKED_OPTIONS })
 export const askedGoes = (read) => { const w = weightsOf(read); return (Number(w.asked) || 0) >= EFFECT_BAR && (Number(w.beyond) || 0) < EFFECT_ASK_LIMIT }
@@ -2430,17 +2433,21 @@ const EFFECT_TAIL = {
   beyond: () => L(' 에이전트가 시작한 작업인데 요청하신 말에 이 동작은 들어 있지 않아, 승인한 뒤에만 해요.', ' This task was started by the agent, and your words do not ask for this action, so it waits for your approval.'),
 }
 // whether an action whose judgment came back unsure is asked the second question (ASKED_OPTIONS): the person is there, the action is on a
-// site their words name and they have words, the company refuses no class (a refused class may hide behind an unsure reading), the judgment
-// leans most to what goes on (looking, their own workspace, what they asked for) or came back with nothing — one leaning most to a class
-// that asks (paying, a shopping step, sending, removing) keeps that class's card — and it puts next to no weight on money (paying always
-// asks: never by the second question)
+// site their words name and they have words, the company refuses no class (a refused class may hide behind an unsure reading); and the
+// judgment came, leans most to looking or to their own workspace with at least SECOND_FLOOR on it, and puts next to nothing (under
+// EFFECT_ASK_LIMIT, all together) on what asks — a shopping step, paying, sending or publishing, removing, or 「what the person asked for」
+// (which is one of those). A judge server's spread reading {own .34, send .33, irreversible .33} is not unsure about their workspace: it
+// keeps its card.
+export const SECOND_FLOOR = 0.4
 export function secondAsk(read, { attended = false, onSite = false, said = [], policy = {} } = {}) {
   if (!attended || !onSite || !(said || []).some((x) => String(x || '').trim())) return false
   if (ASK_CLASSES.some((c) => modeIn(policy, c) === 'deny')) return false
+  if (!read?.pick || read.via === 'error') return false
   const w = weightsOf(read)
-  if (massOf(w, ['shop', 'payment']) >= EFFECT_ASK_LIMIT) return false
   const top = topKey(w)
-  return !top || ['look', 'own', 'asked'].includes(top)
+  if (top !== 'look' && top !== 'own') return false
+  if ((Number(w[top]) || 0) < SECOND_FLOOR) return false
+  return massOf(w, ['shop', 'payment', 'send', 'irreversible', 'asked']) < EFFECT_ASK_LIMIT
 }
 // The effect gate of a task the agent started (see EFFECT_OPTIONS): → null to go on, or what the model is told instead. The approval card
 // names the action, the site and why it asks (its class); an approval is for this one action, and it never stands for a purchase
@@ -2461,7 +2468,11 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   task.judging = (task.judging || 0) + 1
   const input = { kind, control, typed, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: Array.isArray(task.said) ? task.said : [] }
   let read
-  try { read = await readEffect(input, ask ? { ask } : {}) } finally { task.judging -= 1 }
+  try {
+    read = await readEffect(input, ask ? { ask } : {})
+    // (no judgment came — a model that thinks first, slower than the wait now and then: the same question once more, never another one)
+    if (read.via === 'error') read = { ...(await readEffect(input, ask ? { ask } : {})), again: true }
+  } finally { task.judging -= 1 }
   const onSite = onNamedSite(host, task.sites)
   let decision = effectDecision(read, { attended: !task.unattended, onSite, policy: modes, kind })
   // unsure (no class named) on a site the person's words name: the narrower question — do their own words ask for this action? (ASKED_OPTIONS)
@@ -2477,7 +2488,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (the journal: an action that did not simply go on, or went on by the second question — what it was read as, and what came of it)
   if (decision !== 'ok' || second) {
     jot(task, 'effect', { kind, ...(kind === 'go' ? { host: hostOf(control) || null } : { control: String(control || '').slice(0, 80) }), site: host || null, pick: read.pick, p: Math.round(read.p * 100) / 100,
-      ...(read.via === 'error' ? { unread: true } : {}), ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}), named_site: onSite, decision })
+      ...(read.via === 'error' ? { unread: true } : {}), ...(read.again ? { asked_again: true } : {}), ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}), named_site: onSite, decision })
   }
   if (decision === 'ok') { if (key) (task.effectOk ||= new Set()).add(key); return null }
   const what = kind === 'go' ? hostOf(control) || control : control || L('이름 없는 단추', 'a control with no name')
@@ -2499,8 +2510,8 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
       return null
     }
   }
-  // (asked the second question and it said no: that is why it asks — their words do not ask for this; else the class the judgment leans to)
-  const tail = EFFECT_TAIL[second && second.via !== 'error' && second.pick ? 'beyond' : cls || 'unclear']()
+  // (asked the second question and it answered no: that is why it asks — their words do not ask for this; else the class the judgment leans to)
+  const tail = EFFECT_TAIL[second?.pick === 'beyond' ? 'beyond' : cls || 'unclear']()
   const summary = (kind === 'go' ? L(`「${shown(control)}」 주소를 열까요?`, `Open the address "${shown(control)}"?`)
     : kind === 'submit' ? L(`${host}에서 「${what}」에 입력한 내용을 보낼까요?`, `Submit what was typed into "${what}" on ${host}?`)
       : kind === 'type' ? L(`${host}의 「${what}」에 입력할까요?`, `Type into "${what}" on ${host}?`)

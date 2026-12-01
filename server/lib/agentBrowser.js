@@ -32,7 +32,7 @@ import { q } from './supa.js'
 import * as turns from './turns.js'
 import * as TP from './turnPlan.js'
 import { callingTurn } from './mailOut.js'
-import { runBrowserTask, taskState, relay, looseCard } from './browser.js'
+import { runBrowserTask, taskState, relay, looseCard, onNamedSite } from './browser.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
 import { LLM_WAIT_MS } from './judge.js'
 import * as BF from './browserFiles.js'
@@ -295,29 +295,52 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // the task only reads public pages, in a browser of its own). unread: the reading did not come (said in readOnlyWhy); again: the first
   // reading did not come and it was asked for once more (the journal); ruled: this message is one the rule is about (the reading said so,
   // or the room's judge did)
-  let unread = false, again = false, ruled = ruleRun
+  let unread = false, again = false, ruled = ruleRun, ruleRead = [], ownRead = null
   const fails = [] // what each try that gave no reading came to (a fixed kind — namedSites failKind)
   const read = person ? await Promise.resolve(sitesOf(said, { unread: () => { unread = true }, again: () => { again = true }, failed: (k) => { fails.push(String(k || 'error').slice(0, 40)) },
-    ...(rule ? { rule: { said: rule.said, applied: ruleRun }, applies: () => { ruled = true } } : {}) })).catch((e) => { unread = true; fails.push(failKind(e)); return [] }) : []
+    ...(rule ? { rule: { said: rule.said, applied: ruleRun }, applies: (fromRule = [], own = null) => { ruled = true; ruleRead = Array.isArray(fromRule) ? fromRule : []; ownRead = Array.isArray(own) ? own : null } } : {}) }))
+    .catch((e) => { unread = true; fails.push(failKind(e)); return [] }) : []
+  const readSites = Array.isArray(read) ? read : []
   // the rule's own browser skill — the field its bar shows (「서버 브라우저: NotebookLM」) and the person can change, the one the room starts
-  // its own task with (lib/agent.js run_rule): its sites count once the rule is this message's — also when no reading came, if the room's
-  // judge took the message as the rule's
+  // its own task with (lib/agent.js run_rule): its sites count once the reading took the rule as this message's (a rule the room runs itself
+  // when it has a skill: a turn with ruleRun is one whose rule has none)
   const ruleSkill = ruled && rule?.skill ? browserSkill(rule.skill) : null
-  const sites = [...new Set([...(Array.isArray(read) ? read : []), ...cleanSites(ruleSkill?.hosts || [])])]
+  const ruleSites = ruled ? [...new Set([...ruleRead, ...cleanSites(ruleSkill?.hosts || [])])] : []
+  // (the sites this message's own words name — what the reading gave apart from the rule's)
+  const ownSites = ownRead || readSites.filter((h) => !ruleSites.includes(h))
+  const sites = [...new Set([...readSites, ...ruleSites])]
+  // When the only sites are the rule's, only a task for one of them acts for the person: its skill is the rule's, or one working there, or it
+  // starts there. Any other task the agent starts for that message (right after reading the page the link opens — data it may be steered
+  // by) only reads (independent review of PR fix/room-rule-sites: a site from the rule made every task of that turn the person's own)
+  const ruleOnly = ownSites.length === 0 && ruleSites.length > 0
+  const forRule = !ruleOnly || (!!sk && (sk.name === rule?.skill || (sk.hosts || []).some((h) => onNamedSite(h, ruleSites)))) || (!!startUrl && onNamedSite(hostnameOf(startUrl), ruleSites))
   // (the words the task goes by: this turn's, and the rule's when it is this message's — as the room's own run of it passes them)
   const words = ruled && rule ? [said, String(rule.said).trim()] : [said]
   // (the turn was stopped meanwhile: nothing starts)
   if (turn?.stopped) { uncount(); throw Object.assign(new Error(L('에이전트의 답이 멈춰서 브라우저 작업을 시작하지 않았어요.', "The agent's answer was stopped, so the browser task was not started.")), { status: 409 }) }
+  // No reading came (twice): the first time in a turn nothing starts — a task that only reads would be of no use — and the agent is told
+  // to make the same call again now (a passing failure, not the person's choice: never to ask them); the next time in that turn the task
+  // starts as before, reading only, and the agent is told to tell the person (unreadOf — a few per turn at most, never a loop)
+  const unreadN = person && unread && sites.length === 0 ? unreadOf(uid, turn, request) : 0
+  if (unreadN === 1) {
+    uncount()
+    J.note({ userId: uid, threadId: who.threadId || null, conv: conv || null, source: 'agent', kind: 'browser_task_unread',
+      data: { sites_read: again ? 'none, asked twice' : 'none', ...(fails.length ? { sites_read_failed: fails.slice(0, 3) } : {}), ...(rule ? { room_rule: 'not known (no reading came)' } : {}) } })
+    console.log(`[agent-browser] not started: no reading of the person's words came (${fails.join(', ') || 'none'}) — the agent calls again user=${uid.slice(0, 8)}`)
+    throw Object.assign(new Error(L('어느 사이트에서 일할지 알아보는 판단이 이번에 오지 않아 브라우저 작업을 시작하지 않았어요. 잠깐의 실패라 사람에게 묻지 말고, 같은 호출을 지금 한 번 더 하세요.',
+      "The reading of which site the person's words mean did not come back this time, so the browser task was not started. It is a passing failure: do not ask the person — make the same call again now.")), { status: 503, retry: true, unread: true })
+  }
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
-  const acting = person && sites.length > 0
+  const acting = person && sites.length > 0 && forRule
   // why a task only reads (kept on the task, its card and its address, and given in the tool's result — 2026-11-29 production: a task that
   // only read left no trace of why but a server log line)
   const readOnlyWhy = acting ? '' : classic ? 'a Process GPT chat room (no chat in Lite)'
-    : person ? (unread ? `no reading of the person's words came${again ? ' (asked twice)' : ''}` : "the person's words name no site")
+    : person ? (unread ? `no reading of the person's words came${again ? ' (asked twice)' : ''}` : !forRule ? "the room's rule names another site than this task's" : "the person's words name no site")
       : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
   // (what came of the reading, for the journal: on the first try, on the second, or none — and whether the room's rule was this message's)
   const sitesRead = !person ? null : unread ? (again ? 'none, asked twice' : 'none') : again ? 'second try' : 'first try'
-  const ruleSaid = !rule ? null : ruleRun ? 'applied (the room took the message as the rule\'s)' : ruled ? 'applied' : unread ? 'not known (no reading came)' : 'not this message'
+  const ruleSaid = !rule ? null : ruled ? `applied${ruleRun ? ' (the room took the message as the rule\'s)' : ''}${forRule ? '' : ', not to this task\'s site'}`
+    : unread ? 'not known (no reading came)' : 'not this message'
   // the files the agent names, found in this conversation by name (and among what this turn wrote so far: their cards go up after the
   // answer) — only for a task the person is there for (as pick_file: a run that only reads gets none). Each is the agent's, never one the
   // person attached: it goes to a site as the upload gate says (lib/browser.js uploadAllowed — without a card on the sites their words
@@ -350,12 +373,13 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   try { running = Promise.resolve(run({ ...args, ...(conv ? { conv: String(conv) } : {}), byAgent: true, onCard: (id) => cardOf(id) })) } catch (e) { uncount(); throw e }
   // (tenant: the company the call came in for — the task's own address answers only there)
   // (from: what told it the person is there — their live turn, or their request in the records when no turn here knows of it)
-  const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: person && !acting, unread: person && !acting && unread, byAgent: true, turn, said, goal,
+  const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: person && !acting, unread: person && !acting && unread,
+    otherSite: person && !acting && !unread && !forRule, byAgent: true, turn, said, goal,
     skill: sk?.name || '', label: browserLabel(sk), steps: (view?.plan?.steps || []).map((s) => s.text || String(s)), run: running, result: null,
     delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites,
     from: turn ? 'turn' : request ? 'request' : null, readOnlyWhy, rule: rule ? { id: rule.id, applied: ruled, byRoom: ruleRun } : null }
   // (why a task only reads, in the log too: the caller found — how — and what it lacked)
-  console.log(`[agent-browser] start ${rec.attended ? `attended (${rec.from})` : `read only: ${readOnlyWhy}`} via ${who.how} sites=${sites.length}${sitesRead ? ` read=${sitesRead}${fails.length ? ` (${fails.join(', ')})` : ''}` : ''}${ruleSaid ? ` rule=${ruled ? 'applied' : unread ? 'not known' : 'not this message'}${ruleRun ? ' (room)' : ''}` : ''} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
+  console.log(`[agent-browser] start ${rec.attended ? `attended (${rec.from})` : `read only: ${readOnlyWhy}`} via ${who.how} sites=${sites.length}${sitesRead ? ` read=${sitesRead}${fails.length ? ` (${fails.join(', ')})` : ''}` : ''}${ruleSaid ? ` rule=${ruled ? `applied${forRule ? '' : ' (another site)'}` : unread ? 'not known' : 'not this message'}${ruleRun ? ' (room)' : ''}` : ''} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
   const settled = running.then((r) => r, (e) => ({ state: 'failed', need: 'other', summary: e.message, reason: e.message, notes: [] }))
   try { rec.id = await Promise.race([card, settled.then((r) => r?.taskId || null)]) } finally {
     if (!rec.id) rec.id = `failed-${Date.now()}`
@@ -426,7 +450,8 @@ export function cleanSites(list) {
 // cut off · empty answer · not JSON · error — for the journal; the model service's own words stay in the log), unread() when none came
 // at all (startTask readOnlyWhy — not the same as words that name no site).
 // rule: the person's own standing rule for this room ({said: their words, applied: the room's judge took this message as the rule's}) —
-// its sites count only when this message is one the rule is about (applies() is told then): the reading says so, or the room did
+// its sites count only when this message is one the rule is about (applies(ruleSites, ownSites) is told then): the reading says so, or the
+// room did
 export const readWaits = (first = LLM_WAIT_MS()) => [first, Math.max(first, 20_000)]
 export function failKind(e) {
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'timeout'
@@ -457,8 +482,9 @@ export async function namedSites(said, { skills = browserSkills(), ask = null, u
       const own = [...cleanSites(j?.sites), ...cleanSites(hostsOf(j?.skills))]
       // (the rule's sites: only when this message is the rule's — the reading's own yes, or the room's)
       const ruled = withRule && (rule.applied || j?.rule === true)
-      if (ruled) { try { applies?.() } catch { /* the caller's own */ } }
       const fromRule = ruled ? [...cleanSites(j?.rule_sites), ...cleanSites(hostsOf(j?.rule_skills))] : []
+      // (which sites the rule's words gave, and which this message's own words did: a task the rule alone gives sites to acts only on them)
+      if (ruled) { try { applies?.(fromRule, own) } catch { /* the caller's own */ } }
       return [...new Set([...own, ...fromRule])].slice(0, 6)
     } catch (e) {
       const kind = failKind(e)
@@ -470,6 +496,20 @@ export async function namedSites(said, { skills = browserSkills(), ask = null, u
   return []
 }
 
+// How many browser tasks of this turn found no reading of the person's words (the first is not started — startTask): by the live turn, or
+// by the request in the records when no turn here knows of it; a key of neither counts each time as a later one
+const unreadSeen = new Map() // request message id → {n, at}
+export function unreadOf(userId, turn, request) {
+  if (turn) { turn.sitesUnread = (turn.sitesUnread || 0) + 1; return turn.sitesUnread }
+  const key = request?.msgId ? `${userId}:${request.msgId}` : ''
+  if (!key) return 2
+  for (const [k, v] of unreadSeen) if (Date.now() - v.at > KEEP_MS) unreadSeen.delete(k)
+  const n = (unreadSeen.get(key)?.n || 0) + 1
+  unreadSeen.set(key, { n, at: Date.now() })
+  if (unreadSeen.size > 500) unreadSeen.delete(unreadSeen.keys().next().value)
+  return n
+}
+const hostnameOf = (u) => { try { return new URL(u).hostname } catch { return '' } }
 // The room's rule as lib/roomRules.js keeps it (ruleOf: in a room of this person's own, the newest one not turned off)
 const roomRuleOf = (userId, threadId) => import('./roomRules.js').then((R) => R.ruleOf(userId, threadId))
 // A rule counts for this person only when it is their own: in their own room (ruleOf reads only those), set by them (by — a rule written
@@ -521,11 +561,13 @@ const GUIDE = {
   queued: () => 'The task waits in line behind another browser task of this person\'s. Call browser_task_wait to wait for it.',
   unattended: () => 'Nobody is watching this run, so the task only reads public pages (it does not sign in, post, send, delete, buy, book or change settings).',
   noSite: () => 'The person\'s words name no site to work on, so the task only read public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). To work on a site, the person names it.',
-  // no reading of which site the words mean came back (the model that reads them did not answer — twice): not the person's choice, and not
-  // something to ask them about (2026-12-02 production: the answer asked for their account again in a room whose rule already said what to do)
-  unread: () => 'No reading of which site the person\'s words mean came back this time (the model that reads them did not answer), so the task only read public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). '
-    + 'This is a passing failure, not the person\'s choice: do not ask them to name the site, to sign in or to allow their account because of it. Once this task is over, start the same browser_task once more (their words are read again); '
-    + 'if that one only reads too, tell them in one line that the site could not be read just now and that sending the message again in a moment will do it.',
+  // no reading of which site the words mean came back, again in this turn (the first time nothing started and the agent called again —
+  // startTask): not the person's choice, and not their account to ask about (2026-12-02 production: the answer asked for their account again
+  // in a room whose rule already said what to do) — they are told plainly, once, with what they can do
+  unread: () => 'Again no reading of which site the person\'s words mean came back (the model that reads them did not answer), so this task only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). '
+    + 'Do not start another browser task for this now. Tell the person in one line that the site could not be worked out just now: naming the site in their message, or sending it again in a moment, will do it. Do not ask them to sign in or to allow their account — that is not what was missing.',
+  // the room's rule gave the sites, and this task is not for one of them
+  otherSite: () => 'The sites this task may work on come from the room\'s rule the person set, and this task is not for one of them (its skill and start address are elsewhere), so it only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). To do the rule\'s work, start browser_task with the rule\'s skill or on its site.',
   // a task asked for from Process GPT's own chat (no chat in Lite): nothing is shown in Lite, and nobody can answer it there
   classicRunning: () => 'The task is working in the browser. Its progress shows in the person\'s chat only if their app draws it there. Call browser_task_wait with this task_id to wait for its result (up to 240 s a call).',
   classic: () => 'This task was asked for from a conversation outside Process GPT Lite, so it only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings), and it cannot ask the person anything. If the work needs a sign-in, a choice or an approval, tell the person, or ask them with your own request_human_input — do not work around it.',
@@ -538,7 +580,7 @@ const FINAL = new Set(['done', 'failed', 'needs_review', 'cancelled', 'stopped']
 export const isFinal = (out) => FINAL.has(out?.state) && !!out?.task_id && 'summary' in (out || {})
 
 // what the agent is told about a task that only reads, the person there: no reading came · their words name no site; else nobody watches
-const readOnlyNote = (rec) => (rec.unread ? GUIDE.unread() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended())
+const readOnlyNote = (rec) => (rec.unread ? GUIDE.unread() : rec.otherSite ? GUIDE.otherSite() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended())
 // why a task the agent started only reads (startTask readOnlyWhy), in what the agent gets: {read_only_why}
 const readOnlyOf = (rec) => (!rec.attended && !rec.fromCard && rec.readOnlyWhy ? { read_only_why: rec.readOnlyWhy } : {})
 // a task under way → {state, task_id, progress, question?, options?, note}
