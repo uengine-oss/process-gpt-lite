@@ -36,6 +36,15 @@
 - 「모두 공유」는 그대로 둔다. 사람 아이콘이 아니라 글자 단추이고 여러 파일을 한 번에 보내는 일이라 파일 하나의 메뉴로는 대신할 수 없다.
 - 공유 권한 · 서버 · SQL 은 바뀌지 않는다. 공유할 수 없는 파일(비공개 카드, 주소 없는 작업실 파일)에는 메뉴에 「팀원에게 공유」가 없다 — 예전에 단추가 없던 것과 같다.
 
+### 독립 검토 반영 (같은 날)
+
+1. 메뉴 키: keydown 에서 메뉴 키(ContextMenu)를 받지 않는다. 윈도의 Chromium 은 메뉴 키의 메뉴를 keyup 에 열고 contextmenu 를 그때 초점이 있는 곳으로 보낸다. keydown 으로 앱 메뉴를 먼저 열면 초점이 메뉴 안으로 가 있어서 그 contextmenu 는 파일 밖에 떨어지고, 브라우저의 메뉴가 위에 뜬다(main 에서는 이 키가 잘 됐다). 메뉴 키는 contextmenu 그대로 오른쪽 클릭의 길로 연다. Shift+F10 만 keydown 으로 열고, 그 뒤 오는 contextmenu 하나를 문서 단계(capture)에서 막는다. 막으면 바로, 아니면 1초 뒤 풀린다 — 맥은 이 contextmenu 를 보내지 않는다.
+2. 「⋯」: 사람 아이콘이 없어지면서 더미의 파일 · 목록의 행에는 Tab 으로 닿는 이름 붙은 단추가 없어졌다. 채팅 카드와 같은 「⋯」을 넣었다. 파일 단추에는 `aria-keyshortcuts="Shift+F10"` 를 두고 `aria-haspopup` 은 두지 않는다. 파일 단추를 누르면 파일이 열리기 때문이다. 메뉴는 대화 상자(`role="dialog"`) 안의 메뉴라 「⋯」은 채팅 카드처럼 `aria-haspopup="dialog"` 이다.
+3. 계획 시트의 되돌리기: 방 id 를 기다리기 전에 잡고, 그사이 다른 방이 열렸으면 결과를 버린다(저장 · 읽기와 같다).
+4. 폴더 판정: 메뉴를 열 때마다 `POST /filing/suggest` 를 보내지 않는다. 카드에 남은 판정(어떤 제안이든, 정리했든)이 있으면 묻지 않고, 이 화면에서 받은 판정은 파일마다 기억해 다시 열어도 묻지 않는다. 더미에서 정리하면 서버가 카드를 `message` 이벤트로 다시 보내므로 채팅 카드도 따라 바뀐다(따로 고칠 것 없음).
+5. 읽던 계획이 사라지면(`plan` 이 null) 파일로 돌아간다. 그러지 않으면 `.planview` 가 남아 격자가 스크롤되지 않았다.
+6. 계획을 읽는 동안 Esc 는 파일로 돌아간다. 상자의 높이는 「더미가 놓인 높이 + 92px + 위쪽 막대 64px」를 뺀 화면 높이를 넘지 않는다(`--pile-bottom`) — 옆으로 든 휴대폰에서 「‹ 산출물」이 화면 위로 나가지 않는다.
+
 ### 고친 파일
 
 - 화면: `src/components/ArtifactStack.vue`(이름 · 계획 카드 · 상자 안의 계획 · 타일 메뉴), `src/components/ProjectPlanView.vue`(새 — 읽는 계획), `src/components/FileItemMenu.vue`(새 — 더미 · 목록의 파일 메뉴), `src/components/ArtifactList.vue`(계획 줄 · 행 메뉴), `src/components/Message.vue` · `FileGroupRow.vue`(공유 단추 없앰), `src/components/holdMenu.js`(Shift+F10 · 메뉴 키), `src/components/ProjectNote.vue` · `src/stores/app.js`(`app.plans`), `src/components/team/ShareButton.vue`(설명만)
@@ -45,5 +54,5 @@
 ### 시험
 
 - 순수 규칙 AS-U-07 · 08(`server/test/chatArtifacts.test.js`)
-- 화면 F-SPL-01~06(`e2e/tests/feature/stack-plan-share-menu.spec.js`, 1280 · 1600 · 390, 밝은 · 어두운, 영어)
+- 화면 F-SPL-01~07(`e2e/tests/feature/stack-plan-share-menu.spec.js`, 1280 · 1600 · 390 · 옆으로 든 휴대폰 844×390, 밝은 · 어두운, 영어)
 - 예전 공유 단추를 누르던 시험은 메뉴로 바꿨다: F-AS-02 · 03, F-WF-01 · 02, F-PP-03, `tests/agent/share-worktree.spec.js`

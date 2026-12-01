@@ -40,4 +40,20 @@ app.whenReady().then(async () => {
   global.__pglHost = host
 })
 process.stdin.on('end', () => app.exit(0))
+// (a line on stdin does to the window of the tab the work is in what the person does on this PC — 「minimize」 · 「restore」 — and says so:
+// 「window minimized」 · 「window restored」 — server/test/browserDriver.test.js, 2026-12-02: a window shown here and minimized draws nothing)
+let lines = ''
+process.stdin.on('data', (d) => {
+  lines += d
+  for (let i; (i = lines.indexOf('\n')) >= 0;) {
+    const line = lines.slice(0, i).trim()
+    lines = lines.slice(i + 1)
+    if (line !== 'minimize' && line !== 'restore') continue
+    const w = global.__pglHost?.state.active?.win
+    if (!w || w.isDestroyed()) { console.log(`window ${line}: none`); continue }
+    if (line === 'minimize') w.minimize()
+    else w.restore()
+    console.log(`window ${line}d`)
+  }
+})
 process.stdin.resume()

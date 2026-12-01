@@ -427,6 +427,8 @@
   "다시 시도": "Try again",
   "동작 보기": "View actions",
   "브라우저 여는 중": "Opening browser",
+  "PC 화면을 받지 못하고 있어요 — 작업은 이어서 해요": "The PC's screen isn't coming through — the task goes on",
+  "화면을 받지 못하고 있어요 — 작업은 이어서 해요": "The screen isn't coming through — the task goes on",
   "앞 작업이 끝나면 시작해요": "Starts when the previous task finishes",
   "작업 진행 상황": "Task progress",
   "확장": "Expand",

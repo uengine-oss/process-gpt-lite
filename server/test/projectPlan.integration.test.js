@@ -309,7 +309,7 @@ test('PP-I-04 「앞으로 …」(11-27 07:05): 프로젝트 방에서는 습관
   script.update.push({ ...PLAN, intent: '내가 주는 링크의 내용을 늘 Fake Notes 팟캐스트로 만든다' })
   script.action.push({ action: '이 링크의 내용으로 Fake Notes 에서 팟캐스트를 만든다', skill: 'fake-notes' })
   const ack = await runTurn({ user, session, threadId: tid, text: AGAIN })
-  assert.deepEqual(ack.content.roomRule, { said: AGAIN, action: '이 링크의 내용으로 Fake Notes 에서 팟캐스트를 만든다', skill: 'fake-notes', runs: 0 })
+  assert.deepEqual(ack.content.roomRule, { said: AGAIN, action: '이 링크의 내용으로 Fake Notes 에서 팟캐스트를 만든다', skill: 'fake-notes', runs: 0, by: String(user.id) })
   assert.equal((await habits()).length, h0, '습관으로 가지 않는다')
   assert.ok(!llm.odds.slice(o0).some((t) => t.includes('어떤 결과물이 나올 때마다 할 일을 기억해 두라는 말이다')), '습관 판정을 묻지도 않는다')
   // the plan first, then the write-down that reads it with the room's recent messages

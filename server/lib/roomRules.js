@@ -128,10 +128,14 @@ export function roomGoal(action, text, files = []) {
 }
 
 // ---- 저장 ----
-// The rule a message set reads as {id: message id, said, action, skill, runs}
+// The rule a message set reads as {id: message id, said, action, skill, runs, by}
+// (by: who set it — the room's owner, whose message it was; rules written down before it was kept have none and were set by the owner, the
+// only one who types in their room. A browser task the agent starts counts a rule's words as the person's own only when it is theirs —
+// lib/agentBrowser.js ownRule)
 // (label: the skill's name as people know it — the rule bar shows 「서버 브라우저: <label>」, or 「에이전트가 처리」 with no skill: design §4.4)
 const asRule = (row) => (row ? { id: row.id, said: row.content.roomRule.said, action: row.content.roomRule.action, skill: row.content.roomRule.skill || '',
-  label: row.content.roomRule.skill ? skillLabel(row.content.roomRule.skill) || row.content.roomRule.skill : '', runs: Number(row.content.roomRule.runs) || 0, at: row.created_at } : null)
+  label: row.content.roomRule.skill ? skillLabel(row.content.roomRule.skill) || row.content.roomRule.skill : '', runs: Number(row.content.roomRule.runs) || 0,
+  by: row.content.roomRule.by ? String(row.content.roomRule.by) : null, at: row.created_at } : null)
 export async function ruleOf(userId, threadId) {
   const [row] = await q(`select m.id, m.content, m.created_at from pro_messages m join pro_threads t on t.id = m.thread_id
     where m.thread_id=$1 and t.user_id=$2 and jsonb_typeof(m.content->'roomRule') = 'object' and coalesce(m.content->'roomRule'->>'off', '') = ''
@@ -156,7 +160,7 @@ export async function settleRuleConfirm(userId, messageId, choice, { threadId = 
   if (!m) return null
   const rc = m.content.ruleConfirm
   const patch = choice === 'replace'
-    ? { ruleConfirm: { ...rc, state: 'replaced' }, roomRule: { said: rc.said, action: rc.next, skill: rc.skill || '', runs: 0 } }
+    ? { ruleConfirm: { ...rc, state: 'replaced' }, roomRule: { said: rc.said, action: rc.next, skill: rc.skill || '', runs: 0, by: String(userId) } }
     : { ruleConfirm: { ...rc, state: 'once' } }
   const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->'ruleConfirm'->>'state' = 'pending' returning *`, [m.id, JSON.stringify(patch)])
   if (!u) {
