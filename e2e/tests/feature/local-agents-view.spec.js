@@ -7,7 +7,7 @@
 // F-LV-01 toggle · remembered   F-LV-02 phone default 대화   F-LV-03 live while the CLI writes its jsonl   F-LV-04 a tool row with its diff
 // F-LV-05 「서하린 제안 · 윤태호 입력」   F-LV-06 the CLI asks: only the owner presses (the PTY gets '1')   F-LV-07 waiting to finish · 끝내기
 // F-LV-08 an ended run: its last screen (not the CLI's goodbye) and its conversation, from the job   F-LV-09 light and dark, 390px
-// F-LV-10 the run's folder variation on a phone (390px)
+// F-LV-10 the run's folder variation on a phone (390px)   F-LV-11 「멈추기」 while the CLI works: only the owner, Esc into its terminal (2026-12-01)
 // It starts its own stack (lib/localStack.js: a BFF in tenant localagent-view and Vite, on free ports from 8889 · 5289). No model.
 //   cd e2e && npx playwright test --project=feature tests/feature/local-agents-view.spec.js
 import { test, expect } from '@playwright/test'
@@ -94,6 +94,36 @@ test('F-LV-01 윤태호의 책상(1280px): 실행 카드는 「터미널」로 �
   // remembered (this browser)
   await desk.reload()
   await expect(tab(card(desk, job.id), 'chat')).toHaveAttribute('aria-selected', 'true', { timeout: 20000 })
+})
+
+test('F-LV-11 CLI 가 일하는 동안 윤태호에게 「멈추기」 — 누르면 그 터미널에 Esc 가 들어가고(세션은 그대로), 서하린은 멈출 수 없다(403) — 휴대폰(390px)에서도', async ({ browser }) => {
+  // (2026-12-01 사용자 「그리고 cli 에이전트를 멈출 버튼」. The fake CLI only logs a lone Esc — the real one stops its turn — so the run goes on
+  // for the tests after this one)
+  const dc = card(desk, job.id)
+  const stop = dc.locator('[data-test=local-run-stop]')
+  await expect(stop).toBeVisible({ timeout: 30000 })
+  await expect(stop).toHaveText('멈추기')
+  await expect(S.api(HR.token, `/local-agents/jobs/${job.id}/interrupt`, { method: 'POST' })).rejects.toMatchObject({ status: 403 })
+  expect(cliLog().some((x) => x.esc)).toBe(false)
+  await dc.locator('.hd').scrollIntoViewIfNeeded()
+  await shot(desk, 'lv11-desk-stop')
+  await stop.click()
+  await expect(dc.locator('[data-test=local-run-said]')).toContainText('멈추라고 했어요')
+  // once per turn: the button is off until the run moves on (a second Esc on Claude Code's prompt opens its rewind picker)
+  await expect(stop).toHaveCount(0)
+  await waitFor(() => cliLog().some((x) => x.esc), 10000, 'the PTY got Esc')
+  await expect(dc).toHaveAttribute('data-state', 'running')
+  // his phone (the recording of 12-01 was a phone): the button fits the card's head, nothing goes sideways
+  const tp = await page(browser, TH, PHONE)
+  await tp.goto(`/routines/${encodeURIComponent(inst.inst)}`)
+  const pc = card(tp, job.id)
+  await expect(pc.locator('[data-test=local-run-stop]')).toBeVisible({ timeout: 20000 })
+  await pc.locator('.hd').scrollIntoViewIfNeeded()
+  expect(await noOverflow(tp)).toBe(true)
+  const [head, btn] = await Promise.all([pc.locator('.hd').boundingBox(), pc.locator('[data-test=local-run-stop]').boundingBox()])
+  expect(btn.x + btn.width).toBeLessThanOrEqual(head.x + head.width + 1)
+  await shot(tp, 'lv11-phone-stop')
+  await tp.context().close()
 })
 
 test('F-LV-02 · 03 서하린의 휴대폰(390px): 「대화」로 열리고, CLI 가 기록을 쓰는 대로 새로 고침 없이 늘어난다 — 생각은 접혀 있다', async ({ browser }) => {

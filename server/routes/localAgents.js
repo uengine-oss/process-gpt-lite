@@ -121,6 +121,8 @@ export function localAgentRoutes(auth) {
     return { live: !!S && !S.exited, items: S ? R.txOf(S) : (job.transcript || []), asks: S ? R.asksOf(S) : [] }
   }))
   r.post('/local-agents/jobs/:id/finish', auth, h(async (req) => ST.cardFor(req.user, await ST.finishNow(req.user, await jobFor(req)))))
+  // 「멈추기」: the owner stops what the CLI is doing now (Esc into its terminal — the session stays)
+  r.post('/local-agents/jobs/:id/interrupt', auth, h(async (req) => ST.cardFor(req.user, await ST.interruptNow(req.user, await jobFor(req)))))
   r.post('/local-agents/jobs/:id/answer', auth, h(async (req) => {
     const job = await jobFor(req)
     const a = req.body?.answer
