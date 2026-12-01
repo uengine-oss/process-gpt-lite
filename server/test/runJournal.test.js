@@ -172,3 +172,13 @@ test('AT-U-03 사람을 읽기 전에 만료된 토큰은 받지 않는다(그 �
   assert.equal(rows.length, 1)
   assert.equal(rows[0].data.handed, true)
 })
+
+test('RJ-U-07 물음의 답: 고른 선택지는 그대로(카드에서 고르면 작업에는 「The user chose: …」 문장으로 간다), 직접 쓴 답은 글자 수만', () => {
+  const line = (l) => `The user chose: ${l}. Continue with that choice.`
+  assert.equal(J.answerKept(line('남부 공장'), ['북부 공장', '남부 공장'], line), '남부 공장')
+  assert.equal(J.answerKept('남부 공장', ['북부 공장', '남부 공장'], line), '남부 공장')
+  const typed = '남부 공장 말고 서해 물류센터로'
+  assert.equal(J.answerKept(typed, ['북부 공장', '남부 공장'], line), `(typed, ${typed.length} chars)`)
+  assert.equal(J.answerKept(line('서해'), ['북부 공장'], line), `(typed, ${line('서해').length} chars)`, '내놓지 않은 선택지는 고른 것이 아니다')
+  assert.equal(J.answerKept('x', null), '(typed, 1 chars)')
+})

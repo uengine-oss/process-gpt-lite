@@ -1278,7 +1278,7 @@ app.post('/api/choices/:msgId', auth, async (req, res) => {
   const value = String(req.body.value || '')
   const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 returning *`, [m.id, JSON.stringify({ state: 'answered', value })])
   emit(req.user.id, 'message', u)
-  browser.resume(req.user.id, `The user chose: ${value}. Continue with that choice.`, m.content?.taskId || null)
+  browser.resume(req.user.id, browser.choseLine(value), m.content?.taskId || null)
   res.json({ ok: true })
 })
 app.post('/api/browser/resume', auth, (req, res) => { browser.resume(req.user.id, req.body.text, req.body?.taskId ? String(req.body.taskId) : null); res.json({ ok: true }) })

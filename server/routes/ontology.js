@@ -69,12 +69,13 @@ export function ontologyRoutes(auth) {
   const hl = (fn) => (req, res) => {
     const t = { n: 0, ms: 0 }, t0 = performance.now()
     // (an unexpected error is noted before the answer goes — lib/routeErrors.js; fail itself does not wait)
+    // (what is added for this request rides on a wrapper, never on the error itself — one error object can be thrown to many requests)
     const work = () => cypherTimer.run(t, () => fn(req)).catch(async (e) => {
-      if (!e.status) e.more = await RE.unexpected(req, e, { area: 'ontology', isAdmin: S.isAdmin })
-      throw e
+      if (e?.status) throw e
+      throw { unexpected: true, more: await RE.unexpected(req, e, { area: 'ontology', isAdmin: S.isAdmin }) }
     })
     return longJson(res, work, {
-      fail: (e) => ({ status: e.status || 500, body: e.status ? { error: e.message } : { error: '처리하지 못했어요.', ...(e.more || {}) } }),
+      fail: (e) => ({ status: e?.status || 500, body: e?.status ? { error: e.message } : { error: '처리하지 못했어요.', ...(e?.unexpected ? e.more : {}) } }),
       onQuick: (r) => r.set('Server-Timing', `onto;desc="cypher x${t.n}";dur=${t.ms.toFixed(1)}, app;dur=${(performance.now() - t0).toFixed(1)}`),
     })
   }

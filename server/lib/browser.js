@@ -2105,6 +2105,8 @@ const PC_BACK = '__pc_back__'
 const GAVE_UP = '__offline_timeout__'
 // answers that are the server's own, not the person's words (the run journal names them as they are)
 const SPECIAL = new Set([OFFLINE, TO_SERVER, PC_BACK, GAVE_UP, 'cancelled'])
+// what a pick on a card (or of a card's option in the chat) tells the waiting task — the run journal knows it as that option (answerKept)
+export const choseLine = (label) => `The user chose: ${label}. Continue with that choice.`
 // how long a paused task waits for its PC before it stops (tests shorten it)
 export const OFFLINE_WAIT = { ms: 30 * 60 * 1000 }
 // times a task reopens the browser of a PC that is still linked (its window gone, the app restarting it) before it pauses
@@ -3031,7 +3033,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   }, WAIT.watchMs)
   const answer = await answer$
   jot(task, 'answer', { need, waited_ms: Date.now() - askedAt, value: typeof answer !== 'string' ? String(answer?.type || typeof answer) : SPECIAL.has(answer) ? answer : locked ? '(hidden)'
-    : offered.includes(answer) ? answer.slice(0, 160) : `(typed, ${answer.length} chars)` })
+    : J.answerKept(answer, offered, choseLine) })
   task.waiting = null
   task.waitScreen = false
   task.asking = null
@@ -3078,7 +3080,7 @@ export async function answerCard(userId, cardId, label) {
   if (!m) return false
   emit(userId, 'message', m)
   console.log(`[browser] task ${t.id}: answered from a notification (${opts.indexOf(String(label))})`)
-  t.waiting?.(`The user chose: ${label}. Continue with that choice.`)
+  t.waiting?.(choseLine(label))
   return true
 }
 
@@ -3331,7 +3333,7 @@ export async function answerWaiting(userId, taskId, { text = '', option = null, 
     await updateMessage(userId, t.id, { answered: { text: value.slice(0, 300) } })
   }
   console.log(`[browser] task ${t.id}: answered from the chat (${label != null ? `option ${option}` : 'in words'})`)
-  t.waiting?.(label != null ? `The user chose: ${label}. Continue with that choice.` : `The user answered in the chat instead of on the card: "${value}". Continue with that answer.`)
+  t.waiting?.(label != null ? choseLine(label) : `The user answered in the chat instead of on the card: "${value}". Continue with that answer.`)
   return true
 }
 // Steering: words for the task holding the browser, said in the chat while it runs or waits (2026-11-25 recording: 「미디엄은 접근 권한
