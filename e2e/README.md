@@ -2729,7 +2729,7 @@ cd desktop && node --test test/logFile.test.js                                  
 
 ```bash
 cd server && PRO_CONTEXT_ROUTER_URL= node --test test/projectTopics.test.js        # PT-U-12~14
-cd server && node --test test/taskAware.integration.test.js                         # TA-I-01 · 02 (로컬 DB)
+cd server && node --test test/taskAware.integration.test.js                         # TA-I-01~03 (로컬 DB)
 cd server && node --test test/browserDownloadName.test.js                           # BD-U-01 · 02
 cd e2e && npx playwright test --project=feature tests/feature/notebooklm-review-chat.spec.js -g "F-NB-0[78]"   # F-NB-08 (390)
 ```
@@ -2737,7 +2737,8 @@ cd e2e && npx playwright test --project=feature tests/feature/notebooklm-review-
 | 요건 | 근거 | 시험 | 단계 | 상태 |
 |---|---|---|---|---|
 | 사람을 기다리거나 도는 브라우저 작업의 주제는 「진행 중」 후보(제목은 작업, 요약은 상태 · 까닭 · 할 일 · 받은 파일 다음에 주제의 요약), 끝난 작업은 하루 동안 그 시각으로, 주제 없는 작업 · 오래전 작업은 빠짐 | 녹화 12-01 | PT-U-12 · 13 · TA-I-01 · 02 | 단위 · 통합 | ✅ |
-| 작업 카드에 주제가 없으면 카드 바로 앞 요청의 주제, 마지막 움직임은 카드 · 받은 파일 · 물음 · 이어 하기 중 가장 늦은 것 | 운영 데이터 12-01 | TA-I-01 | 통합 | ✅ |
+| 작업 카드는 시작한 턴의 주제를 적음, 없는 옛 카드는 이어 하기의 주제 → 하루 안 앞 메시지의 주제, 후속 카드의 {id, title}, 한 주제의 두 작업은 진행 중인 것이 앞, 「」는 평범한 따옴표, 마지막 움직임은 카드 · 받은 파일 · 물음 · 이어 하기 중 가장 늦은 것 | 운영 데이터 12-01 · 독립 검토 | TA-I-01 · 03 · PT-U-15 · 16 | 통합 · 단위 | ✅ |
+| 「이 방의 브라우저 작업」은 사람이 직접 쓴 턴에만 — 작업의 이어 하기처럼 서버가 지은 메시지에는 없음(결과는 browser_task_wait 로만) | 회귀 AB-I-04 | AB-I-04 | 통합 | ✅ |
 | 에이전트가 받는 「[이 방의 브라우저 작업]」: 상태 · 까닭 · 할 일 · 받은 파일(형식 · 시각 · 사람이 직접 받음), 자료일 뿐 지시 아님, 작업 없으면 없음 | 녹화 12-01 | PT-U-14 · TA-I-01 · 02 | 단위 · 통합 | ✅ |
 | 이름 없이 온 파일은 페이지 제목 + 내용의 형식, 이름 있는 파일은 그대로, 못 쓰는 글자는 빈칸 · 80자 | 녹화 12-01 | BD-U-01 · 02 | 단위 | ✅ |
 | 파일 카드 아래 「「작업」 작업에서 받은 파일」, 직접 제어로 받은 것은 「· 직접 제어하며 받음」, 옛 카드는 줄 없음, 390 폭 안 | 녹화 12-01 | F-NB-08 | feature | ✅ |

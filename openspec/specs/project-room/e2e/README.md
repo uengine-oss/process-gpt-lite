@@ -19,6 +19,7 @@ cd server && PRO_CONTEXT_ROUTER_URL= node --test test/projectTopics.test.js
 | 폴더 프로젝트의 두 주제(한 번에 한 턴) | PT-U-07 |
 | 팟캐스트를 묻는 말이 멈춘 NotebookLM 작업의 주제로 간다 · 오래전에 끝난 작업(2026-12-01 녹화) | PT-U-12 · PT-U-13 · TA-I-01 · TA-I-02 |
 | 멈춘 작업의 팟캐스트를 묻는다 · 작업이 없는 방(에이전트가 받는 「이 방의 브라우저 작업」) | PT-U-14 · TA-I-01 · TA-I-02 |
+| 작업의 주제(카드 > 이어 하기 > 앞 메시지, 후속 카드의 {id, title}) · 한 주제의 두 작업 · 「」(독립 검토 #179) | TA-I-03 · PT-U-15 · PT-U-16 |
 
 `test/taskAware.integration.test.js`(TA-I)는 실제 데이터베이스(로컬 Supabase)에서 작업 카드의 주제(카드에 없으면 앞 요청의 주제), 받은 파일, 마지막 움직임, 사람이 직접 받은 표시를 읽는다: `cd server && node --test test/taskAware.integration.test.js`.
 
