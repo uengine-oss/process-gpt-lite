@@ -42,7 +42,7 @@ test('RJ-U-01 기록에는 토큰 · 비밀번호 · 긴 글이 남지 않는다
 })
 
 test('RJ-U-02 남은 시간은 토큰 자체에서 읽는다(검사 없이 숫자만)', () => {
-  const now = Date.now()
+  const now = Math.floor(Date.now() / 1000) * 1000 + 300 // (a fixed fraction past the second: the result no longer depends on when the test runs)
   assert.equal(J.tokenLeft(fakeJwt({ exp: Math.floor(now / 1000) + 90 }), now), 90)
   assert.equal(J.tokenLeft(fakeJwt({ exp: Math.floor(now / 1000) - 30 }), now), -30)
   assert.equal(J.tokenLeft('not-a-token'), null)

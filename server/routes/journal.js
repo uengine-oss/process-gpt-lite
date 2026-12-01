@@ -2,6 +2,7 @@
 //   GET /api/journal?task=<browser task card id>   one task: where it ran, each action and its time, stalls, what it asked, how it ended —
 //                                                  and the agent's calls that named it
 //   GET /api/journal?thread=<thread id>            a chat: its agent turns, its browser tasks and the Lite tools its agent called
+//   GET /api/journal?source=route            a company administrator's own rows of unexpected route errors (lib/routeErrors.js)
 //   &since=<ISO>                                   from that time on, the same moment included (a card that is still running asks again and drops what it has)
 // Only the signed-in person's own rows — anyone else gets an empty list, never another person's.
 import express from 'express'
@@ -12,9 +13,15 @@ export function journalRoutes(auth) {
   r.get('/journal', auth, async (req, res) => {
     const task = typeof req.query.task === 'string' ? req.query.task.slice(0, 80) : null
     const thread = typeof req.query.thread === 'string' ? req.query.thread.slice(0, 80) : null
-    if (!task && !thread) return res.status(400).json({ error: 'task or thread' })
+    // ?source=route — a route's unexpected errors (lib/routeErrors.js): their first line is an administrator's to read (their own rows)
+    const route = req.query.source === 'route'
+    if (!task && !thread && !route) return res.status(400).json({ error: 'task, thread or source=route' })
     try {
-      res.json({ rows: await journal.read({ userId: req.user.id, taskId: task, threadId: thread, since: typeof req.query.since === 'string' ? req.query.since : null }) })
+      if (route && !task && !thread) {
+        const { isAdmin } = await import('../lib/ontology/service.js')
+        if (!(await isAdmin(req.user).catch(() => false))) return res.status(403).json({ error: 'administrators only' })
+      }
+      res.json({ rows: await journal.read({ userId: req.user.id, taskId: task, threadId: thread, source: route ? 'route' : null, since: typeof req.query.since === 'string' ? req.query.since : null, limit: route ? 200 : undefined }) })
     } catch (e) { console.warn('[journal] read', e.message); res.status(500).json({ error: 'journal unavailable' }) }
   })
   return r

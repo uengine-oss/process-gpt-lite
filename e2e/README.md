@@ -2698,6 +2698,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run folder-trash -- npx playwright tes
 
 ```bash
 cd server && node --test --test-concurrency=1 test/runJournal.test.js                                      # RJ-U-01~06 · AT-U-01~04
+cd server && node --test --test-concurrency=1 test/routeErrors.test.js                                    # RE-U-01~04 (SQL 073)
 cd server && node --test --test-concurrency=1 --test-name-pattern "AB-I-(01|30) " test/agentBrowser.integration.test.js   # AB-I-30
 cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/run-journal.spec.js            # F-RJ-01~07
 cd desktop && node --test test/logFile.test.js                                                            # LOG-01~06
@@ -2716,7 +2717,7 @@ cd desktop && node --test test/logFile.test.js                                  
 | 결과 메시지의 「자세히」 안에도 같은 기록 · 영어 화면 | 설계 · i18n | F-RJ-06 · 07 | feature | ✅ |
 | 턴 끝의 계획 점검이 답하지 않으면 「확인 못 함」 — 단계는 에이전트가 표시한 그대로(모두 했음이 아님) | 운영 12-01 | PG-U-07 · F-PG-04 | 단위 · feature | ✅ |
 | PC 의 데스크톱 앱 로그 파일: 명령마다 이름 · 시간 · 실패, 연결 끊김 · 재연결, 비밀은 가림, 크기로 돌려 씀, `PGL_DESKTOP_LOG=0` | 사용자 12-01 | LOG-01~06 | 단위 | ✅ |
-| 프로세스 지도 경로가 뜻밖의 오류로 「처리하지 못했어요」라고 답하면 그 사람의 작업 기록에 경로 · 오류 코드 · 첫 줄, 회사 관리자에게는 답에 첫 줄(화면이 괄호 안에 보임) | 운영 12-01(시연 건 시작 실패) | RE-U-01 · 02 | 단위 | ✅ |
+| 프로세스 지도 경로가 뜻밖의 오류로 「처리하지 못했어요」라고 응답하면 해당 사용자의 작업 기록에 경로 · 오류 코드 · 첫 줄을 남김, 회사 관리자에게는 응답에 첫 줄을 추가함(`admin_detail`, 화면에서 괄호 안에 표시 — 확인은 최대 2초), 관리자만 `?source=route`로 읽을 수 있음, SQL 073 적용 전에는 해당 행만 버림 | 운영 12-01(시연 건 시작 실패) | RE-U-01~04 | 단위 · 통합 | ✅ |
 | 운영 DB에 SQL 072 적용 전에는 경고 한 줄만 남기고 그대로 돈다 | 설계 | — | — | ◐(코드 확인 · 운영 적용 뒤 확인) |
 
 ### 쓸 때 주의

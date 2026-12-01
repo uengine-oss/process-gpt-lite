@@ -168,11 +168,11 @@ export async function api(path, { method = 'GET', body, raw, signal } = {}) {
   return r.json()
 }
 
-// an unexpected failure's first line, which the server gives an administrator of the company only (server lib/routeErrors.js): shown after
+// an unexpected failure's first line, which the server gives an administrator of the company only (admin_detail — server lib/routeErrors.js): shown after
 // the plain message, so the person who can act on it sees what failed — 「처리하지 못했어요. (42703 column … does not exist)」
 function withDetail(j) {
   const base = String(j.error)
-  return (j.detail ? `${base} (${String(j.detail)})` : base).slice(0, 300)
+  return (j.admin_detail ? `${base} (${String(j.admin_detail)})` : base).slice(0, 300)
 }
 
 // POST that streams SSE events back: onEvent(type, data)

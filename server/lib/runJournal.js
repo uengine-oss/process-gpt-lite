@@ -88,13 +88,7 @@ export async function flush() {
     while (buffer.length) {
       const rows = buffer.splice(0, BATCH)
       try {
-        const params = []
-        const values = rows.map((r, i) => {
-          params.push(r.tenant_id, r.user_id, r.thread_id, r.task_id, r.conv, r.source, r.kind, JSON.stringify(r.data), r.at.toISOString())
-          const b = i * 9
-          return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8}::jsonb,$${b + 9}::timestamptz)`
-        })
-        await qQuick(`insert into pro_run_journal (tenant_id, user_id, thread_id, task_id, conv, source, kind, data, at) values ${values.join(',')}`, params)
+        await insertRows(rows)
         n += rows.length
       } catch (e) {
         const msg = String(e?.message || e)
@@ -105,6 +99,13 @@ export async function flush() {
           warned = true
         } else if (/pool after calling end/i.test(msg)) {
           buffer = [] // (the pool was closed — a server or a test going away: these rows go, quietly)
+        } else if (/^2[23]/.test(String(e?.code || ''))) {
+          // (a row itself is refused — a data or constraint error, e.g. a source a database that has not run 073 does not know: the batch
+          // is written row by row and only the refused rows go — retrying the batch would hold every later row behind it: review #177)
+          let dropped = 0
+          for (const r of rows) { try { await insertRows([r]); n++ } catch { dropped++ } }
+          console.warn(`[journal] ${dropped} row(s) refused (${e.code}): ${msg.slice(0, 120)}`)
+          continue
         } else {
           // (kept for the next try, oldest first, within MAX_BUFFER)
           buffer = [...rows, ...buffer].slice(-MAX_BUFFER)
@@ -118,6 +119,17 @@ export async function flush() {
     return n
   })()
   try { return await flushing } finally { flushing = null }
+}
+
+// one insert of the rows given
+async function insertRows(rows) {
+  const params = []
+  const values = rows.map((r, i) => {
+    params.push(r.tenant_id, r.user_id, r.thread_id, r.task_id, r.conv, r.source, r.kind, JSON.stringify(r.data), r.at.toISOString())
+    const b = i * 9
+    return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8}::jsonb,$${b + 9}::timestamptz)`
+  })
+  await qQuick(`insert into pro_run_journal (tenant_id, user_id, thread_id, task_id, conv, source, kind, data, at) values ${values.join(',')}`, params)
 }
 
 // What a tool's output was, without its words (review #176 — a mail's body, a page's words or a one-time code must never be kept): its
@@ -142,11 +154,14 @@ export function firstLine(s, n = 160) { return maskToken(String(s ?? '').split('
 // The person's own rows of one task or one thread (a thread: its turns, its tasks, the tools its agent called), oldest first.
 // since: rows from that time on (ISO), the same moment included — a row written in the same millisecond is not missed (the card drops the
 // rows it already has). → [{at, source, kind, task_id, conv, data}]
-export async function read({ userId, taskId = null, threadId = null, since = null, limit = READ_MAX } = {}) {
-  if (!userId || (!taskId && !threadId)) return []
+// source: only rows of that source (route — a route's unexpected errors, which name no task or thread; routes/journal.js lets an
+// administrator read their own)
+export async function read({ userId, taskId = null, threadId = null, source = null, since = null, limit = READ_MAX } = {}) {
+  if (!userId || (!taskId && !threadId && !SOURCES.has(source))) return []
   await flush().catch(() => {})
   const where = ['tenant_id=$1', 'user_id=$2']
   const params = [String(config.tenantId || ''), String(userId)]
+  if (SOURCES.has(source)) { params.push(String(source)); where.push(`source=$${params.length}`) }
   if (taskId) { params.push(String(taskId)); where.push(`task_id=$${params.length}`) }
   // (a thread: its own rows and its tasks' — a task row names its thread too — and the gateway's rows of the conversations its turns went
   // to: a Lite tool call knows its conversation, not the chat it belongs to)

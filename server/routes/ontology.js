@@ -74,7 +74,7 @@ export function ontologyRoutes(auth) {
       throw e
     })
     return longJson(res, work, {
-      fail: (e) => ({ status: e.status || 500, body: { error: e.status ? e.message : '처리하지 못했어요.', ...(e.more || {}) } }),
+      fail: (e) => ({ status: e.status || 500, body: e.status ? { error: e.message } : { error: '처리하지 못했어요.', ...(e.more || {}) } }),
       onQuick: (r) => r.set('Server-Timing', `onto;desc="cypher x${t.n}";dur=${t.ms.toFixed(1)}, app;dur=${(performance.now() - t0).toFixed(1)}`),
     })
   }
