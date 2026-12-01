@@ -114,11 +114,12 @@ export async function startStack({ tenant, apiFrom = 8831, webFrom = 5231, env: 
     settled: (todo, ms = 60000) => waitFor(async () => { const j = (await q('select * from pro_local_jobs where todo_id=$1', [todo]))[0]; return j && ['done', 'failed', 'delegated'].includes(j.state) ? j : null }, ms, `job of ${todo}`),
     // a person's PC: the desktop app's own runner (the fake CLIs first on its path), paired with a device token of theirs
     // settleMs: how long a run waits after its CLI's turn for the people on the instance (the app's default is 5 minutes)
-    async pc(who, { name, log = [], settleMs = 800 } = {}) {
-      const dev = await api(who.token, '/local-agents/devices', { method: 'POST', body: { name, platform: 'darwin', appVersion: 'e2e' } })
+    // appVersion: what the app says in its hello (a version older than the server's newest — the run card's 「새 버전 받기」)
+    async pc(who, { name, log = [], settleMs = 800, appVersion = '' } = {}) {
+      const dev = await api(who.token, '/local-agents/devices', { method: 'POST', body: { name, platform: 'darwin', appVersion: appVersion || 'e2e' } })
       Object.assign(process.env, fakeEnv)
       const { createLocalRunner } = desktopRequire('./src/runner/index.js')
-      const r = createLocalRunner({ server: `http://127.0.0.1:${apiPort}`, token: dev.token, dataDir: path.join(root, `pc-${who.id.slice(0, 8)}`), device: { name },
+      const r = createLocalRunner({ server: `http://127.0.0.1:${apiPort}`, token: dev.token, dataDir: path.join(root, `pc-${who.id.slice(0, 8)}`), device: { name, ...(appVersion ? { appVersion } : {}) },
         prefs: () => ({ enabled: true, ask: false }), searchPath: `${bin}${path.delimiter}/usr/bin${path.delimiter}/bin`, log: (s) => log.push(s), sessionEnv: cliEnv, settleMs })
       await r.start()
       await waitFor(() => r.status().connected, 15000, `${name} linked`)

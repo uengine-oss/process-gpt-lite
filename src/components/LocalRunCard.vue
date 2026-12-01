@@ -18,6 +18,10 @@
 // A chat message's run (run.chat — server lib/localAgents/chat.js cardOf): the same card under the message in the chat, full size; its
 // input is the chat's composer (what its owner writes next goes into the same session), so the card has none; when the run cannot answer
 // now (the PC app is off, its link dropped, the CLI failed) its owner gets 「기본으로 다시 보내기」.
+// 「전체 화면」 (2026-12-02 사용자 「전체보기 모드 있으면 좋겠고」 — on a phone the CLI's screen is small letters inside the card): the card
+// over the whole window, the terminal's letters as large as that allows (LocalTerminal full); closed by its own button only (Esc is the
+// CLI's — it stops the turn). A chat's run on a desktop app older than the one that starts its CLI in auto mode tells its person so, with
+// the app's download (run.pcUpdate — server chat.js pcUpdateOf; 2026-12-02 「auto mode로 시작부터 해주는 기능이 있으면 좋겠다」).
 // run: server lib/localAgents/steps.js cardOf
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import Icon from './Icon.vue'
@@ -27,6 +31,7 @@ import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { openRelay } from '../localRelay.js'
 import { josa } from '../josa.js'
+import { lockPage } from '../pageLock.js'
 
 const props = defineProps({ run: { type: Object, required: true }, compact: Boolean })
 const app = useApp()
@@ -41,7 +46,18 @@ const out = ref(null)
 const input = ref(null)
 let tick = null
 onMounted(() => { tick = setInterval(() => { now.value = Date.now() }, 1000) })
-onUnmounted(() => { clearInterval(tick); relay.value?.close() })
+onUnmounted(() => { clearInterval(tick); relay.value?.close(); if (full.value) setFull(false) })
+
+// ---------- 전체 화면: the card moves over the window (Teleport — its components stay as they are); its spot keeps its height ----------
+const full = ref(false)
+const cardEl = ref(null)
+const slotH = ref(0)
+function setFull(on) {
+  if (on === full.value) return
+  if (on) slotH.value = cardEl.value?.offsetHeight || 0
+  full.value = on
+  lockPage(on)
+}
 
 const live = computed(() => ['offered', 'running'].includes(r.value.state))
 // ---------- the session's two views ----------
@@ -60,6 +76,8 @@ function showTerm() { chosen.value = 'term' }
 // the session: a terminal open now, about to open (sent to a desktop that runs steps in a terminal), or a finished run's kept one
 const session = computed(() => !props.compact && !!(r.value.terminal || r.value.terminalSoon || r.value.conversation))
 const relay = ref(null)
+// (the session's views go — the run went back to waiting, or failed before its terminal opened: the card comes back, its close button with them)
+watch(() => !!(session.value && relay.value), (on) => { if (!on && full.value) setFull(false) })
 watch(() => [session.value, r.value.jobId], ([on, id], old) => {
   if (old && old[1] !== id) { relay.value?.close(); relay.value = null }
   if (on && !relay.value) relay.value = openRelay(id, { streams: [view.value === 'term' ? 'term' : 'tx'] })
@@ -167,7 +185,9 @@ async function delegate() {
 </script>
 
 <template>
-  <div class="lr" :class="[tone, { compact }]" data-test="local-run" :data-state="r.state" :data-job="r.jobId" :data-worker="r.worker ? 'yes' : 'no'">
+  <div class="lr-slot" :style="full && slotH ? { height: `${slotH}px` } : null" data-test="local-run-slot">
+  <Teleport to="body" :disabled="!full">
+  <div ref="cardEl" class="lr" :class="[tone, { compact, full }]" :role="full ? 'dialog' : null" :aria-label="full ? `${r.label} 전체 화면` : null" :data-full="full ? 'yes' : 'no'" data-test="local-run" :data-state="r.state" :data-job="r.jobId" :data-worker="r.worker ? 'yes' : 'no'">
     <div class="hd">
       <span class="ic"><Icon name="panel" :size="15" /></span>
       <div class="ttl">
@@ -180,17 +200,27 @@ async function delegate() {
         title="지금 하는 일을 멈춰요(터미널의 Esc). 세션은 그대로라 이어서 말할 수 있어요" @click="stop"><i aria-hidden="true"></i>멈추기</button>
     </div>
     <p class="st" data-test="local-run-text">{{ r.text }}</p>
+    <p v-if="r.pcUpdate" class="upd" data-test="local-run-pc-update">
+      <span>{{ r.pcUpdate.text }}</span>
+      <a :href="r.pcUpdate.download" target="_blank" rel="noopener" data-test="local-run-pc-update-link">새 버전 받기</a>
+    </p>
 
     <!-- the CLI's session: its conversation or its terminal (or its last lines), the steers that went in, the suggestions waiting at its
          input, the input -->
     <div v-if="lines.length || r.steers?.length || live || session" class="term" data-test="local-run-term">
       <template v-if="session && relay">
-        <div class="views" role="tablist" data-test="local-run-views">
-          <button v-for="v in views" :key="v[0]" type="button" role="tab" class="vt press" :class="{ on: view === v[0] }" :aria-selected="view === v[0]"
-            :data-view="v[0]" data-test="local-run-view" @click="setView(v[0])">{{ v[1] }}<span v-if="v[0] === 'term' && relay.st.wait && live" class="tdot" data-test="local-run-term-dot" aria-label="터미널에서 답을 기다려요" /></button>
+        <div class="vrow">
+          <div class="views" role="tablist" data-test="local-run-views">
+            <button v-for="v in views" :key="v[0]" type="button" role="tab" class="vt press" :class="{ on: view === v[0] }" :aria-selected="view === v[0]"
+              :data-view="v[0]" data-test="local-run-view" @click="setView(v[0])">{{ v[1] }}<span v-if="v[0] === 'term' && relay.st.wait && live" class="tdot" data-test="local-run-term-dot" aria-label="터미널에서 답을 기다려요" /></button>
+          </div>
+          <button v-if="!compact" type="button" class="fullbtn press" :aria-pressed="full" data-test="local-run-full"
+            :aria-label="full ? '전체 화면 닫기' : '전체 화면으로 보기'" :title="full ? '전체 화면 닫기' : '전체 화면으로 보기'" @click="setFull(!full)">
+            <Icon :name="full ? 'shrink' : 'expand'" :size="14" /><span>{{ full ? '닫기' : '전체 화면' }}</span>
+          </button>
         </div>
         <LocalConversation v-if="shown.chat" v-show="view === 'chat'" :key="`c-${r.jobId}`" :relay="relay" :run="r" @terminal="showTerm" />
-        <LocalTerminal v-if="shown.term" v-show="view === 'term'" :key="`t-${r.jobId}`" :relay="relay" :agent="r.agent" />
+        <LocalTerminal v-if="shown.term" v-show="view === 'term'" :key="`t-${r.jobId}`" :relay="relay" :agent="r.agent" :full="full" />
       </template>
       <ol v-else-if="lines.length" ref="out" class="lines" data-test="local-run-lines">
         <li v-for="(l, i) in lines" :key="i" :class="l.kind"><span class="mk">{{ mark[l.kind] ?? '' }}</span><span>{{ l.text }}</span></li>
@@ -217,7 +247,7 @@ async function delegate() {
         <small v-else data-test="local-run-idle-text">{{ r.person || '실행하는 사람' }}님이 끝내기를 기다려요 — 지금 제안하면 이어서 입력할 수 있어요 · {{ idleWords }} 뒤 저절로 끝나요</small>
       </div>
       <!-- a chat's run: its input is the chat's composer -->
-      <small v-if="live && r.worker && r.chat" class="loaded" data-test="local-run-chat-hint">이어서 말하려면 아래 입력창에 쓰세요 — 같은 세션에 들어가요</small>
+      <small v-if="live && r.worker && r.chat" class="loaded" data-test="local-run-chat-hint">{{ full ? '이어서 말하려면 전체 화면을 닫고 아래 입력창에 쓰세요 — 같은 세션에 들어가요' : '이어서 말하려면 아래 입력창에 쓰세요 — 같은 세션에 들어가요' }}</small>
       <!-- the worker: the CLI's input -->
       <form v-else-if="live && r.worker" class="input" @submit.prevent="send">
         <small v-if="picked" class="loaded" data-test="local-run-loaded">{{ picked.name }}의 제안을 입력란에 넣었어요 — 고쳐서 보낼 수 있어요 <button type="button" class="lnk" @click="unload">취소</button></small>
@@ -255,9 +285,12 @@ async function delegate() {
     </button>
     <p v-if="said" class="said" data-test="local-run-said">{{ said }}</p>
   </div>
+  </Teleport>
+  </div>
 </template>
 
 <style scoped>
+.lr-slot { width: 100%; max-width: 560px; min-width: 0; }
 .lr { border-radius: 20px; padding: 12px 14px; background: var(--bubble-agent-bg); box-shadow: var(--shadow-card); font-size: 13.5px; display: flex; flex-direction: column; gap: 6px;
   width: 100%; max-width: 560px; min-width: 0; box-sizing: border-box; overflow: hidden; }
 .hd { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -335,5 +368,21 @@ async function delegate() {
 .knowhow .kb { display: flex; gap: 6px; flex-wrap: wrap; }
 .mini { height: 28px; padding: 0 12px; border-radius: 14px; background: var(--ink); color: var(--ink-inverse); font-size: 12px; flex: none; }
 .mini.ghost { background: var(--cell-bg); color: var(--text-primary); }
+/* 전체 화면: the whole window, under the phone's bars (safe areas); the session's views take what is left */
+.lr.full { position: fixed; inset: 0; z-index: 1300; max-width: none; border-radius: 0; box-shadow: none; background: var(--surface-secondary);
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) calc(env(safe-area-inset-right, 0px) + 12px) calc(env(safe-area-inset-bottom, 0px) + 10px) calc(env(safe-area-inset-left, 0px) + 12px);
+  overflow-y: auto; overscroll-behavior: contain; }
+.lr.full .term { flex: 1 1 auto; min-height: 0; }
+.lr.full .term > :deep(.lt), .lr.full .term > :deep(.cv) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.lr.full :deep(.cv .scroller) { max-height: none; flex: 1 1 auto; min-height: 0; }
+.vrow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vrow .views { flex: none; }
+.fullbtn { margin-left: auto; height: 28px; padding: 0 10px; border-radius: 14px; display: inline-flex; align-items: center; gap: 5px; flex: none;
+  background: var(--button-bg); color: var(--text-primary); font-size: 12.5px; white-space: nowrap; }
+.full .fullbtn { background: var(--ink); color: var(--ink-inverse); font-weight: 600; }
+.upd { margin: 0; padding: 7px 10px; border-radius: 12px; background: color-mix(in srgb, var(--color-attention) 16%, transparent); font-size: 12.5px; line-height: 1.45;
+  display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; overflow-wrap: anywhere; }
+.upd span { flex: 1 1 200px; min-width: 0; }
+.upd a { color: var(--color-info); font-weight: 600; flex: none; }
 .handoff { align-self: flex-start; max-width: 100%; height: 34px; padding: 0 14px; border-radius: 17px; background: var(--cell-bg); color: var(--text-primary); font-size: 13px; }
 </style>

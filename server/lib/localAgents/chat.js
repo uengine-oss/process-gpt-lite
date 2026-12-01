@@ -35,7 +35,7 @@ import * as D from './devices.js'
 import * as R from './relay.js'
 import * as ST from './steps.js'
 import { josa, eulReul } from '../josa.js'
-import { latestDesktop } from './desktopRelease.js'
+import { latestDesktop, older, offersOff } from './desktopRelease.js'
 import { pageRefs } from '../attachments.js'
 
 const T = () => config.tenantId
@@ -763,6 +763,27 @@ export function stateText(job) {
 // the run as its card shows it (LocalRunCard — chat: true): the step card's parts (state, lines, steers, terminal, conversation, the wait)
 // with the chat's own words, its folder, and 「기본으로 다시 보내기」 when the run cannot answer now
 // what the person typed for a steer of a chat run (its chat message — send()), '' when the run kept none
+// The desktop app from which a chat's run starts its CLI in auto mode (Claude Code `--permission-mode auto` · Codex `--approve-for-me`,
+// the person's setting — desktop 0.2.12, runner/session.js). A run of its person on an older app gets a line on its card saying so, with
+// the app's download (2026-12-02 사용자 「auto mode로 시작부터 해주는 기능이 있으면 좋겠다」 — his Mac still had 0.2.10, and only the
+// desktop app's own settings page offered the new one; he watches his runs from his phone)
+export const AUTO_SINCE = '0.2.12'
+export function pcUpdateOf(job, { worker = false } = {}) {
+  if (!worker || !['running', 'offered'].includes(job.state) || !['claude-code', 'codex'].includes(job.agent)) return null
+  const link = job.device_id ? H.linkOf(T(), String(job.device_id)) : null
+  const have = link?.appVersion || ''
+  if (!have || !older(have, AUTO_SINCE) || offersOff()) return null
+  // (the newest release the server read, never below the version that brought it)
+  const newest = latestDesktop()
+  const latest = newest && older(AUTO_SINCE, newest) ? newest : AUTO_SINCE
+  const a = A.LABEL[job.agent] || job.agent
+  const how = job.agent === 'codex' ? L('자동 승인으로', 'with automatic approval') : L('auto mode로', 'in auto mode')
+  return {
+    have, latest, download: DOWNLOAD,
+    text: L(`이 PC 앱은 ${have} 버전이에요 — ${latest} 버전으로 업데이트하면 다음 실행부터 ${a}${josa(a, '이', '가')} 처음부터 ${how} 시작해요(기본 설정)`,
+      `This desktop app is ${have} — update it to ${latest} and ${a} starts ${how} from the next run (the default setting)`),
+  }
+}
 const typedOf = (c, steerId) => String((c.messages || []).find((m) => m.steerId && m.steerId === steerId)?.typed || '').slice(0, 4000)
 export function cardOf(job, { worker = false } = {}) {
   const c = job.chat || {}
@@ -786,6 +807,7 @@ export function cardOf(job, { worker = false } = {}) {
     lines: (base.lines || []).filter((l) => l.kind !== 'steer'),
     canSuggest: !worker, suggestions: base.suggestions,
     canFallback: !!worker && stuck,
+    pcUpdate: pcUpdateOf(job, { worker }),
   }
 }
 // who may see a chat run: its sender; and, for a project's folder, its members (they watch — they never type)

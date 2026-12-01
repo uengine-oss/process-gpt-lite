@@ -4206,7 +4206,11 @@
   "기록 복사": "Copy log",
   "기록이 없어요": "Nothing recorded yet",
   "복사하지 못했어요": "Couldn't copy",
-  "기록을 불러오지 못했어요": "Couldn't load the log"
+  "기록을 불러오지 못했어요": "Couldn't load the log",
+  "새 버전 받기": "Get the new version",
+  "전체 화면으로 보기": "View full screen",
+  "전체 화면 닫기": "Close full screen",
+  "이어서 말하려면 전체 화면을 닫고 아래 입력창에 쓰세요 — 같은 세션에 들어가요": "To keep talking, close full screen and write in the box below — it goes into the same session"
  },
  "patterns": [
   [

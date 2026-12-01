@@ -10,13 +10,16 @@
 // screen the letters get smaller and the box scrolls sideways inside itself (never the page).
 // Its look is Lite's (src/localTermTheme.js): the colours of the light or dark theme, switched live with <html data-theme>, a monospace
 // face with a Korean fallback, a card frame. The connection is the run card's (src/localRelay.js — shared with the 「대화」 view).
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+// full (the run card's 「전체 화면」): the box takes the window's height. The owner's CLI takes the size of that box (a resize — the relay
+// passes only the owner's; the CLI redraws to it, every viewer gets the new size) at about 12 px letters, so a phone reads it without
+// scrolling sideways; closing gives the CLI back its size from before. Everyone else: the letters grow to fill the box (up to 18 px).
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { TERM_FONT, MIN_CONTRAST, themeFor, themeMode, watchTheme } from '../localTermTheme.js'
 import { TERM_KEYS } from '../localRelay.js'
 
-const props = defineProps({ relay: { type: Object, required: true }, agent: String })
+const props = defineProps({ relay: { type: Object, required: true }, agent: String, full: Boolean })
 const el = ref(null)
 const box = ref(null)
 const owner = computed(() => !!props.relay.st.owner)
@@ -36,13 +39,48 @@ function paint() {
   term.options.cursorInactiveStyle = owner.value ? 'outline' : 'none'
 }
 
-// the CLI's own size; the letters as large as the box allows (between 8 and 12.5 px)
+// the CLI's own size; the letters as large as the box allows (between 8 and 12.5 px — full screen: its height too, up to 18 px)
+// (a cell is about 0.61 of the font size wide and lineHeight 1.12 × 1.17 high)
 function fitTo(cols, rows) {
   size = { cols: cols || size.cols, rows: rows || size.rows }
   const w = box.value?.clientWidth || 600
-  const fs = Math.max(8, Math.min(12.5, Math.floor((w - 12) / (size.cols * 0.61) * 2) / 2))
+  const byW = (w - 12) / (size.cols * 0.61)
+  const byH = props.full ? ((box.value?.clientHeight || 0) - 16) / (size.rows * 1.12 * 1.17) : Infinity
+  // (full screen for someone who does not own the CLI: its size stays, so its letters may go down to 6 px — every row in the box)
+  const lo = props.full && !owner.value ? 6 : 8
+  const fs = Math.max(lo, Math.min(props.full ? 18 : 12.5, Math.floor(Math.min(byW, byH) * 2) / 2))
   if (term.options.fontSize !== fs) term.options.fontSize = fs
   if (term.cols !== size.cols || term.rows !== size.rows) term.resize(size.cols, size.rows)
+}
+
+// ---------- 전체 화면: the owner's CLI takes this box's size (and gets its own back after) ----------
+const FULL_FONT = 12
+let before = null, owed = null, rt = 0
+const within = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
+function wantSize() {
+  const b = box.value
+  const w = (b?.clientWidth || 0) - 18, h = (b?.clientHeight || 0) - 16
+  if (w < 120 || h < 80) return null
+  return { cols: within(Math.floor(w / (FULL_FONT * 0.61)), 40, 240), rows: within(Math.floor(h / (FULL_FONT * 1.12 * 1.17)), 12, 100) }
+}
+function fitCli() {
+  clearTimeout(rt)
+  rt = setTimeout(() => {
+    if (!props.full || !owner.value || state.value !== 'live') return
+    const s = wantSize()
+    if (!s || (s.cols === size.cols && s.rows === size.rows)) return
+    if (!before) before = { ...size }
+    send({ type: 'resize', cols: s.cols, rows: s.rows })
+  }, 180)
+}
+function giveBack() {
+  clearTimeout(rt)
+  if (before && owner.value) {
+    // (not connected now — a phone back from the background: sent when the connection is back; the server also gives it back when the
+    // connection that resized goes)
+    if (state.value === 'live') send({ type: 'resize', cols: before.cols, rows: before.rows }); else owed = before
+  }
+  before = null
 }
 
 // ---------- the owner's keys ----------
@@ -135,7 +173,7 @@ onMounted(() => {
   paint()
   term.onData((d) => { if (owner.value && !guardExitKey(d)) send({ type: 'input', data: d }) })
   touch(el.value)
-  ro = new ResizeObserver(() => fitTo())
+  ro = new ResizeObserver(() => { fitTo(); if (props.full) fitCli() })
   ro.observe(box.value)
   stopTheme = watchTheme((m) => { mode.value = m; paint() })
   const r = props.relay
@@ -146,11 +184,21 @@ onMounted(() => {
   // (the screen so far, from the start — this view may come after the card's connection did)
   r.subscribe(['term'], { replay: true })
 })
-onBeforeUnmount(() => { for (const off of offs) off(); ro?.disconnect(); stopTheme?.(); term?.dispose() })
+watch(() => props.full, (on) => nextTick(() => {
+  if (!term) return
+  if (on) fitCli(); else giveBack()
+  fitTo(); term.scrollToBottom()
+}))
+// (the size the CLI had before this view went full: back when it closes, or when the view goes while still full)
+watch(state, (v) => {
+  if (v !== 'live') return
+  if (props.full) { owed = null; fitCli() } else if (owed && owner.value) { send({ type: 'resize', cols: owed.cols, rows: owed.rows }); owed = null }
+})
+onBeforeUnmount(() => { giveBack(); for (const off of offs) off(); ro?.disconnect(); stopTheme?.(); term?.dispose() })
 </script>
 
 <template>
-  <div class="lt" :class="[state, mode]" data-test="local-run-terminal" :data-term-state="state" :data-owner="owner ? 'yes' : 'no'" :data-theme-mode="mode">
+  <div class="lt" :class="[state, mode, { full }]" data-test="local-run-terminal" :data-term-state="state" :data-owner="owner ? 'yes' : 'no'" :data-theme-mode="mode">
     <div ref="box" class="box"><div ref="el" class="xt" /></div>
     <div v-if="owner && state === 'live'" class="keys" data-test="local-run-keys">
       <button v-for="(v, k) in KEYS" :key="k" type="button" class="k press" @click="key(k)">{{ k }}</button>
@@ -166,6 +214,9 @@ onBeforeUnmount(() => { for (const off of offs) off(); ro?.disconnect(); stopThe
   -webkit-overflow-scrolling: touch; box-shadow: inset 0 1px 0 rgba(255 255 255 / .04); }
 .light .box { background: #fbfbfd; box-shadow: inset 0 1px 0 rgba(0 0 0 / .02); }
 .xt { width: max-content; }
+/* 전체 화면: the box takes the height left over (the letters grow to it — fitTo), the screen in its middle */
+.full .box { flex: 1 1 auto; min-height: 0; display: flex; overflow-y: auto; }
+.full .xt { margin: auto; }
 .keys { display: none; gap: 6px; overflow-x: auto; }
 .k { flex: none; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--button-bg); color: var(--text-primary); font: 12px/28px "SF Mono", Menlo, monospace; }
 .note { color: var(--text-secondary); font-size: 11.5px; }

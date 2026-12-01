@@ -40,6 +40,9 @@ export function pickLatest(releases, tags = 'desktop') {
   return best
 }
 
+// an install that turned the desktop update offer off (PRO_DESKTOP_RELEASES_REPO='' or 'off' — no way to the outside): offer nothing
+export function offersOff() { const one = process.env.PRO_DESKTOP_RELEASES_REPO; return one !== undefined && (!one || one === 'off') && !process.env.PRO_DESKTOP_LATEST }
+
 export function latestDesktop({ fetchImpl = globalThis.fetch, now = Date.now() } = {}) {
   const fixed = process.env.PRO_DESKTOP_LATEST
   if (fixed) return parts(fixed) ? parts(fixed).join('.') : null

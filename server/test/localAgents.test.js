@@ -1059,6 +1059,72 @@ test('터미널 · 대화를 보는 사람: 고른 흐름만 받고(대화 · �
     server.close()
   }
 })
+test('LR-U-04 주인이 터미널 크기를 바꾼 연결(「전체 화면」)이 끊기면 서버가 그 전 크기로 돌려준다 — 다른 사람의 크기 바꾸기는 무시, 주인이 스스로 돌려주면 다시 하지 않는다', { skip: !db }, async () => {
+  // (2026-12-02 사용자 「전체보기 모드 있으면 좋겠고」 — the owner's phone resizes the CLI to its screen; a reload or a dropped tab never sends it back)
+  H.reset()
+  const R = await import('../lib/localAgents/relay.js')
+  R.reset()
+  const { WebSocket: WS } = await import('ws')
+  R.registerKind('step', { open: async () => true, view: async () => true, pending: async () => true })
+  const server = http.createServer()
+  R.attach(server)
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const port = server.address().port
+  const open = []
+  const viewer = (ref, user) => new Promise((resolve) => {
+    const ws = new WS(`ws://127.0.0.1:${port}/api/local-agents/term?ticket=${R.issueTicket(user, { kind: 'step', ref, tenant: T })}&streams=term`, { headers: { Origin: `http://127.0.0.1:${port}` } })
+    const got = []
+    open.push(ws)
+    ws.on('message', (d) => got.push(JSON.parse(String(d))))
+    ws.on('open', () => resolve({ ws, got }))
+  })
+  try {
+    const a = await desktop(userA)
+    const j = await J.enqueue(spec(userA))
+    const sid = crypto.randomUUID()
+    await H.receive(a.link, { type: 'term-open', sid, kind: 'step', ref: j.id, agent: 'claude-code', cols: 100, rows: 30 })
+    const S = R.get(T, sid)
+    const sizes = () => a.got.filter((m) => m.type === 'pty-resize').map((m) => [m.cols, m.rows])
+    const other = await viewer(j.id, userB)
+    await waitUntil(() => other.got.some((m) => m.type === 'session'))
+    other.ws.send(JSON.stringify({ type: 'resize', cols: 50, rows: 20 }))
+    const phone = await viewer(j.id, userA)
+    await waitUntil(() => phone.got.some((m) => m.type === 'session'))
+    phone.ws.send(JSON.stringify({ type: 'resize', cols: 44, rows: 34 }))
+    await waitUntil(() => sizes().length === 1)
+    assert.deepEqual(sizes(), [[44, 34]], 'only the owner resized it')
+    await waitUntil(() => other.got.some((m) => m.type === 'size' && m.cols === 44))
+    // the phone goes (a reload, a dropped tab): the size from before comes back, to the desktop and to every viewer
+    phone.ws.close()
+    await waitUntil(() => sizes().length === 2)
+    assert.deepEqual(sizes()[1], [100, 30])
+    assert.deepEqual([S.cols, S.rows], [100, 30])
+    await waitUntil(() => other.got.some((m) => m.type === 'size' && m.cols === 100))
+    // closing full screen itself (the size sent back) and then going: nothing more
+    const desk = await viewer(j.id, userA)
+    await waitUntil(() => desk.got.some((m) => m.type === 'session'))
+    desk.ws.send(JSON.stringify({ type: 'resize', cols: 160, rows: 45 }))
+    await waitUntil(() => sizes().length === 3)
+    desk.ws.send(JSON.stringify({ type: 'resize', cols: 100, rows: 30 }))
+    await waitUntil(() => sizes().length === 4)
+    desk.ws.close()
+    await new Promise((r) => setTimeout(r, 200))
+    assert.equal(sizes().length, 4)
+    // someone else changed it after the owner's resize: the owner's connection going does not undo theirs
+    const p2 = await viewer(j.id, userA)
+    await waitUntil(() => p2.got.some((m) => m.type === 'session'))
+    p2.ws.send(JSON.stringify({ type: 'resize', cols: 44, rows: 34 }))
+    await waitUntil(() => sizes().length === 5)
+    R.resize(S, userA.id, 120, 40)
+    p2.ws.close()
+    await new Promise((r) => setTimeout(r, 200))
+    assert.deepEqual([S.cols, S.rows], [120, 40])
+  } finally {
+    for (const ws of open) try { ws.terminate() } catch { /* gone */ }
+    R.reset()
+    server.close()
+  }
+})
 const waitUntil = async (fn, ms = 5000) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > ms) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 20)) } }
 
 test('제안의 종류: 의견 · 역할자의 결정(고른 항목) — 둘 다 작업자의 입력란에 쌓이고, 넣는 것은 작업자만', { skip: !db }, async () => {
