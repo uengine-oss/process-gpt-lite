@@ -379,7 +379,9 @@ function runBrowser({ user, session, threadId, goal, startUrl, skill, files = []
   // is what the judge found likeliest: lib/browserQueue.js queueDefault); a task this turn finishes first comes before it
   const st = turnCtx.getStore()
   const queue = { asked: String(asked?.text ?? '').trim() || goal, default: st?.waitRead?.default || 'after' }
-  runBrowserTask({ userId, threadId, goal, startUrl, files, skill, own, queue, background, ...(words ? { said: words } : {}), ...(st?.after ? { after: st.after.taskId } : {}) })
+  // (the conversation of the turn that starts it, when it has one — the card is that sub-topic's: lib/projectTopics.js taskRows)
+  const conv = st?.turn?.conv && !String(st.turn.conv).startsWith('none:') ? String(st.turn.conv) : null
+  runBrowserTask({ userId, threadId, goal, startUrl, files, skill, own, queue, background, ...(conv ? { conv } : {}), ...(words ? { said: words } : {}), ...(st?.after ? { after: st.after.taskId } : {}) })
     .then((r) => postBrowserResult(userId, threadId, r))
     .catch((e) => { console.warn('[browser]', e.message); addMessage(userId, threadId, 'agent', 'text', { text: L('브라우저 작업을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.', "I couldn't start the browser task. Please try again in a moment."), failed: true }) })
 }
@@ -1996,8 +1998,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const projectPlan = planMsg.text
   // 이 방의 브라우저 작업(lib/projectTopics.js taskNote): what the room's tasks under way or lately ended stand at and brought back — data the
   // agent answers a question about them from (2026-12-01: 「왜 podcast 는 만들어놓고 안줘?」 answered from an older conversation's podcast)
-  // (a person's turn only — not a resumed run, skill authoring, a scheduled or background one)
-  const taskFacts = adopted && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background ? await PT.taskNoteFor(threadId) : ''
+  // (a person's own words only — not a message the server composed (a task's handback: the agent reads that task's result with
+  // browser_task_wait, never from page text in the message — AB-I-04), a habit or other automatic turn, a resumed run, skill authoring,
+  // a scheduled or background one)
+  const ownWords = adopted && !store?.composed && !store?.auto && !store?.handback && !store?.habitId
+  const taskFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background ? await PT.taskNoteFor(threadId) : ''
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
