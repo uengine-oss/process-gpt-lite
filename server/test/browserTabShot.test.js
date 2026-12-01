@@ -3,7 +3,7 @@
 // 작업중이라고 나온다. 화면 캡쳐가 다은탭을 보여주는건가?」): 「내 PC」에서 도는 유튜브 스튜디오 작업의 카드가 앞 작업이 남긴 NotebookLM
 // 홈을 보였다. 그 탭의 창은 이 PC 에 보였다가 내려가 그리지 않았고, 데스크톱(0.2.12 까지)은 그 탭이 마지막으로 그린 그림을 보냈다.
 //   - 서버(lib/browser.js): 새 그림이 오지 않았고 보이던 그림이 지금 페이지가 아니면 그 그림을 내리고 카드에 「화면을 받지 못하고 있어요」(noDraw)
-//   - 서버(lib/browserRemote.js): 0.2.13 전 데스크톱에는 카드용 한 장도 엄격한 그림(지금 그린 것 아니면 없음)으로 묻는다
+//   - 서버(lib/browserRemote.js): 0.2.13 전 데스크톱에는 카드용 한 장도 엄격한 그림(지금 그린 것 아니면 없음)으로 묻는다 — 2.5초까지, 없으면 같은 주소에서 다시 묻지 않음
 //   - 데스크톱 쪽은 desktop/test/browser.test.js(가짜 탭) · test/browserDriver.test.js(진짜 Electron)
 // 데이터베이스 · Electron · 모델 없이. Run: node --test test/browserTabShot.test.js
 import test from 'node:test'
@@ -14,7 +14,7 @@ const browser = await import('../lib/browser.js')
 const bus = await import('../lib/bus.js')
 const BL = await import('../lib/localAgents/browserLink.js')
 const D = await import('../lib/localAgents/devices.js')
-const { RemoteDriver } = await import('../lib/browserRemote.js')
+const { RemoteDriver, OLD_SHOT_MS } = await import('../lib/browserRemote.js')
 
 const NOTEBOOK = 'https://notebooklm.example/'
 const STUDIO = 'https://studio.youtube.example/channel/UC1/videos/upload?d=ud'
@@ -35,8 +35,12 @@ function lane({ url = STUDIO, frameShot = async () => null } = {}) {
   return { userId, ln, d }
 }
 
-test('같은 페이지: 주소의 스킴 · 호스트 · 경로가 같으면 — 물음표 뒤 · # 뒤가 달라도. 모르는 주소는 다른 페이지로 치지 않는다', () => {
-  assert.equal(browser.samePage(`${STUDIO}`, 'https://studio.youtube.example/channel/UC1/videos/upload?d=other#x'), true)
+test('같은 페이지: 주소의 스킴 · 호스트 · 경로 · 물음표 뒤가 같으면 — # 뒤만 달라도 같은 페이지. 물음표 뒤로 고르는 페이지(/watch?v= · /search?q=)는 다른 페이지. 모르는 주소는 다른 페이지로 치지 않는다', () => {
+  assert.equal(browser.samePage(STUDIO, `${STUDIO}#comments`), true)
+  assert.equal(browser.samePage(STUDIO, 'https://studio.youtube.example/channel/UC1/videos/upload?d=other'), false, '물음표 뒤가 바뀌면 다른 화면')
+  assert.equal(browser.samePage('https://www.youtube.example/watch?v=aaa', 'https://www.youtube.example/watch?v=bbb'), false)
+  assert.equal(browser.samePage('https://search.example/search?q=사과', 'https://search.example/search?q=배'), false)
+  assert.equal(browser.samePage('https://wiki.example/index.php?page=1', 'https://wiki.example/index.php?page=2'), false)
   assert.equal(browser.samePage(NOTEBOOK, STUDIO), false)
   assert.equal(browser.samePage('https://studio.youtube.example/channel/UC1', 'https://studio.youtube.example/channel/UC1/videos'), false, '경로가 바뀌면 다른 화면')
   assert.equal(browser.samePage('http://a.example/', 'https://a.example/'), false)
@@ -68,39 +72,64 @@ test('작업이 다른 페이지로 갔는데 새 그림이 없으면, 앞 페�
   } finally { ev.off(); browser._dropLane(ln) }
 })
 
-test('같은 페이지에서 새 그림이 오지 않으면 보이던 그림은 그대로 — 그 페이지의 것이다', async () => {
-  const { userId, ln, d } = lane({ url: STUDIO })
+test('같은 페이지(# 뒤만 바뀜)에서 새 그림이 오지 않으면 보이던 그림은 그대로 — 물음표 뒤로 고른 다른 영상으로 가면 내린다', async () => {
+  const { userId, ln, d } = lane({ url: 'https://www.youtube.example/watch?v=aaa' })
   const ev = events(userId)
   try {
-    browser._frameHook(userId, d, 'STUDIO-1', STUDIO)
-    d.at = `${STUDIO}&step=2` // (the same page — its query changed)
+    browser._frameHook(userId, d, 'VIDEO-A', 'https://www.youtube.example/watch?v=aaa')
+    d.at = 'https://www.youtube.example/watch?v=aaa#t=30'
     assert.equal(await browser._pushFrame(userId, ln), null)
-    assert.equal(browser.lastFrame(userId, ln.id).data, 'STUDIO-1')
+    assert.equal(browser.lastFrame(userId, ln.id).data, 'VIDEO-A', '같은 페이지')
     assert.ok(!ev.got.some((e) => e.noDraw), '「그림 없음」은 가지 않는다')
+    d.at = 'https://www.youtube.example/watch?v=bbb'
+    assert.equal(await browser._pushFrame(userId, ln), null)
+    assert.deepEqual([browser.lastFrame(userId, ln.id).data, browser.lastFrame(userId, ln.id).noDraw], [null, true], '다른 영상의 주소 밑에 앞 영상의 그림을 두지 않는다')
   } finally { ev.off(); browser._dropLane(ln) }
 })
 
+// a desktop link that answers: what each operation asked gets (shot · frameShot: base64 of the picture, or null; 'hang': no answer)
+function desk(caps, answers) {
+  const asked = []
+  const link = { id: crypto.randomUUID(), name: '정하윤의 맥', userId: 'u-tab', tenant: 't', caps,
+    send: (m) => {
+      asked.push(m.op)
+      if (answers[m.op] === 'hang') return true
+      setImmediate(() => BL.receive(link, { type: 'browser-reply', id: m.id, ok: true, value: answers[m.op] ?? null, at: { url: drv.cur.url, raw: drv.cur.url, title: '채널 대시보드', tab: 1, vp: { width: 1280, height: 800 } } }))
+      return true
+    } }
+  const drv = new RemoteDriver(link, 'u-tab', {})
+  drv.cur.url = STUDIO
+  BL.bind(link, drv)
+  return { drv, asked, link }
+}
+
 test('0.2.13 전 데스크톱에는 카드용 한 장도 엄격한 그림(shot — 지금 그린 것 아니면 없음)으로 묻는다. 0.2.13(caps.freshFrames)에는 frameShot', async () => {
-  // a desktop link that answers: what each operation asked gets (shot: base64 of the picture · frameShot: base64 · or null)
-  const desk = (caps, answers) => {
-    const asked = []
-    const link = { id: crypto.randomUUID(), name: '정하윤의 맥', userId: 'u-tab', tenant: 't', caps,
-      send: (m) => { asked.push(m.op); setImmediate(() => BL.receive(link, { type: 'browser-reply', id: m.id, ok: true, value: answers[m.op] ?? null, at: { url: STUDIO, title: '채널 대시보드', tab: 1, vp: { width: 1280, height: 800 } } })); return true } }
-    const drv = new RemoteDriver(link, 'u-tab', {})
-    BL.bind(link, drv)
-    return { drv, asked, link }
-  }
   const pic = Buffer.from('studio-now').toString('base64')
   const old = desk(D.capsOf({ browser: true, browserGuard: true }), { shot: pic, frameShot: Buffer.from('notebook-before').toString('base64') })
   assert.equal(old.link.caps.freshFrames, false)
   assert.equal(await old.drv.frameShot(), pic)
   assert.deepEqual(old.asked, ['shot'], '옛 데스크톱의 frameShot(그리지 않는 탭이면 앞 페이지의 그림)은 묻지 않는다')
-  // (the tab draws nothing: the strict picture is none — the card then says so: the test above)
-  const none = desk(D.capsOf({ browser: true, browserGuard: true }), {})
-  assert.equal(await none.drv.frameShot(), null)
   const fresh = desk(D.capsOf({ browser: true, browserGuard: true, freshFrames: true }), { frameShot: pic })
   assert.equal(fresh.link.caps.freshFrames, true)
   assert.equal(await fresh.drv.frameShot(), pic)
   assert.deepEqual(fresh.asked, ['frameShot'])
-  for (const x of [old, none, fresh]) BL.unbind(x.link, x.drv)
+  for (const x of [old, fresh]) BL.unbind(x.link, x.drv)
+})
+
+test('옛 데스크톱의 카드용 한 장: 2.5초까지만 기다리고, 없으면 같은 주소에서는 다시 묻지 않는다 — 실시간 프레임이 오거나(다시 그림) 주소가 바뀌면 다시', async () => {
+  const none = desk(D.capsOf({ browser: true, browserGuard: true }), { shot: 'hang' })
+  const t0 = Date.now()
+  assert.equal(await none.drv.frameShot(), null)
+  assert.ok(Date.now() - t0 < OLD_SHOT_MS + 800, `${Date.now() - t0}ms — 옛 데스크톱의 엄격한 그림은 6초까지 걸린다`)
+  assert.ok(OLD_SHOT_MS <= 3000)
+  assert.equal(await none.drv.frameShot(), null)
+  assert.deepEqual(none.asked, ['shot'], '같은 주소에서 다시 묻지 않는다(그 PC 의 줄을 6초씩 붙잡지 않게)')
+  none.drv.onFrame('LIVE', STUDIO)
+  const again = none.drv.frameShot()
+  assert.deepEqual(none.asked, ['shot', 'shot'], '실시간 프레임이 왔다 — 그 탭이 다시 그린다')
+  assert.equal(await again, null)
+  none.drv.cur.url = `${STUDIO}&step=2`
+  assert.equal(await none.drv.frameShot(), null)
+  assert.deepEqual(none.asked, ['shot', 'shot', 'shot'], '주소가 바뀌었다')
+  BL.unbind(none.link, none.drv)
 })

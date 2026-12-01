@@ -34,6 +34,8 @@ export const LinkLost = BL.LinkLost
 export const MIN_DESKTOP = '0.2.6'
 // a desktop link whose browser may take a task
 export const browsesHere = (link) => !!link?.caps?.browser && !!link?.caps?.browserGuard
+// how long the card's picture waits on a desktop before 0.2.13 (its strict picture — RemoteDriver.frameShot): its own frameShot waited 2 s
+export const OLD_SHOT_MS = 2500
 
 // ---- where a task runs ----
 // links: the person's desktops' links now · own: the person's own task (asked for in their own chat), not one nobody watches
@@ -156,7 +158,8 @@ export class RemoteDriver {
 
   // ---- from the link ----
   // (a frame's address is masked: it stands for the page only until the next answer says where it is — not when it is the same page)
-  onFrame(data, url) { if (url && url !== maskUrl(this.cur.url)) this.cur.url = url; this.on.frame?.(this, data, url) }
+  // (a frame came: the tab draws — the card's picture may be asked for again: frameShot)
+  onFrame(data, url) { this.noShotAt = ''; if (url && url !== maskUrl(this.cur.url)) this.cur.url = url; this.on.frame?.(this, data, url) }
   async onEvent(ev) {
     if (ev.kind === 'download') {
       if (!this.on.wantsDownload?.(this)) return
@@ -229,11 +232,17 @@ export class RemoteDriver {
   // The live view's picture now (the card). A desktop before 0.2.13 (no caps.freshFrames) answers it, when the tab draws nothing — its
   // window shown on the PC and then minimized or hidden —, with the last picture that tab ever drew: the page an earlier task left
   // (2026-12-02: NotebookLM on the card while the task worked in YouTube Studio). Its strict picture instead — drawn after now, or none:
-  // the card then says the PC's screen is not coming rather than show another page (lib/browser.js dropStale)
+  // the card then says the PC's screen is not coming rather than show another page (lib/browser.js dropStale). That one waits its turn in
+  // the PC's line of operations and paints the secret fields over for a moment (the live view may show it), and on a window that draws
+  // nothing it takes up to 6 s there: the server waits OLD_SHOT_MS for it, and after one that came back with none it does not ask again
+  // for the same address until a live frame says the tab draws again (start · end · sign-in · the wait loop ask often).
   async frameShot() {
     if (!this.link.caps?.freshFrames) {
-      const b = await this.shot()
-      return b ? b.toString('base64') : null
+      if (this.noShotAt && this.noShotAt === this.cur.url) return null
+      const b64 = await this.quiet('shot', {}, { timeoutMs: OLD_SHOT_MS }, null)
+      if (typeof b64 === 'string' && b64) { this.noShotAt = ''; return b64 }
+      this.noShotAt = this.cur.url || ''
+      return null
     }
     const b64 = await this.quiet('frameShot', {}, { timeoutMs: STEP.shotMs + 2000 }, null)
     return typeof b64 === 'string' && b64 ? b64 : null

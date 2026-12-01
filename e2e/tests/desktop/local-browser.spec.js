@@ -284,6 +284,7 @@ test('LB-04 이 PC 에 보였다가 내려 둔 창에서 다음 작업이 다른
   const minimized = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.pglBrowser && x.isVisible() && !x.isMinimized()); if (!w) return false; w.minimize(); return true })
   expect(minimized).toBe(true)
   await sleep(800)
+  const from = logs.length
   const text = `가상 상점(${site.origin2}/blue)에 로그인해서 파란 상품을 찾아 줘`
   scripts.push({ key: '파란 상품을', i: 0, moves: [
     async () => { await sleep(2500); return ['scroll', { dy: 200 }] },
@@ -304,6 +305,8 @@ test('LB-04 이 PC 에 보였다가 내려 둔 창에서 다음 작업이 다른
   }, 20000, 'the blue page on the card')
   await card.scrollIntoViewIfNeeded()
   await shot(phone, 'lb04-phone-card-window-minimized')
+  // the picture was a capture of the minimized window (the app's log — PGL_RUNNER_LOG)
+  expect(logs.slice(from).join('')).toMatch(/shows nothing on this PC: its picture is a capture/)
   // nothing popped up on the PC: the window is still minimized
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.pglBrowser && w.isMinimized()))).toBe(true)
   const done = await waitFor(async () => {

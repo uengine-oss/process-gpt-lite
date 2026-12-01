@@ -137,11 +137,12 @@ function showFrame(userId, task, data, url, { noDraw = false } = {}) {
   if (task?.id && !data && noDraw) frames.delete(task.id)
   if (task?.threadId) emit(userId, 'browser.frame', { taskId: task.id, data, url, ...(noDraw ? { noDraw: true } : {}) })
 }
-// Two addresses are the same page when their scheme, host and path are (a query or fragment that changed is the same page). An
-// address not known (a picture of an older kind): not another page.
+// Two addresses are the same page when their scheme, host, path and query are (only the fragment changed — a jump in the page). A
+// page routed by its query (/watch?v= · /search?q= · index.php?page=) is another page when the query changes. An address not known (a
+// picture of an older kind): not another page.
 export function samePage(a, b) {
   if (!a || !b) return true
-  const key = (u) => { try { const x = new URL(String(u)); return `${x.protocol}//${x.host}${x.pathname}` } catch { return String(u) } }
+  const key = (u) => { try { const x = new URL(String(u)); return `${x.protocol}//${x.host}${x.pathname}${x.search}` } catch { return String(u) } }
   return key(a) === key(b)
 }
 // The picture a task's card shows is of the page the task is on, or none (2026-12-02 사용자: 「화면에 기존 노트북 엘엠 화면이고 작업은

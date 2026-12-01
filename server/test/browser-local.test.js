@@ -112,7 +112,8 @@ function tap(link) {
   link.send = (m) => { if (!sentTo.has(link.userId)) sentTo.set(link.userId, []); sentTo.get(link.userId).push(JSON.stringify(m)); return send(m) }
 }
 const startPc = async () => {
-  pc = startDesktopBrowser({ server: hubUrl, token, userData: path.join(tmp, 'pc'), device: '시험 PC' })
+  // (PGL_TEST_LOG: this PC's log lines in pc.output() — not echoed: a test sees that a picture was a capture)
+  pc = startDesktopBrowser({ server: hubUrl, token, userData: path.join(tmp, 'pc'), device: '시험 PC', env: { PGL_TEST_LOG: '1' } })
   assert.equal(await pc.ready, user)
   await until(() => pcLink())
   tap(pcLink())
@@ -566,6 +567,7 @@ test('앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창: 다음 작
   await sleep(600)
   const frames = []
   const off = bus.subscribe(user, { writableLength: 0, write(l) { if (l.startsWith('event: browser.frame')) frames.push(JSON.parse(l.split('\ndata: ')[1])); return true } })
+  const from = pc.output().length
   try {
     // the next task goes to another site in that tab and works there a few turns
     const next = '다음 작업 — 파란 페이지'
@@ -583,6 +585,7 @@ test('앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창: 다음 작
     assert.equal(colorOf(pics.at(-1).data), 'blue', '카드의 마지막 그림')
     assert.ok(c2.content.shot, '끝난 카드에 마지막 화면')
     assert.equal(colorOf(c2.content.shot), 'blue', '끝난 카드의 마지막 화면은 파란 페이지')
+    assert.match(pc.output().slice(from), /shows nothing on this PC: its picture is a capture/, '그 그림은 캡처였다(이 PC 의 로그)')
   } finally {
     off()
     await pc.window('restore').catch(() => {})

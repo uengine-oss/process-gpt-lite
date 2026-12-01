@@ -243,7 +243,9 @@ before(async () => {
   H.attach(hub)
   await new Promise((r) => hub.listen(0, '127.0.0.1', r))
   const { token } = await D.issue({ id: userR }, { name: '드라이버 시험 PC', platform: process.platform, appVersion: '0.2.3' })
-  pc = startDesktopBrowser({ server: `http://127.0.0.1:${hub.address().port}`, token, userData: path.join(tmp, 'pc'), env: { PGL_BROWSER_MAX_DOWNLOAD: String(2 * 1024 * 1024), PGL_TEST_DOWNLOADS: downloads } })
+  pc = startDesktopBrowser({ server: `http://127.0.0.1:${hub.address().port}`, token, userData: path.join(tmp, 'pc'), env: { PGL_BROWSER_MAX_DOWNLOAD: String(2 * 1024 * 1024), PGL_TEST_DOWNLOADS: downloads,
+    // (this PC's log lines in pc.output() — not echoed: a test sees that a picture was a capture)
+    PGL_TEST_LOG: '1' } })
   assert.equal(await pc.ready, userR)
   const link = H.linksOf(T, userR)[0]
   assert.equal(link.caps.browser, true, '0.2.3 데스크톱은 caps.browser 를 알린다')
@@ -683,6 +685,7 @@ test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내�
   await rd.show(true)
   assert.equal(await pc.window('minimize'), 'minimize')
   await new Promise((r) => setTimeout(r, 600))
+  const from = pc.output().length
   try {
     // the next task goes to another site in that tab
     await rd.begin()
@@ -695,6 +698,7 @@ test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내�
     const one = await rd.frameShot()
     assert.ok(one, '한 장이 온다')
     assert.equal(colorOf(one), 'blue', '카드용 한 장은 지금 페이지(파랑)')
+    assert.match(pc.output().slice(from), /shows nothing on this PC: its picture is a capture/, '캡처로 찍었다(이 PC 의 로그)')
     // the model's picture too (the secret fields painted over first — drawn after that)
     const shot = await rd.shot()
     assert.ok(shot, '모델의 그림도 온다')
@@ -704,6 +708,32 @@ test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내�
     const red = pics().slice(n1).filter((f) => colorOf(f.data) === 'red')
     assert.equal(red.length, 0, `파랑으로 간 뒤 빨강 프레임 ${red.length}장`)
     assert.ok(pics().slice(n0).every((f) => colorOf(f.data) !== 'red' || f.url.endsWith('/red')), '빨강 그림에 파랑 페이지 주소가 붙어 오지 않는다')
+  } finally {
+    await pc.window('restore').catch(() => {})
+    await rd.show(false)
+    await rd.begin()
+  }
+})
+
+test('local: 이 PC 에 보였다가 내려 둔 창에서도 모델의 그림은 비밀 칸이 칠해져 있다 — 캡처는 칠한 뒤에 찍고, 카드의 한 장은 칠하지 않는다(점으로 보임)', local, async () => {
+  const from = pc.output().length
+  await rd.begin()
+  await rd.navigate(`${site.url}/shop`)
+  const pw = (await rd.look()).els.find((x) => x.type === 'password').i
+  await rd.fillSecret(pw, PASSWORD)
+  const b = await rd.box(pw)
+  await rd.show(true)
+  assert.equal(await pc.window('minimize'), 'minimize')
+  await new Promise((r) => setTimeout(r, 600))
+  try {
+    const shot = await rd.shot()
+    assert.ok(shot && shot[0] === 0xff && shot[1] === 0xd8, '모델의 그림이 온다(JPEG)')
+    const m = brightness(shot, b.x, b.y)
+    assert.deepEqual([m.width, m.height], [1280, 800], '1280×800 (레티나 캡처도)')
+    assert.ok(m.avg < 60, `내려 둔 창의 모델 그림에서도 비밀번호 칸이 칠해졌다(밝기 ${m.avg.toFixed(0)})`)
+    const frame = Buffer.from(await rd.frameShot(), 'base64')
+    assert.ok(brightness(frame, b.x, b.y).avg > 60, '카드의 한 장은 칠하지 않는다(점으로 보인다)')
+    assert.match(pc.output().slice(from), /shows nothing on this PC: its picture is a capture/, '캡처로 찍었다(이 PC 의 로그)')
   } finally {
     await pc.window('restore').catch(() => {})
     await rd.show(false)

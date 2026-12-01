@@ -2795,7 +2795,7 @@ cd e2e && npx playwright test --project=feature tests/feature/chat-agent-picker.
 ```bash
 cd desktop && node --test test/browser.test.js                                                     # 가짜 탭 5개
 cd server && node --test test/browserTabShot.test.js                                                # dropStale · noDraw · 0.2.12 에는 shot
-cd server && node --test --test-name-pattern '앞 작업이 남긴 페이지' test/browserDriver.test.js     # 진짜 Electron(로컬 DB)
+cd server && node --test --test-name-pattern '앞 작업이 남긴 페이지|내려 둔 창에서도' test/browserDriver.test.js   # 진짜 Electron(로컬 DB)
 cd server && node --test --test-name-pattern '내려 둔 창' test/browser-local.test.js                 # 에이전트 루프 전체(로컬 DB)
 cd e2e && npx playwright test --project=desktop tests/desktop/local-browser.spec.js                  # LB-04 (LB-01~03 에 이어서)
 cd e2e && PGPT_URL=http://127.0.0.1:5273 API_URL=http://127.0.0.1:8873 npx playwright test --project=feature tests/feature/local-browser-card.spec.js   # F-LB-05
@@ -2806,10 +2806,11 @@ cd e2e && PGPT_URL=http://127.0.0.1:5273 API_URL=http://127.0.0.1:8873 npx playw
 | 앞 작업의 페이지(빨강)가 남은 탭, 「이 PC에서 보기」로 본 뒤 내려 둔 창에서 다음 작업이 다른 사이트(파랑)로 가면 카드용 한 장 · 모델의 그림은 파랑, 파랑으로 간 뒤 빨강 프레임은 오지 않음, 창이 다시 그려 실시간 화면이 옴(고치기 전 코드: 카드용 한 장 `actual: 'red'`) | 사용자 12-02 | `browserDriver.test.js` 「local: 앞 작업이 남긴 페이지에서 …」 | 단위(Electron) | ✅ |
 | 같은 흐름을 에이전트 루프 전체로: 앞 작업이 사람이 필요한 채로 끝남(`pcKept`) → 「이 PC에서 보기」 → 창을 내림 → 다음 작업의 카드 프레임 가운데 파랑 주소로 온 다른 그림 없음, 카드의 마지막 그림과 끝난 카드의 `shot` 은 파랑 | 사용자 12-02 | `browser-local.test.js` 「앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창 …」 | 단위(Electron) | ✅ |
 | 진짜 앱 + 휴대폰 390: LB-03 이 PC 에 보인 창을 내린 채 휴대폰에서 시킨 다음 작업이 다른 사이트로 가면 휴대폰 카드의 그림이 파랑, 끝난 카드의 마지막 화면도 파랑, PC 의 창은 내려 둔 그대로(앞으로 띄우지 않음) | 사용자 12-02 | LB-04 `e2e/tests/desktop/local-browser.spec.js` | desktop | ✅ |
+| 내려 둔 창에서 비밀번호 칸에 보관함 값을 넣은 페이지: 모델의 그림(캡처)은 그 칸이 칠해져 있고(밝기 60 아래) 1280×800, 카드의 한 장은 칠하지 않음(점), 이 PC 의 로그에 「its picture is a capture」 | 독립 검토 12-02 | `browserDriver.test.js` 「local: 이 PC 에 보였다가 내려 둔 창에서도 모델의 그림은 …」 | 단위(Electron) | ✅ |
 | 실시간 화면: 탭이 다른 문서로 간 뒤에는 앞 문서의 프레임(재시작한 스크린캐스트의 첫 프레임 포함)을 보내지 않음, 같은 페이지에 머문 탭의 재시작 첫 프레임은 보냄, 프레임에 탭 번호 | 설계 | `desktop/test/browser.test.js` 「실시간 화면은 그 탭의 지금 문서의 프레임만 …」 · 「다시 시작한 스크린캐스트의 첫 프레임은 …」 | 단위 | ✅ |
-| 그리지 않는 탭의 한 장: 내려 둔 창 · 숨은 창은 곧바로 캡처(1280 폭, 프레임을 기다리지 않음), 애니메이션 프레임이 1.2초 동안 하나도 돌지 않는 탭도 캡처, 캡처도 안 되면 그림 없음(앞 페이지의 프레임으로 대신하지 않음), 한 번도 보이지 않은 숨은 창 · 답하지 않는 페이지는 캡처하지 않음 | 설계 · 2026-11-24 실측 | `desktop/test/browser.test.js` 「그리지 않는 탭 …」 · 「캡처도 안 되면 …」 · 「이 PC 에 보였다가 내린 창 …」 | 단위 | ✅ |
-| 서버: 새 그림이 없고 보이던 그림이 지금 페이지(스킴 · 호스트 · 경로)의 것이 아니면 내림 — 레인 · 작업 주소의 마지막 화면 · `GET /api/browser/frame?taskId=` 의 `noDraw`, 다음 그림이 오면 그 그림. 물음표 뒤만 바뀐 주소는 같은 페이지 | 설계 | `server/test/browserTabShot.test.js` | 단위 | ✅ |
-| 0.2.12 까지의 데스크톱(`caps.freshFrames` 없음)에는 카드용 한 장도 `shot`(지금 그린 것 아니면 없음), 0.2.13 에는 `frameShot` | 설계 | `server/test/browserTabShot.test.js` | 단위 | ✅ |
+| 그리지 않는 탭의 한 장: 이 PC 에 보였다가 내려 둔 · 숨은 창은 카드용 한 장 · 모델의 그림 모두 곧바로 캡처(1280 폭, 페이지에 그리기를 시키지 않고 프레임도 기다리지 않음), 보였던 창의 페이지가 애니메이션 프레임을 1.2초 동안 하나도 돌리지 않으면 카드용 한 장만 캡처(모델의 그림은 아님), 한 번도 보이지 않은 숨은 창 · 답하지 않는 페이지는 캡처하지 않음, 캡처가 안 되면 그림 없음(기다리지 않음 · 앞 페이지의 프레임으로 대신하지 않음 · 로그는 그 페이지의 처음 한 줄), 캡처 중 문서가 바뀌면 버림, 기다리는 동안 온 앞 문서 프레임은 그림이 아님 | 설계 · 2026-11-24 실측 · 독립 검토 12-02 | `desktop/test/browser.test.js` 「이 PC 에 보였다가 내린 창 …」 · 「보였던 창의 페이지가 …(still) …」 · 「캡처가 안 되면 …」 · 「캡처하는 사이에 …」 | 단위 | ✅ |
+| 서버: 새 그림이 없고 보이던 그림이 지금 페이지(스킴 · 호스트 · 경로 · 물음표 뒤)의 것이 아니면 내림 — 레인 · 작업 주소의 마지막 화면 · `GET /api/browser/frame?taskId=` 의 `noDraw`, 다음 그림이 오면 그 그림. # 뒤만 바뀐 주소는 같은 페이지, 물음표 뒤로 고른 다른 영상(`/watch?v=`)은 다른 페이지 | 설계 · 독립 검토 12-02 | `server/test/browserTabShot.test.js` | 단위 | ✅ |
+| 0.2.12 까지의 데스크톱(`caps.freshFrames` 없음)에는 카드용 한 장도 `shot`(지금 그린 것 아니면 없음) — 2.5초까지만 기다리고, 없다고 답한 주소는 실시간 프레임이 오거나 주소가 바뀔 때까지 다시 묻지 않음. 0.2.13 에는 `frameShot` | 설계 · 독립 검토 12-02 | `server/test/browserTabShot.test.js` | 단위 | ✅ |
 | 휴대폰 390 고정 카드: 서버가 `noDraw` 라고 하면 그림 자리에 「PC 화면을 받지 못하고 있어요 — 작업은 이어서 해요」, 카드에 남은 앞 그림(`shot`)도 보이지 않음 | 사용자 12-02 | F-LB-05 `e2e/tests/feature/local-browser-card.spec.js` | feature | ✅ |
 | 「이 PC에서 보기」 창을 닫을 때(같은 주소의 새 숨은 탭) 그 탭이 페이지가 연 새 창이어도 5초 안에 — 전에는 새 탭이 문서 없이 만들어져 3초 넘게 기다려 서버의 `show` 가 시간을 넘김(이번 시험이 찾음) | 시험이 찾음 | `browserDriver.test.js` 전체 실행(「창 열두 개」 뒤 「앞 작업이 남긴 페이지 …」) | 단위(Electron) | ✅ |
 | 화면이 꺼진(잠든) 맥에서 숨은 창이 그리는지 | 설계 | — | — | ✗(사용자의 화면을 끌 수 없어 재지 못함 — 그리지 않으면 캡처, 캡처도 안 되면 그림 없음으로 감) |

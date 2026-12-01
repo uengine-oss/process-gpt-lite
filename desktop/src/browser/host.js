@@ -33,8 +33,10 @@ const MAX_DOWNLOAD = Number(process.env.PGL_BROWSER_MAX_DOWNLOAD) > 0 ? Number(p
 const MAX_WORDS = 200_000 // characters of a page's words to the server (a long Korean page is three bytes a letter)
 const POPUPS = 10 // new windows a page may open in one task (Electron has no popup blocker of its own)
 const MAX_TABS = 8
-// a page whose animation frames did not run once in this time draws nothing now: freshFrame captures it (wake)
+// a page whose animation frames did not run once in this time draws nothing now: freshFrame captures it (wake) — a window shown here
 const STILL_MS = 1200
+// a capture of a tab that shows nothing ends here (one a picture: the server waits 8 s for the model's picture)
+const WAKE_MS = 2500
 const KEYS = {
   Enter: [13, '\r'], Tab: [9, ''], Escape: [27, ''], Backspace: [8, ''], Delete: [46, ''], ArrowLeft: [37, ''], ArrowUp: [38, ''], ArrowRight: [39, ''], ArrowDown: [40, ''],
   Home: [36, ''], End: [35, ''], PageUp: [33, ''], PageDown: [34, ''], ' ': [32, ' '], Space: [32, ' '],
@@ -464,21 +466,24 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
     } catch { return b64 }
   }
   // A frame drawn after now: the page is made to draw for a few frames (a pixel in a corner, all but transparent, changes at each) and
-  // the picture is the first frame swapped after the second of them began — by then what changed before (masks on the secret fields)
-  // is in every frame drawn. When none comes in time, the newest frame of this same page (not strict).
+  // the picture is the first frame of this page swapped after the second of them began — by then what changed before (masks on the
+  // secret fields) is in every frame drawn. When none comes in time, the newest frame of this same page (not strict).
   // A window shown on this PC and then minimized, or hidden after it was shown, shows no frame (Electron — its page may still run its
-  // animation frames: measured 2026-12-02), and a page whose animation frames do not run at all draws nothing either. Their picture is a
-  // capture (wake): the page as it is now, with what changed in it (37 ms). Never a frame of an earlier page — of the page the tab was
-  // on before (the earlier task's), which the live view showed as this one's (2026-12-02).
+  // animation frames: measured 2026-12-02). Its picture is one capture (wake): the page as it is now, with what changed in it — the masks
+  // too (server/test/browserDriver.test.js: the password box is dark in the model's picture of a minimized window). Never a frame of an
+  // earlier page — of the page the tab was on before (the earlier task's), which the live view showed as this one's (2026-12-02).
   // strict: a picture drawn after the change or none (the model's picture: never one from before the secret fields were painted over)
   async function freshFrame(ms, { strict = false } = {}) {
     const t = tab()
+    // (shows nothing: one capture at once — and when it fails, no frame will come either: not waited for)
     if (showsNothing(t)) {
       const now = await wake(t)
       if (now) return now
+      if (!strict && t.latest?.doc === t.doc) return t.latest.data
+      throw new Error(strict ? 'no picture drawn after the page changed' : 'no picture of this page yet')
     }
     const waitFor = (since) => new Promise((resolve) => {
-      const on = (f) => { if (f.ts ? f.ts > since : f.at > since + 16) resolve(f); else t.waiters.push(on) }
+      const on = (f) => { if (f.doc === t.doc && (f.ts ? f.ts > since : f.at > since + 16)) resolve(f); else t.waiters.push(on) }
       t.waiters.push(on)
     })
     // (a time: the page drew twice from now · 'still': it ran this, and its animation frames did not come — it draws nothing · null: no
@@ -501,8 +506,13 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
     const t0 = Date.now()
     let f = typeof since === 'number' ? await withTimeout(waitFor(since), ms, 'the picture').catch(() => null) : null
     t.cdp.call(t.cdp.main, () => { window.__proTickUntil = 0 }, [], { ms: 1000 }).catch(() => {})
-    const woke = since === 'still' ? await wake(t) : null
-    if (woke) return woke
+    // (a window shown on this PC whose page ran not one animation frame draws nothing either: the card's picture is one capture. Not the
+    // model's (strict — the masks are not known to be drawn then), and never a window not shown here: a page can stop its own animation
+    // frames, or hold them with a long task, and a capture of a hidden window that draws stopped it drawing — 2026-11-24)
+    if (!f && since === 'still' && !strict && t.shownOnce) {
+      const now = await wake(t)
+      if (now) return now
+    }
     // (not strict: the newest frame there is — of this page only)
     if (!f && !strict && t.latest?.doc === t.doc) f = t.latest
     if (process.env.PGL_BROWSER_TRACE === '1') console.log(`[browser] picture ${typeof since === 'number' ? `drawn ${Math.round(f?.ts - since)} ms after the change` : since === 'still' ? 'of a page that draws nothing' : 'as it was'}, waited ${Date.now() - t0} ms`)
@@ -512,22 +522,27 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
   // the tab's window was shown on this PC and is minimized or hidden now: Electron shows no frame of it
   const showsNothing = (t) => { try { return !!t.shownOnce && !t.win.isDestroyed() && (t.win.isMinimized() || !t.win.isVisible()) } catch { return false } }
   // One capture of a tab that shows nothing: the page now, at the screencast's size (1280 wide, a Retina capture is twice that) → JPEG
-  // base64, or null. Only for such a tab: a capture of a hidden window that draws (one never shown here) stopped it drawing (2026-11-24);
-  // one that draws nothing draws again after it (2026-12-02). (This PC's log: the first capture of a tab, then every 50th.)
+  // base64, or null — one a picture, at most WAKE_MS (the server waits 8 s for the model's picture). Only for a window shown on this PC: a
+  // capture of a hidden window that draws (one never shown here) stopped it drawing (2026-11-24); one that draws nothing draws again after
+  // it (2026-12-02). A page that went on during the capture: none (the picture is of the one before). This PC's log: the first capture —
+  // and the first failure — of each page of a tab, then every 50th.
   async function wake(t) {
     if (!alive(t)) return null
-    t.captures = (t.captures || 0) + 1
-    const say = t.captures === 1 || t.captures % 50 === 0
+    const doc = t.doc
+    if (t.capDoc !== doc) Object.assign(t, { capDoc: doc, captures: 0, capFails: 0 })
     try {
-      const img = await withTimeout(t.wc.capturePage(undefined, { stayHidden: true }), 3000, 'the capture')
-      if (!img || img.isEmpty()) return null
+      const img = await withTimeout(t.wc.capturePage(undefined, { stayHidden: true }), WAKE_MS, 'the capture')
+      if (!alive(t) || t.doc !== doc) return null
+      if (!img || img.isEmpty()) throw new Error('an empty picture')
       const { width } = img.getSize()
       const w = Math.min(width, viewport().width || VIEW.width)
       const out = (width > w ? img.resize({ width: w, quality: 'good' }) : img).toJPEG(50).toString('base64')
-      if (say) log(`[browser] tab ${t.id} shows nothing on this PC: its picture is a capture (${t.captures})`)
+      t.captures++
+      if (t.captures === 1 || t.captures % 50 === 0) log(`[browser] tab ${t.id} shows nothing on this PC: its picture is a capture (${t.captures})`)
       return out
     } catch (e) {
-      log(`[browser] tab ${t.id} shows nothing, and the capture failed: ${String(e?.message || e).slice(0, 80)}`)
+      t.capFails = (t.capFails || 0) + 1
+      if (t.capFails === 1 || t.capFails % 50 === 0) log(`[browser] tab ${t.id} shows nothing, and the capture failed (${t.capFails}): ${String(e?.message || e).slice(0, 80)}`)
       return null
     }
   }
