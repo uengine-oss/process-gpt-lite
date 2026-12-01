@@ -28,3 +28,4 @@ node --test test/planGuard.test.js                                             #
 | 테이블이 아직 없는 운영 | `runJournal.js` flush의 42P01 처리(코드 확인) — 운영 SQL 적용 전 배포에서 확인한다 |
 | PC 쪽에서 명령이 끝나지 않는다 · 서버와의 연결이 끊겼다 다시 이어진다 | LOG-01~06(`desktop/test/logFile.test.js`) |
 | (턴 계획) 단계의 결과를 판단하는 모델이 답하지 못한다 | PG-U-07, F-PG-04 |
+| 관리자가 시작한 건이 데이터베이스 오류로 실패한다 · 관리자가 아닌 사람 | RE-U-01(관리자만 detail, 확인 실패에도 던지지 않음) · RE-U-02(작업 기록 한 행 — 경로 · err_code · 첫 줄, 주소는 사이트까지, 사람 없는 요청은 남기지 않음) · `test/ontology-declines.integration.test.js`(경로 묶음이 그대로 동작) |
