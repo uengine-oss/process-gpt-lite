@@ -1,11 +1,13 @@
 // The newest desktop app, so a page inside an older app can offer the new one — the page comes from the server, so even an app from before
 // this offer (0.1.x) shows it. Read in the background and kept for hours: a look never waits for GitHub, and when GitHub cannot be reached
 // there is simply no offer.
-// Where the releases are: the desktop app's own repository (uengine-oss/process-gpt-lite-desktop, tags vX.Y.Z — from 0.2.8 on), and this
-// repository's older ones (tags desktop-vX.Y.Z — up to 0.2.8; here a vX.Y.Z tag is the server's own release, never the app's). The newer of
-// the two is offered (2026-12-01: 0.2.12 came out of the desktop repository only, and the offer kept saying 0.2.8 — nobody was told).
+// Where the releases are: the desktop app's own repository (uengine-oss/process-gpt-lite-desktop, tags vX.Y.Z — it has every release from
+// 0.2.8 on). This repository's desktop-vX.Y.Z releases stop at 0.2.8 (2026-12-01: 0.2.12 came out of the desktop repository only, and the
+// offer, reading this one, kept saying 0.2.8 — nobody was told). One repository, one call per read (GitHub's 60 an hour for a server's
+// address), and an offer that a failed read never lowers.
 //   PRO_DESKTOP_LATEST         a fixed version (tests, an install with no way out to GitHub)
-//   PRO_DESKTOP_RELEASES_REPO  one repository instead of both (its vX.Y.Z or desktop-vX.Y.Z tags); 'off' (or empty): no offer
+//   PRO_DESKTOP_RELEASES_REPO  another repository (its vX.Y.Z or desktop-vX.Y.Z tags — in this one, only desktop-vX.Y.Z: its vX.Y.Z is the
+//                              server's own release); 'off' (or empty): no offer
 const KEEP_MS = 6 * 3600e3
 const RETRY_MS = 10 * 60e3
 // at: when GitHub was last asked (never: -Infinity)
@@ -37,7 +39,6 @@ export function pickLatest(releases, tags = 'desktop') {
   }
   return best
 }
-const newest = (a, b) => (!a ? b : !b ? a : older(a, b) ? b : a)
 
 export function latestDesktop({ fetchImpl = globalThis.fetch, now = Date.now() } = {}) {
   const fixed = process.env.PRO_DESKTOP_LATEST
@@ -45,22 +46,17 @@ export function latestDesktop({ fetchImpl = globalThis.fetch, now = Date.now() }
   const one = process.env.PRO_DESKTOP_RELEASES_REPO
   if (one !== undefined && (!one || one === 'off')) return null
   if (typeof fetchImpl !== 'function') return null
-  const sources = one ? [[one, 'app']] : [[DESKTOP_REPO, 'app'], [LITE_REPO, 'desktop']]
+  const repo = one || DESKTOP_REPO
+  const tags = repo === LITE_REPO ? 'desktop' : 'app'
   if (!kept.busy && now - kept.at > (kept.v ? KEEP_MS : RETRY_MS)) {
     kept.at = now
     kept.busy = (async () => {
       try {
-        let found = null
-        for (const [repo, tags] of sources) {
-          try {
-            const r = await fetchImpl(`https://api.github.com/repos/${repo}/releases?per_page=30`, {
-              headers: { accept: 'application/vnd.github+json', 'user-agent': 'process-gpt-lite' }, signal: AbortSignal.timeout(5000),
-            })
-            if (r.ok) found = newest(found, pickLatest(await r.json(), tags))
-          } catch { /* that repository out of reach: the other may still answer */ }
-        }
-        if (found) kept.v = found
-      } finally { kept.busy = null }
+        const r = await fetchImpl(`https://api.github.com/repos/${repo}/releases?per_page=30`, {
+          headers: { accept: 'application/vnd.github+json', 'user-agent': 'process-gpt-lite' }, signal: AbortSignal.timeout(5000),
+        })
+        if (r.ok) kept.v = pickLatest(await r.json(), tags) || kept.v
+      } catch { /* GitHub out of reach: no offer this time */ } finally { kept.busy = null }
     })()
   }
   return kept.v
