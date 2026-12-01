@@ -421,10 +421,10 @@ onMounted(async () => {
     <!-- the company process map's processes (server agent.js mapProcessTurn — where a process starts in Lite): a tap starts a case of it
          (the start card comes next), 「지도」 opens it on the map; a Classic definition list only where there is no map -->
     <div v-else-if="msg.kind === 'catalog' && c.map" class="list glass" data-test="map-catalog">
-      <div class="lh">회사 프로세스 지도의 프로세스 {{ c.total || c.items.length }}개</div>
+      <div class="lh">회사 프로세스 지도의 프로세스 {{ c.total || c.items.length }}개<template v-if="c.total > c.items.length"> 중 {{ c.items.length }}개 — 나머지는 지도에서</template></div>
       <div v-for="d in c.items" :key="d.key" class="li-row">
         <button class="li press" data-test="map-catalog-start" :data-proc="d.key" @click="app.send(`'${d.name}' 프로세스 한 건 시작해 줘`)">
-          <b>{{ d.name }}</b><small>{{ d.status === 'adopted' ? '자동' : '제안' }}<template v-if="d.steps"> · 일 {{ d.steps }}개</template><template v-if="d.description"> · {{ d.description }}</template></small>
+          <b data-no-i18n>{{ d.name }}</b><small>{{ d.status === 'adopted' ? '자동' : '제안' }}<template v-if="d.steps"> · 일 {{ d.steps }}개</template><template v-if="d.description"> · <span data-no-i18n>{{ d.description }}</span></template></small>
         </button>
         <button class="li-go press" data-test="map-catalog-map" :aria-label="`${d.name} 지도에서 보기`" @click="router.push(`/process-map?proc=${encodeURIComponent(d.key)}`)">지도</button>
       </div>
@@ -691,7 +691,7 @@ button.uref { text-align: left; }
 .li-row { display: flex; align-items: stretch; gap: 4px; min-width: 0; }
 .li-row .li { flex: 1; min-width: 0; }
 .li-row .li small { overflow-wrap: anywhere; }
-.li-go { flex: none; align-self: center; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 12.5px; color: var(--text-secondary); border: 1px solid var(--hairline); }
+.li-go { flex: none; align-self: center; height: 36px; padding: 0 12px; border-radius: 15px; font-size: 12.5px; color: var(--text-secondary); border: 1px solid var(--hairline); }
 .li:hover { background: var(--cell-bg); }
 .li b { font-weight: 500; font-size: 15px; line-height: 1.35; }
 .li small { color: var(--text-secondary); font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

@@ -38,6 +38,9 @@ test('CPM-U-02 시작할 일을 읽지 못하면 그 프로세스의 첫 일로 
   assert.equal(out[0].kind, 'onto-entry')
   assert.equal(out[0].content.choice.task, '견적서 작성')
   assert.equal(out[0].content.choice.suggest, undefined)
+  // (its first step is also the card's one option: 「진행」 · 맡는 사람 · 「아니요」 show — review #182)
+  assert.deepEqual(out[0].content.choice.options, [{ task: '견적서 작성', p: null }])
+  assert.equal(out[0].content.mail.subject, '견적 요청 처리 하나 시작해 줘', '건 제목은 요청의 첫 줄')
 })
 
 test('CPM-U-03 「목록」 · 무엇을 시작할지 말하지 않음: 지도의 프로세스 목록(Classic 정의가 아니다) — 고르지 못하면 말하고 목록', async () => {
@@ -59,4 +62,8 @@ test('CPM-U-04 「보기」: 지도에서 그 프로세스를 여는 칩 · 지�
   out = await run({ intent: 'start', query: '아무거나' }, '프로세스 시작해 줘', { procs: [] })
   assert.deepEqual(out.map((m) => m.kind), ['text', 'chip'])
   assert.equal(out[1].content.procMap, '-')
+  // the map is on but could not be read: said so — never the Classic list
+  out = await run({ intent: 'start', query: '보안패치' }, '보안패치 대응 시작', { procs: { unread: true } })
+  assert.deepEqual(out.map((m) => m.kind), ['text'])
+  assert.match(out[0].content.text, /지도를 읽지 못했어요/)
 })

@@ -2482,11 +2482,13 @@ export function generationPrompt(threadId, text) {
 // 「시작」 · 「보기」 · 「목록」 work on the map's processes (adopted and suggested flows, not routines — events.js candidatesOf); Classic definitions
 // only where there is no map. A start is the same card a chat request gets (onto-entry, OntoEntryCard): the step it starts from, who does
 // what — the person presses 진행 (a person typed it: offered, never started for them — events.js planStarts).
+// → the map's processes · null where there is no map · {unread: true} when the map is on but could not be read (review #182: never the
+// Classic list then — the person hears that the map could not be read)
 async function mapProcessesForChat() {
   const { ontologyEnabled, readGraph } = await import('./ontology/store.js')
   if (!ontologyEnabled()) return null
   const g = await readGraph({}).catch((e) => { console.warn('[process] map', e.message); return null })
-  if (!g) return null
+  if (!g) return { unread: true }
   return (await import('./ontology/events.js')).candidatesOf(g.processes || [])
 }
 // the map's process the person means — the model picks among the names, as for definitions (pickDefinition)
@@ -2510,6 +2512,10 @@ const mapItem = (p) => ({ key: p.key, name: p.name, description: String(p.summar
 async function mapProcessTurn(userId, threadId, args, said, procs, deps = {}) {
   const addMessage = deps.add || addMessageOf
   const pick = deps.pick || pickMapProcess
+  if (procs?.unread) {
+    await addMessage(userId, threadId, 'agent', 'text', { text: L('지금 회사 프로세스 지도를 읽지 못했어요. 잠시 뒤 다시 말해 주세요.', "I couldn't read the company process map just now. Please ask again in a moment.") })
+    return
+  }
   if (!procs.length) {
     await addMessage(userId, threadId, 'agent', 'text', { text: L('회사 프로세스 지도에 아직 시작할 수 있는 프로세스가 없어요. 「프로세스」 화면에서 만들거나 Classic 정의를 옮겨 오세요.',
       'The company process map has no process to start yet. Make one on the Processes screen or bring Classic definitions over.') })
@@ -2517,6 +2523,7 @@ async function mapProcessTurn(userId, threadId, args, said, procs, deps = {}) {
     return
   }
   const list = () => addMessage(userId, threadId, 'agent', 'catalog', { map: true, total: procs.length, items: procs.slice(0, 12).map(mapItem) })
+  // (more than the card lists: 「N개 중 12개」 on the card, the rest on the map)
   if (args.intent === 'catalog' || !String(args.query || '').trim()) return list()
   const p = await pick(args.query, procs).catch((e) => { console.warn('[process] pick', e.message); return null })
   if (!p) {
@@ -2534,9 +2541,12 @@ async function mapProcessTurn(userId, threadId, args, said, procs, deps = {}) {
   if (!choice) {
     const first = (Array.isArray(p.entries) && p.entries[0]) || (Array.isArray(p.tasks) && p.tasks[0]) || ''
     if (!first) { await addMessage(userId, threadId, 'agent', 'text', { text: L(`'${p.name}' 프로세스에 시작할 일이 없어요. 지도에서 확인해 주세요.`, `'${p.name}' has no step to start from. Check it on the map.`) }); return }
-    choice = { proc: p.key, task: first, p: null, measured: false, options: [] }
+    // (its first step as the one option: the card's 「진행」 · 맡는 사람 · 「아니요」 come with an option — review #182)
+    choice = { proc: p.key, task: first, p: null, measured: false, options: [{ task: first, p: null }] }
   }
-  await addMessage(userId, threadId, 'agent', 'onto-entry', { state: 'ask', source: 'chat', asked: true, mail: { from: '', subject: words.slice(0, 200), text: words.slice(0, 1500) }, customer: '',
+  // (the case's title: the request's first line, as a mail's subject — its words in full are the request)
+  const title = words.split('\n').map((x) => x.trim()).filter(Boolean)[0] || p.name
+  await addMessage(userId, threadId, 'agent', 'onto-entry', { state: 'ask', source: 'chat', mail: { from: '', subject: title.slice(0, 80), text: words.slice(0, 1500) }, customer: '',
     choice: { ...choice, proc: p.key, procName: p.name, procP: null, ask: true, ...(p.status !== 'adopted' ? { suggest: true } : {}) } })
 }
 
