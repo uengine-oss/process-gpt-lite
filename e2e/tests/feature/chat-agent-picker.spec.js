@@ -15,6 +15,10 @@
 //         a link alone to Claude Code · 내 PC — the CLI gets the room's plan and rule first; the card's 「대화」 shows his words, the rest
 //         folded (「방의 계획 · 규칙」); after the plan changes, his next message carries it once more after his words, folded under them;
 //         the next run resumes the same session and gets it after his words too — 1280 and 390px
+// F-CA-14 his PC's app older than 0.2.12 (the 2026-12-02 screenshot: 「auto mode로 시작부터 해주는 기능이 있으면 좋겠다」 — his Mac had 0.2.10):
+//         his run card says an update starts Claude Code in auto mode from the next run, with 「새 버전 받기」 — 1280 and 390px
+// F-CA-15 「전체 화면」 (the same screenshot: 「전체보기 모드 있으면 좋겠고」): on his phone the card covers the screen, his CLI takes its size
+//         (about 12 px letters, nothing sideways), Esc still goes to the CLI, closing gives the CLI its size back; at his desk 「대화」 fills the window
 // It starts its own stack (lib/localStack.js: a BFF in tenant chatagent-ui and Vite, on free ports from 8892 · 5292). No model, no shared
 // service (deepagents · completion · the context router point nowhere).
 //   cd e2e && npx playwright test --project=feature tests/feature/chat-agent-picker.spec.js
@@ -59,7 +63,7 @@ async function send(p, text) {
 test.beforeAll(async () => {
   test.setTimeout(240_000)
   fs.mkdirSync(SHOTS, { recursive: true })
-  S = await startStack({ tenant: 'chatagent-ui', apiFrom: 8892, webFrom: 5292, env: { PRO_DEEPAGENTS_URL: NOWHERE, PRO_COMPLETION_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: NOWHERE } })
+  S = await startStack({ tenant: 'chatagent-ui', apiFrom: 8892, webFrom: 5292, env: { PRO_DEEPAGENTS_URL: NOWHERE, PRO_COMPLETION_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: NOWHERE, PRO_DESKTOP_LATEST: '0.2.12' } })
   TH = await S.person('pro-rt-chatagent-ui-t@uengine.org', '윤태호')
   await S.join(TH)
   // (his chats start empty on every run)
@@ -280,6 +284,9 @@ test('F-CA-09 넓은 창에서 입력창만 좁아져도 고르기는 입력창 
 })
 
 test('F-CA-13 프로젝트 방의 계획 · 규칙이 내 PC 의 Claude Code 에 간다 — 대화 보기에는 내가 친 말, 넘겨준 계획 · 규칙은 접혀서', async ({ browser }) => {
+  // (F-CA-06 leaves a message queued while his PC was off — it would take his PC first and this room's run would wait behind it)
+  await S.q(`update pro_local_jobs set state='cancelled' where tenant_id=$1 and kind='chat' and state in ('queued','offered')`, [S.tenant])
+  for (const j of await chatJobs()) if (j.state === 'running') await S.api(TH.token, `/local-agents/jobs/${j.id}/finish`, { method: 'POST' }).catch(() => {})
   if (!pc) pc = await S.pc(TH, { name: '윤태호의 맥', settleMs: 60_000 })
   // a project room of his own without a folder of its own (his personal folder): a plan and a rule, as the server keeps them
   const [room] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 슬라이드') returning *`, [TH.id])
@@ -296,8 +303,8 @@ test('F-CA-13 프로젝트 방의 계획 · 규칙이 내 PC 의 Claude Code 에
   const before = cliLog().length
   await send(desk, 'https://blog.example.com/m/4791\nSAY :: 링크를 받았어요')
   const job = await waitFor(async () => (await chatJobs()).find((j) => String(j.thread_id) === room.id), 15000, 'the room run')
-  // what his PC's CLI got: the plan and the rule, before his words
-  const first = await waitFor(() => cliLog().slice(before).find((l) => l.received), 30000, 'the CLI got it')
+  // what his PC's CLI got: the plan and the rule, before his words (F-CA-06's message, queued while his PC was off, may reach it first)
+  const first = await waitFor(() => cliLog().slice(before).find((l) => l.received?.includes('[프로젝트 계획]')), 30000, 'the CLI got it')
   expect(first.received).toMatch(/\[프로젝트 계획\][\s\S]*NotebookLM 으로 슬라이드를 만든다/)
   expect(first.received).toMatch(/\[이 방의 규칙\]/)
   const card = runCard(desk, job.id)
@@ -364,5 +371,103 @@ test('F-CA-13 프로젝트 방의 계획 · 규칙이 내 PC 의 Claude Code 에
   await card2.scrollIntoViewIfNeeded()
   await shot(desk, 'ca13-room-resumed')
   await S.api(TH.token, `/local-agents/jobs/${again.id}/finish`, { method: 'POST' })
+  expect(desk.errors).toEqual([])
+})
+
+let oldRoom, oldJob
+test('F-CA-14 PC 앱이 0.2.12 보다 오래되면 내 실행 카드에 「업데이트하면 다음 실행부터 Claude Code가 처음부터 auto mode로」와 「새 버전 받기」 — 책상 · 휴대폰(390px)', async ({ browser }) => {
+  // (2026-12-02 사용자 「auto mode로 시작부터 해주는 기능이 있으면 좋겠다」 — his Mac still had 0.2.10; auto mode from the start came in 0.2.12,
+  // and only the desktop app's own settings page offered the new one)
+  await pc?.stop()
+  pc = await S.pc(TH, { name: '윤태호의 맥', settleMs: 180_000, appVersion: '0.2.10' })
+  ;[oldRoom] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '견적 정리') returning *`, [TH.id])
+  await desk.goto(`/projects/${oldRoom.id}`)
+  await expect(chip(desk)).toContainText('기본', { timeout: 20000 })
+  await chip(desk).click()
+  await expect(option(desk, 'claude-code')).toHaveAttribute('aria-disabled', 'false', { timeout: 15000 })
+  await option(desk, 'claude-code').click()
+  await send(desk, '견적서를 정리해 줘\nSAY :: 정리했어요')
+  oldJob = await waitFor(async () => (await chatJobs()).find((j) => String(j.thread_id) === oldRoom.id), 15000, 'the run')
+  const card = runCard(desk, oldJob.id)
+  const upd = card.locator('[data-test=local-run-pc-update]')
+  await expect(upd).toContainText('이 PC 앱은 0.2.10 버전이에요 — 0.2.12 버전으로 업데이트하면 다음 실행부터 Claude Code가 처음부터 auto mode로 시작해요(기본 설정)', { timeout: 20000 })
+  await expect(card.locator('[data-test=local-run-pc-update-link]')).toHaveAttribute('href', /processgptlite/)
+  await expect(card.locator('[data-test=local-run-pc-update-link]')).toHaveText('새 버전 받기')
+  await card.scrollIntoViewIfNeeded()
+  await shot(desk, 'ca14-update-desk')
+  // his phone (where he watches his runs)
+  const phone = await page(browser, TH, PHONE)
+  await phone.goto(`/projects/${oldRoom.id}`)
+  const pcard = runCard(phone, oldJob.id)
+  await expect(pcard.locator('[data-test=local-run-pc-update]')).toContainText('auto mode로 시작해요', { timeout: 20000 })
+  await pcard.locator('[data-test=local-run-pc-update]').scrollIntoViewIfNeeded()
+  expect(await noOverflow(phone)).toBe(true)
+  await shot(phone, 'ca14-update-phone')
+  expect(phone.errors).toEqual([])
+  await phone.context().close()
+  expect(desk.errors).toEqual([])
+})
+
+test('F-CA-15 실행 카드의 「전체 화면」 — 휴대폰(390px): 화면 전체를 덮고, 내 CLI 는 그 화면 크기로(글자 약 12px, 옆으로 넘치지 않음), Esc 는 CLI 로, 닫으면 원래 크기 — 책상에서는 「대화」가 창을 채운다', async ({ browser }) => {
+  // (2026-12-02 사용자 「전체보기 모드 있으면 좋겠고」 — his phone showed the CLI's screen in small letters, cut at the card's right edge)
+  const phone = await page(browser, TH, PHONE)
+  await phone.goto(`/projects/${oldRoom.id}`)
+  const card = runCard(phone, oldJob.id)
+  await expect(card).toBeVisible({ timeout: 20000 })
+  await card.locator('[data-test=local-run-view][data-view=term]').click()
+  const term = card.locator('[data-test=local-run-terminal]')
+  await expect(term).toHaveAttribute('data-term-state', 'live', { timeout: 20000 })
+  const rowsOf = () => term.locator('.xterm-rows > div').count()
+  const fontOf = () => term.locator('.xterm-rows').evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
+  const before = await rowsOf()
+  expect(await term.locator('.box').evaluate((b) => b.scrollWidth > b.clientWidth + 1)).toBe(true) // (the card: sideways, as in the screenshot)
+  await card.locator('.hd').scrollIntoViewIfNeeded()
+  await shot(phone, 'ca15-card-phone')
+  await card.locator('[data-test=local-run-full]').click()
+  await expect(card).toHaveAttribute('data-full', 'yes')
+  await expect(card).toHaveAttribute('role', 'dialog')
+  expect(await card.evaluate((e) => e.parentElement === document.body)).toBe(true)
+  const bb = await card.boundingBox()
+  expect([Math.round(bb.x), Math.round(bb.y), Math.round(bb.width), Math.round(bb.height)]).toEqual([0, 0, 390, 844])
+  await waitFor(async () => (await rowsOf()) !== before, 10000, 'his CLI took the screen size')
+  await waitFor(async () => (await term.locator('.box').evaluate((b) => b.scrollWidth <= b.clientWidth + 1)), 10000, 'nothing sideways')
+  expect(await fontOf()).toBeGreaterThanOrEqual(11)
+  expect(await phone.evaluate(() => document.documentElement.style.overflow)).toBe('hidden')
+  await expect(card.locator('[data-test=local-run-stop], [data-test=local-run-full]').last()).toBeVisible()
+  await shot(phone, 'ca15-full-phone')
+  // Esc is the CLI's (it stops its turn) — the screen stays full
+  const esc0 = cliLog().filter((x) => x.esc).length
+  await card.locator('[data-test=local-run-keys] button', { hasText: 'esc' }).click()
+  await waitFor(() => cliLog().filter((x) => x.esc).length > esc0, 10000, 'the CLI got Esc')
+  await expect(card).toHaveAttribute('data-full', 'yes')
+  // closing: the card is back in the room, the CLI its size from before, the page scrolls again
+  await card.locator('[data-test=local-run-full]').click()
+  await expect(card).toHaveAttribute('data-full', 'no')
+  await waitFor(async () => (await rowsOf()) === before, 10000, 'his CLI got its size back')
+  expect(await phone.evaluate(() => document.documentElement.style.overflow)).toBe('')
+  expect(await card.evaluate((e) => e.parentElement !== document.body && !!e.closest('[data-test=local-run-slot]'))).toBe(true)
+  expect(await noOverflow(phone)).toBe(true)
+  // full again, then the page reloads (a phone tab its OS dropped): the server gives the CLI its size back when that connection goes
+  await card.locator('[data-test=local-run-full]').click()
+  await waitFor(async () => (await rowsOf()) !== before, 10000, 'his CLI took the screen size again')
+  await phone.reload()
+  const again = runCard(phone, oldJob.id)
+  await expect(again).toHaveAttribute('data-full', 'no', { timeout: 20000 })
+  await again.locator('[data-test=local-run-view][data-view=term]').click()
+  await expect(again.locator('[data-test=local-run-terminal]')).toHaveAttribute('data-term-state', 'live', { timeout: 20000 })
+  await waitFor(async () => (await again.locator('[data-test=local-run-terminal] .xterm-rows > div').count()) === before, 15000, 'his CLI got its size back after the reload')
+  expect(phone.errors).toEqual([])
+  await phone.context().close()
+  // at his desk: 「대화」 full — the conversation takes the window's height (no 460 px box)
+  const dcard = runCard(desk, oldJob.id)
+  await dcard.locator('[data-test=local-run-view][data-view=chat]').click()
+  await dcard.locator('[data-test=local-run-full]').click()
+  await expect(dcard).toHaveAttribute('data-full', 'yes')
+  const sh = await dcard.locator('[data-test=local-run-conversation] .scroller').evaluate((e) => e.getBoundingClientRect().height)
+  expect(sh).toBeGreaterThan(560)
+  await shot(desk, 'ca15-full-desk-chat')
+  await dcard.locator('[data-test=local-run-full]').click()
+  await expect(dcard).toHaveAttribute('data-full', 'no')
+  await S.api(TH.token, `/local-agents/jobs/${oldJob.id}/finish`, { method: 'POST' })
   expect(desk.errors).toEqual([])
 })

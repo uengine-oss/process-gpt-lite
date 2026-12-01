@@ -47,6 +47,8 @@ export function openRelay(jobId, { streams = ['term'] } = {}) {
         Object.assign(st, { owner: !!m.owner, cols: m.cols || st.cols, rows: m.rows || st.rows, agent: m.agent || st.agent, device: m.device || st.device, waiting: false, wait: null })
         set(m.live === false ? 'ended' : m.detached ? 'detached' : 'live')
       } else if (m.type === 'waiting') st.waiting = true
+      // (its owner resized the CLI — 「전체 화면」: a terminal view mounted later starts at this size)
+      else if (m.type === 'size') { st.cols = m.cols || st.cols; st.rows = m.rows || st.rows }
       else if (m.type === 'exit') { st.wait = null; set('ended') }
       else if (m.type === 'wait') st.wait = m.wait && typeof m.wait === 'object' ? m.wait : null
       else if (m.type === 'detached') set('detached')

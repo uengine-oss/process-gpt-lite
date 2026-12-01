@@ -32,6 +32,8 @@ function makeLink(transport, device, hello) {
     tenant: device.tenant_id,
     userId: String(device.user_id),
     name: device.name,
+    // (the app's version as it says in this hello — the device row still has the one from its last link; run cards read it: chat.js pcUpdateOf)
+    appVersion: String(hello.device?.appVersion || device.app_version || '').replace(/[^\w.+-]/g, '').slice(0, 30),
     caps: D.capsOf(hello.caps),
     prefs: D.prefsOf(hello.prefs),
     active: new Set((Array.isArray(hello.active) ? hello.active : []).map(String).slice(0, 20)),

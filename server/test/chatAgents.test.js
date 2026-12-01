@@ -40,11 +40,11 @@ async function thread(user, kind = 'chat', title = '채팅') {
   return t
 }
 // a desktop as the hub sees it: what it is sent is recorded (its 'accept' is not sent here — jobs stay 'offered' until a test says so)
-async function desktop(user, { clis = { 'claude-code': { installed: true, version: '2.1.330' }, codex: { installed: true, version: '0.162.1' } }, prefs = { enabled: true }, chat = true, more = {} } = {}) {
+async function desktop(user, { clis = { 'claude-code': { installed: true, version: '2.1.330' }, codex: { installed: true, version: '0.162.1' } }, prefs = { enabled: true }, chat = true, more = {}, appVersion } = {}) {
   const { token, device } = await D.issue(user, { name: `${user.name}의 맥`, platform: 'darwin' })
   const got = []
   const transport = { send: (t) => got.push(JSON.parse(t)), close: (code) => { got.push({ type: 'closed', code }) } }
-  const link = await H.open(transport, { type: 'hello', token, device: { name: `${user.name}의 맥` }, caps: { clis, maxJobs: 2, terminal: true, conversation: true, chat, ...more }, prefs, active: [] })
+  const link = await H.open(transport, { type: 'hello', token, device: { name: `${user.name}의 맥`, ...(appVersion ? { appVersion } : {}) }, caps: { clis, maxJobs: 2, terminal: true, conversation: true, chat, ...more }, prefs, active: [] })
   assert.ok(!link.error, link.error)
   return { link, got, device, token, jobs: () => got.filter((m) => m.type === 'job').map((m) => m.job) }
 }
@@ -500,6 +500,48 @@ test('LR-U-02 채팅에서 넘긴 실행의 「멈추기」: 그 채팅의 터�
   await ST.interruptNow(a, job)
   assert.deepEqual(mine.got.slice(b0).filter((m) => m.type === 'pty-input').map((m) => [m.data, m.byId]), [['\x1b', String(a.id)]])
   await H.gone(mine.link)
+})
+
+test('LR-U-03 PC 앱이 0.2.12 보다 오래되면 보낸 사람의 실행 카드에 「업데이트하면 처음부터 auto mode로」 — 내려받기와 함께, 0.2.12 이상 · 다른 사람 · 끝난 실행에는 없다', { skip: !db }, async () => {
+  // (2026-12-02 사용자 「auto mode로 시작부터 해주는 기능이 있으면 좋겠다」 — his Mac still had 0.2.10; the auto-mode start came in 0.2.12)
+  const was = process.env.PRO_DESKTOP_LATEST
+  process.env.PRO_DESKTOP_LATEST = '0.2.13'
+  try {
+    const a = await person('윤태호')
+    const old = await desktop(a, { appVersion: '0.2.10' })
+    const t = await thread(a)
+    const r = await sendOf(a, t, '견적서 써 줘')
+    await J.onMessage(old.link, { type: 'accept', jobId: r.jobId })
+    const job = await J.byId(r.jobId)
+    assert.equal(job.state, 'running')
+    const u = CH.cardOf(job, { worker: true }).pcUpdate
+    assert.equal(u.have, '0.2.10')
+    assert.equal(u.latest, '0.2.13')
+    assert.equal(u.download, CH.DOWNLOAD)
+    assert.match(u.text, /0\.2\.10 버전이에요 — 0\.2\.13 버전으로 업데이트하면 다음 실행부터 Claude Code가 처음부터 auto mode로 시작해요\(기본 설정\)/)
+    // the others who see the card (a project's members): nothing — it is his PC's app
+    assert.equal(CH.cardOf(job, { worker: false }).pcUpdate, null)
+    // an ended run: nothing
+    assert.equal(CH.cardOf({ ...job, state: 'done' }, { worker: true }).pcUpdate, null)
+    // Codex: its own word for it
+    assert.match(CH.pcUpdateOf({ ...job, agent: 'codex' }, { worker: true }).text, /Codex가 처음부터 자동 승인으로 시작해요/)
+    // an install that turned the update offer off (no way to the outside): no line
+    const off = process.env.PRO_DESKTOP_RELEASES_REPO
+    delete process.env.PRO_DESKTOP_LATEST
+    process.env.PRO_DESKTOP_RELEASES_REPO = 'off'
+    assert.equal(CH.pcUpdateOf(job, { worker: true }), null)
+    if (off === undefined) delete process.env.PRO_DESKTOP_RELEASES_REPO; else process.env.PRO_DESKTOP_RELEASES_REPO = off
+    // a newest release the server read below 0.2.12 (or none): 0.2.12
+    process.env.PRO_DESKTOP_LATEST = '0.2.11'
+    assert.equal(CH.pcUpdateOf(job, { worker: true }).latest, '0.2.12')
+    await H.gone(old.link)
+    // the same PC on 0.2.12: nothing (its run starts in auto mode)
+    const now = await desktop(a, { appVersion: '0.2.12' })
+    const r2 = await sendOf(a, await thread(a), '요약해 줘')
+    await J.onMessage(now.link, { type: 'accept', jobId: r2.jobId })
+    assert.equal(CH.cardOf(await J.byId(r2.jobId), { worker: true }).pcUpdate, null)
+    await H.gone(now.link)
+  } finally { if (was === undefined) delete process.env.PRO_DESKTOP_LATEST; else process.env.PRO_DESKTOP_LATEST = was }
 })
 
 test('누가: 보낸 사람만 보고 · 입력하고 · 끝내고 · 다시 보낸다(그 밖 403) — 프로젝트 폴더의 구성원은 보기만', { skip: !db }, async () => {

@@ -528,15 +528,28 @@ function serve(ws, t, S, stored, streams = new Set(['term'])) {
   // (what the CLI waits for before its first message: a viewer that comes later sees it too)
   if (S.wait) send(ws, { type: 'wait', wait: shownWait(S.wait) })
   if (S.exited) send(ws, { type: 'exit', code: S.code })
+  // (a viewer that resized the CLI — its owner's 「전체 화면」, LocalTerminal full — gives the size back when it goes: the size from before
+  // its first resize, unless someone changed it since. A page reload or a phone tab its OS dropped never sends it back itself)
+  let back = null, mine = null
   ws.on('message', (raw) => {
     let m
     try { m = JSON.parse(raw) } catch { return }
     if (m.type === 'input') input(S, t.userId, m.data)
-    else if (m.type === 'resize') resize(S, t.userId, m.cols, m.rows)
+    else if (m.type === 'resize') {
+      const was = { cols: S.cols, rows: S.rows }
+      if (resize(S, t.userId, m.cols, m.rows) && (S.cols !== was.cols || S.rows !== was.rows)) {
+        back = back || was
+        mine = { cols: S.cols, rows: S.rows }
+        if (back.cols === S.cols && back.rows === S.rows) back = mine = null
+      }
+    }
     // (a view that shows now follows its stream from the start; replay: a view mounted again gets it again)
     else if (m.type === 'subscribe') for (const x of streamsOf((m.streams || []).join(','))) if (!ws.streams.has(x) || m.replay) { ws.streams.add(x); replay(ws, S, null, x) }
   })
-  ws.on('close', () => S.viewers.delete(ws))
+  ws.on('close', () => {
+    S.viewers.delete(ws)
+    if (back && mine && !S.exited && S.cols === mine.cols && S.rows === mine.rows) resize(S, S.userId, back.cols, back.rows)
+  })
 }
 
 // (tests)
