@@ -2796,14 +2796,6 @@ cd e2e && npx playwright test --project=feature tests/feature/chat-agent-picker.
 cd server && node --test test/agentBrowser-room-rule.test.js                                     # 18개(데이터베이스가 있으면 startTask 시험까지)
 cd server && node --test --test-concurrency=1 test/browser-replaces-turn.test.js test/projectPlan.integration.test.js   # 규칙의 by · 스킬 없는 규칙의 턴 ruleRun
 cd e2e && npx playwright test --project=feature tests/feature/agent-browser.spec.js -g "F-AB-07" --workers=1   # 공용 녹화 잠금 안에서
-### 101. 휴대폰 녹화 12-02 05:55 — 「내 PC」 실행이 만든 영상을 「이 영상」으로 가리킨다: 주제를 나누는 판단 모델이 방에 올라온 결과물을 보고, 새 주제에서도 에이전트가 바로 위의 영상을 안다 (스펙 `project-room` · `chat-thread-list`, 설계 `docs/topic-routing/design.md`)
-
-근거: 2026-12-02 사용자 휴대폰 녹화 — 프로젝트 방의 「Claude Code · 내 PC」 실행이 데모 영상을 만들어 「VID demo.webm」 · 「IMG 01-login.png」 카드가 올라왔고, 바로 아래에서 기본에게 보낸 「이 영상을 내 유튭 계정에 올려줘」가 「새 주제」(logprob 0.77)로 분류되었다. 에이전트는 「이 대화와 내 업로드 폴더에는 영상 파일이 없어요」라고 답하고 공유 폴더에서 찾은 다른 영상(demo.mp4)을 두고 되물었다. 사용자: 「이걸 다시 물어봐서 내가 이거를 선택을 해줘야 되는 상황이지 … 위에 이 대화 목록이 있었으면 그건 충분히 이 어텐션이 됐을 것 같은데」. 원인: 판단 모델의 후보에 「내 PC」 실행의 결과물이 없었고(실행 메시지에는 주제가 없고 주제 요약에는 기본의 턴만 씀), 판단 모델은 요지를 먼저 160자까지만 읽어 긴 요지 뒤의 요약을 읽지 못했으며, 새 주제의 에이전트는 기록이 없어 바로 위의 카드를 몰랐다. 독립 검토(같은 날)의 8건과 재검토의 3건을 반영했다(설계 「독립 검토 반영」 · 「재검토 반영」).
-
-```bash
-cd server && PRO_CONTEXT_ROUTER_URL= node --test test/roomOutputs.test.js                       # RO-U-01~12
-cd server && node --test --test-concurrency=1 test/thisVideo.integration.test.js               # TV-I-01~08 (로컬 DB, 실제 runTurn, 가짜 라우터 · deepagents)
-cd e2e && npx playwright test --project=feature tests/feature/server-unit.spec.js -g "F-UT-09"   # 위 두 시험을 함께
 ```
 
 | 요건 | 근거 | 시험 | 단계 | 상태 |
@@ -2823,6 +2815,19 @@ cd e2e && npx playwright test --project=feature tests/feature/server-unit.spec.j
 | 동작 판정이 와서 보기 · 자기 작업 공간으로 0.4 이상 기울고 묻는 갈래(사람이 말한 동작 포함) 합이 0.15 미만이면, 말한 사이트에서 「사람의 말이 이 동작을 시키는가」를 다시 물음 → 그렇다 0.7 이상 · 아니다 0.15 미만이면 카드 없이(업로드). 답이 「아니다」면 「요청하신 말에 이 동작은 들어 있지 않아」 카드(공개 게시), 그 밖은 「확실하지 않아」. 판정이 오지 않으면 같은 판정을 한 번 더, 그래도 없으면 카드. 「사람이 말한 동작」 · 지우기 · 결제 · 보내기로 기운 판정, 고르게 나뉜 판정, 말하지 않은 사이트, 사람이 없는 작업, 회사가 막아 둔 갈래가 있으면 묻지 않고 예전 카드. 작업 기록 `effect` 행 | 녹화 06:08 | 「동작 판정: 「올려줘」의 업로드는 …」 · 「… 공개 게시 · 지우기 · 결제는 여전히 카드 …」 · 「… 둘째 질문은 말한 사이트 …」 · 「동작 판정(독립 검토): …」 | 단위 | ✅ |
 | 방 판정의 결과를 작업 기록에(`agent` · `room` 행 — 고른 것 · 확률 · 판정 경로 · 규칙 유무 · 받지 못함), 작업 기록 화면에 사이트 읽기 · 방 규칙 · 동작 판정 줄 | 포스트모템 | 코드 검토 | — | ◐(화면 줄은 손으로 확인하지 않음) |
 | 운영 모델에서 실제로 읽히는지(12초 안에 오는지, 규칙의 일을 맞게 읽는지) | 녹화 | — | — | ✗(이 PC에서 회사 모델 게이트웨이를 부르는 일이 막혀 있었다 — 운영 반영 뒤 작업 기록 `sites_read`로 확인) |
+
+### 101. 휴대폰 녹화 12-02 05:55 — 「내 PC」 실행이 만든 영상을 「이 영상」으로 가리킨다: 주제를 나누는 판단 모델이 방에 올라온 결과물을 보고, 새 주제에서도 에이전트가 바로 위의 영상을 안다 (스펙 `project-room` · `chat-thread-list`, 설계 `docs/topic-routing/design.md`)
+
+근거: 2026-12-02 사용자 휴대폰 녹화 — 프로젝트 방의 「Claude Code · 내 PC」 실행이 데모 영상을 만들어 「VID demo.webm」 · 「IMG 01-login.png」 카드가 올라왔고, 바로 아래에서 기본에게 보낸 「이 영상을 내 유튭 계정에 올려줘」가 「새 주제」(logprob 0.77)로 분류되었다. 에이전트는 「이 대화와 내 업로드 폴더에는 영상 파일이 없어요」라고 답하고 공유 폴더에서 찾은 다른 영상(demo.mp4)을 두고 되물었다. 사용자: 「이걸 다시 물어봐서 내가 이거를 선택을 해줘야 되는 상황이지 … 위에 이 대화 목록이 있었으면 그건 충분히 이 어텐션이 됐을 것 같은데」. 원인: 판단 모델의 후보에 「내 PC」 실행의 결과물이 없었고(실행 메시지에는 주제가 없고 주제 요약에는 기본의 턴만 씀), 판단 모델은 요지를 먼저 160자까지만 읽어 긴 요지 뒤의 요약을 읽지 못했으며, 새 주제의 에이전트는 기록이 없어 바로 위의 카드를 몰랐다. 독립 검토(같은 날)의 8건과 재검토의 3건을 반영했다(설계 「독립 검토 반영」 · 「재검토 반영」).
+
+```bash
+cd server && PRO_CONTEXT_ROUTER_URL= node --test test/roomOutputs.test.js                       # RO-U-01~12
+cd server && node --test --test-concurrency=1 test/thisVideo.integration.test.js               # TV-I-01~08 (로컬 DB, 실제 runTurn, 가짜 라우터 · deepagents)
+cd e2e && npx playwright test --project=feature tests/feature/server-unit.spec.js -g "F-UT-09"   # 위 두 시험을 함께
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
 | 프로젝트 주제 후보의 요약 앞 한 줄(80자 안): 「방금 있던 주제(N분 전) · 올라온 파일: 「이름」(종류, 출처)」 — 파일은 6시간 안 · 새것부터 · 한 자리에 하나 · 긴 이름은 가운데를 줄이고 「외 N개」, 출처는 「내 PC」 · 「브라우저 작업」 · 「메일」 · 「폴더」일 때만, 주제 없는 카드는 주변 주제 · 주제 전의 카드는 서 있는 대화 | 녹화 12-02 · 검토 3 | RO-U-02 · 03 · TV-I-01 | 단위 · 통합 | ✅ |
 | 방금 있던 주제는 하루 안일 때만 · 진행 중인 줄, 따로 놓인 줄 · 옮겨 온 줄은 건너뜀, 후보의 시각은 그 순간 | 녹화 12-02 · 검토 7 | RO-U-02 · 03 · 09 · TV-I-01 | 단위 · 통합 | ✅ |
 | 줄이 붙는 후보는 요지를 요약 뒤로 — 판단 모델이 읽는 160자 안에 demo.webm과 그 주제의 최근 요청, 하루보다 오래된 후보 · 사실 없는 후보는 그대로, 작업 후보는 상태 줄이 먼저 | 라우터 `hint` · 검토 3 · #179-3 | RO-U-03 · TV-I-01 | 단위 · 통합 | ✅ |
