@@ -51,6 +51,7 @@ import { privateSkillFor, askShareAfterUse } from './folders/skills.js'
 import * as TF from './folders/threadFolders.js'
 import * as PT from './projectTopics.js'
 import * as RC from './routeContexts.js'
+import * as RO from './roomOutputs.js'
 import { ownsConversation, ownExcerpt } from './ownConversations.js'
 import { resolveProcess, brief as improveBrief } from './improve/service.js'
 import { L, isEn, locale, langInstruction, langOf, withLang, wordless } from './lang.js'
@@ -775,6 +776,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     const tasks = BQ.taskContext(actives.length > 1 ? actives : active, ended)
     const read = await readRoom({ rule, text, files, tasks, plan: plan?.note || null })
     console.log(`[room] ${read.pick} ${JSON.stringify(read.probabilities)} via ${read.via} ${read.ms} ms thread=${String(threadId).slice(0, 8)}${read.error ? ` (${read.error})` : ''}`)
+    // (the run journal too — 2026-12-02: a link alone in a room with a rule went to the agent, and why was in the server's log only)
+    J.note({ userId, threadId, conv: topicConv, source: 'agent', kind: 'room',
+      data: { pick: read.pick, p: Object.fromEntries(Object.entries(read.probabilities || {}).map(([k, v]) => [k, Math.round(Number(v) * 100) / 100])), via: read.via || null, ms: read.ms, rule: !!rule, ...(read.error ? { unread: true } : {}) } })
     if (store && read.error) store.roomUnread = true
     let pick = read.pick
     // (only when there is a task to take the words: the turn is marked handled here before they go to it)
@@ -832,7 +836,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       const ok = [L('알겠습니다. 이 방에 올리시는 링크와 파일은 앞으로 바로 처리할게요.', 'Got it. Links and files you put in this room will be handled right away.'), set.action,
         set.skill ? L('서버의 내장 브라우저에서 진행해요.', "I'll do it in the server's built-in browser.") : ''].filter(Boolean).join('\n')
       onDelta?.(ok)
-      return addMessage(userId, threadId, 'agent', 'text', { text: ok, roomRule: { said: String(text).trim().slice(0, 400), action: set.action, skill: set.skill, runs: 0 } })
+      return addMessage(userId, threadId, 'agent', 'text', { text: ok, roomRule: { said: String(text).trim().slice(0, 400), action: set.action, skill: set.skill, runs: 0, by: String(userId) } })
     }
     if (pick === 'run_rule') {
       ranRule(rule.id).catch(() => {})
@@ -841,6 +845,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // turn does — delegate)
       const goal = roomGoal(rule.action, text, files)
       if (skill) return startBrowserTurn({ user, session, threadId, goal, startUrl: skill.startUrl || undefined, skill: skill.name, files, onDelta, room, asked: { text, files }, replaces: false, background: PN.noteText(store?.plan?.note || plan?.note), said: [rule.said], ack: L('이 방의 규칙대로 시작할게요.', 'Starting, as this room is set up to.') })
+      // (the turn runs the rule: a browser task its agent starts counts the rule's words with the person's — lib/agentBrowser.js startTask)
+      if (store) store.ruleRun = rule.id
       return delegate({ user, session, threadId, text: goal, onDelta })
     }
   }
@@ -1752,7 +1758,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // whose words this turn answers (lib/agentBrowser.js: a browser task the agent asks for runs as the person's own only on a turn that
   // answers their own message — not a routine's, not one the server composed — with their words, never the agent's goal, as its basis)
   // (said: the person's typed words — none for a message of files only; msgId: their message — what they write after it is newer)
-  if (adopted) Object.assign(turn, { said: typeof store.typed === 'string' ? store.typed : asked, msgId: store.userMsgId || null, auto: !!store.auto, composed: !!store.composed, handback: store.handback || null })
+  // (ruleRun: the room's rule this turn runs, when the room's judge took the message as the rule's — lib/roomRules.js)
+  if (adopted) Object.assign(turn, { said: typeof store.typed === 'string' ? store.typed : asked, msgId: store.userMsgId || null, auto: !!store.auto, composed: !!store.composed, handback: store.handback || null, ruleRun: store.ruleRun || null })
   // whether this turn may take the person's message as the answer to a question of the agent's (lib/hitlResume.js — who and what sent it,
   // never its words); whether it is one is decided once the turn knows its conversation (runDelegated)
   const answerable = HR.eligible({ adopted, auto: store?.auto, habit: !!store?.habitId || !!store?.accepted, composed: store?.composed, again: store?.again,
@@ -1800,7 +1807,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (topical) {
       const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
       thread = await getThread(user.id, threadId)
-      const r = await PT.routeProject({ user, thread, text: asked, ahead })
+      const r = await PT.routeProject({ user, thread, text: asked, ahead, except: userMsgId })
       if (r) {
         routing = r; preRouted = true; topicRouted = true
         turn.setConv(r.conversation_id)
@@ -2004,6 +2011,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // a scheduled or background one)
   const ownWords = adopted && !store?.composed && !store?.auto && !store?.handback && !store?.habitId
   const taskFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background ? await PT.taskNoteFor(threadId) : ''
+  // 이 방의 최근 결과물(lib/roomOutputs.js outputsNoteFor): the latest file cards, newest first, as data — what the person points at with
+  // 「이 영상」 when the turn starts a conversation of its own (2026-12-02 녹화: a 「내 PC」 run's video card right above, a new topic, and the
+  // agent said 「이 대화 … 에는 영상 파일이 없어요」). A project room's; in the main chat only the conversation this turn goes to (when known
+  // here — a turn the router forwards learns it only then) and the one the person was just in. The same turns as the tasks' note
+  const noteConv = turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : pin?.conversationId || null
+  const outputFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background
+    ? await RO.outputsNoteFor({ threadId, userId: user.id, kind: thread?.kind, conv: noteConv, except: userMsgId }) : ''
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
@@ -2025,7 +2039,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
         // English mode: the language instruction goes last, after what the person said and the hints
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + planText + folderNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,

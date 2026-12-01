@@ -506,7 +506,8 @@ test('멈추기: 그 턴에서 에이전트가 시작한 작업도 멈추고, �
   TP.begin({ turn: t, userId: A, threadId: room, msgId: null, text: t.said, plan: false })
   const runs = []
   const run = (args) => { const id = crypto.randomUUID(); const r = { id }; runs.push(r); args.onCard(id); return new Promise((done) => { r.done = (x) => done({ ...x, taskId: id }) }) }
-  const rec = await AB.startTask({ user: { id: A }, conv: `conv-stop-${A}`, goal: '오래 걸리는 일' }, { run })
+  // (the sites are given: this is about stopping — no model reads the words here)
+  const rec = await AB.startTask({ user: { id: A }, conv: `conv-stop-${A}`, goal: '오래 걸리는 일' }, { run, sitesOf: async () => ['studio.example'] })
   const other = liveTurn(A, room, `conv-other-${A}`)
   const cancelled = []
   assert.equal(AB.stopTasksOf(other, { cancel: (u, id) => cancelled.push(id) }), 0, '다른 턴의 작업은 그대로')
@@ -1054,6 +1055,8 @@ test('사람의 말에 사이트가 없으면: 작업 전체가 임시 브라우
     { why: "the person's words name no site", card: "the person's words name no site", result: "the person's words name no site", view: "the person's words name no site" })
   // …and a reading that never came says so (not 「no site」)
   // (a fixed reason — never the model service's own words)
+  // (the first time in a turn nothing starts and the agent is told to call again now — agentBrowser-room-rule.test.js; the next time it reads)
+  await assert.rejects(AB.startTask({ user: { id: A }, conv: `conv-nosite-${A}`, goal: '알아보기' }, { run, sitesOf: async (said, o) => { o.unread(); return [] } }), (e) => e.status === 503 && e.retry === true)
   const r2 = await AB.startTask({ user: { id: A }, conv: `conv-nosite-${A}`, goal: '알아보기' }, { run, sitesOf: async (said, o) => { o.unread(); return [] } })
   assert.equal(r2.readOnlyWhy, "no reading of the person's words came")
   const r2b = await AB.startTask({ user: { id: A }, conv: `conv-nosite-${A}`, goal: '알아보기' }, { run, sitesOf: async () => { throw new Error('LLM 500: secret gateway text') } })

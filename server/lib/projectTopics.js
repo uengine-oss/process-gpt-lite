@@ -17,6 +17,7 @@ import { config } from '../config.js'
 import { q } from './supa.js'
 import { emit } from './bus.js'
 import { L } from './lang.js'
+import * as RO from './roomOutputs.js'
 
 const T = () => config.tenantId
 export const SCOPE = '/project/'
@@ -46,7 +47,12 @@ export function routesProject({ kind, routerOn, pinned = false, silent = false, 
 // tasks: taskContexts — a task still under way or waiting for the person is a conversation in progress; one that ended lately keeps its
 // conversation's recency (2026-12-01 녹화: 「왜 podcast 는 만들어놓고 안줘?」 went to an older sub-topic whose summary said 슬라이드와 팟캐스트
 // while the NotebookLM task that had made the podcast waited on the person — its conversation's summary was a failed answer of the morning)
-export function routeContexts({ topics = [], ahead = [], tasks = [], limit = TOPIC_LIMIT } = {}) {
+// facts: lib/roomOutputs.js topicFacts — the files that came into each sub-topic lately and the sub-topic the person was just in (2026-12-02
+// 녹화: a 「내 PC」 run's video card right above, and 「이 영상을 내 유튭 계정에 올려줘」 went to a new topic — no candidate said a video
+// was there). A candidate with facts starts its summary with them, the sub-topic just in goes as live work (as the main chat's —
+// lib/routeContexts.js contextsFor), and its time is the later of its row's and its newest message's. The router's judge reads a
+// candidate's gist before its summary, about 160 characters in all: such a candidate's gist goes after its summary, so the facts are read.
+export function routeContexts({ topics = [], ahead = [], tasks = [], facts = null, limit = TOPIC_LIMIT, now = Date.now() } = {}) {
   const out = new Map()
   const working = L('진행 중인 요청', 'Request in progress')
   for (const x of ahead) {
@@ -73,7 +79,19 @@ export function routeContexts({ topics = [], ahead = [], tasks = [], limit = TOP
         gist: String(t.gist || ''), updated_at: later(a.updated_at, iso(t.updated_at)) }
       : { conversation_id: id, title, summary: String(t.summary || ''), gist: String(t.gist || ''), kind: 'conversation', updated_at: iso(t.updated_at) })
   }
-  return [...out.values()].map(({ task, ...c }) => c)
+  const just = facts?.justIn?.conv || null
+  return [...out.values()].map(({ task, ...c }) => {
+    const files = facts?.files?.[c.conversation_id] || []
+    const isJust = c.conversation_id === just
+    const head = RO.topicFactLine({ files, justIn: isJust, at: facts?.justIn?.at }, { now })
+    if (!head) return c
+    const newest = Math.max(isJust ? facts.justIn.at || 0 : 0, ...files.map((o) => o.at || 0))
+    // (a task's entry keeps its state first — review #179-3 — and the facts right after it)
+    const lines = String(c.summary || '').split('\n').filter(Boolean)
+    const body = c.kind === 'task' ? [lines[0], head, ...lines.slice(1)] : [head, ...lines]
+    return { ...c, summary: [...body, c.gist ? `${L('앞 요청', 'Earlier requests')}: ${c.gist}` : ''].filter(Boolean).join('\n').slice(0, 600), gist: '',
+      ...(isJust ? { active: true } : {}), updated_at: later(c.updated_at, iso(newest || null)) }
+  })
 }
 const later = (a, b) => (!a ? b : !b ? a : a > b ? a : b)
 
@@ -239,13 +257,16 @@ export async function keepOrigin(userId, thread, t) {
 // The router's decision for a project's message → {conversation_id, action, context, decision}, or null (not configured, unreachable,
 // an answer that is not this project's): the turn then goes where the project's turns always went.
 // ahead: the turns of this project still in flight (lib/turns.js aheadInThread)
-export async function routeProject({ user, thread, text, ahead = [] }) {
+// except: the person's message being routed (it is in the room already, with no sub-topic yet)
+export async function routeProject({ user, thread, text, ahead = [], except = null }) {
   if (!enabled() || thread?.kind !== 'project') return null
   try {
-    const [topics, tasks] = await Promise.all([topicsOf(user.id, thread.id), taskContexts(thread.id)])
-    const origin = topics.length ? null : await originTopic(user.id, thread).catch((e) => { console.warn('[topics] origin', e.message); return null })
-    const contexts = routeContexts({ topics: origin ? [origin] : topics, ahead, tasks })
     const current = thread.conversation_id || null
+    const [topics, tasks, msgs] = await Promise.all([topicsOf(user.id, thread.id), taskContexts(thread.id),
+      RO.roomMessages(thread.id, user.id).catch((e) => { console.warn('[topics] room facts', e.message); return [] })])
+    const origin = topics.length ? null : await originTopic(user.id, thread).catch((e) => { console.warn('[topics] origin', e.message); return null })
+    const facts = RO.topicFacts(msgs, { except, current })
+    const contexts = routeContexts({ topics: origin ? [origin] : topics, ahead, tasks, facts })
     const started = Date.now()
     const r = await fetch(`${config.contextRouterUrl}/route`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(ROUTE_MS),
