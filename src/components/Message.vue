@@ -418,10 +418,22 @@ onMounted(async () => {
     <SkillDraftCard v-else-if="msg.kind === 'skill_draft'" :msg="msg" />
     <TodoCard v-else-if="msg.kind === 'todo'" :todo-id="c.todoId" :msg-id="msg.id" :done="c.state === 'submitted'" />
 
+    <!-- the company process map's processes (server agent.js mapProcessTurn — where a process starts in Lite): a tap starts a case of it
+         (the start card comes next), 「지도」 opens it on the map; a Classic definition list only where there is no map -->
+    <div v-else-if="msg.kind === 'catalog' && c.map" class="list glass" data-test="map-catalog">
+      <div class="lh">회사 프로세스 지도의 프로세스 {{ c.total || c.items.length }}개</div>
+      <div v-for="d in c.items" :key="d.key" class="li-row">
+        <button class="li press" data-test="map-catalog-start" :data-proc="d.key" @click="app.send(`'${d.name}' 프로세스 한 건 시작해 줘`)">
+          <b>{{ d.name }}</b><small>{{ d.status === 'adopted' ? '자동' : '제안' }}<template v-if="d.steps"> · 일 {{ d.steps }}개</template><template v-if="d.description"> · {{ d.description }}</template></small>
+        </button>
+        <button class="li-go press" data-test="map-catalog-map" :aria-label="`${d.name} 지도에서 보기`" @click="router.push(`/process-map?proc=${encodeURIComponent(d.key)}`)">지도</button>
+      </div>
+    </div>
     <div v-else-if="msg.kind === 'catalog'" class="list glass">
       <div class="lh">시작할 수 있는 프로세스 {{ c.items.length }}개</div>
       <button v-for="d in c.items" :key="d.id" class="li press" @click="app.send(`'${d.name}' 프로세스 보여줘`)">
-        <b>{{ d.name }}</b><small v-if="d.description">{{ d.description }}</small>
+        <!-- (a description that is only an untranslated key, like process.description, is not shown) -->
+        <b>{{ d.name }}</b><small v-if="d.description && !/^[a-z]+(\.[A-Za-z_]+)+$/.test(d.description)">{{ d.description }}</small>
       </button>
     </div>
     <div v-else-if="msg.kind === 'instances'" class="list glass">
@@ -484,6 +496,9 @@ onMounted(async () => {
     <!-- a chip about a folder (the work folder of an instance started from a mail — server lib/mailWork.js) opens it -->
     <button v-else-if="msg.kind === 'chip' && c.folder" class="chip link press" data-test="folder-chip" @click="router.push(`/folders/${encodeURIComponent(c.folder)}`)">
       <Icon :name="chipIcon[c.icon] || 'folder'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
+    </button>
+    <button v-else-if="msg.kind === 'chip' && c.procMap" class="chip link press" data-test="proc-map-chip" @click="router.push(c.procMap === '-' ? '/process-map' : `/process-map?proc=${encodeURIComponent(c.procMap)}`)">
+      <Icon name="panel" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
     </button>
     <button v-else-if="msg.kind === 'chip' && c.instId" class="chip link press" @click="router.push(`/routines/${encodeURIComponent(c.instId)}`)">
       <Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
@@ -673,6 +688,10 @@ button.uref { text-align: left; }
 .list { width: 424px; max-width: 100%; border-radius: 24px; padding: 8px; display: flex; flex-direction: column; --regular-bg: var(--bubble-agent-bg); }
 .lh { font-size: 13px; color: var(--text-secondary); margin: 10px 12px 6px; }
 .li { text-align: left; padding: 12px; border-radius: 16px; display: flex; flex-direction: column; gap: 3px; }
+.li-row { display: flex; align-items: stretch; gap: 4px; min-width: 0; }
+.li-row .li { flex: 1; min-width: 0; }
+.li-row .li small { overflow-wrap: anywhere; }
+.li-go { flex: none; align-self: center; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 12.5px; color: var(--text-secondary); border: 1px solid var(--hairline); }
 .li:hover { background: var(--cell-bg); }
 .li b { font-weight: 500; font-size: 15px; line-height: 1.35; }
 .li small { color: var(--text-secondary); font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

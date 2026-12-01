@@ -79,7 +79,7 @@ const ROUTER_TOOLS = [
     type: 'function',
     function: {
       name: 'process',
-      description: 'Business processes (프로세스, 업무 절차, 결재, 신청, 접수, 심사 …): start one, show what a process looks like, list running instances, or show my pending work items (할 일, 결재 대기). NOT for creating a skill (스킬 만들어줘) — skill requests are answered without tools.',
+      description: 'Business processes (프로세스, 업무 절차, 결재, 신청, 접수, 심사 …) of the company process map: start one (a new case of it), show what a process looks like, list which processes there are, list running instances, or show my pending work items (할 일, 결재 대기). NOT for creating a skill (스킬 만들어줘) — skill requests are answered without tools.',
       parameters: {
         type: 'object',
         properties: {
@@ -324,7 +324,8 @@ export function runTurn(args) {
   }).finally(() => turn.finish())
 }
 // tests: a handler run inside a given turn (server/test/turnPlan.test.js)
-export const _test = { inTurn: (turn, fn) => turnCtx.run({ turn, userMsgId: null, adopted: false, auto: false }, fn), processTurn: (...a) => processTurn(...a) }
+export const _test = { inTurn: (turn, fn) => turnCtx.run({ turn, userMsgId: null, adopted: false, auto: false }, fn), processTurn: (...a) => processTurn(...a),
+  mapProcessTurn: (...a) => mapProcessTurn(...a) }
 // a turn stopped in its front stage starts no handler: runTurn answers it with 「멈췄어요」
 function checkpoint(t) {
   if (t?.stopped) throw Object.assign(new Error('stopped before a handler started'), { turnStopped: true })
@@ -1051,7 +1052,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       await panelRecord({ user: { ...user, jwt: session?.access_token }, threadId, args, text })
       break
     case 'process':
-      await processTurn(userId, threadId, args)
+      await processTurn(userId, threadId, args, text)
       break
     case 'notify_member': {
       // (exactly one teammate — lib/team.js findMembers: several who fit are named, not guessed)
@@ -2475,7 +2476,76 @@ export function generationPrompt(threadId, text) {
   return L(`${text}\n\n(프로세스 설계 중 — 요구사항: ${req})`, `${text}\n\n(designing a process — requirements: ${req})`)
 }
 
-async function processTurn(userId, threadId, args) {
+// ---------- the company process map: where a process starts in Lite ----------
+// 2026-12-01 사용자 「… 채팅이나 프로젝트 내에서 우리가 언제든지 어떤 프로세스를 하나 이상 실행시킬 수가 있거든 지금 우리가 프로세스 지도가 프로세스를
+// 실행한 원천이기 때문에 이 부분이 어떻게 바뀌어야 될 것 같아. 클래식 프로세스 정의를 시작하는 기능은 Lite에서는 의미가 없어...」 — with the map on,
+// 「시작」 · 「보기」 · 「목록」 work on the map's processes (adopted and suggested flows, not routines — events.js candidatesOf); Classic definitions
+// only where there is no map. A start is the same card a chat request gets (onto-entry, OntoEntryCard): the step it starts from, who does
+// what — the person presses 진행 (a person typed it: offered, never started for them — events.js planStarts).
+async function mapProcessesForChat() {
+  const { ontologyEnabled, readGraph } = await import('./ontology/store.js')
+  if (!ontologyEnabled()) return null
+  const g = await readGraph({}).catch((e) => { console.warn('[process] map', e.message); return null })
+  if (!g) return null
+  return (await import('./ontology/events.js')).candidatesOf(g.processes || [])
+}
+// the map's process the person means — the model picks among the names, as for definitions (pickDefinition)
+async function pickMapProcess(query, procs) {
+  if (!procs.length || !String(query || '').trim()) return null
+  const m = await chat({
+    model: config.llm.fastModel, temperature: 0, json: true,
+    messages: [
+      { role: 'system', content: 'Pick the process on the company process map the user means. Reply JSON {"key": "<key or null>"}' },
+      { role: 'user', content: `${L('요청', 'Request')}: ${query}\n\n${L('목록', 'List')}:\n${procs.map((p) => `${p.key} | ${p.name}${p.summary ? ` — ${String(p.summary).replace(/\s+/g, ' ').slice(0, 80)}` : ''}`).join('\n')}` },
+    ],
+  })
+  let key = null
+  try { key = JSON.parse(m.content).key } catch { key = null }
+  return procs.find((p) => p.key === key) || null
+}
+const addMessageOf = (...a) => addMessage(...a)
+const mapItem = (p) => ({ key: p.key, name: p.name, description: String(p.summary || '').replace(/\s+/g, ' ').slice(0, 120), status: p.status,
+  steps: Array.isArray(p.tasks) ? p.tasks.length : 0 })
+// deps (tests): pick(query, procs) · entry({subject, text, procKey}) · add(userId, threadId, role, kind, content)
+async function mapProcessTurn(userId, threadId, args, said, procs, deps = {}) {
+  const addMessage = deps.add || addMessageOf
+  const pick = deps.pick || pickMapProcess
+  if (!procs.length) {
+    await addMessage(userId, threadId, 'agent', 'text', { text: L('회사 프로세스 지도에 아직 시작할 수 있는 프로세스가 없어요. 「프로세스」 화면에서 만들거나 Classic 정의를 옮겨 오세요.',
+      'The company process map has no process to start yet. Make one on the Processes screen or bring Classic definitions over.') })
+    await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', procMap: '-', text: L('프로세스 지도 열기', 'Open the process map') })
+    return
+  }
+  const list = () => addMessage(userId, threadId, 'agent', 'catalog', { map: true, total: procs.length, items: procs.slice(0, 12).map(mapItem) })
+  if (args.intent === 'catalog' || !String(args.query || '').trim()) return list()
+  const p = await pick(args.query, procs).catch((e) => { console.warn('[process] pick', e.message); return null })
+  if (!p) {
+    await addMessage(userId, threadId, 'agent', 'text', { text: L('어느 프로세스인지 지도에서 찾지 못했어요. 아래에서 골라 주세요.', "I couldn't tell which process on the map you mean. Pick one below.") })
+    return list()
+  }
+  if (args.intent === 'view') {
+    await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', procMap: p.key, text: L(`'${p.name}' 프로세스를 지도에서 보기`, `See '${p.name}' on the process map`) })
+    return
+  }
+  // start: the step it starts from (run.js chooseEntry — the request's words read against the flow; its first step when that cannot be read)
+  const words = String(said || args.query || '').trim()
+  const entry = deps.entry || (async (x) => (await import('./ontology/run.js')).chooseEntry(x))
+  let choice = await entry({ subject: words.slice(0, 200), text: words, procKey: p.key }).catch((e) => { console.warn('[process] entry', e.message); return null })
+  if (!choice) {
+    const first = (Array.isArray(p.entries) && p.entries[0]) || (Array.isArray(p.tasks) && p.tasks[0]) || ''
+    if (!first) { await addMessage(userId, threadId, 'agent', 'text', { text: L(`'${p.name}' 프로세스에 시작할 일이 없어요. 지도에서 확인해 주세요.`, `'${p.name}' has no step to start from. Check it on the map.`) }); return }
+    choice = { proc: p.key, task: first, p: null, measured: false, options: [] }
+  }
+  await addMessage(userId, threadId, 'agent', 'onto-entry', { state: 'ask', source: 'chat', asked: true, mail: { from: '', subject: words.slice(0, 200), text: words.slice(0, 1500) }, customer: '',
+    choice: { ...choice, proc: p.key, procName: p.name, procP: null, ask: true, ...(p.status !== 'adopted' ? { suggest: true } : {}) } })
+}
+
+async function processTurn(userId, threadId, args, said = '') {
+  // (the company process map, when there is one: where Lite's processes start — not Classic definitions)
+  if (['start', 'view', 'catalog'].includes(args.intent)) {
+    const procs = await mapProcessesForChat()
+    if (procs) return mapProcessTurn(userId, threadId, args, said, procs)
+  }
   // 말로 프로세스 지도 고치기(lib/ontology/editmap.js): a card with the preview — 적용 (admin) or 의견으로 남기기
   if (args.intent === 'edit_map') {
     const [p] = await q('select email from pro_profile where user_id=$1', [userId])
