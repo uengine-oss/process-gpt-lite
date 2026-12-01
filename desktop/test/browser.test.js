@@ -450,3 +450,117 @@ test('앱 서버의 포트(80 · 443 이 아님)로 가는 요청에는 이름�
     assert.deepEqual(out, {})
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
+
+// ---- the pictures are of the page the task is on (2026-12-02 사용자: 「화면에 기존 노트북 엘엠 화면이고 작업은 유튜브에서 작업중이라고
+// 나온다」 — the tab's window, shown on the PC and then minimized, drew nothing: the screencast's first frame after begin and frameShot's
+// fallback were the NotebookLM page an earlier task left, while the task worked in YouTube Studio). Electron itself:
+// server/test/browserDriver.test.js 「local: 앞 작업이 남긴 페이지 …」.
+// A tab of the person's browser with a screencast the test drives: frames are put in by hand (frame), the page goes to another document
+// (go — what cdp.js 'navigated' does), the page's tick answers as the test says (tick: a time — it drew · 'still' — it drew nothing ·
+// null — no answer), and its capture is what the test says (captured).
+function screenHost({ tick = () => Date.now(), captured = () => null } = {}) {
+  const { EventEmitter } = require('node:events')
+  const out = []
+  const cdp = new EventEmitter()
+  Object.assign(cdp, { main: 'F', contexts: new Map(), call: async (_fid, _fn, args) => (args?.length ? tick() : undefined), send: async () => ({}) })
+  const win = { minimized: false, isDestroyed: () => false, isVisible: () => true, isMinimized() { return this.minimized }, getContentSize: () => [1280, 800] }
+  let url = 'https://notebooklm.example/'
+  const tab = { id: 1, doc: 0, win, cdp, cast: null, opener: null, wc: { getURL: () => url, getTitle: () => '', capturePage: async () => { const c = captured(); if (!c) throw new Error('no capture'); return c } } }
+  const host = createBrowserHost({ electron: { BrowserWindow: class {}, session: { fromPartition: () => ({}) } }, tmp: os.tmpdir() })
+  host.emit = (m) => { if (m.type === 'browser-frame') out.push(m); return true }
+  Object.assign(host.state, { partition: 'persist:pgl-browser-u-1', user: 'u-1', tabs: [tab], active: tab, live: { minMs: 0, width: 1024, height: 640 }, step: { ...host.state.step, shotMs: 300 } })
+  let n = 0
+  const frame = (data) => cdp.emit('event', 'Page.screencastFrame', { data, sessionId: ++n, metadata: { timestamp: Date.now() / 1000 } })
+  const go = (to) => { url = to; tab.doc++ }
+  return { host, tab, out, frame, go, sent: () => out.map((m) => m.data) }
+}
+// a capture as Electron gives it (2560 wide on a Retina screen): made 1280 wide, JPEG
+const capture = (label) => ({ isEmpty: () => false, getSize: () => ({ width: 2560, height: 1600 }), resize: ({ width }) => ({ toJPEG: () => Buffer.from(`${label}@${width}`) }), toJPEG: () => Buffer.from(`${label}@2560`) })
+const b64 = (s) => Buffer.from(s).toString('base64')
+
+test('실시간 화면은 그 탭의 지금 문서의 프레임만 — 다음 작업이 다른 페이지로 간 뒤에는 앞 작업이 남긴 페이지의 그림이 가지 않는다', async () => {
+  const f = screenHost()
+  await f.host.begin({})
+  f.frame('NOTEBOOK')
+  assert.deepEqual(f.sent(), ['NOTEBOOK'], '작업이 시작할 때 탭에 있는 페이지는 그 페이지의 그림')
+  await f.host.idle({ keep: true })
+  // the next task: the screencast starts again — its first frame is the picture the tab drew last (NotebookLM) — then the page goes to
+  // YouTube Studio and the tab draws nothing more
+  await f.host.begin({})
+  f.go('https://studio.youtube.example/')
+  f.frame('NOTEBOOK')
+  assert.deepEqual(f.sent(), ['NOTEBOOK'], '앞 페이지의 그림은 다시 가지 않는다(지금 페이지는 스튜디오)')
+  f.frame('STUDIO')
+  assert.deepEqual(f.sent(), ['NOTEBOOK', 'STUDIO'], '그린 프레임은 지금 문서의 것으로 간다')
+  assert.equal(f.out.at(-1).url, 'https://studio.youtube.example/')
+  assert.equal(f.out.at(-1).tab, 1, '어느 탭의 그림인지')
+})
+
+test('다시 시작한 스크린캐스트의 첫 프레임은 앞 프레임의 문서 — 그사이 다른 페이지로 간 탭의 그것은 보내지 않고, 그대로인 탭의 것은 보낸다', async () => {
+  const f = screenHost()
+  await f.host.begin({})
+  f.frame('A')
+  await f.host.idle({ keep: true })
+  f.go('https://b.example/') // (between tasks the tab went on to another page and drew nothing)
+  await f.host.begin({})
+  f.frame('A-again')
+  assert.deepEqual(f.sent(), ['A'], '첫 프레임은 앞 문서(A)의 그림 — 가지 않는다')
+  f.frame('B')
+  assert.deepEqual(f.sent(), ['A', 'B'])
+  await f.host.idle({ keep: true })
+  await f.host.begin({})
+  f.frame('B-again')
+  assert.deepEqual(f.sent(), ['A', 'B', 'B-again'], '같은 페이지에 머문 탭의 첫 프레임은 그 페이지의 것')
+})
+
+test('그리지 않는 탭(이 PC 에 보였다가 내린 창)의 한 장은 캡처 한 번 — 지금 페이지, 1280 폭. 앞 페이지의 프레임으로 대신하지 않는다', async () => {
+  const f = screenHost({ tick: () => 'still', captured: () => capture('STUDIO') })
+  await f.host.begin({})
+  f.frame(b64('NOTEBOOK'))
+  f.go('https://studio.youtube.example/')
+  assert.equal(Buffer.from(await f.host.frameShot(), 'base64').toString(), 'STUDIO@1280', '실시간 한 장')
+  assert.equal(Buffer.from(await f.host.shot(), 'base64').toString(), 'STUDIO@1280', '모델의 그림(가린 뒤 지금 그린 것)도')
+  assert.deepEqual(f.sent(), [b64('NOTEBOOK')], '캡처는 실시간 프레임으로 따로 보내지 않는다(서버가 그 한 장을 카드에)')
+})
+
+test('캡처도 안 되면 그림은 없다 — 앞 페이지의 프레임은 한 장으로도 오지 않는다. 같은 페이지의 마지막 프레임은 (strict 가 아닐 때) 온다', async () => {
+  let captured = null
+  const f = screenHost({ tick: () => 'still', captured: () => captured })
+  await f.host.begin({})
+  f.frame(b64('NOTEBOOK'))
+  f.go('https://studio.youtube.example/')
+  await assert.rejects(f.host.frameShot(), /no picture of this page/)
+  await assert.rejects(f.host.shot(), /no picture drawn after the page changed/)
+  // (the tab draws again: its frame of this page is the newest — not strict, it is what there is when no new one comes in time)
+  f.frame(b64('STUDIO'))
+  assert.equal(Buffer.from(await f.host.frameShot(), 'base64').toString(), 'STUDIO')
+  // a page that answers nothing (a document on its way): no capture — a tab that draws is never captured (that stopped it drawing, 2026-11-24)
+  let asked = 0
+  captured = null
+  const g = screenHost({ tick: () => null, captured: () => { asked++; return capture('X') } })
+  await g.host.begin({})
+  g.frame(b64('PAGE'))
+  assert.equal(Buffer.from(await g.host.frameShot(), 'base64').toString(), 'PAGE')
+  assert.equal(asked, 0, '답하지 않은 페이지는 캡처하지 않는다')
+})
+
+test('이 PC 에 보였다가 내린 창(페이지의 애니메이션 프레임은 돌아도 Electron 은 그 창의 프레임을 내지 않는다)은 곧바로 캡처 — 프레임을 기다리지 않는다. 한 번도 보이지 않은 숨은 창은 캡처하지 않는다', async () => {
+  let asked = 0
+  const f = screenHost({ tick: () => Date.now(), captured: () => { asked++; return capture('STUDIO') } })
+  await f.host.begin({})
+  f.frame(b64('NOTEBOOK'))
+  f.go('https://studio.youtube.example/')
+  f.tab.shownOnce = true
+  f.tab.win.minimized = true
+  const t0 = Date.now()
+  assert.equal(Buffer.from(await f.host.frameShot(), 'base64').toString(), 'STUDIO@1280')
+  assert.equal(Buffer.from(await f.host.shot(), 'base64').toString(), 'STUDIO@1280')
+  assert.ok(Date.now() - t0 < 250, `${Date.now() - t0}ms — 프레임을 기다리지 않았다`)
+  assert.equal(asked, 2)
+  // a hidden window never shown here draws (paintWhenInitiallyHidden): no capture — its frame of this page
+  const g = screenHost({ tick: () => Date.now(), captured: () => { asked++; return capture('X') } })
+  await g.host.begin({})
+  g.frame(b64('PAGE'))
+  assert.equal(Buffer.from(await g.host.frameShot(), 'base64').toString(), 'PAGE')
+  assert.equal(asked, 2, '한 번도 보이지 않은 숨은 창은 캡처하지 않는다')
+})

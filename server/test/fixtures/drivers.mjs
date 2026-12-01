@@ -14,6 +14,7 @@
 //   /login      아이디 · 비밀번호 · 「로그인」 → /welcome (비밀번호가 PASSWORD 일 때만 「환영합니다, <아이디>」, 아니면 「비밀번호가 틀렸어요」)
 //   /keys       같은 로그인 폼(Enter 로 보냄), 칸마다 받은 글자 키를 센다(「keys u=<n> p=<n>」)
 //   /inner      iframe 안쪽(다른 출처)
+//   /red · /blue  온통 빨강 · 파랑인 페이지(「앞 작업의 페이지」 · 「이 작업의 페이지」 — 그림이 어느 페이지의 것인지 색으로 본다)
 import http from 'node:http'
 
 export const PASSWORD = 'pl-Secret-7731!'
@@ -32,6 +33,8 @@ const page = (origin2) => ({
 <button id="count" onclick="this.textContent = '눌림 ' + (Number(this.dataset.n = (Number(this.dataset.n) || 0) + 1))" style="margin:8px">세기</button>
 <iframe id="fr" src="${origin2}/inner" style="width:420px;height:160px;border:0;display:block;margin:8px"></iframe>
 <textarea id="memo" aria-label="메모" style="width:300px;height:60px"></textarea>`),
+  '/red': html('앞 작업의 페이지', '<div style="position:fixed;inset:0;background:#e00000"><p style="padding:12px;color:#fff">앞 작업의 페이지</p></div>'),
+  '/blue': html('이 작업의 페이지', '<div style="position:fixed;inset:0;background:#0000e0"><p style="padding:12px;color:#fff">이 작업의 페이지</p></div>'),
   '/inner': html('안쪽', `<div style="padding:10px"><p id="msg">안쪽 글</p><button id="ib" onclick="document.getElementById('msg').textContent = '안쪽 눌림'">안쪽 단추</button>
 <input id="iq" aria-label="안쪽 칸" placeholder="안쪽 칸"></div>`),
   '/long': html('긴 페이지', `<h1 style="padding:10px">긴 페이지 맨 위</h1>${Array.from({ length: 120 }, (_, i) => `<p style="height:40px;margin:0;padding:0 10px">줄 ${i + 1}</p>`).join('')}<p id="bottom">맨 아래 줄</p>`),

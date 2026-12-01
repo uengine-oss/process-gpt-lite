@@ -226,7 +226,15 @@ export class RemoteDriver {
     const b64 = await this.quiet('shot', {}, { timeoutMs: STEP.shotMs + 2000 }, null)
     return typeof b64 === 'string' && b64 ? Buffer.from(b64, 'base64') : null
   }
+  // The live view's picture now (the card). A desktop before 0.2.13 (no caps.freshFrames) answers it, when the tab draws nothing — its
+  // window shown on the PC and then minimized or hidden —, with the last picture that tab ever drew: the page an earlier task left
+  // (2026-12-02: NotebookLM on the card while the task worked in YouTube Studio). Its strict picture instead — drawn after now, or none:
+  // the card then says the PC's screen is not coming rather than show another page (lib/browser.js dropStale)
   async frameShot() {
+    if (!this.link.caps?.freshFrames) {
+      const b = await this.shot()
+      return b ? b.toString('base64') : null
+    }
     const b64 = await this.quiet('frameShot', {}, { timeoutMs: STEP.shotMs + 2000 }, null)
     return typeof b64 === 'string' && b64 ? b64 : null
   }

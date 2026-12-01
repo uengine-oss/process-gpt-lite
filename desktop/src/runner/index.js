@@ -44,6 +44,9 @@ function createLocalRunner({ server, token, dataDir, device = {}, prefs, ask, lo
       leaveOffSettings: true,
       // (0.2.9: a step's template folders, read only in the run's .pgl-templates/ — templates.js)
       templates: true,
+      // (0.2.13: the browser's pictures are of the page its task is on — never a frame of an earlier page, and a tab that draws nothing
+      // is captured: browser/host.js freshFrame · the server stops asking for the strict picture instead, lib/browserRemote.js frameShot)
+      freshFrames: !!browser,
       // (0.2.8: a chat run's CLI gets the Process GPT tools — 「스킬을 등록할까요?」 · 「폴더를 올릴까요?」; liteFolders: it can upload the
       // folder a card names — the champion folders' engine is on)
       liteTools: !!desk, liteFolders: !!(desk && folderStore) },

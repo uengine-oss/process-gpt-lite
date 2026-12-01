@@ -40,8 +40,12 @@ onMounted(async () => {
   if (app.frames[props.msg.id] || !['running', 'needs_input'].includes(c.value.state)) return
   // (this task's own screen: several tasks may run side by side, each in a tab of its own)
   const last = await api(`/browser/frame?taskId=${encodeURIComponent(props.msg.id)}`).catch(() => null)
-  if (last?.data && last.taskId === props.msg.id && !app.frames[props.msg.id]) app.frames[props.msg.id] = { taskId: last.taskId, data: last.data, url: last.url }
+  if ((last?.data || last?.noDraw) && last.taskId === props.msg.id && !app.frames[props.msg.id]) app.frames[props.msg.id] = { taskId: last.taskId, data: last.data || null, url: last.url, ...(last.noDraw ? { noDraw: true } : {}) }
 })
+// No picture of the page the task is on now — the PC's window draws nothing (minimized, hidden) or its screen is off: the card says so
+// rather than keep another page's picture (server lib/browser.js dropStale — 2026-12-02 사용자: 「화면에 기존 노트북 엘엠 화면이고 작업은
+// 유튜브에서 작업중이라고 나온다」)
+const noDraw = computed(() => !!frame.value?.noDraw && !frame.value?.data && (running.value || needs.value))
 // hark: while it runs, the pill says what the agent is doing right now (the live line, lib/browser.js say), not
 // the task's title; each new line slides in
 const live = computed(() => (running.value && app.status[props.msg.thread_id]) || null)
@@ -283,7 +287,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
   <div class="task" :class="{ full }">
     <div ref="screen" class="screen" :class="{ live: running, takeover, bare }" tabindex="0" @click="onClick" @keydown="onKey" @paste="onPaste">
       <img v-if="frame?.data" :src="`data:image/jpeg;base64,${frame.data}`" alt="" />
-      <div v-else class="blank"><span v-if="!bare" :class="running || queued ? 'shimmer-text' : 'still'">{{ running ? '브라우저 여는 중' : queued ? (c.order ? '② 대기 중' : '대기 중') : c.title }}</span></div>
+      <div v-else class="blank"><span v-if="noDraw" class="still" data-testid="task-nodraw">{{ onPc ? 'PC 화면을 받지 못하고 있어요 — 작업은 이어서 해요' : '화면을 받지 못하고 있어요 — 작업은 이어서 해요' }}</span><span v-else-if="!bare" :class="running || queued ? 'shimmer-text' : 'still'">{{ running ? '브라우저 여는 중' : queued ? (c.order ? '② 대기 중' : '대기 중') : c.title }}</span></div>
       <span v-if="progressN" class="prog" data-testid="task-progress">진행 중 · {{ progressN }}개 처리</span>
       <div class="rings" aria-hidden="true"><i v-for="r in ripples" :key="r.id" class="ring" :class="r.kind" :style="{ left: r.left, top: r.top }" data-testid="click-ring" /></div>
       <span v-if="whereText && !bare" class="where" :class="{ pc: onPc }" data-testid="task-where">{{ whereText }}</span>
