@@ -467,6 +467,8 @@ test('F-SPL-05 PC 1280: 사람 아이콘 없음 · 「모두 공유」 그대로
   const list = w.locator('[data-testid="artifact-list"]')
   await expect(list).toBeVisible({ timeout: 30000 })
   const r = list.locator('[data-testid="artifact-row"][data-file="일정표.xlsx"]')
+  // (the plan's row comes with the plan and moves the rows down: hovered after it, the pointer is on this row)
+  await expect(list.locator('[data-testid="artifact-plan"]')).toBeVisible({ timeout: 15000 })
   await r.hover()
   await expect(personIcons(w)).toHaveCount(0)
   // its ⋯ with the pointer (review 2), the same menu
