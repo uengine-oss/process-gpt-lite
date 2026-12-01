@@ -905,6 +905,41 @@ test('터미널 중계: 자기 일의 터미널만 열고, 보는 사람은 같�
   R.reset()
 })
 
+test('LR-U-01 「멈추기」: 그 CLI 의 주인만, 터미널에 Esc 한 번(세션은 그대로) — 도는 CLI 가 없으면 409', { skip: !db }, async () => {
+  // (2026-12-01 사용자 「그리고 cli 에이전트를 멈출 버튼」 — steps.interruptNow · POST /local-agents/jobs/:id/interrupt)
+  H.reset()
+  const R = await import('../lib/localAgents/relay.js')
+  const ST = await import('../lib/localAgents/steps.js')
+  R.reset()
+  R.registerKind('step', {
+    open: async (link, ref) => { const j = await J.byId(ref); return !!j && String(j.user_id) === link.userId && String(j.device_id) === link.id },
+    view: async () => true,
+  })
+  const a = await desktop(userA)
+  const j = await J.enqueue(spec(userA))
+  // no terminal yet: nothing to stop
+  await assert.rejects(ST.interruptNow(userA, await J.byId(j.id)), (e) => e.status === 409)
+  const sid = crypto.randomUUID()
+  await H.receive(a.link, { type: 'term-open', sid, kind: 'step', ref: j.id, agent: 'claude-code', cols: 40, rows: 6 })
+  const S = R.get(T, sid)
+  assert.ok(S)
+  const job = await J.byId(j.id)
+  // someone else: refused, nothing reaches the desktop
+  const before = a.got.length
+  await assert.rejects(ST.interruptNow(userB, job), (e) => e.status === 403)
+  assert.equal(a.got.length, before)
+  // the owner: one Esc into the terminal (what Claude Code and Codex stop a turn with); the session stays open
+  await ST.interruptNow(userA, job)
+  assert.deepEqual(a.got.slice(before).map((m) => [m.type, m.data, m.byId]), [['pty-input', ST.STOP_KEY, userA.id]])
+  assert.equal(ST.STOP_KEY, '\x1b')
+  assert.equal(R.stats(S).exited, false)
+  // the CLI ended: nothing to stop
+  await H.receive(a.link, { type: 'term-exit', sid, code: 0 })
+  await assert.rejects(ST.interruptNow(userA, job), (e) => e.status === 409)
+  await H.gone(a.link)
+  R.reset()
+})
+
 test('대화 중계: 항목은 모양 · 크기를 보고 한도 안에서(오래된 것부터 버림), 다시 붙어도 겹치지 않고, CLI 의 물음은 작업자만 · 열린 것만 답한다', { skip: !db }, async () => {
   H.reset()
   const R = await import('../lib/localAgents/relay.js')

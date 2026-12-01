@@ -133,6 +133,16 @@ async function finish() {
   busy.value = 'finish'; said.value = ''
   try { show(await api(`/local-agents/jobs/${encodeURIComponent(r.value.jobId)}/finish`, { method: 'POST' })); said.value = '끝내는 중이에요 — 결과를 올려요' } catch (e) { said.value = e.message } finally { busy.value = '' }
 }
+// 「멈추기」 (2026-12-01 사용자 「그리고 cli 에이전트를 멈출 버튼」): while the CLI works, its owner stops it — Esc into its terminal
+// (the server: POST …/interrupt, owner only). The session stays: the owner says more in the same session, or 「끝내기」 once it waits.
+const canStop = computed(() => !!r.value.worker && r.value.state === 'running' && idleLeft.value == null && !!r.value.terminal)
+async function stop() {
+  busy.value = 'stop'; said.value = ''
+  try {
+    show(await api(`/local-agents/jobs/${encodeURIComponent(r.value.jobId)}/interrupt`, { method: 'POST' }))
+    said.value = r.value.chat ? '멈추라고 했어요 — 멈추면 아래 입력창에 이어서 말하거나 「끝내기」로 마칠 수 있어요' : '멈추라고 했어요 — 멈추면 이어서 입력하거나 「끝내기」로 마칠 수 있어요'
+  } catch (e) { said.value = e.message } finally { busy.value = '' }
+}
 // 「기본으로 다시 보내기」: the run stops; the words that got no answer go to the server's agent in the same chat
 async function fallback() {
   busy.value = 'fallback'; said.value = ''
@@ -158,6 +168,8 @@ async function delegate() {
         <small v-else>「{{ r.activity }}」 단계<template v-if="r.mode === 'draft'"> · 초안</template><template v-if="elapsed"> · <span data-test="local-run-elapsed">{{ elapsed }}</span></template></small>
       </div>
       <span class="pill" data-test="local-run-state">{{ pill }}</span>
+      <button v-if="canStop" type="button" class="stop press" :disabled="!!busy" data-test="local-run-stop" :aria-label="`${r.label} 멈추기`"
+        title="지금 하는 일을 멈춰요(터미널의 Esc). 세션은 그대로라 이어서 말할 수 있어요" @click="stop"><i aria-hidden="true"></i>멈추기</button>
     </div>
     <p class="st" data-test="local-run-text">{{ r.text }}</p>
 
@@ -294,6 +306,10 @@ async function delegate() {
 .idle small { flex: 1 1 180px; min-width: 0; color: var(--text-primary); font-size: 12.5px; overflow-wrap: anywhere; }
 .fin { height: 32px; padding: 0 16px; border-radius: 16px; background: var(--ink); color: var(--ink-inverse); font-size: 13px; font-weight: 600; flex: none; }
 .fin:disabled { opacity: .4; }
+.stop { height: 28px; padding: 0 11px 0 9px; border-radius: 14px; border: 1px solid var(--hairline); background: var(--field-bg); color: var(--text-primary);
+  font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+.stop i { width: 9px; height: 9px; border-radius: 2px; background: var(--color-error); flex: none; }
+.stop:disabled { opacity: .45; }
 .input { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--hairline); padding-top: 8px; min-width: 0; }
 .input .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .prompt { color: var(--color-success); flex: none; font-family: "SF Mono", Menlo, monospace; }

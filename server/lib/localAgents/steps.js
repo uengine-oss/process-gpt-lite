@@ -567,6 +567,17 @@ export async function finishNow(user, job) {
   if (!sent) throw Object.assign(new Error(L('데스크톱이 연결돼 있지 않아요 — 이어지면 다시 눌러 주세요.', 'The desktop is not linked — try again once it is back.')), { status: 409 })
   return job
 }
+// 「멈추기」: the owner stops what the CLI is doing now (2026-12-01 사용자 「그리고 cli 에이전트를 멈출 버튼」) — the key its terminal
+// stops a turn with (Esc: Claude Code and Codex alike; a question it is asking is turned down). The session stays: its owner says more in
+// the same session, or ends it (「끝내기」, which shows once the CLI waits). Only theirs, only while the CLI runs.
+export const STOP_KEY = '\x1b'
+export async function interruptNow(user, job) {
+  if (!isWorker(user, job)) throw Object.assign(new Error(L('멈추기는 그 CLI 를 가진 사람만 해요.', 'Only the person whose CLI it is can stop it.')), { status: 403 })
+  const S = R.find(T(), job.kind || 'step', job.id)
+  if (!S || S.exited) throw Object.assign(new Error(L('지금 도는 CLI 가 없어요.', 'No CLI is running for this run.')), { status: 409 })
+  if (!R.input(S, String(user.id), STOP_KEY)) throw Object.assign(new Error(L('데스크톱이 연결돼 있지 않아요 — 이어지면 다시 눌러 주세요.', 'The desktop is not linked — try again once it is back.')), { status: 409 })
+  return job
+}
 // The worker's answer to what the CLI asks in the run's terminal (a permission, a choice — relay.js · the desktop's prompts.js): only
 // theirs, only while the CLI still asks it
 export async function answerAsk(user, job, askId, answer) {

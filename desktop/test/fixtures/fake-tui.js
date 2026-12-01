@@ -359,7 +359,8 @@ function feed(chunk) {
     if (s.startsWith('\x1b[200~')) { paste = ''; s = s.slice(6); continue }
     // (a dialog takes the next key: a number, or Esc on its own)
     if (dialog && (s[0] === '\x1b' ? !/^\x1b\[/.test(s) : /[0-9\r]/.test(s[0]))) { const f = dialog; dialog = null; f(s[0]); s = s.slice(1); continue }
-    if (s[0] === '\x1b') { const m = /^\x1b\[[0-9;?]*[A-Za-z~]/.exec(s); s = s.slice(m ? m[0].length : 1); continue }
+    // (an escape sequence is skipped; Esc on its own — what Claude Code stops a turn with, Lite's 「멈추기」 — is logged, nothing more)
+    if (s[0] === '\x1b') { const m = /^\x1b\[[0-9;?]*[A-Za-z~]/.exec(s); if (!m) log({ session, esc: true }); s = s.slice(m ? m[0].length : 1); continue }
     const c = s[0]; s = s.slice(1)
     if (c === '\r' || c === '\n') {
       if (onTrust) { const f = onTrust; onTrust = null; f(); continue }
