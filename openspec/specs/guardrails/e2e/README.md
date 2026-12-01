@@ -1,6 +1,6 @@
 # 시험과 증거 — guardrails
 
-실행(로컬 DB 에 `server/sql/075_guardrail_changes.sql` 을 먼저 — 여러 번 돌려도 된다):
+실행(로컬 DB에 `server/sql/075_guardrail_changes.sql`을 먼저 실행한다 — 여러 번 돌려도 된다):
 
 ```bash
 cd server && node --test test/guardrails.test.js
@@ -9,7 +9,7 @@ cd server && ~/.claude/tools/lite/reclock.sh run guardrails -- node --test test/
 cd e2e && ~/.claude/tools/lite/reclock.sh run guardrails -- npx playwright test --project=feature tests/feature/guardrails.spec.js   # 자기 스택(8850 · 5250부터)
 ```
 
-판정과 라우터는 가짜다(`guardrails.test.js` 의 가짜 판정, `guardrails.spec.js` 의 가짜 OpenAI 호환 서버 — 라우터에는 change_guardrail, 「가드레일을 바꾸는 말인가」에는 그렇다, 나머지는 503).
+판정과 라우터는 가짜다(`guardrails.test.js`의 가짜 판정, `guardrails.spec.js`의 가짜 OpenAI 호환 서버 — 라우터에는 change_guardrail, 「가드레일을 바꾸는 말인가」에는 그렇다, 나머지는 503).
 
 | 스펙 시나리오 | 시험 |
 |---|---|
@@ -36,10 +36,10 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run guardrails -- npx playwright test 
 | `gr01-edit-1280.png` | 정하윤 · 1280 — 「확실하지 않은 동작」 고치기(결정 넷 · 사이트 · 까닭) |
 | `gr01-history-1280.png` | 저장 뒤 — 허용 · studio.youtube.com · 그 밖은 묻기, 변경 기록(화면 · 까닭) |
 | `gr02-floor-390.png` | 정하윤 · 390 — 「결제 · 구매」를 허용으로: 「한 번 더 확인해 주세요」 |
-| `gr02-history-390.png` · `gr02-history-390-dark.png` | 저장 뒤의 변경 기록(밝은 · 어두운 화면) |
+| `gr02-history-390.png` · `gr02-history-390-dark.png` | 저장 뒤의 변경 기록(밝은 화면 · 어두운 화면) |
 | `gr03-card-1280.png` | 채팅의 확인 카드 — 그 말 그대로, 「바꾸기」 · 「취소」 |
 | `gr03-applied-1280.png` | 「바꿨어요. 변경 기록에 이 말과 함께 남았어요.」 |
 | `gr03-history-1280.png` | 그 항목의 변경 기록 — 채팅 · 그 말 · 「지시한 메시지 보기」 |
 | `gr03-message-1280.png` | 링크로 돌아간 채팅의 그 메시지 |
 | `gr04-not-admin-390.png` | 윤태호 · 390 — 「관리자만 바꿀 수 있어요」와 「관리자에게 부탁하기」 |
-| `gr04-readonly-390.png` | 윤태호의 설정 — 읽기만, 지시한 말은 보이지 않음 |
+| `gr04-readonly-390.png` | 윤태호의 설정 — 읽기만 가능, 지시한 말은 보이지 않음 |
