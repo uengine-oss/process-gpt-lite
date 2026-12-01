@@ -1359,7 +1359,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     tm.act = Date.now() - t
     timing(task, tm, name)
     jot(task, 'act', { n: task.stats.turns, tool: name, ...(task.target?.name ? { target: String(task.target.name).slice(0, 80) } : {}), host: hostOf(snap.url), ...(task.page?.name ? { page: String(task.page.name).slice(0, 80) } : {}),
-      ...(name === 'goto' && args.url ? { url: shown(String(args.url)) } : {}), ms: tm, ...(/^(error|refused|not pressed|stopped)/.test(String(out)) ? { out: String(out).slice(0, 160) } : {}) })
+      ...(name === 'goto' && args.url ? { url: shown(String(args.url)) } : {}), ms: tm, ...(/^(error|refused|not pressed|stopped)/.test(String(out)) ? { out: J.firstLine(out) } : {}) })
     const lastKey = task.prev?.key
     task.prev = { key, acted: ACTING.has(name) || /^error/.test(String(out)), progress: ['note', 'step_done'].includes(name) }
     // the trail of actions and the pages they were taken on: repetitive work that keeps changing the page is progress (the budget
@@ -3005,6 +3005,9 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   if (posted && task.asking) task.asking.card = posted.id
   const askedAt = Date.now()
   const locked = !!task.asking?.locked
+  // (the choices it offered: an answer that is one of them is kept as it is; anything else the person typed is kept as its length only —
+  // review #176)
+  const offered = Array.isArray(task.asking?.options) ? task.asking.options.map((o) => String(o?.label ?? o?.text ?? o)) : []
   jot(task, 'ask', { need, ...(message?.[0] ? { card: message[0] } : {}), ...(task.asking?.question && !locked ? { question: task.asking.question.slice(0, 200) } : {}),
     ...(task.asking?.options?.length ? { options: task.asking.options.length } : {}), ...(reason ? { reason: String(reason).slice(0, 200) } : {}) })
   await updateMessage(task.userId, task.id, { state: 'needs_input', need, reason: reason || '', site, siteName: siteName || nameOn(task, normSite(site)), answered: null, ...(extra || {}) })
@@ -3027,7 +3030,8 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
     try { const v = await watch(await look(s)); if (v) task.waiting?.(v) } catch { /* the next look */ } finally { checking = false }
   }, WAIT.watchMs)
   const answer = await answer$
-  jot(task, 'answer', { need, waited_ms: Date.now() - askedAt, value: typeof answer !== 'string' ? String(answer?.type || typeof answer) : SPECIAL.has(answer) ? answer : locked ? '(hidden)' : answer.slice(0, 160) })
+  jot(task, 'answer', { need, waited_ms: Date.now() - askedAt, value: typeof answer !== 'string' ? String(answer?.type || typeof answer) : SPECIAL.has(answer) ? answer : locked ? '(hidden)'
+    : offered.includes(answer) ? answer.slice(0, 160) : `(typed, ${answer.length} chars)` })
   task.waiting = null
   task.waitScreen = false
   task.asking = null

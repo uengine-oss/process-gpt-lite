@@ -2696,7 +2696,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run folder-trash -- npx playwright tes
 서버 시험은 실제 로컬 DB(SQL 072)와 실제 Chromium · Supabase 세션을 쓴다. 화면 시험 `run-journal.spec.js`는 자기 스택(BFF `PRO_BACKGROUND=0` + Vite, 회사 `runjournal-ui`, 8881 · 5281부터 빈 포트)을 띄우고 지우며, `/api/journal`은 `page.route`로 고정한다(모델 없음, 사람은 지어낸 이름 윤서아). 데스크톱 로그 파일은 `desktop/test/logFile.test.js`.
 
 ```bash
-cd server && node --test --test-concurrency=1 test/runJournal.test.js                                      # RJ-U-01~05 · AT-U-01~03
+cd server && node --test --test-concurrency=1 test/runJournal.test.js                                      # RJ-U-01~06 · AT-U-01~04
 cd server && node --test --test-concurrency=1 --test-name-pattern "AB-I-(01|30) " test/agentBrowser.integration.test.js   # AB-I-30
 cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/run-journal.spec.js            # F-RJ-01~07
 cd desktop && node --test test/logFile.test.js                                                            # LOG-01~06
@@ -2706,7 +2706,7 @@ cd desktop && node --test test/logFile.test.js                                  
 |---|---|---|---|---|
 | 브라우저 작업의 경과(시작 위치 · 동작마다 단계별 시간 · 멈춤 · 되풀이 · 물음과 답 · PC 연결 · 끝)와 에이전트 턴(넘긴 토큰에 남은 시간 · 도구 호출 · 결과 없이 끝난 호출 · 끝)이 `pro_run_journal`에 남고, 주인만 `task=` · `thread=`로 읽는다 | 사용자 12-01 | AB-I-30 · RJ-U-03 | 통합 · 단위 | ✅ |
 | 토큰 · 비밀 이름의 값 · 긴 글은 남지 않는다, 보관 기간이 지나면 나누어 지운다, `PRO_RUN_JOURNAL=0`이면 남기지 않는다 | 설계 | RJ-U-01 · 02 · 04 · 05 | 단위 | ✅ |
-| 실행에 넘긴 토큰은 그 턴이 도는 동안 `/mcp/*`에 통하고, 끝나고 2분 뒤 · 넘긴 적 없는 토큰은 401(거절도 기록) | 운영 12-01 | AT-U-01~03 · AB-I-30 | 단위 · 통합 | ✅ |
+| 실행에 넘긴 토큰은 그 턴이 도는 동안, 그 실행의 대화에서만 `/mcp/*`에 통하고, 끝나고 2분 뒤 · 넘긴 적 없는 토큰은 401(넘긴 토큰의 거절만 기록) · 도구 결과 · 동작 결과 · 직접 적은 답은 모양만 | 운영 12-01 | AT-U-01~04 · AB-I-30 | 단위 · 통합 | ✅ |
 | 카드 아래 접힌 「작업 기록」: 시각 HH:MM:SS · 동작(모델 · 동작 시간) · 멈춤 · 되풀이 · 물음 · 답 · 토큰 거절 · 끝, 모르는 종류는 key=value, 잘못된 것은 붉게 | 사용자 12-01 | F-RJ-01 | feature | ✅ |
 | 「기록 복사」 → 클립보드에 한 행 한 줄(ISO 시각 · 출처/종류 · 줄 · 원자료 JSON) | 사용자 12-01 | F-RJ-02 | feature | ✅ |
 | 기록 없음 → 「기록이 없어요」 · 읽기 실패 → 오류 줄 | 설계 | F-RJ-03 | feature | ✅ |

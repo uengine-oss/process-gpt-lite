@@ -2040,7 +2040,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   TP.stage(turn, 'preparing')
   // the token this run was handed stays good for Lite's own tools while the run lives (lib/agentTokens.js — 2026-12-01: a token with
   // minutes left made the browser's waits fail mid-run); the run journal (lib/runJournal.js) keeps how the run went
-  const unhand = AGT.hand(session?.access_token, { user, authUser: session?.authUser || null, alive: () => !turn.finished })
+  const unhand = AGT.hand(session?.access_token, { user, authUser: session?.authUser || null, alive: () => !turn.finished, conv: () => (turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null) })
   const jot = (kind, data = {}) => J.note({ userId: user.id, threadId, conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null, source: 'agent', kind, data })
   jot('start', { token_left_s: J.tokenLeft(session?.access_token), ...(routed ? { routed: true } : {}), ...(sentResume ? { resumed: true } : {}), ...(mode && mode !== 'chat' ? { mode } : {}) })
   const openTools = [] // tool calls started and not answered yet: [{tool, at}]
@@ -2180,7 +2180,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         if (j.type === 'tool_end' && !TP.bookkeeping(tool)) {
           const i = openTools.findIndex((x) => x.tool === tool)
           const was = i >= 0 ? openTools.splice(i, 1)[0] : null
-          jot('tool_end', { tool, ...(was ? { ms: Date.now() - was.at } : {}), out: J.scrub(typeof raw === 'string' ? raw : JSON.stringify(raw ?? '')).slice(0, 160) })
+          jot('tool_end', { tool, ...(was ? { ms: Date.now() - was.at } : {}), ...J.outputShape(raw, parseToolOutput) })
         }
       }
       if (j.type === 'process_result' && j.data?.processDefinition) processResult = j.data

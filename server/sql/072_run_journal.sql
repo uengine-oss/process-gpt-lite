@@ -25,5 +25,7 @@ create index if not exists pro_run_journal_user on pro_run_journal (tenant_id, u
 create index if not exists pro_run_journal_task on pro_run_journal (tenant_id, task_id, at) where task_id is not null;
 create index if not exists pro_run_journal_thread on pro_run_journal (tenant_id, thread_id, at) where thread_id is not null;
 create index if not exists pro_run_journal_at on pro_run_journal (at);
+-- (?thread= also reads the gateway's rows of the conversations the thread's turns went to)
+create index if not exists pro_run_journal_conv on pro_run_journal (tenant_id, user_id, conv) where conv is not null;
 alter table pro_run_journal enable row level security;
 revoke all on pro_run_journal from anon;

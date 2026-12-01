@@ -18,6 +18,9 @@ const OPEN = 2
 // begin · idle: a task takes this browser and gives it back (host.js: frames and downloads only in between, the page cleared after)
 const OPS = new Set(['open', 'begin', 'idle', 'healthy', 'closeTabs', 'navigate', 'look', 'describe', 'isSecret', 'box', 'click', 'fill', 'fillSecret', 'press', 'scroll',
   'shot', 'frameShot', 'words', 'text', 'stop', 'attach', 'input', 'show', 'close'])
+// operations logged only when they fail or take longer than QUIET_SLOW_MS (took)
+const QUIET = new Set(['input', 'frameShot'])
+const QUIET_SLOW_MS = 2000
 
 // a message out, in pieces when it is long → false when the link would not take it
 function sendBig(send, msg) {
@@ -127,6 +130,9 @@ class BrowserService {
   took(op, t0, t1, err) {
     const ran = Date.now() - t1
     const waited = t1 - t0
+    // (the person's own keys and the live view's frames — 「직접 제어」 sends one input a key: a line each would give away how long and how
+    // fast a password typed there was, and fill the file — only when one fails or is slow: review #176)
+    if (QUIET.has(op) && !err && ran < QUIET_SLOW_MS) return
     const name = OPS.has(op) ? op : `unknown(${String(op).replace(/[^\w-]/g, '').slice(0, 24)})`
     const wait = waited >= 100 ? ` (waited ${waited}ms)` : ''
     const why = (e) => String(e?.message || e || 'failed').split('\n')[0].slice(0, 160)

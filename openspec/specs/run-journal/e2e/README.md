@@ -4,7 +4,7 @@
 
 ```bash
 cd server
-node --test --test-concurrency=1 test/runJournal.test.js                       # RJ-U-01~05 · AT-U-01~03
+node --test --test-concurrency=1 test/runJournal.test.js                       # RJ-U-01~06 · AT-U-01~04
 node --test --test-concurrency=1 --test-name-pattern "AB-I-(01|30) " test/agentBrowser.integration.test.js   # AB-I-30
 node --test test/planGuard.test.js                                             # PG-U-07 (확인 못 함)
 ```
@@ -20,7 +20,9 @@ node --test test/planGuard.test.js                                             #
 | 넘긴 토큰에 몇 분밖에 남지 않았다 | AB-I-30(에이전트 `start`의 `token_left_s`), RJ-U-02 |
 | 7분짜리 실행 도중 토큰이 만료된다 | AT-U-01, AB-I-30(인증 서버가 거절하는 토큰으로 browser_task · browser_task_wait가 그 사람의 것으로 처리, `handed_token` 행) |
 | 턴이 끝난 뒤의 호출 | AT-U-01, AB-I-30(GRACE 뒤 401) |
-| 넘긴 적 없는 토큰 | AB-I-30(401 「invalid or expired user JWT」), AT-U-01(`refused_token` 행), AT-U-02 · 03 |
+| 넘긴 적 없는 토큰 | AB-I-30(401 「invalid or expired user JWT」), AT-U-01(기록에 행 없음), AT-U-02 |
+| 넘긴 토큰으로 다른 대화를 댄다 | AT-U-04(다른 대화 → 거절 · `refused_token` 행은 실행의 대화로, 대화를 대지 않는 경로는 받음), AT-U-03(사람 정보 없이 만료 → 거절 기록) |
+| (도구 결과 · 동작 결과 · 답은 모양만) | RJ-U-06(메일 본문 · 코드 없음, 실패 첫 줄 · 주소는 사이트까지) |
 | 다른 사람의 작업 기록을 묻는다 | AB-I-30(다른 사람의 토큰으로 `task=` · `thread=` → 빈 목록), RJ-U-03 |
 | 카드에서 기록을 복사한다 | F-RJ-01~07(Playwright, `e2e/tests/feature/run-journal.spec.js` — 읽을 수 있는 줄 · 복사 · 빈 기록 · 휴대폰 390 · 실행 중 덧붙임 · 결과 메시지 안 · 영어 화면) |
 | 테이블이 아직 없는 운영 | `runJournal.js` flush의 42P01 처리(코드 확인) — 운영 SQL 적용 전 배포에서 확인한다 |

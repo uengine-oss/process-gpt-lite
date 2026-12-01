@@ -12,7 +12,7 @@
 //   · read({userId, taskId | threadId, since}): the person's own rows, oldest first (GET /api/journal).
 //   · sweep(): rows older than PRO_RUN_JOURNAL_DAYS (14; 0 — kept until removed by hand) go, in slices, once a day (index.js).
 //   · The table missing (SQL 072 not applied yet): one warning, then nothing is written for a while — the work itself never notices.
-import { q } from './supa.js'
+import { q, qQuick } from './supa.js'
 import { config } from '../config.js'
 
 export const LIMITS = () => ({
@@ -30,8 +30,10 @@ const READ_MAX = 2000
 let buffer = []
 let timer = null
 let flushing = null
-let offUntil = 0
+let missingUntil = 0 // the table is not there (SQL 072): rows are dropped until then
+let backoffUntil = 0 // the database failed: rows wait (up to MAX_BUFFER) until then
 let warned = false
+const BACKOFF_MS = 15_000
 
 // a value that reads as a sign-in token or a key: a JWT (three base64url parts), a bearer header, a long run of key-like characters
 const TOKENISH = [/eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, /\b(bearer|basic)\s+[\w.~+/=-]{12,}/gi, /\b(sk|pk|rk|ghp|gho|xox[abp])[-_][\w-]{12,}/g]
@@ -71,32 +73,45 @@ export function note({ userId, threadId = null, taskId = null, conv = null, sour
   return row
 }
 
-// The rows waiting go to the database (one insert of up to BATCH rows at a time). → how many were written
+// The rows waiting go to the database (one insert of up to BATCH rows at a time, on the small quick pool — a slow database never ties up
+// the pool the work itself uses), one flush at a time. A failing database keeps the rows and waits BACKOFF_MS before trying again; the
+// table missing drops them for ten minutes (review #176). → how many were written
 export async function flush() {
-  if (flushing) { await flushing; if (!buffer.length) return 0 }
+  while (flushing) await flushing
   if (timer) { clearTimeout(timer); timer = null }
   if (!buffer.length) return 0
-  if (Date.now() < offUntil) { buffer = []; return 0 }
+  const now = Date.now()
+  if (now < missingUntil) { buffer = []; return 0 }
+  if (now < backoffUntil) { timer = setTimeout(() => { timer = null; flush() }, backoffUntil - now); timer.unref?.(); return 0 }
   flushing = (async () => {
     let n = 0
     while (buffer.length) {
       const rows = buffer.splice(0, BATCH)
-      const params = []
-      const values = rows.map((r, i) => {
-        params.push(r.tenant_id, r.user_id, r.thread_id, r.task_id, r.conv, r.source, r.kind, JSON.stringify(r.data), r.at.toISOString())
-        const b = i * 9
-        return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8}::jsonb,$${b + 9}::timestamptz)`
-      })
       try {
-        await q(`insert into pro_run_journal (tenant_id, user_id, thread_id, task_id, conv, source, kind, data, at) values ${values.join(',')}`, params)
+        const params = []
+        const values = rows.map((r, i) => {
+          params.push(r.tenant_id, r.user_id, r.thread_id, r.task_id, r.conv, r.source, r.kind, JSON.stringify(r.data), r.at.toISOString())
+          const b = i * 9
+          return `($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8}::jsonb,$${b + 9}::timestamptz)`
+        })
+        await qQuick(`insert into pro_run_journal (tenant_id, user_id, thread_id, task_id, conv, source, kind, data, at) values ${values.join(',')}`, params)
         n += rows.length
       } catch (e) {
-        // (the table is not there yet — SQL 072: quiet for ten minutes, then tried again; anything else: these rows go, the next ones try)
-        if (e?.code === '42P01') { offUntil = Date.now() + 10 * 60_000; buffer = [] }
-        // (the database pool was closed — a server or a test going away: these rows go, quietly)
-        if (/pool after calling end/i.test(String(e?.message || ''))) { buffer = []; break }
-        if (!warned || e?.code !== '42P01') console.warn(`[journal] ${e?.code === '42P01' ? 'pro_run_journal is missing (server/sql/072_run_journal.sql) — not kept for now' : String(e?.message || e).slice(0, 160)}`)
-        warned = true
+        const msg = String(e?.message || e)
+        if (e?.code === '42P01') {
+          missingUntil = Date.now() + 10 * 60_000
+          buffer = []
+          if (!warned) console.warn('[journal] pro_run_journal is missing (server/sql/072_run_journal.sql) — not kept for now')
+          warned = true
+        } else if (/pool after calling end/i.test(msg)) {
+          buffer = [] // (the pool was closed — a server or a test going away: these rows go, quietly)
+        } else {
+          // (kept for the next try, oldest first, within MAX_BUFFER)
+          buffer = [...rows, ...buffer].slice(-MAX_BUFFER)
+          backoffUntil = Date.now() + BACKOFF_MS
+          console.warn(`[journal] ${msg.slice(0, 160)} — trying again in ${BACKOFF_MS / 1000}s`)
+          if (!timer) { timer = setTimeout(() => { timer = null; flush() }, BACKOFF_MS); timer.unref?.() }
+        }
         break
       }
     }
@@ -104,6 +119,25 @@ export async function flush() {
   })()
   try { return await flushing } finally { flushing = null }
 }
+
+// What a tool's output was, without its words (review #176 — a mail's body, a page's words or a one-time code must never be kept): its
+// size, the few fields a post-mortem reads (state · task_id), and when it failed, the first line of the failure with addresses cut to
+// their site. parse: the caller's own reader of a tool's output (an MCP result's content list → its JSON).
+const URL_RE = /\bhttps?:\/\/[^\s"'<>)]+/gi
+const siteOf = (u) => { try { return new URL(u).origin } catch { return '[address]' } }
+export function outputShape(raw, parse = null) {
+  const text = typeof raw === 'string' ? raw : JSON.stringify(raw ?? '')
+  let o = null
+  try { o = parse ? parse(raw) : JSON.parse(text) } catch { o = null }
+  const obj = o && typeof o === 'object' && !Array.isArray(o) ? o : null
+  const failed = obj ? (typeof obj.error === 'string' && obj.error ? obj.error : obj.isError ? 'error' : '') : (/^\s*error\b/i.test(text) ? text : '')
+  return { bytes: text.length, ...(obj?.state ? { state: String(obj.state).slice(0, 30) } : {}), ...(obj?.task_id ? { task_id: String(obj.task_id).slice(0, 60) } : {}),
+    ...(failed ? { error: firstLine(failed, 120) } : {}) }
+}
+
+// one line of an outcome as the journal keeps it: its first line, addresses cut to their site (a failed goto names the address and reset
+// links carry codes; Playwright appends a call log that may quote a typed value — review #176)
+export function firstLine(s, n = 160) { return maskToken(String(s ?? '').split('\n')[0]).replace(URL_RE, siteOf).slice(0, n) }
 
 // The person's own rows of one task or one thread (a thread: its turns, its tasks, the tools its agent called), oldest first.
 // since: rows from that time on (ISO), the same moment included — a row written in the same millisecond is not missed (the card drops the
@@ -129,7 +163,7 @@ export async function read({ userId, taskId = null, threadId = null, since = nul
 }
 
 // Rows past the days kept go, in slices (a long delete holds no lock for long). → how many went
-export async function sweep({ days = LIMITS().days, slice = 5000, max = 200_000 } = {}) {
+export async function sweep({ days = LIMITS().days, slice = 5000, max = 2_000_000 } = {}) {
   if (!(Number(days) > 0)) return 0
   let gone = 0
   for (;;) {
@@ -155,4 +189,4 @@ export function tokenLeft(jwt, now = Date.now()) {
 }
 
 // (tests)
-export const _test = { reset: () => { buffer = []; offUntil = 0; warned = false; if (timer) clearTimeout(timer); timer = null }, pending: () => buffer.slice() }
+export const _test = { reset: () => { buffer = []; missingUntil = 0; backoffUntil = 0; warned = false; if (timer) clearTimeout(timer); timer = null }, pending: () => buffer.slice() }

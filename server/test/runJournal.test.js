@@ -115,7 +115,39 @@ test('AT-U-01 실행에 넘긴 토큰은 그 실행이 도는 동안 Lite 도구
   await J.flush()
   const kinds = (await q('select kind, data from pro_run_journal where tenant_id=$1 and user_id=$2 order by id', [TENANT, id]))
   assert.ok(kinds.some((r) => r.kind === 'handed_token' && r.data.left_s < 0), '넘긴 토큰으로 받은 것이 기록에')
-  assert.ok(kinds.some((r) => r.kind === 'refused_token' && r.data.path === '/mcp/browser'), '거절도 기록에(사람마다 1분에 한 번)')
+  assert.equal(kinds.some((r) => r.kind === 'refused_token'), false, '넘긴 적 없는(또는 이미 잊은) 토큰의 거절은 기록에 없다 — 토큰에 적힌 사람은 확인된 것이 아니다')
+})
+
+test('AT-U-04 넘긴 토큰은 그 실행의 대화에서만 — 다른 대화를 대면 거절하고(기록에), 대화를 대지 않는 경로는 받는다', { skip: !db }, async () => {
+  AT._test.reset()
+  J._test.reset()
+  const id = someone()
+  const person = { id, email: 'journal@test.invalid' }
+  const jwt = fakeJwt({ sub: id, exp: Math.floor(Date.now() / 1000) - 5 })
+  let conv = null
+  AT.hand(jwt, { user: { id }, authUser: person, conv: () => conv })
+  assert.equal((await AT.mcpUser(jwt, { conv: 'c-any', path: '/mcp/browser' }))?.id, id, '실행이 아직 대화를 모르면 받는다')
+  conv = 'c-run'
+  assert.equal((await AT.mcpUser(jwt, { conv: 'c-run', path: '/mcp/browser' }))?.id, id, '그 실행의 대화')
+  assert.equal((await AT.mcpUser(jwt, { path: '/mcp/panelapps' }))?.id, id, '대화를 대지 않는 경로')
+  assert.equal(await AT.mcpUser(jwt, { conv: 'c-other', path: '/mcp/browser' }), null, '다른 대화는 거절')
+  await J.flush()
+  const rows = await q(`select kind, conv, data from pro_run_journal where tenant_id=$1 and user_id=$2 and kind='refused_token'`, [TENANT, id])
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].conv, 'c-run', '기록은 그 실행의 대화에(부른 쪽이 댄 대화가 아니라)')
+  assert.equal(rows[0].data.other_conv, true)
+})
+
+test('RJ-U-06 도구 결과는 모양만 — 크기 · 상태 · 실패의 첫 줄(주소는 사이트까지), 메일 본문 · 코드는 남지 않는다', () => {
+  const mail = JSON.stringify({ messages: [{ from: 'boss@corp.example', subject: '연봉 협상', body: '비밀번호는 hunter2 · 인증 코드 482913' }] })
+  const a = J.outputShape(mail)
+  assert.deepEqual(Object.keys(a), ['bytes'])
+  assert.equal(JSON.stringify(a).includes('hunter2'), false)
+  const b = J.outputShape(JSON.stringify({ state: 'running', task_id: 't-1', page_text: '페이지 본문', summary: '요약' }))
+  assert.deepEqual({ state: b.state, task_id: b.task_id, extra: Object.keys(b).length }, { state: 'running', task_id: 't-1', extra: 3 })
+  const c = J.outputShape('Error: 401 for https://x.example/reset?token=abc123 at fetch\n  call log: fill("secret")')
+  assert.equal(c.error, 'Error: 401 for https://x.example at fetch')
+  assert.equal(J.firstLine('error: could not open https://site.example/a?code=9\n  - fill("pw")'), 'error: could not open https://site.example')
 })
 
 test('AT-U-02 남의 이름으로는 넘기지 못하고, 넘긴 지 12시간이 지나면 없다', () => {
@@ -128,10 +160,15 @@ test('AT-U-02 남의 이름으로는 넘기지 못하고, 넘긴 지 12시간이
   assert.equal(AT.handed(jwt, Date.now() + AT.MAX_MS + 1000), null)
 })
 
-test('AT-U-03 사람을 읽기 전에 만료된 토큰은 받지 않는다(그 사람의 기록이 없으면)', async () => {
+test('AT-U-03 사람을 읽기 전에 만료된 토큰은 받지 않는다(그 사람의 기록이 없으면) — 넘긴 토큰이라 거절은 기록에', { skip: !db }, async () => {
   AT._test.reset()
+  J._test.reset()
   const id = someone()
   const jwt = fakeJwt({ sub: id, exp: 1 })
   AT.hand(jwt, { user: { id } })
   assert.equal(await AT.mcpUser(jwt), null)
+  await J.flush()
+  const rows = await q(`select data from pro_run_journal where tenant_id=$1 and user_id=$2 and kind='refused_token'`, [TENANT, id])
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].data.handed, true)
 })
