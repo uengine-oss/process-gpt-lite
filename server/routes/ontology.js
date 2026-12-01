@@ -2,6 +2,7 @@
 // process map, run from wherever a case comes in, and look after the map (pin · retire · revive).
 import express from 'express'
 import * as S from '../lib/ontology/service.js'
+import * as RE from '../lib/routeErrors.js'
 import * as R from '../lib/ontology/run.js'
 import * as D from '../lib/ontology/taskdef.js'
 import * as V from '../lib/ontology/review.js'
@@ -56,9 +57,10 @@ export function ontologyRoutes(auth) {
       if (!res.headersSent) res.set('Server-Timing', `onto;desc="cypher x${t.n}";dur=${t.ms.toFixed(1)}, app;dur=${(performance.now() - t0).toFixed(1)}`)
       res.json(body)
     } catch (e) {
-      if (!e.status) console.warn('[ontology]', req.method, req.path, e.message)
+      // (an unexpected one: in the person's run journal, and its first line for an administrator — lib/routeErrors.js)
+      const more = e.status ? {} : await RE.unexpected(req, e, { area: 'ontology', isAdmin: S.isAdmin })
       // (a refusal may carry what the screen needs to show instead — 409 with the card as it is now: entryCard.js refused)
-      res.status(e.status || 500).json({ error: e.status ? e.message : '처리하지 못했어요.', ...(e.status && e.body && typeof e.body === 'object' ? e.body : {}) })
+      if (!res.headersSent) res.status(e.status || 500).json({ error: e.status ? e.message : '처리하지 못했어요.', ...more, ...(e.status && e.body && typeof e.body === 'object' ? e.body : {}) })
     }
   }
   // h for a route that waits on model calls for minutes (갈림길 조건 · 말로 고치기 계획 · 형식 규칙 찾기): the same answer and errors as h
@@ -66,11 +68,13 @@ export function ontologyRoutes(auth) {
   // in front of production cuts a response with no headers after 100 s: 524)
   const hl = (fn) => (req, res) => {
     const t = { n: 0, ms: 0 }, t0 = performance.now()
-    return longJson(res, () => cypherTimer.run(t, () => fn(req)), {
-      fail: (e) => {
-        if (!e.status) console.warn('[ontology]', req.method, req.path, e.message)
-        return { status: e.status || 500, body: { error: e.status ? e.message : '처리하지 못했어요.' } }
-      },
+    // (an unexpected error is noted before the answer goes — lib/routeErrors.js; fail itself does not wait)
+    const work = () => cypherTimer.run(t, () => fn(req)).catch(async (e) => {
+      if (!e.status) e.more = await RE.unexpected(req, e, { area: 'ontology', isAdmin: S.isAdmin })
+      throw e
+    })
+    return longJson(res, work, {
+      fail: (e) => ({ status: e.status || 500, body: { error: e.status ? e.message : '처리하지 못했어요.', ...(e.more || {}) } }),
       onQuick: (r) => r.set('Server-Timing', `onto;desc="cypher x${t.n}";dur=${t.ms.toFixed(1)}, app;dur=${(performance.now() - t0).toFixed(1)}`),
     })
   }

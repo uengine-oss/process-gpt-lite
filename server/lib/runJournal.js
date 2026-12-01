@@ -24,7 +24,7 @@ const BATCH = 100
 const MAX_BUFFER = 5000 // the database away for a while: the oldest rows go first, never the server's memory
 const TEXT = 300
 const KEYS = 24
-const SOURCES = new Set(['browser', 'agent', 'mcp', 'pc'])
+const SOURCES = new Set(['browser', 'agent', 'mcp', 'pc', 'route'])
 const READ_MAX = 2000
 
 let buffer = []
