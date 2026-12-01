@@ -112,7 +112,8 @@ function tap(link) {
   link.send = (m) => { if (!sentTo.has(link.userId)) sentTo.set(link.userId, []); sentTo.get(link.userId).push(JSON.stringify(m)); return send(m) }
 }
 const startPc = async () => {
-  pc = startDesktopBrowser({ server: hubUrl, token, userData: path.join(tmp, 'pc'), device: '시험 PC' })
+  // (PGL_TEST_LOG: this PC's log lines in pc.output() — not echoed: a test sees that a picture was a capture)
+  pc = startDesktopBrowser({ server: hubUrl, token, userData: path.join(tmp, 'pc'), device: '시험 PC', env: { PGL_TEST_LOG: '1' } })
   assert.equal(await pc.ready, user)
   await until(() => pcLink())
   tap(pcLink())
@@ -542,4 +543,52 @@ test('PC 의 브라우저는 그 데스크톱이 연결한 Lite 서버의 주소
   assert.equal(where, `${site.url}/shop`, '페이지는 시작한 사이트 그대로')
   assert.equal(told.length, 2)
   for (const t of told) assert.match(t, /^error: could not open .*this browser does not open the Process GPT Lite app/)
+})
+
+// 2026-12-02 06:08 휴대폰 화면(사용자: 「그리고 브라우저 다른탭에서 작업하는건지 화면에 기존 노트북 엘엠 화면이고 작업은 유튜브에서 작업중이라고
+// 나온다. 화면 캡쳐가 다은탭을 보여주는건가?」): 앞 작업이 남긴 페이지에서 사람이 「이 PC에서 보기」로 본 창을 내려 둔 채, 다음 작업이 다른 사이트로
+// 갔다. 그 창은 그리지 않았고 카드는 앞 페이지를 보였다. 이제 카드의 화면 · 끝난 카드의 마지막 화면은 그 작업의 페이지다.
+test('앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창: 다음 작업이 다른 사이트로 가면 카드의 화면과 마지막 화면은 그 사이트 — 앞 페이지의 그림은 그 작업 카드로 오지 않는다', { skip }, async () => {
+  const colorOf = (b64) => {
+    const img = jpegjs.decode(Buffer.from(String(b64), 'base64'), { useTArray: true })
+    const o = (Math.floor(img.height * 0.6) * img.width + Math.floor(img.width / 2)) * 4
+    const [r, g, b] = [img.data[o], img.data[o + 1], img.data[o + 2]]
+    return r > 150 && g < 80 && b < 80 ? 'red' : b > 150 && r < 80 && g < 80 ? 'blue' : 'other'
+  }
+  // the earlier task: on the red page, it ends needing the person (it did nothing) — the page stays on the PC
+  const first = '앞 작업 — 빨간 페이지'
+  const r1 = await run(first, [['finish', { summary: '봤어요.' }]], { startUrl: `${site.url}/red` })
+  assert.equal(r1.state, 'needs_review', JSON.stringify(r1).slice(0, 300))
+  const c1 = await card(first)
+  assert.equal(c1.content.pcKept, true)
+  // the person shows it on the PC from the card and minimizes the window
+  assert.equal(await browser.showOnPc(user, c1.id), true)
+  assert.equal(await pc.window('minimize'), 'minimize')
+  await sleep(600)
+  const frames = []
+  const off = bus.subscribe(user, { writableLength: 0, write(l) { if (l.startsWith('event: browser.frame')) frames.push(JSON.parse(l.split('\ndata: ')[1])); return true } })
+  const from = pc.output().length
+  try {
+    // the next task goes to another site in that tab and works there a few turns
+    const next = '다음 작업 — 파란 페이지'
+    const r2 = await run(next, [['scroll', { dy: 200 }], ['scroll', { dy: -200 }], (b) => ['note', { text: lastSnap(b).title }], ['finish', { summary: '파란 페이지에서 했어요.' }]], { startUrl: `${site.origin2}/blue` })
+    assert.equal(r2.state, 'done', JSON.stringify(r2).slice(0, 300))
+    assert.equal(r2.where.kind, 'local')
+    assert.deepEqual(r2.notes, ['이 작업의 페이지'])
+    const c2 = await card(next)
+    const mine = frames.filter((f) => f.taskId === c2.id)
+    const pics = mine.filter((f) => f.data)
+    assert.ok(pics.length >= 1, `이 작업 카드의 그림 ${pics.length}장`)
+    // every picture under the blue page's address is blue; the last picture of the card is blue
+    const wrong = pics.filter((f) => f.url.endsWith('/blue') && colorOf(f.data) !== 'blue')
+    assert.equal(wrong.length, 0, `파란 페이지 주소로 온 다른 그림 ${wrong.length}장: ${wrong.map((f) => colorOf(f.data)).join(' ')}`)
+    assert.equal(colorOf(pics.at(-1).data), 'blue', '카드의 마지막 그림')
+    assert.ok(c2.content.shot, '끝난 카드에 마지막 화면')
+    assert.equal(colorOf(c2.content.shot), 'blue', '끝난 카드의 마지막 화면은 파란 페이지')
+    assert.match(pc.output().slice(from), /shows nothing on this PC: its picture is a capture/, '그 그림은 캡처였다(이 PC 의 로그)')
+  } finally {
+    off()
+    await pc.window('restore').catch(() => {})
+    await browser.showOnPc(user, null, false).catch(() => {})
+  }
 })

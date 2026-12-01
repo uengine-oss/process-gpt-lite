@@ -33,6 +33,10 @@ const MAX_DOWNLOAD = Number(process.env.PGL_BROWSER_MAX_DOWNLOAD) > 0 ? Number(p
 const MAX_WORDS = 200_000 // characters of a page's words to the server (a long Korean page is three bytes a letter)
 const POPUPS = 10 // new windows a page may open in one task (Electron has no popup blocker of its own)
 const MAX_TABS = 8
+// a page whose animation frames did not run once in this time draws nothing now: freshFrame captures it (wake) — a window shown here
+const STILL_MS = 1200
+// a capture of a tab that shows nothing ends here (one a picture: the server waits 8 s for the model's picture)
+const WAKE_MS = 2500
 const KEYS = {
   Enter: [13, '\r'], Tab: [9, ''], Escape: [27, ''], Backspace: [8, ''], Delete: [46, ''], ArrowLeft: [37, ''], ArrowUp: [38, ''], ArrowRight: [39, ''], ArrowDown: [40, ''],
   Home: [36, ''], End: [35, ''], PageUp: [33, ''], PageDown: [34, ''], ' ': [32, ' '], Space: [32, ' '],
@@ -289,7 +293,8 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
   async function addTab(win, opener = null) {
     win.pglBrowser = true // (main.js: windows of this browser do not keep the app open on Windows · Linux)
     const wc = win.webContents
-    const tab = { id: ++state.seq, win, wc, opener, cdp: null, cast: null }
+    // (doc: the tab's document — one more each time its main frame goes to another document; every frame says which one it shows)
+    const tab = { id: ++state.seq, win, wc, opener, cdp: null, cast: null, doc: 0 }
     // (this PC's log — ../logFile.js, 2026-12-01: a tab's window made · gone, its page's process ending or hanging; never its address)
     log(`[browser] tab ${tab.id} opened${opener ? ` (a new window of tab ${opener.id})` : ''}`)
     // (the first tab, shown on this PC and closed by the person: hidden — the task goes on. A popup closes as it would in Chrome, and the
@@ -348,7 +353,7 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
         tab.cdp.send('Page.handleJavaScriptDialog', { accept: p.type === 'beforeunload' }, sid).catch(() => {})
       }
     })
-    tab.cdp.on('navigated', () => { if (tab === state.active) host.emit({ type: 'browser-event', kind: 'navigated', at: at() }) })
+    tab.cdp.on('navigated', () => { tab.doc++; if (tab === state.active) host.emit({ type: 'browser-event', kind: 'navigated', at: at() }) })
     try { await tab.cdp.start() } catch {
       // (a popup with no renderer yet: once its document is there)
       await new Promise((r) => { const done = () => r(); wc.once('dom-ready', done); setTimeout(done, 3000) })
@@ -409,26 +414,34 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
   }
 
   // ---- the screen: the tab's screencast, 1280×800 at most (the server's own browser's size) ----
-  // Every picture comes from it — the live view (to the server, at most one per live.minMs, always the newest, made 1024×640) and the
-  // model's picture (the next frame after the page changed). Never a capture: a capture of a hidden window leaves it hidden after, and
-  // a hidden window draws nothing — scrolls then waited 1.2 s each and the live view stopped (measured 2026-11-24). Each frame is
+  // Every picture of a tab that draws comes from it — the live view (to the server, at most one per live.minMs, always the newest, made
+  // 1024×640) and the model's picture (the next frame after the page changed). Never a capture of such a tab: a capture of a hidden
+  // window leaves it hidden after, and a hidden window draws nothing — scrolls then waited 1.2 s each and the live view stopped
+  // (measured 2026-11-24). Only a tab that shows nothing is captured (freshFrame · wake, 2026-12-02). Each frame is
   // acknowledged once, at most ten a second (the screencast sends the next frame only after that).
+  // A frame shows one document of the tab (doc): a frame of an earlier one never goes out as the page — not to the live view, not as
+  // a picture (2026-12-02 사용자: 「화면에 기존 노트북 엘엠 화면이고 작업은 유튜브에서 작업중이라고 나온다」 — a window shown on this PC
+  // and then minimized drew nothing, and the last picture it drew, an earlier task's NotebookLM, stood for YouTube Studio).
   const ACK_MS = 100
   async function startLive(t) {
     stopLive(t)
-    let lastSent = 0, lastAck = 0, timer = null, ackTimer = null, unacked = []
+    let lastSent = 0, lastAck = 0, timer = null, ackTimer = null, unacked = [], first = true
     const ackAll = () => { ackTimer = null; lastAck = Date.now(); for (const f of unacked.splice(0)) t.cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}) }
     const send = () => {
       timer = null
       const f = t.latest
-      if (!f || f.sent || state.active !== t || !state.busy) return
+      if (!f || f.sent || state.active !== t || !state.busy || f.doc !== t.doc) return
       f.sent = true
       lastSent = Date.now()
-      host.emit({ type: 'browser-frame', data: smaller(f.data), url: maskUrl(t.wc.getURL()) })
+      host.emit({ type: 'browser-frame', data: smaller(f.data), url: maskUrl(t.wc.getURL()), tab: t.id })
     }
     const onFrame = (method, p) => {
       if (method !== 'Page.screencastFrame') return
-      t.latest = { data: p.data, ts: (p.metadata?.timestamp || 0) * 1000, at: Date.now(), seq: (t.latest?.seq || 0) + 1 }
+      // (the first frame after the screencast starts is the picture the tab drew last, stamped now: of the document the frame before it
+      // showed — a tab that went to another page since and drew nothing shows an earlier page in it, measured 2026-12-02)
+      const doc = first && t.latest ? t.latest.doc : t.doc
+      first = false
+      t.latest = { data: p.data, ts: (p.metadata?.timestamp || 0) * 1000, at: Date.now(), seq: (t.latest?.seq || 0) + 1, doc }
       for (const w of t.waiters.splice(0)) w(t.latest)
       unacked.push(p)
       // (a picture is wanted now: no holding back — the next frame is the one it waits for)
@@ -453,16 +466,29 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
     } catch { return b64 }
   }
   // A frame drawn after now: the page is made to draw for a few frames (a pixel in a corner, all but transparent, changes at each) and
-  // the picture is the first frame swapped after the second of them began — by then what changed before (masks on the secret fields)
-  // is in every frame drawn. The newest frame there is when none comes in time (a page that does not draw at all).
+  // the picture is the first frame of this page swapped after the second of them began — by then what changed before (masks on the
+  // secret fields) is in every frame drawn. When none comes in time, the newest frame of this same page (not strict).
+  // A window shown on this PC and then minimized, or hidden after it was shown, shows no frame (Electron — its page may still run its
+  // animation frames: measured 2026-12-02). Its picture is one capture (wake): the page as it is now, with what changed in it — the masks
+  // too (server/test/browserDriver.test.js: the password box is dark in the model's picture of a minimized window). Never a frame of an
+  // earlier page — of the page the tab was on before (the earlier task's), which the live view showed as this one's (2026-12-02).
   // strict: a picture drawn after the change or none (the model's picture: never one from before the secret fields were painted over)
   async function freshFrame(ms, { strict = false } = {}) {
     const t = tab()
+    // (shows nothing: one capture at once — and when it fails, no frame will come either: not waited for)
+    if (showsNothing(t)) {
+      const now = await wake(t)
+      if (now) return now
+      if (!strict && t.latest?.doc === t.doc) return t.latest.data
+      throw new Error(strict ? 'no picture drawn after the page changed' : 'no picture of this page yet')
+    }
     const waitFor = (since) => new Promise((resolve) => {
-      const on = (f) => { if (f.ts ? f.ts > since : f.at > since + 16) resolve(f); else t.waiters.push(on) }
+      const on = (f) => { if (f.doc === t.doc && (f.ts ? f.ts > since : f.at > since + 16)) resolve(f); else t.waiters.push(on) }
       t.waiters.push(on)
     })
-    const since = await t.cdp.call(t.cdp.main, () => new Promise((resolve) => {
+    // (a time: the page drew twice from now · 'still': it ran this, and its animation frames did not come — it draws nothing · null: no
+    // answer — a document on its way; nothing is said about its drawing then)
+    const since = await t.cdp.call(t.cdp.main, (stillMs) => new Promise((resolve) => {
       let d = document.getElementById('__pro_tick')
       if (!d) { d = document.createElement('div'); d.id = '__pro_tick'; d.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;z-index:2147483647;pointer-events:none;opacity:.02'; (document.body || document.documentElement).appendChild(d) }
       // (it draws until the picture is taken — __proTickUntil — at most 2 s)
@@ -474,13 +500,51 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
         if (Date.now() < window.__proTickUntil) requestAnimationFrame(step)
       }
       requestAnimationFrame(step)
-    }), [], { ms: 1500 }).catch(() => null)
+      // (not one frame in that time — one that came means it draws, however slowly)
+      setTimeout(() => { if (n === 0) resolve('still') }, stillMs)
+    }), [STILL_MS], { ms: 1500 }).catch(() => null)
     const t0 = Date.now()
-    const f = since ? await withTimeout(waitFor(since), ms, 'the picture').catch(() => (strict ? null : t.latest)) : strict ? null : t.latest
+    let f = typeof since === 'number' ? await withTimeout(waitFor(since), ms, 'the picture').catch(() => null) : null
     t.cdp.call(t.cdp.main, () => { window.__proTickUntil = 0 }, [], { ms: 1000 }).catch(() => {})
-    if (process.env.PGL_BROWSER_TRACE === '1') console.log(`[browser] picture ${since ? `drawn ${Math.round(f?.ts - since)} ms after the change` : 'as it was'}, waited ${Date.now() - t0} ms`)
-    if (!f) throw new Error(strict ? 'no picture drawn after the page changed' : 'no picture of the page yet')
+    // (a window shown on this PC whose page ran not one animation frame draws nothing either: the card's picture is one capture. Not the
+    // model's (strict — the masks are not known to be drawn then), and never a window not shown here: a page can stop its own animation
+    // frames, or hold them with a long task, and a capture of a hidden window that draws stopped it drawing — 2026-11-24)
+    if (!f && since === 'still' && !strict && t.shownOnce) {
+      const now = await wake(t)
+      if (now) return now
+    }
+    // (not strict: the newest frame there is — of this page only)
+    if (!f && !strict && t.latest?.doc === t.doc) f = t.latest
+    if (process.env.PGL_BROWSER_TRACE === '1') console.log(`[browser] picture ${typeof since === 'number' ? `drawn ${Math.round(f?.ts - since)} ms after the change` : since === 'still' ? 'of a page that draws nothing' : 'as it was'}, waited ${Date.now() - t0} ms`)
+    if (!f) throw new Error(strict ? 'no picture drawn after the page changed' : 'no picture of this page yet')
     return f.data
+  }
+  // the tab's window was shown on this PC and is minimized or hidden now: Electron shows no frame of it
+  const showsNothing = (t) => { try { return !!t.shownOnce && !t.win.isDestroyed() && (t.win.isMinimized() || !t.win.isVisible()) } catch { return false } }
+  // One capture of a tab that shows nothing: the page now, at the screencast's size (1280 wide, a Retina capture is twice that) → JPEG
+  // base64, or null — one a picture, at most WAKE_MS (the server waits 8 s for the model's picture). Only for a window shown on this PC: a
+  // capture of a hidden window that draws (one never shown here) stopped it drawing (2026-11-24); one that draws nothing draws again after
+  // it (2026-12-02). A page that went on during the capture: none (the picture is of the one before). This PC's log: the first capture —
+  // and the first failure — of each page of a tab, then every 50th.
+  async function wake(t) {
+    if (!alive(t)) return null
+    const doc = t.doc
+    if (t.capDoc !== doc) Object.assign(t, { capDoc: doc, captures: 0, capFails: 0 })
+    try {
+      const img = await withTimeout(t.wc.capturePage(undefined, { stayHidden: true }), WAKE_MS, 'the capture')
+      if (!alive(t) || t.doc !== doc) return null
+      if (!img || img.isEmpty()) throw new Error('an empty picture')
+      const { width } = img.getSize()
+      const w = Math.min(width, viewport().width || VIEW.width)
+      const out = (width > w ? img.resize({ width: w, quality: 'good' }) : img).toJPEG(50).toString('base64')
+      t.captures++
+      if (t.captures === 1 || t.captures % 50 === 0) log(`[browser] tab ${t.id} shows nothing on this PC: its picture is a capture (${t.captures})`)
+      return out
+    } catch (e) {
+      t.capFails = (t.capFails || 0) + 1
+      if (t.capFails === 1 || t.capFails % 50 === 0) log(`[browser] tab ${t.id} shows nothing, and the capture failed (${t.capFails}): ${String(e?.message || e).slice(0, 80)}`)
+      return null
+    }
   }
   // ---- where things are ----
   const viewport = () => { try { const [width, height] = tab().win.getContentSize(); return { width, height } } catch { return { ...VIEW } } }
@@ -578,7 +642,10 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
   // a fresh hidden tab in t's place (its order — the first tab stays first — its opener, the tabs it opened) at t's address; t goes
   async function refresh(t) {
     const url = t.win.isDestroyed() ? '' : t.wc.getURL()
-    const fresh = await addTab(windowFor(), t.opener)
+    // (made as a first tab — with a document to attach to — and given t's opener after: made as a page's new window it had none, and
+    // its start waited 3 s and more, so hiding the window of a tab a page opened took longer than the server waits — 2026-12-02)
+    const fresh = await addTab(windowFor())
+    fresh.opener = t.opener
     state.tabs.splice(state.tabs.indexOf(fresh), 1)
     const i = state.tabs.indexOf(t)
     state.tabs.splice(i < 0 ? state.tabs.length : i, 0, fresh)

@@ -106,6 +106,9 @@ export const _loose = loose // (tests)
 // (tests: a lane of a made-up session, for the PC claim)
 export const _laneFor = (userId) => addLane(sessionRec(userId), crypto.randomUUID(), 'test')
 export const _dropLane = (ln) => releaseLane(ln.session, ln)
+// (tests: the card's picture of a lane — server/test/browserTabShot.test.js)
+export const _pushFrame = (userId, ln) => pushFrame(userId, ln)
+export const _frameHook = (userId, d, data, url) => hooksFor(userId, sessionRec(userId)).frame(d, data, url)
 const addMessage = (userId, threadId, role, kind, content) => (threadId ? addRow(userId, threadId, role, kind, content) : Promise.resolve(null))
 function updateMessage(userId, id, content) {
   const c = loose.get(String(id || ''))
@@ -121,7 +124,9 @@ const setThreadStatus = (userId, threadId, status) => (threadId ? setThreadRow(u
 // (the last few dozen, none older than two hours)
 const FRAMES_KEEP = 50
 const frames = new Map() // task id → { data (JPEG, base64), url, at }
-function showFrame(userId, task, data, url) {
+// noDraw: no picture of the page the task is on now — the one shown was of another page and goes (dropStale); the card says the
+// screen is not coming instead (TaskCard.vue)
+function showFrame(userId, task, data, url, { noDraw = false } = {}) {
   if (task?.id && data) {
     const now = Date.now()
     frames.delete(task.id)
@@ -129,7 +134,37 @@ function showFrame(userId, task, data, url) {
     for (const [id, f] of frames) if (now - f.at > LOOSE_MS) frames.delete(id)
     while (frames.size > FRAMES_KEEP) frames.delete(frames.keys().next().value)
   }
-  if (task?.threadId) emit(userId, 'browser.frame', { taskId: task.id, data, url })
+  if (task?.id && !data && noDraw) frames.delete(task.id)
+  if (task?.threadId) emit(userId, 'browser.frame', { taskId: task.id, data, url, ...(noDraw ? { noDraw: true } : {}) })
+}
+// Two addresses are the same page when their scheme, host, path and query are (only the fragment changed — a jump in the page). A
+// page routed by its query (/watch?v= · /search?q= · index.php?page=) is another page when the query changes. An address not known (a
+// picture of an older kind): not another page.
+export function samePage(a, b) {
+  if (!a || !b) return true
+  const key = (u) => { try { const x = new URL(String(u)); return `${x.protocol}//${x.host}${x.pathname}${x.search}` } catch { return String(u) } }
+  return key(a) === key(b)
+}
+// The picture a task's card shows is of the page the task is on, or none (2026-12-02 사용자: 「화면에 기존 노트북 엘엠 화면이고 작업은
+// 유튜브에서 작업중이라고 나온다」 — a PC's window that drew nothing kept an earlier task's NotebookLM on the card while the task worked
+// in YouTube Studio). When no new picture came and the one shown is of another page than the task's now, it goes: the card says the
+// screen is not coming (noDraw) and keeps nothing of that page — not the live view, not the card's last screen. ln: the task's lane
+function dropStale(userId, ln) {
+  if (!ln?.frame || !ln.driver) return
+  const now = shown(ln.driver.url() || '')
+  if (samePage(ln.frameUrl, now)) return
+  ln.frame = null
+  ln.frameUrl = ''
+  ln.noDraw = true
+  const s = ln.session
+  if (s && s.driver === ln.driver) { s.frame = null; s.frameUrl = '' }
+  if (ln.task) showFrame(userId, ln.task, null, now, { noDraw: true })
+}
+// a picture of the lane's page now (url: the page it is of)
+function keepFrame(ln, data, url) {
+  ln.frame = data
+  ln.frameUrl = url || ''
+  ln.noDraw = false
 }
 export const taskFrame = (taskId) => { const f = frames.get(String(taskId || '')); return f && Date.now() - f.at <= LOOSE_MS ? f : null }
 
@@ -364,9 +399,9 @@ function hooksFor(userId, s) {
   return {
     frame: (d, data, url) => {
       const ln = laneByDriver(s, d)
-      if (s.driver === d) s.frame = data
+      if (s.driver === d) { s.frame = data; s.frameUrl = shown(url) }
       if (!ln) return
-      ln.frame = data
+      keepFrame(ln, data, shown(url))
       if (ln.task) showFrame(userId, ln.task, data, shown(url))
     },
     wantsDownload: (d) => !!laneByDriver(s, d)?.task,
@@ -557,12 +592,13 @@ if (process.env.PRO_BROWSER_SWEEP !== '0') {
   every(TD.SWEEP_MS, () => { sweepFresh(); TD.sweepTemp() })
 }
 
-// The live view's newest picture (when the page changes, frames come by themselves; this is one now) — s: the task's lane
+// The live view's newest picture (when the page changes, frames come by themselves; this is one now) — s: the task's lane. None to
+// be had: the one shown goes when it is of another page (dropStale)
 async function pushFrame(userId, s) {
   const data = await s.driver?.frameShot().catch(() => null)
-  if (!data) return null
-  s.frame = data
-  if (s.task) showFrame(userId, s.task, data, shown(s.driver.url()))
+  if (!data) { dropStale(userId, s); return null }
+  keepFrame(s, data, shown(s.driver.url()))
+  if (s.task) showFrame(userId, s.task, data, s.frameUrl)
   return data
 }
 
@@ -1364,9 +1400,9 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       messages.push({ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${shot.toString('base64')}` } }] })
       pushed = 2
       // the same picture is the live view's newest frame (no second screenshot after the action)
-      s.frame = shot.toString('base64')
-      showFrame(task.userId, task, s.frame, shown(s.driver.url()))
-    }
+      keepFrame(s, shot.toString('base64'), shown(s.driver.url()))
+      showFrame(task.userId, task, s.frame, s.frameUrl)
+    } else dropStale(task.userId, s)
     t = Date.now()
     phase(task, 'model', L('다음 할 일 고르는 중', 'Deciding what to do next'), L('AI 모델의 답', "the AI model's answer"))
     msg = await askModel(task, messages, signal)
@@ -3748,7 +3784,8 @@ export function lastFrame(userId, taskId = null) {
   if (!s) return null
   if (taskId) {
     const ln = laneById(s, taskId)
-    if (ln?.task) return { data: ln.frame, url: shown(ln.driver?.url() || ''), running: true, taskId, where: ln.task.where || null }
+    // (noDraw: the picture it had was of another page and went — the card says the screen is not coming: dropStale)
+    if (ln?.task) return { data: ln.frame, url: shown(ln.driver?.url() || ''), running: true, taskId, where: ln.task.where || null, ...(ln.noDraw && !ln.frame ? { noDraw: true } : {}) }
     const f = taskFrame(taskId)
     return { data: f?.data || null, url: f?.url || '', running: false, taskId, where: null }
   }

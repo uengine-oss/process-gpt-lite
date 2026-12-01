@@ -186,7 +186,10 @@ export function capsOf(raw = {}) {
     // liteFolders: it can upload the folder such a card names — its champion folders' engine is on)
     liteTools: raw?.liteTools === true, liteFolders: raw?.liteFolders === true,
     // (templates: it places a step's template folders read only in the run — .pgl-templates/, desktop 0.2.12, lib/ontology/lanes.js)
-    templates: raw?.templates === true }
+    templates: raw?.templates === true,
+    // (freshFrames: its browser's pictures are of the page the task is on — never an earlier page's frame, a tab that draws nothing is
+    // captured — desktop 0.2.13, lib/browserRemote.js frameShot)
+    freshFrames: raw?.freshFrames === true }
 }
 // browser: 「브라우저 작업은 내 PC에서」 — this PC's own setting (desktop 0.2.3): 'own' (the person's own tasks, the default) · 'all' (also tasks
 // nobody watches) · 'off' (lib/browserRemote.js routeOf)
