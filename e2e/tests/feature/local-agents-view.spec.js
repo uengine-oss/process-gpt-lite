@@ -109,6 +109,8 @@ test('F-LV-11 CLI 가 일하는 동안 윤태호에게 「멈추기」 — 누�
   await shot(desk, 'lv11-desk-stop')
   await stop.click()
   await expect(dc.locator('[data-test=local-run-said]')).toContainText('멈추라고 했어요')
+  // once per turn: the button is off until the run moves on (a second Esc on Claude Code's prompt opens its rewind picker)
+  await expect(stop).toHaveCount(0)
   await waitFor(() => cliLog().some((x) => x.esc), 10000, 'the PTY got Esc')
   await expect(dc).toHaveAttribute('data-state', 'running')
   // his phone (the recording of 12-01 was a phone): the button fits the card's head, nothing goes sideways

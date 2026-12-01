@@ -924,6 +924,12 @@ test('LR-U-01 「멈추기」: 그 CLI 의 주인만, 터미널에 Esc 한 번(�
   const S = R.get(T, sid)
   assert.ok(S)
   const job = await J.byId(j.id)
+  // still starting (its first message not taken — Esc on a first screen could close the CLI): 409, nothing sent
+  const b0 = a.got.length
+  await assert.rejects(ST.interruptNow(userA, job), (e) => e.status === 409)
+  assert.equal(a.got.length, b0)
+  await H.receive(a.link, { type: 'tx', sid, items: [{ id: 'u1', t: 'user', text: '단계 프롬프트', first: true, at: new Date().toISOString() }] })
+  assert.equal(R.stats(S).took, true)
   // someone else: refused, nothing reaches the desktop
   const before = a.got.length
   await assert.rejects(ST.interruptNow(userB, job), (e) => e.status === 403)

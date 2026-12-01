@@ -135,11 +135,19 @@ async function finish() {
 }
 // 「멈추기」 (2026-12-01 사용자 「그리고 cli 에이전트를 멈출 버튼」): while the CLI works, its owner stops it — Esc into its terminal
 // (the server: POST …/interrupt, owner only). The session stays: the owner says more in the same session, or 「끝내기」 once it waits.
-const canStop = computed(() => !!r.value.worker && r.value.state === 'running' && idleLeft.value == null && !!r.value.terminal)
+// Once per turn (review #181): a second Esc on Claude Code's empty prompt opens its rewind picker, which would take the next words — the
+// button stays off until the run moves on (it waits, ends, or a new turn starts); and not on the CLI's first screens (relay.st.wait —
+// the 「터미널」 tab answers those)
+const stopped = ref(false)
+// (a string: the card object is replaced on every push — only these values moving count)
+watch(() => `${r.value.jobId}|${r.value.state}|${r.value.idleUntil || ''}`, () => { stopped.value = false })
+const canStop = computed(() => !!r.value.worker && r.value.state === 'running' && idleLeft.value == null && !!r.value.terminal && !stopped.value
+  && !relay.value?.st?.wait)
 async function stop() {
   busy.value = 'stop'; said.value = ''
   try {
     show(await api(`/local-agents/jobs/${encodeURIComponent(r.value.jobId)}/interrupt`, { method: 'POST' }))
+    stopped.value = true
     said.value = r.value.chat ? '멈추라고 했어요 — 멈추면 아래 입력창에 이어서 말하거나 「끝내기」로 마칠 수 있어요' : '멈추라고 했어요 — 멈추면 이어서 입력하거나 「끝내기」로 마칠 수 있어요'
   } catch (e) { said.value = e.message } finally { busy.value = '' }
 }

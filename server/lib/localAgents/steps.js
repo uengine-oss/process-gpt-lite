@@ -575,6 +575,9 @@ export async function interruptNow(user, job) {
   if (!isWorker(user, job)) throw Object.assign(new Error(L('멈추기는 그 CLI 를 가진 사람만 해요.', 'Only the person whose CLI it is can stop it.')), { status: 403 })
   const S = R.find(T(), job.kind || 'step', job.id)
   if (!S || S.exited) throw Object.assign(new Error(L('지금 도는 CLI 가 없어요.', 'No CLI is running for this run.')), { status: 409 })
+  // (still starting — its first message not taken: Esc on its first screens, a folder to trust, could close the CLI instead of a turn —
+  // review #181; the 「터미널」 tab answers those)
+  if (!S.took) throw Object.assign(new Error(L('CLI 가 아직 시작하는 중이에요 — 「터미널」에서 첫 화면에 답해 주세요.', 'The CLI is still starting — answer its first screen in the 「Terminal」 view.')), { status: 409 })
   if (!R.input(S, String(user.id), STOP_KEY)) throw Object.assign(new Error(L('데스크톱이 연결돼 있지 않아요 — 이어지면 다시 눌러 주세요.', 'The desktop is not linked — try again once it is back.')), { status: 409 })
   return job
 }

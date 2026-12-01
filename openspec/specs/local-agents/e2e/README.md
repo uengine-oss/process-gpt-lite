@@ -78,7 +78,7 @@ cd e2e && npx playwright test --project=feature tests/feature/local-agents-colla
 | **기다리기** 첫 초안 뒤에 기다린다 | F-LV-07 · `conversation.test.js` 「턴이 끝난 뒤 기다리기 …」(규칙) · 「턴이 끝나면 기다리고 …」 · `localAgents.test.js` 「턴 뒤 기다림(idle) …」 |
 | **기다리기** 제안이 기다림을 다시 시작한다 | F-LV-07(`idle_until` 이 뒤로) · `conversation.test.js` 「턴이 끝나면 기다리고 …」 |
 | **기다리기** 끝내기 | F-LV-07(서하린 403 · 윤태호 → 끝남) · `conversation.test.js` 「턴이 끝나면 기다리고 …」 |
-| **멈추기** 일하는 CLI를 멈춘다 · 다른 사람은 멈출 수 없다 | F-LV-11(윤태호 → 터미널에 Esc 입력, 실행은 그대로 유지 · 서하린 403) · `localAgents.test.js` LR-U-01(주인만 · Esc 한 번 · 터미널이 없거나 종료되었으면 409) |
+| **멈추기** 일하는 CLI를 멈춘다 · 다른 사람은 멈출 수 없다 | F-LV-11(윤태호 → 터미널에 Esc 입력, 실행은 그대로 유지 · 서하린 403) · `localAgents.test.js` LR-U-01(주인만 · Esc 한 번 · 터미널이 없거나 종료되었으면 409) · `chatAgents.test.js` LR-U-02(채팅에서 넘긴 실행 — kind chat · 시작하는 중 409) |
 | **결과** 끝난 실행의 마지막 화면과 대화 | F-LV-08(일의 `screen` 에 마지막 답, 「Resume this session」 없음 · 메모리에서 빠진 뒤 대화) · `localAgents.test.js` 「터미널 · 대화를 보는 사람 …」(`term-keep`) |
 | **결과** 휴대폰에서 결과의 변경안을 본다 | F-LV-10 |
 | **협업** 휴대폰으로 같은 터미널을 본다 | `local-agents-collab.spec.js` C-01(두 화면의 터미널 글이 같음, 휴대폰은 `data-owner=no` · 키 없음) · `localAgents.e2e.mjs` 2(보는 사람과 작업자가 받은 바이트 = 작업자 데스크톱 터미널의 바이트) · `terminal.test.js` 「…보내는 바이트는 터미널의 바이트 그대로」 |

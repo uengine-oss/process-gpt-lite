@@ -475,6 +475,33 @@ test('LA-CHAT-ROOM-STEER 이어 여는 실행이 받기 전에 넣은 말은 시
   await H.gone(mine.link)
 })
 
+test('LR-U-02 채팅에서 넘긴 실행의 「멈추기」: 그 채팅의 터미널(kind chat)에 Esc 한 번 — 보낸 사람만, 시작하는 중이면 409', { skip: !db }, async () => {
+  // (2026-12-01 사용자 「그리고 cli 에이전트를 멈출 버튼」 — the recording was a chat handed to 「내 PC」)
+  const R = await import('../lib/localAgents/relay.js')
+  const a = await person('윤태호')
+  const b = await person('서하린')
+  const t = await thread(a)
+  const mine = await desktop(a)
+  const r = await sendOf(a, t, '데모를 만들어 줘')
+  await J.onMessage(mine.link, { type: 'accept', jobId: r.jobId })
+  const job = await J.byId(r.jobId)
+  assert.equal(job.kind, 'chat')
+  const sid = crypto.randomUUID()
+  await H.receive(mine.link, { type: 'term-open', sid, kind: 'chat', ref: job.id, agent: 'claude-code', cols: 40, rows: 6 })
+  const S = R.find(T, 'chat', job.id)
+  assert.ok(S, 'the chat run has its terminal')
+  // starting: nothing sent
+  const b0 = mine.got.length
+  await assert.rejects(ST.interruptNow(a, job), (e) => e.status === 409)
+  assert.equal(mine.got.length, b0)
+  await H.receive(mine.link, { type: 'tx', sid, items: [{ id: 'u1', t: 'user', text: '데모를 만들어 줘', first: true, at: new Date().toISOString() }] })
+  await assert.rejects(ST.interruptNow(b, job), (e) => e.status === 403)
+  assert.equal(mine.got.length, b0)
+  await ST.interruptNow(a, job)
+  assert.deepEqual(mine.got.slice(b0).filter((m) => m.type === 'pty-input').map((m) => [m.data, m.byId]), [['\x1b', String(a.id)]])
+  await H.gone(mine.link)
+})
+
 test('누가: 보낸 사람만 보고 · 입력하고 · 끝내고 · 다시 보낸다(그 밖 403) — 프로젝트 폴더의 구성원은 보기만', { skip: !db }, async () => {
   const a = await person('윤태호')
   const b = await person('서하린')
