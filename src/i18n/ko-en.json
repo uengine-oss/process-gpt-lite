@@ -5942,6 +5942,26 @@
    "{0} processes you can start"
   ],
   [
+   "회사 프로세스 지도의 프로세스 {0}개",
+   "{0} processes on the company process map"
+  ],
+  [
+   "일 {0}개",
+   "{0} steps"
+  ],
+  [
+   "회사 프로세스 지도의 프로세스 {0}개 중 {1}개 — 나머지는 지도에서",
+   "{1} of the {0} processes on the company process map — the rest on the map"
+  ],
+  [
+   "'{0}' 프로세스 한 건 시작해 줘",
+   "Start a case of the '{0}' process"
+  ],
+  [
+   "{0} 지도에서 보기",
+   "See {0} on the map"
+  ],
+  [
    "'{0}' 프로세스 보여줘",
    "Show the '{0}' process"
   ],
