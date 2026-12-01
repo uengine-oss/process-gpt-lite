@@ -44,6 +44,7 @@ import * as BF from './browserFiles.js'
 import * as P from './privateStore.js'
 // the person hears of a wait on them on their phone too, even with Lite closed (lib/askPerson.js — 2026-11-26)
 import * as ASK from './askPerson.js'
+import * as J from './runJournal.js'
 import { approvalPolicy } from './browserApprovals.js'
 import { refusalOf } from './pushActions.js'
 
@@ -1018,6 +1019,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   if (ln) ln.task = task
   else if (!task.cancelled) {
     console.log(`[browser] task ${card.id} waits in line ${room.ok ? '' : `(${room.why}) `}behind '${ahead?.title || '-'}'${blocker ? ' (it waits for the person)' : ''}${offer ? ` · offer ${offer.default}` : ''}`)
+    jot(task, 'queued', { ...(room.ok ? {} : { why: room.why }), ahead: ahead?.title || null, ...(blocker ? { behind_waiting: true } : {}), ...(toPc ? { pc: true } : {}) })
     // (pump gives it a place — a lane with this task in it — when one is free, in the order the line came)
     await new Promise((go) => { s.queue.push({ task, go, n: ++queueSeq, after, toPc, route, noFront }); joined() })
     ln = laneById(s, task.id)
@@ -1046,6 +1048,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   }
   if (!where) {
     console.warn(`[browser] task ${card.id}: no browser — ${notTaken?.message}`)
+    jot(task, 'no_browser', { error: String(notTaken?.message || '').slice(0, 200), ...(notTaken?.stuck ? { stuck: true } : {}) })
     // (a page of the person's browser that stopped answering while another task works in it: the browser is not opened again under that task)
     const reason = notTaken?.stuck
       ? L('브라우저의 페이지가 답하지 않아 작업을 시작하지 못했어요. 같은 브라우저에서 다른 작업이 돌고 있어 브라우저를 새로 열지 않았어요. 그 작업이 끝난 뒤 같은 말로 다시 시켜 주세요.',
@@ -1061,6 +1064,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (a code mailed for an earlier sign-in is not this one's — lib/mailCode.js watchForCode since)
   task.drivingSince = Date.now()
   task.where = where
+  jot(task, 'start', { where: where?.kind || null, ...(where?.device ? { device: where.device } : {}), ...(where?.why ? { why: where.why } : {}), title: p.title, steps: p.steps.length,
+    plan_ms: task.stats.plan_ms, url: shown(startUrl || '') || null, ...(sk ? { skill: sk.name } : {}), ...(unattended ? { unattended: true } : {}), ...(byAgent ? { by_agent: true } : {}),
+    ...(resume ? { resumed: true } : {}), ...(queued ? { waited_in_line: true } : {}), files: files.length })
   // (from here the place is given back however the task ends — its tab closed, a browser of its own closed, the next task in line: the
   // finally below)
   try {
@@ -1152,6 +1158,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     result.stats = { ...task.stats, ms: Date.now() - t0, avg_ms: averages(task.stats.turn_ms) }
     console.log(`[browser] task ${task.id} ${result.state} in ${Math.round(result.stats.ms / 1000)}s on ${task.where?.kind === 'local' ? `the PC (${task.where.device})` : 'this server'} · ${task.stats.turns} turns${task.stats.extended ? ` (budget extended ${task.stats.extended}× — ${task.progressCount} rounds of progress)` : ''} · plan ${task.stats.plan_ms}ms · per turn ${Object.entries(result.stats.avg_ms).map(([k, v]) => `${k} ${v}ms`).join(', ')}${task.stats.stalls ? ` · ${task.stats.stalls} stalls` : ''}${task.stats.retries ? ` · ${task.stats.retries} retried` : ''}`)
     result.where = task.where
+    jot(task, 'end', { state: result.state, ...(result.need ? { need: result.need } : {}), ...(why.reason ? { reason: String(why.reason).slice(0, 240) } : {}), ms: result.stats.ms, turns: task.stats.turns,
+      avg_ms: result.stats.avg_ms, llm: task.stats.llm, ...['stalls', 'retries', 'model_retries', 'step_timeouts', 'stuck', 'loops', 'offline', 'extended', 'walls'].reduce((o, k) => (task.stats[k] ? { ...o, [k]: task.stats[k] } : o), {}),
+      ...(task.progressCount ? { progress: task.progressCount } : {}), url: result.url || null })
     result.pageText = task.cancelled ? '' : hide(task, await ln.driver.text())
     return result
   }
@@ -1234,6 +1243,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       task.budget = b.budget
       task.stats.extended = (task.stats.extended || 0) + 1
       console.log(`[browser] task ${task.id}: ${turn} actions, ${b.progress.count} rounds of progress (${b.progress.how}) — budget now ${task.budget}`)
+      jot(task, 'budget', { actions: turn, progress: b.progress.count, budget: task.budget })
     }
     // this turn's steps end at once on 작업 취소 (task.abort) or 다시 시도 (task.retry, this turn only)
     task.retry = new AbortController()
@@ -1326,7 +1336,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     messages.push(msg)
     call = msg.tool_calls?.[0]
     if (!call && !task.log.length && !task.notes.length && !task.nudged) { task.nudged = true; messages.push({ role: 'user', content: NUDGE }); timing(task, tm); continue }
-    if (!call) { result = { state: 'done', summary: msg.content || '' }; ended = true; timing(task, tm); break }
+    if (!call) { result = { state: 'done', summary: msg.content || '' }; ended = true; timing(task, tm); jot(task, 'finish', { n: task.stats.turns, ms: tm, how: 'answer' }); break }
     let args = {}
     try { args = JSON.parse(call.function.arguments || '{}') } catch { /* answered below as an error */ }
     task.lastSnap = snap
@@ -1348,6 +1358,8 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     }
     tm.act = Date.now() - t
     timing(task, tm, name)
+    jot(task, 'act', { n: task.stats.turns, tool: name, ...(task.target?.name ? { target: String(task.target.name).slice(0, 80) } : {}), host: hostOf(snap.url), ...(task.page?.name ? { page: String(task.page.name).slice(0, 80) } : {}),
+      ...(name === 'goto' && args.url ? { url: shown(String(args.url)) } : {}), ms: tm, ...(/^(error|refused|not pressed|stopped)/.test(String(out)) ? { out: String(out).slice(0, 160) } : {}) })
     const lastKey = task.prev?.key
     task.prev = { key, acted: ACTING.has(name) || /^error/.test(String(out)), progress: ['note', 'step_done'].includes(name) }
     // the trail of actions and the pages they were taken on: repetitive work that keeps changing the page is progress (the budget
@@ -1409,6 +1421,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
   }
   } catch (e) {
     console.warn('[browser]', e.message)
+    jot(task, 'error', { error: String(e?.message || e).slice(0, 200) })
     const reason = failReason(e)
     result = { state: 'failed', need: 'other', reason, summary: reason }
   } finally {
@@ -1452,6 +1465,7 @@ async function askModel(task, messages, signal) {
       if (isStop(e) || tries >= 1 || !timedOut(e)) throw e
       task.stats.model_retries++
       console.warn(`[browser] task ${task.id}: the model did not answer within ${Math.round(STEP.modelMs / 1000)} s — asking once more`)
+      jot(task, 'model_retry', { after_ms: STEP.modelMs })
       phase(task, 'model', L('AI 모델이 늦어 다시 묻는 중', 'The AI model is slow — asking again'), L('AI 모델의 답', "the AI model's answer"))
     }
   }
@@ -1469,10 +1483,12 @@ function guard(task) {
       task.stats.stalls++
       task.stalled = true
       console.warn(`[browser] task ${task.id}: nothing moved for ${Math.round((Date.now() - since) / 1000)} s — waiting on ${what}`)
+      jot(task, 'stall', { what, for_ms: Date.now() - since })
       updateMessage(task.userId, task.id, { stall: { what, since: new Date(since).toISOString(), after: Math.round(STEP.stallMs / 1000) } }).catch(() => {})
     },
     onResume: () => {
       task.stalled = false
+      jot(task, 'stall_over', {})
       updateMessage(task.userId, task.id, { stall: null }).catch(() => {})
     },
   })
@@ -1480,6 +1496,13 @@ function guard(task) {
   return dog
 }
 // A step of the task starts: the live line (line; undefined keeps the one shown) and what the card names if it stalls.
+// The task's run journal (lib/runJournal.js — 2026-12-01 「포스트모템이 가능하도록」): where it ran, each action and what it took, stalls, loops,
+// what it asked and the answer, the PC going off and back, how it ended. Never what was typed, a page's words or a secret.
+function jot(task, kind, data = {}) {
+  if (!task?.userId || !task.id) return
+  J.note({ userId: task.userId, threadId: task.threadId || null, taskId: task.id, source: 'browser', kind, data })
+}
+
 function phase(task, kind, line, what = line) {
   if (line !== undefined) say(task, line)
   task.dog?.beat(kind, what)
@@ -2064,6 +2087,7 @@ async function whenStuck(s, task, snap) {
     : L(`${site}의 같은 화면에서 ${task.stale}번 해 봤지만 화면이 바뀌지 않아 멈췄어요${last ? `(마지막: ${last})` : ''}. 카드의 「직접 제어」로 다음 화면까지 넘긴 뒤 「제어 돌려주기」를 누르면 이어서 해요. 필요 없으면 작업을 취소해 주세요.`,
       `I tried ${task.stale} times on the same ${site} screen and nothing changed${last ? ` (last: ${last})` : ''}, so I stopped. Get it to the next screen with "Take control" on the card and press "Give control back" — I'll go on. Cancel the task if it's not needed.`)
   if (task.looped) task.stats.loops = (task.stats.loops || 0) + 1
+  jot(task, 'stuck', { how: task.looped ? 'loop' : 'same_screen', ...(task.looped ? {} : { tries: task.stale }), site, last: last || null, waits: task.stuckWaits + 1 })
   task.looped = false
   task.recentActs = []
   task.stale = 0
@@ -2079,6 +2103,8 @@ const OFFLINE = '__offline__'
 const TO_SERVER = '__to_server__'
 const PC_BACK = '__pc_back__'
 const GAVE_UP = '__offline_timeout__'
+// answers that are the server's own, not the person's words (the run journal names them as they are)
+const SPECIAL = new Set([OFFLINE, TO_SERVER, PC_BACK, GAVE_UP, 'cancelled'])
 // how long a paused task waits for its PC before it stops (tests shorten it)
 export const OFFLINE_WAIT = { ms: 30 * 60 * 1000 }
 // times a task reopens the browser of a PC that is still linked (its window gone, the app restarting it) before it pauses
@@ -2114,6 +2140,7 @@ async function whenOffline(s, task, messages) {
   // chooses this server's browser, or waits for the app to come back) — never a loop of reopening (2026-11-25 review)
   let broken = false
   if (link && (task.reopens = (task.reopens || 0) + 1) > MAX_REOPENS) { broken = true; link = null; console.warn(`[browser] task ${task.id}: the browser on ${device.name} did not open ${MAX_REOPENS} times`) }
+  if (link && !broken) jot(task, 'pc_reopen', { device: device.name || null, n: task.reopens })
   if (!link) {
     if (task.unattended) {
       const reason = L(`「${device.name || 'PC'}」의 PC 앱 연결이 끊겨 브라우저 작업을 멈췄어요. 같은 일을 다시 시키면 지금 쓸 수 있는 브라우저(PC 앱이 꺼져 있으면 서버 브라우저)에서 처음부터 해요.`,
@@ -2122,6 +2149,7 @@ async function whenOffline(s, task, messages) {
       return { end: { state: 'failed', need: 'offline', reason, summary: reason } }
     }
     console.warn(`[browser] task ${task.id}: paused — the browser on ${device.name} went off`)
+    jot(task, 'pc_off', { device: device.name || null, ...(broken ? { reopen_failed: true } : {}) })
     task.stats.offline = (task.stats.offline || 0) + 1
     task.offline = { device: device.name || '', since: new Date().toISOString(), waiting: false, url }
     const ctl = new AbortController()
@@ -2152,9 +2180,11 @@ async function whenOffline(s, task, messages) {
   } catch (e) {
     if (isStop(e)) return {}
     console.warn(`[browser] task ${task.id}: the PC came back but its browser did not answer (${e.message})`)
+    jot(task, 'pc_back_failed', { device: device.name || null, error: String(e?.message || e).slice(0, 160) })
     return {} // (still lost: the next turn pauses again)
   }
   say(task, L(`${device.name || 'PC'}에서 이어서 하는 중`, `Going on on ${device.name || 'the PC'}`))
+  jot(task, 'pc_back', { device: device.name || null })
   messages.push({ role: 'user', content: '[The browser on the person\'s PC was offline for a while and is back. Look at the page again before you act.]' })
   task.prev = null
   task.judged = null
@@ -2172,6 +2202,7 @@ async function toServer(s, task, messages, { url, device }) {
   s.toPc = false
   pump()
   task.where = { kind: 'server', from: 'local', device: device.name || '' }
+  jot(task, 'to_server', { device: device.name || null })
   task.moves = (task.moves || 0) + 1
   await updateMessage(task.userId, task.id, { where: task.where })
   if (url && !/^about:/.test(url)) {
@@ -2972,6 +3003,10 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   // the card goes up first, so whoever sees "needs input" also finds what to answer
   const posted = message ? await addMessage(task.userId, task.threadId, 'agent', message[0], { ...message[1], taskId: task.id, state: 'pending' }) : null
   if (posted && task.asking) task.asking.card = posted.id
+  const askedAt = Date.now()
+  const locked = !!task.asking?.locked
+  jot(task, 'ask', { need, ...(message?.[0] ? { card: message[0] } : {}), ...(task.asking?.question && !locked ? { question: task.asking.question.slice(0, 200) } : {}),
+    ...(task.asking?.options?.length ? { options: task.asking.options.length } : {}), ...(reason ? { reason: String(reason).slice(0, 200) } : {}) })
   await updateMessage(task.userId, task.id, { state: 'needs_input', need, reason: reason || '', site, siteName: siteName || nameOn(task, normSite(site)), answered: null, ...(extra || {}) })
   const s0 = sessions.get(task.userId)
   // (a task waiting on its person holds no server place: a task in line — anyone's — may start now)
@@ -2992,6 +3027,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
     try { const v = await watch(await look(s)); if (v) task.waiting?.(v) } catch { /* the next look */ } finally { checking = false }
   }, WAIT.watchMs)
   const answer = await answer$
+  jot(task, 'answer', { need, waited_ms: Date.now() - askedAt, value: typeof answer !== 'string' ? String(answer?.type || typeof answer) : SPECIAL.has(answer) ? answer : locked ? '(hidden)' : answer.slice(0, 160) })
   task.waiting = null
   task.waitScreen = false
   task.asking = null

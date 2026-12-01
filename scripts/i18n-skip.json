@@ -18,6 +18,13 @@
   "why": "English at the source (server/lib/lang.js L(ko, en))"
  },
  {
+  "file": "src/components/RunJournal.vue",
+  "call": [
+   "L"
+  ],
+  "why": "English at the source (L(ko, en) with isEnglish): the run log's lines are built in the screen's language and shown under data-no-i18n"
+ },
+ {
   "file": "server/*",
   "text": "\"(label|value|valueSuffix|kind|title)\"\\s*:|^\"[^\"]*\"$|^\\[\"",
   "why": "JSON answer format inside an LLM prompt"

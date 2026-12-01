@@ -961,7 +961,8 @@ class Runner extends EventEmitter {
     const s = { steerId: String(steerId || ''), text: t.slice(0, 4000), by: String(by || '').slice(0, 60), ...(from ? { from: String(from).slice(0, 60) } : {}) }
     // (only this computer's person puts words in — the server refuses anyone else; a steer from someone else is not expected, and is told)
     if (byId && this.user?.id && String(byId) !== String(this.user.id)) this.emit('notice', { kind: 'steer', jobId, activity: st.job.activity, by: s.by, text: t.slice(0, 300) })
-    this.log(`[runner] ${st.job.activity}: steer from ${s.by || 'someone'} — ${t.slice(0, 200)}`)
+    // (how long it is, not what it says: this log goes to a file on this PC — ../logFile.js — and never keeps what a person typed)
+    this.log(`[runner] ${st.job.activity}: steer from ${s.by || 'someone'} (${t.length} chars)`)
     this.progress(st, 'steer', t)
     st.lastInput = Date.now()
     // the terminal: typed in as the person would (before the CLI can take input, it waits right behind the prompt)

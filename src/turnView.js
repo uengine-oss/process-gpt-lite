@@ -86,6 +86,8 @@ export function planParts(plan, notes = [], { guardAsked = false, at = null, now
   const parts = [{ text: steps.length ? (checking ? '계획 · 확인하는 중' : `계획 ${done}/${steps.length}`) : '진행 기록' }]
   if (missed >= 0) parts.push({ text: `${missed + 1}단계 못 함`, warn: true })
   if (changed >= 0) parts.push({ text: `${changed + 1}단계 바꿈`, warn: true })
+  // (the end check did not come back — server settledPlan: each step as the agent left it, never all done — 2026-12-01)
+  if (plan.unchecked) parts.push({ text: '확인 못 함', warn: true })
   if (plan.state === 'asked') parts.push({ text: '물어볼 게 있어요', warn: true })
   if (plan.ms) parts.push({ text: dur(plan.ms) })
   if (plan.state === 'stopped') parts.push({ text: '멈췄어요' })

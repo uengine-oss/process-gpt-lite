@@ -14,7 +14,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { config } from '../config.js'
 import { liveFor, liveEvents } from '../lib/craftLive.js'
-import { userFromJwt } from '../lib/supa.js'
+import { mcpUser } from '../lib/agentTokens.js'
 import { craftRoot, prepareArgs, pushChanged, roomsOf, roomsWorked, forgetRooms, roomGate } from '../lib/craftWork.js'
 
 const IDLE_MS = 20 * 60 * 1000
@@ -244,7 +244,7 @@ export function mountCraft(app) {
     let jwt = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
     const agentNoToken = /^\{\{\s*user_jwt\s*\}\}$/.test(jwt)
     if (agentNoToken) jwt = ''
-    const user = jwt ? await userFromJwt(jwt) : null
+    const user = jwt ? await mcpUser(jwt, { conv: req.headers['x-conversation-id'] || null, path: req.path }) : null
     if (jwt && !user) return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized: invalid or expired user JWT' }, id: null })
     const server = buildServer(name, user, { agentNoToken })
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })

@@ -88,6 +88,8 @@ import { backgroundRoutes } from './routes/background.js'
 import { profilePictureRoutes, myPicture, rememberGooglePicture } from './routes/profilePicture.js'
 import { signedIn, forget as forgetPerson } from './lib/people.js'
 import { enabledFor as backgroundOn } from './lib/background/service.js'
+import * as journal from './lib/runJournal.js'
+import { journalRoutes } from './routes/journal.js'
 import { isReplyCard } from './lib/mailReply.js'
 import { mountImprove } from './mcp/improve.js'
 import { mountMail } from './mcp/mail.js'
@@ -187,6 +189,10 @@ app.use(tenantMiddleware())
 // A stray rejected promise (a background job or feed reconnecting while the database restarts or
 // is in recovery mode) is logged, not fatal: the server keeps answering and the job retries later.
 process.on('unhandledRejection', (e) => console.warn('[unhandled]', e?.message || e))
+// the server is stopped (a new pod, a restart): the run journal's last rows are written first — at most three seconds (lib/runJournal.js)
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.once(sig, () => { Promise.race([journal.flush().catch(() => 0), new Promise((r) => setTimeout(r, 3000).unref())]).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143)) })
+}
 const demoLogin = process.env.PRO_DEMO_LOGIN !== '0'
 
 async function auth(req, res, next) {
@@ -205,7 +211,8 @@ async function auth(req, res, next) {
   req.user = { id: u.id, email: u.email, name: p.name }
   // the auth server's own record of the person (identities, app_metadata): their Google picture (routes/profilePicture.js)
   req.authUser = u
-  req.session = { access_token: jwt }
+  // (authUser: an agent run handed this token keeps its person for Lite's own tools while it lives — lib/agentTokens.js)
+  req.session = { access_token: jwt, authUser: u }
   if (p.hasProfile) rememberLang(u.id, p.lang)
   // header > saved > ko; everything this request starts (agent turns, drafts, timers) keeps it
   req.lang = resolveLang({ header: langAsked(req), saved: p?.lang })
@@ -1304,6 +1311,8 @@ app.post('/api/browser/show', auth, async (req, res) => {
 // 「브라우저 작업은 내 PC에서」 (Settings › 계정 › 내 컴퓨터의 에이전트): where the person's browser tasks run (lib/browserRemote.js) — each PC's
 // own setting, kept by the desktop app and sent with its link; shown here, changed only on that PC
 app.get('/api/browser/where', auth, async (req, res) => res.json(await browserRemote.whereFor(req.user)))
+// the run journal: the person's own record of a browser task or a chat (routes/journal.js)
+app.use('/api', journalRoutes(auth))
 // ---------- search ----------
 // (lib/search.js — a message of a conversation moved into a project is found there, with its sub-topic)
 app.get('/api/search', auth, async (req, res) => res.json(await searchMessages(req.user.id, req.query.q)))
@@ -1362,6 +1371,11 @@ const server = app.listen(config.port, async () => {
       if (r.busy) console.log('[folders trash] another server is sweeping the trash')
       else if (r.count) console.log(`[folders trash] ${r.count} folder(s) removed for good`)
     }, 'folders trash'), { first: 120_000 })
+    // the run journal past PRO_RUN_JOURNAL_DAYS (14; 0: kept) — once a day, every company's rows in one pass (lib/runJournal.js)
+    every(journal.LIMITS().days > 0 ? 24 * 3600_000 : 0, async () => {
+      const n = await journal.sweep()
+      if (n) console.log(`[journal] ${n} row(s) past ${journal.LIMITS().days} days removed`)
+    }, { first: 150_000 })
   }
   // every company's plan, re-applied to LiteLLM every ten minutes (lib/plans/apply.js)
   startPlanSync(forEachTenant)

@@ -290,10 +290,15 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
     win.pglBrowser = true // (main.js: windows of this browser do not keep the app open on Windows · Linux)
     const wc = win.webContents
     const tab = { id: ++state.seq, win, wc, opener, cdp: null, cast: null }
+    // (this PC's log — ../logFile.js, 2026-12-01: a tab's window made · gone, its page's process ending or hanging; never its address)
+    log(`[browser] tab ${tab.id} opened${opener ? ` (a new window of tab ${opener.id})` : ''}`)
     // (the first tab, shown on this PC and closed by the person: hidden — the task goes on. A popup closes as it would in Chrome, and the
     // work goes back to the page that opened it)
     win.on('close', (e) => { if (!state.quitting && !tab.dropping && state.shown && tab === state.tabs[0]) { e.preventDefault(); show({ on: false }) } })
-    win.on('closed', () => dropTab(tab))
+    win.on('closed', () => { log(`[browser] tab ${tab.id} closed`); dropTab(tab) })
+    wc.on('render-process-gone', (_e, d) => log(`[browser] tab ${tab.id} page process gone: ${String(d?.reason || 'unknown').slice(0, 30)}${Number.isFinite(d?.exitCode) ? ` (exit ${d.exitCode})` : ''}`))
+    wc.on('unresponsive', () => log(`[browser] tab ${tab.id} page not responding`))
+    wc.on('responsive', () => log(`[browser] tab ${tab.id} page responding again`))
     // (shown on this PC: the title says which site it is — a page's own title can claim anything; no fullscreen; no sound while hidden)
     const title = (t = wc.getTitle()) => { try { win.setTitle(`${originOf(wc.getURL()) || 'about:blank'} — ${String(t || '').slice(0, 80)}`) } catch { /* gone */ } }
     win.on('page-title-updated', (e, t) => { e.preventDefault(); title(t) })

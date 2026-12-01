@@ -171,13 +171,22 @@ test('PG-U-07 저장된 계획의 단계 — 멈춘 단계 · 확인 중 · 확�
   assert.deepEqual(TP.stepsOf(steps, { state: 'asked' }).map((s) => s.state), ['pending', 'pending', 'pending'])
   // no outcomes, no guard: done as before (2026-11-25 — no model to ask)
   assert.deepEqual(TP.stepsOf(todos, { todos: true, state: 'done' }).map((s) => s.state), ['done', 'done', 'done'])
-  // settled: the outcomes, or done as before when none; checking goes
+  // settled: the outcomes; checking goes
   const plan = { understood: 'u', steps: todos, state: 'done', fromTodos: true, checking: true }
   const s1 = TP.settledPlan(plan, [{ state: 'missed', why: '못 찾음' }, { state: 'done' }, { state: 'done' }])
   assert.equal(s1.checking, undefined)
+  assert.equal(s1.unchecked, undefined)
   assert.deepEqual(s1.steps.map((s) => [s.state, s.why || '']), [['missed', '못 찾음'], ['done', ''], ['done', '']])
-  assert.deepEqual(TP.settledPlan(plan, null).steps.map((s) => s.state), ['done', 'done', 'done'])
-  assert.deepEqual(TP.settledPlan(plan, [{ state: 'done' }]).steps.map((s) => s.state), ['done', 'done', 'done'], 'outcomes of another length are not taken')
+  // the end check did not come back (2026-12-01 production: a failed run was saved 「계획 4/4」): unchecked, each step as the agent left it —
+  // never all done
+  const u1 = TP.settledPlan(plan, null)
+  assert.equal(u1.unchecked, true)
+  assert.equal(u1.checking, undefined)
+  assert.deepEqual(u1.steps.map((s) => s.state), ['done', 'active', 'pending'])
+  assert.deepEqual(TP.settledPlan({ ...plan, fromTodos: false, steps }, null).steps.map((s) => s.state), ['pending', 'pending', 'pending'], 'no to-do list: nothing is claimed')
+  assert.equal(TP.settledPlan(plan, [{ state: 'done' }]).unchecked, true, 'outcomes of another length are not taken')
+  // a check that comes back later replaces the unchecked plan
+  assert.equal(TP.settledPlan(u1, [{ state: 'done' }, { state: 'done' }, { state: 'done' }]).unchecked, undefined)
 })
 
 test('PG-U-08 답 앞의 짧은 딴 줄은 답에 붙지 않고, 긴 요약 뒤 맺음 한 줄은 그대로', () => {

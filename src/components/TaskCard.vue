@@ -5,6 +5,8 @@ import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { isEnglish } from '../i18n/lang.js'
 import { connectInBrowser, connectOnPhone } from '../googleConnect.js'
+// 「작업 기록」: what this task did, as the server kept it (server lib/runJournal.js) — folded under the card
+import RunJournal from './RunJournal.vue'
 
 const props = defineProps({ msg: Object, full: Boolean })
 const app = useApp()
@@ -342,6 +344,8 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       <p v-if="err" class="aerr" data-testid="task-error">{{ err }}</p>
       <p v-if="pcErr" class="aerr" data-testid="task-pc-error">{{ pcErr }}</p>
     </div>
+    <!-- where it went and how long each step took, for a post-mortem: asked again every few seconds while it runs -->
+    <RunJournal v-if="!full" :task="msg.id" :live="running || needs || queued" />
     <div v-if="full" class="bar">
       <button class="pill press" :aria-label="`계획, ${c.steps?.length}단계 중 ${done} 완료`" @click="showPlan = !showPlan"><Icon name="plan" :size="16" /> 계획 {{ done }}/{{ c.steps?.length }}</button>
       <!-- one of three: the PC went off — 서버에서 이어서; else 직접 제어, or 제어 돌려주기 while taking over -->

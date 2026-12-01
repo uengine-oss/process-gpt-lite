@@ -29,6 +29,7 @@ const { uploadQuestion } = require('./runner/sync')
 const CLIS = require('./runner/clis')
 const { createBrowserHost } = require('./browser/host')
 const { createTrayBadge } = require('./tray')
+const { createLogFile } = require('./logFile')
 
 const MAC = process.platform === 'darwin'
 const DEV = !app.isPackaged || process.env.PGL_DESKTOP_DEV === '1'
@@ -44,8 +45,11 @@ const SKY_TOP = { dark: '#0a0f24', light: '#4670ad' }
 const skyTop = () => SKY_TOP[settings.get().theme === 'light' ? 'light' : 'dark']
 const SYMBOL = { dark: '#f5f5f7', light: '#1d1d1f' }
 
-// a separate profile for tests and side-by-side runs (also keeps the single-instance lock apart)
-if (process.env.PGL_DESKTOP_USER_DATA) app.setPath('userData', path.resolve(process.env.PGL_DESKTOP_USER_DATA))
+// a separate profile for tests and side-by-side runs (also keeps the single-instance lock apart — and its log: <profile>/logs)
+if (process.env.PGL_DESKTOP_USER_DATA) {
+  app.setPath('userData', path.resolve(process.env.PGL_DESKTOP_USER_DATA))
+  try { app.setAppLogsPath(path.join(app.getPath('userData'), 'logs')) } catch { /* the default logs folder then */ }
+}
 // A plain Chrome user agent: Google refuses its sign-in page to agents that name an embedded framework
 app.userAgentFallback = app.userAgentFallback
   .replace(/ Electron\/\S+/, '')
@@ -76,6 +80,7 @@ if (HOOK_AT > 0) {
 
 function start() {
   settings.init(app.getPath('userData'), safeStorage)
+  runnerLog(`[app] start ${app.getVersion()} ${process.platform} ${process.arch} · electron ${process.versions.electron}${app.isPackaged ? '' : ' · not packaged'}${settings.get().server ? ` · server ${settings.get().server}` : ''}`)
   // (tests only — an app that is not packaged: as on a computer whose keychain cannot be used — the page keeps its sign-in itself)
   if (!app.isPackaged && process.env.PGL_DESKTOP_NO_SEAL === '1') settings.setNoSeal(true)
   if (!settings.get().lang) settings.set({ lang: /^ko\b/i.test(app.getLocale()) ? 'ko' : 'en' })
@@ -149,6 +154,10 @@ function createWindow() {
 
   const wc = win.webContents
   guard(wc)
+  // (this PC's log — logFile.js: the app's own page ending or hanging, for afterwards)
+  wc.on('render-process-gone', (_e, d) => runnerLog(`[app] window page process gone: ${String(d?.reason || 'unknown').slice(0, 30)}${Number.isFinite(d?.exitCode) ? ` (exit ${d.exitCode})` : ''}`))
+  wc.on('unresponsive', () => runnerLog('[app] window page not responding'))
+  wc.on('responsive', () => runnerLog('[app] window page responding again'))
   // (a new document: its router listens again once the web app has started — showInWindow)
   wc.on('did-start-navigation', (e, url, inPlace, isMain) => {
     if ((e?.isMainFrame ?? isMain) && !(e?.isSameDocument ?? inPlace)) navListening = false
@@ -372,6 +381,8 @@ function buildMenu() {
       forward: nav((wc) => { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward() }),
       open: (sub) => { if (!win) createWindow(); else loadServer(sub) },
       openInBrowser: nav((wc) => openExternal(isServerPage(wc.getURL()) ? wc.getURL() : serverUrl())),
+      // 「로그 폴더 열기」: the folder with desktop.log (logFile.js) in Finder · Explorer — made first, so there is a folder to show
+      openLogs: () => { const dir = desktopLog().dir; try { require('node:fs').mkdirSync(dir, { recursive: true }) } catch { /* shown or not */ } shell.openPath(dir).catch(() => {}) },
     },
   })))
   // (the tray's words follow the same language)
@@ -481,7 +492,21 @@ function browserNotice({ origin, win: w }) {
   if (!app.isPackaged && process.env.PGL_DESKTOP_EXTERNAL === 'log') { (global.__pglBrowserNotices ||= []).push({ origin, message }); return }
   dialog.showMessageBox(w && !w.isDestroyed() ? w : undefined, { type: 'info', message, detail, buttons: [ko ? '확인' : 'OK'], noLink: true }).catch(() => {})
 }
-const runnerLog = (s) => { if (DEV || process.env.PGL_RUNNER_LOG === '1') console.log(s) }
+// What the app, its runner, its link and this PC's browser do: a line in <logs>/desktop.log always (logFile.js — 2026-12-01 사용자:
+// 「시스템 내에도 뭔가 로그를 남겨서 포스트모템이 가능하도록 해봐」; PGL_DESKTOP_LOG=0: no file), and the console in development as before
+// (PGL_RUNNER_LOG=1: a packaged app's console too). Made at the first line.
+let journal = null
+function desktopLog() {
+  if (journal) return journal
+  let dir
+  try { dir = app.getPath('logs') } catch { dir = path.join(app.getPath('userData'), 'logs') }
+  return (journal = createLogFile({ dir }))
+}
+const runnerLog = (...a) => {
+  const s = a.join(' ')
+  try { desktopLog().line(s) } catch { /* never in the app's way */ }
+  if (DEV || process.env.PGL_RUNNER_LOG === '1') console.log(s)
+}
 // (PGL_RUNNER_DEVICE_NAME: a name of one's own — the tests' screenshots carry no machine name)
 const deviceName = () => (process.env.PGL_RUNNER_DEVICE_NAME || require('node:os').hostname().replace(/\.local$/i, '')).slice(0, 60) || 'Desktop'
 function stopRunner() { if (runner) { try { runner.stop() } catch { /* gone */ } runner = null; sendFolderState(); sendSeatState() } }
@@ -894,4 +919,8 @@ ipcMain.on('pgl:badge', (e, n) => { if (fromServerPage(e)) trayBadge?.set(n) })
 // a panel app's link (src/components/PanelFrame.vue — a sandboxed app in the page): the system browser, never this window
 ipcMain.on('pgl:open-outside', (e, url) => { if (fromServerPage(e) && /^https?:/i.test(String(url || ''))) openExternal(String(url).slice(0, 4000)) })
 
-app.on('before-quit', () => { browserHost?.quit(); stopRunner(); trayBadge?.destroy() })
+app.on('before-quit', () => { runnerLog('[app] quit'); browserHost?.quit(); stopRunner(); trayBadge?.destroy() })
+// (the log's last lines at once — logFile.js gathers them for a moment)
+app.on('will-quit', () => { journal?.flushSync() })
+// a process of the app's own ending (the GPU, a utility, a helper) — for afterwards; a page's own is told where it is (above · host.js)
+app.on('child-process-gone', (_e, d) => runnerLog(`[app] ${String(d?.type || 'child')} process gone: ${String(d?.reason || 'unknown').slice(0, 30)}${Number.isFinite(d?.exitCode) ? ` (exit ${d.exitCode})` : ''}${d?.name ? ` · ${String(d.name).slice(0, 40)}` : ''}`))

@@ -1094,3 +1094,75 @@ test('AB-I-23 프로젝트 방의 주제로 간 요청: Lite 가 다시 시작�
     routeTo = null
   }
 })
+
+// 2026-12-01 production: a NotebookLM turn's browser_task_wait failed three times after about seven minutes — the turn had handed deepagents
+// the page's own token with minutes left (lib/agentTokens.js); nothing on the server could show it afterwards (lib/runJournal.js)
+test('AB-I-30 넘긴 토큰은 턴이 도는 동안 Lite 도구에 통하고 끝나면 거절 — 작업 기록에 턴 · 작업 · 도구 호출이 남고 주인만 읽는다', { skip: !up, timeout: 120000 }, async () => {
+  const AGT = await import('../lib/agentTokens.js')
+  const J = await import('../lib/runJournal.js')
+  const { journalRoutes } = await import('../routes/journal.js')
+  const jr = express()
+  jr.use('/api', journalRoutes(bearerAuth))
+  const jsrv = http.createServer(jr)
+  await new Promise((r) => jsrv.listen(0, '127.0.0.1', r))
+  const jurl = `http://127.0.0.1:${jsrv.address().port}/api/journal`
+  try {
+    const GOAL = '스튜디오에서 기록용 보고서를 생성하고 다운로드한다'
+    scripts[GOAL] = studio('기록용 보고서를 받았어요.')
+    // a token the auth server refuses (as it refuses one that ran out), sent with the turn as the person's page sends its own
+    const [h0, p0] = aSession.access_token.split('.')
+    const stale = `${h0}.${p0}.${crypto.randomBytes(24).toString('base64url')}`
+    assert.equal(await userFromJwt(stale), null, '인증 서버는 이 토큰을 거절한다')
+    const authUser = await userFromJwt(aSession.access_token)
+    // (the room's conversation — the turn goes on in it)
+    const conv = (await q('select conversation_id from pro_threads where id=$1', [mainA]))[0].conversation_id || CONV
+    const n0 = streams.length
+    const p = runTurn({ user: { id: A.id, email: A_MAIL, name: '시험 에이' }, session: { access_token: stale, authUser }, threadId: mainA, text: '스튜디오에서 기록용 보고서를 만들어 받아 줘' })
+    const h = await nth(n0 + 1)
+    h.meta(conv)
+    const turn = await until(() => turns.agentTurnsOf(A.id).find((t) => t.conv === conv && !t.finished))
+    assert.ok(turn, `turns: ${JSON.stringify(turns.agentTurnsOf(A.id).map((t) => ({ conv: t.conv, fin: t.finished })))}`)
+    assert.equal(h.body.user_jwt, stale, '턴이 넘긴 토큰')
+    const never = `${h0}.${p0}.${crypto.randomBytes(24).toString('base64url')}`
+    const refused = await mcp(never, conv, 'browser_task_wait', { task_id: crypto.randomUUID(), seconds: 1 })
+    assert.equal(refused.error, true, '넘긴 적 없는 토큰은 예전처럼 거절')
+    assert.match(refused.text, /invalid or expired user JWT/)
+    h.push({ type: 'tool_start', tool: 'browser_task', input: { goal: GOAL } })
+    const r = await outcome(mcp(stale, conv, 'browser_task', { goal: GOAL, start_url: `${site.url}?ms=800` }), stale, conv)
+    assert.equal(r.error, false, r.text.slice(0, 400))
+    assert.equal(r.out.state, 'done', r.text.slice(0, 400))
+    h.push({ type: 'tool_end', tool: 'browser_task', output: r.text })
+    // a call the agent service started and never answered (deepagents sends no event for a call that failed)
+    h.push({ type: 'tool_start', tool: 'browser_task_wait', input: { task_id: r.out.task_id } })
+    answer(h, `스튜디오에서 ${r.out.summary}`)
+    await p
+    assert.ok(turn.finished)
+    // the turn is over: a call already on its way is still taken for a moment, then the token is the auth server's to judge again
+    assert.ok(AGT.handed(stale), 'GRACE 동안은 남는다')
+    AGT._test.prune(Date.now() + AGT.GRACE_MS + 1000)
+    const late = await mcp(stale, conv, 'browser_task_wait', { task_id: r.out.task_id, seconds: 1 })
+    assert.equal(late.error, true, '끝난 턴의 토큰은 거절')
+    // the journal: the task — where it ran, its actions with their times, how it ended — and the agent's calls that named it
+    await J.flush()
+    const get = async (jwt, qs) => (await realFetch(`${jurl}?${qs}`, { headers: { Authorization: `Bearer ${jwt}` } })).json()
+    const task = (await get(aSession.access_token, `task=${r.out.task_id}`)).rows
+    const kinds = task.map((x) => `${x.source}:${x.kind}`)
+    for (const k of ['agent:browser_task', 'browser:start', 'browser:act', 'browser:end', 'mcp:call']) assert.ok(kinds.includes(k), `${k} in ${kinds.join(' ')}`)
+    const act = task.find((x) => x.kind === 'act')
+    assert.ok(Number.isFinite(act.data.ms?.llm) && act.data.tool, JSON.stringify(act.data))
+    assert.equal(task.find((x) => x.kind === 'end').data.state, 'done')
+    assert.equal(task.find((x) => x.source === 'agent').data.attended, true, '사람의 턴에서 시작한 작업')
+    const thread = (await get(aSession.access_token, `thread=${mainA}`)).rows.filter((x) => x.conv === conv || x.task_id === r.out.task_id)
+    const tk = thread.map((x) => `${x.source}:${x.kind}`)
+    for (const k of ['agent:start', 'agent:tool', 'agent:tool_end', 'agent:tool_unanswered', 'agent:end', 'mcp:handed_token']) assert.ok(tk.includes(k), `${k} in ${tk.join(' ')}`)
+    const starts = thread.filter((x) => x.kind === 'start' && x.source === 'agent')
+    assert.ok(starts.length && starts.every((x) => x.data.token_left_s > 0), `넘길 때 토큰에 남은 시간: ${JSON.stringify(starts)}`)
+    assert.deepEqual(thread.find((x) => x.kind === 'tool_unanswered').data.tools.map((t) => t.tool), ['browser_task_wait'])
+    assert.equal(JSON.stringify(thread).includes(stale), false, '토큰은 기록에 없다')
+    // someone else gets nothing of it
+    assert.deepEqual((await get(bSession.access_token, `task=${r.out.task_id}`)).rows, [])
+    assert.deepEqual((await get(bSession.access_token, `thread=${mainA}`)).rows, [])
+  } finally {
+    jsrv.close()
+  }
+})

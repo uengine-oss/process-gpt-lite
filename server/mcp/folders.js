@@ -5,7 +5,8 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import { userFromJwt, q } from '../lib/supa.js'
+import { q } from '../lib/supa.js'
+import { mcpUser } from '../lib/agentTokens.js'
 import { catalog, extract } from '../lib/folders/indexer.js'
 import * as S from '../lib/folders/service.js'
 import { L, asUser } from '../lib/lang.js'
@@ -197,7 +198,7 @@ export function mountFolders(app) {
   app.post('/mcp/folders', async (req, res) => {
     let jwt = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
     if (/^\{\{\s*user_jwt\s*\}\}$/.test(jwt)) jwt = ''
-    const user = jwt ? await userFromJwt(jwt) : null
+    const user = jwt ? await mcpUser(jwt, { conv: req.headers['x-conversation-id'] || null, path: req.path }) : null
     if (jwt && !user) return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized: invalid or expired user JWT' }, id: null })
     // (the agent's conversation, as pgpt-mail and pgpt-browser read it: which chat's files folder_put means)
     const server = buildServer(user, { conv: conversationOf(req.headers['x-conversation-id']) })

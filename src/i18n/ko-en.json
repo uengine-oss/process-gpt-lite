@@ -3708,6 +3708,7 @@
   "프로젝트 카드를 준비하고 있어요…": "Preparing the project card…",
   "물어볼 게 있어요": "Needs your answer",
   "계획 · 확인하는 중": "Plan · checking",
+  "확인 못 함": "not checked",
   "계획과 다르게 진행했어요": "This went differently from the plan",
   "물어볼 게 있어 멈췄어요": "Stopped to ask you",
   "프로젝트 카드를 만들지 못했어요. 다시 눌러 주세요.": "I couldn't prepare the project card. Please press it again.",
@@ -4200,7 +4201,12 @@
   "· 지우기 전 판 · 읽기 전용": "· the version before it was deleted · read only",
   "휴지통에 있는 파일이라 지우기 전 판을 읽기만 해요. 문서 카드는 되살린 뒤에 다시 생겨요.": "This file is in the trash: its version before deletion is read only. Its document card comes back once it is restored.",
   "채팅에서 이 폴더로 정리했던 파일 카드는 카드의 사본을 되살려 두어 그대로 열려요.": "Chat file cards filed into this folder get their own copy back, so they keep opening.",
-  "채팅의 파일 카드와 메신저 공유가 가리키는 이 폴더의 파일은 남겨 두어 그대로 열려요.": "Files of this folder that chat file cards and messenger shares point at are kept, so they keep opening."
+  "채팅의 파일 카드와 메신저 공유가 가리키는 이 폴더의 파일은 남겨 두어 그대로 열려요.": "Files of this folder that chat file cards and messenger shares point at are kept, so they keep opening.",
+  "작업 기록": "Run log",
+  "기록 복사": "Copy log",
+  "기록이 없어요": "Nothing recorded yet",
+  "복사하지 못했어요": "Couldn't copy",
+  "기록을 불러오지 못했어요": "Couldn't load the log"
  },
  "patterns": [
   [
@@ -9710,6 +9716,10 @@
   [
    "에이전트가 채우지 못한 체크포인트 {0}개",
    "{0} checkpoints the agent did not meet"
+  ],
+  [
+   "{0}줄",
+   "{0} lines"
   ]
  ],
  "context": [

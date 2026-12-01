@@ -388,6 +388,9 @@ services:
       PRO_TEMP_SWEEP_MINUTES: ${TEMP_SWEEP_MINUTES:-30}
       PRO_FOLDER_TRASH_DAYS: ${FOLDER_TRASH_DAYS:-30}
       PRO_FOLDER_TRASH_SWEEP_HOURS: ${FOLDER_TRASH_SWEEP_HOURS:-24}
+      # the run journal — what browser tasks and agent turns did, for a post-mortem (README 「운영 설정」; 0 days: kept, RUN_JOURNAL=0: none)
+      PRO_RUN_JOURNAL: ${RUN_JOURNAL:-1}
+      PRO_RUN_JOURNAL_DAYS: ${RUN_JOURNAL_DAYS:-14}
       PRO_MCP_HUB_URL: http://mcp-hub:8500
       PRO_MCP_VALIDATE_BASE: http://server:8787
       PRO_MCP_RUNTIME_BASE: http://server:8787

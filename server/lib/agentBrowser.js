@@ -39,6 +39,7 @@ import { mainThread, setThreadStatus } from './store.js'
 import { scopePattern } from './projectTopics.js'
 import { L } from './lang.js'
 import { config } from '../config.js'
+import * as J from './runJournal.js'
 
 // the agent's MCP call waits at most a few minutes for the answer (deepagents' streamable-HTTP read timeout is 5)
 export const WAIT_MS = () => Math.min(Number(process.env.PRO_BROWSER_TOOL_MS) || 240000, 240000)
@@ -330,6 +331,9 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   try { rec.id = await Promise.race([card, settled.then((r) => r?.taskId || null)]) } finally {
     if (!rec.id) rec.id = `failed-${Date.now()}`
     keep(rec)
+    // (the run journal: whether it acts for the person or only reads, and why — lib/runJournal.js)
+    J.note({ userId: rec.userId, threadId: rec.threadId || null, taskId: rec.id, conv: rec.conv || null, source: 'agent', kind: 'browser_task',
+      data: { attended: !!rec.attended, ...(rec.from ? { from: rec.from } : {}), how: who.how || null, ...(readOnlyWhy ? { read_only_why: readOnlyWhy } : {}), sites: sites.length, skill: rec.skill || null, host: hostOf(startUrl) || null } })
     uncount()
   }
   // what came of the files the agent named (givenShape — on the call's first answer)
