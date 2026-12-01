@@ -3,7 +3,7 @@
 //   node --test test/desktopRelease.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { older, pickLatest, latestDesktop, pending, _reset } from '../lib/localAgents/desktopRelease.js'
+import { older, pickLatest, latestDesktop, pending, _reset, DESKTOP_REPO, LITE_REPO } from '../lib/localAgents/desktopRelease.js'
 
 const saved = { latest: process.env.PRO_DESKTOP_LATEST, repo: process.env.PRO_DESKTOP_RELEASES_REPO }
 test.afterEach(() => {
@@ -81,4 +81,37 @@ test('a fixed version, or no offer at all', () => {
   delete process.env.PRO_DESKTOP_LATEST
   process.env.PRO_DESKTOP_RELEASES_REPO = 'off'
   assert.equal(latestDesktop({ fetchImpl: () => { throw new Error('must not be called') } }), null)
+})
+
+test('DR-U-06 the desktop repository (vX.Y.Z) and this one (desktop-vX.Y.Z): the newer is offered — a server vX.Y.Z here never counts', async () => {
+  // (2026-12-01: 0.2.12 came out of the desktop repository only and the offer kept saying 0.2.8)
+  delete process.env.PRO_DESKTOP_LATEST
+  delete process.env.PRO_DESKTOP_RELEASES_REPO
+  assert.equal(pickLatest([{ tag_name: 'v0.2.12' }, { tag_name: 'desktop-v0.2.9' }, { tag_name: 'v0.2.13', draft: true }], 'app'), '0.2.12')
+  assert.equal(pickLatest([{ tag_name: 'v0.9.0' }, { tag_name: 'desktop-v0.2.8' }]), '0.2.8')
+  const byRepo = {
+    [DESKTOP_REPO]: [{ tag_name: 'v0.2.12' }, { tag_name: 'v0.2.8' }],
+    [LITE_REPO]: [{ tag_name: 'v0.9.0' }, { tag_name: 'desktop-v0.2.8' }],
+  }
+  const calls = []
+  const fetchImpl = async (url) => {
+    calls.push(url)
+    const repo = url.replace('https://api.github.com/repos/', '').replace('/releases?per_page=30', '')
+    return { ok: true, json: async () => byRepo[repo] || [] }
+  }
+  latestDesktop({ fetchImpl, now: 1000 }); await pending()
+  assert.deepEqual(calls, [`https://api.github.com/repos/${DESKTOP_REPO}/releases?per_page=30`, `https://api.github.com/repos/${LITE_REPO}/releases?per_page=30`])
+  assert.equal(latestDesktop({ fetchImpl, now: 2000 }), '0.2.12')
+  // one repository out of reach: the other still answers
+  _reset()
+  const half = async (url) => { if (url.includes(DESKTOP_REPO)) throw new Error('down'); return fetchImpl(url) }
+  latestDesktop({ fetchImpl: half, now: 1000 }); await pending()
+  assert.equal(latestDesktop({ fetchImpl: half, now: 2000 }), '0.2.8')
+  // one repository named: only that one, its vX.Y.Z counts; 'off': no offer
+  _reset(); process.env.PRO_DESKTOP_RELEASES_REPO = DESKTOP_REPO; calls.length = 0
+  latestDesktop({ fetchImpl, now: 1000 }); await pending()
+  assert.equal(calls.length, 1)
+  assert.equal(latestDesktop({ fetchImpl, now: 2000 }), '0.2.12')
+  _reset(); process.env.PRO_DESKTOP_RELEASES_REPO = 'off'
+  assert.equal(latestDesktop({ fetchImpl, now: 1000 }), null)
 })
