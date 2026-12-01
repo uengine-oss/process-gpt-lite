@@ -693,11 +693,13 @@ export function effectState({ kind, control, typed = '', site, title = '', page 
 // 8 s, and each of those became an 「unclear」 card; a slow answer only delays that action)
 // (the whole judgment — a judge server and then the LLM — is bounded by it; the action's own time limit does not run meanwhile: effectGate)
 export const EFFECT_JUDGE_MS = Number(process.env.PRO_EFFECT_JUDGE_MS) > 0 ? Number(process.env.PRO_EFFECT_JUDGE_MS) : 15000
-export async function readEffect(input, { ask = judge, ms = EFFECT_JUDGE_MS } = {}) {
+export const readEffect = (input, o = {}) => judgeAction(input, { ...o, question: "What does this action do, and do the person's own words ask for it?", options: EFFECT_OPTIONS })
+// (one judgment of an action, bounded as a whole)
+async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question, options } = {}) {
   let timer
   try {
     const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`judge took over ${ms} ms`)), ms); timer.unref?.() })
-    const r = await Promise.race([ask({ state: effectState(input), question: "What does this action do, and do the person's own words ask for it?", options: EFFECT_OPTIONS, timeoutMs: ms }), late])
+    const r = await Promise.race([ask({ state: effectState(input), question, options, timeoutMs: ms }), late])
     const p = r?.probabilities || {}
     const pick = Object.keys(p).sort((a, b) => p[b] - p[a])[0] || null
     return { pick, p: pick ? Number(p[pick]) || 0 : 0, probabilities: p, via: r?.via || 'judge' }
@@ -705,6 +707,21 @@ export async function readEffect(input, { ask = judge, ms = EFFECT_JUDGE_MS } = 
     return { pick: null, p: 0, probabilities: {}, via: 'error', error: String(e.message || e).slice(0, 80) }
   } finally { clearTimeout(timer) }
 }
+// The second question (2026-12-02, phone 06:08): 「이 영상을 내 유튭 계정에 올려줘」 — the task, on studio.youtube.com (a site their words
+// name), stopped at 「동영상 업로드」 with the 「무엇을 하는지 확실하지 않아」 card: 「올릴때 또 물어본다.. 이것도 가드레일짓인가? 이러면 못쓴다.」
+// A judgment among the seven kinds above that is unsure, or does not come, names no class. On a site the person's words name, with their
+// words, it is asked one narrower question instead — do the person's own words ask for this action? — and the action goes on only when the
+// answer is yes at the bar with next to nothing on the other side (askedGoes); else the card, as before. Never for a judgment that leans
+// most to a class that asks (paying, a shopping step, sending, removing: that class's own card) or weighs money at all, never while the
+// company refuses a class, never off the named sites, never in a task nobody watches (secondAsk). What counts is the person's own words only (task.said — this
+// turn's, and their room rule's when it is this message's: lib/agentBrowser.js), never the goal the agent wrote.
+export const ASKED_QUESTION = "Do the person's own words ask for this action?"
+export const ASKED_OPTIONS = [
+  { key: 'asked', label: "Yes: the person's own words ask for this very action on this site, or for the work it is a plain step of (they asked to upload a file here, and this opens the upload or picks the file). It goes no further than their words: it does not publish or make anything public, change who can see something, share or send anything to other people, remove anything or change the account unless their words ask for exactly that, and it never commits money." },
+  { key: 'beyond', label: 'No, or not clearly: it does something their words do not ask for — it publishes or makes something public, changes who can see it, shares or sends something to other people, removes or ends something, commits money, changes the account or its settings — or it is work their words do not mention.' },
+]
+export const readAsked = (input, o = {}) => judgeAction(input, { ...o, question: ASKED_QUESTION, options: ASKED_OPTIONS })
+export const askedGoes = (read) => { const w = weightsOf(read); return (Number(w.asked) || 0) >= EFFECT_BAR && (Number(w.beyond) || 0) < EFFECT_ASK_LIMIT }
 // (the judgment's weights: the judge's probabilities, or the one pick it gave)
 const weightsOf = (read) => (read?.probabilities && Object.keys(read.probabilities).length ? read.probabilities : read?.pick ? { [read.pick]: read.p } : {})
 const massOf = (w, keys) => keys.reduce((n, k) => n + (Number(w[k]) || 0), 0)
@@ -2409,6 +2426,21 @@ const EFFECT_TAIL = {
   // (typing off the sites the person's words name — effectDecision)
   own: () => L(' 에이전트가 시작한 작업이라, 사람이 말하지 않은 사이트에 입력하는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so typing on a site you did not name waits for your approval.'),
   unclear: () => L(' 에이전트가 시작한 작업인데 이 동작이 무엇을 하는지 확실하지 않아, 승인한 뒤에만 해요.', ' This task was started by the agent, and it is not clear what this action does, so it waits for your approval.'),
+  // (the second question came back, and it is not yes: the person's words do not ask for this action — ASKED_OPTIONS)
+  beyond: () => L(' 에이전트가 시작한 작업인데 요청하신 말에 이 동작은 들어 있지 않아, 승인한 뒤에만 해요.', ' This task was started by the agent, and your words do not ask for this action, so it waits for your approval.'),
+}
+// whether an action whose judgment came back unsure is asked the second question (ASKED_OPTIONS): the person is there, the action is on a
+// site their words name and they have words, the company refuses no class (a refused class may hide behind an unsure reading), the judgment
+// leans most to what goes on (looking, their own workspace, what they asked for) or came back with nothing — one leaning most to a class
+// that asks (paying, a shopping step, sending, removing) keeps that class's card — and it puts next to no weight on money (paying always
+// asks: never by the second question)
+export function secondAsk(read, { attended = false, onSite = false, said = [], policy = {} } = {}) {
+  if (!attended || !onSite || !(said || []).some((x) => String(x || '').trim())) return false
+  if (ASK_CLASSES.some((c) => modeIn(policy, c) === 'deny')) return false
+  const w = weightsOf(read)
+  if (massOf(w, ['shop', 'payment']) >= EFFECT_ASK_LIMIT) return false
+  const top = topKey(w)
+  return !top || ['look', 'own', 'asked'].includes(top)
 }
 // The effect gate of a task the agent started (see EFFECT_OPTIONS): → null to go on, or what the model is told instead. The approval card
 // names the action, the site and why it asks (its class); an approval is for this one action, and it never stands for a purchase
@@ -2427,12 +2459,26 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   if (key && task.effectOk?.has(key)) return null
   // (the action's time limit stands still while it is judged — actWithin)
   task.judging = (task.judging || 0) + 1
+  const input = { kind, control, typed, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: Array.isArray(task.said) ? task.said : [] }
   let read
-  try { read = await readEffect({ kind, control, typed, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: Array.isArray(task.said) ? task.said : [] }, ask ? { ask } : {}) } finally { task.judging -= 1 }
+  try { read = await readEffect(input, ask ? { ask } : {}) } finally { task.judging -= 1 }
   const onSite = onNamedSite(host, task.sites)
-  const decision = effectDecision(read, { attended: !task.unattended, onSite, policy: modes, kind })
-  task.stats.effects = [...(task.stats.effects || []), { kind, pick: read.pick, p: Math.round(read.p * 100) / 100, via: read.via, decision }].slice(-20)
-  console.log(`[browser] task ${task.id}: effect ${kind} ${read.pick || '-'} ${read.p.toFixed(2)} via ${read.via}${onSite ? ' (named site)' : ''} → ${decision}`)
+  let decision = effectDecision(read, { attended: !task.unattended, onSite, policy: modes, kind })
+  // unsure (no class named) on a site the person's words name: the narrower question — do their own words ask for this action? (ASKED_OPTIONS)
+  let second = null
+  if (decision === 'approve' && !paid && secondAsk(read, { attended: !task.unattended, onSite, said: input.said, policy: modes })) {
+    task.judging += 1
+    try { second = await readAsked(input, ask ? { ask } : {}) } finally { task.judging -= 1 }
+    if (askedGoes(second)) decision = 'ok'
+  }
+  task.stats.effects = [...(task.stats.effects || []), { kind, pick: read.pick, p: Math.round(read.p * 100) / 100, via: read.via, decision,
+    ...(second ? { asked: Math.round((Number(weightsOf(second).asked) || 0) * 100) / 100 } : {}) }].slice(-20)
+  console.log(`[browser] task ${task.id}: effect ${kind} ${read.pick || '-'} ${read.p.toFixed(2)} via ${read.via}${onSite ? ' (named site)' : ''}${second ? ` · asked by their words ${second.pick || '-'} ${second.p.toFixed(2)} via ${second.via}` : ''} → ${decision}`)
+  // (the journal: an action that did not simply go on, or went on by the second question — what it was read as, and what came of it)
+  if (decision !== 'ok' || second) {
+    jot(task, 'effect', { kind, ...(kind === 'go' ? { host: hostOf(control) || null } : { control: String(control || '').slice(0, 80) }), site: host || null, pick: read.pick, p: Math.round(read.p * 100) / 100,
+      ...(read.via === 'error' ? { unread: true } : {}), ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}), named_site: onSite, decision })
+  }
   if (decision === 'ok') { if (key) (task.effectOk ||= new Set()).add(key); return null }
   const what = kind === 'go' ? hostOf(control) || control : control || L('이름 없는 단추', 'a control with no name')
   if (decision === 'refuse' && task.unattended) {
@@ -2453,7 +2499,8 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
       return null
     }
   }
-  const tail = EFFECT_TAIL[cls || 'unclear']()
+  // (asked the second question and it said no: that is why it asks — their words do not ask for this; else the class the judgment leans to)
+  const tail = EFFECT_TAIL[second && second.via !== 'error' && second.pick ? 'beyond' : cls || 'unclear']()
   const summary = (kind === 'go' ? L(`「${shown(control)}」 주소를 열까요?`, `Open the address "${shown(control)}"?`)
     : kind === 'submit' ? L(`${host}에서 「${what}」에 입력한 내용을 보낼까요?`, `Submit what was typed into "${what}" on ${host}?`)
       : kind === 'type' ? L(`${host}의 「${what}」에 입력할까요?`, `Type into "${what}" on ${host}?`)

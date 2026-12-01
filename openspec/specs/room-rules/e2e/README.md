@@ -31,6 +31,7 @@ cd server && node test/room-rules.e2e.mjs && node test/browser-walls.live.mjs   
 | project-room: 녹화의 순서(바로잡는 말) / 메인 채팅의 다른 요청 | `browser-replaces-turn.test.js`, `room-rules.e2e.mjs`(실제 라우터가 skill notebooklm · 앞서 올린 링크) |
 | project-room: 팟캐스트 MP3 | F-NB-04(206 · 재생) |
 | office-mobile: 휴대폰 세로로 연다 / 넓은 화면 / 넘겨 본다 / 가로로 돌린다 / 다른 문서 | F-OM-01~04 |
+| room-rules: 규칙의 말은 에이전트가 시작한 브라우저 작업에서도 — 링크만 · 다른 사람이 정한 규칙 (2026-12-02) | `agentBrowser-room-rule.test.js`, `browser-replaces-turn.test.js`(스킬 없는 규칙의 턴에 `ruleRun` · 규칙의 `by`), F-AB-07 — 증거는 `openspec/specs/agent-browser/e2e/README.md` |
 
 결과(`results/`): 단위 56/56, `browser-walls.e2e.mjs` 15/15. 그 밖의 실행 결과는 PR #4 본문에 있다: `takeover.e2e.mjs` 10/10, Playwright F-NB · F-RR · F-BD · F-MR 20/20, F-OM 4/4.
 
