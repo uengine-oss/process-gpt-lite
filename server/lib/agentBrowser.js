@@ -318,7 +318,9 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   let cardOf
   const card = new Promise((r) => { cardOf = r })
   let running
-  try { running = Promise.resolve(run({ ...args, byAgent: true, onCard: (id) => cardOf(id) })) } catch (e) { uncount(); throw e }
+  // (conv: the conversation the agent's turn runs in — the card is that sub-topic's (lib/projectTopics.js taskRows), not that of a message
+  // sent meanwhile: review #179-2)
+  try { running = Promise.resolve(run({ ...args, ...(conv ? { conv: String(conv) } : {}), byAgent: true, onCard: (id) => cardOf(id) })) } catch (e) { uncount(); throw e }
   // (tenant: the company the call came in for — the task's own address answers only there)
   // (from: what told it the person is there — their live turn, or their request in the records when no turn here knows of it)
   const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: person && !acting, byAgent: true, turn, said, goal,

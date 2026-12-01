@@ -379,7 +379,9 @@ function runBrowser({ user, session, threadId, goal, startUrl, skill, files = []
   // is what the judge found likeliest: lib/browserQueue.js queueDefault); a task this turn finishes first comes before it
   const st = turnCtx.getStore()
   const queue = { asked: String(asked?.text ?? '').trim() || goal, default: st?.waitRead?.default || 'after' }
-  runBrowserTask({ userId, threadId, goal, startUrl, files, skill, own, queue, background, ...(words ? { said: words } : {}), ...(st?.after ? { after: st.after.taskId } : {}) })
+  // (the conversation of the turn that starts it, when it has one — the card is that sub-topic's: lib/projectTopics.js taskRows)
+  const conv = st?.turn?.conv && !String(st.turn.conv).startsWith('none:') ? String(st.turn.conv) : null
+  runBrowserTask({ userId, threadId, goal, startUrl, files, skill, own, queue, background, ...(conv ? { conv } : {}), ...(words ? { said: words } : {}), ...(st?.after ? { after: st.after.taskId } : {}) })
     .then((r) => postBrowserResult(userId, threadId, r))
     .catch((e) => { console.warn('[browser]', e.message); addMessage(userId, threadId, 'agent', 'text', { text: L('브라우저 작업을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.', "I couldn't start the browser task. Please try again in a moment."), failed: true }) })
 }
@@ -1994,6 +1996,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (not with an answer that resumes a run: deepagents goes on from the question and does not read the message — the plan waits for the next turn)
   const planMsg = thread?.kind === 'project' && mode !== 'skill' && !narrow && !resume ? planForAgent(turn.conv || thread?.conversation_id, await PN.noteRow(user.id, threadId).catch(() => null)) : { text: '', commit: () => {} }
   const projectPlan = planMsg.text
+  // 이 방의 브라우저 작업(lib/projectTopics.js taskNote): what the room's tasks under way or lately ended stand at and brought back — data the
+  // agent answers a question about them from (2026-12-01: 「왜 podcast 는 만들어놓고 안줘?」 answered from an older conversation's podcast)
+  // (a person's own words only — not a message the server composed (a task's handback: the agent reads that task's result with
+  // browser_task_wait, never from page text in the message — AB-I-04), a habit or other automatic turn, a resumed run, skill authoring,
+  // a scheduled or background one)
+  const ownWords = adopted && !store?.composed && !store?.auto && !store?.handback && !store?.habitId
+  const taskFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background ? await PT.taskNoteFor(threadId) : ''
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
@@ -2015,7 +2024,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
         // English mode: the language instruction goes last, after what the person said and the hints
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + planText + folderNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + planText + folderNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
