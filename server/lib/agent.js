@@ -2005,10 +2005,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // a scheduled or background one)
   const ownWords = adopted && !store?.composed && !store?.auto && !store?.handback && !store?.habitId
   const taskFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background ? await PT.taskNoteFor(threadId) : ''
-  // 이 방의 최근 결과물(lib/roomOutputs.js outputsNote): the room's latest file cards, newest first — what the person points at with 「이 영상」
-  // when the turn starts a conversation of its own (2026-12-02 녹화: a 「내 PC」 run's video card right above, a new topic, and the agent said
-  // 「이 대화 … 에는 영상 파일이 없어요」). The same turns as the tasks' note
-  const outputFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background ? await RO.outputsNoteFor(threadId) : ''
+  // 이 방의 최근 결과물(lib/roomOutputs.js outputsNoteFor): the latest file cards, newest first, as data — what the person points at with
+  // 「이 영상」 when the turn starts a conversation of its own (2026-12-02 녹화: a 「내 PC」 run's video card right above, a new topic, and the
+  // agent said 「이 대화 … 에는 영상 파일이 없어요」). A project room's; in the main chat only the conversation this turn goes to (when known
+  // here — a turn the router forwards learns it only then) and the one the person was just in. The same turns as the tasks' note
+  const noteConv = turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : pin?.conversationId || null
+  const outputFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background
+    ? await RO.outputsNoteFor({ threadId, userId: user.id, kind: thread?.kind, conv: noteConv, except: userMsgId }) : ''
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new

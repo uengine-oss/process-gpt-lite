@@ -263,7 +263,7 @@ export async function routeProject({ user, thread, text, ahead = [], except = nu
   try {
     const current = thread.conversation_id || null
     const [topics, tasks, msgs] = await Promise.all([topicsOf(user.id, thread.id), taskContexts(thread.id),
-      RO.roomMessages(thread.id).catch((e) => { console.warn('[topics] room facts', e.message); return [] })])
+      RO.roomMessages(thread.id, user.id).catch((e) => { console.warn('[topics] room facts', e.message); return [] })])
     const origin = topics.length ? null : await originTopic(user.id, thread).catch((e) => { console.warn('[topics] origin', e.message); return null })
     const facts = RO.topicFacts(msgs, { except, current })
     const contexts = routeContexts({ topics: origin ? [origin] : topics, ahead, tasks, facts })

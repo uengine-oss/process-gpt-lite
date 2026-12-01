@@ -16,7 +16,7 @@ import { config } from '../config.js'
 import { q } from './supa.js'
 import { L } from './lang.js'
 import { isFolderRoom } from './folders/work.js'
-import { fileKind, originOf, shortBy } from './roomOutputs.js'
+import { fileKind, originOf, shortBy, clean } from './roomOutputs.js'
 
 // what kind of file a name is, said to the model (lib/roomOutputs.js — a lookup by extension, as the screens' file cards do)
 export { fileKind }
@@ -101,7 +101,7 @@ export function factLine(f, { justIn = false, now = Date.now() } = {}) {
   if (justIn) parts.push(L(`방금까지 사람이 있던 대화(마지막 턴 ${ago(f.at, now)})`, `The conversation the person was just in (last turn ${ago(f.at, now)})`))
   else if (f?.at) parts.push(L(`마지막 턴 ${ago(f.at, now)}`, `Last turn ${ago(f.at, now)}`))
   const docs = [...(f?.docs || [])].sort((a, b) => b.at - a.at).slice(0, 3)
-  if (docs.length) parts.push(L('다룬 파일: ', 'Files: ') + docs.map((d) => `${d.name}(${[fileKind(d.name), L(...HOW[d.how]), d.by].filter(Boolean).join(', ')})`).join(', '))
+  if (docs.length) parts.push(L('다룬 파일: ', 'Files: ') + docs.map((d) => `${clean(d.name, 60, { dots: true })}(${[fileKind(d.name), L(...HOW[d.how]), d.by].filter(Boolean).join(', ')})`).join(', '))
   return parts.join(' · ')
 }
 

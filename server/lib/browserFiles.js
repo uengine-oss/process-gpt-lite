@@ -30,7 +30,10 @@ export const fromText = (from) => L(FROM[from]?.[0] || from, FROM[from]?.[1] || 
 const nfc = (s) => String(s ?? '').normalize('NFC')
 export const sameName = (a, b) => !!a && !!b && nfc(a) === nfc(b)
 // where a candidate's bytes are: the same file shown on two cards is one file, two files with one name are two
-const placeOf = (c) => c.src?.slug ? `folder:${c.src.slug}:${c.src.path}` : c.src?.share ? `share:${c.src.share}`
+// (a 「내 PC」 run's card: the path it has in the run's folder — the same file carded again after the run wrote it again is one file, the
+// newest card standing for it; lib/roomOutputs.js cardPlace says the same for 「이 방의 최근 결과물」)
+const localPlace = (l) => `local:${l.folder || ''}/${l.path}`
+const placeOf = (c) => c.src?.slug ? `folder:${c.src.slug}:${c.src.path}` : c.src?.share ? `share:${c.src.share}` : c.src?.local?.path ? localPlace(c.src.local)
   : c.src?.private || c.src?.key || c.src?.path || c.src?.url ? `at:${c.src.private || c.src.key || c.src.path || c.src.url}` : c.id
 
 // → [{ id, name, kind, size, from, src }] newest first, one per name and place. deps: the folder and share helpers (tests)
@@ -49,7 +52,8 @@ export async function fileCandidates(user, threadId, { deps = {}, all = false } 
     // (a private card — a mail's attachment, a page a task printed — by its private key: read from the private bucket, never an address)
     // (an edited copy of a mail's attachment is the person's mail, not something the AI made — lib/mailAttachments.js)
     // (a 「내 PC」 run's card — lib/localAgents/chat.js fileCards: its published copy, by its address or private key)
-    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}) } })
+    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
+      ...(c.localRun?.path ? { local: { folder: String(c.localRun.folder || ''), path: String(c.localRun.path) } } : {}) } })
   }
   // the folder the room works in (its main), as a member
   const folders = deps.folders || await import('./folders/service.js')
@@ -87,7 +91,10 @@ export function turnFiles(turn) {
 // them (ambiguous: where each is from, its size and path). → { found: [candidate], missing: [name], ambiguous: [{name, options}],
 // dropped: [name] (past the MAX_NAMED a task takes) } — nothing is looked up without a thread (nobody to give files for)
 export const MAX_NAMED = 10
-const described = (c) => ({ name: c.name, from: FROM[c.from]?.[1] || c.from, ...(c.size ? { size: c.size } : {}), ...(c.src?.path ? { path: c.src.path } : {}) })
+const described = (c) => ({ name: c.name, from: FROM[c.from]?.[1] || c.from, ...(c.size ? { size: c.size } : {}), ...(c.src?.path ? { path: c.src.path } : {}),
+  ...(c.src?.local?.path && !c.src?.path ? { path: c.src.local.path, ...(c.src.local.folder ? { folder: c.src.local.folder } : {}) } : {}) })
+// a 「내 PC」 card by the path it has in its run's folder (as 「이 방의 최근 결과물」 gives it), with or without the folder's name before it
+const localPath = (c, n) => !!c.src?.local?.path && (sameName(c.src.local.path, n) || sameName(`${c.src.local.folder}/${c.src.local.path}`, n))
 export async function namedFiles(user, threadId, names, { list = null, turn = null, deps = {} } = {}) {
   const asked = [...new Set((Array.isArray(names) ? names : []).map((n) => nfc(n).trim()).filter(Boolean))]
   const wanted = asked.slice(0, MAX_NAMED), dropped = asked.slice(MAX_NAMED)
@@ -101,7 +108,7 @@ export async function namedFiles(user, threadId, names, { list = null, turn = nu
   const found = [], missing = [], ambiguous = []
   for (const n of wanted) {
     const base = path.posix.basename(n)
-    const hits = [all.filter((c) => sameName(c.src?.path, n)), all.filter((c) => sameName(c.name, n)),
+    const hits = [all.filter((c) => sameName(c.src?.path, n) || localPath(c, n)), all.filter((c) => sameName(c.name, n)),
       all.filter((c) => sameName(c.name, base) || sameName(c.src?.path && path.posix.basename(c.src.path), base))].find((t) => t.length) || []
     if (!hits.length) missing.push(n)
     else if (hits.length > 1) ambiguous.push({ name: n, options: hits.slice(0, 5).map(described) })
