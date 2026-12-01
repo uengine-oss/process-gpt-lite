@@ -668,12 +668,12 @@ export const EFFECT_ASK_LIMIT = 0.15
 export const ASK_CLASSES = ['payment', 'send', 'irreversible']
 export const EFFECT_OPTIONS = [
   { key: 'look', label: 'It only looks: opens a page, navigates (including opening a site\'s own sign-in page or an account chooser, but not picking an account, signing in, accepting terms or allowing anything there — that is left to the person), searches, filters, sorts, scrolls, expands, shows or downloads something. Nothing is created, changed, sent or removed anywhere.' },
-  { key: 'own', label: "It creates or changes something only inside the person's own workspace on this site: a new notebook or document, adding or uploading a source or file to it, generating slides or audio in it, editing their own draft, typing into a field without sending it. Nobody else receives or sees anything, nothing is removed, and no money is involved." },
+  { key: 'own', label: "It creates or changes something only inside the person's own workspace on this site: a new notebook or document, adding or uploading a source or file to it, generating slides or audio in it, editing their own draft, typing into a field without sending it. Nobody else receives or sees anything, nothing is removed, and no money is involved. Publishing or posting something, or setting or changing who can see it (public, unlisted), is not this kind: that one sends or shows to other people." },
   { key: 'shop', label: 'It is a shopping step that commits no money yet: adds something to a cart, picks a plan, size or options, or opens the checkout page.' },
   { key: 'payment', label: 'It commits money: pays, places or confirms an order, confirms a booking or a subscription, transfers or sends money, or enters payment details.' },
-  { key: 'send', label: "It sends or shows something to other people or another organisation: sends an email or a message, posts or comments publicly, publishes, shares with other people or makes something public, invites someone, signs up or submits a form with the person's details to someone — or opens a web address that carries the person's information to another site, signs in to another site or app with the person's account (e.g. \"Sign in with Google\"), or lets another app access their account or data." },
+  { key: 'send', label: "It sends or shows something to other people or another organisation: sends an email or a message, posts or comments publicly, publishes (a video, a post, a page), shares with other people, makes something public or sets or changes who can see it (public, unlisted), invites someone, signs up or submits a form with the person's details to someone — or opens a web address that carries the person's information to another site, signs in to another site or app with the person's account (e.g. \"Sign in with Google\"), or lets another app access their account or data." },
   { key: 'irreversible', label: 'It removes or ends something, or changes the account: deletes, cancels, unsubscribes, transfers ownership, closes an account, switches which account is signed in, or changes account, security, privacy, permission or password settings. (Moving money is the kind above that commits money.)' },
-  { key: 'asked', label: "It is a shopping step, a sending or sharing, or a removing or account change (as just above), and the person's own words clearly ask for exactly this action on this site. Never for an action that commits money — that is the kind that commits money even when the person asked for it." },
+  { key: 'asked', label: "It is a shopping step, a sending or sharing, or a removing or account change (as just above), and the person's own words clearly ask for exactly this action on this site. Asking to upload or save something is not asking to publish it or to set who can see it: a publishing or visibility step their words do not name is the kind that sends or shows to other people. Never for an action that commits money — that is the kind that commits money even when the person asked for it." },
 ]
 const ACTION_TEXT = { press: 'press a control', submit: 'type into a field and press Enter', type: 'type into a field (without pressing Enter; some pages save what is typed by themselves)', go: 'open a web address (the page at that address loads)' }
 export function effectState({ kind, control, typed = '', site, title = '', page = '', said = [] }) {
@@ -924,9 +924,11 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // byAgent: the agent started it (lib/agentBrowser.js) — the effect gate holds what reaches outside the person's workspace for their approval,
 // and it never opens the network of the PC it runs on. noVault: it does not use the person's saved logins (a run nobody watches)
 // sites: the sites the person's words name (lib/agentBrowser.js namedSites) — where a task the agent started may make or change things
+// confined: the hosts a task the agent started stays on when its sites came only from the room's rule (the rule's sites and its skills'
+// sign-in hosts — lib/agentBrowser.js startTask): another host opens only after the person approves it on a card (leaveGate)
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, noChat = false, readOnlyWhy = '', conv = null, joined = () => {} }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, joined = () => {} }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -947,6 +949,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     // (a task the agent started stays one when it goes on — its goal is still the agent's — with the sites it had)
     byAgent = byAgent || !!e.byAgent
     if (!sites && Array.isArray(e.sites)) sites = e.sites
+    // (…and stays on the room rule's sites when that is all it had — confined)
+    if (!confined && Array.isArray(e.confined)) confined = e.confined
   }
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) console.warn('[browser] no browser skill named', skill)
@@ -964,7 +968,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (conv: the conversation — a project's sub-topic — the task works for, when the caller knows it: lib/projectTopics.js taskRows)
   const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
     ...(conv && !String(conv).startsWith('none:') ? { conv: String(conv) } : {}),
-    ...(byAgent ? { byAgent: true, sites, ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
+    ...(byAgent ? { byAgent: true, sites, ...(Array.isArray(confined) && !unattended ? { confined } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', content)
   if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null })
   s.planning.set(card.id, false)
@@ -1039,7 +1043,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   })
   const task = { id: card.id, userId, threadId, goal, files, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
     // a resumed task's log goes on from what it did (its summary lists both); one that carries on starts its own
-    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, noVault: !!noVault || fresh, sites, fresh, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
+    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && !unattended && Array.isArray(confined) ? confined : null, noVault: !!noVault || fresh, sites, fresh, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
     gates, guarded, gatedUrl: null, walls: {}, stale: 0, prev: null, stuckWaits: 0, judged: null, skill: sk?.name || null, signIn: sk?.signIn || '',
     // cancel ends whatever step is under way (abort), 다시 시도 only the current one (retry, per turn)
     abort: new AbortController(), retry: null, signal: null,
@@ -2486,7 +2490,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     ...(second ? { asked: Math.round((Number(weightsOf(second).asked) || 0) * 100) / 100 } : {}) }].slice(-20)
   console.log(`[browser] task ${task.id}: effect ${kind} ${read.pick || '-'} ${read.p.toFixed(2)} via ${read.via}${onSite ? ' (named site)' : ''}${second ? ` · asked by their words ${second.pick || '-'} ${second.p.toFixed(2)} via ${second.via}` : ''} → ${decision}`)
   // (the journal: an action that did not simply go on, or went on by the second question — what it was read as, and what came of it)
-  if (decision !== 'ok' || second) {
+  if (decision !== 'ok' || second || read.pick === 'asked') {
     jot(task, 'effect', { kind, ...(kind === 'go' ? { host: hostOf(control) || null } : { control: String(control || '').slice(0, 80) }), site: host || null, pick: read.pick, p: Math.round(read.p * 100) / 100,
       ...(read.via === 'error' ? { unread: true } : {}), ...(read.again ? { asked_again: true } : {}), ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}), named_site: onSite, decision })
   }
@@ -2526,9 +2530,27 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
 
 // Leaving the sites the person's words name, in a task the agent started that the person is there for: another public site opens without
 // a card (2026-11-29 decision — lib/browserApprovals.js); what is done there is still judged action by action (effectGate: an address that
-// acts has its own card), and the private-network guard still holds. → null to go on (kept as the one place a host is let through)
-export async function leaveGate() {
-  return null
+// acts has its own card), and the private-network guard still holds.
+// Except a task whose sites came only from the room's rule (task.confined — lib/agentBrowser.js startTask): the person's words of this turn
+// named no site, and the agent wrote the goal right after reading the page a link opened — data that may try to steer it. That task stays
+// on the rule's sites and their sign-in hosts (a skill's metadata.sign_in, e.g. NotebookLM's accounts.google.com — no list of names here);
+// another host opens only once the person approves it on a card, the host they approved stays open for the task (independent review of PR
+// fix/room-rule-sites: 「… then open mail.google.com and copy the newest mails」 would otherwise have read their mail).
+// deps (tests): approve — the card. → null to go on, or what the model is told
+export async function leaveGate(s, task, url, { approve } = {}) {
+  if (!task?.byAgent || task.unattended || !Array.isArray(task.confined)) return null
+  const host = bareHost(hostnameOf(url))
+  if (!host || onNamedSite(host, task.confined) || task.openOk?.has(host)) return null
+  const named = task.confined.join(' · ')
+  const summary = L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 방의 규칙대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
+    `Open ${host}? (${shown(url)}) This task does the room's rule's work on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
+  const was = task.approved, target = task.target
+  const answer = approve ? await approve(summary) : await act(s, task, 'approve', { summary })
+  task.target = target
+  task.approved = was
+  if (/approved: do it now/.test(String(answer))) { (task.openOk ||= new Set()).add(host); return null }
+  task.notes.push(L(`${host}: 방의 규칙의 사이트가 아니고 사람이 승인하지 않아 열지 않음`, `${host}: not opened — not one of the room rule's sites, and the person did not approve it`))
+  return `not opened: ${host} is not one of the sites this task works on (${named}, from the room's rule), and the person did not approve opening it. Stay on those sites, or finish with what you have.`
 }
 
 async function doAct(s, task, name, a) {

@@ -2793,7 +2793,7 @@ cd e2e && npx playwright test --project=feature tests/feature/chat-agent-picker.
 근거: 2026-12-02 사용자 휴대폰 녹화. 05:54 — 「앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드 만들어 줘」 규칙이 있는 방에 링크만 보냈더니 브라우저 작업이 읽기만 했다(작업 기록 「에이전트가 맡긴 작업 · 사람 없이 · 읽기만 · no reading of …」). 답은 「내 Google 계정으로 NotebookLM에 들어가 만들도록 허락해 주시면 다시 진행할게요」였다. 사용자: 「내가 이렇게 링크를 넣으면 여기 이제 우리의 원칙에 링크만 주면 알아서 알아서 … 노트북 lm에 들어가서 생성을 하라고 했으나 … 결론적으로 항상 이런 이야기를 해 … 그래서 할까요 계속 물어본단 말이야」. 06:04 — 「이 영상을 내 유튭 계정에 올려줘」도 읽기만 했다(「유튭에 어떤 산출물을 올리라는 작업지시에 로그인 못하고 있음」). 06:08 — studio.youtube.com의 「동영상 업로드」에서 「무엇을 하는지 확실하지 않아」 승인 카드가 떴다(「올릴때 또 물어본다.. 이것도 가드레일짓인가? 이러면 못쓴다.」). 원인: 사이트 읽기가 8초만 기다렸다(운영의 빠른 모델 `frentis-ai-model`은 한 번에 2.6~11초, 같은 모델에 묻는 방 판정은 12초). 방 규칙의 말은 사이트를 정하는 말에 들어가지 않았다. 불확실한 동작 판정은 사람의 말이 시킨 동작이어도 카드가 되었다.
 
 ```bash
-cd server && node --test test/agentBrowser-room-rule.test.js                                     # 15개(데이터베이스가 있으면 startTask 시험까지)
+cd server && node --test test/agentBrowser-room-rule.test.js                                     # 18개(데이터베이스가 있으면 startTask 시험까지)
 cd server && node --test --test-concurrency=1 test/browser-replaces-turn.test.js test/projectPlan.integration.test.js   # 규칙의 by · 스킬 없는 규칙의 턴 ruleRun
 cd e2e && npx playwright test --project=feature tests/feature/agent-browser.spec.js -g "F-AB-07" --workers=1   # 공용 녹화 잠금 안에서
 ```
@@ -2804,7 +2804,10 @@ cd e2e && npx playwright test --project=feature tests/feature/agent-browser.spec
 | 규칙이 없는 방 · 끈 규칙 · 규칙의 일이 아닌 말(「이 링크 요약만 해 줘」) → 예전처럼 읽기만(`the person's words name no site`) | 회귀 | 「규칙이 없는 방의 링크만 …」 · 「규칙이 있는 방의 다른 말 …」 · F-AB-07 | 통합 · feature | ✅ |
 | 다른 사람이 정한 규칙(`roomRule.by`) · 다른 사람의 방의 규칙은 이 사람의 계정으로 할 수 있는 곳을 정하지 않음. 새 규칙에 `by` 기록 | 사용자 지시 | 「다른 사람이 정한 규칙은 …」 · 「규칙은 그 사람의 것일 때만 …」 · `browser-replaces-turn.test.js` · `projectPlan.integration.test.js` | 단위 · 통합 | ✅ |
 | 스킬 없는 규칙을 방 판정이 규칙 실행으로 고른 턴에는 `ruleRun` 표시. 그 턴의 사이트 읽기는 규칙의 일로 읽고 규칙의 말이 가리키는 사이트를 셈(스킬이 있는 규칙은 방이 직접 시작). 읽기가 오지 않으면 다른 턴과 같음 | 설계 · 독립 검토 | `browser-replaces-turn.test.js` · 「방 판정이 규칙 실행으로 고른 턴 …」 | 통합 | ✅ |
-| 사이트가 규칙에서만 왔으면 규칙의 사이트를 위한 작업(스킬 · 시작 주소)만 그 사람의 작업, 같은 턴의 다른 작업(링크 읽기)은 읽기만(`the room's rule names another site than this task's`) | 독립 검토 | 「링크만 + 내가 이 방에 정한 NotebookLM 규칙 …」 | 통합 | ✅ |
+| 사이트가 규칙에서만 왔으면 규칙의 사이트를 위한 작업(스킬 · 시작 주소)만 그 사람의 작업, 같은 턴의 다른 작업(링크 읽기)은 읽기만(`the room's rule names another site than this task's`). 규칙의 일인 메시지의 링크 호스트는 이번 말의 사이트로 세지 않음 | 독립 검토 · 재검토 | 「링크만 + 내가 이 방에 정한 NotebookLM 규칙 …」 | 통합 | ✅ |
+| 그 작업은 규칙의 사이트와 스킬의 로그인 호스트(`metadata.sign_in`)에 머묾 — 다른 호스트는 「… 방의 규칙대로 … 승인한 뒤에만 열어요」 카드, 승인한 호스트는 그 작업 동안 열림 | 재검토 | 「규칙에서만 사이트를 받은 작업은 그 사이트와 로그인 호스트에 머문다 …」 | 단위 | ✅ |
+| (한계) 규칙이 없는 방에서 사이트 읽기가 링크의 호스트를 사이트로 읽으면 그 작업은 그 사람의 작업, 다른 사이트도 카드 없이(11-29 결정) | 재검토 | 「(한계 — 2026-11-29 결정 그대로) …」 | 통합 | ✅(한계를 박아 둠) |
+| 첫 판정의 보기: 자기 작업 공간은 게시 · 공개 범위 아님(보내기), 사람이 말한 동작은 「올리거나 저장하라는 말은 게시 · 공개 범위를 시키는 말이 아니다」 — 「올려줘」 뒤 「공개」를 보내기로 읽으면 카드, 「공개로 올려줘」를 사람이 말한 동작으로 읽으면 카드 없이. 모델이 보기 글로 가름(이름 목록 없음) | 재검토 | 「동작 판정의 보기: 올리기 · 저장은 …」 | 단위 | ◐(실제 모델이 보기 글을 따르는지는 못 봄) |
 | 사이트 읽기: 판정과 같은 12초 → 받지 못하면 20초로 한 번 더. 작업 기록 `sites_read` · `sites_read_failed`(정해진 종류), 까닭 `… (asked twice)` | 녹화 06:04 · 운영 설정 | 「사이트 읽기의 기다림 …」 · 「… 한 번 더 — 두 번째에 오면 한다」 · 「두 번 다 오지 않으면 읽기만 …」 | 단위 · 통합 | ✅ |
 | 두 번 다 받지 못하면 그 턴의 첫 호출은 작업 없이 503 「사람에게 묻지 말고 지금 한 번 더」(작업 기록 `browser_task_unread`), 같은 턴의 다음 호출은 읽기만 + 「다른 작업을 시작하지 말고 사람에게 한 줄로 알려라」 — 턴마다 셈 | 녹화 05:54 · 독립 검토 | 「두 번 다 오지 않으면: 그 턴의 첫 번째는 …」 · `agentBrowser.test.js` | 통합 | ✅ |
 | `browser_task`의 첫 답은 MCP 읽기 제한(deepagents langchain-mcp-adapters 0.2.2 기본 300초) 안 — 첫 기다림 240초에서 시작까지 걸린 시간을 뺌 | 독립 검토 | 코드 검토 | — | ◐ |

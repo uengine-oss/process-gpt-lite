@@ -27,6 +27,7 @@ metadata:
   label: NotebookLM
   start_url: https://notebooklm.google.com/
   hosts: notebooklm.google.com, notebook.google.com
+  sign_in: accounts.google.com
 ---
 본문.
 `)
@@ -175,7 +176,9 @@ test('링크만 + 내가 이 방에 정한 NotebookLM 규칙: 작업은 내 계�
   const a = runs.at(-1)
   assert.deepEqual({ attended: rec.attended, why: rec.readOnlyWhy, rule: rec.rule?.applied }, { attended: true, why: '', rule: true })
   assert.deepEqual({ own: a.own, unattended: a.unattended, noVault: a.noVault, threadId: a.threadId }, { own: true, unattended: false, noVault: undefined, threadId: tid }, '내 브라우저 · 내 로그인')
-  assert.ok(a.sites.includes('notebooklm.google.com'), a.sites.join(','))
+  assert.deepEqual(a.sites, ['notebooklm.google.com', 'notebook.google.com'])
+  // (its sites came only from the rule: it stays on them and the skill's sign-in host — lib/browser.js leaveGate)
+  assert.deepEqual(a.confined, ['notebooklm.google.com', 'notebook.google.com', 'accounts.google.com'])
   assert.deepEqual(a.said, [LINK, RULE_SAID], '이번 말과 규칙의 말')
   assert.doesNotMatch(a.goal, /읽기만/)
   assert.ok(m.calls[0].user.includes(RULE_SAID), '사이트 읽기가 규칙의 말을 받았다')
@@ -192,12 +195,66 @@ test('링크만 + 내가 이 방에 정한 NotebookLM 규칙: 작업은 내 계�
   const d2 = await journalOf(r2)
   if (journal) assert.equal(d2?.room_rule, "applied, not to this task's site")
   AB._tasks.delete(r2.id)
-  // …and one that starts on the rule's site, with no skill, acts
+  // …and one that starts on the rule's site, with no skill, acts — confined to the rule's sites (no skill: no sign-in host of its own)
   const r3 = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '노트북을 만든다', startUrl: 'https://notebooklm.google.com/' }, { run, sitesOf: reading(linkReader()) })
-  assert.equal(r3.attended, true)
+  assert.deepEqual({ attended: r3.attended, confined: runs.at(-1).confined }, { attended: true, confined: ['notebooklm.google.com', 'notebook.google.com', 'accounts.google.com'] })
   AB._tasks.delete(r3.id)
+  // a reading that names the link's own host as this message's site (the rule is this message's): the link is the rule's object, not a
+  // place to work — the link-reading task still only reads, and the rule's task is still confined (independent review)
+  const hostReader = () => fakeModel([{ sites: ['example-blog.tistory.com'], skills: [], rule: true, rule_sites: [], rule_skills: ['notebooklm'] }])
+  const r4 = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '링크의 글을 읽어 요약한다', startUrl: LINK }, { run, sitesOf: reading(hostReader()) })
+  assert.deepEqual({ attended: r4.attended, why: r4.readOnlyWhy }, { attended: false, why: "the room's rule names another site than this task's" })
+  AB._tasks.delete(r4.id)
+  const r5 = await call(HARIN, conv, hostReader())
+  assert.deepEqual({ attended: r5.attended, sites: runs.at(-1).sites, confined: runs.at(-1).confined },
+    { attended: true, sites: ['notebooklm.google.com', 'notebook.google.com'], confined: ['notebooklm.google.com', 'notebook.google.com', 'accounts.google.com'] })
+  AB._tasks.delete(r5.id)
   t.finish()
 })
+
+test('(한계 — 2026-11-29 결정 그대로) 규칙이 없는 방에서 사이트 읽기가 링크의 호스트를 사이트로 읽으면 그 작업은 그 사람의 작업이고 다른 사이트로도 카드 없이 간다', { skip: !up }, async () => {
+  // what this message's own words name is the reading's to say (the person may mean 「이 블로그에 올려줘 https://…」): outside a rule
+  // the 11-29 decision stands — another public site opens without a card, and what is done there is judged action by action
+  const conv = `conv-rr-limit-${HARIN}`
+  const tid = await room(HARIN, conv)
+  const t = liveTurn(HARIN, tid, conv)
+  const rec = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '링크의 글을 읽어 요약한다', startUrl: LINK }, { run, sitesOf: reading(fakeModel([{ sites: ['example-blog.tistory.com'], skills: [] }])) })
+  assert.deepEqual({ attended: rec.attended, sites: runs.at(-1).sites, confined: runs.at(-1).confined ?? null }, { attended: true, sites: ['example-blog.tistory.com'], confined: null })
+  const BR = await import('../lib/browser.js')
+  assert.equal(await BR.leaveGate(null, { byAgent: true, unattended: false, sites: ['example-blog.tistory.com'], notes: [] }, 'https://mail.google.com/mail/u/0/', { approve: async () => { throw new Error('no card') } }), null)
+  t.finish()
+  AB._tasks.delete(rec.id)
+})
+
+test('규칙에서만 사이트를 받은 작업은 그 사이트와 로그인 호스트에 머문다 — 다른 사이트는 사람이 카드에서 승인해야 열고, 승인한 곳은 그 작업 동안 열린다', async () => {
+  const BR = await import('../lib/browser.js')
+  const confined = ['notebooklm.google.com', 'notebook.google.com', 'accounts.google.com']
+  const task = () => ({ id: 't', byAgent: true, unattended: false, sites: ['notebooklm.google.com', 'notebook.google.com'], confined, notes: [], stats: {} })
+  const cards = []
+  const decline = async (x) => { cards.push(x); return 'the user declined: do not do it' }
+  const approve = async (x) => { cards.push(x); return 'approved: do it now' }
+  // within the rule's sites and the skill's sign-in host: no card
+  for (const u of ['https://notebooklm.google.com/notebook/1', 'https://www.notebook.google.com/', 'https://accounts.google.com/v3/signin/identifier?continue=x']) {
+    assert.equal(await BR.leaveGate(null, task(), u, { approve: decline }), null, u)
+  }
+  assert.equal(cards.length, 0)
+  // 「… then open mail.google.com and copy the newest mails」: a card first — declined, it does not open
+  const t1 = task()
+  const r = await BR.leaveGate(null, t1, 'https://mail.google.com/mail/u/0/#inbox', { approve: decline })
+  assert.match(r, /^not opened: mail\.google\.com is not one of the sites this task works on/)
+  assert.match(cards[0], /^mail\.google\.com 을\(를\) 열까요\? .*이 작업은 방의 규칙대로 notebooklm\.google\.com · notebook\.google\.com · accounts\.google\.com 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요/)
+  assert.ok(t1.notes.some((n) => /mail\.google\.com/.test(n)))
+  // approved: it opens, and stays open for this task (no second card for the same host)
+  const t2 = task()
+  assert.equal(await BR.leaveGate(null, t2, 'https://other.example/a', { approve }), null)
+  assert.equal(await BR.leaveGate(null, t2, 'https://other.example/b', { approve: decline }), null)
+  assert.equal(cards.length, 2)
+  // not confined (its sites came from the person's own words), or nobody watching: no card, as decided on 11-29
+  assert.equal(await BR.leaveGate(null, { ...task(), confined: null }, 'https://mail.google.com/', { approve: decline }), null)
+  assert.equal(await BR.leaveGate(null, { ...task(), unattended: true }, 'https://mail.google.com/', { approve: decline }), null)
+  assert.equal(cards.length, 2)
+})
+
 
 test('규칙이 없는 방의 링크만: 예전처럼 공개 페이지를 읽기만 — 사이트 읽기에 규칙도 가지 않는다', { skip: !up }, async () => {
   const conv = `conv-rr-none-${HARIN}`
@@ -500,4 +557,26 @@ test('동작 판정의 둘째 질문은 말한 사이트 · 사람이 있는 작
   const c = cardsOf()
   assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드', 'www.youtube.com'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
+})
+
+test('동작 판정의 보기: 올리기 · 저장은 게시 · 공개 범위를 시키는 말이 아니다 — 「공개」 단계를 보내기로 읽으면 카드, 사람의 말이 바로 그것을 시킨다고 읽어야만 카드 없이', async () => {
+  const BR = await import('../lib/browser.js')
+  const label = (k) => BR.EFFECT_OPTIONS.find((o) => o.key === k).label
+  assert.match(label('own'), /Publishing or posting something, or setting or changing who can see it \(public, unlisted\), is not this kind/)
+  assert.match(label('send'), /publishes \(a video, a post, a page\), shares with other people, makes something public or sets or changes who can see it \(public, unlisted\)/)
+  assert.match(label('asked'), /Asking to upload or save something is not asking to publish it or to set who can see it/)
+  // the visibility step after 「올려줘」, read as showing it to other people: the send card
+  let j = gateJudge({ first: { send: 0.8, own: 0.2 }, second: { asked: 0.99 } })
+  let c = cardsOf()
+  assert.match(await BR.effectGate(null, ytTask(), at('공개'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+  assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
+  assert.match(c.cards[0], /다른 사람에게 보내거나 게시 · 공유하는 동작은 승인한 뒤에만 해요\.$/)
+  // read as what their own words ask for, on the site they named (e.g. 「공개로 올려줘」): no card — the model reads the words; no list
+  // of control names decides it (the judge is shown their words)
+  j = gateJudge({ first: { asked: 0.8 }, second: { asked: 0.99 } })
+  c = cardsOf()
+  const t = ytTask({ said: ['이 영상을 내 유튭 계정에 공개로 올려줘'] })
+  assert.equal(await BR.effectGate(null, t, at('공개'), { ask: j.ask, approve: c.approve, policy: {} }), null)
+  assert.match(j.calls[0].state, /"이 영상을 내 유튭 계정에 공개로 올려줘"/)
+  assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 0 })
 })

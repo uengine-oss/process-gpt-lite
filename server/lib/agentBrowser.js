@@ -306,14 +306,22 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // when it has a skill: a turn with ruleRun is one whose rule has none)
   const ruleSkill = ruled && rule?.skill ? browserSkill(rule.skill) : null
   const ruleSites = ruled ? [...new Set([...ruleRead, ...cleanSites(ruleSkill?.hosts || [])])] : []
-  // (the sites this message's own words name — what the reading gave apart from the rule's)
-  const ownSites = ownRead || readSites.filter((h) => !ruleSites.includes(h))
-  const sites = [...new Set([...readSites, ...ruleSites])]
+  // (the sites this message's own words name — what the reading gave apart from the rule's. When the rule is this message's, the hosts of
+  // the links the message gives are the rule's object — what it is about — not places this message names to work on: a reading that names a
+  // link's own host does not make it one (structure — the links' hosts — with the reading's own 「this is the rule's」; independent review))
+  const linked = ruled ? linkHostsOf(said) : []
+  const ownSites = (ownRead || readSites.filter((h) => !ruleSites.includes(h))).filter((h) => !linked.includes(bareHostOf(h)))
   // When the only sites are the rule's, only a task for one of them acts for the person: its skill is the rule's, or one working there, or it
   // starts there. Any other task the agent starts for that message (right after reading the page the link opens — data it may be steered
-  // by) only reads (independent review of PR fix/room-rule-sites: a site from the rule made every task of that turn the person's own)
+  // by) only reads, and the one that acts stays on the rule's sites (confined — lib/browser.js leaveGate: another host only with the person's
+  // approval on a card). (independent review of PR fix/room-rule-sites: a site from the rule made every task of that turn the person's own,
+  // and a task that qualified could still go anywhere)
   const ruleOnly = ownSites.length === 0 && ruleSites.length > 0
-  const forRule = !ruleOnly || (!!sk && (sk.name === rule?.skill || (sk.hosts || []).some((h) => onNamedSite(h, ruleSites)))) || (!!startUrl && onNamedSite(hostnameOf(startUrl), ruleSites))
+  const sites = ruleOnly ? ruleSites : [...new Set([...readSites, ...ruleSites])]
+  const skillForRule = !!sk && (sk.name === rule?.skill || (sk.hosts || []).some((h) => onNamedSite(h, ruleSites)))
+  const forRule = !ruleOnly || skillForRule || (!!startUrl && onNamedSite(hostnameOf(startUrl), ruleSites))
+  // (where a rule-only task may go without a card: the rule's sites and the sign-in hosts its skills declare — metadata.sign_in)
+  const confine = ruleOnly ? [...new Set([...ruleSites, ...signInOf(ruleSkill), ...(skillForRule ? signInOf(sk) : [])])] : null
   // (the words the task goes by: this turn's, and the rule's when it is this message's — as the room's own run of it passes them)
   const words = ruled && rule ? [said, String(rule.said).trim()] : [said]
   // (the turn was stopped meanwhile: nothing starts)
@@ -359,7 +367,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const args = acting
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
-    ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words,
+    ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confine ? { confined: confine } : {}),
       queue: { asked: said, default: 'after' }, background, sites, ...(given.length ? { files: given } : {}) }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
     // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one
@@ -377,7 +385,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     otherSite: person && !acting && !unread && !forRule, byAgent: true, turn, said, goal,
     skill: sk?.name || '', label: browserLabel(sk), steps: (view?.plan?.steps || []).map((s) => s.text || String(s)), run: running, result: null,
     delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites,
-    from: turn ? 'turn' : request ? 'request' : null, readOnlyWhy, rule: rule ? { id: rule.id, applied: ruled, byRoom: ruleRun } : null }
+    from: turn ? 'turn' : request ? 'request' : null, readOnlyWhy, rule: rule ? { id: rule.id, applied: ruled, byRoom: ruleRun } : null, confined: acting ? confine : null }
   // (why a task only reads, in the log too: the caller found — how — and what it lacked)
   console.log(`[agent-browser] start ${rec.attended ? `attended (${rec.from})` : `read only: ${readOnlyWhy}`} via ${who.how} sites=${sites.length}${sitesRead ? ` read=${sitesRead}${fails.length ? ` (${fails.join(', ')})` : ''}` : ''}${ruleSaid ? ` rule=${ruled ? `applied${forRule ? '' : ' (another site)'}` : unread ? 'not known' : 'not this message'}${ruleRun ? ' (room)' : ''}` : ''} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
   const settled = running.then((r) => r, (e) => ({ state: 'failed', need: 'other', summary: e.message, reason: e.message, notes: [] }))
@@ -510,6 +518,18 @@ export function unreadOf(userId, turn, request) {
   return n
 }
 const hostnameOf = (u) => { try { return new URL(u).hostname } catch { return '' } }
+const bareHostOf = (h) => String(h || '').toLowerCase().replace(/^www\./, '').replace(/\.$/, '')
+// the hosts of the web addresses a message gives (each word of it read as an address — http · https only)
+export function linkHostsOf(text) {
+  const out = []
+  for (const w of String(text || '').split(/[\s<>"'()[\]]+/)) {
+    if (!/^https?:\/\//i.test(w)) continue
+    try { const h = bareHostOf(new URL(w).hostname); if (h && !out.includes(h)) out.push(h) } catch { /* not an address */ }
+  }
+  return out
+}
+// the sign-in hosts a browser skill declares (metadata.sign_in — lib/browserSkills.js signIn)
+const signInOf = (skill) => String(skill?.signIn || '').split(/[\s,]+/).map(bareHostOf).filter(Boolean)
 // The room's rule as lib/roomRules.js keeps it (ruleOf: in a room of this person's own, the newest one not turned off)
 const roomRuleOf = (userId, threadId) => import('./roomRules.js').then((R) => R.ruleOf(userId, threadId))
 // A rule counts for this person only when it is their own: in their own room (ruleOf reads only those), set by them (by — a rule written
@@ -567,7 +587,7 @@ const GUIDE = {
   unread: () => 'Again no reading of which site the person\'s words mean came back (the model that reads them did not answer), so this task only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). '
     + 'Do not start another browser task for this now. Tell the person in one line that the site could not be worked out just now: naming the site in their message, or sending it again in a moment, will do it. Do not ask them to sign in or to allow their account — that is not what was missing.',
   // the room's rule gave the sites, and this task is not for one of them
-  otherSite: () => 'The sites this task may work on come from the room\'s rule the person set, and this task is not for one of them (its skill and start address are elsewhere), so it only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). To do the rule\'s work, start browser_task with the rule\'s skill or on its site.',
+  otherSite: () => 'The sites this task may work on come from the room\'s rule the person set, and this task is not for one of them (its skill and start address are elsewhere), so it only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). The rule\'s own work is done with the rule\'s skill or on its site, and that task stays on the rule\'s sites: another site opens only if the person approves it on a card.',
   // a task asked for from Process GPT's own chat (no chat in Lite): nothing is shown in Lite, and nobody can answer it there
   classicRunning: () => 'The task is working in the browser. Its progress shows in the person\'s chat only if their app draws it there. Call browser_task_wait with this task_id to wait for its result (up to 240 s a call).',
   classic: () => 'This task was asked for from a conversation outside Process GPT Lite, so it only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings), and it cannot ask the person anything. If the work needs a sign-in, a choice or an approval, tell the person, or ask them with your own request_human_input — do not work around it.',
