@@ -2550,6 +2550,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pf -- npx playwright test --projec
 cd server && node --test --experimental-test-module-mocks --test-timeout=120000 test/ontology-lanes.test.js test/localAgents.test.js test/ontology-taskdef.test.js test/ontology-mapengine.test.js test/ontology-classic.test.js test/ontology-simulate.test.js test/ontology-procbpmn.test.js test/ontology-formalview.test.js test/ontology-flowbpmn.test.js test/ontology-flowtime.test.js
 cd server && node --test --experimental-test-module-mocks --test-concurrency=1 --test-timeout=240000 test/ontology-lanes.e2e.mjs test/localAgents-lanes.e2e.mjs test/ontology-classic.e2e.mjs test/ontology-simulate.e2e.mjs
 cd desktop && node --test test/templates.test.js
+cd server && node --test --test-concurrency=1 test/sqlTodolistColumns.test.js   # SQL-U-01 (074, 운영 증분 SQL)
 # 실제 엔진(직접 실행, 엔진이 있을 때만)
 cd server && PRO_ONTOLOGY_BOLT_URL=bolt://127.0.0.1:7687 PRO_ONTOLOGY_USER=… PRO_ONTOLOGY_PASSWORD=… PRO_ONTOLOGY_INSTALL=bolt node scripts/check-formal-graph.mjs --parity
 ```
@@ -2590,6 +2591,7 @@ cd server && PRO_ONTOLOGY_BOLT_URL=bolt://127.0.0.1:7687 PRO_ONTOLOGY_USER=… P
 | 병목 보기 패널의 「사람 · 에이전트마다」(한 프로세스): 근무일마다 들어온 수 / 넘긴 수 · 지금 할 일 · 넘긴 것의 보통 시간을 보여 준다. 사람별 행은 관리자에게만 보이고, 관리자가 아닌 사람에게는 에이전트 행과 사람 수만 보인다. 지도의 할 일에는 일을 시작한 시각이 없으므로 개선 화면의 처리 능력 · 가동률은 계산하지 않는다 | 2026-11-30 요청 | F-PO-33(API · 화면) · `ontology-flowtime.test.js` 「사람 · 에이전트마다」 | feature · 단위 | ✅ |
 | 두 탭에서 전체 화면 · 시뮬레이션 사용: BPMN 탭 도구 줄의 「전체 화면」은 지도 탭과 동일하게 동작한다(그림만 따로 확대하는 「크게 보기」는 없다). 「시뮬레이션」 단추는 지도 탭에도 있으며, 누른 탭을 유지한 채 해당 그림(지도의 일 · BPMN의 단계)에 진행 상태를 한 단계씩 색으로 표시한다. 패널을 연 채 탭을 전환하면 같은 진행 단계가 이어진다. 지도 탭에서 열어도 꺼 둘 컴퓨터의 사람이 표시된다 | 2026-11-30 요청 | F-PO-35(화면) · `ontology-formalview.test.js` 「시뮬레이션 칠하기」 | feature · 단위 | ✅ |
 | 휴대폰을 가로로 돌리면(915×412) 지도 · BPMN 화면이 아래로 스크롤되어 지도 칸이 화면 가득 보인다. 지도 칸 밖을 밀면 화면이, 안을 밀면 그림이 움직이고, 큰 창은 그대로 한 화면이다 | 2026-12-01 08:45 녹화 | F-PO-36 | feature | ✅ |
+| 할 일 테이블에 `agent_config` 열이 없는 운영 DB(ProcessGPT의 cliagents 마이그레이션 미적용)에서는 건 시작이 모두 「처리하지 못했어요」로 끝났다 — SQL 074는 이 열을 만들며 여러 번 실행해도 된다. 운영에 넘기는 증분 SQL에는 072 · 073 뒤에 포함된다 | 운영 12-01(관리자 첫 줄 `42703`) | SQL-U-01 · 일회용 DB에서 두 번 실행 | 단위 · 실측 | ✅ |
 | BFF를 여러 대 띄웠을 때 다른 서버에서도 같은 레인 · 연결을 확인한다(서버 메모리에 상태 없음) | 확장 원칙 | — | — | ✗(설계상 보장, 두 서버 시험 없음 — 작업 넘겨받기는 CI-06 · CI-08에서 한 BFF 안의 같은 작업 행으로 확인) |
 
 ### 92. 사람 자신의 Google Drive 에 올리기 · 새 폴더 · 폴더 보기 — 올리기 범위가 없으면 채팅에 「Drive 에 올리기 허용」 단추 (스펙 `google-connect` 「에이전트는 사람 자신의 Google Drive 에 파일을 올리고 폴더를 만든다」)
