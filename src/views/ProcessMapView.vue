@@ -1127,7 +1127,24 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .pmap { position: absolute; inset: 0; }
-.content { position: absolute; top: 76px; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 1440px; padding: 0 24px 16px; display: flex; flex-direction: column; gap: 10px; }
+/* (a window too short for the heading, the tools and the map's card together — a phone turned sideways: wider than the phone layout,
+   about 400 high — scrolls down to the card instead of cutting it off; a tall window still fits all of it, nothing scrolls:
+   2026-12-01 08:45 녹화 「여기 세로모드에서는 스크롤이 되는데 이 프로세스 지도 메뉴에서 이렇게 가로 모드가 되면 스크롤이 안됩니다」) */
+.content { position: absolute; top: 76px; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 1440px; padding: 0 24px 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+/* (only the card takes what is left — the heading and the rows of tools above it keep their own height when the window is short) */
+.content > :not(.card) { flex-shrink: 0; }
+/* a short window: the map's card nearly as tall as the window, so scrolled down it fills the screen (not in full screen — its own rule;
+   vh first for a browser without dvh) */
+@media (max-height: 560px) {
+  .pmap:not(.full) .content:not(.narrow) > .card { flex: none; height: max(300px, calc(100vh - 96px)); height: max(300px, calc(100dvh - 96px)); min-height: 0; }
+}
+/* the tool buttons on a row of their own (a window narrower than the row: a phone turned sideways, a small laptop): a menu opens from the
+   row's left edge — anchored to its button's right edge it ran off the window's left side (보기 · 고치기 — review #175) */
+@media (max-width: 1100px) {
+  .content:not(.narrow) .tools { position: relative; }
+  .content:not(.narrow) .tgrp { position: static; }
+  .content:not(.narrow) .tpop { left: 0; right: auto; width: min(330px, 100%); }
+}
 .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ttl { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 340px; }
 h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
