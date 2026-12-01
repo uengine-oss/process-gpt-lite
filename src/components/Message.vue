@@ -9,6 +9,7 @@ import { hidePaths } from '../paths.js'
 import SkillShareCard from './SkillShareCard.vue'
 import Icon from './Icon.vue'
 import TaskCard from './TaskCard.vue'
+import RunJournal from './RunJournal.vue'
 import VaultCard from './VaultCard.vue'
 import PolicyCard from './PolicyCard.vue'
 import BriefCard from './BriefCard.vue'
@@ -336,6 +337,8 @@ onMounted(async () => {
           <ol v-if="did.length"><li v-for="(d, i) in did" :key="i" data-no-i18n>{{ d.text }}</li></ol>
           <template v-if="c.refused?.length"><b class="tdh">요청하지 않은 구매라 누르지 않은 것</b><ol><li v-for="(d, i) in c.refused" :key="i" data-no-i18n>{{ d }}</li></ol></template>
         </div>
+        <!-- the task's own record, as the server kept it (each action and its time, stalls, what it asked, how it ended): components/RunJournal.vue -->
+        <RunJournal v-if="didOpen && c.taskId" :task="String(c.taskId)" />
       </div>
       <div v-if="c.ruleConfirm" class="ruleask" data-testid="rule-confirm">
         <template v-if="c.ruleConfirm.state === 'pending'">

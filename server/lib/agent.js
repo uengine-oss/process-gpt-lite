@@ -57,6 +57,8 @@ import { L, isEn, locale, langInstruction, langOf, withLang, wordless } from './
 import { sendMail, demoFiles } from './scenarios/mail.js'
 import * as TP from './turnPlan.js'
 import * as PG from './planGuard.js'
+import * as AGT from './agentTokens.js'
+import * as J from './runJournal.js'
 import * as HR from './hitlResume.js'
 import * as PN from './projectNote.js'
 import * as WF from './workFolder.js'
@@ -1594,6 +1596,9 @@ async function settlePlan(user, threadId, msg, guard, body, { silent = false } =
   // (the person wrote again meanwhile: they have moved on — the outcomes are kept, the question is not asked late: review #132-4)
   const [moved] = fin?.verdict ? await q(`select 1 from pro_messages where thread_id=$1 and role='user' and created_at > $2 limit 1`, [threadId, msg.created_at]).catch(() => []) : []
   const v = moved ? null : fin?.verdict || null
+  // (the run journal: whether the end check came back, and how each step went — lib/runJournal.js)
+  J.note({ userId: user.id, threadId, conv: msg.content?.conv || null, source: 'agent', kind: 'plan_check',
+    data: fin?.outcomes ? { ok: true, states: fin.outcomes.map((o) => o.state), ...(v ? { off: v.kind } : {}) } : { ok: false } })
   const patch = { plan: TP.settledPlan(msg.content?.plan, fin?.outcomes || null),
     ...(v ? { guard: { kind: v.kind, step: v.step, what: v.what, question: v.question, options: v.options, after: true } } : {}) }
   const [m] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 returning *`, [msg.id, JSON.stringify(patch)])
@@ -2033,6 +2038,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (m) emit(user.id, 'message', m)
   }
   TP.stage(turn, 'preparing')
+  // the token this run was handed stays good for Lite's own tools while the run lives (lib/agentTokens.js — 2026-12-01: a token with
+  // minutes left made the browser's waits fail mid-run); the run journal (lib/runJournal.js) keeps how the run went
+  const unhand = AGT.hand(session?.access_token, { user, authUser: session?.authUser || null, alive: () => !turn.finished, conv: () => (turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null) })
+  const jot = (kind, data = {}) => J.note({ userId: user.id, threadId, conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null, source: 'agent', kind, data })
+  jot('start', { token_left_s: J.tokenLeft(session?.access_token), ...(routed ? { routed: true } : {}), ...(sentResume ? { resumed: true } : {}), ...(mode && mode !== 'chat' ? { mode } : {}) })
+  const openTools = [] // tool calls started and not answered yet: [{tool, at}]
+  let streamOk = false
   const reader = res.body.getReader()
   const dec = new TextDecoder()
   let buf = '', event = ''
@@ -2165,6 +2177,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // the next model call may write for a long while with nothing to stream: the live line counts from here
         if (j.type === 'tool_end') TP.stage(turn, 'working', { text: TP.nextStepText(), detail: 'after_tool' })
         if (!TP.bookkeeping(tool)) guard?.result(raw, tool)
+        if (j.type === 'tool_end' && !TP.bookkeeping(tool)) {
+          const i = openTools.findIndex((x) => x.tool === tool)
+          const was = i >= 0 ? openTools.splice(i, 1)[0] : null
+          jot('tool_end', { tool, ...(was ? { ms: Date.now() - was.at } : {}), ...J.outputShape(raw, parseToolOutput) })
+        }
       }
       if (j.type === 'process_result' && j.data?.processDefinition) processResult = j.data
       if (j.type === 'tool_start') {
@@ -2173,6 +2190,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         if (isHiddenTool(tool)) console.warn(`[delegate] hidden tool '${tool}' ran anyway user=${user.id.slice(0, 8)} — deepagents did not hide it`)
         usedTools.add(tool)
         inputs.set(tool, j.input ?? null)
+        if (!TP.bookkeeping(tool)) { openTools.push({ tool, at: Date.now() }); jot('tool', { tool }) }
         const entry = trail.add(tool, j.input, toolPhase(tool))
         if (!TP.bookkeeping(tool)) guard?.tool(entry || { tool, phase: toolPhase(tool) })
         for (const p of workspacePaths(j.input)) seen.add(p)
@@ -2187,16 +2205,24 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // the SDK ended the turn: our own 멈추기, or another request on this conversation
         if (/turn cancelled/i.test(why)) cancelled = true
         else errors += L(`\n\n(오류: ${why})`, `\n\n(error: ${why})`)
+        jot('error', { error: why.slice(0, 200), ...(cancelled ? { cancelled: true } : {}) })
       }
     }
   }
+    streamOk = true
   } finally {
     // (the stream ended: a guard reading still on its way goes to the end check — it never stops a finished turn: review #132-1)
     guard?.close()
+    unhand()
+    // tool calls the agent service started and never answered (deepagents sends no event for a call that failed — the model gets the
+    // error, this server does not): the journal says which, and for how long they were open
+    if (openTools.length) jot('tool_unanswered', { tools: openTools.map((x) => ({ tool: x.tool, open_ms: Date.now() - x.at })).slice(0, 20) })
+    if (!streamOk) jot('broken', { ms: Date.now() - started, stopped: !!turn.stopped, tools: steps })
   }
   await setThreadStatus(user.id, threadId, idleStatus())
   let body = `${mode === 'skill' ? all : TP.finalAnswer(hitl || doneText, segs).text}${errors}`.trim()
   const ended = cancelled || turn.stopped
+  jot('end', { ms: Date.now() - started, state: ended ? (turn.stoppedBy === 'guard' ? 'guard' : 'stopped') : hitl ? 'asked' : 'done', tools: steps, ...(errors ? { errors: true } : {}), chars: body.length })
   // a turn that wrote a process definition ends with its draft card, not a skill card for a skill
   // the generation picked up along the way
   if (skillDraft && !ended && !workDir) {

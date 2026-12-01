@@ -6,7 +6,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import { userFromJwt } from '../lib/supa.js'
+import { mcpUser } from '../lib/agentTokens.js'
 import { signedIn } from '../lib/people.js'
 import { propose, toolResult } from '../lib/mailOut.js'
 import { L, isEn, langOf, withLang } from '../lib/lang.js'
@@ -77,7 +77,7 @@ export function mountMail(app) {
   app.post('/mcp/mail', async (req, res) => {
     let jwt = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
     if (/^\{\{\s*user_jwt\s*\}\}$/.test(jwt)) jwt = ''
-    const u = jwt ? await userFromJwt(jwt) : null
+    const u = jwt ? await mcpUser(jwt, { conv: req.headers['x-conversation-id'] || null, path: req.path }) : null
     if (jwt && !u) return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized: invalid or expired user JWT' }, id: null })
     const user = u ? { id: u.id, email: u.email, name: (await signedIn(u)).name } : null
     // an agent calls this without the page's X-PGL-Lang: the caller's saved language decides

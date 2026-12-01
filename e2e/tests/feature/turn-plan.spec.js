@@ -321,7 +321,8 @@ test('F-TP-11 · F-TP-05 턴이 끝나면 답 위에 접힌 「계획 3/3 · 시
   await expect(ans.locator('.bubble.agent')).toContainText('요약했어요.')
   await expect(ans.locator('.bubble.agent')).not.toContainText(INTERIM_KO)
   const fold = ans.locator('[data-testid="plan-fold"]')
-  await expect(fold).toHaveText(/^계획 3\/3 · \d+초/)
+  // (this file's model double does not answer the end check: the plan says 「확인 못 함」 and keeps the agent's own to-dos — 2026-12-01)
+  await expect(fold).toHaveText(/^계획 3\/3 · (확인 못 함 · )?\d+초/)
   await shot(A, 'tp-folded-desktop-light')
   await fold.click()
   const body = ans.locator('[data-testid="plan-body"]')
@@ -435,7 +436,7 @@ test('F-TP-10 영어 화면: 카드 · 패널의 모든 글과 이해한 문장�
   await shot(p, 'tp-english-desktop')
   // the answer's fold too
   const fold = lastAnswer(p).locator('[data-testid="plan-fold"]')
-  await expect(fold).toHaveText(/^Plan 3\/3 · \d+ ?s/, { timeout: PAUSE_MS + 8000 })
+  await expect(fold).toHaveText(/^Plan 3\/3 · (not checked · )?\d+ ?s/, { timeout: PAUSE_MS + 8000 })
   await fold.click()
   expect(await lastAnswer(p).locator('[data-testid="plan-body"]').innerText()).not.toMatch(HANGUL)
   expect(bodyFor(url)[0].body.metadata.language).toBe('en')

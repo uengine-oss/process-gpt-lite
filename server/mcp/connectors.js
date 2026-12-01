@@ -4,7 +4,8 @@
 // serves every user. Only connectors the user has connected show up in tools/list.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { userFromJwt } from '../lib/supa.js'
+import { mcpUser } from '../lib/agentTokens.js'
+import * as J from '../lib/runJournal.js'
 import { google } from './connectors/google.js'
 import { youtube } from './connectors/youtube.js'
 import { slackConnector, githubConnector, notionConnector } from './connectors/saas.js'
@@ -77,11 +78,16 @@ async function buildServer(user, only, ctx = {}) {
         console.log(`[mcp] ${t.name} user=${user.id.slice(0, 8)}`)
         // (which tool, in whose chat: a connector may put the button that connects it there — mcp/connectors/google.js)
         if (!connected) return { isError: true, content: [{ type: 'text', text: await Promise.resolve(c.notConnected?.(t.name, { ...ctx, user })).catch(() => '') || `${c.title} 이(가) 연결되지 않았어요. 설정 → 계정 → 연결에서 연결한 뒤 다시 시도하세요.` }] }
+        // (each call in the run journal: which tool, how long, how it ended — lib/runJournal.js; a browser task's own id when it names one)
+        const t0 = Date.now()
+        const jot = (data) => J.note({ userId: user.id, conv: ctx.conv, taskId: args?.task_id || data.task_id || null, source: 'mcp', kind: 'call', data: { tool: t.name, ms: Date.now() - t0, ...data } })
         try {
           const out = await t.run(user.id, args || {}, { ...ctx, user })
           const structured = out && typeof out === 'object' ? out[STRUCTURED] : null
+          jot({ ...(out && typeof out === 'object' && out.state ? { state: String(out.state) } : {}), ...(out?.task_id ? { task_id: String(out.task_id) } : {}), ...(ctx.signal?.aborted ? { caller_gone: true } : {}) })
           return { content: [{ type: 'text', text: JSON.stringify(out, null, 1) }], ...(structured ? { structuredContent: structured } : {}) }
         } catch (e) {
+          jot({ error: String(e?.message || e).slice(0, 200) })
           // (a tool that cannot work without a setup step says which one, as data: mcp/connectors/youtube.js)
           return { isError: true, content: [{ type: 'text', text: e.detail ? JSON.stringify(e.detail, null, 1) : e.message }] }
         }
@@ -100,7 +106,7 @@ export function mountConnectors(app) {
     let jwt = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
     // the hub's validator sends the registered header as-is; an unresolved placeholder means "no user"
     if (/^\{\{\s*user_jwt\s*\}\}$/.test(jwt)) jwt = ''
-    const user = jwt ? await userFromJwt(jwt) : null
+    const user = jwt ? await mcpUser(jwt, { conv: req.headers['x-conversation-id'] || null, path: req.path }) : null
     // a token that is present but invalid is an error; no token at all gets the anonymous catalog
     if (jwt && !user) return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized: invalid or expired user JWT' }, id: null })
     // (signal: the caller went away — a tool that waits, the browser's, stops waiting)

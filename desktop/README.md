@@ -176,6 +176,10 @@ npm run smoke -- "release/mac-arm64/Process GPT Lite.app" arm64   # 묶은 앱 �
 - **올리기**: 카드의 「올리기」 뒤 서버가 링크로 `tools:upload` 를 보내면, 이 앱이 그 제안을 위해 만든 pick 일 때만 `FolderSync.bind` 를 돌린다(시스템 창 대신 카드가 「예」). 올리기 직전 폴더를 다시 검사하고, 다시 훑은 결과(경로마다 크기 · inode · 수정 시각 — 권한 · 속성만 바뀐 것은 같은 파일)가 제안 때와 다르면 아무것도 올리지 않는다 — 카드에는 「미리 보여 드린 뒤 폴더가 바뀌었어요 …」. 「예」 뒤의 첫 round 도 확인한 지문만 올린다(훑기 전 · 스냅숏 뒤에 실제 경로 · 지문 · 그림자 index 의 stat 을 다시 봄 — `bind(…, {strict: true})`). 시스템 창으로 올리는 페이지의 길은 파일 목록만 같으면 올린다(그사이 저장한 파일도). 멈추면 같은 pick 으로 다시 누를 수 있다. 알림 「채팅에서 고른 폴더 「…」를 올리고 있어요」.
 - 시험: `npm test` 의 `test/tools.test.js`, 서버 `server/test/pcProposals.e2e.mjs`.
 
+## 이 PC 의 로그 — 지나고 나서 보기
+
+앱은 한 일을 `desktop.log` 에 한 줄씩 남긴다(`src/logFile.js` — 2026-12-01, 이 PC 의 브라우저 작업이 「페이지 읽는 중」에서 몇 분 멈췄을 때 PC 쪽에서 무슨 일이 있었는지 알 길이 없어서): macOS `~/Library/Logs/Process GPT Lite/`, Windows `%APPDATA%\Process GPT Lite\logs\`, Linux `~/.config/Process GPT Lite/logs/` — 도움말 › 「로그 폴더 열기」. 한 줄은 시각(이 PC 의 시차를 붙인 ISO) · 꼬리표 · 내용이고, 앱의 시작 · 끝, 서버와의 링크(붙음 · 끊김과 코드 · 다시 붙기까지 걸린 시간 · 거절), 서버가 이 PC 의 브라우저에 보낸 명령마다 이름 · 걸린 시간 · 실패 까닭(`browser look ok 1450ms` · `browser shot timeout after 45000ms`), 브라우저 탭 창이 생기고 닫히고 페이지 프로세스가 죽거나 멈춘 일, 로컬 에이전트(runner)의 기록이 들어간다. 명령의 인자 · 친 글 · 페이지의 낱말 · 암호 · 쿠키 · 파일 내용은 남기지 않으며, 주소는 `maskUrl` 로 토큰 · 서명을 가리고 JWT · `Bearer …` · 키처럼 생긴 긴 문자열은 `***` 로 바꾼다. 2MB 가 되면 `desktop.1.log` · `desktop.2.log` 로 돌린다(모두 셋). `PGL_DESKTOP_LOG=0` 이면 파일을 쓰지 않고, `PGL_DESKTOP_USER_DATA` 로 띄운 다른 프로필은 그 폴더의 `logs/` 에 쓴다. 시험: `node --test test/logFile.test.js`.
+
 ## 보안
 
 - `contextIsolation`, `sandbox`를 켜고 `nodeIntegration`은 끕니다. `<webview>`를 쓰지 않고 remote 모듈도 없습니다. preload는 읽기 전용 정보와 로컬 화면 버튼만 제공합니다. 로컬 화면의 IPC는 요청을 보낸 곳이 `src/pages/`인지 확인합니다.

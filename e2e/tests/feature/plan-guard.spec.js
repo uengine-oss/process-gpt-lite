@@ -8,7 +8,7 @@
 //   F-PG-02 휴대폰 390(어두운 · 밝은): 에이전트가 멈추기에 답하지 않아도(스트림을 끊음) 같은 질문 · 계획
 //   F-PG-03 PC: 끝까지 했지만 계획과 달랐음 — 답은 그대로, 계획이 「계획 1/3 · 1단계 못 함 · 2단계 바꿈」으로 펼쳐지고 「계획과 다르게 진행했어요」
 //            상자의 보기를 누르면 보내짐
-//   F-PG-04 PC: 계획대로 — 「계획 3/3」 접힌 줄이 답 위에, 상자 없음 · 판정 모델이 없으면(500) 예전처럼 「계획 3/3」
+//   F-PG-04 PC: 계획대로 — 「계획 3/3」 접힌 줄이 답 위에, 상자 없음 · 판정 모델이 없으면(500) 「확인 못 함」, 단계는 모두 했음이 아님(2026-12-01)
 //   F-PG-05 영어 화면: 계획 줄 · 상자 제목이 영어
 //   F-PG-06 에이전트가 계획의 약속대로 스스로 묻는다(request_human_input) — 지킴이는 더 판정하지 않고(그 모델이 「벗어났다」고 답할 상황에서도),
 //            멈추기도 보내지 않으며, 답은 에이전트의 질문 · 보기다(검토 #136-1). 에이전트가 받은 메시지에는 약속이 있다
@@ -337,7 +337,7 @@ test('F-PG-03 PC: 끝까지 했지만 계획과 달랐음 — 계획이 펼쳐�
   await p.context().close()
 })
 
-test('F-PG-04 PC: 계획대로면 「계획 3/3」 접힌 줄이 답 위에 · 판정 모델이 없으면 예전처럼', async ({ browser }) => {
+test('F-PG-04 PC: 계획대로면 「계획 3/3」 접힌 줄이 답 위에 · 판정 모델이 답하지 않으면 「확인 못 함」(모두 했음으로 두지 않음)', async ({ browser }) => {
   test.setTimeout(120_000)
   await clearMain(KO)
   const p = await open(browser, KO, DESK)
@@ -352,13 +352,18 @@ test('F-PG-04 PC: 계획대로면 「계획 3/3」 접힌 줄이 답 위에 · �
   await fold(row).click()
   expect(await row.locator('[data-testid="plan-step"]').evaluateAll((li) => li.map((x) => x.dataset.state))).toEqual(['done', 'done', 'done'])
   await shot(p, 'f-pg-04-pc-as-planned')
-  // the guard's model fails: the turn goes on, and the plan reads done as before
+  // the guard's model fails: the turn goes on, and the plan says it was not checked — each step as the agent left it, never all done
+  // (2026-12-01 production: a run that ended 「결과를 확인하지 못했어요」 was saved 「계획 4/4」 by the old fallback)
   await send(p, ASK.down)
   row = answers(p).last()
   await expect(row.locator('.bubble')).toContainText('교육 자료를 정리했어요', { timeout: 40_000 })
   await expect(answers(p)).toHaveCount(2)
-  await expect(fold(row)).toContainText(/^계획 3\/3/, { timeout: 20_000 })
+  await expect(fold(row)).toContainText(/^계획 \d\/3 · 확인 못 함/, { timeout: 20_000 })
   await expect(row.locator('[data-testid="plan-off"]')).toHaveCount(0)
+  // (this run's agent marked its three to-dos done itself: those stay — a run with no to-do list keeps every step 「아직」, PG-U-07)
+  await expect(fold(row)).toContainText(/^계획 3\/3 · 확인 못 함/)
+  await fold(row).click()
+  await shot(p, 'f-pg-04-pc-unchecked')
   expect(p.errors).toEqual([])
   await p.context().close()
 })

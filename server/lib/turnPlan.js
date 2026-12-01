@@ -404,12 +404,17 @@ export function saved(turn, state, body = '', { outcomes = null, guard = null, c
     ...(notes.length ? { notes } : {}),
   }
 }
-// the end check came back (lib/planGuard.js final): the saved plan with each step's outcome — or, with none, done as before
+// the end check came back (lib/planGuard.js final): the saved plan with each step's outcome. With none (the check's model did not answer in
+// time, or its answer did not fit the steps) the plan says so — unchecked — and each step keeps the agent's own state (a step it never marked
+// is not done): 2026-12-01 production, a NotebookLM turn that ended 「결과를 확인하지 못했어요」 was saved 「계획 4/4」 by the old fallback
+// (every step done), the opposite of what had happened
 export function settledPlan(plan, outcomes) {
   if (!plan || typeof plan !== 'object') return plan
-  const { checking: _c, ...rest } = plan
+  const { checking: _c, unchecked: _u, ...rest } = plan
   const steps = Array.isArray(plan.steps) ? plan.steps : []
-  return { ...rest, steps: stepsOf(steps, { state: plan.state || 'done', todos: !!plan.fromTodos, outcomes: outcomes && outcomes.length === steps.length ? outcomes : null }) }
+  const fit = outcomes && outcomes.length === steps.length ? outcomes : null
+  if (!fit) return { ...rest, unchecked: true, steps: stepsOf(steps, { state: plan.state || 'done', todos: !!plan.fromTodos, checking: true }) }
+  return { ...rest, steps: stepsOf(steps, { state: plan.state || 'done', todos: !!plan.fromTodos, outcomes: fit }) }
 }
 
 // §1.4: what the agent is told after the person's message — the plan, recorded first where the agent has a to-do list tool (production
