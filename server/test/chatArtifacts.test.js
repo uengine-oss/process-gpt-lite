@@ -4,7 +4,8 @@
 //   cd server && node --test test/chatArtifacts.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { artifactScope, artifactItems, filterArtifacts, artifactLayout, sideWidth, pilePlace, pileRoom, readFolded, saveFolded, FOLD_KEY, LIST_W, RAIL_W, CHAT_MIN, CAPTION } from '../../src/artifactScope.js'
+import { artifactScope, artifactItems, filterArtifacts, artifactLayout, sideWidth, pilePlace, pileRoom, readFolded, saveFolded, FOLD_KEY, LIST_W, RAIL_W, CHAT_MIN, CAPTION,
+  pilePlan, pileName, planSections } from '../../src/artifactScope.js'
 
 const t0 = Date.parse('2026-11-24T10:00:00Z')
 const msg = (id, kind, name, sec) => ({ id, kind, content: kind === 'file' ? { name, url: `/f/${id}` } : { text: name }, created_at: new Date(t0 + sec * 1000).toISOString() })
@@ -119,4 +120,44 @@ test('AS-U-06 접은 채인지: 이 브라우저에 「rail」 · 「list」, �
   const blocked = { getItem() { throw new Error('SecurityError') }, setItem() { throw new Error('QuotaExceeded') } }
   assert.equal(readFolded(blocked), false)
   assert.doesNotThrow(() => saveFolded(true, blocked))
+})
+
+// 2026-12-02 사용자: 「여기 산출물 열기를 했을 때 거기에 프로젝트 계획 보기 같은 게 있으면 같이 볼 수 있을 것 같아. 산출물 및 계획 뭐 이런 식으로
+// 아이콘 줄어들었을 때 그 조그만한 다이얼로그 부분에는 그렇게 표시해주면 좋겠네」
+test('AS-U-07 더미의 계획: 프로젝트 방 · 그 주제에서 읽을 수 있는 계획만, 이름은 「산출물 · 계획」', () => {
+  const got = { note: { intent: '링크로 슬라이드를 만든다' }, id: 'n1', skills: [], history: [] }
+  const plans = { p1: got, p2: null }
+  assert.equal(pilePlan({ scope: 'project', activeId: 'p1', plans }), got)
+  // a sub-topic of the project (/projects/:id/t/:tid): the project's plan
+  assert.equal(pilePlan({ scope: 'topic', activeId: 'p1', plans }), got)
+  // another person's room (GET answered 404 — ProjectNote.vue keeps null) · not loaded yet · no room on screen
+  assert.equal(pilePlan({ scope: 'project', activeId: 'p2', plans }), null)
+  assert.equal(pilePlan({ scope: 'project', activeId: 'p3', plans }), null)
+  assert.equal(pilePlan({ scope: 'project', activeId: null, plans }), null)
+  // the chat and one conversation of it have no plan
+  assert.equal(pilePlan({ scope: 'chat', activeId: 'p1', plans }), null)
+  assert.equal(pilePlan({ scope: 'conv', activeId: 'p1', plans }), null)
+  assert.equal(pilePlan({ scope: 'project', activeId: 'p1' }), null)
+  assert.equal(pileName(got), '산출물 · 계획')
+  assert.equal(pileName(null), '산출물')
+})
+
+test('AS-U-08 읽는 계획: 시트의 순서(목적 · 쓰는 도구 · 만들 것 · 지킬 것 · 정한 것), 빈 항목 · 빈 칸은 빠지고 스킬은 이름표로', () => {
+  const note = {
+    intent: '  링크를 받아 NotebookLM 으로 슬라이드를 만든다 ',
+    tools: [{ name: 'NotebookLM', kind: 'browser_skill', ref: 'notebooklm', how: '소스로 넣고 슬라이드' }, { name: ' ', how: '이름 없는 도구' }, { name: '사내 위키', kind: 'service', ref: '', how: '' },
+      { name: '옛 스킬', ref: 'gone' }],
+    deliverables: [{ text: '슬라이드 PDF' }, { text: '  ' }],
+    constraints: [],
+    decisions: [{ text: '원문 링크를 함께 남긴다', pinned: true }],
+  }
+  const s = planSections(note, [{ name: 'notebooklm', label: 'NotebookLM 슬라이드' }])
+  assert.equal(s.intent, '링크를 받아 NotebookLM 으로 슬라이드를 만든다')
+  assert.deepEqual(s.tools, [{ name: 'NotebookLM', skill: 'NotebookLM 슬라이드', how: '소스로 넣고 슬라이드' }, { name: '사내 위키', skill: '', how: '' }, { name: '옛 스킬', skill: 'gone', how: '' }])
+  assert.deepEqual(s.lists.map((l) => [l.key, l.label, l.items]), [['deliverables', '만들 것', ['슬라이드 PDF']], ['decisions', '정한 것', ['원문 링크를 함께 남긴다']]])
+  assert.equal(s.empty, false)
+  // an empty plan (a room whose plan is not filled yet) · nothing at all
+  assert.equal(planSections({ intent: '', tools: [], deliverables: [{ text: '' }], constraints: [], decisions: [] }).empty, true)
+  assert.deepEqual(planSections(null), { intent: '', tools: [], lists: [], empty: true })
+  assert.equal(planSections({ intent: '목적만' }, null).empty, false)
 })

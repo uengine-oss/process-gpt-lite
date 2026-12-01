@@ -2784,6 +2784,10 @@
   "채팅의 산출물 · 누르면 그 자리에서 열려요": "Outputs of the chat · click one to open it right here",
   "이 대화의 산출물 · 누르면 그 자리에서 열려요": "Outputs of this conversation · click one to open it right here",
   "이 프로젝트의 산출물 · 누르면 그 자리에서 열려요": "Outputs of this project · click one to open it right here",
+  "산출물 · 계획": "Outputs · Plan",
+  "고치기 · 바뀐 기록": "Edit · History",
+  "최근 바뀐 것": "Latest change",
+  "아직 비어 있어요. 대화가 이어지면 AI가 채우고, 직접 적을 수도 있어요.": "Still empty. The AI fills it in as the conversation goes on, and you can write it yourself too.",
   "이 대화에서 메시지를 받을 에이전트": "The agent this chat's messages go to",
   "PC 앱 내려받기": "Download the desktop app",
   "PC 앱이 오래돼 이 컴퓨터를 연결할 수 없어요 — 업데이트하면 쓸 수 있어요": "The desktop app is too old to link this computer — update it to use this",
@@ -4854,6 +4858,14 @@
   [
    "이 프로젝트의 산출물 {0}개 {1}",
    "{0} outputs of this project {1}"
+  ],
+  [
+   "이 프로젝트의 산출물 {0}개 · 프로젝트 계획 {1}",
+   "{0} outputs of this project · project plan {1}"
+  ],
+  [
+   "이 주제의 산출물 {0}개 · 프로젝트 계획 {1}",
+   "{0} outputs of this topic · project plan {1}"
   ],
   [
    "내 PC 폴더 올리기 — {0}",

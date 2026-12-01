@@ -267,9 +267,9 @@ test('F-WF-01 PC 1280(밝은): 21개를 만든 턴은 카드 하나 — 폴더�
   const r = row(g1, 'constitution.md')
   await r.locator('button.file').hover()
   await expect.poll(() => r.locator('[data-test="file-more"]').evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
-  // (PR #135 review) as its card: 공유 beside it with the pointer, the 검수 mark of an edited copy
-  await expect.poll(() => r.locator('.rshare').evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
-  await expect(r.locator('.rshare')).toHaveAttribute('aria-label', 'constitution.md 공유')
+  // (PR #135 review) as its card: the 검수 mark of an edited copy — and no share button beside it: 팀원에게 공유 is in its menu
+  // (2026-12-02 사용자: 「공유하는 저 아이콘들 … 다 없애고 우클릭 … 컨텍스트 메뉴로」)
+  await expect(r.locator('button[aria-label$=" 공유"]')).toHaveCount(0)
   await expect(row(g1, 'spec.md').locator('[data-test="file-review"]')).toHaveText('검수 확인 필요')
   await expect(row(g1, 'spec.md').locator('[data-test="file-review"]')).toHaveAttribute('title', '표 두 개가 비었어요')
   await r.locator('[data-test="file-more"]').click()
@@ -277,6 +277,7 @@ test('F-WF-01 PC 1280(밝은): 21개를 만든 턴은 카드 하나 — 폴더�
   await expect(menu).toBeVisible()
   await expect(menu.locator('.sub')).toHaveText('constitution.md')
   await expect(menu.locator('[data-test="file-menu-open"]')).toBeVisible()
+  await expect(menu.locator('[data-test="file-menu-share"]')).toContainText('팀원에게 공유')
   await shot(p, 'f-wf-01-pc-row-menu')
   await p.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
@@ -323,8 +324,8 @@ for (const theme of ['light', 'dark']) {
     // a phone's ⋯ takes no room — a long press on the row is its menu, not the file
     const r = row(g1.locator('[data-test="file-group-rows"][data-dir="adr"]'), 'ADR-004.md')
     expect((await r.locator('[data-test="file-more"]').boundingBox()).width).toBeLessThanOrEqual(1)
-    // (a phone's 공유 is the menu's — no button per row)
-    await expect(g1.locator('.rshare')).toHaveCount(0)
+    // (공유 is the menu's — no button per row)
+    await expect(g1.locator('button[aria-label$=" 공유"]')).toHaveCount(0)
     await center(r)
     await shot(p, `f-wf-02-phone-folder-${theme}`)
     await press(p, r.locator('button.file'))

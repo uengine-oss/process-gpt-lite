@@ -24,7 +24,6 @@ import MailOutCard from './MailOutCard.vue'
 import PcProposalCard from './PcProposalCard.vue'
 // 팀원에게 물어 채우기: 「○○님께 메신저로 물어볼까요?」 and what came back (server lib/askTeammate.js)
 import AskTeamCard from './AskTeamCard.vue'
-import ShareButton from './team/ShareButton.vue'
 // 폴더에 정리 (server lib/folders/filing.js): a file card's — offered in its menu, a dot on the card while a suggestion waits
 import { useFiling } from './folders/useFiling.js'
 import FileCardMenu from './FileCardMenu.vue'
@@ -224,8 +223,10 @@ const onHold = (el, at) => { closeHint(); openShare('menu', el, at?.touch ? null
 const onMore = (e, el) => openShare('menu', el, e.currentTarget)
 
 // a file card's menu (FileCardMenu.vue): 열기 · 팀원에게 공유 · 폴더에 정리 — pressing the card still opens the file; held (a phone) or
-// right-clicked · its ⋯ (a computer) it opens the menu. A document that came in (attached, made by the agent, sent by a teammate — not one
-// opened from a folder) is offered a folder: the judge is asked once the card is on screen, the card shows a dot while it waits.
+// right-clicked · its ⋯ · Shift+F10 (a computer) it opens the menu. No share button beside the card: 팀원에게 공유 is in the menu
+// (2026-12-02 사용자: 「공유하는 저 아이콘들 … 다 없애고 우클릭 … 컨텍스트 메뉴로 다 바꾸자」). A document that came in (attached,
+// made by the agent, sent by a teammate — not one opened from a folder) is offered a folder: the judge is asked once the card is on screen,
+// the card shows a dot while it waits.
 const fileRow = ref(null)
 const canFile = computed(() => props.msg.kind === 'file' && !!(c.value.url || c.value.path) && !c.value.folder)
 const filing = props.msg.kind === 'file' ? useFiling(() => (canFile.value ? { messageId: props.msg.id } : null), () => c.value.filing, () => fileRow.value) : null
@@ -454,8 +455,6 @@ onMounted(async () => {
           <!-- a folder suggestion waits in the menu -->
           <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="폴더 정리 제안이 있어요" title="폴더 정리 제안이 있어요" />
         </button>
-        <!-- 팀원에게 공유 (components/team) — not a private card (a mail's attachment, its edit: mine only) -->
-        <ShareButton v-if="!c.private" :msg="msg" compact />
         <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="openFileMenu($event.currentTarget)"><Icon name="more" :size="16" /></button>
       </div>
       <!-- which browser task brought it back, and whether the person did it by hand on that task's screen (lib/browser.js fromTask) —
@@ -723,7 +722,7 @@ button.uref { text-align: left; }
   .hbox, .filerow { position: relative; }
   .mbtn:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
   .mbtn:focus-visible { position: absolute; top: 6px; right: 6px; z-index: 2; width: 36px; height: 36px; border-radius: 18px; box-shadow: var(--shadow-card); }
-  /* (a card's: in its row after 👥 — over the card's corner it would cover 👥) */
+  /* (a card's: in its row, beside the card) */
   .filerow .mbtn:focus-visible { position: static; }
 }
 /* a folder suggestion waits in the card's menu */

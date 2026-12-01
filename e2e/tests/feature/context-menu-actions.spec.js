@@ -394,7 +394,7 @@ for (const theme of ['dark', 'light']) {
     if (theme === 'dark') await darkText(menu)
     await shot(p, 'filing', `f-cm-02-menu-${theme}`)
     if (theme === 'dark') {
-      // 팀원에게 공유: the team's share picker, as the card's 👥 opens it
+      // 팀원에게 공유: the team's share picker (the card has no 👥 of its own any more — 2026-12-02)
       await menu.locator('[data-test="file-menu-share"]').click()
       await expect(menu).toHaveCount(0)
       await expect(p.getByRole('dialog', { name: '팀원에게 공유' })).toBeVisible()

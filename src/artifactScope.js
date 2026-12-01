@@ -62,6 +62,29 @@ export function filterArtifacts(items, query) {
 
 export const CAPTION = { chat: '채팅의 산출물', conv: '이 대화의 산출물', project: '이 프로젝트의 산출물', topic: '이 주제의 산출물' }
 
+// A project's plan beside its files (2026-12-02 사용자: 「여기 산출물 열기를 했을 때 거기에 프로젝트 계획 보기 같은 게 있으면 같이 볼 수 있을
+// 것 같아. 산출물 및 계획 뭐 이런 식으로 아이콘 줄어들었을 때 그 조그만한 다이얼로그 부분에는 그렇게 표시해주면 좋겠네」): the plan of the room
+// on screen — a project's room or a sub-topic of it — when the person can read it (plans: thread id → GET /threads/:id/note as
+// components/ProjectNote.vue loaded it, null where it answered 404: another person's room), else null — and the pile's name with it
+export function pilePlan({ scope, activeId, plans = {} }) {
+  if (!activeId || (scope !== 'project' && scope !== 'topic')) return null
+  const p = plans?.[activeId]
+  return p && typeof p === 'object' ? p : null
+}
+export const pileName = (plan) => (plan ? '산출물 · 계획' : '산출물')
+// The plan to read (components/ProjectPlanView.vue): the sheet's order — 목적 · 쓰는 도구 · 만들 것 · 지킬 것 · 정한 것 — each without its blank
+// items, an empty one left out; a tool's server browser skill by its label (skills: [{name, label}]), its name when the skill is gone
+const words = (v) => String(v ?? '').trim()
+export function planSections(note, skills = []) {
+  const n = note && typeof note === 'object' ? note : {}
+  const texts = (list) => (Array.isArray(list) ? list : []).map((x) => words(x?.text)).filter(Boolean)
+  const label = (ref) => (Array.isArray(skills) ? skills : []).find((s) => s?.name === ref)?.label || ref
+  const intent = words(n.intent)
+  const tools = (Array.isArray(n.tools) ? n.tools : []).filter((t) => words(t?.name)).map((t) => ({ name: words(t.name), skill: t.ref ? label(t.ref) : '', how: words(t.how) }))
+  const lists = [['deliverables', '만들 것'], ['constraints', '지킬 것'], ['decisions', '정한 것']].map(([key, title]) => ({ key, label: title, items: texts(n[key]) })).filter((l) => l.items.length)
+  return { intent, tools, lists, empty: !intent && !tools.length && !lists.length }
+}
+
 // The right column: 300px for the list, 64px folded to a rail. The chat column (512px) keeps 40px of air on each side — so beside
 // Home's column (420px) the list needs a page of 1312px, without it 892px (and the wide layout starts above 1000px). A page with
 // less room (a narrower window, a docked messenger taking its column) gets the pile; a phone always does.

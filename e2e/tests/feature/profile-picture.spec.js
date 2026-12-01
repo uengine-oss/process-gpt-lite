@@ -619,8 +619,9 @@ test('F-PP-03 고르는 창의 얼굴 — 메신저의 @ · 채팅 입력창의 
     await shot(p, `f-pp-03${k}2-composer-at-${theme}`)
     await sug.locator('.it').filter({ hasText: '김서연' }).click()
     await shows(p, `.ct .people .person:has-text("김서연") ${AVATAR}`, DIRECT)
-    // the share picker on the file card
-    await p.locator('button[aria-label="견적 비교.xlsx 공유"]').first().click()
+    // the share picker from the file card's menu (its 팀원에게 공유 — no share button on a card since 2026-12-02)
+    await p.locator('[data-test="file-card"][data-file="견적 비교.xlsx"] button.file').first().click({ button: 'right' })
+    await p.locator('[data-test="file-menu-share"]').click()
     const sp = p.locator('.sp[role="dialog"]')
     await expect(sp).toBeVisible()
     await shows(p, `.sp .row:has-text("김서연") ${AVATAR}`, DIRECT)

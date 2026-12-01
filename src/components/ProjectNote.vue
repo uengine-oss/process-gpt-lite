@@ -52,6 +52,8 @@ async function load() {
   // (the sheet follows a change that came meanwhile — unless the person has edits of their own in it)
   const clean = !dirty.value
   data.value = got
+  // (the files' pile and list read the same plan — 「산출물 · 계획」: ArtifactStack.vue · ArtifactList.vue)
+  app.plans = { ...app.plans, [thread]: got }
   if (open.value && clean) take(got)
 }
 // (the server says when the plan changed — an automatic update, 계획에 넣기, an undo: lib/projectNote.js emits projectNote)
@@ -80,9 +82,13 @@ async function revert(h) {
   if (dirty.value) { err.value = '고친 내용을 먼저 저장하거나 닫은 뒤에 되돌려 주세요'; return }
   reverting.value = h.id
   err.value = ''
+  const thread = props.thread
   try {
-    const r = await api(`/threads/${props.thread}/note/revert`, { method: 'POST', body: { noteId: h.id } })
+    const r = await api(`/threads/${thread}/note/revert`, { method: 'POST', body: { noteId: h.id } })
+    // (another project on screen meanwhile: its plan is not this one's — as save() and load())
+    if (props.thread !== thread) return
     data.value = { ...(data.value || {}), note: r.note, id: r.id, history: r.history }
+    app.plans = { ...app.plans, [thread]: data.value }
     take(data.value)
   } catch (e) { err.value = e.message || '되돌리지 못했어요' } finally { reverting.value = '' }
 }
@@ -99,6 +105,7 @@ async function save() {
     const r = await api(`/threads/${thread}/note`, { method: 'PUT', body: { note: body, baseId: base.value.id } })
     if (props.thread !== thread) return
     data.value = { ...(data.value || {}), note: r.note, id: r.id, at: r.at, ...(r.history ? { history: r.history } : {}) }
+    app.plans = { ...app.plans, [thread]: data.value }
     take(data.value)
     savedAt.value = Date.now()
     if (r.conflict?.intent) clash.value = r.conflict.intent
