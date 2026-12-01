@@ -10,6 +10,9 @@
 //   F-AB-04 PC: 다른 사람의 대화 id 로 부르면 거절 — 어느 방에도 작업 카드가 없다
 //   F-AB-05 휴대폰 390(밝은 · 어두운): 일하는 중의 작업 카드와 계획 카드가 화면 안, 옆으로 밀리지 않음
 //   F-AB-06 PC · 휴대폰 390: 에이전트가 시작한 작업에서 사람이 말하지 않은 지우기는 사람의 승인 카드에서 멈추고, 「취소」면 하지 않는다
+//   F-AB-07 PC · 휴대폰 390: 「링크는 스튜디오에서 오디오 보고서로」 규칙을 내가 정한 프로젝트 방에 링크만 보내면 작업은 내 계정으로 스튜디오에서
+//           한다(「이 작업이 할 수 있는 곳 127.0.0.1」, 읽기만 아님) — 규칙이 없는 방의 같은 링크는 예전처럼 읽기만(2026-12-02 휴대폰 녹화 05:54:
+//           「링크만 주면 알아서 … 노트북 lm에 들어가서 생성을 하라고 했으나 … 할까요 계속 물어본단 말이야」)
 // 자기 스택(lib/localStack.js: 회사 agentbrowser-ui 의 BFF + Vite, 9061 · 5461 부터 빈 포트)을 띄우고 지운다. 가짜 모델 · 판정(9066)과
 // 가짜 deepagents(9067)는 이 파일이 띄운다 — 가짜 deepagents 는 스트림 도중에 Lite 의 /mcp/browser 를 사람의 토큰과 X-Conversation-Id 로
 // 부른다. 사이트는 server/test/fixtures/studio.mjs(생성을 누르면 몇 초 뒤 다운로드). 브라우저 작업은 그 BFF 의 진짜 Chromium 이 한다.
@@ -43,15 +46,19 @@ const ASK = {
   handback: '스튜디오에서 긴 오디오 보고서를 만들고, 끝나면 이어서 정리해 줘',
   other: '다른 사람 대화로 브라우저 작업을 해 봐',
   tidy: '노트북 사이트의 목록을 보기 좋게 정리해 줘',
+  link: 'https://example-blog.tistory.com/m/4791',
 }
-const caseOf = (t) => (t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : 'audio')
+// (the person's room rule for F-AB-07 — their own words, as the room's notice message keeps them)
+const RULE_SAID = '앞으로 이 방에 올리는 링크는 스튜디오에서 오디오 보고서로 만들어 줘'
+const caseOf = (t) => (t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes(ASK.link) ? 'link' : 'audio')
 const GOAL = {
   audio: '스튜디오에서 오디오 보고서를 생성하고 다운로드한다',
   ask: '스튜디오에서 어느 목소리로 할지 사람에게 물어 정한 뒤 오디오를 만든다',
   handback: '스튜디오에서 긴 오디오 보고서를 생성하고 다운로드한다',
   tidy: '노트북 목록을 정리한다',
+  link: '스튜디오에서 이 링크로 오디오 보고서를 만들어 받는다',
 }
-const WAIT_MS = { audio: 7000, ask: 1000, handback: 9000 }
+const WAIT_MS = { audio: 7000, ask: 1000, handback: 9000, link: 2000 }
 const STEPS = ['스튜디오에서 오디오 보고서 만들기', '파일 받아 오기', '결과 알려 주기']
 const VOICES = ['차분한 목소리', '밝은 목소리']
 
@@ -76,6 +83,8 @@ function browserMove(goal, b) {
     if (!s.noted) { s.noted = chose || '(답 없음)'; return ['note', { text: `고른 목소리: ${s.noted}` }] }
     return ['finish', { summary: `${s.noted}로 오디오를 만들었어요.` }]
   }
+  // (a task that only reads is refused 「생성」: it ends there — F-AB-07 without a rule)
+  if (kase === 'link' && /^not done/.test(lastTool(b))) return ['finish', { summary: '읽기만 하는 작업이라 만들지 못했어요.' }]
   if (s.dl) return ['finish', { summary: kase === 'handback' ? '긴 오디오 보고서를 만들어 받았어요.' : '오디오 보고서를 만들어 받았어요.' }]
   const dl = el(b, '다운로드')
   if (dl) { s.dl = true; return ['click', { i: dl.i }] }
@@ -87,8 +96,14 @@ function answerLlm(b) {
   const sys = String(b.messages?.[0]?.content || '')
   const names = (b.tools || []).map((t) => t.function?.name)
   if (b.logprobs) return { content: 'B' }
-  // (the sites the person's words name — server lib/agentBrowser.js namedSites: the made-up sites run on this machine)
-  if (sys.includes("Name the website(s) the person's own words ask")) return { content: JSON.stringify({ sites: ['127.0.0.1'] }) }
+  // (the sites the person's words name — server lib/agentBrowser.js namedSites: the made-up sites run on this machine. A link alone names
+  // none; with the person's room rule, the rule is this message's and names the studio — F-AB-07)
+  if (sys.includes("Name the website(s) the person's own words ask")) {
+    const user = String(b.messages?.[1]?.content || '')
+    if (/Their standing rule for this room, in their own words: /.test(user)) return { content: JSON.stringify({ sites: [], skills: [], rule: true, rule_sites: ['127.0.0.1'], rule_skills: [] }) }
+    if (user.includes(`The person's own words: "${ASK.link}"`)) return { content: JSON.stringify({ sites: [], skills: [] }) }
+    return { content: JSON.stringify({ sites: ['127.0.0.1'] }) }
+  }
   if (sys.includes('what you understood and how the work will go')) return { delay: 150, content: JSON.stringify({ understood: '스튜디오에서 만들어 받아 드릴게요.', steps: STEPS, tier: 'standard', certainty: 'sure' }) }
   if (/Break a web task/.test(sys)) return { content: JSON.stringify({ title: String(b.messages[1].content).split('\n')[0].slice(0, 30), steps: ['스튜디오 열기', '만들기', '받기'] }) }
   if (names.includes('finish')) {
@@ -242,6 +257,23 @@ async function open(browser, who, opts, { theme = 'light' } = {}) {
   p.on('pageerror', (e) => p.errors.push(String(e?.message || e)))
   await p.goto('/chat')
   if (opts === PHONE) await p.locator('.seg button').filter({ hasText: '채팅' }).click()
+  await p.locator('[data-test="chat-composer"] textarea').last().waitFor()
+  return p
+}
+// a project room of the person's own (F-AB-07): its page, with the composer up
+async function openRoom(browser, who, roomId, opts) {
+  const ctx = await browser.newContext({ ...opts, baseURL: S.web })
+  await ctx.addInitScript(([s]) => {
+    if (window.top !== window) return
+    localStorage.setItem('pgpt-pro-session', s)
+    localStorage.setItem('pgpt-pro-theme', 'light')
+    localStorage.setItem('pgl-lang', 'ko')
+    localStorage.setItem('pgl-install', JSON.stringify({ never: true }))
+  }, [JSON.stringify(who.session)])
+  const p = await ctx.newPage()
+  p.errors = []
+  p.on('pageerror', (e) => p.errors.push(String(e?.message || e)))
+  await p.goto(`/projects/${roomId}`)
   await p.locator('[data-test="chat-composer"] textarea').last().waitFor()
   return p
 }
@@ -433,6 +465,50 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     await shot(p, `f-ab-06-${opts === PHONE ? 'phone' : 'pc'}-approval`)
     await choice.locator('.ghost-btn').click()
     await expect(answers(p).last().locator('.bubble')).toContainText('지우지 않았어요.', { timeout: 60_000 })
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  })
+}
+
+for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
+  test(`F-AB-07 ${label}: 내가 정한 방 규칙이 있는 방에 링크만 — 작업은 규칙의 사이트에서 내 계정으로 하고, 규칙이 없는 방의 같은 링크는 읽기만`, async ({ browser }) => {
+    test.setTimeout(150_000)
+    const phone = opts === PHONE
+    // a project room of 한지우's with the rule she set (the room's notice message — server lib/roomRules.js), and one with no rule
+    const [ruled] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 오디오') returning id`, [A.id])
+    await S.q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'agent', 'text', $2)`, [ruled.id,
+      { text: '알겠습니다. 이 방에 올리시는 링크와 파일은 앞으로 바로 처리할게요.', roomRule: { said: RULE_SAID, action: '이 링크로 스튜디오에서 오디오 보고서를 만든다', skill: 'fake-studio', runs: 0, by: A.id } }])
+    let p = await openRoom(browser, A, ruled.id, opts)
+    await expect(p.getByTestId('room-rule')).toContainText('이 방의 규칙')
+    await send(p, ASK.link)
+    let row = taskRow(p)
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    // where it may make things: the studio the rule names — not 「읽기만」
+    await expect(row.getByTestId('task-sites').locator('b')).toHaveText('이 작업이 할 수 있는 곳', { timeout: 30_000 })
+    await expect(row.getByTestId('task-sites').locator('span')).toHaveText('127.0.0.1')
+    let [task] = (await tasksOf(A.id)).filter((t) => t.thread_id === ruled.id)
+    expect({ readOnly: task.content.readOnly ?? false, sites: task.content.sites }).toEqual({ readOnly: false, sites: ['127.0.0.1'] })
+    if (phone) expect(await noOverflow(p)).toBe(true)
+    await row.scrollIntoViewIfNeeded()
+    await shot(p, `f-ab-07-${phone ? 'phone' : 'pc'}-rule-acts`)
+    // it makes and fetches the report — no card asked her anything
+    await expect(answers(p).last().locator('.bubble')).toContainText('오디오 보고서를 만들어 받았어요.', { timeout: 60_000 })
+    await expect(p.locator('.row.k-choice')).toHaveCount(0)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+    // the same link in a room with no rule: as before, a task that only reads
+    const [plain] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '규칙 없는 방') returning id`, [A.id])
+    p = await openRoom(browser, A, plain.id, opts)
+    await send(p, ASK.link)
+    row = taskRow(p)
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    await expect(row.getByTestId('task-sites').locator('b')).toHaveText('이 작업은 공개 페이지를 읽기만 해요', { timeout: 30_000 })
+    ;[task] = (await tasksOf(A.id)).filter((t) => t.thread_id === plain.id)
+    expect({ readOnly: task.content.readOnly, why: task.content.readOnlyWhy }).toEqual({ readOnly: true, why: "the person's words name no site" })
+    if (phone) expect(await noOverflow(p)).toBe(true)
+    await row.scrollIntoViewIfNeeded()
+    await shot(p, `f-ab-07-${phone ? 'phone' : 'pc'}-no-rule-reads`)
+    await expect(answers(p).last().locator('.bubble')).toContainText('읽기만 하는 작업이라 만들지 못했어요.', { timeout: 60_000 })
     expect(p.errors).toEqual([])
     await p.context().close()
   })

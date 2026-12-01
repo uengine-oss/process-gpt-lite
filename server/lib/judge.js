@@ -17,6 +17,8 @@ export const JUDGE_URL = process.env.PRO_JUDGE_URL ?? 'http://127.0.0.1:8896/jud
 const SERVER_MS = Number(process.env.PRO_ASSIST_JUDGE_TIMEOUT_MS || 5000)
 const LLM_ON = process.env.PRO_JUDGE_LLM !== '0'
 const LLM_MS = Number(process.env.PRO_JUDGE_LLM_TIMEOUT_MS || 12000)
+// (the same wait for the other short readings on the fast model — lib/agentBrowser.js namedSites)
+export const LLM_WAIT_MS = () => LLM_MS
 // the LLM's token budget: a model that reasons before it answers (frentis) ran out of 1,024 on about 1 in 15 room readings and gave no
 // answer at all (2026-11-27, the project plan's live check) — the reading then fell through as "something else"
 const LLM_TOKENS = Number(process.env.PRO_JUDGE_LLM_MAX_TOKENS || 2048)
