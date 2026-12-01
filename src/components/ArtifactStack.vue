@@ -62,6 +62,8 @@ async function showPlan() { view.value = 'plan'; await nextTick(); backEl.value?
 async function showFiles() { view.value = 'files'; await nextTick(); planBtn.value?.focus({ preventScroll: true }) }
 // 고치기 · 바뀐 기록: the plan sheet (ProjectNote.vue), where it is changed and gone back
 function editPlan() { open.value = false; app.planOpen = app.activeId }
+// (the plan gone while it is read — another room's plan not readable: the files, never an empty plan box)
+watch(plan, (p) => { if (!p) view.value = 'files' })
 
 // the fan bends left as it rises, like the Dock's
 const fanStyle = (i) => ({
@@ -76,11 +78,14 @@ const drag = (e, list) => startDrag(e, list.slice(0, MAX).map(cardItem))
 const menu = ref(null)
 const focusBack = () => { const a = document.activeElement; return a && a !== document.body ? a : null }
 const onHold = (m) => (el, at) => { closeHint(); const from = at?.touch ? null : focusBack(); menu.value = { msg: m, from: from ? markRaw(from) : null } }
+// its ⋯ (shown with the pointer or the keyboard's focus, as a chat card's): the same menu, the focus back on the ⋯
+const onMore = (m, e) => { closeHint(); menu.value = { msg: m, from: markRaw(e.currentTarget) } }
 // (dragging a tile is a computer's — on a phone a long press is the tile's menu, never a drag)
 const touch = touchOnly()
 // 팀원에게 공유 from a tile's menu: the share picker comes up over the page — the box goes, as 「모두 공유」 does
 watch(() => team.sharing, (x) => { if (x) open.value = false })
-const onKey = (e) => { if (e.key === 'Escape') open.value = false }
+// Esc: from the plan back to the files, from the files the box closes
+const onKey = (e) => { if (e.key !== 'Escape') return; if (view.value === 'plan') showFiles(); else open.value = false }
 watch(open, (v) => {
   if (v) return window.addEventListener('keydown', onKey)
   window.removeEventListener('keydown', onKey)
@@ -93,14 +98,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 
 <template>
   <div v-if="items.length" class="astack" :class="{ open, small, above: place.mode === 'above' }" :data-place="place.mode"
-    :style="{ right: `${place.right}px`, bottom: `${place.bottom}px` }">
+    :style="{ right: `${place.right}px`, bottom: `${place.bottom}px`, '--pile-bottom': `${place.bottom}px` }">
     <div v-if="open" class="scrim" @click="open = false" />
 
     <!-- fan: the newest sits closest to the pile -->
     <TransitionGroup v-if="!grid" name="fan" tag="div" class="fan">
       <div v-for="(m, i) in open ? items : []" :key="m.id" class="fitem" :style="fanStyle(i)" :draggable="!touch" data-test="pile-item" :data-file="m.content.name" @dragstart="drag($event, [m])">
+        <!-- (its ⋯ where the share button was: left of the label, so the tiles stay over the pile) -->
+        <button class="more fmore press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${m.content.name} 메뉴 열기`" title="파일 메뉴" @click="onMore(m, $event)"><Icon name="more" :size="15" /></button>
         <!-- pressed: opens the file; held · right-clicked: its menu (data-hold-tap — components/holdMenu.js) -->
-        <button v-hold="onHold(m)" data-hold-tap class="fopen press" @click="pick(m)">
+        <button v-hold="onHold(m)" data-hold-tap class="fopen press" aria-keyshortcuts="Shift+F10" @click="pick(m)">
           <span class="label">{{ m.content.name }}<template v-if="hintOf(m) != null"> · <span v-if="hintOf(m)" data-no-i18n>{{ hintOf(m) }}</span><span v-else>맨 위</span></template><em v-if="m.content.edited">편집본</em></span>
           <span class="tile" :class="kindOf(m.content.name)">{{ kindLabel[kindOf(m.content.name)] || 'FILE' }}</span>
         </button>
@@ -133,10 +140,11 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
               <p v-if="sec.folder" class="gsec" data-test="pile-folder" data-no-i18n>{{ sec.folder }}<template v-if="sec.version != null"> · v{{ sec.version }}</template></p>
               <div v-for="x in sec.items" :key="x.msg.id" class="cellw" :draggable="!touch" data-test="pile-item" :data-file="x.msg.content.name" @dragstart="drag($event, [x.msg])">
                 <!-- pressed: opens the file; held · right-clicked: its menu (열기 · 팀원에게 공유 · 폴더에 정리) -->
-                <button v-hold="onHold(x.msg)" data-hold-tap class="cell press" :title="nameOf(x.msg)" @click="pick(x.msg)">
+                <button v-hold="onHold(x.msg)" data-hold-tap class="cell press" :title="nameOf(x.msg)" aria-keyshortcuts="Shift+F10" @click="pick(x.msg)">
                   <span class="tile" :class="kindOf(x.msg.content.name)">{{ kindLabel[kindOf(x.msg.content.name)] || 'FILE' }}</span>
                   <small>{{ x.msg.content.name }}<template v-if="x.hint != null"> · <span v-if="x.hint" data-no-i18n>{{ x.hint }}</span><span v-else>맨 위</span></template></small>
                 </button>
+                <button class="more cmore press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${x.msg.content.name} 메뉴 열기`" title="파일 메뉴" @click="onMore(x.msg, $event)"><Icon name="more" :size="14" /></button>
               </div>
             </template>
           </div>
@@ -186,6 +194,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 .cellw .cell { width: 100%; }
 /* a long press is the tile's menu: no text selection, no phone callout under the finger */
 @media (pointer: coarse) { .fopen, .cell { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+/* ⋯ — the file's menu for the keyboard and a screen reader (as a chat card's): shown with the pointer or the keyboard's focus, no look of
+   its own otherwise; a phone's takes no room (a long press is its menu) but stays in reach of a keyboard */
+.more { flex: none; width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; background: rgba(29, 29, 31, .72); color: #fff; opacity: 0; transition: opacity .12s; }
+.cmore { position: absolute; top: 0; right: 2px; }
+.cellw:hover .cmore, .fitem:hover .fmore, .more:focus-visible { opacity: 1; }
+@media (hover: none) {
+  .more:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
+}
 .allshare { float: right; font-size: 12px; padding: 2px 10px; border-radius: 10px; background: rgba(127, 127, 127, .14); color: var(--text-primary); }
 .label { max-width: 260px; padding: 5px 12px; border-radius: 9px; background: rgba(29, 29, 31, .78); color: #fff; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -193,7 +209,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 .fan-enter-from, .fan-leave-to { opacity: 0; transform: translate(0, 0) scale(.6) !important; }
 
 /* grid (many files) */
-.grid { position: absolute; right: 0; bottom: 92px; width: min(420px, calc(100vw - 32px)); max-height: 56vh; overflow: auto; border-radius: 20px; padding: 10px 12px 14px; box-shadow: 0 16px 48px rgba(0, 0, 0, .2); }
+.grid { position: absolute; right: 0; bottom: 92px; width: min(420px, calc(100vw - 32px)); max-height: 56vh; max-height: min(56dvh, calc(100dvh - var(--pile-bottom, 112px) - 156px)); overflow: auto; border-radius: 20px; padding: 10px 12px 14px; box-shadow: 0 16px 48px rgba(0, 0, 0, .2); }
 .cap { margin: 4px 4px 10px; font-size: 12.5px; color: var(--text-secondary); }
 .cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
 /* a work folder's name over its files (a row of the grid of its own) */
@@ -210,7 +226,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 .pmeta b { font-size: 13.5px; font-weight: 600; }
 .pmeta small { font-size: 12px; line-height: 1.4; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .pgo { flex: none; color: var(--text-tertiary); }
-.grid.planview { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; max-height: 60dvh; overflow: hidden; padding: 10px 14px 12px; }
+.grid.planview { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; max-height: min(60dvh, calc(100dvh - var(--pile-bottom, 112px) - 156px)); overflow: hidden; padding: 10px 14px 12px; }
 .phead { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pback { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 10px 0 6px; border-radius: 15px; font-size: 12.5px; color: var(--text-primary); background: rgba(127, 127, 127, .14); }
 .ptitle { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }

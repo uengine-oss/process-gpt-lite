@@ -224,8 +224,9 @@ const onMore = (e, el) => openShare('menu', el, e.currentTarget)
 
 // a file card's menu (FileCardMenu.vue): 열기 · 팀원에게 공유 · 폴더에 정리 — pressing the card still opens the file; held (a phone) or
 // right-clicked · its ⋯ · Shift+F10 (a computer) it opens the menu. No share button beside the card: 팀원에게 공유 is in the menu
-// (2026-12-02 사용자: 「공유하는 저 아이콘들 … 다 없애고 우클릭, 그러니까 모바일에서는 길게 클릭했을 때 나오는 컨텍스트 메뉴로 다 바꾸자」). A document that came in (attached, made by the agent, sent by a teammate — not one
-// opened from a folder) is offered a folder: the judge is asked once the card is on screen, the card shows a dot while it waits.
+// (2026-12-02 사용자: 「공유하는 저 아이콘들 … 다 없애고 우클릭 … 컨텍스트 메뉴로 다 바꾸자」). A document that came in (attached,
+// made by the agent, sent by a teammate — not one opened from a folder) is offered a folder: the judge is asked once the card is on screen,
+// the card shows a dot while it waits.
 const fileRow = ref(null)
 const canFile = computed(() => props.msg.kind === 'file' && !!(c.value.url || c.value.path) && !c.value.folder)
 const filing = props.msg.kind === 'file' ? useFiling(() => (canFile.value ? { messageId: props.msg.id } : null), () => c.value.filing, () => fileRow.value) : null

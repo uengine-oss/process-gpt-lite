@@ -8,15 +8,20 @@
 //   F-SPL-01 휴대폰 390(밝은 · 어두운): 프로젝트 방의 더미 이름 「산출물 · 계획」 → 펼치면 계획 카드(목적) 위, 파일 격자 아래 → 계획 카드 → 같은
 //            상자 안에서 계획 전체(목적 · 쓰는 도구 · 만들 것 · 지킬 것 · 정한 것 · 최근 바뀐 것, 긴 글은 접혀 넘치지 않음) → 「산출물 19」로 돌아옴 →
 //            「고치기 · 바뀐 기록」은 상자를 닫고 계획 시트(바뀐 기록)를 연다 · 옆으로 밀리지 않음
-//   F-SPL-02 PC 1280(밝은 · 어두운): 입력창 옆 더미도 「산출물 · 계획」 · 계획 보기 · 키보드(계획 카드 → Enter → 「산출물」 단추에 초점 → Enter 로
-//            돌아오면 계획 카드에 초점) · 1600 의 오른쪽 목록 맨 위 「프로젝트 계획」 → 계획 시트
+//   F-SPL-02 PC 1280(밝은 · 어두운): 입력창 옆 더미도 「산출물 · 계획」 · 계획 보기 · 키보드(계획 카드 → Enter → 「산출물」 단추에 초점 → Esc 는
+//            상자를 닫지 않고 파일로 돌아와 계획 카드에 초점, 「‹ 산출물」 Enter 도 같음, 파일에서 Esc 면 닫힘) · 1600 의 오른쪽 목록 맨 위 「프로젝트 계획」
+//            → 계획 시트
 //   F-SPL-03 채팅 화면은 그대로: 더미 이름 「산출물」, 파일 몇 개는 부채꼴, 계획 카드 없음
 //   F-SPL-04 영어 화면: 「Outputs · Plan」 · 「Project plan」 · 계획의 칸 이름 · 「Edit · History」, 이 기능의 말이 한국어로 남지 않음
 //   F-SPL-05 PC 1280: 더미 · 채팅 카드 · 오른쪽 목록 어디에도 사람 아이콘(「… 공유」) 없음 · 「모두 공유」는 그대로 · 더미의 파일을 오른쪽 클릭 →
 //            파일 메뉴(열기 · 팀원에게 공유 · 폴더) → 「팀원에게 공유」 → 상자는 닫히고 「팀원에게 공유」 창 · 채팅 카드를 오른쪽 클릭해도 같은 창 ·
-//            Shift+F10 으로도 메뉴(첫 항목에 초점, Esc 면 그 파일로 초점이 돌아옴) · 오른쪽 목록의 행도 오른쪽 클릭하면 같은 메뉴
+//            Shift+F10 으로도 메뉴(첫 항목에 초점, Esc 면 그 파일로 초점이 돌아옴 — 메뉴가 열린 뒤 브라우저가 보내는 contextmenu 는 막힘, PR 검토 1) ·
+//            메뉴 키(브라우저가 contextmenu 로 보냄)는 그 길로 한 번 열리고 keydown 으로는 열리지 않음 · 파일의 「⋯」(Tab · 포인터로 보임 → Enter →
+//            메뉴 → Esc 면 「⋯」로 초점, 검토 2) · 같은 파일의 메뉴를 다시 열어도 폴더 판정을 다시 묻지 않음(검토 4) · 오른쪽 목록의 행도 오른쪽 클릭 ·
+//            「⋯」로 같은 메뉴
 //   F-SPL-06 휴대폰 390(어두운 · 밝은): 사람 아이콘 없음 · 더미의 파일을 길게 누르면(글자 선택 없이, 파일이 열리지 않고) 아래 시트의 파일 메뉴 →
-//            「팀원에게 공유」 창 · 채팅의 파일 카드를 길게 눌러도 같은 창
+//            「팀원에게 공유」 창 · 채팅의 파일 카드를 길게 눌러도 같은 창 · 휴대폰의 「⋯」은 자리를 차지하지 않고 손가락이 닿지 않음
+//   F-SPL-07 휴대폰을 옆으로(844×390, PR 검토 6): 펼친 상자 · 읽는 계획의 「‹ 산출물」 · 「고치기 · 바뀐 기록」이 화면 안
 // 자기 스택(lib/localStack.js: 회사 stack-plan-ui 의 BFF + Vite, 빈 포트 9101 · 5501 부터)을 띄우고 지운다. 모델 · 에이전트는 부르지 않는다
 // (폴더 판정은 닿지 않는 주소 — 메뉴는 「폴더 고르기」만). 사람은 지어낸 이름이다(정하윤 · 서하린 · 윤가람).
 //   cd e2e && npx playwright test --project=feature tests/feature/stack-plan-share-menu.spec.js
@@ -131,7 +136,12 @@ const shot = async (p, name) => { await calm(p); await p.waitForTimeout(250); aw
 const noSideScroll = async (p) => expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(await p.evaluate(() => window.innerWidth) + 1)
 const pile = (p) => p.locator('.astack [data-test="pile"]')
 const box = (p) => p.locator('.astack [data-test="pile-box"]')
-const tile = (p, name) => p.locator(`.astack [data-test="pile-item"][data-file="${name}"] button`)
+const tile = (p, name) => p.locator(`.astack [data-test="pile-item"][data-file="${name}"]`).locator('button.cell, button.fopen')
+const tileMore = (p, name) => p.locator(`.astack [data-test="pile-item"][data-file="${name}"] [data-test="file-more"]`)
+const opacity = (loc) => loc.evaluate((el) => Number(getComputedStyle(el).opacity))
+// a contextmenu sent where the browser would send it (a menu key, Windows' Shift+F10 after the key): was it cancelled?
+const contextMenuAt = (loc) => loc.evaluate((el) => !el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })))
+const keydownAt = (loc, key) => loc.evaluate((el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), key)
 const card = (p, name) => p.locator(`[data-test="file-card"][data-file="${name}"]`)
 const menu = (p) => p.locator('[data-test="file-menu"]')
 const picker = (p) => p.getByRole('dialog', { name: '팀원에게 공유' })
@@ -273,10 +283,18 @@ for (const theme of ['light', 'dark']) {
     await inView(b, p)
     expect(await fits(b.locator('[data-test="plan-view"]'))).toBe(true)
     await shot(p, `f-spl-02-desk-plan-${theme}`)
+    // Esc while reading the plan: back to the files (the box stays), the focus on the card
+    await p.keyboard.press('Escape')
+    await expect(box(p)).toBeVisible()
+    await expect(b).toHaveAttribute('data-view', 'files')
+    expect(await focused(planCard)).toBe(true)
+    // 「‹ 산출물 19」 by Enter: the same
+    await p.keyboard.press('Enter')
+    await expect(b).toHaveAttribute('data-view', 'plan')
     await p.keyboard.press('Enter')
     await expect(b).toHaveAttribute('data-view', 'files')
     expect(await focused(planCard)).toBe(true)
-    // Esc closes the box
+    // Esc on the files closes the box
     await p.keyboard.press('Escape')
     await expect(box(p)).toHaveCount(0)
     expect(p.errors).toEqual([])
@@ -385,10 +403,51 @@ test('F-SPL-05 PC 1280: 사람 아이콘 없음 · 「모두 공유」 그대로
   await expect(m).toBeVisible()
   await expect(m.locator('.sub')).toHaveText('실습데이터_매출.xlsx')
   expect(await focused(m.locator('[data-test="file-menu-open"]'))).toBe(true)
+  // (review 1) the browser's own menu for the same keys does not come on top: a contextmenu sent right after — to what has the focus then,
+  // inside the menu — is cancelled, and no second menu opens
+  expect(await contextMenuAt(p.locator(':focus'))).toBe(true)
+  await expect(m).toHaveCount(1)
   await p.keyboard.press('Escape')
   await expect(m).toHaveCount(0)
   expect(await focused(t)).toBe(true)
   await expect(box(p)).toBeVisible()
+  // the menu key: no menu from its keydown — browsers send it as a contextmenu to the focused tile, and that opens the menu once
+  await keydownAt(t, 'ContextMenu')
+  await p.waitForTimeout(300)
+  await expect(m).toHaveCount(0)
+  expect(await contextMenuAt(t)).toBe(true)
+  await expect(m).toHaveCount(1)
+  await expect(m.locator('.sub')).toHaveText('실습데이터_매출.xlsx')
+  await p.keyboard.press('Escape')
+  await expect(m).toHaveCount(0)
+  expect(await focused(t)).toBe(true)
+  // (review 2) the tile's ⋯: Tab from the tile — shown, labelled — Enter: the same menu; Esc: the focus back on the ⋯
+  const tm = tileMore(p, '실습데이터_매출.xlsx')
+  await expect(tm).toHaveAttribute('aria-label', '실습데이터_매출.xlsx 메뉴 열기')
+  await expect(tm).toHaveAttribute('aria-haspopup', 'dialog')
+  await expect(t).toHaveAttribute('aria-keyshortcuts', 'Shift+F10')
+  expect(await opacity(tm)).toBe(0)
+  await p.keyboard.press('Tab')
+  expect(await focused(tm)).toBe(true)
+  await expect.poll(() => opacity(tm)).toBe(1)
+  await shot(p, 'f-spl-05-desk-tile-more')
+  await p.keyboard.press('Enter')
+  await expect(m.locator('.sub')).toHaveText('실습데이터_매출.xlsx')
+  await p.keyboard.press('Escape')
+  await expect(m).toHaveCount(0)
+  expect(await focused(tm)).toBe(true)
+  // (review 4) the same file's menu opened again asks the folder judge nothing more
+  const asked = []
+  p.on('request', (r) => { if (r.url().includes('/api/filing/suggest')) asked.push(r.url()) })
+  const f = tile(p, '일정표.xlsx')
+  for (let i = 0; i < 3; i++) {
+    await f.click({ button: 'right' })
+    await expect(m.locator('.sub')).toHaveText('일정표.xlsx')
+    await expect(m.locator('[data-test="file-menu-finding"]')).toHaveCount(0, { timeout: 15000 })
+    await p.keyboard.press('Escape')
+    await expect(m).toHaveCount(0)
+  }
+  expect(asked.length).toBeLessThanOrEqual(1)
   await p.keyboard.press('Escape')
   await expect(box(p)).toHaveCount(0)
   // the chat's file cards, right-clicked: the same menu, the same picker
@@ -410,6 +469,15 @@ test('F-SPL-05 PC 1280: 사람 아이콘 없음 · 「모두 공유」 그대로
   const r = list.locator('[data-testid="artifact-row"][data-file="일정표.xlsx"]')
   await r.hover()
   await expect(personIcons(w)).toHaveCount(0)
+  // its ⋯ with the pointer (review 2), the same menu
+  const rm = list.locator('[data-testid="artifact-drag"][data-file="일정표.xlsx"] [data-testid="artifact-more"]')
+  await expect.poll(() => opacity(rm)).toBe(1)
+  await expect(r).toHaveAttribute('aria-keyshortcuts', 'Shift+F10')
+  await rm.click()
+  await expect(menu(w).locator('.sub')).toHaveText('일정표.xlsx')
+  await w.keyboard.press('Escape')
+  await expect(menu(w)).toHaveCount(0)
+  expect(await focused(rm)).toBe(true)
   await r.click({ button: 'right' })
   await expect(menu(w).locator('.sub')).toHaveText('일정표.xlsx')
   await expect(menu(w).locator('[data-test="file-menu-share"]')).toContainText('팀원에게 공유')
@@ -428,6 +496,11 @@ for (const theme of ['dark', 'light']) {
     await expect(personIcons(p)).toHaveCount(0)
     await openPile(p)
     await expect(personIcons(p)).toHaveCount(0)
+    // (a phone's ⋯: no room and no touch — but there for a screen reader and a keyboard)
+    const pm = tileMore(p, '과정소개.pptx')
+    await expect(pm).toHaveCount(1)
+    expect((await pm.boundingBox()).width).toBeLessThanOrEqual(1)
+    expect(await pm.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
     await shot(p, `f-spl-06-phone-no-icons-${theme}`)
     // a long press on a tile: its menu from the bottom — no text selected, nothing opened
     await press(p, tile(p, '과정소개.pptx'))
@@ -467,3 +540,26 @@ for (const theme of ['dark', 'light']) {
     await p.context().close()
   })
 }
+
+test('F-SPL-07 휴대폰을 옆으로(844×390): 펼친 상자 · 읽는 계획의 「‹ 산출물」 · 「고치기 · 바뀐 기록」이 화면 안', async ({ browser }) => {
+  const p = await open(browser, HY, { ...PHONE, viewport: { width: 844, height: 390 } }, { theme: 'dark' })
+  await toRoom(p)
+  await openPile(p)
+  const b = box(p)
+  const top = (await b.boundingBox()).y
+  expect(top).toBeGreaterThanOrEqual(0)
+  await inView(b.locator('[data-test="pile-plan"]'), p)
+  await shot(p, 'f-spl-07-landscape-box')
+  await b.locator('[data-test="pile-plan"]').click()
+  await expect(b).toHaveAttribute('data-view', 'plan')
+  await inView(b, p)
+  await inView(b.locator('[data-test="pile-plan-back"]'), p)
+  await inView(b.locator('[data-test="pile-plan-edit"]'), p)
+  // (the plan scrolls inside its box)
+  await b.locator('[data-test="plan-view-last"]').scrollIntoViewIfNeeded()
+  await inView(b.locator('[data-test="pile-plan-back"]'), p)
+  await noSideScroll(p)
+  await shot(p, 'f-spl-07-landscape-plan')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})

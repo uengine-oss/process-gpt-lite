@@ -47,6 +47,8 @@ watch(scope, () => { folds.value = new Map() })
 const menu = ref(null)
 const focusBack = () => { const a = document.activeElement; return a && a !== document.body ? a : null }
 const onHold = (m) => (el, at) => { const from = at?.touch ? null : focusBack(); menu.value = { msg: m, from: from ? markRaw(from) : null } }
+// its ⋯ (with the pointer or the keyboard's focus, as a chat card's): the same menu, the focus back on the ⋯
+const onMore = (m, e) => { menu.value = { msg: m, from: markRaw(e.currentTarget) } }
 const touch = touchOnly()
 // the project's plan (its owner's — ProjectNote.vue loads it), in a project's room and its sub-topics
 const plan = computed(() => pilePlan({ scope: scope.value, activeId: app.activeId, plans: app.plans }))
@@ -84,13 +86,14 @@ const planIntent = computed(() => String(plan.value?.note?.intent || '').trim())
         <template v-if="!folded(s)">
           <div v-for="x in s.items" :key="x.msg.id" class="roww" :class="{ infolder: !!s.folder }" :draggable="!touch" data-testid="artifact-drag" :data-file="x.msg.content.name" @dragstart="startDrag($event, [cardItem(x.msg)])">
             <!-- pressed: opens the file; right-clicked · held: its menu (열기 · 팀원에게 공유 · 폴더에 정리 — components/holdMenu.js) -->
-            <button v-hold="onHold(x.msg)" data-hold-tap class="row press" :title="x.hint != null ? `${x.msg.content.name} · ${x.hint}` : x.msg.content.name" data-testid="artifact-row" :data-file="x.msg.content.name" @click="open(x.msg)">
+            <button v-hold="onHold(x.msg)" data-hold-tap class="row press" aria-keyshortcuts="Shift+F10" :title="x.hint != null ? `${x.msg.content.name} · ${x.hint}` : x.msg.content.name" data-testid="artifact-row" :data-file="x.msg.content.name" @click="open(x.msg)">
               <span class="tile" :class="kindOf(x.msg.content.name)">{{ label(x.msg) }}</span>
               <span v-if="!rail" class="meta">
                 <b><span class="nm">{{ x.msg.content.name }}</span><span v-if="x.hint != null" class="dir" data-testid="artifact-dir">· <span v-if="x.hint" data-no-i18n>{{ x.hint }}</span><span v-else>맨 위</span></span><em v-if="x.msg.content.edited">편집본</em></b>
                 <small>{{ whenText(x.msg.created_at) }}<template v-if="scope === 'chat' && x.convTitle"> · <span class="conv">{{ x.convTitle }}</span></template></small>
               </span>
             </button>
+            <button v-if="!rail" class="more press" data-testid="artifact-more" aria-haspopup="dialog" :aria-label="`${x.msg.content.name} 메뉴 열기`" title="파일 메뉴" @click="onMore(x.msg, $event)"><Icon name="more" :size="15" /></button>
           </div>
         </template>
       </template>
@@ -146,6 +149,14 @@ const planIntent = computed(() => String(plan.value?.note?.intent || '').trim())
 .roww.infolder { margin-left: 14px; }
 /* (no share button on a row: its menu has 팀원에게 공유) a long press on a touch screen is the row's menu — no text selection, no callout */
 @media (pointer: coarse) { .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+/* ⋯ — the row's menu for the keyboard and a screen reader: shown with the pointer or the keyboard's focus (a touch screen: no room, still
+   in reach of a keyboard) */
+.more { flex: none; width: 28px; height: 28px; margin-right: 6px; border-radius: 14px; display: grid; place-items: center; color: var(--text-secondary); background: var(--button-bg); opacity: 0; transition: opacity .12s; }
+.roww:hover .more, .more:focus-visible { opacity: 1; }
+.more:hover { color: var(--text-primary); }
+@media (hover: none) {
+  .more:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
+}
 /* a project's plan, at the top of its files */
 .planrow { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 2px 8px; padding: 8px; border-radius: 14px; text-align: left; color: var(--text-primary); background: var(--field-bg); }
 .planrow:hover { background: var(--cell-bg, rgba(127, 127, 127, .14)); }

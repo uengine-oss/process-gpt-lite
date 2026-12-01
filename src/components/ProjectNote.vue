@@ -82,10 +82,13 @@ async function revert(h) {
   if (dirty.value) { err.value = '고친 내용을 먼저 저장하거나 닫은 뒤에 되돌려 주세요'; return }
   reverting.value = h.id
   err.value = ''
+  const thread = props.thread
   try {
-    const r = await api(`/threads/${props.thread}/note/revert`, { method: 'POST', body: { noteId: h.id } })
+    const r = await api(`/threads/${thread}/note/revert`, { method: 'POST', body: { noteId: h.id } })
+    // (another project on screen meanwhile: its plan is not this one's — as save() and load())
+    if (props.thread !== thread) return
     data.value = { ...(data.value || {}), note: r.note, id: r.id, history: r.history }
-    app.plans = { ...app.plans, [props.thread]: data.value }
+    app.plans = { ...app.plans, [thread]: data.value }
     take(data.value)
   } catch (e) { err.value = e.message || '되돌리지 못했어요' } finally { reverting.value = '' }
 }
