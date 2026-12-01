@@ -128,9 +128,12 @@ test('F-AS-03 행을 누르면 채팅 카드처럼 이음오피스 패널에서 
   await expect(page.locator('.oef')).toHaveCount(0)
   await expect(list(page)).toBeVisible()
   await expect(rows(page)).toHaveCount(3)
-  // the share button beside a row
-  await rows(page).first().hover()
-  await expect(list(page).locator('.roww').first().locator('.share')).toBeVisible()
+  // no share button beside a row (2026-12-02): right-clicked, the row's menu has 팀원에게 공유
+  await expect(list(page).locator('.roww').first().locator('button[aria-label$=" 공유"]')).toHaveCount(0)
+  await rows(page).first().click({ button: 'right' })
+  await expect(page.locator('[data-test="file-menu"] [data-test="file-menu-share"]')).toContainText('팀원에게 공유')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-test="file-menu"]')).toHaveCount(0)
   expect(page.errors).toEqual([])
 })
 

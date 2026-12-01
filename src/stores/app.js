@@ -86,6 +86,9 @@ export const useApp = defineStore('app', {
     // an AI answer whose 「공유」 sheet is open (AnswerShareSheet.vue — server lib/answerShare.js): {msg, step: 'menu' | 'room'}, or null
     answerShare: null,
     planTick: {},              // threadId -> bumps when the project's plan changed (server event projectNote)
+    // threadId -> the project's plan as its owner reads it (GET /threads/:id/note — ProjectNote.vue loads it), null when it cannot be read
+    // (another person's room: 404): the files' pile shows it beside the files, 「산출물 · 계획」 (ArtifactStack.vue · ArtifactList.vue)
+    plans: {},
     actions: [],
     mailCard: null,            // a mail's Home card, opened: the mail as it arrived and the reply (MailReplySheet)
     mailCardFrom: null,        // where that sheet was opened: home | chat | instance | inbox (the messenger's 메일 chip) — the sheet's 「Home 카드로」 is for the others

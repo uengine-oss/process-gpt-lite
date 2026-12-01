@@ -1,7 +1,9 @@
 // A long press (touch) or a right-click (mouse) on a bubble opens the message menu (spec pgpt-pro_message-actions) — an AI answer's
 // (공유 · 프로젝트로 시작 …, spec answer-share), a chat file card's (열기 · 공유 · 폴더에 정리, spec messenger-drop-folder), a teammate's
-// bubble in the messenger (reactions, spec room-reactions).
-// v-hold="(el, at) => …": at is {x, y} for a right-click, {touch: true} for a long press.
+// bubble in the messenger (reactions, spec room-reactions), a tile of the files' pile and a row of their list (the file's menu, spec
+// chat-artifacts — FileItemMenu.vue).
+// v-hold="(el, at) => …": at is {x, y} for a right-click, {touch: true} for a long press, {key: true} for the keyboard's own menu key —
+// Shift+F10 or ContextMenu on the focused thing (a Mac's browser opens no menu for them; Windows' sends a contextmenu as well — one menu).
 const HOLD_MS = 450
 const SLOP = 10
 const TOUCH_MEMORY_MS = 1000
@@ -18,7 +20,7 @@ const handler = (el) => (typeof el._holdOpen === 'function' ? el._holdOpen : nul
 export const hold = {
   mounted(el, binding) {
     el._holdOpen = binding.value
-    let timer = null, x0 = 0, y0 = 0, held = false, touchedAt = 0
+    let timer = null, x0 = 0, y0 = 0, held = false, touchedAt = 0, keyedAt = 0
     const clear = () => { clearTimeout(timer); timer = null }
     const on = {
       touchstart(e) {
@@ -35,9 +37,19 @@ export const hold = {
       // the finger coming up is not a tap on what the menu covers
       touchend(e) { clear(); if (held && e.cancelable) e.preventDefault() },
       touchcancel: clear,
+      keydown(e) {
+        if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return
+        const open = handler(el)
+        if (!open || ownBehaviour(e.target)) return
+        e.preventDefault()
+        keyedAt = Date.now()
+        open(el, { key: true })
+      },
       contextmenu(e) {
         const open = handler(el)
         if (!open) return
+        // (the menu key's own contextmenu, right after its keydown opened the menu: once)
+        if (Date.now() - keyedAt < TOUCH_MEMORY_MS && !ownBehaviour(e.target)) { e.preventDefault(); return }
         // Android sends this for a long press too; the timer above has it (iOS sends none)
         if (e.pointerType === 'touch' || Date.now() - touchedAt < TOUCH_MEMORY_MS) { if (!ownBehaviour(e.target)) e.preventDefault(); return }
         if (ownBehaviour(e.target) || selectedIn(el)) return
@@ -51,6 +63,7 @@ export const hold = {
     el.addEventListener('touchend', on.touchend)
     el.addEventListener('touchcancel', on.touchcancel, { passive: true })
     el.addEventListener('contextmenu', on.contextmenu)
+    el.addEventListener('keydown', on.keydown)
   },
   // (a handler taken away mid-press: the press is not held)
   updated(el, binding) { el._holdOpen = binding.value },

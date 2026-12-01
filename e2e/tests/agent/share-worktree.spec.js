@@ -51,7 +51,9 @@ async function chatSend(page, text) {
   await page.getByRole('button', { name: '보내기' }).last().click()
 }
 async function share(page, fileName, to, note) {
-  await page.locator(`[aria-label="${fileName} 공유"]`).last().click()
+  // 팀원에게 공유: the card's menu (right-click — no share button on a card since 2026-12-02)
+  await page.locator(`[data-test="file-card"][data-file="${fileName}"] button.file`).last().click({ button: 'right' })
+  await page.locator('[data-test="file-menu-share"]').click()
   const sp = page.locator('.sp')
   // found by the test account's address: other people in the tenant carry the same names
   // (process-gpt's handover runs have their own 이팀장)
@@ -118,7 +120,7 @@ test('W-00 홍길동이 에이전트와 대화해 견적서와 요청 메모를 
 2) ${MEMO}: 고객 요청 메모. 서가 높이를 낮추고 창가에 열람석을 두고 싶다는 요청.
 두 파일을 만들고 짧게 답해 줘.`)
   await waitFor(async () => (await cardsOf(db, s.hongMain, ESTIMATE)).length && (await cardsOf(db, s.hongMain, MEMO)).length && agentIdle(db, s.hongMain), { timeout: 15 * 60_000 })
-  await expect(hong.locator(`[aria-label="${ESTIMATE} 공유"]`).last()).toBeVisible({ timeout: 30_000 })
+  await expect(hong.locator(`[data-test="file-card"][data-file="${ESTIMATE}"]`).last()).toBeVisible({ timeout: 30_000 })
 })
 
 test('W-01 견적서만 골라 이팀장·박대리에게 공유하면 둘 다 공유 시점 내용으로 열리고, 내용은 한 벌·사본 0개·같은 기준 커밋', async ({ pageAs, db }) => {
