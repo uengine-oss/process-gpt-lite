@@ -2,7 +2,9 @@
 // 못시키네」 — a NotebookLM podcast from a 15-page PDF the agent had made earlier in the room stopped with 「이 작업에 … PDF 파일이 첨부되어
 // 있지 않아 업로드할 수 없습니다」). Not only what was attached to the request that started it: what the person can see in this
 // conversation —
-//   · the room's file cards: what the agent made here (its outputs, the 산출물 stack) and what was posted in the chat
+//   · the room's file cards: what the agent made here (its outputs, the 산출물 stack), what a 「내 PC」 CLI run carded into it (2026-12-02
+//     녹화: 「이 영상을 내 유튭 계정에 올려줘」 — the run's 「VID demo.webm」 card right above is this conversation's file too) and what
+//     was posted in the chat
 //   · the files of the folder the room is linked to (as a member of that folder: lib/folders/service.js access)
 //   · files teammates shared with the person (lib/team/shares.js — as their recipient)
 // Which one the words mean ("그 PDF", 「온톨로지 보고서」) is read by the judge over the candidates' names, kinds and sizes (lib/judge.js),
@@ -13,6 +15,7 @@ import { q } from './supa.js'
 import { L } from './lang.js'
 import { judge } from './judge.js'
 import { config } from '../config.js'
+import { shown, NAME_MAX, PATH_MAX, FOLDER_MAX } from './roomOutputs.js'
 
 export const FILE_BAR = 0.6 // one file is used without asking at this
 export const FILE_MAYBE = 0.2 // files the judge gives at least this are offered on a card when none is sure
@@ -20,14 +23,18 @@ export const MAX_CANDIDATES = 30
 const cap = (t, n = 120) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n)
 export const kindOf = (name) => { const m = /\.([a-z0-9]{1,8})$/i.exec(String(name || '')); return m ? m[1].toLowerCase() : '' }
 export const sizeText = (n) => (!n ? '' : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
-const FROM = { artifact: ['이 방에서 AI 가 만든 파일', 'made by the AI in this room'], chat: ['채팅에 올린 파일', 'posted in the chat'], folder: ['연결된 폴더의 파일', "in the room's folder"], share: ['동료가 공유한 파일', 'shared by a teammate'],
+const FROM = { artifact: ['이 방에서 AI 가 만든 파일', 'made by the AI in this room'], local: ['이 방에서 내 PC 의 CLI 에이전트(Claude Code · Codex)가 만든 파일', "made in this room by a CLI agent on the person's PC (Claude Code, Codex)"],
+  chat: ['채팅에 올린 파일', 'posted in the chat'], folder: ['연결된 폴더의 파일', "in the room's folder"], share: ['동료가 공유한 파일', 'shared by a teammate'],
   mail: ['메일 첨부 파일', 'a mail attachment'] }
 export const fromText = (from) => L(FROM[from]?.[0] || from, FROM[from]?.[1] || from)
 // (names compared as the same text however their Hangul is composed)
 const nfc = (s) => String(s ?? '').normalize('NFC')
 export const sameName = (a, b) => !!a && !!b && nfc(a) === nfc(b)
 // where a candidate's bytes are: the same file shown on two cards is one file, two files with one name are two
-const placeOf = (c) => c.src?.slug ? `folder:${c.src.slug}:${c.src.path}` : c.src?.share ? `share:${c.src.share}`
+// (a 「내 PC」 run's card: the path it has in the run's folder — the same file carded again after the run wrote it again is one file, the
+// newest card standing for it; lib/roomOutputs.js cardPlace says the same for 「이 방의 최근 결과물」)
+const localPlace = (l) => `local:${l.folder || ''}/${l.path}`
+const placeOf = (c) => c.src?.slug ? `folder:${c.src.slug}:${c.src.path}` : c.src?.share ? `share:${c.src.share}` : c.src?.local?.path ? localPlace(c.src.local)
   : c.src?.private || c.src?.key || c.src?.path || c.src?.url ? `at:${c.src.private || c.src.key || c.src.path || c.src.url}` : c.id
 
 // → [{ id, name, kind, size, from, src }] newest first, one per name and place. deps: the folder and share helpers (tests)
@@ -45,7 +52,9 @@ export async function fileCandidates(user, threadId, { deps = {}, all = false } 
     if (!name) continue
     // (a private card — a mail's attachment, a page a task printed — by its private key: read from the private bucket, never an address)
     // (an edited copy of a mail's attachment is the person's mail, not something the AI made — lib/mailAttachments.js)
-    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt ? 'mail' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}) } })
+    // (a 「내 PC」 run's card — lib/localAgents/chat.js fileCards: its published copy, by its address or private key)
+    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
+      ...(c.localRun?.path ? { local: { folder: String(c.localRun.folder || ''), path: String(c.localRun.path) } } : {}) } })
   }
   // the folder the room works in (its main), as a member
   const folders = deps.folders || await import('./folders/service.js')
@@ -83,7 +92,15 @@ export function turnFiles(turn) {
 // them (ambiguous: where each is from, its size and path). → { found: [candidate], missing: [name], ambiguous: [{name, options}],
 // dropped: [name] (past the MAX_NAMED a task takes) } — nothing is looked up without a thread (nobody to give files for)
 export const MAX_NAMED = 10
-const described = (c) => ({ name: c.name, from: FROM[c.from]?.[1] || c.from, ...(c.size ? { size: c.size } : {}), ...(c.src?.path ? { path: c.src.path } : {}) })
+const described = (c) => ({ name: c.name, from: FROM[c.from]?.[1] || c.from, ...(c.size ? { size: c.size } : {}), ...(c.src?.path ? { path: c.src.path } : {}),
+  ...(c.src?.local?.path && !c.src?.path ? { path: c.src.local.path, ...(c.src.local.folder ? { folder: c.src.local.folder } : {}) } : {}) })
+// a 「내 PC」 card by the path it has in its run's folder (as 「이 방의 최근 결과물」 gives it), with or without the folder's name before it
+const localPath = (c, n) => !!c.src?.local?.path && [c.src.local.path, `${c.src.local.folder}/${c.src.local.path}`, shown(c.src.local.path, PATH_MAX).trim(),
+  `${shown(c.src.local.folder, FOLDER_MAX)}/${shown(c.src.local.path, PATH_MAX)}`.trim()].some((x) => sameName(x, n))
+// 「[이 방의 최근 결과물]」 gives each file as its card's id too (card) and its name in the form it shows (lib/roomOutputs.js shown — a long
+// name cut in its middle): both are this conversation's file by identity
+const cardHandle = (c, n) => !!c.src?.card && (sameName(String(c.src.card), n) || sameName(`card:${c.src.card}`, n))
+const shownName = (c, n) => sameName(c.name, n) || sameName(shown(c.name, NAME_MAX).trim(), n)
 export async function namedFiles(user, threadId, names, { list = null, turn = null, deps = {} } = {}) {
   const asked = [...new Set((Array.isArray(names) ? names : []).map((n) => nfc(n).trim()).filter(Boolean))]
   const wanted = asked.slice(0, MAX_NAMED), dropped = asked.slice(MAX_NAMED)
@@ -97,7 +114,7 @@ export async function namedFiles(user, threadId, names, { list = null, turn = nu
   const found = [], missing = [], ambiguous = []
   for (const n of wanted) {
     const base = path.posix.basename(n)
-    const hits = [all.filter((c) => sameName(c.src?.path, n)), all.filter((c) => sameName(c.name, n)),
+    const hits = [all.filter((c) => sameName(c.src?.path, n) || localPath(c, n) || cardHandle(c, n)), all.filter((c) => shownName(c, n)),
       all.filter((c) => sameName(c.name, base) || sameName(c.src?.path && path.posix.basename(c.src.path), base))].find((t) => t.length) || []
     if (!hits.length) missing.push(n)
     else if (hits.length > 1) ambiguous.push({ name: n, options: hits.slice(0, 5).map(described) })

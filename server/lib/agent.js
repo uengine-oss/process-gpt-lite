@@ -51,6 +51,7 @@ import { privateSkillFor, askShareAfterUse } from './folders/skills.js'
 import * as TF from './folders/threadFolders.js'
 import * as PT from './projectTopics.js'
 import * as RC from './routeContexts.js'
+import * as RO from './roomOutputs.js'
 import { ownsConversation, ownExcerpt } from './ownConversations.js'
 import { resolveProcess, brief as improveBrief } from './improve/service.js'
 import { L, isEn, locale, langInstruction, langOf, withLang, wordless } from './lang.js'
@@ -1806,7 +1807,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (topical) {
       const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
       thread = await getThread(user.id, threadId)
-      const r = await PT.routeProject({ user, thread, text: asked, ahead })
+      const r = await PT.routeProject({ user, thread, text: asked, ahead, except: userMsgId })
       if (r) {
         routing = r; preRouted = true; topicRouted = true
         turn.setConv(r.conversation_id)
@@ -2010,6 +2011,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // a scheduled or background one)
   const ownWords = adopted && !store?.composed && !store?.auto && !store?.handback && !store?.habitId
   const taskFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background ? await PT.taskNoteFor(threadId) : ''
+  // 이 방의 최근 결과물(lib/roomOutputs.js outputsNoteFor): the latest file cards, newest first, as data — what the person points at with
+  // 「이 영상」 when the turn starts a conversation of its own (2026-12-02 녹화: a 「내 PC」 run's video card right above, a new topic, and the
+  // agent said 「이 대화 … 에는 영상 파일이 없어요」). A project room's; in the main chat only the conversation this turn goes to (when known
+  // here — a turn the router forwards learns it only then) and the one the person was just in. The same turns as the tasks' note
+  const noteConv = turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : pin?.conversationId || null
+  const outputFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background
+    ? await RO.outputsNoteFor({ threadId, userId: user.id, kind: thread?.kind, conv: noteConv, except: userMsgId }) : ''
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
@@ -2031,7 +2039,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
         // English mode: the language instruction goes last, after what the person said and the hints
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + planText + folderNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
