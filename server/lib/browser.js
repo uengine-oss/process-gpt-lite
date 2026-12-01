@@ -171,22 +171,37 @@ async function keepDownload(userId, ln, file) {
   ;(task.pending ||= new Set()).add(job)
   try { await job } finally { task.pending.delete(job) }
 }
+// A file the site sent with no name of its own — no extension: Playwright's 「download」 — is named after the page it came from (its
+// title, as the page gives it), in characters a file name can hold; a file the site named keeps its name. (A format rule: whether a name
+// has an extension, which characters a file name cannot hold — scripts/format-rules-allowlist.json.)
+export function titledName(name, title) {
+  const n = String(name || '')
+  const t = String(title || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim()
+  return n.lastIndexOf('.') > 0 || !t ? n : t
+}
 // the downloads a task is still keeping, waited for at most ms
 const downloadsKept = (task, ms = 2000) => (task?.pending?.size ? within(Promise.allSettled([...task.pending]), ms, null) : null)
 // (the most a file card takes — lib/attachments.js saveAttachment)
 const DOWNLOAD_MAX = 50 * 1024 * 1024
 async function keepDownloadFor(userId, task, file) {
   let name = file.name
+  // the person was driving this task's screen when the file came (「직접 제어」 — a stuck task's last step done by hand): the card says so
+  const held = sessions.get(userId)?.takeover
+  const byPerson = !!held && held.taskId === task.id && Date.now() - held.at < TAKEOVER.ms
   try {
     // (a file past what a card takes is not read into memory at all — the driver says its size first)
     const size = file.size ? await file.size().catch(() => 0) : 0
     if (size > DOWNLOAD_MAX) throw Object.assign(new Error('too large'), { status: 413 })
     const data = await file.read()
-    // a site that names nothing ("download"): the type its bytes show, so the card plays or opens it in place
-    name = await nameByContent(name, data, (ext) => !!MEDIA[ext])
+    // a site that names nothing ("download"): the title of the page it came from (2026-12-01: NotebookLM's audio overview reached the
+    // chat as 「download.m4a」 and the person could not tell whether it was this notebook's), and the type its bytes show, so the card
+    // plays or opens it in place
+    name = await nameByContent(titledName(name, task.page?.title), data, (ext) => !!MEDIA[ext])
     const type = mediaType(name)
     const saved = await saveAttachment({ id: userId }, name, type, data)
-    await addMessage(userId, task.threadId, 'agent', 'file', { name: saved.name, url: saved.url, size: saved.size, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}), taskId: task.id })
+    // (which task brought it back, and how — a file that turns up late under a wrong answer is otherwise a stranger: 「이건 아마 다른 걸 거야」)
+    const fromTask = { title: String(task.title || '').slice(0, 80), by: byPerson ? 'person' : 'agent' }
+    await addMessage(userId, task.threadId, 'agent', 'file', { name: saved.name, url: saved.url, size: saved.size, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}), taskId: task.id, fromTask })
     ;(task.downloads ||= []).push(saved.name)
     // (every file the task kept, for its result: an agent that asked for the task reads it from there — mcp/connectors/browser.js)
     ;(task.kept ||= []).push({ name: saved.name, url: saved.url, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}) })
@@ -1273,7 +1288,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     if (s.driver.lost) { turn--; continue }
     if (!snap.more?.unread) task.reopens = 0
     if (stop(snap)) { result = { state: 'stopped', summary: '' }; ended = true; break }
-    task.page = { host: hostOf(snap.url), name: pageName(snap) }
+    task.page = { host: hostOf(snap.url), name: pageName(snap), title: String(snap.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) }
     let hint = ''
     // a sign-in wall, a bot check, a site refusing this browser: the person's turn, not the model's.
     // Judged once per page (a new address, or after the person stepped in), not by any wording

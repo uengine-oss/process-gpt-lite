@@ -17,6 +17,10 @@ cd server && PRO_CONTEXT_ROUTER_URL= node --test test/projectTopics.test.js
 | 막대와 주제 행 · 주제가 하나(메시지 수, 늦게 온 카드, 보이는 때) | PT-U-08 ~ PT-U-10 |
 | 강의 주제만 · 다른 주제와 전체(한 주제의 산출물) | PT-U-11 |
 | 폴더 프로젝트의 두 주제(한 번에 한 턴) | PT-U-07 |
+| 팟캐스트를 묻는 말이 멈춘 NotebookLM 작업의 주제로 간다 · 오래전에 끝난 작업(2026-12-01 녹화) | PT-U-12 · PT-U-13 · TA-I-01 · TA-I-02 |
+| 멈춘 작업의 팟캐스트를 묻는다 · 작업이 없는 방(에이전트가 받는 「이 방의 브라우저 작업」) | PT-U-14 · TA-I-01 · TA-I-02 |
+
+`test/taskAware.integration.test.js`(TA-I)는 실제 데이터베이스(로컬 Supabase)에서 작업 카드의 주제(카드에 없으면 앞 요청의 주제), 받은 파일, 마지막 움직임, 사람이 직접 받은 표시를 읽는다: `cd server && node --test test/taskAware.integration.test.js`.
 
 ## 화면 시험 (Playwright, `e2e/tests/feature/project-topics.spec.js`)
 

@@ -4346,6 +4346,10 @@
    "{0} variations in progress of other people are deleted with it."
   ],
   [
+   "「{0}」 작업에서 받은 파일 · 직접 제어하며 받음",
+   "From the task “{0}” · you brought it back by taking control"
+  ],
+  [
    "휴지통으로 옮겼어요 — ‘{0}’ 폴더 · 파일 {1}개",
    "Moved to the trash — the folder \"{0}\" · {1} files"
   ],
@@ -4456,6 +4460,10 @@
   [
    "옆에 되살렸어요 — ‘{0}’",
    "Restored beside it — \"{0}\""
+  ],
+  [
+   "「{0}」 작업에서 받은 파일",
+   "From the task “{0}”"
   ],
   [
    "「{0}」{1} 「{2}」 역할이 맡음",

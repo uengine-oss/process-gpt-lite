@@ -446,6 +446,9 @@ onMounted(async () => {
         <ShareButton v-if="!c.private" :msg="msg" compact />
         <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="openFileMenu($event.currentTarget)"><Icon name="more" :size="16" /></button>
       </div>
+      <!-- which browser task brought it back, and whether the person did it by hand on that task's screen (lib/browser.js fromTask) —
+           a file that turns up late is otherwise a stranger (2026-12-01: 「이건 아마 다른 걸 거야」 of NotebookLM's own audio overview) -->
+      <p v-if="c.fromTask?.title" class="ashared fromtask" data-testid="file-from-task">{{ c.fromTask.by === 'person' ? `「${c.fromTask.title}」 작업에서 받은 파일 · 직접 제어하며 받음` : `「${c.fromTask.title}」 작업에서 받은 파일` }}</p>
       <!-- a picture to look at, a sound or a video that plays right here (on the phone too) -->
       <!-- (held · right-clicked, the preview is the card too: its menu — never the phone's own callout on the picture) -->
       <MediaPreview v-if="media && mediaUrl" v-hold="onFileHold" hold-tap :kind="media" :src="mediaUrl" :name="c.name" @open="openFile" @play="sawShare(c.shared?.shareId)" />

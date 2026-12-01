@@ -1,0 +1,35 @@
+# 2026-12-01 녹화 회차 — 방의 브라우저 작업을 아는 분류 · 답 (fix/task-aware-answers)
+## 단위 PT-U-12~14 (2026-12-01T10:10:46Z)
+✔ PT-U-01 프로젝트마다 열쇠가 따로 — 사람의 열쇠(메인 채팅)와도, 다른 프로젝트와도 다르다 (0.889417ms)
+✔ PT-U-02 나누는 턴: 사람이 프로젝트에 보낸 메시지만 — 라우터가 없거나, 고른 주제 안이거나, 예약·배경·스킬·프로세스 설계는 그대로 (0.1145ms)
+✔ PT-U-03 라우터에 주는 후보: 이 프로젝트의 주제(최근 순)와 진행 중인 요청 — 대화마다 하나, 제목은 늘 있음 (1.800375ms)
+✔ PT-U-04 /route 본문: 사람의 말, 프로젝트의 열쇠, 지금 서 있는 주제, 후보 (0.166542ms)
+✔ PT-U-05 라우터의 답은 이 프로젝트의 대화일 때만 받는다 (0.138375ms)
+✔ PT-U-06 주제의 요약: 최근 요청과 답, 앞의 요청은 요지로 접힘(새것이 남음) (0.245042ms)
+✔ PT-U-07 프로젝트의 턴은 하나씩 — 다른 주제라도 앞의 에이전트 턴이 끝날 때까지 기다림, 에이전트 없는 턴은 기다리지 않음 (6.050167ms)
+✔ PT-U-08 메시지마다 주제: 답과 그 턴의 카드는 그 대화, 사람의 메시지는 그 답과, 늦게 온 카드는 앞 답과, 주제 전의 메시지는 없음 (0.212166ms)
+✔ PT-U-09 주제 목록: 서버의 행 + 이 프로젝트의 메시지 수, 최근 순, 아직 기록 전인 주제는 답의 제목으로 (0.315583ms)
+✔ PT-U-10 주소와 막대: /projects/:id/t/:주제, 두 개 이상이거나 하나를 열었을 때만 (0.12925ms)
+✔ PT-U-11 한 주제의 산출물: 그 주제의 파일만, 캡션 「이 주제의 산출물」 (0.310833ms)
+✔ PT-U-12 사람을 기다리는 브라우저 작업은 그 대화를 「진행 중」 후보로 — 제목은 작업, 요약에 상태 · 할 일 · 받은 파일 (0.28675ms)
+✔ PT-U-13 끝난 작업은 하루 동안만, 진행 중 표시 없이 — 대화 없는 작업 · 오래전에 끝난 작업은 후보가 아니다 (0.121375ms)
+✔ PT-U-14 에이전트가 받는 「이 방의 브라우저 작업」: 상태와 멈춘 까닭, 할 일, 받은 파일(사람이 직접 받은 것 표시) — 없으면 빈 글 (0.173833ms)
+ℹ tests 14
+ℹ pass 14
+ℹ fail 0
+
+## 통합 TA-I (로컬 Supabase)
+✔ TA-I-01 사람을 기다리는 작업: 카드에 conv 가 없어도 앞의 요청 대화로, 받은 파일 · 마지막 움직임 · 사람이 직접 받은 표시까지 (159.798125ms)
+✔ TA-I-02 카드의 conv 가 먼저 · 오래전에 끝난 작업과 작업 없는 방은 아무것도 없다 (32.677458ms)
+ℹ pass 2
+ℹ fail 0
+
+## 실제 모델 — context-router(logprob,json · frentis-ai-model · 임베딩 없음), 녹화의 방을 재구성한 후보, 메시지 「왜 podcast 는 만들어놓고 안줘?」 세 번씩
+## before = 지금 운영(작업 후보 없음) · after = 작업의 주제가 진행 중 후보
+## 열: 단계 회차 action 고른대화 방식 확신 메모 (546bb99a02 = 작업의 주제, 5e888d942d = 엿새 전 Medium 주제, a472ce4867 = 11-27 유튜브 주제)
+before 0 continue a472ce4867 json 0.95 confidence is self-reported;escalated from logprob (546bb99a023444f0b4c462c63f083e08 0.49)
+before 1 continue a472ce4867 json 0.95 confidence is self-reported;escalated from logprob (546bb99a023444f0b4c462c63f083e08 0.49)
+before 2 continue a472ce4867 json 0.95 confidence is self-reported;escalated from logprob (546bb99a023444f0b4c462c63f083e08 0.49)
+after 0 continue 546bb99a02 logprob 0.9991 thinking disabled for a single-token answer
+after 1 continue 546bb99a02 logprob 0.9991 thinking disabled for a single-token answer
+after 2 continue 546bb99a02 logprob 0.9991 thinking disabled for a single-token answer
