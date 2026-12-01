@@ -16,18 +16,10 @@ import { config } from '../config.js'
 import { q } from './supa.js'
 import { L } from './lang.js'
 import { isFolderRoom } from './folders/work.js'
+import { fileKind, originOf, shortBy } from './roomOutputs.js'
 
-// what kind of file a name is, said to the model (a lookup by extension, as the screens' file cards do)
-const KINDS = [
-  [/\.(docx?|odt|rtf)$/i, ['Word 문서', 'Word document']], [/\.(hwpx?)$/i, ['한글 문서', 'Hangul document']],
-  [/\.(xlsx?|csv|ods)$/i, ['엑셀 표', 'spreadsheet']], [/\.(pptx?|odp)$/i, ['발표 자료', 'slides']], [/\.pdf$/i, ['PDF', 'PDF']],
-  [/\.(dxf|dwg)$/i, ['도면', 'drawing']], [/\.(png|jpe?g|webp|gif|svg)$/i, ['그림', 'picture']], [/\.(mp3|wav|m4a|flac)$/i, ['소리', 'audio']],
-  [/\.(mp4|mov|webm)$/i, ['영상', 'video']], [/\.(md|txt)$/i, ['글', 'text']],
-]
-export function fileKind(name) {
-  const hit = KINDS.find(([re]) => re.test(String(name || '')))
-  return hit ? L(...hit[1]) : String(name || '').split('.').slice(1).pop() || L('파일', 'file')
-}
+// what kind of file a name is, said to the model (lib/roomOutputs.js — a lookup by extension, as the screens' file cards do)
+export { fileKind }
 const HOW = { edited: ['편집', 'edited'], made: ['만듦', 'made'], attached: ['첨부', 'attached'] }
 const ms = (t) => { const v = new Date(t).getTime(); return Number.isFinite(v) ? v : 0 }
 const base = (name) => String(name || '').split('/').pop().trim().toLowerCase()
@@ -46,14 +38,16 @@ export function factsOf(messages = [], { except = null } = {}) {
   const convs = {}
   const of = (conv) => (convs[conv] ||= { at: 0, docs: [] })
   const touch = (conv, at) => { if (conv) of(conv).at = Math.max(of(conv).at, at) }
-  const addDoc = (conv, name, how, at) => {
+  // by: where it came from when not this chat's own AI or the person — a 「내 PC」 run, a browser task, a mail's attachment, a shared
+  // folder's file (lib/roomOutputs.js shortBy — 2026-12-02 녹화)
+  const addDoc = (conv, name, how, at, by = '') => {
     if (!conv || !name) return
     const docs = of(conv).docs
     const i = docs.findIndex((d) => base(d.name) === base(name))
     // the strongest thing done to it, at its latest moment
     const rank = { edited: 3, made: 2, attached: 1 }
-    if (i >= 0) { docs[i] = { name: docs[i].name, how: rank[how] > rank[docs[i].how] ? how : docs[i].how, at: Math.max(docs[i].at, at) }; return }
-    docs.push({ name: String(name), how, at })
+    if (i >= 0) { docs[i] = { name: docs[i].name, how: rank[how] > rank[docs[i].how] ? how : docs[i].how, at: Math.max(docs[i].at, at), ...(by || docs[i].by ? { by: by || docs[i].by } : {}) }; return }
+    docs.push({ name: String(name), how, at, ...(by ? { by } : {}) })
   }
   // which conversation each document — by its card and its address — was worked on in, and when (docLinkOf)
   const marks = []
@@ -88,7 +82,7 @@ export function factsOf(messages = [], { except = null } = {}) {
       if (c.openDoc?.file) { addDoc(conv, c.openDoc.file, 'edited', at); mark(conv, at, c.openDoc.msgId, addr(c.openDoc.url)) }
       continue
     }
-    if (m.kind === 'file' && c.name) { addDoc(cur, c.name, c.edited ? 'edited' : 'made', at); mark(cur, at, m.id, addr(c.url)) }
+    if (m.kind === 'file' && c.name) { addDoc(cur, c.name, c.edited ? 'edited' : 'made', at, shortBy(originOf(m))); mark(cur, at, m.id, addr(c.url)) }
   }
   return { convs, justIn, marks }
 }
@@ -107,7 +101,7 @@ export function factLine(f, { justIn = false, now = Date.now() } = {}) {
   if (justIn) parts.push(L(`방금까지 사람이 있던 대화(마지막 턴 ${ago(f.at, now)})`, `The conversation the person was just in (last turn ${ago(f.at, now)})`))
   else if (f?.at) parts.push(L(`마지막 턴 ${ago(f.at, now)}`, `Last turn ${ago(f.at, now)}`))
   const docs = [...(f?.docs || [])].sort((a, b) => b.at - a.at).slice(0, 3)
-  if (docs.length) parts.push(L('다룬 파일: ', 'Files: ') + docs.map((d) => `${d.name}(${fileKind(d.name)}, ${L(...HOW[d.how])})`).join(', '))
+  if (docs.length) parts.push(L('다룬 파일: ', 'Files: ') + docs.map((d) => `${d.name}(${[fileKind(d.name), L(...HOW[d.how]), d.by].filter(Boolean).join(', ')})`).join(', '))
   return parts.join(' · ')
 }
 
@@ -156,7 +150,8 @@ export async function turnFacts({ user, threadId, except = null, open = null }, 
   const isRoom = deps.isRoom || isFolderRoom
   const [msgs, rows] = await Promise.all([
     q(`select id, role, kind, created_at, jsonb_build_object('context', content->'context', 'conv', content->'conv', 'name', content->'name',
-          'url', content->'url', 'openDoc', content->'openDoc', 'edited', content->'edited', 'follow', content->'follow') as content
+          'url', content->'url', 'openDoc', content->'openDoc', 'edited', content->'edited', 'follow', content->'follow',
+          'localRun', content->'localRun', 'taskId', content->'taskId', 'fromTask', content->'fromTask', 'mailAtt', content->'mailAtt', 'folder', content->'folder') as content
         from (select * from pro_messages where thread_id=$1 order by created_at desc limit 400) m order by created_at`, [threadId]),
     q(`select conversation_id, title, summary, gist, kind, updated_at from context_threads where tenant_id=$1 and user_id=$2
         and updated_at > now() - interval '30 days' order by updated_at desc limit 40`, [config.tenantId, user.id]),

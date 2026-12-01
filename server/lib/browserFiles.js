@@ -2,7 +2,9 @@
 // 못시키네」 — a NotebookLM podcast from a 15-page PDF the agent had made earlier in the room stopped with 「이 작업에 … PDF 파일이 첨부되어
 // 있지 않아 업로드할 수 없습니다」). Not only what was attached to the request that started it: what the person can see in this
 // conversation —
-//   · the room's file cards: what the agent made here (its outputs, the 산출물 stack) and what was posted in the chat
+//   · the room's file cards: what the agent made here (its outputs, the 산출물 stack), what a 「내 PC」 CLI run carded into it (2026-12-02
+//     녹화: 「이 영상을 내 유튭 계정에 올려줘」 — the run's 「VID demo.webm」 card right above is this conversation's file too) and what
+//     was posted in the chat
 //   · the files of the folder the room is linked to (as a member of that folder: lib/folders/service.js access)
 //   · files teammates shared with the person (lib/team/shares.js — as their recipient)
 // Which one the words mean ("그 PDF", 「온톨로지 보고서」) is read by the judge over the candidates' names, kinds and sizes (lib/judge.js),
@@ -20,7 +22,8 @@ export const MAX_CANDIDATES = 30
 const cap = (t, n = 120) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n)
 export const kindOf = (name) => { const m = /\.([a-z0-9]{1,8})$/i.exec(String(name || '')); return m ? m[1].toLowerCase() : '' }
 export const sizeText = (n) => (!n ? '' : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
-const FROM = { artifact: ['이 방에서 AI 가 만든 파일', 'made by the AI in this room'], chat: ['채팅에 올린 파일', 'posted in the chat'], folder: ['연결된 폴더의 파일', "in the room's folder"], share: ['동료가 공유한 파일', 'shared by a teammate'],
+const FROM = { artifact: ['이 방에서 AI 가 만든 파일', 'made by the AI in this room'], local: ['이 방에서 내 PC 의 CLI 에이전트(Claude Code · Codex)가 만든 파일', "made in this room by a CLI agent on the person's PC (Claude Code, Codex)"],
+  chat: ['채팅에 올린 파일', 'posted in the chat'], folder: ['연결된 폴더의 파일', "in the room's folder"], share: ['동료가 공유한 파일', 'shared by a teammate'],
   mail: ['메일 첨부 파일', 'a mail attachment'] }
 export const fromText = (from) => L(FROM[from]?.[0] || from, FROM[from]?.[1] || from)
 // (names compared as the same text however their Hangul is composed)
@@ -45,7 +48,8 @@ export async function fileCandidates(user, threadId, { deps = {}, all = false } 
     if (!name) continue
     // (a private card — a mail's attachment, a page a task printed — by its private key: read from the private bucket, never an address)
     // (an edited copy of a mail's attachment is the person's mail, not something the AI made — lib/mailAttachments.js)
-    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt ? 'mail' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}) } })
+    // (a 「내 PC」 run's card — lib/localAgents/chat.js fileCards: its published copy, by its address or private key)
+    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}) } })
   }
   // the folder the room works in (its main), as a member
   const folders = deps.folders || await import('./folders/service.js')
