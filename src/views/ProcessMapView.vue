@@ -1133,9 +1133,17 @@ onBeforeUnmount(() => {
 .content { position: absolute; top: 76px; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 1440px; padding: 0 24px 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 /* (only the card takes what is left — the heading and the rows of tools above it keep their own height when the window is short) */
 .content > :not(.card) { flex-shrink: 0; }
-/* a short window: the map's card nearly as tall as the window, so scrolled down it fills the screen */
+/* a short window: the map's card nearly as tall as the window, so scrolled down it fills the screen (not in full screen — its own rule;
+   vh first for a browser without dvh) */
 @media (max-height: 560px) {
-  .content:not(.narrow) > .card { flex: none; height: max(300px, calc(100dvh - 96px)); min-height: 0; }
+  .pmap:not(.full) .content:not(.narrow) > .card { flex: none; height: max(300px, calc(100vh - 96px)); height: max(300px, calc(100dvh - 96px)); min-height: 0; }
+}
+/* the tool buttons on a row of their own (a window narrower than the row: a phone turned sideways, a small laptop): a menu opens from the
+   row's left edge — anchored to its button's right edge it ran off the window's left side (보기 · 고치기 — review #175) */
+@media (max-width: 1100px) {
+  .content:not(.narrow) .tools { position: relative; }
+  .content:not(.narrow) .tgrp { position: static; }
+  .content:not(.narrow) .tpop { left: 0; right: auto; width: min(330px, 100%); }
 }
 .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ttl { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 340px; }
