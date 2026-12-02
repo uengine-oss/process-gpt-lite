@@ -1026,7 +1026,7 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // sign-in hosts — lib/agentBrowser.js startTask): another host opens only after the person approves it on a card (leaveGate)
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {} }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1048,7 +1048,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     byAgent = byAgent || !!e.byAgent
     if (!sites && Array.isArray(e.sites)) sites = e.sites
     // (…and stays on the room rule's sites when that is all it had — confined)
-    if (!confined && Array.isArray(e.confined)) confined = e.confined
+    if (!confined && Array.isArray(e.confined)) { confined = e.confined; if (!confinedBy && e.confinedBy) confinedBy = e.confinedBy }
   }
   // this task's own place (lib/browserRemote.js routeOf where): what the person asked for it ('server' · 'pc'), else — a task that goes on
   // from a card — the server when that card was there by their choice (asked for, or moved there with 「서버에서 이어서」)
@@ -1069,7 +1069,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (conv: the conversation — a project's sub-topic — the task works for, when the caller knows it: lib/projectTopics.js taskRows)
   const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
     ...(conv && !String(conv).startsWith('none:') ? { conv: String(conv) } : {}),
-    ...(byAgent ? { byAgent: true, sites, ...(Array.isArray(confined) && !unattended ? { confined } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
+    ...(byAgent ? { byAgent: true, sites, ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', content)
   if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null })
   s.planning.set(card.id, false)
@@ -1149,7 +1149,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   })
   const task = { id: card.id, userId, threadId, goal, files, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
     // a resumed task's log goes on from what it did (its summary lists both); one that carries on starts its own
-    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && !unattended && Array.isArray(confined) ? confined : null, noVault: !!noVault || fresh, sites, fresh, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
+    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && !unattended && Array.isArray(confined) ? confined : null, confinedBy: confinedBy || null, noVault: !!noVault || fresh, sites, fresh, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
     gates, guarded, gatedUrl: null, walls: {}, stale: 0, prev: null, stuckWaits: 0, judged: null, skill: sk?.name || null, signIn: sk?.signIn || '',
     // cancel ends whatever step is under way (abort), 다시 시도 only the current one (retry, per turn)
     abort: new AbortController(), retry: null, signal: null,
@@ -1233,6 +1233,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     task.approved = was
     const yes = /approved: do it now/.test(String(answer))
     jot(task, 'as_person', { approved: yes })
+    try { onAsked?.(yes) } catch (e) { console.warn('[browser] asked', e.message) }
     if (!yes && !task.cancelled) { task.cancelled = true; task.cancelWhy = L('승인하지 않아 내 계정으로 하는 이 작업을 시작하지 않았어요.', 'Not approved, so this task did not start working as you.') }
   }
   // the start page opened while the plan was made counts when it is in the tab still in use; else it opens now (a task that goes on
@@ -2779,11 +2780,26 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
 // (and stays open for the task; 「기록」 also leaves a line in the decision ledger); blocked, it is not opened and nobody is asked.
 // deps (tests): approve — the card; policy — the company's items at that host (lib/browserApprovals.js). → null to go on, or what the model
 // is told
+// A task confined by the person's approval on its card (confinedBy 'approval' — lib/agentBrowser.js startTask: no reading of their words
+// came, and they approved its working as them on those hosts) is not the room rule's: another host asks on a card always — the card they
+// approved said so — and the words say why it asks (not 「the room's rule」).
 export async function leaveGate(s, task, url, { approve, policy } = {}) {
   if (!task?.byAgent || task.unattended || !Array.isArray(task.confined)) return null
   const host = bareHost(hostnameOf(url))
   if (!host || onNamedSite(host, task.confined) || task.openOk?.has(host)) return null
   const named = task.confined.join(' · ')
+  if (task.confinedBy === 'approval') {
+    task.leftBy = 'person'
+    const summary = L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 승인하신 ${named} 에서만 일하기로 해서, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
+      `Open ${host}? (${shown(url)}) You approved this task working only on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
+    const was = task.approved, target = task.target
+    const answer = approve ? await approve(summary) : await act(s, task, 'approve', { summary })
+    task.target = target
+    task.approved = was
+    if (/approved: do it now/.test(String(answer))) { (task.openOk ||= new Set()).add(host); return null }
+    task.notes.push(L(`${host}: 승인한 사이트가 아니고 사람이 승인하지 않아 열지 않음`, `${host}: not opened — not one of the approved sites, and the person did not approve it`))
+    return `not opened: ${host} is not one of the sites this task works on (${named}, approved by the person on its card), and the person did not approve opening it. Stay on those sites, or finish with what you have.`
+  }
   const lm = modeIn(policy || await approvalPolicy(undefined, { host }).catch(() => ({})), 'leave')
   if (goes(lm)) {
     (task.openOk ||= new Set()).add(host)

@@ -15,7 +15,7 @@
 //           「링크만 주면 알아서 … 노트북 lm에 들어가서 생성을 하라고 했으나 … 할까요 계속 물어본단 말이야」)
 //   F-AB-08 PC · 휴대폰 390: 어느 사이트인지 읽는 판단이 빠른 모델에서 오지 않으면 앞단 모델로 한 번 더 — 그것으로 읽히면 내 계정으로 한다. 둘 다
 //           오지 않으면(에이전트가 한 번 더 불러도) 읽기만 하는 빈 브라우저가 아니라 작업 카드가 「… 내 계정(로그인한 브라우저)으로 127.0.0.1 에서
-//           일해도 될까요?」를 묻고, 「승인」하면 내 계정으로 만든다(2026-12-02 운영: 「재미나이 구글 닷컴에 들어가면 … 팟캐스트를 하나 만들어줘」 →
+//           일해도 될까요?」를 묻고, 「승인」하면 내 계정으로 만든다(PC) · 「취소」하면 아무것도 열지 않는다(휴대폰)(2026-12-02 운영: 「재미나이 구글 닷컴에 들어가면 … 팟캐스트를 하나 만들어줘」 →
 //           판단이 시간 초과 · 잘림 → Gemini 가 로그인 화면으로 열림 · 사용자 「구글 계정 싱글 사인원이 … 안되고 있는 문제」)
 // 자기 스택(lib/localStack.js: 회사 agentbrowser-ui 의 BFF + Vite, 9061 · 5461 부터 빈 포트)을 띄우고 지운다. 가짜 모델 · 판정(9066)과
 // 가짜 deepagents(9067)는 이 파일이 띄운다 — 가짜 deepagents 는 스트림 도중에 Lite 의 /mcp/browser 를 사람의 토큰과 X-Conversation-Id 로
@@ -537,7 +537,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
 }
 
 for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
-  test(`F-AB-08 ${label}: 어느 사이트인지 읽는 판단이 오지 않으면 — 앞단 모델로 한 번 더, 그래도 없으면 읽기만이 아니라 카드로 묻고 「승인」하면 내 계정으로`, async ({ browser }) => {
+  test(`F-AB-08 ${label}: 어느 사이트인지 읽는 판단이 오지 않으면 — 앞단 모델로 한 번 더, 그래도 없으면 읽기만이 아니라 카드로 묻고 ${label === 'PC' ? '「승인」하면 내 계정으로' : '「취소」하면 아무것도 하지 않는다'}`, async ({ browser }) => {
     test.setTimeout(180_000)
     const phone = opts === PHONE
     // 1) the fast model's reading fails, the front model's comes: the task works as her on the studio — no card
@@ -556,6 +556,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     await p.context().close()
     // 2) neither comes — the agent calls once more as told, then the card asks; 「승인」 → it works as her and makes the report
     readings.length = 0
+    delete runs[GOAL.unread]   // (the fake browser model's state of an earlier run of this case)
     tid = await clearMain(A)
     p = await open(browser, A, opts)
     await send(p, ASK.unread)
@@ -567,18 +568,31 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     // (both tries of both calls: the fast model, then the front model)
     expect(readings.filter((x) => x.said === 'unread').map((x) => x.model)).toEqual(['fast-fake', 'front-fake', 'fast-fake', 'front-fake'])
     let [task] = (await tasksOf(A.id)).filter((t) => t.thread_id === tid)
-    expect({ need: task.content.need, readOnly: task.content.readOnly ?? false, sites: task.content.sites }).toEqual({ need: 'approve', readOnly: false, sites: ['127.0.0.1'] })
+    // (the approval is not a reading of her words: `sites` stays empty — files and actions still ask — and the approved hosts confine it)
+    expect({ need: task.content.need, readOnly: task.content.readOnly ?? false, sites: task.content.sites, confined: task.content.confined, by: task.content.confinedBy })
+      .toEqual({ need: 'approve', readOnly: false, sites: [], confined: ['127.0.0.1'], by: 'approval' })
     if (phone) expect(await noOverflow(p)).toBe(true)
     await choice.scrollIntoViewIfNeeded()
     await shot(p, `f-ab-08-${phone ? 'phone' : 'pc'}-asks-first`)
-    await choice.locator('.dark-btn').click()
-    await expect(answers(p).last().locator('.bubble')).toContainText('오디오 보고서를 만들어 받았어요.', { timeout: 60_000 })
     row = taskRow(p)
-    await expect(row.getByTestId('task-sites').locator('b')).toHaveText('이 작업이 할 수 있는 곳')
-    ;[task] = (await tasksOf(A.id)).filter((t) => t.thread_id === tid)
-    expect({ state: task.content.state, readOnly: task.content.readOnly ?? false }).toEqual({ state: 'done', readOnly: false })
-    await row.scrollIntoViewIfNeeded()
-    await shot(p, `f-ab-08-${phone ? 'phone' : 'pc'}-approved-made`)
+    if (phone) {
+      // 「취소」: nothing opens, nothing is made, the task ends cancelled
+      await choice.locator('.ghost-btn').click()
+      await expect.poll(async () => ((await tasksOf(A.id)).find((t) => t.thread_id === tid)?.content.state), { timeout: 60_000 }).toBe('cancelled')
+      await expect(answers(p).last().locator('.bubble')).not.toContainText('오디오 보고서를 만들어 받았어요.', { timeout: 30_000 })
+      expect(runs[GOAL.unread]?.gen ?? false).toBe(false)
+      await row.scrollIntoViewIfNeeded()
+      await shot(p, `f-ab-08-phone-declined`)
+    } else {
+      await choice.locator('.dark-btn').click()
+      await expect(answers(p).last().locator('.bubble')).toContainText('오디오 보고서를 만들어 받았어요.', { timeout: 60_000 })
+      await expect(row.getByTestId('task-sites').locator('b')).toHaveText('이 작업이 내 계정으로 일하는 곳')
+      await expect(row.getByTestId('task-sites').locator('span')).toHaveText('127.0.0.1')
+      ;[task] = (await tasksOf(A.id)).filter((t) => t.thread_id === tid)
+      expect({ state: task.content.state, readOnly: task.content.readOnly ?? false }).toEqual({ state: 'done', readOnly: false })
+      await row.scrollIntoViewIfNeeded()
+      await shot(p, `f-ab-08-pc-approved-made`)
+    }
     expect(p.errors).toEqual([])
     await p.context().close()
   })

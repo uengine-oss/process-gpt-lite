@@ -1077,32 +1077,42 @@ test('사람의 말에 사이트가 없으면: 작업 전체가 임시 브라우
 // 2026-12-02 production: 「재미나이 구글 닷컴에 들어가면 … 그 내용을 노트북 LLM에다가 넣어가지고 팟캐스트를 하나 만들어줘」 — the reading of which
 // sites the words mean timed out and was cut off (twice), the task opened Gemini in an empty browser, met its sign-in page and did nothing;
 // the person asked whether Google sign-in was broken. The person is there: the task asks them first on its card, and stays on those sites
-test('사람이 있는데 어느 사이트인지 읽는 판단이 두 번 다 오지 않으면: 읽기만이 아니라 시작 전에 카드로 묻고 그 사이트들에 머문다 — 사이트가 없다고 읽힌 말 · 회사 가드레일 차단 · 사람이 없는 턴은 예전처럼 읽기만', { skip: !up }, async () => {
+test('사람이 있는데 어느 사이트인지 읽는 판단이 두 번 다 오지 않으면: 읽기만이 아니라 시작 전에 카드로 묻고 승인한 곳에 머문다 — 승인은 말이 가리킨 사이트가 아니다(파일 · 동작은 따로 묻는다) · 받은 링크만 읽는 작업 · 사이트가 없다고 읽힌 말 · 가드레일 차단 · 거절한 턴 · 사람이 없는 턴은 읽기만', { skip: !up }, async () => {
   fs.mkdirSync(path.join(skillsDir, 'fake-notes'), { recursive: true })
   fs.writeFileSync(path.join(skillsDir, 'fake-notes', 'SKILL.md'), '---\nname: fake-notes\ndescription: 시험용 노트 사이트에서 오디오를 만든다.\nmetadata:\n  runs_in: browser\n  label: 노트\n  start_url: https://notes.example/\n  hosts: notes.example, notes2.example\n  sign_in: accounts.example\n---\n본문.\n')
   _resetBrowserSkills()
   const conv = `conv-askfirst-${A}`
   const room = await thread(A, 'project', conv)
-  const SAID = '재미나이 구글 닷컴에 들어가면 최근에 내가 조사한 내용이 있어 그 내용을 노트에 넣어 오디오를 하나 만들어줘'
+  const SAID = '재미나이 구글 닷컴에 들어가면 최근에 내가 조사한 내용이 있어 그 내용을 노트에 넣어 오디오를 하나 만들어줘 https://blog.example/post/1'
   const t = liveTurn(A, room, conv, { said: SAID })
   TP.begin({ turn: t, userId: A, threadId: room, msgId: null, text: t.said, plan: false })
   const runs = []
   const run = (args) => { const id = crypto.randomUUID(); runs.push(args); args.onCard(id); return Promise.resolve({ state: 'done', summary: '', notes: [], taskId: id }) }
   const unread = async (said, o) => { o.failed('timeout'); o.unread(); return [] }
   const call = { user: { id: A }, conv, goal: '조사를 찾아 노트에서 오디오를 만든다', startUrl: 'https://gemini.example/app', skill: 'fake-notes' }
+  const guarded = []
+  const guardOf = (mode) => async (list) => { guarded.push(list); return mode }
   // (the first time in the turn nothing starts: the agent is told to call again now)
   await assert.rejects(AB.startTask(call, { run, sitesOf: unread }), (e) => e.status === 503 && e.retry === true)
   assert.equal(runs.length, 0)
-  const rec = await AB.startTask(call, { run, sitesOf: unread })
+  const rec = await AB.startTask(call, { run, sitesOf: unread, guardOf: guardOf('auto') })
   let a = runs.at(-1)
-  assert.deepEqual({ attended: rec.attended, own: a.own, unattended: a.unattended, sites: a.sites, confined: a.confined, asked: rec.askedSites, why: rec.readOnlyWhy },
-    { attended: true, own: true, unattended: false, sites: ['gemini.example', 'notes.example', 'notes2.example'], confined: ['gemini.example', 'notes.example', 'notes2.example', 'accounts.example'], asked: 'no reading', why: '' })
+  assert.deepEqual({ attended: rec.attended, own: a.own, unattended: a.unattended, sites: a.sites, confined: a.confined, by: a.confinedBy, asked: rec.askedSites, why: rec.readOnlyWhy, recSites: rec.sites },
+    { attended: true, own: true, unattended: false, sites: [], confined: ['gemini.example', 'notes.example', 'notes2.example', 'accounts.example'], by: 'approval', asked: 'no reading', why: '', recSites: [] })
   assert.match(a.askFirst, /^어느 사이트에서 일할지 말씀을 읽는 판단이 이번에 오지 않았어요\. 에이전트가 시작한 이 작업이 내 계정\(로그인한 브라우저\)으로 gemini\.example · notes\.example · notes2\.example 에서 일해도 될까요\? 승인하면 이 사이트들에서만 일하고/)
+  assert.deepEqual(guarded.at(-1), ['gemini.example', 'notes.example', 'notes2.example'], '가드레일은 카드가 묻는 곳에서 읽는다')
   assert.doesNotMatch(a.goal, /읽기만 하세요/)
   assert.equal(a.noVault, undefined, '내 계정 — 저장된 로그인을 쓴다')
+  assert.equal(typeof a.onAsked, 'function')
   assert.equal(AB.resultShape(rec).read_only_why, undefined)
-  // words the reading says name no site — even with a skill that signs in: read as before, no card (D-1202-04 — a link alone in a room with
-  // no rule), and no retry first (a reading came)
+  // (independent review) the approval is not a reading of their words: what the effect · upload gates count as the person's sites stays empty
+  const BR = await import('../lib/browser.js')
+  assert.equal(BR.onNamedSite('gemini.example', a.sites), false)
+  // a task with no skill that starts at the link the person gave: reads that link as before — no card
+  const recL = await AB.startTask({ ...call, startUrl: 'https://blog.example/post/1', skill: '' }, { run, sitesOf: unread })
+  a = runs.at(-1)
+  assert.deepEqual({ attended: recL.attended, askFirst: a.askFirst, unattended: a.unattended, why: recL.readOnlyWhy }, { attended: false, askFirst: undefined, unattended: true, why: "no reading of the person's words came" })
+  // words the reading says name no site — even with a skill that signs in: read as before, no card (D-1202-04)
   const rec2 = await AB.startTask({ ...call, startUrl: 'https://notes.example/' }, { run, sitesOf: async () => [] })
   a = runs.at(-1)
   assert.deepEqual({ attended: rec2.attended, askFirst: a.askFirst, asked: rec2.askedSites, why: rec2.readOnlyWhy }, { attended: false, askFirst: undefined, asked: undefined, why: "the person's words name no site" })
@@ -1110,21 +1120,50 @@ test('사람이 있는데 어느 사이트인지 읽는 판단이 두 번 다 �
   const rec3 = await AB.startTask({ ...call, startUrl: 'https://news.example/a', skill: '' }, { run, sitesOf: async () => [] })
   a = runs.at(-1)
   assert.deepEqual({ attended: rec3.attended, askFirst: a.askFirst, unattended: a.unattended, why: rec3.readOnlyWhy }, { attended: false, askFirst: undefined, unattended: true, why: "the person's words name no site" })
-  // no reading and no start address nor skill: nothing to ask about — reads as before (the no-site test above)
-  // the company's guardrail blocks working as the person: reads only, no card, no saved login
-  const rec4 = await AB.startTask(call, { run, sitesOf: unread, guardOf: async () => 'deny' })
+  // the company's guardrail blocks working as the person: reads only, no card, no saved login — and the counts say none
+  const rec4 = await AB.startTask(call, { run, sitesOf: unread, guardOf: guardOf('deny') })
   a = runs.at(-1)
-  assert.deepEqual({ attended: rec4.attended, askFirst: a.askFirst, noVault: a.noVault, guarded: rec4.guarded }, { attended: false, askFirst: undefined, noVault: true, guarded: true })
+  assert.deepEqual({ attended: rec4.attended, askFirst: a.askFirst, noVault: a.noVault, guarded: rec4.guarded, sites: rec4.sites }, { attended: false, askFirst: undefined, noVault: true, guarded: true, sites: [] })
+  // 「기록」: the ledger's line is written once the person approves — not at the start (a declined task did nothing)
+  const audits = async () => (await q(`select subject from pro_policy_decisions where tenant_id=$1 and user_id=$2 and facts->>'class'='account'`, [config.tenantId, A])).length
+  const n0 = await audits()
+  await AB.startTask(call, { run, sitesOf: unread, guardOf: guardOf('audit') })
+  a = runs.at(-1)
+  await new Promise((ok) => setTimeout(ok, 50))
+  assert.equal(await audits(), n0, '시작할 때는 적지 않는다')
+  a.onAsked(true)
+  await new Promise((ok) => setTimeout(ok, 100))
+  assert.equal(await audits(), n0 + 1, '승인하면 한 줄')
   // the guardrail asks too: one card, the one that says why it asks
-  await AB.startTask(call, { run, sitesOf: unread, guardOf: async () => 'ask' })
-  assert.match(runs.at(-1).askFirst, /^어느 사이트에서 일할지 말씀을 읽는 판단이/)
+  await AB.startTask(call, { run, sitesOf: unread, guardOf: guardOf('ask') })
+  a = runs.at(-1)
+  assert.match(a.askFirst, /^어느 사이트에서 일할지 말씀을 읽는 판단이/)
+  // declined: the turn's later tasks read only, with no card again, and the agent is told not to start another
+  a.onAsked(false)
+  const rec6 = await AB.startTask(call, { run, sitesOf: unread })
+  a = runs.at(-1)
+  assert.deepEqual({ attended: rec6.attended, askFirst: a.askFirst, unattended: a.unattended, declined: rec6.declined, why: rec6.readOnlyWhy },
+    { attended: false, askFirst: undefined, unattended: true, declined: true, why: 'the person did not approve working as them in this turn (asked on a card)' })
+  assert.match(AB.resultShape({ ...rec6, result: { state: 'done' } }).note, /did not approve.*Do not start another browser task/)
   TP.end(t); t.finish()
-  // nobody there (no live turn in that conversation — a routine's run): reads only, as before
-  const rec5 = await AB.startTask({ ...call, conv: `conv-askfirst-none-${A}` }, { run, sitesOf: unread }).catch((e) => e)
-  assert.equal(rec5.attended ?? false, false)
-  if (rec5.id) assert.equal(runs.at(-1).askFirst, undefined)
+  // nobody there (no live turn in that conversation): reads only, as before
+  const rec5 = await AB.startTask({ ...call, conv: `conv-askfirst-none-${A}` }, { run, sitesOf: unread })
+  assert.deepEqual({ attended: rec5.attended, askFirst: runs.at(-1).askFirst, unattended: runs.at(-1).unattended }, { attended: false, askFirst: undefined, unattended: true })
   fs.rmSync(path.join(skillsDir, 'fake-notes'), { recursive: true, force: true })
   _resetBrowserSkills()
+})
+
+test('승인으로 머무는 작업의 다른 사이트: 회사의 「규칙의 사이트 밖」 설정과 상관없이 늘 카드 — 규칙의 말이 아니라 승인한 곳이라고 말한다', async () => {
+  const BR = await import('../lib/browser.js')
+  const task = { id: 't', byAgent: true, unattended: false, sites: [], confined: ['gemini.example', 'accounts.example'], confinedBy: 'approval', notes: [], stats: {} }
+  assert.equal(await BR.leaveGate(null, task, 'https://gemini.example/app'), null)
+  const cards = []
+  const out = await BR.leaveGate(null, task, 'https://mail.example/inbox', { approve: async (x) => { cards.push(x); return 'the user declined: do not do it' }, policy: { 'browser-leave-rule-sites': { decision: 'allow' } } })
+  assert.match(cards[0], /^mail\.example 을\(를\) 열까요\? \(https:\/\/mail\.example\/inbox\) 이 작업은 승인하신 gemini\.example · accounts\.example 에서만 일하기로 해서/)
+  assert.doesNotMatch(cards[0], /규칙/)
+  assert.match(out, /^not opened: mail\.example is not one of the sites this task works on \(gemini\.example · accounts\.example, approved by the person on its card\)/)
+  assert.equal(await BR.leaveGate(null, task, 'https://mail.example/x', { approve: async () => 'approved: do it now', policy: {} }), null)
+  assert.equal(await BR.leaveGate(null, task, 'https://mail.example/y', { approve: async () => { throw new Error('no second card for an approved host') }, policy: {} }), null)
 })
 
 test('사이트 읽기: 둘째 시도는 앞단 모델(다를 때) — 빠른 모델이 느린 날', async () => {
