@@ -1184,7 +1184,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     }
     return { state: 'cancelled', summary: '', notes: [], stats: task.stats, taskId: task.id }
   }
-  if (queued) await updateMessage(userId, card.id, { state: 'running', reason: '', blocked: null, offer: null, order: null, ...(noFront ? { noFront: null } : {}) })
+  if (queued) await updateMessage(userId, card.id, { state: 'running', reason: '', blocked: null, offer: null, order: null, pcLine: null, ...(noFront ? { noFront: null } : {}) })
   // a page left stuck by the task before (a script that never returns) is not this task's problem: a fresh tab or browser
   // (taken and checked already when a place was free at the start; a task that waited in line takes it now)
   if (ready) await ready
@@ -1423,12 +1423,24 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       // (moving: a second 「서버에서 이어서」 while this one is on its way is not another move)
       task.moving = true
       try {
-        if (s.driver.kind === 'local') {
-          const was = s.driver
-          const url = was.url()
-          // (the PC's browser lets go of it: no more frames, its page cleared — the PC is free for the next task)
-          await was.idle?.().catch(() => {})
-          await toServer(s, task, messages, { url, device: was.device || {}, asked: true }).catch((e) => console.warn(`[browser] task ${task.id}: to the server`, e.message))
+        if (s.driver.kind === 'local' && !s.driver.lost) {
+          // the action under way ends first — the stop ended the wait for it, not the action: what is left of it (a box looked up, a
+          // value typed) must never land on the next browser, nor on the next task's page on this PC (review 2026-12-02 #1). One that
+          // does not end in time: the task stays on the PC, and says so
+          const settled = !task.acting || await Promise.race([task.acting.then(() => true, () => true), pause(MOVE_SETTLE.ms).then(() => false, () => false)])
+          if (!settled) {
+            console.warn(`[browser] task ${task.id}: not moved — its action on the PC did not end within ${MOVE_SETTLE.ms} ms`)
+            jot(task, 'to_server_failed', { why: 'action' })
+            say(task, L('지금 하던 동작이 끝나지 않아 PC 에서 이어서 해요', 'The action under way did not finish, so it goes on on the PC'))
+          } else {
+            const was = s.driver
+            const moved = await toServer(s, task, messages, { url: was.url(), device: was.device || {}, asked: true, from: was })
+              .then(() => true, (e) => { console.warn(`[browser] task ${task.id}: to the server`, e.message); return false })
+            if (!moved) {
+              jot(task, 'to_server_failed', { why: 'server' })
+              say(task, L('서버 브라우저를 열지 못해 PC 에서 이어서 해요', "The server's browser didn't open, so it goes on on the PC"))
+            }
+          }
         }
       } finally { task.moving = false }
       turn--
@@ -1524,7 +1536,11 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     try {
       // one action has a limit (a navigation it starts has its own on top); the ones that wait — on the page, on the
       // person — have their own ends and stop on 다시 시도 or 작업 취소
-      out = await actWithin(task, act(s, task, name, args), LONG_TOOLS.has(name) ? Infinity : STEP.actMs + (name === 'goto' ? STEP.navMs + STEP.settleMs : 0), signal, name)
+      // (task.acting: the action itself — a stop ends the wait for it, not the action: a move to this server waits for it — moveToServer)
+      const acting = act(s, task, name, args)
+      task.acting = acting
+      acting.then(() => {}, () => {}).finally(() => { if (task.acting === acting) task.acting = null })
+      out = await actWithin(task, acting, LONG_TOOLS.has(name) ? Infinity : STEP.actMs + (name === 'goto' ? STEP.navMs + STEP.settleMs : 0), signal, name)
     } catch (e) {
       if (isStop(e)) throw e
       if (e instanceof StepError) task.stats.step_timeouts++
@@ -2286,6 +2302,8 @@ const SPECIAL = new Set([OFFLINE, TO_SERVER, PC_BACK, GAVE_UP, 'cancelled'])
 export const choseLine = (label) => `The user chose: ${label}. Continue with that choice.`
 // how long a paused task waits for its PC before it stops (tests shorten it)
 export const OFFLINE_WAIT = { ms: 30 * 60 * 1000 }
+// how long a move to this server (moveToServer) waits for the action under way on the PC to end (tests shorten it)
+export const MOVE_SETTLE = { ms: 30_000 }
 // times a task reopens the browser of a PC that is still linked (its window gone, the app restarting it) before it pauses
 export const MAX_REOPENS = 3
 function brokenReason(device, host) {
@@ -2374,9 +2392,16 @@ async function whenOffline(s, task, messages) {
 // 「서버에서 이어서」: this server's browser takes the task from the page it was on (the card says so, and so does the agent). asked: the
 // person moved it while their PC was on (moveToServer) — a task that goes on from this card stays on this server (where.asked); else
 // their PC went off (whenOffline)
-async function toServer(s, task, messages, { url, device, asked = false }) {
+// from: the PC's driver to let go of once this server's browser is there (asked — the PC is still on): its other tabs closed, then idle
+// (no frames, its page cleared). This server's browser comes first: when it does not open, nothing has changed and the task stays on the
+// PC (review 2026-12-02 #2)
+async function toServer(s, task, messages, { url, device, asked = false, from = null }) {
   s.session.driver = await serverFor(s)
   await s.driver.healthy().catch((e) => console.warn('[browser] health check', e.message))
+  if (from && from !== s.driver) {
+    await from.closeOtherTabs?.().catch(() => {})
+    await from.idle?.().catch(() => {})
+  }
   s.gen = s.driver.browser?.gen ?? null
   // (the PC's place is free: a task in line for it may start)
   s.pc = false
@@ -2385,7 +2410,8 @@ async function toServer(s, task, messages, { url, device, asked = false }) {
   task.where = { kind: 'server', from: 'local', device: device.name || '', ...(asked ? { asked: true } : {}) }
   jot(task, 'to_server', { device: device.name || null, ...(asked ? { asked: true } : {}) })
   task.moves = (task.moves || 0) + 1
-  await updateMessage(task.userId, task.id, { where: task.where })
+  // (the card's line is not the move: one that cannot be written now does not stop it — the agent is told below either way)
+  await updateMessage(task.userId, task.id, { where: task.where }).catch((e) => console.warn(`[browser] task ${task.id}: card`, e.message))
   if (url && !/^about:/.test(url)) {
     say(task, L(`서버 브라우저에서 ${hostOf(url)} 여는 중`, `Opening ${hostOf(url)} in the server's browser`))
     await s.driver.navigate(url, { signal: task.abort.signal }).catch(() => {})
@@ -2437,7 +2463,7 @@ export async function moveToServer(userId, taskId) {
   }
   const ln = laneById(s, taskId)
   const t = ln?.task
-  if (!t || t.cancelled || t.waiting || t.moveTo || t.moving || ln.driver?.kind !== 'local' || ln.driver.lost) return false
+  if (!t || t.cancelled || t.over || t.waiting || t.moveTo || t.moving || ln.driver?.kind !== 'local' || ln.driver.lost) return false
   t.moveTo = 'server'
   say(t, L('서버 브라우저로 옮기는 중', "Moving to the server's browser"))
   // (the step under way stops at once — it does not count as one of the agent's turns, like a PC that went off part way)
@@ -2909,7 +2935,7 @@ async function doAct(s, task, name, a) {
         card_cvv: sec.cvv, card_name: sec.name }[a.field]
       if (!val) return `the saved ${kind} has no ${a.field}`
       await point(s, task, a.i, 'type')
-      await fillSecret(s, a.i, val, task)
+      await fillSecret(s, a.i, val, task, d)
       if (kind === 'login') task.used[site] = item.id
       return 'filled ' + a.field
     }
@@ -3245,9 +3271,11 @@ async function streamCopy(url) {
 
 // Fill a vault value into the page: the element remembers it (so the page guard does not "capture" it back) and is masked
 // on screen. On the person's PC the value goes to their own desktop for this one fill (lib/browserRemote.js).
-async function fillSecret(s, i, value, task) {
+// d: the browser the action began on — a value is never typed into another one (the task moved meanwhile: review 2026-12-02 #1)
+async function fillSecret(s, i, value, task, d = s.driver) {
+  if (s.driver !== d) throw new Error('the browser changed under this action — the value was not typed')
   remember(task, String(value))
-  await s.driver.fillSecret(i, String(value))
+  await d.fillSecret(i, String(value))
 }
 
 // Values filled during the task are blanked out of anything the model reads, should the page echo

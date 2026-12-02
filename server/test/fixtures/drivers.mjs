@@ -100,6 +100,11 @@ export async function startDriverSite() {
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x')
     if (u.pathname === '/hang.png') { hung.add(res); req.on('close', () => hung.delete(res)); return }
+    // a page that answers after ?ms= (at most 10 s): an action under way while the test does something else
+    if (u.pathname === '/slow') {
+      const ms = Math.min(10_000, Number(u.searchParams.get('ms')) || 2000)
+      return setTimeout(() => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>느린 페이지</title><p>느린 페이지</p>') }, ms)
+    }
     if (u.pathname === '/probe') {
       probes.push(u.search.slice(1) || '-')
       res.writeHead(200, { 'Content-Type': 'image/gif', 'Access-Control-Allow-Origin': '*' })

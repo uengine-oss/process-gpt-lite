@@ -52,6 +52,19 @@ test('사람의 기본값은 저장되고(어느 기기에서나 바꿀 수 있�
   assert.equal(W.canKeep(), true)
 })
 
+test('검토 3: 열이 없다고 본 것은 1분 뒤 다시 본다 — 배포 뒤에 076 을 돌려도 재시작 없이 켜진다', async () => {
+  W._forget()
+  W._missingSince(10_000)
+  assert.equal(W.canKeep(), false, '1분 안에는 없다고 본 그대로')
+  assert.equal(await W.personWhere(crypto.randomUUID()), 'pc')
+  W._missingSince(61_000)
+  assert.equal(W.canKeep(), true, '1분이 지나면 다시 본다')
+  await W.setPersonWhere(user, 'server')
+  W._forget()
+  assert.equal(await W.personWhere(user.id), 'server', '열이 있으면 다시 읽힌다')
+  await W.setPersonWhere(user, 'pc')
+})
+
 test('설정 화면이 보는 것(whereFor): 기본값과 그것으로 정해진 곳', async () => {
   const R = await import('../lib/browserRemote.js')
   await W.setPersonWhere(user, 'server')

@@ -46,7 +46,10 @@ const permissionHint = computed(() => {
 // 「브라우저 작업 위치」: the person's default — 2026-12-02 사용자 「pc 에 연결된 브라우저에서 동작하길 원치 않고 서버 파드에서 돌리고 싶은 경우도
 // 지원」. One task can still go elsewhere (their words for it, 「서버에서 이어서」 on its card)
 const PLACES = [['pc', 'PC 우선'], ['server', '늘 서버']]
-const setPerson = (where) => run('person', async () => { web.value = await api('/browser/where', { method: 'PUT', body: { where } }) })
+// (not kept — 503 · an error: the field goes back to what is kept, beside the message)
+const setPerson = (where) => run('person', async () => {
+  try { web.value = await api('/browser/where', { method: 'PUT', body: { where } }) } catch (e) { await load(); throw e }
+})
 const whereLine = (w, nobody) => {
   if (!w) return ''
   if (w.why === 'person') return '서버 브라우저에서 해요 — 「브라우저 작업 위치」를 「늘 서버」로 정했어요. PC 에서 한 로그인은 서버 브라우저에 없어요'

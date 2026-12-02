@@ -357,6 +357,64 @@ test('PC 에서 일하는 작업의 「서버에서 이어서」(PC 는 켜진 �
   assert.deepEqual(again.where, { kind: 'server', why: 'asked' })
 })
 
+test('검토 1: 하던 동작(느린 페이지 열기)이 끝난 뒤에 PC 를 놓고 서버로 옮긴다 — 남은 동작이 서버 브라우저나 PC 의 다음 작업에 닿지 않는다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const goal = '느린 동작 중 옮기기'
+  const slow = `${site.url}/slow?ms=3000&from=move-slow`
+  const from = (sentTo.get(user) || []).length
+  const p = run(goal, [
+    ['goto', { url: slow }],
+    (b) => ['note', { text: lastSnap(b).url }],
+    ['finish', { summary: '서버에서 끝냈어요.' }],
+  ])
+  // the slow page is on its way on the PC
+  assert.ok(await until(() => (sentTo.get(user) || []).slice(from).some((m) => m.includes('/slow?ms=3000'))), 'PC 가 느린 페이지를 열기 시작했다')
+  const c = await card(goal)
+  const movedAt = Date.now()
+  assert.equal(await browser.routeTo(user, c.id, 'server'), true)
+  const r = await p
+  assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
+  assert.equal(r.where.kind, 'server')
+  // (the PC is let go after the action's own calls — the desktop runs them in order — and none of that action comes after it)
+  const sent = (sentTo.get(user) || []).slice(from).map((m) => JSON.parse(m))
+  const idle = sent.findIndex((m) => m.op === 'idle')
+  const nav = sent.findIndex((m) => m.op === 'navigate' && String(m.args?.url || '').includes('/slow'))
+  assert.ok(nav >= 0 && idle > nav, `느린 페이지 열기 뒤에 놓았다: ${sent.map((m) => m.op).join(',')}`)
+  assert.ok(!sent.slice(idle + 1).some((m) => ['click', 'fill', 'fillSecret', 'navigate', 'type', 'key'].includes(m.op)), `놓은 뒤 PC 에 간 동작 없음: ${sent.slice(idle + 1).map((m) => m.op).join(',')}`)
+  assert.ok(r.stats.ms >= 2500 || Date.now() - movedAt >= 1500, '느린 페이지가 끝날 때까지 기다렸다')
+})
+
+test('검토 2: 서버 브라우저가 열리지 않으면 옮기지 않고 PC 에서 이어서 끝낸다 — PC 는 놓이지 않는다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const { ServerDriver } = await import('../lib/browserServer.js')
+  const keepOpen = ServerDriver.open, keepRelaunch = ServerDriver.prototype.relaunch
+  const probe = browser._laneFor(user)
+  const sess = probe.session
+  browser._dropLane(probe)
+  const goal = '서버가 안 열릴 때 옮기기'
+  const from = (sentTo.get(user) || []).length
+  const p = run(goal, ['hang', ['note', { text: 'PC 에서 이어서' }], ['finish', { summary: 'PC 에서 끝냈어요.' }]], { startUrl: `${site.url}/shop?from=move-fail` })
+  try {
+    const c = await until(async () => { const x = await card(goal); return x?.content?.where?.kind === 'local' && scripts[goal].i >= 1 ? x : null })
+    assert.ok(c)
+    const fail = async () => { throw new Error('launch failed (test)') }
+    ServerDriver.open = fail
+    ServerDriver.prototype.relaunch = fail
+    if (sess.server && !sess.server.closed) await sess.server.ctx.close().catch(() => {})
+    assert.equal(await browser.routeTo(user, c.id, 'server'), true)
+    const r = await p
+    assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
+    assert.equal(r.where.kind, 'local', 'PC 에서 끝났다')
+    const ops = (sentTo.get(user) || []).slice(from).map((m) => JSON.parse(m).op).filter(Boolean)
+    const firstIdle = ops.indexOf('idle')
+    assert.ok(firstIdle === -1 || firstIdle === ops.length - 1 || ops.slice(firstIdle + 1).every((o) => o === 'idle'), `작업이 끝나기 전에는 PC 를 놓지 않았다: ${ops.join(',')}`)
+    assert.equal((await card(goal)).content.where.kind, 'local')
+  } finally {
+    ServerDriver.open = keepOpen
+    ServerDriver.prototype.relaunch = keepRelaunch
+  }
+})
+
 test('채팅에서 이 작업만 서버로(browser_task where: server): PC 가 켜져 있어도 서버 브라우저 — 카드에 그렇게 남는다', { skip }, async () => {
   if (!pcLink()) await startPc()
   const r = await run('말로 서버', [['note', { text: '서버' }], ['finish', { summary: '서버에서 했어요.' }]], { where: 'server' })
