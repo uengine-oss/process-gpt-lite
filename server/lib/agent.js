@@ -103,6 +103,7 @@ const ROUTER_TOOLS = [
         goal: { type: 'string', description: 'Self-contained: what to do and on what, with the links (and the names of files) the person gave for it — from earlier messages too when this message refers to them' },
         start_url: { type: 'string', description: 'An address to open first. With a skill, leave it out unless the person gave a page on that site: the skill knows where to start' },
         skill: { type: 'string', description: 'The exact name of the browser skill (listed in the system message) for this work, if one is for it' },
+        where: { type: 'string', enum: ['server', 'pc'], description: "Only when the person says which browser to use for this: 'server' — the server's browser, not the one on their PC; 'pc' — the browser on their own PC. Leave it out otherwise (their settings decide)" },
         ack: { type: 'string', description: '해요체 한두 문장으로 무엇을 할지 알림' } }, required: ['goal', 'ack'] },
     },
   },
@@ -385,18 +386,19 @@ const taskHandler = (what) => ({ kind: 'browser', label: `${L('브라우저', 'B
 // the browser tasks this server started, newest last (what the tests read: the skill is passed on as chosen)
 export const browserStarts = []
 // (the ack is already in the chat; the turn it replaces stops alongside — the card need not wait for that)
-function runBrowser({ user, session, threadId, goal, startUrl, skill, files = [], room, asked, replaces = true, background = '', said = [] }) {
+// where: the browser the person asked for this task in their words ('server' · 'pc' — lib/browserRemote.js routeOf), else their settings
+function runBrowser({ user, session, threadId, goal, startUrl, skill, files = [], room, asked, replaces = true, background = '', said = [], where = '' }) {
   const userId = user.id
   if (replaces) replaceEarlier({ user, session, threadId, room, text: asked?.text ?? goal, why: replacedText(startUrl) })
     .catch((e) => console.warn('[replace]', e.message))
-  console.log(`[browser] start thread=${String(threadId).slice(0, 8)} skill=${skill || '-'} url=${startUrl || '-'} files=${files.length}`)
+  console.log(`[browser] start thread=${String(threadId).slice(0, 8)} skill=${skill || '-'} url=${startUrl || '-'} files=${files.length}${where ? ` where=${where}` : ''}`)
   const own = !turnCtx.getStore()?.auto
   // (the person's own words go with it: what a purchase may do is set by what they asked, never by a goal a model wrote — lib/browser.js
   // purchaseGate; a turn nobody typed — a routine done without asking — has none: its goal decides, as before)
   // (a turn the server composed — a teammate's words picked up, a Home card's action: none of it is the person's own asking, so a purchase
   // control waits for their approval — review PR #105 round 3)
   const words = own ? (turnCtx.getStore()?.composed ? [] : [String(asked?.text ?? ''), ...said.filter(Boolean)]) : null
-  browserStarts.push({ threadId, goal, startUrl: startUrl || '', skill: skill || '', files: files.map((f) => f.name), own, background, said: words })
+  browserStarts.push({ threadId, goal, startUrl: startUrl || '', skill: skill || '', files: files.map((f) => f.name), own, background, said: words, where: where || '' })
   if (browserStarts.length > 20) browserStarts.shift()
   // the person's words go along (behind a task that waits for them, its card offers them as that task's answer — the first choice
   // is what the judge found likeliest: lib/browserQueue.js queueDefault); a task this turn finishes first comes before it
@@ -404,7 +406,7 @@ function runBrowser({ user, session, threadId, goal, startUrl, skill, files = []
   const queue = { asked: String(asked?.text ?? '').trim() || goal, default: st?.waitRead?.default || 'after' }
   // (the conversation of the turn that starts it, when it has one — the card is that sub-topic's: lib/projectTopics.js taskRows)
   const conv = st?.turn?.conv && !String(st.turn.conv).startsWith('none:') ? String(st.turn.conv) : null
-  runBrowserTask({ userId, threadId, goal, startUrl, files, skill, own, queue, background, ...(conv ? { conv } : {}), ...(words ? { said: words } : {}), ...(st?.after ? { after: st.after.taskId } : {}) })
+  runBrowserTask({ userId, threadId, goal, startUrl, files, skill, own, queue, background, ...(conv ? { conv } : {}), ...(words ? { said: words } : {}), ...(st?.after ? { after: st.after.taskId } : {}), ...(where ? { where } : {}) })
     .then((r) => postBrowserResult(userId, threadId, r))
     .catch((e) => { console.warn('[browser]', e.message); addMessage(userId, threadId, 'agent', 'text', { text: L('브라우저 작업을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.', "I couldn't start the browser task. Please try again in a moment."), failed: true }) })
 }
@@ -1045,7 +1047,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       if (args.skill && !skill) console.warn(`[router] browser skill '${args.skill}' is not installed`)
       TP.handler(store?.turn, browserHandler(skill?.name))
       const startUrl = skill?.startUrl ? (sameHost(args.start_url, skill.startUrl) ? args.start_url : skill.startUrl) : args.start_url
-      runBrowser({ user, session, threadId, goal: args.goal || text, startUrl: startUrl || undefined, skill: skill?.name, files, room, asked: { text, files }, background: planText })
+      // (the browser the person named for it — the router reads their words: where)
+      const where = ['server', 'pc'].includes(args.where) ? args.where : ''
+      runBrowser({ user, session, threadId, goal: args.goal || text, startUrl: startUrl || undefined, skill: skill?.name, files, room, asked: { text, files }, background: planText, where })
       break
     }
     case 'schedule_task': {

@@ -26,6 +26,8 @@ export function older(a, b) {
   return false
 }
 export const DESKTOP_REPO = 'uengine-oss/process-gpt-lite-desktop'
+// where a person gets the desktop app (the home page's download section)
+export const DOWNLOAD = 'https://www.uengine.org/contents/processgptlite.html#desktop'
 export const LITE_REPO = 'uengine-oss/process-gpt-lite'
 // the highest app version among published releases (drafts and pre-releases are not offered). tags: 'desktop' — only desktop-vX.Y.Z
 // (this repository, where vX.Y.Z is the server); 'app' — vX.Y.Z or desktop-vX.Y.Z (the desktop app's own repository)

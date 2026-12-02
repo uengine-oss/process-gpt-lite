@@ -325,6 +325,79 @@ test('PC 가 꺼진 채 「서버에서 이어서」: 서버 브라우저가 같
   await startPc()
 })
 
+// ---- 서버 브라우저를 고르기 (2026-12-02 사용자: 「pc 에 연결된 브라우저에서 동작하길 원치 않고 서버 파드에서 돌리고 싶은 경우도 지원」) ----
+test('PC 에서 일하는 작업의 「서버에서 이어서」(PC 는 켜진 채): 그 걸음은 바로 멈추고 서버 브라우저가 같은 페이지에서 이어서 끝낸다 — PC 의 브라우저는 놓이고, 모델은 옮긴 까닭을 듣고, 같은 카드를 다시 하면 서버에서', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const goal = 'PC 에서 서버로 옮기기'
+  let told = ''
+  const from = (sentTo.get(user) || []).length
+  const p = run(goal, [
+    'hang',
+    (b) => { told = b.messages.filter((m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes('moved this task')).map((m) => m.content).join(' '); return ['note', { text: lastSnap(b).url }] },
+    ['finish', { summary: '서버에서 이어서 끝냈어요.' }],
+  ], { startUrl: `${site.url}/shop?from=pc-move` })
+  // working on the PC, its model step under way
+  const c = await until(async () => { const x = await card(goal); return x?.content?.where?.kind === 'local' && scripts[goal].i >= 1 ? x : null })
+  assert.ok(c, 'PC 에서 일하는 중')
+  assert.equal(await browser.routeTo(user, c.id, 'server'), true)
+  assert.equal(await browser.routeTo(user, c.id, 'server'), false, '이미 옮기는 중이면 다시 옮기지 않는다')
+  const r = await p
+  assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
+  assert.deepEqual(r.where, { kind: 'server', from: 'local', device: '시험 PC', asked: true })
+  assert.equal(r.notes.at(-1), `${site.url}/shop?from=pc-move`, '서버 브라우저가 같은 페이지를 열었다')
+  assert.match(told, /moved this task from their PC's browser to the server's browser/)
+  assert.ok(await until(() => scripts[goal].dropped === 1, 3000), 'PC 에서 기다리던 모델 걸음은 버렸다')
+  const ops = (sentTo.get(user) || []).slice(from).map((m) => JSON.parse(m).op).filter(Boolean)
+  assert.ok(ops.includes('idle'), `PC 의 브라우저를 놓았다: ${ops.join(',')}`)
+  const done = await card(goal)
+  assert.deepEqual(done.content.where, { kind: 'server', from: 'local', device: '시험 PC', asked: true })
+  // the same card again: on this server (the person moved it there), not back on the PC
+  scripts[goal] = { i: 0, moves: [['finish', { summary: '다시 했어요.' }]] }
+  const again = await browser.runBrowserTask({ userId: user, threadId, resume: c.id, gates: false })
+  assert.deepEqual(again.where, { kind: 'server', why: 'asked' })
+})
+
+test('채팅에서 이 작업만 서버로(browser_task where: server): PC 가 켜져 있어도 서버 브라우저 — 카드에 그렇게 남는다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const r = await run('말로 서버', [['note', { text: '서버' }], ['finish', { summary: '서버에서 했어요.' }]], { where: 'server' })
+  assert.deepEqual(r.where, { kind: 'server', why: 'asked' })
+  assert.deepEqual((await card('말로 서버')).content.where, { kind: 'server', why: 'asked' })
+})
+
+test('설정 「브라우저 작업 위치」 = 늘 서버: PC 가 켜져 있어도 서버에서, 「PC 에서 해 줘」라고 한 작업만 PC — 되돌리면 다시 PC', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const W = await import('../lib/browserWhere.js')
+  await W.setPersonWhere({ id: user }, 'server')
+  try {
+    assert.deepEqual((await R.whereFor({ id: user })).own, { where: 'server', why: 'person', device: null })
+    let r = await run('기본값 서버', [['note', { text: '서버' }], ['finish', { summary: '서버에서 했어요.' }]])
+    assert.deepEqual(r.where, { kind: 'server', why: 'person' })
+    r = await run('기본값 서버인데 PC', [['note', { text: 'PC' }], ['finish', { summary: 'PC 에서 했어요.' }]], { where: 'pc' })
+    assert.equal(r.where.kind, 'local', '이 작업은 PC 에서라고 한 말이 먼저')
+  } finally { await W.setPersonWhere({ id: user }, 'pc') }
+  const r = await run('기본값 PC', [['note', { text: 'PC' }], ['finish', { summary: 'PC 에서 했어요.' }]])
+  assert.equal(r.where.kind, 'local')
+})
+
+test('PC 브라우저를 기다리며 줄 선 작업의 「서버에서 바로 시작」: 앞 작업이 PC 에서 일하는 동안 서버에서 시작해 끝낸다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  let release
+  const hold = new Promise((r) => { release = r })
+  const a = run('줄 앞 PC', [async () => { await hold; return ['note', { text: 'A' }] }, ['finish', { summary: 'A 끝' }]])
+  try {
+    assert.ok(await until(async () => (await card('줄 앞 PC'))?.content?.where?.kind === 'local'), '앞 작업이 PC 에서 일한다')
+    const b = run('줄 뒤 서버로', [['note', { text: 'B' }], ['finish', { summary: 'B 끝' }]])
+    const qc = await until(async () => { const x = await card('줄 뒤 서버로'); return x?.content?.state === 'queued' && x.content.pcLine ? x : null })
+    assert.ok(qc, 'PC 를 기다리며 줄 섰다 — 카드가 「서버에서 바로 시작」을 낸다(pcLine)')
+    assert.equal(await browser.routeTo(user, qc.id, 'server'), true)
+    const rb = await b
+    assert.equal(rb.state, 'done', JSON.stringify(rb).slice(0, 300))
+    assert.deepEqual(rb.where, { kind: 'server', why: 'asked' })
+    assert.equal((await card('줄 뒤 서버로')).content.pcLine ?? null, null)
+  } finally { release() }
+  assert.equal((await a).where.kind, 'local')
+})
+
 // this PC's own setting, as the desktop app reports it with its runner settings (caps.prefs — desktop/src/settings.js runnerPrefs)
 const setPc = (prefs) => H.receive(pcLink(), { type: 'caps', prefs: { enabled: true, ...prefs } })
 

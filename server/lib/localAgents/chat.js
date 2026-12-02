@@ -35,14 +35,14 @@ import * as D from './devices.js'
 import * as R from './relay.js'
 import * as ST from './steps.js'
 import { josa, eulReul } from '../josa.js'
-import { latestDesktop, older, offersOff } from './desktopRelease.js'
+import { latestDesktop, older, offersOff, DOWNLOAD } from './desktopRelease.js'
 import { pageRefs } from '../attachments.js'
 
 const T = () => config.tenantId
 export const KIND = 'chat'
 // what the picker offers (OpenHands is found but not run yet — design §9)
 export const AGENTS = ['claude-code', 'codex']
-export const DOWNLOAD = 'https://www.uengine.org/contents/processgptlite.html#desktop'
+export { DOWNLOAD } from './desktopRelease.js'
 const LIVE = ['queued', 'offered', 'running']
 const RECAP_N = 10
 const CARDS_MAX = 8

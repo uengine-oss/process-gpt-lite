@@ -33,6 +33,8 @@ import { judge } from './judge.js'
 import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder, profilesRunning } from './browserSteps.js'
 import { ServerDriver, within, blankOf, lookAt } from './browserServer.js'
 import { RemoteDriver, routeFor, routeOf, privateAddress, browsesHere } from './browserRemote.js'
+import { personWhere } from './browserWhere.js'
+import { latestDesktop, older as olderVersion, offersOff as desktopOffersOff, DOWNLOAD as DESKTOP_DOWNLOAD } from './localAgents/desktopRelease.js'
 import { PARALLEL, capacity } from './browserCapacity.js'
 import { maskUrl, withoutMasked } from './urlTokens.js'
 import { signInPlaces, onPlaces } from './signInSteps.js'
@@ -331,9 +333,10 @@ const placeFor = (s, { toPc = false } = {}) => capacity({ mine: s.lanes.size, al
 // the person's tasks working now (their plan made: a lane still planning has none) — whose screen or stop is meant, when no task is named
 const working = (s) => lanesOf(s).filter((l) => l.task?.id)
 // where a task would run, as takeBrowser decides it (routeFor): the PC's browser, which takes one task at a time — or this server's
-const wantsPc = (userId, { own = true, startUrl = '', fresh = false } = {}) => {
+// (where · person: this task's own choice and the person's default — lib/browserRemote.js routeOf)
+const wantsPc = (userId, { own = true, startUrl = '', fresh = false, where = '', person = '' } = {}) => {
   if (fresh) return false
-  try { return routeOf({ links: H.linksOf(config.tenantId, userId), own, startUrl }).kind === 'local' } catch { return false }
+  try { return routeOf({ links: H.linksOf(config.tenantId, userId), own, startUrl, where, person }).kind === 'local' } catch { return false }
 }
 
 // A place was given back: the tasks in line start in the order they came — everyone's, the server-wide cap being everyone's —, first the
@@ -444,6 +447,18 @@ export function claimPc(ln) {
   ln.pc = true
   return true
 }
+// A PC app older than the one whose live view keeps coming while its window there is minimized, hidden or covered (desktop LIVE_SINCE —
+// 2026-12-02 사용자: 「Pc 에 연결된 브라우저 사용시 진행상태가 보이지 않음」, his Mac had 0.2.10): the card says which version brings it,
+// with the download — only once a release of it is out (never an update that cannot be had). → { have, latest, download } | null
+export const LIVE_SINCE = '0.2.13'
+export function liveUpdateOf(link) {
+  const have = String(link?.appVersion || '')
+  if (!have || !olderVersion(have, LIVE_SINCE) || desktopOffersOff()) return null
+  const newest = latestDesktop()
+  if (!newest || olderVersion(newest, LIVE_SINCE)) return null
+  return { have, latest: newest, download: DESKTOP_DOWNLOAD }
+}
+
 // This server's browser for a lane: its first tab when no other task works there (as one task at a time had it: the page a task left
 // stays for the next one, and a task that goes on from that card finds it), else a tab of its own beside it — a tab kept for the card it
 // goes on from (reuse: keepTab) is taken again
@@ -473,7 +488,8 @@ async function serverFor(ln, { reuse = null } = {}) {
 // fresh: a browser of its own with nothing stored — no sign-ins, no cookies — on this server, closed when the task is over (a task the agent
 // started with nobody watching: it sees what anyone sees). Never the person's PC.
 // ln: the lane it is for (its driver is set here; s.driver, the session's, follows it) · reuse: the card it goes on from (its kept tab)
-async function takeBrowser(userId, ln, { own = true, unattended = false, startUrl = '', noPrivate = false, fresh = false, reuse = null } = {}) {
+// where · person: this task's own choice ('server' · 'pc') and the person's default (lib/browserWhere.js) — routeOf
+async function takeBrowser(userId, ln, { own = true, unattended = false, startUrl = '', noPrivate = false, fresh = false, reuse = null, where = '', person = '' } = {}) {
   const s = ln.session
   if (fresh) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-fresh-'))
@@ -489,7 +505,7 @@ async function takeBrowser(userId, ln, { own = true, unattended = false, startUr
       throw e
     }
   }
-  let r = await routeFor(userId, { own, startUrl }).catch((e) => { console.warn('[browser] route', e.message); return { kind: 'server', why: 'error' } })
+  let r = await routeFor(userId, { own, startUrl, where, person }).catch((e) => { console.warn('[browser] route', e.message); return { kind: 'server', why: 'error' } })
   // (the PC's browser takes one task at a time: one that finds it taken — the PC came on meanwhile — runs on this server). The claim is made
   // here, before anything is awaited, so two tasks never both open it
   if (r.kind === 'local' && !claimPc(ln)) r = { kind: 'server', why: 'pc-busy' }
@@ -500,7 +516,8 @@ async function takeBrowser(userId, ln, { own = true, unattended = false, startUr
       await ln.driver.healthy()
       releaseKept(userId, s)
       await ln.driver.begin({ noPrivate: !!noPrivate || !!unattended || !own })
-      return { kind: 'local', device: ln.driver.device.name, deviceId: ln.driver.device.id }
+      const update = liveUpdateOf(r.link)
+      return { kind: 'local', device: ln.driver.device.name, deviceId: ln.driver.device.id, ...(update ? { update } : {}) }
     } catch (e) {
       console.warn(`[browser] the browser on ${r.link.name} did not open (${e.message}) — this server's browser takes the task`)
       ln.pc = false
@@ -973,7 +990,7 @@ function refreshQueue(userId, s) {
     const nf = !frontFor(s, task.threadId)
     const front = nf !== !!e.noFront ? { noFront: nf ? true : null } : {}
     e.noFront = nf
-    updateMessage(userId, task.id, { reason: queueReason(ahead || task, blocker, task.afterTitle, room.ok ? null : room.why, s), blocked: blockedOf(blocker), ...front }).catch(() => {})
+    updateMessage(userId, task.id, { reason: queueReason(ahead || task, blocker, task.afterTitle, room.ok ? null : room.why, s), blocked: blockedOf(blocker), pcLine: !room.ok && room.why === 'pc' ? true : null, ...front }).catch(() => {})
     ahead = task
   }
 }
@@ -998,7 +1015,7 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // sign-in hosts — lib/agentBrowser.js startTask): another host opens only after the person approves it on a card (leaveGate)
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', joined = () => {} }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {} }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1022,6 +1039,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     // (…and stays on the room rule's sites when that is all it had — confined)
     if (!confined && Array.isArray(e.confined)) confined = e.confined
   }
+  // this task's own place (lib/browserRemote.js routeOf where): what the person asked for it ('server' · 'pc'), else — a task that goes on
+  // from a card — the server when that card was there by their choice (asked for, or moved there with 「서버에서 이어서」)
+  const whereAsked = ['server', 'pc'].includes(whereArg) ? whereArg : e?.where?.kind === 'server' && (e.where.why === 'asked' || e.where.asked) ? 'server' : ''
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) console.warn('[browser] no browser skill named', skill)
   startUrl = startUrl || sk?.startUrl || ''
@@ -1052,7 +1072,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (the person's PC or this server: takeBrowser), its page checked (a page a task before left stuck: a fresh tab or browser — healthy) —
   // and the start page opens in it while the plan is being made (that page is this task's alone: its own tab, or the first tab when no
   // other task works there)
-  const route = { own, startUrl, fresh }
+  // (where: this task's own — the person's words for it, or the card it goes on from moved to this server; person: their default)
+  const person = await personWhere(userId)
+  const route = { own, startUrl, fresh, where: whereAsked, person }
   let toPc = wantsPc(userId, route)
   lane = !after && placeFor(s, { toPc }).ok ? addLane(s, card.id, firstLine(goal), { toPc, threadId }) : null
   let earlyTab = null // the tab the start page was opened in
@@ -1061,7 +1083,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (nobody watches it: unattended, or not the person's own — not their PC's own network; nor a task the agent started)
   const guarded = noPrivateFor({ unattended, own, byAgent })
   const reuse = resume || from || null
-  ready = lane ? takeBrowser(userId, lane, { own, unattended, startUrl, noPrivate: guarded, fresh, reuse }).then((w) => { where = w }, (e) => { notTaken = e; console.warn('[browser] take', e.message) }) : null
+  ready = lane ? takeBrowser(userId, lane, { own, unattended, startUrl, noPrivate: guarded, fresh, reuse, where: route.where, person }).then((w) => { where = w }, (e) => { notTaken = e; console.warn('[browser] take', e.message) }) : null
   // (not this PC's own network for a task nobody watches: the start page waits for the check below)
   // (a task the agent started, the person there: a start address on a site they did not name is judged before it opens — not opened early)
   const leaving = !!byAgent && !unattended && !!startUrl && !onNamedSite(hostnameOf(startUrl), sites)
@@ -1109,7 +1131,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   const noFront = queued && !frontFor(s, threadId)
   await updateMessage(userId, card.id, {
     title: p.title, ...(resume ? {} : { steps: p.steps.map((t) => ({ text: t, done: false })) }), state: queued ? 'queued' : 'running',
-    ...(queued ? { reason: queueReason(ahead, blocker, afterTitle, room.ok ? null : room.why, s), blocked: blockedOf(blocker), offer, order: afterTitle ? { n: 2, after: afterTitle } : null, ...(noFront ? { noFront: true } : {}) } : {}),
+    ...(queued ? { reason: queueReason(ahead, blocker, afterTitle, room.ok ? null : room.why, s), blocked: blockedOf(blocker), offer, order: afterTitle ? { n: 2, after: afterTitle } : null, ...(noFront ? { noFront: true } : {}),
+      // (in line for the PC's browser: its card offers 「서버에서 바로 시작」 — moveToServer)
+      ...(!room.ok && room.why === 'pc' ? { pcLine: true } : {}) } : {}),
     ...(sk ? { skill: sk.name } : {}), startUrl, files: keptFiles(files),
   })
   const task = { id: card.id, userId, threadId, goal, files, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
@@ -1156,7 +1180,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // the browser could not be had (this server's Chromium did not start): the card says so and the next task in line goes on — never a
   // card left running and a queue held (2026-11-25 review)
   if (!where) {
-    try { where = await takeBrowser(userId, ln, { own, unattended, startUrl, noPrivate: guarded, fresh, reuse }) } catch (err) { notTaken = err }
+    // (route.where: a card in line moved to this server — 「서버에서 바로 시작」 — says so there: routeTo)
+    try { where = await takeBrowser(userId, ln, { own, unattended, startUrl, noPrivate: guarded, fresh, reuse, where: route.where, person }) } catch (err) { notTaken = err }
   }
   if (!where) {
     console.warn(`[browser] task ${card.id}: no browser — ${notTaken?.message}`)
@@ -1378,6 +1403,23 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     if (s.driver.lost) {
       const off = await whenOffline(s, task, messages)
       if (off.end) { result = off.end; ended = true; break }
+      turn--
+      continue
+    }
+    // the person moved it from their PC to this server's browser (「서버에서 이어서」 on its card while it worked there — moveToServer)
+    if (task.moveTo === 'server') {
+      task.moveTo = null
+      // (moving: a second 「서버에서 이어서」 while this one is on its way is not another move)
+      task.moving = true
+      try {
+        if (s.driver.kind === 'local') {
+          const was = s.driver
+          const url = was.url()
+          // (the PC's browser lets go of it: no more frames, its page cleared — the PC is free for the next task)
+          await was.idle?.().catch(() => {})
+          await toServer(s, task, messages, { url, device: was.device || {}, asked: true }).catch((e) => console.warn(`[browser] task ${task.id}: to the server`, e.message))
+        }
+      } finally { task.moving = false }
       turn--
       continue
     }
@@ -2318,8 +2360,10 @@ async function whenOffline(s, task, messages) {
   return {}
 }
 
-// 「서버에서 이어서」: this server's browser takes the task from the page it was on (the card says so, and so does the agent)
-async function toServer(s, task, messages, { url, device }) {
+// 「서버에서 이어서」: this server's browser takes the task from the page it was on (the card says so, and so does the agent). asked: the
+// person moved it while their PC was on (moveToServer) — a task that goes on from this card stays on this server (where.asked); else
+// their PC went off (whenOffline)
+async function toServer(s, task, messages, { url, device, asked = false }) {
   s.session.driver = await serverFor(s)
   await s.driver.healthy().catch((e) => console.warn('[browser] health check', e.message))
   s.gen = s.driver.browser?.gen ?? null
@@ -2327,27 +2371,30 @@ async function toServer(s, task, messages, { url, device }) {
   s.pc = false
   s.toPc = false
   pump()
-  task.where = { kind: 'server', from: 'local', device: device.name || '' }
-  jot(task, 'to_server', { device: device.name || null })
+  task.where = { kind: 'server', from: 'local', device: device.name || '', ...(asked ? { asked: true } : {}) }
+  jot(task, 'to_server', { device: device.name || null, ...(asked ? { asked: true } : {}) })
   task.moves = (task.moves || 0) + 1
   await updateMessage(task.userId, task.id, { where: task.where })
   if (url && !/^about:/.test(url)) {
     say(task, L(`서버 브라우저에서 ${hostOf(url)} 여는 중`, `Opening ${hostOf(url)} in the server's browser`))
     await s.driver.navigate(url, { signal: task.abort.signal }).catch(() => {})
   }
-  console.log(`[browser] task ${task.id}: goes on in this server's browser at ${shown(url) || '(no address)'} (the person chose it; ${device.name} is off)`)
-  messages.push({ role: 'user', content: `[The person's PC went offline. The task goes on in the server's browser, which opened ${shown(url) || 'a blank page'} again. Sign-ins made on the PC are not in this browser: a page that needs one may ask to sign in now.]` })
+  console.log(`[browser] task ${task.id}: goes on in this server's browser at ${shown(url) || '(no address)'} (the person chose it; ${device.name} ${asked ? 'is on' : 'is off'})`)
+  messages.push({ role: 'user', content: `[${asked ? "The person moved this task from their PC's browser to the server's browser." : "The person's PC went offline."} The task goes on in the server's browser, which opened ${shown(url) || 'a blank page'} again. Sign-ins made on the PC are not in this browser: a page that needs one may ask to sign in now.]` })
   task.prev = null
   task.judged = null
   await pushFrame(task.userId, s)
   return {}
 }
 
-// The person's choice on a paused task's card (POST /api/browser/route): 'server' — this server's browser takes it now;
-// 'wait' — it waits for the PC (the card says so). → false when that task is not paused for its PC.
+// The person's choice on a card (POST /api/browser/route): 'server' — this server's browser takes it now: a task paused for its PC that
+// went off, one working on their PC (moveToServer — 2026-12-02 사용자: 「pc 에 연결된 브라우저에서 동작하길 원치 않고 서버 파드에서 돌리고
+// 싶은 경우도 지원」), or one in line for their PC's browser (it starts on this server as soon as there is room); 'wait' — a paused one waits
+// for the PC (the card says so). → false when that task is none of these.
 export async function routeTo(userId, taskId, to) {
   const s = sessions.get(userId)
   const t = taskId ? taskById(s, taskId) : tasksOf(s).find((x) => x.offline)
+  if (to === 'server' && taskId && !t?.offline) return moveToServer(userId, String(taskId))
   if (!t?.offline || !t.waiting) return false
   if (to === 'server') { t.waiting(TO_SERVER); return true }
   if (to === 'wait') {
@@ -2356,6 +2403,35 @@ export async function routeTo(userId, taskId, to) {
     return true
   }
   return false
+}
+
+// 「서버에서 이어서」 on the card of a task working on the person's PC: the step under way ends, and the next turn goes on in this server's
+// browser from the page it was on (the loop: task.moveTo). A task in line for their PC's browser starts on this server instead. Not one that
+// waits for the person — they answer it where it is (a sign-in on the PC is that PC's), nor one already on this server. → true when moved
+export async function moveToServer(userId, taskId) {
+  const s = sessions.get(userId)
+  if (!s || !taskId) return false
+  const queued = s.queue.find((e) => e.task?.id === taskId)
+  if (queued) {
+    if (!queued.toPc && queued.route?.where !== 'pc') return false
+    // (the same object the waiting task reads when it starts — takeBrowser route.where)
+    if (queued.route) queued.route.where = 'server'
+    else queued.route = { where: 'server' }
+    queued.toPc = false
+    jot(queued.task, 'to_server', { asked: true, queued: true })
+    await updateMessage(userId, taskId, { where: { kind: 'server', why: 'asked' }, pcLine: null }).catch(() => {})
+    pump()
+    if (s.queue.length) refreshQueue(userId, s)
+    return true
+  }
+  const ln = laneById(s, taskId)
+  const t = ln?.task
+  if (!t || t.cancelled || t.waiting || t.moveTo || t.moving || ln.driver?.kind !== 'local' || ln.driver.lost) return false
+  t.moveTo = 'server'
+  say(t, L('서버 브라우저로 옮기는 중', "Moving to the server's browser"))
+  // (the step under way stops at once — it does not count as one of the agent's turns, like a PC that went off part way)
+  if (t.retry) { t.lostTurn = true; t.retry.abort('retry') }
+  return true
 }
 
 // An error that ended the task, in words the person can act on.
