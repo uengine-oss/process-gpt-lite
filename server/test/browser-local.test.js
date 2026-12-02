@@ -658,7 +658,9 @@ test('앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창: 다음 작
     assert.equal(colorOf(pics.at(-1).data), 'blue', '카드의 마지막 그림')
     assert.ok(c2.content.shot, '끝난 카드에 마지막 화면')
     assert.equal(colorOf(c2.content.shot), 'blue', '끝난 카드의 마지막 화면은 파란 페이지')
-    assert.match(pc.output().slice(from), /shows nothing on this PC: its picture is a capture/, '그 그림은 캡처였다(이 PC 의 로그)')
+    // (desktop 0.2.13: the next task does not work in the window the person minimized — it goes on in a fresh hidden tab, which draws:
+    // no capture needed — 2026-12-02 측정, desktop/src/browser/host.js begin)
+    assert.match(pc.output().slice(from), /was shown on this PC and nobody sees it now .*: the task goes on in a fresh hidden tab/, '내려 둔 창 대신 새 숨은 탭(이 PC 의 로그)')
   } finally {
     off()
     await pc.window('restore').catch(() => {})

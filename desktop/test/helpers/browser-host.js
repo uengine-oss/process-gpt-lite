@@ -41,19 +41,36 @@ app.whenReady().then(async () => {
 })
 process.stdin.on('end', () => app.exit(0))
 // (a line on stdin does to the window of the tab the work is in what the person does on this PC — 「minimize」 · 「restore」 — and says so:
-// 「window minimized」 · 「window restored」 — server/test/browserDriver.test.js, 2026-12-02: a window shown here and minimized draws nothing)
-let lines = ''
+// 「window minimized」 · 「window restored」 — server/test/browserDriver.test.js, 2026-12-02: a window shown here and minimized draws nothing.
+// And (2026-12-02, measuring the live view): 「cover」 · 「uncover」 — another app's opaque window over it, the whole of it, and gone again;
+// 「hide-app」 · 「show-app」 — the app hidden (⌘H) and back; 「state」 — nothing done. These say 「window <what>: ok (visible=… minimized=…)」.)
+let lines = '', cover = null
+const said = (w) => `(visible=${w.isVisible()} minimized=${w.isMinimized()})`
 process.stdin.on('data', (d) => {
   lines += d
   for (let i; (i = lines.indexOf('\n')) >= 0;) {
     const line = lines.slice(0, i).trim()
     lines = lines.slice(i + 1)
-    if (line !== 'minimize' && line !== 'restore') continue
+    if (!['minimize', 'restore', 'cover', 'uncover', 'hide-app', 'show-app', 'state'].includes(line)) continue
     const w = global.__pglHost?.state.active?.win
     if (!w || w.isDestroyed()) { console.log(`window ${line}: none`); continue }
-    if (line === 'minimize') w.minimize()
-    else w.restore()
-    console.log(`window ${line}d`)
+    if (line === 'minimize' || line === 'restore') {
+      if (line === 'minimize') w.minimize()
+      else w.restore()
+      console.log(`window ${line}d`)
+      continue
+    }
+    if (line === 'cover') {
+      const { BrowserWindow } = require('electron')
+      try { cover?.destroy() } catch { /* gone */ }
+      cover = new BrowserWindow({ ...w.getBounds(), frame: false, alwaysOnTop: true, focusable: false, backgroundColor: '#202020', show: true })
+      cover.setAlwaysOnTop(true, 'floating')
+    }
+    if (line === 'uncover') { try { cover?.destroy() } catch { /* gone */ } cover = null }
+    if (line === 'hide-app') app.hide()
+    if (line === 'show-app') app.show()
+    // (the system tells the window what changed a moment later)
+    setTimeout(() => console.log(`window ${line}: ok ${w.isDestroyed() ? '(gone)' : said(w)}`), line === 'state' ? 0 : 400)
   }
 })
 process.stdin.resume()

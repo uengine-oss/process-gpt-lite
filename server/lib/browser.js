@@ -151,8 +151,19 @@ export function samePage(a, b) {
 // 유튜브에서 작업중이라고 나온다」 — a PC's window that drew nothing kept an earlier task's NotebookLM on the card while the task worked
 // in YouTube Studio). When no new picture came and the one shown is of another page than the task's now, it goes: the card says the
 // screen is not coming (noDraw) and keeps nothing of that page — not the live view, not the card's last screen. ln: the task's lane
+// A task on the person's PC that has had no picture at all (a PC app before 0.2.13 whose window there was shown and then minimized draws
+// nothing for a new page — 2026-12-02 사용자: 「Pc 에 연결된 브라우저 사용시 진행상태가 보이지 않음」, his card stood on 「브라우저 여는 중」):
+// once a picture of a page it is on did not come, the card says so (noDraw) — with 「서버에서 이어서」 and, for that PC app, the version
+// that brings it (TaskCard.vue) — rather than 「브라우저 여는 중」 for the whole task.
 function dropStale(userId, ln) {
-  if (!ln?.frame || !ln.driver) return
+  if (!ln?.driver) return
+  if (!ln.frame) {
+    const at = ln.driver.kind === 'local' ? String(ln.driver.url() || '') : ''
+    if (ln.noDraw || !/^https?:/i.test(at)) return
+    ln.noDraw = true
+    if (ln.task) showFrame(userId, ln.task, null, shown(at), { noDraw: true })
+    return
+  }
   const now = shown(ln.driver.url() || '')
   if (samePage(ln.frameUrl, now)) return
   ln.frame = null

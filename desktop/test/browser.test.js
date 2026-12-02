@@ -458,7 +458,9 @@ test('앱 서버의 포트(80 · 443 이 아님)로 가는 요청에는 이름�
 // A tab of the person's browser with a screencast the test drives: frames are put in by hand (frame), the page goes to another document
 // (go — what cdp.js 'navigated' does), the page's tick answers as the test says (tick: a time — it drew · 'still' — it drew nothing ·
 // null — no answer; ticks() — how often it was asked), its capture is what the test says (captured), and the PC's log lines (logs).
-function screenHost({ tick = () => Date.now(), captured = () => null } = {}) {
+// stillMs: how long the live view waits for the screencast before it captures a tab shown here (the app's 1 s — long here unless a test
+// is about it); every frame out is kept with when it went (out[].at).
+function screenHost({ tick = () => Date.now(), captured = () => null, stillMs = 60_000 } = {}) {
   const { EventEmitter } = require('node:events')
   const out = [], logs = []
   let ticks = 0
@@ -468,8 +470,8 @@ function screenHost({ tick = () => Date.now(), captured = () => null } = {}) {
   let url = 'https://notebooklm.example/'
   const tab = { id: 1, doc: 0, win, cdp, cast: null, opener: null, wc: { getURL: () => url, getTitle: () => '', capturePage: async () => { const c = await captured(); if (!c) throw new Error('no capture'); return c } } }
   const host = createBrowserHost({ electron: { BrowserWindow: class {}, session: { fromPartition: () => ({}) } }, tmp: os.tmpdir(), log: (...a) => logs.push(a.join(' ')) })
-  host.emit = (m) => { if (m.type === 'browser-frame') out.push(m); return true }
-  Object.assign(host.state, { partition: 'persist:pgl-browser-u-1', user: 'u-1', tabs: [tab], active: tab, live: { minMs: 0, width: 1024, height: 640 }, step: { ...host.state.step, shotMs: 300 } })
+  host.emit = (m) => { if (m.type === 'browser-frame') out.push({ ...m, at: Date.now() }); return true }
+  Object.assign(host.state, { partition: 'persist:pgl-browser-u-1', user: 'u-1', tabs: [tab], active: tab, live: { minMs: 0, width: 1024, height: 640, stillMs }, step: { ...host.state.step, shotMs: 300 } })
   let n = 0
   const frame = (data) => cdp.emit('event', 'Page.screencastFrame', { data, sessionId: ++n, metadata: { timestamp: Date.now() / 1000 } })
   const go = (to) => { url = to; tab.doc++ }
@@ -600,4 +602,174 @@ test('캡처하는 사이에 페이지가 다른 문서로 가면 그 캡처는 
   setTimeout(() => g.frame(b64('A-again')), 20)
   setTimeout(() => g.frame(b64('B')), 80)
   assert.equal(text(await g.host.shot()), 'B')
+})
+
+// ---- the live view of a window shown on this PC that draws nothing (2026-12-02 사용자: 「Pc 에 연결된 브라우저 사용시 진행상태가 보이지
+// 않음. 화면전환된 송출을 최적화하여 연결할 방법이 있나?」 — the card stayed on 「브라우저 여는 중」 with no picture for minutes). Measured
+// with Electron the same day (a page that changes every 250 ms, frames in 5 s): a window shown here and minimized, or the app hidden,
+// sends 0 once its page goes to another document (15 hidden, shown, or covered by another window). Electron itself:
+// server/test/browserDriver.test.js 「local: 작업 중에 이 PC 에 보인 창을 내려 두고 …」 · 「local: … 다음 작업이 시작하면 새 숨은 탭에서 …」.
+const until = async (fn, ms = 2000) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 10)) } }
+
+test('이 PC 에 보였던 창의 실시간 화면이 멈추면(스크린캐스트가 1초 넘게 보내지 않음) 작업 동안 그 창을 한 장씩 찍어 보낸다 — 지금 페이지 · 그 탭 · 1초에 한 번쯤', async () => {
+  let n = 0
+  const f = screenHost({ stillMs: 60, captured: () => capture(`P${++n}`) })
+  await f.host.begin({})
+  f.frame(b64('NOTEBOOK'))
+  f.go('https://studio.youtube.example/upload')
+  f.minimize()
+  const t0 = Date.now()
+  assert.ok(await until(() => f.out.length >= 4), `찍은 그림이 온다: ${f.sent().map(text).join(' ')}`)
+  const caps = f.out.slice(1)
+  assert.deepEqual(caps.map((m) => text(m.data)), caps.map((_m, i) => `P${i + 1}@1280`), '찍은 그대로, 차례대로(1280 폭 — 서버에 가는 1024 로 줄이는 것은 smaller)')
+  assert.ok(caps.every((m) => m.url === 'https://studio.youtube.example/upload' && m.tab === 1), '지금 페이지의 주소 · 그 탭')
+  assert.ok(caps[0].at - t0 >= 50, `스크린캐스트를 stillMs 기다린 뒤에: ${caps[0].at - t0} ms`)
+  for (let i = 1; i < caps.length; i++) assert.ok(caps[i].at - caps[i - 1].at >= 55, `한 장씩 stillMs 마다: ${caps.map((m) => m.at - t0).join(',')}`)
+  await f.host.idle({ keep: true })
+  const k = f.out.length
+  await new Promise((r) => setTimeout(r, 250))
+  assert.equal(f.out.length, k, '작업이 끝나면(idle) 찍지도 보내지도 않는다')
+})
+
+test('같은 그림은 다시 보내지 않고 덜 자주 찍는다 — 그림이 바뀌면 다시 한 장씩', async () => {
+  let asked = 0, label = 'SAME'
+  const f = screenHost({ stillMs: 40, captured: () => { asked++; return capture(label) } })
+  await f.host.begin({})
+  f.minimize()
+  await new Promise((r) => setTimeout(r, 700))
+  assert.deepEqual(f.sent().map(text), ['SAME@1280'], '한 번만 보낸다')
+  // (40 ms each would be about 16; doubling up to 160 ms after the same picture: about 6)
+  assert.ok(asked >= 3 && asked <= 9, `같은 그림이면 덜 자주 찍는다: ${asked}번`)
+  label = 'CHANGED'
+  assert.ok(await until(() => f.sent().length === 2, 1000), '바뀐 그림은 보낸다')
+  assert.equal(text(f.sent()[1]), 'CHANGED@1280')
+})
+
+test('이 PC 에 한 번도 보이지 않은 숨은 탭은 찍지 않는다(찍으면 그리기를 멈춘 창 — 2026-11-24) — 스크린캐스트가 멈춰도', async () => {
+  let asked = 0
+  const f = screenHost({ stillMs: 30, captured: () => { asked++; return capture('X') } })
+  await f.host.begin({})
+  f.frame(b64('A'))
+  f.go('https://b.example/')
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(asked, 0)
+  assert.deepEqual(f.sent(), [b64('A')])
+})
+
+test('스크린캐스트가 다시 보내면 찍기를 멈추고, 찍는 동안 스크린캐스트가 보낸 더 새 그림 뒤에 찍은 그림을 보내지 않는다', async () => {
+  let f, asked = 0, once = true
+  f = screenHost({ stillMs: 50, captured: async () => {
+    asked++
+    // (while the first capture is under way the screencast sends a frame of this page: newer than the capture)
+    if (once) { once = false; f.frame(b64('DRAWN')) }
+    return capture(`C${asked}`)
+  } })
+  await f.host.begin({})
+  f.minimize()
+  assert.ok(await until(() => asked >= 1, 1000))
+  await new Promise((r) => setTimeout(r, 10))
+  assert.deepEqual(f.sent().map(text), ['DRAWN'], '스크린캐스트의 그림 뒤에 그보다 앞서 찍은 그림은 가지 않는다')
+  // frames flow: no capture while they do
+  const a0 = asked
+  const drawing = setInterval(() => f.frame(b64(`F${Date.now()}`)), 15)
+  await new Promise((r) => setTimeout(r, 300))
+  clearInterval(drawing)
+  assert.equal(asked, a0, '스크린캐스트가 보내는 동안에는 찍지 않는다')
+  assert.ok(f.sent().slice(1).every((d) => text(d).startsWith('F')))
+  // they stop again: captures again, after stillMs
+  assert.ok(await until(() => f.sent().some((d) => /^C\d+@1280$/.test(text(d))), 1000), '멈추면 다시 찍는다')
+})
+
+test('찍는 사이에 페이지가 다른 문서로 가면 그 그림은 실시간 화면으로 가지 않는다 — 다음 장은 새 페이지의 것', async () => {
+  let f, n = 0
+  f = screenHost({ stillMs: 40, captured: () => { n++; if (n === 1) f.go('https://studio.youtube.example/next'); return capture(`S${n}`) } })
+  await f.host.begin({})
+  f.go('https://studio.youtube.example/')
+  f.minimize()
+  assert.ok(await until(() => f.out.length >= 1, 1500))
+  assert.deepEqual(f.sent().map(text).slice(0, 1), ['S2@1280'], '앞 문서에서 찍은 첫 장은 버린다')
+  assert.equal(f.out[0].url, 'https://studio.youtube.example/next')
+})
+
+// A host whose windows are stand-ins (no Electron): each window made is a tab whose debugger answers what a tab's start asks; minimize ·
+// show · hide do what the person (or the app) does to it, and isVisible says whether it is on the screen
+function windowHost() {
+  const { EventEmitter } = require('node:events')
+  const made = [], out = [], logs = []
+  class Win extends EventEmitter {
+    constructor() {
+      super()
+      made.push(this)
+      Object.assign(this, { visible: false, minimized: false, destroyed: false, url: '' })
+      const win = this
+      const dbg = Object.assign(new EventEmitter(), {
+        attached: false, isAttached() { return this.attached }, attach() { this.attached = true },
+        sendCommand: async (method, params = {}) => {
+          if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: `F${made.indexOf(win)}` } } }
+          if (method === 'Runtime.evaluate') return { result: { value: 'complete' } }
+          if (method === 'Page.navigate') win.url = params.url
+          return {}
+        },
+      })
+      this.webContents = Object.assign(new EventEmitter(), { debugger: dbg, muted: null, setAudioMuted(m) { this.muted = m }, setWindowOpenHandler() {},
+        getURL: () => win.url, loadURL: async (u) => { win.url = u }, getTitle: () => '' })
+    }
+    isDestroyed() { return this.destroyed }
+    destroy() { if (!this.destroyed) { this.destroyed = true; this.emit('closed') } }
+    show() { this.visible = true; this.minimized = false }
+    hide() { this.visible = false }
+    focus() {}
+    minimize() { this.minimized = true }
+    isMinimized() { return this.minimized }
+    isVisible() { return this.visible && !this.minimized }
+    setTitle() {}
+    getContentSize() { return [1280, 800] }
+  }
+  const ses = { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, setDisplayMediaRequestHandler() {}, on() {} }
+  const host = createBrowserHost({ electron: { BrowserWindow: Win, session: { fromPartition: () => ses } }, tmp: os.tmpdir(), log: (...a) => logs.push(a.join(' ')) })
+  host.emit = (m) => { out.push(m); return true }
+  return { host, made, out, logs }
+}
+
+test('이 PC 에 보였다가 내려 둔 창(또는 앱을 가린 창)에서 다음 작업이 시작하면 그 창은 보이지 않은 것으로 — 같은 주소의 새 숨은 탭에서, 소리 없이. 화면에 보이는 창은 그대로', async () => {
+  for (const how of ['minimize', 'hide-app']) {
+    const { host, made, out, logs } = windowHost()
+    await host.open({ user: 'u-1' })
+    const first = host.state.active
+    first.win.url = 'https://studio.youtube.example/upload'
+    await host.begin({})
+    await host.idle({ keep: true })
+    // the person shows it here (「이 PC에서 보기」) and then minimizes it — or hides the app (⌘H: the window is not on the screen)
+    await host.show({ on: true })
+    assert.equal(first.win.isVisible(), true)
+    if (how === 'minimize') first.win.minimize()
+    else first.win.visible = false
+    await host.begin({})
+    const now = host.state.active
+    assert.notEqual(now, first, `${how}: 새 탭`)
+    assert.equal(host.state.shown, false, `${how}: 보이지 않은 것으로`)
+    assert.ok(first.win.isDestroyed(), `${how}: 내려 둔 창은 닫는다`)
+    assert.deepEqual([now.shownOnce, now.win.visible], [undefined, false], `${how}: 이 PC 에 보인 적 없는 숨은 창`)
+    assert.equal(now.wc.getURL(), 'https://studio.youtube.example/upload', `${how}: 같은 주소`)
+    assert.equal(now.wc.muted, true, `${how}: 소리 없이`)
+    assert.deepEqual(host.state.tabs, [now])
+    assert.ok(now.cast, `${how}: 새 탭의 실시간 화면`)
+    assert.ok(out.some((m) => m.type === 'browser-event' && m.kind === 'hidden'), `${how}: 서버에 「숨김」`)
+    assert.ok(logs.some((l) => /tab 1 was shown on this PC and nobody sees it now .*fresh hidden tab/.test(l)), logs.join(' | '))
+    assert.equal(made.length, 2)
+    await host.idle({})
+  }
+  // a window the person has on the screen: the task works in it, as it is (they watch it there)
+  const { host, made } = windowHost()
+  await host.open({ user: 'u-1' })
+  const first = host.state.active
+  await host.show({ on: true })
+  await host.begin({})
+  assert.equal(host.state.active, first)
+  assert.deepEqual([host.state.shown, first.win.isVisible(), made.length], [true, true, 1])
+  // and one hidden by the person (show off) is already a fresh hidden tab: begin makes no other
+  await host.show({ on: false })
+  const fresh = host.state.active
+  await host.begin({})
+  assert.deepEqual([host.state.active, made.length], [fresh, 2])
 })

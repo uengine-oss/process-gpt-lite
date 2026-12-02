@@ -15,6 +15,7 @@
 //   /keys       같은 로그인 폼(Enter 로 보냄), 칸마다 받은 글자 키를 센다(「keys u=<n> p=<n>」)
 //   /inner      iframe 안쪽(다른 출처)
 //   /red · /blue  온통 빨강 · 파랑인 페이지(「앞 작업의 페이지」 · 「이 작업의 페이지」 — 그림이 어느 페이지의 것인지 색으로 본다)
+//   /tick       0.25초마다 바뀌는 파랑 페이지(짙은 파랑 · 파랑이 번갈아, 숫자가 하나씩) — 실시간 화면이 계속 오는지 센다
 import http from 'node:http'
 
 export const PASSWORD = 'pl-Secret-7731!'
@@ -35,6 +36,8 @@ const page = (origin2) => ({
 <textarea id="memo" aria-label="메모" style="width:300px;height:60px"></textarea>`),
   '/red': html('앞 작업의 페이지', '<div style="position:fixed;inset:0;background:#e00000"><p style="padding:12px;color:#fff">앞 작업의 페이지</p></div>'),
   '/blue': html('이 작업의 페이지', '<div style="position:fixed;inset:0;background:#0000e0"><p style="padding:12px;color:#fff">이 작업의 페이지</p></div>'),
+  '/tick': html('바뀌는 페이지', `<div id="b" style="position:fixed;inset:0;background:#0000e0"><p id="n" style="padding:12px;color:#fff;font-size:40px">0</p></div>
+<script>let n = 0; setInterval(() => { n++; document.getElementById('b').style.background = n % 2 ? '#0000b0' : '#0000e0'; document.getElementById('n').textContent = String(n) }, 250)</script>`),
   '/inner': html('안쪽', `<div style="padding:10px"><p id="msg">안쪽 글</p><button id="ib" onclick="document.getElementById('msg').textContent = '안쪽 눌림'">안쪽 단추</button>
 <input id="iq" aria-label="안쪽 칸" placeholder="안쪽 칸"></div>`),
   '/long': html('긴 페이지', `<h1 style="padding:10px">긴 페이지 맨 위</h1>${Array.from({ length: 120 }, (_, i) => `<p style="height:40px;margin:0;padding:0 10px">줄 ${i + 1}</p>`).join('')}<p id="bottom">맨 아래 줄</p>`),
