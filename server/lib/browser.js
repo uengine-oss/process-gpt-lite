@@ -1049,6 +1049,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     if (!sites && Array.isArray(e.sites)) sites = e.sites
     // (…and stays on the room rule's sites when that is all it had — confined)
     if (!confined && Array.isArray(e.confined)) { confined = e.confined; if (!confinedBy && e.confinedBy) confinedBy = e.confinedBy }
+    // (a card that asked first whether it may work as the person and was never approved — declined, stopped, unanswered — asks again when
+    // it goes on: 「이어서」 · 「다시 시도」 do not skip it — independent review)
+    if (!askFirst && e.askFirst && e.askedOk !== true) askFirst = String(e.askFirst)
   }
   // this task's own place (lib/browserRemote.js routeOf where): what the person asked for it ('server' · 'pc'), else — a task that goes on
   // from a card — the server when that card was there by their choice (asked for, or moved there with 「서버에서 이어서」)
@@ -1069,6 +1072,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (conv: the conversation — a project's sub-topic — the task works for, when the caller knows it: lib/projectTopics.js taskRows)
   const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
     ...(conv && !String(conv).startsWith('none:') ? { conv: String(conv) } : {}),
+    ...(askFirst && !unattended ? { askFirst, askedOk: false } : {}),
     ...(byAgent ? { byAgent: true, sites, ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', content)
   if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null })
@@ -1229,11 +1233,14 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // for working as the person, never a purchase approval
   if (askFirst && !task.cancelled) {
     const was = task.approved
+    task.approvalAnswer = null
     const answer = await act(ln, task, 'approve', { summary: askFirst })
     task.approved = was
     const yes = /approved: do it now/.test(String(answer))
     jot(task, 'as_person', { approved: yes })
-    try { onAsked?.(yes) } catch (e) { console.warn('[browser] asked', e.message) }
+    if (yes) await updateMessage(userId, card.id, { askedOk: true }).catch(() => {})
+    // (told only when the person answered on the card — a stop, a cancel or a card nobody answered is not their 「no」: independent review)
+    if (yes || (task.approvalAnswer === 'no' && !task.cancelled)) { try { onAsked?.(yes) } catch (e) { console.warn('[browser] asked', e.message) } }
     if (!yes && !task.cancelled) { task.cancelled = true; task.cancelWhy = L('승인하지 않아 내 계정으로 하는 이 작업을 시작하지 않았어요.', 'Not approved, so this task did not start working as you.') }
   }
   // the start page opened while the plan was made counts when it is in the tab still in use; else it opens now (a task that goes on
@@ -2601,7 +2608,7 @@ async function offSite(s, task) {
   const now = s.driver.url()
   if (!webAddress(now) || now === 'about:blank') return null
   const host = bareHost(hostnameOf(now))
-  if (onNamedSite(host, task.sites)) { task.lastNamed = now; return null }
+  if (onNamedSite(host, task.sites) || (task.confinedBy === 'approval' && onNamedSite(host, task.confined))) { task.lastNamed = now; return null }
   if (!host || task.openOk?.has(host)) return null
   const left = await leaveGate(s, task, now)
   if (!left) return null
@@ -3039,6 +3046,8 @@ async function doAct(s, task, name, a) {
         message: ['choice', { site, approval: true, question: `${a.summary || ''}${card ? L(`\n결제 카드: ${card.label}`, `\nPayment card: ${card.label}`) : ''}`.trim(), options: L(['승인', '취소'], ['Approve', 'Cancel']), refusal: L('취소', 'Cancel') }],
       })
       const yes = /chose: (승인|Approve)\./.test(String(answer))
+      // (what the person did on this card: approved, or pressed 「취소」 — anything else, a stop or no answer, is neither)
+      task.approvalAnswer = yes ? 'yes' : /chose: (취소|Cancel)\./.test(String(answer)) ? 'no' : 'none'
       if (yes) task.approved = true
       return yes ? 'the user approved: do it now' : 'the user declined: do not do it; finish and say it was not done'
     }

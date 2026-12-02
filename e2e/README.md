@@ -3014,6 +3014,7 @@ cd e2e && PGPT_URL=http://127.0.0.1:5273 API_URL=http://127.0.0.1:8873 npx playw
 
 ```bash
 cd server && node --test --test-concurrency=1 test/agentBrowser.test.js test/agentBrowser-room-rule.test.js test/guardrails.test.js test/prod-blockers.test.js
+cd server && ~/.claude/tools/lite/reclock.sh run sitesignin -- node --test --test-concurrency=1 --test-name-pattern "AB-I-(01|31|32) " test/agentBrowser.integration.test.js
 cd e2e && ~/.claude/tools/lite/reclock.sh run sitesignin -- npx playwright test --project=feature tests/feature/agent-browser.spec.js -g "F-AB-08" --workers=1
 ```
 
@@ -3022,8 +3023,9 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run sitesignin -- npx playwright test 
 | 사이트 읽기의 둘째 시도는 앞단 모델(`PRO_LLM_FRONT_MODEL`)이 빠른 모델과 다르면 앞단 모델로, 같으면 빠른 모델로 | 운영 12-02 | 「사이트 읽기: 둘째 시도는 앞단 모델(다를 때) …」 · F-AB-08(가짜 빠른 모델 500 → 가짜 앞단 모델이 읽음 → 카드 없이 내 계정으로) | 단위 · feature | ✅ |
 | 두 번 다 결과가 오지 않으면 그 턴의 첫 호출은 작업을 시작하지 않고(503), 둘째 호출은 시작 주소 · 스킬이 있으면 읽기만 하지 않고 시작 전 카드(`askFirst`)로 물음 — 머무는 곳 = 시작 주소의 호스트 + 스킬의 사이트 + 스킬의 로그인 호스트(`confinedBy: approval`), 작업 기록 `asks_first: no reading` | 운영 12-02 | 「사람이 있는데 어느 사이트인지 읽는 판단이 두 번 다 오지 않으면 …」 · 「두 번 다 오지 않으면: … 카드로 묻는다 …」 · F-AB-08 | 단위 · feature | ✅ |
 | 카드에서 「승인」하면 내 계정으로 작업을 만들고(카드 「이 작업이 내 계정으로 일하는 곳」), 「취소」하면 아무것도 열지 않고 취소됨 | 설계 | F-AB-08(PC 승인 · 휴대폰 취소) · AB-I-31(같은 `askFirst` 흐름) | feature · 통합 | ✅ |
-| 승인한 사이트가 말이 가리킨 사이트는 아니다(독립 검토): 정한 사이트가 비어 있어 파일은 하나씩 카드를 거침 · 말이 시켰다고 판정된 동작도 물음 · 시작 주소도 판정, 다른 호스트는 회사의 「규칙의 사이트 밖」 설정과 상관없이 늘 카드를 거침(「승인하신 … 에서만」), 가드레일은 카드가 묻는 곳에서 읽음, 「기록」은 승인할 때 한 줄 | 독립 검토 | 「사람이 있는데 어느 사이트인지 …」 · 「승인으로 머무는 작업의 다른 사이트 …」 | 단위(로컬 DB) | ✅ |
+| 승인한 사이트가 사람이 말로 가리킨 사이트는 아니다(독립 검토 1 · 2차): 정한 사이트는 스킬의 사이트뿐(에이전트가 고른 시작 주소는 아님) — 그곳에 올리는 파일은 하나씩 카드를 거침, 사람이 말로 시킨 동작도 물음, 시작 주소도 판정, 다른 호스트는 회사의 「규칙의 사이트 밖」 설정과 상관없이 늘 카드를 거침(「승인하신 … 에서만」), 나갔다가 거절되면 마지막으로 승인한 페이지로 돌아감, 가드레일은 카드로 묻는 곳에서 읽음, 「기록」은 승인할 때 한 줄 남김 | 독립 검토 | 「사람이 있는데 어느 사이트인지 …」 · 「승인으로 머무는 작업의 다른 사이트 …」 | 단위(로컬 DB) | ✅ |
 | 거절한 턴의 다음 작업은 카드 없이 읽기만 함(`the person did not approve working as them in this turn` — 에이전트에게 다시 시작하지 말라고 안내) · 스킬 없이 받은 링크를 여는 작업은 카드 없이 읽기만 함 | 독립 검토 | 「사람이 있는데 어느 사이트인지 …」 | 단위(로컬 DB) | ✅ |
+| 시작 전 카드의 답(실제 Chromium): 「취소」만 거절로 알리고 멈추기는 거절이 아님 · 승인 여부는 카드에 남음(`askedOk`) · 승인하지 않은 카드에서 이어 가면 다시 묻고 승인하면 작업함 | 독립 검토 2차 | AB-I-32 | 통합 | ✅ |
 | 그대로인 것: 사이트가 없다고 읽힌 말(D-1202-04) · 시작 주소도 스킬도 없는 작업 · 회사 가드레일 차단(카드 없이 읽기만) · 사람이 없는 실행 · 규칙에서만 사이트를 받은 턴의 다른 사이트 작업 | 설계 | 위 단위 시험 · 「규칙이 없는 방의 링크만 …」 · 「다른 사람이 정한 규칙은 …」 · F-AB-07 | 단위 · feature | ✅ |
 | 운영 중인 빠른 모델(`frentis-ai-model`)의 실제 사이트 읽기 — 그 말에서 gemini.google.com · notebooklm을 읽고(1~4초), 생각을 끄면(`think: false`) 0.3초지만 gemini.google.com을 놓침 | 측정 | 이 맥에서 실제 모델로 3회씩(설계 노트) | 측정 | ✅ |
 | 운영 게이트웨이가 느려지는 실제 빈도 · 앞단 모델(claude-sonnet-5-5)의 실제 읽기 | — | — | — | ✗(배포 뒤 작업 기록의 `sites_read` · `asks_first`로 확인) |

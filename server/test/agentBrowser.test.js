@@ -1098,16 +1098,18 @@ test('사람이 있는데 어느 사이트인지 읽는 판단이 두 번 다 �
   const rec = await AB.startTask(call, { run, sitesOf: unread, guardOf: guardOf('auto') })
   let a = runs.at(-1)
   assert.deepEqual({ attended: rec.attended, own: a.own, unattended: a.unattended, sites: a.sites, confined: a.confined, by: a.confinedBy, asked: rec.askedSites, why: rec.readOnlyWhy, recSites: rec.sites },
-    { attended: true, own: true, unattended: false, sites: [], confined: ['gemini.example', 'notes.example', 'notes2.example', 'accounts.example'], by: 'approval', asked: 'no reading', why: '', recSites: [] })
+    { attended: true, own: true, unattended: false, sites: ['notes.example', 'notes2.example'], confined: ['gemini.example', 'notes.example', 'notes2.example', 'accounts.example'], by: 'approval', asked: 'no reading', why: '', recSites: ['notes.example', 'notes2.example'] })
   assert.match(a.askFirst, /^어느 사이트에서 일할지 말씀을 읽는 판단이 이번에 오지 않았어요\. 에이전트가 시작한 이 작업이 내 계정\(로그인한 브라우저\)으로 gemini\.example · notes\.example · notes2\.example 에서 일해도 될까요\? 승인하면 이 사이트들에서만 일하고/)
   assert.deepEqual(guarded.at(-1), ['gemini.example', 'notes.example', 'notes2.example'], '가드레일은 카드가 묻는 곳에서 읽는다')
   assert.doesNotMatch(a.goal, /읽기만 하세요/)
   assert.equal(a.noVault, undefined, '내 계정 — 저장된 로그인을 쓴다')
   assert.equal(typeof a.onAsked, 'function')
   assert.equal(AB.resultShape(rec).read_only_why, undefined)
-  // (independent review) the approval is not a reading of their words: what the effect · upload gates count as the person's sites stays empty
+  // (independent review) the approval is not a reading of their words: what the effect · upload gates count as the person's sites is only
+  // the skill's own hosts (this server's metadata) — never the start address the agent chose
   const BR = await import('../lib/browser.js')
   assert.equal(BR.onNamedSite('gemini.example', a.sites), false)
+  assert.equal(BR.onNamedSite('notes.example', a.sites), true)
   // a task with no skill that starts at the link the person gave: reads that link as before — no card
   const recL = await AB.startTask({ ...call, startUrl: 'https://blog.example/post/1', skill: '' }, { run, sitesOf: unread })
   a = runs.at(-1)
@@ -1158,10 +1160,12 @@ test('승인으로 머무는 작업의 다른 사이트: 회사의 「규칙의 
   const task = { id: 't', byAgent: true, unattended: false, sites: [], confined: ['gemini.example', 'accounts.example'], confinedBy: 'approval', notes: [], stats: {} }
   assert.equal(await BR.leaveGate(null, task, 'https://gemini.example/app'), null)
   const cards = []
-  const out = await BR.leaveGate(null, task, 'https://mail.example/inbox', { approve: async (x) => { cards.push(x); return 'the user declined: do not do it' }, policy: { 'browser-leave-rule-sites': { decision: 'allow' } } })
+  // (the company lets tasks leave a room rule's sites without asking — 「leave」 allowed: not this task's)
+  const out = await BR.leaveGate(null, task, 'https://mail.example/inbox', { approve: async (x) => { cards.push(x); return 'the user declined: do not do it' }, policy: { leave: 'auto' } })
   assert.match(cards[0], /^mail\.example 을\(를\) 열까요\? \(https:\/\/mail\.example\/inbox\) 이 작업은 승인하신 gemini\.example · accounts\.example 에서만 일하기로 해서/)
   assert.doesNotMatch(cards[0], /규칙/)
   assert.match(out, /^not opened: mail\.example is not one of the sites this task works on \(gemini\.example · accounts\.example, approved by the person on its card\)/)
+  assert.equal(await BR.leaveGate(null, { ...task, confinedBy: undefined }, 'https://other.example/', { approve: async () => { throw new Error('a rule-confined task with 「leave」 allowed opens without a card') }, policy: { leave: 'auto' } }), null)
   assert.equal(await BR.leaveGate(null, task, 'https://mail.example/x', { approve: async () => 'approved: do it now', policy: {} }), null)
   assert.equal(await BR.leaveGate(null, task, 'https://mail.example/y', { approve: async () => { throw new Error('no second card for an approved host') }, policy: {} }), null)
 })

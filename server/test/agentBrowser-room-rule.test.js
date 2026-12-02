@@ -336,9 +336,9 @@ test('두 번 다 오지 않으면: 그 턴의 첫 번째는 작업을 시작하
   const rec = await call(HARIN, conv, fakeModel([timeout(), new Error('LLM 502: words of the gateway')]))
   assert.deepEqual({ attended: rec.attended, why: rec.readOnlyWhy, asked: rec.askedSites }, { attended: true, why: '', asked: 'no reading' })
   const a = runs.at(-1)
-  // (the approval is not a reading of the person's words: their sites stay empty — files and actions still ask — and the approved hosts confine it)
+  // (the approval is not a reading of the person's words: their sites are only the skill's own hosts, and the approved hosts confine it)
   assert.deepEqual({ unattended: a.unattended, own: a.own, sites: a.sites, confined: a.confined, by: a.confinedBy },
-    { unattended: false, own: true, sites: [], confined: ['notebooklm.google.com', 'notebook.google.com', 'accounts.google.com'], by: 'approval' })
+    { unattended: false, own: true, sites: ['notebooklm.google.com', 'notebook.google.com'], confined: ['notebooklm.google.com', 'notebook.google.com', 'accounts.google.com'], by: 'approval' })
   assert.match(a.askFirst, /^어느 사이트에서 일할지 말씀을 읽는 판단이 이번에 오지 않았어요\. 에이전트가 시작한 이 작업이 내 계정\(로그인한 브라우저\)으로 notebooklm\.google\.com · notebook\.google\.com 에서 일해도 될까요\?/)
   const out = AB.resultShape({ ...rec, result: { state: 'done' } })
   assert.equal(out.read_only_why, undefined)

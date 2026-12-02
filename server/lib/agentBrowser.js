@@ -355,9 +355,11 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // sign-in host — another one only with their approval, lib/browser.js leaveGate). Not approved, it does nothing. Words the reading says
   // name no site are not this: they read as before (D-1202-04 — a link alone in a room with no rule); so does a task with no start address
   // and no skill, one whose rule gave the sites (ruleOnly — the rule's sites decide) and Process GPT's own chat.
-  // (independent review) The approval is for working as the person there — not a reading of their words: the task's `sites` stay empty,
-  // so a file still goes up only after its own card, actions their words would have named still ask off those sites, and the start
-  // address is judged (lib/browser.js uploadAllowed · effectGate · leaving); the approved hosts only confine it. A task with no skill that
+  // (independent review) The approval is for working as the person there — not a reading of their words. The task's `sites` (where their
+  // words are taken to point — lib/browser.js uploadAllowed · effectGate · leaving) are only the picked skill's own hosts: this server's
+  // curated metadata, the site the skill works on in the person's own account. The start address the agent chose (data it read may have
+  // steered it) is not one of them: a file goes there only after its own card, an action there asks, and the address itself is judged.
+  // The approved hosts confine the task. A task with no skill that
   // starts at a link the person gave reads that link as before (no card — declining it would have lost a reading that worked). Once the
   // person declines in a turn, the turn's later tasks read only, with no card again (an agent steered by a page could otherwise ask on and on)
   const linkStart = !sk && !!startUrl && linkHostsOf(said).includes(bareHostOf(hostnameOf(startUrl)))
@@ -367,6 +369,8 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const confirm = askSites.length > 0
   // (the hosts the company's 「account」 guardrail is read at: their words' (and their rule's), or — confirm — the ones the card names)
   const actSites = confirm ? askSites : sites
+  // (what the task counts as the person's sites: their words' — or, confirm, the skill's own hosts only)
+  const workSites = confirm ? cleanSites(sk?.hosts || []) : sites
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
   const wouldAct = person && ((sites.length > 0 && forRule) || confirm)
   // 내 계정(로그인한 브라우저)으로 하는 작업 (the company's 「account」 guardrail — lib/policy/guardrails.js, at the task's sites: the strictest
@@ -419,7 +423,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confined ? { confined } : {}),
-      queue: { asked: said, default: 'after' }, background, sites, ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
+      queue: { asked: said, default: 'after' }, background, sites: workSites, ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
       ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : {}) }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
     // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one, nor a task the
@@ -437,7 +441,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: person && !acting && !wouldAct, unread: person && !acting && unread, guarded: wouldAct && !acting,
     otherSite: person && !acting && !unread && !forRule, byAgent: true, turn, said, goal,
     skill: sk?.name || '', label: browserLabel(sk), steps: (view?.plan?.steps || []).map((s) => s.text || String(s)), run: running, result: null,
-    delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites,
+    delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites: acting ? workSites : sites,
     from: turn ? 'turn' : request ? 'request' : null, readOnlyWhy, rule: rule ? { id: rule.id, applied: ruled, byRoom: ruleRun } : null, confined,
     ...(acting && confirm ? { askedSites: 'no reading' } : {}), ...(person && !acting && unread && declinedHere ? { declined: true } : {}) }
   // (why a task only reads, in the log too: the caller found — how — and what it lacked)
