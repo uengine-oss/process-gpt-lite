@@ -72,6 +72,34 @@ test('작업이 다른 페이지로 갔는데 새 그림이 없으면, 앞 페�
   } finally { ev.off(); browser._dropLane(ln) }
 })
 
+test('PC 작업에 그림이 한 장도 오지 않으면(0.2.10 의 내려 둔 창) 카드는 「브라우저 여는 중」이 아니라 「화면을 받지 못하고 있어요」 — 한 번만, 빈 페이지 · 서버 브라우저는 아님, 그림이 오면 그 그림', async () => {
+  // (2026-12-02 사용자: 「Pc 에 연결된 브라우저 사용시 진행상태가 보이지 않음」 — the card stood on 「브라우저 여는 중」 for the whole task)
+  const { userId, ln, d } = lane({ url: 'about:blank' })
+  const ev = events(userId)
+  try {
+    assert.equal(await browser._pushFrame(userId, ln), null)
+    assert.equal(ev.got.length, 0, '빈 페이지에서는 아직 말하지 않는다(여는 중)')
+    d.at = STUDIO
+    assert.equal(await browser._pushFrame(userId, ln), null)
+    assert.deepEqual([ev.got.at(-1).data, ev.got.at(-1).noDraw, ev.got.at(-1).url], [null, true, STUDIO], '그림 없음이 카드로 간다')
+    const last = browser.lastFrame(userId, ln.id)
+    assert.deepEqual([last.data, last.noDraw], [null, true], '나중에 연 카드도 그림 없음을 본다')
+    assert.equal(await browser._pushFrame(userId, ln), null)
+    assert.equal(ev.got.filter((e) => e.noDraw).length, 1, '같은 말을 거듭 보내지 않는다')
+    d.frameShot = async () => 'STUDIO-JPEG'
+    assert.equal(await browser._pushFrame(userId, ln), 'STUDIO-JPEG')
+    assert.deepEqual([ev.got.at(-1).data, ev.got.at(-1).noDraw], ['STUDIO-JPEG', undefined])
+  } finally { ev.off(); browser._dropLane(ln) }
+  // this server's own browser: no such line (its picture is the screencast's, and a missing one is a passing hitch)
+  const s2 = lane({ url: STUDIO })
+  s2.d.kind = 'server'
+  const ev2 = events(s2.userId)
+  try {
+    assert.equal(await browser._pushFrame(s2.userId, s2.ln), null)
+    assert.equal(ev2.got.length, 0)
+  } finally { ev2.off(); browser._dropLane(s2.ln) }
+})
+
 test('같은 페이지(# 뒤만 바뀜)에서 새 그림이 오지 않으면 보이던 그림은 그대로 — 물음표 뒤로 고른 다른 영상으로 가면 내린다', async () => {
   const { userId, ln, d } = lane({ url: 'https://www.youtube.example/watch?v=aaa' })
   const ev = events(userId)

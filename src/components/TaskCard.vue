@@ -80,8 +80,28 @@ const where = computed(() => c.value.where || null)
 const onPc = computed(() => where.value?.kind === 'local')
 // a task that ended needing the person: its page is kept on their PC for 「이 PC에서 보기」 (until another task takes that browser)
 const pcKept = computed(() => onPc.value && ended.value && c.value.pcKept === true)
-const whereText = computed(() => (onPc.value ? `내 PC · ${where.value.device || 'PC'}` : where.value?.from === 'local' ? '서버 브라우저에서 이어서' : ''))
+// (this server's, by the person's choice — their words for it, their default (설정 › 브라우저 작업 위치), 「서버에서 바로 시작」 in line: why)
+const whereText = computed(() => (onPc.value ? `내 PC · ${where.value.device || 'PC'}` : where.value?.from === 'local' ? '서버 브라우저에서 이어서'
+  : ['asked', 'person'].includes(where.value?.why) ? '서버 브라우저' : ''))
 const pcErr = ref('')
+// a PC app older than the one whose live view keeps coming while its window there is minimized or covered (server lib/browser.js
+// liveUpdateOf — said only once that version is out): the screen that does not come says which version brings it
+const liveUpdate = computed(() => (onPc.value ? where.value?.update || null : null))
+// 「서버에서 이어서」 while it works on the person's PC, 「서버에서 바로 시작」 while it waits in line for that PC's browser (server lib/browser.js
+// moveToServer — 2026-12-02 사용자: 「pc 에 연결된 브라우저에서 동작하길 원치 않고 서버 파드에서 돌리고 싶은 경우도 지원」). The server's
+// browser goes on from the page it was on; what was signed in on the PC is not there (it asks, as any task does)
+const canMove = computed(() => onPc.value && running.value)
+const moving = ref(false)
+async function moveServer() {
+  const inLine = queued.value
+  pcErr.value = ''
+  qErr.value = ''
+  moving.value = true
+  try {
+    const r = await api('/browser/route', { method: 'POST', body: { taskId: props.msg.id, to: 'server' } })
+    if (!r?.ok) (inLine ? qErr : pcErr).value = inLine ? '지금은 옮길 수 없어요 — 곧 시작하거나 이미 시작했어요.' : '지금은 옮길 수 없어요 — 답을 기다리는 중이거나 이미 끝났어요.'
+  } catch (e) { (inLine ? qErr : pcErr).value = e.message } finally { moving.value = false }
+}
 async function showOnPc() {
   pcErr.value = ''
   try {
@@ -178,15 +198,17 @@ const queueActs = computed(() => {
     after: { key: 'q-after', label: '앞 작업 뒤에 줄 세우기', run: () => queueDo('after') },
   }
   const drop = { key: 'q-cancel', label: '취소', run: cancel }
+  // (in line for the PC's browser — server content.pcLine: this server's browser may take it now instead)
+  const server = c.value.pcLine ? [{ key: 'q-server', label: '서버에서 바로 시작', run: moveServer }] : []
   if (offer.value) {
     // (a task ahead that waits for an approval or a sign-in takes no answer from here: offer.answer false)
     // (nothing of this room's under way to stop for it — content.noFront: no 「앞 작업 멈추고 이것부터」)
     const keys = ['answer', 'first', 'after'].filter((k) => (k !== 'answer' || offer.value.answer !== false) && (k !== 'first' || !c.value.noFront))
     const d = keys.includes(offer.value.default) ? offer.value.default : 'after'
-    return [{ ...all[d], big: true }, ...keys.filter((k) => k !== d).map((k) => all[k]), drop]
+    return [{ ...all[d], big: true }, ...keys.filter((k) => k !== d).map((k) => all[k]), ...server, drop]
   }
   // (in line only for the server's places, nothing of the person's is under way to stop for it: server content.noFront)
-  return c.value.noFront ? [drop] : [all.first, drop]
+  return c.value.noFront ? [...server, drop] : [all.first, ...server, drop]
 })
 // repetitive work that keeps changing the page (deleting one item after another): how many rounds so far, not a stop
 const progressN = computed(() => (running.value || needs.value ? c.value.progress?.count || 0 : 0))
@@ -287,7 +309,9 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
   <div class="task" :class="{ full }">
     <div ref="screen" class="screen" :class="{ live: running, takeover, bare }" tabindex="0" @click="onClick" @keydown="onKey" @paste="onPaste">
       <img v-if="frame?.data" :src="`data:image/jpeg;base64,${frame.data}`" alt="" />
-      <div v-else class="blank"><span v-if="noDraw" class="still" data-testid="task-nodraw">{{ onPc ? 'PC 화면을 받지 못하고 있어요 — 작업은 이어서 해요' : '화면을 받지 못하고 있어요 — 작업은 이어서 해요' }}</span><span v-else-if="!bare" :class="running || queued ? 'shimmer-text' : 'still'">{{ running ? '브라우저 여는 중' : queued ? (c.order ? '② 대기 중' : '대기 중') : c.title }}</span></div>
+      <div v-else class="blank"><div v-if="noDraw" class="nodraw" data-testid="task-nodraw"><span class="still">{{ onPc ? 'PC 화면을 받지 못하고 있어요 — 작업은 이어서 해요' : '화면을 받지 못하고 있어요 — 작업은 이어서 해요' }}</span>
+        <span v-if="liveUpdate" class="upd" data-testid="task-pc-update"><span>PC 앱을 {{ liveUpdate.latest }} 버전으로 올리면 진행 화면이 보여요</span> <a :href="liveUpdate.download" target="_blank" rel="noopener" @click.stop>내려받기</a></span>
+        <button v-if="canMove && !full" class="mv press" data-testid="task-nodraw-move" :disabled="moving" @click.stop="moveServer">서버에서 이어서</button></div><span v-else-if="!bare" :class="running || queued ? 'shimmer-text' : 'still'">{{ running ? '브라우저 여는 중' : queued ? (c.order ? '② 대기 중' : '대기 중') : c.title }}</span></div>
       <span v-if="progressN" class="prog" data-testid="task-progress">진행 중 · {{ progressN }}개 처리</span>
       <div class="rings" aria-hidden="true"><i v-for="r in ripples" :key="r.id" class="ring" :class="r.kind" :style="{ left: r.left, top: r.top }" data-testid="click-ring" /></div>
       <span v-if="whereText && !bare" class="where" :class="{ pc: onPc }" data-testid="task-where">{{ whereText }}</span>
@@ -357,9 +381,11 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       <button v-else-if="!takeover" class="pill press" data-testid="task-take-control" @click="takeover = true"><Icon name="hand" :size="16" /> 직접 제어</button>
       <button v-else class="pill press on" data-testid="task-give-back" @click="finishTakeover"><Icon name="check" :size="16" /> 제어 돌려주기</button>
       <button v-if="onPc && (running || needs || pcKept)" class="pill press" data-testid="task-show-pc" @click="showOnPc"><Icon name="expand" :size="16" /> 이 PC에서 보기</button>
+      <button v-if="canMove" class="pill press" data-testid="task-move-server" :disabled="moving" @click="moveServer"><Icon name="refresh" :size="16" /> 서버에서 이어서</button>
       <button v-if="running || needs || queued" class="pill press" @click="cancel">작업 취소</button>
     </div>
     <p v-if="full && takeErr" class="aerr take" data-testid="task-takeover-error">{{ takeErr }}</p>
+    <p v-if="pcErr && running" class="aerr take" data-testid="task-move-error">{{ pcErr }}</p>
     <input v-if="full && takeover && touch" ref="kbd" class="kbd" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
       placeholder="화면의 칸을 누르고 여기에 입력해요" data-testid="takeover-kbd" @input="onKbInput" @keydown.enter="onKbEnter" />
 
@@ -373,6 +399,11 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
 .screen.takeover { box-shadow: 0 0 0 3px var(--color-attention), var(--shadow-card); cursor: crosshair; }
 .blank { position: absolute; inset: 0; display: grid; place-items: center; background: #f3f5fa; font-size: 15px; --text-tertiary: rgba(29 29 31 / .3); --text-primary: #1d1d1f; }
 .blank .still { color: rgba(29 29 31 / .45); }
+/* the PC's screen is not coming: why, which app version brings it, and the server's browser instead */
+.nodraw { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 20px; text-align: center; }
+.nodraw .upd { font-size: 13px; color: rgba(29 29 31 / .6); }
+.nodraw .upd a { color: var(--color-attention); font-weight: 500; }
+.nodraw .mv { height: 36px; padding: 0 16px; border-radius: 9999px; background: #fff; color: #1d1d1f; font-size: 14px; font-weight: 500; box-shadow: 0 2px 10px rgba(0 0 0 / .1); }
 .screen.bare { aspect-ratio: auto; height: 64px; }
 /* where it runs: the person's own PC (or this server, when it moved there) — a small label at the screen's top left */
 .where { position: absolute; left: 12px; top: 12px; max-width: 60%; height: 28px; padding: 0 12px; border-radius: 9999px; display: inline-flex; align-items: center;
@@ -442,7 +473,10 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
 li.done .dot { background: #0F9D58; }
 .full .screen { width: min(92vw, 1024px, 112vh); margin: 0 auto; } /* keeps 16/10, the browser's own shape: nothing cropped, and a click lands where it is seen */
 .bar { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
-.pill { height: 40px; padding: 0 16px; border-radius: 9999px; background: rgba(255 255 255 / .92); color: #1d1d1f; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; }
+/* a phone's width: the pills stay one line each and wrap to a second row, centred — every way on in sight, never a pill whose words
+   break in two (2026-12-02 phone screenshot: 「계획 / 2/6」, 「작업 취 / 소」) */
+@media (max-width: 640px) { .bar { flex-wrap: wrap; width: 100vw; max-width: 100vw; box-sizing: border-box; padding: 0 16px; } }
+.pill { flex: none; white-space: nowrap; height: 40px; padding: 0 16px; border-radius: 9999px; background: rgba(255 255 255 / .92); color: #1d1d1f; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; }
 .pill.on { background: var(--color-attention); color: #fff; }
 .kbd { display: block; width: min(92vw, 520px); height: 48px; margin: 12px auto 0; padding: 0 18px; border-radius: 24px; border: 0; outline: 0; font-size: 16px; color: #1d1d1f; background: rgba(255 255 255 / .94); box-shadow: 0 0 0 2px var(--color-attention); }
 </style>

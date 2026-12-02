@@ -2,7 +2,9 @@
 // 설정 › 계정 › 내 컴퓨터의 에이전트 (server lib/localAgents, desktop/src/runner): in the desktop app, this computer — linked or not, its
 // CLI agents (Claude Code · Codex · OpenHands: installed, version, signed in) and the person's two switches (local runs on/off, ask before
 // each run, 「브라우저 작업은 이 PC에서」); everywhere, the person's desktops with 「연결 해제」(the token is revoked, the link closes) and where
-// their browser tasks run now (server lib/browserRemote.js — each PC's own setting, changed only on that PC: read-only elsewhere).
+// their browser tasks run now (server lib/browserRemote.js — each PC's own setting, changed only on that PC: read-only elsewhere), and the
+// person's own 「브라우저 작업 위치」 (server lib/browserWhere.js — PC first, or always this server's browser: changed from any device, since
+// it only ever keeps tasks off a PC).
 // Inside a desktop app too old to link this computer (no runner bridge), or older than the newest release, the newest app's link.
 import { ref, computed, onMounted } from 'vue'
 import { api } from '../api.js'
@@ -18,7 +20,7 @@ const busy = ref('')
 const st = computed(() => runner.status)
 const here = computed(() => st.value?.deviceId || null)
 const clis = computed(() => Object.entries(st.value?.clis || {}))
-const web = ref(null) // { own: {where, why, device}, unattended: {…}, devices: [{id, name, browser, pref, enabled}], min }
+const web = ref(null) // { person: 'pc' | 'server', kept, own: {where, why, device}, unattended: {…}, devices: [{id, name, browser, pref, enabled}], min }
 async function load() {
   devices.value = await api('/local-agents/devices').catch((e) => { err.value = e.message; return [] })
   web.value = await api('/browser/where').catch(() => null)
@@ -41,8 +43,16 @@ const permissionHint = computed(() => {
   if (p === 'edits') return `작업 폴더 안의 파일 고치기는 묻지 않고, 명령은 CLI 가 물어요. ${scope}`
   return `CLI 가 안전한 일은 스스로 판단해 진행하고, 위험한 일만 물어요${without.length ? ` — ${eunNeun(without.join(' · '))} 자동 모드가 없는 판이라 「편집만 허락」으로 돌아요` : ''}. ${scope}`
 })
+// 「브라우저 작업 위치」: the person's default — 2026-12-02 사용자 「pc 에 연결된 브라우저에서 동작하길 원치 않고 서버 파드에서 돌리고 싶은 경우도
+// 지원」. One task can still go elsewhere (their words for it, 「서버에서 이어서」 on its card)
+const PLACES = [['pc', 'PC 우선'], ['server', '늘 서버']]
+// (not kept — 503 · an error: the field goes back to what is kept, beside the message)
+const setPerson = (where) => run('person', async () => {
+  try { web.value = await api('/browser/where', { method: 'PUT', body: { where } }) } catch (e) { await load(); throw e }
+})
 const whereLine = (w, nobody) => {
   if (!w) return ''
+  if (w.why === 'person') return '서버 브라우저에서 해요 — 「브라우저 작업 위치」를 「늘 서버」로 정했어요. PC 에서 한 로그인은 서버 브라우저에 없어요'
   if (w.where === 'local') return `「${w.device?.name || 'PC'}」의 브라우저에서 해요 — 그 PC 에서 한 로그인을 그대로 쓰고, 로그인은 그 PC 에 남아요`
   if (w.why === 'old-desktop') return `서버 브라우저에서 해요 — PC 앱을 ${web.value?.min} 이상으로 올리면 그 PC 의 브라우저에서 할 수 있어요`
   if (w.why === 'off') return '서버 브라우저에서 해요 — PC 앱에서 「브라우저 작업은 이 PC에서」를 껐어요'
@@ -128,6 +138,13 @@ const cliLine = (c) => (!c.installed ? '설치돼 있지 않아요' : [c.version
       <div v-else class="li"><div class="main"><b>데스크톱 앱에서 연결해요</b><small>Process GPT Lite 데스크톱 앱으로 로그인하면 그 컴퓨터의 Claude Code · Codex 가 내 단계를 실행할 수 있어요</small></div></div>
     </div>
     <div v-if="web" class="list glass" data-test="browser-local">
+      <!-- the person's own default (any device): PC first, or always this server's browser -->
+      <div class="li" data-test="browser-person">
+        <div class="main"><b>브라우저 작업 위치</b><small>{{ web.kept === false ? '이 설정을 저장할 곳이 아직 없어요 — 관리자에게 알려 주세요' : 'PC 우선: PC 앱이 켜져 있으면 그 PC 의 브라우저에서 해요. 한 작업만 서버에서 하려면 채팅에서 「서버에서 해 줘」라고 하거나 실행 중인 카드의 「서버에서 이어서」를 눌러요' }}</small></div>
+        <select class="sel" :value="web.person || 'pc'" :disabled="!!busy || web.kept === false" data-test="browser-person-pref" @change="(e) => setPerson(e.target.value)">
+          <option v-for="[k, t] in PLACES" :key="k" :value="k">{{ t }}</option>
+        </select>
+      </div>
       <div class="li">
         <div class="main"><b>내가 시킨 브라우저 작업</b><small data-test="browser-local-own">{{ whereLine(web.own) }}</small></div>
       </div>

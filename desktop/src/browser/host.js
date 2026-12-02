@@ -37,6 +37,9 @@ const MAX_TABS = 8
 const STILL_MS = 1200
 // a capture of a tab that shows nothing ends here (one a picture: the server waits 8 s for the model's picture)
 const WAKE_MS = 2500
+// the live view of a tab shown on this PC whose screencast sent nothing this long: a capture (startLive), about this often — less often
+// while the picture stays the same (up to four times this)
+const LIVE_STILL_MS = 1000
 const KEYS = {
   Enter: [13, '\r'], Tab: [9, ''], Escape: [27, ''], Backspace: [8, ''], Delete: [46, ''], ArrowLeft: [37, ''], ArrowUp: [38, ''], ArrowRight: [39, ''], ArrowDown: [40, ''],
   Home: [36, ''], End: [35, ''], PageUp: [33, ''], PageDown: [34, ''], ' ': [32, ' '], Space: [32, ' '],
@@ -417,23 +420,40 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
   // Every picture of a tab that draws comes from it — the live view (to the server, at most one per live.minMs, always the newest, made
   // 1024×640) and the model's picture (the next frame after the page changed). Never a capture of such a tab: a capture of a hidden
   // window leaves it hidden after, and a hidden window draws nothing — scrolls then waited 1.2 s each and the live view stopped
-  // (measured 2026-11-24). Only a tab that shows nothing is captured (freshFrame · wake, 2026-12-02). Each frame is
-  // acknowledged once, at most ten a second (the screencast sends the next frame only after that).
+  // (measured 2026-11-24). Only a tab shown on this PC is captured: one that shows nothing (freshFrame · wake, 2026-12-02), and one
+  // whose live view went still during a task (below). Each frame is acknowledged once, at most ten a second (the screencast sends the
+  // next frame only after that).
   // A frame shows one document of the tab (doc): a frame of an earlier one never goes out as the page — not to the live view, not as
   // a picture (2026-12-02 사용자: 「화면에 기존 노트북 엘엠 화면이고 작업은 유튜브에서 작업중이라고 나온다」 — a window shown on this PC
   // and then minimized drew nothing, and the last picture it drew, an earlier task's NotebookLM, stood for YouTube Studio).
+  // A window shown on this PC and then minimized, or with the app hidden (⌘H), goes on drawing the page it shows, but no new document:
+  // from the next page on its screencast sends nothing (2026-12-02 사용자: 「Pc 에 연결된 브라우저 사용시 진행상태가 보이지 않음」 — the
+  // card stayed on 「브라우저 여는 중」 for minutes). Measured 2026-12-02, a page that changes every 250 ms, live frames in 5 s: a hidden tab
+  // never shown here 15, shown 15, shown under another window that covers all of it 14–15 (a new page too), minimized or the app hidden
+  // on the page it showed 14–15 — and 0 once it went to another page, or the next task began in it. So while a task holds the
+  // browser, a tab shown here whose screencast sent nothing for LIVE_STILL_MS gets one capture (wake) about that often as its live frame:
+  // of this document only, not when it is the picture sent last (then less often), never after a newer frame of the screencast, and none
+  // once the screencast sends again. Never a tab not shown here (a capture of a hidden window that draws stopped it drawing — 2026-11-24).
+  // (begin: the next task does not start in such a window at all — a fresh hidden tab takes it)
   const ACK_MS = 100
   async function startLive(t) {
     stopLive(t)
     let lastSent = 0, lastAck = 0, timer = null, ackTimer = null, unacked = [], first = true
+    // (castAt: the screencast's last frame out — from now · casts: how many went · capAt: the last capture begun · gap: how long after
+    // it the next may be · capSent: the capture sent last, while nothing of the screencast went after it)
+    let castAt = Date.now(), casts = 0, capAt = 0, gap = 0, capturing = false, capSent = null, still = null
+    t.liveSent = null
+    const out = (data) => { t.liveSent = data; host.emit({ type: 'browser-frame', data, url: maskUrl(t.wc.getURL()), tab: t.id }) }
     const ackAll = () => { ackTimer = null; lastAck = Date.now(); for (const f of unacked.splice(0)) t.cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}) }
     const send = () => {
       timer = null
       const f = t.latest
       if (!f || f.sent || state.active !== t || !state.busy || f.doc !== t.doc) return
       f.sent = true
-      lastSent = Date.now()
-      host.emit({ type: 'browser-frame', data: smaller(f.data), url: maskUrl(t.wc.getURL()), tab: t.id })
+      lastSent = castAt = Date.now()
+      casts++
+      capSent = null
+      out(smaller(f.data))
     }
     const onFrame = (method, p) => {
       if (method !== 'Page.screencastFrame') return
@@ -450,9 +470,30 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
       const sendIn = lastSent + state.live.minMs - Date.now()
       if (sendIn <= 0) { clearTimeout(timer); send() } else if (!timer) timer = setTimeout(send, sendIn)
     }
+    // (a tab shown here that sent nothing a while: its picture now — above)
+    const stand = async () => {
+      const now = Date.now(), ms = state.live.stillMs || LIVE_STILL_MS
+      if (capturing || t.cast !== cast || !state.busy || state.active !== t || !t.shownOnce || now - castAt < ms || now - capAt < Math.max(ms, gap)) return
+      capturing = true
+      capAt = now
+      const doc = t.doc, sent = casts
+      try {
+        const pic = await wake(t)
+        // (not once the screencast sent a newer frame, the page went on or the task let go — and not the same picture again)
+        if (!pic || t.cast !== cast || !state.busy || state.active !== t || t.doc !== doc || casts !== sent) return
+        const data = pic === capSent ? t.liveSent : smaller(pic)
+        if (data === t.liveSent) { gap = Math.min(4 * ms, Math.max(ms, gap) * 2); return }
+        gap = 0
+        capSent = pic
+        out(data)
+      } finally { capturing = false }
+    }
     t.waiters ||= []
     t.cdp.on('event', onFrame)
-    t.cast = { stop: () => { clearTimeout(timer); clearTimeout(ackTimer); ackAll(); t.cdp.off('event', onFrame); t.cdp.send('Page.stopScreencast').catch(() => {}) } }
+    const cast = { stop: () => { clearTimeout(timer); clearTimeout(ackTimer); clearInterval(still); ackAll(); t.cdp.off('event', onFrame); t.cdp.send('Page.stopScreencast').catch(() => {}) } }
+    t.cast = cast
+    still = setInterval(() => { stand().catch(() => {}) }, Math.max(20, Math.round((state.live.stillMs || LIVE_STILL_MS) / 4)))
+    still.unref?.()
     await t.cdp.send('Page.startScreencast', { format: 'jpeg', quality: 50, maxWidth: VIEW.width, maxHeight: VIEW.height, everyNthFrame: 1 })
   }
   function stopLive(t) { if (t?.cast) { t.cast.stop(); t.cast = null } }
@@ -765,6 +806,21 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
       state.dialogs = []
       state.refused = []
       await ensureTab()
+      // A window shown on this PC that nobody sees now — minimized, or the app hidden (⌘H) — draws no new document: the next task's pages
+      // sent no live frame at all (2026-12-02 사용자: 「Pc 에 연결된 브라우저 사용시 진행상태가 보이지 않음」 — shown here in the morning and
+      // minimized, the card stayed on 「브라우저 여는 중」; measured the same day: 0 frames in 5 s, 15 in a hidden tab never shown). It is
+      // taken as not shown, as when the person hides it (show): the task works in a fresh hidden tab at its address, muted. One the person
+      // has on the screen stays as it is. (At most 10 s here — the server waits 15 s for begin; the operations after it wait for the tab.)
+      const was = state.active
+      if (state.shown && was && showsNothing(was)) {
+        log(`[browser] tab ${was.id} was shown on this PC and nobody sees it now (minimized or hidden): the task goes on in a fresh hidden tab`)
+        state.shown = false
+        for (const x of state.tabs) { try { x.wc.setAudioMuted(true) } catch { /* gone */ } }
+        try { was.win.hide() } catch { /* gone */ }
+        state.replacing = refresh(was).then((f) => follow(f)).finally(() => { state.replacing = null })
+        await withTimeout(state.replacing, 10_000, 'a fresh tab').catch((e) => log('[browser] a fresh tab for the task', e.message))
+        host.emit({ type: 'browser-event', kind: 'hidden' })
+      }
       if (state.active && !state.active.cast) await startLive(state.active).catch(() => {})
       return true
     },

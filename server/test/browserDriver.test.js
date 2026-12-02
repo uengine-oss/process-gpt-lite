@@ -675,7 +675,7 @@ const colorOf = (pic) => {
   const [r, g, b] = [img.data[o], img.data[o + 1], img.data[o + 2]]
   return r > 150 && g < 80 && b < 80 ? 'red' : b > 150 && r < 80 && g < 80 ? 'blue' : `other(${r},${g},${b})`
 }
-test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내린 창으로 다음 작업이 다른 사이트에 가도 카드의 그림은 그 사이트다 — 앞 페이지의 그림은 한 장으로도 실시간 화면으로도 오지 않고, 창은 다시 그린다', local, async () => {
+test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내린 창으로 다음 작업이 다른 사이트에 가도 카드의 그림은 그 사이트다 — 앞 페이지의 그림은 한 장으로도 실시간 화면으로도 오지 않고, 작업은 새 숨은 탭에서 그린다', local, async () => {
   const pics = () => (seen.local.pics ||= [])
   await rd.begin()
   await rd.navigate(`${site.url}/red`)
@@ -698,12 +698,14 @@ test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내�
     const one = await rd.frameShot()
     assert.ok(one, '한 장이 온다')
     assert.equal(colorOf(one), 'blue', '카드용 한 장은 지금 페이지(파랑)')
-    assert.match(pc.output().slice(from), /shows nothing on this PC: its picture is a capture/, '캡처로 찍었다(이 PC 의 로그)')
+    // (2026-12-02, desktop 0.2.13: the minimized window is taken as not shown when the task begins — the task works in a fresh hidden tab,
+    // which draws every page: 「local: … 다음 작업이 시작하면 새 숨은 탭에서 …」 below)
+    assert.match(pc.output().slice(from), /was shown on this PC and nobody sees it now .*: the task goes on in a fresh hidden tab/, '새 숨은 탭에서(이 PC 의 로그)')
     // the model's picture too (the secret fields painted over first — drawn after that)
     const shot = await rd.shot()
     assert.ok(shot, '모델의 그림도 온다')
     assert.equal(colorOf(shot), 'blue')
-    // the window draws again after it: the live view comes, of the blue page — and nothing red came after the task went there
+    // the tab draws: the live view comes, of the blue page — and nothing red came after the task went there
     assert.ok(await until(() => pics().slice(n1).some((f) => colorOf(f.data) === 'blue'), 5000), `실시간 화면이 다시 온다: ${pics().slice(n0).map((f) => colorOf(f.data)).join(' ')}`)
     const red = pics().slice(n1).filter((f) => colorOf(f.data) === 'red')
     assert.equal(red.length, 0, `파랑으로 간 뒤 빨강 프레임 ${red.length}장`)
@@ -736,6 +738,69 @@ test('local: 이 PC 에 보였다가 내려 둔 창에서도 모델의 그림은
     assert.match(pc.output().slice(from), /shows nothing on this PC: its picture is a capture/, '캡처로 찍었다(이 PC 의 로그)')
   } finally {
     await pc.window('restore').catch(() => {})
+    await rd.show(false)
+    await rd.begin()
+  }
+})
+
+// ---- the live view of a window shown on this PC that nobody sees (2026-12-02 사용자: 「Pc 에 연결된 브라우저 사용시 진행상태가 보이지 않음.
+// 화면전환된 송출을 최적화하여 연결할 방법이 있나?」 — the card stayed on 「브라우저 여는 중」 for minutes). Measured that day with /tick (a page
+// that changes every 250 ms), live frames in 5 s: hidden 15, shown 15, covered by another window 14–15, minimized or the app hidden 14–15 on
+// the page it showed — and 0 once it went to another page there, or the next task began in it (0.2.13 before this). ----
+test('local: 작업 중에 이 PC 에 보인 창을 내려 두고 다른 페이지로 가도 실시간 화면은 계속 온다 — 지금 페이지의 그림으로, 앞 페이지의 그림 없이', local, async () => {
+  const pics = () => (seen.local.pics ||= [])
+  await rd.begin()
+  await rd.navigate(`${site.url}/red`)
+  await rd.show(true)
+  assert.equal(await pc.window('minimize'), 'minimize')
+  await new Promise((r) => setTimeout(r, 600))
+  try {
+    const n0 = pics().length
+    const r = await rd.navigate(`${site.url}/tick`)
+    assert.equal(r.ok, true, JSON.stringify(r))
+    const t0 = Date.now()
+    // (no frameShot · shot here: only the live view itself)
+    await new Promise((res) => setTimeout(res, 4000))
+    const got = pics().slice(n0).filter((f) => f.at >= t0)
+    assert.ok(got.length >= 3, `내려 둔 창의 새 페이지에서도 실시간 화면이 4초에 ${got.length}장(고치기 전: 0)`)
+    assert.ok(got.every((f) => f.url.endsWith('/tick') && colorOf(f.data) === 'blue'), `지금 페이지(파랑)의 그림만: ${got.map((f) => colorOf(f.data)).join(' ')}`)
+    assert.ok(new Set(got.map((f) => f.data)).size === got.length, '같은 그림은 두 번 오지 않는다')
+  } finally {
+    await pc.window('restore').catch(() => {})
+    await rd.show(false)
+    await rd.begin()
+  }
+})
+
+test('local: 이 PC 에 보였다가 내려 둔 창에서 다음 작업이 시작하면 새 숨은 탭에서 — 실시간 화면이 처음부터 온다(고치기 전: 한 장도 없었다)', local, async () => {
+  const pics = () => (seen.local.pics ||= [])
+  await rd.begin()
+  await rd.navigate(`${site.url}/red`)
+  // the task ends needing the person; they show it on this PC and minimize it — then the next task begins
+  await rd.idle({ keep: true })
+  await rd.show(true)
+  assert.equal(await pc.window('minimize'), 'minimize')
+  await new Promise((r) => setTimeout(r, 600))
+  const from = pc.output().length
+  let fresh = false
+  try {
+    await rd.begin()
+    fresh = /was shown on this PC and nobody sees it now .*: the task goes on in a fresh hidden tab/.test(pc.output().slice(from))
+    assert.ok(fresh, `새 숨은 탭에서(이 PC 의 로그): ${pc.output().slice(from).slice(-400)}`)
+    assert.equal(await pc.window('state'), 'state')
+    assert.match(pc.output().slice(from), /window state: ok \(visible=false minimized=false\)/, '새 탭의 창은 이 PC 에 보이지 않는다')
+    const n0 = pics().length
+    const r = await rd.navigate(`${site.url}/tick`)
+    assert.equal(r.ok, true, JSON.stringify(r))
+    const t0 = Date.now()
+    await new Promise((res) => setTimeout(res, 4000))
+    const got = pics().slice(n0).filter((f) => f.at >= t0)
+    assert.ok(got.length >= 8, `새 숨은 탭의 실시간 화면 4초에 ${got.length}장`)
+    assert.ok(got.every((f) => f.url.endsWith('/tick') && colorOf(f.data) === 'blue'), got.map((f) => colorOf(f.data)).join(' '))
+    assert.doesNotMatch(pc.output().slice(from), /its picture is a capture/, '찍지 않아도 그린다')
+  } finally {
+    // (the minimized window is gone when begin swapped it; otherwise it is put back and hidden)
+    if (!fresh) await pc.window('restore').catch(() => {})
     await rd.show(false)
     await rd.begin()
   }

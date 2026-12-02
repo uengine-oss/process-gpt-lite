@@ -25,6 +25,7 @@ import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
 import * as vault from './lib/vault.js'
 import * as browser from './lib/browser.js'
 import * as browserRemote from './lib/browserRemote.js'
+import * as browserWhere from './lib/browserWhere.js'
 import { listSchedules, deleteSchedule, ontoTimer, startScheduleTicker } from './lib/scheduler.js'
 import { generatePanel, revisePanel, savePanelData, proxyFetch } from './lib/panels.js'
 import { chat } from './lib/llm.js'
@@ -1301,7 +1302,8 @@ app.post('/api/browser/queue', auth, async (req, res) => {
 })
 // 다시 시도 on a card whose step stalled (content.stall): that step is left and the turn starts again from a fresh look
 app.post('/api/browser/retry', auth, (req, res) => { res.json({ ok: browser.retryStep(req.user.id, req.body?.taskId ? String(req.body.taskId) : undefined) }) })
-// a browser task on the person's PC whose PC went off (lib/browser.js whenOffline): 「서버에서 이어서」 (to: 'server') · 「PC가 다시 켜지면」 (to: 'wait')
+// a browser task on the person's PC (lib/browser.js routeTo): 「서버에서 이어서」 (to: 'server') — one paused because the PC went off, one
+// working there now, or one in line for it · 「PC가 다시 켜지면」 (to: 'wait') — a paused one
 app.post('/api/browser/route', auth, async (req, res) => {
   const to = req.body?.to === 'server' ? 'server' : req.body?.to === 'wait' ? 'wait' : null
   if (!to) return res.status(400).json({ error: 'to: server | wait' })
@@ -1314,6 +1316,14 @@ app.post('/api/browser/show', auth, async (req, res) => {
 // 「브라우저 작업은 내 PC에서」 (Settings › 계정 › 내 컴퓨터의 에이전트): where the person's browser tasks run (lib/browserRemote.js) — each PC's
 // own setting, kept by the desktop app and sent with its link; shown here, changed only on that PC
 app.get('/api/browser/where', auth, async (req, res) => res.json(await browserRemote.whereFor(req.user)))
+// 「브라우저 작업 위치」: the person's own default — 'pc' (their PC when its app is on, as each PC's setting says) · 'server' (this server's
+// browser even with a PC on) — lib/browserWhere.js. It only ever keeps tasks off a PC, so any of their devices may change it.
+app.put('/api/browser/where', auth, async (req, res) => {
+  try {
+    await browserWhere.setPersonWhere(req.user, String(req.body?.where || ''))
+    res.json(await browserRemote.whereFor(req.user))
+  } catch (e) { res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) }
+})
 // the run journal: the person's own record of a browser task or a chat (routes/journal.js)
 app.use('/api', journalRoutes(auth))
 // ---------- search ----------

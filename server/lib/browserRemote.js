@@ -11,8 +11,11 @@
 //   · a task that starts on a page of this Lite server itself (a share page, a preview Lite showed): this server — the PC's agent
 //     browser does not open the Lite it is linked to (desktop/src/policy.js agentMay; lib/liteOwn.js liteOwnPage)
 //   · a desktop older than 0.2.6 (no caps.browserGuard — its browser neither keeps off the Lite app nor marks its requests): this server
+//   · the person chose this server (2026-12-02): for every task (their default — lib/browserWhere.js, 'person'), or for this one (their
+//     words for it, or 「서버에서 이어서」 on its card — 'asked'). A choice of theirs never sends a task to a PC whose setting keeps it off.
 // Else this server, as before (phones only, an older desktop). Decided when a task gets the browser; a task never moves by itself after
-// that — a PC that goes off pauses it and the person chooses (lib/browser.js whenOffline).
+// that — a PC that goes off pauses it and the person chooses (lib/browser.js whenOffline), and the person may move a task working on
+// their PC to this server (lib/browser.js moveToServer).
 //
 // Secrets: a vault value goes to the desktop only for one fill, only over the link this task runs on — which is the task's own
 // person's (checked at open and at each fill) — and the desktop types it into the field without keeping or logging it. What the
@@ -26,6 +29,7 @@ import { maskUrl } from './urlTokens.js'
 import * as BL from './localAgents/browserLink.js'
 import * as H from './localAgents/hub.js'
 import { liteOwnPage } from './liteOwn.js'
+import { personWhere, canKeep } from './browserWhere.js'
 import { config } from '../config.js'
 
 export const LinkLost = BL.LinkLost
@@ -74,7 +78,12 @@ export const prefOf = (link) => (link?.prefs?.enabled === false ? 'off' : ['off'
 export { liteOwnPage } from './liteOwn.js'
 
 // startUrl: where the task starts — a page of this Lite server keeps it on this server even when a PC would take it ('lite-page')
-export function routeOf({ links = [], own = true, startUrl = '' } = {}) {
+// where: this task's own choice — 'server': the person asked for this server's browser (their words, or 「서버에서 이어서」 on its card:
+// 'asked'); 'pc': they asked for their PC (their default does not hold it back) · person: their default (lib/browserWhere.js) — 'server':
+// this server's browser even with a PC on ('person'). Neither ever sends a task to a PC its own setting keeps it off.
+export function routeOf({ links = [], own = true, startUrl = '', where = '', person = '' } = {}) {
+  if (where === 'server') return { kind: 'server', why: 'asked' }
+  if (where !== 'pc' && person === 'server') return { kind: 'server', why: 'person' }
   if (!links.length) return { kind: 'server', why: 'no-desktop' }
   const able = links.filter(browsesHere).sort((a, b) => b.since - a.since)
   if (!able.length) return { kind: 'server', why: 'old-desktop' }
@@ -85,16 +94,20 @@ export function routeOf({ links = [], own = true, startUrl = '' } = {}) {
   if (startUrl && liteOwnPage(startUrl)) return { kind: 'server', why: 'lite-page' }
   return { kind: 'local', link: ok[0] }
 }
-export async function routeFor(userId, { own = true, startUrl = '' } = {}) {
-  return routeOf({ links: H.linksOf(config.tenantId, userId), own, startUrl })
+export async function routeFor(userId, { own = true, startUrl = '', where = '', person = '' } = {}) {
+  return routeOf({ links: H.linksOf(config.tenantId, userId), own, startUrl, where, person })
 }
 // what the settings show, everywhere (web · phone · the app): each linked desktop's own setting, and where the person's own tasks and the
 // ones nobody watches run now. Changed only on that PC (the app's settings), never from here.
+// person: the person's own default (lib/browserWhere.js — changed from any device) · kept: whether it can be changed here (sql/076)
 export async function whereFor(user) {
   const links = H.linksOf(config.tenantId, user.id)
-  const own = routeOf({ links, own: true })
-  const unattended = routeOf({ links, own: false })
+  const person = await personWhere(user.id)
+  const own = routeOf({ links, own: true, person })
+  const unattended = routeOf({ links, own: false, person })
   return {
+    person,
+    kept: canKeep(),
     own: { where: own.kind, why: own.why || null, device: own.link ? { id: own.link.id, name: own.link.name } : null },
     unattended: { where: unattended.kind, why: unattended.why || null, device: unattended.link ? { id: unattended.link.id, name: unattended.link.name } : null },
     devices: links.map((l) => ({ id: l.id, name: l.name, browser: browsesHere(l), pref: prefOf(l), enabled: l.prefs?.enabled !== false })),

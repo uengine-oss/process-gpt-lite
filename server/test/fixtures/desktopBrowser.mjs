@@ -36,11 +36,12 @@ export function startDesktopBrowser({ server, token, userData = fs.mkdtempSync(p
   return {
     proc, ready, userData,
     output: () => out,
-    // what the person does to the window of the tab the work is in on that PC: 'minimize' · 'restore' (helpers/browser-host.js)
+    // what the person does to the window of the tab the work is in on that PC: 'minimize' · 'restore' — and 'cover' · 'uncover' (another
+    // window over all of it), 'hide-app' · 'show-app' (⌘H), 'state' (nothing) (helpers/browser-host.js) → what, or null: no window
     window: (what) => new Promise((resolve, reject) => {
       const from = out.length
       const t = setTimeout(() => reject(new Error(`the desktop browser did not ${what} its window:\n${out.slice(-500)}`)), 5000)
-      const on = () => { const said = out.slice(from); if (new RegExp(`window ${what}(d|: none)`).test(said)) { clearTimeout(t); proc.stdout.off('data', on); resolve(/: none/.test(said) ? null : what) } }
+      const on = () => { const said = out.slice(from); if (new RegExp(`window ${what}(d|: ok|: none)`).test(said)) { clearTimeout(t); proc.stdout.off('data', on); resolve(/: none/.test(said) ? null : what) } }
       proc.stdout.on('data', on)
       proc.stdin.write(`${what}\n`)
     }),
