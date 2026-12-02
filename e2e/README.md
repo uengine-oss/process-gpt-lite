@@ -3032,6 +3032,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run sitesignin -- npx playwright test 
 
 ### 107. 같은 서비스의 범위는 브라우저 스킬의 호스트로 — YouTube 스튜디오 · Google 드라이브 · Gemini 스킬 (스펙 `agent-browser`, ADR `openspec/adr/2026-12-02-service-boundary-in-skills.md`, 설계 `docs/agent-browser/design.md`)
 
+영상(일부 공개): 데모 https://youtu.be/ozIO602Y4Io (2:06 — 사이트 읽기는 실제 빠른 모델, 에이전트 · 브라우저 모델은 대역) · 구현 설명 https://youtu.be/AGO0YMyahp0 (3:27).
+
 근거: 2026-12-02 사용자 — 「여러 서비스이지만 다른 서비스로 보이는 것과 같은 서비스 내인 거는 어떻게 구분할까요? 일반적인 LLM 밑에서 알려진 사이트들에 대해서 할 거니? 아니면은 브라우저 스킬 안에 뭔가 그런 매핑 관계를 둘 거니?」 → 「자, 그럼 그렇게 하고 이것을 반영한 다음에 영상까지 찍어서 확인하는 작업까지 다 해줘.」
 
 ```bash
@@ -3051,6 +3053,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run svc -- npx playwright test --proje
 | 여러 스킬을 함께 골라도 스킬마다 호스트를 모두 남김(셋으로 줄이지 않음) | 독립 검토 | SH-U-03 | 단위 | ✅ |
 | 다른 사람의 문서 · 설문이 열리는 호스트(`shared_content` — `docs.google.com`)에는 사람이 말한 사이트라도 파일을 카드 없이 올리지 않음(`uploadSites`) | 독립 검토 | SH-U-05 · 「드라이브를 말하면 docs.google.com 도 …」 | 단위 | ✅ |
 | 한 스킬의 다른 호스트에서도 카드 없이 입력 · 그 호스트가 없는 스킬이면 「tube.localhost의 「제목」에 입력할까요?」 카드 | 독립 검토 | F-AB-09(PC · 휴대폰 390) | feature | ✅ |
+| 링크가 스킬 호스트의 하위 이름(`m.youtube.com`)이어도 그 서비스로 봄 · 어느 스킬에도 없는 링크(`forms.gle`)를 스킬로 해석하더라도 그 작업은 이 턴의 사이트에 머묾 | 확인 검토 | room-rule 「다른 호스트를 가진 서비스」(m.youtube.com) · 「어느 스킬에도 없는 호스트(forms.gle)」(둘 다 고치기 전 코드에서 실패) | 단위(로컬 DB) | ✅ |
+| 다른 사람의 문서가 열리는 호스트에서는 올리기 판정을 하지 않고 늘 카드를 띄움(설문 제목 「Google 드라이브」로 건너뛰지 못함) | 확인 검토 | SH-U-05 | 단위 | ✅ |
 | 「이 영상 올려줘」(사이트 이름 없음)를 사이트로 셀지 | 사용자 결정 대기 | 사례 파일 `undecided` | — | ✗(결정 뒤) |
 | 운영 앞단 모델(claude-sonnet-5-5)의 둘째 읽기 · 실제 YouTube · 드라이브 작업 | — | — | — | ✗(배포 뒤 영상 · 운영 확인) |
 

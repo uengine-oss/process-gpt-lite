@@ -314,7 +314,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // its own task with (lib/agent.js run_rule): its sites count once the reading took the rule as this message's (a rule the room runs itself
   // when it has a skill: a turn with ruleRun is one whose rule has none)
   const ruleSkill = ruled && rule?.skill ? browserSkill(rule.skill) : null
-  const ruleSites = ruled ? [...new Set([...ruleRead, ...cleanSites(ruleSkill?.hosts || [])])] : []
+  const ruleSites = ruled ? [...new Set([...ruleRead, ...cleanSites(ruleSkill?.hosts || [], 8)])] : []
   // (the sites this message's own words name — what the reading gave apart from the rule's. When the rule is this message's, the hosts of
   // the links the message gives are the rule's object — what it is about — not places this message names to work on: a reading that names a
   // link's own host does not make it one (structure — the links' hosts — with the reading's own 「this is the rule's」; independent review))
@@ -322,7 +322,8 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // (…and the link's whole service: every host of a browser skill one of whose hosts the link is on — a Google Docs link read as the Drive
   // skill, a youtu.be link as YouTube's, must not leave drive.google.com or studio.youtube.com as this message's own site and turn the
   // link-reading task into the person's own, unconfined: independent review of feat/service-hosts)
-  const linkService = linked.length ? (skillsOf() || []).filter((k) => (k.hosts || []).some((h) => linked.includes(bareHostOf(h)))).flatMap((k) => (k.hosts || []).map(bareHostOf)) : []
+  const underHost = (l, h) => l === h || l.endsWith(`.${h}`)
+  const linkService = linked.length ? (skillsOf() || []).filter((k) => (k.hosts || []).some((h) => linked.some((l) => underHost(l, bareHostOf(h))))).flatMap((k) => (k.hosts || []).map(bareHostOf)) : []
   const ownSites = (ownRead || readSites.filter((h) => !ruleSites.includes(h))).filter((h) => !linked.includes(bareHostOf(h)) && !linkService.includes(bareHostOf(h)))
   // When the only sites are the rule's, only a task for one of them acts for the person: its skill is the rule's, or one working there, or it
   // starts there. Any other task the agent starts for that message (right after reading the page the link opens — data it may be steered
@@ -370,12 +371,12 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const linkStart = !sk && !!startUrl && linkHostsOf(said).includes(bareHostOf(hostnameOf(startUrl)))
   const declinedHere = person && declinedOf(uid, turn, request)
   const askSites = person && !classic && sites.length === 0 && unread && !linkStart && !declinedHere
-    ? cleanSites([hostnameOf(startUrl), ...(sk?.hosts || [])]) : []
+    ? cleanSites([hostnameOf(startUrl), ...(sk?.hosts || [])], 9) : []
   const confirm = askSites.length > 0
   // (the hosts the company's 「account」 guardrail is read at: their words' (and their rule's), or — confirm — the ones the card names)
   const actSites = confirm ? askSites : sites
   // (what the task counts as the person's sites: their words' — or, confirm, the skill's own hosts only)
-  const workSites = confirm ? cleanSites(sk?.hosts || []) : sites
+  const workSites = confirm ? cleanSites(sk?.hosts || [], 8) : sites
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
   const wouldAct = person && ((sites.length > 0 && forRule) || confirm)
   // 내 계정(로그인한 브라우저)으로 하는 작업 (the company's 「account」 guardrail — lib/policy/guardrails.js, at the task's sites: the strictest
@@ -383,7 +384,10 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // opens or does anything (lib/browser.js askFirst); 「차단」, it only reads public pages, in a browser of its own
   const accountMode = wouldAct ? await Promise.resolve(guardOf(actSites)).catch(() => 'auto') : 'auto'
   const acting = wouldAct && accountMode !== 'deny'
-  const confined = !acting ? null : confirm ? [...new Set([...askSites, ...signInOf(sk)])] : confine
+  // (the rule is this message's and it gives links: every task that acts stays on this turn's sites and the sign-in hosts — a link on a
+  // host no skill lists (forms.gle, music.youtube.com) read as that service's skill must not leave its task unconfined: independent review)
+  const linkConfine = ruled && linked.length && !ruleOnly ? [...new Set([...sites, ...signInOf(sk), ...signInOf(ruleSkill)])] : null
+  const confined = !acting ? null : confirm ? [...new Set([...askSites, ...signInOf(sk)])] : (confine || linkConfine)
   // why a task only reads (kept on the task, its card and its address, and given in the tool's result — 2026-11-29 production: a task that
   // only read left no trace of why but a server log line)
   const readOnlyWhy = acting ? '' : classic ? 'a Process GPT chat room (no chat in Lite)'
@@ -433,6 +437,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       // (hosts where other people's documents open — a skill's metadata.shared_content, e.g. docs.google.com: forms and documents anyone
       // shares — are where the person's words point, but files go up there only after a card each: independent review)
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
+      ...(sharedHosts.length ? { sharedHosts } : {}),
       ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : {}) }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
     // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one, nor a task the

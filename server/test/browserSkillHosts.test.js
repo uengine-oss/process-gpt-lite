@@ -94,6 +94,12 @@ test('SH-U-05 다른 사람의 문서가 열리는 호스트에는 사람이 말
   const onDrive = await BR.uploadAllowed(sOn('https://drive.google.com/drive/my-drive'), taskOn(), f, null, { ask: async () => null, wait })
   assert.equal(onDrive.yes, true)
   assert.equal(cards.length, 1)
+  // (그곳에서는 「사람의 말이 이 파일과 이곳을 가리키는가」를 묻지 않는다 — 판정의 「올릴 곳」은 그 설문 · 문서를 만든 사람이 정한 페이지 이름이다:
+  //  확인 검토 — 「Google 드라이브」라는 제목의 설문)
+  let judged = 0
+  const sharedTask = { ...taskOn(), sharedHosts: ['docs.google.com'], asked: '계약서.pdf 를 드라이브에 올려줘' }
+  const r = await BR.uploadAllowed(sOn('https://docs.google.com/forms/d/x/viewform'), sharedTask, f, null, { ask: async () => { judged++; return { probabilities: { named: 0.99 }, via: 'test' } }, wait })
+  assert.deepEqual({ yes: r.yes, judged, cards: cards.length }, { yes: false, judged: 0, cards: 2 })
   // uploadSites 가 없는 작업(예전 · 다른 스킬)은 sites 그대로
   const old = { ...taskOn(), uploadSites: null }
   assert.equal((await BR.uploadAllowed(sOn('https://docs.google.com/document/d/y/edit'), old, f, null, { ask: async () => null, wait })).yes, true)
