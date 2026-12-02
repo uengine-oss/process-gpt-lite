@@ -68,6 +68,7 @@ import { improveRoutes } from './routes/improve.js'
 import { billingRoutes } from './routes/billing.js'
 import { backofficeRoutes } from './routes/backoffice.js'
 import { agenticRoutes } from './routes/agentic.js'
+import { guardrailRoutes } from './routes/guardrails.js'
 import { followupRoutes } from './routes/followups.js'
 import { ontologyRoutes } from './routes/ontology.js'
 import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
@@ -542,6 +543,8 @@ app.use('/api', billingRoutes(auth))
 app.use('/api', backofficeRoutes(auth))
 // Agentic BPM PoC (pgpt-pro/docs/agentic-bpm/plan.md): policies·decisions·approvals·strategy, then the three scenarios
 app.use('/api', agenticRoutes(auth))
+// the browser agent's guardrails: items, changes by administrators (screen · chat card), their evidence (routes/guardrails.js)
+app.use('/api', guardrailRoutes(auth))
 app.use('/api', followupRoutes(auth))
 // 팀원에게 물어 채우기: the card's 물어보기 · 아니요 · 다시 묻기, the teammate's form (lib/askTeammate.js)
 app.use('/api', askTeammateRoutes(auth))

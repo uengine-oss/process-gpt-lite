@@ -24,6 +24,8 @@ import MailOutCard from './MailOutCard.vue'
 import PcProposalCard from './PcProposalCard.vue'
 // 팀원에게 물어 채우기: 「○○님께 메신저로 물어볼까요?」 and what came back (server lib/askTeammate.js)
 import AskTeamCard from './AskTeamCard.vue'
+// 「가드레일 바꾸기: …」 — an administrator's words in the chat, confirmed on the card (server lib/guardrailChat.js)
+import GuardrailCard from './GuardrailCard.vue'
 // 폴더에 정리 (server lib/folders/filing.js): a file card's — offered in its menu, a dot on the card while a suggestion waits
 import { useFiling } from './folders/useFiling.js'
 import FileCardMenu from './FileCardMenu.vue'
@@ -341,6 +343,7 @@ onMounted(async () => {
         <!-- the task's own record, as the server kept it (each action and its time, stalls, what it asked, how it ended): components/RunJournal.vue -->
         <RunJournal v-if="didOpen && c.taskId" :task="String(c.taskId)" />
       </div>
+      <GuardrailCard v-if="c.guardrail" :msg="msg" />
       <div v-if="c.ruleConfirm" class="ruleask" data-testid="rule-confirm">
         <template v-if="c.ruleConfirm.state === 'pending'">
           <button class="press go" :disabled="ruleBusy" data-testid="rule-confirm-replace" @click="ruleChoose('replace')">바꾸기</button>

@@ -468,12 +468,12 @@ test('동작 판정: 말하지 않은 공개 게시 · 지우기 · 결제는 �
   assert.match(await BR.effectGate(null, ytTask(), at('공개로 게시'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
   assert.equal(j.seconds(), 1)
   assert.match(c.cards[0], /^studio\.youtube\.com에서 「공개로 게시」을\(를\) 누를까요\? 에이전트가 시작한 작업인데 요청하신 말에 이 동작은 들어 있지 않아, 승인한 뒤에만 해요\.$/)
-  // read as publishing to other people (send): that card — the second question is not asked
-  j = gateJudge({ first: { send: 0.88, own: 0.12 }, second: { asked: 0.99 } })
+  // read as publishing (2026-12-02: a class of its own, apart from sending): that card — the second question is not asked
+  j = gateJudge({ first: { publish: 0.88, own: 0.12 }, second: { asked: 0.99 } })
   c = cardsOf()
   assert.match(await BR.effectGate(null, ytTask(), at('게시'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
-  assert.match(c.cards[0], /다른 사람에게 보내거나 게시 · 공유하는 동작은 승인한 뒤에만 해요\.$/)
+  assert.match(c.cards[0], /게시하거나 공개 범위를 바꾸는 동작은 승인한 뒤에만 해요\.$/)
   // delete: the irreversible card, never a second question
   j = gateJudge({ first: { irreversible: 0.9 }, second: { asked: 0.99 } })
   c = cardsOf()
@@ -559,18 +559,20 @@ test('동작 판정의 둘째 질문은 말한 사이트 · 사람이 있는 작
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
 })
 
-test('동작 판정의 보기: 올리기 · 저장은 게시 · 공개 범위를 시키는 말이 아니다 — 「공개」 단계를 보내기로 읽으면 카드, 사람의 말이 바로 그것을 시킨다고 읽어야만 카드 없이', async () => {
+test('동작 판정의 보기: 올리기 · 저장은 게시 · 공개 범위를 시키는 말이 아니다 — 「공개」 단계를 게시로 읽으면 카드, 사람의 말이 바로 그것을 시킨다고 읽어야만 카드 없이', async () => {
   const BR = await import('../lib/browser.js')
   const label = (k) => BR.EFFECT_OPTIONS.find((o) => o.key === k).label
   assert.match(label('own'), /Publishing or posting something, or setting or changing who can see it \(public, unlisted\), is not this kind/)
-  assert.match(label('send'), /publishes \(a video, a post, a page\), shares with other people, makes something public or sets or changes who can see it \(public, unlisted\)/)
+  // (2026-12-02: publishing is its own kind, apart from sending — the 「게시 · 공개 범위 바꾸기」 guardrail item)
+  assert.match(label('publish'), /publishes \(a video, a post, a page\), makes something public, or sets or changes who can see it \(public, unlisted, private\)/)
+  assert.doesNotMatch(label('send'), /publishes|who can see it/)
   assert.match(label('asked'), /Asking to upload or save something is not asking to publish it or to set who can see it/)
-  // the visibility step after 「올려줘」, read as showing it to other people: the send card
-  let j = gateJudge({ first: { send: 0.8, own: 0.2 }, second: { asked: 0.99 } })
+  // the visibility step after 「올려줘」, read as publishing: the publish card
+  let j = gateJudge({ first: { publish: 0.8, own: 0.2 }, second: { asked: 0.99 } })
   let c = cardsOf()
   assert.match(await BR.effectGate(null, ytTask(), at('공개'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
-  assert.match(c.cards[0], /다른 사람에게 보내거나 게시 · 공유하는 동작은 승인한 뒤에만 해요\.$/)
+  assert.match(c.cards[0], /게시하거나 공개 범위를 바꾸는 동작은 승인한 뒤에만 해요\.$/)
   // read as what their own words ask for, on the site they named (e.g. 「공개로 올려줘」): no card — the model reads the words; no list
   // of control names decides it (the judge is shown their words)
   j = gateJudge({ first: { asked: 0.8 }, second: { asked: 0.99 } })

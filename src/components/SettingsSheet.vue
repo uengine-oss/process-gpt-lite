@@ -41,12 +41,14 @@ const sky = useSky()
 const page = computed(() => route.params.page)
 const sub = computed(() => route.params.sub)
 const ALL_TITLES = { sharing: '공유와 허락', policies: '정책·가드레일', approvals: '승인함', usage: '사용량·요금제', schedules: '예약된 작업', team: '팀·역할', skills: '스킬', habits: '습관', accounts: '계정', wallet: '지갑', system: '시스템 설정', security: '보안', profile: '프로필' }
-// what this server turns on (GET /api/me features): the demo scenarios' tabs (PRO_SCENARIOS) and 사용량·요금제 (billing on, or
-// PRO_PLAN_SCREEN=1). Until /api/me answers they stay hidden (no flash of a tab the server has off).
+// what this server turns on (GET /api/me features): the demo scenarios' tab 승인함 (PRO_SCENARIOS) and 사용량·요금제 (billing on, or
+// PRO_PLAN_SCREEN=1). Until /api/me answers they stay hidden (no flash of a tab the server has off). 정책·가드레일 is always there
+// (2026-12-02: the browser agent's guardrails and the team context's policies are every company's, scenarios or not — the scenarios' own
+// policies are simply not listed when they are off)
 const offTabs = computed(() => {
   const f = app.me?.features
-  if (!f) return ['policies', 'approvals', 'usage']
-  return [...(f.scenarios ? [] : ['policies', 'approvals']), ...(f.planScreen ? [] : ['usage'])]
+  if (!f) return ['approvals', 'usage']
+  return [...(f.scenarios ? [] : ['approvals']), ...(f.planScreen ? [] : ['usage'])]
 })
 const titles = computed(() => Object.fromEntries(Object.entries(ALL_TITLES).filter(([k]) => !offTabs.value.includes(k))))
 

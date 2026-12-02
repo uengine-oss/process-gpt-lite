@@ -235,6 +235,27 @@ const ROUTER_TOOLS = [
   {
     type: 'function',
     function: {
+      // 채팅으로 가드레일 바꾸기 (lib/guardrailChat.js — 2026-12-02: 「관리자는 채팅으로도 가드레일 설정을 할 수 있다」): a confirm card, nothing
+      // changes before 「바꾸기」; anyone not an administrator is told so
+      name: 'change_guardrail',
+      description: "Change, from now on, one of the company's guardrails for the browser tasks the agent starts: whether a kind of browser action is done at once, done and recorded, asked first on the task card, or never done — e.g. «유튜브에 올리는 건 묻지 말고 바로 해», «결제는 항상 물어보게 해 줘», «에이전트가 메일 보내는 건 막아 줘», «studio.youtube.com 에서는 공개 범위 바꾸기도 묻지 마», «stop asking before uploads on YouTube». Nothing changes yet: a card shows the change and an administrator confirms it. NOT for answering a browser task's question on its card, not for this room's rule (what to do with links put here), and not for doing the browser work itself.",
+      parameters: {
+        type: 'object',
+        properties: {
+          item: { type: 'string', enum: ['asked', 'publish', 'send', 'payment', 'irreversible', 'unclear', 'leave', 'account'],
+            description: "asked = what the person's own words asked for on a site they named (uploading, submitting, saving, typing, making something in their own workspace there); publish = publishing a video, post or page, public comments, changing who can see something (public, unlisted, private); send = sending mail or messages to people, sharing, inviting; payment = buying and paying; irreversible = deleting and what cannot be undone, account or security settings; unclear = an action whose effect the browser cannot tell; leave = a task held to the room rule's sites opening another site; account = a task the agent started working as the person at all, in their signed-in browser" },
+          decision: { type: 'string', enum: ['allow', 'allow_audit', 'require_approval', 'deny'],
+            description: 'allow = do it without asking; allow_audit = do it without asking and keep a record; require_approval = ask first on the task card; deny = never do it' },
+          sites: { type: 'array', items: { type: 'string' }, description: 'The sites the change is for, as full host names (a site named loosely — 유튜브 · 유튭 for uploading: studio.youtube.com) — empty for every site' },
+          ack: { type: 'string', description: '해요체 한 문장: 아래 카드에서 확인하면 바뀐다고(바꿨다고 말하지 말 것)' },
+        },
+        required: ['item', 'decision', 'ack'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'add_action',
       description: 'Save a reminder / to-do as an action button on Home.',
       parameters: {
@@ -593,6 +614,10 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   const bare = wordless(text)
   // (their own words, as typed: a message of files or references only has none — lib/agentBrowser.js reads these, never words put in for them)
   const typed = String(text || '').trim()
+  // is this an administrator's change of the company's guardrails? (the judge — lib/guardrailChat.js; read once, only when a shortcut asks)
+  let guardRead = null
+  const guardrailWords = () => (guardRead ??= (!typed || composed || habitId || handback || again || store?.accepted ? Promise.resolve(false)
+    : import('./guardrailChat.js').then((GC) => GC.guardrailAsked(user, typed)).catch(() => false)))
   // (only a mail pointed at — lib/mailMention.js: the words say so)
   const onlyMail = !files.length && pointed?.shown?.length && pointed.shown.every((x) => x.as === 'mail' || x.error)
   if (!text?.trim() && (files.length || pointed?.shown?.some((x) => !x.error))) text = onlyMail ? L('이 메일을 확인해 줘', 'Please look at this mail') : L('첨부한 파일을 확인해 줘', 'Please look at the attached files')
@@ -605,7 +630,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // a project room (its plan, its judge — lib/projectNote.js, lib/roomRules.js); a turn a habit started is not the person's words there
   const project = !habitId && (th || await getThread(userId, threadId).catch(() => null))?.kind === 'project'
   // fresh: 「이미 한 요청」 카드에서 「그래도 새로 하기」(또는 허락 뒤 다시 답하기) — 같은 요청 알아보기를 건너뛴다
-  const said = again ? ((await q(`select id from pro_messages where thread_id=$1 and role='user' and content->>'text'=$2 order by created_at desc limit 1`, [threadId, text]))[0] || { id: null })
+  // (run again: the message already in the chat with these words — typedBy: Lite marked it as the person's own typed words, content.typed;
+  // words that are not such a message — a habit offer's action the person accepted, say — find none)
+  const said = again ? ((await q(`select id, coalesce((content->>'typed')::boolean, false) as "typedBy" from pro_messages where thread_id=$1 and role='user' and content->>'text'=$2 order by created_at desc limit 1`, [threadId, text]))[0] || { id: null, typedBy: false })
     : await addMessage(userId, threadId, 'user', 'text', { text, ...(files.length ? { files } : {}), ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(fresh && !habitId ? { fresh: true } : {}), ...(habitId ? { fromHabit: true } : {}), ...(topicConv ? { conv: topicConv } : {}),
       // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
       ...(clientId ? { clientId: String(clientId) } : {}),
@@ -781,6 +808,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       data: { pick: read.pick, p: Object.fromEntries(Object.entries(read.probabilities || {}).map(([k, v]) => [k, Math.round(Number(v) * 100) / 100])), via: read.via || null, ms: read.ms, rule: !!rule, ...(read.error ? { unread: true } : {}) } })
     if (store && read.error) store.roomUnread = true
     let pick = read.pick
+    // (an administrator's change of the company's guardrails is not this project's plan or rule: it goes on to the router's card —
+    // lib/guardrailChat.js guardrailAsked, the judge's reading, asked only then)
+    if ((pick === 'plan' || pick === 'set_rule') && await guardrailWords()) { console.log(`[room] ${pick} → the guardrail card instead thread=${String(threadId).slice(0, 8)}`); pick = 'other' }
     // (only when there is a task to take the words: the turn is marked handled here before they go to it)
     if (pick === 'steer' && (activeIn(userId, threadId) || ended.length)) {
       noAgentTurn(taskHandler(L('작업에 지시', 'words for the task')))
@@ -852,7 +882,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   }
   // in a project room, a habit told outright is read once the room's judge has said the words are none of the room's (not when the judge
   // could not read them at all: a standing instruction the room could not read is not sent to the habits instead)
-  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone) {
+  // (nor an administrator's change of the company's guardrails the judge already read as one — it goes on to the router's card)
+  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone && !(guardRead && await guardRead)) {
     const r = await habitTold()
     if (r) return r
   }
@@ -934,7 +965,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // A one-off question about a connected service (YouTube, Calendar, Slack…) goes straight to
   // deepagents, which holds the connector tools; small router models tend to pick browser_task.
   // (a request about one of the user's panel apps — "팀 공유 캘린더에서 …" — is not a Google Calendar question)
-  if (!namedApp && !planTools.length && await connectorFirst(user, text) && !RECURRING.test(text) && !/브라우저|사이트에\s*접속|\bbrowser\b|log\s*in to/i.test(text) && !generationPending(threadId)) {
+  if (!namedApp && !planTools.length && await connectorFirst(user, text) && !RECURRING.test(text) && !/브라우저|사이트에\s*접속|\bbrowser\b|log\s*in to/i.test(text) && !generationPending(threadId)
+    // (an administrator changing the company's guardrails — 「유튜브에 올리는 건 묻지 말고」 names a service too: the router's card, not the agent)
+    && !(await guardrailWords())) {
     return delegate({ user, session, threadId, text, onDelta })
   }
   if (generationPending(threadId)) {
@@ -999,8 +1032,10 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // moved into a project takes them along, spec thread-to-project)
   const ackTag = topicConv ? { conv: topicConv } : th?.kind === 'chat' && mine
     ? { context: { conversationId: String(conversation.id), ...(conversation.title ? { title: String(conversation.title) } : {}), action: 'continue', strategy: 'pinned', confidence: 1 } } : {}
-  const ack = await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag })
-  onDelta?.(args.ack)
+  // (a guardrail change has no acknowledgement of its own: its card is the answer — the model's line would promise a card to someone who
+  // gets none, lib/guardrailChat.js offer)
+  const ack = call.function.name === 'change_guardrail' ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag })
+  if (ack) onDelta?.(args.ack)
 
   switch (call.function.name) {
     case 'browser_task': {
@@ -1119,6 +1154,19 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       })
       break
     }
+    case 'change_guardrail': {
+      // the confirm card (「가드레일 바꾸기: <항목> <지금> → <바꿀 값>」 with these very words): nothing changes before 「바꾸기」, and only an
+      // administrator's own typed words change a guardrail (lib/guardrailChat.js)
+      // (said: what the person typed — never the words the turn runs with, a habit's accepted action for one; own: whether those are theirs)
+      const GC = await import('./guardrailChat.js')
+      const own = GC.ownWords({ typed, text, composed, habitId, handback, again, againTyped: !!said?.typedBy, accepted: !!store?.accepted })
+      const card = await GC.offer(user, { threadId, said: typed, saidId: said?.id || null, args, own, tag: ackTag }).catch(async (e) => {
+        console.warn('[guardrail] offer', e.message)
+        return addMessage(userId, threadId, 'agent', 'text', { text: L('가드레일 카드를 만들지 못했어요. 설정 › 정책·가드레일 › 브라우저 에이전트에서 바꿀 수 있어요.', "I couldn't prepare the guardrail card. You can change it in Settings › Policies & guardrails › Browser agent.") })
+      })
+      onDelta?.(String(card?.content?.text || ''))
+      return card
+    }
     case 'add_action': {
       const [a] = await q(`insert into pro_actions(user_id,verb,text,due,prompt) values ($1,$2,$3,$4,$5) returning *`,
         [userId, args.verb, args.text, args.due || null, args.text])
@@ -1158,8 +1206,8 @@ export const routerStats = { calls: 0, fallbacks: 0, timeouts: 0, errors: 0, bad
 const routerCounts = () => `fallbacks ${routerStats.fallbacks} of ${routerStats.calls} (timeouts ${routerStats.timeouts}, errors ${routerStats.errors}, bad arguments ${routerStats.badArgs}; asked again ${routerStats.retried}, answered then ${routerStats.answeredOnRetry})`
 const isTimeout = (e) => /TimeoutError/.test(e?.name || '') || /timeout|timed out/i.test(String(e?.message || ''))
 export const TOOL_OPTIONS = () => [
-  { key: 'tool', label: L('지금 도구가 할 일이다: 예약 · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기',
-    'A tool must do it now: a schedule or reminder, notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project') },
+  { key: 'tool', label: L('지금 도구가 할 일이다: 예약 · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기',
+    'A tool must do it now: a schedule or reminder, notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent') },
   { key: 'agent', label: L('에이전트가 할 일이다: 답 · 조사 · 요약 · 문서나 파일 작성', 'Work for the agent: an answer, research, a summary, writing a document or file') },
 ]
 // does this message need one of the router's tools? → {want, via: 'odds'|'structure', p?}

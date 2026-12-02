@@ -820,7 +820,7 @@ test('AB-I-14 다른 호스트로 가는 링크는 카드 없이 열린다(누�
   const g3 = toldOf(FA)
   g3.script([(b) => ['click', { i: el(b, '양식 보내기').i }], (b) => ['finish', { summary: /^not done/.test(lastTool(b)) ? '누르지 않았어요.' : '눌렀어요.' }]])
   const call3 = mcp(aSession.access_token, CONV, 'browser_task', { goal: FA, start_url: `${f.url}/links` })
-  const card3 = await pendingCard((q) => q.includes('「양식 보내기」을(를) 누를까요?') && /다른 사람에게 보내거나 게시 · 공유하는 동작/.test(q))
+  const card3 = await pendingCard((q) => q.includes('「양식 보내기」을(를) 누를까요?') && /다른 사람에게 보내거나 공유하는 동작/.test(q))
   assert.ok(card3, '양식 보내기의 승인 카드')
   await browser.answerCard(A.id, card3.id, '취소')
   await outcome(call3)
@@ -856,7 +856,12 @@ test('AB-I-22 회사가 「보내기 · 게시 · 공유」를 「자동」으�
   const [prev] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [config.tenantId, id])
   const turn = await personTurn('시험 사이트에서 목록을 정리해 줘')
   try {
-    assert.equal((await BA.setApproval(config.tenantId, 'send', 'auto', null)).send, 'auto')
+    // (「보내기」 allowed, the row as the guardrails leave it)
+    const G = await import('../lib/policy/guardrails.js')
+    await q(`insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,true) on conflict (tenant_id, id) do update set spec=$3, enabled=true`,
+      [config.tenantId, id, { ...G.catalogSpec(id), decide: 'allow' }])
+    BA._reset()
+    assert.equal((await BA.approvalPolicy(config.tenantId)).send, 'auto')
     const SEND = '시험 사이트의 양식 보내기(자동)'
     const g = toldOf(SEND)
     g.script([(b) => ['click', { i: el(b, '보내기').i }], (b) => ['finish', { summary: lastTool(b) === 'ok' ? '보냈어요.' : '보내지 않았어요.' }]])
@@ -878,6 +883,51 @@ test('AB-I-22 회사가 「보내기 · 게시 · 공유」를 「자동」으�
     await outcome(call)
     assert.ok(await taskEnded(DEL), '작업이 끝났다')
     assert.equal(f.hits.filter((x) => x.startsWith('GET /unsubscribe')).length, unsub0, '열리지 않았다')
+  } finally {
+    if (prev) await q('update pro_policies set enabled=$3, spec=$4 where tenant_id=$1 and id=$2', [config.tenantId, id, prev.enabled, prev.spec])
+    else await q('delete from pro_policies where tenant_id=$1 and id=$2', [config.tenantId, id])
+    BA._reset()
+    await turn.done()
+  }
+})
+
+test('AB-I-31 회사 가드레일 「내 계정(로그인한 브라우저)으로 하는 작업」이 묻기면 작업이 시작 전에 한 번 묻는다 — 「취소」면 아무 페이지도 열지 않고, 「승인」이면 그대로 한다 (2026-12-02)', { skip: !up }, async () => {
+  const BA = await import('../lib/browserApprovals.js')
+  const G = await import('../lib/policy/guardrails.js')
+  const f = await fixture()
+  const id = G.ID.account
+  const [prev] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [config.tenantId, id])
+  const turn = await personTurn('시험 사이트에서 목록을 정리해 줘')
+  try {
+    await q(`insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,true) on conflict (tenant_id, id) do update set spec=$3, enabled=true`,
+      [config.tenantId, id, { ...G.catalogSpec(id), decide: 'require_approval' }])
+    BA._reset()
+    // declined: the task opens nothing and ends
+    const NO = '내 계정으로 하는 작업(거절)'
+    const g1 = toldOf(NO)
+    g1.script([() => ['finish', { summary: '했어요.' }]])
+    const hits0 = f.hits.filter((x) => x === 'GET /form').length
+    const call1 = mcp(aSession.access_token, CONV, 'browser_task', { goal: NO, start_url: `${f.url}/form` })
+    const card1 = await pendingCard((qq) => /내 계정\(로그인한 브라우저\)으로 .* 일해도 될까요\?/.test(qq))
+    assert.ok(card1, '시작 전에 묻는 카드')
+    await browser.answerCard(A.id, card1.id, '취소')
+    await outcome(call1)
+    assert.ok(await taskEnded(NO), '작업이 끝났다')
+    const t1 = (await tasksOf(A.id)).reverse().find((m) => String(m.content.goal || '').startsWith(NO))
+    assert.equal(t1.content.state, 'cancelled')
+    assert.equal(f.hits.filter((x) => x === 'GET /form').length, hits0, '아무 페이지도 열지 않았다')
+    assert.equal(g1.told.length, 0, '브라우저의 모델은 한 번도 불리지 않았다')
+    // approved: it goes on as before (and does not ask again in that task)
+    const YES = '내 계정으로 하는 작업(승인)'
+    const g2 = toldOf(YES)
+    g2.script([() => ['finish', { summary: '열어 봤어요.' }]])
+    const call2 = mcp(aSession.access_token, CONV, 'browser_task', { goal: YES, start_url: `${f.url}/form` })
+    const card2 = await pendingCard((qq) => /내 계정\(로그인한 브라우저\)으로/.test(qq))
+    assert.ok(card2)
+    await approveOnCard(card2)
+    const r2 = await outcome(call2)
+    assert.equal(r2.out.state, 'done', r2.text)
+    assert.ok(f.hits.filter((x) => x === 'GET /form').length > hits0, '승인한 뒤에 열었다')
   } finally {
     if (prev) await q('update pro_policies set enabled=$3, spec=$4 where tenant_id=$1 and id=$2', [config.tenantId, id, prev.enabled, prev.spec])
     else await q('delete from pro_policies where tenant_id=$1 and id=$2', [config.tenantId, id])

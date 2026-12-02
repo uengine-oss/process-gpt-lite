@@ -5,11 +5,14 @@
 // the policy engine about an action without running or recording it. The decision ledger shows what was
 // decided and how it ended: whoever may decide a pending request (mayDecide) approves or rejects it here, and
 // an action that ran under "record" can be taken back while its window is open. ?d=<decision id> — the link
-// of an approval notification — opens that row.
+// of an approval notification — opens that row. The browser agent's guardrails are a group of their own at the top (GuardrailGroup.vue):
+// a decision and a site scope per item, changed by administrators, with each item's change history; ?g=<policy id> opens one.
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import PersonAvatar from './PersonAvatar.vue'
+// 브라우저 에이전트: the guardrails of a browser task the agent started — decision, site scope, change history (server routes/guardrails.js)
+import GuardrailGroup from './GuardrailGroup.vue'
 import { isEnglish } from '../i18n/lang.js'
 import { useApp } from '../stores/app.js'
 
@@ -30,7 +33,7 @@ const PII_KIND = { resident_id: '주민등록번호', mobile: '휴대전화', em
 const FACT = {
   external: '외부 포함', external_count: '외부 수신자', recipient_count: '받는 사람', recipients: '받는 도메인', pii_count: '개인정보',
   pii_kinds: '개인정보 종류', pii_by_kind: '종류별', classification: '분류', classification_source: '분류 방법', classification_p: '기밀 확률', attachments: '첨부',
-  amount: '금액', merchant: '판매처', new_merchant: '처음 쓰는 판매처', supplier_new: '신규 공급사', category: '분류',
+  amount: '금액', merchant: '판매처', new_merchant: '처음 쓰는 판매처', host: '사이트', supplier_new: '신규 공급사', category: '분류',
   approved: '승인됨', speculative: '되돌릴 수 있는 준비', audience: '공개 대상', features: '기능', open_findings: '열린 위험', security_scan: '보안 점검',
   weekday: '요일', hour: '시', rows: '행', pii_rows: '개인정보 행', destination_external: '외부로', count: '건수',
   sensitive: '민감 표시', class: '동작의 갈래', topic: '민감할 수 있는 주제', topic_source: '판별 방법', topic_p: '민감 확률', topic_model: '판별 모델', relation: '요청한 사람', depth: '깊이', owner_rule: '주인 규칙',
@@ -38,7 +41,7 @@ const FACT = {
 const FACT_ORDER = Object.keys(FACT)
 const VALUE = { confidential: '기밀', general: '일반', public: '일반 공개', internal: '내부', beta: '베타', passed: '통과', failed: '실패',
   format: '형식 일치', logprob: '모델이 글을 읽음', regex: '낱말 일치(모델이 답하지 못함)', unread: '모델이 끊겨 읽지 못함',
-  team: '같은 팀', department: '같은 부서', company: '같은 회사', outside: '조직도 밖', payment: '결제 · 주문', send: '보내기 · 공유', irreversible: '되돌릴 수 없는 일', summary: '요약', content: '원문', allow: '자동 허용', ask: '묻기', deny: '거절' }
+  team: '같은 팀', department: '같은 부서', company: '같은 회사', outside: '조직도 밖', payment: '결제 · 주문', send: '보내기 · 공유', publish: '게시 · 공개 범위', asked: '사람이 시킨 동작', unclear: '확실하지 않은 동작', leave: '규칙의 사이트 밖으로', account: '내 계정으로 일하기', irreversible: '되돌릴 수 없는 일', summary: '요약', content: '원문', allow: '자동 허용', ask: '묻기', deny: '거절' }
 function fmt(k, v) {
   if (typeof v === 'boolean') return v ? '예' : '아니오'
   if (typeof v === 'number' && k.endsWith('_p')) return `${Math.round(v * 100)}%`
@@ -50,6 +53,10 @@ function fmt(k, v) {
 
 // ── tabs
 const tab = ref(route.query.d ? 'ledger' : 'catalog')
+// (a guardrail to open — an administrator's notice of a change asked for in the chat: lib/guardrailChat.js askAdmin)
+const focusGuard = computed(() => String(route.query.g || ''))
+// the browser agent's guardrails have a group of their own (GuardrailGroup.vue), not one per category below
+const isGuard = (p) => (p.spec.scope?.action || []).includes('browser.approval')
 
 // ── the catalog
 const policies = ref([])
@@ -66,7 +73,7 @@ const groups = computed(() => {
   const order = Object.keys(KINDS)
   const first = (p) => { const i = order.indexOf(p.spec.scope?.action?.[0]); return i < 0 ? order.length : i }
   const rank = (p) => ['deny', 'require_approval', 'allow_audit', 'allow'].indexOf(p.spec.decide)
-  const sorted = [...policies.value].sort((a, b) => first(a) - first(b) || rank(a) - rank(b))
+  const sorted = policies.value.filter((p) => !isGuard(p)).sort((a, b) => first(a) - first(b) || rank(a) - rank(b))
   const out = CATS.map(([k, label]) => ({ k, label, items: sorted.filter((p) => p.spec.category === k) }))
   out.push({ k: 'other', label: '기타', items: sorted.filter((p) => !known.has(p.spec.category)) })
   return out.filter((g) => g.items.length)
@@ -146,6 +153,14 @@ const PRESETS = {
     ['개인정보 3,000행 외부로', { rows: 5000, pii_rows: 3000, destination_external: true }],
   ],
   'data.delete': [['30건 삭제', { count: 30 }], ['500건 삭제', { count: 500 }]],
+  'browser.approval': [
+    ['유튜브에 올리기', { class: 'asked', host: 'studio.youtube.com' }],
+    ['유튜브에 공개로 바꾸기', { class: 'publish', host: 'studio.youtube.com' }],
+    ['메일 보내기', { class: 'send', host: 'mail.google.com' }],
+    ['장바구니 · 결제 화면', { class: 'payment', host: 'shop.example.com' }],
+    ['파일 지우기', { class: 'irreversible', host: 'drive.google.com' }],
+    ['무엇인지 확실하지 않은 동작', { class: 'unclear', host: 'studio.youtube.com' }],
+  ],
   'context.access': [
     ['같은 팀 · 원문', { sensitive: false, topic: null, relation: 'team', depth: 'content', owner_rule: 'allow' }],
     ['급여 주제가 보이는 맥락', { sensitive: false, topic: '급여', relation: 'team', depth: 'content', owner_rule: 'allow' }],
@@ -275,6 +290,7 @@ onUnmounted(() => clearInterval(timer))
 
     <!-- the catalog -->
     <template v-if="tab === 'catalog'">
+      <GuardrailGroup :focus="focusGuard" />
       <p v-if="!admin" class="hint ro">정책 켜기·끄기는 관리자만 할 수 있어요. 바꿀 일이 있으면 관리자에게 알려 주세요.</p>
       <p v-if="err" class="err">{{ err }}</p>
       <template v-for="g in groups" :key="g.k">
