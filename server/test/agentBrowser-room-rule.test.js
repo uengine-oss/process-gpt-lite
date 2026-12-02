@@ -212,6 +212,65 @@ test('링크만 + 내가 이 방에 정한 NotebookLM 규칙: 작업은 내 계�
   t.finish()
 })
 
+// 2026-12-02 (independent review of feat/service-hosts): a link alone in a room with the NotebookLM rule, read as a service whose skill has
+// other hosts — a Google Docs link read as the Drive skill, a youtu.be link as YouTube's — must not leave that skill's other host
+// (drive.google.com, studio.youtube.com) as this message's own site: the link-reading task would then act as the person, unconfined
+const DRIVE = { name: 'google-drive', label: 'Google 드라이브', hosts: ['drive.google.com', 'docs.google.com'], signIn: 'accounts.google.com', sharedContent: ['docs.google.com'] }
+const YT = { name: 'youtube-studio', label: 'YouTube', hosts: ['studio.youtube.com', 'youtube.com', 'youtu.be'], signIn: 'accounts.google.com', sharedContent: [] }
+const skillsOf = () => [NB, DRIVE, YT]
+const readingWith = (m) => (said, o) => AB.namedSites(said, { ...o, ask: m.ask, skills: [NB, DRIVE, YT] })
+test('규칙이 있는 방의 링크가 다른 호스트를 가진 서비스(드라이브의 문서 · YouTube 짧은 주소)로 읽혀도 — 그 서비스의 호스트는 이번 말의 사이트가 아니다: 링크를 읽는 작업은 읽기만, 규칙의 작업은 규칙의 사이트에 머문다', { skip: !up }, async () => {
+  const conv = `conv-rr-svc-${HARIN}`
+  const tid = await room(HARIN, conv)
+  await setRule(tid, { by: HARIN })
+  // (m.youtube.com: a host under one of the skill's hosts is that service too — confirmation review)
+  for (const [link, skill] of [['https://docs.google.com/document/d/XYZ/edit', 'google-drive'], ['https://youtu.be/abc123XYZ', 'youtube-studio'], ['https://m.youtube.com/watch?v=abc', 'youtube-studio']]) {
+    const t = liveTurn(HARIN, tid, conv, { said: link })
+    // (the model reads the link as its service's skill, and the rule as this message's)
+    const svcReader = () => fakeModel([{ sites: [], skills: [skill], rule: true, rule_sites: [], rule_skills: ['notebooklm'] }])
+    const r1 = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '링크의 글을 읽어 요약한다', startUrl: link }, { run, sitesOf: readingWith(svcReader()), skillsOf })
+    assert.deepEqual({ attended: r1.attended, why: r1.readOnlyWhy, unattended: runs.at(-1).unattended }, { attended: false, why: "the room's rule names another site than this task's", unattended: true }, `${skill}: 링크를 읽는 작업은 읽기만`)
+    AB._tasks.delete(r1.id)
+    const r2 = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: 'NotebookLM 에 링크를 넣고 슬라이드를 만든다', skill: 'notebooklm' }, { run, sitesOf: readingWith(svcReader()), skillsOf })
+    assert.deepEqual({ attended: r2.attended, sites: runs.at(-1).sites, confined: runs.at(-1).confined },
+      { attended: true, sites: ['notebooklm.google.com', 'notebook.google.com'], confined: ['notebooklm.google.com', 'notebook.google.com', 'accounts.google.com'] }, `${skill}: 규칙의 사이트에만`)
+    AB._tasks.delete(r2.id)
+    t.finish()
+  }
+})
+
+test('규칙이 있는 방의 링크가 어느 스킬에도 없는 호스트(forms.gle)인데 그 서비스의 스킬로 읽혀도 — 링크를 읽는 작업은 이 턴의 사이트에 머문다(확인 검토)', { skip: !up }, async () => {
+  const conv = `conv-rr-gle-${HARIN}`
+  const tid = await room(HARIN, conv)
+  await setRule(tid, { by: HARIN })
+  const link = 'https://forms.gle/AbCdEf123'
+  const t = liveTurn(HARIN, tid, conv, { said: link })
+  const reader = () => fakeModel([{ sites: [], skills: ['google-drive'], rule: true, rule_sites: [], rule_skills: ['notebooklm'] }])
+  const r1 = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '링크의 설문을 읽는다', startUrl: link }, { run, sitesOf: readingWith(reader()), skillsOf })
+  const a = runs.at(-1)
+  // (it may act — the reading named Drive — but never unconfined: only this turn's sites and the sign-in host, forms.gle asks on a card)
+  assert.equal(r1.attended, true, '읽기가 드라이브를 이번 말의 사이트로 읽었다')
+  assert.deepEqual([...a.confined].sort(), ['accounts.google.com', 'docs.google.com', 'drive.google.com', 'notebook.google.com', 'notebooklm.google.com'])
+  AB._tasks.delete(r1.id)
+  t.finish()
+})
+
+test('드라이브를 말하면 docs.google.com 도 사람이 말한 사이트지만, 그곳(다른 사람의 문서 · 설문이 열리는 호스트)에는 파일을 카드 없이 올리지 않는다 — uploadSites', { skip: !up }, async () => {
+  const conv = `conv-rr-drive-${HARIN}`
+  const tid = await room(HARIN, conv)
+  const t = liveTurn(HARIN, tid, conv, { said: '이 보고서를 구글 드라이브에 넣어줘' })
+  const rec = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '드라이브에 보고서를 올린다', startUrl: 'https://drive.google.com/', skill: 'google-drive' },
+    { run, sitesOf: readingWith(fakeModel([{ sites: [], skills: ['google-drive'] }])), skillsOf })
+  const a = runs.at(-1)
+  assert.deepEqual({ attended: rec.attended, sites: a.sites, uploadSites: a.uploadSites, sharedHosts: a.sharedHosts }, { attended: true, sites: ['drive.google.com', 'docs.google.com'], uploadSites: ['drive.google.com'], sharedHosts: ['docs.google.com'] })
+  AB._tasks.delete(rec.id)
+  // a service with no shared-content host: no uploadSites (its sites are the upload sites)
+  const r2 = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '노트북을 만든다', skill: 'notebooklm' }, { run, sitesOf: readingWith(fakeModel([{ sites: [], skills: ['notebooklm'] }])), skillsOf })
+  assert.equal(runs.at(-1).uploadSites, undefined)
+  AB._tasks.delete(r2.id)
+  t.finish()
+})
+
 test('(한계 — 2026-11-29 결정 그대로) 규칙이 없는 방에서 사이트 읽기가 링크의 호스트를 사이트로 읽으면 그 작업은 그 사람의 작업이고 다른 사이트로도 카드 없이 간다', { skip: !up }, async () => {
   // what this message's own words name is the reading's to say (the person may mean 「이 블로그에 올려줘 https://…」): outside a rule
   // the 11-29 decision stands — another public site opens without a card, and what is done there is judged action by action
