@@ -318,7 +318,7 @@ test('사이트 읽기가 한 번 오지 않으면 한 번 더 — 두 번째에
   AB._tasks.delete(rec.id)
 })
 
-test('두 번 다 오지 않으면: 그 턴의 첫 번째는 작업을 시작하지 않고 에이전트에게 지금 다시 부르라고(사람에게 묻지 말고), 두 번째는 예전처럼 읽기만 — 사람에게 한 줄로 알리라고', { skip: !up }, async () => {
+test('두 번 다 오지 않으면: 그 턴의 첫 번째는 작업을 시작하지 않고 에이전트에게 지금 다시 부르라고(사람에게 묻지 말고), 두 번째는 읽기만이 아니라 시작 전에 카드로 묻는다(2026-12-02 운영 — 빈 브라우저가 Gemini 로그인 화면에서 멈춤)', { skip: !up }, async () => {
   const conv = `conv-rr-unread-${HARIN}`
   const tid = await room(HARIN, conv)
   await setRule(tid, { by: HARIN })
@@ -331,19 +331,31 @@ test('두 번 다 오지 않으면: 그 턴의 첫 번째는 작업을 시작하
     const rows = (await J.read({ userId: HARIN, threadId: tid })).filter((r) => r.kind === 'browser_task_unread')
     assert.deepEqual(rows.map((r) => ({ read: r.data.sites_read, failed: r.data.sites_read_failed })), [{ read: 'none, asked twice', failed: ['timeout', 'timeout'] }])
   }
-  // the second time in that turn: the task starts as before, reading only — and the agent tells the person, it does not try again
+  // the second time in that turn: the person is there and the task does not know where to work — rather than reading only in an empty
+  // browser (it meets the sign-in page), it asks them first on its card whether it may work as them on the skill's sites, and stays there
   const rec = await call(HARIN, conv, fakeModel([timeout(), new Error('LLM 502: words of the gateway')]))
-  assert.deepEqual({ attended: rec.attended, why: rec.readOnlyWhy }, { attended: false, why: "no reading of the person's words came (asked twice)" })
-  assert.equal(runs.at(-1).unattended, true)
-  assert.equal(runs.at(-1).readOnlyWhy, rec.readOnlyWhy, '카드에도')
+  assert.deepEqual({ attended: rec.attended, why: rec.readOnlyWhy, asked: rec.askedSites }, { attended: true, why: '', asked: 'no reading' })
+  const a = runs.at(-1)
+  assert.deepEqual({ unattended: a.unattended, own: a.own, sites: a.sites, confined: a.confined },
+    { unattended: false, own: true, sites: ['notebooklm.google.com', 'notebook.google.com'], confined: ['notebooklm.google.com', 'notebook.google.com', 'accounts.google.com'] })
+  assert.match(a.askFirst, /^어느 사이트에서 일할지 말씀을 읽는 판단이 이번에 오지 않았어요\. 에이전트가 시작한 이 작업이 내 계정\(로그인한 브라우저\)으로 notebooklm\.google\.com · notebook\.google\.com 에서 일해도 될까요\?/)
   const out = AB.resultShape({ ...rec, result: { state: 'done' } })
-  assert.equal(out.read_only_why, rec.readOnlyWhy)
-  assert.match(out.note, /Do not start another browser task for this now\. Tell the person in one line/)
-  assert.match(out.note, /Do not ask them to sign in or to allow their account/)
-  assert.doesNotMatch(out.note, /the person names it|start the same browser_task/)
-  assert.match(AB.liveShape(rec, { state: 'running' }).note, /Again no reading/)
+  assert.equal(out.read_only_why, undefined)
   const d = await journalOf(rec)
-  if (journal) assert.deepEqual({ read: d?.sites_read, failed: d?.sites_read_failed, why: d?.read_only_why, rule: d?.room_rule }, { read: 'none, asked twice', failed: ['timeout', 'model service 502'], why: rec.readOnlyWhy, rule: 'not known (no reading came)' })
+  if (journal) assert.deepEqual({ read: d?.sites_read, failed: d?.sites_read_failed, why: d?.read_only_why, rule: d?.room_rule, asks: d?.asks_first, attended: d?.attended },
+    { read: 'none, asked twice', failed: ['timeout', 'model service 502'], why: undefined, rule: 'not known (no reading came)', asks: 'no reading', attended: true })
+  // (with no start address and no skill there is nothing to ask about: the task reads as before, and the agent tells the person in one line)
+  const bare = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '알아본다' }, { run, sitesOf: reading(fakeModel([timeout(), timeout()])) })
+  assert.deepEqual({ attended: bare.attended, why: bare.readOnlyWhy }, { attended: false, why: "no reading of the person's words came (asked twice)" })
+  assert.equal(runs.at(-1).unattended, true)
+  assert.equal(runs.at(-1).readOnlyWhy, bare.readOnlyWhy, '카드에도')
+  const outB = AB.resultShape({ ...bare, result: { state: 'done' } })
+  assert.equal(outB.read_only_why, bare.readOnlyWhy)
+  assert.match(outB.note, /Do not start another browser task for this now\. Tell the person in one line/)
+  assert.match(outB.note, /Do not ask them to sign in or to allow their account/)
+  assert.doesNotMatch(outB.note, /the person names it|start the same browser_task/)
+  assert.match(AB.liveShape(bare, { state: 'running' }).note, /Again no reading/)
+  AB._tasks.delete(bare.id)
   t.finish()
   AB._tasks.delete(rec.id)
   // (a new turn counts afresh)
