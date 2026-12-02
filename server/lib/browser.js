@@ -1026,7 +1026,7 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // sign-in hosts — lib/agentBrowser.js startTask): another host opens only after the person approves it on a card (leaveGate)
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1047,6 +1047,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     // (a task the agent started stays one when it goes on — its goal is still the agent's — with the sites it had)
     byAgent = byAgent || !!e.byAgent
     if (!sites && Array.isArray(e.sites)) sites = e.sites
+    if (!uploadSites && Array.isArray(e.uploadSites)) uploadSites = e.uploadSites
     // (…and stays on the room rule's sites when that is all it had — confined)
     if (!confined && Array.isArray(e.confined)) { confined = e.confined; if (!confinedBy && e.confinedBy) confinedBy = e.confinedBy }
     // (a card that asked first whether it may work as the person and was never approved — declined, stopped, unanswered — asks again when
@@ -1073,7 +1074,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
     ...(conv && !String(conv).startsWith('none:') ? { conv: String(conv) } : {}),
     ...(askFirst && !unattended ? { askFirst, askedOk: false } : {}),
-    ...(byAgent ? { byAgent: true, sites, ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
+    ...(byAgent ? { byAgent: true, sites, ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', content)
   if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null })
   s.planning.set(card.id, false)
@@ -1153,7 +1154,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   })
   const task = { id: card.id, userId, threadId, goal, files, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
     // a resumed task's log goes on from what it did (its summary lists both); one that carries on starts its own
-    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && !unattended && Array.isArray(confined) ? confined : null, confinedBy: confinedBy || null, noVault: !!noVault || fresh, sites, fresh, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
+    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && !unattended && Array.isArray(confined) ? confined : null, confinedBy: confinedBy || null, uploadSites: Array.isArray(uploadSites) ? uploadSites : null, noVault: !!noVault || fresh, sites, fresh, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
     gates, guarded, gatedUrl: null, walls: {}, stale: 0, prev: null, stuckWaits: 0, judged: null, skill: sk?.name || null, signIn: sk?.signIn || '',
     // cancel ends whatever step is under way (abort), 다시 시도 only the current one (retry, per turn)
     abort: new AbortController(), retry: null, signal: null,
@@ -3186,7 +3187,8 @@ export async function uploadAllowed(s, task, f, signal, { ask = judge, wait = wa
   const key = uploadKey(fileId(f), host)
   if (task.uploadOk.has(key)) return { yes: true }
   if (task.unattended || !host) return { yes: false, why: 'this file was not attached to this task and nobody is here to allow uploading it; do not upload it' }
-  if (task.byAgent ? onNamedSite(host, task.sites) : !!task.own) { task.uploadOk.add(key); return { yes: true } }
+  // (uploadSites: the named sites minus hosts where other people's documents open — lib/agentBrowser.js startTask)
+  if (task.byAgent ? onNamedSite(host, task.uploadSites || task.sites) : !!task.own) { task.uploadOk.add(key); return { yes: true } }
   const said = [task.asked, ...(task.heard || [])].map((x) => String(x || '').trim()).filter(Boolean)
   if (said.length) {
     const r = await bounded(ask({ timeoutMs: 6000, question: UPLOAD_QUESTION(), options: UPLOAD_OPTIONS(),

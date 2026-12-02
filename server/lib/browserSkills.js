@@ -56,7 +56,9 @@ export function browserSkills() {
       const { fields } = parseSkill(md)
       if (fields.metadata?.runs_in !== 'browser' || !fields.name || list.some((s) => s.name === fields.name)) continue
       const startUrl = fields.metadata.start_url || ''
-      list.push({ name: fields.name, description: fields.description || '', startUrl, signIn: fields.metadata.sign_in || '', label: fields.metadata.label || '', file, hosts: hostsOf(fields.metadata.hosts, startUrl) })
+      // (shared_content: hosts of this service where other people's documents and forms open — files go up there only after a card each)
+      list.push({ name: fields.name, description: fields.description || '', startUrl, signIn: fields.metadata.sign_in || '', label: fields.metadata.label || '', file, hosts: hostsOf(fields.metadata.hosts, startUrl),
+        sharedContent: hostsOf(fields.metadata.shared_content) })
     }
   }
   cache = { at: Date.now(), list }

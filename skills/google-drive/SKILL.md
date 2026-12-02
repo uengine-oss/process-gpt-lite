@@ -6,12 +6,13 @@ metadata:
   label: Google 드라이브
   start_url: https://drive.google.com/
   hosts: drive.google.com, docs.google.com
+  shared_content: docs.google.com
   sign_in: accounts.google.com
 ---
 
 # Google 드라이브에서 파일 찾기 · 올리기 · 받기
 
-이 사이트는 사람의 Google 드라이브(drive.google.com)와 드라이브의 문서 · 시트 · 슬라이드를 여는 Google 문서 편집기(docs.google.com)다. 두 주소는 같은 서비스다. Gmail · 캘린더 같은 다른 Google 서비스는 이 스킬의 사이트가 아니다.
+이 사이트는 사람의 Google 드라이브(drive.google.com)와 드라이브의 문서 · 시트 · 슬라이드를 여는 Google 문서 편집기(docs.google.com)다. 두 주소는 같은 서비스다. Gmail · 캘린더 같은 다른 Google 서비스는 이 스킬의 사이트가 아니다. docs.google.com에는 다른 사람이 공유한 문서와 설문(Forms)도 열린다 — 그곳에 이 작업의 파일을 올리거나 설문을 제출할 때는 사람에게 한 번씩 묻는다.
 
 ## 로그인
 - Google 계정 로그인 화면이 나오면 google-sign-in 스킬을 read_skill로 읽고 그대로 로그인한다(저장된 로그인은 fill_secret, 2단계 인증은 사람에게).

@@ -57,10 +57,11 @@ const ASK = {
   slow: '판단이 느린 날: 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
   unread: '판단이 오지 않는 날: 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
   tube: '튜브 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
+  tubeone: '튜브원 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
 }
 // (the person's room rule for F-AB-07 — their own words, as the room's notice message keeps them)
 const RULE_SAID = '앞으로 이 방에 올리는 링크는 스튜디오에서 오디오 보고서로 만들어 줘'
-const caseOf = (t) => (t.includes('튜브 스튜디오') ? 'tube' : t.includes('판단이 느린 날') ? 'slow' : t.includes('판단이 오지 않는 날') ? 'unread' : t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes(ASK.link) ? 'link' : 'audio')
+const caseOf = (t) => (t.includes('튜브원 스튜디오') ? 'tubeone' : t.includes('튜브 스튜디오') ? 'tube' : t.includes('판단이 느린 날') ? 'slow' : t.includes('판단이 오지 않는 날') ? 'unread' : t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes(ASK.link) ? 'link' : 'audio')
 const GOAL = {
   audio: '스튜디오에서 오디오 보고서를 생성하고 다운로드한다',
   ask: '스튜디오에서 어느 목소리로 할지 사람에게 물어 정한 뒤 오디오를 만든다',
@@ -70,8 +71,9 @@ const GOAL = {
   slow: '스튜디오에서 오디오 보고서를 만들어 받는다(판단이 느린 날)',
   unread: '스튜디오에서 오디오 보고서를 만들어 받는다(판단이 오지 않는 날)',
   tube: '튜브 스튜디오에서 오디오 보고서를 만들어 받는다',
+  tubeone: '튜브원 스튜디오에서 오디오 보고서를 만들어 받는다',
 }
-const WAIT_MS = { audio: 7000, ask: 1000, handback: 9000, link: 2000, slow: 2000, unread: 2000, tube: 2000 }
+const WAIT_MS = { audio: 7000, ask: 1000, handback: 9000, link: 2000, slow: 2000, unread: 2000, tube: 2000, tubeone: 2000 }
 const readings = [] // the site readings the fake model got: {model, said: 'slow' | 'unread' | …} (F-AB-08)
 const STEPS = ['스튜디오에서 오디오 보고서 만들기', '파일 받아 오기', '결과 알려 주기']
 const VOICES = ['차분한 목소리', '밝은 목소리']
@@ -97,6 +99,9 @@ function browserMove(goal, b) {
     if (!s.noted) { s.noted = chose || '(답 없음)'; return ['note', { text: `고른 목소리: ${s.noted}` }] }
     return ['finish', { summary: `${s.noted}로 오디오를 만들었어요.` }]
   }
+  // (F-AB-09: type a title first — typing on a site the person did not name asks; on one they named it goes on)
+  if ((kase === 'tube' || kase === 'tubeone') && !s.typed && el(b, '제목')) { s.typed = true; return ['type', { i: el(b, '제목').i, text: '시연 보고서' }] }
+  if ((kase === 'tube' || kase === 'tubeone') && s.typed && !s.afterType) { s.afterType = true; if (/^not done/.test(lastTool(b))) return ['finish', { summary: '제목을 입력하지 못했어요.' }] }
   // (a task that only reads is refused 「생성」: it ends there — F-AB-07 without a rule)
   if (kase === 'link' && /^not done/.test(lastTool(b))) return ['finish', { summary: '읽기만 하는 작업이라 만들지 못했어요.' }]
   if (s.dl) return ['finish', { summary: kase === 'handback' ? '긴 오디오 보고서를 만들어 받았어요.' : '오디오 보고서를 만들어 받았어요.' }]
@@ -121,6 +126,8 @@ function answerLlm(b) {
     if (day === 'slow') return { content: JSON.stringify({ sites: ['127.0.0.1'], skills: [] }) }
     // (F-AB-09: the person names the skill's site by its label — the reading gives the skill, whose hosts are one service)
     if (user.includes(`The person's own words: "${ASK.tube}"`)) return { content: JSON.stringify({ sites: [], skills: ['fake-tube'] }) }
+    // (the control: a skill whose hosts leave tube.localhost out)
+    if (user.includes(`The person's own words: "${ASK.tubeone}"`)) return { content: JSON.stringify({ sites: [], skills: ['fake-tube-one'] }) }
     if (/Their standing rule for this room, in their own words: /.test(user)) return { content: JSON.stringify({ sites: [], skills: [], rule: true, rule_sites: ['127.0.0.1'], rule_skills: [] }) }
     if (user.includes(`The person's own words: "${ASK.link}"`)) return { content: JSON.stringify({ sites: [], skills: [] }) }
     return { content: JSON.stringify({ sites: ['127.0.0.1'] }) }
@@ -141,7 +148,7 @@ function answerLlm(b) {
   return { content: b.response_format ? '{}' : 'OK' }
 }
 // (the effect gate — server lib/browser.js EFFECT_OPTIONS: removing cannot be undone, generating stays in the person's own workspace)
-const effectOf = (state) => { const c = /Control: "([^"]*)"/.exec(state)?.[1] || /Web address: "([^"]*)"/.exec(state)?.[1] || ''; return /삭제|delete/i.test(c) ? { irreversible: 0.92 } : /생성/.test(c) ? { own: 0.9 } : { look: 0.9 } }
+const effectOf = (state) => { const c = /Control: "([^"]*)"/.exec(state)?.[1] || /Web address: "([^"]*)"/.exec(state)?.[1] || ''; return /삭제|delete/i.test(c) ? { irreversible: 0.92 } : /생성|제목/.test(c) ? { own: 0.9 } : { look: 0.9 } }
 const judgeOf = (keys, state = '') => (keys.includes('irreversible') ? effectOf(state) : keys.includes('login_needed') ? { ok: 1 } : keys.includes('idle') ? { busy: 1 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { other: 1 })
 
 // ---- the fake deepagents: to-dos, then Lite's /mcp/browser in the middle of its stream, then the answer from the result ----
@@ -183,7 +190,7 @@ async function runAgent(body, res) {
   }
   const args = c === 'tidy' ? { goal: GOAL.tidy, start_url: `${notes.url}/notebooks?n=3` }
     // (F-AB-09: the agent starts on the skill's other host — the same service)
-    : c === 'tube' ? { goal: GOAL.tube, start_url: `${site.url.replace('127.0.0.1', 'tube.localhost')}?ms=${WAIT_MS.tube}`, skill: 'fake-tube' }
+    : c === 'tube' || c === 'tubeone' ? { goal: GOAL[c], start_url: `${site.url.replace('127.0.0.1', 'tube.localhost')}?ms=${WAIT_MS[c]}`, skill: c === 'tube' ? 'fake-tube' : 'fake-tube-one' }
     : { goal: GOAL[c], start_url: `${site.url}?ms=${WAIT_MS[c]}`, skill: 'fake-studio' }
   say({ type: 'token', content: '스튜디오 사이트에서 직접 만들게요.' })
   say({ type: 'tool_start', tool: 'browser_task', input: args })
@@ -245,6 +252,8 @@ test.beforeAll(async () => {
   // (F-AB-09: a skill whose hosts are one service on two names — 127.0.0.1 and tube.localhost, both this machine)
   fs.mkdirSync(path.join(skills, 'fake-tube'))
   fs.writeFileSync(path.join(skills, 'fake-tube', 'SKILL.md'), '---\nname: fake-tube\ndescription: 시험용 튜브 스튜디오에서 보고서 · 오디오를 만들고 파일로 받아 온다.\nmetadata:\n  runs_in: browser\n  label: 튜브 스튜디오\n  hosts: 127.0.0.1, tube.localhost\n---\n시험용.\n')
+  fs.mkdirSync(path.join(skills, 'fake-tube-one'))
+  fs.writeFileSync(path.join(skills, 'fake-tube-one', 'SKILL.md'), '---\nname: fake-tube-one\ndescription: 시험용 — 호스트가 하나뿐인 튜브원 스튜디오.\nmetadata:\n  runs_in: browser\n  label: 튜브원 스튜디오\n  hosts: 127.0.0.1\n---\n시험용.\n')
   S = await startStack({ tenant: TENANT, apiFrom: 9061, webFrom: 5461, env: {
     PRO_LLM_BASE_URL: `http://127.0.0.1:${LLM_PORT}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
     PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake',
@@ -612,7 +621,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
 }
 
 for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
-  test(`F-AB-09 ${label}: 서비스의 범위는 브라우저 스킬이 정한다 — 「튜브 스튜디오」라고만 말해도 그 스킬의 두 호스트에서 내 계정으로 카드 없이 만든다`, async ({ browser }) => {
+  test(`F-AB-09 ${label}: 서비스의 범위는 브라우저 스킬이 정한다 — 「튜브 스튜디오」라고만 말해도 그 스킬의 두 호스트에서 내 계정으로 카드 없이 입력하고 만든다, 그 호스트가 없는 스킬이면 입력을 묻는다`, async ({ browser }) => {
     test.setTimeout(150_000)
     const phone = opts === PHONE
     delete runs[GOAL.tube]
@@ -631,9 +640,26 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     await row.scrollIntoViewIfNeeded()
     await shot(p, `f-ab-09-${phone ? 'phone' : 'pc'}-skill-hosts`)
     // it generates and fetches the report there — no card asked anything (generating on a site her words named)
+    // (it typed the title on tube.localhost and generated — no card: typing on a site her words named)
     await expect(answers(p).last().locator('.bubble')).toContainText('오디오 보고서를 만들어 받았어요.', { timeout: 60_000 })
     await expect(p.locator('.row.k-choice')).toHaveCount(0)
     expect(p.errors).toEqual([])
     await p.context().close()
+    // the control: a skill whose hosts leave tube.localhost out — the same typing there asks on a card (the skill's hosts are what count)
+    delete runs[GOAL.tubeone]
+    const tid2 = await clearMain(A)
+    const p2 = await open(browser, A, opts)
+    await send(p2, ASK.tubeone)
+    const card = p2.locator('.row.k-choice').last()
+    await expect(card).toContainText('tube.localhost의 「제목」에 입력할까요?', { timeout: 60_000 })
+    await expect(card).toContainText('사람이 말하지 않은 사이트에 입력하는 동작은 승인한 뒤에만 해요')
+    const [t2] = (await tasksOf(A.id)).filter((t) => t.thread_id === tid2)
+    expect(t2.content.sites).toEqual(['127.0.0.1'])
+    await card.scrollIntoViewIfNeeded()
+    await shot(p2, `f-ab-09-${phone ? 'phone' : 'pc'}-other-host-asks`)
+    await card.locator('.ghost-btn').click()
+    await expect(answers(p2).last().locator('.bubble')).toContainText('제목을 입력하지 못했어요.', { timeout: 60_000 })
+    expect(p2.errors).toEqual([])
+    await p2.context().close()
   })
 }

@@ -6,6 +6,7 @@ const PAGE = `<!doctype html><html lang="ko"><meta charset="utf-8"><title>스튜
 <div id="src">소스 0개</div>
 <input id="file" type="file" aria-label="파일 업로드" onchange="document.getElementById('src').textContent='소스 1개: '+this.files[0].name">
 <button id="pick" onclick="document.getElementById('file').click()">파일 고르기</button>
+<input id="title" aria-label="제목" placeholder="제목">
 <button id="go" onclick="start()">생성</button>
 <div id="nlm"><div id="src2">소스 0개</div>
 <button id="nlmup" onclick="pickNlm()">파일 업로드</button>
