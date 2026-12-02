@@ -398,7 +398,7 @@ function runBrowser({ user, session, threadId, goal, startUrl, skill, files = []
   // (a turn the server composed — a teammate's words picked up, a Home card's action: none of it is the person's own asking, so a purchase
   // control waits for their approval — review PR #105 round 3)
   const words = own ? (turnCtx.getStore()?.composed ? [] : [String(asked?.text ?? ''), ...said.filter(Boolean)]) : null
-  browserStarts.push({ threadId, goal, startUrl: startUrl || '', skill: skill || '', files: files.map((f) => f.name), own, background, said: words, where: where || '' })
+  browserStarts.push({ threadId, goal, startUrl: startUrl || '', skill: skill || '', files: files.map((f) => f.name), own, background, said: words, ...(where ? { where } : {}) })
   if (browserStarts.length > 20) browserStarts.shift()
   // the person's words go along (behind a task that waits for them, its card offers them as that task's answer — the first choice
   // is what the judge found likeliest: lib/browserQueue.js queueDefault); a task this turn finishes first comes before it
