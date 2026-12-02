@@ -391,6 +391,28 @@ test('검토 1: 하던 동작(느린 페이지 열기)은 끊지 않고 끝까�
   assert.ok(!sent.slice(idle + 1).some((m) => ['click', 'fill', 'fillSecret', 'navigate', 'type', 'key', 'attach'].includes(m.op)), `놓은 뒤 PC 에 간 동작 없음: ${sent.slice(idle + 1).map((m) => m.op).join(',')}`)
 })
 
+test('확인 검토: 페이지를 기다리는 동작(wait_for_page, 5분)은 옮기기를 누르면 곧 끝나고 서버로 옮긴다 — 읽기만 하는 기다림은 옮기기를 붙잡지 않는다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const goal = '기다리는 중 옮기기'
+  let result = ''
+  const p = run(goal, [
+    ['wait_for_page', { minutes: 5, until_text: '절대 나오지 않는 글' }],
+    (b) => { result = String([...b.messages].reverse().find((m) => m.role === 'tool')?.content || ''); return ['note', { text: lastSnap(b).url }] },
+    ['finish', { summary: '서버에서 끝냈어요.' }],
+  ], { startUrl: `${site.url}/shop?from=move-wait` })
+  // the wait is under way on the PC (the model asked for it)
+  const c = await until(async () => { const x = await card(goal); return x?.content?.where?.kind === 'local' && scripts[goal].i >= 1 ? x : null })
+  assert.ok(c)
+  await sleep(1500)
+  const t0 = Date.now()
+  assert.equal(await browser.routeTo(user, c.id, 'server'), true)
+  const r = await p
+  assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
+  assert.equal(r.where.kind, 'server')
+  assert.ok(Date.now() - t0 < 15_000, `5분 기다림을 다 채우지 않았다(${Date.now() - t0} ms)`)
+  assert.match(result, /^stopped: the person moved this task/, result.slice(0, 120))
+})
+
 test('검토 2: 서버 브라우저가 열리지 않으면 옮기지 않고 PC 에서 이어서 끝낸다 — PC 는 놓이지 않는다', { skip }, async () => {
   if (!pcLink()) await startPc()
   const { ServerDriver } = await import('../lib/browserServer.js')

@@ -1398,6 +1398,40 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
   task.told ||= []
   try {
   for (let turn = 0; !task.cancelled; turn++) {
+    // Only between turns, with no action of this task still running: what is left of an action (a box looked up, then a value typed, an
+    // approval answered late, a mailed code) never lands on the next browser, nor on the next task's page on this PC (review 2026-12-02 #1
+    // and its verification). An action left running after its time limit holds the move until it ends — the turns go on meanwhile.
+    // (before the budget: a move asked for during the last action of the budget is not dropped — the task ends on this server)
+    // An action that never ends (cut by 다시 시도 or words in the chat, its card replaced) holds the move for at most MOVE_HOLD: then the
+    // move is given up, saying so — never 「옮기는 중」 for good
+    if (task.moveTo === 'server' && task.actions?.size && !s.driver.lost) {
+      task.moveHeldAt ||= Date.now()
+      if (Date.now() - task.moveHeldAt > MOVE_HOLD.ms) {
+        task.moveTo = null
+        task.moveHeldAt = 0
+        jot(task, 'to_server_failed', { why: 'action' })
+        say(task, L('하던 동작이 끝나지 않아 서버로 옮기지 못했어요 — PC 에서 이어서 해요', "The action under way didn't end, so it wasn't moved — it goes on on the PC"))
+      } else if (!task.moveHeld) { task.moveHeld = true; say(task, L('하던 동작이 끝나면 서버 브라우저로 옮겨요', "Moving to the server's browser once the action under way ends")) }
+    } else if (task.moveTo === 'server' && !s.driver.lost) {
+      task.moveTo = null
+      task.moveHeld = false
+      task.moveHeldAt = 0
+      // (moving: a second 「서버에서 이어서」 while this one is on its way is not another move)
+      task.moving = true
+      try {
+        if (s.driver.kind === 'local' && !s.driver.lost) {
+          const was = s.driver
+          const moved = await toServer(s, task, messages, { url: was.url(), device: was.device || {}, asked: true, from: was })
+            .then(() => true, (e) => { console.warn(`[browser] task ${task.id}: to the server`, e.message); return false })
+          if (!moved) {
+            jot(task, 'to_server_failed', { why: 'server' })
+            say(task, L('서버 브라우저를 열지 못해 PC 에서 이어서 해요', "The server's browser didn't open, so it goes on on the PC"))
+          }
+        }
+      } finally { task.moving = false }
+      turn--
+      continue
+    }
     // the budget: BLOCK actions, one more block at a time while the last one made progress (lib/browserProgress.js), never past HARD
     if (turn >= task.budget) {
       const b = budgetAfter(task.trail, turn, task.budget)
@@ -1420,30 +1454,6 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       continue
     }
     // the person moved it from their PC to this server's browser (「서버에서 이어서」 on its card while it worked there — moveToServer)
-    // Only between turns, with no action of this task still running: what is left of an action (a box looked up, then a value typed, an
-    // approval answered late, a mailed code) never lands on the next browser, nor on the next task's page on this PC (review 2026-12-02 #1
-    // and its verification). An action left running after its time limit holds the move until it ends — the turns go on meanwhile.
-    if (task.moveTo === 'server' && task.actions?.size) {
-      if (!task.moveHeld) { task.moveHeld = true; say(task, L('하던 동작이 끝나면 서버 브라우저로 옮겨요', "Moving to the server's browser once the action under way ends")) }
-    } else if (task.moveTo === 'server') {
-      task.moveTo = null
-      task.moveHeld = false
-      // (moving: a second 「서버에서 이어서」 while this one is on its way is not another move)
-      task.moving = true
-      try {
-        if (s.driver.kind === 'local' && !s.driver.lost) {
-          const was = s.driver
-          const moved = await toServer(s, task, messages, { url: was.url(), device: was.device || {}, asked: true, from: was })
-            .then(() => true, (e) => { console.warn(`[browser] task ${task.id}: to the server`, e.message); return false })
-          if (!moved) {
-            jot(task, 'to_server_failed', { why: 'server' })
-            say(task, L('서버 브라우저를 열지 못해 PC 에서 이어서 해요', "The server's browser didn't open, so it goes on on the PC"))
-          }
-        }
-      } finally { task.moving = false }
-      turn--
-      continue
-    }
     // this server's browser closed under the task (it crashed: every tab of it went with it): the task ends saying so — the next task opens
     // the browser again
     if (s.driver.kind === 'server' && (s.driver.closed || (s.gen != null && s.driver.browser?.gen !== s.gen))) {
@@ -2303,6 +2313,8 @@ const SPECIAL = new Set([OFFLINE, TO_SERVER, PC_BACK, GAVE_UP, 'cancelled'])
 export const choseLine = (label) => `The user chose: ${label}. Continue with that choice.`
 // how long a paused task waits for its PC before it stops (tests shorten it)
 export const OFFLINE_WAIT = { ms: 30 * 60 * 1000 }
+// how long a move to this server waits for an action of the task that is still running before it is given up (tests shorten it)
+export const MOVE_HOLD = { ms: 2 * 60 * 1000 }
 // times a task reopens the browser of a PC that is still linked (its window gone, the app restarting it) before it pauses
 export const MAX_REOPENS = 3
 function brokenReason(device, host) {
@@ -2531,6 +2543,8 @@ async function waitForPage(s, task, a) {
     for (let n = 0; ; n++) {
       if (task.cancelled) return 'cancelled'
       if (task.over?.()) return 'done: this task is over'
+      // (only reads the page: a move to this server ends it — moveToServer)
+      if (task.moveTo) return 'stopped: the person moved this task to another browser; look at the page again'
       const text = await pageWords(s)
       if (text !== null && until && text.includes(until)) return `done: "${until}" is on the page now`
       if (text !== null && gone && !text.includes(gone)) return `done: "${gone}" is no longer on the page`
@@ -3065,7 +3079,8 @@ async function signInTurn(ln, host) {
     task?.dog?.hold()
     say(task, L(`'${other.task?.title || other.title}' 작업이 ${k}에 로그인하는 중이라 기다리는 중`, `Waiting: '${other.task?.title || other.title}' is signing in to ${k}`))
     try {
-      while ((other = holder()) && Date.now() - t0 < SIGNIN_WAIT.ms) await pause(SIGNIN_WAIT.everyMs, task?.signal)
+      // (a move to this server ends the wait: the sign-in it waited for is on the PC's browser — moveToServer)
+      while ((other = holder()) && !task?.moveTo && Date.now() - t0 < SIGNIN_WAIT.ms) await pause(SIGNIN_WAIT.everyMs, task?.signal)
     } finally { task?.dog?.go('read', L('페이지 읽기', 'reading the page')) }
     console.log(`[browser] task ${task?.id}: waited ${Math.round((Date.now() - t0) / 1000)} s for another task's sign-in to ${k}`)
   }
