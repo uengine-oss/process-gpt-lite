@@ -4264,7 +4264,8 @@
   "파일 지우기": "Delete a file",
   "무엇인지 확실하지 않은 동작": "An action that is unclear",
   "바꾸는 중이거나, 바꾼 결과를 카드에 적지 못했어요. 설정에서 확인해 주세요.": "Being changed, or the outcome could not be written on this card. Check it in Settings.",
-  "메시지 · 메일 보내기의 설정을 따라요": "Follows the setting for sending messages or mail"
+  "메시지 · 메일 보내기의 설정을 따라요": "Follows the setting for sending messages or mail",
+  "관리자에게 알리는 중이에요.": "Telling an administrator."
  },
  "patterns": [
   [

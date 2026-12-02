@@ -153,20 +153,29 @@ export async function guardrailsOf(tenant = config.tenantId, { query = q } = {})
 }
 
 // One transaction with the company's guardrail lock: changes of one company's guardrails run one after another, each reading what it
-// changes from (the evidence's 「before」) after the one before it has written. deps (tests): a query function stands in for the transaction
+// changes from (the evidence's 「before」) after the one before it has written. The lock — and any row lock on the way — is waited for
+// LOCK_MS at most (PRO_GUARDRAIL_LOCK_MS, 5 s): a change that would wait longer stops with BUSY (503), and its connection goes back to the pool
+// only when nothing went wrong (a client that failed is dropped). deps (tests): a query function stands in for the transaction
+export const LOCK_MS = () => Math.max(50, Number(process.env.PRO_GUARDRAIL_LOCK_MS) || 5000)
+export const BUSY = () => L('다른 가드레일 변경이 아직 끝나지 않았어요. 잠시 뒤에 다시 해 주세요.', "Another guardrail change hasn't finished yet. Try again in a moment.")
 async function inTransaction(tenant, fn) {
   const c = await pool.connect()
+  let failed = null
   try {
     await c.query('begin')
     const tq = (sql, params) => c.query(sql, params).then((r) => r.rows)
+    await tq("select set_config('lock_timeout', $1, true)", [`${LOCK_MS()}ms`])
     await tq('select pg_advisory_xact_lock(hashtext($1))', [`guardrails:${tenant}`])
     const out = await fn(tq)
     await c.query('commit')
     return out
   } catch (e) {
+    failed = e
     await c.query('rollback').catch(() => {})
+    // (55P03: the lock was not had in time)
+    if (e.code === '55P03') throw fail(503, BUSY(), { code: 'busy' })
     throw e
-  } finally { c.release() }
+  } finally { c.release(failed || undefined) }
 }
 
 // An administrator changes one item: decide (one of DECISIONS) and sites (host names; [] = every site). via: 'settings' | 'chat';

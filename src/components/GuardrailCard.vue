@@ -14,7 +14,7 @@ const busy = ref(false)
 const err = ref('')
 const twice = ref(false) // the floor's second press is up
 // (applying: the change was being made when the card was last written — made, or not; the settings say which)
-const DONE = { applied: '바꿨어요. 변경 기록에 이 말과 함께 남았어요.', applying: '바꾸는 중이거나, 바꾼 결과를 카드에 적지 못했어요. 설정에서 확인해 주세요.', cancelled: '바꾸지 않았어요.', same: '이미 그렇게 되어 있어요.', asked: '관리자에게 부탁했어요.', off: '변경 기록 테이블이 없어 바꾸지 않았어요.' }
+const DONE = { applied: '바꿨어요. 변경 기록에 이 말과 함께 남았어요.', applying: '바꾸는 중이거나, 바꾼 결과를 카드에 적지 못했어요. 설정에서 확인해 주세요.', asking: '관리자에게 알리는 중이에요.', cancelled: '바꾸지 않았어요.', same: '이미 그렇게 되어 있어요.', asked: '관리자에게 부탁했어요.', off: '변경 기록 테이블이 없어 바꾸지 않았어요.' }
 async function choose(choice) {
   if (choice === 'apply' && g.value.floor && !twice.value) { twice.value = true; return }
   busy.value = true; err.value = ''

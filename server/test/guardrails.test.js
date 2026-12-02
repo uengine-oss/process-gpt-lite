@@ -553,6 +553,10 @@ test('검토 4 · 6: 사이트로 읽지 못한 말이 있으면 카드를 만�
   assert.equal(GC.ownWords({ typed: '응', text: '다른 말' }), false)
   for (const k of ['composed', 'habitId', 'handback']) assert.equal(GC.ownWords({ typed: 'x', text: 'x', [k]: k === 'composed' ? true : 'h' }), false, k)
   assert.equal(GC.ownWords({ typed: '', text: '' }), false)
+  // a message run once more (「① … 마저 끝내고 → ② …」): its own only when the message in the chat with those words was typed by the person
+  assert.equal(GC.ownWords({ typed: '메일 보내는 건 묻지 마', text: '메일 보내는 건 묻지 마', again: true }), false, '다시 실행 — 입력한 메시지가 아님(받아들인 습관의 말)')
+  assert.equal(GC.ownWords({ typed: '메일 보내는 건 묻지 마', text: '메일 보내는 건 묻지 마', again: true, againTyped: true }), true, '다시 실행 — 그 사람이 입력한 메시지')
+  assert.equal(GC.ownWords({ typed: 'x', text: 'x', again: true, againTyped: true, composed: true }), false)
 })
 
 test('검토 7: 결제 카드에서 승인한 누름도 게시 쪽 무게가 있으면 다시 묻는다', async () => {
@@ -615,4 +619,46 @@ test('검토: 같은 항목을 동시에 두 번 바꿔도 증거의 「전」�
   assert.equal(rows.length, 3)
   assert.deepEqual(rows[0].before, { decide: 'require_approval', sites: [] })
   for (let i = 1; i < rows.length; i++) assert.deepEqual(rows[i].before, rows[i - 1].after, `변경 ${i}`)
+})
+
+test('검토 B: 「관리자에게 부탁하기」를 동시에 두 번 눌러도 알림은 한 번 — 먼저 「알리는 중」으로 잡고, 알리지 못하면 다시 누를 수 있게 되돌린다', { skip: !evidence }, async () => {
+  const T8 = `${TEN}-ask`
+  const run = (fn) => tenantStore.run({ tenant: T8 }, fn)
+  const [mth] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','시험') returning id`, [MEMBER.id])
+  const m = await run(() => GC.offer(MEMBER, { threadId: mth.id, said: '메일 보내기는 묻지 마', args: { item: 'send', decision: 'allow' } }, { admin: async () => false }))
+  const notices = []
+  const slow = async (id, n) => { await new Promise((r) => setTimeout(r, 150)); notices.push(id) }
+  const two = await run(() => Promise.allSettled([1, 2].map(() => GC.askAdmin(MEMBER, m.id, { admins: async () => [ADMIN.id], notify: slow }))))
+  assert.deepEqual(two.map((r) => r.status).sort(), ['fulfilled', 'rejected'])
+  assert.equal(two.find((r) => r.status === 'rejected').reason.status, 409)
+  assert.deepEqual(notices, [ADMIN.id], '알림은 한 번')
+  assert.equal((await q('select content from pro_messages where id=$1', [m.id]))[0].content.guardrail.state, 'asked')
+  // none told: back to not_admin (pressable again); while it is being asked, a second press is refused
+  const m2 = await run(() => GC.offer(MEMBER, { threadId: mth.id, said: '게시는 묻지 마', args: { item: 'publish', decision: 'allow' } }, { admin: async () => false }))
+  let seen = null
+  await assert.rejects(run(() => GC.askAdmin(MEMBER, m2.id, { admins: async () => [ADMIN.id], notify: async () => { seen = (await q('select content from pro_messages where id=$1', [m2.id]))[0].content.guardrail.state; throw new Error('down') } })), (e) => e.status === 502)
+  assert.equal(seen, 'asking', '알리는 동안은 「알리는 중」')
+  assert.equal((await q('select content from pro_messages where id=$1', [m2.id]))[0].content.guardrail.state, 'not_admin')
+})
+
+test('검토 C: 회사의 가드레일 잠금은 정해진 시간까지만 기다린다 — 넘으면 503 busy(바뀐 것 없음), 잠금이 풀리면 바뀐다', { skip: !evidence }, async () => {
+  const T9 = `${TEN}-lock`
+  const holder = await pool.connect()
+  const was = process.env.PRO_GUARDRAIL_LOCK_MS
+  process.env.PRO_GUARDRAIL_LOCK_MS = '300'
+  try {
+    await holder.query('begin')
+    await holder.query('select pg_advisory_xact_lock(hashtext($1))', [`guardrails:${T9}`])
+    const t0 = Date.now()
+    await assert.rejects(G.setGuardrail(ADMIN, 'send', { decide: 'deny' }, { tenant: T9 }), (e) => e.status === 503 && e.code === 'busy' && /다른 가드레일 변경이 아직 끝나지 않았어요/.test(e.message))
+    assert.ok(Date.now() - t0 < 3000, '오래 기다리지 않는다')
+    assert.equal((await q('select count(*)::int n from pro_policies where tenant_id=$1', [T9]))[0].n, 0, '바뀐 것 없음')
+    await holder.query('commit')
+    const r = await G.setGuardrail(ADMIN, 'send', { decide: 'deny' }, { tenant: T9 })
+    assert.equal(r.item.decide, 'deny')
+  } finally {
+    await holder.query('rollback').catch(() => {})
+    holder.release()
+    if (was === undefined) delete process.env.PRO_GUARDRAIL_LOCK_MS; else process.env.PRO_GUARDRAIL_LOCK_MS = was
+  }
 })

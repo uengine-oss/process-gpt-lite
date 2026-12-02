@@ -2915,7 +2915,7 @@ cd e2e && npx playwright test --project=feature tests/feature/stack-plan-share-m
 근거: 2026-12-02 사용자 — 시킨 「동영상 업로드」가 다시 승인 카드에 멈춘 뒤 「올릴때 또 물어본다.. 이것도 가드레일짓인가? 이러면 못쓴다.」 · 「이유가 가드레일에 막히는 매카니즘인가? 조직설정에서 가드레일 항목들 설정하는 화면을 제공해주고 관리자는 채팅으로도 가드레일 설정을 할 수 있다. 그 결정순간의 지시했던 순간은 증거로 기록한다」. 항목 여덟 개가 정책 엔진의 `browser.approval` 정책(허용 · 기록 · 묻기 · 차단 + 사이트 범위)이고, 문(`effectGate` · `leaveGate` · 시작 전 `askFirst`)이 그것을 읽는다. 바꾸기는 관리자만(화면 · 채팅의 확인 카드), 바꿀 때마다 `pro_guardrail_changes` 에 한 줄(정책과 한 문장). 로컬 DB 에 `server/sql/075_guardrail_changes.sql` 이 있어야 한다. 화면 시험은 자기 스택(tenant `guardrails-e2e`, 8850 · 5250부터)과 가짜 모델(라우터에는 change_guardrail, 「가드레일을 바꾸는 말인가」에는 그렇다, 나머지 503). 사람은 지어낸 정하윤(관리자) · 윤태호.
 
 ```bash
-cd server && node --test test/guardrails.test.js                                                     # 23개(로컬 DB) — 독립 검토 9개 포함
+cd server && node --test test/guardrails.test.js                                                     # 25개(로컬 DB) — 독립 검토 11개 포함
 cd server && node --test test/agentBrowser.test.js test/agentBrowser-room-rule.test.js test/prod-blockers.test.js
 cd server && ~/.claude/tools/lite/reclock.sh run guardrails -- node --test test/agentBrowser.integration.test.js   # AB-I-31(실제 Chromium)
 cd e2e && ~/.claude/tools/lite/reclock.sh run guardrails -- npx playwright test --project=feature tests/feature/guardrails.spec.js
@@ -2941,12 +2941,14 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run guardrails -- npx playwright test 
 | 「보내기」를 바꾸면(화면 · 채팅 「메일 보내는 건 묻지 마」) 게시는 바뀌기 전 그대로 자기 행 · 다음 변경에도 그대로 · 증거는 「보내기」만 · 예전 「보내기」를 따르던 게시는 그 값(허용)을 지킴 | 독립 검토 | 「검토 1: 「보내기」를 바꾸면 …」 | 단위(로컬 DB) | ✅ |
 | 첫 정책 읽기 · `075_guardrail_changes.sql` 이 만드는 게시 행은 「보내기」의 결정 · 켜짐 · 사이트 그대로 · 075 두 번 실행해도 한 행 · 이미 있는 게시 행은 그대로 | 독립 검토 | 「검토 1: 처음 정책을 읽을 때 · server/sql/075 …」 | 단위(로컬 DB) | ✅ |
 | 말하지 않은 사이트 · 차단한 갈래가 있을 때의 「사람이 말한 동작」은 갈래 `unnamed` 의 제 카드(「확실하지 않은 동작」 허용으로 지나가지 않음) — 리뷰어 재현(www.youtube.com 「삭제」) | 독립 검토 | 「검토 2: …」 | 단위 | ✅ |
-| 채팅: 사이트를 주소로 읽지 못하면 카드 없음(관리자가 아니어도) · 직접 쓴 말이 아니면 누구에게도 카드 없음 · `ownWords`(받아들인 습관 · 지은 말 · 습관 · 이어 하기는 아님) | 독립 검토 | 「검토 4 · 6: …」 | 단위 | ✅ |
+| 채팅: 사이트를 주소로 읽지 못하면 카드 없음(관리자가 아니어도) · 직접 쓴 말이 아니면 누구에게도 카드 없음 · `ownWords`(받아들인 습관 · 지은 말 · 습관 · 이어 하기는 아님, 다시 실행한 메시지는 그 사람이 입력한 메시지일 때만) | 독립 검토 | 「검토 4 · 6: …」 | 단위 | ✅ |
 | 「내 계정으로 하는 작업」 차단 → 저장된 로그인도 쓰지 않음(`PRO_BROWSER_TOOL_LOGINS=unattended` 에서도) | 독립 검토 | 「내 계정(로그인한 브라우저)으로 하는 작업 …」 | 단위 | ✅ |
 | 결제 카드에서 승인한 누름도 게시 무게 0.25면 다시 카드 | 독립 검토 | 「검토 7: …」 | 단위 | ✅ |
 | 규칙의 사이트 밖 차단이면 되돌아간 까닭은 회사 설정(`leftBy`) | 독립 검토 | 「검토: 규칙의 사이트 밖이 차단이면 …」 | 단위 | ✅ |
 | 카드는 만든 회사에서만(다른 회사 주소 404) · 바꾼 뒤 카드를 적지 못해도 바뀐 것은 남고 답은 「applied」, 카드는 「applying」 · 「관리자에게 부탁하기」는 알린 뒤에만 「asked」(알림 실패 502 · 관리자 없음 409) | 독립 검토 | 「검토: 카드는 만든 회사에서만 …」 | 단위(로컬 DB) | ✅ |
 | 같은 항목을 동시에 세 번 바꿔도 증거의 「전」은 바로 앞 「후」(회사별 잠금 · 쓴 때의 시각) | 독립 검토 | 「검토: 같은 항목을 동시에 …」 | 단위(로컬 DB) | ✅ |
+| 「관리자에게 부탁하기」를 동시에 두 번 눌러도 알림은 한 번(먼저 「asking」으로 잡음) · 알리지 못하면 「not_admin」으로 되돌아가 다시 누를 수 있음 | 검증 검토 | 「검토 B: …」 | 단위(로컬 DB) | ✅ |
+| 회사의 가드레일 잠금을 다른 트랜잭션이 쥐고 있으면 정해진 시간(시험 300ms) 뒤 503 `busy` · 바뀐 것 없음, 풀리면 바뀜 | 검증 검토 | 「검토 C: …」 | 단위(로컬 DB) | ✅ |
 | 「기록」(allow_audit): 그 항목으로 간 동작은 결정 원장에 한 줄(사이트 · 단추 이름, 입력한 글 없음) | 설계 | 「기록(allow_audit) …」 | 단위 | ✅ |
 | 판정 보기에 게시를 따로 · 보내기 카드의 문구 · 회사 설정의 모양(여덟 항목) · 꺼진 예전 「보내기」 행은 게시도 「자동」 | 설계 | `agentBrowser.test.js` · `agentBrowser-room-rule.test.js` · `prod-blockers.test.js`(고친 기대) | 단위 | ✅ |
 | 1280: 정책·가드레일 › 브라우저 에이전트 — 여덟 항목 기본값, 「확실하지 않은 동작」을 스튜디오에서만 허용 → 칩 · 사이트 · 그 밖 · 변경 기록(화면 · 정하윤 · 까닭) · DB 증거 | 사용자 12-02 | F-GR-01 | feature | ✅ |

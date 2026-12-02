@@ -630,7 +630,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // a project room (its plan, its judge — lib/projectNote.js, lib/roomRules.js); a turn a habit started is not the person's words there
   const project = !habitId && (th || await getThread(userId, threadId).catch(() => null))?.kind === 'project'
   // fresh: 「이미 한 요청」 카드에서 「그래도 새로 하기」(또는 허락 뒤 다시 답하기) — 같은 요청 알아보기를 건너뛴다
-  const said = again ? ((await q(`select id from pro_messages where thread_id=$1 and role='user' and content->>'text'=$2 order by created_at desc limit 1`, [threadId, text]))[0] || { id: null })
+  // (run again: the message already in the chat with these words — typedBy: Lite marked it as the person's own typed words, content.typed;
+  // words that are not such a message — a habit offer's action the person accepted, say — find none)
+  const said = again ? ((await q(`select id, coalesce((content->>'typed')::boolean, false) as "typedBy" from pro_messages where thread_id=$1 and role='user' and content->>'text'=$2 order by created_at desc limit 1`, [threadId, text]))[0] || { id: null, typedBy: false })
     : await addMessage(userId, threadId, 'user', 'text', { text, ...(files.length ? { files } : {}), ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(fresh && !habitId ? { fresh: true } : {}), ...(habitId ? { fromHabit: true } : {}), ...(topicConv ? { conv: topicConv } : {}),
       // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
       ...(clientId ? { clientId: String(clientId) } : {}),
@@ -1157,7 +1159,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // administrator's own typed words change a guardrail (lib/guardrailChat.js)
       // (said: what the person typed — never the words the turn runs with, a habit's accepted action for one; own: whether those are theirs)
       const GC = await import('./guardrailChat.js')
-      const own = GC.ownWords({ typed, text, composed, habitId, handback, accepted: !!store?.accepted })
+      const own = GC.ownWords({ typed, text, composed, habitId, handback, again, againTyped: !!said?.typedBy, accepted: !!store?.accepted })
       const card = await GC.offer(user, { threadId, said: typed, saidId: said?.id || null, args, own, tag: ackTag }).catch(async (e) => {
         console.warn('[guardrail] offer', e.message)
         return addMessage(userId, threadId, 'agent', 'text', { text: L('가드레일 카드를 만들지 못했어요. 설정 › 정책·가드레일 › 브라우저 에이전트에서 바꿀 수 있어요.', "I couldn't prepare the guardrail card. You can change it in Settings › Policies & guardrails › Browser agent.") })

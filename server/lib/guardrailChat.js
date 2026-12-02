@@ -64,9 +64,12 @@ export function readArgs(args = {}) {
 
 // Are these the person's own words, typed by them for this message — not composed by Lite (a teammate's words, a Home card, a handback),
 // not a habit's, not the action of a habit offer they accepted (the turn then runs the habit's words)? Only those make a guardrail card —
-// the card carries them as the instruction, and the evidence keeps them as said.
-export function ownWords({ typed = '', text = '', composed = false, habitId = null, handback = null, accepted = false } = {}) {
+// the card carries them as the instruction, and the evidence keeps them as said. A message run once more (again — 「① … 마저 끝내고 →
+// ② …」 runs ② when ① is over) has no verdict of its own: it counts only when the message in the chat with those words is one Lite marked
+// as the person's own typed words (againTyped — content.typed); the action of an accepted habit offer is no such message.
+export function ownWords({ typed = '', text = '', composed = false, habitId = null, handback = null, accepted = false, again = false, againTyped = false } = {}) {
   const t = String(typed || '').trim()
+  if (again && !againTyped) return false
   return !!t && t === String(text || '').trim() && !composed && !habitId && !handback && !accepted
 }
 
@@ -163,15 +166,25 @@ export async function settle(user, messageId, choice, { confirmFloor = false } =
 }
 
 // 「관리자에게 부탁하기」 on a card a non-administrator got: the company's administrators get a notice with the person's words (no change).
-// The card says 「부탁했어요」 only once at least one administrator was told. → {message, notified}. deps (tests): admins — the
-// administrators' ids; notify — lib/notify.js notifyUser
+// The card is claimed first (not_admin → asking: two presses at once tell the administrators once), then the notices go; once at least one
+// administrator was told it says 「부탁했어요」 (asked), and when none could be told it goes back to not_admin, to be pressed again.
+// → {message, notified}. deps (tests): admins — the administrators' ids; notify — lib/notify.js notifyUser
 export async function askAdmin(user, messageId, { admins = adminIds, notify = notifyUser } = {}) {
   const m = await cardOf(user.id, messageId)
   if (!m) throw fail(404, L('그 카드를 찾지 못했어요.', "Couldn't find that card."))
   const g = m.content.guardrail
   if (g.state !== 'not_admin') throw fail(409, L('이미 부탁했거나 부탁할 수 없는 카드예요.', 'Already asked, or not a card to ask from.'))
-  const ids = (await admins()).filter((id) => String(id) !== String(user.id))
-  if (!ids.length) throw fail(409, L('알릴 회사 관리자가 없어요.', 'There is no company administrator to tell.'))
+  const [claimed] = await patch(m.id, { ...g, state: 'asking' }, 'not_admin')
+  if (!claimed) throw fail(409, L('이미 부탁했거나 부탁하는 중이에요.', 'Already asked, or being asked.'))
+  emit(user.id, 'message', claimed)
+  const back = async (e) => {
+    const [u] = await patch(m.id, g, 'asking').catch(() => [])
+    if (u) emit(user.id, 'message', u)
+    throw e
+  }
+  let ids
+  try { ids = (await admins()).filter((id) => String(id) !== String(user.id)) } catch (e) { return back(e) }
+  if (!ids.length) return back(fail(409, L('알릴 회사 관리자가 없어요.', 'There is no company administrator to tell.')))
   const who = String(user.name || '').trim() || String(user.email || '').split('@')[0] || L('팀원', 'A teammate')
   let told = 0
   for (const id of ids) {
@@ -183,9 +196,9 @@ export async function askAdmin(user, messageId, { admins = adminIds, notify = no
       told++
     } catch (e) { console.warn('[guardrail] notify', String(e.message || e).slice(0, 80)) }
   }
-  if (!told) throw fail(502, L('관리자에게 알리지 못했어요. 잠시 뒤 다시 눌러 주세요.', "Couldn't tell an administrator. Press it again in a moment."))
-  const [marked] = await patch(m.id, { ...g, state: 'asked', at: new Date().toISOString() }, 'not_admin')
-  const message = marked || (await cardOf(user.id, messageId)) || m
+  if (!told) return back(fail(502, L('관리자에게 알리지 못했어요. 잠시 뒤 다시 눌러 주세요.', "Couldn't tell an administrator. Press it again in a moment.")))
+  const [marked] = await patch(m.id, { ...g, state: 'asked', at: new Date().toISOString() }, 'asking')
+  const message = marked || (await cardOf(user.id, messageId)) || claimed
   emit(user.id, 'message', message)
   return { message, notified: told }
 }
