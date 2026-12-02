@@ -159,7 +159,10 @@ export async function turnContext(user, id, { chars } = {}) {
   const inst = a.source.inst?.instId ? a.source.inst : null
   const line = mailContextText(m, { chars: chars || await mentionChars(), link: threadLinkOf(m), inst, intro: false, id: a.id })
   const who = senderOf(m.from)
-  return { line, shown: { as: 'mail', name: m.subject || a.source.subject || L('(제목 없음)', '(no subject)'), from: who.name, actionId: a.id } }
+  // atts: the mail's attachments by their number (the sheet's numbering — lib/mailReply.js mailOfCard): the turn hands them over as files
+  // (lib/fileRefs.js turnRefs → lib/mailAttachments.js mailFilesFor). None when the mailbox could not be read this time.
+  const atts = (m.attachments || []).map((x, i) => ({ i, name: String((typeof x === 'string' ? x : x?.name) || ''), size: Number(x?.size) || 0 })).filter((x) => x.name)
+  return { line, shown: { as: 'mail', name: m.subject || a.source.subject || L('(제목 없음)', '(no subject)'), from: who.name, actionId: a.id }, atts }
 }
 
 // ---------- the messenger ----------
