@@ -763,11 +763,12 @@ export function effectState({ kind, control, typed = '', site, title = '', page 
 export const EFFECT_JUDGE_MS = Number(process.env.PRO_EFFECT_JUDGE_MS) > 0 ? Number(process.env.PRO_EFFECT_JUDGE_MS) : 15000
 export const readEffect = (input, o = {}) => judgeAction(input, { ...o, question: "What does this action do, and do the person's own words ask for it?", options: EFFECT_OPTIONS })
 // (one judgment of an action, bounded as a whole)
-async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question, options } = {}) {
+// model: the LLM to ask (the second try of a judgment that did not come — effectGate); none, the judge's own way (lib/judge.js)
+async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question, options, model = '' } = {}) {
   let timer
   try {
     const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`judge took over ${ms} ms`)), ms); timer.unref?.() })
-    const r = await Promise.race([ask({ state: effectState(input), question, options, timeoutMs: ms }), late])
+    const r = await Promise.race([ask({ state: effectState(input), question, options, timeoutMs: ms, ...(model ? { model } : {}) }), late])
     const p = r?.probabilities || {}
     const pick = Object.keys(p).sort((a, b) => p[b] - p[a])[0] || null
     return { pick, p: pick ? Number(p[pick]) || 0 : 0, probabilities: p, via: r?.via || 'judge' }
@@ -954,6 +955,31 @@ async function earlierTask(userId, id) {
   const [m] = await q(`select m.id, m.thread_id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='task'`, [id, userId])
   return m && ['needs_review', 'failed', 'cancelled', 'done'].includes(m.content?.state) && m.content.goal ? m : null
 }
+// The person's own words that started a task the agent started, from its card: kept there since 2026-12-03 (content.said); an older card's
+// are the person's typed message just before it in their thread (content.typed — lib/agent.js; not one Lite composed, a handback or a
+// routine's; within 30 minutes of the card — an older one is not this task's request), with those of the card it carried on from
+// (content.from — at most three cards back). → words, oldest first
+export async function cardWords(userId, card, depth = 0) {
+  const c = card?.content || {}
+  if (Array.isArray(c.said) && c.said.length) return c.said.map((x) => String(x || '').trim()).filter(Boolean)
+  const [m] = await q(`select m.content->>'text' as text from pro_messages m join pro_threads t on t.id=m.thread_id
+                        where m.thread_id=$1 and t.user_id::text=$3 and m.role='user' and m.kind='text' and m.content->>'typed'='true'
+                          and not (m.content ? 'composed') and not (m.content ? 'handback') and not (m.content ? 'fromHabit')
+                          and m.created_at < (select created_at from pro_messages where id=$2)
+                          and m.created_at > (select created_at from pro_messages where id=$2) - interval '30 minutes'
+                        order by m.created_at desc limit 1`, [card.thread_id, card.id, String(userId)])
+  const own = String(m?.text || '').trim()
+  const before = c.from && depth < 3 ? await earlierCard(userId, c.from).then((x) => (x ? cardWords(userId, x, depth + 1) : []), () => []) : []
+  return [...new Set([...before, ...(own ? [own] : [])])].slice(-6)
+}
+const earlierCard = async (userId, id) => {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) return null
+  const [m] = await q(`select m.id, m.thread_id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='task'`, [id, userId])
+  return m || null
+}
+// what a task that only reads is told after its goal (lib/agentBrowser.js startTask — and a task that only read, carried on, loses it once
+// it may work as the person)
+export const readOnlyNote = () => L('\n\n(읽기만 하세요. 글을 올리거나 메시지를 보내거나 지우거나 사거나 예약하거나 설정을 바꾸지 마세요.)', '\n\n(Read only. Do not post, send messages, delete, buy, book or change settings.)')
 // What the agent is told about the work before (a resumed task, or one that carries on from it)
 function earlierNote(e, { instruction = '' } = {}) {
   const did = (e.did || []).map((d) => `- ${d.text}`).join('\n')
@@ -1026,7 +1052,7 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // sign-in hosts — lib/agentBrowser.js startTask): another host opens only after the person approves it on a card (leaveGate)
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1055,6 +1081,43 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     // it goes on: 「이어서」 · 「다시 시도」 do not skip it — independent review)
     if (!askFirst && e.askFirst && e.askedOk !== true) askFirst = String(e.askFirst)
   }
+  // A task the agent started that only read — or one that went on, before this, with no site of the person's and not confined — is decided
+  // again when the person's words carry it on (lib/agent.js goOn → lib/agentBrowser.js carrySites: the sites their words mean — the words
+  // that started it and these — with the project's plan, the company's 「account」 guardrail, the card that asks first when no reading
+  // comes). It used to go on in their signed-in browser with no site of theirs (2026-12-02 production, 「다시해봐」 in the room 「링크 슬라이드
+  // 팟캐스트」: picking the Drive file in NotebookLM's source picker waited for approval), and one that only read because the company's
+  // guardrail blocks working as the person would have worked as them. No carry (a turn nobody typed): it only reads, as it did.
+  let carried = false
+  if (earlier && e.byAgent) {
+    const words = await cardWords(userId, earlier).catch(() => [])
+    if (e.readOnly || (!(Array.isArray(e.sites) && e.sites.length) && !Array.isArray(e.confined))) {
+      carried = true
+      const c = carry ? await Promise.resolve(carry({ said: words, skill: skill || '', startUrl: e.startUrl || startUrl || '' }))
+        .catch((err) => { console.warn('[browser] carry', String(err?.message || err).slice(0, 80)); return null }) : null
+      if (c?.act) {
+        unattended = false; own = true; noVault = false; readOnlyWhy = ''
+        sites = Array.isArray(c.sites) ? c.sites : []
+        said = c.said
+        confined = Array.isArray(c.confined) ? c.confined : null; confinedBy = confined ? c.confinedBy || '' : ''
+        uploadSites = Array.isArray(c.uploadSites) ? c.uploadSites : null; sharedHosts = Array.isArray(c.sharedHosts) ? c.sharedHosts : null
+        askFirst = c.askFirst || ''; onAsked = c.onAsked || null
+        goal = goal.split(readOnlyNote()).join('')
+      } else {
+        unattended = true; own = false; noVault = c ? !!c.noVault : true
+        sites = []; confined = null; confinedBy = ''; askFirst = ''; uploadSites = null
+        readOnlyWhy = c?.readOnlyWhy || e.readOnlyWhy || "the person's words name no site"
+        said = c?.said || words
+        if (!goal.includes(readOnlyNote())) goal += readOnlyNote()
+      }
+      console.log(`[browser] ${resume ? 'resume' : 'carry on from'} ${String(earlier.id).slice(0, 8)} (it ${e.readOnly ? 'only read' : 'had no site of the person\'s'}): ${c?.act ? `works as the person on ${sites.length} site(s)${confined ? ` — confined (${confinedBy || 'rule'})` : ''}${askFirst ? ' — asks first' : ''}` : `reads only: ${readOnlyWhy}`}`)
+    } else {
+      // (the person's words that started it and theirs now: what a purchase may do and the second question read them — never the goal)
+      said = [...new Set([...words, ...(Array.isArray(said) ? said : [])].map((x) => String(x || '').trim()).filter(Boolean))].slice(-6)
+    }
+  } else if (earlier) {
+    // (a task of the person's own goes on as before: no words of theirs are taken from this turn — a purchase reads the goal as it did)
+    said = null
+  }
   // this task's own place (lib/browserRemote.js routeOf where): what the person asked for it ('server' · 'pc'), else — a task that goes on
   // from a card — the server when that card was there by their choice (asked for, or moved there with 「서버에서 이어서」)
   const whereAsked = ['server', 'pc'].includes(whereArg) ? whereArg : e?.where?.kind === 'server' && (e.where.why === 'asked' || e.where.asked) ? 'server' : ''
@@ -1075,9 +1138,12 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
     ...(conv && !String(conv).startsWith('none:') ? { conv: String(conv) } : {}),
     ...(askFirst && !unattended ? { askFirst, askedOk: false } : {}),
-    ...(byAgent ? { byAgent: true, sites, ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
+    ...(byAgent ? { byAgent: true, sites, ...(Array.isArray(said) && said.some((x) => String(x || '').trim()) ? { said: said.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', content)
-  if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null })
+  if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null,
+    // (decided again — carried: what it may do now replaces what the card said)
+    ...(carried ? { goal, sites: content.sites ?? null, said: content.said ?? null, readOnly: content.readOnly ?? null, readOnlyWhy: content.readOnlyWhy ?? null, confined: content.confined ?? null,
+      confinedBy: content.confinedBy ?? null, askFirst: content.askFirst ?? null, askedOk: content.askFirst ? false : null, uploadSites: content.uploadSites ?? null, sharedHosts: content.sharedHosts ?? null } : {}) })
   s.planning.set(card.id, false)
   s.planned.set(card.id, threadId)
   try { onCard?.(card.id) } catch { /* the caller's own */ }
@@ -2684,6 +2750,14 @@ export function secondAsk(read, { attended = false, onSite = false, said = [], p
   if ((Number(w[top]) || 0) < SECOND_FLOOR) return false
   return massOf(w, ['shop', 'payment', 'send', 'publish', 'irreversible', 'asked']) < EFFECT_ASK_LIMIT
 }
+// A control's name as a card shows it: its first line with words (the rest is what is inside it — the text of a row, its buttons), at most
+// 80 characters, with 「…」 when something was left out
+export function controlLabel(control) {
+  const lines = String(control || '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  if (!lines.length) return ''
+  const first = lines[0]
+  return first.length > 80 ? `${first.slice(0, 79)}…` : lines.length > 1 && !/(…|\.\.\.)$/.test(first) ? `${first} …` : first
+}
 // The effect gate of a task the agent started (see EFFECT_OPTIONS): → null to go on, or what the model is told instead. The approval card
 // names the action, the site and why it asks (its class); an approval is for this one action, and it never stands for a purchase
 // approval (purchaseGate).
@@ -2706,8 +2780,14 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   let read
   try {
     read = await readEffect(input, ask ? { ask } : {})
-    // (no judgment came — a model that thinks first, slower than the wait now and then: the same question once more, never another one)
-    if (read.via === 'error') read = { ...(await readEffect(input, ask ? { ask } : {})), again: true }
+    // (no judgment came — a model that thinks first, slower than the wait now and then: the same question once more, never another one —
+    // on the front model when it is another one, as the reading of the person's sites does (lib/agentBrowser.js namedSites). 2026-12-02
+    // production: both tries on the fast model — the company's gateway, slow that evening — gave nothing, and picking a Drive file in
+    // NotebookLM's source picker waited 12 minutes for the 「확실하지 않아」 card)
+    if (read.via === 'error') {
+      const front = config.llm.frontModel && config.llm.frontModel !== config.llm.fastModel ? config.llm.frontModel : ''
+      read = { ...(await readEffect(input, { ...(ask ? { ask } : {}), ...(front ? { model: front } : {}) })), again: true }
+    }
   } finally { task.judging -= 1 }
   const onSite = onNamedSite(host, task.sites)
   let decision = effectDecision(read, { attended: !task.unattended, onSite, policy: modes, kind })
@@ -2745,7 +2825,9 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     }
     return null
   }
-  const what = kind === 'go' ? hostOf(control) || control : control || L('이름 없는 단추', 'a control with no name')
+  // (a control's name on the page may hold the text of what is inside it — a file row in a picker reads 「<file name>\n\t\n선택 안함\n\t\n
+  // 미리보기」: the card names it by its first line, so it is not taken for the 「미리보기」 button inside it — 2026-12-02 production)
+  const what = kind === 'go' ? hostOf(control) || control : controlLabel(control) || L('이름 없는 단추', 'a control with no name')
   if (decision === 'refuse' && task.unattended) {
     task.notes.push(L(`${host}: 사람이 없는 작업이라 「${what}」은(는) 하지 않음(읽기만 함)`, `${host}: "${what}" not done — a run nobody watches only reads`))
     return `not done: nobody is watching this task, so it only reads; '${what}' would create, change, send or remove something. Do not do it; note it and finish with what you have.`
@@ -2816,22 +2898,28 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
     if (lm === 'audit') recordAudit({ userId: task.userId || null, cls: 'leave', host, what: host, taskId: task.id, kind: 'go' }).catch(() => {})
     return null
   }
+  // (where the sites came from, in the card's and the notes' words: the room's rule, or the project's plan — confinedBy 'plan')
+  const byPlan = task.confinedBy === 'plan'
+  const src = byPlan ? L('프로젝트 계획', "the project's plan") : L('방의 규칙', "the room's rule")
   if (lm === 'deny') {
     task.leftBy = 'guardrail'
-    task.notes.push(L(`${host}: 방의 규칙의 사이트가 아니고 회사 가드레일이 막아 두어 열지 않음`, `${host}: not opened — not one of the room rule's sites, and the company's guardrail blocks it`))
+    task.notes.push(L(`${host}: ${src}의 사이트가 아니고 회사 가드레일이 막아 두어 열지 않음`, `${host}: not opened — not one of ${src}'s sites, and the company's guardrail blocks it`))
     jot(task, 'leave', { host, guardrail: 'deny' })
-    return `not opened: ${host} is not one of the sites this task works on (${named}, from the room's rule), and the company's guardrail does not let it open other sites. Stay on those sites, or finish with what you have.`
+    return `not opened: ${host} is not one of the sites this task works on (${named}, from ${byPlan ? "the project's plan" : "the room's rule"}), and the company's guardrail does not let it open other sites. Stay on those sites, or finish with what you have.`
   }
   task.leftBy = 'person'
-  const summary = L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 방의 규칙대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
-    `Open ${host}? (${shown(url)}) This task does the room's rule's work on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
+  const summary = byPlan
+    ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 프로젝트 계획의 도구대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
+      `Open ${host}? (${shown(url)}) This task does the work of the project plan's tools on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
+    : L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 방의 규칙대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
+      `Open ${host}? (${shown(url)}) This task does the room's rule's work on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
   const was = task.approved, target = task.target
   const answer = approve ? await approve(summary) : await act(s, task, 'approve', { summary })
   task.target = target
   task.approved = was
   if (/approved: do it now/.test(String(answer))) { (task.openOk ||= new Set()).add(host); return null }
-  task.notes.push(L(`${host}: 방의 규칙의 사이트가 아니고 사람이 승인하지 않아 열지 않음`, `${host}: not opened — not one of the room rule's sites, and the person did not approve it`))
-  return `not opened: ${host} is not one of the sites this task works on (${named}, from the room's rule), and the person did not approve opening it. Stay on those sites, or finish with what you have.`
+  task.notes.push(L(`${host}: ${src}의 사이트가 아니고 사람이 승인하지 않아 열지 않음`, `${host}: not opened — not one of ${src}'s sites, and the person did not approve it`))
+  return `not opened: ${host} is not one of the sites this task works on (${named}, from ${byPlan ? "the project's plan" : "the room's rule"}), and the person did not approve opening it. Stay on those sites, or finish with what you have.`
 }
 
 async function doAct(s, task, name, a) {

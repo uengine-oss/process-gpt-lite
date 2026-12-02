@@ -423,12 +423,17 @@ export function postBrowserResult(userId, threadId, r) {
 }
 // A browser task that ended, again: resume — the same task from where it stopped, with a fresh budget (and the person's instruction,
 // when they gave one); otherwise a new task that carries on from it with the instruction (its goal, inputs and page). → the run
-function goOn({ user, threadId, id, resume = true, instruction = '', queue = null }) {
+// said: the person's own words that carry it on (their typed message — none for a turn Lite composed or a routine's). A task the agent
+// started that only read is decided again with them (carry — lib/agentBrowser.js carrySites); with no words of theirs it reads only, as it did
+function goOn({ user, threadId, id, resume = true, instruction = '', queue = null, said = '' }) {
   const userId = user.id
   const own = !turnCtx.getStore()?.auto
+  const words = own && !turnCtx.getStore()?.composed && String(said || '').trim() ? [String(said).trim()] : null
   console.log(`[browser] ${resume ? 'resume' : 'carry on from'} ${String(id).slice(0, 8)} thread=${String(threadId).slice(0, 8)}${instruction ? ' (with an instruction)' : ''}`)
+  const carry = words ? (x) => AB.carrySites({ userId, threadId, ...x, words }) : null
   // (a project's task goes on with the project's plan as its background, as it started with it)
-  const run = planBackground(userId, threadId).then((background) => runBrowserTask({ userId, threadId, ...(resume ? { resume: id } : { from: id }), instruction, own, background, ...(queue ? { queue } : {}) }))
+  const run = planBackground(userId, threadId).then((background) => runBrowserTask({ userId, threadId, ...(resume ? { resume: id } : { from: id }), instruction, own, background, ...(queue ? { queue } : {}),
+    ...(words ? { said: words } : {}), ...(carry ? { carry } : {}) }))
   run.then((r) => postBrowserResult(userId, threadId, r)).catch((e) => console.warn('[browser] go on', e.message))
   return run
 }
@@ -485,7 +490,7 @@ async function steerOrContinue({ user, threadId, text, onDelta, ended = null }) 
   }
   const t = (ended || await BQ.recentEnded(userId, threadId).catch(() => []))[0]
   if (!t) return null
-  goOn({ user, threadId, id: t.id, resume: !t.done, instruction: text })
+  goOn({ user, threadId, id: t.id, resume: !t.done, instruction: text, said: text })
   const ok = BQ.continueText(t.title)
   onDelta?.(ok)
   return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: t.id })
@@ -770,11 +775,11 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     const queue = { asked: text, default: store?.waitRead?.default || 'after' }
     if (r.pick === 'then') {
       // ① first: it takes the browser (or its place in line) before anything this message starts
-      const done = goOn({ user, threadId, id: r.task.id, queue })
+      const done = goOn({ user, threadId, id: r.task.id, queue, said: text })
       if (store) store.after = { taskId: r.task.id, title: r.task.title, done }
     } else if (r.pick) {
       noAgentTurn(taskHandler(r.pick === 'more' ? L('말한 대로 이어서', 'go on as told') : L('멈춘 자리부터 이어서', 'go on from where it stopped')))
-      goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue })
+      goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue, said: text })
       const ok = r.pick === 'more' ? BQ.continueText(r.task.title) : BQ.resumeText(r.task.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: r.task.id })
