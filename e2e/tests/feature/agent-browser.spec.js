@@ -13,6 +13,9 @@
 //   F-AB-07 PC · 휴대폰 390: 「링크는 스튜디오에서 오디오 보고서로」 규칙을 내가 정한 프로젝트 방에 링크만 보내면 작업은 내 계정으로 스튜디오에서
 //           한다(「이 작업이 할 수 있는 곳 127.0.0.1」, 읽기만 아님) — 규칙이 없는 방의 같은 링크는 예전처럼 읽기만(2026-12-02 휴대폰 녹화 05:54:
 //           「링크만 주면 알아서 … 노트북 lm에 들어가서 생성을 하라고 했으나 … 할까요 계속 물어본단 말이야」)
+//   F-AB-09 PC · 휴대폰 390: 서비스의 범위는 브라우저 스킬이 정한다 — 「튜브 스튜디오」(스킬 fake-tube: 127.0.0.1 · tube.localhost)라고만 말해도
+//           작업은 그 스킬의 두 호스트 모두에서 내 계정으로 카드 없이 만든다(2026-12-02 사용자 「여러 서비스이지만 다른 서비스로 보이는 것과 같은
+//           서비스 내인 거는 어떻게 구분할까요? … 브라우저 스킬 안에 뭔가 그런 매핑 관계를 둘 거니?」 → 「그렇게 하고」)
 //   F-AB-08 PC · 휴대폰 390: 어느 사이트인지 읽는 판단이 빠른 모델에서 오지 않으면 앞단 모델로 한 번 더 — 그것으로 읽히면 내 계정으로 한다. 둘 다
 //           오지 않으면(에이전트가 한 번 더 불러도) 읽기만 하는 빈 브라우저가 아니라 작업 카드가 「… 내 계정(로그인한 브라우저)으로 127.0.0.1 에서
 //           일해도 될까요?」를 묻고, 「승인」하면 내 계정으로 만든다(PC) · 「취소」하면 아무것도 열지 않는다(휴대폰)(2026-12-02 운영: 「재미나이 구글 닷컴에 들어가면 … 팟캐스트를 하나 만들어줘」 →
@@ -53,10 +56,11 @@ const ASK = {
   link: 'https://example-blog.tistory.com/m/4791',
   slow: '판단이 느린 날: 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
   unread: '판단이 오지 않는 날: 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
+  tube: '튜브 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
 }
 // (the person's room rule for F-AB-07 — their own words, as the room's notice message keeps them)
 const RULE_SAID = '앞으로 이 방에 올리는 링크는 스튜디오에서 오디오 보고서로 만들어 줘'
-const caseOf = (t) => (t.includes('판단이 느린 날') ? 'slow' : t.includes('판단이 오지 않는 날') ? 'unread' : t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes(ASK.link) ? 'link' : 'audio')
+const caseOf = (t) => (t.includes('튜브 스튜디오') ? 'tube' : t.includes('판단이 느린 날') ? 'slow' : t.includes('판단이 오지 않는 날') ? 'unread' : t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes(ASK.link) ? 'link' : 'audio')
 const GOAL = {
   audio: '스튜디오에서 오디오 보고서를 생성하고 다운로드한다',
   ask: '스튜디오에서 어느 목소리로 할지 사람에게 물어 정한 뒤 오디오를 만든다',
@@ -65,8 +69,9 @@ const GOAL = {
   link: '스튜디오에서 이 링크로 오디오 보고서를 만들어 받는다',
   slow: '스튜디오에서 오디오 보고서를 만들어 받는다(판단이 느린 날)',
   unread: '스튜디오에서 오디오 보고서를 만들어 받는다(판단이 오지 않는 날)',
+  tube: '튜브 스튜디오에서 오디오 보고서를 만들어 받는다',
 }
-const WAIT_MS = { audio: 7000, ask: 1000, handback: 9000, link: 2000, slow: 2000, unread: 2000 }
+const WAIT_MS = { audio: 7000, ask: 1000, handback: 9000, link: 2000, slow: 2000, unread: 2000, tube: 2000 }
 const readings = [] // the site readings the fake model got: {model, said: 'slow' | 'unread' | …} (F-AB-08)
 const STEPS = ['스튜디오에서 오디오 보고서 만들기', '파일 받아 오기', '결과 알려 주기']
 const VOICES = ['차분한 목소리', '밝은 목소리']
@@ -114,6 +119,8 @@ function answerLlm(b) {
     if (day) readings.push({ model: b.model, said: day })
     if (day === 'unread' || (day === 'slow' && b.model === 'fast-fake')) return { status: 500 }
     if (day === 'slow') return { content: JSON.stringify({ sites: ['127.0.0.1'], skills: [] }) }
+    // (F-AB-09: the person names the skill's site by its label — the reading gives the skill, whose hosts are one service)
+    if (user.includes(`The person's own words: "${ASK.tube}"`)) return { content: JSON.stringify({ sites: [], skills: ['fake-tube'] }) }
     if (/Their standing rule for this room, in their own words: /.test(user)) return { content: JSON.stringify({ sites: [], skills: [], rule: true, rule_sites: ['127.0.0.1'], rule_skills: [] }) }
     if (user.includes(`The person's own words: "${ASK.link}"`)) return { content: JSON.stringify({ sites: [], skills: [] }) }
     return { content: JSON.stringify({ sites: ['127.0.0.1'] }) }
@@ -174,7 +181,10 @@ async function runAgent(body, res) {
     const r = await mcp(jwt, otherConv, 'browser_task', { goal: '다른 사람의 방에서 읽기', start_url: site.url })
     return answer(r.error ? `브라우저 작업을 시작하지 못했어요: ${r.text}` : '시작했어요.')
   }
-  const args = c === 'tidy' ? { goal: GOAL.tidy, start_url: `${notes.url}/notebooks?n=3` } : { goal: GOAL[c], start_url: `${site.url}?ms=${WAIT_MS[c]}`, skill: 'fake-studio' }
+  const args = c === 'tidy' ? { goal: GOAL.tidy, start_url: `${notes.url}/notebooks?n=3` }
+    // (F-AB-09: the agent starts on the skill's other host — the same service)
+    : c === 'tube' ? { goal: GOAL.tube, start_url: `${site.url.replace('127.0.0.1', 'tube.localhost')}?ms=${WAIT_MS.tube}`, skill: 'fake-tube' }
+    : { goal: GOAL[c], start_url: `${site.url}?ms=${WAIT_MS[c]}`, skill: 'fake-studio' }
   say({ type: 'token', content: '스튜디오 사이트에서 직접 만들게요.' })
   say({ type: 'tool_start', tool: 'browser_task', input: args })
   let r = await mcp(jwt, conv, 'browser_task', args)
@@ -232,13 +242,16 @@ test.beforeAll(async () => {
   const skills = fs.mkdtempSync(path.join(os.tmpdir(), 'ab-skills-'))
   fs.mkdirSync(path.join(skills, 'fake-studio'))
   fs.writeFileSync(path.join(skills, 'fake-studio', 'SKILL.md'), '---\nname: fake-studio\ndescription: 시험용 스튜디오 사이트에서 보고서 · 오디오를 만들고 파일로 받아 온다.\nmetadata:\n  runs_in: browser\n  label: 스튜디오\n---\n시험용.\n')
+  // (F-AB-09: a skill whose hosts are one service on two names — 127.0.0.1 and tube.localhost, both this machine)
+  fs.mkdirSync(path.join(skills, 'fake-tube'))
+  fs.writeFileSync(path.join(skills, 'fake-tube', 'SKILL.md'), '---\nname: fake-tube\ndescription: 시험용 튜브 스튜디오에서 보고서 · 오디오를 만들고 파일로 받아 온다.\nmetadata:\n  runs_in: browser\n  label: 튜브 스튜디오\n  hosts: 127.0.0.1, tube.localhost\n---\n시험용.\n')
   S = await startStack({ tenant: TENANT, apiFrom: 9061, webFrom: 5461, env: {
     PRO_LLM_BASE_URL: `http://127.0.0.1:${LLM_PORT}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
     PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake',
     PRO_JUDGE_URL: `http://127.0.0.1:${LLM_PORT}/judge`, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '',
     PRO_DEEPAGENTS_URL: `http://127.0.0.1:${AGENT_PORT}`, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE,
     PRO_MCP_HUB_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE, PRO_ONTOLOGY_BOLT_URL: '',
-    PRO_BROWSER_PROFILES: fs.mkdtempSync(path.join(os.tmpdir(), 'ab-profiles-')), PRO_BROWSER_SKILLS_DIR: skills, PRO_BROWSER_PRIVATE_ALLOW: '127.0.0.1,localhost',
+    PRO_BROWSER_PROFILES: fs.mkdtempSync(path.join(os.tmpdir(), 'ab-profiles-')), PRO_BROWSER_SKILLS_DIR: skills, PRO_BROWSER_PRIVATE_ALLOW: '127.0.0.1,localhost,tube.localhost',
     // (the agent's call comes back within 4 s here — 240 s in production — so the follow-up wait and the handback are both seen)
     PRO_BROWSER_TOOL_MS: '4000',
   } })
@@ -593,6 +606,33 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
       await row.scrollIntoViewIfNeeded()
       await shot(p, `f-ab-08-pc-approved-made`)
     }
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  })
+}
+
+for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
+  test(`F-AB-09 ${label}: 서비스의 범위는 브라우저 스킬이 정한다 — 「튜브 스튜디오」라고만 말해도 그 스킬의 두 호스트에서 내 계정으로 카드 없이 만든다`, async ({ browser }) => {
+    test.setTimeout(150_000)
+    const phone = opts === PHONE
+    delete runs[GOAL.tube]
+    const tid = await clearMain(A)
+    const p = await open(browser, A, opts)
+    await send(p, ASK.tube)
+    const row = taskRow(p)
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    // the skill's hosts are the sites her words named: the agent starts on its other host (tube.localhost) — not 「읽기만」, not another site
+    await expect(row.getByTestId('task-sites').locator('b')).toHaveText('이 작업이 할 수 있는 곳', { timeout: 30_000 })
+    await expect(row.getByTestId('task-sites').locator('span')).toHaveText('127.0.0.1 · tube.localhost')
+    const [task] = (await tasksOf(A.id)).filter((t) => t.thread_id === tid)
+    expect({ readOnly: task.content.readOnly ?? false, sites: task.content.sites, host: new URL(task.content.url).hostname, skill: task.content.skill })
+      .toEqual({ readOnly: false, sites: ['127.0.0.1', 'tube.localhost'], host: 'tube.localhost', skill: 'fake-tube' })
+    if (phone) expect(await noOverflow(p)).toBe(true)
+    await row.scrollIntoViewIfNeeded()
+    await shot(p, `f-ab-09-${phone ? 'phone' : 'pc'}-skill-hosts`)
+    // it generates and fetches the report there — no card asked anything (generating on a site her words named)
+    await expect(answers(p).last().locator('.bubble')).toContainText('오디오 보고서를 만들어 받았어요.', { timeout: 60_000 })
+    await expect(p.locator('.row.k-choice')).toHaveCount(0)
     expect(p.errors).toEqual([])
     await p.context().close()
   })
