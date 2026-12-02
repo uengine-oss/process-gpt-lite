@@ -1263,6 +1263,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   if (skills) messages.push({ role: 'user', content: skills })
 
   let { result, ended } = task.cancelled ? { result: { state: 'cancelled', summary: '' }, ended: true } : await drive(ln, task, { messages, onAction })
+  // (its turns are over: a move to this server is not taken any more — moveToServer)
+  task.ending = true
   // (a file the last action started to download is in the result's account: at most two seconds for it)
   await downloadsKept(task)
   // its turns are over: words said from now on are not for it (they go the way of an ended task — lib/agent.js readResume)
@@ -1418,28 +1420,24 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       continue
     }
     // the person moved it from their PC to this server's browser (「서버에서 이어서」 on its card while it worked there — moveToServer)
-    if (task.moveTo === 'server') {
+    // Only between turns, with no action of this task still running: what is left of an action (a box looked up, then a value typed, an
+    // approval answered late, a mailed code) never lands on the next browser, nor on the next task's page on this PC (review 2026-12-02 #1
+    // and its verification). An action left running after its time limit holds the move until it ends — the turns go on meanwhile.
+    if (task.moveTo === 'server' && task.actions?.size) {
+      if (!task.moveHeld) { task.moveHeld = true; say(task, L('하던 동작이 끝나면 서버 브라우저로 옮겨요', "Moving to the server's browser once the action under way ends")) }
+    } else if (task.moveTo === 'server') {
       task.moveTo = null
+      task.moveHeld = false
       // (moving: a second 「서버에서 이어서」 while this one is on its way is not another move)
       task.moving = true
       try {
         if (s.driver.kind === 'local' && !s.driver.lost) {
-          // the action under way ends first — the stop ended the wait for it, not the action: what is left of it (a box looked up, a
-          // value typed) must never land on the next browser, nor on the next task's page on this PC (review 2026-12-02 #1). One that
-          // does not end in time: the task stays on the PC, and says so
-          const settled = !task.acting || await Promise.race([task.acting.then(() => true, () => true), pause(MOVE_SETTLE.ms).then(() => false, () => false)])
-          if (!settled) {
-            console.warn(`[browser] task ${task.id}: not moved — its action on the PC did not end within ${MOVE_SETTLE.ms} ms`)
-            jot(task, 'to_server_failed', { why: 'action' })
-            say(task, L('지금 하던 동작이 끝나지 않아 PC 에서 이어서 해요', 'The action under way did not finish, so it goes on on the PC'))
-          } else {
-            const was = s.driver
-            const moved = await toServer(s, task, messages, { url: was.url(), device: was.device || {}, asked: true, from: was })
-              .then(() => true, (e) => { console.warn(`[browser] task ${task.id}: to the server`, e.message); return false })
-            if (!moved) {
-              jot(task, 'to_server_failed', { why: 'server' })
-              say(task, L('서버 브라우저를 열지 못해 PC 에서 이어서 해요', "The server's browser didn't open, so it goes on on the PC"))
-            }
+          const was = s.driver
+          const moved = await toServer(s, task, messages, { url: was.url(), device: was.device || {}, asked: true, from: was })
+            .then(() => true, (e) => { console.warn(`[browser] task ${task.id}: to the server`, e.message); return false })
+          if (!moved) {
+            jot(task, 'to_server_failed', { why: 'server' })
+            say(task, L('서버 브라우저를 열지 못해 PC 에서 이어서 해요', "The server's browser didn't open, so it goes on on the PC"))
           }
         }
       } finally { task.moving = false }
@@ -1536,10 +1534,13 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     try {
       // one action has a limit (a navigation it starts has its own on top); the ones that wait — on the page, on the
       // person — have their own ends and stop on 다시 시도 or 작업 취소
-      // (task.acting: the action itself — a stop ends the wait for it, not the action: a move to this server waits for it — moveToServer)
+      // (a move to this server asked for meanwhile — moveToServer stopped the turn before its action: the action does not start)
+      if (signal.aborted) throw new StepError(signal.reason === 'retry' ? 'retry' : 'cancel', name)
+      // (task.actions: the actions still running — a stop ends the wait for one, not the action itself: a move to this server waits for
+      // every one of them to end — moveToServer · the loop's task.moveTo)
       const acting = act(s, task, name, args)
-      task.acting = acting
-      acting.then(() => {}, () => {}).finally(() => { if (task.acting === acting) task.acting = null })
+      ;(task.actions ||= new Set()).add(acting)
+      acting.then(() => {}, () => {}).finally(() => task.actions.delete(acting))
       out = await actWithin(task, acting, LONG_TOOLS.has(name) ? Infinity : STEP.actMs + (name === 'goto' ? STEP.navMs + STEP.settleMs : 0), signal, name)
     } catch (e) {
       if (isStop(e)) throw e
@@ -2302,8 +2303,6 @@ const SPECIAL = new Set([OFFLINE, TO_SERVER, PC_BACK, GAVE_UP, 'cancelled'])
 export const choseLine = (label) => `The user chose: ${label}. Continue with that choice.`
 // how long a paused task waits for its PC before it stops (tests shorten it)
 export const OFFLINE_WAIT = { ms: 30 * 60 * 1000 }
-// how long a move to this server (moveToServer) waits for the action under way on the PC to end (tests shorten it)
-export const MOVE_SETTLE = { ms: 30_000 }
 // times a task reopens the browser of a PC that is still linked (its window gone, the app restarting it) before it pauses
 export const MAX_REOPENS = 3
 function brokenReason(device, host) {
@@ -2442,8 +2441,9 @@ export async function routeTo(userId, taskId, to) {
   return false
 }
 
-// 「서버에서 이어서」 on the card of a task working on the person's PC: the step under way ends, and the next turn goes on in this server's
-// browser from the page it was on (the loop: task.moveTo). A task in line for their PC's browser starts on this server instead. Not one that
+// 「서버에서 이어서」 on the card of a task working on the person's PC: the next turn goes on in this server's browser from the page it was on
+// (the loop: task.moveTo). A look, the model's picture or the model's answer under way stops at once (none of them changes the page); an
+// action is never cut — it ends on its own and the move comes right after it. A task in line for their PC's browser starts on this server instead. Not one that
 // waits for the person — they answer it where it is (a sign-in on the PC is that PC's), nor one already on this server. → true when moved
 export async function moveToServer(userId, taskId) {
   const s = sessions.get(userId)
@@ -2463,11 +2463,12 @@ export async function moveToServer(userId, taskId) {
   }
   const ln = laneById(s, taskId)
   const t = ln?.task
-  if (!t || t.cancelled || t.over || t.waiting || t.moveTo || t.moving || ln.driver?.kind !== 'local' || ln.driver.lost) return false
+  if (!t || t.cancelled || t.over || t.ending || t.waiting || t.moveTo || t.moving || ln.driver?.kind !== 'local' || ln.driver.lost) return false
   t.moveTo = 'server'
   say(t, L('서버 브라우저로 옮기는 중', "Moving to the server's browser"))
-  // (the step under way stops at once — it does not count as one of the agent's turns, like a PC that went off part way)
-  if (t.retry) { t.lostTurn = true; t.retry.abort('retry') }
+  // (a look, a picture or the model's answer under way stops at once — it does not count as one of the agent's turns, like a PC that went
+  // off part way; an action under way is left to end)
+  if (t.retry && !t.actions?.size) { t.lostTurn = true; t.retry.abort('retry') }
   return true
 }
 

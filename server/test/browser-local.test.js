@@ -357,31 +357,38 @@ test('PC 에서 일하는 작업의 「서버에서 이어서」(PC 는 켜진 �
   assert.deepEqual(again.where, { kind: 'server', why: 'asked' })
 })
 
-test('검토 1: 하던 동작(느린 페이지 열기)이 끝난 뒤에 PC 를 놓고 서버로 옮긴다 — 남은 동작이 서버 브라우저나 PC 의 다음 작업에 닿지 않는다', { skip }, async () => {
+test('검토 1: 하던 동작(느린 페이지 열기)은 끊지 않고 끝까지 하고, 그 뒤에 서버로 옮긴다 — 놓은 PC 에는 그 작업의 동작이 가지 않는다', { skip }, async () => {
   if (!pcLink()) await startPc()
   const goal = '느린 동작 중 옮기기'
   const slow = `${site.url}/slow?ms=3000&from=move-slow`
   const from = (sentTo.get(user) || []).length
+  let result = '', told = ''
   const p = run(goal, [
     ['goto', { url: slow }],
-    (b) => ['note', { text: lastSnap(b).url }],
+    (b) => {
+      // the goto's own answer, and what the agent was told after it
+      result = String([...b.messages].reverse().find((m) => m.role === 'tool')?.content || '')
+      told = b.messages.filter((m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes('moved this task')).map((m) => m.content).join(' ')
+      return ['note', { text: lastSnap(b).url }]
+    },
     ['finish', { summary: '서버에서 끝냈어요.' }],
   ])
-  // the slow page is on its way on the PC
+  // the slow page is on its way on the PC: the move is asked for in the middle of that action
   assert.ok(await until(() => (sentTo.get(user) || []).slice(from).some((m) => m.includes('/slow?ms=3000'))), 'PC 가 느린 페이지를 열기 시작했다')
   const c = await card(goal)
-  const movedAt = Date.now()
   assert.equal(await browser.routeTo(user, c.id, 'server'), true)
   const r = await p
   assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
   assert.equal(r.where.kind, 'server')
-  // (the PC is let go after the action's own calls — the desktop runs them in order — and none of that action comes after it)
+  assert.doesNotMatch(result, /^stopped/, `그 동작은 끊기지 않았다: ${result.slice(0, 120)}`)
+  assert.match(told, /moved this task from their PC's browser/)
+  assert.equal(r.notes.at(-1), slow, '서버 브라우저가 같은 페이지를 열었다')
+  // (the PC is let go after that action — and no action of this task goes to it after)
   const sent = (sentTo.get(user) || []).slice(from).map((m) => JSON.parse(m))
   const idle = sent.findIndex((m) => m.op === 'idle')
   const nav = sent.findIndex((m) => m.op === 'navigate' && String(m.args?.url || '').includes('/slow'))
   assert.ok(nav >= 0 && idle > nav, `느린 페이지 열기 뒤에 놓았다: ${sent.map((m) => m.op).join(',')}`)
-  assert.ok(!sent.slice(idle + 1).some((m) => ['click', 'fill', 'fillSecret', 'navigate', 'type', 'key'].includes(m.op)), `놓은 뒤 PC 에 간 동작 없음: ${sent.slice(idle + 1).map((m) => m.op).join(',')}`)
-  assert.ok(r.stats.ms >= 2500 || Date.now() - movedAt >= 1500, '느린 페이지가 끝날 때까지 기다렸다')
+  assert.ok(!sent.slice(idle + 1).some((m) => ['click', 'fill', 'fillSecret', 'navigate', 'type', 'key', 'attach'].includes(m.op)), `놓은 뒤 PC 에 간 동작 없음: ${sent.slice(idle + 1).map((m) => m.op).join(',')}`)
 })
 
 test('검토 2: 서버 브라우저가 열리지 않으면 옮기지 않고 PC 에서 이어서 끝낸다 — PC 는 놓이지 않는다', { skip }, async () => {
