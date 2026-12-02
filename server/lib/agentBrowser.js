@@ -347,20 +347,49 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     throw Object.assign(new Error(L('어느 사이트에서 일할지 알아보는 판단이 이번에 오지 않아 브라우저 작업을 시작하지 않았어요. 잠깐의 실패라 사람에게 묻지 말고, 같은 호출을 지금 한 번 더 하세요.',
       "The reading of which site the person's words mean did not come back this time, so the browser task was not started. It is a passing failure: do not ask the person — make the same call again now.")), { status: 503, retry: true, unread: true })
   }
+  // The person is there, but which sites their words mean is not known: no reading came (twice — the fast model timed out or ran out of
+  // tokens). A task that only reads opens in an empty browser, meets the sign-in page and does nothing — 2026-12-02 production: 「재미나이
+  // 구글 닷컴에 들어가면 … 그 내용을 노트북 LLM에다가 넣어가지고 팟캐스트를 하나 만들어줘」, the reading timed out and was cut off, the task
+  // opened Gemini signed out and the person asked whether Google sign-in was broken. Instead the task asks them once on its card (askFirst)
+  // whether it may work as them where it starts and on the picked skill's sites, and stays there (confined: those hosts and the skill's
+  // sign-in host — another one only with their approval, lib/browser.js leaveGate). Not approved, it does nothing. Words the reading says
+  // name no site are not this: they read as before (D-1202-04 — a link alone in a room with no rule); so does a task with no start address
+  // and no skill, one whose rule gave the sites (ruleOnly — the rule's sites decide) and Process GPT's own chat.
+  // (independent review) The approval is for working as the person there — not a reading of their words. The task's `sites` (where their
+  // words are taken to point — lib/browser.js uploadAllowed · effectGate · leaving) are only the picked skill's own hosts: this server's
+  // curated metadata, the site the skill works on in the person's own account. The start address the agent chose (data it read may have
+  // steered it) is not one of them: a file goes there only after its own card, an action there asks, and the address itself is judged.
+  // The approved hosts confine the task. A task with no skill that
+  // starts at a link the person gave reads that link as before (no card — declining it would have lost a reading that worked). Once the
+  // person declines in a turn, the turn's later tasks read only, with no card again (an agent steered by a page could otherwise ask on and on)
+  const linkStart = !sk && !!startUrl && linkHostsOf(said).includes(bareHostOf(hostnameOf(startUrl)))
+  const declinedHere = person && declinedOf(uid, turn, request)
+  const askSites = person && !classic && sites.length === 0 && unread && !linkStart && !declinedHere
+    ? cleanSites([hostnameOf(startUrl), ...(sk?.hosts || [])]) : []
+  const confirm = askSites.length > 0
+  // (the hosts the company's 「account」 guardrail is read at: their words' (and their rule's), or — confirm — the ones the card names)
+  const actSites = confirm ? askSites : sites
+  // (what the task counts as the person's sites: their words' — or, confirm, the skill's own hosts only)
+  const workSites = confirm ? cleanSites(sk?.hosts || []) : sites
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
-  const wouldAct = person && sites.length > 0 && forRule
+  const wouldAct = person && ((sites.length > 0 && forRule) || confirm)
   // 내 계정(로그인한 브라우저)으로 하는 작업 (the company's 「account」 guardrail — lib/policy/guardrails.js, at the task's sites: the strictest
   // of them): allowed, as before; 「기록」, as before with a line in the decision ledger; 「묻기」, the task asks once on its card before it
   // opens or does anything (lib/browser.js askFirst); 「차단」, it only reads public pages, in a browser of its own
-  const accountMode = wouldAct ? await Promise.resolve(guardOf(sites)).catch(() => 'auto') : 'auto'
+  const accountMode = wouldAct ? await Promise.resolve(guardOf(actSites)).catch(() => 'auto') : 'auto'
   const acting = wouldAct && accountMode !== 'deny'
+  const confined = !acting ? null : confirm ? [...new Set([...askSites, ...signInOf(sk)])] : confine
   // why a task only reads (kept on the task, its card and its address, and given in the tool's result — 2026-11-29 production: a task that
   // only read left no trace of why but a server log line)
   const readOnlyWhy = acting ? '' : classic ? 'a Process GPT chat room (no chat in Lite)'
     : wouldAct ? "the company's guardrail does not let a task the agent started work as the person (their signed-in browser)"
+      : person && unread && declinedHere ? 'the person did not approve working as them in this turn (asked on a card)'
       : person ? (unread ? `no reading of the person's words came${again ? ' (asked twice)' : ''}` : !forRule ? "the room's rule names another site than this task's" : "the person's words name no site")
         : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
-  const askFirst = acting && accountMode === 'ask'
+  const askFirst = acting && confirm
+    ? L(`어느 사이트에서 일할지 말씀을 읽는 판단이 이번에 오지 않았어요. 에이전트가 시작한 이 작업이 내 계정(로그인한 브라우저)으로 ${askSites.join(' · ')} 에서 일해도 될까요? 승인하면 이 사이트들에서만 일하고(다른 사이트로 가려면 다시 물어요), 승인하지 않으면 아무것도 하지 않아요.`,
+      `The reading of which sites your words mean did not come back this time. May this task the agent started work as you (your signed-in browser) on ${askSites.join(' · ')}? Approved, it works only there (another site asks again); not approved, it does nothing.`)
+    : acting && accountMode === 'ask'
     ? L(`에이전트가 시작한 이 작업이 내 계정(로그인한 브라우저)으로 ${sites.join(' · ')} 에서 일해도 될까요? 회사 가드레일이 이런 작업을 시작하기 전에 묻게 해 두었어요. 승인하면 이 작업 안에서는 다시 묻지 않아요(결제 · 보내기처럼 따로 묻는 동작은 그대로 물어요).`,
       `May this task the agent started work as you (your signed-in browser) on ${sites.join(' · ')}? The company's guardrail has such tasks ask before they begin. Once approved it does not ask this again (actions that ask on their own — paying, sending — still do).`)
     : ''
@@ -373,6 +402,13 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // person attached: it goes to a site as the upload gate says (lib/browser.js uploadAllowed — without a card on the sites their words
   // name; elsewhere only when their words name the file and that site, or they approve it on a card). A lookup that fails starts nothing:
   // the same call again is the way on, not a task without them
+  // the person's answer on the card (lib/browser.js askFirst — confirm only): approved, the 「기록」 guardrail's line is written then (not at
+  // the start — a declined task did nothing); declined, the turn's later tasks read only (declinedOf)
+  let recId = null
+  const asked = (yes) => {
+    if (!yes) { noteDeclined(uid, turn, request); return }
+    if (accountMode === 'audit') BA.recordAudit({ userId: uid, cls: 'account', host: askSites.join(' · '), what: L('내 계정으로 일하는 작업(카드로 승인)', 'a task working as the person (approved on its card)'), taskId: recId }).catch(() => {})
+  }
   let named = { found: [], missing: [], ambiguous: [], dropped: [] }
   if (Array.isArray(files) && files.length) {
     try { named = await filesOf({ id: user.id }, acting ? who.threadId : null, files, { turn }) } catch (e) {
@@ -386,8 +422,9 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const args = acting
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
-    ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confine ? { confined: confine } : {}),
-      queue: { asked: said, default: 'after' }, background, sites, ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}) }
+    ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confined ? { confined } : {}),
+      queue: { asked: said, default: 'after' }, background, sites: workSites, ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
+      ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : {}) }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
     // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one, nor a task the
     // company's 「account」 guardrail kept from working as the person (wouldAct — it would have acted but the item blocks it)
@@ -404,18 +441,20 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const rec = { id: null, userId: String(user.id), tenant: config.tenantId, user, jwt, threadId: who.threadId, conv, how: who.how, attended: acting, noSite: person && !acting && !wouldAct, unread: person && !acting && unread, guarded: wouldAct && !acting,
     otherSite: person && !acting && !unread && !forRule, byAgent: true, turn, said, goal,
     skill: sk?.name || '', label: browserLabel(sk), steps: (view?.plan?.steps || []).map((s) => s.text || String(s)), run: running, result: null,
-    delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites,
-    from: turn ? 'turn' : request ? 'request' : null, readOnlyWhy, rule: rule ? { id: rule.id, applied: ruled, byRoom: ruleRun } : null, confined: acting ? confine : null }
+    delivered: false, seenSeq: 0, startedAt: Date.now(), endedAt: 0, handedBack: false, stopped: false, msgId: turn?.msgId || request?.msgId || null, sites: acting ? workSites : sites,
+    from: turn ? 'turn' : request ? 'request' : null, readOnlyWhy, rule: rule ? { id: rule.id, applied: ruled, byRoom: ruleRun } : null, confined,
+    ...(acting && confirm ? { askedSites: 'no reading' } : {}), ...(person && !acting && unread && declinedHere ? { declined: true } : {}) }
   // (why a task only reads, in the log too: the caller found — how — and what it lacked)
-  console.log(`[agent-browser] start ${rec.attended ? `attended (${rec.from})` : `read only: ${readOnlyWhy}`} via ${who.how} sites=${sites.length}${sitesRead ? ` read=${sitesRead}${fails.length ? ` (${fails.join(', ')})` : ''}` : ''}${ruleSaid ? ` rule=${ruled ? `applied${forRule ? '' : ' (another site)'}` : unread ? 'not known' : 'not this message'}${ruleRun ? ' (room)' : ''}` : ''} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
+  console.log(`[agent-browser] start ${rec.attended ? `attended (${rec.from})${rec.askedSites ? ` — asks first (${rec.askedSites})` : ''}` : `read only: ${readOnlyWhy}`} via ${who.how} sites=${sites.length}${confirm && acting ? ` asks=${askSites.length}` : ''}${sitesRead ? ` read=${sitesRead}${fails.length ? ` (${fails.join(', ')})` : ''}` : ''}${ruleSaid ? ` rule=${ruled ? `applied${forRule ? '' : ' (another site)'}` : unread ? 'not known' : 'not this message'}${ruleRun ? ' (room)' : ''}` : ''} plan=${who.turn && TP.viewOf(who.turn) ? 'up' : '-'} skill=${rec.skill || '-'} host=${hostOf(startUrl) || '-'} user=${rec.userId.slice(0, 8)} thread=${who.threadId ? String(who.threadId).slice(0, 8) : '-'}`)
   const settled = running.then((r) => r, (e) => ({ state: 'failed', need: 'other', summary: e.message, reason: e.message, notes: [] }))
   try { rec.id = await Promise.race([card, settled.then((r) => r?.taskId || null)]) } finally {
     if (!rec.id) rec.id = `failed-${Date.now()}`
+    recId = rec.id
     keep(rec)
     // (the run journal: whether it acts for the person or only reads, and why — lib/runJournal.js)
     J.note({ userId: rec.userId, threadId: rec.threadId || null, taskId: rec.id, conv: rec.conv || null, source: 'agent', kind: 'browser_task',
       data: { attended: !!rec.attended, ...(rec.from ? { from: rec.from } : {}), how: who.how || null, ...(readOnlyWhy ? { read_only_why: readOnlyWhy } : {}), sites: sites.length,
-        ...(accountMode !== 'auto' ? { as_person: accountMode } : {}),
+        ...(accountMode !== 'auto' ? { as_person: accountMode } : {}), ...(rec.askedSites ? { asks_first: rec.askedSites } : {}),
         ...(sitesRead ? { sites_read: sitesRead } : {}), ...(fails.length ? { sites_read_failed: fails.slice(0, 3) } : {}), ...(ruleSaid ? { room_rule: ruleSaid } : {}), skill: rec.skill || null, host: hostOf(startUrl) || null } })
     uncount()
   }
@@ -424,7 +463,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   if (files?.length) console.log(`[agent-browser] ${rec.id}: files given ${given.length} · not found ${rec.given.missing.length} · ambiguous ${rec.given.ambiguous.length} · dropped ${rec.given.dropped.length}${acting ? '' : ' (read only)'}`)
   settled.then((r) => ended(rec, r))
   // (「기록」: the task works as the person, and the decision ledger keeps a line of it)
-  if (acting && accountMode === 'audit') BA.recordAudit({ userId: rec.userId, cls: 'account', host: sites.join(' · '), what: L('내 계정으로 일하는 작업', 'a task working as the person'), taskId: rec.id }).catch(() => {})
+  if (acting && accountMode === 'audit' && !confirm) BA.recordAudit({ userId: rec.userId, cls: 'account', host: actSites.join(' · '), what: L('내 계정으로 일하는 작업', 'a task working as the person'), taskId: rec.id }).catch(() => {})
   // (stopped while its card went up: the task stops at once — 멈추기 found no record of it then)
   if (turn?.stopped && !rec.result) stopTasksOf(turn, cancel ? { cancel } : {})
   if (turn) {
@@ -504,12 +543,17 @@ export async function namedSites(said, { skills = browserSkills(), ask = null, u
   const words = `The person's own words: "${String(said).slice(0, 1500)}"`
     + (withRule ? `\n\nTheir standing rule for this room, in their own words: "${String(rule.said).slice(0, 600)}"${rule.applied ? '\n(This room already took this message as one the rule is about.)' : ''}` : '')
   const hostsOf = (names) => { const picked = (Array.isArray(names) ? names : []).map(String); return skills.filter((k) => picked.includes(k.name)).flatMap((k) => k.hosts || []) }
+  // (the second try goes to the front model when it is another one — 2026-12-02 production: the fast model, served by the company's
+  // gateway, timed out and then ran out of tokens on both tries while the gateway was slow (the room's own reading took 10 s just before);
+  // the same words read right in 1–4 s on it when it was not. Its thinking is kept: without it the reading missed gemini.google.com in
+  // 「재미나이 구글 닷컴에 들어가면 …」)
+  const models = [config.llm.fastModel, config.llm.frontModel || config.llm.fastModel]
   for (let n = 0; n < waits.length; n++) {
     if (n) { try { again?.() } catch { /* the caller's own */ } }
     try {
       // (2,048 tokens: a model that reasons before it answers ran out of 1,024 now and then and gave no reading — lib/judge.js LLM_TOKENS —
       // and no reading means the task only reads, in an empty browser)
-      const j = await chatJson(SITES_PROMPT + list + (withRule ? SITES_RULE_PROMPT : ''), words, { model: config.llm.fastModel, temperature: 0, timeoutMs: waits[n], maxTokens: 2048, effort: 'low' })
+      const j = await chatJson(SITES_PROMPT + list + (withRule ? SITES_RULE_PROMPT : ''), words, { model: models[Math.min(n, models.length - 1)], temperature: 0, timeoutMs: waits[n], maxTokens: 2048, effort: 'low' })
       const own = [...cleanSites(j?.sites), ...cleanSites(hostsOf(j?.skills))]
       // (the rule's sites: only when this message is the rule's — the reading's own yes, or the room's)
       const ruled = withRule && (rule.applied || j?.rule === true)
@@ -520,13 +564,29 @@ export async function namedSites(said, { skills = browserSkills(), ask = null, u
     } catch (e) {
       const kind = failKind(e)
       try { failed?.(kind) } catch { /* the caller's own */ }
-      console.warn(`[agent-browser] named sites${n ? ' (again)' : ''}: ${kind} after ${waits[n]} ms wait —`, String(e.message || e).slice(0, 80))
+      console.warn(`[agent-browser] named sites${n ? ' (again)' : ''} on ${models[Math.min(n, models.length - 1)]}: ${kind} after ${waits[n]} ms wait —`, String(e.message || e).slice(0, 80))
     }
   }
   try { unread?.() } catch { /* the caller's own */ }
   return []
 }
 
+// The person declined, on a task's card, its working as them when no reading of their words came (startTask confirm): the rest of that turn
+// (or that request in the records, when no turn here knows of it) reads only, with no card again
+const declinedSeen = new Map() // `${userId}:${request message id}` → at
+export function declinedOf(userId, turn, request) {
+  if (turn) return !!turn.asPersonDeclined
+  const key = request?.msgId ? `${userId}:${request.msgId}` : ''
+  const at = key ? declinedSeen.get(key) : 0
+  return !!at && Date.now() - at < KEEP_MS
+}
+function noteDeclined(userId, turn, request) {
+  if (turn) { turn.asPersonDeclined = true; return }
+  const key = request?.msgId ? `${userId}:${request.msgId}` : ''
+  if (!key) return
+  declinedSeen.set(key, Date.now())
+  if (declinedSeen.size > 500) declinedSeen.delete(declinedSeen.keys().next().value)
+}
 // How many browser tasks of this turn found no reading of the person's words (the first is not started — startTask): by the live turn, or
 // by the request in the records when no turn here knows of it; a key of neither counts each time as a later one
 const unreadSeen = new Map() // request message id → {n, at}
@@ -607,6 +667,7 @@ const GUIDE = {
   // no reading of which site the words mean came back, again in this turn (the first time nothing started and the agent called again —
   // startTask): not the person's choice, and not their account to ask about (2026-12-02 production: the answer asked for their account again
   // in a room whose rule already said what to do) — they are told plainly, once, with what they can do
+  declined: () => 'The person did not approve, on a card in this turn, a task working as them while it was not known which sites their words mean — so this task only read public pages, in a browser of its own. Do not start another browser task for this work now. Tell the person in one line that nothing was done as them; they can name the site in a message and send it again.',
   unread: () => 'Again no reading of which site the person\'s words mean came back (the model that reads them did not answer), so this task only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings). '
     + 'Do not start another browser task for this now. Tell the person in one line that the site could not be worked out just now: naming the site in their message, or sending it again in a moment, will do it. Do not ask them to sign in or to allow their account — that is not what was missing.',
   // the company's 「account」 guardrail blocks tasks the agent starts from working as the person (lib/policy/guardrails.js)
@@ -625,7 +686,7 @@ const FINAL = new Set(['done', 'failed', 'needs_review', 'cancelled', 'stopped']
 export const isFinal = (out) => FINAL.has(out?.state) && !!out?.task_id && 'summary' in (out || {})
 
 // what the agent is told about a task that only reads, the person there: no reading came · their words name no site; else nobody watches
-const readOnlyNote = (rec) => (rec.guarded ? GUIDE.guarded() : rec.unread ? GUIDE.unread() : rec.otherSite ? GUIDE.otherSite() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended())
+const readOnlyNote = (rec) => (rec.guarded ? GUIDE.guarded() : rec.declined ? GUIDE.declined() : rec.unread ? GUIDE.unread() : rec.otherSite ? GUIDE.otherSite() : rec.noSite ? GUIDE.noSite() : GUIDE.unattended())
 // why a task the agent started only reads (startTask readOnlyWhy), in what the agent gets: {read_only_why}
 const readOnlyOf = (rec) => (!rec.attended && !rec.fromCard && rec.readOnlyWhy ? { read_only_why: rec.readOnlyWhy } : {})
 // a task under way → {state, task_id, progress, question?, options?, note}

@@ -936,6 +936,65 @@ test('AB-I-31 회사 가드레일 「내 계정(로그인한 브라우저)으로
   }
 })
 
+// 2026-12-02 (independent review of fix/site-reading-signin): the card that asks first whether a task may work as the person tells the caller
+// only what the person did on it — 「승인」 or 「취소」 — never a stop or a cancel; the card keeps whether it was approved, and a task that goes on
+// from a card never approved asks again
+test('AB-I-32 시작 전 카드의 답: 「취소」는 거절로, 멈추기는 거절이 아니다 — 승인은 카드에 남고, 승인하지 않은 카드에서 이어 하면 다시 묻는다', { skip: !up }, async () => {
+  const f = await fixture()
+  const ASK = '말씀을 읽는 판단이 오지 않았어요. 이 작업이 내 계정(로그인한 브라우저)으로 127.0.0.1 에서 일해도 될까요?'
+  // (every card here asks the same: the ones already taken are skipped)
+  const seen = new Set()
+  const pending = () => until(async () => {
+    const m = (await msgs(mainA)).find((x) => x.kind === 'choice' && x.content.approval && x.content.state === 'pending' && x.content.question.includes(ASK) && !seen.has(x.id))
+    if (m) seen.add(m.id)
+    return m
+  }, 30000)
+  const base = { userId: A.id, threadId: mainA, startUrl: `${f.url}/form`, own: true, byAgent: true, said: ['시험'], sites: [], confined: ['127.0.0.1'], confinedBy: 'approval', askFirst: ASK }
+  // 「취소」: told no, nothing opens, the card is not approved
+  const G1 = '시작 전 카드(취소)'
+  toldOf(G1).script([() => ['finish', { summary: '했어요.' }]])
+  const said1 = []
+  let id1 = null
+  const run1 = browser.runBrowserTask({ ...base, goal: G1, onAsked: (yes) => said1.push(yes), onCard: (id) => { id1 = id } })
+  const c1 = await pending(G1)
+  assert.ok(c1, '시작 전에 묻는 카드')
+  await browser.answerCard(A.id, c1.id, '취소')
+  const r1 = await run1
+  assert.equal(r1.state, 'cancelled')
+  assert.deepEqual(said1, [false], '「취소」는 거절')
+  const t1 = (await tasksOf(A.id)).find((m) => m.id === id1)
+  assert.deepEqual({ ask: !!t1.content.askFirst, ok: t1.content.askedOk, by: t1.content.confinedBy }, { ask: true, ok: false, by: 'approval' })
+  // goes on from that card (「다시 시도」 · 「이어서」): asks again — nothing skips it
+  toldOf(G1).script([() => ['finish', { summary: '다시 했어요.' }]])
+  const again = browser.runBrowserTask({ userId: A.id, threadId: mainA, resume: id1, instruction: '' })
+  const c1b = await pending(G1)
+  assert.ok(c1b, '승인하지 않은 카드에서 이어 하면 다시 묻는다')
+  await approveOnCard(c1b)   // (「승인」 is pressed on the card itself — a notification may only refuse: canAnswerCard)
+  const ra = await again
+  assert.equal(ra.state, 'done', JSON.stringify(ra).slice(0, 200))
+  assert.equal((await tasksOf(A.id)).find((m) => m.id === id1).content.askedOk, true, '승인은 카드에 남는다')
+  // stopped while the card waits: not the person's 「no」 — nothing told
+  const G2 = '시작 전 카드(멈춤)'
+  toldOf(G2).script([() => ['finish', { summary: '했어요.' }]])
+  const said2 = []
+  let id2 = null
+  const run2 = browser.runBrowserTask({ ...base, goal: G2, onAsked: (yes) => said2.push(yes), onCard: (id) => { id2 = id } })
+  assert.ok(await pending(G2))
+  browser.cancel(A.id, id2, { why: '멈춤' })
+  await run2
+  assert.deepEqual(said2, [], '멈추기는 거절이 아니다')
+  // 「승인」: told yes, it opens and does it
+  const G3 = '시작 전 카드(승인)'
+  toldOf(G3).script([() => ['finish', { summary: '열어 봤어요.' }]])
+  const said3 = []
+  const run3 = browser.runBrowserTask({ ...base, goal: G3, onAsked: (yes) => said3.push(yes) })
+  const c3 = await pending(G3)
+  await approveOnCard(c3)
+  const r3 = await run3
+  assert.equal(r3.state, 'done')
+  assert.deepEqual(said3, [true])
+})
+
 test('AB-I-16 Process GPT 채팅방에서 부르면: Lite 에 방 · 메시지 없이 읽기만, 결과에 작업 id — 작업 주소는 주인에게만', { skip: !up }, async () => {
   const room = await chatRoom([{ id: A.id, email: A_MAIL, username: '시험 에이', is_agent: null }, AGENT])
   const GOAL = 'Process GPT 방에서 스튜디오 제목 읽기'

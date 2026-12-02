@@ -12,6 +12,8 @@ const props = defineProps({ msg: Object, full: Boolean })
 const app = useApp()
 const showPlan = ref(false)
 const c = computed(() => props.msg.content)
+// a task confined by the person's approval on its card (server lib/agentBrowser.js — no reading of their words came): where it works as them
+const approvedOn = computed(() => c.value?.confinedBy === 'approval' && Array.isArray(c.value?.confined) && c.value.confined.length > 0)
 const frame = computed(() => app.frames[props.msg.id] || (c.value.shot ? { data: c.value.shot } : null))
 const screen = ref(null)
 const done = computed(() => c.value.steps?.filter((s) => s.done).length || 0)
@@ -356,7 +358,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     </div>
     <!-- what the person said to it in the chat, as received -->
     <!-- a task the agent started (server lib/agentBrowser.js): where it may make or change things — the sites the person's words name -->
-    <p v-if="c.byAgent && !full" class="heard sites" data-testid="task-sites"><b>{{ c.readOnly ? '이 작업은 공개 페이지를 읽기만 해요' : c.sites?.length ? '이 작업이 할 수 있는 곳' : '이 작업은 보기만 해요' }}</b><span v-if="!c.readOnly && c.sites?.length" data-no-i18n>{{ c.sites.join(' · ') }}</span></p>
+    <p v-if="c.byAgent && !full" class="heard sites" data-testid="task-sites"><b>{{ c.readOnly ? '이 작업은 공개 페이지를 읽기만 해요' : approvedOn ? '이 작업이 내 계정으로 일하는 곳' : c.sites?.length ? '이 작업이 할 수 있는 곳' : '이 작업은 보기만 해요' }}</b><span v-if="!c.readOnly && (approvedOn || c.sites?.length)" data-no-i18n>{{ (approvedOn ? c.confined : c.sites).join(' · ') }}</span></p>
     <p v-if="heard && !full" class="heard" data-testid="task-heard"><b>{{ heard.kind }}</b><span data-no-i18n>{{ heard.text }}</span></p>
     <!-- signing in with the vault's login: which way it is going in (also in the full view) -->
     <div v-if="vaultIn && !stall" class="ask vaultin" :class="{ inFull: full }" data-testid="task-vault-signin" role="status">

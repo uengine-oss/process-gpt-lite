@@ -13,6 +13,10 @@
 //   F-AB-07 PC · 휴대폰 390: 「링크는 스튜디오에서 오디오 보고서로」 규칙을 내가 정한 프로젝트 방에 링크만 보내면 작업은 내 계정으로 스튜디오에서
 //           한다(「이 작업이 할 수 있는 곳 127.0.0.1」, 읽기만 아님) — 규칙이 없는 방의 같은 링크는 예전처럼 읽기만(2026-12-02 휴대폰 녹화 05:54:
 //           「링크만 주면 알아서 … 노트북 lm에 들어가서 생성을 하라고 했으나 … 할까요 계속 물어본단 말이야」)
+//   F-AB-08 PC · 휴대폰 390: 어느 사이트인지 읽는 판단이 빠른 모델에서 오지 않으면 앞단 모델로 한 번 더 — 그것으로 읽히면 내 계정으로 한다. 둘 다
+//           오지 않으면(에이전트가 한 번 더 불러도) 읽기만 하는 빈 브라우저가 아니라 작업 카드가 「… 내 계정(로그인한 브라우저)으로 127.0.0.1 에서
+//           일해도 될까요?」를 묻고, 「승인」하면 내 계정으로 만든다(PC) · 「취소」하면 아무것도 열지 않는다(휴대폰)(2026-12-02 운영: 「재미나이 구글 닷컴에 들어가면 … 팟캐스트를 하나 만들어줘」 →
+//           판단이 시간 초과 · 잘림 → Gemini 가 로그인 화면으로 열림 · 사용자 「구글 계정 싱글 사인원이 … 안되고 있는 문제」)
 // 자기 스택(lib/localStack.js: 회사 agentbrowser-ui 의 BFF + Vite, 9061 · 5461 부터 빈 포트)을 띄우고 지운다. 가짜 모델 · 판정(9066)과
 // 가짜 deepagents(9067)는 이 파일이 띄운다 — 가짜 deepagents 는 스트림 도중에 Lite 의 /mcp/browser 를 사람의 토큰과 X-Conversation-Id 로
 // 부른다. 사이트는 server/test/fixtures/studio.mjs(생성을 누르면 몇 초 뒤 다운로드). 브라우저 작업은 그 BFF 의 진짜 Chromium 이 한다.
@@ -47,18 +51,23 @@ const ASK = {
   other: '다른 사람 대화로 브라우저 작업을 해 봐',
   tidy: '노트북 사이트의 목록을 보기 좋게 정리해 줘',
   link: 'https://example-blog.tistory.com/m/4791',
+  slow: '판단이 느린 날: 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
+  unread: '판단이 오지 않는 날: 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
 }
 // (the person's room rule for F-AB-07 — their own words, as the room's notice message keeps them)
 const RULE_SAID = '앞으로 이 방에 올리는 링크는 스튜디오에서 오디오 보고서로 만들어 줘'
-const caseOf = (t) => (t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes(ASK.link) ? 'link' : 'audio')
+const caseOf = (t) => (t.includes('판단이 느린 날') ? 'slow' : t.includes('판단이 오지 않는 날') ? 'unread' : t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes(ASK.link) ? 'link' : 'audio')
 const GOAL = {
   audio: '스튜디오에서 오디오 보고서를 생성하고 다운로드한다',
   ask: '스튜디오에서 어느 목소리로 할지 사람에게 물어 정한 뒤 오디오를 만든다',
   handback: '스튜디오에서 긴 오디오 보고서를 생성하고 다운로드한다',
   tidy: '노트북 목록을 정리한다',
   link: '스튜디오에서 이 링크로 오디오 보고서를 만들어 받는다',
+  slow: '스튜디오에서 오디오 보고서를 만들어 받는다(판단이 느린 날)',
+  unread: '스튜디오에서 오디오 보고서를 만들어 받는다(판단이 오지 않는 날)',
 }
-const WAIT_MS = { audio: 7000, ask: 1000, handback: 9000, link: 2000 }
+const WAIT_MS = { audio: 7000, ask: 1000, handback: 9000, link: 2000, slow: 2000, unread: 2000 }
+const readings = [] // the site readings the fake model got: {model, said: 'slow' | 'unread' | …} (F-AB-08)
 const STEPS = ['스튜디오에서 오디오 보고서 만들기', '파일 받아 오기', '결과 알려 주기']
 const VOICES = ['차분한 목소리', '밝은 목소리']
 
@@ -100,6 +109,11 @@ function answerLlm(b) {
   // none; with the person's room rule, the rule is this message's and names the studio — F-AB-07)
   if (sys.includes("Name the website(s) the person's own words ask")) {
     const user = String(b.messages?.[1]?.content || '')
+    // (F-AB-08: on the 「slow」 day the fast model's reading fails and the front model's comes; on the 「unread」 day neither comes)
+    const day = user.includes(ASK.slow) ? 'slow' : user.includes(ASK.unread) ? 'unread' : ''
+    if (day) readings.push({ model: b.model, said: day })
+    if (day === 'unread' || (day === 'slow' && b.model === 'fast-fake')) return { status: 500 }
+    if (day === 'slow') return { content: JSON.stringify({ sites: ['127.0.0.1'], skills: [] }) }
     if (/Their standing rule for this room, in their own words: /.test(user)) return { content: JSON.stringify({ sites: [], skills: [], rule: true, rule_sites: ['127.0.0.1'], rule_skills: [] }) }
     if (user.includes(`The person's own words: "${ASK.link}"`)) return { content: JSON.stringify({ sites: [], skills: [] }) }
     return { content: JSON.stringify({ sites: ['127.0.0.1'] }) }
@@ -165,6 +179,13 @@ async function runAgent(body, res) {
   say({ type: 'tool_start', tool: 'browser_task', input: args })
   let r = await mcp(jwt, conv, 'browser_task', args)
   say({ type: 'tool_end', tool: 'browser_task', output: r.text.slice(0, 400) })
+  // (as the agent is told: 「the reading did not come — make the same call again now」 — once)
+  if (r.error && /make the same call again now|같은 호출을 지금 한 번 더/.test(r.text)) {
+    agent.calls.at(-1).again = true
+    say({ type: 'tool_start', tool: 'browser_task', input: args })
+    r = await mcp(jwt, conv, 'browser_task', args)
+    say({ type: 'tool_end', tool: 'browser_task', output: r.text.slice(0, 400) })
+  }
   agent.calls.at(-1).first = r.out?.state || 'error'
   if (c === 'handback') return answer('스튜디오에서 긴 오디오 보고서를 만들고 있어요. 끝나면 이어서 정리할게요.')
   while (r.out && !FINAL.includes(r.out.state)) {
@@ -192,6 +213,7 @@ test.beforeAll(async () => {
     }
     const r = answerLlm(b)
     if (r.delay) await sleep(r.delay)
+    if (r.status) { res.writeHead(r.status, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { message: 'fake model service is down' } })) }
     const message = r.tool ? { role: 'assistant', content: null, tool_calls: [{ id: `c_${crypto.randomUUID().slice(0, 8)}`, type: 'function', function: { name: r.tool.name, arguments: JSON.stringify(r.tool.args) } }] }
       : { role: 'assistant', content: r.content }
     res.writeHead(200, { 'content-type': 'application/json' })
@@ -509,6 +531,68 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     await row.scrollIntoViewIfNeeded()
     await shot(p, `f-ab-07-${phone ? 'phone' : 'pc'}-no-rule-reads`)
     await expect(answers(p).last().locator('.bubble')).toContainText('읽기만 하는 작업이라 만들지 못했어요.', { timeout: 60_000 })
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  })
+}
+
+for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
+  test(`F-AB-08 ${label}: 어느 사이트인지 읽는 판단이 오지 않으면 — 앞단 모델로 한 번 더, 그래도 없으면 읽기만이 아니라 카드로 묻고 ${label === 'PC' ? '「승인」하면 내 계정으로' : '「취소」하면 아무것도 하지 않는다'}`, async ({ browser }) => {
+    test.setTimeout(180_000)
+    const phone = opts === PHONE
+    // 1) the fast model's reading fails, the front model's comes: the task works as her on the studio — no card
+    readings.length = 0
+    let tid = await clearMain(A)
+    let p = await open(browser, A, opts)
+    await send(p, ASK.slow)
+    let row = taskRow(p)
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    await expect(row.getByTestId('task-sites').locator('b')).toHaveText('이 작업이 할 수 있는 곳', { timeout: 30_000 })
+    await expect(row.getByTestId('task-sites').locator('span')).toHaveText('127.0.0.1')
+    expect(readings.filter((x) => x.said === 'slow').map((x) => x.model)).toEqual(['fast-fake', 'front-fake'])
+    await expect(answers(p).last().locator('.bubble')).toContainText('오디오 보고서를 만들어 받았어요.', { timeout: 60_000 })
+    await expect(p.locator('.row.k-choice')).toHaveCount(0)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+    // 2) neither comes — the agent calls once more as told, then the card asks; 「승인」 → it works as her and makes the report
+    readings.length = 0
+    delete runs[GOAL.unread]   // (the fake browser model's state of an earlier run of this case)
+    tid = await clearMain(A)
+    p = await open(browser, A, opts)
+    await send(p, ASK.unread)
+    const choice = p.locator('.row.k-choice').last()
+    await expect(choice).toContainText('어느 사이트에서 일할지 말씀을 읽는 판단이 이번에 오지 않았어요.', { timeout: 60_000 })
+    await expect(choice).toContainText('내 계정(로그인한 브라우저)으로 127.0.0.1 에서 일해도 될까요?')
+    await expect(choice.locator('.dark-btn')).toHaveText('승인')
+    expect(agent.calls.at(-1).again).toBe(true)
+    // (both tries of both calls: the fast model, then the front model)
+    expect(readings.filter((x) => x.said === 'unread').map((x) => x.model)).toEqual(['fast-fake', 'front-fake', 'fast-fake', 'front-fake'])
+    let [task] = (await tasksOf(A.id)).filter((t) => t.thread_id === tid)
+    // (the approval is not a reading of her words: `sites` stays empty — files and actions still ask — and the approved hosts confine it)
+    expect({ need: task.content.need, readOnly: task.content.readOnly ?? false, sites: task.content.sites, confined: task.content.confined, by: task.content.confinedBy })
+      .toEqual({ need: 'approve', readOnly: false, sites: [], confined: ['127.0.0.1'], by: 'approval' })
+    if (phone) expect(await noOverflow(p)).toBe(true)
+    await choice.scrollIntoViewIfNeeded()
+    await shot(p, `f-ab-08-${phone ? 'phone' : 'pc'}-asks-first`)
+    row = taskRow(p)
+    if (phone) {
+      // 「취소」: nothing opens, nothing is made, the task ends cancelled
+      await choice.locator('.ghost-btn').click()
+      await expect.poll(async () => ((await tasksOf(A.id)).find((t) => t.thread_id === tid)?.content.state), { timeout: 60_000 }).toBe('cancelled')
+      await expect(answers(p).last().locator('.bubble')).not.toContainText('오디오 보고서를 만들어 받았어요.', { timeout: 30_000 })
+      expect(runs[GOAL.unread]?.gen ?? false).toBe(false)
+      await row.scrollIntoViewIfNeeded()
+      await shot(p, `f-ab-08-phone-declined`)
+    } else {
+      await choice.locator('.dark-btn').click()
+      await expect(answers(p).last().locator('.bubble')).toContainText('오디오 보고서를 만들어 받았어요.', { timeout: 60_000 })
+      await expect(row.getByTestId('task-sites').locator('b')).toHaveText('이 작업이 내 계정으로 일하는 곳')
+      await expect(row.getByTestId('task-sites').locator('span')).toHaveText('127.0.0.1')
+      ;[task] = (await tasksOf(A.id)).filter((t) => t.thread_id === tid)
+      expect({ state: task.content.state, readOnly: task.content.readOnly ?? false }).toEqual({ state: 'done', readOnly: false })
+      await row.scrollIntoViewIfNeeded()
+      await shot(p, `f-ab-08-pc-approved-made`)
+    }
     expect(p.errors).toEqual([])
     await p.context().close()
   })
