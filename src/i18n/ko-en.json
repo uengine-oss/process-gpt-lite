@@ -4262,7 +4262,9 @@
   "유튜브에 공개로 바꾸기": "Make it public on YouTube",
   "장바구니 · 결제 화면": "Cart · checkout page",
   "파일 지우기": "Delete a file",
-  "무엇인지 확실하지 않은 동작": "An action that is unclear"
+  "무엇인지 확실하지 않은 동작": "An action that is unclear",
+  "바꾸는 중이거나, 바꾼 결과를 카드에 적지 못했어요. 설정에서 확인해 주세요.": "Being changed, or the outcome could not be written on this card. Check it in Settings.",
+  "메시지 · 메일 보내기의 설정을 따라요": "Follows the setting for sending messages or mail"
  },
  "patterns": [
   [

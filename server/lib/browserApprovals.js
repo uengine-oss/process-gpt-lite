@@ -34,7 +34,7 @@ export const CLASSES = G.KEYS
 export const POLICY_ID = G.ID
 // what each class does when the company never set it (the catalog's own decisions)
 export const DEFAULTS = Object.freeze(Object.fromEntries(G.ITEMS.map((i) => [i.key, G.MODE[i.dflt]])))
-// (read for every judged action: kept a little while per company — a change made in Settings › 정책 shows within this time; one made
+// (read for every judged action: kept a little while per company — a change made elsewhere shows within this time; one made
 // through this file or lib/policy/guardrails.js at once)
 const TTL_MS = 30_000
 const cache = new Map() // tenant → {at, rows}
@@ -61,48 +61,19 @@ async function rowsFor(tenant, query) {
 }
 
 // → {asked, publish, send, payment, irreversible, unclear, leave, account}: each 'auto' · 'audit' · 'ask' · 'deny' — at that host (a site
-// scope counts there; no host: as everywhere else). A table that cannot be read gives the defaults (asking where they ask), and is read
-// again next time. deps (tests): query — lib/supa.js q
+// scope counts there; no host: as everywhere else). Publishing with no row of its own follows 「보내기」 only when that has no site scope
+// (lib/policy/guardrails.js rowFor). A company with no policy table (an install without server/sql/024) has the catalog's defaults; a table
+// that cannot be read now asks for every item — the ones that go on by default too (it fails closed) — and is read again next time.
+// deps (tests): query — lib/supa.js q
+export const ALL_ASK = Object.freeze(Object.fromEntries(CLASSES.map((c) => [c, 'ask'])))
 export async function approvalPolicy(tenant = config.tenantId, { query = q, host = '' } = {}) {
   let by
   try { by = await rowsFor(tenant, query) } catch (e) {
-    if (e.code !== '42P01') console.warn('[browser-approvals] read', String(e.message || e).slice(0, 80))
-    return { ...DEFAULTS }
+    if (e.code === '42P01') return { ...DEFAULTS }
+    console.warn('[browser-approvals] policies not read — every guardrail item asks this time:', String(e.message || e).slice(0, 80))
+    return { ...ALL_ASK }
   }
-  // (publishing was part of 「보내기」 before it was an item: a company that set that one keeps it for publishing, until it sets publishing)
-  const rowOf = (c) => by.get(POLICY_ID[c]) || (c === 'publish' && by.get(POLICY_ID.send) ? { ...by.get(POLICY_ID.send), id: POLICY_ID.publish, spec: { ...by.get(POLICY_ID.send).spec, sites: [] } } : null)
-  return Object.fromEntries(CLASSES.map((c) => [c, modeOf(rowOf(c), { host, key: c })]))
-}
-
-// An administrator switches one class from the older switch (PUT /api/admin/browser-approvals): 'ask' (the policy on, deciding
-// require_approval) or 'auto' (the policy off). Kept as evidence when the change log is there (lib/policy/guardrails.js recordChange).
-// → the policy now. deps (tests): query
-export async function setApproval(tenant, cls, mode, by, { query = q, actor = null } = {}) {
-  if (!['payment', 'send', 'publish', 'irreversible'].includes(cls) || !['ask', 'auto'].includes(mode)) {
-    throw Object.assign(new Error(L('결제 · 보내기 · 게시 · 되돌릴 수 없는 일 가운데 하나를 묻기 · 자동으로 골라 주세요.', 'Choose ask or auto for payment, send, publish or irreversible.')), { status: 400 })
-  }
-  const spec = CATALOG.find((s) => s.id === POLICY_ID[cls])
-  const on = mode === 'ask'
-  const was = (await approvalPolicy(tenant, { query }).catch(() => ({})))[cls]
-  try {
-    // (turned back to ask: a decision edited to allow in Settings › 정책 goes back to asking — deny stays deny)
-    await query(`insert into pro_policies(tenant_id, id, spec, enabled, updated_by) values ($1,$2,$3,$4,$5)
-      on conflict (tenant_id, id) do update set enabled=$4, updated_by=$5, updated_at=now(),
-        spec = case when $4 and coalesce(pro_policies.spec->>'decide', '') not in ('require_approval', 'deny')
-                    then jsonb_set(pro_policies.spec, '{decide}', '"require_approval"') else pro_policies.spec end`,
-    [String(tenant), spec.id, spec, on, by || null])
-  } catch (e) {
-    if (e.code === '42P01') throw Object.assign(new Error(L('정책 테이블이 없어요 — server/sql/024_agentic_bpm.sql 을 먼저 실행해 주세요.', 'The policy table is missing — run server/sql/024_agentic_bpm.sql first.')), { status: 503 })
-    throw e
-  }
-  cache.delete(String(tenant))
-  const now = await approvalPolicy(tenant, { query })
-  if (was !== now[cls]) {
-    const word = { auto: 'allow', audit: 'allow_audit', ask: 'require_approval', deny: 'deny' }
-    await G.recordChange({ tenant, policyId: spec.id, before: { decide: word[was] || null }, after: { decide: word[now[cls]] }, actor: actor || (by ? { id: by } : null), via: 'settings' }, { query })
-      .catch((e) => console.warn('[browser-approvals] change log', String(e.message || e).slice(0, 80)))
-  }
-  return now
+  return Object.fromEntries(G.ITEMS.map((item) => [item.key, modeOf(G.rowFor(item, by), { host, key: item.key })]))
 }
 
 // What a guardrail set to 「기록」 (allow_audit) leaves: one line in the decision ledger (pro_policy_decisions) for an action of a task the

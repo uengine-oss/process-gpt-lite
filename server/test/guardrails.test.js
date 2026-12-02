@@ -22,7 +22,8 @@ const BA = await import('../lib/browserApprovals.js')
 const BR = await import('../lib/browser.js')
 const AB = await import('../lib/agentBrowser.js')
 const GC = await import('../lib/guardrailChat.js')
-const { evaluate } = await import('../lib/policy/pdp.js')
+const { evaluate, policiesOf } = await import('../lib/policy/pdp.js')
+const fs = await import('node:fs')
 const { tenantStore } = await import('../lib/tenantStore.js')
 const turns = await import('../lib/turns.js')
 
@@ -34,9 +35,9 @@ const MEMBER = { id: crypto.randomUUID(), name: '윤태호', email: 'taeho@examp
 const inTen = (fn) => tenantStore.run({ tenant: TEN }, fn)
 after(async () => {
   if (up) {
-    await q('delete from pro_policies where tenant_id=$1', [TEN])
-    await q('delete from pro_policy_decisions where tenant_id=$1', [TEN])
-    if (evidence) await q('delete from pro_guardrail_changes where tenant_id=$1', [TEN])
+    await q('delete from pro_policies where tenant_id like $1', [`${TEN}%`])
+    await q('delete from pro_policy_decisions where tenant_id like $1', [`${TEN}%`])
+    if (evidence) await q('delete from pro_guardrail_changes where tenant_id like $1', [`${TEN}%`])
     await q('delete from pro_messages where thread_id in (select id from pro_threads where user_id = any($1))', [[ADMIN.id, MEMBER.id]])
     await q('delete from pro_threads where user_id = any($1)', [[ADMIN.id, MEMBER.id]])
   }
@@ -221,9 +222,13 @@ test('내 계정(로그인한 브라우저)으로 하는 작업: 묻기면 작�
     rec = await start('ask')
     assert.equal(rec.attended, true)
     assert.match(runs.at(-1).askFirst, /내 계정\(로그인한 브라우저\)으로 studio\.youtube\.com 에서 일해도 될까요\?/)
-    rec = await start('deny')
+    // (even where the company lets runs nobody watches use saved logins: a task the item keeps from working as the person uses none)
+    const was = process.env.PRO_BROWSER_TOOL_LOGINS
+    process.env.PRO_BROWSER_TOOL_LOGINS = 'unattended'
+    try { rec = await start('deny') } finally { if (was === undefined) delete process.env.PRO_BROWSER_TOOL_LOGINS; else process.env.PRO_BROWSER_TOOL_LOGINS = was }
     assert.equal(rec.attended, false)
     assert.equal(runs.at(-1).unattended, true, '차단: 읽기만')
+    assert.equal(runs.at(-1).noVault, true, '차단: 저장된 로그인도 쓰지 않는다')
     assert.match(rec.readOnlyWhy, /the company's guardrail/)
     assert.equal(rec.guarded, true)
   } finally { t.finish() }
@@ -356,7 +361,7 @@ test('기록(allow_audit): 그 항목으로 간 동작은 결정 원장에 한 �
   assert.doesNotMatch(JSON.stringify(rows[0]), /비밀 제목/)
 })
 
-test('주소: 바꾸기는 관리자만(403), 변경 기록은 누구나 보되 지시한 말은 관리자만 — 기존 켜기 · 끄기도 증거로', { skip: !evidence }, async () => {
+test('주소: 바꾸기는 관리자만(403), 변경 기록은 누구나 보되 지시한 말은 관리자만 · 개수는 1~200 — 정책의 일반 스위치 · 조정 제안으로는 가드레일을 바꾸지 않는다', { skip: !evidence }, async () => {
   const express = (await import('express')).default
   const http = await import('node:http')
   const { guardrailRoutes } = await import('../routes/guardrails.js')
@@ -389,9 +394,225 @@ test('주소: 바꾸기는 관리자만(403), 변경 기록은 누구나 보되 
     assert.equal(ha.changes[0].instruction, '메일 첨부를 가져올 때가 많아서')
     assert.equal(hm.changes[0].actor.name, '정하윤')
   } finally { m.close(); a.close() }
-  // the older switch (Settings › 시스템 설정's 브라우저 작업 승인 — PUT /api/admin/browser-approvals) is kept as evidence too
-  BA.forget(TEN)
-  await BA.setApproval(TEN, 'payment', 'auto', ADMIN.id, { actor: ADMIN })
-  const [c] = await q(`select before, after, via, actor_name from pro_guardrail_changes where tenant_id=$1 and policy_id='browser-ask-payment' order by created_at desc limit 1`, [TEN])
-  assert.deepEqual({ after: c.after.decide, via: c.via, name: c.actor_name }, { after: 'allow', via: 'settings', name: '정하윤' })
+  // the general policy switch and the retuning suggestions do not change a guardrail (it goes through /api/guardrails: the floor, the evidence)
+  const { agenticRoutes } = await import('../routes/agentic.js')
+  const app = express()
+  app.use(express.json())
+  app.use('/api', agenticRoutes((req, res, next) => { req.user = ADMIN; tenantStore.run({ tenant: TEN }, next) }, { admin: async () => true }))
+  const srv = http.createServer(app)
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${srv.address().port}/api`
+  try {
+    const before = (await q('select count(*)::int n from pro_guardrail_changes where tenant_id=$1', [TEN]))[0].n
+    const [was] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [TEN, 'browser-ask-irreversible'])
+    for (const body of [{ enabled: false }, { spec: { ...G.catalogSpec('browser-ask-irreversible'), decide: 'allow' } }]) {
+      const r = await fetch(`${base}/policies/browser-ask-irreversible`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      assert.equal(r.status, 409)
+      assert.match((await r.json()).error, /정책·가드레일 › 브라우저 에이전트|PUT \/api\/guardrails/)
+    }
+    const sug = await fetch(`${base}/agentic/suggestions/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ policy: 'browser-ask-send', kind: 'loosen' }) })
+    assert.equal(sug.status, 409)
+    const [now] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [TEN, 'browser-ask-irreversible'])
+    assert.deepEqual(now, was, '정책은 그대로')
+    assert.equal((await q('select count(*)::int n from pro_guardrail_changes where tenant_id=$1', [TEN]))[0].n, before)
+  } finally { srv.close() }
+  // how many history lines: 1 to 200 (a bad number is not an error)
+  const asked = []
+  const fake = async (sql, params) => { if (/to_regclass/.test(sql)) return [{ on: true }]; asked.push(params[2]); return [] }
+  for (const limit of [-5, 0, 1000, 'x', 7.9]) await G.changesOf('browser-ask-publish', { limit }, { query: fake })
+  assert.deepEqual(asked, [1, 1, 200, 50, 7])
+  G._reset()
+})
+
+// ---------- 독립 검토 반영 (2026-12-02) ----------
+const pubRead = { pick: 'publish', p: 0.9, probabilities: { publish: 0.9, look: 0.1 }, via: 'test' }
+test('검토 1: 게시는 「보내기」를 따라 바뀌지 않는다 — 게시 행이 없으면 사이트 범위가 없는 예전 「보내기」만 따르고, 사이트가 있는 「보내기」는 게시에 말하지 않는다', async () => {
+  // 「보내기」만 mail.google.com 에서 허용(새 길로 바꾼 행), 게시 행 없음
+  const sendRow = { id: 'browser-ask-send', enabled: true, spec: { ...G.catalogSpec('browser-ask-send'), decide: 'allow', sites: ['mail.google.com'] } }
+  BA._reset()
+  const atYT = await BA.approvalPolicy('t-review-1', { query: async () => [sendRow], host: 'studio.youtube.com' })
+  const atMail = await BA.approvalPolicy('t-review-1', { query: async () => [sendRow], host: 'mail.google.com' })
+  BA._reset()
+  assert.deepEqual({ send: atYT.send, publish: atYT.publish }, { send: 'ask', publish: 'ask' })
+  assert.deepEqual({ send: atMail.send, publish: atMail.publish }, { send: 'auto', publish: 'ask' })
+  assert.equal(BR.effectDecision(pubRead, { attended: true, onSite: true, policy: atYT, kind: 'press' }), 'approve', '게시는 카드')
+  const shown = (await G.guardrailsOf('t-review-1b', { query: async () => [sendRow] })).find((i) => i.key === 'publish')
+  assert.deepEqual({ decide: shown.decide, sites: shown.sites, inherited: shown.inherited }, { decide: 'require_approval', sites: [], inherited: undefined })
+  // the older switch's row (「보내기」 off, every site): publishing with no row of its own follows it — and the screen says so
+  const legacy = { id: 'browser-ask-send', enabled: false, spec: G.catalogSpec('browser-ask-send') }
+  BA._reset()
+  assert.equal((await BA.approvalPolicy('t-review-2', { query: async () => [legacy] })).publish, 'auto')
+  BA._reset()
+  assert.equal((await G.guardrailsOf('t-review-2b', { query: async () => [legacy] })).find((i) => i.key === 'publish').inherited, 'send')
+})
+
+test('검토 1: 「보내기」를 바꾸면 게시는 바뀌기 전 그대로 자기 행을 갖는다 — 화면 · 채팅 「메일 보내는 건 묻지 마」, 증거는 「보내기」만', { skip: !evidence }, async () => {
+  // (a) a company with no rows: 「보내기」 → allow everywhere
+  const T1 = `${TEN}-send1`
+  await G.setGuardrail(ADMIN, 'send', { decide: 'allow' }, { tenant: T1 })
+  const [pub] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [T1, 'browser-ask-publish'])
+  assert.deepEqual({ enabled: pub.enabled, decide: pub.spec.decide, sites: pub.spec.sites, when: pub.spec.when }, { enabled: true, decide: 'require_approval', sites: undefined, when: { '==': [{ var: 'class' }, 'publish'] } })
+  BA.forget(T1)
+  const p1 = await BA.approvalPolicy(T1, { host: 'studio.youtube.com' })
+  assert.deepEqual({ send: p1.send, publish: p1.publish }, { send: 'auto', publish: 'ask' })
+  // a later change of 「보내기」 leaves publishing as it is
+  await G.setGuardrail(ADMIN, 'send', { decide: 'deny' }, { tenant: T1 })
+  BA.forget(T1)
+  assert.equal((await BA.approvalPolicy(T1)).publish, 'ask')
+  assert.deepEqual((await q('select policy_id from pro_guardrail_changes where tenant_id=$1 order by created_at', [T1])).map((r) => r.policy_id), ['browser-ask-send', 'browser-ask-send'])
+  // (b) the older switch's row (「보내기」 off): publishing followed it — it keeps that (allowed) in a row of its own
+  const T2 = `${TEN}-send2`
+  await q('insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,false)', [T2, 'browser-ask-send', G.catalogSpec('browser-ask-send')])
+  BA.forget(T2)
+  assert.equal((await BA.approvalPolicy(T2)).publish, 'auto')
+  await G.setGuardrail(ADMIN, 'send', { decide: 'require_approval' }, { tenant: T2 })
+  BA.forget(T2)
+  const p2 = await BA.approvalPolicy(T2)
+  assert.deepEqual({ send: p2.send, publish: p2.publish }, { send: 'ask', publish: 'auto' })
+  // (c) the chat: 「메일 보내는 건 묻지 마」 → the card names 「보내기」 only; 「바꾸기」 → publishing stays asking
+  const T3 = `${TEN}-send3`
+  const [th] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','시험') returning id`, [ADMIN.id])
+  const SAID = '메일 보내는 건 묻지 마'
+  await tenantStore.run({ tenant: T3 }, async () => {
+    const card = await GC.offer(ADMIN, { threadId: th.id, said: SAID, args: { item: 'send', decision: 'allow' } }, { admin: async () => true })
+    assert.equal(card.content.text, '가드레일 바꾸기: 메시지 · 메일 보내기 묻기 → 허용')
+    await GC.settle(ADMIN, card.id, 'apply', {}, { admin: async () => true })
+  })
+  BA.forget(T3)
+  const p3 = await BA.approvalPolicy(T3, { host: 'studio.youtube.com' })
+  assert.deepEqual({ send: p3.send, publish: p3.publish }, { send: 'auto', publish: 'ask' })
+  assert.deepEqual((await q('select policy_id, instruction from pro_guardrail_changes where tenant_id=$1', [T3])), [{ policy_id: 'browser-ask-send', instruction: SAID }])
+})
+
+test('검토 1: 처음 정책을 읽을 때 · server/sql/075 가 만드는 게시 행은 「보내기」의 결정 · 켜짐 · 사이트를 그대로 — 075 는 두 번 돌려도 같다', { skip: !evidence }, async () => {
+  const send = { ...G.catalogSpec('browser-ask-send'), decide: 'allow', sites: ['mail.google.com'] }
+  // the policy list's first read (lib/policy/pdp.js policiesOf)
+  const T4 = `${TEN}-seed`
+  await q('insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,true)', [T4, 'browser-ask-send', send])
+  await policiesOf(T4)
+  const [seeded] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [T4, 'browser-ask-publish'])
+  assert.deepEqual({ decide: seeded.spec.decide, sites: seeded.spec.sites, enabled: seeded.enabled, when: seeded.spec.when }, { decide: 'allow', sites: ['mail.google.com'], enabled: true, when: { '==': [{ var: 'class' }, 'publish'] } })
+  // the SQL file, twice
+  const T5 = `${TEN}-sql`
+  await q('insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,false)', [T5, 'browser-ask-send', send])
+  const sql = fs.readFileSync(new URL('../sql/075_guardrail_changes.sql', import.meta.url), 'utf8')
+  await pool.query(sql)
+  await pool.query(sql)
+  const rows = await q('select id, enabled, spec from pro_policies where tenant_id=$1 and id=$2', [T5, 'browser-ask-publish'])
+  assert.equal(rows.length, 1)
+  assert.deepEqual({ id: rows[0].spec.id, decide: rows[0].spec.decide, sites: rows[0].spec.sites, enabled: rows[0].enabled, when: rows[0].spec.when, title: rows[0].spec.title },
+    { id: 'browser-ask-publish', decide: 'allow', sites: ['mail.google.com'], enabled: false, when: { '==': [{ var: 'class' }, 'publish'] }, title: G.catalogSpec('browser-ask-publish').title })
+  // (a company that has its own publishing row is left as it is)
+  await q('update pro_policies set spec = jsonb_set(spec, \'{decide}\', \'"deny"\') where tenant_id=$1 and id=$2', [T5, 'browser-ask-publish'])
+  await pool.query(sql)
+  assert.equal((await q('select spec from pro_policies where tenant_id=$1 and id=$2', [T5, 'browser-ask-publish']))[0].spec.decide, 'deny')
+})
+
+test('검토 2: 말하지 않은 사이트 · 차단한 갈래가 있을 때의 「사람이 시킨 동작」은 「확실하지 않은 동작」 허용으로 지나가지 않는다 — 제 카드', async () => {
+  const pol = { ...BA.DEFAULTS, unclear: 'auto' }
+  const read = { pick: 'asked', p: 0.6, probabilities: { asked: 0.6, look: 0.4 }, via: 'test' }
+  assert.equal(BR.effectDecision(read, { attended: true, onSite: false, policy: pol }), 'approve')
+  assert.equal(BR.effectClass(read, pol, { onSite: false }), 'unnamed')
+  // through the gate: 「삭제」 on a site the person did not name, read as what they asked for — a card (as with the defaults)
+  const task = () => ({ byAgent: true, unattended: false, sites: ['studio.youtube.com'], said: ['유튜브 영상 지워줘'], stats: {}, notes: [], lastSnap: { text: '', title: '' }, id: 't-unnamed', userId: null })
+  const ask = async () => ({ probabilities: { asked: 0.8, look: 0.2 }, via: 'test' })
+  for (const policy of [pol, { ...BA.DEFAULTS }]) {
+    const c = cardsOf()
+    assert.match(await BR.effectGate(null, task(), { kind: 'press', control: '삭제', host: 'www.youtube.com', url: 'https://www.youtube.com/x' }, { ask, approve: c.approve, policy }), /^not done/)
+    assert.equal(c.cards.length, 1)
+    assert.match(c.cards[0], /결제 · 보내기 · 게시 · 지우기 가운데 하나일 수 있는 이 동작은 승인한 뒤에만 해요\.$/)
+  }
+  // on a site they named while the company blocks a class, and 「asked」 is not the top: a card — not 「unclear」, not done without asking
+  const both = { probabilities: { look: 0.5, asked: 0.5 }, via: 'test' }
+  const blocked = { ...pol, send: 'deny' }
+  assert.equal(BR.effectClass(both, blocked, { onSite: true }), 'unnamed')
+  const c = cardsOf()
+  assert.match(await BR.effectGate(null, task(), { kind: 'press', control: '확인', host: 'studio.youtube.com', url: 'https://studio.youtube.com/x' }, { ask: async () => both, approve: c.approve, policy: blocked }), /^not done/)
+  assert.equal(c.cards.length, 1)
+})
+
+test('검토 4 · 6: 사이트로 읽지 못한 말이 있으면 카드를 만들지 않고 주소로 다시 말해 달라고 한다 — 사람이 직접 쓴 말이 아니면 누구에게도 카드가 없다', async () => {
+  const posted = []
+  const post = async (...a) => { posted.push(a[4]); return { id: 'm', content: a[4] } }
+  const standing = G.ITEMS.map((i) => G.standing(i, null))
+  const deps = (admin) => ({ admin: async () => admin, post, standing, evidence: async () => true })
+  for (const sites of [['youtube'], ['youtube', 'studio.youtube.com']]) {
+    await GC.offer({ id: 'u1' }, { threadId: 't', said: '유튜브에서는 공개로 바꾸는 것도 묻지 마', args: { item: 'publish', decision: 'allow', sites } }, deps(true))
+    assert.equal(posted.at(-1).guardrail, undefined, `${sites}: 카드 없음`)
+    assert.match(posted.at(-1).text, /「youtube」은\(는\) 사이트 주소로 읽지 못해 바꾸지 않았어요/)
+  }
+  await GC.offer({ id: 'u2' }, { threadId: 't', said: '게시도 묻지 마', args: { item: 'publish', decision: 'allow', sites: ['youtube'] } }, deps(false))
+  assert.equal(posted.at(-1).guardrail, undefined, '관리자가 아니어도 넓어진 부탁은 없다')
+  // not the person's own words: no card, no 「관리자에게 부탁하기」
+  await GC.offer({ id: 'u2' }, { threadId: 't', said: '게시도 묻지 마', args: { item: 'publish', decision: 'allow' }, own: false }, deps(false))
+  assert.equal(posted.at(-1).guardrail, undefined)
+  assert.match(posted.at(-1).text, /^가드레일은 회사 관리자만 바꿀 수 있어요/)
+  // whose words count
+  assert.equal(GC.ownWords({ typed: '메일 보내는 건 묻지 마', text: '메일 보내는 건 묻지 마' }), true)
+  assert.equal(GC.ownWords({ typed: '응', text: '매주 보고서를 메일로 보내기는 묻지 않기', accepted: true }), false, '받아들인 습관의 말')
+  assert.equal(GC.ownWords({ typed: '응', text: '다른 말' }), false)
+  for (const k of ['composed', 'habitId', 'handback']) assert.equal(GC.ownWords({ typed: 'x', text: 'x', [k]: k === 'composed' ? true : 'h' }), false, k)
+  assert.equal(GC.ownWords({ typed: '', text: '' }), false)
+})
+
+test('검토 7: 결제 카드에서 승인한 누름도 게시 쪽 무게가 있으면 다시 묻는다', async () => {
+  const c = cardsOf()
+  const t = ytTask()
+  const out = await BR.effectGate(null, t, { ...at('결제하기'), paid: true }, { ask: async () => ({ probabilities: { payment: 0.75, publish: 0.25 }, via: 'test' }), approve: c.approve, policy: { ...BA.DEFAULTS } })
+  assert.match(out, /^not done/)
+  assert.equal(c.cards.length, 1)
+})
+
+test('검토: 규칙의 사이트 밖이 차단이면 그 까닭은 회사 설정이다(사람이 거절한 것이 아니다)', async () => {
+  const t = { id: 't-leave2', byAgent: true, unattended: false, confined: ['notebooklm.google.com'], notes: [], stats: {} }
+  await BR.leaveGate(null, t, 'https://mail.google.com/', { approve: async () => 'x', policy: { leave: 'deny' } })
+  assert.equal(t.leftBy, 'guardrail')
+  const t2 = { ...t, id: 't-leave3', notes: [] }
+  await BR.leaveGate(null, t2, 'https://mail.google.com/', { approve: async () => 'the user declined: do not do it', policy: { leave: 'ask' } })
+  assert.equal(t2.leftBy, 'person')
+})
+
+test('검토: 카드는 만든 회사에서만 답하고, 바꾼 뒤 카드를 적지 못해도 바뀐 것은 남는다 · 관리자에게 알리지 못하면 「부탁했어요」가 되지 않는다', { skip: !evidence }, async () => {
+  const T6 = `${TEN}-card`
+  const [th] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','시험') returning id`, [ADMIN.id])
+  const run = (fn) => tenantStore.run({ tenant: T6 }, fn)
+  const yes = async () => true
+  const card = await run(() => GC.offer(ADMIN, { threadId: th.id, said: '지우기는 막아 줘', args: { item: 'irreversible', decision: 'deny' } }, { admin: yes }))
+  assert.equal(card.content.guardrail.tenant, T6)
+  // another company's address: not found there
+  await assert.rejects(tenantStore.run({ tenant: `${TEN}-other` }, () => GC.settle(ADMIN, card.id, 'apply', {}, { admin: yes })), (e) => e.status === 404)
+  // the change is made; the card's outcome cannot be written — the answer still says applied, the change is kept
+  const real = []
+  const write = async (id, g, from) => {
+    real.push(g.state)
+    if (g.state === 'applied') throw new Error('write failed')
+    return q(`update pro_messages set content = jsonb_set(content, '{guardrail}', $2::jsonb) where id=$1 ${from ? "and content->'guardrail'->>'state' = $3" : ''} returning *`, from ? [id, JSON.stringify(g), from] : [id, JSON.stringify(g)])
+  }
+  const r = await run(() => GC.settle(ADMIN, card.id, 'apply', {}, { admin: yes, write }))
+  assert.equal(r.message.content.guardrail.state, 'applied')
+  assert.ok(r.change?.id)
+  assert.equal((await q('select content from pro_messages where id=$1', [card.id]))[0].content.guardrail.state, 'applying', '카드에는 「바꾸는 중」 — 화면은 설정으로 안내')
+  BA.forget(T6)
+  assert.equal((await BA.approvalPolicy(T6)).irreversible, 'deny')
+  // 「관리자에게 부탁하기」: no administrator told → the card stays as it was
+  const [mth] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','시험') returning id`, [MEMBER.id])
+  const m = await run(() => GC.offer(MEMBER, { threadId: mth.id, said: '게시는 묻지 마', args: { item: 'publish', decision: 'allow' } }, { admin: async () => false }))
+  await assert.rejects(run(() => GC.askAdmin(MEMBER, m.id, { admins: async () => [ADMIN.id], notify: async () => { throw new Error('down') } })), (e) => e.status === 502)
+  assert.equal((await q('select content from pro_messages where id=$1', [m.id]))[0].content.guardrail.state, 'not_admin')
+  await assert.rejects(run(() => GC.askAdmin(MEMBER, m.id, { admins: async () => [], notify: async () => {} })), (e) => e.status === 409)
+  const ok = await run(() => GC.askAdmin(MEMBER, m.id, { admins: async () => [ADMIN.id], notify: async () => {} }))
+  assert.equal(ok.message.content.guardrail.state, 'asked')
+})
+
+test('검토: 같은 항목을 동시에 두 번 바꿔도 증거의 「전」은 바로 앞 변경의 「후」다', { skip: !evidence }, async () => {
+  const T7 = `${TEN}-race`
+  await Promise.all([
+    G.setGuardrail(ADMIN, 'unclear', { decide: 'allow', sites: ['a.example'] }, { tenant: T7 }),
+    G.setGuardrail(MEMBER, 'unclear', { decide: 'deny' }, { tenant: T7 }),
+    G.setGuardrail(ADMIN, 'unclear', { decide: 'allow_audit' }, { tenant: T7 }),
+  ])
+  const rows = await q('select before, after from pro_guardrail_changes where tenant_id=$1 order by created_at', [T7])
+  assert.equal(rows.length, 3)
+  assert.deepEqual(rows[0].before, { decide: 'require_approval', sites: [] })
+  for (let i = 1; i < rows.length; i++) assert.deepEqual(rows[i].before, rows[i - 1].after, `변경 ${i}`)
 })

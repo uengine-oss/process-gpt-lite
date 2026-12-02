@@ -389,8 +389,9 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confine ? { confined: confine } : {}),
       queue: { asked: said, default: 'after' }, background, sites, ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}) }
     // nobody watching (a routine, a scheduled run, a composed turn, a message with no words, no live turn): it only reads — and uses no
-    // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one
-    : { userId: user.id, threadId: who.threadId, goal: `${goal}${READ_ONLY()}`, startUrl, ...(sk ? { skill: sk.name } : {}), unattended: true, noVault: classic || !unattendedLogins(),
+    // saved login unless the company allows it (PRO_BROWSER_TOOL_LOGINS=unattended); Process GPT's own chat never uses one, nor a task the
+    // company's 「account」 guardrail kept from working as the person (wouldAct — it would have acted but the item blocks it)
+    : { userId: user.id, threadId: who.threadId, goal: `${goal}${READ_ONLY()}`, startUrl, ...(sk ? { skill: sk.name } : {}), unattended: true, noVault: classic || !unattendedLogins() || wouldAct,
       readOnlyWhy, ...(classic ? { noChat: true } : {}) }
   let cardOf
   const card = new Promise((r) => { cardOf = r })

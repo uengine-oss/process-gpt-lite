@@ -111,6 +111,7 @@ watch(() => props.focus, (id) => { if (id) focusOn(id) })
           </template>
           <span v-else class="k">모든 사이트</span>
           <template v-if="it.changed && !it.sites.length"><span class="k">기본값</span> <span class="dv">{{ DEC[it.dflt] }}</span></template>
+          <span v-if="it.inherited" class="k" data-testid="guardrail-inherited">메시지 · 메일 보내기의 설정을 따라요</span>
           <span v-if="it.floor" class="k floor-tag">돈 · 되돌릴 수 없는 일 — 낮추려면 한 번 더 확인</span>
         </div>
         <div class="acts">

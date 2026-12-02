@@ -28,6 +28,12 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run guardrails -- npx playwright test 
 | 화면의 증거 · 채팅의 증거 | `guardrails.test.js`「화면에서 바꾸기 …」 · 「채팅으로 바꾸기 …」, F-GR-01 · F-GR-03 |
 | 테이블이 없다 | `guardrails.test.js`「변경 기록이 없으면 …」 |
 | 「기록」은 결정 원장에 한 줄 | `guardrails.test.js`「기록(allow_audit) …」 |
+| 「보내기」만 바꾼다 | `guardrails.test.js`「검토 1: 게시는 「보내기」를 따라 바뀌지 않는다 …」 · 「검토 1: 「보내기」를 바꾸면 …」 · 「검토 1: 처음 정책을 읽을 때 · server/sql/075 …」 |
+| 말하지 않은 사이트의 「사람이 말한 동작」 | `guardrails.test.js`「검토 2: …」 |
+| 사이트를 주소로 읽지 못한다 · 직접 쓴 말이 아니다 | `guardrails.test.js`「검토 4 · 6: …」 |
+| 바닥 · 쓰는 길은 하나(예전 쓰기 주소 404, 일반 스위치 · 조정 제안 409, 정책을 읽지 못하면 모두 묻기, 차단된 「내 계정」은 저장된 로그인 없음, 결제 카드 뒤 게시 무게) | `guardrails.test.js`「주소: …」 · 「내 계정 …」 · 「검토 7: …」, `agentBrowser.test.js`「브라우저 작업 승인 주소 …」 · 「회사 설정 읽기 …」 |
+| 증거의 순서 · 카드의 회사 · 카드를 적지 못한 때 · 부탁하기 실패 · 변경 기록 개수 | `guardrails.test.js`「검토: 같은 항목을 동시에 …」 · 「검토: 카드는 만든 회사에서만 …」 · 「주소: …」 |
+| 라우터 모델의 안내 문장은 올리지 않는다 | F-GR-03 · F-GR-04 |
 
 화면 증거(`results/`):
 

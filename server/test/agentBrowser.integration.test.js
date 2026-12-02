@@ -856,7 +856,12 @@ test('AB-I-22 회사가 「보내기 · 게시 · 공유」를 「자동」으�
   const [prev] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [config.tenantId, id])
   const turn = await personTurn('시험 사이트에서 목록을 정리해 줘')
   try {
-    assert.equal((await BA.setApproval(config.tenantId, 'send', 'auto', null)).send, 'auto')
+    // (「보내기」 allowed, the row as the guardrails leave it)
+    const G = await import('../lib/policy/guardrails.js')
+    await q(`insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,true) on conflict (tenant_id, id) do update set spec=$3, enabled=true`,
+      [config.tenantId, id, { ...G.catalogSpec(id), decide: 'allow' }])
+    BA._reset()
+    assert.equal((await BA.approvalPolicy(config.tenantId)).send, 'auto')
     const SEND = '시험 사이트의 양식 보내기(자동)'
     const g = toldOf(SEND)
     g.script([(b) => ['click', { i: el(b, '보내기').i }], (b) => ['finish', { summary: lastTool(b) === 'ok' ? '보냈어요.' : '보내지 않았어요.' }]])

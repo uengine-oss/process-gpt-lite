@@ -30,10 +30,12 @@ const inUse = (s) => config.scenarios || !isScenarioPolicy(s)
 export async function policiesOf(tenant = T(), { all = false } = {}) {
   const have = await q('select id, enabled, spec from pro_policies where tenant_id=$1', [tenant])
   const known = new Set(have.map((r) => r.id))
-  // (publishing was part of 「보내기」 before it was an item of its own: a company that had set that one starts publishing the same way)
+  // (publishing was part of 「보내기」 before it was an item of its own: a company that had set that one starts publishing the same way —
+  // its decision, its switch and its sites; server/sql/075_guardrail_changes.sql does the same for every company at once)
   const send = have.find((r) => r.id === GUARD_ID.send)
   for (const spec of CATALOG.filter((s) => !known.has(s.id) && inUse(s))) {
-    const from = spec.id === GUARD_ID.publish && send ? { spec: { ...spec, decide: send.spec?.decide || spec.decide }, enabled: send.enabled !== false } : { spec, enabled: true }
+    const sendSites = Array.isArray(send?.spec?.sites) && send.spec.sites.length ? { sites: send.spec.sites } : {}
+    const from = spec.id === GUARD_ID.publish && send ? { spec: { ...spec, decide: send.spec?.decide || spec.decide, ...sendSites }, enabled: send.enabled !== false } : { spec, enabled: true }
     await q('insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,$4) on conflict do nothing', [tenant, spec.id, from.spec, from.enabled])
   }
   const rows = (await q(`select id, version, enabled, spec, updated_at from pro_policies where tenant_id=$1 ${all ? '' : 'and enabled'} order by id`, [tenant])).map(latestText)

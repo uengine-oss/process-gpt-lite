@@ -10,6 +10,7 @@
 import { q } from '../supa.js'
 import { config } from '../../config.js'
 import { policiesOf } from './pdp.js'
+import { isGuardrail } from './guardrails.js'
 
 const T = () => config.tenantId
 const HOUR = 3600
@@ -39,7 +40,8 @@ export async function suggestions({ tenant = T(), days = 30, minCount = 5 } = {}
   const out = []
   for (const p of Object.values(by)) {
     const spec = specs[p.policy]?.spec
-    if (!spec) continue
+    // (a browser guardrail is changed by an administrator in Settings › 정책·가드레일 only, with its evidence — no suggestion retunes it)
+    if (!spec || isGuardrail(p.policy)) continue
     const decided = p.approved + p.rejected
     if (spec.decide === 'require_approval' && decided >= minCount && p.rejected / decided <= 0.05) {
       out.push({ policy: p.policy, kind: 'loosen', from: 'require_approval', to: 'allow_audit', evidence: { requests: p.approval, approved: p.approved, rejected: p.rejected, medianWaitHours: +(median(p.waits) / HOUR).toFixed(1) },

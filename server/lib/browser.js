@@ -813,8 +813,10 @@ export function effectDecision(read, { attended, onSite = false, policy = {}, ki
 }
 // the class a card names (and a deny refuses): the one the judgment leans to most among those that ask here — 'payment' (committing money,
 // and a shopping step while the payment item asks), 'send', 'publish', 'irreversible' (each while it does not go on; deny counts), 'asked'
-// (what the person asked for, on a site they named, while that item asks or refuses), or 'own' when typing off the named sites asks —
-// null when it is unclear what the action does. (ownAsks: the older way of saying typing off the named sites, still taken)
+// (what the person asked for, on a site they named, while that item asks or refuses), 'unnamed' (what the person asked for where that does
+// not count — off the sites they named, or while the company blocks a class: it is one of the classes that ask, which one is not known — its
+// own card, never the 「unclear」 item, never lowered by any item), or 'own' when typing off the named sites asks — null when it is unclear
+// what the action does. (ownAsks: the older way of saying typing off the named sites, still taken)
 export function effectClass(read, policy = {}, { ownAsks = false, onSite = false, kind = 'press' } = {}) {
   const w = weightsOf(read)
   const n = (k) => Number(w[k]) || 0
@@ -827,7 +829,7 @@ export function effectClass(read, policy = {}, { ownAsks = false, onSite = false
     send: asks('send') ? n('send') : 0,
     publish: asks('publish') ? n('publish') : 0,
     irreversible: asks('irreversible') ? n('irreversible') : 0,
-    ...(askedItem ? { asked: n('asked') + n('own') } : {}),
+    ...(askedItem ? { asked: n('asked') + n('own') } : asks('asked') ? { unnamed: n('asked') } : {}),
     ...(offType && !askedItem ? { own: n('own') } : {}),
   }
   const [top] = Object.entries(lean).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
@@ -2475,7 +2477,10 @@ async function offSite(s, task) {
   const left = await leaveGate(s, task, now)
   if (!left) return null
   await s.driver.navigate(task.lastNamed || 'about:blank', { signal: task.signal }).catch(() => {})
-  return `the page had gone to ${host}, a site the person did not name; they did not approve it, so the browser went back`
+  // (why it went back: the company's guardrail blocks other sites for this task, or the person did not approve it on the card — leaveGate)
+  return task.leftBy === 'guardrail'
+    ? `the page had gone to ${host}, a site the person did not name; the company's guardrail does not let this task open other sites, so the browser went back`
+    : `the page had gone to ${host}, a site the person did not name; they did not approve it, so the browser went back`
 }
 
 async function act(s, task, name, a) {
@@ -2511,6 +2516,8 @@ const EFFECT_TAIL = {
   payment: () => L(' 에이전트가 시작한 작업이라, 사거나 주문 · 결제하는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so buying, ordering or paying waits for your approval.'),
   send: () => L(' 에이전트가 시작한 작업이라, 다른 사람에게 보내거나 공유하는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so sending or sharing with other people waits for your approval.'),
   publish: () => L(' 에이전트가 시작한 작업이라, 게시하거나 공개 범위를 바꾸는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so publishing or changing who can see something waits for your approval.'),
+  // (what the person asked for, where that does not count — off the sites they named, or while the company blocks a class: effectClass)
+  unnamed: () => L(' 에이전트가 시작한 작업이라, 결제 · 보내기 · 게시 · 지우기 가운데 하나일 수 있는 이 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, and this action may pay, send, publish or delete something, so it waits for your approval.'),
   // (the company's 「사람이 시킨 동작」 guardrail set to ask — lib/policy/guardrails.js)
   asked: () => L(' 회사 가드레일이 에이전트 작업의 올리기 · 제출 · 저장도 먼저 묻게 해 두어, 승인한 뒤에만 해요.', " The company's guardrail has an agent's task ask before uploading, submitting or saving too, so it waits for your approval."),
   irreversible: () => L(' 에이전트가 시작한 작업이라, 지우기처럼 되돌릴 수 없는 동작과 계정 · 보안 설정을 바꾸는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so deleting, other actions that cannot be undone and account or security changes wait for your approval.'),
@@ -2613,7 +2620,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (only when nothing else it may do weighs in: a reading that also leans to sending or removing still gets its card)
   if (paid && cls === 'payment') {
     const w = weightsOf(read)
-    if (massOf(w, ['send', 'irreversible', 'asked']) < EFFECT_ASK_LIMIT) {
+    if (massOf(w, ['send', 'publish', 'irreversible', 'asked']) < EFFECT_ASK_LIMIT) {
       task.stats.effects[task.stats.effects.length - 1].decision = 'paid'
       return null
     }
@@ -2657,10 +2664,12 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
     return null
   }
   if (lm === 'deny') {
+    task.leftBy = 'guardrail'
     task.notes.push(L(`${host}: 방의 규칙의 사이트가 아니고 회사 가드레일이 막아 두어 열지 않음`, `${host}: not opened — not one of the room rule's sites, and the company's guardrail blocks it`))
     jot(task, 'leave', { host, guardrail: 'deny' })
     return `not opened: ${host} is not one of the sites this task works on (${named}, from the room's rule), and the company's guardrail does not let it open other sites. Stay on those sites, or finish with what you have.`
   }
+  task.leftBy = 'person'
   const summary = L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 방의 규칙대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
     `Open ${host}? (${shown(url)}) This task does the room's rule's work on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
   const was = task.approved, target = task.target

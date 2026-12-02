@@ -13,7 +13,8 @@ const g = computed(() => props.msg.content?.guardrail || {})
 const busy = ref(false)
 const err = ref('')
 const twice = ref(false) // the floor's second press is up
-const DONE = { applied: '바꿨어요. 변경 기록에 이 말과 함께 남았어요.', cancelled: '바꾸지 않았어요.', same: '이미 그렇게 되어 있어요.', asked: '관리자에게 부탁했어요.', off: '변경 기록 테이블이 없어 바꾸지 않았어요.' }
+// (applying: the change was being made when the card was last written — made, or not; the settings say which)
+const DONE = { applied: '바꿨어요. 변경 기록에 이 말과 함께 남았어요.', applying: '바꾸는 중이거나, 바꾼 결과를 카드에 적지 못했어요. 설정에서 확인해 주세요.', cancelled: '바꾸지 않았어요.', same: '이미 그렇게 되어 있어요.', asked: '관리자에게 부탁했어요.', off: '변경 기록 테이블이 없어 바꾸지 않았어요.' }
 async function choose(choice) {
   if (choice === 'apply' && g.value.floor && !twice.value) { twice.value = true; return }
   busy.value = true; err.value = ''
@@ -45,7 +46,7 @@ async function askAdmin() {
       <button class="press sub" :disabled="busy" data-testid="guardrail-card-ask-admin" @click="askAdmin">관리자에게 부탁하기</button>
     </div>
     <small v-else-if="DONE[g.state]" class="done" data-testid="guardrail-card-done">{{ DONE[g.state] }}</small>
-    <button v-if="g.state === 'applied' || g.state === 'same'" class="lnk" data-testid="guardrail-card-open" @click="router.push(`/settings/policies?g=${encodeURIComponent(g.id || '')}`)">설정에서 보기 ›</button>
+    <button v-if="['applied', 'same', 'applying'].includes(g.state)" class="lnk" data-testid="guardrail-card-open" @click="router.push(`/settings/policies?g=${encodeURIComponent(g.id || '')}`)">설정에서 보기 ›</button>
     <p v-if="err" class="aerr">{{ err }}</p>
   </div>
 </template>

@@ -616,7 +616,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   const typed = String(text || '').trim()
   // is this an administrator's change of the company's guardrails? (the judge — lib/guardrailChat.js; read once, only when a shortcut asks)
   let guardRead = null
-  const guardrailWords = () => (guardRead ??= (!typed || composed || habitId || handback || again ? Promise.resolve(false)
+  const guardrailWords = () => (guardRead ??= (!typed || composed || habitId || handback || again || store?.accepted ? Promise.resolve(false)
     : import('./guardrailChat.js').then((GC) => GC.guardrailAsked(user, typed)).catch(() => false)))
   // (only a mail pointed at — lib/mailMention.js: the words say so)
   const onlyMail = !files.length && pointed?.shown?.length && pointed.shown.every((x) => x.as === 'mail' || x.error)
@@ -1030,8 +1030,10 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // moved into a project takes them along, spec thread-to-project)
   const ackTag = topicConv ? { conv: topicConv } : th?.kind === 'chat' && mine
     ? { context: { conversationId: String(conversation.id), ...(conversation.title ? { title: String(conversation.title) } : {}), action: 'continue', strategy: 'pinned', confidence: 1 } } : {}
-  const ack = await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag })
-  onDelta?.(args.ack)
+  // (a guardrail change has no acknowledgement of its own: its card is the answer — the model's line would promise a card to someone who
+  // gets none, lib/guardrailChat.js offer)
+  const ack = call.function.name === 'change_guardrail' ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag })
+  if (ack) onDelta?.(args.ack)
 
   switch (call.function.name) {
     case 'browser_task': {
@@ -1153,12 +1155,15 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     case 'change_guardrail': {
       // the confirm card (「가드레일 바꾸기: <항목> <지금> → <바꿀 값>」 with these very words): nothing changes before 「바꾸기」, and only an
       // administrator's own typed words change a guardrail (lib/guardrailChat.js)
+      // (said: what the person typed — never the words the turn runs with, a habit's accepted action for one; own: whether those are theirs)
       const GC = await import('./guardrailChat.js')
-      await GC.offer(user, { threadId, said: text, saidId: said?.id || null, args, own: !!typed && !composed && !habitId && !handback, tag: ackTag }).catch(async (e) => {
+      const own = GC.ownWords({ typed, text, composed, habitId, handback, accepted: !!store?.accepted })
+      const card = await GC.offer(user, { threadId, said: typed, saidId: said?.id || null, args, own, tag: ackTag }).catch(async (e) => {
         console.warn('[guardrail] offer', e.message)
-        await addMessage(userId, threadId, 'agent', 'text', { text: L('가드레일 카드를 만들지 못했어요. 설정 › 정책·가드레일 › 브라우저 에이전트에서 바꿀 수 있어요.', "I couldn't prepare the guardrail card. You can change it in Settings › Policies & guardrails › Browser agent.") })
+        return addMessage(userId, threadId, 'agent', 'text', { text: L('가드레일 카드를 만들지 못했어요. 설정 › 정책·가드레일 › 브라우저 에이전트에서 바꿀 수 있어요.', "I couldn't prepare the guardrail card. You can change it in Settings › Policies & guardrails › Browser agent.") })
       })
-      break
+      onDelta?.(String(card?.content?.text || ''))
+      return card
     }
     case 'add_action': {
       const [a] = await q(`insert into pro_actions(user_id,verb,text,due,prompt) values ($1,$2,$3,$4,$5) returning *`,

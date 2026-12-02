@@ -19,7 +19,7 @@
 // confirmFloor). Who changes them: the company's administrators — on the screen (Settings › 정책·가드레일 › 브라우저 에이전트) or by words
 // in the chat (the router's change_guardrail → a confirm card). Every change is kept as evidence (pro_guardrail_changes — server/sql/
 // 075_guardrail_changes.sql): who, when, before → after, from where, and the words of the instruction as they were said.
-import { q } from '../supa.js'
+import { q, pool } from '../supa.js'
 import { config } from '../../config.js'
 import { L } from '../lang.js'
 import { CATALOG } from './catalog.js'
@@ -128,23 +128,55 @@ async function rowsOf(tenant, query) {
   const rows = await query('select id, enabled, spec, version, updated_at from pro_policies where tenant_id=$1 and id = any($2)', [tenant, ITEMS.map((i) => i.id)])
   return new Map(rows.map((r) => [r.id, r]))
 }
-// every item for a company, in the screen's order → [{...standing, title, explain}]
+// The row an item is read from. Publishing was part of 「메시지 · 메일 보내기」 before it was an item of its own: a company that has no
+// publishing row of its own follows its 「보내기」 row only when that row has no site scope (as the older switch could set it — every site);
+// a 「보내기」 row with sites never speaks for publishing, and the catalog's default holds. Companies get a publishing row of their own from
+// server/sql/075_guardrail_changes.sql (a copy of 「보내기」, its sites too), from the policy list's first read (lib/policy/pdp.js policiesOf)
+// and from setGuardrail before 「보내기」 changes. → the row, or null (the catalog's default)
+export function rowFor(itemOrKey, rows) {
+  const item = typeof itemOrKey === 'string' ? itemOf(itemOrKey) : itemOrKey
+  if (!item) return null
+  const own = rows.get(item.id)
+  if (own || item.key !== 'publish') return own || null
+  const send = rows.get(ID.send)
+  if (!send || (Array.isArray(send.spec?.sites) && send.spec.sites.length)) return null
+  return { ...send, id: ID.publish, spec: { ...send.spec, id: ID.publish }, inherited: true }
+}
+// every item for a company, in the screen's order → [{...standing, title, explain, inherited?}]
 export async function guardrailsOf(tenant = config.tenantId, { query = q } = {}) {
   const rows = await rowsOf(tenant, query)
-  // (publishing was part of 「보내기」 before it was an item: a company that set that one keeps it for publishing too, until it sets publishing)
-  const sendRow = rows.get(ID.send)
   return ITEMS.map((item) => {
-    const row = rows.get(item.id) || (item.key === 'publish' && sendRow ? { ...sendRow, spec: { ...sendRow.spec, sites: [] }, inherited: true } : null)
+    const row = rowFor(item, rows)
     const spec = catalogSpec(item.id)
     return { ...standing(item, row), title: spec.title, explain: spec.explain, label: item.label, ...(row?.inherited ? { inherited: 'send' } : {}) }
   })
 }
 
+// One transaction with the company's guardrail lock: changes of one company's guardrails run one after another, each reading what it
+// changes from (the evidence's 「before」) after the one before it has written. deps (tests): a query function stands in for the transaction
+async function inTransaction(tenant, fn) {
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    const tq = (sql, params) => c.query(sql, params).then((r) => r.rows)
+    await tq('select pg_advisory_xact_lock(hashtext($1))', [`guardrails:${tenant}`])
+    const out = await fn(tq)
+    await c.query('commit')
+    return out
+  } catch (e) {
+    await c.query('rollback').catch(() => {})
+    throw e
+  } finally { c.release() }
+}
+
 // An administrator changes one item: decide (one of DECISIONS) and sites (host names; [] = every site). via: 'settings' | 'chat';
 // instruction: the words of it as said (chat: the message; settings: the reason typed, may be empty); threadId · messageId · cardId: where
-// it was said (chat). confirmFloor: the second confirmation for lowering payment or irreversible below 「묻기」. The policy row and its
-// evidence row are written by one statement (both or neither). → {item, change, unchanged}
-// deps (tests): query
+// it was said (chat). confirmFloor: the second confirmation for lowering payment or irreversible below 「묻기」. In one transaction under the
+// company's guardrail lock: what it was (read after any change before it), the publishing row when 「보내기」 changes and publishing has
+// none of its own yet (its standing kept as it was, so a change of 「보내기」 never moves publishing), and the policy row with its evidence
+// row in one statement (both or neither), stamped when written (after the lock — changes line up in the order they were made).
+// → {item, change, unchanged}
+// deps (tests): query (then no transaction: the query is used as it is), tenant
 export async function setGuardrail(me, idOrKey, { decide, sites = [], via = 'settings', instruction = '', threadId = null, messageId = null, cardId = null, confirmFloor = false } = {},
   { query = q, tenant = config.tenantId } = {}) {
   const item = itemOf(idOrKey)
@@ -159,29 +191,41 @@ export async function setGuardrail(me, idOrKey, { decide, sites = [], via = 'set
       `Confirm once more to let "${labelOf(item.key)}" go on without asking — it is about money or what cannot be undone.`), { code: 'floor' })
   }
   if (!(await evidenceOn({ query }))) throw fail(503, NO_EVIDENCE(), { code: 'no_evidence' })
-  const rows = await rowsOf(tenant, query)
-  const before = standing(item, rows.get(item.id) || (item.key === 'publish' && rows.get(ID.send) ? { ...rows.get(ID.send), spec: { ...rows.get(ID.send).spec, sites: [] } } : null))
-  if (before.decide === decide && before.enabled && sameSites(before.sites, cs.sites)) return { item: before, change: null, unchanged: true }
   const spec = { ...catalogSpec(item.id), decide, ...(cs.sites.length ? { sites: cs.sites } : {}) }
   const errs = validate(spec)
   if (errs.length) throw fail(400, errs.join('; '))
   const name = String(me?.name || '').trim() || String(me?.email || '').split('@')[0] || null
-  const [r] = await query(`with up as (
-      insert into pro_policies(tenant_id, id, spec, enabled, updated_by) values ($1,$2,$3,true,$4)
-      on conflict (tenant_id, id) do update set spec=$3, enabled=true, version=pro_policies.version+1, updated_by=$4, updated_at=now()
-      returning id, updated_at)
-    insert into pro_guardrail_changes(tenant_id, policy_id, before, after, scope, actor_id, actor_name, via, instruction, thread_id, message_id, card_id)
-    select $1, up.id, $5, $6, $7, $4, $8, $9, $10, $11, $12, $13 from up
-    returning id, created_at`,
-  [String(tenant), item.id, spec, me?.id || null, { decide: before.decide, sites: before.sites }, { decide, sites: cs.sites }, JSON.stringify(cs.sites),
-    name, via, String(instruction || '').slice(0, 4000), threadId || null, messageId || null, cardId || null])
-  const after = { ...before, decide, sites: cs.sites, enabled: true, changed: decide !== item.dflt || cs.sites.length > 0 }
-  return { item: after, change: { id: r.id, at: r.created_at, before: { decide: before.decide, sites: before.sites }, after: { decide, sites: cs.sites }, via }, unchanged: false }
+  const run = query === q ? (fn) => inTransaction(String(tenant), fn) : (fn) => fn(query)
+  return run(async (tq) => {
+    const rows = await rowsOf(String(tenant), tq)
+    const before = standing(item, rowFor(item, rows))
+    if (before.decide === decide && before.enabled && sameSites(before.sites, cs.sites)) return { item: before, change: null, unchanged: true }
+    // (「보내기」 changes and publishing has no row of its own: publishing keeps what it is now, in a row of its own)
+    if (item.key === 'send' && !rows.has(ID.publish)) {
+      const was = rowFor(ID.publish, rows)
+      const pub = was ? { ...catalogSpec(ID.publish), decide: was.spec?.decide || catalogSpec(ID.publish).decide } : catalogSpec(ID.publish)
+      await tq('insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,$4) on conflict (tenant_id, id) do nothing',
+        [String(tenant), ID.publish, pub, was ? was.enabled !== false : true])
+    }
+    const [r] = await tq(`with up as (
+        insert into pro_policies(tenant_id, id, spec, enabled, updated_by) values ($1,$2,$3,true,$4)
+        on conflict (tenant_id, id) do update set spec=$3, enabled=true, version=pro_policies.version+1, updated_by=$4, updated_at=now()
+        returning id, updated_at)
+      insert into pro_guardrail_changes(tenant_id, policy_id, before, after, scope, actor_id, actor_name, via, instruction, thread_id, message_id, card_id, created_at)
+      select $1, up.id, $5, $6, $7, $4, $8, $9, $10, $11, $12, $13, clock_timestamp() from up
+      returning id, created_at`,
+    [String(tenant), item.id, spec, me?.id || null, { decide: before.decide, sites: before.sites }, { decide, sites: cs.sites }, JSON.stringify(cs.sites),
+      name, via, String(instruction || '').slice(0, 4000), threadId || null, messageId || null, cardId || null])
+    const after = { ...before, decide, sites: cs.sites, enabled: true, changed: decide !== item.dflt || cs.sites.length > 0 }
+    delete after.inherited
+    return { item: after, change: { id: r.id, at: r.created_at, before: { decide: before.decide, sites: before.sites }, after: { decide, sites: cs.sites }, via }, unchanged: false }
+  })
 }
 const sameSites = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x))
 
-// Any policy change made through the older paths (Settings › 정책's switch, the old 브라우저 작업 승인 switch) is kept too, when the table is
-// there — and goes on unrecorded as before when it is not (those switches came before the evidence). → true when recorded
+// A change of a policy that is not a browser guardrail (Settings › 정책's switch for the other policies — routes/agentic.js) is kept too,
+// when the table is there, and goes on unrecorded as before when it is not. The browser guardrails change only through setGuardrail.
+// → true when recorded
 export async function recordChange({ tenant = config.tenantId, policyId, before, after, scope = [], actor = null, via = 'settings', instruction = '', threadId = null, messageId = null, cardId = null }, { query = q } = {}) {
   if (!(await evidenceOn({ query }))) return false
   const name = String(actor?.name || '').trim() || String(actor?.email || '').split('@')[0] || null
@@ -199,7 +243,7 @@ export async function changesOf(policyId, { me = null, admin = false, tenant = c
   if (!(await evidenceOn({ query }))) return { evidence: false, changes: [] }
   const rows = await query(`select c.id, c.created_at, c.actor_id, c.actor_name, c.via, c.before, c.after, c.scope, c.instruction, c.thread_id, c.message_id, t.kind as thread_kind
     from pro_guardrail_changes c left join pro_threads t on t.id = c.thread_id
-    where c.tenant_id=$1 and c.policy_id=$2 order by c.created_at desc limit $3`, [String(tenant), String(policyId), Math.min(Number(limit) || 50, 200)])
+    where c.tenant_id=$1 and c.policy_id=$2 order by c.created_at desc limit $3`, [String(tenant), String(policyId), clampLimit(limit)])
   return {
     evidence: true,
     changes: rows.map((r) => {
@@ -210,5 +254,8 @@ export async function changesOf(policyId, { me = null, admin = false, tenant = c
     }),
   }
 }
+
+// (how many history lines one read gives: 1 to 200, 50 when it is not a number)
+export const clampLimit = (n) => { const v = Math.floor(Number(n)); return Number.isFinite(v) ? Math.min(Math.max(v, 1), 200) : 50 }
 
 export function _reset() { tableAt = 0; tableOn = null }

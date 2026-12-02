@@ -8,6 +8,7 @@
 //           the change kept as evidence with the message's words, its thread and its id (lib/policy/guardrails.js setGuardrail); lowering
 //           payment or irreversible below 「묻기」 takes a second press (confirmFloor). 「취소」: nothing changes. Settled once.
 //   askAdmin  「관리자에게 부탁하기」 (POST /api/guardrails/ask-admin {messageId}): the company's administrators get a notice with the words.
+// Cards are made only from the person's own typed words (ownWords), carry the company they were made in, and name only sites read as hosts.
 import { q } from './supa.js'
 import { config } from '../config.js'
 import { L } from './lang.js'
@@ -51,7 +52,8 @@ export async function guardrailAsked(user, text, { admin = isAdmin, ask = judgeO
 export const cardLine = ({ key, from, to }) => L(`가드레일 바꾸기: ${G.labelOf(key)} ${G.stateWords(from)} → ${G.stateWords(to)}`,
   `Change a guardrail: ${G.labelOf(key)} ${G.stateWords(from)} → ${G.stateWords(to)}`)
 
-// The router's arguments → {key, decide, sites, dropped} — or null when they name no item or decision the guardrails have
+// The router's arguments → {key, decide, sites, dropped} — or null when they name no item or decision the guardrails have (dropped: what
+// could not be read as a host name — offer makes no card then)
 export function readArgs(args = {}) {
   const key = G.itemOf(String(args.item || '').trim())?.key || null
   const decide = DECISIONS.includes(String(args.decision || '').trim()) ? String(args.decision).trim() : null
@@ -60,53 +62,80 @@ export function readArgs(args = {}) {
   return { key, decide, sites, dropped: bad }
 }
 
-// The card in the chat. own: the words are the person's own, typed by them (not composed by Lite, not a habit's) — only those change a
-// guardrail. deps (tests): admin — lib/team.js isAdmin; post — lib/store.js addMessage; standing — the item now; evidence — the change log
-// is there. → the message
+// Are these the person's own words, typed by them for this message — not composed by Lite (a teammate's words, a Home card, a handback),
+// not a habit's, not the action of a habit offer they accepted (the turn then runs the habit's words)? Only those make a guardrail card —
+// the card carries them as the instruction, and the evidence keeps them as said.
+export function ownWords({ typed = '', text = '', composed = false, habitId = null, handback = null, accepted = false } = {}) {
+  const t = String(typed || '').trim()
+  return !!t && t === String(text || '').trim() && !composed && !habitId && !handback && !accepted
+}
+
+// The card in the chat. said: the person's own words (lib/agent.js passes what they typed, never the words a turn ran with); own: whether
+// they are (ownWords) — anything else makes no card, for an administrator or not. A site the model gave that is not a host name makes no
+// card either (it would widen the change to every site): the person is asked to say the sites as addresses. deps (tests): admin —
+// lib/team.js isAdmin; post — lib/store.js addMessage; standing — the items now; evidence — the change log is there. → the message
 export async function offer(user, { threadId, said, saidId = null, args, own = true, tag = {} }, { admin = isAdmin, post = addMessage, standing = null, evidence = G.evidenceOn } = {}) {
   const words = cap(said)
   const read = readArgs(args)
+  const say = (text, more = {}) => post(user.id, threadId, 'agent', 'text', { text, ...more, ...tag })
   if (!read) {
-    return post(user.id, threadId, 'agent', 'text', { text: L('어느 가드레일을 어떻게 바꿀지 알아듣지 못했어요. 설정 › 정책·가드레일 › 브라우저 에이전트에서 항목을 골라 바꿀 수 있어요.',
-      "I couldn't tell which guardrail to change, or how. You can pick the item in Settings › Policies & guardrails › Browser agent."), ...tag })
+    return say(L('어느 가드레일을 어떻게 바꿀지 알아듣지 못했어요. 설정 › 정책·가드레일 › 브라우저 에이전트에서 항목을 골라 바꿀 수 있어요.',
+      "I couldn't tell which guardrail to change, or how. You can pick the item in Settings › Policies & guardrails › Browser agent."))
+  }
+  const isAdm = await admin(user)
+  if (!own) {
+    return say(isAdm ? L('가드레일은 관리자가 직접 적은 말로만 바꿔요. 바꾸려면 원하는 것을 직접 적어 주세요.', 'Guardrails change only on words an administrator typed. Type what you want changed.')
+      : L('가드레일은 회사 관리자만 바꿀 수 있어요. 바꿀 일이 있으면 관리자에게 알려 주세요.', 'Only a company administrator can change guardrails. If something should change, tell an administrator.'))
+  }
+  if (read.dropped.length) {
+    return say(L(`「${read.dropped.join('」, 「')}」은(는) 사이트 주소로 읽지 못해 바꾸지 않았어요. 사이트는 studio.youtube.com 처럼 주소로 다시 말씀해 주세요.`,
+      `"${read.dropped.join('", "')}" could not be read as a site address, so nothing was changed. Say the sites again as addresses, like studio.youtube.com.`))
   }
   const items = standing || await G.guardrailsOf(config.tenantId)
   const now = items.find((i) => i.key === read.key) || G.standing(G.itemOf(read.key), null)
   const from = { decide: now.decide, sites: now.sites || [] }
   const to = { decide: read.decide, sites: read.sites }
-  const base = { said: words, saidId, key: read.key, id: G.ID[read.key], from, to, floor: G.belowFloor(read.key, read.decide), ...(read.dropped.length ? { dropped: read.dropped } : {}) }
+  // (the company the card was made in: it is settled only there — cardOf)
+  const base = { said: words, saidId, key: read.key, id: G.ID[read.key], from, to, floor: G.belowFloor(read.key, read.decide), tenant: config.tenantId }
   const line = cardLine({ key: read.key, from, to })
-  if (!(await admin(user))) {
-    return post(user.id, threadId, 'agent', 'text', { text: L(`가드레일은 회사 관리자만 바꿀 수 있어요. 지금 「${G.labelOf(read.key)}」은(는) ${G.stateWords(from)}이에요. 관리자에게 부탁할 수 있어요.`,
-      `Only a company administrator can change guardrails. "${G.labelOf(read.key)}" is ${G.stateWords(from)} now. You can ask an administrator.`), guardrail: { ...base, state: 'not_admin' }, ...tag })
+  if (!isAdm) {
+    return say(L(`가드레일은 회사 관리자만 바꿀 수 있어요. 지금 「${G.labelOf(read.key)}」은(는) ${G.stateWords(from)}이에요. 관리자에게 부탁할 수 있어요.`,
+      `Only a company administrator can change guardrails. "${G.labelOf(read.key)}" is ${G.stateWords(from)} now. You can ask an administrator.`), { guardrail: { ...base, state: 'not_admin' } })
   }
-  if (!own) {
-    return post(user.id, threadId, 'agent', 'text', { text: L('가드레일은 관리자가 직접 적은 말로만 바꿔요. 바꾸려면 원하는 것을 직접 적어 주세요.', 'Guardrails change only on words an administrator typed. Type what you want changed.'), ...tag })
-  }
-  if (!(await evidence())) return post(user.id, threadId, 'agent', 'text', { text: `${line}\n${G.NO_EVIDENCE()}`, guardrail: { ...base, state: 'off' }, ...tag })
+  if (!(await evidence())) return say(`${line}\n${G.NO_EVIDENCE()}`, { guardrail: { ...base, state: 'off' } })
   const same = from.decide === to.decide && from.sites.length === to.sites.length && from.sites.every((h) => to.sites.includes(h))
-  if (same) return post(user.id, threadId, 'agent', 'text', { text: L(`「${G.labelOf(read.key)}」은(는) 이미 ${G.stateWords(from)}이에요.`, `"${G.labelOf(read.key)}" is ${G.stateWords(from)} already.`), guardrail: { ...base, state: 'same' }, ...tag })
-  return post(user.id, threadId, 'agent', 'text', { text: line, guardrail: { ...base, state: 'pending' }, ...tag })
+  if (same) return say(L(`「${G.labelOf(read.key)}」은(는) 이미 ${G.stateWords(from)}이에요.`, `"${G.labelOf(read.key)}" is ${G.stateWords(from)} already.`), { guardrail: { ...base, state: 'same' } })
+  return say(line, { guardrail: { ...base, state: 'pending' } })
 }
 
-// the card, the person's own (a card in another person's chat is never settled from here)
+// the card, the person's own, made in this company (a card in another person's chat, or one made in another company, is never settled here)
 async function cardOf(userId, messageId) {
   const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id = m.thread_id
     where m.id::text=$1 and t.user_id::text=$2 and jsonb_typeof(m.content->'guardrail') = 'object'`, [String(messageId), String(userId)])
-  return m || null
+  return m && m.content.guardrail.tenant === config.tenantId ? m : null
 }
 const patch = (id, g, from = null) => q(`update pro_messages set content = jsonb_set(content, '{guardrail}', $2::jsonb) where id=$1 ${from ? "and content->'guardrail'->>'state' = $3" : ''} returning *`,
   from ? [id, JSON.stringify(g), from] : [id, JSON.stringify(g)])
+// (a write of the card's outcome that fails is tried again a couple of times — the change itself is already made and kept)
+async function patchHard(id, g, { tries = 3, write = patch } = {}) {
+  for (let i = 0; i < tries; i++) {
+    try { const [u] = await write(id, g); if (u) return u } catch (e) { console.warn('[guardrail] card', String(e.message || e).slice(0, 80)) }
+    await new Promise((r) => setTimeout(r, 200 * (i + 1)))
+  }
+  return null
+}
 
-// 「바꾸기」 · 「취소」 on the card → {message, change?} (throws: 404 no such card of theirs, 403 not an administrator now, 409 answered
-// already or a floor to confirm, 503 no change log). deps (tests): admin; set — setGuardrail
-export async function settle(user, messageId, choice, { confirmFloor = false } = {}, { admin = isAdmin, set = G.setGuardrail } = {}) {
+// 「바꾸기」 · 「취소」 on the card → {message, change?} (throws: 404 no such card of theirs here, 403 not an administrator now, 409 answered
+// already or a floor to confirm, 503 no change log). A card whose outcome could not be written after the change was made still says
+// 「applying」 in the chat: the card then points to the settings, where the change shows. deps (tests): admin; set — setGuardrail; write —
+// the card's write (patch)
+export async function settle(user, messageId, choice, { confirmFloor = false } = {}, { admin = isAdmin, set = G.setGuardrail, write = patch } = {}) {
   const m = await cardOf(user.id, messageId)
   if (!m) throw fail(404, L('그 카드를 찾지 못했어요.', "Couldn't find that card."))
   const g = m.content.guardrail
   if (g.state !== 'pending') throw fail(409, L('이미 답한 카드예요.', 'This card was already answered.'), { message: m })
   if (choice === 'cancel') {
-    const [u] = await patch(m.id, { ...g, state: 'cancelled', at: new Date().toISOString() }, 'pending')
+    const [u] = await write(m.id, { ...g, state: 'cancelled', at: new Date().toISOString() }, 'pending')
     if (!u) throw fail(409, L('이미 답한 카드예요.', 'This card was already answered.'))
     emit(user.id, 'message', u)
     return { message: u }
@@ -115,40 +144,50 @@ export async function settle(user, messageId, choice, { confirmFloor = false } =
   if (!(await admin(user))) throw fail(403, L('회사 관리자만 가드레일을 바꿀 수 있어요.', 'Only a company administrator can change guardrails.'))
   if (g.floor && !confirmFloor) throw fail(409, L(`「${G.labelOf(g.key)}」을(를) 묻지 않고 하게 하려면 한 번 더 확인해 주세요.`, `Confirm once more to let "${G.labelOf(g.key)}" go on without asking.`), { code: 'floor' })
   // (claimed first: two presses at once change it once)
-  const [claimed] = await patch(m.id, { ...g, state: 'applying' }, 'pending')
+  const [claimed] = await write(m.id, { ...g, state: 'applying' }, 'pending')
   if (!claimed) throw fail(409, L('이미 답한 카드예요.', 'This card was already answered.'))
   let r
   try {
     r = await set(user, g.key, { decide: g.to.decide, sites: g.to.sites || [], via: 'chat', instruction: g.said, threadId: m.thread_id, messageId: g.saidId || null, cardId: m.id, confirmFloor: !!confirmFloor })
   } catch (e) {
-    await patch(m.id, { ...g, state: 'pending' }).catch(() => {})
+    await write(m.id, { ...g, state: 'pending' }).catch(() => {})
     throw e
   }
   forget(config.tenantId)
-  const [u] = await patch(m.id, { ...g, state: r.unchanged ? 'same' : 'applied', at: new Date().toISOString(), ...(r.change ? { changeId: r.change.id } : {}) })
-  emit(user.id, 'message', u)
-  return { message: u, change: r.change || null }
+  const done = { ...g, state: r.unchanged ? 'same' : 'applied', at: new Date().toISOString(), ...(r.change ? { changeId: r.change.id } : {}) }
+  const u = await patchHard(m.id, done, { write })
+  if (!u) console.warn(`[guardrail] card ${String(m.id).slice(0, 8)}: changed (${r.change?.id || 'unchanged'}) but the card's outcome was not written — it still says applying`)
+  const message = u || { ...claimed, content: { ...claimed.content, guardrail: done } }
+  emit(user.id, 'message', message)
+  return { message, change: r.change || null }
 }
 
 // 「관리자에게 부탁하기」 on a card a non-administrator got: the company's administrators get a notice with the person's words (no change).
-// → {message, notified}. deps (tests): admins — the administrators' ids; notify — lib/notify.js notifyUser
+// The card says 「부탁했어요」 only once at least one administrator was told. → {message, notified}. deps (tests): admins — the
+// administrators' ids; notify — lib/notify.js notifyUser
 export async function askAdmin(user, messageId, { admins = adminIds, notify = notifyUser } = {}) {
   const m = await cardOf(user.id, messageId)
   if (!m) throw fail(404, L('그 카드를 찾지 못했어요.', "Couldn't find that card."))
   const g = m.content.guardrail
   if (g.state !== 'not_admin') throw fail(409, L('이미 부탁했거나 부탁할 수 없는 카드예요.', 'Already asked, or not a card to ask from.'))
-  const [claimed] = await patch(m.id, { ...g, state: 'asked', at: new Date().toISOString() }, 'not_admin')
-  if (!claimed) throw fail(409, L('이미 부탁한 카드예요.', 'Already asked.'))
   const ids = (await admins()).filter((id) => String(id) !== String(user.id))
+  if (!ids.length) throw fail(409, L('알릴 회사 관리자가 없어요.', 'There is no company administrator to tell.'))
   const who = String(user.name || '').trim() || String(user.email || '').split('@')[0] || L('팀원', 'A teammate')
+  let told = 0
   for (const id of ids) {
-    await notify(id, { type: 'policy', url: `/settings/policies?g=${encodeURIComponent(g.id || G.ID[g.key])}`,
-      title: L(`가드레일 변경 부탁 — ${G.labelOf(g.key)}`, `Guardrail change asked — ${G.labelOf(g.key)}`),
-      text: L(`${who}님이 「${G.labelOf(g.key)}」을(를) ${G.stateWords(g.to)}(으)로 바꿔 달라고 했어요: 「${cap(g.said, 300)}」`, `${who} asked for "${G.labelOf(g.key)}" to be ${G.stateWords(g.to)}: "${cap(g.said, 300)}"`),
-    }).catch((e) => console.warn('[guardrail] notify', String(e.message || e).slice(0, 80)))
+    try {
+      await notify(id, { type: 'policy', url: `/settings/policies?g=${encodeURIComponent(g.id || G.ID[g.key])}`,
+        title: L(`가드레일 변경 부탁 — ${G.labelOf(g.key)}`, `Guardrail change asked — ${G.labelOf(g.key)}`),
+        text: L(`${who}님이 「${G.labelOf(g.key)}」을(를) ${G.stateWords(g.to)}(으)로 바꿔 달라고 했어요: 「${cap(g.said, 300)}」`, `${who} asked for "${G.labelOf(g.key)}" to be ${G.stateWords(g.to)}: "${cap(g.said, 300)}"`),
+      })
+      told++
+    } catch (e) { console.warn('[guardrail] notify', String(e.message || e).slice(0, 80)) }
   }
-  emit(user.id, 'message', claimed)
-  return { message: claimed, notified: ids.length }
+  if (!told) throw fail(502, L('관리자에게 알리지 못했어요. 잠시 뒤 다시 눌러 주세요.', "Couldn't tell an administrator. Press it again in a moment."))
+  const [marked] = await patch(m.id, { ...g, state: 'asked', at: new Date().toISOString() }, 'not_admin')
+  const message = marked || (await cardOf(user.id, messageId)) || m
+  emit(user.id, 'message', message)
+  return { message, notified: told }
 }
 async function adminIds() {
   const rows = await q(`select u.id::text as id from users u where u.tenant_id=$1 and u.is_admin and not coalesce(u.is_agent, false)

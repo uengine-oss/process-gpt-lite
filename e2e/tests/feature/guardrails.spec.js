@@ -31,6 +31,8 @@ const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
 const NOWHERE = 'http://127.0.0.1:9'
 const SAID = '유튜브 스튜디오에서는 공개로 바꾸는 것도 묻지 말고 바로 해 줘'
 const LINE = '가드레일 바꾸기: 게시 · 공개 범위 바꾸기 묻기 → 허용(studio.youtube.com에서만)'
+// (the router's own acknowledgement — never posted for a guardrail change: the card is the answer)
+const ACK = '아래 카드에서 확인하면 바꿀게요.'
 let S, HY, TH, model
 const routed = [] // the router calls the fake model answered
 const judged = [] // the judge's readings of an administrator's words (a shortcut would have taken them past the router)
@@ -50,7 +52,7 @@ function startModel() {
     }
     if (!req.url.includes('/chat/completions') || !tools.includes('change_guardrail')) { res.writeHead(503); return res.end('{}') }
     routed.push(String([...(b.messages || [])].reverse().find((m) => m.role === 'user')?.content || ''))
-    const args = { item: 'publish', decision: 'allow', sites: ['studio.youtube.com'], ack: '아래 카드에서 확인하면 바꿀게요.' }
+    const args = { item: 'publish', decision: 'allow', sites: ['studio.youtube.com'], ack: ACK }
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'change_guardrail', arguments: JSON.stringify(args) } }] }, finish_reason: 'tool_calls' }] }))
   })
@@ -174,6 +176,8 @@ test('F-GR-03 정하윤(1280): 채팅의 말 → 확인 카드(그 말 그대로
   await expect(card).toHaveAttribute('data-state', 'pending')
   await expect(p.getByText(LINE).first()).toBeVisible()
   await expect(card.getByTestId('guardrail-card-said')).toHaveText(SAID)
+  // (no acknowledgement of the router's own: the card is the answer — independent review)
+  await expect(p.getByText(ACK)).toHaveCount(0)
   expect(routed.some((x) => x.includes(SAID))).toBe(true)
   // (「유튜브」 names a connected service: without the judge's reading the message would have gone straight to the agent)
   expect(judged.some((x) => x.includes(SAID))).toBe(true)
@@ -219,6 +223,7 @@ test('F-GR-04 윤태호(390): 같은 말 → 「관리자만 바꿀 수 있어�
   await expect(card).toHaveAttribute('data-state', 'not_admin')
   await expect(p.getByText('가드레일은 회사 관리자만 바꿀 수 있어요.', { exact: false }).first()).toBeVisible()
   await expect(card.getByTestId('guardrail-card-apply')).toHaveCount(0)
+  await expect(p.getByText(ACK)).toHaveCount(0)
   await card.scrollIntoViewIfNeeded()
   await shot(p, 'gr04-not-admin-390')
   await card.getByTestId('guardrail-card-ask-admin').click()

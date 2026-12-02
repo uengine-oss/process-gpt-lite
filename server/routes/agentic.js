@@ -13,35 +13,39 @@ import { graphOf, saveObjective, saveLink, removeObjective } from '../lib/strate
 import { report, suggestions, applySuggestion } from '../lib/policy/insights.js'
 import { named } from '../lib/people.js'
 import { recordChange, isGuardrail } from '../lib/policy/guardrails.js'
-import { forget } from '../lib/browserApprovals.js'
 
 const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
   if (!e.status) console.warn('[agentic]', e.stack || e.message)
   res.status(e.status || 500).json({ error: e.message })
 })
 const T = () => config.tenantId
-async function mustAdmin(me) {
-  if (!(await isAdmin(me))) throw Object.assign(new Error(L('관리자만 바꿀 수 있어요.', 'Only administrators can change this.')), { status: 403 })
-}
+// A browser guardrail (lib/policy/guardrails.js) changes only through routes/guardrails.js — with the floor's second confirmation and its
+// evidence written with it — never through the general policy switch or a retuning suggestion
+const guardrailElsewhere = () => Object.assign(new Error(L('브라우저 에이전트 가드레일은 설정 › 정책·가드레일 › 브라우저 에이전트에서 바꿔요(PUT /api/guardrails/:id).',
+  "Browser agent guardrails change in Settings › Policies & guardrails › Browser agent (PUT /api/guardrails/:id).")), { status: 409, code: 'guardrail' })
 
-export function agenticRoutes(auth) {
+// deps (tests): admin — lib/team.js isAdmin
+export function agenticRoutes(auth, { admin: isAdminOf = isAdmin } = {}) {
   const r = express.Router()
+  const mustAdmin = async (me) => {
+    if (!(await isAdminOf(me))) throw Object.assign(new Error(L('관리자만 바꿀 수 있어요.', 'Only administrators can change this.')), { status: 403 })
+  }
 
   // the catalog: every policy with its switch
   r.get('/policies', auth, (req, res) => send(res, (async () => ({ admin: await isAdmin(req.user), policies: await policiesOf(T(), { all: true }), reading: readingStatus() }))()))
   r.put('/policies/:id', auth, (req, res) => send(res, (async () => {
     await mustAdmin(req.user)
+    if (isGuardrail(req.params.id)) throw guardrailElsewhere()
     const [was] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [T(), req.params.id])
     if (req.body.spec) await savePolicy(req.user, { ...req.body.spec, id: req.params.id }, { enabled: req.body.enabled !== false })
     else await setEnabled(req.user, req.params.id, req.body.enabled)
-    // (kept as evidence when the change log is there — lib/policy/guardrails.js; a browser guardrail's item is read again at once)
+    // (kept as evidence when the change log is there — lib/policy/guardrails.js recordChange)
     const [now] = await q('select enabled, spec from pro_policies where tenant_id=$1 and id=$2', [T(), req.params.id])
     const shape = (r) => (r ? { enabled: r.enabled !== false, decide: r.spec?.decide || null, ...(Array.isArray(r.spec?.sites) ? { sites: r.spec.sites } : {}) } : null)
     if (now && JSON.stringify(shape(was)) !== JSON.stringify(shape(now))) {
       await recordChange({ policyId: req.params.id, before: shape(was), after: shape(now), scope: now.spec?.sites || [], actor: req.user, via: 'settings', instruction: String(req.body.reason || '') })
         .catch((e) => console.warn('[agentic] change log', e.message))
     }
-    if (isGuardrail(req.params.id)) forget(T())
     return { ok: true }
   })()))
   // try an action against the policies without running or recording it
@@ -72,6 +76,7 @@ export function agenticRoutes(auth) {
   r.get('/agentic/report', auth, (req, res) => send(res, (async () => { await mustAdmin(req.user); return report({ days: Number(req.query.days) || 30 }) })()))
   r.post('/agentic/suggestions/apply', auth, (req, res) => send(res, (async () => {
     await mustAdmin(req.user)
+    if (isGuardrail(req.body?.policy)) throw guardrailElsewhere()
     const s = (await suggestions({ days: Number(req.body.days) || 30 })).find((x) => x.policy === req.body.policy && x.kind === req.body.kind)
     if (!s?.to) throw Object.assign(new Error(L('적용할 제안이 없어요.', 'No such suggestion to apply.')), { status: 404 })
     return { policy: s.policy, spec: await applySuggestion(req.user, s) }
