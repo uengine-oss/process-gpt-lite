@@ -22,6 +22,15 @@ export const LLM_WAIT_MS = () => LLM_MS
 // the LLM's token budget: a model that reasons before it answers (frentis) ran out of 1,024 on about 1 in 15 room readings and gave no
 // answer at all (2026-11-27, the project plan's live check) — the reading then fell through as "something else"
 const LLM_TOKENS = Number(process.env.PRO_JUDGE_LLM_MAX_TOKENS || 2048)
+// …and on another model than the fast one (a judgment's second try, the check of what the person asked for — lib/browser.js effectGate):
+// less than 2,048. Behind the company's model proxy (process-gpt-k8s litellm-proxy.yaml, claude_compat rule 5) Claude 5.5 always thinks,
+// reasoning_effort is dropped, and only a call under 2,048 tokens runs at effort low — the front plan (400) and the plan guard (700) ask
+// so. At 2,048 the front model (claude-sonnet-5-5) thought at its default effort inside 2,048 tokens and the 15 s wait, and the effect
+// judgment's second try did not come either (2026-12-03 production, NotebookLM 「add_2 소스 추가」 · 「link_2 video_youtube 웹사이트」:
+// two tries of 15 s each, then an approval card)
+const OTHER_TOKENS = Number(process.env.PRO_JUDGE_OTHER_MAX_TOKENS || 1000)
+// the token budget of one judgment on the LLM: model — the one asked ('' = the fast model)
+export const tokensFor = (model = '') => (model && model !== config.llm.fastModel ? OTHER_TOKENS : LLM_TOKENS)
 // a server that refused or timed out is not asked again for a minute (each call would wait for it)
 let downUntil = 0
 
@@ -44,15 +53,40 @@ export function spread(options, key, confidence) {
   const c = keys.includes(key) ? Math.max(0, Math.min(1, Number(confidence) || 0)) : 0
   return Object.fromEntries(keys.map((k) => [k, k === key ? c : 0]))
 }
+// all: a judgment that needs a weight on every option, not one pick (the intent question — lib/browser.js readIntent: one covering option
+// must reach the bar while the options that keep the card stay under a limit together; with one pick, every other option weighed 0 and that
+// limit never held anything — confirmation review 2026-12-04). The model gives a probability for each option key; each must be there, a
+// number, not below 0, and they must add up to more than 0; a key that is not an option makes the whole answer no judgment (an invented
+// key's weight would only shift the others — final review 2026-12-04). Weights adding up to more than 1 (percentages, an over-full answer) are divided by their sum; weights adding up
+// to less than 1 are kept as they are — what the model left unassigned is not handed to any option, so 「by_words: 0.3, the rest 0」 stays
+// 0.3 and does not become a sure 1.0 (final review 2026-12-04). Anything else is no judgment ('not every option' — failKind).
+export function allOf(options, j) {
+  const keys = options.map((o) => o.key)
+  const p = j && typeof j === 'object' && j.probabilities && typeof j.probabilities === 'object' && !Array.isArray(j.probabilities) ? j.probabilities : null
+  const ok = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
+  if (!p || !keys.every((k) => ok(p[k])) || Object.keys(p).some((k) => !keys.includes(k))) throw new Error('the model did not weigh every option')
+  const sum = keys.reduce((n, k) => n + p[k], 0)
+  if (!(sum > 0)) throw new Error('the model did not weigh every option')
+  const d = Math.max(sum, 1)
+  return Object.fromEntries(keys.map((k) => [k, p[k] / d]))
+}
 
-async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, model = '' }) {
+async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, model = '', all = false }) {
   const list = options.map((o) => `- ${o.key}: ${o.label}`).join('\n')
+  if (all) {
+    const system = 'You weigh one situation for an assistant. Read it, then give every option key a probability that it is the right one. '
+      + `Answer JSON only: {"probabilities": {${options.map((o) => `"${o.key}": <0..1>`).join(', ')}}} — every option key once, adding up to 1. `
+      + 'Be strict: put weight on an option only as far as the situation clearly is that; when unsure, spread it.'
+    const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}`,
+      { model: model || config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: tokensFor(model), effort: 'low' })
+    return { probabilities: allOf(options, j), model: model || config.llm.fastModel, via: 'llm' }
+  }
   const system = 'You classify one remark for an assistant. Read the situation, then pick exactly one option key. '
     + (say ? 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>, "say": "<the line asked for>"}. '
       : 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>}. ')
     + 'Be strict: pick an option only when the remark clearly is that; when unsure, give a low confidence.'
   const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}${say ? `\n\nsay: ${say}` : ''}`,
-    { model: model || config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: LLM_TOKENS, effort: 'low' })
+    { model: model || config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: tokensFor(model), effort: 'low' })
   return { probabilities: spread(options, String(j.key || ''), j.confidence), model: model || config.llm.fastModel, via: 'llm',
     ...(say ? { say: String(j.say || '').replace(/\s+/g, ' ').trim().slice(0, 240) || null } : {}) }
 }
@@ -61,14 +95,31 @@ async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, 
 // say: what the line the LLM also writes should say (above) — the judge server is then not asked
 // model: the LLM to ask, another than the fast one (the second try of a judgment that did not come — lib/browser.js effectGate): the judge
 // server is then not asked either (it is one model; the first try already had its turn)
-export async function judge({ state, question, options, timeoutMs = 0, say = '', model = '' }) {
+// all: a weight on every option (allOf above) — the LLM only
+export async function judge({ state, question, options, timeoutMs = 0, say = '', model = '', all = false }) {
   const t0 = Date.now()
-  if (JUDGE_URL && !say && !model && Date.now() > downUntil) {
+  if (JUDGE_URL && !say && !model && !all && Date.now() > downUntil) {
     try { return { ...(await viaServer({ state, question, options, ...(timeoutMs ? { timeoutMs } : {}) })), ms: Date.now() - t0 } } catch (e) {
       downUntil = Date.now() + 60_000
       if (!LLM_ON) throw e
     }
   }
   if (!LLM_ON) throw new Error('no judge')
-  return { ...(await viaLlm({ state, question, options, say, ...(timeoutMs ? { timeoutMs } : {}), ...(model ? { model } : {}) })), ms: Date.now() - t0 }
+  return { ...(await viaLlm({ state, question, options, say, all, ...(timeoutMs ? { timeoutMs } : {}), ...(model ? { model } : {}) })), ms: Date.now() - t0 }
+}
+
+// What a try that gave no judgment came to, as a fixed kind (the run journal keeps it; the model service's own words stay in the log):
+// timeout · model service <status> · cut off · empty answer · not JSON · not every option (allOf) · error (lib/llm.js chatJson's own words for
+// an answer it could not use)
+export function failKind(e) {
+  if (e?.name === 'TimeoutError' || e?.name === 'AbortError' || /took over \d+ ms/.test(String(e?.message || ''))) return 'timeout'
+  const t = String(e?.message || e || '')
+  const status = /^(?:LLM|judge) (\d{3})\b/.exec(t)
+  if (status) return `model service ${status[1]}`
+  if (/token limit/.test(t)) return 'cut off'
+  if (/empty answer/.test(t)) return 'empty answer'
+  if (/not JSON/.test(t)) return 'not JSON'
+  if (/did not weigh every option/.test(t)) return 'not every option'
+  if (/no judge/.test(t)) return 'no judge'
+  return 'error'
 }

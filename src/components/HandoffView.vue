@@ -4,10 +4,13 @@ import Icon from './Icon.vue'
 import TaskCard from './TaskCard.vue'
 import VaultCard from './VaultCard.vue'
 import { useApp } from '../stores/app.js'
+import { inlineCard } from '../inlineAnswer.js'
 
 const app = useApp()
 const all = computed(() => Object.values(app.messages).flat())
 const msg = computed(() => all.value.find((m) => m.id === app.handoff))
+// a pick-one question answered on the task card itself (src/inlineAnswer.js): the card says why, with its buttons — not again under it
+const inline = computed(() => (msg.value ? inlineCard(app.messages[msg.value.thread_id] || [], msg.value) : null))
 // a pending credential request for this task is surfaced right here
 const vaultReq = computed(() => all.value.find((m) => m.kind === 'vault' && m.content.taskId === app.handoff && m.content.state === 'pending'))
 </script>
@@ -17,7 +20,7 @@ const vaultReq = computed(() => all.value.find((m) => m.kind === 'vault' && m.co
     <button class="x press" aria-label="닫기" @click="app.handoff = null"><Icon name="close" :size="20" /></button>
     <div class="wrap">
       <TaskCard :msg="msg" full />
-      <p v-if="msg.content.reason" class="reason">{{ msg.content.reason }}</p>
+      <p v-if="msg.content.reason && !inline" class="reason">{{ msg.content.reason }}</p>
     </div>
     <Transition name="fade"><div v-if="vaultReq" class="vault"><VaultCard :msg="vaultReq" /></div></Transition>
   </div>

@@ -69,12 +69,26 @@ export const ALL_ASK = Object.freeze(Object.fromEntries(CLASSES.map((c) => [c, '
 export async function approvalPolicy(tenant = config.tenantId, { query = q, host = '' } = {}) {
   let by
   try { by = await rowsFor(tenant, query) } catch (e) {
-    if (e.code === '42P01') return { ...DEFAULTS }
+    if (e.code === '42P01') return withSet({ ...DEFAULTS }, [])
     console.warn('[browser-approvals] policies not read — every guardrail item asks this time:', String(e.message || e).slice(0, 80))
-    return { ...ALL_ASK }
+    return withSet({ ...ALL_ASK }, CLASSES)
   }
-  return Object.fromEntries(G.ITEMS.map((item) => [item.key, modeOf(G.rowFor(item, by), { host, key: item.key })]))
+  return withSet(Object.fromEntries(G.ITEMS.map((item) => [item.key, modeOf(G.rowFor(item, by), { host, key: item.key })])),
+    G.ITEMS.filter((item) => setHere(item, G.rowFor(item, by), host)).map((item) => item.key))
 }
+// Which items the company set itself, at this host (not the catalog's default — rows are seeded with it: lib/policy/pdp.js policiesOf): one
+// whose setting differs from the catalog's, as the guardrail screen says it (lib/policy/guardrails.js standing — changed: another decision,
+// or a site scope), and that counts at this host (no site scope, or one that holds it). A row saved again with the default is the default
+// (confirmation review 2026-12-04: a saved version or who saved it once kept it set for ever). A class set to 「묻기」 this way keeps its
+// card even when what the person asked for covers the action (lib/browser.js explicitAsk — independent review 2026-12-04). A table that
+// cannot be read now counts as set (it fails closed). Kept beside the modes as `explicit`, a Set that does not enumerate (the modes read as
+// before)
+const setHere = (item, row, host) => {
+  if (!row || row.enabled === false) return false
+  const s = G.standing(item, row)
+  return s.changed && (!s.sites.length || G.onSites(host, s.sites))
+}
+const withSet = (modes, keys) => Object.defineProperty(modes, 'explicit', { value: new Set(keys), enumerable: false })
 
 // What a guardrail set to 「기록」 (allow_audit) leaves: one line in the decision ledger (pro_policy_decisions) for an action of a task the
 // agent started that went on under it — the class, the site, what it was (a control's name, an address's host; never what was typed).

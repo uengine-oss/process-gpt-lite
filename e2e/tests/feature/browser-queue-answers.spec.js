@@ -132,7 +132,8 @@ async function startAsker(p, tid, goal, title, words) {
   routes[words] = { goal, start_url: `${site.url}/ask`, ack: '노트 사이트에서 할게요.' }
   await say(p, words)
   await waitTask(tid, title, (c) => c.state === 'needs_input')
-  await expect(p.locator('.row.k-choice .choice').last()).toBeVisible({ timeout: 20000 })
+  // (the question is answered on the task card itself — D-1203-15: no second card in the chat while it waits)
+  await expect(p.locator('.row.k-task.needs').last().getByTestId('task-inline')).toBeVisible({ timeout: 20000 })
 }
 
 test.beforeAll(async () => {
@@ -166,7 +167,8 @@ test('F-BQ-01 보기 카드를 기다리는 작업에 입력창으로 「새로 
   await expect(box(p)).toBeVisible({ timeout: 20000 })
   await startAsker(p, tid, 'NotebookLM 슬라이드 오디오 만들기', 'NotebookLM 슬라이드·오디오 오버뷰 생성', '노트북엘엠에서 이 링크로 노트 정리해 줘')
   const choice = p.locator('.row.k-choice').last()
-  await expect(choice).toContainText(Q)
+  await expect(p.locator('.row.k-task.needs').last().getByTestId('task-reason')).toContainText(Q)
+  await expect(p.locator('.row.k-choice')).toHaveCount(0)
   const routed = calls.router
   verdicts.push({ kind: 'active', said: '새로 만들어', p: { o0: 0.02, o1: 0.03, answer: 0.88, steer: 0.03, replace: 0.02, other: 0.02 } })
   await say(p, '새로 만들어')
