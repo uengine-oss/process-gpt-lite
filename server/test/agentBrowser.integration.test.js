@@ -20,7 +20,8 @@
 //           「삭제」는 승인 카드 없이 한다 — 의도 판정은 앞단 모델(LLM, 판정 서버가 아님)이 고른 답과 둘레의 글을 읽고, 작업 기록에 decision intent ·
 //           covered_by answer · confirm(2026-12-03 녹화 23:11)
 //   AB-I-35 (독립 검토 2026-12-04) 고른 답은 한 동작에만: 「가람」을 지우라고 골랐는데 「나래」의 줄을 누르면 승인 카드(다른 항목), 고른 것을
-//           지우고 확인한 뒤 두 번째 지우기도 승인 카드
+//           지우고 확인한 뒤 두 번째 지우기도 승인 카드 · (확인 검토) 연 단추를 말하지 않는 메뉴는 바로 앞 누름의 줄로 읽고, 그 사이에 다른
+//           동작(스크롤)이 있으면 대상을 몰라 승인 카드
 // 승인은 세 갈래뿐(2026-11-29 사용자 결정 — lib/browserApprovals.js): 결제 · 보내기 · 되돌릴 수 없는 일만 카드, 다른 공개 사이트 열기와 작업
 // 파일 올리기는 카드 없이(AB-I-10 · 13 · 14 · 15 · 19 · 20), 회사가 한 갈래를 「자동」으로 두면 그 카드도 없다(AB-I-22)
 // 시험 사람은 고정 주소의 시험 계정(pro-rt-agentbrowser-*), 끝나면 그 사람의 방 · 메시지를 지운다. DB 가 없으면 건너뜀.
@@ -107,14 +108,17 @@ const llm = http.createServer((req, res) => {
     const names = (b.tools || []).map((t) => t.function?.name)
     let message
     const judging = sys.startsWith('You classify one remark for an assistant.')
+    // (a weight on every option — lib/judge.js allOf: the intent question)
+    const weighing = sys.startsWith('You weigh one situation for an assistant.')
     const user = String(b.messages?.[1]?.content || '')
     if (b.logprobs) message = { content: 'B' }
-    // (a judgment asked of the LLM: the intent question — on the front model — and the effect question's second try)
-    else if (judging && user.includes(`Question: ${INTENT_Q}`)) {
+    // (a judgment asked of the LLM: the intent question — on the front model, every option it offers weighed: what the model leans to gets
+    // its weight, the rest is spread over the others — and the effect question's second try)
+    else if (weighing && user.includes(`Question: ${INTENT_Q}`)) {
       const keys = (user.split('\nOptions:\n')[1] || '').split('\n').map((l) => /^- ([a-z_0-9]+):/.exec(l)?.[1]).filter(Boolean)
       intents.push({ model: b.model, state: user, keys })
-      const [key, confidence] = intentOf(user, keys)
-      message = { content: JSON.stringify({ key, confidence }) }
+      const [key, p] = intentOf(user, keys)
+      message = { content: JSON.stringify({ probabilities: Object.fromEntries(keys.map((k) => [k, k === key ? p : (1 - p) / (keys.length - 1)])) }) }
     } else if (judging) message = { content: JSON.stringify({ key: 'look', confidence: 0.9 }) }
     // (the sites the person's words name — lib/agentBrowser.js namedSites: the made-up sites run on this machine)
     else if (sys.includes("Name the website(s) the person's own words ask")) message = { content: JSON.stringify({ sites: /아무 데서나/.test(String(b.messages?.at(-1)?.content || '')) ? [] : ['127.0.0.1'], skills: [] }) }
@@ -1160,7 +1164,7 @@ test('AB-I-35 고른 답은 한 동작에만(독립 검토): 「가람」을 지
   const J = await import('../lib/runJournal.js')
   const PICK = '소스 0개인 「가람 노트북」 노트북을 지우고 새로 만들기'
   // one task: the agent picks a row (by its name), presses its 「more_vert」 · 「delete 삭제」 · 「삭제」; what it was told comes back
-  const run = async (GOAL, rows, moves, approvalsTo) => {
+  const run = async (GOAL, rows, moves, approvalsTo, { bare = false } = {}) => {
     const told = []
     scripts[GOAL] = (b) => {
       const k = b.messages.filter((m) => m.role === 'tool').length
@@ -1175,6 +1179,7 @@ test('AB-I-35 고른 답은 한 동작에만(독립 검토): 「가람」을 지
         const mv = page.els.filter((e) => e.text === 'more_vert')[at]
         return mv ? ['click', { i: mv.i }] : ['finish', { summary: `「${move.row}」 줄이 없어요.` }]
       }
+      if (move.scroll) return ['scroll', { dy: 200 }]
       const e = el(b, move.press)
       return e ? ['click', { i: e.i }] : ['finish', { summary: `「${move.press}」이(가) 없어요.` }]
     }
@@ -1182,7 +1187,7 @@ test('AB-I-35 고른 답은 한 동작에만(독립 검토): 「가람」을 지
     const p = runTurn({ user: { id: A.id, email: A_MAIL, name: '시험 에이' }, session: aSession, threadId: mainA, text: '노트 사이트에서 빈 노트북 정리하고 새로 하나 만들어 줘' })
     const h = await nth(n0 + 1)
     await until(() => turns.agentTurnsOf(A.id).find((t) => t.conv === CONV))
-    const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/notebooks?names=${encodeURIComponent(rows.join(','))}` })
+    const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/notebooks?names=${encodeURIComponent(rows.join(','))}${bare ? '&bare=1' : ''}` })
     const card = await until(async () => (await msgs(mainA)).find((m) => m.kind === 'choice' && !m.content.approval && m.content.state === 'pending' && (m.content.options || []).includes(PICK)), 30000)
     assert.ok(card, '고르기 카드')
     await q(`update pro_messages set content = content || $2::jsonb where id=$1`, [card.id, JSON.stringify({ state: 'answered', value: PICK })])
@@ -1220,6 +1225,22 @@ test('AB-I-35 고른 답은 한 동작에만(독립 검토): 「가람」을 지
     assert.equal(x.approvals.length, 1, '두 번째 지우기에만 승인 카드')
     assert.doesNotMatch(x.r.out.page_text, /가람 노트북/, '고른 것은 지웠다')
     assert.match(x.r.out.page_text, /나래 노트북/, '두 번째는 지우지 않았다')
+    // (확인 6) a menu that does not say which control opened it: the row of the press just before — right after it, the pick covers the
+    // delete and its confirm …
+    x = await run('연 단추를 말하지 않는 메뉴에서 고른 노트북을 지우는 작업', ['가람 노트북', '나래 노트북'], [{ row: '가람 노트북' }, { press: 'delete 삭제' }, { press: '삭제' }], 0, { bare: true })
+    assert.equal(x.r.out.state, 'done', x.r.text)
+    assert.deepEqual(x.fx, [['delete 삭제', 'intent', 'answer'], ['삭제', 'intent', 'confirm']])
+    assert.equal(x.approvals.length, 0)
+    // …and with another action between (a scroll): which row it is on is not known — the pick is not offered, the card (확인 1)
+    const i0 = intents.length
+    x = await run('연 단추를 말하지 않는 메뉴에서 스크롤한 뒤 지우는 작업', ['가람 노트북', '나래 노트북'], [{ row: '가람 노트북' }, { scroll: true }, { press: 'delete 삭제' }], 1, { bare: true })
+    assert.equal(x.r.out.state, 'done', x.r.text)
+    assert.equal(x.approvals.length, 1)
+    assert.deepEqual(x.fx, [['delete 삭제', 'approve', 'outside']])
+    const asked = intents.slice(i0).at(-1)
+    assert.match(asked.state, /Target — [^\n]*: not known/)
+    assert.equal(asked.keys.includes('by_answer'), false)
+    assert.match(x.r.out.page_text, /가람 노트북/, '지우지 않았다')
   } finally { await nb.close() }
 })
 

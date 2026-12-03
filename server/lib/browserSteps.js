@@ -224,7 +224,9 @@ export const DESCRIBE_JS = (e) => {
     for (let t = walk.nextNode(), n = 0; t && n < 400; t = walk.nextNode()) {
       const v = t.nodeValue.replace(/\s+/g, ' ').trim()
       const p = t.parentElement
-      if (!v || (p && p.checkVisibility && !p.checkVisibility())) continue
+      // (hidden by opacity or visibility too — words the page does not show are not around it: confirmation review 2026-12-04; the older
+      // names of the same checks for an older Chromium)
+      if (!v || (p && p.checkVisibility && !p.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true }))) continue
       out.push(v)
       n += v.length + 1
     }
@@ -244,11 +246,12 @@ export const DESCRIBE_JS = (e) => {
   const box = holder(e)
   const role = box ? box.getAttribute('role') || '' : ''
   const menu = role === 'menu' || role === 'listbox'
-  // (its opener: the only control that names it, or the one of several the page marks open — aria-expanded; several and none marked open:
-  // not known — a menu every row's button names would otherwise read as the first row's)
+  // (its opener: the one control that names it and that the page marks open — aria-expanded; none marked open, or several: not known — a
+  // menu every row's button names would otherwise read as the first row's, and a lone control that names it is not said to have opened it:
+  // confirmation review 2026-12-04)
   const openers = menu && box.id ? [...document.querySelectorAll(`[aria-controls="${CSS.escape(box.id)}"],[aria-owns="${CSS.escape(box.id)}"]`)] : []
   const shown = openers.filter((x) => x.getAttribute('aria-expanded') === 'true')
-  const opener = shown.length === 1 ? shown[0] : openers.length === 1 ? openers[0] : null
+  const opener = shown.length === 1 ? shown[0] : null
   const from = opener ? holder(opener) : null
   const around = `${from ? `${T(from)} › ` : ''}${T(box)}`.slice(0, 200)
   return { name: name.length > 30 ? `${name.slice(0, 29)}…` : name, field: !!field && !button, secret, what, ...(to ? { to: String(to).slice(0, 2000) } : {}),

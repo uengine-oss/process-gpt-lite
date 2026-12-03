@@ -79,7 +79,10 @@ function answerJudge(b) {
   const user = String(b.messages?.[1]?.content || '')
   const keys = optionKeys(user)
   const control = /Control: "([^"]*)"/.exec(user)?.[1] || ''
-  const reply = (key, confidence) => ({ content: JSON.stringify({ key, confidence }) })
+  // (the intent question weighs every option it offers — server lib/judge.js allOf: what the model leans to gets its weight, the rest is spread
+  // over the others; any other judgment is one pick)
+  const weighing = String(b.messages?.[0]?.content || '').startsWith('You weigh one situation for an assistant.')
+  const reply = (key, confidence) => ({ content: JSON.stringify(weighing ? { probabilities: Object.fromEntries(keys.map((k) => [k, k === key ? confidence : (1 - confidence) / (keys.length - 1)])) } : { key, confidence }) })
   // the effect question (EFFECT_OPTIONS): on the fast model the judgment of NotebookLM's own source buttons does not come (production:
   // 「판정을 받지 못함 · 한 번 더 물음」); removing cannot be undone; the rest only looks
   if (keys.includes('irreversible')) {
@@ -108,7 +111,7 @@ function answerLlm(b) {
   const sys = String(b.messages?.[0]?.content || '')
   const names = (b.tools || []).map((t) => t.function?.name)
   if (b.logprobs) return { content: 'B' }
-  if (sys.startsWith('You classify one remark for an assistant.')) return answerJudge(b)
+  if (sys.startsWith('You classify one remark for an assistant.') || sys.startsWith('You weigh one situation for an assistant.')) return answerJudge(b)
   // (the sites the person's words name — server lib/agentBrowser.js namedSites: the made-up site runs on this machine; with the person's room
   // rule, the rule is this message's and names it)
   if (sys.includes("Name the website(s) the person's own words ask")) {

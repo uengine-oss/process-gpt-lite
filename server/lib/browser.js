@@ -810,12 +810,13 @@ export const readEffect = (input, o = {}) => judgeAction(input, { ...o, question
 // (one judgment of an action, bounded as a whole)
 // model: the LLM to ask (the second try of a judgment that did not come — effectGate); none, the judge's own way (lib/judge.js)
 // state: the situation as the question reads it (the intent question's — readIntent); none, the action's own (effectState)
+// all: a weight on every option, not one pick (the intent question — lib/judge.js allOf)
 // → also why: what a try that gave none came to (lib/judge.js failKind — the run journal)
-async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question, options, model = '', state = '' } = {}) {
+async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question, options, model = '', state = '', all = false } = {}) {
   let timer
   try {
     const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`judge took over ${ms} ms`)), ms); timer.unref?.() })
-    const r = await Promise.race([ask({ state: state || effectState(input), question, options, timeoutMs: ms, ...(model ? { model } : {}) }), late])
+    const r = await Promise.race([ask({ state: state || effectState(input), question, options, timeoutMs: ms, ...(model ? { model } : {}), ...(all ? { all: true } : {}) }), late])
     const p = r?.probabilities || {}
     const pick = Object.keys(p).sort((a, b) => p[b] - p[a])[0] || null
     return { pick, p: pick ? Number(p[pick]) || 0 : 0, probabilities: p, via: r?.via || 'judge' }
@@ -897,46 +898,61 @@ export function hear(task, text) {
   ;(task.timeline ||= []).push({ kind: 'said', text: said.slice(0, 600) })
   dropPicks(task)
 }
-// keepPick: an option they picked on this task's card (on it, from the phone, or by its number in the chat)
+// keepPick: an option they picked on this task's card (on it, from the phone, or by its number in the chat). The task keeps its last PICKS
+// picks; one pushed out of them no longer counts (dropped — the list of their words and picks still shows it: confirmation review 2026-12-04,
+// a seventh pick left the first open for ever)
+const LINE_MAX = 40
 export function keepPick(task, question, answer) {
   const a = { question: String(question || '').slice(0, 300), answer: String(answer || '').slice(0, 300), state: 'open' }
-  task.answers = [...(task.answers || []), a].slice(-PICKS)
+  const all = [...(task.answers || []), a]
+  for (const old of all.slice(0, -PICKS)) if (old.state === 'open' || old.state === 'acted') old.state = 'dropped'
+  task.answers = all.slice(-PICKS)
   ;(task.timeline ||= []).push({ kind: 'picked', pick: a })
+  // (the list keeps its last LINE_MAX entries; a pick that falls off it no longer counts either)
+  for (const e of task.timeline.slice(0, -LINE_MAX)) if (e.kind === 'picked' && (e.pick.state === 'open' || e.pick.state === 'acted')) e.pick.state = 'dropped'
+  task.timeline = task.timeline.slice(-LINE_MAX)
   return a
 }
+// every pick the task holds: the ones it keeps, and the ones in the list of their words and picks (the same pick once)
+const picksOf = (task) => [...new Set([...(task?.answers || []), ...(Array.isArray(task?.timeline) ? task.timeline : []).filter((e) => e.kind === 'picked' && e.pick).map((e) => e.pick)])]
 // the picks not yet used stop counting (words after them, or a card they declined); one already acted on stops at once (no confirm after that)
 export function dropPicks(task) {
-  for (const a of task.answers || []) if (a.state === 'open' || a.state === 'acted') a.state = 'dropped'
+  for (const a of picksOf(task)) if (a.state === 'open' || a.state === 'acted') a.state = 'dropped'
   task.pickAct = null
 }
-// A pick covered an action (by_answer): every open pick is acted on — only the very next judged action may still be that action's own
-// confirm (task.pickAct) — and a confirm (confirm) uses them up. → nothing
+// A pick covered an action (by_answer): every open pick is acted on — only the very next action pressed may still be that action's own
+// confirm (task.pickAct — counted by task.pressN: every action through the effect gate, one a kept judgment let through too) — and a
+// confirm (confirm) uses them up. → nothing
 export function usePick(task, by, { what = '', around = '' } = {}) {
   if (by === 'answer') {
-    for (const a of task.answers || []) if (a.state === 'open') { a.state = 'acted'; a.act = { what: String(what).slice(0, 80), around: String(around).slice(0, 200) } }
-    task.pickAct = { at: task.gateN || 0, what: String(what).slice(0, 80), around: String(around).slice(0, 200) }
+    for (const a of picksOf(task)) if (a.state === 'open') { a.state = 'acted'; a.act = { what: String(what).slice(0, 80), around: String(around).slice(0, 200) } }
+    task.pickAct = { at: task.pressN || 0, what: String(what).slice(0, 80), around: String(around).slice(0, 200) }
   } else if (by === 'confirm') {
-    for (const a of task.answers || []) if (a.state === 'acted') a.state = 'used'
+    for (const a of picksOf(task)) if (a.state === 'acted') a.state = 'used'
     task.pickAct = null
   }
 }
-// the confirm of an action done under a pick may come only as the very next judged action: anything later, and the pick is used up
+// the confirm of an action done under a pick may come only as the very next action pressed: anything later, and the pick is used up
 function closePicks(task) {
-  if (task.pickAct && (task.gateN || 0) > task.pickAct.at + 1) {
-    for (const a of task.answers || []) if (a.state === 'acted') a.state = 'used'
+  if (task.pickAct && (task.pressN || 0) > task.pickAct.at + 1) {
+    for (const a of picksOf(task)) if (a.state === 'acted') a.state = 'used'
     task.pickAct = null
   }
 }
 // What the person declined on this task's cards: the kind of action (the first judgment's class, when one came) and the control and the item
 // it was on — that same kind on that item (the text around it; on that control when either does not know its item) is never covered again
 // (declinedHit), and the intent question is told of each
+// (the judgments kept as letting an action go on are dropped too: what they declined is judged again — effectGate)
 export function declineOf(task, { cls = null, what = '', around = '', summary = '' } = {}) {
   ;(task.declinedEffects ||= []).push({ cls: cls || null, what: String(what || '').slice(0, 80), around: String(around || '').slice(0, 200), ...(summary ? { summary: String(summary).slice(0, 200) } : {}) })
   task.declinedEffects = task.declinedEffects.slice(-8)
+  task.effectOk?.clear()
   dropPicks(task)
 }
+// the same kind (either not known counts as the same) on the same item (the text around it) or on a control of the same name — a name many
+// controls share (「삭제」) holds them all back; that errs toward the card (confirmation review 2026-12-04)
 export function declinedHit(task, { cls = null, what = '', around = '' } = {}) {
-  return (task?.declinedEffects || []).some((d) => (!d.cls || !cls || d.cls === cls) && (d.around && around ? d.around === around : !!d.what && d.what === what))
+  return (task?.declinedEffects || []).some((d) => (!d.cls || !cls || d.cls === cls) && ((!!d.around && d.around === around) || (!!d.what && d.what === what)))
 }
 // What the person asked for and agreed to, for a task (from what the task keeps — lib/agentBrowser.js startTask · carrySites):
 // → { words (their own typed words: the message that started it, what they told it since), rule (their room rule's words, when the task runs
@@ -964,9 +980,12 @@ export const hasIntent = (it) => !!(it && (it.words.length || it.rule.length || 
 // open pick (by_answer), the action just done under a pick (confirm), their words (not after a second question that said they do not ask
 // for it: beyond), a rule, a plan — and 「it only looks」 only when no first reading came (one that came and read the action as more than
 // looking is not overruled by a second reading that calls it looking); what they declined only when they declined something
-export function intentKeys(intent, { unread = false, beyond = false } = {}) {
+// untargeted: the action's target is not known (no text around it — an older desktop app, a page with no row, list or dialog, a box with too
+// much text — or a menu whose opener is not known: aroundOf) and it may pay, send, publish or remove something (or no reading came): a pick
+// and its confirm are not offered — a pick names an item, and which item this acts on cannot be told (confirmation review 2026-12-04)
+export function intentKeys(intent, { unread = false, beyond = false, untargeted = false } = {}) {
   const it = intent || {}
-  const has = { by_answer: !!it.picks?.length, confirm: !!it.confirm, by_words: !!it.words?.length && !beyond, by_rule: !!it.rule?.length, by_plan: !!it.plan, look: unread, declined: !!it.declined?.length }
+  const has = { by_answer: !!it.picks?.length && !untargeted, confirm: !!it.confirm && !untargeted, by_words: !!it.words?.length && !beyond, by_rule: !!it.rule?.length, by_plan: !!it.plan, look: unread, declined: !!it.declined?.length }
   return INTENT_OPTIONS.map((o) => o.key).filter((k) => has[k] ?? true)
 }
 // the question's situation: the action as the effect question reads it (never the goal), the text around it, what the first judgment read it
@@ -991,8 +1010,9 @@ export function intentState(input, intent, { read = null } = {}) {
     ...(it.confirm ? [`- The action just done under a pick: ${q(it.confirm.what, 80)}${it.confirm.around ? ` on ${q(it.confirm.around, 200)}` : ''} — only its own confirm may still fall under that pick`] : []),
   ].join('\n')
 }
-// keys: the options offered (intentKeys)
-export const readIntent = (input, intent, o = {}) => judgeAction(input, { ...o, question: INTENT_QUESTION, options: INTENT_OPTIONS.filter((x) => (o.keys || INTENT_OPTIONS.map((y) => y.key)).includes(x.key)), state: intentState(input, intent, { read: o.first || null }) })
+// keys: the options offered (intentKeys). The model weighs every option offered, not one pick (lib/judge.js allOf — an answer that leaves one
+// out, or is not numbers, is no judgment: the card), so what keeps the card is weighed too (intentGoes)
+export const readIntent = (input, intent, o = {}) => judgeAction(input, { ...o, all: true, question: INTENT_QUESTION, options: INTENT_OPTIONS.filter((x) => (o.keys || INTENT_OPTIONS.map((y) => y.key)).includes(x.key)), state: intentState(input, intent, { read: o.first || null }) })
 // covered: one covering option offered for it (keys) reaches the bar by itself, and money · account · declined · another item · outside stay
 // under EFFECT_ASK_LIMIT together
 const coveringIn = (keys) => COVERING.filter((k) => (keys || []).includes(k))
@@ -1034,6 +1054,10 @@ export function intentApplies(read, { attended = false, onSite = false, intent =
 // (the judgment's weights: the judge's probabilities, or the one pick it gave)
 const weightsOf = (read) => (read?.probabilities && Object.keys(read.probabilities).length ? read.probabilities : read?.pick ? { [read.pick]: read.p } : {})
 const massOf = (w, keys) => keys.reduce((n, k) => n + (Number(w[k]) || 0), 0)
+// a reading that came and says the action only looks: looking at the bar, and next to nothing (under EFFECT_ASK_LIMIT together) on anything
+// else it may do
+const onlyLooks = (read) => !!read?.pick && read.via !== 'error' && (Number(weightsOf(read).look) || 0) >= EFFECT_BAR
+  && massOf(weightsOf(read), EFFECT_OPTIONS.map((o) => o.key).filter((k) => k !== 'look')) < EFFECT_ASK_LIMIT
 // each guardrail item's mode in the company's policy at this site (lib/browserApprovals.js approvalPolicy): 'auto' · 'audit' (goes on and is
 // recorded) · 'ask' · 'deny'; one not given is its default — what the person asked for and working as them go on, the rest ask
 const MODE_DEFAULT = { asked: 'auto', account: 'auto' }
@@ -2711,10 +2735,15 @@ const PC_BACK = '__pc_back__'
 const GAVE_UP = '__offline_timeout__'
 // answers that are the server's own, not the person's words (the run journal names them as they are)
 const SPECIAL = new Set([OFFLINE, TO_SERVER, PC_BACK, GAVE_UP, 'cancelled'])
-// what a pick on a card (or of a card's option in the chat) tells the waiting task — the run journal knows it as that option (answerKept)
-export const choseLine = (label) => `The user chose: ${label}. Continue with that choice.`
-// the option a wait's answer picked (exactly one of the card's, as choseLine says it), or null — words typed instead are not a pick
-export const pickedOf = (options, answer) => (Array.isArray(options) ? options : []).map((o) => String(o)).find((o) => choseLine(o) === answer) || null
+// what a pick on a card (or of a card's option in the chat) tells the waiting task — the run journal knows it as that option (answerKept;
+// words typed with it are not kept there, as any typed answer)
+// also: what the person typed in the chat when it says more than the option's name (「B로 하되 소스는 지우지 마」 — answerWaiting): the task
+// hears their words too (confirmation review 2026-12-04: only the option's name reached it)
+const ALSO = ' They also wrote in the chat, in their own words: '
+export const choseLine = (label, also = '') => `The user chose: ${label}. Continue with that choice.${also ? `${ALSO}"${also}"` : ''}`
+// the option a wait's answer picked (exactly one of the card's, as choseLine says it — with their words after it or not), or null — words
+// typed instead are not a pick
+export const pickedOf = (options, answer) => (Array.isArray(options) ? options : []).map((o) => String(o)).find((o) => choseLine(o) === answer || String(answer ?? '').startsWith(`${choseLine(o)}${ALSO}"`)) || null
 // how long a paused task waits for its PC before it stops (tests shorten it)
 export const OFFLINE_WAIT = { ms: 30 * 60 * 1000 }
 // how long a move to this server waits for an action of the task that is still running before it is given up (tests shorten it)
@@ -3024,11 +3053,13 @@ async function waitForPage(s, task, a) {
 
 // The text around the element an action is about (lib/browserSteps.js DESCRIBE_JS around — its dialog, row, list item or menu, by the page's
 // structure, at most 200 characters; the intent question reads it against what a pick names). An item in a menu or a list box whose opener
-// the page does not name (aria-controls): the text around the press that opened it, before it (task.lastAround) — 「제목 없는 노트북 소스 0개
-// … more_vert › delete 삭제 edit 이름 바꾸기」. A desktop before this knows no around: ''
-export function aroundOf(task, target = {}) {
+// the page does not name (aria-controls · aria-expanded): the text around the press that opened it, before it (last — task.lastAround: the
+// press just before, and only when nothing else came between: act) — 「제목 없는 노트북 소스 0개 … more_vert › delete 삭제 edit 이름
+// 바꾸기」; with no such press, the item is not known (''), not the menu's own words (confirmation review 2026-12-04). A desktop before this
+// knows no around: ''
+export function aroundOf(task, target = {}, last = task?.lastAround) {
   const near = String(target?.around || '').replace(/\s+/g, ' ').trim().slice(0, 200)
-  if (target?.inMenu && task?.lastAround) return `${String(task.lastAround).slice(0, 200)} › ${near}`
+  if (target?.inMenu) return last ? `${String(last).slice(0, 200)} › ${near}` : ''
   return near
 }
 // The element an action is about, as the person would name it (lib/browserSteps.js DESCRIBE_JS, run by the driver): a button
@@ -3085,6 +3116,8 @@ async function act(s, task, name, a) {
       return out
     }
   }
+  // (the text around the last press is for the very next action only — a menu that press opened: aroundOf; the click reads it itself)
+  if (name !== 'click' && (PAGE_ACTS.has(name) || name === 'goto')) task.lastAround = ''
   let out = await doAct(s, task, name, a)
   // (…and after it: the action itself may have taken the page there)
   if (PAGE_ACTS.has(name) || name === 'goto') {
@@ -3183,10 +3216,11 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const modes = policy || (task.unattended ? {} : await approvalPolicy(undefined, { host }).catch(() => ({})))
   const same = effectKey({ kind, url, control, screen: snap.text || '', typed })
   const key = same && `${same}|${GUARD_CLASSES.map((c) => `${modeIn(modes, c)}${explicitAsk(modes, c) ? '!' : ''}`).join(',')}`
-  if (key && task.effectOk?.has(key)) return null
-  // (each action judged here counts: the confirm of an action done under a pick may only be the very next one — closePicks)
-  task.gateN = (task.gateN || 0) + 1
+  // (each action pressed counts — one a kept judgment lets through too: the confirm of an action done under a pick may only be the very next
+  // one — closePicks; confirmation review 2026-12-04: a kept press did not count, and the confirm could come several presses later)
+  task.pressN = (task.pressN || 0) + 1
   closePicks(task)
+  if (key && task.effectOk?.has(key)) return null
   // (the action's time limit stands still while it is judged — actWithin)
   task.judging = (task.judging || 0) + 1
   const input = { kind, control, typed, around, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: Array.isArray(task.said) ? task.said : [] }
@@ -3214,9 +3248,11 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     // other: the same question once more, never another one — on the front model when it is another one, as the reading of the person's sites
     // does (lib/agentBrowser.js namedSites; 2026-12-02 production: both tries on the fast model gave nothing, and picking a Drive file in
     // NotebookLM's source picker waited 12 minutes for the 「확실하지 않아」 card)
+    // (a pick names an item: with no target known — aroundOf — it is not offered for an action no reading came for: untargeted)
     const hit = declinedHit(task, { cls: null, what, around })
-    if (read.via === 'error' && intentApplies(read, { attended, onSite, intent, policy: modes, paid, front, declined: hit })) {
-      keys = intentKeys(intent, { unread: true })
+    const unreadKeys = read.via === 'error' && intentApplies(read, { attended, onSite, intent, policy: modes, paid, front, declined: hit }) ? intentKeys(intent, { unread: true, untargeted: !around }) : null
+    if (unreadKeys && coveringIn(unreadKeys).length) {
+      keys = unreadKeys
       checked = await readIntent(input, intent, { ...askIntent, model: front, keys })
       if (checked.via === 'error') fails.push(checked.why || 'error')
     } else if (read.via === 'error') {
@@ -3224,10 +3260,17 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
       if (read.via === 'error') fails.push(read.why || 'error')
     }
   } finally { task.judging -= 1 }
+  const cls = effectClass(read, modes, { onSite, kind })
+  // What the person declined on this task's cards — this kind on this item, or on a control of this name (declinedHit) — keeps its card:
+  // nothing lets it go on by itself again (the 「사람이 시킨 동작」 item, their own workspace, the 「unclear」 item, the second question, a
+  // second try that came), only a reading that it only looks (onlyLooks); and the intent question is not asked (confirmation review
+  // 2026-12-04: a decline only kept the intent question away)
+  const declined = declinedHit(task, { cls: read.pick && read.via !== 'error' ? cls || read.pick : null, what, around })
+  const held = declined && !onlyLooks(read)
   let decision = effectDecision(read, { attended, onSite, policy: modes, kind })
   // unsure (no class named) on a site the person's words name: the narrower question — do their own words ask for this action? (ASKED_OPTIONS)
   let second = null
-  if (decision === 'approve' && !paid && secondAsk(read, { attended, onSite, said: input.said, policy: modes })) {
+  if (decision === 'approve' && !paid && !held && secondAsk(read, { attended, onSite, said: input.said, policy: modes })) {
     task.judging += 1
     try { second = await readAsked(input, ask ? { ask } : {}) } finally { task.judging -= 1 }
     if (askedGoes(second)) decision = 'ok'
@@ -3235,21 +3278,24 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // 무엇을 하는지 확실하지 않은 동작 (the 「unclear」 guardrail — lib/policy/guardrails.js): a judgment that came back naming no class, and no
   // second answer that says the person's words do not ask for it, goes on where the company allows it (only on the sites it set, when it set
   // some) and is not done where it blocks it. A judgment that did not come keeps its card whatever the item says.
-  const cls = effectClass(read, modes, { onSite, kind })
   let byItem = null
   if (decision === 'approve' && !cls && attended && read.pick && read.via !== 'error' && second?.pick !== 'beyond') {
     const um = modeIn(modes, 'unclear')
     if (um === 'deny') { decision = 'refuse'; byItem = 'unclear' } else if (goes(um)) { decision = 'ok'; byItem = 'unclear' }
   }
+  if (held && decision !== 'refuse') { decision = 'approve'; byItem = null }
   // An action that would still wait on a card — the judgment came and names a class that asks, or is unsure — is asked whether what the
   // person asked for or agreed to covers it (INTENT_OPTIONS), on the front model; one whose judgment did not come was asked that above.
-  // (what they declined on this task's cards — this kind on this control or item — is never asked: its card again)
-  const declined = declinedHit(task, { cls: read.pick && read.via !== 'error' ? cls || read.pick : null, what, around })
+  // (a pick names an item: with no target known, one that may pay, send, publish or remove is not offered it — untargeted; nothing of theirs
+  // left to cover it, and it is not asked)
   if (decision === 'approve' && !checked && read.via !== 'error' && intentApplies(read, { attended, onSite, intent, policy: modes, paid, front, declined })) {
-    keys = intentKeys(intent, { beyond: second?.pick === 'beyond' })
-    task.judging += 1
-    try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read }) } finally { task.judging -= 1 }
-    if (checked.via === 'error') fails.push(checked.why || 'error')
+    const offer = intentKeys(intent, { beyond: second?.pick === 'beyond', untargeted: !around && classesOf(read).some((c) => ASK_CLASSES.includes(c)) })
+    if (coveringIn(offer).length) {
+      keys = offer
+      task.judging += 1
+      try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read }) } finally { task.judging -= 1 }
+      if (checked.via === 'error') fails.push(checked.why || 'error')
+    }
   }
   const unread = read.via === 'error'
   const covered = !!checked && decision === 'approve' && !declined && intentGoes(checked, { keys })
@@ -3418,6 +3464,9 @@ async function doAct(s, task, name, a) {
       return r.partial ? `ok (the page was still loading after ${Math.round(r.ms / 1000)} s; it was stopped and is read as it is)` : 'ok'
     }
     case 'click': {
+      // (the text around the press just before: this press reads it — a menu that one opened — and no later one does: aroundOf)
+      const opened = task.lastAround || ''
+      task.lastAround = ''
       // the purchase gate: a control that orders or pays is pressed only when the goal asks to buy, and
       // one that commits money only after the person approved (the approve card) — whatever the model says
       // (the description timed out: read it again before pressing — an unread control must not slip past the gate)
@@ -3447,7 +3496,7 @@ async function doAct(s, task, name, a) {
         const left = await leaveGate(s, task, target.to)
         if (left) return left
       }
-      const near = aroundOf(task, target)
+      const near = aroundOf(task, target, opened)
       const held = await effectGate(s, task, { kind: 'press', control: what || target.name || '', host, url: d.url(), paid, around: near })
       if (held) return held
       await point(s, task, a.i, 'click')
@@ -3985,7 +4034,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   }, WAIT.watchMs)
   const answer = await answer$
   jot(task, 'answer', { need, waited_ms: Date.now() - askedAt, value: typeof answer !== 'string' ? String(answer?.type || typeof answer) : SPECIAL.has(answer) ? answer : locked ? '(hidden)'
-    : J.answerKept(answer, offered, choseLine) })
+    : J.answerKept(pickedOf(offered, answer) != null ? choseLine(pickedOf(offered, answer)) : answer, offered, choseLine) })
   task.waiting = null
   task.waitScreen = false
   task.asking = null
@@ -4363,11 +4412,16 @@ export async function answerWaiting(userId, taskId, { text = '', option = null, 
   if (a.vault || a.locked) return false
   if (seq != null && seq !== a.seq) return false
   const label = option != null && a.options?.[option] != null ? String(a.options[option]) : null
-  const value = label ?? String(text || '').trim()
+  const typed = String(text || '').trim()
+  const value = label ?? typed
   if (!value) return false
   // (an option chosen by its number is a pick — the task keeps it as one when it reads its answer (keepPick), never as words of theirs;
   // words typed instead are theirs, and stand over the picks before them: hear)
+  // (an option chosen with more words than its name — 「B로 하되 소스는 지우지 마」: their words are heard first, then the pick is kept, so
+  // the pick stays open and the words stand beside it; the task hears both — choseLine)
+  const also = label != null && typed && typed !== label ? typed : ''
   if (label == null) hear(t, value)
+  else if (also) hear(t, also)
   if (a.card) await settleTyped(userId, a.card, value)
   else {
     // a wait on the screen (a page that would not change): the model hears it on its next look
@@ -4375,7 +4429,7 @@ export async function answerWaiting(userId, taskId, { text = '', option = null, 
     await updateMessage(userId, t.id, { answered: { text: value.slice(0, 300) } })
   }
   console.log(`[browser] task ${t.id}: answered from the chat (${label != null ? `option ${option}` : 'in words'})`)
-  t.waiting?.(label != null ? choseLine(label) : `The user answered in the chat instead of on the card: "${value}". Continue with that answer.`)
+  t.waiting?.(label != null ? choseLine(label, also.slice(0, 600)) : `The user answered in the chat instead of on the card: "${value}". Continue with that answer.`)
   return true
 }
 // Steering: words for the task holding the browser, said in the chat while it runs or waits (2026-11-25 recording: 「미디엄은 접근 권한

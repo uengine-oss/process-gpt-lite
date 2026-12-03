@@ -16,7 +16,7 @@
 //   BI-U-07 판정이 오지 않으면: 앞단 모델에 의도 판정을 한 번 — 포함하면 카드 없이, 그것도 오지 않으면 「답하지 않아」 카드 · 사람의 것이 없으면
 //           예전처럼 같은 질문을 한 번 더
 //   BI-U-08 기준: 포함 쪽 보기 하나가 혼자 0.7 이상(합이 아니다) · 돈 · 계정 · 거절한 것 · 다른 항목 · 그 밖 합 0.15 미만, 내놓지 않은 보기는
-//           세지 않는다
+//           세지 않는다 — 모델이 실제로 주는 답(보기마다 확률)을 lib/judge.js 로 읽어서: 하나라도 빠지거나 숫자가 아니면 판정이 아니다(카드)
 //   BI-U-09 카드에서 고른 답(pickedOf): 카드의 보기와 꼭 같은 것만
 //   BI-U-10 판정이 오지 않은 까닭(failKind)과 앞단 모델의 토큰 예산(tokensFor)
 //   BI-U-11 한 곳에서 답하기(src/inlineAnswer.js): 작업 카드가 기다리는 동안 — 카드가 먼저 서고 작업이 아직 「진행 중」인 찰나에도 — 그 작업의
@@ -31,6 +31,16 @@
 //   BI-U-17 (검토 7) 둘째 질문이 「아니다(beyond)」면 사람의 말은 덮는 근거가 아니다
 //   BI-U-18 (검토 8) 채팅에서 번호로 고른 보기는 고른 답이지 사람의 말이 아니다(answerWaiting) — 말로 답하면 사람의 말
 //   BI-U-19 (검토 6) 회사가 직접 「묻기」로 둔 갈래: 판정이 오지 않은 동작도 의도 판정 없이 예전처럼
+// 확인 검토(2026-12-04)가 찾은 빈틈(BI-U-20 … 25):
+//   BI-U-20 (확인 1) 대상을 모르는 동작(둘레의 글이 없다): 지우기 · 보내기 · 게시 · 결제일 수 있거나 판정이 오지 않았으면 고른 답 · 그 확인은
+//           보기에 없다 — 덮을 것이 남지 않으면 묻지 않고 카드
+//   BI-U-21 (확인 3) 고른 답 일곱 개: 밀려난 첫째는 더 세지 않는다 — 고른 답을 쓰고 · 닫고 · 버리는 일은 한 줄(timeline)의 고른 답에도
+//   BI-U-22 (확인 4) 거절한 동작은 다른 길로도 그냥 가지 않는다: 「사람이 시킨 동작」 · 내 작업 공간 · 「확실하지 않은 동작」 자동 · 둘째 질문 ·
+//           다시 물은 판정 — 모두 카드, 보기만 하는 동작은 그대로
+//   BI-U-23 (확인 5) 채팅에서 번호로 고르며 말을 더 하면(「B로 하되 소스는 지우지 마」): 그 말도 사람의 말로 듣고 작업에도 전한다 — 말 다음에
+//           고른 답이라 고른 답은 살아 있다
+//   BI-U-24 (확인 6) 메뉴의 둘레: 바로 앞 동작이 그 메뉴를 연 누름일 때만 그 줄 — 아니면 모른다
+//   BI-U-25 (확인 8) 고른 답의 확인은 바로 다음 누름만: 기억해 둔 판정으로 지나간 누름도 센다
 //   cd server && node --test test/browserIntent.test.js
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -66,7 +76,7 @@ function judges({ first, intent = new Error('no answer to the intent question in
   const ask = async (x) => {
     const checked = x.question === BR.INTENT_QUESTION
     const keys = x.options.map((o) => o.key)
-    calls.push({ checked, state: x.state, question: x.question, model: x.model || '', keys })
+    calls.push({ checked, state: x.state, question: x.question, model: x.model || '', keys, all: !!x.all })
     const a0 = checked ? intent : first
     const a = Array.isArray(a0) ? (a0.length > 1 ? a0.shift() : a0[0]) : typeof a0 === 'function' ? a0(x, keys) : a0
     if (a instanceof Error) throw a
@@ -134,12 +144,15 @@ test('BI-U-02 의도 판정이 읽는 것: 동작 · 둘레의 글 · 사이트 
   // the options offered: a covering one only where there is something of theirs it could come from
   assert.deepEqual(BR.intentKeys(BR.intentOf(task)), ['money', 'account', 'other_item', 'by_answer', 'by_words', 'by_rule', 'by_plan', 'outside'])
   assert.deepEqual(BR.intentKeys(BR.intentOf(nbTask({ said: [LINK], projectPlan: '' })), { unread: true }), ['money', 'account', 'other_item', 'by_words', 'look', 'outside'])
+  // (no target known for an action that may remove, send, publish or pay: no pick, no confirm — BI-U-20)
+  assert.deepEqual(BR.intentKeys({ ...BR.intentOf(task), confirm: { what: 'x', around: '' } }, { untargeted: true }), ['money', 'account', 'other_item', 'by_words', 'by_rule', 'by_plan', 'outside'])
   // the question it asks, through readIntent — only the options given
   const j = judges({ first: { look: 1 }, intent: { by_answer: 0.9 } })
   const r = await BR.readIntent(input, BR.intentOf(task), { ask: j.ask, first: { pick: 'irreversible', p: 0.95 }, keys: BR.intentKeys(BR.intentOf(task)) })
   assert.deepEqual({ pick: r.pick, p: r.p }, { pick: 'by_answer', p: 0.9 })
   assert.equal(j.calls[0].question, BR.INTENT_QUESTION)
   assert.deepEqual(j.calls[0].keys, BR.intentKeys(BR.intentOf(task)))
+  assert.equal(j.calls[0].all, true, '보기마다 확률을 묻는다(lib/judge.js allOf)')
 })
 
 test('BI-U-03 「지우고 새로 만들기」를 고른 뒤: 그 노트북의 「delete 삭제」와 바로 다음 확인 「삭제」는 카드 없이 — 그 뒤엔 다 쓴 답이라 카드', async () => {
@@ -236,13 +249,16 @@ test('BI-U-06 회사 가드레일: 「사람이 시킨 동작」이 묻기 · �
   assert.deepEqual([...p.explicit], [], '씨앗으로 들어간 기본 행(버전 1 · 저장한 사람 없음)은 회사가 둔 것이 아니다')
   assert.equal(Object.keys(p).includes('explicit'), false, '모드를 읽는 쪽에는 그대로')
   assert.equal(BR.intentApplies(read, { ...base, policy: p }), true)
-  p = await read$('bi-u-06-b', [row('irreversible', 'require_approval', { version: 3 })])
-  assert.deepEqual([...p.explicit], ['irreversible'], '사람이 저장한 행')
-  assert.equal(BR.intentApplies(read, { ...base, policy: p }), false)
-  p = await read$('bi-u-06-c', [row('irreversible', 'require_approval', { updated_by: '00000000-0000-0000-0000-000000000001' })])
-  assert.deepEqual([...p.explicit], ['irreversible'])
+  // (확인 7: what counts is the setting, not that someone saved it — one saved again with the catalog's decision is the default)
+  p = await read$('bi-u-06-b', [row('irreversible', 'require_approval', { version: 3, updated_by: '00000000-0000-0000-0000-000000000001' })])
+  assert.deepEqual([...p.explicit], [], '기본값 그대로 다시 저장한 행은 기본')
+  assert.equal(BR.intentApplies(read, { ...base, policy: p }), true)
+  p = await read$('bi-u-06-c', [row('account', 'require_approval'), row('irreversible', 'require_approval')])
+  assert.deepEqual([...p.explicit], ['account'], '기본(허용)과 다르게 둔 갈래')
+  assert.equal(p.account, 'ask')
   p = await read$('bi-u-06-d', [row('irreversible', 'require_approval', { spec: { id: G.ID.irreversible, decide: 'require_approval', sites: ['notebook.google.com'] } })])
   assert.deepEqual([...p.explicit], ['irreversible'], '이 사이트에 둔 범위')
+  assert.equal(BR.intentApplies(read, { ...base, policy: p }), false)
   p = await read$('bi-u-06-e', [row('irreversible', 'require_approval', { spec: { id: G.ID.irreversible, decide: 'require_approval', sites: ['other.example'] } })])
   assert.deepEqual([...p.explicit], [], '다른 사이트의 범위는 여기서는 기본')
   BA._reset()
@@ -291,7 +307,58 @@ test('BI-U-07 판정이 오지 않으면: 앞단 모델에 의도 판정을 한 
   assert.deepEqual({ firsts: j.firsts(), intents: j.intents() }, { firsts: 2, intents: 0 })
 })
 
-test('BI-U-08 기준: 포함 쪽 보기 하나가 혼자 0.7 이상(합이 아니다) · 돈 · 계정 · 거절 · 다른 항목 · 그 밖 합 0.15 미만, 내놓지 않은 보기는 세지 않는다', () => {
+test('BI-U-08 기준: 포함 쪽 보기 하나가 혼자 0.7 이상(합이 아니다) · 돈 · 계정 · 거절 · 다른 항목 · 그 밖 합 0.15 미만, 내놓지 않은 보기는 세지 않는다 — 모델의 실제 답을 lib/judge.js 로', async () => {
+  // (확인 2) the answer as the front model gives it — {"probabilities": {every option offered}} — through lib/judge.js judge (the LLM call
+  // itself is this test's: fetch answers as the model service would) and readIntent, then the bars
+  const { judge, allOf } = await import('../lib/judge.js')
+  const task = picked()
+  const intent = BR.intentOf(task)
+  const keys = BR.intentKeys(intent)
+  assert.deepEqual(keys, ['money', 'account', 'other_item', 'by_answer', 'by_words', 'by_rule', 'by_plan', 'outside'])
+  const input = { kind: 'press', control: 'delete 삭제', around: ROW_A, site: 'notebook.google.com', title: 'Gemini Notebook', page: '내 노트북' }
+  const was = globalThis.fetch
+  const asked = []
+  const answers = (content) => { globalThis.fetch = async (url, init) => {
+    asked.push({ url: String(url), body: JSON.parse(init.body) })
+    return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: typeof content === 'string' ? content : JSON.stringify(content) }, finish_reason: 'stop' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  } }
+  const weigh = async (content) => { answers(content); const r = await BR.readIntent(input, intent, { ask: judge, model: FRONT, keys, first: { pick: 'irreversible', p: 0.95 } }); return { r, goes: BR.intentGoes(r, { keys }) } }
+  const every = (p) => ({ probabilities: Object.fromEntries(keys.map((k) => [k, p[k] ?? 0])) })
+  try {
+    let x = await weigh(every({ by_answer: 0.9, by_words: 0.05, other_item: 0.03, outside: 0.02 }))
+    assert.deepEqual({ pick: x.r.pick, via: x.r.via, goes: x.goes }, { pick: 'by_answer', via: 'llm', goes: true })
+    assert.equal(Math.round(x.r.p * 100) / 100, 0.9)
+    assert.deepEqual(Object.keys(x.r.probabilities), keys, '내놓은 보기마다')
+    // (what went to the model: the front model, every option offered and the shape to answer in)
+    const b = asked.at(-1).body
+    assert.equal(b.model, FRONT)
+    assert.match(b.messages[0].content, /^You weigh one situation for an assistant\./)
+    for (const k of keys) assert.ok(b.messages[0].content.includes(`"${k}": <0..1>`), k)
+    assert.match(b.messages[1].content, /Question: Is this action within what the person asked for or agreed to\?/)
+    // the best covering option at the bar, but money · account · declined · another item · outside at 0.15 together: the card
+    x = await weigh(every({ by_answer: 0.72, by_words: 0.13, money: 0.05, other_item: 0.05, outside: 0.05 }))
+    assert.deepEqual({ pick: x.r.pick, goes: x.goes }, { pick: 'by_answer', goes: false }, '덮지 않는 쪽 합 0.15')
+    // under it: goes
+    x = await weigh(every({ by_answer: 0.72, by_words: 0.14, other_item: 0.07, outside: 0.07 }))
+    assert.equal(x.goes, true, '덮지 않는 쪽 합 0.14')
+    // weights that do not add up to 1 are divided by their sum (percent, say); a key that is not an option takes weight away
+    x = await weigh(every({ by_answer: 90, by_words: 10 }))
+    assert.deepEqual({ p: x.r.p, goes: x.goes }, { p: 0.9, goes: true })
+    x = await weigh({ probabilities: { ...every({ by_answer: 0.8 }).probabilities, unsure: 0.4 } })
+    assert.deepEqual({ p: Math.round(x.r.p * 1000) / 1000, goes: x.goes }, { p: 0.667, goes: false }, '보기에 없는 키는 몫만 가져간다')
+    // two covering options that only add up past the bar: not one of them reaches it
+    x = await weigh(every({ by_words: 0.4, by_rule: 0.35, by_plan: 0.25 }))
+    assert.equal(x.goes, false, '합치지 않는다')
+    // anything else is no judgment — the card: one pick (the old shape), an option left out, a word for a number, nothing at all, not JSON
+    for (const bad of [{ key: 'by_answer', confidence: 0.95 }, { probabilities: { by_answer: 0.95 } }, { probabilities: { ...every({ by_answer: 0.9 }).probabilities, money: '0' } },
+      every({}), { probabilities: { ...every({ by_answer: 0.9 }).probabilities, outside: -0.1 } }, '덮는다고 봐요', { probabilities: [0.9] }]) {
+      x = await weigh(bad)
+      assert.deepEqual({ via: x.r.via, pick: x.r.pick, goes: x.goes }, { via: 'error', pick: null, goes: false }, JSON.stringify(bad))
+      assert.ok(['not every option', 'not JSON'].includes(x.r.why), `${JSON.stringify(bad)} → ${x.r.why}`)
+    }
+    assert.throws(() => allOf([{ key: 'a' }, { key: 'b' }], { probabilities: { a: 1 } }), /did not weigh every option/)
+  } finally { globalThis.fetch = was }
+  // the bars themselves
   const r = (p) => ({ pick: Object.keys(p)[0], p: Object.values(p)[0], probabilities: p })
   const all = BR.INTENT_OPTIONS.map((o) => o.key)
   assert.equal(BR.intentGoes(r({ by_answer: 0.9 })), true)
@@ -327,6 +394,7 @@ test('BI-U-10 판정이 오지 않은 까닭 · 앞단 모델의 토큰 예산: 
   assert.equal(failKind(new Error("the model's answer is not JSON (Unexpected token)")), 'not JSON')
   assert.equal(failKind(new Error('the model used up its token limit before answering')), 'cut off')
   assert.equal(failKind(new Error('no judge')), 'no judge')
+  assert.equal(failKind(new Error('the model did not weigh every option')), 'not every option')
   assert.equal(tokensFor(''), 2048, '빠른 모델은 생각할 자리')
   assert.equal(tokensFor(config.llm.fastModel), 2048)
   assert.ok(tokensFor('claude-sonnet-5-5') < 2048, '앞단 모델')
@@ -384,6 +452,7 @@ test('BI-U-12 (검토 1) 고른 답은 백지 수표가 아니다: 다른 노트
   assert.equal(BR.aroundOf({ lastAround: '팀 회의록 정리 소스 0개 more_vert' }, { around: 'delete 삭제 edit 이름 바꾸기', inMenu: true }), '팀 회의록 정리 소스 0개 more_vert › delete 삭제 edit 이름 바꾸기')
   assert.equal(BR.aroundOf({ lastAround: 'x' }, { around: '「가」 노트북을 삭제할까요? 취소 삭제' }), '「가」 노트북을 삭제할까요? 취소 삭제')
   assert.equal(BR.aroundOf({}, {}), '', '모르는 둘레(예전 PC 앱)')
+  assert.equal(BR.aroundOf({}, { around: 'delete 삭제 edit 이름 바꾸기', inMenu: true }), '', '연 누름을 모르는 메뉴의 항목: 대상을 모른다(메뉴의 글만으로는 아니다)')
 })
 
 test('BI-U-13 (검토 2) 이번 턴에 모델이 쓴 단계는 사람의 계획이 아니다 — 「빈 노트북 삭제하기」가 들어 있어도 지우기를 덮지 않는다', async () => {
@@ -421,9 +490,12 @@ test('BI-U-14 (검토 3) 거절한 동작을 다시: 같은 단추 · 같은 줄
   assert.deepEqual({ intents: covered.intents(), cards: c.cards.length }, { intents: 0, cards: 2 })
   assert.match(c.cards[0], /이 작업에서 앞서 거절하신 동작과 같아서, 다시 승인한 뒤에만 해요\.$/)
   assert.equal(task.stats.effects.at(-1).decision, 'approve')
-  // another notebook's row is not what they declined: asked, and the question says what they declined
+  // …or a control of the same name on another row (확인 4: same kind and same item or same name — 「delete 삭제」 on every row is held back)
+  assert.match(await gate(task, at('delete 삭제', 'notebook.google.com', ROW_A.replace('AI 교육과정 제안', '분기 보고')), covered, c), /^not done/)
+  assert.deepEqual({ intents: covered.intents(), cards: c.cards.length }, { intents: 0, cards: 3 })
+  // another control on another notebook's row is not what they declined: asked, and the question says what they declined
   const other = judges({ first: { irreversible: 0.95 }, intent: { outside: 0.9 } })
-  await gate(task, at('delete 삭제', 'notebook.google.com', ROW_B), other, cardsOf('the user declined: do not do it'))
+  await gate(task, at('휴지통으로 이동', 'notebook.google.com', ROW_B), other, cardsOf('the user declined: do not do it'))
   assert.equal(other.intents(), 1)
   assert.match(other.lastIntent().state, /- What they declined on this task's cards: irreversible: "delete 삭제" on "AI 교육과정 제안 소스 0개/)
   assert.ok(other.lastIntent().keys.includes('declined'))
@@ -481,20 +553,29 @@ test('BI-U-16 (검토 5) 앞단 모델에만: 따로 둔 앞단 모델이 없으
 })
 
 test('BI-U-17 (검토 7) 둘째 질문이 「아니다(beyond)」면 사람의 말은 덮는 근거가 아니다 — 보기에서 빠지고, 그렇다고 답해도 세지 않는다', async () => {
-  const task = { id: 't', byAgent: true, unattended: false, said: ['이 영상을 내 유튭 계정에 올려줘'], saidOwn: ['이 영상을 내 유튭 계정에 올려줘'], heard: [], answers: [], timeline: [], sites: ['studio.youtube.com'], stats: {}, notes: [],
-    lastSnap: { title: '채널 콘텐츠 - YouTube Studio', text: '공개 범위 공개 비공개' } }
-  const calls = []
+  const yt = (more = {}) => ({ id: 't', byAgent: true, unattended: false, said: ['이 영상을 내 유튭 계정에 올려줘'], saidOwn: ['이 영상을 내 유튭 계정에 올려줘'], heard: [], answers: [], timeline: [], sites: ['studio.youtube.com'], stats: {}, notes: [],
+    lastSnap: { title: '채널 콘텐츠 - YouTube Studio', text: '공개 범위 공개 비공개' }, ...more })
+  let calls = []
   const ask = async (x) => {
     calls.push({ q: x.question, keys: x.options.map((o) => o.key) })
     if (x.question === BR.ASKED_QUESTION) return { probabilities: { beyond: 0.85 }, via: 'test' }
     if (x.question === BR.INTENT_QUESTION) return { probabilities: { by_words: 0.95 }, via: 'test' }
     return { probabilities: { own: 0.5, send: 0.1 }, via: 'test' }
   }
-  const c = cardsOf('the user declined: do not do it')
-  assert.match(await BR.effectGate(null, task, { kind: 'press', control: '공개로 게시', host: 'studio.youtube.com', url: 'https://studio.youtube.com/x' }, { ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
+  const press = { kind: 'press', control: '공개로 게시', host: 'studio.youtube.com', url: 'https://studio.youtube.com/x' }
+  // with their project's plan too: asked, without their words among the options
+  let c = cardsOf('the user declined: do not do it')
+  assert.match(await BR.effectGate(null, yt({ projectPlan: '영상은 비공개로 올린다' }), press, { ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
   const intent = calls.find((x) => x.q === BR.INTENT_QUESTION)
   assert.ok(intent, '의도 판정은 묻되')
   assert.equal(intent.keys.includes('by_words'), false, '사람의 말은 보기에서 빠진다')
+  assert.match(c.cards[0], /요청하신 말에 이 동작은 들어 있지 않아/)
+  // their words only: nothing of theirs is left to cover it — not asked (확인 1: a question with no covering option is not asked)
+  calls = []
+  c = cardsOf('the user declined: do not do it')
+  const task = yt()
+  assert.match(await BR.effectGate(null, task, press, { ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
+  assert.equal(calls.some((x) => x.q === BR.INTENT_QUESTION), false)
   assert.match(c.cards[0], /요청하신 말에 이 동작은 들어 있지 않아/)
   assert.equal(BR.intentGoes({ pick: 'by_words', p: 0.95, probabilities: { by_words: 0.95 } }, { keys: BR.intentKeys(BR.intentOf(task), { beyond: true }) }), false)
 })
@@ -530,4 +611,184 @@ test('BI-U-19 (검토 6) 회사가 직접 「묻기」로 둔 갈래: 판정이 
   const k = judges({ first: new Error('judge took over 15000 ms'), intent: { by_rule: 0.92 } })
   assert.equal(await gate(nbTask(), at('add_2 소스 추가', 'notebooklm.google.com'), k, cardsOf()), null)
   assert.equal(k.intents(), 1)
+})
+
+test('BI-U-20 (확인 1) 대상을 모르는 동작: 지우기 · 보내기 · 게시 · 결제일 수 있거나 판정이 오지 않았으면 고른 답 · 그 확인은 보기에 없다 — 덮을 것이 없으면 카드', async () => {
+  // a model that would take the pick as covering anything it is offered for
+  const yes = (x, keys) => (keys.includes('by_answer') ? { by_answer: 0.97 } : keys.includes('confirm') ? { confirm: 0.97 } : { outside: 0.9 })
+  // the delete with no text around it (an older desktop app, a page with no row, list or dialog, a box with too much text): the card
+  let j = judges({ first: { irreversible: 0.95 }, intent: yes })
+  let c = cardsOf('the user declined: do not do it')
+  let task = picked()
+  assert.match(await gate(task, at('delete 삭제', 'notebook.google.com', ''), j, c), /^not done/)
+  assert.equal(j.intents(), 1, '사람의 말 · 규칙 · 계획은 그대로 묻되')
+  assert.equal(j.lastIntent().keys.includes('by_answer'), false, '고른 답은 보기에 없다')
+  assert.match(j.lastIntent().state, /Target — [^\n]*: not known/)
+  assert.equal(c.cards.length, 1)
+  // …sending, publishing, and a reading that puts any weight on one of those: the same
+  for (const first of [{ send: 0.9 }, { publish: 0.9 }, { own: 0.5, irreversible: 0.2, look: 0.3 }, { asked: 0.6, send: 0.3 }]) {
+    j = judges({ first, intent: yes })
+    c = cardsOf('the user declined: do not do it')
+    assert.match(await gate(picked(), at('보내기', 'notebook.google.com', ''), j, c), /^not done/, JSON.stringify(first))
+    assert.equal(j.intents(), 1, JSON.stringify(first))
+    assert.equal(j.lastIntent().keys.includes('by_answer'), false, JSON.stringify(first))
+  }
+  // nothing of theirs but the pick: nothing left to cover it — not asked, the card
+  j = judges({ first: { irreversible: 0.95 }, intent: yes })
+  c = cardsOf('the user declined: do not do it')
+  task = nbTask({ said: [], saidOwn: [], projectPlan: '' })
+  BR.keepPick(task, '노트북 한도에 도달했어요. 어떻게 할까요?', ANSWER)
+  assert.match(await gate(task, at('delete 삭제', 'notebook.google.com', ''), j, c), /^not done/)
+  assert.deepEqual({ intents: j.intents(), cards: c.cards.length }, { intents: 0, cards: 1 })
+  assert.equal(task.answers[0].state, 'dropped', '거절한 카드 뒤의 고른 답은 더 세지 않는다')
+  // no judgment came, no target: what it is is not known either — no pick, no confirm (only looking, their words, rule or plan)
+  j = judges({ first: new Error('judge took over 15000 ms'), intent: yes })
+  task = picked()
+  await gate(task, at('다음', 'notebook.google.com', ''), j, cardsOf('the user declined: do not do it'))
+  assert.equal(j.intents(), 1)
+  assert.deepEqual(j.lastIntent().keys, ['money', 'account', 'other_item', 'by_words', 'by_rule', 'by_plan', 'look', 'outside'])
+  // with its row as the target, the pick is offered (BI-U-03); an unsure reading that names none of those classes keeps it too
+  assert.ok(BR.intentKeys(BR.intentOf(picked()), { untargeted: false }).includes('by_answer'))
+  j = judges({ first: { own: 0.35, look: 0.3 }, intent: yes })
+  assert.equal(await gate(picked(), at('새로 만들기', 'notebook.google.com', ''), j, cardsOf('the user declined: do not do it')), null)
+  assert.ok(j.lastIntent().keys.includes('by_answer'), '무엇인지 확실하지 않을 뿐 지우기 · 보내기 쪽이 아니면 그대로')
+})
+
+test('BI-U-21 (확인 3) 고른 답 일곱 개: 밀려난 첫째는 더 세지 않는다 — 고른 답을 쓰고 · 닫고 · 버리는 일은 한 줄의 고른 답에도', () => {
+  const task = nbTask()
+  for (let n = 1; n <= 7; n++) BR.keepPick(task, `질문 ${n}`, `답 ${n}`)
+  assert.equal(task.answers.length, 6)
+  const line = BR.intentOf(task).said.filter((e) => e.kind === 'picked')
+  assert.deepEqual(line.map((e) => [e.answer, e.state]), [['답 1', 'dropped'], ...[2, 3, 4, 5, 6, 7].map((n) => [`답 ${n}`, 'open'])])
+  assert.equal(BR.intentOf(task).picks.some((p) => p.answer === '답 1'), false, '밀려난 고른 답은 열린 답이 아니다')
+  assert.match(BR.intentState({ kind: 'press', control: 'x' }, BR.intentOf(task)), /picked "답 1" on a card that asked "질문 1" \(no longer counts: they said or declined something after it\)/)
+  // a pick the list holds and the kept ones do not (a list from before, a task carried on): used, closed and dropped all the same
+  const t2 = nbTask()
+  BR.keepPick(t2, 'q', '가')
+  t2.answers = []
+  BR.usePick(t2, 'answer', { what: 'delete 삭제', around: ROW_A })
+  assert.equal(BR.intentOf(t2).said.at(-1).state, 'acted')
+  BR.usePick(t2, 'confirm')
+  assert.equal(BR.intentOf(t2).said.at(-1).state, 'used')
+  const t3 = nbTask()
+  BR.keepPick(t3, 'q', '나')
+  t3.answers = []
+  BR.hear(t3, '그건 말고')
+  assert.equal(BR.intentOf(t3).said.find((e) => e.kind === 'picked').state, 'dropped')
+  // the list keeps its last 40: a pick that falls off it no longer counts
+  const t4 = nbTask()
+  BR.keepPick(t4, 'q', '첫 답')
+  const first = t4.answers[0]
+  for (let n = 0; n < 40; n++) t4.timeline.push({ kind: 'said', text: `말 ${n}` })
+  BR.keepPick(t4, 'q', '둘째 답')
+  assert.equal(first.state, 'dropped')
+  assert.equal(t4.timeline.length, 40)
+})
+
+test('BI-U-22 (확인 4) 거절한 동작은 다른 길로도 그냥 가지 않는다 — 「사람이 시킨 동작」 · 내 작업 공간 · 「확실하지 않은 동작」 자동 · 둘째 질문 · 다시 물은 판정, 보기만은 그대로', async () => {
+  // the person declined 「다음」 on a card when no judgment of it came (its kind not known — any kind matches)
+  const declined = () => { const t = nbTask({ lastSnap: { title: 'Gemini Notebook', text: '설정 다음' } }); BR.declineOf(t, { cls: null, what: '다음', around: '' }); return t }
+  const paths = [
+    ['사람이 시킨 동작(자동)', { asked: 0.9 }, {}],
+    ['내 작업 공간', { own: 0.9 }, {}],
+    ['확실하지 않은 동작 자동', { own: 0.35, look: 0.3 }, { unclear: 'auto' }],
+    ['둘째 질문', { look: 0.55, own: 0.1 }, {}, { asked: 0.95 }],
+    // (no front model: the same question once more — it comes, and reads it as their own workspace)
+    ['다시 물은 판정', [new Error('judge took over 15000 ms'), { own: 0.9 }], {}, null, { front: '' }],
+  ]
+  for (const [name, first, policy, second, more = {}] of paths) {
+    // (the same reading without the decline goes on — the path is real)
+    const ask = (x) => (x.question === BR.ASKED_QUESTION ? { probabilities: second || { beyond: 0.9 }, via: 'test' } : null)
+    const mk = () => { const j = judges({ first: Array.isArray(first) ? [...first] : first, intent: { by_words: 0.99 } }); const inner = j.ask; j.ask = async (x) => ask(x) || inner(x); return j }
+    const free = nbTask({ lastSnap: { title: 'Gemini Notebook', text: '설정 다음' } })
+    const f = mk()
+    assert.equal(await gate(free, at('다음'), f, cardsOf('the user declined: do not do it'), { policy, ...more }), null, `${name}: 거절하지 않았으면 그냥`)
+    assert.equal(f.intents(), 0, `${name}: 그 길로 — 의도 판정 없이`)
+    const task = declined()
+    const j = mk()
+    const c = cardsOf('the user declined: do not do it')
+    assert.match(await gate(task, at('다음'), j, c, { policy, ...more }), /^not done/, name)
+    assert.equal(c.cards.length, 1, name)
+    assert.match(c.cards[0], /이 작업에서 앞서 거절하신 동작과 같아서, 다시 승인한 뒤에만 해요\.$/, name)
+    assert.equal(j.intents(), 0, `${name}: 의도 판정도 묻지 않는다`)
+    assert.equal(j.calls.some((x) => x.question === BR.ASKED_QUESTION), false, `${name}: 둘째 질문도`)
+    assert.equal(task.stats.effects.at(-1).decision, 'approve', name)
+  }
+  // a reading that it only looks: goes on (looking is not what they declined)
+  let j = judges({ first: { look: 0.95 } })
+  assert.equal(await gate(declined(), at('다음'), j, cardsOf('the user declined: do not do it')), null, '보기만')
+  j = judges({ first: { look: 0.8, own: 0.2 } })
+  assert.match(await gate(declined(), at('다음'), j, cardsOf('the user declined: do not do it')), /^not done/, '보기에 가깝지만 그것만은 아니다')
+  // another kind on that control: not what they declined
+  const t = nbTask()
+  BR.declineOf(t, { cls: 'irreversible', what: '다음', around: '' })
+  assert.equal(await gate(t, at('다음'), judges({ first: { own: 0.9 } }), cardsOf('the user declined: do not do it')), null, '다른 갈래')
+  // a judgment kept as letting an action go on is not kept past a decline
+  const k = nbTask()
+  ;(k.effectOk = new Set()).add('x')
+  BR.declineOf(k, { cls: null, what: '다음' })
+  assert.equal(k.effectOk.size, 0)
+})
+
+test('BI-U-23 (확인 5) 채팅에서 번호로 고르며 말을 더 하면: 그 말도 사람의 말로 듣고 작업에도 전한다 — 말 다음에 고른 답이라 고른 답은 살아 있다', async () => {
+  const uid = `bi-u-23-${Date.now()}`
+  const ln = BR._laneFor(uid)
+  BR._loose.set(ln.id, { content: {} })
+  try {
+    let got = null
+    const OPTS = ['A: 그대로 두기', 'B: 지우고 새로 만들기']
+    const t = { id: ln.id, heard: [], timeline: [], answers: [], told: [], waiting: (v) => { got = v }, asking: { seq: 1, options: OPTS, card: null } }
+    ln.task = t
+    BR.keepPick(t, '앞 질문', '앞에 고른 답')
+    assert.equal(await BR.answerWaiting(uid, ln.id, { text: 'B로 하되 소스는 지우지 마', option: 1, seq: 1 }), true)
+    assert.deepEqual(t.heard, ['B로 하되 소스는 지우지 마'], '보기 이름보다 더 한 말은 사람의 말')
+    assert.equal(got, `${BR.choseLine(OPTS[1])} They also wrote in the chat, in their own words: "B로 하되 소스는 지우지 마"`)
+    assert.equal(got, BR.choseLine(OPTS[1], 'B로 하되 소스는 지우지 마'))
+    // the task reads it as that pick (need_user → keepPick) — after their words, so it stays open; the pick before them no longer counts
+    const picked = BR.pickedOf(OPTS, got)
+    assert.equal(picked, OPTS[1])
+    BR.keepPick(t, '어떻게 할까요?', picked)
+    const it = BR.intentOf(t)
+    assert.deepEqual(it.said.map((e) => [e.kind, e.text || e.answer, e.state]), [['picked', '앞에 고른 답', 'dropped'], ['said', 'B로 하되 소스는 지우지 마', undefined], ['picked', OPTS[1], 'open']])
+    assert.deepEqual(it.words, ['B로 하되 소스는 지우지 마'])
+    // the option's name alone (or nothing typed): a pick and nothing else
+    t.waiting = (v) => { got = v }
+    t.asking = { seq: 2, options: OPTS, card: null }
+    assert.equal(await BR.answerWaiting(uid, ln.id, { text: OPTS[0], option: 0, seq: 2 }), true)
+    assert.equal(got, BR.choseLine(OPTS[0]))
+    assert.deepEqual(t.heard, ['B로 하되 소스는 지우지 마'])
+    // words that only look like the line are not a pick
+    assert.equal(BR.pickedOf(OPTS, `${BR.choseLine(OPTS[1])} and more`), null)
+  } finally { BR._loose.delete(ln.id); BR._dropLane(ln) }
+})
+
+test('BI-U-24 (확인 6) 메뉴의 둘레: 바로 앞 동작이 그 메뉴를 연 누름일 때만 그 줄 — 아니면 모른다', () => {
+  const row = '팀 회의록 정리 소스 0개 more_vert'
+  const item = { around: 'delete 삭제 edit 이름 바꾸기', inMenu: true }
+  assert.equal(BR.aroundOf({ lastAround: row }, item), `${row} › delete 삭제 edit 이름 바꾸기`)
+  // the click reads the press just before itself (it takes it before anything else — lib/browser.js doAct click)
+  assert.equal(BR.aroundOf({ lastAround: 'stale' }, item, row), `${row} › delete 삭제 edit 이름 바꾸기`)
+  assert.equal(BR.aroundOf({ lastAround: row }, item, ''), '', '그 사이에 다른 동작이 있었으면 모른다')
+  assert.equal(BR.aroundOf({ lastAround: row }, { around: '「가」 노트북을 삭제할까요? 취소 삭제' }, ''), '「가」 노트북을 삭제할까요? 취소 삭제', '메뉴가 아닌 것은 제 둘레')
+})
+
+test('BI-U-25 (확인 8) 고른 답의 확인은 바로 다음 누름만: 기억해 둔 판정으로 지나간 누름도 센다', async () => {
+  const task = picked()
+  const LIST = { title: 'Gemini Notebook', text: '내 노트북 AI 교육과정 제안 more_vert' }
+  task.lastSnap = LIST
+  const j = judges({ first: [{ own: 0.9 }, { irreversible: 0.95 }, { irreversible: 0.95 }], intent: readsTarget })
+  const c = cardsOf('the user declined: do not do it')
+  // a press that goes on and is kept (the same press on the same screen is not judged again)
+  assert.equal(await gate(task, at('정렬'), j, c), null)
+  assert.equal(await gate(task, at('delete 삭제', 'notebook.google.com', ROW_A), j, c), null)
+  assert.equal(task.answers[0].state, 'acted')
+  // the kept press again — not judged, but a press: the confirm is no longer the very next one
+  task.lastSnap = LIST
+  assert.equal(await gate(task, at('정렬'), j, c), null)
+  assert.equal(j.firsts(), 2, '기억해 둔 판정 — 다시 묻지 않았다')
+  task.lastSnap = { title: 'Gemini Notebook', text: `${NB} 노트북을 삭제할까요? 취소 삭제` }
+  assert.match(await gate(task, at('삭제', 'notebook.google.com', `${NB} 노트북을 삭제할까요? 취소 삭제`), j, c), /^not done/)
+  assert.equal(c.cards.length, 1)
+  assert.equal(j.lastIntent().keys.includes('confirm'), false, '확인 자리는 지났다')
+  assert.equal(task.answers[0].state, 'used', '확인 자리가 지나 다 썼다')
 })

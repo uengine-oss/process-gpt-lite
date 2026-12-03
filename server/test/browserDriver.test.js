@@ -316,7 +316,8 @@ for (const kind of ['server', 'local']) {
 
   // the text around an element, by the page's structure (lib/browser.js aroundOf — the intent question reads it against what a pick names:
   // independent review 2026-12-04, 「a pick names notebook A, the click targets B」)
-  test(`${kind}: 요소 둘레의 글 — 줄 · 메뉴(연 단추의 줄이 앞에 — 여러 단추가 가리키면 열린 단추) · 연 단추를 모르는 메뉴(inMenu) · 대화 상자 · 홀로 선 단추`, { skip }, async () => {
+  // (confirmation review 2026-12-04: words hidden by opacity or visibility are not around it; a lone opener must be marked open too)
+  test(`${kind}: 요소 둘레의 글 — 줄(투명한 · 감춘 글은 빼고) · 메뉴(열렸다고 한 단추의 줄이 앞에) · 연 단추를 모르는 메뉴(inMenu) · 대화 상자 · 홀로 선 단추`, { skip }, async () => {
     assert.equal((await d().navigate(`${site.url}/rows`)).ok, true)
     const snap = await d().look()
     const all = (text) => snap.els.filter((e) => e.text === text || e.name === text).map((e) => e.i)
@@ -330,6 +331,8 @@ for (const kind of ['server', 'local']) {
     // a menu several rows' buttons name: the row of the one marked open — none marked open, not known (never the first row's)
     assert.deepEqual(await d().describe(el(snap, '라 이름 바꾸기')).then((x) => [x.around, x.inMenu]), ['노트북 라 more_horiz › 라 이름 바꾸기', undefined])
     assert.deepEqual(await d().describe(el(snap, '마바 이름 바꾸기')).then((x) => [x.around, x.inMenu]), ['마바 이름 바꾸기', true])
+    // …and one control that names it but is not marked open: not known either (the press just before tells — lib/browser.js aroundOf)
+    assert.deepEqual(await d().describe(el(snap, '사 이름 바꾸기')).then((x) => [x.around, x.inMenu]), ['사 이름 바꾸기', true])
     assert.equal((await d().describe(el(snap, '확인 삭제'))).around, '「노트북 나」를 삭제할까요? 취소 확인 삭제')
     assert.equal((await d().describe(el(snap, '홀로 선 단추'))).around, '이 목록은 시험용으로 지어낸 것입니다. 홀로 선 단추')
     await d().navigate(`${site.url}/shop`)
