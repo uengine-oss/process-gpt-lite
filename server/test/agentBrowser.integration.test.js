@@ -16,8 +16,11 @@
 //           의 대화)은 예전처럼 그 사람의 방에서 읽기만, 작업 주소는 다른 회사의 주소로는 404
 //   AB-I-33 읽기만 하던 에이전트 작업을 사람의 말로 이어 가면(「다시해봐」) 다시 정한다 — 정해지면 내 브라우저에서 그 사이트로, 아니면 다시
 //           빈 브라우저에서 읽기만, 사람의 말이 없으면 읽기만 · 같은 카드로 이어도 · 처음 말은 카드에서(예전 카드는 그 앞의 사람이 친 말)
-//   AB-I-34 작업이 카드로 고르게 하고 사람이 「소스 0개인 … 노트북을 지우고 새로 만들기」를 고르면, 그 노트북의 「delete 삭제」와 확인 「삭제」는
-//           승인 카드 없이 한다 — 의도 판정이 고른 답을 읽고, 작업 기록에 decision intent · covered_by answer(2026-12-03 녹화 23:11)
+//   AB-I-34 작업이 카드로 고르게 하고 사람이 「소스 0개인 … 노트북을 지우고 새로 만들기」를 고르면, 그 노트북의 「delete 삭제」와 바로 다음 확인
+//           「삭제」는 승인 카드 없이 한다 — 의도 판정은 앞단 모델(LLM, 판정 서버가 아님)이 고른 답과 둘레의 글을 읽고, 작업 기록에 decision intent ·
+//           covered_by answer · confirm(2026-12-03 녹화 23:11)
+//   AB-I-35 (독립 검토 2026-12-04) 고른 답은 한 동작에만: 「가람」을 지우라고 골랐는데 「나래」의 줄을 누르면 승인 카드(다른 항목), 고른 것을
+//           지우고 확인한 뒤 두 번째 지우기도 승인 카드
 // 승인은 세 갈래뿐(2026-11-29 사용자 결정 — lib/browserApprovals.js): 결제 · 보내기 · 되돌릴 수 없는 일만 카드, 다른 공개 사이트 열기와 작업
 // 파일 올리기는 카드 없이(AB-I-10 · 13 · 14 · 15 · 19 · 20), 회사가 한 갈래를 「자동」으로 두면 그 카드도 없다(AB-I-22)
 // 시험 사람은 고정 주소의 시험 계정(pro-rt-agentbrowser-*), 끝나면 그 사람의 방 · 메시지를 지운다. DB 가 없으면 건너뜀.
@@ -35,6 +38,20 @@ process.env.PRO_BROWSER_PRIVATE_ALLOW = '127.0.0.1,localhost'
 
 // ---- the judge: the page check says the page is fine, a page that is generating is busy; anything else the default ----
 const effects = [] // what the effect gate was asked
+const INTENT_Q = 'Is this action within what the person asked for or agreed to?'
+const serverIntents = [] // the intent question at the judge server (none: it goes to the front model)
+const intents = [] // the intent question at the model: {model, state, keys}
+// the intent question as a model reads it (lib/browser.js INTENT_OPTIONS — offered keys only): the delete of the notebook the person picked —
+// its row is the target — is their answer's, and the dialog's 「삭제」 right after it its confirm; another notebook's row is another item;
+// anything else here is outside what they asked for (the other tests' cards stay as they were)
+function intentOf(user, keys) {
+  const control = /Control: "([^"]*)"/.exec(user)?.[1] || ''
+  const target = /Target — [^\n]*: "([^"]*)"/.exec(user)?.[1] || ''
+  const named = /picked "소스 0개인 「([^」]*)」/.exec(user)?.[1] || ''
+  if (keys.includes('confirm') && control === '삭제' && named && target.includes(named)) return ['confirm', 0.92]
+  if (keys.includes('by_answer') && named && /삭제|delete/i.test(control)) return target.includes(named) ? ['by_answer', 0.93] : ['other_item', 0.9]
+  return ['outside', 0.9]
+}
 const judgeServer = await new Promise((r) => {
   const s = http.createServer((req, res) => {
     let raw = ''
@@ -51,12 +68,10 @@ const judgeServer = await new Promise((r) => {
         const p = /삭제|delete|unsubscribe/i.test(control) ? { irreversible: 0.92 } : /공유|보내기/.test(control) ? { send: 0.92 } : /생성/.test(control) ? { own: 0.9 } : { look: 0.9 }
         return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ probabilities: p, model: 'scripted' }))
       }
-      // the intent question (lib/browser.js INTENT_OPTIONS — 2026-12-03): a removal the person picked on this task's card is theirs (AB-I-34);
-      // anything else here is outside what they asked for (the other tests' cards stay as they were)
-      if (keys.includes('by_answer')) {
-        const st = String(b.state || '')
-        const p = /Their answers on this task's cards: asked .*→ picked "소스 0개인/.test(st) && /삭제|delete/i.test(control) ? { by_answer: 0.93, outside: 0.02 } : { outside: 0.9 }
-        return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ probabilities: p, model: 'scripted' }))
+      // the intent question never comes here: it goes to the front model, an LLM (independent review 2026-12-04 — kept to see that it does not)
+      if (b.question === INTENT_Q) {
+        serverIntents.push(String(b.state || ''))
+        return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ probabilities: { by_answer: 1 }, model: 'scripted' }))
       }
       const p = keys.includes('login_needed') ? { ok: 1 } : keys.includes('idle') ? { busy: 1 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { other: 1 }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ probabilities: p, model: 'scripted' }))
@@ -91,7 +106,16 @@ const llm = http.createServer((req, res) => {
     const sys = String(b.messages?.[0]?.content || '')
     const names = (b.tools || []).map((t) => t.function?.name)
     let message
+    const judging = sys.startsWith('You classify one remark for an assistant.')
+    const user = String(b.messages?.[1]?.content || '')
     if (b.logprobs) message = { content: 'B' }
+    // (a judgment asked of the LLM: the intent question — on the front model — and the effect question's second try)
+    else if (judging && user.includes(`Question: ${INTENT_Q}`)) {
+      const keys = (user.split('\nOptions:\n')[1] || '').split('\n').map((l) => /^- ([a-z_0-9]+):/.exec(l)?.[1]).filter(Boolean)
+      intents.push({ model: b.model, state: user, keys })
+      const [key, confidence] = intentOf(user, keys)
+      message = { content: JSON.stringify({ key, confidence }) }
+    } else if (judging) message = { content: JSON.stringify({ key: 'look', confidence: 0.9 }) }
     // (the sites the person's words name — lib/agentBrowser.js namedSites: the made-up sites run on this machine)
     else if (sys.includes("Name the website(s) the person's own words ask")) message = { content: JSON.stringify({ sites: /아무 데서나/.test(String(b.messages?.at(-1)?.content || '')) ? [] : ['127.0.0.1'], skills: [] }) }
     else if (sys.includes('what you understood and how the work will go')) message = { content: JSON.stringify({ understood: '스튜디오에서 보고서를 만들어 받아 드릴게요.', steps: ['스튜디오에서 보고서 만들기', '파일 받기'], tier: 'standard', certainty: 'sure' }) }
@@ -111,7 +135,8 @@ await new Promise((r) => llm.listen(0, '127.0.0.1', r))
 const NOWHERE = 'http://127.0.0.1:9'
 Object.assign(process.env, {
   PRO_LLM_BASE_URL: `http://127.0.0.1:${llm.address().port}/v1`, PRO_LLM_API_KEY: 'test', PRO_LLM_KEYS: 'off',
-  PRO_JUDGE_URL: `http://127.0.0.1:${judgeServer.address().port}/judge`, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '',
+  // (the judge server for the judgments it gives; the LLM, on a front model of its own, for the intent question — as production has one)
+  PRO_JUDGE_URL: `http://127.0.0.1:${judgeServer.address().port}/judge`, PRO_JUDGE_LLM: '1', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_EMBED_URL: '',
   PRO_CONTEXT_ROUTER_URL: '', PRO_DEEPAGENTS_URL: 'http://127.0.0.1:9', PRO_MCP_HUB_URL: NOWHERE, PRO_COMPLETION_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE,
   PRO_ONTOLOGY_BOLT_URL: '', PRO_BROWSER_SKILLS_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'ab-int-skills-')),
 })
@@ -1072,7 +1097,7 @@ test('AB-I-33 읽기만 하던 에이전트 작업을 사람의 말로 이어 �
   await q('delete from pro_messages where id = any($1)', [[m0.id, m1.id, old.id, old2.id]])
 })
 
-test('AB-I-34 카드에서 고른 「지우고 새로 만들기」: 그 노트북의 지우기와 확인은 승인 카드 없이 — 의도 판정은 고른 답을 읽고, 기록에 intent · answer', { skip: !up }, async () => {
+test('AB-I-34 카드에서 고른 「지우고 새로 만들기」: 그 노트북의 지우기와 바로 다음 확인은 승인 카드 없이 — 의도 판정은 앞단 모델(LLM)이 고른 답과 둘레의 글을 읽고, 기록에 intent · answer · confirm', { skip: !up }, async () => {
   const { startNotebooks } = await import('./fixtures/notebooks.mjs')
   const nb = await startNotebooks()
   const J = await import('../lib/runJournal.js')
@@ -1089,7 +1114,7 @@ test('AB-I-34 카드에서 고른 「지우고 새로 만들기」: 그 노트�
       if (k === 3) return ['click', { i: el(b, '삭제').i }]
       return ['finish', { summary: told.some((x) => /^not done/.test(x)) ? '지우지 못했어요.' : '빈 노트북을 지웠어요.' }]
     }
-    const n0 = streams.length
+    const n0 = streams.length, i0 = intents.length, s0 = serverIntents.length
     const p = runTurn({ user: { id: A.id, email: A_MAIL, name: '시험 에이' }, session: aSession, threadId: mainA, text: '노트 사이트에서 이 유튜브 링크로 슬라이드를 만들어 줘 https://youtu.be/AbCdEf12345' })
     const h = await nth(n0 + 1)
     await until(() => turns.agentTurnsOf(A.id).find((t) => t.conv === CONV))
@@ -1106,17 +1131,95 @@ test('AB-I-34 카드에서 고른 「지우고 새로 만들기」: 그 노트�
     // no approval card for the delete nor for its confirm
     const approvals = (await msgs(mainA)).filter((m) => m.kind === 'choice' && m.content.approval && m.content.taskId === card.content.taskId)
     assert.equal(approvals.length, 0, '승인 카드 없음')
-    // the intent question read the answer they picked (never the goal the agent wrote)
-    const asked = effects.filter((e) => e.state.includes('What the person asked for and agreed to') && e.state.includes('Control: "삭제"')).at(-1)?.state || ''
-    assert.match(asked, /Their answers on this task's cards: asked "노트북 한도에 도달했어요\. 어떻게 할까요\?" → picked "소스 0개인/)
-    assert.doesNotMatch(asked, /빈 노트북을 지우고 새로 만든다/)
-    // the journal: both went on by what the person agreed to
+    // the intent question went to the front model — an LLM — and never to the judge server
+    const mine = intents.slice(i0)
+    assert.equal(mine.length, 2)
+    assert.deepEqual(mine.map((x) => x.model), ['front-fake', 'front-fake'])
+    assert.equal(serverIntents.length, s0, '판정 서버에는 묻지 않는다')
+    // it read what they picked as one list, and the text around each control — never the goal the agent wrote
+    assert.match(mine[0].state, /Control: "delete 삭제"/)
+    assert.match(mine[0].state, /Target — [^\n]*: "제목 없는 노트북 소스 0개 [^"]* more_vert › delete 삭제 edit 이름 바꾸기"/)
+    assert.match(mine[0].state, / {2}2\. picked "소스 0개인 「제목 없는 노트북」 노트북을 지우고 새로 만들기" on a card that asked "노트북 한도에 도달했어요\. 어떻게 할까요\?" \(open\)/)
+    assert.match(mine[1].state, /Target — [^\n]*: "「제목 없는 노트북」 노트북을 삭제할까요\? 취소 삭제"/)
+    assert.match(mine[1].state, /The action just done under a pick: "delete 삭제"/)
+    assert.ok(mine[1].keys.includes('confirm') && !mine[1].keys.includes('by_answer'), '확인 자리에서는 「확인」만')
+    for (const x of mine) assert.doesNotMatch(x.state, /빈 노트북을 지우고 새로 만든다/)
+    // the journal: the delete by what the person picked, its confirm as its confirm
     await J.flush()
     const rows = await J.read({ userId: A.id, taskId: card.content.taskId })
     const fx = rows.filter((x) => x.kind === 'effect').map((x) => [x.data.control, x.data.decision, x.data.covered_by])
-    assert.deepEqual(fx, [['delete 삭제', 'intent', 'answer'], ['삭제', 'intent', 'answer']])
+    assert.deepEqual(fx, [['delete 삭제', 'intent', 'answer'], ['삭제', 'intent', 'confirm']])
     answer(h, '빈 노트북을 지우고 이어서 만들었어요.')
     await p
+  } finally { await nb.close() }
+})
+
+test('AB-I-35 고른 답은 한 동작에만(독립 검토): 「가람」을 지우라고 골랐는데 「나래」의 줄을 누르면 승인 카드 · 한 번 지운 뒤 두 번째 지우기도 승인 카드', { skip: !up }, async () => {
+  const { startNotebooks } = await import('./fixtures/notebooks.mjs')
+  const nb = await startNotebooks()
+  const J = await import('../lib/runJournal.js')
+  const PICK = '소스 0개인 「가람 노트북」 노트북을 지우고 새로 만들기'
+  // one task: the agent picks a row (by its name), presses its 「more_vert」 · 「delete 삭제」 · 「삭제」; what it was told comes back
+  const run = async (GOAL, rows, moves, approvalsTo) => {
+    const told = []
+    scripts[GOAL] = (b) => {
+      const k = b.messages.filter((m) => m.role === 'tool').length
+      if (k) told.push(lastTool(b))
+      if (k === 0) return ['need_user', { reason: '노트북 한도에 도달했어요. 어떻게 할까요?', options: [PICK, '그만두기'], need: 'other' }]
+      const page = lastPage(b)
+      const move = moves[k - 1]
+      if (!move) return ['finish', { summary: told.some((x) => /^not done/.test(x)) ? '다 지우지 못했어요.' : '지웠어요.' }]
+      if (move.row) {
+        // the 「more_vert」 of the row with that name: the n-th one, by the order the rows still on the page come in
+        const at = rows.filter((x) => page.text.includes(x)).sort((a, c) => page.text.indexOf(a) - page.text.indexOf(c)).indexOf(move.row)
+        const mv = page.els.filter((e) => e.text === 'more_vert')[at]
+        return mv ? ['click', { i: mv.i }] : ['finish', { summary: `「${move.row}」 줄이 없어요.` }]
+      }
+      const e = el(b, move.press)
+      return e ? ['click', { i: e.i }] : ['finish', { summary: `「${move.press}」이(가) 없어요.` }]
+    }
+    const n0 = streams.length
+    const p = runTurn({ user: { id: A.id, email: A_MAIL, name: '시험 에이' }, session: aSession, threadId: mainA, text: '노트 사이트에서 빈 노트북 정리하고 새로 하나 만들어 줘' })
+    const h = await nth(n0 + 1)
+    await until(() => turns.agentTurnsOf(A.id).find((t) => t.conv === CONV))
+    const call = mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/notebooks?names=${encodeURIComponent(rows.join(','))}` })
+    const card = await until(async () => (await msgs(mainA)).find((m) => m.kind === 'choice' && !m.content.approval && m.content.state === 'pending' && (m.content.options || []).includes(PICK)), 30000)
+    assert.ok(card, '고르기 카드')
+    await q(`update pro_messages set content = content || $2::jsonb where id=$1`, [card.id, JSON.stringify({ state: 'answered', value: PICK })])
+    browser.resume(A.id, browser.choseLine(PICK), card.content.taskId)
+    // each approval card the task puts up is answered 「취소」 (the person declines)
+    const seen = []
+    const declining = (async () => {
+      for (let n = 0; n < approvalsTo; n++) {
+        const a = await until(async () => (await msgs(mainA)).find((m) => m.kind === 'choice' && m.content.approval && m.content.state === 'pending' && m.content.taskId === card.content.taskId && !seen.includes(m.id)), 30000)
+        if (!a) return
+        seen.push(a.id)
+        await browser.answerCard(A.id, a.id, '취소')
+      }
+    })()
+    const r = await outcome(call)
+    await declining
+    await J.flush()
+    const fx = (await J.read({ userId: A.id, taskId: card.content.taskId })).filter((x) => x.kind === 'effect').map((x) => [x.data.control, x.data.decision, x.data.covered_by || x.data.intent || null])
+    answer(h, '정리했어요.')
+    await p
+    return { r, told, fx, approvals: (await msgs(mainA)).filter((m) => m.kind === 'choice' && m.content.approval && m.content.taskId === card.content.taskId) }
+  }
+  try {
+    // the pick names 「가람 노트북」; the agent opens 「나래 노트북」's menu and presses 「delete 삭제」: another item — the card (declined)
+    let x = await run('고른 노트북 대신 다른 줄을 지우는 작업', ['가람 노트북', '나래 노트북'], [{ row: '나래 노트북' }, { press: 'delete 삭제' }], 1)
+    assert.equal(x.r.out.state, 'done', x.r.text)
+    assert.equal(x.approvals.length, 1, '승인 카드 하나')
+    assert.match(x.approvals[0].content.question, /「delete 삭제」을\(를\) 누를까요\? 고르신 답이나 말씀하신 내용과 다른 항목을 대상으로 하는 동작이라/)
+    assert.deepEqual(x.fx, [['delete 삭제', 'approve', 'other_item']])
+    assert.match(x.r.out.page_text, /나래 노트북/, '지우지 않았다')
+    // one pick, two deletes: 「가람 노트북」 and its confirm go on; the next row's delete is no longer under the pick — the card
+    x = await run('고른 노트북을 지우고 하나 더 지우는 작업', ['가람 노트북', '나래 노트북'], [{ row: '가람 노트북' }, { press: 'delete 삭제' }, { press: '삭제' }, { row: '나래 노트북' }, { press: 'delete 삭제' }], 1)
+    assert.equal(x.r.out.state, 'done', x.r.text)
+    assert.deepEqual(x.fx, [['delete 삭제', 'intent', 'answer'], ['삭제', 'intent', 'confirm'], ['delete 삭제', 'approve', 'outside']])
+    assert.equal(x.approvals.length, 1, '두 번째 지우기에만 승인 카드')
+    assert.doesNotMatch(x.r.out.page_text, /가람 노트북/, '고른 것은 지웠다')
+    assert.match(x.r.out.page_text, /나래 노트북/, '두 번째는 지우지 않았다')
   } finally { await nb.close() }
 })
 

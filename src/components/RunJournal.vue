@@ -96,7 +96,7 @@ const host = (u) => String(u || '').replace(/^[a-z]+:\/\//i, '').replace(/^www\.
 const quote = (s) => (s ? L(`「${s}」`, `"${s}"`) : '')
 const join = (...parts) => parts.filter((p) => p !== '' && p != null && p !== false).join(' · ')
 // what covered an action of an agent's task (server lib/browser.js coveredBy): [ko, en]
-const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 계획', "the project's plan"], look: ['보기만', 'only looking'] }
+const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답에 따른 동작 확인', 'the confirm of what your answer did'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 계획', "the project's plan"], look: ['보기만', 'only looking'] }
 // what it waited for (the card's own words: TaskCard.vue label)
 const NEED = {
   login: () => L('로그인 필요', 'sign-in needed'), blocked: () => L('로그인을 막음', 'sign-in blocked'), captcha: () => L('사람 확인 필요', 'human check needed'),
@@ -166,13 +166,14 @@ const LINES = {
   // an agent's task: an action judged before it was done (server lib/browser.js effectGate) — what it was read as, whether the person's words
   // ask for it (the second question), and what came of it
   // (unread_why: what each try that gave nothing came to — timeout · model service 5xx · not JSON …; intent: whether what the person asked
-  // for or agreed to covers it — and by what: their words · the room rule · the plan · their answer on a card)
+  // for or agreed to covers it — and by what: their words · the room rule · the plan · their answer on a card, or the confirm of what it did;
+  // declined_before: they declined this action before on a card of this task, so it was not asked)
   effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(),
     Array.isArray(d.unread_why) && d.unread_why.length ? `(${d.unread_why.join(', ')})` : '', d.asked_again ? L('한 번 더 물음', 'asked again') : '',
     d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') : '',
     d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim(), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim())
       : d.intent ? L(`요청 범위 판정: ${d.intent} ${num(d.intent_p) ?? ''}`.trim(), `request check: ${d.intent} ${num(d.intent_p) ?? ''}`.trim()) : d.intent_unread ? L('요청 범위 판정을 받지 못함', 'no request check came') : '',
-    d.named_site ? L('말한 사이트', 'named site') : '', ({ ok: L('진행', 'went on'), intent: L('요청 범위라 진행', 'went on — within the request'), approve: L('승인 카드', 'approval card'), refuse: L('하지 않음', 'not done') })[d.decision] || d.decision),
+    d.declined_before ? L('앞서 거절한 동작', 'declined before') : '', d.named_site ? L('말한 사이트', 'named site') : '', ({ ok: L('진행', 'went on'), intent: L('요청 범위라 진행', 'went on — within the request'), approve: L('승인 카드', 'approval card'), refuse: L('하지 않음', 'not done') })[d.decision] || d.decision),
   end: (d) => join(L(`끝 · ${state(d.state)}`, `Ended · ${state(d.state)}`) + (d.need ? ` (${need(d.need)})` : ''),
     num(d.ms) != null ? L(`총 ${dur(d.ms)}`, `total ${dur(d.ms)}`) : '', num(d.turns) != null ? L(`동작 ${d.turns}번`, `${d.turns} actions`) : '',
     num(d.avg_ms) ? L(`평균 ${dur(d.avg_ms)}`, `avg ${dur(d.avg_ms)}`) : '', d.reason),

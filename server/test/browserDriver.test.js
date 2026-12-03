@@ -314,6 +314,27 @@ for (const kind of ['server', 'local']) {
     assert.ok(b.x > 0 && b.x < 1280 && b.y > 0 && b.y < 800 && b.w === 1280 && b.h === 800, JSON.stringify(b))
   })
 
+  // the text around an element, by the page's structure (lib/browser.js aroundOf — the intent question reads it against what a pick names:
+  // independent review 2026-12-04, 「a pick names notebook A, the click targets B」)
+  test(`${kind}: 요소 둘레의 글 — 줄 · 메뉴(연 단추의 줄이 앞에 — 여러 단추가 가리키면 열린 단추) · 연 단추를 모르는 메뉴(inMenu) · 대화 상자 · 홀로 선 단추`, { skip }, async () => {
+    assert.equal((await d().navigate(`${site.url}/rows`)).ok, true)
+    const snap = await d().look()
+    const all = (text) => snap.els.filter((e) => e.text === text || e.name === text).map((e) => e.i)
+    const [mv1, mv2] = all('more_vert')
+    assert.equal((await d().describe(mv1)).around, '노트북 가 소스 0개 more_vert')
+    assert.equal((await d().describe(mv2)).around, '노트북 나 소스 2개 more_vert')
+    const del = await d().describe(el(snap, 'delete 삭제'))
+    assert.equal(del.around, '노트북 나 소스 2개 more_vert › delete 삭제 edit 이름 바꾸기')
+    assert.equal(del.inMenu, undefined)
+    assert.deepEqual(await d().describe(el(snap, '공유')).then((x) => [x.around, x.inMenu]), ['공유', true])
+    // a menu several rows' buttons name: the row of the one marked open — none marked open, not known (never the first row's)
+    assert.deepEqual(await d().describe(el(snap, '라 이름 바꾸기')).then((x) => [x.around, x.inMenu]), ['노트북 라 more_horiz › 라 이름 바꾸기', undefined])
+    assert.deepEqual(await d().describe(el(snap, '마바 이름 바꾸기')).then((x) => [x.around, x.inMenu]), ['마바 이름 바꾸기', true])
+    assert.equal((await d().describe(el(snap, '확인 삭제'))).around, '「노트북 나」를 삭제할까요? 취소 확인 삭제')
+    assert.equal((await d().describe(el(snap, '홀로 선 단추'))).around, '이 목록은 시험용으로 지어낸 것입니다. 홀로 선 단추')
+    await d().navigate(`${site.url}/shop`)
+  })
+
   test(`${kind}: 입력하고 Enter · 누르기 · iframe 안에서 누르고 입력 · 날짜 칸`, { skip }, async () => {
     let snap = await d().look()
     await d().fill(snap.els.find((x) => x.name === 'q').i, '가상 사과', { enter: true })

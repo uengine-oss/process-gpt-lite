@@ -5,8 +5,11 @@
 // shows again once answered, as the record of the answer (「✓ 승인」). A card that asks for a login, a card or a code (vault) stays as it is.
 
 // list: the chat's messages; task: a task card → the pending choice card it answers in place, or null
+// (a task still 「running」 too: the server posts the card a moment before it marks the task as waiting — lib/browser.js waitForUser, so
+// whoever sees 「needs input」 also finds what to answer — and the card is not to show in the chat meanwhile, nor pull it down to itself)
+const WAITS = new Set(['needs_input', 'running'])
 export function inlineCard(list, task) {
-  if (!task || task.kind !== 'task' || task.content?.state !== 'needs_input') return null
+  if (!task || task.kind !== 'task' || !WAITS.has(task.content?.state)) return null
   return (list || []).find((m) => m?.kind === 'choice' && m.content?.taskId === task.id && m.content?.state === 'pending' && !m.content?.vault) || null
 }
 

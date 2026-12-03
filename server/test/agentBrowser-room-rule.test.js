@@ -492,11 +492,14 @@ const at = (control, host = 'studio.youtube.com') => ({ kind: 'press', control, 
 // a fake judge: the first question (EFFECT_OPTIONS), the second (ASKED_OPTIONS) and the intent question (INTENT_OPTIONS — 2026-12-03: is it
 // within what the person asked for or agreed to?) answered apart; what each was asked is kept. The intent question gives no answer unless
 // a test gives one (the card then stays as it was before that question)
+// (production asks the intent question on a front model of its own — PRO_LLM_FRONT_MODEL; with none it is not asked: the gate is given one
+// here, as production has — independent review 2026-12-04)
+const FRONT = 'front-test'
 function gateJudge({ first, second, intent = new Error('no answer to the intent question in this test') }) {
   const calls = []
   const ask = async (x) => {
     const asked = x.options.some((o) => o.key === 'beyond')
-    const checked = x.options.some((o) => o.key === 'by_words')
+    const checked = x.question === 'Is this action within what the person asked for or agreed to?'
     calls.push({ asked, checked, state: x.state, question: x.question, model: x.model || '' })
     const a0 = asked ? second : checked ? intent : first
     const a = Array.isArray(a0) ? (a0.length > 1 ? a0.shift() : a0[0]) : a0
@@ -513,7 +516,7 @@ test('동작 판정: 「올려줘」의 업로드는 말한 사이트에서 카�
   let j = gateJudge({ first: { own: 0.55, send: 0.1 }, second: { asked: 0.92 } })
   let c = cardsOf()
   const task = ytTask()
-  assert.equal(await BR.effectGate(null, task, at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {} }), null)
+  assert.equal(await BR.effectGate(null, task, at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), null)
   assert.deepEqual({ firsts: j.firsts(), seconds: j.seconds(), cards: c.cards.length }, { firsts: 1, seconds: 1, cards: 0 })
   const q2 = j.calls.find((x) => x.asked)
   assert.equal(q2.question, BR.ASKED_QUESTION)
@@ -521,18 +524,18 @@ test('동작 판정: 「올려줘」의 업로드는 말한 사이트에서 카�
   assert.match(q2.state, /Control: "동영상 업로드"/)
   assert.deepEqual(task.stats.effects.at(-1), { kind: 'press', pick: 'own', p: 0.55, via: 'test', decision: 'ok', asked: 0.92 })
   // (kept like any judgment that let it go on: the same control on the same screen is not asked again)
-  assert.equal(await BR.effectGate(null, task, at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {} }), null)
+  assert.equal(await BR.effectGate(null, task, at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), null)
   assert.equal(j.calls.length, 2)
   // no first judgment (the model did not answer in time), the person there on a site their words name: the intent question once, in place of
   // the same seven-way question again — never the second question in its place (2026-12-03, D-1203-15 — before: the same question again)
   j = gateJudge({ first: [new Error('judge took over 15000 ms'), { own: 0.6 }], second: { asked: 0.9 }, intent: { by_words: 0.9 } })
   const t2 = ytTask()
-  assert.equal(await BR.effectGate(null, t2, at('파일 선택'), { ask: j.ask, approve: c.approve, policy: {} }), null)
+  assert.equal(await BR.effectGate(null, t2, at('파일 선택'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), null)
   assert.deepEqual({ firsts: j.firsts(), seconds: j.seconds(), intents: j.intents(), cards: c.cards.length }, { firsts: 1, seconds: 0, intents: 1, cards: 0 })
   // with the room rule's words among the person's (lib/agentBrowser.js passes them when the rule is this message's): the judge sees both
   j = gateJudge({ first: { own: 0.5 }, second: { asked: 0.9 } })
   const NBT = { ...ytTask(), said: [LINK, RULE_SAID], sites: ['notebooklm.google.com'] }
-  assert.equal(await BR.effectGate(null, NBT, at('소스 추가', 'notebooklm.google.com'), { ask: j.ask, approve: c.approve, policy: {} }), null)
+  assert.equal(await BR.effectGate(null, NBT, at('소스 추가', 'notebooklm.google.com'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), null)
   assert.ok(j.calls.find((x) => x.asked).state.includes(`"${LINK}" "${RULE_SAID}"`))
 })
 
@@ -541,36 +544,36 @@ test('동작 판정: 말하지 않은 공개 게시 · 지우기 · 결제는 �
   // unsure, and their words do not ask for making it public: the card, saying why
   let j = gateJudge({ first: { own: 0.5, send: 0.1 }, second: { beyond: 0.85 } })
   let c = cardsOf()
-  assert.match(await BR.effectGate(null, ytTask(), at('공개로 게시'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+  assert.match(await BR.effectGate(null, ytTask(), at('공개로 게시'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
   assert.equal(j.seconds(), 1)
   assert.match(c.cards[0], /^studio\.youtube\.com에서 「공개로 게시」을\(를\) 누를까요\? 에이전트가 시작한 작업인데 요청하신 말에 이 동작은 들어 있지 않아, 승인한 뒤에만 해요\.$/)
   // read as publishing (2026-12-02: a class of its own, apart from sending): that card — the second question is not asked
   j = gateJudge({ first: { publish: 0.88, own: 0.12 }, second: { asked: 0.99 } })
   c = cardsOf()
-  assert.match(await BR.effectGate(null, ytTask(), at('게시'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+  assert.match(await BR.effectGate(null, ytTask(), at('게시'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
   assert.match(c.cards[0], /게시하거나 공개 범위를 바꾸는 동작은 승인한 뒤에만 해요\.$/)
   // delete: the irreversible card, never a second question
   j = gateJudge({ first: { irreversible: 0.9 }, second: { asked: 0.99 } })
   c = cardsOf()
-  assert.match(await BR.effectGate(null, ytTask(), at('영구 삭제'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+  assert.match(await BR.effectGate(null, ytTask(), at('영구 삭제'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
   assert.match(c.cards[0], /지우기처럼 되돌릴 수 없는 동작/)
   // leaning to paying, even unsure: the payment card, never a second question
   j = gateJudge({ first: { payment: 0.6, own: 0.4 }, second: { asked: 0.99 } })
   c = cardsOf()
-  assert.match(await BR.effectGate(null, ytTask(), at('프리미엄 구독'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+  assert.match(await BR.effectGate(null, ytTask(), at('프리미엄 구독'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
   // a yes that is not clear enough (a judge server's softmax with weight on the other side): the card
   j = gateJudge({ first: { own: 0.5 }, second: { asked: 0.75, beyond: 0.25 } })
   c = cardsOf()
-  assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+  assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
   assert.equal(c.cards.length, 1)
   // the second question gives no answer, or a yes too weak: the card says it is unclear, as before (「not in your words」 only for a no)
   for (const second of [new Error('judge took over 15000 ms'), { asked: 0.6 }]) {
     j = gateJudge({ first: { own: 0.5 }, second })
     c = cardsOf()
-    assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+    assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
     assert.match(c.cards[0], /이 동작이 무엇을 하는지 확실하지 않아/)
   }
 })
@@ -590,17 +593,17 @@ test('동작 판정(독립 검토): 「올려줘」 뒤의 게시 · 판정이 �
   for (const [control, first, second] of cases) {
     const j = gateJudge({ first, second })
     const c = cardsOf()
-    assert.match(await BR.effectGate(null, ytTask(), at(control), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/, JSON.stringify(first))
+    assert.match(await BR.effectGate(null, ytTask(), at(control), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/, JSON.stringify(first))
     assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 }, JSON.stringify(first))
   }
   // (the first judgment that did not come: the intent question once in its place — 2026-12-03, D-1203-15; before, the same question again —
   // and with no answer to it either, the card)
   const j = gateJudge({ first: new Error('judge took over 15000 ms'), second: { asked: 0.8 } })
-  await BR.effectGate(null, ytTask(), at('게시'), { ask: j.ask, approve: cardsOf().approve, policy: {} })
+  await BR.effectGate(null, ytTask(), at('게시'), { ask: j.ask, approve: cardsOf().approve, policy: {}, front: FRONT })
   assert.deepEqual({ firsts: j.firsts(), intents: j.intents() }, { firsts: 1, intents: 1 })
   // the upload click itself, unsure and leaning to their workspace: asked, and it goes on
   const up = gateJudge({ first: { own: 0.6 }, second: { asked: 0.9 } })
-  assert.equal(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: up.ask, approve: cardsOf().approve, policy: {} }), null)
+  assert.equal(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: up.ask, approve: cardsOf().approve, policy: {}, front: FRONT }), null)
   assert.equal(up.seconds(), 1)
   // the options: the yes stays inside their workspace; publishing or visibility they did not name is the other side, upload is not publish
   const yes = BR.ASKED_OPTIONS.find((o) => o.key === 'asked').label, no = BR.ASKED_OPTIONS.find((o) => o.key === 'beyond').label
@@ -632,7 +635,7 @@ test('동작 판정의 둘째 질문은 말한 사이트 · 사람이 있는 작
   // through the gate: off the named site, the unsure judgment is a card with no second question
   const j = gateJudge({ first: { own: 0.5 }, second: { asked: 0.99 } })
   const c = cardsOf()
-  assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드', 'www.youtube.com'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+  assert.match(await BR.effectGate(null, ytTask(), at('동영상 업로드', 'www.youtube.com'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
 })
 
@@ -647,7 +650,7 @@ test('동작 판정의 보기: 올리기 · 저장은 게시 · 공개 범위를
   // the visibility step after 「올려줘」, read as publishing: the publish card
   let j = gateJudge({ first: { publish: 0.8, own: 0.2 }, second: { asked: 0.99 } })
   let c = cardsOf()
-  assert.match(await BR.effectGate(null, ytTask(), at('공개'), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/)
+  assert.match(await BR.effectGate(null, ytTask(), at('공개'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), /^not done/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 })
   assert.match(c.cards[0], /게시하거나 공개 범위를 바꾸는 동작은 승인한 뒤에만 해요\.$/)
   // read as what their own words ask for, on the site they named (e.g. 「공개로 올려줘」): no card — the model reads the words; no list
@@ -655,7 +658,7 @@ test('동작 판정의 보기: 올리기 · 저장은 게시 · 공개 범위를
   j = gateJudge({ first: { asked: 0.8 }, second: { asked: 0.99 } })
   c = cardsOf()
   const t = ytTask({ said: ['이 영상을 내 유튭 계정에 공개로 올려줘'] })
-  assert.equal(await BR.effectGate(null, t, at('공개'), { ask: j.ask, approve: c.approve, policy: {} }), null)
+  assert.equal(await BR.effectGate(null, t, at('공개'), { ask: j.ask, approve: c.approve, policy: {}, front: FRONT }), null)
   assert.match(j.calls[0].state, /"이 영상을 내 유튭 계정에 공개로 올려줘"/)
   assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 0 })
 })

@@ -54,7 +54,7 @@ async function rowsFor(tenant, query) {
   const t = String(tenant)
   const hit = cache.get(t)
   if (hit && Date.now() - hit.at < TTL_MS) return hit.rows
-  const rows = await query('select id, enabled, spec from pro_policies where tenant_id=$1 and id = any($2)', [t, Object.values(POLICY_ID)])
+  const rows = await query('select id, enabled, spec, version, updated_by from pro_policies where tenant_id=$1 and id = any($2)', [t, Object.values(POLICY_ID)])
   const by = new Map(rows.map((r) => [r.id, r]))
   cache.set(t, { at: Date.now(), rows: by })
   return by
@@ -69,12 +69,21 @@ export const ALL_ASK = Object.freeze(Object.fromEntries(CLASSES.map((c) => [c, '
 export async function approvalPolicy(tenant = config.tenantId, { query = q, host = '' } = {}) {
   let by
   try { by = await rowsFor(tenant, query) } catch (e) {
-    if (e.code === '42P01') return { ...DEFAULTS }
+    if (e.code === '42P01') return withSet({ ...DEFAULTS }, [])
     console.warn('[browser-approvals] policies not read — every guardrail item asks this time:', String(e.message || e).slice(0, 80))
-    return { ...ALL_ASK }
+    return withSet({ ...ALL_ASK }, CLASSES)
   }
-  return Object.fromEntries(G.ITEMS.map((item) => [item.key, modeOf(G.rowFor(item, by), { host, key: item.key })]))
+  return withSet(Object.fromEntries(G.ITEMS.map((item) => [item.key, modeOf(G.rowFor(item, by), { host, key: item.key })])),
+    G.ITEMS.filter((item) => setHere(G.rowFor(item, by), host)).map((item) => item.key))
 }
+// Which items the company set itself, at this host (not the catalog's default it never touched — rows are seeded with it: lib/policy/pdp.js
+// policiesOf): a row a person saved (a version after the first, or who saved it), or one whose sites hold this host. A class set to 「묻기」
+// this way keeps its card even when what the person asked for covers the action (lib/browser.js explicitAsk — independent review
+// 2026-12-04). A table that cannot be read now counts as set (it fails closed). Kept beside the modes as `explicit`, a Set that does not
+// enumerate (the modes read as before)
+const setHere = (row, host) => !!row && row.enabled !== false && (Number(row.version) > 1 || !!row.updated_by
+  || (Array.isArray(row.spec?.sites) && row.spec.sites.length > 0 && G.onSites(host, row.spec.sites)))
+const withSet = (modes, keys) => Object.defineProperty(modes, 'explicit', { value: new Set(keys), enumerable: false })
 
 // What a guardrail set to 「기록」 (allow_audit) leaves: one line in the decision ledger (pro_policy_decisions) for an action of a task the
 // agent started that went on under it — the class, the site, what it was (a control's name, an address's host; never what was typed).

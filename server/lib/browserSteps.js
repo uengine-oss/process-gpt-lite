@@ -212,7 +212,47 @@ export const DESCRIBE_JS = (e) => {
   const submits = (tag === 'button' && (e.type || 'submit') === 'submit') || (tag === 'input' && /^(submit|image)$/.test(e.type))
   // (a submit control's own formaction wins over its form's action — the button's formAction property gives the one that applies)
   const to = link ? link.href : submits && e.form ? (e.formAction || e.form.action) : ''
-  return { name: name.length > 30 ? `${name.slice(0, 29)}…` : name, field: !!field && !button, secret, what, ...(to ? { to: String(to).slice(0, 2000) } : {}) }
+  // what is around it, by the page's structure only (the intent question reads it against what the person picked — lib/browser.js aroundOf):
+  // the text of the nearest dialog, row, list item or menu that holds it, else of the nearest box with a little more text than it (300
+  // characters at most); a menu or a list box the page opened from a control (aria-controls · aria-owns) has that control's row before it;
+  // inMenu: a menu whose opener the page does not name (the server puts the last press's row before it). 200 characters at most
+  // (its shown words one by one, a space between — a dialog's 「취소」 and 「삭제」 side by side are two words, not 「취소삭제」; 400 at most)
+  const T = (x) => {
+    if (!x) return ''
+    const walk = document.createTreeWalker(x, NodeFilter.SHOW_TEXT)
+    const out = []
+    for (let t = walk.nextNode(), n = 0; t && n < 400; t = walk.nextNode()) {
+      const v = t.nodeValue.replace(/\s+/g, ' ').trim()
+      const p = t.parentElement
+      if (!v || (p && p.checkVisibility && !p.checkVisibility())) continue
+      out.push(v)
+      n += v.length + 1
+    }
+    return out.join(' ')
+  }
+  const HOLD = '[role=dialog],[role=alertdialog],dialog,[role=row],tr,li,[role=listitem],[role=option],[role=menu],[role=listbox]'
+  const holder = (x) => {
+    const box = x.parentElement && x.parentElement.closest(HOLD)
+    if (box) return box
+    const own = T(x).length
+    for (let p = x.parentElement, k = 0; p && p !== document.body && k < 4; p = p.parentElement, k++) {
+      const n = T(p).length
+      if (n > own) return n <= 300 ? p : null
+    }
+    return null
+  }
+  const box = holder(e)
+  const role = box ? box.getAttribute('role') || '' : ''
+  const menu = role === 'menu' || role === 'listbox'
+  // (its opener: the only control that names it, or the one of several the page marks open — aria-expanded; several and none marked open:
+  // not known — a menu every row's button names would otherwise read as the first row's)
+  const openers = menu && box.id ? [...document.querySelectorAll(`[aria-controls="${CSS.escape(box.id)}"],[aria-owns="${CSS.escape(box.id)}"]`)] : []
+  const shown = openers.filter((x) => x.getAttribute('aria-expanded') === 'true')
+  const opener = shown.length === 1 ? shown[0] : openers.length === 1 ? openers[0] : null
+  const from = opener ? holder(opener) : null
+  const around = `${from ? `${T(from)} › ` : ''}${T(box)}`.slice(0, 200)
+  return { name: name.length > 30 ? `${name.slice(0, 29)}…` : name, field: !!field && !button, secret, what, ...(to ? { to: String(to).slice(0, 2000) } : {}),
+    ...(around ? { around } : {}), ...(menu && !from ? { inMenu: true } : {}) }
 }
 
 // the line PAGE_WORDS_JS puts between the page's own text and the fields' words (it is written into the function's source, which runs in

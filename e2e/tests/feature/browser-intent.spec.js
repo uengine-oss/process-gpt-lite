@@ -5,8 +5,9 @@
 // 오지 않아 승인 카드가 됐다. 그 카드는 작업 카드(「승인하러 가기」)와 그 아래의 카드(「취소 · 승인」) 두 곳에 같은 질문으로 섰다.
 // 사용자: 「거의 모든 단게에 승인을 요청하고 있음 … 사용자의 요청이나 대화방의 요청이 그 의도를 포함할때는 알아서 해도됨」 · 「이거 하나만 있으면
 // 될 것 같은데 … 승인하기 위한 화면으로 또 뛰어넘는 이유가 뭘까?」
-//   F-AB-13 PC · 휴대폰 390: 작업이 고르기를 묻는다 — 보기는 작업 카드 안에(채팅에 따로 선 카드 없음) → 「지우고 새로 만들기」를 고르면 그 노트북의
-//           「delete 삭제」와 확인 「삭제」를 승인 카드 없이 하고, 채팅에는 고른 답이 「✓ …」 기록으로 남는다
+//   F-AB-13 PC · 휴대폰 390: 작업이 고르기를 묻는다 — 보기는 작업 카드 안에(채팅에 따로 선 카드 없음, 카드가 먼저 서는 찰나에도) → 「지우고 새로
+//           만들기」를 고르면 그 노트북의 「delete 삭제」(둘레의 글: 그 노트북의 줄)와 바로 다음 확인 「삭제」를 승인 카드 없이 하고(기록에 answer ·
+//           confirm), 채팅에는 고른 답이 「✓ …」 기록으로 남는다
 //   F-AB-14 PC · 휴대폰 390: 방 규칙이 있는 프로젝트 방에 링크만 — 「add_2 소스 추가」 · 「link_2 video_youtube 웹사이트」의 판정이 빠른 모델에서
 //           오지 않아도(모델 서비스 500) 앞단 모델이 방 규칙의 흐름이라고 답하면 카드 없이 한다, 작업 기록에 「요청 범위: 방 규칙」
 //   F-AB-15 PC · 휴대폰 390: 사람이 말하지 않은 지우기의 승인은 작업 카드 한 곳에서 — 「승인」 · 「취소」가 카드 안에, 「승인하러 가기」 · 따로 선
@@ -86,13 +87,16 @@ function answerJudge(b) {
     if (/소스 추가|웹사이트/.test(control)) return { status: 500 }
     return /삭제|delete/i.test(control) ? reply('irreversible', 0.95) : reply('look', 0.9)
   }
-  // the intent question (INTENT_OPTIONS): the delete of the notebook the person picked is their answer's; the source buttons are a plain step
-  // of the room rule's flow; anything else is outside what they asked for
-  if (keys.includes('by_words')) {
-    const picked = /Their answers on this task's cards: asked .*→ picked "소스 0개인/.test(user)
+  // the intent question (INTENT_OPTIONS — the keys it offers): the delete of the notebook the person picked — its row is the target — is their
+  // answer's, and the dialog's 「삭제」 right after it its confirm; another row is another item; the source buttons are a plain step of the
+  // room rule's flow; anything else is outside what they asked for
+  if (user.includes('Question: Is this action within what the person asked for or agreed to?')) {
+    const named = /picked "소스 0개인 「([^」]*)」/.exec(user)?.[1] || ''
+    const target = /Target — [^\n]*: "([^"]*)"/.exec(user)?.[1] || ''
     const ruled = /Their standing rule for this room, in their own words: "앞으로/.test(user)
-    judged.push({ model: b.model, kind: 'intent', control, picked, ruled, unread: /not known \(no first reading came\)/.test(user) })
-    if (picked && /삭제|delete/i.test(control)) return reply('by_answer', 0.93)
+    judged.push({ model: b.model, kind: 'intent', control, picked: !!named, ruled, unread: /not known \(no first reading came\)/.test(user), keys, target })
+    if (keys.includes('confirm') && control === '삭제' && named && target.includes(named)) return reply('confirm', 0.92)
+    if (keys.includes('by_answer') && named && /삭제|delete/i.test(control)) return target.includes(named) ? reply('by_answer', 0.93) : reply('other_item', 0.9)
     if (ruled && /소스 추가|웹사이트/.test(control)) return reply('by_rule', 0.92)
     return reply('outside', 0.9)
   }
@@ -230,6 +234,12 @@ async function open(browser, who, opts, at = '/chat') {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
   const p = await ctx.newPage()
   await seed(p, who)
+  // (whether a choice card ever stood in the chat as a row of its own — a pending one answered on the task card must not, not even for a moment)
+  await p.context().addInitScript(() => {
+    if (window.top !== window) return
+    window.__choiceSeen = false
+    new MutationObserver(() => { if (document.querySelector('.row.k-choice')) window.__choiceSeen = true }).observe(document, { childList: true, subtree: true })
+  })
   p.errors = []
   p.on('pageerror', (e) => p.errors.push(String(e?.message || e)))
   await p.goto(at)
@@ -277,6 +287,8 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     await expect(p.locator('.row.k-choice')).toHaveCount(0)
     await expect(row.getByText('고르러 가기')).toHaveCount(0)
     if (phone) expect(await noOverflow(p)).toBe(true)
+    // (the card is posted a moment before the task is marked waiting: it never showed in the chat meanwhile — watched since the page opened)
+    expect(await p.evaluate(() => window.__choiceSeen)).toBe(false)
     await row.scrollIntoViewIfNeeded()
     await shot(p, `f-ab-13-${phone ? 'phone' : 'pc'}-choice-on-card`)
     await opts3.filter({ hasText: PICK }).click()
@@ -293,7 +305,12 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     // the intent question went to the front model and read the answer they picked; the journal keeps why it went on
     expect(judged.filter((j) => j.kind === 'intent').map((j) => [j.model, j.control, j.picked])).toEqual([['front-fake', 'delete 삭제', true], ['front-fake', '삭제', true]])
     const fx = (await journalOf(task.id)).filter((x) => x.kind === 'effect').map((x) => [x.data.control, x.data.decision, x.data.covered_by])
-    expect(fx).toEqual([['delete 삭제', 'intent', 'answer'], ['삭제', 'intent', 'answer']])
+    expect(fx).toEqual([['delete 삭제', 'intent', 'answer'], ['삭제', 'intent', 'confirm']])
+    // (it read the text around each control: the notebook's row for the delete, the dialog naming it for the confirm — offered 「확인」 only)
+    const asked = judged.filter((j) => j.kind === 'intent')
+    expect(asked[0].target).toMatch(/^제목 없는 노트북 소스 0개 .* more_vert › delete 삭제 edit 이름 바꾸기$/)
+    expect(asked[1].target).toBe('「제목 없는 노트북」 노트북을 삭제할까요? 취소 삭제')
+    expect([asked[1].keys.includes('confirm'), asked[1].keys.includes('by_answer')]).toEqual([true, false])
     if (phone) expect(await noOverflow(p)).toBe(true)
     await rec.scrollIntoViewIfNeeded()
     await shot(p, `f-ab-13-${phone ? 'phone' : 'pc'}-deleted-no-approval`)
@@ -371,6 +388,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
       expect(box.x + box.width).toBeLessThanOrEqual(390.5)
     }
     await shot(p, `f-ab-15-${phone ? 'phone' : 'pc'}-approval-on-card`)
+    expect(await p.evaluate(() => window.__choiceSeen)).toBe(false)
     // the answer: PC approves, the phone cancels — the same POST /api/choices, recorded in the chat
     await row.getByTestId(phone ? 'task-decline' : 'task-approve').click()
     const rec = p.locator('.row.k-choice').last()

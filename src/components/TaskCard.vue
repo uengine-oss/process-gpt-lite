@@ -413,7 +413,10 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
         <button v-for="o in inline.content.options" :key="o" type="button" class="opt press" :class="{ on: pick === o }" data-testid="task-option" :aria-pressed="pick === o" @click="pick = o"><span class="radio" /><span data-no-i18n>{{ o }}</span></button>
         <div class="acts"><button class="press go" data-testid="task-choose" :disabled="!pick || answering" @click="answer(pick)">확인</button></div>
       </div>
+      <p v-if="cut?.question" class="asked" data-testid="task-cut-question"><small>끊기기 전에 묻던 것</small><span data-no-i18n>{{ cut.question }}</span></p>
       <p v-if="answerErr" class="aerr" data-testid="task-answer-error">{{ answerErr }}</p>
+      <p v-if="err" class="aerr" data-testid="task-error">{{ err }}</p>
+      <p v-if="pcErr && !running" class="aerr" data-testid="task-pc-error">{{ pcErr }}</p>
     </div>
     <div v-else-if="!full && (needs || ended) && (why || acts.length)" class="ask" :class="{ urgent: needs }" data-testid="task-ask">
       <p v-if="why" class="why" data-testid="task-reason">{{ why }}</p>
