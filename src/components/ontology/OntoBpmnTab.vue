@@ -5,6 +5,9 @@
 // (markers)를 그대로 그린다. 「시뮬레이션」 단추 → emit sim.
 // 휴대폰(좁은 화면): 가로로 긴 그림은 너비에 맞추면 글이 읽히지 않아 그림은 위에 낮게(크게 보기로 펼침) 두고, 그 아래에 레인 목록 — 레인마다
 // 같은 배지와 그 레인의 단계(누르면 레인 시트 · 단계 패널).
+// 가로로 돌린 휴대폰(폭은 휴대폰 배치보다 넓고 높이는 400 남짓 — viewport.js shortWindow)도 휴대폰과 같이(compact): 넓은 배치의 그림은 읽히는
+// 크기에서 앞부분만 보이고 나머지는 마우스로 끌어야 했는데, 손가락으로는 끌리지 않고 지도 칸 아래로 잘려 아래 레인 · 오른쪽 단계의 설정에
+// 닿을 수 없었다(2026-12-03 「가로 모드에서 bpmn 설정시에는 여전히 스크롤 안됨」). 그림 전체를 낮게 맞추고 그 아래 레인 목록이 탭 안에서 스크롤된다.
 // 병목 보기(flow — OntoFlowPanel 의 flowHeat, 패널이 열려 있는 동안): 지도와 같은 칠 · 꼬리표(「병목 · 할 일 8」 + 「보통 2시간」) · 흔한 길(시퀀스
 // 흐름 굵게, 나머지 흐리게) · 범례를 BPMN 위에(flowBpmn.js flowOnBpmn — 일 → 요소 id, 길 → 흐름의 양 끝). 시뮬레이션이 칠하는 동안(simMarkers)은
 // 시뮬레이션만, 끝나면 돌아온다. 휴대폰은 단계 단추마다 같은 색 · 짧은 꼬리표.
@@ -14,7 +17,7 @@ import BpmnView from '../BpmnView.vue'
 import Icon from '../Icon.vue'
 import OntoFlowLegend from './OntoFlowLegend.vue'
 import { api } from '../../api.js'
-import { narrow } from '../../viewport.js'
+import { narrow, shortWindow } from '../../viewport.js'
 import { agentLabel, laneBadge, laneForElement, laneElementIds, taskForElement, elementForTask } from './formal.js'
 import { flowOnBpmn, stepChip } from './flowBpmn.js'
 
@@ -31,6 +34,8 @@ const props = defineProps({
   full: Boolean, // the map's 전체 화면 is on (the same one as the 지도 tab's — this tab only shows its button)
 })
 const emit = defineEmits(['pick', 'loaded', 'sim', 'full'])
+// the phone's layout — a low diagram fitted whole, the lane list under it: a phone, and a phone turned sideways (a short window)
+const compact = computed(() => narrow.value || shortWindow.value)
 const call = (...a) => (props.call || api)(...a)
 
 const entry = ref(props.proc.entries?.[0] || '')
@@ -67,7 +72,7 @@ const flowOn = computed(() => !!props.flow && props.flow.proc === props.proc.key
 const flowPaint = computed(() => (flowOn.value ? flowOnBpmn(props.flow, { tasks: v.value?.tasks || [], elements: elements.value }) : null))
 const badges = computed(() => {
   const out = {}
-  if (narrow.value) return out
+  if (compact.value) return out
   for (const [id, b] of Object.entries(flowPaint.value?.badges || {})) out[id] = b
   for (const l of lanes.value) {
     const id = laneIds.value.get(l.role)
@@ -127,7 +132,8 @@ onMounted(() => {
   ro = new ResizeObserver(() => {
     const r = box.value?.getBoundingClientRect()
     if (!r?.height) return
-    h.value = narrow.value && !props.full ? 240 : Math.max(narrow.value ? 240 : 260, Math.round(r.height))
+    // (a short window's low diagram is as tall as its box — CSS)
+    h.value = narrow.value && !props.full ? 240 : Math.max(narrow.value ? 240 : compact.value ? 140 : 260, Math.round(r.height))
     // a panel opened or closed beside it: fit the drawing to the new width
     if (w && Math.abs(r.width - w) > 8) { clearTimeout(t); t = setTimeout(() => bv.value?.fit(), 380) }
     w = r.width
@@ -156,18 +162,18 @@ onBeforeUnmount(() => ro?.disconnect())
       <button class="sim fsb press" :class="{ on: full }" :title="full ? '전체 화면 나가기 (Esc)' : 'BPMN 을 화면 가득 (F)'" data-testid="onto-bpmn-fullscreen" @click="emit('full')"><Icon :name="full ? 'shrink' : 'expand'" :size="14" /> {{ full ? '나가기' : '전체 화면' }}</button>
     </div>
     <!-- 병목 보기의 범례(지도와 같은 것): 그림 위 한 줄 — 그림의 단추 · 단계를 가리지 않게 -->
-    <OntoFlowLegend v-if="flowPaint && !narrow" class="fleg" time />
+    <OntoFlowLegend v-if="flowPaint && !compact" class="fleg" time />
     <div ref="box" class="dg">
       <p v-if="err" class="none err" data-testid="onto-bpmn-error">{{ err }}</p>
       <p v-else-if="busy && !v" class="none pulse">그리는 중…</p>
       <!-- (넓은 화면: 단계 이름이 읽히는 크기 아래로는 줄이지 않는다 — 긴 흐름은 앞에서부터, 나머지는 끌어서) -->
-      <BpmnView v-if="v?.xml" ref="bv" :xml="v.xml" :height="h" fill pickable no-big :min-zoom="narrow ? 0 : 0.82" :label-size="14" :badges="badges" :markers="markers" :attrs="attrs" empty-text="이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요."
+      <BpmnView v-if="v?.xml" ref="bv" :xml="v.xml" :height="h" fill pickable no-big :min-zoom="compact ? 0 : 0.82" :label-size="14" :badges="badges" :markers="markers" :attrs="attrs" empty-text="이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요."
         @pick="onPick" @ready="(els) => (elements = els || [])" />
     </div>
-    <!-- 휴대폰: 병목 보기의 범례는 작은 그림 아래 -->
-    <OntoFlowLegend v-if="flowPaint && narrow" class="fleg" time />
-    <!-- 휴대폰: 레인 목록(배지 · 단계) -->
-    <ul v-if="narrow && v" class="lanes" data-testid="onto-bpmn-lanes">
+    <!-- 휴대폰(가로로 돌린 것도): 병목 보기의 범례는 작은 그림 아래 -->
+    <OntoFlowLegend v-if="flowPaint && compact" class="fleg" time />
+    <!-- 휴대폰(가로로 돌린 것도): 레인 목록(배지 · 단계) -->
+    <ul v-if="compact && v" class="lanes" data-testid="onto-bpmn-lanes">
       <li v-for="l in lanes" :key="l.role" class="ln" :class="{ warn: laneBadge(l).warn, on: picked?.kind === 'lane' && picked.id === l.role }">
         <button class="lh press" data-testid="onto-bpmn-lane-row" :data-role="l.role" @click="emit('pick', { kind: 'lane', role: l.role })">
           <b>{{ l.label || l.role }}</b>
@@ -232,7 +238,7 @@ onBeforeUnmount(() => ro?.disconnect())
 .fb.time { background: var(--field-bg); color: var(--text-secondary); font-weight: 500; }
 /* the 병목 보기 legend: a row between the toolbar and the diagram (on the phone under the small diagram) */
 .bt .fleg { position: static; padding: 0 4px; gap: 3px 14px; }
-@media (max-width: 760px) { .bt .fleg { padding: 0 2px; font-size: 11px; gap: 3px 10px; } }
+@media (max-width: 760px), (max-height: 560px) { .bt .fleg { padding: 0 2px; font-size: 11px; gap: 3px 10px; } }
 .dg :deep(.bpmn) { border-radius: 16px; }
 .none { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: var(--text-secondary); font-size: 14px; }
 .none.err { color: var(--color-error); }
@@ -242,5 +248,15 @@ onBeforeUnmount(() => ro?.disconnect())
   .dg { flex: none; height: 240px; min-height: 240px; }
   /* 전체 화면: the diagram takes what the screen has (the lane list scrolls under it) */
   .bt.full .dg { height: 62vh; min-height: 240px; }
+}
+/* a phone turned sideways (wider than the phone layout, a window about 400 high — the map's card is the window's height less 96): as on the
+   phone, the diagram low and whole and the lane list under it, the tab scrolling inside the card — the rest of the diagram was cut off below
+   the card and a finger could not drag it (2026-12-03 「가로 모드에서 bpmn 설정시에는 여전히 스크롤 안됨」) */
+@media (min-width: 761px) and (max-height: 560px) {
+  .bt { padding: 0 10px 10px; overflow-y: auto; }
+  .hint { display: none; }
+  /* (the diagram leaves a strip of the lane list showing under it in the card — vh first for a browser without dvh) */
+  .dg { flex: none; height: max(140px, calc(100vh - 220px)); height: max(140px, calc(100dvh - 220px)); min-height: 0; }
+  .bt.full .dg { height: 62vh; }
 }
 </style>

@@ -1134,9 +1134,11 @@ onBeforeUnmount(() => {
 /* (only the card takes what is left — the heading and the rows of tools above it keep their own height when the window is short) */
 .content > :not(.card) { flex-shrink: 0; }
 /* a short window: the map's card nearly as tall as the window, so scrolled down it fills the screen (not in full screen — its own rule;
-   vh first for a browser without dvh) */
+   vh first for a browser without dvh). Never taller than what shows under the top bar down to about 336 high (a phone's browser with its
+   address bar, turned sideways): a card taller than that left its panel's head — the close button — above the screen while its end showed,
+   or the end below it (2026-12-03 「가로 모드에서 bpmn 설정시에는 여전히 스크롤 안됨」) */
 @media (max-height: 560px) {
-  .pmap:not(.full) .content:not(.narrow) > .card { flex: none; height: max(300px, calc(100vh - 96px)); height: max(300px, calc(100dvh - 96px)); min-height: 0; }
+  .pmap:not(.full) .content:not(.narrow) > .card { flex: none; height: max(240px, calc(100vh - 96px)); height: max(240px, calc(100dvh - 96px)); min-height: 0; }
 }
 /* the tool buttons on a row of their own (a window narrower than the row: a phone turned sideways, a small laptop): a menu opens from the
    row's left edge — anchored to its button's right edge it ran off the window's left side (보기 · 고치기 — review #175) */

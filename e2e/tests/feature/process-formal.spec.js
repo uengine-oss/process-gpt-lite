@@ -21,6 +21,9 @@
 //   분석하고 … 다 연동이 되면 좋겠어요」): 건 · 할 일을 넣고 병목 보기 → BPMN — 병목 칠 · 꼬리표 · 굵은 흔한 길 · 범례 · 에이전트 구간, 지도 ↔ BPMN 에서
 //   패널은 그대로(다시 읽지 않음), 단계를 누르면 단계 패널, 고쳐 보기의 「→」, 시뮬레이션이 칠하는 동안은 시뮬레이션 · 닫으면 돌아옴, 휴대폰은 단계 단추마다
 //   F-PO-36 휴대폰 가로(915×412): 지도 · BPMN 화면이 아래로 스크롤되어 지도 칸이 화면 가득 — 큰 창은 그대로 한 화면(2026-12-01 08:45 녹화)
+//   F-PO-37 휴대폰 가로(915×412 · 844×390 · 주소 창이 보이는 915×340)의 BPMN 설정: 그림 전체 + 레인 목록, 손가락으로 밀어 맨 아래 레인 · 마지막 단계의
+//   설정을 열고 단계 패널 · 레인 시트 · 시뮬레이션 · 채택 전 점검 · 전체 화면의 레인 시트를 마지막 단추까지(2026-12-03 「가로 모드에서 bpmn 설정시에는
+//   여전히 스크롤 안됨」)
 // 자기 스택을 띄운다(lib/localStack.js — 실제 BFF(테넌트 pf-formal-e2e, PRO_BACKGROUND=0) + 로컬 Supabase + Vite, BFF :9141 · 웹 :5541). 로컬에는
 // Ontological 이 없어 회사 그래프만 BFF 안의 대역(server/test/fixtures/graphBoot.mjs, 제어 문 :9146)이고, 모델은 대역(:9147 — 문서 읽기에
 // 정해 둔 절차를 돌려준다)이다. 회사 · 사람은 지어낸 것(한빛정밀(주): 김도현 관리자 · 정하윤 영업 · 오세린 재무 · 문태경 대표).
@@ -1129,5 +1132,137 @@ test('F-PO-36 휴대폰 가로 — 지도 · BPMN 화면이 아래로 스크롤�
   expect(w.sh).toBeLessThanOrEqual(w.ch + 1)
   const wb = await wide.locator('.pmap > .content > .card').boundingBox()
   expect(wb.height).toBeGreaterThan(400)
+  await wide.context().close()
+})
+
+// 2026-12-03 시트(M-1201-09 다시): 「가로 모드에서 bpmn 설정시에는 여전히 스크롤 안됨」 — 가로로 돌린 휴대폰의 BPMN 탭은 데스크톱 배치였다: 그림은
+// 읽히는 크기에서 흐름의 앞부분만 보이고 나머지는 마우스로 끌어야 했는데, 손가락으로는 끌리지 않았고(밀면 화면만 움직임) 그림 칸이 지도 칸
+// 아래로 잘려 있었다. 아래 레인(재무 · 대표)과 오른쪽 단계의 설정(레인 시트 · 단계 패널)에 닿을 수 없었다. 높이 400 남짓의 창은 주소 창이
+// 있는 휴대폰 브라우저(915×340)에서 지도 칸이 보이는 곳보다 커서, 연 패널의 머리(닫기)와 끝을 함께 볼 수 없었다.
+const LANDSCAPES = [
+  LANDSCAPE,
+  { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3, locale: 'ko-KR' },
+  { viewport: { width: 915, height: 340 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2.625, locale: 'ko-KR' }, // 주소 창이 보이는 브라우저
+]
+// a finger's drag (Chromium's own touch scroll gesture — touch-action, the inner scroller first, then the page): dy < 0 brings up what is below
+async function finger(page, x, y, dy) {
+  page.cdp ||= await page.context().newCDPSession(page)
+  await page.cdp.send('Input.synthesizeScrollGesture', { x: Math.round(x), y: Math.round(y), yDistance: Math.round(dy), gestureSourceType: 'touch', speed: 1600 })
+}
+// where an element shows: its box clipped by every box around it that clips (scroll panes, the card, the page under the top bar) and the window
+const shown = (loc) => loc.evaluate((el) => {
+  const r = el.getBoundingClientRect()
+  let top = 0, bottom = innerHeight, left = 0, right = innerWidth
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const cs = getComputedStyle(n)
+    if (cs.overflowY === 'visible' && cs.overflowX === 'visible') continue
+    const b = n.getBoundingClientRect()
+    top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom); left = Math.max(left, b.left); right = Math.min(right, b.right)
+  }
+  return { top: Math.round(r.top), bottom: Math.round(r.bottom), clipTop: Math.round(top), clipBottom: Math.round(bottom),
+    whole: r.height > 0 && r.top >= top - 1 && r.bottom <= bottom + 1 && r.left >= left - 1 && r.right <= right + 1 }
+})
+// drag with a finger inside `area` until `target` shows whole — a drag at a time, at the middle of what shows of the area
+async function dragTo(page, area, target, what, tries = 12) {
+  for (let i = 0; ; i++) {
+    const t = await shown(target)
+    if (t.whole) return i
+    expect(i, `${what}: 손가락으로 ${tries}번 밀어도 다 보이지 않음 ${JSON.stringify(t)}`).toBeLessThan(tries)
+    const a = await shown(area)
+    const b = await area.boundingBox()
+    const y = (Math.max(a.top, a.clipTop) + Math.min(a.bottom, a.clipBottom)) / 2
+    await finger(page, b.x + Math.min(b.width / 2, 160), y, t.bottom > t.clipBottom ? -170 : 170)
+    await page.waitForTimeout(150)
+  }
+}
+// screenshots: every step at 915×412, the tab and the lane sheet at 844×390 (915×340 is checked, not shot)
+const snap = (page, name, what) => (name.startsWith('915x412') || (name.startsWith('844x390') && ['bpmn', 'lane-sheet-end'].includes(what)) ? shot(page, `${name}-${what}`) : null)
+// the panel's last control (buttons, folds, pickers — whatever is last in it)
+const lastControl = (side) => side.locator('.body').locator('button:visible, summary:visible, select:visible, input:visible, textarea:visible, a:visible').last()
+// the page at its end (the map's card under the top bar): the panel's head — its close button — shows together with its last control
+async function wholePanel(page, side, what) {
+  await page.locator('.pmap > .content').evaluate((el) => { el.scrollTop = el.scrollHeight })
+  expect((await shown(side.locator('header .x'))).whole, `${what}: 닫기 단추`).toBe(true)
+  expect((await shown(lastControl(side))).whole, `${what}: 마지막 단추`).toBe(true)
+}
+test('F-PO-37 휴대폰 가로 — BPMN 탭은 그림 전체와 레인 목록, 손가락으로 밀어 맨 아래 레인 · 마지막 단계의 설정을 열고 패널마다 마지막 단추까지(전체 화면도), 큰 창은 그대로', async ({ browser }) => {
+  test.setTimeout(600_000)
+  for (const size of LANDSCAPES) {
+    const { width: W, height: H } = size.viewport
+    const name = `${W}x${H}-37`
+    const page = await open(browser, KIM, size, `/process-map?proc=${encodeURIComponent(KEY)}&view=bpmn`)
+    await expect(page.locator('.bpmn[data-ready="1"]')).toBeVisible({ timeout: 20_000 })
+    const card = page.locator('.pmap > .content > .card')
+    const side = page.locator('aside.side')
+    // 그림은 흐름 전체를 낮게 — 지도 칸 아래로 잘리지 않고, 그 아래 레인 목록(휴대폰과 같은 것: 레인마다 배지와 단계 단추)
+    const lanes = page.getByTestId('onto-bpmn-lanes')
+    await expect(lanes, `${name}: BPMN 그림 아래 레인 목록`).toBeVisible()
+    await expect(page.getByTestId('onto-bpmn-lane-row')).toHaveCount(4)
+    const dg = await page.locator('.bt .dg').boundingBox()
+    const cb = await card.boundingBox()
+    expect(dg.y + dg.height, `${name}: 그림 칸의 아래 끝이 지도 칸 안`).toBeLessThanOrEqual(cb.y + cb.height + 1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), '가로 넘침 없음').toBe(true)
+    await snap(page, name, 'bpmn')
+    // 손가락으로 밀어 맨 아래 레인의 마지막 단계(대표 승인)까지 — 누르면 단계 패널, 패널 안을 밀어 마지막 단추까지(닫기 단추도 함께 보임)
+    const lastStep = page.getByTestId('onto-bpmn-step').last()
+    await expect(lastStep).toHaveAttribute('data-task', '대표 승인')
+    await dragTo(page, card, lastStep, `${name} 마지막 단계`)
+    await snap(page, name, 'lanes-end')
+    await lastStep.click()
+    await expect(side).toBeVisible()
+    await expect(side.getByTestId('onto-task-panel')).toBeVisible()
+    await dragTo(page, side.locator('.body'), lastControl(side), `${name} 단계 패널의 마지막 단추`)
+    await wholePanel(page, side, `${name} 단계 패널`)
+    await snap(page, name, 'step-panel-end')
+    await side.locator('header .x').click()
+    await expect(side).toHaveCount(0)
+    // 맨 아래 레인(대표)의 레인 시트 — 마지막 단추(프로세스 전체 템플릿 폴더)까지, 저장 단추도 손가락으로 닿는다
+    const lastRow = page.getByTestId('onto-bpmn-lane-row').last()
+    await dragTo(page, card, lastRow, `${name} 맨 아래 레인`)
+    await lastRow.click()
+    const sheet = page.locator('[data-testid=onto-lane-sheet][data-role="대표"]')
+    await expect(sheet).toBeVisible()
+    await dragTo(page, side.locator('.body'), sheet.getByTestId('onto-lane-save'), `${name} 레인 시트의 저장`)
+    await dragTo(page, side.locator('.body'), lastControl(side), `${name} 레인 시트의 마지막 단추`)
+    expect(await lastControl(side).evaluate((el) => !!el.closest('[data-testid=onto-lane-proc-folders]')), '레인 시트의 끝은 프로세스 전체 템플릿 폴더').toBe(true)
+    await wholePanel(page, side, `${name} 레인 시트`)
+    await snap(page, name, 'lane-sheet-end')
+    await side.locator('header .x').click()
+    // 시뮬레이션(탭의 도구 줄 — 목록을 내린 뒤에는 위로 밀어서) · 채택 전 점검(제목 줄)도 패널의 마지막 단추까지
+    for (const [btn, what, file] of [['onto-bpmn-sim', '시뮬레이션', 'simulation'], ['onto-adopt-button', '채택 전 점검', 'adopt']]) {
+      const b = page.getByTestId(btn)
+      await dragTo(page, page.locator('.pmap > .content'), b, `${name} ${what} 단추`)
+      await b.click()
+      await expect(side.getByTestId('onto-sim-panel')).toBeVisible()
+      await dragTo(page, side.locator('.body'), lastControl(side), `${name} ${what} 패널의 마지막 단추`)
+      await wholePanel(page, side, `${name} ${what} 패널`)
+      await snap(page, name, `${file}-end`)
+      await side.locator('header .x').click()
+      await expect(side).toHaveCount(0)
+    }
+    // 전체 화면: 그림 아래 레인 목록을 밀어 맨 아래 레인의 시트를 열고 마지막 단추까지
+    const fsb = page.getByTestId('onto-bpmn-fullscreen')
+    await dragTo(page, page.locator('.pmap > .content'), fsb, `${name} 전체 화면 단추`)
+    await fsb.click()
+    await expect(fsb).toHaveText(/나가기/)
+    await expect(lanes).toBeVisible()
+    await dragTo(page, page.locator('.bt'), lastRow, `${name} 전체 화면의 맨 아래 레인`)
+    await lastRow.click()
+    await expect(sheet).toBeVisible()
+    await dragTo(page, side.locator('.body'), lastControl(side), `${name} 전체 화면 레인 시트의 마지막 단추`)
+    await snap(page, name, 'full-lane-sheet-end')
+    await side.locator('header .x').click()
+    await page.keyboard.press('Escape')
+    await expect(fsb).toHaveText(/전체 화면/)
+    expect(page.errors).toEqual([])
+    await page.context().close()
+  }
+  // 큰 창(1280×860)은 그대로: 그림 위 레인 배지, 레인 목록은 없음, 한 화면
+  const wide = await open(browser, KIM, WIDE, `/process-map?proc=${encodeURIComponent(KEY)}&view=bpmn`)
+  await expect(wide.locator('.bpmn[data-ready="1"]')).toBeVisible({ timeout: 20_000 })
+  await expect(wide.getByTestId('onto-bpmn-lanes')).toHaveCount(0)
+  await expect(await laneBadge(wide, '대표')).toBeVisible()
+  const w = await wide.locator('.pmap > .content').evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }))
+  expect(w.sh).toBeLessThanOrEqual(w.ch + 1)
   await wide.context().close()
 })
