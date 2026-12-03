@@ -31,7 +31,7 @@ import { setName } from '../people.js'
 import { useApp } from '../stores/app.js'
 import { useSky } from '../stores/sky.js'
 import { BASE } from '../base.js'
-import { currentEnv } from '../install.js'
+import { kindNow } from '../install.js'
 import { googleErrorText } from '../googleBackWords.js'
 
 const route = useRoute()
@@ -194,8 +194,9 @@ const fromPortal = (() => {
   try { return BASE === '/lite' && localStorage.getItem('mobileView') === 'lite' } catch { return false }
 })()
 const toPortal = () => { location.assign('/definition-map?mobileView=desktop') }
-// 앱 설치: any time, not only when the card offers it — never inside the installed app, the Android wrapper or the desktop app
-const installRow = !currentEnv().appMode
+// 앱 설치: any time, not only when the card offers it — never inside the installed app, the Android wrapper or the desktop app,
+// but inside the portal's app window (Lite's own app not installed: kind 'otherApp', src/installEnv.js) it is there
+const installRow = computed(() => kindNow() !== 'none')
 const installOpen = ref(false)
 // 프로필 사진: the avatar at the top and Settings › 프로필 open the same sheet (users.profile, shared with Process GPT)
 const pictureOpen = ref(false)
