@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Icon from './Icon.vue'
+import PersonAvatar from './PersonAvatar.vue'
 import { useApp } from '../stores/app.js'
 import { whenText } from '../threadList.js'
 import { topicPath, topicsShown } from '../projectTopics.js'
@@ -22,6 +23,8 @@ const topics = computed(() => (topicsShown(app.topicList, app.topicFilter) ? app
       <div v-for="p in app.projects" :key="p.id" class="group">
         <button class="item" :class="{ on: app.activeId === p.id }" :data-project="p.id" @click="router.push(`/projects/${p.id}`)">
           {{ p.title }}
+          <!-- a project someone invited me into (server lib/projectMembers.js): whose it is -->
+          <span v-if="p.member && p.owner" class="badge shared" data-test="project-shared-badge" :data-owner="p.owner.id"><PersonAvatar :id="p.owner.id" :name="p.owner.name" size="xs" /><span>{{ p.owner.name }}님의 프로젝트</span></span>
           <span v-if="p.status === 'needs_input'" class="badge attn"><Icon name="alert" :size="14" /> 입력 필요</span>
           <span v-else-if="p.status === 'working'" class="badge"><span class="spin" /> 작업 중</span>
         </button>
@@ -49,6 +52,7 @@ const topics = computed(() => (topicsShown(app.topicList, app.topicFilter) ? app
 .new { margin-bottom: 14px; }
 .badge { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 9999px; font-size: 13px; font-weight: 500; letter-spacing: 0; background: var(--bubble-user-bg); color: var(--text-primary); }
 .badge.attn { background: #e0613f; color: #fff; }
+.badge.shared { gap: 5px; padding: 0 10px 0 4px; font-weight: 400; color: var(--text-secondary); }
 .spin { width: 12px; height: 12px; border-radius: 9999px; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
 /* a level down: the open project's sub-topics, indented under a thin line */
 .topics { display: flex; flex-direction: column; gap: 2px; margin: -4px 0 10px 2px; padding-left: 14px; border-left: 2px solid var(--field-bg); }

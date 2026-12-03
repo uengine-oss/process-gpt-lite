@@ -15,6 +15,9 @@ import { mainThread, getThread, addMessage, setThreadStatus } from './lib/store.
 import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.js'
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
+// 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
+import { projectMemberRoutes } from './routes/projectMembers.js'
+import * as PM from './lib/projectMembers.js'
 // 답을 공유(대화방 · 사람 · 문서) · 대화를 프로젝트로(확인 카드 · 템플릿 추천) — routes/answers.js
 import { answerRoutes } from './routes/answers.js'
 // 대화를 프로젝트로 옮기기(lib/conversationMove.js): GET · POST /conversations/:cid/move, …/move/undo, …/move/offer, …/place
@@ -655,9 +658,10 @@ app.get('/api/conversations', auth, async (req, res) => {
 // A project's sub-topics (lib/projectTopics.js): the conversations the context router told apart inside it, newest first — kept apart
 // from the main chat's (above). routed: whether this server classifies a project's messages at all (no router: none ever appear).
 app.get('/api/threads/:id/topics', auth, async (req, res) => {
-  const t = await getThread(req.user.id, req.params.id)
+  const t = await PM.projectFor(req.user.id, req.params.id)
   if (!t || t.kind !== 'project') return res.status(404).end()
-  const rows = await PT.topicsOf(req.user.id, t.id).catch(() => [])
+  // (kept under the owner's key: every member sees the same sub-topics)
+  const rows = await PT.topicsOf(t.user_id, t.id).catch(() => [])
   res.json({ routed: PT.enabled(), topics: req.lang === 'en' ? rows.map((r) => ({ ...r, summary: enSummary(r.summary) })) : rows })
 })
 
@@ -665,7 +669,10 @@ app.get('/api/threads/:id/topics', auth, async (req, res) => {
 app.get('/api/threads', auth, async (req, res) => {
   // (each with its folder: lib/folders/threadFolders.js)
   if (req.query.kind !== 'project') return res.json(await TF.withFolders([await mainThread(req.user.id)]).catch(async () => [await mainThread(req.user.id)]))
-  const rows = await q(`select * from pro_threads where user_id=$1 and kind='project' order by updated_at desc`, [req.user.id])
+  const own = await q(`select * from pro_threads where user_id=$1 and kind='project' order by updated_at desc`, [req.user.id])
+  // (and the projects others invited this person into, once accepted — marked member, with whose they are: lib/projectMembers.js)
+  const theirs = await PM.memberProjects(req.user.id).catch((e) => { console.warn('[project-members] list', e.message); return [] })
+  const rows = theirs.length ? [...own, ...theirs].sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)) : own
   res.json(await TF.withFolders(rows).catch(() => rows))
 })
 app.post('/api/threads', auth, async (req, res) => {
@@ -709,6 +716,8 @@ app.get('/api/threads/:id/rule', auth, async (req, res) => res.json({ rule: awai
 app.use('/api', turnRoutes(auth))
 // 프로젝트 계획(lib/projectNote.js): GET · PUT /threads/:id/note, POST /threads/:id/note/undo, PUT /threads/:id/rule {skill}
 app.use('/api', projectNoteRoutes(auth))
+// 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
+app.use('/api', projectMemberRoutes(auth))
 // 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
 app.use('/api', answerRoutes(auth))
 app.use('/api', conversationMoveRoutes(auth))
@@ -731,7 +740,7 @@ app.post('/api/threads/:id/rule/confirm', auth, async (req, res) => {
   res.json({ ok: true, choice })
 })
 app.get('/api/threads/:id/messages', auth, async (req, res) => {
-  const t = await getThread(req.user.id, req.params.id)
+  const t = await PM.projectFor(req.user.id, req.params.id)
   if (!t) return res.status(404).end()
   // (a project's plan is a row of its room but not a chat message: GET /api/threads/:id/note — lib/projectNote.js)
   res.json(await q(`select * from pro_messages where thread_id=$1 and kind <> 'note' order by created_at`, [t.id]))
@@ -764,7 +773,8 @@ app.post('/api/threads/:id/note', auth, async (req, res) => {
   res.json(await addMessage(req.user.id, t.id, 'agent', 'text', { text, note: true }))
 })
 app.post('/api/threads/:id/messages', auth, async (req, res) => {
-  const t = await getThread(req.user.id, req.params.id)
+  // (the owner's room, or a project this person is an accepted member of — their turn runs as them, in the room: lib/projectMembers.js)
+  const t = await PM.projectFor(req.user.id, req.params.id)
   if (!t) return res.status(404).end()
   // nothing to send: no words, no file, no dragged file (a composer that once cleared a chip still being checked sent this — PR #45 review)
   const has = (x) => Array.isArray(x) && x.length > 0
@@ -823,7 +833,7 @@ async function postMessage(req, res, t, clientId) {
 // 멈추기: the answer being written in this thread (deepagents /chat/stop), or its browser task.
 // Messages waiting their turn (대기) then go ahead.
 app.post('/api/threads/:id/stop', auth, async (req, res) => {
-  const t = await getThread(req.user.id, req.params.id)
+  const t = await PM.projectFor(req.user.id, req.params.id)
   if (!t) return res.status(404).end()
   const r = await stopTurns({ user: req.user, session: req.session, threadId: t.id, conversation: req.body?.conversation ? String(req.body.conversation) : null })
   // (a conversation that is not this person's — review 11-25 #1)

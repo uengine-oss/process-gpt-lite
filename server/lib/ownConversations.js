@@ -72,7 +72,9 @@ export async function ownsConversation(userId, conv) {
                          union all
                          select 1 from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id::text=$1
                            and (m.content->>'conv'=$2 or m.content->'conv'->>'id'=$2 or m.content->'context'->>'conversationId'=$2) limit 1`, [String(userId), id])
-  return hit ? { kind: 'conversation' } : null
+  if (hit) return { kind: 'conversation' }
+  // (a conversation of a project others invited this person into, once accepted — its own one or a sub-topic: lib/projectMembers.js)
+  return import('./projectMembers.js').then((PM) => PM.memberConversation(userId, id)).catch(() => null)
 }
 
 // What a conversation of its own holds that the agent never saw (review 11-25 #8): its brief, a skill run's result, a timer card, a

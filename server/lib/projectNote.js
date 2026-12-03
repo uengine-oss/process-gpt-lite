@@ -628,10 +628,18 @@ export async function historyOf(threadId, limit = DEFAULTS.keepRows) {
   })
 }
 export async function getNote(userId, threadId) {
-  if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
-  const row = await noteRow(userId, threadId)
+  // (a member of a project shared with them reads the same plan — the owner's — without editing it: lib/projectMembers.js)
+  let owner = userId
+  let readOnly = false
+  if (!(await ownedProject(userId, threadId))) {
+    const t = await import('./projectMembers.js').then((PM) => PM.projectFor(userId, threadId)).catch(() => null)
+    if (!t?.member || t.kind !== 'project') throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
+    owner = String(t.user_id)
+    readOnly = true
+  }
+  const row = await noteRow(owner, threadId)
   return { note: row?.note || emptyNote(), id: row?.id || null, at: row?.at || null, skills: browserSkills().map((s) => ({ name: s.name, label: s.label || s.name })),
-    history: await historyOf(threadId) }
+    history: await historyOf(threadId), ...(readOnly ? { readOnly: true } : {}) }
 }
 export async function editNote(userId, threadId, body) {
   if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))

@@ -3,7 +3,10 @@
 import { config } from '../config.js'
 import { chat } from './llm.js'
 import { q } from './supa.js'
-import { addMessage, history, getThread, setThreadStatus } from './store.js'
+import { addMessage, history, setThreadStatus } from './store.js'
+// (the room a turn runs in: the owner's, or a project the person is an accepted member of — their turn runs as them in it; the chat stays
+// its owner's: lib/projectMembers.js)
+import { turnThread as getThread, membersNote } from './projectMembers.js'
 import { runBrowserTask, runningIn, waitingIn, activeIn, activeAllIn, answerWaiting, steer as steerBrowser } from './browser.js'
 import * as BQ from './browserQueue.js'
 import * as AB from './agentBrowser.js'
@@ -234,6 +237,24 @@ const ROUTER_TOOLS = [
           ack: { type: 'string', description: '해요체 한 문장: 아래 카드에서 프로젝트를 고르고 확인하면 옮긴다고(옮겼다고 말하지 말 것)' },
         },
         required: ['ack'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      // 프로젝트에 사람 초대 (lib/projectMembers.js — 2026-12-04 녹화: 「이 프로젝트는 나 혼자 소유하는게 아니라 여러 사람이 하는거지」, and the agent
+      // answered an invite request by describing a 「참여자 메뉴」 that does not exist)
+      name: 'invite_to_project',
+      description: 'Invite teammates into this project (or a project the person names) so they take part in its room with the person — see the same conversation and give work to the same AI: «문태오님을 이 프로젝트에 초대해 줘», «팀장님도 이 프로젝트에 같이 하자고 불러 줘», «add Taeo to the onboarding project». Each invited person gets a notice and joins only after they accept. NOT for telling a teammate about something (notify_member), not for handing work over to someone (넘기기 · 인계), and not for sharing one answer or file. There is no members menu or sharing screen to point to: this tool is how it is done.',
+      parameters: {
+        type: 'object',
+        properties: {
+          people: { type: 'array', items: { type: 'string' }, description: 'The people to invite, each as the person said them — a name or an e-mail, without titles (팀장님 → the name if said, else as said)' },
+          project: { type: 'string', description: 'The project name the person said, exactly as they said it — empty for this project' },
+          ack: { type: 'string', description: '해요체 한 문장: 초대를 보낸다고, 받는 사람이 수락해야 함께한다고(이미 함께한다고 말하지 말 것)' },
+        },
+        required: ['people', 'ack'],
       },
     },
   },
@@ -690,7 +711,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   const th = conversation?.id ? await getThread(userId, threadId) : null
   const topicConv = th?.kind === 'project' && await PT.isTopic(userId, th, conversation.id).catch(() => false) ? String(conversation.id) : null
   // a project room (its plan, its judge — lib/projectNote.js, lib/roomRules.js); a turn a habit started is not the person's words there
-  const project = !habitId && (th || await getThread(userId, threadId).catch(() => null))?.kind === 'project'
+  const roomOf = th || await getThread(userId, threadId).catch(() => null)
+  const project = !habitId && roomOf?.kind === 'project'
   // fresh: 「이미 한 요청」 카드에서 「그래도 새로 하기」(또는 허락 뒤 다시 답하기) — 같은 요청 알아보기를 건너뛴다
   // (run again: the message already in the chat with these words — typedBy: Lite marked it as the person's own typed words, content.typed;
   // words that are not such a message — a habit offer's action the person accepted, say — find none)
@@ -861,7 +883,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // it may set what this room does with the links and files put in it (set_rule), or be one of those (run_rule).
   // (recording 2026-11-21: the rule's first sentence went down a shortcut to the agent first and came back as
   // "PowerPoint 를 만든다") A reply to a process draft the room is waiting on is that draft's, not the room's.
-  const room = project
+  // (a member's message — a project others invited them into — is not read by the room's judge: the room's rule and plan are its owner's
+  // to set; the member's words go on as any request — lib/projectMembers.js)
+  const room = project && !roomOf?.member
   // (「① … 마저 끝내고 → ② …」 decided above: the rest of this message is ②, not the room's rule or words for a task — 2026-11-25 review)
   if (room && !again && !composed && !store?.after && !generationPending(threadId)) {
     // 프로젝트 계획(lib/projectNote.js): the judge reads the plan's purpose and what it keeps to with the rule; a project with no plan has one
@@ -1224,6 +1248,18 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
         console.warn('[conv-move] offer', e.message)
         await addMessage(userId, threadId, 'agent', 'text', { text: L('옮기기 카드를 만들지 못했어요. 대화 위의 「다른 대화 ▾」에서 「프로젝트로 옮기기」를 눌러 주세요.', "I couldn't prepare the move card. Use 「Move to a project」 under 「Other conversations ▾」 above the conversation.") })
       })
+      break
+    }
+    case 'invite_to_project': {
+      // invitations only on words the person typed themselves (as a guardrail change — lib/guardrailChat.js ownWords); names matched on the team
+      // list, several who fit asked back, nobody guessed; each invitee still accepts (lib/projectMembers.js)
+      const GC = await import('./guardrailChat.js')
+      const own = GC.ownWords({ typed, text, composed, habitId, handback, again, againTyped: !!said?.typedBy, accepted: !!store?.accepted })
+      await (await import('./projectMembers.js')).inviteByWords(user, { threadId, people: args.people, project: args.project, own, tag: ackTag })
+        .catch(async (e) => {
+          console.warn('[project-members] invite tool', e.message)
+          await addMessage(userId, threadId, 'agent', 'text', { text: L('초대를 보내지 못했어요. 프로젝트 위의 「초대」로 다시 해 주세요.', "I couldn't send the invitation. Try again with 「Invite」 above the project."), ...ackTag })
+        })
       break
     }
     case 'change_guardrail': {
@@ -1773,6 +1809,8 @@ export async function stopTurns({ user, session, threadId, conversation }) {
   if (!list.length && !theirs) return { stopped: 0, refused: true, waiting: turns.waiting({ userId: user.id, threadId }).length }
   if (!list.length) {
     const thread = await getThread(user.id, threadId)
+    // (a member of a shared project stops only their own turns: the room's conversation may be answering someone else's — lib/projectMembers.js)
+    if (thread?.member) return { stopped: 0, waiting: turns.waiting({ userId: user.id, threadId }).length }
     const conv = conversation || thread?.conversation_id
     // (no turn here — Lite started again while the agent's run went on: the browser tasks that run started on the person's request stop
     // too, and the request counts as answered, so its next call only reads — lib/agentBrowser.js stopRequests)
@@ -2125,8 +2163,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // 프로젝트 계획(lib/projectNote.js): every turn of a project, in whichever sub-topic — a sub-topic has its own history, and the plan changes
   // (design §4.3); background — the message decides
   // (not with an answer that resumes a run: deepagents goes on from the question and does not read the message — the plan waits for the next turn)
-  const planMsg = thread?.kind === 'project' && mode !== 'skill' && !narrow && !resume ? planForAgent(turn.conv || thread?.conversation_id, await PN.noteRow(user.id, threadId).catch(() => null)) : { text: '', commit: () => {} }
-  const projectPlan = planMsg.text
+  // (the plan is the owner's: a member's turn reads the same one — lib/projectMembers.js)
+  const planMsg = thread?.kind === 'project' && mode !== 'skill' && !narrow && !resume ? planForAgent(turn.conv || thread?.conversation_id, await PN.noteRow(thread?.user_id || user.id, threadId).catch(() => null)) : { text: '', commit: () => {} }
+  // 이 프로젝트의 사람들(lib/projectMembers.js membersNote): who is in the room, and how inviting works here (a room of one too: asked to
+  // invite someone, the agent described a 「참여자 메뉴」 that does not exist — 2026-12-04 녹화)
+  const roomPeople = thread?.kind === 'project' && mode !== 'skill' && !narrow && !resume ? await membersNote(thread).catch(() => '') : ''
+  const projectPlan = [planMsg.text, roomPeople].filter(Boolean).join('\n\n')
   // 이 방의 브라우저 작업(lib/projectTopics.js taskNote): what the room's tasks under way or lately ended stand at and brought back — data the
   // agent answers a question about them from (2026-12-01: 「왜 podcast 는 만들어놓고 안줘?」 answered from an older conversation's podcast)
   // (a person's own words only — not a message the server composed (a task's handback: the agent reads that task's result with

@@ -1,0 +1,28 @@
+// 프로젝트를 여럿이(lib/projectMembers.js — spec openspec/specs/project-room 「프로젝트를 여럿이」): the people of a project room.
+//   GET    /threads/:id/members           → { owner, members: [{id, name, email, state, invitedBy, invitedAt}], me: {mine, member}, ready }
+//                                           (the owner or an accepted member; anyone else 404 — a project of someone else's stays unseen)
+//   POST   /threads/:id/members {userIds} → { invited, already } — the owner or an accepted member, teammates only (403), 503 not_ready
+//                                           without the table (sql/077)
+//   POST   /threads/:id/members/answer {choice: accept | decline} → { project } | { declined: true } — the invitee
+//   DELETE /threads/:id/members/:uid     → { ok } — oneself: leave; someone else: the owner takes them out
+import express from 'express'
+import * as PM from '../lib/projectMembers.js'
+
+const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
+  if (!e.status) console.warn('[project-members]', e.stack || e.message)
+  res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) })
+})
+
+export function projectMemberRoutes(auth) {
+  const r = express.Router()
+  r.get('/threads/:id/members', auth, (req, res) => send(res, (async () => {
+    const t = await PM.projectFor(req.user.id, req.params.id)
+    if (!t || t.kind !== 'project') throw Object.assign(new Error('not found'), { status: 404 })
+    const m = await PM.membersOf(t)
+    return { ...m, me: { mine: !t.member, member: !!t.member }, ready: PM.ready() }
+  })()))
+  r.post('/threads/:id/members', auth, (req, res) => send(res, PM.invite(req.user, req.params.id, req.body?.userIds)))
+  r.post('/threads/:id/members/answer', auth, (req, res) => send(res, PM.answer(req.user, req.params.id, req.body?.choice)))
+  r.delete('/threads/:id/members/:uid', auth, (req, res) => send(res, PM.remove(req.user, req.params.id, req.params.uid)))
+  return r
+}

@@ -18,6 +18,8 @@ import ConversationMoveSheet from '../components/ConversationMoveSheet.vue'
 import { topicPath } from '../projectTopics.js'
 import { followedNotice, movedNotice, backNotice } from '../convMove.js'
 import ProjectFolderBar from '../components/folders/ProjectFolderBar.vue'
+// 프로젝트를 여럿이: the project's people and 「초대」 at the top of its room (server lib/projectMembers.js)
+import ProjectMembers from '../components/ProjectMembers.vue'
 import ArtifactStack from '../components/ArtifactStack.vue'
 import ArtifactList from '../components/ArtifactList.vue'
 import Composer from '../components/Composer.vue'
@@ -347,6 +349,7 @@ function onConnect() {
           <template v-else-if="app.mode === 'chat' && app.activeId === app.mainThread?.id" #header><ConversationBar /></template>
           <!-- a project: its folder (when it works in one) and its sub-topics (the same bar as the main chat's conversations — src/projectTopics.js) -->
           <template v-else-if="app.mode === 'project' && app.projectOpen" #header>
+            <ProjectMembers :thread="app.active" />
             <ProjectFolderBar v-if="app.active?.folder?.mode === 'project'" :thread="app.active" />
             <ConversationBar :project="app.active" />
           </template>

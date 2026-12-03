@@ -86,6 +86,10 @@ export const useApp = defineStore('app', {
     // an AI answer whose 「공유」 sheet is open (AnswerShareSheet.vue — server lib/answerShare.js): {msg, step: 'menu' | 'room'}, or null
     answerShare: null,
     planTick: {},              // threadId -> bumps when the project's plan changed (server event projectNote)
+    // 프로젝트를 여럿이(server lib/projectMembers.js): threadId -> bumps when its people changed (server event project.members —
+    // ProjectMembers.vue reads them again); the invite sheet open ({threadId, step: 'members' | 'pick'} — ProjectInviteSheet.vue), or null
+    membersTick: {},
+    projectInvite: null,
     // threadId -> the project's plan as its owner reads it (GET /threads/:id/note — ProjectNote.vue loads it), null when it cannot be read
     // (another person's room: 404): the files' pile shows it beside the files, 「산출물 · 계획」 (ArtifactStack.vue · ArtifactList.vue)
     plans: {},
@@ -324,6 +328,23 @@ export const useApp = defineStore('app', {
     },
     openTodo(t) { return api(`/todos/${t.id}/open`, { method: 'POST' }) },
     async loadProjects() { this.projects = await api('/threads?kind=project') },
+    // a project's people (owner first, then the members — accepted and invited) and whether this person owns it or is a member
+    projectMembers(threadId) { return api(`/threads/${threadId}/members`) },
+    async inviteToProject(threadId, userIds) {
+      const r = await api(`/threads/${threadId}/members`, { method: 'POST', body: { userIds } })
+      this.membersTick = { ...this.membersTick, [threadId]: (this.membersTick[threadId] || 0) + 1 }
+      return r
+    },
+    // oneself: leave; someone else: the owner takes them out (an invitation not answered yet too)
+    async removeProjectMember(threadId, userId) {
+      const r = await api(`/threads/${threadId}/members/${userId}`, { method: 'DELETE' })
+      this.membersTick = { ...this.membersTick, [threadId]: (this.membersTick[threadId] || 0) + 1 }
+      if (userId === this.me?.user?.id) {
+        this.projects = this.projects.filter((p) => p.id !== threadId)
+        if (this.projectInvite?.threadId === threadId) this.projectInvite = null
+      }
+      return r
+    },
     // What happened while the live events did not reach this page (src/api.js 'reconnect' — a phone that slept, a network that dropped;
     // or the page coming back after a while hidden): read again, not waited for. The 2026-12-01 recording: a turn ended while the phone
     // slept, and 50 minutes later its room still said 「찾아보는 중」 with no answer — the end, the answer and its 32 file cards were events
@@ -391,10 +412,14 @@ export const useApp = defineStore('app', {
         else if ((type === 'status' || type.startsWith('turn.')) && d?.threadId) syncWatch.rooms.add(d.threadId)
       }
       if (type === 'message') {
+        // (a room this page never read — a project someone just let me into: its first live line is not all of it; read whole when opened)
+        if (d.thread_id && !this.messages[d.thread_id]) unread.add(d.thread_id)
         const list = (this.messages[d.thread_id] ||= [])
         const i = list.findIndex((m) => m.id === d.id)
         // the server's copy of a message shown before it was saved (새 프로젝트) takes its place
-        const mine = i < 0 && d.role === 'user' && d.kind === 'text' ? list.findIndex((m) => m.content?.local) : -1
+        // (only my own: in a project shared with others, someone else's message — content.by — is never my copy's)
+        const byOther = !!d.content?.by?.id && !!this.me?.user?.id && d.content.by.id !== this.me.user.id
+        const mine = i < 0 && d.role === 'user' && d.kind === 'text' && !byOther ? list.findIndex((m) => m.content?.local) : -1
         if (i >= 0) list[i] = d
         else if (mine >= 0) list[mine] = d
         else {
@@ -422,6 +447,10 @@ export const useApp = defineStore('app', {
         this.onConversationMove(type, d)
       } else if (type === 'projectNote') {
         this.planTick = { ...this.planTick, [d.threadId]: (this.planTick[d.threadId] || 0) + 1 }
+      } else if (type === 'project.members') {
+        this.membersTick = { ...this.membersTick, [d.threadId]: (this.membersTick[d.threadId] || 0) + 1 }
+        // (taken out of a project, or left it on another device: it leaves the list)
+        if (d.gone) this.projects = this.projects.filter((p) => p.id !== d.threadId)
       } else if (type === 'thread') {
         // (merged: a status-only event carries no folder, the thread keeps the one it has)
         if (d.id === this.mainThread?.id) this.mainThread = { ...this.mainThread, ...d }
