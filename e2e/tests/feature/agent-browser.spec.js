@@ -25,6 +25,8 @@
 //           언급한 사이트와 같지」)
 //   F-AB-11 PC · 휴대폰 390: 계획도 규칙도 없는 방에서 링크만 보내 읽기만 한 작업에 「스튜디오에서 다시해봐」 — 처음 말과 이 말로 다시 정해 내
 //           계정으로 이어서 만든다(2026-12-02 운영: 「다시해봐」가 읽기만 하던 작업을 사이트 없이 이어 받았다)
+//   F-AB-12 PC · 휴대폰 390: 슬라이드를 만드는 여러 칸 페이지(가운데 긴 요약, 오른쪽 칸 끝의 「슬라이드 자료 생성 중...」)에서 기다리기 —
+//           기다림 판정이 그 표시를 보고 기다리며, 표시가 사라지면 끝난다(2026-12-02 운영: 기다리기 31번이 거절되어 동작 40번 한도에서 멈춤)
 // 자기 스택(lib/localStack.js: 회사 agentbrowser-ui 의 BFF + Vite, 9061 · 5461 부터 빈 포트)을 띄우고 지운다. 가짜 모델 · 판정(9066)과
 // 가짜 deepagents(9067)는 이 파일이 띄운다 — 가짜 deepagents 는 스트림 도중에 Lite 의 /mcp/browser 를 사람의 토큰과 X-Conversation-Id 로
 // 부른다. 사이트는 server/test/fixtures/studio.mjs(생성을 누르면 몇 초 뒤 다운로드). 브라우저 작업은 그 BFF 의 진짜 Chromium 이 한다.
@@ -64,10 +66,11 @@ const ASK = {
   tube: '튜브 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
   tubeone: '튜브원 스튜디오에서 오디오 보고서를 만들어서 받아 줘',
   again: '스튜디오에서 다시해봐',
+  panels: '노트 스튜디오에서 슬라이드 자료를 만들어 줘',
 }
 // (the person's room rule for F-AB-07 — their own words, as the room's notice message keeps them)
 const RULE_SAID = '앞으로 이 방에 올리는 링크는 스튜디오에서 오디오 보고서로 만들어 줘'
-const caseOf = (t) => (t.includes('튜브원 스튜디오') ? 'tubeone' : t.includes('튜브 스튜디오') ? 'tube' : t.includes('판단이 느린 날') ? 'slow' : t.includes('판단이 오지 않는 날') ? 'unread' : t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes(ASK.link) ? 'link' : 'audio')
+const caseOf = (t) => (t.includes('노트 스튜디오') ? 'panels' : t.includes('튜브원 스튜디오') ? 'tubeone' : t.includes('튜브 스튜디오') ? 'tube' : t.includes('판단이 느린 날') ? 'slow' : t.includes('판단이 오지 않는 날') ? 'unread' : t.includes('목소리') ? 'ask' : t.includes('끝나면 이어서') ? 'handback' : t.includes('다른 사람 대화') ? 'other' : t.includes('목록을 보기 좋게') ? 'tidy' : t.includes(ASK.link) ? 'link' : 'audio')
 const GOAL = {
   audio: '스튜디오에서 오디오 보고서를 생성하고 다운로드한다',
   ask: '스튜디오에서 어느 목소리로 할지 사람에게 물어 정한 뒤 오디오를 만든다',
@@ -78,6 +81,7 @@ const GOAL = {
   unread: '스튜디오에서 오디오 보고서를 만들어 받는다(판단이 오지 않는 날)',
   tube: '튜브 스튜디오에서 오디오 보고서를 만들어 받는다',
   tubeone: '튜브원 스튜디오에서 오디오 보고서를 만들어 받는다',
+  panels: '노트 스튜디오에서 슬라이드 자료가 다 만들어질 때까지 기다린다',
 }
 const WAIT_MS = { audio: 7000, ask: 1000, handback: 9000, link: 2000, slow: 2000, unread: 2000, tube: 2000, tubeone: 2000 }
 const readings = [] // the site readings the fake model got: {model, said: 'slow' | 'unread' | …} (F-AB-08)
@@ -104,6 +108,11 @@ function browserMove(goal, b) {
     const chose = /chose: (.*?)\. Continue/.exec(lastTool(b))?.[1] || /"(.*)"/.exec(lastTool(b))?.[1] || ''
     if (!s.noted) { s.noted = chose || '(답 없음)'; return ['note', { text: `고른 목소리: ${s.noted}` }] }
     return ['finish', { summary: `${s.noted}로 오디오를 만들었어요.` }]
+  }
+  // (F-AB-12: the slides are being made on a page of panels — wait for its own status to go, as the NotebookLM skill says)
+  if (kase === 'panels') {
+    if (!b.messages.some((m) => m.role === 'tool')) return ['wait_for_page', { minutes: 2, gone_text: '생성 중' }]
+    return ['finish', { summary: /^refused/.test(lastTool(b)) ? '기다리지 못했어요.' : '슬라이드 자료가 다 만들어졌어요.' }]
   }
   // (F-AB-09: type a title first — typing on a site the person did not name asks; on one they named it goes on)
   if ((kase === 'tube' || kase === 'tubeone') && !s.typed && el(b, '제목')) { s.typed = true; return ['type', { i: el(b, '제목').i, text: '시연 보고서' }] }
@@ -158,7 +167,10 @@ function answerLlm(b) {
 // (the effect gate — server lib/browser.js EFFECT_OPTIONS: removing cannot be undone, generating stays in the person's own workspace)
 const effectOf = (state) => { const c = /Control: "([^"]*)"/.exec(state)?.[1] || /Web address: "([^"]*)"/.exec(state)?.[1] || ''; return /삭제|delete/i.test(c) ? { irreversible: 0.92 } : /생성|제목/.test(c) ? { own: 0.9 } : { look: 0.9 } }
 // (F-AB-11: 「스튜디오에서 다시해봐」 goes on with the task that just ended — lib/browserQueue.js resume, more0)
-const judgeOf = (keys, state = '') => (keys.includes('irreversible') ? effectOf(state) : keys.includes('login_needed') ? { ok: 1 } : keys.includes('idle') ? { busy: 1 }
+// (F-AB-12: on the made-up notebook of panels the busy check says 「at work」 only when what it reads holds the status line itself —
+// 「슬라이드 자료 생성 중...」, after the long summary — a stand-in for a judge that sees the status; elsewhere it says busy as before)
+const busyOf = (state) => (!state.includes('가상 노트북') ? { busy: 1 } : state.includes('슬라이드 자료 생성 중...') ? { busy: 0.95, idle: 0.05 } : { idle: 0.95, busy: 0.05 })
+const judgeOf = (keys, state = '') => (keys.includes('irreversible') ? effectOf(state) : keys.includes('login_needed') ? { ok: 1 } : keys.includes('idle') ? busyOf(state)
   : keys.includes('more0') && state.includes(ASK.again) ? { more0: 0.95, none: 0.05 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { other: 1 })
 
 // ---- the fake deepagents: to-dos, then Lite's /mcp/browser in the middle of its stream, then the answer from the result ----
@@ -200,6 +212,7 @@ async function runAgent(body, res) {
   }
   const args = c === 'tidy' ? { goal: GOAL.tidy, start_url: `${notes.url}/notebooks?n=3` }
     // (F-AB-09: the agent starts on the skill's other host — the same service)
+    : c === 'panels' ? { goal: GOAL.panels, start_url: `${site.url}panels?ms=8000`, skill: 'fake-studio' }
     : c === 'tube' || c === 'tubeone' ? { goal: GOAL[c], start_url: `${site.url.replace('127.0.0.1', 'tube.localhost')}?ms=${WAIT_MS[c]}`, skill: c === 'tube' ? 'fake-tube' : 'fake-tube-one' }
     : { goal: GOAL[c], start_url: `${site.url}?ms=${WAIT_MS[c]}`, skill: 'fake-studio' }
   say({ type: 'token', content: '스튜디오 사이트에서 직접 만들게요.' })
@@ -738,3 +751,27 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     await p.context().close()
   })
 }
+
+for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
+  test(`F-AB-12 ${label}: 슬라이드를 만드는 여러 칸 페이지에서 기다린다 — 오른쪽 칸 끝의 진행 표시를 판정이 보고, 표시가 사라지면 끝난다`, async ({ browser }) => {
+    test.setTimeout(120_000)
+    const phone = opts === PHONE
+    delete runs[GOAL.panels]
+    const tid = await clearMain(A)
+    const p = await open(browser, A, opts)
+    await send(p, ASK.panels)
+    const row = taskRow(p)
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    // waiting — not turned down: the card says what it waits for
+    await expect(p.getByText(/「생성 중」 사라지기를 기다리는 중/).first()).toBeVisible({ timeout: 30_000 })
+    if (phone) expect(await noOverflow(p)).toBe(true)
+    await row.scrollIntoViewIfNeeded()
+    await shot(p, `f-ab-12-${phone ? 'phone' : 'pc'}-wait-panels`)
+    await expect(answers(p).last().locator('.bubble')).toContainText('슬라이드 자료가 다 만들어졌어요.', { timeout: 60_000 })
+    const [task] = (await tasksOf(A.id)).filter((t) => t.thread_id === tid)
+    expect(task.content.state).toBe('done')
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  })
+}
+
