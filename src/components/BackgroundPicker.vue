@@ -22,6 +22,10 @@ const skySwatch = computed(() => { const p = sky.palette; return { background: `
 const chosen = computed(() => bg.current?.id || null)
 // the colour chosen with 「다른 색」 (not one of the presets): its own dot, marked chosen
 const custom = computed(() => (bg.color && !PRESETS.some((c) => c.hex === bg.color) ? bg.color : null))
+// the value the system picker opened with: Escape puts it back with an `input` — that is no colour to show, the preview ends
+const opened = ref(null)
+function moved(v) { if (v === opened.value) bg.endPreview(); else bg.previewPick(v) }
+function chose(v) { opened.value = v; bg.pickColor(v) }
 // a theme the person chose (낮 · 밤) draws a colour its ink does not read on through a veil (sky/solid.js): said, with the way to the
 // colour as it is (「자동」 lets the colour pick the theme)
 const veiled = computed(() => {
@@ -56,7 +60,7 @@ watch(() => bg.list.length, async (n) => {
         <span class="pic" :style="skySwatch" />
         <span class="lbl">하늘</span>
       </button>
-      <button v-for="c in bg.list" :key="c.id" class="tile press" data-test="bg-tile" :data-id="c.id" :aria-pressed="chosen === c.id"
+      <button v-for="c in bg.tiles" :key="c.id" class="tile press" data-test="bg-tile" :data-id="c.id" :aria-pressed="chosen === c.id"
         :class="{ on: chosen === c.id }" :title="`${c.title} · ${c.author}`" @click="bg.pick(c)">
         <span class="pic" :style="c.color ? { backgroundColor: c.color } : null">
           <img v-if="!thumbBroken[c.id]" :src="c.thumb" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" @error="thumbBroken = { ...thumbBroken, [c.id]: true }" />
@@ -76,7 +80,8 @@ watch(() => bg.list.length, async (n) => {
         <span class="dot" :class="{ any: !custom }" :style="custom ? { backgroundColor: custom } : null" />
         <span class="ol">다른 색</span>
         <input type="color" class="native" data-test="bg-color-custom" aria-label="다른 색" :value="bg.color || DEFAULT_PICK"
-          @input="bg.previewPick($event.target.value)" @change="bg.pickColor($event.target.value)" @blur="bg.endPreview()" />
+          @focus="opened = $event.target.value" @click="opened = $event.target.value"
+          @input="moved($event.target.value)" @change="chose($event.target.value)" @blur="bg.endPreview()" />
       </label>
     </div>
     <p v-if="veiled === 'light'" class="note" data-test="bg-color-veiled">낮 테마에서는 글이 잘 보이도록 색을 밝게 보여 드려요. 설정 › 시스템 설정에서 테마를 「자동」으로 바꾸면 고른 색 그대로 보여요.</p>

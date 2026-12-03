@@ -35,7 +35,8 @@ async function share() {
 <template>
   <div class="panel glass" data-test="weather-panel">
     <div class="head">
-      <Icon :name="sky.isDay ? 'sun' : 'moon'" :size="20" />
+      <!-- the sun or the moon of the sky (a chosen theme's sky), never the theme a solid colour picked in 「자동」 -->
+      <Icon :name="sky.palette.isDay ? 'sun' : 'moon'" :size="20" data-test="wx-icon" />
       <span class="date" data-test="wx-date" data-no-i18n>{{ dateLabel }}</span>
       <span v-if="term" class="term" data-test="wx-term" :title="termTitle" data-no-i18n>{{ term.name }}</span>
       <span class="place">{{ sky.place?.place || '—' }}</span>

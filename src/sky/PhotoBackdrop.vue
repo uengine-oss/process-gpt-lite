@@ -75,8 +75,9 @@ function loaded(l) {
   if (!layers.value.includes(l)) return
   l.loaded = true
   l.shown = true
-  // the layers under it go once it has faded in
-  later(() => { layers.value = layers.value.filter((x) => x === l || x.key > l.key) }, reduced ? 0 : FADE + 100)
+  // the layers under it go once it has faded in — unless it went first (the backdrop went back to the photo under it meanwhile:
+  // the picker closed without a choice, a failed save, the same photo again — that photo stays)
+  later(() => { if (layers.value.includes(l)) layers.value = layers.value.filter((x) => x === l || x.key > l.key) }, reduced ? 0 : FADE + 100)
 }
 function failed(l) {
   bg.markFailed(l.photo.id)

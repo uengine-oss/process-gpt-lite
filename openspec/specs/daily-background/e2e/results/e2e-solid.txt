@@ -1,23 +1,26 @@
-# 화면 시험 — 2026-12-03, feat/bg-solid-color (origin/main 6f28aaac 위 작업 트리)
+# 화면 시험 — 2026-12-03, feat/bg-solid-color (0313bc36 + 독립 검토 반영)
 
 서버 :8887(PRO_BG_COMMONS_API=http://127.0.0.1:59971/w/api.php) · Vite :5287 · Playwright Chromium, 한 워커
 ```
 cd e2e && ~/.claude/tools/lite/reclock.sh run bgcolor -- env PGPT_URL=http://localhost:5287 API_URL=http://127.0.0.1:8887 RT_WORKERS=1 npx playwright test tests/feature/daily-background.spec.js --project=feature
 ```
 
-Running 14 tests using 1 worker
-  ✓   1 [feature] › tests/feature/daily-background.spec.js:122:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-01 날짜 · 절기와 그날의 후보: 하늘이 첫 칸, 사진 6~10장에 주제 이름(절기 · 시간대 · 오늘의 사진 …), 출처는 그 사이트의 CDN (2.4s)
-  ✓   2 [feature] › tests/feature/daily-background.spec.js:153:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-02 고르면 바로 배경이 바뀌고 출처(제목 · 작가 · 라이선스 · 출처)가 붙는다 · 새로 고쳐도 · 다른 기기(휴대폰)에서도 그대로 (6.7s)
-  ✓   3 [feature] › tests/feature/daily-background.spec.js:194:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-03 「오늘만」은 다음 날 하늘로(가짜 시계) · 「계속 두기」는 다음 날에도 남는다 (11.6s)
-  ✓   4 [feature] › tests/feature/daily-background.spec.js:227:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-04 하늘로 돌아가기: 하늘 칸을 누르면 사진이 사라지고(출처도), 저장된 선택도 없다 · 무드 칩은 그 무드의 사진을 앞에 (4.9s)
-  ✓   5 [feature] › tests/feature/daily-background.spec.js:256:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-05 회사 관리자 스위치(설정 › 시스템 설정): 끄면 사진 · 무드가 사라지고 사진을 고른 사람은 하늘(하늘 · 단색은 남음), 관리자가 아니면 403, 다시 켜면 돌아온다 (14.3s)
-  ✓   6 [feature] › tests/feature/daily-background.spec.js:321:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-06 휴대폰 390px: 띠는 패널 안에서 옆으로 넘기고 화면은 밀리지 않는다, 출처는 패널에(구석 출처 없음), 데이터 절약이면 가장 작은 그림만 (6.3s)
-  ✓   7 [feature] › tests/feature/daily-background.spec.js:353:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-07 읽기 쉬움: 밝은 사진 · 어두운 사진, 낮 · 밤 테마 모두 가림막(scrim)이 깔리고 패널과 글이 읽힌다 (39.2s)
-  ✓   8 [feature] › tests/feature/daily-background.spec.js:381:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-08 사진을 불러오지 못하면 하늘이 그대로(패널에 한 줄), 다시 되면 사진 · 움직임 줄이기에서는 바로 바뀐다 (12.3s)
-  ✓   9 [feature] › tests/feature/daily-background.spec.js:409:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-09 데스크톱 앱: 사진은 창의 끌기 띠를 가리지 않는다(누름이 지나가고 app-region 이 없음), 구석 출처 링크는 눌린다 (4.7s)
-  ✓  10 [feature] › tests/feature/daily-background.spec.js:443:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-11 고른 테마와 시각이 어긋나면 하늘도 그 테마에 맞춘다: 밤의 낮 테마는 낮 하늘, 낮의 밤 테마는 밤하늘 · 자동은 실제 하늘 (29.0s)
-  ✓  11 [feature] › tests/feature/daily-background.spec.js:500:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-12 단색: 기본 색을 누르면 바로 그 색 · 「다른 색」(색 고르는 창)으로 아무 색 · 새로 고쳐도 · 다른 기기에서도 그대로 · 사진을 고르면 색은 사라지고 · 하늘 칸으로 돌아간다 (21.2s)
-  ✓  12 [feature] › tests/feature/daily-background.spec.js:575:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-13 단색 위의 글: 아주 밝은 · 아주 어두운 · 중간 색, 「자동」 · 낮 · 밤 테마 — 제목은 배경 위에서 4.5:1 넘게, 패널 글은 유리 위에서 7:1 넘게 (1.8m)
-  ✓  13 [feature] › tests/feature/daily-background.spec.js:646:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-14 단색 · 휴대폰 390px: 색 줄이 패널 안에 들어가고 화면은 옆으로 밀리지 않는다, 손가락으로 기본 색 · 「다른 색」, 밤 테마에 밝은 색은 막을 씌워 읽힌다 (5.6s)
-  ✓  14 [feature] › tests/feature/daily-background.spec.js:686:1 › F-BG-10 서버: 로그인해야 묻고(401), 이상한 날짜는 한국 날짜로, 다른 호스트의 사진 · 모르는 「얼마나」는 400 (1.1s)
-  14 passed (4.5m)
+Running 15 tests using 1 worker
+  ✓   1 [feature] › tests/feature/daily-background.spec.js:122:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-01 날짜 · 절기와 그날의 후보: 하늘이 첫 칸, 사진 6~10장에 주제 이름(절기 · 시간대 · 오늘의 사진 …), 출처는 그 사이트의 CDN (2.3s)
+  ✓   2 [feature] › tests/feature/daily-background.spec.js:153:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-02 고르면 바로 배경이 바뀌고 출처(제목 · 작가 · 라이선스 · 출처)가 붙는다 · 새로 고쳐도 · 다른 기기(휴대폰)에서도 그대로 (7.1s)
+  ✓   3 [feature] › tests/feature/daily-background.spec.js:194:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-03 「오늘만」은 다음 날 하늘로(가짜 시계) · 「계속 두기」는 다음 날에도 남는다 (12.1s)
+  ✓   4 [feature] › tests/feature/daily-background.spec.js:227:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-04 하늘로 돌아가기: 하늘 칸을 누르면 사진이 사라지고(출처도), 저장된 선택도 없다 · 무드 칩은 그 무드의 사진을 앞에 (3.9s)
+  ✓   5 [feature] › tests/feature/daily-background.spec.js:256:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-05 회사 관리자 스위치(설정 › 시스템 설정): 끄면 사진 · 무드가 사라지고 사진을 고른 사람은 하늘(하늘 · 단색은 남음), 관리자가 아니면 403, 다시 켜면 돌아온다 (10.7s)
+  ✓   6 [feature] › tests/feature/daily-background.spec.js:321:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-06 휴대폰 390px: 띠는 패널 안에서 옆으로 넘기고 화면은 밀리지 않는다, 출처는 패널에(구석 출처 없음), 데이터 절약이면 가장 작은 그림만 (5.1s)
+  ✓   7 [feature] › tests/feature/daily-background.spec.js:353:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-07 읽기 쉬움: 밝은 사진 · 어두운 사진, 낮 · 밤 테마 모두 가림막(scrim)이 깔리고 패널과 글이 읽힌다 (19.2s)
+  ✓   8 [feature] › tests/feature/daily-background.spec.js:381:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-08 사진을 불러오지 못하면 하늘이 그대로(패널에 한 줄), 다시 되면 사진 · 움직임 줄이기에서는 바로 바뀐다 (3.7s)
+  ✓   9 [feature] › tests/feature/daily-background.spec.js:409:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-09 데스크톱 앱: 사진은 창의 끌기 띠를 가리지 않는다(누름이 지나가고 app-region 이 없음), 구석 출처 링크는 눌린다 (1.4s)
+  ✓  10 [feature] › tests/feature/daily-background.spec.js:443:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-11 고른 테마와 시각이 어긋나면 하늘도 그 테마에 맞춘다: 밤의 낮 테마는 낮 하늘, 낮의 밤 테마는 밤하늘 · 자동은 실제 하늘 (15.1s)
+  ✓  11 [feature] › tests/feature/daily-background.spec.js:500:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-12 단색: 기본 색을 누르면 바로 그 색 · 「다른 색」(색 고르는 창)으로 아무 색 · 새로 고쳐도 · 다른 기기에서도 그대로 · 사진을 고르면 색은 사라지고 · 하늘 칸으로 돌아간다 (9.0s)
+  ✓  12 [feature] › tests/feature/daily-background.spec.js:575:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-13 단색 위의 글: 아주 밝은 · 아주 어두운 · 중간 색, 「자동」 · 낮 · 밤 테마 — 제목은 배경 위에서 4.5:1 넘게, 패널 글은 유리 위에서 7:1 넘게 (49.8s)
+  ✓  13 [feature] › tests/feature/daily-background.spec.js:646:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-14 단색 · 휴대폰 390px: 색 줄이 패널 안에 들어가고 화면은 옆으로 밀리지 않는다, 손가락으로 기본 색 · 「다른 색」, 밤 테마에 밝은 색은 막을 씌워 읽힌다 (3.9s)
+  ✓  14 [feature] › tests/feature/daily-background.spec.js:687:3 › 오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에서 그날의 사진을 골라 배경으로 › F-BG-15 색 고르기 창을 고르지 않고 닫으면 사진이 그대로(움직였다가 닫기 · Esc 로 처음 값), 1.3초 뒤에도 · 자동 테마의 깊은 색: 글자는 밤, 날씨 아이콘은 실제 해 (7.0s)
+  ✓  15 [feature] › tests/feature/daily-background.spec.js:743:1 › F-BG-10 서버: 로그인해야 묻고(401), 이상한 날짜는 한국 날짜로, 다른 호스트의 사진 · 모르는 「얼마나」는 400 (289ms)
+  15 passed (2.5m)
+
+F-BG-15 는 고치기 전 코드에서 실패를 확인했다: (a) 색 레이어 정리 뒤 data-photo ""(사진이 지워짐), (b) 옛 고르기 창은 Esc 의 처음 값(#7d8fa6)을 미리 보임, (c) 옛 날씨 아이콘은 한낮에 달.
