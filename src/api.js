@@ -254,18 +254,28 @@ export function events(handler) {
       } catch { await new Promise((ok) => setTimeout(ok, 3000)) }
     }
   }
+  // Each connection looks after itself only (2026-12-03, M-1203-08): the 5 s "no hello → long polling" timer of a connection that
+  // failed (a deploy restart: the old server's stream errors, a new one opens 3 s later) used to close whatever `es` was by then —
+  // the new, healthy stream — and leave the page on long polling until reload. Now a connection that errored drops its timer, and a
+  // timer only acts on its own connection while it is still the current one.
   const open = () => {
-    es = new EventSource(`${BASE}/api/events?token=${tok()}&lang=${document.documentElement.lang === 'en' ? 'en' : 'ko'}`)
+    const mine = new EventSource(`${BASE}/api/events?token=${tok()}&lang=${document.documentElement.lang === 'en' ? 'en' : 'ko'}`)
+    es = mine
     let hello = false
     const fallback = setTimeout(() => {
-      if (hello || stopped) return
-      es.close()
+      if (hello || stopped || polling || es !== mine) return
+      mine.close()
       if (connected++ > 0) onEvent('reconnect', {})
       pollLoop(null)
     }, 5000)
-    es.addEventListener('hello', () => { hello = true; clearTimeout(fallback); if (connected++ > 0) onEvent('reconnect', {}) })
-    for (const t of EVENT_TYPES) es.addEventListener(t, (e) => onEvent(t, JSON.parse(e.data)))
-    es.onerror = () => { if (polling) return; es.close(); setTimeout(async () => { await refreshToken(); if (!polling) open() }, 3000) }
+    mine.addEventListener('hello', () => { hello = true; clearTimeout(fallback); if (connected++ > 0) onEvent('reconnect', {}) })
+    for (const t of EVENT_TYPES) mine.addEventListener(t, (e) => onEvent(t, JSON.parse(e.data)))
+    mine.onerror = () => {
+      clearTimeout(fallback)
+      if (polling || es !== mine) return
+      mine.close()
+      setTimeout(async () => { await refreshToken(); if (!polling && !stopped && es === mine) open() }, 3000)
+    }
   }
   open()
   return () => { handlers.delete(handler); if (!handlers.size) { stopped = true; es?.close(); shared = null } }

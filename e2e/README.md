@@ -3234,6 +3234,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mailatt -- env RT_WORKERS=1 \
 ```bash
 cd server && node --test test/browser-lease.test.js        # BL-U-01…07 · BL-D-01…08 (실제 DB)
 cd server && node --test test/browser-restart.test.js      # BR-I-01…04 (실제 Chromium · 대본 모델)
+cd server && node --test --experimental-test-module-mocks test/eventStream.test.js   # U-ES-01…03 (화면의 실시간 연결 — 손으로 돌리는 시계 · 가짜 EventSource)
 cd e2e && ~/.claude/tools/lite/reclock.sh run restart -- \
   npx playwright test --project=feature tests/feature/browser-restart.spec.js --workers=1   # F-BK-01…04 (BFF 9081 · Vite 5481 부터 빈 포트, BFF 를 죽이고 다시 띄움)
 ```
@@ -3257,3 +3258,4 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run restart -- \
 | 화면: 새 BFF 에서 「다시 하기」 → 다시 묻고 고르면 완료, 결과가 채팅에 · 두 번째 「다시 하기」는 409 | 운영 | F-BK-03 → `f-bk-03-desk-done` | feature | ✅ |
 | 화면: SIGTERM 을 받은 BFF 가 5초 안에 스스로 카드를 끊고 끝남(143), 다음 BFF 에서 「끊김」 | 운영(배포) | F-BK-04 → `f-bk-04-desk-stopped` | feature | ✅ |
 | 운영 배포 뒤 실제 배포 재시작에서 `interrupted` 줄과 「다시 하기」로 이어 간 작업의 끝 상태 | — | — (운영 반영 뒤 작업 기록) | — | ◐ |
+| 서버가 다시 시작된 뒤 화면의 실시간 연결이 복구됨 — 끊긴 이전 연결(인사 전에 끊긴 연결 포함)의 5초 「긴 폴링으로」 타이머가 새 연결을 닫지 않음, 인사가 끝내 오지 않는 연결만 긴 폴링으로 전환(M-1203-08, 영상 녹화 중 발견) | 녹화 12-03 | U-ES-01 · 02 · 03 | 단위 | ✅ |
