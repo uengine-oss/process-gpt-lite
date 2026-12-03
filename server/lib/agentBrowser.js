@@ -567,8 +567,9 @@ export async function retryRoute({ userId, threadId, task, words = '', onDecidin
 
 // Whether a task that only read stopped short of what it was for because it had no sign-in of the person's — from its card: a sign-in wall it
 // met on the page it ended on (wall — lib/browser.js pageGate), a page that is some browser skill's sign-in host (metadata.sign_in), an end the
-// browser recorded as needing a sign-in or refusing this browser (need: login · blocked), or a service whose files are the person's own (the
-// card's skill, else the skill of the page it ended on, has metadata.api). → 'wall' · 'sign-in page' · 'login' · 'blocked' · 'account service' · ''
+// browser recorded as needing a sign-in or refusing this browser (need: login · blocked). → 'wall' · 'sign-in page' · 'login' · 'blocked' · ''
+// (Not "a service whose files are the person's own" by itself — confirmation review 12-03: a Docs/Drive task that stopped at the action
+// limit or was cancelled must still be continued by 「이어서 해」, not handed to the agent with its progress lost.)
 export function signInStop(content, { skillsOf = browserSkills } = {}) {
   const c = content || {}
   const host = bareHostOf(hostnameOf(c.url || ''))
@@ -576,8 +577,7 @@ export function signInStop(content, { skillsOf = browserSkills } = {}) {
   if (c.wall?.kind === 'login' && (!host || bareHostOf(c.wall.host) === host)) return 'wall'
   if (host && skills.some((k) => signInOf(k).includes(host))) return 'sign-in page'
   if (c.need === 'login' || c.need === 'blocked') return c.need
-  const site = (c.skill ? skills.find((k) => k.name === c.skill) : null) || (host ? skills.find((k) => (k.hosts || []).map(bareHostOf).includes(host)) : null)
-  return site?.api ? 'account service' : ''
+  return ''
 }
 
 // What the agent is told with the person's retry (retryRoute → lib/agent.js). Lite's own record, from the card: their first request (the card's

@@ -127,8 +127,10 @@ test('RA-U-07 로그인에서 멈췄는지: 만난 로그인 벽 · 스킬의 �
   assert.equal(at({ url: 'https://accounts.google.com/v3/signin/identifier' }), 'sign-in page')
   assert.equal(at({ need: 'login' }), 'login')
   assert.equal(at({ need: 'blocked' }), 'blocked')
-  assert.equal(at({ skill: 'google-drive' }), 'account service')
-  assert.equal(at({ url: 'https://drive.google.com/drive/my-drive' }), 'account service')
+  // (확인 검토 12-03: 계정 서비스라는 것만으로는 로그인에 막힌 것이 아니다 — 한도 · 취소로 멈춘 드라이브 작업은 이어 간다)
+  assert.equal(at({ skill: 'google-drive' }), '')
+  assert.equal(at({ url: 'https://drive.google.com/drive/my-drive' }), '')
+  assert.equal(at({ skill: 'google-drive', need: 'limit' }), '')
   assert.equal(at({ skill: 'notebooklm', url: 'https://notebooklm.google.com/' }), '', 'api 가 없는 서비스')
 })
 
