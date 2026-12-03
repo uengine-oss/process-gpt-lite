@@ -42,6 +42,8 @@ watch(() => app.me, (me) => { if (me && me.user?.id !== bg.owner) bg.init(me) },
 // src/localRunner.js); a browser has no bridge and nothing happens
 watch(() => app.me?.user?.id, (id) => { if (id) startDesktopRunner(app.me).catch(() => {}) }, { immediate: true })
 const photoHere = computed(() => !!app.me && !!route.matched.length && !route.meta.public)
+// a solid colour chosen in place of the sky (Home's 「오늘의 배경」): in 「자동」 its luminance picks the theme — only where the backdrop shows
+watch(() => (photoHere.value ? bg.color : null), (c) => sky.setSolid(c), { immediate: true })
 // Home's dock and the chat's thread list share the left column: Home opened from anywhere (its button, a notification, a mail's
 // sheet) puts the list away (and the list opened puts Home away: app.setThreadList)
 watch(() => app.dockOpen, (open) => { if (open && app.threadList) app.setThreadList(false) })

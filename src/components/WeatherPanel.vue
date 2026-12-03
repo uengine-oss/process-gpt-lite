@@ -49,8 +49,8 @@ async function share() {
       <p class="note">대략적인 위치를 기준으로 합니다.</p>
       <button class="share press" :class="{ pulse: sharing }" @click="share">위치 공유</button>
     </template>
-    <!-- the day's background photos (the company may turn them off: Settings › 시스템 설정) -->
-    <BackgroundPicker v-if="bg.enabled" />
+    <!-- the background: the sky, the day's photos (the company may turn the photos off: Settings › 시스템 설정) and solid colours -->
+    <BackgroundPicker />
   </div>
 </template>
 

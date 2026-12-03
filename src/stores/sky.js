@@ -2,15 +2,17 @@ import { defineStore } from 'pinia'
 import { sunPosition, moonPhase } from '../sky/solar.js'
 import { computePalette, conditionProfile } from '../sky/palette.js'
 import { locate, weather, savePlace, preciseLocation } from '../sky/weather.js'
+import { themeFor } from '../sky/solid.js'
 
 // Owns place, weather, the (optionally simulated) clock and the resulting palette.
-// Also flips <html data-theme> between light and dark with the sun.
+// Also flips <html data-theme> between light and dark with the sun (or, in 「자동」, with a solid background colour's luminance).
 export const useSky = defineStore('sky', {
   state: () => ({
     place: null,
     wx: null,
     simHour: null,          // number 0..24 to preview another time of day
     themePref: 'auto',      // auto | light | dark
+    solid: null,            // '#rrggbb': a solid colour drawn in place of the sky (Home's 「오늘의 배경」, App.vue)
     now: new Date(),
   }),
   getters: {
@@ -45,6 +47,8 @@ export const useSky = defineStore('sky', {
     },
     isDay() {
       if (this.themePref !== 'auto') return this.themePref === 'light'
+      // a solid colour in place of the sky: the theme whose ink reads on it (sky/solid.js — its luminance, not the sun)
+      if (this.solid) return themeFor(this.solid) === 'light'
       return this.palette.isDay
     },
     condition() { return conditionProfile(this.wx?.code).label },
@@ -76,6 +80,12 @@ export const useSky = defineStore('sky', {
       this.applyTheme()
     },
     setSim(h) { this.simHour = h; this.applyTheme() },
+    // the solid colour the backdrop draws over the sky (null: the sky or a photo) — in 「자동」 it picks the theme
+    setSolid(hex) {
+      if ((hex || null) === this.solid) return
+      this.solid = hex || null
+      this.applyTheme()
+    },
     applyTheme() {
       const t = this.isDay ? 'light' : 'dark'
       document.documentElement.dataset.theme = t

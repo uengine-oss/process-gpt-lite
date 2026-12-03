@@ -1,7 +1,8 @@
 // 오늘의 배경 사진(2026-11-24 사용자 요청: 「그 계절과 그 날짜에 해당하는 풍경 사진 … 그날에 추천이 좀 되면서 홈 패널 쪽에 있던 날짜 달력
 // 그쪽에서 … 자기의 무드에 따라서 선택」) — Home 의 날짜 · 날씨 패널에 그날의 사진 후보(하늘이 첫 칸), 고르면 배경이 바뀌고 출처가 붙음,
 // 새로 고쳐도 · 다른 기기에서도 그대로, 「오늘만」은 다음 날 하늘(가짜 시계), 하늘로 돌아가기, 회사 관리자 스위치, 휴대폰 390px,
-// 낮 · 밤 테마의 읽기 쉬움, 사진을 못 불러오면 하늘, 무드, 데스크톱 앱의 끌기 띠, 고른 테마에 맞춘 하늘(F-BG-11).
+// 낮 · 밤 테마의 읽기 쉬움, 사진을 못 불러오면 하늘, 무드, 데스크톱 앱의 끌기 띠, 고른 테마에 맞춘 하늘(F-BG-11),
+// 단색(2026-12-03 — 기본 색 · 「다른 색」 · 새로 고침 · 사진과 하늘로 바꾸기 F-BG-12, 색 위의 글 F-BG-13, 휴대폰 F-BG-14).
 // 사진 사이트는 이 시험이 띄우는 가짜 Wikimedia Commons(127.0.0.1:59971, RT_BG_SITE_PORT)이고, 서버는 그 주소로 묻게
 // PRO_BG_COMMONS_API=http://127.0.0.1:59971/w/api.php 로 띄운다(시험에서만 — 게이트웨이 뒤에서는 무시된다). 공용 인터넷에는 나가지 않는다.
 // 서버의 주제 · 라이선스 · 캐시 · 스위치 · 저장은 server/test/background.test.js · background.integration.test.js.
@@ -252,7 +253,7 @@ test.describe('오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에�
     expect(pg.errors).toEqual([])
   })
 
-  test('F-BG-05 회사 관리자 스위치(설정 › 시스템 설정): 끄면 띠가 사라지고 모두 하늘, 관리자가 아니면 403, 다시 켜면 돌아온다', async ({ pageAs, as, db, cleanup }) => {
+  test('F-BG-05 회사 관리자 스위치(설정 › 시스템 설정): 끄면 사진 · 무드가 사라지고 사진을 고른 사람은 하늘(하늘 · 단색은 남음), 관리자가 아니면 403, 다시 켜면 돌아온다', async ({ pageAs, as, db, cleanup }) => {
     const u = await as('bg-member')
     expect((await u.put('/admin/background', { enabled: false })).status).toBe(403)
     expect((await u.get('/admin/background')).status).toBe(403)
@@ -285,18 +286,28 @@ test.describe('오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에�
     const off = await u.get(`/background/today?date=${localDate(new Date())}&hour=9`)
     expect(off.body.enabled).toBe(false)
     expect(off.body.candidates).toEqual([])
-    // Home: no strip, the sky (the saved choice is kept for when it comes back)
+    // Home: no photos and no moods, the sky (the saved choice is kept for when it comes back) — the sky tile and the solid colours
+    // stay (2026-12-03: a colour fetches nothing from the internet)
     await pg.goto('/chat')
     await expect(pg.locator('[data-test="weather-panel"]')).toBeVisible({ timeout: 20_000 })
     await expect(pg.locator('[data-test="wx-term"]')).toBeVisible()
-    await expect(pg.locator('[data-test="bg-picker"]')).toHaveCount(0)
+    await expect(pg.locator('[data-test="bg-colors"]')).toBeVisible({ timeout: 20_000 })
+    await expect(photoTiles(pg)).toHaveCount(0)
+    await expect(pg.locator('[data-test^="bg-mood-"]')).toHaveCount(0)
+    await expect(pg.locator('[data-test="bg-empty"]')).toHaveCount(0)
+    await expect(pg.locator('[data-test="bg-tile"][data-id="sky"]')).toHaveAttribute('aria-pressed', 'true')
     await expect(shown(pg)).toHaveAttribute('data-photo', '')
     await shot(pg, 'f-bg-05b-home-off.png')
-    // another person's screen too
+    // another person's screen too — and a colour can still be chosen there
     const other = await pageAs('bg-member')
+    cleanup(() => clean(db, other.user.id))
     await other.goto('/chat')
     await expect(other.locator('[data-test="weather-panel"]')).toBeVisible({ timeout: 20_000 })
-    await expect(other.locator('[data-test="bg-picker"]')).toHaveCount(0)
+    await expect(other.locator('[data-test="bg-colors"]')).toBeVisible({ timeout: 20_000 })
+    await expect(photoTiles(other)).toHaveCount(0)
+    await other.locator('[data-test="bg-color"][data-color="#2f3e36"]').click()
+    await expect(shown(other)).toHaveAttribute('data-color', '#2f3e36', { timeout: 10_000 })
+    await expect.poll(async () => (await db.q('select background from pro_profile where user_id=$1', [other.user.id]))[0]?.background?.color).toBe('#2f3e36')
     // back on
     await pg.goto('/settings/system')
     await pg.locator('[data-test="bg-photo-switch"]').click()
@@ -477,6 +488,197 @@ test.describe('오늘의 배경 사진 — Home 의 날짜 · 날씨 패널에�
       if (file) await shot(pg, file)
       expect(pg.errors).toEqual([])
     }
+  })
+
+  // ---------- 단색 (2026-12-03 사용자 요청: 「배경화면 설정하는 기능에서 … 그냥 단색으로 여러 컬러픽커를 통해서 단색으로 설정할 수 있는 방법도 추가해줘」) ----------
+  // the colour in the database, the colour the backdrop draws (its solid layer, as the theme draws it), and the page's theme
+  const savedBg = async (db, id) => (await db.q('select background from pro_profile where user_id=$1', [id]))[0]?.background ?? null
+  const solidRgb = (pg) => pg.locator('[data-test="bg-solid"]').last().evaluate((el) => getComputedStyle(el).backgroundColor)
+  const rgbText = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
+  const showingColor = (pg, hex) => expect(shown(pg)).toHaveAttribute('data-color', hex, { timeout: 10_000 })
+
+  test('F-BG-12 단색: 기본 색을 누르면 바로 그 색 · 「다른 색」(색 고르는 창)으로 아무 색 · 새로 고쳐도 · 다른 기기에서도 그대로 · 사진을 고르면 색은 사라지고 · 하늘 칸으로 돌아간다', async ({ pageAs, db, cleanup }) => {
+    const pg = await pageAs('bg-color')
+    await clean(db, pg.user.id)
+    cleanup(() => clean(db, pg.user.id))
+    await home(pg)
+    // the row under the strip: 「단색」, seven calm presets and 「다른 색」
+    await expect(pg.locator('[data-test="bg-colors"]')).toBeVisible()
+    await expect(pg.locator('[data-test="bg-colors"] .sk')).toHaveText('단색')
+    await expect(pg.locator('[data-test="bg-color"]')).toHaveCount(7)
+    await expect(pg.locator('[data-test="bg-color-other"]')).toContainText('다른 색')
+    await expect(pg.locator('[data-test="bg-color-custom"]')).toHaveAttribute('type', 'color')
+    // a preset (밤바다): at once — the backdrop is that colour, the sky tile is no longer chosen, no credit and no 「오늘만」
+    const navy = pg.locator('[data-test="bg-color"][data-color="#1c2438"]')
+    await expect(navy).toHaveAttribute('aria-label', '밤바다')
+    await navy.click()
+    await expect(navy).toHaveAttribute('aria-pressed', 'true')
+    await showingColor(pg, '#1c2438')
+    await expect.poll(() => solidRgb(pg)).toBe(rgbText('#1c2438'))
+    await expect(pg.locator('[data-test="bg-tile"][data-id="sky"]')).toHaveAttribute('aria-pressed', 'false')
+    await expect(pg.locator('[data-test="bg-credit"]')).toHaveCount(0)
+    await expect(pg.locator('[data-test="bg-keep-today"]')).toHaveCount(0)
+    await expect(pg.locator('[data-test="bg-corner-credit"]')).toHaveCount(0)
+    // 「자동」 theme: a deep colour takes the dark theme (light ink)
+    await expect(pg.locator('html')).toHaveAttribute('data-theme', 'dark')
+    // saved for this person: the colour only (no 「오늘만」 — a colour stays until changed)
+    await expect.poll(async () => (await savedBg(db, pg.user.id))?.color).toBe('#1c2438')
+    expect(Object.keys(await savedBg(db, pg.user.id)).sort()).toEqual(['at', 'color'])
+    await shot(pg, 'f-bg-12a-preset-navy.png')
+    // 「다른 색」: the system's colour picker (a native <input type="color">) — a pale sand
+    await pg.locator('[data-test="bg-color-custom"]').fill('#e9d8c4')
+    await showingColor(pg, '#e9d8c4')
+    await expect.poll(() => solidRgb(pg)).toBe(rgbText('#e9d8c4'))
+    await expect(pg.locator('[data-test="bg-color-other"]')).toHaveAttribute('data-chosen', '#e9d8c4')
+    await expect(navy).toHaveAttribute('aria-pressed', 'false')
+    // a pale colour takes the light theme (dark ink)
+    await expect(pg.locator('html')).toHaveAttribute('data-theme', 'light')
+    await expect.poll(async () => (await savedBg(db, pg.user.id))?.color).toBe('#e9d8c4')
+    await shot(pg, 'f-bg-12b-custom-sand.png')
+    // reload: the same colour, 「다른 색」 still marked
+    await pg.reload()
+    await expect(pg.locator('[data-test="bg-picker"]')).toBeVisible({ timeout: 20_000 })
+    await showingColor(pg, '#e9d8c4')
+    await expect(pg.locator('[data-test="bg-color-other"]')).toHaveAttribute('data-chosen', '#e9d8c4')
+    await expect(pg.locator('html')).toHaveAttribute('data-theme', 'light')
+    // another device of the same person (a phone): the same colour
+    const phone = await pageAs('bg-color', { viewport: PHONE, touch: true })
+    await phone.goto('/chat')
+    await showingColor(phone, '#e9d8c4')
+    // a photo replaces the colour
+    await expect(photoTiles(pg).first()).toBeVisible({ timeout: 20_000 })
+    const tile = photoTiles(pg).nth(1)
+    const id = await tile.getAttribute('data-id')
+    await tile.click()
+    await showing(pg, id)
+    await expect(shown(pg)).toHaveAttribute('data-color', '')
+    await expect(pg.locator('[data-test="bg-color-other"]')).toHaveAttribute('data-chosen', '')
+    await expect.poll(async () => (await savedBg(db, pg.user.id))?.photo?.id).toBe(id)
+    expect((await savedBg(db, pg.user.id)).color).toBeUndefined()
+    // a colour again, then the sky tile: back to the sky, nothing saved
+    await pg.locator('[data-test="bg-color"][data-color="#b7c6b2"]').click()
+    await showingColor(pg, '#b7c6b2')
+    await expect(shown(pg)).toHaveAttribute('data-photo', '')
+    await expect(pg.locator(`[data-test="bg-tile"][data-id="${id}"]`)).toHaveAttribute('aria-pressed', 'false')
+    await pg.locator('[data-test="bg-tile"][data-id="sky"]').click()
+    await showingColor(pg, '')
+    await expect(pg.locator('[data-test="bg-solid"]')).toHaveCount(0, { timeout: 5000 })
+    await expect(pg.locator('[data-test="bg-tile"][data-id="sky"]')).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => savedBg(db, pg.user.id)).toBeNull()
+    await pg.reload()
+    await expect(photoTiles(pg).first()).toBeVisible({ timeout: 20_000 })
+    await expect(shown(pg)).toHaveAttribute('data-color', '')
+    expect(pg.errors).toEqual([])
+    expect(phone.errors).toEqual([])
+  })
+
+  test('F-BG-13 단색 위의 글: 아주 밝은 · 아주 어두운 · 중간 색, 「자동」 · 낮 · 밤 테마 — 제목은 배경 위에서 4.5:1 넘게, 패널 글은 유리 위에서 7:1 넘게', async ({ pageAs, db, cleanup }) => {
+    // WCAG 2 contrast of two sRGB colours (0..255)
+    const lum = (c) => { const l = c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] }
+    const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+    const rgb = (s) => s.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number)
+    // the average colour of a piece of the screen: decoded in a blank page of the same browser (no app CSP there)
+    const avg = async (pg, clip) => {
+      const png = await pg.screenshot({ clip })
+      const probe = await pg.context().newPage()
+      try {
+        return await probe.evaluate(async (b64) => {
+          const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode()
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+          const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+          const d = x.getImageData(0, 0, c.width, c.height).data
+          const s = [0, 0, 0]
+          for (let k = 0; k < d.length; k += 4) { s[0] += d[k]; s[1] += d[k + 1]; s[2] += d[k + 2] }
+          return s.map((v) => v / (d.length / 4))
+        }, png.toString('base64'))
+      } finally { await probe.close() }
+    }
+    for (const [t, hex, html, veiled, file] of [
+      ['auto', '#f6f3ea', 'light', false, 'f-bg-13a-auto-very-light.png'],
+      ['auto', '#0b0d12', 'dark', false, 'f-bg-13b-auto-very-dark.png'],
+      ['auto', '#808080', 'light', true, 'f-bg-13c-auto-mid-grey.png'],
+      ['auto', '#d0021b', 'dark', false, null],
+      ['light', '#0b0d12', 'light', true, 'f-bg-13d-light-theme-very-dark.png'],
+      ['dark', '#f6f3ea', 'dark', true, 'f-bg-13e-dark-theme-very-light.png'],
+      ['dark', '#808080', 'dark', true, null],
+    ]) {
+      const pg = await pageAs('bg-color-ink')
+      cleanup(() => clean(db, pg.user.id))
+      await theme(pg, t)
+      const r = await pg.user.put('/background', { color: hex })
+      expect(r.status, r.text).toBe(200)
+      const what = `${hex} in ${t}`
+      // Home: the theme the colour (「자동」) or the person chose, the colour as that theme draws it
+      await home(pg)
+      await showingColor(pg, hex)
+      await expect(pg.locator('html'), what).toHaveAttribute('data-theme', html)
+      const veil = Number(await pg.locator('[data-test="bg-solid"]').last().getAttribute('data-veil'))
+      if (veiled) expect(veil, what).toBeGreaterThan(0)
+      else expect(veil, what).toBe(0)
+      // a theme the person chose that has to veil the colour says so (and how to see it as it is); 「자동」 never does
+      await expect(pg.locator('[data-test="bg-color-veiled"]'), what).toHaveCount(t !== 'auto' && veil >= 0.1 ? 1 : 0)
+      if (t !== 'auto' && veil >= 0.1) await expect(pg.locator('[data-test="bg-color-veiled"]')).toContainText(t === 'dark' ? '어둡게' : '밝게')
+      if (!veiled) await expect.poll(() => solidRgb(pg)).toBe(rgbText(hex))
+      await calm(pg)
+      await pg.waitForTimeout(1300)
+      // a glass panel: its text (the temperature) over the glass (the panel's padding, the colour seen through the glass)
+      const panel = pg.locator('[data-test="weather-panel"]')
+      const pb = await panel.boundingBox()
+      const glass = await avg(pg, { x: Math.round(pb.x) + 3, y: Math.round(pb.y + pb.height / 2), width: 8, height: 24 })
+      const ink = rgb(await panel.locator('.v').first().evaluate((el) => getComputedStyle(el).color))
+      expect(contrast(ink, glass), `${what}: panel text ${ink} on glass ${glass.map(Math.round)}`).toBeGreaterThan(7)
+      if (file) await shot(pg, file)
+      // a page title right on the background (설정 › 계정): its ink against the colour drawn just above it
+      await pg.goto('/settings/accounts')
+      const title = pg.getByRole('heading', { level: 1, name: '계정' })
+      await expect(title).toBeVisible({ timeout: 20_000 })
+      await showingColor(pg, hex)
+      await calm(pg)
+      await pg.waitForTimeout(1300)
+      const tink = rgb(await title.evaluate((el) => getComputedStyle(el).color))
+      const box = await title.boundingBox()
+      const back = await avg(pg, { x: Math.round(box.x), y: Math.max(0, Math.round(box.y) - 30), width: Math.max(20, Math.round(box.width)), height: 22 })
+      expect(contrast(tink, back), `${what}: title ${tink} on ${back.map(Math.round)}`).toBeGreaterThan(4.4)
+      expect(pg.errors).toEqual([])
+    }
+  })
+
+  test('F-BG-14 단색 · 휴대폰 390px: 색 줄이 패널 안에 들어가고 화면은 옆으로 밀리지 않는다, 손가락으로 기본 색 · 「다른 색」, 밤 테마에 밝은 색은 막을 씌워 읽힌다', async ({ pageAs, db, cleanup }) => {
+    const pg = await pageAs('bg-color-phone', { viewport: PHONE, touch: true })
+    await clean(db, pg.user.id)
+    cleanup(() => clean(db, pg.user.id))
+    await theme(pg, 'dark')
+    await home(pg)
+    const row = pg.locator('[data-test="bg-colors"]')
+    await row.scrollIntoViewIfNeeded()
+    await expect(row).toBeVisible()
+    const fit = await pg.evaluate(() => {
+      const panel = document.querySelector('[data-test="weather-panel"]').getBoundingClientRect()
+      const parts = [...document.querySelectorAll('[data-test="bg-color"], [data-test="bg-color-other"]')].map((el) => el.getBoundingClientRect())
+      return { doc: document.scrollingElement.scrollWidth, w: innerWidth, panelRight: panel.right, panelLeft: panel.left,
+        inside: parts.every((r) => r.left >= panel.left && r.right <= panel.right && r.width > 0), n: parts.length }
+    })
+    expect(fit.doc).toBeLessThanOrEqual(fit.w)
+    expect(fit.panelRight).toBeLessThanOrEqual(390)
+    expect(fit.n).toBe(8)
+    expect(fit.inside).toBe(true)
+    // a pale preset (안개) by a finger: the dark theme stays (chosen), the colour is drawn through its veil so the light ink reads
+    const mist = pg.locator('[data-test="bg-color"][data-color="#dde4ec"]')
+    await mist.tap()
+    await showingColor(pg, '#dde4ec')
+    await expect(mist).toHaveAttribute('aria-pressed', 'true')
+    await expect(pg.locator('html')).toHaveAttribute('data-theme', 'dark')
+    expect(Number(await pg.locator('[data-test="bg-solid"]').last().getAttribute('data-veil'))).toBeGreaterThan(0.3)
+    await expect(pg.locator('[data-test="bg-color-veiled"]')).toContainText('「자동」')
+    await calm(pg)
+    await shot(pg, 'f-bg-14a-phone-dark-mist.png')
+    // 「다른 색」 on the phone: the same native picker
+    await pg.locator('[data-test="bg-color-custom"]').fill('#2a4d3e')
+    await showingColor(pg, '#2a4d3e')
+    await expect.poll(async () => (await db.q('select background from pro_profile where user_id=$1', [pg.user.id]))[0].background?.color).toBe('#2a4d3e')
+    expect(await pg.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await shot(pg, 'f-bg-14b-phone-custom.png')
+    expect(pg.errors).toEqual([])
   })
 
 })

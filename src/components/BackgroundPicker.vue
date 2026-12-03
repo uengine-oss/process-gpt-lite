@@ -3,9 +3,13 @@
 // part of the day, today's weather, the season, the day's picture and a striking landscape — each with its theme under it. A mood
 // chip asks for photos of that mood first. Tapping one makes it this person's background at once (stores/background.js); 「오늘만」
 // · 「계속 두기」 says how long it stays, and the chosen photo's credit (title · author · license · source) is always shown under the strip.
+// Under the strip, 「단색」: a solid colour instead — calm presets, or 「다른 색」 (the system's own colour picker: the colour shows while
+// it moves, and is chosen when the picker closes on it). A colour stays until changed; the company's switch for internet photos
+// (Settings › 시스템 설정) takes the photos and the moods away, never the sky or the colours.
 import { computed, watch, nextTick, ref } from 'vue'
 import { useBackground, MOODS } from '../stores/background.js'
 import { useSky } from '../stores/sky.js'
+import { PRESETS, DEFAULT_PICK, shownColor } from '../sky/solid.js'
 
 const bg = useBackground()
 const sky = useSky()
@@ -16,6 +20,15 @@ const strip = ref(null)
 const rgb = (c) => `rgb(${c.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255)).join(' ')})`
 const skySwatch = computed(() => { const p = sky.palette; return { background: `linear-gradient(180deg, ${rgb(p.zenith)} 0%, ${rgb(p.horizon)} 100%)` } })
 const chosen = computed(() => bg.current?.id || null)
+// the colour chosen with 「다른 색」 (not one of the presets): its own dot, marked chosen
+const custom = computed(() => (bg.color && !PRESETS.some((c) => c.hex === bg.color) ? bg.color : null))
+// a theme the person chose (낮 · 밤) draws a colour its ink does not read on through a veil (sky/solid.js): said, with the way to the
+// colour as it is (「자동」 lets the colour pick the theme)
+const veiled = computed(() => {
+  if (!bg.color || sky.themePref === 'auto') return null
+  const t = sky.isDay ? 'light' : 'dark'
+  return shownColor(bg.color, t).veil >= 0.1 ? t : null
+})
 const failedNote = computed(() => !!bg.current && !!bg.failed[bg.current.id])
 const thumbBroken = ref({})
 
@@ -33,13 +46,13 @@ watch(() => bg.list.length, async (n) => {
   <section class="bgp" data-test="bg-picker">
     <div class="bh">
       <b>오늘의 배경</b>
-      <div class="moods" role="group" aria-label="무드">
+      <div v-if="bg.enabled" class="moods" role="group" aria-label="무드">
         <button v-for="m in MOODS" :key="m.key" class="chip press" :class="{ on: bg.mood === m.key }" :aria-pressed="bg.mood === m.key"
           :data-test="`bg-mood-${m.key}`" @click="bg.setMood(m.key)">{{ m.label }}</button>
       </div>
     </div>
     <div ref="strip" class="strip" data-test="bg-strip">
-      <button class="tile press" data-test="bg-tile" data-id="sky" :aria-pressed="!chosen" :class="{ on: !chosen }" @click="bg.toSky()">
+      <button class="tile press" data-test="bg-tile" data-id="sky" :aria-pressed="!chosen && !bg.color" :class="{ on: !chosen && !bg.color }" @click="bg.toSky()">
         <span class="pic" :style="skySwatch" />
         <span class="lbl">하늘</span>
       </button>
@@ -50,10 +63,24 @@ watch(() => bg.list.length, async (n) => {
         </span>
         <span class="lbl" data-no-i18n>{{ c.label }}</span>
       </button>
-      <template v-if="bg.loading && !bg.list.length">
+      <template v-if="bg.enabled && bg.loading && !bg.list.length">
         <span v-for="i in 5" :key="'s' + i" class="tile skel" aria-hidden="true"><span class="pic" /><span class="lbl" /></span>
       </template>
     </div>
+    <div class="solids" role="group" aria-label="단색" data-test="bg-colors">
+      <span class="sk">단색</span>
+      <button v-for="c in PRESETS" :key="c.hex" class="sw press" data-test="bg-color" :data-color="c.hex" :aria-pressed="bg.color === c.hex"
+        :class="{ on: bg.color === c.hex }" :title="c.label" :aria-label="c.label" :style="{ backgroundColor: c.hex }" @click="bg.pickColor(c.hex)" />
+      <!-- the system's colour picker opens from the control itself (the input covers it, so the picker opens beside it) -->
+      <label class="other press" :class="{ on: !!custom }" title="다른 색" data-test="bg-color-other" :data-chosen="custom || ''">
+        <span class="dot" :class="{ any: !custom }" :style="custom ? { backgroundColor: custom } : null" />
+        <span class="ol">다른 색</span>
+        <input type="color" class="native" data-test="bg-color-custom" aria-label="다른 색" :value="bg.color || DEFAULT_PICK"
+          @input="bg.previewPick($event.target.value)" @change="bg.pickColor($event.target.value)" @blur="bg.endPreview()" />
+      </label>
+    </div>
+    <p v-if="veiled === 'light'" class="note" data-test="bg-color-veiled">낮 테마에서는 글이 잘 보이도록 색을 밝게 보여 드려요. 설정 › 시스템 설정에서 테마를 「자동」으로 바꾸면 고른 색 그대로 보여요.</p>
+    <p v-else-if="veiled === 'dark'" class="note" data-test="bg-color-veiled">밤 테마에서는 글이 잘 보이도록 색을 어둡게 보여 드려요. 설정 › 시스템 설정에서 테마를 「자동」으로 바꾸면 고른 색 그대로 보여요.</p>
     <div v-if="bg.current" class="bf">
       <div class="keep" role="group" aria-label="얼마나 둘까요">
         <button :class="{ on: bg.keep === 'today' }" :aria-pressed="bg.keep === 'today'" data-test="bg-keep-today" @click="bg.setKeep('today')">오늘만</button>
@@ -70,7 +97,7 @@ watch(() => bg.list.length, async (n) => {
     </div>
     <p v-if="failedNote" class="note" data-test="bg-failed">사진을 불러오지 못해 하늘을 보여 드려요.</p>
     <p v-else-if="bg.error" class="note" data-test="bg-error">{{ bg.error }}</p>
-    <p v-else-if="!bg.loading && bg.loadedKey && !bg.list.length" class="note" data-test="bg-empty">지금은 추천 사진을 가져오지 못했어요. 하늘은 그대로 고를 수 있어요.</p>
+    <p v-else-if="bg.enabled && !bg.loading && bg.loadedKey && !bg.list.length" class="note" data-test="bg-empty">지금은 추천 사진을 가져오지 못했어요. 하늘은 그대로 고를 수 있어요.</p>
   </section>
 </template>
 
@@ -95,6 +122,18 @@ watch(() => bg.list.length, async (n) => {
 .tile.on .lbl { color: var(--text-primary); }
 .skel .pic, .skel .lbl { background: linear-gradient(90deg, var(--cell-bg) 0%, var(--field-bg) 50%, var(--cell-bg) 100%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; }
 .skel .lbl { height: 12px; min-height: 0; border-radius: 6px; width: 70%; }
+/* 단색: the presets and 「다른 색」 in one row under the strip (it wraps rather than pushing the panel wider) */
+.solids { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 6px 0; min-width: 0; }
+.solids .sk { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; margin-right: 2px; }
+.sw { flex: none; width: 26px; height: 26px; border-radius: 13px; box-shadow: inset 0 0 0 1px var(--hairline); transition: box-shadow .2s; }
+.sw.on, .other.on .dot { box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 1px var(--hairline); }
+.other { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 4px; border-radius: 13px;
+  background: var(--cell-bg); color: var(--text-secondary); font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.other.on { color: var(--text-primary); }
+.other .dot { width: 18px; height: 18px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--hairline); transition: box-shadow .2s; }
+.other .dot.any { background: conic-gradient(from 90deg, #e8a0a0, #e8d4a0, #a8d8a8, #a0c8e8, #c0a8e8, #e8a0a0); }
+.other .native { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.other:has(.native:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* under the strip: how long it stays, then the chosen photo's credit across the panel */
 .bf { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 10px 6px 0; min-width: 0; }
 .bf .credit { align-self: stretch; }
