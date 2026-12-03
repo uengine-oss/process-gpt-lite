@@ -178,3 +178,111 @@ test('deepagents 가 흘려보내는 도구 결과(파이썬 str, 줄바꿈이 \
   const repr = `content='${JSON.stringify(tricky, null, 1).replace(/\\/g, '\\\\').replace(/\n/g, '\\n')}'`
   assert.equal(documentFrom(repr)?.url, 'https://x/files/a.docx')
 })
+
+// 2026-12-03 운영: 고객의 계약서가 Word 97–2003 .doc 이라 읽히지 않았다(lib/legacyOffice.js). 공유 폴더의 옛 Office 문서도 folder_read 로
+// 글이 나오고, 색인의 문서로 센다. 견본은 test/fixtures/legacy 의 지어낸 문서(달빛상사).
+test('FFO-L1 옛 Office 문서(.doc · .xls · .ppt)도 folder_read 가 글로 읽는다 — 「binary」가 아니다', { skip: !db }, async () => {
+  const S = await import('../lib/folders/service.js')
+  const { reindex } = await import('../lib/folders/indexer.js')
+  const { callTool } = await import('../mcp/folders.js')
+  const fx = (n) => fs.readFile(new URL(`./fixtures/legacy/${n}`, import.meta.url))
+  const stamp = Date.now()
+  const user = { id: (await q('select gen_random_uuid()::text as id'))[0].id, name: '옛 문서 시험', email: `ffo-l1-${stamp}@pgpt.test` }
+  const f = await S.createFolder(user, { name: `달빛상사 계약 ${stamp}` })
+  made.push(f)
+  await S.upload(f, user, '달빛상사 컨설팅 계약서.doc', await fx('moonlit-contract.doc'))
+  await S.upload(f, user, '견적.xls', await fx('moonlit-quote.xls'))
+  await S.upload(f, user, '제안.ppt', await fx('moonlit-proposal.ppt'))
+  await reindex(f, { cards: false })
+  const read = async (p) => JSON.parse((await callTool(user, 'folder_read', { folder: f.slug, path: p })).content[0].text)
+  const doc = await read('달빛상사 컨설팅 계약서.doc')
+  assert.equal(doc.binary, false)
+  assert.match(doc.text, /제3조 \(용역 대금\) 금 일천이백만 원/)
+  assert.match((await read('견적.xls')).text, /## 견적\n항목\t단가\t수량\t금액/)
+  assert.match((await read('제안.ppt')).text, /달빛상사 업무 혁신 제안/)
+  const [{ index_state: st }] = await q('select index_state from pro_folders where id=$1', [f.id])
+  assert.equal(st.docs, 3, '색인이 문서 셋으로 센다')
+})
+
+// 독립 검토 12-03: 옛 형식 리더가 거절한 파일(망가진 · 악의적인 OLE)은 「꺼낼 수 없는 파일」로 끝내고, 서버가 시작할 때마다 다시 읽지 않는다.
+test('FFO-L2 거절된 옛 형식 파일은 오류와 함께 끝나고, 시작할 때 다시 읽지 않는다', { skip: !db }, async () => {
+  const S = await import('../lib/folders/service.js')
+  const { reindex, retryUnreadCards, UNPARSED } = await import('../lib/folders/indexer.js')
+  const { backwards } = await import('./fixtures/legacy/crafted-ole.mjs')
+  const stamp = Date.now()
+  const user = { id: (await q('select gen_random_uuid()::text as id'))[0].id, name: '거절 시험', email: `ffo-l2-${stamp}@pgpt.test` }
+  const f = await S.createFolder(user, { name: `망가진 문서 ${stamp}` })
+  made.push(f)
+  await S.upload(f, user, '이상한 계약서.doc', backwards(3000, { stream: 'WordDocument' }).buf)
+  await S.upload(f, user, '한글 문서.doc', backwards(50).buf)
+  await reindex(f)
+  let rows
+  for (let i = 0; i < 60; i++) {
+    rows = await q('select path, sha, card_sha, card_error from pro_folder_files where folder_id=$1 order by path', [f.id])
+    if (rows.every((r) => r.card_sha === r.sha)) break
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  const byPath = Object.fromEntries(rows.map((r) => [r.path, r]))
+  assert.match(byPath['이상한 계약서.doc'].card_error, new RegExp(`^${UNPARSED[0]} \\(corrupt\\)$`))
+  assert.match(byPath['한글 문서.doc'].card_error, new RegExp(`^${UNPARSED[0]} \\(unsupported\\)$`))
+  // a start: what was refused is not read again (the same bytes would fail the same way)
+  await retryUnreadCards()
+  const after = await q('select path, card_sha, sha from pro_folder_files where folder_id=$1', [f.id])
+  assert.ok(after.every((r) => r.card_sha === r.sha), JSON.stringify(after))
+  // folder_read says there is no text, without an error
+  const { callTool } = await import('../mcp/folders.js')
+  const read = JSON.parse((await callTool(user, 'folder_read', { folder: f.slug, path: '이상한 계약서.doc' })).content[0].text)
+  assert.equal(read.binary, true)
+})
+
+// 확인 검토 12-03: 파일 탓이 아닌 실패(시간 초과 · 바쁨 · 작업 스레드를 못 띄움)는 표시하지 않고 다음 색인 때 다시 읽는다 · 암호가 걸린 파일은 끝낸다.
+test('FFO-L3 시간이 넘은 옛 형식 파일은 표시하지 않고 다음 색인 때 다시 읽고, 암호가 걸린 파일은 「꺼낼 수 없는 파일 (encrypted)」로 끝낸다', { skip: !db }, async () => {
+  const S = await import('../lib/folders/service.js')
+  const { reindex, UNPARSED } = await import('../lib/folders/indexer.js')
+  const LO = await import('../lib/legacyOffice.js')
+  const CFB = (await import('cfb')).default
+  const doc = await fs.readFile(new URL('./fixtures/legacy/moonlit-contract.doc', import.meta.url))
+  // the same document with Word's "locked with a password" flag
+  const src = CFB.read(doc, { type: 'buffer' }), locked = CFB.utils.cfb_new()
+  src.FullPaths.forEach((p, i) => {
+    const e = src.FileIndex[i]
+    if (e.type !== 2) return
+    const c = Buffer.from(e.content)
+    if (p.endsWith('/WordDocument')) c.writeUInt16LE(c.readUInt16LE(0x0a) | 0x0100, 0x0a)
+    CFB.utils.cfb_add(locked, `/${p.replace(/^Root Entry\//, '')}`, c)
+  })
+  const stamp = Date.now()
+  const user = { id: (await q('select gen_random_uuid()::text as id'))[0].id, name: '다시 읽기 시험', email: `ffo-l3-${stamp}@pgpt.test` }
+  const f = await S.createFolder(user, { name: `다시 읽기 ${stamp}` })
+  made.push(f)
+  await S.upload(f, user, '잠긴 계약서.doc', Buffer.from(CFB.write(locked, { type: 'buffer' })))
+  await S.upload(f, user, '느린 계약서.doc', doc)
+  const settled = async () => {
+    for (let i = 0; i < 80; i++) {
+      const [{ index_state: st }] = await q('select index_state from pro_folders where id=$1', [f.id])
+      if (st?.state && st.state !== 'indexing') { await new Promise((r) => setTimeout(r, 300)); return }
+      await new Promise((r) => setTimeout(r, 250))
+    }
+  }
+  const row = async (p) => (await q('select sha, card_sha, card_error from pro_folder_files where folder_id=$1 and path=$2', [f.id, p]))[0]
+  const keep = LO.LEGACY_LIMITS.timeoutMs
+  try {
+    LO.LEGACY_LIMITS.timeoutMs = 1 // the server under load: no file is read in time
+    await reindex(f)
+    await settled()
+    const slow = await row('느린 계약서.doc')
+    assert.notEqual(slow.card_sha, slow.sha, '시간 초과는 표시하지 않는다')
+    assert.ok(!String(slow.card_error || '').startsWith(UNPARSED[0]), JSON.stringify(slow))
+  } finally { LO.LEGACY_LIMITS.timeoutMs = keep }
+  // the next indexing reads them: the locked one is done for good, the slow one is read (a card, or the model's own error — never "can't")
+  await reindex(f)
+  for (let i = 0; i < 80; i++) {
+    const [a, b] = [await row('잠긴 계약서.doc'), await row('느린 계약서.doc')]
+    if (a.card_sha === a.sha && b.card_sha === b.sha) break
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  const lockedRow = await row('잠긴 계약서.doc'), slowRow = await row('느린 계약서.doc')
+  assert.equal(lockedRow.card_error, `${UNPARSED[0]} (encrypted)`)
+  assert.equal(slowRow.card_sha, slowRow.sha)
+  assert.ok(!String(slowRow.card_error || '').startsWith(UNPARSED[0]), JSON.stringify(slowRow))
+})

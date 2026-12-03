@@ -151,7 +151,7 @@ export async function turnFacts({ user, threadId, except = null, open = null }, 
   const [msgs, rows] = await Promise.all([
     q(`select id, role, kind, created_at, jsonb_build_object('context', content->'context', 'conv', content->'conv', 'name', content->'name',
           'url', content->'url', 'openDoc', content->'openDoc', 'edited', content->'edited', 'follow', content->'follow',
-          'localRun', content->'localRun', 'taskId', content->'taskId', 'fromTask', content->'fromTask', 'mailAtt', content->'mailAtt', 'folder', content->'folder') as content
+          'localRun', content->'localRun', 'taskId', content->'taskId', 'fromTask', content->'fromTask', 'mailAtt', content->'mailAtt', 'gmailAtt', content->'gmailAtt', 'folder', content->'folder') as content
         from (select * from pro_messages where thread_id=$1 order by created_at desc limit 400) m order by created_at`, [threadId]),
     q(`select conversation_id, title, summary, gist, kind, updated_at from context_threads where tenant_id=$1 and user_id=$2
         and updated_at > now() - interval '30 days' order by updated_at desc limit 40`, [config.tenantId, user.id]),

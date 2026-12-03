@@ -1827,6 +1827,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the POST stream's retract (an answer in progress turned out to be interim): only for the message that stream is for
   const retract = adopted ? store.onRetract : null
   turn.setConv(conv0)
+  // (what a tool hands the agent while the turn runs — a mail's attachment, lib/gmailFiles.js — joins the turn's handed-over files: never a
+  // card of it at the end either)
+  turn.handed = handedOver
   // a project's turns go one at a time, whichever sub-topic they are in (lib/turns.js waitTurn)
   turn.serial = thread?.kind === 'project'
   // what this turn leaves in a project — its cards, a stop or a failure — says which sub-topic it is (src/projectTopics.js): a card

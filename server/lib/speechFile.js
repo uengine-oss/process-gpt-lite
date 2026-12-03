@@ -69,11 +69,12 @@ export function ffmpegBin(set = process.env.PRO_FFMPEG) {
 // an object of this deployment's storage by its address (the server's own address, or the one the office host hands out)
 const storageObject = (url) => P.objectOfUrl(url) || (config.supabasePublicUrl ? P.objectOfUrl(url, config.supabasePublicUrl) : null)
 // the person's own: their files in the public bucket (pgpt-pro/<id>/…) or a copy of one of their mails' attachments in the private one
+// (a mail card's — mail/…, or one the agent took from their Gmail — gmail/…, lib/gmailFiles.js)
 export function ownObject(user, o) {
   if (!o || !user?.id || String(o.key).split('/').includes('..')) return false
   const id = String(user.id).toLowerCase()
   if (o.bucket === 'files') return String(o.key).toLowerCase().startsWith(`pgpt-pro/${id}/`)
-  if (o.bucket === P.BUCKET) return String(o.key).startsWith(`mail/${P.seg(config.tenantId)}/${id}/`)
+  if (o.bucket === P.BUCKET) return String(o.key).startsWith(`mail/${P.seg(config.tenantId)}/${id}/`) || String(o.key).startsWith(P.gmailPrefix({ tenant: config.tenantId, userId: id }))
   return false
 }
 // a chat upload's workspace path → its storage key (lib/attachments.js saveAttachment keeps both)

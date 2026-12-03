@@ -95,7 +95,7 @@ export function originOf(m) {
   const c = m?.content || {}
   if (c.localRun) return { from: 'local', by: `${label(c.localRun.agent)} · ${L('내 PC', 'My PC')}`, folder: String(c.localRun.folder || c.folder?.name || ''), path: String(c.localRun.path || c.folder?.path || ''), jobId: c.localRun.jobId ? String(c.localRun.jobId) : null }
   if (c.taskId || c.fromTask) return { from: 'task', by: L('브라우저 작업', 'Browser task'), task: String(c.fromTask?.title || '') }
-  if (c.mailAtt) return { from: 'mail', by: L('메일 첨부', 'Mail attachment') }
+  if (c.mailAtt || c.gmailAtt) return { from: 'mail', by: L('메일 첨부', 'Mail attachment') }
   if (m?.role === 'user') return { from: 'chat', by: L('사람이 올림', 'Posted by the person') }
   if (c.folder?.slug) return { from: 'folder', by: L('공유 폴더', 'Shared folder'), folder: String(c.folder.name || ''), path: String(c.folder.path || '') }
   return { from: 'artifact', by: L('이 방의 AI', "This room's AI") }
@@ -226,7 +226,7 @@ export async function roomMessages(threadId, userId) {
   return q(`select id, role, kind, created_at, jsonb_build_object('conv', content->'conv', 'context', content->'context', 'moved', content->'moved',
               'name', content->'name', 'type', content->'type', 'path', content->'path', 'url', content->'url', 'key', content->'key',
               'private', content->'private', 'localRun', content->'localRun', 'taskId', content->'taskId', 'fromTask', content->'fromTask',
-              'mailAtt', content->'mailAtt', 'folder', content->'folder', 'scheduleId', content->'scheduleId',
+              'mailAtt', content->'mailAtt', 'gmailAtt', content->'gmailAtt', 'folder', content->'folder', 'scheduleId', content->'scheduleId',
               'mails', case when jsonb_typeof(content->'mails') = 'array' and jsonb_array_length(content->'mails') > 0 then '[true]'::jsonb end) as content
             from (select m.* from pro_messages m join pro_threads t on t.id = m.thread_id where m.thread_id = $1 and t.user_id = $2
                    order by m.created_at desc limit 400) m order by created_at`, [threadId, userId])
