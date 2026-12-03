@@ -358,7 +358,7 @@ onMounted(async () => {
           <button v-for="(it, i) in c.planFull.items" :key="i" class="press pf" :disabled="planBusy" data-testid="plan-full-replace" @click="replacePlan(i)">
             <small>이 항목과 바꾸기</small><span data-no-i18n>{{ it }}</span>
           </button>
-          <button class="press pf sub" data-testid="plan-full-open" @click="app.planOpen = msg.thread_id">계획 보기</button>
+          <button class="press pf sub" data-testid="plan-full-open" @click="app.planOpen = msg.thread_id">원칙 보기</button>
         </template>
         <small v-else data-testid="plan-full-done">바꿔 넣었어요</small>
         <p v-if="planErr" class="aerr">{{ planErr }}</p>
@@ -525,14 +525,14 @@ onMounted(async () => {
       </span>
       <small v-if="backErr" class="aerr" role="alert">{{ backErr }}</small>
     </div>
-    <!-- a change of the project's plan (server lib/projectNote.js): what changed, 「되돌리기」 (back to the plan before it) and 「계획 보기」 -->
+    <!-- a change of the project's plan (server lib/projectNote.js — 「프로젝트 원칙」 to people): what changed, 「되돌리기」 (back to the plan before it) and 「원칙 보기」 -->
     <div v-else-if="msg.kind === 'chip' && c.planChange" class="chip planchg" data-testid="plan-change">
       <Icon name="plan" :size="16" /> <span class="ct" data-testid="plan-change-text">{{ c.text }}</span>
       <span class="pacts">
         <small v-if="c.planChange.undone" class="pdone" data-testid="plan-change-undone">되돌렸어요</small>
         <!-- (a change whose row left the plan's history — more than 20 changes since — cannot be taken back: no button, not a 404) -->
         <button v-else-if="!c.planChange.backfill && !c.planChange.gone" class="pbtn press" :disabled="planBusy" data-testid="plan-change-undo" @click="undoPlan">되돌리기</button>
-        <button class="pbtn press" data-testid="plan-change-open" @click="app.planOpen = msg.thread_id">계획 보기</button>
+        <button class="pbtn press" data-testid="plan-change-open" @click="app.planOpen = msg.thread_id">원칙 보기</button>
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>

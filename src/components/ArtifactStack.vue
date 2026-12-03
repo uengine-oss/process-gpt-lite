@@ -4,10 +4,12 @@
 // many) and each opens where its chat card would (artifacts.js). Where the page has room beside the chat the same files are a list
 // in the right column instead (ArtifactList.vue); the pile is for narrower pages and phones. It sits beside the composer, or above
 // it, never over it (place: src/artifactScope.js pilePlace, from the composer's box).
-// In a project's room (and a sub-topic of it) the pile holds the project's plan too — 「산출물 · 계획」 under it, the plan's card over the
+// In a project's room (and a sub-topic of it) the pile holds the project's plan too — 「산출물 · 원칙」 under it, the plan's card over the
 // files when it opens, the plan itself to read in the same box (ProjectPlanView.vue; changing it stays the plan sheet's — ProjectNote.vue)
 // (2026-12-02 사용자: 「여기 산출물 열기를 했을 때 거기에 프로젝트 계획 보기 같은 게 있으면 같이 볼 수 있을 것 같아. 산출물 및 계획 뭐 이런
-// 식으로 아이콘 줄어들었을 때 그 조그만한 다이얼로그 부분에는 그렇게 표시해주면 좋겠네」). A tile has no share button: held (a phone) or
+// 식으로 아이콘 줄어들었을 때 그 조그만한 다이얼로그 부분에는 그렇게 표시해주면 좋겠네」). People see the plan as 「프로젝트 원칙」, and it is
+// not one of the outputs (2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙?」): its card is a group of its own over the files,
+// and the pile's count and 「이 프로젝트의 산출물 N개」 are the files alone. A tile has no share button: held (a phone) or
 // right-clicked (a computer) it opens the file's menu — 열기 · 팀원에게 공유 · 폴더에 정리 (FileItemMenu.vue, as a chat card's).
 import { computed, ref, watch, nextTick, onBeforeUnmount, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
@@ -120,7 +122,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
         <template v-if="view === 'plan' && plan">
           <div class="phead">
             <button ref="backEl" class="pback press" data-test="pile-plan-back" @click="showFiles"><Icon name="back" :size="15" /><span>산출물 {{ items.length }}</span></button>
-            <b class="ptitle">프로젝트 계획</b>
+            <b class="ptitle">프로젝트 원칙</b>
           </div>
           <div class="pbody"><ProjectPlanView :data="plan" /></div>
           <div class="pfoot">
@@ -128,13 +130,13 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
           </div>
         </template>
         <template v-else>
-          <!-- a project's plan over its files: its purpose; pressed, the plan itself -->
+          <!-- a project's principles over its files, a group of their own (not one of the outputs): its purpose; pressed, the principles -->
           <button v-if="plan" ref="planBtn" class="plancard press" data-test="pile-plan" @click="showPlan">
             <span class="pic"><Icon name="plan" :size="17" /></span>
-            <span class="pmeta"><b>프로젝트 계획</b><small v-if="planIntent" data-test="pile-plan-intent" data-no-i18n>{{ planIntent }}</small><small v-else>아직 비어 있어요</small></span>
+            <span class="pmeta"><b>프로젝트 원칙</b><small v-if="planIntent" data-test="pile-plan-intent" data-no-i18n>{{ planIntent }}</small><small v-else>아직 비어 있어요</small></span>
             <Icon name="chevron" :size="14" class="pgo" />
           </button>
-          <p class="cap">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button></p>
+          <p class="cap" :class="{ outs: !!plan }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button></p>
           <div class="cells">
             <template v-for="sec in foldered ? sections : [{ key: 'all', folder: null, items: app.artifacts.items }]" :key="sec.key">
               <p v-if="sec.folder" class="gsec" data-test="pile-folder" data-no-i18n>{{ sec.folder }}<template v-if="sec.version != null"> · v{{ sec.version }}</template></p>
@@ -153,15 +155,15 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
     </Transition>
     <FileItemMenu v-if="menu" :msg="menu.msg" :from="menu.from" @close="menu = null" @open="pick(menu.msg)" />
 
-    <button class="pile press" :aria-label="`${caption} ${items.length}개${plan ? ' · 프로젝트 계획' : ''} ${open ? '접기' : '펼치기'}`" :aria-expanded="open" draggable="true" data-test="pile" @click="open = !open" @dragstart="drag($event, items)">
+    <button class="pile press" :aria-label="`${caption} ${items.length}개${plan ? ' · 프로젝트 원칙' : ''} ${open ? '접기' : '펼치기'}`" :aria-expanded="open" draggable="true" data-test="pile" @click="open = !open" @dragstart="drag($event, items)">
       <span v-for="(m, i) in pile" :key="m.id" class="tile layer" :class="kindOf(m.content.name)"
         :style="{ transform: `translate(${(pile.length - 1 - i) * -4}px, ${(pile.length - 1 - i) * -5}px) rotate(${(pile.length - 1 - i) * -6}deg)`, zIndex: i }">
         {{ kindLabel[kindOf(m.content.name)] || 'FILE' }}
       </span>
       <b class="count">{{ items.length }}</b>
     </button>
-    <!-- (a project's room: its plan is in the pile too) -->
-    <span class="name" data-test="pile-name">{{ pileName(plan) }}</span>
+    <!-- (a project's room: its principles are in the pile too — 「산출물 · 원칙」) -->
+    <span class="name" data-test="pile-name">{{ pileName(plan, items.length) }}</span>
   </div>
 </template>
 
@@ -217,7 +219,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; border-radius: 12px; }
 .cell:hover { background: rgba(0, 0, 0, .05); }
 .cell small { width: 100%; font-size: 11.5px; text-align: center; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; }
-/* a project's plan: its card over the files, and the plan itself to read in the box */
+/* a project's principles: their card over the files (a group of its own — the files' caption under a hairline), and the principles
+   themselves to read in the box */
+.cap.outs { margin-top: 2px; padding-top: 10px; border-top: 1px solid var(--hairline, rgba(127, 127, 127, .2)); }
 .plancard { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; margin: 2px 0 8px; padding: 9px 10px; border-radius: 14px; text-align: left;
   background: var(--cell-bg, rgba(127, 127, 127, .1)); color: var(--text-primary); }
 .plancard:hover { background: var(--field-bg, rgba(127, 127, 127, .16)); }

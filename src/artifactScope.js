@@ -65,13 +65,17 @@ export const CAPTION = { chat: '채팅의 산출물', conv: '이 대화의 산�
 // A project's plan beside its files (2026-12-02 사용자: 「여기 산출물 열기를 했을 때 거기에 프로젝트 계획 보기 같은 게 있으면 같이 볼 수 있을
 // 것 같아. 산출물 및 계획 뭐 이런 식으로 아이콘 줄어들었을 때 그 조그만한 다이얼로그 부분에는 그렇게 표시해주면 좋겠네」): the plan of the room
 // on screen — a project's room or a sub-topic of it — when the person can read it (plans: thread id → GET /threads/:id/note as
-// components/ProjectNote.vue loaded it, null where it answered 404: another person's room), else null — and the pile's name with it
+// components/ProjectNote.vue loaded it, null where it answered 404: another person's room), else null — and the pile's name with it.
+// People see the plan as 「프로젝트 원칙」, and it is not one of the outputs (2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙?
+// 이런식으로」): the list and the pile show it as a group of its own over the files, and 「산출물 N」 counts the files alone (spec chat-artifacts
+// 「프로젝트 원칙은 산출물이 아니다」)
 export function pilePlan({ scope, activeId, plans = {} }) {
   if (!activeId || (scope !== 'project' && scope !== 'topic')) return null
   const p = plans?.[activeId]
   return p && typeof p === 'object' ? p : null
 }
-export const pileName = (plan) => (plan ? '산출물 · 계획' : '산출물')
+// the name under the pile: its files and the principles with them; the principles alone when there are no files (n — the files)
+export const pileName = (plan, n = 1) => (plan ? (n > 0 ? '산출물 · 원칙' : '프로젝트 원칙') : '산출물')
 // The plan to read (components/ProjectPlanView.vue): the sheet's order — 목적 · 쓰는 도구 · 만들 것 · 지킬 것 · 정한 것 — each without its blank
 // items, an empty one left out; a tool's server browser skill by its label (skills: [{name, label}]), its name when the skill is gone
 const words = (v) => String(v ?? '').trim()

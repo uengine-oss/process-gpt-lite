@@ -115,7 +115,7 @@ const open = () => {
         <label class="fd"><span>배경</span>
           <input v-model="draft.background" maxlength="120" placeholder="어디서 시작한 일인지" data-test="offer-background" :disabled="busy" data-no-i18n @input="touch" />
         </label>
-        <small class="hint">프로젝트 계획에 이대로 들어가요 · 고쳐도 돼요</small>
+        <small class="hint">프로젝트 원칙에 이대로 들어가요 · 고쳐도 돼요</small>
       </div>
       <dl class="facts">
         <template v-if="mailLine"><dt>출처</dt><dd data-test="offer-source" data-no-i18n>{{ mailLine }}</dd></template>

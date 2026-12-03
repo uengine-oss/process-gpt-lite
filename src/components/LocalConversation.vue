@@ -140,8 +140,9 @@ function personPart(t) {
 const isHandOver = (it) => personPart(unwrap(it.text)) != null
 // the room's plan and rule the server gave with a message (server chat.js roomOf · withRoom): in a hand-over before the folder's notes, and
 // after the person's words in a message into a running CLI or a resumed session's first words — known by its own section headers on lines
-// of their own (never by the person's words)
-const ROOM_HEAD = /^\[(?:이 방에서 정해 둔 것|프로젝트 계획|이 방의 규칙|What this room has set|Project plan|This room's rule)\]/m
+// of their own (never by the person's words). The plan's header was 「[프로젝트 계획]」 until 2026-12-04 and is 「[프로젝트 원칙(계획)]」 since
+// (people see the plan as 「프로젝트 원칙」 — server lib/projectNote.js): both are read, older runs keep theirs
+const ROOM_HEAD = /^\[(?:이 방에서 정해 둔 것|프로젝트 계획|프로젝트 원칙\(계획\)|이 방의 규칙|What this room has set|Project plan|Project principles \(plan\)|This room's rule)\]/m
 const hasRoom = (it) => ROOM_HEAD.test(unwrap(it.text))
 // A chat CLI's message that holds more than the person typed: the room's plan and rule after the words, attached files' links. The bubble is
 // what they typed (the card's steers carry it — server chat.js cardOf), else the words before the room's part; the rest is folded.
@@ -261,7 +262,7 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
           <small class="who" data-test="local-run-conv-who">{{ person }} · {{ handOverOf(it).first ? (run.resumed ? '채팅에서 이어서 보냄' : '채팅에서 보냄') : '앞선 실행 · 채팅에서 보냄' }}</small>
           <div class="bubble" data-test="local-run-conv-words"><pre class="plain">{{ handOverOf(it).said }}</pre></div>
           <div v-if="handedMore(it)" class="think given">
-            <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ !isHandOver(it) ? (hasRoom(it) ? '넘겨준 내용 — 방의 계획 · 규칙' : '넘겨준 내용 — 첨부한 파일') : hasRoom(it) ? '넘겨준 내용 — 방의 계획 · 규칙 · 대화 요약 · 작업 폴더 안내' : '넘겨준 내용 — 대화 요약 · 작업 폴더 안내' }}</button>
+            <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ !isHandOver(it) ? (hasRoom(it) ? '넘겨준 내용 — 프로젝트 원칙 · 규칙' : '넘겨준 내용 — 첨부한 파일') : hasRoom(it) ? '넘겨준 내용 — 프로젝트 원칙 · 규칙 · 대화 요약 · 작업 폴더 안내' : '넘겨준 내용 — 대화 요약 · 작업 폴더 안내' }}</button>
             <pre v-if="open[it.id]" class="given-tx" data-test="local-run-conv-given-text">{{ unwrap(it.text) }}</pre>
           </div>
         </div>
@@ -275,7 +276,7 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
           <template v-else-if="steerSaid(it)">
             <div class="bubble" data-test="local-run-conv-words"><pre class="plain">{{ steerSaid(it) }}</pre></div>
             <div class="think given">
-              <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ hasRoom(it) ? '넘겨준 내용 — 방의 계획 · 규칙' : '넘겨준 내용 — 첨부한 파일' }}</button>
+              <button type="button" class="row-btn" :aria-expanded="!!open[it.id]" data-test="local-run-conv-given" @click="toggle(it.id)"><span class="caret" :class="{ on: open[it.id] }">›</span> {{ hasRoom(it) ? '넘겨준 내용 — 프로젝트 원칙 · 규칙' : '넘겨준 내용 — 첨부한 파일' }}</button>
               <pre v-if="open[it.id]" class="given-tx" data-test="local-run-conv-given-text">{{ unwrap(it.text) }}</pre>
             </div>
           </template>

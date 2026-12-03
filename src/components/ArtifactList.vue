@@ -7,7 +7,8 @@
 // elsewhere the same files are the Dock-style pile (ArtifactStack.vue).
 // A row has no share button (2026-12-02 사용자: 「공유하는 저 아이콘들 … 다 없애고 우클릭 … 컨텍스트 메뉴로」): right-clicked (Shift+F10, or held
 // on a touch screen) it opens the file's menu — 열기 · 팀원에게 공유 · 폴더에 정리 (FileItemMenu.vue, as a chat card's). A project's room has
-// its plan at the top, as the pile has it (「산출물 · 계획」): pressed, the plan sheet (ProjectNote.vue).
+// its plan — 「프로젝트 원칙」 to people — at the top, a group of its own over 「산출물 N」 (it is not one of the outputs, and the count is the
+// files alone — 2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙? 이런식으로」): pressed, the plan sheet (ProjectNote.vue).
 import { ref, computed, watch, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -50,28 +51,34 @@ const onHold = (m) => (el, at) => { const from = at?.touch ? null : focusBack();
 // its ⋯ (with the pointer or the keyboard's focus, as a chat card's): the same menu, the focus back on the ⋯
 const onMore = (m, e) => { menu.value = { msg: m, from: markRaw(e.currentTarget) } }
 const touch = touchOnly()
-// the project's plan (its owner's — ProjectNote.vue loads it), in a project's room and its sub-topics
+// the project's plan (its owner's — ProjectNote.vue loads it), in a project's room and its sub-topics: the group 「프로젝트 원칙」 over the files
 const plan = computed(() => pilePlan({ scope: scope.value, activeId: app.activeId, plans: app.plans }))
 const planIntent = computed(() => String(plan.value?.note?.intent || '').trim())
+const principles = computed(() => !!plan.value && !props.rail)
 </script>
 
 <template>
   <aside class="alist" :class="{ rail }" data-testid="artifact-list" :data-scope="scope" :aria-label="`${caption} ${items.length}개`">
     <div class="head">
-      <template v-if="!rail"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small></template>
+      <!-- a project's room: its principles first, a group of their own (not one of the outputs) — then 「산출물 N」, the files alone -->
+      <span v-if="principles" class="title" data-testid="principles-head">프로젝트 원칙</span>
+      <template v-else-if="!rail"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small></template>
       <button class="fold press" :aria-label="rail ? '산출물 목록 펼치기' : '산출물 목록 접기'" :title="rail ? '산출물 목록 펼치기' : '산출물 목록 접기'"
         :aria-expanded="!rail" data-testid="artifact-fold" @click="app.foldArtifacts(!rail)">
         <Icon :name="rail ? 'back' : 'chevron'" :size="16" />
         <b v-if="rail" class="rn">{{ items.length }}</b>
       </button>
     </div>
+    <template v-if="principles">
+      <!-- the principles' one row (its purpose): pressed, the plan sheet -->
+      <button class="planrow press" data-testid="artifact-plan" aria-haspopup="dialog" title="프로젝트 원칙 열기" @click="app.planOpen = app.activeId">
+        <span class="pic"><Icon name="plan" :size="16" /></span>
+        <span class="meta"><span v-if="planIntent" class="pt" data-testid="artifact-plan-intent" data-no-i18n>{{ planIntent }}</span><small v-else>아직 비어 있어요</small></span>
+        <Icon name="chevron" :size="13" class="pgo" />
+      </button>
+      <div class="head outs" data-testid="outputs-head"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small></div>
+    </template>
     <p v-if="!rail" class="cap">{{ caption }} · 누르면 그 자리에서 열려요</p>
-    <!-- a project's plan, as the pile has it: pressed, the plan sheet -->
-    <button v-if="plan && !rail" class="planrow press" data-testid="artifact-plan" aria-haspopup="dialog" @click="app.planOpen = app.activeId">
-      <span class="pic"><Icon name="plan" :size="16" /></span>
-      <span class="meta"><b>프로젝트 계획</b><small v-if="planIntent" data-no-i18n>{{ planIntent }}</small><small v-else>아직 비어 있어요</small></span>
-      <Icon name="chevron" :size="13" class="pgo" />
-    </button>
     <label v-if="!rail && items.length >= SEARCH_FROM" class="find">
       <Icon name="search" :size="15" />
       <input v-model="query" type="search" placeholder="산출물 찾기" aria-label="산출물 찾기" data-testid="artifact-search" @keydown.esc="query = ''" />
@@ -157,11 +164,13 @@ const planIntent = computed(() => String(plan.value?.note?.intent || '').trim())
 @media (hover: none) {
   .more:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
 }
-/* a project's plan, at the top of its files */
-.planrow { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 2px 8px; padding: 8px; border-radius: 14px; text-align: left; color: var(--text-primary); background: var(--field-bg); }
+/* a project's principles: a group of their own over the files — its title, its one row, then 「산출물 N」 under a hairline */
+.planrow { flex: none; display: flex; align-items: center; gap: 10px; margin: 8px 2px 4px; padding: 8px; border-radius: 14px; text-align: left; color: var(--text-primary); background: var(--field-bg); }
 .planrow:hover { background: var(--cell-bg, rgba(127, 127, 127, .14)); }
 .planrow .pic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--text-primary); color: var(--ink-inverse, #fff); }
-.planrow .meta small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
+.planrow .meta .pt, .planrow .meta small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
+.planrow .meta .pt { font-size: 13px; color: var(--text-primary); }
+.head.outs { flex: none; margin: 10px 2px 0; padding: 12px 4px 0; border-top: 1px solid var(--hairline, rgba(127, 127, 127, .2)); }
 .planrow .pgo { flex: none; color: var(--text-tertiary); }
 .none { margin: 10px 8px; font-size: 13px; color: var(--text-secondary); }
 .tile { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; background: #6b6b66; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }

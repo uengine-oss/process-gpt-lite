@@ -29,6 +29,8 @@ const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const NOWHERE = 'http://127.0.0.1:9'
 const TENANT = 'projplan-ui'
+// its own stack's ports (RT_API_FROM · RT_WEB_FROM for a machine where these are taken)
+const PORTS = [Number(process.env.RT_API_FROM) || 8987, Number(process.env.RT_WEB_FROM) || 5387]
 const PROMPTS = Object.fromEntries(['update', 'backfill', 'add'].map((k) => [k, fs.readFileSync(path.join(REPO, 'skills/project-plan/prompts', `${k}.md`), 'utf8').replace(/\s+$/, '')]))
 const MEDIUM = '미디엄은 접근 권한 문제가 있으니, 내 계정으로 접근해서 인쇄시킨 후, pdf 등으로 만든후에 노트북엘엠에 넣어야 해.'
 const AGAIN = '내가 입력한 url 의 내용은 항상 노트북 lm 으로 팟캐스트를 만들어야.'
@@ -86,13 +88,13 @@ test.beforeAll(async () => {
     res.write(`data: ${JSON.stringify({ type: 'done', content: '확인했어요.' })}\n\n`)
     res.end()
   }))
-  S = await startStack({ tenant: TENANT, apiFrom: 8987, webFrom: 5387, env: {
+  S = await startStack({ tenant: TENANT, apiFrom: PORTS[0], webFrom: PORTS[1], env: {
     PRO_LLM_BASE_URL: `http://127.0.0.1:${llmPort}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
     PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake',
     PRO_DEEPAGENTS_URL: `http://127.0.0.1:${agentPort}`, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE,
     PRO_JUDGE_URL: `http://127.0.0.1:${judgePort}/judge`, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '',
   } })
-  expect([S.apiPort, S.webPort]).toEqual([8987, 5387])
+  expect([S.apiPort, S.webPort]).toEqual(PORTS)
   HY = await S.person(`pro-rt-pp-${TENANT}-a@uengine.org`, '정하윤')
   SY = await S.person(`pro-rt-pp-${TENANT}-b@uengine.org`, '김서연')
   for (const p of [HY, SY]) await S.join(p)
@@ -158,7 +160,8 @@ test('F-PP-01 방 맨 위의 규칙 막대(누가 하는지)와 「프로젝트 
   // (the first page of a fresh stack: Vite compiles the app while it loads — the bar comes a few seconds later)
   await expect(p.getByTestId('room-rule-skill')).toHaveText('서버 브라우저: NotebookLM', { timeout: 20000 })
   const chip = p.getByTestId('project-plan-chip')
-  await expect(chip).toContainText('프로젝트 계획')
+  // (people see the plan as 「프로젝트 원칙」 — 2026-12-04)
+  await expect(chip).toContainText('프로젝트 원칙')
   await expect(chip).toContainText(PLAN.intent)
   await chip.click()
   const sheet = p.getByTestId('project-plan-sheet')
@@ -198,7 +201,7 @@ test('F-PP-02 규칙이 있는 방의 세부 지시(11-25) → 「계획에 넣�
   script.add.push({ to: 'constraints', text: '미디엄 글은 내 계정으로 접속해 인쇄한 뒤 PDF 로 만들어 NotebookLM 에 넣는다', replaces: '' })
   await send(p, MEDIUM)
   const chg = p.getByTestId('plan-change').last()
-  await expect(chg.getByTestId('plan-change-text')).toHaveText('계획에 넣었어요: 미디엄 글은 내 계정으로 접속해 인쇄한 뒤 PDF 로 만들어 NotebookLM 에 넣는다', { timeout: 20000 })
+  await expect(chg.getByTestId('plan-change-text')).toHaveText('원칙에 넣었어요: 미디엄 글은 내 계정으로 접속해 인쇄한 뒤 PDF 로 만들어 NotebookLM 에 넣는다', { timeout: 20000 })
   await expect(chg.getByTestId('plan-change-undo')).toBeVisible()
   await expect(chg.getByTestId('plan-change-open')).toBeVisible()
   // the rule did not change, and no 「규칙을 바꿀까요?」
@@ -280,14 +283,14 @@ test('F-PP-06 계획이 없는 방의 「앞으로 …」(11-27 07:05) → 처�
   judge.room.push({ set_rule: 0.9, plan: 0.06, other: 0.04 })
   script.action.push({ action: '이 링크의 내용으로 NotebookLM 에서 팟캐스트를 만든다', skill: 'notebooklm' })
   await send(p, AGAIN)
-  const filled = p.getByTestId('plan-change').filter({ hasText: '프로젝트 계획을 채웠어요' })
+  const filled = p.getByTestId('plan-change').filter({ hasText: '프로젝트 원칙을 채웠어요' })
   await expect(filled).toContainText('링크 · 파일을 NotebookLM 슬라이드 · 팟캐스트로 만든다', { timeout: 20000 })
   await expect(filled.getByTestId('plan-change-undo')).toHaveCount(0)
   await expect(filled.getByTestId('plan-change-open')).toBeVisible()
   await expect(p.getByTestId('room-rule')).toContainText('이 링크의 내용으로 NotebookLM 에서 팟캐스트를 만든다', { timeout: 20000 })
   await expect(p.getByTestId('project-plan-chip')).toContainText('링크 · 파일을 NotebookLM 슬라이드 · 팟캐스트로 만든다')
   expect(llm.backfill.at(-1)).toContain(MISSION)
-  expect(llm.action.at(-1)).toContain('[프로젝트 계획]')
+  expect(llm.action.at(-1)).toContain('[프로젝트 원칙(계획)]')
   expect((await S.q('select 1 from pro_followups where user_id=$1', [HY.id])).length, '습관이 생기지 않는다').toBe(0)
   await shot(p, 'f-pp-06-backfill-rule')
   expect(p.errors).toEqual([])
@@ -313,12 +316,12 @@ test('F-PP-08 바뀐 기록 — 방에서 넣은 것 · 직접 고친 것이 언
   judge.room.push({ plan: 0.9, other: 0.1 })
   script.add.push({ to: 'decisions', text: '팟캐스트는 10분 안으로 만든다', replaces: '' })
   await send(p, said)
-  await expect(p.getByTestId('plan-change').last()).toContainText('계획에 넣었어요: 팟캐스트는 10분 안으로 만든다', { timeout: 20000 })
+  await expect(p.getByTestId('plan-change').last()).toContainText('원칙에 넣었어요: 팟캐스트는 10분 안으로 만든다', { timeout: 20000 })
   await p.getByTestId('project-plan-chip').click()
   const sheet = p.getByTestId('project-plan-sheet')
   const items = sheet.getByTestId('plan-history-item')
   await expect(items.first()).toHaveAttribute('data-kind', 'add')
-  await expect(items.first().getByTestId('plan-history-text')).toHaveText('계획에 넣었어요: 팟캐스트는 10분 안으로 만든다')
+  await expect(items.first().getByTestId('plan-history-text')).toHaveText('원칙에 넣었어요: 팟캐스트는 10분 안으로 만든다')
   await expect(items.first().getByTestId('plan-history-from')).toContainText(said)
   await expect(items.first()).toContainText('나')
   await expect(items.first().locator('time')).not.toHaveText('')
@@ -329,7 +332,7 @@ test('F-PP-08 바뀐 기록 — 방에서 넣은 것 · 직접 고친 것이 언
   await expect(items.first()).toHaveAttribute('data-kind', 'edit')
   await expect(items.first().getByTestId('plan-history-text')).toHaveText('직접 고쳤어요: 팟캐스트 MP3')
   // revert the change made in the room (the hand edit after it stays)
-  const added = items.filter({ hasText: '계획에 넣었어요: 팟캐스트는 10분 안으로 만든다' })
+  const added = items.filter({ hasText: '원칙에 넣었어요: 팟캐스트는 10분 안으로 만든다' })
   await added.getByTestId('plan-history-revert').click()
   await expect(items.first()).toHaveAttribute('data-kind', 'revert')
   await expect(added.getByTestId('plan-history-reverted')).toHaveText('되돌렸어요')
@@ -362,7 +365,7 @@ test('F-PP-09 (검토 #4) 시트에서 고치는 동안 방에서 계획에 넣�
   await say(id, '앞으로 팟캐스트는 10분 안으로 하자')
   await expect.poll(async () => (await noteOf(id)).decisions.map((x) => x.text)).toEqual(['팟캐스트는 10분 안으로 만든다'])
   await sheet.getByTestId('plan-save').click()
-  await expect(sheet.getByTestId('plan-merged')).toHaveText('그사이 바뀐 계획에 내가 고친 것만 더했어요')
+  await expect(sheet.getByTestId('plan-merged')).toHaveText('그사이 바뀐 원칙에 내가 고친 것만 더했어요')
   const n = await noteOf(id)
   expect(n.decisions.map((x) => x.text), '그사이 넣은 것은 남는다').toEqual(['팟캐스트는 10분 안으로 만든다'])
   expect(n.deliverables.map((x) => x.text)).toContain('팟캐스트 MP3')
@@ -386,7 +389,7 @@ test('F-PP-10 (검토 #5) 고정한 항목으로 가득 찬 목록 — 「가득
   await full.getByTestId('plan-full-replace').nth(2).click()
   await expect(full.getByTestId('plan-full-done')).toHaveText('바꿔 넣었어요')
   await expect.poll(async () => (await noteOf(id)).constraints.map((x) => x.text)).toEqual(['지킬 것 1', '지킬 것 2', '새로 지킬 것', '지킬 것 4', '지킬 것 5', '지킬 것 6'])
-  await expect(p.getByTestId('plan-change').last()).toContainText('계획에 넣었어요: 새로 지킬 것')
+  await expect(p.getByTestId('plan-change').last()).toContainText('원칙에 넣었어요: 새로 지킬 것')
   expect(p.errors).toEqual([])
 })
 

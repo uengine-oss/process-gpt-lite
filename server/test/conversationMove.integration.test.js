@@ -497,7 +497,7 @@ test('TM-I-10 옮긴 대화에서 이어 물으면 그 프로젝트의 맥락으
   await runTurn({ user: me, session: { access_token: 'test' }, threadId: P1.id, text: '2일차 실습에 쓸 예제 데이터도 정해 줘', conversation: { id: conv.A, title: '가나정밀 교육 요청 조사' } })
   const call = agentCalls.slice(before).find((b) => b.conversation_id === conv.A)
   assert.ok(call, `deepagents 에 같은 대화 id 로: ${agentCalls.slice(before).map((b) => b.conversation_id).join()}`)
-  assert.ok(String(call.message).includes('[프로젝트 계획]') && String(call.message).includes('가나정밀 1차 교육의 교안과 실습 목록을 만든다'), '프로젝트 계획과 함께')
+  assert.ok(String(call.message).includes('[프로젝트 원칙(계획)]') && String(call.message).includes('가나정밀 1차 교육의 교안과 실습 목록을 만든다'), '프로젝트 계획과 함께')
   const room = await msgs(P1.id)
   const asked = room.find((x) => x.role === 'user' && x.content.text === '2일차 실습에 쓸 예제 데이터도 정해 줘')
   assert.equal(asked.content.conv, conv.A)

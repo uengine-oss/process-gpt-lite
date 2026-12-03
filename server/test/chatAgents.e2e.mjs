@@ -310,7 +310,7 @@ await step('프로젝트 방의 계획 · 규칙: 내 PC 의 Claude Code 가 받
   await waitFor(async () => (await messages(TH.token, room.id)).find((m) => m.role === 'agent' && m.kind === 'text' && m.content?.localAgent?.jobId === r.done.jobId), 40000, 'the answer')
   const first = (await cliLog()).slice(before).find((l) => l.received)
   assert.ok(first, 'the CLI got a message')
-  assert.match(first.received, /\[프로젝트 계획\][\s\S]*링크를 받아 NotebookLM 으로 슬라이드를 만든다/)
+  assert.match(first.received, /\[프로젝트 원칙\(계획\)\][\s\S]*링크를 받아 NotebookLM 으로 슬라이드를 만든다/)
   assert.match(first.received, /\[이 방의 규칙\][\s\S]*「앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드」/)
   // the plan changes; his next message into the same CLI starts with it
   await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2)`, [room.id, note('링크를 받아 슬라이드와 팟캐스트를 만든다')])
@@ -331,7 +331,7 @@ await step('프로젝트 방의 계획 · 규칙: 내 PC 의 Claude Code 가 받
   assert.ok((await jobRow(r3.done.jobId)).chat.resumeOf, 'it resumes the session')
   const third = await waitFor(async () => (await cliLog()).slice(end).find((l) => l.received?.includes('다음 링크도요')), 40000, 'the resumed run\'s first words')
   assert.equal(third.session, first.session, 'the same CLI session')
-  assert.match(third.received, /^SAY :: 다음 링크도요\n\n\[이 방에서 정해 둔 것\][\s\S]*\[프로젝트 계획\][\s\S]*슬라이드 · 팟캐스트 · 요약을 만든다/)
+  assert.match(third.received, /^SAY :: 다음 링크도요\n\n\[이 방에서 정해 둔 것\][\s\S]*\[프로젝트 원칙\(계획\)\][\s\S]*슬라이드 · 팟캐스트 · 요약을 만든다/)
   await api(TH.token, `/local-agents/jobs/${r3.done.jobId}/finish`, { method: 'POST' })
   await waitFor(async () => (await jobRow(r3.done.jobId)).state === 'done', 30000, 'resumed room run done')
   return `첫 메시지에 계획 · 규칙 · 계획이 바뀐 뒤 입력의 뒤에 새 계획 · 이어 연 세션의 첫 말 뒤에도`

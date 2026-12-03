@@ -3416,7 +3416,7 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
   }
   // (where the sites came from, in the card's and the notes' words: the room's rule, or the project's plan — confinedBy 'plan')
   const byPlan = task.confinedBy === 'plan'
-  const src = byPlan ? L('프로젝트 계획', "the project's plan") : L('방의 규칙', "the room's rule")
+  const src = byPlan ? L('프로젝트 원칙', "the project principles") : L('방의 규칙', "the room's rule")
   if (lm === 'deny') {
     task.leftBy = 'guardrail'
     task.notes.push(L(`${host}: ${src}의 사이트가 아니고 회사 가드레일이 막아 두어 열지 않음`, `${host}: not opened — not one of the sites of ${src}, and the company's guardrail blocks it`))
@@ -3425,8 +3425,8 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
   }
   task.leftBy = 'person'
   const summary = byPlan
-    ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 프로젝트 계획의 도구대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
-      `Open ${host}? (${shown(url)}) This task does the work of the project plan's tools on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
+    ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 프로젝트 원칙의 도구대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
+      `Open ${host}? (${shown(url)}) This task does the work of the project principles' tools on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
     : L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 방의 규칙대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
       `Open ${host}? (${shown(url)}) This task does the room's rule's work on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
   const was = task.approved, target = task.target
