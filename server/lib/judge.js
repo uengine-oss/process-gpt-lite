@@ -45,28 +45,30 @@ export function spread(options, key, confidence) {
   return Object.fromEntries(keys.map((k) => [k, k === key ? c : 0]))
 }
 
-async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS }) {
+async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, model = '' }) {
   const list = options.map((o) => `- ${o.key}: ${o.label}`).join('\n')
   const system = 'You classify one remark for an assistant. Read the situation, then pick exactly one option key. '
     + (say ? 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>, "say": "<the line asked for>"}. '
       : 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>}. ')
     + 'Be strict: pick an option only when the remark clearly is that; when unsure, give a low confidence.'
   const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}${say ? `\n\nsay: ${say}` : ''}`,
-    { model: config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: LLM_TOKENS, effort: 'low' })
-  return { probabilities: spread(options, String(j.key || ''), j.confidence), model: config.llm.fastModel, via: 'llm',
+    { model: model || config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: LLM_TOKENS, effort: 'low' })
+  return { probabilities: spread(options, String(j.key || ''), j.confidence), model: model || config.llm.fastModel, via: 'llm',
     ...(say ? { say: String(j.say || '').replace(/\s+/g, ' ').trim().slice(0, 240) || null } : {}) }
 }
 
 // timeoutMs: a shorter wait for a judgment asked on every message (lib/browserQueue.js) — for the server and the LLM each
 // say: what the line the LLM also writes should say (above) — the judge server is then not asked
-export async function judge({ state, question, options, timeoutMs = 0, say = '' }) {
+// model: the LLM to ask, another than the fast one (the second try of a judgment that did not come — lib/browser.js effectGate): the judge
+// server is then not asked either (it is one model; the first try already had its turn)
+export async function judge({ state, question, options, timeoutMs = 0, say = '', model = '' }) {
   const t0 = Date.now()
-  if (JUDGE_URL && !say && Date.now() > downUntil) {
+  if (JUDGE_URL && !say && !model && Date.now() > downUntil) {
     try { return { ...(await viaServer({ state, question, options, ...(timeoutMs ? { timeoutMs } : {}) })), ms: Date.now() - t0 } } catch (e) {
       downUntil = Date.now() + 60_000
       if (!LLM_ON) throw e
     }
   }
   if (!LLM_ON) throw new Error('no judge')
-  return { ...(await viaLlm({ state, question, options, say, ...(timeoutMs ? { timeoutMs } : {}) })), ms: Date.now() - t0 }
+  return { ...(await viaLlm({ state, question, options, say, ...(timeoutMs ? { timeoutMs } : {}), ...(model ? { model } : {}) })), ms: Date.now() - t0 }
 }

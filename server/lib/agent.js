@@ -423,12 +423,17 @@ export function postBrowserResult(userId, threadId, r) {
 }
 // A browser task that ended, again: resume — the same task from where it stopped, with a fresh budget (and the person's instruction,
 // when they gave one); otherwise a new task that carries on from it with the instruction (its goal, inputs and page). → the run
-function goOn({ user, threadId, id, resume = true, instruction = '', queue = null }) {
+// said: the person's own words that carry it on (their typed message — none for a turn Lite composed or a routine's). A task the agent
+// started that only read is decided again with them (carry — lib/agentBrowser.js carrySites); with no words of theirs it reads only, as it did
+function goOn({ user, threadId, id, resume = true, instruction = '', queue = null, said = '' }) {
   const userId = user.id
   const own = !turnCtx.getStore()?.auto
+  const words = own && !turnCtx.getStore()?.composed && String(said || '').trim() ? [String(said).trim()] : null
   console.log(`[browser] ${resume ? 'resume' : 'carry on from'} ${String(id).slice(0, 8)} thread=${String(threadId).slice(0, 8)}${instruction ? ' (with an instruction)' : ''}`)
+  const carry = words ? (x) => AB.carrySites({ userId, threadId, ...x, words }) : null
   // (a project's task goes on with the project's plan as its background, as it started with it)
-  const run = planBackground(userId, threadId).then((background) => runBrowserTask({ userId, threadId, ...(resume ? { resume: id } : { from: id }), instruction, own, background, ...(queue ? { queue } : {}) }))
+  const run = planBackground(userId, threadId).then((background) => runBrowserTask({ userId, threadId, ...(resume ? { resume: id } : { from: id }), instruction, own, background, ...(queue ? { queue } : {}),
+    ...(words ? { said: words } : {}), ...(carry ? { carry } : {}) }))
   run.then((r) => postBrowserResult(userId, threadId, r)).catch((e) => console.warn('[browser] go on', e.message))
   return run
 }
@@ -472,7 +477,9 @@ const fullText = (r) => {
 // Words for a browser task of this person in this room: the one under way takes them as steering; else the one that just ended goes
 // on with them (a stopped one is resumed with them, a finished one carries on as a new task). → the reply posted, or null when there
 // is no such task. (the room judge's steer, and 「이번 작업에만 적용」 on a rule's confirm card)
-async function steerOrContinue({ user, threadId, text, onDelta, ended = null }) {
+// said: the person's own words, when they are not `text` (a turn that runs with a habit offer's action they accepted: none — never the
+// offer's wording; independent review of #196). Undefined: `text` is theirs
+async function steerOrContinue({ user, threadId, text, onDelta, ended = null, said = undefined }) {
   const userId = user.id
   // (several tasks side by side in this room — tabs of the person's browser: which one the words are for is the judge's reading,
   // lib/browserQueue.js readActive; none sure, they go the way of a task that ended)
@@ -485,7 +492,7 @@ async function steerOrContinue({ user, threadId, text, onDelta, ended = null }) 
   }
   const t = (ended || await BQ.recentEnded(userId, threadId).catch(() => []))[0]
   if (!t) return null
-  goOn({ user, threadId, id: t.id, resume: !t.done, instruction: text })
+  goOn({ user, threadId, id: t.id, resume: !t.done, instruction: text, said: said === undefined ? text : said })
   const ok = BQ.continueText(t.title)
   onDelta?.(ok)
   return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: t.id })
@@ -768,13 +775,16 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     const r = endedRead
     console.log(`[browser-queue] resume ${r.pick || 'none'}${r.task ? ` '${r.task.title}'` : ''} ${JSON.stringify(r.probabilities || {})} via ${r.via || '-'} ${r.ms ?? '-'} ms thread=${String(threadId).slice(0, 8)}${r.error ? ` (${r.error})` : ''}`)
     const queue = { asked: text, default: store?.waitRead?.default || 'after' }
+    // (the words that decide a task that only read again: what the person typed — never a habit offer's action they accepted, nor a
+    // routine's wording: independent review of #196)
+    const theirWords = store?.accepted || habitId ? '' : typed
     if (r.pick === 'then') {
       // ① first: it takes the browser (or its place in line) before anything this message starts
-      const done = goOn({ user, threadId, id: r.task.id, queue })
+      const done = goOn({ user, threadId, id: r.task.id, queue, said: theirWords })
       if (store) store.after = { taskId: r.task.id, title: r.task.title, done }
     } else if (r.pick) {
       noAgentTurn(taskHandler(r.pick === 'more' ? L('말한 대로 이어서', 'go on as told') : L('멈춘 자리부터 이어서', 'go on from where it stopped')))
-      goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue })
+      goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue, said: theirWords })
       const ok = r.pick === 'more' ? BQ.continueText(r.task.title) : BQ.resumeText(r.task.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: r.task.id })
@@ -819,7 +829,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     // (only when there is a task to take the words: the turn is marked handled here before they go to it)
     if (pick === 'steer' && (activeIn(userId, threadId) || ended.length)) {
       noAgentTurn(taskHandler(L('작업에 지시', 'words for the task')))
-      const r = await steerOrContinue({ user, threadId, text, onDelta, ended })
+      const r = await steerOrContinue({ user, threadId, text, onDelta, ended, said: store?.accepted || habitId ? '' : typed })
       if (r) return r
     }
     // 계획에 넣기: the words add to or change how this project's work goes — into the plan's 지킬 것 · 정한 것, never over the room's rule
@@ -839,7 +849,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       const note = r?.full ? await addMessage(userId, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
         : r?.chip || null
       if (!carries) {
-        const went = activeIn(userId, threadId) || ended.length ? await steerOrContinue({ user, threadId, text, ended }).catch((e) => { console.warn('[project-plan] steer', e.message); return null }) : null
+        const went = activeIn(userId, threadId) || ended.length ? await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed }).catch((e) => { console.warn('[project-plan] steer', e.message); return null }) : null
         const reply = note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 계획에 있어요: ${r.item}`, `Already in the plan: ${r.item}`) })
           : !r?.chip ? await addMessage(userId, threadId, 'agent', 'text', { text: L('계획에 넣지 못했어요. 잠시 후 다시 말씀해 주세요.', "I couldn't add that to the plan. Please say it again in a moment.") }) : null)
         const out = reply || went

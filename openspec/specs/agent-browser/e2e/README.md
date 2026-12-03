@@ -121,3 +121,18 @@ cd server && node test/site-reading.live.mjs 3                      # 실제 빠
 
 실제 모델(frentis-ai-model, 이 맥): 바꾸기 전(main의 스킬 · 질문) 11/11, 바꾼 뒤 33/33(3회). 판단할 사례에서는 정확도 차이가 없었다 — 모델은 이미 업로드 호스트를 알고 있었다. 이번 변경으로 같은 서비스의 경계가 검토한 데이터로 고정되었고, 스킬에 그 사이트의 요령도 함께 담았다. 「이 영상 올려줘」(사이트 이름 없음)는 바꾸기 전과 후 모두 모델이 YouTube로 읽는다. 사이트로 셀지는 사용자 결정을 기다리고 있어 맞고 틀림을 세지 않는다.
 독립 검토 반영(2026-12-02): 규칙이 있는 방의 문서 · youtu.be 링크(`agentBrowser-room-rule.test.js` 「규칙이 있는 방의 링크가 다른 호스트를 가진 서비스 …」 — 고치기 전 코드에서는 실패함을 확인), 드라이브의 `docs.google.com`에 올릴 때 카드 사용(SH-U-05 · 「드라이브를 말하면 docs.google.com 도 … uploadSites」), 여러 스킬의 호스트를 줄이지 않음(SH-U-03), F-AB-09에 제목 입력과 대조 추가(그 호스트가 없는 스킬이면 「tube.localhost의 「제목」에 입력할까요?」 카드).
+
+## 프로젝트 계획의 도구 · 읽기만 하던 작업 이어 가기 · 동작 판정의 두 번째 시도 · 카드의 이름 (2026-12-03, 단위 · 통합 · 화면)
+
+```bash
+cd server && node --test test/planSites.test.js                                   # PS-U-01…11
+cd server && node --test test/agentBrowser.integration.test.js                     # AB-I-33 (실제 Chromium)
+cd server && node --test --test-name-pattern="BQ-R-14i" test/browser-queue-answers.test.js
+cd e2e && npx playwright test --project=feature tests/feature/agent-browser.spec.js -g "F-AB-1[01]" --workers=1
+```
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 프로젝트 계획의 도구(2026-12-03) | PS-U-01(계획의 스킬 → 호스트, 로그인 화면 스킬은 로그인 호스트로만) · PS-U-02(그 사람의 프로젝트 방에 있는 계획만) · PS-U-03(계획만 — 머묾 · 계획에 없는 작업은 읽기만 · 말 + 계획) · PS-U-04(판단 결과가 오지 않을 때) · F-AB-10(PC · 휴대폰 390, `f-ab-10-*-plan-site.png`) |
+| 읽기만 하던 작업을 사람의 말로 이어 간다(2026-12-02 운영) | PS-U-05(다시 정하는 여덟 경우) · PS-U-09(방 규칙이 있는 방) · PS-U-10(카드의 처음 말) · PS-U-11(계획의 「사람:」 줄) · AB-I-33(실제 Chromium — 그 사람의 브라우저 · 다시 읽기만 · 사람의 말 없음 · 같은 카드 · 예전 카드의 처음 말) · BQ-R-14i(채팅의 「다시해봐」부터) · F-AB-11(PC · 휴대폰 390, `f-ab-11-*-carried-on.png`) |
+| 판정이 한 번 오지 않은 동작과 카드의 이름(2026-12-02 운영) | PS-U-06(카드 이름 — 「분기 보고서.pdf …」, 「미리보기」 없음) · PS-U-07(두 번째 판정은 앞단 모델) · PS-U-08(판정기는 모델을 받으면 판정 서버를 거치지 않음) |

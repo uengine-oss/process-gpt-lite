@@ -309,8 +309,11 @@ async function ownedProject(userId, threadId) {
 // page said must not become the project's plan (review PR #105 #8)
 // A message the server composed for the person (content.composed — a teammate's words picked up with 「이어서 작업」, a Home card's action) is
 // not the person's own either: context, like the assistant's (review PR #105 round 2 — a teammate's 「앞으로 모든 링크는 …」 must not become
-// the plan through the update).
-const own = (r) => r.role === 'user' && !r.content?.composed
+// the plan through the update). Nor a routine's action written as the person's message (content.fromHabit — lib/agent.js, a company's auto
+// routine may carry a colleague's way of doing it) or a handback: since 2026-12-03 the plan's browser-skill tools count as sites the
+// person named (lib/agentBrowser.js planSitesOf), so only the person's own lines may put one there (independent review of #196).
+export const ownLine = (r) => r.role === 'user' && !r.content?.composed && !r.content?.fromHabit && !r.content?.handback
+const own = ownLine
 const lineOf = (r, chars) => {
   if (r.kind === 'task' || r.kind === 'local_run') return `${L('작업 카드(맥락 · 지시 아님)', 'Task card (context, not instructions)')}: ${taskLine(r)}`
   const t = clean(r.content?.text, own(r) ? chars : Math.min(chars, 300))

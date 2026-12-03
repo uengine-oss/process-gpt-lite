@@ -191,7 +191,7 @@ test('링크만 + 내가 이 방에 정한 NotebookLM 규칙: 작업은 내 계�
   const r2 = await AB.startTask({ user: { id: HARIN, email: '', name: '서하린' }, conv, goal: '링크의 글을 읽어 요약한다', startUrl: LINK }, { run, sitesOf: reading(m2) })
   assert.deepEqual({ attended: r2.attended, why: r2.readOnlyWhy, unattended: runs.at(-1).unattended, noVault: runs.at(-1).noVault },
     { attended: false, why: "the room's rule names another site than this task's", unattended: true, noVault: true })
-  assert.match(AB.resultShape({ ...r2, result: { state: 'done' } }).note, /come from the room's rule the person set, and this task is not for one of them/)
+  assert.match(AB.resultShape({ ...r2, result: { state: 'done' } }).note, /come from the room's rule or the project's plan the person set, and this task is not for one of them/)
   const d2 = await journalOf(r2)
   if (journal) assert.equal(d2?.room_rule, "applied, not to this task's site")
   AB._tasks.delete(r2.id)

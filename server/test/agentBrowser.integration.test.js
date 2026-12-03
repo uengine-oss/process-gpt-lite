@@ -14,6 +14,8 @@
 //   AB-I-17 화면에서 멈추기(POST …/stop): 남에게는 404, 주인이 멈추면 cancelled
 //   AB-I-18 다른 사람의 Process GPT 방: 거절하고 「다시 시도하지 마세요」, 아무것도 생기지 않는다 — 방이 없는 대화 · 다른 회사에 사람 없이 둔 방(Lite
 //           의 대화)은 예전처럼 그 사람의 방에서 읽기만, 작업 주소는 다른 회사의 주소로는 404
+//   AB-I-33 읽기만 하던 에이전트 작업을 사람의 말로 이어 가면(「다시해봐」) 다시 정한다 — 정해지면 내 브라우저에서 그 사이트로, 아니면 다시
+//           빈 브라우저에서 읽기만, 사람의 말이 없으면 읽기만 · 같은 카드로 이어도 · 처음 말은 카드에서(예전 카드는 그 앞의 사람이 친 말)
 // 승인은 세 갈래뿐(2026-11-29 사용자 결정 — lib/browserApprovals.js): 결제 · 보내기 · 되돌릴 수 없는 일만 카드, 다른 공개 사이트 열기와 작업
 // 파일 올리기는 카드 없이(AB-I-10 · 13 · 14 · 15 · 19 · 20), 회사가 한 갈래를 「자동」으로 두면 그 카드도 없다(AB-I-22)
 // 시험 사람은 고정 주소의 시험 계정(pro-rt-agentbrowser-*), 끝나면 그 사람의 방 · 메시지를 지운다. DB 가 없으면 건너뜀.
@@ -993,6 +995,72 @@ test('AB-I-32 시작 전 카드의 답: 「취소」는 거절로, 멈추기는 
   const r3 = await run3
   assert.equal(r3.state, 'done')
   assert.deepEqual(said3, [true])
+})
+
+// 2026-12-02 운영(프로젝트 「링크 슬라이드 팟캐스트」): 사이트 판단이 오지 않아 읽기만 하던 작업을 「다시해봐」가 이어 받았는데, 사이트 없이 그 사람의
+// 브라우저에서 일했다 — 회사 가드레일이 막아 읽기만 하던 작업도 그렇게 되었을 것이다. 이제 사람의 말로 이어 가면 다시 정한다(carrySites).
+test('AB-I-33 읽기만 하던 에이전트 작업을 사람의 말로 이어 가면 다시 정한다 — 사이트가 정해지면 내 브라우저에서 그 사이트로(읽기만 표시 없음), 아니면 다시 빈 브라우저에서 읽기만 · 사람의 말이 없으면 읽기만', { skip: !up }, async () => {
+  const f = await fixture()
+  const SET = '쿠키를 저장해 둔다(이어 가기)', GOAL = '쿠키 페이지 다시 읽기'
+  for (const g of [SET, GOAL]) scripts[g] = (b) => (b.messages.some((m) => m.role === 'tool') ? ['finish', { summary: '읽었어요.' }] : ['note', { text: lastPage(b).text || '-' }])
+  await browser.runBrowserTask({ userId: A.id, threadId: mainA, goal: SET, startUrl: `${f.url}/set-cookie`, own: true })
+  const SAID = '시험 사이트 127.0.0.1 의 쿠키 페이지를 읽어 줘'
+  // a task the agent started that only read (as startTask makes one: a browser of its own, no saved login, the person's words on its card)
+  let id0 = null
+  const r0 = await browser.runBrowserTask({ userId: A.id, threadId: mainA, goal: `${GOAL}${browser.readOnlyNote()}`, startUrl: `${f.url}/show-cookie`, unattended: true, byAgent: true, noVault: true,
+    readOnlyWhy: "no reading of the person's words came", said: [SAID], onCard: (id) => { id0 = id } })
+  assert.doesNotMatch(r0.pageText, new RegExp(SECRET))
+  const c0 = (await tasksOf(A.id)).find((m) => m.id === id0)
+  assert.deepEqual({ readOnly: c0.content.readOnly, said: c0.content.said, why: c0.content.where?.why }, { readOnly: true, said: [SAID], why: 'fresh' })
+  // 「다시해봐」, decided again: the site is known now — the person's own browser (their cookie), on that site, the read-only note gone
+  const asked = []
+  let id1 = null
+  const r1 = await browser.runBrowserTask({ userId: A.id, threadId: mainA, from: id0, instruction: '다시해봐', own: true, said: ['다시해봐'],
+    carry: async (x) => { asked.push(x); return { act: true, said: [...x.said, '다시해봐'], sites: ['127.0.0.1'] } }, onCard: (id) => { id1 = id } })
+  assert.equal(r1.state, 'done', JSON.stringify(r1).slice(0, 200))
+  assert.deepEqual(asked.map((x) => x.said), [[SAID]], '처음 말은 카드에서')
+  assert.match(r1.pageText, new RegExp(SECRET), '그 사람의 브라우저')
+  const c1 = (await tasksOf(A.id)).find((m) => m.id === id1)
+  assert.deepEqual({ readOnly: c1.content.readOnly ?? null, byAgent: c1.content.byAgent, sites: c1.content.sites, said: c1.content.said, from: c1.content.from },
+    { readOnly: null, byAgent: true, sites: ['127.0.0.1'], said: [SAID, '다시해봐'], from: id0 })
+  assert.doesNotMatch(c1.content.goal, /읽기만 하세요/)
+  // decided again, no site: it reads only again — in a browser of its own, the card says why
+  let id2 = null
+  const r2 = await browser.runBrowserTask({ userId: A.id, threadId: mainA, from: id0, instruction: '다시해봐', own: true, said: ['다시해봐'],
+    carry: async (x) => ({ act: false, said: x.said, readOnlyWhy: "the person's words name no site", noVault: true }), onCard: (id) => { id2 = id } })
+  assert.doesNotMatch(r2.pageText, new RegExp(SECRET))
+  const c2 = (await tasksOf(A.id)).find((m) => m.id === id2)
+  assert.deepEqual({ readOnly: c2.content.readOnly, why: c2.content.readOnlyWhy, where: c2.content.where?.why, sites: c2.content.sites }, { readOnly: true, why: "the person's words name no site", where: 'fresh', sites: [] })
+  // no words of the person's (a turn Lite composed — no carry): it reads only, as it did
+  let id3 = null
+  const r3 = await browser.runBrowserTask({ userId: A.id, threadId: mainA, from: id0, instruction: '', own: true, onCard: (id) => { id3 = id } })
+  assert.doesNotMatch(r3.pageText, new RegExp(SECRET))
+  assert.equal((await tasksOf(A.id)).find((m) => m.id === id3).content.readOnly, true)
+  // the same card again (resume) — decided again on that card: what it may do now replaces what it said
+  const r4 = await browser.runBrowserTask({ userId: A.id, threadId: mainA, resume: id0, instruction: '', own: true, said: ['이어서 해'],
+    carry: async (x) => ({ act: true, said: [...x.said, '이어서 해'], sites: ['127.0.0.1'] }) })
+  assert.match(r4.pageText, new RegExp(SECRET))
+  const c4 = (await tasksOf(A.id)).find((m) => m.id === id0)
+  assert.deepEqual({ readOnly: c4.content.readOnly ?? null, why: c4.content.readOnlyWhy ?? null, sites: c4.content.sites }, { readOnly: null, why: null, sites: ['127.0.0.1'] })
+  // an older card (no words on it): the person's typed message just before it in their thread — not one Lite composed
+  // (each insert after the one before it — the newest rows of the room)
+  const [m0] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'user','text',$2) returning id`, [mainA, JSON.stringify({ text: '예전 카드의 요청', typed: true })])
+  const [m1] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'user','text',$2) returning id`, [mainA, JSON.stringify({ text: '이어 받은 팀원의 말', typed: true, composed: true })])
+  const [old] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id, thread_id, content`, [mainA, JSON.stringify({ title: '예전 카드', goal: '예전 카드', state: 'done', byAgent: true, sites: [], readOnly: true, readOnlyWhy: "no reading of the person's words came (asked twice)" })])
+  assert.deepEqual(await browser.cardWords(A.id, old), ['예전 카드의 요청'])
+  // …and the card it carried on from, before it
+  const [old2] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id, thread_id, content`, [mainA, JSON.stringify({ title: '이어 받은 카드', goal: '예전 카드', state: 'done', byAgent: true, sites: [], from: old.id })])
+  assert.deepEqual(await browser.cardWords(A.id, old2), ['예전 카드의 요청'], '그 사이에 사람이 친 말이 없으면 앞 카드의 말')
+  assert.deepEqual(await browser.cardWords(crypto.randomUUID(), old), [], '다른 사람의 방의 말은 읽지 않는다')
+  // a card of the shape the old carry-on left (it worked as the person with no site of theirs, not confined): decided again too
+  const [shape] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id`, [mainA, JSON.stringify({ title: GOAL, goal: GOAL, state: 'done', byAgent: true, sites: [], url: `${f.url}/show-cookie`, said: [SAID] })])
+  const decided = []
+  const r5 = await browser.runBrowserTask({ userId: A.id, threadId: mainA, from: shape.id, instruction: '다시해봐', own: true, said: ['다시해봐'],
+    carry: async (x) => { decided.push(x.said); return { act: false, said: x.said, readOnlyWhy: "the person's words name no site", noVault: true } } })
+  assert.deepEqual(decided, [[SAID]], '사이트 없이 일한 예전 카드도 다시 정한다')
+  assert.doesNotMatch(r5.pageText, new RegExp(SECRET), '정해지지 않으면 빈 브라우저에서 읽기만')
+  await q('delete from pro_messages where id=$1', [shape.id])
+  await q('delete from pro_messages where id = any($1)', [[m0.id, m1.id, old.id, old2.id]])
 })
 
 test('AB-I-16 Process GPT 채팅방에서 부르면: Lite 에 방 · 메시지 없이 읽기만, 결과에 작업 id — 작업 주소는 주인에게만', { skip: !up }, async () => {

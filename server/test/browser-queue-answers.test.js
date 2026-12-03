@@ -65,6 +65,8 @@ const up = await q('select 1').then(() => true, () => false)
 const realFetch = globalThis.fetch
 const routes = [] // the router's browser_task arguments (null: DELEGATE)
 const routerCalls = []
+// the reading of which sites the person's words mean (lib/agentBrowser.js namedSites): what it was asked, and its answers in turn
+const sitesCalls = [], sitesAnswers = []
 const scripts = {} // goal (first line) → moves
 const bodies = [] // the browser agent's requests
 const titles = {} // goal (first line) → plan title
@@ -83,6 +85,7 @@ globalThis.fetch = async (url, opts = {}) => {
       const g = String(body.messages[1].content).split('\n')[0]
       return answer({ content: JSON.stringify({ title: titles[g] || g.slice(0, 30), steps: ['하나', '둘'] }) })
     }
+    if (/^Name the website\(s\) the person's own words ask/.test(sys)) { sitesCalls.push(body); return answer({ content: JSON.stringify(sitesAnswers.shift() || { sites: [], skills: [] }) }) }
     const names = (body.tools || []).map((t) => t.function.name)
     if (names.includes('browser_task')) {
       routerCalls.push(body)
@@ -734,4 +737,33 @@ test('BQ-R-13i 앞단 계획(turn plan) 안에서: 기다리는 카드에 답한
     assert.equal((await until(() => ends2().length && ends2()))[0].d.state, 'done')
     await done(tid, del)
   } finally { off() }
+})
+
+// 2026-12-02 운영(프로젝트 「링크 슬라이드 팟캐스트」): 사이트 판단이 오지 않아 읽기만 하던 에이전트 작업을 「다시해봐」가 이어 받았는데 사람이 말한
+// 사이트가 하나도 없이 그 사람의 브라우저에서 일했다. 이제 처음 말과 이 말로 다시 읽어 정한다(lib/agent.js goOn → lib/agentBrowser.js carrySites).
+test('BQ-R-14i 읽기만 하던 에이전트 작업에 「다시해봐」: 처음 말과 이 말로 사이트를 다시 읽고, 정해지면 그 사이트에서 내 계정으로 — 새 카드에 처음 말과 이 말', { skip: !up }, async () => {
+  const tid = await thread()
+  const goal = '노트 사이트에서 오디오 만들기 R14'
+  titles[goal] = '오디오 만들기 R14'
+  scripts[goal] = { i: 0, moves: [['note', { text: '노트 목록을 봤다' }], ['finish', { summary: '읽기만 했어요.' }]] }
+  const SAID = '노트 사이트 127.0.0.1 에서 오디오 만들어 줘'
+  // the agent's task that only read (no reading of the person's words came then — lib/agentBrowser.js startTask)
+  await browser.runBrowserTask({ userId: user.id, threadId: tid, goal: `${goal}${browser.readOnlyNote()}`, startUrl: `${site.url}/notebooks?n=1`, unattended: true, byAgent: true, noVault: true,
+    readOnlyWhy: "no reading of the person's words came", said: [SAID] })
+  const a = await until(async () => (await tasks(tid)).find((m) => ['done', 'needs_review', 'failed'].includes(m.content.state)))
+  assert.equal(a.content.state, 'done', JSON.stringify({ reason: a.content.reason, summary: a.content.summary }))
+  assert.deepEqual({ readOnly: a.content.readOnly, said: a.content.said }, { readOnly: true, said: [SAID] })
+  await until(async () => (await msgs(tid)).some((m) => m.content?.taskId === a.id))
+  scripts[goal] = { i: 0, moves: [['note', { text: '다시 봤다' }], ['finish', { summary: '만들었어요.' }]] }
+  sitesAnswers.push({ sites: ['127.0.0.1'], skills: [] })
+  judged.resume.push({ more0: 0.9, none: 0.1 })
+  const s0 = sitesCalls.length
+  const ack = await runTurn({ user, session, threadId: tid, text: '다시해봐' })
+  assert.equal(ack.content.continued, a.id)
+  const b = await until(async () => (await tasks(tid)).find((m) => m.content.from === a.id && m.content.state === 'done'))
+  assert.ok(b, '이어 받은 작업이 끝났다')
+  assert.ok(String(sitesCalls[s0]?.messages?.[1]?.content || '').includes(`${SAID}\n다시해봐`), '처음 말과 이 말을 함께 읽었다')
+  assert.deepEqual({ readOnly: b.content.readOnly ?? null, sites: b.content.sites, said: b.content.said, byAgent: b.content.byAgent },
+    { readOnly: null, sites: ['127.0.0.1'], said: [SAID, '다시해봐'], byAgent: true })
+  assert.doesNotMatch(b.content.goal, /읽기만 하세요/)
 })
