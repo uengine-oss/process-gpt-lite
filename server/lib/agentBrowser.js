@@ -311,51 +311,11 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // the task only reads public pages, in a browser of its own). unread: the reading did not come (said in readOnlyWhy); again: the first
   // reading did not come and it was asked for once more (the journal); ruled: this message is one the rule is about (the reading said so,
   // or the room's judge did)
-  let unread = false, again = false, ruled = ruleRun, ruleRead = [], ownRead = null
-  const fails = [] // what each try that gave no reading came to (a fixed kind — namedSites failKind)
-  const read = person ? await Promise.resolve(sitesOf(said, { unread: () => { unread = true }, again: () => { again = true }, failed: (k) => { fails.push(String(k || 'error').slice(0, 40)) },
-    ...(rule ? { rule: { said: rule.said, applied: ruleRun }, applies: (fromRule = [], own = null) => { ruled = true; ruleRead = Array.isArray(fromRule) ? fromRule : []; ownRead = Array.isArray(own) ? own : null } } : {}) }))
-    .catch((e) => { unread = true; fails.push(failKind(e)); return [] }) : []
-  const readSites = Array.isArray(read) ? read : []
-  // the rule's own browser skill — the field its bar shows (「서버 브라우저: NotebookLM」) and the person can change, the one the room starts
-  // its own task with (lib/agent.js run_rule): its sites count once the reading took the rule as this message's (a rule the room runs itself
-  // when it has a skill: a turn with ruleRun is one whose rule has none)
-  const ruleSkill = ruled && rule?.skill ? browserSkill(rule.skill) : null
-  const ruleSites = ruled ? [...new Set([...ruleRead, ...cleanSites(ruleSkill?.hosts || [], 8)])] : []
-  // (the sites this message's own words name — what the reading gave apart from the rule's. When the rule is this message's, the hosts of
-  // the links the message gives are the rule's object — what it is about — not places this message names to work on: a reading that names a
-  // link's own host does not make it one (structure — the links' hosts — with the reading's own 「this is the rule's」; independent review))
-  const linked = ruled ? linkHostsOf(said) : []
-  // (…and the link's whole service: every host of a browser skill one of whose hosts the link is on — a Google Docs link read as the Drive
-  // skill, a youtu.be link as YouTube's, must not leave drive.google.com or studio.youtube.com as this message's own site and turn the
-  // link-reading task into the person's own, unconfined: independent review of feat/service-hosts)
-  const underHost = (l, h) => l === h || l.endsWith(`.${h}`)
-  const linkService = linked.length ? (skillsOf() || []).filter((k) => (k.hosts || []).some((h) => linked.some((l) => underHost(l, bareHostOf(h))))).flatMap((k) => (k.hosts || []).map(bareHostOf)) : []
-  const ownSites = (ownRead || readSites.filter((h) => !ruleSites.includes(h))).filter((h) => !linked.includes(bareHostOf(h)) && !linkService.includes(bareHostOf(h)))
   // The project's plan (planSitesOf — a project room of the person's own): the sites of the browser skills its tools list count as named,
   // on every turn of the person's in that room, as the rule's do when the rule is this message's — standing words of theirs (2026-12-03).
-  const plan = person && !classic ? await planSitesOf(user.id, who.threadId, { planOf, skillsOf }) : { names: [], skills: [], sites: [], signIns: [] }
-  const standing = [...new Set([...ruleSites, ...plan.sites])]
-  // When the only sites are the rule's (or the plan's — standing), only a task for one of them acts for the person: its skill is the rule's
-  // or the plan's, or one working there, or it starts there. Any other task the agent starts for that message (right after reading the page
-  // the link opens — data it may be steered by) only reads, and the one that acts stays on those sites (confined — lib/browser.js leaveGate:
-  // another host only with the person's approval on a card). (independent review of PR fix/room-rule-sites: a site from the rule made every
-  // task of that turn the person's own, and a task that qualified could still go anywhere)
-  const ruleOnly = ownSites.length === 0 && standing.length > 0
-  // (…the plan's alone, no rule's: its card and its leaving say 「프로젝트 계획」)
-  const planOnly = ruleOnly && ruleSites.length === 0
-  // (the rule is this message's: what it may work on is this message's own sites — the link and its service taken out — and the rule's;
-  // the plan's, always)
-  const sites = ruleOnly ? standing : ruled ? [...new Set([...ownSites, ...standing])] : [...new Set([...readSites, ...standing])]
-  const skillForRule = !!sk && (sk.name === rule?.skill || plan.names.includes(sk.name) || (sk.hosts || []).some((h) => onNamedSite(h, standing)))
-  const forRule = !ruleOnly || skillForRule || (!!startUrl && onNamedSite(hostnameOf(startUrl), standing))
-  // (where a rule-only task may go without a card: the rule's (and the plan's) sites and the sign-in hosts their skills declare — metadata.sign_in)
-  const confine = ruleOnly ? [...new Set([...standing, ...signInOf(ruleSkill), ...plan.signIns, ...(skillForRule ? signInOf(sk) : [])])] : null
-  // (the task is not one of the plan's, and no reading of the person's words came: as when no site is known at all — once more, then the
-  // card that asks first (2026-12-02 「재미나이 … 노트북 LLM」: a plan that lists NotebookLM must not leave the Gemini task reading only))
-  const uncovered = sites.length === 0 || (planOnly && !forRule)
-  // (the words the task goes by: this turn's, and the rule's when it is this message's — as the room's own run of it passes them)
-  const words = ruled && rule ? [said, String(rule.said).trim()] : [said]
+  const plan = person && !classic ? await planSitesOf(user.id, who.threadId, { planOf, skillsOf }) : NO_PLAN
+  const { unread, again, fails, ruled, readSites, ruleSkill, ruleSites, ownSites, ruleOnly, planOnly, sites, forRule, confine, uncovered, words, linkConfine } =
+    await siteDecision({ said, rule, ruleRun, sk, startUrl, plan, person }, { sitesOf, skillsOf })
   // (the turn was stopped meanwhile: nothing starts)
   if (turn?.stopped) { uncount(); throw Object.assign(new Error(L('에이전트의 답이 멈춰서 브라우저 작업을 시작하지 않았어요.', "The agent's answer was stopped, so the browser task was not started.")), { status: 409 }) }
   // No reading came (twice): the first time in a turn nothing starts — a task that only reads would be of no use — and the agent is told
@@ -401,9 +361,6 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   // opens or does anything (lib/browser.js askFirst); 「차단」, it only reads public pages, in a browser of its own
   const accountMode = wouldAct ? await Promise.resolve(guardOf(actSites)).catch(() => 'auto') : 'auto'
   const acting = wouldAct && accountMode !== 'deny'
-  // (the rule is this message's and it gives links: every task that acts stays on this turn's sites and the sign-in hosts — a link on a
-  // host no skill lists (forms.gle, music.youtube.com) read as that service's skill must not leave its task unconfined: independent review)
-  const linkConfine = ruled && linked.length && !ruleOnly ? [...new Set([...sites, ...signInOf(sk), ...signInOf(ruleSkill)])] : null
   const confined = !acting ? null : confirm ? [...new Set([...askSites, ...signInOf(sk)])] : (confine || linkConfine)
   // why a task only reads (kept on the task, its card and its address, and given in the tool's result — 2026-11-29 production: a task that
   // only read left no trace of why but a server log line)
@@ -444,7 +401,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confined ? { confined } : {}),
-      queue: { asked: said, default: 'after' }, background, sites: workSites, ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
+      queue: { asked: said, default: 'after' }, background, sites: workSites, saidOwn: [said], ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
       // (hosts where other people's documents open — a skill's metadata.shared_content, e.g. docs.google.com: forms and documents anyone
       // shares — are where the person's words point, but files go up there only after a card each: independent review)
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
@@ -455,8 +412,9 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     // company's 「account」 guardrail kept from working as the person (wouldAct — it would have acted but the item blocks it)
     : { userId: user.id, threadId: who.threadId, goal: `${goal}${READ_ONLY()}`, startUrl, ...(sk ? { skill: sk.name } : {}), unattended: true, noVault: classic || !unattendedLogins() || wouldAct,
       readOnlyWhy, ...(classic ? { noChat: true } : {}),
-      // (the person's words that started it stay on its card: 「다시해봐」 decides it again with them — lib/browser.js cardWords, carrySites)
-      ...(person && !classic ? { said: words } : {}) }
+      // (the person's own words that started it stay on its card — never the rule's, and none for a task nobody's words started: 「다시해봐」
+      // decides it again with them — lib/browser.js cardWords, carrySites)
+      saidOwn: person && !classic ? [said] : [] }
   let cardOf
   const card = new Promise((r) => { cardOf = r })
   let running
@@ -502,47 +460,48 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
 }
 
 // A task the agent started that only read (or went on with no site of the person's), carried on by the person's words (lib/agent.js goOn —
-// 「다시해봐」 · 「이어서 해」, read by the room's judge; lib/browser.js runBrowserTaskNow carry): decided again as for a task starting now
-// (startTask) — the sites their words mean (the words that started it — lib/browser.js cardWords — and theirs now), with the project's plan;
-// the company's 「account」 guardrail at those sites; when no reading comes and the task is not the plan's, the card that asks first; else it
-// reads only, as it did. said: the words that started it; words: theirs now; skill · startUrl: the card's.
-// deps (tests): sitesOf — namedSites; planOf — planSkillsOf; guardOf — asPersonMode; skillsOf — browserSkills
-// → { act, said, sites?, confined?, confinedBy?, askFirst?, onAsked?, uploadSites?, sharedHosts?, readOnlyWhy?, noVault?, unread, plan }
-export async function carrySites({ userId, threadId, said = [], words = [], skill = '', startUrl = '' }, { sitesOf = namedSites, planOf = planSkillsOf, guardOf = asPersonMode, skillsOf = browserSkills } = {}) {
-  const all = [...new Set([...(Array.isArray(said) ? said : []), ...(Array.isArray(words) ? words : [])].map((x) => String(x || '').trim()).filter(Boolean))].slice(-6)
+// 「다시해봐」 · 「이어서 해」, read by the room's judge; lib/browser.js runBrowserTaskNow carry): decided again with the same decision as a
+// task starting now (siteDecision) — their words (the message that started it — lib/browser.js cardWords, never the rule's words kept apart
+// — and theirs now), their own room rule as it is now (read again: its words go to the reading as the rule's, never as theirs), the
+// project's plan; then the company's 「account」 guardrail at those sites and, when no reading came and the task is not the rule's or the
+// plan's, the card that asks first; else it reads only, as it did. (independent review of fix/plan-sites-carry-on: the first version read
+// the rule's words as the person's own and left a task the rule kept to reading unconfined)
+// said: the words that started it (the person's own message — [] for a card nobody's words started); words: theirs now; skill · startUrl:
+// the card's. deps (tests): sitesOf — namedSites; planOf — planSkillsOf; guardOf — asPersonMode; skillsOf — browserSkills; ruleOf — the
+// room's rule
+// → { act, said (the words the task goes by), saidOwn (the person's own, for its card), sites?, confined?, confinedBy?, askFirst?, onAsked?,
+//     uploadSites?, sharedHosts?, readOnlyWhy?, noVault?, unread, plan }
+export async function carrySites({ userId, threadId, said = [], words = [], skill = '', startUrl = '' }, { sitesOf = namedSites, planOf = planSkillsOf, guardOf = asPersonMode, skillsOf = browserSkills, ruleOf = roomRuleOf } = {}) {
+  const own = [...new Set([...(Array.isArray(said) ? said : []), ...(Array.isArray(words) ? words : [])].map((x) => String(x || '').trim()).filter(Boolean))].slice(-6)
   const sk = skill ? browserSkill(skill) : null
   const plan = await planSitesOf(userId, threadId, { planOf, skillsOf })
-  let unread = false
-  const read = all.length ? await Promise.resolve(sitesOf(all.join('\n'), { unread: () => { unread = true } })).catch(() => { unread = true; return [] }) : []
-  const readSites = Array.isArray(read) ? read : []
-  // (their words name no site, the plan does: only a task of the plan's acts, and it stays on the plan's sites — as startTask's planOnly)
-  const planOnly = readSites.length === 0 && plan.sites.length > 0
-  const sites = [...new Set([...readSites, ...plan.sites])]
-  const forPlan = !planOnly || (!!sk && (plan.names.includes(sk.name) || (sk.hosts || []).some((h) => onNamedSite(h, plan.sites))))
-    || (!!startUrl && onNamedSite(hostnameOf(startUrl), plan.sites))
-  const uncovered = sites.length === 0 || (planOnly && !forPlan)
+  const rule = threadId ? ownRule(await Promise.resolve(ruleOf(userId, threadId)).catch(() => null), String(userId)) : null
+  const text = own.join('\n')
+  const d = await siteDecision({ said: text, rule, ruleRun: false, sk, startUrl, plan, person: !!text }, { sitesOf, skillsOf })
   // (a task with no skill that starts at a link their words give reads that link, as when it started — no card)
-  const linkStart = !sk && !!startUrl && linkHostsOf(all.join('\n')).includes(bareHostOf(hostnameOf(startUrl)))
-  const askSites = uncovered && unread && !linkStart ? cleanSites([hostnameOf(startUrl), ...(sk?.hosts || [])], 9) : []
+  const linkStart = !sk && !!startUrl && linkHostsOf(text).includes(bareHostOf(hostnameOf(startUrl)))
+  const askSites = d.uncovered && d.unread && !linkStart ? cleanSites([hostnameOf(startUrl), ...(sk?.hosts || [])], 9) : []
   const confirm = askSites.length > 0
-  const wouldAct = (sites.length > 0 && forPlan) || confirm
-  const actSites = confirm ? askSites : sites
+  const wouldAct = (d.sites.length > 0 && d.forRule) || confirm
+  const actSites = confirm ? askSites : d.sites
   const mode = wouldAct ? await Promise.resolve(guardOf(actSites)).catch(() => 'auto') : 'auto'
-  const base = { said: all, unread, plan: plan.names }
+  const base = { said: text ? d.words : [], saidOwn: own, unread: d.unread, plan: plan.names }
   if (!wouldAct || mode === 'deny') {
     const why = wouldAct ? "the company's guardrail does not let a task the agent started work as the person (their signed-in browser)"
-      : unread ? "no reading of the person's words came" : !forPlan ? "the project's plan names other sites than this task's, and the person's words name none"
-        : "the person's words name no site"
+      : d.unread ? "no reading of the person's words came"
+        : !d.forRule ? (d.planOnly ? "the project's plan names other sites than this task's, and the person's words name none" : "the room's rule names another site than this task's")
+          : "the person's words name no site"
     return { ...base, act: false, readOnlyWhy: why, noVault: !unattendedLogins() || wouldAct }
   }
-  const workSites = confirm ? cleanSites(sk?.hosts || [], 8) : sites
-  const confined = confirm ? [...new Set([...askSites, ...signInOf(sk)])] : planOnly ? [...new Set([...plan.sites, ...plan.signIns, ...signInOf(sk)])] : null
+  const workSites = confirm ? cleanSites(sk?.hosts || [], 8) : d.sites
+  const confined = confirm ? [...new Set([...askSites, ...signInOf(sk)])] : (d.confine || d.linkConfine)
   const sharedHosts = (skillsOf() || []).flatMap((k) => (k.sharedContent || []).map(bareHostOf))
   const audit = (host, what) => BA.recordAudit({ userId: String(userId), cls: 'account', host, what, taskId: null }).catch(() => {})
   if (mode === 'audit' && !confirm) audit(actSites.join(' · '), L('내 계정으로 일하는 작업(이어서)', 'a task working as the person (carried on)'))
-  return { ...base, act: true, sites: workSites, ...(confined ? { confined, confinedBy: confirm ? 'approval' : 'plan' } : {}),
+  return { ...base, act: true, sites: workSites,
+    ...(confined ? { confined, confinedBy: confirm ? 'approval' : d.planOnly && d.confine ? 'plan' : '' } : {}),
     ...(confirm ? { askFirst: askFirstText(askSites), onAsked: (yes) => { if (yes && mode === 'audit') audit(askSites.join(' · '), L('내 계정으로 일하는 작업(카드로 승인)', 'a task working as the person (approved on its card)')) } }
-      : mode === 'ask' ? { askFirst: accountAskText(sites) } : {}),
+      : mode === 'ask' ? { askFirst: accountAskText(d.sites) } : {}),
     ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
     ...(sharedHosts.length ? { sharedHosts } : {}) }
 }
@@ -731,6 +690,64 @@ export function ownRule(rule, userId) {
   if (rule.by && String(rule.by) !== String(userId)) return null
   if (rule.owner && String(rule.owner) !== String(userId)) return null
   return rule
+}
+
+const NO_PLAN = { names: [], skills: [], sites: [], signIns: [] }
+// Which sites a task the agent started may work on as the person, from their words (said — one string), their own room rule (rule, and
+// ruleRun: the room's judge took this message as the rule's) and their project's plan (plan — planSitesOf) — for a task with this skill (sk)
+// and start address. One decision for a task starting now (startTask) and for one that only read, carried on by their words (carrySites):
+// independent review of fix/plan-sites-carry-on — the carry-on path read the rule's words as the person's own and skipped the rule's
+// confinement. person: someone is there (no reading otherwise). deps: sitesOf — namedSites; skillsOf — browserSkills
+// → { unread, again, fails, ruled, readSites, ruleSkill, ruleSites, linked, ownSites, standing, ruleOnly, planOnly, sites, skillForRule,
+//     forRule, confine, uncovered, words, linkConfine }
+export async function siteDecision({ said = '', rule = null, ruleRun = false, sk = null, startUrl = '', plan = NO_PLAN, person = true }, { sitesOf = namedSites, skillsOf = browserSkills } = {}) {
+  let unread = false, again = false, ruled = ruleRun, ruleRead = [], ownRead = null
+  const fails = [] // what each try that gave no reading came to (a fixed kind — namedSites failKind)
+  const read = person ? await Promise.resolve(sitesOf(said, { unread: () => { unread = true }, again: () => { again = true }, failed: (k) => { fails.push(String(k || 'error').slice(0, 40)) },
+    ...(rule ? { rule: { said: rule.said, applied: ruleRun }, applies: (fromRule = [], own = null) => { ruled = true; ruleRead = Array.isArray(fromRule) ? fromRule : []; ownRead = Array.isArray(own) ? own : null } } : {}) }))
+    .catch((e) => { unread = true; fails.push(failKind(e)); return [] }) : []
+  const readSites = Array.isArray(read) ? read : []
+  // the rule's own browser skill — the field its bar shows (「서버 브라우저: NotebookLM」) and the person can change, the one the room starts
+  // its own task with (lib/agent.js run_rule): its sites count once the reading took the rule as this message's (a rule the room runs itself
+  // when it has a skill: a turn with ruleRun is one whose rule has none)
+  const ruleSkill = ruled && rule?.skill ? browserSkill(rule.skill) : null
+  const ruleSites = ruled ? [...new Set([...ruleRead, ...cleanSites(ruleSkill?.hosts || [], 8)])] : []
+  // (the sites this message's own words name — what the reading gave apart from the rule's. When the rule is this message's, the hosts of
+  // the links the message gives are the rule's object — what it is about — not places this message names to work on: a reading that names a
+  // link's own host does not make it one (structure — the links' hosts — with the reading's own 「this is the rule's」; independent review))
+  const linked = ruled ? linkHostsOf(said) : []
+  // (…and the link's whole service: every host of a browser skill one of whose hosts the link is on — a Google Docs link read as the Drive
+  // skill, a youtu.be link as YouTube's, must not leave drive.google.com or studio.youtube.com as this message's own site and turn the
+  // link-reading task into the person's own, unconfined: independent review of feat/service-hosts)
+  const underHost = (l, h) => l === h || l.endsWith(`.${h}`)
+  const linkService = linked.length ? (skillsOf() || []).filter((k) => (k.hosts || []).some((h) => linked.some((l) => underHost(l, bareHostOf(h))))).flatMap((k) => (k.hosts || []).map(bareHostOf)) : []
+  const ownSites = (ownRead || readSites.filter((h) => !ruleSites.includes(h))).filter((h) => !linked.includes(bareHostOf(h)) && !linkService.includes(bareHostOf(h)))
+  // (the project's plan — planSitesOf: the sites of the browser skills its tools list count as named, as the rule's do — 2026-12-03)
+  const standing = [...new Set([...ruleSites, ...plan.sites])]
+  // When the only sites are the rule's (or the plan's — standing), only a task for one of them acts for the person: its skill is the rule's
+  // or the plan's, or one working there, or it starts there. Any other task the agent starts for that message (right after reading the page
+  // the link opens — data it may be steered by) only reads, and the one that acts stays on those sites (confined — lib/browser.js leaveGate:
+  // another host only with the person's approval on a card). (independent review of PR fix/room-rule-sites: a site from the rule made every
+  // task of that turn the person's own, and a task that qualified could still go anywhere)
+  const ruleOnly = ownSites.length === 0 && standing.length > 0
+  // (…the plan's alone, no rule's: its card and its leaving say 「프로젝트 계획」)
+  const planOnly = ruleOnly && ruleSites.length === 0
+  // (the rule is this message's: what it may work on is this message's own sites — the link and its service taken out — and the rule's;
+  // the plan's, always)
+  const sites = ruleOnly ? standing : ruled ? [...new Set([...ownSites, ...standing])] : [...new Set([...readSites, ...standing])]
+  const skillForRule = !!sk && (sk.name === rule?.skill || plan.names.includes(sk.name) || (sk.hosts || []).some((h) => onNamedSite(h, standing)))
+  const forRule = !ruleOnly || skillForRule || (!!startUrl && onNamedSite(hostnameOf(startUrl), standing))
+  // (where a rule-only task may go without a card: the rule's (and the plan's) sites and the sign-in hosts their skills declare — metadata.sign_in)
+  const confine = ruleOnly ? [...new Set([...standing, ...signInOf(ruleSkill), ...plan.signIns, ...(skillForRule ? signInOf(sk) : [])])] : null
+  // (the task is not one of the plan's, and no reading of the person's words came: as when no site is known at all — once more, then the
+  // card that asks first (2026-12-02 「재미나이 … 노트북 LLM」: a plan that lists NotebookLM must not leave the Gemini task reading only))
+  const uncovered = sites.length === 0 || (planOnly && !forRule)
+  // (the words the task goes by: this turn's, and the rule's when it is this message's — as the room's own run of it passes them)
+  const words = ruled && rule ? [said, String(rule.said).trim()] : [said]
+  // (the rule is this message's and it gives links: every task that acts stays on this turn's sites and the sign-in hosts — a link on a
+  // host no skill lists (forms.gle, music.youtube.com) read as that service's skill must not leave its task unconfined: independent review)
+  const linkConfine = ruled && linked.length && !ruleOnly ? [...new Set([...sites, ...signInOf(sk), ...signInOf(ruleSkill)])] : null
+  return { unread, again, fails, ruled, readSites, ruleSkill, ruleSites, linked, ownSites, standing, ruleOnly, planOnly, sites, skillForRule, forRule, confine, uncovered, words, linkConfine }
 }
 
 // 멈추기 (lib/agent.js stopTurn): the browser tasks the agent started in that turn stop too, and none of them is handed back

@@ -125,7 +125,7 @@ cd server && node test/site-reading.live.mjs 3                      # 실제 빠
 ## 프로젝트 계획의 도구 · 읽기만 하던 작업 이어 가기 · 동작 판정의 두 번째 시도 · 카드의 이름 (2026-12-03, 단위 · 통합 · 화면)
 
 ```bash
-cd server && node --test test/planSites.test.js                                   # PS-U-01…08
+cd server && node --test test/planSites.test.js                                   # PS-U-01…11
 cd server && node --test test/agentBrowser.integration.test.js                     # AB-I-33 (실제 Chromium)
 cd server && node --test --test-name-pattern="BQ-R-14i" test/browser-queue-answers.test.js
 cd e2e && npx playwright test --project=feature tests/feature/agent-browser.spec.js -g "F-AB-1[01]" --workers=1
@@ -134,5 +134,5 @@ cd e2e && npx playwright test --project=feature tests/feature/agent-browser.spec
 | 스펙 시나리오 | 시험 |
 |---|---|
 | 프로젝트 계획의 도구(2026-12-03) | PS-U-01(계획의 스킬 → 호스트, 로그인 화면 스킬은 로그인 호스트로만) · PS-U-02(그 사람의 프로젝트 방에 있는 계획만) · PS-U-03(계획만 — 머묾 · 계획에 없는 작업은 읽기만 · 말 + 계획) · PS-U-04(판단 결과가 오지 않을 때) · F-AB-10(PC · 휴대폰 390, `f-ab-10-*-plan-site.png`) |
-| 읽기만 하던 작업을 사람의 말로 이어 간다(2026-12-02 운영) | PS-U-05(다시 정하는 여덟 경우) · AB-I-33(실제 Chromium — 그 사람의 브라우저 · 다시 읽기만 · 사람의 말 없음 · 같은 카드 · 예전 카드의 처음 말) · BQ-R-14i(채팅의 「다시해봐」부터) · F-AB-11(PC · 휴대폰 390, `f-ab-11-*-carried-on.png`) |
+| 읽기만 하던 작업을 사람의 말로 이어 간다(2026-12-02 운영) | PS-U-05(다시 정하는 여덟 경우) · PS-U-09(방 규칙이 있는 방) · PS-U-10(카드의 처음 말) · PS-U-11(계획의 「사람:」 줄) · AB-I-33(실제 Chromium — 그 사람의 브라우저 · 다시 읽기만 · 사람의 말 없음 · 같은 카드 · 예전 카드의 처음 말) · BQ-R-14i(채팅의 「다시해봐」부터) · F-AB-11(PC · 휴대폰 390, `f-ab-11-*-carried-on.png`) |
 | 판정이 한 번 오지 않은 동작과 카드의 이름(2026-12-02 운영) | PS-U-06(카드 이름 — 「분기 보고서.pdf …」, 「미리보기」 없음) · PS-U-07(두 번째 판정은 앞단 모델) · PS-U-08(판정기는 모델을 받으면 판정 서버를 거치지 않음) |

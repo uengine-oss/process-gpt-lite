@@ -3063,7 +3063,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run svc -- npx playwright test --proje
 근거: 2026-12-03 사용자 — 「노트북엘엠에서 구글 드라이브 문서 파일을 선택할때 미리보기를 쓸데없이 누르는것을 사용자한테 동의 받은 후 나중에 선택하고 있다. 가드레일에 걸려서 그런가?」 → 「승인된 프로젝트 계획에 노트북엘엠 사이트가 이미 있으므로 이것은 사용자가 언급한 사이트와 같지」. 운영 기록(프로젝트 「링크 슬라이드 팟캐스트」): 「다시해봐」로 판단 결과를 받지 못해 읽기만 한 작업을 정한 사이트 없이 이어받았고, 드라이브 파일 행을 누르는 동작의 판정이 두 번 다 오지 않아 「… 선택 안함 · 미리보기」을(를) 누를까요? 카드로 12분을 기다렸다.
 
 ```bash
-cd server && node --test test/planSites.test.js                                  # PS-U-01…08
+cd server && node --test test/planSites.test.js                                  # PS-U-01…11
 cd server && node --test test/agentBrowser.integration.test.js                    # AB-I-33
 cd server && node --test --test-name-pattern="BQ-R-14i" test/browser-queue-answers.test.js
 cd e2e && ~/.claude/tools/lite/reclock.sh run plansites -- npx playwright test --project=feature tests/feature/agent-browser.spec.js -g "F-AB-1[01]" --workers=1
@@ -3080,5 +3080,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run plansites -- npx playwright test -
 | 채팅에서 「다시해봐」 → 방 판정에서 이어 가기로 읽음 → 처음 말과 이 말로 다시 읽어 내 계정으로 이어 감 | 운영 12-02 | BQ-R-14i · F-AB-11(PC · 휴대폰 390) | 통합 · feature | ✅ |
 | 동작 판정이 오지 않으면 두 번째 시도는 앞단 모델(판정 서버를 거치지 않음) · 앞단 모델이 빠른 모델과 같으면 같은 질문을 한 번 더 | 운영 12-02 | PS-U-07 · PS-U-08 | 단위 | ✅ |
 | 승인 카드는 누를 대상의 첫 줄을 씀(「분기 보고서.pdf …」, 「미리보기」 없음) | 운영 12-02 | PS-U-06 | 단위 | ✅ |
+| 방 규칙이 있는 방에서 이어 가기 — 규칙의 말은 규칙으로 읽고, 규칙이 다른 사이트를 가리킨 작업은 다시 읽기만 하며, 규칙의 작업은 규칙의 사이트에 머묾 | 독립 검토 | PS-U-09 | 단위 | ✅ |
+| 카드의 처음 말 — 그 사람의 말만 남기고, 아무도 시키지 않은 작업은 빈 목록, 예전 카드는 그 사람이 있었던 작업만 기록에서 가져옴 · 사이트 없이 일한 예전 카드도 다시 정함 | 독립 검토 | PS-U-10 · AB-I-33 | 단위 · 통합 | ✅ |
+| 계획을 적을 때 「사람:」은 그 사람의 말만(루틴이 적은 말 · 넘겨받은 말은 빼고) | 독립 검토 | PS-U-11 | 단위 | ✅ |
 | 운영에서 그 방의 「다시해봐」 · NotebookLM 드라이브 소스 고르기 | — | — | — | ✗(배포 뒤 운영 확인) |
 

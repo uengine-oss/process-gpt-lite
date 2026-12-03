@@ -1046,12 +1046,20 @@ test('AB-I-33 읽기만 하던 에이전트 작업을 사람의 말로 이어 �
   // (each insert after the one before it — the newest rows of the room)
   const [m0] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'user','text',$2) returning id`, [mainA, JSON.stringify({ text: '예전 카드의 요청', typed: true })])
   const [m1] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'user','text',$2) returning id`, [mainA, JSON.stringify({ text: '이어 받은 팀원의 말', typed: true, composed: true })])
-  const [old] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id, thread_id, content`, [mainA, JSON.stringify({ title: '예전 카드', goal: '예전 카드', state: 'done', byAgent: true, sites: [], readOnly: true })])
+  const [old] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id, thread_id, content`, [mainA, JSON.stringify({ title: '예전 카드', goal: '예전 카드', state: 'done', byAgent: true, sites: [], readOnly: true, readOnlyWhy: "no reading of the person's words came (asked twice)" })])
   assert.deepEqual(await browser.cardWords(A.id, old), ['예전 카드의 요청'])
   // …and the card it carried on from, before it
   const [old2] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id, thread_id, content`, [mainA, JSON.stringify({ title: '이어 받은 카드', goal: '예전 카드', state: 'done', byAgent: true, sites: [], from: old.id })])
   assert.deepEqual(await browser.cardWords(A.id, old2), ['예전 카드의 요청'], '그 사이에 사람이 친 말이 없으면 앞 카드의 말')
   assert.deepEqual(await browser.cardWords(crypto.randomUUID(), old), [], '다른 사람의 방의 말은 읽지 않는다')
+  // a card of the shape the old carry-on left (it worked as the person with no site of theirs, not confined): decided again too
+  const [shape] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id`, [mainA, JSON.stringify({ title: GOAL, goal: GOAL, state: 'done', byAgent: true, sites: [], url: `${f.url}/show-cookie`, said: [SAID] })])
+  const decided = []
+  const r5 = await browser.runBrowserTask({ userId: A.id, threadId: mainA, from: shape.id, instruction: '다시해봐', own: true, said: ['다시해봐'],
+    carry: async (x) => { decided.push(x.said); return { act: false, said: x.said, readOnlyWhy: "the person's words name no site", noVault: true } } })
+  assert.deepEqual(decided, [[SAID]], '사이트 없이 일한 예전 카드도 다시 정한다')
+  assert.doesNotMatch(r5.pageText, new RegExp(SECRET), '정해지지 않으면 빈 브라우저에서 읽기만')
+  await q('delete from pro_messages where id=$1', [shape.id])
   await q('delete from pro_messages where id = any($1)', [[m0.id, m1.id, old.id, old2.id]])
 })
 

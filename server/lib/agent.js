@@ -773,13 +773,16 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     const r = endedRead
     console.log(`[browser-queue] resume ${r.pick || 'none'}${r.task ? ` '${r.task.title}'` : ''} ${JSON.stringify(r.probabilities || {})} via ${r.via || '-'} ${r.ms ?? '-'} ms thread=${String(threadId).slice(0, 8)}${r.error ? ` (${r.error})` : ''}`)
     const queue = { asked: text, default: store?.waitRead?.default || 'after' }
+    // (the words that decide a task that only read again: what the person typed — never a habit offer's action they accepted, nor a
+    // routine's wording: independent review of #196)
+    const theirWords = store?.accepted || habitId ? '' : typed
     if (r.pick === 'then') {
       // ① first: it takes the browser (or its place in line) before anything this message starts
-      const done = goOn({ user, threadId, id: r.task.id, queue, said: text })
+      const done = goOn({ user, threadId, id: r.task.id, queue, said: theirWords })
       if (store) store.after = { taskId: r.task.id, title: r.task.title, done }
     } else if (r.pick) {
       noAgentTurn(taskHandler(r.pick === 'more' ? L('말한 대로 이어서', 'go on as told') : L('멈춘 자리부터 이어서', 'go on from where it stopped')))
-      goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue, said: text })
+      goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue, said: theirWords })
       const ok = r.pick === 'more' ? BQ.continueText(r.task.title) : BQ.resumeText(r.task.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: r.task.id })

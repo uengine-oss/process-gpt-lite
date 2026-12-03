@@ -13,6 +13,10 @@
 //   PS-U-06 카드의 이름은 누를 것의 첫 줄(파일 행 안의 「미리보기」가 아니다)
 //   PS-U-07 동작 판정이 오지 않으면 둘째 시도는 앞단 모델에 — 그 답대로 · 앞단 모델이 빠른 모델과 같으면 모델을 따로 주지 않는다
 //   PS-U-08 판정기(lib/judge.js): 모델을 주면 판정 서버를 거치지 않고 그 모델에
+//   PS-U-09 방 규칙이 있는 방에서 이어 가기: 규칙의 말은 규칙으로 읽고(그 사람의 말로 섞지 않음), 규칙이 다른 사이트를 가리키는 작업은 다시
+//           읽기만, 규칙의 작업은 규칙의 사이트에 머문다(독립 검토 — 처음 판은 규칙의 말을 사람의 말로 읽어 머물게 하지 않았다)
+//   PS-U-10 카드의 처음 말: 카드에 남은 말(아무도 시키지 않은 작업은 빈 목록) · 예전 카드는 그 사람이 있었던 작업만 기록에서 찾는다
+//   PS-U-11 계획을 적을 때 「사람:」 줄은 그 사람이 친 말만 — 루틴이 적은 말 · 넘겨받은 말은 맥락
 // 데이터베이스가 없으면 DB 시험은 건너뜀. 시험 사용자는 무작위 id(로그인 계정 아님), 끝나면 지움. 이름은 지어낸 것(한서윤 · 도하람).
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -118,6 +122,7 @@ test('PS-U-03 사이트를 말하지 않은 말 + 계획의 NotebookLM: 그 작�
   assert.deepEqual({ attended: rec.attended, own: a.own, unattended: a.unattended, sites: a.sites, confined: a.confined, by: a.confinedBy, said: a.said, plan: rec.plan },
     { attended: true, own: true, unattended: false, sites: NB, confined: [...NB, 'accounts.google.com'], by: 'plan', said: ['다시 만들어 줘'], plan: ['notebooklm', 'google-sign-in'] })
   assert.doesNotMatch(a.goal, /읽기만 하세요/)
+  assert.deepEqual(a.saidOwn, ['다시 만들어 줘'], '카드에 남는 것은 그 사람의 말')
   const d = await journalOf(rec)
   if (journal) assert.deepEqual({ plan: d?.plan_sites, from: d?.sites_from }, { plan: 2, from: 'plan' })
   AB._tasks.delete(rec.id)
@@ -162,33 +167,34 @@ test('PS-U-05 이어 가기: 읽기만 하던 작업을 사람의 말로 이어 
   const seen = []
   const sitesOf = (sites, unread = false) => async (said, o) => { seen.push(said); if (unread) { o.unread(); return [] } return sites }
   const guard = (mode) => async () => mode
+  const noRule = async () => null
   // (a) 다시 읽으니 두 사이트: 그 둘과 계획 — 내 계정으로, 머물지 않는다
   let c = await AB.carrySites({ userId: 'u', threadId: 't', said: [ORIG], words: ['다시해봐'], skill: 'gemini' },
-    { sitesOf: sitesOf(['gemini.google.com', ...NB]), planOf: plans(['notebooklm']), guardOf: guard('auto') })
+    { sitesOf: sitesOf(['gemini.google.com', ...NB]), planOf: plans(['notebooklm']), guardOf: guard('auto'), ruleOf: noRule })
   assert.equal(seen.at(-1), `${ORIG}\n다시해봐`, '처음 말과 지금 말을 함께 읽는다')
-  assert.deepEqual({ act: c.act, sites: c.sites, said: c.said, confined: c.confined ?? null, askFirst: c.askFirst ?? null },
-    { act: true, sites: ['gemini.google.com', ...NB], said: [ORIG, '다시해봐'], confined: null, askFirst: null })
+  assert.deepEqual({ act: c.act, sites: c.sites, said: c.said, own: c.saidOwn, confined: c.confined ?? null, askFirst: c.askFirst ?? null },
+    { act: true, sites: ['gemini.google.com', ...NB], said: [`${ORIG}\n다시해봐`], own: [ORIG, '다시해봐'], confined: null, askFirst: null })
   // (b) 말이 사이트를 말하지 않고 계획만: 계획의 작업은 내 계정으로, 계획의 사이트에 머문다
-  c = await AB.carrySites({ userId: 'u', threadId: 't', said: ['링크 넣어 줘'], words: ['다시해봐'], skill: 'notebooklm' }, { sitesOf: sitesOf([]), planOf: plans(['notebooklm']), guardOf: guard('auto') })
+  c = await AB.carrySites({ userId: 'u', threadId: 't', said: ['링크 넣어 줘'], words: ['다시해봐'], skill: 'notebooklm' }, { sitesOf: sitesOf([]), planOf: plans(['notebooklm']), guardOf: guard('auto'), ruleOf: noRule })
   assert.deepEqual({ act: c.act, sites: c.sites, confined: c.confined, by: c.confinedBy }, { act: true, sites: NB, confined: [...NB, 'accounts.google.com'], by: 'plan' })
   // (c) …계획에 없는 작업은 읽기만
-  c = await AB.carrySites({ userId: 'u', threadId: 't', said: ['링크 넣어 줘'], words: ['다시해봐'], skill: 'gemini' }, { sitesOf: sitesOf([]), planOf: plans(['notebooklm']), guardOf: guard('auto') })
+  c = await AB.carrySites({ userId: 'u', threadId: 't', said: ['링크 넣어 줘'], words: ['다시해봐'], skill: 'gemini' }, { sitesOf: sitesOf([]), planOf: plans(['notebooklm']), guardOf: guard('auto'), ruleOf: noRule })
   assert.deepEqual({ act: c.act, why: c.readOnlyWhy }, { act: false, why: "the project's plan names other sites than this task's, and the person's words name none" })
   // (d) 판단이 오지 않고 계획에 없는 작업: 시작 전 카드(그 스킬의 사이트, 승인하면 거기에 머문다)
-  c = await AB.carrySites({ userId: 'u', threadId: 't', said: [ORIG], words: ['다시해봐'], skill: 'gemini', startUrl: 'https://gemini.google.com/app' }, { sitesOf: sitesOf([], true), planOf: plans(['notebooklm']), guardOf: guard('auto') })
+  c = await AB.carrySites({ userId: 'u', threadId: 't', said: [ORIG], words: ['다시해봐'], skill: 'gemini', startUrl: 'https://gemini.google.com/app' }, { sitesOf: sitesOf([], true), planOf: plans(['notebooklm']), guardOf: guard('auto'), ruleOf: noRule })
   assert.deepEqual({ act: c.act, sites: c.sites, confined: c.confined, by: c.confinedBy, unread: c.unread }, { act: true, sites: ['gemini.google.com'], confined: ['gemini.google.com', 'accounts.google.com'], by: 'approval', unread: true })
   assert.match(c.askFirst, /^어느 사이트에서 일할지 말씀을 읽는 판단이 이번에 오지 않았어요/)
   assert.equal(typeof c.onAsked, 'function')
   // (e) 회사 가드레일이 막으면 읽기만 · (f) 묻기면 시작 전에 한 번 묻는다
-  c = await AB.carrySites({ userId: 'u', threadId: 't', said: [ORIG], words: ['다시해봐'], skill: 'gemini' }, { sitesOf: sitesOf(['gemini.google.com']), planOf: plans([]), guardOf: guard('deny') })
+  c = await AB.carrySites({ userId: 'u', threadId: 't', said: [ORIG], words: ['다시해봐'], skill: 'gemini' }, { sitesOf: sitesOf(['gemini.google.com']), planOf: plans([]), guardOf: guard('deny'), ruleOf: noRule })
   assert.deepEqual({ act: c.act, why: c.readOnlyWhy, noVault: c.noVault }, { act: false, why: "the company's guardrail does not let a task the agent started work as the person (their signed-in browser)", noVault: true })
-  c = await AB.carrySites({ userId: 'u', threadId: 't', said: [ORIG], words: ['다시해봐'], skill: 'gemini' }, { sitesOf: sitesOf(['gemini.google.com']), planOf: plans([]), guardOf: guard('ask') })
+  c = await AB.carrySites({ userId: 'u', threadId: 't', said: [ORIG], words: ['다시해봐'], skill: 'gemini' }, { sitesOf: sitesOf(['gemini.google.com']), planOf: plans([]), guardOf: guard('ask'), ruleOf: noRule })
   assert.match(c.askFirst, /회사 가드레일이 이런 작업을 시작하기 전에 묻게 해 두었어요/)
   // (g) 말도 계획도 사이트가 없으면: 읽기만, 이유는 그대로
-  c = await AB.carrySites({ userId: 'u', threadId: 't', said: ['아무 데서나 찾아 줘'], words: ['다시해봐'] }, { sitesOf: sitesOf([]), planOf: plans([]), guardOf: guard('auto') })
+  c = await AB.carrySites({ userId: 'u', threadId: 't', said: ['아무 데서나 찾아 줘'], words: ['다시해봐'] }, { sitesOf: sitesOf([]), planOf: plans([]), guardOf: guard('auto'), ruleOf: noRule })
   assert.deepEqual({ act: c.act, why: c.readOnlyWhy }, { act: false, why: "the person's words name no site" })
   // (h) 다른 사람의 문서가 열리는 호스트(드라이브 스킬의 shared_content): 그곳에는 파일을 카드 없이 올리지 않는다(uploadSites)
-  c = await AB.carrySites({ userId: 'u', threadId: 't', said: ['드라이브에 올려 줘'], words: ['다시해봐'], skill: 'google-drive' }, { sitesOf: sitesOf(['drive.google.com', 'docs.google.com']), planOf: plans([]), guardOf: guard('auto') })
+  c = await AB.carrySites({ userId: 'u', threadId: 't', said: ['드라이브에 올려 줘'], words: ['다시해봐'], skill: 'google-drive' }, { sitesOf: sitesOf(['drive.google.com', 'docs.google.com']), planOf: plans([]), guardOf: guard('auto'), ruleOf: noRule })
   assert.deepEqual({ upload: c.uploadSites, shared: c.sharedHosts }, { upload: ['drive.google.com'], shared: ['docs.google.com'] })
 })
 
@@ -229,7 +235,10 @@ test('PS-U-07 동작 판정이 오지 않으면 둘째 시도는 앞단 모델�
 
 test('PS-U-08 판정기: 모델을 주면 판정 서버를 거치지 않고 그 모델에 묻는다', async () => {
   const JG = await import('../lib/judge.js')
-  if (!JG.judgeLlm()) return // (no LLM key here: the LLM path cannot be reached)
+  // (no LLM key here: a stand-in key — the call never leaves this process, fetch is replaced below)
+  const savedKey = config.llm.apiKey
+  if (!savedKey) config.llm.apiKey = 'test-key'
+  assert.ok(JG.judgeLlm(), 'the LLM path is on (PRO_JUDGE_LLM is not 0 here)')
   const realFetch = globalThis.fetch
   const hits = []
   globalThis.fetch = async (url, init) => {
@@ -243,5 +252,51 @@ test('PS-U-08 판정기: 모델을 주면 판정 서버를 거치지 않고 그 
     assert.equal(r.model, 'front-model-test')
     assert.equal(r.via, 'llm')
     assert.ok(!hits.some((u) => u.includes('/judge')), '판정 서버는 묻지 않는다')
-  } finally { globalThis.fetch = realFetch }
+  } finally { globalThis.fetch = realFetch; config.llm.apiKey = savedKey }
 })
+
+test('PS-U-09 방 규칙이 있는 방에서 이어 가기: 규칙의 말은 규칙으로 읽고, 규칙이 다른 사이트를 가리키는 작업은 다시 읽기만, 규칙의 작업은 규칙의 사이트에 머문다', async () => {
+  const LINK = 'https://docs.google.com/document/d/abc123/edit'
+  const RULE = { id: 'r1', said: '앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드 만들어 줘', skill: 'notebooklm', by: 'u' }
+  const seen = []
+  // (the reading as namedSites gives it: the rule is this message's, its skill named — told apart from this message's own sites)
+  const reading = async (said, o) => { seen.push({ said, rule: o.rule }); o.applies?.([], ['drive.google.com', 'docs.google.com']); return ['drive.google.com', 'docs.google.com'] }
+  const opts = { sitesOf: reading, planOf: plans([]), guardOf: async () => 'auto', ruleOf: async () => RULE }
+  // a Drive task (the link's own service — not the person's site: the rule is this message's and the link is its object)
+  let c = await AB.carrySites({ userId: 'u', threadId: 't', said: [LINK], words: ['다시해봐'], skill: 'google-drive' }, opts)
+  assert.equal(seen[0].said, `${LINK}\n다시해봐`, '그 사람의 말에 규칙의 말이 섞이지 않는다')
+  assert.equal(seen[0].rule.said, RULE.said, '규칙의 말은 규칙으로')
+  assert.deepEqual({ act: c.act, why: c.readOnlyWhy }, { act: false, why: "the room's rule names another site than this task's" })
+  // the rule's own task: as the person, confined to the rule's sites and the sign-in host
+  c = await AB.carrySites({ userId: 'u', threadId: 't', said: [LINK], words: ['다시해봐'], skill: 'notebooklm' }, opts)
+  assert.deepEqual({ act: c.act, sites: c.sites, confined: c.confined, by: c.confinedBy ?? '' }, { act: true, sites: NB, confined: [...NB, 'accounts.google.com'], by: '' })
+  assert.deepEqual(c.said, [`${LINK}\n다시해봐`, RULE.said], '작업이 따르는 말에는 규칙의 말도(시작할 때처럼)')
+  assert.deepEqual(c.saidOwn, [LINK, '다시해봐'], '카드에는 그 사람의 말만')
+  // a rule set by someone else does not count
+  c = await AB.carrySites({ userId: 'u', threadId: 't', said: [LINK], words: ['다시해봐'], skill: 'notebooklm' }, { ...opts, ruleOf: async () => ({ ...RULE, by: 'other' }) })
+  assert.equal(seen.at(-1).rule, undefined)
+})
+
+test('PS-U-10 카드의 처음 말 — 카드에 남은 말, 아무도 시키지 않은 작업은 빈 목록, 예전 카드는 그 사람이 있었던 작업만 기록에서', { skip: !up }, async () => {
+  const tid = await room(SEOYUN)
+  const typed = async (text, more = {}) => (await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'user','text',$2) returning id`, [tid, JSON.stringify({ text, typed: true, ...more })]))[0].id
+  const card = async (content) => (await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','task',$2) returning id, thread_id, content`, [tid, JSON.stringify({ title: '카드', goal: '카드', state: 'done', byAgent: true, sites: [], ...content })]))[0]
+  await typed('노트북LM 에 이 PDF 넣어서 슬라이드 만들어 줘')
+  // a new card nobody's words started (a composed turn, a routine): [] — never the person's last message
+  assert.deepEqual(await BR.cardWords(SEOYUN, await card({ readOnly: true, readOnlyWhy: 'composed', said: [] })), [])
+  // an older card (no words kept) a composed turn started: none either
+  assert.deepEqual(await BR.cardWords(SEOYUN, await card({ readOnly: true, readOnlyWhy: 'composed' })), [])
+  // an older card the person was there for: their typed message just before it
+  assert.deepEqual(await BR.cardWords(SEOYUN, await card({ readOnly: true, readOnlyWhy: "no reading of the person's words came (asked twice)" })), ['노트북LM 에 이 PDF 넣어서 슬라이드 만들어 줘'])
+  // kept on the card: those words
+  assert.deepEqual(await BR.cardWords(SEOYUN, await card({ said: ['카드에 남은 말'] })), ['카드에 남은 말'])
+})
+
+test('PS-U-11 계획을 적을 때 「사람:」 줄은 그 사람의 말만 — Lite 가 지은 말 · 루틴이 적은 말 · 넘겨받은 말은 맥락', () => {
+  const row = (content) => ({ role: 'user', kind: 'text', content: { text: 'x', ...content } })
+  assert.equal(PN.ownLine(row({ typed: true })), true)
+  assert.equal(PN.ownLine(row({})), true, '표시가 생기기 전의 그 사람의 말')
+  for (const more of [{ composed: true }, { fromHabit: true }, { handback: true }]) assert.equal(PN.ownLine(row(more)), false, JSON.stringify(more))
+  assert.equal(PN.ownLine({ role: 'agent', content: { text: 'x' } }), false)
+})
+
