@@ -42,8 +42,9 @@ globalThis.window = { dispatchEvent: () => {}, localStorage: null, sessionStorag
 globalThis.document = { documentElement: { lang: 'ko' }, cookie: '' }
 globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o?.detail } }
 let polls = 0, refreshes = 0, refreshAnswer = () => ({ ok: false, status: 500, json: async () => ({}) })
+let pollAnswer = null // null: a long poll that never answers; else a function giving the response
 globalThis.fetch = async (url) => {
-  if (String(url).includes('/api/events/poll')) { polls++; await new Promise(() => {}) } // a long poll that never answers
+  if (String(url).includes('/api/events/poll')) { polls++; if (!pollAnswer) await new Promise(() => {}); return pollAnswer() }
   if (String(url).includes('/api/auth/refresh')) { refreshes++; return refreshAnswer() }
   return { ok: false, status: 500, json: async () => ({}) }
 }
@@ -134,12 +135,15 @@ test('U-ES-06 한 번 잘 되던 연결이 여러 번 끊겨도(배포 재시작
   opened.length = 0; polls = 0
   const stop = events(() => {})
   opened[0].hello()
-  for (let i = 0; i < 6; i++) { await advance(200); opened.at(-1).error(); await advance(3000) }
-  assert.equal(opened.length, 7)
-  opened.at(-1).hello()
-  await advance(30000)
-  assert.equal(live(), 1); assert.equal(polls, 0)
-  stop()
+  // (backs off 3 s → 15 s after a hello: wait long enough for each reopen)
+  try {
+    for (let i = 0; i < 6; i++) { await advance(200); opened.at(-1).error(); await advance(16000) }
+    assert.ok(opened.length >= 7, `다시 열기를 이어 간다(${opened.length})`)
+    assert.equal(polls, 0)
+    opened.at(-1).hello()
+    await advance(30000)
+    assert.equal(live(), 1); assert.equal(polls, 0)
+  } finally { stop() }
 })
 
 test('U-ES-07 한 번도 인사한 적 없이 인사 전에 세 번 끊기면(연결을 끊는 프록시 · 백신) 긴 폴링으로 — 실시간 연결을 끝없이 다시 열지 않는다', async () => {
@@ -162,4 +166,59 @@ test('U-ES-08 다시 열기 전 토큰 갱신이 JSON 이 아닌 답(429 페이�
   assert.equal(opened.length, 2, '그래도 다시 열었다')
   refreshAnswer = () => ({ ok: false, status: 500, json: async () => ({}) })
   stop()
+})
+
+test('U-ES-09 한 번 되던 연결은 서버가 3분 넘게 내려가 있어도(Recreate · 이미지 받기 · 준비 확인) 긴 폴링으로 가지 않고, 서버가 돌아오면 실시간 연결로 다시 붙는다', async () => {
+  opened.length = 0; polls = 0
+  const seen = []
+  const stop = events((t) => seen.push(t))
+  opened[0].hello()
+  await advance(1000); opened[0].error()
+  // 3 minutes of a server that is down: every reopen errors at once
+  for (let t = 0; t < 180000;) { await advance(1000); t += 1000; const last = opened.at(-1); if (!last.closed) last.error() }
+  assert.equal(polls, 0, '긴 폴링으로 가지 않는다')
+  // the server is back: the next reopen finds it
+  let back = null
+  for (let i = 0; i < 40 && !back; i++) { await advance(500); const last = opened.at(-1); if (!last.closed) back = last }
+  try {
+    assert.ok(back, '다시 연 연결이 있다')
+    back.hello()
+    await advance(30000)
+    assert.equal(live(), 1); assert.equal(polls, 0)
+    assert.equal(seen.filter((x) => x === 'reconnect').length, 1)
+  } finally { stop() }
+})
+
+test('U-ES-10 한 번 되던 연결이 다시 열 때 인사 없이 걸려 있으면(새 서버가 아직 준비 전) 5초 뒤 긴 폴링이 아니라 다시 연다', async () => {
+  opened.length = 0; polls = 0
+  const stop = events(() => {})
+  opened[0].hello()
+  await advance(500); opened[0].error()
+  await advance(3000)          // reopen — it hangs: no error, no hello
+  const hung = opened.at(-1)
+  await advance(5000)          // its 5 s no-hello timer
+  assert.equal(hung.closed, true)
+  assert.equal(polls, 0, '긴 폴링으로 가지 않는다')
+  try {
+    let next = null
+    for (let i = 0; i < 40 && !next; i++) { await advance(500); const last = opened.at(-1); if (last !== hung && !last.closed) next = last }
+    assert.ok(next, '다시 열었다')
+    next.hello()
+    await advance(10000)
+    assert.equal(live(), 1); assert.equal(polls, 0)
+  } finally { stop() }
+})
+
+test('U-ES-11 긴 폴링이 401 을 받고 토큰 갱신도 실패하면 잠시 기다렸다 다시 묻는다(쉬지 않고 묻지 않음)', async () => {
+  opened.length = 0; polls = 0
+  pollAnswer = () => ({ ok: false, status: 401, json: async () => ({}) })
+  const stop = events(() => {})
+  for (let i = 0; i < 3; i++) { await advance(200); opened.at(-1).error(); await advance(3000) } // never worked → long polling
+  try {
+    const at = polls
+    for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)) // no time passes: must not keep asking
+    assert.ok(polls - at <= 1, `시간이 흐르지 않으면 다시 묻지 않는다(${polls - at})`)
+    await advance(10000)
+    assert.ok(polls - at <= 5, `10초에 몇 번만(${polls - at})`)
+  } finally { stop(); pollAnswer = null }
 })

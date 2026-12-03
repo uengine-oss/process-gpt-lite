@@ -247,7 +247,8 @@ export function events(handler) {
       try {
         // the first call has no position: the server starts from now
         const r = await fetch(`${BASE}/api/events/poll?${after == null ? '' : `after=${after}&`}token=${tok()}`)
-        if (r.status === 401) { await refreshToken(); continue }
+        // (a refresh that does not succeed waits before asking again: a 401 loop must not hammer the server)
+        if (r.status === 401) { const ok = await refreshToken().catch(() => null); if (!ok) await new Promise((w) => setTimeout(w, 3000)); continue }
         const j = await r.json()
         for (const e of j.events) if (EVENT_TYPES.includes(e.type)) onEvent(e.type, e.data)
         after = j.seq
@@ -261,9 +262,17 @@ export function events(handler) {
   // A stream that keeps failing before its hello is not a restart but something in between that cuts it (a proxy or antivirus
   // that drops text/event-stream): after FAILS_NEVER failures in a row on a page whose stream never worked, or FAILS_AFTER on a
   // page whose stream did work (a deploy restart takes well under that), the events come by long polling.
-  const FAILS_NEVER = 3, FAILS_AFTER = 20
+  // A page whose stream has said hello before keeps reopening the stream (a deploy restart: Recreate, image pull, readiness —
+  // minutes, not seconds), backing off 3 s → 15 s; only a page whose stream never worked falls back to long polling.
+  const FAILS_NEVER = 3
   let everHello = false, fails = 0
   const toPolling = () => { if (connected++ > 0) onEvent('reconnect', {}); pollLoop(null) }
+  const retryMs = () => (everHello ? Math.min(3000 * 2 ** Math.max(0, fails - 1), 15000) : 3000)
+  const reopen = (mine) => setTimeout(async () => {
+    // (a refresh that fails — a 4xx page that is not JSON — must not leave the page without a connection)
+    await refreshToken().catch(() => null)
+    if (!polling && !stopped && es === mine) open()
+  }, retryMs())
   const open = () => {
     const mine = new EventSource(`${BASE}/api/events?token=${tok()}&lang=${document.documentElement.lang === 'en' ? 'en' : 'ko'}`)
     es = mine
@@ -271,6 +280,8 @@ export function events(handler) {
     const fallback = setTimeout(() => {
       if (hello || stopped || polling || es !== mine) return
       mine.close()
+      // a stream that worked before and now hangs without a hello (the new server not ready yet): open it again
+      if (everHello) { fails++; reopen(mine); return }
       toPolling()
     }, 5000)
     mine.addEventListener('hello', () => { hello = true; everHello = true; fails = 0; clearTimeout(fallback); if (connected++ > 0) onEvent('reconnect', {}) })
@@ -279,12 +290,9 @@ export function events(handler) {
       clearTimeout(fallback)
       mine.close()
       if (polling || stopped || es !== mine) return
-      if (!hello && ++fails >= (everHello ? FAILS_AFTER : FAILS_NEVER)) return toPolling()
-      setTimeout(async () => {
-        // (a refresh that fails — a 4xx page that is not JSON — must not leave the page without a connection)
-        await refreshToken().catch(() => null)
-        if (!polling && !stopped && es === mine) open()
-      }, 3000)
+      if (!hello) fails++
+      if (!everHello && fails >= FAILS_NEVER) return toPolling()
+      reopen(mine)
     }
   }
   open()
