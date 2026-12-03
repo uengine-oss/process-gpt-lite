@@ -2,7 +2,7 @@
 // 방 규칙(server lib/roomRules.js): 이 방에 링크나 파일을 올리면 묻지 않고 실행하는 일. 그래서 맨 위에 늘 보이고, 바로 끌 수 있다.
 // 막대는 그 일을 누가 하는지도 보인다 — 「서버 브라우저: <스킬>」 또는 「에이전트가 처리」(설계 turnplan §4.4). 그 자리를 누르면 브라우저 스킬과
 // 「에이전트」 가운데 고른다(PUT /threads/:id/rule {skill}) — 잘못 고른 스킬을 규칙을 다시 말하지 않고 고친다.
-// 그 아래 「프로젝트 계획」 칩(ProjectNote.vue): 이 프로젝트의 모든 대화가 먼저 읽는 목적 · 약속.
+// 그 아래 「프로젝트 원칙」 칩(ProjectNote.vue — 서버와 코드의 이름은 「계획」 projectNote): 이 프로젝트의 모든 대화가 먼저 읽는 목적 · 약속.
 import { computed, ref, watch } from 'vue'
 import { api } from '../api.js'
 import { useApp } from '../stores/app.js'

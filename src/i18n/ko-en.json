@@ -2805,7 +2805,7 @@
   "채팅의 산출물 · 누르면 그 자리에서 열려요": "Outputs of the chat · click one to open it right here",
   "이 대화의 산출물 · 누르면 그 자리에서 열려요": "Outputs of this conversation · click one to open it right here",
   "이 프로젝트의 산출물 · 누르면 그 자리에서 열려요": "Outputs of this project · click one to open it right here",
-  "산출물 · 계획": "Outputs · Plan",
+  "산출물 · 원칙": "Outputs · Principles",
   "고치기 · 바뀐 기록": "Edit · History",
   "최근 바뀐 것": "Latest change",
   "아직 비어 있어요. 대화가 이어지면 AI가 채우고, 직접 적을 수도 있어요.": "Still empty. The AI fills it in as the conversation goes on, and you can write it yourself too.",
@@ -2830,8 +2830,8 @@
   "기본 에이전트에게 다시 보냈어요": "Sent to the default agent instead",
   "이어서 말하려면 아래 입력창에 쓰세요 — 같은 세션에 들어가요": "To go on, write in the box below — it goes into the same session",
   "첫 메시지 · 대화 요약과 폴더 안내 포함": "First message · with a recap of the chat and the folder note",
-  "넘겨준 내용 — 방의 계획 · 규칙 · 대화 요약 · 작업 폴더 안내": "What was handed over — the room's plan and rule, a recap of the chat, the folder note",
-  "넘겨준 내용 — 방의 계획 · 규칙": "What was handed over — the room's plan and rule",
+  "넘겨준 내용 — 프로젝트 원칙 · 규칙 · 대화 요약 · 작업 폴더 안내": "What was handed over — the project principles and the room's rule, a recap of the chat, the folder note",
+  "넘겨준 내용 — 프로젝트 원칙 · 규칙": "What was handed over — the project principles and the room's rule",
   "넘겨준 내용 — 대화 요약 · 작업 폴더 안내": "What was handed over — a recap of the chat, the folder note",
   "넘겨준 내용 — 첨부한 파일": "What was handed over — attached files",
   "이어서 보낸 메시지": "Follow-up message",
@@ -3291,7 +3291,8 @@
   "작업본을 치울 때 git 이 싣지 않는 파일(.gitignore 대상 · 안쪽 저장소 · 저장하지 못한 것)을 서버에 따로 남겨 두었어요. 보관 기간이 지나면 지워져요.": "When the working copy left the disk, files git does not carry (.gitignore targets, repositories inside, what could not be saved) were kept on the server. They are removed after the retention period.",
   "그 작업본을 가졌던 사람과 폴더 소유자만 내려받아요": "Only whoever had that working copy and the folder owner can download them",
   "저장 못 함": "not saved",
-  "프로젝트 계획": "Project plan",
+  "프로젝트 원칙": "Project principles",
+  "프로젝트 원칙 열기": "Open the project principles",
   "이 프로젝트의 모든 대화가 먼저 읽어요": "Every conversation in this project reads it first",
   "아직 비어 있어요": "Still empty",
   "목적": "Purpose",
@@ -3307,23 +3308,24 @@
   "서버 브라우저 스킬": "Server browser skill",
   "스킬 없음": "No skill",
   "이 방에서 쓰는 방법": "How this room uses it",
-  "고친 항목은 고정돼요. AI가 대화를 읽고 계획을 고쳐도 그대로 남아요.": "Items you edit are pinned: they stay as you wrote them when the AI reads the conversation and updates the plan.",
+  "고친 항목은 고정돼요. AI가 대화를 읽고 원칙을 고쳐도 그대로 남아요.": "Items you edit are pinned: they stay as you wrote them when the AI reads the conversation and updates the principles.",
   "저장 중이에요": "Saving",
   "저장하지 못했어요": "Couldn't save",
   "서버 브라우저:": "Server browser:",
   "에이전트가 처리": "Handled by the agent",
   "바꾸지 못했어요": "Couldn't change it",
   "되돌렸어요": "Undone",
-  "계획 보기": "View plan",
+  "원칙 보기": "View principles",
   "바뀐 기록": "History",
   "언제 · 무엇이 · 어느 메시지에서 바뀌었는지": "When, what changed and from which message",
   "보낸 메시지": "Message",
   "계획을 저장했어요": "Saved the plan",
+  "원칙을 저장했어요": "Saved the principles",
   "고친 내용을 먼저 저장하거나 닫은 뒤에 되돌려 주세요": "Save or close your edits before undoing",
   "되돌리지 못했어요": "Couldn't undo",
   "이 항목과 바꾸기": "Replace this item",
   "바꿔 넣었어요": "Replaced",
-  "그사이 바뀐 계획에 내가 고친 것만 더했어요": "Added only your edits to the plan that changed meanwhile",
+  "그사이 바뀐 원칙에 내가 고친 것만 더했어요": "Added only your edits to the principles that changed meanwhile",
   "그사이 목적이 바뀌어서 내가 쓴 목적은 저장하지 않았어요. 다른 수정 사항은 저장했어요. 목적을 다시 고쳐 저장해 주세요.": "The purpose changed meanwhile, so the purpose you wrote wasn't saved. Your other edits were saved. Edit the purpose again and save.",
   "지금 목적": "Purpose now",
   "내가 쓴 목적": "What you wrote",
@@ -3628,7 +3630,7 @@
   "글이 길어서 잘렸어요 · 앞부분만 왔어요": "Cut short — only the beginning came",
   "이 프로젝트에서 할 일": "What this project will do",
   "어디서 시작한 일인지": "Where this work started",
-  "프로젝트 계획에 이대로 들어가요 · 고쳐도 돼요": "Goes into the project plan as it is · you can change it",
+  "프로젝트 원칙에 이대로 들어가요 · 고쳐도 돼요": "Goes into the project principles as it is · you can change it",
   "만들 것을 더해요": "Add a deliverable",
   "만들다가 멈췄어요 · 다시 만들거나 닫을 수 있어요": "Making stopped half way · create it again or close the card",
   "대화방에 공유했어요": "Shared in a room",
@@ -4941,12 +4943,12 @@
    "{0} outputs of this project {1}"
   ],
   [
-   "이 프로젝트의 산출물 {0}개 · 프로젝트 계획 {1}",
-   "{0} outputs of this project · project plan {1}"
+   "이 프로젝트의 산출물 {0}개 · 프로젝트 원칙 {1}",
+   "{0} outputs of this project · project principles {1}"
   ],
   [
-   "이 주제의 산출물 {0}개 · 프로젝트 계획 {1}",
-   "{0} outputs of this topic · project plan {1}"
+   "이 주제의 산출물 {0}개 · 프로젝트 원칙 {1}",
+   "{0} outputs of this topic · project principles {1}"
   ],
   [
    "내 PC 폴더 올리기 — {0}",
@@ -9025,8 +9027,8 @@
    "Server browser: {0}"
   ],
   [
-   "프로젝트 계획 · {0}",
-   "Project plan · {0}"
+   "프로젝트 원칙 · {0}",
+   "Project principles · {0}"
   ],
   [
    "자동으로 빠지는 것 {0}개",

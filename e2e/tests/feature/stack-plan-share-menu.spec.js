@@ -22,6 +22,11 @@
 //   F-SPL-06 휴대폰 390(어두운 · 밝은): 사람 아이콘 없음 · 더미의 파일을 길게 누르면(글자 선택 없이, 파일이 열리지 않고) 아래 시트의 파일 메뉴 →
 //            「팀원에게 공유」 창 · 채팅의 파일 카드를 길게 눌러도 같은 창 · 휴대폰의 「⋯」은 자리를 차지하지 않고 손가락이 닿지 않음
 //   F-SPL-07 휴대폰을 옆으로(844×390, PR 검토 6): 펼친 상자 · 읽는 계획의 「‹ 산출물」 · 「고치기 · 바뀐 기록」이 화면 안
+// 2026-12-04 녹화(오른쪽 「산출물 3」의 첫 줄 「프로젝트 계획」): 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙? 이런식으로 가는게 좋을 것 같고」 —
+// 사람이 보는 이름은 「프로젝트 원칙」(더미 이름 「산출물 · 원칙」, 영어 「Outputs · Principles」 · 「Project principles」), 산출물이 아니다:
+//   F-SPL-08 1600 · 390: 오른쪽 칸 맨 위에 「프로젝트 원칙」 무리(목적 한 줄) — 그 아래 줄을 긋고 「산출물 19」(파일만, 원칙은 목록의 행이 아님) ·
+//            방 맨 위 칩도 「프로젝트 원칙」 · 휴대폰 더미의 수 19 · 「산출물 · 원칙」 · 상자의 「프로젝트 원칙」 카드 아래 줄을 긋고 「이 프로젝트의 산출물
+//            19개」, 카드는 파일 칸이 아님 · 「프로젝트 계획」이라는 말은 어디에도 없음
 // 자기 스택(lib/localStack.js: 회사 stack-plan-ui 의 BFF + Vite, 빈 포트 9101 · 5501 부터)을 띄우고 지운다. 모델 · 에이전트는 부르지 않는다
 // (폴더 판정은 닿지 않는 주소 — 메뉴는 「폴더 고르기」만). 사람은 지어낸 이름이다(정하윤 · 서하린 · 윤가람).
 //   cd e2e && npx playwright test --project=feature tests/feature/stack-plan-share-menu.spec.js
@@ -66,7 +71,7 @@ async function attach(who, name, body) {
 test.beforeAll(async () => {
   test.setTimeout(240_000)
   fs.mkdirSync(SHOTS, { recursive: true })
-  S = await startStack({ tenant: TENANT, apiFrom: 9101, webFrom: 5501, env: {
+  S = await startStack({ tenant: TENANT, apiFrom: Number(process.env.RT_API_FROM) || 9101, webFrom: Number(process.env.RT_WEB_FROM) || 5501, env: {
     PRO_LLM_BASE_URL: `${NOWHERE}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
     PRO_DEEPAGENTS_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_JUDGE_URL: NOWHERE, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '',
     PRO_MEMENTO_URL: NOWHERE, PRO_ONTOLOGY_BOLT_URL: '',
@@ -81,9 +86,9 @@ test.beforeAll(async () => {
   ;[ROOM] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '가나정밀 교육 과정') returning *`, [HY.id])
   await S.q(`insert into pro_messages(thread_id, role, kind, content, created_at) values ($1, 'user', 'text', $2, now() - interval '40 minutes')`, [ROOM.id, { text: '가나정밀 1차 교육 과정 자료를 회차별로 만들어 줘' }])
   await S.q(`insert into pro_messages(thread_id, role, kind, content, created_at) values ($1, 'system', 'note', $2, now() - interval '30 minutes')`, [ROOM.id,
-    { projectNote: { ...PLAN, decisions: [], editedBy: 'assistant', change: { kind: 'backfill', by: 'assistant', at: new Date(Date.now() - 30 * 60_000).toISOString(), text: `프로젝트 계획을 채웠어요: ${INTENT.slice(0, 30)}` } } }])
+    { projectNote: { ...PLAN, decisions: [], editedBy: 'assistant', change: { kind: 'backfill', by: 'assistant', at: new Date(Date.now() - 30 * 60_000).toISOString(), text: `프로젝트 원칙을 채웠어요: ${INTENT.slice(0, 30)}` } } }])
   await S.q(`insert into pro_messages(thread_id, role, kind, content, created_at) values ($1, 'system', 'note', $2, now() - interval '5 minutes')`, [ROOM.id,
-    { projectNote: { ...PLAN, editedBy: 'assistant', change: { kind: 'update', by: 'assistant', at: new Date(Date.now() - 5 * 60_000).toISOString(), text: '계획에 넣었어요: 1차는 데이터 분석 실무 8회차, 회차당 3시간' } } }])
+    { projectNote: { ...PLAN, editedBy: 'assistant', change: { kind: 'update', by: 'assistant', at: new Date(Date.now() - 5 * 60_000).toISOString(), text: '원칙에 넣었어요: 1차는 데이터 분석 실무 8회차, 회차당 3시간' } } }])
   let i = NAMES.length
   for (const name of NAMES) {
     const up = await attach(HY, name, `# ${name}\n\n가나정밀 1차 교육 과정 자료\n`)
@@ -166,7 +171,7 @@ async function toRoom(p) {
   await expect(pile(p)).toBeVisible({ timeout: 30000 })
   await expect(p.locator('.astack .count')).toHaveText(String(NAMES.length))
   // (the plan comes with the room's plan chip — ProjectNote.vue)
-  await expect(p.locator('[data-test="pile-name"]')).toHaveText('산출물 · 계획', { timeout: 15000 })
+  await expect(p.locator('[data-test="pile-name"]')).toHaveText('산출물 · 원칙', { timeout: 15000 })
 }
 async function openPile(p) {
   await pile(p).click({ force: true })
@@ -194,7 +199,7 @@ const nothingOpened = async (p) => { await p.waitForTimeout(700); await expect(p
 const noSelection = (p) => p.evaluate(() => String(window.getSelection() || '').trim())
 
 for (const theme of ['light', 'dark']) {
-  test(`F-SPL-01 휴대폰 390(${theme === 'light' ? '밝은' : '어두운'}): 「산출물 · 계획」 → 계획 카드 → 상자 안의 계획 → 돌아오기 → 「고치기 · 바뀐 기록」은 계획 시트`, async ({ browser }) => {
+  test(`F-SPL-01 휴대폰 390(${theme === 'light' ? '밝은' : '어두운'}): 「산출물 · 원칙」 → 원칙 카드 → 상자 안의 계획 → 돌아오기 → 「고치기 · 바뀐 기록」은 계획 시트`, async ({ browser }) => {
     const p = await open(browser, HY, PHONE, { theme })
     await toRoom(p)
     await noSideScroll(p)
@@ -205,7 +210,7 @@ for (const theme of ['light', 'dark']) {
     const b = box(p)
     await expect(b).toHaveAttribute('data-view', 'files')
     const planCard = b.locator('[data-test="pile-plan"]')
-    await expect(planCard).toContainText('프로젝트 계획')
+    await expect(planCard).toContainText('프로젝트 원칙')
     await expect(planCard.locator('[data-test="pile-plan-intent"]')).toHaveText(INTENT)
     await expect(b.locator('.cap')).toContainText(`이 프로젝트의 산출물 ${NAMES.length}개`)
     await expect(b.locator('[data-test="pile-item"]')).toHaveCount(NAMES.length)
@@ -226,7 +231,7 @@ for (const theme of ['light', 'dark']) {
     await expect(view.locator('[data-test="plan-view-decisions"] li')).toHaveText(['1차는 데이터 분석 실무 8회차, 회차당 3시간'])
     await expect(view.locator('h4')).toHaveText(['목적', '쓰는 도구', '만들 것', '지킬 것', '정한 것'])
     await expect(view.locator('[data-test="plan-view-last"]')).toContainText('최근 바뀐 것 · AI ·')
-    await expect(view.locator('[data-test="plan-view-last"]')).toContainText('계획에 넣었어요: 1차는 데이터 분석 실무 8회차, 회차당 3시간')
+    await expect(view.locator('[data-test="plan-view-last"]')).toContainText('원칙에 넣었어요: 1차는 데이터 분석 실무 8회차, 회차당 3시간')
     expect(await fits(view)).toBe(true)
     // (the long item takes more than one line — read whole, not cut)
     const li = view.locator('[data-test="plan-view-constraints"] li')
@@ -265,7 +270,7 @@ for (const theme of ['light', 'dark']) {
 }
 
 for (const theme of ['light', 'dark']) {
-  test(`F-SPL-02 PC 1280(${theme === 'light' ? '밝은' : '어두운'}): 입력창 옆 더미도 「산출물 · 계획」 · 계획 보기 · 키보드 · 1600 의 오른쪽 목록 맨 위 「프로젝트 계획」`, async ({ browser }) => {
+  test(`F-SPL-02 PC 1280(${theme === 'light' ? '밝은' : '어두운'}): 입력창 옆 더미도 「산출물 · 원칙」 · 원칙 보기 · 키보드 · 1600 의 오른쪽 목록 맨 위 「프로젝트 원칙」`, async ({ browser }) => {
     const p = await open(browser, HY, DESK, { theme })
     await toRoom(p)
     await shot(p, `f-spl-02-desk-pile-${theme}`)
@@ -305,7 +310,7 @@ for (const theme of ['light', 'dark']) {
     const list = w.locator('[data-testid="artifact-list"]')
     await expect(list).toBeVisible({ timeout: 30000 })
     const row = list.locator('[data-testid="artifact-plan"]')
-    await expect(row).toContainText('프로젝트 계획', { timeout: 15000 })
+    await expect(list.locator('[data-testid="principles-head"]')).toHaveText('프로젝트 원칙', { timeout: 15000 })
     await expect(row).toContainText(INTENT.slice(0, 20))
     await shot(w, `f-spl-02-wide-list-${theme}`)
     await row.click()
@@ -333,13 +338,13 @@ test('F-SPL-03 채팅 화면은 그대로 — 더미 이름 「산출물」, 파
   }
 })
 
-test('F-SPL-04 영어 화면 — 「Outputs · Plan」 · 「Project plan」 · 칸 이름 · 「Edit · History」, 이 기능의 말이 한국어로 남지 않음', async ({ browser }) => {
+test('F-SPL-04 영어 화면 — 「Outputs · Principles」 · 「Project principles」 · 칸 이름 · 「Edit · History」, 이 기능의 말이 한국어로 남지 않음', async ({ browser }) => {
   const p = await open(browser, HY, PHONE, { theme: 'light', lang: 'en' })
   await p.goto(`/projects/${ROOM.id}`)
-  await expect(p.locator('[data-test="pile-name"]')).toHaveText('Outputs · Plan', { timeout: 30000 })
+  await expect(p.locator('[data-test="pile-name"]')).toHaveText('Outputs · Principles', { timeout: 30000 })
   await openPile(p)
   const b = box(p)
-  await expect(b.locator('[data-test="pile-plan"] b')).toHaveText('Project plan')
+  await expect(b.locator('[data-test="pile-plan"] b')).toHaveText('Project principles')
   await b.locator('[data-test="pile-plan"]').click()
   await expect(b.locator('[data-test="plan-view"] h4')).toHaveText(['Purpose', 'Tools used', 'Deliverables', 'Keep to', 'Decided'])
   await expect(b.locator('[data-test="pile-plan-back"]')).toHaveText(`Outputs ${NAMES.length}`)
@@ -347,10 +352,10 @@ test('F-SPL-04 영어 화면 — 「Outputs · Plan」 · 「Project plan」 · 
   await expect(b.locator('[data-test="plan-view-last"] .lh')).toContainText('Latest change · AI ·')
   await expect(b.locator('[data-test="plan-view-tool"]').first()).toContainText('Server browser:')
   await shot(p, 'f-spl-04-phone-plan-english')
-  const ours = ['산출물 · 계획', '프로젝트 계획', '목적', '쓰는 도구', '만들 것', '지킬 것', '정한 것', '최근 바뀐 것', '고치기 · 바뀐 기록', '직접 적기', '아직 비어 있어요',
+  const ours = ['산출물 · 원칙', '프로젝트 원칙', '원칙 보기', '목적', '쓰는 도구', '만들 것', '지킬 것', '정한 것', '최근 바뀐 것', '고치기 · 바뀐 기록', '직접 적기', '아직 비어 있어요',
     '아직 비어 있어요. 대화가 이어지면 AI가 채우고, 직접 적을 수도 있어요.', '서버 브라우저:']
-  expect(await p.evaluate((o) => (window.osI18n?.missing?.() || []).filter((s) => o.includes(s.trim()) || /^산출물 \d+$/.test(s.trim()) || /프로젝트 계획 (펼치기|접기)$/.test(s.trim())), ours)).toEqual([])
-  expect(await pile(p).getAttribute('aria-label')).toBe(`${NAMES.length} outputs of this project · project plan Collapse`)
+  expect(await p.evaluate((o) => (window.osI18n?.missing?.() || []).filter((s) => o.includes(s.trim()) || /^산출물 \d+$/.test(s.trim()) || /프로젝트 원칙 (펼치기|접기)$/.test(s.trim())), ours)).toEqual([])
+  expect(await pile(p).getAttribute('aria-label')).toBe(`${NAMES.length} outputs of this project · project principles Collapse`)
   expect(p.errors).toEqual([])
   await p.context().close()
 })
@@ -564,4 +569,71 @@ test('F-SPL-07 휴대폰을 옆으로(844×390): 펼친 상자 · 읽는 계획�
   await shot(p, 'f-spl-07-landscape-plan')
   expect(p.errors).toEqual([])
   await p.context().close()
+})
+
+// 2026-12-04 녹화: 「지금 보면 프로젝트 계획이나 이런게 있는데, 여기 산출물이라고 표현하기 보다는 프로젝트 원칙? 이런식으로 가는게 좋을 것 같고」
+// (spec chat-artifacts 「프로젝트 원칙은 산출물이 아니다」)
+test('F-SPL-08 프로젝트 원칙은 산출물이 아니다 — 1600: 「프로젝트 원칙」 무리 아래 줄을 긋고 「산출물 19」(파일만) · 390: 더미 19 · 「산출물 · 원칙」 · 원칙 카드 아래 「이 프로젝트의 산출물 19개」', async ({ browser }) => {
+  const y = async (l) => (await l.boundingBox()).y
+  for (const theme of ['light', 'dark']) {
+    // the wide page: the right column — the principles first, a group of their own, then the outputs (the files alone)
+    const w = await open(browser, HY, WIDE, { theme })
+    await w.goto(`/projects/${ROOM.id}`)
+    const list = w.locator('[data-testid="artifact-list"]')
+    await expect(list).toBeVisible({ timeout: 30000 })
+    const head = list.locator('[data-testid="principles-head"]')
+    await expect(head).toHaveText('프로젝트 원칙', { timeout: 15000 })
+    const row = list.locator('[data-testid="artifact-plan"]')
+    await expect(row.locator('[data-testid="artifact-plan-intent"]')).toHaveText(INTENT)
+    const outs = list.locator('[data-testid="outputs-head"]')
+    await expect(outs.locator('.title')).toHaveText('산출물')
+    await expect(list.locator('[data-testid="artifact-count"]')).toHaveText(String(NAMES.length))
+    await expect(list).toHaveAttribute('aria-label', `이 프로젝트의 산출물 ${NAMES.length}개`)
+    // top to bottom: 「프로젝트 원칙」 · its row · (a hairline) 「산출물 19」 · the files — the principles are no row of the files
+    expect(await y(head)).toBeLessThan(await y(row))
+    expect(await y(row)).toBeLessThan(await y(outs))
+    expect(await y(outs)).toBeLessThan(await y(list.locator('[data-testid="artifact-row"]').first()))
+    expect(await outs.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBeGreaterThan(0)
+    await expect(list.locator('.rows [data-testid="artifact-plan"]')).toHaveCount(0)
+    await expect(list.locator('[data-testid="artifact-row"]')).toHaveCount(NAMES.length)
+    await expect(list).not.toContainText('프로젝트 계획')
+    // the room's chip at its top: the same name
+    await expect(w.getByTestId('project-plan-chip')).toContainText('프로젝트 원칙')
+    await expect(w.getByTestId('project-plan-chip')).not.toContainText('계획')
+    await noSideScroll(w)
+    await shot(w, `f-spl-08-wide-principles-${theme}`)
+    // pressed: the sheet, by the same name
+    await row.click()
+    const sheet = w.locator('[data-testid="project-plan-sheet"]')
+    await expect(sheet.locator('h2')).toHaveText('프로젝트 원칙')
+    await expect(sheet).toHaveAttribute('aria-label', '프로젝트 원칙')
+    await expect(sheet.locator('.foot-note')).toContainText('원칙을 고쳐도')
+    expect(w.errors).toEqual([])
+    await w.context().close()
+
+    // a phone: the pile counts the files alone, its name 「산출물 · 원칙」; open, the principles' card over a hairline and the files' caption
+    const p = await open(browser, HY, PHONE, { theme })
+    await toRoom(p)
+    await expect(pile(p)).toHaveAttribute('aria-label', `이 프로젝트의 산출물 ${NAMES.length}개 · 프로젝트 원칙 펼치기`)
+    await shot(p, `f-spl-08-phone-pile-${theme}`)
+    await openPile(p)
+    const b = box(p)
+    const planCard = b.locator('[data-test="pile-plan"]')
+    await expect(planCard.locator('b')).toHaveText('프로젝트 원칙')
+    const cap = b.locator('[data-test="pile-outputs"]')
+    await expect(cap).toContainText(`이 프로젝트의 산출물 ${NAMES.length}개`)
+    expect(await y(planCard)).toBeLessThan(await y(cap))
+    expect(await cap.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBeGreaterThan(0)
+    await expect(b.locator('[data-test="pile-item"]')).toHaveCount(NAMES.length)
+    await expect(b.locator('[data-test="pile-item"] [data-test="pile-plan"]')).toHaveCount(0)
+    await expect(b).not.toContainText('프로젝트 계획')
+    await inView(b, p)
+    await noSideScroll(p)
+    await shot(p, `f-spl-08-phone-box-${theme}`)
+    // read in the box: its title the same
+    await planCard.click()
+    await expect(b.locator('.ptitle')).toHaveText('프로젝트 원칙')
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  }
 })

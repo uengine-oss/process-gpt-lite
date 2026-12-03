@@ -232,7 +232,7 @@ export async function roomOf(user, thread, { was = '' } = {}) {
   const [hadPlan, hadRule] = String(was || '').split('|')
   const lines = []
   if (plan) lines.push(plan)
-  else if (hadPlan) lines.push(L('[프로젝트 계획] 이 방의 계획이 비었어요 — 앞서 받은 계획은 더는 이 방의 배경이 아니에요.', "[Project plan] This room's plan is now empty — the plan given earlier is no longer this room's background."))
+  else if (hadPlan) lines.push(L('[프로젝트 원칙(계획)] 이 방의 원칙(계획)이 비었어요 — 앞서 받은 원칙은 더는 이 방의 배경이 아니에요.', "[Project principles (plan)] This room's principles (plan) are now empty — the ones given earlier are no longer this room's background."))
   if (rule) {
     const person = (await personOf(user.id).catch(() => null))?.name || user.name || L('사용자', 'the user')
     lines.push(L(`[이 방의 규칙] ${person} 님이 이 방에 정해 둔 규칙이에요: 「${rule.said}」`, `[This room's rule] ${person} set this rule for the room: "${rule.said}"`))

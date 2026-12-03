@@ -124,7 +124,7 @@ test('AS-U-06 접은 채인지: 이 브라우저에 「rail」 · 「list」, �
 
 // 2026-12-02 사용자: 「여기 산출물 열기를 했을 때 거기에 프로젝트 계획 보기 같은 게 있으면 같이 볼 수 있을 것 같아. 산출물 및 계획 뭐 이런 식으로
 // 아이콘 줄어들었을 때 그 조그만한 다이얼로그 부분에는 그렇게 표시해주면 좋겠네」
-test('AS-U-07 더미의 계획: 프로젝트 방 · 그 주제에서 읽을 수 있는 계획만, 이름은 「산출물 · 계획」', () => {
+test('AS-U-07 더미의 계획: 프로젝트 방 · 그 주제에서 읽을 수 있는 계획만, 이름은 「산출물 · 원칙」(2026-12-04 부터 — 화면 이름 「프로젝트 원칙」)', () => {
   const got = { note: { intent: '링크로 슬라이드를 만든다' }, id: 'n1', skills: [], history: [] }
   const plans = { p1: got, p2: null }
   assert.equal(pilePlan({ scope: 'project', activeId: 'p1', plans }), got)
@@ -138,8 +138,36 @@ test('AS-U-07 더미의 계획: 프로젝트 방 · 그 주제에서 읽을 수 
   assert.equal(pilePlan({ scope: 'chat', activeId: 'p1', plans }), null)
   assert.equal(pilePlan({ scope: 'conv', activeId: 'p1', plans }), null)
   assert.equal(pilePlan({ scope: 'project', activeId: 'p1' }), null)
-  assert.equal(pileName(got), '산출물 · 계획')
+  assert.equal(pileName(got), '산출물 · 원칙')
   assert.equal(pileName(null), '산출물')
+})
+
+// 2026-12-04 녹화(오른쪽 「산출물 3」의 첫 줄 「프로젝트 계획」): 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙? 이런식으로 가는게 좋을 것 같고」
+// — spec chat-artifacts 「프로젝트 원칙은 산출물이 아니다」 · 시나리오 「프로젝트 원칙은 산출물에 세지 않는다」
+test('AS-U-09 프로젝트 원칙은 산출물에 세지 않는다: 원칙의 행 · 바뀐 칩은 산출물이 아니고, 「산출물 N」 · 자리 · 더미 이름은 파일만으로', () => {
+  const at = (sec) => new Date(t0 + sec * 1000).toISOString()
+  const ROOM = [
+    // the room's plan (role system, kind note — the server leaves it out of the room's messages; here it is in, and still not an output)
+    { id: 'n1', role: 'system', kind: 'note', content: { projectNote: { intent: '가람컨설팅과의 컨설팅 계약서 초안을 정리한다' } }, created_at: at(0) },
+    { id: 'c1', role: 'agent', kind: 'chip', content: { text: '원칙에 넣었어요: 날인은 MOU 다음', planChange: { noteId: 'n1' } }, created_at: at(1) },
+    msg('u1', 'text', '계약서 두 건 찾아 줘', 2), msg('f1', 'file', '업무협약서(MOU)_초안.docx', 3), msg('f2', 'file', '용역계약서(2차업무)_초안.docx', 4),
+    { ...msg('f3', 'file', '용역계약서(2차업무)_초안.docx', 5), content: { name: '용역계약서(2차업무)_초안.docx', url: '/f/f3', path: '/workspace/계약/용역계약서(2차업무)_초안.docx' } },
+  ]
+  const plan = { note: { intent: '가람컨설팅과의 컨설팅 계약서 초안을 정리한다' }, id: 'n1', skills: [], history: [] }
+  const items = artifactItems({ scope: 'project', messages: ROOM })
+  assert.deepEqual(items.map((x) => x.msg.id), ['f3', 'f2', 'f1'], '파일만 — 원칙의 행 · 그 칩은 산출물이 아니다')
+  assert.ok(items.every((x) => x.msg.kind === 'file'))
+  // the list's 「산출물 N」 and where it shows: the files alone — the principles do not make a list of their own
+  assert.equal(artifactLayout({ pageW: 1600, count: items.length }), 'list')
+  assert.equal(artifactLayout({ pageW: 1600, count: artifactItems({ scope: 'project', messages: ROOM.slice(0, 3) }).length }), 'none', '원칙만 있는 방: 목록 · 더미 없음(원칙은 방 맨 위의 칩)')
+  assert.equal(pilePlan({ scope: 'project', activeId: 'p1', plans: { p1: plan } }), plan)
+  // the pile's name: its files and the principles with them; the principles alone when there are no files; files alone where there is no plan
+  assert.equal(pileName(plan, items.length), '산출물 · 원칙')
+  assert.equal(pileName(plan, 0), '프로젝트 원칙')
+  assert.equal(pileName(null, items.length), '산출물')
+  assert.equal(pileName(null, 0), '산출물')
+  // the captions name outputs only — never the principles
+  for (const c of Object.values(CAPTION)) assert.ok(!/원칙|계획/.test(c), c)
 })
 
 test('AS-U-08 읽는 계획: 시트의 순서(목적 · 쓰는 도구 · 만들 것 · 지킬 것 · 정한 것), 빈 항목 · 빈 칸은 빠지고 스킬은 이름표로', () => {
