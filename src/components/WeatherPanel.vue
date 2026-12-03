@@ -35,7 +35,8 @@ async function share() {
 <template>
   <div class="panel glass" data-test="weather-panel">
     <div class="head">
-      <Icon :name="sky.isDay ? 'sun' : 'moon'" :size="20" />
+      <!-- the sun or the moon of the sky (a chosen theme's sky), never the theme a solid colour picked in 「자동」 -->
+      <Icon :name="sky.palette.isDay ? 'sun' : 'moon'" :size="20" data-test="wx-icon" />
       <span class="date" data-test="wx-date" data-no-i18n>{{ dateLabel }}</span>
       <span v-if="term" class="term" data-test="wx-term" :title="termTitle" data-no-i18n>{{ term.name }}</span>
       <span class="place">{{ sky.place?.place || '—' }}</span>
@@ -49,8 +50,8 @@ async function share() {
       <p class="note">대략적인 위치를 기준으로 합니다.</p>
       <button class="share press" :class="{ pulse: sharing }" @click="share">위치 공유</button>
     </template>
-    <!-- the day's background photos (the company may turn them off: Settings › 시스템 설정) -->
-    <BackgroundPicker v-if="bg.enabled" />
+    <!-- the background: the sky, the day's photos (the company may turn the photos off: Settings › 시스템 설정) and solid colours -->
+    <BackgroundPicker />
   </div>
 </template>
 

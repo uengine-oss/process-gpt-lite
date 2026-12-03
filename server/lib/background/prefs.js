@@ -3,6 +3,8 @@
 //   - keep 'today'(기본): 그 사람의 날짜가 day 인 동안만. 다음 날이면 하늘로 돌아가고, 새 추천을 본다.
 //   - keep 'always': 바꿀 때까지.
 //   - 하늘로: 행의 값을 null 로.
+//   { color: '#rrggbb', at } — 단색(2026-12-03): 하늘 대신 그 색. 바꿀 때까지 두고(「오늘만」 없음), 회사의 사진 스위치와 상관없다
+//     (어디에도 묻지 않는다). 어느 테마의 글자로 읽힐지는 화면이 색의 밝기로 정한다(src/sky/solid.js). 같은 열이라 SQL 은 그대로다.
 // 화면이 보낸 사진은 그대로 믿지 않는다: 사이트 · 주소(그 사이트의 CDN) · 너비 · 라이선스 · 글자 길이를 다시 본다.
 import { q } from '../supa.js'
 import { L } from '../lang.js'
@@ -11,6 +13,7 @@ import { licenseOk, httpsUrl, plain } from './credit.js'
 import { parseDate } from './calendar.js'
 
 export const KEEP = ['today', 'always']
+const HEX = /^#[0-9a-f]{6}$/
 
 // The photo a saved choice shows on this date (the person's own date), or null for the sky.
 export function activePhoto(pref, today) {
@@ -61,6 +64,17 @@ export function prefOf({ photo, keep = 'today', day }) {
   if (!parseDate(day)) throw new PrefError(L('날짜가 필요해요.', 'A date is needed.'))
   return { photo: cleanPhoto(photo), keep, day, at: new Date().toISOString() }
 }
+
+// The solid colour a saved choice shows, or null.
+export const activeColor = (pref) => (typeof pref?.color === 'string' && HEX.test(pref.color) ? pref.color : null)
+// A colour the screen sent → '#rrggbb' (lower case), or PrefError: only the six-digit hex form
+export function cleanColor(c) {
+  const v = typeof c === 'string' ? c.trim().toLowerCase() : ''
+  if (!HEX.test(v)) throw new PrefError(L('색은 #rrggbb 형식으로 보내 주세요.', 'Send the colour as #rrggbb.'))
+  return v
+}
+// What is saved for a colour: {color, at}
+export const colorPrefOf = ({ color }) => ({ color: cleanColor(color), at: new Date().toISOString() })
 
 const missing = (e) => e?.code === '42703' || e?.code === '42P01'
 const needSql = () => new PrefError(L('배경 설정을 저장할 곳이 없어요 — server/sql/054_daily_background.sql 을 먼저 실행해 주세요.', 'There is nowhere to save the background — run server/sql/054_daily_background.sql first.'), 503)

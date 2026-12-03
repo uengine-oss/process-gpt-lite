@@ -5,6 +5,8 @@
 ```bash
 cd server && node --test --test-concurrency=1 test/background.test.js              # 데이터베이스 · 인터넷 없이
 cd server && node --test --test-concurrency=1 test/background.integration.test.js  # 실제 DB(sql/054 를 먼저) · 로컬 가짜 사진 사이트
+cd server && node --test test/backgroundColor.test.js                                  # 단색: 글자색 · 덧씌우기 · 유리 패널 · 기본 색 · 서버가 받는 색
+cd server && node --test --experimental-test-module-mocks test/backgroundColorStore.test.js  # 단색: 화면의 상태(서버는 손으로 답함)
 ```
 
 `background.test.js`는 Commons에서 기록해 둔 응답(`server/test/fixtures/background/commons-*.json`)을 읽는다. 기록할 때 사람 이름 · 사용자 페이지 · 메일 주소는 가상의 정보로 바꿨다. Unsplash · Pexels 응답(`unsplash-search.json` · `pexels-search.json`)은 키 없이 각 API 문서의 형식에 맞춰 만든 것이다. 인터넷에는 접속하지 않는다(가짜 `getJson`).
@@ -23,6 +25,14 @@ cd server && node --test --test-concurrency=1 test/background.integration.test.j
 | 끄기 | integration 「회사 스위치: …」 |
 | 고르고 새로 고침 · 오늘만 · 계속 두기 · 하늘 칸(저장 · 읽기) | integration 「한 사람의 선택: …」 |
 | Unsplash 키를 넣은 회사 | integration 「회사의 Unsplash 키: …」 |
+| 형식에 맞지 않는 색(서버는 `#rrggbb`만 저장) | U-BGC-01 · U-BGC-07 · integration I-BGC-01 |
+| 기본 색 · 다른 색(저장 · 읽기, 날짜가 바뀌어도 유지) · 색에서 사진으로 · 색에서 하늘로 · 끄기(꺼도 색은 저장되고 사진은 403) | integration I-BGC-01 |
+| 기본 색(누르면 바로 적용, 하늘 · 사진 칸은 선택되지 않은 상태) · 저장 실패 시 이전 선택 · 빠르게 여러 번 누르면 마지막 색 | U-BGC-11 · U-BGC-12 |
+| 다른 색(창을 움직이는 동안 표시, 선택하면 저장, 선택하지 않고 닫으면 이전 배경) · 선택 전에 요청한 추천이 이전 선택으로 되돌리지 않음 | U-BGC-14 · U-BGC-13 |
+| 색에서 사진으로 · 색에서 하늘로(화면 상태) · 끄기(색은 유지되고 사진은 하늘로 바뀜) | U-BGC-15 · U-BGC-16 |
+| 저장 실패 시 서버에 마지막으로 저장된 선택으로 돌아감 · 화면과 서버 모두 마지막 색 유지(저장은 한 번에 하나씩) · 사진 · 하늘의 늦은 응답이 이후에 고른 색을 덮어쓰지 않음 · 스위치를 끈 관리자의 화면에서 사진 칸이 바로 사라짐 | U-BGC-12 · 16 · 17 · 18 |
+| 응답 없는 저장 요청은 일정 시간 뒤 중단(그 뒤의 선택은 저장) · 같은 사진을 두 번 눌러도 이전 배경이 보이지 않음 · 사진 저장 중 「계속」은 방금 고른 사진에 적용, 실패하면 단추도 이전 상태로 돌아감 | U-BGC-19 · 20 · 21 |
+| 자동 테마의 아주 밝은 색 · 아주 어두운 색 · 중간 색(색의 밝기에 따라 테마 결정, 4.5:1) · 밤 테마의 아주 밝은 색 · 낮 테마의 아주 어두운 색(필요한 만큼만 덧씌움) · 유리 패널 위의 글 · 기본 색이 차분하고 덧씌우지 않아도 읽기 쉬움 | U-BGC-02 · 03 · 04 · 05 · 06 |
 
 ## 화면 시험 (Playwright, `e2e/tests/feature/daily-background.spec.js`)
 
@@ -49,6 +59,11 @@ cd e2e && PGPT_URL=http://localhost:5287 API_URL=http://127.0.0.1:8887 RT_WORKER
 | 지워진 사진(하늘 · 안내 한 줄 · 다시 누르면 사진) · 움직임 줄이기 | F-BG-08 |
 | 데스크톱 앱의 창 끌기(`html.pgl-desktop`: 끌기 띠는 `drag`, 사진은 누름을 받지 않음, 구석 출처 링크는 `no-drag`) | F-BG-09 |
 | 다른 호스트의 그림 · 로그인 없음(401) · 이상한 날짜 | F-BG-10 |
+| 기본 색 · 다른 색(`<input type="color">`) · 색에서 사진으로 · 색에서 하늘로(새로 고침 · 다른 기기 포함) · 자동 테마가 색에 따라 결정됨 | F-BG-12 |
+| 자동 테마의 아주 밝은 색 · 아주 어두운 색 · 중간 색 · 밤 테마의 아주 밝은 색 · 낮 테마의 아주 어두운 색(화면 픽셀로 측정한 대비: 제목 4.5:1 · 패널 7:1, 테마 안내) | F-BG-13 |
+| 390px 휴대폰의 단색(색 줄이 패널 안에 있고 옆으로 밀리지 않음, 손가락으로 기본 색 · 다른 색 선택, 밤 테마의 덧씌움 안내) | F-BG-14 |
+| 끄기 — 하늘 칸과 단색 줄은 유지되고, 다른 사용자가 고른 색이 배경이 됨 | F-BG-05 |
+| 색 고르기 창에서 색을 고르지 않고 닫기(움직였다가 닫기 · Esc로 처음 값으로 돌아가기, 1.3초 뒤에도 사진 유지) · 한낮에 짙은 색 고르기(날씨 아이콘은 해) | F-BG-15 |
 
 ## 실제 Wikimedia Commons로 한 번 (2026-11-24, 키 없음)
 
@@ -77,6 +92,7 @@ cd e2e && PGPT_URL=http://localhost:5287 API_URL=http://127.0.0.1:8887 RT_WORKER
 
 - `results/unit.txt`: 서버 시험(`background` 14/14, integration 4/4)과 서버 전체 회귀 시험
 - `results/e2e.txt`: F-BG-01~10 10/10
+- `results/unit-solid.txt` · `results/e2e-solid.txt`: 단색(2026-12-03) — 단위 U-BGC-01~07 · 11~21, integration I-BGC-01, F-BG-01~15와 변경된 F-BG-05(독립 검토 반영 뒤 다시 실행)
 - 화면: `results/f-bg-*.png`(가짜 Commons의 SVG 풍경)
   - `01` 밤 테마, 하늘이 첫 칸이고 아직 고르지 않음
   - `02a` 고른 뒤: 배경 · 패널의 출처 · 구석의 출처
@@ -86,9 +102,14 @@ cd e2e && PGPT_URL=http://localhost:5287 API_URL=http://127.0.0.1:8887 RT_WORKER
   - `06` 휴대폰 390px(띠를 옆으로 넘긴 뒤, 패널 안 출처)
   - `07a` 낮 테마의 밝은 사진, `07b` 밤 테마의 밝은 사진, `07c` 밤 테마의 밤하늘, `07d` 낮 테마의 가을 골짜기(가림막과 가독성)
   - `08` 사진을 불러오지 못해 표시된 하늘 · 패널의 안내 한 줄
+  - `12a` 기본 색 「밤바다」(자동 테마 → 밤), `12b` 「다른 색」으로 선택한 모래빛(자동 테마 → 낮, 「다른 색」의 점)
+  - `13a` 자동 · 아주 밝은 색, `13b` 자동 · 아주 어두운 색, `13c` 자동 · 중간 회색, `13d` 낮 테마 · 아주 어두운 색(밝게 덧씌우기와 안내), `13e` 밤 테마 · 아주 밝은 색(어둡게 덧씌우기와 안내)
+  - `14a` 휴대폰 390px · 밤 테마 · 「안개」(덧씌우기와 안내), `14b` 휴대폰 · 「다른 색」
 
 시험하지 않은 것:
 - 실제 Unsplash · Pexels 키로 받은 사진. 키 없이 각 API 문서의 응답 형식으로만 시험했다. Unsplash의 download 알림은 가짜 사이트로 확인했다.
 - 실제 데스크톱 앱(Electron) 창에서 끌어 보기. 브라우저에서 `html.pgl-desktop`을 붙이고, 끌기 띠의 `app-region`과 사진이 누름을 받지 않는지만 확인했다.
 - 운영 게이트웨이(ProcessGPT) 앞의 CSP. 이 저장소의 index.html · nginx에는 img-src 제한이 없다. 운영에서는 링크 미리보기 카드가 이미 다른 사이트의 그림을 그대로 읽고 있다.
 - 영어 화면. 주제 이름은 서버가 영어로 제공하고(`label_en`), 새 화면 문구는 `src/i18n/ko-en.json`에 넣었다. 영어 화면으로 실행해 보지는 않았다.
+- 단색(2026-12-03): Safari · iPhone의 색 고르기 창. 이 창이 `input` · `change`를 언제 보내는지는 확인하지 않았다(Playwright는 Chromium에서 `fill`로 두 사건을 보낸다). 실제 데스크톱 앱(Electron)의 창은 Chromium의 창과 같을 것으로 본다.
+- 단색(2026-12-03)의 영어 화면. 새 문구를 `src/i18n/ko-en.json`에 넣고 번역기(`translate.js`)를 통해 한 줄씩 옮겨지는 것만 확인했다. 영어 화면으로 실행해 보지는 않았다.
