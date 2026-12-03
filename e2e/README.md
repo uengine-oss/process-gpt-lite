@@ -3166,7 +3166,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run bgcolor -- env PGPT_URL=http://loc
 근거: 2026-12-03 운영(작업 M-1203-05) — 짧은 통화 녹음을 받아써 달라는 요청이 20분 동안 1단계 「녹음 파일 열기」에 머묾. 에이전트가 샌드박스에 음성 모델을 내려받다가 프로세스가 죽어 다시 실행했고, 메모는 영어였으며, 「한 일」에는 「실행하는 중 · <프로젝트>.supabase.co」가 표시됨. 사용자 결정 「LiteLLM 모델 공통 도구」. 새 SQL은 없다. 운영 환경에는 공통 MCP 목록에 `pgpt-models` 한 줄이 필요하다(process-gpt-k8s, 설계 노트에 해당 줄이 있음).
 
 ```bash
-cd server && node --test test/speechFile.test.js                                          # TA-U-01…14 (ffmpeg 가 없으면 TA-U-06 은 건너뜀)
+cd server && node --test test/speechFile.test.js                                          # TA-U-01…19 (ffmpeg 가 없으면 TA-U-06 · 17 의 실제 변환은 건너뜀)
 cd server && node --test test/modelsMcp.test.js                                           # TA-M-01…04 (로컬 저장소 · DB)
 cd server && node --test --test-concurrency=1 test/chatTranscribe.integration.test.js     # TA-I-01…04 (실제 DB)
 cd server && node --test test/agentTools.test.js                                          # 기본 도구 목록에 pgpt-models
@@ -3189,5 +3189,8 @@ PGPT_ROOT_URL=https://uengine.process-gpt.io npx playwright test --project=deplo
 | 진행 메모: 주 언어로 쓰라는 지시를 그 언어로(한국어 · 일본어), 영어 화면은 영어 지시가 맡음 | 운영 12-03 | TA-U-10 · TA-I-03 | 단위 · 통합 | ✅ |
 | 검토: 녹음 줄은 `pgpt-models`가 그 턴의 회사에 연결되어 있을 때만 도구를 가리킨다(`/api/config`와 같은 기준으로 판단, 2초 안에 답이 없거나 오류가 나면 연결되어 있지 않음) — 아니면 「아직 연결되어 있지 않아요」 · 모델 설치 금지 · 사람에게 알리고 입력창 마이크 사용 · 관리자에게 연결 요청 안내, 도구 이름 · 주소 없음 · F-TA 스택은 `agentTools.models: true` | 검토 12-03 | TA-U-13 · 14 · TA-I-04 · F-TA-01 | 단위 · 통합 · feature | ✅ |
 | 「한 일」: 이 배포 저장소의 주소는 파일 이름(첨부 이름), 다른 사이트는 호스트 · 단계 「녹음 받아쓰는 중」 | 운영 12-03 | TA-U-11 · 12 · F-TA-01 | 단위 · feature | ✅ |
+| 보안 검토: HEIC · HEIF · AVIF 사진은 사진으로 처리(영상 · 녹음 아님), 브라우저가 준 `image/*`은 그대로 유지 — 종류는 브라우저가 종류를 주지 않을 때만 파일 내용으로 확인 | 검토 12-03 | TA-U-01 | 단위 | ✅ |
+| 보안 검토: 크기를 먼저 확인(저장소 메타데이터 · `git cat-file -s` · stat) — ffmpeg가 없으면 25MB, 넘으면 내려받지 않음 · 호출 시간은 도구가 호출된 때부터 · 내려받기는 남은 시간의 절반이 지나면 중단 · 한 사람당 2개 · 서버당 6개, 넘으면 `busy` | 검토 12-03 | TA-U-15 · 16 · TA-M-04 | 단위 | ✅ |
+| 보안 검토: ffmpeg `-f <형식>` · `-protocol_whitelist file` · `-t 7200`(넘으면 `truncated`) · 읽지 못한 25MB 초과 파일은 `unreadable` · 사람에게 보여 줄 거절이 아닌 오류는 일반 문장(경로 · 주소 없음) · 녹음 줄의 세 갈래 안내(알 수 없을 때는 도구가 있으면 사용하도록 안내) | 검토 12-03 | TA-U-13 · 14 · 17 · 18 · 19 | 단위 | ✅ |
 | 화면: PC 밝은 · 휴대폰 390 밤 — 종류 없는 녹음 붙이기 → 받아쓴 글이 답에 표시되고, 옆으로 넘치지 않음 | 운영 12-03 | F-TA-01 · 02 → `openspec/specs/speech-to-text/e2e/results/f-ta-0*` | feature | ✅ |
 | 운영 LiteLLM의 실제 모델 · 키로 한국어 통화 받아쓰기, 운영 공통 목록 줄 | — | — (운영 반영 뒤 D-AT-models · 실제 녹음) | — | ◐ |

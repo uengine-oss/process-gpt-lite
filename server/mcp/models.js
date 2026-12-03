@@ -19,7 +19,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { mcpUser } from '../lib/agentTokens.js'
-import { asUser } from '../lib/lang.js'
+import { asUser, L } from '../lib/lang.js'
 import { transcribeConfigured } from '../lib/meetings/transcribe.js'
 import * as SF from '../lib/speechFile.js'
 
@@ -50,17 +50,19 @@ export const MODEL_KINDS = [
       },
     },
     async run(user, args) {
-      // (not set up: said before anything is read)
-      SF.mustBeSetUp()
-      // a shared folder's file: read as this user, with the folders' own rules (membership, reference slots — mcp/folders.js)
-      let src = null
-      if (args.folder) {
+      // a shared folder's file: read as this user, with the folders' own rules (membership, reference slots — mcp/folders.js), its size
+      // looked at before its bytes; the call's time, its place in line and the size limit are the tool's (lib/speechFile.js transcribeAudio)
+      const readFolder = args.folder ? async ({ max, tooLarge }) => {
         const { readFolderFile } = await import('./folders.js')
-        const r = await readFolderFile(user, args.folder, args.path)
-        if (r.answer) return { isError: true, ...r.answer }
-        src = { buf: r.buf, name: r.p.split('/').pop() }
+        const r = await readFolderFile(user, args.folder, args.path, { maxBytes: max })
+        if (r.answer) throw Object.assign(new Error('folder refused'), { answer: r.answer })
+        if (r.tooBig) throw tooLarge(r.size, String(r.p).split('.').pop())
+        return { buf: r.buf, name: r.p.split('/').pop() }
+      } : null
+      try { return text(await SF.transcribeAudio(user, args, { readFolder })) } catch (e) {
+        if (e.answer) return { isError: true, ...e.answer }
+        throw e
       }
-      return text(await SF.transcribeAudio(user, args, { src }))
     },
   },
 ]
@@ -81,14 +83,21 @@ function buildServer(user) {
       console.log(`[mcp] models.${params.name} user=${user.id.slice(0, 8)}`)
       // an agent's call carries no language header: the caller's saved language and company (lib/lang.js)
       return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}))
-    } catch (e) {
-      // (what went wrong in words the person can read, and a code — never the upstream's own answer, which may name its address)
-      return { isError: true, ...text(e.code ? { error: e.message, code: e.code, ...pick(e, ['reason', 'first', 'size_mb', 'limit_mb']) } : e.message) }
-    }
+    } catch (e) { return { isError: true, ...text(publicError(e, params.name)) } }
   })
   return server
 }
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]]))
+// What a failed call answers: a refusal made for the person (lib/speechFile.js marks its own — expose — and a folder's rules answer with an
+// HTTP status below 500) in its own words, with its code; anything else — a file system error names this machine's paths, a library's may
+// name an address — only as a generic line, its details in the server's log (review 2026-12-03)
+export function publicError(e, tool = '') {
+  if (e?.expose) return { error: e.message, code: e.code, ...pick(e, ['reason', 'first', 'size_mb', 'limit_mb', 'retry_after_s']) }
+  const status = Number(e?.status)
+  if (status >= 400 && status < 500 && !e?.syscall && e?.errno == null) return { error: String(e.message || ''), ...(typeof e.code === 'string' && !/^E[A-Z]+$/.test(e.code) ? { code: e.code } : {}) }
+  console.warn(`[mcp] models.${tool} failed: ${e?.name || 'Error'}${e?.code ? ` ${e.code}` : ''} ${String(e?.message || '').slice(0, 300)}`)
+  return { error: L('처리하는 중에 서버에서 문제가 생겼어요. 잠시 뒤 다시 해 보세요.', 'Something went wrong on the server. Try again in a moment.'), code: 'server' }
+}
 
 // mounted before the generic /mcp/:connector route
 export function mountModels(app) {

@@ -70,7 +70,7 @@ Lite BFF(:8970, 운영과 같은 받아쓰기 설정) → litellm v1.82.3(:8971,
 
 | 시험 | 무엇을 보나 | 결과 |
 |---|---|---|
-| TA-U-01…14 `server/test/speechFile.test.js` | 형식 · 읽는 곳(SSRF) · 작업 공간 링크 · ffmpeg 없음/있음 · 실패 · 시간 · 첨부 안내(도구가 연결되어 있을 때 · 아닐 때) · 연결되어 있는지(시간 초과 = 아님) · 메모 언어 · 「한 일」 · 단계 이름 | 14/14 |
+| TA-U-01…19 `server/test/speechFile.test.js` | 형식 · 읽는 곳(SSRF) · 작업 공간 링크 · ffmpeg 없음/있음 · 실패 · 시간 · 첨부 안내(도구가 연결되어 있을 때 · 아닐 때) · 연결 여부(시간 초과 = 아님) · 메모 언어 · 「한 일」 · 단계 이름 · 보안 검토(사진 브랜드 · 크기 먼저 확인 · 동시 호출 · ffmpeg 제한 · 오류 문구) | 19/19 |
 | TA-M-01…04 `server/test/modelsMcp.test.js` | `/mcp/models` 도구 목록 · 인증 · 사람의 첨부 · 공유 폴더 | 4/4 |
 | TA-I-01…04 `server/test/chatTranscribe.integration.test.js` | 에이전트 메시지의 녹음 줄(공통 목록에 `pgpt-models`가 있을 때 · 없을 때) · 메모 지시 | 4/4 |
 | F-TA-01 · 02 `e2e/tests/feature/chat-transcribe.spec.js` | 붙이기 → `/mcp/models` → 받아쓴 글, 「한 일」의 파일 이름 | 2/2 — `results/f-ta-01-transcript-light.png` · `results/f-ta-02-transcript-phone-dark.png` |

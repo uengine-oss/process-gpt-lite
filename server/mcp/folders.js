@@ -89,8 +89,9 @@ const FALLBACK = { perFolder: 40, total: 300, summary: 160 }
 
 // One file of a folder's main — or, under a reference slot, its source's, read with this user's role there — as this user (folder_read here;
 // the models' transcribe_audio, mcp/models.js) → {own, folder, p, asked, buf, from}, or {answer} (an MCP result) when there is nothing to
-// read (no such folder, a locked or dangling reference, its original in the trash, no file)
-export async function readFolderFile(user, key, rawPath) {
+// read (no such folder, a locked or dangling reference, its original in the trash, no file). maxBytes: its size is looked at first, and a
+// larger file is not read → {tooBig: true, size, p}
+export async function readFolderFile(user, key, rawPath, { maxBytes = 0 } = {}) {
   // only folders this user is a member of (S.access), only main
   const { folder: f, near } = await findFolder(user, key)
   if (!f) return { answer: noFolder(key, near) }
@@ -106,6 +107,10 @@ export async function readFolderFile(user, key, rawPath) {
   if (ok && !ok.path) return { answer: text(L('파일이 없어요.', "That file isn't there.")) }
   const folder = ok ? ok.source : own
   const p = ok ? ok.path : asked
+  if (maxBytes) {
+    const size = await S.blobSize(folder, ok ? ok.rev : 'main', p)
+    if (size != null && size > maxBytes) return { tooBig: true, size, p }
+  }
   const buf = ok ? await S.readBlob(folder, ok.rev, p) : await S.readBlob(folder, 'main', p)
   const from = ok ? { referenced: { slot: ok.ref.slot, from: folder.name, path: p, readOnly: true } } : {}
   return { own, folder, p, asked, buf, from }

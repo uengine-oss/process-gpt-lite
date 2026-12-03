@@ -8,6 +8,26 @@ const bytes = (s) => [...s].map((c) => c.charCodeAt(0))
 const at = (b, off, sig) => b.length >= off + sig.length && sig.every((x, i) => b[off + i] === x)
 const ascii = (b, from, to) => String.fromCharCode(...b.subarray(from, to))
 
+// ISO media pictures (HEIF family — an iPhone's HEIC photo, AVIF; a camera's raw CR3) share the MP4 box format: their brands make them
+// pictures, never a video or a recording (review 2026-12-03: every 「ftyp」 file read as mp4, so a shared HEIC photo was stored and drawn as
+// a video and the agent was told to transcribe it). The major brand, else a compatible one when the major is a generic picture brand.
+const AVIF_BRANDS = new Set(['avif', 'avis'])
+const HEIC_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs'])
+const HEIF_BRANDS = new Set(['mif1', 'msf1', 'miaf', 'MiHE', 'MiHA', 'MiHB'])
+const RAW_BRANDS = new Set(['crx '])
+function isoPicture(b) {
+  const major = ascii(b, 8, 12)
+  if (RAW_BRANDS.has(major)) return 'raw'
+  const size = b.length >= 4 ? ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0 : 0
+  const compat = []
+  for (let o = 16; o + 4 <= Math.min(size, b.length, 256); o += 4) compat.push(ascii(b, o, o + 4))
+  const all = [major, ...compat]
+  if (AVIF_BRANDS.has(major) || (HEIF_BRANDS.has(major) && all.some((x) => AVIF_BRANDS.has(x)))) return 'avif'
+  if (HEIC_BRANDS.has(major) || (HEIF_BRANDS.has(major) && all.some((x) => HEIC_BRANDS.has(x)))) return 'heic'
+  if (HEIF_BRANDS.has(major)) return 'heif'
+  return null
+}
+
 // an Office or HWPX document is a zip: which one, by the part every such file has
 const ZIP_PARTS = [['ppt/presentation.xml', 'pptx'], ['word/document.xml', 'docx'], ['xl/workbook.xml', 'xlsx'], ['Contents/content.hpf', 'hwpx']]
 
@@ -15,8 +35,10 @@ const ZIP_PARTS = [['ppt/presentation.xml', 'pptx'], ['word/document.xml', 'docx
 export async function sniffExt(buf) {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf || [])
   if (at(b, 0, bytes('%PDF-'))) return 'pdf'
-  // ISO media (MP4 family): the brand says audio-only (M4A, M4B) or QuickTime
+  // ISO media (MP4 family): the brand says a picture (HEIC · HEIF · AVIF; a raw photo is nothing here), audio-only (M4A, M4B) or QuickTime
   if (at(b, 4, bytes('ftyp'))) {
+    const pic = isoPicture(b)
+    if (pic) return pic === 'raw' ? null : pic
     const brand = ascii(b, 8, 12)
     return brand.startsWith('M4A') || brand.startsWith('M4B') ? 'm4a' : brand.startsWith('qt') ? 'mov' : 'mp4'
   }

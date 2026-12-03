@@ -36,6 +36,8 @@ export const OVERRIDDEN = 'tenant-overrides-common-with-other-url'
 export const HUB_FILTERED = 'hub-filtered'
 const SOURCES = new Set(['tenant', 'common'])
 export const wired = (via) => via.some((s) => SOURCES.has(s)) && !via.includes(HUB_FILTERED)
+// deepagents' common list did not answer (time-out, error): not known — unlike a list without the name, or a deepagents without a list (404)
+const UNREAD = Symbol('common list unread')
 
 const urlOf = (u) => { try { return new URL(String(u)) } catch { return null } }
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0'])
@@ -118,12 +120,18 @@ export function agentToolsChecker({
   }
   hubServers ||= (t) => getJson(`${hubUrl.replace(/\/+$/, '')}/servers`, { headers: { 'X-Tenant-Id': t }, timeout: HUB_TIMEOUT_MS })
     .then(namesOf, () => null)
+  // (a deepagents without the list answers 404: known to have none — null; no answer in time, or any other failure: not known — UNREAD)
   commonServers ||= () => getJson(`${String(deepagentsUrl || '').replace(/\/+$/, '')}/mcp/common`, { timeout: COMMON_TIMEOUT_MS })
-    .then(namesOf, () => null)
+    .then(namesOf, (e) => (e?.status === 404 ? null : UNREAD))
 
-  let common = null // {at, names: Promise<Set|null>}
+  // a failed read is kept FAIL_TTL_MS only (a brief outage must not read as "not wired" for a minute — review 2026-12-03)
+  let common = null // {at, ttl, names: Promise<Set|null|UNREAD>}
   const commonNow = () => {
-    if (!common || now() - common.at >= TTL_MS) common = { at: now(), names: Promise.resolve().then(commonServers).catch(() => null) }
+    if (!common || now() - common.at >= common.ttl) {
+      const c = { at: now(), ttl: TTL_MS, names: Promise.resolve().then(commonServers).catch(() => UNREAD) }
+      c.names.then((n) => { if (n === UNREAD) c.ttl = FAIL_TTL_MS })
+      common = c
+    }
     return common.names
   }
 
@@ -136,25 +144,28 @@ export function agentToolsChecker({
       commonNow(),
     ])
     const failed = 'error' in read
-    const via = decide({ hub, common: commonNames, tenant: failed ? undefined : read.servers, elsewhere: elsewhere ?? agentsElsewhere() })
+    // (the common list unread: no common source this time — and the answer says it is not known: commonFailed)
+    const commonFailed = commonNames === UNREAD
+    const via = decide({ hub, common: commonFailed ? null : commonNames, tenant: failed ? undefined : read.servers, elsewhere: elsewhere ?? agentsElsewhere() })
     const missing = Object.entries(via).filter(([, v]) => !wired(v))
       .map(([k, v]) => `${k.replace(/^craft\./, '')}${v.includes(OVERRIDDEN) ? ' (its own tenant entry points elsewhere)' : v.includes(HUB_FILTERED) ? ' (the mcp-hub does not have it)' : ''}`)
     const line = failed ? `tenant MCP list unreadable (${String(read.error?.message || read.error).slice(0, 120)}): reporting no tools`
       : missing.length ? `not wired to the agent: ${missing.join(', ')} (no tenant MCP entry or common list reaches this server)` : ''
     if (line !== (unwired.get(t) || '')) { unwired.set(t, line); if (line) log(`[agent-tools] ${t}: ${line}`) }
-    return { via, failed }
+    return { via, failed, commonFailed }
   }
 
-  // → {tools: {office, folders, …, craft: {app: bool}}, via: the same shape with the sources}
+  // → {tools: {office, folders, …, craft: {app: bool}}, via: the same shape with the sources, failed: the company's list could not be read
+  // (every tool false because nothing is known, not because nothing reaches it)}
   async function forTenant(t) {
     let hit = cache.get(t)
     if (!hit || now() - hit.at >= hit.ttl) {
       hit = { at: now(), ttl: TTL_MS, result: compute(t) }
       cache.set(t, hit)
-      hit.result.then((r) => { if (r.failed) hit.ttl = FAIL_TTL_MS }, () => { hit.ttl = FAIL_TTL_MS })
+      hit.result.then((r) => { if (r.failed || r.commonFailed) hit.ttl = FAIL_TTL_MS }, () => { hit.ttl = FAIL_TTL_MS })
     }
-    const { via } = await hit.result.catch(() => ({ via: none() }))
-    return { tools: shape(via, wired), via: shape(via) }
+    const { via, failed, commonFailed } = await hit.result.catch(() => ({ via: none(), failed: true }))
+    return { tools: shape(via, wired), via: shape(via), failed: !!failed, ...(commonFailed ? { commonFailed: true } : {}) }
   }
   return { forTenant, forget: () => { cache.clear(); common = null } }
 }
@@ -163,14 +174,18 @@ export const agentTools = agentToolsChecker()
 
 // Whether one built-in tool server (its key — 'models', 'folders', 'craft.photocraft' …) reaches this company's agent, for a turn that is
 // about to tell the agent to use it (lib/agent.js — the recording line, lib/attachments.js speechHint). The same answer /api/config gives,
-// raced like it: no answer within ms, or an error, is "not wired" (the turn is not held for it; the answer is cached a minute per company).
-export async function toolWired(key, tenant, { checker = agentTools, ms = 2000 } = {}) {
+// raced like it (the turn is not held for it; the answer is cached a minute per company) → 'wired' · 'not_wired' (known: no source reaches
+// it, or the company switched it off) · 'unknown' (no answer within ms, an error, the company's list unreadable — review 2026-12-03: a slow
+// check must not make the agent refuse a tool it has)
+export async function toolState(key, tenant, { checker = agentTools, ms = 2000 } = {}) {
   let timer
   const late = new Promise((r) => { timer = setTimeout(() => r(null), ms); timer.unref?.() })
   try {
     const r = await Promise.race([Promise.resolve().then(() => checker.forTenant(tenant)).catch(() => null), late])
-    if (!r) return false
+    if (!r) return 'unknown'
     const v = key.startsWith('craft.') ? r.tools?.craft?.[key.slice('craft.'.length)] : r.tools?.[key]
-    return v === true
+    if (v === true) return 'wired'
+    // (the company's list unread, or deepagents' common list unread: what is missing may be only what could not be read)
+    return r.failed || r.commonFailed ? 'unknown' : 'not_wired'
   } finally { clearTimeout(timer) }
 }

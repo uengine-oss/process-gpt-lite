@@ -27,15 +27,21 @@ function safeName(raw) {
   return n && n !== '.' && n !== '..' ? n.slice(0, 160) : 'file'
 }
 
+// The type an upload is kept with: the browser's, unless it said nothing of what the file is (none, or application/octet-stream) and the bytes
+// are a recording or a video (lib/fileSniff.js speechFormat). A type the browser did give — image/heic, text/plain — is never replaced
+// (review 2026-12-03: a HEIC photo became video/mp4).
+// (application/ogg · application/mp4: what some browsers give an .ogg or an .m4a — a container, not what is in it)
+const GENERIC = new Set(['', 'application/octet-stream', 'binary/octet-stream', 'application/ogg', 'application/mp4'])
+export const attachmentType = (type, media) => (media && GENERIC.has(String(type || '').split(';')[0].trim().toLowerCase()) ? media.mime : type)
+
 // pages: a TIFF's pages as pictures for the agent (the AI chat's attachments — POST /api/attachments; a file sent in the messenger is not
 // given to an agent from here)
 export async function saveAttachment(user, rawName, type, buf, { pages = false } = {}) {
   if (!buf?.length) throw Object.assign(new Error('empty'), { status: 400 })
   if (buf.length > MAX) throw Object.assign(new Error('too large'), { status: 413 })
-  // a recording or a video the browser gave no such type (an .m4a without a known name, a phone's share with none): the type its bytes
-  // show — what the agent's turn is told to transcribe with the server (speechHint)
-  const media = await speechFormat(buf)
-  if (media && !/^(audio|video)\//i.test(String(type || ''))) type = media.mime
+  // a recording or a video the browser gave no type for (an .m4a without a known name, a phone's share with none): the type its bytes show —
+  // what the agent's turn is told to transcribe with the server (speechHint)
+  type = attachmentType(type, await speechFormat(buf))
   const name = safeName(rawName)
   const id = crypto.randomUUID()
   const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : 'bin'
@@ -160,13 +166,19 @@ export function attachmentHint(files) {
 // (M-1203-05): a phone call attached for a transcript — the agent had no such tool, downloaded a speech model into its sandbox, the process
 // died and it ran again; twenty minutes on, the plan's first step 「녹음 파일 열기」 was still running.
 export const speechFiles = (files) => (files || []).filter((f) => /^(audio|video)\//i.test(String(f?.type || '')))
-// wired: whether this company's agent gets the models' tool server (lib/agentTools.js toolWired — Lite can be out before the common MCP
-// list has its line, and a company can switch it off): not wired, the agent is told there is no transcription here yet — never pointed at a
-// tool it does not have, never left to install a model of its own — and what the person can do instead
-export function speechHint(files, { wired = true } = {}) {
+// state: whether this company's agent gets the models' tool server (lib/agentTools.js toolState — Lite can be out before the common MCP list
+// has its line, and a company can switch it off): 'wired' — the tool and the value to give it; 'not_wired' — no transcription here yet, never
+// a tool it does not have, never a model of its own, and what the person can do instead; 'unknown' (the check did not answer) — the value
+// for the tool if it has it, else the same as not wired
+export function speechHint(files, { state = 'wired' } = {}) {
   const list = speechFiles(files)
   if (!list.length) return ''
-  if (!wired) {
+  if (state === 'unknown') {
+    const each = list.map((f) => `「${f.name}」 file: "${f.url || f.path}"`).join(', ')
+    return L(`\n\n(녹음 · 영상 첨부 — ${each}. 말을 글로 옮겨야 하면, transcribe_audio 도구가 있을 때 이 file 값을 그대로 주세요. 그 도구가 없으면 지금은 받아쓸 수 없다고 사람에게 바로 알리고, 입력창의 마이크로 말해 받아쓰기나 관리자에게 받아쓰기 도구(pgpt-models) 연결 요청을 안내하세요. 샌드박스에 음성 인식 모델(whisper 등)을 설치하거나 내려받지 마세요.)`,
+      `\n\n(Recording / video attached — ${each}. To turn its speech into text, give this file value to the transcribe_audio tool if you have it. If you do not, tell the person right away that it cannot be transcribed here for now, and offer the composer's microphone (dictation) or asking an administrator to connect the transcription tool (pgpt-models). Do not install or download a speech model (whisper etc.) in the sandbox.)`)
+  }
+  if (state === 'not_wired') {
     const names = list.map((f) => `「${f.name}」`).join(', ')
     return L(`\n\n(녹음 · 영상 첨부 — ${names}. 이 작업 공간에는 아직 받아쓰기(음성 → 글) 도구가 연결되어 있지 않아요. 샌드박스에 음성 인식 모델(whisper 등)을 설치하거나 내려받지 마세요. 말을 글로 옮겨 달라는 요청이면 지금은 받아쓸 수 없다고 사람에게 바로 알리고, 할 수 있는 길을 함께 알려 주세요: 입력창의 마이크로 내용을 말해 받아쓰기, 또는 관리자에게 받아쓰기 도구(pgpt-models) 연결 요청.)`,
       `\n\n(Recording / video attached — ${names}. Speech-to-text is not connected for this workspace yet. Do not install or download a speech model (whisper etc.) in the sandbox. If the person wants the speech as text, tell them right away that it cannot be transcribed here for now, and offer what they can do: say the content with the composer's microphone (dictation), or ask an administrator to connect the transcription tool (pgpt-models).)`)

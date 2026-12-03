@@ -27,7 +27,21 @@
 - **「한 일」의 저장소 주소**(`lib/workTrail.js` · `lib/agent.js storageNamer`): 도구 입력의 주소가 이 배포 저장소의 객체이면 호스트 대신 파일 이름(이 턴의 첨부면 첨부 이름)이 보인다. 단계 이름 「녹음 받아쓰는 중」을 더했다.
 
 ### 검토 반영 (같은 날) — 도구가 연결되어 있을 때만 그 도구를 가리킨다
-Lite는 운영 공통 MCP 목록에 `pgpt-models` 줄이 들어가기 전에 나올 수 있고, 회사가 그 이름의 도구를 꺼 둘 수도 있다. 그동안 녹음 줄이 늘 `transcribe_audio`를 가리키면, 에이전트는 없는 도구를 쓰라는 말을 듣는다. 그래서 녹음 · 영상 첨부가 있는 턴에서는 먼저 그 턴의 회사(`config.tenantId` — 턴마다 해당 회사의 값)에 `pgpt-models`가 연결되어 있는지 확인한다(`lib/agentTools.js toolWired` — `/api/config`의 `agentTools.models`와 같은 기준으로 판단, 회사마다 1분 동안 기억). 2초 안에 답이 없거나 오류가 나면 연결되어 있지 않은 것으로 본다. 연결되어 있지 않으면 녹음 줄은 받아쓰기 도구가 아직 연결되어 있지 않다고 알린다. 샌드박스에 모델을 설치하지 말고, 사람에게 바로 알리며, 입력창의 마이크로 말해 받아쓰는 방법과 관리자에게 연결을 요청하는 방법을 안내하라고 한다. 주소와 도구 이름은 적지 않는다. 시험: TA-U-13(두 경우의 글) · TA-U-14(참 · 거짓 · 오류 · 시간 초과), TA-I-04(실제 턴 · 실제 판단 — 공통 목록에 없을 때). F-TA의 스택은 가짜 deepagents의 공통 목록에 `pgpt-models`를 두고 허브를 없애, `/api/config`가 `agentTools.models: true`라고 답하는지도 함께 확인한다.
+Lite는 운영 공통 MCP 목록에 `pgpt-models` 줄이 들어가기 전에 나올 수 있고, 회사가 그 이름의 도구를 꺼 둘 수도 있다. 그동안 녹음 줄이 늘 `transcribe_audio`를 가리키면, 에이전트는 없는 도구를 쓰라는 안내를 받는다. 그래서 녹음 · 영상 첨부가 있는 턴에서는 먼저 그 턴의 회사(`config.tenantId` — 턴마다 해당 회사의 값)에 `pgpt-models`가 연결되어 있는지 확인한다(`lib/agentTools.js toolState` — `/api/config`의 `agentTools.models`와 같은 기준으로 판단, 회사마다 1분 동안 기억). 2초 안에 답이 없거나 오류가 나면 연결되어 있지 않은 것으로 본다. 연결되어 있지 않으면 녹음 줄은 받아쓰기 도구가 아직 연결되어 있지 않다고 알린다. 샌드박스에 모델을 설치하지 말고, 사람에게 바로 알리며, 입력창의 마이크로 말해 받아쓰는 방법과 관리자에게 연결을 요청하는 방법을 안내하라고 한다. 주소와 도구 이름은 적지 않는다. 시험: TA-U-13(두 경우의 문구) · TA-U-14(참 · 거짓 · 오류 · 시간 초과), TA-I-04(실제 턴 · 실제 판단 — 공통 목록에 없을 때). F-TA의 스택은 가짜 deepagents의 공통 목록에 `pgpt-models`를 두고 허브를 없애, `/api/config`가 `agentTools.models: true`라고 답하는지도 함께 확인한다.
+
+### 검토 반영 (같은 날) — 독립 보안 검토
+- **사진이 영상으로 처리되던 문제(MEDIUM)**: `ftyp` 상자로 시작하는 파일은 모두 mp4로 보았다. 그래서 휴대폰의 HEIC · HEIF · AVIF 사진이 `video/mp4`로 저장되고, 화면에서는 영상으로 표시되었으며, 에이전트는 받아쓰라는 안내를 받았다. 이제 브랜드(주 브랜드, 주 브랜드가 `mif1` · `msf1`이면 호환 브랜드)로 사진을 구분한다(`fileSniff.js` — heic · heif · avif, 카메라 원본 CR3는 어느 것에도 해당하지 않음). 올린 파일의 종류는 브라우저가 종류를 주지 않았을 때(없음 · `application/octet-stream`)만 파일 내용에 따라 바꾼다(`attachments.js attachmentType`). 시험 TA-U-01.
+- **크기 · 시간 · 동시 호출(MEDIUM)**: 크기를 먼저 확인한다 — 저장소는 메타데이터(`storage.info`), 공유 폴더는 `git cat-file -s`(`folders/service.js blobSize`), 작업 공간은 `stat`. ffmpeg가 없으면 한도는 25MB이다(서비스가 받는 전체 크기). 호출 제한 시간(240초)은 도구가 호출된 때부터 센다. 내려받기에는 남은 시간의 절반이 지나면 중단하는 신호를 준다. 한 사람당 2개 · 서버 하나당 6개까지만 동시에 실행하고, 한도를 넘으면 바로 `busy`(429)로 답한다. 파드가 여러 개면 파드마다 센다. 시험 TA-U-15 · 16, TA-M-04.
+- **ffmpeg(LOW)**: 확인한 형식의 디먹서(`-f`), 로컬 파일만(`-protocol_whitelist file`), 처음 2시간만(`-t`, `PRO_TRANSCRIBE_FILE_MAX_S`) — 넘으면 `truncated`. 임시 폴더는 작업이 끝나면 지운다(남은 것은 `pro-speech-` 정리). 시험 TA-U-17.
+- **세 갈래 안내(LOW)**: 점검이 느리거나 실패하면 「연결되어 있지 않다」고 하던 것을 「알 수 없음」으로 바꿨다. 이때는 도구가 있으면 쓰고, 없으면 사람에게 알리라고 한다(`agentTools.js toolState` — wired · not_wired · unknown, `forTenant`가 회사 목록을 읽지 못했는지(`failed`)도 알림). 시험 TA-U-13 · 14, TA-I-04.
+- **ffmpeg가 읽지 못한 큰 파일(LOW)**: 「ffmpeg가 없다」가 아니라 「변환 도구가 읽지 못했다」(`unreadable`)로 답한다. 시험 TA-U-18.
+- **오류 문구(LOW)**: 이 도구가 만든 거절(`expose`)과 공유 폴더 규칙에 따른 거절(상태 400대)만 그대로 답한다. 그 밖의 오류(파일 시스템 · 라이브러리 오류)는 일반 문장(`server`)으로 답하고, 원래 오류는 서버 기록에만 남긴다(`models.js publicError`). 작업 공간 파일이 처리 중에 사라지면 경로 없는 `not_found`로 답한다. 시험 TA-U-15 · 19.
+
+### 배포 순서
+Lite의 배포 워크플로(`.github/workflows/deploy.yml`)는 이미지를 만들고 process-gpt-k8s의 태그만 올린다(Argo CD가 반영). 배포 뒤 점검(`e2e/tests/deploy/*`)은 실행하지 않으므로, D-AT-models가 실패해도 배포를 막거나 되돌리지 않는다. 점검은 런북에 따라 사람이 직접 실행한다. 그래서 점검은 바꾸지 않았다. 공통 목록에 줄이 없으면 「missing tenant MCP registration」으로 실패해 남은 단계를 알린다. 순서는 다음과 같다.
+1. Lite를 병합하고 배포한다. 이때 에이전트는 `pgpt-models`를 보지 못한다. `agentTools.models`는 `false`이고, 녹음 줄은 「아직 연결되어 있지 않아요」라고 알린다(에이전트는 모델을 설치하지 않고 사람에게 알린다).
+2. 사용자가 승인하면 process-gpt-k8s의 공통 목록에 아래 줄을 넣고 `uengine.org/common-mcp-rev`를 올린다.
+3. Argo CD가 deepagents를 다시 시작하면, 이미 실행 중인 대화별 실행 파드는 유휴 정리 뒤 새 목록을 받는다. 그 뒤 D-AT-models가 통과하고 녹음 줄이 도구를 가리킨다.
 
 ### 운영 공통 목록에 더할 줄(이 PR에서는 바꾸지 않음)
 `process-gpt-k8s`의 `deployments/process-gpt-deepagents-config.yaml`에 있는 `COMMON_MCP_SERVERS`에 `pgpt-google` 다음 줄로 넣는다. 그리고 `deployments/process-gpt-deepagents.yaml`의 `uengine.org/common-mcp-rev`를 `"3"`으로 올려 deepagents를 다시 시작한다.

@@ -6,7 +6,7 @@
 //           모델 종류 표(종류 · LiteLLM 경로 · 기존 설정 이름 · 준비 여부)로 늘릴 수 있다
 //   TA-M-02 토큰 없이 부르면 거절, 이 서버가 모르는 토큰은 401
 //   TA-M-03 사람의 토큰으로: 그 사람의 채팅 첨부(저장소 주소)를 받아쓴다 — 주 언어 · 모델 · 길이, 남의 첨부 · 다른 호스트는 거절(그 호스트를 부르지 않음)
-//   TA-M-04 공유 폴더의 녹음은 folder · path 로 — 구성원이 아니면 폴더를 찾지 못한다
+//   TA-M-04 공유 폴더의 녹음은 folder · path 로 — 구성원이 아니면 폴더를 찾지 못한다 · 25MB 넘는 녹음은 크기만 보고 읽지 않는다(ffmpeg 없는 서버)
 //   cd server && node --test test/modelsMcp.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -156,4 +156,15 @@ test('TA-M-04 공유 폴더의 녹음은 folder · path 로, 구성원이 아니
   assert.equal(no.result.isError, true)
   assert.match(JSON.stringify(out(no)), /찾지 못했어요/)
   assert.equal(seen.length, 1)
+  // a recording past what this server can send (no ffmpeg here: 25 MB): refused by its size (git cat-file -s), not read
+  const big = Buffer.concat([CALL, Buffer.alloc(26 * 1024 * 1024 - CALL.length)])
+  await S.upload(f, { id: a.id, email: a.email, name: '한서연' }, '고객/긴 통화.m4a', big)
+  const S2 = await import('../lib/folders/service.js')
+  const r2 = await call({ folder: f.name, path: '고객/긴 통화.m4a' }, a.jwt)
+  assert.equal(r2.result.isError, true)
+  assert.equal(out(r2).code, 'too_large')
+  assert.equal(out(r2).limit_mb, 25)
+  assert.equal(await S2.blobSize(f, 'main', '고객/긴 통화.m4a'), big.length)
+  assert.equal(seen.length, 1, 'nothing more went to the service')
+
 })

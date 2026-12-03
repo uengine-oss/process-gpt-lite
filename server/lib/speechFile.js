@@ -11,8 +11,13 @@
 //   how         with ffmpeg on this machine: the sound track as 16 kHz mono WAV, cut into parts (PRO_TRANSCRIBE_CHUNK_S, 10 minutes — 19 MB,
 //               under the service's 25 MB) and joined with [mm:ss]; without it (the production server image has none): the file as it is when
 //               the service takes the format and it is 25 MB or less — otherwise an answer that says so and how to split it
-//   in time     the whole call ends inside the agent's MCP read timeout (deepagents' streamable HTTP, 300 s): PRO_TRANSCRIBE_FILE_MS (240 s);
-//               parts still waiting then are named as missing, never a silent timeout
+//   in time     the whole call — reading the file too — ends inside the agent's MCP read timeout (deepagents' streamable HTTP, 300 s):
+//               PRO_TRANSCRIBE_FILE_MS (240 s) from the tool's entry; the download is aborted at half of it; parts still waiting at the end are
+//               named as missing, never a silent timeout
+//   how much    the size is read before the bytes (storage metadata, git cat-file -s, stat): 25 MB without ffmpeg (all the service takes),
+//               PRO_TRANSCRIBE_FILE_MAX_MB (100) with it; ffmpeg reads only the sniffed format from a local file (-f, -protocol_whitelist file)
+//               and at most PRO_TRANSCRIBE_FILE_MAX_S (2 h) of it; calls in flight: PRO_TRANSCRIBE_FILE_PER_USER (2) a person,
+//               PRO_TRANSCRIBE_FILE_AT_ONCE (6) a server — more is answered 「busy, try again」 (review 2026-12-03)
 // The language is the person's main language (lib/mainLang.js) unless the agent names the one spoken.
 import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
@@ -39,8 +44,14 @@ export const limits = () => ({
   // the whole call (inside the agent's 300 s MCP read timeout), and one try of one part
   callMs: Math.min(270_000, num('PRO_TRANSCRIBE_FILE_MS', 240_000)),
   tryMs: num('PRO_TRANSCRIBE_FILE_TRY_MS', 120_000),
+  // the most of one recording ffmpeg turns into parts (16 kHz mono WAV is 115 MB an hour on this machine's disk)
+  maxS: num('PRO_TRANSCRIBE_FILE_MAX_S', 7200),
+  // calls in flight: one person's, and this server's (each holds a file and up to two parts in memory)
+  perUser: num('PRO_TRANSCRIBE_FILE_PER_USER', 2),
+  atOnce: num('PRO_TRANSCRIBE_FILE_AT_ONCE', 6),
 })
-const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, status: 400, ...extra })
+// expose: the message is the person's to read (mcp/models.js publicError — anything else is answered with a generic line)
+const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, status: 400, expose: true, ...extra })
 const mb = (n) => Math.round((n / 1024 / 1024) * 10) / 10
 const clock = (s) => { const t = Math.max(0, Math.round(s)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}` }
 const NO_MODEL = () => L('샌드박스에 음성 인식 모델을 설치하거나 내려받아 대신하지 말고, 사람에게 이 사정을 그대로 알리세요.', 'Do not install or download a speech model in the sandbox instead — tell the person exactly this.')
@@ -74,12 +85,24 @@ export function uploadKey(user, p) {
   return `pgpt-pro/${user.id}/att/${m[2].toLowerCase()}.${ext}`
 }
 
+// (a missing object answers 400 · 404; anything else is the storage failing, not the file missing; an abort is the call's time running out)
+const storageError = (error) => Object.assign(new Error(`storage: ${error?.name || 'error'}`), {
+  code: /abort|timeout/i.test(String(error?.name) + String(error?.message)) ? 'timeout' : ['400', '404'].includes(String(error?.statusCode ?? error?.status)) ? 'not_found' : 'storage' })
 const real = {
-  download: async (bucket, key) => {
+  // an object's size from its metadata, before any of it is read
+  size: async (bucket, key, { signal } = {}) => {
     const { admin } = await import('./supa.js')
-    const { data, error } = await admin.storage.from(bucket).download(key)
-    // (a missing object answers 400 · 404; anything else is the storage failing, not the file missing)
-    if (error) throw Object.assign(new Error(`storage: ${error.name || 'error'}`), { code: ['400', '404'].includes(String(error.statusCode ?? error.status)) ? 'not_found' : 'storage', status: 502 })
+    // (the client's info() takes no signal: the lookup is raced against it — the slot never waits on a storage that does not answer)
+    const aborted = signal ? new Promise((_, no) => { const go = () => no(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })); if (signal.aborted) go(); else signal.addEventListener('abort', go, { once: true }) }) : null
+    const { data, error } = await (aborted ? Promise.race([admin.storage.from(bucket).info(key), aborted]) : admin.storage.from(bucket).info(key))
+      .catch((e) => ({ error: e }))
+    if (error) throw storageError(error)
+    return Number(data?.size)
+  },
+  download: async (bucket, key, { signal } = {}) => {
+    const { admin } = await import('./supa.js')
+    const { data, error } = await admin.storage.from(bucket).download(key, {}, signal ? { signal } : undefined)
+    if (error) throw storageError(error)
     return Buffer.from(await data.arrayBuffer())
   },
   // where a workspace path is on this machine (local · Docker bundle), else null
@@ -95,19 +118,38 @@ const notMine = () => fail('not_allowed', L('이 사람의 파일만 받아쓸 �
 const notFound = () => fail('not_found', L('그 파일을 찾지 못했어요. 메시지의 「첨부 파일」에 있는 주소나 경로를 그대로 주세요.', "I couldn't find that file. Give the address or path the message's attached files show, as it is."), { status: 404 })
 const unreadable = () => fail('storage', L('저장소에서 그 파일을 읽지 못했어요. 잠시 뒤 다시 해 보세요.', "The file could not be read from storage. Try again in a moment."), { status: 502 })
 const tooBig = (n, max) => fail('too_large', L(`파일이 ${mb(n)}MB 라 받아쓸 수 있는 ${mb(max)}MB 를 넘어요. 녹음을 나눠서(예: 20분씩) 하나씩 올려 주세요.`, `The file is ${mb(n)} MB, more than the ${mb(max)} MB that can be transcribed. Split the recording (say, 20 minutes each) and attach the parts one by one.`), { size_mb: mb(n) })
+// more than one request to the service carries, on a server with no ffmpeg to cut it (said before any of it is read)
+const tooBigAsIs = (n, ext = 'm4a') => fail('too_large', L(`파일이 ${mb(n)}MB 라 한 번에 받아쓸 수 있는 25MB 를 넘고, 이 서버에는 파일을 나누는 도구(ffmpeg)가 없어요. 녹음을 25MB 이하(보통 20분 안쪽)로 나눠 하나씩 올려 주세요 — 휴대폰 녹음 앱의 자르기, 또는 컴퓨터에서 ffmpeg -i <파일> -f segment -segment_time 600 -c copy 부분%03d.${ext}.`,
+  `The file is ${mb(n)} MB, more than the 25 MB one request can carry, and this server has no tool to split it (ffmpeg). Split the recording into parts of 25 MB or less (usually under 20 minutes) and attach them one by one — the phone recorder's trim, or on a computer: ffmpeg -i <file> -f segment -segment_time 600 -c copy part%03d.${ext}.`), { size_mb: mb(n), limit_mb: 25 })
+// the most a call reads: all the service takes in one request without ffmpeg, PRO_TRANSCRIBE_FILE_MAX_MB with it
+export const maxBytes = (ff, lim = limits()) => (ff ? lim.readBytes : Math.min(lim.readBytes, API_BYTES))
+export const tooLarge = (n, { ff, max, ext } = {}) => (!ff && max <= API_BYTES ? tooBigAsIs(n, ext) : tooBig(n, max))
+const extOfKey = (k) => { const e = String(k || '').split('/').pop().split('.').slice(1).pop() || ''; return /^[a-z0-9]{2,5}$/i.test(e) ? e.toLowerCase() : 'm4a' }
+const slow = () => fail('timeout', L('정해진 시간 안에 저장소에서 그 파일을 받지 못했어요. 잠시 뒤 다시 해 보세요.', 'The file could not be fetched from storage in time. Try again in a moment.'), { status: 504 })
 
-// The bytes of `file` (an address or a workspace path), read as the person → {buf, name}
-export async function readSource(user, file, deps = {}) {
+// The bytes of `file` (an address or a workspace path), read as the person → {buf, name}. max: the most to read (maxBytes) — the size is
+// known before any byte is read; deadline: the call's end (the download is aborted at half of what is left of it); ff: ffmpeg is here
+export async function readSource(user, file, deps = {}, { max = maxBytes(null), deadline = Date.now() + limits().callMs, ff = null } = {}) {
   const d = { ...real, ...deps }
   const f = String(file || '').trim()
   if (!f) throw fail('no_file', L('받아쓸 파일을 주세요: file(첨부 파일의 주소나 경로) 또는 folder 와 path.', 'Name the file to transcribe: file (the attachment\'s address or path), or folder and path.'))
-  const max = limits().readBytes
-  const take = (buf, name) => { if (buf.length > max) throw tooBig(buf.length, max); return { buf, name } }
+  const big = (n, ext) => tooLarge(n, { ff, max, ext })
+  // an object of the storage: its size, then its bytes, within the time left
+  // the size lookup gets a few seconds of the call's time (PRO_TRANSCRIBE_SIZE_MS, 10 s): metadata answers at once or not at all
+  const fetchObject = async (bucket, key) => {
+    const n = await d.size(bucket, key, { signal: AbortSignal.timeout(Math.max(500, Math.min(num('PRO_TRANSCRIBE_SIZE_MS', 10_000), deadline - Date.now()))) })
+    if (!(n >= 0)) throw unreadable()
+    if (n > max) throw big(n, extOfKey(key))
+    const signal = AbortSignal.timeout(Math.max(1000, Math.floor((deadline - Date.now()) / 2)))
+    const buf = await d.download(bucket, key, { signal })
+    if (buf.length > max) throw big(buf.length, extOfKey(key))
+    return buf
+  }
+  const storageFailed = (e) => { throw e?.expose ? e : e?.code === 'not_found' ? notFound() : e?.code === 'timeout' ? slow() : unreadable() }
   if (/^https?:\/\//i.test(f)) {
     const o = storageObject(f)
     if (!o || !ownObject(user, o)) throw notMine()
-    const buf = await d.download(o.bucket, o.key).catch((e) => { throw e.code === 'not_found' ? notFound() : unreadable() })
-    return take(buf, '')
+    return { buf: await fetchObject(o.bucket, o.key).catch(storageFailed), name: '' }
   }
   if (f.startsWith('/workspace/')) {
     const mine = `/workspace/uploads/${user.id}/`
@@ -116,19 +158,22 @@ export async function readSource(user, file, deps = {}) {
     // a chat upload: its copy in storage (the agent's workspace is on other machines in production)
     const key = uploadKey(user, f)
     if (key) {
-      const buf = await d.download('files', key).catch(() => null)
-      if (buf) return take(buf, name)
+      const buf = await fetchObject('files', key).catch((e) => { if (e?.code === 'not_found') return null; return storageFailed(e) })
+      if (buf) return { buf, name }
     }
-    // the workspace on this machine: only a file inside this person's uploads, after links are followed
-    const host = await d.hostPath(f)
-    const base = await d.hostPath(mine.slice(0, -1))
-    const realHost = host && await fs.realpath(host).catch(() => null)
-    const realBase = base && await fs.realpath(base).catch(() => null)
-    if (!realHost || !realBase || !realHost.startsWith(realBase + path.sep)) throw notFound()
-    const st = await fs.stat(realHost)
-    if (!st.isFile()) throw notFound()
-    if (st.size > max) throw tooBig(st.size, max)
-    return { buf: await fs.readFile(realHost), name }
+    // the workspace on this machine: only a file inside this person's uploads, after links are followed (a file that goes meanwhile:
+    // not found — never a file system message, which names the machine's paths)
+    try {
+      const host = await d.hostPath(f)
+      const base = await d.hostPath(mine.slice(0, -1))
+      const realHost = host && await fs.realpath(host).catch(() => null)
+      const realBase = base && await fs.realpath(base).catch(() => null)
+      if (!realHost || !realBase || !realHost.startsWith(realBase + path.sep)) throw notFound()
+      const st = await fs.stat(realHost)
+      if (!st.isFile()) throw notFound()
+      if (st.size > max) throw big(st.size, extOfKey(name))
+      return { buf: await fs.readFile(realHost), name }
+    } catch (e) { throw e?.expose ? e : notFound() }
   }
   throw notMine()
 }
@@ -162,15 +207,22 @@ function mp4Seconds(b) {
   return scale ? dur / scale : null
 }
 
+// the demuxer for each sniffed format (ffmpeg is never left to guess — nor to open anything but the local file it is given)
+export const DEMUXER = { m4a: 'mov', mp4: 'mov', mov: 'mov', wav: 'wav', ogg: 'ogg', flac: 'flac', webm: 'matroska', mp3: 'mp3', aac: 'aac', amr: 'amr', mpeg: 'mpeg' }
 const run = (bin, args, ms) => new Promise((ok, no) => execFile(bin, args, { timeout: Math.max(5000, ms), killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 }, (e) => (e ? no(Object.assign(e, { code: 'ffmpeg' })) : ok())))
+// ffmpeg's arguments: the sniffed demuxer, local files only, the first maxS seconds, the sound as 16 kHz mono WAV parts of chunkS seconds
+export function splitArgs(src, fmt, { chunkS, maxS }, out) {
+  return ['-nostdin', '-v', 'error', '-y', '-protocol_whitelist', 'file', '-f', DEMUXER[fmt.ext] || fmt.ext, '-i', src, '-t', String(maxS),
+    '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-fflags', '+bitexact', '-flags:a', '+bitexact',
+    '-f', 'segment', '-segment_time', String(chunkS), '-reset_timestamps', '1', out]
+}
 // The sound track as 16 kHz mono WAV parts of chunkS seconds, in a temporary folder → {dir, parts: [{file, from, to}]} (the caller drops dir)
-export async function splitParts(ff, buf, fmt, { chunkS, deadline }) {
+export async function splitParts(ff, buf, fmt, { chunkS, deadline, maxS = limits().maxS }) {
   const dir = await TD.makeTemp('pro-speech-')
   try {
     const src = path.join(dir, `in.${fmt.ext}`)
     await fs.writeFile(src, buf, { mode: 0o600 })
-    await run(ff, ['-nostdin', '-v', 'error', '-y', '-i', src, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-fflags', '+bitexact', '-flags:a', '+bitexact',
-      '-f', 'segment', '-segment_time', String(chunkS), '-reset_timestamps', '1', path.join(dir, 'part-%03d.wav')], deadline - Date.now() - 30_000)
+    await run(ff, splitArgs(src, fmt, { chunkS, maxS }, path.join(dir, 'part-%03d.wav')), deadline - Date.now() - 30_000)
     await fs.rm(src, { force: true })
     const parts = []
     let from = 0
@@ -188,19 +240,21 @@ export async function splitParts(ff, buf, fmt, { chunkS, deadline }) {
 
 // ---------- the words ----------
 // The words of one recording (src: {buf, name}) → {text, duration_s, model, language, parts, …}; a failure is thrown with its code
-export async function transcribeFile(user, src, { language = '', deps = {} } = {}) {
+// deadline: the call's end (from the tool's entry — transcribeAudio); ff: ffmpeg here (undefined: looked up)
+export async function transcribeFile(user, src, { language = '', deps = {}, deadline = 0, ff } = {}) {
   const d = { ...real, ...deps }
   const lim = limits()
   const t0 = Date.now()
-  const deadline = t0 + lim.callMs
-  if (src.buf.length > lim.readBytes) throw tooBig(src.buf.length, lim.readBytes)
+  deadline ||= t0 + lim.callMs
+  if (ff === undefined) ff = await d.ffmpeg()
   const fmt = await speechFormat(src.buf)
+  const max = maxBytes(ff, lim)
+  if (src.buf.length > max) throw tooLarge(src.buf.length, { ff, max, ext: fmt?.ext })
   if (!fmt) throw fail('not_audio', L(`소리나 영상 파일이 아니에요(파일의 내용으로 확인했어요). 받아쓸 수 있는 형식: ${API_FORMATS.join(' · ')}.`, `This is not a sound or video file (checked by its content). Formats that can be transcribed: ${API_FORMATS.join(' · ')}.`), { status: 415 })
   const spoken = normMain(language) || await d.mainLang(user.id)
-  const ff = await d.ffmpeg()
   let cut = null
   if (ff) {
-    cut = await splitParts(ff, src.buf, fmt, { chunkS: lim.chunkS, deadline }).catch((e) => { console.warn(`[speech] split: ${e.code || e.name} (${fmt.ext}, ${mb(src.buf.length)} MB)`); return null })
+    cut = await splitParts(ff, src.buf, fmt, { chunkS: lim.chunkS, deadline, maxS: lim.maxS }).catch((e) => { console.warn(`[speech] split: ${e.code || e.name} (${fmt.ext}, ${mb(src.buf.length)} MB)`); return null })
     if (cut && !cut.parts.length) await TD.dropTemp(cut.dir)
     // (a video the converter took no sound from has no sound track, or a broken one; a sound file it could not read may still be one the
     // service reads — it goes as it is below)
@@ -217,8 +271,11 @@ export async function transcribeFile(user, src, { language = '', deps = {} } = {
           `The transcription service does not take ${fmt.ext.toUpperCase()}, and this server has no converter (ffmpeg). Convert it to m4a, mp3 or wav and attach it again. Formats taken: ${API_FORMATS.join(' · ')}.`), { status: 415 })
     }
     if (src.buf.length > API_BYTES) {
-      throw fail('too_large', L(`파일이 ${mb(src.buf.length)}MB 라 한 번에 받아쓸 수 있는 25MB 를 넘고, 이 서버에는 파일을 나누는 도구(ffmpeg)가 없어요. 녹음을 25MB 이하(보통 20분 안쪽)로 나눠 하나씩 올려 주세요 — 휴대폰 녹음 앱의 자르기, 또는 컴퓨터에서 ffmpeg -i <파일> -f segment -segment_time 600 -c copy 부분%03d.${fmt.ext}.`,
-        `The file is ${mb(src.buf.length)} MB, more than the 25 MB one request can carry, and this server has no tool to split it (ffmpeg). Split the recording into parts of 25 MB or less (usually under 20 minutes) and attach them one by one — the phone recorder's trim, or on a computer: ffmpeg -i <file> -f segment -segment_time 600 -c copy part%03d.${fmt.ext}.`), { size_mb: mb(src.buf.length), limit_mb: 25 })
+      // (ffmpeg is here but could not read it — not 「no ffmpeg」: review 2026-12-03)
+      throw ff
+        ? fail('unreadable', L(`이 서버의 변환 도구가 이 파일(${fmt.ext.toUpperCase()}, ${mb(src.buf.length)}MB)을 읽지 못했고, 25MB 를 넘어 그대로 보낼 수도 없어요. 손상된 파일일 수 있어요 — 다시 저장하거나 25MB 이하로 나눠 하나씩 올려 주세요.`,
+          `This server's converter could not read this file (${fmt.ext.toUpperCase()}, ${mb(src.buf.length)} MB), and at more than 25 MB it cannot be sent as it is either. It may be damaged — save it again, or split it into parts of 25 MB or less and attach them one by one.`), { status: 415, size_mb: mb(src.buf.length) })
+        : tooBigAsIs(src.buf.length, fmt.ext)
     }
     parts = [{ buf: src.buf, ext: fmt.ext, type: fmt.mime, from: 0, to: secondsOf(src.buf, fmt.ext) }]
   }
@@ -254,6 +311,8 @@ export async function transcribeFile(user, src, { language = '', deps = {} } = {
     const known = parts.every((p) => p.to != null)
     const seconds = known ? parts.at(-1).to : done.length === 1 && out[0]?.seconds ? out[0].seconds : null
     const missing = failed.map((r) => ({ from: clock(parts[r.i].from), ...(parts[r.i].to != null ? { to: clock(parts[r.i].to) } : {}), reason: r.error }))
+    // (ffmpeg took the first maxS seconds only: the rest is said, not silently dropped)
+    const truncated = !!cut && seconds != null && seconds >= lim.maxS - 1
     return {
       ...(src.name ? { file: src.name } : {}),
       text,
@@ -262,6 +321,7 @@ export async function transcribeFile(user, src, { language = '', deps = {} } = {
       language: spoken, language_name: langName(spoken),
       parts: parts.length,
       ...(missing.length ? { incomplete: true, missing } : {}),
+      ...(truncated ? { truncated: true, note_limit: L(`앞의 ${clock(lim.maxS)}까지만 받아썼어요(한 번에 받아쓰는 길이의 한도). 나머지는 녹음을 나눠 다시 올려 주세요.`, `Only the first ${clock(lim.maxS)} was transcribed (the most one call takes). Split the rest off and attach it again.`) } : {}),
       note: !text
         ? L('말소리를 찾지 못했어요(조용하거나 말이 없는 녹음일 수 있어요). 사람에게 그대로 알리세요.', 'No speech was found (the recording may be silent or have no words). Tell the person so.')
         : missing.length
@@ -279,9 +339,39 @@ export function mustBeSetUp(deps = {}) {
   throw fail('not_configured', L(`이 서버에는 받아쓰기(음성 → 글)가 설정되어 있지 않아요. 관리자에게 받아쓰기 설정을 요청해 주세요. ${NO_MODEL()}`,
     `Speech-to-text is not set up on this server. Ask an administrator to set up transcription. ${NO_MODEL()}`), { status: 503 })
 }
-// The tool (mcp/models.js transcribe_audio): {file} — or src, a folder's file the caller already read as the person ({buf, name}) — → the words
-export async function transcribeAudio(user, args = {}, { src = null, deps = {} } = {}) {
+// Calls in flight, this server's and each person's: past the limits a call is answered 「busy」 at once (several Lite pods: per pod)
+const flying = { all: 0, by: new Map() }
+export const inFlight = () => ({ all: flying.all, people: flying.by.size })
+function takeSlot(userId, lim) {
+  const mine = flying.by.get(userId) || 0
+  if (mine >= lim.perUser || flying.all >= lim.atOnce) {
+    throw fail('busy', mine >= lim.perUser
+      ? L(`이 사람의 받아쓰기가 이미 ${mine}개 진행 중이에요. 그것이 끝난 뒤 다시 해 보세요.`, `${mine} transcriptions of this person are already running. Try again once they are done.`)
+      : L('지금 서버에서 받아쓰는 녹음이 많아 바로 시작하지 못했어요. 잠시(30초쯤) 뒤 다시 해 보세요.', 'The server is transcribing many recordings right now. Try again in a moment (about 30 seconds).'), { status: 429, retry_after_s: 30 })
+  }
+  flying.all++
+  flying.by.set(userId, mine + 1)
+  let done = false
+  return () => {
+    if (done) return
+    done = true
+    flying.all--
+    const n = (flying.by.get(userId) || 1) - 1
+    if (n > 0) flying.by.set(userId, n); else flying.by.delete(userId)
+  }
+}
+// The tool (mcp/models.js transcribe_audio): {file} — or readFolder({max, tooLarge}), the caller reading a folder's file as the person
+// (→ {buf, name}) — → the words. The call's time starts here (reading counts), and so does its place in line.
+export async function transcribeAudio(user, args = {}, { readFolder = null, deps = {} } = {}) {
   const d = { ...real, ...deps }
   mustBeSetUp(d)
-  return transcribeFile(user, src || await readSource(user, args.file, d), { language: args.language, deps: d })
+  const lim = limits()
+  const deadline = Date.now() + lim.callMs
+  const release = takeSlot(String(user.id), lim)
+  try {
+    const ff = await d.ffmpeg()
+    const max = maxBytes(ff, lim)
+    const src = readFolder ? await readFolder({ max, tooLarge: (n, ext) => tooLarge(n, { ff, max, ext }) }) : await readSource(user, args.file, d, { max, deadline, ff })
+    return await transcribeFile(user, src, { language: args.language, deps: d, deadline, ff })
+  } finally { release() }
 }

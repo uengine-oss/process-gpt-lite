@@ -45,7 +45,7 @@ import { liveOpen, liveHint, openDocOf } from './craftLive.js'
 import { capture, reviewTurn } from './review.js'
 import { editsSince, editVerdict, notAppliedAnswer } from './officeEdits.js'
 import { attachmentHint, speechHint, speechFiles, indexForRoom, chatFiles } from './attachments.js'
-import { toolWired } from './agentTools.js'
+import { toolState } from './agentTools.js'
 import { mainLangOf } from './mainLang.js'
 import { objectOfUrl } from './privateStore.js'
 import { urlName } from './hidePaths.js'
@@ -2104,9 +2104,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // language, said in it (2026-12-03 production, M-1203-05: a Korean request, its notes 「Model still downloading probably.」 in English)
   const notesNote = mode !== 'skill' ? TP.notesInstruction(await mainLangOf(user.id).catch(() => null)) : ''
   // a recording or a video attached: whether the models' tool server (transcribe_audio) reaches this turn's company — config.tenantId is the
-  // turn's own (lib/tenant.js). Not wired (the common list without its line yet, a company that switched it off, no answer in time): the
-  // recording line says so instead of naming a tool the agent does not have (lib/attachments.js speechHint)
-  const speechWired = speechFiles(uploads).length ? await toolWired('models', config.tenantId) : true
+  // turn's own (lib/tenant.js). Known not to (the common list without its line yet, a company that switched it off): the recording line says
+  // so instead of naming a tool the agent does not have; not known (no answer in time, the list unreadable): the tool if the agent has it
+  // (lib/attachments.js speechHint)
+  const speechState = speechFiles(uploads).length ? await toolState('models', config.tenantId) : 'wired'
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
@@ -2128,7 +2129,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
         // English mode: the language instruction goes last, after what the person said and the hints
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { wired: speechWired }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
