@@ -160,3 +160,17 @@ export function agentToolsChecker({
 }
 
 export const agentTools = agentToolsChecker()
+
+// Whether one built-in tool server (its key — 'models', 'folders', 'craft.photocraft' …) reaches this company's agent, for a turn that is
+// about to tell the agent to use it (lib/agent.js — the recording line, lib/attachments.js speechHint). The same answer /api/config gives,
+// raced like it: no answer within ms, or an error, is "not wired" (the turn is not held for it; the answer is cached a minute per company).
+export async function toolWired(key, tenant, { checker = agentTools, ms = 2000 } = {}) {
+  let timer
+  const late = new Promise((r) => { timer = setTimeout(() => r(null), ms); timer.unref?.() })
+  try {
+    const r = await Promise.race([Promise.resolve().then(() => checker.forTenant(tenant)).catch(() => null), late])
+    if (!r) return false
+    const v = key.startsWith('craft.') ? r.tools?.craft?.[key.slice('craft.'.length)] : r.tools?.[key]
+    return v === true
+  } finally { clearTimeout(timer) }
+}

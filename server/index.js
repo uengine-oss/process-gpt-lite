@@ -102,6 +102,7 @@ import { startSkillWorker } from './lib/mining/worker.js'
 import { mountPanelApps } from './mcp/panelapps.js'
 // ask_teammate: the person is asked whether to ask a teammate on the messenger (mcp/team.js · lib/askTeammate.js · routes/askTeammate.js)
 import { mountTeam } from './mcp/team.js'
+import { mountModels } from './mcp/models.js'
 import { askTeammateRoutes } from './routes/askTeammate.js'
 // the browser tasks the agent started, for the screen of the app it works in — Process GPT's own chat draws its card from them
 import { agentBrowserRoutes } from './routes/agentBrowser.js'
@@ -595,6 +596,7 @@ mountImprove(app)
 mountMail(app)
 mountPanelApps(app)
 mountTeam(app)
+mountModels(app)
 mountConnectors(app)
 app.get('/api/connectors', auth, async (req, res) => {
   const list = await connectorStatus(req.user.id)

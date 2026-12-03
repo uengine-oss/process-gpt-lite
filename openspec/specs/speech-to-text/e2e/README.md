@@ -65,3 +65,12 @@ Lite BFF(:8970, 운영과 같은 받아쓰기 설정) → litellm v1.82.3(:8971,
 - small: 4~7초 조각 p50 2.0초 · p95 3.7초, 10~16초 조각 p50 2.9초 · p95 5.8초, 글자 오류 1.4~1.6%(「메일 → 매일」 · 「달 → 탈」).
 - medium: p50 5.6초 · 7.7초, p95 8.5초 · 14.6초, 오류 0.4~0.6%. large-v3-turbo: p50 6.8초 · 7.0초, p95 9.2초 · 10.5초, 오류 0~1.2%.
 - speaches 0.8.3 의 주의점: 모델을 미리 내려받아야 하고(`POST /v1/models`, 없으면 404), 5분 쉬면 모델을 내린다(`WHISPER__TTL=-1`), `whisper-1` 별칭은 large-v3 다. 도커(arm64, 4 CPU)에서 small 로 한 번에 1조각 2.8초, 2조각 4~5초, 4조각 10~14초, 6조각째는 20초를 넘었다.
+
+## 채팅 에이전트의 받아쓰기 — `pgpt-models` `transcribe_audio` (2026-12-03)
+
+| 시험 | 무엇을 보나 | 결과 |
+|---|---|---|
+| TA-U-01…14 `server/test/speechFile.test.js` | 형식 · 읽는 곳(SSRF) · 작업 공간 링크 · ffmpeg 없음/있음 · 실패 · 시간 · 첨부 안내(도구가 연결되어 있을 때 · 아닐 때) · 연결되어 있는지(시간 초과 = 아님) · 메모 언어 · 「한 일」 · 단계 이름 | 14/14 |
+| TA-M-01…04 `server/test/modelsMcp.test.js` | `/mcp/models` 도구 목록 · 인증 · 사람의 첨부 · 공유 폴더 | 4/4 |
+| TA-I-01…04 `server/test/chatTranscribe.integration.test.js` | 에이전트 메시지의 녹음 줄(공통 목록에 `pgpt-models`가 있을 때 · 없을 때) · 메모 지시 | 4/4 |
+| F-TA-01 · 02 `e2e/tests/feature/chat-transcribe.spec.js` | 붙이기 → `/mcp/models` → 받아쓴 글, 「한 일」의 파일 이름 | 2/2 — `results/f-ta-01-transcript-light.png` · `results/f-ta-02-transcript-phone-dark.png` |

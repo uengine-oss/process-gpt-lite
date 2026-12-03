@@ -3,11 +3,12 @@
 // from storage (pro-room-). Each is removed by whoever made it when it is done; one left behind — the server stopped in the middle, a path
 // that forgot — goes in the sweep: on start and every SWEEP_MS, the folders with these names in this machine's temporary folder that no
 // work of this process holds and that are older than OLDER_MS. Only this machine's own disk (nothing shared between servers is kept here).
+// pro-speech-: a recording cut into parts for the server's transcription (lib/speechFile.js).
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const PREFIXES = ['pro-attach-', 'pro-room-']
+export const PREFIXES = ['pro-attach-', 'pro-room-', 'pro-speech-']
 // (PRO_TEMP_KEEP_MINUTES · PRO_TEMP_SWEEP_MINUTES: how old a left folder must be, how often to look — 0 switches the periodic look off; the age is at least 10 minutes)
 const num = (name, d) => { const v = Number(process.env[name]); return process.env[name] !== undefined && process.env[name] !== '' && Number.isFinite(v) && v >= 0 ? v : d }
 // (at least 10 minutes: a folder another process of this machine is still filling is never that young and gone)

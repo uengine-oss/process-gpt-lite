@@ -5,11 +5,15 @@
 
 const URL_RE = /https?:\/\/[^\s"'`<>)\]}]+/gi
 const SECRETISH = /(key|token|secret|password|passwd|auth|bearer|cookie|session|jwt)/i
+// an address as it was written, without what only ends the text around it (a quoted command's \" once the input is JSON, a full stop)
+const bareUrl = (u) => u.replace(/[\\.,;:]+$/, '')
 
-export function hostsIn(value) {
+// storage(url): a name when the address is one of this deployment's storage objects (lib/agent.js) — such an address is a file, not a site
+export function hostsIn(value, { storage = null } = {}) {
   const text = typeof value === 'string' ? value : JSON.stringify(value ?? '')
   const out = []
   for (const m of text.matchAll(URL_RE)) {
+    if (storage?.(bareUrl(m[0]))) continue
     try {
       const h = new URL(m[0]).hostname.replace(/^www\./, '')
       if (h && !out.includes(h) && !/^(localhost|127\.|10\.|192\.168\.|host\.docker\.internal)/.test(h)) out.push(h)
@@ -34,23 +38,35 @@ function fileOf(input) {
   return p.split('/').filter(Boolean).pop()?.slice(0, 60) || ''
 }
 
-export function trailEntry(tool, input, phase) {
+// This deployment's own storage in a step (2026-12-03 production: 「실행하는 중 · <project>.supabase.co」 — the agent downloading the person's
+// attachment): the file's name, not the storage's host
+function storedIn(value, storage) {
+  if (!storage) return ''
+  const text = typeof value === 'string' ? value : JSON.stringify(value ?? '')
+  for (const m of text.matchAll(URL_RE)) {
+    const name = storage(bareUrl(m[0]))
+    if (name) return String(name).slice(0, 60)
+  }
+  return ''
+}
+
+export function trailEntry(tool, input, phase, { storage = null } = {}) {
   const parsed = typeof input === 'string' ? (() => { try { return JSON.parse(input) } catch { return input } })() : input
-  const hosts = hostsIn(parsed)
+  const hosts = hostsIn(parsed, { storage })
   const query = queryOf(parsed)
-  const file = !hosts.length && !query ? fileOf(parsed) : ''
+  const file = storedIn(parsed, storage) || (!hosts.length && !query ? fileOf(parsed) : '')
   return { tool: String(tool || '').slice(0, 60), phase: phase || '', ...(hosts.length ? { hosts: hosts.slice(0, 4) } : {}), ...(query ? { query } : {}), ...(file ? { file } : {}) }
 }
 
 // one trail per answer: entries in order, the same step looking at the same place counted once
 // add → the entry as it stands now ({…, key, n} — a repeat comes back with its count), or null when the tool is not shown
 // (lib/turnPlan.js sends it live as turn.step)
-export function createTrail(limit = 14) {
+export function createTrail(limit = 14, { storage = null } = {}) {
   const list = []
   return {
     add(tool, input, phase) {
       if (!tool || /^(write_todos|ls|glob|think|todo)/i.test(tool)) return null
-      const e = trailEntry(tool, input, phase)
+      const e = trailEntry(tool, input, phase, { storage })
       const key = `${e.phase}|${(e.hosts || []).join(',')}|${e.query || ''}|${e.file || ''}`
       const same = list.find((x) => x.key === key)
       if (same) { same.n += 1; return { ...same } }

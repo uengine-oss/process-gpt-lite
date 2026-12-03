@@ -40,6 +40,20 @@ export async function sniffExt(buf) {
   return null
 }
 
+// Speech and video by their bytes (2026-12-03 production, M-1203-05: a phone-call recording attached in the chat went to an agent that
+// had no way to transcribe it): what the chat tells the agent to transcribe with the server (lib/agent.js · lib/attachments.js
+// speechHint) and what the server's transcription takes (lib/speechFile.js). The formats above, and two only a recording brings: AMR
+// (an older phone's call recorder) and an MPEG program stream. → {ext, mime, kind: 'audio' | 'video'} or null
+const SPEECH = { m4a: 'audio/mp4', mp4: 'video/mp4', mov: 'video/quicktime', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac', webm: 'video/webm',
+  mp3: 'audio/mpeg', aac: 'audio/aac', amr: 'audio/amr', mpeg: 'video/mpeg' }
+export async function speechFormat(buf) {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf || [])
+  const head = b.subarray(0, 4096)
+  const ext = at(head, 0, bytes('#!AMR')) ? 'amr' : at(head, 0, [0x00, 0x00, 0x01, 0xba]) ? 'mpeg' : await sniffExt(head)
+  const mime = SPEECH[ext]
+  return mime ? { ext, mime, kind: mime.split('/')[0] } : null
+}
+
 /**
  * The name a download is kept under: the site's own, with the extension its bytes show when that name says
  * nothing this app knows (no extension, or one `known` does not take). A known extension stays as the site

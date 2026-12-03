@@ -14,6 +14,7 @@ import { PGPT_ROOT } from './paths.js'
 import { L } from './lang.js'
 import * as P from './privateStore.js'
 import { isTiffBytes, tiffToPngs, pageName, reasonOf, AGENT_PAGES } from './tiff.js'
+import { speechFormat } from './fileSniff.js'
 
 const MAX = 50 * 1024 * 1024
 // memento's chat attachment policy (ingest.py save_to_storage, room_id set): other types are kept
@@ -31,6 +32,10 @@ function safeName(raw) {
 export async function saveAttachment(user, rawName, type, buf, { pages = false } = {}) {
   if (!buf?.length) throw Object.assign(new Error('empty'), { status: 400 })
   if (buf.length > MAX) throw Object.assign(new Error('too large'), { status: 413 })
+  // a recording or a video the browser gave no such type (an .m4a without a known name, a phone's share with none): the type its bytes
+  // show — what the agent's turn is told to transcribe with the server (speechHint)
+  const media = await speechFormat(buf)
+  if (media && !/^(audio|video)\//i.test(String(type || ''))) type = media.mime
   const name = safeName(rawName)
   const id = crypto.randomUUID()
   const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : 'bin'
@@ -148,6 +153,27 @@ export function attachmentHint(files) {
     : f.fileId ? L(`${f.name} — 이 대화의 지식 문서(문서 검색·읽기 도구)`, `${f.name} — a knowledge document of this conversation (document search/read tools)`)
       : `${f.name} — ${f.url}`) + pagesHint(f)).join(', ')
   return L(`\n\n(첨부 파일: ${list})`, `\n\n(Attached files: ${list})`)
+}
+
+// A recording or a video among the attachments (by its type — the browser's, or the one its bytes showed at upload, saveAttachment): the
+// agent is pointed at the server's transcription (transcribe_audio of the models' tool server pgpt-models, mcp/models.js) with the value to give it. 2026-12-03 production
+// (M-1203-05): a phone call attached for a transcript — the agent had no such tool, downloaded a speech model into its sandbox, the process
+// died and it ran again; twenty minutes on, the plan's first step 「녹음 파일 열기」 was still running.
+export const speechFiles = (files) => (files || []).filter((f) => /^(audio|video)\//i.test(String(f?.type || '')))
+// wired: whether this company's agent gets the models' tool server (lib/agentTools.js toolWired — Lite can be out before the common MCP
+// list has its line, and a company can switch it off): not wired, the agent is told there is no transcription here yet — never pointed at a
+// tool it does not have, never left to install a model of its own — and what the person can do instead
+export function speechHint(files, { wired = true } = {}) {
+  const list = speechFiles(files)
+  if (!list.length) return ''
+  if (!wired) {
+    const names = list.map((f) => `「${f.name}」`).join(', ')
+    return L(`\n\n(녹음 · 영상 첨부 — ${names}. 이 작업 공간에는 아직 받아쓰기(음성 → 글) 도구가 연결되어 있지 않아요. 샌드박스에 음성 인식 모델(whisper 등)을 설치하거나 내려받지 마세요. 말을 글로 옮겨 달라는 요청이면 지금은 받아쓸 수 없다고 사람에게 바로 알리고, 할 수 있는 길을 함께 알려 주세요: 입력창의 마이크로 내용을 말해 받아쓰기, 또는 관리자에게 받아쓰기 도구(pgpt-models) 연결 요청.)`,
+      `\n\n(Recording / video attached — ${names}. Speech-to-text is not connected for this workspace yet. Do not install or download a speech model (whisper etc.) in the sandbox. If the person wants the speech as text, tell them right away that it cannot be transcribed here for now, and offer what they can do: say the content with the composer's microphone (dictation), or ask an administrator to connect the transcription tool (pgpt-models).)`)
+  }
+  const each = list.map((f) => `「${f.name}」 file: "${f.url || f.path}"`).join(', ')
+  return L(`\n\n(녹음 · 영상 첨부 — ${each}. 말을 글로 옮겨야 하면 transcribe_audio 도구에 이 file 값을 그대로 주세요. 서버의 받아쓰기가 사람의 주 언어로 옮깁니다. 샌드박스에 음성 인식 모델(whisper 등)을 설치하거나 내려받지 마세요.)`,
+    `\n\n(Recording / video attached — ${each}. To turn its speech into text, give this file value to the transcribe_audio tool as it is; the server's transcription writes it in the person's main language. Do not install or download a speech model (whisper etc.) in the sandbox.)`)
 }
 
 // The files a page sends with a chat message are only ever this person's own uploads (POST /api/attachments: the files bucket's
