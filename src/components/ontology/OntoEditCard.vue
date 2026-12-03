@@ -18,6 +18,8 @@ export const planGraph = (flow) => flowView(flow)
 // 말로 프로세스 지도 고치기(채팅 «○○ 프로세스에서 … 바꿔 줘»): 서버가 남긴 카드. 서버가 내용을 고쳐 'message' 이벤트로 다시 보내므로
 // 내용대로 그린다 — ask(어느 프로세스인지 고르기) · preview(고친 뒤 그림 · 바뀌는 것 · 되묻는 것 · 적용 / 의견으로 남기기) ·
 // applied · voiced · stopped · failed. 적용은 관리자만, 의견은 누구나(plan.canVoice).
+// from 'project'(2026-12-04): 프로젝트에서 「프로세스 지도로 보내」 — 서버가 제안 단계로 바로 넣고(server lib/projectMining.js sendByWords)
+// pending → applied(그 흐름 그림 · 「새로 발견」에서 보기) · failed 로만 간다.
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { narrow } from '../../viewport.js'
@@ -39,9 +41,14 @@ const admin = ref(null)
 adminOnce().then((a) => { admin.value = a })
 
 // a new process from words (an applied one without its plan: the server made a said process and none was asked for)
-const isNew = computed(() => plan.value?.scope === 'new' || (!plan.value && !c.value.proc && !!c.value.applied?.said))
+const fromProject = computed(() => c.value.from === 'project')
+const isNew = computed(() => fromProject.value || plan.value?.scope === 'new' || (!plan.value && !c.value.proc && !!c.value.applied?.said))
 const proc = computed(() => c.value.applied?.proc || plan.value?.proc || c.value.proc || null)
-const title = computed(() => (isNew.value ? plan.value?.name || c.value.applied?.proc?.name || '' : proc.value?.name || ''))
+const title = computed(() => (fromProject.value ? c.value.applied?.proc?.name || plan.value?.name || ''
+  : isNew.value ? plan.value?.name || c.value.applied?.proc?.name || '' : proc.value?.name || ''))
+const badge = computed(() => (fromProject.value ? '프로젝트에서 새 프로세스' : isNew.value ? '말로 새 프로세스' : '말로 고치기'))
+// the drawing of what was sent (the plan's after) — a project's card shows it once it is on the map
+const sentGraph = computed(() => (fromProject.value && plan.value?.after ? planGraph(plan.value.after) : { tasks: [], edges: [], entries: [] }))
 const ops = computed(() => plan.value?.ops || [])
 const canApply = computed(() => !!plan.value && plan.value.canApply !== false && admin.value !== false && ops.value.length > 0)
 const whyNot = computed(() => {
@@ -108,11 +115,11 @@ const planning = computed(() => busy.value === 'answer' || busy.value.startsWith
 <template>
   <div class="oec" data-testid="onto-edit-card" :data-state="state" :data-proc="proc?.key || ''">
     <div class="hd">
-      <span class="badge">{{ isNew ? '말로 새 프로세스' : '말로 고치기' }}</span>
+      <span class="badge" :class="{ prj: fromProject }">{{ badge }}</span>
       <b v-if="title" class="nm">{{ title }}</b>
     </div>
 
-    <p v-if="planning" class="pend pulse" data-testid="onto-edit-pending">말을 지도로 옮기는 중…</p>
+    <p v-if="planning" class="pend pulse" data-testid="onto-edit-pending">{{ fromProject ? '이 프로젝트의 일을 프로세스로 옮기는 중…' : '말을 지도로 옮기는 중…' }}</p>
 
     <!-- 어느 프로세스인지 -->
     <template v-else-if="state === 'ask'">
@@ -148,6 +155,16 @@ const planning = computed(() => busy.value === 'answer' || busy.value.startsWith
       <small v-if="whyNot" class="why" data-testid="onto-edit-whynot">{{ whyNot }}</small>
     </template>
 
+    <!-- 프로젝트에서 보낸 것: 제안으로 들어간 흐름 · 어디서 보는지 -->
+    <template v-else-if="state === 'applied' && fromProject">
+      <p class="ok" data-testid="onto-edit-applied" data-from="project">{{ c.applied?.replaced ? '같은 프로세스를 이 프로젝트의 새 흐름으로 바꿨어요 · 제안 단계예요' : '프로세스 지도에 제안으로 넣었어요' }}</p>
+      <div v-if="sentGraph.tasks.length" class="mini" data-testid="onto-edit-map" data-side="after" @wheel.capture="passWheel">
+        <MapGraph :tasks="sentGraph.tasks" :edges="sentGraph.edges" :entries="sentGraph.entries" :dir="narrow ? 'TB' : 'LR'" :whole="fit" @vue:mounted="fitSoon" @vue:unmounted="fit = false" />
+      </div>
+      <small class="where" data-testid="onto-edit-where">프로세스 지도의 「새로 발견」에서 볼 수 있어요</small>
+      <div class="btns"><button v-if="proc?.key" class="lk press" data-testid="onto-edit-open" @click="openMap">새로 발견에서 보기</button></div>
+    </template>
+
     <template v-else-if="state === 'applied'">
       <p class="ok" data-testid="onto-edit-applied">{{ isNew ? '지도에 넣었어요 · 제안 단계로 시작해요' : '지도에 고쳐 넣었어요' }}</p>
       <ul v-if="appliedList.length" class="done"><li v-for="a in appliedList" :key="a.id || a.label">{{ a.label }}</li></ul>
@@ -164,7 +181,7 @@ const planning = computed(() => busy.value === 'answer' || busy.value.startsWith
     <p v-else-if="state === 'stopped'" class="res" data-testid="onto-edit-stopped">그만뒀어요. 지도는 그대로예요.</p>
 
     <template v-else-if="state === 'failed'">
-      <p class="res" data-testid="onto-edit-failed">말을 지도로 옮기지 못했어요.</p>
+      <p class="res" data-testid="onto-edit-failed">{{ fromProject ? '이 프로젝트의 일을 지도로 보내지 못했어요.' : '말을 지도로 옮기지 못했어요.' }}</p>
       <small v-if="c.error" class="err">{{ c.error }}</small>
     </template>
 
@@ -176,6 +193,8 @@ const planning = computed(() => busy.value === 'answer' || busy.value.startsWith
 .oec { word-break: keep-all; overflow-wrap: anywhere; width: 424px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 24px; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); box-shadow: var(--shadow-card); min-width: 0; }
 .hd { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .badge { flex: none; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 9999px; background: var(--field-bg); color: var(--text-secondary); }
+.badge.prj { background: color-mix(in srgb, #3b6fd8 16%, transparent); color: #3b6fd8; }
+.where { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
 .nm { font-size: 16px; font-weight: 600; line-height: 1.4; min-width: 0; }
 .q { margin: 0; font-size: 15.5px; line-height: 1.55; }
 .pend { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--field-bg); font-size: 13.5px; color: var(--text-secondary); }

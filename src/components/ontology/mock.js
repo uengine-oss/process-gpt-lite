@@ -9,17 +9,20 @@
 // 말로 고치기 · 더하기 · 의견(/ontology/edit/… · /ontology/opinions …)은 mock-edit.js — 지금 지도에 다듬은 흐름 · 말로 만든 프로세스 ·
 // 의견을 더한다(적용하면 그 자리에서 바뀐다).
 //   ?mock=member    지도(관리자가 아님: 적용 · 의견 해소 · 지우기가 막힌다)
+//   ?mock=fresh     지도 + 「새로 발견」: 프로젝트에서 보낸 「계약 처리」(띠 「프로젝트에서」)와 최근 제안이 된 「세금계산서 · 정산」,
+//                   출처 한 줄의 「프로젝트 N건」(2026-12-04 — 서버 lib/ontology/fresh.js · lib/projectMining.js)
 // 정식 프로세스(레인 · 단계 설정 · BPMN 탭 · 시뮬레이션 · Classic 옮기기 · 새 프로세스의 재료)는 mock-formal.js — 서버 트랙이 합쳐지기 전에
 // 화면을 만들고 찍어 보려고(합친 뒤에는 진짜 경로가 답한다).
 import data from './mock-map.json'
 import { refineMock } from './mock-refine.js'
-import { liveMap, editMock } from './mock-edit.js'
+import { liveMap, editMock, addSaid } from './mock-edit.js'
+import { END } from './fmt.js'
 import { formalMock } from './mock-formal.js'
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 export function mockApi(kind) {
   const t0 = Date.now()
-  let built = kind === '1' || kind === 'map' || kind === 'member'
+  let built = kind === '1' || kind === 'map' || kind === 'member' || kind === 'fresh'
   const admin = kind !== 'member'
   let mail = kind === 'progress' ? { id: 'mock-mail', kind: 'mail_history', status: 'running', total: 412, done: 280, kept: 96, found: 12, t0, rate: 3, from: 280 } : null
   let build = kind === 'build' ? { id: 'mock-build', kind: 'build', status: 'running', detail: { weeks: 6 }, t0, hold: true } : null
@@ -43,6 +46,7 @@ export function mockApi(kind) {
   }
   const empty = { at: null, tasks: [], edges: [], processes: [], meta: null }
   const live = liveMap(data.now)
+  if (kind === 'fresh') freshen(live)
   const refine = refineMock(live)
   // what 적용 changed shows in 「고친 기록」 too (the ops the refine mock knows)
   const KNOWN = new Set(['reverse_edge', 'remove_edge', 'add_edge', 'rename_task', 'merge_task', 'add_task', 'remove_task'])
@@ -80,4 +84,22 @@ export function mockApi(kind) {
     if (r !== undefined) return r
     throw Object.assign(new Error(`mock: ${method} ${path}`), { status: 404 })
   }
+}
+
+// 「새로 발견」: 프로젝트 하나에서 보낸 제안(말로 만든 프로세스와 같은 길 — 키 said:project-…, 띠 project) 하나와, 최근 2주 안에 제안이 된
+// 찾은 프로세스 하나에 fresh. 프로젝트에서 온 사건 수는 출처 한 줄에.
+function freshen(m) {
+  const step = (k, role) => ({ key: k, role, n: 0, origin: null, said: true, decided: true, unseen: true })
+  const way = (f, t) => ({ from: f, to: t, n: 0, p: 0, decided: true, unseen: true })
+  const key = 'said:project-mock0001'
+  addSaid(m, key, '계약 처리', {
+    tasks: [step('계약 요청 확인', '영업'), step('계약서 초안 작성', '에이전트'), step('계약 조건 검토', '법무'), step('계약서 발송', '영업')],
+    edges: [way('계약 요청 확인', '계약서 초안 작성'), way('계약서 초안 작성', '계약 조건 검토'), way('계약 조건 검토', '계약서 발송'), way('계약서 발송', END)],
+    entries: ['계약 요청 확인'],
+  })
+  const p = m.processes.find((x) => x.key === key)
+  Object.assign(p, { band: 'project', bandName: '프로젝트에서', fresh: true, summary: '프로젝트 「가람컨설팅 계약」에서 보낸 프로세스예요. 아직 지나간 건이 없어요.' })
+  const tax = m.processes.find((x) => x.name === '세금계산서 · 정산')
+  if (tax) tax.fresh = true
+  m.meta = { ...m.meta, sources: { ...m.meta.sources, project: 6 } }
 }

@@ -452,7 +452,8 @@ export function retiredOf(g, key, before = [], after = []) {
 // the map (이 프로세스 지우기) comes back as 제안. replace (Classic 다시 옮기기 — a definition changed since it was moved): the process there
 // takes the new name · summary · steps · start (its stage stays), and the steps it no longer has go off the map by retiredOf (their HAS_TASK
 // stays — the map leaves gone steps out, as after 이 프로세스 지우기). reason: the line the graph's history keeps → {key, retired}
-async function createSaid(me, args, { key: fixed = null, reason = '', replace = false, now: at = null } = {}) {
+// band: the chip's mark — 'said' (「말로 정함」), 'project' for one sent from a project (proposeNew)
+async function createSaid(me, args, { key: fixed = null, reason = '', replace = false, now: at = null, band = 'said' } = {}) {
   const now = at || await graphNow()
   const w = { validFrom: now, actor: me.email || String(me.id), reason: reason || `말로 만든 프로세스 — ${args.name}` }
   const key = fixed || `said:${sha(`${T()}|${args.name}|${now}`)}`
@@ -466,16 +467,16 @@ async function createSaid(me, args, { key: fixed = null, reason = '', replace = 
   }
   const [was] = fixed ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status', { key }) : []
   if (!was) {
-    await cypher(`CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'flow', status:'suggested', autonomy:'draft', tasks:$tasks, entries:$entries, cases:0, band:'said',
+    await cypher(`CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'flow', status:'suggested', autonomy:'draft', tasks:$tasks, entries:$entries, cases:0, band:$band,
                    theta:0.05, summary_theta:0, half_life:0, theta_start:false, owner:$owner})`,
-    { key, name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]], owner: me.email || '' }, w)
+    { key, name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]], owner: me.email || '', band }, w)
     for (const s of steps) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key, task: s }, w)
     return { key, retired: [] }
   }
   let retired = []
   if (was.status === 'gone') {
-    await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.name=$name, b.summary=$summary, b.tasks=$tasks, b.entries=$entries',
-      { key, status: 'suggested', name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]] }, w)
+    await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.name=$name, b.summary=$summary, b.tasks=$tasks, b.entries=$entries, b.band=$band',
+      { key, status: 'suggested', name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]], band }, w)
   } else if (replace) {
     const g = await readGraph({})
     const before = g.processes.find((b) => b.key === key)?.tasks || []
@@ -487,6 +488,33 @@ async function createSaid(me, args, { key: fixed = null, reason = '', replace = 
   const linked = new Set((await cypher('MATCH (b:Process {key:$key})-[:HAS_TASK]->(t:Task) RETURN t.key AS key', { key })).map((r) => r.key))
   for (const s of steps) if (!linked.has(s)) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key, task: s }, w)
   return { key, retired }
+}
+
+// 제안으로 넣기(프로젝트에서 「프로세스 지도로 보내」 — lib/projectMining.js, 2026-12-04): a new process only, at stage 제안 — nothing on the map
+// changes and nothing runs on it until an administrator adopts it (routes/ontology.js processes/status), so it is not the administrator's 적용:
+// anyone may suggest. ops: a plan's operations (planEdit — the new_process is checked again here, no model); key: a fixed key (one process per
+// project: sending again gives the process its new flow while it is still 제안 — one an administrator adopted or set to 관찰 is not touched,
+// 409); band: the chip's mark ('project' — 「프로젝트에서」); from: where it came from (the ledger's line). → as applyEdit's result
+export async function proposeNew(me, { ops = [], words = '', key: fixedKey = null, band = 'said', reason = '', from = 'said' } = {}) {
+  const plan = await planOps(me, { words, ops, kind: 'new', matchNames: false })
+  const np = plan.ops.find((x) => x.op === 'new_process')
+  if (!np) throw err(409, `지도에 넣을 새 프로세스가 없어요${plan.refused.length ? ` — ${plan.refused.map((x) => `${x.label}: ${x.why}`).join(' / ')}` : '.'}`)
+  const [was] = fixedKey ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status, b.name AS name', { key: fixedKey }) : []
+  if (was && !['gone', 'suggested'].includes(was.status)) {
+    throw err(409, L(`이 프로젝트는 이미 「${was.name}」 프로세스로 지도에 보냈고, 지금은 ${was.status === 'adopted' ? '채택' : '관찰'} 단계예요 — 바꾸려면 지도에서 말로 고쳐 주세요.`,
+      `This project was already sent as "${was.name}", which is ${was.status === 'adopted' ? 'adopted' : 'being watched'} now — change it on the map by words.`))
+  }
+  const again = !!(was && was.status === 'suggested')
+  const at = await graphNow()
+  const { key, retired } = await createSaid(me, np.args, { key: fixedKey, reason, replace: again, now: at, band })
+  const steps = np.args.steps.map((s) => s.name)
+  const why = clean(words).slice(0, 300) || reason || '제안'
+  const batch = crypto.randomUUID()
+  const id = await insertCorrection(me, key, { op: 'new_process', args: np.args, why, source: 'said', batch, at })
+  await ledger(me, 'ontology.edit', `${from === 'project' ? '프로젝트에서 보낸' : '제안한'} 프로세스 「${np.args.name}」: ${np.label}${again ? ' — 다시 보냄' : ''}`,
+    { proc: key, op: 'new_process', words: why, batch, id, source: 'said', from, steps, ...(again ? { again: true, retired } : {}) })
+  return { proc: { key, name: np.args.name }, applied: [{ id, op: 'new_process', label: np.label }], refused: plan.refused, said: true, batch, steps, suggested: true,
+    ...(again ? { replaced: true, retired } : {}) }
 }
 
 // key · maxSteps · reason · replace: Classic 옮기기 only (classic.js — never from a request): a fixed process key (doing it again makes no

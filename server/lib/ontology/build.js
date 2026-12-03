@@ -12,6 +12,7 @@ import { prompt } from './discovery.js'
 import { sayer } from './feed.js'
 import { toCases, graphOf, clusterCases, autoValues, bandOf, summaryTheta, staleness, outTimesOf, pickHalfLife, learnThreshold, END, DAY } from './stats.js'
 import { structureOf, clsOf, routinesOf, artifactEvent, CLS_KO } from './structure.js'
+import { isProjectRow } from '../projectMining.js'
 import crypto from 'node:crypto'
 
 const T = () => config.tenantId
@@ -75,14 +76,17 @@ export async function loadEvents({ until } = {}) {
     const l = { ...(labels.get(rawOf(r)) || {}) }
     if (!l.task) continue
     l.task = taskOf(l.task, l.act, { fromRole: r.from_role, toRole: r.to_role, fromAgent: r.from_is_agent, toAgent: r.to_is_agent, reviewers })
-    const toSide = l.act === 'request'
+    // a project's work (lib/projectMining.js): its own source, and who did it is the row's from side — the recorder knows (the person asked,
+    // the agent did each step), it is not read from what the label's act seems to be
+    const proj = isProjectRow(r)
+    const toSide = l.act === 'request' && !proj
     const id = toSide ? r.to_user_id : r.from_user_id
     const isAgent = toSide ? r.to_is_agent : r.from_is_agent
     // a role written on the handover that the company does not have (a model's guess, 「영업 담당」) gives way to the person's own
     const said = toSide ? r.to_role : r.from_role
     const role = (said && known.has(said) ? said : roles.get(String(id)) || said) || (isAgent ? '에이전트' : (toSide ? r.to_user_name : r.from_user_name)) || '담당자'
     const name = toSide ? r.to_user_name : r.from_user_name
-    events.push({ case: r.case_id, task: l.task, at: r.occurred_at, who: id ? String(id) : null, role, source: r.source, person: String(r.from_user_id || r.to_user_id || ''),
+    events.push({ case: r.case_id, task: l.task, at: r.occurred_at, who: id ? String(id) : null, role, source: proj ? 'project' : r.source, person: String(r.from_user_id || r.to_user_id || ''),
       arts: l.act === 'request' ? [] : kinds(r.artifact_refs), actor: id ? { id: String(id), name: name || String(id), agent: !!isAgent } : null,
       ref: `ho:${r.hid}`, said: rawOf(r) })
   }

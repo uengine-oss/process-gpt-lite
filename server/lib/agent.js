@@ -72,6 +72,8 @@ import * as ASK from './askPerson.js'
 import * as AT from './askTeammate.js'
 // 대화를 프로젝트로: 「이 내용으로 프로젝트 만들자」 → the confirm card (lib/chatProject.js)
 import * as CP from './chatProject.js'
+// 프로젝트에서 한 일 → 프로세스 마이닝 · 「프로세스 지도로 보내」 (lib/projectMining.js)
+import * as PM from './projectMining.js'
 import { oddsOf, TURN_ODDS_MS } from './decide.js'
 
 // Files attached to the turn being handled, picked up by the deepagents call that answers it.
@@ -270,6 +272,8 @@ const ROUTER_TOOLS = [
       },
     },
   },
+  // 「이 프로젝트 내용을 프로세스 지도로 보내」 (lib/projectMining.js sendByWords)
+  PM.ROUTER_TOOL,
 ]
 
 // English mode: the argument descriptions a person's words come from (ack, name, title) ask for English
@@ -1238,6 +1242,16 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       })
       onDelta?.(String(card?.content?.text || ''))
       return card
+    }
+    case 'send_to_process_map': {
+      // a suggested process from this project's work (lib/projectMining.js): only on the person's own typed words — the same test as above
+      const GC = await import('./guardrailChat.js')
+      const own = GC.ownWords({ typed, text, composed, habitId, handback, again, againTyped: !!said?.typedBy, accepted: !!store?.accepted })
+      await PM.sendByWords(user, { threadId, said: typed, own, tag: ackTag }).catch(async (e) => {
+        console.warn('[project-mining] send', e.message)
+        await addMessage(userId, threadId, 'agent', 'text', { text: L('프로세스 지도로 보내지 못했어요. 잠시 뒤 다시 말해 주세요.', "I couldn't send it to the process map. Please try again in a moment.") })
+      })
+      break
     }
     case 'add_action': {
       const [a] = await q(`insert into pro_actions(user_id,verb,text,due,prompt) values ($1,$2,$3,$4,$5) returning *`,
@@ -2480,7 +2494,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     ...(offPlan ? { guard: { kind: offPlan.kind, step: offPlan.step, what: offPlan.what, stopped: true }, partial: partialText } : {}),
     ...(editedDoc ? { openDoc: { file: String(live.file).slice(0, 200), app: live.app, ...(page?.msgId ? { msgId: page.msgId } : {}), ...(page?.url ? { url: page.url } : {}) } } : {}),
     ...(ended && !offPlan ? { stopped: true, ...(turn.stopped && !turn.reason ? {} : { superseded: true }), ...(turn.reason ? { replaced: true, partial: partialText } : {}) } : {}) })
-  if (checking && msg) settlePlan(user, threadId, msg, guard, body, { silent }).catch((e) => console.warn('[plan-guard] settle', e.message))
+  const settling = checking && msg ? settlePlan(user, threadId, msg, guard, body, { silent }).catch((e) => { console.warn('[plan-guard] settle', e.message); return null }) : null
   // the conversation's row: a project's sub-topic under the project (routed, or the view narrowed to it), else the main chat's
   if (topicRouted || (pin && !pin.folder && thread?.kind === 'project')) {
     await PT.fileTopic(user, { id: threadId }, topicRouted ? routing : { conversation_id: pin.conversationId, context: { title: pin.title } }, asked, body)
@@ -2539,6 +2553,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // 후행 습관(lib/followups.js): what this turn made, whether it followed the last one, the usual next step. The answer is
   // already out; this never holds it up, and a scheduled run or a stopped answer teaches nothing.
   const tc = turnCtx.getStore()
+  // 프로젝트에서 한 일은 프로세스 마이닝의 한 건(lib/projectMining.js): the person's own request in a project, the plan as the end check leaves it
+  if (thread?.kind === 'project' && msg && tc?.said && !tc.auto && !ended && !background && !silent && !divider && mode !== 'skill') {
+    PM.recordTurnSoon({ user, threadId, msg, saidId: tc.userMsgId, files: posted, settled: settling })
+  }
   // (not after an answer that resumed a run: the answer is not a request of its own — no habit is learned from it, no process offered)
   if (tc?.said && !ended && !silent && !divider && mode !== 'skill' && !contract && !resume) {
     afterTurn({ user, threadId, msg, conv: turn.conv || routing?.conversation_id || pin?.conversationId || thread?.conversation_id || null, title: context?.title, said: tc.said, files, attached: uploads, fromHabit: tc.habitId, session }).catch((e) => console.warn('[followups]', e.message))

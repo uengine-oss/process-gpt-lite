@@ -50,7 +50,9 @@ function value(v, p) {
   throw new Error(`fake graph: cannot read value ${s}`)
 }
 
-export async function fakeGraph(mock) {
+// validReads (opt-in — the stacks and tests written before it read statements at the graph's now): MATCH … RETURN with meta.validAt reads the
+// graph as it was then, as readGraph({validAt}) does
+export async function fakeGraph(mock, { validReads = false } = {}) {
   const storeUrl = new URL('../../lib/ontology/store.js', import.meta.url).href
   const real = await import(storeUrl)
   const { config } = await import('../../config.js')
@@ -102,7 +104,8 @@ export async function fakeGraph(mock) {
     return w[3] === '=' ? v === x : v !== x
   })
   function run(query, p = {}, tenant, meta = {}) {
-    const g = G(tenant)
+    // validReads: a read at a valid time (meta.validAt — the 「새로 발견」 window, lib/ontology/fresh.js) reads the graph as it was then
+    const g = validReads && meta?.validAt && !/\b(CREATE|SET)\b/.test(query) ? asOf(tenant, meta.validAt) : G(tenant)
     const at = whenOf(meta)
     const qy = query.replace(/\s+/g, ' ').trim()
     let m
