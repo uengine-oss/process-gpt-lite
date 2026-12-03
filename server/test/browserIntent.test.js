@@ -15,7 +15,7 @@
 //           「묻기」는 의도 판정이 묻는다(approvalPolicy 의 explicit: 사람이 저장한 행 · 이 사이트에 둔 범위, 읽지 못하면 모두)
 //   BI-U-07 판정이 오지 않으면: 앞단 모델에 의도 판정을 한 번 — 포함하면 카드 없이, 그것도 오지 않으면 「답하지 않아」 카드 · 사람의 것이 없으면
 //           예전처럼 같은 질문을 한 번 더
-//   BI-U-08 기준: 포함 쪽 보기 하나가 혼자 0.7 이상(합이 아니다) · 돈 · 계정 · 거절한 것 · 다른 항목 · 그 밖 합 0.15 미만, 내놓지 않은 보기는
+//   BI-U-08 기준: 포함 쪽 보기의 합이 0.7 이상(2026-12-04 운영 뒤 — 처음엔 하나가 혼자) · 돈 · 계정 · 거절한 것 · 다른 항목 · 그 밖 합 0.15 미만, 내놓지 않은 보기는
 //           세지 않는다 — 모델이 실제로 주는 답(보기마다 확률)을 lib/judge.js 로 읽어서: 하나라도 빠지거나 숫자가 아니면 판정이 아니다(카드)
 //   BI-U-09 카드에서 고른 답(pickedOf): 카드의 보기와 꼭 같은 것만
 //   BI-U-10 판정이 오지 않은 까닭(failKind)과 앞단 모델의 토큰 예산(tokensFor)
@@ -41,6 +41,11 @@
 //           고른 답이라 고른 답은 살아 있다
 //   BI-U-24 (확인 6) 메뉴의 둘레: 바로 앞 동작이 그 메뉴를 연 누름일 때만 그 줄 — 아니면 모른다
 //   BI-U-25 (확인 8) 고른 답의 확인은 바로 다음 누름만: 기억해 둔 판정으로 지나간 누름도 센다
+// 운영 뒤(2026-12-04, 사용자 「지금 작업중인 것에 보니 여전한데..」):
+//   BI-U-27 (운영 뒤 독립 검토) 합이 1보다 훨씬 큰 답은 판정 아님 · 덮는 쪽 가장 큰 근거 0.4 이상 · 도운 고른 답은 다 씀 · 아무 보기에도
+//           무게가 없는 답은 판정 아님(「확실하지 않은 동작」 자동에서도 카드)
+//   BI-U-26 앞단 모델(claude-sonnet-5-5)의 실제 답 — 생각을 글로 쓴 뒤 끝에 JSON — 을 읽고, 덮는 근거를 나눠 준 답도 합쳐서 기준을 넘으면
+//           카드 없이(빠른 모델이 토큰 한도로 잘린 판정 → 의도 판정 → 진행)
 //   cd server && node --test test/browserIntent.test.js
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -307,7 +312,7 @@ test('BI-U-07 판정이 오지 않으면: 앞단 모델에 의도 판정을 한 
   assert.deepEqual({ firsts: j.firsts(), intents: j.intents() }, { firsts: 2, intents: 0 })
 })
 
-test('BI-U-08 기준: 포함 쪽 보기 하나가 혼자 0.7 이상(합이 아니다) · 돈 · 계정 · 거절 · 다른 항목 · 그 밖 합 0.15 미만, 내놓지 않은 보기는 세지 않는다 — 모델의 실제 답을 lib/judge.js 로', async () => {
+test('BI-U-08 기준: 포함 쪽 보기의 합이 0.7 이상 · 돈 · 계정 · 거절 · 다른 항목 · 그 밖 합 0.15 미만, 내놓지 않은 보기는 세지 않는다 — 모델의 실제 답을 lib/judge.js 로', async () => {
   // (확인 2) the answer as the front model gives it — {"probabilities": {every option offered}} — through lib/judge.js judge (the LLM call
   // itself is this test's: fetch answers as the model service would) and readIntent, then the bars
   const { judge, allOf } = await import('../lib/judge.js')
@@ -349,9 +354,12 @@ test('BI-U-08 기준: 포함 쪽 보기 하나가 혼자 0.7 이상(합이 아�
     assert.deepEqual({ p: Math.round(x.r.p * 1000) / 1000, goes: x.goes }, { p: 0.3, goes: false }, '합이 1보다 작으면 늘리지 않는다')
     x = await weigh(every({ by_answer: 0.75 }))
     assert.deepEqual({ p: x.r.p, goes: x.goes }, { p: 0.75, goes: true }, '0.75 · 나머지 0 은 그대로 0.75')
-    // two covering options that only add up past the bar: not one of them reaches it
+    // the covering options together: one verdict told several ways (2026-12-04 production — the front model split 「covered」 among its
+    // reasons, by_words 0.6 · by_plan 0.2, and a bar on one of them alone held for none of its answers)
     x = await weigh(every({ by_words: 0.4, by_rule: 0.35, by_plan: 0.25 }))
-    assert.equal(x.goes, false, '합치지 않는다')
+    assert.deepEqual({ pick: x.r.pick, goes: x.goes }, { pick: 'by_words', goes: true }, '덮는 쪽은 합쳐서')
+    x = await weigh(every({ by_words: 0.35, by_rule: 0.3 }))
+    assert.equal(x.goes, false, '덮는 쪽 합 0.65 — 나머지는 아무 보기에도 주지 않았다')
     // anything else is no judgment — the card: one pick (the old shape), an option left out, a word for a number, nothing at all, not JSON
     for (const bad of [{ key: 'by_answer', confidence: 0.95 }, { probabilities: { by_answer: 0.95 } }, { probabilities: { ...every({ by_answer: 0.8 }).probabilities, unsure: 0.4 } }, { probabilities: { ...every({ by_answer: 0.9 }).probabilities, money: '0' } },
       every({}), { probabilities: { ...every({ by_answer: 0.9 }).probabilities, outside: -0.1 } }, '덮는다고 봐요', { probabilities: [0.9] }]) {
@@ -365,7 +373,9 @@ test('BI-U-08 기준: 포함 쪽 보기 하나가 혼자 0.7 이상(합이 아�
   const r = (p) => ({ pick: Object.keys(p)[0], p: Object.values(p)[0], probabilities: p })
   const all = BR.INTENT_OPTIONS.map((o) => o.key)
   assert.equal(BR.intentGoes(r({ by_answer: 0.9 })), true)
-  assert.equal(BR.intentGoes(r({ by_words: 0.4, by_rule: 0.35 })), false, '합치지 않는다')
+  assert.equal(BR.intentGoes(r({ by_words: 0.4, by_rule: 0.35 })), true, '덮는 쪽은 합쳐서 0.75')
+  assert.equal(BR.intentGoes(r({ by_words: 0.4, by_rule: 0.25 })), false, '덮는 쪽 합 0.65')
+  assert.equal(BR.intentGoes(r({ by_words: 0.6, by_plan: 0.2, outside: 0.15 })), false, '합쳐서 넘어도 그 밖 0.15')
   assert.equal(BR.intentGoes(r({ by_rule: 0.75, outside: 0.2 })), false, '그 밖 0.15 이상')
   assert.equal(BR.intentGoes(r({ by_words: 0.8, money: 0.15 })), false, '돈')
   assert.equal(BR.intentGoes(r({ by_answer: 0.8, other_item: 0.15 })), false, '다른 항목')
@@ -808,4 +818,91 @@ test('BI-U-25 (확인 8) 고른 답의 확인은 바로 다음 누름만: 기억
   assert.equal(c.cards.length, 1)
   assert.equal(j.lastIntent().keys.includes('confirm'), false, '확인 자리는 지났다')
   assert.equal(task.answers[0].state, 'used', '확인 자리가 지나 다 썼다')
+})
+
+test('BI-U-26 운영 뒤: 앞단 모델의 실제 답(생각을 글로 쓴 뒤 끝에 JSON)을 읽고, 덮는 근거를 나눠 준 답도 합쳐서 기준을 넘으면 카드 없이', async () => {
+  // 2026-12-04 07:51 production (project room 「링크 슬라이드 팟캐스트」, NotebookLM 「tablet …」): the fast model's first reading used up
+  // its 2,048 tokens (cut off), the intent question went to claude-sonnet-5-5 and came back in 4 s — as prose with the JSON at its end, so
+  // it was read as no judgment and the card said 「확인하는 판단이 이번에 답하지 않아」. Its answers, asked again on the same proxy with the
+  // same question (server/test/intent-prose-cases.json), go through lib/llm.js · lib/judge.js as they came
+  const { judge } = await import('../lib/judge.js')
+  const real = (await import('./intent-prose-cases.json', { with: { type: 'json' } })).default
+  // their words and their project's plan, no room rule, no pick — what that question offered
+  const task = () => nbTask({ said: [LINK], saidOwn: [LINK], lastSnap: { title: '새 노트북 - NotebookLM', text: '스튜디오 슬라이드 자료 맞춤설정' } })
+  const keys = BR.intentKeys(BR.intentOf(task()), { unread: true })
+  assert.deepEqual(keys, ['money', 'account', 'other_item', 'by_words', 'by_plan', 'look', 'outside'])
+  const input = { kind: 'press', control: 'tablet\n태블릿', around: '슬라이드 자료 맞춤설정 기기 노트북 태블릿 휴대전화', site: 'notebooklm.google.com', title: '새 노트북 - NotebookLM', page: '' }
+  const was = globalThis.fetch
+  let content = ''
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  try {
+    // (what the code makes of each, against an expectation written here — not the fixture's own field: four go on, the one that put 0.15 on
+    // 「outside」 keeps its card)
+    const went = []
+    for (const c of real) {
+      content = c.text
+      const r = await BR.readIntent(input, BR.intentOf(task()), { ask: judge, model: FRONT, keys })
+      assert.equal(r.via, 'llm', c.why)
+      went.push(BR.intentGoes(r, { keys }))
+    }
+    assert.deepEqual(went, [true, true, false, true, true])
+    // the whole gate: the first reading cut off at its token limit → the intent question on the front model → no card
+    content = real[0].text
+    const t = task()
+    const cards = cardsOf()
+    const cut = async () => { throw new Error('the model used up its token limit before answering') }
+    assert.equal(await BR.effectGate(null, t, { kind: 'press', control: 'tablet\n태블릿', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/notebook/x', around: input.around },
+      { ask: cut, intentJudge: judge, approve: cards.approve, policy: {}, front: FRONT }), null)
+    assert.equal(cards.cards.length, 0)
+    assert.deepEqual(t.stats.effects.at(-1), { kind: 'press', pick: null, p: 0, via: 'error', decision: 'intent', intent: 'by_words', intent_p: 0.6, by: 'words' })
+    // a reply that ends in words is still no judgment: the card says the check did not answer
+    content = `${real[0].text}\n\nThat is my answer.`
+    const c2 = cardsOf()
+    await BR.effectGate(null, task(), { kind: 'press', control: 'tablet\n태블릿', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/notebook/x', around: input.around },
+      { ask: cut, intentJudge: judge, approve: c2.approve, policy: {}, front: FRONT })
+    assert.match(c2.cards[0], /확인하는 판단이 이번에 답하지 않아/)
+  } finally { globalThis.fetch = was }
+})
+
+test('BI-U-27 (운영 뒤 독립 검토) 합이 1보다 훨씬 큰 답 · 덮는 쪽에 얇게 퍼진 답 · 도운 고른 답 · 아무 보기에도 무게가 없는 답', async () => {
+  const { allOf } = await import('../lib/judge.js')
+  const opts = ['by_words', 'by_plan', 'look', 'outside', 'money'].map((key) => ({ key }))
+  // 1. each option weighed on its own (sum 1.75): dividing would shrink 「outside .25」 under its limit — no judgment
+  assert.throws(() => allOf(opts, { probabilities: { by_words: 0.5, by_plan: 0.5, look: 0.5, outside: 0.25, money: 0 } }), /do not add up to 1/)
+  assert.equal(failKind(new Error("the model's weights do not add up to 1")), 'not adding up')
+  // …a little over 1 (rounding) and percent are still shares of one answer
+  assert.equal(Math.round(allOf(opts, { probabilities: { by_words: 0.64, by_plan: 0.2, look: 0.1, outside: 0.1, money: 0 } }).by_words * 100), 62)
+  assert.equal(allOf(opts, { probabilities: { by_words: 90, by_plan: 6, look: 0, outside: 0, money: 0 } }).by_words, 90 / 96)
+  // 2. spread thin over the covering reasons: the model unsure, not sure of several — the one that covers it most must have 0.4
+  const r = (p) => ({ pick: Object.keys(p)[0], p: Object.values(p)[0], probabilities: p })
+  assert.equal(BR.intentGoes(r({ look: 0.3, by_words: 0.28, by_plan: 0.28, outside: 0.07, other_item: 0.04, money: 0.02, account: 0.01 })), false, '가장 큰 근거 0.3')
+  assert.equal(BR.intentGoes(r({ by_words: 0.4, by_plan: 0.3, look: 0.2, outside: 0.05 })), true, '가장 큰 근거 0.4')
+  // 3. a pick that helped cover it is used up, even when their words weigh more — and the judgment is not kept for the same control
+  const task = picked()
+  const j = judges({ first: { irreversible: 0.95 }, intent: { by_answer: 0.35, by_words: 0.4, other_item: 0.1, outside: 0.04 } })
+  const c = cardsOf()
+  assert.equal(await gate(task, at('delete\n삭제', 'notebook.google.com', ROW_A), j, c), null)
+  assert.equal(task.stats.effects.at(-1).by, 'answer', '고른 답이 덮은 것으로')
+  assert.equal(task.answers[0].state, 'acted', '고른 답을 썼다')
+  assert.equal(await gate(task, at('delete\n삭제', 'notebook.google.com', ROW_A), j, cardsOf()), null)
+  assert.equal(j.firsts(), 2, '같은 단추도 다시 판정한다(기억해 두지 않음)')
+  // …a pick the others reach the bar without, with a trace under 0.15 on it: their words covered it, the pick stays open
+  const t2 = picked()
+  const j2 = judges({ first: { irreversible: 0.95 }, intent: { by_words: 0.78, by_answer: 0.1, outside: 0.04 } })
+  assert.equal(await gate(t2, at('delete\n삭제', 'notebook.google.com', ROW_A), j2, cardsOf()), null)
+  assert.equal(t2.stats.effects.at(-1).by, 'words')
+  assert.equal(t2.answers[0].state, 'open')
+  // …but one the others do not reach the bar without is the pick's
+  const t3 = picked()
+  const j3 = judges({ first: { irreversible: 0.95 }, intent: { by_words: 0.62, by_answer: 0.12, outside: 0.04 } })
+  assert.equal(await gate(t3, at('delete\n삭제', 'notebook.google.com', ROW_A), j3, cardsOf()), null)
+  assert.deepEqual([t3.stats.effects.at(-1).by, t3.answers[0].state], ['answer', 'acted'])
+  // 4. an answer with no weight on any option is no judgment — even where the company lets 「unclear」 actions go on
+  const z = await BR.readEffect({ kind: 'press', control: '보기', site: 'notebook.google.com' }, { ask: async () => ({ probabilities: { look: 0, own: 0, send: 0 }, via: 'llm' }) })
+  assert.deepEqual({ pick: z.pick, via: z.via, why: z.why }, { pick: null, via: 'error', why: 'no option' })
+  const jz = judges({ first: { look: 0, own: 0, asked: 0, send: 0, irreversible: 0 }, intent: { outside: 0.9 } })
+  const cz = cardsOf()
+  await BR.effectGate(null, nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('보기'), { ask: jz.ask, approve: cz.approve, policy: { unclear: 'auto' }, front: FRONT })
+  assert.equal(cz.cards.length, 1, '「확실하지 않은 동작」 자동이어도 카드')
+  assert.match(cz.cards[0], /확인하는 판단이 이번에 답하지 않아/)
 })
