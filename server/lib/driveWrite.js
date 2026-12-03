@@ -48,7 +48,7 @@ const real = {
 // (Process GPT's own chat in another company, a room of nobody's): no button goes there and no file is looked up there. A call that
 // names no conversation at all (a tenant line without X-Conversation-Id) keeps the guess.
 const KNOWN = new Set(['turn', 'run', 'thread'])
-async function chatOf(user, ctx, d) {
+export async function chatOf(user, ctx, d = real) {
   const who = await d.who(user.id, ctx.conv || null, user.email || '').catch((e) => { console.warn('[drive] whose chat', cut(e.message, 80)); return null })
   const sure = who && !who.refused && who.threadId && (!ctx.conv || KNOWN.has(who.how))
   return sure ? { threadId: who.threadId, turn: who.turn || null } : { threadId: null, turn: null }

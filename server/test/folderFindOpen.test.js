@@ -178,3 +178,28 @@ test('deepagents 가 흘려보내는 도구 결과(파이썬 str, 줄바꿈이 \
   const repr = `content='${JSON.stringify(tricky, null, 1).replace(/\\/g, '\\\\').replace(/\n/g, '\\n')}'`
   assert.equal(documentFrom(repr)?.url, 'https://x/files/a.docx')
 })
+
+// 2026-12-03 운영: 고객의 계약서가 Word 97–2003 .doc 이라 읽히지 않았다(lib/legacyOffice.js). 공유 폴더의 옛 Office 문서도 folder_read 로
+// 글이 나오고, 색인의 문서로 센다. 견본은 test/fixtures/legacy 의 지어낸 문서(달빛상사).
+test('FFO-L1 옛 Office 문서(.doc · .xls · .ppt)도 folder_read 가 글로 읽는다 — 「binary」가 아니다', { skip: !db }, async () => {
+  const S = await import('../lib/folders/service.js')
+  const { reindex } = await import('../lib/folders/indexer.js')
+  const { callTool } = await import('../mcp/folders.js')
+  const fx = (n) => fs.readFile(new URL(`./fixtures/legacy/${n}`, import.meta.url))
+  const stamp = Date.now()
+  const user = { id: (await q('select gen_random_uuid()::text as id'))[0].id, name: '옛 문서 시험', email: `ffo-l1-${stamp}@pgpt.test` }
+  const f = await S.createFolder(user, { name: `달빛상사 계약 ${stamp}` })
+  made.push(f)
+  await S.upload(f, user, '달빛상사 컨설팅 계약서.doc', await fx('moonlit-contract.doc'))
+  await S.upload(f, user, '견적.xls', await fx('moonlit-quote.xls'))
+  await S.upload(f, user, '제안.ppt', await fx('moonlit-proposal.ppt'))
+  await reindex(f, { cards: false })
+  const read = async (p) => JSON.parse((await callTool(user, 'folder_read', { folder: f.slug, path: p })).content[0].text)
+  const doc = await read('달빛상사 컨설팅 계약서.doc')
+  assert.equal(doc.binary, false)
+  assert.match(doc.text, /제3조 \(용역 대금\) 금 일천이백만 원/)
+  assert.match((await read('견적.xls')).text, /## 견적\n항목\t단가\t수량\t금액/)
+  assert.match((await read('제안.ppt')).text, /달빛상사 업무 혁신 제안/)
+  const [{ index_state: st }] = await q('select index_state from pro_folders where id=$1', [f.id])
+  assert.equal(st.docs, 3, '색인이 문서 셋으로 센다')
+})

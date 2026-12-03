@@ -397,7 +397,10 @@ export async function savePrivateCard(user, m, { url, session } = {}) {
     }
   }
   const dir = P.dirOf(c.private.key)
-  if (c.folder || !P.editedIn(dir, obj.key) || !obj.key.startsWith(P.mailPrefix({ tenant: T(), userId: user.id, actionId: c.mailAtt?.actionId || '00000000-0000-0000-0000-000000000000', i: Number(c.mailAtt?.i ?? -1) }))) {
+  // (a Gmail attachment the agent took into the chat — lib/gmailFiles.js: its copies are under this person's gmail/ prefix)
+  const own = c.gmailAtt ? P.gmailPrefix({ tenant: T(), userId: user.id })
+    : P.mailPrefix({ tenant: T(), userId: user.id, actionId: c.mailAtt?.actionId || '00000000-0000-0000-0000-000000000000', i: Number(c.mailAtt?.i ?? -1) })
+  if (c.folder || !P.editedIn(dir, obj.key) || !obj.key.startsWith(own) || !String(c.private.key).startsWith(own)) {
     throw fail(400, L('이 파일의 편집본이 아니에요.', "That isn't a copy of this file."))
   }
   const [u] = await q(`update pro_messages set content = (content - 'url') || $2::jsonb where id=$1 returning *`, [m.id, JSON.stringify({ private: { key: obj.key }, edited: true, savedAt: new Date().toISOString() })])

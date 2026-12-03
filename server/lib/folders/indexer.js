@@ -17,11 +17,12 @@ import { readableFolderIds } from './service.js'
 import { withTenant, tenants } from '../tenant.js'
 import { discover as discoverKit } from './kit.js'
 import { summaries as refSummaries, slotsOf, underSlot } from './refs.js'
+import { readAs, extractLegacy } from '../legacyOffice.js'
 
-const DOC = /\.(md|markdown|txt|csv|docx|xlsx|pptx|hwpx|pdf)$/i
+const DOC = /\.(md|markdown|txt|csv|docx|xlsx|pptx|hwpx|pdf|doc|xls|ppt)$/i
 export const kindOf = (p) => (String(p).split('.').pop() || '').toLowerCase()
 const isDoc = (p) => DOC.test(p)
-const DOC_KINDS = ['md', 'markdown', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'hwpx', 'pdf']
+const DOC_KINDS = ['md', 'markdown', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'hwpx', 'pdf', 'doc', 'xls', 'ppt']
 // full-text tier thresholds (approved 2026-10-24)
 export const FULLTEXT = { docs: 200, cardTokens: 12000, textBytes: 5 * 1024 * 1024 }
 const MEMENTO = process.env.PRO_MEMENTO_URL || 'http://127.0.0.1:8005'
@@ -37,7 +38,9 @@ const strip = (xml) => xml.replace(/<\/(w:p|a:p|hp:p|si|row)>/g, '\n').replace(/
 // plain text of a document blob, with a page count where the format has one. The Office and
 // Hangul formats are zip packages read with jszip (the server image has no unzip: before, every
 // docx/pptx/xlsx/hwpx came out empty in production — no card, no keywords, "바이너리"); PDF needs
-// poppler's pdftotext (in the image since 2026-11-23).
+// poppler's pdftotext (in the image since 2026-11-23). The old binary Office files (.doc · .xls · .ppt —
+// lib/legacyOffice.js, 2026-12-03) are told by their bytes: an OLE file under any name, a renamed package
+// as the package. encrypted: a file its format locks with a password.
 const PARTS = {
   docx: (n) => n === 'word/document.xml',
   pptx: (n) => /^ppt\/slides\/slide\d+\.xml$/.test(n),
@@ -64,7 +67,11 @@ const readCapped = (f, cap) => new Promise((resolve) => {
   st.on('error', () => end(null))
 })
 export async function extract(name, buf) {
-  const ext = kindOf(name)
+  const ext = readAs(kindOf(name), buf)
+  if (ext === 'ole') {
+    const r = await extractLegacy(buf)
+    return { text: r.text, pages: r.pages, ...(r.encrypted ? { encrypted: true } : {}) }
+  }
   if (['md', 'markdown', 'txt', 'csv'].includes(ext)) { const t = buf.toString('utf8'); return { text: t, pages: Math.max(1, Math.ceil(t.length / 1800)) } }
   if (PARTS[ext]) {
     const zip = await JSZip.loadAsync(buf).catch(() => null)
@@ -151,7 +158,7 @@ async function updateState(folder, extra = {}) {
   const [s] = await q(`select count(*)::int as files, count(card)::int as cards, coalesce(sum(size),0)::bigint as size,
                          count(*) filter (where kind = any($2))::int as docs,
                          coalesce(sum(length(card->>'abstract')),0)::int as card_chars, coalesce(sum(length(body)),0)::bigint as text_bytes
-                       from pro_folder_files where folder_id=$1`, [folder.id, ['md', 'markdown', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'hwpx', 'pdf']])
+                       from pro_folder_files where folder_id=$1`, [folder.id, DOC_KINDS])
   const [{ settings }] = await q('select settings from pro_folders where id=$1', [folder.id])
   const fulltext = !!settings?.fulltext || s.docs > FULLTEXT.docs || s.card_chars / 1.5 > FULLTEXT.cardTokens || Number(s.text_bytes) > FULLTEXT.textBytes
   const state = folder.kind === 'linked' && !s.cards ? 'list' : 'cards'
@@ -194,7 +201,7 @@ export async function retryUnreadCards() {
   const rows = await q(`select distinct f.id, f.tenant_id, f.repo_path from pro_folder_files x join pro_folders f on f.id=x.folder_id
                          where x.card is null and x.card_error = any($1) and x.kind = any($2) and f.kind <> 'linked' and ($3::text[] is null or f.tenant_id = any($3))
                            and not (coalesce(f.settings, '{}'::jsonb) ? 'trash')`,
-  [UNREAD, ['docx', 'xlsx', 'pptx', 'hwpx', 'pdf'], served])
+  [UNREAD, ['docx', 'xlsx', 'pptx', 'hwpx', 'pdf', 'doc', 'xls', 'ppt'], served])
   let n = 0
   for (const r of rows) {
     if (!(await fs.stat(path.join(r.repo_path, '.git')).catch(() => fs.stat(path.join(r.repo_path, 'HEAD')).catch(() => null)))) continue

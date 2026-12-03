@@ -56,3 +56,64 @@
 | 메일함 읽기 횟수(사본 없는 첨부 셋) | 메일 맥락 1 + 사본 1 = 2 (MA-C3) |
 | 같은 메일로 두 번째 턴 | 메일 맥락 1 (MA-C3) |
 | Playwright F-MA-11 | 메일 칩만 → 첨부 셋을 작업 공간의 경로로 전달 → 가짜 에이전트가 급여대장 합계 5,490,000 확인 |
+
+## 2026-12-03 에이전트가 Gmail 메일의 첨부를 도구로 읽고 받는다 · 옛 Office 형식(.doc · .xls · .ppt)
+
+스펙 `openspec/specs/google-connect` 「에이전트는 메일의 첨부를 읽고, 필요하면 파일로 이 대화에 받는다」 · 「… 찾은 슬라이드 · 문서의 글을 읽는다」, `folder-find-open` 「문서 본문을 읽는다」 · 서버 `server/lib/google.js`(gmailRead · gmailAttachmentRead · textAnswer) · `server/lib/gmailFiles.js` · `server/lib/legacyOffice.js` · 카탈로그 §113 · 작업 M-1203-07
+
+### 무엇이 있었나
+
+운영 12-03 12:33 실행 기록. 사람이 프로젝트 방에서 「고객 대표에게 전에 보낸 컨설팅 계약서 메일을 찾아, 이번 일에 맞는 새 계약서를 만들어 달라」고 했다. 에이전트(`pgpt-google` 도구)는 `gmail_search`, `gmail_read` 네 번, `drive_search` 순서로 도구를 썼다. 요청에 맞는 메일(계약서 .doc와 비밀유지 계약서 .docx가 붙은 옛 메일)과 Drive의 파일까지 찾았다. 그 뒤에 일어난 일은 다음과 같다.
+
+- `drive_read`는 계약서 두 개를 읽지 못했다. Word 97–2003 `.doc`이었기 때문이다(.docx 비밀유지 계약서는 읽었다).
+- 다른 서버의 `drive_download_file`은 두 번 모두 실패했다.
+- docs.google.com에서 브라우저 작업을 시작했다. 에이전트가 시작한 무인 작업이라 Google 로그인이 없는 빈 브라우저에서 읽기만 했고, 4분 뒤 로그인 화면에서 멈췄다.
+- 사람에게 질문(`request_human_input`)을 남기고, 초안 없이 멈췄다.
+
+같은 일을 Claude Code에서 시키면 그 메일의 첨부를 받아 .doc를 글로 바꾸어 해냈다. Lite의 `gmail_read`는 본문만 돌려주었다. 첨부 목록도, 첨부를 읽을 방법도 없었다.
+
+### 왜 멈췄나(코드에서 확인한 것)
+
+- 첨부를 열 도구가 없었다. `lib/google.js gmailRead`는 `text/plain` 본문만 돌려주었고, 메일 카드의 첨부 경로(`lib/mailAttachments.js agentFile`)는 사람이 메일 시트에서 넣은 칩에만 열려 있었다. 메일 카드가 없는 Gmail 메일에는 쓸 수 없었다.
+- `.doc`를 읽지 못했다. 공용 글 꺼내기(`lib/folders/indexer.js extract`)는 zip 형식(docx · pptx · xlsx · hwpx)과 PDF만 읽었다. 그래서 `drive_read`는 `application/msword`를 「읽을 수 없는 형식」으로 답했다.
+- 브라우저로 간 까닭은 모든 외부 서비스에 붙는 안내(`lib/agent.js connectorHint`)였다. 이 안내는 「① 커넥터 도구 → ② 공개 페이지 → ③ 내장 브라우저(읽기만)」 순서로 하라고 한다. 하지만 무인 작업은 로그인 없이 공개 페이지만 읽으므로 Google 파일에는 접근할 수 없다.
+- 초안 없이 멈춘 까닭은 계획 규칙(`lib/turnPlan.js OFF_PLAN`)이다. 이 규칙은 「파일이 열리지 않음 → 다른 것으로 대신하지 말고 `request_human_input` 으로 묻기」를 따르게 한다. 계약서를 읽을 수 있었다면 이 규칙이 작동할 일이 없었다. 그래서 규칙은 바꾸지 않았다.
+
+### 바꾼 것
+
+- **`gmail_read`가 첨부 목록을 준다.** 결과에 `attachments: [{attachmentId, name, mimeType, size}]`를 넣는다(내용은 넣지 않는다). 파일 이름이 있는 모든 부분을 메일에 붙은 순서대로 넣고, 전달된 메일 안의 첨부도 넣는다. 본문에 끼운 그림(inline + Content-ID인 그림)은 뺀다. 메일 안에 바이트가 들어 있는 작은 부분(attachmentId 없음)은 `part:<부분 id>`로 이름 붙인다. 첨부가 있으면 `note`가 읽는 도구, 받는 도구, 브라우저로는 열 수 없다는 점을 알린다.
+- **`gmail_attachment_read(messageId, attachmentId)`.** 그 사람의 토큰으로 `messages.attachments.get`을 부르고, `drive_read`와 같은 `textAnswer`(2만 자, `too_big` · `no_text` · `encrypted`)로 글을 돌려준다. Gmail은 메일을 읽을 때마다 첨부 id를 새로 준다. 앞서 받은 id로도 바이트는 받을 수 있다. 이름과 형식은 다음 순서로 찾는다. 같은 id의 부분 → 크기가 같은 첨부가 하나뿐이면 그 첨부 → 그래도 없으면 이름 없이 바이트로 형식을 판단한다. 크기가 50MB를 넘는다고 알려진 첨부는 받지 않는다. id 형식은 Gmail에 묻기 전에 확인한다.
+- **`gmail_attachment_save(messageId, attachmentId)`.** 파일 자체가 필요할 때 쓴다(`lib/gmailFiles.js`). 메일 카드의 첨부와 같은 원칙을 따른다.
+  - 비공개 사본: `gmail/<회사>/<사람>/<메일>-<해시16>/attachment.<ext>` (`lib/privateStore.js gmailKey`).
+  - 그 턴의 채팅(`lib/driveWrite.js chatOf` — `drive_upload`와 같은 판단)에 비공개 파일 카드 `{name, ext, size, type, private: {key}, gmailAtt: {messageId, name, subject, from}}`를 올린다. 같은 사본이면 카드는 하나다. Lite 채팅이 아니면 카드를 올리지 않는다.
+  - 에이전트에게 넘기는 방법: 작업 공간이 이 서버에 있으면 `/workspace/uploads/<사람>/mail/<무작위>/<이름>`(`mailAttachments.toWorkspace`), 없으면 사본의 30분 서명 주소.
+  - **턴 중간에 넘긴 파일도 결과물 카드가 되지 않게 한다.** 12-02 노트에 「도구로 열면 턴의 `handed` 에 이어 붙여야 한다」고 남긴 부분이다. `lib/agent.js`가 턴에 `turn.handed = handedOver`를 걸어 두고, 도구는 `resolveCaller`로 찾은 진행 중인 턴의 `handed.hashes` · `paths`에 해시와 경로를 넣는다. 그러면 턴이 끝날 때 `privateCandidate`가 그 바이트를 어떤 이름 · 어떤 위치로 저장해도 카드로 만들지 않는다.
+  - 이 카드는 「이 대화의 파일」이다. `browserFiles.fileCandidates`가 `from: 'mail'`로 세므로 `drive_upload` · `folder_put` · `browser_task`가 이름으로 받는다. 「이 방의 최근 결과물」(`roomOutputs.originOf`)도 「메일 첨부」로 보여 준다. 이음오피스에서 고친 사본은 그 카드의 사본 옆, 이 사람의 `gmail/` 아래에 있을 때만 받는다(`mailAttachments.savePrivateCard`).
+- **옛 Office 형식(`lib/legacyOffice.js`).** `extract`가 이름보다 바이트를 먼저 본다(`readAs`). OLE 파일(D0 CF 11 E0 A1 B1 1A E1)은 이름과 상관없이 스트림으로 종류를 가린다(WordDocument · Workbook/Book · PowerPoint Document · EncryptedPackage). 이름이 옛 형식(.doc 등)인 zip은 새 형식으로 읽는다. `drive_read`, `gmail_attachment_read`, 공유 폴더의 색인 · `folder_read`가 모두 이 함수를 쓰므로 한 번에 옛 형식을 읽게 된다. 형식(MIME) 표와 읽을 수 있는 형식 목록에 `application/msword` · `vnd.ms-excel` · `vnd.ms-powerpoint`를 더했다.
+  - Word: `word-extractor@1.0.4`(MIT, 순수 JS)로 본문 · 글상자 · 각주 · 미주 · 머리글/바닥글을 읽는다. FIB의 `fEncrypted`가 켜져 있으면 읽지 않고 `encrypted`를 돌려준다.
+  - Excel: `cfb@1.2.2`(Apache-2.0, SheetJS, 순수 JS)로 Workbook 스트림을 꺼낸 뒤 BIFF8 레코드를 직접 읽는다. 공유 문자열(CONTINUE 경계 포함) · LABELSST · LABEL · NUMBER · RK · MULRK · FORMULA(+STRING) · BOOLERR을 읽어 시트마다 `## 시트 이름` 아래에 행을 탭으로 이어 쓴다. FILEPASS가 있으면 `encrypted`를 돌려준다. 셀은 20만 개, 글자는 200만 자까지만 읽는다. BIFF5의 글은 CODEPAGE로 풀어 읽는다(가능한 범위에서).
+  - PowerPoint: PowerPoint Document 스트림의 레코드를 따라가며 TextCharsAtom · TextBytesAtom을 읽는다. 마스터(MainMaster)와 노트는 건너뛰어 「Click to edit…」 · 「*」 같은 틀 글은 넣지 않는다. 같은 글은 한 번만 넣고, 장 수는 SlideListWithText의 슬라이드 수로 센다. 증분 저장으로 남은 옛 판의 글이 섞일 수 있다는 한계가 있다.
+  - 파싱은 작업 스레드에서 돌린다(`extractLegacy` — 30초, 힙 256MB). 메일 첨부는 남이 보낸 파일이므로, 망가졌거나 악의적으로 만든 OLE 파일이 서버의 이벤트 루프를 붙잡지 못하게 하려는 것이다. 실패하거나 시간 한도를 넘으면 글 없음으로 처리한다.
+- **에이전트에게 방법을 알리는 것은 도구 설명과 결과로만 한다.** `gmail_read` · `drive_search`의 설명과 결과 `note`는 「첨부와 Drive 파일은 이 도구들로 읽는다 · 브라우저 작업은 이 사람의 Google 에 로그인되어 있지 않아 열 수 없다」고 알린다. `drive_read` · `gmail_attachment_read`의 설명에는 옛 형식과 `encrypted`를 적었다. 사람의 말에서 낱말을 찾는 규칙이나 새 프롬프트 규칙은 더하지 않았다.
+
+### 권한(Gmail 범위)
+
+`users.messages.attachments.get`은 `gmail.readonly`로 부를 수 있다. Lite의 연결(`lib/mail.js GOOGLE_SCOPES`)이 처음부터 이 범위를 요청하므로, 새 범위나 다시 동의할 일은 없다. `gmail_search` · `gmail_read`처럼 새 도구도 범위에 따라 숨기지 않는다(`connector.scopes`에 없음).
+
+### 고른 것과 고르지 않은 것
+
+- **읽기와 받기를 나눈다.** 대부분은 글만 있으면 된다(초안 쓰기). 받기에는 사본 · 카드 · 작업 공간 쓰기가 따르므로, 파일 자체가 필요할 때만 쓰는 도구로 따로 두었다.
+- **메일 카드(`pro_actions`)를 만들지 않는다.** 카드는 메일 시트의 흐름(분류 · 후속 일)에 속한다. Gmail 검색으로 찾은 옛 메일마다 카드를 만들면 홈과 메일 목록을 알아보기 어려워진다. 대신 같은 비공개 저장소 · 서명 주소 · 작업 공간 경로 · `handed` 장치를 쓰고, 키 앞머리만 `gmail/`로 나누었다.
+- **라이브러리.** `.doc`는 따로 구현하지 않고 많이 쓰는 `word-extractor`를 쓴다(필드 · 표 · 조각 표를 다룬다). `.xls` · `.ppt`를 읽는 순수 JS 라이브러리 가운데 SheetJS `xlsx`는 npm에 있는 0.18.5에 알려진 취약점(CVE-2023-30533 · CVE-2024-22363)이 있고, 고친 판은 SheetJS 자체 배포처에만 있다. 남이 보낸 파일을 읽으므로 이를 피했다. 그래서 컨테이너만 `cfb`로 열고, 레코드는 필요한 만큼만 직접 읽었다. 운영 이미지에는 LibreOffice가 없다.
+- **`.hwp`(한글 5.0 바이너리)는 이번에 하지 않았다.** 이것도 OLE이지만 종류를 `null`로 두어 전처럼 글 없음으로 처리한다. 다음에 하기 좋은 일이다.
+
+### 측정 · 확인
+
+| 무엇 | 결과 |
+|---|---|
+| 단위 LO-01…07 · GA-01…09 | 16/16 (Google · DB 없음) |
+| FFO-L1(로컬 DB, 공유 폴더의 .doc · .xls · .ppt) | 통과 · 색인의 문서 수 3 |
+| Playwright F-GA-01…03 | 3/3 — MCP 목록 · 첨부 목록 · .doc/.xls 글 · Drive .doc, 답에 계약서 조항, 비공개 카드 하나 · 같은 바이트 |
+| 같은 시험을 origin/main에서 | GA · LO는 모듈이 없어 실패, F-GA-01은 도구 목록에 `gmail_attachment_read`가 없어 실패, F-GA-02 · 03은 답이 오지 않아 실패, FFO-L1은 binary |
+| 영향을 받는 기존 시험 | 단위 360/360 · DB 통합 86/86 |
+| 견본 크기 | .doc 19.5 KB · .xls 6.5 KB · .ppt 55.5 KB (미리 보기 그림 스트림을 뺌) |

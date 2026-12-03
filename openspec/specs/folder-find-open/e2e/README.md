@@ -14,6 +14,7 @@ cd e2e && PGPT_URL=http://localhost:5191 API_URL=http://127.0.0.1:8791 npx playw
 | 이름과 폴더에 나뉘어 있는 낱말 | `folderFindOpen.test.js` 「붙이지 않아도 찾고, 읽고, 연다」 · 「검색 낱말」 |
 | 어떤 이름에도 없는 낱말 | `folderFindOpen.test.js` 「붙이지 않아도 찾고, 읽고, 연다」(`resume-…`) |
 | 워드 파일을 읽는다 | `folderFindOpen.test.js` 「문서 본문: docx · pptx · hwpx · xlsx 를 unzip 없이 읽는다」 · 「붙이지 않아도…」(folder_read) |
+| 옛 Office 문서를 읽는다 | `folderFindOpen.test.js` FFO-L1(.doc · .xls · .ppt, 견본 `server/test/fixtures/legacy`) · `legacyOffice.test.js` LO-01…06 |
 | 예전에 읽지 못한 문서 | `folderFindOpen.test.js` 「예전 이미지가 읽지 못한 문서는 시작할 때 카드를 다시 만든다」 |
 | 열어 달라고 한 화면 | F-FO-01 · `folderFindOpen.test.js` 「folder_open 의 결과는 파일 카드가 되고 open 을 가진다」 |
 | 같은 사람의 다른 기기 | F-FO-02 · F-FO-04(다른 대화의 카드) |

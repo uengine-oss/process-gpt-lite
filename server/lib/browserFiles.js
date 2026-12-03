@@ -51,9 +51,10 @@ export async function fileCandidates(user, threadId, { deps = {}, all = false } 
     const name = String(c.name || path.posix.basename(String(c.path || c.url || ''))).trim()
     if (!name) continue
     // (a private card — a mail's attachment, a page a task printed — by its private key: read from the private bucket, never an address)
-    // (an edited copy of a mail's attachment is the person's mail, not something the AI made — lib/mailAttachments.js)
+    // (an edited copy of a mail's attachment is the person's mail, not something the AI made — lib/mailAttachments.js; so is a Gmail
+    // attachment the agent took into the chat — lib/gmailFiles.js)
     // (a 「내 PC」 run's card — lib/localAgents/chat.js fileCards: its published copy, by its address or private key)
-    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
+    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt || c.gmailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
       ...(c.localRun?.path ? { local: { folder: String(c.localRun.folder || ''), path: String(c.localRun.path) } } : {}) } })
   }
   // the folder the room works in (its main), as a member
