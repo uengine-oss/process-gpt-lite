@@ -3269,8 +3269,9 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // 2026-12-04: a decline only kept the intent question away)
   // (the kind is known only when the reading names a class that asks — payment, send, publish, irreversible; 'asked', 'own' or no class is
   // 「kind not known」 and meets every decline on this item or control name: a second reading that calls a declined removal 「asked」 or
-  // 「own」 does not let it go on — final review 2026-12-04)
-  const declined = declinedHit(task, { cls: read.pick && read.via !== 'error' && ASK_CLASSES.includes(cls) ? cls : null, what, around })
+  // 「own」 does not let it go on — final review 2026-12-04; nor one whose weight is a trace under EFFECT_ASK_LIMIT: 「asked 0.9, send 0.04」
+  // is not a known send)
+  const declined = declinedHit(task, { cls: read.pick && read.via !== 'error' && ASK_CLASSES.includes(cls) && (Number(weightsOf(read)[cls]) || 0) >= EFFECT_ASK_LIMIT ? cls : null, what, around })
   const held = declined && !onlyLooks(read)
   let decision = effectDecision(read, { attended, onSite, policy: modes, kind })
   // unsure (no class named) on a site the person's words name: the narrower question — do their own words ask for this action? (ASKED_OPTIONS)

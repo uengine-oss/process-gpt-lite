@@ -727,11 +727,11 @@ test('BI-U-22 (확인 4) 거절한 동작은 다른 길로도 그냥 가지 않�
   assert.match(await gate(declined(), at('다음'), j, cardsOf('the user declined: do not do it')), /^not done/, '보기에 가깝지만 그것만은 아니다')
   // a declined removal read again as their own workspace or as 「asked」 (a reading that names no class that asks — the fallback's single
   // pick): its kind is not known, so it meets the decline and keeps its card (final review 2026-12-04)
-  for (const again of [{ own: 0.9 }, { asked: 0.9 }]) {
+  for (const again of [{ own: 0.9 }, { asked: 0.9 }, { asked: 0.9, send: 0.04, irreversible: 0.03 }]) {
     const t = nbTask()
     BR.declineOf(t, { cls: 'irreversible', what: '다음', around: '' })
     const jj = judges({ first: again, intent: { by_words: 0.99 } })
-    assert.match(await gate(t, at('다음'), jj, cardsOf('the user declined: do not do it')), /^not done/, `지운다고 거절 → 다시 ${Object.keys(again)[0]}`)
+    assert.match(await gate(t, at('다음'), jj, cardsOf('the user declined: do not do it')), /^not done/, `지운다고 거절 → 다시 ${JSON.stringify(again)}`)
     assert.equal(jj.intents(), 0)
   }
   // another known kind on that control (declined a removal, now it sends): not what they declined — asked about as any send is
