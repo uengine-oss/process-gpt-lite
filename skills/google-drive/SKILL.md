@@ -8,6 +8,9 @@ metadata:
   hosts: drive.google.com, docs.google.com
   shared_content: docs.google.com
   sign_in: accounts.google.com
+  api: google
+  api_tools: drive_search, drive_read, gmail_attachment_read
+  api_files: /document/d/{id}, /document/u/{n}/d/{id}, /spreadsheets/d/{id}, /spreadsheets/u/{n}/d/{id}, /presentation/d/{id}, /presentation/u/{n}/d/{id}, /file/d/{id}, /file/u/{n}/d/{id}, /drive/folders/{id}, /drive/u/{n}/folders/{id}
 ---
 
 # Google 드라이브에서 파일 찾기 · 올리기 · 받기

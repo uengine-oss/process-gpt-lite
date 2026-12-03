@@ -1238,7 +1238,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (its old last screen goes — the live view shows this run's — and what a restart cut it off at is told to the agent once: earlierNote)
   if (resume) {
     const back = await takeBack(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null,
-      shot: null, interrupted: null,
+      shot: null, interrupted: null, wall: null,
       // (decided again — carried: what it may do now replaces what the card said)
       ...(carried ? { goal, sites: content.sites ?? null, said: content.said ?? null, readOnly: content.readOnly ?? null, readOnlyWhy: content.readOnlyWhy ?? null, confined: content.confined ?? null,
         confinedBy: content.confinedBy ?? null, askFirst: content.askFirst ?? null, askedOk: content.askFirst ? false : null, uploadSites: content.uploadSites ?? null, sharedHosts: content.sharedHosts ?? null } : {}) }, { claim })
@@ -1502,7 +1502,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     // from it needs (its notes, its skill, where it started, its files)
     await updateMessage(userId, card.id, { state: result.state, summary: result.brief, detail: result.detail || '', did: result.did || [], refused: result.refused || [], url: shown(ln.driver.url()) || undefined, shot, stall: null, ...why,
       ...(task.where ? { where: task.where } : {}), ...(byHandOnPc(task) ? { pcKept: task.keep } : {}),
-      notes: task.notes.slice(-20).map((x) => String(x).slice(0, 400)), files: keptFiles(task.files), ...(task.progressCount ? { progress: { count: task.progressCount } } : {}), answered: null, steered: null })
+      notes: task.notes.slice(-20).map((x) => String(x).slice(0, 400)), files: keptFiles(task.files), ...(task.progressCount ? { progress: { count: task.progressCount } } : {}), answered: null, steered: null,
+      // (a sign-in wall or a bot check it met with nobody there, on the page it ended on — pageGate)
+      ...(task.wall && task.wall.host === host ? { wall: task.wall } : {}) })
     say(task, null)
     await setThreadStatus(userId, threadId, null)
     result.url = shown(ln.driver.url())
@@ -1968,6 +1970,8 @@ async function pageGate(s, task, snap) {
     task.gatedUrl = snap.url
     if (task.unattended && (sure(d, 'login_wall') || sure(d, 'captcha'))) {
       task.stats.hints++
+      // (kept on its card when it ends there — lib/agentBrowser.js retryNote tells the agent the attempt ended on a sign-in page)
+      task.wall = { kind: d.choice === 'captcha' ? 'captcha' : 'login', host: hostOf(snap.url) }
       return { snap, hint: `\n[page check: this page is a ${d.choice === 'captcha' ? 'bot check' : 'login wall'} and nobody is available to get past it. Do not try; use the alternative source in the goal, or finish with what you have]` }
     }
     return { snap, hint: '' }

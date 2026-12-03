@@ -180,12 +180,15 @@ export async function recentEnded(userId, threadId, { within = 30, max = 3, hour
     const words = String(c.detail || c.summary || c.reason || '').trim().split(/\n\s*\n/)[0].split(/(?<=[.!?。])\s+/).map((x) => x.trim()).filter(Boolean)
     return { id: r.id, title: c.title || '', state: c.state, need: c.need || '', done: c.state === 'done',
       outcome: cap(words[0] || '', 200), closing: words.length > 1 ? cap(words.at(-1), 200) : '',
-      last: (c.did || []).slice(-3).map((d) => d.text), count: c.progress?.count || 0 }
+      last: (c.did || []).slice(-3).map((d) => d.text), count: c.progress?.count || 0,
+      // (the card itself, as it was written: who started the task and how it may work — byAgent · readOnly · sites · said — decides where a retry
+      // of it goes: lib/agentBrowser.js retryRoute. Never read by the judge's text above)
+      card: { id: r.id, thread_id: threadId, content: c } }
   })
 }
 // (kept for the stopped ones alone)
 export const recentStopped = async (userId, threadId, opts) => (await recentEnded(userId, threadId, opts)).filter((t) => !t.done)
-const stateWord = (t) => (t.done ? L('끝남', 'finished') : t.state === 'cancelled' ? L('사람이 멈춤', 'stopped by the person')
+export const stateWord = (t) => (t.done ? L('끝남', 'finished') : t.state === 'cancelled' ? L('사람이 멈춤', 'stopped by the person')
   : t.need === 'limit' ? L('동작 한도에서 멈춤', 'stopped at the action limit')
     : t.state === 'failed' ? L('실패', 'failed') : L('끝내지 못하고 멈춤', 'stopped before it was done'))
 export const RESUME_QUESTION = () => L('사용자가 이번에 한 말은 아래 브라우저 작업과 어떤 관계인가?', 'How does what the person said now relate to the browser tasks below?')
