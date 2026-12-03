@@ -3,7 +3,8 @@
 // openspec/specs/browser-handoff 「서버가 다시 시작돼도 …」, ADR openspec/adr/2026-12-03-browser-task-lease.md, 서버 lib/browserLease.js).
 //   F-BK-01 PC: 끊긴 카드의 「다시 하기」 → 작업이 이어져 시험장을 열고 카드에서 묻는다(「선택 필요」, 물음 카드)
 //   F-BK-02 PC · 휴대폰 390: 그때 BFF 가 죽고(SIGKILL) 새 BFF 가 뜬다 → 작업 카드는 「끊김 · …」 · 「끊기기 전에 묻던 것」 · 「다시 하기」,
-//           물음 카드는 닫힘(단추 없음), 그 물음 카드에 답을 보내도 409 — 예전처럼 ✓ 승인으로 보이고 아무 일도 없지 않다
+//           물음 카드는 닫힘(단추 없음), 그 물음 카드에 답을 보내도 409 — 예전처럼 ✓ 승인으로 보이고 아무 일도 없지 않다. 아직 열려 있는
+//           물음 카드라도 그 작업이 이 BFF 에서 기다리지 않으면(닫히지 못하고 남은 카드) 답은 409, 카드는 그때 닫힌다(독립 검토 12-03)
 //   F-BK-03 PC: 새 BFF 에서 「다시 하기」 → 모델은 한 일과 끊기기 전의 물음을 듣고 다시 묻는다 → 고르면 끝까지(완료) · 두 번째 「다시 하기」는 409
 //   F-BK-04 PC: 카드를 기다리는 중 BFF 가 멈추라는 신호(SIGTERM — 배포)를 받으면 그 BFF 가 스스로 곧바로 카드를 「끊김」으로 바꾸고 끝난다
 // 이 파일이 BFF(PRO_BACKGROUND=0, PRO_BROWSER_SWEEP=1, 박동 1초 · 임대 4초)와 Vite 를 띄우고, BFF 만 같은 포트로 다시 띄운다. 가짜 모델
@@ -199,6 +200,15 @@ test('F-BK-02 PC · 휴대폰 390: 기다리는 중 BFF 가 죽고(SIGKILL) 새 
   const late = await api(`/choices/${firstAsk.id}`, { method: 'POST', body: { value: ACCOUNTS[0] } })
   expect(late.status).toBe(409)
   expect((await choicesOf(first)).find((x) => x.id === firstAsk.id).content.state).toBe('expired')
+  // a question card still open whose task does not wait here (one the cut could not close): the answer is refused and the card closes then
+  const [{ id: stray }] = await S.q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','choice',$2) returning id::text as id`,
+    [mainThread, { taskId: first, question: QUESTION, options: ACCOUNTS, state: 'pending' }])
+  const lone = await api(`/choices/${stray}`, { method: 'POST', body: { value: ACCOUNTS[1] } })
+  expect(lone.status).toBe(409)
+  expect(lone.body.state).toBe('expired')
+  expect((await S.q('select content from pro_messages where id=$1', [stray]))[0].content).toMatchObject({ state: 'expired', cutOff: true })
+  expect((await S.q('select content from pro_messages where id=$1', [stray]))[0].content.value).toBeUndefined()
+  await S.q('delete from pro_messages where id=$1', [stray])
   for (const [opts, tag] of [[DESK, 'desk'], [PHONE, 'phone']]) {
     const p = await open(browser, opts)
     const card = row(p, first)
@@ -223,7 +233,9 @@ test('F-BK-03 PC: 새 BFF 에서 「다시 하기」 → 한 일 · 묻던 것�
   const p = await open(browser, DESK)
   const card = row(p, first)
   calls.length = 0
-  await card.getByTestId('task-resume').click()
+  // (the press's own request lands first — the click returns before its request does; then a second press is refused)
+  const [pressed] = await Promise.all([p.waitForResponse((r) => r.url().includes('/api/browser/again')), card.getByTestId('task-resume').click()])
+  expect(pressed.status()).toBe(200)
   const twice = await api('/browser/again', { method: 'POST', body: { taskId: first } })
   expect(twice.status).toBe(409)
   await expect(card.locator('.ctl .attn')).toContainText('선택 필요', { timeout: 60_000 })

@@ -197,9 +197,14 @@ process.on('unhandledRejection', (e) => console.warn('[unhandled]', e?.message |
 // the server is stopped (a new pod, a restart): the browser tasks it holds are cut off on their cards — 「끊김 · … — 다시 하기」, never left
 // 「입력 필요」 with a card that answers nothing (lib/browserLease.js, 2026-12-03) — and the run journal's last rows (with those lines) are written
 // — at most three seconds (lib/runJournal.js)
+// (the tasks stop before their cards are read — lib/browser.js interruptHeld; the journal is written beside the cuts, never after the
+// notices: the three seconds are not spent waiting on those)
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.once(sig, () => {
-    const last = browser.interruptHeld().catch((e) => console.warn('[browser-lease] stop', String(e?.message || e).slice(0, 80))).then(() => journal.flush()).catch(() => 0)
+    const last = Promise.all([
+      browser.interruptHeld({ flush: () => journal.flush() }).catch((e) => console.warn('[browser-lease] stop', String(e?.message || e).slice(0, 80))),
+      journal.flush().catch(() => 0),
+    ])
     Promise.race([last, new Promise((r) => setTimeout(r, 3000).unref())]).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143))
   })
 }
@@ -1291,7 +1296,7 @@ app.post('/api/browser/input', auth, async (req, res) => {
 app.post('/api/choices/:msgId', auth, async (req, res) => {
   const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='choice'`, [req.params.msgId, req.user.id])
   if (!m) return res.status(404).end()
-  const gone = L('이 물음은 더 이상 기다리지 않아요. 작업 카드에서 「다시 하기」를 누르면 이어서 해요.', 'This question is no longer waiting. Press "Try again" on the task card to go on.')
+  const gone = L('이 물음은 더 이상 기다리지 않아요. 작업 카드에서 「다시 하기」를 누르면 이어서 해요.', 'This question is no longer waiting. Press "Do it again" on the task card to go on.')
   if (m.content?.state && m.content.state !== 'pending') return res.status(409).json({ error: gone, state: m.content.state })
   const taskId = m.content?.taskId ? String(m.content.taskId) : null
   if (taskId && !browser.waitingFor(req.user.id, taskId)) {
@@ -1306,17 +1311,15 @@ app.post('/api/choices/:msgId', auth, async (req, res) => {
   browser.resume(req.user.id, browser.choseLine(value), taskId)
   res.json({ ok: true })
 })
-// 「다시 하기」 on a task card cut off by a restart (lib/browserLease.js, need 'restart'): that task again on its own card, from where it
-// stopped (lib/agent.js resumeTask — the result goes to the chat as any task's). Once: a second press, or one on another device, finds it
-// already taken again (409).
+// 「다시 하기」 on a task card cut off by a restart (lib/browserLease.js again, need 'restart'): claimed in one statement — queued, held by
+// this server — then that task again on its own card, from where it stopped (lib/agent.js resumeTask — the result goes to the chat as any
+// task's); a resume that does not get going puts the card back. Once: a second press, or one on another device, finds it already taken
+// again (409).
 app.post('/api/browser/again', auth, async (req, res) => {
-  const id = String(req.body?.taskId || '')
-  if (!browserLease.uuids([id]).length) return res.status(400).json({ error: 'taskId' })
-  const [m] = await q(`update pro_messages m set content = m.content || jsonb_build_object('resumedAt', now()) from pro_threads t
-                        where m.id=$1 and t.id=m.thread_id and t.user_id=$2 and m.kind='task' and m.content->>'state'='failed' and m.content->>'need'='restart'
-                          and coalesce(m.content->>'resumedAt', '') = '' returning m.id::text as id, m.thread_id::text as thread_id`, [id, req.user.id])
-  if (!m) return res.status(409).json({ error: L('이 작업은 이미 다시 시작했거나, 이어서 할 수 있는 작업이 아니에요.', 'This task was already started again, or it is not one that can go on.') })
-  resumeTask({ user: req.user, threadId: m.thread_id, id: m.id })
+  const r = await browserLease.again({ userId: req.user.id, taskId: req.body?.taskId, live: (id) => browser.heldTasks().has(id),
+    resume: ({ threadId, id, claim }) => resumeTask({ user: req.user, threadId, id, claim }) })
+  if (r.status === 400) return res.status(400).json({ error: 'taskId' })
+  if (r.status === 409) return res.status(409).json({ error: L('이 작업은 이미 다시 시작했거나, 이어서 할 수 있는 작업이 아니에요.', 'This task was already started again, or it is not one that can go on.') })
   res.json({ ok: true })
 })
 app.post('/api/browser/resume', auth, (req, res) => { browser.resume(req.user.id, req.body.text, req.body?.taskId ? String(req.body.taskId) : null); res.json({ ok: true }) })
@@ -1392,14 +1395,17 @@ const server = app.listen(config.port, async () => {
   // to it (looked at again until they are over or their holder goes silent). lib/browserLease.js · ADR 2026-12-03-browser-task-lease
   await browserLease.startSweep().first
   // a vault request whose task is no longer under way anywhere answers nothing
-  await q(`update pro_messages v set content = v.content || '{"state":"expired"}'::jsonb where v.kind='vault' and v.content->>'state'='pending'
-             and not exists (select 1 from pro_messages t where t.id::text = v.content->>'taskId' and t.kind='task' and t.content->>'state' in ('running','needs_input','queued'))`)
+  // (the database in recovery at start: tried again later — browserLease.retrying — and the start goes on: pollers, workers)
+  await browserLease.retrying(() => q(`update pro_messages v set content = v.content || '{"state":"expired"}'::jsonb where v.kind='vault' and v.content->>'state'='pending'
+             and not exists (select 1 from pro_messages t where t.id::text = v.content->>'taskId' and t.kind='task' and t.content->>'state' in ('running','needs_input','queued'))`), { label: 'vault reset' }).first
   // …and nothing waits on the person for them any more: their notices go (lib/askPerson.js — the Home lists only live ones anyway)
   // (by the task cards' own state: a wait another server still holds keeps its notice)
   await ASK.resetTaskAsks().catch((e) => console.warn('[ask] reset', e.message))
-  await q(`update pro_threads set status=null where status is not null`)
+  // (these two only at start — later they would undo what is live: a database that does not answer now leaves them, and the start goes on)
+  await q(`update pro_threads set status=null where status is not null`).catch((e) => console.warn('[start] room status reset', String(e?.message || e).slice(0, 80)))
   // turns wait their turn in memory (lib/turns.js): a message still marked 대기 will not be answered now
   await q(`update pro_messages set content = (content - 'queued') || '{"dropped":true}'::jsonb where role='user' and content ? 'queued'`)
+    .catch((e) => console.warn('[start] queued turns reset', String(e?.message || e).slice(0, 80)))
   mail.startPoller()
   // what grows by itself on this server and in storage (2026-11-30): people's browser profiles emptied of all but their sign-ins when too
   // big or long unused (lib/browserProfiles.js), and a file card's own copy in storage once a shared folder holds the same content

@@ -17,7 +17,7 @@ import { chat } from './llm.js'
 import { emit } from './bus.js'
 import { candidates, useItem, putItem, setStatus, audit, normSite, ownerDomain } from './vault.js'
 import { addMessage as addRow, updateMessage as updateRow, setThreadStatus as setThreadRow } from './store.js'
-import { q, admin } from './supa.js'
+import { q, qQuick, admin } from './supa.js'
 import { decide, sure } from './decide.js'
 import { config } from '../config.js'
 import { L, isEn } from './lang.js'
@@ -50,7 +50,7 @@ import * as J from './runJournal.js'
 import { approvalPolicy, recordAudit } from './browserApprovals.js'
 import { refusalOf } from './pushActions.js'
 // which server holds a task under way, and its card when that server is gone (2026-12-03, M-1202-08)
-import { SERVER_ID, heldNow, interruptRows, uuids, OPEN as OPEN_STATES } from './browserLease.js'
+import { SERVER_ID, heldNow, hold, interruptRows, uuids, OPEN as OPEN_STATES } from './browserLease.js'
 
 export { STEP } from './browserSteps.js'
 export { PARALLEL } from './browserCapacity.js'
@@ -116,10 +116,53 @@ export const _frameHook = (userId, d, data, url) => hooksFor(userId, sessionRec(
 const addMessage = (userId, threadId, role, kind, content) => (threadId ? addRow(userId, threadId, role, kind, content) : Promise.resolve(null))
 function updateMessage(userId, id, content) {
   const c = loose.get(String(id || ''))
-  if (!c) return updateRow(userId, id, content)
+  if (!c) {
+    const key = String(id || '')
+    // (a card this server no longer holds — cut off, or taken by another server's 「다시 하기」: its task here writes nothing more to it)
+    if (lost.has(key)) return Promise.resolve(null)
+    if (holding.has(key)) return updateHeld(userId, key, content)
+    return updateRow(userId, id, content)
+  }
   Object.assign(c.content, noShot(content))
   if (OVER.has(c.content.state) && !c.endedAt) c.endedAt = Date.now()
   return Promise.resolve({ id, content: c.content })
+}
+// ---- the cards this server holds (lib/browserLease.js — 2026-12-03, M-1202-08; independent review 12-03) ----
+// A card whose held says this server (a new task's, a resumed one's, a Google connection's) is written only while it still does: a sweep
+// on another server that found this one silent past the lease, this server's own stop, or another server's 「다시 하기」 took it — then
+// the task here stops (lose) and nothing of it reaches the card again (before, its later writes put 「진행 중」 back over 「끊김」 while a
+// second run of it went on elsewhere: two browsers acting as the person). id → the run that holds it (a run's end lets go of its own only)
+const holding = new Map()
+// the cards whose task here was let go because the card is no longer this server's (the newest few hundred)
+const lost = new Set()
+function holdCard(id, run) {
+  lost.delete(String(id))
+  holding.set(String(id), run)
+}
+function letGo(id, run) {
+  if (holding.get(String(id)) === run) holding.delete(String(id))
+}
+async function updateHeld(userId, id, content) {
+  const [m] = await q(`update pro_messages set content = content || $2::jsonb where id=$1::uuid and content->'held'->>'by' = $3 returning *`, [id, JSON.stringify(content), SERVER_ID])
+  if (m) { emit(userId, 'message', m); return m }
+  if (holding.has(id)) lose(id, 'write')
+  return null
+}
+// The card is no longer this server's: its task here stops at once (the step under way, the wait on the person, its place in line — as
+// cancel does) and writes nothing more — no 「취소함」, no line in the chat, no room status. why: what found it out (a beat, a write, a stop)
+function lose(id, why = '') {
+  const key = String(id || '')
+  if (!key || lost.has(key)) return
+  holding.delete(key)
+  lost.add(key)
+  while (lost.size > 500) lost.delete(lost.values().next().value)
+  for (const s of sessions.values()) {
+    if (!underWay(s, key)) continue
+    const t = taskById(s, key) || s.queue.find((x) => x.task.id === key)?.task || null
+    if (t) t.notOurs = true
+    console.warn(`[browser-lease] task ${key}: its card is no longer this server's (${why}) — stopped here`)
+    cancel(s.userId, key)
+  }
 }
 const setThreadStatus = (userId, threadId, status) => (threadId ? setThreadRow(userId, threadId, status) : Promise.resolve())
 
@@ -949,14 +992,36 @@ export async function runBrowserTask(args) {
   }
 }
 // The task an earlier card stood for, to go on with: its goal, inputs, page, what it did and noted. Only the person's own, and only
-// one that is over (a task still running, waiting or in line is answered or cancelled on its card).
-async function earlierTask(userId, id) {
-  if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) return null
+// one that is over (a task still running, waiting or in line is answered or cancelled on its card) — or, to resume it, one this server
+// claimed for 「다시 하기」 (lib/browserLease.js again: queued, held here, resumedAt) by this very claim (claim: its token, held.run) with no
+// task of it here yet: another resume (the chat's 「다시 시도」 on this server) never takes a claimed card — confirmation review 12-03.
+// → { m } (the card to go on with), or { open: true } (the card is under way — here, claimed, or on another server: another run has it),
+// or {}
+async function earlierTask(userId, id, { resume = false, claim = null } = {}) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) return {}
   const s = sessions.get(userId)
-  if (s && underWay(s, id)) return null
+  if (s && underWay(s, id)) return { open: true }
   const [m] = await q(`select m.id, m.thread_id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='task'`, [id, userId])
-  return m && ['needs_review', 'failed', 'cancelled', 'done'].includes(m.content?.state) && m.content.goal ? m : null
+  const c = m?.content || {}
+  const claimed = resume && !!claim && c.state === 'queued' && c.held?.by === SERVER_ID && c.held?.run === claim && !!c.resumedAt
+  if (m && (['needs_review', 'failed', 'cancelled', 'done'].includes(c.state) || claimed) && c.goal) return { m }
+  return m && OPEN_STATES.includes(c.state) ? { open: true } : {}
 }
+// A resumed task takes its card back (the patch: what it says now it runs again): held by this server on the database's clock, by this run
+// (held.run — the claim's own token when a 「다시 하기」 claimed it, else a new one), only while the card is over — or still held by that
+// claim — so two resumes of one card never both run (another server's claim, a sweep that cut the claim off meanwhile, or a resume that
+// took it first, wins). → the card, or null
+async function takeBack(userId, id, patch, { claim = null } = {}) {
+  const [m] = await q(`update pro_messages set content = content || $2::jsonb || jsonb_build_object('held', jsonb_build_object('by', $3::text, 'at', now(), 'run', $5::text))
+                        where id=$1::uuid and kind='task' and (($6::boolean is not true and content->>'state' <> all($4))
+                          or ($6::boolean and content->>'state' = 'queued' and content->'held'->>'by' = $3 and content->'held'->>'run' = $5 and coalesce(content->>'resumedAt', '') <> ''))
+                        returning *`, [id, JSON.stringify(patch), SERVER_ID, OPEN_STATES, claim || crypto.randomUUID(), !!claim])
+  if (m) emit(userId, 'message', m)
+  return m || null
+}
+// (a resume that finds its card already taken by another run of it — a 「다시 하기」, a resume that came first — says nothing: the card shows
+// the run that has it, and a line 「이어서 할 작업을 찾지 못했어요」 in the chat would only be noise)
+const takenResult = () => ({ state: 'cancelled', taken: true, summary: '', brief: '', notes: [], stats: newStats() })
 // The person's own words that started a task the agent started, from its card: kept there since 2026-12-03 (content.said); an older card's
 // are the person's typed message just before it in their thread (content.typed — lib/agent.js; not one Lite composed, a handback or a
 // routine's; within 30 minutes of the card — an older one is not this task's request), with those of the card it carried on from
@@ -994,16 +1059,24 @@ export const readOnlyNote = () => L(...READ_ONLY_NOTES)
 // (taken off in either language — the card may have been made while the other one was on)
 const withoutReadOnly = (goal) => READ_ONLY_NOTES.reduce((g, n) => g.split(n).join(''), String(goal || ''))
 // What the agent is told about the work before (a resumed task, or one that carries on from it)
+// A card cut off by a restart (lib/browserLease.js — content.interrupted, kept on it until the resumed task takes it back) says what was
+// done only as of its last beat or of the moment its server stopped it: the last action may be missing, so the list is not said to be
+// complete — the page is looked at before anything that sends, posts, buys or creates is done again (independent review 12-03)
+export const RESTART_NOTE = () => L('앞에 적은 작업 내역에는 중단되기 직전의 마지막 동작이 빠져 있을 수 있어요. 무언가를 보내거나 올리거나 사거나 만드는 동작을 다시 하기 전에, 먼저 페이지에서 이미 완료됐는지 확인하세요.',
+  'The list of what was already done may miss the last action before it was cut off. Before repeating anything that sends, posts, buys or creates, look at the page first and check whether it already happened.')
 function earlierNote(e, { instruction = '' } = {}) {
   const did = (e.did || []).map((d) => `- ${d.text}`).join('\n')
   const notes = (e.notes || []).map((n) => `- ${n}`).join('\n')
   const why = String(e.reason || e.summary || '').split('\n')[0].slice(0, 300)
-  // (cut off by a restart while it waited for the person — lib/browserLease.js: that answer never came)
-  const cut = e.need === 'restart' && e.interrupted?.question ? String(e.interrupted.question).slice(0, 300) : ''
+  // (cut off by a restart — lib/browserLease.js: need 'restart', or claimed again by 「다시 하기」 — and what it waited for then: that answer
+  // never came)
+  const cutOff = !!(e.interrupted && typeof e.interrupted === 'object')
+  const cut = cutOff && e.interrupted.question ? String(e.interrupted.question).slice(0, 300) : ''
   return [instruction
     ? `This continues an earlier browser task ("${e.title}"). The person's new instruction for it: ${instruction}\nFollow the instruction; reuse what the earlier task already made (its page, its notebook or document) instead of starting over.`
-    : `This task was stopped before it was finished${why ? ` (${why})` : ''}. It is resumed now with a fresh budget of actions. Go on from where it stopped; do not redo what is already done.`,
+    : `This task was stopped before it was finished${why ? ` (${why})` : ''}. It is resumed now with a fresh budget of actions. Go on from where it stopped${cutOff ? '.' : '; do not redo what is already done.'}`,
   did ? `What was already done (oldest first):\n${did}` : '',
+  cutOff ? RESTART_NOTE() : '',
   notes ? `Facts recorded so far:\n${notes}` : '',
   cut ? `When it was cut off it was waiting for the person to answer: "${cut}". That answer never came: do not assume one — if the question still matters when you get there, ask it again.` : '',
   e.url ? `The page it was on last: ${shown(e.url)}` : ''].filter(Boolean).join('\n\n')
@@ -1068,13 +1141,15 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // sign-in hosts — lib/agentBrowser.js startTask): another host opens only after the person approves it on a card (leaveGate)
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
   if (noChat) threadId = null
   // the task to go on with: the same card (resume) or a new one that carries on from it (from)
-  const earlier = (resume || from) && !noChat ? await earlierTask(userId, resume || from) : null
+  const found = (resume || from) && !noChat ? await earlierTask(userId, resume || from, { resume: !!resume, claim }) : {}
+  const earlier = found.m || null
+  if (resume && !earlier && found.open) return takenResult()
   if ((resume || from) && !earlier) {
     const reason = L('이어서 할 작업을 찾지 못했어요. 같은 말로 다시 시켜 주세요.', "I couldn't find the task to go on with. Ask again in the same words.")
     return { state: 'failed', need: 'other', reason, summary: reason, brief: reason, notes: [], stats: newStats() }
@@ -1152,16 +1227,28 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (skill: the browser skill it runs — the router reads the card as one line with it, lib/turnPlan.js taskLine; a resumed task keeps its
   // own card: it says it runs again)
   // (conv: the conversation — a project's sub-topic — the task works for, when the caller knows it: lib/projectTopics.js taskRows)
-  // (held: this server holds it — lib/browserLease.js; said again every beat while it is under way)
-  const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), held: heldNow(), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
+  const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
     ...(conv && !String(conv).startsWith('none:') ? { conv: String(conv) } : {}),
     ...(askFirst && !unattended ? { askFirst, askedOk: false } : {}),
     ...(byAgent ? { byAgent: true, sites, ...((ownWords) => (Array.isArray(ownWords) ? { said: ownWords.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}))(Array.isArray(saidOwn) ? saidOwn : said), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
-  const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', content)
-  if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null, held: heldNow(),
-    // (decided again — carried: what it may do now replaces what the card said)
-    ...(carried ? { goal, sites: content.sites ?? null, said: content.said ?? null, readOnly: content.readOnly ?? null, readOnlyWhy: content.readOnlyWhy ?? null, confined: content.confined ?? null,
-      confinedBy: content.confinedBy ?? null, askFirst: content.askFirst ?? null, askedOk: content.askFirst ? false : null, uploadSites: content.uploadSites ?? null, sharedHosts: content.sharedHosts ?? null } : {}) })
+  // (held: this server holds it — lib/browserLease.js; written again at once on the database's clock, and every beat while it is under way)
+  const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', { ...content, held: heldNow() })
+  // (this run holds the card: its writes are made only while the card is still this server's — updateMessage)
+  const holder = {}
+  // (its old last screen goes — the live view shows this run's — and what a restart cut it off at is told to the agent once: earlierNote)
+  if (resume) {
+    const back = await takeBack(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null,
+      shot: null, interrupted: null,
+      // (decided again — carried: what it may do now replaces what the card said)
+      ...(carried ? { goal, sites: content.sites ?? null, said: content.said ?? null, readOnly: content.readOnly ?? null, readOnlyWhy: content.readOnlyWhy ?? null, confined: content.confined ?? null,
+        confinedBy: content.confinedBy ?? null, askFirst: content.askFirst ?? null, askedOk: content.askFirst ? false : null, uploadSites: content.uploadSites ?? null, sharedHosts: content.sharedHosts ?? null } : {}) }, { claim })
+    // (taken meanwhile — another server's 「다시 하기」, or a resume already under way: this one does not run, and says nothing)
+    if (!back) return takenResult()
+    holdCard(card.id, holder)
+  } else if (!noChat && card?.id) {
+    holdCard(card.id, holder)
+    await hold(card.id).catch((err) => console.warn('[browser-lease] hold', String(err?.message || err).slice(0, 80)))
+  }
   s.planning.set(card.id, false)
   s.planned.set(card.id, threadId)
   try { onCard?.(card.id) } catch { /* the caller's own */ }
@@ -1253,6 +1340,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     stats: newStats({ llm: resume ? 0 : 1 }) }
   task.stats.plan_ms = Date.now() - t0
   task.cancelled = cancelledEarly
+  // (its card stopped being this server's while the plan was made — lose: nothing of it is written)
+  if (lost.has(String(card.id))) task.notOurs = true
   if (ln) ln.task = task
   else if (!task.cancelled) {
     console.log(`[browser] task ${card.id} waits in line ${room.ok ? '' : `(${room.why}) `}behind '${ahead?.title || '-'}'${blocker ? ' (it waits for the person)' : ''}${offer ? ` · offer ${offer.default}` : ''}`)
@@ -1262,6 +1351,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     ln = laneById(s, task.id)
   }
   if (task.cancelled) {
+    task.ending = true
     const why = task.cancelWhy || L('시작하기 전에 취소했어요.', 'Canceled before it started.')
     await updateMessage(userId, card.id, { state: 'cancelled', reason: '', blocked: null, offer: null, order: null, summary: why })
     // (the browser was taken for it while it planned — on the PC that said begin: it is let go again — and its place is given back)
@@ -1272,7 +1362,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
       await releaseFresh(ln)
       releaseLane(s, ln)
     }
-    return { state: 'cancelled', summary: '', notes: [], stats: task.stats, taskId: task.id }
+    return { state: 'cancelled', summary: '', notes: [], stats: task.stats, taskId: task.id, ...(task.notOurs ? { lost: true } : {}) }
   }
   if (queued) await updateMessage(userId, card.id, { state: 'running', reason: '', blocked: null, offer: null, order: null, pcLine: null, ...(noFront ? { noFront: null } : {}) })
   // a page left stuck by the task before (a script that never returns) is not this task's problem: a fresh tab or browser
@@ -1285,6 +1375,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     try { where = await takeBrowser(userId, ln, { own, unattended, startUrl, noPrivate: guarded, fresh, reuse, where: route.where, person }) } catch (err) { notTaken = err }
   }
   if (!where) {
+    task.ending = true
     console.warn(`[browser] task ${card.id}: no browser — ${notTaken?.message}`)
     jot(task, 'no_browser', { error: String(notTaken?.message || '').slice(0, 200), ...(notTaken?.stuck ? { stuck: true } : {}) })
     // (a page of the person's browser that stopped answering while another task works in it: the browser is not opened again under that task)
@@ -1363,6 +1454,13 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   await downloadsKept(task)
   // its turns are over: words said from now on are not for it (they go the way of an ended task — lib/agent.js readResume)
   task.over = true
+  // its card is no longer this server's (cut off — a sweep, this server's stop — or taken by another server's 「다시 하기」): it ends here
+  // without a word on the card, in the room or in the chat — the card says 「끊김」, or another run of it is under way elsewhere
+  if (task.notOurs) {
+    console.log(`[browser] task ${task.id} let go here: its card is no longer this server's · ${task.stats.turns} turns`)
+    jot(task, 'end', { state: 'cancelled', lost: true, ms: Date.now() - t0, turns: task.stats.turns })
+    return { state: 'cancelled', lost: true, summary: '', brief: '', notes: task.notes, stats: task.stats, taskId: task.id }
+  }
   if (task.cancelled) result = { state: 'cancelled', summary: task.cancelWhy || L('작업을 취소했어요.', 'I canceled the task.') }
   else if (result.state === 'done' && !ended) {
     // the budget ran out (lib/browserProgress.js: more blocks only while the rounds made progress): never 「같은 화면에서 멈춤」 —
@@ -1440,6 +1538,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   } finally {
     s.planning.delete(card.id)
     s.planned.delete(card.id)
+    letGo(card.id, holder)
     const left = [lane, ln].find((l) => l && s.lanes.has(l))
     if (left) {
       // (the browser taken for it while it planned lands first: nothing opened for it is left behind)
@@ -3603,7 +3702,8 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   if (s0?.queue.length) refreshQueue(task.userId, s0)
   if (timer) clearInterval(timer)
   // a card the user never answered (cancel, takeover) should not stay actionable
-  if (posted) await q(`update pro_messages set content = content || '{"state":"expired"}'::jsonb where id=$1 and content->>'state'='pending'`, [posted.id])
+  // (a task let go because its card is no longer this server's — lose: its question closes as a cut-off one, 「다시 하기」 on the task card)
+  if (posted) await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending'`, [posted.id, task.notOurs ? '{"state":"expired","cutOff":true}' : '{"state":"expired"}'])
   // cancelled while it waited: the task's end writes its card (「취소함」) — this wait must not put 「진행 중」 back after it (the replay harness,
   // 2026-11-25: four runs left the card running)
   if (task.cancelled || task.over) return answer
@@ -3872,29 +3972,67 @@ export function heldTasks() {
   return out
 }
 // Every beat (index.js — every server that runs browser tasks): this server still holds these cards — the database's time, so a sweep on
-// another server reads it on one clock — with what each task has done so far. Written without a screen event (nothing on the card
-// changes for the person). → how many cards were written
-export async function beat({ query = q, me = SERVER_ID } = {}) {
+// another server reads it on one clock — with what changed of each task's work since the last beat (never the whole card again: did,
+// notes and progress only when they changed). One statement for all of them, on the pool whose queries answer within seconds or fail
+// (lib/supa.js qQuick — a beat that hung would keep the cards silent: independent review 12-03). Written without a screen event (nothing
+// on the card changes for the person), and only on a card still open and still this server's: a card that is no longer (cut off by a
+// sweep that found this server silent past the lease, or taken by another server's 「다시 하기」) has its task here stopped — lose.
+// → how many cards were written
+const beaten = new Map() // card id → what of its work its card has (workSig)
+const workSig = (w) => `${w.did?.length || 0}|${w.did?.at(-1)?.text || ''}|${w.notes?.length || 0}|${w.notes?.at(-1) || ''}|${w.progress?.count || 0}`
+export async function beat({ query = qQuick, me = SERVER_ID } = {}) {
   const held = heldTasks()
+  for (const id of [...beaten.keys()]) if (!held.has(id)) beaten.delete(id)
+  const ids = uuids([...held.keys()]).filter((id) => holding.has(id) && !lost.has(id))
+  if (!ids.length) return 0
+  const list = ids.map((id) => { const w = workSoFar(held.get(id)); const sig = workSig(w); return { id, sig, patch: sig === beaten.get(id) ? {} : w } })
+  let rows
+  try {
+    rows = await query(`with x as (select * from jsonb_to_recordset($1::jsonb) as x(id uuid, patch jsonb)),
+                          u as (update pro_messages m set content = m.content || x.patch || jsonb_build_object('held', coalesce(m.content->'held', '{}'::jsonb) || jsonb_build_object('by', $2::text, 'at', now()))
+                                  from x where m.id = x.id and m.kind='task' and m.content->>'state' = any($3) and m.content->'held'->>'by' = $2 returning m.id)
+                        select x.id::text as id, u.id is not null as beat, m.content->'held'->>'by' as by, m.content->>'state' as state
+                          from x left join u on u.id = x.id left join pro_messages m on m.id = x.id`,
+    [JSON.stringify(list.map(({ id, patch }) => ({ id, patch }))), me, OPEN_STATES])
+  } catch (e) {
+    // (the database did not answer in time: nothing is known of the cards — the next beat says it again)
+    console.warn('[browser-lease] beat', String(e?.message || e).slice(0, 80))
+    return 0
+  }
   let n = 0
-  for (const id of uuids([...held.keys()])) {
-    const r = await query(`update pro_messages set content = content || $2::jsonb || jsonb_build_object('held', jsonb_build_object('by', $3::text, 'at', now()))
-                            where id=$1::uuid and kind='task' and content->>'state' = any($4) returning id`, [id, JSON.stringify(workSoFar(held.get(id))), me, OPEN_STATES]).catch(() => [])
-    n += r.length
+  for (const r of rows) {
+    if (r.beat) { n++; beaten.set(r.id, list.find((x) => x.id === r.id)?.sig); continue }
+    if (!holding.has(r.id)) continue
+    // anyone else's, or no holder, or no card: not ours any more — and a card ended by someone else while its task here still works (every
+    // end of a task here sets over or ending before it writes the card, and a cancelled one is ending already: those are left alone —
+    // confirmation review 12-03: stopping them reached the shared signed-in browser)
+    const t = held.get(r.id)
+    if (r.by !== me) lose(r.id, 'beat')
+    else if (!OPEN_STATES.includes(r.state) && t && !t.over && !t.ending && !t.cancelled) lose(r.id, 'beat: over')
   }
   return n
 }
-// This server is told to stop (SIGTERM — a deploy's restart): the cards of the tasks it holds are cut off now, with what each has done so
-// far, rather than left 「진행 중」 · 「입력 필요」 until the next server finds them. → the ids cut off
-export async function interruptHeld({ query = q, interrupt = interruptRows } = {}) {
+// This server is told to stop (SIGTERM — a deploy's restart): the tasks it holds stop first — nothing they do from here reaches the
+// person's account or their card — and then their cards are cut off with what each had done (independent review 12-03: the snapshot was
+// taken while the tasks kept acting). A step already under way lands in its task's log within settleMs, or is left out — the resumed task
+// is told the list may miss the last action (earlierNote). What each one asked is taken from the task itself (its question card closes as
+// it stops). flush: the run journal, written beside the notices (lib/browserLease.js interruptRows). → the ids cut off
+export async function interruptHeld({ query = q, interrupt = interruptRows, me = SERVER_ID, settleMs = 300, flush } = {}) {
   const held = heldTasks()
-  const ids = uuids([...held.keys()])
+  const ids = uuids([...held.keys()]).filter((id) => holding.has(id) && !lost.has(id))
   if (!ids.length) return []
+  const questions = {}
+  for (const id of ids) {
+    const a = held.get(id)?.waiting ? held.get(id).asking : null
+    if (a) questions[id] = String(a.question || a.reason || '').slice(0, 300)
+  }
+  for (const id of ids) lose(id, 'stop')
+  if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs))
   const rows = await query(`select m.id::text as id, m.thread_id::text as thread_id, m.content, t.user_id::text as user_id, to_jsonb(p)->>'lang' as lang
                               from pro_messages m join pro_threads t on t.id = m.thread_id left join pro_profile p on p.user_id = t.user_id
                              where m.id = any($1::uuid[]) and m.kind='task' and m.content->>'state' = any($2)`, [ids, OPEN_STATES]).catch(() => [])
   const extra = Object.fromEntries(rows.map((r) => [r.id, workSoFar(held.get(r.id))]))
-  return interrupt(rows, { query, by: 'stop', extra })
+  return interrupt(rows, { query, by: 'stop', extra, questions, mine: me, ...(flush ? { flush } : {}) })
 }
 // Whether a task of this person's here waits for the person (its card's answer has somewhere to go): POST /api/choices
 export const waitingFor = (userId, taskId) => !!taskById(sessions.get(userId), String(taskId || ''))?.waiting
@@ -4064,8 +4202,12 @@ export async function connectGoogle({ userId, threadId, url, cookie, ours = () =
   const steps = [L('Google 계정으로 로그인', 'Sign in with your Google account'), L('권한 허용', 'Allow access'), L('연결 확인', 'Connection confirmed')]
   let card
   try {
-    card = await addMessage(userId, threadId, 'agent', 'task', { title, goal: title, steps: steps.map((t) => ({ text: t, done: false })), state: 'running', url, connect: 'google' })
+    // (held by this server like a task's — lib/browserLease.js: said every beat, cut off when this server is gone)
+    card = await addMessage(userId, threadId, 'agent', 'task', { title, goal: title, steps: steps.map((t) => ({ text: t, done: false })), state: 'running', url, connect: 'google', held: heldNow() })
   } catch (e) { releaseLane(s, ln); throw e }
+  const holder = {}
+  holdCard(card.id, holder)
+  await hold(card.id).catch(() => {})
   const task = { id: card.id, userId, threadId, title, steps, files: [], connect: true,
     goal: L('Google 계정 연결: Google 계정으로 로그인하고, 이 연결이 요청한 권한을 허용해 메일을 연결한다. 이 브라우저도 Google에 로그인된 채로 남는다',
       'Connect the Google account: sign in to Google and allow the access this connection asks for, so the mail is connected. This browser stays signed in to Google'),
@@ -4073,7 +4215,7 @@ export async function connectGoogle({ userId, threadId, url, cookie, ours = () =
     gates: null, gatedUrl: null, walls: {}, stale: 0, prev: null, stuckWaits: 0, judged: null, skill: GOOGLE_SKILL, told: [], trail: [], heard: [], uploadOk: new Set(), asks: 0,
     // a site error page ends it like a refusal; a sign-in screen is the agent's (the vault is asked first)
     wallNeeds: CONNECT_NEED, vaultFirst: true, abort: new AbortController(), retry: null, signal: null,
-    stats: newStats() }
+    stats: newStats(), holder }
   ln.id = card.id
   ln.task = task
   s.threadId = threadId
@@ -4149,6 +4291,8 @@ async function runConnect(s, task, { url, cookie, ours }) {
     clearTimeout(timer)
     if (connects.get(userId)?.taskId === task.id) connects.delete(userId)
   }
+  // (its end is written now: the beat leaves it alone — beat)
+  task.ending = true
   const o = task.cancelled && !outcome ? { state: 'cancelled' } : outcome || { state: 'cancelled' }
   const end = {
     // (other: the Google account is not the signed-in one — said without the signed-in address, which the card does not keep;
@@ -4186,6 +4330,7 @@ async function runConnect(s, task, { url, cookie, ours }) {
   } finally {
     // (a tab of its own closes; the browser stays signed in to Google for the tasks after it)
     if (s.tab) await s.tab.close().catch(() => {})
+    letGo(task.id, task.holder)
     releaseLane(s.session, s)
   }
   return o
