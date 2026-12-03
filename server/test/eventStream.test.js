@@ -7,7 +7,9 @@ import assert from 'node:assert/strict'
 mock.module('../../src/sendQueue.js', { namedExports: { forgetAllUnsent: () => {} } })
 mock.module('../../src/base.js', { namedExports: { BASE: '' } })
 mock.module('../../src/shareTarget.js', { namedExports: { forgetPlaces: () => {} } })
-mock.module('../../src/sessionStore.js', { namedExports: { sessionStore: { get: () => null, set: () => {}, clear: () => {} }, spendMoved: () => {} } })
+// a signed-in session with a refresh token, so reconnects go through refreshToken() for real
+let session = JSON.stringify({ session: { access_token: 'a.b.c', refresh_token: 'r1' } })
+mock.module('../../src/sessionStore.js', { namedExports: { sessionStore: { read: () => session, write: (v) => { session = v }, clear: () => { session = null } }, spendMoved: () => {} } })
 
 // hand-driven clock: setTimeout callbacks run only when the test advances time
 let now = 0
@@ -39,11 +41,13 @@ globalThis.EventSource = FakeES
 globalThis.window = { dispatchEvent: () => {}, localStorage: null, sessionStorage: null }
 globalThis.document = { documentElement: { lang: 'ko' }, cookie: '' }
 globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o?.detail } }
-let polls = 0
+let polls = 0, refreshes = 0, refreshAnswer = () => ({ ok: false, status: 500, json: async () => ({}) })
 globalThis.fetch = async (url) => {
   if (String(url).includes('/api/events/poll')) { polls++; await new Promise(() => {}) } // a long poll that never answers
+  if (String(url).includes('/api/auth/refresh')) { refreshes++; return refreshAnswer() }
   return { ok: false, status: 500, json: async () => ({}) }
 }
+const live = () => opened.filter((e) => !e.closed).length
 
 const { events } = await import('../../src/api.js')
 
@@ -95,5 +99,67 @@ test('U-ES-03 인사 전에 끊긴 연결도 자기 타이머를 지우고, 다�
   await advance(4000) // b's own 5 s with no hello: now long polling
   assert.equal(b.closed, true)
   assert.equal(polls, 1)
+  stop()
+})
+
+// 독립 검토 12-03 반영: 실제 배포 순서 · 다시 여는 동안 멈춤 · 여러 번 끊김 · 늘 끊는 프록시 · 실패한 토큰 갱신
+test('U-ES-04 실제 배포 순서 — 인사 뒤 끊김, 아직 내려간 서버에 다시 연 연결도 인사 전에 끊기고, 그다음 연결이 인사하면 그 연결만 살아 있고 「다시 연결됨」은 한 번', async () => {
+  opened.length = 0; polls = 0
+  const seen = []
+  const stop = events((t) => seen.push(t))
+  opened[0].hello()
+  await advance(1000); opened[0].error()
+  await advance(3000)
+  await advance(500); opened[1].error()
+  await advance(3000)
+  await advance(500); opened[2].hello()
+  await advance(20000)
+  assert.equal(opened[2].closed, false)
+  assert.equal(polls, 0)
+  assert.equal(seen.filter((t) => t === 'reconnect').length, 1)
+  assert.equal(live(), 1)
+  stop()
+})
+
+test('U-ES-05 다시 열기를 기다리는 동안 멈추면(stop) 다시 열지 않는다', async () => {
+  opened.length = 0; polls = 0
+  const stop = events(() => {})
+  opened[0].hello(); await advance(100); opened[0].error()
+  stop()
+  await advance(10000)
+  assert.equal(opened.length, 1); assert.equal(live(), 0); assert.equal(polls, 0)
+})
+
+test('U-ES-06 한 번 잘 되던 연결이 여러 번 끊겨도(배포 재시작) 실시간 연결을 다시 열고, 인사하면 그 하나만 살아 있다', async () => {
+  opened.length = 0; polls = 0
+  const stop = events(() => {})
+  opened[0].hello()
+  for (let i = 0; i < 6; i++) { await advance(200); opened.at(-1).error(); await advance(3000) }
+  assert.equal(opened.length, 7)
+  opened.at(-1).hello()
+  await advance(30000)
+  assert.equal(live(), 1); assert.equal(polls, 0)
+  stop()
+})
+
+test('U-ES-07 한 번도 인사한 적 없이 인사 전에 세 번 끊기면(연결을 끊는 프록시 · 백신) 긴 폴링으로 — 실시간 연결을 끝없이 다시 열지 않는다', async () => {
+  opened.length = 0; polls = 0
+  const stop = events(() => {})
+  for (let i = 0; i < 3; i++) { await advance(200); opened.at(-1).error(); await advance(3000) }
+  assert.equal(polls, 1, '긴 폴링 시작')
+  assert.equal(opened.length, 3, '더 열지 않는다')
+  assert.equal(live(), 0)
+  stop()
+})
+
+test('U-ES-08 다시 열기 전 토큰 갱신이 JSON 이 아닌 답(429 페이지)으로 실패해도 연결을 다시 연다', async () => {
+  opened.length = 0; polls = 0; refreshes = 0
+  refreshAnswer = () => ({ ok: false, status: 429, json: async () => { throw new SyntaxError('Unexpected token <') } })
+  const stop = events(() => {})
+  opened[0].hello(); await advance(500); opened[0].error()
+  await advance(3000)
+  assert.ok(refreshes >= 1, '토큰 갱신을 시도했다')
+  assert.equal(opened.length, 2, '그래도 다시 열었다')
+  refreshAnswer = () => ({ ok: false, status: 500, json: async () => ({}) })
   stop()
 })

@@ -258,6 +258,12 @@ export function events(handler) {
   // failed (a deploy restart: the old server's stream errors, a new one opens 3 s later) used to close whatever `es` was by then —
   // the new, healthy stream — and leave the page on long polling until reload. Now a connection that errored drops its timer, and a
   // timer only acts on its own connection while it is still the current one.
+  // A stream that keeps failing before its hello is not a restart but something in between that cuts it (a proxy or antivirus
+  // that drops text/event-stream): after FAILS_NEVER failures in a row on a page whose stream never worked, or FAILS_AFTER on a
+  // page whose stream did work (a deploy restart takes well under that), the events come by long polling.
+  const FAILS_NEVER = 3, FAILS_AFTER = 20
+  let everHello = false, fails = 0
+  const toPolling = () => { if (connected++ > 0) onEvent('reconnect', {}); pollLoop(null) }
   const open = () => {
     const mine = new EventSource(`${BASE}/api/events?token=${tok()}&lang=${document.documentElement.lang === 'en' ? 'en' : 'ko'}`)
     es = mine
@@ -265,16 +271,20 @@ export function events(handler) {
     const fallback = setTimeout(() => {
       if (hello || stopped || polling || es !== mine) return
       mine.close()
-      if (connected++ > 0) onEvent('reconnect', {})
-      pollLoop(null)
+      toPolling()
     }, 5000)
-    mine.addEventListener('hello', () => { hello = true; clearTimeout(fallback); if (connected++ > 0) onEvent('reconnect', {}) })
+    mine.addEventListener('hello', () => { hello = true; everHello = true; fails = 0; clearTimeout(fallback); if (connected++ > 0) onEvent('reconnect', {}) })
     for (const t of EVENT_TYPES) mine.addEventListener(t, (e) => onEvent(t, JSON.parse(e.data)))
     mine.onerror = () => {
       clearTimeout(fallback)
-      if (polling || es !== mine) return
       mine.close()
-      setTimeout(async () => { await refreshToken(); if (!polling && !stopped && es === mine) open() }, 3000)
+      if (polling || stopped || es !== mine) return
+      if (!hello && ++fails >= (everHello ? FAILS_AFTER : FAILS_NEVER)) return toPolling()
+      setTimeout(async () => {
+        // (a refresh that fails — a 4xx page that is not JSON — must not leave the page without a connection)
+        await refreshToken().catch(() => null)
+        if (!polling && !stopped && es === mine) open()
+      }, 3000)
     }
   }
   open()
