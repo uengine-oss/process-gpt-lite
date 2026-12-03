@@ -3349,8 +3349,8 @@ cd e2e && RT_API_FROM=<BFF 포트> RT_WEB_FROM=<Vite 포트> npx playwright test
 근거: §116 배포 뒤 운영 화면(2026-12-04 07:51, 「링크 슬라이드 팟캐스트」의 NotebookLM 「tablet …」) — 「지금 작업중인 것에 보니 여전한데..」. 운영 LiteLLM 기록에서 빠른 모델의 첫 판정이 2,048 토큰에서 잘렸고, 앞단 모델(claude-sonnet-5-5)은 4초 안팎에 답했지만 판단 과정을 글로 쓴 뒤 맨 끝에 JSON을 붙여 `not JSON`으로 처리됐다. 같은 질문을 운영 프록시에 다섯 번 다시 물어 받은 답은 「포함」의 확률을 근거별로 나눴다(말 0.56~0.68 · 계획 0.15~0.2 · 보기만 0.05~0.1).
 
 ```bash
-cd server && node --test test/llm-json-fence.test.js   # JF-U-08 · 09
-cd server && node --test test/browserIntent.test.js    # BI-U-08(합 기준) · BI-U-26(운영 프록시의 실제 답 다섯 개)
+cd server && node --test test/llm-json-fence.test.js   # JF-U-08 · 09 · 10
+cd server && node --test test/browserIntent.test.js    # BI-U-08(합 기준) · BI-U-26(운영 프록시의 실제 답 다섯 개) · BI-U-27(독립 검토)
 cd e2e && ~/.claude/tools/lite/reclock.sh run intent -- \
   npx playwright test --project=feature tests/feature/browser-intent.spec.js --workers=1   # F-AB-14(가짜 앞단 모델도 글 + JSON, 근거를 나눠)
 ```
@@ -3362,4 +3362,6 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run intent -- \
 | 사람이 시킨 쪽 보기의 합에 기준 0.7 적용 — 포함되지 않는 쪽의 합이 0.15 미만이어야 한다는 기준은 그대로 유지, 포함되는 쪽의 합이 0.65이면 카드 표시, 기록의 `covered_by`는 확률이 가장 큰 근거 | 운영 12-04 | BI-U-08 · 26 | 단위 | ✅ |
 | 첫 판정이 토큰 한도에서 잘린 동작 → 앞단 모델의 의도 판정(글 + JSON) → 카드 없이 진행, 기록에 `decision: intent` · `covered_by: words` 표시; 끝에 말이 붙은 답은 「확인하는 판단이 이번에 답하지 않아」 카드 표시 | 운영 12-04 | BI-U-26 | 단위 | ✅ |
 | 방 규칙에 따른 흐름에서 판정이 오지 않은 「소스 추가」 · 「웹사이트」: 가짜 앞단 모델이 운영처럼 글을 쓴 뒤 확률을 근거별로 나눠(규칙 0.6 · 말 0.2 · 보기 0.1) 답해도 카드 없이 진행, 작업 기록에 「요청 범위: 방 규칙」 표시 | 운영 12-04 | F-AB-14(PC · 휴대폰 390) | feature | ✅ |
+| (독립 검토) 보기마다 따로 점수를 매긴 답(합 1.05 초과, 백분율 제외)은 판정으로 인정하지 않음 · 덮는 쪽 근거의 최댓값이 0.4 미만이면 카드 표시 · 판정에 기여한 고른 답(0.15 이상이거나 그것 없이는 기준 미달)은 다 쓴 것으로 처리하고 판정은 기억하지 않음 · 어느 보기에도 가중치가 없는 답은 판정으로 인정하지 않음(「확실하지 않은 동작」이 자동으로 설정되어 있어도 카드 표시) | 검토 12-04 | BI-U-27 | 단위 | ✅ |
+| (독립 검토) 잘린 답에서는 끝의 JSON을 찾지 않음 · 앞부분의 글에 다른 JSON · 울타리 · 여는 괄호가 있으면 판정으로 인정하지 않음 · 깊게 중첩된 객체도 한 번에 파싱 | 검토 12-04 | JF-U-08 · 10 | 단위 | ✅ |
 | 운영: 같은 방의 NotebookLM 작업에서 의도 판정이 실제로 통과(`decision: intent`) — 빠른 모델의 첫 판정이 잘리는 비율 · 대기 시간은 그대로 | — | — (운영 반영 뒤 LiteLLM 기록 · 작업 기록) | — | ◐ |
