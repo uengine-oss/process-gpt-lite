@@ -28,12 +28,13 @@ function start(){ const s=document.getElementById('state'); s.textContent='생�
 // /panels?ms=…: a notebook of three panels like NotebookLM's (made up — no real service, no real names): sources on the left, a long
 // summary in the middle (more than 2,000 characters: the summary fills the start of the page text), the studio panel last. Its status
 // 「슬라이드 자료 생성 중...」 goes after ms and the slides show as an item 「슬라이드 자료 · 소스 1개」 (2026-12-02 production: the
-// status after the long summary never reached the busy check). /panels?idle=1: the same notebook with nothing being made.
+// status after the long summary never reached the busy check). /panels?idle=1: the same notebook with nothing being made. /panels?long=1:
+// the summary three times over (more than 3,000 characters — past where the agent's snapshot of the page stops).
 export const SUMMARY = Array.from({ length: 28 }, (_, i) => `요약 ${i + 1}. 가상의 분기 회의록을 바탕으로 일정과 예산, 맡은 팀의 역할을 차례로 정리했습니다. 이 글은 시험용으로 지어낸 것입니다.`).join(' ')
-const PANELS = (idle) => `<!doctype html><html lang="ko"><meta charset="utf-8"><title>가상 노트북 - 노트 스튜디오</title>
+const PANELS = (idle, long = false) => `<!doctype html><html lang="ko"><meta charset="utf-8"><title>가상 노트북 - 노트 스튜디오</title>
 <body style="margin:0;display:flex;gap:16px;font:14px sans-serif">
 <section style="width:200px;padding:8px"><h2>출처</h2><button>소스 추가</button><div>분기 회의록 메모.pdf</div></section>
-<main style="flex:1;padding:8px"><h2>가상 분기 회의 노트북</h2><p>${SUMMARY}</p><button>저장된 메모</button><input aria-label="질문" placeholder="입력을 시작하세요..."></main>
+<main style="flex:1;padding:8px"><h2>가상 분기 회의 노트북</h2><p>${long ? [SUMMARY, SUMMARY, SUMMARY].join(' ') : SUMMARY}</p><button>저장된 메모</button><input aria-label="질문" placeholder="입력을 시작하세요..."></main>
 <aside style="width:260px;padding:8px"><h2>스튜디오</h2><button>AI 오디오 오버뷰</button> <button>마인드맵</button> <button>슬라이드 자료</button>
 <div id="items">${idle ? '' : '<div>슬라이드 자료 생성 중...</div>'}</div></aside>
 <script>${idle ? '' : `setTimeout(() => { document.getElementById('items').innerHTML = '<div>슬라이드 자료 · 소스 1개</div><button>more_vert</button>' }, Number(new URLSearchParams(location.search).get('ms') || 3000))`}</script>
@@ -42,7 +43,7 @@ const PANELS = (idle) => `<!doctype html><html lang="ko"><meta charset="utf-8"><
 export async function startStudio() {
   const server = http.createServer((req, res) => {
     if (req.url.startsWith('/report.pdf')) { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment' }); return res.end('%PDF-1.4 studio test') }
-    if (req.url.startsWith('/panels')) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(PANELS(/[?&]idle=1/.test(req.url))) }
+    if (req.url.startsWith('/panels')) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(PANELS(/[?&]idle=1/.test(req.url), /[?&]long=1/.test(req.url))) }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(PAGE)
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))

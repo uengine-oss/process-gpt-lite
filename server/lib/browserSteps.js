@@ -215,6 +215,9 @@ export const DESCRIBE_JS = (e) => {
   return { name: name.length > 30 ? `${name.slice(0, 29)}…` : name, field: !!field && !button, secret, what, ...(to ? { to: String(to).slice(0, 2000) } : {}) }
 }
 
+// the line PAGE_WORDS_JS puts between the page's own text and the fields' words (it is written into the function's source, which runs in
+// the page: kept the same by test/browserDriver.test.js)
+export const WORDS_FIELDS = '\u2063pgl-fields\u2063'
 // The words on the page a wait looks for: its text, and what fields hold or show (a value typed in, a placeholder) —
 // the model picks until_text from the snapshot, where a field shows itself by those (2026-11-24: waits for the
 // placeholder 「어디로 떠나시나요?」 and for 「계룡시」 typed into a field each ran their full minute). A secret field's value is
@@ -224,7 +227,9 @@ export const PAGE_WORDS_JS = () => {
   if (!b) return ''
   const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=password]):not([data-pro-secret]):not([autocomplete^="cc-"]):not([autocomplete="one-time-code"]),textarea:not([data-pro-secret]),select')].slice(0, 300)
     .map((e) => [e.tagName === 'SELECT' ? e.options[e.selectedIndex]?.text : e.value, e.placeholder, e.getAttribute('aria-label')].filter(Boolean).join(' '))
-  return `${b.innerText}\n${fields.join('\n')}`
+  // (a fixed line of ours between the page's own text and the fields' words: the busy check reads only what comes before it — a value typed
+  // into a field never goes to the judge — lib/browser.js busyState, WORDS_FIELDS)
+  return `${b.innerText}\n\u2063pgl-fields\u2063\n${fields.join('\n')}`
 }
 
 // The agent's view of a page and of the frames on its screen (a map's result list, a booking form, a sign-in box are

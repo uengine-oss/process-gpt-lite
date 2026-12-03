@@ -6,6 +6,7 @@
 //   WB-U-01 · 02 판정이 읽는 상태(글의 앞 · 끝, 기다리는 말이 든 줄 — 긴 줄은 그 말 둘레만)
 //   WB-I-01 · 02 진짜 Chromium: 스튜디오 칸 끝의 진행 표시를 gone_text · until_text 로 기다린다
 //   WB-I-03 · 04 판정이 거절한 기다림은 동작 수를 쓰지 않는다 · 한도를 넘으면 다시 센다
+//   WB-U-03 칸에 쓴 값은 판정에 가지 않는다(페이지 글과 칸의 줄 사이의 우리 줄) · WB-I-05 3,000자가 넘는 페이지의 끝(독립 검토)
 // 진짜 Chromium, 이 폴더의 지어낸 스튜디오 사이트(fixtures/studio.mjs /panels), 대본대로 움직이는 모델, 받은 상태를 적어 두는 판정 서버.
 // 판정 서버는 상태 글에 그 표시 줄이 있을 때만 「하는 중」이라고 답한다(표시를 본 판정의 대역). 인터넷 없음.
 //   cd server && node --test --test-concurrency=1 test/browser-wait-busy.test.js
@@ -16,6 +17,7 @@ import http from 'node:http'
 import path from 'node:path'
 import fs from 'node:fs'
 import { startStudio, SUMMARY } from './fixtures/studio.mjs'
+import { WORDS_FIELDS, PAGE_WORDS_JS } from '../lib/browserSteps.js'
 // (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
@@ -96,6 +98,10 @@ const panelText = `출처\n소스 추가\n분기 회의록 메모.pdf\n가상 �
 const panelSnap = (text = panelText) => ({ url: 'https://notes.example/notebook/1', title: '가상 노트북 - 노트 스튜디오', text,
   els: ['소스 추가', '저장된 메모', 'AI 오디오 오버뷰', '마인드맵', '슬라이드 자료'].map((t, i) => ({ i, tag: 'button', type: 'submit', text: t })) })
 
+// the page's words as the wait reads them (lib/browserSteps.js PAGE_WORDS_JS): its own text, our fields' line, then each field's value ·
+// placeholder · label
+const withFields = (text, fields = ['1234 5678 9012 3456 카드 번호']) => `${text}\n${WORDS_FIELDS}\n${fields.join('\n')}`
+
 test('WB-U-01 상태가 800자 뒤에 있는 긴 페이지: 벽 판정의 상태에는 없지만(원인) 기다림 판정의 상태에는 그 표시 줄이 있다', () => {
   assert.ok(panelText.indexOf(STATUS) > 2000, '표시는 2000자 뒤에 있다')
   // the cause: the wall check's view stops at the first 800 characters
@@ -107,7 +113,7 @@ test('WB-U-01 상태가 800자 뒤에 있는 긴 페이지: 벽 판정의 상태
   // without words (or words not on the page yet): the end of the text carries it
   for (const o of [{}, { until: '소스 1개' }]) {
     const st = browser.busyState(panelSnap(), '슬라이드 만들기', o)
-    assert.match(st, /Visible text \(end\):\n[^]*슬라이드 자료 생성 중\.\.\./, JSON.stringify(o))
+    assert.match(st, /Page text \(end\):\n[^]*슬라이드 자료 생성 중\.\.\./, JSON.stringify(o))
     assert.ok(!/Where the words waited for/.test(st), JSON.stringify(o))
   }
   // the start of the text is still there, as long as the wall check's
@@ -118,19 +124,23 @@ test('WB-U-02 화면 글이 잘려 상태가 없어도: 기다리는 말이 든 
   // the snapshot was cut before the studio panel; the wait's own words (pageWords) are the whole page
   const cut = panelSnap(panelText.slice(0, panelText.indexOf('스튜디오')))
   assert.ok(!browser.busyState(cut, '', { gone: '생성 중' }).includes(STATUS))
-  const st = browser.busyState(cut, '', { gone: '생성 중', words: panelText })
+  const st = browser.busyState(cut, '', { gone: '생성 중', words: withFields(panelText) })
   assert.match(st, /Where the words waited for are on the page now:\n슬라이드 자료 생성 중\.\.\./)
+  // (the page's end too — not the snapshot's, which was cut)
+  assert.match(st, /Page text \(end\):\n[^]*슬라이드 자료 생성 중\.\.\./)
   // one long line holding the words: only the part around them, at most BUSY_TEXT.width (and the … marks)
   const long = `${'가'.repeat(900)} 보고서 생성 중 ${'나'.repeat(900)}`
-  const line = browser.busyState(panelSnap('짧은 글'), '', { gone: '보고서 생성 중', words: long }).split('Where the words waited for are on the page now:\n')[1].split('\n')[0]
+  const line = browser.busyState(panelSnap('짧은 글'), '', { gone: '보고서 생성 중', words: withFields(long) }).split('Where the words waited for are on the page now:\n')[1].split('\n')[0]
   assert.ok(line.includes('보고서 생성 중'))
   assert.ok(line.length <= browser.BUSY_TEXT.width + 2, `${line.length}`)
   assert.ok(line.startsWith('…') && line.endsWith('…'))
-  // at most BUSY_TEXT.lines lines, the same line once
+  // at most BUSY_TEXT.lines lines, the same line once — the first half and the last half by page order (the status of a page of panels is
+  // usually last: an answer or a source name with the same words may come many times before it — independent review of #197)
   const many = Array.from({ length: 20 }, (_, i) => `항목 ${i % 10} 생성 중`).join('\n')
-  const lines = browser.busyState(panelSnap('짧은 글'), '', { gone: '생성 중', words: many }).split('Where the words waited for are on the page now:\n')[1].split('\nThe agent waits until')[0].split('\n')
+  const lines = browser.busyState(panelSnap('짧은 글'), '', { gone: '생성 중', words: withFields(many) }).split('Where the words waited for are on the page now:\n')[1].split('\nThe agent waits until')[0].split('\n')
   assert.equal(lines.length, browser.BUSY_TEXT.lines)
   assert.equal(new Set(lines).size, lines.length)
+  assert.deepEqual([lines[0], lines.at(-1)], ['항목 0 생성 중', '항목 9 생성 중'])
 })
 
 // ---- real Chromium: the wait on the studio panel's status ----
@@ -161,7 +171,7 @@ test('WB-I-02 나타날 말(until_text)을 기다릴 때: 그 말은 아직 없�
   assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 400))
   assert.match(told, /^done: "소스 1개" is on the page now/, told)
   assert.equal(busyAsked.length, 1)
-  assert.match(busyAsked[0], /Visible text \(end\):\n[^]*슬라이드 자료 생성 중\.\.\./)
+  assert.match(busyAsked[0], /Page text \(end\):\n[^]*슬라이드 자료 생성 중\.\.\./)
   assert.equal(r.stats.waits_refused, 0)
 })
 
@@ -197,3 +207,32 @@ test('WB-I-04 거절된 기다림이 한도를 넘으면 다시 센다: 동작 �
     assert.equal(r.stats.turns, 43, '3 free + 40 counted')
   } finally { browser.REFUSED_WAITS.free = keepFree }
 })
+
+test('WB-U-03 칸에 쓴 값은 판정에 가지 않는다 — 기다리는 말이 칸의 이름이어도, 그 줄은 페이지의 글에서만 찾는다 · 칸의 줄이 없는 예전 PC 앱은 스냅숏의 글만', () => {
+  // the person typed a card number by hand into a field named 「카드 번호」 (not a vault value — not marked secret); the agent waits for it to go
+  const words = withFields('결제 정보\n카드 번호를 넣어 주세요\n다음', ['1234 5678 9012 3456 카드 번호'])
+  const st = browser.busyState(panelSnap('결제 정보\n카드 번호를 넣어 주세요\n다음'), '결제하기', { gone: '카드 번호', words })
+  assert.ok(!st.includes('1234'), st)
+  assert.match(st, /Where the words waited for are on the page now:\n카드 번호를 넣어 주세요/)
+  // the words of a PC app that does not write the fields' line yet: none of them — the snapshot's text only
+  const old = browser.busyState(panelSnap('결제 정보'), '', { gone: '카드 번호', words: '결제 정보\n1234 5678 9012 3456 카드 번호' })
+  assert.ok(!old.includes('1234'), old)
+  // the line is the page script's own (written into its source — the desktop app's copy is checked against it: browserDriver.test.js)
+  assert.ok(String(PAGE_WORDS_JS).includes('\\u2063pgl-fields\\u2063'))
+  assert.equal(WORDS_FIELDS, '\u2063pgl-fields\u2063')
+})
+
+test('WB-I-05 3,000자가 넘는 페이지: 스냅숏이 멈춘 뒤에 있는 진행 표시도 페이지 글의 끝으로 판정이 본다(나타날 말을 기다릴 때)', async () => {
+  busyAsked.length = 0
+  let told = ''
+  const r = await run('긴 노트북 슬라이드 기다리기', [
+    ['wait_for_page', { minutes: 1, until_text: '소스 1개' }],
+    (b) => { told = lastTool(b); return ['finish', { summary: '슬라이드 항목이 생겼어요.' }] },
+  ], `${site.url}panels?ms=6000&long=1`)
+  assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 400))
+  assert.match(told, /^done: "소스 1개" is on the page now/, told)
+  assert.equal(busyAsked.length, 1)
+  assert.match(busyAsked[0], /Page text \(end\):\n[^]*슬라이드 자료 생성 중\.\.\./)
+  assert.equal(r.stats.waits_refused, 0)
+})
+

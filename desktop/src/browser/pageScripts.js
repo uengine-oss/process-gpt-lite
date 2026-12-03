@@ -37,7 +37,9 @@ const PAGE_WORDS_JS = () => {
   if (!b) return ''
   const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=password]):not([data-pro-secret]):not([autocomplete^="cc-"]):not([autocomplete="one-time-code"]),textarea:not([data-pro-secret]),select')].slice(0, 300)
     .map((e) => [e.tagName === 'SELECT' ? e.options[e.selectedIndex]?.text : e.value, e.placeholder, e.getAttribute('aria-label')].filter(Boolean).join(' '))
-  return `${b.innerText}\n${fields.join('\n')}`
+  // (a fixed line of ours between the page's own text and the fields' words: the busy check reads only what comes before it — a value typed
+  // into a field never goes to the judge — lib/browser.js busyState, WORDS_FIELDS)
+  return `${b.innerText}\n\u2063pgl-fields\u2063\n${fields.join('\n')}`
 }
 const SNAPSHOT_JS = (opts) => {
   const { maxEls = 120, maxText = 3000, budgetMs = 1500, below = 1, base = 0 } = opts || {}

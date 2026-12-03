@@ -3090,7 +3090,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run plansites -- npx playwright test -
 근거: 2026-12-03 사용자 — 「맨날하던 생성된 슬라이드 다운받아주는 버튼클릭이 40회 실패했다. 이것도 아까와 같은 문제인가?」(D-1203-02). 운영 기록: 「슬라이드 도 하나」 작업에서 기다리기 31번이 「저절로 진행되는 것이 없다」로 거절되었고, 그것도 동작으로 세어 40번 한도에서 멈췄다. 판정이 읽는 앞 800자를 가운데의 긴 요약이 채워, 오른쪽 칸의 「슬라이드 자료 생성 중…」이 판정에 전달되지 않았다.
 
 ```bash
-cd server && node --test --test-concurrency=1 test/browser-wait-busy.test.js      # WB-U-01 · 02 · WB-I-01…04 (진짜 Chromium)
+cd server && node --test --test-concurrency=1 test/browser-wait-busy.test.js      # WB-U-01…03 · WB-I-01…05 (진짜 Chromium)
 cd e2e && ~/.claude/tools/lite/reclock.sh run waitbusy -- npx playwright test --project=feature tests/feature/agent-browser.spec.js -g "F-AB-12" --workers=1
 ```
 
@@ -3098,6 +3098,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run waitbusy -- npx playwright test --
 |---|---|---|---|---|
 | 기다림 판정이 읽는 상태에 보이는 글의 앞 · 끝과 페이지 전체에서 기다리는 말이 있는 줄이 들어감(그 말 그대로 찾음 — 뜻은 판정이 판단) | 운영 12-02 | WB-U-01 · 02 | 단위 | ✅ |
 | 오른쪽 칸 끝의 진행 표시를 gone_text · until_text로 기다리면 거절되지 않고, 표시가 사라지면 끝남 — 고치기 전 코드에서는 둘 다 거절 | 운영 12-02 | WB-I-01 · 02 · F-AB-12(PC · 휴대폰 390 — 고치기 전 코드에서 실패 확인) | 통합 · feature | ✅ |
+| 칸에 쓴 값은 기다림 판정에 전달되지 않음 — 페이지 글과 칸의 줄 사이에 넣은 구분 줄 앞만 읽음, 그 줄이 없는 예전 PC 앱은 스냅숏의 글만 읽음 | 독립 검토 | WB-U-03 | 단위 | ✅ |
+| 3,000자가 넘는 페이지: 페이지 전체 글의 끝에서 진행 표시를 봄(until_text) | 독립 검토 | WB-I-05 | 통합 | ✅ |
 | 판정이 거절한 기다림은 작업마다 8번까지 동작 수에 포함하지 않고, 넘으면 다시 세어 한도에 이르면 멈춤 | 운영 12-02 | WB-I-03 · 04 | 통합 | ✅ |
 | NotebookLM 스킬: 진행 표시를 gone_text로 주고 5분쯤 기다림 | 설계 | — (스킬 글) | — | ✅ |
 | 실제 모델(빠른 모델)의 판정 확률, 운영에서 슬라이드 받기 | — | — | — | ✗(배포 뒤 운영 확인) |

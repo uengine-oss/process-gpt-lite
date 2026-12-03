@@ -762,8 +762,8 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     await send(p, ASK.panels)
     const row = taskRow(p)
     await expect(row).toBeVisible({ timeout: 60_000 })
-    // waiting — not turned down: the card says what it waits for
-    await expect(p.getByText(/「생성 중」 사라지기를 기다리는 중/).first()).toBeVisible({ timeout: 30_000 })
+    // waiting — not turned down: the card's line runs its clock (it shows only once the busy check let the wait go on — independent review)
+    await expect(p.getByText(/「생성 중」 사라지기를 기다리는 중 · 0:\d\d/).first()).toBeVisible({ timeout: 30_000 })
     if (phone) expect(await noOverflow(p)).toBe(true)
     await row.scrollIntoViewIfNeeded()
     await shot(p, `f-ab-12-${phone ? 'phone' : 'pc'}-wait-panels`)
