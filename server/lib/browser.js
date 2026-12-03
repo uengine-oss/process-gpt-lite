@@ -819,7 +819,11 @@ async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question,
     const r = await Promise.race([ask({ state: state || effectState(input), question, options, timeoutMs: ms, ...(model ? { model } : {}), ...(all ? { all: true } : {}) }), late])
     const p = r?.probabilities || {}
     const pick = Object.keys(p).sort((a, b) => p[b] - p[a])[0] || null
-    return { pick, p: pick ? Number(p[pick]) || 0 : 0, probabilities: p, via: r?.via || 'judge' }
+    // (an answer with no weight on any option is no judgment — the LLM's JSON named a key that is not an option, or none: prose ending in
+    // the page's own JSON, 「The page shows {"title": …}」, was read as an unsure 「look」 that the 「unclear」 item could let go on —
+    // independent review 2026-12-04)
+    if (!pick || !(Number(p[pick]) > 0)) throw new Error('the model named no option')
+    return { pick, p: Number(p[pick]), probabilities: p, via: r?.via || 'judge' }
   } catch (e) {
     return { pick: null, p: 0, probabilities: {}, via: 'error', error: String(e.message || e).slice(0, 80), why: failKind(e) }
   } finally { clearTimeout(timer) }
@@ -866,8 +870,9 @@ export const askedGoes = (read) => { const w = weightsOf(read); return (Number(w
 //   · their words and picks are one list, oldest first: words said after a pick stand over it, and drop the picks not yet used (hear)
 //   · the question goes to the front model only (an LLM — never the judge server's softmax, never the fast model): with no front model of
 //     its own (PRO_LLM_FRONT_MODEL unset or the fast one), it is not asked at all — as before, the same question once more, then the card
-//   · one covering option must reach the bar by itself (not a sum), with money · account · declined · another item · outside under
-//     EFFECT_ASK_LIMIT together
+//   · the covering options offered reach the bar together, with money · account · declined · another item · outside under EFFECT_ASK_LIMIT
+//     together (2026-12-04 production: the front model splits one verdict among the reasons that cover it — 「by_words 0.6, by_plan 0.2,
+//     look 0.08」 — so a bar on one reason by itself held for none of its answers, and every step it was asked about kept its card)
 //   · a class the company set to 「묻기」 itself (not the catalog's default) keeps its card (explicitAsk)
 //   · a second question that said the person's words do not ask for it (beyond) leaves their words out of what may cover it
 export const INTENT_QUESTION = 'Is this action within what the person asked for or agreed to?'
@@ -1015,15 +1020,30 @@ export function intentState(input, intent, { read = null } = {}) {
 // keys: the options offered (intentKeys). The model weighs every option offered, not one pick (lib/judge.js allOf — an answer that leaves one
 // out, or is not numbers, is no judgment: the card), so what keeps the card is weighed too (intentGoes)
 export const readIntent = (input, intent, o = {}) => judgeAction(input, { ...o, all: true, question: INTENT_QUESTION, options: INTENT_OPTIONS.filter((x) => (o.keys || INTENT_OPTIONS.map((y) => y.key)).includes(x.key)), state: intentState(input, intent, { read: o.first || null }) })
-// covered: one covering option offered for it (keys) reaches the bar by itself, and money · account · declined · another item · outside stay
-// under EFFECT_ASK_LIMIT together
 const coveringIn = (keys) => COVERING.filter((k) => (keys || []).includes(k))
+// covered: the covering options offered for it (keys) reach the bar together, and money · account · declined · another item · outside stay
+// under EFFECT_ASK_LIMIT together (the reasons that cover it are one verdict told several ways — see INTENT_OPTIONS)
+// …and the one that covers it most has at least INTENT_TOP_FLOOR: an answer spread thin over every covering reason is the model unsure,
+// not sure of several (the question tells it to spread when unsure — independent review 2026-12-04: 「words .28, plan .28, look .30」 went on)
+export const INTENT_TOP_FLOOR = 0.4
 export const intentGoes = (read, { keys = INTENT_OPTIONS.map((o) => o.key) } = {}) => {
   const w = weightsOf(read)
-  return Math.max(0, ...coveringIn(keys).map((k) => Number(w[k]) || 0)) >= EFFECT_BAR && massOf(w, NOT_COVERED) < EFFECT_ASK_LIMIT
+  const covering = coveringIn(keys)
+  return massOf(w, covering) >= EFFECT_BAR && Math.max(0, ...covering.map((k) => Number(w[k]) || 0)) >= INTENT_TOP_FLOOR && massOf(w, NOT_COVERED) < EFFECT_ASK_LIMIT
 }
 // which of the person's own covered it (the run journal) — 'answer' · 'confirm' · 'words' · 'rule' · 'plan' · 'look'
-export const coveredBy = (read, { keys = INTENT_OPTIONS.map((o) => o.key) } = {}) => { const w = weightsOf(read); const k = coveringIn(keys).filter((x) => Number(w[x]) > 0).sort((a, b) => w[b] - w[a])[0]; return k ? k.replace(/^by_/, '') : null }
+// A pick (by_answer) or its confirm that helped cover it is what covered it, even when another reason weighs more: it weighs at least
+// EFFECT_ASK_LIMIT, or the others alone do not reach the bar — so the pick is used up (usePick) and the judgment is not kept for the same key
+// (independent review 2026-12-04: 「answer .35, words .40」 went on as 「words」, and the open pick could then cover more actions)
+const PICKED = ['by_answer', 'confirm']
+export const coveredBy = (read, { keys = INTENT_OPTIONS.map((o) => o.key) } = {}) => {
+  const w = weightsOf(read)
+  const covering = coveringIn(keys)
+  const pick = covering.filter((x) => PICKED.includes(x) && Number(w[x]) > 0).sort((a, b) => w[b] - w[a])[0]
+  if (pick && (Number(w[pick]) >= EFFECT_ASK_LIMIT || massOf(w, covering.filter((x) => !PICKED.includes(x))) < EFFECT_BAR)) return pick.replace(/^by_/, '')
+  const k = covering.filter((x) => Number(w[x]) > 0).sort((a, b) => w[b] - w[a])[0]
+  return k ? k.replace(/^by_/, '') : null
+}
 // the front model the question goes to: another one than the fast model (PRO_LLM_FRONT_MODEL), else none — and then it is not asked
 export const intentModel = () => (config.llm.frontModel && config.llm.frontModel !== config.llm.fastModel ? config.llm.frontModel : '')
 // A class the company set to 「묻기」 itself (lib/browserApprovals.js approvalPolicy marks the items a person set — explicit; a policy given as
@@ -3307,6 +3327,8 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const covered = !!checked && decision === 'approve' && !declined && intentGoes(checked, { keys })
   if (covered) decision = 'intent'
   const by = covered ? coveredBy(checked, { keys }) : null
+  // (the covering options together — what the bar reads, intentGoes; the journal shows it next to the one that covered it most)
+  const coveredP = covered ? Math.round(massOf(weightsOf(checked), coveringIn(keys)) * 100) / 100 : null
   // (a pick covers one action and that action's own confirm: used — usePick)
   if (by === 'answer' || by === 'confirm') usePick(task, by, { what, around })
   task.stats.effects = [...(task.stats.effects || []), { kind, pick: read.pick, p: Math.round(read.p * 100) / 100, via: read.via, decision,
@@ -3319,7 +3341,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     jot(task, 'effect', { kind, ...(kind === 'go' ? { host: hostOf(control) || null } : { control: String(control || '').slice(0, 80) }), site: host || null, pick: read.pick, p: Math.round(read.p * 100) / 100,
       ...(read.via === 'error' ? { unread: true } : {}), ...(read.again ? { asked_again: true } : {}), ...(fails.length ? { unread_why: fails } : {}),
       ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}),
-      ...(checked ? { intent: checked.pick, intent_p: Math.round(checked.p * 100) / 100, ...(checked.via === 'error' ? { intent_unread: true } : {}), ...(by ? { covered_by: by } : {}) } : {}),
+      ...(checked ? { intent: checked.pick, intent_p: Math.round(checked.p * 100) / 100, ...(checked.via === 'error' ? { intent_unread: true } : {}), ...(by ? { covered_by: by, covered_p: coveredP } : {}) } : {}),
       ...(declined ? { declined_before: true } : {}), named_site: onSite, decision, ...(byItem ? { guardrail: byItem } : {}) })
   }
   if (decision === 'ok' || decision === 'intent') {

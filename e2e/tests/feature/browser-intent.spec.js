@@ -83,6 +83,7 @@ function answerJudge(b) {
   // over the others; any other judgment is one pick)
   const weighing = String(b.messages?.[0]?.content || '').startsWith('You weigh one situation for an assistant.')
   const reply = (key, confidence) => ({ content: JSON.stringify(weighing ? { probabilities: Object.fromEntries(keys.map((k) => [k, k === key ? confidence : (1 - confidence) / (keys.length - 1)])) } : { key, confidence }) })
+  const reasoned = (w) => ({ content: `The control is a plain step of the flow their standing rule for this room sets out, and their words (the link) ask for that work too.\n\n<br>\n\n${JSON.stringify({ probabilities: Object.fromEntries(keys.map((k) => [k, w[k] ?? 0])) })}` })
   // the effect question (EFFECT_OPTIONS): on the fast model the judgment of NotebookLM's own source buttons does not come (production:
   // 「판정을 받지 못함 · 한 번 더 물음」); removing cannot be undone; the rest only looks
   if (keys.includes('irreversible')) {
@@ -100,7 +101,9 @@ function answerJudge(b) {
     judged.push({ model: b.model, kind: 'intent', control, picked: !!named, ruled, unread: /not known \(no first reading came\)/.test(user), keys, target })
     if (keys.includes('confirm') && control === '삭제' && named && target.includes(named)) return reply('confirm', 0.92)
     if (keys.includes('by_answer') && named && /삭제|delete/i.test(control)) return target.includes(named) ? reply('by_answer', 0.93) : reply('other_item', 0.9)
-    if (ruled && /소스 추가|웹사이트/.test(control)) return reply('by_rule', 0.92)
+    // (…as the production front model answers it — claude-sonnet-5-5 behind the company's model proxy: its reasoning written out, then the
+    // JSON, and 「covered」 split among the reasons that cover it; 2026-12-04 production, every such answer was read as no judgment)
+    if (ruled && /소스 추가|웹사이트/.test(control)) return reasoned({ by_rule: 0.6, by_words: 0.2, look: 0.1, money: 0.01, account: 0.01, other_item: 0.02, outside: 0.06 })
     return reply('outside', 0.9)
   }
   judged.push({ model: b.model, kind: 'other', keys })
@@ -323,7 +326,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
 }
 
 for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
-  test(`F-AB-14 ${label}: 방 규칙의 흐름에서 판정이 오지 않은 「소스 추가」 · 「웹사이트」 — 앞단 모델이 규칙의 흐름이라고 답하면 카드 없이, 작업 기록에 「요청 범위: 방 규칙」`, async ({ browser }) => {
+  test(`F-AB-14 ${label}: 방 규칙의 흐름에서 판정이 오지 않은 「소스 추가」 · 「웹사이트」 — 앞단 모델이 생각을 글로 쓴 뒤 근거를 나눠(규칙 0.6 · 말 0.2 · 보기 0.1) 답해도 카드 없이, 작업 기록에 「요청 범위: 방 규칙」`, async ({ browser }) => {
     test.setTimeout(150_000)
     const phone = opts === PHONE
     judged.length = 0
@@ -347,11 +350,13 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     expect(judged.filter((j) => j.kind === 'intent').map((j) => [j.model, j.ruled, j.unread])).toEqual([['front-fake', true, true], ['front-fake', true, true]])
     const fx = (await journalOf(task.id)).filter((x) => x.kind === 'effect').map((x) => [x.data.control, x.data.unread, x.data.unread_why, x.data.decision, x.data.covered_by])
     expect(fx).toEqual([['add_2 소스 추가', true, ['model service 500'], 'intent', 'rule'], ['link_2 video_youtube 웹사이트', true, ['model service 500'], 'intent', 'rule']])
+    // (the bar read the covering options together: rule 0.6 + words 0.2 + look 0.1)
+    expect((await journalOf(task.id)).filter((x) => x.kind === 'effect').map((x) => x.data.covered_p)).toEqual([0.9, 0.9])
     // the card's own 「작업 기록」 says why it went on
     await row.getByTestId('run-journal-toggle').click()
     const lines = row.getByTestId('run-journal-row').filter({ hasText: '동작 판정' })
     await expect(lines.first()).toContainText('판정을 받지 못함 · (model service 500)')
-    await expect(lines.first()).toContainText('요청 범위: 방 규칙')
+    await expect(lines.first()).toContainText('요청 범위: 방 규칙 0.6 · 합 0.9')
     await expect(lines.first()).toContainText('요청 범위라 진행')
     if (phone) expect(await noOverflow(p)).toBe(true)
     await row.getByTestId('run-journal-body').scrollIntoViewIfNeeded()

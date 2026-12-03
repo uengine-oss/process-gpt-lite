@@ -53,13 +53,14 @@ export function spread(options, key, confidence) {
   const c = keys.includes(key) ? Math.max(0, Math.min(1, Number(confidence) || 0)) : 0
   return Object.fromEntries(keys.map((k) => [k, k === key ? c : 0]))
 }
-// all: a judgment that needs a weight on every option, not one pick (the intent question — lib/browser.js readIntent: one covering option
-// must reach the bar while the options that keep the card stay under a limit together; with one pick, every other option weighed 0 and that
+// all: a judgment that needs a weight on every option, not one pick (the intent question — lib/browser.js readIntent: the covering options
+// must reach the bar together while the options that keep the card stay under a limit together; with one pick, every other option weighed 0 and that
 // limit never held anything — confirmation review 2026-12-04). The model gives a probability for each option key; each must be there, a
 // number, not below 0, and they must add up to more than 0; a key that is not an option makes the whole answer no judgment (an invented
 // key's weight would only shift the others — final review 2026-12-04). Weights adding up to more than 1 (percentages, an over-full answer) are divided by their sum; weights adding up
 // to less than 1 are kept as they are — what the model left unassigned is not handed to any option, so 「by_words: 0.3, the rest 0」 stays
 // 0.3 and does not become a sure 1.0 (final review 2026-12-04). Anything else is no judgment ('not every option' — failKind).
+const ALL_SUM_MAX = 1.05
 export function allOf(options, j) {
   const keys = options.map((o) => o.key)
   const p = j && typeof j === 'object' && j.probabilities && typeof j.probabilities === 'object' && !Array.isArray(j.probabilities) ? j.probabilities : null
@@ -67,6 +68,10 @@ export function allOf(options, j) {
   if (!p || !keys.every((k) => ok(p[k])) || Object.keys(p).some((k) => !keys.includes(k))) throw new Error('the model did not weigh every option')
   const sum = keys.reduce((n, k) => n + p[k], 0)
   if (!(sum > 0)) throw new Error('the model did not weigh every option')
+  // (a distribution, or the same in percent: a sum a little over 1 — rounding — or around 100 is divided by it; one far over 1 weighed each
+  // option on its own, not as shares of one answer, and dividing it would shrink what keeps the card — 「by_words .5, by_plan .5, look .5,
+  // outside .25」 made outside 0.143, under its limit: no judgment — independent review 2026-12-04)
+  if (sum > ALL_SUM_MAX && !(sum >= 100 / ALL_SUM_MAX && sum <= 100 * ALL_SUM_MAX)) throw new Error('the model\'s weights do not add up to 1')
   const d = Math.max(sum, 1)
   return Object.fromEntries(keys.map((k) => [k, p[k] / d]))
 }
@@ -109,7 +114,8 @@ export async function judge({ state, question, options, timeoutMs = 0, say = '',
 }
 
 // What a try that gave no judgment came to, as a fixed kind (the run journal keeps it; the model service's own words stay in the log):
-// timeout · model service <status> · cut off · empty answer · not JSON · not every option (allOf) · error (lib/llm.js chatJson's own words for
+// timeout · model service <status> · cut off · empty answer · not JSON · not every option · not adding up (allOf) · no option (lib/browser.js
+// judgeAction: an answer that put weight on no option) · error (lib/llm.js chatJson's own words for
 // an answer it could not use)
 export function failKind(e) {
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError' || /took over \d+ ms/.test(String(e?.message || ''))) return 'timeout'
@@ -120,6 +126,8 @@ export function failKind(e) {
   if (/empty answer/.test(t)) return 'empty answer'
   if (/not JSON/.test(t)) return 'not JSON'
   if (/did not weigh every option/.test(t)) return 'not every option'
+  if (/do not add up to 1/.test(t)) return 'not adding up'
+  if (/named no option/.test(t)) return 'no option'
   if (/no judge/.test(t)) return 'no judge'
   return 'error'
 }

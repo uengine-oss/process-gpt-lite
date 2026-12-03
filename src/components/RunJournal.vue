@@ -84,6 +84,8 @@ onBeforeUnmount(() => { gen++; clearTimeout(timer); clearTimeout(copyTimer) })
 const pad = (n) => String(n).padStart(2, '0')
 const hms = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '--:--:--' : `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` }
 const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+// the covering options of the intent question together, when it is more than the one that covered it most (lib/browser.js intentGoes reads the sum)
+const together = (d) => num(d.covered_p) != null && num(d.covered_p) > (num(d.intent_p) ?? 0)
 // how long: 0.8s · 12s · 3분 12초 · 1시간 4분
 function dur(ms) {
   const n = num(ms)
@@ -171,7 +173,7 @@ const LINES = {
   effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(),
     Array.isArray(d.unread_why) && d.unread_why.length ? `(${d.unread_why.join(', ')})` : '', d.asked_again ? L('한 번 더 물음', 'asked again') : '',
     d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') : '',
-    d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim(), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim())
+    d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · 합 ${num(d.covered_p)}` : ''), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · together ${num(d.covered_p)}` : ''))
       : d.intent ? L(`요청 범위 판정: ${d.intent} ${num(d.intent_p) ?? ''}`.trim(), `request check: ${d.intent} ${num(d.intent_p) ?? ''}`.trim()) : d.intent_unread ? L('요청 범위 판정을 받지 못함', 'no request check came') : '',
     d.declined_before ? L('앞서 거절한 동작', 'declined before') : '', d.named_site ? L('말한 사이트', 'named site') : '', ({ ok: L('진행', 'went on'), intent: L('요청 범위라 진행', 'went on — within the request'), approve: L('승인 카드', 'approval card'), refuse: L('하지 않음', 'not done') })[d.decision] || d.decision),
   end: (d) => join(L(`끝 · ${state(d.state)}`, `Ended · ${state(d.state)}`) + (d.need ? ` (${need(d.need)})` : ''),
