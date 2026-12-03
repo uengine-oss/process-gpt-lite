@@ -4,12 +4,24 @@
 // answered "can't be read", and the agent gave up without drafting anything.
 // Which format a file is comes from its bytes, not its name: an OLE compound file (D0 CF 11 E0 A1 B1 1A E1) is told by its streams
 // (WordDocument · Workbook/Book · PowerPoint Document), and a zip package under an old name (a .docx renamed .doc) is read as the package.
-// Word text: word-extractor (MIT, pure JS); Excel and PowerPoint: their records walked here over cfb's streams (Apache-2.0, pure JS) — the
-// production image has no LibreOffice. A file the format locks with a password says so (encrypted) instead of giving scrambled text.
-// The parsing runs in a worker thread with a time and memory limit (extractLegacy): a damaged or hostile file cannot hold the server.
+// A file the format locks with a password says so (encrypted) instead of giving scrambled text.
+// These files come from outside (a mail's attachment, a shared Drive file, a shared folder), so nothing here trusts them (independent
+// review 12-03: a .doc whose sector chains ran backwards made cfb's reader build one copy of the file per sector — 1.5 MB → 2.5 GB of
+// memory outside the JS heap, which a worker's heap limit does not stop):
+//   · the container is read by the small reader below (openOle): only the streams a format needs, every sector at most once across all of
+//     them (a chain that comes back to a sector, leaves the file or runs longer than the file is refused), the input at most OLE_MAX.bytes and
+//     each stream at most OLE_MAX.stream — so what it holds is a fixed multiple of the input, whatever the chains say;
+//   · Word's text: word-extractor's Word layer (MIT, pure JS — lib/word-ole-extractor.js), given the two streams this reader took out, never
+//     its own container reader; its tables are checked first (wordPieces: every piece inside the stream, together at most twice it, no more
+//     pieces than the characters the document claims; the header and property tables inside the table stream; and the work word-extractor's
+//     piece lookups would take — it finds a piece by a linear scan for every header and every formatting run — kept under WORD_MAX.work);
+//   · Excel and PowerPoint: their records walked here, one at a time, with caps on cells and characters;
+//   · the parsing runs in a worker thread with a time and heap limit, at most LEGACY_LIMITS.parsers at once (a short line waits, a longer one
+//     is answered busy) — extractLegacy. A file that cannot be read says why (failed: too_big · corrupt · unsupported · timeout · busy · parse).
 import { Worker } from 'node:worker_threads'
-import CFB from 'cfb'
-import WordExtractor from 'word-extractor'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
 
 export const LEGACY = new Set(['doc', 'xls', 'ppt'])
 const NEWER = { doc: 'docx', xls: 'xlsx', ppt: 'pptx' }
@@ -24,26 +36,217 @@ export function readAs(ext, buf) {
   return ext
 }
 
-// ---------- the container ----------
-const stream = (cfb, name) => {
-  const e = CFB.find(cfb, name)
-  return e?.content?.length ? Buffer.from(e.content) : null
-}
-// → 'doc' | 'xls' | 'ppt' | 'encrypted' (a password-protected Office 2007+ file kept in an OLE wrapper) | null (another OLE file: .hwp, .msg …)
-export function oleKind(cfb) {
-  if (CFB.find(cfb, 'EncryptedPackage')) return 'encrypted'
-  if (CFB.find(cfb, 'WordDocument')) return 'doc'
-  if (CFB.find(cfb, 'Workbook') || CFB.find(cfb, 'Book')) return 'xls'
-  if (CFB.find(cfb, 'PowerPoint Document')) return 'ppt'
-  return null
+// ---------- the container (MS-CFB), read with bounds ----------
+// bytes: the largest file read at all (an old deck's pictures can make a .ppt large; its text streams are what is read, each at most stream)
+export const OLE_MAX = { bytes: 32 * 1024 * 1024, stream: 16 * 1024 * 1024 }
+const END = -2
+const oleFail = (why) => Object.assign(new Error(`ole: ${why}`), { code: why === 'too_big' ? 'too_big' : 'corrupt' })
+// → { kind, root: Map(name → entry), stream(name) → Buffer | null } — only the root storage's own streams (an embedded object's streams
+// are below it and are not the document's)
+export function openOle(buf) {
+  if (!isOle(buf) || buf.length < 512) throw oleFail('header')
+  if (buf.length > OLE_MAX.bytes) throw oleFail('too_big')
+  const major = buf.readUInt16LE(26), shift = buf.readUInt16LE(30), miniShift = buf.readUInt16LE(32)
+  if (buf.readUInt16LE(28) !== 0xfffe || miniShift !== 6 || !((major === 3 && shift === 9) || (major === 4 && shift === 12))) throw oleFail('header')
+  const ss = 1 << shift
+  const nSec = Math.ceil(buf.length / ss) - 1
+  if (nSec < 1) throw oleFail('header')
+  const at = (s) => (s + 1) * ss
+  const nFat = buf.readUInt32LE(44), dirStart = buf.readInt32LE(48), cutoff = buf.readUInt32LE(56)
+  const miniFatStart = buf.readInt32LE(60), nMiniFat = buf.readUInt32LE(64), difStart = buf.readInt32LE(68), nDif = buf.readUInt32LE(72)
+  if (nFat < 1 || nFat > nSec || nMiniFat > nSec || nDif > nSec) throw oleFail('counts')
+  // the FAT's own sectors: 109 in the header, the rest down the DIFAT chain (each DIFAT sector once)
+  const fatSecs = []
+  for (let k = 0; k < 109 && fatSecs.length < nFat; k++) fatSecs.push(buf.readInt32LE(76 + k * 4))
+  const difSeen = new Set()
+  for (let d = difStart; fatSecs.length < nFat;) {
+    if (d < 0 || d >= nSec || difSeen.has(d) || difSeen.size >= nDif) throw oleFail('difat')
+    difSeen.add(d)
+    for (let k = 0; k < ss / 4 - 1 && fatSecs.length < nFat; k++) fatSecs.push(buf.readInt32LE(at(d) + k * 4))
+    d = buf.readInt32LE(at(d) + ss - 4)
+  }
+  // the FAT, only as far as the file has sectors
+  const fat = new Int32Array(nSec).fill(END)
+  const fatSeen = new Set()
+  for (const [n, s] of fatSecs.entries()) {
+    if (s < 0 || s >= nSec || fatSeen.has(s)) throw oleFail('fat')
+    fatSeen.add(s)
+    for (let k = 0; k < ss / 4; k++) { const i = n * (ss / 4) + k; if (i < nSec) fat[i] = buf.readInt32LE(at(s) + k * 4) }
+  }
+  // every chain read takes its sectors from one pool: a sector two chains claim, a loop, a sector past the file — the file is refused
+  const used = new Uint8Array(nSec)
+  const chain = (start, maxLen) => {
+    const out = []
+    for (let s = start; s !== END;) {
+      if (s < 0 || s >= nSec || used[s] || out.length >= maxLen) throw oleFail('chain')
+      used[s] = 1
+      out.push(s)
+      s = fat[s]
+    }
+    return out
+  }
+  const copy = (secs, size, from, unit) => {
+    const out = Buffer.alloc(size)
+    for (let i = 0, o = 0; i < secs.length && o < size; i++, o += unit) from(secs[i]).copy(out, o, 0, Math.min(unit, size - o))
+    return out
+  }
+  // the directory: its entries, the root's own children found down the sibling tree (each entry once)
+  const dirSecs = chain(dirStart, nSec)
+  const entryAt = (i) => {
+    const s = dirSecs[Math.floor((i * 128) / ss)]
+    if (s == null) return null
+    const o = at(s) + ((i * 128) % ss)
+    const nameLen = Math.min(64, buf.readUInt16LE(o + 64))
+    return { name: buf.toString('utf16le', o, o + Math.max(0, nameLen - 2)), type: buf[o + 66], left: buf.readInt32LE(o + 68), right: buf.readInt32LE(o + 72),
+      child: buf.readInt32LE(o + 76), start: buf.readInt32LE(o + 116), size: buf.readUInt32LE(o + 120), high: major === 4 ? buf.readUInt32LE(o + 124) : 0 }
+  }
+  const nEntries = (dirSecs.length * ss) / 128
+  const root = entryAt(0)
+  if (!root || root.type !== 5) throw oleFail('root')
+  const kids = new Map()
+  const seenE = new Set()
+  for (const todo = [root.child]; todo.length;) {
+    const i = todo.pop()
+    if (i < 0 || i >= nEntries) continue
+    if (seenE.has(i)) throw oleFail('directory')
+    seenE.add(i)
+    const e = entryAt(i)
+    if (!e) continue
+    if (e.type === 1 || e.type === 2) kids.set(e.name, e)
+    todo.push(e.left, e.right)
+  }
+  // the mini stream (small streams live there) and the mini FAT, read when a small stream is asked for
+  let mini = null
+  const miniOf = () => {
+    if (mini) return mini
+    const msecs = root.start >= 0 ? chain(root.start, nSec) : []
+    const ministream = copy(msecs, Math.min(root.size, msecs.length * ss), (s) => buf.subarray(at(s), at(s) + ss), ss)
+    const mfSecs = miniFatStart >= 0 ? chain(miniFatStart, nMiniFat || nSec) : []
+    const mfat = new Int32Array((mfSecs.length * ss) / 4)
+    mfSecs.forEach((s, n) => { for (let k = 0; k < ss / 4; k++) mfat[n * (ss / 4) + k] = buf.readInt32LE(at(s) + k * 4) })
+    const nMini = Math.floor(ministream.length / 64)
+    const mused = new Uint8Array(nMini)
+    mini = { ministream, chain: (start, maxLen) => {
+      const out = []
+      for (let s = start; s !== END;) {
+        if (s < 0 || s >= nMini || s >= mfat.length || mused[s] || out.length >= maxLen) throw oleFail('mini chain')
+        mused[s] = 1
+        out.push(s)
+        s = mfat[s]
+      }
+      return out
+    } }
+    return mini
+  }
+  const read = new Map()
+  const stream = (name) => {
+    if (read.has(name)) return read.get(name)
+    const e = kids.get(name)
+    if (!e || e.type !== 2) return null
+    if (e.high || e.size > OLE_MAX.stream) throw oleFail('too_big')
+    let out
+    if (e.size < cutoff) {
+      const m = miniOf()
+      const secs = m.chain(e.start, Math.ceil(e.size / 64) + 1)
+      out = copy(secs, Math.min(e.size, secs.length * 64), (s) => m.ministream.subarray(s * 64, s * 64 + 64), 64)
+    } else {
+      const secs = chain(e.start, Math.ceil(e.size / ss) + 1)
+      out = copy(secs, Math.min(e.size, secs.length * ss), (s) => buf.subarray(at(s), at(s) + ss), ss)
+    }
+    read.set(name, out)
+    return out
+  }
+  const has = (name) => kids.has(name)
+  const kind = has('EncryptedPackage') ? 'encrypted' : has('WordDocument') ? 'doc' : has('Workbook') || has('Book') ? 'xls' : has('PowerPoint Document') ? 'ppt' : null
+  return { kind, has, stream }
 }
 
 // ---------- Word ----------
-async function docText(buf, cfb) {
+// word-extractor's Word layer, fed the streams openOle took out (its own container reader is never used)
+const WordOle = require('word-extractor/lib/word-ole-extractor.js')
+class StreamsWord extends WordOle {
+  constructor(tables) { super(); this._tables = tables }
+  documentStream(_doc, name) { return Promise.resolve(name) }
+  streamBuffer(name) { const t = this._tables(name); return t ? Promise.resolve(t) : Promise.reject(oleFail('table')) }
+}
+// The tables word-extractor reads, checked as it will read them — a file that would make it slow or large is refused (corrupt) first:
+//   · the piece table (FIB.fcClx): every piece inside the WordDocument stream, all together at most twice its size, and no more pieces than
+//     the characters the document claims (FIB ccp*) — nor than WORD_MAX.pieces;
+//   · the header table (plcfHdd) and the formatting tables (plcfbteChpx · plcfbtePapx, and the 512-byte pages they point to): inside their
+//     streams, at most one entry per page of the stream, the runs on those pages together at most twice the stream;
+//   · word-extractor looks a piece up by a linear scan for every header entry and every formatting run (independent review 12-03: 200k empty
+//     pieces and 1M header entries kept a reader at 100 % for the whole time limit) — pieces × (headers + runs) at most WORD_MAX.work.
+// → the number of pieces
+export const WORD_MAX = { pieces: 65_536, work: 50_000_000 }
+export function wordPieces(wd, table) {
+  if (wd.length < 0x01aa || wd.readUInt16LE(0) !== 0xa5ec) throw oleFail('fib')
+  let pos = wd.readUInt32LE(0x01a2)
+  const need = (n) => { if (pos + n > table.length) throw oleFail('clx') }
+  for (let guard = 0; ; guard++) {
+    need(1)
+    if (table[pos] !== 1 || guard > table.length) break
+    need(3)
+    pos += 3 + table.readUInt16LE(pos + 1)
+  }
+  need(5)
+  if (table[pos] !== 2) throw oleFail('clx')
+  const size = table.readUInt32LE(pos + 1)
+  pos += 5
+  const n = (size - 4) / 12
+  if (!Number.isInteger(n) || n < 1 || pos + size > table.length) throw oleFail('clx')
+  // (the characters the document says it has: its main text and every other story word-extractor reads)
+  const claimed = [0x4c, 0x50, 0x54, 0x5c, 0x60, 0x64, 0x68].reduce((t, at) => t + wd.readUInt32LE(at), 0)
+  if (n > WORD_MAX.pieces || n > claimed + 8) throw oleFail('pieces')
+  let total = 0
+  for (let x = 0; x < n; x++) {
+    let fc = table.readUInt32LE(pos + (n + 1) * 4 + x * 8 + 2)
+    const cps = table.readUInt32LE(pos + (x + 1) * 4) - table.readUInt32LE(pos + x * 4)
+    const compressed = (fc & 0x40000000) !== 0
+    if (compressed) fc = Math.floor((fc & ~0x40000000) / 2)
+    const bytes = cps * (compressed ? 1 : 2)
+    if (cps < 0 || fc + bytes > wd.length) throw oleFail('piece')
+    total += bytes
+    if (total > 2 * wd.length) throw oleFail('pieces')
+  }
+  // a table of the table stream at (fc, lcb): inside it
+  const inTable = (fcAt, lcbAt) => {
+    const fc = wd.readUInt32LE(fcAt), lcb = wd.readUInt32LE(lcbAt)
+    if (lcb && fc + lcb > table.length) throw oleFail('table bounds')
+    return { fc, lcb }
+  }
+  const hdd = inTable(0x00f2, 0x00f6)
+  const headers = hdd.lcb >= 8 ? Math.floor(hdd.lcb / 4) : 0
+  const pages = Math.floor(wd.length / 512)
+  let runs = 0
+  for (const [fcAt, lcbAt] of [[0x00fa, 0x00fe], [0x0102, 0x0106]]) {
+    const { fc, lcb } = inTable(fcAt, lcbAt)
+    if (lcb < 4) continue
+    const count = Math.floor((lcb - 4) / 8)
+    if (count > pages + 1) throw oleFail('bte')
+    let covered = 0
+    for (let i = 0; i < count; i++) {
+      const page = table.readUInt32LE(fc + (count + 1) * 4 + i * 4)
+      if (page >= pages) continue
+      const at = page * 512
+      const crun = wd[at + 511]
+      if ((crun + 1) * 4 > 511) throw oleFail('fkp')
+      runs += crun
+      for (let j = 0; j < crun; j++) covered += Math.abs(wd.readUInt32LE(at + (j + 1) * 4) - wd.readUInt32LE(at + j * 4))
+      if (covered > 2 * wd.length) throw oleFail('fkp runs')
+    }
+  }
+  if (n * (4 * headers + runs + 16) > WORD_MAX.work) throw oleFail('work')
+  return n
+}
+async function docText(ole) {
+  const wd = ole.stream('WordDocument')
+  if (!wd || wd.length < 12) return { text: '' }
   // (FIB.fEncrypted: a password-protected document's text is scrambled)
-  const wd = stream(cfb, 'WordDocument')
-  if (wd && wd.length > 12 && (wd.readUInt16LE(0x0a) & 0x0100)) return { text: '', encrypted: true }
-  const d = await new WordExtractor().extract(buf)
+  if (wd.readUInt16LE(0x0a) & 0x0100) return { text: '', encrypted: true }
+  const table = ole.stream(wd.readUInt16LE(0x0a) & 0x0200 ? '1Table' : '0Table')
+  if (!table) throw oleFail('table')
+  wordPieces(wd, table)
+  const d = await new StreamsWord((name) => ole.stream(name)).extractWordDocument(null, wd)
   const parts = [d.getBody(), d.getTextboxes?.({ includeHeadersAndFooters: false, includeBody: true }), d.getFootnotes(), d.getEndnotes(), d.getHeaders?.({ includeFooters: true })]
   return { text: parts.map((t) => String(t || '').trim()).filter(Boolean).join('\n\n') }
 }
@@ -51,17 +254,13 @@ async function docText(buf, cfb) {
 // ---------- Excel (BIFF8, with BIFF5 strings best effort) ----------
 const XL = { BOF: 0x0809, EOF: 0x000a, BOUNDSHEET: 0x0085, SST: 0x00fc, CONTINUE: 0x003c, LABELSST: 0x00fd, LABEL: 0x0204, RSTRING: 0x00d6, NUMBER: 0x0203,
   RK: 0x027e, MULRK: 0x00bd, FORMULA: 0x0006, STRING: 0x0207, BOOLERR: 0x0205, FILEPASS: 0x002f, CODEPAGE: 0x0042 }
-export const XLS_MAX = { cells: 200_000, chars: 2_000_000 }
-function records(buf) {
-  const out = []
-  let off = 0
-  while (off + 4 <= buf.length) {
-    const type = buf.readUInt16LE(off), len = buf.readUInt16LE(off + 2)
-    const end = Math.min(buf.length, off + 4 + len)
-    out.push({ type, off, data: buf.subarray(off + 4, end) })
-    off = end
-  }
-  return out
+export const XLS_MAX = { cells: 200_000, chars: 2_000_000, sst: 400_000 }
+// the record at off: { type, off, data (a view), next } or null at the end — read one at a time, never all held at once
+function recordAt(buf, off) {
+  if (off + 4 > buf.length) return null
+  const type = buf.readUInt16LE(off), len = buf.readUInt16LE(off + 2)
+  const end = Math.min(buf.length, off + 4 + len)
+  return { type, off, data: buf.subarray(off + 4, end), next: end }
 }
 const CODEPAGES = { 949: 'euc-kr', 932: 'shift_jis', 936: 'gbk', 950: 'big5', 874: 'windows-874', 1250: 'windows-1250', 1251: 'windows-1251', 1252: 'windows-1252',
   1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258', 10000: 'macintosh' }
@@ -126,27 +325,30 @@ function rk(v) {
   return v & 1 ? n / 100 : n
 }
 const numText = (x) => (Number.isFinite(x) ? (Number.isInteger(x) ? String(x) : String(Math.round(x * 1e10) / 1e10)) : '')
-function xlsText(cfb) {
-  const wb = stream(cfb, 'Workbook') || stream(cfb, 'Book')
+// ShortXLUnicodeString (a sheet's name in BOUNDSHEET): cch u8, flags u8, characters
+function shortName(data, at) {
+  const cch = data[at], high = data[at + 1] & 1
+  const from = at + 2
+  return high ? data.subarray(from, from + cch * 2).toString('utf16le') : data.subarray(from, from + cch).toString('latin1')
+}
+function xlsText(ole) {
+  const wb = ole.stream('Workbook') || ole.stream('Book')
   if (!wb) return { text: '' }
-  const recs = records(wb)
-  if (recs.some((x) => x.type === XL.FILEPASS)) return { text: '', encrypted: true }
-  const first = recs[0]
+  const first = recordAt(wb, 0)
   const biff8 = !!first && first.type === XL.BOF && first.data.length >= 2 && first.data.readUInt16LE(0) === 0x0600
   let dec = decoder(1252)
   const names = new Map() // BOF offset → sheet name
   let sst = []
-  for (let k = 0; k < recs.length; k++) {
-    const x = recs[k]
+  // the workbook's globals: code page, sheet names, shared strings (a FILEPASS: locked)
+  for (let x = first; x; x = recordAt(wb, x.next)) {
+    if (x.type === XL.FILEPASS) return { text: '', encrypted: true }
     if (x.type === XL.CODEPAGE && x.data.length >= 2) dec = decoder(x.data.readUInt16LE(0))
     else if (x.type === XL.BOUNDSHEET && x.data.length >= 8) {
-      const pos = x.data.readUInt32LE(0)
-      const name = biff8 ? shortName(x.data, 6) : dec.decode(x.data.subarray(7, 7 + x.data[6]))
-      names.set(pos, name)
+      names.set(x.data.readUInt32LE(0), biff8 ? shortName(x.data, 6) : dec.decode(x.data.subarray(7, 7 + x.data[6])))
     } else if (x.type === XL.SST && biff8) {
+      const count = Math.min(XLS_MAX.sst, x.data.length >= 8 ? x.data.readUInt32LE(4) : 0)
       const segs = [x.data.subarray(8)]
-      while (recs[k + 1]?.type === XL.CONTINUE) segs.push(recs[++k].data)
-      const count = x.data.length >= 8 ? x.data.readUInt32LE(4) : 0
+      for (let c = recordAt(wb, x.next); c?.type === XL.CONTINUE; c = recordAt(wb, c.next)) { segs.push(c.data); x = c }
       const r = segReader(segs)
       sst = []
       try { for (let n = 0; n < count && !r.done(); n++) sst.push(richString(r)) } catch { /* a short table: what was read */ }
@@ -162,7 +364,7 @@ function xlsText(cfb) {
     cells += 1
     chars += String(v).length
   }
-  for (const x of recs) {
+  for (let x = first; x && cells < XLS_MAX.cells && chars < XLS_MAX.chars; x = recordAt(wb, x.next)) {
     const d = x.data
     if (x.type === XL.BOF) {
       const dt = d.length >= 4 ? d.readUInt16LE(2) : 0
@@ -179,7 +381,7 @@ function xlsText(cfb) {
       const row = d.readUInt16LE(0), col0 = d.readUInt16LE(2)
       const n = Math.floor((d.length - 6) / 6)
       for (let j = 0; j < n; j++) {
-        const at = Buffer.alloc(4); at.writeUInt16LE(row, 0); at.writeUInt16LE(col0 + j, 2)
+        const at = Buffer.alloc(4); at.writeUInt16LE(row, 0); at.writeUInt16LE((col0 + j) & 0xffff, 2)
         put(at, numText(rk(d.readUInt32LE(4 + j * 6 + 2))))
       }
     } else if (x.type === XL.FORMULA && d.length >= 14) {
@@ -198,20 +400,13 @@ function xlsText(cfb) {
   }).filter(Boolean).join('\n\n')
   return { text, pages: Math.max(1, sheets.length) }
 }
-// ShortXLUnicodeString (a sheet's name in BOUNDSHEET): cch u8, flags u8, characters
-function shortName(data, at) {
-  const cch = data[at], high = data[at + 1] & 1
-  const from = at + 2
-  return high ? data.subarray(from, from + cch * 2).toString('utf16le') : data.subarray(from, from + cch).toString('latin1')
-}
 
 // ---------- PowerPoint ----------
-const PP = { DOCUMENT: 0x03e8, SLIDE: 0x03ee, NOTES: 0x03f0, MAIN_MASTER: 0x03f8, SLWT: 0x0ff0, SLIDE_PERSIST: 0x03f3, TEXT_CHARS: 0x0fa0, TEXT_BYTES: 0x0fa8,
-  CRYPT_SESSION: 0x2f14 }
+const PP = { SLIDE: 0x03ee, NOTES: 0x03f0, MAIN_MASTER: 0x03f8, SLWT: 0x0ff0, SLIDE_PERSIST: 0x03f3, TEXT_CHARS: 0x0fa0, TEXT_BYTES: 0x0fa8, CRYPT_SESSION: 0x2f14 }
 export const PPT_MAX = { chars: 2_000_000, depth: 64 }
-function pptText(cfb) {
-  if (CFB.find(cfb, 'EncryptedSummary')) return { text: '', encrypted: true }
-  const buf = stream(cfb, 'PowerPoint Document')
+function pptText(ole) {
+  if (ole.has('EncryptedSummary')) return { text: '', encrypted: true }
+  const buf = ole.stream('PowerPoint Document')
   if (!buf) return { text: '' }
   const seen = new Set(), lines = []
   let chars = 0, slides = 0, listed = 0, encrypted = false
@@ -244,30 +439,58 @@ function pptText(cfb) {
 }
 
 // ---------- reading ----------
-// In this thread (the worker below, and tests): → { kind, text, pages, encrypted? }
+// In this thread (the worker below, and tests): → { kind, text, pages, encrypted? } — a container that cannot be read throws (code
+// too_big · corrupt)
 export async function readLegacy(buf) {
   const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf)
   if (!isOle(b)) return { kind: null, text: '', pages: 1 }
-  const cfb = CFB.read(b, { type: 'buffer' })
-  const kind = oleKind(cfb)
+  const ole = openOle(b)
+  const kind = ole.kind
   if (kind === 'encrypted') return { kind, text: '', pages: 1, encrypted: true }
-  const r = kind === 'doc' ? await docText(b, cfb) : kind === 'xls' ? xlsText(cfb) : kind === 'ppt' ? pptText(cfb) : { text: '' }
+  const r = kind === 'doc' ? await docText(ole) : kind === 'xls' ? xlsText(ole) : kind === 'ppt' ? pptText(ole) : { text: '' }
   const text = String(r.text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
   return { kind, text, pages: r.pages || Math.max(1, Math.ceil(text.length / 1800)), ...(r.encrypted ? { encrypted: true } : {}) }
 }
 
-// In a worker with a time and memory limit (what the readers call): a file that cannot be read in time, or breaks the parser, has no text
-export const LEGACY_LIMITS = { timeoutMs: 30_000, heapMb: 256 }
+// In a worker with a time and heap limit (what the readers call), at most `parsers` at once: a file that cannot be read in time, breaks
+// the parser or is refused has no text, and says why (failed). A line longer than `queue`, or a wait longer than `waitMs`: busy.
+export const LEGACY_LIMITS = { timeoutMs: 10_000, heapMb: 256, parsers: 2, queue: 16, waitMs: 60_000 }
+let running = 0
+const waiting = []
+function nextInLine() {
+  while (running < LEGACY_LIMITS.parsers && waiting.length) {
+    const w = waiting.shift()
+    clearTimeout(w.timer)
+    w.go()
+  }
+}
+export const parserLoad = () => ({ running, waiting: waiting.length })
 export function extractLegacy(buf, { timeoutMs = LEGACY_LIMITS.timeoutMs } = {}) {
-  return new Promise((resolve) => {
-    const none = (why) => resolve({ kind: null, text: '', pages: 1, ...(why ? { failed: why } : {}) })
+  const none = (why) => ({ kind: null, text: '', pages: 1, failed: why })
+  if (buf?.length > OLE_MAX.bytes) return Promise.resolve(none('too_big'))
+  const run = () => new Promise((resolve) => {
+    running += 1
+    let settled = false
+    const done = (r) => { if (settled) return; settled = true; running -= 1; resolve(r); nextInLine() }
     let w
     try {
       w = new Worker(new URL('./legacyOfficeWorker.js', import.meta.url), { workerData: { buf: new Uint8Array(buf) }, resourceLimits: { maxOldGenerationSizeMb: LEGACY_LIMITS.heapMb } })
-    } catch { return none('worker') }
-    const timer = setTimeout(() => { w.terminate().catch(() => {}); none('timeout') }, timeoutMs)
-    w.once('message', (m) => { clearTimeout(timer); w.terminate().catch(() => {}); m?.ok ? resolve({ kind: m.kind, text: m.text, pages: m.pages, ...(m.encrypted ? { encrypted: true } : {}) }) : none('parse') })
-    w.once('error', () => { clearTimeout(timer); none('parse') })
-    w.once('exit', () => { clearTimeout(timer); none('exit') })
+    } catch { return done(none('worker')) }
+    const timer = setTimeout(() => { w.terminate().catch(() => {}); done(none('timeout')) }, timeoutMs)
+    w.once('message', (m) => {
+      clearTimeout(timer); w.terminate().catch(() => {})
+      // (an OLE file that is none of the three — a Hangul .hwp, an Outlook .msg — under an Office name: unsupported)
+      done(m?.ok ? (m.kind ? { kind: m.kind, text: m.text, pages: m.pages, ...(m.encrypted ? { encrypted: true } : {}) } : none('unsupported'))
+        : none(m?.code === 'too_big' ? 'too_big' : m?.code === 'corrupt' ? 'corrupt' : 'parse'))
+    })
+    w.once('error', () => { clearTimeout(timer); done(none('parse')) })
+    w.once('exit', () => { clearTimeout(timer); done(none('parse')) })
+  })
+  if (running < LEGACY_LIMITS.parsers) return run()
+  if (waiting.length >= LEGACY_LIMITS.queue) return Promise.resolve(none('busy'))
+  return new Promise((resolve) => {
+    const w = { go: () => run().then(resolve) }
+    w.timer = setTimeout(() => { const i = waiting.indexOf(w); if (i >= 0) waiting.splice(i, 1); resolve(none('busy')) }, LEGACY_LIMITS.waitMs)
+    waiting.push(w)
   })
 }

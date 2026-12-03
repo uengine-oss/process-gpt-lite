@@ -4,7 +4,7 @@ import { config } from '../config.js'
 import { googleAccessToken } from './mail.js'
 import { otherAccount, otherAccountText } from './googleAccount.js'
 import { L } from './lang.js'
-import { isOle } from './legacyOffice.js'
+import { isOle, OLE_MAX } from './legacyOffice.js'
 
 // token: an access token the caller already has (Drive resolves it once per call; the unit tests give one) instead of
 // the person's from the vault on every request
@@ -179,21 +179,55 @@ export async function gmailAttachmentBytes(userId, { messageId, attachmentId } =
   if (!MSG_ID.test(mid) || !ATT_ID.test(aid)) throw badAtt()
   const tok = token || await googleAccessToken(userId)
   const m = await gapi(userId, `${GM()}/messages/${encodeURIComponent(mid)}?format=full`, { token: tok })
-  const atts = gmailAttachments(m.payload)
   const message = { messageId: mid, subject: header(m, 'subject') || '', from: header(m, 'from') || '', date: header(m, 'date') || '' }
-  let found = atts.find((a) => a.attachmentId === aid) || null
   if (aid.startsWith('part:')) {
+    const found = gmailAttachments(m.payload).find((a) => a.attachmentId === aid)
     if (!found) throw Object.assign(new Error(L('이 메일에서 그 첨부를 찾지 못했어요.', "That attachment is not in this mail.")), { code: 'gmail_no_attachment' })
     const buf = Buffer.from(found.part.body.data || '', 'base64url')
     return { message, meta: slimAtt({ ...found, size: found.size || buf.length }), buf: buf.length > maxBytes ? null : buf }
   }
-  if (found && found.size > maxBytes) return { message, meta: slimAtt(found), buf: null }
-  const r = await gapi(userId, `${GM()}/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}`, { token: tok, signal: AbortSignal.timeout(DRIVE_READ.timeoutMs) })
-  const size = Number(r.size) || 0
-  if (!found) { const same = atts.filter((a) => a.size && a.size === size); if (same.length === 1) found = same[0] }
-  const buf = Buffer.from(String(r.data || ''), 'base64url')
-  const meta = found ? slimAtt({ ...found, attachmentId: aid }) : { attachmentId: aid, name: '', mimeType: '', size: size || buf.length }
-  return { message, meta, buf: buf.length > maxBytes ? null : buf }
+  // every part of the mail Gmail keeps apart (a listed attachment, a picture in the body, a part with no name): the id asked for is one of
+  // them — by its id when Gmail has not given it a new one since, else (independent review 12-03) by the size the download says
+  const parts = fetchedParts(m.payload)
+  const byId = parts.find((p) => p.attachmentId === aid) || null
+  // too large whichever part it is (its own size, or every part's): refused before a byte is fetched
+  const sizes = byId ? [byId.size] : parts.map((p) => p.size)
+  if (sizes.length && sizes.every((n) => n > maxBytes)) {
+    return { message, meta: byId ? slimAtt({ ...byId, attachmentId: aid }) : { attachmentId: aid, name: '', mimeType: '', size: Math.min(...sizes) }, buf: null }
+  }
+  // fetched up to what an attachment of maxBytes takes as base64 JSON — never the whole answer of a larger one
+  const res = await gapi(userId, `${GM()}/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}`, { raw: true, token: tok, signal: AbortSignal.timeout(DRIVE_READ.timeoutMs) })
+  if (!res.ok) throw googleError(`Google ${res.status}`, res.status, await res.text().catch(() => ''))
+  const raw = await readCapped(res, Math.ceil(maxBytes / 3) * 4 + 4096)
+  if (!raw) return { message, meta: byId ? slimAtt({ ...byId, attachmentId: aid }) : { attachmentId: aid, name: '', mimeType: '', size: 0 }, buf: null }
+  const buf = attachmentData(raw)
+  const size = buf.length
+  // its name and type: the part with that id, else the one part of that size (its own headers — a picture in the body is not taken for a
+  // listed file of the same size), else unknown (the bytes then say what the file is)
+  const same = byId ? [byId] : parts.filter((p) => p.size === size)
+  const meta = same.length === 1 ? slimAtt({ ...same[0], attachmentId: aid, size }) : { attachmentId: aid, name: '', mimeType: '', size }
+  return { message, meta, buf: size > maxBytes ? null : buf }
+}
+// every part with an attachmentId, listed or not (a picture in the body, a part with no file name): {attachmentId, name, mimeType, size}
+function fetchedParts(payload) {
+  const out = []
+  const walk = (p, depth = 0) => {
+    if (!p || depth > 20) return
+    if (p.body?.attachmentId) out.push({ attachmentId: p.body.attachmentId, name: String(p.filename || '').trim(), mimeType: p.mimeType || '', size: Number(p.body.size) || 0 })
+    for (const c of p.parts || []) walk(c, depth + 1)
+  }
+  walk(payload)
+  return out
+}
+// the bytes of messages.attachments.get's answer ({"size": n, "data": "<base64url>"}), taken from the bytes as they came — the base64 text
+// is not parsed into a second copy of the whole answer
+export function attachmentData(raw) {
+  const key = raw.indexOf('"data"')
+  if (key < 0) return Buffer.alloc(0)
+  const open = raw.indexOf('"', raw.indexOf(':', key + 6) + 1)
+  const close = open < 0 ? -1 : raw.indexOf('"', open + 1)
+  if (open < 0 || close < 0) return Buffer.alloc(0)
+  return Buffer.from(raw.toString('latin1', open + 1, close), 'base64url')
 }
 // gmail_attachment_read: the attachment's text, with the same extraction and limits as drive_read (too_big, no_text, truncated)
 export async function gmailAttachmentRead(userId, args = {}, opts = {}) {
@@ -371,11 +405,23 @@ const unreadable = (what) => L(`이 형식(${what})의 파일에서는 글을 �
   `Text can't be read from this kind of file (${what}). Readable: Google Docs, Sheets and Slides, PowerPoint, Word and Excel (.pptx, .docx, .xlsx, and the old .ppt, .doc, .xls), PDF, Hangul (.hwpx) and text files.`)
 // A file's text as the agent gets it (drive_read, gmail_attachment_read): at most DRIVE_READ.maxChars, saying when it was cut, when there is
 // none and why (a scanned PDF, image-only slides, a file locked with a password)
-export function textAnswer(base, { text, pages, encrypted } = {}, ext = '') {
+// failed: why an old Office file gave no text (lib/legacyOffice.js extractLegacy) — said as it is, never as "no text in it"
+const UNREADABLE = {
+  too_big: () => L(`옛 형식(97–2003) 파일은 ${Math.round(OLE_MAX.bytes / 1024 / 1024)}MB 까지만 글을 꺼내요. 이 파일은 그보다 커서 읽지 않았어요.`,
+    `Text is taken out of old-format (97-2003) files up to ${Math.round(OLE_MAX.bytes / 1024 / 1024)} MB. This file is larger, so it was not read.`),
+  corrupt: () => L('파일의 구조가 망가져 있어 글을 꺼내지 못했어요. 보낸 사람에게 다시 저장한 파일(가능하면 .docx · .xlsx · .pptx)을 받아 주세요.',
+    'The file\'s structure is damaged, so its text could not be taken out. Ask the sender for a newly saved copy (.docx, .xlsx or .pptx if possible).'),
+  parse: () => L('이 파일에서 글을 꺼내다가 실패했어요. 파일이 망가졌거나 이 형식의 드문 변형일 수 있어요.', 'Taking the text out of this file failed. It may be damaged, or a rare variant of the format.'),
+  timeout: () => L('정해진 시간 안에 글을 꺼내지 못했어요.', 'The text could not be taken out in the time allowed.'),
+  unsupported: () => L('Word · Excel · PowerPoint 형식이 아닌 파일이라 글을 꺼내지 못했어요(한글 .hwp 등).', 'This is not a Word, Excel or PowerPoint file (it may be a Hangul .hwp or similar), so no text was taken out.'),
+  busy: () => L('지금 다른 옛 형식 파일을 읽는 중이라 이 파일은 읽지 못했어요. 잠시 뒤 다시 읽어 보세요.', 'Other old-format files are being read right now, so this one was not. Try reading it again in a moment.'),
+}
+export function textAnswer(base, { text, pages, encrypted, failed } = {}, ext = '') {
   const t = String(text || '')
   const withPages = ['pptx', 'ppt', 'pdf'].includes(ext) && pages ? { pages } : {}
-  if (!t.trim()) return { ...base, ...withPages, text: '', no_text: true, ...(encrypted ? { encrypted: true } : {}), note: encrypted
+  if (!t.trim()) return { ...base, ...withPages, text: '', no_text: true, ...(encrypted ? { encrypted: true } : {}), ...(failed ? { unreadable: failed } : {}), note: encrypted
     ? L('암호가 걸린 파일이라 글을 읽지 못했어요. 암호를 아는 사람이 암호를 푼 파일을 보내 주어야 해요.', 'The file is locked with a password, so its text could not be read. Someone who knows the password has to send an unlocked copy.')
+    : failed ? (UNREADABLE[failed] || UNREADABLE.parse)()
     : ext === 'pdf'
       ? L('이 PDF 에서는 글을 찾지 못했어요. 스캔한 PDF 이거나, 이 설치에 PDF 글 꺼내기 도구(poppler 의 pdftotext)가 없을 수 있어요.',
         'No text was found in this PDF. It may be a scanned PDF, or this install may not have the PDF text tool (poppler\'s pdftotext).')

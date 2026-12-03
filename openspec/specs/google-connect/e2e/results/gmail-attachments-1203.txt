@@ -1,55 +1,63 @@
-# 2026-12-03 메일 첨부 읽기 · 받기, 옛 Office 형식 (M-1203-07) — 브랜치 feat/mail-attachments-doc
+# 2026-12-03 메일 첨부 읽기 · 받기, 옛 Office 형식 (M-1203-07) — 브랜치 feat/mail-attachments-doc, 독립 · 확인 검토 반영 뒤
 
-$ cd server && node --test test/legacyOffice.test.js test/gmailAttachments.test.js test/folderFindOpen.test.js
-✔ 검색 낱말: 띄어 쓴 낱말마다 따로, 한 글자는 더 긴 낱말이 없을 때만 (2.64625ms)
-✔ 문서 본문: docx · pptx · hwpx · xlsx 를 unzip 없이 읽는다 (807.959959ms)
-✔ folder_open 의 결과는 파일 카드가 되고 open 을 가진다 · 다른 도구의 결과는 그대로 (0.628167ms)
-✔ 붙이지 않아도 찾고, 읽고, 연다 (이력서 폴더의 장진영_프로필.docx) (1610.203125ms)
-✔ 예전 이미지가 읽지 못한 문서는 시작할 때 카드를 다시 만든다 (1315.010584ms)
-✔ deepagents 가 흘려보내는 도구 결과(파이썬 str, 줄바꿈이 \n 글자)에서도 folder_open 카드를 읽는다 (0.548ms)
-✔ FFO-L1 옛 Office 문서(.doc · .xls · .ppt)도 folder_read 가 글로 읽는다 — 「binary」가 아니다 (608.402334ms)
-✔ GA-01 gmail_read 는 본문과 함께 첨부 목록(첨부 id · 이름 · 형식 · 크기, 내용은 없이)을 준다 — 본문 속 그림은 빼고, 전달된 메일 안의 첨부까지 (4.696ms)
-✔ GA-02 gmail_attachment_read: 옛 Word .doc 첨부의 글 — 앞서 받은 첨부 id 가 바뀌었어도 그 첨부를 이름과 함께 읽는다 · .xls · 메일 안에 든 작은 첨부 (79.313667ms)
-✔ GA-03 너무 큰 첨부는 받지 않고, 글이 없는 첨부는 형식을 말한다 · 이름을 모르면 바이트로 형식을 안다 (38.189625ms)
-✔ GA-04 id 가 아닌 값은 Gmail 을 부르기 전에 거절한다 · Gmail 의 거절은 그대로 전한다 (1.105708ms)
-✔ GA-05 gmail_attachment_save: 비공개 사본 · 이 채팅의 비공개 파일 카드(주소 없음, 한 번만) · 에이전트에게는 작업 폴더 경로 · 이번 턴은 그 파일을 결과물 카드로 만들지 않는다 (2.373583ms)
-✔ GA-06 작업 폴더가 이 서버에 없으면 비공개 주소(30분) · Lite 채팅이 아닌 대화면 카드 없이 에이전트에게만 · 너무 큰 첨부는 받지 않는다 (1.173292ms)
-✔ GA-07 이음오피스에서 고친 사본은 그 카드의 사본 옆(이 사람의 gmail/ 아래)에 있을 때만 받는다 (0.946583ms)
-✔ GA-08 도구 목록과 설명: 첨부 읽기 · 받기가 있고, Gmail · Drive 는 브라우저 작업으로 열 수 없다고 말한다 · drive_search 결과도 (3.678167ms)
-✔ GA-09 받은 첨부의 비공개 사본은 그 사람의 것 — 받아쓰기 도구(transcribe_audio)도 읽고, 다른 사람의 gmail/ 사본은 읽지 않는다 (2.250083ms)
-✔ LO-01 Word 97–2003 .doc 의 글: 조항 · 표의 칸(탭) · 영문까지, 순서대로 (4.3355ms)
-✔ LO-02 Excel 97–2003 .xls: 시트마다 이름과 행(칸은 탭) — 공유 문자열 · 숫자 (0.875666ms)
-✔ LO-03 PowerPoint 97–2003 .ppt: 슬라이드의 글이 순서대로, 장 수와 함께 — 마스터의 틀 글(「Click to edit…」 · 「*」)은 없다 (0.411875ms)
-✔ LO-04 형식은 이름이 아니라 바이트로: 이름이 무엇이든 OLE 는 그 안의 스트림대로, 옛 이름의 zip 은 새 형식으로 (114.895375ms)
-✔ LO-05 암호가 걸린 파일은 글을 지어내지 않고 encrypted 로 말한다 (Word 의 암호 표시 · 암호 걸린 Office 2007+ 파일) (28.101667ms)
-✔ LO-06 망가진 파일 · 너무 오래 걸리는 파일은 서버를 붙잡지 않고 글 없음으로 끝난다 (작업 스레드에서 시간 한도) (28.193708ms)
-✔ LO-07 drive_read 가 Drive 의 옛 .doc · .xls 를 읽는다 — 형식(application/msword)으로도, 이름으로도 (94.996375ms)
-ℹ tests 23
-ℹ pass 23
-ℹ fail 0
-ℹ skipped 0
+$ cd server && node --test test/legacyOffice.test.js test/gmailAttachments.test.js test/folderFindOpen.test.js   (이 일의 시험만 옮김)
+✔ FFO-L1 옛 Office 문서(.doc · .xls · .ppt)도 folder_read 가 글로 읽는다 — 「binary」가 아니다 (652.702125ms)
+✔ FFO-L2 거절된 옛 형식 파일은 오류와 함께 끝나고, 시작할 때 다시 읽지 않는다 (682.120083ms)
+✔ FFO-L3 시간이 넘은 옛 형식 파일은 표시하지 않고 다음 색인 때 다시 읽고, 암호가 걸린 파일은 「꺼낼 수 없는 파일 (encrypted)」로 끝낸다 (1216.09475ms)
+✔ GA-01 gmail_read 는 본문과 함께 첨부 목록(첨부 id · 이름 · 형식 · 크기, 내용은 없이)을 준다 — 본문 속 그림은 빼고, 전달된 메일 안의 첨부까지 (4.115792ms)
+✔ GA-02 gmail_attachment_read: 옛 Word .doc 첨부의 글 — 앞서 받은 첨부 id 가 바뀌었어도 그 첨부를 이름과 함께 읽는다 · .xls · 메일 안에 든 작은 첨부 (59.004292ms)
+✔ GA-03 너무 큰 첨부는 받지 않고(Gmail 이 id 를 바꾼 뒤에도), 글이 없는 첨부는 형식을 말한다 · 이름은 그 부분의 것만 (26.660375ms)
+✔ GA-04 id 가 아닌 값은 Gmail 을 부르기 전에 거절한다 · Gmail 의 거절은 그대로 전한다 (1.076375ms)
+✔ GA-05 gmail_attachment_save: 비공개 사본 · 이 채팅의 비공개 파일 카드(주소 없음, 한 번만) · 에이전트에게는 작업 폴더 경로 · 이번 턴은 그 파일을 결과물 카드로 만들지 않는다 (2.005375ms)
+✔ GA-06 작업 폴더가 이 서버에 없으면 비공개 주소(30분) · Lite 채팅이 아닌 대화면 카드 없이 에이전트에게만 · 너무 큰 첨부는 받지 않는다 · 실행되는 형식은 바이트로 (1.673333ms)
+✔ GA-07 이음오피스에서 고친 사본은 그 카드의 사본 옆(이 사람의 gmail/ 아래)에 있을 때만 받는다 (0.749292ms)
+✔ GA-08 도구 목록과 설명: 첨부 읽기 · 받기가 있고, Gmail · Drive 는 브라우저 작업으로 열 수 없다고 말한다 · drive_search 결과도 (3.442375ms)
+✔ GA-09 받은 첨부의 비공개 사본은 그 사람의 것 — 받아쓰기 도구(transcribe_audio)도 읽고, 다른 사람의 gmail/ 사본은 읽지 않는다 (3.984333ms)
+✔ LO-01 Word 97–2003 .doc 의 글: 조항 · 표의 칸(탭) · 영문까지, 순서대로 (2.965625ms)
+✔ LO-02 Excel 97–2003 .xls: 시트마다 이름과 행(칸은 탭) — 공유 문자열 · 숫자 (1.165792ms)
+✔ LO-03 PowerPoint 97–2003 .ppt: 슬라이드의 글이 순서대로, 장 수와 함께 — 마스터의 틀 글(「Click to edit…」 · 「*」)은 없다 (0.415167ms)
+✔ LO-04 형식은 이름이 아니라 바이트로: 이름이 무엇이든 OLE 는 그 안의 스트림대로, 옛 이름의 zip 은 새 형식으로 (87.322458ms)
+✔ LO-05 암호가 걸린 파일은 글을 지어내지 않고 encrypted 로 말한다 (Word 의 암호 표시 · 암호 걸린 Office 2007+ 파일) (22.463042ms)
+✔ LO-06 망가진 파일 · 너무 오래 걸리는 파일은 서버를 붙잡지 않고 글 없음으로 끝난다 (작업 스레드에서 시간 한도) (22.207708ms)
+✔ LO-07 drive_read 가 Drive 의 옛 .doc · .xls 를 읽는다 — 형식(application/msword)으로도, 이름으로도 (66.572791ms)
+✔ LO-08 체인이 거꾸로 이어진 파일(1.5 MB): 빨리 끝나고 메모리가 파일 크기에 비례할 뿐 — 거부하거나 글 없음 (70.620833ms)
+✔ LO-09 고리 · 두 번 쓰인 섹터 · 파일 밖 섹터 · 너무 큰 파일은 읽기 전에 거절한다 (corrupt · too_big) (93.072458ms)
+✔ LO-10 파서는 한꺼번에 정해진 수만 — 짧은 줄은 기다리고, 넘치거나 오래 기다리면 busy (71.625542ms)
+✔ LO-11 Word 의 조각 표: 조각이 스트림 밖을 가리키거나, 모두 합쳐 스트림의 두 배를 넘으면 읽지 않는다 (0.328792ms)
+✔ LO-12 (확인 검토) 조각 20만 개 · 머리글 항목 100만 개의 .doc(6 MB 남짓)는 word-extractor 에 넘기기 전에 2초 안에 거절한다 (88.863584ms)
+= 24 pass · 0 fail
 
 $ cd e2e && reclock.sh run mailatt -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/gmail-attachments.spec.js
-  ✓  1 [feature] › tests/feature/gmail-attachments.spec.js:220:1 › F-GA-01 (MCP) 첨부 읽기 · 받기 도구와 설명 · gmail_read 의 첨부 목록 · .doc · .xls 첨부의 글 · Drive 의 .doc (268ms)
-  ✓  2 [feature] › tests/feature/gmail-attachments.spec.js:251:1 › F-GA-02 (화면) 메일의 .doc 계약서 첨부를 읽고 그 조항으로 초안을 쓴다 (5.6s)
+  ✓  1 [feature] › tests/feature/gmail-attachments.spec.js:220:1 › F-GA-01 (MCP) 첨부 읽기 · 받기 도구와 설명 · gmail_read 의 첨부 목록 · .doc · .xls 첨부의 글 · Drive 의 .doc (245ms)
+  ✓  2 [feature] › tests/feature/gmail-attachments.spec.js:251:1 › F-GA-02 (화면) 메일의 .doc 계약서 첨부를 읽고 그 조항으로 초안을 쓴다 (5.4s)
   ✓  3 [feature] › tests/feature/gmail-attachments.spec.js:265:1 › F-GA-03 (화면) 첨부를 이 대화로 받으면 비공개 파일 카드 하나 · 에이전트는 같은 바이트를 작업 폴더에서 받는다 (4.1s)
-  3 passed (15.0s)
+  3 passed (14.7s)
 
-# origin/main 에서 같은 시험(새 시험이 고치기 전에는 실패함을 확인)
-Compact grep - strips whitespace, truncates, groups by file
+# origin/main(4d133f92)에서 같은 시험 — 고치기 전에는 실패
+- node: test/gmailAttachments.test.js → ERR_MODULE_NOT_FOUND (lib/gmailFiles.js), test/legacyOffice.test.js → ERR_MODULE_NOT_FOUND (lib/legacyOffice.js)
+  ✘  1 [feature] › tests/feature/gmail-attachments.spec.js:220:1 › F-GA-01 (MCP) 첨부 읽기 · 받기 도구와 설명 · gmail_read 의 첨부 목록 · .doc · .xls 첨부의 글 · Drive 의 .doc (36ms)
+    Error: expect(received).toEqual(expected) // deep equality
+    Expected: ArrayContaining ["gmail_read", "gmail_attachment_read", "gmail_attachment_save", "drive_search", "drive_read"]
+    Received: ["calendar_find_events", "gmail_search", "gmail_read", "drive_search", "drive_read", "drive_list", "drive_upload", "drive_create_folder"]
+  ✘  1 [feature] › tests/feature/gmail-attachments.spec.js:251:1 › F-GA-02 (화면) 메일의 .doc 계약서 첨부를 읽고 그 조항으로 초안을 쓴다 (1.1m)
+    Error: expect(locator).toContainText(expected) failed
+    Locator: locator('.row.r-agent .bubble.agent').filter({ hasText: '새 계약서 초안을 만들었어요' })
+    Expected substring: "제3조 (용역 대금) 금 일천이백만 원(₩12,000,000, 부가세 별도)으로 한다."
+    Error: element(s) not found
+  ✘  1 [feature] › tests/feature/gmail-attachments.spec.js:265:1 › F-GA-03 (화면) 첨부를 이 대화로 받으면 비공개 파일 카드 하나 · 에이전트는 같은 바이트를 작업 폴더에서 받는다 (1.1m)
+    Error: expect(locator).toContainText(expected) failed
+    Locator: locator('.row.r-agent .bubble.agent').filter({ hasText: '이 대화로 가져왔어요' })
+    Expected substring: "달빛상사 컨설팅 계약서.doc"
+    Error: element(s) not found
 
-Usage: rtk grep [OPTIONS] <PATTERN> [PATH] [EXTRA_ARGS]...
-
-Arguments:
-  <PATTERN>        Pattern to search
-  [PATH]           Path to search in [default: .]
-  [EXTRA_ARGS]...  Extra ripgrep arguments (e.g., -i, -A 3, -w, --glob)
-
-Options:
-  -l, --max-len <MAX_LEN>      Max line length [default: 80]
-  -m, --max <MAX>              Max results to show [default: 200]
-      --context-only           Show only match context (not full line)
-  -t, --file-type <FILE_TYPE>  Filter by file type (e.g., ts, py, rust)
-  -n, --line-numbers           Show line numbers (always on, accepted for grep/rg compatibility)
-  -v, --verbose...             Verbosity level (-v, -vv, -vvv)
-- node: test/gmailAttachments.test.js → ERR_MODULE_NOT_FOUND lib/gmailFiles.js · test/legacyOffice.test.js → ERR_MODULE_NOT_FOUND (cfb · lib/legacyOffice.js)
+# 첫 커밋(91d95dfd, 검토 전)에서 검토 반영 시험 — 실패
+✖ GA-03 너무 큰 첨부는 받지 않고(Gmail 이 id 를 바꾼 뒤에도), 글이 없는 첨부는 형식을 말한다 · 이름은 그 부분의 것만
+✖ GA-06 작업 폴더가 이 서버에 없으면 비공개 주소(30분) · Lite 채팅이 아닌 대화면 카드 없이 에이전트에게만 · 너무 큰 첨부는 받지 않는다 · 실행되는 형식은 바이트로
+✖ LO-09 고리 · 두 번 쓰인 섹터 · 파일 밖 섹터 · 너무 큰 파일은 읽기 전에 거절한다 (corrupt · too_big)
+✖ LO-10 파서는 한꺼번에 정해진 수만 — 짧은 줄은 기다리고, 넘치거나 오래 기다리면 busy
+✖ LO-11 Word 의 조각 표: 조각이 스트림 밖을 가리키거나, 모두 합쳐 스트림의 두 배를 넘으면 읽지 않는다
+GA-03 의 까닭:
+AssertionError [ERR_ASSERTION]: 어느 부분이든 한도를 넘으면 내려받지 않는다
+actual: false,
+expected: true,
+- LO-08 은 첫 커밋에서 돌리지 않았다: 그 코드(cfb 리더)에서는 검토가 잰 대로 1.5 MB 파일이 2.5 GB 를 쓴다.

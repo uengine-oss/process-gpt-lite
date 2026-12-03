@@ -29,7 +29,7 @@ const b64 = (s) => Buffer.from(s).toString('base64url')
 const SUBJECT = '[컨설팅 계약관련] 달빛상사 계약서 보내 드립니다'
 
 // A fake Gmail: one message; every full read gives the attachments new ids (as Gmail does), and every id it ever gave still fetches
-function fakeGmail({ bytes = { 2: DOC, 3: XLS, 5: Buffer.from('PNG') } } = {}) {
+function fakeGmail({ bytes = { 1: Buffer.from('PNG'), 2: DOC, 3: XLS, 5: Buffer.from('PNG') } } = {}) {
   const calls = []
   let round = 0
   const message = () => {
@@ -41,7 +41,7 @@ function fakeGmail({ bytes = { 2: DOC, 3: XLS, 5: Buffer.from('PNG') } } = {}) {
         { partId: '0', mimeType: 'multipart/alternative', parts: [
           { partId: '0.0', mimeType: 'text/plain', body: { data: b64('대표님, 지난번 말씀드린 컨설팅 계약서와 견적을 첨부합니다.'), size: 60 } },
           { partId: '0.1', mimeType: 'text/html', body: { data: b64('<p>대표님 …</p><img src="cid:logo">'), size: 40 } }] },
-        att('1', { mimeType: 'image/png', filename: 'logo.png', headers: [{ name: 'Content-Disposition', value: 'inline; filename="logo.png"' }, { name: 'Content-ID', value: '<logo>' }], body: { attachmentId: `ANGjdJ-${round}-1`, size: 3 } }),
+        att('1', { mimeType: 'image/png', filename: 'logo.png', headers: [{ name: 'Content-Disposition', value: 'inline; filename="logo.png"' }, { name: 'Content-ID', value: '<logo>' }] }),
         att('2', { mimeType: 'application/msword', filename: '달빛상사 컨설팅 계약서.doc', headers: [{ name: 'Content-Disposition', value: 'attachment; filename="contract.doc"' }] }),
         att('3', { mimeType: 'application/vnd.ms-excel', filename: '견적.xls' }),
         { partId: '4', mimeType: 'message/rfc822', filename: '', body: { size: 0 }, parts: [{ partId: '4.0', mimeType: 'multipart/mixed', parts: [
@@ -106,26 +106,47 @@ test('GA-02 gmail_attachment_read: 옛 Word .doc 첨부의 글 — 앞서 받은
   assert.equal(calls.filter(isAttGet).length, before, '메일 안에 든 첨부는 따로 받지 않는다')
 })
 
-test('GA-03 너무 큰 첨부는 받지 않고, 글이 없는 첨부는 형식을 말한다 · 이름을 모르면 바이트로 형식을 안다', async () => {
+test('GA-03 너무 큰 첨부는 받지 않고(Gmail 이 id 를 바꾼 뒤에도), 글이 없는 첨부는 형식을 말한다 · 이름은 그 부분의 것만', async () => {
   const cap = G.DRIVE_READ.maxBytes
-  G.DRIVE_READ.maxBytes = 1000
   try {
-    const calls = fakeGmail()
-    const r = await G.gmailAttachmentRead('u1', { messageId: 'm1', attachmentId: 'ANGjdJ-1-2' }, TOKEN)
+    // every part of the mail is over the limit: refused before a byte is fetched, though the id was given by an earlier read
+    G.DRIVE_READ.maxBytes = 2
+    let calls = fakeGmail()
+    let { attachments } = await G.gmailRead('u1', { id: 'm1' }, TOKEN)
+    const r = await G.gmailAttachmentRead('u1', { messageId: 'm1', attachmentId: attachments[0].attachmentId }, TOKEN)
     assert.equal(r.too_big, true)
     assert.match(r.note, /너무 커서/)
-    assert.ok(!calls.some(isAttGet), '크기가 넘으면 내려받지 않는다')
+    assert.ok(!calls.some(isAttGet), '어느 부분이든 한도를 넘으면 내려받지 않는다')
+    // some part is small: the download stops at what an attachment of the limit takes (not the whole answer)
+    G.DRIVE_READ.maxBytes = 1000
+    calls = fakeGmail()
+    ;({ attachments } = await G.gmailRead('u1', { id: 'm1' }, TOKEN))
+    const big = await G.gmailAttachmentRead('u1', { messageId: 'm1', attachmentId: attachments[0].attachmentId }, TOKEN)
+    assert.equal(big.too_big, true)
+    assert.equal(calls.filter(isAttGet).length, 1)
   } finally { G.DRIVE_READ.maxBytes = cap }
-  fakeGmail()
-  const pic = await G.gmailAttachmentRead('u1', { messageId: 'm1', attachmentId: 'ANGjdJ-1-5' }, TOKEN)
+  fakeGmail({ bytes: { 1: Buffer.from('PNG'), 2: DOC, 3: XLS, 5: Buffer.from('PNG-PHOTO') } })
+  let listed = (await G.gmailRead('u1', { id: 'm1' }, TOKEN)).attachments
+  const pic = await G.gmailAttachmentRead('u1', { messageId: 'm1', attachmentId: listed[3].attachmentId }, TOKEN)
   assert.equal(pic.no_text, true)
   assert.match(pic.note, /image\/png/)
   // two attachments of one size: the name is not guessed — the bytes say it is an old Office file
-  fakeGmail({ bytes: { 2: DOC, 3: DOC, 5: Buffer.from('PNG') } })
-  const { attachments } = await G.gmailRead('u1', { id: 'm1' }, TOKEN)
-  const anon = await G.gmailAttachmentRead('u1', { messageId: 'm1', attachmentId: attachments[1].attachmentId }, TOKEN)
+  fakeGmail({ bytes: { 1: Buffer.from('PNG'), 2: DOC, 3: DOC, 5: Buffer.from('PNG') } })
+  listed = (await G.gmailRead('u1', { id: 'm1' }, TOKEN)).attachments
+  const anon = await G.gmailAttachmentRead('u1', { messageId: 'm1', attachmentId: listed[1].attachmentId }, TOKEN)
   assert.equal(anon.name, '')
   assert.match(anon.text, /달빛상사 경영 컨설팅 계약서/)
+  // (review 12-03) a picture in the body that has a listed file's size is not named as that file: one part of the size — its own headers
+  const LOGO = Buffer.from('LOGO-1'), SAME = Buffer.from('PHOTO1')
+  fakeGmail({ bytes: { 1: LOGO, 2: DOC, 3: XLS, 5: SAME } })
+  await G.gmailRead('u1', { id: 'm1' }, TOKEN)
+  // (the logo is not listed; its id as Gmail gave it in that first read — the next read gives it another)
+  const logo = await G.gmailAttachmentRead('u1', { messageId: 'm1', attachmentId: 'ANGjdJ-1-1' }, TOKEN)
+  assert.deepEqual([logo.name, logo.mimeType], ['', ''], '로고와 사진이 같은 크기: 어느 쪽 이름도 붙이지 않는다')
+  fakeGmail({ bytes: { 1: Buffer.from('LOGO-12'), 2: DOC, 3: XLS, 5: SAME } })
+  await G.gmailRead('u1', { id: 'm1' }, TOKEN)
+  const own = await G.gmailAttachmentRead('u1', { messageId: 'm1', attachmentId: 'ANGjdJ-1-1' }, TOKEN)
+  assert.deepEqual([own.name, own.mimeType], ['logo.png', 'image/png'], '크기가 하나뿐이면 그 부분 자신의 머리글')
 })
 
 test('GA-04 id 가 아닌 값은 Gmail 을 부르기 전에 거절한다 · Gmail 의 거절은 그대로 전한다', async () => {
@@ -158,7 +179,8 @@ function place({ thread = 'th-1', turn = { conv: 'conv-1', handed: { paths: new 
 test('GA-05 gmail_attachment_save: 비공개 사본 · 이 채팅의 비공개 파일 카드(주소 없음, 한 번만) · 에이전트에게는 작업 폴더 경로 · 이번 턴은 그 파일을 결과물 카드로 만들지 않는다', async () => {
   fakeGmail()
   const { st, deps, turn } = place()
-  const r = await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: 'ANGjdJ-1-2' }, { conv: 'conv-1' }, deps)
+  const doc = (await G.gmailRead('u1', { id: 'm1' }, TOKEN)).attachments[0]
+  const r = await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: doc.attachmentId }, { conv: 'conv-1' }, deps)
   const sha = crypto.createHash('sha256').update(DOC).digest('hex')
   const key = P.gmailKey({ tenant: config.tenantId, userId: USER.id, messageId: 'm1', sha }, 'x.doc')
   assert.deepEqual(st.puts, [{ key, size: DOC.length, type: 'application/msword' }], '비공개 저장소에 한 번')
@@ -166,39 +188,58 @@ test('GA-05 gmail_attachment_save: 비공개 사본 · 이 채팅의 비공개 �
   assert.equal(st.posts.length, 1)
   const c = st.posts[0].content
   assert.deepEqual([c.name, c.ext, c.size, c.private.key, c.url], ['달빛상사 컨설팅 계약서.doc', 'doc', DOC.length, key, undefined], '주소 없는 비공개 카드')
-  assert.deepEqual(c.gmailAtt, { messageId: 'm1', name: '달빛상사 컨설팅 계약서.doc', subject: SUBJECT, from: '한도윤 <doyun.han@example.test>' })
+  assert.deepEqual(c.gmailAtt, { messageId: 'm1', name: '달빛상사 컨설팅 계약서.doc', mimeType: 'application/msword', subject: SUBJECT, from: '한도윤 <doyun.han@example.test>' })
   assert.deepEqual([c.conv, c.context], ['conv-1', { conversationId: 'conv-1', action: 'aside' }], '턴의 맥락에 함께')
   assert.deepEqual([r.saved, r.file, r.card, r.path, r.url], [true, '달빛상사 컨설팅 계약서.doc', true, '/workspace/uploads/u/mail/r1/달빛상사 컨설팅 계약서.doc', undefined])
   assert.match(r.note, /drive_upload · folder_put · browser_task 에는 file\(s\) 로 이 이름을/)
   assert.ok(turn.handed.hashes.has(sha) && turn.handed.paths.has(r.path), '이번 턴이 넘겨받은 파일 — 끝에 공개 카드로 만들지 않는다')
   // the same file again: the same card
-  await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: 'ANGjdJ-1-2' }, { conv: 'conv-1' }, deps)
+  await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: doc.attachmentId }, { conv: 'conv-1' }, deps)
   assert.equal(st.posts.length, 1, '카드는 하나')
   assert.equal(st.puts.length, 1, '사본도 하나')
 })
 
-test('GA-06 작업 폴더가 이 서버에 없으면 비공개 주소(30분) · Lite 채팅이 아닌 대화면 카드 없이 에이전트에게만 · 너무 큰 첨부는 받지 않는다', async () => {
+test('GA-06 작업 폴더가 이 서버에 없으면 비공개 주소(30분) · Lite 채팅이 아닌 대화면 카드 없이 에이전트에게만 · 너무 큰 첨부는 받지 않는다 · 실행되는 형식은 바이트로', async () => {
+  const listed = async () => (await G.gmailRead('u1', { id: 'm1' }, TOKEN)).attachments
   fakeGmail()
   const a = place({ workspace: null })
   a.deps.workspace = async () => null
-  const r = await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: 'ANGjdJ-1-2' }, { conv: 'conv-1' }, a.deps)
+  const r = await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: (await listed())[0].attachmentId }, { conv: 'conv-1' }, a.deps)
   assert.equal(r.path, undefined)
   assert.ok(P.isSignedUrl(r.url), '서명한 비공개 주소')
   assert.equal(r.expires_in_minutes, 30)
   assert.deepEqual(a.st.signed.map((x) => x.s), [30 * 60])
   fakeGmail()
   const b = place({ thread: null })
-  const r2 = await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: 'ANGjdJ-1-3' }, { conv: 'pgpt-classic' }, b.deps)
+  const r2 = await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: (await listed())[1].attachmentId }, { conv: 'pgpt-classic' }, b.deps)
   assert.deepEqual([r2.card, b.st.posts.length], [false, 0])
   assert.match(r2.note, /파일 카드를 올릴 곳이 없어/)
   const cap = G.DRIVE_READ.maxBytes
   G.DRIVE_READ.maxBytes = 1000
   try {
-    fakeGmail()
+    const calls = fakeGmail()
     const c = place()
-    await assert.rejects(GF.saveAttachment(USER, { messageId: 'm1', attachmentId: 'ANGjdJ-1-2' }, {}, c.deps), (e) => e.code === 'gmail_too_big')
+    const id = (await listed())[0].attachmentId
+    await assert.rejects(GF.saveAttachment(USER, { messageId: 'm1', attachmentId: id }, {}, c.deps), (e) => e.code === 'gmail_too_big')
     assert.deepEqual([c.st.puts.length, c.st.posts.length], [0, 0])
+    assert.ok(calls.filter(isAttGet).length <= 1)
   } finally { G.DRIVE_READ.maxBytes = cap }
+  // (review 12-03) a type a browser runs, as the sender wrote it (a page, an SVG): kept and served as plain bytes; the card keeps the sender's
+  fakeGmail({ bytes: { 1: Buffer.from('PNG'), 2: Buffer.from('<html><script>alert(1)</script></html>'), 3: XLS, 5: Buffer.from('PNG') } })
+  const h = place()
+  const page = (await listed())[0]
+  await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: page.attachmentId }, {}, h.deps)
+  assert.equal(h.st.puts[0].type, 'application/msword', '메일이 말한 형식이 안전하면 그대로')
+  for (const t of ['text/html', 'image/svg+xml', 'application/xhtml+xml', 'text/javascript', 'multipart/related', 'text/html; charset=utf-8', '']) {
+    assert.equal(GF.servedType(t), 'application/octet-stream', t)
+  }
+  for (const t of ['application/pdf', 'application/msword', 'image/png', 'text/plain']) assert.equal(GF.servedType(t), t)
+  // a mail that says its attachment is HTML
+  const html = place()
+  html.deps.bytes = async () => ({ message: { messageId: 'm1', subject: SUBJECT, from: '' }, meta: { attachmentId: 'x', name: '안내.html', mimeType: 'text/html', size: 40 }, buf: Buffer.from('<html><script>alert(1)</script></html>') })
+  await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: 'x' }, {}, html.deps)
+  assert.equal(html.st.puts[0].type, 'application/octet-stream')
+  assert.deepEqual([html.st.posts[0].content.type, html.st.posts[0].content.gmailAtt.mimeType], ['application/octet-stream', 'text/html'])
   // a mail's file name is one plain name
   assert.equal(GF.fileName('../../etc/pass\nwd.doc', DOC), '.._.._etc_pass_wd.doc')
   assert.equal(GF.fileName('', DOC), 'attachment.doc')

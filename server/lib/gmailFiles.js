@@ -34,6 +34,16 @@ export function fileName(raw, buf) {
   return n && n !== '.' && n !== '..' ? n.slice(0, 160) : `attachment.${KIND_BY_BYTES(buf)}`
 }
 
+// A type a browser would run or render as a page (HTML, SVG, XML, script, multipart) — what a sender wrote on their attachment, which the
+// signed address would serve from the storage's origin (independent review 12-03): kept and served as plain bytes instead
+const ACTIVE = new Set(['text/html', 'text/xml', 'application/xml', 'text/javascript', 'application/javascript', 'application/x-javascript', 'application/ecmascript',
+  'text/ecmascript', 'text/xsl', 'application/x-shockwave-flash'])
+export function servedType(t) {
+  const base = String(t || '').split(';')[0].trim().toLowerCase()
+  if (!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(base)) return 'application/octet-stream'
+  return ACTIVE.has(base) || base.endsWith('+xml') || base.startsWith('multipart/') ? 'application/octet-stream' : base
+}
+
 const real = {
   bytes: (userId, a, o) => g.gmailAttachmentBytes(userId, a, o),
   who: async (userId, conv, email) => (await import('./agentBrowser.js')).resolveCaller(userId, conv, { email }),
@@ -60,7 +70,9 @@ export async function saveAttachment(user, { messageId, attachmentId } = {}, ctx
   const name = fileName(meta.name, buf)
   const sha = crypto.createHash('sha256').update(buf).digest('hex')
   const key = P.gmailKey({ tenant: config.tenantId, userId: user.id, messageId: message.messageId, sha }, name)
-  const type = meta.mimeType && meta.mimeType !== 'application/octet-stream' ? meta.mimeType : await d.type(name)
+  // (the sender's type stays on the card; the copy is kept — and served by its signed address — as a type a browser does not run)
+  const mailType = meta.mimeType && meta.mimeType !== 'application/octet-stream' ? meta.mimeType : await d.type(name)
+  const type = servedType(mailType)
   if (!(await d.exists(key).catch(() => false))) await d.put(key, buf, type)
   // the chat of the turn that called: a private card there (one per file), filed with the conversation the turn is in
   const at = await chatOf(user, ctx, d)
@@ -73,7 +85,7 @@ export async function saveAttachment(user, { messageId, attachmentId } = {}, ctx
         const thread = where ? await d.thread(user.id, at.threadId) : null
         const tag = where ? (thread?.kind === 'chat' ? { context: { conversationId: where, action: 'aside' }, conv: where } : { conv: where }) : {}
         card = await d.post(user.id, at.threadId, { name, ext: P.extOf(name), size: buf.length, type, private: { key },
-          gmailAtt: { messageId: message.messageId, name, subject: cut(message.subject, 300), from: cut(message.from, 200) }, ...tag })
+          gmailAtt: { messageId: message.messageId, name, mimeType: cut(mailType, 120), subject: cut(message.subject, 300), from: cut(message.from, 200) }, ...tag })
       }
     } catch (e) { console.warn('[gmail-att] card', e.code || e.name || 'error'); card = null }
   }
@@ -89,7 +101,7 @@ export async function saveAttachment(user, { messageId, attachmentId } = {}, ctx
     ? L(`이 대화에 「${name}」 파일 카드로 올려 두었어요(이 사람만 볼 수 있어요). drive_upload · folder_put · browser_task 에는 file(s) 로 이 이름을 주세요.`,
       `It is in this conversation as the file card "${name}" (only this person sees it). Give this name as the file for drive_upload, folder_put or browser_task.`)
     : L('이 대화에 파일 카드를 올릴 곳이 없어 나에게만 건넸어요.', 'There is no chat of this conversation to put a file card in: it was handed to you only.')
-  return { saved: true, file: name, name, size: buf.length, mimeType: type, messageId: message.messageId, subject: message.subject, card: !!card,
+  return { saved: true, file: name, name, size: buf.length, mimeType: mailType, messageId: message.messageId, subject: message.subject, card: !!card,
     ...(rel ? { path: rel } : { url, expires_in_minutes: TTL_S / 60 }),
     note: `${where} ${shown} ${L('글만 읽으려면 gmail_attachment_read 를 쓰세요.', 'To only read its text, use gmail_attachment_read.')}` }
 }

@@ -3197,11 +3197,11 @@ PGPT_ROOT_URL=https://uengine.process-gpt.io npx playwright test --project=deplo
 
 ### 113. 메일의 첨부를 에이전트가 읽고 받는다 · 옛 Word · Excel · PowerPoint(.doc · .xls · .ppt)의 글 (스펙 `google-connect` 「에이전트는 메일의 첨부를 읽고, 필요하면 파일로 이 대화에 받는다」 · 「에이전트는 Google Drive 를 … 찾은 슬라이드 · 문서의 글을 읽는다」, `folder-find-open` 「문서 본문을 읽는다」, 설계 `docs/mail-attachments/design.md` 2026-12-03)
 
-근거: 2026-12-03 12:33 운영 실행 기록(작업 M-1203-07). 고객 대표에게 보냈던 컨설팅 계약서 메일을 찾아 새 계약서를 만들어 달라는 요청이었다. 에이전트는 메일과 Drive 파일을 찾았지만 `gmail_read`가 본문만 돌려주었고, 계약서 두 개는 Word 97–2003 .doc이라 `drive_read`도 읽지 못했다. 에이전트는 다른 서버의 내려받기 도구를 썼다가 실패했고, Google 로그인이 없는 브라우저 작업(4분)까지 해 본 뒤 질문만 남기고 초안 없이 멈췄다. 새 SQL은 없다. 새 서버 의존성은 `word-extractor@1.0.4`(MIT) · `cfb@1.2.2`(Apache-2.0)이며, 둘 다 순수 JS다.
+근거: 2026-12-03 12:33 운영 실행 기록(작업 M-1203-07). 고객 대표에게 보냈던 컨설팅 계약서 메일을 찾아 새 계약서를 만들어 달라는 요청이었다. 에이전트는 메일과 Drive 파일을 찾았지만 `gmail_read`가 본문만 돌려주었고, 계약서 두 개는 Word 97–2003 .doc 형식이라 `drive_read`도 읽지 못했다. 에이전트는 다른 서버의 내려받기 도구를 썼다가 실패했고, Google 로그인이 없는 브라우저 작업(4분)까지 해 본 뒤 질문만 남기고 초안 없이 멈췄다. 새 SQL은 없다. 새 서버 의존성은 `word-extractor@1.0.4`(MIT, 순수 JS) 하나이고, 시험용 견본을 만드는 `cfb@1.2.2`(Apache-2.0)는 devDependencies에 둔다.
 
 ```bash
-cd server && node --test test/legacyOffice.test.js test/gmailAttachments.test.js   # LO-01…07 · GA-01…09 (Google · DB 없음)
-cd server && node --test test/folderFindOpen.test.js                                  # FFO-L1 (로컬 DB)
+cd server && node --test test/legacyOffice.test.js test/gmailAttachments.test.js   # LO-01…12 · GA-01…09 (Google · DB 없음)
+cd server && node --test test/folderFindOpen.test.js                                  # FFO-L1 · L2 · L3 (로컬 DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run mailatt -- env RT_WORKERS=1 \
   npx playwright test --project=feature tests/feature/gmail-attachments.spec.js        # F-GA-01…03 (BFF 8881 · Vite 5281)
 ```
@@ -3218,6 +3218,10 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mailatt -- env RT_WORKERS=1 \
 | 옛 Excel .xls: 공유 문자열 · 숫자를 시트마다 이름과 행(탭)으로 읽는다 · 옛 PowerPoint .ppt: 슬라이드 글을 순서대로, 마스터의 틀 글 없이 장 수와 함께 읽는다 | 운영 12-03(「되면 .xls · .ppt 도」) | LO-02 · 03 | 단위 | ✅ |
 | 형식은 바이트로 판단한다: 이름이 무엇이든 OLE 파일은 스트림으로, 옛 형식의 이름이 붙은 zip은 새 형식으로 읽는다. 암호가 걸린 Office 2007+ 파일은 `encrypted` | 설계 | LO-04 · 05 | 단위 | ✅ |
 | 망가진 파일 · 오래 걸리는 파일은 작업 스레드의 시간 한도 안에서 글 없음으로 끝내고, 다른 OLE 파일(.hwp 등)은 Office 파일로 치지 않는다 | 설계(남이 보낸 파일) | LO-06 | 단위 | ✅ |
+| 독립 검토 12-03(높음): 체인이 거꾸로 이어진 OLE(검토 측정 1.5 MB → 2.5 GB)도 직접 만든 리더로 빠르게 처리하며, 메모리 사용량을 파일 크기의 몇 배 이내로 제한한다. 고리 · 두 번 쓰인 섹터 · 파일 밖 섹터는 `corrupt`, 32 MB를 넘으면 `too_big`으로 거절하고, Word 조각 표가 스트림 밖을 가리키거나 스트림의 두 배를 넘으면 거절한다. 색인은 거절된 파일을 다시 읽지 않는다 | 검토 12-03 | LO-08 · 09 · 11 · FFO-L2 | 단위 · 단위(DB) | ✅ |
+| 독립 검토 12-03(중간): 파서는 한꺼번에 두 개까지, 대기 줄은 16개 · 대기 시간은 60초까지 — 넘으면 `busy`와 「잠시 뒤 다시」 | 검토 12-03 | LO-10 | 단위 | ✅ |
+| 확인 검토 12-03(중간): Word의 조각 수(문서에 적힌 글자 수 + 8 이하, 65,536 이하) · 머리글 표 · 서식 표를 스트림 길이와 견주어 확인하고, 조각 찾기에 드는 작업의 양을 제한해 6 MB 남짓한 악의적 .doc를 2초 안에 거절한다. 파일 하나의 제한 시간은 10초(400쪽 .doc 429 ms) · 색인은 시간 초과 · 바쁨 · 리더를 띄우지 못한 경우에 다음 색인 때 다시 읽고, 암호가 걸린 파일은 처리를 끝낸다 | 검토 12-03 | LO-12 · FFO-L3 | 단위 · 단위(DB) | ✅ |
+| 독립 검토 12-03(중간 · 낮음): Gmail이 id를 바꾼 뒤에도 크기 한도는 내려받기 전에 확인하고, 받는 양은 한도까지만 · 본문 속 그림에 목록의 파일 이름을 붙이지 않음 · 실행되는 형식(HTML · SVG …)의 사본은 바이트 그대로 저장(보낸 사람이 지정한 형식은 카드에 남김) | 검토 12-03 | GA-03 · GA-06 | 단위 | ✅ |
 | `drive_read`가 Drive의 .doc(`application/msword`) · .xls(확장자 없음)를 읽는다 | 운영 12-03 | LO-07 · F-GA-01 | 단위 · feature | ✅ |
 | 공유 폴더의 .doc · .xls · .ppt를 `folder_read`로 읽고, 색인이 문서로 센다 | 설계 | FFO-L1 | 단위(DB) | ✅ |
 | 화면: 계약서 메일 찾기 → .doc 첨부 읽기 → 답에 그 조항이 그대로 / 첨부를 이 대화로 → 비공개 파일 카드 하나 · 같은 바이트 | 운영 12-03 | F-GA-02 · 03 → `openspec/specs/google-connect/e2e/results/shots/f-ga-0*` | feature | ✅ |

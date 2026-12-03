@@ -4,5 +4,5 @@ import { readLegacy } from './legacyOffice.js'
 
 readLegacy(Buffer.from(workerData.buf)).then(
   (r) => parentPort.postMessage({ ok: true, ...r }),
-  (e) => parentPort.postMessage({ ok: false, error: String(e?.code || e?.name || 'error') }),
+  (e) => parentPort.postMessage({ ok: false, code: String(e?.code || e?.name || 'error') }),
 )

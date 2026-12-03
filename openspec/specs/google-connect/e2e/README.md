@@ -52,8 +52,8 @@ e2e 는 끝에서 `process.exit` 를 하므로 성패는 출력의 ✔/✖ 줄�
 ### 메일의 첨부 · 옛 Office 형식 (2026-12-03, M-1203-07)
 
 ```bash
-cd server && node --test test/legacyOffice.test.js test/gmailAttachments.test.js   # LO-01…07 · GA-01…09 (Google · DB 없음, 견본은 test/fixtures/legacy)
-cd server && node --test test/folderFindOpen.test.js                                  # FFO-L1 (로컬 DB)
+cd server && node --test test/legacyOffice.test.js test/gmailAttachments.test.js   # LO-01…12 · GA-01…09 (Google · DB 없음, 견본은 test/fixtures/legacy)
+cd server && node --test test/folderFindOpen.test.js                                  # FFO-L1 · L2 · L3 (로컬 DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run mailatt -- env RT_WORKERS=1 \
   npx playwright test --project=feature tests/feature/gmail-attachments.spec.js        # F-GA-01…03 (BFF 8881 · Vite 5281, 가짜 Gmail · Drive · deepagents)
 ```
@@ -63,9 +63,14 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mailatt -- env RT_WORKERS=1 \
 | 옛 Word · Excel · PowerPoint 파일을 읽는다 | `legacyOffice.test.js` LO-01 · 02 · 03 · 04 · 07, F-GA-01(Drive의 .doc, MCP) |
 | 암호가 걸린 파일 | `legacyOffice.test.js` LO-05 · LO-07 |
 | (설계) 망가진 파일 · 오래 걸리는 파일은 작업 스레드의 시간 한도 안에서 글 없음으로 | `legacyOffice.test.js` LO-06 |
+| 구조가 망가진 옛 형식 파일 (독립 검토 12-03 — 거꾸로 이어진 체인 · 고리 · 두 번 쓰인 섹터 · 파일 밖, 32MB 초과, Word 조각 표) | `legacyOffice.test.js` LO-08 · LO-09 · LO-11, 재현 파일 `server/test/fixtures/legacy/crafted-ole.mjs` |
+| 옛 형식 파일을 한꺼번에 많이 읽는다 | `legacyOffice.test.js` LO-10 |
+| Word의 표가 터무니없이 큰 파일 (확인 검토 12-03) | `legacyOffice.test.js` LO-12 (`crafted-ole.mjs`의 `slowWord`) |
 | 메일의 첨부 목록 | `gmailAttachments.test.js` GA-01, F-GA-01 |
 | 옛 Word 계약서 첨부를 읽어 초안을 쓴다 | `gmailAttachments.test.js` GA-02, F-GA-01 · F-GA-02 → `results/shots/f-ga-02-answer-from-doc-attachment.png` |
 | 너무 크거나 글이 없는 첨부 | `gmailAttachments.test.js` GA-03 · GA-04 |
+| id가 바뀐 뒤의 큰 첨부 (본문 속 그림에 목록의 이름을 붙이지 않는 것 포함) | `gmailAttachments.test.js` GA-03 (`gmail_read`로 받은 id, 다음 읽기에서 바뀜) |
+| 보낸 사람이 웹 페이지로 붙인 첨부를 받는다 | `gmailAttachments.test.js` GA-06 |
 | 첨부를 파일로 이 대화에 받는다 | `gmailAttachments.test.js` GA-05 · GA-06, F-GA-03 → `results/shots/f-ga-03-private-file-card.png` |
 | 받은 첨부는 결과물 카드가 되지 않는다 | `gmailAttachments.test.js` GA-05(그 턴의 넘겨받은 파일에 해시 · 경로) + `mailAttachments.test.js`의 `privateCandidate`(해시가 같으면 카드로 만들지 않음) |
 | Lite 채팅이 아닌 대화 | `gmailAttachments.test.js` GA-06 |

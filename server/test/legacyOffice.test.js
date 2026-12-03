@@ -122,3 +122,123 @@ test('LO-07 drive_read 가 Drive 의 옛 .doc · .xls 를 읽는다 — 형식(a
   assert.deepEqual([locked.text, locked.no_text, locked.encrypted], ['', true, true])
   assert.match(locked.note, /암호가 걸린 파일이라 글을 읽지 못했어요/)
 })
+
+// ---- 독립 검토 12-03: 남이 보낸 파일이 서버의 메모리를 붙잡지 못한다 ----
+// (test/fixtures/legacy/crafted-ole.mjs 가 만드는 악의적인 OLE — 체인이 거꾸로 이어진 파일. cfb 로 읽던 때는 1.5 MB 가 2.5 GB 를 썼다)
+const { backwards, withFat } = await import('./fixtures/legacy/crafted-ole.mjs')
+async function peakDuring(fn) {
+  const base = process.memoryUsage().rss
+  let peak = base
+  const iv = setInterval(() => { peak = Math.max(peak, process.memoryUsage().rss) }, 5)
+  const t = Date.now()
+  try { return { out: await fn(), ms: Date.now() - t, grewMb: Math.round((peak - base) / 1e6) } } finally { clearInterval(iv) }
+}
+
+test('LO-08 체인이 거꾸로 이어진 파일(1.5 MB): 빨리 끝나고 메모리가 파일 크기에 비례할 뿐 — 거부하거나 글 없음', async () => {
+  const { buf } = backwards(3000)
+  assert.ok(buf.length > 1.4e6 && buf.length < 1.6e6)
+  const a = await peakDuring(() => LO.extractLegacy(buf))
+  assert.deepEqual([a.out.text, a.out.failed], ['', 'unsupported'], 'Office 의 스트림이 없는 OLE')
+  assert.ok(a.ms < 5000, `${a.ms} ms`)
+  assert.ok(a.grewMb < 200, `RSS +${a.grewMb} MB`)
+  // the same run as a stream the document names: followed once, in order — the whole chain, no copy per sector
+  const named = backwards(3000, { stream: 'WordDocument' })
+  const before = process.memoryUsage().arrayBuffers
+  const ole = LO.openOle(named.buf)
+  assert.equal(ole.kind, 'doc')
+  assert.equal(ole.stream('WordDocument').length, 3000 * 512)
+  assert.ok(process.memoryUsage().arrayBuffers - before < 4 * named.buf.length, '읽은 것은 파일 크기의 몇 배 안')
+  const b = await peakDuring(() => LO.extractLegacy(named.buf))
+  assert.deepEqual([b.out.text, b.out.failed], ['', 'corrupt'], 'Word 의 표 스트림이 없는 가짜')
+  assert.ok(b.ms < 5000 && b.grewMb < 200, `${b.ms} ms · RSS +${b.grewMb} MB`)
+  // through the shared reader too (drive_read · gmail_attachment_read · the folders' index)
+  assert.equal((await extract('계약서.doc', buf)).text, '')
+})
+
+test('LO-09 고리 · 두 번 쓰인 섹터 · 파일 밖 섹터 · 너무 큰 파일은 읽기 전에 거절한다 (corrupt · too_big)', async () => {
+  const { buf, F, N } = backwards(200, { stream: 'WordDocument' })
+  const cases = {
+    loop: withFat(buf, { [F + 1]: N - 1 }), // the bottom of the run points back to its top
+    twice: withFat(buf, { [F]: N - 1 }), // the directory's chain runs into the stream's
+    outside: withFat(buf, { [F + 1]: N + 500 }),
+    self: withFat(buf, { [N - 1]: N - 1 }),
+  }
+  for (const [why, b] of Object.entries(cases)) {
+    assert.throws(() => LO.openOle(b).stream('WordDocument'), (e) => e.code === 'corrupt', why)
+    const r = await LO.extractLegacy(b)
+    assert.deepEqual([r.text, r.failed], ['', 'corrupt'], why)
+  }
+  // the DIFAT says more FAT sectors than the file has
+  const lies = Buffer.from(buf); lies.writeUInt32LE(1e6, 44)
+  assert.throws(() => LO.openOle(lies), (e) => e.code === 'corrupt')
+  // larger than the reader takes: refused without a parser
+  const big = Buffer.concat([DOC.subarray(0, 512), Buffer.alloc(LO.OLE_MAX.bytes)])
+  const load = LO.parserLoad()
+  assert.deepEqual(await LO.extractLegacy(big), { kind: null, text: '', pages: 1, failed: 'too_big' })
+  assert.deepEqual(LO.parserLoad(), load)
+  assert.throws(() => LO.openOle(big), (e) => e.code === 'too_big')
+})
+
+test('LO-10 파서는 한꺼번에 정해진 수만 — 짧은 줄은 기다리고, 넘치거나 오래 기다리면 busy', async () => {
+  const keep = { ...LO.LEGACY_LIMITS }
+  try {
+    Object.assign(LO.LEGACY_LIMITS, { parsers: 1, queue: 1, waitMs: 20_000 })
+    const runs = [LO.extractLegacy(DOC), LO.extractLegacy(XLS), LO.extractLegacy(PPT)]
+    assert.deepEqual(LO.parserLoad(), { running: 1, waiting: 1 })
+    const [a, b, c] = await Promise.all(runs)
+    assert.match(a.text, /제3조/)
+    assert.match(b.text, /## 견적/)
+    assert.deepEqual([c.text, c.failed], ['', 'busy'], '줄이 넘치면 바로 busy')
+    assert.deepEqual(LO.parserLoad(), { running: 0, waiting: 0 })
+    Object.assign(LO.LEGACY_LIMITS, { parsers: 1, queue: 4, waitMs: 1 })
+    const [d, e] = await Promise.all([LO.extractLegacy(DOC), LO.extractLegacy(XLS)])
+    assert.match(d.text, /제3조/)
+    assert.equal(e.failed, 'busy', '기다림이 길면 busy')
+    // the answer the agent gets for it
+    assert.match(G.textAnswer({}, { text: '', failed: 'busy' }, 'xls').note, /잠시 뒤 다시/)
+    assert.match(G.textAnswer({}, { text: '', failed: 'corrupt' }, 'doc').note, /구조가 망가져/)
+  } finally { Object.assign(LO.LEGACY_LIMITS, keep) }
+})
+
+test('LO-11 Word 의 조각 표: 조각이 스트림 밖을 가리키거나, 모두 합쳐 스트림의 두 배를 넘으면 읽지 않는다', () => {
+  const wd = Buffer.alloc(0x400); wd.writeUInt16LE(0xa5ec, 0); wd.writeUInt32LE(0, 0x01a2)
+  const clx = (pieces) => {
+    const n = pieces.length
+    const t = Buffer.alloc(5 + (n + 1) * 4 + n * 8)
+    t[0] = 2; t.writeUInt32LE((n + 1) * 4 + n * 8, 1)
+    let cp = 0
+    pieces.forEach(([fc, cps], x) => { t.writeUInt32LE(cp, 5 + x * 4); cp += cps; t.writeUInt32LE(fc, 5 + (n + 1) * 4 + x * 8 + 2) })
+    t.writeUInt32LE(cp, 5 + n * 4)
+    return t
+  }
+  const C = 0x40000000 // compressed: one byte a character, at fc / 2
+  assert.equal(LO.wordPieces(wd, clx([[C | 0, 0x200], [C | 0x400, 0x100]])), 2)
+  assert.throws(() => LO.wordPieces(wd, clx([[C | 0x600, 0x200]])), (e) => e.code === 'corrupt', '스트림 밖')
+  assert.throws(() => LO.wordPieces(wd, clx([[0, 0x300]])), (e) => e.code === 'corrupt', '두 바이트 글자로 스트림 밖')
+  assert.throws(() => LO.wordPieces(wd, clx(Array.from({ length: 3 }, () => [C | 0, 0x3ff]))), (e) => e.code === 'corrupt', '같은 조각을 되풀이')
+})
+
+test('LO-12 (확인 검토) 조각 20만 개 · 머리글 항목 100만 개의 .doc(6 MB 남짓)는 word-extractor 에 넘기기 전에 2초 안에 거절한다', async () => {
+  const { slowWord } = await import('./fixtures/legacy/crafted-ole.mjs')
+  // more pieces than the characters the document claims
+  const few = await slowWord({ pieces: 200_000, headers: 1_000_000, claimed: 1 })
+  assert.ok(few.length > 6e6, `${few.length}`)
+  let t = Date.now()
+  const a = await LO.extractLegacy(few)
+  assert.deepEqual([a.text, a.failed], ['', 'corrupt'])
+  assert.ok(Date.now() - t < 2000, `${Date.now() - t} ms`)
+  // as many claimed characters as pieces: the work of the lookups (pieces × header entries) is over the bound
+  const many = await slowWord({ pieces: 60_000, headers: 1_000_000, claimed: 100_000 })
+  t = Date.now()
+  const b = await LO.extractLegacy(many)
+  assert.deepEqual([b.text, b.failed], ['', 'corrupt'])
+  assert.ok(Date.now() - t < 2000, `${Date.now() - t} ms`)
+  assert.throws(() => { const o = LO.openOle(many); LO.wordPieces(o.stream('WordDocument'), o.stream('1Table')) }, (e) => e.code === 'corrupt' && /work/.test(e.message))
+  // a header table that runs past its stream
+  const past = await slowWord({ pieces: 1, headers: 2, claimed: 10 })
+  const o = LO.openOle(past)
+  const wd = Buffer.from(o.stream('WordDocument')); wd.writeUInt32LE(1e6, 0x00f6)
+  assert.throws(() => LO.wordPieces(wd, o.stream('1Table')), (e) => e.code === 'corrupt' && /table bounds/.test(e.message))
+  // the per-file time limit is 10 s
+  assert.equal(LO.LEGACY_LIMITS.timeoutMs, 10_000)
+})
