@@ -44,7 +44,11 @@ import { activateOffice } from '../mcp/office.js'
 import { liveOpen, liveHint, openDocOf } from './craftLive.js'
 import { capture, reviewTurn } from './review.js'
 import { editsSince, editVerdict, notAppliedAnswer } from './officeEdits.js'
-import { attachmentHint, indexForRoom, chatFiles } from './attachments.js'
+import { attachmentHint, speechHint, speechFiles, indexForRoom, chatFiles } from './attachments.js'
+import { toolState } from './agentTools.js'
+import { mainLangOf } from './mainLang.js'
+import { objectOfUrl } from './privateStore.js'
+import { urlName } from './hidePaths.js'
 import { ensureHubBinding } from '../mcp/connectors.js'
 import { folderFor, isFolderRoom, startChatWork, finishChatWork } from './folders/work.js'
 import { privateSkillFor, askShareAfterUse } from './folders/skills.js'
@@ -586,6 +590,19 @@ export async function privateCandidate(f, handed, userId, { bytes = candidateByt
 
 const hostOf = (u) => { try { return new URL(u).host } catch { return '' } }
 const sameHost = (a, b) => !!hostOf(a) && hostOf(a) === hostOf(b)
+// an object of this deployment's storage by its address (the server's own, or the one the office host hands out)
+const storageObjectOf = (u) => { try { return objectOfUrl(u) || (config.supabasePublicUrl ? objectOfUrl(u, config.supabasePublicUrl) : null) } catch { return null } }
+// A step whose input names this deployment's storage — the agent reading an attachment by its address — reads as that file in the progress
+// panel's 한 일 (lib/workTrail.js), not as the storage's host (2026-12-03 production: 「실행하는 중 · <project>.supabase.co」): the attachment's
+// own name when it is one of the turn's files, else what the address shows (a made-up storage name reads 「비공개 주소」 — lib/hidePaths.js)
+export function storageNamer(files = []) {
+  return (u) => {
+    const o = storageObjectOf(u)
+    if (!o) return null
+    const same = (x) => { const y = x ? storageObjectOf(x) : null; return !!y && y.bucket === o.bucket && y.key === o.key }
+    return (files || []).find((f) => same(f?.url))?.name || urlName(u)
+  }
+}
 
 // again: the words of a message already in the chat, run once more as a request of its own (onceTurn) — not posted again, and not read
 // as an answer, as words for a browser task or as the room's rule
@@ -1594,7 +1611,7 @@ const skillStatus = (tool, steps) => L(`스킬 만드는 중 · ${SKILL_STEPS[to
 // the agent just reached for, in everyday words.
 const PHASES = [
   [/^cadcraft_/, '도면 그리는 중'], [/^vectorcraft_/, '그림 만드는 중'], [/^photocraft_/, '이미지 편집하는 중'],
-  [/^soundcraft_/, '소리 만드는 중'], [/^filmcraft_/, '영상 편집하는 중'], [/^folder_/, '폴더 살펴보는 중'],
+  [/^soundcraft_/, '소리 만드는 중'], [/^filmcraft_/, '영상 편집하는 중'], [/^transcribe_audio$/, '녹음 받아쓰는 중'], [/^folder_/, '폴더 살펴보는 중'],
   [/^office_live_(read|documents)|^office_guide/, '문서 읽는 중'], [/^office_live_/, '문서 고치는 중'],
   [/hwpx|docx|pptx|xlsx|office|document|render_hwp/i, '문서 만드는 중'], [/panel/i, '패널 만드는 중'],
   [/^send_mail_as_me$/, '보낼 메일 준비하는 중'], [/gmail|mail/i, '메일 확인하는 중'], [/calendar/i, '일정 확인하는 중'], [/youtube/i, '영상 정보 찾는 중'],
@@ -1604,7 +1621,7 @@ const PHASES = [
   [/process|bpmn|instance|workitem/i, '프로세스 확인하는 중'], [/skill/i, '스킬 쓰는 중'],
 ]
 // the same phases in English, in PHASES order
-const PHASES_EN = ['Drawing the plan', 'Making the picture', 'Editing the image', 'Making the sound', 'Editing the video', 'Looking through the folder',
+const PHASES_EN = ['Drawing the plan', 'Making the picture', 'Editing the image', 'Making the sound', 'Editing the video', 'Transcribing the recording', 'Looking through the folder',
   'Reading the document', 'Editing the document', 'Making the document', 'Making the panel', 'Preparing the mail to send', 'Checking mail', 'Checking the calendar', 'Looking up the video',
   'Checking connected services', 'Working in the browser', 'Looking it up', 'Looking through files', 'Writing files', 'Running it', 'Splitting up the work', 'Organizing to-dos',
   'Checking the process', 'Using a skill']
@@ -2083,6 +2100,14 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const noteConv = turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : pin?.conversationId || null
   const outputFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background
     ? await RO.outputsNoteFor({ threadId, userId: user.id, kind: thread?.kind, conv: noteConv, except: userMsgId }) : ''
+  // the notes the agent writes between its tool calls (the progress panel's 메모 — lib/turnPlan.js) are the person's to read: in their main
+  // language, said in it (2026-12-03 production, M-1203-05: a Korean request, its notes 「Model still downloading probably.」 in English)
+  const notesNote = mode !== 'skill' ? TP.notesInstruction(await mainLangOf(user.id).catch(() => null)) : ''
+  // a recording or a video attached: whether the models' tool server (transcribe_audio) reaches this turn's company — config.tenantId is the
+  // turn's own (lib/tenant.js). Known not to (the common list without its line yet, a company that switched it off): the recording line says
+  // so instead of naming a tool the agent does not have; not known (no answer in time, the list unreadable): the tool if the agent has it
+  // (lib/attachments.js speechHint)
+  const speechState = speechFiles(uploads).length ? await toolState('models', config.tenantId) : 'wired'
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
@@ -2104,7 +2129,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
         // English mode: the language instruction goes last, after what the person said and the hints
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
@@ -2186,7 +2211,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const inputs = new Map() // tool -> arguments of its last call
   // what this answer did on the way, shown under it (lib/workTrail.js: steps and the sites read, no commands)
   // (30 entries: the progress panel's 한 일 and the folded trail under the answer — design turnplan §3.5)
-  const trail = createTrail(30)
+  const trail = createTrail(30, { storage: storageNamer(uploads) })
   // (the guard stops looking however the stream ends — an idle abort or a broken connection too: review #132 2nd pass)
   try {
   for (;;) {

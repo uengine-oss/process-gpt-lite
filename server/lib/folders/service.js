@@ -558,6 +558,13 @@ export async function revOf(folder, ref) {
 export async function blobAt(folder, rev, rel) {
   return (await G.git(folder.repo_path, ['rev-parse', '--verify', '-q', `${rev}:${safeRel(rel)}`], { check: false })).trim()
 }
+// a file's size at a version without reading it (git cat-file -s) — null when it is not there
+export async function blobSize(folder, ref, rel) {
+  const p = safeRel(rel)
+  const r = await revOf(folder, ref)
+  const out = String(await G.git(folder.repo_path, ['cat-file', '-s', `${r}:${p}`], { check: false }).catch(() => '')).trim()
+  return /^\d+$/.test(out) ? Number(out) : null
+}
 export async function readBlob(folder, ref, rel) {
   const p = safeRel(rel)
   const r = await revOf(folder, ref)

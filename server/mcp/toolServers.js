@@ -27,6 +27,9 @@ export const LITE_TOOL_SERVERS = [
   // in their chat. Production has no hub: without the common list's line the agent never sees drive_upload (2026-11-30: a company Drive
   // tool with a service account kept failing — 「반영이 제대로 안된건지 여전히 안되는데」)
   { key: 'google', paths: ['google'] },
+  // LiteLLM's models other than chat (mcp/models.js): speech → text first (transcribe_audio — 2026-12-03, a phone call's transcript the agent
+  // tried to make with a speech model it downloaded into its sandbox); speech, embeddings and pictures are added in that server
+  { key: 'models', paths: ['models'] },
 ].map((s) => ({ ...s, server: `pgpt-${s.paths[0]}` }))
 
 export const LITE_TOOL_SERVER_NAMES = LITE_TOOL_SERVERS.map((s) => s.server)

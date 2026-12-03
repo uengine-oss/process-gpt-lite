@@ -12,6 +12,7 @@ import { config } from '../config.js'
 import { chat } from './llm.js'
 import { emit } from './bus.js'
 import { L, isEn } from './lang.js'
+import { normMain, langName, nativeName } from './mainLang.js'
 import { history, getThread } from './store.js'
 import { q } from './supa.js'
 
@@ -332,6 +333,18 @@ export function step(turn, e) {
   else v.steps.push(s)
   if (v.steps.length > KEEP_STEPS) v.steps.splice(0, v.steps.length - KEEP_STEPS)
   send(v, 'turn.step', s)
+}
+
+// What the agent is told about these notes (lib/agent.js, after the plan): they are the person's to read, so they go in the person's main
+// language (lib/mainLang.js) — the language their answer goes in — and the instruction is said in it (Korean for ko; English naming the
+// language otherwise). 2026-12-03 production (M-1203-05): a Korean request's notes read 「Model still downloading probably.」 and 「The model
+// downloaded but the process seems to have died. Rerunning.」 English mode: the English note (lib/lang.js ENGLISH_NOTE) already names
+// progress notes — nothing more here.
+export function notesInstruction(main) {
+  if (isEn()) return ''
+  const m = normMain(main) || 'ko'
+  if (m === 'ko') return '\n\n[진행 메모] 도구를 부르는 사이사이에 쓰는 짧은 글(지금 하는 일, 알아낸 것)도 사람이 화면의 「메모」에서 읽어요. 메모도 답과 같은 언어로 쓰세요. 이 사람의 주 언어는 한국어예요. 사람이 다른 언어로 쓰거나 요청하지 않았다면 메모도 한국어 해요체로 쓰고, 영어로 쓰지 마세요.'
+  return `\n\n[Progress notes] The short texts you write between tool calls (what you are doing, what you found) are read by the person on the screen (「메모」). Write them in the same language as your answer: this person's main language is ${langName(m)} (${nativeName(m)}). Unless they wrote in or asked for another language, write the notes in ${langName(m)} too.`
 }
 
 // an interim text: open (still being written, shown on the live line) or closed (it was followed by a tool event)

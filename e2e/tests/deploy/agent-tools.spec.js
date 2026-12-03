@@ -9,6 +9,8 @@
 //   - D-AT-office the IeumOffice editor is served (/office/sheets/ is the editor page) → its live-editing tools are wired
 //   - D-AT-google: the person's own Google (Gmail · Calendar · Drive, mcp/connectors/google.js) — the common list needs its
 //     pgpt-google line with X-Conversation-Id (a refusal's connect button goes in that chat)
+//   - D-AT-models: LiteLLM's models other than chat (mcp/models.js — speech → text first, transcribe_audio): the common list needs its
+//     pgpt-models line (the person's token only) — without it the agent has no transcription and downloads a speech model into its sandbox
 //   - D-AT-folders · panelapps · improve · team · mail · browser: built in everywhere → wired (team: ask_teammate, mcp/team.js; mail: 「내 계정으로
 //     보내기」, mcp/mail.js; browser: the built-in browser the agent calls in its turn, mcp/connectors/browser.js — the production common list
 //     needs their pgpt-team · pgpt-mail · pgpt-browser lines, the mail's and the browser's with X-Conversation-Id: {{conversation_id}})
@@ -21,7 +23,7 @@ import { test, expect } from '@playwright/test'
 
 const LITE = (process.env.PGPT_LITE_URL || `${(process.env.PGPT_ROOT_URL || 'http://localhost:8088').replace(/\/$/, '')}/lite`).replace(/\/$/, '')
 const APPS = ['cadcraft', 'vectorcraft', 'photocraft', 'soundcraft', 'filmcraft']
-const SERVER = { office: 'pgpt-ieumoffice-live-editor', folders: 'pgpt-folders', panelapps: 'pgpt-panelapps', improve: 'pgpt-improve', team: 'pgpt-team', mail: 'pgpt-mail', browser: 'pgpt-browser', google: 'pgpt-google',
+const SERVER = { office: 'pgpt-ieumoffice-live-editor', folders: 'pgpt-folders', panelapps: 'pgpt-panelapps', improve: 'pgpt-improve', team: 'pgpt-team', mail: 'pgpt-mail', browser: 'pgpt-browser', google: 'pgpt-google', models: 'pgpt-models',
   ...Object.fromEntries(APPS.map((a) => [a, `pgpt-${a}`])) }
 const PATH = { office: 'ieumoffice-live-editor (or /mcp/office)' }
 const TOO_OLD = `this install's server is too old to report agentTools (${LITE}/api/config has no agentTools field) — deploy a server with lib/agentTools.js and run again; until then nothing says the agent gets its tools`
@@ -73,7 +75,7 @@ test('D-AT-office 이음오피스 편집기가 열리는 설치는 그 편집 �
   expectWired('office', cfg.agentTools?.office, cfg.agentToolsVia?.office)
 })
 
-for (const name of ['folders', 'panelapps', 'improve', 'team', 'mail', 'browser', 'google']) {
+for (const name of ['folders', 'panelapps', 'improve', 'team', 'mail', 'browser', 'google', 'models']) {
   test(`D-AT-${name} 기본 도구 ${name} 는 늘 이어져 있다`, () => {
     expectWired(name, cfg.agentTools?.[name], cfg.agentToolsVia?.[name])
   })

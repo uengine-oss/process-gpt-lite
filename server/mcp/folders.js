@@ -87,6 +87,35 @@ const noFolder = (key, near = []) => near.length > 1
 // the fallback list (nothing matched) stays small: names and short summaries, a few hundred files at most
 const FALLBACK = { perFolder: 40, total: 300, summary: 160 }
 
+// One file of a folder's main — or, under a reference slot, its source's, read with this user's role there — as this user (folder_read here;
+// the models' transcribe_audio, mcp/models.js) → {own, folder, p, asked, buf, from}, or {answer} (an MCP result) when there is nothing to
+// read (no such folder, a locked or dangling reference, its original in the trash, no file). maxBytes: its size is looked at first, and a
+// larger file is not read → {tooBig: true, size, p}
+export async function readFolderFile(user, key, rawPath, { maxBytes = 0 } = {}) {
+  // only folders this user is a member of (S.access), only main
+  const { folder: f, near } = await findFolder(user, key)
+  if (!f) return { answer: noFolder(key, near) }
+  const { folder: own } = await S.access(f.slug, user)
+  const asked = S.safeRel(rawPath)
+  // under a reference slot: the source's file, read with this user's role in the source (locked: nothing of it)
+  const via = await REFS.resolve(own, asked, user)
+  if (via?.state === 'locked') return { answer: text({ folder: own.name, path: asked, locked: true, note: L('이 사용자가 볼 수 없는 참조예요. 원본 폴더의 구성원만 내용을 봐요(사용자는 폴더 화면의 「접근 요청」으로 요청할 수 있어요).', "This user can't read this reference. Only members of its original folder see its content (they can ask with 「접근 요청」 on the folder screen).") }) }
+  if (via?.state === 'dangling') return { answer: text({ folder: own.name, path: asked, note: L('원본에서 찾을 수 없는 참조예요.', "This reference's original can't be found.") }) }
+  // (its original folder is in the trash — lib/folders/trash.js: nothing of it until it is restored)
+  if (via?.state === 'trashed') return { answer: text({ folder: own.name, path: asked, note: REFS.refusal(via).message }) }
+  const ok = via?.state === 'ok' ? via : null
+  if (ok && !ok.path) return { answer: text(L('파일이 없어요.', "That file isn't there.")) }
+  const folder = ok ? ok.source : own
+  const p = ok ? ok.path : asked
+  if (maxBytes) {
+    const size = await S.blobSize(folder, ok ? ok.rev : 'main', p)
+    if (size != null && size > maxBytes) return { tooBig: true, size, p }
+  }
+  const buf = ok ? await S.readBlob(folder, ok.rev, p) : await S.readBlob(folder, 'main', p)
+  const from = ok ? { referenced: { slot: ok.ref.slot, from: folder.name, path: p, readOnly: true } } : {}
+  return { own, folder, p, asked, buf, from }
+}
+
 export async function callTool(user, name, args = {}, ctx = {}) {
   // creating a folder and putting this conversation's files in (lib/chatFolders.js)
   if (name === 'folder_create') return text(await CF.createFolder(user, args, ctx))
@@ -122,23 +151,9 @@ export async function callTool(user, name, args = {}, ctx = {}) {
     return text({ folder: f.name, slug: f.slug, files, ...(refs.length ? { refs } : {}), ...(more ? { more } : {}) })
   }
   if (name === 'folder_read') {
-    // only folders this user is a member of (S.access), only main
-    const { folder: f, near } = await findFolder(user, args.folder)
-    if (!f) return noFolder(args.folder, near)
-    const { folder: own } = await S.access(f.slug, user)
-    const asked = S.safeRel(args.path)
-    // under a reference slot: the source's file, read with this user's role in the source (locked: nothing of it)
-    const via = await REFS.resolve(own, asked, user)
-    if (via?.state === 'locked') return text({ folder: own.name, path: asked, locked: true, note: L('이 사용자가 볼 수 없는 참조예요. 원본 폴더의 구성원만 내용을 봐요(사용자는 폴더 화면의 「접근 요청」으로 요청할 수 있어요).', "This user can't read this reference. Only members of its original folder see its content (they can ask with 「접근 요청」 on the folder screen).") })
-    if (via?.state === 'dangling') return text({ folder: own.name, path: asked, note: L('원본에서 찾을 수 없는 참조예요.', "This reference's original can't be found.") })
-    // (its original folder is in the trash — lib/folders/trash.js: nothing of it until it is restored)
-    if (via?.state === 'trashed') return text({ folder: own.name, path: asked, note: REFS.refusal(via).message })
-    const ok = via?.state === 'ok' ? via : null
-    if (ok && !ok.path) return text(L('파일이 없어요.', "That file isn't there."))
-    const folder = ok ? ok.source : own
-    const p = ok ? ok.path : asked
-    const buf = ok ? await S.readBlob(folder, ok.rev, p) : await S.readBlob(folder, 'main', p)
-    const from = ok ? { referenced: { slot: ok.ref.slot, from: folder.name, path: p, readOnly: true } } : {}
+    const r = await readFolderFile(user, args.folder, args.path)
+    if (r.answer) return r.answer
+    const { own, folder, p, asked, buf, from } = r
     if (BINARY.test(p) || buf.subarray(0, 8000).includes(0)) {
       const [row] = await q('select card, body from pro_folder_files where folder_id=$1 and path=$2', [folder.id, p]).catch(() => [])
       // the text of a document is read now when the index kept none (full text is kept only for big folders)

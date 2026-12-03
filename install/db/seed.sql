@@ -38,6 +38,9 @@ update public.tenants
            'pgpt-browser', jsonb_build_object('url', 'http://server:8787/mcp/browser', 'type', 'streamable-http', 'enabled', true,
                'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}', 'X-Conversation-Id', '{{conversation_id}}')),
            'pgpt-google', jsonb_build_object('url', 'http://server:8787/mcp/google', 'type', 'streamable-http', 'enabled', true,
-               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}', 'X-Conversation-Id', '{{conversation_id}}'))
+               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}', 'X-Conversation-Id', '{{conversation_id}}')),
+           -- LiteLLM's models other than chat (speech → text first: transcribe_audio), with the server's own transcription settings
+           'pgpt-models', jsonb_build_object('url', 'http://server:8787/mcp/models', 'type', 'streamable-http', 'enabled', true,
+               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}'))
          ), true)
  where id = :'tenant';

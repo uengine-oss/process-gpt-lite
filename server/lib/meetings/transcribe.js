@@ -6,6 +6,8 @@
 // other model with 401 (2026-11-25: the services' key had gpt-4o-mini-transcribe but not whisper-1, so the second model
 // could never answer). The key is read like every other key here and never leaves the server.
 // A person's main language (lib/mainLang.js) is the language their pieces are transcribed in.
+// The chat agent's recordings (lib/speechFile.js — transcribe_audio) come through here too: a whole file or a part of one, with its own
+// format (ext), a longer wait per try (timeoutMs) and the call's end (deadline) — a meeting's piece passes none of these and goes as before.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,18 +28,19 @@ export const transcribeConfigured = () => !!apiKey()
 const NOT_ANSWERING = () => L('받아쓰기 서버가 응답하지 않아요. 잠시 뒤 다시 말씀하시거나, 말 대신 적어 주세요.', 'The transcription server is not answering. Try again in a moment, or type instead.')
 
 // one try with one model (an error carries http: the status the server answered with, if it answered)
-async function ask(model, buf, { type = 'audio/wav', language = 'ko', prompt = '' } = {}) {
+// ext: the file's format as the service reads it from the name (speech.<ext>) — by default a meeting's WAV or WebM piece
+async function ask(model, buf, { type = 'audio/wav', language = 'ko', prompt = '', ext = '', ms = TRY_MS() } = {}) {
   const form = new FormData()
-  form.append('file', new Blob([buf], { type }), type.includes('webm') ? 'speech.webm' : 'speech.wav')
+  form.append('file', new Blob([buf], { type }), `speech.${ext || (type.includes('webm') ? 'webm' : 'wav')}`)
   form.append('model', model)
   form.append('language', language)
   form.append('response_format', 'json')
   if (prompt) form.append('prompt', prompt.slice(0, 600))
-  const r = await fetch(`${BASE()}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey()}` }, body: form, signal: AbortSignal.timeout(TRY_MS()) })
+  const r = await fetch(`${BASE()}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey()}` }, body: form, signal: AbortSignal.timeout(ms) })
   if (!r.ok) throw Object.assign(new Error(`transcription ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: 502, http: r.status })
   return r.json()
 }
-const said = (e) => (e.name === 'TimeoutError' ? `no answer in ${TRY_MS() / 1000}s` : e.message)
+const said = (e, ms = TRY_MS()) => (e.name === 'TimeoutError' ? `no answer in ${Math.round(ms / 100) / 10}s` : e.message)
 
 // what transcription models make up from noise or silence (they were trained on subtitled video)
 const HALLUCINATED = /^(감사합니다|고맙습니다|시청해\s*주셔서\s*감사합니다|구독과\s*좋아요|좋아요와\s*구독|MBC\s*뉴스|자막\s*제공|다음\s*영상에서\s*만나요|안녕하세요)[.!\s]*$/
@@ -48,20 +51,26 @@ const HALLUCINATED_ANY = /^(ご視聴ありがとうございました|ありが
 const filters = { ko: HALLUCINATED, en: HALLUCINATED_EN }
 
 // the spoken language: the speaker's main language (service.js), else the meeting's
-export async function transcribe(buf, { prompt = '', type = 'audio/wav', language = lang() } = {}) {
-  if (!apiKey()) throw Object.assign(new Error(L('받아쓰기 키가 설정되지 않았어요.', 'No transcription key is set up.')), { status: 503 })
+// ext · timeoutMs · deadline: a recording's part (lib/speechFile.js) — its format, how long one try may take, and when the whole call ends
+// (no second model is asked past it). A failure carries code (no-key · timeout · unreachable · http-<status> · bad-answer — never an
+// address) and firstCode (why the first model failed, when the second one failed too).
+export async function transcribe(buf, { prompt = '', type = 'audio/wav', language = lang(), ext = '', timeoutMs = 0, deadline = 0 } = {}) {
+  if (!apiKey()) throw Object.assign(new Error(L('받아쓰기 키가 설정되지 않았어요.', 'No transcription key is set up.')), { status: 503, code: 'no-key' })
   const spoken = normMain(language) || 'ko'
   const t0 = Date.now()
-  let j, model = MODEL()
-  try { j = await ask(model, buf, { type, language: spoken, prompt }) } catch (e) {
-    Object.assign(lastError, { at: new Date().toISOString(), model, message: said(e), first: null })
+  // how long the next try may wait: its own limit, and never past the call's end
+  const wait = () => Math.max(1000, Math.min(timeoutMs || TRY_MS(), deadline ? deadline - Date.now() : Infinity))
+  let j, model = MODEL(), ms = wait()
+  try { j = await ask(model, buf, { type, language: spoken, prompt, ext, ms }) } catch (e) {
+    Object.assign(lastError, { at: new Date().toISOString(), model, message: said(e, ms), first: null })
     // (the reason in words the person can read — not the upstream's answer, which may name its address)
-    if (!FALLBACK() || FALLBACK() === model) throw Object.assign(new Error(NOT_ANSWERING()), { status: 503 })
+    if (!FALLBACK() || FALLBACK() === model || (deadline && deadline - Date.now() < 1000)) throw Object.assign(new Error(NOT_ANSWERING()), { status: 503, code: codeOf(e) })
     model = FALLBACK()
     const first = { model: lastError.model, message: lastError.message }
-    try { j = await ask(model, buf, { type, language: spoken, prompt }) } catch (e2) {
-      Object.assign(lastError, { at: new Date().toISOString(), model, message: said(e2), first })
-      throw Object.assign(new Error(NOT_ANSWERING()), { status: 503 })
+    ms = wait()
+    try { j = await ask(model, buf, { type, language: spoken, prompt, ext, ms }) } catch (e2) {
+      Object.assign(lastError, { at: new Date().toISOString(), model, message: said(e2, ms), first })
+      throw Object.assign(new Error(NOT_ANSWERING()), { status: 503, code: codeOf(e2), firstCode: codeOf(e) })
     }
   }
   const text = String(j.text || '').replace(/\s+/g, ' ').trim()
@@ -69,7 +78,9 @@ export async function transcribe(buf, { prompt = '', type = 'audio/wav', languag
   // the hint itself read back over silence ("회의 참석자: 장진영. 회의에 나올 수 있는 자료: ." became a line of the
   // 2026-11-18 meeting's record): text that is only a piece of the prompt is not speech
   const echo = promptEcho(text, prompt)
-  return { text: made || echo || text.length < 2 ? '' : text, ms: Date.now() - t0, model, language: spoken }
+  return { text: made || echo || text.length < 2 ? '' : text, ms: Date.now() - t0, model, language: spoken,
+    // (how long the audio was, when the service says — whisper-1 counts its usage in seconds)
+    ...(j?.usage?.type === 'duration' && Number(j.usage.seconds) > 0 ? { seconds: Number(j.usage.seconds) } : {}) }
 }
 
 // text that is only a piece of the transcription hint (the model reading its prompt back over silence)
