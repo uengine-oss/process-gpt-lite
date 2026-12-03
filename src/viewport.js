@@ -7,16 +7,16 @@ export const narrow = ref(check())
 export const viewW = ref(window.innerWidth)
 export const pageInset = ref(0)
 export const pageW = computed(() => viewW.value - pageInset.value)
-window.addEventListener('resize', () => { narrow.value = check(); viewW.value = window.innerWidth })
-// a window too short for a desktop layout's fixed panes — a phone turned sideways (wider than the phone layout, about 400 high): the process
-// map's BPMN tab lays out as on the phone there (OntoBpmnTab.vue — the same 560px as ProcessMapView.vue's short-window rule)
+// a window too short for a desktop layout's fixed panes — a phone turned sideways (wider than the phone layout, about 400 high): on a touch
+// screen the process map's BPMN tab lays out as on the phone there (OntoBpmnTab.vue — the same 560px as ProcessMapView.vue's short-window rule)
 const shortMq = window.matchMedia?.('(max-height: 560px)')
 export const shortWindow = ref(!!shortMq?.matches)
-shortMq?.addEventListener?.('change', (e) => { shortWindow.value = e.matches })
 // a finger rather than a mouse (a phone, a tablet): while the person types there, the composer folds what stands over its box (Composer.vue)
 const coarseMq = window.matchMedia?.('(pointer: coarse)')
 export const coarse = ref(!!coarseMq?.matches)
-coarseMq?.addEventListener?.('change', (e) => { coarse.value = e.matches })
+const readMq = () => { shortWindow.value = !!shortMq?.matches; coarse.value = !!coarseMq?.matches }
+// a change without a resize (a mouse plugged into a tablet)
+for (const mq of [shortMq, coarseMq]) { if (mq?.addEventListener) mq.addEventListener('change', readMq); else mq?.addListener?.(readMq) }
 // The on-screen keyboard is up (PR #119 review): what is visible is well below the tallest seen at this width. Android Chrome shrinks
 // only the visual viewport, the Android app's WebView and iOS the window as well — either way the visible height drops; a hardware
 // keyboard drops nothing. Put away with Back or Gboard's ⌄ the box keeps its focus and no blur comes: the height coming back is the sign.
@@ -41,7 +41,11 @@ function onViewport() {
   keyboardUp.value = tallH - h > Math.max(KB_MIN, tallH * 0.18)
 }
 vv?.addEventListener('resize', onViewport)
-window.addEventListener('resize', onViewport)
+// one handler for a window's resize, so nothing renders between its parts (Vue renders between two listeners of one event): the keyboard
+// first — the BPMN tab keeps its layout while it is up — then the width and the height together. A turn (portrait → landscape) sets narrow
+// and shortWindow at once; a media query's change event came after the resize, and the render in between laid the BPMN tab out as on a
+// desktop for a moment (review of M-1201-09). It also covers Safari < 14, whose MediaQueryList has no addEventListener.
+window.addEventListener('resize', () => { onViewport(); narrow.value = check(); viewW.value = window.innerWidth; readMq() })
 document.addEventListener('focusout', () => setTimeout(onViewport, 0))
 // a page wide enough for a left column beside the chat (Home's dock, the project · routine · thread lists); narrower, a list is a page
 // of its own over the chat

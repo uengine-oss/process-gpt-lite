@@ -5,7 +5,7 @@
 // (markers)를 그대로 그린다. 「시뮬레이션」 단추 → emit sim.
 // 휴대폰(좁은 화면): 가로로 긴 그림은 너비에 맞추면 글이 읽히지 않아 그림은 위에 낮게(크게 보기로 펼침) 두고, 그 아래에 레인 목록 — 레인마다
 // 같은 배지와 그 레인의 단계(누르면 레인 시트 · 단계 패널).
-// 가로로 돌린 휴대폰(폭은 휴대폰 배치보다 넓고 높이는 400 남짓 — viewport.js shortWindow)도 휴대폰과 같이(compact): 넓은 배치의 그림은 읽히는
+// 가로로 돌린 휴대폰(폭은 휴대폰 배치보다 넓고 높이는 400 남짓 — viewport.js shortWindow, 손가락 화면 coarse)도 휴대폰과 같이(compact): 넓은 배치의 그림은 읽히는
 // 크기에서 앞부분만 보이고 나머지는 마우스로 끌어야 했는데, 손가락으로는 끌리지 않고 지도 칸 아래로 잘려 아래 레인 · 오른쪽 단계의 설정에
 // 닿을 수 없었다(2026-12-03 「가로 모드에서 bpmn 설정시에는 여전히 스크롤 안됨」). 그림 전체를 낮게 맞추고 그 아래 레인 목록이 탭 안에서 스크롤된다.
 // 병목 보기(flow — OntoFlowPanel 의 flowHeat, 패널이 열려 있는 동안): 지도와 같은 칠 · 꼬리표(「병목 · 할 일 8」 + 「보통 2시간」) · 흔한 길(시퀀스
@@ -17,7 +17,7 @@ import BpmnView from '../BpmnView.vue'
 import Icon from '../Icon.vue'
 import OntoFlowLegend from './OntoFlowLegend.vue'
 import { api } from '../../api.js'
-import { narrow, shortWindow } from '../../viewport.js'
+import { narrow, shortWindow, coarse, keyboardUp } from '../../viewport.js'
 import { agentLabel, laneBadge, laneForElement, laneElementIds, taskForElement, elementForTask } from './formal.js'
 import { flowOnBpmn, stepChip } from './flowBpmn.js'
 
@@ -34,8 +34,17 @@ const props = defineProps({
   full: Boolean, // the map's 전체 화면 is on (the same one as the 지도 tab's — this tab only shows its button)
 })
 const emit = defineEmits(['pick', 'loaded', 'sim', 'full'])
-// the phone's layout — a low diagram fitted whole, the lane list under it: a phone, and a phone turned sideways (a short window)
-const compact = computed(() => narrow.value || shortWindow.value)
+// the phone's layout — a low diagram fitted whole, the lane list under it: a phone, and a phone turned sideways (a short window on a touch
+// screen; a short desktop window with a mouse — DevTools docked, a small laptop zoomed in — keeps the desktop layout: readable labels, the
+// lanes' badges, the wheel on the diagram). One value the template and the styles both follow (the .compact · .low classes — a media query
+// beside it disagreed at a fractional width). Kept while the on-screen keyboard is up: an Android tablet's app window drops under 560 while
+// one types in a lane sheet, and the tab must not change under the finger (review of M-1201-09)
+const phoneLike = () => narrow.value || (shortWindow.value && coarse.value)
+const compact = ref(phoneLike())
+watch(phoneLike, (v) => { if (!keyboardUp.value) compact.value = v })
+watch(keyboardUp, (k) => { if (!k) compact.value = phoneLike() })
+// turned sideways: the phone's layout in a wide, low window (the diagram as tall as the window allows, not the phone's 240)
+const low = computed(() => compact.value && !narrow.value)
 const call = (...a) => (props.call || api)(...a)
 
 const entry = ref(props.proc.entries?.[0] || '')
@@ -132,8 +141,8 @@ onMounted(() => {
   ro = new ResizeObserver(() => {
     const r = box.value?.getBoundingClientRect()
     if (!r?.height) return
-    // (a short window's low diagram is as tall as its box — CSS)
-    h.value = narrow.value && !props.full ? 240 : Math.max(narrow.value ? 240 : compact.value ? 140 : 260, Math.round(r.height))
+    // (turned sideways the low diagram is as tall as its box — CSS)
+    h.value = compact.value && !low.value && !props.full ? 240 : Math.max(compact.value ? (low.value ? 140 : 240) : 260, Math.round(r.height))
     // a panel opened or closed beside it: fit the drawing to the new width
     if (w && Math.abs(r.width - w) > 8) { clearTimeout(t); t = setTimeout(() => bv.value?.fit(), 380) }
     w = r.width
@@ -144,7 +153,7 @@ onBeforeUnmount(() => ro?.disconnect())
 </script>
 
 <template>
-  <div class="bt" :class="{ full }" data-testid="onto-bpmn-tab" :data-proc="proc.key">
+  <div class="bt" :class="{ full, compact, low }" data-testid="onto-bpmn-tab" :data-proc="proc.key">
     <div class="tb">
       <label class="ent">
         <span>시작 일</span>
@@ -238,25 +247,20 @@ onBeforeUnmount(() => ro?.disconnect())
 .fb.time { background: var(--field-bg); color: var(--text-secondary); font-weight: 500; }
 /* the 병목 보기 legend: a row between the toolbar and the diagram (on the phone under the small diagram) */
 .bt .fleg { position: static; padding: 0 4px; gap: 3px 14px; }
-@media (max-width: 760px), (max-height: 560px) { .bt .fleg { padding: 0 2px; font-size: 11px; gap: 3px 10px; } }
+.bt.compact .fleg { padding: 0 2px; font-size: 11px; gap: 3px 10px; }
 .dg :deep(.bpmn) { border-radius: 16px; }
 .none { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: var(--text-secondary); font-size: 14px; }
 .none.err { color: var(--color-error); }
-@media (max-width: 760px) {
-  .bt { padding: 0 8px 8px; overflow-y: auto; }
-  .hint { display: none; }
-  .dg { flex: none; height: 240px; min-height: 240px; }
-  /* 전체 화면: the diagram takes what the screen has (the lane list scrolls under it) */
-  .bt.full .dg { height: 62vh; min-height: 240px; }
-}
-/* a phone turned sideways (wider than the phone layout, a window about 400 high — the map's card is the window's height less 96): as on the
-   phone, the diagram low and whole and the lane list under it, the tab scrolling inside the card — the rest of the diagram was cut off below
-   the card and a finger could not drag it (2026-12-03 「가로 모드에서 bpmn 설정시에는 여전히 스크롤 안됨」) */
-@media (min-width: 761px) and (max-height: 560px) {
-  .bt { padding: 0 10px 10px; overflow-y: auto; }
-  .hint { display: none; }
-  /* (the diagram leaves a strip of the lane list showing under it in the card — vh first for a browser without dvh) */
-  .dg { flex: none; height: max(140px, calc(100vh - 220px)); height: max(140px, calc(100dvh - 220px)); min-height: 0; }
-  .bt.full .dg { height: 62vh; }
-}
+/* the phone's layout (compact — a phone, or a phone turned sideways): the diagram low and the lane list under it, the tab scrolling (the
+   right padding stays the map's to set: it makes room for a panel beside the tab — ProcessMapView .stage.bp.side) */
+.bt.compact { padding: 0 8px 8px; overflow-y: auto; }
+.bt.compact .hint { display: none; }
+.bt.compact .dg { flex: none; height: 240px; min-height: 240px; }
+/* 전체 화면: the diagram takes what the screen has (the lane list scrolls under it) */
+.bt.compact.full .dg { height: 62vh; min-height: 240px; }
+/* a phone turned sideways (wider than the phone layout, a window about 400 high — the map's card is the window's height less 96): the tab
+   scrolls inside the card — the rest of the diagram was cut off below the card and a finger could not drag it (2026-12-03 「가로 모드에서
+   bpmn 설정시에는 여전히 스크롤 안됨」); the diagram leaves a strip of the lane list showing under it (vh first for a browser without dvh) */
+.bt.compact.low .dg { height: max(140px, calc(100vh - 220px)); height: max(140px, calc(100dvh - 220px)); min-height: 0; }
+.bt.compact.low.full .dg { height: 62vh; min-height: 0; }
 </style>
