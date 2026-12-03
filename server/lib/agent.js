@@ -429,18 +429,21 @@ export function postBrowserResult(userId, threadId, r) {
 // when they gave one); otherwise a new task that carries on from it with the instruction (its goal, inputs and page). → the run
 // said: the person's own words that carry it on (their typed message — none for a turn Lite composed or a routine's). A task the agent
 // started that only read is decided again with them (carry — lib/agentBrowser.js carrySites); with no words of theirs it reads only, as it did
-function goOn({ user, threadId, id, resume = true, instruction = '', queue = null, said = '' }) {
+function goOn({ user, threadId, id, resume = true, instruction = '', queue = null, said = '', claim = null }) {
   const userId = user.id
   const own = !turnCtx.getStore()?.auto
   const words = own && !turnCtx.getStore()?.composed && String(said || '').trim() ? [String(said).trim()] : null
   console.log(`[browser] ${resume ? 'resume' : 'carry on from'} ${String(id).slice(0, 8)} thread=${String(threadId).slice(0, 8)}${instruction ? ' (with an instruction)' : ''}`)
   const carry = words ? (x) => AB.carrySites({ userId, threadId, ...x, words }) : null
   // (a project's task goes on with the project's plan as its background, as it started with it)
-  const run = planBackground(userId, threadId).then((background) => runBrowserTask({ userId, threadId, ...(resume ? { resume: id } : { from: id }), instruction, own, background, ...(queue ? { queue } : {}),
+  const run = planBackground(userId, threadId).then((background) => runBrowserTask({ userId, threadId, ...(resume ? { resume: id } : { from: id }), instruction, own, background, ...(queue ? { queue } : {}), ...(claim ? { claim } : {}),
     ...(words ? { said: words } : {}), ...(carry ? { carry } : {}) }))
   run.then((r) => postBrowserResult(userId, threadId, r)).catch((e) => console.warn('[browser] go on', e.message))
   return run
 }
+// 「다시 하기」 on a task card cut off by a restart (POST /api/browser/again — lib/browserLease.js): the same task from where it stopped, no
+// new words of the person's (the card's own words stay what it may do). claim: the press's own token — only this resume takes the claimed card
+export const resumeTask = ({ user, threadId, id, claim = null }) => goOn({ user, threadId, id, resume: true, claim })
 // The project's plan for the agent's message (review PR #105 #10): the agent's conversation keeps every message it was sent, so the plan is
 // not sent on every turn as N copies — it is sent when this conversation has not had this version of it, and again every PLAN_AGAIN turns
 // (so a long conversation that the agent trims still has it near: 2026-11-27 「뒤로 갈수록 휘발」). The other turns carry one line.

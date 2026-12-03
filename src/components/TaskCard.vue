@@ -70,6 +70,8 @@ const label = computed(() => {
     // the budget of actions ran out — never 「같은 화면에서 멈춤」 for work that kept going (server lib/browserProgress.js)
     case 'limit': return c.value.progress?.count ? `${c.value.progress.count}개 처리 · 동작 한도` : '동작 한도에서 멈춤'
     case 'offline': return `PC 연결 끊김 · ${n}`
+    // cut off by a restart of the server while it ran or waited (server lib/browserLease.js): 「다시 하기」 goes on from where it stopped
+    case 'restart': return `끊김 · ${c.value.title || n}`
     case 'other': return `확인 필요 · ${n}`
   }
   return needs.value ? '조치 필요' : failed.value ? `하지 못했어요 · ${c.value.title}` : `확인 필요 · ${c.value.title}`
@@ -248,6 +250,15 @@ async function retryStep() {
 const takeOver = () => { app.takeover = props.msg.id; app.handoff = props.msg.id }
 const toAnswer = () => document.querySelector(`.row[data-id="${answerCard.value?.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 const retry = () => app.send(isEnglish ? `Try again: ${c.value.title}` : `다시 시도해 줘: ${c.value.title}`, props.msg.thread_id)
+// cut off by a restart (server lib/browserLease.js — content.interrupted, need 'restart'): what it was waiting for then, and 「다시 하기」 —
+// this task again on its own card from where it stopped (POST /api/browser/again, once: a second press says it already started)
+const cut = computed(() => (failed.value && need.value === 'restart' ? c.value.interrupted || {} : null))
+const againBusy = ref(false)
+async function goOnAgain() {
+  err.value = ''
+  againBusy.value = true
+  try { await api('/browser/again', { method: 'POST', body: { taskId: props.msg.id } }) } catch (e) { err.value = e.message } finally { againBusy.value = false }
+}
 // 「Google 연결」 (server lib/browser.js connectGoogle): again in the server browser, or on this device for the mail alone
 const google = computed(() => c.value.connect === 'google')
 const err = ref('')
@@ -280,6 +291,7 @@ const acts = computed(() => {
     if (answerCard.value && ['choice', 'approve'].includes(need.value)) return [{ key: 'answer', label: need.value === 'approve' ? '승인하러 가기' : '고르러 가기', icon: 'chevron', run: toAnswer }, stop]
     return [{ key: 'look', label: '직접 확인', icon: 'hand', run: takeOver }, stop]
   }
+  if (cut.value) return [{ key: 'resume', label: '다시 하기', icon: 'refresh', run: goOnAgain }]
   // (ended needing the person on their PC: the page is kept there — server lib/browser.js keepsPage → content.pcKept)
   if (ended.value) return [{ key: 'retry', label: '다시 시도', icon: 'refresh', run: retry }, ...(pcKept.value ? [{ key: 'pc', label: '이 PC에서 보기', run: showOnPc }] : [])]
   return []
@@ -368,8 +380,9 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     <!-- waiting or stopped: why, in full, and the one thing that gets it going again -->
     <div v-if="!full && (needs || ended) && (why || acts.length)" class="ask" :class="{ urgent: needs }" data-testid="task-ask">
       <p v-if="why" class="why" data-testid="task-reason">{{ why }}</p>
+      <p v-if="cut?.question" class="asked" data-testid="task-cut-question"><small>끊기기 전에 묻던 것</small><span data-no-i18n>{{ cut.question }}</span></p>
       <div v-if="acts.length" class="acts">
-        <button v-for="(a, i) in acts" :key="a.key" class="press" :class="i ? 'sub' : 'go'" :data-testid="`task-${a.key}`" @click="a.run"><Icon v-if="a.icon && !i" :name="a.icon" :size="18" />{{ a.label }}</button>
+        <button v-for="(a, i) in acts" :key="a.key" class="press" :class="i ? 'sub' : 'go'" :data-testid="`task-${a.key}`" :disabled="a.key === 'resume' && againBusy" @click="a.run"><Icon v-if="a.icon && !i" :name="a.icon" :size="18" />{{ a.label }}</button>
       </div>
       <p v-if="err" class="aerr" data-testid="task-error">{{ err }}</p>
       <p v-if="pcErr" class="aerr" data-testid="task-pc-error">{{ pcErr }}</p>
@@ -448,6 +461,8 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
 .ask.stall .secs { color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ask.stall .hint { margin: -4px 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
 .acts button:disabled { opacity: .55; }
+.ask .asked { margin: -4px 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(127 127 127 / .1); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
+.ask .asked small { display: block; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 2px; }
 .ask.queue .asked { margin: -4px 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(127 127 127 / .1); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
 .ask.queue .asked small { display: block; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 2px; }
 .ask.queue .acts .go { flex: 1 1 100%; }

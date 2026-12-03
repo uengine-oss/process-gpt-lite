@@ -12,7 +12,7 @@ import { config } from './config.js'
 import { q, sessionFor, refresh, userFromJwt, isMember, isMemberEmail, normEmail } from './lib/supa.js'
 import { subscribe, emit, poll, lastSeq } from './lib/bus.js'
 import { mainThread, getThread, addMessage, setThreadStatus } from './lib/store.js'
-import { runTurn, delegate, stopTurns, onceTurn } from './lib/agent.js'
+import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.js'
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 // 답을 공유(대화방 · 사람 · 문서) · 대화를 프로젝트로(확인 카드 · 템플릿 추천) — routes/answers.js
@@ -26,6 +26,8 @@ import * as vault from './lib/vault.js'
 import * as browser from './lib/browser.js'
 import * as browserRemote from './lib/browserRemote.js'
 import * as browserWhere from './lib/browserWhere.js'
+import * as browserLease from './lib/browserLease.js'
+import { every as repeatEvery } from './lib/every.js'
 import { listSchedules, deleteSchedule, ontoTimer, startScheduleTicker } from './lib/scheduler.js'
 import { generatePanel, revisePanel, savePanelData, proxyFetch } from './lib/panels.js'
 import { chat } from './lib/llm.js'
@@ -192,9 +194,19 @@ app.use(tenantMiddleware())
 // A stray rejected promise (a background job or feed reconnecting while the database restarts or
 // is in recovery mode) is logged, not fatal: the server keeps answering and the job retries later.
 process.on('unhandledRejection', (e) => console.warn('[unhandled]', e?.message || e))
-// the server is stopped (a new pod, a restart): the run journal's last rows are written first — at most three seconds (lib/runJournal.js)
+// the server is stopped (a new pod, a restart): the browser tasks it holds are cut off on their cards — 「끊김 · … — 다시 하기」, never left
+// 「입력 필요」 with a card that answers nothing (lib/browserLease.js, 2026-12-03) — and the run journal's last rows (with those lines) are written
+// — at most three seconds (lib/runJournal.js)
+// (the tasks stop before their cards are read — lib/browser.js interruptHeld; the journal is written beside the cuts, never after the
+// notices: the three seconds are not spent waiting on those)
 for (const sig of ['SIGTERM', 'SIGINT']) {
-  process.once(sig, () => { Promise.race([journal.flush().catch(() => 0), new Promise((r) => setTimeout(r, 3000).unref())]).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143)) })
+  process.once(sig, () => {
+    const last = Promise.all([
+      browser.interruptHeld({ flush: () => journal.flush() }).catch((e) => console.warn('[browser-lease] stop', String(e?.message || e).slice(0, 80))),
+      journal.flush().catch(() => 0),
+    ])
+    Promise.race([last, new Promise((r) => setTimeout(r, 3000).unref())]).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143))
+  })
 }
 const demoLogin = process.env.PRO_DEMO_LOGIN !== '0'
 
@@ -1278,13 +1290,36 @@ app.post('/api/browser/input', auth, async (req, res) => {
   res.json({ ok: r?.ok !== false, ...(r?.gone ? { gone: true } : {}) })
 })
 // The user picked one of the options the browser agent offered; it continues with that choice.
+// A card that no longer waits (answered, closed, its task cut off by a restart — lib/browserLease.js) is not answered again: before
+// 2026-12-03 a card left by a restart showed ✓ 승인 and its answer reached no task. A browser task's card is answered only while that task
+// waits here; else it closes and says so.
 app.post('/api/choices/:msgId', auth, async (req, res) => {
   const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='choice'`, [req.params.msgId, req.user.id])
   if (!m) return res.status(404).end()
+  const gone = L('이 물음은 더 이상 기다리지 않아요. 작업 카드에서 「다시 하기」를 누르면 이어서 해요.', 'This question is no longer waiting. Press "Do it again" on the task card to go on.')
+  if (m.content?.state && m.content.state !== 'pending') return res.status(409).json({ error: gone, state: m.content.state })
+  const taskId = m.content?.taskId ? String(m.content.taskId) : null
+  if (taskId && !browser.waitingFor(req.user.id, taskId)) {
+    const [x] = await q(`update pro_messages set content = content || '{"state":"expired","cutOff":true}'::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id])
+    if (x) emit(req.user.id, 'message', x)
+    return res.status(409).json({ error: gone, state: 'expired' })
+  }
   const value = String(req.body.value || '')
-  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 returning *`, [m.id, JSON.stringify({ state: 'answered', value })])
+  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id, JSON.stringify({ state: 'answered', value })])
+  if (!u) return res.status(409).json({ error: gone })
   emit(req.user.id, 'message', u)
-  browser.resume(req.user.id, browser.choseLine(value), m.content?.taskId || null)
+  browser.resume(req.user.id, browser.choseLine(value), taskId)
+  res.json({ ok: true })
+})
+// 「다시 하기」 on a task card cut off by a restart (lib/browserLease.js again, need 'restart'): claimed in one statement — queued, held by
+// this server — then that task again on its own card, from where it stopped (lib/agent.js resumeTask — the result goes to the chat as any
+// task's); a resume that does not get going puts the card back. Once: a second press, or one on another device, finds it already taken
+// again (409).
+app.post('/api/browser/again', auth, async (req, res) => {
+  const r = await browserLease.again({ userId: req.user.id, taskId: req.body?.taskId, live: (id) => browser.heldTasks().has(id),
+    resume: ({ threadId, id, claim }) => resumeTask({ user: req.user, threadId, id, claim }) })
+  if (r.status === 400) return res.status(400).json({ error: 'taskId' })
+  if (r.status === 409) return res.status(409).json({ error: L('이 작업은 이미 다시 시작했거나, 이어서 할 수 있는 작업이 아니에요.', 'This task was already started again, or it is not one that can go on.') })
   res.json({ ok: true })
 })
 app.post('/api/browser/resume', auth, (req, res) => { browser.resume(req.user.id, req.body.text, req.body?.taskId ? String(req.body.taskId) : null); res.json({ ok: true }) })
@@ -1349,21 +1384,28 @@ const server = app.listen(config.port, async () => {
   startSelfTest({ repeat: background })
   // (a development or test server with PRO_NOTIFY_FEED=1 sends its own tenant's notices to its subscriptions — e2e push-hitl's fake push service)
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
+  // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
+  repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
+  // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e
+  // browser-restart)
+  if (!background && process.env.PRO_BROWSER_SWEEP === '1') await browserLease.startSweep({ tenant: config.tenantId }).first
   if (!background) return console.log('PRO_BACKGROUND=0: pollers, workers, registries and startup resets are off')
-  // browser sessions live in memory; tasks that were mid-flight when the server stopped cannot resume
-  await q(`update pro_messages set content = content || '{"state":"failed","summary":"서버가 다시 시작되어 작업이 중단됐어요."}'::jsonb
-           where kind='task' and content->>'state' in ('running','needs_input','queued')
-             and not exists (select 1 from pro_threads t join pro_profile p on p.user_id=t.user_id where t.id=pro_messages.thread_id and to_jsonb(p)->>'lang'='en')`)
-  // (English-mode people read it in English)
-  await q(`update pro_messages set content = content || '{"state":"failed","summary":"The server restarted, so the task was stopped."}'::jsonb
-           where kind='task' and content->>'state' in ('running','needs_input','queued')`).catch(() => {})
-  await q(`update pro_messages set content = content || '{"state":"expired"}'::jsonb where kind='vault' and content->>'state'='pending'`)
+  // Browser tasks live in the memory of the server that runs them: the cards of the ones whose server is gone (this pod's last process, a
+  // replica that died) are cut off — 「끊김 · … — 다시 하기」, their question cards closed — and the ones another server still holds are left
+  // to it (looked at again until they are over or their holder goes silent). lib/browserLease.js · ADR 2026-12-03-browser-task-lease
+  await browserLease.startSweep().first
+  // a vault request whose task is no longer under way anywhere answers nothing
+  // (the database in recovery at start: tried again later — browserLease.retrying — and the start goes on: pollers, workers)
+  await browserLease.retrying(() => q(`update pro_messages v set content = v.content || '{"state":"expired"}'::jsonb where v.kind='vault' and v.content->>'state'='pending'
+             and not exists (select 1 from pro_messages t where t.id::text = v.content->>'taskId' and t.kind='task' and t.content->>'state' in ('running','needs_input','queued'))`), { label: 'vault reset' }).first
   // …and nothing waits on the person for them any more: their notices go (lib/askPerson.js — the Home lists only live ones anyway)
   // (by the task cards' own state: a wait another server still holds keeps its notice)
   await ASK.resetTaskAsks().catch((e) => console.warn('[ask] reset', e.message))
-  await q(`update pro_threads set status=null where status is not null`)
+  // (these two only at start — later they would undo what is live: a database that does not answer now leaves them, and the start goes on)
+  await q(`update pro_threads set status=null where status is not null`).catch((e) => console.warn('[start] room status reset', String(e?.message || e).slice(0, 80)))
   // turns wait their turn in memory (lib/turns.js): a message still marked 대기 will not be answered now
   await q(`update pro_messages set content = (content - 'queued') || '{"dropped":true}'::jsonb where role='user' and content ? 'queued'`)
+    .catch((e) => console.warn('[start] queued turns reset', String(e?.message || e).slice(0, 80)))
   mail.startPoller()
   // what grows by itself on this server and in storage (2026-11-30): people's browser profiles emptied of all but their sign-ins when too
   // big or long unused (lib/browserProfiles.js), and a file card's own copy in storage once a shared folder holds the same content
