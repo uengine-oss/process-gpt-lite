@@ -6,6 +6,9 @@
 // The card shows by itself only where installing is possible here and this device has not answered
 // 「나중에」 (7 days) or 「다시 보지 않기」; never inside the installed app, the Android wrapper or the desktop
 // app. What the browser can do: src/installEnv.js; the browser's offer and the answers: src/install.js.
+// (2026-12-03, 「라이트만 바꿔」) Inside the portal's app window (kind 'otherApp': a lite-mode phone forwarded from the
+// portal's home-screen app, robot icon and splash) Lite's own app can still be installed: Android opens this address in
+// Chrome first (its menu installs), iPhone copies it for Safari (Share › 홈 화면에 추가).
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { install, currentEnv, kindNow, nudgeHere, linkOut, dismiss, promptInstall } from '../install.js'
 
@@ -28,11 +31,15 @@ const kind = computed(() => kindNow(env.value))
 const installed = computed(() => !!install.memo.installedAt || install.related)
 // (settings › 앱 설치 on a device that installed it before: how to open it first, the way to install again below)
 const already = computed(() => installed.value && (kind.value === 'menu' || kind.value === 'ios'))
-const shown = computed(() => !env.value.appMode && (sheet.value ? kind.value !== 'none' : nudgeHere(props.place, env.value)))
+// (kind 'none' in the installed app, the Android wrapper and the desktop app — but not in the portal's app window: 'otherApp')
+const shown = computed(() => (sheet.value ? kind.value !== 'none' : nudgeHere(props.place, env.value)))
 const phone = computed(() => env.value.os !== 'desktop')
-const out = computed(() => (kind.value === 'inapp' ? linkOut(env.value) : null))
+// leaving for the real browser: from an in-app one, or from the portal's app window
+const leaves = computed(() => kind.value === 'inapp' || kind.value === 'otherApp')
+const out = computed(() => (leaves.value ? linkOut(env.value) : null))
 
 const title = computed(() => ({
+  otherApp: 'Lite 앱을 따로 설치할 수 있어요',
   prompt: '앱으로 설치하기',
   ios: '홈 화면에 추가하기',
   inapp: '브라우저에서 열어야 설치할 수 있어요',
@@ -41,6 +48,7 @@ const title = computed(() => ({
   ...(already.value ? { [kind.value]: '이미 설치했어요' } : {}),
 }[kind.value] || ''))
 const lead = computed(() => {
+  if (kind.value === 'otherApp') return '지금은 Process GPT 앱 안에서 Lite 가 열려 있어요. Lite 앱을 설치하면 홈 화면에 Lite 아이콘이 생기고 시작 화면도 Lite 로 떠요.'
   if (kind.value === 'inapp') return env.value.inapp?.name ? `${env.value.inapp.name} 안의 브라우저에서는 앱을 설치할 수 없어요.` : '앱 안의 브라우저에서는 앱을 설치할 수 없어요.'
   if (already.value) return '홈 화면이나 앱 목록의 Process GPT 아이콘을 누르세요.'
   if (kind.value === 'unsupported') return '이 브라우저에서는 앱을 설치할 수 없어요.'
@@ -48,6 +56,11 @@ const lead = computed(() => {
 })
 // the way through the browser's own menu (and the in-app browsers no link can leave)
 const how = computed(() => {
+  if (kind.value === 'otherApp') {
+    return env.value.os === 'ios'
+      ? '주소를 복사해 Safari에서 열고, 공유 › 「홈 화면에 추가」를 누르세요.'
+      : 'Chrome에서 열리면 메뉴(⋮)의 「앱 설치」를 누르세요. 메뉴에 없으면 홈 화면의 Process GPT 앱을 먼저 지우고 다시 여세요.'
+  }
   if (kind.value === 'inapp' && !out.value) {
     return env.value.os === 'ios'
       ? '오른쪽 위나 아래의 ⋯ 메뉴에서 「Safari로 열기」나 「외부 브라우저로 열기」를 누르세요.'
@@ -138,6 +151,8 @@ const later = (how) => { dismiss(how) }
       </ol>
 
       <p v-if="how" class="how">{{ how }}</p>
+      <!-- iPhone: the portal's window cannot know whether Lite's own home-screen app is there -->
+      <p v-if="kind === 'otherApp' && env.os === 'ios' && !sheet" class="note" data-test="install-other-note">이미 설치했다면 「다시 보지 않기」를 누르세요.</p>
       <p v-if="shareHint" class="note share" data-test="install-share-hint">
         <span class="g" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="17.5" cy="5.5" r="2.5" /><circle cx="6.5" cy="12" r="2.5" /><circle cx="17.5" cy="18.5" r="2.5" /><path d="M8.7 10.8l6.6-4M8.7 13.2l6.6 4" /></svg></span>
         <span>휴대폰 홈 화면에 추가하면 다른 앱의 「공유」에 Process GPT 가 나타나요.<template v-if="shareAgain"> 보이지 않으면 홈 화면의 아이콘을 지우고 다시 추가해 주세요.</template></span>
@@ -146,7 +161,7 @@ const later = (how) => { dismiss(how) }
       <div class="row">
         <button v-if="kind === 'prompt'" class="go press" :disabled="busy" data-test="install-go" @click="go">앱 설치</button>
         <a v-if="out" class="go press" :href="out.href" data-test="install-open">{{ out.via === 'chrome' ? 'Chrome에서 열기' : 'Safari에서 열기' }}</a>
-        <button v-if="kind === 'inapp' && !out" class="go press" data-test="install-copy" @click="copy">{{ copied ? '복사했어요' : '주소 복사' }}</button>
+        <button v-if="leaves && !out" class="go press" data-test="install-copy" @click="copy">{{ copied ? '복사했어요' : '주소 복사' }}</button>
         <template v-if="!sheet">
           <button class="soft press" data-test="install-later" @click="later('later')">나중에</button>
           <button class="soft press" data-test="install-never" @click="later('never')">다시 보지 않기</button>
