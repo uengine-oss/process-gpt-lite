@@ -1652,6 +1652,11 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     timing(task, tm, name)
     jot(task, 'act', { n: task.stats.turns, tool: name, ...(task.target?.name ? { target: String(task.target.name).slice(0, 80) } : {}), host: hostOf(snap.url), ...(task.page?.name ? { page: String(task.page.name).slice(0, 80) } : {}),
       ...(name === 'goto' && args.url ? { url: shown(String(args.url)) } : {}), ms: tm, ...(/^(error|refused|not pressed|stopped)/.test(String(out)) ? { out: J.firstLine(out) } : {}) })
+    // a wait the busy check turned down did nothing on the page: not one of the task's actions, up to REFUSED_WAITS.free a task
+    if (name === 'wait_for_page' && /^refused:/.test(String(out)) && (task.stats.waits_free || 0) < REFUSED_WAITS.free) {
+      task.stats.waits_free = (task.stats.waits_free || 0) + 1
+      turn--
+    }
     const lastKey = task.prev?.key
     task.prev = { key, acted: ACTING.has(name) || /^error/.test(String(out)), progress: ['note', 'step_done'].includes(name) }
     // the trail of actions and the pages they were taken on: repetitive work that keeps changing the page is progress (the budget
@@ -2596,14 +2601,56 @@ const BUSY_OPTIONS = [
 // wait could only run out; 2026-11-29 production: NotebookLM in Korean, the agent waiting for an English 「Relate」)
 // (names, titles, file names and text the agent itself entered may show in any language — only words this page would never write count)
 const UNSEEN_OPTION = { key: 'unseen', label: 'Whatever the page is doing, the words the agent waits for would never appear on it as written: they are a label or status in another language than the page\'s own (a name, a title, a file name or text the agent entered may appear in any language — those are not this case)' }
+// A wait this check turns down did nothing on the page, so it does not use up one of the task's actions (drive) — up to `free` of them
+// a task; after that they count again, so an agent that keeps asking to wait still comes to the end of its budget (2026-12-02
+// production: 31 refused waits used up 31 of the 40 actions while NotebookLM was still making the slides)
+export const REFUSED_WAITS = { free: 8 }
+
+// What the busy check reads. The wall check's view (wallState: the first 800 characters of the text) is not enough here: on a page of
+// panels the status of the work waited for may come last (2026-12-02 production, NotebookLM: the long source summary in the middle
+// filled those 800 characters and the studio panel's 「슬라이드 자료 생성 중...」 came after them, so the judge saw nothing in progress).
+// So: the start and the end of the text the agent was shown, and the lines of the whole page that hold the words waited for (gone_text is
+// on the page now — its line is the status the page shows) — found by those words as written, never by what any words mean.
+// words: the page's words as the wait reads them (pageWords: the whole page, not only what is on screen), else the snapshot's text.
+export const BUSY_TEXT = { head: 800, tail: 1200, lines: 6, width: 240 }
+export function busyState(snap, goal = '', { until = '', gone = '', words = null } = {}) {
+  const buttons = (snap.els || []).filter((e) => ['a', 'button'].includes(e.tag) || /^(submit|button)$/.test(e.type || '')).map((e) => e.text).filter(Boolean)
+  const text = String(snap.text || '').replace(/\n{2,}/g, '\n')
+  const { head, tail } = BUSY_TEXT
+  const shownText = text.length <= head + tail ? [`Visible text:\n${text || '(none)'}`]
+    : [`Visible text (start):\n${text.slice(0, head)}`, `Visible text (end):\n${text.slice(-tail)}`]
+  const at = linesWith(words ?? text, [gone, until])
+  return [`Page title: ${snap.title || '(none)'}`, `Task: ${String(goal || '(not given)').replace(/\s+/g, ' ').slice(0, 300)}`, `Site address: ${hostOf(snap.url)}`,
+    `Buttons and links: ${[...new Set(buttons)].slice(0, 30).join(' | ') || '(none)'}`, ...shownText,
+    ...(at.length ? [`Where the words waited for are on the page now:\n${at.join('\n')}`] : []),
+    `The agent waits until: ${until ? `"${until}" appears on the page` : gone ? `"${gone}" is no longer on the page` : 'the page changes'}`].join('\n')
+}
+// the lines of text holding any of the words as written (spaces evened out), at most BUSY_TEXT.lines, each cut to BUSY_TEXT.width around
+// the word
+function linesWith(text, words) {
+  const ws = words.map((w) => String(w || '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+  if (!ws.length) return []
+  const out = new Set()
+  const { lines, width } = BUSY_TEXT
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.replace(/\s+/g, ' ').trim()
+    const w = ws.find((x) => line.includes(x))
+    if (!w) continue
+    const from = line.length <= width ? 0 : Math.max(0, Math.min(line.indexOf(w) - Math.floor((width - w.length) / 2), line.length - width))
+    out.add(`${from > 0 ? '…' : ''}${line.slice(from, from + width)}${from + width < line.length ? '…' : ''}`)
+    if (out.size >= lines) break
+  }
+  return [...out]
+}
+
 // → 'idle' (nothing to wait for), 'unseen' (the words waited for would never show on this page as written) or '' (wait). Both mean
 // "do not wait": they are refused together when their sum is sure (a judge that spreads its answer over three options would otherwise let
 // an idle page wait for foreign words), and the larger one says why. Words already refused as unseen in this task are not asked about
 // again (the agent insisting on them: they may be right — only busy or idle is asked)
-async function pageIsIdle(s, task, { until, gone }) {
+async function pageIsIdle(s, task, { until, gone, words = null }) {
   const snap = await look(s)
   if (snap.more?.unread) return ''
-  const state = `${wallState(snap, task.goal)}\nThe agent waits until: ${until ? `"${until}" appears on the page` : gone ? `"${gone}" is no longer on the page` : 'the page changes'}`
+  const state = busyState(snap, task.goal, { until, gone, words })
   const askUnseen = !!until && !(task.unseenWords ||= new Set()).has(until)
   let r = null
   try { r = await judge({ state: hide(task, state), question: BUSY_QUESTION, options: askUnseen ? [...BUSY_OPTIONS, UNSEEN_OPTION] : BUSY_OPTIONS }) } catch (e) { console.warn('[browser] busy check', e.message) }
@@ -2637,7 +2684,7 @@ async function waitForPage(s, task, a) {
       if (text !== null && until && text.includes(until)) return `done: "${until}" is on the page now`
       if (text !== null && gone && !text.includes(gone)) return `done: "${gone}" is no longer on the page`
       // not there at once: a wait of more than a few seconds is first checked against the page itself
-      const idle = n === 0 && minutes >= 0.5 ? await pageIsIdle(s, task, { until, gone }) : ''
+      const idle = n === 0 && minutes >= 0.5 ? await pageIsIdle(s, task, { until, gone, words: text }) : ''
       if (idle === 'unseen') {
         task.stats.waits_reworded = (task.stats.waits_reworded || 0) + 1
         return `refused: "${until}" is not something this page will show as written (checked) — it may be in another language than the page. Wait again with until_text in this page's own words (from the page or the site's skill), or with gone_text set to words on the page now that will go`
