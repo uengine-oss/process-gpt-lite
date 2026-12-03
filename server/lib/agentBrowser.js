@@ -35,7 +35,7 @@ import { callingTurn } from './mailOut.js'
 import { runBrowserTask, taskState, relay, looseCard, onNamedSite, readOnlyNote as readOnlyGoal, cardWords } from './browser.js'
 import { stateWord } from './browserQueue.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
-import { LLM_WAIT_MS } from './judge.js'
+import { LLM_WAIT_MS, failKind } from './judge.js'
 import * as BF from './browserFiles.js'
 import { mainThread, setThreadStatus } from './store.js'
 import { scopePattern } from './projectTopics.js'
@@ -720,17 +720,8 @@ export function cleanSites(list, max = 3) {
 // its sites count only when this message is one the rule is about (applies(ruleSites, ownSites) is told then): the reading says so, or the
 // room did
 export const readWaits = (first = LLM_WAIT_MS()) => [first, Math.max(first, 20_000)]
-export function failKind(e) {
-  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'timeout'
-  const t = String(e?.message || '')
-  const status = /^LLM (\d{3})\b/.exec(t)
-  if (status) return `model service ${status[1]}`
-  // (lib/llm.js chatJson's own words for an answer it could not use)
-  if (/token limit/.test(t)) return 'cut off'
-  if (/empty answer/.test(t)) return 'empty answer'
-  if (/not JSON/.test(t)) return 'not JSON'
-  return 'error'
-}
+// (the same kinds as an action's judgment — lib/judge.js failKind)
+export { failKind }
 export async function namedSites(said, { skills = browserSkills(), ask = null, unread = null, again = null, failed = null, rule = null, applies = null, waits = readWaits() } = {}) {
   if (!String(said || '').trim()) return []
   const { chatJson } = ask ? { chatJson: ask } : await import('./llm.js')

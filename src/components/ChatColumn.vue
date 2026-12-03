@@ -17,6 +17,7 @@ import { useApp } from '../stores/app.js'
 import { useRoute } from 'vue-router'
 import { dur, elapsed } from '../turnView.js'
 import { pinnedTaskId } from '../pinnedTask.js'
+import { answeredInline, shownFor } from '../inlineAnswer.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
 // MainView, src/artifactScope.js pileRoom), or nothing
@@ -25,7 +26,9 @@ const emit = defineEmits(['send', 'connect'])
 const app = useApp()
 const scroller = ref(null)
 // (a project's plan is a row of its room, never a chat message — server lib/projectNote.js; the plan chip opens it)
-const list = computed(() => (app.thread || []).filter((m) => m.kind !== 'note'))
+// (a browser task's pending pick-one card is answered on the task card itself — src/inlineAnswer.js: it is not shown twice; once answered
+// it stands in the chat as the record of the answer, 「✓ 승인」)
+const list = computed(() => (app.thread || []).filter((m) => m.kind !== 'note' && !answeredInline(app.thread, m)))
 const runs = computed(() => fileRuns(list.value))
 // (one running browser task card stays in view at the top while the chat scrolls: the newest one — with several tasks running side by side
 // (#154) every pinned card sat at the same spot on top of the others; the rest stay where they are in the conversation)
@@ -74,7 +77,9 @@ async function stop() {
 }
 // task: the browser task that waits (BrowserDock's orange ring) — its card says what to do
 function toPending(task) {
-  const el = (task === true && scroller.value?.querySelector('.k-task.needs')) || scroller.value?.querySelector('.k-vault, .k-choice, .needs')
+  // (only what still waits — `.needs`: a task card that waits, a card not yet answered; an answered choice is the record of its answer, and
+  // a task's pick-one card is answered on the task card itself — src/inlineAnswer.js)
+  const el = (task === true && scroller.value?.querySelector('.k-task.needs')) || scroller.value?.querySelector('.needs')
   el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
 // a notice over the composer goes by itself after a while (its height is measured: an open progress panel and the files' pile keep clear)
@@ -129,7 +134,8 @@ onBeforeUnmount(() => grown?.disconnect())
 const route = useRoute()
 let focusedId = ''
 watch(() => [route.query.m, list.value.length], ([m]) => {
-  const id = typeof m === 'string' ? m : ''
+  // (a link to a pick-one card its task card answers in place — a phone notice's: that task card)
+  const id = typeof m === 'string' ? shownFor(app.thread, m) : ''
   if (!id || id === focusedId || !list.value.some((x) => x.id === id)) return
   focusedId = id
   // (after the list's own first scroll to the bottom has run)

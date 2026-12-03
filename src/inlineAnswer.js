@@ -1,0 +1,24 @@
+// One place to answer a waiting browser task (2026-12-03 녹화 23:11: the task card said why it waits with 「승인하러 가기」, and the same
+// question stood again below it as its own card with 「취소 · 승인」 — 「여기랑 여기랑 지금 헷갈려 … 이거 하나만 있으면 될 것 같은데 … 승인하기 위한
+// 화면으로 또 뛰어넘는 이유가 뭘까?」). The task card itself carries the answer of its pending pick-one card — an approval, a choice, a file to
+// upload — and answers the same POST /api/choices/<card id>; that card is left out of the chat while the task card is there to answer it, and
+// shows again once answered, as the record of the answer (「✓ 승인」). A card that asks for a login, a card or a code (vault) stays as it is.
+
+// list: the chat's messages; task: a task card → the pending choice card it answers in place, or null
+export function inlineCard(list, task) {
+  if (!task || task.kind !== 'task' || task.content?.state !== 'needs_input') return null
+  return (list || []).find((m) => m?.kind === 'choice' && m.content?.taskId === task.id && m.content?.state === 'pending' && !m.content?.vault) || null
+}
+
+// → true when msg is a pending choice card its task card in the same list answers in place (left out of the chat while it waits)
+export function answeredInline(list, msg) {
+  if (msg?.kind !== 'choice' || msg.content?.state !== 'pending' || msg.content?.vault || !msg.content?.taskId) return false
+  const task = (list || []).find((m) => m?.kind === 'task' && m.id === msg.content.taskId)
+  return !!task && inlineCard(list, task)?.id === msg.id
+}
+
+// a link to one message (?m=<id>) that names a choice card answered in place: its task card instead
+export function shownFor(list, id) {
+  const m = (list || []).find((x) => x?.id === id)
+  return m && answeredInline(list, m) ? m.content.taskId : id
+}

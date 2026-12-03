@@ -6,6 +6,9 @@
 //   /nb                      a NotebookLM-like notebook: 「웹사이트」 takes an address and adds it as a source — an address on the
 //                            blocked host stays 「소스 0개」 for ever (the site will not let it be read); 「파일 업로드」 takes a file
 //                            (a file chooser) and shows 「소스 1개: <name>」
+//   /nb?add=1                the same notebook with NotebookLM's own source buttons as its page names them — 「add_2 소스 추가」 opens a panel
+//                            whose 「link_2 video_youtube 웹사이트」 takes an address (the 2026-12-03 recording: two ordinary steps of the room
+//                            rule's flow that waited on approval cards)
 //   /article                 a long article page (the PDF route reads it), its host is the blocked one
 import http from 'node:http'
 
@@ -33,13 +36,18 @@ document.addEventListener('click', (e) => {
 })`)
 }
 
-function notebook() {
+function notebook(add = false) {
   return page('새 노트북 - NotebookLM', `<h1>새 노트북</h1><p id="src">소스 0개</p>
+${add ? '<div><button id="add">add_2 소스 추가</button></div><div id="addbox" hidden><button id="yt">link_2 video_youtube 웹사이트</button></div>' : ''}
 <div><button id="web">웹사이트</button> <button id="up">파일 업로드</button></div>
 <div id="webbox" hidden><input id="url" placeholder="URL 붙여넣기"> <button id="ins">삽입</button></div>
 <div id="upbox" hidden><input id="file" type="file" accept="application/pdf"></div>
 <ul id="list"></ul>`, `
 const src = document.getElementById('src')
+if (document.getElementById('add')) {
+  document.getElementById('add').onclick = () => { document.getElementById('addbox').hidden = false }
+  document.getElementById('yt').onclick = () => { document.getElementById('webbox').hidden = false }
+}
 document.getElementById('web').onclick = () => { document.getElementById('webbox').hidden = false }
 document.getElementById('up').onclick = () => { document.getElementById('upbox').hidden = false }
 document.getElementById('ins').onclick = () => {
@@ -67,7 +75,7 @@ export async function startNotebooks(port = 0) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
     if (u.pathname === '/notebooks') return res.end(notebooks(Math.min(200, Number(u.searchParams.get('n') || 20)), u.searchParams.get('broken') === '1'))
     if (u.pathname === '/ask') return res.end(page('노트 사이트', '<h1>노트 사이트</h1><p>여기서 노트북을 고르거나 새로 만들 수 있어요.</p><button>새 노트북</button>'))
-    if (u.pathname === '/nb') return res.end(notebook())
+    if (u.pathname === '/nb') return res.end(notebook(u.searchParams.get('add') === '1'))
     if (u.pathname === '/article') return res.end(ARTICLE)
     res.statusCode = 404
     res.end('no')

@@ -7,6 +7,8 @@ import { isEnglish } from '../i18n/lang.js'
 import { connectInBrowser, connectOnPhone } from '../googleConnect.js'
 // 「작업 기록」: what this task did, as the server kept it (server lib/runJournal.js) — folded under the card
 import RunJournal from './RunJournal.vue'
+// one place to answer it: the task card carries its pending pick-one card's answer (src/inlineAnswer.js)
+import { inlineCard } from '../inlineAnswer.js'
 
 const props = defineProps({ msg: Object, full: Boolean })
 const app = useApp()
@@ -118,6 +120,26 @@ const offline = computed(() => (needs.value && need.value === 'offline' ? c.valu
 const routeTo = (to) => api('/browser/route', { method: 'POST', body: { taskId: props.msg.id, to } }).catch((e) => { pcErr.value = e.message })
 // the card that answers it (a login to save, a choice, an approval) when the agent posted one
 const answerCard = computed(() => (app.messages[props.msg.thread_id] || []).find((m) => ['vault', 'choice'].includes(m.kind) && m.content?.taskId === props.msg.id && m.content?.state === 'pending'))
+// …a pick-one card (an approval, a choice, a file to upload) is answered right here, on this card: its buttons are this card's, the same
+// POST /api/choices/<card id>, and the chat leaves that card out while it waits (ChatColumn.vue — src/inlineAnswer.js). 2026-12-03 녹화:
+// 「승인하러 가기」 jumped to a second card below that asked the same thing again
+const inline = computed(() => inlineCard(app.messages[props.msg.thread_id] || [], props.msg))
+const pick = ref(null)
+const answering = ref(false)
+const answerErr = ref('')
+watch(() => inline.value?.id, () => { pick.value = null; answerErr.value = '' })
+async function answer(value) {
+  if (!inline.value || answering.value) return
+  answering.value = true
+  answerErr.value = ''
+  try { await api(`/choices/${inline.value.id}`, { method: 'POST', body: { value } }) } catch (e) { answerErr.value = e.message } finally { answering.value = false }
+}
+const askEl = ref(null)
+// 「승인 필요 · …」 on the screen: to the answer under it (the card is right there — no other screen to go to)
+function toInline() {
+  askEl.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  askEl.value?.querySelector('button')?.focus({ preventScroll: true })
+}
 // a sign-in wall the vault has a login for: the agent is typing it in (server lib/browser.js vaultFirstOnWall → content.signingIn)
 const vaultIn = computed(() => (running.value && c.value.signingIn?.via === 'vault' ? c.value.signingIn : null))
 // a sign-in form with no login saved for it: the vault's card beside 「직접 로그인」 asks for one
@@ -288,6 +310,8 @@ const acts = computed(() => {
     if (need.value === 'login' && saveCard.value) return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, { key: 'save', label: '로그인 정보 저장', run: toAnswer }, stop]
     if (need.value === 'login') return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, stop]
     if (need.value === 'blocked') return [{ ...stop, icon: 'close' }, { key: 'look', label: '직접 확인', run: takeOver }]
+    // (answered right here: its buttons are the inline answer below — no 「승인하러 가기」)
+    if (inline.value) return []
     if (answerCard.value && ['choice', 'approve'].includes(need.value)) return [{ key: 'answer', label: need.value === 'approve' ? '승인하러 가기' : '고르러 가기', icon: 'chevron', run: toAnswer }, stop]
     return [{ key: 'look', label: '직접 확인', icon: 'hand', run: takeOver }, stop]
   }
@@ -339,7 +363,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       </Transition>
       <!-- hark: the task rides on the live screen — title pill (tap for the plan), expand, stop -->
       <div v-if="!full" class="ctl">
-        <button v-if="needs" class="attn press" :aria-label="label === '조치 필요' ? label : `조치 필요 · ${label}`" @click.stop="app.handoff = msg.id"><Icon name="alert" :size="16" /><span class="tt">{{ label }}</span></button>
+        <button v-if="needs" class="attn press" :aria-label="label === '조치 필요' ? label : `조치 필요 · ${label}`" @click.stop="inline ? toInline() : (app.handoff = msg.id)"><Icon name="alert" :size="16" /><span class="tt">{{ label }}</span></button>
         <span v-else-if="queued" class="title wait" :title="c.reason"><Icon name="clock" :size="14" /><span class="tt">대기 · {{ c.title }}</span></span>
         <button v-else-if="ended" class="title review press" :title="why" @click.stop="showPlan = !showPlan"><Icon name="alert" :size="14" /><span class="tt">{{ label }}</span></button>
         <button v-else class="title press" :aria-label="`${c.title}, 계획 ${done}/${c.steps?.length}`" @click.stop="showPlan = !showPlan">
@@ -378,7 +402,20 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       <p class="hint">저장된 로그인 정보를 서버에서 바로 입력해요. 비밀번호는 화면에도 AI에도 보이지 않아요.</p>
     </div>
     <!-- waiting or stopped: why, in full, and the one thing that gets it going again -->
-    <div v-if="!full && (needs || ended) && (why || acts.length)" class="ask" :class="{ urgent: needs }" data-testid="task-ask">
+    <!-- (a pick-one question of the task — an approval, a choice, a file to upload: answered right here, also in the full view) -->
+    <div v-if="inline" ref="askEl" class="ask urgent inline" :class="{ inFull: full }" data-testid="task-ask" :data-card="inline.id">
+      <p v-if="why || inline.content.question" class="why" data-testid="task-reason">{{ why || inline.content.question }}</p>
+      <div v-if="inline.content.approval" class="acts" data-testid="task-inline">
+        <button class="press go" data-testid="task-approve" :disabled="answering" @click="answer('승인')"><Icon name="check" :size="18" />승인</button>
+        <button class="press sub" data-testid="task-decline" :disabled="answering" @click="answer('취소')">취소</button>
+      </div>
+      <div v-else class="opts" data-testid="task-inline">
+        <button v-for="o in inline.content.options" :key="o" type="button" class="opt press" :class="{ on: pick === o }" data-testid="task-option" :aria-pressed="pick === o" @click="pick = o"><span class="radio" /><span data-no-i18n>{{ o }}</span></button>
+        <div class="acts"><button class="press go" data-testid="task-choose" :disabled="!pick || answering" @click="answer(pick)">확인</button></div>
+      </div>
+      <p v-if="answerErr" class="aerr" data-testid="task-answer-error">{{ answerErr }}</p>
+    </div>
+    <div v-else-if="!full && (needs || ended) && (why || acts.length)" class="ask" :class="{ urgent: needs }" data-testid="task-ask">
       <p v-if="why" class="why" data-testid="task-reason">{{ why }}</p>
       <p v-if="cut?.question" class="asked" data-testid="task-cut-question"><small>끊기기 전에 묻던 것</small><span data-no-i18n>{{ cut.question }}</span></p>
       <div v-if="acts.length" class="acts">
@@ -461,6 +498,15 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
 .ask.stall .secs { color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ask.stall .hint { margin: -4px 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
 .acts button:disabled { opacity: .55; }
+/* a pick-one question answered on the card: its choices, then 확인 (an approval is two buttons) */
+.ask.inline.inFull { width: min(92vw, 1024px, 112vh); margin: 12px auto 0; }
+.opts { display: flex; flex-direction: column; gap: 8px; }
+.opt { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 14px; border-radius: 14px; background: var(--field-bg); font-size: 15px; line-height: 1.4; text-align: left;
+  border: 1.5px solid transparent; color: var(--text-primary); overflow-wrap: anywhere; word-break: keep-all; }
+.opt.on { border-color: var(--text-primary); }
+.radio { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--text-secondary); flex: none; }
+.opt.on .radio { box-shadow: inset 0 0 0 5px var(--text-primary); }
+.opts .acts { margin-top: 4px; }
 .ask .asked { margin: -4px 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(127 127 127 / .1); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
 .ask .asked small { display: block; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 2px; }
 .ask.queue .asked { margin: -4px 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(127 127 127 / .1); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }

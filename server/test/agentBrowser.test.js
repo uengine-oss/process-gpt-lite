@@ -614,6 +614,9 @@ test('에이전트가 시작한 작업은 사람이 있든 없든 PC 의 내부�
   assert.equal(noPrivateFor({ unattended: true }), true)
 })
 
+// the intent question (lib/browser.js INTENT_OPTIONS — 2026-12-03) answered by no one: the card stays as it was before that question
+const noIntent = async () => { throw new Error('no answer to the intent question in this test') }
+
 // ---------- 묻는 동작은 세 갈래뿐 (2026-11-29 사용자 결정 — lib/browserApprovals.js) ----------
 test('승인 갈래: 결제 · 보내기 · 되돌릴 수 없는 일만 카드 — 보기 · 자기 공간에서 만들기는 어느 사이트에서든 카드 없이, 사람이 말한 그 동작은 말한 사이트에서 카드 없이, 사람이 없으면 보기만', async () => {
   const BR = await import('../lib/browser.js')
@@ -856,7 +859,8 @@ test('기억한 판정은 회사 설정과 함께: 「자동」일 때 그대로
   const ask = async () => { judged++; return { probabilities: { send: 0.9 }, via: 'test' } }
   const approve = async (x) => { cards.push(x); return 'the user declined: do not do it' }
   const task = { id: 't', byAgent: true, unattended: false, said: ['노트 정리해 줘'], sites: ['notes.example'], stats: {}, notes: [], lastSnap: { title: '노트', text: '양식' } }
-  const press = (policy) => BR.effectGate(null, task, { kind: 'press', control: '보내기', host: 'notes.example', url: 'https://notes.example/f' }, { ask, approve, policy })
+  // (the intent question — 2026-12-03 — asked apart and giving no answer here: this test counts the effect judgments)
+  const press = (policy) => BR.effectGate(null, task, { kind: 'press', control: '보내기', host: 'notes.example', url: 'https://notes.example/f' }, { ask, approve, policy, intentJudge: noIntent })
   assert.equal(await press({ send: 'auto' }), null)
   assert.equal(await press({ send: 'auto' }), null, '같은 설정이면 기억한 판정')
   assert.equal(judged, 1)
@@ -968,7 +972,8 @@ test('판정을 기억하는 범위: 같은 페이지 · 같은 이름 · 같은
   const ask = async (x) => { calls.push(x.state); return { probabilities: answers.shift(), via: 'test' } }
   const approve = async (summary) => { cards.push(summary); return 'the user declined: do not do it' }
   const task = { id: 't', byAgent: true, unattended: false, said: ['노트 사이트에서 목록을 정리해 줘'], sites: ['notes.example'], stats: {}, notes: [], lastSnap: { title: '노트', text: '노트북 목록' } }
-  const gate = (input) => BR.effectGate(null, task, { host: 'notes.example', url: page, ...input }, { ask, approve, policy: {} })
+  // (the intent question — 2026-12-03 — asked apart and giving no answer here: this test counts the effect judgments)
+  const gate = (input) => BR.effectGate(null, task, { host: 'notes.example', url: page, ...input }, { ask, approve, policy: {}, intentJudge: noIntent })
   assert.equal(await gate({ kind: 'press', control: '확인' }), null)
   assert.equal(await gate({ kind: 'press', control: '확인' }), null, '같은 화면의 같은 단추는 기억한 판정')
   assert.equal(calls.length, 1)

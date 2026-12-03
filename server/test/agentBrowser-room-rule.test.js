@@ -489,18 +489,21 @@ const YT_SAID = ['이 영상을 내 유튭 계정에 올려줘']
 const ytTask = (more = {}) => ({ id: 't', byAgent: true, unattended: false, said: YT_SAID, sites: ['studio.youtube.com'], stats: {}, notes: [],
   lastSnap: { title: '채널 콘텐츠 - YouTube Studio', text: '채널 콘텐츠 동영상 업로드 만들기' }, ...more })
 const at = (control, host = 'studio.youtube.com') => ({ kind: 'press', control, host, url: `https://${host}/channel/x/videos` })
-// a fake judge: the first question (EFFECT_OPTIONS) and the second (ASKED_OPTIONS) answered apart; what each was asked is kept
-function gateJudge({ first, second }) {
+// a fake judge: the first question (EFFECT_OPTIONS), the second (ASKED_OPTIONS) and the intent question (INTENT_OPTIONS — 2026-12-03: is it
+// within what the person asked for or agreed to?) answered apart; what each was asked is kept. The intent question gives no answer unless
+// a test gives one (the card then stays as it was before that question)
+function gateJudge({ first, second, intent = new Error('no answer to the intent question in this test') }) {
   const calls = []
   const ask = async (x) => {
     const asked = x.options.some((o) => o.key === 'beyond')
-    calls.push({ asked, state: x.state, question: x.question })
-    const a0 = asked ? second : first
+    const checked = x.options.some((o) => o.key === 'by_words')
+    calls.push({ asked, checked, state: x.state, question: x.question, model: x.model || '' })
+    const a0 = asked ? second : checked ? intent : first
     const a = Array.isArray(a0) ? (a0.length > 1 ? a0.shift() : a0[0]) : a0
     if (a instanceof Error) throw a
     return { probabilities: a, via: 'test' }
   }
-  return { ask, calls, firsts: () => calls.filter((c) => !c.asked).length, seconds: () => calls.filter((c) => c.asked).length }
+  return { ask, calls, firsts: () => calls.filter((c) => !c.asked && !c.checked).length, seconds: () => calls.filter((c) => c.asked).length, intents: () => calls.filter((c) => c.checked).length }
 }
 const cardsOf = () => { const cards = []; return { cards, approve: async (x) => { cards.push(x); return 'the user declined: do not do it' } } }
 
@@ -520,11 +523,12 @@ test('동작 판정: 「올려줘」의 업로드는 말한 사이트에서 카�
   // (kept like any judgment that let it go on: the same control on the same screen is not asked again)
   assert.equal(await BR.effectGate(null, task, at('동영상 업로드'), { ask: j.ask, approve: c.approve, policy: {} }), null)
   assert.equal(j.calls.length, 2)
-  // no first judgment (the model did not answer in time): the same seven-way question once more — never the second question in its place
-  j = gateJudge({ first: [new Error('judge took over 15000 ms'), { own: 0.6 }], second: { asked: 0.9 } })
+  // no first judgment (the model did not answer in time), the person there on a site their words name: the intent question once, in place of
+  // the same seven-way question again — never the second question in its place (2026-12-03, D-1203-15 — before: the same question again)
+  j = gateJudge({ first: [new Error('judge took over 15000 ms'), { own: 0.6 }], second: { asked: 0.9 }, intent: { by_words: 0.9 } })
   const t2 = ytTask()
   assert.equal(await BR.effectGate(null, t2, at('파일 선택'), { ask: j.ask, approve: c.approve, policy: {} }), null)
-  assert.deepEqual({ firsts: j.firsts(), seconds: j.seconds(), cards: c.cards.length }, { firsts: 2, seconds: 1, cards: 0 })
+  assert.deepEqual({ firsts: j.firsts(), seconds: j.seconds(), intents: j.intents(), cards: c.cards.length }, { firsts: 1, seconds: 0, intents: 1, cards: 0 })
   // with the room rule's words among the person's (lib/agentBrowser.js passes them when the rule is this message's): the judge sees both
   j = gateJudge({ first: { own: 0.5 }, second: { asked: 0.9 } })
   const NBT = { ...ytTask(), said: [LINK, RULE_SAID], sites: ['notebooklm.google.com'] }
@@ -589,10 +593,11 @@ test('동작 판정(독립 검토): 「올려줘」 뒤의 게시 · 판정이 �
     assert.match(await BR.effectGate(null, ytTask(), at(control), { ask: j.ask, approve: c.approve, policy: {} }), /^not done/, JSON.stringify(first))
     assert.deepEqual({ seconds: j.seconds(), cards: c.cards.length }, { seconds: 0, cards: 1 }, JSON.stringify(first))
   }
-  // (the first judgment that did not come was asked again, once)
+  // (the first judgment that did not come: the intent question once in its place — 2026-12-03, D-1203-15; before, the same question again —
+  // and with no answer to it either, the card)
   const j = gateJudge({ first: new Error('judge took over 15000 ms'), second: { asked: 0.8 } })
   await BR.effectGate(null, ytTask(), at('게시'), { ask: j.ask, approve: cardsOf().approve, policy: {} })
-  assert.equal(j.firsts(), 2)
+  assert.deepEqual({ firsts: j.firsts(), intents: j.intents() }, { firsts: 1, intents: 1 })
   // the upload click itself, unsure and leaning to their workspace: asked, and it goes on
   const up = gateJudge({ first: { own: 0.6 }, second: { asked: 0.9 } })
   assert.equal(await BR.effectGate(null, ytTask(), at('동영상 업로드'), { ask: up.ask, approve: cardsOf().approve, policy: {} }), null)

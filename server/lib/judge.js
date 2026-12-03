@@ -22,6 +22,15 @@ export const LLM_WAIT_MS = () => LLM_MS
 // the LLM's token budget: a model that reasons before it answers (frentis) ran out of 1,024 on about 1 in 15 room readings and gave no
 // answer at all (2026-11-27, the project plan's live check) — the reading then fell through as "something else"
 const LLM_TOKENS = Number(process.env.PRO_JUDGE_LLM_MAX_TOKENS || 2048)
+// …and on another model than the fast one (a judgment's second try, the check of what the person asked for — lib/browser.js effectGate):
+// less than 2,048. Behind the company's model proxy (process-gpt-k8s litellm-proxy.yaml, claude_compat rule 5) Claude 5.5 always thinks,
+// reasoning_effort is dropped, and only a call under 2,048 tokens runs at effort low — the front plan (400) and the plan guard (700) ask
+// so. At 2,048 the front model (claude-sonnet-5-5) thought at its default effort inside 2,048 tokens and the 15 s wait, and the effect
+// judgment's second try did not come either (2026-12-03 production, NotebookLM 「add_2 소스 추가」 · 「link_2 video_youtube 웹사이트」:
+// two tries of 15 s each, then an approval card)
+const OTHER_TOKENS = Number(process.env.PRO_JUDGE_OTHER_MAX_TOKENS || 1000)
+// the token budget of one judgment on the LLM: model — the one asked ('' = the fast model)
+export const tokensFor = (model = '') => (model && model !== config.llm.fastModel ? OTHER_TOKENS : LLM_TOKENS)
 // a server that refused or timed out is not asked again for a minute (each call would wait for it)
 let downUntil = 0
 
@@ -52,7 +61,7 @@ async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, 
       : 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>}. ')
     + 'Be strict: pick an option only when the remark clearly is that; when unsure, give a low confidence.'
   const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}${say ? `\n\nsay: ${say}` : ''}`,
-    { model: model || config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: LLM_TOKENS, effort: 'low' })
+    { model: model || config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: tokensFor(model), effort: 'low' })
   return { probabilities: spread(options, String(j.key || ''), j.confidence), model: model || config.llm.fastModel, via: 'llm',
     ...(say ? { say: String(j.say || '').replace(/\s+/g, ' ').trim().slice(0, 240) || null } : {}) }
 }
@@ -71,4 +80,18 @@ export async function judge({ state, question, options, timeoutMs = 0, say = '',
   }
   if (!LLM_ON) throw new Error('no judge')
   return { ...(await viaLlm({ state, question, options, say, ...(timeoutMs ? { timeoutMs } : {}), ...(model ? { model } : {}) })), ms: Date.now() - t0 }
+}
+
+// What a try that gave no judgment came to, as a fixed kind (the run journal keeps it; the model service's own words stay in the log):
+// timeout · model service <status> · cut off · empty answer · not JSON · error (lib/llm.js chatJson's own words for an answer it could not use)
+export function failKind(e) {
+  if (e?.name === 'TimeoutError' || e?.name === 'AbortError' || /took over \d+ ms/.test(String(e?.message || ''))) return 'timeout'
+  const t = String(e?.message || e || '')
+  const status = /^(?:LLM|judge) (\d{3})\b/.exec(t)
+  if (status) return `model service ${status[1]}`
+  if (/token limit/.test(t)) return 'cut off'
+  if (/empty answer/.test(t)) return 'empty answer'
+  if (/not JSON/.test(t)) return 'not JSON'
+  if (/no judge/.test(t)) return 'no judge'
+  return 'error'
 }
