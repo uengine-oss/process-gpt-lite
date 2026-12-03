@@ -188,7 +188,7 @@ export async function recentEnded(userId, threadId, { within = 30, max = 3, hour
 }
 // (kept for the stopped ones alone)
 export const recentStopped = async (userId, threadId, opts) => (await recentEnded(userId, threadId, opts)).filter((t) => !t.done)
-const stateWord = (t) => (t.done ? L('끝남', 'finished') : t.state === 'cancelled' ? L('사람이 멈춤', 'stopped by the person')
+export const stateWord = (t) => (t.done ? L('끝남', 'finished') : t.state === 'cancelled' ? L('사람이 멈춤', 'stopped by the person')
   : t.need === 'limit' ? L('동작 한도에서 멈춤', 'stopped at the action limit')
     : t.state === 'failed' ? L('실패', 'failed') : L('끝내지 못하고 멈춤', 'stopped before it was done'))
 export const RESUME_QUESTION = () => L('사용자가 이번에 한 말은 아래 브라우저 작업과 어떤 관계인가?', 'How does what the person said now relate to the browser tasks below?')

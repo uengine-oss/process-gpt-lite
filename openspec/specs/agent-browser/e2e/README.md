@@ -140,8 +140,8 @@ cd e2e && npx playwright test --project=feature tests/feature/agent-browser.spec
 ## 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 · 사람의 계정 도구 · 읽기만 할 드라이브 작업은 시작하지 않음 (2026-12-03 저녁, M-1203-07 — 단위 · 통합 · 화면)
 
 ```bash
-cd server && node --test test/retryToAgent.test.js                                # RA-U-01…06
-cd server && node --test --test-name-pattern="BQ-R-15i" test/browser-queue-answers.test.js
+cd server && node --test test/retryToAgent.test.js                                # RA-U-01…07
+cd server && node --test --test-name-pattern="BQ-R-1[56]i" test/browser-queue-answers.test.js
 cd e2e && npx playwright test --project=feature tests/feature/retry-to-agent.spec.js --workers=1   # F-RA-01 · 02
 ```
 
@@ -151,7 +151,9 @@ cd e2e && npx playwright test --project=feature tests/feature/retry-to-agent.spe
 | 다시 정해 그 사람의 작업이 된다 | RA-U-01(그 결정으로 이어 감, 다시 읽지 않음) · BQ-R-14i · F-AB-11(그대로 통과) |
 | 내가 시작한 작업 · 내 사이트에서 일한 에이전트 작업 | RA-U-01 · BQ-R-15i 후반부(내 작업은 「이어서 할게요」, 에이전트 턴 없음) |
 | 드라이브 문서를 읽기만 할 작업(2026-12-03 운영) | RA-U-03(스킬의 데이터 · 연결 · 권한) · RA-U-04(409, 작업 없음, 스킬 없이 드라이브 주소로 호출해도 동일) · F-RA-02(휴대폰 390, `f-ra-02-phone-retry-to-agent.png` — 거절 뒤 `drive_read` 호출) |
-| 예전처럼 시작하는 작업 | RA-U-04(사람이 준 링크 · 내 계정으로 일하는 작업 · 연결하지 않은 사람) |
+| 예전처럼 시작하는 작업 | RA-U-03(웹에 게시한 문서 · 설문은 파일 주소가 아님) · RA-U-04(이번 말 · 앞선 메시지의 링크 · 메일 칩 · 게시한 문서 · 사람이 없는 실행 · 내 계정으로 일하는 작업 · 계정을 연결하지 않은 사람) |
+| 로그인 외의 이유로 멈춘 에이전트 작업에 「이어서 해」 | RA-U-01 · RA-U-07 · BQ-R-16i(사람이 멈춘 공개 페이지 작업 — 같은 카드에서 이어서 완료됨) |
+| 「계획에 넣기」로 해석된 말 | BQ-R-16i(에이전트 턴 없음, 예전처럼 그 작업으로 이동) |
 | (google-connect) 회사가 연결한 드라이브 도구가 함께 있다 | RA-U-05(도구 설명) |
 
 수정 전 코드(origin/main)에서 RA-U-01…06 · BQ-R-15i · F-RA-01이 실패하는 것을 확인했다(F-RA-01: 답변에 계약서 조항이 나오지 않음 — 「… 이어서 할게요」와 함께 같은 브라우저 작업이 다시 실행됨).

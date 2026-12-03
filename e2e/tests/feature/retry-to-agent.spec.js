@@ -34,6 +34,8 @@ const CLAUSE = '제2조 (계약 기간) 2026년 1월 5일부터 2026년 6월 30�
 const FIRST = '달빛상사 대표님께 보냈던 컨설팅 계약서 찾아서, 이번 일에 맞게 새 계약서 초안 만들어 줘'
 const TITLE = 'Google 드라이브 계약서 2건 다운로드'
 const AT = 'at-e2e-retryagent'
+// (a Drive file id as Drive gives them — the address of a file the person's own tools read: skills/google-drive api_files)
+const FILE_ID = '1MoonlitConsultingContractDocE2e0'
 
 // ---------- the fake Google: one old Word contract in Drive ----------
 const google = { calls: [] }
@@ -43,9 +45,9 @@ function startGoogle(port) {
     google.calls.push({ path: u.pathname, auth: rq.headers.authorization })
     const json = (o, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
     if (rq.headers.authorization !== `Bearer ${AT}`) return json({ error: { code: 401, message: 'Invalid Credentials' } }, 401)
-    if (u.pathname === '/drive/v3/files/d-moonlit') {
+    if (u.pathname === `/drive/v3/files/${FILE_ID}`) {
       if (u.searchParams.get('alt') === 'media') { res.writeHead(200, { 'content-type': 'application/msword' }); return res.end(DOC) }
-      return json({ id: 'd-moonlit', name: DOC_NAME, mimeType: 'application/msword', size: String(DOC.length), webViewLink: 'https://docs.google.com/document/d/d-moonlit/edit' })
+      return json({ id: FILE_ID, name: DOC_NAME, mimeType: 'application/msword', size: String(DOC.length), webViewLink: `https://docs.google.com/document/d/${FILE_ID}/edit` })
     }
     json({ error: { code: 404, message: 'Requested entity was not found.' } }, 404)
   })
@@ -104,8 +106,8 @@ async function runAgent(body, res) {
   await sleep(400)
   if (!msg.includes('[앞선 시도')) return answer('무엇을 도와드릴까요?')
   // (F-RA-02: the agent reaches for the browser again first — the document's address, the Drive skill)
-  if (agent.tryBrowser) await tool('browser', 'browser_task', { goal: '계약서 문서를 열어 내용을 읽는다', start_url: 'https://docs.google.com/document/d/d-moonlit/edit', skill: 'google-drive' })
-  const r = await tool('google', 'drive_read', { fileId: 'd-moonlit' })
+  if (agent.tryBrowser) await tool('browser', 'browser_task', { goal: '계약서 문서를 열어 내용을 읽는다', start_url: `https://docs.google.com/document/d/${FILE_ID}/edit`, skill: 'google-drive' })
+  const r = await tool('google', 'drive_read', { fileId: FILE_ID })
   if (r.error || !r.out?.text) return answer(`계약서를 읽지 못했어요: ${r.text.slice(0, 200)}`)
   const clause = r.out.text.split('\n').find((l) => l.startsWith('제2조')) || ''
   answer(`기존 계약서(「${r.out.name}」)를 내 Google 계정으로 읽었어요. 새 계약서 초안의 기간 조항은 이렇게 시작해요 — ${clause}`)

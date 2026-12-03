@@ -82,6 +82,8 @@
 - 그 사람의 계정 도구로 읽을 수 있는 사이트(브라우저 스킬의 `metadata.api` · `api_tools` — `google-drive`)에서 읽기만 하게 될 에이전트 작업은 시작하지 않고, 사용할 도구를 알려 준다(409). 시작 주소가 그 사람의 말에 있는 링크인 작업, 그 사람의 작업으로 실행하는 작업, 그 계정을 연결하지 않은 사람의 작업은 예전처럼 시작한다.
 - Google 도구의 설명에는 사용하는 계정이 그 사람 자신의 계정이며 회사 · 공유 서비스 계정이 아니라는 점과 그 사람의 메일 · 파일에는 다른 Drive · Gmail 도구보다 먼저 쓰라는 안내를 담는다.
 
+독립 검토 반영(같은 날 밤): 에이전트에게 보내는 것은 그 사람의 로그인이 없어 멈춘 작업뿐이다(작업 중 만난 로그인 벽 · 스킬의 로그인 호스트 · `need: login · blocked` · 스킬의 `api` 서비스). 동작 한도 · 중단 · 일시적 실패로 끝난 작업은 결정 2에 따라 이어 간다. 「계획에 넣기」 경로는 다시 시도 판정이 아니므로 에이전트에게 보내지 않는다. 사람이 있는 턴에서 그 계정 도구로 읽을 수 있는 파일 주소(스킬의 `api_files`)인 경우에만 거절한다. 사람이 이 대화에서 준 링크와 웹에 게시한 문서 · 설문은 거절하지 않는다.
+
 **선택하지 않은 안:**
 - 에이전트가 시작한 작업은 늘 에이전트에게: 사람의 말이 사이트를 가리켜 그 사람의 브라우저에서 할 수 있게 된 작업까지 에이전트에게 간다. 에이전트가 같은 작업을 다시 호출하면 그 턴의 말만으로 다시 정해 처음 말에 있던 사이트를 잃는다.
 - 같은 작업을 이어 가되 목표에 「다른 길」을 덧붙이기: 브라우저 에이전트에게는 API 도구가 없다.
@@ -102,4 +104,4 @@
 
 - 시험: PS-U-01…08(`server/test/planSites.test.js`), AB-I-33(실제 Chromium — 이어 가면 그 사람의 브라우저 · 다시 읽기만 · 사람의 말 없음 · 같은 카드), BQ-R-14i(채팅의 「다시해봐」부터), F-AB-10 · 11(PC · 휴대폰 390), 카탈로그 §108.
 - 운영에서는 작업 기록의 `plan_sites` · `sites_from: plan`과 이어 가는 작업의 서버 기록(「carry on from … works as the person」)으로 확인한다.
-- 결정 6: RA-U-01…06(`server/test/retryToAgent.test.js`), BQ-R-15i, F-RA-01 · 02(`e2e/tests/feature/retry-to-agent.spec.js`, PC · 휴대폰 390), 카탈로그 §115. 운영에서는 작업 기록의 `retry`(`to: agent`)와 `browser_task_refused`(`instead`), 서버 기록 「retry of … → the agent」로 확인한다.
+- 결정 6: RA-U-01…07(`server/test/retryToAgent.test.js`), BQ-R-15i · 16i, F-RA-01 · 02(`e2e/tests/feature/retry-to-agent.spec.js`, PC · 휴대폰 390), 카탈로그 §115. 운영에서는 작업 기록의 `retry`(`to: agent`)와 `browser_task_refused`(`instead`), 서버 기록의 「retry of … → the agent」로 확인한다.

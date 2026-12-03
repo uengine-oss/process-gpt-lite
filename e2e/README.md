@@ -3266,8 +3266,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run restart -- \
 근거: 운영 12-03 20:46 실행 기록(M-1203-07 재작업 1). 에이전트가 시작해 읽기만 하다가 Google 로그인 화면에서 끝난 작업에 「다시시도」가 오자, Lite는 「… 이어서 할게요」라고 답하고 같은 브라우저 작업을 그대로 다시 실행했다(16초, 로그인 화면). 에이전트 턴은 실행되지 않았다. 사용자: 「API 로 사실 원래 되었어야 했다. 회사계정이 아닌 본인계정으로」. 새 SQL은 없다.
 
 ```bash
-cd server && node --test test/retryToAgent.test.js                                # RA-U-01…06 (RA-U-04 · 06 은 로컬 DB)
-cd server && node --test --test-name-pattern="BQ-R-1[45]i" test/browser-queue-answers.test.js
+cd server && node --test test/retryToAgent.test.js                                # RA-U-01…07 (RA-U-04 · 06 은 로컬 DB)
+cd server && node --test --test-name-pattern="BQ-R-1[456]i" test/browser-queue-answers.test.js
 cd e2e && ~/.claude/tools/lite/reclock.sh run retryagent -- \
   npx playwright test --project=feature tests/feature/retry-to-agent.spec.js --workers=1   # F-RA-01 · 02 (BFF 8911 · Vite 5311 부터 빈 포트, 가짜 Google · deepagents · 모델 9171 부터)
 ```
@@ -3284,5 +3284,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run retryagent -- \
 | 끝난 작업의 줄에는 카드의 필드를 함께 제공하고, 판정이 읽는 줄은 그대로 유지 | 설계 | RA-U-06 | 단위(로컬 DB) | ✅ |
 | 화면: 프로젝트 방의 해당 상태에서 「다시시도」 → 「이어서 할게요」 · 새 작업 카드 없이 에이전트가 내 Google 도구(`drive_read`, 내 토큰)로 .doc 계약서를 읽고 조항으로 답함 | 운영 12-03 | F-RA-01(PC) → `openspec/specs/agent-browser/e2e/results/f-ra-01-pc-retry-to-agent.png` | feature | ✅ |
 | 화면: 같은 상태에서 에이전트가 문서 주소로 `browser_task`를 다시 호출하면 거절(「시작하지 않았어요 … drive_search, drive_read, gmail_attachment_read」) → `drive_read`로 읽어 답함, 가로로 넘치지 않음 | 운영 12-03 | F-RA-02(휴대폰 390) → `f-ra-02-phone-retry-to-agent.png` | feature | ✅ |
+| 독립 검토: 로그인 외의 이유로 멈춘 작업(동작 한도 · 중단 · 실패)의 「이어서 해」는 예전처럼 새 동작 한도로 이어 감 · 로그인에서 멈췄는지는 카드로 판단(로그인 벽 · 로그인 호스트 · need · 스킬의 api) · 판단 결과가 오지 않으면 시작 전 카드로 작업을 이어 감 | 검토 12-03 | RA-U-01 · RA-U-07 · BQ-R-16i | 단위 · 통합 | ✅ |
+| 독립 검토: 「계획에 넣기」로 해석된 말은 에이전트 턴을 시작하지 않음(예전처럼 그 작업으로 이동) | 검토 12-03 | BQ-R-16i | 통합 | ✅ |
+| 독립 검토: 그 계정 도구로 읽을 수 있는 파일 주소(`api_files`)일 때만 거절 — 웹에 게시한 문서(`/d/e/…`) · 설문 · 앞선 메시지의 링크 · 메일 칩이 있는 대화 · 사람이 없는 실행은 거절하지 않음 · 브라우저 작업의 보고는 별도로 표시 | 검토 12-03 | RA-U-02 · 03 · 04 | 단위 | ✅ |
 | #196의 이어 가기는 그대로 유지: 말이 사이트를 가리키면 내 계정으로 이어 감 | 회귀 | PS-U-01…11 · AB-I-33 · BQ-R-14i · F-AB-10 · 11 | 단위 · 통합 · feature | ✅ |
 | 운영: 실제 deepagents가 「다시시도」 뒤 그 사람의 Google 도구로 계약서를 읽고 초안을 작성 · 회사 목록의 `drive_download_file`보다 먼저 사용 | — | — (배포 뒤 운영 작업 기록 `retry` · `browser_task_refused`) | — | ✗(배포 뒤 확인) |

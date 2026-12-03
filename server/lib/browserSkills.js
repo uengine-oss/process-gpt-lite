@@ -57,12 +57,13 @@ export function browserSkills() {
       if (fields.metadata?.runs_in !== 'browser' || !fields.name || list.some((s) => s.name === fields.name)) continue
       const startUrl = fields.metadata.start_url || ''
       // (shared_content: hosts of this service where other people's documents and forms open — files go up there only after a card each)
-      // (api: the Lite connector — mcp/connectors/<name> — whose connected account reads this service's files without a browser, and
-      // api_tools: its tools for that. A task the agent starts there that would only read, with no sign-in, is not run when the person has
-      // that account connected: lib/agentBrowser.js apiToolsFor)
+      // (api: the Lite connector — mcp/connectors/<name> — whose connected account reads this service's files without a browser; api_tools:
+      // its tools for that; api_files: the addresses of those files — paths with {id} · {n}. A task the agent starts on such a file that would
+      // only read, with no sign-in, is not run when the person has that account connected: lib/agentBrowser.js apiToolsFor · apiFileOf)
       list.push({ name: fields.name, description: fields.description || '', startUrl, signIn: fields.metadata.sign_in || '', label: fields.metadata.label || '', file, hosts: hostsOf(fields.metadata.hosts, startUrl),
         sharedContent: hostsOf(fields.metadata.shared_content), api: String(fields.metadata.api || '').trim(),
-        apiTools: [...new Set(String(fields.metadata.api_tools || '').split(/[\s,]+/).map((t) => t.trim()).filter(Boolean))] })
+        apiTools: [...new Set(String(fields.metadata.api_tools || '').split(/[\s,]+/).map((t) => t.trim()).filter(Boolean))],
+        apiFiles: [...new Set(String(fields.metadata.api_files || '').split(/[\s,]+/).map((t) => t.trim()).filter((t) => t.startsWith('/')))] })
     }
   }
   cache = { at: Date.now(), list }

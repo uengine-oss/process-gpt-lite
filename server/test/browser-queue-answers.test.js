@@ -17,6 +17,8 @@
 //   BQ-I-09 규칙이 있는 방: 작업이 있을 때 규칙을 정하는 말은 0.85 에서만, 그래도 말없이 바꾸지 않고 확인 카드 — 「이번 작업에만」은 작업으로
 //   BQ-R-15i 에이전트가 시작해 읽기만 하다 로그인 화면에서 끝난 작업에 「다시시도」: 다시 정해도 읽기만이면 그 작업을 다시 돌리지 않고 에이전트 턴으로
 //            (그 작업을 시작한 대화로, 처음 요청과 앞선 시도의 기록을 붙여) — 내가 시작한 작업의 「다시시도」는 예전처럼 그 작업을 이어 간다(M-1203-07)
+//   BQ-R-16i 로그인 때문이 아니게 멈춘 에이전트 작업(공개 페이지에서 사람이 멈춤)에 「이어서 해」 → 예전처럼 그 작업을 멈춘 자리부터 이어 간다 ·
+//            로그인에서 멈춘 작업이 있는 방에서 「계획에 넣기」로 읽힌 말은 에이전트 턴을 시작하지 않는다(#205 독립 검토)
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -791,6 +793,8 @@ test('BQ-R-15i 에이전트가 시작해 읽기만 하던 작업에 「다시시
   const a = await until(async () => (await tasks(tid)).find((m) => ['done', 'needs_review', 'failed'].includes(m.content.state)))
   assert.deepEqual({ readOnly: a.content.readOnly, byAgent: a.content.byAgent, conv: a.content.conv }, { readOnly: true, byAgent: true, conv: CONV })
   await until(async () => (await msgs(tid)).some((m) => m.content?.taskId === a.id))
+  // (it ended on a sign-in wall — as lib/browser.js pageGate records it on the card; the page check runs through the context router, off here)
+  await signInWall(a.id)
   // 「다시시도」: the judge reads it as going on with that task (more0); the words and the first request name no site
   sitesAnswers.push({ sites: [], skills: [] })
   judged.resume.push({ more0: 0.9, none: 0.1 })
@@ -825,4 +829,50 @@ test('BQ-R-15i 에이전트가 시작해 읽기만 하던 작업에 「다시시
   assert.equal(b.content.byAgent, undefined, '내 작업으로')
   assert.equal(agentCalls.slice(g1).length, 0, '에이전트 턴은 없다')
   await q('delete from context_threads where tenant_id=$1 and user_id=$2', [config.tenantId, PT.scopeKey(user.id, tid)])
+})
+
+// (a card that ended on a sign-in wall, as lib/browser.js pageGate records it: the page check said 「login wall」 with nobody there)
+const signInWall = (id) => q(`update pro_messages set content = content || jsonb_build_object('wall', jsonb_build_object('kind', 'login', 'host', '127.0.0.1')) where id=$1`, [id])
+
+// #205 독립 검토: 로그인 때문이 아니게 멈춘 작업의 「이어서 해」는 예전처럼 새 한도로 이어 가고, 「계획에 넣기」 길은 다시시도의 판정이 아니므로
+// 에이전트 턴을 시작하지 않는다
+test('BQ-R-16i 공개 페이지에서 멈춘 에이전트 작업에 「이어서 해」 → 그 작업을 멈춘 자리부터(에이전트 턴 없음) · 로그인에서 멈춘 작업이 있는 방의 「계획에 넣기」는 에이전트 턴을 시작하지 않는다', { skip: !up }, async () => {
+  // 1) the agent's task that only read on a public page, stopped by the person: 「이어서 해」 goes on with it, as before
+  const tid = await thread()
+  const goal = '공개 노트 목록 읽기 R16'
+  titles[goal] = goal
+  scripts[goal] = { i: 0, moves: [['note', { text: '노트 목록을 읽었다' }], 'hang'] }
+  const run = browser.runBrowserTask({ userId: user.id, threadId: tid, goal: `${goal}${browser.readOnlyNote()}`, startUrl: `${site.url}/notebooks?n=1`, unattended: true, byAgent: true, noVault: true,
+    readOnlyWhy: "the person's words name no site", said: ['노트 목록 읽어 줘'] })
+  const c = await until(async () => { const x = await cardOf(tid, goal); return x && scripts[goal].i >= 2 && x })
+  browser.cancel(user.id, c.id)
+  await run
+  scripts[goal] = { i: 0, moves: [['note', { text: '다시 읽었다' }], ['finish', { summary: '다 읽었어요.' }]] }
+  judged.resume.push({ only0: 0.9, none: 0.1 })
+  const g0 = agentCalls.length
+  const again = await runTurn({ user, session, threadId: tid, text: '이어서 해' })
+  assert.equal(again.content.continued, c.id, '「… 멈춘 자리부터 이어서 할게요」')
+  assert.ok(await until(async () => { const x = (await tasks(tid)).find((m) => m.id === c.id); return x?.content.state === 'done' && x }), '같은 카드가 이어서 끝났다')
+  assert.equal(agentCalls.slice(g0).length, 0, '에이전트 턴은 없다')
+
+  // 2) a project room with the agent's task that stopped on a sign-in wall: words the room's judge reads as the plan's do not start an agent turn
+  const tid2 = await thread()
+  const PN = await import('../lib/projectNote.js')
+  await PN.saveNote(user.id, tid2, { intent: '고객 계약서를 정리하는 방', tools: [], constraints: [], decisions: [] }, { editedBy: 'person' })
+  const g2 = '드라이브 계약서 받기 R16'
+  titles[g2] = g2
+  scripts[g2] = { i: 0, moves: [['note', { text: '로그인 화면이 나왔다' }], ['finish', { summary: '로그인 화면이 나와 받지 못했어요.' }]] }
+  await browser.runBrowserTask({ userId: user.id, threadId: tid2, goal: `${g2}${browser.readOnlyNote()}`, startUrl: `${site.url}/notebooks?n=1`, unattended: true, byAgent: true, noVault: true,
+    readOnlyWhy: "the person's words name no site", said: ['계약서 받아 줘'] })
+  const a2 = await until(async () => (await tasks(tid2)).find((m) => ['done', 'needs_review', 'failed'].includes(m.content.state)))
+  await until(async () => (await msgs(tid2)).some((m) => m.content?.taskId === a2.id))
+  await signInWall(a2.id)
+  judged.room.push({ plan: 0.9, set_rule: 0.02, steer: 0.05, other: 0.03 })
+  scripts[g2] = { i: 0, moves: [['note', { text: '다시 봤다' }], ['finish', { summary: '봤어요.' }]] }
+  const g3 = agentCalls.length
+  await runTurn({ user, session, threadId: tid2, text: '앞으로 견적서는 부가세 별도로 적어 줘' })
+  // (as before #205: the words go on to that task — it carries on, deciding again inside the run — and no agent turn starts for them)
+  await until(async () => (await tasks(tid2)).find((m) => m.content.from === a2.id && ['done', 'needs_review', 'failed'].includes(m.content.state)))
+  await sleep(800)
+  assert.equal(agentCalls.slice(g3).filter((b) => String(b.message || '').includes('[앞선 시도')).length, 0, '다시시도의 에이전트 턴은 없다')
 })
