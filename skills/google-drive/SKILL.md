@@ -8,6 +8,8 @@ metadata:
   hosts: drive.google.com, docs.google.com
   shared_content: docs.google.com
   sign_in: accounts.google.com
+  api: google
+  api_tools: drive_search, drive_read, gmail_attachment_read
 ---
 
 # Google 드라이브에서 파일 찾기 · 올리기 · 받기

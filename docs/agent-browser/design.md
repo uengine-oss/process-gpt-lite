@@ -1,8 +1,49 @@
 # 에이전트가 호출하는 브라우저 — 설계 노트
 
-스펙 `openspec/specs/agent-browser` · 서버 `server/lib/agentBrowser.js` · `server/lib/browser.js` · 카탈로그 §§ 72 · 100 · 104 · 106 · 107 · 108
+스펙 `openspec/specs/agent-browser` · 서버 `server/lib/agentBrowser.js` · `server/lib/browser.js` · 카탈로그 §§ 72 · 100 · 104 · 106 · 107 · 108 · 115
 
 이 노트에는 날짜별로 바뀐 내용을 적는다. 방 규칙의 말을 사이트 읽기에 넣은 내용은 `docs/room-rules/design.md`(2026-12-02)에, 가드레일의 승인 절차는 `docs/guardrails/design.md`에 있다.
+
+## 2026-12-03 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 · 사람의 계정 도구가 먼저 · 읽기만 할 드라이브 작업은 시작하지 않는다
+
+스펙 `openspec/specs/agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」 · ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md`(결정 6) · 서버 `server/lib/agentBrowser.js`(retryRoute · retryNote · apiToolsFor · startTask) · `server/lib/agent.js`(retryTurn · goOn · steerOrContinue) · `server/lib/browserQueue.js`(recentEnded) · `server/lib/browser.js`(카드의 `wall`) · `server/mcp/connectors/google.js` · `skills/google-drive/SKILL.md` · 카탈로그 §115 · 작업 M-1203-07(재작업 1)
+
+### 무슨 일이 있었나
+12-03 20:46(한국 시각) 프로젝트 방의 운영 기록이다. 12:33에 사람이 고객의 옛 컨설팅 계약서를 찾아 새 계약서를 만들어 달라고 했다. 에이전트는 사람의 Google 도구(`pgpt-google`)로 메일과 드라이브를 검색했지만, 계약서가 옛 .doc 형식이라 읽지 못했다. 그 뒤 회사 MCP 목록의 `drive_download_file`을 두 번 썼지만 실패했다. 이어서 브라우저 작업 「Google 드라이브 계약서 2건 다운로드」를 시작했는데, 사람의 말이 사이트를 가리키지 않아 로그인되지 않은 빈 브라우저에서 읽기만 하다가 Google 로그인 화면에서 멈췄다. 그사이 PR #203으로 `drive_read`와 Gmail 첨부 도구가 .doc를 읽을 수 있게 됐다.
+
+| 시각 | 기록 | 의미 |
+|---|---|---|
+| 20:46 | 사람 「다시시도」 → 끝난 작업 판정 `more0` | 끝난 작업을 이어 가는 말로 해석했다 |
+| 20:46 | 「'Google 드라이브 계약서 2건 다운로드' 작업을 말씀하신 대로 이어서 할게요」 | `lib/agent.js` handleTurn의 끝난 작업 분기가 `goOn`을 바로 호출했다. 에이전트 턴은 실행되지 않았다 |
+| 20:46 | 브라우저 시작 accounts.google.com → 동작 1번(`finish`) → 종료(16초), `readOnlyWhy: "the person's words name no site"` | #196의 이어 가기가 처음 말과 「다시시도」로 다시 정했지만, 사이트가 없어 다시 읽기만 했다. 앞 카드의 마지막 페이지(로그인 화면)에서 시작했다 |
+| (16초 뒤) | 「이번에도 두 문서 모두 받지 못했습니다 …」 | .doc를 읽을 수 있게 된 API 도구는 한 번도 쓰이지 않았다 |
+
+사람: 「구글 드라이브가 아직도 연결이 안된다. 브라우저로도 안되며, API 로 사실 원래 되었어야 했다. 회사계정이 아닌 본인계정으로」 · 「<고객> 계약서 작성 부분 아직 안되고 있는거다」.
+
+### 어느 코드에서 그렇게 처리됐나
+- 끝난 작업 판정(`BQ.readResume`)이 `more`·`only`·`then`을 고르면 `handleTurn`은 그 자리에서 `goOn`을 호출해 같은 작업을 이어 갔다. 방 판정의 `steer`, 「계획에 넣기」, 규칙 확인 카드의 「이번 작업에만 적용」은 `steerOrContinue` → `goOn`으로 이어졌다. 누가 그 작업을 시작했는지는 확인하지 않았다.
+- #196의 이어 가기(`runBrowserTaskNow` carry → `carrySites`)는 읽기만 하던 에이전트 작업을 다시 정하기만 했다. 다시 읽기만 하도록 정해지면 같은 빈 브라우저를 다시 띄웠다. 로그인이 필요한 사이트에서는 결과가 늘 같았다.
+
+### 바꾼 것
+- **다시시도의 분기(retryRoute)**: 이어 갈 작업의 카드 필드로 정한다. 사람이 시작한 작업(`byAgent` 없음)과 에이전트가 시작해 그 사람의 사이트에서 일한 작업(`sites` · `confined`)은 예전처럼 이어 간다. 에이전트가 시작해 읽기만 한 작업(#196의 이어 가기 대상)은 처음 말과 이번 말로 먼저 다시 정한다(`carrySites`). 그 사람의 작업이 되면 그 결정을 `goOn`에 넘겨 이어 가고(`decided` — 사이트 읽기를 두 번 하지 않는다), 다시 읽기만 하게 되면 에이전트 턴으로 보낸다. 사람의 말이 없는 턴은 예전처럼 이어 가며 읽기만 한다.
+- **에이전트 턴(retryTurn)**: 이번 말 뒤에 「[앞선 시도 — Lite 가 붙인 기록]」(retryNote)을 붙여 `delegate`로 보낸다. 기록에는 처음 요청(카드의 `said` — 예전 카드는 `cardWords`), 끝난 작업 판정이 읽는 해당 작업의 줄(`taskLine` — 제목 · 종료 상태 · 결과 · 마지막 동작), 읽기만 한 까닭, 마지막 페이지, 다시 해도 읽기만 하는 까닭, 같은 작업을 되풀이하지 말고 다른 방법을 고르라는 한 줄이 들어간다. 마지막 페이지가 어떤 브라우저 스킬의 `sign_in` 호스트이거나 작업이 그 페이지에서 로그인 벽을 만났으면(카드의 `wall` — `pageGate`가 이미 내린 판정) 「로그인 화면」이라고 적는다. 턴은 그 작업을 시작한 대화(카드의 `conv`)로 고정한다. 프로젝트 방에서는 그 방의 주제일 때만 고정하고(`PT.isTopic`), 아니면 평소처럼 고른다. 「이미 한 요청」 확인은 건너뛴다. 작업 기록에 `retry`를 남긴다.
+- **사람의 계정 도구(apiToolsFor · startTask)**: 브라우저 스킬에 `metadata.api`(Lite 커넥터 이름)와 `api_tools`(그 계정으로 이 서비스의 파일을 읽는 도구)를 둘 수 있게 했다. `google-drive`에는 `google` · `drive_search, drive_read, gmail_attachment_read`를 적었다. 에이전트가 호출한 작업이 읽기만 하게 되고, 그 작업의 서비스(선택한 스킬, 없으면 시작 주소의 호스트가 있는 스킬)에 `api`가 있으며, 그 사람이 그 커넥터를 연결했고 도구 가운데 하나라도 권한이 있으면 작업을 시작하지 않는다(409, 도구 이름과 「다시 부르지 마세요」, 작업 기록 `browser_task_refused`). 시작 주소가 그 사람의 말에 있는 링크면 예전처럼 읽는다.
+- **도구 설명**: `gmail_search` · `gmail_read` · `gmail_attachment_read` · `drive_search` · `drive_read` · `drive_list`의 설명 앞에, 이 도구들이 사용하는 계정은 그 사람 자신이 연결한 계정이며 회사 · 공유 서비스 계정이 아니라는 점과 그 사람의 메일 · 첨부 · Drive 파일에는 목록의 다른 Drive · Gmail 도구보다 먼저 쓰라는 안내를 넣었다. 이 도구들은 연결한 사람에게만 목록에 표시되므로(일반 `/mcp`), 연결 상태에 따라 정해지는 구조다. 사람의 말을 해석하는 규칙은 추가하지 않았다.
+
+### `drive_download_file`은 무엇인가
+Lite 서버, deepagents 코드, 운영 공통 목록(`process-gpt-k8s` `deployments/process-gpt-deepagents-config.yaml`의 `COMMON_MCP_SERVERS` — `pgpt-*` 13개)에는 없다. deepagents는 회사의 MCP 목록(`tenants.mcp`, `core/llm/mcp.py fetch_tenant_mcp`)을 공통 목록과 함께 연결한다. 따라서 이 도구는 회사 목록에 등록된 회사 Drive 도구다. 스펙 `agent-tools` 「내 구글 도구가 공통 목록에 없어 회사 드라이브 도구만 보인다」와 11-30 기록(「Service Accounts do not have storage quota」)에 나오는 서비스 계정 도구와 같은 유형이다. 운영 데이터베이스의 회사 목록은 이번에 읽지 않았다(확인하지 않음).
+
+### 선택하지 않은 안
+- **에이전트가 시작한 작업은 늘 에이전트에게**: 처음 말이나 이번 말이 사이트를 가리켜 그 사람의 브라우저에서 할 수 있게 된 작업(#196, BQ-R-14i · F-AB-11 — 「스튜디오에서 다시해봐」)까지 에이전트에게 보내게 된다. 에이전트가 같은 작업을 다시 호출하면 그 턴의 말(「다시해봐」)만으로 다시 정하므로, 처음 말에 있던 사이트도 잃는다.
+- **읽기만 한 까닭(`readOnlyWhy`)의 문구로 구분하기**: 서버의 고정 문구이긴 하지만, 다시 정한 결과(그사이 바뀐 계획 · 규칙 · 가드레일)를 반영하지 못한다.
+- **모든 Google 사이트 작업 거절**: 그 사람의 브라우저에서 일하는 작업(로그인된 PC 브라우저)과 사람이 준 공개 링크(다른 사람이 공유한 문서 · 설문)까지 막게 된다.
+
+### 시험
+- 단위: RA-U-01…06(`server/test/retryToAgent.test.js`) — 분기 · 덧붙이는 기록 · 사람의 계정 도구 · 시작하지 않는 작업과 예전처럼 시작하는 작업 · 도구 설명 · 끝난 작업의 카드 필드
+- 통합: BQ-R-15i(채팅의 「다시시도」부터 — 에이전트 작업은 기록과 함께 그 주제 대화의 에이전트 턴으로 전달. 내가 시작한 작업은 이어 감)
+- 화면: F-RA-01(PC) · F-RA-02(휴대폰 390 — 에이전트가 다시 호출한 브라우저 작업은 거절되고 `drive_read`로 읽음), `e2e/tests/feature/retry-to-agent.spec.js`
+- 수정 전 코드(origin/main)에서 RA-U-01…06 · BQ-R-15i · F-RA-01이 실패하는 것을 확인했다.
+- #196 시험: PS-U-01…11, AB-I-33, BQ-R-14i, F-AB-10 · 11이 그대로 통과한다.
 
 ## 2026-12-03 프로젝트 계획의 도구 · 읽기만 하던 작업 이어 가기 · 동작 판정의 두 번째 시도 · 카드의 이름
 

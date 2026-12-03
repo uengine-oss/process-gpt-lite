@@ -32,7 +32,8 @@ import { q } from './supa.js'
 import * as turns from './turns.js'
 import * as TP from './turnPlan.js'
 import { callingTurn } from './mailOut.js'
-import { runBrowserTask, taskState, relay, looseCard, onNamedSite, readOnlyNote as readOnlyGoal } from './browser.js'
+import { runBrowserTask, taskState, relay, looseCard, onNamedSite, readOnlyNote as readOnlyGoal, cardWords } from './browser.js'
+import { taskLine } from './browserQueue.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
 import { LLM_WAIT_MS } from './judge.js'
 import * as BF from './browserFiles.js'
@@ -264,8 +265,8 @@ export async function asPersonMode(sites = []) {
 // deps (tests): run — lib/browser.js runBrowserTask; live — resolveCaller's
 // deps (tests): sitesOf — namedSites; cancel — lib/browser.js cancel (stopTasksOf); room — resolveCaller's (classicRoom); filesOf — lib/browserFiles.js namedFiles
 // ruleOf — lib/roomRules.js ruleOf (the room's rule); guardOf — asPersonMode (the 「account」 guardrail at the task's sites)
-// planOf — planSkillsOf (the browser skills the project's plan lists as its tools)
-export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf } = {}) {
+// planOf — planSkillsOf (the browser skills the project's plan lists as its tools); apiOf — apiToolsFor (the person's own account's tools for the site)
+export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf, apiOf = apiToolsFor } = {}) {
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) {
     throw Object.assign(new Error(`no browser skill named "${skill}" — use one of: ${browserSkills().map((s) => s.name).join(', ') || '(none)'}, or leave skill out`), { status: 400 })
@@ -370,6 +371,21 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       : person ? (unread ? `no reading of the person's words came${again ? ' (asked twice)' : ''}` : !forRule ? (planOnly ? "the project's plan names other sites than this task's, and the person's words name none" : "the room's rule names another site than this task's") : "the person's words name no site")
         : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
   const askFirst = acting && confirm ? askFirstText(askSites) : acting && accountMode === 'ask' ? accountAskText(sites) : ''
+  // A task that would only read — in a browser of its own, with no sign-in — on a site whose files the person's own connected account reads
+  // through tools (the site's browser skill: metadata.api · api_tools — apiToolsFor): it would meet the sign-in page and bring nothing back.
+  // 2026-12-03 production (M-1203-07): a task for two Drive files stopped on Google's sign-in page after four minutes, though the person had
+  // connected their Google account. It does not start; the agent is told which of the person's own tools read those files. A link the person's
+  // own words give is read as before (a form or a file someone shared by link may open without a sign-in)
+  const ownLink = !!startUrl && linkHostsOf(said).includes(bareHostOf(hostnameOf(startUrl)))
+  const instead = !acting && !ownLink ? await Promise.resolve(apiOf(user.id, { sk, startUrl }, { skillsOf })).catch(() => []) : []
+  if (instead.length) {
+    uncount()
+    J.note({ userId: uid, threadId: who.threadId || null, conv: conv || null, source: 'agent', kind: 'browser_task_refused',
+      data: { why: 'own account tools', instead, skill: sk?.name || null, host: hostOf(startUrl) || null, ...(readOnlyWhy ? { read_only_why: readOnlyWhy } : {}) } })
+    console.log(`[agent-browser] not started: it would only read on ${hostOf(startUrl) || sk?.name || '-'} — the person's own account reads it (${instead.join(', ')}) user=${uid.slice(0, 8)}`)
+    throw Object.assign(new Error(L(`이 브라우저 작업은 시작하지 않았어요. 로그인 없는 빈 브라우저에서 읽기만 하게 되어 이 사람의 파일을 열지 못하고 로그인 화면에서 멈추기 때문이에요. 이 사람이 자기 계정을 연결해 두었으니 그 계정의 도구로 읽으세요: ${instead.join(', ')}. 링크에 파일 id 가 있으면 그 id 를 넘기세요. 같은 호출을 다시 해도 결과는 같으니 다시 하지 마세요. 그 주소가 이 사람의 파일이 아니라 다른 사람이 공개한 문서나 설문이면, 사람에게 그 링크를 채팅에 붙여 달라고 하세요. 사람이 직접 준 링크는 브라우저 작업으로 읽어요.`,
+      `This browser task was not started: it would only read, in an empty browser with no sign-in, so it could not open this person's files and would stop on the sign-in page. This person connected their own account: read them with its tools — ${instead.join(', ')}. When a link holds the file's id, pass that id. Do not make the same call again; the answer would be the same. If the address is not this person's file but a document or form someone else made public, ask the person to paste that link in the chat; a link the person gives is read with a browser task.`)), { status: 409, instead })
+  }
   // (what came of the reading, for the journal: on the first try, on the second, or none — and whether the room's rule was this message's)
   const sitesRead = !person ? null : unread ? (again ? 'none, asked twice' : 'none') : again ? 'second try' : 'first try'
   const ruleSaid = !rule ? null : ruled ? `applied${ruleRun ? ' (the room took the message as the rule\'s)' : ''}${forRule ? '' : ', not to this task\'s site'}`
@@ -504,6 +520,86 @@ export async function carrySites({ userId, threadId, said = [], words = [], skil
       : mode === 'ask' ? { askFirst: accountAskText(d.sites) } : {}),
     ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
     ...(sharedHosts.length ? { sharedHosts } : {}) }
+}
+
+// ---------- a retry of a task the agent started ----------
+
+// Where the person's words go when they retry a browser task that just ended (lib/agent.js: the judge read 「다시시도」 · 「이어서 해」 as going
+// on with that task). Decided by who started the task and how it could work — the fields on its card, never the words:
+//   - a task the person started (no byAgent), or one the agent started that worked as them on their sites: the task goes on, as before
+//   - one the agent started that only read (or had no site of theirs): decided again with their words first (carrySites — the same decision
+//     #196 makes when it goes on). Decided to work as them (a site their words, their room's rule or the project's plan name, or the card that
+//     asks first), the task goes on with that decision (decided: the run does not read it twice). Decided to read only again — the same
+//     browser with no sign-in that already came back without the work — the words go back to the agent: an agent turn with the person's first
+//     request and what that attempt came to (retryNote), so the agent can take another way (the tools of their own connected account).
+// 2026-12-03 production (M-1203-07): the agent had searched the person's Gmail and Drive with their own Google tools, could not read two old
+// Word files, started a browser task for them that only read and stopped on Google's sign-in page. 「다시시도」 eight hours later ran that same
+// browser task again (16 s, the sign-in page, nothing) and no agent turn ran — though the tools could read those files by then.
+// words: the person's own words now ('' — a turn nobody typed: the task goes on and reads only, as it did). deps: carry — carrySites;
+// wordsOf — lib/browser.js cardWords (the person's words that started it, from its card)
+// → { to: 'task', decided? } · { to: 'agent', request: their first words, why: why it would read only again }
+export async function retryRoute({ userId, threadId, task, words = '' }, { carry = carrySites, wordsOf = cardWords } = {}) {
+  const card = task?.card
+  const c = card?.content || {}
+  if (!c.byAgent) return { to: 'task' }
+  // (the carry-on case of lib/browser.js runBrowserTaskNow: it only read, or went on with no site of the person's and not confined)
+  if (!c.readOnly && ((Array.isArray(c.sites) && c.sites.length) || Array.isArray(c.confined))) return { to: 'task' }
+  const now = String(words || '').trim()
+  if (!now) return { to: 'task' }
+  const request = await Promise.resolve(wordsOf(userId, card)).catch(() => [])
+  const decided = await Promise.resolve(carry({ userId, threadId, said: request, words: [now], skill: c.skill || '', startUrl: c.startUrl || c.url || '' }))
+    .catch((e) => { console.warn('[agent-browser] retry carry', String(e?.message || e).slice(0, 80)); return null })
+  if (decided?.act) return { to: 'task', decided }
+  return { to: 'agent', request, why: decided?.readOnlyWhy || String(c.readOnlyWhy || '') }
+}
+
+// What the agent is told with the person's retry (retryRoute → lib/agent.js): their first request (the card's words), the browser task and how
+// it ended (the judge's own line for it — lib/browserQueue.js taskLine), why it only read, the page it ended on and whether that page signs
+// people in (a host some browser skill declares as its sign-in — metadata.sign_in — or one where the task met a sign-in wall: the card's
+// wall), and why the same task would read only again. Data from the card — no reading of anyone's words.
+// task: a lib/browserQueue.js recentEnded entry; request: retryRoute's; why: retryRoute's. deps: skillsOf — browserSkills
+export function retryNote({ task, request = [], why = '' }, { skillsOf = browserSkills } = {}) {
+  const c = task?.card?.content || {}
+  const host = bareHostOf(hostnameOf(c.url || ''))
+  const signIns = new Set((skillsOf() || []).flatMap(signInOf))
+  const wall = c.wall && bareHostOf(c.wall.host) === host ? c.wall.kind : ''
+  const signInPage = !!host && (signIns.has(host) || wall === 'login')
+  const first = (Array.isArray(request) ? request : []).map((x) => String(x || '').trim()).filter(Boolean).slice(-2).map((x) => `「${short(x, 400)}」`)
+  const line = taskLine({ title: task?.title || c.title || '', done: !!task?.done, state: task?.state || c.state, need: task?.need || '', count: task?.count || 0,
+    outcome: task?.outcome || '', closing: task?.closing || '', last: task?.last || [] }, 0).replace(/^1\. /, '')
+  return [
+    L('[앞선 시도 — Lite 가 붙인 기록] 사람의 이번 말은 아래 브라우저 작업을 다시 하라는 뜻으로 읽혔어요. 이 작업은 에이전트가 이 요청을 처리하다가 시작한 것이라, 같은 작업을 다시 돌리지 않고 에이전트에게 다시 맡겨요.',
+      '[Earlier attempt — a record Lite adds] The person\'s words now were read as retrying the browser task below. The agent started that task while working on this request, so instead of running the same task again, the request comes back to the agent.'),
+    first.length ? L(`- 처음 요청(사람의 말): ${first.join(' / ')}`, `- The first request (the person's words): ${first.join(' / ')}`) : '',
+    L(`- 브라우저 작업: ${line}`, `- Browser task: ${line}`),
+    c.readOnly ? L(`- 읽기만 한 까닭: 로그인 없는 빈 브라우저에서 읽기만 했어요(${c.readOnlyWhy || '-'}).`, `- Why it only read: it ran in an empty browser with no sign-in, reading only (${c.readOnlyWhy || '-'}).`) : '',
+    host ? (signInPage ? L(`- 끝난 페이지: ${host} — 로그인 화면이에요. 이 작업은 그 계정에 로그인할 수 없었어요.`, `- The page it ended on: ${host} — a sign-in page; the task could not sign in there.`)
+      : wall === 'captcha' ? L(`- 끝난 페이지: ${host} — 사람인지 확인하는 화면이에요.`, `- The page it ended on: ${host} — a check that the visitor is human.`)
+        : L(`- 끝난 페이지: ${host}`, `- The page it ended on: ${host}`)) : '',
+    L(`- 같은 작업을 다시 하면: 다시 로그인 없는 빈 브라우저에서 읽기만 해요(${why || '-'}).`, `- The same task again: it would read only again, in an empty browser with no sign-in (${why || '-'}).`),
+    L('같은 브라우저 작업을 되풀이하지 말고 처음 요청을 이어서 하세요. 이 사람이 연결한 계정의 도구처럼 다른 길이 있으면 그 길로 하세요. 다른 길이 없으면 무엇이 막혔는지 사람에게 알려 주세요.',
+      'Do not repeat the same browser task; go on with the first request. If there is another way — the tools of the account this person connected, for instance — take it. If there is none, tell the person exactly what blocked it.'),
+  ].filter(Boolean).join('\n')
+}
+
+// The tools of the person's own connected account that read a site's files without a browser — the site's browser skill says which
+// (metadata.api: the Lite connector, metadata.api_tools: its tools — skills/google-drive: google · drive_search, drive_read,
+// gmail_attachment_read). The site is the task's skill, else the skill whose hosts hold the start address. → the tools they can use now ([]:
+// no such skill, the account is not connected, or its scopes allow none of them). deps: skillsOf — browserSkills; connectorsOf — the
+// connectors (mcp/connectors.js CONNECTORS, read when called: that module imports this one)
+const allConnectors = () => import('../mcp/connectors.js').then((m) => m.CONNECTORS)
+export async function apiToolsFor(userId, { sk = null, startUrl = '' } = {}, { skillsOf = browserSkills, connectorsOf = allConnectors } = {}) {
+  const host = bareHostOf(hostnameOf(startUrl))
+  const site = sk || (host ? (skillsOf() || []).find((k) => (k.hosts || []).map(bareHostOf).includes(host)) : null)
+  if (!site?.api || !site.apiTools?.length) return []
+  const c = (await Promise.resolve(connectorsOf()).catch(() => []) || []).find((x) => x?.name === site.api)
+  if (!c) return []
+  const state = c.load ? await c.load(userId).catch(() => null) : undefined
+  if (!(await Promise.resolve(c.connected(userId, state)).catch(() => false))) return []
+  const names = new Set((c.tools || []).map((t) => t.name))
+  const out = []
+  for (const t of site.apiTools) if (names.has(t) && (!c.allowed || await Promise.resolve(c.allowed(userId, t, state)).catch(() => false))) out.push(t)
+  return out
 }
 
 // The sites the person's own words ask to work on: one reading by the fast model, with this server's browser skills as data (name, label,

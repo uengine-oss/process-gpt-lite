@@ -27,6 +27,12 @@ const drive = (fn) => async (u, a, ctx) => {
   }
 }
 
+// Whose account these tools are (2026-12-03 production, M-1203-07: after drive_read could not read two old Word files, the agent tried a Drive
+// tool from the company's own MCP list — drive_download_file, the company's account — which failed twice; the person: 「회사계정이 아닌
+// 본인계정으로」). The reading tools say so, for the agent to take them first for the person's own mail and files.
+const OWN = 'These tools act as this person\'s OWN Google account — the one they connected to Process GPT Lite — not a company or shared service account. '
+  + 'For this person\'s own mail, attachments and Drive files, use them before any other Drive or Gmail tool in your list: a Drive tool the company added runs as the company\'s account and may not see this person\'s files. '
+
 export const google = {
   name: 'google',
   title: 'Google (Gmail·캘린더·Drive)',
@@ -75,13 +81,13 @@ export const google = {
     },
     {
       name: 'gmail_search',
-      description: 'Search the user\'s Gmail with Gmail query syntax (e.g. "from:x newer_than:7d"). Returns sender, subject, date, snippet.',
+      description: OWN + 'Search the user\'s Gmail with Gmail query syntax (e.g. "from:x newer_than:7d"). Returns sender, subject, date, snippet.',
       input: { query: z.string(), max: z.number().int().max(30).optional() },
       run: (u, a) => g.gmailSearch(u, a),
     },
     {
       name: 'gmail_read',
-      description: 'Read one Gmail message by id: its plain-text body and the files attached to it (attachments: attachmentId, name, mimeType, size — no file data). '
+      description: OWN + 'Read one Gmail message by id: its plain-text body and the files attached to it (attachments: attachmentId, name, mimeType, size — no file data). '
         + 'Read an attachment\'s text with gmail_attachment_read; take the file itself into this conversation with gmail_attachment_save. '
         + 'A browser task (browser_task) is not signed in to this person\'s Google, so it cannot open their Gmail or Drive: never use one for their mail, its attachments or their Drive files.',
       input: { id: z.string() },
@@ -89,7 +95,7 @@ export const google = {
     },
     {
       name: 'gmail_attachment_read',
-      description: 'Read the text of one attachment of a Gmail message, as the person (their own Google connection) — messageId and attachmentId as gmail_read returned them. '
+      description: OWN + 'Read the text of one attachment of a Gmail message, as the person (their own Google connection) — messageId and attachmentId as gmail_read returned them. '
         + 'Word, Excel and PowerPoint files (.docx, .xlsx, .pptx, and the old Word 97-2003 .doc, Excel .xls and PowerPoint .ppt), PDF, Hangul .hwpx and text files come back as their text, '
         + 'as drive_read reads them. The result says when a file is too large, has no readable text or is locked with a password (too_big, no_text, encrypted).',
       input: { messageId: z.string(), attachmentId: z.string() },
@@ -112,7 +118,7 @@ export const google = {
     },
     {
       name: 'drive_search',
-      description: 'Search the user\'s Google Drive — My Drive, files shared with them and the shared drives they belong to — by file name and by contents. '
+      description: OWN + 'Search the user\'s Google Drive — My Drive, files shared with them and the shared drives they belong to — by file name and by contents. '
         + 'query is a few words (split on spaces). Files with every word in the name or the text and files with only some of the words are both looked for; '
         + 'files with more of the words in the name come first, and each result says words_in_name and all_words (match: all_words, mixed, any_word or none). '
         + 'Drive matches a name from the start of its words and the contents by whole words, so use short base words without particles or endings '
@@ -125,7 +131,7 @@ export const google = {
     },
     {
       name: 'drive_read',
-      description: 'Read the text of a Drive file by id (also in shared drives): Google Docs and Slides as text, Sheets as CSV, '
+      description: OWN + 'Read the text of a Drive file by id (also in shared drives): Google Docs and Slides as text, Sheets as CSV, '
         + 'and uploaded PowerPoint, Word, Excel, PDF and Hangul files (.pptx, .docx, .xlsx, the old .ppt, .doc and .xls, .pdf, .hwpx) as their extracted text — a slide deck\'s slides in order. '
         + 'The result says when a file is too large, has no readable text or is locked with a password (too_big, no_text, encrypted).',
       input: { fileId: z.string() },
@@ -133,7 +139,7 @@ export const google = {
     },
     {
       name: 'drive_list',
-      description: 'List what is in one folder of the user\'s own Google Drive: folderId is a folder\'s id (from drive_search, drive_list or drive_create_folder); leave it out for the top of My Drive. '
+      description: OWN + 'List what is in one folder of the user\'s own Google Drive: folderId is a folder\'s id (from drive_search, drive_list or drive_create_folder); leave it out for the top of My Drive. '
         + 'Folders come first, then files by name; each has id, name, mimeType, modifiedTime, webViewLink, and folder: true for a folder. Use it to find the folder to upload into.',
       input: { folderId: z.string().optional(), max: z.number().int().max(100).optional() },
       run: drive((u, a) => g.driveList(u, a)),

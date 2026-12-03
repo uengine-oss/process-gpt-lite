@@ -180,7 +180,10 @@ export async function recentEnded(userId, threadId, { within = 30, max = 3, hour
     const words = String(c.detail || c.summary || c.reason || '').trim().split(/\n\s*\n/)[0].split(/(?<=[.!?。])\s+/).map((x) => x.trim()).filter(Boolean)
     return { id: r.id, title: c.title || '', state: c.state, need: c.need || '', done: c.state === 'done',
       outcome: cap(words[0] || '', 200), closing: words.length > 1 ? cap(words.at(-1), 200) : '',
-      last: (c.did || []).slice(-3).map((d) => d.text), count: c.progress?.count || 0 }
+      last: (c.did || []).slice(-3).map((d) => d.text), count: c.progress?.count || 0,
+      // (the card itself, as it was written: who started the task and how it may work — byAgent · readOnly · sites · said — decides where a retry
+      // of it goes: lib/agentBrowser.js retryRoute. Never read by the judge's text above)
+      card: { id: r.id, thread_id: threadId, content: c } }
   })
 }
 // (kept for the stopped ones alone)

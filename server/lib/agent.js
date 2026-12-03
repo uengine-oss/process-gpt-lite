@@ -429,12 +429,13 @@ export function postBrowserResult(userId, threadId, r) {
 // when they gave one); otherwise a new task that carries on from it with the instruction (its goal, inputs and page). → the run
 // said: the person's own words that carry it on (their typed message — none for a turn Lite composed or a routine's). A task the agent
 // started that only read is decided again with them (carry — lib/agentBrowser.js carrySites); with no words of theirs it reads only, as it did
-function goOn({ user, threadId, id, resume = true, instruction = '', queue = null, said = '', claim = null }) {
+// decided: that decision, already made with the same words where the retry was routed (lib/agentBrowser.js retryRoute) — not read twice
+function goOn({ user, threadId, id, resume = true, instruction = '', queue = null, said = '', claim = null, decided = null }) {
   const userId = user.id
   const own = !turnCtx.getStore()?.auto
   const words = own && !turnCtx.getStore()?.composed && String(said || '').trim() ? [String(said).trim()] : null
   console.log(`[browser] ${resume ? 'resume' : 'carry on from'} ${String(id).slice(0, 8)} thread=${String(threadId).slice(0, 8)}${instruction ? ' (with an instruction)' : ''}`)
-  const carry = words ? (x) => AB.carrySites({ userId, threadId, ...x, words }) : null
+  const carry = words && decided ? () => decided : words ? (x) => AB.carrySites({ userId, threadId, ...x, words }) : null
   // (a project's task goes on with the project's plan as its background, as it started with it)
   const run = planBackground(userId, threadId).then((background) => runBrowserTask({ userId, threadId, ...(resume ? { resume: id } : { from: id }), instruction, own, background, ...(queue ? { queue } : {}), ...(claim ? { claim } : {}),
     ...(words ? { said: words } : {}), ...(carry ? { carry } : {}) }))
@@ -481,12 +482,35 @@ const fullText = (r) => {
   return L(`계획의 「${what}」 ${r.items.length}개가 모두 고정돼 있어 새 항목(${r.item})을 넣을 자리가 없어요. 아래에서 바꿀 항목을 고르거나 「계획 보기」에서 하나를 빼 주세요.`,
     `The plan's "${what}" holds ${r.items.length} items, all pinned, so there is no room for the new one (${r.item}). Pick an item below to replace, or take one out in View plan.`)
 }
+// Where a retry of a task that just ended goes (lib/agentBrowser.js retryRoute): a route that cannot be read goes on with the task, as before
+const retryRouteOf = (args) => AB.retryRoute(args).catch((e) => { console.warn('[browser] retry route', String(e?.message || e).slice(0, 80)); return { to: 'task' } })
+// A retry the agent takes back (retryRoute → 'agent'): this message runs as an agent turn — in the conversation that browser task was started
+// from (its card's conv: the agent's own run, which knows what it tried), with the person's first request and what that attempt came to after
+// their words (lib/agentBrowser.js retryNote). No browser task runs for it; what the agent does next is its own choice (its tools, a browser
+// task of its own — decided as any task it starts). 2026-12-03 production (M-1203-07): 「다시시도」 re-ran the agent's Drive task that had
+// stopped on Google's sign-in page, and no agent turn ran
+async function retryTurn({ user, session, threadId, text, context = '', onDelta, task, back }) {
+  const note = AB.retryNote({ task, request: back.request, why: back.why })
+  const conv = String(task?.card?.content?.conv || '')
+  console.log(`[browser] retry of ${String(task.id).slice(0, 8)} → the agent (a task it started, it would only read again: ${back.why || '-'}) thread=${String(threadId).slice(0, 8)}`)
+  J.note({ userId: user.id, threadId, conv: conv || null, taskId: task.id, source: 'agent', kind: 'retry', data: { to: 'agent', ...(back.why ? { read_only_why: String(back.why).slice(0, 200) } : {}) } })
+  // (asked again on purpose: never 「이미 한 요청」)
+  const store = turnCtx.getStore()
+  if (store) store.fresh = true
+  const pin = conv && !conv.startsWith('none:') ? { conversationId: conv, title: '' } : null
+  // (the page's conversation this message came with is not left behind for the next message when the card's own is given — as the reply
+  // buttons' path does)
+  if (pin) pinned.delete(threadId)
+  return delegate({ user, session, threadId, text: [text, context, note].filter(Boolean).join('\n\n'), onDelta, ...(pin ? { pin } : {}) })
+}
 // Words for a browser task of this person in this room: the one under way takes them as steering; else the one that just ended goes
 // on with them (a stopped one is resumed with them, a finished one carries on as a new task). → the reply posted, or null when there
 // is no such task. (the room judge's steer, and 「이번 작업에만 적용」 on a rule's confirm card)
 // said: the person's own words, when they are not `text` (a turn that runs with a habit offer's action they accepted: none — never the
 // offer's wording; independent review of #196). Undefined: `text` is theirs
-async function steerOrContinue({ user, threadId, text, onDelta, ended = null, said = undefined }) {
+// A task the agent started that would only read again goes back to the agent instead (lib/agentBrowser.js retryRoute → retryTurn): session —
+// the person's, for that turn; context — the page's context of the message
+async function steerOrContinue({ user, session = null, threadId, text, onDelta, ended = null, said = undefined, context = '' }) {
   const userId = user.id
   // (several tasks side by side in this room — tabs of the person's browser: which one the words are for is the judge's reading,
   // lib/browserQueue.js readActive; none sure, they go the way of a task that ended)
@@ -499,7 +523,10 @@ async function steerOrContinue({ user, threadId, text, onDelta, ended = null, sa
   }
   const t = (ended || await BQ.recentEnded(userId, threadId).catch(() => []))[0]
   if (!t) return null
-  goOn({ user, threadId, id: t.id, resume: !t.done, instruction: text, said: said === undefined ? text : said })
+  const words = said === undefined ? text : said
+  const back = await retryRouteOf({ userId, threadId, task: t, words })
+  if (back.to === 'agent') return retryTurn({ user, session, threadId, text, context, onDelta, task: t, back })
+  goOn({ user, threadId, id: t.id, resume: !t.done, instruction: text, said: words, decided: back.decided || null })
   const ok = BQ.continueText(t.title)
   onDelta?.(ok)
   return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: t.id })
@@ -507,7 +534,7 @@ async function steerOrContinue({ user, threadId, text, onDelta, ended = null, sa
 // 「이번 작업에만 적용」 on a rule's confirm card (lib/roomRules.js settleRuleConfirm): the words go to the task, never into the rule; with
 // no task to take them, they run once as a request of their own (the room's judge is not asked again)
 export async function onceTurn({ user, session, threadId, text }) {
-  const r = await steerOrContinue({ user, threadId, text })
+  const r = await steerOrContinue({ user, session, threadId, text })
   if (r) return r
   return runTurn({ user, session, threadId, text, again: true })
 }
@@ -798,13 +825,18 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     // (the words that decide a task that only read again: what the person typed — never a habit offer's action they accepted, nor a
     // routine's wording: independent review of #196)
     const theirWords = store?.accepted || habitId ? '' : typed
+    // (a task the agent started that would only read again — the same browser with no sign-in: the words go back to the agent, with what that
+    // attempt came to — lib/agentBrowser.js retryRoute. M-1203-07)
+    const back = r.pick ? await retryRouteOf({ userId, threadId, task: r.task, words: theirWords }) : null
+    if (back?.to === 'agent') return retryTurn({ user, session, threadId, text, context, onDelta, task: r.task, back })
+    const decided = back?.decided || null
     if (r.pick === 'then') {
       // ① first: it takes the browser (or its place in line) before anything this message starts
-      const done = goOn({ user, threadId, id: r.task.id, queue, said: theirWords })
+      const done = goOn({ user, threadId, id: r.task.id, queue, said: theirWords, decided })
       if (store) store.after = { taskId: r.task.id, title: r.task.title, done }
     } else if (r.pick) {
       noAgentTurn(taskHandler(r.pick === 'more' ? L('말한 대로 이어서', 'go on as told') : L('멈춘 자리부터 이어서', 'go on from where it stopped')))
-      goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue, said: theirWords })
+      goOn({ user, threadId, id: r.task.id, resume: !r.task.done, instruction: r.pick === 'more' ? text : '', queue, said: theirWords, decided })
       const ok = r.pick === 'more' ? BQ.continueText(r.task.title) : BQ.resumeText(r.task.title)
       onDelta?.(ok)
       return addMessage(userId, threadId, 'agent', 'text', { text: ok, continued: r.task.id })
@@ -849,7 +881,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     // (only when there is a task to take the words: the turn is marked handled here before they go to it)
     if (pick === 'steer' && (activeIn(userId, threadId) || ended.length)) {
       noAgentTurn(taskHandler(L('작업에 지시', 'words for the task')))
-      const r = await steerOrContinue({ user, threadId, text, onDelta, ended, said: store?.accepted || habitId ? '' : typed })
+      const r = await steerOrContinue({ user, session, threadId, text, onDelta, ended, said: store?.accepted || habitId ? '' : typed, context })
       if (r) return r
     }
     // 계획에 넣기: the words add to or change how this project's work goes — into the plan's 지킬 것 · 정한 것, never over the room's rule
@@ -869,7 +901,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       const note = r?.full ? await addMessage(userId, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
         : r?.chip || null
       if (!carries) {
-        const went = activeIn(userId, threadId) || ended.length ? await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed }).catch((e) => { console.warn('[project-plan] steer', e.message); return null }) : null
+        const went = activeIn(userId, threadId) || ended.length ? await steerOrContinue({ user, session, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, context }).catch((e) => { console.warn('[project-plan] steer', e.message); return null }) : null
         const reply = note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 계획에 있어요: ${r.item}`, `Already in the plan: ${r.item}`) })
           : !r?.chip ? await addMessage(userId, threadId, 'agent', 'text', { text: L('계획에 넣지 못했어요. 잠시 후 다시 말씀해 주세요.', "I couldn't add that to the plan. Please say it again in a moment.") }) : null)
         const out = reply || went
