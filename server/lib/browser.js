@@ -49,6 +49,8 @@ import * as ASK from './askPerson.js'
 import * as J from './runJournal.js'
 import { approvalPolicy, recordAudit } from './browserApprovals.js'
 import { refusalOf } from './pushActions.js'
+// which server holds a task under way, and its card when that server is gone (2026-12-03, M-1202-08)
+import { SERVER_ID, heldNow, interruptRows, uuids, OPEN as OPEN_STATES } from './browserLease.js'
 
 export { STEP } from './browserSteps.js'
 export { PARALLEL } from './browserCapacity.js'
@@ -996,11 +998,14 @@ function earlierNote(e, { instruction = '' } = {}) {
   const did = (e.did || []).map((d) => `- ${d.text}`).join('\n')
   const notes = (e.notes || []).map((n) => `- ${n}`).join('\n')
   const why = String(e.reason || e.summary || '').split('\n')[0].slice(0, 300)
+  // (cut off by a restart while it waited for the person — lib/browserLease.js: that answer never came)
+  const cut = e.need === 'restart' && e.interrupted?.question ? String(e.interrupted.question).slice(0, 300) : ''
   return [instruction
     ? `This continues an earlier browser task ("${e.title}"). The person's new instruction for it: ${instruction}\nFollow the instruction; reuse what the earlier task already made (its page, its notebook or document) instead of starting over.`
     : `This task was stopped before it was finished${why ? ` (${why})` : ''}. It is resumed now with a fresh budget of actions. Go on from where it stopped; do not redo what is already done.`,
   did ? `What was already done (oldest first):\n${did}` : '',
   notes ? `Facts recorded so far:\n${notes}` : '',
+  cut ? `When it was cut off it was waiting for the person to answer: "${cut}". That answer never came: do not assume one — if the question still matters when you get there, ask it again.` : '',
   e.url ? `The page it was on last: ${shown(e.url)}` : ''].filter(Boolean).join('\n\n')
 }
 // what the queued card says it waits on: a task under way waits for the person (its question), the task it was asked to come after, or
@@ -1147,12 +1152,13 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (skill: the browser skill it runs — the router reads the card as one line with it, lib/turnPlan.js taskLine; a resumed task keeps its
   // own card: it says it runs again)
   // (conv: the conversation — a project's sub-topic — the task works for, when the caller knows it: lib/projectTopics.js taskRows)
-  const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
+  // (held: this server holds it — lib/browserLease.js; said again every beat while it is under way)
+  const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), held: heldNow(), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
     ...(conv && !String(conv).startsWith('none:') ? { conv: String(conv) } : {}),
     ...(askFirst && !unattended ? { askFirst, askedOk: false } : {}),
     ...(byAgent ? { byAgent: true, sites, ...((ownWords) => (Array.isArray(ownWords) ? { said: ownWords.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}))(Array.isArray(saidOwn) ? saidOwn : said), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', content)
-  if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null,
+  if (resume) await updateMessage(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null, held: heldNow(),
     // (decided again — carried: what it may do now replaces what the card said)
     ...(carried ? { goal, sites: content.sites ?? null, said: content.said ?? null, readOnly: content.readOnly ?? null, readOnlyWhy: content.readOnlyWhy ?? null, confined: content.confined ?? null,
       confinedBy: content.confinedBy ?? null, askFirst: content.askFirst ?? null, askedOk: content.askFirst ? false : null, uploadSites: content.uploadSites ?? null, sharedHosts: content.sharedHosts ?? null } : {}) })
@@ -3563,7 +3569,11 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   const offered = Array.isArray(task.asking?.options) ? task.asking.options.map((o) => String(o?.label ?? o?.text ?? o)) : []
   jot(task, 'ask', { need, ...(message?.[0] ? { card: message[0] } : {}), ...(task.asking?.question && !locked ? { question: task.asking.question.slice(0, 200) } : {}),
     ...(task.asking?.options?.length ? { options: task.asking.options.length } : {}), ...(reason ? { reason: String(reason).slice(0, 200) } : {}) })
-  await updateMessage(task.userId, task.id, { state: 'needs_input', need, reason: reason || '', site, siteName: siteName || nameOn(task, normSite(site)), answered: null, ...(extra || {}) })
+  // (with the work done so far and the page it waits on: a restart while it waits leaves a card that can go on from here — lib/browserLease.js)
+  const at = String(s?.driver?.url?.() || '')
+  if (at) keepLastAt(task.id, at)
+  await updateMessage(task.userId, task.id, { state: 'needs_input', need, reason: reason || '', site, siteName: siteName || nameOn(task, normSite(site)), answered: null, ...workSoFar(task),
+    ...(/^https?:/i.test(at) ? { url: shown(at) } : {}), ...(extra || {}) })
   const s0 = sessions.get(task.userId)
   // (a task waiting on its person holds no server place: a task in line — anyone's — may start now)
   pump()
@@ -3840,6 +3850,55 @@ export function taskState(userId, taskId) {
   if (s.planning.has(taskId) && !s.planning.get(taskId)) return { state: 'running', title: '', progress: [], step: '' }
   return null
 }
+// ---- the lease on the cards of the tasks this server holds (lib/browserLease.js — 2026-12-03, M-1202-08) ----
+// What a task under way has done so far, for its card: what it did and noted (as its end writes them) — so a card cut off by a restart can
+// be gone on with from there (「다시 하기」 → resume: earlierNote), and 「다시 시도」 in the chat finds it (lib/browserQueue.js recentEnded)
+export function workSoFar(task) {
+  if (!task) return {}
+  const did = (task.log || []).filter((x) => x.ok).slice(-HARD).map((x) => ({ kind: x.kind, text: x.text }))
+  const notes = (task.notes || []).slice(-20).map((x) => String(x).slice(0, 400))
+  return { did, notes, ...(task.progressCount ? { progress: { count: task.progressCount } } : {}) }
+}
+// The cards of the tasks this server holds now — running, waiting for the person, in line, their plan being made — never a card with no
+// chat in Lite (it lives in this memory only): id → its task (null while it has none yet)
+export function heldTasks() {
+  const out = new Map()
+  for (const s of sessions.values()) {
+    for (const l of s.lanes) { const id = l.task?.id || l.id; if (id) out.set(String(id), l.task || null) }
+    for (const e of s.queue) out.set(String(e.task.id), e.task)
+    for (const id of s.planning.keys()) if (!out.has(String(id))) out.set(String(id), null)
+  }
+  for (const id of [...out.keys()]) if (loose.has(id)) out.delete(id)
+  return out
+}
+// Every beat (index.js — every server that runs browser tasks): this server still holds these cards — the database's time, so a sweep on
+// another server reads it on one clock — with what each task has done so far. Written without a screen event (nothing on the card
+// changes for the person). → how many cards were written
+export async function beat({ query = q, me = SERVER_ID } = {}) {
+  const held = heldTasks()
+  let n = 0
+  for (const id of uuids([...held.keys()])) {
+    const r = await query(`update pro_messages set content = content || $2::jsonb || jsonb_build_object('held', jsonb_build_object('by', $3::text, 'at', now()))
+                            where id=$1::uuid and kind='task' and content->>'state' = any($4) returning id`, [id, JSON.stringify(workSoFar(held.get(id))), me, OPEN_STATES]).catch(() => [])
+    n += r.length
+  }
+  return n
+}
+// This server is told to stop (SIGTERM — a deploy's restart): the cards of the tasks it holds are cut off now, with what each has done so
+// far, rather than left 「진행 중」 · 「입력 필요」 until the next server finds them. → the ids cut off
+export async function interruptHeld({ query = q, interrupt = interruptRows } = {}) {
+  const held = heldTasks()
+  const ids = uuids([...held.keys()])
+  if (!ids.length) return []
+  const rows = await query(`select m.id::text as id, m.thread_id::text as thread_id, m.content, t.user_id::text as user_id, to_jsonb(p)->>'lang' as lang
+                              from pro_messages m join pro_threads t on t.id = m.thread_id left join pro_profile p on p.user_id = t.user_id
+                             where m.id = any($1::uuid[]) and m.kind='task' and m.content->>'state' = any($2)`, [ids, OPEN_STATES]).catch(() => [])
+  const extra = Object.fromEntries(rows.map((r) => [r.id, workSoFar(held.get(r.id))]))
+  return interrupt(rows, { query, by: 'stop', extra })
+}
+// Whether a task of this person's here waits for the person (its card's answer has somewhere to go): POST /api/choices
+export const waitingFor = (userId, taskId) => !!taskById(sessions.get(userId), String(taskId || ''))?.waiting
+
 // Words for a running task from the agent that asked for it (browser_task_say — mcp/connectors/browser.js). Unlike steer, they are not
 // the person's: they never count as what the person asked (the purchase gate — personWords), and they never end a wait on the person
 // (their question stays theirs, on its card) — the task reads them on its next look. → { waiting } when the task took them, else null

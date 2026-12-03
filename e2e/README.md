@@ -3194,3 +3194,27 @@ PGPT_ROOT_URL=https://uengine.process-gpt.io npx playwright test --project=deplo
 | 보안 검토: ffmpeg `-f <형식>` · `-protocol_whitelist file` · `-t 7200`(넘으면 `truncated`) · 읽지 못한 25MB 초과 파일은 `unreadable` · 사람에게 보여 줄 거절이 아닌 오류는 일반 문장(경로 · 주소 없음) · 녹음 줄의 세 갈래 안내(알 수 없을 때는 도구가 있으면 사용하도록 안내) | 검토 12-03 | TA-U-13 · 14 · 17 · 18 · 19 | 단위 | ✅ |
 | 화면: PC 밝은 · 휴대폰 390 밤 — 종류 없는 녹음 붙이기 → 받아쓴 글이 답에 표시되고, 옆으로 넘치지 않음 | 운영 12-03 | F-TA-01 · 02 → `openspec/specs/speech-to-text/e2e/results/f-ta-0*` | feature | ✅ |
 | 운영 LiteLLM의 실제 모델 · 키로 한국어 통화 받아쓰기, 운영 공통 목록 줄 | — | — (운영 반영 뒤 D-AT-models · 실제 녹음) | — | ◐ |
+
+### 113. 배포 재시작에 끊긴 브라우저 작업 — 카드는 「끊김 · … — 다시 하기」, 물음 카드는 닫힘, 누르면 멈춘 자리부터 (스펙 `browser-handoff` 「서버가 다시 시작돼도 기다리던 작업 카드는 정직하게 「끊김」으로 보이고 「다시 하기」로 이어진다」, ADR `openspec/adr/2026-12-03-browser-task-lease.md`, 설계 `docs/browser-handoff/design.md` 2026-12-03 절)
+
+근거: 작업 보드 M-1202-08 — PR #195에서 남겨 둔 다음 고침. 운영 Lite는 서버 파드 하나를 `Recreate`로 다시 띄운다. 사람의 카드를 기다리던 브라우저 작업이 배포 재시작에 끊겼는데, 카드는 「승인 필요 · …」를 그대로 보였고 물음 카드의 「승인」은 ✓만 붙고 아무 일도 하지 않았다. 새 SQL은 없다(카드 내용에 `held`).
+
+```bash
+cd server && node --test test/browser-lease.test.js        # BL-U-01…06 · BL-D-01…04 (실제 DB)
+cd server && node --test test/browser-restart.test.js      # BR-I-01 (실제 Chromium · 대본 모델)
+cd e2e && npx playwright test --project=feature tests/feature/browser-restart.spec.js --workers=1   # F-BK-01…04 (BFF 9081 · Vite 5481 부터 빈 포트, BFF 를 죽이고 다시 띄움)
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 열린 카드는 누가 쥐었나: 이 서버 · 임대(90초) 안의 다른 서버 · 말이 끊긴 서버 · 쥔 이 없는 카드(임대 전) · 끝난 카드 | 설계 | BL-U-01 | 단위 | ✅ |
+| 끊긴 카드: `failed` · `need: restart`, 「서버가 다시 시작되면서 … 「다시 하기」를 누르면 …」(영어 모드는 영어), 기다리던 물음 · 상태, 낡은 줄(멈춤 · 줄의 제안 · 쥔 서버) 지움 | 운영 | BL-U-02 | 단위 | ✅ |
+| 시작 쓸기는 말이 끊긴 서버의 카드만 끊고, 살아 있는 서버의 카드는 그 카드만 박동마다 다시 본다 | 설계(여러 대) | BL-U-03 · 05 · BL-D-01 · 02 | 단위 · DB | ✅ |
+| 끊을 때: 물음 카드 닫힘(`expired` · `cutOff`), 방의 「입력 필요」 끝, 알림 정리, 작업 기록 `interrupted` | 운영 | BL-U-04 · BL-D-01 | 단위 · DB | ✅ |
+| 개발 · 시험 서버의 쓸기(`PRO_BROWSER_SWEEP=1`)는 자기 회사 사람의 카드만 | 설계(공유 DB) | BL-D-04 | DB | ✅ |
+| 박동: 카드에 쥔 서버(데이터베이스 시계)와 한 일 · 기다리기 시작할 때 한 일 · 주소 · SIGTERM 에 스스로 끊음 · 「다시 하기」로 이어 가 모델이 한 일과 끊기기 전의 물음을 듣고 다시 물은 뒤 끝까지 | 운영 | BR-I-01 | 통합 | ✅ |
+| 화면: 끊긴 카드의 「다시 하기」 → 이어져 카드에서 물음(PC) | 운영 | F-BK-01 → `openspec/specs/browser-handoff/e2e/results/f-bk-01-*` | feature | ✅ |
+| 화면: 기다리는 중 BFF 가 죽고(SIGKILL) 새 BFF → 「끊김 · …」 · 「끊기기 전에 묻던 것」 · 「다시 하기」, 물음 카드는 단추 없이 닫힘, 늦은 답은 409(PC · 휴대폰 390, 옆으로 넘치지 않음) | 운영 | F-BK-02 → `f-bk-02-desk-cut` · `f-bk-02-phone-cut` | feature | ✅ |
+| 화면: 새 BFF 에서 「다시 하기」 → 다시 묻고 고르면 완료, 결과가 채팅에 · 두 번째 「다시 하기」는 409 | 운영 | F-BK-03 → `f-bk-03-desk-done` | feature | ✅ |
+| 화면: SIGTERM 을 받은 BFF 가 5초 안에 스스로 카드를 끊고 끝남(143), 다음 BFF 에서 「끊김」 | 운영(배포) | F-BK-04 → `f-bk-04-desk-stopped` | feature | ✅ |
+| 운영 배포 뒤 실제 배포 재시작에서 `interrupted` 줄과 「다시 하기」로 이어 간 작업의 끝 상태 | — | — (운영 반영 뒤 작업 기록) | — | ◐ |

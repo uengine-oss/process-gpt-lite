@@ -1,8 +1,38 @@
 # 브라우저 작업의 기다리기 — 설계 노트
 
-스펙 `openspec/specs/browser-handoff` · 서버 `server/lib/browser.js`(`waitForPage` · `pageIsIdle` · `busyState`) · 스킬 `skills/notebooklm`
+스펙 `openspec/specs/browser-handoff` · 서버 `server/lib/browser.js`(`waitForPage` · `pageIsIdle` · `busyState`) · `server/lib/browserLease.js`(쥔 서버 · 임대 · 끊김) · 스킬 `skills/notebooklm`
 
 이 노트에는 날짜별로 바뀐 내용을 적는다.
+
+## 2026-12-03 배포 재시작에 끊긴 작업 — 카드는 「끊김 — 다시 하기」, 쥔 서버는 임대로 (M-1202-08)
+
+### 무엇을 왜
+PR #195에서 다음 고침으로 남겨 둔 문제다. 사람의 카드(시작 전 확인 · 업로드 확인 · 물음)를 기다리던 브라우저 작업이 배포 재시작(서버 파드 하나, `Recreate`, 1~4분 동안 502)에 끊겼다. 코드에서 확인한 원인은 다음과 같다.
+- 기다림은 그 작업을 돌리는 서버의 메모리(`sessions` · 대기 Promise · 모델과의 대화)에만 있다.
+- 새 서버는 시작할 때 열린 카드를 한꺼번에 `failed`로만 바꿨다. 그래서 기다리던 때의 `need` · `reason`(「승인 필요 · … 승인하면 이어서 해요」)이 그대로 보였다.
+- 물음 카드(고르기 · 승인)는 `pending`이어서 다시 누를 수 있었다. 누르면 ✓가 붙었지만 그 답을 받는 작업은 없었다.
+- 한 일은 작업이 끝날 때만 카드에 적혀서 「다시 시도」가 이어 갈 작업을 찾지 못했다.
+- 서버가 둘이면 시작하는 서버가 다른 서버의 살아 있는 작업까지 끊었다.
+
+### 구성 요소와 흐름
+- `server/lib/browserLease.js`(새 파일): 이 서버 프로세스의 이름 `SERVER_ID`, 열린 카드의 판정(`mine` · `held` · `gone` · `over`), 끊긴 카드의 내용(`need: restart`, `interrupted {by, was, need, question}`), 끊기(물음 카드 닫기 · 방 상태 · 알림 · 작업 기록 `interrupted`), 시작할 때 쓸기와 다른 서버가 쥔 카드 다시 보기.
+- `server/lib/browser.js`: 카드를 만들거나 이어 갈 때 `held`를 적는다. 사람을 기다리기 시작할 때 한 일(`did` · `notes`)과 페이지 주소를 적는다. `beat()`는 30초마다 자기 카드의 `held.at`(데이터베이스 시계)과 한 일을 적는다(화면 이벤트 없음). `interruptHeld()`는 멈추라는 신호를 받았을 때 자기 카드를 끊는다. 이어 갈 때 에이전트에게 「끊기기 전에 이 물음을 기다렸고 답은 오지 않았다」를 알린다.
+- `server/index.js`: 모든 서버가 박동을 보낸다. 운영 서버는 시작할 때 쓸기를 하고, 개발 · 시험 서버는 `PRO_BROWSER_SWEEP=1`일 때 자기 회사의 카드만 쓴다. SIGTERM · SIGINT를 받으면 `interruptHeld()`를 한 뒤 작업 기록을 비우고 3초 안에 끝난다. 보관함 요청은 그 작업이 어디서도 열려 있지 않을 때만 만료한다. `POST /api/choices/:id`는 기다리지 않는 물음이면 409를 돌려주고 닫는다. `POST /api/browser/again`(새 경로)은 끊긴 카드를 한 번만 받아 이어 간다.
+- `server/lib/agent.js resumeTask`: 같은 카드에서 이어 간다(`goOn` 그대로 — 결과는 채팅에 남는다).
+- 화면: `TaskCard.vue`는 알약 「끊김 · <제목>」, 「끊기기 전에 묻던 것」, 「다시 하기」(`task-resume`)를 보인다. `ChoiceCard.vue`는 닫힌 물음(`choice-closed`)을 단추 없이 보이고, 「작업이 끊겨 …」를 보인다. 거절은 오류 줄로 보인다. 영어 사전에 다섯 줄과 패턴 하나를 더했다.
+
+흐름: 작업 시작(카드 `held`) → 사람을 기다림(카드에 한 일 · 주소) → 30초마다 박동 → (배포 SIGTERM → 스스로 끊음) 또는 (죽음 → 다음 서버의 시작 쓸기 · 다시 보기 → 임대 90초가 지나면 끊음) → 카드 「끊김 — 다시 하기」 → 누름 → 같은 카드에서 이어 가 다시 묻고 끝까지.
+
+### 고른 것과 버린 것(작업 보드 M-1202-08 위임 판단, ADR `openspec/adr/2026-12-03-browser-task-lease.md`)
+- 고름: 상태(쥔 서버 · 임대 · 한 일)는 카드 내용에 둔다(새 SQL 없음). 쥔 서버가 사라지면 카드는 정직하게 끊고, 사람이 「다시 하기」를 누를 때 카드에서 이어 간다.
+- 버림: 다시 뜬 서버가 저절로 이어 가기 — 결국 같은 물음을 다시 묻고, 그 사이 되돌릴 수 없는 동작을 되풀이할 수 있으며, 배포 때마다 그만둔 작업까지 다시 돈다. 기다리던 물음 카드를 그대로 받아 잇기 — 무엇을 승인하려던 것인지가 메모리에만 있었다. 따로 임대 테이블 · 30초마다 열린 카드 전체 쓸기 — 색인 SQL이 필요하고, 시작 쓸기와 다시 보기로 충분하다.
+- 남은 한 대 가정: 카드의 답은 그 요청을 받은 서버의 메모리에서 기다리는 작업을 찾는다(다른 서버면 409로 정직하게 닫힘). 늘릴 때는 고정 라우팅을 두거나 답을 데이터베이스로 넘긴다. 다음 단계는 브라우저 작업 파드다(KEDA · 웜 풀 · 같은 임대).
+
+### 시험
+- 단위 · DB `server/test/browser-lease.test.js` BL-U-01…06 · BL-D-01…04
+- 통합(실제 Chromium · 대본 모델) `server/test/browser-restart.test.js` BR-I-01 — 박동 · 멈추라는 신호에 끊김 · 다시 하기로 이어서 끝
+- 화면(BFF를 실제로 죽이고 다시 띄움) `e2e/tests/feature/browser-restart.spec.js` F-BK-01…04 → `openspec/specs/browser-handoff/e2e/results/f-bk-0*`
+- 회귀: browser-tasks · browser-vault · browser-queue-answers · browser-stall · browser-parallel-tabs · browser-files · browser-wait-busy · pushHitl.integration · agentBrowser · agentBrowser.integration · browserRoute · i18n-dictionary
 
 ## 2026-12-03 기다림 판정은 페이지 글의 끝과 기다리는 말이 있는 줄까지 본다 · 거절된 기다림은 동작 수에 포함하지 않는다
 

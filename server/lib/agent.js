@@ -441,6 +441,9 @@ function goOn({ user, threadId, id, resume = true, instruction = '', queue = nul
   run.then((r) => postBrowserResult(userId, threadId, r)).catch((e) => console.warn('[browser] go on', e.message))
   return run
 }
+// 「다시 하기」 on a task card cut off by a restart (POST /api/browser/again — lib/browserLease.js): the same task from where it stopped, no
+// new words of the person's (the card's own words stay what it may do)
+export const resumeTask = ({ user, threadId, id }) => goOn({ user, threadId, id, resume: true })
 // The project's plan for the agent's message (review PR #105 #10): the agent's conversation keeps every message it was sent, so the plan is
 // not sent on every turn as N copies — it is sent when this conversation has not had this version of it, and again every PLAN_AGAIN turns
 // (so a long conversation that the agent trims still has it near: 2026-11-27 「뒤로 갈수록 휘발」). The other turns carry one line.

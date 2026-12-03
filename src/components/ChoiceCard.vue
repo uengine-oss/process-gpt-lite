@@ -8,16 +8,22 @@ const props = defineProps({ msg: Object })
 const c = computed(() => props.msg.content)
 const pick = ref(null)
 const busy = ref(false)
+const err = ref('')
 const site = computed(() => (c.value.site || '').replace(/^www\./, ''))
+// no longer waiting: its task stopped asking (answered another way, cancelled, taken over) or was cut off by a restart of the server
+// (server lib/browserLease.js — cutOff): a closed line, never buttons that reach nothing (before 2026-12-03 「승인」 showed ✓ and nothing went on)
+const closed = computed(() => ['expired', 'dismissed'].includes(c.value.state))
 async function send(value = pick.value) {
   busy.value = true
-  try { await api(`/choices/${props.msg.id}`, { method: 'POST', body: { value } }) } finally { busy.value = false }
+  err.value = ''
+  try { await api(`/choices/${props.msg.id}`, { method: 'POST', body: { value } }) } catch (e) { err.value = e.message } finally { busy.value = false }
 }
 </script>
 
 <template>
   <!-- answered — on the card, or in the chat instead (typed: server lib/browser.js answerWaiting) -->
   <div v-if="c.state === 'answered'" class="done blur-in" data-testid="choice-answered"><Icon name="check" :size="16" /> <span data-no-i18n>{{ c.value }}</span><small v-if="c.typed" class="typed" data-testid="choice-typed">채팅으로 답함</small></div>
+  <div v-else-if="closed" class="gone" data-testid="choice-closed"><span class="q" data-no-i18n>{{ c.question }}</span><small>{{ c.cutOff ? '작업이 끊겨 이 물음은 닫혔어요 — 작업 카드의 「다시 하기」로 이어서 해요' : '이 물음은 닫혔어요' }}</small></div>
   <div v-else class="choice glass">
     <div class="h">
       <img v-if="site" :src="`https://www.google.com/s2/favicons?domain=${site}&sz=64`" alt="" />
@@ -35,6 +41,7 @@ async function send(value = pick.value) {
       </button>
       <div class="foot"><button class="dark-btn" :disabled="!pick || busy" @click="send()">확인</button></div>
     </template>
+    <p v-if="err" class="err" data-testid="choice-error">{{ err }}</p>
     <div class="by">보안 제공: <span class="serif">process gpt</span></div>
   </div>
 </template>
@@ -54,5 +61,10 @@ p { margin: 0; font-size: 15px; line-height: 1.5; white-space: pre-line; }
 .by { text-align: center; font-size: 13px; color: var(--text-secondary); border-top: 1px solid var(--hairline); padding-top: 10px; }
 .done { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: 9999px; background: var(--bubble-user-bg); font-size: 14px; max-width: 100%; overflow-wrap: anywhere; }
 .done .typed { color: var(--text-secondary); font-size: 12.5px; white-space: nowrap; }
+/* closed: what it asked, muted, and why it no longer waits */
+.gone { width: 424px; max-width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: 18px; background: rgba(127 127 127 / .1); }
+.gone .q { font-size: 14.5px; line-height: 1.5; color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
+.gone small { font-size: 13px; line-height: 1.45; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
+.err { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--color-error); }
 :root[data-theme="dark"] .dark-btn { background: #f5f5f7; color: #1d1d1f; }
 </style>
