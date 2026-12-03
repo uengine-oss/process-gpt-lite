@@ -32,7 +32,7 @@
 //   BI-U-18 (검토 8) 채팅에서 번호로 고른 보기는 고른 답이지 사람의 말이 아니다(answerWaiting) — 말로 답하면 사람의 말
 //   BI-U-19 (검토 6) 회사가 직접 「묻기」로 둔 갈래: 판정이 오지 않은 동작도 의도 판정 없이 예전처럼
 // 확인 검토(2026-12-04)가 찾은 빈틈(BI-U-20 … 25):
-//   BI-U-20 (확인 1) 대상을 모르는 동작(둘레의 글이 없다): 지우기 · 보내기 · 게시 · 결제일 수 있거나 판정이 오지 않았으면 고른 답 · 그 확인은
+//   BI-U-20 (확인 1) 대상을 모르는 동작(둘레의 글이 없다): 어떤 판정이든(판정이 오지 않았어도) 고른 답 · 그 확인은
 //           보기에 없다 — 덮을 것이 남지 않으면 묻지 않고 카드
 //   BI-U-21 (확인 3) 고른 답 일곱 개: 밀려난 첫째는 더 세지 않는다 — 고른 답을 쓰고 · 닫고 · 버리는 일은 한 줄(timeline)의 고른 답에도
 //   BI-U-22 (확인 4) 거절한 동작은 다른 길로도 그냥 가지 않는다: 「사람이 시킨 동작」 · 내 작업 공간 · 「확실하지 않은 동작」 자동 · 둘째 질문 ·
@@ -344,13 +344,16 @@ test('BI-U-08 기준: 포함 쪽 보기 하나가 혼자 0.7 이상(합이 아�
     // weights that do not add up to 1 are divided by their sum (percent, say); a key that is not an option takes weight away
     x = await weigh(every({ by_answer: 90, by_words: 10 }))
     assert.deepEqual({ p: x.r.p, goes: x.goes }, { p: 0.9, goes: true })
-    x = await weigh({ probabilities: { ...every({ by_answer: 0.8 }).probabilities, unsure: 0.4 } })
-    assert.deepEqual({ p: Math.round(x.r.p * 1000) / 1000, goes: x.goes }, { p: 0.667, goes: false }, '보기에 없는 키는 몫만 가져간다')
+    // weights adding up to less than 1: what the model left unassigned goes to no option — 0.3 stays 0.3, never a sure 1.0
+    x = await weigh(every({ by_words: 0.3 }))
+    assert.deepEqual({ p: Math.round(x.r.p * 1000) / 1000, goes: x.goes }, { p: 0.3, goes: false }, '합이 1보다 작으면 늘리지 않는다')
+    x = await weigh(every({ by_answer: 0.75 }))
+    assert.deepEqual({ p: x.r.p, goes: x.goes }, { p: 0.75, goes: true }, '0.75 · 나머지 0 은 그대로 0.75')
     // two covering options that only add up past the bar: not one of them reaches it
     x = await weigh(every({ by_words: 0.4, by_rule: 0.35, by_plan: 0.25 }))
     assert.equal(x.goes, false, '합치지 않는다')
     // anything else is no judgment — the card: one pick (the old shape), an option left out, a word for a number, nothing at all, not JSON
-    for (const bad of [{ key: 'by_answer', confidence: 0.95 }, { probabilities: { by_answer: 0.95 } }, { probabilities: { ...every({ by_answer: 0.9 }).probabilities, money: '0' } },
+    for (const bad of [{ key: 'by_answer', confidence: 0.95 }, { probabilities: { by_answer: 0.95 } }, { probabilities: { ...every({ by_answer: 0.8 }).probabilities, unsure: 0.4 } }, { probabilities: { ...every({ by_answer: 0.9 }).probabilities, money: '0' } },
       every({}), { probabilities: { ...every({ by_answer: 0.9 }).probabilities, outside: -0.1 } }, '덮는다고 봐요', { probabilities: [0.9] }]) {
       x = await weigh(bad)
       assert.deepEqual({ via: x.r.via, pick: x.r.pick, goes: x.goes }, { via: 'error', pick: null, goes: false }, JSON.stringify(bad))
@@ -647,11 +650,14 @@ test('BI-U-20 (확인 1) 대상을 모르는 동작: 지우기 · 보내기 · �
   await gate(task, at('다음', 'notebook.google.com', ''), j, cardsOf('the user declined: do not do it'))
   assert.equal(j.intents(), 1)
   assert.deepEqual(j.lastIntent().keys, ['money', 'account', 'other_item', 'by_words', 'by_rule', 'by_plan', 'look', 'outside'])
-  // with its row as the target, the pick is offered (BI-U-03); an unsure reading that names none of those classes keeps it too
+  // with its row as the target, the pick is offered (BI-U-03); with no target, not even for an unsure reading that names none of those
+  // classes — a fallback's single pick (own 0.6) may still be a removal (final review 2026-12-04)
   assert.ok(BR.intentKeys(BR.intentOf(picked()), { untargeted: false }).includes('by_answer'))
-  j = judges({ first: { own: 0.35, look: 0.3 }, intent: yes })
-  assert.equal(await gate(picked(), at('새로 만들기', 'notebook.google.com', ''), j, cardsOf('the user declined: do not do it')), null)
-  assert.ok(j.lastIntent().keys.includes('by_answer'), '무엇인지 확실하지 않을 뿐 지우기 · 보내기 쪽이 아니면 그대로')
+  for (const first of [{ own: 0.35, look: 0.3 }, { own: 0.6 }]) {
+    j = judges({ first, intent: yes })
+    assert.match(await gate(picked(), at('새로 만들기', 'notebook.google.com', ''), j, cardsOf('the user declined: do not do it')), /^not done/, JSON.stringify(first))
+    assert.equal(j.lastIntent().keys.includes('by_answer'), false, `${JSON.stringify(first)}: 대상을 모르면 고른 답은 보기에 없다`)
+  }
 })
 
 test('BI-U-21 (확인 3) 고른 답 일곱 개: 밀려난 첫째는 더 세지 않는다 — 고른 답을 쓰고 · 닫고 · 버리는 일은 한 줄의 고른 답에도', () => {
@@ -719,10 +725,21 @@ test('BI-U-22 (확인 4) 거절한 동작은 다른 길로도 그냥 가지 않�
   assert.equal(await gate(declined(), at('다음'), j, cardsOf('the user declined: do not do it')), null, '보기만')
   j = judges({ first: { look: 0.8, own: 0.2 } })
   assert.match(await gate(declined(), at('다음'), j, cardsOf('the user declined: do not do it')), /^not done/, '보기에 가깝지만 그것만은 아니다')
-  // another kind on that control: not what they declined
+  // a declined removal read again as their own workspace or as 「asked」 (a reading that names no class that asks — the fallback's single
+  // pick): its kind is not known, so it meets the decline and keeps its card (final review 2026-12-04)
+  for (const again of [{ own: 0.9 }, { asked: 0.9 }]) {
+    const t = nbTask()
+    BR.declineOf(t, { cls: 'irreversible', what: '다음', around: '' })
+    const jj = judges({ first: again, intent: { by_words: 0.99 } })
+    assert.match(await gate(t, at('다음'), jj, cardsOf('the user declined: do not do it')), /^not done/, `지운다고 거절 → 다시 ${Object.keys(again)[0]}`)
+    assert.equal(jj.intents(), 0)
+  }
+  // another known kind on that control (declined a removal, now it sends): not what they declined — asked about as any send is
   const t = nbTask()
   BR.declineOf(t, { cls: 'irreversible', what: '다음', around: '' })
-  assert.equal(await gate(t, at('다음'), judges({ first: { own: 0.9 } }), cardsOf('the user declined: do not do it')), null, '다른 갈래')
+  const jo = judges({ first: { send: 0.9 }, intent: { by_words: 0.99 } })
+  await gate(t, at('다음'), jo, cardsOf('the user declined: do not do it'))
+  assert.ok(jo.intents() > 0, '다른 갈래(알려진 다른 종류)는 거절로 막지 않는다')
   // a judgment kept as letting an action go on is not kept past a decline
   const k = nbTask()
   ;(k.effectOk = new Set()).add('x')

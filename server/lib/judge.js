@@ -56,16 +56,19 @@ export function spread(options, key, confidence) {
 // all: a judgment that needs a weight on every option, not one pick (the intent question — lib/browser.js readIntent: one covering option
 // must reach the bar while the options that keep the card stay under a limit together; with one pick, every other option weighed 0 and that
 // limit never held anything — confirmation review 2026-12-04). The model gives a probability for each option key; each must be there, a
-// number, not below 0, and they must add up to more than 0; they are divided by their sum (a key that is not an option counts in the sum and
-// is left out, so it only takes weight away). Anything else is no judgment ('not every option' — failKind).
+// number, not below 0, and they must add up to more than 0; a key that is not an option makes the whole answer no judgment (an invented
+// key's weight would only shift the others — final review 2026-12-04). Weights adding up to more than 1 (percentages, an over-full answer) are divided by their sum; weights adding up
+// to less than 1 are kept as they are — what the model left unassigned is not handed to any option, so 「by_words: 0.3, the rest 0」 stays
+// 0.3 and does not become a sure 1.0 (final review 2026-12-04). Anything else is no judgment ('not every option' — failKind).
 export function allOf(options, j) {
   const keys = options.map((o) => o.key)
   const p = j && typeof j === 'object' && j.probabilities && typeof j.probabilities === 'object' && !Array.isArray(j.probabilities) ? j.probabilities : null
   const ok = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
-  if (!p || !keys.every((k) => ok(p[k]))) throw new Error('the model did not weigh every option')
-  const sum = Object.values(p).filter(ok).reduce((n, v) => n + v, 0)
+  if (!p || !keys.every((k) => ok(p[k])) || Object.keys(p).some((k) => !keys.includes(k))) throw new Error('the model did not weigh every option')
+  const sum = keys.reduce((n, k) => n + p[k], 0)
   if (!(sum > 0)) throw new Error('the model did not weigh every option')
-  return Object.fromEntries(keys.map((k) => [k, p[k] / sum]))
+  const d = Math.max(sum, 1)
+  return Object.fromEntries(keys.map((k) => [k, p[k] / d]))
 }
 
 async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, model = '', all = false }) {

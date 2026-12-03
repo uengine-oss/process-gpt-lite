@@ -951,8 +951,10 @@ export function declineOf(task, { cls = null, what = '', around = '', summary = 
 }
 // the same kind (either not known counts as the same) on the same item (the text around it) or on a control of the same name — a name many
 // controls share (「삭제」) holds them all back; that errs toward the card (confirmation review 2026-12-04)
+// (a decline whose class is not one that asks — 'asked', 'own', none — is 「kind not known」 too: it meets any kind on its item or name)
 export function declinedHit(task, { cls = null, what = '', around = '' } = {}) {
-  return (task?.declinedEffects || []).some((d) => (!d.cls || !cls || d.cls === cls) && ((!!d.around && d.around === around) || (!!d.what && d.what === what)))
+  const known = (c) => !!c && ASK_CLASSES.includes(c)
+  return (task?.declinedEffects || []).some((d) => (!known(d.cls) || !known(cls) || d.cls === cls) && ((!!d.around && d.around === around) || (!!d.what && d.what === what)))
 }
 // What the person asked for and agreed to, for a task (from what the task keeps — lib/agentBrowser.js startTask · carrySites):
 // → { words (their own typed words: the message that started it, what they told it since), rule (their room rule's words, when the task runs
@@ -3265,7 +3267,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // nothing lets it go on by itself again (the 「사람이 시킨 동작」 item, their own workspace, the 「unclear」 item, the second question, a
   // second try that came), only a reading that it only looks (onlyLooks); and the intent question is not asked (confirmation review
   // 2026-12-04: a decline only kept the intent question away)
-  const declined = declinedHit(task, { cls: read.pick && read.via !== 'error' ? cls || read.pick : null, what, around })
+  // (the kind is known only when the reading names a class that asks — payment, send, publish, irreversible; 'asked', 'own' or no class is
+  // 「kind not known」 and meets every decline on this item or control name: a second reading that calls a declined removal 「asked」 or
+  // 「own」 does not let it go on — final review 2026-12-04)
+  const declined = declinedHit(task, { cls: read.pick && read.via !== 'error' && ASK_CLASSES.includes(cls) ? cls : null, what, around })
   const held = declined && !onlyLooks(read)
   let decision = effectDecision(read, { attended, onSite, policy: modes, kind })
   // unsure (no class named) on a site the person's words name: the narrower question — do their own words ask for this action? (ASKED_OPTIONS)
@@ -3289,7 +3294,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (a pick names an item: with no target known, one that may pay, send, publish or remove is not offered it — untargeted; nothing of theirs
   // left to cover it, and it is not asked)
   if (decision === 'approve' && !checked && read.via !== 'error' && intentApplies(read, { attended, onSite, intent, policy: modes, paid, front, declined })) {
-    const offer = intentKeys(intent, { beyond: second?.pick === 'beyond', untargeted: !around && classesOf(read).some((c) => ASK_CLASSES.includes(c)) })
+    const offer = intentKeys(intent, { beyond: second?.pick === 'beyond', untargeted: !around })
     if (coveringIn(offer).length) {
       keys = offer
       task.judging += 1
