@@ -4,6 +4,7 @@ import { config } from '../config.js'
 import { googleAccessToken } from './mail.js'
 import { otherAccount, otherAccountText } from './googleAccount.js'
 import { L } from './lang.js'
+import { isOle, OLE_MAX } from './legacyOffice.js'
 
 // token: an access token the caller already has (Drive resolves it once per call; the unit tests give one) instead of
 // the person's from the vault on every request
@@ -105,8 +106,10 @@ export async function calendarUpdate(userId, { eventId, summary, start, duration
   return slimEvent(await gapi(userId, `${CAL()}/${encodeURIComponent(calendarId)}/events/${eventId}`, { method: 'PATCH', body: patch }))
 }
 
-const GM = 'https://gmail.googleapis.com/gmail/v1/users/me'
-const header = (m, n) => m.payload?.headers?.find((h) => h.name.toLowerCase() === n)?.value
+// (config.google.gmailUrl: Google's own unless a test points it at a fake Gmail)
+const GM = () => `${config.google.gmailUrl}/users/me`
+const partHeader = (p, n) => p?.headers?.find((h) => String(h.name).toLowerCase() === n)?.value
+const header = (m, n) => partHeader(m.payload, n)
 
 function bodyText(part) {
   if (!part) return ''
@@ -116,25 +119,132 @@ function bodyText(part) {
   return ''
 }
 
-export async function gmailSearch(userId, { query, max = 10 }) {
-  const list = await gapi(userId, `${GM}/messages?maxResults=${max}&q=${encodeURIComponent(query || '')}`)
+export async function gmailSearch(userId, { query, max = 10 }, { token } = {}) {
+  const list = await gapi(userId, `${GM()}/messages?maxResults=${max}&q=${encodeURIComponent(query || '')}`, { token })
   const out = []
   for (const { id } of list.messages || []) {
-    const m = await gapi(userId, `${GM}/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`)
+    const m = await gapi(userId, `${GM()}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`, { token })
     out.push({ id, from: header(m, 'from'), subject: header(m, 'subject'), date: header(m, 'date'), snippet: m.snippet })
   }
   return out
 }
 
-export async function gmailRead(userId, { id }) {
-  const m = await gapi(userId, `${GM}/messages/${id}?format=full`)
-  return { id, from: header(m, 'from'), to: header(m, 'to'), subject: header(m, 'subject'), date: header(m, 'date'), text: bodyText(m.payload).slice(0, 12000) }
+// ---------- a mail's attachments (2026-12-03) ----------
+// Production 12-03: the contract to update was the .doc attached to an old mail, and gmail_read gave the body only — the agent tried
+// Drive, another server's download tool and a browser task (no Google login there) and stopped without a draft. gmail_read now lists the
+// files a mail carries (no bytes), gmail_attachment_read gives one's text the way drive_read does, gmail_attachment_save hands the file
+// itself to this conversation (lib/gmailFiles.js). Reading an attachment needs no other permission than reading the mail (gmail.readonly).
+// Every part with a file name, in the mail's order, also inside a forwarded mail — not a picture placed in the body (inline, with a
+// Content-ID: a signature's logo). A part whose bytes came inside the message itself (no attachmentId) is named part:<its part id>.
+export function gmailAttachments(payload) {
+  const out = []
+  const walk = (p, depth = 0) => {
+    if (!p || depth > 20) return
+    const name = String(p.filename || '').trim()
+    if (name) {
+      const inline = /^inline\b/i.test(String(partHeader(p, 'content-disposition') || '')) && !!partHeader(p, 'content-id') && /^image\//i.test(p.mimeType || '')
+      if (!inline && (p.body?.attachmentId || p.body?.data)) {
+        out.push({ attachmentId: p.body.attachmentId || `part:${p.partId}`, name, mimeType: p.mimeType || '', size: Number(p.body?.size) || 0, part: p })
+      }
+    }
+    for (const c of p.parts || []) walk(c, depth + 1)
+  }
+  walk(payload)
+  return out
+}
+const slimAtt = ({ attachmentId, name, mimeType, size }) => ({ attachmentId, name, mimeType, size })
+// what the agent is told with a mail that has attachments, and with Drive results: how to read them — not a browser task, which has no
+// Google login (2026-12-03: it opened docs.google.com read-only, met Google's sign-in page and gave up after four minutes)
+export const NO_BROWSER = () => L('브라우저 작업(browser_task)은 이 사람의 Google 에 로그인되어 있지 않아 Gmail 첨부 · Drive 파일을 열지 못해요 — Google 파일은 이 도구들로만 읽으세요.',
+  "A browser task (browser_task) is not signed in to this person's Google, so it cannot open Gmail attachments or Drive files: read Google files with these tools only.")
+export const ATTACHMENTS_NOTE = () => L(`첨부 파일의 글은 gmail_attachment_read(messageId, attachmentId)로 읽어요(Word · Excel · PowerPoint — 옛 .doc · .xls · .ppt 도 — PDF · 한글 .hwpx). 파일 자체가 필요하면(고쳐 쓰거나 다른 곳에 넣을 때) gmail_attachment_save 로 이 대화에 받으세요. ${NO_BROWSER()}`,
+  `Read an attachment's text with gmail_attachment_read (messageId, attachmentId) — Word, Excel and PowerPoint (also the old .doc, .xls, .ppt), PDF, Hangul .hwpx. When the file itself is needed (to edit it or put it somewhere), take it into this conversation with gmail_attachment_save. ${NO_BROWSER()}`)
+
+export async function gmailRead(userId, { id }, { token } = {}) {
+  const m = await gapi(userId, `${GM()}/messages/${encodeURIComponent(id)}?format=full`, { token })
+  const atts = gmailAttachments(m.payload).map(slimAtt)
+  return { id, from: header(m, 'from'), to: header(m, 'to'), subject: header(m, 'subject'), date: header(m, 'date'), text: bodyText(m.payload).slice(0, 12000),
+    attachments: atts, ...(atts.length ? { note: ATTACHMENTS_NOTE() } : {}) }
+}
+
+const MSG_ID = /^[A-Za-z0-9_-]{1,200}$/
+const ATT_ID = /^(?:[A-Za-z0-9_-]{1,4000}|part:[0-9.]{1,40})$/
+const badAtt = () => Object.assign(new Error(L('messageId 와 attachmentId 는 gmail_read 가 돌려준 값을 그대로 주세요.', 'Give messageId and attachmentId exactly as gmail_read returned them.')), { code: 'gmail_bad_id' })
+// One attachment's bytes, as the person (their own token): → { message: {messageId, subject, from, date}, meta: {attachmentId, name, mimeType,
+// size} | null, buf } — buf null when it is larger than maxBytes (not fetched when its size says so). Gmail gives an attachment a new id every
+// time the message is read; an id from an earlier gmail_read still fetches it. Its name and type: the part with that id, else the only
+// attachment of the size Gmail answers with, else unknown (the bytes then say what the file is).
+export async function gmailAttachmentBytes(userId, { messageId, attachmentId } = {}, { token, maxBytes = DRIVE_READ.maxBytes } = {}) {
+  const mid = String(messageId || ''), aid = String(attachmentId || '')
+  if (!MSG_ID.test(mid) || !ATT_ID.test(aid)) throw badAtt()
+  const tok = token || await googleAccessToken(userId)
+  const m = await gapi(userId, `${GM()}/messages/${encodeURIComponent(mid)}?format=full`, { token: tok })
+  const message = { messageId: mid, subject: header(m, 'subject') || '', from: header(m, 'from') || '', date: header(m, 'date') || '' }
+  if (aid.startsWith('part:')) {
+    const found = gmailAttachments(m.payload).find((a) => a.attachmentId === aid)
+    if (!found) throw Object.assign(new Error(L('이 메일에서 그 첨부를 찾지 못했어요.', "That attachment is not in this mail.")), { code: 'gmail_no_attachment' })
+    const buf = Buffer.from(found.part.body.data || '', 'base64url')
+    return { message, meta: slimAtt({ ...found, size: found.size || buf.length }), buf: buf.length > maxBytes ? null : buf }
+  }
+  // every part of the mail Gmail keeps apart (a listed attachment, a picture in the body, a part with no name): the id asked for is one of
+  // them — by its id when Gmail has not given it a new one since, else (independent review 12-03) by the size the download says
+  const parts = fetchedParts(m.payload)
+  const byId = parts.find((p) => p.attachmentId === aid) || null
+  // too large whichever part it is (its own size, or every part's): refused before a byte is fetched
+  const sizes = byId ? [byId.size] : parts.map((p) => p.size)
+  if (sizes.length && sizes.every((n) => n > maxBytes)) {
+    return { message, meta: byId ? slimAtt({ ...byId, attachmentId: aid }) : { attachmentId: aid, name: '', mimeType: '', size: Math.min(...sizes) }, buf: null }
+  }
+  // fetched up to what an attachment of maxBytes takes as base64 JSON — never the whole answer of a larger one
+  const res = await gapi(userId, `${GM()}/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}`, { raw: true, token: tok, signal: AbortSignal.timeout(DRIVE_READ.timeoutMs) })
+  if (!res.ok) throw googleError(`Google ${res.status}`, res.status, await res.text().catch(() => ''))
+  const raw = await readCapped(res, Math.ceil(maxBytes / 3) * 4 + 4096)
+  if (!raw) return { message, meta: byId ? slimAtt({ ...byId, attachmentId: aid }) : { attachmentId: aid, name: '', mimeType: '', size: 0 }, buf: null }
+  const buf = attachmentData(raw)
+  const size = buf.length
+  // its name and type: the part with that id, else the one part of that size (its own headers — a picture in the body is not taken for a
+  // listed file of the same size), else unknown (the bytes then say what the file is)
+  const same = byId ? [byId] : parts.filter((p) => p.size === size)
+  const meta = same.length === 1 ? slimAtt({ ...same[0], attachmentId: aid, size }) : { attachmentId: aid, name: '', mimeType: '', size }
+  return { message, meta, buf: size > maxBytes ? null : buf }
+}
+// every part with an attachmentId, listed or not (a picture in the body, a part with no file name): {attachmentId, name, mimeType, size}
+function fetchedParts(payload) {
+  const out = []
+  const walk = (p, depth = 0) => {
+    if (!p || depth > 20) return
+    if (p.body?.attachmentId) out.push({ attachmentId: p.body.attachmentId, name: String(p.filename || '').trim(), mimeType: p.mimeType || '', size: Number(p.body.size) || 0 })
+    for (const c of p.parts || []) walk(c, depth + 1)
+  }
+  walk(payload)
+  return out
+}
+// the bytes of messages.attachments.get's answer ({"size": n, "data": "<base64url>"}), taken from the bytes as they came — the base64 text
+// is not parsed into a second copy of the whole answer
+export function attachmentData(raw) {
+  const key = raw.indexOf('"data"')
+  if (key < 0) return Buffer.alloc(0)
+  const open = raw.indexOf('"', raw.indexOf(':', key + 6) + 1)
+  const close = open < 0 ? -1 : raw.indexOf('"', open + 1)
+  if (open < 0 || close < 0) return Buffer.alloc(0)
+  return Buffer.from(raw.toString('latin1', open + 1, close), 'base64url')
+}
+// gmail_attachment_read: the attachment's text, with the same extraction and limits as drive_read (too_big, no_text, truncated)
+export async function gmailAttachmentRead(userId, args = {}, opts = {}) {
+  const { message, meta, buf } = await gmailAttachmentBytes(userId, args, opts)
+  const base = { ...message, ...meta }
+  if (!buf) return { ...base, text: '', too_big: true, note: L(`첨부가 너무 커서 읽지 않았어요(${meta.size ? mb(meta.size) : `${mb(DRIVE_READ.maxBytes)} 넘음`}, 최대 ${mb(DRIVE_READ.maxBytes)}).`,
+    `The attachment is too large to read (${meta.size ? mb(meta.size) : `over ${mb(DRIVE_READ.maxBytes)}`}; the limit is ${mb(DRIVE_READ.maxBytes)}).`) }
+  const ext = fileKind(meta.name, meta.mimeType, buf)
+  if (!ext) return { ...base, text: '', no_text: true, note: unreadable(meta.mimeType || meta.name) }
+  const { extract } = await import('./folders/indexer.js')
+  return textAnswer(base, await extract(`file.${ext}`, buf), ext)
 }
 
 // Draft only — sending stays a human action in Gmail.
 export async function gmailDraft(userId, { to, subject, body }) {
   const mime = [`To: ${to}`, `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '', body].join('\r\n')
-  const r = await gapi(userId, `${GM}/drafts`, { method: 'POST', body: { message: { raw: Buffer.from(mime).toString('base64url') } } })
+  const r = await gapi(userId, `${GM()}/drafts`, { method: 'POST', body: { message: { raw: Buffer.from(mime).toString('base64url') } } })
   return { draftId: r.id, link: 'https://mail.google.com/mail/#drafts' }
 }
 
@@ -248,8 +358,10 @@ export async function driveSearch(userId, { query, max = 10 } = {}, { token } = 
     none: L('내 드라이브 · 공유받은 파일 · 공유 드라이브의 이름과 내용에서 찾지 못했어요. 조사를 뺀 짧은 낱말, 붙은 말은 나눈 낱말(교육과정 → 교육 과정)로 다시 찾아보세요.',
       'Nothing in the names or contents of My Drive, files shared with me or shared drives. Try again with short base words, and with compound words split apart.'),
   }[match]
+  // (how to read them: drive_read — not a browser task, which has no Google login)
+  const read = match === 'none' ? '' : ` ${L('찾은 파일의 글은 drive_read(fileId)로 읽어요(Google 문서 · Word · Excel · PowerPoint — 옛 .doc · .xls · .ppt 도 — PDF · 한글 .hwpx).', "Read a found file's text with drive_read (fileId): Google Docs, Word, Excel and PowerPoint (also the old .doc, .xls, .ppt), PDF, Hangul .hwpx.")} ${NO_BROWSER()}`
   return {
-    match, words, note,
+    match, words, note: `${note}${read}`,
     ...(all.incompleteSearch || any?.incompleteSearch ? { incomplete: true } : {}),
     files: found.map(({ f, hits, every }) => ({
       id: f.id, name: f.name, mimeType: f.mimeType, modifiedTime: f.modifiedTime, webViewLink: f.webViewLink,
@@ -270,11 +382,54 @@ const MIME_EXT = {
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/msword': 'doc', 'application/vnd.ms-word': 'doc', 'application/vnd.ms-excel': 'xls', 'application/vnd.ms-powerpoint': 'ppt',
   'application/pdf': 'pdf', 'application/haansofthwpx': 'hwpx', 'application/vnd.hancom.hwpx': 'hwpx', 'application/hwp+zip': 'hwpx',
   'text/markdown': 'md', 'text/csv': 'csv', 'text/plain': 'txt',
 }
-const READABLE = new Set(['pptx', 'docx', 'xlsx', 'pdf', 'hwpx', 'md', 'markdown', 'txt', 'csv'])
+const READABLE = new Set(['pptx', 'docx', 'xlsx', 'doc', 'xls', 'ppt', 'pdf', 'hwpx', 'md', 'markdown', 'txt', 'csv'])
 const mb = (b) => `${Math.round(b / 1024 / 1024)}MB`
+const extOfName = (name) => { const m = /\.([a-z0-9]{1,8})$/i.exec(String(name || '')); return m ? m[1].toLowerCase() : '' }
+// The kind to read a file as: its name, else its type, else (bytes in hand) what the bytes are — an old Office file (OLE), a PDF.
+// (lib/folders/indexer.js extract looks at the bytes again: an old Office file is read as what its streams are, whatever it is called)
+export function fileKind(name, mimeType, buf = null) {
+  const byName = extOfName(name)
+  if (READABLE.has(byName)) return byName
+  const t = String(mimeType || '').split(';')[0].trim().toLowerCase()
+  if (MIME_EXT[t]) return MIME_EXT[t]
+  if (/^text\/|json$/.test(t)) return 'txt'
+  if (buf && isOle(buf)) return 'doc'
+  if (buf && buf.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf'
+  return null
+}
+const unreadable = (what) => L(`이 형식(${what})의 파일에서는 글을 읽을 수 없어요. 읽을 수 있는 것: Google 문서 · 시트 · 슬라이드, PowerPoint · Word · Excel(.pptx · .docx · .xlsx, 옛 .ppt · .doc · .xls), PDF, 한글(.hwpx), 글 파일.`,
+  `Text can't be read from this kind of file (${what}). Readable: Google Docs, Sheets and Slides, PowerPoint, Word and Excel (.pptx, .docx, .xlsx, and the old .ppt, .doc, .xls), PDF, Hangul (.hwpx) and text files.`)
+// A file's text as the agent gets it (drive_read, gmail_attachment_read): at most DRIVE_READ.maxChars, saying when it was cut, when there is
+// none and why (a scanned PDF, image-only slides, a file locked with a password)
+// failed: why an old Office file gave no text (lib/legacyOffice.js extractLegacy) — said as it is, never as "no text in it"
+const UNREADABLE = {
+  too_big: () => L(`옛 형식(97–2003) 파일은 ${Math.round(OLE_MAX.bytes / 1024 / 1024)}MB 까지만 글을 꺼내요. 이 파일은 그보다 커서 읽지 않았어요.`,
+    `Text is taken out of old-format (97-2003) files up to ${Math.round(OLE_MAX.bytes / 1024 / 1024)} MB. This file is larger, so it was not read.`),
+  corrupt: () => L('파일의 구조가 망가져 있어 글을 꺼내지 못했어요. 보낸 사람에게 다시 저장한 파일(가능하면 .docx · .xlsx · .pptx)을 받아 주세요.',
+    'The file\'s structure is damaged, so its text could not be taken out. Ask the sender for a newly saved copy (.docx, .xlsx or .pptx if possible).'),
+  parse: () => L('이 파일에서 글을 꺼내다가 실패했어요. 파일이 망가졌거나 이 형식의 드문 변형일 수 있어요.', 'Taking the text out of this file failed. It may be damaged, or a rare variant of the format.'),
+  timeout: () => L('정해진 시간 안에 글을 꺼내지 못했어요.', 'The text could not be taken out in the time allowed.'),
+  unsupported: () => L('Word · Excel · PowerPoint 형식이 아닌 파일이라 글을 꺼내지 못했어요(한글 .hwp 등).', 'This is not a Word, Excel or PowerPoint file (it may be a Hangul .hwp or similar), so no text was taken out.'),
+  busy: () => L('지금 다른 옛 형식 파일을 읽는 중이라 이 파일은 읽지 못했어요. 잠시 뒤 다시 읽어 보세요.', 'Other old-format files are being read right now, so this one was not. Try reading it again in a moment.'),
+}
+export function textAnswer(base, { text, pages, encrypted, failed } = {}, ext = '') {
+  const t = String(text || '')
+  const withPages = ['pptx', 'ppt', 'pdf'].includes(ext) && pages ? { pages } : {}
+  if (!t.trim()) return { ...base, ...withPages, text: '', no_text: true, ...(encrypted ? { encrypted: true } : {}), ...(failed ? { unreadable: failed } : {}), note: encrypted
+    ? L('암호가 걸린 파일이라 글을 읽지 못했어요. 암호를 아는 사람이 암호를 푼 파일을 보내 주어야 해요.', 'The file is locked with a password, so its text could not be read. Someone who knows the password has to send an unlocked copy.')
+    : failed ? (UNREADABLE[failed] || UNREADABLE.parse)()
+    : ext === 'pdf'
+      ? L('이 PDF 에서는 글을 찾지 못했어요. 스캔한 PDF 이거나, 이 설치에 PDF 글 꺼내기 도구(poppler 의 pdftotext)가 없을 수 있어요.',
+        'No text was found in this PDF. It may be a scanned PDF, or this install may not have the PDF text tool (poppler\'s pdftotext).')
+      : L('이 파일에서는 글을 찾지 못했어요(그림으로만 된 슬라이드일 수 있어요).', 'No text was found in this file (it may be image-only slides).') }
+  const cut = t.length > DRIVE_READ.maxChars
+  return { ...base, ...withPages, text: t.slice(0, DRIVE_READ.maxChars),
+    ...(cut ? { truncated: true, chars: t.length, note: L(`앞의 ${DRIVE_READ.maxChars}자만 실었어요(전체 ${t.length}자).`, `Only the first ${DRIVE_READ.maxChars} characters are here (of ${t.length}).`) } : {}) }
+}
 
 async function driveFail(res) {
   return googleError(`Drive ${res.status}`, res.status, await res.text().catch(() => ''))
@@ -299,16 +454,6 @@ export async function driveRead(userId, { fileId } = {}, { token } = {}) {
   if (meta.mimeType === SHORTCUT && meta.shortcutDetails?.targetId) meta = await metaOf(meta.shortcutDetails.targetId)
   const base = { id: meta.id, name: meta.name, mimeType: meta.mimeType, modifiedTime: meta.modifiedTime, webViewLink: meta.webViewLink }
   const size = Number(meta.size || 0)
-  const out = (text, extra = {}, ext = '') => {
-    const t = String(text || '')
-    if (!t.trim()) return { ...base, ...extra, text: '', no_text: true, note: ext === 'pdf'
-      ? L('이 PDF 에서는 글을 찾지 못했어요. 스캔한 PDF 이거나, 이 설치에 PDF 글 꺼내기 도구(poppler 의 pdftotext)가 없을 수 있어요.',
-        'No text was found in this PDF. It may be a scanned PDF, or this install may not have the PDF text tool (poppler\'s pdftotext).')
-      : L('이 파일에서는 글을 찾지 못했어요(그림으로만 된 슬라이드일 수 있어요).', 'No text was found in this file (it may be image-only slides).') }
-    const cut = t.length > DRIVE_READ.maxChars
-    return { ...base, ...extra, text: t.slice(0, DRIVE_READ.maxChars),
-      ...(cut ? { truncated: true, chars: t.length, note: L(`앞의 ${DRIVE_READ.maxChars}자만 실었어요(전체 ${t.length}자).`, `Only the first ${DRIVE_READ.maxChars} characters are here (of ${t.length}).`) } : {}) }
-  }
   const tooBig = () => ({ ...base, ...(size ? { size } : {}), text: '', too_big: true,
     note: L(`파일이 너무 커서 읽지 않았어요(${size ? mb(size) : `${mb(DRIVE_READ.maxBytes)} 넘음`}, 최대 ${mb(DRIVE_READ.maxBytes)}). Drive 에서 직접 열어 보세요: ${meta.webViewLink || ''}`,
       `The file is too large to read (${size ? mb(size) : `over ${mb(DRIVE_READ.maxBytes)}`}; the limit is ${mb(DRIVE_READ.maxBytes)}). Open it in Drive: ${meta.webViewLink || ''}`) })
@@ -328,12 +473,11 @@ export async function driveRead(userId, { fileId } = {}, { token } = {}) {
       if (!res.ok) throw await driveFail(res)
       return res.text()
     })().catch(slow)
-    return out(text)
+    return textAnswer(base, { text })
   }
-  const { extract, kindOf } = await import('./folders/indexer.js')
-  const ext = READABLE.has(kindOf(meta.name)) ? kindOf(meta.name) : MIME_EXT[meta.mimeType] || (/^text\/|json$/.test(meta.mimeType || '') ? 'txt' : null)
-  if (!ext) return { ...base, text: '', no_text: true, note: L(`이 형식(${meta.mimeType})의 파일에서는 글을 읽을 수 없어요. 읽을 수 있는 것: Google 문서 · 시트 · 슬라이드, PowerPoint · Word · Excel(.pptx · .docx · .xlsx), PDF, 한글(.hwpx), 글 파일.`,
-    `Text can't be read from this kind of file (${meta.mimeType}). Readable: Google Docs, Sheets and Slides, PowerPoint, Word and Excel (.pptx, .docx, .xlsx), PDF, Hangul (.hwpx) and text files.`) }
+  const { extract } = await import('./folders/indexer.js')
+  const ext = fileKind(meta.name, meta.mimeType)
+  if (!ext) return { ...base, text: '', no_text: true, note: unreadable(meta.mimeType) }
   if (size > DRIVE_READ.maxBytes) return tooBig()
   const buf = await (async () => {
     const res = await gapi(userId, `${DR()}/files/${encodeURIComponent(meta.id)}?alt=media&supportsAllDrives=true`, { raw: true, token: tok, signal })
@@ -341,8 +485,7 @@ export async function driveRead(userId, { fileId } = {}, { token } = {}) {
     return readCapped(res, DRIVE_READ.maxBytes)
   })().catch(slow)
   if (!buf) return tooBig()
-  const { text, pages } = await extract(`file.${ext}`, buf)
-  return out(text, ext === 'pptx' || ext === 'pdf' ? { pages } : {}, ext)
+  return textAnswer(base, await extract(`file.${ext}`, buf), ext)
 }
 
 // ---------- Drive: listing a folder, uploading, new folders (2026-11-30) ----------

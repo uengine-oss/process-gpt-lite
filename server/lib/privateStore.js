@@ -46,6 +46,16 @@ export function chatPageKey({ tenant, userId, upload, n }) {
 export const chatPagePrefix = ({ tenant, userId, upload }) => `chat/${seg(tenant)}/${String(userId).toLowerCase()}/${String(upload).toLowerCase()}/page-`
 // the prefix of every copy of one card's attachment n (any content): mail/<t>/<person>/<card>/<n>-
 export const mailPrefix = ({ tenant, userId, actionId, i }) => `mail/${seg(tenant)}/${String(userId).toLowerCase()}/${String(actionId).toLowerCase()}/${i}-`
+// one attachment of a Gmail message the agent took into a conversation (lib/gmailFiles.js): its own folder, as a mail card's attachment
+export function gmailDir({ tenant, userId, messageId, sha }) {
+  if (!UUID.test(String(userId))) throw new Error('a person (id) is needed')
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(String(messageId || ''))) throw new Error('a message id is needed')
+  if (!HEX.test(String(sha || '')) || String(sha).length < 16) throw new Error('a content hash is needed')
+  return `${gmailPrefix({ tenant, userId })}${seg(messageId)}-${String(sha).slice(0, 16)}`
+}
+export const gmailKey = (x, name) => `${gmailDir(x)}/attachment.${extOf(name)}`
+// the prefix of every such copy of one person's: gmail/<t>/<person>/
+export const gmailPrefix = ({ tenant, userId }) => `gmail/${seg(tenant)}/${String(userId).toLowerCase()}/`
 export function folderDir({ tenant, folderId }) {
   if (!UUID.test(String(folderId))) throw new Error('a folder id is needed')
   return `folders/${seg(tenant)}/${String(folderId).toLowerCase()}`

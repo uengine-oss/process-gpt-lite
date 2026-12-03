@@ -4,6 +4,7 @@ import { getSecret } from '../../lib/vault.js'
 import { config } from '../../config.js'
 import { L, langOf, withLang } from '../../lib/lang.js'
 import * as DW from '../../lib/driveWrite.js'
+import * as GF from '../../lib/gmailFiles.js'
 
 // the connection holds one of these scopes (short names of https://www.googleapis.com/auth/<name>), as whole scopes: drive.file — making
 // files — is not reading the Drive
@@ -80,9 +81,28 @@ export const google = {
     },
     {
       name: 'gmail_read',
-      description: 'Read one Gmail message by id (plain text body).',
+      description: 'Read one Gmail message by id: its plain-text body and the files attached to it (attachments: attachmentId, name, mimeType, size — no file data). '
+        + 'Read an attachment\'s text with gmail_attachment_read; take the file itself into this conversation with gmail_attachment_save. '
+        + 'A browser task (browser_task) is not signed in to this person\'s Google, so it cannot open their Gmail or Drive: never use one for their mail, its attachments or their Drive files.',
       input: { id: z.string() },
       run: (u, a) => g.gmailRead(u, a),
+    },
+    {
+      name: 'gmail_attachment_read',
+      description: 'Read the text of one attachment of a Gmail message, as the person (their own Google connection) — messageId and attachmentId as gmail_read returned them. '
+        + 'Word, Excel and PowerPoint files (.docx, .xlsx, .pptx, and the old Word 97-2003 .doc, Excel .xls and PowerPoint .ppt), PDF, Hangul .hwpx and text files come back as their text, '
+        + 'as drive_read reads them. The result says when a file is too large, has no readable text or is locked with a password (too_big, no_text, encrypted).',
+      input: { messageId: z.string(), attachmentId: z.string() },
+      run: (u, a) => g.gmailAttachmentRead(u, a),
+    },
+    {
+      name: 'gmail_attachment_save',
+      description: 'Take one attachment of a Gmail message into this conversation as a file, when the file itself is needed: to edit or convert it, to start a new document from it, '
+        + 'or to put it in Drive (drive_upload file), a shared folder (folder_put files) or a site (browser_task files). messageId and attachmentId as gmail_read returned them. '
+        + 'The file goes up in this chat as a private file card (only this person sees it) and is given to you: path (a file in your workspace) or url (a private address, open for 30 minutes — download it into your workspace). '
+        + 'To only read what it says, use gmail_attachment_read.',
+      input: { messageId: z.string(), attachmentId: z.string() },
+      run: (u, a, ctx = {}) => inTheirLang(u, () => GF.saveAttachment(person(u, ctx), a, ctx)),
     },
     {
       name: 'gmail_draft',
@@ -98,15 +118,16 @@ export const google = {
         + 'Drive matches a name from the start of its words and the contents by whole words, so use short base words without particles or endings '
         + '(자료를 → 자료), and try compound words split apart as well (교육과정 → 교육 과정). '
         + 'Each result has id, name, mimeType, modifiedTime, webViewLink, owner or shared drive, and folder. '
-        + 'If nothing fits, search again with fewer or other words before saying the file is not there. Read a result with drive_read.',
+        + 'If nothing fits, search again with fewer or other words before saying the file is not there. Read a result with drive_read. '
+        + 'A browser task (browser_task) is not signed in to this person\'s Google, so it cannot open their Drive or Gmail: never use one to read their Drive files.',
       input: { query: z.string(), max: z.number().int().max(30).optional() },
       run: drive((u, a) => g.driveSearch(u, a)),
     },
     {
       name: 'drive_read',
       description: 'Read the text of a Drive file by id (also in shared drives): Google Docs and Slides as text, Sheets as CSV, '
-        + 'and uploaded PowerPoint, Word, Excel, PDF and Hangul files (.pptx, .docx, .xlsx, .pdf, .hwpx) as their extracted text — a slide deck\'s slides in order. '
-        + 'The result says when a file is too large or has no readable text (too_big, no_text).',
+        + 'and uploaded PowerPoint, Word, Excel, PDF and Hangul files (.pptx, .docx, .xlsx, the old .ppt, .doc and .xls, .pdf, .hwpx) as their extracted text — a slide deck\'s slides in order. '
+        + 'The result says when a file is too large, has no readable text or is locked with a password (too_big, no_text, encrypted).',
       input: { fileId: z.string() },
       run: drive((u, a) => g.driveRead(u, a)),
     },
