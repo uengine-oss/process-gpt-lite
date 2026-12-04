@@ -27,6 +27,6 @@
 ### 시험
 
 - 단위 `server/test/mailReplyAsk.test.js` MQ-U-01~07(모델 · DB 없이) — 통과.
-- 통합 `server/test/mailReplyAsk.integration.test.js` MQ-I-01~04(개발 DB · 가짜 모델) — 이번 회차에는 공용 Docker VM이 멈춰 실행하지 못했다.
-- 화면 `e2e/tests/feature/mail-reply-ask.spec.js` F-MQ-01~05, `mail-reply.spec.js` F-ML-08 — 같은 이유로 실행하지 못했다. 대신 시트를 가짜 저장소(서버 대역)로 띄워 390 · 1280, 밝은 · 밤 테마에서 질문 화면 → 말로 답하기 → 칸 채움 → 「답장 쓰기」 → 「답 고치기」 → 새 초안까지 확인했다.
-- 실제 모델 측정은 아직 하지 못했다(개발 환경의 모델 키 만료).
+- 통합 시험 `server/test/mailReplyAsk.integration.test.js` MQ-I-01~04(개발 DB · 가짜 모델) — 4/4 통과(12-04 밤, Docker 복구 후).
+- 화면 시험 `e2e/tests/feature/mail-reply-ask.spec.js` F-MQ-01~05, `mail-reply.spec.js` F-ML-01~08 — 13/13 통과. 처음 실행에서는 F-MQ-04가 넓은 화면에서도 휴대폰용 「홈」 탭을 누르려다 실패했다. 탭은 휴대폰 너비에서만 누르도록 시험을 수정했다.
+- 실제 모델(개발 게이트웨이 `frentis-ai-model` — 앞서 「키 만료」로 적은 것은 잘못이며, 키는 유효했다)로 세 가지 사례를 실행했다. 결정이 필요한 메일 → 질문 화면(질문 4개: 참석 · 날짜 · 인원 · 장비), 인사 메일 → 바로 초안(빈칸 0), 비밀번호 · 인증 코드를 요구하는 메일 → 묻지 않고 거절하는 초안. 질문이 나온 사례의 plan 호출에는 약 60초(추론 모델)가 걸렸다.

@@ -38,4 +38,4 @@ cd server && node --test test/mailReplyAsk.test.js && node --test --test-concurr
 cd e2e && RT_WORKERS=1 PGPT_URL=http://localhost:5202 API_URL=http://127.0.0.1:8795 npx playwright test --project=feature tests/feature/mail-reply-ask.spec.js tests/feature/mail-reply.spec.js
 ```
 
-`results/`: 시험 출력과 휴대폰 화면 사진. `results/mail-reply-ask/`: 먼저 묻고 쓰기의 화면 사진 — 12-04 회차는 개발 DB 가 멈춰 Playwright 대신 시트를 가짜 저장소(서버 대역)로 띄워 찍은 것이다(`ask-*`).
+`results/`: 시험 출력과 휴대폰 화면 사진. `results/mail-reply-ask/`: 먼저 묻고 쓰기의 시험 결과 — `unit-int.txt`(MQ-U 7/7 · MQ-I 4/4), `e2e.txt`(F-MQ-01~05 · F-ML-01~08 13/13, 12-04 밤), Playwright 화면 `f-mq-*.png`(가짜 모델이라 기본 밤 테마). `ask-*`는 이전 회차에 개발 DB가 중단되어 시트를 가짜 저장소(서버 대역)로 실행해 촬영한 확인 화면이다.

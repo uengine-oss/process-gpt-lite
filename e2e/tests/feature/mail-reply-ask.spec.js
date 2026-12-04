@@ -106,7 +106,8 @@ async function mailCard(pageAs, db, area, { mail = ASK_MAIL, viewport = PHONE, s
   const drafts = []
   page.on('request', (r) => { if (r.url().endsWith(`/api/actions/${a.id}/reply-draft`)) drafts.push(r.postDataJSON?.() || null) })
   await page.goto('/chat')
-  await page.locator('.seg button').filter({ hasText: '홈' }).click()
+  // a phone shows Home behind its 홈 tab; a wide screen has Home beside the chat (no tabs)
+  if (viewport.width <= 760) await page.locator('.seg button').filter({ hasText: '홈' }).click()
   const card = page.locator('[data-test="action-card"]').filter({ hasText: text })
   await expect(card).toBeVisible()
   return { page, u, a, card, drafts }
