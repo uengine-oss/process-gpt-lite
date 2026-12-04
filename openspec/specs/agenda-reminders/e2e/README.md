@@ -117,7 +117,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/agend
 | 단위 `agenda-nosql.test.js` | 3/3 통과 |
 | 통합 `agenda-trip.integration.test.js` | 9/9 통과 |
 | Playwright F-AG-09 · 10 | 통과(F-AG-01~10, 10/10) |
-| 실제 모델 평가 | 하지 않음(남은 일) |
+| 실제 모델 평가(`results/trip-eval.json`, 운영 판정 모델 frentis-ai-model) | 처음 6/7(아침 특강을 교통편만으로) → 판단 안내를 더한 뒤 3회 모두 7/7 |
 
 | 스펙 시나리오 | 시험 |
 |---|---|
@@ -160,6 +160,6 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/agend
 - 열어 둔 대화방은 약속이 생긴 뒤 다시 열어야 메시지 아래 표시가 보인다(실시간으로 붙이지 않음).
 - Process GPT 화면에서 쓴 메시지를 방 피드로 읽는 경로(`PRO_BACKGROUND` 서버의 LISTEN)는 화면 시험에서 쓰지 않았다. 피드가 호출하는 함수는 Lite 메신저가 호출하는 함수와 같다.
 - 하루 단위의 실제 시간 흐름(실제 시계에 따라 알림 발송)은 시험 시계로만 확인했다. 운영 서버의 1분 주기 발송(`startAgendaTicker`)은 화면 시험에 쓰지 않았다.
-- 출장 준비의 실제 모델 평가(`TRIP_EVAL=1`)는 이번에 돌리지 않았다. 문턱 0.5 · 0.4는 가짜 모델 사례로만 확인했다.
+- 출장 준비의 실제 모델 평가(`TRIP_EVAL=1`)에서 당일치기 사례의 숙소 무게가 0.32~0.35로 문턱 0.4에 가깝다. 실제 메일로 쌓이는 판정을 보고 다시 본다.
 - 「숙소 알아봐 줘」가 실제 에이전트(deepagents)로 알아본 결과는 확인하지 않았다. 통합 시험은 가짜 에이전트, 화면 시험은 에이전트가 없는 스택이다.
 - 영어 화면의 「출장 준비」 카드(서버 글과 화면 사전은 영어가 있음).

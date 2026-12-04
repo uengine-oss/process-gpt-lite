@@ -274,7 +274,7 @@ onMounted(async () => {
     app.dockOpen = false
     api('/onboard/intro', { method: 'POST' })
   }
-  if (app.me.profile?.place == null && sky.place) api('/profile', { method: 'POST', body: { lat: sky.place.lat, lon: sky.place.lon, place: sky.place.place } })
+  if (app.me.profile?.place == null && sky.place && !sky.place.fallback) api('/profile', { method: 'POST', body: { lat: sky.place.lat, lon: sky.place.lon, place: sky.place.place } })
 })
 onBeforeUnmount(() => { window.removeEventListener('pgl:open-notification', openNotification); clearInterval(poll); setViewing(null) })
 
