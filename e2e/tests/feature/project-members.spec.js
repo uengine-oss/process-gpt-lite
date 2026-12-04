@@ -19,13 +19,16 @@
 // 자기 스택(lib/localStack.js: 회사 project-members-ui 의 BFF + Vite — 8791 · 5191 에서 빈 곳)을 띄우고 지운다. 가짜 모델 · 가짜 deepagents 는 이 파일이
 // 빈 포트에 띄운다. 사람 · 회사는 지어낸 것이다(한서윤 · 문태오 · 윤하람 · 서지안 · 백도현, 가람컨설팅).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-members.spec.js
-import { test, expect } from '@playwright/test'
+import { test, expect as baseExpect } from '@playwright/test'
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
 
-test.describe.configure({ mode: 'serial' })
+test.describe.configure({ mode: 'serial', timeout: 600_000 })
+// (a busy Mac answers slowly: each check waits up to 30 s, not Playwright's 5 s; actions · pages · pictures longer too)
+const expect = baseExpect.configure({ timeout: 30_000 })
+test.use({ actionTimeout: 60_000, navigationTimeout: 120_000 })
 const SHOTS = path.join(REPO, 'openspec/specs/project-room/e2e/results')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
@@ -78,12 +81,14 @@ test.beforeAll(async ({ browser }) => {
     PRO_DEEPAGENTS_URL: `http://127.0.0.1:${agentPort}`, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_JUDGE_URL: NOWHERE, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '',
   } })
   console.log(`[project-members] stack on BFF ${S.apiPort} · web ${S.webPort}`)
-  SEO = await S.person(`pro-members-${TENANT}-owner@uengine.org`, '한서윤')
-  TAEO = await S.person(`pro-members-${TENANT}-lead@uengine.org`, '문태오')
-  HARAM = await S.person(`pro-members-${TENANT}-haram@uengine.org`, '윤하람')
-  JIAN = await S.person(`pro-members-${TENANT}-jian@uengine.org`, '서지안')
-  DOHYUN = await S.person(`pro-members-${TENANT}-dohyun@uengine.org`, '백도현')
-  for (const p of [SEO, TAEO, HARAM, JIAN, DOHYUN]) await S.join(p)
+  // (a busy Mac: a sign-in right after the BFF came up can be cut off — ECONNRESET — asked again, a few times)
+  const again = async (fn) => { for (let i = 0; ; i++) { try { return await fn() } catch (e) { if (i >= 4 || e.status) throw e; await new Promise((r) => setTimeout(r, 3000)) } } }
+  SEO = await again(() => S.person(`pro-members-${TENANT}-owner@uengine.org`, '한서윤'))
+  TAEO = await again(() => S.person(`pro-members-${TENANT}-lead@uengine.org`, '문태오'))
+  HARAM = await again(() => S.person(`pro-members-${TENANT}-haram@uengine.org`, '윤하람'))
+  JIAN = await again(() => S.person(`pro-members-${TENANT}-jian@uengine.org`, '서지안'))
+  DOHYUN = await again(() => S.person(`pro-members-${TENANT}-dohyun@uengine.org`, '백도현'))
+  for (const p of [SEO, TAEO, HARAM, JIAN, DOHYUN]) await again(() => S.join(p))
   ;[PRJ] = await S.q(`insert into pro_threads(user_id,kind,title,conversation_id) values ($1,'project',$2,$3) returning *`, [SEO.id, TITLE, `pm-ui-${Date.now().toString(36)}`])
   await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'user','text',$2, now() - interval '2 minutes')`, [PRJ.id, { text: '가람컨설팅 제안서 목차를 잡아 줘', typed: true }])
   ;[ANS] = await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'agent','text',$2, now() - interval '1 minute') returning id`, [PRJ.id, { text: ANSWER }])
@@ -130,12 +135,12 @@ async function open(browser, who, opts, { theme = 'light' } = {}) {
   return p
 }
 const calm = (p) => p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity).map((a) => a.finished.catch(() => {}))), new Promise((ok) => setTimeout(ok, 1500))]))
-const shot = async (p, name) => { await calm(p); await p.waitForTimeout(200); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }) }
+const shot = async (p, name) => { await calm(p); await p.waitForTimeout(200); await p.screenshot({ path: path.join(SHOTS, `${name}.png`), timeout: 60_000 }) }
 const noSideScroll = async (p) => expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(await p.evaluate(() => window.innerWidth) + 1)
 // The project's people (2026-12-05): in the files' box — the right column's list where the page has room, else the pile by the composer,
 // opened. → the people group (data-test project-members)
 async function people(p) {
-  await p.locator('[data-test="pile"], [data-testid="artifact-list"]').first().waitFor({ timeout: 30000 })
+  await p.locator('[data-test="pile"], [data-testid="artifact-list"]').first().waitFor({ timeout: 90000 })
   const inList = p.locator('[data-testid="artifact-list"] [data-test="project-members"]')
   if (await p.locator('[data-testid="artifact-list"]').count()) { await inList.waitFor({ timeout: 15000 }); return inList }
   const pile = p.locator('[data-test="pile"]')
