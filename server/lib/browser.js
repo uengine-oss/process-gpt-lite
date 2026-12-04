@@ -260,10 +260,15 @@ export const mediaType = (name) => MEDIA[String(name).split('.').pop().toLowerCa
 async function keepDownload(userId, ln, file) {
   const task = ln?.task
   if (!task) return
+  // (a look that keeps no files — lookOnly: what a site sends is left where it is)
+  if (task.lookOnly) { task.notes.push(L(`${file?.name || '파일'}: 이 작업은 파일을 받지 않아 두고 왔어요`, `${file?.name || 'a file'}: not kept — this look keeps no files`)); return }
   const job = keepDownloadFor(userId, task, file)
   ;(task.pending ||= new Set()).add(job)
   try { await job } finally { task.pending.delete(job) }
 }
+// a message a task posts in the chat: in its own conversation when it has one (task.context — a look filed aside: lib/agenda/trip.js), so none
+// of it lands in the conversation the person is in
+export const postFor = (task, kind, content, post = addMessage) => post(task.userId, task.threadId, 'agent', kind, task?.context ? { ...content, context: task.context } : content)
 // A file the site sent with no name of its own — no extension: Playwright's 「download」 — is named after the page it came from (its
 // title, as the page gives it), in characters a file name can hold; a file the site named keeps its name. (A format rule: whether a name
 // has an extension, which characters a file name cannot hold — scripts/format-rules-allowlist.json.)
@@ -294,7 +299,7 @@ async function keepDownloadFor(userId, task, file) {
     const saved = await saveAttachment({ id: userId }, name, type, data)
     // (which task brought it back, and how — a file that turns up late under a wrong answer is otherwise a stranger: 「이건 아마 다른 걸 거야」)
     const fromTask = { title: String(task.title || '').slice(0, 80), by: byPerson ? 'person' : 'agent' }
-    await addMessage(userId, task.threadId, 'agent', 'file', { name: saved.name, url: saved.url, size: saved.size, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}), taskId: task.id, fromTask })
+    await postFor(task, 'file', { name: saved.name, url: saved.url, size: saved.size, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}), taskId: task.id, fromTask })
     ;(task.downloads ||= []).push(saved.name)
     // (every file the task kept, for its result: an agent that asked for the task reads it from there — mcp/connectors/browser.js)
     ;(task.kept ||= []).push({ name: saved.name, url: saved.url, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}) })
@@ -304,7 +309,7 @@ async function keepDownloadFor(userId, task, file) {
     const why = e.status === 413 ? L('50MB보다 커서', 'it is over 50 MB') : e.message.slice(0, 60)
     task.notes.push(L(`${name} 파일을 받지 못했어요(${why})`, `Could not keep ${name} (${why})`))
     // the person hears it now, not only in the summary at the end
-    await addMessage(userId, task.threadId, 'agent', 'text', { text: L(`사이트에서 받은 「${name}」 파일을 채팅에 올리지 못했어요(${why}). 그 사이트에서 직접 받아 주세요.`, `I couldn't put the file "${name}" from the site in the chat (${why}). Please download it from the site yourself.`) }).catch(() => {})
+    await postFor(task, 'text', { text: L(`사이트에서 받은 「${name}」 파일을 채팅에 올리지 못했어요(${why}). 그 사이트에서 직접 받아 주세요.`, `I couldn't put the file "${name}" from the site in the chat (${why}). Please download it from the site yourself.`) }).catch(() => {})
   }
 }
 
@@ -612,7 +617,7 @@ async function onCapture(userId, s, ln, p) {
   const content = { kind: p.kind, site, mode: 'capture', itemId: item.id, label: item.label, taskId: ln?.task?.id, state: 'pending' }
   const prev = s.captures.get(item.id)
   if (prev) await updateMessage(userId, prev, content)
-  else s.captures.set(item.id, (await addMessage(userId, threadId, 'agent', 'vault', content)).id)
+  else s.captures.set(item.id, (await addMessage(userId, threadId, 'agent', 'vault', ln?.task?.context ? { ...content, context: ln.task.context } : content)).id)
 }
 
 // Who never opens the network of the PC the task runs on (localhost, 10/8, 192.168/16, intranet names): a task nobody watches, one that
@@ -1380,7 +1385,7 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
 // context: the conversation of its own the card is filed in, in the main chat ({conversationId, action: 'aside', …} — lib/ownConversations.js)
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', context = null }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', context = null, lookOnly = false }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1418,7 +1423,16 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // 팟캐스트」: picking the Drive file in NotebookLM's source picker waited for approval), and one that only read because the company's
   // guardrail blocks working as the person would have worked as them. No carry (a turn nobody typed): it only reads, as it did.
   let carried = false
-  if (earlier && e.byAgent) {
+  // a look this server started itself (lookOnly — 출장 준비's 「숙소 알아봐 줘」, lib/agenda/trip.js lookArgs) goes on as the same look whatever
+  // is said: nobody watching, no saved sign-in, no site, words or files of the person's, filed in its own conversation, no files kept — never
+  // carried over to work as the person
+  if (earlier && e.lookOnly) {
+    lookOnly = true; byAgent = true; unattended = true; own = false; noVault = true
+    sites = []; confined = null; confinedBy = ''; askFirst = ''; uploadSites = null; sharedHosts = null; said = []; saidOwn = []; files = []
+    readOnlyWhy = e.readOnlyWhy || readOnlyWhy
+    if (!context && e.context?.action === 'aside') context = e.context
+    if (withoutReadOnly(goal) === goal) goal += readOnlyNote()
+  } else if (earlier && e.byAgent) {
     const words = await cardWords(userId, earlier).catch(() => [])
     if (e.readOnly || (!(Array.isArray(e.sites) && e.sites.length) && !Array.isArray(e.confined))) {
       carried = true
@@ -1470,6 +1484,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     ...(conv && !String(conv).startsWith('none:') ? { conv: String(conv) } : {}),
     // (context: a conversation of its own in the main chat the card is filed in — lib/ownConversations.js aside; 출장 준비's look, lib/agenda/trip.js)
     ...(context?.action === 'aside' && context.conversationId ? { context } : {}),
+    // (lookOnly: a look this server started itself — it goes on only as the same look, and keeps no file: see the resume above)
+    ...(lookOnly ? { lookOnly: true } : {}),
     ...(askFirst && !unattended ? { askFirst, askedOk: false } : {}),
     ...(byAgent ? { byAgent: true, sites, ...((ownWords) => (Array.isArray(ownWords) ? { said: ownWords.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}))(Array.isArray(saidOwn) ? saidOwn : said), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   // (held: this server holds it — lib/browserLease.js; written again at once on the database's clock, and every beat while it is under way)
@@ -1567,7 +1583,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   })
   const task = { id: card.id, userId, threadId, goal, files, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
     // a resumed task's log goes on from what it did (its summary lists both); one that carries on starts its own
-    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && !unattended && Array.isArray(confined) ? confined : null, confinedBy: confinedBy || null, uploadSites: Array.isArray(uploadSites) ? uploadSites : null, sharedHosts: Array.isArray(sharedHosts) ? sharedHosts : null, noVault: !!noVault || fresh, sites, fresh, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
+    log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && !unattended && Array.isArray(confined) ? confined : null, confinedBy: confinedBy || null, uploadSites: Array.isArray(uploadSites) ? uploadSites : null, sharedHosts: Array.isArray(sharedHosts) ? sharedHosts : null, noVault: !!noVault || fresh, sites, fresh, lookOnly: !!lookOnly, context: context?.action === 'aside' && context.conversationId ? context : null, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
     gates, guarded, gatedUrl: null, walls: {}, stale: 0, prev: null, stuckWaits: 0, judged: null, skill: sk?.name || null, signIn: sk?.signIn || '',
     // cancel ends whatever step is under way (abort), 다시 시도 only the current one (retry, per turn)
     abort: new AbortController(), retry: null, signal: null,
@@ -2258,8 +2274,8 @@ async function closingSummary(messages, task) {
 function logAction(task, name, a, out) {
   const els = task.lastSnap?.els || []
   const label = (i) => { const e = els.find((x) => x.i === i); return e ? (e.text || e.name || e.tag || `#${i}`).slice(0, 40) : `#${i}` }
-  // a refused or impossible step is not an action taken; asking the person always is
-  const ok = ['approve', 'need_user', 'need_login', 'login_failed', 'need_secret'].includes(name) || !/^(error|refused|not pressed|no (card|credential)|the saved)/.test(String(out))
+  // a refused or impossible step is not an action taken; asking the person always is (not saved: a look that keeps no files — lookOnly)
+  const ok = ['approve', 'need_user', 'need_login', 'login_failed', 'need_secret'].includes(name) || !/^(error|refused|not pressed|not saved|no (card|credential)|the saved)/.test(String(out))
   const line = {
     goto: () => L(`${hostOf(a.url)} 열기`, `Open ${hostOf(a.url)}`),
     click: () => L(`'${label(a.i)}' 누르기`, `Click '${label(a.i)}'`),
@@ -3564,8 +3580,9 @@ async function doAct(s, task, name, a) {
     case 'wait_for_page': return waitForPage(s, task, a)
     // (a task with no chat in Lite has nobody to tell here: what it found goes in a note or the summary)
     case 'tell_user': if (!task.threadId) return 'not shown: this task has no chat to tell; record what matters with note, or say it when you finish'
-      await addMessage(task.userId, task.threadId, 'agent', 'text', { text: String(a.text || '').slice(0, 600) }); return 'told'
-    case 'save_pdf': return pagePdf(d, task, a.name)
+      await postFor(task, 'text', { text: String(a.text || '').slice(0, 600) }); return 'told'
+    case 'save_pdf': if (task.lookOnly) return 'not saved: this look keeps no files; record what matters with note'
+      return pagePdf(d, task, a.name)
     case 'pick_file': return pickFile(s, task, a.want)
     case 'attach_file': {
       // only this task's own files — what the person attached to it, or one pick_file or save_pdf gave it (never a file by name from
@@ -3873,7 +3890,7 @@ export async function pagePdf(d, task, name, { keep = (key, buf) => P.put(key, b
   const key = pdfKey(task.userId)
   const buf = Buffer.from(data)
   await bounded(keep(key, buf), 30000, { label: 'store' })
-  await post(task.userId, task.threadId, 'agent', 'file', { name: fileName, private: { key }, ext: 'pdf', size: buf.length, type: 'application/pdf', taskId: task.id })
+  await postFor(task, 'file', { name: fileName, private: { key }, ext: 'pdf', size: buf.length, type: 'application/pdf', taskId: task.id }, post)
   const replaced = (task.files || []).filter((f) => BF.sameName(f.name, fileName))
   for (const f of replaced) for (const k of [...(task.uploadOk || [])]) if (k.startsWith(`${fileId(f)}\n`)) task.uploadOk.delete(k)
   task.files = [...(task.files || []).filter((f) => !replaced.includes(f)), { name: fileName, private: { key }, size: buf.length, type: 'application/pdf', origin: 'made', cid: `made:${key}` }]
@@ -4031,7 +4048,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   // the card asks the person: not a stall the watchdog should report
   task.dog?.hold()
   // the card goes up first, so whoever sees "needs input" also finds what to answer
-  const posted = message ? await addMessage(task.userId, task.threadId, 'agent', message[0], { ...message[1], taskId: task.id, state: 'pending' }) : null
+  const posted = message ? await postFor(task, message[0], { ...message[1], taskId: task.id, state: 'pending' }) : null
   if (posted && task.asking) task.asking.card = posted.id
   const askedAt = Date.now()
   const locked = !!task.asking?.locked

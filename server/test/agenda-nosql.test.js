@@ -6,6 +6,8 @@
 //   AG-NS-04 출장 준비의 답(「이미 했어요」 · 「필요 없어요」 · 「숙소 알아봐 줘」)이 출장 준비 테이블이 없다는 오류를 만나면 출장 준비만 쉰다 —
 //            약속 알림은 그대로(검토 L1)
 //   AG-NS-05 약속 알림 설정을 저장할 때 067 의 열이 없다는 오류(42703 — pro_profile.agenda)도 한 번만 말하고 조용히(검토 L4)
+//   AG-NS-06 열이 없다는 오류(42703)라도 067 이 더하는 열(pro_profile.agenda · pro_agenda_trips.pending)이 아니면 조용히 넘기지 않는다 —
+//            코드의 실수는 그대로 드러난다(확인 검토 사소)
 // Run: node --test test/agenda-nosql.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -131,5 +133,23 @@ test('AG-NS-05 약속 알림 설정 저장이 067 의 열이 없다는 오류(42
   assert.equal(said.length, 1, JSON.stringify(said))
   assert.match(said[0], /067_agenda\.sql/)
   assert.equal(S.absent('agenda'), true)
+  S._forgetMissing()
+})
+
+test('AG-NS-06 067 이 더하는 열이 아닌 열이 없다는 오류(42703)는 조용히 넘기지 않는다', () => {
+  S._forgetMissing()
+  const before = warned.length
+  const col = (m) => Object.assign(new Error(m), { code: '42703' })
+  // 067's own columns: a database that has not run it yet
+  assert.equal(S.notYet(col('column "agenda" of relation "pro_profile" does not exist')), true)
+  assert.equal(S.notYet(col('column "pending" does not exist')), true)
+  assert.equal(S.notYet(col('column t.pending does not exist')), true)
+  // any other column: a mistake in the code — it surfaces as an error (not quiet, nothing said about 067)
+  for (const m of ['column "titel" does not exist', 'column i.starts_att does not exist', 'column "agendas" of relation "pro_profile" does not exist']) {
+    assert.equal(S.notYet(col(m)), false, m)
+    assert.equal(S.missing(col(m)), false, m)
+  }
+  assert.equal(warned.length, before, '067 에 대해 아무 말도 하지 않는다')
+  assert.equal(S.absent('agenda'), false)
   S._forgetMissing()
 })

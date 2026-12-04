@@ -32,12 +32,18 @@ export const VISIBLE = (t, u) => `i.tenant_id = ${t} and ${u}::uuid = any(i.part
 // Every agenda path stays quiet then: Home gets no plans and no cards, the minute loop sends nothing, the mail and room readings do not run
 // (no model is asked), and the server says so once per process and part. It looks again every 10 minutes (the SQL may run while it is up).
 // part: 'agenda' (the plans, their reminders, the settings' column — pro_agenda_items …, pro_profile.agenda) | 'trip' (출장 준비 —
-// pro_agenda_trips). A table not there (42P01) or a column of SQL 067's not there yet (42703 — pro_profile.agenda, a column 067 added to the
-// trips later) is the same: 067 has not run, or not this version of it
+// pro_agenda_trips). A table not there (42P01) or one of the columns SQL 067 adds to a table that may be there before it — LATE_COLUMNS:
+// pro_profile.agenda, pro_agenda_trips.pending (a later version of 067) — not there yet (42703) is the same: 067 has not run, or not this
+// version of it. A 42703 about any other column is a bug of the code, and is thrown as any error is (confirmation review)
+const LATE_COLUMNS = new Set(['agenda', 'pending'])
+// (the column the database names in its own 42703 message: 「column "x" …」 · 「column t.x …」)
+export const columnOf = (e) => /column "?(?:\w+\.)?(\w+)"?/.exec(String(e?.message || ''))?.[1] || ''
+// an error that says SQL 067 (this version of it) has not run here
+export const notYet = (e) => e?.code === '42P01' || (e?.code === '42703' && LATE_COLUMNS.has(columnOf(e)))
 const gone = new Map() // part → when its table was last found missing
 const told = new Set()
 export function missing(e, part = 'agenda') {
-  if (!['42P01', '42703'].includes(e?.code)) return false
+  if (!notYet(e)) return false
   gone.set(part, Date.now())
   if (!told.has(part)) {
     told.add(part)

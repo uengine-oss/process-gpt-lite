@@ -73,6 +73,8 @@ watch(() => app.tripFocus, async (id) => {
         <p v-if="run" class="run" :class="run.status" role="status" data-test="trip-run" :data-status="run.status">
           <template v-if="run.status === 'running'"><span class="shimmer-text">알아보는 중…</span></template>
           <button v-else-if="run.status === 'done'" class="link press" data-test="trip-result" @click="openResult">알아본 결과 · 열기</button>
+          <!-- (its budget of actions ran out before it had a result: said as such, and 「다시 알아봐 줘」 starts it again) -->
+          <template v-else-if="run.limit">알아보다가 멈췄어요</template>
           <template v-else>알아보지 못했어요</template>
         </p>
         <div class="btns">

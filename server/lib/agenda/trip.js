@@ -3,8 +3,7 @@
 // rules.json trip).
 // A plan made or changed (lib/agenda/store.js applyOps) is weighed for each person it is for: does it take them away from where they usually
 // are, and overnight? When it does, they get a 「출장 준비」 card on Home — 「숙소 · 교통 예약이 필요해 보여요」 — with 「숙소 알아봐 줘」 (a look
-// that only reads public web pages: one browser task of this server's own, with nothing of the person's — never an agent turn with their
-// tools), 「이미 했어요」 and 「필요 없어요」; a notice soon after (in the daytime), and while nobody answered, the mornings D-7 and D-3
+// that only reads public web pages: one browser task of this server's own, with none of the person's tools and nothing of theirs), 「이미 했어요」 and 「필요 없어요」; a notice soon after (in the daytime), and while nobody answered, the mornings D-7 and D-3
 // (lib/agenda/fire.js).
 //   tripState  — what the model is shown: the plan (title · when · how long · where · notes), where the person usually is (their profile's
 //                place — or 「모름」), and the words the plan was read from (cut short)
@@ -272,10 +271,12 @@ async function owe(item, userId, row, { reopen = false, why = 'read', words = ''
 // → the row, or null (no longer owed on that version)
 async function settle(item, row, j, { base, words, now, rules, why = 'read', version = item.version }) {
   const uid = String(row.user_id)
+  // (only onto the row as it was read before the model was asked — its state too: an answer or a 「숙소 알아봐 줘」 pressed while the model
+  // was thinking is the person's, and a judgment made before it never overwrites it — confirmation review)
   if (!j) {
     const [t] = await q(`update pro_agenda_trips set history = history || $4::jsonb, updated_at=now()
-                         where id=$1 and tenant_id=$2 and (pending is not null or state='unread') and version=$3 returning *`,
-    [row.id, T(), version, JSON.stringify([{ at: at(), op: why, version, state: 'unread', unread: true }])])
+                         where id=$1 and tenant_id=$2 and (pending is not null or state='unread') and version=$3 and state=$5 returning *`,
+    [row.id, T(), version, JSON.stringify([{ at: at(), op: why, version, state: 'unread', unread: true }]), row.state])
     return t || null
   }
   const was = row.state === 'unread' ? null : row.state
@@ -295,9 +296,9 @@ async function settle(item, row, j, { base, words, now, rules, why = 'read', ver
                          needs = case when $7 then needs else $8 end, odds = case when $7 then odds else $9 end, base = case when $7 then base else $10 end,
                          changed = case when $7 then changed else $11 end,
                          answer = case when $12 then null else answer end, run = case when $12 then null else run end
-                       where id=$1 and tenant_id=$2 and (pending is not null or state='unread') and version=$3 returning *`,
+                       where id=$1 and tenant_id=$2 and (pending is not null or state='unread') and version=$3 and state=$13 returning *`,
   [row.id, T(), version, item.version, state, JSON.stringify([entry]), kept, d.needs, { ...j.p, by: j.by, model: j.model || null, need: d.need, away: d.away },
-    base || '', changed, reopened])
+    base || '', changed, reopened, row.state])
   if (!t) return null
   if (state === 'open') await armTrip(item, uid, { now, fresh, rules })
   else if (state === 'none') await disarmTrip(item.id, uid, 'no_trip')
@@ -343,7 +344,7 @@ export async function afterOps(done, { words = '', now = new Date(), skill = nul
       out.push({ item: item.id, owed: users })
       if (users.length) owed.push({ item, users })
     } catch (e) {
-      if (['42P01', '42703'].includes(e?.code)) throw e // (no 출장 준비 table yet: said once by the caller — lib/agenda/store.js missing)
+      if ((await import('./store.js')).notYet(e)) throw e // (no 출장 준비 table yet: said once by the caller — lib/agenda/store.js missing)
       console.warn('[agenda] trip after', item?.id, String(e.message).slice(0, 160))
     }
   }
@@ -453,9 +454,11 @@ const badgeOf = (date) => {
   const wd = new Date(`${date}T00:00:00Z`).getUTCDay()
   return { d: `${m}/${d}`, w: L(KO_DAY[wd], E.WEEKDAY_EN[wd]) }
 }
-// a look still 'running' long after it began: this server stopped before it ended (a restart) — taken as over, so the card offers it again
+// a look still 'running' with no sign of life for long: the server running it stopped before it ended (a restart) — taken as over, so the card
+// offers it again. A look under way says it is alive every BEAT_MS (run.beat — however long it waits in line or works)
 export const STALE_MS = 20 * 60_000
-export const staleRun = (run, now = new Date()) => run?.status === 'running' && new Date(now).getTime() - Date.parse(run.at || 0) > STALE_MS
+export const BEAT_MS = 5 * 60_000
+export const staleRun = (run, now = new Date()) => run?.status === 'running' && new Date(now).getTime() - Date.parse(run.beat || run.at || 0) > STALE_MS
 export function tripView(item, t, { now = new Date() } = {}) {
   const lang = isEn() ? 'en' : 'ko'
   // (a plan read from a mail: its addresses are not shown as they are — remind.js hideUrls, as in the notices)
@@ -469,6 +472,7 @@ export function tripView(item, t, { now = new Date() } = {}) {
     line: needLine(t.needs || [], { sure: !!t.base, lang }), ...(t.base ? {} : { guess: guessLine(lang) }),
     lodging: (t.needs || []).includes('lodging'),
     ...(run ? { run: { status: stale ? 'failed' : run.status, conv: run.conv || null, title: run.title || '', at: run.at || null, endedAt: run.endedAt || null,
+      ...(run.limit && !stale ? { limit: true } : {}),
       ...(stale ? { stale: true, error: L('오래 끝나지 않아 멈춘 것으로 봤어요.', "It didn't finish for a long time, so it was taken as stopped.") }
         : run.error ? { error: String(run.error).slice(0, 160) } : {}) } } : {}),
     source: item.kind === 'room' ? { kind: 'room', roomId: item.roomId, messageId: item.messageIds[item.messageIds.length - 1] || null }
@@ -517,9 +521,10 @@ const DEFAULT_ASK = { ko: '{{needs}}을(를) 알아봐 주세요.\n\n약속 자�
 // (a value of the data block: one line, no backticks — nothing in it can end the block)
 const datum = (s, n) => clean(String(s ?? '').replace(/`/g, "'"), n)
 // what the look is asked, in the person's language (lang): the prompt (skill prompts trip-ask · trip-ask.en) with the plan as a JSON block of
-// data — its title and place (a mail's addresses hidden), when, how long, and where the person usually is. Never the plan's notes, and nothing
-// read from the words it came from: what a mail says is not an instruction to the look (independent review).
-export function askGoal(item, t, { lang = 'ko', template = '' } = {}) {
+// data — its title and place (a mail's addresses hidden), when, how long, and where the person usually is (home: their profile's place as
+// words — a city — never its coordinates). Never the plan's notes, and nothing read from the words it came from: what a mail says is not an
+// instruction to the look (independent review).
+export function askGoal(item, t, { lang = 'ko', template = '', home = '' } = {}) {
   const fromMail = item.kind === 'mail'
   const hide = (s) => (fromMail ? hideUrls(s, lang) : s)
   const en = lang === 'en'
@@ -530,25 +535,26 @@ export function askGoal(item, t, { lang = 'ko', template = '' } = {}) {
     ...(item.allDay ? { all_day: true } : { starts: item.start }),
     ...(len ? { minutes: len } : {}),
     place: datum(hide(item.location), 160) || (en ? '(not said)' : '(글에 없음)'),
-    usually_from: datum(t.base, 120) || (en ? '(not known — suggest from the plan alone)' : '(모름 — 약속만 보고 제안)'),
+    usually_from: datum(home, 80) || (en ? '(not known — suggest from the plan alone)' : '(모름 — 약속만 보고 제안)'),
   }
   return fill(template || DEFAULT_ASK[en ? 'en' : 'ko'], { needs: needWords(t.needs || [], lang), data: JSON.stringify(data, null, 2) })
 }
-// The look itself: one browser task of this server's own, and nothing else — no agent turn, so none of the person's tools (mail, Gmail,
-// Slack, GitHub, calendar, Drive, folders, asking a teammate …). It only reads (unattended: nobody is there for it), in a browser of its
+// The look itself: one browser task of this server's own, and nothing else — none of the person's tools (mail, Gmail, Slack, GitHub,
+// calendar, Drive, folders, asking a teammate …). It only reads (unattended: nobody is there for it), in a browser of its
 // own with nothing stored (byAgent + unattended — lib/browser.js takeBrowser fresh), with no saved sign-in whatever the company's setting
 // for runs nobody watches (noVault — PRO_BROWSER_TOOL_LOGINS is not read here), no files, no site of the person's (sites: []) and no words
 // of theirs to act on (saidOwn: []): a press or typing it is not judged to only look is not done (lib/browser.js effectGate — one that
 // would create, change, send or remove something, or that no judgment came for), and it runs in this server's browser, never the person's
-// PC, which does not open the server's own network (lib/privateNet.js). context: the conversation of its own it is filed in
-// (lib/ownConversations.js aside)
+// PC, which does not open the server's own network (lib/privateNet.js). lookOnly: it keeps no file (no download, no PDF), whatever it posts
+// goes to its own conversation, and 「다시 해」 on it runs the same look again — never anything that works as the person (lib/browser.js,
+// lib/agentBrowser.js retryRoute). context: the conversation of its own it is filed in (lib/ownConversations.js aside)
 export const lookArgs = ({ userId, threadId, goal, context = null, onCard = null }) => ({
-  userId, threadId, goal, startUrl: '', unattended: true, own: false, byAgent: true, noVault: true, sites: [], saidOwn: [], files: [],
+  userId, threadId, goal, startUrl: '', unattended: true, own: false, byAgent: true, noVault: true, lookOnly: true, sites: [], saidOwn: [], files: [],
   readOnlyWhy: 'a trip-prep look (출장 준비): it only reads public pages', ...(context ? { context } : {}), ...(onCard ? { onCard } : {}),
 })
 // 「숙소 알아봐 줘」: the look (lookArgs) for places to stay (and the trains or flights), in a conversation of its own in my chat; booking,
 // paying, signing up or sending are never its to do. The card says where the result is. deps (tests): {agent: {fileConversation},
-// browser: {runBrowserTask, readOnlyNote}, wait}
+// browser: {runBrowserTask, readOnlyNote}, wait, beatMs}
 export async function ask(viewer, session, itemId, deps = {}) {
   const { it, t } = await mine(viewer, itemId)
   const prev = t.run
@@ -562,12 +568,12 @@ export async function ask(viewer, session, itemId, deps = {}) {
   const threadId = (await mainThread(viewer.id)).id
   const conv = `trip-${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`
   const run = { status: 'running', at: at(), threadId, conv, title }
-  // one look at a time, even when two presses arrive together (a stale one — STALE_MS — may be taken over); a judgment still owed on the
-  // card no longer reopens it: the look is for the plan as it is now
-  const [claimed] = await q(`update pro_agenda_trips set state='asked', run=$4, answer=$5, history = history || $6::jsonb, updated_at=now(),
-                               pending = case when pending is null then null else pending || '{"reopen": false}'::jsonb end
+  // one look at a time, even when two presses arrive together (one with no sign of life for STALE_MS may be taken over); a judgment still
+  // owed on the card is dropped, as an answer drops it: the look is for the plan as it is now, and a judgment made before the press never
+  // turns the card back (settle)
+  const [claimed] = await q(`update pro_agenda_trips set state='asked', run=$4, answer=$5, history = history || $6::jsonb, updated_at=now(), pending=null, words=''
                              where id=$1 and tenant_id=$2 and user_id=$3 and (state='open' or (state='asked' and (coalesce(run->>'status', '') <> 'running'
-                               or (run->>'at')::timestamptz < now() - make_interval(secs => $7)))) returning *`,
+                               or coalesce(run->>'beat', run->>'at')::timestamptz < now() - make_interval(secs => $7)))) returning *`,
   [t.id, T(), viewer.id, run, { kind: 'ask', at: at() }, JSON.stringify([{ at: at(), op: 'ask', by: viewer.id }]), STALE_MS / 1000])
   if (!claimed) {
     const [cur] = await q('select run from pro_agenda_trips where id=$1 and tenant_id=$2 and user_id=$3', [t.id, T(), viewer.id])
@@ -575,33 +581,52 @@ export async function ask(viewer, session, itemId, deps = {}) {
   }
   await disarmTrip(it.id, viewer.id, 'answered')
   emit(viewer.id, 'agenda', {})
-  const goal = askGoal(it, t, { lang, template: sk.prompts[lang === 'en' ? 'trip-ask.en' : 'trip-ask'] })
-  const said = `${lodging ? L('숙소 알아봐 줘', 'Find me a place to stay') : L('교통편 알아봐 줘', 'Look into transport')} — ${head}`
-  const setRun = async (patch) => {
-    const [row] = await q(`update pro_agenda_trips set run = run || $3::jsonb, updated_at=now() where id=$1 and tenant_id=$2 and run->>'at' = $4 returning id`,
-      [t.id, T(), patch, run.at])
-    if (row) emit(viewer.id, 'agenda', {})
+  // where I usually am, as words only (the profile's place — never its coordinates)
+  const [pf] = await q('select place from pro_profile where user_id=$1', [viewer.id]).catch(() => [])
+  const goal = askGoal(it, t, { lang, template: sk.prompts[lang === 'en' ? 'trip-ask.en' : 'trip-ask'], home: pf?.place || '' })
+  // (my line in the chat is the button I pressed — nothing read from the mail or the room is put in my mouth; the plan goes in the data block)
+  const said = lodging ? L('숙소 알아봐 줘', 'Find me a place to stay') : L('교통편 알아봐 줘', 'Look into transport')
+  // (this run's writes only while it is still the card's run — conv: a press that took over a stale one has its own)
+  const setRun = async (patch, { quiet = false } = {}) => {
+    const [row] = await q(`update pro_agenda_trips set run = run || $3::jsonb, updated_at=now() where id=$1 and tenant_id=$2 and run->>'conv' = $4 returning id`,
+      [t.id, T(), patch, conv])
+    if (row && !quiet) emit(viewer.id, 'agenda', {})
+    return !!row
   }
+  // alive while it waits in line or works: the card never takes it for stopped
+  const beat = setInterval(() => { setRun({ beat: at() }, { quiet: true }).catch(() => {}) }, Math.max(10, Number(deps.beatMs) || BEAT_MS))
+  beat.unref?.()
   const job = (async () => {
     const A = deps.agent || await import('../agent.js')
     const B = deps.browser || await import('../browser.js')
     const { aside } = await import('../ownConversations.js')
-    const tag = aside({ conversationId: conv, title, kind: 'conversation' }, { named: true })
-    await addMessage(viewer.id, threadId, 'user', 'text', { text: said, trip: { itemId: it.id }, ...tag })
+    // (the first line names the conversation — its divider; the others are filed there with no title of their own)
+    const c = { conversationId: conv, title, kind: 'conversation' }
+    const named = aside(c, { named: true }), tag = aside(c)
+    await addMessage(viewer.id, threadId, 'user', 'text', { text: said, trip: { itemId: it.id }, ...named })
     if (A.fileConversation) await A.fileConversation(viewer, { conversationId: conv, title }, said)
     let r = null, why = ''
     try {
       r = await B.runBrowserTask(lookArgs({ userId: viewer.id, threadId, goal: `${goal}${B.readOnlyNote ? B.readOnlyNote() : ''}`, context: tag.context,
         onCard: (cardId) => { setRun({ cardId }).catch(() => {}) } }))
     } catch (e) { why = e.message; console.warn('[agenda] trip look', e.message) }
+    clearInterval(beat)
     const text = String(r?.summary || '').trim()
-    const ok = ['done', 'needs_review'].includes(r?.state) && !!text
+    // done with what it found · stopped part way (needs_review: its budget of actions ran out — not a result) · failed
+    const end = r?.state === 'done' && text ? 'done' : r?.state === 'needs_review' ? 'limit' : 'failed'
+    // a look another press took over (it had seemed stopped) says nothing: its card is not this one's any more
+    const [still] = await q(`select 1 from pro_agenda_trips where id=$1 and tenant_id=$2 and run->>'conv' = $3`, [t.id, T(), conv])
+    if (!still) { console.log(`[agenda] trip look ${conv} ended after another took its place — its result is not posted`); return }
     // what it found is said in that conversation, under the task's card (「알아본 결과 · 열기」 opens it there)
-    if (ok) await addMessage(viewer.id, threadId, 'agent', 'text', { text: text.slice(0, 4000), trip: { itemId: it.id }, ...tag })
-    if (ok && A.fileConversation) await A.fileConversation(viewer, { conversationId: conv, title }, said, text.slice(0, 2000))
-    await setRun({ status: ok ? 'done' : 'failed', endedAt: at(), ...(r?.taskId ? { cardId: r.taskId } : {}),
-      ...(ok ? {} : { error: (why || r?.reason || text || L('결과를 받지 못했어요.', 'No result came back.')).slice(0, 200) }) })
+    if (end === 'done') {
+      await addMessage(viewer.id, threadId, 'agent', 'text', { text: text.slice(0, 4000), trip: { itemId: it.id }, ...tag })
+      if (A.fileConversation) await A.fileConversation(viewer, { conversationId: conv, title }, said, text.slice(0, 2000))
+    }
+    await setRun({ status: end === 'done' ? 'done' : 'failed', endedAt: at(), ...(r?.taskId ? { cardId: r.taskId } : {}),
+      ...(end === 'limit' ? { limit: true, error: L('알아보다가 멈췄어요.', 'It stopped part way.') }
+        : end === 'failed' ? { error: (why || r?.reason || text || L('결과를 받지 못했어요.', 'No result came back.')).slice(0, 200) } : {}) })
   })().catch((e) => { console.warn('[agenda] trip look', e.message); return setRun({ status: 'failed', error: String(e.message).slice(0, 200), endedAt: at() }).catch(() => {}) })
+    .finally(() => clearInterval(beat))
   if (deps.wait) await job
   return { ok: true, run }
 }
