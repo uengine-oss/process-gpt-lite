@@ -1,6 +1,6 @@
 # 프로젝트에서 한 일 → 프로세스 지도 — 설계
 
-상태: 채택 · 결정 기록: D-1204-04 · 스펙: `openspec/specs/handover-recording` 「프로젝트에서 한 일도 단계로 남긴다」, `openspec/specs/mining-suggestion` 「새로 찾은 프로세스는 「새로 발견」으로 보인다」 · 「프로젝트에서 말로 프로세스 지도에 보낸다」 · 설계 노트: `docs/process-map/design.md` 2026-12-04 · PR: PR_MINING · 작업 보드: M-1204-04
+상태: 채택 · 결정 기록: D-1204-04 · 스펙: `openspec/specs/handover-recording` 「프로젝트에서 한 일도 단계로 남긴다」, `openspec/specs/mining-suggestion` 「새로 찾은 프로세스는 「새로 발견」으로 보인다」 · 「프로젝트에서 말로 프로세스 지도에 보낸다」 · 설계 노트: `docs/process-map/design.md` 2026-12-04 · PR: [#212](https://github.com/uengine-oss/process-gpt-lite/pull/212) · 작업 보드: M-1204-04
 
 ## Context
 
