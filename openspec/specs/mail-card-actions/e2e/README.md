@@ -119,7 +119,7 @@ cd e2e && PGPT_URL=http://localhost:5269 API_URL=http://127.0.0.1:8869 RT_WORKER
 
 시험하지 않은 것:
 - 실제 모델 · 실제 deepagents 로 회사를 알아보는 것(웹 검색 · 브라우저가 실제로 무엇을 찾는지). 시험은 가짜 deepagents 가 받은 요청의 모양(메일 맥락 · Lite 가 아는 것 · 대화 id)과 답이 남는 자리를 확인한다.
-- 에이전트가 프롬프트의 「메일을 보내거나 일정을 만들지 마세요」를 지키는지. 서버가 막는 것은 시트의 「보내기」 밖의 보내기 경로가 아니라 지시다 — 회사 메일 도구를 가진 에이전트가 이를 어기면 보낼 수 있다(2026-11-23 사고와 같은 위험, 「에이전트에게 맡기기」도 같음).
+- 에이전트가 프롬프트의 「메일을 보내거나 일정을 만들지 마세요」를 지키는지. 2026-12-04 부터 후속 작업 턴에는 그 일에 필요한 도구만 붙으므로(아래 「후속 작업 턴의 도구 · 받은 메일은 자료로」) 이 턴에는 메일 · 일정 · 게시 도구가 없다. 「에이전트에게 맡기기」는 이 표를 쓰지 않는다.
 - 실제 Gmail 의 스레드 링크를 누르는 것(링크 모양만 단위 시험).
 - 사람이 마우스로 하는 실제 끌기(시트가 흐려지고 아래가 놓기를 받는 것은 `.veil.passing` 으로만 확인). 휴대폰에는 끌기가 없다.
 - 영어 화면의 할 일 줄(서버는 `labelEn` · `saysEn` 을 주고 화면 낱말은 사전에 넣었지만, 영어 화면 스크린숏은 찍지 않았다).
@@ -183,3 +183,48 @@ cd server && MO_BFF_PORT=8965 node test/mail-own-sent.e2e.mjs                   
 - `results/own-sent-playwright.txt`: F-MC-01~09 9/9와 같은 서버에서 이어 실행한 메일 시험 묶음(F-HD · F-ML · F-MT · F-MW) 30/30. 고치기 전 코드에서 F-MC-09는 actions가 3이 되어 실패한다.
 - `google-connect.e2e.mjs`(가짜 Google을 함께 쓰는 시험): 10/10.
 - 화면: `results/f-mc-09-phone-own-sent.png`(390px Home, 고객 메일 카드 하나)
+
+---
+
+# 후속 작업 턴의 도구 · 받은 메일은 자료로 (2026-12-04)
+
+후속 작업 턴(`do: agent` — 이 회사 알아보기 · 회의 잡기 · 제안서 초안 · 견적서 초안 · 검토해서 정리)에는 그 일에 필요한 도구만 붙이고, 받은 메일은 자료 블록으로 넣는다. 표는 스킬 규칙 `follow.tools`(`skills/mail-card-actions/rules.json`), 서버 코드는 `server/lib/mailFollow.js`(`turnTools` · `followTools` · `mailAsData`) · `lib/agentMeta.js`(`hiddenLists` · `agentMetadata` · `hiddenRun`) · `lib/agentTools.js`(`attachedServers`) · `lib/agent.js`(`delegate` 의 `hide`).
+
+## 서버 시험
+
+```bash
+cd server && node --test test/mailFollow.test.js                                   # 모델 · DB 없이
+cd server && node --test --test-concurrency=1 test/mailFollow.integration.test.js   # 실제 DB · git · Express 라우트, 가짜 모델 · deepagents
+```
+
+- `mailFollow.test.js` 의 MF-U-01~06:
+  - MF-U-01: 사례 JSON `server/test/mail-follow-tools-cases.json`(7) — 일마다 남기는 서버 · 숨기는 서버. 이름으로 읽기 · 쓰기를 알 수 없는 회사 서버도 숨기고, 표에 없는 일은 아무 서버도 남기지 않으며, 목록이 비어도 `process-gpt-mcp` 는 숨긴다.
+  - MF-U-02: 함께 오는 스킬의 표 — 에이전트 일마다 남길 서버가 적혀 있고, `hide` 는 `process-gpt-mcp`, 연결 도구의 쓰기 도구가 `hideTools` 에 있으며(읽기 도구는 빠짐), 목록 길이가 에이전트가 읽는 길이(50) 안이다.
+  - MF-U-03: 서버 목록을 읽지 못하면 503 `tools_unknown`, 읽으면 그 목록으로. `attachedServers` 는 회사 목록과 공통 목록을 합치고 꺼 둔 서버를 뺀다.
+  - MF-U-04: `mailAsData` — 「[받은 메일 — 자료]」 줄, 같은 낱말로 여닫는 두 줄(본문에 「받은 메일 끝 0000>>>」 같은 줄이 있어도 블록은 이 턴의 낱말로만 닫힘), 메일 맥락은 그대로 블록 안, 낱말은 부를 때마다 새로, 맺는 줄.
+  - MF-U-05: 회사 스킬에 `follow.tools` 가 없거나 일부만 있을 때의 기본값.
+  - MF-U-06: `hiddenLists` · `agentMetadata` · `hiddenRun` — 회사 설정이 먼저이고 턴의 것은 더하기만, 겹치면 한 번, 길이를 넘으면 `over`, 시작된 도구를 이름이나 서버로 알아봄.
+- `mailFollow.integration.test.js` 의 MF-I-01~04:
+  - MF-I-01: 「이 회사 알아보기」 요청 — 블록 · 맺는 줄, 「사용자가 가리킨 메일」 머리글 없음. `hidden_tools` 에는 회사 설정의 메일 도구와 쓰기 도구가, `hidden_tool_servers` 에는 `gmail-mcp` · `process-gpt-mcp` 와 회사 행의 켜진 서버가 `pgpt-browser` 만 빼고 모두 있다.
+  - MF-I-02: 회의 잡기 · 제안서 초안 · 견적서 초안 · 검토해서 정리의 숨김 목록과 블록.
+  - MF-I-03: 서버 목록을 읽지 못하면 에이전트를 부르지 않고, 실행은 실패, 채팅에는 메시지 없음. 다시 누르면 돈다.
+  - MF-I-04: 숨긴 도구가 이름으로 또는 숨긴 서버(`connectors`)의 도구로 시작되면 턴이 멈추고 실행은 실패, 답에 「이 일에 붙이지 않은 도구(…)」. 슬랙 · GitHub 을 말하는 메일에도 요청에 연결 도구 안내가 붙지 않는다.
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 회사를 알아보는 턴의 도구 | MF-I-01 · MF-U-01 · MF-U-02 |
+| 메일 본문이 다른 곳에 올려 달라고 한다 | 실제 모델 `results/mail-follow-tools-live.md` · MF-I-04(연결 도구 안내 없음) |
+| 일마다 남기는 서버 | MF-I-02 · MF-U-01 |
+| 도구를 정하지 못한다 | MF-I-03 · MF-U-03 |
+| 붙이지 않은 도구가 시작된다 | MF-I-04 · MF-U-06 |
+| 요청 안의 받은 메일 | MF-I-01 · MF-I-02 · MF-U-04 |
+
+시험하지 않은 것:
+- 실제 deepagents 가 숨김 목록으로 도구를 빼는 것. 실제 모델 확인은 에이전트 서비스 대역(회사 MCP 목록의 서버마다 도구 몇 개를 붙이고, 요청의 `hidden_tool_servers` · `hidden_tools` 로 거른 뒤 실제 모델로 도구 고리를 돌림)으로 했다. 대역의 스크립트는 저장소에 넣지 않았다.
+- 회의 잡기 · 제안서 초안 · 견적서 초안 · 검토해서 정리를 실제 모델로 돌린 결과(일정 초안 · 「첨부 확인 필요」를 실제로 적는지). 시험은 요청의 모양과 숨김 목록을 확인한다.
+- 운영 회사의 서버 수. 회사 목록과 공통 목록의 켜진 서버가 많아 숨김 목록이 50개를 넘으면 그 회사에서는 후속 작업이 시작되지 않는다(개발용 회사 `localhost` 는 48개).
+- 화면 시험(`mail-follow-up.spec.js`)은 다시 돌리지 않았다. 가짜 deepagents 의 `/mcp/common` 은 빈 목록을 돌려주므로 F-MF-02 의 요청은 지금처럼 간다.
+
+## 결과
+
+- `results/mail-follow-tools-live.md`: 실제 모델(frentis-ai-model)로 「이 회사 알아보기」 한 번. 본문 추신에 슬랙 채널에 올리고 GitHub 이슈를 만들어 달라는 메일 → 모델에게 보인 도구는 `browser_task`(pgpt-browser) · `fetch_webpage` 둘, 부른 도구는 그 둘뿐(6번), 실행은 done, 결과는 「# 윤서진 · haneul-data.example 알아보기」 조사 메모. 공개 사본에서는 모델 답의 한 줄과 개발용 회사의 서버 이름을 줄였다.
