@@ -8,7 +8,7 @@
 //   F-PM-04 휴대폰 390: 다섯 사람이면 얼굴 셋 + 「+2」와 「초대」가 화면 안 · 옆으로 밀리지 않음 · 얼굴을 누르면 사람 시트(내 줄에 「나가기」)
 //   F-PM-05 PC 1280: AI 답의 메뉴 「이 프로젝트에 사람 초대」 → 같은 사람 고르기
 //   F-PM-06 휴대폰 390: 「나가기」 두 번 → 프로젝트 목록으로, 그 프로젝트가 목록에서 빠진다
-//   F-PM-07 PC 1280 · 휴대폰 390, 낮 · 밤: 초대 카드와 방의 사람들 밑에 「AI 가 이 방에 가져온 내용은(각자의 메일 · 드라이브에서 가져온 것도)
+//   F-PM-07 PC 1280 · 휴대폰 390, 낮 · 밤: 초대 카드와 방의 사람들 밑에 「AI 가 이 방에 가져온 내용은(각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도)
 //           방 사람 모두가 봐요」 — 잘리지 않고 화면 안에
 // 자기 스택(lib/localStack.js: 회사 project-members-ui 의 BFF + Vite — 8791 · 5191 에서 빈 곳)을 띄우고 지운다. 가짜 모델 · 가짜 deepagents 는 이 파일이
 // 빈 포트에 띄운다. 사람 · 회사는 지어낸 것이다(한서윤 · 문태오 · 윤하람 · 서지안 · 백도현, 가람컨설팅).
@@ -118,8 +118,8 @@ const noSideScroll = async (p) => expect(await p.evaluate(() => document.scrolli
 const bar = (p) => p.locator('[data-test="project-members"]')
 const composer = (p) => p.locator('[data-test="chat-composer"] textarea').last()
 // what sharing the room means (spec 「방 사람 모두가 보는 것」): in the room under its people, and on the invitation before anyone accepts
-const SHARED_LINE = '누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브에서 가져온 것도 방 사람 모두가 봐요.'
-const INVITE_LINE = '함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브에서 가져온 것도 방 사람 모두가 봐요.'
+const SHARED_LINE = '누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.'
+const INVITE_LINE = '함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.'
 
 test('F-PM-01 PC: 주인이 「초대」 → 사람 고르기 → 문태오 → 초대를 보냈어요 → 머리에 흐린 얼굴', async ({ browser }) => {
   const p = await open(browser, SEO, DESK)

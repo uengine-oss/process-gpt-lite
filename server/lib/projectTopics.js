@@ -267,7 +267,8 @@ export async function routeProject({ user, thread, text, ahead = [], except = nu
     const current = thread.conversation_id || null
     const owner = ownerOf(user.id, thread)
     const [topics, tasks, msgs] = await Promise.all([topicsOf(owner, thread.id), taskContexts(thread.id),
-      RO.roomMessages(thread.id, owner).catch((e) => { console.warn('[topics] room facts', e.message); return [] })])
+      // (as this turn's person sees the room: never another person's private card — its name, its mail's subject — in the router's facts)
+      RO.roomMessages(thread.id, owner, user.id).catch((e) => { console.warn('[topics] room facts', e.message); return [] })])
     const origin = topics.length ? null : await originTopic(user.id, thread).catch((e) => { console.warn('[topics] origin', e.message); return null })
     const facts = RO.topicFacts(msgs, { except, current })
     const contexts = routeContexts({ topics: origin ? [origin] : topics, ahead, tasks, facts })

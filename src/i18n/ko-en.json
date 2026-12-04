@@ -4322,8 +4322,8 @@
   "원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요": "Only the project owner edits the principles · you can read them",
   "초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.": "Once invited, they also see this project's earlier conversation and outputs.",
   "내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 · 폴더 권한은 주인이 초대할 때만 함께 가요.": "People you invite don't get edit rights on the project's folder · folder rights come only with the owner's invitation.",
-  "누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브에서 가져온 것도 방 사람 모두가 봐요.": "Whatever the AI brings into this room, whoever asked — even from their own mail or Drive — everyone in the room sees.",
-  "함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브에서 가져온 것도 방 사람 모두가 봐요.": "Once you join, whatever the AI brings into this room, whoever asked — even from their own mail or Drive — everyone in the room sees."
+  "누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.": "Whatever the AI brings into this room, whoever asked — even from their own mail, Drive or browser tasks — everyone in the room sees.",
+  "함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.": "Once you join, whatever the AI brings into this room, whoever asked — even from their own mail, Drive or browser tasks — everyone in the room sees."
  },
  "patterns": [
   [

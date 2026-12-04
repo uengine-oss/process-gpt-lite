@@ -16,12 +16,18 @@
 //   PM-I-11 바깥에서 보면: 없는 프로젝트와 남의 프로젝트는 같은 404 · 팀에서 빠지면 방에서도 빠지고 폴더 권한도 돌아간다
 //   PM-I-12 빠진 사람의 일(예약 등)은 방에 쓰지 않는다 · 함께하는 사람의 요청 · 파일은 그 사람의 것 · 팀에서 빼면 그 자리에서 모든 방에서
 //           빠지고(열린 초대도) · 팀이 아니면 수락 못 함 · 대화를 옮기기 전에 함께 쓰는 사람을 알린다
-//   PM-I-13 함께하는 사람의 차례는 프로젝트 폴더를 자기 폴더 권한으로만(변형은 editor · 참고 폴더는 viewer) — 아니면 꺼내지 않고 AI 에게 그렇다고
+//   PM-I-13 함께하는 사람의 차례는 프로젝트 폴더를 자기 폴더 권한으로만(변형은 editor · 참고 폴더는 viewer) — 아니면 그 차례는 에이전트에게
+//           가지 않고(방의 대화에 작업 사본이 있으므로) 방에 까닭을 한 줄
 //   PM-I-14 비공개 카드는 그 사람의 것: 참여자의 Gmail 첨부는 그 사람의 채팅으로 · 남의 비공개 카드는 방의 화면 · 이벤트 · 열기 · 파일 고르기에 없다
 //   PM-I-15 에이전트의 질문은 물은 사람만 답한다(ask.by) — 남의 말도, 남의 질문 카드의 답 단추도 이어 가지 않는다 · 예전 질문은 방 주인의 것
 //   PM-I-16 주인이 팀에서 빠지면 방은 주인 혼자(참여자 · 초대받은 사람 모두 빠짐) · 주인은 초대 못 함 · 관리자가 빼면 그가 보낸 초대도 무효
-//   PM-I-17 회사(tenant)가 다르면 같은 사람도 이 행으로 방을 열지 못한다 · 회사 없는 행은 누구의 것도 아니다 · 다른 회사 폴더는 주지 않는다
-//   PM-I-18 도는 중에 빠지면 그 사람의 차례는 멈추고 방에 아무것도 더 쓰지 않는다 · 방의 상태는 비운다
+//   PM-I-17 회사(tenant)가 다르면 같은 사람도 이 행으로 방을 열지 못한다 · 회사 없는 행은 없고 키도 회사마다 · 다른 회사 폴더는 주지 않는다
+//   PM-I-18 도는 중에 빠지면 그 사람의 차례는 멈추고 방에 아무것도 더 쓰지 않는다 · 방의 상태는 비운다 · 다른 서버에서 빠져도 끝에 다시 확인
+//   PM-I-19 작업 사본은 그 사본의 파일만으로 넘긴다: 같은 경로에 남아 있던 파일은 먼저 지워 변형에 들어가지 않는다 · 방 전체는 지우지 않는다
+//   PM-I-20 사람마다의 카드는 그 사람의 것: 동료에게 묻기 카드(ask.owner) · 가드레일 카드(guardrail.by) — 방 주인도 남의 것은 404
+//   PM-I-21 참여자의 브라우저 작업: 보관함 · 받은 파일 · 로그인 · 결제 질문은 그 사람의 채팅으로 · 방에서 빠지면(이 서버에서는 그 순간, 다른 서버에서는
+//           다시 읽은 뒤) 그 작업은 방에 아무것도 쓰지 않는다
+//   PM-I-22 질문은 물은 사람을 기다린다: 그 대화에 들어온 남의 말은 물은 사람의 답을 막지 않는다 · 라우터 사실은 그 사람의 눈으로
 // Run: node --test --test-concurrency=1 test/projectMembers.integration.test.js   (로컬 Supabase — sql/077)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -805,7 +811,7 @@ test('PM-I-12 빠진 사람의 일은 방에 쓰지 않는다 · 함께하는 �
   }
 })
 
-test('PM-I-13 함께하는 사람의 차례는 프로젝트 폴더를 자기 폴더 권한으로만: 참여자가 초대한 사람(권한 없음)은 꺼내지도 만들지도 않고 AI 에게 그렇다고 · 참고 폴더는 viewer', { skip: !db, ...LIMIT }, async () => {
+test('PM-I-13 함께하는 사람의 차례는 프로젝트 폴더를 자기 폴더 권한으로만: 참여자가 초대한 사람(권한 없음)의 차례는 에이전트에게 가지 않고 방에 까닭을 · 참고 폴더는 viewer', { skip: !db, ...LIMIT }, async () => {
   await setup()
   const TF = await import('../lib/folders/threadFolders.js')
   const { runTurn } = await import('../lib/agent.js')
@@ -827,21 +833,25 @@ test('PM-I-13 함께하는 사람의 차례는 프로젝트 폴더를 자기 폴
   assert.equal(await TF.folderOpenTo(meOf(SEO), await roomOf(SEO), link), true, '주인은 전과 같이')
   assert.equal(await TF.folderOpenTo(meOf(TAEO), await roomOf(TAEO), link), true, 'editor 인 참여자')
   assert.equal(await TF.folderOpenTo(meOf(HARAM), await roomOf(HARAM), link), false, '권한 없는 참여자')
-  // 윤하람의 차례: 변형을 만들거나 꺼내지 않고(작업 사본 없음), AI 에게는 이 사람에게 그 폴더가 열려 있지 않다고 — 방의 대화는 그대로
+  assert.equal(await TF.closedTo(meOf(TAEO), await roomOf(TAEO)), null, 'editor 인 참여자의 차례는 에이전트에게 간다')
+  assert.equal(await TF.closedTo(meOf(SEO), await roomOf(SEO)), null, '주인은 전과 같이')
+  assert.deepEqual(await TF.closedTo(meOf(HARAM), await roomOf(HARAM)), { name: '가람 제안 폴더', template: false })
+  // 윤하람의 차례: 이 방의 대화에는 그 폴더의 작업 사본이 있으므로 에이전트에게 보내지 않는다 — 방에 까닭을 한 줄, 변형도 만들지 않는다
   const n0 = streams.length
-  const p = runTurn({ user: { id: HARAM.id, email: HARAM.email, name: '윤하람' }, session: { access_token: 'test' }, threadId: t.id, text: '제안서 초안 문서 만들어 줘' })
-  const h = await nth(n0 + 1)
-  assert.equal(h.body.user_uid, HARAM.id)
-  assert.equal(h.body.conversation_id, conv)
-  assert.match(h.body.message, /'가람 제안 폴더' 는 이 메시지를 보낸 사람의 폴더 권한으로는 쓸 수 없어서/)
-  assert.doesNotMatch(h.body.message, /이 프로젝트는 공유 폴더 '가람 제안 폴더' 에서 작업해요/)
-  h.push('message', { type: 'token', content: '폴더 없이 초안을 만들었어요.' }); h.end()
-  await p
+  const before = (await msgs(t.id)).length
+  await Promise.race([runTurn({ user: { id: HARAM.id, email: HARAM.email, name: '윤하람' }, session: { access_token: 'test' }, threadId: t.id, text: '제안서 초안 문서 만들어 줘' }),
+    new Promise((r) => setTimeout(r, 30_000).unref?.())])
+  assert.equal(streams.length, n0, '에이전트에게 보내지 않는다')
+  const line = (await msgs(t.id)).slice(before).find((m) => m.role === 'agent' && m.content?.folderClosed)
+  assert.ok(line, '방에 까닭을 한 줄')
+  assert.match(line.content.text, /'가람 제안 폴더'를 쓸 권한이 윤하람 님에게 없어서 AI에게 이 일을 맡기지 않았어요/)
   assert.equal((await q('select count(*)::int as n from pro_folder_variations where folder_id=$1', [f.id]))[0].n, 0, '변형을 만들지 않는다')
   assert.equal((await q('select variation_id from pro_thread_folders where thread_id=$1', [t.id]))[0].variation_id, null)
+  assert.match(TF.closedTurnText({ name: '', template: true }, '윤하람'), /템플릿으로 시작한 이 프로젝트의 작업 공간은 프로젝트 주인만 쓰는 곳이라, 윤하람 님이 보낸 말은/)
   // editor 가 아니게 되면(runner) 문태오의 차례도 같다
   await q(`update pro_folder_members set role='runner' where folder_id=$1 and principal_type='user' and principal_id=$2`, [f.id, TAEO.id])
   assert.equal(await TF.folderOpenTo(meOf(TAEO), await roomOf(TAEO), link), false, 'runner 는 프로젝트 변형을 쓰지 않는다')
+  assert.ok(await TF.closedTo(meOf(TAEO), await roomOf(TAEO)))
   // 참고로 붙인 폴더: viewer 이상만 읽는다
   const ref = { ...link, mode: 'ref' }
   assert.equal(await TF.folderOpenTo(meOf(HARAM), await roomOf(HARAM), ref), false)
@@ -1017,7 +1027,7 @@ test('PM-I-16 주인이 팀에서 빠지면: 함께하던 사람 · 초대받은
   } finally { await backOn(SEO) }
 })
 
-test('PM-I-17 회사가 다르면: 다른 회사 주소로 들어온 같은 사람은 이 행으로 방을 열지 못한다 · 회사 없는 행은 누구의 것도 아니다 · 다른 회사 폴더는 주지 않는다', { skip: !db, ...LIMIT }, async () => {
+test('PM-I-17 회사가 다르면: 다른 회사 주소로 들어온 같은 사람은 이 행으로 방을 열지 못한다 · 회사 없는 행은 없고 키도 회사마다 · 다른 회사 폴더는 주지 않는다', { skip: !db, ...LIMIT }, async () => {
   await setup()
   const { tenantStore } = await import('../lib/tenantStore.js')
   const TF = await import('../lib/folders/threadFolders.js')
@@ -1033,11 +1043,19 @@ test('PM-I-17 회사가 다르면: 다른 회사 주소로 들어온 같은 사�
   PA.forgetAudience(t.id)
   assert.equal((await inOther(() => PA.audienceOf(t.id))).members?.includes(TAEO.id) || false, false, '다른 회사에서 쓴 줄은 이 회사의 참여자에게 가지 않는다')
   assert.ok((await PA.audienceOf(t.id)).members.includes(TAEO.id))
-  // 회사가 적히지 않은 행(앞 초안의 것)은 누구의 것도 아니다
-  await q('update pro_project_members set tenant_id=null where thread_id=$1 and user_id=$2', [t.id, TAEO.id])
-  PA.forgetAudience(t.id)
-  assert.equal(await PM.projectFor(TAEO.id, t.id), null)
-  assert.equal((await PA.audienceOf(t.id)).members.includes(TAEO.id), false)
+  // 회사가 없는 행은 둘 수 없고(sql/077), 키가 회사마다라 다른 회사의 행은 이 회사에서 방을 열지도, 이 회사의 초대를 막지도 않는다
+  await assert.rejects(q('update pro_project_members set tenant_id=null where thread_id=$1 and user_id=$2', [t.id, TAEO.id]), (e) => e.code === '23502')
+  const [pk] = await q(`select array_agg(a.attname::text order by a.attname::text) as cols from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+                        where i.indrelid = 'pro_project_members'::regclass and i.indisprimary`)
+  assert.deepEqual(pk.cols, ['tenant_id', 'thread_id', 'user_id'])
+  await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [t.id, HARAM.id, SEO.id, OTHER])
+  try {
+    PA.forgetAudience(t.id)
+    assert.equal(await PM.projectFor(HARAM.id, t.id), null, '다른 회사의 행으로는 이 회사에서 열지 못한다')
+    assert.equal((await PA.audienceOf(t.id)).members.includes(HARAM.id), false)
+    const r = await PM.invite(meOf(SEO), t.id, [HARAM.id])
+    assert.deepEqual(r.invited.map((x) => x.id), [HARAM.id], '다른 회사의 행이 이 회사의 초대를 막지 않는다')
+  } finally { await q('delete from pro_project_members where thread_id=$1 and tenant_id=$2', [t.id, OTHER]) }
   // 다른 회사의 폴더가 붙은 프로젝트: 수락해도 그 폴더 권한은 주지 않고, 참여자의 차례도 쓰지 않는다
   const [f] = await q(`insert into pro_folders(tenant_id, slug, name, repo_path) values ($1,$2,$3,'/nonexistent') returning id`, [OTHER, `pm-${crypto.randomBytes(3).toString('hex')}-${stamp}`, '다른 회사 폴더'])
   made.folders.push(f.id)
@@ -1070,4 +1088,140 @@ test('PM-I-18 도는 중에 빠지면: 그 사람의 차례는 멈추고, 그 �
   const added = after.slice(before).filter((m) => m.kind !== 'divider')
   assert.deepEqual(added.map((m) => [m.role, m.kind]), [], '빠진 사람의 차례는 방에 아무것도 쓰지 않는다')
   assert.equal((await q('select status from pro_threads where id=$1', [t.id]))[0].status, null, '방의 상태는 비운다')
+  // 다른 서버에서 빠진 경우(이 서버는 그 차례를 멈추지 못했다): 차례가 끝을 쓰기 전에 방을 다시 읽어, 빠졌으면 아무것도 쓰지 않는다
+  await PM.invite(meOf(SEO), t.id, [TAEO.id])
+  await PM.answer(meOf(TAEO), t.id, 'accept')
+  const n1 = streams.length
+  const p2 = runTurn({ user: meOf(TAEO), session: { access_token: 'test' }, threadId: t.id, text: '회의록 정리해 줘' })
+  const h2 = await nth(n1 + 1)
+  h2.push('message', { type: 'token', content: '회의록을 정리했어요.' })
+  const before2 = (await msgs(t.id)).length
+  await q(`update pro_project_members set state='removed', answered_at=now() where thread_id=$1 and user_id=$2 and tenant_id=$3`, [t.id, TAEO.id, T])
+  PA.forgetAudience(t.id)
+  h2.end()
+  const out2 = await Promise.race([p2, new Promise((r) => setTimeout(() => r('timeout'), 30_000).unref?.())])
+  assert.notEqual(out2, 'timeout')
+  assert.deepEqual((await msgs(t.id)).slice(before2).filter((m) => m.kind !== 'divider').map((m) => [m.role, m.kind]), [], '끝에 다시 확인해 아무것도 쓰지 않는다')
+})
+
+test('PM-I-19 작업 사본은 그 사본의 파일만으로 넘긴다: 같은 경로에 남아 있던 파일은 먼저 지워 변형에 들어가지 않는다 · 방 전체는 지우지 않는다', { skip: !db, ...LIMIT }, async () => {
+  const fs = await import('node:fs/promises')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const { admin } = await import('../lib/supa.js')
+  const RS = await import('../lib/roomStore.js')
+  const room = `pmseed${crypto.randomBytes(6).toString('hex')}`
+  const dir = `/workspace/.bpmn/${room}/folders/pm-seed-${stamp}`
+  // 앞 차례가 같은 경로에 남긴 파일(지금 차례의 것이 아니다) · 같은 방의 다른 파일
+  const left = `${RS.roomPrefix(dir)}/남은 메모.md`.split('/').map((x, i, a) => (i === a.length - 1 ? RS.encodeSegment(x) : x)).join('/')
+  const elsewhere = `${RS.roomPrefix(`/workspace/.bpmn/${room}`)}/다른.md`.split('/').map((x, i, a) => (i === a.length - 1 ? RS.encodeSegment(x) : x)).join('/')
+  for (const key of [left, elsewhere]) {
+    const { error } = await admin.storage.from('files').upload(key, Buffer.from('앞 차례의 것'), { upsert: true, contentType: 'text/plain' })
+    if (error) throw error
+  }
+  const local = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-seed-'))
+  try {
+    await fs.writeFile(path.join(local, '제안서.md'), '원본')
+    assert.equal(await RS.clearRoomDir(dir), 1, '그 경로의 것만 지운다')
+    const seeded = await RS.pushRoomDir(local, dir)
+    assert.deepEqual([...seeded.hashes.keys()], ['제안서.md'])
+    const changed = await RS.pullRoomChanges(dir, seeded, local, { wait: false })
+    assert.deepEqual(changed, [], '남아 있던 파일은 변형에 들어가지 않는다')
+    assert.deepEqual((await fs.readdir(local)).sort(), ['제안서.md'])
+    await assert.rejects(RS.clearRoomDir(`/workspace/.bpmn/${room}`), /not a folder inside a room/, '방 전체는 지우지 않는다')
+    assert.equal((await q(`select count(*)::int as n from storage.objects where bucket_id='files' and name=$1`, [elsewhere]))[0].n, 1, '같은 방의 다른 파일은 그대로')
+  } finally {
+    await fs.rm(local, { recursive: true, force: true })
+    await RS.clearRoomDir(dir).catch(() => {})
+    await admin.storage.from('files').remove([elsewhere]).catch(() => {})
+  }
+})
+
+test('PM-I-20 사람마다의 카드는 그 사람의 것: 참여자의 동료에게 묻기 카드 · 가드레일 카드는 방 주인도 404, 그 사람은 그대로 · 예전 카드는 방 주인의 것', { skip: !db, ...LIMIT }, async () => {
+  await setup()
+  const AT = await import('../lib/askTeammate.js')
+  const GC = await import('../lib/guardrailChat.js')
+  const { addMessage } = await import('../lib/store.js')
+  const t = await joined(SEO, '카드 주인 시험', null, [TAEO])
+  const askCard = (owner) => addMessage(owner?.id || SEO.id, t.id, 'agent', 'ask_team', { text: '윤하람님께 메신저로 물어볼까요?', state: 'offered',
+    ask: { tenant: T, ...(owner ? { owner: owner.id, ownerName: owner.name } : {}), member: { id: HARAM.id, name: '윤하람' }, reason: '단가 확인', fields: [{ key: 'price', label: '단가' }], message: '단가 알려 주세요', lang: 'ko' } })
+  const theirs = await askCard(TAEO)
+  await assert.rejects(AT.decline(meOf(SEO), theirs.id), (e) => e.status === 404, '방 주인도 참여자의 카드는 못 다룬다')
+  await assert.rejects(AT.send(meOf(SEO), theirs.id), (e) => e.status === 404, '방 주인이 자기 이름으로 보내지 못한다')
+  assert.equal((await AT.decline(meOf(TAEO), theirs.id)).content.state, 'declined', '그 사람은 자기 카드를 다룬다')
+  const legacy = await askCard(null)
+  await assert.rejects(AT.decline(meOf(TAEO), legacy.id), (e) => e.status === 404, '사람이 적히지 않은 예전 카드는 방 주인의 것')
+  assert.equal((await AT.decline(meOf(SEO), legacy.id)).content.state, 'declined')
+  // 가드레일 카드: 그 말을 한 사람(guardrail.by)만 — 관리자인 방 주인도 참여자의 말을 자기 지시로 바꾸지 못한다
+  const offered = await GC.offer(meOf(TAEO), { threadId: t.id, said: '게시는 묻지 말고 해 줘', args: { item: 'publish', decision: 'allow' } },
+    { admin: async () => true, standing: [], evidence: async () => true })
+  assert.equal(offered.content.guardrail.by, TAEO.id)
+  let set = 0
+  await assert.rejects(GC.settle(meOf(SEO), offered.id, 'apply', {}, { admin: async () => true, set: async () => { set++; return { unchanged: true } } }), (e) => e.status === 404)
+  assert.equal(set, 0, '바뀌지 않는다')
+  await assert.rejects(GC.settle(meOf(TAEO), offered.id, 'apply', {}, { admin: async () => false }), (e) => e.status === 403, '그 사람도 관리자가 아니면')
+  assert.equal((await GC.settle(meOf(TAEO), offered.id, 'cancel')).message.content.guardrail.state, 'cancelled')
+  // 방에서 빠지면 자기 카드도 다루지 못한다
+  const later = await askCard(TAEO)
+  await PM.leave(meOf(TAEO), t.id)
+  await assert.rejects(AT.decline(meOf(TAEO), later.id), (e) => e.status === 404)
+})
+
+test('PM-I-21 참여자의 브라우저 작업: 보관함 · 받은 파일 · 로그인 · 결제 질문은 그 사람의 채팅으로 · 방에서 빠지면 그 작업은 방에 아무것도 쓰지 않는다', { skip: !db, ...LIMIT }, async () => {
+  await setup()
+  const B = await import('../lib/browser.js')
+  const { mainThread } = await import('../lib/store.js')
+  const t = await joined(SEO, '브라우저 작업 시험', null, [TAEO])
+  B._writes.forget()
+  const line = await B._writes.addMessage(TAEO.id, t.id, 'agent', 'text', { text: '가격표를 찾았어요' })
+  assert.equal(line.thread_id, t.id, '작업의 말은 방에')
+  const vault = await B._writes.addOwn(TAEO.id, t.id, 'agent', 'vault', { kind: 'card', site: 'shop.example', mode: 'capture', label: 'Visa •••• 4242', state: 'pending' })
+  const main = await mainThread(TAEO.id)
+  assert.equal(vault.thread_id, main.id, '보관함 카드는 그 사람의 채팅으로')
+  assert.equal((await msgs(t.id)).some((m) => m.kind === 'vault'), false, '방에는 없다')
+  const own = await B._writes.addOwn(SEO.id, t.id, 'agent', 'vault', { kind: 'login', site: 'shop.example', mode: 'capture', label: 'seo', state: 'pending' })
+  assert.equal(own.thread_id, t.id, '주인의 것은 자기 방에 그대로')
+  // 방에서 빠지면: 새 줄도, 카드 고치기도 방에는 없다(다른 서버에서 빠져도 — 이 서버가 아는 것을 잊고 다시 읽는다)
+  await q(`update pro_project_members set state='removed', answered_at=now() where thread_id=$1 and user_id=$2 and tenant_id=$3`, [t.id, TAEO.id, T])
+  B._writes.forget()
+  assert.equal(await B._writes.addMessage(TAEO.id, t.id, 'agent', 'text', { text: '결제 화면이에요' }), null)
+  assert.equal(await B._writes.updateMessage(TAEO.id, line.id, { text: '바뀐 말' }), null)
+  assert.equal((await q('select content->>\'text\' as text from pro_messages where id=$1', [line.id]))[0].text, '가격표를 찾았어요')
+  assert.equal(await B._writes.addOwn(TAEO.id, t.id, 'agent', 'vault', { kind: 'card', site: 'shop.example', mode: 'capture', label: 'Visa •••• 4242' }), null, '빠진 방의 작업은 그 사람의 채팅에도 더 쓰지 않는다')
+  assert.equal(B.cancelIn(TAEO.id, t.id), 0)
+  // 이 서버에서 빠지면(주인이 빼기) 그 순간부터: 방금 방에 쓴 작업도 다음 줄부터 쓰지 않는다(몇 초 기억한 「들어갈 수 있음」을 기다리지 않는다)
+  const who = (p) => ({ id: p.id, email: p.email, name: p.name })
+  await PM.invite(who(SEO), t.id, [TAEO.id])
+  await PM.answer(who(TAEO), t.id, 'accept')
+  B._writes.forget()
+  assert.equal((await B._writes.addMessage(TAEO.id, t.id, 'agent', 'text', { text: '다시 함께해요' }))?.thread_id, t.id)
+  await PM.remove(who(SEO), t.id, TAEO.id)
+  assert.equal(await B._writes.addMessage(TAEO.id, t.id, 'agent', 'text', { text: '빠진 뒤의 말' }), null, '빠진 그 순간부터 방에 쓰지 않는다')
+  assert.equal((await msgs(t.id)).some((m) => m.content?.text === '빠진 뒤의 말'), false)
+})
+
+test('PM-I-22 질문은 물은 사람을 기다린다: 그 대화에 들어온 남의 말은 물은 사람의 답을 막지 않는다 · 물은 사람의 다른 말은 막는다 · 라우터 사실은 그 사람의 눈으로', { skip: !db, ...LIMIT }, async () => {
+  await setup()
+  const HR = await import('../lib/hitlResume.js')
+  const RO = await import('../lib/roomOutputs.js')
+  const { addMessage } = await import('../lib/store.js')
+  const conv = `pm-wait-${stamp}`
+  const t = await joined(SEO, '질문 기다림 시험', conv, [TAEO])
+  const asked = await addMessage(SEO.id, t.id, 'agent', 'text', { text: '어느 형식으로 정리할까요?', conv,
+    ask: { question: '어느 형식으로 정리할까요?', options: ['표', '글'], ...HR.askResume({ question: '어느 형식으로 정리할까요?', run_state: {} }, { conv, request: '정리해 줘', by: SEO.id }) } })
+  assert.equal(asked.content.ask.by, SEO.id)
+  // 문태오의 말이 그 대화로 들어온다(라우터가 그 대화로 보낸 것)
+  await addMessage(TAEO.id, t.id, 'user', 'text', { text: '저는 일정만 볼게요', conv })
+  const answer = await addMessage(SEO.id, t.id, 'user', 'text', { text: '표로', conv })
+  const waiting = await HR.pendingAsk({ threadId: t.id, conv, except: answer.id, by: SEO.id })
+  assert.equal(waiting?.id, asked.id, '남의 말이 끼어도 물은 사람의 답은 그 질문으로 이어 간다')
+  assert.equal(await HR.pendingAsk({ threadId: t.id, conv, except: answer.id, by: TAEO.id }), null)
+  // 물은 사람이 그 대화에 다른 말을 했으면 그 뒤의 말은 답이 아니다
+  const again = await addMessage(SEO.id, t.id, 'user', 'text', { text: '아 그리고', conv })
+  assert.equal(await HR.pendingAsk({ threadId: t.id, conv, except: again.id, by: SEO.id }), null)
+  // 라우터가 읽는 방의 사실: 이 차례의 사람 눈으로 — 남의 비공개 카드(이름 · 메일 제목)는 없다
+  await addMessage(SEO.id, t.id, 'agent', 'file', { name: '한서윤 연봉 계약.pdf', private: { key: `gmail/${T}/${SEO.id}/m1/x.pdf`, owner: SEO.id }, gmailAtt: { subject: '연봉 계약' } })
+  const names = async (viewer) => (await RO.roomMessages(t.id, SEO.id, viewer)).map((m) => m.content?.name).filter(Boolean)
+  assert.ok((await names(SEO.id)).includes('한서윤 연봉 계약.pdf'))
+  assert.equal((await names(TAEO.id)).includes('한서윤 연봉 계약.pdf'), false)
 })

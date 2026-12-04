@@ -1907,6 +1907,17 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     console.warn(`[delegate] not a room of this person's: thread=${String(threadId || '').slice(0, 8)} user=${String(user.id).slice(0, 8)}`)
     return null
   }
+  // a member's turn in a project whose shared folder is not open to them (their own folder role): the room's conversations hold that
+  // folder's working copy, so the turn does not go to the agent at all — the room says why (lib/folders/threadFolders.js closedTo). (narrow:
+  // a job of its own conversation with no folder work — fillDocTurn)
+  if (thread.member && !narrow) {
+    const shut = await TF.closedTo(user, thread)
+    if (shut) {
+      console.warn(`[delegate] a member's turn not sent: the project's folder is not open to them thread=${String(threadId).slice(0, 8)} user=${String(user.id).slice(0, 8)}`)
+      noAgentTurn({ kind: 'action', label: L('폴더 권한 없음', 'No folder access') })
+      return addMessage(user.id, threadId, 'agent', 'text', { text: TF.closedTurnText(shut, user.name || ''), folderClosed: true, silent })
+    }
+  }
   // a main chat left standing in a shared folder's run room (as folder turns used to leave it) does
   // not answer the next message there
   if (thread?.kind === 'chat' && thread.conversation_id && await isFolderRoom(thread.conversation_id).catch(() => false)) {
@@ -2015,6 +2026,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (its person is out of the room meanwhile — they left, were taken out, or the room's owner is off the team: the turn ends here, writing
   // nothing more into it — lib/projectMembers.js, lib/turns.js dropPerson)
   const outOfRoom = () => { console.warn(`[delegate] out of the room meanwhile — nothing written thread=${String(threadId).slice(0, 8)} user=${String(user.id).slice(0, 8)}`); return null }
+  // (read again before the turn writes its end: a member taken out on another server — whose turns there were not stopped — writes nothing)
+  const goneNow = async () => turn.gone || (!!thread?.member && !(await getThread(user.id, threadId).catch(() => null)))
   try {
     let marked = false
     const queued = async () => {
@@ -2221,7 +2234,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     console.warn('[delegate]', turn.gone ? 'its person is out of the room' : turn.reason ? 'replaced by a browser task' : turn.abort.signal.aborted ? 'stopped by the user' : idle.signal.aborted ? 'agent stream idle, aborted' : e.message)
     // (its person is out of the room: the room's status is set right — as its owner's, so the event goes to the room's people only — and
     // nothing of theirs is written)
-    if (turn.gone) { await setThreadStatus(String(thread?.user_id || user.id), threadId, null).catch(() => {}); return outOfRoom() }
+    if (await goneNow()) { await setThreadStatus(String(thread?.user_id || user.id), threadId, null).catch(() => {}); return outOfRoom() }
     await setThreadStatus(user.id, threadId, idleStatus())
     if (turn.abort.signal.aborted && turn.reason) return addMessage(user.id, threadId, 'agent', 'text', { text: turn.reason, stopped: true, superseded: true, replaced: true, partial: partial.trim().slice(0, 4000), silent, ...convTag(), ...TP.saved(turn, 'stopped') })
     // (the guard stopped the run to ask — lib/planGuard.js — and the agent did not end its stream by itself: the question all the same)
@@ -2281,7 +2294,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // here — a turn the router forwards learns it only then) and the one the person was just in. The same turns as the tasks' note
   const noteConv = turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : pin?.conversationId || null
   const outputFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background
-    ? await RO.outputsNoteFor({ threadId, userId: user.id, kind: thread?.kind, conv: noteConv, except: userMsgId }) : ''
+    ? await RO.outputsNoteFor({ threadId, userId: user.id, owner: thread?.user_id ? String(thread.user_id) : user.id, kind: thread?.kind, conv: noteConv, except: userMsgId }) : ''
   // the notes the agent writes between its tool calls (the progress panel's 메모 — lib/turnPlan.js) are the person's to read: in their main
   // language, said in it (2026-12-03 production, M-1203-05: a Korean request, its notes 「Model still downloading probably.」 in English)
   const notesNote = mode !== 'skill' ? TP.notesInstruction(await mainLangOf(user.id).catch(() => null)) : ''
@@ -2518,7 +2531,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   }
   // (its person went out of the room while it ran — lib/turns.js dropPerson: the room's status is set right, as its owner's, and nothing of
   // theirs is written there)
-  if (turn.gone) { await setThreadStatus(String(thread?.user_id || user.id), threadId, null).catch(() => {}); return outOfRoom() }
+  if (await goneNow()) { await setThreadStatus(String(thread?.user_id || user.id), threadId, null).catch(() => {}); return outOfRoom() }
   await setThreadStatus(user.id, threadId, idleStatus())
   let body = `${mode === 'skill' ? all : TP.finalAnswer(hitl || doneText, segs).text}${errors}`.trim()
   const ended = cancelled || turn.stopped

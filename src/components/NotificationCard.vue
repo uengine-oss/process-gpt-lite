@@ -116,7 +116,7 @@ async function act(choice) {
     <!-- an invitation into a project: what accepting means — the room's earlier conversation and outputs are shown too (server lib/projectMembers.js invite) -->
     <p v-if="n.type === 'project_invite' && n.text" class="ctx" data-test="project-invite-says">{{ n.text }}</p>
     <!-- …and, before anyone accepts, what sharing the room means: what the AI brings in — whoever asked, from their own mail or drive too — everyone sees -->
-    <p v-if="n.type === 'project_invite'" class="ctx shared" data-test="project-invite-shared">함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브에서 가져온 것도 방 사람 모두가 봐요.</p>
+    <p v-if="n.type === 'project_invite'" class="ctx shared" data-test="project-invite-shared">함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.</p>
     <!-- a step to decide: the earlier steps' outputs open right here (IeumOffice · ArtCraft) -->
     <StepOutputs v-if="n.type === 'workitem' && n.todoId" :todo-id="n.todoId" />
     <!-- 팀 맥락 공유: 팀원의 참고 요청은 이 카드에서 바로 허락·거절(깊이·기간·뺄 턴) -->

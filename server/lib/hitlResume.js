@@ -123,8 +123,11 @@ export async function pendingAsk({ threadId, conv, except = null, by = null, hou
                           order by created_at desc limit 1`, [threadId, c, String(except), hours])
   if (!row || !resumable(row) || String(row.content.ask.conv) !== c || row.before_said !== true || row.within !== true) return null
   if (String(await askedBy(threadId, row)) !== String(by)) return null
+  // (said since: by the one it waits for — a line of anyone else's in that conversation, a member's routed there, leaves it waiting for them;
+  // a line with no writer on it is the room's owner's, as in askedBy)
   const [said] = await q(`select 1 from pro_messages where thread_id=$1 and role='user' and created_at > $2 and id::text <> $3
-                           and $4 in (content->>'conv', content->'context'->>'conversationId') limit 1`, [threadId, row.created_at, String(except), c])
+                           and $4 in (content->>'conv', content->'context'->>'conversationId')
+                           and coalesce(content->'by'->>'id', (select user_id::text from pro_threads where id=$1)) = $5 limit 1`, [threadId, row.created_at, String(except), c, String(by)])
   return said ? null : ofRow(row)
 }
 

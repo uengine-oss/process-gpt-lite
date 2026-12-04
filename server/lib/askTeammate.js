@@ -20,7 +20,8 @@ import crypto from 'node:crypto'
 import { config } from '../config.js'
 import { q, pool, admin } from './supa.js'
 import { emit } from './bus.js'
-import { addMessage } from './store.js'
+import { addMessage, emitToRoom } from './store.js'
+import { privateSeenBy } from './privateStore.js'
 import { L, langOf, withLang, asUser } from './lang.js'
 import { skillPack } from './skillPack.js'
 import { choose } from './decide.js'
@@ -163,7 +164,8 @@ const usedOffers = new Set() // offers this server already turned into a card (t
 export async function postOffer({ user, threadId, offer, files = [], tag = {}, source = null }) {
   if (usedOffers.has(offer.jti)) return null
   // (this person's threads only — an offer is theirs: the check reads their messages, not everyone's)
-  const [had] = await q(`select 1 from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$2 and m.kind='ask_team' and m.content->'ask'->>'jti'=$1 limit 1`, [offer.jti, user.id]).catch(() => [])
+  const [had] = await q(`select 1 from pro_messages m join pro_threads t on t.id=m.thread_id where (t.user_id=$2 or m.content->'ask'->>'owner'=$2::text)
+                           and m.kind='ask_team' and m.content->'ask'->>'jti'=$1 limit 1`, [offer.jti, user.id]).catch(() => [])
   if (had) { console.warn(`[ask-teammate] an offer used before, no second card (${String(offer.jti).slice(0, 8)})`); return null }
   usedOffers.add(offer.jti)
   if (usedOffers.size > 5000) usedOffers.delete(usedOffers.values().next().value)
@@ -222,17 +224,26 @@ export function buildSurface({ id, reason, fields, words }) {
 const formWords = (R, lang) => ({ note: '덧붙일 말 (선택)', notePlaceholder: '', send: '보내기', unknown: '잘 모르겠어요', needOne: '하나 이상 채워 주세요.', ...(R.form?.[lang === 'en' ? 'en' : 'ko'] || {}) })
 
 // ---------- the card ----------
-// the card, if it is this person's (its thread is theirs) and of this company
+// the card, if it is this person's — the one whose turn offered it (ask.owner; a card from before that was written is its room's owner's) —
+// in a room they are still in (a project shared with them: lib/projectMembers.js projectFor), and of this company. Anyone else in the room
+// gets the same 404: a member's card is never sent, set aside or asked again by the room's owner as theirs, nor the other way round
 async function ownCard(userId, id) {
-  if (!UUID.test(String(id || ''))) throw fail(404, L('카드를 찾지 못했어요.', "I couldn't find that card."))
-  const [c] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='ask_team'`, [id, userId])
-  if (!c || (c.content?.ask?.tenant && String(c.content.ask.tenant) !== String(T()))) throw fail(404, L('카드를 찾지 못했어요.', "I couldn't find that card."))
-  return c
+  const none = () => fail(404, L('카드를 찾지 못했어요.', "I couldn't find that card."))
+  if (!UUID.test(String(id || ''))) throw none()
+  const [c] = await q(`select m.*, t.user_id::text as room_owner from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and m.kind='ask_team'`, [id])
+  if (!c || (c.content?.ask?.tenant && String(c.content.ask.tenant) !== String(T()))) throw none()
+  const { room_owner: roomOwner, ...card } = c
+  if (String(card.content?.ask?.owner || roomOwner) !== String(userId)) throw none()
+  if (roomOwner !== String(userId) && !(await inRoom(userId, card.thread_id))) throw none()
+  return card
 }
+// a room someone else owns that this person is in (a project shared with them) — not known just now: not in it
+const inRoom = async (userId, threadId) => !!(await (await import('./projectMembers.js')).projectFor(userId, threadId).catch(() => null))
 const PATCH = `content = (content || $2::jsonb) || jsonb_build_object('ask', coalesce(content->'ask','{}'::jsonb) || $3::jsonb)`
 async function patchCard(userId, id, patch, askPatch = null) {
   const [m] = await q(`update pro_messages set ${PATCH} where id=$1 returning *`, [id, JSON.stringify(patch || {}), JSON.stringify(askPatch || {})])
-  if (m) emit(userId, 'message', m)
+  // (to everyone in the room: a project shared with others sees the card as it is now — lib/store.js)
+  if (m) await emitToRoom(userId, m.thread_id, 'message', m).catch(() => emit(userId, 'message', m))
   return m
 }
 // one transaction: the card's row is locked first, so an answer, a 「직접 채우기」 and a 「다시 묻기」 of one card go one at a time
@@ -336,7 +347,7 @@ export async function decline(me, cardId) {
     return { m, row }
   })
   await deliver(row)
-  emit(me.id, 'message', m)
+  await emitToRoom(me.id, m.thread_id, 'message', m).catch(() => emit(me.id, 'message', m))
   await ASK.settle(me.id, { via: 'chat', threadId: card.thread_id, cardId: card.id }).catch(() => {})
   return m
 }
@@ -623,10 +634,18 @@ export async function fillText(text, fields, values, { skill = null, chatFn = ch
 // over the version it was read from — another answer that saved in the meantime is read again and filled on top (once more), else a
 // conflict is said. A document (워드 · 한글 …), a folder's or a branch's file: not here ('doc' — the card's 「문서에 채우기」).
 // → {state: 'filled'|'none'|'doc'|'conflict'|'failed'|'missing', …}
-async function fillFileCard(owner, ca, values, { skill, chatFn }) {
+// the file card a request names: one of this person's own rooms, or the card's own room (a project shared with them) — never someone else's
+// private card there (their own mail attachment, a page their browser task printed — lib/privateStore.js)
+async function fileCardOf(userId, msgId, threadId) {
+  if (!UUID.test(String(msgId || ''))) return null
+  const [f] = await q(`select m.id, m.thread_id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id
+                       where m.id=$1 and m.kind='file' and (t.user_id=$2 or ($3::uuid is not null and m.thread_id=$3::uuid))`, [msgId, userId, threadId || null])
+  return f && (!f.content?.private || privateSeenBy(f.content, userId)) ? f : null
+}
+async function fillFileCard(owner, ca, values, { skill, chatFn, threadId = null }) {
   const { storageKey } = await import('./mailReply.js')
   for (let round = 0; round < 3; round++) {
-    const [f] = ca.file?.msgId ? await q(`select m.id, m.thread_id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='file'`, [ca.file.msgId, owner]) : []
+    const f = await fileCardOf(owner, ca.file?.msgId, threadId)
     if (!f?.content?.url) return { state: 'missing', name: ca.file?.name || null }
     const name = f.content.name
     const ext = extOf(name)
@@ -641,7 +660,7 @@ async function fillFileCard(owner, ca, values, { skill, chatFn }) {
                            'versions', coalesce(content->'versions','[]'::jsonb) || jsonb_build_array(content->>'url'),
                            'filled', jsonb_build_object('by', $3::text, 'count', $4::int, 'at', now())) where id=$1 and content->>'url' = $5 returning *`,
     [f.id, pub.url, ca.member?.name || '', r.count, f.content.url])
-    if (m) { emit(owner, 'message', m); return { state: 'filled', name, msgId: f.id, count: r.count, missing: r.missing } }
+    if (m) { await emitToRoom(owner, m.thread_id, 'message', m).catch(() => emit(owner, 'message', m)); return { state: 'filled', name, msgId: f.id, count: r.count, missing: r.missing } }
     // saved by someone else meanwhile: this copy goes, and the newer version is read again
     const k = storageKey(pub.url)
     if (k) await admin.storage.from('files').remove([k]).catch(() => {})
@@ -680,8 +699,9 @@ async function fillMailReply(owner, ca, values, { skill, chatFn }) {
 export async function returned(cardId, result, { chatFn = chatJson } = {}) {
   const [card] = await q(`select m.*, t.user_id from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and m.kind='ask_team'`, [cardId]).catch(() => [])
   const ca = card?.content?.ask
-  // (only the card that took this answer: settle wrote it there)
-  if (!ca || String(card.user_id) !== String(ca.owner) || card.content.state !== result.state || ca.answeredAt !== result.answeredAt) return null
+  // (only the card that took this answer: settle wrote it there — the card of the room's owner, or of someone still in that room)
+  if (!ca || card.content.state !== result.state || ca.answeredAt !== result.answeredAt) return null
+  if (String(card.user_id) !== String(ca.owner) && !(await inRoom(ca.owner, card.thread_id))) return null
   const owner = ca.owner
   const memberName = ca.member?.name || ''
   const where = { ...(card.content.conv ? { conv: card.content.conv } : {}), ...(card.content.context ? { context: card.content.context } : {}) }
@@ -694,7 +714,7 @@ export async function returned(cardId, result, { chatFn = chatJson } = {}) {
   }
   const sk = await askSkill()
   const values = ca.values || {}
-  const file = ca.file ? await fillFileCard(owner, ca, values, { skill: sk, chatFn }).catch((e) => { console.warn('[ask-teammate] file', e.message); return { state: 'failed', name: ca.file.name } }) : null
+  const file = ca.file ? await fillFileCard(owner, ca, values, { skill: sk, chatFn, threadId: card.thread_id }).catch((e) => { console.warn('[ask-teammate] file', e.message); return { state: 'failed', name: ca.file.name } }) : null
   const mail = await fillMailReply(owner, ca, values, { skill: sk, chatFn }).catch((e) => { console.warn('[ask-teammate] mail reply', e.message); return null })
   const items = ca.fields.filter((f) => values[f.key]).map((f) => ({ label: f.label, value: values[f.key] }))
   const text = L(`${memberName}님이 답했어요`, `${memberName} answered`)
@@ -712,19 +732,20 @@ export async function fillDoc(me, session, cardId) {
   const card = await ownCard(me.id, cardId)
   const ca = card.content.ask
   if (card.content.state !== 'answered' || ca.filled?.file?.state !== 'doc') throw fail(409, L('채울 문서가 없거나 이미 채우는 중이에요.', 'There is no document to fill, or it is being filled.'))
-  const [f] = await q(`select m.id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='file'`, [ca.filled.file.msgId, me.id])
+  const f = await fileCardOf(me.id, ca.filled.file.msgId, card.thread_id)
   if (!f?.content?.url) throw fail(404, L('문서를 찾지 못했어요.', "I couldn't find the document."))
   const [won] = await q(`update pro_messages set content = jsonb_set(content, '{ask,filled,file,state}', '"running"') where id=$1 and content->'ask'->'filled'->'file'->>'state'='doc' returning *`, [card.id])
   if (!won) throw fail(409, L('채울 문서가 없거나 이미 채우는 중이에요.', 'There is no document to fill, or it is being filled.'))
-  emit(me.id, 'message', won)
+  const show = (m) => emitToRoom(me.id, m.thread_id, 'message', m).catch(() => emit(me.id, 'message', m))
+  await show(won)
   const mark = async (state) => {
     await q(`update pro_messages set content = jsonb_set(content, '{ask,filled,file,state}', to_jsonb($2::text)) where id=$1`, [card.id, state]).catch(() => {})
     if (ca.reply) {
       const [r] = await q(`update pro_messages set content = jsonb_set(content, '{file,state}', to_jsonb($2::text)) where id=$1 and kind='ask_team_reply' returning *`, [ca.reply, state]).catch(() => [])
-      if (r) emit(me.id, 'message', r)
+      if (r) await show(r)
     }
     const [c2] = await q('select * from pro_messages where id=$1', [card.id]).catch(() => [])
-    if (c2) emit(me.id, 'message', c2)
+    if (c2) await show(c2)
   }
   await mark('running')
   const lines = ca.fields.filter((x) => ca.values?.[x.key]).map((x) => `- ${x.label}: ${oneLine(ca.values[x.key])}`)

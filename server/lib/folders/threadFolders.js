@@ -16,7 +16,7 @@ import * as G from './git.js'
 import * as S from './service.js'
 import { reindex, changeCard } from './indexer.js'
 import { rules } from './runner.js'
-import { pushRoomDir, pullRoomChanges } from '../roomStore.js'
+import { pushRoomDir, pullRoomChanges, clearRoomDir } from '../roomStore.js'
 import { L } from '../lang.js'
 // template folders: a project started from one works in its own workspace (a variation no one else sees — folders/templates.js)
 import * as TPL from './templates.js'
@@ -260,6 +260,31 @@ const closed = (link) => Object.assign(new Error('the project folder is not open
 // the note for a refusal prepareProjectWork threw (closed) — '' for any other
 export const closedHint = (e) => (e?.closed ? closedFolderNote(e.closed) : '')
 
+// A member's turn in a project that works in a shared folder not open to them (folderOpenTo): the room's conversations hold that folder's
+// working copy — every conversation of the room an owner's turn checked it out in keeps it in the agent's workspace (storage
+// skills/<tenant>/<conv>/folders/<slug>, restored with the conversation) — so such a turn does not go to the agent at all (lib/agent.js
+// delegate). The link is read as it is, its folder in the trash too (linkOf leaves those out). Not known just now: closed.
+// → null (not closed: the owner, a room with no project folder, a member with the role) | {name, template}
+export async function closedTo(user, thread) {
+  if (!thread?.member || thread.kind !== 'project') return null
+  try {
+    const [l] = await q(`select l.*, f.name, f.slug from pro_thread_folders l left join pro_folders f on f.id = l.folder_id where l.thread_id = $1`, [thread.id])
+    if (!l || l.mode !== 'project') return null
+    if (await folderOpenTo(user, thread, l)) return null
+    const cur = l.variation_id ? await S.variationById(l.variation_id).catch(() => null) : null
+    return { name: l.name || '', template: TPL.isWorkspace(cur) }
+  } catch (e) {
+    console.warn('[folders] member folder check', e.message)
+    return { name: '', template: false }
+  }
+}
+// what the room says to such a turn (everyone in the room sees it — the folder's name is on the project's header already)
+export const closedTurnText = (c, who = '') => c?.template
+  ? L(`템플릿으로 시작한 이 프로젝트의 작업 공간은 프로젝트 주인만 쓰는 곳이라, ${who ? `${who} 님이` : '함께하는 사람이'} 보낸 말은 AI에게 맡기지 않았어요.`,
+    `This project started from a template, and its workspace is its owner's alone, so what ${who || 'a member'} sent was not given to the AI.`)
+  : L(`이 프로젝트의 공유 폴더${c?.name ? ` '${c.name}'` : ''}를 쓸 권한이${who ? ` ${who} 님에게` : ''} 없어서 AI에게 이 일을 맡기지 않았어요. 프로젝트 주인이나 폴더 관리자에게 이 폴더의 편집 권한을 받으면 맡길 수 있어요.`,
+    `${who || 'This person'} has no access to this project's shared folder${c?.name ? ` '${c.name}'` : ''}, so this was not given to the AI. With edit access to the folder from the project's owner or the folder's administrator, it can be.`)
+
 // ---------- project: its own variation ----------
 const branchOf = (thread, n) => `var/p/${String(thread.id).replace(/-/g, '').slice(0, 8)}${n > 1 ? `-${n}` : ''}`
 export async function ensureProjectVariation(user, thread, link) {
@@ -302,7 +327,9 @@ export async function prepareProjectWork({ user, thread }) {
   const container = S.runCheckoutContainer(conv, folder)
   let seeded = null
   const run = await SE.withRun(folder, v, { user, work: 'turn', ref: conv, dir }, async () => {
-    // the agent may run on another pod, with no disk in common: it gets the files from storage
+    // the agent may run on another pod, with no disk in common: it gets the files from storage — the checkout's own only (whatever an
+    // earlier turn left under that path goes first: never taken into the variation as this turn's — roomStore.js clearRoomDir)
+    await clearRoomDir(container)
     seeded = await pushRoomDir(dir, container)
   })
   await q(`update pro_folder_variations set status='open', updated_at=now() where id=$1 and status='ready'`, [v.id])

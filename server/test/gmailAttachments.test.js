@@ -165,7 +165,7 @@ function place({ thread = 'th-1', turn = { conv: 'conv-1', handed: { paths: new 
   const deps = {
     token: 'test-access-token',
     who: async () => (thread ? { threadId: thread, turn, how } : { threadId: null, turn: null, how: 'classic' }),
-    thread: async () => ({ id: thread, kind: 'chat' }),
+    thread: async () => ({ id: thread, kind: 'chat', user_id: USER.id }),
     had: async (t, key) => st.cards.get(`${t}:${key}`) || null,
     post: async (userId, t, content) => { const m = { id: `msg-${st.posts.length + 1}`, thread_id: t, content }; st.posts.push({ userId, t, content }); st.cards.set(`${t}:${content.private.key}`, m); return m },
     exists: async (key) => st.puts.some((p) => p.key === key),
@@ -312,6 +312,12 @@ test('GA-10 여럿이 쓰는 프로젝트(남의 방)에서 받은 첨부는 그
   assert.equal(P.privateSeenBy({ private: { key: c.private.key } }, '11111111-2222-4333-8444-555555555555'), false)
   assert.equal(P.privateSeenBy({ private: { key: c.private.key } }, USER.id.toUpperCase()), true)
   assert.equal(P.privateSeenBy({ name: '공개 카드' }, 'anyone'), true)
+  // a room this person can no longer reach (just taken out — or not read just now): their own chat too, never that room
+  const gone = place({ thread: 'room-of-owner' })
+  gone.deps.thread = async () => null
+  gone.deps.main = async () => ({ id: 'main-of-member' })
+  await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: doc.attachmentId }, { conv: 'conv-1' }, gone.deps)
+  assert.equal(gone.st.posts[0].t, 'main-of-member', '읽지 못한 방에도 올리지 않는다')
   // the owner's own room: as before, into that room
   const own = place()
   await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: doc.attachmentId }, { conv: 'conv-1' }, own.deps)

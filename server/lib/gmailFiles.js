@@ -86,7 +86,8 @@ export async function saveAttachment(user, { messageId, attachmentId } = {}, ctx
   if (at.threadId) {
     try {
       const thread = await d.thread(user.id, at.threadId)
-      aside = !!thread?.member
+      // (a room that is not this person's own — or could not be read just now, they may have just left it: their own main chat, never there)
+      aside = !thread || !!thread.member || String(thread.user_id) !== String(user.id)
       const into = aside ? (await d.main(user.id))?.id : at.threadId
       card = into ? await d.had(into, key) : null
       if (into && !card) {

@@ -259,11 +259,10 @@ export async function invite(me, threadId, userIds) {
   if (ids.length > PER_REQUEST) throw fail(400, L(`한 번에 ${PER_REQUEST}명까지 초대할 수 있어요.`, `Up to ${PER_REQUEST} people at a time.`))
   const { notOnTeam } = await import('./team/access.js')
   if ((await notOnTeam(ids)).length) throw fail(403, L('같은 회사 팀원만 초대할 수 있어요.', 'Only teammates of this company can be invited.'))
-  // (a row already 'invited' or 'accepted' stays as it is — in another company's too; one that declined or left is invited again, in this
-  // company — one the owner took out, only by the owner)
+  // (this company's rows only — the key is per company, sql/077: a row already 'invited' or 'accepted' stays as it is; one that declined or
+  // left is invited again — one the owner took out, only by the owner)
   const rows = await must(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) select $1, x::uuid, 'invited', $3, $5 from unnest($2::text[]) x
-    on conflict (thread_id, user_id) do update set state='invited', invited_by=excluded.invited_by, invited_at=now(), answered_at=null, folder_grants='[]'::jsonb,
-      tenant_id=excluded.tenant_id
+    on conflict (thread_id, user_id, tenant_id) do update set state='invited', invited_by=excluded.invited_by, invited_at=now(), answered_at=null, folder_grants='[]'::jsonb
       where pro_project_members.state in ('declined', 'left') or ($4 and pro_project_members.state = 'removed')
     returning user_id::text as id`, [t.id, ids, me.id, mine, T()])
   const fresh = new Set(rows.map((r) => r.id))
@@ -410,6 +409,9 @@ async function out(me, threadId, who) {
 async function stopTheirs(threadId, userId) {
   const n = (await import('./turns.js')).dropPerson({ userId: String(userId), threadId: String(threadId) })
   if (n) console.log(`[project-members] stopped ${n} turn(s) of someone out of the room thread=${String(threadId).slice(0, 8)}`)
+  // …and their browser tasks there (on this server; another server's stop when they next write — lib/browser.js reachNow)
+  const b = await import('./browser.js').then((B) => B.leftRoomNow(String(userId), String(threadId))).catch((e) => { console.warn('[project-members] browser stop', e.message); return 0 })
+  if (b) console.log(`[project-members] stopped ${b} browser task(s) of someone out of the room thread=${String(threadId).slice(0, 8)}`)
 }
 
 // One person out of one project, under a lock of their row and whatever state it is in by then (an accept or a leave that came meanwhile
