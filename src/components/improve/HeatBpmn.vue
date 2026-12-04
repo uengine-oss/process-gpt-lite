@@ -9,6 +9,8 @@ import 'bpmn-js/dist/assets/bpmn-js.css'
 import { api } from '../../api.js'
 import { laidOutBpmn } from '../../lib/bpmnLayout.js'
 import { bpmnInk } from '../../lib/bpmnInk.js'
+// the heat's colours and spread: lib/heatGlow.js (the BPMN tab's and the map's 병목 보기 draw the same bands)
+import { heatGradient, glowOf } from '../../lib/heatGlow.js'
 
 const props = defineProps({
   defId: String, version: { type: String, default: '' }, height: { type: Number, default: 340 },
@@ -22,15 +24,6 @@ const host = ref(null)
 const empty = ref(false)
 let viewer
 
-function gradient(i) {
-  const red = 'rgba(234,67,53,.85)', orange = 'rgba(251,140,0,.75)', yellow = 'rgba(251,188,4,.65)', lime = 'rgba(156,204,101,.55)', green = 'rgba(76,175,80,.45)', t = 'rgba(76,175,80,0)'
-  if (i >= 0.8) return `radial-gradient(ellipse at center, ${red} 0%, ${orange} 25%, ${yellow} 45%, ${lime} 65%, ${green} 80%, ${t} 100%)`
-  if (i >= 0.6) return `radial-gradient(ellipse at center, ${orange} 0%, ${yellow} 30%, ${lime} 55%, ${green} 75%, ${t} 100%)`
-  if (i >= 0.4) return `radial-gradient(ellipse at center, ${yellow} 0%, ${lime} 40%, ${green} 70%, ${t} 100%)`
-  if (i >= 0.2) return `radial-gradient(ellipse at center, ${lime} 0%, ${green} 50%, ${t} 100%)`
-  return `radial-gradient(ellipse at center, ${green} 0%, ${t} 100%)`
-}
-
 function paint() {
   if (!viewer) return
   const canvas = viewer.get('canvas'), reg = viewer.get('elementRegistry'), overlays = viewer.get('overlays')
@@ -40,10 +33,10 @@ function paint() {
     for (const [id, h] of Object.entries(props.heat)) {
       const el = reg.get(id)
       if (!el) continue
-      const g = 18 + h.v * 30
+      const { pad: g, blur } = glowOf(h.v)
       const glow = document.createElement('div')
       glow.className = 'imp-glow'
-      glow.style.cssText = `width:${el.width + g * 2}px;height:${el.height + g * 2}px;left:${-g}px;top:${-g}px;border-radius:${12 + g}px;background:${gradient(h.v)};filter:blur(${8 + h.v * 8}px)`
+      glow.style.cssText = `width:${el.width + g * 2}px;height:${el.height + g * 2}px;left:${-g}px;top:${-g}px;border-radius:${12 + g}px;background:${heatGradient(h.v)};filter:blur(${blur}px)`
       overlays.add(id, 'imp', { position: { top: 0, left: 0 }, html: glow })
       const b = document.createElement('div')
       b.className = 'imp-badge' + (h.v >= 0.8 ? ' hot' : '')

@@ -6,6 +6,9 @@
 //   flowOnBpmn(heat, {tasks, elements}): 그것을 BPMN 요소 id 로 옮긴다 — 일은 BPMN 응답의 tasks[{key, elementId}](server run.js actId),
 //     흔한 길은 시퀀스 흐름의 양 끝으로(사이의 게이트웨이는 지나서) — 개선 화면의 HeatBpmn 이 크리티컬 패스를 흐름의 양 끝으로 맞추듯.
 //     칠은 BpmnView 의 markers(cs-fl-*), 꼬리표는 badges(칩 — 「병목 · 할 일 8」 · 「보통 2시간」)
+//   열(glow): 일마다 할 일이 쌓인 정도 v(0~1)와 tone — 개선 화면의 열지도(HeatBpmn)처럼 등고선 같은 동심 색 띠로 칠한다(2026-12-04 「기존의
+//     히트맵은 등고선 같은 색상 스타일이었는데.. 그게 좀더 멋있었어..」 — 색은 lib/heatGlow.js). 지도(MapGraph heat) · BPMN(BpmnView heat) ·
+//     휴대폰의 단계 단추가 같은 값을 쓴다
 import { edgeId } from './mapView.js'
 
 // 근무 시간(평일 9~18시)을 읽는 말로: 9시간 = 근무 하루 (server flowtime.js fmtH 와 같다)
@@ -43,10 +46,19 @@ export function stepTitle(t, bottKey = '') {
   return out.filter(Boolean).join('\n')
 }
 
+// the heat a step glows with: the bottleneck the red core (1), every other step its open items over the most any of our steps holds — kept
+// under the red core (the hottest band is the bottleneck's alone, as its tag is), an outside role's steps grey (tone out — not our queue)
+const HOT_CAP = 0.79
+function glowFor(t, bottKey, maxWip) {
+  if (t.key === bottKey) return { v: 1, tone: 'heat' }
+  const v = maxWip ? Math.min(HOT_CAP, Math.round(((t.wip || 0) / maxWip) * 100) / 100) : 0
+  return { v, tone: t.outside ? 'out' : 'heat' }
+}
+
 // what the map (and the BPMN) paints: the bottleneck, the heat of the open items, an agent's steps, an outside role's steps; the usual way
 // bold. preview: 고쳐 보기의 결과(OntoFlowPlan) — 바뀌는 일만 「8 → 1」
 export function flowHeat(v, w = null) {
-  const marks = new Map(), badges = new Map(), steps = new Map()
+  const marks = new Map(), badges = new Map(), steps = new Map(), glow = new Map()
   const after = new Map((w?.after?.steps || []).map((s) => [s.key, s]))
   const arrow = (t) => {
     const s = after.get(t.key)
@@ -55,6 +67,7 @@ export function flowHeat(v, w = null) {
     return Math.abs(n - (t.wip || 0)) >= 0.5 ? ` → ${s.agent && !t.agent ? '에이전트' : n}` : ''
   }
   const bottKey = v?.bottleneck?.key || ''
+  const maxWip = Math.max(0, ...(v?.tasks || []).filter((t) => !t.outside).map((t) => t.wip || 0))
   for (const t of v?.tasks || []) {
     let mark, badge = null
     if (t.key === bottKey) { mark = 'bott'; badge = { text: `병목 · 할 일 ${t.wip}${arrow(t)}`, kind: 'bott' } }
@@ -63,7 +76,9 @@ export function flowHeat(v, w = null) {
     else { mark = t.heat ? `heat${t.heat}` : 'calm'; if (t.wip) badge = { text: `할 일 ${t.wip}${arrow(t)}`, kind: 'hot' } }
     marks.set(t.key, mark)
     if (badge) badges.set(t.key, badge)
-    steps.set(t.key, { mark, badge, time: timeChip(t), title: stepTitle(t, bottKey) })
+    const g = glowFor(t, bottKey, maxWip)
+    glow.set(t.key, g)
+    steps.set(t.key, { mark, badge, glow: g, time: timeChip(t), title: stepTitle(t, bottKey) })
   }
   const keys = (v?.path?.steps || []).map((s) => s.key)
   const parallel = (v?.path?.parallel || []).filter((p) => Array.isArray(p) && p.length === 2)
@@ -72,13 +87,13 @@ export function flowHeat(v, w = null) {
   // two steps side by side: both ways out of the step before them
   for (const [a, x] of parallel) { const i = keys.indexOf(a); if (i > 0) { ways.add(edgeId({ from: keys[i - 1], to: x })); ways.add(edgeId({ from: x, to: keys[i + 2] || '' })) } }
   // proc: whose count this is ('' = the whole company) — the BPMN tab paints only its own process's
-  return { proc: v?.proc?.key || '', marks, badges, ways, steps, path: { keys, parallel } }
+  return { proc: v?.proc?.key || '', marks, badges, glow, ways, steps, path: { keys, parallel } }
 }
 // a short fingerprint of what a heat paints: the panel counts again every 10 s, and the same picture need not be drawn again (overlays
 // made anew make a hovered tooltip flicker)
 export function heatSig(h) {
   if (!h) return ''
-  return JSON.stringify([h.proc || '', [...(h.steps || [])].map(([k, s]) => [k, s.mark, s.badge?.text || '', s.badge?.kind || '', s.time, s.title]), [...(h.ways || [])], h.path || null])
+  return JSON.stringify([h.proc || '', [...(h.steps || [])].map(([k, s]) => [k, s.mark, s.badge?.text || '', s.badge?.kind || '', s.glow?.v ?? null, s.glow?.tone || '', s.time, s.title]), [...(h.ways || [])], h.path || null])
 }
 
 // ---------- BPMN ----------
@@ -147,16 +162,17 @@ export function pathFlows(path = {}, { tasks = [], elements = [] } = {}) {
 export const TAG_AT = { bottom: -5, left: 2 }
 // heat (flowHeat) → what BpmnView paints: markers {elementId: 'fl-bott' …} (the steps; the usual way's flows 'fl-path', the other flows
 // 'fl-cool' — the map's hot · cool ways), badges {elementId: {chips, compact, kind, testid, title}} (the map's tag first, then the usual
-// time), titles {elementId: text} (hover)
+// time), titles {elementId: text} (hover), heat {elementId: {v, tone}} (the contour-like bands drawn under the steps)
 export function flowOnBpmn(heat, { tasks = [], elements = [] } = {}) {
-  const markers = {}, badges = {}, titles = {}
-  if (!heat) return { markers, badges, titles, flows: new Set() }
+  const markers = {}, badges = {}, titles = {}, glows = {}
+  if (!heat) return { markers, badges, titles, heat: glows, flows: new Set() }
   const byKey = new Map(tasks.map((t) => [t.key, t.elementId]))
   for (const [key, s] of heat.steps || []) {
     const id = byKey.get(key)
     if (!id) continue
     markers[id] = `fl-${s.mark}`
     titles[id] = s.title
+    if (s.glow) glows[id] = s.glow
     const chips = []
     if (s.badge) chips.push({ text: s.badge.text, kind: `fl-${s.badge.kind}` })
     if (s.time) chips.push({ text: s.time, kind: 'fl-time' })
@@ -166,12 +182,12 @@ export function flowOnBpmn(heat, { tasks = [], elements = [] } = {}) {
   }
   const flows = pathFlows(heat.path, { tasks, elements })
   if (flows.size) for (const f of elements.filter(isFlow)) markers[f.id] = flows.has(f.id) ? 'fl-path' : 'fl-cool'
-  return { markers, badges, titles, flows }
+  return { markers, badges, titles, heat: glows, flows }
 }
 
-// 휴대폰의 레인 목록: 단계 단추 하나에 붙일 칠 · 짧은 꼬리표(지도의 꼬리표 그대로, 없으면 보통 시간)
+// 휴대폰의 레인 목록: 단계 단추 하나에 붙일 칠 · 열(glow — 단추 바탕의 띠) · 짧은 꼬리표(지도의 꼬리표 그대로, 없으면 보통 시간)
 export function stepChip(heat, key) {
   const s = heat?.steps?.get?.(key)
   if (!s) return null
-  return { mark: s.mark, text: s.badge?.text || s.time || '', kind: s.badge?.kind || 'time', title: s.title }
+  return { mark: s.mark, glow: s.glow || null, text: s.badge?.text || s.time || '', kind: s.badge?.kind || 'time', title: s.title }
 }

@@ -710,9 +710,9 @@ watch(candOpen, (on) => { if (on) flowOpen.value = false; else if (!flowOpen.val
 // BPMN 탭에도 같은 칠(flowBpmn.js flowOnBpmn — 일 → BPMN 요소, 흔한 길 → 시퀀스 흐름): 패널은 열린 채, 같은 셈을 다시 읽지 않고 보이는 쪽에 칠한다.
 // 시뮬레이션이 한 걸음씩 칠하는 동안은 그 칠이 이기고, 끝나면 돌아온다
 const flowOpen = ref(String(route.query.view || '') === 'flow')
-const NO_HEAT = () => ({ proc: '', marks: new Map(), badges: new Map(), ways: new Set(), steps: new Map(), path: { keys: [], parallel: [] } })
+const NO_HEAT = () => ({ proc: '', marks: new Map(), badges: new Map(), glow: new Map(), ways: new Set(), steps: new Map(), path: { keys: [], parallel: [] } })
 const flowHeat = ref(NO_HEAT())
-const NO_BADGES = new Map(), NO_WAYS = new Set()
+const NO_BADGES = new Map(), NO_WAYS = new Set(), NO_GLOWS = new Map()
 // (the panel counts again every 10 s: the same picture is not handed on again — the map and the BPMN keep their overlays and tooltips)
 let flowSig = heatSig(flowHeat.value)
 function onFlowHeat(h) {
@@ -1003,7 +1003,8 @@ onBeforeUnmount(() => {
           <p v-if="!graph.tasks.length" class="none">{{ at ? '그날에는 아직 그린 지도가 없어요.' : '이 θ 로는 남는 일이 없어요.' }}</p>
           <MapGraph v-else :whole="full" :marks="simMapPaint || marks" :edge-marks="previewGraph ? new Map() : edgeMarks" :trigger-pick="triggerPick && !previewGraph" :tasks="graph.tasks" :edges="graph.edges" :entries="graph.entries" :events="previewGraph ? [] : view.events || []" :selected="sel" :dir="narrow ? 'TB' : 'LR'" :side="sideOpen" :scale="shareScale"
             :picked="chosen" :pickable="!!procKey && !previewGraph" :notes="notes" :only-notes="onlyNotes && !!notes"
-            :badges="flowOpen && !previewGraph && !simMapPaint ? flowHeat.badges : NO_BADGES" :hot-ways="flowOpen && !previewGraph && !simMapPaint ? flowHeat.ways : NO_WAYS" @select="onSelect" @pick="onPick" />
+            :badges="flowOpen && !previewGraph && !simMapPaint ? flowHeat.badges : NO_BADGES" :hot-ways="flowOpen && !previewGraph && !simMapPaint ? flowHeat.ways : NO_WAYS"
+            :glows="flowOpen && !previewGraph && !simMapPaint ? flowHeat.glow || NO_GLOWS : NO_GLOWS" @select="onSelect" @pick="onPick" />
           <!-- 아래쪽: 말로 고치기 입력 칸(넓은 화면) 바로 밑에 범례 -->
           <div class="dock" :class="{ side: sideOpen && !narrow }">
           <OntoEditBox v-if="boxOn && !narrow && !newMode" ref="boxEl" v-model="editWords" :placeholder="editPlaceholder" :scope="editScope" :pending="editBusy === 'plan'" :picked="chosenN" :context="editContext" :error="plan ? '' : editErr"
