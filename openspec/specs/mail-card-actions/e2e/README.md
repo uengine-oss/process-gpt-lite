@@ -212,7 +212,7 @@ cd server && node --test --test-concurrency=1 test/mailFollow.integration.test.j
   - MF-U-12(`agentTools.test.js`): `serverNames`가 공통 목록 404와 연결 실패를 알 수 없는 상태로 처리하는지, 도구 화면(`forTenant`)은 404를 이전처럼 「없음」으로 처리하는지 확인한다.
   - MF-U-13: `followConvId` · `followKeyOf`(메일 초안의 대화 `mail-<24자리>`는 아님), `convTools`(해당 작업의 목록, 사람에게 묻기는 숨기지 않음, 정하지 못하면 503), `followConvNear`(행 있음 · 없음 · 읽지 못하면 있다고 판단)를 확인한다.
   - MF-U-14: 회사 스킬의 `hide`가 기본값에 더해지는지 확인한다.
-  - MF-U-15: `knownAbout`이 이전 메일(카드 · 메일 보관함)과 지도의 건만 찾고 공유 폴더는 찾지 않는지, 스킬에 `knownFiles`가 없는지 확인한다.
+  - MF-U-15: `knownAbout`이 이전 메일(카드 · 메일 보관함)과 지도에 있는 건만 찾고 공유 폴더는 찾지 않는지, 스킬에 `knownFiles`가 없는지, 시트의 안내(`says` · `saysEn`)도 이전 메일과 지도만 언급하는지 확인한다.
   - MF-U-16: 먼저 묻기를 확인한다. 채팅이 후속 작업 대화에 있으면 읽지 않고 먼저 묻고, 남기는 중이어도 먼저 묻는다. `followConvNear`의 문장은 7일 동안 턴이 없던 행을 지우고 남아 있는 행을 읽는다. 남기기(`whileFiling`)는 먼저 잡힌 임대(`routerLease`)가 반환될 때까지 기다리고, 30초가 지난 임대는 기다리지 않는다. `routedWithoutLists`는 목록 없이 후속 작업 대화로 간 판단 모델의 턴만 가려낸다.
   - MF-U-17: `contextRows`가 후속 작업 대화를 내보내지 않는지, 자동 참고의 직전 턴(`turnTexts`)에서 후속 작업의 요청과 답이 빠지는지, `buildDigest`가 요약을 만들지 않는지 확인한다. 제목(`followTitle`)에는 작업 이름만 쓰고, 작업 폴더의 메모(`noteOf`)는 자료임을 밝히는 줄로 시작하며 답은 쓴 그대로(그림 글자 · 결합 문자 유지) 들어간다.
   - MF-U-18: `delegate`의 라우터 단계를 대역으로 확인한다(`routerFirst` · `throughRouter` · `stopUnlisted`). 채팅이 머물던 대화(`current`)가 후속 작업 대화이면 먼저 묻고 임대를 바로 돌려준다. 판단 모델이 답하지 않으면 머물던 대화로 곧장 보내고, 확인이 실패하면 있다고 본다. 후속 작업 대화가 없으면 후보에서 그 대화를 빼고 판단 모델이 응답할 때까지(실패해도) 임대를 잡는다. 목록 없이 그 대화로 간 턴은 한 번만 멈춘다. `lib/agent.js`가 이 함수들을 호출하는지도 확인한다.
@@ -259,9 +259,8 @@ cd server && node --test --test-concurrency=1 test/mailFollow.integration.test.j
 - 판단 모델을 켠 채 후속 작업 대화로 이어지는 메인 채팅 턴(먼저 묻기 · 판단 모델의 스트림이 그 대화를 알려 오면 멈춤). 판단 모델 대역을 사용한 통합 시험은 없다. 분기를 정하는 함수(`followConvNear` · `routerLease` · `whileFiling` · `routedWithoutLists`)는 MF-U-16에서, `delegate`가 쓰는 단계(`routerFirst` · `throughRouter` · `stopUnlisted`)는 MF-U-18에서 대역으로 확인하며, 분기 이후의 턴은 `delegate`의 같은 경로(`convTools`)를 지난다.
 - 회의 잡기 · 제안서 초안 · 견적서 초안 · 검토해서 정리를 실제 모델로 실행한 결과(일정 초안이나 「첨부 확인 필요」를 실제로 적는지). 시험은 요청의 형식과 숨김 목록을 확인한다.
 - 운영 회사의 서버 수. 숨김 목록이 50개를 넘는 회사에서는 후속 작업이 시작되지 않는다(개발용 회사 `localhost`는 48개).
-- 화면 시험(`mail-follow-up.spec.js`)은 다시 실행하지 않았다(데이터베이스가 꺼져 있음). F-MF-02가 확인하는 대화 제목은 「이 회사 알아보기」로 고쳤다. 가짜 deepagents의 `/mcp/common`은 빈 목록을 반환하므로 F-MF-02의 요청은 현재처럼 처리된다.
-- 통합 시험(`mailFollow.integration.test.js`)과 데이터베이스에 접근하는 경로(오래된 행 지우기 · `context_threads`의 요약 · 작업 폴더의 메모)는 이번에 실행하지 않았다. 로컬 데이터베이스가 꺼져 있어 모두 건너뛰었다.
 
 ## 결과
 
+- 2026-12-04 로컬 데이터베이스로 실행: 화면 시험 `mail-follow-up.spec.js` 7개(F-MF-01~06, F-MF-06은 밝은 테마와 밤 테마)와 통합 시험 `mailFollow.integration.test.js` 10개가 모두 통과했다. F-MF-02는 요청의 할 일 줄에는 도메인이 없고 받은 메일 블록의 보낸 사람 주소에는 도메인이 있는지 확인하도록 고쳤다. 가짜 deepagents의 `/mcp/common`은 빈 목록을 돌려준다. 화면 사진(`f-mf-*.png`)은 이번 실행에서 다시 찍었다.
 - `results/mail-follow-tools-live.md`: 실제 모델로 「이 회사 알아보기」를 한 번 실행했다. 모델에게 보인 도구는 `browser_task`(pgpt-browser)와 `fetch_webpage` 둘이었고, 호출한 도구도 그 둘뿐이었다(6번). 실행은 done이었고, 결과는 조사 메모였다. 공개 사본에서는 요청 글과 개발용 회사의 서버 이름을 줄였다.
