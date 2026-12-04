@@ -6,7 +6,7 @@
 - 앞선 ADR: `openspec/changes/archive/2026-12-04-mail-follow-tools/design.md`
 - 에이전트 서비스: uengine-oss/process-gpt-deepagents#20(요청 metadata `allowed_tool_servers` · `allowed_tools`, `GET /mcp/common`의 `capabilities`)
 - 설계 노트: `docs/mail-card-actions/design.md`(2026-12-04 허용 목록 절)
-- PR: uengine-oss/process-gpt-lite#(병합 때 채움)
+- PR: uengine-oss/process-gpt-lite#218
 
 ## Context
 
