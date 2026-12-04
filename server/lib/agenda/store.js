@@ -6,6 +6,7 @@
 //   visible      — a plan as one person may see it: theirs (a participant who did not put it away) and still of the room they are in (a
 //                  room's) or of their own mailbox (a mail's) — the one privacy rule of every read here (VISIBLE)
 //   upcoming · dismiss · addToCalendar · prefsOf · savePrefs · markMessages — what the screens ask (routes/agenda.js)
+//   missing · absent — a database where sql/067_agenda.sql has not run yet: every agenda path stays quiet
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { emit } from '../bus.js'
@@ -26,6 +27,23 @@ export const VISIBLE = (t, u) => `i.tenant_id = ${t} and ${u}::uuid = any(i.part
   and ((i.source_kind = 'mail' and i.mail_owner = ${u}::uuid)
     or (i.source_kind = 'room' and exists (select 1 from chat_rooms r where r.id = i.room_id and r.tenant_id = i.tenant_id
           and r.participants @> jsonb_build_array(jsonb_build_object('id', ${u}::text)))))`
+
+// ---------- a database where sql/067_agenda.sql has not run yet ----------
+// Every agenda path stays quiet then: Home gets no plans and no cards, the minute loop sends nothing, the mail and room readings do not run
+// (no model is asked), and the server says so once per process and part. It looks again every 10 minutes (the SQL may run while it is up).
+// part: 'agenda' (the plans, their reminders — pro_agenda_items …) | 'trip' (출장 준비 — pro_agenda_trips)
+const gone = new Map() // part → when its table was last found missing
+const told = new Set()
+export function missing(e, part = 'agenda') {
+  if (e?.code !== '42P01') return false
+  gone.set(part, Date.now())
+  if (!told.has(part)) {
+    told.add(part)
+    console.warn(`[agenda] ${part === 'trip' ? '출장 준비 (pro_agenda_trips)' : '약속 알림 (pro_agenda_*)'} is not in this database yet — run server/sql/067_agenda.sql; until then it stays quiet`)
+  }
+  return true
+}
+export const absent = (part = 'agenda') => { const t = gone.get(part); return !!t && Date.now() - t < 10 * 60_000 }
 
 export function itemOf(r) {
   const tz = E.validTz(r.tz) || E.DEFAULT_TZ
@@ -87,14 +105,18 @@ export async function disarm(itemId, { userId = null, below = null, why = 'cance
 
 // ---------- what a reading does ----------
 // scope: {kind: 'room', roomId, roomTitle, members: [{id}]} | {kind: 'mail', owner, mail: {id, subject, from, actionId}}
-// meta: {now, model: {model, skill, gate: {p, by}}}
-export async function applyOps(scope, ops, { now = new Date(), model = {} } = {}) {
+// meta: {now, model: {model, skill, gate: {p, by}}, words: what the plans were read from (출장 준비 reads it — lib/agenda/trip.js), skill,
+// deps: the trip judgment's stand-ins (tests: {odds, weigh})}
+export async function applyOps(scope, ops, { now = new Date(), model = {}, words = '', skill = null, deps = {} } = {}) {
   const done = []
   for (const o of ops) {
     const item = o.op === 'create' ? await create(scope, o, { now, model }) : o.op === 'update' ? await change(scope, o, { now }) : o.op === 'cancel' ? await cancel(scope, o) : null
-    if (item) done.push({ op: o.op, item })
+    if (item) done.push({ op: o.op, item, ...(o.op === 'update' ? { changed: o.changed || [] } : {}) })
   }
   for (const uid of new Set(done.flatMap((d) => d.item.participants))) emit(uid, 'agenda', {})
+  // 출장 준비: does a plan made or moved take its people away overnight — a card for them (lib/agenda/trip.js); a cancelled one ends theirs.
+  // (a judgment that fails leaves the plans as they are: it is asked again from the ticker)
+  if (done.length) await import('./trip.js').then((TR) => TR.afterOps(done, { words, now, skill, deps })).catch((e) => { if (!missing(e, 'trip')) console.warn('[agenda] trip', e.message) })
   return done
 }
 
@@ -248,6 +270,8 @@ export async function dismiss(viewer, id) {
   await q(`insert into pro_agenda_feedback (tenant_id, item_id, user_id, verdict, item) values ($1,$2,$3,'not_a_plan',$4)`,
     [T(), it.id, viewer.id, { ...snap(it), source: it.source, kind: it.kind, history: it.history.filter((h) => h.op !== 'dismiss').slice(-3), model: it.model }])
   await disarm(it.id, { userId: viewer.id, why: 'dismissed' })
+  // (not my plan: not my trip either)
+  await import('./trip.js').then((TR) => TR.endTrips(it.id, { userId: viewer.id, why: 'dismissed' })).catch((e) => { if (!missing(e, 'trip')) console.warn('[agenda] trip end', e.message) })
   emit(viewer.id, 'agenda', {})
   return { ok: true, status: row?.status || it.status }
 }
@@ -299,15 +323,17 @@ export async function savePrefs(viewer, { on, leadMin } = {}, { now = new Date()
   if (next.on) {
     const rows = await q(`select ${COLS} from pro_agenda_items i where ${VISIBLE('$1', '$2')} and i.status in ${LIVE}`, [T(), viewer.id])
     for (const it of rows.map(itemOf)) if (!isOver(it, now)) await arm(it, { now, only: [viewer.id] })
+    // …and the D-7 · D-3 mornings of my open 출장 준비 cards (lib/agenda/trip.js)
+    await import('./trip.js').then((TR) => TR.rearm(viewer.id, { now })).catch((e) => { if (!missing(e, 'trip')) console.warn('[agenda] trip rearm', e.message) })
   }
   return next
 }
 
 // a room's messages that made or changed a plan of mine there: a small mark under each (components/team/Messenger.vue)
 export async function markMessages(viewer, roomId, messages) {
-  if (!messages?.length) return messages
+  if (!messages?.length || absent()) return messages
   const rows = await q(`select ${COLS} from pro_agenda_items i where ${VISIBLE('$1', '$2')} and i.room_id=$3 and i.status in ${LIVE} and i.message_ids && $4::text[]`,
-    [T(), viewer.id, roomId, messages.map((m) => String(m.id))]).catch(() => [])
+    [T(), viewer.id, roomId, messages.map((m) => String(m.id))]).catch((e) => { missing(e); return [] })
   const lang = isEn() ? 'en' : 'ko'
   for (const it of rows.map(itemOf)) {
     if (isOver(it)) continue

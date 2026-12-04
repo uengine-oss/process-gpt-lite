@@ -243,6 +243,9 @@ async function openNotification({ detail: n }) {
   // (the messenger is not on 설정: out of it first — App.vue teamHere)
   if ((msg || room) && settings.value) await router.push('/chat')
   if (msg) return team.openMessenger(msg[1], msg[2], reply)
+  // a 출장 준비 notice (server lib/agenda/fire.js): Home, with its card in view
+  const trip = /^\/pro\/agenda\/([0-9a-f-]{36})\/trip$/.exec(String(n?.url || ''))
+  if (trip) { app.dockOpen = true; app.tripFocus = trip[1]; return }
   // a plan's reminder from a mail (server lib/agenda): that mail's sheet
   const mail = /^\/pro\/mail\/(.+)$/.exec(String(n?.url || ''))
   if (mail) return app.openMailCard({ mailId: decodeURIComponent(mail[1]) }, 'home').catch(() => { app.dockOpen = true })

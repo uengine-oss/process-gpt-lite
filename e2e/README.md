@@ -3379,8 +3379,13 @@ cd server && node --test test/agenda-review.test.js                             
 cd server && node --test --test-concurrency=1 test/agenda-review.integration.test.js           # RV-I-01~11 검토 반영(개발 DB, 회사 agenda-rv)
 cd server && node --test test/agenda-review2.test.js                                           # R2-U-01~06 재검토 반영(모델 · DB 없음)
 cd server && node --test --test-concurrency=1 test/agenda-review2.integration.test.js          # R2-I-01~03 재검토 반영(개발 DB, 회사 agenda-rv2)
-cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/agenda-reminders.spec.js   # F-AG-01~08 (자기 스택 8983 · 5383부터, 가짜 모델 · 가짜 푸시 · 시험 시계)
+cd server && node --test test/agenda-trip.test.js                                             # TP-U-01~07 출장 준비(사례 test/agenda-trip-cases.json 12건, 가짜 첫 글자 확률)
+cd server && node --test --test-concurrency=1 test/agenda-trip.integration.test.js            # TP-I-01~09 출장 준비(개발 DB, 회사 agenda-trip-it, 모델 대본)
+cd server && node --test test/agenda-nosql.test.js                                            # AG-NS-01~03 SQL 067 전의 데이터베이스
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/agenda-reminders.spec.js   # F-AG-01~10 (자기 스택 8983 · 5383부터, 가짜 모델 · 가짜 푸시 · 시험 시계)
 ```
+
+2026-12-04 출장 준비(작업 보드 M-1204-07): 다른 지역 강의처럼 출장이 필요해 보이는 약속이면, 메일 내용을 보여 주는 데서 그치지 않고 Home에 「출장 준비」 카드를 띄우고 D-7 · D-3 아침에 숙소 · 교통 예약을 미리 하라고 알린다.
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
@@ -3415,4 +3420,12 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/agend
 | **재검토 #2** 메일링 리스트 · 그룹이 바꾼 From · 자동 발송처럼 함께 쓰는 주소는 같은 스레드에서만 약속을 바꾼다 — 메일 머리(List-Id · List-Unsubscribe · Precedence · Auto-Submitted · 다른 X-Original-Sender)로만 판단하며, Gmail · IMAP에서 메일을 가져올 때 이 머리도 가져온다 | 재검토 PR #95 | R2-U-02 · 03 · R2-I-02 | 단위 · 통합 | ✅ |
 | **재검토 #3** 메일 약속의 제목 · 장소 · 챙길 것 · 메모 속 주소는 알림 글에서 「(링크: 도메인)」으로 바꾸고, 카드에는 그대로 보여 준다 | 재검토 PR #95 | R2-U-04 | 단위 | ✅ |
 | **재검토 #4** Home 카드 추가에 실패해도 약속은 읽는다 · 판정에는 새 메시지를 먼저(많으면 모두 짧게) · 한 시간 넘게 쉬는 방은 호출 기록에서 지운다 · 시간당 상한과 메일 순차 처리는 서버 프로세스별로 적용한다(스펙 결정) | 재검토 PR #95 | R2-I-03 · R2-U-05 · 06 · RV-U-03 | 단위 · 통합 | ✅ |
+| **출장 준비** 다른 도시 연수원의 특강 메일 → 메일함 주인의 Home 「출장 준비 — 12월 16일 (수) 대전 가람연수원 리더십 특강 · 숙소 · 교통 예약이 필요해 보여요.」와 「숙소 알아봐 줘」 · 「이미 했어요」 · 「필요 없어요」(390 밝은 · 밤 · 1280, 한 줄 단추), 같은 도시 약속에는 없음 | 사용자 12-04 | F-AG-09 · TP-I-01 · 02 | 통합 · feature | ✅ |
+| **출장 준비** 판단은 모델이 네 보기에 매기고(첫 글자 확률 → 안 되면 보기마다 JSON) 서버는 문턱만(교통편+숙소 0.5 · 숙소 0.4) — 사례 12건(출장 · 당일 · 같은 도시 · 온라인 · 여러 날 · 이미 마련됨 · 짐작 · 경계 5), 도시 목록 · 낱말 규칙 없음 | 사용자 12-04 · 스펙 D-AG-26 | TP-U-01~04 · TP-I-03 | 단위 · 통합 | ✅ |
+| **출장 준비** 평소 있는 곳은 프로필의 대략 위치, 없으면 「…필요할 수 있어요.」 · 「평소 계신 곳을 몰라 글만 보고 짐작했어요.」, 같은 곳의 사람은 판단 한 번 | 스펙 D-AG-27 | F-AG-10 · TP-I-01 · 07 · TP-U-06 | 통합 · feature | ✅ |
+| **출장 준비** 알림: 곧(낮이면 바로, 밤이면 다음 날 9시) · D-7 · D-3 09:00 — Home 카드 · 푸시, 「열기」가 카드로, 지난 때 · 시작 뒤는 보내지 않음, 런던 시간대 | 스펙 D-AG-28 | F-AG-09 · TP-I-01 · TP-U-05 | 단위 · 통합 · feature | ✅ |
+| **출장 준비** 「필요 없어요」 · 「이미 했어요」는 그 사람의 카드와 남은 출장 알림만 거둠, 「숙소 알아봐 줘」는 백그라운드로 알아보기만(예약 · 결제 · 가입 · 로그인 · 보내기 없음, 별도 대화, 두 번 눌러도 하나), 남의 카드는 404 | 스펙 D-AG-29 | F-AG-10 · TP-I-02 · 04 | 통합 · feature | ✅ |
+| **출장 준비** 약속이 옮겨지면 답한 카드도 「바뀜」으로 다시 열고 곧 알림, 메모만 바뀌면 그대로, 취소 · 「이건 아니에요」 · 방을 나가면 끝, 판단이 오지 않으면 10분 뒤 다시(세 번까지), 약속 알림을 끄면 함께 꺼짐 | 사용자 12-04 | TP-I-05~09 | 통합 | ✅ |
+| **SQL 067 전** 테이블이 없으면 Home은 빈 목록(200), 1분 루프 · 메일 · 대화방 읽기는 모델을 부르지 않고 쉬며, 경고는 부분마다 한 번, 10분 뒤 다시 확인 | 스펙 D-AG-31 | AG-NS-01~03 | 단위 | ✅ |
+| 출장 준비의 실제 모델 평가(`TRIP_EVAL=1`) · 실제 에이전트의 「숙소 알아보기」 결과 · 영어 화면의 카드 · 사람이 적는 「평소 있는 곳」 칸 | — | — | — | ◐ |
 | 열어 둔 대화방은 약속이 생긴 뒤 다시 열어야 메시지 아래 표시가 보인다(실시간 갱신 없음) · 약속 변경을 바로 알리는 알림은 없음(결정 D-AG-06) · 카카오톡 가져오기는 범위 밖 | — | — | — | ◐ |

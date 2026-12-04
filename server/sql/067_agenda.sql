@@ -5,11 +5,17 @@
 --                         all_day_date) · 곳 · 링크 · 챙길 것 · 메모, 누구의 약속인가(participants), 상태(active · changed · cancelled ·
 --                         dismissed), 판(version — 때나 곳이 바뀌면 하나 오르고 알림을 다시 잡는다), 「이건 아니에요」를 누른 사람,
 --                         캘린더에 넣은 사람, 읽은 모델과 판정, 바뀐 기록(history)
---   pro_agenda_reminders  한 사람에게 보낼 알림 한 번: 그날 아침(day) · 시작 전(before), 보낼 때(due_at), 보낸 때(sent_at), 결과(outcome).
+--   pro_agenda_reminders  한 사람에게 보낼 알림 한 번: 그날 아침(day) · 시작 전(before) · 출장 준비(trip — 카드가 생긴 뒤 곧, trip7 · trip3 —
+--                         그 며칠 전 아침), 보낼 때(due_at), 보낸 때(sent_at), 결과(outcome).
 --                         보내기는 `update … where sent_at is null … returning` 으로 한 서버만 집는다.
 --   pro_agenda_rooms      대화방마다 어디까지 읽었나(read_upto · 최근에 읽은 메시지 seen)와 지금 읽는 서버(reader · reading_at — 두 서버가 같은 메시지를 두 번
 --                         읽지 않게)
 --   pro_agenda_feedback   「이건 아니에요」 — 모델이 잘못 읽은 약속의 기록(그때의 약속 그대로)
+--   pro_agenda_trips      출장 준비(2026-12-04 사용자 요청의 요지 — 강의 출장 같은 약속이면 숙소 예약을 미리 하라고 알려 달라, server/lib/agenda/trip.js):
+--                         약속 하나 · 사람 하나마다 — 판정 모델이 매긴 무게(odds: none · transport · stay · arranged)와 그 사람이 평소 있는 곳(base,
+--                         모르면 ''), 그래서 정한 상태(unread 판정이 오지 않음 · none 준비할 것 없음 · open 카드 · asked 에이전트가 알아보는 중 ·
+--                         done 「이미 했어요」 · not_needed 「필요 없어요」 · ended 약속 취소 · 그 사람이 빠짐)와 필요한 것(needs: lodging · transport),
+--                         「숙소 알아봐 줘」의 실행(run), 답(answer), 바뀐 기록(history). 판정이 오지 않은 동안만 읽은 글(words)을 남겨 다시 묻는다.
 --   pro_profile.agenda    한 사람의 약속 알림 설정 {on, leadMin} — null 이면 기본(켬 · 시작 1시간 전)
 -- 같은 회사 울타리: 알림 · 피드백은 (item_id, tenant_id) 로 약속을 가리켜 다른 회사의 약속에 붙지 못하고, 대화방의 약속과 읽은 자리는 그 방의
 -- 회사와 같아야 한다(트리거). 다른 pro_* 처럼 RLS 를 켜고 정책은 두지 않는다 — 서버의 직접 연결만 읽고 쓴다.
@@ -69,7 +75,7 @@ create table if not exists pro_agenda_reminders (
   outcome       text,
   created_at    timestamptz not null default now(),
   constraint pro_agenda_reminders_item foreign key (item_id, tenant_id) references pro_agenda_items (id, tenant_id) on delete cascade,
-  constraint pro_agenda_reminders_slot check (slot in ('day', 'before')),
+  constraint pro_agenda_reminders_slot check (slot in ('day', 'before') or slot ~ '^trip[0-9]{0,2}$'),
   constraint pro_agenda_reminders_one unique (item_id, user_id, slot, version)
 );
 create index if not exists pro_agenda_reminders_due on pro_agenda_reminders (tenant_id, due_at) where sent_at is null and cancelled_at is null;
@@ -104,6 +110,36 @@ alter table pro_profile add column if not exists agenda jsonb;
 -- 여기 있는 메시지는 건너뛴다
 alter table pro_agenda_rooms add column if not exists seen text[] not null default '{}';
 
+-- 출장 준비(2026-12-04): 알림 칸에 trip · trip<며칠 전>도 — 이 파일을 먼저 돌린 개발 DB 에서도 같은 조건이 되게 다시 건다
+alter table pro_agenda_reminders drop constraint if exists pro_agenda_reminders_slot;
+alter table pro_agenda_reminders add constraint pro_agenda_reminders_slot check (slot in ('day', 'before') or slot ~ '^trip[0-9]{0,2}$');
+
+create table if not exists pro_agenda_trips (
+  id          uuid primary key default gen_random_uuid(),
+  tenant_id   text not null,
+  item_id     uuid not null,
+  user_id     uuid not null,
+  version     int not null,
+  state       text not null default 'open',
+  needs       text[] not null default '{}',
+  odds        jsonb not null default '{}'::jsonb,
+  base        text not null default '',
+  words       text not null default '',
+  tries       int not null default 0,
+  changed     boolean not null default false,
+  run         jsonb,
+  answer      jsonb,
+  history     jsonb not null default '[]'::jsonb,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  constraint pro_agenda_trips_item foreign key (item_id, tenant_id) references pro_agenda_items (id, tenant_id) on delete cascade,
+  constraint pro_agenda_trips_state check (state in ('unread', 'none', 'open', 'asked', 'done', 'not_needed', 'ended')),
+  constraint pro_agenda_trips_needs check (needs <@ array['lodging', 'transport']::text[]),
+  constraint pro_agenda_trips_one unique (item_id, user_id)
+);
+create index if not exists pro_agenda_trips_user on pro_agenda_trips (tenant_id, user_id, state);
+create index if not exists pro_agenda_trips_unread on pro_agenda_trips (tenant_id, updated_at) where state = 'unread';
+
 -- 대화방의 약속 · 읽은 자리는 그 방의 회사 것만
 create or replace function public.pro_agenda_same_tenant() returns trigger language plpgsql set search_path = public as $$
 begin
@@ -123,4 +159,5 @@ alter table pro_agenda_items enable row level security;
 alter table pro_agenda_reminders enable row level security;
 alter table pro_agenda_rooms enable row level security;
 alter table pro_agenda_feedback enable row level security;
-revoke all on pro_agenda_items, pro_agenda_reminders, pro_agenda_rooms, pro_agenda_feedback from anon, authenticated;
+alter table pro_agenda_trips enable row level security;
+revoke all on pro_agenda_items, pro_agenda_reminders, pro_agenda_rooms, pro_agenda_feedback, pro_agenda_trips from anon, authenticated;

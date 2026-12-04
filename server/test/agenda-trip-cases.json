@@ -1,0 +1,114 @@
+{
+ "about": "출장 준비 사례(lib/agenda/trip.js) — 약속 하나와 그 사람이 평소 있는 곳, 약속을 읽은 글. fake: 가짜 모델이 매기는 네 보기의 무게(none 준비할 것 없음 · transport 교통편만 · stay 숙소와 교통편 · arranged 이미 마련됨). expect: 규칙(needMin 0.5 · stayMin 0.4)이 내야 할 답. rulesOnly: 문턱 경계값만 보는 사례 — 실제 모델 평가(TRIP_EVAL=1)에서는 건너뛴다. 사람 · 회사 · 곳은 지어낸 것.",
+ "now": "2026-12-04T14:00:00+09:00",
+ "cases": [
+  {
+   "name": "강의 출장 — 다른 도시 연수원에서 아침 9시 특강, 평소 있는 곳은 서울",
+   "kind": "trip",
+   "plan": { "title": "특강", "date": "2026-12-18", "start": "09:00", "durationMin": 180, "location": "대전 가람연수원" },
+   "base": { "place": "Seoul, KR", "lat": 37.5665, "lon": 126.978 },
+   "words": "제목: 12월 리더십 특강 요청\n보낸 사람: 문태오 <taeo.moon@garam-consulting.example>\n한서윤 대표님 안녕하세요. 가람컨설팅 문태오입니다. 12월 18일(금) 오전 9시부터 12시까지 대전 가람연수원 대강당에서 리더십 특강을 부탁드립니다. 강의료는 강의 뒤 지급합니다.",
+   "fake": { "none": 0.04, "transport": 0.18, "stay": 0.74, "arranged": 0.04 },
+   "expect": { "trip": true, "needs": ["lodging", "transport"], "sure": true }
+  },
+  {
+   "name": "당일치기 — 다른 도시 오후 2시 회의, 저녁에 돌아올 수 있음",
+   "kind": "day-trip",
+   "plan": { "title": "협력사 회의", "date": "2026-12-15", "start": "14:00", "durationMin": 90, "location": "부산 해운대 가람타워 12층" },
+   "base": { "place": "Seoul, KR", "lat": 37.5665, "lon": 126.978 },
+   "words": "제목: 협력사 회의 일정\n보낸 사람: 문태오 <taeo.moon@garam-consulting.example>\n15일(화) 오후 2시 부산 해운대 가람타워 12층 회의실에서 한 시간 반 정도 회의하겠습니다.",
+   "fake": { "none": 0.12, "transport": 0.63, "stay": 0.2, "arranged": 0.05 },
+   "expect": { "trip": true, "needs": ["transport"], "sure": true }
+  },
+  {
+   "name": "같은 도시 — 회사 근처 카페에서 점심 미팅",
+   "kind": "local",
+   "plan": { "title": "점심 미팅", "date": "2026-12-09", "start": "12:00", "durationMin": 60, "location": "서울 을지로 가람카페" },
+   "base": { "place": "Seoul, KR", "lat": 37.5665, "lon": 126.978 },
+   "words": "한서윤: 9일 점심 12시에 을지로 가람카페에서 봬요\n문태오: 네 좋습니다",
+   "fake": { "none": 0.93, "transport": 0.03, "stay": 0.02, "arranged": 0.02 },
+   "expect": { "trip": false, "why": "near" }
+  },
+  {
+   "name": "온라인 회의 — 참여 주소만 있고 가는 곳이 없음",
+   "kind": "online",
+   "plan": { "title": "주간 회의", "date": "2026-12-10", "start": "10:00", "durationMin": 60, "location": "", "link": "https://meet.garam-consulting.example/weekly" },
+   "base": null,
+   "words": "제목: 주간 회의 안내\n보낸 사람: 문태오 <taeo.moon@garam-consulting.example>\n10일 오전 10시 온라인으로 진행합니다. https://meet.garam-consulting.example/weekly 로 들어오세요.",
+   "fake": { "none": 0.95, "transport": 0.02, "stay": 0.01, "arranged": 0.02 },
+   "expect": { "trip": false, "why": "near" }
+  },
+  {
+   "name": "여러 날 — 제주에서 1박 2일 워크숍",
+   "kind": "multi-day",
+   "plan": { "title": "1박 2일 워크숍", "date": "2026-12-21", "start": "10:00", "durationMin": null, "location": "제주 가람리조트" },
+   "base": { "place": "Seoul, KR", "lat": 37.5665, "lon": 126.978 },
+   "words": "제목: 연말 워크숍 안내\n보낸 사람: 문태오 <taeo.moon@garam-consulting.example>\n12월 21일(월) 오전 10시부터 22일(화) 오후 4시까지 제주 가람리조트에서 1박 2일 워크숍을 엽니다. 각자 오시면 됩니다.",
+   "fake": { "none": 0.02, "transport": 0.06, "stay": 0.88, "arranged": 0.04 },
+   "expect": { "trip": true, "needs": ["lodging", "transport"], "sure": true }
+  },
+  {
+   "name": "이미 마련됨 — 주최 측이 숙소와 기차표를 보내 줌",
+   "kind": "already-booked",
+   "plan": { "title": "특강", "date": "2026-12-18", "start": "09:00", "durationMin": 180, "location": "대전 가람연수원" },
+   "base": { "place": "Seoul, KR", "lat": 37.5665, "lon": 126.978 },
+   "words": "제목: 특강 숙소 · 교통 안내\n보낸 사람: 문태오 <taeo.moon@garam-consulting.example>\n전날 숙소는 연수원 안 숙소동으로 저희가 예약해 두었고, 17일 저녁 서울역 출발 KTX 표도 함께 보내 드립니다.",
+   "fake": { "none": 0.06, "transport": 0.05, "stay": 0.09, "arranged": 0.8 },
+   "expect": { "trip": false, "why": "arranged" }
+  },
+  {
+   "name": "평소 있는 곳을 모름 — 글만 보고 짐작(카드는 확실하다고 하지 않음)",
+   "kind": "trip-guess",
+   "plan": { "title": "특강", "date": "2026-12-18", "start": "09:00", "durationMin": 180, "location": "대전 가람연수원" },
+   "base": null,
+   "words": "제목: 12월 리더십 특강 요청\n보낸 사람: 문태오 <taeo.moon@garam-consulting.example>\n12월 18일(금) 오전 9시 대전 가람연수원에서 특강을 부탁드립니다. 멀리서 오시는 분은 전날 오셔도 됩니다.",
+   "fake": { "none": 0.2, "transport": 0.2, "stay": 0.55, "arranged": 0.05 },
+   "expect": { "trip": true, "needs": ["lodging", "transport"], "sure": false }
+  },
+  {
+   "name": "문턱: 교통편 + 숙소가 정확히 0.5 → 카드(숙소는 0.2 라 교통편만)",
+   "kind": "boundary",
+   "rulesOnly": true,
+   "plan": { "title": "현장 점검", "date": "2026-12-16", "start": "13:00", "durationMin": 120, "location": "광주 가람공장" },
+   "base": { "place": "Seoul, KR" },
+   "fake": { "none": 0.5, "transport": 0.3, "stay": 0.2, "arranged": 0 },
+   "expect": { "trip": true, "needs": ["transport"], "sure": true }
+  },
+  {
+   "name": "문턱: 교통편 + 숙소가 0.49 → 카드 없음",
+   "kind": "boundary",
+   "rulesOnly": true,
+   "plan": { "title": "현장 점검", "date": "2026-12-16", "start": "13:00", "durationMin": 120, "location": "광주 가람공장" },
+   "base": { "place": "Seoul, KR" },
+   "fake": { "none": 0.51, "transport": 0.29, "stay": 0.2, "arranged": 0 },
+   "expect": { "trip": false, "why": "near" }
+  },
+  {
+   "name": "문턱: 숙소가 정확히 0.4 → 숙소 · 교통",
+   "kind": "boundary",
+   "rulesOnly": true,
+   "plan": { "title": "현장 점검", "date": "2026-12-16", "start": "08:00", "durationMin": 120, "location": "광주 가람공장" },
+   "base": { "place": "Seoul, KR" },
+   "fake": { "none": 0.3, "transport": 0.3, "stay": 0.4, "arranged": 0 },
+   "expect": { "trip": true, "needs": ["lodging", "transport"], "sure": true }
+  },
+  {
+   "name": "문턱: 숙소가 0.39 → 교통편만",
+   "kind": "boundary",
+   "rulesOnly": true,
+   "plan": { "title": "현장 점검", "date": "2026-12-16", "start": "08:00", "durationMin": 120, "location": "광주 가람공장" },
+   "base": { "place": "Seoul, KR" },
+   "fake": { "none": 0.3, "transport": 0.31, "stay": 0.39, "arranged": 0 },
+   "expect": { "trip": true, "needs": ["transport"], "sure": true }
+  },
+  {
+   "name": "문턱: 이미 마련됨이 커도 교통편 + 숙소가 0.5 면 카드",
+   "kind": "boundary",
+   "rulesOnly": true,
+   "plan": { "title": "현장 점검", "date": "2026-12-16", "start": "08:00", "durationMin": 120, "location": "광주 가람공장" },
+   "base": { "place": "Seoul, KR" },
+   "fake": { "none": 0, "transport": 0.1, "stay": 0.4, "arranged": 0.5 },
+   "expect": { "trip": true, "needs": ["lodging", "transport"], "sure": true }
+  }
+ ]
+}

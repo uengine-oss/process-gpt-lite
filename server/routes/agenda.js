@@ -1,8 +1,11 @@
 // 약속 알림 (lib/agenda/*, spec openspec/specs/agenda-reminders): Home's 「다가오는 약속」, 「이건 아니에요」, 「캘린더에 추가」, and the person's
 // 약속 알림 settings. Every plan is read through the one privacy rule (lib/agenda/store.js VISIBLE): mine, of a room I am in now, or of my
 // own mailbox — anything else is 404.
-//   GET  /agenda                → {items, calendar, prefs}   (items: the next rules.upcomingDays days, soonest first)
+//   GET  /agenda                → {items, trips, calendar, prefs}   (items: the next rules.upcomingDays days, soonest first; trips: my open
+//                                 출장 준비 cards — lib/agenda/trip.js tripsOf — however far ahead)
 //   POST /agenda/:id/dismiss    → {ok, status}
+//   POST /agenda/:id/trip/ask   → {ok, run, already?}   「숙소 알아봐 줘」: an agent turn that only looks (lib/agenda/trip.js ask)
+//   POST /agenda/:id/trip/done · /trip/skip → {ok, state}   「이미 했어요」 · 「필요 없어요」
 //   POST /agenda/:id/calendar   → {ok, plan, already?}
 //   GET  /agenda/prefs · PUT /agenda/prefs {on, leadMin} → {on, leadMin, choices}
 //   POST /agenda/test/tick {now} — a test stack's clock: the due reminders as of that moment are sent now (lib/agenda/fire.js fireDue).
@@ -15,16 +18,22 @@ import { q } from '../lib/supa.js'
 import * as S from '../lib/agenda/store.js'
 import { agendaSkill } from '../lib/agenda/read.js'
 import { fireDue } from '../lib/agenda/fire.js'
+import * as TR from '../lib/agenda/trip.js'
 import { isAdmin as teamAdmin } from '../lib/team.js'
 
 const LOCAL = ['127.0.0.1', '::1', '::ffff:127.0.0.1']
 const PROXIED = ['x-forwarded-for', 'forwarded', 'cf-connecting-ip', 'x-real-ip']
 
-// deps (tests): {isAdmin, fire}
-export function agendaRoutes(auth, { isAdmin = teamAdmin, fire = fireDue } = {}) {
+// deps (tests): {isAdmin, fire, ask: 「숙소 알아봐 줘」's stand-ins — lib/agenda/trip.js ask deps}
+export function agendaRoutes(auth, { isAdmin = teamAdmin, fire = fireDue, ask = {} } = {}) {
   const r = express.Router()
   const h = (fn) => async (req, res) => {
     try { res.json(await fn(req)) } catch (e) {
+      // (a database where sql/067_agenda.sql has not run yet: said once on the server — lib/agenda/store.js missing — and 503 here)
+      if (S.missing(e) || e.code === '42703') {
+        if (e.code === '42703') console.warn('[agenda]', req.method, req.path, e.message)
+        return res.status(503).json({ error: L('약속 알림은 곧 쓸 수 있어요.', 'Plan reminders will be available soon.'), code: 'agenda_off' })
+      }
       if (!e.status) console.warn('[agenda]', req.method, req.path, e.message)
       res.status(e.status || 500).json({ error: e.status ? e.message : L('처리하지 못했어요.', "I couldn't do that."), ...(e.code ? { code: e.code } : {}) })
     }
@@ -35,11 +44,18 @@ export function agendaRoutes(auth, { isAdmin = teamAdmin, fire = fireDue } = {})
   }
   r.get('/agenda', auth, h(async (req) => {
     const sk = await agendaSkill()
-    const [items, calendar, prefs] = await Promise.all([S.upcoming(req.user, { days: Number(process.env.PRO_AGENDA_UPCOMING_DAYS) || sk.rules.upcomingDays || 7 }), calendarOf(req.user), S.prefsOf(req.user.id)])
-    return { items, calendar, prefs: { on: prefs.on, leadMin: prefs.leadMin } }
+    // (a database where sql/067_agenda.sql has not run yet: Home shows nothing here — no error, the server said so once)
+    const none = (e) => { if (S.missing(e)) return []; throw e }
+    const [items, trips, calendar, prefs] = await Promise.all([
+      S.absent() ? [] : S.upcoming(req.user, { days: Number(process.env.PRO_AGENDA_UPCOMING_DAYS) || sk.rules.upcomingDays || 7 }).catch(none),
+      S.absent() ? [] : TR.tripsOf(req.user), calendarOf(req.user), S.prefsOf(req.user.id)])
+    return { items, trips, calendar, prefs: { on: prefs.on, leadMin: prefs.leadMin } }
   }))
   r.post('/agenda/:id/dismiss', auth, h((req) => S.dismiss(req.user, req.params.id)))
   r.post('/agenda/:id/calendar', auth, h((req) => S.addToCalendar(req.user, req.params.id)))
+  r.post('/agenda/:id/trip/ask', auth, h((req) => TR.ask(req.user, req.session, req.params.id, ask)))
+  r.post('/agenda/:id/trip/done', auth, h((req) => TR.answer(req.user, req.params.id, 'done')))
+  r.post('/agenda/:id/trip/skip', auth, h((req) => TR.answer(req.user, req.params.id, 'not_needed')))
   r.get('/agenda/prefs', auth, h(async (req) => {
     const [p, sk] = await Promise.all([S.prefsOf(req.user.id), agendaSkill()])
     return { on: p.on, leadMin: p.leadMin, choices: sk.rules.leadChoices }

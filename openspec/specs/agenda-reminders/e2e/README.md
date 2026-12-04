@@ -1,6 +1,6 @@
 # 시험과 증거 — 약속 알림: 메일과 대화방에서 정한 약속을 그때 알린다
 
-새 테이블은 넷이다(`server/sql/067_agenda.sql`): 약속(`pro_agenda_items`), 사람별 알림(`pro_agenda_reminders`), 대화방별 읽은 위치(`pro_agenda_rooms`), 「이건 아니에요」 피드백(`pro_agenda_feedback`). 여기에 사람별 설정(`pro_profile.agenda`)을 더했다. 공유 개발 DB에 두 번 적용해 두 번째 실행도 오류 없이 끝남을 확인했다.
+새 테이블은 다섯이다(`server/sql/067_agenda.sql`): 약속(`pro_agenda_items`), 사람별 알림(`pro_agenda_reminders`), 대화방별 읽은 위치(`pro_agenda_rooms`), 「이건 아니에요」 피드백(`pro_agenda_feedback`), 출장 준비(`pro_agenda_trips`, 2026-12-04). 여기에 사람별 설정(`pro_profile.agenda`)을 더했다. 공유 개발 DB에 두 번 적용해 두 번째 실행도 오류 없이 끝남을 확인했다(출장 준비를 더한 판도 두 번).
 
 시험은 네 단계로 나뉜다. 시간 계산과 모델 응답 검증은 모델 · DB 없이 단위 시험으로 확인한다. 모델의 읽기는 사례 22건으로 확인하되, 기본은 가짜 모델로 결정적으로 실행하고, 원하면 실제 모델로 정확도를 잰다. 저장 · 알림 · 열람자 규칙은 개발 DB에서 시험 전용 회사(`agenda-it`)로 통합 시험한다. 이때 판정과 읽기는 대본으로 대신한다. 화면 · 알림 · 푸시는 Playwright가 자체 스택(회사 `agenda-ui`, BFF 8983 · Vite 5383부터 빈 포트, `PRO_BACKGROUND=0`)에서 실제 Chromium으로 확인한다. 이 스택의 모델은 시험 파일의 가짜 모델(OpenAI 호환 — 판정의 첫 글자 확률 · 메일 비서 · 약속 읽기), 푸시 서비스는 가짜(`server/test/fixtures/fakePush.mjs`), 시계는 시험 전용 경로(`PRO_AGENDA_TEST_CLOCK=1`, 이 컴퓨터의 요청만, `POST /api/agenda/test/tick {now}`)다. 실제 메일 · 실제 기기 · 실제 모델로는 아무것도 보내지 않는다.
 
@@ -99,6 +99,40 @@ cd server && node --test --test-concurrency=1 test/agenda-review2.integration.te
 | 알림에서 연 메시지 | F-AG-02(메시지 아래 「시니어그룹 모임 · 12월 1일 (화) 오후 3:00 · 강남역 스타벅스」) |
 | 영어를 고른 김서연 | F-AG-07(「Upcoming plans」 · 「Not a plan」 · 「“시니어그룹” conversation」 · 날짜 표시의 영어 요일, 그날 아침 「Today, 10:00 AM · 견적 리뷰」, 시작 전 「in 1 hr · 견적 리뷰」 / 「Today, 10:00 AM: 견적 리뷰 is at 회의실 A, as agreed.」, 사진 `f-ag-07-*`) · AG-U-07 · 08 · 09 |
 
+## 출장 준비 (2026-12-04, 작업 보드 M-1204-07)
+
+다른 도시 연수원의 특강 같은 약속에 「출장 준비」 카드와 D-7 · D-3 알림을 보낸다. 판단은 모델이 네 보기(준비할 것 없음 · 교통편만 · 숙소와 교통편 · 이미 마련됨)에 매기고, 서버는 문턱(교통편+숙소 0.5 · 숙소 0.4)만 적용한다. 시험은 모두 가짜 모델로 돈다. 사람 · 회사 · 곳(한서윤 · 문태오 · 정다온 · 가람컨설팅 · 대전 가람연수원 · 제주 가람리조트)은 지어낸 것이다.
+
+```bash
+cd server && node --test test/agenda-trip.test.js                                    # TP-U-01~07 (사례 test/agenda-trip-cases.json 12건, 가짜 첫 글자 확률 서버)
+cd server && TRIP_EVAL=1 node --test test/agenda-trip.test.js                        # 같은 사례(문턱 5건 제외)를 .env 의 실제 모델로 → results/trip-eval.json
+cd server && node --test --test-concurrency=1 test/agenda-trip.integration.test.js   # TP-I-01~09 (개발 DB, 회사 agenda-trip-it, 모델 대본)
+cd server && node --test test/agenda-nosql.test.js                                   # AG-NS-01~03 (SQL 067 전의 데이터베이스)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/agenda-reminders.spec.js   # F-AG-09 · 10 (F-AG-01~08 과 함께)
+```
+
+| 시험 | 결과 |
+|---|---|
+| 단위 `agenda-trip.test.js` | 7/7 통과 — 사례 12건(출장 · 당일 · 같은 도시 · 온라인 · 여러 날 · 이미 마련됨 · 짐작, 문턱 0.5 · 0.49 · 0.4 · 0.39 · 「이미 마련됨이 커도 0.5면 카드」) |
+| 단위 `agenda-nosql.test.js` | 3/3 통과 |
+| 통합 `agenda-trip.integration.test.js` | 9/9 통과 |
+| Playwright F-AG-09 · 10 | 통과(F-AG-01~10, 10/10) |
+| 실제 모델 평가 | 하지 않음(남은 일) |
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 다른 도시 연수원의 특강 메일 | F-AG-09(프로필 위치 서울 → 「숙소 · 교통 예약이 필요해 보여요.」, 짐작 문구 없음, 같은 도시의 약속에는 카드 없음, 알림 trip · trip7 · trip3, D-7 09:00 알림 · 푸시 · 「열기」가 카드로, 다른 사람은 없음, 390 밝은 · 밤 · 1280) · TP-I-01 · 02 · TP-U-04 · 05 · 06 |
+| 평소 있는 곳을 모를 때 | F-AG-10(김서연 · 이지후의 위치를 지운 뒤 방의 1박 2일 워크숍 → 「…필요할 수 있어요.」 · 「평소 계신 곳을 몰라 글만 보고 짐작했어요.」) · TP-I-01 · TP-U-01 · 06 |
+| 같은 도시 · 온라인 · 이미 마련됨 | TP-I-03(셋 모두 state none · 출장 알림 없음, 판단 기록은 남김) · 사례 local · online · already-booked |
+| 「필요 없어요」와 「이미 했어요」 | F-AG-10(김서연의 「필요 없어요」 → 김서연의 카드만 사라짐 · 정하윤 · 이지후는 남음, 정하윤의 「이미 했어요」 → 카드가 사라지고 D-3 아침에 아무것도 가지 않음) · TP-I-02 · 04 |
+| 숙소 알아봐 줘 | TP-I-04(백그라운드 턴 · 「숙소 알아보기 · …」 대화 · 맡기는 글에 「예약 · 결제 · 회원 가입 · 로그인 · 메일이나 메시지 보내기는 하지 않습니다」 · 알림 그침 · 돌고 있는 동안 다시 눌러도 하나 · 남의 카드는 404) · F-AG-10(카드에 「알아보는 중…」 → 끝난 상태, 이 스택에는 에이전트가 없어 결과 문구만 확인) |
+| 날짜가 옮겨진 워크숍 | TP-I-05(「이미 했어요」 → 날짜 이동 → open · 바뀜 · 곧 알림 · 본문 「약속이 바뀌었어요 — 예약도 확인해 보세요.」, 메모만 바뀌면 다시 묻지 않고 D-n 알림만 새 판에) |
+| 취소된 현장 점검 | TP-I-06 |
+| (방 · 사람마다 · 나간 사람) | TP-I-07(평소 있는 곳이 같은 사람은 판단 한 번, 「이건 아니에요」 → 그 사람의 카드만 끝, 방을 나간 사람은 다음 읽기에서 끝) |
+| (판단이 오지 않을 때) | TP-I-08(unread · 알림 없음 → 10분 뒤 다시 묻고 카드, 세 번까지) |
+| (약속 알림을 끄고 켬) | TP-I-09(끄면 출장 알림도 거둠, 켜면 D-7 · D-3만 다시) |
+| 067 전에 배포된 서버 | AG-NS-01(42P01만 알아봄 · 경고는 부분마다 한 번) · AG-NS-02(메일 · 대화방 읽기는 모델을 부르지 않음, 메시지 표시 그대로, 카드 · 다시 묻기는 빈 목록) · AG-NS-03(1분 루프는 그냥 끝남, `GET /api/agenda`는 200 · 빈 목록) |
+
 ## 사진(`results/`)
 
 | 사진 | 무엇 |
@@ -112,6 +146,12 @@ cd server && node --test --test-concurrency=1 test/agenda-review2.integration.te
 | `f-ag-06-dismissed.png` | 「이건 아니에요」 뒤 정하윤의 Home(카드가 비어 사라짐, 1시간 뒤 알림만 남음) |
 | `f-ag-07-home-en-dark.png` · `f-ag-07-notice-en-dark.png` | 영어 화면(밤): 「Upcoming plans」 · 「Changed」 · 「Not a plan」 · 영어 알림 |
 | `f-ag-08-settings-light.png` · `f-ag-08-settings-dark.png` | 설정의 「약속 알림 · 켜짐」 · 「시작 전 알림 · 시작 1시간 전」 |
+| `f-ag-09-trip-light.png` · `f-ag-09-trip-dark.png` | 390 휴대폰 Home의 「출장 준비」 카드(12/16 · 수, 「12월 16일 (수) 대전 가람연수원 리더십 특강」, 「숙소 · 교통 예약이 필요해 보여요.」, 「약속 메일」, 「숙소 알아봐 줘」 · 「이미 했어요」 · 「필요 없어요」) |
+| `f-ag-09-trip-1280.png` | 1280 데스크톱 Home 칸의 「출장 준비」 |
+| `f-ag-09-notice.png` · `f-ag-09-notice-opened.png` | D-7 아침 알림 카드(「출장 준비」 · 「7일 남았어요.」)와 「열기」 뒤 보이는 카드 |
+| `f-ag-10-guess.png` | 평소 있는 곳을 모르는 김서연의 카드(「…필요할 수 있어요.」 · 짐작 문구) |
+| `f-ag-10-asked.png` | 「숙소 알아봐 줘」를 누른 뒤의 카드와 방 워크숍 카드 |
+| `f-ag-10-done.png` | 「이미 했어요」 뒤 정하윤의 Home(특강 카드가 사라지고 워크숍 카드만) |
 | `model-eval.json` · `model-eval-run1.json` | 실제 모델 평가 2회차 · 1회차(사례별 판정 확률 · 읽은 결과 · 걸린 시간) |
 
 ## 시험하지 않은 것
@@ -120,3 +160,6 @@ cd server && node --test --test-concurrency=1 test/agenda-review2.integration.te
 - 열어 둔 대화방은 약속이 생긴 뒤 다시 열어야 메시지 아래 표시가 보인다(실시간으로 붙이지 않음).
 - Process GPT 화면에서 쓴 메시지를 방 피드로 읽는 경로(`PRO_BACKGROUND` 서버의 LISTEN)는 화면 시험에서 쓰지 않았다. 피드가 호출하는 함수는 Lite 메신저가 호출하는 함수와 같다.
 - 하루 단위의 실제 시간 흐름(실제 시계에 따라 알림 발송)은 시험 시계로만 확인했다. 운영 서버의 1분 주기 발송(`startAgendaTicker`)은 화면 시험에 쓰지 않았다.
+- 출장 준비의 실제 모델 평가(`TRIP_EVAL=1`)는 이번에 돌리지 않았다. 문턱 0.5 · 0.4는 가짜 모델 사례로만 확인했다.
+- 「숙소 알아봐 줘」가 실제 에이전트(deepagents)로 알아본 결과는 확인하지 않았다. 통합 시험은 가짜 에이전트, 화면 시험은 에이전트가 없는 스택이다.
+- 영어 화면의 「출장 준비」 카드(서버 글과 화면 사전은 영어가 있음).

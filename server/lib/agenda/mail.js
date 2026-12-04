@@ -7,6 +7,7 @@
 // yet and both made it).
 import * as R from './read.js'
 import * as S from './store.js'
+import * as TR from './trip.js'
 import { config } from '../../config.js'
 import { addrOf } from '../mailSelf.js'
 
@@ -42,12 +43,20 @@ export function fromMail(userId, mail, opts = {}) {
 // a poll's mails, one after another: [{mail, actionId}]
 export async function fromMails(userId, list) {
   const out = []
-  for (const { mail, actionId } of list) out.push(await fromMail(userId, mail, { actionId }).catch((e) => { console.warn('[agenda] mail', e.message); return { error: e.message } }))
+  for (const { mail, actionId } of list) {
+    out.push(await fromMail(userId, mail, { actionId }).catch((e) => {
+      // (a database where sql/067_agenda.sql has not run yet: said once — lib/agenda/store.js missing — and the next mails are not read)
+      if (S.missing(e)) return { skipped: 'no_tables' }
+      console.warn('[agenda] mail', e.message)
+      return { error: e.message }
+    }))
+  }
   return out
 }
 
 async function readMail(userId, mail, { actionId = null, deps = {} } = {}) {
   if (process.env.PRO_AGENDA_MAIL === '0' || !mail?.id || mail.fixture) return { skipped: 'off' }
+  if (S.absent()) return { skipped: 'no_tables' }
   const sk = await R.agendaSkill()
   if (!sk.rules.mail) return { skipped: 'off' }
   // (the owner turned 약속 알림 off: their mail is not sent to the model for plans)
@@ -70,7 +79,8 @@ async function readMail(userId, mail, { actionId = null, deps = {} } = {}) {
     return { skipped: 'read_failed', gate: g }
   }
   const { ops, skipped } = R.checkOps(raw, { where: 'mail', now, tz, keys, rules: sk.rules })
-  const applied = await S.applyOps(scope, ops, { now, model: { model: config.llm.model, skill: sk.version, gate: g } })
+  const applied = await S.applyOps(scope, ops, { now, model: { model: config.llm.model, skill: sk.version, gate: g }, words: TR.wordsOf(input, TR.tripRules(sk)), skill: sk,
+    deps: deps.trip || {} })
   stats.made += applied.length
   if (applied.length) console.log(`[agenda] mail ${String(mail.id).slice(0, 12)}: ${applied.map((a) => `${a.op} 「${a.item.title}」`).join(', ')}`)
   return { gate: g, ops: applied, skipped }

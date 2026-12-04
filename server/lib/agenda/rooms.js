@@ -16,6 +16,7 @@ import { q } from '../supa.js'
 import { withTenant } from '../tenant.js'
 import * as R from './read.js'
 import * as S from './store.js'
+import * as TR from './trip.js'
 
 const T = () => config.tenantId
 const ME = `${process.pid}-${crypto.randomBytes(3).toString('hex')}`
@@ -33,7 +34,8 @@ export const personRow = (row, humans) => {
 }
 
 export async function mark(roomId, { delayMs = null } = {}) {
-  if (!on() || !roomId) return
+  // (a database where sql/067_agenda.sql has not run yet: no reading — lib/agenda/store.js missing)
+  if (!on() || !roomId || S.absent()) return
   const sk = await R.agendaSkill().catch(() => null)
   if (!sk?.rules.rooms) return
   const tenant = T()
@@ -43,7 +45,7 @@ export async function mark(roomId, { delayMs = null } = {}) {
   const ms = delayMs ?? (Number(process.env.PRO_AGENDA_QUIET_MS) || sk.rules.quietMs || 90_000)
   const timer = setTimeout(() => {
     timers.delete(key)
-    withTenant(tenant, () => readRoom(roomId)).catch((e) => { stats.failed++; console.warn('[agenda] room', e.message) })
+    withTenant(tenant, () => readRoom(roomId)).catch((e) => { if (S.missing(e)) return; stats.failed++; console.warn('[agenda] room', e.message) })
   }, ms)
   // (a waiting reading does not keep a process alive — a script or a test that posted a message ends when it is done)
   timer.unref?.()
@@ -58,7 +60,7 @@ export function watch() {
   import('../team/messenger.js').then((M) => M.onChat((row, humans) => { if (humans.length >= 2 && personRow(row, humans)) mark(row.id) }))
 }
 
-// deps (tests): {now, decide, json}
+// deps (tests): {now, decide, json, trip: {odds, weigh} — 출장 준비's judgment (lib/agenda/trip.js)}
 // The room's place (pro_agenda_rooms): read_upto — the newest message time read; seen — the messages read lately. Message times are the
 // writer's clock (chats has no order of its own), so each reading looks back OVERLAP before read_upto too and leaves out what it has seen
 // (review #4: a message from a clock running behind fell before the place and was never read).
@@ -146,7 +148,8 @@ export async function readRoom(roomId, deps = {}) {
     }
     const { ops, skipped } = R.checkOps(raw, { where: 'room', now, tz, keys, rules: sk.rules, lastMessage: fresh[fresh.length - 1].uuid })
     const roomTitle = room.name || members.map((m) => m.name).join(', ')
-    const applied = await S.applyOps({ kind: 'room', roomId, roomTitle, members }, ops, { now, model: { model: config.llm.model, skill: sk.version, gate: g } })
+    const applied = await S.applyOps({ kind: 'room', roomId, roomTitle, members }, ops, { now, model: { model: config.llm.model, skill: sk.version, gate: g },
+      words: TR.wordsOf(input, TR.tripRules(sk)), skill: sk, deps: deps.trip || {} })
     stats.made += applied.length
     await done(newest, { at: now, gate: g, ops: applied.map((a) => ({ op: a.op, id: a.item.id })), skipped }, { seen: seenWith(rows) })
     if (applied.length) console.log(`[agenda] room ${roomId.slice(0, 8)}: ${applied.map((a) => `${a.op} 「${a.item.title}」`).join(', ')}`)

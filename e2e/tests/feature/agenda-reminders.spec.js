@@ -10,6 +10,10 @@
 //   F-AG-06 「이건 아니에요」 → 내 목록 · 알림에서만 빠지고 피드백이 남는다, 같은 방의 다른 사람에게는 남는다
 //   F-AG-07 영어 화면 · 영어 알림(390 밤)
 //   F-AG-08 설정 › 계정 › 연결 › 약속 알림: 끄면 알림이 거둬지고, 시작 전 알림의 때를 고른다
+//   F-AG-09 출장 준비(2026-12-04): 다른 도시 연수원의 특강 메일 → 메일함 주인의 Home 에 「출장 준비」 카드(숙소 · 교통 예약이 필요해 보여요 —
+//           평소 있는 곳이 프로필에 있음, 390 밝은 · 밤, 1280), 같은 도시 약속에는 없음 → D-7 아침 9시 알림 · 푸시 → 「열기」가 카드를 보여 준다
+//   F-AG-10 출장 준비의 답: 방에서 정한 1박 2일 워크숍은 사람마다 카드 — 한 사람의 「필요 없어요」는 그 사람의 카드만 거두고, 「숙소 알아봐 줘」는
+//           알아보는 대화를 맡기고(예약 · 결제 없음), 「이미 했어요」는 카드와 남은 출장 알림을 거둔다
 // 자기 스택(lib/localStack.js — 회사 agenda-ui, BFF 8983 · Vite 5383 부터 빈 포트, PRO_BACKGROUND=0). 모델은 이 파일의 가짜(OpenAI 호환: 판정의
 // 첫 글자 확률 · 메일 비서 · 약속 읽기), 푸시 서비스는 server/test/fixtures/fakePush.mjs, 시계는 PRO_AGENDA_TEST_CLOCK=1 의 시험 전용 길
 // (POST /api/agenda/test/tick — 운영은 이 변수를 두지 않는다). 실제 메일 · 실제 기기 · 실제 모델 없음.
@@ -41,18 +45,24 @@ const DAYS_TO_TUE = Math.round((Date.parse(`${NEXT_TUE}T00:00:00Z`) - Date.parse
 const MORE = seoulDate(2)
 const MAIL_DATE = seoulDate(6)
 const md = (d) => { const [, m, day] = d.split('-').map(Number); return `${m}월 ${day}일` }
+// 출장 준비: 12일 뒤 대전 가람연수원 특강(메일), 15일 뒤 제주 가람리조트 1박 2일 워크숍(방) — 지어낸 회사 · 곳
+const TRIP_DATE = seoulDate(12)
+const CAMP_DATE = seoulDate(15)
+const LECTURE = { from: '문태오 <taeo.moon@garam-consulting.example>', subject: '12월 리더십 특강 요청',
+  text: `정하윤 님 안녕하세요. 가람컨설팅 문태오입니다.\n${md(TRIP_DATE)}(${wd(TRIP_DATE)}) 오전 9시부터 12시까지 대전 가람연수원 대강당에서 리더십 특강을 부탁드립니다.\n강의료는 강의 뒤 지급합니다.\n\n문태오 드림` }
 const MEETUP = { from: '시니어그룹 총무 <secretary@senior-group.example>', subject: '12월 정기 모임 안내',
   text: `회원 여러분 안녕하세요.\n이번 정기 모임은 ${md(MAIL_DATE)}(${wd(MAIL_DATE)}) 오후 6시 30분, 강남역 11번 출구 앞 한우정 식당에서 열립니다.\n회비 3만 원을 준비해 주세요.\n온라인으로 함께하실 분은 https://meet.senior-group.example/dec 로 들어오세요.\n\n총무 드림` }
 
 // ---- the fake model ----
 const calls = []
-const NEW = /\[(새|new)\][^\n]*(스타벅스에서 봐요|장소 바뀌었어요|리뷰해요|취소됐어요|옥상 정원에서 봐요)|(제목|Subject): 12월 정기 모임/
+const NEW = /\[(새|new)\][^\n]*(스타벅스에서 봐요|장소 바뀌었어요|리뷰해요|취소됐어요|옥상 정원에서 봐요|가람리조트에서 1박 2일)|(제목|Subject): 12월 (정기 모임|리더십 특강)/
 function readPlans(input) {
   const day = (pick) => (input.calendar.find(pick) || '').split(' ')[0]
   const fresh = (input.messages || []).filter((m) => m.new)
   const said = (s) => fresh.find((m) => m.text.includes(s))
   const plan = (pred) => input.plans.find(pred)?.key
   if (input.where === 'mail') {
+    if (input.mail.subject.includes('리더십 특강')) return [{ op: 'create', title: '리더십 특강', date: TRIP_DATE, start: '09:00', durationMin: 180, allDay: false, location: '대전 가람연수원', for: 'all', message: '', basis: '오전 9시부터 12시까지' }]
     return input.mail.subject.includes('정기 모임') ? [{ op: 'create', title: '12월 정기 모임', date: MAIL_DATE, start: '18:30', allDay: false, location: '강남역 11번 출구 앞 한우정', bring: '회비 3만 원', link: 'https://meet.senior-group.example/dec', for: 'all', message: '', basis: '오후 6시 30분' }] : []
   }
   const ops = []
@@ -61,6 +71,7 @@ function readPlans(input) {
   if ((m = said('장소 바뀌었어요'))) ops.push({ op: 'update', plan: plan((p) => p.location.includes('스타벅스')), location: '역삼역', message: m.key, basis: m.text })
   if ((m = said('리뷰해요'))) ops.push({ op: 'create', title: '견적 리뷰', date: day((s) => s.includes('· 모레')), start: '10:00', allDay: false, location: '회의실 A', for: 'all', message: m.key, basis: m.text })
   if ((m = said('취소됐어요'))) ops.push({ op: 'cancel', plan: plan((p) => p.title.includes('리뷰')), message: m.key, basis: m.text })
+  if ((m = said('가람리조트에서 1박 2일'))) ops.push({ op: 'create', title: '1박 2일 워크숍', date: CAMP_DATE, start: '10:00', allDay: false, location: '제주 가람리조트', for: 'all', message: m.key, basis: m.text })
   if ((m = said('옥상 정원에서 봐요'))) ops.push({ op: 'create', title: '사진 촬영', date: day((s) => s.includes('· 모레')), start: '17:00', allDay: false, location: '옥상 정원', for: 'all', message: m.key, basis: m.text })
   return ops
 }
@@ -74,6 +85,13 @@ async function startModel() {
       const sys = String(b.messages?.[0]?.content || ''), user = String(b.messages?.[1]?.content || '')
       const json = (o) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
       const answer = (o) => json({ choices: [{ message: { role: 'assistant', content: JSON.stringify(o) }, finish_reason: 'stop' }] })
+      const top = (ps) => json({ choices: [{ message: { content: 'A' }, logprobs: { content: [{ token: 'A', top_logprobs: ps.map((p, i) => ({ token: 'ABCD'[i], logprob: Math.log(p) })) }] } }] })
+      // 출장 준비's first-token odds (lib/agenda/trip.js): A 준비할 것 없음 · B 교통편만 · C 숙소와 교통편 · D 이미 마련됨 — the far places only
+      if (b.max_tokens === 1 && b.logprobs && sys.includes('미리 잡아 둘 것')) {
+        const far = /곳: (대전 가람연수원|제주 가람리조트)/.test(sys)
+        calls.push({ kind: 'trip', far, known: !sys.includes('평소 있는 곳: 모름') })
+        return top(far ? [0.05, 0.15, 0.75, 0.05] : [0.92, 0.04, 0.02, 0.02])
+      }
       // the first-token odds (lib/decide.js): A 있다 · B 없다
       if (b.max_tokens === 1 && b.logprobs) {
         const yes = NEW.test(sys)
@@ -84,7 +102,7 @@ async function startModel() {
       // the mail assistant (lib/mail.js): a calendar card for the meetup mail only
       if (sys.startsWith("You read a user's newest emails")) {
         const mails = JSON.parse(user || '[]')
-        return answer({ actions: mails.filter((x) => String(x.subject).includes('정기 모임')).map((x) => ({ mail_id: x.id, verb: 'Add', kind: 'calendar', text: '12월 정기 모임을 캘린더에 추가합니다', icon_domain: '', due: null, prompt: '정기 모임 일정을 캘린더에 추가해 주세요.' })), brief: '', drafts: [] })
+        return answer({ actions: mails.filter((x) => /정기 모임|리더십 특강/.test(String(x.subject))).map((x) => ({ mail_id: x.id, verb: 'Add', kind: 'calendar', text: `${x.subject}을 캘린더에 추가합니다`, icon_domain: '', due: null, prompt: '일정을 캘린더에 추가해 주세요.' })), brief: '', drafts: [] })
       }
       if (sys.startsWith('대화방의 새 메시지나 새 메일에서')) {
         const input = JSON.parse(user)
@@ -132,7 +150,7 @@ async function clean() {
     'delete from chats where tenant_id=$1', 'delete from pro_chat_reads where room_id in (select id from chat_rooms where tenant_id=$1)', 'delete from chat_rooms where tenant_id=$1']) await S.q(sql, [TENANT]).catch(() => {})
   for (const t of ['pro_actions', 'pro_demo_mail', 'pro_mail_seen', 'pro_mail_accounts']) await S.q(`delete from ${t} where user_id = any($1::uuid[])`, [ids]).catch(() => {})
   await S.q('delete from pro_mail_archive where tenant_id=$1', [TENANT]).catch(() => {})
-  await S.q('update pro_profile set agenda = null where user_id = any($1::uuid[])', [ids]).catch(() => {})
+  await S.q('update pro_profile set agenda = null, place = null, lat = null, lon = null where user_id = any($1::uuid[])', [ids]).catch(() => {})
 }
 test.afterAll(async () => {
   if (S) {
@@ -446,6 +464,143 @@ test('F-AG-08 설정 › 계정 › 연결 › 약속 알림: 끄면 알림이 �
   await row.locator('[data-test="agenda-switch"]').click()
   await expect(row).toHaveAttribute('data-on', '1')
   expect((await pending()).length).toBeGreaterThan(0)
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+const trips = (who) => S.q(`select t.state, t.needs, t.base, i.title, i.id::text as item from pro_agenda_trips t join pro_agenda_items i on i.id = t.item_id
+                            where t.tenant_id=$1 and t.user_id=$2 order by i.title`, [TENANT, who.id])
+const tripRems = (itemId, who) => S.q(`select slot, due_at, sent_at, cancelled_at, outcome from pro_agenda_reminders where item_id=$1 and user_id=$2 and slot like 'trip%' order by due_at`, [itemId, who.id])
+let LECT
+test('F-AG-09 출장 준비: 다른 도시 특강 메일 → 「출장 준비」 카드(숙소 · 교통), 같은 도시 약속에는 없음 → D-7 아침 알림 · 푸시 → 「열기」가 카드로', async ({ browser }) => {
+  // 정하윤 usually is in Seoul (the profile's place, from the browser's rough location — MainView)
+  await S.q(`insert into pro_profile (user_id, email, place, lat, lon) values ($1,$2,'Seoul, KR',37.5665,126.978)
+             on conflict (user_id) do update set place=excluded.place, lat=excluded.lat, lon=excluded.lon`, [HY.id, HY.email])
+  await S.api(HY.token, '/mail/demo-arrive', { method: 'POST', body: LECTURE })
+  const t = await waitFor(async () => (await agendaOf(HY)).trips?.find((x) => x.title === '리더십 특강'), 30000, 'the trip card')
+  LECT = t.id
+  const head = `${md(TRIP_DATE)} (${wd(TRIP_DATE)}) 대전 가람연수원 리더십 특강`
+  expect([t.head, t.line, t.guess, t.lodging, t.state]).toEqual([head, '숙소 · 교통 예약이 필요해 보여요.', undefined, true, 'open'])
+  // the model was told where she usually is
+  expect(calls.filter((c) => c.kind === 'trip' && c.far && c.known).length).toBeGreaterThan(0)
+  // the plans in town (강남역 · 역삼역 · 회의실 A · 옥상 정원) were weighed too: no card for them; nobody else has this one
+  expect((await trips(HY)).filter((x) => x.state === 'open').map((x) => x.title)).toEqual(['리더십 특강'])
+  const rest = (await trips(HY)).filter((x) => x.title !== '리더십 특강')
+  expect(rest.length).toBeGreaterThan(0)
+  expect(rest.every((x) => ['none', 'ended'].includes(x.state))).toBe(true) // (ended: put away 「이건 아니에요」 · cancelled)
+  for (const who of [SY, JH, DY]) expect((await agendaOf(who)).trips).toEqual([])
+  // its notices: soon (now in the daytime, else the next 9 o'clock) · D-7 · D-3 at 9
+  const rs = await tripRems(LECT, HY)
+  expect(rs.map((x) => x.slot)).toEqual(['trip', 'trip7', 'trip3'])
+  expect(rs.slice(1).map((x) => x.due_at.toISOString())).toEqual([kst(seoulDate(5), '09:00').toISOString(), kst(seoulDate(9), '09:00').toISOString()])
+
+  for (const theme of ['light', 'dark']) {
+    const p = await open(browser, HY, { theme })
+    await home(p)
+    const card = p.locator(`[data-test="trip-card"][data-id="${LECT}"]`)
+    await expect(card).toContainText('출장 준비')
+    await expect(card.locator('[data-test="trip-head"]')).toHaveText(head)
+    await expect(card.locator('[data-test="trip-line"]')).toHaveText('숙소 · 교통 예약이 필요해 보여요.')
+    await expect(card.locator('[data-test="trip-guess"]')).toHaveCount(0)
+    await expect(card.locator('[data-test="trip-source"]')).toContainText('약속 메일')
+    await expect(card.locator('[data-test="trip-ask"]')).toHaveText('숙소 알아봐 줘')
+    // (one line in its pill — at 390px the label once wrapped and its second line fell out of the card)
+    expect(await card.locator('[data-test="trip-ask"]').evaluate((b) => b.scrollHeight <= b.clientHeight + 1)).toBe(true)
+    await expect(card.locator('[data-test="trip-done"]')).toHaveText('이미 했어요')
+    await expect(card.locator('[data-test="trip-skip"]')).toHaveText('필요 없어요')
+    expect(await noOverflow(p)).toBe(true)
+    await card.scrollIntoViewIfNeeded()
+    await shot(p, `f-ag-09-trip-${theme}`)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  }
+  const d = await open(browser, HY, { opts: DESK })
+  await home(d, { phone: false })
+  await expect(d.locator(`[data-test="trip-card"][data-id="${LECT}"]`)).toContainText('숙소 · 교통 예약이 필요해 보여요.')
+  await d.locator(`[data-test="trip-card"][data-id="${LECT}"]`).scrollIntoViewIfNeeded()
+  await shot(d, 'f-ag-09-trip-1280')
+  await d.context().close()
+
+  // D-7 at 9: the notice (and the first one if it was still waiting for the morning), on Home and the phone
+  const sent = (await tick(kst(seoulDate(5), '09:00'))).filter((x) => x.item === LECT)
+  expect(sent.map((x) => `${x.slot}:${x.outcome}`)).toEqual(['trip:sent', 'trip7:sent'])
+  const n = (await S.q(`select title, description, url from notifications where tenant_id=$1 and type='agenda_trip' and user_id=$2 order by time_stamp`, [TENANT, HY.id])).at(-1)
+  expect(n.title).toBe(`출장 준비 · ${head}`)
+  expect(n.description).toContain(`${head}: 숙소 · 교통 예약이 필요해 보여요.`)
+  expect(n.description).toContain('7일 남았어요.')
+  expect(n.description).toContain('메일 「12월 리더십 특강 요청」에서 읽었어요.')
+  expect(n.url).toBe(`/pro/agenda/${LECT}/trip`)
+  const push = await pushed('hy', (x) => x.type === 'agenda_trip' && x.body.includes('7일 남았어요'))
+  expect(push.title).toBe(`출장 준비 · ${head}`)
+  expect(push.url).toBe(`/pro/agenda/${LECT}/trip`)
+  expect((await P.payloads('dy', 1, 300)).filter((x) => x.type === 'agenda_trip')).toEqual([])
+
+  const p = await open(browser, HY)
+  await home(p)
+  const notice = p.locator('[data-test="notice-card"]').filter({ hasText: '7일 남았어요' })
+  await expect(notice).toContainText('출장 준비')
+  await expect(notice).toContainText('숙소 · 교통 예약이 필요해 보여요')
+  await notice.scrollIntoViewIfNeeded()
+  await shot(p, 'f-ag-09-notice')
+  await notice.locator('button').filter({ hasText: '열기' }).click()
+  const card = p.locator(`[data-test="trip-card"][data-id="${LECT}"]`)
+  await expect(card).toBeInViewport()
+  await shot(p, 'f-ag-09-notice-opened')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+test('F-AG-10 출장 준비의 답: 방의 1박 2일 워크숍은 사람마다 — 「필요 없어요」 · 「숙소 알아봐 줘」 · 「이미 했어요」', async ({ browser }) => {
+  // where 김서연 and 이지후 usually are is not known (opening the app stored the browser's rough place — MainView — so it is taken away here)
+  await S.q('update pro_profile set place=null, lat=null, lon=null where user_id = any($1::uuid[])', [[SY.id, JH.id]])
+  // (a room of its own: 「시니어그룹」 has had its six readings this hour — the cap, review #9)
+  const camp0 = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id, JH.id], title: '가람 워크숍' } })).id
+  await S.api(SY.token, `/team/threads/${camp0}/messages`, { method: 'POST', body: { text: `${md(CAMP_DATE)} 오전 10시부터 제주 가람리조트에서 1박 2일 워크숍 해요, 다들 가람리조트에서 1박 2일 함께해요` } })
+  const camp = await waitFor(async () => (await agendaOf(SY)).trips?.find((x) => x.title === '1박 2일 워크숍'), 30000, 'the camp cards')
+  for (const who of [HY, JH]) expect((await agendaOf(who)).trips.map((x) => x.id)).toContain(camp.id)
+  // where they usually are is not known for 김서연: said as a guess
+  expect(camp.guess).toBe('평소 계신 곳을 몰라 글만 보고 짐작했어요.')
+  expect(camp.line).toBe('숙소 · 교통 예약이 필요할 수 있어요.')
+  // 「필요 없어요」 (김서연): her card goes, the others keep theirs
+  const s = await open(browser, SY)
+  await home(s)
+  const sc = s.locator(`[data-test="trip-card"][data-id="${camp.id}"]`)
+  await expect(sc.locator('[data-test="trip-guess"]')).toHaveText('평소 계신 곳을 몰라 글만 보고 짐작했어요.')
+  await sc.scrollIntoViewIfNeeded()
+  await shot(s, 'f-ag-10-guess')
+  await sc.locator('[data-test="trip-skip"]').click()
+  await expect(sc).toHaveCount(0)
+  await expect.poll(async () => (await trips(SY)).find((x) => x.item === camp.id)?.state, { timeout: 10000 }).toBe('not_needed')
+  expect((await tripRems(camp.id, SY)).every((x) => x.sent_at || x.cancelled_at)).toBe(true)
+  for (const who of [HY, JH]) expect((await agendaOf(who)).trips.map((x) => x.id)).toContain(camp.id)
+  expect(s.errors).toEqual([])
+  await s.context().close()
+
+  // 「숙소 알아봐 줘」 (정하윤, the lecture): a look in a conversation of its own — only looking; its D-n notices stop
+  const p = await open(browser, HY)
+  await home(p)
+  const card = p.locator(`[data-test="trip-card"][data-id="${LECT}"]`)
+  await card.locator('[data-test="trip-ask"]').click()
+  await expect(card.locator('[data-test="trip-run"]')).toBeVisible()
+  const row = await waitFor(async () => (await S.q('select state, run from pro_agenda_trips where item_id=$1 and user_id=$2', [LECT, HY.id]))[0], 10000, 'the ask')
+  expect(row.state).toBe('asked')
+  expect(row.run.conv).toMatch(/^trip-[0-9a-f]{20}$/)
+  expect(row.run.title).toBe(`숙소 알아보기 · ${md(TRIP_DATE)} (${wd(TRIP_DATE)}) 대전 가람연수원 리더십 특강`)
+  expect((await tripRems(LECT, HY)).filter((x) => !x.sent_at && !x.cancelled_at)).toEqual([])
+  // (this stack has no agent behind it: the look ends 「알아보지 못했어요」 and can be asked again — a bounded wait)
+  await expect(card.locator('[data-test="trip-run"]')).toHaveAttribute('data-status', /^(failed|done)$/, { timeout: 60000 })
+  await card.scrollIntoViewIfNeeded()
+  await shot(p, 'f-ag-10-asked')
+  // 「이미 했어요」: the card goes
+  await card.locator('[data-test="trip-done"]').click()
+  await expect(card).toHaveCount(0)
+  await expect.poll(async () => (await trips(HY)).find((x) => x.item === LECT)?.state, { timeout: 10000 }).toBe('done')
+  // D-3 comes: nothing for an answered card
+  const sent = (await tick(kst(seoulDate(9), '09:00'))).filter((x) => x.item === LECT)
+  expect(sent).toEqual([])
+  // the camp's card stays on 정하윤's Home
+  await expect(p.locator(`[data-test="trip-card"][data-id="${camp.id}"]`)).toBeVisible()
+  await shot(p, 'f-ag-10-done')
   expect(p.errors).toEqual([])
   await p.context().close()
 })

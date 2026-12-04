@@ -141,7 +141,8 @@ export const useApp = defineStore('app', {
     instances: [],
     todos: [],
     notifications: [],         // process-gpt notifications addressed to me (Home "needs action")
-    agenda: { items: [], calendar: 'none', prefs: null }, // 다가오는 약속 on Home: plans read from my rooms and mail (server lib/agenda)
+    agenda: { items: [], trips: [], calendar: 'none', prefs: null }, // 다가오는 약속 · 출장 준비 on Home: plans read from my rooms and mail (server lib/agenda)
+    tripFocus: null,           // the plan whose 출장 준비 card a notice just opened (components/TripCard.vue scrolls to it)
     handled: [],               // work items just decided from a card (the engine catches up a moment later)
     instance: null,
     localActive: {},           // instId → the card of its local CLI agent run that is on now (Home cards — server lib/localAgents)
@@ -308,7 +309,16 @@ export const useApp = defineStore('app', {
     },
     // 다가오는 약속 (server routes/agenda.js): the next days' plans of mine, soonest first; a server without it (older) leaves the list empty
     async loadAgenda() {
-      try { this.agenda = await api('/agenda') } catch { this.agenda = { items: [], calendar: 'none', prefs: null } }
+      try { const a = await api('/agenda'); this.agenda = { ...a, trips: a?.trips || [] } } catch { this.agenda = { items: [], trips: [], calendar: 'none', prefs: null } }
+    },
+    // 출장 준비 (server lib/agenda/trip.js): 「숙소 알아봐 줘」 (ask — an agent looks in the background) · 「이미 했어요」 (done) · 「필요 없어요」 (skip)
+    async answerTrip(trip, kind) {
+      const r = await api(`/agenda/${trip.id}/trip/${kind}`, { method: 'POST' })
+      // (done · skip: off Home at once; ask: the card says the agent is looking)
+      if (kind !== 'ask') this.agenda = { ...this.agenda, trips: (this.agenda.trips || []).filter((x) => x.id !== trip.id) }
+      else if (r?.run) this.agenda = { ...this.agenda, trips: (this.agenda.trips || []).map((x) => (x.id === trip.id ? { ...x, state: 'asked', run: r.run } : x)) }
+      this.loadAgenda()
+      return r
     },
     // 「이건 아니에요」: off my list at once (the server keeps it as feedback and sends me no reminder)
     async dismissAgenda(item) {

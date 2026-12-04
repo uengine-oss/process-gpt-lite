@@ -5,7 +5,10 @@
 //             company (lib/webpush.js memberHere), their 약속 알림 on, the plan not started yet (a morning one: not over). Then one notice
 //             (lib/notify.js notifyUser, type 'agenda') in the person's language — Home and the phone's push carry it — whose link opens
 //             where it was agreed. outcome: sent · skipped:<why>
-//   startAgendaTicker — every minute in each tenant (index.js: the background block, or PRO_AGENDA_TICK_MS on a test stack)
+//             A 출장 준비 notice (slot trip · trip<n> — lib/agenda/trip.js) goes only while the person's trip card is still open (not answered,
+//             not ended): type 'agenda_trip', its link the card on Home (/pro/agenda/<plan>/trip).
+//   startAgendaTicker — every minute in each tenant (index.js: the background block, or PRO_AGENDA_TICK_MS on a test stack); a 출장 준비
+//             judgment that did not come is asked again there too (lib/agenda/trip.js retryUnread)
 // now: the clock (a test stack's clock override — routes/agenda.js, PRO_AGENDA_TEST_CLOCK=1).
 // At most once: a reminder is marked sent when it is claimed, before it is delivered. A server that stops between the two (or a delivery
 // that fails) loses that one reminder — it is never sent twice (its outcome says error:… or stays empty); the plan's next reminder still goes.
@@ -14,7 +17,8 @@ import { q } from '../supa.js'
 import { langOf, withLang } from '../lang.js'
 import { namesOf } from '../people.js'
 import { isOver, startOf, reminderText } from './remind.js'
-import { itemOf, prefsOf, sourceUrl, VISIBLE } from './store.js'
+import { itemOf, prefsOf, sourceUrl, VISIBLE, missing, absent } from './store.js'
+import { tripText, retryUnread } from './trip.js'
 
 const T = () => config.tenantId
 const COLS = `i.*, to_char(i.all_day_date, 'YYYY-MM-DD') as all_day`
@@ -48,12 +52,24 @@ async function deliver(r, now, deps) {
   const started = startOf(item).getTime() <= new Date(now).getTime()
   if (item.allDay ? isOver(item, now) : started) return 'skipped:late'
   const lang = await langOf(r.user_id)
+  if (String(r.slot).startsWith('trip')) return deliverTrip(r, item, { now, lang, prefs, deps })
   const names = item.audience === 'people' ? await namesOf(item.participants).catch(() => ({})) : {}
   const people = item.audience === 'people' ? item.participants.filter((id) => id !== String(r.user_id)).map((id) => names[id]).filter(Boolean) : []
   const source = item.kind === 'room' ? { kind: 'room', title: await roomTitle(item, r.user_id) } : { kind: 'mail', subject: item.source.subject }
   const { title, text } = withLang(lang, () => reminderText(item, r.slot, { now, tz: prefs.tz || item.tz, lang, source, people }))
   const notify = deps.notifyUser || (await import('../notify.js')).notifyUser
   await notify(r.user_id, { type: 'agenda', title, text, url: sourceUrl(item) })
+  return 'sent'
+}
+
+// a 출장 준비 notice: only while the card waits for its answer
+async function deliverTrip(r, item, { now, lang, prefs, deps }) {
+  const [t] = await q('select * from pro_agenda_trips where tenant_id=$1 and item_id=$2 and user_id=$3', [T(), item.id, r.user_id])
+  if (!t || t.state !== 'open') return 'skipped:answered'
+  const source = item.kind === 'room' ? { kind: 'room', title: await roomTitle(item, r.user_id) } : { kind: 'mail', subject: item.source.subject }
+  const { title, text } = withLang(lang, () => tripText(item, t, r.slot, { now, tz: prefs.tz || item.tz, lang, source }))
+  const notify = deps.notifyUser || (await import('../notify.js')).notifyUser
+  await notify(r.user_id, { type: 'agenda_trip', title, text, url: `/pro/agenda/${item.id}/trip` })
   return 'sent'
 }
 
@@ -69,6 +85,13 @@ async function roomTitle(item, userId) {
 let ticker = null
 export function startAgendaTicker(forEachTenant, { everyMs = Number(process.env.PRO_AGENDA_TICK_MS) || 60_000 } = {}) {
   if (ticker) return ticker
-  ticker = setInterval(() => forEachTenant(() => fireDue().then((sent) => sent.length && console.log(`[agenda] reminders: ${sent.map((s) => s.outcome).join(', ')}`)), 'agenda'), everyMs)
+  // (a database where sql/067_agenda.sql has not run yet: quiet — said once, looked at again every 10 minutes; lib/agenda/store.js missing)
+  ticker = setInterval(() => forEachTenant(async () => {
+    if (absent()) return
+    const sent = await fireDue().catch((e) => { if (missing(e)) return []; throw e })
+    if (sent.length) console.log(`[agenda] reminders: ${sent.map((s) => `${s.slot}:${s.outcome}`).join(', ')}`)
+    const again = await retryUnread().catch((e) => { if (!missing(e, 'trip')) console.warn('[agenda] trip retry', e.message); return [] })
+    if (again.length) console.log(`[agenda] trips judged again: ${again.map((x) => x.state).join(', ')}`)
+  }, 'agenda'), everyMs)
   return ticker
 }
