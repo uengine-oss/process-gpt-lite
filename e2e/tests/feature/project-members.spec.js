@@ -301,7 +301,8 @@ test('F-PM-07 PC 1280 · 휴대폰 390, 낮 · 밤: 초대 카드와 방의 사�
       await p.goto(`/projects/${PRJ.id}`)
       const line = p.locator('[data-test="project-members-shared"]')
       await expect(line).toHaveText(SHARED_LINE, { timeout: 30000 })
-      // (it sits with the people at the room's top: scrolled to, it is in view)
+      // (it sits with the people at the room's top: scrolled to — once the room has settled on its latest message — it is in view)
+      await calm(p); await p.waitForTimeout(800)
       await line.scrollIntoViewIfNeeded()
       await expect(line).toBeInViewport()
       const box = await line.boundingBox()
@@ -310,6 +311,7 @@ test('F-PM-07 PC 1280 · 휴대폰 390, 낮 · 밤: 초대 카드와 방의 사�
       expect(await line.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       await noSideScroll(p)
       await shot(p, `f-pm-07-room-shared-${label}-${theme}`)
+      await expect(line).toBeInViewport() // (still in view when the picture was taken)
       expect(p.errors).toEqual([])
       await p.context().close()
       // the invitation (백도현, invited, not answered): the same, before accepting
