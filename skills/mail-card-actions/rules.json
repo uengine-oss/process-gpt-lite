@@ -38,6 +38,13 @@
         "quote": [],
         "review": []
       },
+      "allowTools": {
+        "research": ["fetch_webpage", "write_todos"],
+        "meeting": ["write_todos"],
+        "proposal": ["write_todos", "ls", "read_file", "glob", "grep", "write_file", "edit_file", "execute"],
+        "quote": ["write_todos", "ls", "read_file", "glob", "grep", "write_file", "edit_file", "execute"],
+        "review": ["write_todos"]
+      },
       "hide": [
         "process-gpt-mcp"
       ],
