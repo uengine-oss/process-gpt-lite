@@ -43,11 +43,12 @@
 ## 4. 시험 · 문서
 
 - [x] 4.1 단위 PM-U-01…08 (`server/test/projectMembers.test.js`)
-- [x] 4.2 통합 PM-I-01…18 (`server/test/projectMembers.integration.test.js`, 로컬 Supabase — 테이블이 없으면 실제 42P01)
+- [x] 4.2 통합 PM-I-01…22 (`server/test/projectMembers.integration.test.js`, 로컬 Supabase — 테이블이 없으면 실제 42P01 발생)
 - [x] 4.3 Playwright F-PM-01…07 (`e2e/tests/feature/project-members.spec.js`, 증거 `openspec/specs/project-room/e2e/results/f-pm-*.png`)
 - [x] 4.4 회귀 카탈로그 `e2e/README.md` §119
 - [x] 4.5 스펙 `openspec/specs/project-room/spec.md` 「프로젝트를 여럿이」, 설계 노트 `docs/project-members/design.md`, `CHANGELOG.md`
 - [x] 4.6 독립 검토 세 차례 및 검토 결과에 따른 수정
+- [x] 4.7 세 번째 검토의 수정 내용을 다시 확인한 검토(네 번째)에 따른 수정: 권한 없는 사람의 턴은 보내지 않음 · 작업 사본을 넣기 전에 해당 경로를 비움 · 동료에게 묻기 · 가드레일 카드는 그 사람의 것 · 브라우저 작업은 그 사람이 방에 들어갈 수 있을 때만 내용을 쓰고 그 사람만의 카드는 그 사람의 채팅으로 전달 · 질문은 물은 사람을 기다림 · 077의 테넌트 키와 권한 회수
 
 ## 5. 운영
 
