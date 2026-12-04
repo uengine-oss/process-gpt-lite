@@ -282,6 +282,15 @@ const ARG_EN = {
   name: 'Short task name in English', title: 'One-line notification title in English (what to look at)',
   event: 'record-keeping (event) apps: which record to add, as the app names it',
 }
+// which router tools this turn may call: panel_record only with an app open, send_mail only with scenarios on, and
+// send_to_process_map only in a project thread (the main chat's 「지도에 넣어」 stays the process agent's create / edit_map)
+export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false } = {}) => (t) => {
+  const name = t.function.name
+  if (name === 'panel_record') return !!appHint
+  if (name === 'send_mail') return !!scenarios
+  if (name === PM.ROUTER_TOOL.function.name) return !!inProject
+  return true
+}
 function routerTools(list) {
   if (!isEn()) return list
   return list.map((t) => {
@@ -1079,7 +1088,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   TP.stage(store?.turn, 'routing')
   const { about, routed } = await TP.aboutOrRoute({
     about: () => followsResult(threadId, said.id, text),
-    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length })),
+    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project })),
     signal: store?.turn?.abort.signal,
   })
   checkpoint(store?.turn)
@@ -1308,7 +1317,8 @@ export async function toolWanted({ text, attachments = 0, judge = oddsOf }) {
 // tasks: the thread's recent task cards as lines (lib/turnPlan.js taskCards — a request that refers to one: 「아까 만들기로 한 노트북」)
 // attachments: how many files the message carries
 // plan: the project's plan as text (lib/projectNote.js noteText — '' outside a project): background; the message decides (design §4.3)
-export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS }) {
+// inProject: the turn is in a project thread (send_to_process_map is offered only there)
+export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, inProject = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS }) {
   const userId = user.id
   const t0 = Date.now()
   const [skillList, processHint, teamHint, appHint, schedHint] = await Promise.all([
@@ -1338,7 +1348,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
       maxTokens: 1500, timeoutMs: ms, signal,
       // with no apps to name, a small router model still reaches for panel_record ("'문서 작성' 패널을 찾지 못했어요")
       // (send_mail is the demo scenarios' — the demo outbox, config.scenarios; off, a mail request goes where it went before them)
-      tools: routerTools(ROUTER_TOOLS.filter((t) => (appHint || t.function.name !== 'panel_record') && (config.scenarios || t.function.name !== 'send_mail'))),
+      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject }))),
       messages: [
         { role: 'system', content: isEn()
           ? PERSONA_EN.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + taskHint + planHint + '\nCall a tool only when a specific tool is needed; for any other question, document writing, analysis or work, answer with the single word "DELEGATE" and no tool.'
@@ -2553,8 +2563,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // 후행 습관(lib/followups.js): what this turn made, whether it followed the last one, the usual next step. The answer is
   // already out; this never holds it up, and a scheduled run or a stopped answer teaches nothing.
   const tc = turnCtx.getStore()
-  // 프로젝트에서 한 일은 프로세스 마이닝의 한 건(lib/projectMining.js): the person's own request in a project, the plan as the end check leaves it
-  if (thread?.kind === 'project' && msg && tc?.said && !tc.auto && !ended && !background && !silent && !divider && mode !== 'skill') {
+  // 프로젝트에서 한 일은 프로세스 마이닝의 한 건(lib/projectMining.js): the person's own request in a project (not a routine's, not words
+  // the server composed — a teammate's message, a handback, an answer to a colleague — not a habit's), the plan as the end check leaves it
+  if (PM.shouldRecord({ kind: thread?.kind, msg, tc, ended, background, silent, divider, mode })) {
     PM.recordTurnSoon({ user, threadId, msg, saidId: tc.userMsgId, files: posted, settled: settling })
   }
   // (not after an answer that resumed a run: the answer is not a request of its own — no habit is learned from it, no process offered)

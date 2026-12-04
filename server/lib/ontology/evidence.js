@@ -1,8 +1,11 @@
 // 근거(design-v0.3 §23): 지도의 일 하나가 어디서 왔는지 — 그 일로 읽힌 메일 · 대화 메시지 · 채팅 인계 하나하나.
 // 언제 · 어디서(메일 · 대화방 · 채팅 인계) · 누가 누구에게 · 부탁/결과 · 모델이 읽은 원래 말 · 건과 덩어리(AI 가 이은 줄기와 그 근거).
 // 메일 제목과 원문(메일 보관함)은 그 메일함 주인에게만 보인다. 다른 사람에게는 날짜 · 출처 · 역할만.
+// 프로젝트에서 한 일(lib/projectMining.js — 출처 「프로젝트」)도 같다: 프로젝트 대화는 주인만 보므로, 요청 문장 · 단계 · 누가는 그 프로젝트
+// 주인에게만, 다른 사람에게는 날짜와 출처만.
 import { config } from '../../config.js'
 import { q } from '../supa.js'
+import { isProjectRow, PROJECT_ROW_SQL } from '../projectMining.js'
 
 const T = () => config.tenantId
 const clip = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t }
@@ -20,6 +23,22 @@ function who(addr, role, names) {
   return { name: names.get(a.toLowerCase()) || '', role: role || '' }
 }
 
+// a handover_events row → its evidence item (pure). r: the row with `mine` (the row is from a project of this person's — the query's). A row
+// from a project is 「프로젝트」, not 「채팅 인계」: its words, steps and people are the project owner's to see
+export function handoverItem(r) {
+  const base = { at: r.occurred_at, id: r.id, act: null, case: r.case_id, stream: null, why: null, files: [], text: null }
+  if (isProjectRow(r)) {
+    if (!r.mine) return { ...base, source: 'project', raw: null, from: null, to: null, subject: null, hidden: true }
+    return { ...base, source: 'project', raw: r.raw, from: { name: r.from_user_name || '', role: r.from_role || '' },
+      to: r.to_user_name ? { name: r.to_user_name, role: r.to_role || '' } : null, subject: clip(r.instruction, 120) || null }
+  }
+  return { ...base, source: 'handover', raw: r.raw, from: { name: r.from_user_name || '', role: r.from_role || '' },
+    to: r.to_user_name ? { name: r.to_user_name, role: r.to_role || '' } : null, subject: clip(r.instruction, 120) || null }
+}
+// (SQL) a project's row, and whether it is this person's project ($me: their id) — the case is `project:<thread id>`
+const PROJECT_ROW = PROJECT_ROW_SQL('h')
+const MINE = (me) => `exists(select 1 from pro_threads t where 'project:' || t.id::text = h.case_id and t.user_id::text = ${me})`
+
 export async function taskEvidence(me, key, { limit = 40, before = null } = {}) {
   const raws = (await q(`select raw from pro_onto_labels where tenant_id=$1 and task=$2`, [T(), key])).map((r) => r.raw)
   const labels = [...new Set([key, ...raws])]
@@ -30,9 +49,11 @@ export async function taskEvidence(me, key, { limit = 40, before = null } = {}) 
                         left join pro_mail_archive a on a.tenant_id=h.tenant_id and a.owner_id=h.owner_id and a.mail_id=h.mail_id and h.owner_id::text = $3
                        where h.tenant_id=$1 and h.activity_label = any($2) ${before ? 'and h.occurred_at < $5' : ''}
                        order by h.occurred_at desc limit $4`, [T(), labels, String(me.id), limit, ...(before ? [before] : [])])
-  const ho = await q(`select id::text as id, case_id, occurred_at, from_user_name, to_user_name, from_role, to_role, coalesce(nullif(activity_label,''), next_activity_label, instruction) as raw, instruction, source
-                        from handover_events where tenant_id=$1 and (activity_label = any($2) or next_activity_label = any($2) or instruction = any($2)) ${before ? 'and occurred_at < $4' : ''}
-                       order by occurred_at desc limit $3`, [T(), labels, limit, ...(before ? [before] : [])]).catch(() => [])
+  const ho = await q(`select h.id::text as id, h.case_id, h.occurred_at, h.from_user_name, h.to_user_name, h.from_role, h.to_role,
+                             coalesce(nullif(h.activity_label,''), h.next_activity_label, h.instruction) as raw, h.instruction, h.source, h.artifact_refs,
+                             ${PROJECT_ROW} and ${MINE('$4')} as mine
+                        from handover_events h where h.tenant_id=$1 and (h.activity_label = any($2) or h.next_activity_label = any($2) or h.instruction = any($2)) ${before ? 'and h.occurred_at < $5' : ''}
+                       order by h.occurred_at desc limit $3`, [T(), labels, limit, String(me.id), ...(before ? [before] : [])]).catch(() => [])
   // the owner's colleagues by name: the sender names their archive keeps
   const names = new Map()
   for (const r of mh) { if (r.mine && r.from_raw) { const n = nameOf(r.from_raw); const m = String(r.from_raw).match(/<([^>]+)>/)?.[1]; if (n && m) names.set(m.toLowerCase(), n) } }
@@ -55,12 +76,12 @@ export async function taskEvidence(me, key, { limit = 40, before = null } = {}) 
         link: r.mine && !chat && r.provider === 'gmail' && /^[0-9a-f]{10,}$/i.test(String(r.mail_id)) ? `https://mail.google.com/mail/#all/${r.mail_id}` : null,
       }
     }),
-    ...ho.map((r) => ({ at: r.occurred_at, source: 'handover', id: r.id, act: null, raw: r.raw, from: { name: r.from_user_name || '', role: r.from_role || '' },
-      to: r.to_user_name ? { name: r.to_user_name, role: r.to_role || '' } : null, case: r.case_id, stream: null, why: null, files: [],
-      subject: clip(r.instruction, 120) || null, text: null })),
+    ...ho.map(handoverItem),
   ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, limit)
   const counts = await q(`select coalesce(attrs->>'source','mail') as s, count(*)::int n from pro_mail_history where tenant_id=$1 and activity_label = any($2) group by 1`, [T(), labels])
   const c = Object.fromEntries(counts.map((r) => [r.s, r.n]))
-  const hoN = (await q(`select count(*)::int n from handover_events where tenant_id=$1 and (activity_label = any($2) or next_activity_label = any($2) or instruction = any($2))`, [T(), labels]).catch(() => [{ n: 0 }]))[0]?.n || 0
-  return { task: key, labels: labels.length, counts: { mail: c.mail || 0, chat: c.chat || 0, handover: hoN }, items }
+  // (채팅 인계: rows; 프로젝트: projects — one case a project, as the map's 「프로젝트 N건」)
+  const [hc] = await q(`select count(*) filter (where not ${PROJECT_ROW})::int as handover, count(distinct h.case_id) filter (where ${PROJECT_ROW})::int as project
+                          from handover_events h where h.tenant_id=$1 and (h.activity_label = any($2) or h.next_activity_label = any($2) or h.instruction = any($2))`, [T(), labels]).catch(() => [{}])
+  return { task: key, labels: labels.length, counts: { mail: c.mail || 0, chat: c.chat || 0, handover: hc?.handover || 0, project: hc?.project || 0 }, items }
 }

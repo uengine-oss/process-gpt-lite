@@ -35,3 +35,11 @@ export async function markFresh(processes, { now = Date.now(), read = cypher } =
   const keys = freshKeys(processes, then)
   return processes.map((p) => (keys.has(p.key) ? { ...p, fresh: true } : p))
 }
+
+// one process: is it fresh now (the card of a process sent from a project says 「새로 발견」 only then — lib/projectMining.js)
+export async function freshKey(key, { now = Date.now(), read = cypher } = {}) {
+  const [r] = await read('MATCH (b:Process {key:$key}) RETURN b.key AS key, b.status AS status, b.kind AS kind', { key })
+  if (!r) return false
+  const [t] = await read('MATCH (b:Process {key:$key}) RETURN b.status AS status', { key }, { validAt: freshSince(now) })
+  return freshKeys([r], new Map(t ? [[key, t.status]] : [])).has(key)
+}

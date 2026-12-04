@@ -490,20 +490,48 @@ async function createSaid(me, args, { key: fixed = null, reason = '', replace = 
   return { key, retired }
 }
 
-// 제안으로 넣기(프로젝트에서 「프로세스 지도로 보내」 — lib/projectMining.js, 2026-12-04): a new process only, at stage 제안 — nothing on the map
-// changes and nothing runs on it until an administrator adopts it (routes/ontology.js processes/status), so it is not the administrator's 적용:
-// anyone may suggest. ops: a plan's operations (planEdit — the new_process is checked again here, no model); key: a fixed key (one process per
-// project: sending again gives the process its new flow while it is still 제안 — one an administrator adopted or set to 관찰 is not touched,
-// 409); band: the chip's mark ('project' — 「프로젝트에서」); from: where it came from (the ledger's line). → as applyEdit's result
-export async function proposeNew(me, { ops = [], words = '', key: fixedKey = null, band = 'said', reason = '', from = 'said' } = {}) {
-  const plan = await planOps(me, { words, ops, kind: 'new', matchNames: false })
-  const np = plan.ops.find((x) => x.op === 'new_process')
-  if (!np) throw err(409, `지도에 넣을 새 프로세스가 없어요${plan.refused.length ? ` — ${plan.refused.map((x) => `${x.label}: ${x.why}`).join(' / ')}` : '.'}`)
-  const [was] = fixedKey ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status, b.name AS name', { key: fixedKey }) : []
-  if (was && !['gone', 'suggested'].includes(was.status)) {
+// whether a suggestion may go in (pure — throws the refusal): was — the process at the fixed key now ({status, name} or none); from: where it
+// comes from; sent: the new processes this person sent from projects in the last 24 hours. An administrator took it off the map (gone):
+// sending it again would undo that — 409, ask an administrator. Adopted or 관찰: 409, change it on the map. A new one from a project past
+// PROJECT_SENDS_PER_DAY: 429.
+export function proposeGate({ was = null, from = 'said', sent = 0 } = {}) {
+  if (was && was.status === 'gone') {
+    throw err(409, L(`이 프로젝트에서 보낸 「${was.name}」 프로세스는 관리자가 지도에서 내렸어요 — 다시 올리려면 관리자에게 물어봐 주세요.`,
+      `The "${was.name}" process sent from this project was taken off the map by an administrator — ask an administrator to put it back.`))
+  }
+  if (was && was.status !== 'suggested') {
     throw err(409, L(`이 프로젝트는 이미 「${was.name}」 프로세스로 지도에 보냈고, 지금은 ${was.status === 'adopted' ? '채택' : '관찰'} 단계예요 — 바꾸려면 지도에서 말로 고쳐 주세요.`,
       `This project was already sent as "${was.name}", which is ${was.status === 'adopted' ? 'adopted' : 'being watched'} now — change it on the map by words.`))
   }
+  if (from === 'project' && !was && sent >= PROJECT_SENDS_PER_DAY) {
+    throw err(429, L(`프로젝트에서 새 프로세스는 하루에 ${PROJECT_SENDS_PER_DAY}개까지 보낼 수 있어요 — 내일 다시 보내 주세요.`,
+      `You can send up to ${PROJECT_SENDS_PER_DAY} new processes from projects a day — please send it again tomorrow.`))
+  }
+}
+// how many new processes this person sent from projects in the last 24 hours (this company's ledger — proposeNew's lines; a re-send is not new)
+export const PROJECT_SENDS_PER_DAY = 5
+export async function sentToday(me) {
+  const [r] = await q(`select count(*)::int as n from pro_policy_decisions where tenant_id=$1 and user_id=$2 and action_kind='ontology.edit'
+    and facts->>'from'='project' and facts->>'op'='new_process' and coalesce(facts->>'again','false') <> 'true' and created_at > now() - interval '24 hours'`, [T(), me.id])
+  return r?.n || 0
+}
+
+// 제안으로 넣기(프로젝트에서 「프로세스 지도로 보내」 — lib/projectMining.js, 2026-12-04): a new process only, at stage 제안 — nothing on the map
+// changes and nothing runs on it until an administrator adopts it (routes/ontology.js processes/status), so it is not the administrator's 적용:
+// anyone may suggest. ops: a plan's operations (planEdit — the new_process is checked again here, no model); key: a fixed key (one process per
+// project: sending again gives the process its new flow while it is still 제안 — one an administrator adopted, set to 관찰 or took off the
+// map is not touched, 409); band: the chip's mark ('project' — 「프로젝트에서」; such a process is inert while 제안 — events.js inertProcess);
+// from: where it came from (the ledger's line; 'project' is capped at PROJECT_SENDS_PER_DAY new ones a person a day, 429);
+// count: the day's count (tests replace it). → as applyEdit's result
+export async function proposeNew(me, { ops = [], words = '', key: fixedKey = null, band = 'said', reason = '', from = 'said' } = {}, { count = sentToday } = {}) {
+  const plan = await planOps(me, { words, ops, kind: 'new', matchNames: false })
+  const np = plan.ops.find((x) => x.op === 'new_process')
+  if (!np) {
+    const why = plan.refused.length ? ` — ${plan.refused.map((x) => `${x.label}: ${x.why}`).join(' / ')}` : '.'
+    throw err(409, L(`지도에 넣을 새 프로세스가 없어요${why}`, `There is no new process to put on the map${why}`))
+  }
+  const [was] = fixedKey ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status, b.name AS name', { key: fixedKey }) : []
+  proposeGate({ was, from, sent: from === 'project' && !was ? await count(me) : 0 })
   const again = !!(was && was.status === 'suggested')
   const at = await graphNow()
   const { key, retired } = await createSaid(me, np.args, { key: fixedKey, reason, replace: again, now: at, band })

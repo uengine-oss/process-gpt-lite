@@ -13,6 +13,19 @@ import { sayer } from './feed.js'
 import { toCases, graphOf, clusterCases, autoValues, bandOf, summaryTheta, staleness, outTimesOf, pickHalfLife, learnThreshold, END, DAY } from './stats.js'
 import { structureOf, clsOf, routinesOf, artifactEvent, CLS_KO } from './structure.js'
 import { isProjectRow } from '../projectMining.js'
+
+// the map's sources (Meta.sources — the header's 「메일 N건 · … · 프로젝트 N건」): events by source, except 'project' — the projects, one case
+// each (lib/projectMining.js caseOfProject), not their rows (pure)
+export function sourceCounts(events = []) {
+  const out = {}
+  const projects = new Set()
+  for (const e of events) {
+    if (e.source === 'project') projects.add(e.case)
+    else out[e.source] = (out[e.source] || 0) + 1
+  }
+  if (projects.size) out.project = projects.size
+  return out
+}
 import crypto from 'node:crypto'
 
 const T = () => config.tenantId
@@ -467,8 +480,7 @@ async function doBuild({ actor = 'system', reason = '온톨로지 다시 셈하�
   await cypher(`MATCH (b:Process) WHERE NOT b.key IN $live AND b.status <> 'gone' SET b.status='gone'`, { live }, { ...meta, validFrom: iso(now) })
   if (goneTasks.length) await cypher(`UNWIND $keys AS k MATCH (t:Task {key:k}) SET t.status='gone'`, { keys: goneTasks }, { ...meta, validFrom: iso(now) })
   if (backTasks.length) await cypher(`UNWIND $keys AS k MATCH (t:Task {key:k}) SET t.status='active'`, { keys: backTasks }, { ...meta, validFrom: iso(now) })
-  const sources = {}
-  for (const e of events) sources[e.source] = (sources[e.source] || 0) + 1
+  const sources = sourceCounts(events)
   await cypher(`MERGE (m:Meta {key:'meta'}) SET m.built_at=$at, m.events=$events, m.cases=$cases, m.data_start=$ds, m.data_end=$de, m.sources=$sources,
                 m.values=$values, m.backfilled=true`, {
     at: iso(now), events: events.length, cases: final.cases.length, ds: iso(final.g.first), de: iso(final.g.last), sources: JSON.stringify(sources),

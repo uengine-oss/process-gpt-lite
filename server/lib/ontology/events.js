@@ -63,8 +63,11 @@ export function eventState(ev, R = DEFAULTS) {
   ].filter(Boolean).join('\n')
 }
 
-// the processes an event is read against: every adopted and suggested flow (not a routine), adopted first, then the most cases
-export const candidatesOf = (processes = []) => processes.filter((b) => b.kind !== 'routine' && ['adopted', 'suggested'].includes(b.status))
+// a process sent from a project (lib/projectMining.js — band 'project') does nothing while it is 제안: one person's words are not the
+// company's flow until an admin adopts it (an admin who sets it back to 제안 makes it inert again)
+export const inertProcess = (b) => b?.band === 'project' && b?.status === 'suggested'
+// the processes an event is read against: every adopted and suggested flow (not a routine, not an inert one), adopted first, then the most cases
+export const candidatesOf = (processes = []) => processes.filter((b) => b.kind !== 'routine' && ['adopted', 'suggested'].includes(b.status) && !inertProcess(b))
   .sort((a, b) => (a.status === 'adopted' ? 0 : 1) - (b.status === 'adopted' ? 0 : 1) || (b.cases || 0) - (a.cases || 0))
 
 // many processes: one pick per chunk (letters, with 「none」) keeps the likely ones; a chunk that cannot be read keeps its first ones
