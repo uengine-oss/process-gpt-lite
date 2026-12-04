@@ -502,6 +502,10 @@ test('MF-U-15 「Lite 가 아는 것」: 같은 도메인의 이전 메일과 �
   assert.ok(!/공유 폴더/.test(lines))
   assert.equal(F.FOLLOW_DEFAULTS.knownFiles, undefined)
   assert.equal(F.followRules(SKILL).knownFiles, undefined, '기본 스킬에도 없다')
+  // the sheet says the same: what Lite knows is the earlier mails and the map
+  const research = SKILL.rules.follow.actions.find((x) => x.key === 'research')
+  assert.match(research.says, /그 도메인의 이전 메일 · 회사 프로세스 지도/)
+  assert.ok(!/공유 폴더/.test(research.says) && !/shared folder/i.test(research.saysEn))
 })
 
 test('MF-U-16 라우터 먼저: 채팅이 후속 작업의 대화에 있거나 · 그 대화를 남기는 중이거나 · 7일 안에 턴이 있던 대화가 있을 때 — 오래된 행은 지우고, 목록 없이 그 대화로 간 턴은 멈춘다', async () => {

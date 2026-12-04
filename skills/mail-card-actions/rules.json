@@ -75,8 +75,8 @@
         "goEn": "Start",
         "done": "회사 알아본 결과",
         "doneEn": "Company research",
-        "says": "보낸 분의 회사({company})를 웹과 Lite 가 이미 아는 것(그 도메인의 이전 메일 · 공유 폴더 · 회사 프로세스 지도)으로 알아봐요. 결과는 {where}에 남아요. 메일을 보내거나 일정을 만들지는 않아요.",
-        "saysEn": "Looks up the sender's company ({company}) on the web and in what Lite already knows (earlier mails from that domain, shared folders, the company process map). The result is kept in {where}. No mail is sent and no event is made."
+        "says": "보낸 분의 회사({company})를 웹과 Lite 가 이미 아는 것(그 도메인의 이전 메일 · 회사 프로세스 지도)으로 알아봐요. 결과는 {where}에 남아요. 메일을 보내거나 일정을 만들지는 않아요.",
+        "saysEn": "Looks up the sender's company ({company}) on the web and in what Lite already knows (earlier mails from that domain, the company process map). The result is kept in {where}. No mail is sent and no event is made."
       },
       {
         "key": "meeting",
