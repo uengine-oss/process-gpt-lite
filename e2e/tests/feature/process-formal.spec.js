@@ -1055,7 +1055,7 @@ async function pixel(page, x, y) {
     return [...g.getImageData(0, 0, 1, 1).data]
   }, b64)
 }
-// the heat's red · orange · yellow (warm) or a plain light box (the page is in its light theme)
+// the heat's red · orange · yellow (warm), or a plain box — light or dark, its red and blue about the same
 const warm = ([r, , b]) => r - b >= 50
 // a radial gradient's stops as drawn (the glow rect's fill url(#id) → its <stop>s)
 const stopsOf = (glow) => glow.evaluate((el) => {
