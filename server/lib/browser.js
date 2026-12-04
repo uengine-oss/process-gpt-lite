@@ -1071,7 +1071,7 @@ export function gateModel() {
 // how long one try on it may take (its answers took 5.9 s at most — the fast model's try after it keeps EFFECT_JUDGE_MS)
 export const GATE_JUDGE_MS = Number(process.env.PRO_GATE_JUDGE_MS) > 0 ? Number(process.env.PRO_GATE_JUDGE_MS) : 8000
 // the intent question's wait: on a model asked with the answer's schema, the gate's; else the effect judgment's, as before
-const intentMs = (model) => (schemaFor(model) ? GATE_JUDGE_MS : EFFECT_JUDGE_MS)
+const intentMs = (model, gate) => (gate && schemaFor(model) ? GATE_JUDGE_MS : EFFECT_JUDGE_MS)
 // One judgment of an action — the effect question (readEffect) or the second question (readAsked) — on the gate model first, as a weight on
 // every option, then once on the fast model as before: → the reading, with tries ([{model, why}] of the tries that gave none) and, when the
 // gate model was asked, how it went — model (the one that answered, or the last one asked), ms (both tries), fallback ('fast' when the fast
@@ -1156,7 +1156,9 @@ export function keyModes(policy = {}, { onSite = false, kind = 'press' } = {}) {
 // default); kind: press · submit · type · go → 'ok' | 'approve' | 'refuse'
 export function effectDecision(read, { attended, onSite = false, policy = {}, kind = 'press' } = {}) {
   const w = weightsOf(read)
-  if (!attended) return massOf(w, ['look']) >= EFFECT_BAR ? 'ok' : 'refuse'
+  // (a task nobody watches only looks: looking at the bar and next to nothing on anything else — onlyLooks. With one pick the rest weighed 0;
+  // a weight on every option can put 0.28 on removing beside 0.72 on looking — independent review 2026-12-04, M-1204-05)
+  if (!attended) return onlyLooks(read) ? 'ok' : 'refuse'
   const km = keyModes(policy, { onSite, kind })
   const goOn = Object.keys(km).filter((k) => goes(km[k]))
   const asking = Object.keys(km).filter((k) => !goes(km[k]))
@@ -1165,7 +1167,12 @@ export function effectDecision(read, { attended, onSite = false, policy = {}, ki
   // rather than a card that would let the person approve what the company refuses)
   if (denyingOf(policy) && topKey(w) === 'asked') return 'refuse'
   const cls = effectClass(read, policy, { onSite, kind })
-  return cls && cls !== 'own' && modeIn(policy, cls) === 'deny' ? 'refuse' : 'approve'
+  if (cls && cls !== 'own' && modeIn(policy, cls) === 'deny') return 'refuse'
+  // (…and any other class the company refuses that the reading leans to at EFFECT_ASK_LIMIT or more: a weight on every option can lean most to
+  // sending (0.36) with 0.29 on publishing, which the company refuses — a card for 「send」 would let the person approve what may be a publish;
+  // independent review 2026-12-04, M-1204-05)
+  const lean = leanOf(read, policy, { onSite, kind })
+  return Object.entries(lean).some(([c, v]) => c !== 'own' && v >= EFFECT_ASK_LIMIT && modeIn(policy, c) === 'deny') ? 'refuse' : 'approve'
 }
 // the class a card names (and a deny refuses): the one the judgment leans to most among those that ask here — 'payment' (committing money,
 // and a shopping step while the payment item asks), 'send', 'publish', 'irreversible' (each while it does not go on; deny counts), 'asked'
@@ -1174,6 +1181,12 @@ export function effectDecision(read, { attended, onSite = false, policy = {}, ki
 // own card, never the 「unclear」 item, never lowered by any item), or 'own' when typing off the named sites asks — null when it is unclear
 // what the action does. (ownAsks: the older way of saying typing off the named sites, still taken)
 export function effectClass(read, policy = {}, { ownAsks = false, onSite = false, kind = 'press' } = {}) {
+  const [top] = Object.entries(leanOf(read, policy, { ownAsks, onSite, kind })).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
+  return top ? top[0] : null
+}
+// how much the reading leans to each class that asks here (effectClass picks the top one; effectDecision refuses any the company refuses that
+// reaches EFFECT_ASK_LIMIT)
+function leanOf(read, policy = {}, { ownAsks = false, onSite = false, kind = 'press' } = {}) {
   const w = weightsOf(read)
   const n = (k) => Number(w[k]) || 0
   const km = keyModes(policy, { onSite, kind })
@@ -1188,8 +1201,7 @@ export function effectClass(read, policy = {}, { ownAsks = false, onSite = false
     ...(askedItem ? { asked: n('asked') + n('own') } : asks('asked') ? { unnamed: n('asked') } : {}),
     ...(offType && !askedItem ? { own: n('own') } : {}),
   }
-  const [top] = Object.entries(lean).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
-  return top ? top[0] : null
+  return lean
 }
 // the item that let an action go on (for a 「기록」 line — recordAudit): the class of the key it leans to most among those that went on
 // → 'asked' · 'payment' · 'send' · 'publish' · 'irreversible', or null (looking, or the person's workspace off the named sites — no item)
@@ -2484,7 +2496,7 @@ export async function judgeWall(snap, task = null, needs = WALL_NEED) {
   }
   if (!r) try { r = await judge(ask) } catch (e) { console.warn('[browser] wall check', e.message) }
   const [key, p] = Object.entries(r?.probabilities || {}).sort((a, b) => b[1] - a[1])[0] || ['', 0]
-  const check = { host: hostOf(snap.url), key, p: Math.round(p * 100) / 100, ms: Date.now() - t0, via: r?.via || 'none', ...(r?.model ? { model: r.model } : {}), ...(fallback ? { fallback } : {}) }
+  const check = { host: hostOf(snap.url), key, p: Math.round(p * 100) / 100, ms: Date.now() - t0, via: r?.via || 'none', ...(gate && r?.model ? { model: r.model } : {}), ...(fallback ? { fallback } : {}) }
   if (task) task.stats.wall_checks.push(check)
   const need = p >= WALL_BAR ? needs[key] : null
   return need ? { need, site: hostOf(snap.url), name: pageName(snap), key, p: check.p } : null
@@ -3347,7 +3359,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     const unreadKeys = read.via === 'error' && intentApplies(read, { attended, onSite, intent, policy: modes, paid, front, declined: hit }) ? intentKeys(intent, { unread: true, untargeted: !around }) : null
     if (unreadKeys && coveringIn(unreadKeys).length) {
       keys = unreadKeys
-      checked = await readIntent(input, intent, { ...askIntent, model: front, keys, ms: intentMs(front) })
+      checked = await readIntent(input, intent, { ...askIntent, model: front, keys, ms: intentMs(front, gate) })
       if (checked.via === 'error') fails.push(checked.why || 'error')
     } else if (read.via === 'error' && !read.fallback) {
       // (the same question once more on the front model — not after the gate model and the fast model were both asked: firmRead)
@@ -3392,14 +3404,15 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     if (coveringIn(offer).length) {
       keys = offer
       task.judging += 1
-      try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read, ms: intentMs(front) }) } finally { task.judging -= 1 }
+      try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read, ms: intentMs(front, gate) }) } finally { task.judging -= 1 }
       if (checked.via === 'error') fails.push(checked.why || 'error')
     }
   }
   const unread = read.via === 'error'
   const covered = !!checked && decision === 'approve' && !declined && intentGoes(checked, { keys })
   // (how long the judgments of this action took together, and on which model the first one came — the journal's act row: 「동작 판정 2.3s」)
-  task.gated = { ms: Date.now() - judgedAt, ...(read.model ? { model: read.model } : {}), ...(read.fallback ? { fallback: read.fallback } : {}) }
+  // (only when a gate model was asked — firmRead's ms; with none, the journal keeps its shape from before)
+  task.gated = read.ms != null ? { ms: Date.now() - judgedAt, ...(read.model ? { model: read.model } : {}), ...(read.fallback ? { fallback: read.fallback } : {}) } : null
   if (covered) decision = 'intent'
   const by = covered ? coveredBy(checked, { keys }) : null
   // (the covering options together — what the bar reads, intentGoes; the journal shows it next to the one that covered it most)
@@ -3468,7 +3481,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   task.approved = was
   if (/approved: do it now/.test(String(answer))) return null
   // (declined — or no answer: what they declined is kept for this task, and the picks they made before it no longer count — declineOf)
-  if (/declined/.test(String(answer))) declineOf(task, { cls: read.pick && read.via !== 'error' ? cls || read.pick : null, what, around })
+  // (the kind it was declined as: a class that asks, when the reading weighs it at EFFECT_ASK_LIMIT or more — else 「not known」, which meets every
+  // kind on this item; a trace of 0.05 on sending must not make a later reading of removing on the same row 「another kind」 — independent
+  // review 2026-12-04, M-1204-05)
+  if (/declined/.test(String(answer))) declineOf(task, { cls: read.pick && read.via !== 'error' && ASK_CLASSES.includes(cls) && (Number(weightsOf(read)[cls]) || 0) >= EFFECT_ASK_LIMIT ? cls : null, what, around })
   return `not done: ${answer}`
 }
 // (an approval the gate asks for, not the model: act's own record of a declined approval is the gate's — Symbol, never in a model's arguments)

@@ -41,6 +41,9 @@ ADR [`openspec/changes/archive/2026-12-04-judge-structured-gate/design.md`](http
 - 단위: [`judge-schema.test.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/test/judge-schema.test.js) JS-U-01…06(실제 답 84개 [`gate-schema-cases.json`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/test/gate-schema-cases.json)), [`browserIntent.test.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/test/browserIntent.test.js) BI-U-28…33
 - Playwright: [`browser-intent.spec.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/e2e/tests/feature/browser-intent.spec.js) F-AB-16 · 17(PC · 휴대폰 390), F-AB-14 기대값(두 모델 모두 답하지 않음)
 
+### 독립 검토 반영(같은 날)
+보기마다 확률이 된 첫 판정의 흔적 때문에 생긴 빈틈을 막았다(BI-U-34). 사람이 없는 작업은 보기 0.7 이상이고 나머지 합이 0.15 미만일 때만 진행한다. 거절한 동작은 0.15 이상인 갈래로만 기억한다. 회사가 차단한 갈래는 가장 큰 갈래가 아니어도 0.15 이상이면 실행하지 않는다. 앞단 모델이 없으면 기록 모양을 바꾸지 않고, `fast`로 되돌리면 의도 판정 대기는 15초가 된다. 화면 판정에서 벽 갈래의 합으로 판단하는 방식은 판정 서버의 애매한 분포도 벽으로 만들어 받아들이지 않았다(다음 PR에서 측정). 표는 ADR 결정 5에 있다.
+
 ### 다음
 1. 기다림(BUSY) · 방 판정 · 사이트 읽기 판정도 종류별로 측정한 뒤 옮긴다(화면 판정은 이번에 옮김).
 2. 의도 질문에서 의도에 포함되지 않는 쪽에 남는 낮은 확률(불필요한 카드 6/36) — 운영 기록을 본 뒤 기준을 재검토한다.

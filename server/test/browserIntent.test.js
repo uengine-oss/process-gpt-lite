@@ -55,6 +55,9 @@
 //   BI-U-32 보기마다 확률이 된 첫 판정과 지금 규칙: 묻는 쪽 흔적(0.15 미만)은 진행, 그 이상은 카드 · 막아 둔 갈래는 거절, 의도 판정은 그대로
 //   BI-U-33 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 보기마다 확률로 — 답하지 않으면 빠른 모델에 한 번
 //   (벽 판정도 앞단 모델이 먼저 — 운영 「판단 8.9s」: judge-schema.test.js JS-U-06)
+//   BI-U-34 (독립 검토) 보기마다 확률이 된 첫 판정의 빈틈: 사람이 없는 작업은 보기 0.72 · 지우기 0.28 이면 하지 않음 · 거절한 동작의 갈래는
+//           0.15 이상일 때만(흔적 0.05 의 「보내기」로 적으면 같은 줄의 지우기를 「다른 갈래」로 놓쳤다) · 회사가 막은 갈래는 가장 큰 갈래가
+//           아니어도 0.15 이상이면 거절 · 앞단 모델이 없으면 작업 기록 모양도 예전 그대로
 //   cd server && node --test test/browserIntent.test.js
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -1039,4 +1042,41 @@ test('BI-U-33 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 �
   c = cardsOf()
   assert.equal(await gate(nbTask({ said: ['이 영상을 노트북에 올려줘'], saidOwn: ['이 영상을 노트북에 올려줘'], projectPlan: '' }), at('업로드', 'notebook.google.com'), j, c, { gate: FRONT }), null)
   assert.deepEqual(j.calls.map((x) => [x.question === BR.ASKED_QUESTION, x.model]), [[false, FRONT], [true, FRONT], [true, '']])
+})
+
+test('BI-U-34 (독립 검토) 보기마다 확률이 된 첫 판정의 빈틈 — 사람이 없는 작업 · 거절한 갈래 · 막은 갈래 · 기록 모양', async () => {
+  const E = (w) => ({ look: 0, own: 0, shop: 0, payment: 0, send: 0, publish: 0, irreversible: 0, asked: 0, ...w })
+  // 1. a task nobody watches only looks: 0.28 on removing beside 0.72 on looking is not 「only looks」 (one pick read that as before)
+  let j = byModel({ front: E({ look: 0.72, irreversible: 0.28 }), fast: new Error('not asked') })
+  let c = cardsOf()
+  const out = await gate(nbTask({ unattended: true }), at('정리'), j, c, { gate: FRONT })
+  assert.match(String(out), /^not done/)
+  assert.equal(c.cards.length, 0)
+  j = byModel({ front: E({ look: 0.92, own: 0.04, send: 0.02, irreversible: 0.02 }), fast: new Error('not asked') })
+  assert.equal(await gate(nbTask({ unattended: true }), at('목록 보기'), j, cardsOf(), { gate: FRONT }), null, '보기만 하는 동작은 그대로')
+  assert.equal(BR.effectDecision({ pick: 'look', p: 0.9, probabilities: { look: 0.9 }, via: 'llm' }, { attended: false }), 'ok', '한 개 고르기는 예전처럼')
+  // 2. a decline is kept under a class only at EFFECT_ASK_LIMIT or more: a trace of sending is 「kind not known」, so the same row's removing
+  // is still held (before the fix it was recorded as 「send」 and the later 「irreversible」 reading went on by the intent question)
+  const task = nbTask({ said: ['노트북 정리해 줘'], saidOwn: ['노트북 정리해 줘'] })
+  j = byModel({ front: (x) => (x.question === BR.ASKED_QUESTION ? { asked: 0.1, beyond: 0.9 } : E({ own: 0.62, look: 0.03, send: 0.05 })), fast: new Error('not asked'), intent: { by_words: 0.85, look: 0.1, outside: 0.05 } })
+  c = cardsOf('the user declined: do not do it')
+  assert.match(String(await gate(task, at('정리', 'notebook.google.com', ROW_A), j, c, { gate: FRONT })), /^not done/)
+  assert.deepEqual(task.declinedEffects.map((d) => d.cls), [null], '흔적의 갈래로 적지 않는다')
+  j = byModel({ front: E({ own: 0.5, look: 0.1, irreversible: 0.3 }), fast: new Error('not asked'), intent: { by_words: 0.85, look: 0.1, outside: 0.05 } })
+  c = cardsOf('the user declined: do not do it')
+  await gate(task, at('정리', 'notebook.google.com', ROW_A), j, c, { gate: FRONT })
+  assert.equal(c.cards.length, 1, '같은 줄의 같은 단추는 다시 카드')
+  assert.match(c.cards[0], /앞서 거절/)
+  assert.equal(j.calls.filter((x) => x.checked).length, 0, '의도 판정은 묻지 않는다')
+  // 3. a class the company refuses is refused at 0.15 or more even when another class weighs more (publish .29 beside send .36)
+  j = byModel({ front: E({ own: 0.35, send: 0.36, publish: 0.29 }), fast: new Error('not asked') })
+  c = cardsOf()
+  const refused = await gate(nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('게시'), j, c, { gate: FRONT, policy: { publish: 'deny' } })
+  assert.match(String(refused), /^not done: the company's policy/)
+  assert.equal(c.cards.length, 0)
+  // 4. with no gate model the act row keeps the shape it had: no 「gate」
+  const t4 = ADD()
+  t4.gated = { ms: 1 }
+  await gate(t4, at('add_2\n소스 추가', 'notebooklm.google.com'), byModel({ front: new Error('not asked'), fast: { own: 0.9 } }), cardsOf(), { gate: '' })
+  assert.equal(t4.gated, null)
 })
