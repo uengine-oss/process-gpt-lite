@@ -1,16 +1,16 @@
 # 아키텍처 결정 기록(ADR) 목록
 
-이 저장소의 아키텍처 결정 기록은 OpenSpec 변경의 설계 문서다(2026-12-04 부터). 변경 하나의 `design.md` 가 그 변경의 ADR 이고, 아카이브한 뒤에는 `openspec/changes/archive/YYYY-MM-DD-<변경>/design.md` 로 남는다. 이 폴더에는 목록만 둔다.
+이 저장소의 아키텍처 결정 기록은 OpenSpec 변경의 설계 문서다(2026-12-04부터). 각 변경의 `design.md`가 그 변경의 ADR이며, 아카이브한 뒤에는 `openspec/changes/archive/YYYY-MM-DD-<변경>/design.md`로 남는다. 이 폴더에는 목록만 둔다.
 
-- 쓰는 방법 · 절 · 그림(Mermaid 구조 · 흐름 · 배포): 스키마 `openspec/schemas/spec-driven-lite`(`openspec instructions design` 으로 본다)
-- 언제 쓰나 · 본문 규칙: `openspec/config.yaml` 의 「아키텍처 결정 기록」 · `rules.design`
-- 변경을 아카이브하는 PR 에서 아래 표에 한 줄을 더한다. 결정을 바꾸면 새 변경을 만들고, 옛 줄의 상태만 바꾼다.
+- 작성 방법 · 절 구성 · 그림(Mermaid 구조 · 흐름 · 배포): 스키마 `openspec/schemas/spec-driven-lite`(`openspec instructions design`으로 확인한다)
+- 작성 시점 · 본문 규칙: `openspec/config.yaml`의 「아키텍처 결정 기록」 · `rules.design`
+- 변경을 아카이브하는 PR에서 아래 표에 한 줄을 추가한다. 결정을 바꾸면 새 변경을 만들고, 기존 줄의 상태만 바꾼다.
 
 | 날짜 | 제목 | 상태 | 링크 |
 |---|---|---|---|
-| 2026-12-02 | 사이트 읽기 결과가 오지 않아도 로그인 없는 빈 브라우저로 읽기만 하지 않는다 | 채택 | [design.md](../changes/archive/2026-12-02-site-reading-signin/design.md) |
-| 2026-12-02 | 같은 서비스의 범위는 브라우저 스킬의 호스트로 정하고, 스킬이 없으면 모델이 실제로 일하는 호스트를 답한다 | 채택 | [design.md](../changes/archive/2026-12-02-service-boundary-in-skills/design.md) |
-| 2026-12-03 | LiteLLM의 채팅 외 모델은 공통 Lite MCP 서버 `pgpt-models`로 에이전트에게 준다 — 첫 도구는 서버의 받아쓰기 | 채택 | [design.md](../changes/archive/2026-12-03-litellm-models-tool-server/design.md) |
+| 2026-12-02 | 사이트 읽기 결과가 오지 않아도 로그인되지 않은 빈 브라우저에서 읽기만 하지 않는다 | 채택 | [design.md](../changes/archive/2026-12-02-site-reading-signin/design.md) |
+| 2026-12-02 | 같은 서비스의 범위는 브라우저 스킬의 호스트로 정하고, 스킬이 없으면 모델이 실제 작업이 이루어지는 호스트를 답한다 | 채택 | [design.md](../changes/archive/2026-12-02-service-boundary-in-skills/design.md) |
+| 2026-12-03 | LiteLLM의 채팅 외 모델은 공통 Lite MCP 서버 `pgpt-models`로 에이전트에게 제공한다 — 첫 도구는 서버의 받아쓰기 | 채택 | [design.md](../changes/archive/2026-12-03-litellm-models-tool-server/design.md) |
 | 2026-12-03 | 브라우저 작업 카드의 소유 서버와 임대를 데이터베이스에 저장하고, 소유 서버가 사라지면 「끊김 — 다시 하기」로 정확히 표시한 뒤 사람이 누르면 카드에서 이어 간다 | 채택 | [design.md](../changes/archive/2026-12-03-browser-task-lease/design.md) |
-| 2026-12-03 | 프로젝트 계획의 도구는 사람이 말한 사이트로 세고, 읽기만 하던 에이전트 작업은 사람의 말로 이어 갈 때 다시 정한다 | 채택(결정 7 의 기준 · 결정 8 의 답 읽기는 2026-12-04 에 바뀜) | [design.md](../changes/archive/2026-12-03-plan-sites-and-carry-on/design.md) |
-| 2026-12-04 | 앞단 모델이 판단 과정을 글로 쓴 뒤 붙인 JSON 을 읽고, 의도 판정은 사람이 시킨 쪽 근거의 합으로 본다 | 채택 | [design.md](../changes/archive/2026-12-04-intent-covering-sum/design.md) |
+| 2026-12-03 | 프로젝트 계획의 도구는 사람이 말한 사이트로 보고, 읽기만 하던 에이전트 작업은 사람의 말로 이어 갈 때 사이트를 다시 정한다 | 채택(결정 7의 기준 · 결정 8의 답 읽기는 2026-12-04에 바뀜) | [design.md](../changes/archive/2026-12-03-plan-sites-and-carry-on/design.md) |
+| 2026-12-04 | 앞단 모델이 판단 과정을 글로 쓴 뒤 붙인 JSON을 읽고, 의도 판정은 사람이 시킨 쪽 근거의 합으로 판단한다 | 채택 | [design.md](../changes/archive/2026-12-04-intent-covering-sum/design.md) |
