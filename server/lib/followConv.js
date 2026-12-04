@@ -1,6 +1,6 @@
 // A mail follow-up's own conversation (lib/mailFollow.js followConvId — mail-<action key>-<20 hex>), as the modules that keep it apart read
-// it: lib/agent.js (its lists, the router), lib/context/items.js · refer.js · digest.js (it is never another turn's context). A leaf
-// module: no imports, so none of those loads the mail code to read an id.
+// it: lib/agent.js (its lists, the router), lib/context/items.js · refer.js · digest.js, lib/turnPlan.js, lib/projectTopics.js (it is
+// never another turn's context). A leaf module: no imports, so none of those loads the mail code to read an id.
 
 // the action key a conversation id names, or null (a mail's drafts' conversation, mail-<24 hex> — lib/ownConversations.js — is not one)
 export function followKeyOf(conv) {
@@ -60,3 +60,51 @@ export async function whileFiling(userId, fn, { waitMs = LEASE_MS, stepMs = 50 }
 // The router's stream said where it took the message (its metadata event): a follow-up's conversation this request carried no lists for
 // (they were made for sentTo, the conversation known before it went) — the turn is stopped at once (lib/agent.js)
 export const routedWithoutLists = ({ routed, to, sentTo }) => !!routed && !!followKeyOf(to) && String(to) !== String(sentTo ?? '')
+
+// ---------- a message of a follow-up's conversation ----------
+// A stored message (pro_messages.content) that belongs to a follow-up's conversation: the person's request the button filed there
+// (content.follow), and every message tagged with that conversation (content.context.conversationId — aside or routed; content.conv —
+// a string, or {id, title} on a follow-up card of lib/followups.js). The turns that read a thread's recent messages without the
+// conversation's lists leave these out: the main chat's front router (lib/agent.js), the turn plan's front call (lib/turnPlan.js),
+// automatic reference (lib/context/refer.js turnTexts), the room's task cards (lib/turnPlan.js taskCards, lib/projectTopics.js taskNote).
+const convIdOf = (v) => (v && typeof v === 'object' ? v.id : v)
+export const followMessage = (c = {}) => !!c?.follow || !!followKeyOf(c?.context?.conversationId) || !!followKeyOf(convIdOf(c?.conv))
+// rows ({content}) without those; keepLast: the last row is kept whatever it is (the message being answered now)
+export const withoutFollow = (rows = [], { keepLast = false } = {}) =>
+  (rows || []).filter((r, i, all) => (keepLast && i === all.length - 1) || !followMessage(r?.content))
+
+// ---------- lib/agent.js delegate's steps around the router (apart, so they are tested without the agent — MF-U-18) ----------
+// A main-chat message that would go through the router's own stream (routed): take the lease, look whether a follow-up's conversation is
+// about (near — lib/mailFollow.js followConvNear; a failure counts as yes), and ask the router first (ask(known) → its decision or null)
+// when one is, or for a reason of the caller's own (other — a busy thread, a question waiting). The candidates offered to the router lose
+// the follow-ups' conversations when none is about. → {routed, routing, fellBack, followNear, contexts, lease}: routing — the router's
+// decision (the turn goes straight there); fellBack — no decision with a follow-up about (straight to the conversation the chat stands
+// in); routed — still through the router's stream: only then is the lease kept, until the router answers (throughRouter).
+export async function routerFirst({ userId, current = null, contexts, other = false, near, ask }) {
+  const lease = routerLease(userId)
+  try {
+    const followNear = await Promise.resolve().then(() => near(userId, { current })).then((x) => !!x, () => true)
+    const offered = !followNear && Array.isArray(contexts) ? contexts.filter((c) => !followKeyOf(c?.conversation_id)) : contexts
+    let routing = null, routed = true, fellBack = false
+    if (other || followNear) {
+      routing = (await ask(offered)) || null
+      if (routing) routed = false
+      else if (followNear) { routed = false; fellBack = true }
+    }
+    if (!routed) lease()
+    return { routed, routing, fellBack, followNear, contexts: offered, lease }
+  } catch (e) { lease(); throw e }
+}
+// the request opened through the router (or straight to the agent): the router has read its rows once it answers — the lease goes back
+// either way, a failure included
+export async function throughRouter(lease, open) {
+  try { return await open() } finally { lease?.() }
+}
+// The router's stream said where it took the message (its metadata event): a follow-up's conversation this request carried no lists for
+// → the turn is marked and stopped at once (stop — lib/agent.js stopTurn), once. → whether it was.
+export function stopUnlisted({ routed, to, sentTo, turn, stop }) {
+  if (!routedWithoutLists({ routed, to, sentTo }) || turn?.stopped || turn?.stoppedBy === 'follow') return false
+  turn.stoppedBy = 'follow'
+  try { Promise.resolve(stop()).catch((e) => console.warn('[delegate] stop', e?.message)) } catch (e) { console.warn('[delegate] stop', e?.message) }
+  return true
+}

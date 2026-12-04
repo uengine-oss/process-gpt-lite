@@ -293,11 +293,11 @@ test('MF-I-01 「이 회사 알아보기」: 에이전트 턴에 메일 맥락�
   const ans = msgs.find((m) => m.role === 'agent')
   assert.equal(ans.content.context.conversationId, conv)
   assert.match(ans.content.text, /하늘데이터는 데이터 이전/)
-  // its row: the title (the action and the domain) and no answer — the router and the person's other turns read it
+  // its row: the title (the action's name) and no answer — the router and the person's other turns read it
   const [ctx] = await q('select title, summary from context_threads where tenant_id=$1 and user_id=$2 and conversation_id=$3', [config.tenantId, u.id, conv])
-  assert.equal(ctx.title, 'haneul-data.example 알아보기')
-  assert.equal(ctx.summary, '최근 요청: haneul-data.example 알아보기\n최근 답: ')
-  assert.ok(!ctx.summary.includes('윤서진') && !ctx.summary.includes('하늘데이터는'))
+  assert.equal(ctx.title, '이 회사 알아보기')
+  assert.equal(ctx.summary, '최근 요청: 이 회사 알아보기\n최근 답: ')
+  assert.ok(!/윤서진|haneul|하늘데이터는/.test(ctx.title + ctx.summary))
   // pressed again: the same result, no second turn
   const n = agent.bodies.length
   const again = await call(u, 'POST', `/actions/${a.id}/follow/research`, {})
@@ -347,7 +347,7 @@ test('인스턴스에 이어진 메일: 그 인스턴스 방의 따로 된 대�
   const mainAfter = main2 ? (await q('select count(*)::int as n from pro_messages where thread_id=$1', [main2.id]))[0].n : 0
   assert.equal(mainAfter, mainBefore)
   // the work folder has it: 조사/01_<date>_<title>.md, committed by the person
-  assert.match(done.folder.path, /^조사\/01_\d{4}-\d{2}-\d{2}_haneul-data\.example 알아보기\.md$/)
+  assert.match(done.folder.path, /^조사\/01_\d{4}-\d{2}-\d{2}_이 회사 알아보기\.md$/)
   const f = await (await import('../lib/folders/service.js')).folderById(folder.id)
   const text = (await G.show(f.repo_path, f.default_branch, done.folder.path)).toString('utf8')
   assert.match(text, /하늘데이터는 데이터 이전/)

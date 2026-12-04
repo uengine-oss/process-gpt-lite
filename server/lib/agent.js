@@ -965,7 +965,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // before the router are skipped — the router reads the plan and picks between them; a structural condition, not a reading of the words)
   // (only for a bare link or file: 「내일 일정 알려줘」 in such a project still goes the usual way — review PR #105 #9)
   const planTools = bare ? PN.planSkills(planRow?.note) : []
-  const hist = toLlmHistory(await history(threadId, 12))
+  // (a mail follow-up's conversation's requests and answers are not read here: this router runs without that conversation's lists —
+  // lib/followConv.js withoutFollow; the last row is the message being answered)
+  const hist = toLlmHistory(FC.withoutFollow(await history(threadId, 12), { keepLast: true }))
   if (context) hist[hist.length - 1] = { role: 'user', content: `${text}\n\n${context}` }
   const now = new Date().toLocaleString(locale(), { timeZone: 'Asia/Seoul' })
 
@@ -1950,25 +1952,27 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     const asking = routed && !busy && answerable ? await HR.anyWaiting(threadId, { except: userMsgId }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
     // …and this person has a mail follow-up's conversation the router may pick, or the chat stands in one (lib/mailFollow.js
     // followConvNear): the turn must know its conversation before it goes, so a turn to that conversation carries that conversation's lists
-    // (streamTurn). The lease is taken before the look: a follow-up filed after it waits for the router's answer (lib/followConv.js).
-    if (routed) lease = FC.routerLease(user.id)
-    const followNear = routed ? await (await import('./mailFollow.js')).followConvNear(user.id, { current: thread?.conversation_id }) : false
-    // (none live: a follow-up's conversation is never among the router's candidates this turn offers itself — an idle one whose row was
-    // just removed included)
-    if (routed && !followNear && facts?.contexts) facts.contexts = facts.contexts.filter((c) => !FC.followKeyOf(c.conversation_id))
-    if (busy || asking || followNear) {
-      if (busy) await queued()
-      const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
-      thread = await getThread(user.id, threadId)
-      const r = await routeFirst({ user, thread, text, ahead, known: facts?.contexts })
+    // (streamTurn). lib/followConv.js routerFirst: the lease is taken before the look (a follow-up filed after it waits for the router's
+    // answer) and kept only while the turn still goes through the router's stream; with none about, a follow-up's conversation is never
+    // among the router's candidates this turn offers itself (an idle one whose row was just removed included).
+    if (routed) {
+      const g = await FC.routerFirst({ userId: user.id, current: thread?.conversation_id, contexts: facts?.contexts, other: busy || asking,
+        near: (await import('./mailFollow.js')).followConvNear,
+        ask: async (known) => {
+          if (busy) await queued()
+          const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
+          thread = await getThread(user.id, threadId)
+          return routeFirst({ user, thread, text, ahead, known })
+        } })
+      if (g.routed) lease = g.lease
+      if (facts) facts.contexts = g.contexts
       // (no answer from the router: the turn goes as before — through the router's stream, or straight on where it fails (openTurn) — and
       // resumes nothing: the chat standing in that conversation does not make the message its answer)
-      if (r) { routing = r; preRouted = true; routed = false; turn.setConv(r.conversation_id) }
+      if (g.routing) { routing = g.routing; preRouted = true; routed = false; turn.setConv(g.routing.conversation_id) }
       // (…but with a follow-up's conversation about, never through the router's stream: straight to the conversation the chat stands in,
       // as an ordinary message there — it resumes nothing, as above)
-      else if (followNear) { routed = false; routerFellBack = true; turn.setConv(thread?.conversation_id) }
+      else if (g.fellBack) { routed = false; routerFellBack = true; turn.setConv(thread?.conversation_id) }
     }
-    if (!routed) lease?.()
     // a project's message: which of its sub-topics (decided before it waits its place, so a follow-up of a request still being
     // answered joins that one); no decision — the router off or unreachable — and it goes where the project's turns always went
     if (topical) {
@@ -2254,8 +2258,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     })
   }
   // (the router has read its rows once it answers, or the turn went straight to the agent: the lease goes back either way)
-  let opened
-  try { opened = await openTurn({ routed, request, stopped: () => idle.signal.aborted || turn.abort.signal.aborted }) } finally { lease?.() }
+  const opened = await FC.throughRouter(lease, () => openTurn({ routed, request, stopped: () => idle.signal.aborted || turn.abort.signal.aborted }))
   routed = opened.routed
   const res = opened.res
   if (!res.ok) throw new Error(`deepagents ${res.status}${await refusal(res)}`)
@@ -2346,11 +2349,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         turn.setConv(j.conversation_id)
         // (the router took it to a mail follow-up's conversation this request carried no lists for — one that came about after the check
         // above: stopped at once, and the person sends it again, when it is routed first)
-        if (FC.routedWithoutLists({ routed, to: j.conversation_id, sentTo: toConv }) && !turn.stopped) {
+        FC.stopUnlisted({ routed, to: j.conversation_id, sentTo: toConv, turn, stop: () => {
           console.warn(`[delegate] routed to a follow-up conversation without its lists — stopping user=${user.id.slice(0, 8)}`)
-          turn.stoppedBy = 'follow'
-          stopTurn(turn, session).catch((e) => console.warn('[delegate] stop', e.message))
-        }
+          return stopTurn(turn, session)
+        } })
         // the thread follows the context the user is in now, so an unsure next message stays there
         await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
       } else if (event === 'metadata' && j.conversation_id) {
@@ -2572,6 +2574,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     await PT.fileTopic(user, { id: threadId }, topicRouted ? routing : { conversation_id: pin.conversationId, context: { title: pin.title } }, asked, body)
       .catch((e) => console.warn('[topics] file', e.message))
   } else if (preRouted) touchContext(user, routing, text, body)
+  // (a main-chat turn sent straight to a mail follow-up's conversation — pinned from its card, or with the chat standing in it — keeps the
+  // conversation's row in use as a routed one does, so one in use is not pruned: lib/mailFollow.js touchFollowConv. The button's own turn
+  // is filed by lib/mailFollow.js runFollow; an instance's is not listed in the main chat)
+  else if (!routing && !background && thread?.kind === 'chat' && FC.followKeyOf(turn.conv || toConv)) {
+    MFol.touchFollowConv(user, turn.conv || toConv).catch((e) => console.warn('[mail follow] touch', e.message))
+  }
   if (asks && msg) ASK.ask(user.id, { via: 'chat', threadId, cardId: msg.id, kind: 'question', text: asks.question }).catch((e) => console.warn('[ask] notice', e.message))
   if (convNow && userMsgId) await q(`update pro_messages set content = content || jsonb_build_object('conv', $2::text) where id=$1`, [userMsgId, convNow]).catch(() => {})
   if (convNow && thread?.kind === 'chat') rebuildSoon(user.id, convNow)

@@ -219,9 +219,9 @@ test.describe('메일에 답장만 하지 않는다 — 할 일 줄 · 이 회�
     await expect(page.locator('.doc').last()).toContainText('하늘데이터는 데이터 이전 · 통합을 하는 회사예요')
     await expect(page.locator('[data-test="sent-ref"][data-kind="mail"]').last()).toContainText(MAIL.subject)
     await shot(page, 'f-mf-02d-result-conversation')
-    // the conversation is filed (the chat's 대화 list)
+    // the conversation is filed (the chat's 대화 list) under the action's name — nothing the sender wrote
     const [ctx] = await db.q('select title from context_threads where tenant_id=$1 and user_id=$2 and conversation_id like $3', [db.tenant, u.id, 'mail-research-%'])
-    expect(ctx.title).toBe('haneul-data.example 알아보기')
+    expect(ctx.title).toBe('이 회사 알아보기')
     // nothing was sent
     const [row] = await db.q('select status, source from pro_actions where id=$1', [a.id])
     expect(row.status).toBe('open')

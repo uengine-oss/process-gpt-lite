@@ -8,7 +8,7 @@ import { chatJson } from '../llm.js'
 import { vectors, cosine, embeddingsOn } from './embed.js'
 import { viewerOf, contextsFor, turnsOf, ContextError } from './items.js'
 import { atLeast, DEPTH_LABEL } from './visibility.js'
-import { followKeyOf } from '../followConv.js'
+import { withoutFollow } from '../followConv.js'
 
 export const PARAMS = {
   attach: 0.55, gray: 0.45, judgeBar: 0.5, judgeMax: 3, judgeMs: Number(process.env.PRO_REFER_JUDGE_MS || 1400),
@@ -88,8 +88,7 @@ export async function autoOff(viewer, threadId) {
 // 직전 턴의 글(최근 것부터 읽은 행 → 오래된 것부터 n개, 맨 앞의 지금 메시지는 뺌). 메일 후속 작업의 대화에 남은 요청과 답은 넣지 않는다
 // (받은 메일을 읽은 대화 — lib/followConv.js)
 export function turnTexts(rows, n = 3) {
-  const own = (c = {}) => !c.follow && !followKeyOf(c.context?.conversationId) && !followKeyOf(c.conv)
-  return rows.filter((r) => own(r.content || {})).map((r) => r.content?.text).filter(Boolean).slice(1, n + 1).reverse()
+  return withoutFollow(rows).map((r) => r.content?.text).filter(Boolean).slice(1, n + 1).reverse()
 }
 async function recentTurns(threadId, n = 3) {
   if (!threadId) return []
