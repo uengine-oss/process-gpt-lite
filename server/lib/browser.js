@@ -1379,7 +1379,8 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // sign-in hosts — lib/agentBrowser.js startTask): another host opens only after the person approves it on a card (leaveGate)
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '' }) {
+// context: the conversation of its own the card is filed in, in the main chat ({conversationId, action: 'aside', …} — lib/ownConversations.js)
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', context = null }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1467,6 +1468,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (conv: the conversation — a project's sub-topic — the task works for, when the caller knows it: lib/projectTopics.js taskRows)
   const content = { title: firstLine(goal), goal, steps: [], state: 'running', url: shown(startUrl || ''), ...(sk ? { skill: sk.name } : {}), ...(from ? { from } : {}),
     ...(conv && !String(conv).startsWith('none:') ? { conv: String(conv) } : {}),
+    // (context: a conversation of its own in the main chat the card is filed in — lib/ownConversations.js aside; 출장 준비's look, lib/agenda/trip.js)
+    ...(context?.action === 'aside' && context.conversationId ? { context } : {}),
     ...(askFirst && !unattended ? { askFirst, askedOk: false } : {}),
     ...(byAgent ? { byAgent: true, sites, ...((ownWords) => (Array.isArray(ownWords) ? { said: ownWords.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}))(Array.isArray(saidOwn) ? saidOwn : said), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   // (held: this server holds it — lib/browserLease.js; written again at once on the database's clock, and every beat while it is under way)

@@ -4,7 +4,7 @@
 //   GET  /agenda                → {items, trips, calendar, prefs}   (items: the next rules.upcomingDays days, soonest first; trips: my open
 //                                 출장 준비 cards — lib/agenda/trip.js tripsOf — however far ahead)
 //   POST /agenda/:id/dismiss    → {ok, status}
-//   POST /agenda/:id/trip/ask   → {ok, run, already?}   「숙소 알아봐 줘」: an agent turn that only looks (lib/agenda/trip.js ask)
+//   POST /agenda/:id/trip/ask   → {ok, run, already?}   「숙소 알아봐 줘」: a look that only reads public pages (lib/agenda/trip.js ask)
 //   POST /agenda/:id/trip/done · /trip/skip → {ok, state}   「이미 했어요」 · 「필요 없어요」
 //   POST /agenda/:id/calendar   → {ok, plan, already?}
 //   GET  /agenda/prefs · PUT /agenda/prefs {on, leadMin} → {on, leadMin, choices}
@@ -24,14 +24,16 @@ import { isAdmin as teamAdmin } from '../lib/team.js'
 const LOCAL = ['127.0.0.1', '::1', '::ffff:127.0.0.1']
 const PROXIED = ['x-forwarded-for', 'forwarded', 'cf-connecting-ip', 'x-real-ip']
 
-// deps (tests): {isAdmin, fire, ask: 「숙소 알아봐 줘」's stand-ins — lib/agenda/trip.js ask deps}
-export function agendaRoutes(auth, { isAdmin = teamAdmin, fire = fireDue, ask = {} } = {}) {
+// deps (tests): {isAdmin, fire, ask: 「숙소 알아봐 줘」's stand-ins — lib/agenda/trip.js ask deps, answer: TR.answer, savePrefs: S.savePrefs}
+export function agendaRoutes(auth, { isAdmin = teamAdmin, fire = fireDue, ask = {}, answer = TR.answer, savePrefs = S.savePrefs } = {}) {
   const r = express.Router()
-  const h = (fn) => async (req, res) => {
+  // part: what a missing table or column of SQL 067's switches off for a while (lib/agenda/store.js missing) — 'trip' for the 출장 준비 answers
+  // (a database with the plans but not the trips yet keeps its plans: independent review)
+  const h = (fn, part = 'agenda') => async (req, res) => {
     try { res.json(await fn(req)) } catch (e) {
-      // (a database where sql/067_agenda.sql has not run yet: said once on the server — lib/agenda/store.js missing — and 503 here)
-      if (S.missing(e) || e.code === '42703') {
-        if (e.code === '42703') console.warn('[agenda]', req.method, req.path, e.message)
+      // (a database where sql/067_agenda.sql has not run yet — a table, or a column such as pro_profile.agenda: said once on the server —
+      // lib/agenda/store.js missing — and 503 here)
+      if (S.missing(e, part)) {
         return res.status(503).json({ error: L('약속 알림은 곧 쓸 수 있어요.', 'Plan reminders will be available soon.'), code: 'agenda_off' })
       }
       if (!e.status) console.warn('[agenda]', req.method, req.path, e.message)
@@ -53,16 +55,16 @@ export function agendaRoutes(auth, { isAdmin = teamAdmin, fire = fireDue, ask = 
   }))
   r.post('/agenda/:id/dismiss', auth, h((req) => S.dismiss(req.user, req.params.id)))
   r.post('/agenda/:id/calendar', auth, h((req) => S.addToCalendar(req.user, req.params.id)))
-  r.post('/agenda/:id/trip/ask', auth, h((req) => TR.ask(req.user, req.session, req.params.id, ask)))
-  r.post('/agenda/:id/trip/done', auth, h((req) => TR.answer(req.user, req.params.id, 'done')))
-  r.post('/agenda/:id/trip/skip', auth, h((req) => TR.answer(req.user, req.params.id, 'not_needed')))
+  r.post('/agenda/:id/trip/ask', auth, h((req) => TR.ask(req.user, req.session, req.params.id, ask), 'trip'))
+  r.post('/agenda/:id/trip/done', auth, h((req) => answer(req.user, req.params.id, 'done'), 'trip'))
+  r.post('/agenda/:id/trip/skip', auth, h((req) => answer(req.user, req.params.id, 'not_needed'), 'trip'))
   r.get('/agenda/prefs', auth, h(async (req) => {
     const [p, sk] = await Promise.all([S.prefsOf(req.user.id), agendaSkill()])
     return { on: p.on, leadMin: p.leadMin, choices: sk.rules.leadChoices }
   }))
   r.put('/agenda/prefs', auth, h(async (req) => {
     const sk = await agendaSkill()
-    const p = await S.savePrefs(req.user, { on: req.body?.on, leadMin: req.body?.leadMin }, { choices: sk.rules.leadChoices })
+    const p = await savePrefs(req.user, { on: req.body?.on, leadMin: req.body?.leadMin }, { choices: sk.rules.leadChoices })
     return { ...p, choices: sk.rules.leadChoices }
   }))
   r.post('/agenda/test/tick', (req, res, next) => (process.env.PRO_AGENDA_TEST_CLOCK === '1' ? next() : res.status(404).end()), auth, async (req, res) => {

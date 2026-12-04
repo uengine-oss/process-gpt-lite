@@ -31,11 +31,13 @@ export const VISIBLE = (t, u) => `i.tenant_id = ${t} and ${u}::uuid = any(i.part
 // ---------- a database where sql/067_agenda.sql has not run yet ----------
 // Every agenda path stays quiet then: Home gets no plans and no cards, the minute loop sends nothing, the mail and room readings do not run
 // (no model is asked), and the server says so once per process and part. It looks again every 10 minutes (the SQL may run while it is up).
-// part: 'agenda' (the plans, their reminders — pro_agenda_items …) | 'trip' (출장 준비 — pro_agenda_trips)
+// part: 'agenda' (the plans, their reminders, the settings' column — pro_agenda_items …, pro_profile.agenda) | 'trip' (출장 준비 —
+// pro_agenda_trips). A table not there (42P01) or a column of SQL 067's not there yet (42703 — pro_profile.agenda, a column 067 added to the
+// trips later) is the same: 067 has not run, or not this version of it
 const gone = new Map() // part → when its table was last found missing
 const told = new Set()
 export function missing(e, part = 'agenda') {
-  if (e?.code !== '42P01') return false
+  if (!['42P01', '42703'].includes(e?.code)) return false
   gone.set(part, Date.now())
   if (!told.has(part)) {
     told.add(part)
@@ -44,6 +46,8 @@ export function missing(e, part = 'agenda') {
   return true
 }
 export const absent = (part = 'agenda') => { const t = gone.get(part); return !!t && Date.now() - t < 10 * 60_000 }
+// (tests) as a server just started: nothing found missing, nothing said
+export const _forgetMissing = () => { gone.clear(); told.clear() }
 
 export function itemOf(r) {
   const tz = E.validTz(r.tz) || E.DEFAULT_TZ
@@ -115,7 +119,8 @@ export async function applyOps(scope, ops, { now = new Date(), model = {}, words
   }
   for (const uid of new Set(done.flatMap((d) => d.item.participants))) emit(uid, 'agenda', {})
   // 출장 준비: does a plan made or moved take its people away overnight — a card for them (lib/agenda/trip.js); a cancelled one ends theirs.
-  // (a judgment that fails leaves the plans as they are: it is asked again from the ticker)
+  // Only the judgment owed is written here (no model call): the model is asked after, outside this reading and its lease (a room's — lib/
+  // agenda/rooms.js), and a judgment that does not come is asked again from the ticker
   if (done.length) await import('./trip.js').then((TR) => TR.afterOps(done, { words, now, skill, deps })).catch((e) => { if (!missing(e, 'trip')) console.warn('[agenda] trip', e.message) })
   return done
 }

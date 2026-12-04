@@ -33,6 +33,7 @@
     "wordsChars": 1500,
     "timeoutMs": 12000,
     "retryMin": 10,
-    "tries": 3
+    "tries": 3,
+    "judges": 3
   }
 }

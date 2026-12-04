@@ -3,6 +3,9 @@
 //   AG-NS-01 테이블이 없다는 오류(42P01)를 알아보고 한 번만 말한다 — 다른 오류는 그대로
 //   AG-NS-02 그동안 메일 · 대화방 읽기는 모델을 부르지 않고, 메시지 표시는 그대로, 출장 준비 카드 · 다시 묻기는 빈 목록
 //   AG-NS-03 1분 루프는 아무것도 하지 않고 끝난다 · Home 의 GET /agenda 는 빈 목록(오류 아님)
+//   AG-NS-04 출장 준비의 답(「이미 했어요」 · 「필요 없어요」 · 「숙소 알아봐 줘」)이 출장 준비 테이블이 없다는 오류를 만나면 출장 준비만 쉰다 —
+//            약속 알림은 그대로(검토 L1)
+//   AG-NS-05 약속 알림 설정을 저장할 때 067 의 열이 없다는 오류(42703 — pro_profile.agenda)도 한 번만 말하고 조용히(검토 L4)
 // Run: node --test test/agenda-nosql.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -83,4 +86,50 @@ test('AG-NS-03 1분 루프는 아무것도 하지 않고 끝난다 · Home 의 G
     assert.deepEqual([body.items, body.trips, body.prefs.on], [[], [], true])
   } finally { await new Promise((ok) => srv.close(ok)) }
   assert.equal(ofAgenda().length, 2)
+})
+
+// a stack of the routes with the given stand-ins (the person signed in)
+async function routes(deps, fn) {
+  const app = express()
+  app.use(express.json())
+  app.use('/api', agendaRoutes((req, res, next) => { req.user = { id: '00000000-0000-4000-8000-0000000000a1', email: 'hs@agenda-nosql.test' }; next() }, deps))
+  const srv = http.createServer(app)
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok))
+  const call = (method, p, body) => fetch(`http://127.0.0.1:${srv.address().port}/api${p}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10_000) })
+  try { await fn(call) } finally { await new Promise((ok) => srv.close(ok)) }
+}
+
+test('AG-NS-04 출장 준비의 답이 출장 준비 테이블이 없다는 오류를 만나면 출장 준비만 쉰다 — 약속 알림은 그대로', async () => {
+  S._forgetMissing()
+  const before = ofAgenda().length
+  const gone = () => { throw Object.assign(new Error('relation "pro_agenda_trips" does not exist'), { code: '42P01' }) }
+  await routes({ answer: async () => gone(), ask: {} }, async (call) => {
+    for (const p of ['/agenda/00000000-0000-4000-8000-0000000000b1/trip/done', '/agenda/00000000-0000-4000-8000-0000000000b1/trip/skip']) {
+      const r = await call('POST', p)
+      assert.equal(r.status, 503)
+      assert.equal((await r.json()).code, 'agenda_off')
+    }
+  })
+  assert.equal(S.absent('trip'), true)
+  assert.equal(S.absent('agenda'), false, '약속 알림 전체가 쉬지 않는다')
+  assert.equal(ofAgenda().length, before + 1, '한 번만 말한다')
+  assert.match(ofAgenda().at(-1), /출장 준비 \(pro_agenda_trips\)/)
+})
+
+test('AG-NS-05 약속 알림 설정 저장이 067 의 열이 없다는 오류(42703)를 만나면 한 번만 말하고 조용히', async () => {
+  S._forgetMissing()
+  const before = warned.length
+  const noColumn = async () => { throw Object.assign(new Error('column "agenda" of relation "pro_profile" does not exist'), { code: '42703' }) }
+  await routes({ savePrefs: noColumn }, async (call) => {
+    for (let i = 0; i < 3; i++) {
+      const r = await call('PUT', '/agenda/prefs', { on: true, leadMin: 30 })
+      assert.equal(r.status, 503)
+      assert.equal((await r.json()).code, 'agenda_off')
+    }
+  })
+  const said = warned.slice(before)
+  assert.equal(said.length, 1, JSON.stringify(said))
+  assert.match(said[0], /067_agenda\.sql/)
+  assert.equal(S.absent('agenda'), true)
+  S._forgetMissing()
 })

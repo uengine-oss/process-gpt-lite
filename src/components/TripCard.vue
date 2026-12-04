@@ -1,8 +1,10 @@
 <script setup>
 // 출장 준비 on Home (server lib/agenda/trip.js · routes/agenda.js, spec openspec/specs/agenda-reminders 「출장 준비」): a plan of mine that looks
 // like it takes me away overnight or far — 「출장 준비 — 12월 18일 (금) 대전 가람연수원 특강」 · 「숙소 · 교통 예약이 필요해 보여요」 — with
-// 「숙소 알아봐 줘」 (an agent turn in the background that only looks; its result opens in its own conversation), 「이미 했어요」 and
-// 「필요 없어요」 (the card goes and its reminders stop). When the model did not know where I usually am, the card says it is a guess.
+// 「숙소 알아봐 줘」 (a look that only reads public pages — one browser task of the server's own, with nothing of mine; its result opens in
+// its own conversation), 「이미 했어요」 and 「필요 없어요」 (the card goes and its reminders stop). When the model did not know where I usually
+// am, the card says it is a guess. A look that never ended (the server started again meanwhile) comes as failed (run.stale), so it can be
+// asked again.
 // 2026-12-04 사용자 요청(요지): 강의 출장처럼 다른 지역에 가는 약속이면 숙소 같은 예약을 미리 하라고 알려 달라.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -67,7 +69,7 @@ watch(() => app.tripFocus, async (id) => {
           <span class="lbl">{{ t.source?.kind === 'room' ? '약속을 정한 대화' : '약속 메일' }}</span>
           <Icon name="chevron" :size="12" />
         </button>
-        <!-- the agent looking into it: 「알아보는 중…」, then where the result is -->
+        <!-- the look: 「알아보는 중…」, then where the result is -->
         <p v-if="run" class="run" :class="run.status" role="status" data-test="trip-run" :data-status="run.status">
           <template v-if="run.status === 'running'"><span class="shimmer-text">알아보는 중…</span></template>
           <button v-else-if="run.status === 'done'" class="link press" data-test="trip-result" @click="openResult">알아본 결과 · 열기</button>

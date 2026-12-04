@@ -13,9 +13,10 @@
 --   pro_agenda_feedback   「이건 아니에요」 — 모델이 잘못 읽은 약속의 기록(그때의 약속 그대로)
 --   pro_agenda_trips      출장 준비(2026-12-04 사용자 요청의 요지 — 강의 출장 같은 약속이면 숙소 예약을 미리 하라고 알려 달라, server/lib/agenda/trip.js):
 --                         약속 하나 · 사람 하나마다 — 판정 모델이 매긴 무게(odds: none · transport · stay · arranged)와 그 사람이 평소 있는 곳(base,
---                         모르면 ''), 그래서 정한 상태(unread 판정이 오지 않음 · none 준비할 것 없음 · open 카드 · asked 에이전트가 알아보는 중 ·
+--                         모르면 ''), 그래서 정한 상태(unread 아직 판정 전 · none 준비할 것 없음 · open 카드 · asked 알아보는 중 ·
 --                         done 「이미 했어요」 · not_needed 「필요 없어요」 · ended 약속 취소 · 그 사람이 빠짐)와 필요한 것(needs: lodging · transport),
---                         「숙소 알아봐 줘」의 실행(run), 답(answer), 바뀐 기록(history). 판정이 오지 않은 동안만 읽은 글(words)을 남겨 다시 묻는다.
+--                         「숙소 알아봐 줘」의 실행(run), 답(answer), 바뀐 기록(history). 읽기가 남긴 판정할 일(pending — 판정은 읽기 뒤에 따로,
+--                         오지 않으면 다시 묻는다: {reopen, why, at})이 있는 동안 읽은 글(words)을 남긴다.
 --   pro_profile.agenda    한 사람의 약속 알림 설정 {on, leadMin} — null 이면 기본(켬 · 시작 1시간 전)
 -- 같은 회사 울타리: 알림 · 피드백은 (item_id, tenant_id) 로 약속을 가리켜 다른 회사의 약속에 붙지 못하고, 대화방의 약속과 읽은 자리는 그 방의
 -- 회사와 같아야 한다(트리거). 다른 pro_* 처럼 RLS 를 켜고 정책은 두지 않는다 — 서버의 직접 연결만 읽고 쓴다.
@@ -130,6 +131,7 @@ create table if not exists pro_agenda_trips (
   run         jsonb,
   answer      jsonb,
   history     jsonb not null default '[]'::jsonb,
+  pending     jsonb,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   constraint pro_agenda_trips_item foreign key (item_id, tenant_id) references pro_agenda_items (id, tenant_id) on delete cascade,
@@ -139,6 +141,9 @@ create table if not exists pro_agenda_trips (
 );
 create index if not exists pro_agenda_trips_user on pro_agenda_trips (tenant_id, user_id, state);
 create index if not exists pro_agenda_trips_unread on pro_agenda_trips (tenant_id, updated_at) where state = 'unread';
+-- 판정할 일(pending): 이 파일을 먼저 돌린 개발 DB 에도 — 다시 물을 줄은 판정할 일이 남은 줄
+alter table pro_agenda_trips add column if not exists pending jsonb;
+create index if not exists pro_agenda_trips_owed on pro_agenda_trips (tenant_id, updated_at) where pending is not null;
 
 -- 대화방의 약속 · 읽은 자리는 그 방의 회사 것만
 create or replace function public.pro_agenda_same_tenant() returns trigger language plpgsql set search_path = public as $$
