@@ -50,6 +50,170 @@ PR #195(같은 서비스의 범위는 브라우저 스킬의 호스트로)를 �
 
 **선택하지 않은 안:** 기다리던 물음 카드를 재시작한 서버가 그대로 받아 이어 가기 — 물음의 맥락(어느 동작을 승인하려던 것인지, 업로드할 파일, 판정 결과)은 메모리에만 있었다. 같은 카드에 「승인」을 받아도 무엇을 승인한 것인지 복원할 수 없다.
 
+## 그림
+
+### 구조
+
+```mermaid
+classDiagram
+  direction TB
+  class index["server/index.js"] {
+    <<module>>
+    SIGTERM · SIGINT 에 3초
+    repeatEvery(beatMs, beat)
+    시작할 때 startSweep()
+    POST /api/browser/again
+  }
+  class browser["lib/browser.js"] {
+    <<module>>
+    sessions 사람별 브라우저 · 카드 대기
+    holding · lost
+    +beat() n
+    +interruptHeld(flush) ids
+    +heldTasks() Map
+    updateHeld(userId, id, content) m
+    lose(id, why)
+  }
+  class browserLease["lib/browserLease.js"] {
+    <<module>>
+    SERVER_ID 호스트:pid:임의 값
+    LIMITS() 박동 30초, 임대 90초
+    OPEN running, needs_input, queued
+    +hold(id) bool
+    +verdict(content) over, mine, held, gone
+    +interruptPatch(content, by) patch
+    +interruptRows(rows, mine, run) ids
+    +sweep(ids, tenant) interrupted, watching
+    +startSweep(tenant) first, stop
+    +again(userId, taskId, resume) status
+  }
+  class agent["lib/agent.js"] {
+    <<module>>
+    +resumeTask(user, threadId, id, claim)
+  }
+  class taskCard["pro_messages kind=task"] {
+    <<table>>
+    content.state
+    content.held by, at, run
+    content.did · notes · progress
+    content.need restart
+    content.interrupted by, was, question
+    content.resumedAt
+  }
+  class askCard["pro_messages kind=choice, vault"] {
+    <<table>>
+    content.taskId
+    content.state pending 에서 expired
+    content.cutOff
+  }
+  class threads["pro_threads"] {
+    <<table>>
+    status needs_input, working
+  }
+  index --> browser : 박동 · 멈출 때 interruptHeld
+  index --> browserLease : startSweep · again
+  browser --> browserLease : interruptRows(by stop)
+  browser --> taskCard : held.by = 이 서버일 때만
+  browserLease --> taskCard : 같은 UPDATE 확인 뒤 끊기
+  browserLease --> askCard : 닫는다
+  browserLease --> threads : 방 상태
+  browserLease ..> agent : again 의 resume
+```
+
+### 흐름 — 끊기
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as 옛 서버 프로세스
+  participant DB as Supabase pro_messages
+  participant B as 새 서버 프로세스
+  participant P as 사람 (작업 카드)
+  loop 30초마다(PRO_BROWSER_BEAT_MS)
+    A->>DB: beat — held.at = now(), 바뀐 did · notes · progress만
+    opt 남의 카드 · 닫힌 카드
+      Note over A: lose — 작업과 브라우저를 멈추고<br/>그 카드에 더 쓰지 않는다
+    end
+  end
+  alt 종료 신호(SIGTERM · SIGINT, 배포)
+    Note over A: 자기 작업부터 멈춘다(lose stop)
+    A->>DB: 수행 내역을 담아 interruptRows(by stop) — 3초 안
+  else 신호 없이 끝남(OOM · SIGKILL)
+    Note over A: 아무것도 쓰지 못한다
+  end
+  B->>DB: 시작할 때 sweep — 열린 카드 + 데이터베이스 시계
+  alt gone — 임대(90초)가 지났거나 소유자가 없음
+    B->>DB: interruptRows — 같은 UPDATE 에서 소유자 · 임대를 다시 확인
+    Note over DB: failed · need restart<br/>물음 카드 expired · cutOff<br/>방 상태 · 작업 기록
+    B-->>P: 「끊김 · 제목」, 기다리던 물음, 「다시 하기」
+  else held — 다른 서버가 임대 안에 있음
+    loop 그 카드가 끝나거나 끊길 때까지 30초마다
+      B->>DB: sweep(ids) — 주 키로 그 카드만
+    end
+  else sweep 실패(데이터베이스 복구 중)
+    Note over B: 5초 · 15초 · 60초 · 300초 뒤 다시(retrying)
+  end
+  opt 닫힌 물음 카드에 늦게 온 답
+    P->>B: 고르기 · 승인
+    B-->>P: 409 「더 이상 기다리지 않아요」
+  end
+```
+
+### 흐름 — 다시 하기
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as 사람
+  participant S as 요청을 받은 서버
+  participant DB as Supabase pro_messages
+  participant AG as agent.resumeTask
+  participant BR as browser (이 서버의 브라우저)
+  P->>S: POST /api/browser/again (taskId)
+  S->>DB: again — failed · need restart · resumedAt 없음이면<br/>queued · resumedAt · held(by S, at now(), run 표)
+  alt 바뀐 행이 없음(이미 눌렀음 · 다른 기기)
+    S-->>P: 409
+  else 가져감
+    S->>AG: resumeTask(claim)
+    AG->>BR: 같은 카드에서 — 수행한 일 · 메모 · 마지막 페이지<br/>+ 끊기기 전의 물음 + 보내기 · 올리기 전에 페이지에서 확인
+    alt 이어 가서 끝남
+      BR->>DB: 결과(held.by = S 일 때만)
+    else 시작하지 못함
+      S->>DB: release — held.run 이 그 표일 때만 interruptRows(by again)
+      S-->>P: 「이어서 하려던 작업을 시작하지 못했어요 — 다시 하기」
+    else S 가 사라짐
+      Note over DB: 임대가 지나면 다음 sweep 이 다시 끊는다
+    end
+  end
+```
+
+### 배포
+
+일하는 곳은 그대로(Lite 서버 파드 안의 Chromium)지만 상태를 두는 곳이 바뀌었다. 작업의 소유와 수행 내역이 데이터베이스의 카드에 남고, 설정 셋이 생겼다. 운영은 Lite 서버 파드 하나를 `Recreate` 로 다시 띄운다.
+
+```mermaid
+flowchart TB
+  subgraph user["사람의 브라우저"]
+    ui["Lite 화면<br/>작업 카드 · 다시 하기"]
+  end
+  subgraph k8s["Lite 서버 Deployment process-gpt-lite-server — replicas 1, Recreate"]
+    subgraph old["옛 파드 · 프로세스 A"]
+      a["Node 서버 + Chromium<br/>작업은 메모리에"]
+    end
+    subgraph new["새 파드 · 프로세스 B"]
+      b["Node 서버 + Chromium<br/>시작할 때 startSweep"]
+    end
+  end
+  subgraph supa["Supabase"]
+    pg[("Postgres<br/>pro_messages task · choice · vault<br/>pro_threads")]
+  end
+  env["설정<br/>PRO_BROWSER_BEAT_MS=30000<br/>PRO_BROWSER_LEASE_MS=90000<br/>PRO_BROWSER_SWEEP=1(개발 · 시험 서버)"]
+  a -->|"박동 30초 · 멈출 때 끊기"| pg
+  b -->|"sweep · again"| pg
+  ui -->|"POST /api/browser/again"| b
+  env -.-> b
+```
+
 ## 여러 사용자 · 여러 대일 때
 - 상태: 카드의 `held`와 수행한 일은 데이터베이스에 있다. 어느 서버든 「다시 하기」를 받으면 그 카드에서 이어 간다. 작업은 그 요청을 받은 서버의 브라우저에서 실행된다.
 - 소유: 소유 서버가 알림을 보낸 시각(데이터베이스 시계 기준)을 기준으로 임대를 판단한다. 실행 중인 다른 서버의 카드는 끊지 않는다(BL-D-01). 정리 작업이 읽은 뒤 소유 서버가 다시 알린 카드도 끊지 않는다(BL-D-05). 임대가 만료되어 끊긴 카드나 다른 서버가 가져간 카드의 작업은 원래 서버에서 다음 알림이나 쓰기 시점에 멈춘다(BR-I-02 · 03). 따라서 한 카드의 작업은 한 서버에서만 실행된다. 다만 원래 서버가 이를 감지하기 전까지(최대 한 번의 알림 간격) 해당 브라우저가 수행한 동작은 카드에 남지 않을 수 있다. 개발 · 시험 서버(`PRO_BACKGROUND=0`)는 `PRO_BROWSER_SWEEP=1`일 때만, 자기 회사 사용자의 카드만 정리한다(BL-D-04).

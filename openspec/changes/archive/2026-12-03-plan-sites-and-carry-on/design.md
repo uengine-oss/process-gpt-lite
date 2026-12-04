@@ -1,10 +1,11 @@
 # ADR: 프로젝트 계획의 도구는 사람이 말한 사이트로 세고, 읽기만 하던 에이전트 작업은 사람의 말로 이어 갈 때 다시 정한다
 
-- 상태: 채택 · 2026-12-03 (결정 6 — 같은 날 저녁 M-1203-07에서 결정 2를 수정함 · 결정 7 · 8 · 9 — 같은 날 밤 M-1203-12, 다음 날 독립 검토를 반영해 수정함)
+- 상태: 채택 · 2026-12-03 (결정 6 — 같은 날 저녁 M-1203-07에서 결정 2를 수정함 · 결정 7 · 8 · 9 — 같은 날 밤 M-1203-12, 다음 날 독립 검토를 반영해 수정함 · 결정 7 의 기준과 결정 8 의 답 읽기 — 2026-12-04 `../2026-12-04-intent-covering-sum/design.md` 에서 바뀜)
 - 결정 기록: D-1203-01 · D-1203-13(결정 6) · D-1203-15(결정 7 · 8 · 9)
 - 스펙: `openspec/specs/agent-browser` 「에이전트가 시작한 작업은 사람이 말한 사이트를 정해 둔다」 · 시나리오 「프로젝트 계획의 도구」 · 「읽기만 하던 작업을 사람의 말로 이어 간다」 · 「판정이 한 번 오지 않은 동작과 카드의 이름」 · 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」(결정 7 · 8), `openspec/specs/browser-handoff` 「기다리는 작업은 한 곳에서 답한다」(결정 9)
 - 설계 노트: `docs/agent-browser/design.md` (2026-12-03 절 세 개)
-- 관련 ADR: `2026-12-02-site-reading-signin.md` · `2026-12-02-service-boundary-in-skills.md`
+- PR: uengine-oss/process-gpt-lite#196 · #205(결정 6) · #206(결정 7 · 8 · 9)
+- 관련 ADR: `../2026-12-02-site-reading-signin/design.md` · `../2026-12-02-service-boundary-in-skills/design.md` · 이어진 변경 `../2026-12-04-intent-covering-sum/design.md`
 
 ## Context
 
@@ -92,7 +93,7 @@
 
 같은 날 저녁(녹화 23:11)에 같은 방의 NotebookLM 작업이 다시 잇달아 승인을 요청했다. 작업이 「노트북 한도에 도달했어요」라는 문구와 함께 보기 셋을 제시했고, 사람은 「소스 0개인 「…」 노트북을 지우고 새로 만들기」를 골랐다. 그런데도 그 노트북의 「delete 삭제」(되돌릴 수 없는 일 0.95)와 확인 「삭제」(0.97)에서 각각 승인 카드가 표시되며 작업이 멈췄다. 사용자는 이렇게 말했다. 「거의 모든 단게에 승인을 요청하고 있음. 궁극적으로 사용자의 요청이나 대화방의 요청이 그 의도를 포함할때는 알아서 해도됨」 · 「의미적으로 그 말이 맞으면 그냥 하면 되잖아」.
 
-승인 카드가 필요한 동작은 카드를 띄우기 전에 사람이 시키거나 동의한 일에 포함되는지 앞단 모델에 한 번 묻는다(의도 판정). 판정 근거는 사람이 시킨 내용 네 가지뿐이다: 사람이 입력한 말과 작업 중에 한 말, 작업이 따르는 방 규칙의 말, 프로젝트 계획(사람이 프로젝트 메모에 두는 계획), 그 작업의 카드에서 고른 답(보기 그대로). 에이전트가 쓴 목표와 전한 말, 앞단 모델이 이번 턴에 쓴 단계는 넣지 않는다. 보기에는 돈과 계정(보안 · 권한 · 로그인 바꾸기)을 「누가 시켰든」 별도로 둔다. 앞단 모델은 제시된 보기마다 확률을 답하고, 서버는 확률의 합이 1보다 크면 합으로 나누고 1보다 작으면 그대로 둔다(어느 보기에도 주지 않은 몫을 늘리지 않는다). 보기에 없는 키가 있으면 판정 결과가 오지 않은 것으로 본다. 보기가 하나라도 빠지거나 확률이 숫자가 아니면 판정 결과가 오지 않은 것으로 보고 카드를 띄운다. 보정한 확률에서 사람이 시킨 쪽 보기의 확률 합이 0.7 이상이고(2026-12-04 운영 뒤 — 처음에는 보기 하나의 확률만으로 0.7 이상), 돈 · 계정 · 앞서 거절 · 다른 항목 · 그 밖의 확률 합이 0.15 미만일 때만 카드 없이 진행한다. 되돌릴 수 없는 일 · 보내기 · 게시도 마찬가지다. 지우기 · 보내기 · 게시는 사람이 시킨 내용에 해당 동작이 직접 명시된 경우에만 포함된 것으로 본다.
+승인 카드가 필요한 동작은 카드를 띄우기 전에 사람이 시키거나 동의한 일에 포함되는지 앞단 모델에 한 번 묻는다(의도 판정). 판정 근거는 사람이 시킨 내용 네 가지뿐이다: 사람이 입력한 말과 작업 중에 한 말, 작업이 따르는 방 규칙의 말, 프로젝트 계획(사람이 프로젝트 메모에 두는 계획), 그 작업의 카드에서 고른 답(보기 그대로). 에이전트가 쓴 목표와 전한 말, 앞단 모델이 이번 턴에 쓴 단계는 넣지 않는다. 보기에는 돈과 계정(보안 · 권한 · 로그인 바꾸기)을 「누가 시켰든」 별도로 둔다. 앞단 모델은 제시된 보기마다 확률을 답하고, 서버는 확률의 합이 1보다 크면 합으로 나누고 1보다 작으면 그대로 둔다(어느 보기에도 주지 않은 몫을 늘리지 않는다). 보기에 없는 키가 있으면 판정 결과가 오지 않은 것으로 본다. 보기가 하나라도 빠지거나 확률이 숫자가 아니면 판정 결과가 오지 않은 것으로 보고 카드를 띄운다. 보정한 확률에서 사람이 시킨 쪽 보기의 확률 합이 0.7 이상이고(2026-12-04 운영 뒤 — `../2026-12-04-intent-covering-sum/design.md`. 처음에는 보기 하나의 확률만으로 0.7 이상), 돈 · 계정 · 앞서 거절 · 다른 항목 · 그 밖의 확률 합이 0.15 미만일 때만 카드 없이 진행한다. 되돌릴 수 없는 일 · 보내기 · 게시도 마찬가지다. 지우기 · 보내기 · 게시는 사람이 시킨 내용에 해당 동작이 직접 명시된 경우에만 포함된 것으로 본다.
 
 다음 경우에는 의도 판정을 묻지 않는다. 앞단 모델이 따로 없는 설치 환경, 사람이 없는 작업, 작업의 사이트 밖에서 하는 동작, 사람이 시킨 내용이 없는 작업, 회사가 「사람이 시킨 동작」을 「묻기」로 설정했거나 어느 갈래를 「차단」한 경우, 회사가 그 동작의 갈래를 직접 「묻기」로 정한 경우(설정이 카탈로그 기본값과 다른 경우 — 결정이 다르거나 그 사이트를 범위에 넣은 경우. 기본값과 같은 「묻기」는 의도 판정 대상이다), 이 작업의 카드에서 사람이 거절한 동작과 같은 동작(이 동작은 다른 경로로도 카드 없이 진행하지 않는다 — 보기만 하는 동작은 제외), 첫 판정이 결제 · 장보기에 0.15 이상의 확률을 부여한 동작, 결제 카드에서 방금 승인한 누르기 동작. 돈이 나가는 결제는 지금처럼 항상 승인을 묻는다. 말로 정확히 시킨 장보기 · 계정 바꾸기는 지금처럼 첫 판정의 「사람이 말한 동작」으로 진행한다. 계획은 이 판정의 근거로만 쓴다. 작업 안에만 두고 카드에 남기지 않으며, 결제 판단에도 쓰지 않는다(PR #105와 같다). 작업 기록에는 `decision: intent`와 해당 동작이 무엇에 포함됐는지(`covered_by`: answer · confirm · words · rule · plan · look)를 남긴다. 검토 대상: `server/lib/browser.js`(`INTENT_OPTIONS` · `intentOf` · `intentApplies` · `effectGate` · `keepPick` · `usePick` · `declineOf` · `hear`), `server/lib/browserApprovals.js`(`explicit`), `server/lib/browserSteps.js` · `desktop/src/browser/pageScripts.js`(`DESCRIBE_JS`의 `around`).
 
@@ -144,11 +145,289 @@
 - 채팅의 카드만 남기고 작업 카드의 단추 없애기: 작업 카드는 화면 위에 고정되고 브라우저 독을 누르면 이동하는 곳이다. 사람이 먼저 보는 곳에서 답하는 편이 낫다.
 - 채팅의 카드를 접어서 남기기: 같은 질문이 두 번 보이는 문제는 그대로다. 답한 뒤의 기록만 남긴다.
 
-**운영 뒤(2026-12-04).** 배포 뒤 운영 화면(07:51, 「링크 슬라이드 팟캐스트」의 NotebookLM 「tablet …」)에서 「확인하는 판단이 이번에 답하지 않아」 카드가 여전히 떴다. 사용자: 「지금 작업중인 것에 보니 여전한데..」. 운영 LiteLLM 기록을 확인하고 같은 질문을 다시 물어본 결과, 원인은 두 가지였다.
-- 앞단 모델(claude-sonnet-5-5)은 회사 모델 프록시 뒤에서 판단 과정을 답 안에 글로 쓰고 맨 끝에 JSON을 붙인다(프록시가 `thinking`을 떼어 낸다). 서버는 답 전체를 JSON으로 읽으려 했기 때문에 이런 답은 모두 판정 결과가 오지 않은 것(`not JSON`)으로 처리됐다. 판정 결과가 오지 않은 동작을 앞단 모델에 다시 묻는 두 번째 시도(2026-12-03)에서도 같은 이유로 결과를 받지 못했다. 이제 JSON 답(`response_format json_object`)이 그대로 읽히지 않으면 울타리 안의 JSON을 읽고, 그것도 없으면 답 맨 끝의 JSON을 읽는다. JSON 뒤에 다른 말이 이어지면 예전처럼 판정 결과가 오지 않은 것으로 본다.
-- 앞단 모델은 「포함된다」는 하나의 판단에 대한 확률을 근거별로 나눠 답했다(같은 질문 다섯 번: 사람의 말 0.56~0.68 · 계획 0.15~0.2 · 보기만 0.05~0.1). 보기 하나의 확률만으로 0.7 이상이어야 하는 기준에서는 다섯 번 모두 카드가 떴다. 이 기준은 조율자가 위임받아 정한 것이었고, 이제 사람이 시킨 쪽 보기의 합으로 판단한다. 돈 · 계정 · 앞서 거절 · 다른 항목 · 그 밖의 합이 0.15 미만이어야 한다는 기준은 그대로이며, 다섯 번 가운데 「그 밖」을 0.15로 답한 한 번(합 0.19)은 여전히 카드를 띄운다.
-- 같은 날 진행한 독립 검토에서 합 기준과 끝의 JSON을 읽는 처리의 빈틈 일곱 개를 찾아 모두 고쳤다. 덮는 쪽 근거의 최댓값은 0.4 이상이어야 한다(점수가 낮게 분산된 답은 확신하지 못한 것으로 봄). 합이 1.05를 넘는 답은 판정으로 인정하지 않는다(백분율 제외). 판정에 기여한 고른 답은 다 쓴 것으로 처리한다. 어느 보기에도 가중치가 없는 답은 판정으로 인정하지 않는다(「확실하지 않은 동작」이 자동으로 설정되어 있어도 카드 표시). 잘린 답에서는 끝의 JSON을 찾지 않는다. 앞부분의 글에 다른 JSON이나 울타리가 있으면 판정으로 인정하지 않는다(파싱은 한 번).
-- 빠른 모델(frentis)은 같은 시간대 동작 판정의 약 3분의 1에서 2,048 토큰을 생각하는 데 모두 써서 잘렸다(14~15초). 해당 동작은 앞단 모델의 의도 판정(4~5초)으로 넘어가므로 대기 시간이 그만큼 길어진다. 빠른 모델의 예산과 대기 시간은 이번에 바꾸지 않았다.
+**운영 뒤(2026-12-04).** 배포 뒤 운영에서 같은 카드가 다시 떴다. 앞단 모델의 글 뒤 JSON 을 읽고 결정 7 의 기준을 사람이 시킨 쪽의 합으로 바꾼 일은 따로 기록했다 — `../2026-12-04-intent-covering-sum/design.md`.
+
+## 그림
+
+그림은 origin/main 의 코드 기준이다. 의도 판정이 카드 없이 진행하는 기준(`intentGoes`)과 앞단 모델의 글 뒤 JSON 을 읽는 부분은 다음 날 바뀌었다 — `../2026-12-04-intent-covering-sum/design.md`.
+
+### 구조 — 사이트를 정하는 곳(결정 1 · 2 · 6)
+
+```mermaid
+classDiagram
+  direction TB
+  class agent["lib/agent.js"] {
+    <<module>>
+    steerOrContinue(text, ended)
+    goOn(id, said, decided)
+    retryTurn(task, back)
+  }
+  class agentBrowser["lib/agentBrowser.js"] {
+    <<module>>
+    +startTask(user, goal, startUrl, skill) rec
+    +retryRoute(task, words) to task 또는 agent
+    +carrySites(said, words, skill, startUrl) decision
+    +siteDecision(said, rule, sk, plan) decision
+    +planSitesOf(userId, threadId) names, sites, signIns
+    +signInStop(content) 까닭
+    +retryNote(task, request, why) 글
+    +apiToolsFor(userId, sk) 도구
+  }
+  class projectNote["lib/projectNote.js"] {
+    <<module>>
+    +noteRow(userId, threadId) row
+    +planSkills(note) 스킬 이름
+  }
+  class noteRow["pro_messages kind=note"] {
+    <<table>>
+    content.projectNote.tools
+    kind browser_skill, ref 스킬 이름
+  }
+  class skills["lib/browserSkills.js"] {
+    <<module>>
+    +browserSkills() hosts, signIn, api
+  }
+  class browser["lib/browser.js"] {
+    <<module>>
+    +runBrowserTaskNow(carry) result
+    +cardWords(userId, card) 처음 말
+    leaveGate(s, task, url) answer
+  }
+  class taskCard["pro_messages kind=task"] {
+    <<table>>
+    content.said 그 사람의 말만
+    content.byAgent
+    content.readOnly · readOnlyWhy
+    content.sites
+    content.confined · confinedBy
+    content.skill · startUrl
+  }
+  agent --> agentBrowser : retryRoute
+  agent --> browser : goOn(decided)
+  agentBrowser --> projectNote : planSkillsOf
+  projectNote --> noteRow : 그 방의 가장 최근 한 행
+  agentBrowser --> skills : 호스트 · 로그인 · api
+  agentBrowser --> browser : cardWords
+  browser --> taskCard : said 를 남기고 읽는다
+```
+
+### 구조 — 동작 판정(결정 3 · 4 · 7 · 8)
+
+```mermaid
+classDiagram
+  direction TB
+  class gate["lib/browser.js 동작 판정"] {
+    <<module>>
+    +effectGate(s, task, action) decision
+    +readEffect(input, model) read
+    +readIntent(input, intent, keys, model) read
+    +intentApplies(read, attended, onSite, intent) bool
+    +intentKeys(intent, unread, untargeted) keys
+    +intentGoes(read, keys) bool
+    +coveredBy(read, keys) key
+    +intentModel() frontModel
+    +controlLabel(control) 첫 줄 80자
+  }
+  class taskMem["작업(그 서버의 메모리)"] {
+    <<memory>>
+    said · saidOwn 사람의 말
+    heard · timeline 작업 중에 한 말과 고른 답
+    projectPlan
+    pickAct 방금 고른 답으로 한 동작
+    declinedEffects 거절한 동작
+  }
+  class judge["lib/judge.js"] {
+    <<module>>
+    +judge(question, options, model, all) read
+    +tokensFor(model) 2048 또는 1000
+    +failKind(e) 까닭
+  }
+  class llm["lib/llm.js"] {
+    <<module>>
+    +chatJson(system, user, model) json
+  }
+  class cfg["config.llm"] {
+    <<config>>
+    fastModel PRO_LLM_FAST_MODEL
+    frontModel PRO_LLM_FRONT_MODEL
+    PRO_JUDGE_OTHER_MAX_TOKENS 1000
+  }
+  class journal["lib/runJournal.js"] {
+    <<module>>
+    effect decision, covered_by, unread_why
+  }
+  gate --> taskMem : intentOf(task)
+  gate --> judge : 첫 판정 · 두 번째 · 의도 판정
+  judge --> llm : LLM 으로 물을 때
+  llm ..> cfg : 빠른 모델 · 앞단 모델
+  gate --> journal : 동작마다 한 줄
+```
+
+### 구조 — 한 곳에서 답하기(결정 9)
+
+```mermaid
+classDiagram
+  direction LR
+  class inline["src/inlineAnswer.js"] {
+    <<module>>
+    +inlineCard(list, task) choice 카드
+    +answeredInline(list, msg) bool
+    +shownFor(list, id) id
+  }
+  class TaskCard["TaskCard.vue"] {
+    <<component>>
+    단추 · 질문 글 · 오류
+  }
+  class ChatColumn["ChatColumn.vue"] {
+    <<component>>
+    채팅 목록
+  }
+  class HandoffView["HandoffView.vue"] {
+    <<component>>
+    전체 화면
+  }
+  class choice["pro_messages kind=choice"] {
+    <<table>>
+    content.taskId
+    content.state pending, answered
+    content.vault 이면 제외
+  }
+  TaskCard --> inline : 답할 카드
+  ChatColumn --> inline : 숨길 카드 · 링크
+  HandoffView --> inline : 답할 카드
+  inline ..> choice : taskId 의 pending 카드
+  TaskCard ..> choice : POST /api/choices/id
+```
+
+### 흐름 — 「다시해봐」로 이어 가기(결정 2 · 6)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as 사람
+  participant AG as agent.js
+  participant AB as agentBrowser
+  participant M as 빠른 · 앞단 모델
+  participant BR as browser 작업
+  participant D as deepagents 에이전트
+  P->>AG: 「다시해봐」
+  Note over AG: 방 판정 — 끝난 작업을 이어 가는 말
+  AG->>AB: retryRoute(task, 이번 말)
+  alt 사람이 시작함 · 그 사람의 사이트에서 일함 · 로그인 때문에 멈추지 않음
+    AB-->>AG: to task
+    AG->>BR: goOn — 읽기만 하던 카드는 실행 안에서 carrySites
+  else 로그인 때문에 멈춤(signInStop)
+    Note over AB: cardWords — 카드에 남은 처음 말
+    AB->>M: carrySites → namedSites(12초, 안 오면 앞단 모델 20초)
+    Note over AB: siteDecision — 사람의 말, 지금의 방 규칙, planSitesOf<br/>링크와 그 서비스는 빼고, 규칙 · 계획에만 머물기<br/>회사 가드레일 「내 계정으로 하는 작업」
+    alt 그 사람의 사이트가 정해짐(act)
+      AB-->>AG: to task, decided
+      AG->>BR: goOn(decided) — 사람의 브라우저, sites · confined
+    else 다시 읽기만
+      AB-->>AG: to agent, request · why · stop
+      AG->>D: retryTurn — 이번 말 + retryNote
+      D-->>P: 그 사람의 계정 도구로 다른 길
+    end
+  end
+  opt 에이전트가 그 계정 도구로 읽을 수 있는 파일로 다시 작업을 시작
+    D->>AB: startTask(startUrl)
+    AB-->>D: 409 — apiToolsFor 의 도구를 쓰라
+  end
+```
+
+### 흐름 — 동작 판정(결정 3 · 7 · 8)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant BR as browser 작업
+  participant G as effectGate
+  participant F as 빠른 모델
+  participant FM as 앞단 모델
+  participant P as 사람 (작업 카드)
+  BR->>G: 누르기 · 입력(control, around)
+  G->>F: readEffect — 이 동작은 무엇을 하나(15초)
+  alt 답이 옴
+    F-->>G: 갈래마다 확률
+  else 답이 없음, 의도 판정을 할 수 있음(intentApplies)
+    G->>FM: readIntent(unread) — 1,000 토큰, 15초
+  else 답이 없음, 그 밖
+    G->>FM: readEffect 한 번 더(again) — 앞단 모델이 없으면 빠른 모델
+  end
+  opt 카드가 필요한 동작, 거절한 동작 · 결제가 아님, 아직 묻지 않음
+    G->>FM: readIntent — 사람의 말 · 방 규칙 · 계획 · 고른 답, 보기마다 확률
+  end
+  alt intentGoes
+    G-->>BR: decision intent — 카드 없이(covered_by)
+  else 덮지 않음 · 답이 없음
+    G->>P: 승인 카드 — 대상은 controlLabel(첫 줄)
+    Note over P: 답이 없었으면 「확인하는 판단이 이번에<br/>답하지 않아, 승인한 뒤에만 해요.」
+  end
+  Note over G: 작업 기록 effect — decision · covered_by · unread_why
+```
+
+### 흐름 — 한 곳에서 답하기(결정 9)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as Lite 서버 browser
+  participant C as 채팅(ChatColumn)
+  participant T as 작업 카드(TaskCard)
+  participant P as 사람
+  S->>C: choice 카드(pending, taskId) — 작업이 아직 running 이어도
+  alt 같은 목록에 그 작업 카드가 있음(answeredInline)
+    Note over C: 채팅에서는 숨긴다
+    T->>P: 질문 글 + 「취소 · 승인」 단추(inlineCard)
+    P->>T: 승인
+    T->>S: POST /api/choices/카드 id
+    alt 보냄
+      S-->>C: answered — 채팅에 「✓ 승인」 기록
+    else 보내지 못함
+      T->>P: 단추 옆에 오류
+    end
+  else 작업 카드가 목록에 없음 · 보관함 카드
+    C->>P: 예전처럼 채팅의 카드
+  end
+```
+
+### 배포
+
+일하는 곳은 그대로지만 외부 의존이 하나 늘었다. 판정이 오지 않은 동작과 의도 판정은 앞단 모델을 부르고, 설정 `PRO_JUDGE_OTHER_MAX_TOKENS`(기본 1000)가 생겼다. 운영에는 판정 서버가 없어 판정은 모두 LiteLLM 을 거친다. 빠른 모델이 아닌 모델에는 1,000 토큰으로 묻는다. 「다시해봐」가 에이전트에게 가면 deepagents 의 에이전트 턴이 그 사람의 계정 도구를 쓴다.
+
+```mermaid
+flowchart TB
+  subgraph user["사람의 브라우저"]
+    ui["Lite 화면<br/>작업 카드 · 채팅"]
+  end
+  subgraph lite["Lite 서버 파드 process-gpt-lite-server"]
+    ab["agentBrowser · agent.js<br/>사이트 정하기 · 이어 가기"]
+    br["browser.js + Chromium<br/>effectGate · judge.js"]
+  end
+  subgraph da["deepagents 파드"]
+    agentTurn["에이전트 턴<br/>그 사람의 Google 도구"]
+  end
+  subgraph llmp["litellm-proxy 파드"]
+    proxy["/v1/chat/completions<br/>claude_compat 훅"]
+  end
+  subgraph gw["회사 모델 게이트웨이"]
+    fast["frentis-ai-model<br/>PRO_LLM_FAST_MODEL"]
+  end
+  subgraph anth["Anthropic"]
+    front["claude-sonnet-5-5<br/>PRO_LLM_FRONT_MODEL"]
+  end
+  subgraph supa["Supabase"]
+    pg[("Postgres<br/>pro_messages<br/>task · note · choice")]
+  end
+  ui --> ab
+  ab --> br
+  ab -->|"retryTurn"| agentTurn
+  ab -->|"namedSites"| proxy
+  br -->|"PRO_LLM_BASE_URL"| proxy
+  proxy -->|"첫 판정 · 사이트 읽기"| fast
+  proxy -->|"두 번째 · 의도 판정"| front
+  br -->|"카드 · 계획"| pg
+```
 
 ## 여러 사용자 · 여러 대일 때
 

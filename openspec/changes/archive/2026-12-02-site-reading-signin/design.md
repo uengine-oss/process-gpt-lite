@@ -49,6 +49,111 @@
 - 승인한 사이트를 「말이 가리킨 사이트」로 넘기기(처음 구현) — 카드에서 안내한 범위보다 더 넓게 허용됐다(독립 검토).
 - 사이트가 없다고 읽힌 말에도 카드 띄우기 — 아침의 결정(D-1202-04)과 어긋나고, 링크만 보낸 경우에 거절하면 가능했던 읽기마저 할 수 없게 된다. 스킬 없이 받은 링크만 여는 작업은 카드 없이 읽기만 한다.
 
+## 그림
+
+그림은 origin/main 의 코드 기준이다. 처음 읽기에서 결과가 없을 때 같은 호출을 한 번 더 하게 하는 503 은 이 결정 전(PR #187)부터 있었다. 이 결정 뒤에 들어온 프로젝트 계획 · 방 규칙의 사이트도 같은 `siteDecision` 을 거친다 — `../2026-12-03-plan-sites-and-carry-on/design.md`.
+
+### 구조
+
+```mermaid
+classDiagram
+  direction LR
+  class agentBrowser["lib/agentBrowser.js"] {
+    <<module>>
+    +startTask(user, conv, goal, startUrl, skill) rec
+    +siteDecision(said, rule, plan, sk, startUrl) decision
+    +namedSites(said, skills, waits) hosts
+    +readWaits() 12s, 20s
+    +unreadOf(userId, turn, request) n
+    +declinedOf(userId, turn, request) bool
+  }
+  class turnMemory["진행 중인 턴 · 요청별 표"] {
+    <<memory>>
+    turn.sitesUnread
+    turn.asPersonDeclined
+    unreadSeen 2시간
+    declinedSeen 2시간
+  }
+  class llm["lib/llm.js"] {
+    <<module>>
+    +chatJson(system, user, model, timeoutMs) json
+  }
+  class models["config.llm"] {
+    <<config>>
+    fastModel PRO_LLM_FAST_MODEL
+    frontModel PRO_LLM_FRONT_MODEL
+  }
+  class browser["lib/browser.js"] {
+    <<module>>
+    +runBrowserTaskNow(args) result
+    +act(task, approve, summary) answer
+    +leaveGate(s, task, url) answer
+    +effectGate(s, task, action) answer
+  }
+  class taskCard["pro_messages kind=task"] {
+    <<table>>
+    content.askFirst
+    content.askedOk
+    content.sites
+    content.confined
+    content.confinedBy
+    content.readOnly
+    content.readOnlyWhy
+  }
+  class journal["lib/runJournal.js"] {
+    <<module>>
+    +note(kind, data)
+  }
+  agentBrowser --> llm : 사이트 읽기 두 번
+  llm ..> models : 1번째 fastModel, 2번째 frontModel
+  agentBrowser --> turnMemory : 읽지 못한 횟수 · 거절
+  agentBrowser --> browser : askFirst · confined · sites
+  browser --> taskCard : 카드에 묻고 askedOk 를 남긴다
+  agentBrowser --> journal : browser_task_unread · asks_first
+```
+
+### 흐름
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as 에이전트 (deepagents)
+  participant AB as Lite 서버 agentBrowser.startTask
+  participant F as 빠른 모델 (LiteLLM)
+  participant M as 앞단 모델 (LiteLLM)
+  participant B as browser.runBrowserTaskNow
+  participant P as 사람 (작업 카드)
+  A->>AB: 브라우저 작업 시작(goal, startUrl, skill)
+  AB->>F: namedSites 첫 읽기(12초)
+  alt 답이 옴
+    F-->>AB: sites · skills
+  else timeout · cut off
+    AB->>M: 같은 질문, 다른 서비스(20초)
+    M-->>AB: sites · skills, 또는 답 없음(unread)
+  end
+  alt 사람의 말이 가리킨 사이트가 있음
+    AB->>B: 그 사람의 브라우저, sites 에 머묾
+  else unread, 이 턴의 첫 번째
+    AB-->>A: 503 retry — 사람에게 묻지 말고 같은 호출을 한 번 더
+  else unread, 다시 불렀고 시작 주소나 스킬이 있음, 이 턴에 거절한 적 없음
+    AB->>B: askFirst, confined = 시작 호스트 + 스킬 호스트 + 로그인 호스트
+    B->>P: 「내 계정으로 이 사이트에서 일해도 될까요?」
+    alt 승인
+      P-->>B: 승인
+      Note over B: askedOk = true<br/>머무는 곳 밖은 늘 카드(leaveGate)
+    else 취소
+      P-->>B: 취소
+      B-->>AB: onAsked(false) → 그 턴의 다음 작업은 카드 없이 읽기만
+    end
+  else 말이 사이트를 가리키지 않음 · 스킬 없는 사람의 링크 · 거절한 턴
+    AB->>B: 빈 브라우저에서 읽기만(readOnlyWhy)
+  end
+```
+
+### 배포
+
+배포 변화 없음. 두 번째 읽기가 쓰는 앞단 모델(`PRO_LLM_FRONT_MODEL`, 운영 claude-sonnet-5-5)은 앞단 계획이 이미 쓰던 설정이고, 같은 LiteLLM 프록시를 거친다. 새 서비스 · 파드 · 설정은 없다.
+
 ## 여러 사용자 · 여러 대일 때
 
 - 「거절한 턴」 표시는 진행 중인 턴(서버 메모리)에 둔다. 기록으로 찾은 요청이면 서버 메모리의 요청별 표(2시간)에 둔다. Lite 서버는 지금 한 대(Recreate)이므로 이것으로 충분하다. 다시 시작하면 표시가 사라져 같은 메시지에서 한 번 더 묻는다(피해 없음). 서버를 늘릴 때는 턴의 소유(임대)와 함께 이 표시도 공유 저장소로 옮긴다.

@@ -4,7 +4,8 @@
 - 결정 기록: D-1202-18
 - 스펙: `openspec/specs/agent-browser` 「에이전트가 시작한 작업은 사람이 말한 사이트를 정해 둔다」 · 시나리오 「같은 서비스의 다른 호스트」 · 「같은 회사의 다른 서비스」
 - 설계 노트: `docs/agent-browser/design.md` (2026-12-02 「같은 서비스의 범위」 절)
-- 관련 ADR: `2026-12-02-site-reading-signin.md`
+- PR: uengine-oss/process-gpt-lite#195
+- 관련 ADR: `../2026-12-02-site-reading-signin/design.md`
 
 ## Context
 
@@ -55,6 +56,127 @@
 - **설문 제목으로 카드를 건너뛰기(중간).** 올리기 판정은 페이지 이름을 「올릴 곳」으로 해석한다. 그래서 「Google 드라이브」라는 제목의 설문에 파일이 카드 없이 올라갈 수 있었다. `shared_content` 호스트에서는 판정하지 않고 늘 카드를 띄운다.
 - **남아 있던 셋 자르기(낮음).** 규칙의 사이트 · 카드로 묻는 사이트 · 승인한 작업의 사이트에서도 스킬의 호스트를 자르지 않는다.
 - 안전한 쪽으로 실패하는 남은 경우: 규칙이 적용된 방에서 링크의 서비스와 같은 서비스를 말로도 가리키면, 그 서비스는 이번 말의 사이트가 되지 않는다(읽기만 하거나 카드로 묻는다).
+
+## 그림
+
+### 구조
+
+```mermaid
+classDiagram
+  direction LR
+  class SKILL["skills/이름/SKILL.md"] {
+    <<data>>
+    metadata.runs_in = browser
+    metadata.hosts
+    metadata.sign_in
+    metadata.shared_content
+    metadata.start_url
+  }
+  class browserSkills["lib/browserSkills.js"] {
+    <<module>>
+    +browserSkills() BrowserSkill[]
+    +browserSkill(name) BrowserSkill
+    +hostsOf(list, startUrl) hosts
+  }
+  class BrowserSkill {
+    <<type>>
+    name
+    hosts
+    signIn
+    sharedContent
+    startUrl
+  }
+  class agentBrowser["lib/agentBrowser.js"] {
+    <<module>>
+    +namedSites(said, skills) hosts
+    +siteDecision(said, rule, sk) sites, confine, linkConfine
+    +cleanSites(list, max) hosts
+    +linkHostsOf(text) hosts
+  }
+  class browser["lib/browser.js"] {
+    <<module>>
+    +onNamedSite(host, sites) bool
+    +uploadAllowed(s, task, file) bool
+    +effectGate(s, task, action) answer
+  }
+  class hostTest["test/browserSkillHosts.test.js"] {
+    <<test>>
+    SH-U-01 스킬마다 한 서비스
+    SH-U-02 스킬끼리 호스트가 겹치지 않음
+    SH-U-05 shared_content 는 카드
+  }
+  SKILL ..> browserSkills : 읽음(60초 캐시)
+  browserSkills --> BrowserSkill : 만든다
+  agentBrowser --> browserSkills : 스킬 목록 · 호스트
+  agentBrowser --> browser : task.sites · uploadSites · sharedHosts
+  hostTest ..> SKILL : 실제 skills 폴더를 검사
+```
+
+브라우저 스킬과 그 범위 — 이번에 더한 셋과 원래 있던 NotebookLM(저장소의 `skills/*/SKILL.md`):
+
+```mermaid
+classDiagram
+  direction LR
+  class youtube_studio["youtube-studio"] {
+    <<browser skill>>
+    hosts studio.youtube.com, youtube.com, youtu.be
+  }
+  class google_drive["google-drive"] {
+    <<browser skill>>
+    hosts drive.google.com, docs.google.com
+    shared_content docs.google.com
+  }
+  class gemini["gemini"] {
+    <<browser skill>>
+    hosts gemini.google.com
+  }
+  class notebooklm["notebooklm"] {
+    <<browser skill>>
+    hosts notebooklm.google.com, notebook.google.com
+  }
+  class signin["accounts.google.com"] {
+    <<sign-in host>>
+    일하는 사이트가 아니라 로그인할 때만
+  }
+  youtube_studio ..> signin : sign_in
+  google_drive ..> signin : sign_in
+  gemini ..> signin : sign_in
+  notebooklm ..> signin : sign_in
+```
+
+### 흐름
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as 사람
+  participant AB as Lite 서버 agentBrowser
+  participant SK as browserSkills
+  participant M as 빠른 모델 (LiteLLM)
+  participant B as browser (작업)
+  P->>AB: 「유튭에 올려줘」 (이번 말)
+  AB->>SK: 스킬 목록(이름 · 호스트)
+  AB->>M: 사이트 읽기 — 스킬이 있으면 스킬, 없으면 그 일이 실제로 일어나는 호스트
+  alt 스킬을 골랐다
+    M-->>AB: skills = youtube-studio
+    Note over AB: 그 스킬의 hosts 를 모두<br/>사람이 말한 사이트로
+  else 스킬이 없다
+    M-->>AB: sites = 일이 일어나는 호스트(상위 이름은 답하지 않음)
+  end
+  opt 방 규칙이 이번 메시지에 적용되고 링크가 있다
+    Note over AB: 링크의 호스트와 그 링크가 속한 스킬의 호스트<br/>(하위 이름 포함)를 이번 말의 사이트에서 뺀다<br/>linkConfine = 이번 턴의 사이트 + 로그인 호스트
+  end
+  AB->>B: task.sites, sharedHosts, uploadSites
+  alt 다른 호스트(mail.google.com 등)
+    B->>P: 말하지 않은 사이트 — 카드로 묻는다
+  else shared_content 호스트(docs.google.com)
+    B->>P: 파일은 하나씩 카드를 거쳐 올린다
+  end
+```
+
+### 배포
+
+배포 변화 없음. 스킬은 서버 이미지에 들어 있는 저장소 파일(`skills/`)이고, 사이트 읽기는 원래 쓰던 빠른 모델 · 앞단 모델에 묻는다.
 
 ## 여러 사용자 · 여러 대일 때
 
