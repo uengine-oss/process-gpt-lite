@@ -10,6 +10,8 @@ import { isEnglish } from '../i18n/lang.js'
 // not only the reply: the row of follow-up actions (server lib/mailFollow.js), and the mail itself as a mention to drag (src/fileDrag.js)
 import MailFollowRow from './MailFollowRow.vue'
 import MailRoomShare from './MailRoomShare.vue'
+// the questions only the person can answer, asked before the draft (server lib/mailReplyAsk.js — a small A2UI screen, or said in one go)
+import MailReplyAsk from './MailReplyAsk.vue'
 import { startDrag, mailItem } from '../fileDrag.js'
 // the attachments are things to act on (2026-11-25 「메일 첨부를 곧바로 이음오피스 등의 도구로 열어보거나 채팅으로 해당 메일에 대한 질의/액션을
 // 취할 수 있는 뭔가 흐름이 있어야」 — spec mail-attachments): a tap opens one where it belongs, its menu asks about it in the chat
@@ -37,6 +39,11 @@ const unveil = () => { if (team.open && team.dockNow === 'float') team.open = fa
 const info = ref(null)          // {provider, mode, mail, files, to, reply, sent}
 const loadErr = ref('')
 const draft = ref(null)         // {to, cc, subject, body}
+// the questions asked before the draft — {intro, questions, surface, answered?} — and 「답 고치기」 (the screen again, with the answers)
+const ask = ref(null)
+const reasking = ref(false)
+const asking = computed(() => !!ask.value && (!ask.value.answered || reasking.value))
+const answering = ref(false)    // the draft is being written on the answers
 const drafting = ref(false)
 const draftErr = ref('')
 const picked = ref([])          // message ids of the documents made for this mail, to attach
@@ -79,6 +86,7 @@ function rewrite() {
   if (edited.value && !sure.value) { sure.value = true; sureTimer = setTimeout(() => { sure.value = false }, 4000); return }
   sure.value = false; clearTimeout(sureTimer); write()
 }
+
 onBeforeUnmount(() => clearTimeout(sureTimer))
 
 // ---------- the mail's place in the work (server lib/mailFlow.js) ----------
@@ -105,7 +113,7 @@ const kind = computed(() => cardKind(live.value) || decided.value)
 const replyCard = computed(() => kind.value === 'reply')
 const label = computed(() => verbLabel(live.value, kind.value))
 const replyOpen = ref(false)
-const showReply = computed(() => replyCard.value || replyOpen.value || !!draft.value)
+const showReply = computed(() => replyCard.value || replyOpen.value || !!draft.value || !!ask.value)
 async function askKind() {
   kindWait.value = true
   try { decided.value = (await app.mailCardKind(id)).kind } catch (e) { decided.value = 'task'; console.warn('[mail kind]', e.message) }
@@ -178,7 +186,7 @@ async function addEvent() {
 watch(kind, (k) => {
   if (k === 'calendar') loadEvent()
   // a card read as a reply once the mail is here: its draft, as a Reply card's
-  if (k === 'reply' && info.value && !info.value.sent && !draft.value && !drafting.value) write()
+  if (k === 'reply' && info.value && !info.value.sent && !draft.value && !drafting.value && !ask.value) write()
 }, { immediate: true })
 const linkedInst = computed(() => flow.value?.linked || (live.value.source?.inst?.instId ? live.value.source.inst : null))
 const matches = computed(() => flow.value?.matches || [])
@@ -241,18 +249,31 @@ onMounted(async () => {
   try {
     info.value = await app.mailOfCard(id)
     picked.value = info.value.files.map((f) => f.messageId)
+    if (info.value.ask) ask.value = info.value.ask
     if (info.value.sent) sent.value = info.value.sent
     else if (info.value.reply) { draft.value = pick(info.value.reply); written.value = JSON.stringify(draft.value) }
     if (info.value.unknown) unknown.value = info.value.unknown
-    else if (replyCard.value) write()
+    // (a draft kept on the card, or questions still to answer, are shown as they are — opening the sheet again asks the model nothing)
+    else if (replyCard.value && !info.value.sent && !info.value.reply && !(info.value.ask && !info.value.ask.answered)) write()
   } catch (e) { loadErr.value = e.message }
 })
 const pick = (r) => ({ to: r.to || '', cc: r.cc || '', subject: r.subject || '', body: r.body || '' })
 
-async function write() {
+// the server asks first (questions only the person can answer — the sheet shows them, no draft yet) or writes the draft
+async function write(body) {
   drafting.value = true; draftErr.value = ''
-  try { draft.value = pick((await app.draftReply(id)).reply); written.value = JSON.stringify(draft.value) } catch (e) { draftErr.value = e.message }
+  try {
+    const r = await app.draftReply(id, body)
+    if (r.ask) ask.value = r.ask
+    if (r.reply) { draft.value = pick(r.reply); written.value = JSON.stringify(draft.value); reasking.value = false }
+  } catch (e) { draftErr.value = e.message }
   drafting.value = false
+}
+// the questions' screen sent (「답장 쓰기」 · 「묻지 말고 쓰기」): the draft on those answers
+async function answer({ values, a2ui }) {
+  answering.value = true
+  await write({ answers: { values, a2ui } })
+  answering.value = false
 }
 
 async function addFiles(e) {
@@ -535,10 +556,20 @@ function showFiles() {
 
           <section v-else-if="info && showReply" class="reply" data-test="mail-reply">
             <p class="cap">답장</p>
-            <p v-if="drafting" class="wait shimmer-text" data-test="mail-drafting">답장 초안을 쓰는 중…</p>
-            <p v-if="draftErr" class="err">{{ draftErr }}</p>
-            <button v-if="!draft && !drafting" class="pill-btn sm write" data-test="mail-write" @click="write">답장 초안 쓰기</button>
-            <template v-if="draft">
+            <p v-if="drafting" class="wait shimmer-text" data-test="mail-drafting">{{ answering ? '답한 내용으로 초안을 쓰는 중…' : ask && !asking ? '답장 초안을 쓰는 중…' : '메일을 읽고 답장을 준비하는 중…' }}</p>
+            <!-- what only the person can say, asked before the draft (a small screen, or said in one go) -->
+            <MailReplyAsk v-if="asking" :action-id="id" :ask="ask" :busy="drafting" :editing="reasking" @answer="answer" @cancel="reasking = false" />
+            <p v-if="draftErr" class="err" data-test="mail-draft-error">{{ draftErr }}</p>
+            <button v-if="!draft && !drafting && !asking" class="pill-btn sm write" data-test="mail-write" @click="write()">답장 초안 쓰기</button>
+            <!-- the answers the draft was written on, and 「답 고치기」 -->
+            <div v-if="draft && !asking && ask?.answered" class="decided" data-test="mail-ask-decided">
+              <div class="dh">
+                <span>{{ ask.answered.button === 'skip' ? '묻지 않고 썼어요' : '정한 대로 썼어요' }}</span>
+                <button class="redo press" :disabled="drafting || sending" data-test="mail-ask-edit" @click="reasking = true">답 고치기</button>
+              </div>
+              <p v-if="ask.answered.text" class="dv" data-no-i18n>{{ ask.answered.text }}</p>
+            </div>
+            <template v-if="draft && !asking">
               <label class="field"><span>받는 사람</span><input v-model="draft.to" data-test="mail-to" autocomplete="off" /></label>
               <label class="field"><span>참조</span><input v-model="draft.cc" data-test="mail-cc" autocomplete="off" /></label>
               <label class="field"><span>제목</span><input v-model="draft.subject" data-test="mail-subject" /></label>
@@ -663,6 +694,12 @@ section { display: flex; flex-direction: column; gap: 6px; }
   .sheet { max-height: 94vh; border-radius: 24px; padding: 16px 16px 12px; }
 }
 .atts { flex-direction: column; align-items: flex-start; }
+/* the answers a draft was written on (the questions asked first — MailReplyAsk.vue), with 「답 고치기」 */
+.decided { display: flex; flex-direction: column; gap: 4px; border-radius: 14px; padding: 10px 12px; background: var(--chip-bg); }
+.decided .dh { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-secondary); }
+.decided .redo { height: 30px; padding: 0 12px; border-radius: 9999px; font-size: 12.5px; color: var(--text-primary); background: var(--bubble-agent-bg); border: 1px solid var(--hairline); }
+.decided .redo:disabled { opacity: .5; }
+.decided .dv { margin: 0; white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
 /* the head's handle: the mail dragged as a mention */
 .grip { display: inline-grid; place-items: center; width: 22px; height: 28px; margin-right: 4px; vertical-align: top; border-radius: 7px; color: var(--text-tertiary); cursor: grab; }
 .grip:hover { background: var(--chip-bg); color: var(--text-secondary); }
