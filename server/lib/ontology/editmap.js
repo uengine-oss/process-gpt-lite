@@ -548,12 +548,12 @@ export async function proposeNew(me, { ops = [], words = '', key: fixedKey = nul
     const why = clean(words).slice(0, 300) || reason || '제안'
     const batch = crypto.randomUUID()
     const id = await insertCorrection(me, key, { op: 'new_process', args: np.args, why, source: 'said', batch, at }, run || q)
-    await ledger(me, 'ontology.edit', `${from === 'project' ? '프로젝트에서 보낸' : '제안한'} 프로세스 「${np.args.name}」: ${np.label}${again ? ' — 다시 보냄' : ''}`,
+    const line = await ledger(me, 'ontology.edit', `${from === 'project' ? '프로젝트에서 보낸' : '제안한'} 프로세스 「${np.args.name}」: ${np.label}${again ? ' — 다시 보냄' : ''}`,
       { proc: key, op: 'new_process', words: why, batch, id, source: 'said', from, steps, ...(again ? { again: true, retired: [] } : {}) }, run)
     const { retired } = await createSaid(me, np.args, { key, reason, replace: again, now: at, band })
-    if (again && retired.length) {
-      await (run || q)(`update pro_policy_decisions set facts = jsonb_set(facts, '{retired}', $3::jsonb) where tenant_id=$1 and action_kind='ontology.edit' and facts->>'batch' = $2`,
-        [T(), batch, JSON.stringify(retired)])
+    // (that line by its id — the primary key: the person's other sends wait on this transaction)
+    if (again && retired.length && line) {
+      await (run || q)(`update pro_policy_decisions set facts = jsonb_set(facts, '{retired}', $2::jsonb) where id = $1`, [line, JSON.stringify(retired)])
     }
     return { proc: { key, name: np.args.name }, applied: [{ id, op: 'new_process', label: np.label }], refused: plan.refused, said: true, batch, steps, suggested: true,
       ...(again ? { replaced: true, retired } : {}) }

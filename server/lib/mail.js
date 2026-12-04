@@ -13,6 +13,7 @@ import { getSecret, putItem } from './vault.js'
 import { emit } from './bus.js'
 import { mainThread, addMessage } from './store.js'
 import { L, isEn, asUser, langInstruction } from './lang.js'
+import { CUSTOMER_STAND_IN } from './mining/recorder.js'
 import { clientFor, clientById } from './googleClient.js'
 import { withTenant } from './tenant.js'
 import { briefConversation, mailConversationId, aside, pinOf, listOwn } from './ownConversations.js'
@@ -508,7 +509,7 @@ async function designDrafts(userId, t, mail, d, items, conv = null) {
   const { delegate } = await import('./agent.js')
   const [p] = await q('select email, name from pro_profile where user_id=$1', [userId])
   const { user, session } = await sessionFor(p.email, p.name)
-  const customer = d.customer || L('고객', 'Customer')
+  const customer = d.customer || L(CUSTOMER_STAND_IN.ko, CUSTOMER_STAND_IN.en)
   const plan = items.find((i) => i.format === 'dxf')
   const body = String(mail.text || '').slice(0, 2500)
   // 1) the floor plan, drawn in CADCraft through its MCP (lib/floorPlan.js)
@@ -638,7 +639,7 @@ async function draftFromMail(userId, mail, d, { answered = false } = {}) {
   const rank = { dxf: 0, hwpx: 1, docx: 1, xlsx: 2 }
   items.sort((a, b) => (rank[a.format] ?? 3) - (rank[b.format] ?? 3))
   const what = items.map((i) => i.kind).join(L('·', ', '))
-  const customer = d.customer || L('고객', 'Customer')
+  const customer = d.customer || L(CUSTOMER_STAND_IN.ko, CUSTOMER_STAND_IN.en)
   // the Review card first: the chat line about the mail carries its chip (lib/mailFlow.js), and it keeps the mail's thread and instance
   const [sib] = await q(`select source from pro_actions where user_id=$1 and source->>'mail_id'=$2 order by created_at limit 1`, [userId, String(mail.id)])
   // the drafts are the mail's own work: a conversation of their own in the main chat (lib/ownConversations.js), kept on the card so its

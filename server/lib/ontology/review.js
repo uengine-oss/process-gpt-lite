@@ -44,12 +44,14 @@ export async function agenda({ weeks = 4 } = {}) {
 }
 
 // run: the query function of a caller's own transaction (editmap.js proposeNew — a line the day's limit counts): written there, and a
-// failure is the caller's (the transaction is undone); without it the line is written on its own and a failure only warns
+// failure is the caller's (the transaction is undone); without it the line is written on its own and a failure only warns. → the line's
+// id (null when it was not written)
 export async function ledger(me, actionKind, subject, facts, run = null) {
   const sql = `insert into pro_policy_decisions (tenant_id, user_id, action_kind, subject, facts, decision, status, ref)
-           values ($1,$2,$3,$4,$5,'allow','executed','process-ontology')`
-  if (run) return void (await run(sql, [T(), me.id, actionKind, subject, facts]))
-  await q(sql, [T(), me.id, actionKind, subject, facts]).catch((e) => console.warn('[ontology] ledger', e.message))
+           values ($1,$2,$3,$4,$5,'allow','executed','process-ontology') returning id`
+  if (run) { const [r] = await run(sql, [T(), me.id, actionKind, subject, facts]); return r?.id ?? null }
+  const [r] = await q(sql, [T(), me.id, actionKind, subject, facts]).catch((e) => { console.warn('[ontology] ledger', e.message); return [] })
+  return r?.id ?? null
 }
 
 // the day a decision takes effect, as the company reads it (the screen sends that day's midnight in its own time zone,
