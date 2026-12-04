@@ -1,0 +1,45 @@
+## 1. 프로젝트의 턴 → 단계 기록
+
+- [x] 1.1 `lib/projectMining.js` — `shouldRecord`(턴의 구조로 가림) · `didWork` · `turnEvents`(끝낸 단계만, 파일은 형식만 — `fileRef`)
+- [x] 1.2 출처 고르기: `sourceAllowed`(CHECK 정의 읽기) · `sourceFor` · 23514면 표시 방식으로 다시 쓰기
+- [x] 1.3 행의 모양 `rowOf`: 세 라벨 = 단계 이름, `instruction` 없음, 까닭 「프로젝트에서 한 일」, 표시는 id만(`thread · msg · said · kind · step`), 보낸 쪽 · 받는 쪽은 그 사람의 에이전트(`agentOf`)
+- [x] 1.4 이 건만의 낱말: `privateWords` · `privateWordsOf`(제목 · 회사 사람 · 고객, 회사의 일 이름 낱말은 뺌) · `privateIn` · `withoutPrivate` · `scrubSteps`(빈 단계는 버리고 파일은 쓰는 마지막 단계로)
+- [x] 1.5 답마다 한 번 · 답의 차례: trigger `<답 id>:<번호>` · 앞 답 뒤에서 시작(`retime`) · 건마다 잠금(`inLock` — `pg_advisory_xact_lock`, 15초 넘으면 503) 안에서 `writeEvents`
+- [x] 1.6 `lib/agent.js` — 끝 점검 뒤 `recordTurnSoon`(답은 기다리지 않음)
+- [x] 1.7 `lib/turnPlan.js` — 프로젝트의 앞단 계획에 단계 이름은 회사의 일 이름으로 짓는다는 한 줄
+
+## 2. 지도 셈 · 근거 · 묶기
+
+- [x] 2.1 `build.js` — 출처 「프로젝트」, 「프로젝트 N건」(`e.thread || e.case`), 파일 형식에서 결과물 종류, 프로젝트 행도 부탁이면 받는 쪽
+- [x] 2.2 `evidence.js` — 프로젝트 줄은 주인에게만 단계 · 사람 · 요청 문장(`projectRequests` 가 프로젝트의 메시지에서 읽음), 다른 사람에게는 날짜 · 출처만
+- [x] 2.3 `history.js` · `streams.caseCatalog` 에서 프로젝트 행 빼기, `mining/service.js` 의 메일 건 비율에서 프로젝트 건 빼기
+- [x] 2.4 `service.js` — 지금의 지도에 `markFresh` · `stats.js` — 띠 이름 「프로젝트에서」
+
+## 3. 「새로 발견」
+
+- [x] 3.1 `lib/ontology/fresh.js` — `markFresh`(지금 제안, 14일 전 유효 시각엔 아님, 루틴 제외) · `freshKey`
+- [x] 3.2 `components/ontology/fresh.js` — 기기에 둔 「본 것」(`onto.seen.<user id>`, 300개) · `isNew`
+- [x] 3.3 `ProcessMapView.vue` — 칩 「새로 발견」 · 머리 「새로 발견 N」 · 계정을 안 뒤에 읽기(`readSeenOf`)
+
+## 4. 말로 지도에 보내기
+
+- [x] 4.1 라우터 도구 `send_to_process_map` — 프로젝트 대화에서만(`routerToolOffered` · `routeTurn` 의 `inProject`), 직접 적은 말만
+- [x] 4.2 `sendByWords` — 제목은 모델에게 주지 않음, 재료는 「이 프로젝트」 · 낱말 뺀 요청 · 단계 · 최근 60줄(`projectTurns` · `materialOf` · `wordsOf`), 같은 방에서 잇달아 보내면 한 줄 안내
+- [x] 4.3 `planLeaks` — 새 프로세스의 이름 · 설명 · 시작 · 단계 · 역할에 이 건만의 낱말이 있으면 넣지 않고 카드에 그 낱말
+- [x] 4.4 `editmap.proposeNew` · `proposeGate` — 고정 키 하나 · 띠 `project` · 제안 단계, 관리자가 내린 것 409, 채택 · 관찰 409, 하루 5번(다시 보내기 포함) 429, 사람마다 잠금 안에서 세고 넣고 장부에
+- [x] 4.5 `OntoEditCard.vue` — 「프로젝트에서 보냄」 카드, 「새로 발견에서 보기」 · 「지도에서 보기」, 거절이면 그 까닭(가린 낱말이 든 문구)
+
+## 5. 채택 전에는 움직이지 않음
+
+- [x] 5.1 `events.js` — `inertProcess` · `notStartable`(보낸 제안 · 관찰) · `listableOf` · `candidatesOf`(움직이지 않는 것 뺌)
+- [x] 5.2 `run.startCase` 409 · `timers.fireTimer` 건너뜀 · 채팅의 보기 · 목록은 `listableOf`, 시작은 까닭 한 줄과 「지도에서 보기」
+
+## 6. 번역 · 시험 · 문서
+
+- [x] 6.1 화면 글 한국어 + `src/i18n/ko-en.json` 영어, 서버 문구 `L()`
+- [x] 6.2 단위 MN-U-01…24 (`server/test/projectMining.test.js`)
+- [x] 6.3 통합 MN-I-01…10 (`server/test/projectMining.integration.test.js` — 개발 DB · 그래프 대역 · 가짜 모델)
+- [x] 6.4 화면 F-PJM-01 · 02 (`e2e/tests/feature/project-mining.spec.js`, PC · 휴대폰 390), 증거 사진 `openspec/specs/mining-suggestion/e2e/results/pjm0*.png`
+- [x] 6.5 회귀(파일 전체) — ontology-editmap · events · evidence · stats · streams · candidates · structure · mapengine · classic · runmode, mining-shape · mining-admin, mailFlow.integration · agentTurn.integration, chatProcessMap · turnPlan · agentTools · i18n-dictionary
+- [x] 6.6 스펙 `handover-recording` · `mining-suggestion`, 카탈로그 `e2e/README.md` §120, 설계 노트 `docs/process-map/design.md`, `CHANGELOG.md`
+- [x] 6.7 독립 검토 두 번 반영
