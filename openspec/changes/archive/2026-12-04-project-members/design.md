@@ -33,7 +33,7 @@ Lite의 프로젝트는 `pro_threads`의 `kind='project'` 행이다. 해당 행�
 ## Decisions
 
 1. **주인은 그대로 두고, 함께하는 사람은 새 테이블에 저장한다.**
-   - `pro_project_members(thread_id, user_id, state, invited_by, invited_at, answered_at, folder_grants)`를 둔다.
+   - `pro_project_members(thread_id, user_id, state, invited_by, invited_at, answered_at, folder_grants, tenant_id)`를 둔다.
    - 상태: `invited → accepted | declined`, `accepted → left | removed`.
    - 주인은 이 테이블에 저장하지 않는다. 따라서 기존의 주인 확인 쿼리는 그대로 유효하다.
 2. **방 접근 규칙은 `projectFor`로 통일한다.**
@@ -70,7 +70,7 @@ Lite의 프로젝트는 `pro_threads`의 `kind='project'` 행이다. 해당 행�
 8. **제외와 재초대.**
    - 주인이 내보내면 `removed`가 된다. `removed`인 사람은 주인만 다시 초대할 수 있다.
    - 함께하는 사람이 보낸 초대는 수락 시점에 초대한 사람이 이미 제외되었으면 410 `void`를 반환한다.
-   - 관리자가 팀에서 내보내면(`team.removeMember`) `leaveTeam`이 그 사람을 모든 프로젝트에서 즉시 제외한다. 폴더 권한을 되돌리고, 열린 초대도 `removed`로 바꾼다.
+   - 관리자가 팀에서 내보내면(`team.removeMember`) `leaveTeam`이 그 사람을 모든 프로젝트에서 즉시 제외한다. 폴더 권한을 되돌리고, 열린 초대도 `removed`로 바꾼다. 그 사람이 주인인 프로젝트는 더 이상 여럿이 쓰지 않고(결정 15), 그 사람이 보낸 열린 초대는 무효가 된다. 사람 · 방마다 해당 행을 잠근 하나의 트랜잭션으로 처리하고, 실패하면 한 번 더 시도한 뒤 관리자의 요청에 503을 반환한다.
    - 그 사람이 열 수 없게 된 방에는 그 사람의 작업(예약 · 이전에 시작한 작업)이 내용을 기록하지 않는다. 예약 결과는 그 사람의 채팅으로 전달된다(`delegate` · `missions.reportTo`).
 9. **이 프로젝트의 사람이 아니면 동일한 404를 반환한다.** 존재하는 프로젝트든 없는 프로젝트든 같은 상태 코드, 같은 문구로 답한다.
 10. **말로 초대한다.**
@@ -80,6 +80,26 @@ Lite의 프로젝트는 `pro_threads`의 `kind='project'` 행이다. 해당 행�
 11. **테이블이 없어도 동작한다.**
     - 077 적용 전에는 DB가 42P01을 반환한다. 이를 1분간 캐시하고, 그동안 참여자가 없는 것으로 동작한다.
     - 초대에는 503 `not_ready`로 답한다.
+12. **함께하는 사람의 턴은 자기 폴더 권한으로만 프로젝트 폴더를 쓴다.**
+    - `threadFolders.folderOpenTo`가 「내 PC」 실행(`localAgents/chat.js folderFor`)과 같은 규칙으로 판단한다: 프로젝트의 변형은 editor 이상, 참고 폴더는 viewer 이상이어야 하고, 다른 회사의 폴더는 쓰지 않는다.
+    - 템플릿으로 만든 프로젝트의 작업 공간은 주인의 것이므로 함께하는 사람의 턴에서는 쓰지도 새로 만들지도 않는다(위임 판단 — 더 안전한 쪽).
+    - 권한이 부족하면 `prepareProjectWork`가 변형을 만들거나 꺼내기 전에 거절하고, 에이전트에게 그 폴더가 이 사람에게 열려 있지 않다고 전한다(`closedFolderNote`). 주인의 턴은 예전과 같다.
+13. **비공개 카드는 그 사람의 것이다.**
+    - 비공개 카드(메일 · Gmail 첨부, 그 편집본, 브라우저 작업이 인쇄한 페이지)에는 그 사람이 적힌다(`private.owner`, 없으면 저장 키의 사람 — `privateStore.privateOwnerOf`).
+    - 열기 · 저장(`fileCards.cardFor`)은 그 사람만 그 방에 있는 동안 할 수 있다. 사람이 적히지 않은 카드는 예전처럼 방 주인의 것이다.
+    - 주인이 아닌 사람의 비공개 카드는 함께 보는 방에 올리지 않고 그 사람의 채팅에 올린다(`store.privateRoomOf`). 방에 있는 다른 사람의 비공개 카드는 메시지 목록 · 실시간 이벤트 · 파일 고르기 · 방의 산출물에서 제외된다.
+14. **방 사람 모두가 보는 것을 알린다(위임 판단).**
+    - 함께하는 사람의 턴도 자기 메일 · 드라이브 · 브라우저를 그대로 쓰고, 그 턴이 방에 가져온 내용(답변 · 요약 · 산출물)은 방 사람 모두가 본다.
+    - 이를 초대 카드(수락 전)와 방의 사람들 밑(PC · 휴대폰)에 「누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브에서 가져온 것도 방 사람 모두가 봐요.」라는 문구로 알린다. 각자의 비공개 카드는 결정 13에 따라 그 사람에게만 둔다.
+15. **에이전트의 질문은 물은 사람만 답한다.**
+    - 질문 메시지에 물은 사람(`content.ask.by`)을 적는다. `hitlResume.pendingAsk` · `askCard` · `anyWaiting`은 메시지를 보낸 사람이 그 사람일 때만 질문의 답으로 본다. 물은 사람을 기록하기 전의 질문은 방 주인의 것이다.
+16. **주인이 팀에서 빠지면 그 방은 더 이상 여럿이 쓰지 않는다.**
+    - `projectFor`에서 함께하는 사람을 처리하는 경로는 그 사람과 주인이 모두 팀원인지 확인한다(확인에 실패하면 접근을 허용하지 않는다). 주인이 빠졌으면 함께하던 사람과 초대받은 사람을 모두 `removed`로 바꾸고 폴더 권한을 되돌린다(`ownerOffTeam`). 주인은 자기 방을 혼자 쓴다(위임 판단 — 방을 얼려 두지 않는다).
+    - 팀원이 아닌 주인은 초대할 수 없다. 수락할 때 `inviterStillIn`은 같은 트랜잭션에서 주인과 초대한 사람을 다시 확인한다.
+17. **회사(테넌트)마다 따로 둔다.**
+    - 초대할 때 요청의 테넌트를 `tenant_id`에 적고, 행을 읽고 쓰는 모든 곳에서 이 테넌트의 행만 다룬다. 테넌트가 적히지 않은 행은 누구의 것도 아니다. 수락으로 부여하는 폴더 권한은 이 테넌트의 폴더에만 준다.
+18. **빠진 사람의 턴은 멈추고 아무것도 쓰지 않는다.**
+    - 나가거나 제외되는 순간 그 사람의 진행 중 · 대기 중인 턴을 멈추고(`turns.dropPerson` → 에이전트의 중지 요청), `turn.gone`인 턴은 방에 아무것도 쓰지 않는다. 턴 시작 시 · 대기 후 · 브라우저 작업 결과나 습관 카드를 쓰기 전에도 방을 다시 확인한다.
 
 ## 채택하지 않은 안
 
@@ -90,6 +110,9 @@ Lite의 프로젝트는 `pro_threads`의 `kind='project'` 행이다. 해당 행�
 - **함께하는 사람이 보낸 초대에도 폴더 권한을 부여한다.** 주인이 선택하지 않은 사람에게 주인의 폴더 권한이 부여될 수 있다.
 - **함께하는 사람도 계획을 수정한다.** 프로젝트 원칙은 주인이 정한 지시다. 여럿이 수정하면 누구의 지시인지 알 수 없다.
 - **팀에서 제외된 사람은 다음에 방을 열 때 제외한다(지연 정리).** 그사이에 방의 이벤트와 폴더 권한이 남는다. 팀에서 내보내는 시점에 즉시 정리한다.
+- **사람마다 옆 대화를 둔다(개인 도구로 가져온 내용은 그 사람의 옆 대화에만).** 「이 자체가 하나의 단톡방」이라는 요구와 맞지 않고, 같은 AI의 기억이 사람마다 나뉘어 방의 맥락이 끊긴다. 대신 무엇이 모두에게 보이는지 알린다(결정 14).
+- **함께하는 사람의 턴에서는 개인 도구(메일 · 드라이브 · 브라우저)를 막는다.** 함께하는 사람이 자기 메일의 견적서로 일을 시키는 기본 흐름이 사라진다. 막아도 사람이 직접 붙여 넣으면 똑같이 모두가 본다 — 막는 것보다 알리는 것이 정직하다.
+- **주인이 팀에서 빠진 방을 얼려 둔다.** 아무도 관리하지 않는 공유 상태와 폴더 권한이 남는다. 사람들을 빼고 주인 혼자 쓰는 방으로 돌린다(결정 16).
 
 ## 여러 사용자 · 여러 서버일 때
 
@@ -112,7 +135,8 @@ Lite의 프로젝트는 `pro_threads`의 `kind='project'` 행이다. 해당 행�
 ## Risks / Trade-offs
 
 - **함께하면 지난 대화도 보인다.** 늦게 들어온 사람도 앞의 이야기와 산출물을 본다. 의도한 동작이다. 초대 시트와 초대 카드에서 이를 안내한다. 채팅의 대화를 함께 쓰는 프로젝트로 옮길 때도 함께하는 사람들을 이름으로 알리고 확인을 받는다.
-- **함께하는 사람의 턴은 그 사람의 도구로 처리되고, 폴더에서는 부여받은 editor 권한으로 작업한다.** 주인의 폴더에 함께하는 사람의 변경 사항이 반영된다. 이를 막으려는 주인은 폴더 공유에서 해당 사람의 권한을 낮추면 된다. 이렇게 변경한 권한은 나갈 때 되돌리지 않는다(결정 7).
+- **함께하는 사람의 턴은 그 사람의 도구로 처리되고, 폴더에서는 그 사람 자신의 권한으로 작업한다(결정 12).** 주인의 폴더에 함께하는 사람의 변경 사항이 반영된다. 이를 막으려는 주인은 폴더 공유에서 해당 사람의 권한을 낮추면 된다 — 다음 턴부터 그 권한으로 판단한다. 이렇게 변경한 권한은 나갈 때 되돌리지 않는다(결정 7).
+- **AI의 답변은 그 사람의 메일 내용을 인용할 수 있다.** 함께하는 사람이 자기 메일을 읽게 하여 답을 받으면 그 답은 방 사람 모두가 본다. 이를 막지 않고 초대 카드와 방에서 알린다(결정 14). 원본 파일(비공개 카드)은 그 사람에게만 둔다(결정 13).
 - **폴더를 휴지통에 넣었다가 복원하면 기록이 사라진다.** 복원된 구성원 행은 초대로 부여한 권한으로 기록되지 않는다. 이후 그 사람이 제외되어도 권한은 남는다. 복원은 폴더 측 작업으로 본다.
 - **메일 보내기 제안 카드는 시작한 사람의 화면에 바로 표시된다.** 다른 사람은 방을 다시 열면 볼 수 있다.
 - **함께하는 사람의 턴은 방 판정 · 규칙 기록을 하지 않는다.** 그 사람이 「앞으로 이 방에서는 …」이라고 해도 규칙이 되지 않고, 일회성 작업으로 처리된다.
@@ -169,6 +193,8 @@ classDiagram
     +addMessage(userId, threadId, role, kind, content)
     -byOf(userId, threadId, role, content) By
     +emitToRoom(userId, threadId, type, data)
+    +roomRows(threadId, viewerId)
+    +privateRoomOf(userId, threadId) threadId
   }
   class projectMemberRoutes {
     <<module>>
@@ -187,6 +213,7 @@ classDiagram
   }
   class turns {
     <<module>>
+    +dropPerson(userId, threadId) int
     +running(userId, threadId, conv)
     +runningInThread(threadId, conv)
     +unsettled(userId, threadId)
@@ -194,6 +221,28 @@ classDiagram
   class projectNote {
     <<module>>
     +ownLine(message, owner) bool
+  }
+  class threadFolders {
+    <<module>>
+    +prepareProjectWork(user, thread) Work
+    +folderOpenTo(user, thread, link) bool
+    +closedFolderNote(link) string
+  }
+  class hitlResume {
+    <<module>>
+    +askResume(parts, conv, by) Ask
+    +pendingAsk(threadId, conv, except, by) Ask
+    +askCard(threadId, cardId, except, by) Ask
+  }
+  class privateStore {
+    <<module>>
+    +privateOwnerOf(content) userId
+    +privateSeenBy(content, userId) bool
+  }
+  class fileCards {
+    <<module>>
+    +cardFor(user, msgId) Message
+    +openFileCard(user, msgId)
   }
   class pro_threads {
     <<table>>
@@ -211,6 +260,7 @@ classDiagram
     invited_at timestamptz
     answered_at timestamptz
     folder_grants FolderGrant[]
+    tenant_id text
   }
   class MemberState {
     <<enumeration>>
@@ -258,6 +308,12 @@ classDiagram
   agent --> ownConversations : closedToChat · ownsConversation
   agent --> turns : 멈출 턴
   agent --> projectNote : 주인의 말
+  agent --> threadFolders : 그 사람의 폴더 권한
+  agent --> hitlResume : 물은 사람만 이어 감
+  threadFolders --> pro_folder_members : 역할 읽기
+  fileCards --> privateStore : 카드의 사람
+  fileCards ..> projectMembers : projectFor
+  store --> privateStore : 남의 비공개 카드는 보내지 않음
   ownConversations --> context_threads : 하위 대화 열쇠
   ownConversations --> pro_threads : 방의 대화
   ownConversations ..> projectMembers : memberConversation
@@ -276,6 +332,8 @@ sequenceDiagram
   participant PM as lib/projectMembers.js
   participant DB as Supabase
   participant A as lib/agent.js
+  participant TF as lib/folders/threadFolders.js
+  participant HR as lib/hitlResume.js
   participant DA as deepagents
   O->>R: POST /api/threads/:id/members (userIds)
   R->>PM: invite(me, threadId, ids)
@@ -288,8 +346,8 @@ sequenceDiagram
   alt 팀원이 아님
     PM-->>M: 403 off_team
   else 팀원
-    PM->>DB: begin · pgl.project_grant=on · 초대 행 for update
-    alt 초대한 사람이 더는 함께하지 않음
+    PM->>DB: begin · pgl.project_grant=on · 초대 행 for update(이 회사의 행)
+    alt 주인이 팀에서 빠졌거나 초대한 사람이 더는 함께하지 않음(같은 트랜잭션에서 확인)
       PM->>DB: 초대 행 지움 · commit
       PM-->>M: 410 void
     else 초대가 유효
@@ -306,7 +364,26 @@ sequenceDiagram
   PM-->>A: 방 (member true)
   A->>DB: addMessage(content.by 문태오)
   A-->>O: emitToRoom 으로 같은 줄
+  A->>TF: prepareProjectWork(문태오, 방)
+  TF->>TF: folderOpenTo — 문태오 자신의 폴더 권한
+  alt editor 이상(템플릿 작업 공간은 아님)
+    TF-->>A: 프로젝트 변형을 꺼낸 작업 폴더
+  else 권한이 모자람
+    TF-->>A: closed — 꺼내지 않음
+    A->>A: AI 에게 「이 사람의 권한으로는 그 폴더를 쓸 수 없어요」
+  end
   A->>DA: /chat/stream (user_uid 문태오, conversation_id 방의 대화)
+  DA-->>A: 질문(request_human_input)
+  A->>DB: 질문 카드(ask.by 문태오)
+  A-->>O: 같은 질문 카드(답 단추 없음)
+  O->>A: 그 카드의 답 단추로 보냄(answers)
+  A->>HR: askCard(by 한서윤)
+  HR-->>A: 물은 사람이 아님 → 없음
+  A->>DA: /chat/stream (새 요청, run_state 없음)
+  M->>A: 같은 대화로 답함
+  A->>HR: pendingAsk(by 문태오)
+  HR-->>A: 문태오가 물은 질문
+  A->>DA: /chat/stream (run_state · human_response_answer)
   DA-->>A: 답
   A-->>O: 같은 답
   A-->>M: 같은 답
@@ -324,10 +401,11 @@ sequenceDiagram
 - 구현:
   - 서버: `lib/projectMembers.js` · `lib/projectAudience.js` · `routes/projectMembers.js`, 그리고 `agent.js` · `store.js` · `ownConversations.js` · `turns.js` · `projectNote.js` · `followups.js` · `agentBrowser.js` · `conversationMove.js` · `missions.js` · `team.js` · `notify.js`의 해당 부분.
   - 화면: `ProjectMembers.vue` · `ProjectInviteSheet.vue` 등.
-- 독립 검토를 두 번 거쳐 접근 범위를 좁혔다. 대화는 해당 방에서만 접근하고, 멈추기는 자기 턴에만 허용하며, 폴더 권한은 주인이 보낸 초대에만 부여하도록 수정했다. 발언자 구분, 프로젝트 제외 · 팀에서 내보내기도 수정했다. 자세한 내용은 설계 노트의 「독립 검토 뒤 고친 것」 · 「두 번째 검토 뒤 고친 것」에 있다.
+- 독립 검토를 세 번 거쳐 접근 범위를 좁혔다. 대화는 해당 방에서만 접근하고, 멈추기는 자기 턴에만 허용하며, 폴더 권한은 주인이 보낸 초대에만 부여하도록 수정했다. 발언자 구분, 프로젝트에서 제외하기 · 팀에서 내보내기도 수정했다. 세 번째 검토 뒤에는 함께하는 사람의 턴이 자기 폴더 권한으로만 폴더를 쓰게 하고, 비공개 카드 · 에이전트의 질문을 그 사람의 것으로 처리하도록 바로잡았으며, 주인이 팀에서 빠진 방 · 회사(테넌트)별 행 · 빠진 사람의 턴 처리도 바로잡았다(결정 12~18). 자세한 내용은 설계 노트의 「독립 검토 뒤 수정한 사항」 · 「두 번째 검토 뒤 수정한 사항」 · 「세 번째 검토 뒤 수정한 사항」에 있다.
 - 시험:
   - 단위 PM-U-01…08
-  - 통합(로컬 Supabase) PM-I-01…12
-  - Playwright F-PM-01…06
+  - 통합(로컬 Supabase) PM-I-01…18
+  - Gmail 첨부 GA-10 · 질문 HR-U-02
+  - Playwright F-PM-01…07
   - 회귀 카탈로그 `e2e/README.md` §119
 - 운영에 필요한 사항: SQL 077을 한 번 실행한다. 새 환경 변수는 없다.
