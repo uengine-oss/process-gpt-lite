@@ -243,6 +243,12 @@ async function openNotification({ detail: n }) {
   // (the messenger is not on 설정: out of it first — App.vue teamHere)
   if ((msg || room) && settings.value) await router.push('/chat')
   if (msg) return team.openMessenger(msg[1], msg[2], reply)
+  // a 출장 준비 notice (server lib/agenda/fire.js): Home, with its card in view
+  const trip = /^\/pro\/agenda\/([0-9a-f-]{36})\/trip$/.exec(String(n?.url || ''))
+  if (trip) { app.dockOpen = true; app.tripFocus = trip[1]; return }
+  // a plan's reminder from a mail (server lib/agenda): that mail's sheet
+  const mail = /^\/pro\/mail\/(.+)$/.exec(String(n?.url || ''))
+  if (mail) return app.openMailCard({ mailId: decodeURIComponent(mail[1]) }, 'home').catch(() => { app.dockOpen = true })
   if (room) return team.openMessenger(room[1], undefined, reply)
   if (n?.type === 'ai_ask' && /^\/(chat|projects\/|routines\/)/.test(String(n.place || ''))) { if (narrow.value) app.dockOpen = false; return router.push(n.place) }
   if (n?.type === 'workitem' && n.instId) return router.push(`/routines/${encodeURIComponent(n.instId)}`)
@@ -268,7 +274,7 @@ onMounted(async () => {
     app.dockOpen = false
     api('/onboard/intro', { method: 'POST' })
   }
-  if (app.me.profile?.place == null && sky.place) api('/profile', { method: 'POST', body: { lat: sky.place.lat, lon: sky.place.lon, place: sky.place.place } })
+  if (app.me.profile?.place == null && sky.place && !sky.place.fallback) api('/profile', { method: 'POST', body: { lat: sky.place.lat, lon: sky.place.lon, place: sky.place.place } })
 })
 onBeforeUnmount(() => { window.removeEventListener('pgl:open-notification', openNotification); clearInterval(poll); setViewing(null) })
 
