@@ -14,16 +14,18 @@
 //                      it and the context router can route later messages into it
 //                  The card keeps where the result is (source.follow.runs.<key>): 「회사 알아본 결과 · 열기」 on the sheet and the Home card.
 //                  The turn runs in a conversation of its own whose id names the action (followConvId — in an instance's room too), and
-//                  gets only the tool servers its job keeps (followTools — the skill's follow.tools: every other tool server the company's
-//                  agent loads goes on the request's hidden lists, with the tool names hidden besides); every later turn sent to that
-//                  conversation gets the same lists again (convTools — lib/agent.js delegate). What came from outside goes in as data
+//                  gets only the tools its job needs (followTools — the skill's follow.tools: the request's allow-list gives the tool
+//                  servers the action keeps and the tool names it allows — the agent service's own built-in tools included — and every
+//                  other tool server the company's agent loads goes on the hidden lists, with the tool names hidden besides); every later
+//                  turn sent to that conversation gets the same lists again (convTools — lib/agent.js delegate). What came from outside goes in as data
 //                  (mailAsData · knownAsData — between two marker lines of this turn, cleaned of marker look-alikes and invisible characters);
 //                  the task line holds nothing the sender wrote (taskVars). The conversation stays the action's own: its title is the
 //                  action's name (followTitle), and other turns never take it as context (lib/context/items.js · lib/followConv.js
 //                  withoutFollow); a message of the main chat is routed first while the person has a live one (followConvNear).
-// Nothing runs or is sent before its button. The lists act on the agent service's tool servers (MCP); its own built-in tools are not on
-// them (the ADR, openspec/changes/archive/2026-12-04-mail-follow-tools). The agent is told to leave mail, posts and events as drafts in
-// its result: the person sends and adds them on the sheet.
+// Nothing runs or is sent before its button. The allow-list acts on the agent service's tool servers (MCP) and its own built-in tools
+// alike; a service that does not say it reads it (GET /mcp/common capabilities) is not sent such a turn (503 tools_unsupported — the ADR,
+// openspec/changes/archive/2026-12-04-mail-follow-allowlist). The agent is told to leave mail, posts and events as drafts in its result:
+// the person sends and adds them on the sheet.
 // Everything stays on the card (pro_actions.source.follow): no table of its own.
 import crypto from 'node:crypto'
 import { config } from '../config.js'
@@ -45,10 +47,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code && { code }) })
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
 const round = (p) => (p == null ? null : Math.round(Number(p) * 1000) / 1000)
-// tools — what an agent action's turn gets (the skill's follow.tools): keep {action key: [tool servers it keeps]}, hide [servers the agent
-// loads that the company's lists do not name — process-gpt-mcp, which the agent service adds itself], hideTools [tool names hidden besides,
-// whichever server has them]. Without the skill's table an action keeps no server.
-export const FOLLOW_TOOLS = { keep: {}, hide: ['process-gpt-mcp'], hideTools: [] }
+// tools — what an agent action's turn gets (the skill's follow.tools): keep {action key: [tool servers it keeps]}, allowTools {action key:
+// [tool names it gets besides those servers' — the agent service's built-in ones: fetch_webpage, write_todos, read_file …]}, hide [servers
+// the agent loads that the company's lists do not name — process-gpt-mcp, which the agent service adds itself], hideTools [tool names
+// hidden besides, whichever server has them]. Without the skill's table an action keeps no server and gets no other tool.
+export const FOLLOW_TOOLS = { keep: {}, allowTools: {}, hide: ['process-gpt-mcp'], hideTools: [] }
+// the request keys an agent service must read for a follow-up turn (its GET /mcp/common capabilities): the allow-list
+export const ALLOW_KEYS = ['allowed_tool_servers', 'allowed_tools']
 export const FOLLOW_DEFAULTS = { max: 3, minP: 0.15, judgeChars: 800, mentionChars: 4000, knownMails: 8, knownCases: 5, personalDomains: [], actions: [], tools: FOLLOW_TOOLS }
 // a run left 「running」 longer than this (a server that stopped half way) may be pressed again
 const STALE_MS = 20 * 60_000
@@ -302,24 +307,35 @@ export async function knownAbout(user, card, who, F = FOLLOW_DEFAULTS, { q: qq =
 // ---------- what an agent action's turn gets ----------
 const names = (xs) => [...new Set((Array.isArray(xs) ? xs : []).map((x) => String(x ?? '').trim()).filter(Boolean))]
 // The tools of one action's turn (pure): every tool server the company's agent loads (attached) and the table's `hide`, but the ones this
-// action keeps; and the table's tool names → {servers, tools, keep} — for lib/agent.js delegate hide (added to the company's own lists)
+// action keeps; the table's tool names; and the allow-list — the servers it keeps and the tool names it allows → {servers, tools, keep,
+// allow: {servers, tools}} — for lib/agent.js delegate hide (the hidden ones added to the company's own lists)
 export function turnTools(key, table = FOLLOW_TOOLS, attached = []) {
   const keep = names(table?.keep?.[key])
   const servers = names([...attached, ...(table?.hide || [])]).filter((s) => !keep.includes(s)).sort()
-  return { servers, tools: names(table?.hideTools), keep }
+  const tools = names(table?.hideTools)
+  return { servers, tools, keep, allow: { servers: keep, tools: names(table?.allowTools?.[key]).filter((t) => !tools.includes(t)) } }
 }
 // The same for this company: the servers its agent loads, read now (lib/agentTools.js attachedServers). When they cannot be read the turn
-// is not started (503 tools_unknown) — hiding only the servers it could name would leave the others. deps.attached: {names, known} (tests)
+// is not started (503 tools_unknown) — hiding only the servers it could name would leave the others. Nor when the agent service does not
+// say it reads an allow-list (503 tools_unsupported — its capabilities, GET /mcp/common): its own built-in tools would not be held to the
+// turn. deps.attached: {names, known, capabilities} (tests)
 export async function followTools(key, F = FOLLOW_DEFAULTS, { attached = null } = {}) {
   const got = attached || await (await import('./agentTools.js')).attachedServers(T())
   if (!got?.known) throw fail(503, L('이 일에 쓸 도구를 정하지 못했어요. 잠시 뒤 다시 눌러 주세요.', "Couldn't settle which tools this work gets. Press it again in a moment."), 'tools_unknown')
+  if (!ALLOW_KEYS.every((k) => (got.capabilities || []).includes(k))) {
+    throw fail(503, L('에이전트 서비스가 이 일에 쓸 도구만 골라 주는 기능을 지원하지 않아 시작하지 않았어요. 관리자에게 에이전트 서비스 업데이트를 부탁해 주세요.',
+      "This work did not start: the agent service can't limit a turn to the tools it needs. Ask an administrator to update the agent service."), 'tools_unsupported')
+  }
   return turnTools(key, F.tools, got.names)
 }
 // The lists the button's own turn is given (lib/agent.js delegate hide): the action's, and the agent's question to the person
-// (request_human_input) — no one watches this turn, so it does not stop to ask. Lists longer than the agent service reads (with the
-// company's own in front — lib/agentMeta.js hiddenLists): not started (503 tools_over) — the service would drop the end of a list.
+// (request_human_input) hidden — no one watches this turn, so it does not stop to ask — and left out of the allow-list. Lists longer than
+// the agent service reads (with the company's own in front — lib/agentMeta.js hiddenLists): not started (503 tools_over) — the service
+// would drop the end of a list.
 export function followTurnHide(t) {
-  const hide = { servers: [...(t?.servers || [])], tools: [...new Set([...(t?.tools || []), ASK_TOOL])] }
+  const tools = [...new Set([...(t?.tools || []), ASK_TOOL])]
+  const allow = { servers: [...(t?.allow?.servers || [])], tools: (t?.allow?.tools || []).filter((x) => !tools.includes(x)) }
+  const hide = { servers: [...(t?.servers || [])], tools, allow }
   const l = hiddenLists(hide)
   if (l.over) throw fail(503, L(`이 일에 숨길 도구가 에이전트가 읽는 수를 넘어 시작하지 않았어요(도구 ${l.tools.length} · 서버 ${l.servers.length}). 관리자에게 회사 에이전트의 도구 서버 정리를 부탁해 주세요.`,
     `This work did not start: it has more tools to hide than the agent reads (${l.tools.length} tools, ${l.servers.length} servers). Ask an administrator to tidy the company agent's tool servers.`), 'tools_over')
@@ -333,14 +349,15 @@ export function followTurnHide(t) {
 // to keep or lose, and the lists are made afresh each time from the skill's table and the servers the company's agent loads then. (A key
 // the skill no longer has keeps no server.)
 export const followConvId = (key) => `mail-${key}-${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`
-// The lists a turn sent to this conversation gets (lib/agent.js delegate) → {servers, tools}, or null when it is not a follow-up's;
-// throws (503 tools_unknown) when the servers cannot be read — the turn is not sent then. deps: skill, attached (tests)
+// The lists a turn sent to this conversation gets (lib/agent.js delegate) → {servers, tools, allow}, or null when it is not a follow-up's;
+// throws (503 tools_unknown · tools_unsupported) when they cannot be settled — the turn is not sent then. A person is in this conversation:
+// the allow-list gives the agent's question to the person (request_human_input) too. deps: skill, attached (tests)
 export async function convTools(conv, deps = {}) {
   const key = followKeyOf(conv)
   if (!key) return null
   const F = followRules(deps.skill || await cardSkill())
   const t = await followTools(key, F, { attached: deps.attached || null })
-  return { servers: t.servers, tools: t.tools }
+  return { servers: t.servers, tools: t.tools, allow: { servers: t.allow.servers, tools: [...new Set([...t.allow.tools, ...(t.tools.includes(ASK_TOOL) ? [] : [ASK_TOOL])])] } }
 }
 // A main-chat turn sent straight to a follow-up's conversation — pinned from its card, or with the chat standing in it (lib/agent.js
 // delegate) — keeps that conversation's row in use as a routed turn's does (the router writes its own), so a conversation in use is not
@@ -415,7 +432,7 @@ export async function setRun(userId, id, key, run) {
 
 // POST /actions/:id/follow/:key {again?} → {run, already?}. deps: delegate (tests), wait (tests: answer once the turn is over), attached (tests:
 // the servers the company's agent loads — followTools), nonce (tests: the data blocks' word)
-// The turn's tools are settled before the run is claimed: when they cannot be (503 tools_unknown · tools_over) the press answers with that,
+// The turn's tools are settled before the run is claimed: when they cannot be (503 tools_unknown · tools_unsupported · tools_over) the press answers with that,
 // and nothing is kept on the card or written in the chat.
 export async function runFollow(user, session, actionId, key, { again = false } = {}, deps = {}) {
   const a = await cardFor(user.id, actionId)

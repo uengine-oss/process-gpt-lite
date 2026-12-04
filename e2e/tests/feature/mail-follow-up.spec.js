@@ -67,6 +67,11 @@ test.beforeAll(async () => {
     let raw = ''
     req.on('data', (c) => { raw += c })
     req.on('end', async () => {
+      // (the common tool server list: none, from a service that reads the allow-list — a follow-up turn is sent only to one)
+      if (req.url.endsWith('/mcp/common')) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        return res.end(JSON.stringify({ servers: [], capabilities: ['allowed_tool_servers', 'allowed_tools', 'hidden_tool_servers', 'hidden_tools'], max_list_names: 50 }))
+      }
       if (!req.url.endsWith('/chat/stream')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('[]') }
       let body = {}
       try { body = JSON.parse(raw) } catch { /* not json */ }
@@ -186,7 +191,7 @@ test.describe('메일에 답장만 하지 않는다 — 할 일 줄 · 이 회�
     await cleanup(db, u)
   })
 
-  test('F-MF-02 「이 회사 알아보기」 → 하는 중 → 「회사 알아본 결과 · 열기」(시트 · Home 카드) → 그 메일의 대화에 답, 에이전트는 메일 맥락을 받았다', async ({ pageAs, db }) => {
+  test('F-MF-02 「이 회사 알아보기」 → 하는 중 → 「회사 알아본 결과 · 열기」(시트 · Home 카드) → 그 메일의 대화에 답, 에이전트는 메일 맥락과 그 일의 허용 목록을 받았다', async ({ pageAs, db }) => {
     const { page, u, a } = await setup(pageAs, db, 'mf-research')
     agent.bodies = []
     const sheet = await openSheet(page, a)
@@ -209,6 +214,10 @@ test.describe('메일에 답장만 하지 않는다 — 할 일 줄 · 이 회�
     expect(asked.message).toContain('귀사의 레거시 데이터 이전 프로젝트에 함께하고 싶어')
     expect(asked.message).toContain('[Lite 가 아는 것')
     expect(asked.message).toContain('메일을 보내거나 답장하거나 일정을 만들지 마세요')
+    // the only tools the turn gets: the browser's server, reading web pages and its to-do list (the agent service applies it)
+    expect(asked.metadata.allowed_tool_servers).toEqual(['pgpt-browser'])
+    expect(asked.metadata.allowed_tools).toEqual(['fetch_webpage', 'write_todos'])
+    expect(asked.metadata.hidden_tools).toContain('request_human_input')
     await shot(page, 'f-mf-02b-done-note')
     // the Home card says it too
     await sheet.locator('.x').first().click()

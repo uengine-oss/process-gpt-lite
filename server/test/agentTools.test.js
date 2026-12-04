@@ -269,7 +269,7 @@ test('공통 목록이 아직 없는 deepagents(404) · 닿지 않는 deepagents
   assert.ok(da.seen.some((s) => s.path === '/mcp/common'))
 })
 
-test('MF-U-12 메일 후속 작업이 읽는 서버 이름(serverNames): 공통 목록이 404 · 닿지 않음이면 모름(known false) — 도구 화면(forTenant)은 404 를 「없음」으로 그대로', async () => {
+test('MF-U-12 메일 후속 작업이 읽는 서버 이름(serverNames): 공통 목록이 404 · 닿지 않음이면 모름(known false) — 도구 화면(forTenant)은 404 를 「없음」으로 그대로 · 에이전트 서비스가 읽는 요청 키(capabilities)도 함께', async () => {
   const none = await fakeServer({})
   const listed = await fakeServer({ '/mcp/common': [200, { servers: ['pgpt-browser', 'pgpt-folders'] }] })
   const tenant = { 'acme-crm': { url: 'http://crm.example/mcp' } }
@@ -278,13 +278,19 @@ test('MF-U-12 메일 후속 작업이 읽는 서버 이름(serverNames): 공통 
     const s = await c.serverNames('acme')
     assert.equal(s.known, false, deepagentsUrl)
     assert.deepEqual(s.names, ['acme-crm'], '읽은 회사 목록만 — 모름과 함께')
+    assert.deepEqual(s.capabilities, [], '모르면 기능도 없음')
   }
   // (the tools page keeps reading a 404 as "no common list": the tenant's own entry still counts)
   const r = await agentToolsChecker({ hubUrl: DEAD, deepagentsUrl: none.url, readTenant: async () => ({ p: entry('http://lite/mcp/photocraft') }), log: () => {} }).forTenant('acme')
   assert.equal(r.tools.craft.photocraft, true)
   assert.ok(!r.commonFailed)
   const ok = await agentToolsChecker({ hubUrl: DEAD, deepagentsUrl: listed.url, readTenant: async () => tenant, log: () => {} }).serverNames('acme')
-  assert.deepEqual(ok, { names: ['acme-crm', 'pgpt-browser', 'pgpt-folders'], known: true })
+  assert.deepEqual(ok, { names: ['acme-crm', 'pgpt-browser', 'pgpt-folders'], known: true, capabilities: [] }, '기능을 말하지 않는 서비스')
+  // (a service that says which request keys it reads: those, strings only — the names as before, for the tools page too)
+  const said = await fakeServer({ '/mcp/common': [200, { servers: ['pgpt-browser'], capabilities: ['allowed_tool_servers', 'allowed_tools', 'hidden_tool_servers', 'hidden_tools', 7, ''], max_list_names: 50 }] })
+  const c2 = agentToolsChecker({ hubUrl: DEAD, deepagentsUrl: said.url, readTenant: async () => tenant, log: () => {} })
+  assert.deepEqual(await c2.serverNames('acme'), { names: ['acme-crm', 'pgpt-browser'], known: true, capabilities: ['allowed_tool_servers', 'allowed_tools', 'hidden_tool_servers', 'hidden_tools'] })
+  assert.deepEqual((await c2.forTenant('acme')).via.browser, ['common'])
 })
 
 test('허브: 닿으면 그 회사의 서버 목록(X-Tenant-Id)을 보고, 없는 이름만 거른다', async () => {

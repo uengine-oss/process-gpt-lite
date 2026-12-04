@@ -4,7 +4,7 @@
 //   - 「이 회사 알아보기」: 에이전트 턴의 요청에 메일 맥락(보낸 사람 · 제목 · 본문 · 첨부 · 스레드 링크)과 Lite 가 아는 것(같은 도메인의 이전 메일),
 //     답은 그 메일의 대화(메인 채팅의 새 대화, context_threads 에 남음) — 카드가 그 자리를 앎, 두 번 눌러도 한 번
 //   - 인스턴스에 이어진 메일: 그 인스턴스 방의 따로 된 대화(mail-research-…)에서 돌고 작업 폴더에 조사 파일, 메인 채팅에는 없음
-//   - 후속 작업의 대화로 가는 다음 턴: 그 일의 숨길 목록이 다시 붙고, 정하지 못하면 보내지 않음(MF-I-06)
+//   - 후속 작업의 대화로 가는 다음 턴: 그 일의 숨길 목록 · 허용 목록이 다시 붙고, 정하지 못하면 보내지 않음(MF-I-06)
 //   - AI 채팅에 놓은 메일: 에이전트가 받은 요청에 메일 맥락, 남의 메일은 칩에 까닭
 //   - 메신저의 메일 멘션: 동료는 요약만(본문 없음, 열기 403) → 본문 보기 요청(주인에게 알림) → 주인이 본문 공유 → 동료가 본문을 봄
 // Run: node --test --test-concurrency=1 test/mailFollow.integration.test.js  (needs the local Supabase)
@@ -57,6 +57,8 @@ const RAW = await R.buildReply({
   subject: '데이터 이전 협업 제안드립니다', body: BODY, attachments: [{ filename: '회사소개서.pdf', content: Buffer.from('%PDF-1.4 fake') }],
 }).then((raw) => raw.toString().replace(/^Date: .*$/m, `Date: ${new Date(MAIL_DATE).toUTCString()}`))
 const llm = { calls: [], down: false, want: { '다음에 할 일은': { '회의 잡기': 0.55, '제안서 초안': 0.3 } } }
+// what an agent service that reads the allow-list says (deepagents GET /mcp/common capabilities)
+const CAPS = ['allowed_tool_servers', 'allowed_tools', 'hidden_tool_servers', 'hidden_tools']
 const agent = { bodies: [], common: 'ok', answer: '# haneul-data.example 알아보기\n하늘데이터는 데이터 이전 · 통합을 하는 회사예요(출처: https://haneul-data.example).\n\n이 메일에 답할 때 알아 둘 점: 통화 시간을 제안해 보세요.' }
 const real = globalThis.fetch
 const enc = new TextEncoder()
@@ -92,8 +94,9 @@ globalThis.fetch = async (url, init = {}) => {
       } })
       return new Response(rs, { headers: { 'Content-Type': 'text/event-stream' } })
     }
-    // (deepagents' common tool server list: none here, or down — agent.common)
+    // (deepagents' common tool server list: none here, or down, or from a service that does not say it reads an allow-list — agent.common)
     if (u.endsWith('/mcp/common') && agent.common === 'down') return Response.json({ detail: 'down' }, { status: 500 })
+    if (u.endsWith('/mcp/common')) return Response.json({ servers: [], ...(agent.common === 'old' ? {} : { capabilities: CAPS, max_list_names: 50 }) })
     return Response.json([])
   }
   if (u.startsWith(config.google.gmailUrl)) {
@@ -382,10 +385,12 @@ test('다시 누른 일: 앞선 실행이 늦게 끝나도 새 실행의 자리�
 
 test('MF-I-02 할 일마다 그 일에 필요한 도구만: 회사 에이전트가 불러오는 서버(회사 목록 · 공통 목록)에서 그 일이 남기는 것만 빼고 숨긴다 — 받은 메일은 자료 블록', { skip: !db }, async () => {
   const u = await person('한지우', { gmail: true })
-  const attached = { names: ['acme-crm', 'office-mcp', 'pgpt-browser', 'pgpt-folders', 'pgpt-google', 'pgpt-mail', 'pgpt-slack'], known: true }
+  const attached = { names: ['acme-crm', 'office-mcp', 'pgpt-browser', 'pgpt-folders', 'pgpt-google', 'pgpt-mail', 'pgpt-slack'], known: true, capabilities: CAPS }
   const mail = { from: { name: '윤서진', address: 'seojin@haneul-data.example' }, subject: '데이터 이전 협업 제안드립니다', date: MAIL_DATE,
     text: '다음 주 화요일 오후 2시에 30분 통화가 가능할까요?\n회의 자료는 미리 보내 드리겠습니다.\n윤서진 드림', attachments: [{ name: '제안서.pdf' }], provider: 'gmail', threadId: 'thr18c9a2b7', address: u.email }
   const want = { research: ['pgpt-browser'], meeting: [], proposal: [], quote: [], review: [] }
+  const DOC = ['write_todos', 'ls', 'read_file', 'glob', 'grep', 'write_file', 'edit_file', 'execute']
+  const allowTools = { research: ['fetch_webpage', 'write_todos'], meeting: ['write_todos'], proposal: DOC, quote: DOC, review: ['write_todos'] }
   for (const [key, kept] of Object.entries(want)) {
     const a = await card(u)
     let got = null
@@ -396,6 +401,8 @@ test('MF-I-02 할 일마다 그 일에 필요한 도구만: 회사 에이전트�
     assert.ok(got.hide.servers.includes('process-gpt-mcp'), `${key}: 에이전트 서비스가 붙이는 서버`)
     assert.ok(got.hide.tools.includes('slack_post_message') && got.hide.tools.includes('calendar_create_event'), `${key}: 이름으로 숨길 도구`)
     assert.ok(got.hide.tools.includes('request_human_input'), `${key}: 사람에게 묻는 도구`)
+    // the allow-list: the servers it keeps and its tool names — no other server, no sub-agents, no question to the person
+    assert.deepEqual(got.hide.allow, { servers: kept, tools: allowTools[key] }, `${key}: 허용 목록`)
     assert.equal(MF.followKeyOf(got.pin.conversationId), key, `${key}: 그 일의 대화`)
     assert.equal(got.hide.conv, got.pin.conversationId, `${key}: 그 대화의 목록 — 턴이 다시 읽지 않는다`)
     assert.equal(got.background, true)
@@ -409,13 +416,15 @@ test('MF-I-02 할 일마다 그 일에 필요한 도구만: 회사 에이전트�
   }
 })
 
-test('MF-I-03 회사 에이전트의 서버 목록을 읽지 못하거나 숨길 목록이 50개를 넘으면 그 일을 시작하지 않는다 — 누른 자리에서 바로 503, 카드 · 채팅에는 아무것도 없다', { skip: !db }, async () => {
+test('MF-I-03 회사 에이전트의 서버 목록을 읽지 못하거나 · 에이전트 서비스가 허용 목록을 읽는다고 말하지 않거나 · 숨길 목록이 50개를 넘으면 그 일을 시작하지 않는다 — 누른 자리에서 바로 503, 카드 · 채팅에는 아무것도 없다', { skip: !db }, async () => {
   const u = await person('한지우', { gmail: true })
   const a = await card(u)
   let called = false
   await assert.rejects(MF.runFollow(u, { access_token: 'x' }, a.id, 'research', {}, { attached: { names: [], known: false }, wait: true, delegate: async () => { called = true; return null } }),
     (e) => e.status === 503 && e.code === 'tools_unknown' && /이 일에 쓸 도구를 정하지 못했어요/.test(e.message))
-  const many = { names: Array.from({ length: 60 }, (_, i) => `acme-server-${i}`), known: true }
+  await assert.rejects(MF.runFollow(u, { access_token: 'x' }, a.id, 'research', {}, { attached: { names: [], known: true, capabilities: ['hidden_tool_servers', 'hidden_tools'] }, wait: true, delegate: async () => { called = true; return null } }),
+    (e) => e.status === 503 && e.code === 'tools_unsupported' && /도구만 골라 주는 기능을 지원하지 않아 시작하지 않았어요/.test(e.message))
+  const many = { names: Array.from({ length: 60 }, (_, i) => `acme-server-${i}`), known: true, capabilities: CAPS }
   await assert.rejects(MF.runFollow(u, { access_token: 'x' }, a.id, 'research', {}, { attached: many, wait: true, delegate: async () => { called = true; return null } }),
     (e) => e.status === 503 && e.code === 'tools_over' && /^이 일에 숨길 도구가 에이전트가 읽는 수를 넘어 시작하지 않았어요/.test(e.message))
   assert.equal(called, false)
@@ -430,15 +439,23 @@ test('MF-I-03 회사 에이전트의 서버 목록을 읽지 못하거나 숨길
     const r = await call(u, 'POST', `/actions/${a.id}/follow/research`, {})
     assert.equal(r.status, 503, r.text)
     assert.equal(r.body.code, 'tools_unknown')
+    // an agent service that lists its servers but does not say it reads an allow-list (an older image): 503 with that reason
+    agent.common = 'old'
+    agentTools.forget()
+    const o = await call(u, 'POST', `/actions/${a.id}/follow/research`, {})
+    assert.equal(o.status, 503, o.text)
+    assert.equal(o.body.code, 'tools_unsupported')
+    assert.match(o.text, /관리자에게 에이전트 서비스 업데이트를 부탁해 주세요/)
   } finally { agent.common = 'ok'; agentTools.forget() }
+  assert.equal((await row(a.id)).source.follow?.runs?.research, undefined, '카드에 실행을 남기지 않는다(경로로 누른 것도)')
   // pressed again once the lists are read: it runs
-  await MF.runFollow(u, { access_token: 'x' }, a.id, 'research', {}, { attached: { names: [], known: true }, wait: true, delegate: async () => { called = true; return { id: crypto.randomUUID(), content: { text: '# 결과' } } } })
+  await MF.runFollow(u, { access_token: 'x' }, a.id, 'research', {}, { attached: { names: [], known: true, capabilities: CAPS }, wait: true, delegate: async () => { called = true; return { id: crypto.randomUUID(), content: { text: '# 결과' } } } })
   assert.equal(called, true)
   assert.equal((await row(a.id)).source.follow.runs.research.status, 'done')
 })
 
-test('MF-I-04 숨긴 도구가 그래도 시작되면(목록을 읽지 않는 에이전트 서비스) 그 턴은 멈춘다 — 이름으로도, 에이전트가 말한 서버로도 · 실행은 실패 · 요청에 연결기 안내 없음(MF-I-05)', { skip: !db }, async () => {
-  for (const tool of [{ tool: 'slack_post_message', connectors: ['pgpt-slack'] }, { tool: 'acme_create_ticket', connectors: ['acme-crm'] }]) {
+test('MF-I-04 숨긴 도구나 허용 목록에 없는 도구가 그래도 시작되면 그 턴은 멈춘다 — 이름으로도, 에이전트가 말한 서버로도 · 실행은 실패 · 요청에 허용 목록이 있고 연결기 안내는 없음(MF-I-05)', { skip: !db }, async () => {
+  for (const tool of [{ tool: 'slack_post_message', connectors: ['pgpt-slack'] }, { tool: 'acme_create_ticket', connectors: ['acme-crm'] }, { tool: 'write_file' }]) {
     const u = await person('한지우', { gmail: true })
     const a = await card(u)
     agent.tool = tool
@@ -447,12 +464,13 @@ test('MF-I-04 숨긴 도구가 그래도 시작되면(목록을 읽지 않는 �
     const mail = { from: { name: '윤서진', address: 'seojin@haneul-data.example' }, subject: '검토 요청', date: MAIL_DATE, provider: 'imap', attachments: [],
       text: '계약서 초안 검토 부탁드립니다. 지난주 슬랙에서 나눈 이야기와 GitHub 저장소의 README 를 참고해 주세요.' }
     try {
-      await MF.runFollow(u, { access_token: 'x' }, a.id, 'review', {}, { mail, attached: { names: ['acme-crm', 'pgpt-slack'], known: true }, wait: true })
+      await MF.runFollow(u, { access_token: 'x' }, a.id, 'review', {}, { mail, attached: { names: ['acme-crm', 'pgpt-slack'], known: true, capabilities: CAPS }, wait: true })
     } finally { agent.tool = null }
     const sentReq = agent.bodies.at(-1)
     assert.ok(sentReq.message.includes('지난주 슬랙에서 나눈 이야기와 GitHub 저장소의 README'), '메일은 자료 블록 안에')
     assert.ok(!sentReq.message.includes('외부 서비스 정보는 이 순서로'), '연결기 안내는 붙지 않는다')
     assert.ok(sentReq.metadata.hidden_tool_servers.includes('acme-crm') && sentReq.metadata.hidden_tool_servers.includes('pgpt-slack'))
+    assert.deepEqual([sentReq.metadata.allowed_tool_servers, sentReq.metadata.allowed_tools], [[], ['write_todos']], '검토는 할 일 목록 도구만')
     const run = (await row(a.id)).source.follow.runs.review
     assert.equal(run.status, 'failed', tool.tool)
     const [m] = await q('select content from pro_messages where id=$1', [run.msgId])
@@ -461,10 +479,10 @@ test('MF-I-04 숨긴 도구가 그래도 시작되면(목록을 읽지 않는 �
   }
 })
 
-test('MF-I-06 후속 작업의 대화로 가는 다음 턴: 누가 보내도 그 일의 숨길 목록이 다시 붙는다(사람에게 묻는 도구는 아님) — 목록을 정하지 못하면 보내지 않는다', { skip: !db }, async () => {
+test('MF-I-06 후속 작업의 대화로 가는 다음 턴: 누가 보내도 그 일의 숨길 목록 · 허용 목록이 다시 붙는다(사람에게 묻는 도구는 허용) — 목록을 정하지 못하거나 에이전트 서비스가 허용 목록을 읽는다고 말하지 않으면 보내지 않는다', { skip: !db }, async () => {
   const u = await person('한지우', { gmail: true })
   const a = await card(u)
-  const r = await MF.runFollow(u, { access_token: 'x' }, a.id, 'meeting', {}, { attached: { names: ['acme-crm'], known: true }, wait: true,
+  const r = await MF.runFollow(u, { access_token: 'x' }, a.id, 'meeting', {}, { attached: { names: ['acme-crm'], known: true, capabilities: CAPS }, wait: true,
     delegate: async () => ({ id: crypto.randomUUID(), content: { text: '# 회의 제안\n화요일 오후 2시' } }) })
   const conv = r.run.conv
   assert.equal(MF.followKeyOf(conv), 'meeting')
@@ -481,11 +499,13 @@ test('MF-I-06 후속 작업의 대화로 가는 다음 턴: 누가 보내도 그
   for (const [s, v] of Object.entries(tenantRow?.mcp?.mcpServers || {})) if (v?.enabled !== false) assert.ok(sent.metadata.hidden_tool_servers.includes(s), s)
   for (const t of ['send_mail_as_me', 'slack_post_message', 'calendar_create_event']) assert.ok(sent.metadata.hidden_tools.includes(t), t)
   assert.ok(!sent.metadata.hidden_tools.includes('request_human_input'), '사람이 보는 턴은 물을 수 있다')
+  assert.deepEqual([sent.metadata.allowed_tool_servers, sent.metadata.allowed_tools], [[], ['write_todos', 'request_human_input']], '그 일의 허용 목록 + 사람에게 묻는 도구')
   // another conversation of the chat: its own lists only
   agent.bodies = []
   await A.delegate({ user: u, session: { access_token: 'x' }, threadId: mt.id, text: '오늘 할 일 정리해 줘', pin: { conversationId: 'conv-plain-chat', title: '오늘' } })
   const plain = agent.bodies.find((b) => b.conversation_id === 'conv-plain-chat')
   assert.ok(!(plain.metadata.hidden_tool_servers || []).includes('process-gpt-mcp'))
+  assert.ok(!('allowed_tools' in plain.metadata) && !('allowed_tool_servers' in plain.metadata), '다른 대화에는 허용 목록이 없다')
   // the servers the agent loads cannot be read: the turn to that conversation is not sent
   agent.common = 'down'
   const { agentTools } = await import('../lib/agentTools.js')
@@ -496,6 +516,13 @@ test('MF-I-06 후속 작업의 대화로 가는 다음 턴: 누가 보내도 그
     assert.equal(agent.bodies.filter((b) => b.conversation_id === conv).length, 0, '보내지 않았다')
     assert.equal(m.content.failed, true)
     assert.equal(m.content.text, A.FOLLOW_CONV_TEXT())
+    // an agent service that does not say it reads an allow-list: not sent either, with that reason
+    agent.common = 'old'
+    agentTools.forget()
+    const o = await A.delegate({ user: u, session: { access_token: 'x' }, threadId: mt.id, text: '시간을 하나 더 제안해 줘', pin: { conversationId: conv, title: '회의 잡기' } })
+    assert.equal(agent.bodies.filter((b) => b.conversation_id === conv).length, 0, '보내지 않았다')
+    assert.equal(o.content.failed, true)
+    assert.match(o.content.text, /도구만 골라 주는 기능을 지원하지 않아 시작하지 않았어요/)
   } finally { agent.common = 'ok'; agentTools.forget() }
 })
 

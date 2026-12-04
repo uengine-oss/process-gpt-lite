@@ -30,7 +30,7 @@ import { craftAppsFor, displayName, documentFrom, documentsOfRun, editable, offi
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as llmKeys from './llmKeys.js'
 import * as turns from './turns.js'
-import { agentMetadata, hiddenLists, hiddenRun } from './agentMeta.js'
+import { agentMetadata, bothAllow, hiddenLists, hiddenRun } from './agentMeta.js'
 import { refer as referContext } from './context/refer.js'
 import { rebuildSoon } from './context/digest.js'
 import { findRepeat } from './context/repeat.js'
@@ -1819,10 +1819,10 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // (given), never routed, no other conversations' context, no folder work or folder hints, no connector or market hints, no document open in
 // the page, the chat stays in the conversation it was in, no new 「물어볼까요」 cards. files: the files handed over (instead of attached ones).
 // hide: the tools and tool servers this turn must not get besides the company's ({tools, servers} — a mail's follow-up action gets only the
-// tools its job needs: lib/mailFollow.js followTools), added to the request's lists by agentMetadata (lib/agentMeta.js). A turn sent to a
-// mail follow-up's conversation gets that action's lists too, whoever sends it (lib/mailFollow.js convTools — streamTurn). A turn with
-// lists of its own is not sent when a list is longer than the agent reads, and stops if one of those tools starts anyway (detection: an
-// agent service that does not read the lists, or a built-in tool it cannot hide).
+// tools its job needs: lib/mailFollow.js followTools), added to the request's lists by agentMetadata (lib/agentMeta.js), and the only ones
+// it gets (allow: {servers, tools} — the request's allow-list). A turn sent to a mail follow-up's conversation gets that action's lists too,
+// whoever sends it (lib/mailFollow.js convTools — streamTurn). A turn with lists of its own is not sent when a list is longer than the
+// agent reads, and stops if a tool they leave out starts anyway (a second check: the agent service applies the lists itself).
 export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null }) {
   // (nothing is sent, and nothing written, with lists the agent would cut short)
   let ownHidden = hide ? hiddenLists(hide) : null
@@ -2207,11 +2207,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   try {
     // (a turn given that conversation's lists already — the follow-up's own, lib/mailFollow.js runFollow — does not read them again)
     const own = hide?.conv && String(hide.conv) === String(toConv) ? null : await MFol.convTools(toConv)
-    if (own) sendHide = { servers: [...(hide?.servers || []), ...own.servers], tools: [...(hide?.tools || []), ...own.tools] }
+    // (the allow-list: what both give — the turn's own and that conversation's)
+    if (own) sendHide = { servers: [...(hide?.servers || []), ...own.servers], tools: [...(hide?.tools || []), ...own.tools], allow: bothAllow(hide?.allow, own.allow) }
   } catch (e) {
     console.warn(`[delegate] follow-up conversation ${String(toConv).slice(0, 24)}: tools not settled (${e.message}) — not sent`)
     await setThreadStatus(user.id, threadId, idleStatus())
-    return addMessage(user.id, threadId, 'agent', 'text', { text: FOLLOW_CONV_TEXT(), failed: true, silent, ...convTag() })
+    // (an agent service that cannot limit the turn's tools: that reason — sending again does not help)
+    return addMessage(user.id, threadId, 'agent', 'text', { text: e?.code === 'tools_unsupported' ? e.message : FOLLOW_CONV_TEXT(), failed: true, silent, ...convTag() })
   }
   ownHidden = sendHide ? hiddenLists(sendHide) : null
   if (ownHidden?.over) {
@@ -2421,8 +2423,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (j.type === 'process_result' && j.data?.processDefinition) processResult = j.data
       if (j.type === 'tool_start') {
         const tool = j.tool || j.tool_name || j.name || ''
-        // a tool this request hid reached the agent anyway (a deepagents that does not read metadata.hidden_tools · hidden_tool_servers
-        // yet): by its name, or by the server it says the tool came from (connectors). A turn given its own lists (hide) stops there.
+        // a tool this request hid, or that its allow-list does not give, reached the agent anyway (a deepagents that does not read
+        // metadata.hidden_tools · hidden_tool_servers yet): by its name, or by the server it says the tool came from (connectors). A turn
+        // given its own lists (hide) stops there.
         const held = hiddenRun(tool, j.connectors, ownHidden || hiddenLists())
         if (held) {
           console.warn(`[delegate] hidden tool '${held}' ran anyway user=${user.id.slice(0, 8)} — deepagents did not hide it${ownHidden ? ' — stopping the turn' : ''}`)

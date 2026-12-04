@@ -200,12 +200,15 @@ test('작업 폴더의 조사 폴더 이름: 만들 때의 언어(메일 폴더 
 
 // ---------- 후속 작업 턴에는 그 일에 필요한 도구만 · 받은 메일은 자료로 (M-1204-11) ----------
 const TOOL_CASES = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('./mail-follow-tools-cases.json', import.meta.url), 'utf8')).cases
+// what an agent service that reads the allow-list says (deepagents GET /mcp/common capabilities)
+const CAPS = ['allowed_tool_servers', 'allowed_tools', 'hidden_tool_servers', 'hidden_tools']
 
-test('MF-U-01 행동마다 남기는 서버 · 숨기는 서버(스킬의 follow.tools 표, 사례 JSON): 남기는 것 말고는 회사 에이전트가 불러오는 서버를 모두 숨긴다', () => {
+test('MF-U-01 행동마다 남기는 서버 · 숨기는 서버 · 허용 목록(스킬의 follow.tools 표, 사례 JSON): 남기는 것 말고는 회사 에이전트가 불러오는 서버를 모두 숨기고, 허용 목록은 남기는 서버와 그 일의 도구 이름뿐', () => {
   const table = F.followRules(SKILL).tools
   for (const c of TOOL_CASES) {
     const t = F.turnTools(c.key, table, c.attached)
     assert.deepEqual(t.keep, c.keep, c.name)
+    assert.deepEqual(t.allow, { servers: c.keep, tools: c.allowTools }, `${c.name}: 허용 목록`)
     for (const s of c.hidden) assert.ok(t.servers.includes(s), `${c.name}: ${s} 숨김`)
     for (const s of c.shown) assert.ok(!t.servers.includes(s), `${c.name}: ${s} 남김`)
     for (const s of c.attached) assert.equal(t.servers.includes(s), !c.keep.includes(s), `${c.name}: ${s}`)
@@ -223,6 +226,16 @@ test('MF-U-02 기본 스킬의 표: 에이전트 행동마다 남길 서버를 �
   // (a proposal is written with the agent's own docx skill: no document server is kept)
   for (const k of ['meeting', 'proposal', 'quote', 'review']) assert.deepEqual(R.tools.keep[k], [], k)
   assert.deepEqual(R.tools.hide, ['process-gpt-mcp'])
+  // the allow-list's tool names: a line for every agent action; web pages for research only; files and commands only for the drafts
+  // made as documents (the agent's docx · xlsx skills); never sub-agents (task) nor the agent's question to the person
+  assert.deepEqual(Object.keys(R.tools.allowTools).sort(), agents.sort(), '에이전트 행동마다 허용 목록 한 줄')
+  assert.deepEqual(R.tools.allowTools.research, ['fetch_webpage', 'write_todos'])
+  for (const k of ['meeting', 'review']) assert.deepEqual(R.tools.allowTools[k], ['write_todos'], k)
+  for (const k of ['proposal', 'quote']) assert.ok(['read_file', 'write_file', 'execute'].every((x) => R.tools.allowTools[k].includes(x)), k)
+  for (const [k, xs] of Object.entries(R.tools.allowTools)) {
+    for (const x of ['task', 'request_human_input', 'fetch_webpage'].filter((n) => k !== 'research' || n !== 'fetch_webpage')) assert.ok(!xs.includes(x), `${k}: ${x}`)
+    for (const x of xs) assert.ok(!R.tools.hideTools.includes(x), `${k}: ${x} 숨김과 겹치지 않음`)
+  }
   // Lite's own connectors: a tool that reads, or one that writes — every one is decided (a new one fails here until it is)
   const READS = new Set(['slack_list_channels', 'slack_read_channel', 'github_search_issues', 'github_list_prs', 'notion_search', 'notion_read_page',
     'calendar_find_events', 'gmail_search', 'gmail_read', 'gmail_attachment_read', 'drive_search', 'drive_read', 'drive_list',
@@ -242,23 +255,30 @@ test('MF-U-02 기본 스킬의 표: 에이전트 행동마다 남길 서버를 �
   assert.ok(config.hiddenTools.length + R.tools.hideTools.length <= HIDDEN_MAX, '에이전트가 읽는 길이 안')
 })
 
-test('MF-U-03 회사 에이전트의 서버 목록을 읽지 못하면 턴을 시작하지 않는다(503 tools_unknown) — 읽으면 그 목록에서 정한다', async () => {
+test('MF-U-03 회사 에이전트의 서버 목록을 읽지 못하면(503 tools_unknown) · 에이전트 서비스가 허용 목록을 읽는다고 말하지 않으면(503 tools_unsupported) 턴을 시작하지 않는다 — 읽으면 그 목록에서 정한다', async () => {
   const R = F.followRules(SKILL)
-  await assert.rejects(F.followTools('research', R, { attached: { names: ['pgpt-slack'], known: false } }), (e) => e.status === 503 && e.code === 'tools_unknown')
-  const t = await F.followTools('research', R, { attached: { names: ['pgpt-browser', 'acme-crm'], known: true } })
+  await assert.rejects(F.followTools('research', R, { attached: { names: ['pgpt-slack'], known: false, capabilities: CAPS } }), (e) => e.status === 503 && e.code === 'tools_unknown')
+  // (a service that reads only the hidden lists, or says nothing: its built-in tools would not be held to the turn)
+  for (const capabilities of [undefined, [], ['hidden_tool_servers', 'hidden_tools'], ['allowed_tools']]) {
+    await assert.rejects(F.followTools('research', R, { attached: { names: ['pgpt-browser'], known: true, capabilities } }),
+      (e) => e.status === 503 && e.code === 'tools_unsupported' && /도구만 골라 주는 기능을 지원하지 않아 시작하지 않았어요/.test(e.message), String(capabilities))
+  }
+  const t = await F.followTools('research', R, { attached: { names: ['pgpt-browser', 'acme-crm'], known: true, capabilities: CAPS } })
   assert.ok(t.servers.includes('acme-crm'))
   assert.ok(!t.servers.includes('pgpt-browser'))
+  assert.deepEqual(t.allow, { servers: ['pgpt-browser'], tools: ['fetch_webpage', 'write_todos'] })
   // (the company's own list, and deepagents' common list, read by the checker: a row that cannot be read, a common list that does not
   // answer, or a deepagents without the list (404 — null here) is not known: the turn does not start)
   const { agentToolsChecker, attachedServers } = await import('../lib/agentTools.js')
   const ck = (o) => agentToolsChecker({ hubServers: async () => null, log: () => {}, ...o })
   assert.deepEqual(await attachedServers('t1', { checker: ck({ readTenant: async () => ({ 'acme-crm': {}, 'pgpt-folders': {} }), commonServers: async () => new Set(['pgpt-browser', 'pgpt-folders']) }) }),
-    { names: ['acme-crm', 'pgpt-browser', 'pgpt-folders'], known: true })
-  assert.deepEqual(await attachedServers('t1', { checker: ck({ readTenant: async () => null, commonServers: async () => null }) }), { names: [], known: false })
-  assert.deepEqual(await attachedServers('t1', { checker: ck({ readTenant: async () => null, commonServers: async () => new Set() }) }), { names: [], known: true })
+    { names: ['acme-crm', 'pgpt-browser', 'pgpt-folders'], known: true, capabilities: [] })
+  assert.deepEqual(await attachedServers('t1', { checker: ck({ readTenant: async () => null, commonServers: async () => null }) }), { names: [], known: false, capabilities: [] })
+  assert.deepEqual(await attachedServers('t1', { checker: ck({ readTenant: async () => null, commonServers: async () => new Set() }) }), { names: [], known: true, capabilities: [] })
+  assert.deepEqual((await attachedServers('t1', { checker: ck({ readTenant: async () => null, commonServers: async () => Object.assign(new Set(['pgpt-browser']), { capabilities: CAPS }) }) })).capabilities, CAPS)
   // (a server the company switched off is not loaded — nor a common one its entry {enabled: false} switches off)
   assert.deepEqual(await attachedServers('t1', { checker: ck({ readTenant: async () => ({ 'acme-crm': { enabled: false }, 'pgpt-folders': { enabled: false }, 'erp-gateway': { url: 'http://x' } }),
-    commonServers: async () => new Set(['pgpt-browser', 'pgpt-folders']) }) }), { names: ['erp-gateway', 'pgpt-browser'], known: true })
+    commonServers: async () => new Set(['pgpt-browser', 'pgpt-folders']) }) }), { names: ['erp-gateway', 'pgpt-browser'], known: true, capabilities: [] })
   assert.equal((await attachedServers('t1', { checker: ck({ readTenant: async () => { throw new Error('db down') }, commonServers: async () => null }) })).known, false)
   assert.equal((await attachedServers('t1', { checker: ck({ readTenant: async () => ({}), commonServers: async () => { throw new Error('timeout') } }) })).known, false)
 })
@@ -317,6 +337,27 @@ test('MF-U-06 요청의 숨길 목록: 회사 것(설정)이 먼저, 턴의 것�
   assert.equal(meta.hiddenRun('acme_create_ticket', ['acme-crm'], meta.hiddenLists({ servers: ['acme-crm'] })), 'acme_create_ticket (acme-crm)')
   assert.equal(meta.hiddenRun('fetch_webpage', [], l), '')
   assert.equal(meta.hiddenRun('browser_task', ['pgpt-browser'], l), '')
+  // an allow-list (extra.allow): both keys go out, even empty — names cleaned, once each; none without it
+  const al = { tools: ['request_human_input'], servers: ['acme-crm'], allow: { servers: ['pgpt-browser', ' '], tools: ['fetch_webpage', 'fetch_webpage', 'write_todos'] } }
+  const am = meta.agentMetadata({ client: 'x' }, al)
+  assert.deepEqual(am.allowed_tool_servers, ['pgpt-browser'])
+  assert.deepEqual(am.allowed_tools, ['fetch_webpage', 'write_todos'])
+  assert.ok(am.hidden_tools.includes('request_human_input') && am.hidden_tool_servers.includes('acme-crm'), '숨김 목록도 함께')
+  assert.deepEqual(meta.agentMetadata({ client: 'x' }, { allow: { servers: [], tools: [] } }).allowed_tools, [], '빈 허용 목록도 보낸다')
+  assert.ok(!('allowed_tools' in m) && !('allowed_tool_servers' in m), '허용 목록이 없으면 키도 없다')
+  assert.equal(meta.hiddenLists({ allow: { tools: Array.from({ length: 51 }, (_, i) => `t${i}`) } }).over, true, '허용 목록도 50개까지')
+  // after the fact: a tool the allow-list does not give — by none of its names, from none of its servers
+  const ll = meta.hiddenLists(al)
+  assert.equal(meta.hiddenRun('fetch_webpage', [], ll), '')
+  assert.equal(meta.hiddenRun('browser_task', ['pgpt-browser'], ll), '')
+  assert.equal(meta.hiddenRun('pgpt-browser_browser_task', [], ll), 'pgpt-browser_browser_task', '서버를 말하지 않은 MCP 도구')
+  assert.equal(meta.hiddenRun('write_file', [], ll), 'write_file')
+  assert.equal(meta.hiddenRun('request_human_input', [], ll), 'request_human_input', '숨김이 이긴다')
+  assert.equal(meta.hiddenRun('acme_lookup', ['acme-crm'], ll), 'acme_lookup (acme-crm)')
+  // two allow-lists for one turn: what both give
+  assert.deepEqual(meta.bothAllow({ servers: ['a', 'b'], tools: ['x', 'y'] }, { servers: ['b'], tools: ['y', 'z'] }), { servers: ['b'], tools: ['y'] })
+  assert.deepEqual(meta.bothAllow(null, { servers: ['b'], tools: [] }), { servers: ['b'], tools: [] })
+  assert.equal(meta.bothAllow(null, undefined), null)
 })
 
 test('MF-U-07 할 일 줄에는 보낸 사람이 쓴 글이 없다: 도메인도 자료 블록에만 — 이름은 60자까지, 도메인은 63자 이하의 호스트 이름만', () => {
@@ -409,7 +450,7 @@ test('MF-U-09 「Lite 가 아는 것」은 따로 자료 블록: 같은 턴의 �
   assert.match(F.followClosing(), /사람에게 묻지 마세요/)
 })
 
-test('MF-U-10 버튼 턴의 숨길 목록: 행동의 목록에 사람에게 묻는 도구(request_human_input)를 더하고, 회사 것과 합쳐 50개까지 — 51개면 시작하지 않는다(503 tools_over, 한국어)', async () => {
+test('MF-U-10 버튼 턴의 숨길 목록: 행동의 목록에 사람에게 묻는 도구(request_human_input)를 더하고(허용 목록에서는 뺀다), 회사 것과 합쳐 50개까지 — 51개면 시작하지 않는다(503 tools_over, 한국어)', async () => {
   const { config } = await import('../config.js')
   const meta = await import('../lib/agentMeta.js')
   const { ASK_TOOL } = await import('../lib/hitlResume.js')
@@ -418,6 +459,9 @@ test('MF-U-10 버튼 턴의 숨길 목록: 행동의 목록에 사람에게 묻�
   assert.deepEqual(h.tools, ['folder_put', ASK_TOOL])
   assert.equal(ASK_TOOL, 'request_human_input')
   assert.deepEqual(F.followTurnHide({ tools: [ASK_TOOL] }).tools, [ASK_TOOL], '한 번만')
+  // the allow-list goes with it always (none given: nothing), without the agent's question to the person
+  assert.deepEqual(h.allow, { servers: [], tools: [] })
+  assert.deepEqual(F.followTurnHide({ allow: { servers: ['pgpt-browser'], tools: ['fetch_webpage', ASK_TOOL] } }).allow, { servers: ['pgpt-browser'], tools: ['fetch_webpage'] })
   // exactly as many as the agent reads: sent; one more: not
   const free = (n, p) => Array.from({ length: n }, (_, i) => `${p}-${i}`)
   const toolsAt50 = free(meta.HIDDEN_MAX - config.hiddenTools.length - 1, 'tool')
@@ -461,15 +505,18 @@ test('MF-U-13 후속 작업의 대화: 서버가 만든 mail-<일>-<20자리>, �
   assert.equal(F.followKeyOf(F.followConvId('nda-check')), 'nda-check')
   // not a follow-up's: the mail's drafts' conversation, the chat's own, nothing
   for (const x of [`mail-${'a'.repeat(24)}`, 'mail-research-ABCDEF0123456789ABCD', 'c-1234', '', null, undefined]) assert.equal(F.followKeyOf(x), null, String(x))
-  assert.equal(await F.convTools('c-1234', { skill: SKILL, attached: { names: ['acme-crm'], known: true } }), null)
+  assert.equal(await F.convTools('c-1234', { skill: SKILL, attached: { names: ['acme-crm'], known: true, capabilities: CAPS } }), null)
   // a follow-up's: the action's lists, made afresh from the skill and the servers the agent loads now
-  const t = await F.convTools(c, { skill: SKILL, attached: { names: ['pgpt-browser', 'acme-crm'], known: true } })
+  const t = await F.convTools(c, { skill: SKILL, attached: { names: ['pgpt-browser', 'acme-crm'], known: true, capabilities: CAPS } })
   assert.deepEqual(t.servers, ['acme-crm', 'process-gpt-mcp'])
   assert.ok(t.tools.includes('send_mail_as_me'))
   assert.ok(!t.tools.includes('request_human_input'), '이어지는 턴은 사람이 보고 있으니 물을 수 있다')
-  const m = await F.convTools(F.followConvId('meeting'), { skill: SKILL, attached: { names: ['pgpt-browser'], known: true } })
+  assert.deepEqual(t.allow, { servers: ['pgpt-browser'], tools: ['fetch_webpage', 'write_todos', 'request_human_input'] }, '허용 목록에 사람에게 묻는 도구도')
+  const m = await F.convTools(F.followConvId('meeting'), { skill: SKILL, attached: { names: ['pgpt-browser'], known: true, capabilities: CAPS } })
   assert.ok(m.servers.includes('pgpt-browser'), '회의 잡기는 브라우저도 숨김')
+  assert.deepEqual(m.allow, { servers: [], tools: ['write_todos', 'request_human_input'] })
   await assert.rejects(F.convTools(c, { skill: SKILL, attached: { names: [], known: false } }), (e) => e.status === 503 && e.code === 'tools_unknown')
+  await assert.rejects(F.convTools(c, { skill: SKILL, attached: { names: [], known: true, capabilities: [] } }), (e) => e.status === 503 && e.code === 'tools_unsupported')
   // a person with such a conversation (context_threads): rows that name one, none, or a read that fails (yes)
   const rows = (list) => ({ q: async (sql, params) => { assert.match(sql, /from context_threads where tenant_id=\$1 and user_id=\$2/); assert.equal(params[1], 'u-1'); return list.map((x) => ({ conversation_id: x })) } })
   assert.equal(await F.followConvNear('u-1', rows([c])), true)

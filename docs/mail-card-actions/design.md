@@ -4,6 +4,50 @@
 
 메일 시트의 「이 메일로」 줄과 그 줄의 에이전트 작업(이 회사 알아보기 · 회의 잡기 · 제안서 초안 · 견적서 초안 · 검토해서 정리)은 2026-11-24에 추가됐다(스펙의 Purpose). 이 노트에는 그 뒤의 변경 사항을 날짜별로 적는다.
 
+## 2026-12-04 후속 작업 턴은 허용 목록으로 — 에이전트 서비스의 기본 도구까지
+
+ADR: `openspec/changes/archive/2026-12-04-mail-follow-allowlist/design.md` · 작업 보드 M-1204-18 · 에이전트 서비스 uengine-oss/process-gpt-deepagents#20
+
+### 정한 것
+
+아래 절(같은 날 앞선 변경)의 숨김 목록은 목록에 적힌 것만 빼므로, 에이전트 서비스가 스스로 붙이는 기본 도구(웹 페이지 읽기 · 파일 · 명령 실행 · 서브에이전트 · 사람에게 묻기)와 목록에 없는 서버는 그 턴에 남았다. 이제 후속 작업 턴에는 「이것만 쓴다」는 허용 목록을 함께 보낸다. 에이전트 서비스(deepagents#20)는 허용 목록을 도구 서버의 도구와 기본 도구에 모두 적용한다. 허용 목록을 읽는다고 알리지 않는 에이전트 서비스에는 후속 작업 턴을 보내지 않는다.
+
+### 바꾼 것
+
+- **스킬 규칙 `follow.tools.allowTools`**: 작업의 key → 그 작업이 쓰는 도구 이름(에이전트 서비스의 기본 도구 포함). 기본 표:
+
+  | 일 | 남기는 서버 | 쓰는 도구 이름 |
+  |---|---|---|
+  | 이 회사 알아보기 | `pgpt-browser` | `fetch_webpage` · `write_todos` |
+  | 회의 잡기 · 검토해서 정리 | 없음 | `write_todos` |
+  | 제안서 초안 · 견적서 초안 | 없음 | `write_todos` · `ls` · `read_file` · `glob` · `grep` · `write_file` · `edit_file` · `execute`(docx · xlsx 스킬) |
+  | 회사가 더한 일 · `allowTools`가 없는 회사 스킬 | 없음 | 없음 |
+
+- **요청 metadata**: `allowed_tool_servers`는 남기는 서버이고, `allowed_tools`는 `allowTools`에서 `hideTools`와 사람에게 묻는 도구를 뺀 것이다. 비어 있어도 두 키를 모두 보낸다. 숨김 목록은 그대로 함께 보낸다(`lib/agentMeta.js` — `hiddenLists`가 `allow`도 돌려주고, `hiddenMeta`가 두 키를 싣는다. 허용 목록도 50개까지).
+- **지원 확인**: `lib/agentTools.js serverNames`가 `/mcp/common` 응답의 `capabilities`를 서버 이름과 함께 돌려준다. `followTools`는 `allowed_tool_servers` · `allowed_tools`가 없으면 503 `tools_unsupported`(「에이전트 서비스가 이 일에 쓸 도구만 골라 주는 기능을 지원하지 않아 시작하지 않았어요. 관리자에게 에이전트 서비스 업데이트를 부탁해 주세요.」)로 답한다. 카드와 채팅에는 아무것도 남지 않는다.
+- **그 대화로 가는 다음 턴**: `convTools`의 허용 목록은 그 작업의 허용 목록에 `request_human_input`을 더한 것이다. `delegate`는 이 목록과 보내는 쪽이 준 허용 목록에 모두 있는 것만 쓴다(`bothAllow`). 에이전트 서비스가 허용 목록을 지원하지 않아 보내지 않은 턴에는 그 이유를 답으로 남긴다.
+- **턴 중 확인**: `hiddenRun`은 허용 목록 밖의 도구(허용한 이름도 아니고 허용한 서버의 도구도 아닌 것)가 시작되어도 이름을 돌려주고, 후속 작업 턴은 멈춘다. 에이전트 서비스가 먼저 거르므로 두 번째 확인이다.
+
+### 고른 것과 고르지 않은 것
+
+- **제안서 · 견적서에 파일 도구와 `execute`를 둔다 vs 마크다운만 쓰게 한다.** 프롬프트와 스펙은 에이전트의 docx · xlsx 스킬로 문서를 만들게 한다. 그 스킬은 스킬 파일을 읽고 스크립트를 실행한다. 문서 파일이 필요 없는 회사는 `allowTools`에서 뺀다.
+- **지원하지 않으면 시작하지 않는다 vs 숨김 목록만으로 시작한다.** 숨김 목록만으로는 기본 도구가 그 턴에 붙는다. 다시 누르면 되는 작업이므로 시작하지 않는다(공통 목록 캐시 1분).
+- **숨김 목록도 계속 보낸다.** 허용 목록과 숨김 목록이 겹치면 숨김을 따르므로 결과는 같고, 모든 요청에 붙는 회사 설정의 숨김 목록에 예외를 만들지 않는다.
+- **`write_todos`는 모든 작업에 둔다.** 그 턴 안의 할 일 목록이라 턴 밖에 남는 것이 없다.
+
+### 측정 · 확인
+
+| 무엇 | 결과 |
+|---|---|
+| Lite 서버 시험 | `mailFollow.test.js` · `agentTools.test.js` 48개, `mailFollow.integration.test.js` 10개 통과 |
+| Lite 화면 시험 | `mail-follow-up.spec.js` 7개 통과(F-MF-02가 허용 목록 확인) |
+| deepagents#20 | `tests/test_request_allowlist.py` 22개 · 관련 파일 55개 통과(실제 `build_agent` + 대본 모델로 허용한 도구만 보임 · 허용하지 않은 `write_file`은 실행되지 않음 · 숨긴 `request_human_input`이 빠짐) |
+
+### 남은 일
+
+- 운영 반영 순서: deepagents 이미지(#20)를 먼저 올리고 롤아웃이 끝난 뒤 Lite를 올린다(채팅 승인 뒤). 순서가 바뀌면 후속 작업 단추가 503 `tools_unsupported`로 답한다.
+- 실제 모델과 실제 deepagents로 허용 목록이 적용된 알아보기 · 제안서 턴을 한 번씩 확인한다(운영 반영 뒤).
+
 ## 2026-12-04 후속 작업은 해당 작업만의 대화에서 필요한 도구만으로 실행하고, 외부에서 온 글은 자료로 넣는다
 
 ADR: `openspec/changes/archive/2026-12-04-mail-follow-tools/design.md` · 작업 보드 M-1204-11
