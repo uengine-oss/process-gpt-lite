@@ -112,6 +112,8 @@ async function act(choice) {
     <p v-else class="who">{{ n.process }}<template v-if="n.role"> · {{ n.role }}</template> · {{ when }}</p>
     <p v-if="ctxShown" class="ctx">{{ ctxShown }}</p>
     <p v-if="localRun" class="lrun" :class="localRun.state" data-test="notice-local-run"><span class="dot" />{{ localRun.label }} · {{ localRun.state === 'queued' ? 'PC 앱이 켜지면 시작' : localRun.state === 'running' ? `실행 중${localRun.device ? ` (${localRun.device})` : ''}` : '보냄' }}<template v-if="localRun.lines?.length"> — {{ localRun.lines.at(-1).text }}</template></p>
+    <!-- an invitation into a project: what accepting means — the room's earlier conversation and outputs are shown too (server lib/projectMembers.js invite) -->
+    <p v-if="n.type === 'project_invite' && n.text" class="ctx" data-test="project-invite-says">{{ n.text }}</p>
     <!-- a step to decide: the earlier steps' outputs open right here (IeumOffice · ArtCraft) -->
     <StepOutputs v-if="n.type === 'workitem' && n.todoId" :todo-id="n.todoId" />
     <!-- 팀 맥락 공유: 팀원의 참고 요청은 이 카드에서 바로 허락·거절(깊이·기간·뺄 턴) -->

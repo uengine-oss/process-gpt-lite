@@ -17,7 +17,8 @@ export function projectMemberRoutes(auth) {
   const r = express.Router()
   r.get('/threads/:id/members', auth, (req, res) => send(res, (async () => {
     const t = await PM.projectFor(req.user.id, req.params.id)
-    if (!t || t.kind !== 'project') throw Object.assign(new Error('not found'), { status: 404 })
+    // (not in this project — or no such project: the same 404 either way)
+    if (!t || t.kind !== 'project') throw PM.notFound()
     const m = await PM.membersOf(t)
     return { ...m, me: { mine: !t.member, member: !!t.member }, ready: PM.ready() }
   })()))

@@ -52,7 +52,8 @@ const real = {
     const [m] = await q(`select * from pro_messages where thread_id=$1 and kind='file' and content->'private'->>'key'=$2 order by created_at desc limit 1`, [threadId, key])
     return m || null
   },
-  thread: async (userId, id) => (await import('./store.js')).getThread(userId, id),
+  // (the person's own room, or a project they are a member of — lib/projectMembers.js turnThread)
+  thread: async (userId, id) => (await import('./projectMembers.js')).turnThread(userId, id),
   post: async (userId, threadId, content) => (await import('./store.js')).addMessage(userId, threadId, 'agent', 'file', content),
   exists: (key) => P.exists(key),
   put: (key, buf, type) => P.put(key, buf, type),

@@ -5,6 +5,8 @@
 //            leaves (나가기 — asked once more); 「사람 초대」
 //   pick     the messenger's people picker (team/PeoplePicker.vue) — teammates not in the project yet, several at once
 //   sent     「… 님께 초대를 보냈어요」 — each of them gets a card on Home and joins once they accept
+// The one invited sees the room's earlier conversation and outputs too (said before inviting). An invitation a member sends gives no folder
+// role — only the owner's does (said to a member here).
 // Inviting is 함께 함 (the people work in this room with the same AI from now on) — not 인계 · 넘기기 (the work becomes someone else's) and
 // not 답 공유 (one answer goes to a room): design docs/project-members/design.md.
 import { ref, computed, onMounted, nextTick } from 'vue'
@@ -82,6 +84,8 @@ async function out(p) {
 const sentNames = computed(() => (sent.value?.invited || []).map((p) => p.name).filter(Boolean).join(', '))
 const already = computed(() => (sent.value?.already || []).filter((p) => p.state === 'accepted').map((p) => p.name).join(', '))
 const waiting = computed(() => (sent.value?.already || []).filter((p) => p.state === 'invited').map((p) => p.name).join(', '))
+// (taken out by the owner: only the owner invites them again — server lib/projectMembers.js)
+const removed = computed(() => (sent.value?.already || []).filter((p) => p.state === 'removed').map((p) => p.name).join(', '))
 </script>
 
 <template>
@@ -109,7 +113,9 @@ const waiting = computed(() => (sent.value?.already || []).filter((p) => p.state
               </button>
             </div>
           </div>
-          <p class="says">초대한 사람은 수락하면 이 프로젝트의 대화를 함께 보고, 같은 AI 에게 일을 맡겨요. 계획은 주인만 고쳐요.</p>
+          <p class="says">초대한 사람은 수락하면 이 프로젝트의 대화를 함께 보고, 같은 AI 에게 일을 맡겨요. 원칙은 주인만 고쳐요.</p>
+          <p class="says" data-test="project-invite-history">초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.</p>
+          <p v-if="data && !mine" class="says" data-test="project-invite-no-folder">내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 · 폴더 권한은 주인이 초대할 때만 함께 가요.</p>
           <p v-if="err" class="err" data-test="project-invite-error">{{ err }}</p>
           <footer><button class="go press" data-test="project-invite-open-pick" @click="toPick"><Icon name="plus" :size="15" /> 사람 초대</button></footer>
         </template>
@@ -117,6 +123,7 @@ const waiting = computed(() => (sent.value?.already || []).filter((p) => p.state
         <template v-else-if="step === 'pick'">
           <PeoplePicker class="pick" :people="people" :exclude="exclude" :busy="busy === 'invite'" title="프로젝트에 함께할 팀원 (여럿 고를 수 있어요)"
             confirm="초대하기" empty="초대할 수 있는 팀원이 없어요." @confirm="invite" @cancel="step = 'members'" />
+          <p class="says" data-test="project-invite-history">초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.</p>
           <p v-if="err" class="err" data-test="project-invite-error">{{ err }}</p>
         </template>
 
@@ -124,6 +131,7 @@ const waiting = computed(() => (sent.value?.already || []).filter((p) => p.state
           <p v-if="sentNames" class="sent" data-test="project-invite-sent"><Icon name="check" :size="17" /><span>{{ sentNames }} 님께 초대를 보냈어요</span></p>
           <p v-if="already" class="says">{{ already }} 님은 이미 함께하고 있어요</p>
           <p v-if="waiting" class="says">{{ waiting }} 님은 초대를 받고 아직 수락 전이에요</p>
+          <p v-if="removed" class="says" data-test="project-invite-removed">{{ removed }} 님은 프로젝트 주인만 다시 초대할 수 있어요</p>
           <p class="says">받는 사람의 홈에 초대 카드가 가요. 수락하면 이 프로젝트에 함께해요.</p>
           <footer><button class="go press" data-test="project-invite-done" @click="close">닫기</button></footer>
         </template>

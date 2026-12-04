@@ -20,7 +20,8 @@
 import crypto from 'node:crypto'
 import { q, admin } from './supa.js'
 import { emit } from './bus.js'
-import { getThread } from './store.js'
+// (the room the agent's turn runs in: the person's own, or a project they are a member of — their own mail card goes there: lib/projectMembers.js)
+import { turnThread as getThread } from './projectMembers.js'
 import { L } from './lang.js'
 import * as turns from './turns.js'
 import { addresses, formatAddress, recipients, originalOf, sendMode, buildReply, gmail, gmailSend, imapDraft, imapClient, parsed,

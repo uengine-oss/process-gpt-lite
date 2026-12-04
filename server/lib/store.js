@@ -1,7 +1,7 @@
 import { q } from './supa.js'
 import { emit } from './bus.js'
 import { L } from './lang.js'
-import { audienceOf, recipients } from './projectAudience.js'
+import { audienceOf, recipients, memberView } from './projectAudience.js'
 import { person } from './people.js'
 
 export async function mainThread(userId) {
@@ -16,18 +16,21 @@ export const getThread = async (userId, id) =>
 
 // A room's new line goes to whoever acted; in a project shared with others (sql/077, lib/projectMembers.js) to its owner and every member who
 // accepted too — the room is one 단톡방 (spec project-room 「프로젝트를 여럿이」). Any other room: to whoever acted, as always.
+// (a room's own row — a 'thread' event — reaches a member without its internal ids: memberView)
 async function fanout(userId, threadId, type, data) {
   const a = threadId ? await audienceOf(threadId).catch(() => null) : null
   if (a?.kind !== 'project') return emit(userId, type, data)
-  for (const id of recipients({ actor: userId, owner: a.owner, members: a.members })) emit(id, type, data)
+  for (const id of recipients({ actor: userId, owner: a.owner, members: a.members })) emit(id, type, type === 'thread' && id !== a.owner ? memberView(data) : data)
 }
 export { fanout as emitToRoom }
 
-// who wrote a person's line in a project shared with others ({id, name} — the others' screens show their face and name on it)
+// who wrote a person's line in a project shared with others ({id, name} — the others' screens show their face and name on it). A line by
+// anyone but the owner always carries it — a member's first line too, whatever this server last read of the room's members
 async function byOf(userId, threadId, role, content) {
   if (role !== 'user' || !userId || content?.by) return null
-  const a = await audienceOf(threadId).catch(() => null)
-  if (a?.kind !== 'project' || !a.members?.length) return null
+  // (not caught: a line whose room could not be read is not written as anyone's)
+  const a = await audienceOf(threadId)
+  if (a?.kind !== 'project' || (!a.members?.length && String(userId) === String(a.owner))) return null
   const p = await person(userId).catch(() => null)
   return { id: String(userId), name: p?.name || '' }
 }

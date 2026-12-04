@@ -25,6 +25,16 @@ export function noteMissing(e) {
 // the table answered: it is there now
 export const noteFound = () => { noTableAt = 0 }
 
+// What a member's screen gets of a project's row (the project list, a 'thread' event): not the agent's conversation id or the row's other
+// internal ids — those are the owner's (a conversation is reached only from inside the project's room: lib/ownConversations.js)
+const INTERNAL = ['conversation_id', 'ref', 'share_ref']
+export function memberView(thread) {
+  if (!thread || typeof thread !== 'object') return thread
+  const out = { ...thread }
+  for (const k of INTERNAL) delete out[k]
+  return out
+}
+
 // the ids a line goes to: whoever acted first (their own page shows it at once), then the owner and the members — each once
 export function recipients({ actor = null, owner = null, members = [] } = {}) {
   return [...new Set([actor, owner, ...(members || [])].filter(Boolean).map(String))]
@@ -37,7 +47,8 @@ export async function audienceOf(threadId) {
   if (!id) return null
   const c = cache.get(id)
   if (c && Date.now() - c.at < c.ttl) return c
-  const [t] = await q('select user_id::text as owner, kind from pro_threads where id=$1', [id]).catch(() => [])
+  // (a failed read throws: a line is not written without knowing whose room it is in — lib/store.js byOf)
+  const [t] = await q('select user_id::text as owner, kind from pro_threads where id=$1', [id])
   if (!t) return null
   let members = []
   if (t.kind === 'project' && !tableMissing()) {

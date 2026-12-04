@@ -4308,7 +4308,7 @@
   "초대 취소": "Cancel invitation",
   "정말 나가기": "Leave now",
   "정말 빼기": "Remove now",
-  "초대한 사람은 수락하면 이 프로젝트의 대화를 함께 보고, 같은 AI 에게 일을 맡겨요. 계획은 주인만 고쳐요.": "People you invite, once they accept, see this project's conversation with you and give work to the same AI. Only the owner edits the plan.",
+  "초대한 사람은 수락하면 이 프로젝트의 대화를 함께 보고, 같은 AI 에게 일을 맡겨요. 원칙은 주인만 고쳐요.": "People you invite, once they accept, see this project's conversation with you and give work to the same AI. Only the owner edits the principles.",
   "사람 초대": "Invite people",
   "프로젝트에 함께할 팀원 (여럿 고를 수 있어요)": "Teammates to join the project (pick several)",
   "받는 사람의 홈에 초대 카드가 가요. 수락하면 이 프로젝트에 함께해요.": "Each of them gets an invitation card on Home and joins this project once they accept.",
@@ -4317,7 +4317,9 @@
   "수락": "Accept",
   "이 프로젝트에 사람 초대": "Invite people to this project",
   "답 하나가 아니라 프로젝트에 함께하도록 초대해요": "Invite them into the project itself, not just this one answer",
-  "계획은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요": "Only the project owner edits the plan · you can read it"
+  "원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요": "Only the project owner edits the principles · you can read them",
+  "초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.": "Once invited, they also see this project's earlier conversation and outputs.",
+  "내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 · 폴더 권한은 주인이 초대할 때만 함께 가요.": "People you invite don't get edit rights on the project's folder · folder rights come only with the owner's invitation."
  },
  "patterns": [
   [
@@ -9521,6 +9523,10 @@
    "This project works in the shared folder \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
   ],
   [
+   "이 프로젝트는 여러 사람이 함께 써요. 옮긴 뒤에는 {0}명({1})도 이 대화의 지난 내용이나 앞으로 만드는 것을 볼 수 있어요.",
+   "This project is shared with others. Once moved, {0} people ({1}) can also see this conversation's earlier messages or what it makes from now on."
+  ],
+  [
    "이 대화는 프로젝트 「{0}」로 옮겼어요 · 보낸 말은 입력창에 다시 넣었어요",
    "This conversation moved to the project \"{0}\" · what you sent is back in the box"
   ],
@@ -9891,6 +9897,10 @@
   [
    "{0} 님은 초대를 받고 아직 수락 전이에요",
    "{0} invited already, not accepted yet"
+  ],
+  [
+   "{0} 님은 프로젝트 주인만 다시 초대할 수 있어요",
+   "Only the project owner can invite {0} again"
   ],
   [
    "{0}님의 프로젝트",

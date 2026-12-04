@@ -121,8 +121,10 @@ export async function listFor(me) {
       out.push({ id: n.id, type: 'ai_ask', kind: A.kindOf(at, card), title: n.title, text: n.description, at: n.time_stamp, url: n.url, place: await A.placeOf(at.threadId, at.cardId) })
     } else if (n.type === 'project_invite') {
       // an invitation into a project (lib/projectMembers.js): 「수락」 · 「거절」 on the card; one already answered (here, on another device, or
-      // taken back by the project's owner) is checked off, not listed
-      const inv = await import('./projectMembers.js').then((PM) => PM.inviteOf(n.url, me.id)).catch(() => null)
+      // taken back by the project's owner) is checked off, not listed — one that could not be read just now (a passing database error) is
+      // neither listed nor checked off: it is read again next time
+      const inv = await import('./projectMembers.js').then((PM) => PM.inviteOf(n.url, me.id)).catch((e) => { console.warn('[project-members] invite card', e.message); return undefined })
+      if (inv === undefined) continue
       if (!inv) { await q('update notifications set is_checked=true where id=$1', [n.id]); continue }
       out.push({ id: n.id, type: 'project_invite', title: n.title, text: n.description, at: n.time_stamp, url: n.url, project: inv, ...(n.from_name || n.from_user_id ? { from: n.from_name || n.from_user_id } : {}) })
     } else {
@@ -176,7 +178,11 @@ export async function act(me, id, { choice } = {}) {
     const PM = await import('./projectMembers.js')
     const threadId = PM.parseInviteUrl(n.url)
     try { return { ...(await PM.answer(me, threadId, choice)), done: true } } catch (e) {
-      if (e.status === 503) return { done: false, error: e.message, code: e.code || null }
+      // (the card goes only when the invitation is settled for good — answered already, taken back, void; a passing error keeps it)
+      if (![404, 409, 410].includes(e.status)) {
+        if (!e.status) console.warn('[project-members] answer', e.message)
+        return { done: false, error: e.status ? e.message : L('지금은 답하지 못했어요. 잠시 뒤에 다시 눌러 주세요.', "Couldn't answer just now. Try again in a moment."), code: e.code || null }
+      }
       await check(n)
       return { done: true, error: e.message, code: e.code || null }
     }

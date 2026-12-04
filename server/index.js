@@ -713,7 +713,8 @@ app.use('/api', threadFolderRoutes(auth))
 // 방 규칙(lib/roomRules.js): 이 방에 걸린 약속을 보고 끈다
 app.get('/api/threads/:id/rule', auth, async (req, res) => res.json({ rule: await ruleOf(req.user.id, req.params.id).catch(() => null) }))
 // a turn in progress, as the plan card and the progress panel show it (lib/turnPlan.js): the page opened or reloaded mid-turn
-app.use('/api', turnRoutes(auth))
+// (a project's member sees their own turns there — lib/projectMembers.js projectFor)
+app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 // 프로젝트 계획(lib/projectNote.js): GET · PUT /threads/:id/note, POST /threads/:id/note/undo, PUT /threads/:id/rule {skill}
 app.use('/api', projectNoteRoutes(auth))
 // 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
