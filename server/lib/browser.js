@@ -16,7 +16,7 @@ import crypto from 'node:crypto'
 import { chat } from './llm.js'
 import { emit } from './bus.js'
 import { candidates, useItem, putItem, setStatus, audit, normSite, ownerDomain } from './vault.js'
-import { addMessage as addRow, updateMessage as updateRow, setThreadStatus as setThreadRow } from './store.js'
+import { addMessage as addRow, updateMessage as updateRow, setThreadStatus as setThreadRow, privateRoomOf } from './store.js'
 import { q, qQuick, admin } from './supa.js'
 import { decide, sure } from './decide.js'
 import { config } from '../config.js'
@@ -3857,7 +3857,10 @@ export async function uploadAllowed(s, task, f, signal, { ask = judge, wait = wa
 // It is kept private (2026-11-25 review): in the private bucket (lib/privateStore.js), its card has no address — opening it signs one
 // for a moment (lib/fileCards.js openFileCard) — and it goes to another site only as uploadAllowed says.
 export const pdfKey = (userId, id = crypto.randomUUID()) => `browser/${P.seg(config.tenantId)}/${String(userId).toLowerCase()}/${id}/page.pdf`
-export async function pagePdf(d, task, name, { keep = (key, buf) => P.put(key, buf, 'application/pdf'), post = addMessage } = {}) {
+// (the card is the person's own — a private copy: in a room someone else owns, a project shared with them, it goes to their own main chat —
+// lib/store.js privateRoomOf)
+const postPrivate = async (userId, threadId, ...rest) => addMessage(userId, await privateRoomOf(userId, threadId), ...rest)
+export async function pagePdf(d, task, name, { keep = (key, buf) => P.put(key, buf, 'application/pdf'), post = postPrivate } = {}) {
   if (typeof d?.pdf !== 'function') return "error: this browser (the one on the person's PC) cannot save a page as PDF; use another way, or ask the person"
   const data = await d.pdf()
   if (!data?.length) return 'error: the page could not be printed as PDF within the time; look at the page again'

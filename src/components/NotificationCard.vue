@@ -24,7 +24,8 @@ const ctxText = computed(() => String(props.n.context || props.n.text || '').rep
 // the card's words: an agent answer copied into a notice can end in a ```json block (noticeText.js)
 const titleText = computed(() => noticeText(props.n.title, 160) || props.n.title)
 // (a teammate's message names its room below the writer; a 1:1 room named after the writer adds nothing)
-const ctxShown = computed(() => props.n.type === 'chat' && ctxText.value.trim() === String(props.n.from || '').trim() ? '' : noticeText(ctxText.value, 400))
+// (an invitation into a project says its text once, in its own line below — project-invite-says)
+const ctxShown = computed(() => props.n.type === 'project_invite' || (props.n.type === 'chat' && ctxText.value.trim() === String(props.n.from || '').trim()) ? '' : noticeText(ctxText.value, 400))
 
 // phone: a sideways swipe puts the card away (src/swipeAway.js)
 const sw = useSwipeAway(() => app.dismissNotification(props.n))
@@ -114,6 +115,8 @@ async function act(choice) {
     <p v-if="localRun" class="lrun" :class="localRun.state" data-test="notice-local-run"><span class="dot" />{{ localRun.label }} · {{ localRun.state === 'queued' ? 'PC 앱이 켜지면 시작' : localRun.state === 'running' ? `실행 중${localRun.device ? ` (${localRun.device})` : ''}` : '보냄' }}<template v-if="localRun.lines?.length"> — {{ localRun.lines.at(-1).text }}</template></p>
     <!-- an invitation into a project: what accepting means — the room's earlier conversation and outputs are shown too (server lib/projectMembers.js invite) -->
     <p v-if="n.type === 'project_invite' && n.text" class="ctx" data-test="project-invite-says">{{ n.text }}</p>
+    <!-- …and, before anyone accepts, what sharing the room means: what the AI brings in — whoever asked, from their own mail or drive too — everyone sees -->
+    <p v-if="n.type === 'project_invite'" class="ctx shared" data-test="project-invite-shared">함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브에서 가져온 것도 방 사람 모두가 봐요.</p>
     <!-- a step to decide: the earlier steps' outputs open right here (IeumOffice · ArtCraft) -->
     <StepOutputs v-if="n.type === 'workitem' && n.todoId" :todo-id="n.todoId" />
     <!-- 팀 맥락 공유: 팀원의 참고 요청은 이 카드에서 바로 허락·거절(깊이·기간·뺄 턴) -->
@@ -154,6 +157,8 @@ async function act(choice) {
 .who { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; overflow-wrap: anywhere; }
 .ctx { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--text-primary); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* an invitation's line on what sharing the room means: never cut short */
+.ctx.shared { display: block; -webkit-line-clamp: unset; overflow: visible; margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); word-break: keep-all; }
 .lrun { margin: 8px 0 0; font-size: 13px; color: var(--text-secondary); display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lrun .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--color-attention); flex: none; align-self: center; }
 .lrun.running .dot { background: #34c759; animation: pulse 1.6s ease-in-out infinite; }

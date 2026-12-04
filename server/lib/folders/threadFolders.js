@@ -10,7 +10,7 @@ import crypto from 'node:crypto'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { emit } from '../bus.js'
-import { addMessage } from '../store.js'
+import { addMessage, emitToRoom } from '../store.js'
 import { hint as refsHint, slotsOf, underSlot } from './refs.js'
 import * as G from './git.js'
 import * as S from './service.js'
@@ -132,10 +132,11 @@ export async function withFolders(rows) {
   return Promise.all(rows.map(async (r) => ({ ...r, folder: await payloadOf(by.get(String(r.id))).catch(() => null) })))
 }
 
-// the thread again, with its folder, for the page (its 'thread' event)
+// the thread again, with its folder, for the page (its 'thread' event) — to the room's people as every line of it goes (lib/store.js
+// emitToRoom: a member's copy without the row's internal ids — memberView)
 export async function announce(userId, threadId) {
   const [t] = await q('select * from pro_threads where id=$1', [threadId])
-  if (t) emit(userId, 'thread', { ...t, folder: await folderPayload(threadId).catch(() => null) })
+  if (t) await emitToRoom(userId, t.id, 'thread', { ...t, folder: await folderPayload(threadId).catch(() => null) })
 }
 
 async function folderFrom(user, key, need) {
@@ -233,6 +234,32 @@ export async function retitleProject(thread, draft) {
   return rows.length
 }
 
+// ---------- someone else's project: their own folder role ----------
+// A turn of someone who is not the project's owner (an accepted member — lib/projectMembers.js) uses the project's folder only with their
+// own role in that folder, as a 「내 PC」 run does (lib/localAgents/chat.js folderFor): to work on the project's variation, editor; the
+// project's workspace from a template is its owner's only (templates.js mayView) — a member's turn never uses it, nor makes one; to read a
+// folder attached for reference, viewer. The owner's own turns are as before. → true | false
+export async function folderOpenTo(user, thread, link) {
+  if (!link?.folder_id || !user?.id) return false
+  if (thread && String(thread.user_id) === String(user.id) && !thread.member) return true
+  const folder = await S.folderById(link.folder_id)
+  if (!folder || String(folder.tenant_id) !== String(T())) return false
+  const role = await S.roleOf(folder, user)
+  if (!role) return false
+  if (link.mode === 'ref') return S.RANK[role] >= S.RANK.viewer
+  if (link.mode !== 'project') return false
+  const cur = link.variation_id ? await S.variationById(link.variation_id) : null
+  if (TPL.isWorkspace(cur)) return TPL.mayView(cur, user) && LIVE.includes(cur.status) && S.RANK[role] >= S.RANK.runner
+  if ((!cur || !LIVE.includes(cur.status)) && TPL.isTemplate(folder)) return false
+  return S.RANK[role] >= S.RANK.editor
+}
+// what such a turn is told instead of the folder's files: the folder is not open to this person, and what to say if they ask for it
+export const closedFolderNote = (link) => L(`\n\n(이 프로젝트의 공유 폴더 '${link?.name || ''}' 는 이 메시지를 보낸 사람의 폴더 권한으로는 쓸 수 없어서, 이번 턴에서는 그 폴더의 파일을 읽거나 고치지 않아요. 폴더의 파일이 필요하면 이 사람에게 그 폴더의 권한이 없다고 말하고, 폴더 관리자에게 권한을 받아야 한다고 안내하세요.)`,
+  `\n\n(This project's shared folder '${link?.name || ''}' is not open to the person who sent this message with their own folder role, so this turn neither reads nor changes its files. If the folder's files are needed, tell them they do not have access to that folder and that its administrator can give it.)`)
+const closed = (link) => Object.assign(new Error('the project folder is not open to this person'), { closed: { name: link?.name || '' } })
+// the note for a refusal prepareProjectWork threw (closed) — '' for any other
+export const closedHint = (e) => (e?.closed ? closedFolderNote(e.closed) : '')
+
 // ---------- project: its own variation ----------
 const branchOf = (thread, n) => `var/p/${String(thread.id).replace(/-/g, '').slice(0, 8)}${n > 1 ? `-${n}` : ''}`
 export async function ensureProjectVariation(user, thread, link) {
@@ -259,6 +286,8 @@ export async function prepareProjectWork({ user, thread }) {
   if (thread?.kind !== 'project') return null
   const link = await linkOf(thread.id)
   if (link?.mode !== 'project') return null
+  // (someone else's project: only with their own role in its folder — nothing checked out, nothing committed as them otherwise)
+  if (!(await folderOpenTo(user, thread, link))) throw closed(link)
   let conv = thread.conversation_id
   if (!conv) {
     const fresh = crypto.randomUUID().replace(/-/g, '')

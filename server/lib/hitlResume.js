@@ -12,6 +12,9 @@
 //     from the question's own reply buttons (the page names the card: `answers`).
 //   - The plan guard's own question (lib/planGuard.js) has no interrupt waiting — Lite stopped that run — so it is never resumed: it carries
 //     no run_state.
+//   - A question is answered only by the person whose turn asked it (content.ask.by; a question from before it was kept: the room's owner).
+//     In a project several people share (lib/projectMembers.js) another person's message, or a tap on another person's question card, is a
+//     message of its own and resumes nothing — the run that asked waits for its own person.
 import { q } from './supa.js'
 
 export const ASK_TOOL = 'request_human_input'
@@ -37,13 +40,16 @@ export function runStateOf(raw, { question = '', conv = '' } = {}) {
 // of this same work answered before this one ([{q, a}], the newest QA_KEEP). Nothing without a conversation.
 const QA_KEEP = 3
 const qaOf = (list) => (Array.isArray(list) ? list : []).map((x) => ({ q: str(x?.q, 300), a: str(x?.a, 300) })).filter((x) => x.q && x.a).slice(-QA_KEEP)
-export function askResume(parts, { conv = null, request = '', qa = [] } = {}) {
+// by — whose turn asked (the only person whose answer resumes it)
+export function askResume(parts, { conv = null, request = '', qa = [], by = null } = {}) {
   if (!parts?.question) return {}
   const c = str(String(conv ?? ''), 200) || str(parts.run_state?.checkpoint_thread_id, 200)
   if (!c) return {}
   const r = str(String(request ?? ''), REQUEST_CHARS)
   const pairs = qaOf(qa)
-  return { run_state: runStateOf(parts.run_state, { question: parts.question, conv: c }), conv: c, ...(r ? { request: r } : {}), ...(pairs.length ? { qa: pairs } : {}) }
+  const who = by ? String(by) : ''
+  return { run_state: runStateOf(parts.run_state, { question: parts.question, conv: c }), conv: c, ...(r ? { request: r } : {}), ...(pairs.length ? { qa: pairs } : {}),
+    ...(who ? { by: who } : {}) }
 }
 // the questions answered on the way, with this one and its answer: what the next question of the same work keeps (askResume qa)
 export const qaAfter = (ask, answer) => qaOf([...(ask?.qa || []), { q: ask?.question, a: String(answer ?? '') }])
@@ -102,10 +108,11 @@ const recent = `(select * from pro_messages where thread_id=$1 order by created_
 
 // The question conversation `conv` of this thread still waits on, for the person's message `except` (the one being answered now): the
 // thread's last agent word on that conversation, when it is such a question, asked before that message was written (a message written
-// while the turn that asked was still running is not its answer), within resumeHours, and the person has said nothing there since
+// while the turn that asked was still running is not its answer), within resumeHours, and the person has said nothing there since — and
+// `by`, the person whose message it is, is the one whose turn asked it (askedBy)
 // → {id, conv, run_state, question, request, plan, work, title, at} or null
-export async function pendingAsk({ threadId, conv, except = null, hours = resumeHours() }) {
-  if (!threadId || !conv || !except) return null
+export async function pendingAsk({ threadId, conv, except = null, by = null, hours = resumeHours() }) {
+  if (!threadId || !conv || !except || !by) return null
   const c = String(conv)
   const [row] = await q(`select id::text as id, role, kind, content, created_at,
                                 created_at < (select created_at from pro_messages where id::text = $3 and thread_id = $1) as before_said,
@@ -115,29 +122,40 @@ export async function pendingAsk({ threadId, conv, except = null, hours = resume
                             and $2 in (content->>'conv', content->'ask'->>'conv', content->'context'->>'conversationId')
                           order by created_at desc limit 1`, [threadId, c, String(except), hours])
   if (!row || !resumable(row) || String(row.content.ask.conv) !== c || row.before_said !== true || row.within !== true) return null
+  if (String(await askedBy(threadId, row)) !== String(by)) return null
   const [said] = await q(`select 1 from pro_messages where thread_id=$1 and role='user' and created_at > $2 and id::text <> $3
                            and $4 in (content->>'conv', content->'context'->>'conversationId') limit 1`, [threadId, row.created_at, String(except), c])
   return said ? null : ofRow(row)
 }
 
+// whose turn asked this question: content.ask.by; a question kept before that was written down is the room's owner's (rooms were one
+// person's then) → the user id, or null when the room cannot be read
+async function askedBy(threadId, row) {
+  const by = row?.content?.ask?.by
+  if (by) return String(by)
+  const [t] = await q('select user_id::text as id from pro_threads where id=$1', [threadId])
+  return t?.id || null
+}
+
 // The question the person answered from its own reply buttons (cardId — the page's `answers`): the same rule as pendingAsk for that card
-export async function askCard({ threadId, cardId, except = null }) {
-  if (!threadId || !/^[0-9a-f-]{36}$/i.test(String(cardId || ''))) return null
+export async function askCard({ threadId, cardId, except = null, by = null }) {
+  if (!threadId || !by || !/^[0-9a-f-]{36}$/i.test(String(cardId || ''))) return null
   const [row] = await q(`select id::text as id, role, content from pro_messages where id=$1 and thread_id=$2`, [cardId, threadId]).catch(() => [])
   if (!row || !resumable(row)) return null
-  const p = await pendingAsk({ threadId, conv: row.content.ask.conv, except })
+  const p = await pendingAsk({ threadId, conv: row.content.ask.conv, except, by })
   return p?.id === row.id ? p : null
 }
 
 // Whether any question still waits in this thread for the message `except` (a routed message is then routed before it goes, so its turn
 // knows whether it goes to the conversation that asked): the newest few questions, one per conversation, by pendingAsk's rule
-export async function anyWaiting(threadId, { except = null } = {}) {
-  if (!threadId || !except) return false
+// (by: the person whose message it is — only a question their own turn asked waits for them)
+export async function anyWaiting(threadId, { except = null, by = null } = {}) {
+  if (!threadId || !except || !by) return false
   const rows = await q(`select content->'ask'->>'conv' as conv from ${recent}
                          where role='agent' and kind in ('text','doc') and content->'ask' ? 'run_state' and not (content->'ask' ? 'answered')
                            and created_at > now() - $2::float8 * interval '1 hour'
                          order by created_at desc limit 5`, [threadId, resumeHours()])
-  for (const conv of [...new Set(rows.map((r) => r.conv).filter(Boolean))]) if (await pendingAsk({ threadId, conv, except })) return true
+  for (const conv of [...new Set(rows.map((r) => r.conv).filter(Boolean))]) if (await pendingAsk({ threadId, conv, except, by })) return true
   return false
 }
 

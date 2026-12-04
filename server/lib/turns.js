@@ -94,6 +94,18 @@ export const waiting = ({ userId, threadId }) => [...live.values()].filter((x) =
 // yet (a routed turn learns it only from the router: lib/conversationMove.js counts one with none as possibly the conversation it moves)
 // (userId null: every person's turns in that room — a project shared with others)
 export const unsettled = ({ userId = null, threadId }) => [...live.values()].filter((x) => (userId == null || x.userId === userId) && x.threadId === threadId && !x.finished)
+// Someone is out of a room they shared (lib/projectMembers.js — they left, were taken out, or are off the team): every turn of theirs there
+// not finished yet — in its front stage, waiting its place, or running — is stopped (the agent's own stop when the turn set one: t.stopWith,
+// lib/agent.js delegate) and marked gone: nothing more of it is written into that room. → how many
+export function dropPerson({ userId, threadId }) {
+  const list = [...live.values()].filter((x) => String(x.userId) === String(userId) && String(x.threadId) === String(threadId) && !x.finished)
+  for (const t of list) {
+    t.gone = true
+    if (typeof t.stopWith === 'function') Promise.resolve().then(() => t.stopWith()).catch(() => t.abort.abort())
+    else { t.stopped = true; t.abort.abort() }
+  }
+  return list.length
+}
 // This person's agent turns under way (delegate marks them: t.agent), oldest first — a tool the agent calls back with only the person's
 // token (lib/mailOut.js: the 「보낼 메일」 card) finds the chat it belongs in here
 export const agentTurnsOf = (userId) => [...live.values()].filter((x) => x.userId === userId && x.agent && x.started && !x.finished).sort((a, b) => a.seq - b.seq)

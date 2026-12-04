@@ -8,6 +8,8 @@
 //   F-PM-04 휴대폰 390: 다섯 사람이면 얼굴 셋 + 「+2」와 「초대」가 화면 안 · 옆으로 밀리지 않음 · 얼굴을 누르면 사람 시트(내 줄에 「나가기」)
 //   F-PM-05 PC 1280: AI 답의 메뉴 「이 프로젝트에 사람 초대」 → 같은 사람 고르기
 //   F-PM-06 휴대폰 390: 「나가기」 두 번 → 프로젝트 목록으로, 그 프로젝트가 목록에서 빠진다
+//   F-PM-07 PC 1280 · 휴대폰 390, 낮 · 밤: 초대 카드와 방의 사람들 밑에 「AI 가 이 방에 가져온 내용은(각자의 메일 · 드라이브에서 가져온 것도)
+//           방 사람 모두가 봐요」 — 잘리지 않고 화면 안에
 // 자기 스택(lib/localStack.js: 회사 project-members-ui 의 BFF + Vite — 8791 · 5191 에서 빈 곳)을 띄우고 지운다. 가짜 모델 · 가짜 deepagents 는 이 파일이
 // 빈 포트에 띄운다. 사람 · 회사는 지어낸 것이다(한서윤 · 문태오 · 윤하람 · 서지안 · 백도현, 가람컨설팅).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-members.spec.js
@@ -115,6 +117,9 @@ const shot = async (p, name) => { await calm(p); await p.waitForTimeout(200); aw
 const noSideScroll = async (p) => expect(await p.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(await p.evaluate(() => window.innerWidth) + 1)
 const bar = (p) => p.locator('[data-test="project-members"]')
 const composer = (p) => p.locator('[data-test="chat-composer"] textarea').last()
+// what sharing the room means (spec 「방 사람 모두가 보는 것」): in the room under its people, and on the invitation before anyone accepts
+const SHARED_LINE = '누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브에서 가져온 것도 방 사람 모두가 봐요.'
+const INVITE_LINE = '함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브에서 가져온 것도 방 사람 모두가 봐요.'
 
 test('F-PM-01 PC: 주인이 「초대」 → 사람 고르기 → 문태오 → 초대를 보냈어요 → 머리에 흐린 얼굴', async ({ browser }) => {
   const p = await open(browser, SEO, DESK)
@@ -156,6 +161,9 @@ test('F-PM-02 휴대폰 390: 홈 카드 「수락」 → 그 프로젝트가 열
   await expect(card).toBeVisible({ timeout: 30000 })
   await expect(card).toContainText(`「${TITLE}」에 초대했어요`)
   await expect(card.locator('[data-test="project-invite-says"]')).toContainText('지난 대화 · 산출물도 함께 보이고')
+  await expect(card.locator('[data-test="project-invite-shared"]')).toHaveText(INVITE_LINE)
+  // (the invitation's text once, not twice)
+  await expect(card.getByText('지난 대화 · 산출물도 함께 보이고')).toHaveCount(1)
   await expect(card.locator('[data-test="project-invite-accept"]')).toBeVisible()
   await expect(card.locator('[data-test="project-invite-decline"]')).toBeVisible()
   await noSideScroll(p)
@@ -283,4 +291,43 @@ test('F-PM-06 휴대폰 390: 「나가기」 두 번 → 프로젝트 목록으�
   expect(row.state).toBe('left')
   expect(p.errors).toEqual([])
   await p.context().close()
+})
+
+test('F-PM-07 PC 1280 · 휴대폰 390, 낮 · 밤: 초대 카드와 방의 사람들 밑에 — AI 가 가져온 내용은 방 사람 모두가 본다', async ({ browser }) => {
+  for (const [label, opts] of [['1280', DESK], ['390', PHONE]]) {
+    for (const theme of ['light', 'dark']) {
+      // the room (윤하람, a member): one plain line under the people, whole and inside the screen
+      const p = await open(browser, HARAM, opts, { theme })
+      await p.goto(`/projects/${PRJ.id}`)
+      const line = p.locator('[data-test="project-members-shared"]')
+      await expect(line).toHaveText(SHARED_LINE, { timeout: 30000 })
+      // (it sits with the people at the room's top: scrolled to, it is in view)
+      await line.scrollIntoViewIfNeeded()
+      await expect(line).toBeInViewport()
+      const box = await line.boundingBox()
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(opts.viewport.width + 0.5)
+      expect(await line.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+      await noSideScroll(p)
+      await shot(p, `f-pm-07-room-shared-${label}-${theme}`)
+      expect(p.errors).toEqual([])
+      await p.context().close()
+      // the invitation (백도현, invited, not answered): the same, before accepting
+      const d = await open(browser, DOHYUN, opts, { theme })
+      await d.goto('/chat')
+      if (opts === PHONE) await d.locator('.seg button').filter({ hasText: '홈' }).click()
+      const card = d.locator('[data-test="notice-card"]').filter({ hasText: '한서윤 님이 프로젝트' })
+      await expect(card).toBeVisible({ timeout: 30000 })
+      const said = card.locator('[data-test="project-invite-shared"]')
+      await expect(said).toHaveText(INVITE_LINE)
+      expect(await said.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+      const cb = await said.boundingBox()
+      expect(cb.x + cb.width).toBeLessThanOrEqual(opts.viewport.width + 0.5)
+      await noSideScroll(d)
+      await card.scrollIntoViewIfNeeded()
+      await shot(d, `f-pm-07-invite-shared-${label}-${theme}`)
+      expect(d.errors).toEqual([])
+      await d.context().close()
+    }
+  }
 })

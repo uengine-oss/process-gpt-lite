@@ -4,6 +4,9 @@
 --                        state: invited(초대함 · 수락 전) · accepted(참여) · declined(거절) · left(스스로 나감) · removed(주인이 뺌 · 팀에서 빠짐).
 --                        다시 초대하면 같은 행이 invited 로 — removed 는 주인만 다시 초대한다.
 --                        invited_by: 초대한 사람(주인이나 참여자), answered_at: 수락 · 거절 · 나감 시각.
+--                        tenant_id: 초대한 회사(요청의 테넌트). 한 계정이 여러 회사에 있을 수 있어, 서버는 행을 읽고 쓸 때마다 이 회사의
+--                        행만 본다 — 다른 회사의 주소로 들어온 같은 사람은 이 행으로 방을 열지 못한다. 이 열이 없던 앞 초안의 행(null)은
+--                        어느 회사의 것도 아니어서 아무도 읽지 않는다.
 --                        folder_grants: 수락할 때 이 초대가 준 폴더 권한 [{folder_id, before, role}] — before 는 그 전의 권한(null = 없었음).
 --                        나가거나 빠지면 이 기록대로 그 권한만 되돌린다(전부터 있던 권한, 그 뒤에 누가 바꾼 권한은 건드리지 않는다).
 --   트리거 pro_project_members_folder_changed: 이 기록 밖에서(폴더 공유 화면 등) 그 사람의 폴더 권한 행이 바뀌거나 지워지면 그 폴더의 기록을
@@ -20,13 +23,19 @@ create table if not exists pro_project_members (
   invited_at    timestamptz not null default now(),
   answered_at   timestamptz,
   folder_grants jsonb not null default '[]'::jsonb,
+  tenant_id     text,
   primary key (thread_id, user_id)
 );
+-- (a table made by an earlier draft of this file: the company it was invited in)
+alter table pro_project_members add column if not exists tenant_id text;
 -- (a table made by an earlier draft of this file: the state check gains 'removed' — dropped and made again, same name)
 alter table pro_project_members drop constraint if exists pro_project_members_state_check;
 alter table pro_project_members add constraint pro_project_members_state_check check (state in ('invited', 'accepted', 'declined', 'left', 'removed'));
 -- 한 사람이 참여한(또는 초대받은) 프로젝트 — 프로젝트 목록 · 알림 카드
 create index if not exists pro_project_members_user on pro_project_members (user_id, state);
+-- 한 회사에서 한 사람이 참여한 프로젝트 · 한 사람이 보낸 초대(팀에서 빠질 때)
+create index if not exists pro_project_members_tenant_user on pro_project_members (tenant_id, user_id, state);
+create index if not exists pro_project_members_tenant_inviter on pro_project_members (tenant_id, invited_by) where state = 'invited';
 alter table pro_project_members enable row level security;
 revoke all on pro_project_members from anon;
 

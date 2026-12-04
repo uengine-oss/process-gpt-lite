@@ -16,6 +16,12 @@
 //   PM-I-11 바깥에서 보면: 없는 프로젝트와 남의 프로젝트는 같은 404 · 팀에서 빠지면 방에서도 빠지고 폴더 권한도 돌아간다
 //   PM-I-12 빠진 사람의 일(예약 등)은 방에 쓰지 않는다 · 함께하는 사람의 요청 · 파일은 그 사람의 것 · 팀에서 빼면 그 자리에서 모든 방에서
 //           빠지고(열린 초대도) · 팀이 아니면 수락 못 함 · 대화를 옮기기 전에 함께 쓰는 사람을 알린다
+//   PM-I-13 함께하는 사람의 차례는 프로젝트 폴더를 자기 폴더 권한으로만(변형은 editor · 참고 폴더는 viewer) — 아니면 꺼내지 않고 AI 에게 그렇다고
+//   PM-I-14 비공개 카드는 그 사람의 것: 참여자의 Gmail 첨부는 그 사람의 채팅으로 · 남의 비공개 카드는 방의 화면 · 이벤트 · 열기 · 파일 고르기에 없다
+//   PM-I-15 에이전트의 질문은 물은 사람만 답한다(ask.by) — 남의 말도, 남의 질문 카드의 답 단추도 이어 가지 않는다 · 예전 질문은 방 주인의 것
+//   PM-I-16 주인이 팀에서 빠지면 방은 주인 혼자(참여자 · 초대받은 사람 모두 빠짐) · 주인은 초대 못 함 · 관리자가 빼면 그가 보낸 초대도 무효
+//   PM-I-17 회사(tenant)가 다르면 같은 사람도 이 행으로 방을 열지 못한다 · 회사 없는 행은 누구의 것도 아니다 · 다른 회사 폴더는 주지 않는다
+//   PM-I-18 도는 중에 빠지면 그 사람의 차례는 멈추고 방에 아무것도 더 쓰지 않는다 · 방의 상태는 비운다
 // Run: node --test --test-concurrency=1 test/projectMembers.integration.test.js   (로컬 Supabase — sql/077)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -797,4 +803,271 @@ test('PM-I-12 빠진 사람의 일은 방에 쓰지 않는다 · 함께하는 �
     await q('delete from pro_team_removed where tenant_id=$1 and user_id=$2', [T, HARAM.id])
     await q('insert into pro_team_members (tenant_id, user_id, added_by) values ($1,$2,$2) on conflict do nothing', [T, HARAM.id])
   }
+})
+
+test('PM-I-13 함께하는 사람의 차례는 프로젝트 폴더를 자기 폴더 권한으로만: 참여자가 초대한 사람(권한 없음)은 꺼내지도 만들지도 않고 AI 에게 그렇다고 · 참고 폴더는 viewer', { skip: !db, ...LIMIT }, async () => {
+  await setup()
+  const TF = await import('../lib/folders/threadFolders.js')
+  const { runTurn } = await import('../lib/agent.js')
+  const conv = `pm-folder-${stamp}`
+  const [f] = await q(`insert into pro_folders(tenant_id, slug, name, repo_path) values ($1,$2,$3,'/nonexistent') returning *`, [T, `pm-${crypto.randomBytes(3).toString('hex')}-${stamp}`, '가람 제안 폴더'])
+  made.folders.push(f.id)
+  await q(`insert into pro_folder_members(folder_id, principal_type, principal_id, role) values ($1,'user',$2,'owner')`, [f.id, SEO.id])
+  const t = await project(SEO, '폴더 권한 차례 시험', conv)
+  await q(`insert into pro_thread_folders(thread_id, user_id, folder_id, mode) values ($1,$2,$3,'project')`, [t.id, SEO.id, f.id])
+  // 주인이 문태오를 초대(폴더 editor 를 받는다), 문태오가 윤하람을 초대(폴더 권한 없음)
+  await PM.invite(meOf(SEO), t.id, [TAEO.id])
+  await PM.answer(meOf(TAEO), t.id, 'accept')
+  await PM.invite(meOf(TAEO), t.id, [HARAM.id])
+  await PM.answer(meOf(HARAM), t.id, 'accept')
+  const role = async (who) => (await q(`select role from pro_folder_members where folder_id=$1 and principal_type='user' and principal_id=$2`, [f.id, who.id]))[0]?.role || null
+  assert.deepEqual([await role(TAEO), await role(HARAM)], ['editor', null])
+  const link = await TF.linkOf(t.id)
+  const roomOf = async (who) => PM.projectFor(who.id, t.id)
+  assert.equal(await TF.folderOpenTo(meOf(SEO), await roomOf(SEO), link), true, '주인은 전과 같이')
+  assert.equal(await TF.folderOpenTo(meOf(TAEO), await roomOf(TAEO), link), true, 'editor 인 참여자')
+  assert.equal(await TF.folderOpenTo(meOf(HARAM), await roomOf(HARAM), link), false, '권한 없는 참여자')
+  // 윤하람의 차례: 변형을 만들거나 꺼내지 않고(작업 사본 없음), AI 에게는 이 사람에게 그 폴더가 열려 있지 않다고 — 방의 대화는 그대로
+  const n0 = streams.length
+  const p = runTurn({ user: { id: HARAM.id, email: HARAM.email, name: '윤하람' }, session: { access_token: 'test' }, threadId: t.id, text: '제안서 초안 문서 만들어 줘' })
+  const h = await nth(n0 + 1)
+  assert.equal(h.body.user_uid, HARAM.id)
+  assert.equal(h.body.conversation_id, conv)
+  assert.match(h.body.message, /'가람 제안 폴더' 는 이 메시지를 보낸 사람의 폴더 권한으로는 쓸 수 없어서/)
+  assert.doesNotMatch(h.body.message, /이 프로젝트는 공유 폴더 '가람 제안 폴더' 에서 작업해요/)
+  h.push('message', { type: 'token', content: '폴더 없이 초안을 만들었어요.' }); h.end()
+  await p
+  assert.equal((await q('select count(*)::int as n from pro_folder_variations where folder_id=$1', [f.id]))[0].n, 0, '변형을 만들지 않는다')
+  assert.equal((await q('select variation_id from pro_thread_folders where thread_id=$1', [t.id]))[0].variation_id, null)
+  // editor 가 아니게 되면(runner) 문태오의 차례도 같다
+  await q(`update pro_folder_members set role='runner' where folder_id=$1 and principal_type='user' and principal_id=$2`, [f.id, TAEO.id])
+  assert.equal(await TF.folderOpenTo(meOf(TAEO), await roomOf(TAEO), link), false, 'runner 는 프로젝트 변형을 쓰지 않는다')
+  // 참고로 붙인 폴더: viewer 이상만 읽는다
+  const ref = { ...link, mode: 'ref' }
+  assert.equal(await TF.folderOpenTo(meOf(HARAM), await roomOf(HARAM), ref), false)
+  await q(`insert into pro_folder_members(folder_id, principal_type, principal_id, role) values ($1,'user',$2,'viewer')`, [f.id, HARAM.id])
+  assert.equal(await TF.folderOpenTo(meOf(HARAM), await roomOf(HARAM), ref), true)
+  assert.equal(await TF.folderOpenTo(meOf(HARAM), await roomOf(HARAM), link), false, 'viewer 로는 프로젝트 변형을 쓰지 않는다')
+})
+
+test('PM-I-14 비공개 카드는 그 사람의 것: 참여자의 Gmail 첨부는 그 사람의 채팅으로 · 남의 비공개 카드는 방에서 보이지도 열리지도 않는다', { skip: !db, ...LIMIT }, async () => {
+  await setup()
+  const GF = await import('../lib/gmailFiles.js')
+  const P = await import('../lib/privateStore.js')
+  const ST = await import('../lib/store.js')
+  const FC = await import('../lib/fileCards.js')
+  const BF = await import('../lib/browserFiles.js')
+  const RO = await import('../lib/roomOutputs.js')
+  const t = await joined(SEO, '비공개 카드 시험', `pm-priv-${stamp}`, [TAEO])
+  // 문태오의 차례가 자기 Gmail 에서 받은 첨부: 함께 보는 방이 아니라 문태오의 채팅에, 그 사람의 카드로
+  const deps = {
+    bytes: async () => ({ message: { messageId: `m${stamp}`, subject: '견적 요청', from: '가람컨설팅 <quote@example.test>' }, meta: { name: '견적서.pdf', mimeType: 'application/pdf' }, buf: Buffer.from('%PDF-1.4 견적') }),
+    who: async () => ({ threadId: t.id, turn: null, how: 'turn' }),
+    exists: async () => true, put: async () => {}, signed: async () => 'https://signed.example/x',
+    workspace: async () => '/workspace/uploads/x/견적서.pdf', type: async () => 'application/pdf',
+  }
+  const r = await GF.saveAttachment(meOf(TAEO), { messageId: `m${stamp}`, attachmentId: 'a1' }, {}, deps)
+  assert.equal(r.card, true)
+  assert.match(r.note, /이 사람의 채팅에만 올려 두었어요/)
+  assert.equal((await msgs(t.id)).filter((m) => m.kind === 'file').length, 0, '함께 보는 방에는 없다')
+  const mine = await ST.mainThread(TAEO.id)
+  const [card] = (await msgs(mine.id)).filter((m) => m.kind === 'file')
+  assert.equal(card.content.private.owner, TAEO.id)
+  assert.equal((await FC.cardFor(meOf(TAEO), card.id))?.id, card.id)
+  assert.equal(await FC.cardFor(meOf(SEO), card.id), null)
+
+  // 주인의 비공개 카드가 함께 쓰는 방에: 주인에게만 가고, 참여자의 화면 · 열기에는 없다
+  const evBefore = (await events(TAEO.id, 'message')).length
+  const own = await ST.addMessage(SEO.id, t.id, 'agent', 'file', { name: '내 메일 첨부.pdf', private: { key: P.gmailKey({ tenant: T, userId: SEO.id, messageId: 'own1', sha: 'a'.repeat(64) }, 'x.pdf'), owner: SEO.id } })
+  const shared = await ST.addMessage(SEO.id, t.id, 'agent', 'text', { text: '견적서를 정리했어요.' })
+  const taeoSaw = (await events(TAEO.id, 'message')).slice(evBefore).map((e) => e.data.id)
+  assert.ok(taeoSaw.includes(shared.id), '보통 줄은 모두에게')
+  assert.equal(taeoSaw.includes(own.id), false, '남의 비공개 카드는 가지 않는다')
+  assert.ok((await events(SEO.id, 'message')).some((e) => e.data.id === own.id))
+  assert.equal((await ST.roomRows(t.id, TAEO.id)).some((m) => m.id === own.id), false)
+  assert.ok((await ST.roomRows(t.id, SEO.id)).some((m) => m.id === own.id))
+  assert.equal(await FC.cardFor(meOf(TAEO), own.id), null)
+  await assert.rejects(FC.openFileCard(meOf(TAEO), own.id), (e) => e.status === 404)
+
+  // 참여자의 비공개 카드가 방에 남아 있어도(이 규칙 전의 것): 주인은 보지도 열지도 못하고, 그 사람만 — 방에 있는 동안
+  const [theirs] = await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2) returning *`,
+    [t.id, { name: '문태오 메일 첨부.pdf', private: { key: P.gmailKey({ tenant: T, userId: TAEO.id, messageId: 'old1', sha: 'b'.repeat(64) }, 'y.pdf') } }])
+  assert.equal(await FC.cardFor(meOf(SEO), theirs.id), null)
+  await assert.rejects(FC.openFileCard(meOf(SEO), theirs.id), (e) => e.status === 404)
+  assert.equal((await ST.roomRows(t.id, SEO.id)).some((m) => m.id === theirs.id), false)
+  assert.equal((await BF.fileCandidates(meOf(SEO), t.id, { deps: { link: null, shares: [] } })).some((c) => c.id === `card:${theirs.id}`), false, '주인의 파일 고르기에도 없다')
+  assert.ok((await BF.fileCandidates(meOf(SEO), t.id, { deps: { link: null, shares: [] } })).some((c) => c.id === `card:${own.id}`), '자기 카드는 있다')
+  assert.equal((await RO.roomMessages(t.id, SEO.id)).some((m) => m.id === theirs.id), false, '방의 산출물 목록에도 없다')
+  assert.equal((await FC.cardFor(meOf(TAEO), theirs.id))?.id, theirs.id)
+  // 보통 카드는 전처럼 방 주인의 것
+  const [plain] = await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','file',$2) returning *`, [t.id, { name: '목차.md', path: '/workspace/x/목차.md' }])
+  assert.equal((await FC.cardFor(meOf(SEO), plain.id))?.id, plain.id)
+  assert.equal(await FC.cardFor(meOf(TAEO), plain.id), null)
+  // 방에서 나가면 자기 카드도 그 방으로는 열지 못한다
+  await PM.leave(meOf(TAEO), t.id)
+  assert.equal(await FC.cardFor(meOf(TAEO), theirs.id), null)
+})
+
+test('PM-I-15 질문은 물은 사람만 답한다: 남의 말 · 남의 질문 카드의 답 단추는 이어 가지 않는다 · 예전 질문은 방 주인의 것', { skip: !db, ...LIMIT }, async () => {
+  await setup()
+  const HR = await import('../lib/hitlResume.js')
+  const { runTurn } = await import('../lib/agent.js')
+  const conv = `pm-ask-${stamp}`
+  const t = await joined(SEO, '질문 시험', conv, [TAEO])
+  // 주인의 차례가 물었다: 카드에 물은 사람(ask.by)
+  const n0 = streams.length
+  const p1 = runTurn({ user: meOf(SEO), session: { access_token: 'test' }, threadId: t.id, text: '가람컨설팅 제안서 문서 만들어 줘' })
+  const h1 = await nth(n0 + 1)
+  const question = '어느 고객사 자료로 만들까요?'
+  h1.push('message', { type: 'tool_start', tool: 'request_human_input', input: { question } })
+  h1.push('message', { type: 'done', content: JSON.stringify({ type: 'human_input_required', question, options: ['공개 자료로 만들어 줘', '여기서 멈춰'], multi_select: false,
+    run_state: { tool_name: 'request_human_input', pending_field: 'human_response', last_question: question, checkpoint_thread_id: conv } }) })
+  h1.end()
+  const asked = await p1
+  assert.equal(asked.content.ask?.by, SEO.id, '물은 사람')
+  assert.ok(HR.resumable(asked))
+  // 문태오가 그 카드의 답 단추를 눌러도: 이어 가지 않는다(그의 말은 그의 새 요청)
+  const n1 = streams.length
+  const p2 = runTurn({ user: meOf(TAEO), session: { access_token: 'test' }, threadId: t.id, text: '공개 자료로 보고서 문서 만들어 줘', answers: asked.id })
+  const h2 = await nth(n1 + 1)
+  assert.equal(h2.body.user_uid, TAEO.id)
+  assert.equal(h2.body.metadata?.run_state, undefined, '남의 질문을 이어 가지 않는다')
+  assert.equal(h2.body.metadata?.human_response_answer, undefined)
+  h2.push('message', { type: 'token', content: '공개 자료로 만들었어요.' }); h2.end()
+  await p2
+  const [card] = await q('select content from pro_messages where id=$1', [asked.id])
+  assert.equal(card.content.ask.answered, undefined, '카드는 그대로 주인을 기다린다')
+
+  // 함수 단위: 물은 사람의 메시지만 그 질문의 답
+  const t2 = await joined(SEO, '질문 시험 2', null, [TAEO])
+  const c2 = `pm-ask2-${stamp}`
+  const row = async (role, content, ago) => (await q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,'text',$3, now() - $4::int * interval '1 second') returning id::text as id`, [t2.id, role, content, ago]))[0]
+  const ask = (by, c) => ({ text: question, conv: c, ask: { question, conv: c, run_state: HR.runStateOf({}, { question, conv: c }), ...(by ? { by } : {}) } })
+  const qSeo = await row('agent', ask(SEO.id, c2), 30)
+  const saidTaeo = await row('user', { text: '공개 자료로', by: { id: TAEO.id, name: '문태오' } }, 20)
+  const saidSeo = await row('user', { text: '공개 자료로' }, 10)
+  assert.equal(await HR.pendingAsk({ threadId: t2.id, conv: c2, except: saidTaeo.id, by: TAEO.id }), null)
+  assert.equal((await HR.pendingAsk({ threadId: t2.id, conv: c2, except: saidSeo.id, by: SEO.id }))?.id, qSeo.id)
+  assert.equal(await HR.pendingAsk({ threadId: t2.id, conv: c2, except: saidSeo.id }), null, '누구의 말인지 모르면 아무것도')
+  assert.equal(await HR.askCard({ threadId: t2.id, cardId: qSeo.id, except: saidTaeo.id, by: TAEO.id }), null)
+  assert.equal((await HR.askCard({ threadId: t2.id, cardId: qSeo.id, except: saidSeo.id, by: SEO.id }))?.id, qSeo.id)
+  assert.equal(await HR.anyWaiting(t2.id, { except: saidTaeo.id, by: TAEO.id }), false)
+  assert.equal(await HR.anyWaiting(t2.id, { except: saidSeo.id, by: SEO.id }), true)
+  // 물은 사람이 적히기 전의 질문: 방 주인의 것
+  const t3 = await joined(SEO, '질문 시험 3', null, [TAEO])
+  const c3 = `pm-ask3-${stamp}`
+  const row3 = async (role, content, ago) => (await q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,'text',$3, now() - $4::int * interval '1 second') returning id::text as id`, [t3.id, role, content, ago]))[0]
+  const qOld = await row3('agent', ask(null, c3), 30)
+  const s1 = await row3('user', { text: '네', by: { id: TAEO.id, name: '문태오' } }, 20)
+  const s2 = await row3('user', { text: '네' }, 10)
+  assert.equal(await HR.pendingAsk({ threadId: t3.id, conv: c3, except: s1.id, by: TAEO.id }), null)
+  assert.equal((await HR.pendingAsk({ threadId: t3.id, conv: c3, except: s2.id, by: SEO.id }))?.id, qOld.id)
+  // 참여자의 차례가 물은 질문은 그 참여자만
+  const t4 = await joined(SEO, '질문 시험 4', null, [TAEO])
+  const c4 = `pm-ask4-${stamp}`
+  const row4 = async (role, content, ago) => (await q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,'text',$3, now() - $4::int * interval '1 second') returning id::text as id`, [t4.id, role, content, ago]))[0]
+  const qTaeo = await row4('agent', ask(TAEO.id, c4), 30)
+  const s3 = await row4('user', { text: '네' }, 20)
+  const s4 = await row4('user', { text: '네', by: { id: TAEO.id, name: '문태오' } }, 10)
+  assert.equal(await HR.pendingAsk({ threadId: t4.id, conv: c4, except: s3.id, by: SEO.id }), null, '주인도 남의 질문은')
+  assert.equal((await HR.pendingAsk({ threadId: t4.id, conv: c4, except: s4.id, by: TAEO.id }))?.id, qTaeo.id)
+})
+
+test('PM-I-16 주인이 팀에서 빠지면: 함께하던 사람 · 초대받은 사람 모두 빠지고 방은 주인 혼자 · 주인은 초대 못 함 · 관리자가 빼면 그가 보낸 초대도 무효', { skip: !db, ...LIMIT }, async () => {
+  await setup()
+  const team = await import('../lib/team.js')
+  const offTeam = async (who) => {
+    await q('delete from pro_team_members where tenant_id=$1 and user_id=$2', [T, who.id])
+    await q('insert into pro_team_removed(tenant_id, user_id, removed_by) values ($1,$2,$3) on conflict do nothing', [T, who.id, HARAM.id])
+  }
+  const backOn = async (who) => {
+    await q('delete from pro_team_removed where tenant_id=$1 and user_id=$2', [T, who.id])
+    await q('insert into pro_team_members (tenant_id, user_id, added_by) values ($1,$2,$2) on conflict do nothing', [T, who.id])
+  }
+  const t = await joined(SEO, '주인 팀 시험', `pm-owner-${stamp}`, [TAEO])
+  await PM.invite(meOf(TAEO), t.id, [HARAM.id])
+  await offTeam(SEO)
+  try {
+    assert.equal(await PM.projectFor(TAEO.id, t.id), null, '주인이 팀에서 빠지면 참여자도 열지 못한다')
+    assert.equal(await stateOf(t.id, TAEO.id), 'removed')
+    assert.equal(await stateOf(t.id, HARAM.id), 'removed', '열린 초대도')
+    assert.ok(await until(async () => (await msgs(t.id)).some((m) => m.kind === 'divider' && m.content.text === '한서윤 님이 팀에서 빠져서 이 프로젝트는 더 이상 여럿이 쓰지 않아요')))
+    await assert.rejects(PM.invite(meOf(SEO), t.id, [TAEO.id]), (e) => e.status === 403 && e.code === 'off_team', '팀이 아니면 초대하지 못한다')
+    assert.equal((await PM.projectFor(SEO.id, t.id))?.id, t.id, '주인의 방은 주인에게 그대로')
+    assert.deepEqual(await PM.memberProjects(TAEO.id), [])
+  } finally { await backOn(SEO) }
+  // 수락 사이에 주인이 빠지면: 그 초대로는 들어오지 못한다(410)
+  const t1 = await project(SEO, '주인 팀 시험 1')
+  await PM.invite(meOf(SEO), t1.id, [HARAM.id])
+  await offTeam(SEO)
+  try {
+    await assert.rejects(PM.answer(meOf(HARAM), t1.id, 'accept'), (e) => e.status === 410 && e.code === 'void')
+    assert.equal(await PM.projectFor(HARAM.id, t1.id), null)
+  } finally { await backOn(SEO) }
+  // 관리자가 주인을 팀에서 빼면 그 자리에서: 그가 가진 프로젝트는 더 이상 여럿이 쓰지 않고, 그가 남의 프로젝트에서 보낸 초대는 무효
+  const t2 = await joined(SEO, '주인 팀 시험 2', null, [TAEO])
+  const t3 = await joined(TAEO, '문태오의 프로젝트', null, [SEO])
+  await PM.invite(meOf(SEO), t3.id, [HARAM.id])
+  try {
+    await team.removeMember(SEO.id, TAEO.id)
+    assert.equal(await stateOf(t2.id, TAEO.id), 'removed', '그가 가진 방에서 참여자가 빠진다')
+    assert.equal(await stateOf(t3.id, SEO.id), 'removed', '그가 함께하던 방에서 빠진다')
+    assert.equal(await stateOf(t3.id, HARAM.id), null, '그가 보낸 초대는 무효(행이 없다)')
+    assert.equal((await N.listFor({ id: HARAM.id, email: HARAM.email })).some((n) => n.type === 'project_invite' && n.project?.id === String(t3.id)), false, '카드도 사라진다')
+  } finally { await backOn(SEO) }
+})
+
+test('PM-I-17 회사가 다르면: 다른 회사 주소로 들어온 같은 사람은 이 행으로 방을 열지 못한다 · 회사 없는 행은 누구의 것도 아니다 · 다른 회사 폴더는 주지 않는다', { skip: !db, ...LIMIT }, async () => {
+  await setup()
+  const { tenantStore } = await import('../lib/tenantStore.js')
+  const TF = await import('../lib/folders/threadFolders.js')
+  const OTHER = `${T}-pm-other`
+  const inOther = (fn) => tenantStore.run({ tenant: OTHER }, fn)
+  const t = await joined(SEO, '회사 시험', null, [TAEO])
+  assert.equal((await PM.projectFor(TAEO.id, t.id))?.member, true)
+  assert.equal(await inOther(() => PM.projectFor(TAEO.id, t.id)), null, '다른 회사에서는')
+  assert.equal(await inOther(() => PM.stateOf(t.id, TAEO.id)), null)
+  assert.deepEqual(await inOther(() => PM.memberProjects(TAEO.id)), [])
+  await assert.rejects(inOther(() => PM.answer(meOf(TAEO), t.id, 'accept')), (e) => e.status === 404)
+  assert.equal((await inOther(() => PM.roomPeople([t.id]))).has(String(t.id)), false)
+  PA.forgetAudience(t.id)
+  assert.equal((await inOther(() => PA.audienceOf(t.id))).members?.includes(TAEO.id) || false, false, '다른 회사에서 쓴 줄은 이 회사의 참여자에게 가지 않는다')
+  assert.ok((await PA.audienceOf(t.id)).members.includes(TAEO.id))
+  // 회사가 적히지 않은 행(앞 초안의 것)은 누구의 것도 아니다
+  await q('update pro_project_members set tenant_id=null where thread_id=$1 and user_id=$2', [t.id, TAEO.id])
+  PA.forgetAudience(t.id)
+  assert.equal(await PM.projectFor(TAEO.id, t.id), null)
+  assert.equal((await PA.audienceOf(t.id)).members.includes(TAEO.id), false)
+  // 다른 회사의 폴더가 붙은 프로젝트: 수락해도 그 폴더 권한은 주지 않고, 참여자의 차례도 쓰지 않는다
+  const [f] = await q(`insert into pro_folders(tenant_id, slug, name, repo_path) values ($1,$2,$3,'/nonexistent') returning id`, [OTHER, `pm-${crypto.randomBytes(3).toString('hex')}-${stamp}`, '다른 회사 폴더'])
+  made.folders.push(f.id)
+  await q(`insert into pro_folder_members(folder_id, principal_type, principal_id, role) values ($1,'user',$2,'owner')`, [f.id, SEO.id])
+  const t2 = await project(SEO, '다른 회사 폴더 시험')
+  await q(`insert into pro_thread_folders(thread_id, user_id, folder_id, mode) values ($1,$2,$3,'project')`, [t2.id, SEO.id, f.id])
+  await PM.invite(meOf(SEO), t2.id, [TAEO.id])
+  await PM.answer(meOf(TAEO), t2.id, 'accept')
+  assert.equal((await q(`select role from pro_folder_members where folder_id=$1 and principal_type='user' and principal_id=$2`, [f.id, TAEO.id]))[0]?.role || null, null)
+  assert.deepEqual((await q('select folder_grants from pro_project_members where thread_id=$1 and user_id=$2', [t2.id, TAEO.id]))[0].folder_grants, [])
+  await q(`insert into pro_folder_members(folder_id, principal_type, principal_id, role) values ($1,'user',$2,'editor')`, [f.id, TAEO.id])
+  assert.equal(await TF.folderOpenTo(meOf(TAEO), await PM.projectFor(TAEO.id, t2.id), await TF.linkOf(t2.id)), false, '다른 회사의 폴더는 그 권한이 있어도')
+})
+
+test('PM-I-18 도는 중에 빠지면: 그 사람의 차례는 멈추고, 그 방에는 아무것도 더 쓰지 않는다(멈췄다는 줄도) · 방의 상태는 비운다', { skip: !db, ...LIMIT }, async () => {
+  await setup()
+  const { runTurn } = await import('../lib/agent.js')
+  const conv = `pm-drop-${stamp}`
+  const t = await joined(SEO, '도는 중 빠짐 시험', conv, [TAEO])
+  const n0 = streams.length
+  const p = runTurn({ user: meOf(TAEO), session: { access_token: 'test' }, threadId: t.id, text: '일정표 문서 만들어 줘' })
+  const h = await nth(n0 + 1)
+  h.push('message', { type: 'token', content: '일정표를 만드는 중' })
+  const before = (await msgs(t.id)).length
+  await PM.remove(meOf(SEO), t.id, TAEO.id)
+  const out = await Promise.race([p, new Promise((r) => setTimeout(() => r('timeout'), 30_000).unref?.())])
+  assert.notEqual(out, 'timeout', '차례가 끝난다')
+  assert.ok(h.closed, '에이전트의 차례도 멈춘다')
+  const after = await msgs(t.id)
+  const added = after.slice(before).filter((m) => m.kind !== 'divider')
+  assert.deepEqual(added.map((m) => [m.role, m.kind]), [], '빠진 사람의 차례는 방에 아무것도 쓰지 않는다')
+  assert.equal((await q('select status from pro_threads where id=$1', [t.id]))[0].status, null, '방의 상태는 비운다')
 })

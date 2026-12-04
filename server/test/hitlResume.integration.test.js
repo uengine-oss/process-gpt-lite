@@ -428,9 +428,9 @@ test('HR-I-10 오래된 질문은 이어 가지 않고, 라우터에 먼저 묻�
   // the question was asked 25 hours ago
   await q(`update pro_messages set created_at = created_at - interval '25 hours' where thread_id=$1`, [tid])
   const [probe] = await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'user','text','{"text":"probe"}') returning id::text as id`, [tid])
-  assert.equal(await HR.anyWaiting(tid, { except: probe.id }), false, 'past the default 24 hours')
+  assert.equal(await HR.anyWaiting(tid, { except: probe.id, by: user.id }), false, 'past the default 24 hours')
   process.env.PRO_HITL_RESUME_HOURS = '48'
-  assert.equal(await HR.anyWaiting(tid, { except: probe.id }), true, 'the bound is what keeps it — 48 hours here')
+  assert.equal(await HR.anyWaiting(tid, { except: probe.id, by: user.id }), true, 'the bound is what keeps it — 48 hours here')
   delete process.env.PRO_HITL_RESUME_HOURS
   await q('delete from pro_messages where id=$1', [probe.id])
   const r0 = routes.length

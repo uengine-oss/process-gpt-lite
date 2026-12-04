@@ -224,6 +224,9 @@ async function acceptRoutine(user, card) {
 // A turn ended: note what it made on its answer, learn whether it followed the one before, and ask about the usual next
 // step. A follow-up's own result (the deck with the new logo) asks nothing, or a habit would ask for itself forever.
 export async function afterTurn({ user, threadId, msg, conv, title, said, files, attached, fromHabit, session }) {
+  // (its person went out of the room meanwhile — they left or were taken out of a project shared with them, lib/projectMembers.js: nothing
+  // more of theirs is written there, no habit card, no routine)
+  if (!(await import('./projectMembers.js').then((PM) => PM.projectFor(user.id, threadId)).catch(() => null))) return
   const names = (files || []).map((f) => f?.name).filter(Boolean)
   const classes = classesOf(files)
   const [prev] = conv ? await q(`select content->'event' as e from pro_messages where thread_id=$1 and id<>$2 and role='agent' and kind in ('text','doc') and content->'event'->>'conv'=$3 order by created_at desc limit 1`, [threadId, msg.id, conv]) : []

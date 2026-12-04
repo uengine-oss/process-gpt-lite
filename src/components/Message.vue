@@ -121,7 +121,10 @@ const guardReplies = () => {
   return o.length ? { body: [c.value.guard.what, c.value.ask.question].filter(Boolean).join('\n\n'), options: o.map((label) => ({ label })) } : null
 }
 // (a question the person already answered — its run went on with the answer, server lib/hitlResume.js — offers no buttons any more)
-const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind === 'text' && !c.value.stopped && !c.value.ask?.answered ? guardReplies() || parseReplies(c.value.text) : null))
+// (a question another person's turn asked, in a project several people share: only that person answers it — server lib/hitlResume.js
+// content.ask.by — so it offers no buttons to anyone else)
+const othersAsk = computed(() => { const by = c.value.ask?.by, me = app.me?.user?.id; return !!by && !!me && String(by) !== String(me) })
+const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind === 'text' && !c.value.stopped && !c.value.ask?.answered && !othersAsk.value ? guardReplies() || parseReplies(c.value.text) : null))
 // a reply button of the agent's own question says which card it answers: the server resumes the run that asked (server lib/hitlResume.js);
 // the plan guard's question has no run waiting and goes as before
 const reply = (label) => app.send(label, props.msg.thread_id, undefined, undefined, c.value.ask && !c.value.guard ? { answers: props.msg.id } : {})

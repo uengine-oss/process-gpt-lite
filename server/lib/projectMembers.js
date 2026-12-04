@@ -19,6 +19,11 @@
 // the owner invites a removed person again. An invitation a member sent is void once that member is no longer in the project (410).
 // Without the table (sql/077 not run yet) nobody is a member: every room is its owner's alone as before, the members list is empty, and
 // an invite is refused with 503 code not_ready (looked for again a minute later — lib/projectAudience.js).
+// Companies: a row is the company it was invited in (tenant_id — one account may be in several); every read and write here is this
+// request's company's only, and a folder role is given only on a folder of that company.
+// The team: the people of a room and its owner are this company's team members. Someone off the team is out of the rooms they were in;
+// a room whose owner is off the team has no members any more (its owner keeps it, alone) — at once when an administrator removes them
+// (leaveTeam), and again whenever such a room is opened (projectFor), so a removal left half done is finished then.
 import { config } from '../config.js'
 import { q, pool } from './supa.js'
 import { emit } from './bus.js'
@@ -138,7 +143,7 @@ async function tx(fn) {
 }
 
 export async function stateOf(threadId, userId) {
-  const [r] = await read('select state from pro_project_members where thread_id=$1 and user_id=$2', [threadId, userId])
+  const [r] = await read('select state from pro_project_members where thread_id=$1 and user_id=$2 and tenant_id=$3', [threadId, userId, T()])
   return r?.state || null
 }
 
@@ -148,6 +153,12 @@ export async function stateOf(threadId, userId) {
 const onTeam = async (userId) => (await import('./team/access.js')).isMember(String(userId))
 // → true | false | null (not known just now)
 const teamNow = (userId) => onTeam(userId).catch((e) => { console.warn('[project-members] team check', e.message); return null })
+// the one acting, on the team — else refused (403 off_team; a check that failed: 503, nothing done)
+async function mustBeOnTeam(userId) {
+  const ok = await teamNow(userId)
+  if (ok === null) throw fail(503, L('팀을 확인하지 못했어요. 잠시 후 다시 해 주세요.', "The team couldn't be checked. Try again in a moment."), 'team_check')
+  if (!ok) throw fail(403, L('팀원만 할 수 있어요.', 'Only teammates can do this.'), 'off_team')
+}
 export async function projectFor(userId, threadId) {
   if (!userId || !UUID.test(String(threadId || ''))) return null
   const [t] = await q('select * from pro_threads where id=$1', [threadId])
@@ -156,10 +167,12 @@ export async function projectFor(userId, threadId) {
   if (t.kind !== 'project') return null
   const a = accessOf(t, userId, await stateOf(t.id, userId))
   if (!a?.member) return null
-  // (off the team since: out of the room — and what accepting gave them in the folder goes back; not known just now: not let in this time)
-  const team = await teamNow(userId)
-  if (team === null) return null
+  // (off the team since — they, or the room's owner: out of the room, and what accepting gave in the folder goes back; not known just now:
+  // not let in this time, nothing taken away)
+  const [team, owner] = await Promise.all([teamNow(userId), teamNow(t.user_id)])
+  if (team === null || owner === null) return null
   if (!team) { await offTeam(t, userId).catch((e) => console.warn('[project-members] off the team', e.message)); return null }
+  if (!owner) { await ownerOffTeam(t).catch((e) => console.warn('[project-members] owner off the team', e.message)); return null }
   return { ...t, member: true }
 }
 // the room a turn runs in (lib/agent.js — in place of lib/store.js getThread): the owner's as before, a project's for its members too
@@ -180,7 +193,7 @@ export async function memberConversation(userId, conv, threadId) {
 // the owner and the people invited or in → { owner: {id, name, email}, members: [{id, name, email, state, invitedBy, invitedAt}] }
 export async function membersOf(thread) {
   const rows = await read(`select user_id::text as id, state, invited_by::text as invited_by, invited_at, answered_at from pro_project_members
-    where thread_id=$1 and state in ('invited', 'accepted') order by invited_at`, [thread.id])
+    where thread_id=$1 and tenant_id=$2 and state in ('invited', 'accepted') order by invited_at`, [thread.id, T()])
   const by = await people([thread.user_id, ...rows.map((r) => r.id)])
   const face = (id) => { const p = by.get(String(id)); return { id: String(id), name: p?.name || '', email: p?.email || null } }
   return {
@@ -192,15 +205,25 @@ export async function membersOf(thread) {
 // the projects a person is a member of (not theirs): the rows as the project list shows them (without the internal ids — memberView), with
 // whose they are. Someone off the team since has none (and is taken out of each)
 export async function memberProjects(userId) {
-  const rows = await read(`select t.* from pro_project_members pm join pro_threads t on t.id = pm.thread_id
-    where pm.user_id=$1 and pm.state='accepted' and t.kind='project' order by t.updated_at desc`, [userId])
-  if (!rows.length) return []
+  const all = await read(`select t.* from pro_project_members pm join pro_threads t on t.id = pm.thread_id
+    where pm.user_id=$1 and pm.tenant_id=$2 and pm.state='accepted' and t.kind='project' order by t.updated_at desc`, [userId, T()])
+  if (!all.length) return []
   const team = await teamNow(userId)
   if (team === null) return []
   if (!team) {
-    for (const t of rows) await offTeam(t, userId).catch((e) => console.warn('[project-members] off the team', e.message))
+    for (const t of all) await offTeam(t, userId).catch((e) => console.warn('[project-members] off the team', e.message))
     return []
   }
+  // (a project whose owner is off the team is nobody's to share any more; one whose owner could not be checked just now is not listed)
+  const owners = new Map()
+  for (const id of [...new Set(all.map((r) => String(r.user_id)))]) owners.set(id, await teamNow(id))
+  const rows = []
+  for (const t of all) {
+    const on = owners.get(String(t.user_id))
+    if (on === false) await ownerOffTeam(t).catch((e) => console.warn('[project-members] owner off the team', e.message))
+    else if (on) rows.push(t)
+  }
+  if (!rows.length) return []
   const by = await people(rows.map((r) => r.user_id))
   return rows.map((r) => ({ ...PA.memberView(r), member: true, owner: { id: String(r.user_id), name: by.get(String(r.user_id))?.name || '' } }))
 }
@@ -228,20 +251,23 @@ export async function invite(me, threadId, userIds) {
   if (!t || t.kind !== 'project') throw notFound()
   if (PA.tableMissing()) throw notReady()
   const mine = !t.member
+  // (a member's projectFor found them and the owner on the team; the owner inviting is asked here — someone off the team invites no one)
+  if (mine) await mustBeOnTeam(me.id)
   const ids = [...new Set((Array.isArray(userIds) ? userIds : [userIds]).map((x) => String(x || '')).filter((x) => UUID.test(x)))]
     .filter((x) => x !== String(me.id) && x !== String(t.user_id))
   if (!ids.length) throw fail(400, L('초대할 사람을 골라 주세요.', 'Pick the people to invite.'))
   if (ids.length > PER_REQUEST) throw fail(400, L(`한 번에 ${PER_REQUEST}명까지 초대할 수 있어요.`, `Up to ${PER_REQUEST} people at a time.`))
   const { notOnTeam } = await import('./team/access.js')
   if ((await notOnTeam(ids)).length) throw fail(403, L('같은 회사 팀원만 초대할 수 있어요.', 'Only teammates of this company can be invited.'))
-  // (a row already 'invited' or 'accepted' stays as it is; one that declined or left is invited again — one the owner took out, only by
-  // the owner)
-  const rows = await must(`insert into pro_project_members(thread_id, user_id, state, invited_by) select $1, x::uuid, 'invited', $3 from unnest($2::text[]) x
-    on conflict (thread_id, user_id) do update set state='invited', invited_by=excluded.invited_by, invited_at=now(), answered_at=null, folder_grants='[]'::jsonb
+  // (a row already 'invited' or 'accepted' stays as it is — in another company's too; one that declined or left is invited again, in this
+  // company — one the owner took out, only by the owner)
+  const rows = await must(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) select $1, x::uuid, 'invited', $3, $5 from unnest($2::text[]) x
+    on conflict (thread_id, user_id) do update set state='invited', invited_by=excluded.invited_by, invited_at=now(), answered_at=null, folder_grants='[]'::jsonb,
+      tenant_id=excluded.tenant_id
       where pro_project_members.state in ('declined', 'left') or ($4 and pro_project_members.state = 'removed')
-    returning user_id::text as id`, [t.id, ids, me.id, mine])
+    returning user_id::text as id`, [t.id, ids, me.id, mine, T()])
   const fresh = new Set(rows.map((r) => r.id))
-  const states = await read('select user_id::text as id, state from pro_project_members where thread_id=$1 and user_id = any($2::uuid[])', [t.id, ids])
+  const states = await read('select user_id::text as id, state from pro_project_members where thread_id=$1 and user_id = any($2::uuid[]) and tenant_id=$3', [t.id, ids, T()])
   const by = await people([me.id, ...ids])
   const nameOf = (id) => by.get(String(id))?.name || ''
   const from = nameOf(me.id) || me.name || ''
@@ -272,7 +298,7 @@ export async function invite(me, threadId, userIds) {
 export async function answer(me, threadId, choice) {
   if (!['accept', 'decline'].includes(choice)) throw fail(400, 'choice: accept | decline')
   if (!UUID.test(String(threadId || ''))) throw fail(404, L('초대를 찾지 못했어요.', "This invitation couldn't be found."))
-  const [row] = await must('select state, invited_by::text as invited_by from pro_project_members where thread_id=$1 and user_id=$2', [threadId, me.id])
+  const [row] = await must('select state, invited_by::text as invited_by from pro_project_members where thread_id=$1 and user_id=$2 and tenant_id=$3', [threadId, me.id, T()])
   const [t] = await q(`select * from pro_threads where id=$1 and kind='project'`, [threadId])
   if (!row || !t) throw fail(404, L('초대를 찾지 못했어요.', "This invitation couldn't be found."))
   if (row.state !== 'invited') throw fail(409, row.state === 'accepted' ? L('이미 함께하고 있는 프로젝트예요.', 'You are already in this project.') : L('이미 답한 초대예요.', 'This invitation was already answered.'), row.state)
@@ -281,17 +307,20 @@ export async function answer(me, threadId, choice) {
   // who sent the invitation, and whether it still holds, is read again under the row's lock in the transaction that answers it: the
   // folder role goes with the invitation this answer changes, not with one read a moment before
   const done = await tx(async (tq) => {
-    const [cur] = await tq(`select state, invited_by::text as invited_by from pro_project_members where thread_id=$1 and user_id=$2 for update`, [threadId, me.id])
+    const [cur] = await tq(`select state, invited_by::text as invited_by from pro_project_members where thread_id=$1 and user_id=$2 and tenant_id=$3 for update`, [threadId, me.id, T()])
     if (cur?.state !== 'invited') return null
-    if (choice === 'accept' && !(await inviterStillIn(cur, t))) {
-      await tq(`delete from pro_project_members where thread_id=$1 and user_id=$2 and state='invited'`, [threadId, me.id])
+    // (on the team still, under the row's lock: an administrator's removal — lib/team.js — that came meanwhile finds this row after it)
+    if (choice === 'accept' && !(await onTeam(me.id))) return { offTeam: true }
+    if (choice === 'accept' && !(await inviterStillIn(tq, cur, t))) {
+      await tq(`delete from pro_project_members where thread_id=$1 and user_id=$2 and tenant_id=$3 and state='invited'`, [threadId, me.id, T()])
       return { void: true }
     }
-    const [d] = await tq(`update pro_project_members set state=$3, answered_at=now() where thread_id=$1 and user_id=$2 and state='invited' returning state`,
-      [threadId, me.id, choice === 'accept' ? 'accepted' : 'declined'])
+    const [d] = await tq(`update pro_project_members set state=$3, answered_at=now() where thread_id=$1 and user_id=$2 and tenant_id=$4 and state='invited' returning state`,
+      [threadId, me.id, choice === 'accept' ? 'accepted' : 'declined', T()])
     if (d && choice === 'accept' && grantsFolders(cur, t)) await grantFolders(tq, t, me.id)
     return d
   })
+  if (done?.offTeam) throw fail(403, L('팀원만 프로젝트에 함께할 수 있어요.', 'Only teammates can join a project.'), 'off_team')
   if (done?.void) {
     await q('update notifications set is_checked=true where tenant_id=$1 and url=$2 and user_id=$3', [T(), inviteUrl(threadId), String(me.id)]).catch(() => {})
     emit(me.id, 'notifications', {})
@@ -322,12 +351,15 @@ export async function answer(me, threadId, choice) {
   const [shown] = await withFolders([row2]).catch(() => [row2])
   return { project: shown }
 }
-// the one who sent an invitation is still in the project: its owner, or a member who accepted and is still on the team (a failed team
-// check throws: the answer's transaction is rolled back and nothing changes)
-async function inviterStillIn(row, thread) {
+// the one who sent an invitation is still in the project: its owner (on the team), or a member who accepted and is still on the team —
+// read in the answer's transaction under a lock of their own row, so their leaving and this answer go one after the other. A room whose
+// owner is off the team takes no one in. (A failed team check throws: the answer's transaction is rolled back and nothing changes.)
+async function inviterStillIn(tq, row, thread) {
   if (!row?.invited_by) return false
+  if (!(await onTeam(thread.user_id))) return false
   if (String(row.invited_by) === String(thread.user_id)) return true
-  return (await stateOf(thread.id, row.invited_by)) === 'accepted' && (await onTeam(row.invited_by))
+  const [r] = await tq(`select state from pro_project_members where thread_id=$1 and user_id=$2 and tenant_id=$3 for share`, [thread.id, row.invited_by, T()])
+  return r?.state === 'accepted' && (await onTeam(row.invited_by))
 }
 
 // a member leaves (themselves — an invitation not answered yet, too), or the owner takes someone out ('removed': only the owner invites
@@ -349,13 +381,15 @@ async function out(me, threadId, who) {
   if (!self && String(t.user_id) !== String(me.id)) throw fail(403, L('다른 사람은 프로젝트 주인만 뺄 수 있어요.', 'Only the project owner can take someone else out.'))
   const row = await tx(async (tq) => {
     const [r] = await tq(`update pro_project_members p set state=$3, answered_at=now(), folder_grants='[]'::jsonb
-      from (select state as was, folder_grants as grants from pro_project_members where thread_id=$1 and user_id=$2 for update) o
-      where p.thread_id=$1 and p.user_id=$2 and p.state in ('invited', 'accepted')
-      returning o.was, o.grants`, [threadId, who, self ? 'left' : 'removed'])
+      from (select state as was, folder_grants as grants from pro_project_members where thread_id=$1 and user_id=$2 and tenant_id=$4 for update) o
+      where p.thread_id=$1 and p.user_id=$2 and p.tenant_id=$4 and p.state in ('invited', 'accepted')
+      returning o.was, o.grants`, [threadId, who, self ? 'left' : 'removed', T()])
     if (r) await revokeFolders(tq, r.grants, who)
     return r
   })
   if (!row) throw fail(404, L('이 프로젝트에 함께하는 사람이 아니에요.', 'They are not in this project.'))
+  // (what they still have running or waiting in this room stops, and writes nothing more there — lib/turns.js dropPerson)
+  await stopTheirs(threadId, who)
   // (an invite not answered yet goes off their Home)
   await q('update notifications set is_checked=true where tenant_id=$1 and url=$2 and user_id=$3', [T(), inviteUrl(threadId), who]).catch(() => {})
   emit(who, 'notifications', {})
@@ -371,38 +405,95 @@ async function out(me, threadId, who) {
   emit(who, 'project.members', { threadId: String(threadId), gone: true })
   return { ok: true, state: self ? 'left' : 'removed' }
 }
-// someone taken off the team (lib/team/access.js) is out of the projects they were in: 'removed', and the folder role accepting gave goes back
-async function offTeam(thread, userId) {
-  const row = await tx(async (tq) => {
-    const [r] = await tq(`update pro_project_members p set state='removed', answered_at=now(), folder_grants='[]'::jsonb
-      from (select folder_grants as grants from pro_project_members where thread_id=$1 and user_id=$2 for update) o
-      where p.thread_id=$1 and p.user_id=$2 and p.state='accepted' returning o.grants`, [thread.id, userId])
-    if (r) await revokeFolders(tq, r.grants, userId)
-    return r
-  })
-  if (!row) return
-  PA.forgetAudience(thread.id)
-  const name = (await person(userId).catch(() => null))?.name || ''
-  await roomLine(String(thread.user_id), thread.id, L(`${name} 님은 팀에서 빠져서 이 프로젝트에서도 빠졌어요`, `${name} is no longer on the team, so they are out of this project too`), { event: 'removed', id: String(userId), why: 'team' })
-  await tellRoom(thread.id, 'project.members', { threadId: String(thread.id) })
-  emit(String(userId), 'project.members', { threadId: String(thread.id), gone: true })
+// the turns this person still has running or waiting in a room they are out of: stopped, nothing more of theirs written there (lib/agent.js
+// reads turn.gone)
+async function stopTheirs(threadId, userId) {
+  const n = (await import('./turns.js')).dropPerson({ userId: String(userId), threadId: String(threadId) })
+  if (n) console.log(`[project-members] stopped ${n} turn(s) of someone out of the room thread=${String(threadId).slice(0, 8)}`)
 }
-// Someone an administrator takes off the team (lib/team.js removeMember): out of every project they were in at once — not when they next
-// open one — with what accepting gave them in a folder taken back, and an invitation still open to them is void ('removed': only a
-// project's owner invites them again). → how many projects they were taken out of
+
+// One person out of one project, under a lock of their row and whatever state it is in by then (an accept or a leave that came meanwhile
+// is found after it): accepted → 'removed' with the folder role accepting gave taken back; invited → 'removed' (the invitation is void);
+// anything else stays. why: 'team' (they are off the team) | 'owner' (the room's owner is). → the state it was in, or null
+async function takeOut(thread, userId, why) {
+  const uid = String(userId)
+  const was = await tx(async (tq) => {
+    const [r] = await tq(`select state, folder_grants from pro_project_members where thread_id=$1 and user_id=$2 and tenant_id=$3 for update`, [thread.id, uid, T()])
+    if (!r || !['accepted', 'invited'].includes(r.state)) return null
+    await tq(`update pro_project_members set state='removed', answered_at=now(), folder_grants='[]'::jsonb where thread_id=$1 and user_id=$2 and tenant_id=$3`, [thread.id, uid, T()])
+    if (r.state === 'accepted') await revokeFolders(tq, r.folder_grants, uid)
+    return r.state
+  })
+  if (!was) return null
+  PA.forgetAudience(thread.id)
+  await stopTheirs(thread.id, uid)
+  await q('update notifications set is_checked=true where tenant_id=$1 and url=$2 and user_id=$3', [T(), inviteUrl(thread.id), uid]).catch(() => {})
+  emit(uid, 'notifications', {})
+  if (was === 'accepted' && why === 'team') {
+    const name = (await person(uid).catch(() => null))?.name || ''
+    await roomLine(String(thread.user_id), thread.id, L(`${name} 님은 팀에서 빠져서 이 프로젝트에서도 빠졌어요`, `${name} is no longer on the team, so they are out of this project too`), { event: 'removed', id: uid, why: 'team' })
+  }
+  emit(uid, 'project.members', { threadId: String(thread.id), gone: true })
+  return was
+}
+// someone taken off the team (lib/team/access.js) is out of a project they were in: 'removed', and the folder role accepting gave goes back
+async function offTeam(thread, userId) {
+  if (await takeOut(thread, userId, 'team')) await tellRoom(thread.id, 'project.members', { threadId: String(thread.id) })
+}
+// the room's owner is off the team: no one shares it any more — every member and invitee of this company out (their folder roles back,
+// open invitations void); the owner keeps the room, alone. → how many were taken out
+async function ownerOffTeam(thread) {
+  const rows = await read(`select user_id::text as id from pro_project_members where thread_id=$1 and tenant_id=$2 and state in ('accepted', 'invited')`, [thread.id, T()])
+  let n = 0
+  for (const r of rows) if (await takeOut(thread, r.id, 'owner')) n++
+  if (!n) return 0
+  const owner = (await person(thread.user_id).catch(() => null))?.name || ''
+  await roomLine(String(thread.user_id), thread.id, L(`${owner} 님이 팀에서 빠져서 이 프로젝트는 더 이상 여럿이 쓰지 않아요`, `${owner} is no longer on the team, so this project is no longer shared`), { event: 'closed', why: 'owner' })
+  await tellRoom(thread.id, 'project.members', { threadId: String(thread.id) })
+  return n
+}
+// an invitation `by` sent that is still open: void (the row goes, and the card) — the one who sent it is off the team
+async function voidInvite(threadId, userId, by) {
+  const gone = await tx(async (tq) => {
+    const [r] = await tq(`select state, invited_by::text as invited_by from pro_project_members where thread_id=$1 and user_id=$2 and tenant_id=$3 for update`, [threadId, userId, T()])
+    if (r?.state !== 'invited' || r.invited_by !== String(by)) return false
+    await tq(`delete from pro_project_members where thread_id=$1 and user_id=$2 and tenant_id=$3 and state='invited'`, [threadId, userId, T()])
+    return true
+  })
+  if (!gone) return false
+  await q('update notifications set is_checked=true where tenant_id=$1 and url=$2 and user_id=$3', [T(), inviteUrl(threadId), String(userId)]).catch(() => {})
+  emit(String(userId), 'notifications', {})
+  PA.forgetAudience(threadId)
+  await tellRoom(threadId, 'project.members', { threadId: String(threadId) })
+  return true
+}
+// Someone an administrator takes off the team (lib/team.js removeMember): at once — not when they next open a room —
+//   · out of every project of this company they were in, with what accepting gave them in a folder taken back; an invitation still open to
+//     them is void ('removed': only a project's owner invites them again)
+//   · the projects they own are shared no more (ownerOffTeam)
+//   · an invitation they sent that is still open is void
+// Each row is one transaction under its lock. A step that fails does not stop the others; then the whole is reported as failed (thrown),
+// for the caller to try again — and a room is set right again when it is next opened (projectFor). → how many projects they were taken out of
 export async function leaveTeam(userId) {
   if (!userId || PA.tableMissing()) return 0
-  const rows = await read(`select pm.state as member_state, t.* from pro_project_members pm join pro_threads t on t.id = pm.thread_id
-    where pm.user_id=$1 and pm.state in ('accepted', 'invited')`, [String(userId)])
+  const uid = String(userId)
+  const failed = []
+  const step = async (fn) => { try { return await fn() } catch (e) { failed.push(e); console.warn('[project-members] off the team', e.message); return null } }
   let n = 0
+  const rows = await read(`select pm.state as member_state, t.* from pro_project_members pm join pro_threads t on t.id = pm.thread_id
+    where pm.user_id=$1 and pm.tenant_id=$2 and pm.state in ('accepted', 'invited')`, [uid, T()])
   for (const r of rows) {
-    const { member_state: state, ...t } = r
-    if (state === 'accepted') { await offTeam(t, userId).catch((e) => console.warn('[project-members] off the team', e.message)); n++; continue }
-    await q(`update pro_project_members set state='removed', answered_at=now() where thread_id=$1 and user_id=$2 and state='invited'`, [t.id, String(userId)])
-      .catch((e) => console.warn('[project-members] off the team', e.message))
-    await q('update notifications set is_checked=true where tenant_id=$1 and url=$2 and user_id=$3', [T(), inviteUrl(t.id), String(userId)]).catch(() => {})
-    await tellRoom(t.id, 'project.members', { threadId: String(t.id) })
+    const { member_state: _state, ...t } = r
+    const was = await step(() => takeOut(t, uid, 'team'))
+    if (was) await step(() => tellRoom(t.id, 'project.members', { threadId: String(t.id) }))
+    if (was === 'accepted') n++
   }
+  const own = await read(`select t.* from pro_threads t where t.user_id=$1 and t.kind='project'
+    and exists (select 1 from pro_project_members pm where pm.thread_id=t.id and pm.tenant_id=$2 and pm.state in ('accepted', 'invited'))`, [uid, T()])
+  for (const t of own) await step(() => ownerOffTeam(t))
+  const sent = await read(`select thread_id::text as thread_id, user_id::text as user_id from pro_project_members where invited_by=$1 and tenant_id=$2 and state='invited'`, [uid, T()])
+  for (const r of sent) await step(() => voidInvite(r.thread_id, r.user_id, uid))
+  if (failed.length) throw Object.assign(new Error(`taking them out of their projects did not finish (${failed.length}): ${failed[0].message}`), { status: 503, failed: failed.length })
   return n
 }
 
@@ -412,7 +503,7 @@ export async function roomPeople(threadIds = []) {
   const ids = [...new Set((threadIds || []).map(String).filter((x) => UUID.test(x)))]
   if (!ids.length) return new Map()
   const rows = await read(`select thread_id::text as t, user_id::text as id, state from pro_project_members
-    where thread_id = any($1::uuid[]) and state in ('accepted', 'invited')`, [ids])
+    where thread_id = any($1::uuid[]) and tenant_id=$2 and state in ('accepted', 'invited')`, [ids, T()])
   const by = rows.length ? await people(rows.map((r) => r.id)) : new Map()
   const out = new Map()
   for (const r of rows) {
@@ -426,22 +517,28 @@ export async function roomPeople(threadIds = []) {
 // (inside the accept's or the leave's transaction — tq; the row is locked while it is read and written)
 const directRole = async (tq, folderId, userId) =>
   (await tq(`select role from pro_folder_members where folder_id=$1 and principal_type='user' and principal_id=$2 for update`, [folderId, String(userId)]))[0]?.role || null
-// accepting an invitation the owner sent: editor on the project's shared folder — at most the owner's own role there — recorded (folder_grants)
-// so that leaving takes back only that
+// accepting an invitation the owner sent: editor on the project's shared folder — a folder of this company, at most the owner's own role
+// there — recorded (folder_grants) so that leaving takes back only that.
+// The write holds only on the role just read: a row there — updated only while it still has that role (it is locked); none — inserted
+// only while there is still none (a role someone gave meanwhile is theirs: kept, and nothing recorded, so leaving never takes it away).
 async function grantFolders(tq, thread, userId) {
   const { linkOf } = await import('./folders/threadFolders.js')
   const link = await linkOf(thread.id)
   if (link?.mode !== 'project') return []
   const S = await import('./folders/service.js')
   const folder = await S.folderById(link.folder_id)
-  if (!folder) return []
+  if (!folder || String(folder.tenant_id) !== String(T())) return []
   const g = grantFor(await directRole(tq, folder.id, userId), await S.roleOf(folder, { id: thread.user_id }))
   if (!g.grant) return []
   // (the same row folders/service.js setMember writes, here in the accept's transaction)
-  await tq(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,$3,$4)
-           on conflict (folder_id, principal_type, principal_id) do update set role=$3`, [folder.id, String(userId), g.role, thread.user_id])
+  const wrote = g.before
+    ? await tq(`update pro_folder_members set role=$3 where folder_id=$1 and principal_type='user' and principal_id=$2 and role=$4 returning role`,
+      [folder.id, String(userId), g.role, g.before])
+    : await tq(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,$3,$4)
+           on conflict (folder_id, principal_type, principal_id) do nothing returning role`, [folder.id, String(userId), g.role, thread.user_id])
+  if (!wrote.length) return []
   const grants = [{ folder_id: String(folder.id), before: g.before, role: g.role }]
-  await tq(`update pro_project_members set folder_grants = $3::jsonb where thread_id=$1 and user_id=$2`, [thread.id, userId, JSON.stringify(grants)])
+  await tq(`update pro_project_members set folder_grants = $3::jsonb where thread_id=$1 and user_id=$2 and tenant_id=$4`, [thread.id, userId, JSON.stringify(grants), T()])
   return grants
 }
 // leaving: each recorded grant back — only while the role is still the one it gave (revokeFor)

@@ -11,7 +11,7 @@ import crypto from 'node:crypto'
 import { config } from './config.js'
 import { q, sessionFor, refresh, userFromJwt, isMember, isMemberEmail, normEmail } from './lib/supa.js'
 import { subscribe, emit, poll, lastSeq } from './lib/bus.js'
-import { mainThread, getThread, addMessage, setThreadStatus } from './lib/store.js'
+import { mainThread, getThread, addMessage, setThreadStatus, roomRows } from './lib/store.js'
 import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.js'
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
@@ -102,7 +102,7 @@ import { mountImprove } from './mcp/improve.js'
 import { mountMail } from './mcp/mail.js'
 import { startConstraintSweep } from './lib/improve/service.js'
 import { startStepRetry } from './lib/stepRetry.js'
-import { openFileCard } from './lib/fileCards.js'
+import { openFileCard, cardFor } from './lib/fileCards.js'
 import { startSkillWorker } from './lib/mining/worker.js'
 import { mountPanelApps } from './mcp/panelapps.js'
 // ask_teammate: the person is asked whether to ask a teammate on the messenger (mcp/team.js · lib/askTeammate.js · routes/askTeammate.js)
@@ -743,8 +743,8 @@ app.post('/api/threads/:id/rule/confirm', auth, async (req, res) => {
 app.get('/api/threads/:id/messages', auth, async (req, res) => {
   const t = await PM.projectFor(req.user.id, req.params.id)
   if (!t) return res.status(404).end()
-  // (a project's plan is a row of its room but not a chat message: GET /api/threads/:id/note — lib/projectNote.js)
-  res.json(await q(`select * from pro_messages where thread_id=$1 and kind <> 'note' order by created_at`, [t.id]))
+  // (a project's plan is a row of its room but not a chat message; someone else's private card is not shown — lib/store.js roomRows)
+  res.json(await roomRows(t.id, req.user.id))
 })
 // A file attached in chat (raw body, name in X-File-Name): saved where the agent can read it and
 // in storage for the card and the editor.
@@ -905,7 +905,8 @@ app.post('/api/team', auth, async (req, res) => {
 app.delete('/api/team/:id', auth, async (req, res) => {
   if (req.params.id === req.user.id) return res.status(400).json({ error: 'self' })
   if (!(await team.isAdmin(req.user))) return res.status(403).json({ error: ADMIN_ONLY() })
-  await team.removeMember(req.params.id, req.user.id)
+  // (off the team, but their shared projects not all set right yet: said so — pressing again finishes it, lib/team.js removeMember)
+  try { await team.removeMember(req.params.id, req.user.id) } catch (e) { if (!e.status) throw e; return res.status(e.status).json({ error: e.message, code: 'projects' }) }
   res.json({ ok: true })
 })
 app.get('/api/roles/catalog', auth, async (req, res) => res.json(await team.roleCatalog()))
@@ -924,7 +925,8 @@ app.post('/api/messages/:id/file', auth, async (req, res) => {
   // an editor may save in another format of its own (photo.png → photo.pcraft): the card takes that name
   const name = req.body.name ? String(req.body.name).slice(0, 200) : null
   // a private card (a mail's attachment — lib/mailAttachments.js): no address is ever stored on it; the save must be one of its own copies
-  const [own] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='file'`, [req.params.id, req.user.id])
+  // (whose card: a private card that names its person only theirs, in a room they are in; any other card its room's owner's — lib/fileCards.js)
+  const own = await cardFor(req.user, req.params.id)
   if (!own) return res.status(404).end()
   // (only a private card saved into the private bucket goes this way; a private card answered with any other address is refused — it never
   // gets an address — and every other card goes on as before)
