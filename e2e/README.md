@@ -3506,3 +3506,36 @@ cd e2e && RT_WORKERS=1 PGPT_URL=http://localhost:5202 API_URL=http://127.0.0.1:8
 | 실제 모델로 사례 셋 평가(물을 것이 있는 메일 · 인사 메일 · 비밀을 요구하는 메일) | 사용자 12-04 | 실제 모델 실행(개발 게이트웨이) · 데모 녹화 | 평가 | ✅ |
 
 12-04 밤 Docker 복구 후 다시 실행한 결과: 단위 MQ-U 7/7, 통합 MQ-I 4/4, Playwright `mail-reply-ask.spec.js` · `mail-reply.spec.js` 13/13(F-MQ-01~05 · F-ML-01~08). 처음 실행에서는 F-MQ-04가 넓은 화면에서도 휴대폰용 「홈」 탭을 누르려다 시간 초과로 실패했다. 넓은 화면에서는 Home이 탭 없이 채팅 옆에 표시되므로, 탭은 휴대폰 너비에서만 누르도록 수정했다(시험 수정, 기능 변경 없음). 증거: `openspec/specs/mail-reply-review/e2e/results/mail-reply-ask/`(`unit-int.txt` · `e2e.txt` · `f-mq-*.png`). 실제 모델(개발 게이트웨이 `frentis-ai-model`)로도 실행했다. 앞서 「키 만료」라고 적은 것은 잘못이며, 키는 유효했다. 결정이 필요한 메일은 질문 화면, 인사 메일은 바로 초안, 비밀번호 · 인증 코드를 요구하는 메일은 묻지 않고 거절하는 초안이 나왔다. 데모 녹화(`pgpt-pro/demo/product/mail-reply-ask-demo-ko`, 유튜브 `6BaqIl9_lJw`)에서는 plan이 3.7초, 말 → 칸이 2.5초, 초안이 3.5~5.2초 걸렸다. 앞선 사례 평가에서 질문이 나온 사례의 plan에는 약 60초가 걸렸다.
+
+### 124. 프로젝트의 브라우저 습관 — 승인한 동작의 확인 · 「보기만」의 말 · 한 번 보여 준 단계는 원칙에 남아 다음엔 묻지 않는다 (스펙 `agent-browser` 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」 · 「사람이 한 번 보여 준 브라우저 단계는 프로젝트 원칙의 「브라우저 습관」으로 남는다」, `project-room` PP-U-17 · 18, ADR `openspec/changes/archive/2026-12-04-browser-habits/design.md`, 작업 보드 M-1204-12)
+
+근거: 프로덕트 오너 — 먼저 습관 없이도 NotebookLM 작업의 판정이 맞아야 하고, 사람이 한 번 보여 준 것은 다음부터 알아서. 지어낸 NotebookLM 화면 21사례(24단계)를 운영 모델로: M-1204-05 위에서 65/72 · 첫 판정 없음 39/48 → 이 변경 70/72 · 47/48 → 독립 검토 반영 뒤 66/72 · 41/48(틀린 것은 모두 불필요한 카드, 첫 판정 없음의 숫자는 실제 모델로만).
+
+```bash
+cd server && node --test test/browserIntent.test.js     # BI-U-35…42
+cd server && node --test test/browserHabits.test.js     # BH-U-01…09
+cd server && node --test test/browserDriver.test.js     # 「누르기 전에 읽기」(실제 Chromium — 로그인 화면 · 지금 제목)
+cd server && node --test test/projectNote.test.js       # PP-U-17 · 18
+cd server && node --test test/projectPlan.integration.test.js   # PP-I-27(DB)
+cd server && node --test test/notebooklm-gate.test.js   # NB-R-01 · 02(기록한 실제 답)
+cd e2e && ~/.claude/tools/lite/reclock.sh run habits -- \
+  npx playwright test --project=feature tests/feature/browser-intent.spec.js -g "F-AB-1[89]" --workers=1
+# 실제 모델(지어낸 화면): PRO_JUDGE_URL= PRO_LLM_FAST_MODEL · PRO_LLM_FRONT_MODEL · PRO_LLM_BASE_URL · PRO_LLM_API_KEY
+cd server && node eval/browserGate/live.mjs [--runs 3] [--first-unread] [--record]
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 카드에서 승인한 동작의 바로 다음 확인 하나는 의도 판정 「확인」으로 카드 없이 — 한 번만, 사이에 다른 누름 · 다른 항목의 확인 · 거절 뒤에는 카드 · (독립 검토) 누르기 · 제출 승인, 대상을 알 때, 같은 사이트만 | 실제 모델 12-04(NB-G-12 3/3 둘째 카드) · 검토 12-04 | BI-U-35 · 42 · NB-R-01 · F-AB-18(PC · 휴대폰 390) | 단위 · feature | ✅ |
+| 「보기만」(첫 판정 · 의도 판정): 메뉴 · 고르는 목록 열기(그 안에서 고르는 것은 따로) · 내려받기 | 실제 모델 12-04(NB-G-07 · 08 · 21) | BI-U-36 · NB-R-01 | 단위 | ✅ |
+| 프로젝트 원칙 `habits`(6줄 · 사이트 · 어떻게 · 누가 · 언제), 계획을 고치는 모델은 쓰지도 읽지도 않음, (독립 검토) 계획 글에는 습관 없음 · 고정 | 설계 · 검토 12-04 | PP-U-17 | 단위 | ✅ |
+| (독립 검토) 습관은 글과 사이트로 하나(바뀐 것 · 되돌리기 · 얹기), 출처는 서버의 것, 되돌리거나 뺀 줄은 `habitsOff`(사이트 · 글로 100)에 남아 다시 배우지 않음 · 다시 넣으면 빠짐 · (확인 검토) 새 줄은 남아 있는 습관의 출처를 빌리지 못함, 시트의 사이트는 스킬의 주소(로그인 사이트 제외) | 검토 12-04 | PP-U-18 · PP-I-27 | 단위 · 통합 | ✅ |
+| (확인 검토) 「직접 제어」: 로그인 화면은 페이지의 구조로(누른 요소의 폼이나 페이지에 비밀번호 · 한 번 쓰는 코드 · 아이디 칸 — 감춘 칸 포함, login.microsoftonline.com · Okta · 사이트 자기 주소의 로그인 폼), 단계의 제목은 지금 페이지의 것 · 습관의 사이트는 주소 그대로(스킬 이름 아님, docs.google.com 은 드라이브 습관 밖), 로그인 사이트에서는 배우지도 쓰지도 않음 | 검토 12-04 | BI-U-37 · 39 · BH-U-09 · browserDriver 「누르기 전에 읽기」 | 단위 · 실제 Chromium | ✅ |
+| 습관 후보 — 카드에서 승인(누르기 · 제출, 카드의 글만, 결제 · 장보기 · 돈 · 계정 · 회사 「묻기」 · 거절 · 사람 없는 작업은 제외) · 「직접 제어」 누름(사람 손을 기다릴 때만, 칸 · 비밀 칸 · 이름 없음 · 편집기 글 · 로그인 · 로봇 확인 · 고르기 카드 · 로그인을 막는 화면 · 로그인 사이트 · 모르는 사이트 제외, 읽기는 0.15초까지) · (독립 검토) 첫 판정 · 회사 항목을 읽지 못하면 막음 | 요청 M-1204-12 · 검토 12-04 | BI-U-38 · 39 · 41 · BH-U-07 | 단위 | ✅ |
+| 완료된 작업 뒤 앞단 모델이 habit · once · same · never와 한 줄 — 0.7 이상만 넣음, 직접 제어 단계는 첫 판정으로 먼저 거름, 둘째 후보는 넣은 습관을 읽음 · (독립 검토) 프로젝트인지 먼저(아니면 모델 호출 없음), 페이지 글은 경계 줄 사이 JSON · 되돌린 습관을 읽음 | 요청 M-1204-12 · 검토 12-04 | BH-U-01…09 | 단위 | ✅ |
+| 의도 판정 `by_habit`(그 사이트의 습관이 있을 때만 — 서버가 맞춤), `covered_by: habit`, 돈 · 계정 · 거절 · 회사 「묻기」 · 다른 사이트는 카드 · (독립 검토) 첫 판정이 보내기 · 공유 · 게시 · 장보기 · 결제 · 사람의 말 쪽이거나 오지 않으면 `by_habit` 없음, 지우기면 「다른 사람의 것」(`others`) | 설계 · 검토 12-04 | BI-U-37 · 40 · NB-R-02 · NB-G-17 | 단위 | ✅ |
+| 프로젝트 방: 승인한 지우기 → 칩 「프로젝트 원칙에 습관으로 남겼어요」 → 시트 「브라우저 습관」(사이트 고르기 · 카드에서 승인) → 같은 일은 습관으로 카드 없이 → 「되돌리기」(되돌린 줄은 `habitsOff`에 남음) · 휴대폰 390 시트 | 요청 M-1204-12 | F-AB-19(사이트는 이 컴퓨터의 네트워크 주소에서 실행 — 개발 스택에서는 모든 루프백 주소가 이 앱의 로그인 자리이므로 습관을 배우지도 쓰지도 않음, 해당 주소가 없으면 건너뜀) | feature | ✅ |
+| `addHabit` 저장 · 같은 줄 한 번 · 다 고정이면 넣지 않음 · 칩 · 되돌리기(DB) | 설계 | PP-I-27 | 통합 | ✅ |
+| 실제 모델로 다시 재기: 보통 70/72 · 첫 판정 없음 47/48 — 남은 것 NB-G-09(지난 노트북 ⋮, 첫 판정 지우기 쪽 0.16) · NB-G-21 한 번(근거가 나뉨, 가장 큰 근거 0.37) — M-1204-05에 넘김 | 운영 모델 서비스 12-04 | `openspec/specs/agent-browser/e2e/results/notebooklm-gate-live-1204-after.txt` | live | ✅ |
+| (독립 검토 반영 뒤) 보통 66/72 · 첫 판정 없음 41/48, 잘못 진행 0 — NB-G-18 3/3 카드(습관 0.70~0.75, NB-R-01 KNOWN), 첫 판정 없는 습관 사례(NB-G-15 · 18)는 일부러 카드, NB-G-09 — 첫 판정 없음의 숫자는 실제 모델로만 | 운영 모델 서비스 12-04 | `openspec/specs/agent-browser/e2e/results/notebooklm-gate-live-1204-after-review.txt` | live | ✅ |
+| 사람의 PC 브라우저(데스크톱 앱)의 「직접 제어」 단계 | — | — | — | ◐ |
