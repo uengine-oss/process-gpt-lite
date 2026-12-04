@@ -3365,3 +3365,30 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run intent -- \
 | (독립 검토) 보기마다 따로 점수를 매긴 답(합 1.05 초과, 백분율 제외)은 판정으로 인정하지 않음 · 덮는 쪽 근거의 최댓값이 0.4 미만이면 카드 표시 · 판정에 기여한 고른 답(0.15 이상이거나 그것 없이는 기준 미달)은 다 쓴 것으로 처리하고 판정은 기억하지 않음 · 어느 보기에도 가중치가 없는 답은 판정으로 인정하지 않음(「확실하지 않은 동작」이 자동으로 설정되어 있어도 카드 표시) | 검토 12-04 | BI-U-27 | 단위 | ✅ |
 | (독립 검토) 잘린 답에서는 끝의 JSON을 찾지 않음 · 앞부분의 글에 다른 JSON · 울타리 · 여는 괄호가 있으면 판정으로 인정하지 않음 · 깊게 중첩된 객체도 한 번에 파싱 | 검토 12-04 | JF-U-08 · 10 | 단위 | ✅ |
 | 운영: 같은 방의 NotebookLM 작업에서 의도 판정이 실제로 통과(`decision: intent`) — 빠른 모델의 첫 판정이 잘리는 비율 · 대기 시간은 그대로 | — | — (운영 반영 뒤 LiteLLM 기록 · 작업 기록) | — | ◐ |
+
+### 122. 판정 모델과 호출 방식 — 동작 · 화면 판정은 앞단 모델에 답의 JSON 스키마로 먼저, 답이 없으면 빠른 모델이 한 번 받친다 (스펙 `agent-browser` 「동작 판정은 앞단 모델이 정해진 답의 형식으로 몇 초 안에 한다」, ADR `openspec/changes/archive/2026-12-04-judge-structured-gate/design.md`, 작업 보드 M-1204-05)
+
+근거: §118 배포 뒤 운영 작업 기록(2026-12-04 11:16 KST, NotebookLM) — 「여전히 판정을 못하고 있음. 판정모델 및 호출 방식의 근본적인 검토가 필요해보임」. 운영 LiteLLM 기록 12시간 동안 빠른 모델(frentis) 판정 86건 중 15%가 2,048 토큰을 생각에 다 써서 답이 없었고 30%가 8초 이상이었다. 「판단 8.9s」는 화면 판정이 1,135 토큰을 생각한 시간. 같은 질문을 지어낸 화면으로 다시 물으면 claude-sonnet-5-5 스키마는 동작 36/36 · 화면 12/12 · 중앙 2.1초.
+
+```bash
+cd server && node --test test/judge-schema.test.js     # JS-U-01…06(실제 답 84개 gate-schema-cases.json)
+cd server && node --test test/browserIntent.test.js    # BI-U-28…33
+cd e2e && ~/.claude/tools/lite/reclock.sh run judgefix -- \
+  npx playwright test --project=feature tests/feature/browser-intent.spec.js --workers=1   # F-AB-13…17
+# 실제 모델(운영과 같은 프록시 · 모델, 지어낸 화면): server/.env 또는 PRO_LLM_BASE_URL · PRO_LLM_API_KEY · PRO_LLM_FAST_MODEL · PRO_LLM_FRONT_MODEL
+cd server && node test/browser-gate.live.mjs [--runs=2] [--fast]
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 동작의 첫 판정은 앞단 모델에 보기마다 확률로(`response_format json_schema` strict, 보기 여덟 개 모두 필수), 「소스 추가」 · 「웹사이트」는 그 한 번으로 카드 없이 — 빠른 모델 · 의도 판정은 묻지 않음, 작업 기록 동작 줄 「동작 판정 … · <앞단 모델>」 | 운영 12-04 | BI-U-28 · F-AB-16(PC · 휴대폰 390) → `openspec/specs/agent-browser/e2e/results/f-ab-16-{pc,phone}-front-judges-no-card.png` | 단위 · feature | ✅ |
+| 앞단 모델이 답하지 않으면(시간 초과 · 5xx · 보기가 빠짐) 빠른 모델에 예전 방식(한 개 고르기 · 15초)으로 한 번 — 그 답으로 결정, 기록 「빠른 모델이 받침」 | 설계 | BI-U-29 · F-AB-17 → `f-ab-17-{pc,phone}-fast-stands-in.png` | 단위 · feature | ✅ |
+| 둘 다 답하지 않으면 셋째로 묻지 않음 — 사람이 시킨 것이 있으면 의도 판정(앞단 모델 · 8초), 없으면 「답하지 않아」 카드 | 설계 | BI-U-30 · F-AB-14(두 모델 모두 500 → 방 규칙으로 진행, 기대값 고침) | 단위 · feature | ✅ |
+| 고르는 법: `PRO_EFFECT_JUDGE_MODEL` 비움 = 앞단 모델(빠른 모델과 다를 때) · `fast` = 예전 · 이름 = 그 모델, 앞단 모델이 따로 없으면 예전 그대로(기록 모양도) | 설계 | BI-U-31 | 단위 | ✅ |
+| 보기마다 확률이 된 첫 판정: 묻는 갈래 흔적 0.05 → 진행, 보내기 0.2 → 카드, 차단이면 거절, 흔적만으로는 거절하지 않음 | 설계 검토 | BI-U-32 | 단위 | ✅ |
+| 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 보기마다 확률로 — 답이 없으면 빠른 모델 한 번 | 설계 | BI-U-33 | 단위 | ✅ |
+| 화면 판정(로그인 · 거절 · 사람 확인)도 앞단 모델이 먼저 — 답이 없으면 빠른 모델(예전) | 운영 「판단 8.9s」 | JS-U-06 | 단위 | ✅ |
+| 답의 스키마: 보기마다 확률 → 모든 보기 필수 · 다른 키 없음, 한 개 고르기 → enum, 범위는 받은 뒤 검사, 빠른 모델 · `PRO_JUDGE_SCHEMA=0` → `json_object`, 스키마를 거절하는 끝점 → `json_object`로 한 번 더 · 다음부터 처음부터 | 설계 | JS-U-01 · 02 · 03 · 05 | 단위 | ✅ |
+| 운영 프록시에서 받은 claude-sonnet-5-5의 실제 답 84개(지어낸 화면): 모두 객체 하나, 동작 36/36 · 화면 12/12, 의도 질문 잘못 진행 0(잘못 카드 6) | 운영 프록시 12-04 | JS-U-04 | 단위 | ✅ |
+| 실제 코드 그대로 실제 모델: 새 방식 30/30 · 동작 중앙 2.3초 · 최대 8.2초, 예전 15/15 · 중앙 6.4초 · 최대 17.3초 | 운영 프록시 12-04 | `server/test/browser-gate.live.mjs` | live | ✅ |
+| 운영: 배포 뒤 작업 기록의 「동작 판정 …」 시간 · 「빠른 모델이 받침」 빈도, LiteLLM claude-sonnet-5-5 판정 p90 | — | — (배포 뒤) | — | ◐ |

@@ -140,7 +140,9 @@ const NOWHERE = 'http://127.0.0.1:9'
 Object.assign(process.env, {
   PRO_LLM_BASE_URL: `http://127.0.0.1:${llm.address().port}/v1`, PRO_LLM_API_KEY: 'test', PRO_LLM_KEYS: 'off',
   // (the judge server for the judgments it gives; the LLM, on a front model of its own, for the intent question — as production has one)
-  PRO_JUDGE_URL: `http://127.0.0.1:${judgeServer.address().port}/judge`, PRO_JUDGE_LLM: '1', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_EMBED_URL: '',
+  // (the judgments of actions and pages go to the judge server first, as before 2026-12-04 — PRO_EFFECT_JUDGE_MODEL=fast; the front model
+  // first is the default since then: test/browserIntent.test.js BI-U-28…33 · e2e F-AB-16 · 17)
+  PRO_JUDGE_URL: `http://127.0.0.1:${judgeServer.address().port}/judge`, PRO_JUDGE_LLM: '1', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_EFFECT_JUDGE_MODEL: 'fast', PRO_EMBED_URL: '',
   PRO_CONTEXT_ROUTER_URL: '', PRO_DEEPAGENTS_URL: 'http://127.0.0.1:9', PRO_MCP_HUB_URL: NOWHERE, PRO_COMPLETION_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE,
   PRO_ONTOLOGY_BOLT_URL: '', PRO_BROWSER_SKILLS_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'ab-int-skills-')),
 })
