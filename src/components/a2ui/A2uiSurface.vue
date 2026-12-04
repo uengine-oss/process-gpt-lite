@@ -61,6 +61,9 @@ function close() {
 onMounted(open)
 watch(() => [props.message, props.readonly, props.values], open)
 onBeforeUnmount(close)
+// what the fields hold now (the data model's /form, copied) — a host that puts more values in (the mail reply's 「말로 답하기」 —
+// MailReplyAsk.vue) keeps what the person already picked
+defineExpose({ current: () => (surface.value ? JSON.parse(JSON.stringify(surface.value.dataModel.get('/form') || {})) : null) })
 </script>
 
 <template>

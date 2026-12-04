@@ -905,7 +905,9 @@ export const useApp = defineStore('app', {
     startMailFlow(id, body) { return api(`/actions/${id}/flow/start`, { method: 'POST', body }) },
     joinMailFlow(id, body) { return api(`/actions/${id}/flow/join`, { method: 'POST', body }) },
     declineMailFlow(id, undo = false) { return api(`/actions/${id}/flow/decline`, { method: 'POST', body: { undo } }) },
-    draftReply(id) { return api(`/actions/${id}/reply-draft`, { method: 'POST' }) },
+    // {answers: {values, a2ui}} — the questions' screen sent (server lib/mailReplyAsk.js); without it the server asks first or drafts
+    draftReply(id, body) { return api(`/actions/${id}/reply-draft`, { method: 'POST', ...(body ? { body } : {}) }) },
+    replyAskSpeech(id, text) { return api(`/actions/${id}/reply-ask/speech`, { method: 'POST', body: { text } }) },
     sendReply(id, body) { return api(`/actions/${id}/reply`, { method: 'POST', body }) },
     // what the card is for (calendar · reply · task, decided once — lib/mailCard.js), the calendar card's event read from the mail,
     // and 「캘린더에 추가」 — made only when pressed

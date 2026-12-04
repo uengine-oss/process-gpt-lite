@@ -1,0 +1,33 @@
+{
+  "enabled": true,
+  "maxQuestions": 6,
+  "maxOptions": 8,
+  "labelChars": 60,
+  "optionChars": 60,
+  "introChars": 200,
+  "noteChars": 1000,
+  "saidChars": 2000,
+  "mailChars": 8000,
+  "timeoutMs": 90000,
+  "speechTimeoutMs": 45000,
+  "secretCheck": true,
+  "secretMax": 0.5,
+  "form": {
+    "ko": {
+      "note": "더 적을 말 (선택)",
+      "notePlaceholder": "답장에 넣을 말이나 말투를 적어도 돼요",
+      "answer": "답장 쓰기",
+      "skip": "묻지 말고 쓰기",
+      "needOne": "하나 이상 정하거나 「묻지 말고 쓰기」를 눌러 주세요.",
+      "need": "정해 주세요."
+    },
+    "en": {
+      "note": "Anything else for the reply (optional)",
+      "notePlaceholder": "What to say, or how to say it",
+      "answer": "Write the reply",
+      "skip": "Write without these",
+      "needOne": "Answer at least one, or press 「Write without these」.",
+      "need": "Please answer this."
+    }
+  }
+}

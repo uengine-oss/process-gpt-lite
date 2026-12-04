@@ -125,6 +125,26 @@ function cleanOne(c, v, L) {
   }
 }
 
+// Values that come from somewhere other than the screen itself (a model that read the person's words — lib/mailReplyAsk.js), read against
+// the screen: each input's value as cleanOne takes it, a value it refuses (wrong shape, an option the screen does not have) left out, an
+// empty one too, keys the screen does not bind dropped. No checks run and no button is pressed: the person still sends the screen.
+// → {values: {key: value}, dropped: [key]}
+export function cleanSome(msg, values, limits = {}) {
+  const L = { ...DEFAULT_VALUE_LIMITS, ...limits }
+  const cs = msg?.createSurface
+  const out = {}, dropped = []
+  if (!cs || !values || typeof values !== 'object' || Array.isArray(values)) return { values: out, dropped }
+  for (const { c, key } of inputsOf(cs)) {
+    if (!(key in values)) continue
+    try {
+      const v = cleanOne(c, values[key], L)
+      if (v === '' || (Array.isArray(v) && !v.length) || v === false) continue
+      out[key] = v
+    } catch { dropped.push(key) }
+  }
+  return { values: out, dropped }
+}
+
 // What a person handed in, read against the stored screen. body: {values (the data model's /form), action (the A2UI action)}
 // → {values: {key: value} (only the screen's keys), button: {id, name, label, primary}} — or throws 400 with the first problem
 export function readSubmit(msg, { values, action } = {}, limits = {}) {
