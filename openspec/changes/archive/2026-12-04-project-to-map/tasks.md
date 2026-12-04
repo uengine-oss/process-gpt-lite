@@ -37,10 +37,19 @@
 ## 6. 번역 · 시험 · 문서
 
 - [x] 6.1 화면 글 한국어 + `src/i18n/ko-en.json` 영어, 서버 문구 `L()`
-- [x] 6.2 단위 MN-U-01…29 (`server/test/projectMining.test.js`)
-- [x] 6.3 통합 MN-I-01…12 (`server/test/projectMining.integration.test.js` — 개발 DB · 그래프 대역 · 가짜 모델)
+- [x] 6.2 단위 MN-U-01…34 (`server/test/projectMining.test.js`)
+- [x] 6.3 통합 MN-I-01…14 (`server/test/projectMining.integration.test.js` — 개발 DB · 그래프 대역 · 가짜 모델)
 - [x] 6.4 화면 F-PJM-01 · 02 (`e2e/tests/feature/project-mining.spec.js`, PC · 휴대폰 390), 증거 사진 `openspec/specs/mining-suggestion/e2e/results/pjm0*.png`
 - [x] 6.5 회귀(파일 전체) — `ontology-*` 37개 · `mining-*` 5개 파일, mailFlow.integration · agentTurn.integration, chatProcessMap · turnPlan · agentTools · i18n-dictionary · process-run-fixes
 - [x] 6.6 스펙 `handover-recording` · `mining-suggestion`, 카탈로그 `e2e/README.md` §120, 설계 노트 `docs/process-map/design.md`, `CHANGELOG.md`
-- [x] 6.7 독립 검토 두 번 · 확인 검토 한 번 반영
-- [x] 6.8 이름 읽기 프롬프트를 실제 모델(로컬 `.env` 의 fast 모델)로 한 번 돌려 설계에 남김
+- [x] 6.7 독립 검토 두 번 · 확인 검토 한 번 · 다시 확인한 검토 한 번 반영(`case_count` 는 위임 판단)
+- [x] 6.8 이름 읽기 프롬프트를 실제 모델(로컬 `.env` 의 fast 모델)로 돌려 설계에 남김(처음 프롬프트 한 번, 조각 번호 · `name` 의 새 프롬프트 한 번)
+
+## 7. 다시 확인한 검토 뒤
+
+- [x] 7.1 메일 마이닝의 자리 글: `mail.js` `openCase` 는 `d.customer || null`, `MiningView.vue` 는 비었을 때 「고객」, `privateWordsOf` 는 이미 쌓인 「고객」 · 「Customer」를 거름(`isStandIn`) — MN-U-30 · MN-I-13
+- [x] 7.2 낱말 안의 이름: `askNames` 는 조각 `{i, text}` → `{i, p, name}`, `name` 은 그 조각 안에 있을 때만, 없으면 마지막 음절을 뺀 꼴 — MN-U-31
+- [x] 7.3 NFC: `wordsIn` · `squash` · `privateIn` · 읽기의 조각 · 기억의 키 — MN-U-32
+- [x] 7.4 프롬프트를 `skills/process-discovery/prompts/private-names.md` 로(`prompt('private-names')`), 스킬 목록에 한 줄 — MN-U-33
+- [x] 7.5 `namedTexts`: 기록의 단계 이름(읽지 못하면 503 → 다시), 보내기의 단계 · 요청 · 사람의 말과 계획의 글(`planTexts`, 읽지 못하면 보내지 않음) — MN-U-34 · MN-I-11 · MN-I-13
+- [x] 7.6 `proposeNew` 는 고친 기록 · 장부 뒤에 그래프, 다시 보내기의 `retired` 는 그 뒤 같은 트랜잭션에서 장부 줄에 · `graphNow` 는 `clock_timestamp()` — MN-I-14

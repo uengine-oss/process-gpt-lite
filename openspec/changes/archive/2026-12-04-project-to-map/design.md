@@ -59,17 +59,21 @@
 
 요청 줄은 없다. 사람이 한 요청 문장은 프로젝트의 메시지에만 있다. 마이너는 단계 이름만 활동으로 쓴다. `build.js` 는 프로젝트 행도 다른 부탁처럼 받는 쪽을 단계의 사람으로 읽는다(어느 쪽이든 에이전트다).
 
-**D5 이 건만의 낱말: 데이터의 이름과 모델의 읽기, 견주기는 모양으로.** `privateWordsOf` 가 기록 · 보내기 때마다 정한다.
+**D5 이 건만의 낱말: 데이터의 이름과 모델의 읽기, 견주기는 모양으로.** `privateWordsOf` 가 기록 · 보내기 때마다 정한다. 이 건만의 낱말은 세 갈래다.
 - 회사 데이터의 이름은 늘 가린다: 회사 사람(`pro_profile.name`, 없으면 주소가 아닌 `users.username`)과 메일 마이닝이 찾은 고객(`pro_mining_cases.customer`). 이름 전체(띄어쓰기를 뺀 꼴)와 그 낱말 하나하나다.
-- 프로젝트 제목과 그 방 파일 이름(확장자를 뺀 것, 20개까지)의 낱말 가운데 이 건을 가리키는 이름(사람 · 회사 · 고객 · 제품 · 곳)은 모델이 읽는다(`askNames` — fast 모델, temperature 0, 낱말마다 확률을 JSON으로). 0.5(`NAME_BAR`) 이상이거나 값을 받지 못한 낱말은 이름이다.
-  - 읽기는 프로젝트마다 한 번이고, 서버 메모리(`readings`, 2,000 프로젝트)에 기억한다. 새 파일의 새 낱말만 더 읽는다. 한 번에 24개까지 읽고, 그 너머의 낱말은 이름으로 본다.
+  - 메일이 고객 이름을 대지 않은 건에 우리가 둔 자리 글(「고객」 · 「Customer」)은 이름이 아니다(`isStandIn`). 그렇지 않으면 「고객 문의 처리」 같은 일의 단계가 모두 가려진다. 새 건은 그 칸을 비워 두고(`mail.js` 의 `openCase` — `customer: d.customer || null`), 화면(`MiningView`)이 비었을 때 「고객」을 보여 준다. 이미 쌓인 건의 「고객」은 읽을 때 거른다.
+- 프로젝트 제목과 그 방 파일 이름(확장자를 뺀 것, 20개까지)의 낱말 가운데 이 건을 가리키는 이름(사람 · 회사 · 고객 · 제품 · 곳)은 모델이 읽는다(`askNames` — fast 모델, temperature 0, 프롬프트는 프로세스 찾기 스킬의 `prompts/private-names.md` 를 `prompt('private-names')` 로 읽는다).
+  - 조각은 `{i, text}` 로 주고, 답은 조각마다 `{i, p, name}` 이다. `p` 는 그 조각이 이름이거나 이름을 담을 확률, `name` 은 그 안의 이름을 조사 · 접미사 없이 적은 것이다(「가람컨설팅에서」 → 「가람컨설팅」, 「Acme사」 → 「Acme」).
+  - 0.5(`NAME_BAR`) 이상이거나 값을 받지 못한 조각은 이름이다. `name` 은 그 조각 안에(띄어쓰기 · 표시를 뺀 꼴로) 들어 있을 때만 받는다. 이것은 뜻이 아니라 모양의 점검이다. 받은 이름은 그 꼴만 가린다. 이름을 받지 못한 조각은 그 낱말과, 마지막 음절을 뺀 꼴을 가린다(아래).
+  - 읽기는 프로젝트마다 한 번이고, 서버 메모리(`readings`, 2,000 프로젝트, 프로젝트마다 500조각)에 기억한다. 새 조각만 더 읽는다. 한 번에 24개씩, 모두 120개까지 읽고, 그 너머의 조각은 이름으로 본다.
   - 읽지 못하면(모델 장애 · 형식이 아닌 답) 제목 · 파일 이름의 낱말을 모두 이름으로 본다(안전한 쪽). 실패는 기억하지 않아 다음 턴에 다시 읽는다. 사람 · 고객 이름은 읽기와 상관없이 늘 가린다.
   - 다른 사람의 프로젝트나 회사의 일 이름(`pro_onto_labels`)에 나온다는 까닭으로 낱말을 풀지 않는다. 그 기록에는 다른 건의 이름이 들어 있을 수 있다.
-- 견주기(`privateIn`)는 뜻이 아니라 모양으로 한다.
+- 프로젝트가 쓴 글 자체(단계 이름 · 요청 · 사람의 말 · 계획한 프로세스의 글)도 같은 읽기로 본다(`namedTexts`). 데이터에도 제목에도 없는 이름이 메시지에만 나오는 경우다. 이름을 담는다고 읽은 글은 통째로 쓰지 않는다. 읽지 못하면 모든 글이 이름을 담은 것으로 본다. 짧은 글(300자까지)을 같은 기억에 둔다.
+- 견주기(`privateIn`)는 뜻이 아니라 모양으로 한다. 글은 모두 한 유니코드 꼴(NFC)로 바꿔 견준다. 맥의 파일 이름은 풀어 쓴 꼴(NFD)로 오곤 한다. 읽기의 기억 키도 NFC다.
   - 영문 · 숫자로만 된 이름은 글의 영문 · 숫자 낱말 전체와 같을 때만 담은 것으로 본다(「Kim」 ≠ 「Kimchi」, 「Kim님께」는 담음).
   - 그 밖의 이름은 양쪽에서 띄어쓰기 · 표시를 뺀 꼴로 견준다(「가람 컨설팅에」 ⊃ 「가람컨설팅」).
-  - 제목 · 파일 이름의 낱말이 세 음절 이상이고 한글로 끝나면, 마지막 음절을 뺀 꼴도 견준다(조사가 붙은 「가람컨설팅의」 → 「가람컨설팅」).
-- `scrubSteps` 는 그런 꼴이 든 단계를 통째로 쓰지 않는다(조각을 남기지 않는다). 남은 단계는 제 번호를 지킨다. 그 턴의 파일 형식은 쓰는 마지막 단계에 붙는다.
+  - 모델이 이름을 적지 않은 제목 · 파일 이름의 낱말이 세 음절 이상이고 한글로 끝나면, 마지막 음절을 뺀 꼴도 견준다(「가람컨설팅의」 → 「가람컨설팅」). 이름을 적은 낱말은 그 이름으로 견주므로, 「에서」 · 「에게」 · 「으로」 · 「까지」 · 「부터」 · 「과의」 같은 두 음절 조사나 「사」 같은 접미사도 문제가 되지 않는다.
+- `scrubSteps` 는 그런 꼴이 든 단계와 모델이 이름을 담는다고 읽은 단계를 통째로 쓰지 않는다(조각을 남기지 않는다). 남은 단계는 제 번호를 지킨다. 그 턴의 파일 형식은 쓰는 마지막 단계에 붙는다.
 
 모델에게도 이른다. 프로젝트의 앞단 계획(`turnPlan.frontMessages`, 프로젝트일 때만)에 한 줄을 둔다: 단계는 회사가 되풀이하는 일의 이름으로 짓고, 고객 · 회사 · 사람 이름, 프로젝트 제목, 날짜 · 금액은 「알아들은 말」에 둔다.
 
@@ -79,6 +83,7 @@
 - `writeEvents` 는 건마다의 잠금(`inLock('project-mining:<tenant>:<case>')`)을 쥔 한 트랜잭션에서 세 가지를 한다: 이 답이 이미 쓰였는지 보고, 앞 행에서 대기 시간을 재고, 행마다 savepoint 를 두고 쓴다(`guarded`). 유일 색인이 마지막 방어이고, 23505가 나면 그 행만 되돌리고 멈춘다. 23514면 그 행부터 표시 방식으로 다시 쓴다. 다른 실패는 그 턴의 행을 모두 되돌린다.
 - `inLock(key, fn)` 은 서버의 연결 풀이 아니라 자기 연결 몇 개(`LOCK_POOL_MAX`, 기본 4 — 환경 변수 `PRO_LOCK_POOL_MAX`)에서 연결 하나를 얻는다. 그 연결로 begin · `lock_timeout` · `pg_advisory_xact_lock(hashtext(key))` 를 하고, `fn(run)` 의 읽기 · 쓰기를 모두 그 연결(`run`)로 한 뒤 commit 한다. 잠금을 쥔 일이 두 번째 연결을 기다리지 않으므로, 동시에 쓰는 건이 많아도 서버의 연결이 바닥나 서로 기다리지 않는다. 연결이나 잠금을 15초 안에 얻지 못하면 503이다.
 - 기록이 실패하면(DB가 잠시 없음 · 503) 60초 뒤 한 번 더 한다(`recordTurnSoon`). 같은 답은 한 번만 쓰이므로 겹치지 않는다.
+- 단계 이름을 모델이 읽지 못하면(D5의 `namedTexts`) 그 턴은 쓰지 않고 503으로 끝나, 60초 뒤 다시 한다. 모든 단계를 버린 채 남기지 않는다. 그러면 그 답은 이미 쓰인 것이 되어 다시 남길 길이 없다.
 
 **D7 프로젝트 대화는 주인의 것.**
 - 그래프 이력의 까닭은 「프로젝트에서 보냄」이다. 장부 · 고친 기록에는 사람이 적은 말을 이 건만의 낱말이 없을 때만 남기고, 있으면 그 까닭만 남긴다. 프로젝트 제목은 넣지 않는다.
@@ -98,7 +103,12 @@
   - 이 건만의 낱말(D5)이 든 단계는 뺀다. 그런 낱말이 든 요청(앞단 계획이 알아들은 말, 없으면 사람의 말)은 문장 없이 「요청 n」만 둔다(`cleanOf`). 앞단 계획은 이름을 알아들은 말에 두라고 이르므로, 거기에 이름이 들어가곤 한다.
   - 사람의 말도 그런 낱말이 없을 때만 모델 · 장부 · 고친 기록에 간다. 있으면 모델에는 우리 문구(「이 프로젝트 내용을 프로세스 지도로 보내기」)가 간다. 거기에 이름 · 설명 · 단계를 회사의 일 이름처럼 쓰라는 한 줄을 붙인다(`wordsOf`).
 - 보낼 수 있는지(D11의 문과 하루 한도)는 모델보다 먼저 묻는다(`editmap.proposeCheck`). 거절이면 모델을 부르지 않는다. `proposeNew` 가 잠금 안에서 다시 묻는다.
+- 계획 모델에 가기 전에, 재료의 단계 · 요청과 사람의 말을 이름 읽기(D5의 `namedTexts`)로 본다.
+  - 이름을 담는다고 읽은 단계는 빼고, 요청은 「요청 n」만 두고, 사람의 말은 우리 문구로 바꾼다. 읽기에서 나온 이름(`name`)은 이 건만의 낱말에 더해 계획의 점검에도 쓴다.
+  - 읽지 못하면 보내지 않는다(카드 failed — 「확인하지 못해」). 남은 단계가 없어도 보내지 않는다.
 - 계획은 기존 말로 그리기의 것(`planEdit`, 프롬프트 `edit-map`, 재료 kind `project`)이다. 새 프로세스의 이름 · 설명 · 시작 · 단계 · 역할, 그리고 조건의 글(`ways[].when.text` — 지도의 조건과 고친 기록에 남는다)에 그 낱말이 있으면(`planLeaks`, 글마다 따로 견줌) 지도에 넣지 않고, 카드에 그 낱말(가장 긴 꼴, 셋까지)을 보여 준다.
+- 그 낱말이 없으면 같은 글(`planTexts`)을 이름 읽기로 한 번 더 본다. 이름을 담는다고 읽은 글이 있거나 읽지 못하면 지도에 넣지 않는다.
+- 장부 · 고친 기록에 남는 사람의 말도, 깨끗하다고 읽힌 때만 그 말이고 아니면 비운다.
 - `proposeNew` 는 같은 `planOps` 로 다시 점검하고 같은 `createSaid` 로 만든다. 키는 `said:project-<sha1(tenant|thread)>` 로 고정해, 프로젝트 하나에 프로세스 하나다. 띠는 `project`(「프로젝트에서」)다.
 - 같은 방에서 잇달아 보내면, 앞의 것이 끝날 때까지 다음 것은 한 줄 안내로 끝난다.
 
@@ -114,7 +124,10 @@
 - 채택 · 관찰 단계면 409다(지도에서 말로 고치라).
 - 프로젝트에서 보내기는 한 사람이 24시간에 `PROJECT_SENDS_PER_DAY`(5)번까지다. 다시 보내기도 센다. 넘으면 429다.
 - 수는 이미 쓰는 장부(`pro_policy_decisions` — `ontology.edit`, `facts.from='project'`, `op new_process`)로 센다(`sentToday`).
-- `proposeNew` 는 사람마다의 잠금(`inLock('project-send:<tenant>:<user>')`)을 쥔 한 트랜잭션에서 세고(`sentToday(me, run)`), 그래프 시각을 읽고(`graphNow(run)`), 넣고, 고친 기록 · 장부에 남긴다(`insertCorrection(…, run)` · `ledger(…, run)`). 이때 장부는 실패를 숨기지 않는다. 장부에 남지 못하면 트랜잭션째 되돌리고 보내기가 실패한다. 그래서 두 프로젝트에서 동시에 보내도 함께 한도를 넘지 못하고, 장부에 빠진 보내기가 한도를 비켜 가지 못한다. 그래프(`createSaid`)는 트랜잭션 밖이라 되돌리지 않는다. 잠금을 15초 안에 얻지 못하면 503이다.
+- `proposeNew` 는 사람마다의 잠금(`inLock('project-send:<tenant>:<user>')`)을 쥔 한 트랜잭션에서 세고(`sentToday(me, run)`), 그래프 시각을 읽고(`graphNow(run)`), 넣고, 고친 기록 · 장부에 남긴다(`insertCorrection(…, run)` · `ledger(…, run)`). 이때 장부는 실패를 숨기지 않는다. 장부에 남지 못하면 트랜잭션째 되돌리고 보내기가 실패한다. 그래서 두 프로젝트에서 동시에 보내도 함께 한도를 넘지 못하고, 장부에 빠진 보내기가 한도를 비켜 가지 못한다.
+- 그래프(`createSaid`)는 트랜잭션 밖이라 되돌릴 수 없으므로 맨 나중에 쓴다. 고친 기록 · 장부가 실패하면 그래프에는 아무것도 생기지 않는다. 다시 보낼 때 없어지는 단계 목록(`retired`)은 그래프를 쓴 뒤에야 알므로, 같은 트랜잭션에서 그 장부 줄(`facts.batch`)에 더한다.
+- 그래프 시각(`graphNow`)은 `clock_timestamp()` 로 읽는다. `now()` 는 트랜잭션이 시작한 시각이라, 잠금을 기다린 동안 앞의 보내기가 쓴 시각보다 이를 수 있다.
+- 잠금을 15초 안에 얻지 못하면 503이다.
 - 문구는 모두 `L()` 로 영어도 낸다.
 
 **D12 카드는 실제로 나오는 곳을 말한다.** 넣은 직후 `fresh.freshKey` 로 「새로 발견」에 나오는지 보고 카드에 `fresh` 를 둔다. 화면은 `fresh` 이고 이 기기에서 아직 열지 않았을 때만 「새로 발견에서 보기」라고 하고, 아니면 「지도에서 보기」라고 한다.
@@ -137,6 +150,11 @@
 - **「본 것」을 서버 테이블에 둔다.** 그러면 기기마다 한 번씩 더 보이는 일은 없지만, 테이블 · SQL · API가 필요하다. 표시는 14일만 보이고, 지도의 다른 화면 상태도 기기에 둔다.
 - **trigger 를 사람의 메시지로 한다.** 첫 구현이 그랬다. 「그래도 새로 하기」의 새 답이 앞 답과 같은 trigger 가 되어 남지 않았다.
 - **단계 이름을 낱말로 분류한다.** 지시대로 쓰지 않았다(사람 말의 뜻은 모델 판단).
+- **조사는 마지막 음절을 빼는 것으로만 다룬다.** 확인 검토 뒤의 안이다. 「에서」 · 「에게」 · 「으로」 · 「까지」 · 「부터」 · 「과의」 같은 두 음절 조사와 「Acme사」 같은 접미사는 남은 꼴이 이름보다 길어 단계에서 이름을 찾지 못했다(다시 확인한 검토). 이름은 모델이 낱말 안에서 짚고, 그 이름이 낱말 안에 있는지는 모양으로 점검한다. 마지막 음절을 빼는 꼴은 모델이 이름을 적지 않았을 때만 쓴다.
+- **이름 읽기의 프롬프트를 코드의 상수로 둔다.** 확인 검토 뒤의 안이다. 이 저장소는 프롬프트를 스킬 폴더의 파일로 두고 `prompt('…')` 로 읽는다. 그래야 코드를 바꾸지 않고 고칠 수 있다(다시 확인한 검토).
+- **읽기의 답을 낱말을 키로 받는다.** 확인 검토 뒤의 안이다(`{낱말: p}`). 모델이 키를 다르게 적거나(대소문자 · 띄어쓰기 · 유니코드 꼴) 긴 글을 키로 쓰기 어렵다. 조각에 번호를 주고 번호로 받는다.
+- **단계 이름을 읽지 못하면 단계를 모두 버리고 그 턴을 남긴다.** 안전하지만, 그 답이 쓰인 것이 되어 다시 남길 길이 없다. 쓰지 않고 60초 뒤 다시 한다(D6).
+- **메일 마이닝의 자리 글 「고객」을 이름으로 둔다.** 확인 검토 뒤의 모습이었다. 메일이 고객 이름을 대지 않은 건이 하나만 있어도 「고객」이 든 단계가 모두 빠졌다(다시 확인한 검토). 자리 글은 이름이 아니고, 새 건은 그 칸을 비운다(D5).
 
 ## 그림
 
@@ -167,13 +185,15 @@ classDiagram
     +fileRef(f) kind or null
     +requestOf(said, answer) sentence
     +privateWordsOf(thread, title, files) terms
-    +askNames(title, files, words) p per word
-    +namesAmong(thread, title, files, words) names
+    +isStandIn(customer) bool
+    +askNames(title, files, items) p and name per item
+    +namesAmong(thread, title, files, words) names and read
+    +namedTexts(ctx, texts) holds, names, read
     +NAME_BAR = 0.5
     +privateTerms(names, judged) terms
-    +privateIn(text, terms) terms
+    +privateIn(text, terms) terms, NFC
     +cleanOf(text, terms) text or empty
-    +scrubSteps(events, terms) whole steps only
+    +scrubSteps(events, terms, holds) whole steps only
     +retime(events, after) events
     +rowOf(ev, ctx) row
     +triggerOf(ev) answerId_n
@@ -185,6 +205,7 @@ classDiagram
     +PROJECT_ROW_SQL(h) sql
     +projectTurns(rows, terms) turns
     +materialOf(turns, max) material
+    +planTexts(args) texts
     +planLeaks(args, terms) terms
     +sendByWords(user, threadId, said, own) card
     +ROUTER_TOOL send_to_process_map
@@ -199,13 +220,34 @@ classDiagram
   }
   class fastModel["fast 모델 (lib/llm.js chatJson)"] {
     <<external>>
-    +names reading JSON
+    +names reading JSON i p name
+  }
+  class namesPrompt["skills/process-discovery/prompts/private-names.md"] {
+    <<prompt>>
+    +items i and text
+    +answer names i p name
+  }
+  class discovery["lib/ontology/discovery.js"] {
+    <<module>>
+    +prompt(name) skill prompt file
+  }
+  class clock["lib/ontology/clock.js"] {
+    <<module>>
+    +graphNow(read) clock_timestamp
+  }
+  class mail["lib/mail.js"] {
+    <<module>>
+    -openCase customer or null
+  }
+  class MiningView["MiningView.vue"] {
+    <<vue>>
+    -customer or 고객 when empty
   }
   class editmap["lib/ontology/editmap.js"] {
     <<module>>
     +planEdit(user, words, materials) plan
     +proposeCheck(me, key, from) before the model
-    +proposeNew(me, ops, words, key, band, reason, from) applied
+    +proposeNew(me, ops, words, key, band, reason, from) rows then graph
     +proposeGate(was, from, sent)
     +sentToday(me, read) int
     +PROJECT_SENDS_PER_DAY = 5
@@ -301,7 +343,7 @@ classDiagram
   }
   class pro_mining_cases {
     <<table>>
-    +customer
+    +customer name or null
   }
   class users {
     <<table>>
@@ -361,8 +403,12 @@ classDiagram
   agent --> events : listableOf, notStartable
   projectMining --> pro_messages : said, answer, previous answer, file names, project turns
   projectMining --> pro_threads : title
-  projectMining --> fastModel : askNames, once per project, kept
-  projectMining --> pro_mining_cases : customers
+  projectMining --> fastModel : askNames, once per item per project, kept
+  projectMining --> discovery : prompt private-names
+  discovery --> namesPrompt : reads
+  projectMining --> pro_mining_cases : customers, not the stand-in
+  mail --> pro_mining_cases : openCase, null when the mail named none
+  MiningView ..> pro_mining_cases : shows 고객 when empty
   projectMining --> users : people
   projectMining --> pro_profile : people
   projectMining --> lockPool : inLock, one transaction
@@ -375,7 +421,8 @@ classDiagram
   editmap --> refine : insertCorrection with run
   review --> pro_policy_decisions : insert
   refine --> pro_corrections : insert
-  editmap --> Process : createSaid suggested, band project
+  editmap --> Process : createSaid suggested, band project, last
+  editmap --> clock : graphNow in the lock
   events ..> Process : candidatesOf skips inertProcess
   run --> events : notStartable 409
   mailFlow --> run : startCase, 409 passed over
@@ -431,14 +478,20 @@ sequenceDiagram
     A->>PM: recordTurnSoon(settled) — 답은 기다리지 않음
     PM->>MS: 사람의 메시지 · 이 답(계획) · 그 방의 파일 이름
     PM->>PM: turnEvents — 일한 턴의 끝낸 단계만, 파일은 형식(점 뒤 영문 · 숫자 1~8자)만
-    PM->>D: privateWordsOf — 사람 · 고객 이름(늘 가림)
-    PM->>M: askNames(제목 · 파일 이름의 낱말) — 프로젝트마다 한 번, 새 낱말만
+    PM->>D: privateWordsOf — 사람 · 고객 이름(늘 가림, 자리 글 「고객」은 뺌)
+    PM->>M: askNames(제목 · 파일 이름의 낱말, NFC) — 프로젝트마다 한 번, 새 낱말만
     alt 읽음
-      M-->>PM: 낱말마다 p — 0.5 이상이거나 빠진 낱말은 이름(기억함)
+      M-->>PM: 조각마다 p · name — 0.5 이상이거나 빠진 낱말은 이름, name 은 낱말 안에 있을 때만(기억함)
     else 읽지 못함(장애 · 형식 아님)
       M-->>PM: 실패 — 제목 · 파일 이름의 낱말을 모두 이름으로(기억하지 않음)
     end
-    PM->>PM: scrubSteps — privateIn(띄어쓰기 뺀 꼴 · 마지막 음절 뺀 꼴 · 영문은 낱말 전체), 든 단계는 통째로 버림
+    PM->>PM: scrubSteps — privateIn(띄어쓰기 뺀 꼴 · 이름 없으면 마지막 음절 뺀 꼴 · 영문은 낱말 전체), 든 단계는 통째로 버림
+    PM->>M: namedTexts(남은 단계 이름) — 같은 읽기, 짧은 글, 기억함
+    alt 읽음
+      M-->>PM: 이름을 담는다고 읽은 단계 → scrubSteps 로 통째로 버림
+    else 읽지 못함
+      M-->>PM: 실패 — 쓰지 않고 503(60초 뒤 다시)
+    end
     PM->>MS: 그 방의 앞 답 시각
     PM->>PM: retime — 앞 답 뒤에서 이 답까지
     PM->>LK: inLock(project-mining 건) — 자기 연결 · begin · pg_advisory_xact_lock
@@ -475,22 +528,31 @@ sequenceDiagram
       E-->>PM: 409 · 429 — 모델을 부르지 않음
       PM-->>P: 카드 failed(까닭)
     else 보낼 수 있음
-      PM->>E: planEdit(깨끗한 말 + 규칙 한 줄, 재료 kind project) — 제목은 주지 않음
-      E-->>PM: ops — new_process, 이름은 모델이 지음
-      PM->>PM: planLeaks(이름 · 설명 · 시작 · 단계 · 역할 · 조건의 글, 글마다)
-      alt 이 건만의 낱말이 있음
-        PM-->>P: 카드 failed — 그 낱말(가장 긴 꼴)을 보여 주고 지도에 넣지 않음
-      else 낱말 없음
-        PM->>E: proposeNew(band project, from project, 까닭 「프로젝트에서 보냄」)
-        E->>LK: inLock(project-send 그 사람) — 자기 연결의 한 트랜잭션, 15초 넘으면 503
-        LK->>G: 그 키의 Process → was
-        LK->>L: sentToday(run) · proposeGate — 다시 점검(409 · 429)
-        LK->>G: createSaid — status suggested · band project(트랜잭션 밖, 되돌리지 않음)
-        LK->>L: insertCorrection(run) · ledger(run) — 실패하면 트랜잭션째 되돌림
-        LK-->>E: commit — 잠금이 풀림
-        E-->>PM: applied
-        PM->>G: freshKey — 14일 전에도 제안이었나
-        PM-->>P: 카드 applied(「새로 발견에서 보기」 또는 「지도에서 보기」) 또는 failed(까닭)
+      PM->>M: namedTexts(사람의 말 · 요청 · 단계) — 같은 읽기
+      alt 읽지 못함
+        PM-->>P: 카드 failed 「확인하지 못해」 — 모델에 보내지 않음
+      else 읽음
+        PM->>PM: 이름을 담은 단계는 빼고 · 요청은 「요청 n」 · 말은 우리 문구, 찾은 이름은 낱말에 더함
+        PM->>E: planEdit(깨끗한 말 + 규칙 한 줄, 재료 kind project) — 제목은 주지 않음
+        E-->>PM: ops — new_process, 이름은 모델이 지음
+        PM->>PM: planLeaks(이름 · 설명 · 시작 · 단계 · 역할 · 조건의 글, 글마다)
+        PM->>M: 낱말이 없으면 namedTexts(planTexts — 같은 글)
+        alt 이 건만의 낱말이 있음 · 이름을 담는다고 읽음 · 읽지 못함
+          PM-->>P: 카드 failed — 지도에 넣지 않음(낱말이면 가장 긴 꼴을 보여 줌)
+        else 이름 없음
+          PM->>E: proposeNew(band project, from project, 말은 깨끗할 때만)
+          E->>LK: inLock(project-send 그 사람) — 자기 연결의 한 트랜잭션, 15초 넘으면 503
+          LK->>G: 그 키의 Process → was
+          LK->>L: sentToday(run) · proposeGate — 다시 점검(409 · 429)
+          LK->>LK: graphNow(run) — clock_timestamp
+          LK->>L: insertCorrection(run) · ledger(run) — 실패하면 트랜잭션째 되돌림, 그래프는 그대로
+          LK->>G: createSaid — status suggested · band project(맨 나중, 트랜잭션 밖)
+          LK->>L: 다시 보내기면 없어진 단계(retired)를 그 장부 줄에(run)
+          LK-->>E: commit — 잠금이 풀림
+          E-->>PM: applied
+          PM->>G: freshKey — 14일 전에도 제안이었나
+          PM-->>P: 카드 applied(「새로 발견에서 보기」 또는 「지도에서 보기」) 또는 failed(까닭)
+        end
       end
     end
   end
@@ -509,7 +571,7 @@ sequenceDiagram
   end
 ```
 
-배포 변화는 작다. 새 서비스 · 파드 · SQL 이 없고, 기록 · 보내기 · 근거는 지금의 Lite 서버(BFF) 안에서 돈다. 환경 변수는 선택 하나(`PRO_LOCK_POOL_MAX`, 기본 4)뿐이다. 잠금은 이미 쓰는 Postgres의 트랜잭션 잠금이다. 다만 서버 하나가 잠금용 연결을 최대 4개 더 쓴다(10초 쉬면 닫힘). fast 모델은 프로젝트마다 한 번(새 파일 낱말이 생기면 그것만) 더 부른다. 「본 것」은 브라우저의 `localStorage` 에 있다. 회사 그래프 · `handover_events` · `pro_messages` · `pro_policy_decisions` 는 이미 쓰는 저장소이고, Process GPT 마이너도 그대로다.
+배포 변화는 작다. 새 서비스 · 파드 · SQL 이 없고, 기록 · 보내기 · 근거는 지금의 Lite 서버(BFF) 안에서 돈다. 환경 변수는 선택 하나(`PRO_LOCK_POOL_MAX`, 기본 4)뿐이다. 잠금은 이미 쓰는 Postgres의 트랜잭션 잠금이다. 다만 서버 하나가 잠금용 연결을 최대 4개 더 쓴다(10초 쉬면 닫힘). fast 모델은 이름 읽기에 더 부른다. 제목 · 파일 이름의 낱말은 프로젝트마다 한 번(새 파일 낱말이 생기면 그것만)이고, 기록하는 턴마다 그 턴의 단계 이름을 한 번(이미 읽은 글은 기억), 말로 보내기마다 재료와 계획의 글을 한 번씩 읽는다. 프롬프트는 스킬 폴더의 파일(`skills/process-discovery/prompts/private-names.md`)이라 이미지에 함께 들어간다. 「본 것」은 브라우저의 `localStorage` 에 있다. 회사 그래프 · `handover_events` · `pro_messages` · `pro_policy_decisions` 는 이미 쓰는 저장소이고, Process GPT 마이너도 그대로다.
 
 ## 여러 사용자 · 여러 대일 때
 
@@ -523,15 +585,16 @@ sequenceDiagram
 - 이름 읽기(`readings`)는 서버 메모리에 있다. 서버가 여럿이면 서버마다 한 번씩 읽고, 문턱 근처의 낱말은 서버에 따라 다르게 가려질 수 있다. 서버가 다시 뜨면 다시 읽는다.
 - 잇달아 보내기를 막는 표시(`sending`)는 서버 프로세스의 메모리에 있다. 서버가 여럿이면 같은 프로젝트에서 두 곳이 동시에 계획까지 갈 수 있다. 그래도 키가 프로젝트마다 하나라 프로세스는 하나이고, 둘 다 한도에 센다.
 - 「본 것」은 기기마다 따로다. 여러 기기를 쓰는 사람에게는 기기마다 한 번씩 「새로 발견」이 보인다.
-- 기록은 답을 기다리지 않고 뒤에서 돈다(`recordTurnSoon`). 기록 한 번에 회사 데이터를 세 번 읽는다(사람 · 고객 · 그 방의 파일 이름). 모델 호출은 프로젝트마다 이름 읽기 한 번(기억함)과, 말로 보내기의 계획 한 번뿐이다. 계획은 사람이 직접 말하고 보낼 수 있을 때만 부른다.
+- 기록은 답을 기다리지 않고 뒤에서 돈다(`recordTurnSoon`). 기록 한 번에 회사 데이터를 세 번 읽는다(사람 · 고객 · 그 방의 파일 이름). 모델 호출은 이름 읽기(제목 · 파일 이름은 프로젝트마다 한 번, 단계 이름은 턴마다 한 번 — 이미 읽은 글은 기억)와, 말로 보내기의 읽기 두 번 · 계획 한 번이다. 보내기의 모델은 사람이 직접 말하고 보낼 수 있을 때만 부른다.
 
 ## Risks / Trade-offs
 
-- 모델이 지은 단계 이름은 지도의 일 이름으로 모두에게 보인다(메일에서 찾은 일과 같다). 이 건만의 낱말은 회사 데이터의 이름(사람 · 메일 마이닝의 고객)과, 제목 · 파일 이름에서 모델이 이름으로 읽은 낱말로 가린다. 요청 · 단계에만 나오고 데이터에도 제목에도 없는 고객 이름이나 줄임말은 모델이 단계를 일 이름으로 짓는지(turnPlan)에 기댄다. 프로젝트마다 마이닝에서 빼는 선택은 없다.
-- 이름 읽기는 모델의 판단이라 틀릴 수 있다. 일의 낱말을 이름으로 읽으면(0.5 이상) 그 낱말이 든 단계가 빠지고, 이름을 일의 낱말로 읽으면 그 이름이 든 단계가 남는다. 모델이 읽지 못하는 동안에는 제목 · 파일 이름의 낱말이 모두 가려져 단계가 더 빠진다.
+- 모델이 지은 단계 이름은 지도의 일 이름으로 모두에게 보인다(메일에서 찾은 일과 같다). 이 건만의 낱말은 회사 데이터의 이름(사람 · 메일 마이닝의 고객)과, 제목 · 파일 이름에서 모델이 이름으로 읽은 낱말로 가린다. 요청 · 단계에만 나오고 데이터에도 제목에도 없는 고객 이름이나 줄임말은 단계 이름 · 요청 · 계획의 글을 같은 모델이 읽어 가린다. 그 읽기가 놓친 이름은 모델이 단계를 일 이름으로 짓는지(turnPlan)에 기댄다. 프로젝트마다 마이닝에서 빼는 선택은 없다.
+- 이름 읽기는 모델의 판단이라 틀릴 수 있다. 일의 낱말을 이름으로 읽으면(0.5 이상) 그 낱말이 든 단계가 빠지고, 이름을 일의 낱말로 읽으면 그 이름이 든 단계가 남는다. 모델이 읽지 못하는 동안에는 제목 · 파일 이름의 낱말이 모두 가려지고, 단계 이름을 읽지 못한 턴은 60초 뒤 한 번 더 할 뿐 그 뒤로는 남지 않는다. 말로 보내기는 읽지 못하면 보내지 않는다. 모델이 적은 이름(`name`)이 낱말 안에 있으면 그 꼴만 가리므로, 모델이 이름을 짧게 적으면(「가람컨설팅」 대신 「가람」) 더 넓게 가려지고 길게 적을 수는 없다(낱말 안에 있어야 한다).
 - 이름이 든 단계는 통째로 빠진다. 고객 이름을 단계 이름에 넣는 턴은 지도에 남지 않는다. 마지막 음절을 뺀 꼴(「가람컨설」)로도 견주므로, 그 꼴로 시작하는 다른 낱말이 든 단계도 빠질 수 있다.
 - 잠금 하나는 쓰는 동안 잠금 연결 하나를 잡는다. 잠금 연결은 서버마다 4개라, 동시에 쓰는 건이 그보다 많으면 기다린다(15초 넘으면 503 — 기록은 한 번 더, 보내기는 카드에서 다시). 보내기의 잠금은 그래프 쓰기가 끝날 때까지 잡는다.
-- 그래프는 트랜잭션 밖이다. 고친 기록 · 장부가 실패하면 그래프의 제안은 남고, 그 보내기는 장부에 없어 한도에 세지지 않는다. 다시 보내면 같은 키의 제안을 새로 쓴다.
+- 그래프는 트랜잭션 밖이다. 그래서 고친 기록 · 장부를 먼저 쓰고 그래프를 맨 나중에 쓴다. 그래프 쓰기가 실패하면 트랜잭션째 되돌린다. 그래프를 쓴 뒤 없어진 단계 목록을 장부에 더하거나 commit 하다 실패하면, 그래프의 제안은 남고 장부에는 없다(한도에 세지지 않는다). 다시 보내면 같은 키의 제안을 새로 쓴다.
+- 메일 마이닝이 저장한 추천의 `case_count` 는 마이너가 센 그대로(프로젝트의 건 포함)이고, `/discover` 에 준 건은 메일 건뿐이라 둘이 다를 수 있다. 마이너의 패턴을 고치지 않는 판단(D7)과 같은 까닭으로 그대로 둔다(위임 판단).
 - 기록의 두 번째 시도는 서버 메모리의 타이머다. 그 사이 서버가 내려가면 그 턴은 남지 않는다.
 - 단계의 시각은 턴의 구간을 나눈 근사값이다. 단계별 대기 시간은 실제 값이 아니고, 턴 사이의 시간만 실제 값이다.
 - 「채택 전엔 움직이지 않음」은 띠(`band project`)로 가린다. 관리자가 띠를 바꾸는 길은 없다. 채택 뒤 다시 제안으로 내리면 다시 움직이지 않는데, 관리자는 그것을 화면에서 따로 알 수 없다.
@@ -541,10 +604,12 @@ sequenceDiagram
 
 ## 결과
 
-- 구현: `feat/project-projmining`(main #208 위). 독립 검토를 두 번, 확인 검토를 한 번 받고 모두 반영했다.
-- 시험: 단위 MN-U-01…29(29/29). 통합 MN-I-01…12(12/12, 개발 DB · 그래프 대역 · 가짜 모델). 통합에서 본 것: 모델이 이름에 「가람컨설팅」을 넣으면 거절, 두 프로젝트에서 동시에 보내기, 주인의 근거, 답의 차례 · 같은 답 두 번, 일 이름이 없는 회사의 「견적 대응」, 모델이 읽지 못할 때 모두 가림, 서버 풀이 바쁜 동안 25곳 동시 기록이 20초 안에 끝남. 메일이 저절로 시작할 때 409 건너뛰기는 `mailFlow.integration`(13/13)에서 본다. 화면 F-PJM-01 · 02(2/2, PC · 휴대폰 390).
+- 구현: `feat/project-projmining`(main #208 위). 독립 검토를 두 번, 확인 검토를 한 번, 다시 확인한 검토를 한 번 받고 모두 반영했다(`case_count` 하나는 위임 판단).
+- 시험: 단위 MN-U-01…34(34/34). 통합 MN-I-01…14(14/14, 개발 DB · 그래프 대역 · 가짜 모델). 통합에서 본 것: 모델이 이름에 「가람컨설팅」을 넣으면 거절, 두 프로젝트에서 동시에 보내기, 주인의 근거, 답의 차례 · 같은 답 두 번, 일 이름이 없는 회사의 「견적 대응」, 모델이 읽지 못할 때 쓰지 않고 다시(503), 서버 풀이 바쁜 동안 25곳 동시 기록이 20초 안에 끝남, 메일 마이닝의 자리 글 「고객」이 있는 회사에서 「고객」이 든 단계가 남고 「고객 문의 처리」가 보내짐(MN-I-13), 장부가 실패하면 그래프에 아무것도 없음 · 잠금을 기다린 뒤의 그래프 시각(MN-I-14).
+- 다시 확인한 검토에서 고친 것의 시험: 자리 글 MN-U-30 · MN-I-13, 낱말 안의 이름(「에서」 · 「에게」 · 「으로」 · 「까지」 · 「부터」 · 「과의」 · 「Acme사」) MN-U-31, NFD 파일 이름 MN-U-32, 프롬프트 파일 MN-U-33, 단계 · 요청 · 말 · 계획의 글 읽기 MN-U-34 · MN-I-11 · MN-I-13, 그래프를 맨 나중에 · `clock_timestamp` MN-I-14. 메일이 저절로 시작할 때 409 건너뛰기는 `mailFlow.integration`(13/13)에서 본다. 화면 F-PJM-01 · 02(2/2, PC · 휴대폰 390).
 - 이름 읽기 프롬프트는 실제 모델(로컬 `.env` 의 fast 모델)로 한 번 돌렸다. 제목 「가람컨설팅의 계약 갱신」과 그 파일 이름에서 「가람컨설팅의」 · 「가람컨설팅」은 0.95, 「계약」 · 「갱신」 · 「견적서」 · 「v2」는 0.05였다. 「견적 대응」은 두 낱말 모두 0.01이었다. 「온새미로 베이커리 신메뉴 런칭 Kim 팀장 미팅」에서 「온새미로」 · 「kim」은 0.95, 「베이커리」는 0.1, 나머지는 0.05였다.
-- 회귀(파일 전체): `ontology-*` 37개 파일(330개 중 329개 통과), `mining-*` 5개 파일(61/61), mailFlow.integration 13 · agentTurn.integration 11 · chatProcessMap 4 · turnPlan 23 · agentTools 18 · i18n-dictionary 3 — 아래 둘 말고 모두 통과.
+- 새 프롬프트(조각 번호 · `name`)로 한 번 더 돌렸다. 「가람컨설팅에서」 · 「가람컨설팅에게」 · 「가람컨설팅으로」는 0.95 · 이름 「가람컨설팅」, 「Acme사」는 0.95 · 「Acme」, 「받은」 · 「rfp」 · 「대응」 · 「견적」 · 「견적서」 · 「v2」는 0이었다. 단계 글 「고객 요구사항 정리」 · 「고객에게 회신」 · 「고객 문의 처리」 · 「견적서 작성」은 0, 「가람컨설팅 담당자 확인」은 1 · 「가람컨설팅」, 「온새미로 베이커리 납품 일정 확인」은 1 · 「온새미로 베이커리」였다. 요청 「가람컨설팅에 보낼 견적서를 만드는 일」은 0.95 · 「가람컨설팅」, 「이 프로젝트를 지도로 보내 줘」는 0이었다. 한 번에 1.3~2.4초.
+- 회귀(파일 전체, 다시 확인한 검토 뒤에도 같음): `ontology-*` 37개 파일(330개 중 329개 통과), `mining-*` 5개 파일(61/61), mailFlow.integration 13 · agentTurn.integration 11 · chatProcessMap 4 · turnPlan 23 · agentTools 18 · i18n-dictionary 3 — 아래 둘 말고 모두 통과. 화면 F-PJM-01 · 02 와 vite 빌드도 통과.
 - 이 변경 전에도 실패하던 것이 둘 있다.
   - `ontology-evidence` 의 메일 제목 시험 하나: ax-demo 자료에 그 일의 메일이 없다.
   - `process-run-fixes` 의 에이전트 연결 시험 하나: 시험의 가짜 응답에 `text` 가 없다.
