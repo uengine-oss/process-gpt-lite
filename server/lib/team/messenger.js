@@ -393,6 +393,8 @@ export async function post(me, roomId, { kind = 'text', body = '', context = nul
   // so a caller does not take it back or send it twice — lib/mailRooms.js, PR #100 review)
   const told = async (what, fn) => { try { await fn() } catch (e) { console.warn(`[rooms] ${what}`, e.message) } }
   await told('push', () => pushRow(row, members))
+  // plans agreed in the room are read once it is quiet (lib/agenda/rooms.js — also for rows written elsewhere, through the room feed)
+  import('../agenda/rooms.js').then((A) => A.mark(t.id)).catch((e) => console.warn('[agenda] mark', e.message))
   // (a mail's attachment mentioned alone — lib/mailAttachments.js — is said as one: its name, the summary everyone sees; a mail sent with its
   // attachments — lib/mailRooms.js — is one mail, not one mail and N more)
   const attachment = !!refs?.length && refs.every((r) => r.type === 'mailatt')
