@@ -30,7 +30,7 @@ import { craftAppsFor, displayName, documentFrom, documentsOfRun, editable, offi
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as llmKeys from './llmKeys.js'
 import * as turns from './turns.js'
-import { agentMetadata, isHiddenTool } from './agentMeta.js'
+import { agentMetadata, hiddenLists, hiddenRun } from './agentMeta.js'
 import { refer as referContext } from './context/refer.js'
 import { rebuildSoon } from './context/digest.js'
 import { findRepeat } from './context/repeat.js'
@@ -1678,6 +1678,8 @@ export const EMPTY_TEXT = '에이전트가 아무 내용 없이 답을 끝냈어
 export const STOPPED_TEXT_EN = 'Stopped the answer.'
 export const SUPERSEDED_TEXT_EN = 'Another request started in the same conversation, so this answer stopped partway. Send it again if you need it.'
 export const EMPTY_TEXT_EN = 'The agent ended its answer without any content. Please send the same request again.'
+// a turn given its own hidden tools (delegate hide) that started one of them anyway: stopped there
+export const HELD_TOOL_TEXT = (tool) => L(`이 일에 붙이지 않은 도구(${tool})를 쓰려 해서 멈췄어요.`, `Stopped: it went to use a tool this work does not get (${tool}).`)
 const stoppedText = () => L(STOPPED_TEXT, STOPPED_TEXT_EN)
 const supersededText = () => L(SUPERSEDED_TEXT, SUPERSEDED_TEXT_EN)
 const emptyText = () => L(EMPTY_TEXT, EMPTY_TEXT_EN)
@@ -1799,7 +1801,13 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // narrow: a turn the server starts for one job on one handed-over file (lib/askTeammate.js fillDoc — 「문서에 채우기」): its own conversation
 // (given), never routed, no other conversations' context, no folder work or folder hints, no connector or market hints, no document open in
 // the page, the chat stays in the conversation it was in, no new 「물어볼까요」 cards. files: the files handed over (instead of attached ones).
-export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null }) {
+// hide: the tools and tool servers this turn must not get besides the company's ({tools, servers} — a mail's follow-up action gets only the
+// tools its job needs: lib/mailFollow.js followTools), added to the request's lists by agentMetadata (lib/agentMeta.js). A turn given them
+// is not sent when a list is longer than the agent reads, and stops if one of those tools starts anyway (an agent service that does not read
+// the lists).
+export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null }) {
+  const ownHidden = hide ? hiddenLists(hide) : null
+  if (ownHidden?.over) throw new Error(`hidden tool lists too long for the agent (${ownHidden.tools.length} tools, ${ownHidden.servers.length} servers)`)
   // the person's message stopped in its front stage (runTurn): the agent is not called
   const st0 = turnCtx.getStore()
   if (st0?.turn && !st0.adopted && st0.turn.threadId === threadId) checkpoint(st0.turn)
@@ -2170,16 +2178,19 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
         // English mode: the language instruction goes last, after what the person said and the hints
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words — a mail's
+        // follow-up action carries the received mail — and name tools the turn may not have)
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || hide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
         metadata: agentMetadata({ client: 'pgpt-pro', style: isEn() ? 'English, concise, first person. Use a markdown "# Title" first line only for long structured documents.' : 'Korean 해요체, concise. Use a markdown "# 제목" first line only for long structured documents.',
           // (the language in every mode: a message that is only a link has none of its own — design turnplan §1.5)
           language: isEn() ? 'en' : 'ko',
-          // (the company's tools a person's turn must not use — its shared-account mail: lib/agentMeta.js, added last by agentMetadata)
+          // (the company's tools a person's turn must not use — its shared-account mail — and this turn's own (hide): lib/agentMeta.js,
+          // added last by agentMetadata)
           ...(viaRouter ? { auto_route: true, route_text: text, agent: 'deepagents', ...(facts?.contexts?.length ? { contexts: facts.contexts } : {}) } : {}),
-          ...(resumed || {}) }),
+          ...(resumed || {}) }, hide),
       }),
     })
   }
@@ -2341,8 +2352,14 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (j.type === 'process_result' && j.data?.processDefinition) processResult = j.data
       if (j.type === 'tool_start') {
         const tool = j.tool || j.tool_name || j.name || ''
-        // a tool Lite's turns must not get reached the agent anyway (a deepagents that does not read metadata.hidden_tools yet)
-        if (isHiddenTool(tool)) console.warn(`[delegate] hidden tool '${tool}' ran anyway user=${user.id.slice(0, 8)} — deepagents did not hide it`)
+        // a tool this request hid reached the agent anyway (a deepagents that does not read metadata.hidden_tools · hidden_tool_servers
+        // yet): by its name, or by the server it says the tool came from (connectors). A turn given its own lists (hide) stops there.
+        const held = hiddenRun(tool, j.connectors, ownHidden || hiddenLists())
+        if (held) {
+          console.warn(`[delegate] hidden tool '${held}' ran anyway user=${user.id.slice(0, 8)} — deepagents did not hide it${ownHidden ? ' — stopping the turn' : ''}`)
+          jot('hidden_tool', { tool: held, ...(ownHidden ? { stopped: true } : {}) })
+          if (ownHidden && !turn.stopped && !turn.finished) { turn.stoppedBy = 'tool'; turn.heldTool = held; stopTurn(turn, session).catch((e) => console.warn('[delegate] stop', e.message)) }
+        }
         usedTools.add(tool)
         inputs.set(tool, j.input ?? null)
         if (!TP.bookkeeping(tool)) { openTools.push({ tool, at: Date.now() }); jot('tool', { tool }) }
@@ -2398,7 +2415,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const offPlan = ended && !turn.reason && turn.stoppedBy === 'guard' ? turn.guard || null : null
   const partialText = ended && (turn.reason || offPlan) ? body.slice(0, 4000) : ''
   if (offPlan) body = PG.askText(offPlan)
-  else if (ended) body = turn.reason || [body, `(${turn.stopped ? stoppedText() : supersededText()})`].filter(Boolean).join('\n\n')
+  else if (ended) body = turn.reason || [body, `(${turn.stoppedBy === 'tool' ? HELD_TOOL_TEXT(turn.heldTool) : turn.stopped ? stoppedText() : supersededText()})`].filter(Boolean).join('\n\n')
   let kind = /^#\s/.test(body) ? 'doc' : 'text'
   const structured = (body.match(/^\s*([-*]|\d+\.)\s/gm) || []).length >= 4
   if (kind === 'text' && !ended && body.length > 600 && structured) {

@@ -167,10 +167,27 @@ export function agentToolsChecker({
     const { via, failed, commonFailed } = await hit.result.catch(() => ({ via: none(), failed: true }))
     return { tools: shape(via, wired), via: shape(via), failed: !!failed, ...(commonFailed ? { commonFailed: true } : {}) }
   }
-  return { forTenant, forget: () => { cache.clear(); common = null } }
+  // The names of every tool server this company's agent loads (tenants.mcp.mcpServers' keys and deepagents' common list, but the ones
+  // the company switched off — an entry {enabled: false}, which also switches off a common one of that name) → {names, known}. The company's
+  // list is read afresh (one row), the common list as above. known: false when either could not be read — the names are then only part of
+  // what the agent has (lib/mailFollow.js followTools does not start a turn on them).
+  async function serverNames(t) {
+    const [servers, commonNames] = await Promise.all([
+      withTimeout(Promise.resolve().then(() => readTenant(t)), DB_TIMEOUT_MS, 'tenant MCP list').catch(() => undefined),
+      commonNow(),
+    ])
+    const unread = servers === undefined || commonNames === UNREAD
+    const own = servers || {}
+    const off = (n) => own[n] && typeof own[n] === 'object' && own[n].enabled === false
+    const names = new Set([...Object.keys(own), ...(commonNames instanceof Set ? commonNames : [])].filter((n) => !off(n)))
+    return { names: [...names].sort(), known: !unread }
+  }
+  return { forTenant, serverNames, forget: () => { cache.clear(); common = null } }
 }
 
 export const agentTools = agentToolsChecker()
+// the tool servers this company's agent loads (the checker's serverNames) — tests give their own checker
+export const attachedServers = (tenant, { checker = agentTools } = {}) => checker.serverNames(tenant)
 
 // Whether one built-in tool server (its key — 'models', 'folders', 'craft.photocraft' …) reaches this company's agent, for a turn that is
 // about to tell the agent to use it (lib/agent.js — the recording line, lib/attachments.js speechHint). The same answer /api/config gives,

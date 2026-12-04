@@ -29,6 +29,42 @@
       "proton.me",
       "protonmail.com"
     ],
+    "tools": {
+      "keep": {
+        "research": [
+          "pgpt-browser"
+        ],
+        "meeting": [],
+        "proposal": [
+          "office-mcp"
+        ],
+        "quote": [],
+        "review": []
+      },
+      "hide": [
+        "process-gpt-mcp"
+      ],
+      "hideTools": [
+        "send_mail_as_me",
+        "ask_teammate",
+        "folder_create",
+        "folder_put",
+        "panel_app_create",
+        "panel_app_add_row",
+        "panel_app_append_event",
+        "panel_app_update_row",
+        "calendar_create_event",
+        "calendar_update_event",
+        "gmail_draft",
+        "gmail_attachment_save",
+        "drive_upload",
+        "drive_create_folder",
+        "slack_post_message",
+        "github_create_issue",
+        "notion_create_page",
+        "notion_append_to_page"
+      ]
+    },
     "actions": [
       {
         "key": "research",
