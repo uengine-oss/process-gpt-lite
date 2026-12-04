@@ -3375,13 +3375,16 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run intent -- \
 ### 119. 프로젝트를 여럿이 — 초대 · 수락 · 같은 방, 말로 초대, 폴더 권한, 테이블이 없는 서버 (스펙 `project-room`의 「프로젝트를 여럿이 — 초대하고, 받는 사람이 수락하면 함께한다」 이하 열세 요구사항, 설계 `docs/project-members/design.md`, SQL `077_project_members.sql`)
 
 근거: 2026-12-04 06:36 녹화 — 「이 프로젝트는 나 혼자 소유하는게 아니라 여러 사람이 하는거지」 · 「이 자체가 하나의 단톡방이지」. 같은 녹화에서 초대해 달라는 말에 AI가 없는 「참여자 메뉴」를 안내했다. 새 SQL은 `server/sql/077_project_members.sql`(멱등)이다. 사람 · 회사는 가상이다(한서윤 — 주인, 문태오 — 초대받는 팀장, 윤하람 · 서지안 · 백도현, 가람컨설팅).
+2026-12-05 재작업 1(PR #216 검토 — 「메신저를 프로젝트가 선택된 상태에서 누르면 프로젝트 대화방탭이 있어서 단톡이 가능한」 · 「참여자 목록은 산출물.원칙 아이콘 내에 같이 보이는게 좋겠고」): 프로젝트 대화방(메신저 단체방의 사람 = 프로젝트의 사람, `lib/projectRoom.js`, 새 SQL 없음)과 「산출물 · 원칙」 상자 안의 사람 목록. 아키텍처 결정은 `openspec/changes/archive/2026-12-05-project-room-chat/design.md`.
 
 ```bash
 cd server && ~/.claude/tools/lite/reclock.sh run pm-unit -- node --test test/projectMembers.test.js                                   # PM-U-01…08
 cd server && ~/.claude/tools/lite/reclock.sh run pm-hr -- node --test test/hitlResume.test.js test/gmailAttachments.test.js     # HR-U-02 · GA-10
 cd server && ~/.claude/tools/lite/reclock.sh run pm-int -- node --test --test-concurrency=1 test/projectMembers.integration.test.js  # PM-I-01…22 (로컬 Supabase, sql/077)
+cd server && node --test test/projectRoom.test.js                                                                                    # PM-U-09…11 (12-05 프로젝트 대화방 · 상자)
+cd server && ~/.claude/tools/lite/reclock.sh run pm-room -- node --test --test-concurrency=1 test/projectRoom.integration.test.js     # PM-I-23 · 24 (로컬 Supabase)
 cd e2e && ~/.claude/tools/lite/reclock.sh run pm-e2e -- \
-  npx playwright test --project=feature tests/feature/project-members.spec.js --workers=1   # F-PM-01…07 (BFF 8791 · Vite 5191 부터 빈 포트, 가짜 모델 · deepagents)
+  npx playwright test --project=feature tests/feature/project-members.spec.js --workers=1   # F-PM-01…09 (BFF 8791 · Vite 5191 부터 빈 포트, 가짜 모델 · deepagents)
 ```
 
 | 요건 | 근거 | 시험 | 단계 | 상태 |
@@ -3413,16 +3416,23 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pm-e2e -- \
 | 참여자의 브라우저 작업: 진행 줄은 방에 기록 · 보관함 카드 등 그 사람만의 카드는 그 사람의 채팅으로 전달(주인의 것은 자기 방에 그대로) · 다른 서버에서 빠진 뒤(다시 읽은 뒤)에는 새 줄 · 줄 변경 · 그 사람만의 카드 모두 쓰지 않음 · 이 서버에서 빠지면 그 순간부터 쓰지 않음(`leftRoomNow`) | 결정 22 | PM-I-21 | 통합(로컬 DB) | ✅ |
 | 질문은 물은 사람을 기다림: 그 대화에 들어온 다른 사람의 말은 물은 사람의 답을 막지 않음 · 물은 사람의 다른 말은 답을 막음 · 라우터가 읽는 방의 산출물은 그 턴을 맡긴 사람이 볼 수 있는 것으로 제한(다른 사람의 비공개 카드 없음) | 결정 15 · 21 | PM-I-22 | 통합(로컬 DB) | ✅ |
 | 말로 초대(`invite_to_project`): 직접 적은 말만 허용 · 일치하는 사람이 여럿이면 후보 표시(아무도 초대하지 않음) · 없으면 없다고 안내 · 일치하면 「… 님께 초대를 보냈어요 · 수락하면 이 프로젝트에 함께해요」 칩과 초대 카드 표시 | 결정 6 | PM-I-05 | 통합(로컬 DB) | ✅ |
-| 화면: 주인이 「초대」 선택 → 메신저의 사람 선택 화면(「초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.」) → 문태오 → 「문태오 님께 초대를 보냈어요」 → 상단에 흐린 얼굴(「초대함 · 수락 전」) | 결정 4 · 5 | F-PM-01(PC 1280) → `openspec/specs/project-room/e2e/results/f-pm-01-header-alone.png` · `f-pm-01-picker.png` · `f-pm-01-sent.png` · `f-pm-01-header-invited.png` | feature | ✅ |
+| 화면: 주인이 「산출물 · 원칙」 › 「사람」의 「초대」 선택(파일이 없어도 「원칙 · 사람」 더미 표시, 방 위에는 사람 목록 줄 없음 — 12-05) → 메신저의 사람 선택 화면(「초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.」) → 문태오 → 「문태오 님께 초대를 보냈어요」 → 「사람」에 흐린 얼굴 표시(「초대함 · 수락 전」) | 결정 4 · 5 · 29 | F-PM-01(PC 1280) → `openspec/specs/project-room/e2e/results/f-pm-01-header-alone.png` · `f-pm-01-picker.png` · `f-pm-01-sent.png` · `f-pm-01-header-invited.png` | feature | ✅ |
 | 화면: 문태오의 홈 카드 「한서윤 님이 프로젝트 「…」에 초대했어요」(「… 지난 대화 · 산출물도 함께 보이고 …」) → 「수락」 → 방에 「문태오 님이 참여했어요」 · 목록에 「한서윤님의 프로젝트」 → 보낸 말에 AI가 응답 | 결정 5 | F-PM-02(휴대폰 390) → `f-pm-02-home-card-390.png` · `f-pm-02-joined-390.png` · `f-pm-02-list-390.png` · `f-pm-02-asked-390.png` | feature | ✅ |
 | 화면: 주인의 방에서 문태오의 말이 왼쪽에 얼굴 · 이름과 함께 표시, AI 답변은 그대로 | 결정 3 | F-PM-03(PC 1280) → `f-pm-03-owner-sees-member.png` | feature | ✅ |
-| 화면: 다섯 사람이면 얼굴 셋 + 「+2」 · 「초대」가 화면 안에 표시, 옆으로 밀리지 않음(밝은 · 밤 테마), 얼굴을 누르면 사람 시트(주인 · 함께해요 · 초대함 · 수락 전, 내 줄에 「나가기」, 함께하는 사람에게 「내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 …」) | 결정 4 | F-PM-04(휴대폰 390) → `f-pm-04-five-390-light.png` · `f-pm-04-five-390-dark.png` · `f-pm-04-people-sheet-390-light.png` · `f-pm-04-people-sheet-390-dark.png` | feature | ✅ |
+| 화면: 다섯 사람이면 상자 안 「사람」의 얼굴 다섯(「+N」 없음) · 「초대」 · 「대화방」이 화면 안에 표시됨(12-05), 옆으로 밀리지 않음(밝은 · 밤 테마), 얼굴을 누르면 사람 시트 표시(주인 · 함께해요 · 초대함 · 수락 전, 내 줄에 「나가기」, 함께하는 사람에게 「내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 …」) | 결정 4 | F-PM-04(휴대폰 390) → `f-pm-04-five-390-light.png` · `f-pm-04-five-390-dark.png` · `f-pm-04-people-sheet-390-light.png` · `f-pm-04-people-sheet-390-dark.png` | feature | ✅ |
 | 화면: AI 답변의 공유 메뉴 「이 프로젝트에 사람 초대」(「답 하나가 아니라 프로젝트에 함께하도록 초대해요」) → 같은 사람 선택 화면 | 결정 8 | F-PM-05(PC 1280) → `f-pm-05-answer-menu.png` · `f-pm-05-picker-from-answer.png` | feature | ✅ |
-| 화면: 「나가기」 → 「정말 나가기」 → 프로젝트 목록으로 이동, 해당 프로젝트 제거 | 결정 5 | F-PM-06(휴대폰 390) → `f-pm-06-leave-ask-390.png` | feature | ✅ |
-| 화면: 방 사람 모두가 보는 것 — 두 사람 이상인 방의 사람들 아래에 「누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.」, 초대 카드에 「함께하면 누가 맡겼든 …」 표시(한 번만) — 화면 안에 보이고 옆으로 넘치지 않음 | 결정 14 | F-PM-07(PC 1280 · 휴대폰 390, 밝은 · 밤) → `f-pm-07-room-shared-{1280,390}-{light,dark}.png` · `f-pm-07-invite-shared-{1280,390}-{light,dark}.png` | feature | ✅ |
+| 화면: 「나가기」 → 「정말 나가기」 → 프로젝트 목록으로 이동, 해당 프로젝트 제거 · 프로젝트 대화방에서도 제외(메신저 목록에 없음, 남은 사람에게는 방이 그대로 유지됨 — 12-05) | 결정 5 · 25 | F-PM-06(휴대폰 390) → `f-pm-06-leave-ask-390.png` | feature | ✅ |
+| 화면: 방 사람 모두가 볼 수 있는 내용 안내 — 두 사람 이상인 방에서 「산출물 · 원칙」을 펼치면 「사람」 아래에(12-05) 「누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.」, 초대 카드에 「함께하면 누가 맡겼든 …」 표시(한 번만) — 화면 안에 보이고 옆으로 넘치지 않음 | 결정 14 | F-PM-07(PC 1280 · 휴대폰 390, 밝은 · 밤) → `f-pm-07-room-shared-{1280,390}-{light,dark}.png` · `f-pm-07-invite-shared-{1280,390}-{light,dark}.png` | feature | ✅ |
 | 계획(화면의 「프로젝트 원칙」)은 주인만 수정하고 함께하는 사람은 읽기만 가능(`readOnly`, 화면은 「원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요」) · 수정 404 · 제외된 사람은 읽기도 404 | 결정 9 | PM-I-02 · 회귀 projectNote · projectPlan.integration | 통합(로컬 DB) | ✅(읽기 전용 표시는 화면 시험 없음) |
 | 회귀: 주제 · 계획 · 대화 옮기기 · 방의 결과물 · 턴 계획 · 내 대화 · 알림 · 홈 카드 · 에이전트 턴 · 답변 공유 · 메일 프로젝트 · HITL 이어 하기 · 계획의 사이트 · 습관 | — | projectTopics · projectNote · convMove · roomOutputs · turnPlan · projectPlan.integration · ownConversations.integration · conversationMove.integration · noticeSender.integration · homeCards.integration · agentTurn.integration · answerShareProject.integration · notifyFeed.integration · mailProject.integration · hitlResume.integration · planSites · followups | 단위 · 통합 | ✅ |
-| 운영: 077 적용 뒤 실제 두 계정으로 초대 · 수락 · 함께 대화 | — | — (배포 뒤) | — | ✗(배포 뒤 확인) |
+| (12-05) 방의 참여자 맞추기: 프로젝트의 사람(주인 · 수락한 사람)에 맞춰 추가하거나 제거하며 남는 사람은 방의 기존 순서 유지, 에이전트 · System 줄은 그대로 유지 · 같으면 변경하지 않음 · 방 이름은 프로젝트 제목(공백 하나, 50자) | 결정 25 | PM-U-09 | 단위 | ✅ |
+| (12-05) 메신저 칩: 프로젝트 방이 화면에 있을 때만 「프로젝트 대화방」을 맨 앞에 표시 · 떠나면 「전체」로 전환 · 「메시지」 단추로 열면 그 프로젝트에 방이 있을 때만 해당 탭 표시(방을 골라 열면 그 방 표시) | 결정 28 | PM-U-10 | 단위 | ✅ |
+| (12-05) 파일이 없는 프로젝트 방에도 상자 표시: 넓은 화면에서는 목록 · 좁은 화면에서는 더미 · 문서가 열리면 표시하지 않음, 더미 이름은 「원칙 · 사람」(파일이 있으면 「산출물 · 원칙」), 프로젝트 방이 아니면 예전과 동일 | 결정 29 | PM-U-11 | 단위 | ✅ |
+| (12-05) 프로젝트 대화방의 사람 = 프로젝트의 사람: 혼자일 때 · 수락 전에는 없음 → 수락하면 생성(종류 project, 이름 = 제목) → 세 번 동시에 맞춰도 하나 → 들어오면 방의 사람들에게 바로 알림, 나가면 그 사람에게 gone 전달 · 열면 404(참여자 칸에 다시 넣어도 404) → 주인 혼자면 탭에 「없음」 표시 · 메신저 목록에 없음 → 다시 들어오면 같은 방 · 지난 대화 표시 → 메신저의 초대 · 이름 바꾸기에 400 반환 · 프로젝트 이름을 바꾸면 목록 이름도 변경 · 남의 프로젝트는 404 | 결정 24 · 25 · 26 · 27 | PM-I-23 | 통합(로컬 DB) | ✅ |
+| (12-05) 관리자가 팀에서 빼면(leaveTeam) 프로젝트 대화방에서도 바로 제외(gone) · 그 방의 에이전트 참여자는 그대로 유지 | 결정 25 | PM-I-24 | 통합(로컬 DB) | ✅ |
+| (12-05) 화면: 채팅에서 「메시지」 → 「프로젝트 대화방」 칩 없음 · 프로젝트 방에서 「메시지」 → 맨 앞 칩이 선택된 상태로 해당 방 표시(「프로젝트」 표시 · 제목 · 함께하는 사람만, 초대만 받은 사람은 없음) → 보낸 메시지를 다른 참여자가 받음 · 방의 「초대」는 프로젝트의 사람 선택 화면으로 연결 | 결정 24 · 27 · 28 | F-PM-08(PC 1280) → `f-pm-08-chat-no-tab-1280.png` · `f-pm-08-project-room-1280.png` · `f-pm-08-invite-from-room-1280.png` | feature | ◐ (12-05 맥 부하로 아직 못 돌림) |
+| (12-05) 화면: 휴대폰에서 「산출물 · 원칙」 › 「사람」의 「대화방」 → 상자가 닫히고 메신저에서 해당 대화방 표시(이전 대화 보임) → ‹ → 칩이 선택된 목록에 방 한 줄 · 안내 글 표시, 옆으로 밀리지 않음 | 결정 28 · 29 | F-PM-09(휴대폰 390) → `f-pm-09-people-box-390.png` · `f-pm-09-room-390.png` · `f-pm-09-tab-390.png` | feature | ◐ (12-05 맥 부하로 아직 못 돌림) |
+| 운영: 077 적용 뒤 실제 두 계정으로 초대 · 수락 · 함께 대화 · 프로젝트 대화방 확인 | — | — (배포 뒤) | — | ✗(배포 뒤 확인) |
 
 ### 121. 약속 알림 — 메일과 대화방에서 정한 약속을 그날 아침과 시작 전에, 무엇을 · 어디서 하기로 했는지 알린다 (스펙 `agenda-reminders`)
 

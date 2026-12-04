@@ -228,11 +228,14 @@ export async function memberProjects(userId) {
   return rows.map((r) => ({ ...PA.memberView(r), member: true, owner: { id: String(r.user_id), name: by.get(String(r.user_id))?.name || '' } }))
 }
 
-// the people a room's news goes to: owner and accepted members
+// the people a room's news goes to: owner and accepted members — and the project's messenger room (lib/projectRoom.js 「프로젝트 대화방」)
+// follows its people: someone who joined is in it, someone who left is out of it (a failure here leaves the members as they are — the room
+// is set right again when it is next asked for, and the messenger asks the project before it lets anyone in)
 async function tellRoom(threadId, type, data, extra = []) {
   PA.forgetAudience(threadId)
   const a = await PA.audienceOf(threadId).catch(() => null)
   for (const id of PA.recipients({ owner: a?.owner, members: [...(a?.members || []), ...extra] })) emit(id, type, data)
+  await import('./projectRoom.js').then((R) => R.sync(threadId)).catch((e) => console.warn('[project-room] sync', e.message))
 }
 // a line in the room that says who came or went (not anyone's words: a divider, which no agent history reads)
 const roomLine = (actorId, threadId, text, members) => addMessage(actorId, threadId, 'system', 'divider', { text, members }).catch((e) => console.warn('[project-members] line', e.message))
@@ -554,12 +557,16 @@ async function revokeFolders(tq, grants, userId) {
 }
 
 // ---------- the router tool (lib/agent.js invite_to_project) ----------
+// where 「초대」 is on the screen (2026-12-05 — the people of a project are in its 「산출물 · 원칙」 box, not over the room: ProjectMembers.vue)
+export const INVITE_WHERE_KO = '프로젝트 방에서 「산출물 · 원칙」을 펼치면 나오는 「사람」의'
+export const INVITE_WHERE_EN = "under 「People」 in the project room's 「Outputs · Principles」"
+export const retryInvite = () => L(`초대를 보내지 못했어요. ${INVITE_WHERE_KO} 「초대」로 다시 해 주세요.`, `I couldn't send the invitation. Try again with 「Invite」 ${INVITE_WHERE_EN}.`)
 // people: names or e-mails as said; project: a project's name as said ('' — this project); own: the person typed this request themselves
 // (lib/guardrailChat.js ownWords) — an invite goes out only then; tag: where the answer is filed (the acknowledgement's)
 export async function inviteByWords(user, { threadId, people: said = [], project = '', own = true, tag = {} }) {
   const say = (text, more = {}) => addMessage(user.id, threadId, 'agent', 'text', { text, ...more, ...tag })
-  if (!own) return say(L('초대는 직접 적어 주신 요청에서만 보내요. 「○○님을 이 프로젝트에 초대해 줘」처럼 적거나, 프로젝트 위의 「초대」를 눌러 주세요.',
-    'Invitations go out only on a request you typed yourself. Type «invite ○○ to this project», or press 「Invite」 above the project.'))
+  if (!own) return say(L(`초대는 직접 적어 주신 요청에서만 보내요. 「○○님을 이 프로젝트에 초대해 줘」처럼 적거나, ${INVITE_WHERE_KO} 「초대」를 눌러 주세요.`,
+    `Invitations go out only on a request you typed yourself. Type «invite ○○ to this project», or press 「Invite」 ${INVITE_WHERE_EN}.`))
   if (PA.tableMissing()) return say(notReady().message)
   // the project: the one named (among the person's own and the ones they are in), else this room when it is a project
   const target = await targetProject(user, threadId, String(project || '').trim())
@@ -591,7 +598,7 @@ export async function inviteByWords(user, { threadId, people: said = [], project
     return addMessage(user.id, threadId, 'agent', 'chip', { icon: 'send', text: lines.join(' · '), projectInvite: { threadId: String(target.id), ids: res.invited.map((p) => p.id) }, ...tag })
   } catch (e) {
     if (!e.status || (e.status >= 500 && e.code !== 'not_ready')) console.warn('[project-members] invite by words', e.message)
-    return say(e.status ? e.message : L('초대를 보내지 못했어요. 프로젝트 위의 「초대」로 다시 해 주세요.', "I couldn't send the invitation. Try again with 「Invite」 above the project."))
+    return say(e.status ? e.message : retryInvite())
   }
 }
 async function targetProject(user, threadId, name) {
@@ -625,9 +632,9 @@ export async function membersNote(thread, { actor = null } = {}) {
   const sender = actor?.id && inRoom.length ? [m.owner, ...inRoom].find((p) => String(p.id) === String(actor.id)) : null
   const now = sender ? L(` · 이번 메시지를 보낸 사람: ${sender.name || sender.email || ''}`, ` · this message is from: ${sender.name || sender.email || ''}`) : ''
   return L(`[이 프로젝트의 사람들] 주인: ${who(m.owner)}${inRoom.length ? ` · 함께하는 사람: ${inRoom.map(who).join(', ')}` : ' · 아직 함께하는 사람 없음'}${waiting.length ? ` · 초대받고 수락 전: ${waiting.map(who).join(', ')}` : ''}${now}
-이 방의 사람 누구든 메시지를 보낼 수 있고, 각자의 메시지는 보낸 사람이 한 요청이다. 사람을 이 프로젝트에 초대하는 것은 사람이 「○○님을 이 프로젝트에 초대해 줘」라고 말하거나 프로젝트 위의 「초대」 버튼을 누르는 것이고, 초대받은 사람이 수락해야 함께한다. 함께하는 사람에게 알리려면 「○○님께 알려 줘」(알림)다. 이 밖의 메뉴(참여자 메뉴, 공유 설정 화면 같은 것)는 없으니 있다고 말하지 말 것.`,
+이 방의 사람 누구든 메시지를 보낼 수 있고, 각자의 메시지는 보낸 사람이 한 요청이다. 사람을 이 프로젝트에 초대하는 것은 사람이 「○○님을 이 프로젝트에 초대해 줘」라고 말하거나 ${INVITE_WHERE_KO} 「초대」 버튼을 누르는 것이고, 초대받은 사람이 수락해야 함께한다. 이 프로젝트의 사람 목록도 그 「사람」에 있다. 함께하는 사람에게 알리려면 「○○님께 알려 줘」(알림)다. 사람끼리 이야기하는 단톡방은 메시지의 「프로젝트 대화방」 탭이고, 프로젝트의 사람이 그 대화방의 사람이다. 이 밖의 메뉴(참여자 메뉴, 공유 설정 화면 같은 것)는 없으니 있다고 말하지 말 것.`,
   `[People of this project] owner: ${who(m.owner)}${inRoom.length ? ` · in the room: ${inRoom.map(who).join(', ')}` : ' · no one else yet'}${waiting.length ? ` · invited, not accepted yet: ${waiting.map(who).join(', ')}` : ''}${now}
-Anyone in this room may send a message; each message is the request of whoever sent it. People are invited into this project when someone says «invite ○○ to this project» or presses the 「Invite」 button above the project, and they join once they accept. To tell someone in the room about something, «let ○○ know» (a notification). There is no other menu for this (no members menu, no sharing settings screen) — never say there is.`)
+Anyone in this room may send a message; each message is the request of whoever sent it. People are invited into this project when someone says «invite ○○ to this project» or presses the 「Invite」 button ${INVITE_WHERE_EN}, and they join once they accept. The list of this project's people is in that 「People」 too. To tell someone in the room about something, «let ○○ know» (a notification). For the people to talk among themselves there is the 「Project conversation」 tab in Messages, whose people are the project's. There is no other menu for this (no members menu, no sharing settings screen) — never say there is.`)
 }
 
 // ---------- the Home notice ----------

@@ -149,6 +149,13 @@ async function call(u, method, p, body) {
 async function forget(users, threads = [], folders = []) {
   const all = [...threads, ...(users.length ? (await q('select id from pro_threads where user_id = any($1::uuid[])', [users]).catch(() => [])).map((r) => r.id) : [])]
   for (const id of all) await q('delete from notifications where url like $1', [`%${id}%`]).catch(() => {})
+  // (a shared project's messenger room — lib/projectRoom.js 「프로젝트 대화방」 — made when someone accepted)
+  const rooms = all.length ? (await q(`select id from chat_rooms where context->'pgpt'->>'kind'='project' and context->'pgpt'->>'project' = any($1::text[])`, [all.map(String)]).catch(() => [])).map((r) => r.id) : []
+  for (const id of rooms) {
+    await q('delete from chats where id=$1', [id]).catch(() => {})
+    await q('delete from notifications where url like $1', [`%${id}%`]).catch(() => {})
+    await q('delete from chat_rooms where id=$1', [id]).catch(() => {})
+  }
   if (all.length) await q('delete from pro_threads where id = any($1)', [all]).catch(() => {})
   for (const id of folders) {
     await q('delete from pro_folder_members where folder_id=$1', [id]).catch(() => {})

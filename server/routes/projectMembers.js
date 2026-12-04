@@ -5,8 +5,11 @@
 //                                           without the table (sql/077)
 //   POST   /threads/:id/members/answer {choice: accept | decline} → { project } | { declined: true } — the invitee
 //   DELETE /threads/:id/members/:uid     → { ok } — oneself: leave; someone else: the owner takes them out
+//   GET    /threads/:id/room              → { room: {id, title, members} | null, people, mine } — the project's messenger room (「프로젝트
+//                                           대화방」 — lib/projectRoom.js), set right to the project's people; null while no one else is in
 import express from 'express'
 import * as PM from '../lib/projectMembers.js'
+import * as PR from '../lib/projectRoom.js'
 
 const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
   if (!e.status) console.warn('[project-members]', e.stack || e.message)
@@ -25,5 +28,6 @@ export function projectMemberRoutes(auth) {
   r.post('/threads/:id/members', auth, (req, res) => send(res, PM.invite(req.user, req.params.id, req.body?.userIds)))
   r.post('/threads/:id/members/answer', auth, (req, res) => send(res, PM.answer(req.user, req.params.id, req.body?.choice)))
   r.delete('/threads/:id/members/:uid', auth, (req, res) => send(res, PM.remove(req.user, req.params.id, req.params.uid)))
+  r.get('/threads/:id/room', auth, (req, res) => send(res, PR.roomFor(req.user, req.params.id)))
   return r
 }

@@ -1294,10 +1294,11 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // list, several who fit asked back, nobody guessed; each invitee still accepts (lib/projectMembers.js)
       const GC = await import('./guardrailChat.js')
       const own = GC.ownWords({ typed, text, composed, habitId, handback, again, againTyped: !!said?.typedBy, accepted: !!store?.accepted })
-      await (await import('./projectMembers.js')).inviteByWords(user, { threadId, people: args.people, project: args.project, own, tag: ackTag })
+      const PMx = await import('./projectMembers.js')
+      await PMx.inviteByWords(user, { threadId, people: args.people, project: args.project, own, tag: ackTag })
         .catch(async (e) => {
           console.warn('[project-members] invite tool', e.message)
-          await addMessage(userId, threadId, 'agent', 'text', { text: L('초대를 보내지 못했어요. 프로젝트 위의 「초대」로 다시 해 주세요.', "I couldn't send the invitation. Try again with 「Invite」 above the project."), ...ackTag })
+          await addMessage(userId, threadId, 'agent', 'text', { text: PMx.retryInvite(), ...ackTag })
         })
       break
     }

@@ -19,7 +19,6 @@ import { topicPath } from '../projectTopics.js'
 import { followedNotice, movedNotice, backNotice } from '../convMove.js'
 import ProjectFolderBar from '../components/folders/ProjectFolderBar.vue'
 // 프로젝트를 여럿이: the project's people and 「초대」 at the top of its room (server lib/projectMembers.js)
-import ProjectMembers from '../components/ProjectMembers.vue'
 import ArtifactStack from '../components/ArtifactStack.vue'
 import ArtifactList from '../components/ArtifactList.vue'
 import Composer from '../components/Composer.vue'
@@ -99,8 +98,10 @@ const threadSheet = computed(() => threadsShown.value && !wide.value)
 // The files this view made (the whole chat, a conversation of it, a project's room — src/artifactScope.js): a list in the right column
 // where the page has room beside the chat (the chat moves over for it), its rail when folded, else the Dock-style pile by the composer;
 // nothing while a document is open (the document wins — the list is back when it closes)
+// (a project's room has it before any file: its principles and its people are in it — components/ProjectMembers.vue)
+const projectRoom = computed(() => app.mode === 'project' && app.projectOpen && ['project', 'topic'].includes(app.artifacts.scope))
 const artLayout = computed(() => (!ready.value || mobileHome.value || threadSheet.value || settings.value ? 'none'
-  : artifactLayout({ pageW: pageW.value, leftW: leftOpen.value ? 420 : 0, wide: wide.value, docOpen: !!app.officeDoc, folded: app.artifactsFolded, count: app.artifacts.items.length })))
+  : artifactLayout({ pageW: pageW.value, leftW: leftOpen.value ? 420 : 0, wide: wide.value, docOpen: !!app.officeDoc, folded: app.artifactsFolded, count: app.artifacts.items.length, room: projectRoom.value })))
 const artW = computed(() => sideWidth(artLayout.value))
 const pileAt = (foot) => pilePlace({ gutter: foot.gutter, footTop: foot.top, boxTop: foot.box, noticeH: foot.notice, small: narrow.value })
 // the room the chat leaves under its last message for the pile when it floats over the chat (0 beside the composer)
@@ -354,8 +355,8 @@ function onConnect() {
           <template v-if="instMode && app.instance" #header><InstanceHeader :data="app.instance" @refresh="app.refreshInstance()" /></template>
           <template v-else-if="app.mode === 'chat' && app.activeId === app.mainThread?.id" #header><ConversationBar /></template>
           <!-- a project: its folder (when it works in one) and its sub-topics (the same bar as the main chat's conversations — src/projectTopics.js) -->
+          <!-- (its people are with its principles, in the files' box — the list or the pile: components/ProjectMembers.vue) -->
           <template v-else-if="app.mode === 'project' && app.projectOpen" #header>
-            <ProjectMembers :thread="app.active" />
             <ProjectFolderBar v-if="app.active?.folder?.mode === 'project'" :thread="app.active" />
             <ConversationBar :project="app.active" />
           </template>
