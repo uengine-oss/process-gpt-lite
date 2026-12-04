@@ -23,6 +23,7 @@
 - [x] 3.7 후속 작업 대화는 `contextRows` · 자동 참고의 직전 턴 · 맥락 요약에서 제외되고, 대화 기록의 행에는 제목(작업 이름)과 답이 없는 요약만 남으며, 인스턴스의 메모는 자료임을 밝히는 줄로 시작 — MF-U-17 · MF-I-01 「자동 참고에 쓰이지 않는다」 · 「대화 기록에 남는 것」 · 「작업 폴더의 메모는 자료로」
 - [x] 3.8 메인 채팅의 앞단 라우터 · 턴 계획이 읽는 최근 메시지와 방의 브라우저 작업 목록에서 후속 작업의 글과 작업을 뺌(`withoutFollow`), 그 대화로 곧장 보낸 턴은 행을 갱신함(`touchFollowConv`) — MF-U-19 「메인 채팅의 다른 턴이 읽는 최근 메시지와 작업」 · 「카드에서 연 대화에서 계속 말한다」
 - [x] 3.9 `delegate`의 라우터 단계를 `routerFirst` · `throughRouter` · `stopUnlisted`로 묶고 대역으로 시험 — MF-U-18
+- [x] 3.10 앞단 라우터가 읽는 최근 메시지에서 지금 답하는 메시지를 id로 찾아 맨 끝에 두고(`routerRows`), 사람이 직접 쓴 말은 남김(`followRow`) — MF-U-19 · MF-U-20 「앞단 라우터는 지금 답하는 메시지를 맨 끝에 둔다」
 
 ## 4. 바깥에서 온 글은 자료로
 
@@ -39,4 +40,4 @@
 ## 6. 문서 · 회귀
 
 - [x] 6.1 스펙 `mail-card-actions` 요구사항 셋과 e2e 표, 설계 노트 `docs/mail-card-actions/design.md` 2026-12-04 절, 이 변경의 design.md, 카탈로그 §45, 변경 기록
-- [x] 6.2 회귀(단위): `mailFollow` · `agentTools`(MF-U-01~19)와 `lib/agent.js` · `lib/context`를 읽는 단위 시험 묶음. 통합 시험(`mailFollow.integration` 등)은 데이터베이스가 있을 때 실행한다
+- [x] 6.2 회귀(단위): `mailFollow` · `agentTools`(MF-U-01~20)와 `lib/agent.js` · `lib/context`를 읽는 단위 시험 묶음. 통합 시험(`mailFollow.integration` 등)은 데이터베이스가 있을 때 실행한다
