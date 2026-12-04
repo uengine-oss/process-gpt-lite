@@ -16,6 +16,10 @@
 //   MN-I-08 한 사람이 두 프로젝트에서 동시에 보내도 하루 한도를 함께 넘지 못한다(사람마다 잠금 안에서 세고 넣고 장부에)
 //   MN-I-09 근거: 프로젝트 주인에게는 단계가 답한 요청 문장(그 프로젝트의 메시지에서), 다른 사람에게는 날짜 · 출처만
 //   MN-I-10 건의 차례는 답의 차례 — 나중 답의 턴이 먼저 쓰여도 앞 답의 턴이 그 앞에, 같은 답을 동시에 두 번 남겨도 한 벌
+//   MN-I-11 일 이름이 하나도 없는 회사의 「견적 대응」 프로젝트: 「견적서 작성」 · 「견적 금액 검토」가 남는다(모델이 「견적」을 이름으로 읽지 않음) —
+//           모델의 읽기가 없으면 제목 낱말이 든 단계는 쓰지 않는다(안전한 쪽)
+//   MN-I-12 잠금은 서버의 연결을 쓰지 않는다: 서버 풀(10)보다 많은 기록이 동시에 와도 제한 시간 안에 모두 끝나고, 잠금 안에서 실패하면 그 안에서 쓴 것은
+//           남지 않는다(한 트랜잭션)
 // 사람 · 회사는 지어낸 것이다(한서윤, 문태오, 서지안, 가람컨설팅, 온새미로 베이커리).
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/projectMining.integration.test.js  (needs the local Supabase)
 import test, { after, mock } from 'node:test'
@@ -46,8 +50,10 @@ const B = await import('../lib/ontology/build.js')
 const F = await import('../lib/ontology/fresh.js')
 const { readGraph, cypher } = await import('../lib/ontology/store.js')
 
-// the fake model: name-labels → each text is its own name; edit-map → one new_process (the name is the model's), the input kept
-const llm = { editInputs: [] }
+// the fake model: name-labels → each text is its own name; edit-map → one new_process (the name is the model's), the input kept; the
+// reading of a project's title · file names (projectMining.js askNames) → the made-up names are names, the rest is work
+const llm = { editInputs: [], names: [], namesDown: false }
+const NAMED = /가람|온새미로|베이커리|한서윤|문태오|서지안|윤하람/
 const NEW = { name: '계약 처리', summary: '계약 요청을 확인하고 계약서를 만들어 검토한 뒤 보낸다', start: '계약 요청 확인',
   steps: [{ name: '계약 요청 확인', role: '영업' }, { name: '계약서 초안 작성', role: '영업', runner: 'agent' }, { name: '계약 조건 검토', role: '법무' }, { name: '계약서 발송', role: '영업' }],
   ways: [{ from: '계약 요청 확인', to: '계약서 초안 작성' }, { from: '계약서 초안 작성', to: '계약 조건 검토' }, { from: '계약 조건 검토', to: '계약서 발송' }, { from: '계약서 발송', to: '끝' }] }
@@ -61,7 +67,11 @@ globalThis.fetch = async (url, init = {}) => {
   let input = null
   try { input = JSON.parse(user) } catch { /* not JSON */ }
   let out = {}
-  if (Array.isArray(input?.items)) out = { items: input.items.map((x) => ({ i: x.i, task: String(x.text).slice(0, 30), act: 'notify' })) }
+  if (input?.ask === 'names') {
+    llm.names.push(input)
+    if (llm.namesDown) return new Response('down', { status: 503 })
+    out = { names: Object.fromEntries(input.words.map((w) => [w, NAMED.test(w) ? 0.95 : 0.05])) }
+  } else if (Array.isArray(input?.items)) out = { items: input.items.map((x) => ({ i: x.i, task: String(x.text).slice(0, 30), act: 'notify' })) }
   else if (input?.scope === 'new') { llm.editInputs.push(input); out = { ops: [{ op: 'new_process', args: next }], question: '', note: '' } }
   return Response.json({ choices: [{ message: { content: JSON.stringify(out) }, finish_reason: 'stop' }] })
 }
@@ -77,6 +87,7 @@ after(async () => {
   for (const u of users) await q('delete from users where id=$1', [u.id]).catch(() => {})
   await q('delete from tenants where id=$1', [TENANT]).catch(() => {})
   await pool.end()
+  await PM.endLocks()
   globalThis.fetch = real
 })
 
@@ -112,49 +123,51 @@ let han = null
 const PRIVATE = /가람컨설팅|온새미로|베이커리|계약서 초안을 만들고/
 test('MN-I-01 프로젝트의 일한 턴 → handover_events 에 건 하나, 글은 단계 이름뿐, 턴마다 한 번, 가벼운 턴은 쓰지 않음', async () => {
   han = await person('한서윤')
-  // the company: its work names have 「계약서」 (so 「계약」 is the company's word, not this case's), a customer from the mail mining
-  await q(`insert into pro_onto_labels (tenant_id, raw_hash, raw, task, act, how) values ($1, md5('seed-1'), '계약서 작성해서 보냈어요', '계약서 작성', 'deliver', 'model')`, [TENANT])
+  // the company: no task names at all; a customer from the mail mining
   await q(`insert into pro_mining_cases (case_id, tenant_id, user_id, customer, subject) values ($1, $2, $3, '온새미로 베이커리', '견적 요청')`, [`mail:pm-${TENANT}`, TENANT, han.id])
-  const words = await PM.privateWordsOf('가람컨설팅 계약')
-  assert.ok(words.includes('가람컨설팅') && words.includes('한서윤') && words.includes('온새미로') && words.includes('베이커리'), '제목 · 사람 · 고객의 낱말')
-  assert.ok(!words.includes('계약'), '회사의 일 이름에 있는 낱말은 아니다')
+  const words = await PM.privateWordsOf({ thread: han.project, title: '가람컨설팅 계약' })
+  assert.ok(['가람컨설팅', '한서윤', '온새미로', '베이커리'].every((w) => words.includes(w)), '제목에서 모델이 이름으로 읽은 낱말 · 사람 · 고객')
+  assert.ok(!words.includes('계약'), '「계약」은 일의 낱말 — 회사에 일 이름이 하나도 없어도')
+  assert.deepEqual(llm.names.map((x) => x.words), [['가람컨설팅', '계약']], '제목의 낱말을 한 번 읽는다')
 
   const s1 = await add(han, 'user', 'text', { text: '가람컨설팅 계약 요청 메일을 확인해 줘' })
-  const a1 = await add(han, 'agent', 'text', { text: '확인했어요', plan: plan('가람컨설팅 계약 요청 메일 확인', ['가람컨설팅 계약 요청 확인']), work: [{ tool: 'mail_read' }] }, at(2))
-  assert.equal(await PM.recordTurn({ user: han, threadId: han.project, msg: a1, saidId: s1.id }), 1)
+  const a1 = await add(han, 'agent', 'text', { text: '확인했어요', plan: plan('가람컨설팅 계약 요청 메일 확인', ['계약 요청 확인', '가람컨설팅 담당자 확인']), work: [{ tool: 'mail_read' }] }, at(2))
+  assert.equal(await PM.recordTurn({ user: han, threadId: han.project, msg: a1, saidId: s1.id }), 1, '이름이 든 단계는 통째로 쓰지 않는다')
   const s2 = await add(han, 'user', 'text', { text: '가람컨설팅 계약서 초안 만들어서 검토하고 보내 줘' })
-  const a2 = await add(han, 'agent', 'text', { text: '보냈어요', plan: plan('계약서 초안을 만들고 검토해 보내는 일', ['계약서 초안 작성', '계약 조건 검토', '가람컨설팅에 계약서 발송', '온새미로 베이커리']), work: [{ tool: 'docs_create' }] }, at(6))
+  const a2 = await add(han, 'agent', 'text', { text: '보냈어요', plan: plan('계약서 초안을 만들고 검토해 보내는 일', ['계약서 초안 작성', '계약 조건 검토', '가람컨설팅에 계약서 발송', '온새미로 베이커리 참조']), work: [{ tool: 'docs_create' }] }, at(6))
   const f2 = await add(han, 'agent', 'file', { name: '가람컨설팅_계약서.docx', url: '/f/2' }, at(0))
   // the end check settles the plan later (lib/agent.js settlePlan): the settled message is what is read
-  assert.equal(await PM.recordTurn({ user: han, threadId: han.project, msg: { ...a2, content: { ...a2.content, plan: { ...a2.content.plan, state: 'checking' } } }, saidId: s2.id, files: [f2], settled: Promise.resolve(a2) }), 3,
-    '이 건만의 낱말뿐인 단계(「온새미로 베이커리」)는 쓰지 않는다')
+  assert.equal(await PM.recordTurn({ user: han, threadId: han.project, msg: { ...a2, content: { ...a2.content, plan: { ...a2.content.plan, state: 'checking' } } }, saidId: s2.id, files: [f2], settled: Promise.resolve(a2) }), 2,
+    '「가람컨설팅에 계약서 발송」 · 「온새미로 베이커리 참조」는 쓰지 않는다(조각도 남기지 않음)')
+  assert.deepEqual(llm.names.map((x) => x.words), [['가람컨설팅', '계약'], ['계약서']], '프로젝트마다 한 번 — 새 파일의 새 낱말만 더 읽는다')
   assert.equal(await PM.recordTurn({ user: han, threadId: han.project, msg: a2, saidId: s2.id, files: [f2] }), 0, '같은 답은 다시 쓰지 않는다')
   const s3 = await add(han, 'user', 'text', { text: '고마워' })
   const a3 = await add(han, 'agent', 'text', { text: '네', plan: plan('인사', ['인사'], { tier: 'light' }), work: [] })
   assert.equal(await PM.recordTurn({ user: han, threadId: han.project, msg: a3, saidId: s3.id }), 0, '가벼운 턴')
 
   const rows = await rowsOf(han)
-  assert.deepEqual(rows.map((r) => r.activity_label), ['계약 요청 확인', '계약서 초안 작성', '계약 조건 검토', '계약서 발송'], '단계 이름 — 이 건만의 낱말이 든 말은 빼고')
+  assert.deepEqual(rows.map((r) => r.activity_label), ['계약 요청 확인', '계약서 초안 작성', '계약 조건 검토'], '단계 이름 — 이 건만의 낱말이 든 단계는 없다')
   assert.ok(rows.every((r) => !PRIVATE.test(JSON.stringify(r))), '요청 문장 · 프로젝트 제목 · 고객 이름 · 파일 이름이 함께 쓰는 테이블에 없다')
   const ok = await PM.sourceAllowed()
-  assert.deepEqual(rows.map((r) => r.source), Array(4).fill(ok ? 'project' : 'agent_delegation'))
+  assert.deepEqual(rows.map((r) => r.source), Array(3).fill(ok ? 'project' : 'agent_delegation'))
   assert.ok(rows.every((r) => r.is_explicit === false && r.instruction === null))
   assert.ok(rows.every((r) => r.norm_activity_label === r.activity_label && r.next_activity_label === r.activity_label), '단계 이름이 활동')
   assert.ok(rows.every((r) => r.reason === '프로젝트에서 한 일'), '까닭은 중립 문구')
   assert.ok(rows.every((r) => PM.isProjectRow(r)), '모두 프로젝트 행')
   assert.ok(rows.every((r) => r.from_user_id === 'deepagents' && r.from_is_agent && r.from_user_name === '한서윤님의 에이전트'), '단계는 그 사람의 에이전트가 한 일')
-  assert.deepEqual(rows.at(-1).artifact_refs.filter((x) => x.type === 'file'), [{ type: 'file', origin: 'project', kind: 'docx' }], '파일은 형식만(이름 · 주소 없음)')
-  assert.deepEqual(PM.originOf(rows[1]), { type: 'origin', origin: 'project', thread: han.project, msg: a2.id, said: s2.id, kind: 'step', step: 1 }, '표시는 id 만')
-  assert.deepEqual(rows.map((r) => r.trigger_message_uuid), [`${a1.id}:1`, `${a2.id}:1`, `${a2.id}:2`, `${a2.id}:3`])
+  assert.deepEqual(rows.at(-1).artifact_refs.filter((x) => x.type === 'file'), [{ type: 'file', origin: 'project', kind: 'docx' }], '파일은 형식만(이름 · 주소 없음), 쓴 마지막 단계에')
+  assert.deepEqual(PM.originOf(rows[1]), { type: 'origin', origin: 'project', thread: han.project, msg: a2.id, said: s2.id, kind: 'step', step: 1, by: han.id }, '표시는 id 만')
+  assert.deepEqual(rows.map((r) => r.trigger_message_uuid), [`${a1.id}:1`, `${a2.id}:1`, `${a2.id}:2`])
   for (let i = 1; i < rows.length; i++) assert.ok(new Date(rows[i].occurred_at) > new Date(rows[i - 1].occurred_at), '건 안에서 차례로')
   han.turns = { s1, a1, s2, a2 }
 })
 
 test('MN-I-02 지도의 사건 읽기 — 출처 project, 단계는 에이전트, 이름 맞추기에 간 글은 단계 이름뿐, 건 이어 묶기에 프로젝트는 없다', async () => {
   const evs = (await B.loadEvents()).filter((e) => e.case === PM.caseOfProject(han.project))
-  assert.equal(evs.length, 4)
+  assert.equal(evs.length, 3)
   assert.ok(evs.every((e) => e.source === 'project'))
-  assert.ok(evs.every((e) => e.who === 'deepagents' && e.actor?.agent === true && e.role === '에이전트'))
+  assert.ok(evs.every((e) => e.who === `deepagents:${han.id}` && e.actor?.id === `deepagents:${han.id}` && e.actor?.agent === true && e.role === '에이전트'),
+    '한 사람의 에이전트 — 다른 사람의 에이전트와 한 수행자로 묶이지 않는다')
   assert.ok(evs.every((e) => !PRIVATE.test(e.said)))
   const raws = (await q(`select raw from pro_onto_labels where tenant_id=$1`, [TENANT])).map((r) => r.raw)
   assert.ok(raws.includes('계약서 초안 작성'))
@@ -169,8 +182,8 @@ test('MN-I-03 말로 보내기 — 재료는 프로젝트의 요청 · 끝낸 �
   assert.equal(input.scope, 'new')
   const mats = input.materials || [input.material]
   assert.equal(mats[0].kind, 'project')
-  assert.equal(mats[0].text, ['요청 1: 계약 요청 메일 확인', '  - 끝낸 단계: 계약 요청 확인', '요청 2: 계약서 초안을 만들고 검토해 보내는 일',
-    '  - 끝낸 단계: 계약서 초안 작성', '  - 끝낸 단계: 계약 조건 검토', '  - 끝낸 단계: 계약서 발송'].join('\n'))
+  assert.equal(mats[0].text, ['요청 1', '  - 끝낸 단계: 계약 요청 확인', '요청 2: 계약서 초안을 만들고 검토해 보내는 일',
+    '  - 끝낸 단계: 계약서 초안 작성', '  - 끝낸 단계: 계약 조건 검토'].join('\n'), '이름이 든 요청 · 단계는 통째로 빠진다')
   assert.ok(!/가람컨설팅|온새미로|베이커리/.test(JSON.stringify(input)), '모델에 프로젝트 제목 · 고객 이름이 가지 않는다')
   const [m] = await q('select kind, content from pro_messages where id=$1', [card.id])
   assert.equal(m.kind, 'onto-edit')
@@ -188,7 +201,8 @@ test('MN-I-03 말로 보내기 — 재료는 프로젝트의 요청 · 끝낸 �
   assert.deepEqual(p.tasks, ['계약 요청 확인', '계약서 초안 작성', '계약 조건 검토', '계약서 발송'])
   const cs = await q(`select op, source, why from pro_corrections where tenant_id=$1 and proc_key=$2`, [TENANT, key])
   assert.deepEqual(cs.map((c) => [c.op, c.source]), [['new_process', 'said']], '고친 기록 한 줄')
-  assert.equal(cs[0].why, '건 이 프로젝트 내용을 프로세스 지도로 보내 줘', '사람의 말에서도 이 건만의 낱말은 뺀다')
+  assert.equal(cs[0].why, '프로젝트에서 보냄', '이름이 든 사람의 말은 고친 기록에 없다 — 중립 까닭')
+  assert.ok(!/가람컨설팅/.test(input.words || ''), '모델에도 가지 않는다')
 })
 
 test('MN-I-04 다시 보내면 같은 프로세스가 새 흐름으로, 채택된 뒤엔 보내지 않는다', async () => {
@@ -253,10 +267,12 @@ test('MN-I-06 짝짓기 후보 · 시작이 아니고, 내린 것은 다시 보�
   }
   assert.equal(await E.sentToday(moon), 5)
   await turn(moon, '교육 신청 메일을 확인해 줘', '교육 신청 확인', ['교육 신청 확인'])
+  const planned = llm.editInputs.length
   const c2 = await PM.sendByWords(moon, { threadId: moon.project, said: '이 프로젝트 내용을 지도로 보내 줘', own: true }, { wait: true })
   const [m2] = await q('select content from pro_messages where id=$1', [c2.id])
   assert.equal(m2.content.state, 'failed')
   assert.match(m2.content.error, /하루에 5번까지/)
+  assert.equal(llm.editInputs.length, planned, '한도를 넘었으면 모델을 부르지 않는다')
   assert.ok(!(await readGraph({})).processes.some((p) => p.key === PM.processKeyOf(moon.project)), '그래프에 넣지 않았다')
 })
 
@@ -324,4 +340,48 @@ test('MN-I-10 건의 차례는 답의 차례 — 나중 답의 턴이 먼저 쓰
   assert.deepEqual(rows.slice(-2).map((r) => r.activity_label), ['계약 조건 재검토', '수정본 발송'], '앞 답의 턴이 앞에')
   assert.ok(new Date(rows.at(-2).occurred_at) <= new Date(x.a.created_at) && new Date(rows.at(-2).occurred_at) > new Date(han.turns.a2.created_at))
   assert.ok(new Date(rows.at(-1).occurred_at) > new Date(x.a.created_at), '나중 답의 턴은 앞 답 뒤에서')
+})
+
+test('MN-I-11 일 이름이 없는 회사의 「견적 대응」 — 일의 낱말은 남고, 모델의 읽기가 없으면 제목 낱말이 든 단계는 쓰지 않는다', async () => {
+  assert.deepEqual(await q(`select 1 from pro_onto_labels where tenant_id=$1 and act is distinct from 'habit' and raw not in (select activity_label from handover_events where tenant_id=$1)`, [TENANT]), [],
+    '이 회사에는 메일에서 찾은 일 이름이 없다')
+  const ha = await person('윤하람')
+  await q(`update pro_threads set title='견적 대응' where id=$1`, [ha.project])
+  const x = await turn(ha, '견적서 만들어 줘', '견적서를 만드는 일', ['견적서 작성', '견적 금액 검토'])
+  assert.equal(await PM.recordTurn({ user: ha, threadId: ha.project, msg: x.a, saidId: x.s.id }), 2)
+  assert.deepEqual((await rowsOf(ha)).map((r) => r.activity_label), ['견적서 작성', '견적 금액 검토'], '「견적서 작성」이 남는다(조각 「작성」이 아니라)')
+  // the reading did not come (the model down): every word of the title is private — the steps that hold one are not written, nothing kept
+  const [t2] = await q(`insert into pro_threads(user_id, kind, title) values ($1,'project','견적 재검토') returning id::text as id`, [ha.id])
+  llm.namesDown = true
+  try {
+    const y = await turn(ha, '견적서 다시 봐 줘', '견적서를 다시 보는 일', ['견적서 재검토', '고객 요청 정리'], { project: t2.id })
+    assert.equal(await PM.recordTurn({ user: ha, threadId: t2.id, msg: y.a, saidId: y.s.id }), 1)
+    assert.deepEqual((await rowsOf(ha, t2.id)).map((r) => r.activity_label), ['고객 요청 정리'], '읽기가 없으면 제목의 낱말(「견적」)이 든 단계는 쓰지 않는다')
+  } finally { llm.namesDown = false }
+})
+
+test('MN-I-12 잠금은 서버의 연결을 쓰지 않는다 — 풀보다 많은 기록이 동시에 와도 끝나고, 잠금 안에서 실패하면 남는 것이 없다', async () => {
+  const agent = { id: 'deepagents', name: '시험의 에이전트', role: '에이전트' }
+  const N = 25 // more than the server's pool (10) and the locks' own (PM.LOCK_POOL_MAX)
+  assert.ok(N > 10 && N > PM.LOCK_POOL_MAX)
+  const threads = Array.from({ length: N }, () => crypto.randomUUID())
+  const ev = (i) => [{ kind: 'step', label: '동시 기록 확인', at: new Date(Date.parse('2026-12-02T00:00:00Z') + i).toISOString(), msg: `burst-${i}`, turn: `burst-${i}`, step: 1 }]
+  // meanwhile the server's own pool is busy too (each holds a connection for a moment)
+  const busy = Array.from({ length: 10 }, () => q('select pg_sleep(0.3)'))
+  const t0 = Date.now()
+  const all = Promise.all(threads.map((t, i) => PM.writeEvents(t, ev(i), { agent, by: 'burst' })))
+  const out = await Promise.race([all, new Promise((_, no) => setTimeout(() => no(new Error('locked writes did not finish within 20 s')), 20_000))])
+  await Promise.all(busy)
+  assert.deepEqual(out, Array(N).fill(1), '모두 한 줄씩')
+  assert.ok(Date.now() - t0 < 20_000)
+  const [{ n }] = await q(`select count(*)::int as n from handover_events where tenant_id=$1 and case_id = any($2)`, [TENANT, threads.map(PM.caseOfProject)])
+  assert.equal(n, N)
+  // what fn wrote under the lock is undone when it fails: one transaction
+  const t = crypto.randomUUID()
+  await assert.rejects(PM.inLock(`project-mining:${TENANT}:project:${t}`, async (run) => {
+    await run(`insert into handover_events (tenant_id, case_id, origin_room_id, source, is_explicit, from_room_id, to_room_id, from_user_id, to_user_id, activity_label, trigger_message_uuid, occurred_at)
+               values ($1,$2,$2,'agent_delegation',false,$2,$2,'deepagents','deepagents','되돌릴 줄','undo:1',now())`, [TENANT, PM.caseOfProject(t)])
+    throw new Error('boom')
+  }), /boom/)
+  assert.deepEqual(await q(`select 1 from handover_events where tenant_id=$1 and case_id=$2`, [TENANT, PM.caseOfProject(t)]), [], '잠금 안에서 쓴 것이 남지 않는다')
 })

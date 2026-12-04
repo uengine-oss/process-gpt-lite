@@ -509,9 +509,10 @@ export function proposeGate({ was = null, from = 'said', sent = 0 } = {}) {
   }
 }
 // how many times this person sent a process from a project in the last 24 hours (this company's ledger — proposeNew's lines, a re-send too)
+// read: the query function (proposeNew's lock passes its own)
 export const PROJECT_SENDS_PER_DAY = 5
-export async function sentToday(me) {
-  const [r] = await q(`select count(*)::int as n from pro_policy_decisions where tenant_id=$1 and user_id=$2 and action_kind='ontology.edit'
+export async function sentToday(me, read = q) {
+  const [r] = await read(`select count(*)::int as n from pro_policy_decisions where tenant_id=$1 and user_id=$2 and action_kind='ontology.edit'
     and facts->>'from'='project' and facts->>'op'='new_process' and created_at > now() - interval '24 hours'`, [T(), me.id])
   return r?.n || 0
 }
@@ -524,6 +525,9 @@ export async function sentToday(me) {
 // from: where it came from (the ledger's line; 'project' is capped at PROJECT_SENDS_PER_DAY sends a person a day, 429 — counted, put in and
 // written to the ledger under the person's lock, so two sends at once cannot both pass the count: projectMining.js inLock);
 // count: the day's count · lock (tests replace them). → as applyEdit's result
+// Under the lock everything of Lite's database is in the lock's one transaction (the count, the correction row, the ledger line): a send
+// that fails there leaves none of them — the ledger line is not a best effort here, the day's limit counts it. (The graph is written
+// before them and is not undone with them.)
 export async function proposeNew(me, { ops = [], words = '', key: fixedKey = null, band = 'said', reason = '', from = 'said' } = {}, { count = sentToday, lock = null } = {}) {
   const plan = await planOps(me, { words, ops, kind: 'new', matchNames: false })
   const np = plan.ops.find((x) => x.op === 'new_process')
@@ -531,24 +535,30 @@ export async function proposeNew(me, { ops = [], words = '', key: fixedKey = nul
     const why = plan.refused.length ? ` — ${plan.refused.map((x) => `${x.label}: ${x.why}`).join(' / ')}` : '.'
     throw err(409, L(`지도에 넣을 새 프로세스가 없어요${why}`, `There is no new process to put on the map${why}`))
   }
-  const put = async () => {
+  const put = async (run = null) => {
     const [was] = fixedKey ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status, b.name AS name', { key: fixedKey }) : []
-    proposeGate({ was, from, sent: from === 'project' ? await count(me) : 0 })
+    proposeGate({ was, from, sent: from === 'project' ? await count(me, run || q) : 0 })
     const again = !!(was && was.status === 'suggested')
-    const at = await graphNow()
+    const at = await graphNow(run || q)
     const { key, retired } = await createSaid(me, np.args, { key: fixedKey, reason, replace: again, now: at, band })
     const steps = np.args.steps.map((s) => s.name)
     const why = clean(words).slice(0, 300) || reason || '제안'
     const batch = crypto.randomUUID()
-    const id = await insertCorrection(me, key, { op: 'new_process', args: np.args, why, source: 'said', batch, at })
+    const id = await insertCorrection(me, key, { op: 'new_process', args: np.args, why, source: 'said', batch, at }, run || q)
     await ledger(me, 'ontology.edit', `${from === 'project' ? '프로젝트에서 보낸' : '제안한'} 프로세스 「${np.args.name}」: ${np.label}${again ? ' — 다시 보냄' : ''}`,
-      { proc: key, op: 'new_process', words: why, batch, id, source: 'said', from, steps, ...(again ? { again: true, retired } : {}) })
+      { proc: key, op: 'new_process', words: why, batch, id, source: 'said', from, steps, ...(again ? { again: true, retired } : {}) }, run)
     return { proc: { key, name: np.args.name }, applied: [{ id, op: 'new_process', label: np.label }], refused: plan.refused, said: true, batch, steps, suggested: true,
       ...(again ? { replaced: true, retired } : {}) }
   }
   if (from !== 'project') return put()
   const inLock = lock || (await import('../projectMining.js')).inLock
   return inLock(`project-send:${T()}:${me.id}`, put)
+}
+// Whether a suggestion may go in now, before anything is planned (projectMining.js sendByWords asks it before the model): the gate on the
+// process at the fixed key and the day's count. proposeNew asks again under the lock. Throws the refusal (409 · 429). deps (tests): count
+export async function proposeCheck(me, { key = null, from = 'said' } = {}, { count = sentToday } = {}) {
+  const [was] = key ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status, b.name AS name', { key }) : []
+  proposeGate({ was, from, sent: from === 'project' ? await count(me) : 0 })
 }
 
 // key · maxSteps · reason · replace: Classic 옮기기 only (classic.js — never from a request): a fixed process key (doing it again makes no

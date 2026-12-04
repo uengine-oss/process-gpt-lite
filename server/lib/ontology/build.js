@@ -12,7 +12,7 @@ import { prompt } from './discovery.js'
 import { sayer } from './feed.js'
 import { toCases, graphOf, clusterCases, autoValues, bandOf, summaryTheta, staleness, outTimesOf, pickHalfLife, learnThreshold, END, DAY } from './stats.js'
 import { structureOf, clsOf, routinesOf, artifactEvent, CLS_KO } from './structure.js'
-import { isProjectRow } from '../projectMining.js'
+import { isProjectRow, originOf } from '../projectMining.js'
 
 // the map's sources (Meta.sources — the header's 「메일 N건 · … · 프로젝트 N건」): events by source, except 'project' — the projects, one case
 // each (lib/projectMining.js caseOfProject), not their rows; a project's own case even when its case is counted as a chunk (thread — streams.js)
@@ -101,8 +101,12 @@ export async function loadEvents({ until } = {}) {
     const said = toSide ? r.to_role : r.from_role
     const role = (said && known.has(said) ? said : roles.get(String(id)) || said) || (isAgent ? '에이전트' : (toSide ? r.to_user_name : r.from_user_name)) || '담당자'
     const name = toSide ? r.to_user_name : r.from_user_name
-    events.push({ case: r.case_id, task: l.task, at: r.occurred_at, who: id ? String(id) : null, role, source: proj ? 'project' : r.source, person: String(r.from_user_id || r.to_user_id || ''),
-      arts: l.act === 'request' ? [] : kinds(r.artifact_refs), actor: id ? { id: String(id), name: name || String(id), agent: !!isAgent } : null,
+    // (every person's agent is 'deepagents': a project's step is done by that person's agent — told apart by the person, the mark's `by`, or
+    // the project for a row written before it was kept)
+    const mark = proj ? originOf(r) : null
+    const doer = id ? (mark ? `${id}:${mark.by || mark.thread}` : String(id)) : null
+    events.push({ case: r.case_id, task: l.task, at: r.occurred_at, who: doer, role, source: proj ? 'project' : r.source, person: String(r.from_user_id || r.to_user_id || ''),
+      arts: l.act === 'request' ? [] : kinds(r.artifact_refs), actor: doer ? { id: doer, name: name || doer, agent: !!isAgent } : null,
       ref: `ho:${r.hid}`, said: rawOf(r) })
   }
   for (const r of mh) {

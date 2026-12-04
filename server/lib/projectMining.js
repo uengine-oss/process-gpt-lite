@@ -6,19 +6,20 @@
 //     handover_events 는 Process GPT 와 함께 쓰는 테이블이라 바꾸지 않는다(sql/033): source 검사가 'project' 를 받으면 그 값으로, 아니면(지금의 운영 ·
 //     개발) agent_delegation 으로 쓰고 artifact_refs 의 표식 {origin:'project'} 로 프로젝트에서 온 것임을 남긴다. 그 테이블은 회사 사람 누구나 읽을 수
 //     있는 기록이라(Process GPT 의 화면 · 마이너) 남는 글은 일반적인 단계 이름뿐이다: 사람이 한 요청 문장은 쓰지 않고(프로젝트의 메시지에만 — 주인의
-//     근거 화면이 거기서 읽는다, ontology/evidence.js), 단계 이름에서 이 건만의 낱말(프로젝트 제목 · 회사 사람 · 고객 이름 — privateWords)이 든 말은 뺀다,
-//     파일은 형식(확장자)만. 일을 한 턴만(도구를 부르거나 파일을 만들었고, 끝낸 단계가 있고, 앞단 계획이 가벼운 답 light 가 아닌 턴 — 말뜻이 아니라
+//     근거 화면이 거기서 읽는다, ontology/evidence.js), 이 건만의 낱말(회사 사람 · 고객 이름, 제목 · 파일 이름에서 모델이 이름으로 읽은 낱말 —
+//     privateWordsOf)이 든 단계는 통째로 쓰지 않는다, 파일은 형식(확장자)만. 일을 한 턴만(도구를 부르거나 파일을 만들었고, 끝낸 단계가 있고, 앞단 계획이 가벼운 답 light 가 아닌 턴 — 말뜻이 아니라
 //     턴이 한 일의 모양으로), 사람이 직접 한 요청만(shouldRecord), 답 하나에 한 번(trigger_message_uuid = 그 턴의 답 · 단계 번호), 건의 차례는 답의
 //     차례(그 방의 앞 답 뒤에서 — 먼저 쓰인 턴이 있어도).
 //   2 말로 보내기(sendByWords): 프로젝트에서 「이 프로젝트 내용을 프로세스 지도로 보내」 → 라우터 도구 send_to_process_map → 이 프로젝트의
-//     요청 · 끝낸 단계(순서대로, 이 건만의 낱말을 뺀 것)를 재료로 말로 고치기의 계획(editmap.js planEdit — 프롬프트 edit-map, 재료 kind project)을 만들고,
+//     요청 · 끝낸 단계(순서대로, 이 건만의 낱말이 든 것은 통째로 빼고)를 재료로 말로 고치기의 계획(editmap.js planEdit — 프롬프트 edit-map, 재료 kind project)을 만들고,
 //     관리자의 「적용」이 아닌 제안 넣기(editmap.js proposeNew — 새 프로세스 하나, 단계 「제안」, 띠 project 「프로젝트에서」)로 지도에 둔다.
-//     프로세스 이름은 모델이 짓는다(프로젝트 제목은 주지 않는다). 이름 · 설명 · 단계 · 역할에 이 건만의 낱말이 있으면 보내지 않는다. 사람이 직접 적은
+//     프로세스 이름은 모델이 짓는다(프로젝트 제목은 주지 않는다). 이름 · 설명 · 단계 · 역할 · 조건의 글에 이 건만의 낱말이 있으면 보내지 않는다. 사람이 직접 적은
 //     말일 때만, 프로젝트 하나에 프로세스 하나(다시 보내면 같은 프로세스를 새 흐름으로). 보낸 프로세스는 관리자가 채택하기 전까지 아무것도 하지 않는다
 //     (ontology/events.js inertProcess — 동료의 시작 카드 · 짝짓기 후보가 아니다).
 import crypto from 'node:crypto'
+import pg from 'pg'
 import { config } from '../config.js'
-import { q, pool } from './supa.js'
+import { q } from './supa.js'
 import { maskPii } from './policy/pii.js'
 import { L } from './lang.js'
 
@@ -65,11 +66,12 @@ export function requestOf({ said = null, answer = null } = {}) {
 // row's trigger), the person's message (said — where the owner's evidence reads the request) and the turn's start (t0 — retime spreads the
 // steps again when the turn has to start later)
 const spread = (start, end, i, n) => new Date(start + Math.round(((end - start) * (i + 1)) / n)).toISOString()
-// a file the turn made → {kind} (its extension, lower case — structure, not meaning); none → null
+// a file the turn made → {kind} (its extension, lower case — structure, not meaning): one to eight letters or digits after the last dot,
+// else none (「회의록 12.04 가람컨설팅」 has no extension — what follows its dot is a name, not a kind); none → null
+const EXT = /^[a-z0-9]{1,8}$/i
+const extOf = (name) => { const n = String(name || '').trim(); const dot = n.lastIndexOf('.'); const x = dot > 0 ? n.slice(dot + 1) : ''; return EXT.test(x) ? x.toLowerCase() : '' }
 export function fileRef(f) {
-  const name = String(f?.name || '').trim()
-  const dot = name.lastIndexOf('.')
-  const kind = dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase().slice(0, 12) : ''
+  const kind = extOf(f?.name)
   return kind ? { kind } : null
 }
 export function turnEvents({ said = null, answer, files = [] } = {}) {
@@ -86,46 +88,115 @@ export function turnEvents({ said = null, answer, files = [] } = {}) {
     step: i + 1, turn, t0, ...(i === steps.length - 1 && made.length ? { files: made } : {}) }))
 }
 
-// ---------- what stays in the project (a data check: the names the company's own data holds — not a reading of what words mean) ----------
-// The words a project's case must not carry into the company's shared records (handover_events, the map's graph and its history): the words
-// of the project's title, of the names of the company's people and of its customers (pro_mining_cases) — each word of two characters or more,
-// except one the company already uses in the names of its work (its task names, pro_onto_labels: 「계약」 is in 「계약서 작성」, the company's
-// own word; 「가람컨설팅」 is in none — this case's). Pure: → the private words, lower case
+// ---------- what stays in the project (names from the company's own data · the model's reading of the title and file names) ----------
+// The names a project's case must not carry into the company's shared records (handover_events, the map's graph and its history) nor into
+// the model that names a sent process:
+//   - the names the company's own data holds — its people (pro_profile.name, else a username that is not an address) and its customers
+//     (pro_mining_cases.customer): always;
+//   - the words of the project's title and of its files' names that name this one case — a person, company, customer, product, place:
+//     which of them is the model's reading (namesAmong — one reading per project, kept; a word at NAME_BAR or more is a name). No reading:
+//     every word of the title and of the file names (the safe side). A word is never let through because it is in the company's other
+//     records (another project's step could hold a customer's name).
+// A text holds one by a comparison of forms, not a reading of meaning (privateIn): a name of letters and digits only (「Kim」, 「QA」) is a
+// whole run of letters and digits in the text, never part of a longer one (「Kimchi」, 「email」); any other name is inside the text with
+// the spaces and marks taken out of both (「가람 컨설팅에」 holds 「가람컨설팅」); a title's or file's word of three syllables or more counts
+// without its last syllable too (「가람컨설팅의」 → 「가람컨설팅」 — the title's word with a particle). A step that holds one is not written
+// at all, and a request or the person's words that hold one do not go to the model (no fragments are kept).
 const bare = (w) => String(w || '').toLowerCase().replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
 const wordsIn = (s) => String(s || '').split(/[\s\p{P}\p{S}]+/u).map(bare).filter((w) => [...w].length >= 2)
-export function privateWords({ title = '', people = [], customers = [], vocabulary = [] } = {}) {
-  const known = [...new Set(vocabulary.flatMap(wordsIn))]
-  return [...new Set([title, ...people, ...customers].flatMap(wordsIn))].filter((w) => !known.some((k) => k.includes(w)))
+const squash = (s) => String(s || '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
+const LATIN = /^[a-z0-9]+$/
+const SYLLABLE = /^[가-힣]$/
+// the names (people · customers, whole and word by word) and the judged words (with the form without the last syllable) → the private
+// forms, lower case, without spaces (pure)
+export function privateTerms({ names = [], judged = [] } = {}) {
+  const out = new Set()
+  for (const n of names) {
+    const whole = squash(n)
+    if ([...whole].length >= 2) out.add(whole)
+    for (const w of wordsIn(n)) out.add(squash(w))
+  }
+  for (const w0 of judged) {
+    const ch = [...squash(w0)]
+    if (ch.length < 2) continue
+    out.add(ch.join(''))
+    if (ch.filter((c) => SYLLABLE.test(c)).length >= 3 && SYLLABLE.test(ch.at(-1))) out.add(ch.slice(0, -1).join(''))
+  }
+  return [...out].filter((t) => [...t].length >= 2)
 }
-// the private words a text holds: a word of the text with one of them inside it (「가람컨설팅에」 holds 「가람컨설팅」) → [private word] (pure)
-export function privateIn(text, words = []) {
-  const hit = new Set()
-  for (const t of String(text || '').toLowerCase().split(/\s+/)) for (const w of words) if (w && t.includes(w)) hit.add(w)
-  return [...hit]
+// the private forms a text holds → [form] (pure)
+export function privateIn(text, terms = []) {
+  const runs = new Set(String(text || '').toLowerCase().match(/[a-z0-9]+/g) || [])
+  const flat = squash(text)
+  return terms.filter((t) => (LATIN.test(t) ? runs.has(t) : flat.includes(t)))
 }
-// a text without its words that hold a private word (「가람컨설팅에 견적서 보내기」 → 「견적서 보내기」); '' when no word of two characters or
-// more is left — the step is not written (pure)
-export function withoutPrivate(text, words = []) {
-  const kept = clean(String(text || '').split(/\s+/).filter((t) => t && !privateIn(t, words).length).join(' '))
-  return wordsIn(kept).length ? kept : ''
+// a text, or '' when it holds a private form (pure)
+export const cleanOf = (text, terms = []) => (privateIn(text, terms).length ? '' : clean(text))
+
+// The model's reading of which words of a project's title and file names name this one case. One reading per project (kept here, by the
+// project — `readings`); a word it has not read yet (a new file) is read with the others then. ask (tests): the reading → {word: p}.
+// → the words that are names (p ≥ NAME_BAR, or not read): no reading at all → every word (the safe side)
+export const NAME_BAR = 0.5
+const NAME_WORDS_MAX = 24
+const READINGS_MAX = 2000
+const readings = new Map()
+export const _readings = readings
+const NAMES_SYSTEM = 'You read the words of one project\'s title and of its files\' names at a company. For each word, give the probability '
+  + 'that it is, or contains, a name that points at this one case: a particular person, company, organization, customer, brand, product, '
+  + 'project code or place. An ordinary word for the kind of work (quote, contract, review, report, meeting, 견적, 계약, 검토, 보고서, 회의), a '
+  + 'general noun, a date, a number, a version or a file format is not one. A word with a particle attached (「가람컨설팅의」) is judged by its '
+  + 'name. Answer JSON only: {"names": {"<word>": <0..1>, …}} — every word given, exactly as given, once.'
+export async function askNames({ title = '', files = [], words = [] }, { json = null } = {}) {
+  const chatJson = json || (await import('./llm.js')).chatJson
+  const J = await import('./judge.js')
+  const j = await chatJson(NAMES_SYSTEM, JSON.stringify({ ask: 'names', title, files, words }),
+    { model: config.llm.fastModel, temperature: 0, timeoutMs: J.LLM_WAIT_MS(), maxTokens: J.tokensFor(''), effort: 'low' })
+  const p = j?.names
+  if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('the model did not weigh the words')
+  const out = {}
+  for (const w of words) if (typeof p[w] === 'number' && p[w] >= 0 && p[w] <= 1) out[w] = p[w]
+  return out
 }
-// a project's private words, read now: its title, the company's people (their names — the project's owner among them), its customers, and
-// the company's task names that free a word. deps (tests): read
-export async function privateWordsOf(title, read = q) {
-  const [people, customers, tasks] = await Promise.all([
+export async function namesAmong({ thread = '', title = '', files = [], words = [] } = {}, { ask = askNames } = {}) {
+  if (!words.length) return []
+  const key = `${T()}|${thread || title}`
+  const seen = readings.get(key) || new Map()
+  const todo = words.filter((w) => !seen.has(w))
+  if (todo.length) {
+    const got = await ask({ title, files, words: todo }).catch((e) => { console.warn('[project-mining] names', e.message); return null })
+    if (!got) return words
+    for (const w of todo) if (typeof got[w] === 'number') seen.set(w, got[w])
+    readings.delete(key)
+    readings.set(key, seen)
+    if (readings.size > READINGS_MAX) readings.delete(readings.keys().next().value)
+  }
+  return words.filter((w) => !(seen.get(w) < NAME_BAR))
+}
+// a file's name without its extension
+const stemOf = (name) => { const n = clean(name); const x = extOf(n); return x ? n.slice(0, -(x.length + 1)) : n }
+// a project's private forms, read now: the company's people and customers, and the words of the project's title and its files' names
+// that the model reads as names (namesAmong). files: the names of files not posted yet (the turn's own). deps (tests): read · ask
+export async function privateWordsOf({ thread = null, title = '', files = [] } = {}, { read = q, ask = askNames } = {}) {
+  const [people, customers, filed] = await Promise.all([
     read(`select coalesce(nullif(p.name, ''), case when u.username like '%@%' then null else u.username end) as name from users u
             left join pro_profile p on p.user_id::text = u.id::text where u.tenant_id = $1 and not coalesce(u.is_agent, false)`, [T()]),
     // (a company that never ran the mail mining has no table rows — and no customers named there)
     read(`select distinct customer from pro_mining_cases where tenant_id = $1 and coalesce(customer, '') <> ''`, [T()]).catch(() => []),
-    read(`select distinct task from pro_onto_labels where tenant_id = $1 and task <> '' and coalesce(act, '') <> 'habit'`, [T()]),
+    thread ? read(`select distinct content->>'name' as name from pro_messages where thread_id = $1 and kind = 'file' and coalesce(content->>'name', '') <> ''`, [thread]).catch(() => []) : [],
   ])
-  return privateWords({ title, people: people.map((r) => r.name).filter(Boolean), customers: customers.map((r) => r.customer), vocabulary: tasks.map((r) => r.task) })
+  const names = [...people.map((r) => r.name), ...customers.map((r) => r.customer)].filter(Boolean)
+  const known = new Set(privateTerms({ names }))
+  const fileNames = [...new Set([...filed.map((r) => r.name), ...files].map(stemOf).filter(Boolean))].slice(0, 20)
+  const words = [...new Set([title, ...fileNames].flatMap(wordsIn))].filter((w) => !known.has(squash(w)))
+  // (words past what one reading takes are names: the safe side)
+  const judged = [...(await namesAmong({ thread: thread || '', title, files: fileNames, words: words.slice(0, NAME_WORDS_MAX) }, { ask })), ...words.slice(NAME_WORDS_MAX)]
+  return privateTerms({ names, judged })
 }
-// a turn's steps without the private words (a step left with nothing is dropped; the others keep their numbers — the rows' triggers — and
-// the files the turn made go with its last step written)
-export function scrubSteps(events, words) {
+// a turn's steps without those that hold a private form — a step is written whole or not at all; the others keep their numbers (the rows'
+// triggers) and the files the turn made go with its last step written (pure)
+export function scrubSteps(events, terms) {
   const files = events.flatMap((e) => e.files || [])
-  const kept = events.map(({ files: _f, ...e }) => ({ ...e, label: withoutPrivate(e.label, words) })).filter((e) => e.label)
+  const kept = events.map(({ files: _f, ...e }) => e).filter((e) => e.label && !privateIn(e.label, terms).length)
   if (kept.length && files.length) kept[kept.length - 1] = { ...kept.at(-1), files }
   return kept
 }
@@ -159,13 +230,14 @@ export const triggerOf = (ev) => `${ev.turn ?? ev.msg}:${ev.step || 0}`
 const uniqueViolation = (e) => e?.code === '23505'
 
 // one step → the row's values (pure). agent {id, name, role} — the person's agent did the step (its from side, and its to side: the map reads a
-// project row's doer from either — build.js); prev: the case's row before it ({occurred_at}) · ok: the table takes source 'project'.
-// What the row says: the step's name (model-written, short, without the private words) as activity · next · norm; no instruction (the person's
+// project row's doer from either — build.js); by: the person (users.id — the map tells one person's agent from another's by it: every
+// person's agent is 'deepagents'); prev: the case's row before it ({occurred_at}) · ok: the table takes source 'project'.
+// What the row says: the step's name (model-written, short, holding no private form) as activity · next · norm; no instruction (the person's
 // request stays in the project); a neutral reason (no project title); the mark (ids only) and each file's kind.
-export function rowOf(ev, { caseId, threadId, agent, prev = null, ok = false }) {
+export function rowOf(ev, { caseId, threadId, agent, by = null, prev = null, ok = false }) {
   const source = sourceFor(ok)
   const latency = prev?.occurred_at ? Math.max(0, Math.round((new Date(ev.at) - new Date(prev.occurred_at)) / 1000)) : null
-  const mark = { type: 'origin', origin: ORIGIN, thread: threadId, msg: ev.msg, ...(ev.said ? { said: ev.said } : {}), kind: 'step', step: ev.step }
+  const mark = { type: 'origin', origin: ORIGIN, thread: threadId, msg: ev.msg, ...(ev.said ? { said: ev.said } : {}), kind: 'step', step: ev.step, ...(by ? { by: String(by) } : {}) }
   return {
     tenant_id: T(), case_id: caseId, source, is_explicit: false,
     from_user_id: String(agent.id), from_user_name: agent.name || null, from_is_agent: true,
@@ -206,35 +278,68 @@ export function retime(events = [], after = null) {
   })
 }
 
-// One transaction holding a lock (pg_advisory_xact_lock on `key`) while fn runs: the writers of one key (a case · a person's sends) go one
-// after another, each reading what the one before wrote (fn's own queries commit as they go — the lock's transaction only holds the lock).
-// A lock not had within LOCK_MS stops with 503.
+// One transaction holding a lock (pg_advisory_xact_lock on `key`) while fn runs, fn's queries in that same transaction: fn(run) — run
+// (text, params) → rows, on the connection that holds the lock. The writers of one key (a case · a person's sends) go one after another,
+// each reading what the one before wrote, and what fn wrote is kept or undone together (an error in fn: nothing of it stays).
+// The connection comes from a few of its own (LOCK_POOL_MAX), never from the server's pool: a lock holder never waits for a second
+// connection, so locks held at once cannot use up the server's connections and wait on each other. No connection within LOCK_MS, or the
+// lock not had within LOCK_MS: 503.
 export const LOCK_MS = 15_000
+export const LOCK_POOL_MAX = Number(process.env.PRO_LOCK_POOL_MAX || 4)
+let lockPool = null
+const locks = () => {
+  if (lockPool) return lockPool
+  lockPool = new pg.Pool({ ...config.db, max: LOCK_POOL_MAX, connectionTimeoutMillis: LOCK_MS, idleTimeoutMillis: 10_000, allowExitOnIdle: true })
+  lockPool.on('error', (e) => console.warn('[db] idle client error (locks):', e.message))
+  return lockPool
+}
+// (tests: end the connections)
+export async function endLocks() { const p = lockPool; lockPool = null; if (p) await p.end() }
+const busy = () => Object.assign(new Error(L('같은 일을 아직 하고 있어요. 잠시 뒤에 다시 해 주세요.', 'The same work is still going. Please try again in a moment.')), { status: 503 })
 export async function inLock(key, fn) {
-  const c = await pool.connect()
+  let c
+  try { c = await locks().connect() } catch (e) {
+    if (/timeout/i.test(String(e?.message || ''))) throw busy()
+    throw e
+  }
   let broken = false
   try {
     await c.query('begin')
     await c.query("select set_config('lock_timeout', $1, true)", [`${LOCK_MS}ms`])
     await c.query('select pg_advisory_xact_lock(hashtext($1))', [String(key)])
-    const out = await fn()
+    const out = await fn((text, params) => c.query(text, params).then((r) => r.rows))
     await c.query('commit')
     return out
   } catch (e) {
     await c.query('rollback').catch(() => { broken = true })
     // (55P03: the lock was not had in time)
-    if (e.code === '55P03') throw Object.assign(new Error(L('같은 일을 아직 하고 있어요. 잠시 뒤에 다시 해 주세요.', 'The same work is still going. Please try again in a moment.')), { status: 503 })
+    if (e.code === '55P03') throw busy()
     throw e
   } finally { c.release(broken || undefined) }
 }
 
-// The turn's steps into its project's case — once per turn (a row of this answer already there: nothing), under the case's lock: what is
-// there is read and written by one writer at a time. events: as retime left them. → number of rows written
-// deps (tests): run — the query function, ok — whether the table takes source 'project', lock — inLock's stand-in
-export async function writeEvents(threadId, events, { agent }, { run = q, ok = null, lock = inLock } = {}) {
+// one statement inside the lock's transaction that may fail without undoing the rest (a savepoint around it)
+async function guarded(run, text, params) {
+  await run('savepoint pm_row')
+  try {
+    const rows = await run(text, params)
+    await run('release savepoint pm_row')
+    return rows
+  } catch (e) {
+    await run('rollback to savepoint pm_row').catch(() => {})
+    throw e
+  }
+}
+
+// The turn's steps into its project's case — once per turn (a row of this answer already there: nothing), under the case's lock and in its
+// transaction: what is there is read and written by one writer at a time, and a turn's rows are written together or not at all.
+// events: as retime left them; who: {agent, by} (agentOf). → number of rows written
+// deps (tests): run — the query function instead of the lock's, ok — whether the table takes source 'project', lock — inLock's stand-in
+export async function writeEvents(threadId, events, { agent, by = null }, { run: given = null, ok = null, lock = inLock } = {}) {
   if (!events.length) return 0
   const caseId = caseOfProject(threadId)
-  return lock(`project-mining:${T()}:${caseId}`, async () => {
+  return lock(`project-mining:${T()}:${caseId}`, async (locked) => {
+    const run = given || locked
     const [had] = await run('select 1 from handover_events where tenant_id=$1 and case_id=$2 and trigger_message_uuid = any($3) limit 1', [T(), caseId, events.map(triggerOf)])
     if (had) return 0
     let take = ok ?? (await sourceAllowed(run))
@@ -242,16 +347,16 @@ export async function writeEvents(threadId, events, { agent }, { run = q, ok = n
     let [prev] = await run('select occurred_at from handover_events where tenant_id=$1 and case_id=$2 and occurred_at < $3 order by occurred_at desc limit 1', [T(), caseId, events[0].at])
     let n = 0
     for (const ev of events) {
-      let row = rowOf(ev, { caseId, threadId, agent, prev, ok: take })
-      try { await run(INSERT, argsOf(row)) } catch (e) {
+      let row = rowOf(ev, { caseId, threadId, agent, by, prev, ok: take })
+      try { await guarded(run, INSERT, argsOf(row)) } catch (e) {
         // the same turn written meanwhile (a second end of the same answer): it is there — nothing more
         if (uniqueViolation(e)) return n
         // the table refused source 'project' after all (its check changed since it was read): the allowed source, the mark on the refs
         if (!take || !checkViolation(e)) throw e
         take = false
         allowed = false
-        row = rowOf(ev, { caseId, threadId, agent, prev, ok: false })
-        await run(INSERT, argsOf(row))
+        row = rowOf(ev, { caseId, threadId, agent, by, prev, ok: false })
+        await guarded(run, INSERT, argsOf(row))
       }
       prev = { occurred_at: row.occurred_at }
       n++
@@ -266,7 +371,7 @@ export async function agentOf(user) {
   const [p] = await q(`select coalesce(nullif(pr.name, ''), u.username, u.email, $2) as name from (select $1::text as id) x
                          left join pro_profile pr on pr.user_id::text = x.id left join users u on u.id::text = x.id limit 1`, [String(user.id), user.email || '']).catch(() => [])
   const name = clean(p?.name || user.name || user.email || '')
-  return { agent: { id: 'deepagents', name: L(`${name}님의 에이전트`, `${name}'s agent`), role: L('에이전트', 'Agent') } }
+  return { agent: { id: 'deepagents', name: L(`${name}님의 에이전트`, `${name}'s agent`), role: L('에이전트', 'Agent') }, by: String(user.id) }
 }
 
 // Whether a finished turn is recorded (pure — who and what started the turn and how it ended, never its words): the person's own request in
@@ -280,30 +385,44 @@ export function shouldRecord({ kind = '', msg = null, tc = null, ended = false, 
 }
 
 // After a project turn's answer is out (lib/agent.js, the person's own request — shouldRecord): the plan as the end check left it (settled —
-// the promise of the patched message, lib/agent.js settlePlan), else as saved; the steps without the project's private words, after the
-// thread's answer before this one. Never holds the answer up.
-export async function recordTurn({ user, threadId, msg, saidId = null, files = [], settled = null }) {
+// the promise of the patched message, lib/agent.js settlePlan), else as saved; the steps that hold no private form (the company's people
+// and customers, the names in the project's title and file names — privateWordsOf), after the thread's answer before this one. Never
+// holds the answer up. deps (tests): words — the private forms' stand-in
+export async function recordTurn({ user, threadId, msg, saidId = null, files = [], settled = null }, deps = {}) {
   const final = (settled && (await Promise.resolve(settled).catch(() => null))) || msg
   if (!final?.content?.plan) return 0
   const [said] = saidId ? await q('select id, created_at, content from pro_messages where id=$1 and thread_id=$2', [saidId, threadId]).catch(() => []) : []
-  let events = turnEvents({ said: said || null, answer: final, files: (files || []).map((f) => f?.content || f).filter((f) => f?.name) })
+  const made = (files || []).map((f) => f?.content || f).filter((f) => f?.name)
+  let events = turnEvents({ said: said || null, answer: final, files: made })
   if (!events.length) return 0
   const answered = events.at(-1).at
   const [thread] = await q('select title from pro_threads where id=$1', [threadId])
-  events = scrubSteps(events, await privateWordsOf(thread?.title || ''))
+  const terms = deps.words ? await deps.words({ thread: threadId, title: thread?.title || '' })
+    : await privateWordsOf({ thread: threadId, title: thread?.title || '', files: made.map((f) => f.name) })
+  events = scrubSteps(events, terms)
   if (!events.length) return 0
   const [before] = await q(`select max(created_at) as at from pro_messages where thread_id=$1 and role='agent' and content ? 'plan' and created_at < $2 and id::text <> $3`,
     [threadId, answered, String(final.id)])
   return writeEvents(threadId, retime(events, before?.at || null), await agentOf(user))
 }
-export function recordTurnSoon(args) {
-  recordTurn(args).catch((e) => console.warn('[project-mining] record', e.message))
+// in the background; a try that failed (the database away for a moment, a lock not had — 503) is tried once more RETRY_MS later — the same
+// answer is written once whichever try gets there (writeEvents). deps (tests): record · retryMs · tries
+export const RETRY_MS = 60_000
+export function recordTurnSoon(args, { record = recordTurn, retryMs = RETRY_MS, tries = 2 } = {}) {
+  const go = (left) => record(args).catch((e) => {
+    if (left <= 1) return console.warn('[project-mining] record', e.message)
+    console.warn('[project-mining] record — once more later:', e.message)
+    const t = setTimeout(() => go(left - 1), retryMs)
+    t.unref?.()
+  })
+  return go(tries)
 }
 
 // ---------- 2 by words ----------
 // A project's work so far, oldest first: each answer that did work with the request it answered (the person's latest message before it) →
-// [{request, steps: [label], at}], both without the private words (pure — the same reading as recordTurn, over the thread's messages: turns
-// from before this was recorded too); an answer row's `made`: the file cards its turn posted
+// [{request, steps: [label], at}] (pure — the same reading as recordTurn, over the thread's messages: turns from before this was recorded
+// too): only steps that hold no private form; the request (what the front plan understood — where the plan puts the names — or the
+// person's line) only when it holds none, else '' (it is left out, not cut). An answer row's `made`: the file cards its turn posted
 export function projectTurns(rows = [], words = []) {
   const out = []
   let said = null
@@ -312,7 +431,7 @@ export function projectTurns(rows = [], words = []) {
     if (r.role !== 'agent' || !r.content?.plan) continue
     const steps = scrubSteps(turnEvents({ said, answer: r, files: Array.isArray(r.made) ? r.made : [] }), words)
     if (!steps.length) continue
-    out.push({ request: withoutPrivate(requestOf({ said, answer: r }), words), steps: steps.map((e) => e.label), at: r.created_at })
+    out.push({ request: cleanOf(requestOf({ said, answer: r }), words), steps: steps.map((e) => e.label), at: r.created_at })
   }
   return out
 }
@@ -321,19 +440,21 @@ export function projectTurns(rows = [], words = []) {
 export function materialOf(turns, max = 60) {
   const lines = []
   turns.forEach((t, i) => {
-    if (t.request) lines.push(`${L('요청', 'Request')} ${i + 1}: ${t.request}`)
+    lines.push(t.request ? `${L('요청', 'Request')} ${i + 1}: ${t.request}` : `${L('요청', 'Request')} ${i + 1}`)
     for (const s of t.steps) lines.push(`  - ${L('끝낸 단계', 'Done')}: ${s}`)
   })
   return { kind: 'project', id: '', name: L('이 프로젝트', 'This project'), ops: [], text: lines.slice(-max).join('\n').slice(-4000) }
 }
 // one process per project (sending again gives the same process its new flow — editmap.js proposeNew)
 export const processKeyOf = (threadId) => `said:project-${crypto.createHash('sha1').update(`${T()}|${threadId}`).digest('hex').slice(0, 10)}`
-// the words the plan is made from: what the person said (without the private words), and what the material is for (composed here, never
-// read for meaning)
-export const wordsOf = (said) => `${clean(said).slice(0, 300)}\n(${L('이 프로젝트에서 한 일을 회사가 다음에도 되풀이할 프로세스 하나로 — 프로세스 이름 · 설명 · 단계 이름은 회사의 일 이름처럼 쓰고, 고객 · 회사 · 사람 이름, 프로젝트 제목, 이번 건의 날짜 · 금액은 넣지 않는다',
+// the words the plan is made from: what the person said (only when it holds no private form — else a plain line of ours), and what the
+// material is for (composed here, never read for meaning)
+export const wordsOf = (said) => `${clean(said).slice(0, 300) || L('이 프로젝트 내용을 프로세스 지도로 보내기', 'Send this project to the process map')}\n(${L('이 프로젝트에서 한 일을 회사가 다음에도 되풀이할 프로세스 하나로 — 프로세스 이름 · 설명 · 단계 이름은 회사의 일 이름처럼 쓰고, 고객 · 회사 · 사람 이름, 프로젝트 제목, 이번 건의 날짜 · 금액은 넣지 않는다',
   'the work done in this project as one process the company repeats — write the process name, its summary and the step names as the company\'s names for the work: no customer, company or person names, no project title, no dates or amounts of this one case')})`
-// the private words a plan's new process would put on the map: its name, summary, start, steps and their roles (pure) → [private word]
-export const planLeaks = (args = {}, words = []) => privateIn([args.name, args.summary, args.start, ...(args.steps || []).flatMap((s) => [s?.name, s?.role])].filter(Boolean).join(' '), words)
+// the private forms a plan's new process would put on the map: its name, summary, start, steps and their roles, and the words of its ways'
+// conditions (refine.js normWhen — the map's edge condition and the correction row), each text on its own (pure) → [private form]
+export const planLeaks = (args = {}, words = []) => [...new Set([args.name, args.summary, args.start, ...(args.steps || []).flatMap((s) => [s?.name, s?.role]),
+  ...(args.ways || []).map((w) => w?.when?.text)].filter(Boolean).flatMap((t) => privateIn(t, words)))]
 
 // is the process listed in 「새로 발견」 now (ontology/fresh.js — 제안 now, not 제안 at the window's start)
 async function freshNow(key) {
@@ -354,12 +475,14 @@ export const ROUTER_TOOL = {
 
 // 「프로세스 지도로 보내」 in a project. own: the words are the person's own (lib/guardrailChat.js ownWords — not a habit's, not Lite's).
 // The chat gets the card (onto-edit, from project: pending → applied | failed — components/ontology/OntoEditCard.vue); the plan is the model's
-// and runs after the reply. One send at a time a thread (a second quick 「보내」 is told the first is still going). What reaches the model and
-// the map has no private word (the project's title, the company's people and customers — privateWordsOf): the title is not given, the
-// requests, steps and the person's words go without them, and a plan whose new process still has one (its name, summary, steps or roles) is
-// not sent — the card says which word. The card says where to look: 「새로 발견」 only when the process is listed there (fresh — it was not
+// and runs after the reply. One send at a time a thread (a second quick 「보내」 is told the first is still going). Whether it may go in at
+// all (an administrator took it off, it is adopted, the day's sends are used up — editmap.js proposeCheck) is asked before the model is:
+// a refused send costs no model call. What reaches the model and the map holds no private form (the company's people and customers, the
+// names in the project's title and file names — privateWordsOf): the title is not given; steps, requests and the person's words that hold
+// one are left out whole; and a plan whose new process still holds one (its name, summary, steps, roles or the words of its conditions) is
+// not sent — the card says which. The card says where to look: 「새로 발견」 only when the process is listed there (fresh — it was not
 // 제안 two weeks ago, ontology/fresh.js); else the map.
-// deps (tests): thread · rows · post · update · plan (planEdit) · propose (proposeNew) · enabled · fresh · words (the private words)
+// deps (tests): thread · rows · post · update · plan (planEdit) · check (proposeCheck) · propose (proposeNew) · enabled · fresh · words
 const sending = new Set()
 export const _sending = sending
 export async function sendByWords(user, { threadId, said = '', own = true, tag = {} }, deps = {}) {
@@ -373,7 +496,7 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
   const enabled = deps.enabled ?? (await import('./ontology/store.js')).ontologyEnabled()
   if (!enabled) return say(L('지금 회사 프로세스 지도가 연결되어 있지 않아 보내지 못했어요.', "The company process map isn't connected right now, so I couldn't send it."))
   const title = clean(thread.title) || L('프로젝트', 'Project')
-  const words = deps.words ? await deps.words(title) : await privateWordsOf(title)
+  const words = deps.words ? await deps.words({ thread: threadId, title }) : await privateWordsOf({ thread: threadId, title })
   const rows = deps.rows ? await deps.rows(threadId) : await q(`select id, role, kind, content, created_at from pro_messages where thread_id=$1 and kind in ('text','doc','file') order by created_at`, [threadId])
   // (a turn's file cards follow its answer: they go with the answer before them)
   const withFiles = []
@@ -383,8 +506,8 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
   }
   const turns = projectTurns(withFiles, words)
   if (!turns.length) return say(L('이 프로젝트에는 아직 지도로 보낼 만한 일이 없어요 — 에이전트가 단계를 끝낸 일이 쌓이면 보낼 수 있어요.', "This project has no work to send yet — once the agent has finished steps here, it can be sent."))
-  // (the person's words go to the model, the map's history and the ledger without the private words)
-  const plain = withoutPrivate(clean(said), words)
+  // (the person's words go to the model, the map's history and the ledger only when they hold no private form)
+  const plain = cleanOf(said, words)
   if (sending.has(String(threadId))) return say(L('이 프로젝트는 지금 프로세스 지도로 보내는 중이에요 — 끝나면 위 카드에 결과가 나와요.', 'This project is being sent to the process map now — the card above shows the result when it is done.'))
   sending.add(String(threadId))
   let card
@@ -393,6 +516,9 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
   } catch (e) { sending.delete(String(threadId)); throw e }
   const run = async () => {
     const E = deps.plan && deps.propose ? null : await import('./ontology/editmap.js')
+    const key = processKeyOf(threadId)
+    const check = deps.check || E?.proposeCheck
+    if (check) await check(user, { key, from: ORIGIN })
     const plan = await (deps.plan || E.planEdit)(user, { words: wordsOf(plain), materials: [materialOf(turns)] })
     const np = plan?.ops?.find((x) => x.op === 'new_process')
     if (!np) {
@@ -401,12 +527,13 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
     // (a name the model took from this case after all: not on the map — the person sees which word)
     const leaks = planLeaks(np.args, words)
     if (leaks.length) {
-      const which = leaks.slice(0, 3).map((w) => `「${w}」`).join(' · ')
-      return update(user.id, card.id, { state: 'failed', plan, leaks, error: L(`지도에 올릴 프로세스의 이름이나 단계에 이 프로젝트만의 낱말(${which})이 들어 있어 보내지 않았어요. 지도에는 회사의 일 이름만 올라가요.`,
-        `The process's name or steps had a word of this project only (${which}), so it was not sent. Only the company's names for the work go on the map.`) })
+      // (the longest form of each: 「가람컨설팅」, not also its 「가람컨설」)
+      const which = leaks.filter((w) => !leaks.some((o) => o !== w && o.includes(w))).slice(0, 3).map((w) => `「${w}」`).join(' · ')
+      return update(user.id, card.id, { state: 'failed', plan, leaks, error: L(`지도에 올릴 프로세스의 이름 · 단계 · 조건에 이 프로젝트만의 낱말(${which})이 들어 있어 보내지 않았어요. 지도에는 회사의 일 이름만 올라가요.`,
+        `The process's name, steps or conditions had a word of this project only (${which}), so it was not sent. Only the company's names for the work go on the map.`) })
     }
     // (the graph's history and the ledger get a neutral reason and the person's own words — never the project's title: its threads are its owner's)
-    const applied = await (deps.propose || E.proposeNew)(user, { ops: plan.ops, words: plain, key: processKeyOf(threadId), band: ORIGIN,
+    const applied = await (deps.propose || E.proposeNew)(user, { ops: plan.ops, words: plain, key, band: ORIGIN,
       reason: L('프로젝트에서 보냄', 'Sent from a project'), from: ORIGIN })
     const fresh = await (deps.fresh || freshNow)(applied?.proc?.key).catch(() => false)
     return update(user.id, card.id, { state: 'applied', plan, applied, fresh: !!fresh })
