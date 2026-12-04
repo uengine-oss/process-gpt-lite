@@ -1,6 +1,6 @@
 # 프로젝트를 여럿이 — 설계
 
-> 상태: 채택 · 결정 기록: D-1204-02 · 스펙: [`openspec/specs/project-room/spec.md`](../../../specs/project-room/spec.md) 「프로젝트를 여럿이」 · 설계 노트: [`docs/project-members/design.md`](../../../../docs/project-members/design.md) · PR: PR_MEMBERS · 작업 보드: M-1204-02
+> 상태: 채택 · 결정 기록: D-1204-02 · 스펙: [`openspec/specs/project-room/spec.md`](../../../specs/project-room/spec.md) 「프로젝트를 여럿이」 · 설계 노트: [`docs/project-members/design.md`](../../../../docs/project-members/design.md) · PR: [#216](https://github.com/uengine-oss/process-gpt-lite/pull/216) · 작업 보드: M-1204-02
 
 ## Context
 
