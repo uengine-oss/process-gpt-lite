@@ -109,6 +109,32 @@ process-miner (mining 프로필) ──▶ db (handover_events 읽기, 제안은
 - 프로필을 비우면 IndexedDB에 로그인 정보를 저장하는 사이트에서 한 번 더 로그인을 요청할 수 있습니다.
 - Kubernetes 운영 환경에서는 같은 값을 서버 Deployment의 환경 변수(`PRO_` 이름)로 설정합니다. 서버의 `/tmp`는 크기 한도가 있는 emptyDir(`5Gi`)로 설정해 한도를 넘으면 파드만 다시 시작되고 노드 디스크는 보호되도록 합니다(process-gpt-k8s의 `deployments/process-gpt-lite.yaml`).
 
+## 텔레그램 알림 — 서버가 텔레그램에 연결하지 못할 때
+
+사용자마다 자신의 봇(BotFather 토큰)을 연결해 예약 작업 결과를 텔레그램으로 받습니다(설정 › 계정 › 연결 › 텔레그램). 봇 호출은 브라우저가 아니라 **Lite 서버가** `api.telegram.org`로 보냅니다. 따라서 서버에서 텔레그램으로 나가는 HTTPS(443) 연결이 막혀 있으면 「연결」을 누를 때 카드에 「이 서버에서 텔레그램에 연결하지 못했어요 (ETIMEDOUT … api.telegram.org)」가 표시됩니다.
+
+| `.env` 키 | 서버 환경 변수 | 기본값 | 의미 |
+|---|---|---|---|
+| `TELEGRAM_API` | `PRO_TELEGRAM_API` | (비워 두면 `https://api.telegram.org`) | 텔레그램 Bot API 주소입니다. 중계를 사용할 때는 중계 주소를 넣습니다 |
+| `TELEGRAM_RELAY_KEY` | `PRO_TELEGRAM_RELAY_KEY` | (비워 둠) | 중계와 공유하는 키(32자 이상, 비밀 값)입니다. 값이 있고 주소가 텔레그램 자체 주소가 아니면 모든 호출에 `X-Pgl-Relay-Key` 헤더로 담아 보냅니다. 주소가 텔레그램 자체 주소이면 키를 보내지 않고 서버 로그에 경고를 한 번 남깁니다 |
+
+해결 방법은 두 가지입니다. 가능하면 첫 번째 방법을 우선 사용합니다.
+
+1. **외부 연결 허용**: 서버(또는 Kubernetes 파드)에서 `api.telegram.org:443`으로 나가는 연결을 방화벽 · NAT · 프록시에서 허용합니다. 위 두 키는 비워 둡니다.
+2. **중계 사용**: 텔레그램에 연결할 수 있는 곳에 `deploy/telegram-relay`의 작은 중계(Cloudflare Worker 또는 Node 프로세스)를 실행하고, `.env`에 `TELEGRAM_API=<중계의 https 주소>`와 `TELEGRAM_RELAY_KEY=<중계에 넣은 키와 같은 값>`을 넣은 뒤 `./install.sh`를 다시 실행합니다. 중계는 키가 일치하는 `POST /bot<토큰>/<메서드>`(getMe · getUpdates · sendMessage)만 텔레그램으로 전달하고, 나머지 요청은 거절합니다. 중계 실행 방법은 [`deploy/telegram-relay/README.md`](../deploy/telegram-relay/README.md)를 참고하세요.
+
+- 연결을 확인하려면 「연결」을 눌러 봅니다. 봇을 찾으면 「@<봇> 봇을 찾았어요」가 표시됩니다. 실패하면 응답의 `detail`(카드 문구의 괄호 안)로 원인을 구분합니다.
+
+| 카드 문구 · `detail` | 의미 |
+|---|---|
+| 「이 서버에서 텔레그램에 연결하지 못했어요 (`ETIMEDOUT`/`ENETUNREACH`/`ENOTFOUND` … `api.telegram.org`)」 | 서버가 텔레그램에 연결하지 못합니다 → 외부 연결을 허용하거나 중계를 사용합니다 |
+| 「이 서버에서 텔레그램 중계 서버에 연결하지 못했어요 (`relay` …)」 | 서버가 중계에 연결하지 못합니다 → `TELEGRAM_API` 주소와 중계 실행 여부를 확인합니다 |
+| 「텔레그램 중계 서버가 요청을 받지 않았어요 (`relay HTTP 401 bad_key` …)」 | 키가 일치하지 않습니다 → 두 곳의 키를 같은 값으로 맞춥니다. `503 no_key`이면 중계에 키가 없거나 키가 32자보다 짧습니다. `502 upstream_unreachable`이면 중계도 텔레그램에 연결하지 못합니다 |
+| 「이 토큰으로는 봇을 찾지 못했어요」 | 텔레그램에 연결했지만 토큰이 잘못되었습니다 → BotFather 토큰 전체를 다시 붙여 넣습니다 |
+
+- 봇 토큰과 중계 키는 서버 로그 · 오류 메시지 · 응답 어디에도 남기지 않습니다. 토큰은 요청 주소(`/bot<토큰>/…`)에 포함되므로 중계 앞단에는 반드시 HTTPS를 적용합니다. 중계의 요청 로그는 활성화하지 않습니다.
+- Kubernetes 운영 환경에서는 같은 값을 서버 Deployment의 환경 변수(`PRO_TELEGRAM_API`, `PRO_TELEGRAM_RELAY_KEY`)로 넣고, 키는 Secret에서 읽습니다(`secretKeyRef`). 키를 변경할 때는 중계의 키와 서버의 키를 함께 변경합니다.
+
 ## 다른 PC에서 접속
 
 `.env`에서 `PUBLIC_URL=http://<이 PC의 IP>:18080`, `LITE_BIND=0.0.0.0`으로 바꾸고 `./install.sh`를 다시 실행합니다. 이때는 SMTP를 설정하세요. 번들 메일함(18025)은 이 PC에서만 열립니다. 인터넷에 열 때는 앞에 HTTPS 리버스 프록시를 두세요.
@@ -125,6 +151,7 @@ process-miner (mining 프로필) ──▶ db (handover_events 읽기, 제안은
 | `DB 마이그레이션이 실패했습니다` | `docker compose logs migrate` |
 | 문서가 편집기에서 빈 화면 | `docker compose logs office-host` — `fetch failed`면 `PUBLIC_URL`과 `LOOPBACK_FORWARD` |
 | Windows | WSL2 안에서 설치합니다. Docker Desktop(WSL 연동)에서도 샌드박스 작업·파일 생성이 동작합니다(Windows 11 + Docker Desktop 4.55 확인) |
+| 텔레그램 「연결」 시 「이 서버에서 텔레그램에 연결하지 못했어요」 · 「중계」 문구가 표시되며 실패 | 위 「텔레그램 알림」 절의 표 |
 | 빌드가 메모리 부족으로 실패 | Docker 메모리를 8GB 이상으로, 다른 컨테이너를 잠시 멈춤. ArtCraft 빌드는 `.env`의 `CRAFT_JOBS`를 줄임 |
 
 ## Kubernetes(kind)

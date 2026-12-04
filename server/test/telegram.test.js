@@ -388,3 +388,144 @@ test('a code fence indented under a list item stays code', () => {
   assert.ok(out.includes('- name: build'), out)
   assert.ok(out.includes('make **all**'), out)
 })
+
+// ---------- through a relay (deploy/telegram-relay; PRO_TELEGRAM_RELAY_KEY) ----------
+// Production could not reach api.telegram.org (2026-11-23). A relay that can forwards the calls — only this server's:
+// the key rides in X-Pgl-Relay-Key. The key, like the token, is in no log, error or answer, and never goes to Telegram.
+const RELAY_KEY = 'rk-test-0123456789abcdefghijklmnopqrstuv' // 40 characters, made up for the test
+const { startRelay } = await import('../../deploy/telegram-relay/serve.js')
+const http = (await import('node:http')).default
+async function withEnv(vars, fn) {
+  const was = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]))
+  for (const [k, v] of Object.entries(vars)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+  const logged = []
+  const warn = console.warn
+  console.warn = (...a) => { logged.push(a.join(' ')); warn(...a) }
+  try { return await fn(logged) } finally {
+    console.warn = warn
+    for (const [k, v] of Object.entries(was)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+  }
+}
+// a Bot API stand-in that keeps the headers of every request and answers like Telegram to an unknown token
+async function headerKeeper() {
+  const got = []
+  const s = await new Promise((ok) => {
+    const srv = http.createServer((req, res) => {
+      got.push(req.headers)
+      req.resume()
+      req.on('end', () => { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end('{"ok":false,"error_code":401,"description":"Unauthorized"}') })
+    })
+    srv.listen(0, '127.0.0.1', () => ok(srv))
+  })
+  return { url: `http://127.0.0.1:${s.address().port}`, got, close: () => new Promise((ok) => { s.closeAllConnections?.(); s.close(ok) }) }
+}
+test('F-TG-03 no relay key: calls go as before, with no relay header', async () => {
+  const k = await headerKeeper()
+  try {
+    await withEnv({ PRO_TELEGRAM_API: k.url, PRO_TELEGRAM_RELAY_KEY: undefined }, async () => {
+      assert.equal(T.viaRelay(), false)
+      await assert.rejects(T.connectBot(USER, TOKEN), { code: 'telegram_bad_token', status: 400 })
+    })
+    assert.equal(k.got.length, 1)
+    assert.equal(k.got[0]['x-pgl-relay-key'], undefined)
+  } finally { await k.close() }
+})
+
+test('F-TG-03 with a relay key the key rides in X-Pgl-Relay-Key — never to Telegram itself, never into a log or an answer', async () => {
+  const k = await headerKeeper()
+  try {
+    await withEnv({ PRO_TELEGRAM_API: k.url, PRO_TELEGRAM_RELAY_KEY: ` ${RELAY_KEY} ` }, async (logged) => {
+      assert.equal(T.viaRelay(), true)
+      await assert.rejects(T.connectBot(USER, TOKEN), (e) => e.code === 'telegram_bad_token' && !e.message.includes(RELAY_KEY))
+      assert.ok(!logged.join('\n').includes(RELAY_KEY))
+    })
+    assert.equal(k.got[0]['x-pgl-relay-key'], RELAY_KEY)
+  } finally { await k.close() }
+  // the key set but the address Telegram's own: not a relay, the key stays here (one warning, no network — fetch stood in for)
+  const realFetch = globalThis.fetch
+  const sent = []
+  globalThis.fetch = async (url, opts) => { sent.push({ url: String(url), headers: opts.headers }); return new Response('{"ok":false,"error_code":401,"description":"Unauthorized"}', { status: 401 }) }
+  try {
+    await withEnv({ PRO_TELEGRAM_API: undefined, PRO_TELEGRAM_RELAY_KEY: RELAY_KEY }, async (logged) => {
+      assert.equal(T.viaRelay(), false)
+      await assert.rejects(T.connectBot(USER, TOKEN), { code: 'telegram_bad_token' })
+      await assert.rejects(T.connectBot(USER, TOKEN), { code: 'telegram_bad_token' })
+      assert.equal(logged.filter((l) => l.includes('the key is not sent')).length, 1, logged.join('\n'))
+      assert.ok(!logged.join('\n').includes(RELAY_KEY))
+    })
+  } finally { globalThis.fetch = realFetch }
+  assert.equal(sent.length, 2)
+  assert.ok(sent.every((s) => s.url.startsWith('https://api.telegram.org/bot') && !JSON.stringify(s.headers).includes(RELAY_KEY)))
+})
+
+test('F-TG-04 a relay that cannot be reached: 503 telegram_unreachable whose reason starts with "relay", the token and the key nowhere', async () => {
+  const closed = await new Promise((ok) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)) }) })
+  const app = express()
+  app.use(express.json())
+  app.use('/api', telegramRoutes((req, res, next) => { req.user = { id: USER }; next() }))
+  const server = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)) })
+  try {
+    await withEnv({ PRO_TELEGRAM_API: `http://127.0.0.1:${closed}`, PRO_TELEGRAM_RELAY_KEY: RELAY_KEY }, async (logged) => {
+      await assert.rejects(T.connectBot(USER, TOKEN), (e) => {
+        assert.equal(e.status, 503)
+        assert.equal(e.code, 'telegram_unreachable')
+        assert.equal(e.detail, `relay ECONNREFUSED 127.0.0.1:${closed}`)
+        assert.ok(e.message.startsWith('이 서버에서 텔레그램 중계 서버에 연결하지 못했어요') && e.message.includes(e.detail), e.message)
+        return true
+      })
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api/telegram/connect`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: TOKEN }),
+      })
+      const text = await res.text()
+      assert.equal(res.status, 503)
+      assert.equal(JSON.parse(text).detail, `relay ECONNREFUSED 127.0.0.1:${closed}`)
+      for (const secret of [SECRET_PART, RELAY_KEY]) assert.ok(!text.includes(secret) && !logged.join('\n').includes(secret))
+      assert.ok(logged.some((l) => l.includes('[telegram] getMe unreachable: relay ECONNREFUSED')), logged.join('\n'))
+    })
+  } finally { await new Promise((ok) => server.close(ok)) }
+})
+
+test('F-TG-05 the relay refusing (a wrong key) is a relay error, not a wrong token; a page before Telegram is no wrong token either', async () => {
+  const relay = await startRelay({ port: 0, env: { RELAY_KEY: `${RELAY_KEY}-other`, TELEGRAM_API: mock.url } })
+  try {
+    await withEnv({ PRO_TELEGRAM_API: relay.url, PRO_TELEGRAM_RELAY_KEY: RELAY_KEY }, async (logged) => {
+      await assert.rejects(T.connectBot(USER, TOKEN), (e) => {
+        assert.equal(e.status, 503)
+        assert.equal(e.code, 'telegram_relay_error')
+        assert.equal(e.detail, `relay HTTP 401 bad_key 127.0.0.1:${relay.port}`)
+        assert.ok(e.message.includes('텔레그램 중계 서버가 요청을 받지 않았어요') && !e.message.includes(RELAY_KEY) && !e.message.includes(SECRET_PART), e.message)
+        return true
+      })
+      assert.ok(!logged.join('\n').includes(RELAY_KEY) && !logged.join('\n').includes(SECRET_PART))
+    })
+  } finally { await relay.close() }
+  // with no relay key: an HTML 401 from something before Telegram is not Telegram saying the token is wrong
+  const page = await new Promise((ok) => {
+    const s = net.createServer((c) => c.once('data', () => c.end('HTTP/1.1 401 Unauthorized\r\nContent-Type: text/html\r\nContent-Length: 13\r\nConnection: close\r\n\r\n<html></html>')))
+    s.listen(0, '127.0.0.1', () => ok(s))
+  })
+  try {
+    await withEnv({ PRO_TELEGRAM_API: `http://127.0.0.1:${page.address().port}`, PRO_TELEGRAM_RELAY_KEY: undefined }, async () => {
+      await assert.rejects(T.connectBot(USER, TOKEN), { status: 503, code: 'telegram_error', detail: `HTTP 401 127.0.0.1:${page.address().port}` })
+    })
+  } finally { await new Promise((ok) => page.close(ok)) }
+})
+
+test('F-TG-06 through the relay: connect → link → test message work as they do directly', needsDb, async () => {
+  const relay = await startRelay({ port: 0, env: { RELAY_KEY, TELEGRAM_API: mock.url } })
+  try {
+    await withEnv({ PRO_TELEGRAM_API: relay.url, PRO_TELEGRAM_RELAY_KEY: RELAY_KEY }, async (logged) => {
+      await mockApi('/_reset', {})
+      const c = await T.connectBot(USER, TOKEN)
+      assert.equal(c.linked, false)
+      const nonce = new URL(c.link).searchParams.get('start')
+      await mockApi('/_press', { token: TOKEN, text: `/start ${nonce}` })
+      assert.equal((await T.linkChat(USER)).linked, true)
+      const r = await T.sendTelegram(USER, '중계로 가는 시험 메시지')
+      assert.equal(r.sent, 1)
+      assert.ok((await sent()).some((m) => m.text.includes('중계로 가는 시험 메시지')))
+      assert.ok(!logged.join('\n').includes(RELAY_KEY) && !logged.join('\n').includes(SECRET_PART))
+      assert.deepEqual(await T.disconnect(USER), { ok: true, removed: 1 })
+    })
+  } finally { await relay.close() }
+})
