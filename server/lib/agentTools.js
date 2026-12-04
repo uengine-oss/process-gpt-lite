@@ -170,16 +170,17 @@ export function agentToolsChecker({
   // The names of every tool server this company's agent loads (tenants.mcp.mcpServers' keys and deepagents' common list, but the ones
   // the company switched off — an entry {enabled: false}, which also switches off a common one of that name) → {names, known}. The company's
   // list is read afresh (one row), the common list as above. known: false when either could not be read — the names are then only part of
-  // what the agent has (lib/mailFollow.js followTools does not start a turn on them).
+  // what the agent has (lib/mailFollow.js followTools does not start a turn on them). Here a deepagents that answers 404 for its common
+  // list counts as not read: it may still merge common servers it does not list (forTenant reads 404 as "none", for the tools page).
   async function serverNames(t) {
     const [servers, commonNames] = await Promise.all([
       withTimeout(Promise.resolve().then(() => readTenant(t)), DB_TIMEOUT_MS, 'tenant MCP list').catch(() => undefined),
       commonNow(),
     ])
-    const unread = servers === undefined || commonNames === UNREAD
+    const unread = servers === undefined || !(commonNames instanceof Set)
     const own = servers || {}
     const off = (n) => own[n] && typeof own[n] === 'object' && own[n].enabled === false
-    const names = new Set([...Object.keys(own), ...(commonNames instanceof Set ? commonNames : [])].filter((n) => !off(n)))
+    const names = new Set([...Object.keys(own), ...(unread ? [] : commonNames)].filter((n) => !off(n)))
     return { names: [...names].sort(), known: !unread }
   }
   return { forTenant, serverNames, forget: () => { cache.clear(); common = null } }

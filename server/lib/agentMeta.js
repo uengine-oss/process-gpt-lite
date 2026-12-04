@@ -34,8 +34,9 @@ export function isHiddenTool(name, hidden = config.hiddenTools) {
   return hidden.some((h) => n === h || SEPARATORS.some((s) => n.endsWith(s + h)))
 }
 // A tool that started although this request hid it: by its name, or by the tool server the agent says it came from (deepagents' tool_start
-// `connectors`). lists: hiddenLists(…) → the name or server that matched, or '' (lib/agent.js: after the fact, for an agent service that
-// does not read the lists)
+// `connectors`). lists: hiddenLists(…) → the name or server that matched, or '' (lib/agent.js). This is detection, not prevention: it
+// reads the agent's tool_start, so the call has already begun — lib/agent.js stops a turn given its own lists there. It is also how a
+// name the agent service cannot hide (one of its built-in tools — request_human_input) is held to a turn's lists.
 export function hiddenRun(tool, connectors, lists = hiddenLists()) {
   if (isHiddenTool(tool, lists.tools)) return String(tool)
   const server = names(connectors).find((s) => lists.servers.includes(s))

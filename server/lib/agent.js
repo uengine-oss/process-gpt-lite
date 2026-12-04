@@ -1678,8 +1678,20 @@ export const EMPTY_TEXT = '에이전트가 아무 내용 없이 답을 끝냈어
 export const STOPPED_TEXT_EN = 'Stopped the answer.'
 export const SUPERSEDED_TEXT_EN = 'Another request started in the same conversation, so this answer stopped partway. Send it again if you need it.'
 export const EMPTY_TEXT_EN = 'The agent ended its answer without any content. Please send the same request again.'
-// a turn given its own hidden tools (delegate hide) that started one of them anyway: stopped there
-export const HELD_TOOL_TEXT = (tool) => L(`이 일에 붙이지 않은 도구(${tool})를 쓰려 해서 멈췄어요.`, `Stopped: it went to use a tool this work does not get (${tool}).`)
+// a turn given its own hidden tools (delegate hide) that started one of them anyway: stopped there (the agent's question to the person —
+// request_human_input — in a turn no one watches: said as such)
+export const HELD_TOOL_TEXT = (tool) => (tool === HR.ASK_TOOL
+  ? L('이 일은 묻지 않고 끝내는 일인데 에이전트가 질문하려 해서 멈췄어요. 물어볼 것이 있으면 이 대화에서 이어서 말해 주세요.', 'Stopped: this work runs without asking, and the agent went to ask a question. Say what it needs in this conversation to go on.')
+  : L(`이 일에 붙이지 않은 도구(${tool})를 쓰려 해서 멈췄어요.`, `Stopped: it went to use a tool this work does not get (${tool}).`))
+// a turn to a mail follow-up's conversation (lib/mailFollow.js convTools) whose tools could not be settled, or that the context router took
+// there without that conversation's lists: not sent, or stopped at once
+export const FOLLOW_CONV_TEXT = (stopped = false) => (stopped
+  ? L('이 대화는 메일 후속 작업의 대화라 그 일에 맞는 도구로만 이어 가요. 이 메시지는 그 도구를 정하기 전에 이 대화로 가서 멈췄어요. 같은 말을 다시 보내 주세요.',
+    "This conversation is a mail follow-up's, and goes on only with the tools that work gets. This message reached it before they were settled, so it stopped. Please send it again.")
+  : L('이 대화는 메일 후속 작업의 대화라 그 일에 맞는 도구로만 이어 가요. 지금은 그 도구를 정하지 못해 보내지 않았어요. 잠시 뒤 다시 보내 주세요.',
+    "This conversation is a mail follow-up's, and goes on only with the tools that work gets. They couldn't be settled just now, so it wasn't sent. Please send it again in a moment."))
+export const FOLLOW_OVER_TEXT = () => L('숨길 도구가 에이전트가 읽는 수를 넘어 보내지 않았어요. 관리자에게 회사 에이전트의 도구 서버 정리를 부탁해 주세요.',
+  "Not sent: there are more tools to hide than the agent reads. Ask an administrator to tidy the company agent's tool servers.")
 const stoppedText = () => L(STOPPED_TEXT, STOPPED_TEXT_EN)
 const supersededText = () => L(SUPERSEDED_TEXT, SUPERSEDED_TEXT_EN)
 const emptyText = () => L(EMPTY_TEXT, EMPTY_TEXT_EN)
@@ -1802,12 +1814,14 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // (given), never routed, no other conversations' context, no folder work or folder hints, no connector or market hints, no document open in
 // the page, the chat stays in the conversation it was in, no new 「물어볼까요」 cards. files: the files handed over (instead of attached ones).
 // hide: the tools and tool servers this turn must not get besides the company's ({tools, servers} — a mail's follow-up action gets only the
-// tools its job needs: lib/mailFollow.js followTools), added to the request's lists by agentMetadata (lib/agentMeta.js). A turn given them
-// is not sent when a list is longer than the agent reads, and stops if one of those tools starts anyway (an agent service that does not read
-// the lists).
+// tools its job needs: lib/mailFollow.js followTools), added to the request's lists by agentMetadata (lib/agentMeta.js). A turn sent to a
+// mail follow-up's conversation gets that action's lists too, whoever sends it (lib/mailFollow.js convTools — streamTurn). A turn with
+// lists of its own is not sent when a list is longer than the agent reads, and stops if one of those tools starts anyway (detection: an
+// agent service that does not read the lists, or a built-in tool it cannot hide).
 export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null }) {
-  const ownHidden = hide ? hiddenLists(hide) : null
-  if (ownHidden?.over) throw new Error(`hidden tool lists too long for the agent (${ownHidden.tools.length} tools, ${ownHidden.servers.length} servers)`)
+  // (nothing is sent, and nothing written, with lists the agent would cut short)
+  let ownHidden = hide ? hiddenLists(hide) : null
+  if (ownHidden?.over) throw Object.assign(new Error(FOLLOW_OVER_TEXT()), { status: 503, code: 'tools_over' })
   // the person's message stopped in its front stage (runTurn): the agent is not called
   const st0 = turnCtx.getStore()
   if (st0?.turn && !st0.adopted && st0.turn.threadId === threadId) checkpoint(st0.turn)
@@ -1909,6 +1923,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   let topicRouted = false
   // …or not, and the message went to the project's own conversation as a fallback (no answer to a question there — runDelegated)
   let topicFellBack = false
+  // …or the main chat's router gave no decision with a follow-up's conversation about, and the message went straight to the conversation
+  // the chat stands in (no answer to a question there either)
+  let routerFellBack = false
   try {
     let marked = false
     const queued = async () => {
@@ -1924,7 +1941,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // it answers it, so the router is asked first and the turn goes straight there — never through the router's own stream
     const busy = routed && turns.busyThread(turn)
     const asking = routed && !busy && answerable ? await HR.anyWaiting(threadId, { except: userMsgId }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
-    if (busy || asking) {
+    // …and this person has a mail follow-up's conversation the router may pick (lib/mailFollow.js followConvNear): the turn must know its
+    // conversation before it goes, so a turn to that conversation carries that conversation's lists (streamTurn)
+    const followNear = routed ? await (await import('./mailFollow.js')).followConvNear(user.id) : false
+    if (busy || asking || followNear) {
       if (busy) await queued()
       const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
       thread = await getThread(user.id, threadId)
@@ -1932,6 +1952,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       // (no answer from the router: the turn goes as before — through the router's stream, or straight on where it fails (openTurn) — and
       // resumes nothing: the chat standing in that conversation does not make the message its answer)
       if (r) { routing = r; preRouted = true; routed = false; turn.setConv(r.conversation_id) }
+      // (…but with a follow-up's conversation about, never through the router's stream: straight to the conversation the chat stands in,
+      // as an ordinary message there — it resumes nothing, as above)
+      else if (followNear) { routed = false; routerFellBack = true; turn.setConv(thread?.conversation_id) }
     }
     // a project's message: which of its sub-topics (decided before it waits its place, so a follow-up of a request still being
     // answered joins that one); no decision — the router off or unreachable — and it goes where the project's turns always went
@@ -2003,7 +2026,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // conversation is known (streamTurn).
   const convFor = turn.conv || pin?.conversationId || thread?.conversation_id || null
   const tapped = store?.answers || null
-  let resume = answerable && !routed && !topicFellBack && convFor && !live
+  let resume = answerable && !routed && !topicFellBack && !routerFellBack && convFor && !live
     ? await HR.pendingAsk({ threadId, conv: convFor, except: userMsgId }).catch((e) => { console.warn('[hitl] pending', e.message); return null }) : null
   // (answered from a card's buttons: that card's question only — not a newer one asked since)
   if (resume && tapped && resume.id !== tapped.id) resume = null
@@ -2157,6 +2180,28 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // so instead of naming a tool the agent does not have; not known (no answer in time, the list unreadable): the tool if the agent has it
   // (lib/attachments.js speechHint)
   const speechState = speechFiles(uploads).length ? await toolState('models', config.tenantId) : 'wired'
+  // A mail follow-up's conversation (lib/mailFollow.js convTools — its agent history holds a received mail): every turn sent there gets that
+  // action's lists besides its own — a later message, an answer that resumes a question asked there. Lists that cannot be settled, or that
+  // are longer than the agent reads: the turn is not sent. (A turn through the router's own stream knows its conversation only as the answer
+  // comes: one sent while this person has such a conversation was routed first above — and one the router still takes there is stopped at
+  // once, below.)
+  const MFol = await import('./mailFollow.js')
+  const toConv = turn.conv || pin?.conversationId || thread?.conversation_id || null
+  let sendHide = hide
+  try {
+    const own = await MFol.convTools(toConv)
+    if (own) sendHide = { servers: [...(hide?.servers || []), ...own.servers], tools: [...(hide?.tools || []), ...own.tools] }
+  } catch (e) {
+    console.warn(`[delegate] follow-up conversation ${String(toConv).slice(0, 24)}: tools not settled (${e.message}) — not sent`)
+    await setThreadStatus(user.id, threadId, idleStatus())
+    return addMessage(user.id, threadId, 'agent', 'text', { text: FOLLOW_CONV_TEXT(), failed: true, silent, ...convTag() })
+  }
+  ownHidden = sendHide ? hiddenLists(sendHide) : null
+  if (ownHidden?.over) {
+    console.warn(`[delegate] hidden lists too long (${ownHidden.tools.length} tools, ${ownHidden.servers.length} servers) — not sent`)
+    await setThreadStatus(user.id, threadId, idleStatus())
+    return addMessage(user.id, threadId, 'agent', 'text', { text: FOLLOW_OVER_TEXT(), failed: true, silent, ...convTag() })
+  }
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
@@ -2180,7 +2225,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // English mode: the language instruction goes last, after what the person said and the hints
         // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words — a mail's
         // follow-up action carries the received mail — and name tools the turn may not have)
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || hide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
@@ -2190,7 +2235,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
           // (the company's tools a person's turn must not use — its shared-account mail — and this turn's own (hide): lib/agentMeta.js,
           // added last by agentMetadata)
           ...(viaRouter ? { auto_route: true, route_text: text, agent: 'deepagents', ...(facts?.contexts?.length ? { contexts: facts.contexts } : {}) } : {}),
-          ...(resumed || {}) }, hide),
+          ...(resumed || {}) }, sendHide),
       }),
     })
   }
@@ -2283,6 +2328,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (event === 'metadata' && j.routing) {
         routing = j.routing
         turn.setConv(j.conversation_id)
+        // (the router took it to a mail follow-up's conversation this request carried no lists for — one that came about after the check
+        // above: stopped at once, and the person sends it again, when it is routed first)
+        if (routed && MFol.followKeyOf(j.conversation_id) && String(j.conversation_id) !== String(toConv) && !turn.stopped) {
+          console.warn(`[delegate] routed to a follow-up conversation without its lists — stopping user=${user.id.slice(0, 8)}`)
+          turn.stoppedBy = 'follow'
+          stopTurn(turn, session).catch((e) => console.warn('[delegate] stop', e.message))
+        }
         // the thread follows the context the user is in now, so an unsure next message stays there
         await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
       } else if (event === 'metadata' && j.conversation_id) {
@@ -2415,6 +2467,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const offPlan = ended && !turn.reason && turn.stoppedBy === 'guard' ? turn.guard || null : null
   const partialText = ended && (turn.reason || offPlan) ? body.slice(0, 4000) : ''
   if (offPlan) body = PG.askText(offPlan)
+  else if (ended && turn.stoppedBy === 'follow') body = `(${FOLLOW_CONV_TEXT(true)})`
   else if (ended) body = turn.reason || [body, `(${turn.stoppedBy === 'tool' ? HELD_TOOL_TEXT(turn.heldTool) : turn.stopped ? stoppedText() : supersededText()})`].filter(Boolean).join('\n\n')
   let kind = /^#\s/.test(body) ? 'doc' : 'text'
   const structured = (body.match(/^\s*([-*]|\d+\.)\s/gm) || []).length >= 4

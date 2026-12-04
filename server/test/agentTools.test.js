@@ -269,6 +269,24 @@ test('공통 목록이 아직 없는 deepagents(404) · 닿지 않는 deepagents
   assert.ok(da.seen.some((s) => s.path === '/mcp/common'))
 })
 
+test('MF-U-12 메일 후속 작업이 읽는 서버 이름(serverNames): 공통 목록이 404 · 닿지 않음이면 모름(known false) — 도구 화면(forTenant)은 404 를 「없음」으로 그대로', async () => {
+  const none = await fakeServer({})
+  const listed = await fakeServer({ '/mcp/common': [200, { servers: ['pgpt-browser', 'pgpt-folders'] }] })
+  const tenant = { 'acme-crm': { url: 'http://crm.example/mcp' } }
+  for (const deepagentsUrl of [none.url, DEAD]) {
+    const c = agentToolsChecker({ hubUrl: DEAD, deepagentsUrl, readTenant: async () => tenant, log: () => {} })
+    const s = await c.serverNames('acme')
+    assert.equal(s.known, false, deepagentsUrl)
+    assert.deepEqual(s.names, ['acme-crm'], '읽은 회사 목록만 — 모름과 함께')
+  }
+  // (the tools page keeps reading a 404 as "no common list": the tenant's own entry still counts)
+  const r = await agentToolsChecker({ hubUrl: DEAD, deepagentsUrl: none.url, readTenant: async () => ({ p: entry('http://lite/mcp/photocraft') }), log: () => {} }).forTenant('acme')
+  assert.equal(r.tools.craft.photocraft, true)
+  assert.ok(!r.commonFailed)
+  const ok = await agentToolsChecker({ hubUrl: DEAD, deepagentsUrl: listed.url, readTenant: async () => tenant, log: () => {} }).serverNames('acme')
+  assert.deepEqual(ok, { names: ['acme-crm', 'pgpt-browser', 'pgpt-folders'], known: true })
+})
+
 test('허브: 닿으면 그 회사의 서버 목록(X-Tenant-Id)을 보고, 없는 이름만 거른다', async () => {
   const hub = await fakeServer({ '/servers': [200, [{ id: 'a', name: 'pgpt-soundcraft' }, { id: 'b', name: 'pgpt-panelapps' }]] })
   const da = await fakeServer({ '/mcp/common': [200, { servers: LITE_TOOL_SERVER_NAMES }] })
