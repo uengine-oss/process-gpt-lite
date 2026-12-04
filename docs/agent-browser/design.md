@@ -6,7 +6,7 @@
 
 ## 2026-12-04 운영 환경에서 의도 판정의 답을 읽지 못했다 — 판단 과정을 글로 쓴 뒤 붙인 JSON · 근거별로 나눈 확률
 
-ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 「운영 뒤(2026-12-04)」. 스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」(시나리오 「앞단 모델이 판단 과정을 글로 쓴 뒤 JSON으로 답한 「tablet」」). 카탈로그 §118.
+ADR `openspec/changes/archive/2026-12-04-intent-covering-sum/design.md`. 스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」(시나리오 「앞단 모델이 판단 과정을 글로 쓴 뒤 JSON으로 답한 「tablet」」). 카탈로그 §118.
 
 ### 무슨 일이 있었나
 배포(#206) 뒤 사용자가 운영 화면을 보냈다. 「지금 작업중인 것에 보니 여전한데..」 프로젝트 방 「링크 슬라이드 팟캐스트」의 NotebookLM 작업이 슬라이드 맞춤 설정 창의 「tablet …」에서 「이 동작이 무엇을 하는지 확인하는 판단이 이번에 답하지 않아, 승인한 뒤에만 해요.」 카드가 뜨며 멈췄고, 그 앞의 「작업 기록」에도 「승인」이 여러 번 쌓여 있었다.
@@ -39,7 +39,7 @@ ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 「운영 뒤(2026-12-0
 
 ## 2026-12-03 사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서
 
-ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 결정 7 · 8 · 9(D-1203-15). 스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · `browser-handoff` 「기다리는 작업은 한 곳에서 답한다」.
+ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md` 결정 7 · 8 · 9(D-1203-15). 스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · `browser-handoff` 「기다리는 작업은 한 곳에서 답한다」.
 
 ### 무엇이 있었나
 사용자가 화면 녹화(23:11)와 운영 작업 기록을 보냈다. 「아래처럼 너무 많은 승인요청이 발생. 거의 모든 단게에 승인을 요청하고 있음. 궁극적으로 사용자의 요청이나 대화방의 요청이 그 의도를 포함할때는 알아서 해도됨.」 방 규칙이 있는 프로젝트 방에서 NotebookLM 작업(`attended: true`, `room_rule: applied (the room took the message as the rule's)`, `plan_sites: 2`, `sites: 3`)이 실행됐다.
@@ -146,7 +146,7 @@ ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 결정 7 · 8 · 9(D-12
 
 ## 2026-12-03 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 · 사람의 계정 도구가 먼저 · 읽기만 할 드라이브 작업은 시작하지 않는다
 
-스펙 `openspec/specs/agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」 · ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md`(결정 6) · 서버 `server/lib/agentBrowser.js`(retryRoute · retryNote · apiToolsFor · startTask) · `server/lib/agent.js`(retryTurn · goOn · steerOrContinue) · `server/lib/browserQueue.js`(recentEnded) · `server/lib/browser.js`(카드의 `wall`) · `server/mcp/connectors/google.js` · `skills/google-drive/SKILL.md` · 카탈로그 §115 · 작업 M-1203-07(재작업 1)
+스펙 `openspec/specs/agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」 · ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md`(결정 6) · 서버 `server/lib/agentBrowser.js`(retryRoute · retryNote · apiToolsFor · startTask) · `server/lib/agent.js`(retryTurn · goOn · steerOrContinue) · `server/lib/browserQueue.js`(recentEnded) · `server/lib/browser.js`(카드의 `wall`) · `server/mcp/connectors/google.js` · `skills/google-drive/SKILL.md` · 카탈로그 §115 · 작업 M-1203-07(재작업 1)
 
 ### 무슨 일이 있었나
 12-03 20:46(한국 시각) 프로젝트 방의 운영 기록이다. 12:33에 사람이 고객의 옛 컨설팅 계약서를 찾아 새 계약서를 만들어 달라고 했다. 에이전트는 사람의 Google 도구(`pgpt-google`)로 메일과 드라이브를 검색했지만, 계약서가 옛 .doc 형식이라 읽지 못했다. 그 뒤 회사 MCP 목록의 `drive_download_file`을 두 번 썼지만 실패했다. 이어서 브라우저 작업 「Google 드라이브 계약서 2건 다운로드」를 시작했는데, 사람의 말이 사이트를 가리키지 않아 로그인되지 않은 빈 브라우저에서 읽기만 하다가 Google 로그인 화면에서 멈췄다. 그사이 PR #203으로 `drive_read`와 Gmail 첨부 도구가 .doc를 읽을 수 있게 됐다.
@@ -195,7 +195,7 @@ Lite 서버, deepagents 코드, 운영 공통 목록(`process-gpt-k8s` `deployme
 
 ## 2026-12-03 프로젝트 계획의 도구 · 읽기만 하던 작업 이어 가기 · 동작 판정의 두 번째 시도 · 카드의 이름
 
-ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md`(D-1203-01).
+ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md`(D-1203-01).
 
 ### 무엇이 있었나
 사용자가 휴대폰 화면을 보내며 물었다. 「노트북엘엠에서 구글 드라이브 문서 파일을 선택할때 미리보기를 쓸데없이 누르는것을 사용자한테 동의 받은 후 나중에 선택하고 있다. 가드레일에 걸려서 그런가?」 운영 작업 기록을 따라가 보니 세 가지가 겹쳐 있었다.
@@ -321,7 +321,7 @@ ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md`(D-1203-01).
 
 ## 2026-12-02 같은 서비스의 범위 — 브라우저 스킬의 호스트
 
-ADR `openspec/adr/2026-12-02-service-boundary-in-skills.md`(D-1202-18).
+ADR `openspec/changes/archive/2026-12-02-service-boundary-in-skills/design.md`(D-1202-18).
 
 ### 무엇을 왜
 사이트는 호스트 이름 그대로 비교한다. 그래서 「유튜브에 올려줘」로 `youtube.com`을 정해도 영상을 올리는 `studio.youtube.com`은 다른 사이트다. 반대로 `*.google.com`으로 묶으면 드라이브라고 말했는데 Gmail까지 열린다. 사용자는 이 둘을 어떻게 가를지 물었고(「일반적인 LLM 밑에서 알려진 사이트들에 대해서 할 거니? 아니면은 브라우저 스킬 안에 뭔가 그런 매핑 관계를 둘 거니?」), 스킬에 대응 관계를 두고 스킬이 없으면 모델이 판단하는 안에 「그렇게 하고」라고 답했다.

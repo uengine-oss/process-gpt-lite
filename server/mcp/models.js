@@ -4,7 +4,7 @@
 // call, downloaded one into its sandbox, the process died and it downloaded again for twenty minutes. The server already reaches
 // LiteLLM's transcription models for meetings; the agents did not. The user's decision: 「우리 라이트 LLM 쪽에서 전체적으로 에이전트들한테
 // 그런 모델들을 공급해주는 [인터페이스가] SDK 에 없어」 → one common tool server for LiteLLM's non-chat models, speech-to-text first;
-// speech (TTS), embeddings and pictures are added here the same way (ADR openspec/adr/2026-12-03-litellm-models-tool-server.md).
+// speech (TTS), embeddings and pictures are added here the same way (ADR openspec/changes/archive/2026-12-03-litellm-models-tool-server/design.md).
 //
 // Each kind of model is one entry of MODEL_KINDS:
 //   kind · endpoint   what it is, and the OpenAI-compatible path it calls on LiteLLM
