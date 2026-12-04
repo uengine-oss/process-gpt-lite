@@ -1,26 +1,35 @@
 ## 1. 일마다 붙일 도구
 
-- [x] 1.1 스킬 규칙 `follow.tools`(keep · hide · hideTools)와 코드의 기본값, 회사 스킬에 표가 없거나 일부만 있을 때 — MF-U-02 · MF-U-05
-- [x] 1.2 일마다 남기는 서버 · 숨기는 서버 — MF-U-01(`server/test/mail-follow-tools-cases.json`)
-- [x] 1.3 회사 에이전트가 불러오는 서버 이름(회사 행 + 공통 목록 − 꺼 둔 것), 읽지 못하면 시작하지 않음 — MF-U-03 · MF-I-03 「도구를 정하지 못한다」
+- [x] 1.1 스킬 규칙 `follow.tools`(keep · hide · hideTools)와 코드의 기본값, 회사 스킬에 표가 없거나 일부만 있을 때, 회사의 `hide`는 기본값에 더함 — MF-U-02 · MF-U-05 · MF-U-14
+- [x] 1.2 일마다 남기는 서버 · 숨기는 서버(제안서 초안은 문서 서버 없이 docx 스킬) — MF-U-01(`server/test/mail-follow-tools-cases.json`)
+- [x] 1.3 회사 에이전트가 불러오는 서버 이름(회사 행 + 공통 목록 − 꺼 둔 것), 읽지 못하면(공통 목록 404 포함) 시작하지 않음 — MF-U-03 · MF-U-12 · MF-I-03 「도구를 정하지 못한다」
 
 ## 2. 요청의 숨김 목록
 
-- [x] 2.1 회사 설정의 목록 + 턴의 목록을 한 도우미로(더하기만 · 겹치면 한 번 · 50 을 넘으면 보내지 않음) — MF-U-06
-- [x] 2.2 후속 작업 요청의 `hidden_tool_servers` · `hidden_tools` — MF-I-01 「회사를 알아보는 턴의 도구」 · MF-I-02 「일마다 남기는 서버」
-- [x] 2.3 숨긴 도구가 이름이나 서버로 시작되면 턴을 멈춤 — MF-I-04 「붙이지 않은 도구가 시작된다」
-- [x] 2.4 이 턴에는 연결 도구 · 마켓 안내를 붙이지 않음 — MF-I-04
+- [x] 2.1 회사 설정의 목록 + 턴의 목록을 한 도우미로(더하기만 · 겹치면 한 번 · 50을 넘으면 보내지 않음) — MF-U-06 · MF-U-11
+- [x] 2.2 후속 작업 요청의 `hidden_tool_servers` · `hidden_tools`, 단추로 시작한 턴의 `request_human_input` — MF-I-01 「회사를 알아보는 턴의 도구」 · MF-I-02 「일마다 남기는 서버」 · MF-U-10
+- [x] 2.3 실행 자리를 잡기 전에 목록을 정해 503(`tools_unknown` · `tools_over`)으로 바로 답함 — MF-I-03 · MF-U-10 「숨길 것이 50개를 넘는다」
+- [x] 2.4 숨긴 도구가 이름이나 서버로 시작되면 턴을 멈춤, 사람에게 묻는 도구는 그 말로 — MF-I-04 「붙이지 않은 도구가 시작된다」 · MF-U-11 「단추로 시작한 턴에서 에이전트가 질문하려 한다」
+- [x] 2.5 이 턴에는 연결 도구 · 마켓 안내를 붙이지 않음 — MF-I-04
 
-## 3. 받은 메일은 자료로
+## 3. 그 일의 대화
 
-- [x] 3.1 턴마다 새 표시 줄의 자료 블록, 맺는 줄, AI 채팅의 메일 맥락은 그대로 — MF-U-04 · MF-I-01 · MF-I-02 「요청 안의 받은 메일」
-- [x] 3.2 실제 모델로 알아보기 한 번(본문이 다른 곳에 올려 달라고 하는 메일) — `openspec/specs/mail-card-actions/e2e/results/mail-follow-tools-live.md` 「메일 본문이 다른 곳에 올려 달라고 한다」
+- [x] 3.1 후속 작업은 `mail-<일>-<16진수 20자리>` 대화에서(인스턴스 방 안에서도) — MF-U-13 · 인스턴스 통합 시험 「인스턴스에 이어진 메일의 대화」
+- [x] 3.2 그 대화로 가는 턴마다 그 일의 목록(사람에게 묻기 빼고), 정하지 못하면 보내지 않음 — MF-U-13 · MF-I-06 「알아본 대화에서 이어서 말한다」 · 「다음 턴의 도구를 정하지 못한다」
+- [x] 3.3 후속 작업 대화가 있는 사람의 메인 채팅은 판단 모델에게 먼저 묻고, 판단 모델의 스트림이 목록 없이 그 대화를 알려 오면 멈춤 — MF-U-13(`followConvNear`) 「판단 모델이 그 대화로 잇는다」 · 「그 대화의 질문에 답한다」
 
-## 4. 일의 프롬프트
+## 4. 바깥에서 온 글은 자료로
 
-- [x] 4.1 알아보기: 공유 폴더 도구 문장 빼기 · 회의 잡기: 일정 초안 · 검토해서 정리: 「첨부 확인 필요」와 「이 첨부로 묻기」
+- [x] 4.1 받은 메일 · 「Lite 가 아는 것」 두 블록(같은 낱말), 맺는 줄, AI 채팅의 메일 맥락은 그대로 — MF-U-04 · MF-U-09 · MF-I-01 · MF-I-02 「요청 안의 받은 메일」
+- [x] 4.2 블록 안의 글 정리(보이지 않는 글자 · 닮은 꺾쇠 · 따옴표 · 이름 60자) — MF-U-08 「블록 안의 글을 정리한다」
+- [x] 4.3 할 일 줄에는 도메인만 — MF-U-07 「도메인이 호스트 이름이 아니다」
+- [x] 4.4 실제 모델로 알아보기 한 번 — `openspec/specs/mail-card-actions/e2e/results/mail-follow-tools-live.md` 「알아보기 턴에 보이는 도구」
 
-## 5. 문서 · 회귀
+## 5. 일의 프롬프트
 
-- [x] 5.1 스펙 `mail-card-actions` 요구사항 둘과 e2e 표, 설계 노트 `docs/mail-card-actions/design.md` 2026-12-04 절, 이 변경의 design.md, 카탈로그 §45, 변경 기록
-- [x] 5.2 회귀: `mailFollow` · `mailFollow.integration` · `agentTools` · `mailOut.integration` · `ownConversations.integration` · `chatFolders.integration` · `localAgents` · `mailProject.integration` · `hitlResume.integration` · `turnPlan.integration` · `projectPlan.integration`
+- [x] 5.1 알아보기: 공유 폴더 도구 문장 빼기 · 첫 줄은 메일 도메인만 · 회의 잡기: 일정 초안 · 제안서 초안: docx 스킬 · 검토해서 정리: 「첨부 확인 필요」와 「이 첨부로 묻기」
+
+## 6. 문서 · 회귀
+
+- [x] 6.1 스펙 `mail-card-actions` 요구사항 셋과 e2e 표, 설계 노트 `docs/mail-card-actions/design.md` 2026-12-04 절, 이 변경의 design.md, 카탈로그 §45, 변경 기록
+- [x] 6.2 회귀(단위): `mailFollow` · `agentTools`와 `lib/agent.js`를 읽는 단위 시험 묶음. 통합 시험(`mailFollow.integration` 등)은 데이터베이스가 있을 때 돌린다
