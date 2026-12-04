@@ -101,10 +101,24 @@ const routineOf = (b) => b?.kind === 'routine'
 // 「새로 발견」(2026-12-04): a process that reached 제안 in the last two weeks (the map's `fresh`) and that this person has not opened —
 // kept on this device per account (components/ontology/fresh.js). seen: opened before this visit + chips pressed now; seenAtLoad: before
 // this visit only (the order). A past map (시점) has no 「새로」.
+// The list is the account's: read once the account is known (the page may open before /me answers — then nothing is read or written
+// under a stand-in name; what was opened meanwhile is written to the account's list when it is known)
 const seen = ref(new Set())
 const seenAtLoad = ref(new Set())
-let seenRead = false
+let seenFor = null // the account whose list was read
+const seenLater = new Set() // opened before the account was known
 const seenStore = () => { try { return localStorage } catch { return null } }
+function readSeenOf(uid) {
+  if (!uid || seenFor === String(uid)) return
+  const pressed = [...seen.value].filter((k) => !seenAtLoad.value.has(k))
+  seenFor = String(uid)
+  const stored = readSeen(seenStore(), uid)
+  seenAtLoad.value = new Set(stored)
+  seen.value = new Set([...stored, ...pressed])
+  const later = [...seenLater, ...pressed]
+  seenLater.clear()
+  if (later.length) markSeen(seenStore(), uid, later)
+}
 const newAtLoad = (b) => (!at.value && isNewProc(b, seenAtLoad.value) ? 1 : 0)
 const isNewP = (b) => !at.value && isNewProc(b, seen.value)
 // (processes made by words come first among the flows — they have no cases yet, and they are what a person just drew)
@@ -201,7 +215,7 @@ async function loadMap() {
   map.value = m
   if (!m.tasks.length && !at.value) { phase.value = 'empty'; return }
   phase.value = 'map'
-  if (!seenRead) { seenRead = true; seen.value = readSeen(seenStore(), app.me?.user?.id); seenAtLoad.value = new Set(seen.value) }
+  readSeenOf(app.me?.user?.id)
   if (procKey.value && !m.processes.some((b) => b.key === procKey.value)) procKey.value = ''
   // the summary card links a proc (?proc=…, older links ?bundle=…); otherwise the one with the most cases
   if (!picked && m.processes.length) {
@@ -330,8 +344,12 @@ function pickProc(k) {
 // a fresh process shown on the map (pressed, linked to, or the one the map opens with) is opened — the next visit has no badge
 watch([procKey, map], ([k]) => {
   if (!k || at.value || !map.value?.processes?.some((b) => b.key === k && b.fresh)) return
-  markSeen(seenStore(), app.me?.user?.id, [k])
+  const uid = app.me?.user?.id
+  if (!uid || seenFor !== String(uid)) { seenLater.add(k); return }
+  markSeen(seenStore(), uid, [k])
 })
+// the account became known (or changed) after the map opened: its own list
+watch(() => app.me?.user?.id, (uid) => { if (map.value) readSeenOf(uid) })
 // 일 패널의 「프로세스」에서: 그 프로세스로 옮기고 그 일은 계속 고른 채로
 function openProc(k) { const id = sel.value?.kind === 'task' ? sel.value.id : null; pickProc(k); if (id) sel.value = { kind: 'task', id } }
 const closeSide = () => {

@@ -24,6 +24,8 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { narrow } from '../../viewport.js'
 import MapGraph from './MapGraph.vue'
+import { readSeen } from './fresh.js'
+import { useApp } from '../../stores/app.js'
 import OntoChangeList from './OntoChangeList.vue'
 
 const props = defineProps({ msg: Object })
@@ -47,6 +49,15 @@ const proc = computed(() => c.value.applied?.proc || plan.value?.proc || c.value
 const title = computed(() => (fromProject.value ? c.value.applied?.proc?.name || plan.value?.name || ''
   : isNew.value ? plan.value?.name || c.value.applied?.proc?.name || '' : proc.value?.name || ''))
 const badge = computed(() => (fromProject.value ? '프로젝트에서 새 프로세스' : isNew.value ? '말로 새 프로세스' : '말로 고치기'))
+// where to look: 「새로 발견」 only when the process is listed there — fresh when it was sent (the server's — server lib/projectMining.js) and not
+// yet opened by this person on this device (components/ontology/fresh.js); else the map
+const app = useApp()
+const listed = computed(() => {
+  if (c.value.fresh !== true || !proc.value?.key) return false
+  let store = null
+  try { store = localStorage } catch { /* private window */ }
+  return !readSeen(store, app.me?.user?.id).has(String(proc.value.key))
+})
 // the drawing of what was sent (the plan's after) — a project's card shows it once it is on the map
 const sentGraph = computed(() => (fromProject.value && plan.value?.after ? planGraph(plan.value.after) : { tasks: [], edges: [], entries: [] }))
 const ops = computed(() => plan.value?.ops || [])
@@ -161,8 +172,8 @@ const planning = computed(() => busy.value === 'answer' || busy.value.startsWith
       <div v-if="sentGraph.tasks.length" class="mini" data-testid="onto-edit-map" data-side="after" @wheel.capture="passWheel">
         <MapGraph :tasks="sentGraph.tasks" :edges="sentGraph.edges" :entries="sentGraph.entries" :dir="narrow ? 'TB' : 'LR'" :whole="fit" @vue:mounted="fitSoon" @vue:unmounted="fit = false" />
       </div>
-      <small class="where" data-testid="onto-edit-where">프로세스 지도의 「새로 발견」에서 볼 수 있어요</small>
-      <div class="btns"><button v-if="proc?.key" class="lk press" data-testid="onto-edit-open" @click="openMap">새로 발견에서 보기</button></div>
+      <small class="where" data-testid="onto-edit-where" :data-listed="listed ? 'new' : 'map'">{{ listed ? '프로세스 지도의 「새로 발견」에서 볼 수 있어요' : '프로세스 지도에서 볼 수 있어요' }}</small>
+      <div class="btns"><button v-if="proc?.key" class="lk press" data-testid="onto-edit-open" @click="openMap">{{ listed ? '새로 발견에서 보기' : '지도에서 보기' }}</button></div>
     </template>
 
     <template v-else-if="state === 'applied'">

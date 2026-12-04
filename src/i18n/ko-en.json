@@ -2142,6 +2142,8 @@
   "같은 프로세스를 이 프로젝트의 새 흐름으로 바꿨어요 · 제안 단계예요": "Replaced the same process with this project's new flow · still a suggestion",
   "프로세스 지도의 「새로 발견」에서 볼 수 있어요": "You can find it under “New” on the process map",
   "새로 발견에서 보기": "See it under New",
+  "프로세스 지도에서 볼 수 있어요": "You can find it on the process map",
+  "프로젝트 주인만 볼 수 있어요": "Only the project's owner can see this",
   "이 프로젝트의 일을 지도로 보내지 못했어요.": "Couldn't send this project's work to the map.",
   "열린 일": "Open work",
   "지켜보기": "Watching",

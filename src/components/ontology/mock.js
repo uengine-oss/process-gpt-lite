@@ -101,5 +101,6 @@ function freshen(m) {
   Object.assign(p, { band: 'project', bandName: '프로젝트에서', fresh: true, summary: '프로젝트 「가람컨설팅 계약」에서 보낸 프로세스예요. 아직 지나간 건이 없어요.' })
   const tax = m.processes.find((x) => x.name === '세금계산서 · 정산')
   if (tax) tax.fresh = true
-  m.meta = { ...m.meta, sources: { ...m.meta.sources, project: 6 } }
+  // (프로젝트 N건: the projects whose work is recorded — one case each, server lib/ontology/build.js sourceCounts)
+  m.meta = { ...m.meta, sources: { ...m.meta.sources, project: 3 } }
 }
