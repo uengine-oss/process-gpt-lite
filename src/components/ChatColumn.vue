@@ -10,14 +10,29 @@ import RoomRuleBar from './RoomRuleBar.vue'
 import BrowserDock from './BrowserDock.vue'
 import TurnPlanCard from './TurnPlanCard.vue'
 import TurnProgress from './TurnProgress.vue'
+// one turn's many files are one card (spec chat-artifacts 「한 턴의 많은 파일은 카드 하나」 — src/fileGroups.js): drawn at the run's first file
+import FileGroupCard from './FileGroupCard.vue'
+import { fileRuns } from '../fileGroups.js'
 import { useApp } from '../stores/app.js'
+import { useRoute } from 'vue-router'
 import { dur, elapsed } from '../turnView.js'
+import { pinnedTaskId } from '../pinnedTask.js'
+import { answeredInline, shownFor } from '../inlineAnswer.js'
 
-const props = defineProps({ placeholder: String, emptyText: String, keepTop: Boolean })
+// asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
+// MainView, src/artifactScope.js pileRoom), or nothing
+const props = defineProps({ placeholder: String, emptyText: String, keepTop: Boolean, asideRoom: { type: Function, default: null } })
 const emit = defineEmits(['send', 'connect'])
 const app = useApp()
 const scroller = ref(null)
-const list = computed(() => app.thread)
+// (a project's plan is a row of its room, never a chat message — server lib/projectNote.js; the plan chip opens it)
+// (a browser task's pending pick-one card is answered on the task card itself — src/inlineAnswer.js: it is not shown twice; once answered
+// it stands in the chat as the record of the answer, 「✓ 승인」)
+const list = computed(() => (app.thread || []).filter((m) => m.kind !== 'note' && !answeredInline(app.thread, m)))
+const runs = computed(() => fileRuns(list.value))
+// (one running browser task card stays in view at the top while the chat scrolls: the newest one — with several tasks running side by side
+// (#154) every pinned card sat at the same spot on top of the others; the rest stay where they are in the conversation)
+const pinnedTask = computed(() => pinnedTaskId(list.value))
 const draft = computed(() => app.drafts[app.activeId])
 const status = computed(() => app.status[app.activeId] || (app.active?.status === 'working' ? '작업하는 중' : null))
 // (raw HTML in it reads as text; only plain document elements reach the page — src/safeMarkdown.js)
@@ -62,12 +77,19 @@ async function stop() {
 }
 // task: the browser task that waits (BrowserDock's orange ring) — its card says what to do
 function toPending(task) {
-  const el = (task === true && scroller.value?.querySelector('.k-task.needs')) || scroller.value?.querySelector('.k-vault, .k-choice, .needs')
+  // (only what still waits — `.needs`: a task card that waits, a card not yet answered; an answered choice is the record of its answer, and
+  // a task's pick-one card is answered on the task card itself — src/inlineAnswer.js)
+  const el = (task === true && scroller.value?.querySelector('.k-task.needs')) || scroller.value?.querySelector('.needs')
   el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 }
-// a notice over the composer goes by itself after a while
+// a notice over the composer goes by itself after a while (its height is measured: an open progress panel and the files' pile keep clear)
 let noticeTimer
-watch(() => app.notice, (v) => { clearTimeout(noticeTimer); if (v) noticeTimer = setTimeout(() => { if (app.notice === v) app.notice = null }, 9000) })
+// (immediate: a notice set just before this column came — the page went to the project a conversation moved into — goes by itself too)
+watch(() => app.notice, (v) => {
+  clearTimeout(noticeTimer)
+  if (v) noticeTimer = setTimeout(() => { if (app.notice === v) app.notice = null }, 9000)
+  nextTick(measureFoot)
+}, { immediate: true })
 
 let stick = !props.keepTop
 // kept at the bottom until the person scrolls up: the list growing under it (it moves the bottom away, not the scroll) does not let go
@@ -107,17 +129,47 @@ onMounted(() => {
   if (inner.value) grown.observe(inner.value)
 })
 onBeforeUnmount(() => grown?.disconnect())
+// ?m=<message id> — a link to one message (a guardrail change's 「지시한 메시지 보기」, GuardrailGroup.vue): once it is in the list, it is
+// brought to the middle and lit for a moment, and the list stops following the bottom until the person scrolls back down
+const route = useRoute()
+let focusedId = ''
+watch(() => [route.query.m, list.value.length], ([m]) => {
+  // (a link to a pick-one card its task card answers in place — a phone notice's: that task card)
+  const id = typeof m === 'string' ? shownFor(app.thread, m) : ''
+  if (!id || id === focusedId || !list.value.some((x) => x.id === id)) return
+  focusedId = id
+  // (after the list's own first scroll to the bottom has run)
+  setTimeout(() => {
+    const el = scroller.value?.querySelector(`[data-id="${CSS.escape(id)}"]`)
+    if (!el) return
+    stick = false
+    el.scrollIntoView({ block: 'center' })
+    el.classList.add('lit')
+    setTimeout(() => el.classList.remove('lit'), 2600)
+  }, 450)
+}, { immediate: true })
 // Where the composer is (the files' pile in the #aside slot keeps clear of it — src/artifactScope.js pilePlace): how far its top is
-// from the column's bottom (it grows with what is typed) and how much room is right of it
+// from the column's bottom (it grows with what is typed, and with the row over its box), how far its box's top is (without that row),
+// how much room is right of it, and how tall a notice over it is (0 when there is none)
 const colEl = ref(null)
 const footEl = ref(null)
-const foot = ref({ top: 84, gutter: 0 })
+const noticeEl = ref(null)
+const foot = ref({ top: 84, box: 84, gutter: 0, notice: 0 })
 let footObs
+let colH = 0
 function measureFoot() {
   const c = colEl.value?.getBoundingClientRect(), f = footEl.value?.getBoundingClientRect()
   if (!c || !f || !c.width) return
-  const next = { top: Math.round(c.bottom - f.top), gutter: Math.round(c.right - f.right) }
-  if (next.top !== foot.value.top || next.gutter !== foot.value.gutter) foot.value = next
+  const b = footEl.value.querySelector('.composer > .box')?.getBoundingClientRect()
+  const next = { top: Math.round(c.bottom - f.top), box: Math.round(c.bottom - (b?.top ?? f.top)), gutter: Math.round(c.right - f.right),
+    notice: app.notice && noticeEl.value ? noticeEl.value.offsetHeight : 0 }
+  const resized = colH && Math.round(c.height) !== colH
+  colH = Math.round(c.height)
+  const moved = next.top !== foot.value.top
+  if (moved || ['box', 'gutter', 'notice'].some((k) => next[k] !== foot.value[k])) foot.value = next
+  // the list ends above the composer (its padding follows the foot — --foot-top): a list kept at the bottom stays there when the row over
+  // the box comes, goes or folds for typing, and when a phone's keyboard makes the page shorter
+  if (moved || resized) nextTick(() => { const el = scroller.value; if (el && stick && Date.now() - smoothAt >= 600) el.scrollTop = el.scrollHeight })
 }
 onMounted(() => {
   footObs = new ResizeObserver(measureFoot)
@@ -126,15 +178,28 @@ onMounted(() => {
   measureFoot()
 })
 onBeforeUnmount(() => footObs?.disconnect())
-// a conversation's messages arriving (none before) go straight to the bottom; a new message after that scrolls there
-watch(() => [list.value.length, draft.value], ([n], old) => toBottom(!props.keepTop && !old?.[0] && n > 0))
+// the list ends above the files' pile too when it floats over the chat (2026-11-28: a phone's last card had its 「만들기」 under the pile) —
+// a list kept at the bottom stays there when the pile comes, goes or moves
+const asideRoom = computed(() => (props.asideRoom ? props.asideRoom(foot.value) || 0 : 0))
+watch(asideRoom, () => nextTick(() => { const el = scroller.value; if (el && stick && Date.now() - smoothAt >= 600) el.scrollTop = el.scrollHeight }))
+// the chat narrowed to one conversation (/chat/c/:cid) or a project to one sub-topic (/projects/:id/t/:tid) — the store's thread getter
+// shows only its messages; null for the whole chat or room
+const narrowed = computed(() => (app.convFilter && app.activeId === app.mainThread?.id ? app.convFilter
+  : app.topicFilter && app.mode === 'project' && app.projectOpen ? app.topicFilter : null))
+// a conversation's messages arriving (none before) go straight to the bottom; a new message after that scrolls there.
+// Narrowing to a conversation, back to the whole chat or to another one opens a view too: at its newest message from the first frame
+// (2026-11-28 phone recording: 「맨 위로 스크롤을 하려고 하는데 … 맨 아래로 다시 해줘야 되고」 — the bar is at the top of the list, so
+// the new view kept that place, the top; back in the whole chat a smooth scroll then ran down all of it, blank cards flashing by)
+watch(() => [list.value.length, draft.value, narrowed.value], ([n, , v], old) => toBottom(!props.keepTop && n > 0 && (!old?.[0] || v !== old[2])))
 // a task card that starts waiting or ends grows by its reason and the button that answers it: on a phone that part fell
 // under the composer while the card above it said 「로그인 필요」 (2026-11-21) — keep it in sight (again once the frame loads)
 const settled = computed(() => list.value.filter((m) => m.kind === 'task' && ['needs_input', 'failed', 'needs_review', 'done'].includes(m.content?.state))
   .map((m) => `${m.id}:${m.content.state}:${m.content.need || ''}`).join(','))
 // (only a card already in the chat that changed state — not the first load, whose own scroll and a tap on the
-// waiting ring must not be pulled back down)
-watch(settled, (now, before) => {
+// waiting ring must not be pulled back down; nor a view that changed — narrowing in or out opens at the bottom at once, and a smooth
+// scroll here would turn the keep-at-bottom off while the cards' frames load: PR #124 review)
+watch(() => [settled.value, narrowed.value], ([now, v], [before, ov] = []) => {
+  if (v !== ov) return
   const was = new Map((before || '').split(',').filter(Boolean).map((x) => [x.split(':')[0], x]))
   const changed = (now || '').split(',').filter(Boolean).some((x) => was.has(x.split(':')[0]) ? was.get(x.split(':')[0]) !== x : false)
   const shownBefore = (now || '').split(',').filter(Boolean).some((x) => !was.has(x.split(':')[0]) && runningSeen.has(x.split(':')[0]))
@@ -147,7 +212,7 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 </script>
 
 <template>
-  <section ref="colEl" class="col">
+  <section ref="colEl" class="col" :style="{ '--foot-top': `${foot.top}px`, '--notice-room': `${foot.notice ? foot.notice + 12 : 0}px`, '--aside-room': `${asideRoom}px` }">
     <EdgeBlur side="top" />
     <div ref="scroller" class="scroll msgs" :class="{ dim: app.panelMode }" @scroll="onScroll">
       <div ref="inner" class="inner">
@@ -156,7 +221,8 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
         <p v-if="!list.length && emptyText" class="empty serif">{{ emptyText }}</p>
         <template v-for="(m, i) in list" :key="m.id">
           <div v-if="newDay(i)" class="day">{{ dayOf(m) }}</div>
-          <Message :msg="m" @connect="emit('connect')" />
+          <FileGroupCard v-if="runs.lead.has(m.id)" :msgs="runs.lead.get(m.id)" />
+          <Message v-else-if="!runs.member.has(m.id)" :msg="m" :narrowed="!!narrowed" :pin="m.id === pinnedTask" @connect="emit('connect')" />
           <div v-if="seen(m)" class="seen">··· 읽음</div>
           <TurnPlanCard v-for="t in cardsUnder(m.id)" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" />
         </template>
@@ -168,27 +234,35 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
     <!-- beside the composer: the files this view made (MainView's ArtifactStack), placed by the composer's box -->
     <slot name="aside" :foot="foot" />
     <div ref="footEl" class="foot">
-      <!-- what the agent is doing right now, above the composer (hark's "패널 만드는 중") -->
+      <!-- a notice over the composer (it stands in for the progress pill while it shows) -->
       <Transition name="pill">
-        <div v-if="app.notice" key="notice" class="notice" role="alert" data-testid="chat-notice">{{ app.notice.text }}</div>
-        <!-- the pill opens the progress panel of the turn running here (TurnProgress) -->
-        <button v-else-if="working && liveTurn" :key="working" class="working press" data-testid="chat-working" :aria-expanded="!!panelTurn" aria-haspopup="dialog" @click="togglePanel">
-          <span class="shimmer-text wt" data-testid="turn-pill">{{ working }}</span><span class="el">{{ dur(elapsed(liveTurn, now)) }}</span><Icon name="chevron" :size="12" class="chev" :class="{ open: !!panelTurn }" />
-        </button>
-        <div v-else-if="working" :key="working" class="working" data-testid="chat-working"><span class="shimmer-text wt">{{ working }}</span></div>
+        <div v-if="app.notice" ref="noticeEl" key="notice" class="notice" :class="{ ok: app.notice.tone === 'ok' }" :role="app.notice.tone === 'ok' ? 'status' : 'alert'" data-testid="chat-notice">{{ app.notice.text }}</div>
       </Transition>
       <TurnProgress v-if="panelTurn" :turn="panelTurn" :now="now" :stopping="stopping" @close="app.turnPanel = null" @stop="stop" />
-      <button v-if="stoppable" class="stop press" :disabled="stopping" aria-label="답 멈추기" title="답 멈추기" @click="stop"><span class="sq" />{{ stopping ? '멈추는 중' : '멈추기' }}</button>
       <button v-if="needsInput && !browsing" class="attn press" aria-label="조치 필요" @click="toPending"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z" /></svg></button>
       <BrowserDock @pending="toPending(true)" />
-      <Composer :placeholder="placeholder" @send="(t, o) => emit('send', t, o)" />
+      <!-- 2026-11-27 recording (「이 공간 지금 여기 너무 많이 잡아먹고 있어요」): what the agent is doing right now is one row with a phone's
+           「기본」 chip over the box, and 멈추기 is the box's own ■ — two rows less than the pill, 멈추기 and the chip each on a row of
+           their own; while typing on a phone the row folds (Composer.vue) -->
+      <Composer :placeholder="placeholder" :status="!!working && !app.notice" :stoppable="stoppable" :stopping="stopping" @stop="stop" @send="(t, o) => emit('send', t, o)">
+        <template #status>
+          <!-- the pill opens the progress panel of the turn running here (TurnProgress) -->
+          <button v-if="liveTurn" class="working press" data-testid="chat-working" :aria-expanded="!!panelTurn" aria-haspopup="dialog" @click="togglePanel">
+            <span class="shimmer-text wt" data-testid="turn-pill">{{ working }}</span><span class="el">{{ dur(elapsed(liveTurn, now)) }}</span><Icon name="chevron" :size="12" class="chev" :class="{ open: !!panelTurn }" />
+          </button>
+          <div v-else class="working" data-testid="chat-working"><span class="shimmer-text wt">{{ working }}</span></div>
+        </template>
+      </Composer>
     </div>
   </section>
 </template>
 
 <style scoped>
+:deep(.row.lit) { background: color-mix(in srgb, var(--color-attention) 12%, transparent); border-radius: 14px; transition: background-color .6s; }
 .col { position: absolute; inset: 0; }
-.msgs { position: absolute; inset: 0; padding: 96px 0 130px; transition: filter .5s, opacity .5s; }
+/* (the bottom: clear of the composer and the row over its box — a plan card's last line hid under the old pill row on a phone — and of the
+   files' pile when it floats over the chat, 12px under it: --aside-room) */
+.msgs { position: absolute; inset: 0; padding: 96px 0 max(130px, calc(var(--foot-top, 84px) + 18px), calc(var(--aside-room, 0px) + 12px)); transition: filter .5s, opacity .5s; }
 .msgs.dim { filter: blur(14px); opacity: .55; pointer-events: none; }
 .inner { width: 512px; max-width: calc(100% - 32px); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .empty { text-align: center; color: var(--text-secondary); font-size: 22px; margin-top: 30vh; line-height: 1.4; }
@@ -200,22 +274,21 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
 .seen { align-self: flex-end; font-size: 12px; color: var(--text-tertiary); margin: -8px 6px 0; }
 .attn { position: absolute; right: calc(100% + 10px); bottom: 6px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--color-attention); color: #fff; box-shadow: 0 4px 16px rgba(0 0 0 / .18); animation: pop-in .4s var(--spring); }
 @media (max-width: 760px) { .foot:has(.attn), .foot:has(.dock) { padding-left: 56px; } .attn { right: auto; left: 0; } }
-.working { position: absolute; left: 4px; bottom: calc(100% + 12px); height: 38px; padding: 0 18px; border-radius: 19px; display: inline-flex; align-items: center; gap: 8px;
-  border: 1px solid var(--hairline, rgba(127, 127, 127, .3)); background: rgba(127, 127, 127, .06); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); font-size: 14.5px; color: var(--text-tertiary); white-space: nowrap;
-  /* 멈추기 always fits beside it, at 390 px too (design turnplan §3.3) */
-  max-width: calc(100% - 96px); }
-/* (a button now: its words a step darker than the old line, which read faintly over a light sky in the dark theme) */
-button.working { padding: 0 12px 0 16px; cursor: pointer; color: var(--text-secondary); }
+/* the progress pill: on the row over the composer's box (Composer #status), as tall as a phone's 「기본」 chip beside it; its words shorten
+   before the chip moves (design turnplan §3.3) */
+.working { height: 30px; max-width: 100%; min-width: 0; padding: 0 14px; border-radius: 15px; display: inline-flex; align-items: center; gap: 7px;
+  border: 1px solid var(--hairline, rgba(127, 127, 127, .3)); background: var(--thin-bg, rgba(127, 127, 127, .06)); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  font-size: 13.5px; color: var(--text-tertiary); white-space: nowrap; animation: pop-in .3s var(--spring); }
+/* (a button: its words a step darker than a plain line, which read faintly over a light sky in the dark theme) */
+button.working { padding: 0 10px 0 14px; cursor: pointer; color: var(--text-secondary); }
 .working .wt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.working .el { flex: none; font-size: 12.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.working .el { flex: none; font-size: 12px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .working .chev { flex: none; rotate: -90deg; transition: rotate .2s; }
 .working .chev.open { rotate: 90deg; }
 .notice { position: absolute; left: 4px; right: 4px; bottom: calc(100% + 12px); padding: 10px 16px; border-radius: 18px; font-size: 14px; line-height: 1.45; color: #fff;
   background: var(--color-attention); box-shadow: 0 4px 16px rgba(0 0 0 / .14); word-break: keep-all; overflow-wrap: anywhere; }
-.stop { position: absolute; right: 4px; bottom: calc(100% + 12px); height: 38px; padding: 0 16px 0 14px; border-radius: 19px; display: inline-flex; align-items: center; gap: 8px;
-  border: 1px solid var(--hairline, rgba(127, 127, 127, .3)); background: var(--thin-bg, rgba(127, 127, 127, .06)); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); font-size: 14px; color: var(--text-primary); }
-.stop .sq { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
-.stop:disabled { opacity: .55; }
+/* a done thing said (a conversation moved into a project, or back): not a warning */
+.notice.ok { background: var(--regular-solid-bg, #1d1d1f); color: var(--text-primary); border: 1px solid var(--hairline); }
 .pill-enter-active, .pill-leave-active { transition: opacity .25s, translate .25s; }
 .pill-enter-from, .pill-leave-to { opacity: 0; translate: 0 6px; }
 .foot { position: absolute; z-index: 6; left: 50%; bottom: 32px; translate: -50% 0; width: 512px; max-width: calc(100% - 32px); }

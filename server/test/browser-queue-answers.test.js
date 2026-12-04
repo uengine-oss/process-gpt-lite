@@ -15,6 +15,10 @@
 //   BQ-I-07 기다리는 동안 준 지시(steer) → 그 작업으로, 기다림이 끊기고 다음 턴이 그 말을 읽음, 카드에 「받은 지시」
 //   BQ-I-08 방금 끝난 작업이 제안한 다음 일을 시키는 말 → 원래 목표 · 입력 + 그 말로 새 작업 하나
 //   BQ-I-09 규칙이 있는 방: 작업이 있을 때 규칙을 정하는 말은 0.85 에서만, 그래도 말없이 바꾸지 않고 확인 카드 — 「이번 작업에만」은 작업으로
+//   BQ-R-15i 에이전트가 시작해 읽기만 하다 로그인 화면에서 끝난 작업에 「다시시도」: 다시 정해도 읽기만이면 그 작업을 다시 돌리지 않고 에이전트 턴으로
+//            (그 작업을 시작한 대화로, 처음 요청과 앞선 시도의 기록을 붙여) — 내가 시작한 작업의 「다시시도」는 예전처럼 그 작업을 이어 간다(M-1203-07)
+//   BQ-R-16i 로그인 때문이 아니게 멈춘 에이전트 작업(공개 페이지에서 사람이 멈춤)에 「이어서 해」 → 예전처럼 그 작업을 멈춘 자리부터 이어 간다 ·
+//            로그인에서 멈춘 작업이 있는 방에서 「계획에 넣기」로 읽힌 말은 에이전트 턴을 시작하지 않는다(#205 독립 검토)
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -22,6 +26,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 import { startNotebooks } from './fixtures/notebooks.mjs'
+// (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
+process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 // ---- the judge: scripted answers by what is asked (its option keys) ----
 const judged = { active: [], resume: [], room: [], file: [], upload: [] }
@@ -63,6 +69,8 @@ const up = await q('select 1').then(() => true, () => false)
 const realFetch = globalThis.fetch
 const routes = [] // the router's browser_task arguments (null: DELEGATE)
 const routerCalls = []
+// the reading of which sites the person's words mean (lib/agentBrowser.js namedSites): what it was asked, and its answers in turn
+const sitesCalls = [], sitesAnswers = []
 const scripts = {} // goal (first line) → moves
 const bodies = [] // the browser agent's requests
 const titles = {} // goal (first line) → plan title
@@ -71,9 +79,11 @@ const json = (v) => new Response(JSON.stringify(v), { headers: { 'Content-Type':
 const answer = (message) => json({ choices: [{ message: { role: 'assistant', ...message }, finish_reason: 'stop' }] })
 const call = (name, args) => answer({ content: null, tool_calls: [{ id: `c_${crypto.randomUUID().slice(0, 8)}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const goalOf = (body) => (/Goal: (.*)/.exec(String(body.messages?.[0]?.content || ''))?.[1] || '').trim()
+// the agent service's requests (/chat/stream — what an agent turn was sent: BQ-R-15i)
+const agentCalls = []
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url)
-  if (u.startsWith(config.deepagentsUrl)) return json([])
+  if (u.startsWith(config.deepagentsUrl)) { if (u.endsWith('/chat/stream')) agentCalls.push(JSON.parse(opts.body || '{}')); return json([]) }
   if (u.startsWith(config.llm.baseUrl)) {
     const body = JSON.parse(opts.body)
     const sys = String(body.messages?.[0]?.content || '')
@@ -81,6 +91,7 @@ globalThis.fetch = async (url, opts = {}) => {
       const g = String(body.messages[1].content).split('\n')[0]
       return answer({ content: JSON.stringify({ title: titles[g] || g.slice(0, 30), steps: ['하나', '둘'] }) })
     }
+    if (/^Name the website\(s\) the person's own words ask/.test(sys)) { sitesCalls.push(body); return answer({ content: JSON.stringify(sitesAnswers.shift() || { sites: [], skills: [] }) }) }
     const names = (body.tools || []).map((t) => t.function.name)
     if (names.includes('browser_task')) {
       routerCalls.push(body)
@@ -106,6 +117,8 @@ globalThis.fetch = async (url, opts = {}) => {
 }
 const { runTurn } = await import('../lib/agent.js')
 const browser = await import('../lib/browser.js')
+// (this file tests the line itself: one task at a time — PRO_BROWSER_PARALLEL=1; side by side is test/browser-parallel-tabs.test.js)
+browser.PARALLEL.person = 1
 const { PGPT_ROOT } = await import('../lib/paths.js')
 
 // ---- helpers ----
@@ -409,7 +422,8 @@ test('BQ-I-09 규칙이 있는 방: 작업이 있으면 규칙을 정하는 말�
   let j0 = judgeCalls.length
   await runTurn({ user, session, threadId: tid, text: said })
   const rc = judgeCalls.slice(j0).find((c) => c.kind === 'room')
-  assert.deepEqual(rc.options.map((o) => o.key), ['set_rule', 'run_rule', 'steer', 'other'])
+  // (a project room is read with its plan: 계획에 넣기 is offered too — lib/projectNote.js)
+  assert.deepEqual(rc.options.map((o) => o.key), ['set_rule', 'plan', 'run_rule', 'steer', 'other'])
   assert.match(rc.state, /최근에 끝났거나 멈춘 브라우저 작업:\n1\. 「노트북에 소스 넣기」 — 끝남/)
   assert.match(rc.state, /끝맺은 말: 원하시면 다른 방식으로 이어서 해 드릴게요\./)
   assert.equal((await R.ruleOf(user.id, tid)).action, '이 링크로 노트북 LM 의 슬라이드와 팟캐스트를 만든다')
@@ -460,15 +474,10 @@ test('BQ-I-10 웹사이트 소스가 「소스 0개」에 머무는 사이트: �
     (b) => ['note', { text: lastPage(b).text.split('\n').find((l) => l.startsWith('소스')) }],
     ['finish', { summary: 'Medium 글을 PDF 로 저장해 소스로 넣었어요.' }],
   ] }
-  const run = browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/nb`, own: true })
-  // the PDF this task made is not a file the person attached: before it goes to a site, the person approves on a card naming both
-  const ask = await until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.upload && m.content.state === 'pending'), 60000)
-  assert.ok(ask, '올리기 전에 묻는 카드')
-  assert.match(ask.content.question, /^「Agentic AI in practice\.pdf」을\(를\) .+\(127\.0\.0\.1\)에 올릴까요\?$/)
-  assert.equal(ask.content.approval, true)
-  browser.resume(user.id, 'The user chose: 승인. Continue with that choice.')
-  const r = await run
+  // the PDF this task printed is one of its own files: with the person there it goes up without a card (2026-11-29 — lib/browserApprovals.js)
+  const r = await browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/nb`, own: true })
   assert.equal(r.state, 'done', r.summary)
+  assert.ok(!(await msgs(tid)).some((m) => m.kind === 'choice' && m.content.upload), '올리기 카드는 없다')
   assert.ok(bodies.some((b) => goalOf(b) === goal && /still waiting after/.test(lastTool(b))), '웹사이트 소스는 들어가지 않았다')
   assert.equal(r.notes.at(-1), '소스 1개: Agentic AI in practice.pdf')
   const file = (await msgs(tid)).find((m) => m.kind === 'file' && m.content.type === 'application/pdf')
@@ -509,15 +518,12 @@ test('BQ-I-11 이 방에서 AI 가 만든 PDF 하나 → 「이 PDF로 NotebookL
   scripts[goal] = uploader(goal, name)
   routes.push({ goal, start_url: `${site.url}/nb`, ack: '네, NotebookLM 브라우저를 열어 PDF를 소스로 넣고 팟캐스트를 만들게요.' })
   judged.file.push({ f0: 0.93, none: 0.07 })
-  judged.upload.push({ named: 0.91, not: 0.09 })
   const j0 = judgeCalls.length
   await runTurn({ user, session, threadId: tid, text: '이 PDF로 NotebookLM 팟캐스트 만들어 줘' })
   const c = await done(tid, 'NotebookLM 팟캐스트')
-  // the upload of a file the person did not attach: allowed by their own words, which named the file and the site (judged)
-  const uc = judgeCalls.slice(j0).find((x) => x.kind === 'upload')
-  assert.match(uc.state, /사용자가 한 말: 「이 PDF로 NotebookLM 팟캐스트 만들어 줘」/)
-  assert.match(uc.state, new RegExp(`올릴 파일: ${name.replace(/[.()]/g, '\\$&')}`))
-  assert.match(uc.state, /올릴 곳: 127\.0\.0\.1/)
+  // the upload of a file the person did not attach: one of this conversation's, found for the task — up without a card and without a
+  // judgment of the person's words (2026-11-29 — lib/browserApprovals.js)
+  assert.ok(!judgeCalls.slice(j0).some((x) => x.kind === 'upload'), '올리기 판정은 묻지 않는다')
   const fc = judgeCalls.slice(j0).find((x) => x.kind === 'file')
   assert.match(fc.options[0].label, /통신망 장애 온톨로지·광선로 단선 진단 보고서\.pdf · pdf · 1 KB · 이 방에서 AI 가 만든 파일/)
   assert.deepEqual(c.content.files.map((f) => f.name), [name])
@@ -581,7 +587,7 @@ test('BQ-R-01i 승인 카드를 기다리는 작업에 입력창으로 「응 �
   assert.equal(r.notes[0], 'the user approved: do it now')
 })
 
-test('BQ-R-02i 사람이 붙이지 않은 파일은 그 사람의 말이 파일과 사이트를 함께 말했거나 카드에서 승인했을 때만 올라간다 — 이름으로 다른 파일을 가져오지 않는다', { skip: !up }, async () => {
+test('BQ-R-02i 사람이 붙이지 않은 이 대화의 파일(작업이 찾은 것)은 사람이 있으면 카드 없이 올라간다(2026-11-29) — 이름으로 다른 파일을 가져오지는 않는다', { skip: !up }, async () => {
   const tid = await thread()
   const name = '내부 보고서.pdf'
   await madePdf(tid, name, 'r02')
@@ -596,17 +602,15 @@ test('BQ-R-02i 사람이 붙이지 않은 파일은 그 사람의 말이 파일�
     (b) => { said.push(lastTool(b)); return ['attach_file', { i: byType(b, 'file'), name }] },
     (b) => { said.push(lastTool(b)); return ['finish', { summary: '끝.' }] }] }
   judged.file.push({ f0: 0.05, f1: 0.9, none: 0.05 }) // at the start: the report (picked — not attached by the person)
-  const run = browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/nb`, own: true })
-  // nobody said where it goes (no words of the person): asked on a card, and 「취소」 keeps it here
-  const ask = await until(async () => (await msgs(tid)).find((m) => m.kind === 'choice' && m.content.upload && m.content.state === 'pending'), 60000)
-  assert.match(ask.content.question, /^「내부 보고서\.pdf」을\(를\) .+에 올릴까요\?$/)
-  browser.resume(user.id, 'The user chose: 취소. Continue with that choice.')
-  const r = await run
+  const r = await browser.runBrowserTask({ userId: user.id, threadId: tid, goal, startUrl: `${site.url}/nb`, own: true })
   assert.equal(r.state, 'done')
+  // by a name it was never given: refused — only the files the existing rules resolved are the task's
   assert.match(said[0], /^error: no file named '다른 방의 것 같은 파일\.pdf' among this task's files \(내부 보고서\.pdf\)/)
-  assert.match(said[1], /^not uploaded: the person did not allow uploading "내부 보고서\.pdf" to 127\.0\.0\.1/)
-  assert.ok(!judgeCalls.some((c) => c.kind === 'upload' && c.state.includes(name)), '사람의 말이 없으면 판정에 묻지 않고 카드로')
-  assert.match(r.pageText, /소스 0개/, '올라가지 않았다')
+  // the file it found among this conversation's: up without a card, and without asking the judge
+  assert.equal(said[1], `attached ${name}`)
+  assert.ok(!(await msgs(tid)).some((m) => m.kind === 'choice' && m.content.upload), '올리기 카드는 없다')
+  assert.ok(!judgeCalls.some((c) => c.kind === 'upload' && c.state.includes(name)), '올리기 판정도 묻지 않는다')
+  assert.match(r.pageText, /소스 1개/, '올라갔다')
 })
 
 test('BQ-R-05i 프로젝트 방의 「A 마치고 B」: 순서가 정해지면 방 판정은 묻지 않는다(규칙 · 지시로 새지 않음)', { skip: !up }, async () => {
@@ -739,4 +743,136 @@ test('BQ-R-13i 앞단 계획(turn plan) 안에서: 기다리는 카드에 답한
     assert.equal((await until(() => ends2().length && ends2()))[0].d.state, 'done')
     await done(tid, del)
   } finally { off() }
+})
+
+// 2026-12-02 운영(프로젝트 「링크 슬라이드 팟캐스트」): 사이트 판단이 오지 않아 읽기만 하던 에이전트 작업을 「다시해봐」가 이어 받았는데 사람이 말한
+// 사이트가 하나도 없이 그 사람의 브라우저에서 일했다. 이제 처음 말과 이 말로 다시 읽어 정한다(lib/agent.js goOn → lib/agentBrowser.js carrySites).
+test('BQ-R-14i 읽기만 하던 에이전트 작업에 「다시해봐」: 처음 말과 이 말로 사이트를 다시 읽고, 정해지면 그 사이트에서 내 계정으로 — 새 카드에 처음 말과 이 말', { skip: !up }, async () => {
+  const tid = await thread()
+  const goal = '노트 사이트에서 오디오 만들기 R14'
+  titles[goal] = '오디오 만들기 R14'
+  scripts[goal] = { i: 0, moves: [['note', { text: '노트 목록을 봤다' }], ['finish', { summary: '읽기만 했어요.' }]] }
+  const SAID = '노트 사이트 127.0.0.1 에서 오디오 만들어 줘'
+  // the agent's task that only read (no reading of the person's words came then — lib/agentBrowser.js startTask)
+  await browser.runBrowserTask({ userId: user.id, threadId: tid, goal: `${goal}${browser.readOnlyNote()}`, startUrl: `${site.url}/notebooks?n=1`, unattended: true, byAgent: true, noVault: true,
+    readOnlyWhy: "no reading of the person's words came", said: [SAID] })
+  const a = await until(async () => (await tasks(tid)).find((m) => ['done', 'needs_review', 'failed'].includes(m.content.state)))
+  assert.equal(a.content.state, 'done', JSON.stringify({ reason: a.content.reason, summary: a.content.summary }))
+  assert.deepEqual({ readOnly: a.content.readOnly, said: a.content.said }, { readOnly: true, said: [SAID] })
+  await until(async () => (await msgs(tid)).some((m) => m.content?.taskId === a.id))
+  scripts[goal] = { i: 0, moves: [['note', { text: '다시 봤다' }], ['finish', { summary: '만들었어요.' }]] }
+  sitesAnswers.push({ sites: ['127.0.0.1'], skills: [] })
+  judged.resume.push({ more0: 0.9, none: 0.1 })
+  const s0 = sitesCalls.length
+  const ack = await runTurn({ user, session, threadId: tid, text: '다시해봐' })
+  assert.equal(ack.content.continued, a.id)
+  const b = await until(async () => (await tasks(tid)).find((m) => m.content.from === a.id && m.content.state === 'done'))
+  assert.ok(b, '이어 받은 작업이 끝났다')
+  assert.ok(String(sitesCalls[s0]?.messages?.[1]?.content || '').includes(`${SAID}\n다시해봐`), '처음 말과 이 말을 함께 읽었다')
+  assert.deepEqual({ readOnly: b.content.readOnly ?? null, sites: b.content.sites, said: b.content.said, byAgent: b.content.byAgent },
+    { readOnly: null, sites: ['127.0.0.1'], said: [SAID, '다시해봐'], byAgent: true })
+  assert.doesNotMatch(b.content.goal, /읽기만 하세요/)
+})
+
+// 2026-12-03 운영(M-1203-07): 에이전트가 시작해 읽기만 하다 Google 로그인 화면에서 끝난 작업에 「다시시도」 → 그 브라우저 작업을 그대로 다시 돌렸고
+// (16초, 로그인 화면) 에이전트 턴은 돌지 않았다. 이제 다시 정해도 읽기만이면 에이전트에게 돌아간다(lib/agentBrowser.js retryRoute · retryNote).
+test('BQ-R-15i 에이전트가 시작해 읽기만 하던 작업에 「다시시도」: 다시 정해도 읽기만이면 그 작업을 다시 돌리지 않고 에이전트 턴으로(그 대화로, 처음 요청과 앞선 시도의 기록) — 내가 시작한 작업은 예전처럼 이어 간다', { skip: !up }, async () => {
+  const tid = await thread()
+  const goal = '드라이브 계약서 두 건 받기 R15'
+  titles[goal] = '드라이브 계약서 2건 다운로드 R15'
+  scripts[goal] = { i: 0, moves: [['note', { text: '로그인 화면이 나왔다' }], ['finish', { summary: '로그인 화면이 나와 파일을 받지 못했어요.' }]] }
+  const SAID = '달빛상사 대표님께 보냈던 컨설팅 계약서 찾아서 새 계약서 만들어 줘'
+  const CONV = `conv-bq15-${stamp}`
+  // (the project room stands in a conversation of its own; the task was started from one of its sub-topics — the agent's conversation then)
+  const PT = await import('../lib/projectTopics.js')
+  await q('update pro_threads set conversation_id=$2 where id=$1', [tid, `conv-bq15-room-${stamp}`])
+  await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at) values ($1,$2,$3,'계약서','','','conversation',1,now())`, [config.tenantId, PT.scopeKey(user.id, tid), CONV])
+  // the agent's task that only read: the person's words named no site (lib/agentBrowser.js startTask), started from the agent's conversation
+  await browser.runBrowserTask({ userId: user.id, threadId: tid, goal: `${goal}${browser.readOnlyNote()}`, startUrl: `${site.url}/notebooks?n=1`, unattended: true, byAgent: true, noVault: true,
+    readOnlyWhy: "the person's words name no site", said: [SAID], conv: CONV })
+  const a = await until(async () => (await tasks(tid)).find((m) => ['done', 'needs_review', 'failed'].includes(m.content.state)))
+  assert.deepEqual({ readOnly: a.content.readOnly, byAgent: a.content.byAgent, conv: a.content.conv }, { readOnly: true, byAgent: true, conv: CONV })
+  await until(async () => (await msgs(tid)).some((m) => m.content?.taskId === a.id))
+  // (it ended on a sign-in wall — as lib/browser.js pageGate records it on the card; the page check runs through the context router, off here)
+  await signInWall(a.id)
+  // 「다시시도」: the judge reads it as going on with that task (more0); the words and the first request name no site
+  sitesAnswers.push({ sites: [], skills: [] })
+  judged.resume.push({ more0: 0.9, none: 0.1 })
+  const s0 = sitesCalls.length, g0 = agentCalls.length, b0 = bodies.length
+  const reply = await runTurn({ user, session, threadId: tid, text: '다시시도' })
+  assert.equal(reply.content.continued, undefined, '「이어서 할게요」가 아니다')
+  assert.ok(String(sitesCalls[s0]?.messages?.[1]?.content || '').includes(`${SAID}\n다시시도`), '처음 말과 이 말로 다시 정했다')
+  const sent = agentCalls.slice(g0).find((b) => String(b.message || '').startsWith('다시시도'))
+  assert.ok(sent, '에이전트 턴이 돌았다')
+  assert.equal(sent.conversation_id, CONV, '그 작업을 시작한 대화(그 주제)로 — 방의 대화가 아니라')
+  for (const piece of ['[앞선 시도 — Lite 가 붙인 기록]', `처음 요청(사람의 말): 「${SAID}」`, '「드라이브 계약서 2건 다운로드 R15」 — 끝남', "the person's words name no site", '같은 브라우저 작업을 되풀이하지 말고']) {
+    assert.ok(sent.message.includes(piece), `에이전트에게 간 말에 ${piece}`)
+  }
+  await sleep(1500)
+  assert.equal((await tasks(tid)).length, 1, '브라우저 작업을 다시 돌리지 않았다')
+  assert.equal(bodies.length, b0, '브라우저 에이전트가 불리지 않았다')
+
+  // the person's own task, retried the same way: goes on with that task, as before
+  const mine = '내 노트 목록 보기 R15'
+  titles[mine] = mine
+  scripts[mine] = { i: 0, moves: [['note', { text: '노트 목록을 봤다' }], ['finish', { summary: '목록을 봤어요.' }]] }
+  await browser.runBrowserTask({ userId: user.id, threadId: tid, goal: mine, startUrl: `${site.url}/notebooks?n=1`, own: true })
+  const m = await until(async () => { const c = await cardOf(tid, mine); return c?.content.state === 'done' && c })
+  await until(async () => (await msgs(tid)).some((x) => x.content?.taskId === m.id))
+  scripts[mine] = { i: 0, moves: [['note', { text: '다시 봤다' }], ['finish', { summary: '다시 봤어요.' }]] }
+  judged.resume.push({ more0: 0.9, none: 0.1 })
+  const g1 = agentCalls.length
+  const again = await runTurn({ user, session, threadId: tid, text: '다시시도' })
+  assert.equal(again.content.continued, m.id)
+  const b = await until(async () => (await tasks(tid)).find((x) => x.content.from === m.id && ['done', 'needs_review', 'failed'].includes(x.content.state)))
+  assert.ok(b, '내 작업은 이어 받은 작업으로')
+  assert.equal(b.content.byAgent, undefined, '내 작업으로')
+  assert.equal(agentCalls.slice(g1).length, 0, '에이전트 턴은 없다')
+  await q('delete from context_threads where tenant_id=$1 and user_id=$2', [config.tenantId, PT.scopeKey(user.id, tid)])
+})
+
+// (a card that ended on a sign-in wall, as lib/browser.js pageGate records it: the page check said 「login wall」 with nobody there)
+const signInWall = (id) => q(`update pro_messages set content = content || jsonb_build_object('wall', jsonb_build_object('kind', 'login', 'host', '127.0.0.1')) where id=$1`, [id])
+
+// #205 독립 검토: 로그인 때문이 아니게 멈춘 작업의 「이어서 해」는 예전처럼 새 한도로 이어 가고, 「계획에 넣기」 길은 다시시도의 판정이 아니므로
+// 에이전트 턴을 시작하지 않는다
+test('BQ-R-16i 공개 페이지에서 멈춘 에이전트 작업에 「이어서 해」 → 그 작업을 멈춘 자리부터(에이전트 턴 없음) · 로그인에서 멈춘 작업이 있는 방의 「계획에 넣기」는 에이전트 턴을 시작하지 않는다', { skip: !up }, async () => {
+  // 1) the agent's task that only read on a public page, stopped by the person: 「이어서 해」 goes on with it, as before
+  const tid = await thread()
+  const goal = '공개 노트 목록 읽기 R16'
+  titles[goal] = goal
+  scripts[goal] = { i: 0, moves: [['note', { text: '노트 목록을 읽었다' }], 'hang'] }
+  const run = browser.runBrowserTask({ userId: user.id, threadId: tid, goal: `${goal}${browser.readOnlyNote()}`, startUrl: `${site.url}/notebooks?n=1`, unattended: true, byAgent: true, noVault: true,
+    readOnlyWhy: "the person's words name no site", said: ['노트 목록 읽어 줘'] })
+  const c = await until(async () => { const x = await cardOf(tid, goal); return x && scripts[goal].i >= 2 && x })
+  browser.cancel(user.id, c.id)
+  await run
+  scripts[goal] = { i: 0, moves: [['note', { text: '다시 읽었다' }], ['finish', { summary: '다 읽었어요.' }]] }
+  judged.resume.push({ only0: 0.9, none: 0.1 })
+  const g0 = agentCalls.length
+  const again = await runTurn({ user, session, threadId: tid, text: '이어서 해' })
+  assert.equal(again.content.continued, c.id, '「… 멈춘 자리부터 이어서 할게요」')
+  assert.ok(await until(async () => { const x = (await tasks(tid)).find((m) => m.id === c.id); return x?.content.state === 'done' && x }), '같은 카드가 이어서 끝났다')
+  assert.equal(agentCalls.slice(g0).length, 0, '에이전트 턴은 없다')
+
+  // 2) a project room with the agent's task that stopped on a sign-in wall: words the room's judge reads as the plan's do not start an agent turn
+  const tid2 = await thread()
+  const PN = await import('../lib/projectNote.js')
+  await PN.saveNote(user.id, tid2, { intent: '고객 계약서를 정리하는 방', tools: [], constraints: [], decisions: [] }, { editedBy: 'person' })
+  const g2 = '드라이브 계약서 받기 R16'
+  titles[g2] = g2
+  scripts[g2] = { i: 0, moves: [['note', { text: '로그인 화면이 나왔다' }], ['finish', { summary: '로그인 화면이 나와 받지 못했어요.' }]] }
+  await browser.runBrowserTask({ userId: user.id, threadId: tid2, goal: `${g2}${browser.readOnlyNote()}`, startUrl: `${site.url}/notebooks?n=1`, unattended: true, byAgent: true, noVault: true,
+    readOnlyWhy: "the person's words name no site", said: ['계약서 받아 줘'] })
+  const a2 = await until(async () => (await tasks(tid2)).find((m) => ['done', 'needs_review', 'failed'].includes(m.content.state)))
+  await until(async () => (await msgs(tid2)).some((m) => m.content?.taskId === a2.id))
+  await signInWall(a2.id)
+  judged.room.push({ plan: 0.9, set_rule: 0.02, steer: 0.05, other: 0.03 })
+  scripts[g2] = { i: 0, moves: [['note', { text: '다시 봤다' }], ['finish', { summary: '봤어요.' }]] }
+  const g3 = agentCalls.length
+  await runTurn({ user, session, threadId: tid2, text: '앞으로 견적서는 부가세 별도로 적어 줘' })
+  // (as before #205: the words go on to that task — it carries on, deciding again inside the run — and no agent turn starts for them)
+  await until(async () => (await tasks(tid2)).find((m) => m.content.from === a2.id && ['done', 'needs_review', 'failed'].includes(m.content.state)))
+  await sleep(800)
+  assert.equal(agentCalls.slice(g3).filter((b) => String(b.message || '').includes('[앞선 시도')).length, 0, '다시시도의 에이전트 턴은 없다')
 })

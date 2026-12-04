@@ -49,6 +49,10 @@ export function validate(spec) {
     need(Number(spec.window.count) > 0, 'window.count > 0')
     need(DECISIONS.includes(spec.window.then), 'window.then: a decision')
   }
+  // a guardrail's site scope (lib/policy/guardrails.js): host names, at most ten — the decision holds there, the catalog's elsewhere
+  if (spec?.sites !== undefined) {
+    need(Array.isArray(spec.sites) && spec.sites.length <= 10 && spec.sites.every((h) => typeof h === 'string' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)), 'sites: host names (at most 10)')
+  }
   if (spec?.topics !== undefined) {
     const ok = Array.isArray(spec.topics) && spec.topics.every((t) => {
       if (!t?.name || typeof t.pattern !== 'string' || !t.pattern || t.pattern.length > 300) return false

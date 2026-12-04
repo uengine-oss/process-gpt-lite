@@ -29,6 +29,7 @@ const { uploadQuestion } = require('./runner/sync')
 const CLIS = require('./runner/clis')
 const { createBrowserHost } = require('./browser/host')
 const { createTrayBadge } = require('./tray')
+const { createLogFile } = require('./logFile')
 
 const MAC = process.platform === 'darwin'
 const DEV = !app.isPackaged || process.env.PGL_DESKTOP_DEV === '1'
@@ -44,8 +45,11 @@ const SKY_TOP = { dark: '#0a0f24', light: '#4670ad' }
 const skyTop = () => SKY_TOP[settings.get().theme === 'light' ? 'light' : 'dark']
 const SYMBOL = { dark: '#f5f5f7', light: '#1d1d1f' }
 
-// a separate profile for tests and side-by-side runs (also keeps the single-instance lock apart)
-if (process.env.PGL_DESKTOP_USER_DATA) app.setPath('userData', path.resolve(process.env.PGL_DESKTOP_USER_DATA))
+// a separate profile for tests and side-by-side runs (also keeps the single-instance lock apart — and its log: <profile>/logs)
+if (process.env.PGL_DESKTOP_USER_DATA) {
+  app.setPath('userData', path.resolve(process.env.PGL_DESKTOP_USER_DATA))
+  try { app.setAppLogsPath(path.join(app.getPath('userData'), 'logs')) } catch { /* the default logs folder then */ }
+}
 // A plain Chrome user agent: Google refuses its sign-in page to agents that name an embedded framework
 app.userAgentFallback = app.userAgentFallback
   .replace(/ Electron\/\S+/, '')
@@ -76,6 +80,9 @@ if (HOOK_AT > 0) {
 
 function start() {
   settings.init(app.getPath('userData'), safeStorage)
+  runnerLog(`[app] start ${app.getVersion()} ${process.platform} ${process.arch} · electron ${process.versions.electron}${app.isPackaged ? '' : ' · not packaged'}${settings.get().server ? ` · server ${settings.get().server}` : ''}`)
+  // (tests only — an app that is not packaged: as on a computer whose keychain cannot be used — the page keeps its sign-in itself)
+  if (!app.isPackaged && process.env.PGL_DESKTOP_NO_SEAL === '1') settings.setNoSeal(true)
   if (!settings.get().lang) settings.set({ lang: /^ko\b/i.test(app.getLocale()) ? 'ko' : 'en' })
   app.setAboutPanelOptions({ applicationName: 'Process GPT Lite', applicationVersion: app.getVersion(), copyright: '© uEngine' })
   if (MAC && !app.isPackaged) { try { app.dock.setIcon(path.join(__dirname, '..', 'build', 'icon.png')) } catch { /* no icon yet */ } }
@@ -84,9 +91,10 @@ function start() {
   createWindow()
   startTray()
   startRunner()
-  // the server's Supabase sign-in address may change (or was never read): ask again quietly
+  // the server's Supabase sign-in address may change (or was never read): ask again quietly — added to the ones seen before, never
+  // put in their place (a server that has just started may not say it yet)
   const s = settings.get().server
-  if (s) server.check(s, { fetch: net.fetch, ...(settings.gate() || {}) }).then((r) => { if (r.ok && r.server === s) settings.set({ authOrigins: r.authOrigins }) }).catch(() => {})
+  if (s) server.check(s, { fetch: net.fetch, ...(settings.gate() || {}) }).then((r) => { if (r.ok && r.server === s) settings.noteAuthOrigins(s, r.authOrigins, r.appOrigins) }).catch(() => {})
 }
 
 // ---------- the window ----------
@@ -108,7 +116,8 @@ function mainPrefs() {
     additionalArguments: [`--pgl-insets=${insets().join(',')}`, `--pgl-version=${app.getVersion()}`],
   }
 }
-// windows the page opens on its own address (a file it shows, 원본 받기): an ordinary framed window, no preload
+// windows the page opens on the server's other addresses (a file it shows, 원본 받기 — policy.windowFor 'child'): an ordinary framed
+// window, no preload
 const childPrefs = () => ({ contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, devTools: DEV })
 
 function restoreBounds(saved) {
@@ -145,6 +154,14 @@ function createWindow() {
 
   const wc = win.webContents
   guard(wc)
+  // (this PC's log — logFile.js: the app's own page ending or hanging, for afterwards)
+  wc.on('render-process-gone', (_e, d) => runnerLog(`[app] window page process gone: ${String(d?.reason || 'unknown').slice(0, 30)}${Number.isFinite(d?.exitCode) ? ` (exit ${d.exitCode})` : ''}`))
+  wc.on('unresponsive', () => runnerLog('[app] window page not responding'))
+  wc.on('responsive', () => runnerLog('[app] window page responding again'))
+  // (a new document: its router listens again once the web app has started — showInWindow)
+  wc.on('did-start-navigation', (e, url, inPlace, isMain) => {
+    if ((e?.isMainFrame ?? isMain) && !(e?.isSameDocument ?? inPlace)) navListening = false
+  })
   for (const [ev, on] of [['enter-full-screen', true], ['leave-full-screen', false]]) win.on(ev, () => wc.send('pgl:fullscreen', on))
   wc.on('did-finish-load', () => {
     if (win.isFullScreen()) wc.send('pgl:fullscreen', true)
@@ -183,7 +200,8 @@ function saveWindow() {
 }
 
 const serverUrl = () => settings.get().server || ''
-const ctx = () => ({ server: serverUrl(), authOrigins: settings.get().authOrigins || [] })
+// (appOrigins: the server's own addresses by its own account — only the agent browser's rules read them, browser/host.js)
+const ctx = () => ({ server: serverUrl(), authOrigins: settings.get().authOrigins || [], appOrigins: settings.get().appOrigins || [] })
 const isServerPage = (url) => !!serverUrl() && policy.kind(url, ctx()) === 'app' && !String(url).startsWith('about:')
 
 function loadServer(sub = '/chat') {
@@ -232,16 +250,59 @@ function guard(wc) {
   wc.on('will-redirect', onNav)
   wc.on('will-attach-webview', (e) => e.preventDefault())
   wc.setWindowOpenHandler(({ url }) => {
-    const k = policy.kind(url, ctx())
-    if (k === 'app' && url !== 'about:blank') {
+    const w = policy.windowFor(url, ctx())
+    if (w === 'child') {
       return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 800, backgroundColor: '#ffffff', autoHideMenuBar: true, webPreferences: childPrefs() } }
     }
-    if (k === 'external' || k === 'auth') openExternal(url)
+    // a screen of the web app (a link in the chat to a project, a folder): this window goes there by the web app's own router (nothing
+    // reloads — a meeting, an open document, a reply on its way stay); a new window would have no bridge to the sign-in the app keeps
+    if (w === 'main') showInWindow(url)
+    if (w === 'outside') openExternal(url)
     return { action: 'deny' }
   })
   wc.on('did-create-window', (child) => guard(child.webContents))
   wc.on('context-menu', (_e, p) => contextMenu(wc, p))
 }
+
+// the web app's screen at url, in the app's window: its router goes there (pgl:navigate — preload onNavigate); a window that does not show
+// the web app now (the setup or offline page) loads it
+// - the window shows one of the web app's screens and its router listens (pgl:navigate:listening — preload onNavigate): it goes there
+// - it shows one and the router does not listen yet (the page is still starting): it goes there once it does — or, when it has not
+//   within NAV_WAIT_MS (a web app too old to listen), the window loads the address
+// - it shows anything else (the setup or offline page, ProcessGPT's own pages at the origin's root, a file): the window loads the address
+// Never the web app's sign-in return page (/auth/…).
+let navListening = false
+let navPending = null // { to, url, timer }
+const NAV_WAIT_MS = 3000
+function showInWindow(url) {
+  if (!win || win.isDestroyed()) createWindow()
+  let to = ''
+  try {
+    const u = new URL(url), root = new URL(serverUrl()).pathname.replace(/\/+$/, '')
+    to = `${u.pathname.slice(root.length) || '/'}${u.search}${u.hash}`
+  } catch { return }
+  if (/^\/auth(\/|$|\?|#)/.test(to) || policy.windowFor(url, ctx()) !== 'main') return
+  const wc = win.webContents
+  clearTimeout(navPending?.timer)
+  navPending = null
+  if (policy.windowFor(wc.getURL(), ctx()) !== 'main') win.loadURL(url).catch(() => { /* did-fail-load shows the offline page */ })
+  else if (navListening) wc.send('pgl:navigate', to)
+  else {
+    navPending = { to, url, timer: setTimeout(() => { if (navPending?.url === url) { navPending = null; win?.loadURL(url).catch(() => {}) } }, NAV_WAIT_MS) }
+  }
+  if (win.isMinimized()) win.restore()
+  win.focus()
+}
+ipcMain.on('pgl:navigate:listening', (e) => {
+  if (!fromServerPage(e) || e.senderFrame !== e.sender.mainFrame) return
+  navListening = true
+  if (!navPending) return
+  clearTimeout(navPending.timer)
+  e.sender.send('pgl:navigate', navPending.to)
+  navPending = null
+})
+// (tests — an app that is not packaged, PGL_DESKTOP_EXTERNAL=log: what a link to a screen does, from the main process)
+if (!app.isPackaged && process.env.PGL_DESKTOP_EXTERNAL === 'log') global.__pglShowInWindow = (u) => showInWindow(u)
 
 // what a right click offers where the page does not handle it: editing, copying, a link
 function contextMenu(wc, p) {
@@ -320,6 +381,8 @@ function buildMenu() {
       forward: nav((wc) => { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward() }),
       open: (sub) => { if (!win) createWindow(); else loadServer(sub) },
       openInBrowser: nav((wc) => openExternal(isServerPage(wc.getURL()) ? wc.getURL() : serverUrl())),
+      // 「로그 폴더 열기」: the folder with desktop.log (logFile.js) in Finder · Explorer — made first, so there is a folder to show
+      openLogs: () => { const dir = desktopLog().dir; try { require('node:fs').mkdirSync(dir, { recursive: true }) } catch { /* shown or not */ } shell.openPath(dir).catch(() => {}) },
     },
   })))
   // (the tray's words follow the same language)
@@ -355,7 +418,7 @@ ipcMain.handle('pgl:connect', async (e, v) => {
   const pass = v?.pass ? String(v.pass).slice(0, 500) : (old && old.user === user ? old.pass : '')
   const r = await server.check(input, { fetch: net.fetch, user, pass })
   if (!r.ok) return r
-  settings.useServer(r.server, r.authOrigins)
+  settings.useServer(r.server, r.authOrigins, r.appOrigins)
   settings.setGate(user, pass)
   // the count was the last server's (its page sends its own once it loads)
   trayBadge?.set(0)
@@ -416,13 +479,37 @@ let cliCache = null
 let browserHost = null
 const localBrowser = () => {
   if (process.env.PGL_DESKTOP_BROWSER === '0') return null
-  browserHost ||= createBrowserHost({ electron: require('electron'), log: (...a) => runnerLog(a.join(' ')) })
+  // (never the Lite app this window shows, nor its sign-in: the server chosen now and its Supabase sign-in — policy.js agentMay)
+  browserHost ||= createBrowserHost({ electron: require('electron'), log: (...a) => runnerLog(a.join(' ')), appServer: ctx, notice: browserNotice })
   return browserHost
 }
-const runnerLog = (s) => { if (DEV || process.env.PGL_RUNNER_LOG === '1') console.log(s) }
+// a window of that browser shown on this PC did not open the Lite app or its sign-in: the person is told why, in a box on that window
+// (tests — an app that is not packaged, PGL_DESKTOP_EXTERNAL=log: global.__pglBrowserNotices instead of the box)
+function browserNotice({ origin, win: w }) {
+  const ko = settings.get().lang !== 'en'
+  const message = ko ? '이 주소는 에이전트 브라우저에서 열지 않아요' : 'This address does not open in the agent\'s browser'
+  const detail = ko ? `${origin}\nProcess GPT Lite 는 앱 창에서 쓰세요.` : `${origin}\nUse Process GPT Lite in the app's own window.`
+  if (!app.isPackaged && process.env.PGL_DESKTOP_EXTERNAL === 'log') { (global.__pglBrowserNotices ||= []).push({ origin, message }); return }
+  dialog.showMessageBox(w && !w.isDestroyed() ? w : undefined, { type: 'info', message, detail, buttons: [ko ? '확인' : 'OK'], noLink: true }).catch(() => {})
+}
+// What the app, its runner, its link and this PC's browser do: a line in <logs>/desktop.log always (logFile.js — 2026-12-01 사용자:
+// 「시스템 내에도 뭔가 로그를 남겨서 포스트모템이 가능하도록 해봐」; PGL_DESKTOP_LOG=0: no file), and the console in development as before
+// (PGL_RUNNER_LOG=1: a packaged app's console too). Made at the first line.
+let journal = null
+function desktopLog() {
+  if (journal) return journal
+  let dir
+  try { dir = app.getPath('logs') } catch { dir = path.join(app.getPath('userData'), 'logs') }
+  return (journal = createLogFile({ dir }))
+}
+const runnerLog = (...a) => {
+  const s = a.join(' ')
+  try { desktopLog().line(s) } catch { /* never in the app's way */ }
+  if (DEV || process.env.PGL_RUNNER_LOG === '1') console.log(s)
+}
 // (PGL_RUNNER_DEVICE_NAME: a name of one's own — the tests' screenshots carry no machine name)
 const deviceName = () => (process.env.PGL_RUNNER_DEVICE_NAME || require('node:os').hostname().replace(/\.local$/i, '')).slice(0, 60) || 'Desktop'
-function stopRunner() { if (runner) { try { runner.stop() } catch { /* gone */ } runner = null; sendFolderState() } }
+function stopRunner() { if (runner) { try { runner.stop() } catch { /* gone */ } runner = null; sendFolderState(); sendSeatState() } }
 function startRunner() {
   stopRunner()
   const s = serverUrl()
@@ -434,11 +521,15 @@ function startRunner() {
     prefs: () => settings.runnerPrefs(), ask: askRun, log: runnerLog, browser: localBrowser(),
     // (the folders of this computer kept as Lite folders: this person's on this server — another person signed in here has their own)
     folders: settings.folderStore(s, p.userId), userId: p.userId,
+    // (the variations' working copies this computer holds — 작업본, runner/seats.js: this person's on this server)
+    seats: settings.seatStore(s, p.userId),
     // tests: the fake CLIs' folder first (PGL_RUNNER_PATH)
     ...(process.env.PGL_RUNNER_PATH ? { searchPath: `${process.env.PGL_RUNNER_PATH}${path.delimiter}${CLIS.augmentedPath()}` } : {}),
   })
   runner.ev.on('state', sendRunnerState)
   runner.ev.on('folders', sendFolderState)
+  runner.ev.on('seats', sendSeatState)
+  runner.ev.on('seat-notice', seatNotice)
   // someone suggested a prompt for a run of this computer: a system notification (tests: global.__pglNotices)
   runner.ev.on('notice', (n) => {
     const ko = settings.get().lang !== 'en'
@@ -446,7 +537,9 @@ function startRunner() {
     const c = who.trim().slice(-1).charCodeAt(0)
     const ga = c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '이' : '가'
     // (attention: the CLI in the step's terminal waits for its person — a permission prompt, idle — its own Notification hook)
-    const title = n.kind === 'steer' ? (ko ? `${who}${ga} 「${n.activity}」의 방향을 바꿨어요` : `${who} steered "${n.activity}"`)
+    // (pc-upload: the card 「폴더를 올릴까요?」 in the chat was pressed — maybe on a phone — and this PC uploads that folder now: runner/tools.js)
+    const title = n.kind === 'pc-upload' ? (ko ? `채팅에서 고른 폴더 「${n.folderName}」를 올리고 있어요` : `Uploading the folder "${n.folderName}" chosen in the chat`)
+      : n.kind === 'steer' ? (ko ? `${who}${ga} 「${n.activity}」의 방향을 바꿨어요` : `${who} steered "${n.activity}"`)
       : n.kind === 'attention' ? (ko ? `「${n.activity}」 — 터미널에서 답을 기다려요` : `"${n.activity}" waits for you in its terminal`)
         : (ko ? `${who}의 제안 · 「${n.activity}」 — 입력란에서 골라 입력하세요` : `${who} suggested a prompt for "${n.activity}" — pick it at the input`)
     ;(global.__pglNotices ||= []).push({ ...n, title })
@@ -509,7 +602,9 @@ ipcMain.handle('pgl:runner:forget', (e, v) => {
 })
 ipcMain.handle('pgl:runner:prefs', (e, v) => {
   if (!fromServerPage(e)) return null
-  settings.set({ runnerPrefs: { enabled: v?.enabled !== false, ask: v?.ask === true, finishMinutes: settings.finishMinutesOf(v?.finishMinutes), browser: settings.browserPrefOf(v?.browser ?? settings.runnerPrefs().browser) } })
+  // (a setting the page does not send — an older page — keeps what was chosen)
+  settings.set({ runnerPrefs: { enabled: v?.enabled !== false, ask: v?.ask === true, finishMinutes: settings.finishMinutesOf(v?.finishMinutes), browser: settings.browserPrefOf(v?.browser ?? settings.runnerPrefs().browser),
+    permission: settings.permissionPrefOf(v?.permission, settings.runnerPrefs().permission) } })
   runner?.prefsChanged()
   sendRunnerState()
   return settings.runnerPrefs()
@@ -521,6 +616,20 @@ ipcMain.handle('pgl:runner:detect', async (e) => {
   sendRunnerState()
   return runnerStatus()
 })
+
+// ---------- the web app's sign-in, sealed with the system's keychain (0.2.6) ----------
+// The page's session (src/sessionStore.js — its access and refresh tokens) is kept by main in desktop-settings.json, sealed with
+// safeStorage (settings.webSession) per origin, not in the page's localStorage. Only the chosen server's own pages, in the main window's
+// top frame; synchronous (the page reads it as it starts and keeps it in its preload). {sealed: false}: it cannot be sealed here
+// (settings.canSealWeb) — the page keeps it itself, as a browser does. kept: the app has kept this origin's sign-in before — a copy in the
+// page's storage is then not taken (src/sessionStore.js)
+const sessionOrigin = (e) => policy.originOf(String(e.senderFrame?.url || ''))
+const sessionCall = (e, fn) => {
+  try { e.returnValue = fromServerPage(e) && e.senderFrame === e.sender.mainFrame && sessionOrigin(e) ? fn(sessionOrigin(e)) : null } catch { e.returnValue = null }
+}
+ipcMain.on('pgl:session:get', (e) => sessionCall(e, (o) => (settings.canSealWeb() ? { sealed: true, value: settings.webSession(o), kept: settings.webSessionKept(o) } : { sealed: false })))
+ipcMain.on('pgl:session:set', (e, v) => sessionCall(e, (o) => (typeof v === 'string' && settings.setWebSession(o, v))))
+ipcMain.on('pgl:session:clear', (e) => sessionCall(e, (o) => settings.forgetWebSession(o)))
 
 // ---------- 챔피언 폴더: a folder of this computer kept as a Lite folder (runner/sync.js — desktop 0.2.5) ----------
 // The page asks (pglDesktop.folders); main picks the folder in the system's own dialog, and asks the person once more in a system dialog
@@ -604,6 +713,169 @@ ipcMain.handle('pgl:folders:reveal', async (e, id) => {
   return err ? { ok: false, why: 'folder_missing' } : { ok: true }
 })
 
+// ---------- 작업본: a variation's working copy on this computer (runner/seats.js — desktop 0.2.7) ----------
+// The page asks the server for the seat (POST …/seat {to:'device'}); what to fetch and where comes from the server over the link
+// (seat:prepare) — the page's word alone clones nothing. The page sends and gets ids only: main finds the working copy's folder in the
+// app's record and opens it in Finder · Explorer or in the system's terminal (a fixed list of programs; the folder is their only argument).
+const seatEngine = () => runner?.seats || null
+const VID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const vidOf = (v) => (VID.test(String(v || '')) ? String(v) : '')
+// tests only — an app that is not packaged: main's own global answers the system dialog of 「남은 변경 버리기」 ({confirm: 'yes' | 'no'})
+const testSeats = () => (!app.isPackaged && global.__pglTestSeats) || null
+function sendSeatState() {
+  const wc = win?.webContents
+  if (wc && !wc.isDestroyed() && isServerPage(wc.getURL())) wc.send('pgl:seats:state', seatEngine()?.list() || [])
+}
+// what the person should hear from the working copies: someone asks for one back · what was left on this PC came up as a variation of its
+// own · it went back and files only this PC had were kept aside (tests: global.__pglNotices)
+function seatNotice(n) {
+  const ko = settings.get().lang !== 'en'
+  const t = n.title || ''
+  let title = ''
+  let body = ''
+  const names = Array.isArray(n.unsureFiles) ? n.unsureFiles.slice(0, 5).join(', ') : ''
+  if (n.kind === 'recall' && n.unsure) {
+    // (「여기로 가져오기」 from elsewhere while a pair this PC shows as one file is changed: only its person can say which name was meant)
+    title = ko ? `「${t}」 작업본을 다른 곳에서 가져가려고 해요` : `"${t}" is being taken elsewhere`
+    body = ko ? `확인이 필요한 파일(${names})이 있어 돌려놓지 않았어요. 파일을 확인한 뒤 작업실에서 「돌려놓기」를 눌러 주세요.` : `Files to check (${names}) are here, so it was not given back. Check them, then press "Give back" in the workroom.`
+  } else if (n.kind === 'recall' && n.inProgress) {
+    // (「여기로 가져오기」 from elsewhere while a merge the person started there is unfinished: nothing went up, nothing moved)
+    title = ko ? `「${t}」 작업본을 다른 곳에서 가져가려고 해요` : `"${t}" is being taken elsewhere`
+    body = ko ? '작업본에서 병합(cherry-pick · revert · rebase)이 끝나지 않아 돌려놓지 않았어요. 터미널에서 마치거나 취소한 뒤 다시 가져와 주세요.' : 'A merge (cherry-pick, revert or rebase) is unfinished in the working copy, so it was not given back. Finish or abort it in the terminal, then take it again.'
+  } else if (n.kind === 'recall' && n.inUse) {
+    // (「여기로 가져오기」 from elsewhere, while a terminal or a program is in the working copy: nothing moved — the person closes it first)
+    title = ko ? `「${t}」 작업본을 다른 곳에서 가져가려고 해요` : `"${t}" is being taken elsewhere`
+    body = ko ? '작업본 폴더에 열린 터미널 · 프로그램을 닫은 뒤 다시 가져와 주세요.' : 'Close the terminal or program open in the working copy\'s folder, then take it again.'
+  } else if (n.kind === 'recall') {
+    title = ko ? `${n.by || '다른 사람'} 님이 「${t}」 작업본을 돌려 달라고 해요` : `${n.by || 'Someone'} asks for "${t}" back`
+    body = n.why || (ko ? '앱의 작업실에서 「돌려놓기」를 누르면 돌아가요.' : 'Press "Give back" in the app\'s workroom.')
+  } else if (n.kind === 'kept') {
+    // (a commit only this PC had, of a working copy that went: kept in the app's repository — said once, listed with the folder)
+    title = ko ? `「${t}」 — 서버에 올라가지 않은 커밋을 이 PC에 보관했어요` : `"${t}" — a commit that never reached the server is kept on this PC`
+    body = ko ? '30일 동안 보관해요. 이 폴더의 작업본을 다시 열고 터미널에서 git log --glob=refs/kept/ 명령어로 확인할 수 있어요.' : 'It is kept for 30 days. Open the folder\'s working copy again and see it in its terminal with git log --glob=refs/kept/.'
+  } else if (n.kind === 'trash-full') {
+    // (nothing in the trash goes before its 30 days — what is there is what only this PC had)
+    const gb = (Number(n.bytes) || 0) / 1024 ** 3
+    const size = gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.max(1, Math.round((Number(n.bytes) || 0) / 1024 ** 2))} MB`
+    title = ko ? `앱 휴지통이 ${size}까지 찼어요` : `The app's trash holds ${size}`
+    body = ko ? '이 PC 에만 있던 파일이라 30일이 지나야 저절로 비워져요. 작업실의 「휴지통」에서 필요 없는 것을 지워 주세요.' : 'These are files only this PC had, so they go by themselves only after 30 days. Delete what you do not need from "Trash" in the workroom.'
+  } else if (n.kind === 'left') {
+    title = ko ? `「${t}」 — 이 PC 에 남아 있던 변경이 새 변형으로 올라왔어요` : `"${t}" — the changes left on this PC came up as a new variation`
+    body = n.newVariation?.title || ''
+  } else if (n.kind === 'trashed' && n.kept) {
+    // (moved without anything else to say — what only this PC had of a copy whose seat went, a folder left behind: never silently)
+    title = ko ? `「${t || '작업본'}」 — 이 PC 에만 있던 파일 ${n.kept}개를 앱 휴지통으로 옮겼어요` : `"${t || 'Working copy'}" — ${n.kept} files only this PC had were moved to the app's trash`
+    body = ko ? '30일 동안 남아 있어요. 작업실의 「휴지통 열기」로 볼 수 있어요.' : 'They stay for 30 days. Open them with "Open trash" in the workroom.'
+    if (names) body = `${body} ${ko ? `확인이 필요한 파일(${names})은 앱 휴지통에 30일 동안 남아 있어요.` : `The files to check (${names}) stay in the app's trash for 30 days.`}`
+  } else if (n.kind === 'released' && n.kept) {
+    title = ko ? `「${t}」을 돌려놓았어요 — 이 PC 에만 있던 파일 ${n.kept}개는 앱의 휴지통에 30일 동안 둬요` : `"${t}" was given back — ${n.kept} files only this PC had are kept in the app's trash for 30 days`
+    if (names) body = ko ? `확인이 필요한 파일(${names})은 앱 휴지통에 30일 동안 남아 있어요.` : `The files to check (${names}) stay in the app's trash for 30 days.`
+  } else return
+  ;(global.__pglNotices ||= []).push({ kind: `seat-${n.kind}`, title, body })
+  try { const { Notification } = require('electron'); if (Notification.isSupported()) new Notification({ title, body }).show() } catch { /* no notifications here */ }
+}
+// the system's terminal at a folder: a fixed program per platform, the folder its only argument (or its working folder) — nothing the
+// server sent is run
+function terminalAt(dir) {
+  const { spawn } = require('node:child_process')
+  const fs = require('node:fs')
+  const go = (cmd, args, opts = {}) => new Promise((resolve) => {
+    let child
+    try { child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false, ...opts }) } catch { return resolve(false) }
+    child.on('error', () => resolve(false))
+    child.on('spawn', () => { child.unref(); resolve(true) })
+  })
+  if (process.platform === 'darwin') return go('open', ['-a', 'Terminal', dir])
+  if (process.platform === 'win32') {
+    const wt = path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WindowsApps', 'wt.exe')
+    // (either terminal is told not to run a program of that folder for a command typed there: a git.bat or a claude.cmd in the working copy
+    // never stands in for the real one)
+    const env = { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' }
+    if (process.env.LOCALAPPDATA && fs.existsSync(wt)) return go(wt, ['-d', dir], { env })
+    // (a detached child gets a console window of its own on Windows: cmd in the folder)
+    return go(process.env.ComSpec || 'cmd.exe', ['/K'], { cwd: dir, env })
+  }
+  return (async () => {
+    for (const [cmd, args] of [['x-terminal-emulator', ['--working-directory', dir]], ['gnome-terminal', ['--working-directory', dir]], ['konsole', ['--workdir', dir]]]) {
+      if (CLIS.which(cmd, CLIS.augmentedPath()) && await go(cmd, args, { cwd: dir })) return true
+    }
+    return false
+  })()
+}
+ipcMain.handle('pgl:seats:list', (e) => (fromServerPage(e) ? seatEngine()?.list() || [] : []))
+ipcMain.handle('pgl:seats:kept', (e, folderId) => (fromServerPage(e) ? seatEngine()?.keptOf(VID.test(String(folderId || '')) ? String(folderId) : null) || [] : []))
+ipcMain.handle('pgl:seats:leftovers', (e) => (fromServerPage(e) ? seatEngine()?.leftovers() || [] : []))
+// wait until this computer holds the variation (after the page asked the server for it)
+ipcMain.handle('pgl:seats:open', async (e, id) => {
+  if (!fromServerPage(e)) return { ok: false, why: 'denied' }
+  const s = seatEngine()
+  if (!s) return { ok: false, why: 'not_linked' }
+  const vid = vidOf(id)
+  return vid ? s.open(vid) : { ok: false, why: 'invalid' }
+})
+ipcMain.handle('pgl:seats:reveal', async (e, id) => {
+  if (!fromServerPage(e)) return { ok: false, why: 'denied' }
+  const dir = seatEngine()?.pathOf(vidOf(id))
+  if (!dir) return { ok: false, why: 'not_here' }
+  if (process.env.PGL_DESKTOP_EXTERNAL === 'log') { (global.__pglRevealed ||= []).push(dir); return { ok: true } }
+  const err = await shell.openPath(dir).catch((x) => x.message)
+  return err ? { ok: false, why: 'folder_missing' } : { ok: true }
+})
+ipcMain.handle('pgl:seats:terminal', async (e, id) => {
+  if (!fromServerPage(e)) return { ok: false, why: 'denied' }
+  const dir = seatEngine()?.pathOf(vidOf(id))
+  if (!dir) return { ok: false, why: 'not_here' }
+  if (process.env.PGL_DESKTOP_EXTERNAL === 'log') { (global.__pglTerminals ||= []).push(dir); return { ok: true } }
+  return (await terminalAt(dir)) ? { ok: true } : { ok: false, why: 'no_terminal' }
+})
+ipcMain.handle('pgl:seats:save-now', async (e, id) => {
+  if (!fromServerPage(e)) return { ok: false, why: 'denied' }
+  const s = seatEngine()
+  return s ? s.saveNow(vidOf(id)) : { ok: false, why: 'not_linked' }
+})
+ipcMain.handle('pgl:seats:release', async (e, id) => {
+  if (!fromServerPage(e)) return { ok: false, why: 'denied' }
+  const s = seatEngine()
+  return s ? s.release(vidOf(id)) : { ok: false, why: 'not_linked' }
+})
+ipcMain.handle('pgl:seats:auto', (e, id, on) => {
+  if (!fromServerPage(e)) return { ok: false, why: 'denied' }
+  const s = seatEngine()
+  return s ? s.setAuto(vidOf(id), on === true) : { ok: false, why: 'not_linked' }
+})
+// 「휴지통 열기」: the app's trash for working copies (what git did not carry, copies given back or let go — 30 days) in Finder · Explorer
+ipcMain.handle('pgl:seats:open-trash', async (e) => {
+  if (!fromServerPage(e)) return { ok: false, why: 'denied' }
+  const s = seatEngine()
+  if (!s) return { ok: false, why: 'not_linked' }
+  const dir = s.trashDir()
+  try { require('node:fs').mkdirSync(dir, { recursive: true }) } catch { /* opened as it is */ }
+  if (process.env.PGL_DESKTOP_EXTERNAL === 'log') { (global.__pglRevealed ||= []).push(dir); return { ok: true } }
+  const err = await shell.openPath(dir).catch((x) => x.message)
+  return err ? { ok: false, why: 'folder_missing' } : { ok: true }
+})
+// 「남은 변경 버리기」: only after the person's yes in a system dialog (the files still go to the app's trash for 30 days)
+ipcMain.handle('pgl:seats:drop-left', async (e, id) => {
+  if (!fromServerPage(e)) return { ok: false, why: 'denied' }
+  const s = seatEngine()
+  if (!s) return { ok: false, why: 'not_linked' }
+  const vid = vidOf(id)
+  const left = s.leftovers().find((x) => x.variationId === vid)
+  if (!left) return { ok: false, why: 'not_left' }
+  const ko = settings.get().lang !== 'en'
+  const message = ko ? `「${left.title}」 — 이 PC 에 남은 변경을 버릴까요?` : `Discard the changes of "${left.title}" left on this PC?`
+  const detail = ko ? '서버에 올리지 못한 변경이에요. 버려도 30일 동안 앱의 휴지통에 남아요.' : 'They could not be uploaded. They stay in the app\'s trash for 30 days.'
+  let yes = false
+  const t = testSeats()
+  if (t) { (global.__pglSeatDialogs ||= []).push({ message, detail }); yes = t.confirm === 'yes' } else {
+    if (win) { if (win.isMinimized()) win.restore(); win.show() }
+    const r = await dialog.showMessageBox(win || undefined, { type: 'warning', buttons: ko ? ['버리기', '취소'] : ['Discard', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true, message, detail })
+    yes = r.response === 0
+  }
+  if (!yes) return { ok: false, why: 'cancelled' }
+  return s.dropLeft(vid)
+})
+
 // ---------- the tray icon and the count of Home cards waiting (tray.js · badge.js) ----------
 // The web app counts the cards (src/browserNotify.js setBadge) and sends the number over the preload's bridge (pglDesktop.setBadge):
 // the Dock (macOS) or the launcher (Linux, where it has one), the taskbar button's overlay (Windows), and the tray icon everywhere —
@@ -644,5 +916,11 @@ function openHome() {
 }
 // only the chosen server's own pages, in the main window, say the count
 ipcMain.on('pgl:badge', (e, n) => { if (fromServerPage(e)) trayBadge?.set(n) })
+// a panel app's link (src/components/PanelFrame.vue — a sandboxed app in the page): the system browser, never this window
+ipcMain.on('pgl:open-outside', (e, url) => { if (fromServerPage(e) && /^https?:/i.test(String(url || ''))) openExternal(String(url).slice(0, 4000)) })
 
-app.on('before-quit', () => { browserHost?.quit(); stopRunner(); trayBadge?.destroy() })
+app.on('before-quit', () => { runnerLog('[app] quit'); browserHost?.quit(); stopRunner(); trayBadge?.destroy() })
+// (the log's last lines at once — logFile.js gathers them for a moment)
+app.on('will-quit', () => { journal?.flushSync() })
+// a process of the app's own ending (the GPU, a utility, a helper) — for afterwards; a page's own is told where it is (above · host.js)
+app.on('child-process-gone', (_e, d) => runnerLog(`[app] ${String(d?.type || 'child')} process gone: ${String(d?.reason || 'unknown').slice(0, 30)}${Number.isFinite(d?.exitCode) ? ` (exit ${d.exitCode})` : ''}${d?.name ? ` · ${String(d.name).slice(0, 40)}` : ''}`))

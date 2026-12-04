@@ -17,11 +17,12 @@ import { readableFolderIds } from './service.js'
 import { withTenant, tenants } from '../tenant.js'
 import { discover as discoverKit } from './kit.js'
 import { summaries as refSummaries, slotsOf, underSlot } from './refs.js'
+import { readAs, extractLegacy } from '../legacyOffice.js'
 
-const DOC = /\.(md|markdown|txt|csv|docx|xlsx|pptx|hwpx|pdf)$/i
+const DOC = /\.(md|markdown|txt|csv|docx|xlsx|pptx|hwpx|pdf|doc|xls|ppt)$/i
 export const kindOf = (p) => (String(p).split('.').pop() || '').toLowerCase()
 const isDoc = (p) => DOC.test(p)
-const DOC_KINDS = ['md', 'markdown', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'hwpx', 'pdf']
+const DOC_KINDS = ['md', 'markdown', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'hwpx', 'pdf', 'doc', 'xls', 'ppt']
 // full-text tier thresholds (approved 2026-10-24)
 export const FULLTEXT = { docs: 200, cardTokens: 12000, textBytes: 5 * 1024 * 1024 }
 const MEMENTO = process.env.PRO_MEMENTO_URL || 'http://127.0.0.1:8005'
@@ -37,7 +38,9 @@ const strip = (xml) => xml.replace(/<\/(w:p|a:p|hp:p|si|row)>/g, '\n').replace(/
 // plain text of a document blob, with a page count where the format has one. The Office and
 // Hangul formats are zip packages read with jszip (the server image has no unzip: before, every
 // docx/pptx/xlsx/hwpx came out empty in production — no card, no keywords, "바이너리"); PDF needs
-// poppler's pdftotext (in the image since 2026-11-23).
+// poppler's pdftotext (in the image since 2026-11-23). The old binary Office files (.doc · .xls · .ppt —
+// lib/legacyOffice.js, 2026-12-03) are told by their bytes: an OLE file under any name, a renamed package
+// as the package. encrypted: a file its format locks with a password.
 const PARTS = {
   docx: (n) => n === 'word/document.xml',
   pptx: (n) => /^ppt\/slides\/slide\d+\.xml$/.test(n),
@@ -64,7 +67,11 @@ const readCapped = (f, cap) => new Promise((resolve) => {
   st.on('error', () => end(null))
 })
 export async function extract(name, buf) {
-  const ext = kindOf(name)
+  const ext = readAs(kindOf(name), buf)
+  if (ext === 'ole') {
+    const r = await extractLegacy(buf)
+    return { text: r.text, pages: r.pages, ...(r.encrypted ? { encrypted: true } : {}), ...(r.failed ? { failed: r.failed } : {}) }
+  }
   if (['md', 'markdown', 'txt', 'csv'].includes(ext)) { const t = buf.toString('utf8'); return { text: t, pages: Math.max(1, Math.ceil(t.length / 1800)) } }
   if (PARTS[ext]) {
     const zip = await JSZip.loadAsync(buf).catch(() => null)
@@ -103,6 +110,25 @@ export function cardsSoon(folder, ms = 60_000) {
   cardTimers.set(folder.id, t)
 }
 
+// A folder's index brought up to date a moment after a run of changes (a folder going up request by request — routes/folders.js
+// files/batch): one run at a time per folder; changes during a run make one more run after it, never more.
+const later = new Map() // folder id → {timer, running, again, folder}
+export function reindexSoon(folder, ms = 600) {
+  let s = later.get(folder.id)
+  if (!s) later.set(folder.id, (s = { timer: null, running: false, again: false, folder }))
+  s.folder = folder
+  if (s.running) { s.again = true; return }
+  clearTimeout(s.timer)
+  s.timer = setTimeout(async () => {
+    s.timer = null
+    s.running = true
+    try { await reindex(s.folder) } catch (e) { console.warn('[folders] index', s.folder.slug, e.message) }
+    s.running = false
+    if (s.again) { s.again = false; reindexSoon(s.folder, ms) } else if (!s.timer) later.delete(folder.id)
+  }, ms)
+  s.timer.unref?.()
+}
+
 let kitMissing = 0
 export async function reindex(folder, { cards = true } = {}) {
   const ref = folder.default_branch
@@ -132,7 +158,7 @@ async function updateState(folder, extra = {}) {
   const [s] = await q(`select count(*)::int as files, count(card)::int as cards, coalesce(sum(size),0)::bigint as size,
                          count(*) filter (where kind = any($2))::int as docs,
                          coalesce(sum(length(card->>'abstract')),0)::int as card_chars, coalesce(sum(length(body)),0)::bigint as text_bytes
-                       from pro_folder_files where folder_id=$1`, [folder.id, ['md', 'markdown', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'hwpx', 'pdf']])
+                       from pro_folder_files where folder_id=$1`, [folder.id, DOC_KINDS])
   const [{ settings }] = await q('select settings from pro_folders where id=$1', [folder.id])
   const fulltext = !!settings?.fulltext || s.docs > FULLTEXT.docs || s.card_chars / 1.5 > FULLTEXT.cardTokens || Number(s.text_bytes) > FULLTEXT.textBytes
   const state = folder.kind === 'linked' && !s.cards ? 'list' : 'cards'
@@ -168,13 +194,18 @@ function cardQueue(folder, { only } = {}) {
 // docx/pptx/xlsx/hwpx came out empty): their cards are made again after a start. One still unreadable
 // (a scanned PDF) is only read again — nothing goes to the model without text.
 const UNREAD = ['본문을 읽지 못했어요', "Couldn't read the text"]
+// a file the old-format reader refused (lib/legacyOffice.js extractLegacy failed): kept apart from UNREAD — never read again at a start
+export const UNPARSED = ['본문을 꺼낼 수 없는 파일이에요', "The text can't be taken out of this file"]
+// the reader's answers that say nothing about the file (lib/legacyOffice.js extractLegacy): tried again at the next indexing
+export const RETRY = new Set(['busy', 'timeout', 'worker'])
 // Only this server's folders: the companies it serves (behind the ProcessGPT gateway, any) and
 // repositories on this machine — another server on the same database keeps its own.
 export async function retryUnreadCards() {
   const served = config.tenantFromHeader ? null : tenants()
   const rows = await q(`select distinct f.id, f.tenant_id, f.repo_path from pro_folder_files x join pro_folders f on f.id=x.folder_id
-                         where x.card is null and x.card_error = any($1) and x.kind = any($2) and f.kind <> 'linked' and ($3::text[] is null or f.tenant_id = any($3))`,
-  [UNREAD, ['docx', 'xlsx', 'pptx', 'hwpx', 'pdf'], served])
+                         where x.card is null and x.card_error = any($1) and x.kind = any($2) and f.kind <> 'linked' and ($3::text[] is null or f.tenant_id = any($3))
+                           and not (coalesce(f.settings, '{}'::jsonb) ? 'trash')`,
+  [UNREAD, ['docx', 'xlsx', 'pptx', 'hwpx', 'pdf', 'doc', 'xls', 'ppt'], served])
   let n = 0
   for (const r of rows) {
     if (!(await fs.stat(path.join(r.repo_path, '.git')).catch(() => fs.stat(path.join(r.repo_path, 'HEAD')).catch(() => null)))) continue
@@ -198,11 +229,19 @@ const CHANGE_PROMPT_EN = 'Say what a variation of a shared folder changed compar
 
 async function makeCard(folder, row) {
   const buf = await G.git(folder.repo_path, ['cat-file', 'blob', row.sha], { buffer: true })
-  const { text, pages } = await extract(row.path, buf)
+  const { text, pages, failed, encrypted } = await extract(row.path, buf)
   const [{ index_state }] = await q('select index_state from pro_folders where id=$1', [folder.id])
   const body = index_state?.fulltext ? text : null
+  // what may pass (the reader was busy, ran out of time — the server under load —, or could not start): not marked, so the next indexing
+  // reads it again — one overloaded moment must not hide a real file for good
+  if (RETRY.has(failed)) return
   if (!text.trim()) {
-    await q('update pro_folder_files set card=null, card_sha=$3, card_error=$4, body=$5 where folder_id=$1 and path=$2', [folder.id, row.path, row.sha, L('본문을 읽지 못했어요', "Couldn't read the text"), body])
+    // (a file the old-format reader refused for what it is — damaged, too large, not Word · Excel · PowerPoint, locked with a password, or
+    // breaking the parser: done, with that reason; not one of UNREAD, so a start does not read it again — the same bytes would fail the same
+    // way. A new version of the file is read as any change is.)
+    const why = failed || (encrypted ? 'encrypted' : null)
+    await q('update pro_folder_files set card=null, card_sha=$3, card_error=$4, body=$5 where folder_id=$1 and path=$2', [folder.id, row.path, row.sha,
+      why ? `${L(...UNPARSED)} (${why})` : L(...UNREAD), body])
     return
   }
   const head = text.slice(0, 3500), tail = text.length > 5000 ? text.slice(-1200) : ''

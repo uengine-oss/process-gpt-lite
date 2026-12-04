@@ -2,10 +2,14 @@
 // 일 하나: 메일 · 채팅에서 불린 다른 이름, 메일에 오간 양식, 일 정의(SKILL.md 모양, kind: task)와 고정.
 // 정의 편집 · 양식에서 초안 · 고정은 관리자만. hideHeader: 바깥 틀(SidePanel)이 이름을 보일 때 이름 줄을 빼고 태그만.
 // 방법 후보(v0.3 §10, OntoWays): 같은 일을 사람마다 다르게 하는 방법 — 고른 방법이 스킬이 되면 정의를 다시 불러온다.
-// emits changed({kind:'definition'|'pin'|'skill', ...})
+// 순서(녹화 rec-1815 「중요한 건 얘에 대한 설정 · 실제 일을 어떻게 할 건지」): 일하는 방법(누가 · 에이전트 — 레인에서 / 이 일만 · 스킬 ·
+// 템플릿 폴더) → 무조건 하는 일(고정)과 그 뜻 → 양식 → 체크포인트(완료 기준 — 목록 하나, OntoStepSettings) → AI 판단 · 근거 · 다른 이름 · 방법 후보 →
+// 접힌 「일 정의 원문」(이 기기에 열림 상태 기억). 레인 설정은 레인 시트(OntoLaneSheet)에서 — emit lane(role).
+// procKey: 지금 고른 프로세스(그 프로세스의 레인을 읽는다 — GET /ontology/processes/:proc/lanes). call: 개발용 가짜 응답(?mock=…)을 쓸 때.
+// emits changed({kind:'definition'|'pin'|'skill'|'settings', ...}) · lane(role)
 import { ref, computed, watch } from 'vue'
 import { safeMarkdown } from '../../safeMarkdown.js'
-import { api } from '../../api.js'
+import { api as realApi } from '../../api.js'
 import { HOW_KO } from './fmt.js'
 import OntoWhenReason from './OntoWhenReason.vue'
 import OntoWays from './OntoWays.vue'
@@ -14,10 +18,14 @@ import OntoTaskAi from './OntoTaskAi.vue'
 import OntoForms from './OntoForms.vue'
 import OntoSkillView from './OntoSkillView.vue'
 import OntoTaskAgent from './OntoTaskAgent.vue'
+import OntoStepSettings from './OntoStepSettings.vue'
+import Icon from '../Icon.vue'
 import { ACT_KO, RUNNER_KO, AUTONOMY_KO, validFromOf, dayKo, EUL } from './ontoText.js'
+import { modeKo, laneBadge, readOpen, writeOpen, stepRunner, laneOfTask } from './formal.js'
 
-const props = defineProps({ taskKey: { type: String, required: true }, admin: Boolean, hideHeader: Boolean })
-const emit = defineEmits(['changed'])
+const props = defineProps({ taskKey: { type: String, required: true }, admin: Boolean, hideHeader: Boolean, procKey: { type: String, default: '' }, call: { type: Function, default: null } })
+const emit = defineEmits(['changed', 'lane'])
+const api = (...a) => (props.call || realApi)(...a)
 const d = ref(null)
 const err = ref('')
 const loading = ref(true)
@@ -42,7 +50,15 @@ async function load() {
   } catch (e) { err.value = e.message; d.value = null } finally { loading.value = false }
 }
 watch(() => props.taskKey, load, { immediate: true })
-
+// 이 일의 레인(그 프로세스에서 이 일의 역할): 누가 · 에이전트 순서 · 템플릿 폴더
+const lanes = ref(null)
+async function loadLanes() {
+  lanes.value = null
+  if (!props.procKey) return
+  try { lanes.value = await api(`/ontology/processes/${encodeURIComponent(props.procKey)}/lanes`) } catch { lanes.value = null }
+}
+watch(() => props.procKey, loadLanes, { immediate: true })
+defineExpose({ reload: () => { load(); loadLanes() } })
 const t = computed(() => d.value?.task || {})
 const p = computed(() => d.value?.parsed || {})
 // 일 이름과 똑같은 말은 「다른 이름」이 아니다. 개인 습관의 원래 말(act habit)은 회사 화면에 보이지 않는다(design-v0.3 §3.4)
@@ -111,7 +127,68 @@ async function applyPin() {
 }
 // a way became this task's skill: its definition now lists it
 async function skilled(x) { await load(); note.value = ''; emit('changed', { kind: 'skill', key: props.taskKey, name: x.name }) }
-defineExpose({ reload: load })
+
+// ---------- 일하는 방법 ----------
+// (검토 N6) 이 일이 도는 레인: 레인마다의 steps[](서버가 그 프로세스의 흐름 — 고친 역할 반영 — 으로 센 일)에서 일 키로, 없으면 역할 이름(없으면
+// 「담당자」)으로 — 그래프의 역할만으로 찾으면 역할 없는 일 · 「역할 바꾸기」로 고친 일이 레인을 못 찾았다(formal.js laneOfTask)
+const lane = computed(() => laneOfTask(lanes.value?.lanes || [], props.taskKey, t.value.role))
+const laneRole = computed(() => lane.value?.role || t.value.role || '')
+const laneB = computed(() => (lane.value ? laneBadge(lane.value) : null))
+const procFolders = computed(() => lanes.value?.processFolders || [])
+// 이 일만 따로 정함(일 정의 머리말 lane: own, 또는 agent: local:*)이면 그것이 레인보다 먼저 — 「이 일만 따로 정하기」 · 「레인 따르기」
+// (PUT …/settings {lane:'own'|'follow'})
+const ownAgent = computed(() => p.value.lane === 'own' || !!p.value.local)
+async function setLane(v) {
+  if (!props.admin || busy.value) return
+  busy.value = 'lane'; err.value = ''
+  try {
+    const r = await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/settings`, { method: 'PUT', body: { lane: v, ...(props.procKey ? { proc: props.procKey } : {}) } })
+    if (r?.task) { d.value = r; text.value = r.definition || '' } else await load()
+    loadLanes()
+    emit('changed', { kind: 'settings', key: props.taskKey })
+  } catch (e) { err.value = e.message } finally { busy.value = '' }
+}
+// 누가(이 일): 사람 / AI 초안 먼저 / AI 끝까지 — 실제로 돌 것(formal.js stepRunner: 서버가 주는 effectiveMode, 없으면 lanes.js 와 같은 풀이).
+// 이 일이 레인을 따르고 그 레인(프로세스 · 회사)이 정해 두었으면 레인이 정한다 — 여기서는 바꾸지 않고(눌러도 돌지 않으니까) 「레인에서 정해요 —
+// 레인 설정 열기」, 이 일만 다르게 하려면 「이 일만 따로 정하기」. 이 일이 스스로 정하거나 레인에 정한 것이 없으면 고른 것이 돈다(아래 setRunner).
+const RUN3 = [{ key: 'person', ko: '사람' }, { key: 'draft', ko: 'AI 초안 먼저' }, { key: 'agent', ko: 'AI 끝까지' }]
+// (what the server says this step runs as in this process: the settings answer's effective (PUT …/settings?proc=), else this step on its
+// lane (GET …/lanes → lanes[].steps[{task, effectiveMode, from}]) — lanes.js effectiveFor · laneModes. 'mixed' is a lane's, never a step's)
+const stepEff = computed(() => {
+  const e = d.value?.effective?.task === props.taskKey && d.value.effective.proc === props.procKey ? d.value.effective : (lane.value?.steps || []).find((x) => x.task === props.taskKey)
+  return e && e.effectiveMode && e.effectiveMode !== 'mixed' ? e : null
+})
+const runner = computed(() => stepRunner({ runner: p.value.runner, own: ownAgent.value || stepEff.value?.from === 'task', lane: lane.value, effective: stepEff.value?.effectiveMode || null }))
+const run3 = computed(() => runner.value.mode)
+const runFromLane = computed(() => runner.value.fromLane)
+// (in a process, who does a step is first that process's own say — refine.js set_runner; a step moved from Classic or made by words carries
+// one in its 새 프로세스 row — and only then its definition: so in a process the choice is kept as the process's say for this step (one row
+// in 「고친 기록」, undone there); without a process, on the definition)
+async function setRunner(k) {
+  if (!props.admin || busy.value || k === run3.value || runFromLane.value) return
+  busy.value = 'runner'; err.value = ''
+  try {
+    if (props.procKey) {
+      const ko = RUN3.find((x) => x.key === k)?.ko || k
+      await api('/ontology/edit/apply', { method: 'POST', body: { proc: props.procKey, words: `단계 패널에서 「${props.taskKey}」의 누가를 「${ko}」로`, ops: [{ op: 'set_runner', args: { task: props.taskKey, runner: k } }] } })
+      await load()
+    } else {
+      const r = await api(`/ontology/tasks/${encodeURIComponent(props.taskKey)}/settings`, { method: 'PUT', body: { runner: k } })
+      if (r?.task) { d.value = r; text.value = r.definition || '' } else await load()
+    }
+    await loadLanes()
+    note.value = ''
+    emit('changed', { kind: 'settings', key: props.taskKey })
+  } catch (e) { err.value = e.message } finally { busy.value = '' }
+}
+function onSettings(view) {
+  if (view?.task) { d.value = view; text.value = view.definition || '' }
+  emit('changed', { kind: 'settings', key: props.taskKey })
+}
+const checkList = computed(() => p.value.checkpoints || [])
+// 일 정의 원문: 접어 두고 이 기기에 기억
+const defOpen = ref(readOpen('onto.taskDefOpen', false))
+watch(defOpen, (v) => writeOpen('onto.taskDefOpen', v))
 </script>
 
 <template>
@@ -124,24 +201,67 @@ defineExpose({ reload: load })
         <h3>{{ t.name || t.key }}</h3></template>
         <div class="meta">
           <span v-if="t.role" class="tag">{{ t.role }}</span>
-          <span v-if="p.runner" class="tag" :class="p.runner">{{ RUNNER_KO[p.runner] }}</span>
+          <span v-if="p.runner" class="tag" :class="run3 === 'person' ? 'person' : 'agent'">{{ RUN3.find((r) => r.key === run3)?.ko }}</span>
           <span v-if="t.pinned" class="tag pin" data-testid="onto-task-pinned">고정</span>
           <span v-if="t.status === 'retired'" class="tag ret">은퇴함</span>
           <small v-if="t.n">{{ t.n }}번 나왔어요</small>
         </div>
       </header>
 
-      <!-- AI 판단: 맡길 수 있는지 · 사람이 꼭 해야 하는지(지도 색과 같은 말) -->
-      <OntoTaskAi :task-key="taskKey" :admin="admin" @changed="emit('changed', { kind: 'candidate', key: taskKey })" />
+      <!-- 일하는 방법: 누가 · 에이전트(레인에서 / 이 일만) · 스킬 · 템플릿 폴더 -->
+      <div class="sec how" data-testid="onto-task-how">
+        <h4>일하는 방법</h4>
+        <div class="hrow stack">
+          <span class="hk">누가</span>
+          <div class="seg3" role="radiogroup" aria-label="누가 해요" data-testid="onto-task-runner" :data-runner="run3" :data-from-lane="runFromLane ? '1' : '0'">
+            <button v-for="r in RUN3" :key="r.key" role="radio" class="press" :aria-checked="run3 === r.key" :class="{ on: run3 === r.key }" :disabled="!admin || !!busy || runFromLane" :data-testid="`onto-task-runner-${r.key}`" @click="setRunner(r.key)">{{ r.ko }}</button>
+          </div>
+        </div>
+        <small v-if="runFromLane" class="hint" data-testid="onto-task-runner-lane">레인에서 정해요 — <button class="lnk press" data-testid="onto-task-runner-lane-open" @click="emit('lane', laneRole)">레인 「{{ laneRole }}」 설정 열기</button><template v-if="admin"> · 이 일만 다르게 하려면 「이 일만 따로 정하기」</template></small>
+        <div class="hrow top">
+          <span class="hk">에이전트</span>
+          <div class="hv">
+            <template v-if="ownAgent">
+              <span class="src own" data-testid="onto-task-lane-own">이 일만</span>
+              <OntoTaskAgent :task-key="taskKey" :parsed="p" :admin="admin" :call="call" :proc-key="procKey" @saved="load(); loadLanes(); emit('changed', { kind: 'definition', key: taskKey })" />
+              <small v-if="lane" class="hint">레인 「{{ laneRole }}」 설정보다 이것이 먼저예요.</small>
+            </template>
+            <template v-else>
+              <span class="src">레인에서</span>
+              <span v-if="laneB" class="lsum" data-testid="onto-task-lane-summary">{{ modeKo(lane.mode) }}<template v-if="laneB.agents"> · {{ laneB.agents }}</template></span>
+              <span v-else class="lsum muted">{{ procKey ? '이 레인은 아직 정하지 않았어요 — 사람이 해요' : '프로세스를 고르면 그 레인 설정이 보여요' }}</span>
+            </template>
+            <span class="links">
+              <button v-if="laneRole && procKey" class="lnk press" data-testid="onto-task-lane-open" @click="emit('lane', laneRole)">레인 「{{ laneRole }}」 설정</button>
+              <button v-if="admin && !ownAgent" class="lnk press" :disabled="!!busy" data-testid="onto-task-own-agent" @click="setLane('own')">이 일만 따로 정하기</button>
+              <button v-if="admin && ownAgent && p.lane === 'own'" class="lnk press" :disabled="!!busy" data-testid="onto-task-follow-lane" @click="setLane('follow')">레인 설정 따르기</button>
+            </span>
+          </div>
+        </div>
+        <!-- a skill opens: what it does (Lite's step skills), its SKILL.md (the company's), and the form's format rules (OntoSkillView) -->
+        <div v-if="p.skills?.length || usedForm" class="hrow top">
+          <span class="hk">스킬</span>
+          <div class="chips">
+            <button v-for="s in p.skills" :key="s" class="sk press" data-testid="onto-skill-chip" :data-skill="s" title="스킬 열어 보기" @click="skillOpen = { name: s }">{{ s }}</button>
+            <button v-if="usedForm" class="sk fmt press" data-testid="onto-skill-chip" data-skill="format" :title="`「${usedForm}」 양식의 형식 규칙`" @click="skillOpen = { format: { task: taskKey, form: usedForm } }">형식 규칙 · {{ usedForm.replace(/\.[a-z0-9]+$/i, '') }}</button>
+          </div>
+        </div>
+        <div v-if="procKey" class="hrow top">
+          <span class="hk">템플릿 폴더</span>
+          <div class="chips" data-testid="onto-task-folders">
+            <span v-for="x in procFolders" :key="`p-${x.folderId}`" class="fchip" title="프로세스 전체"><Icon name="folder" :size="12" />{{ x.label }}</span>
+            <span v-for="x in lane?.folders || []" :key="`l-${x.folderId}`" class="fchip"><Icon name="folder" :size="12" />{{ x.label }}</span>
+            <small v-if="!procFolders.length && !(lane?.folders || []).length" class="muted sm">없음 — 레인 설정에서 더해요</small>
+          </div>
+        </div>
+      </div>
 
-      <!-- 근거: 이 일로 읽힌 메일 · 대화 하나하나 -->
-      <OntoEvidence :task-key="taskKey" />
-
-      <!-- 고정 -->
-      <div v-if="admin" class="pinrow sec">
+      <!-- 무조건 하는 일(고정): 뜻을 한 줄로 -->
+      <div class="pinrow sec" data-testid="onto-task-pin">
         <div class="pr">
-          <div class="pt"><b>고정</b><small>{{ t.pinned ? '스냅샷이 이 일을 늘 지나가요.' : '고정하면 확률이 낮아도 늘 이 일을 지나가요.' }}</small></div>
-          <button class="sw press" role="switch" :aria-checked="!!t.pinned" :class="{ on: t.pinned, pending: pinOpen }" data-testid="onto-pin-toggle" @click="togglePin"><span /></button>
+          <div class="pt"><b>무조건 하는 일(고정)</b><small>{{ t.pinned ? '켜져 있어요 — 이 프로세스의 건은 늘 이 단계를 거쳐요. 지도가 돌아가는 길을 찾아도 건너뛰지 않아요.' : '켜면 확률이 낮아도 이 프로세스의 건은 늘 이 단계를 거쳐요(꼭 하는 단계).' }}</small></div>
+          <button v-if="admin" class="sw press" role="switch" :aria-checked="!!t.pinned" :class="{ on: t.pinned, pending: pinOpen }" data-testid="onto-pin-toggle" @click="togglePin"><span /></button>
+          <span v-else class="tag" :class="{ pin: t.pinned }">{{ t.pinned ? '고정' : '고정 아님' }}</span>
         </div>
         <div v-if="pinOpen" class="pinform">
           <OntoWhenReason v-model:reason="pinReason" v-model:date="pinDate" :placeholder="t.pinned ? '고정을 푸는 이유(선택)' : '고정하는 이유(선택)'" />
@@ -152,6 +272,18 @@ defineExpose({ reload: load })
         </div>
         <small v-if="pinNote" class="ok" data-testid="onto-pin-note">{{ pinNote }}</small>
       </div>
+
+      <!-- 메일에서 본 양식: 이 일이 쓰는 양식(정해 둔 · 자동), 어디서 왔는지, 이음오피스로 열기, 형식 규칙(OntoForms) -->
+      <OntoForms :task-key="taskKey" :admin="admin" @loaded="(x) => (usedForm = x?.chosen?.name || '')" @changed="(e) => emit('changed', e)" />
+
+      <!-- 체크포인트(완료 기준 — Definition of Done, Classic 의 checkpoints 와 같은 목록 하나) -->
+      <OntoStepSettings :task-key="taskKey" :checkpoints="checkList" :over="p.checkpointsOver || 0" :admin="admin" :call="call" @saved="onSettings" />
+
+      <!-- AI 판단: 맡길 수 있는지 · 사람이 꼭 해야 하는지(지도 색과 같은 말) -->
+      <OntoTaskAi :task-key="taskKey" :admin="admin" @changed="emit('changed', { kind: 'candidate', key: taskKey })" />
+
+      <!-- 근거: 이 일로 읽힌 메일 · 대화 하나하나 -->
+      <OntoEvidence :task-key="taskKey" />
 
       <!-- 다른 이름 -->
       <div v-if="labels.length" class="sec">
@@ -165,44 +297,31 @@ defineExpose({ reload: load })
         <button v-if="labels.length > 3" class="more press" @click="allLabels = !allLabels">{{ allLabels ? '접기' : `모두 보기 (${labels.length})` }}</button>
       </div>
 
-      <!-- 메일에서 본 양식: 이 일이 쓰는 양식(정해 둔 · 자동), 어디서 왔는지, 이음오피스로 열기, 형식 규칙(OntoForms) -->
-      <OntoForms :task-key="taskKey" :admin="admin" @loaded="(x) => (usedForm = x?.chosen?.name || '')" @changed="(e) => emit('changed', e)" />
-
-      <!-- 일 정의 -->
-      <div class="sec def">
+      <!-- 일 정의 원문(접어 둠 — 이 기기에 기억) -->
+      <div class="sec def" :class="{ shut: !defOpen }" data-testid="onto-task-def">
         <div class="dh">
-          <h4>일 정의</h4>
-          <span v-if="admin" class="seg">
+          <button class="fold press" :aria-expanded="defOpen" data-testid="onto-task-def-toggle" @click="defOpen = !defOpen"><Icon name="chevron" :size="12" class="fchev" :class="{ open: defOpen }" /><h4>일 정의 원문</h4></button>
+          <span v-if="admin && defOpen" class="seg">
             <button :class="{ on: mode === 'view' }" @click="mode = 'view'">보기</button>
             <button :class="{ on: mode === 'edit' }" data-testid="onto-def-edit" @click="mode = 'edit'">편집</button>
           </span>
         </div>
 
-        <template v-if="mode === 'view'">
+        <template v-if="!defOpen" />
+        <template v-else-if="mode === 'view'">
           <template v-if="hasDef">
             <p v-if="p.description" class="desc">{{ p.description }}</p>
             <dl class="kv">
               <dt>하는 사람</dt><dd>{{ RUNNER_KO[p.runner] || '사람' }}<template v-if="p.runner === 'agent'"> · {{ AUTONOMY_KO[p.autonomy] || p.autonomy }}</template></dd>
-              <!-- which agent does it: a server agent, or a CLI agent on the assignee's own computer (server lib/localAgents) -->
-              <template v-if="p.runner !== 'person' || p.local || admin"><dt>에이전트</dt><dd><OntoTaskAgent :task-key="taskKey" :parsed="p" :admin="admin" @saved="load(); emit('changed', { kind: 'definition', key: taskKey })" /></dd></template>
-              <!-- a skill opens: what it does (Lite's step skills), its SKILL.md (the company's), and the form's format rules (OntoSkillView) -->
-              <template v-if="p.skills?.length || usedForm"><dt>스킬</dt><dd class="chips">
-                <button v-for="s in p.skills" :key="s" class="sk press" data-testid="onto-skill-chip" :data-skill="s" title="스킬 열어 보기" @click="skillOpen = { name: s }">{{ s }}</button>
-                <button v-if="usedForm" class="sk fmt press" data-testid="onto-skill-chip" data-skill="format" :title="`「${usedForm}」 양식의 형식 규칙`" @click="skillOpen = { format: { task: taskKey, form: usedForm } }">형식 규칙 · {{ usedForm.replace(/\.[a-z0-9]+$/i, '') }}</button>
-              </dd></template>
               <template v-if="p.outputs?.length"><dt>내놓는 것</dt><dd><span v-for="(o, i) in p.outputs" :key="i" class="out">{{ outName(o) }}<small v-if="o.template"> · 양식 {{ o.template }}</small></span></dd></template>
             </dl>
-            <div v-if="p.checkpoints?.length" class="cps">
-              <span class="cl">지켜야 할 것</span>
-              <ul><li v-for="c in p.checkpoints" :key="c">{{ c }}</li></ul>
-            </div>
             <div v-if="p.instruction" class="body md" v-html="md(p.instruction)" />
           </template>
           <p v-else class="muted">아직 정의가 없어요. 지금은 사람이 하는 일로 실행해요.<template v-if="admin && withFile.length"> 메일에 오간 양식으로 초안을 만들 수 있어요.</template></p>
           <button v-if="admin && !hasDef" class="go wide press" :disabled="!!busy" data-testid="onto-def-draft" @click="draft">{{ busy === 'draft' ? '초안 만드는 중…' : '양식에서 초안 만들기' }}</button>
         </template>
 
-        <template v-else>
+        <template v-else-if="mode === 'edit'">
           <div class="edtools">
             <select v-if="withFile.length > 1" v-model="pick" class="sel" aria-label="양식">
               <option v-for="x in withFile" :key="x.pick" :value="x.pick">{{ x.name }}</option>
@@ -272,6 +391,32 @@ h4 small { font-weight: 400; color: var(--text-tertiary); margin-left: 4px; }
 
 .dh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .dh h4 { margin: 0; }
+.def.shut .dh { margin-bottom: 0; }
+.fold { display: inline-flex; align-items: center; gap: 6px; text-align: left; }
+.fchev { opacity: .55; transition: rotate .2s; }
+.fchev.open { rotate: 90deg; }
+/* 일하는 방법 */
+.how { display: flex; flex-direction: column; gap: 9px; }
+.how h4 { margin: 0; }
+.hrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.hrow.top { align-items: flex-start; }
+.hrow.stack { flex-direction: column; align-items: stretch; gap: 5px; }
+.hrow.stack .hk { width: auto; padding: 0; }
+.hk { flex: none; width: 64px; font-size: 12.5px; color: var(--text-secondary); padding-top: 2px; }
+.hv { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.src { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 9999px; background: var(--field-bg); color: var(--text-secondary); }
+.src.own { background: color-mix(in srgb, #7c3aed 22%, transparent); color: var(--text-primary); }
+.lsum { font-size: 13.5px; line-height: 1.45; }
+.lsum.muted { font-size: 12.5px; }
+.links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.lnk { font-size: 12.5px; color: var(--color-info); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--color-info) 40%, transparent); text-underline-offset: 2px; }
+.hint { font-size: 12px; color: var(--text-tertiary); line-height: 1.45; }
+.muted.sm { font-size: 12px; }
+.seg3 { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; gap: 2px; border-radius: 13px; background: var(--field-bg); }
+.seg3 button { min-height: 30px; padding: 0 4px; border-radius: 10px; font-size: 12.5px; color: var(--text-secondary); }
+.seg3 button.on { background: var(--ink); color: var(--ink-inverse); font-weight: 600; }
+.seg3 button:disabled:not(.on) { opacity: .6; cursor: default; }
+.fchip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12.5px; background: color-mix(in srgb, #2f9e6e 14%, var(--field-bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #2f9e6e 35%, transparent); }
 .seg { display: inline-flex; padding: 2px; border-radius: 9999px; background: var(--field-bg); flex: none; }
 .seg button { height: 26px; padding: 0 12px; border-radius: 9999px; font-size: 12px; color: var(--text-secondary); }
 .seg button.on { background: var(--ink); color: var(--ink-inverse); }

@@ -8,7 +8,8 @@
 //                Windows: conpty.node · pty.node), no debug symbols (.pdb), no other system's prebuilds
 //      (then one untimed start: a binary's first start is slow once — the signature check, Rosetta for an Intel app on Apple Silicon)
 //   2. hook    — `<app> --pgl-hook Stop <file>` (a Claude Code hook of a local run, runner/hook.js): the event is appended, no app starts
-//   3. pty     — the app as Node (ELECTRON_RUN_AS_NODE) loads runner/pty.js from inside app.asar and node-pty with it (Windows: from
+//   3. pty     — the app as Node (ELECTRON_RUN_AS_NODE) loads runner/runSettings.js (js-yaml in app.asar: a front matter's run keys left
+//                off) and runner/pty.js from inside app.asar and node-pty with it (Windows: from
 //                app.asar.unpacked; macOS: through the asar, its spawn-helper from app.asar.unpacked), and a terminal runs a program
 //                (Windows: ConPTY, a batch file through cmd.exe with awkward arguments — clis.startSpec), then a long-running one is
 //                stopped by kill
@@ -61,6 +62,16 @@ async function main() {
     return `${all.length} prebuild files`
   })
 
+  // the fuses the build flips (scripts/adhoc-sign.js FUSES — 0.2.6): cookies on disk sealed with the system's keychain
+  await check('fuses', async () => {
+    const { getCurrentFuseWire, FuseV1Options } = require('@electron/fuses')
+    const wire = await getCurrentFuseWire(MAC ? app : exe)
+    // (the wire's bytes: '1' on, '0' off)
+    const on = wire[FuseV1Options.EnableCookieEncryption] === '1'.charCodeAt(0)
+    must(on, `EnableCookieEncryption is ${String.fromCharCode(wire[FuseV1Options.EnableCookieEncryption])} — cookies on disk are not sealed`)
+    return 'EnableCookieEncryption on'
+  })
+
   // the first start of a binary is slow once (macOS checks its signature; on Apple Silicon, Rosetta translates an Intel app — over a
   // minute on a CI runner): it is done here, untimed, so the checks below measure the app
   await check('warm-up (first start)', () => {
@@ -99,6 +110,10 @@ async function main() {
 const path = require('node:path'); const fs = require('node:fs')
 const R = ${JSON.stringify(path.join(resources, 'app.asar', 'src', 'runner'))}
 const P = require(path.join(R, 'pty.js')); const C = require(path.join(R, 'clis.js'))
+// (runSettings.js — js-yaml packed with it: a template's run settings left off for a person who may not edit the folder)
+const RS = require(path.join(R, 'runSettings.js'))
+const left = RS.stripFront('---\\nname: x\\nhooks: {}\\n---\\nbody\\n')
+if (!left || left.text !== '---\\nname: x\\n---\\nbody\\n') { console.error('runSettings.js: ' + JSON.stringify(left)); process.exit(8) }
 const pty = P.load()
 if (!pty) { console.error('node-pty did not load: ' + P.why()); process.exit(3) }
 if (process.platform === 'win32' && !P.where().includes('app.asar.unpacked')) { console.error('node-pty not from app.asar.unpacked: ' + P.where()); process.exit(4) }

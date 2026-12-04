@@ -76,9 +76,11 @@ export async function ensureSkillFolder(name, { fromDir, author } = {}) {
   const src = fromDir || (vis?.visibility === 'private' && vis.author_id ? privateDir(vis.author_id, name) : installedDir(name))
   if (!(await exists(src))) throw err(404, L(`'${name}' 스킬의 파일을 찾지 못했어요.`, `I couldn't find the files of the skill '${name}'.`))
   let slug = slugFor(name)
-  for (let i = 2; await S.folderBySlug(slug); i++) slug = `${slugFor(name)}-${i}`
+  // (any folder's slug — one in the trash too — and anything already on the disk there is taken: folders/service.js slugTaken)
+  for (let i = 2; await S.slugTaken(slug); i++) slug = `${slugFor(name)}-${i}`
   const dir = path.join(S.foldersRoot(), slug)
   await fs.mkdir(dir, { recursive: true })
+  if ((await fs.readdir(dir)).length) throw err(409, L('스킬 폴더 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The skill folder's place couldn't be made. Please try again in a moment."))
   await G.git(dir, ['init', '-q', '-b', 'main'])
   await fs.cp(src, dir, { recursive: true, filter: (p) => !/(^|\/)(\.git|__pycache__|\.DS_Store)(\/|$)/.test(p) })
   const authorId = author?.id || vis?.author_id || null

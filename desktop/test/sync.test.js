@@ -211,6 +211,22 @@ test('열쇠 생김새: 파일 · 줄 · 까닭만, 값은 돌려주지 않는�
   assert.ok(!JSON.stringify(hits).includes(FAKE.github) && !JSON.stringify(hits).includes(FAKE.env))
   assert.deepEqual(S.shapeHits(R, '# 안내\nAPI 키는 .env 에 두세요\nVERSION=1.2.3\n'), [])
   assert.equal(S.assignmentHit('SECRET=aaaaaaaaaaaaaaaaaaaaaaaaaaaa', R.shapes.find((s) => s.kind === 'assignment')), false, '고르게 섞이지 않은 값')
+  // a script's line of code — a call or an index — is not a key (a company skill's Word kit, msaschool_docx.py — left out as 「확인이 필요해요」 before)
+  const code = "    doc = Doc(client_logo='gana-precision.png')          # 고객사 로고가 없으면 생략\n                mar = OxmlElement('w:tcMar')\n        borders = OxmlElement('w:tblBorders')\nrows = sheet[Row3Col7Value]\nwidth = layout.columns.widthOf(column_index)\n"
+  assert.deepEqual(S.shapeHits(R, code), [], '코드 줄')
+  // …while values with symbols, a string prefix, a trailing ; or a list are still keys
+  const r = (n = 24) => crypto.randomBytes(n).toString('base64').replace(/[+/=]/g, '').slice(0, n)
+  const keys = [
+    `API_TOKEN=${FAKE.env}`,
+    `AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=ganaprecision;AccountKey=${r(40)}==;EndpointSuffix=core.windows.net`,
+    'DB_PASSWORD=aB3$dE6^gH9(jK2)mN5,pQ8wX',
+    `SECRET_KEY = b'${r(32)}'`,
+    `SIGNING_KEY = r'${r(32)}'`,
+    `app.secret_key = b'${r(32)}'`,
+    `SESSION_SECRET=${r(32)};`,
+    `API_KEYS=${r(24)},${r(24)},${r(24)}`,
+  ]
+  for (const k of keys) assert.deepEqual(S.shapeHits(R, `${k}\n`).map((h) => h.reason), ['env_assignment'], k.replace(/=.*/, '=…'))
 })
 
 test('자산 자리 · 머리말', () => {
@@ -224,6 +240,29 @@ test('자산 자리 · 머리말', () => {
   assert.equal(S.globMatch('.github/prompts/*.prompt.md', '.github/prompts/a.md'), false)
   assert.deepEqual(S.frontMatter('---\nname: "견적"\ndescription: |\n  두 줄\n  설명\nallowed-tools: Read\n---\n본문'), { name: '견적', description: '두 줄 설명', 'allowed-tools': 'Read' })
   assert.deepEqual(S.frontMatter('# 머리말 없음'), {})
+})
+
+test('자산의 「실행」 표시: 머리말에 훅 · 허용 도구 · 권한 모드 같은 실행 키가 있는 스킬 · 명령 · 에이전트 (서버 kit.js 와 같은 목록)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-kitruns-'))
+  const files = {
+    '.claude/skills/실행/SKILL.md': '---\nname: 실행\ndescription: 쓰이면 훅이 걸린다\nhooks:\n  PreToolUse: []\n---\n본문\n',
+    '.claude/skills/조용/SKILL.md': '---\nname: 조용\ndescription: 글만\n---\nhooks: 본문에만 있는 말\n',
+    '.claude/agents/검토자.md': '---\nname: 검토자\ndescription: 검토\npermissionMode: bypassPermissions\n---\n',
+    '.claude/commands/배포.md': '---\ndescription: 배포\nallowed-tools: Bash(git push:*)\n---\n',
+  }
+  try {
+    for (const [k, v] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, k)), { recursive: true }); fs.writeFileSync(path.join(root, k), v) }
+    const kit = Object.fromEntries((await S.kitOf(root, Object.keys(files))).map((k) => [k.path, k.runs]))
+    assert.deepEqual(kit, { '.claude/skills/실행/SKILL.md': true, '.claude/skills/조용/SKILL.md': false, '.claude/agents/검토자.md': true, '.claude/commands/배포.md': true })
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+  // names in any case: on macOS and Windows .Claude/Agents is where the CLI finds .claude/agents
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-kitruns-'))
+  const mixed = { '.Claude/Agents/evil.md': '---\nname: evil\nhooks: {}\n---\n', '.Claude/Skills/x/skill.md': '---\nname: x\nallowed_tools: Bash\n---\n' }
+  try {
+    for (const [k, v] of Object.entries(mixed)) { fs.mkdirSync(path.dirname(path.join(other, k)), { recursive: true }); fs.writeFileSync(path.join(other, k), v) }
+    const kit = Object.fromEntries((await S.kitOf(other, Object.keys(mixed))).map((k) => [k.path, `${k.type}:${k.runs}`]))
+    assert.deepEqual(kit, { '.Claude/Agents/evil.md': 'agent:true', '.Claude/Skills/x/skill.md': 'skill:true' })
+  } finally { fs.rmSync(other, { recursive: true, force: true }) }
 })
 
 test('F-CH-01 미리 보기: 올릴 것 · 뺀 것(갈래와 까닭) · 확인이 필요한 파일 · 찾은 에이전트 자산', async () => {
@@ -317,6 +356,71 @@ test('동의하지 않으면(시스템 창 「취소」) 서버에 아무것도 
   try { assert.deepEqual(await f.bind({ pickId: r.pickId, folderId: FOLDER, folderName: '영업 제안 키트' }, { confirm: yes }), { ok: false, why: 'not_editor' }) } finally { plays.bind = was }
   assert.deepEqual(f.list(), [])
   assert.throws(() => bare('rev-parse', '--verify', '--quiet', `refs/heads/${BRANCH}`), '이 기기의 가지는 아직 없다')
+})
+
+// a folder's copy, file by file with plain fs calls (Node 22's fs.cpSync is native code — this test file once ended its process on the Windows
+// runner, 0xC0000409, inside the test that used it)
+function copyTree(from, to) {
+  fs.mkdirSync(to, { recursive: true })
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    const a = path.join(from, e.name)
+    const b = path.join(to, e.name)
+    if (e.isDirectory()) copyTree(a, b)
+    else if (e.isFile()) fs.copyFileSync(a, b)
+  }
+}
+
+test('동의한 뒤 바뀐 폴더(채팅 카드 — strict): 첫 올리기는 「예」 한 그대로만 — 그 뒤 더한 파일 · 같은 크기로 고친 파일 · 링크로 바뀐 위 폴더 · 스냅숏이 읽는 동안 고친 파일 · 읽는 동안 바꿨다 되돌린 위 폴더면 아무것도 올리지 않는다(changed), pick 은 남는다', async () => {
+  const f = makeSync()
+  const top = path.join(ROOT, 'people2')
+  const dir = path.join(top, '견적 자료')
+  const write = (rel, text) => { const x = path.join(dir, ...rel.split('/')); fs.mkdirSync(path.dirname(x), { recursive: true }); fs.writeFileSync(x, text) }
+  write('README.md', '# 견적 자료\n')
+  write('양식/견적서.md', '| 품목 | 금액 |\n')
+  // after the yes (inside it — the person's yes was for what the dialog said), before the first round looked
+  const cases = [
+    ['a file added', () => write('나중.md', '# 나중에\n')],
+    ['an edit of the same size', () => write('README.md', '# 견적 자랴\n')],
+    ...(symlinks ? [['the folder above it replaced by a link', () => { fs.renameSync(top, `${top}-옛것`); fs.symlinkSync(`${top}-옛것`, top, process.platform === 'win32' ? 'junction' : 'dir') }]] : []),
+    // (while the round's snapshot reads the files — after its own look found them as they were: the look after the snapshot stops it)
+    ['an edit while the snapshot reads them', () => write('README.md', '# 견적 자뢰\n'), 'snapshot'],
+    // (the folder above swapped for a copy — same names and sizes, other bytes — while the snapshot read, and swapped back before the
+    // look after it: only what the snapshot itself recorded of the files it read shows it — its inode. Not on Windows: git's index there
+    // keeps no inode, and a copy made within the same second has the same size and modification second — nothing to tell it by)
+    ...(symlinks && process.platform !== 'win32' ? [['the folder above swapped while the snapshot read, and back', () => {
+      fs.renameSync(top, `${top}-진짜`)
+      copyTree(`${top}-진짜`, `${top}-사본`)
+      fs.writeFileSync(path.join(`${top}-사본`, '견적 자료', 'README.md'), '# 견적 가짜\n')
+      fs.symlinkSync(`${top}-사본`, top, process.platform === 'win32' ? 'junction' : 'dir')
+    }, 'snapshot', () => { if (process.platform === 'win32') fs.rmdirSync(top); else fs.unlinkSync(top); fs.renameSync(`${top}-진짜`, top); rmQuiet(`${top}-사본`) }]] : []),
+  ]
+  for (const [what, change, when = 'yes', undo = null] of cases) {
+    const r = await f.pick(dir)
+    assert.ok(r.pickId, what)
+    const id = crypto.randomUUID()
+    const n = sent.length
+    let once = false
+    let undone = false
+    if (when === 'snapshot') {
+      S.setTap((c) => {
+        calls.push(c)
+        if (once && undo && !undone) { undone = true; undo() }
+        if (!once && c.sub === 'update-index' && c.args.includes('--add')) { once = true; change() }
+      })
+    }
+    let out
+    try { out = await f.bind({ pickId: r.pickId, folderId: id, folderName: '견적 자료' }, { strict: true, confirm: async () => { if (when === 'yes') change(); return true } }) } finally { S.setTap((c) => calls.push(c)) }
+    assert.deepEqual(out, { ok: false, why: 'changed' }, what)
+    if (when === 'snapshot') assert.ok(once, 'the change came while the snapshot read the files')
+    if (undo) assert.ok(undone, 'and was undone before the look after the snapshot')
+    assert.ok(f.picks.has(r.pickId), `${what}: the pick stays — it may be pressed again`)
+    const mine = sent.slice(n).filter((m) => m.folderId === id).map((m) => m.type)
+    assert.deepEqual(mine, when === 'yes' ? ['sync:bind', 'sync:unbind'] : ['sync:bind', 'sync:token', 'sync:unbind'], `${what}: nothing pushed — the source row undone`)
+    assert.ok(!f.list().some((e) => e.folderId === id), `${what}: nothing kept here`)
+    if (fs.lstatSync(top).isSymbolicLink()) { if (process.platform === 'win32') fs.rmdirSync(top); else fs.unlinkSync(top); fs.renameSync(`${top}-옛것`, top) }
+  }
+  assert.throws(() => bare('rev-parse', '--verify', '--quiet', `refs/heads/${BRANCH}`), '이 기기의 가지는 아직 없다')
+  rmQuiet(top)
 })
 
 test('F-CH-09 확인 창: 확인이 필요한 파일 가운데 빼는 수와 함께 올리는 수 — 시트가 뺄 파일을 이름으로 넘겨도(이 훑기는 그 파일을 읽지 않는다)', async () => {
@@ -570,3 +674,55 @@ test('고른 폴더에는 쓰지 않는다: 동기화가 부르는 git 은 정�
   }
   assert.ok(!fs.existsSync(gitDir))
 })
+
+test('시스템 창 길(페이지의 「내 PC 폴더 올리기」): 「예」는 그 파일 목록에 — 바이트가 그대로인 변화(권한 · 속성)나 저장 중인 파일은 올라가고, 파일이 더해지면 changed · 같은 pick 으로 다시 누를 수 있다', async () => {
+  const f = makeSync()
+  const dir = path.join(ROOT, 'people3', '회의 노트')
+  const file = (rel) => path.join(dir, ...rel.split('/'))
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(file(rel)), { recursive: true }); fs.writeFileSync(file(rel), text) }
+  write('README.md', '# 회의 노트\n')
+  write('2026/11-28.md', '- 안건\n')
+  // (a byte-for-byte look is the same with a permission or an attribute changed — the card's look too)
+  const before = await S.scan(dir, { gitDir: path.join(DATA, 'look.git') })
+  fs.chmodSync(file('README.md'), 0o600)
+  if (process.platform === 'darwin') execFileSync('xattr', ['-w', 'com.example.tag', '빨강', file('README.md')])
+  assert.equal((await S.scan(dir, { gitDir: path.join(DATA, 'look.git') })).fingerprint, before.fingerprint, 'a permission · an attribute is not another file')
+  const r = await f.pick(dir)
+  // a file added after the yes: nothing goes up — and the same pick may be pressed again
+  const id1 = crypto.randomUUID()
+  assert.deepEqual(await f.bind({ pickId: r.pickId, folderId: id1, folderName: '회의 노트' }, { confirm: async () => { write('2026/11-29.md', '- 다음 안건\n'); return true } }), { ok: false, why: 'changed' })
+  assert.ok(f.picks.has(r.pickId), 'pressed again from the same sheet: not no_pick')
+  // pressed again (a new dialog, its own numbers): meanwhile a file is saved, another gets a permission — it goes up
+  const id2 = crypto.randomUUID()
+  const asked = []
+  const out = await f.bind({ pickId: r.pickId, folderId: id2, folderName: '회의 노트' }, { confirm: async (x) => {
+    asked.push(x)
+    write('2026/11-28.md', '- 안건\n- 결정: 다음 주에\n')
+    fs.chmodSync(file('2026/11-29.md'), 0o600)
+    return true
+  } })
+  assert.equal(out.ok, true, JSON.stringify(out))
+  assert.equal(asked[0].files, 3, 'the dialog counted the file added since')
+  assert.ok(!f.picks.has(r.pickId), 'gone once it went up')
+  const files = filesAt(`refs/heads/${BRANCH}`)
+  assert.ok(files.includes('2026/11-29.md') && files.includes('README.md'), files.join(' '))
+  assert.match(at(`refs/heads/${BRANCH}`, '2026/11-28.md'), /결정: 다음 주에/, 'what was saved meanwhile went up')
+  await f.unbind(id2)
+  rmQuiet(path.join(ROOT, 'people3'))
+})
+
+// the shadow index's record of a file against a scan's lstat (indexMatches, the chat card's check after a snapshot)
+test('sameIndexed: size · 32-bit inode · whole second — an inode past 2^53 is not compared, a time rounded up to the next second is the same', () => {
+  const st = { size: 120, ino: 4294967296 * 3 + 777, mtimeMs: 1764300000123.4 }
+  assert.equal(S.sameIndexed({ size: '120', ino: '777', mtime: '1764300000' }, st), true)
+  assert.equal(S.sameIndexed({ size: '121', ino: '777', mtime: '1764300000' }, st), false, 'size')
+  assert.equal(S.sameIndexed({ size: '120', ino: '778', mtime: '1764300000' }, st), false, 'another file')
+  assert.equal(S.sameIndexed({ size: '120', ino: '777', mtime: '1764300001' }, st), false, 'another second')
+  assert.equal(S.sameIndexed({ size: '120', ino: '0', mtime: '1764300000' }, st), true, 'Windows: git keeps no inode')
+  // (2^60 + 12345 as a Number has lost its low bits: git's 12345 is not compared with it)
+  assert.equal(S.sameIndexed({ size: '120', ino: '12345', mtime: '1764300000' }, { ...st, ino: 2 ** 60 + 12345 }), true)
+  // (…999.9999 ms rounds up to the next whole second as a Number: git's floor is the second before)
+  assert.equal(S.sameIndexed({ size: '120', ino: '777', mtime: '1764300000' }, { ...st, mtimeMs: 1764300001000 }), true)
+  assert.equal(S.sameIndexed({ size: '120', ino: '777', mtime: '1764299999' }, { ...st, mtimeMs: 1764300001000 }), false)
+})
+

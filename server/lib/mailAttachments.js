@@ -99,6 +99,9 @@ export function knownOf(card, i) {
   const f = card?.source?.follow?.atts?.[i]
   return f ? { name: String(f), size: 0, type: '' } : null
 }
+// a name as the agent's words carry it (review 12-02 #2): one line — every run of white space (a line break too) one space, no control
+// characters — and at most 120 characters, so a mail's file name cannot close the line and start words of its own
+export const nameLine = (s) => normName(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').slice(0, 120) || 'file'
 export const attIndex = (v) => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= MAX_INDEX ? n : null }
 
 // ---------- the signed address of this server's route (pure) ----------
@@ -394,7 +397,10 @@ export async function savePrivateCard(user, m, { url, session } = {}) {
     }
   }
   const dir = P.dirOf(c.private.key)
-  if (c.folder || !P.editedIn(dir, obj.key) || !obj.key.startsWith(P.mailPrefix({ tenant: T(), userId: user.id, actionId: c.mailAtt?.actionId || '00000000-0000-0000-0000-000000000000', i: Number(c.mailAtt?.i ?? -1) }))) {
+  // (a Gmail attachment the agent took into the chat — lib/gmailFiles.js: its copies are under this person's gmail/ prefix)
+  const own = c.gmailAtt ? P.gmailPrefix({ tenant: T(), userId: user.id })
+    : P.mailPrefix({ tenant: T(), userId: user.id, actionId: c.mailAtt?.actionId || '00000000-0000-0000-0000-000000000000', i: Number(c.mailAtt?.i ?? -1) })
+  if (c.folder || !P.editedIn(dir, obj.key) || !obj.key.startsWith(own) || !String(c.private.key).startsWith(own)) {
     throw fail(400, L('이 파일의 편집본이 아니에요.', "That isn't a copy of this file."))
   }
   const [u] = await q(`update pro_messages set content = (content - 'url') || $2::jsonb where id=$1 returning *`, [m.id, JSON.stringify({ private: { key: obj.key }, edited: true, savedAt: new Date().toISOString() })])
@@ -439,7 +445,7 @@ export async function agentFile(user, actionId, iRaw, name, { copies = false } =
     const rel = await toWorkspace(user, { ...copy, buf }, deps, extra).catch((e) => { console.warn('[mail-att] workspace', e.code || e.name || 'error'); return null })
     if (rel) {
       const pages = extra.map((x) => ({ path: path.posix.join(path.posix.dirname(rel), fileName(x.name)), sha256: x.sha256 }))
-      return { line: L(`- ${rel} (${copy.name} · ${of})`, `- ${rel} (${copy.name} · ${of})`) + pagesLine(pics, pages.map((x) => x.path)), shown, handed: { path: rel, sha256 }, pages }
+      return { line: L(`- ${rel} (${nameLine(copy.name)} · ${of})`, `- ${rel} (${nameLine(copy.name)} · ${of})`) + pagesLine(pics, pages.map((x) => x.path)), shown, handed: { path: rel, sha256 }, pages }
     }
   }
   const url = await P.signedUrl(copy.key, AGENT_TTL_S)
@@ -449,8 +455,78 @@ export async function agentFile(user, actionId, iRaw, name, { copies = false } =
     await P.put(k, x.buf, 'image/png')
     urls.push(await P.signedUrl(k, AGENT_TTL_S))
   }
-  return { line: L(`- ${copy.name} (${of}) — 비공개 주소예요. ${AGENT_TTL_S / 60}분 안에 받아 읽으세요: ${url}`, `- ${copy.name} (${of}) — a private address, open for ${AGENT_TTL_S / 60} minutes; download it and read it: ${url}`)
+  return { line: L(`- ${nameLine(copy.name)} (${of}) — 비공개 주소예요. ${AGENT_TTL_S / 60}분 안에 받아 읽으세요: ${url}`, `- ${nameLine(copy.name)} (${of}) — a private address, open for ${AGENT_TTL_S / 60} minutes; download it and read it: ${url}`)
     + pagesLine(pics, urls, true), shown, handed: { path: null, sha256 }, pages: extra.map((x) => ({ path: null, sha256: x.sha256 })) }
+}
+// A mail put in the AI chat as a whole (its chip — lib/fileRefs.js turnRefs) brings its attachments along as files, the way an attachment's
+// own chip does (agentFile): before, the agent got their names only and could not open them — 2026-12-02 사용자: 「이 메일의 첨부 내용을 왜
+// 못읽는걸까」 (a whole mail's chip, 「첨부를 보고 어떤내용인지 요약」 → 「첨부 '<발표 자료>.pptx'를 바로 열 수 없어요」).
+// atts: [{i, name, size}] as the mail lists them (lib/mailMention.js turnContext), minus those a chip of their own handed this turn.
+// At most MAIL_FILES of them and MAIL_FILES_BYTES together, in the mail's order; the rest are named — one over MAX_BYTES as one that
+// cannot be opened, the others as ones to hand by their own chip. One mailbox read for all the copies not made yet (each copy is made once
+// and kept — ensureCopy), within MAIL_FILES_MS: what is not ready by then is named as not handed (its copy goes on being made, for the
+// next turn). One that fails is a line saying so.
+// copies (a CLI on the person's PC — lib/localAgents/chat.js): names only. What that CLI downloads into its folder comes back as the
+// folder's files (cards, and a project's folder takes them in): an attachment it was never asked about must not land there (review 12-02 #3).
+// → {lines, handed: [{path, sha256}]} — handed as agentFile's: never a file card at the turn's end
+export const MAIL_FILES = 5
+export const MAIL_FILES_BYTES = 30 * 1024 * 1024
+export const MAIL_FILES_MS = 20_000
+export function pickMailFiles(atts = [], { max = MAIL_FILES, bytes = MAIL_FILES_BYTES } = {}) {
+  const take = [], rest = [], big = []
+  let total = 0
+  for (const a of atts) {
+    const size = Number(a.size) || 0
+    if (size > MAX_BYTES) big.push(a)
+    else if (take.length < max && total + size <= bytes) { take.push(a); total += size } else rest.push(a)
+  }
+  return { take, rest, big }
+}
+export async function mailFilesFor(user, actionId, atts, { copies = false, subject = '' } = {}, deps = {}) {
+  const lines = [], handed = []
+  const names = (list) => list.map((a) => nameLine(a.name)).join(', ')
+  const of = clean(subject) ? L(` (메일 「${nameLine(subject)}」)`, ` (the mail "${nameLine(subject)}")`) : ''
+  if (copies) {
+    if (atts.length) lines.push(L(`- 이 메일의 첨부${of}는 내 PC 에이전트에게 파일로 넘기지 않아요: ${names(atts)} — 읽어야 하면 사람에게 그 첨부를 칩으로 넣어 달라고 하세요(메일 시트의 첨부 ⋯ 「이 첨부로 묻기」).`,
+      `- The attachments of this mail${of} are not handed to an agent on the person's PC: ${names(atts)} — if one must be read, ask the person to add it as a chip (its ⋯ in the mail sheet, "Ask about the attachment").`))
+    return { lines, handed }
+  }
+  const { take, rest, big } = pickMailFiles(atts)
+  // (the mail with its files, read once for every copy this turn makes)
+  let read = null
+  const source = deps.source || ((userId, card) => (read ||= mailWithFiles(userId, card)))
+  const until = Date.now() + (deps.ms ?? MAIL_FILES_MS)
+  const late = []
+  for (const a of take) {
+    const left = until - Date.now()
+    if (left <= 0) { late.push(a); continue }
+    const job = (deps.agentFile || agentFile)(user, actionId, a.i, a.name, { copies }, { ...deps, source })
+    let timer = null
+    const timeout = new Promise((ok) => { timer = setTimeout(() => ok(null), left) })
+    try {
+      const f = await Promise.race([job, timeout])
+      if (!f) {
+        late.push(a)
+        // (it goes on: the copy is kept for the next turn — its failure is the next turn's to say)
+        job.catch(() => {})
+        continue
+      }
+      lines.push(f.line)
+      if (f.handed) handed.push(f.handed)
+      for (const pg of f.pages || []) handed.push(pg)
+    } catch (e) {
+      // (the error's code only in the log: the attachment's name is not written there)
+      if (!e.status) console.warn('[mail-att] mail files', e.code || e.name || 'error')
+      lines.push(L(`- ${nameLine(a.name)}${of} — 가져오지 못했어요: ${e.status ? e.message : '메일함에서 받지 못했어요.'}`, `- ${nameLine(a.name)}${of} — couldn't be taken: ${e.status ? e.message : "it couldn't be fetched from the mailbox."}`))
+    } finally { clearTimeout(timer) }
+  }
+  read = null
+  if (late.length) lines.push(L(`- 메일함에서 받는 데 오래 걸려 이번에는 넘기지 못한 첨부${of}: ${names(late)} — 잠시 뒤 다시 물으면 넘어가요.`,
+    `- Attachments${of} not handed over this time (the mailbox was slow): ${names(late)} — asked again a little later, they come along.`))
+  if (rest.length) lines.push(L(`- 파일로 넘기지 않은 첨부${of}(많거나 커서): ${names(rest)} — 읽어야 하면 사람에게 그 첨부를 칩으로 넣어 달라고 하세요(메일 시트의 첨부 ⋯ 「이 첨부로 묻기」).`,
+    `- Attachments${of} not handed over (too many or too large together): ${names(rest)} — if one must be read, ask the person to add it as a chip (its ⋯ in the mail sheet, "Ask about the attachment").`))
+  if (big.length) lines.push(L(`- 50MB 가 넘어 열 수 없는 첨부${of}: ${names(big)}`, `- Attachments${of} over 50 MB, which cannot be opened: ${names(big)}`))
+  return { lines, handed }
 }
 // the words that hand a TIFF's page pictures over (paths in the workspace, or signed addresses), or why there are none
 export function pagesLine(pics, where, signed = false) {
@@ -569,7 +645,7 @@ export async function unshare(user, actionId, iRaw, room) {
       if (r?.type !== 'mailatt' || String(r.actionId) !== String(card.id) || Number(r.i) !== i || String(r.owner) !== String(user.id)) continue
       await q(`update chats set messages = jsonb_set(messages, $2::text[], $3::jsonb) where uuid=$1 and tenant_id=$4`, [row.uuid, ['pgpt', 'refs', String(k)], JSON.stringify({ ...r, share: null, sharedAt: null }), T()])
     }
-    await deliver(row.uuid)
+    await deliver(row.uuid, { force: true, update: true })
   }
   return sharesOf(user, card.id)
 }

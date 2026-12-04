@@ -61,7 +61,8 @@ const dateText = (d) => {
 
 // The words the agent reads about one mail: who sent it and when, its subject, the attachments' names, where its thread is (the mailbox,
 // the instance it belongs to), then its body as data — never as instructions. m: {from, to, date, subject, text, attachments}
-export function mailContextText(m, { chars = DEFAULT_CHARS, link = null, inst = null, intro = true } = {}) {
+// id: the mail's id for the agent's tools (folder_put mail_attachments · send_mail_as_me reply_to.mail_id) — only in an agent turn's context
+export function mailContextText(m, { chars = DEFAULT_CHARS, link = null, inst = null, intro = true, id = '' } = {}) {
   const who = senderOf(m.from)
   const body = clipBody(m.text, chars)
   const atts = (m.attachments || []).map((a) => (typeof a === 'string' ? a : a?.name)).filter(Boolean)
@@ -70,9 +71,10 @@ export function mailContextText(m, { chars = DEFAULT_CHARS, link = null, inst = 
     m.to?.length ? `- ${L('받는 사람', 'To')}: ${m.to.map((x) => senderOf(x).address || senderOf(x).name).filter(Boolean).join(', ')}` : '',
     dateText(m.date) ? `- ${L('받은 때', 'Received')}: ${dateText(m.date)}` : '',
     `- ${L('제목', 'Subject')}: ${clean(m.subject) || L('(제목 없음)', '(no subject)')}`,
+    id ? `- ${L('메일 id', 'Mail id')}: ${id}` : '',
     `- ${L('첨부', 'Attachments')}: ${atts.length ? atts.join(', ') : L('없음', 'none')}`,
     link ? `- ${L('메일 스레드', 'Mail thread')}: ${link}` : '',
-    inst?.instId ? `- ${L('이어진 일', 'Part of')}: ${L('루틴', 'Routine')} 「${inst.name || inst.instId}」 (/routines/${inst.instId})` : '',
+    inst?.instId ? `- ${L('이어진 일', 'Part of')}: ${L('프로세스', 'Process')} 「${inst.name || inst.instId}」 (/routines/${inst.instId})` : '',
     `- ${body.cut ? L(`본문(앞 ${body.text.length}자 / 전체 ${body.length}자)`, `Body (first ${body.text.length} of ${body.length} characters)`) : L('본문', 'Body')}:`,
     '"""', body.text || L('(본문 없음)', '(empty)'), '"""',
   ].filter(Boolean)
@@ -129,7 +131,7 @@ export async function readMail(userId, card) {
     try {
       const { originalOf } = await import('./mailReply.js')
       const m = await originalOf(userId, acc.provider, card.source.mail_id)
-      return { from: m.from, to: m.to || [], date: m.date, subject: m.subject || card.source.subject || '', text: m.text || '', attachments: m.attachments || [],
+      return { from: m.from, to: m.to || [], cc: m.cc || [], date: m.date, subject: m.subject || card.source.subject || '', text: m.text || '', attachments: m.attachments || [],
         threadId: m.threadId || card.source.thread_id || null, provider: acc.provider, address: acc.address || '' }
     } catch (e) { console.warn('[mail mention] original', e.message) }
   }
@@ -155,15 +157,18 @@ export async function turnContext(user, id, { chars } = {}) {
   const a = await cardOf(user.id, id)
   const m = await readMail(user.id, a)
   const inst = a.source.inst?.instId ? a.source.inst : null
-  const line = mailContextText(m, { chars: chars || await mentionChars(), link: threadLinkOf(m), inst, intro: false })
+  const line = mailContextText(m, { chars: chars || await mentionChars(), link: threadLinkOf(m), inst, intro: false, id: a.id })
   const who = senderOf(m.from)
-  return { line, shown: { as: 'mail', name: m.subject || a.source.subject || L('(제목 없음)', '(no subject)'), from: who.name, actionId: a.id } }
+  // atts: the mail's attachments by their number (the sheet's numbering — lib/mailReply.js mailOfCard): the turn hands them over as files
+  // (lib/fileRefs.js turnRefs → lib/mailAttachments.js mailFilesFor). None when the mailbox could not be read this time.
+  const atts = (m.attachments || []).map((x, i) => ({ i, name: String((typeof x === 'string' ? x : x?.name) || ''), size: Number(x?.size) || 0 })).filter((x) => x.name)
+  return { line, shown: { as: 'mail', name: m.subject || a.source.subject || L('(제목 없음)', '(no subject)'), from: who.name, actionId: a.id }, atts }
 }
 
 // ---------- the messenger ----------
 // a mail mention to send, checked as the sender (the owner): {type: 'mail', actionId, body?} → what the message keeps; 「본문도 공유」 (body)
-// is recorded on the owner's card for that room (roomId)
-export async function forSend(user, x, { roomId = null } = {}) {
+// is recorded on the owner's card for that room (roomId). mail: the mail when the caller has read it already (lib/mailRooms.js — not read twice)
+export async function forSend(user, x, { roomId = null, mail = null } = {}) {
   const a = await cardOf(user.id, x.actionId)
   if (x.body === true) {
     // (a room the owner is in)
@@ -172,7 +177,7 @@ export async function forSend(user, x, { roomId = null } = {}) {
     if (!t) throw fail(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
     await setShare(user.id, a.id, t.id, true)
   }
-  const m = await readMail(user.id, a)
+  const m = mail || await readMail(user.id, a)
   const who = senderOf(m.from || a.source.from)
   return { type: 'mail', actionId: a.id, owner: user.id, ownerName: user.name || '', name: m.subject || a.source.subject || '', from: who.name, domain: who.domain,
     subject: m.subject || a.source.subject || '', date: m.date || a.created_at, attachments: (m.attachments || []).map((f) => f.name || String(f)).filter(Boolean).slice(0, 20),

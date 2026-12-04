@@ -2,6 +2,8 @@
 // server/test/openPlan.test.js). A document opens in the app's own office panel (IeumOffice, or an ArtCraft app);
 // a picture, a sound or a video is looked at in the app's own viewer; what has no viewer here is a link the person
 // opens themselves; nothing ever happens without a word.
+//   google   — bound to a Google sheet (a Home panel's or a chip's source, server lib/sheetPanels): the sheet itself on Google,
+//              `url` — never a copy in IeumOffice (2026-11-29)
 //   drive    — a Google Drive / Docs link: the server fetches a copy with the company's connection, then the panel
 //   fetch    — a file the agent left loose in its workspace (the server publishes a copy first), or a private card (a mail's
 //              attachment: the server signs a short-lived address) — then decide again
@@ -15,6 +17,7 @@
 // PhotoCraft by itself, a sound never SoundCraft, a video never FilmCraft. `edit: true` is the person's 「… 로 편집」.
 import { officeEditorFor, CRAFT_APPS, CRAFT_NAMES } from './editorKinds.js'
 import { mediaKindOf } from './mediaKind.js'
+import { googleSheetUrl } from './sheetLink.js'
 
 export const isDrive = (url) => /^https:\/\/(docs|drive)\.google\.com\/.*(\/d\/|[?&]id=)[A-Za-z0-9_-]{20,}/.test(String(url || ''))
 // a file the agent left in its conversation folder opens in that folder's workroom
@@ -26,9 +29,13 @@ export const loose = (p) => /^\/workspace\//.test(p || '') && !roomOf(p)
 // edit: the person asked to edit it (the viewer's 「… 로 편집」)
 export function openPlan(c, { craftMissing = () => false, edit = false } = {}) {
   const f = c || {}
+  const sheet = googleSheetUrl(f.source)
+  if (sheet) return { how: 'google', url: sheet }
   if (isDrive(f.url)) return { how: 'drive' }
   // (a private card — a mail's attachment, its edit — is opened by a short-lived signed address the server makes: fetch it first)
-  if (!f.url && (loose(f.path) || f.private?.key)) return { how: 'fetch' }
+  // (…and a card whose own copy was removed: the server opens the same content from the shared folder that holds it, or says why not —
+  // lib/storageCopies.js)
+  if (!f.url && (loose(f.path) || f.private?.key || f.copyGone)) return { how: 'fetch' }
   const editor = officeEditorFor(f.name || f.url)
   const media = f.url && !edit ? mediaKindOf(f) : ''
   if (media) {

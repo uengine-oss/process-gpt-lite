@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch, onBeforeUnmount, provide } from 'vue'
+import { computed, onMounted, ref, watch, onBeforeUnmount, provide, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
 import HomeDock from '../components/HomeDock.vue'
@@ -14,15 +14,18 @@ import SettingsSheet from '../components/SettingsSheet.vue'
 import Typewriter from '../components/Typewriter.vue'
 import InstanceHeader from '../components/InstanceHeader.vue'
 import ConversationBar from '../components/ConversationBar.vue'
+import ConversationMoveSheet from '../components/ConversationMoveSheet.vue'
+import { topicPath } from '../projectTopics.js'
+import { followedNotice, movedNotice, backNotice } from '../convMove.js'
 import ProjectFolderBar from '../components/folders/ProjectFolderBar.vue'
 import ArtifactStack from '../components/ArtifactStack.vue'
 import ArtifactList from '../components/ArtifactList.vue'
 import Composer from '../components/Composer.vue'
 import Icon from '../components/Icon.vue'
-import { narrow, pageW, wideLayout } from '../viewport.js'
+import { narrow, pageW, wideLayout, keyboardUp } from '../viewport.js'
 import { leftColumnPlace, fitsBeside, leftEdge, overWidth, OVER_X, LEFT_LABEL, LEFT_SHORT } from '../leftColumn.js'
 import { instanceContext } from '../components/ontology/caseView.js'
-import { artifactLayout, sideWidth, pilePlace } from '../artifactScope.js'
+import { artifactLayout, sideWidth, pilePlace, pileRoom } from '../artifactScope.js'
 import { api } from '../api.js'
 import { setViewing } from '../browserNotify.js'
 import { useApp } from '../stores/app.js'
@@ -72,7 +75,7 @@ function closeOver() {
   else peek.value = false
 }
 function peekKey(e) { if (e.key === 'Escape' && leftOver.value) closeOver() }
-function peekOutside(e) { if (leftOver.value && !e.target?.closest?.('.content > .over, .lbtn, .top .home')) closeOver() }
+function peekOutside(e) { if (leftOver.value && !e.target?.closest?.('.content > .over, .lbtn, .top .home, [data-test="move-veil"]')) closeOver() }
 let probeObs
 onMounted(() => {
   const measure = () => { docW.value = Math.round(probe.value?.getBoundingClientRect().width || 0) }
@@ -97,7 +100,9 @@ const threadSheet = computed(() => threadsShown.value && !wide.value)
 const artLayout = computed(() => (!ready.value || mobileHome.value || threadSheet.value || settings.value ? 'none'
   : artifactLayout({ pageW: pageW.value, leftW: leftOpen.value ? 420 : 0, wide: wide.value, docOpen: !!app.officeDoc, folded: app.artifactsFolded, count: app.artifacts.items.length })))
 const artW = computed(() => sideWidth(artLayout.value))
-const pileAt = (foot) => pilePlace({ gutter: foot.gutter, footTop: foot.top, small: narrow.value })
+const pileAt = (foot) => pilePlace({ gutter: foot.gutter, footTop: foot.top, boxTop: foot.box, noticeH: foot.notice, small: narrow.value })
+// the room the chat leaves under its last message for the pile when it floats over the chat (0 beside the composer)
+const pileRoomAt = (foot) => pileRoom(pileAt(foot), { keyboard: keyboardUp.value })
 // the clock in the bottom-left corner (Home closed): only where the chat, moved over for the files' column, leaves it room
 const clockFits = computed(() => (pageW.value - artW.value - 512) / 2 >= 240)
 // the bar's tabs over the chat column: between the left column and the files' column when they leave the tabs room beside the bar's
@@ -152,6 +157,8 @@ async function syncRoute() {
   instError.value = ''
   instLoading.value = false
   app.convFilter = app.mode === 'chat' && route.params.cid ? decodeURIComponent(route.params.cid) : null
+  // a link to a conversation the chat no longer has (moved into a project — server lib/conversationMove.js): the page follows it there
+  if (app.convFilter && !Object.values(app.convOf).includes(app.convFilter)) followMoved(app.convFilter, seq)
   // one sub-topic of a project (/projects/:id/t/:tid — src/projectTopics.js)
   app.topicFilter = app.mode === 'project' && route.params.id && route.params.tid ? decodeURIComponent(route.params.tid) : null
   if (app.draftProject && route.params.id !== app.draftProject.id) { app.draftProject = null; gen.value++ }
@@ -163,7 +170,7 @@ async function syncRoute() {
     try {
       await app.openInstance(id, () => seq === routeSeq)
     } catch (e) {
-      if (seq === routeSeq) instError.value = e.message || '루틴을 열지 못했어요'
+      if (seq === routeSeq) instError.value = e.message || '프로세스를 열지 못했어요'
     } finally {
       if (seq === routeSeq) instLoading.value = false
     }
@@ -175,6 +182,49 @@ async function syncRoute() {
   } else if (route.params.id) await app.open(route.params.id)
   else app.activeId = null
 }
+// (asked once per link; the person may have gone elsewhere meanwhile)
+async function followMoved(conv, seq) {
+  const place = await app.placeOf(conv)
+  if (!place?.project?.id || seq !== routeSeq || app.convFilter !== conv) return
+  router.replace(topicPath(place.project.id, place.topic || conv))
+  app.notice = { text: followedNotice(place.project.title), tone: 'ok' }
+}
+// a conversation moved (or back) on this or another screen of this person: a view of it goes along
+watch(() => app.moved?.at, () => {
+  const d = app.moved
+  if (!d) return
+  if (!d.back && app.mode === 'chat' && app.convFilter === d.conv) {
+    router.replace(topicPath(d.project.id, d.conv))
+    app.notice = { text: movedNotice(d.project.title), tone: 'ok' }
+  } else if (d.back && app.mode === 'project' && app.topicFilter === d.conv && String(route.params.id) === String(d.project.id)) {
+    router.replace(`/chat/c/${encodeURIComponent(d.conv)}`)
+    app.notice = { text: backNotice(), tone: 'ok' }
+  }
+})
+// a message sent from a page still on a conversation that moved meanwhile (app.followMoved): the page goes to the project's conversation —
+// only while the person is still on that conversation (somewhere else by now: they are told instead, not taken away); the words and files
+// go back into the composer once that conversation's view is on screen, now or whenever they open it (PR #125 final check 2)
+watch(() => app.followPlace?.at, async () => {
+  const f = app.followPlace
+  if (!f) return
+  app.followPlace = null
+  const pid = f.place.project.id
+  const topic = f.place.topic
+  app.refill = { pid, topic, text: f.text, chips: f.chips || [], refs: f.refs || [], title: f.place.project.title }
+  if (app.mode === 'chat' && app.convFilter === topic) await router.replace(topicPath(pid, topic))
+  else app.notice = { text: `${followedNotice(f.place.project.title)} · 그 대화를 열면 보낸 말이 입력창에 다시 들어가요`, tone: 'ok' }
+})
+watch(() => [app.refill, app.activeId, app.topicFilter], () => {
+  const r = app.refill
+  if (!r || app.activeId !== r.pid || app.topicFilter !== r.topic) return
+  app.refill = null
+  nextTick(() => {
+    app.prefill = r.text
+    if (r.chips.length) app.attachments = [...r.chips, ...app.attachments.filter((a) => !r.chips.some((c) => c.id === a.id))]
+    if (r.refs.length) app.addFileRefs(r.refs)
+    app.notice = { text: `${followedNotice(r.title)} · 보낸 말은 입력창에 다시 넣었어요`, tone: 'ok' }
+  })
+})
 // 닫기 on an instance page: back where it was opened from (Home, a chat card, the list), else the list
 function closeInstance() {
   if (window.history.state?.back) router.back()
@@ -295,7 +345,7 @@ function onConnect() {
       <div class="center" :class="{ rside: artW > 0, doc: app.docSide }">
         <ChatColumn v-if="ready && !mobileHome && !threadSheet && (app.activeId || newProject)" :key="colKey"
           :placeholder="newProject && !app.activeId ? '새 프로젝트에서 할 일을 적어 주세요' : instMode ? '이 프로세스에 대해 물어보기' : app.convFilter ? '이 대화에 이어서 묻기' : app.topicFilter ? '이 주제에 이어서 묻기' : 'process gpt에 메시지 보내기'"
-          :empty-text="newProject ? '' : ''" :keep-top="instMode" @send="onSend" @connect="onConnect">
+          :empty-text="newProject ? '' : ''" :keep-top="instMode" :aside-room="artLayout === 'pile' ? pileRoomAt : null" @send="onSend" @connect="onConnect">
           <template v-if="instMode && app.instance" #header><InstanceHeader :data="app.instance" @refresh="app.refreshInstance()" /></template>
           <template v-else-if="app.mode === 'chat' && app.activeId === app.mainThread?.id" #header><ConversationBar /></template>
           <!-- a project: its folder (when it works in one) and its sub-topics (the same bar as the main chat's conversations — src/projectTopics.js) -->
@@ -317,10 +367,10 @@ function onConnect() {
               <button class="pill-btn" @click="closeInstance">닫기</button>
             </div>
           </template>
-          <p v-else class="shimmer-text">루틴 여는 중…</p>
+          <p v-else class="shimmer-text">프로세스 여는 중…</p>
         </div>
         <div v-if="ready && noRoutine && !narrow" class="np serif">
-          <Typewriter text="루틴은 정해진 절차를 따라 진행되는 일입니다." :cps="18" />
+          <Typewriter text="프로세스는 정해진 절차를 따라 진행되는 일입니다." :cps="18" />
         </div>
         <div v-if="ready && mobileHome" class="mfoot">
           <Composer :placeholder="app.panelMode ? '만들 패널을 설명해 주세요' : 'process gpt에 메시지 보내기'" @send="sendFromHome" />
@@ -331,6 +381,8 @@ function onConnect() {
     <Transition name="fade"><SettingsSheet v-if="settings && ready" /></Transition>
     <Transition name="fade"><SearchOverlay v-if="app.searchOpen" /></Transition>
     <HandoffView v-if="app.handoff" />
+    <!-- 「프로젝트로 옮기기」 of a conversation of the chat (ConversationBar) -->
+    <ConversationMoveSheet v-if="app.moveSheet" />
     <!-- the open document (OfficeSheet) and a mail's sheet (MailReplySheet) are on every page: App.vue -->
     <MailConnect v-if="connecting" @close="connecting = false" />
   </div>

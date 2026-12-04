@@ -18,6 +18,9 @@ const OPEN = 2
 // begin · idle: a task takes this browser and gives it back (host.js: frames and downloads only in between, the page cleared after)
 const OPS = new Set(['open', 'begin', 'idle', 'healthy', 'closeTabs', 'navigate', 'look', 'describe', 'isSecret', 'box', 'click', 'fill', 'fillSecret', 'press', 'scroll',
   'shot', 'frameShot', 'words', 'text', 'stop', 'attach', 'input', 'show', 'close'])
+// operations logged only when they fail or take longer than QUIET_SLOW_MS (took)
+const QUIET = new Set(['input', 'frameShot'])
+const QUIET_SLOW_MS = 2000
 
 // a message out, in pieces when it is long → false when the link would not take it
 function sendBig(send, msg) {
@@ -90,7 +93,7 @@ class BrowserService {
     const run = () => {
       const t1 = Date.now()
       return this.run(op, msg.args && typeof msg.args === 'object' ? msg.args : {})
-        .then((value) => this.reply(id, true, value), (e) => this.reply(id, false, null, e))
+        .then((value) => { this.took(op, t0, t1, null); this.reply(id, true, value) }, (e) => { this.took(op, t0, t1, e); this.reply(id, false, null, e) })
         .finally(() => { if (process.env.PGL_BROWSER_TRACE === '1') console.log(`[browser] ${op} waited ${t1 - t0}ms ran ${Date.now() - t1}ms`) })
     }
     if (['stop', 'input', 'show', 'frameShot', 'close'].includes(op)) return run()
@@ -114,10 +117,31 @@ class BrowserService {
     // (each has an end: an operation stuck in a page that never answers must not hold the ones after it)
     const ms = op === 'attach' ? 90_000 : op === 'fillSecret' ? 15_000 + String(args.value || '').length * 150 : 45_000
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${op} did not finish within ${Math.round(ms / 1000)} s on this PC`)), ms)
+      const t = setTimeout(() => reject(Object.assign(new Error(`${op} did not finish within ${Math.round(ms / 1000)} s on this PC`), { timeout: true, limit: ms })), ms)
       Promise.resolve().then(() => (tab ? this.driver.ensureTab?.() : null)).then(() => this.driver[op](args))
         .then((v) => { clearTimeout(t); resolve(v) }, (e) => { clearTimeout(t); reject(e) })
     })
+  }
+
+  // One line a command for this PC's log (../logFile.js — 2026-12-01: a task showed 「페이지 읽는 중」 for minutes and nobody could tell
+  // what this PC had done): its name, how long it ran — and waited behind the one before, when it did — and how it ended. Never its
+  // arguments (a vault value, typed text) nor what it answered (a page's words).
+  //   browser look ok 1450ms · browser shot timeout after 45000ms (waited 3200ms) · browser click failed 230ms: this element is no longer…
+  took(op, t0, t1, err) {
+    const ran = Date.now() - t1
+    const waited = t1 - t0
+    // (the person's own keys and the live view's frames — 「직접 제어」 sends one input a key: a line each would give away how long and how
+    // fast a password typed there was, and fill the file — only when one fails or is slow: review #176)
+    if (QUIET.has(op) && !err && ran < QUIET_SLOW_MS) return
+    const name = OPS.has(op) ? op : `unknown(${String(op).replace(/[^\w-]/g, '').slice(0, 24)})`
+    const wait = waited >= 100 ? ` (waited ${waited}ms)` : ''
+    const why = (e) => String(e?.message || e || 'failed').split('\n')[0].slice(0, 160)
+    try {
+      if (!err) this.log(`[browser] ${name} ok ${ran}ms${wait}`)
+      // (this operation's own end — run(): the message says only that; an end inside it — cdp.js withTimeout — says what took long)
+      else if (err.timeout) this.log(`[browser] ${name} timeout after ${ran}ms${wait}${err.limit ? '' : `: ${why(err)}`}`)
+      else this.log(`[browser] ${name} failed ${ran}ms${wait}: ${why(err)}${err.code ? ` (${String(err.code).slice(0, 20)})` : ''}`)
+    } catch { /* a log never keeps the answer from going */ }
   }
 
   reply(id, ok, value, err) {

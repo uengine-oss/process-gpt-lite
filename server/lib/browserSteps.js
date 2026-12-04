@@ -207,9 +207,60 @@ export const DESCRIBE_JS = (e) => {
   const button = tag === 'input' && /^(submit|button|reset)$/.test(e.type) ? e.value : ''
   const name = (field && !button ? label || e.name || '' : e.innerText || label || button || e.getAttribute('alt') || '').replace(/\s+/g, ' ').trim()
   const what = field && !button ? '' : [e.innerText, e.value, e.getAttribute('aria-label'), e.getAttribute('title')].filter(Boolean).join(' ').trim().slice(0, 80)
-  return { name: name.length > 30 ? `${name.slice(0, 29)}…` : name, field: !!field && !button, secret, what }
+  // where a press goes: a link's address, or the address a submit control sends its form to
+  const link = e.closest && e.closest('a[href]')
+  const submits = (tag === 'button' && (e.type || 'submit') === 'submit') || (tag === 'input' && /^(submit|image)$/.test(e.type))
+  // (a submit control's own formaction wins over its form's action — the button's formAction property gives the one that applies)
+  const to = link ? link.href : submits && e.form ? (e.formAction || e.form.action) : ''
+  // what is around it, by the page's structure only (the intent question reads it against what the person picked — lib/browser.js aroundOf):
+  // the text of the nearest dialog, row, list item or menu that holds it, else of the nearest box with a little more text than it (300
+  // characters at most); a menu or a list box the page opened from a control (aria-controls · aria-owns) has that control's row before it;
+  // inMenu: a menu whose opener the page does not name (the server puts the last press's row before it). 200 characters at most
+  // (its shown words one by one, a space between — a dialog's 「취소」 and 「삭제」 side by side are two words, not 「취소삭제」; 400 at most)
+  const T = (x) => {
+    if (!x) return ''
+    const walk = document.createTreeWalker(x, NodeFilter.SHOW_TEXT)
+    const out = []
+    for (let t = walk.nextNode(), n = 0; t && n < 400; t = walk.nextNode()) {
+      const v = t.nodeValue.replace(/\s+/g, ' ').trim()
+      const p = t.parentElement
+      // (hidden by opacity or visibility too — words the page does not show are not around it: confirmation review 2026-12-04; the older
+      // names of the same checks for an older Chromium)
+      if (!v || (p && p.checkVisibility && !p.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true }))) continue
+      out.push(v)
+      n += v.length + 1
+    }
+    return out.join(' ')
+  }
+  const HOLD = '[role=dialog],[role=alertdialog],dialog,[role=row],tr,li,[role=listitem],[role=option],[role=menu],[role=listbox]'
+  const holder = (x) => {
+    const box = x.parentElement && x.parentElement.closest(HOLD)
+    if (box) return box
+    const own = T(x).length
+    for (let p = x.parentElement, k = 0; p && p !== document.body && k < 4; p = p.parentElement, k++) {
+      const n = T(p).length
+      if (n > own) return n <= 300 ? p : null
+    }
+    return null
+  }
+  const box = holder(e)
+  const role = box ? box.getAttribute('role') || '' : ''
+  const menu = role === 'menu' || role === 'listbox'
+  // (its opener: the one control that names it and that the page marks open — aria-expanded; none marked open, or several: not known — a
+  // menu every row's button names would otherwise read as the first row's, and a lone control that names it is not said to have opened it:
+  // confirmation review 2026-12-04)
+  const openers = menu && box.id ? [...document.querySelectorAll(`[aria-controls="${CSS.escape(box.id)}"],[aria-owns="${CSS.escape(box.id)}"]`)] : []
+  const shown = openers.filter((x) => x.getAttribute('aria-expanded') === 'true')
+  const opener = shown.length === 1 ? shown[0] : null
+  const from = opener ? holder(opener) : null
+  const around = `${from ? `${T(from)} › ` : ''}${T(box)}`.slice(0, 200)
+  return { name: name.length > 30 ? `${name.slice(0, 29)}…` : name, field: !!field && !button, secret, what, ...(to ? { to: String(to).slice(0, 2000) } : {}),
+    ...(around ? { around } : {}), ...(menu && !from ? { inMenu: true } : {}) }
 }
 
+// the line PAGE_WORDS_JS puts between the page's own text and the fields' words (it is written into the function's source, which runs in
+// the page: kept the same by test/browserDriver.test.js)
+export const WORDS_FIELDS = '\u2063pgl-fields\u2063'
 // The words on the page a wait looks for: its text, and what fields hold or show (a value typed in, a placeholder) —
 // the model picks until_text from the snapshot, where a field shows itself by those (2026-11-24: waits for the
 // placeholder 「어디로 떠나시나요?」 and for 「계룡시」 typed into a field each ran their full minute). A secret field's value is
@@ -219,7 +270,9 @@ export const PAGE_WORDS_JS = () => {
   if (!b) return ''
   const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=password]):not([data-pro-secret]):not([autocomplete^="cc-"]):not([autocomplete="one-time-code"]),textarea:not([data-pro-secret]),select')].slice(0, 300)
     .map((e) => [e.tagName === 'SELECT' ? e.options[e.selectedIndex]?.text : e.value, e.placeholder, e.getAttribute('aria-label')].filter(Boolean).join(' '))
-  return `${b.innerText}\n${fields.join('\n')}`
+  // (a fixed line of ours between the page's own text and the fields' words: the busy check reads only what comes before it — a value typed
+  // into a field never goes to the judge — lib/browser.js busyState, WORDS_FIELDS)
+  return `${b.innerText}\n\u2063pgl-fields\u2063\n${fields.join('\n')}`
 }
 
 // The agent's view of a page and of the frames on its screen (a map's result list, a booking form, a sign-in box are
@@ -329,6 +382,16 @@ export function commandOf(pid) {
 const onProfile = (cmd, dir) => cmd.includes(`--user-data-dir=${dir}`) && !/\s--type=/.test(cmd)
 // The Chromium browser process running on profile dir (not its renderers), when it is a child of this process: the
 // headless shell keeps no lock link to read it from.
+// the profile folders any Chromium on this machine runs on now (whoever started it) → Set of folders
+export function profilesRunning() {
+  const out = new Set()
+  let cmds = []
+  try { cmds = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map((d) => commandOf(d)) } catch {
+    try { cmds = execFileSync('ps', ['-axww', '-o', 'command='], { encoding: 'utf8', timeout: 3000, maxBuffer: 8 << 20 }).split('\n') } catch { return out }
+  }
+  for (const c of cmds) { const m = /--user-data-dir=(\S+)/.exec(c); if (m) out.add(path.resolve(m[1])) }
+  return out
+}
 export function browserPidFor(dir) {
   let list = []
   try { list = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map((d) => [Number(d), commandOf(d)]) } catch {

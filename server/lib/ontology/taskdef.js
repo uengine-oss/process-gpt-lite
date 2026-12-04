@@ -13,6 +13,8 @@ import { formFields, readFile, formKey } from './mailbody.js'
 import { prompt, rules as skillRules } from './discovery.js'
 import { formsDirOf } from './history.js'
 import { settingsOf as localSettingsOf, agentPatch, withFront } from '../localAgents/agents.js'
+import { L } from '../lang.js'
+import { LIST_MAX, LIST_CHARS, READ_MAX, listOf, foldedList, foldFront, checkpointsOf } from './checkpoints.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURES = path.join(here, '..', '..', 'scripts', 'fixtures')
@@ -20,14 +22,41 @@ const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
 
 // ---------- the front matter (a small YAML subset: scalars, [a, b], "- item" lists, lists of maps) ----------
-const unq = (s) => String(s).trim().replace(/^["']|["']$/g, '')
+// (a value wrapped in one pair of quotes loses them; a quote on one end only is the value's own — 「"정확히" 기재」 stays as it is)
+const unq = (s) => { const t = String(s).trim(); return t.length >= 2 && (t[0] === '"' || t[0] === "'") && t.at(-1) === t[0] ? t.slice(1, -1) : t }
+// a quoted scalar — "…" with JSON's escapes (what toDefinition writes), or '…' ('' is a quote) — and what follows its closing quote
+function quoted(s) {
+  if (s[0] === '"') {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i] === '\\') { i++; continue }
+      if (s[i] === '"') { try { return { value: JSON.parse(s.slice(0, i + 1)), rest: s.slice(i + 1) } } catch { return null } }
+    }
+    return null
+  }
+  if (s[0] === "'") {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i] !== "'") continue
+      if (s[i + 1] === "'") { i++; continue }
+      return { value: s.slice(1, i).replace(/''/g, "'"), rest: s.slice(i + 1) }
+    }
+  }
+  return null
+}
+// A scalar: a quoted one is decoded whole before anything is read as a comment (「"PO #1234 기재"」 is that text, not 「PO」 — review C5);
+// a plain one loses a trailing 「 # comment」, then [a, b] is a list, true · false are booleans
 const scalar = (v) => {
-  const s = String(v).replace(/\s+#.*$/, '').trim()
+  const raw = String(v).trim()
+  const qd = quoted(raw)
+  if (qd && (!qd.rest.trim() || /^\s+#/.test(qd.rest))) return qd.value
+  const s = raw.replace(/\s+#.*$/, '').trim()
   if (/^\[.*\]$/.test(s)) return s.slice(1, -1).split(',').map(unq).filter(Boolean)
   if (s === 'true' || s === 'false') return s === 'true'
   return unq(s)
 }
-export function parseDefinition(md) {
+// fold (체크포인트 하나, design process-interop §4.1): an old definition's done list is read folded into its checkpoints (checkpoints.js
+// foldFront) — every reader sees one list without any migration having run. fold: false — the text as it is written (the fold job looks
+// for a done key with it)
+export function parseDefinition(md, { fold = true } = {}) {
   const m = String(md || '').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/)
   if (!m) return { front: {}, body: String(md || '') }
   const front = {}
@@ -49,12 +78,21 @@ export function parseDefinition(md) {
     const sub = line.match(/^\s+([A-Za-z_][\w-]*):\s*(.*)$/)
     if (sub && item) item[sub[1]] = scalar(sub[2])
   }
-  return { front, body: m[2] }
+  return { front: fold ? foldFront(front) : front, body: m[2] }
 }
-const y = (v) => (/[:#\[\]{}]|^\s|\s$/.test(String(v)) ? JSON.stringify(String(v)) : String(v))
-export function toDefinition(front, body = '') {
+// a value as the front matter writes it: plain when it reads back as the same text (parseDefinition), else quoted with JSON's escapes —
+// a colon, #, brackets, a quote anywhere, a line break, space at an end, a leading dash, or a text that would read as a boolean or as
+// nothing. A boolean or a number is written as it is.
+const y = (v) => {
+  if (typeof v === 'boolean' || typeof v === 'number') return String(v)
+  const s = String(v ?? '')
+  return /[:#[\]{}"'\u0000-\u001f\u007f]|^\s|\s$|^-|^(true|false)$|^$/.test(s) ? JSON.stringify(s) : s
+}
+// (체크포인트 하나) only checkpoints are written: a front matter handed in with an old done list is written with it folded (foldFront)
+// ({fold: false}: the front matter as it is — sameAsWritten below)
+export function toDefinition(front, body = '', { fold = true } = {}) {
   const out = ['---']
-  for (const [k, v] of Object.entries(front)) {
+  for (const [k, v] of Object.entries((fold ? foldFront(front) : front) || {})) {
     if (Array.isArray(v) && v.every((x) => typeof x !== 'object')) {
       if (k === 'skills') out.push(`${k}: [${v.join(', ')}]`)
       else { out.push(`${k}:`); for (const x of v) out.push(`  - ${y(x)}`) }
@@ -67,14 +105,68 @@ export function toDefinition(front, body = '') {
   return out.join('\n')
 }
 
+// Whether a definition's text is what this writer would write of it (its front matter read and written again gives the same text).
+// A text written by hand or by a model may hold what the small reader does not keep (a comment, a block text, a nested map): writing it
+// again would lose that, so such a text is not rewritten unasked — reads fold its done list anyway (parseDefinition).
+export function sameAsWritten(md) {
+  const text = String(md || '')
+  const { front, body } = parseDefinition(text, { fold: false })
+  return toDefinition(front, body, { fold: false }).trim() === text.trim()
+}
+
+// a front matter list of short lines (checkpoints): text items, trimmed (checkpoints.js — LIST_MAX of LIST_CHARS each when a person edits it)
+export { LIST_MAX, LIST_CHARS, READ_MAX, listOf, foldedList, checkpointsOf }
+// The front matter keys the step settings change (PUT /ontology/tasks/:key/settings — the step panel's 체크포인트(완료 기준) · 누가 ·
+// 레인/이 일만): only the keys the request names. → the patch for withFront (400 on a bad value)
+// 체크포인트 하나(design process-interop §4.1): checkpoints is the one list. An older screen · desktop app still sends done (완료 기준) — it is
+// taken a while longer and folded in: checkpoints (or, when the request names none, the definition's own — current) then the done items;
+// the patch always drops the done key. Each list sent holds up to LIST_MAX (a folded list may then be longer — PI-06); an empty one removes it.
+export function settingsPatch(body = {}, { current = [] } = {}) {
+  const patch = {}
+  const lists = {}
+  for (const k of ['checkpoints', 'done']) {
+    if (body[k] === undefined) continue
+    if (body[k] !== null && !Array.isArray(body[k])) throw err(400, L(`${k} 는 글 목록이에요.`, `${k} is a list of texts.`))
+    const items = [...new Set(listOf(body[k] || []))]
+    const what = L('체크포인트', 'The checkpoints')
+    if (items.length > LIST_MAX) throw err(400, L(`${what}는 ${LIST_MAX}개까지예요.`, `${what} hold up to ${LIST_MAX} items.`))
+    if (items.some((x) => x.length > LIST_CHARS)) throw err(400, L(`${what} 한 줄은 ${LIST_CHARS}자까지예요.`, `A checkpoint is up to ${LIST_CHARS} characters.`))
+    lists[k] = items
+  }
+  if (lists.checkpoints || lists.done) {
+    const merged = foldedList(lists.checkpoints ?? current, lists.done ?? [])
+    patch.checkpoints = merged.length ? merged : null
+    patch.done = null
+  }
+  if (body.runner !== undefined && body.runner !== null) {
+    if (!['person', 'draft', 'agent'].includes(body.runner)) throw err(400, L('runner 는 person · draft · agent 가운데 하나예요.', 'runner is one of person · draft · agent.'))
+    patch.runner = body.runner
+  }
+  if (body.lane !== undefined && body.lane !== null) {
+    if (!['own', 'follow'].includes(body.lane)) throw err(400, L("lane 은 'own'(이 일만) · 'follow'(레인을 따름) 가운데 하나예요.", "lane is 'own' (this step only) or 'follow' (as its lane says)."))
+    patch.lane = body.lane === 'own' ? 'own' : null
+  }
+  return patch
+}
+
 // what a snapshot needs from a task (defaults when it has no definition yet: a person's step)
 export async function taskDefinition(key, task) {
   const { front, body } = parseDefinition(task?.definition_md || '')
+  const all = foldedList(front.checkpoints, front.done)
   return {
     // who does it: a process's own say (말로 고치기 set_runner — refine.js puts it on the step), else the definition
     runner: ['agent', 'person', 'draft'].includes(task?.runner) ? task.runner : front.runner === 'agent' ? 'agent' : front.runner === 'draft' ? 'draft' : 'person',
     skills: Array.isArray(front.skills) ? front.skills : [],
-    checkpoints: Array.isArray(front.checkpoints) ? front.checkpoints.map(String) : [],
+    // 체크포인트(완료 기준 — design process-interop §4.1, Classic's checkpoints): what must hold for the step to count as done — an agent's
+    // result is judged against each item (run.js finishStep: one unmet, a draft for the lane's person), a person ticks every one to hand in.
+    // The old done list is folded in (parseDefinition); up to READ_MAX are read, checkpointsOver says how many there were past that (PI-06)
+    checkpoints: all.slice(0, READ_MAX),
+    ...(all.length > READ_MAX ? { checkpointsOver: all.length } : {}),
+    // lane: own — the step decides who does it itself (「이 일만」), not its lane (lanes.js laneFor)
+    lane: front.lane === 'own' ? 'own' : null,
+    // (검토 N5) who does it is the step's own explicit choice — the process said it for this step (set_runner, refine.js runnerSaid), or the
+    // step decides for itself (lane: own): a 「사람」 of its own then wins over an adopted process's 「AI 초안 먼저」 default (lanes.js stepPlan)
+    runnerOwn: !!task?.runnerSaid || front.lane === 'own',
     outputs: Array.isArray(front.outputs) ? front.outputs : [],
     autonomy: front.autonomy || 'draft',
     description: front.description || '',
@@ -267,22 +359,142 @@ export async function draftDefinition(key, { template } = {}) {
 }
 
 export async function saveDefinition(me, key, md) {
-  const { front } = parseDefinition(md)
+  const { front, body } = parseDefinition(md, { fold: false })
   if (front.kind && front.kind !== 'task') throw err(400, '일 정의는 kind: task 여야 해요.')
+  // (체크포인트 하나) a definition written with the old done list (by hand, an older screen) is saved with it folded into checkpoints
+  // — when the text is one this writer wrote (sameAsWritten); any other text is kept as the person wrote it, and read folded
+  if (Object.hasOwn(front, 'done') && sameAsWritten(md)) md = toDefinition(front, body)
   const d = await taskDefinition(key, { definition_md: md })
-  await cypher(`MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut`,
-    { key, md, skills: d.skills, cp: JSON.stringify(d.checkpoints), outs: JSON.stringify(d.outputs), aut: d.autonomy },
+  const params = { key, md, skills: d.skills, cp: JSON.stringify(d.checkpoints), outs: JSON.stringify(d.outputs), aut: d.autonomy }
+  // (the graph's Task.done property — store.js SCHEMA — is left as it is and no longer written: design §4.1)
+  await cypher('MATCH (t:Task {key:$key}) SET t.definition_md=$md, t.skills=$skills, t.checkpoints=$cp, t.outputs=$outs, t.autonomy=$aut', params,
     { actor: me.email || String(me.id), reason: '일 정의 저장' })
   return getTask(key)
 }
 
+// ---------- 옛 일 정의 합치기(체크포인트 하나 — design process-interop §4.1 「옮기기」) ----------
+// Every task definition of the company's graph that still has a done list is written once more with it folded into its checkpoints
+// (toDefinition) — only while the definition is still the text read (a person's save in between wins: that save folded it already). Reads
+// fold anyway (parseDefinition), so nothing waits for this; it leaves the graph with one list. Idempotent: a second run finds nothing to
+// fold. The graph's Task.done property is left as it is (no SQL, no schema change). → {tasks, folded, raced, kept, over: [{task, n}]} (kept: not rewritten — a text this writer did not write; over: folded
+// past LIST_MAX — the step panel asks to shorten those)
+export async function foldCheckpoints(me = null) {
+  const rows = await cypher('MATCH (t:Task) RETURN t.key AS key, t.definition_md AS md')
+  let folded = 0, raced = 0, kept = 0
+  const over = []
+  for (const r of rows) {
+    const x = await foldOne(r, me)
+    if (!x) continue
+    if (x.state === 'kept') { kept++; continue }
+    if (x.state === 'folded') folded++
+    else raced++
+    if (x.n > LIST_MAX) over.push({ task: r.key, n: x.n })
+  }
+  return { tasks: rows.length, folded, raced, kept, over }
+}
+// one definition as it was read ({key, md}): written folded only while the graph still holds that text → {state: 'folded' | 'raced' | 'kept', n} | null
+// (no done to fold). n: how many checkpoints it has now
+export async function foldOne({ key, md }, me = null) {
+  const text = typeof md === 'string' ? md : ''
+  if (!text) return null
+  const { front, body } = parseDefinition(text, { fold: false })
+  if (!Object.hasOwn(front, 'done')) return null
+  // (a text this writer did not write is left as it is — writing it again could lose what the reader does not keep; it is read folded)
+  if (!sameAsWritten(text)) return { state: 'kept', n: foldedList(front.checkpoints, front.done).length }
+  const next = toDefinition(front, body)
+  const d = await taskDefinition(key, { definition_md: next })
+  const wrote = await cypher('MATCH (t:Task {key:$key}) WHERE t.definition_md = $old SET t.definition_md=$md, t.checkpoints=$cp RETURN t.key AS key',
+    { key, old: text, md: next, cp: JSON.stringify(d.checkpoints) }, { actor: me?.email || 'pgpt-lite', reason: '체크포인트 하나로 합침(옛 완료 기준)' })
+  return { state: wrote.length ? 'folded' : 'raced', n: foldedList(front.checkpoints, front.done).length }
+}
+
+// The fold as a job — one pro_onto_jobs row (kind fold_checkpoints) per company: the worker's sweep runs it once for every company it serves
+// (run.js sweepCases → foldOnce); a company with a done row is not read again, nor one another server started in the last FOLD_LEASE_MIN
+// (a server that died mid-way leaves a running row: after that the next sweep folds what is left). Two servers that start together each fold
+// what they find — the conditional write keeps a definition from being written over. force: run again (an admin — POST
+// /ontology/checkpoints/fold). A company with no sign of a map in the DB (no map job, no 고친 기록, no label) is not read: its graph would be
+// made just to be read (every statement ensures the graph), and a map made from now on is written with checkpoints only.
+// → {job, tasks, folded, raced, over} | {skipped: 'done' | 'held' | 'no_map'}
+export const FOLD_LEASE_MIN = 10
+export async function foldJob({ me = null, force = false } = {}) {
+  if (!force) {
+    const [had] = await q(`select status from pro_onto_jobs where tenant_id=$1 and kind='fold_checkpoints'
+                             and (status='done' or (status='running' and started_at > now() - make_interval(mins => $2))) order by status='done' desc limit 1`, [T(), FOLD_LEASE_MIN])
+    if (had) return { skipped: had.status === 'done' ? 'done' : 'held' }
+    let map = false
+    for (const sql of [`select 1 from pro_onto_jobs where tenant_id=$1 and kind <> 'fold_checkpoints' limit 1`, `select 1 from pro_corrections where tenant_id=$1 limit 1`, `select 1 from pro_onto_labels where tenant_id=$1 limit 1`]) {
+      if ((await q(sql, [T()]).catch(() => [])).length) { map = true; break }
+    }
+    if (!map) return { skipped: 'no_map' }
+  }
+  const [job] = await q(`insert into pro_onto_jobs (tenant_id, user_id, kind) values ($1,$2,'fold_checkpoints') returning id`, [T(), me?.id || null])
+  try {
+    const r = await foldCheckpoints(me)
+    await q(`update pro_onto_jobs set status='done', finished_at=now(), total=$2, done=$3, found=$4, detail=$5 where id=$1`, [job.id, r.tasks, r.folded, r.over.length, r])
+    if (r.folded || r.over.length) console.log(`[ontology] checkpoints folded: ${r.folded} of ${r.tasks} tasks${r.over.length ? ` · ${r.over.length} over ${LIST_MAX}` : ''}`)
+    return { job: job.id, ...r }
+  } catch (e) {
+    await q(`update pro_onto_jobs set status='failed', error=$2, finished_at=now() where id=$1`, [job.id, String(e.message).slice(0, 500)]).catch(() => {})
+    throw e
+  }
+}
+// once per company per server (the sweep calls it every few seconds): tried again after a failure or while another server holds it, not
+// before FOLD_LEASE_MIN
+const folds = new Map() // tenant → when it was tried (0: done)
+export async function foldOnce() {
+  const t = T(), at = folds.get(t)
+  if (at === 0 || (at && Date.now() - at < FOLD_LEASE_MIN * 60_000)) return null
+  folds.set(t, Date.now())
+  const r = await foldJob().catch((e) => { console.warn('[ontology] fold checkpoints', e.message); return null })
+  if (r && r.skipped !== 'held' && r.skipped !== 'no_map') folds.set(t, 0)
+  return r
+}
+
 // 이 일을 할 에이전트(활동의 에이전트 설정 — lib/localAgents): the definition's front matter keys agent · when_offline · server_agent ·
 // wait_minutes, and the runner when the request names one (agent: 끝까지 · draft: 초안만). A task with no definition yet gets one.
+// proc (검토 N5): the process the step panel is on — a local CLI chosen there also makes that process's say for the step agree (alignRunner)
 export async function setAgent(me, key, body = {}) {
   const t = await getTask(key)
   const { front, body: text } = parseDefinition(t.definition || '')
   // (what the step was before a local agent made it an agent's is put back when the activity goes back — agents.js agentPatch)
   const patch = agentPatch(front, body)
+  const base = t.definition ? front : { name: key, kind: 'task', ...(t.task?.role ? { role: t.task.role } : {}) }
+  const next = withFront(base, patch)
+  const md = toDefinition(next, text || (t.definition ? '' : `## 하는 일\n1. ${key}`))
+  const view = await saveDefinition(me, key, md)
+  const proc = String(body.proc || '').trim()
+  const local = String(next.agent || '').startsWith('local:')
+  // (the definition is saved by now: a process that cannot take the row says so in the log, the answer is the definition's)
+  const aligned = proc && local ? await alignRunner(me, proc, key, next.runner === 'agent' ? 'agent' : 'draft').catch((e) => { console.warn('[ontology] align runner', proc, key, e.message); return null }) : null
+  return aligned ? { ...view, aligned } : view
+}
+
+// (검토 N5) A process may say who does one of its steps itself (말로 고치기 set_runner, or the runner its 새 프로세스 row gave the step —
+// refine.js): that comes before the definition's runner (taskDefinition). So when a local CLI is chosen for a step in the step panel of a
+// process (the definition's runner: 끝까지 agent · 초안만 draft), and that process says another runner for the step, the choice would not
+// run there. The process gets the same choice as one row of 「고친 기록」 (set_runner — undone there like any other) — the panel's choice and
+// the process's say agree. → {proc, runner, id} | null (nothing to align: the process says nothing of its own, or the same)
+export const RUNNER_KO = { person: '사람', draft: 'AI 초안 먼저', agent: 'AI 끝까지' }
+export async function alignRunner(me, procKey, key, runner) {
+  if (!procKey || !RUNNER_KO[runner]) return null
+  const { procGraph } = await import('./run.js')
+  const view = await procGraph(procKey).catch((e) => { if (e.status === 404) return null; throw e })
+  const task = view?.tasks?.get(key)
+  if (!task?.runner || task.runner === runner) return null
+  const { applyEdit } = await import('./editmap.js')
+  const a = await applyEdit(me, { proc: procKey, words: `단계 패널에서 에이전트를 고르며 「${key}」의 누가를 「${RUNNER_KO[runner]}」로`, ops: [{ op: 'set_runner', args: { task: key, runner } }] })
+  return { proc: procKey, runner, was: task.runner, id: a.applied?.[0]?.id || null }
+}
+
+// 단계 설정(PUT /ontology/tasks/:key/settings): 체크포인트(완료 기준) · 누가 · 레인을 따르는지 — the definition's front matter only, its body
+// kept as it is (a task with no definition yet gets one, as setAgent does). (a bad request is refused before the graph is read)
+export async function setSettings(me, key, body = {}) {
+  if (!Object.keys(settingsPatch(body)).length) throw err(400, L('바꿀 것(checkpoints · runner · lane)을 하나 이상 보내 주세요.', 'Send at least one thing to change (checkpoints · runner · lane).'))
+  const t = await getTask(key)
+  const { front, body: text } = parseDefinition(t.definition || '')
+  // (an older screen's done without checkpoints goes with the checkpoints the definition has — as written: a definition not folded yet keeps
+  // its own checkpoints and the done sent replaces its old done; once folded, the done sent is added)
+  const patch = settingsPatch(body, { current: listOf(parseDefinition(t.definition || '', { fold: false }).front.checkpoints) })
   const base = t.definition ? front : { name: key, kind: 'task', ...(t.task?.role ? { role: t.task.role } : {}) }
   const md = toDefinition(withFront(base, patch), text || (t.definition ? '' : `## 하는 일\n1. ${key}`))
   return saveDefinition(me, key, md)

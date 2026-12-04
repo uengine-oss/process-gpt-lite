@@ -9,26 +9,34 @@ import { config } from '../../config.js'
 import { apply, truthy } from './jsonlogic.js'
 import { CATALOG } from './catalog.js'
 import { inScope, strictest, spanMs, validate } from './dsl.js'
+import { decisionAt, isGuardrail, ID as GUARD_ID } from './guardrails.js'
 
 const T = () => config.tenantId
 const get = (o, path) => String(path).split('.').reduce((v, k) => (v == null ? v : v[k]), o)
 
-// a policy the company never edited (version 1) shows the catalog's current wording; what it decides stays as stored
+// a policy the company never edited (version 1) shows the catalog's current wording; what it decides stays as stored. A browser guardrail
+// (lib/policy/guardrails.js) always does — the company sets its decision and sites, never its words
 const catalogById = new Map(CATALOG.map((s) => [s.id, s]))
-const latestText = (r) => (r.version === 1 && catalogById.has(r.id) ? { ...r, spec: { ...r.spec, explain: catalogById.get(r.id).explain } } : r)
+const latestText = (r) => (isGuardrail(r.id) && catalogById.has(r.id) ? { ...r, spec: { ...r.spec, title: catalogById.get(r.id).title, explain: catalogById.get(r.id).explain } }
+  : r.version === 1 && catalogById.has(r.id) ? { ...r, spec: { ...r.spec, explain: catalogById.get(r.id).explain } } : r)
 
 // the demo scenarios' policies (mail · payment · purchase · release · data actions): every one but the team context's
-// (context.access). With the scenarios off (config.scenarios, PRO_SCENARIOS=off) a company is not seeded with them and the
-// catalog does not list them; team context sharing keeps its own.
-export const isScenarioPolicy = (s) => !(s?.scope?.action || []).every((a) => String(a).startsWith('context.'))
+// (context.access) and the browser task approvals' (browser.approval — lib/browserApprovals.js). With the scenarios off (config.scenarios,
+// PRO_SCENARIOS=off) a company is not seeded with them and the catalog does not list them; those two keep theirs.
+export const isScenarioPolicy = (s) => !(s?.scope?.action || []).every((a) => String(a).startsWith('context.') || a === 'browser.approval')
 const inUse = (s) => config.scenarios || !isScenarioPolicy(s)
 
 // the company's policies; the catalog seeds a company the first time (new catalog entries join later ones too)
 export async function policiesOf(tenant = T(), { all = false } = {}) {
-  const have = await q('select id from pro_policies where tenant_id=$1', [tenant])
+  const have = await q('select id, enabled, spec from pro_policies where tenant_id=$1', [tenant])
   const known = new Set(have.map((r) => r.id))
+  // (publishing was part of 「보내기」 before it was an item of its own: a company that had set that one starts publishing the same way —
+  // its decision, its switch and its sites; server/sql/075_guardrail_changes.sql does the same for every company at once)
+  const send = have.find((r) => r.id === GUARD_ID.send)
   for (const spec of CATALOG.filter((s) => !known.has(s.id) && inUse(s))) {
-    await q('insert into pro_policies(tenant_id, id, spec) values ($1,$2,$3) on conflict do nothing', [tenant, spec.id, spec])
+    const sendSites = Array.isArray(send?.spec?.sites) && send.spec.sites.length ? { sites: send.spec.sites } : {}
+    const from = spec.id === GUARD_ID.publish && send ? { spec: { ...spec, decide: send.spec?.decide || spec.decide, ...sendSites }, enabled: send.enabled !== false } : { spec, enabled: true }
+    await q('insert into pro_policies(tenant_id, id, spec, enabled) values ($1,$2,$3,$4) on conflict do nothing', [tenant, spec.id, from.spec, from.enabled])
   }
   const rows = (await q(`select id, version, enabled, spec, updated_at from pro_policies where tenant_id=$1 ${all ? '' : 'and enabled'} order by id`, [tenant])).map(latestText)
     .filter((r) => inUse(r.spec))
@@ -62,7 +70,9 @@ export async function evaluate({ tenant = T(), userId = null, action }) {
   const matched = []
   for (const s of specs) {
     if (s.when !== undefined && !truthy(apply(s.when, facts))) continue
-    let decision = s.decide
+    // (a site scope — a browser guardrail's spec.sites: as set on those sites, the catalog's own decision elsewhere)
+    let decision = decisionAt(s, facts.host)
+    if (!decision) continue
     const notes = []
     if (s.tolerance) {
       const v = Number(get(facts, s.tolerance.field))

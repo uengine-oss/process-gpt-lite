@@ -5,6 +5,8 @@
 // room beside the chat, its thin rail when folded, the Dock-style pile (components/ArtifactStack.vue) when it has not, nothing while a
 // document is open.
 
+import { relPath, dirOf } from './fileGroups.js'
+
 // what the view is: the whole main chat, one conversation of it (/chat/c/:cid), a project's room, one sub-topic of a project
 // (/projects/:id/t/:tid — src/projectTopics.js) — anything else has no files here
 export function artifactScope({ mode, activeId, mainId, convFilter, topicFilter = null, projectIds = [] }) {
@@ -15,9 +17,23 @@ export function artifactScope({ mode, activeId, mainId, convFilter, topicFilter 
 }
 
 const at = (m) => { const t = new Date(m?.created_at).getTime(); return Number.isFinite(t) ? t : -Infinity }
+// the file a card stands for: its sandbox path, written one way (\ as /, no // or /./, one Unicode form) — a card with none (a document a
+// tool published) is a file of its own
+export function pathOf(m) {
+  const p = String(m?.content?.path || '').replace(/\\/g, '/').normalize('NFC')
+  if (!p) return ''
+  const rest = p.split('/').filter((s) => s && s !== '.').join('/')
+  return rest ? `${p.startsWith('/') ? '/' : ''}${rest}` : ''
+}
+// One file of one conversation: the same top-level path (/workspace/평면도.dxf — lib/floorPlan.js saves there, agents do too) in two
+// conversations of the chat is two files, each its conversation's card. The conversation: the one the list gave it (convOf), else the one
+// its card carries, within its thread
+const fileKey = (x) => { const p = pathOf(x.msg); return p ? `${x.msg?.thread_id || ''}\u0000${x.conv || x.msg?.content?.conv || ''}\u0000${p}` : '' }
 // The view's files, newest first: file messages with a name; in the main chat each knows its conversation (convOf: message id →
 // conversation id, titles: conversation id → title); one conversation's view keeps only its own — and so does one sub-topic's view of
-// a project (convOf: message id → sub-topic, convFilter: the sub-topic)
+// a project (convOf: message id → sub-topic, convFilter: the sub-topic). One file of one conversation is one row: a later turn that changed a file where it is
+// (a revision in place — server lib/workFolder.js) posts a new card for the same path, and only that newest card is listed; the older one
+// stays in the chat where it was (PR #135 demo: module-2.md twice in the pile's 「… · v2」, and the counts with it)
 export function artifactItems({ scope, messages = [], convOf = {}, convFilter = null, titles = {} }) {
   if (!scope) return []
   const files = messages.map((m, i) => [m, i]).filter(([m]) => m?.kind === 'file' && m.content?.name)
@@ -27,17 +43,51 @@ export function artifactItems({ scope, messages = [], convOf = {}, convFilter = 
     if ((scope === 'conv' || scope === 'topic') && conv !== convFilter) continue
     out.push({ msg: m, conv, convTitle: conv ? titles[conv] || '' : '', i })
   }
-  return out.sort((a, b) => at(b.msg) - at(a.msg) || b.i - a.i).map(({ i, ...x }) => x)
+  const seen = new Set()
+  return out.sort((a, b) => at(b.msg) - at(a.msg) || b.i - a.i).filter((x) => {
+    const k = fileKey(x)
+    if (!k) return true
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  }).map(({ i, ...x }) => x)
 }
 
-// the list's search box: the file's name and the conversation it came from (plain text, for finding a row)
+// the list's search box: the file's name, its folder (커리큘럼/v2 — src/fileGroups.js) and the conversation it came from (plain text, for finding a row)
 export function filterArtifacts(items, query) {
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return [...(items || [])]
-  return (items || []).filter((x) => { const h = `${x.msg?.content?.name || ''}\n${x.convTitle || ''}`.toLowerCase(); return words.every((w) => h.includes(w)) })
+  return (items || []).filter((x) => { const h = `${x.msg?.content?.name || ''}\n${dirOf(relPath(x.msg?.content))}\n${x.convTitle || ''}`.toLowerCase(); return words.every((w) => h.includes(w)) })
 }
 
 export const CAPTION = { chat: '채팅의 산출물', conv: '이 대화의 산출물', project: '이 프로젝트의 산출물', topic: '이 주제의 산출물' }
+
+// A project's plan beside its files (2026-12-02 사용자: 「여기 산출물 열기를 했을 때 거기에 프로젝트 계획 보기 같은 게 있으면 같이 볼 수 있을
+// 것 같아. 산출물 및 계획 뭐 이런 식으로 아이콘 줄어들었을 때 그 조그만한 다이얼로그 부분에는 그렇게 표시해주면 좋겠네」): the plan of the room
+// on screen — a project's room or a sub-topic of it — when the person can read it (plans: thread id → GET /threads/:id/note as
+// components/ProjectNote.vue loaded it, null where it answered 404: another person's room), else null — and the pile's name with it.
+// People see the plan as 「프로젝트 원칙」, and it is not one of the outputs (2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙?
+// 이런식으로」): the list and the pile show it as a group of its own over the files, and 「산출물 N」 counts the files alone (spec chat-artifacts
+// 「프로젝트 원칙은 산출물이 아니다」)
+export function pilePlan({ scope, activeId, plans = {} }) {
+  if (!activeId || (scope !== 'project' && scope !== 'topic')) return null
+  const p = plans?.[activeId]
+  return p && typeof p === 'object' ? p : null
+}
+// the name under the pile: its files and the principles with them; the principles alone when there are no files (n — the files)
+export const pileName = (plan, n = 1) => (plan ? (n > 0 ? '산출물 · 원칙' : '프로젝트 원칙') : '산출물')
+// The plan to read (components/ProjectPlanView.vue): the sheet's order — 목적 · 쓰는 도구 · 만들 것 · 지킬 것 · 정한 것 — each without its blank
+// items, an empty one left out; a tool's server browser skill by its label (skills: [{name, label}]), its name when the skill is gone
+const words = (v) => String(v ?? '').trim()
+export function planSections(note, skills = []) {
+  const n = note && typeof note === 'object' ? note : {}
+  const texts = (list) => (Array.isArray(list) ? list : []).map((x) => words(x?.text)).filter(Boolean)
+  const label = (ref) => (Array.isArray(skills) ? skills : []).find((s) => s?.name === ref)?.label || ref
+  const intent = words(n.intent)
+  const tools = (Array.isArray(n.tools) ? n.tools : []).filter((t) => words(t?.name)).map((t) => ({ name: words(t.name), skill: t.ref ? label(t.ref) : '', how: words(t.how) }))
+  const lists = [['deliverables', '만들 것'], ['constraints', '지킬 것'], ['decisions', '정한 것']].map(([key, title]) => ({ key, label: title, items: texts(n[key]) })).filter((l) => l.items.length)
+  return { intent, tools, lists, empty: !intent && !tools.length && !lists.length }
+}
 
 // The right column: 300px for the list, 64px folded to a rail. The chat column (512px) keeps 40px of air on each side — so beside
 // Home's column (420px) the list needs a page of 1312px, without it 892px (and the wide layout starts above 1000px). A page with
@@ -54,14 +104,28 @@ export function artifactLayout({ pageW, leftW = 0, wide = true, docOpen = false,
 export const sideWidth = (layout) => (layout === 'list' ? LIST_W : layout === 'rail' ? RAIL_W : 0)
 
 // Where the pile sits, from the composer's box (ChatColumn measures it): beside the composer when the space right of it holds the
-// pile with air around it, else above the composer's right end — above its 「멈추기」 · 「작업 중」 pills too (38px, 12px over it) —
-// so it never covers what is typed. A phone's pile is smaller.
+// pile with air around it, else above the composer's right end — so it never covers what is typed. Above it means clear of the composer
+// and the row over its box (footTop + 10), and of a one-line notice over the box (boxTop + 12 + 38 + 10 — the progress pill once stood
+// there too), or of a taller notice (noticeH): the row coming with a turn and going with it (36px) does not move the pile (PR #119 review).
+// A phone's pile is smaller.
 export const PILE = 64
 export const PILE_SMALL = 48
-export function pilePlace({ gutter = 0, footTop = 84, small = false }) {
+export function pilePlace({ gutter = 0, footTop = 84, boxTop = footTop, noticeH = 0, small = false }) {
   const size = small ? PILE_SMALL : PILE
   if (!small && gutter >= size + 48) return { mode: 'beside', size, right: Math.round((gutter - size) / 2), bottom: 30 }
-  return { mode: 'above', size, right: Math.max(16, Math.round(gutter)), bottom: Math.round(footTop + 12 + 38 + 10) }
+  const bottom = Math.max(boxTop + 12 + 38 + 10, footTop + 10, noticeH ? footTop + 12 + noticeH + 10 : 0)
+  return { mode: 'above', size, right: Math.max(16, Math.round(gutter)), bottom: Math.round(bottom) }
+}
+
+// How high over the chat's bottom the pile reaches when it floats over the chat (above the composer — a phone, a narrow window): the list
+// leaves that much room under its last message, so no card's buttons end up under the pile (2026-11-28: on a phone the confirm card's
+// 「만들기」 lay half under 「MD 1 산출물」 — and the list could not be scrolled any further). The pile, its name under it (6 + 16), the count's
+// badge over it (6) and its bob (4). Beside the composer it is clear of the list: 0 — a wide page is as it was. While the on-screen keyboard is
+// up (src/viewport.js keyboardUp) the chat is short and the person is typing: no room kept then (PR #122 review).
+export const PILE_EXTRA = 32
+export function pileRoom(place, { keyboard = false } = {}) {
+  if (!place || place.mode !== 'above' || keyboard) return 0
+  return Math.round(place.bottom + place.size + PILE_EXTRA)
 }
 
 // the list folded to its rail: this browser only; a private window that refuses storage just forgets

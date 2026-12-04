@@ -45,6 +45,8 @@ export function localAgentRoutes(auth) {
     const d = await D.revoke(req.user, req.params.id)
     if (!d) throw Object.assign(new Error(L('그 기기를 찾지 못했어요.', 'That device was not found.')), { status: 404 })
     H.closeDevice(T(), d.id)
+    // (its working copies of variations: their seats go — 보관 중 from what it last pushed; lib/folders/seatLink.js)
+    await import('../lib/folders/seatLink.js').then((m) => m.deviceGone(d.id, req.user.id)).catch((e) => console.warn('[seats] device gone', e.message))
     return d
   }))
   r.get('/local-agents/catalog', auth, h(async () => {
@@ -119,6 +121,8 @@ export function localAgentRoutes(auth) {
     return { live: !!S && !S.exited, items: S ? R.txOf(S) : (job.transcript || []), asks: S ? R.asksOf(S) : [] }
   }))
   r.post('/local-agents/jobs/:id/finish', auth, h(async (req) => ST.cardFor(req.user, await ST.finishNow(req.user, await jobFor(req)))))
+  // 「멈추기」: the owner stops what the CLI is doing now (Esc into its terminal — the session stays)
+  r.post('/local-agents/jobs/:id/interrupt', auth, h(async (req) => ST.cardFor(req.user, await ST.interruptNow(req.user, await jobFor(req)))))
   r.post('/local-agents/jobs/:id/answer', auth, h(async (req) => {
     const job = await jobFor(req)
     const a = req.body?.answer

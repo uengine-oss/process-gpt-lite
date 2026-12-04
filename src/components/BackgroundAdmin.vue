@@ -49,7 +49,7 @@ const SITES = [
 <template>
   <p class="cap">인터넷 배경 사진</p>
   <div class="list glass" data-test="bg-admin">
-    <div class="li"><div class="main"><b>오늘의 배경 사진 추천</b><small>Home 의 날짜 · 날씨 패널에서 그날의 계절 · 절기 · 날씨에 어울리는 풍경 사진을 추천하고, 사람마다 배경으로 고를 수 있어요. 사진은 Wikimedia Commons 의 자유 라이선스 사진이고, 작가 · 라이선스 · 출처를 늘 함께 보여 줘요. 끄면 회사의 모든 사람이 기본 하늘 배경으로 돌아가요.</small></div>
+    <div class="li"><div class="main"><b>오늘의 배경 사진 추천</b><small>Home 의 날짜 · 날씨 패널에서 그날의 계절 · 절기 · 날씨에 어울리는 풍경 사진을 추천하고, 사람마다 배경으로 고를 수 있어요. 사진은 Wikimedia Commons 의 자유 라이선스 사진이고, 작가 · 라이선스 · 출처를 늘 함께 보여 줘요. 끄면 사진을 고른 사람의 배경은 기본 하늘 배경으로 돌아가요. 하늘과 단색 배경은 계속 고를 수 있어요.</small></div>
       <button class="switch" :class="{ on: enabled }" role="switch" :aria-checked="enabled" aria-label="오늘의 배경 사진 추천" data-test="bg-photo-switch" :disabled="busy === 'switch'" @click="toggle"><i /></button></div>
     <div v-for="s in SITES" :key="s.key" class="li col" :data-test="`bg-key-${s.key}`">
       <div class="main"><b>{{ s.title }} <span class="opt">(선택)</span></b><small>{{ s.about }} <a :href="s.terms" target="_blank" rel="noopener noreferrer">{{ s.docs }}</a></small></div>

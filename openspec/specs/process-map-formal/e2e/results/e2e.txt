@@ -1,0 +1,64 @@
+2026-11-29 — cd e2e && reclock.sh run pf-d -- npx playwright test --project=feature tests/feature/process-formal.spec.js --reporter=list
+
+Running 9 tests using 1 worker
+
+[process-formal] BFF 9141 · web 5541
+  ✓  1 [feature] › tests/feature/process-formal.spec.js:188:1 › F-PO-24 BPMN 탭 — 같은 지도를 BPMN 으로, 레인 배지 · 읽히는 단계 이름, 보기만 해서는 정의가 늘지 않음 (2.9s)
+  ✓  2 [feature] › tests/feature/process-formal.spec.js:220:1 › F-PO-25 레인 시트 — AI 초안 먼저 · Claude Code → Codex → 업무 에이전트 · 템플릿 폴더, 저장하면 BPMN 배지와 지도 보기 단계 패널에 같은 설정 (5.0s)
+  ✓  3 [feature] › tests/feature/process-formal.spec.js:276:1 › F-PO-26 단계 패널 — 설정이 먼저(일하는 방법 → 고정 → 양식 → 체크리스트 → 완료 기준), 흐름 정보 · 원문은 접힘, 완료 기준 저장 (2.4s)
+  ✓  4 [feature] › tests/feature/process-formal.spec.js:319:1 › F-PO-27 시뮬레이션 — 금액에 따라 길이 갈리고, 담당자 컴퓨터가 꺼지면 다음 순위, 아무것도 쓰지 않음 (2.9s)
+  ✓  5 [feature] › tests/feature/process-formal.spec.js:371:1 › F-PO-28 채택 — 시뮬레이션 점검의 경고를 보고 확인한 뒤 「자동으로」, 결정 원장에 까닭 · 경고 수 (1.7s)
+  ✓  6 [feature] › tests/feature/process-formal.spec.js:397:1 › F-PO-29 새 프로세스 패널 — 왼쪽 넓은 패널, 문서를 붙이면 그 절차가 재료로, 미리 보기 → 적용 (3.4s)
+  ✓  7 [feature] › tests/feature/process-formal.spec.js:426:1 › F-PO-30 Classic 정의 옮기기 — 미리 보기(잃는 것) → 적용, 두 번 옮겨도 프로세스 하나 (4.2s)
+  ✓  8 [feature] › tests/feature/process-formal.spec.js:468:1 › F-PO-31 휴대폰 390 — BPMN 탭은 레인 목록, 레인 시트 · 단계 패널, 가로 넘침 없음 (3.3s)
+  ✓  9 [feature] › tests/feature/process-formal.spec.js:496:1 › F-PO-32 데스크톱 CLI — 레인의 템플릿 폴더가 담당자 컴퓨터의 단계에 읽기 전용으로 닿는다 (5.8s)
+
+  9 passed (38.1s)
+
+단위(server, node --test): 108/108 · 통합(ontology-lanes/localAgents-lanes/ontology-classic/ontology-simulate .e2e.mjs): 22/22 · desktop templates.test.js: 2/2
+
+2026-12-03 — cd e2e && PF_API=8885 PF_WEB=5285 reclock.sh run landbpmn -- npx playwright test --project=feature tests/feature/process-formal.spec.js --reporter=list
+
+[process-formal] BFF 8885 · web 5285
+  ✓   1 [feature] › tests/feature/process-formal.spec.js:202:1 › F-PO-24 BPMN 탭 — 같은 지도를 BPMN 으로, 레인 배지 · 읽히는 단계 이름, 보기만 해서는 정의가 늘지 않음 (3.2s)
+  ✓   2 [feature] › tests/feature/process-formal.spec.js:234:1 › F-PO-25 레인 시트 — AI 초안 먼저 · Claude Code → Codex → 업무 에이전트 · 템플릿 폴더, 저장하면 BPMN 배지와 지도 보기 단계 패널에 같은 설정 (5.8s)
+  ✓   3 [feature] › tests/feature/process-formal.spec.js:290:1 › F-PO-25b 프로세스 안에서 연 레인 시트는 「이 프로세스」로 — 회사 기본은 고르고 확인해야 바뀌고, 기다리기는 분을 적어야, 「사람」은 에이전트 없이 (3.4s)
+  ✓   4 [feature] › tests/feature/process-formal.spec.js:349:1 › F-PO-26 단계 패널 — 설정이 먼저(일하는 방법 → 고정 → 양식 → 체크포인트(완료 기준)), 흐름 정보 · 원문은 접힘, 체크포인트 저장 (2.9s)
+  ✓   5 [feature] › tests/feature/process-formal.spec.js:399:1 › F-PO-26b 단계 패널의 「누가」는 실제로 돌 것 — 레인이 정하면 「레인에서 정해요」(여기서 못 바꿈), 「이 일만」이면 이 일의 runner, AI 끝까지는 AI 끝까지 (2.8s)
+  ✓   6 [feature] › tests/feature/process-formal.spec.js:466:1 › F-PO-34 사람 단계 — 체크포인트를 모두 체크해야 낸다(화면이 막고 서버는 막지 않음), 초안이 채운 것은 처음부터 체크 (4.7s)
+  ✓   7 [feature] › tests/feature/process-formal.spec.js:529:1 › F-PO-27 시뮬레이션 — 금액에 따라 길이 갈리고, 담당자 컴퓨터가 꺼지면 다음 순위, 아무것도 쓰지 않음 (3.0s)
+  ✓   8 [feature] › tests/feature/process-formal.spec.js:583:1 › F-PO-28a 「운영 › 이 프로세스의 단계」에서 「자동」을 눌러도 바로 바꾸지 않고 채택 전 점검을 거친다 (1.8s)
+  ✓   9 [feature] › tests/feature/process-formal.spec.js:605:1 › F-PO-28 채택 — 시뮬레이션 점검의 경고를 보고 확인한 뒤 「자동으로」, 결정 원장에 까닭 · 경고 수 (3.6s)
+  ✓  10 [feature] › tests/feature/process-formal.spec.js:660:1 › F-PO-29 새 프로세스 패널 — 왼쪽 넓은 패널, 문서를 붙이면 그 절차가 재료로, 미리 보기 → 적용 (3.6s)
+  ✓  11 [feature] › tests/feature/process-formal.spec.js:689:1 › F-PO-30 Classic 정의 옮기기 — 미리 보기(잃는 것) → 적용, 두 번 옮겨도 프로세스 하나 (4.8s)
+  ✓  12 [feature] › tests/feature/process-formal.spec.js:731:1 › F-PO-30b 정의가 바뀐 것을 다시 고르면 지금 정의대로 다시 옮기고, 정의마다의 결과를 보이며 옮긴 것만 센다 (3.2s)
+  ✓  13 [feature] › tests/feature/process-formal.spec.js:776:1 › F-PO-31 휴대폰 390 — BPMN 탭은 레인 목록, 레인 시트 · 단계 패널, 가로 넘침 없음 (3.8s)
+  ✓  14 [feature] › tests/feature/process-formal.spec.js:813:1 › F-PO-32 데스크톱 CLI — 레인의 템플릿 폴더가 담당자 컴퓨터의 단계에 읽기 전용으로 닿는다 (6.8s)
+  ✓  15 [feature] › tests/feature/process-formal.spec.js:914:1 › F-PO-33 병목 보기를 BPMN 위에 — 병목 칠 · 꼬리표 · 굵은 흔한 길 · 범례, 지도 ↔ BPMN 에서 같은 패널, 시뮬레이션이 칠하는 동안은 시뮬레이션 (7.8s)
+  ✓  16 [feature] › tests/feature/process-formal.spec.js:1038:1 › F-PO-35 전체 화면은 BPMN 탭에서도 같은 것, 시뮬레이션은 지도 탭에서도 — 지도의 일 위에 한 걸음씩, 탭을 옮겨도 이어짐 (3.9s)
+  ✓  17 [feature] › tests/feature/process-formal.spec.js:1088:1 › F-PO-36 휴대폰 가로 — 지도 · BPMN 화면이 아래로 스크롤되어 지도 칸이 화면 가득 보이고, 큰 창은 스크롤 없이 그대로 (6.8s)
+  ✓  18 [feature] › tests/feature/process-formal.spec.js:1188:1 › F-PO-37 휴대폰 가로 — BPMN 탭은 그림 전체와 레인 목록, 손가락으로 밀어 맨 아래 레인 · 마지막 단계의 설정을 열고 패널마다 마지막 단추까지(전체 화면도), 큰 창은 그대로 (55.6s)
+  18 passed (2.3m)
+
+2026-12-03 (독립 검토 반영) — cd e2e && PF_API=8885 PF_WEB=5285 reclock.sh run landbpmn -- npx playwright test --project=feature tests/feature/process-formal.spec.js --reporter=list
+
+  ✓   1 [feature] › tests/feature/process-formal.spec.js:204:1 › F-PO-24 BPMN 탭 — 같은 지도를 BPMN 으로, 레인 배지 · 읽히는 단계 이름, 보기만 해서는 정의가 늘지 않음 (3.0s)
+  ✓   2 [feature] › tests/feature/process-formal.spec.js:236:1 › F-PO-25 레인 시트 — AI 초안 먼저 · Claude Code → Codex → 업무 에이전트 · 템플릿 폴더, 저장하면 BPMN 배지와 지도 보기 단계 패널에 같은 설정 (5.3s)
+  ✓   3 [feature] › tests/feature/process-formal.spec.js:292:1 › F-PO-25b 프로세스 안에서 연 레인 시트는 「이 프로세스」로 — 회사 기본은 고르고 확인해야 바뀌고, 기다리기는 분을 적어야, 「사람」은 에이전트 없이 (3.0s)
+  ✓   4 [feature] › tests/feature/process-formal.spec.js:351:1 › F-PO-26 단계 패널 — 설정이 먼저(일하는 방법 → 고정 → 양식 → 체크포인트(완료 기준)), 흐름 정보 · 원문은 접힘, 체크포인트 저장 (2.5s)
+  ✓   5 [feature] › tests/feature/process-formal.spec.js:401:1 › F-PO-26b 단계 패널의 「누가」는 실제로 돌 것 — 레인이 정하면 「레인에서 정해요」(여기서 못 바꿈), 「이 일만」이면 이 일의 runner, AI 끝까지는 AI 끝까지 (2.5s)
+  ✓   6 [feature] › tests/feature/process-formal.spec.js:468:1 › F-PO-34 사람 단계 — 체크포인트를 모두 체크해야 낸다(화면이 막고 서버는 막지 않음), 초안이 채운 것은 처음부터 체크 (4.5s)
+  ✓   7 [feature] › tests/feature/process-formal.spec.js:531:1 › F-PO-27 시뮬레이션 — 금액에 따라 길이 갈리고, 담당자 컴퓨터가 꺼지면 다음 순위, 아무것도 쓰지 않음 (2.7s)
+  ✓   8 [feature] › tests/feature/process-formal.spec.js:585:1 › F-PO-28a 「운영 › 이 프로세스의 단계」에서 「자동」을 눌러도 바로 바꾸지 않고 채택 전 점검을 거친다 (1.8s)
+  ✓   9 [feature] › tests/feature/process-formal.spec.js:607:1 › F-PO-28 채택 — 시뮬레이션 점검의 경고를 보고 확인한 뒤 「자동으로」, 결정 원장에 까닭 · 경고 수 (3.5s)
+  ✓  10 [feature] › tests/feature/process-formal.spec.js:662:1 › F-PO-29 새 프로세스 패널 — 왼쪽 넓은 패널, 문서를 붙이면 그 절차가 재료로, 미리 보기 → 적용 (3.5s)
+  ✓  11 [feature] › tests/feature/process-formal.spec.js:691:1 › F-PO-30 Classic 정의 옮기기 — 미리 보기(잃는 것) → 적용, 두 번 옮겨도 프로세스 하나 (4.3s)
+  ✓  12 [feature] › tests/feature/process-formal.spec.js:733:1 › F-PO-30b 정의가 바뀐 것을 다시 고르면 지금 정의대로 다시 옮기고, 정의마다의 결과를 보이며 옮긴 것만 센다 (3.1s)
+  ✓  13 [feature] › tests/feature/process-formal.spec.js:778:1 › F-PO-31 휴대폰 390 — BPMN 탭은 레인 목록, 레인 시트 · 단계 패널, 가로 넘침 없음 (3.5s)
+  ✓  14 [feature] › tests/feature/process-formal.spec.js:815:1 › F-PO-32 데스크톱 CLI — 레인의 템플릿 폴더가 담당자 컴퓨터의 단계에 읽기 전용으로 닿는다 (6.2s)
+  ✓  15 [feature] › tests/feature/process-formal.spec.js:916:1 › F-PO-33 병목 보기를 BPMN 위에 — 병목 칠 · 꼬리표 · 굵은 흔한 길 · 범례, 지도 ↔ BPMN 에서 같은 패널, 시뮬레이션이 칠하는 동안은 시뮬레이션 (7.0s)
+  ✓  16 [feature] › tests/feature/process-formal.spec.js:1040:1 › F-PO-35 전체 화면은 BPMN 탭에서도 같은 것, 시뮬레이션은 지도 탭에서도 — 지도의 일 위에 한 걸음씩, 탭을 옮겨도 이어짐 (3.7s)
+  ✓  17 [feature] › tests/feature/process-formal.spec.js:1090:1 › F-PO-36 휴대폰 가로 — 지도 · BPMN 화면이 아래로 스크롤되어 지도 칸이 화면 가득 보이고, 큰 창은 스크롤 없이 그대로 (5.8s)
+  ✓  18 [feature] › tests/feature/process-formal.spec.js:1208:1 › F-PO-37 휴대폰 가로 — BPMN 탭은 그림 전체와 레인 목록, 손가락으로 밀어 맨 아래 레인 · 마지막 단계의 설정을 열고 패널마다 마지막 단추까지(전체 화면도), 큰 창은 그대로 (51.8s)
+  ✓  19 [feature] › tests/feature/process-formal.spec.js:1294:1 › F-PO-37b 돌려도 배치는 한 번만 바뀌고, 화면 키보드가 올라온 동안은 그대로, 마우스로 쓰는 낮은 창(1280×540)은 데스크톱 배치 (4.5s)
+  19 passed (2.2m)

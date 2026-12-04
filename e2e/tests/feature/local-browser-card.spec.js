@@ -4,9 +4,13 @@
 //           (둘이 함께 보이지 않는다 — 검토 4), 「이 PC에서 보기」는 /api/browser/show 로 그 작업을
 //   F-LB-02 PC 연결이 끊긴 카드 — 「서버에서 이어서」 · 「PC가 다시 켜지면」 · 「멈추기」, 확장 화면에는 「서버에서 이어서」만(직접 제어 · 제어 돌려주기 없음),
 //           단추는 /api/browser/route 로 { taskId, to }
-//   F-LB-03 웹(휴대폰)의 설정은 읽기만: 내가 시킨 작업 · 단계 · 예약 작업이 지금 어디서 도는지와 PC 마다의 설정, 바꾸는 칸은 없다(바꾸기는 그 PC 의 앱에서)
+//   F-LB-03 웹(휴대폰)에서 PC 마다의 설정은 읽기만: 내가 시킨 작업 · 단계 · 예약 작업이 지금 어디서 도는지와 PC 마다의 설정, 그 칸은 없다(바꾸기는 그
+//           PC 의 앱에서) — 여기서 바꾸는 칸은 내 기본값 「브라우저 작업 위치」 하나(PC 에서 빼기만 하는 설정 — browser-where.spec.js F-BW-04)
 //   F-LB-04 PC 에서 사람이 필요한 채로 끝난 카드(pcKept): 「다시 시도」 옆에 「이 PC에서 보기」 → /api/browser/show 로 그 작업, 이유는 「직접 제어」가 아니라
 //           「이 PC에서 보기」를 말한다 · 다른 작업이 그 브라우저를 쓰면(pcKept: false) 단추가 없다 (2026-11-25 재검토 N4)
+//   F-LB-05 지금 페이지의 그림이 없는 카드(서버가 다른 페이지의 그림을 내림 — noDraw): 그림 자리에 「PC 화면을 받지 못하고 있어요 — 작업은 이어서 해요」,
+//           카드에 남은 앞 그림(shot)도 보이지 않는다 (2026-12-02 「화면에 기존 노트북 엘엠 화면이고 작업은 유튜브에서 작업중이라고 나온다」) — 그 자리에
+//           「서버에서 이어서」도(F-BW-02)
 //   cd e2e && PGPT_URL=http://127.0.0.1:5273 API_URL=http://127.0.0.1:8873 npx playwright test --project=feature tests/feature/local-browser-card.spec.js
 import fs from 'node:fs'
 import path from 'node:path'
@@ -129,7 +133,7 @@ test.describe('PC 의 브라우저에서 도는 작업 · 카드와 설정', () 
     expect(page.errors).toEqual([])
   })
 
-  test('F-LB-03 웹의 설정은 읽기만 — 지금 어디서 도는지와 PC 마다의 설정, 바꾸기는 그 PC 의 앱에서', async ({ pageAs }, testInfo) => {
+  test('F-LB-03 웹에서 PC 마다의 설정은 읽기만 — 지금 어디서 도는지와 PC 마다의 설정, 바꾸기는 그 PC 의 앱에서', async ({ pageAs }, testInfo) => {
     const page = await pageAs('lb-settings-web', PHONE)
     await page.route(/\/api\/browser\/where$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
       own: { where: 'local', why: null, device: { id: 'dev-1', name: '테스트 맥' } },
@@ -152,7 +156,9 @@ test.describe('PC 의 브라우저에서 도는 작업 · 카드와 설정', () 
     await expect(box.locator('[data-browser-device="dev-2"]')).toContainText('단계 · 예약 작업까지 모두')
     await expect(box.locator('[data-browser-device="dev-3"]')).toContainText('이 컴퓨터에서 단계 실행을 꺼서 쓰지 않음')
     await expect(page.locator('[data-test=local-browser-pref]')).toHaveCount(0)
-    await expect(box.locator('input, select')).toHaveCount(0)
+    // (the one field here is the person's own default — 「브라우저 작업 위치」; no PC's setting)
+    await expect(box.locator('input, select')).toHaveCount(1)
+    await expect(box.locator('[data-test=browser-person-pref]')).toHaveCount(1)
     await box.scrollIntoViewIfNeeded()
     await photo(page, testInfo, 'lb-f03-settings-web')
     // the server's browser for both, and why
@@ -164,6 +170,29 @@ test.describe('PC 의 브라우저에서 도는 작업 · 카드와 설정', () 
     await expect(box.locator('[data-test=browser-local-own]')).toContainText('PC 앱에서 「브라우저 작업은 이 PC에서」를 껐어요', { timeout: 20_000 })
     await expect(box.locator('[data-test=browser-local-unattended]')).toContainText('「단계 · 예약 작업까지 모두」를 고른 PC 에서만')
     await expect(box.locator('[data-browser-device="dev-1"]')).toContainText('쓰지 않음')
+    expect(page.errors).toEqual([])
+  })
+
+  test('F-LB-05 지금 페이지의 그림이 없으면 카드는 그림 대신 「PC 화면을 받지 못하고 있어요」 — 앞 페이지의 그림을 보이지 않는다', async ({ pageAs, db }, testInfo) => {
+    const page = await pageAs('lb-card-nodraw', PHONE)
+    const th = await db.clearMain(page.user.id)
+    const [, task] = await db.addMessages(th, [
+      { role: 'user', kind: 'text', content: { text: '유튜브 스튜디오에 영상 올려 줘' } },
+      // (shot: a picture of another page the card held — what the phone showed on 12-02)
+      { role: 'agent', kind: 'task', content: { title: '유튜브 영상 올리기', goal: 'g', steps, state: 'running', shot, where: onPc } },
+    ])
+    // the server took the picture of the other page off (lib/browser.js dropStale): the task's frame says so
+    await page.route(/\/api\/browser\/frame\?taskId=/, (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ data: null, url: 'https://studio.youtube.example/', running: true, taskId: task.id, where: onPc, noDraw: true }) }))
+    await page.goto('/chat')
+    await toChat(page)
+    const card = page.locator(`.row[data-id="${task.id}"]`)
+    await expect(card.getByTestId('task-where')).toHaveText('내 PC · 테스트 맥', { timeout: 20_000 })
+    await expect(card.getByTestId('task-nodraw').locator('.still')).toHaveText('PC 화면을 받지 못하고 있어요 — 작업은 이어서 해요')
+    await expect(card.getByTestId('task-nodraw-move')).toHaveText('서버에서 이어서')
+    await expect(card.locator('.screen img')).toHaveCount(0)
+    await card.scrollIntoViewIfNeeded()
+    await photo(page, testInfo, 'lb-f05-no-draw')
     expect(page.errors).toEqual([])
   })
 })

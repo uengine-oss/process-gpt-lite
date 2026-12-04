@@ -8,8 +8,14 @@
 //   · 'all': also tasks nobody watches (a process step, a scheduled or agent's run) — they can reach that PC's sign-ins, so only when
 //     the person turned this on; even then not that PC's own network (localhost, 10/8, 192.168/16 …: desktop host.js begin noPrivate)
 //   · 'off', or 「이 컴퓨터에서 단계 실행」 off (prefs.enabled false): never that PC
+//   · a task that starts on a page of this Lite server itself (a share page, a preview Lite showed): this server — the PC's agent
+//     browser does not open the Lite it is linked to (desktop/src/policy.js agentMay; lib/liteOwn.js liteOwnPage)
+//   · a desktop older than 0.2.6 (no caps.browserGuard — its browser neither keeps off the Lite app nor marks its requests): this server
+//   · the person chose this server (2026-12-02): for every task (their default — lib/browserWhere.js, 'person'), or for this one (their
+//     words for it, or 「서버에서 이어서」 on its card — 'asked'). A choice of theirs never sends a task to a PC whose setting keeps it off.
 // Else this server, as before (phones only, an older desktop). Decided when a task gets the browser; a task never moves by itself after
-// that — a PC that goes off pauses it and the person chooses (lib/browser.js whenOffline).
+// that — a PC that goes off pauses it and the person chooses (lib/browser.js whenOffline), and the person may move a task working on
+// their PC to this server (lib/browser.js moveToServer).
 //
 // Secrets: a vault value goes to the desktop only for one fill, only over the link this task runs on — which is the task's own
 // person's (checked at open and at each fill) — and the desktop types it into the field without keeping or logging it. What the
@@ -19,13 +25,21 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { STEP, pause } from './browserSteps.js'
 import { LIVE, VIEW, SNAP_OPTS, blankOf, hostOf } from './browserServer.js'
+import { maskUrl } from './urlTokens.js'
 import * as BL from './localAgents/browserLink.js'
 import * as H from './localAgents/hub.js'
+import { liteOwnPage } from './liteOwn.js'
+import { personWhere, canKeep } from './browserWhere.js'
 import { config } from '../config.js'
 
 export const LinkLost = BL.LinkLost
-// the oldest desktop that runs browser tasks (said where a newer one is needed)
-export const MIN_DESKTOP = '0.2.3'
+// the oldest desktop that runs browser tasks (said where a newer one is needed): 0.2.6 — its browser keeps off the Lite app and marks
+// its requests (caps.browserGuard); an older one's browser does neither, and its tasks run here
+export const MIN_DESKTOP = '0.2.6'
+// a desktop link whose browser may take a task
+export const browsesHere = (link) => !!link?.caps?.browser && !!link?.caps?.browserGuard
+// how long the card's picture waits on a desktop before 0.2.13 (its strict picture — RemoteDriver.frameShot): its own frameShot waited 2 s
+export const OLD_SHOT_MS = 2500
 
 // ---- where a task runs ----
 // links: the person's desktops' links now · own: the person's own task (asked for in their own chat), not one nobody watches
@@ -59,29 +73,44 @@ export function privateAddress(u) {
   return h === 'localhost' || !h.includes('.') || NET_SUFFIX.test(h)
 }
 export const prefOf = (link) => (link?.prefs?.enabled === false ? 'off' : ['off', 'own', 'all'].includes(link?.prefs?.browser) ? link.prefs.browser : 'own')
-export function routeOf({ links = [], own = true } = {}) {
+
+// (whether an address is a page of this Lite server itself: lib/liteOwn.js)
+export { liteOwnPage } from './liteOwn.js'
+
+// startUrl: where the task starts — a page of this Lite server keeps it on this server even when a PC would take it ('lite-page')
+// where: this task's own choice — 'server': the person asked for this server's browser (their words, or 「서버에서 이어서」 on its card:
+// 'asked'); 'pc': they asked for their PC (their default does not hold it back) · person: their default (lib/browserWhere.js) — 'server':
+// this server's browser even with a PC on ('person'). Neither ever sends a task to a PC its own setting keeps it off.
+export function routeOf({ links = [], own = true, startUrl = '', where = '', person = '' } = {}) {
+  if (where === 'server') return { kind: 'server', why: 'asked' }
+  if (where !== 'pc' && person === 'server') return { kind: 'server', why: 'person' }
   if (!links.length) return { kind: 'server', why: 'no-desktop' }
-  const able = links.filter((l) => l.caps?.browser).sort((a, b) => b.since - a.since)
+  const able = links.filter(browsesHere).sort((a, b) => b.since - a.since)
   if (!able.length) return { kind: 'server', why: 'old-desktop' }
   const on = able.filter((l) => prefOf(l) !== 'off')
   if (!on.length) return { kind: 'server', why: 'off' }
   const ok = on.filter((l) => own || prefOf(l) === 'all')
   if (!ok.length) return { kind: 'server', why: 'not-own' }
+  if (startUrl && liteOwnPage(startUrl)) return { kind: 'server', why: 'lite-page' }
   return { kind: 'local', link: ok[0] }
 }
-export async function routeFor(userId, { own = true } = {}) {
-  return routeOf({ links: H.linksOf(config.tenantId, userId), own })
+export async function routeFor(userId, { own = true, startUrl = '', where = '', person = '' } = {}) {
+  return routeOf({ links: H.linksOf(config.tenantId, userId), own, startUrl, where, person })
 }
 // what the settings show, everywhere (web · phone · the app): each linked desktop's own setting, and where the person's own tasks and the
 // ones nobody watches run now. Changed only on that PC (the app's settings), never from here.
+// person: the person's own default (lib/browserWhere.js — changed from any device) · kept: whether it can be changed here (sql/076)
 export async function whereFor(user) {
   const links = H.linksOf(config.tenantId, user.id)
-  const own = routeOf({ links, own: true })
-  const unattended = routeOf({ links, own: false })
+  const person = await personWhere(user.id)
+  const own = routeOf({ links, own: true, person })
+  const unattended = routeOf({ links, own: false, person })
   return {
+    person,
+    kept: canKeep(),
     own: { where: own.kind, why: own.why || null, device: own.link ? { id: own.link.id, name: own.link.name } : null },
     unattended: { where: unattended.kind, why: unattended.why || null, device: unattended.link ? { id: unattended.link.id, name: unattended.link.name } : null },
-    devices: links.map((l) => ({ id: l.id, name: l.name, browser: !!l.caps?.browser, pref: prefOf(l), enabled: l.prefs?.enabled !== false })),
+    devices: links.map((l) => ({ id: l.id, name: l.name, browser: browsesHere(l), pref: prefOf(l), enabled: l.prefs?.enabled !== false })),
     min: MIN_DESKTOP,
   }
 }
@@ -116,10 +145,13 @@ export class RemoteDriver {
   url() { return this.cur.url }
   viewport() { return this.cur.vp }
   async title() { return this.cur.title || '' }
-  // where the page is now (every answer carries it; one from a browser with no tab — closing, an app going down — says nothing)
+  // where the page is now (every answer carries it; one from a browser with no tab — closing, an app going down — says nothing). The
+  // address itself (raw — from a desktop that masks url: lib/urlTokens.js) is kept for going back there; lib/browser.js masks
+  // whatever it shows of it
   at(a = {}) {
     if (!a || !a.tab) return
-    if (typeof a.url === 'string') this.cur.url = a.url
+    if (typeof a.raw === 'string') this.cur.url = a.raw
+    else if (typeof a.url === 'string') this.cur.url = a.url
     if (typeof a.title === 'string') this.cur.title = a.title
     if (a.vp?.width > 0 && a.vp?.height > 0) this.cur.vp = { width: a.vp.width | 0, height: a.vp.height | 0 }
     if (Number.isFinite(a.tab)) this.cur.tab = a.tab
@@ -138,7 +170,9 @@ export class RemoteDriver {
   quiet(op, args, opts, fallback) { return this.call(op, args, opts).catch((e) => { if (e.lost) this.lost = true; return fallback }) }
 
   // ---- from the link ----
-  onFrame(data, url) { if (url) this.cur.url = url; this.on.frame?.(this, data, url) }
+  // (a frame's address is masked: it stands for the page only until the next answer says where it is — not when it is the same page)
+  // (a frame came: the tab draws — the card's picture may be asked for again: frameShot)
+  onFrame(data, url) { this.noShotAt = ''; if (url && url !== maskUrl(this.cur.url)) this.cur.url = url; this.on.frame?.(this, data, url) }
   async onEvent(ev) {
     if (ev.kind === 'download') {
       if (!this.on.wantsDownload?.(this)) return
@@ -208,7 +242,21 @@ export class RemoteDriver {
     const b64 = await this.quiet('shot', {}, { timeoutMs: STEP.shotMs + 2000 }, null)
     return typeof b64 === 'string' && b64 ? Buffer.from(b64, 'base64') : null
   }
+  // The live view's picture now (the card). A desktop before 0.2.13 (no caps.freshFrames) answers it, when the tab draws nothing — its
+  // window shown on the PC and then minimized or hidden —, with the last picture that tab ever drew: the page an earlier task left
+  // (2026-12-02: NotebookLM on the card while the task worked in YouTube Studio). Its strict picture instead — drawn after now, or none:
+  // the card then says the PC's screen is not coming rather than show another page (lib/browser.js dropStale). That one waits its turn in
+  // the PC's line of operations and paints the secret fields over for a moment (the live view may show it), and on a window that draws
+  // nothing it takes up to 6 s there: the server waits OLD_SHOT_MS for it, and after one that came back with none it does not ask again
+  // for the same address until a live frame says the tab draws again (start · end · sign-in · the wait loop ask often).
   async frameShot() {
+    if (!this.link.caps?.freshFrames) {
+      if (this.noShotAt && this.noShotAt === this.cur.url) return null
+      const b64 = await this.quiet('shot', {}, { timeoutMs: OLD_SHOT_MS }, null)
+      if (typeof b64 === 'string' && b64) { this.noShotAt = ''; return b64 }
+      this.noShotAt = this.cur.url || ''
+      return null
+    }
     const b64 = await this.quiet('frameShot', {}, { timeoutMs: STEP.shotMs + 2000 }, null)
     return typeof b64 === 'string' && b64 ? b64 : null
   }

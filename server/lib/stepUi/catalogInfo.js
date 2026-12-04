@@ -11,4 +11,6 @@ export const FUNCTIONS = ['required', 'length', 'numeric', 'email', 'formatStrin
 // the input components and the type their bound value has
 export const INPUTS = { TextField: 'string', CheckBox: 'boolean', ChoicePicker: 'list', DateTimeInput: 'string', Slider: 'number' }
 // keys the host writes next to a step's values (the text the next steps read, the agent's draft fields, the A2UI record)
-export const RESERVED = ['result', 'summary', 'title', 'checkpoints', 'mail', 'assumptions', 'a2ui']
+// (checkpointCheck · checkpointsChecked: the one checkpoint list's judgement and a person's ticks — lib/ontology/checkpoints.js; doneCheck ·
+// doneChecked: what older records kept)
+export const RESERVED = ['result', 'summary', 'title', 'checkpoints', 'mail', 'assumptions', 'a2ui', 'checkpointCheck', 'checkpointsChecked', 'doneCheck', 'doneChecked']

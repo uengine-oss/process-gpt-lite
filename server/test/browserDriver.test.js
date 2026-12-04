@@ -13,6 +13,8 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { startDriverSite, PASSWORD, REPORT } from './fixtures/drivers.mjs'
 import { startDesktopBrowser, haveElectron } from './fixtures/desktopBrowser.mjs'
+// (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
+process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 const require = createRequire(import.meta.url)
 const { jpegjs } = require('playwright-core/lib/utilsBundle')
@@ -37,7 +39,7 @@ test('데스크톱이 페이지 안에서 돌리는 읽기 스크립트는 서�
 
 // ---- where a task runs: each PC's own setting (prefs.browser), the person's own tasks only unless that PC says 'all' ----
 test('어디서 도나: 그 PC 의 설정 — 기본은 내가 시킨 작업만, 사람이 없는 작업은 「모두」인 PC 만, 끄거나 단계 실행을 끄면 서버', () => {
-  const pc = (id, since, prefs = {}, browser = true) => ({ id, name: id, since: new Date(since), caps: { browser }, prefs })
+  const pc = (id, since, prefs = {}, browser = true) => ({ id, name: id, since: new Date(since), caps: { browser, browserGuard: browser }, prefs })
   assert.deepEqual(routeOf({ links: [] }), { kind: 'server', why: 'no-desktop' })
   assert.deepEqual(routeOf({ links: [pc('old', 1, {}, false)] }), { kind: 'server', why: 'old-desktop' })
   assert.equal(routeOf({ links: [pc('a', 1)] }).link.id, 'a', '정한 적 없음 = 내가 시킨 작업은 PC')
@@ -221,7 +223,7 @@ const userS = crypto.randomUUID(), userR = crypto.randomUUID()
 let site, hub, pc, sd, rd
 const seen = { server: { frames: 0, downloads: [] }, local: { frames: 0, downloads: [] } }
 const hooks = (k) => ({
-  frame: () => { seen[k].frames++ },
+  frame: (_d, data, url) => { seen[k].frames++; (seen[k].pics ||= []).push({ data, url, at: Date.now() }); if (seen[k].pics.length > 200) seen[k].pics.shift() },
   wantsDownload: () => true,
   download: async (_d, f) => {
     try { seen[k].downloads.push({ name: f.name, data: (await f.read()).toString('utf8') }) } catch (e) { seen[k].downloads.push({ name: f.name, error: e.message, status: e.status ?? null }) }
@@ -241,7 +243,9 @@ before(async () => {
   H.attach(hub)
   await new Promise((r) => hub.listen(0, '127.0.0.1', r))
   const { token } = await D.issue({ id: userR }, { name: '드라이버 시험 PC', platform: process.platform, appVersion: '0.2.3' })
-  pc = startDesktopBrowser({ server: `http://127.0.0.1:${hub.address().port}`, token, userData: path.join(tmp, 'pc'), env: { PGL_BROWSER_MAX_DOWNLOAD: String(2 * 1024 * 1024), PGL_TEST_DOWNLOADS: downloads } })
+  pc = startDesktopBrowser({ server: `http://127.0.0.1:${hub.address().port}`, token, userData: path.join(tmp, 'pc'), env: { PGL_BROWSER_MAX_DOWNLOAD: String(2 * 1024 * 1024), PGL_TEST_DOWNLOADS: downloads,
+    // (this PC's log lines in pc.output() — not echoed: a test sees that a picture was a capture)
+    PGL_TEST_LOG: '1' } })
   assert.equal(await pc.ready, userR)
   const link = H.linksOf(T, userR)[0]
   assert.equal(link.caps.browser, true, '0.2.3 데스크톱은 caps.browser 를 알린다')
@@ -297,7 +301,10 @@ for (const kind of ['server', 'local']) {
 
   test(`${kind}: 요소 이름 · 비밀 칸 · 자리`, { skip }, async () => {
     const snap = await d().look()
-    assert.deepEqual(await d().describe(el(snap, '검색')), { name: '검색', field: false, secret: '', what: '검색' })
+    // (a submit control says where its form goes: to)
+    const { to, ...search } = await d().describe(el(snap, '검색'))
+    assert.deepEqual(search, { name: '검색', field: false, secret: '', what: '검색' })
+    assert.match(to, /^http:\/\/127\.0\.0\.1:\d+\/shop/)
     const pw = snap.els.find((x) => x.type === 'password').i
     assert.equal((await d().describe(pw)).secret, 'password')
     assert.equal(await d().isSecret(pw), true)
@@ -305,6 +312,30 @@ for (const kind of ['server', 'local']) {
     assert.equal(await d().describe(9999, { strict: true }), null, '없는 요소')
     const b = await d().box(el(snap, '검색'))
     assert.ok(b.x > 0 && b.x < 1280 && b.y > 0 && b.y < 800 && b.w === 1280 && b.h === 800, JSON.stringify(b))
+  })
+
+  // the text around an element, by the page's structure (lib/browser.js aroundOf — the intent question reads it against what a pick names:
+  // independent review 2026-12-04, 「a pick names notebook A, the click targets B」)
+  // (confirmation review 2026-12-04: words hidden by opacity or visibility are not around it; a lone opener must be marked open too)
+  test(`${kind}: 요소 둘레의 글 — 줄(투명한 · 감춘 글은 빼고) · 메뉴(열렸다고 한 단추의 줄이 앞에) · 연 단추를 모르는 메뉴(inMenu) · 대화 상자 · 홀로 선 단추`, { skip }, async () => {
+    assert.equal((await d().navigate(`${site.url}/rows`)).ok, true)
+    const snap = await d().look()
+    const all = (text) => snap.els.filter((e) => e.text === text || e.name === text).map((e) => e.i)
+    const [mv1, mv2] = all('more_vert')
+    assert.equal((await d().describe(mv1)).around, '노트북 가 소스 0개 more_vert')
+    assert.equal((await d().describe(mv2)).around, '노트북 나 소스 2개 more_vert')
+    const del = await d().describe(el(snap, 'delete 삭제'))
+    assert.equal(del.around, '노트북 나 소스 2개 more_vert › delete 삭제 edit 이름 바꾸기')
+    assert.equal(del.inMenu, undefined)
+    assert.deepEqual(await d().describe(el(snap, '공유')).then((x) => [x.around, x.inMenu]), ['공유', true])
+    // a menu several rows' buttons name: the row of the one marked open — none marked open, not known (never the first row's)
+    assert.deepEqual(await d().describe(el(snap, '라 이름 바꾸기')).then((x) => [x.around, x.inMenu]), ['노트북 라 more_horiz › 라 이름 바꾸기', undefined])
+    assert.deepEqual(await d().describe(el(snap, '마바 이름 바꾸기')).then((x) => [x.around, x.inMenu]), ['마바 이름 바꾸기', true])
+    // …and one control that names it but is not marked open: not known either (the press just before tells — lib/browser.js aroundOf)
+    assert.deepEqual(await d().describe(el(snap, '사 이름 바꾸기')).then((x) => [x.around, x.inMenu]), ['사 이름 바꾸기', true])
+    assert.equal((await d().describe(el(snap, '확인 삭제'))).around, '「노트북 나」를 삭제할까요? 취소 확인 삭제')
+    assert.equal((await d().describe(el(snap, '홀로 선 단추'))).around, '이 목록은 시험용으로 지어낸 것입니다. 홀로 선 단추')
+    await d().navigate(`${site.url}/shop`)
   })
 
   test(`${kind}: 입력하고 Enter · 누르기 · iframe 안에서 누르고 입력 · 날짜 칸`, { skip }, async () => {
@@ -657,4 +688,144 @@ test('local: 웹 주소만 연다 — 이 PC 의 파일은 열지 않는다', { 
   assert.equal(r.ok, false)
   assert.match(r.error, /web addresses/)
   assert.notEqual(rd.url(), 'file:///etc/hosts')
+})
+
+// ---- the card's picture is of the page the task is on (2026-12-02 사용자: 「화면에 기존 노트북 엘엠 화면이고 작업은 유튜브에서 작업중이라고
+// 나온다. 화면 캡쳐가 다은탭을 보여주는건가?」) ----
+// the colour in the middle of a picture (JPEG — base64 or bytes): 'red' · 'blue' · 'other'
+const colorOf = (pic) => {
+  const img = jpegjs.decode(Buffer.isBuffer(pic) ? pic : Buffer.from(String(pic), 'base64'), { useTArray: true })
+  const o = (Math.floor(img.height * 0.6) * img.width + Math.floor(img.width / 2)) * 4
+  const [r, g, b] = [img.data[o], img.data[o + 1], img.data[o + 2]]
+  return r > 150 && g < 80 && b < 80 ? 'red' : b > 150 && r < 80 && g < 80 ? 'blue' : `other(${r},${g},${b})`
+}
+test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내린 창으로 다음 작업이 다른 사이트에 가도 카드의 그림은 그 사이트다 — 앞 페이지의 그림은 한 장으로도 실시간 화면으로도 오지 않고, 작업은 새 숨은 탭에서 그린다', local, async () => {
+  const pics = () => (seen.local.pics ||= [])
+  await rd.begin()
+  await rd.navigate(`${site.url}/red`)
+  assert.ok(await until(() => pics().some((f) => f.url.endsWith('/red') && colorOf(f.data) === 'red'), 5000), '앞 작업의 페이지(빨강)가 실시간 화면에 왔다')
+  // the earlier task ends needing the person: its page stays on this PC; the person shows it here and minimizes the window
+  await rd.idle({ keep: true })
+  await rd.show(true)
+  assert.equal(await pc.window('minimize'), 'minimize')
+  await new Promise((r) => setTimeout(r, 600))
+  const from = pc.output().length
+  try {
+    // the next task goes to another site in that tab
+    await rd.begin()
+    const n0 = pics().length
+    const r = await rd.navigate(`${site.origin2}/blue`)
+    assert.equal(r.ok, true, JSON.stringify(r))
+    assert.ok(rd.url().endsWith('/blue'), rd.url())
+    const n1 = pics().length
+    // the card's picture now (pushFrame): the blue page — never the red one the tab drew last (0.2.12 sent that one)
+    const one = await rd.frameShot()
+    assert.ok(one, '한 장이 온다')
+    assert.equal(colorOf(one), 'blue', '카드용 한 장은 지금 페이지(파랑)')
+    // (2026-12-02, desktop 0.2.13: the minimized window is taken as not shown when the task begins — the task works in a fresh hidden tab,
+    // which draws every page: 「local: … 다음 작업이 시작하면 새 숨은 탭에서 …」 below)
+    assert.match(pc.output().slice(from), /was shown on this PC and nobody sees it now .*: the task goes on in a fresh hidden tab/, '새 숨은 탭에서(이 PC 의 로그)')
+    // the model's picture too (the secret fields painted over first — drawn after that)
+    const shot = await rd.shot()
+    assert.ok(shot, '모델의 그림도 온다')
+    assert.equal(colorOf(shot), 'blue')
+    // the tab draws: the live view comes, of the blue page — and nothing red came after the task went there
+    assert.ok(await until(() => pics().slice(n1).some((f) => colorOf(f.data) === 'blue'), 5000), `실시간 화면이 다시 온다: ${pics().slice(n0).map((f) => colorOf(f.data)).join(' ')}`)
+    const red = pics().slice(n1).filter((f) => colorOf(f.data) === 'red')
+    assert.equal(red.length, 0, `파랑으로 간 뒤 빨강 프레임 ${red.length}장`)
+    assert.ok(pics().slice(n0).every((f) => colorOf(f.data) !== 'red' || f.url.endsWith('/red')), '빨강 그림에 파랑 페이지 주소가 붙어 오지 않는다')
+  } finally {
+    await pc.window('restore').catch(() => {})
+    await rd.show(false)
+    await rd.begin()
+  }
+})
+
+test('local: 이 PC 에 보였다가 내려 둔 창에서도 모델의 그림은 비밀 칸이 칠해져 있다 — 캡처는 칠한 뒤에 찍고, 카드의 한 장은 칠하지 않는다(점으로 보임)', local, async () => {
+  const from = pc.output().length
+  await rd.begin()
+  await rd.navigate(`${site.url}/shop`)
+  const pw = (await rd.look()).els.find((x) => x.type === 'password').i
+  await rd.fillSecret(pw, PASSWORD)
+  const b = await rd.box(pw)
+  await rd.show(true)
+  assert.equal(await pc.window('minimize'), 'minimize')
+  await new Promise((r) => setTimeout(r, 600))
+  try {
+    const shot = await rd.shot()
+    assert.ok(shot && shot[0] === 0xff && shot[1] === 0xd8, '모델의 그림이 온다(JPEG)')
+    const m = brightness(shot, b.x, b.y)
+    assert.deepEqual([m.width, m.height], [1280, 800], '1280×800 (레티나 캡처도)')
+    assert.ok(m.avg < 60, `내려 둔 창의 모델 그림에서도 비밀번호 칸이 칠해졌다(밝기 ${m.avg.toFixed(0)})`)
+    const frame = Buffer.from(await rd.frameShot(), 'base64')
+    assert.ok(brightness(frame, b.x, b.y).avg > 60, '카드의 한 장은 칠하지 않는다(점으로 보인다)')
+    assert.match(pc.output().slice(from), /shows nothing on this PC: its picture is a capture/, '캡처로 찍었다(이 PC 의 로그)')
+  } finally {
+    await pc.window('restore').catch(() => {})
+    await rd.show(false)
+    await rd.begin()
+  }
+})
+
+// ---- the live view of a window shown on this PC that nobody sees (2026-12-02 사용자: 「Pc 에 연결된 브라우저 사용시 진행상태가 보이지 않음.
+// 화면전환된 송출을 최적화하여 연결할 방법이 있나?」 — the card stayed on 「브라우저 여는 중」 for minutes). Measured that day with /tick (a page
+// that changes every 250 ms), live frames in 5 s: hidden 15, shown 15, covered by another window 14–15, minimized or the app hidden 14–15 on
+// the page it showed — and 0 once it went to another page there, or the next task began in it (0.2.13 before this). ----
+test('local: 작업 중에 이 PC 에 보인 창을 내려 두고 다른 페이지로 가도 실시간 화면은 계속 온다 — 지금 페이지의 그림으로, 앞 페이지의 그림 없이', local, async () => {
+  const pics = () => (seen.local.pics ||= [])
+  await rd.begin()
+  await rd.navigate(`${site.url}/red`)
+  await rd.show(true)
+  assert.equal(await pc.window('minimize'), 'minimize')
+  await new Promise((r) => setTimeout(r, 600))
+  try {
+    const n0 = pics().length
+    const r = await rd.navigate(`${site.url}/tick`)
+    assert.equal(r.ok, true, JSON.stringify(r))
+    const t0 = Date.now()
+    // (no frameShot · shot here: only the live view itself)
+    await new Promise((res) => setTimeout(res, 4000))
+    const got = pics().slice(n0).filter((f) => f.at >= t0)
+    assert.ok(got.length >= 3, `내려 둔 창의 새 페이지에서도 실시간 화면이 4초에 ${got.length}장(고치기 전: 0)`)
+    assert.ok(got.every((f) => f.url.endsWith('/tick') && colorOf(f.data) === 'blue'), `지금 페이지(파랑)의 그림만: ${got.map((f) => colorOf(f.data)).join(' ')}`)
+    assert.ok(new Set(got.map((f) => f.data)).size === got.length, '같은 그림은 두 번 오지 않는다')
+  } finally {
+    await pc.window('restore').catch(() => {})
+    await rd.show(false)
+    await rd.begin()
+  }
+})
+
+test('local: 이 PC 에 보였다가 내려 둔 창에서 다음 작업이 시작하면 새 숨은 탭에서 — 실시간 화면이 처음부터 온다(고치기 전: 한 장도 없었다)', local, async () => {
+  const pics = () => (seen.local.pics ||= [])
+  await rd.begin()
+  await rd.navigate(`${site.url}/red`)
+  // the task ends needing the person; they show it on this PC and minimize it — then the next task begins
+  await rd.idle({ keep: true })
+  await rd.show(true)
+  assert.equal(await pc.window('minimize'), 'minimize')
+  await new Promise((r) => setTimeout(r, 600))
+  const from = pc.output().length
+  let fresh = false
+  try {
+    await rd.begin()
+    fresh = /was shown on this PC and nobody sees it now .*: the task goes on in a fresh hidden tab/.test(pc.output().slice(from))
+    assert.ok(fresh, `새 숨은 탭에서(이 PC 의 로그): ${pc.output().slice(from).slice(-400)}`)
+    assert.equal(await pc.window('state'), 'state')
+    assert.match(pc.output().slice(from), /window state: ok \(visible=false minimized=false\)/, '새 탭의 창은 이 PC 에 보이지 않는다')
+    const n0 = pics().length
+    const r = await rd.navigate(`${site.url}/tick`)
+    assert.equal(r.ok, true, JSON.stringify(r))
+    const t0 = Date.now()
+    await new Promise((res) => setTimeout(res, 4000))
+    const got = pics().slice(n0).filter((f) => f.at >= t0)
+    assert.ok(got.length >= 8, `새 숨은 탭의 실시간 화면 4초에 ${got.length}장`)
+    assert.ok(got.every((f) => f.url.endsWith('/tick') && colorOf(f.data) === 'blue'), got.map((f) => colorOf(f.data)).join(' '))
+    assert.doesNotMatch(pc.output().slice(from), /its picture is a capture/, '찍지 않아도 그린다')
+  } finally {
+    // (the minimized window is gone when begin swapped it; otherwise it is put back and hidden)
+    if (!fresh) await pc.window('restore').catch(() => {})
+    await rd.show(false)
+    await rd.begin()
+  }
 })

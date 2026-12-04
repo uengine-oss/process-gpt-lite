@@ -9,9 +9,12 @@
 // 말로 고치기 · 더하기 · 의견(/ontology/edit/… · /ontology/opinions …)은 mock-edit.js — 지금 지도에 다듬은 흐름 · 말로 만든 프로세스 ·
 // 의견을 더한다(적용하면 그 자리에서 바뀐다).
 //   ?mock=member    지도(관리자가 아님: 적용 · 의견 해소 · 지우기가 막힌다)
+// 정식 프로세스(레인 · 단계 설정 · BPMN 탭 · 시뮬레이션 · Classic 옮기기 · 새 프로세스의 재료)는 mock-formal.js — 서버 트랙이 합쳐지기 전에
+// 화면을 만들고 찍어 보려고(합친 뒤에는 진짜 경로가 답한다).
 import data from './mock-map.json'
 import { refineMock } from './mock-refine.js'
 import { liveMap, editMock } from './mock-edit.js'
+import { formalMock } from './mock-formal.js'
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 export function mockApi(kind) {
@@ -47,11 +50,16 @@ export function mockApi(kind) {
     for (const o of ops) if (KNOWN.has(o.op)) { try { refine(`/ontology/refine/${encodeURIComponent(key)}/corrections`, 'POST', { op: o.op, args: o.args, why: '말로 고침' }) } catch { /* not the refine mock's */ } }
   }
   const edit = editMock(live, { admin, record })
+  const formal = formalMock(live, { admin })
   return async function call(path, { method = 'GET', body } = {}) {
     await wait(120)
     const [p, qs] = path.split('?')
     const q = new URLSearchParams(qs || '')
     if (p === '/ontology/status') { tickMail(); tickBuild(); return { enabled: true, admin, mail, build, meta: built ? data.now.meta : null } }
+    const f = formal(p, method, body)
+    if (f !== undefined) return f
+    // 재료로 새 프로세스(POST /ontology/edit/material): 말로 고치기와 같은 미리 보기
+    if (p === '/ontology/edit/material' && method === 'POST') return edit('/ontology/edit/plan', 'POST', { words: body?.words || `재료 「${body?.id}」에서 만듦` })
     if (p.startsWith('/ontology/jobs/')) { const id = p.split('/').pop(); return id === mail?.id ? tickMail() : tickBuild() }
     if (p === '/ontology/mail-history' && method === 'POST') {
       mail = { id: 'mock-mail', kind: 'mail_history', status: 'running', total: 412, done: 0, kept: 0, found: 0, t0: Date.now(), rate: 70, from: 0 }

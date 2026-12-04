@@ -39,9 +39,20 @@
   "추천을 불러오지 못했어요.": "Couldn't load the suggestions.",
   "배경을 바꾸지 못했어요.": "Couldn't change the background.",
   "하늘로 돌리지 못했어요.": "Couldn't go back to the sky.",
+  "단색": "Solid colour",
+  "다른 색": "Other colour",
+  "모래": "Sand",
+  "안개": "Mist",
+  "세이지": "Sage",
+  "흙": "Clay",
+  "청회색": "Slate",
+  "숲": "Forest",
+  "밤바다": "Night sea",
+  "낮 테마에서는 글이 잘 보이도록 색을 밝게 보여 드려요. 설정 › 시스템 설정에서 테마를 「자동」으로 바꾸면 고른 색 그대로 보여요.": "In the Day theme the colour is shown lighter so the text stays readable. Set the theme to Auto in Settings › System to see the colour as chosen.",
+  "밤 테마에서는 글이 잘 보이도록 색을 어둡게 보여 드려요. 설정 › 시스템 설정에서 테마를 「자동」으로 바꾸면 고른 색 그대로 보여요.": "In the Night theme the colour is shown darker so the text stays readable. Set the theme to Auto in Settings › System to see the colour as chosen.",
   "인터넷 배경 사진": "Internet background photos",
   "오늘의 배경 사진 추천": "Daily background photo suggestions",
-  "Home 의 날짜 · 날씨 패널에서 그날의 계절 · 절기 · 날씨에 어울리는 풍경 사진을 추천하고, 사람마다 배경으로 고를 수 있어요. 사진은 Wikimedia Commons 의 자유 라이선스 사진이고, 작가 · 라이선스 · 출처를 늘 함께 보여 줘요. 끄면 회사의 모든 사람이 기본 하늘 배경으로 돌아가요.": "Home's date and weather panel suggests landscape photos that fit the day's season, solar term and weather, and each person can choose one as their background. The photos are freely licensed photos from Wikimedia Commons, always shown with their author, license and source. Turned off, everyone in the company goes back to the default sky.",
+  "Home 의 날짜 · 날씨 패널에서 그날의 계절 · 절기 · 날씨에 어울리는 풍경 사진을 추천하고, 사람마다 배경으로 고를 수 있어요. 사진은 Wikimedia Commons 의 자유 라이선스 사진이고, 작가 · 라이선스 · 출처를 늘 함께 보여 줘요. 끄면 사진을 고른 사람의 배경은 기본 하늘 배경으로 돌아가요. 하늘과 단색 배경은 계속 고를 수 있어요.": "Home's date and weather panel suggests landscape photos that fit the day's season, solar term and weather, and each person can choose one as their background. The photos are freely licensed photos from Wikimedia Commons, always shown with their author, license and source. Turned off, people who chose a photo go back to the default sky. The sky and solid colours can still be chosen.",
   "Unsplash 키": "Unsplash key",
   "Pexels 키": "Pexels key",
   "(선택)": "(optional)",
@@ -88,6 +99,9 @@
   "편집본": "Edited copy",
   "모두 공유": "Share all",
   "접기": "Collapse",
+  "모두 접기": "Fold all",
+  "모두 펼치기": "Unfold all",
+  "맨 위": "top level",
   "펼치기": "Expand",
   "산출물": "Outputs",
   "이 프로세스에는 저장된 BPMN 다이어그램이 없어요.": "This process has no saved BPMN diagram.",
@@ -137,6 +151,8 @@
   "대화": "Conversation",
   "전체 대화": "All conversations",
   "다른 대화 ▾": "Other conversations ▾",
+  "다른 대화": "Other conversations",
+  "다른 주제": "Other topics",
   "판단 모델이 나눈 대화": "Conversations split by the routing model",
   "전체 대화 보기": "View all conversations",
   "⌘⌥B 로 내보내기": "Export with ⌘⌥B",
@@ -181,6 +197,7 @@
   "파일 선택": "Choose file",
   "이메일": "Email",
   "보내는 중…": "Sending…",
+  "팀": "Team",
   "팀 메시지": "Team messages",
   "시작 전": "Not started",
   "진행 중": "In progress",
@@ -378,12 +395,12 @@
   "카드 번호": "Card number",
   "만료일(MM/YY)": "Expiry date (MM/YY)",
   "우편번호": "Postal code",
-  "자동은 해가 지면 밤 테마로 바뀌어요": "Auto switches to the night theme at sunset",
+  "자동을 고르면 해가 질 때 밤 테마로 바뀌어요(단색 배경은 색의 밝기를 따라요). 낮이나 밤을 고르면 하늘과 단색 배경도 해당 테마에 맞춰져요.": "Auto switches to the night theme at sunset (with a solid background, it follows the colour's brightness). Choose Day or Night and the sky and a solid background follow that theme.",
   "테마": "Theme",
   "낮": "Day",
   "밤": "Night",
   "자동": "Auto",
-  "시간을 바꿔 하늘과 테마 전환을 확인해요": "Change the time to preview the sky and theme change",
+  "시간을 바꿔 자동 테마의 하늘과 테마 전환을 확인해요": "Change the time to preview the sky and theme change of the Auto theme",
   "실시간으로": "In real time",
   "메일 확인": "Check mail",
   "새 메일을 주기적으로 읽고 할 일을 제안해요": "I read new mail periodically and suggest to-dos",
@@ -443,8 +460,15 @@
   "확인 대기": "Waiting for confirmation",
   "오류로 멈췄어요.": "Stopped because of an error.",
   "다시 시도": "Try again",
+  "끊기기 전에 묻던 것": "What it was asking when cut off",
+  "이 물음은 닫혔어요": "This question is closed",
+  "작업이 끊겨 이 물음은 닫혔어요 — 작업 카드의 「다시 하기」로 이어서 해요": "The task was cut off, so this question is closed — press \"Do it again\" on the task card to go on",
+  "서버가 다시 시작되면서 이 작업이 끊겼어요. 「다시 하기」를 누르면 멈춘 자리부터 이어서 해요.": "The server restarted and this task was cut off. Press \"Do it again\" to go on from where it stopped.",
+  "이어서 하려던 작업을 시작하지 못했어요. 「다시 하기」를 누르면 멈춘 자리부터 이어서 해요.": "The task could not get going again. Press \"Do it again\" to go on from where it stopped.",
   "동작 보기": "View actions",
   "브라우저 여는 중": "Opening browser",
+  "PC 화면을 받지 못하고 있어요 — 작업은 이어서 해요": "The PC's screen isn't coming through — the task goes on",
+  "화면을 받지 못하고 있어요 — 작업은 이어서 해요": "The screen isn't coming through — the task goes on",
   "앞 작업이 끝나면 시작해요": "Starts when the previous task finishes",
   "작업 진행 상황": "Task progress",
   "확장": "Expand",
@@ -896,6 +920,14 @@
   "메시지": "Messages",
   "새 대화": "New conversation",
   "받은 편지함": "Inbox",
+  "나에게 온 것": "For me",
+  "안 읽음": "Unread",
+  "대화 거르기": "Filter conversations",
+  "새로 온 것이 있어요": "There's something new",
+  "아직 나에게 온 공유나 멘션이 없어요.": "Nothing shared with you or mentioning you yet.",
+  "안 읽은 대화가 없어요.": "No unread conversations.",
+  "항목 위의 대화 이름을 누르면 해당 대화에서 메시지를 볼 수 있어요.": "Press the conversation name above an item to see the message in that conversation.",
+  "이 대화에서 보기": "Show in this conversation",
   "대화할 팀원 (여럿 고르면 그룹 대화)": "Teammates to talk to (pick several for a group conversation)",
   "대화할 팀원이 없어요.": "No teammates to talk to.",
   "대화 시작": "Start conversation",
@@ -1292,6 +1324,7 @@
   "산출물을 찾지 못했어요.": "I couldn't find that output.",
   "로그인 요청이 만료됐어요. 다시 시도해 주세요.": "The sign-in request expired. Please try again.",
   "Google 로그인에 실패했어요.": "Google sign-in failed.",
+  "이 창에서 시작한 로그인만 완료할 수 있어요. 다시 로그인해 주세요.": "Only a sign-in started in this window can be completed. Please sign in again.",
   "Google 로그인이 취소됐어요.": "Google sign-in was canceled.",
   "Google 인증 코드가 없어요.": "There is no Google authorization code.",
   "메일 연결에 Gmail 읽기 권한이 필요해요. 다시 연결해 주세요.": "Connecting mail needs permission to read Gmail. Please connect again.",
@@ -2306,6 +2339,22 @@
   "이 요청은": "This request",
   "아니요, 이번엔 그냥 할게요": "No, I'll handle it myself this time",
   "이번 요청은 프로세스 없이 진행해요.": "This request goes ahead without the process.",
+  "왜 아닌가요? 알려 주시면 다음 제안에 반영해요.": "Why not? Telling us shapes the next suggestions.",
+  "넘어가기": "Skip",
+  "이 일과 관계없어요": "Not related to this work",
+  "맞지만 이번엔 그냥": "Fits, but not this time",
+  "직접 적기": "Write my own",
+  "아닌 까닭을 적어 주세요": "Say why not",
+  "아닌 까닭": "Why not",
+  "이런 요청과 관계없는 업무로 알아 둘게요. 다음 제안에 반영해요.": "Noted as not related to requests like this. The next suggestions will take it in.",
+  "이 기기에만 남겼어요 — 서버에 닿지 못해 다음 제안에는 쓰이지 않아요.": "Kept on this device only — the server could not be reached, so the next suggestions won't use it.",
+  "다른 기기에서 이미 시작했어요.": "Already started on another device.",
+  "다른 기기에서 이미 프로세스 없이 하기로 했어요.": "Already set to go ahead without the process on another device.",
+  "다른 기기에서 시작하는 중이에요.": "Being started on another device.",
+  "이 카드를 찾지 못했어요.": "Couldn't find this card.",
+  "서버가 받지 못했어요. 잠시 후 다시 눌러 주세요.": "The server didn't take it. Try again in a moment.",
+  "알겠어요. 맞는 요청이면 다음에도 권할게요.": "Got it. It will still be suggested when a request fits.",
+  "알려 주셔서 고마워요.": "Thanks for telling us.",
   "이 프로세스는 아직 「제안」 단계라 물어봐요. 관리자가 「자동으로 승격」하면 같은 요청이 오면 바로 시작해요.": "This process is still at “Suggest”, so you are asked. Once an admin promotes it to “Automatic”, the same request starts it right away.",
   "자동으로 승격": "Promoted to automatic",
   "승격 낮춤": "Demoted",
@@ -2488,6 +2537,9 @@
   "서버 브라우저에서 Google에 로그인해 연결해요. NotebookLM 같은 Google 사이트도 함께 로그인돼요": "Sign in to Google in the server browser. Google sites such as NotebookLM get signed in too",
   "회사 관리자가 설정 › 시스템 설정에서 Google 연결을 켜야 해요": "A company administrator has to turn on Google connections in Settings › System",
   "휴대폰에서 연결": "Connect on phone",
+  "Google 시트": "Google Sheets",
+  "Google 시트에서 열기": "Open in Google Sheets",
+  "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? 허용하면 설정 › 계정으로 돌아와요.": "Go to the Google consent screen and allow writing to sheets? You will come back to Settings › Accounts.",
   "· 이 기기에서 Google에 로그인해 메일만 연결해요": "· sign in to Google on this device and connect the mail only",
   "Gmail·캘린더·Drive·YouTube 권한으로 연결해요. 서버 브라우저에서 로그인하면 NotebookLM 같은 Google 사이트도 함께 로그인돼요. 캘린더 등록이 안 되면 다시 연결해 권한을 넓혀요.": "Connects with Gmail, Calendar, Drive and YouTube access. Signing in in the server browser signs Google sites such as NotebookLM in too. If adding calendar events fails, connect again to widen the permissions.",
   "회사 관리자가 설정 › 시스템 설정 › 회사 Google 연결에 OAuth 클라이언트를 넣으면 연결할 수 있어요.": "You can connect once a company administrator adds the OAuth client in Settings › System › Company Google connection.",
@@ -2650,6 +2702,11 @@
   "Google 앱": "Google app",
   "홈 화면에 추가": "Add to Home Screen",
   "공유 버튼이 보이지 않으면 ⋯ 버튼을 먼저 누르세요.": "Don't see the Share button? Tap ⋯ first.",
+  "Lite 앱을 따로 설치할 수 있어요": "You can install the Lite app on its own",
+  "지금은 Process GPT 앱 안에서 Lite 가 열려 있어요. Lite 앱을 설치하면 홈 화면에 Lite 아이콘이 생기고 시작 화면도 Lite 로 떠요.": "Lite is open inside the Process GPT app right now. Install the Lite app to get a Lite icon on your home screen and a Lite start screen.",
+  "주소를 복사해 Safari에서 열고, 공유 › 「홈 화면에 추가」를 누르세요.": "Copy the address, open it in Safari, then tap Share › “Add to Home Screen”.",
+  "이미 설치했다면 「다시 보지 않기」를 누르세요.": "Already installed it? Tap “Don't show again”.",
+  "Chrome에서 열리면 메뉴(⋮)의 「앱 설치」를 누르세요. 메뉴에 없으면 홈 화면의 Process GPT 앱을 먼저 지우고 다시 여세요.": "Once it opens in Chrome, tap “Install app” in the menu (⋮). If it isn't there, remove the Process GPT app from your home screen first, then open it again.",
   "메시지 위치": "Messages position",
   "메시지 위치 — 머리를 끌어 옮겨도 돼요": "Where Messages sits — you can also drag its header",
   "떠 있게 두기": "Float over the page",
@@ -2754,6 +2811,8 @@
   "대화 목록": "Conversation list",
   "대화 목록 닫기": "Close the conversation list",
   "판단 모델이 주제별로 나눈 대화예요. 고르면 채팅이 그 대화만 보여 줘요.": "Conversations the routing model split by topic. Pick one and the chat shows only that conversation.",
+  "길게 누르면 프로젝트로 옮길 수 있어요.": "Press and hold one to move it to a project.",
+  "오른쪽 단추로 누르면 프로젝트로 옮길 수 있어요.": "Right-click one to move it to a project.",
   "대화 찾기": "Find a conversation",
   "모든 메시지를 한 흐름으로": "Every message in one stream",
   "제목 없는 대화": "Untitled conversation",
@@ -2770,6 +2829,10 @@
   "채팅의 산출물 · 누르면 그 자리에서 열려요": "Outputs of the chat · click one to open it right here",
   "이 대화의 산출물 · 누르면 그 자리에서 열려요": "Outputs of this conversation · click one to open it right here",
   "이 프로젝트의 산출물 · 누르면 그 자리에서 열려요": "Outputs of this project · click one to open it right here",
+  "산출물 · 원칙": "Outputs · Principles",
+  "고치기 · 바뀐 기록": "Edit · History",
+  "최근 바뀐 것": "Latest change",
+  "아직 비어 있어요. 대화가 이어지면 AI가 채우고, 직접 적을 수도 있어요.": "Still empty. The AI fills it in as the conversation goes on, and you can write it yourself too.",
   "이 대화에서 메시지를 받을 에이전트": "The agent this chat's messages go to",
   "PC 앱 내려받기": "Download the desktop app",
   "PC 앱이 오래돼 이 컴퓨터를 연결할 수 없어요 — 업데이트하면 쓸 수 있어요": "The desktop app is too old to link this computer — update it to use this",
@@ -2791,6 +2854,10 @@
   "기본 에이전트에게 다시 보냈어요": "Sent to the default agent instead",
   "이어서 말하려면 아래 입력창에 쓰세요 — 같은 세션에 들어가요": "To go on, write in the box below — it goes into the same session",
   "첫 메시지 · 대화 요약과 폴더 안내 포함": "First message · with a recap of the chat and the folder note",
+  "넘겨준 내용 — 프로젝트 원칙 · 규칙 · 대화 요약 · 작업 폴더 안내": "What was handed over — the project principles and the room's rule, a recap of the chat, the folder note",
+  "넘겨준 내용 — 프로젝트 원칙 · 규칙": "What was handed over — the project principles and the room's rule",
+  "넘겨준 내용 — 대화 요약 · 작업 폴더 안내": "What was handed over — a recap of the chat, the folder note",
+  "넘겨준 내용 — 첨부한 파일": "What was handed over — attached files",
   "이어서 보낸 메시지": "Follow-up message",
   "프로젝트 목록 펼치기": "Show the project list",
   "프로젝트 목록 접기": "Hide the project list",
@@ -3156,7 +3223,7 @@
   "에이전트가 고침": "Changed by the agent",
   "앱을 닫아도 팀 메시지 · AI 질문 · 내 할 일을 알려 드려요": "Even with the app closed, get team messages, AI questions and your to-dos",
   "알림이 켜져 있어요": "Notifications are on",
-  "메시지는 방별로 묶고, AI 질문은 알림에서 바로 답할 수 있어요": "Messages are grouped by room, and you can answer AI questions right from the notification",
+  "메시지는 방별로 묶고, AI 질문은 알림을 눌러 열어 답해요 · 간단한 확인만 바로": "Messages are grouped by room; open an AI question to answer it · only quick checks right from the notification",
   "iPhone에서 알림 받기": "Notifications on iPhone",
   "iOS 16.4 이상에서 Safari 공유 › 「홈 화면에 추가」로 설치한 앱을 열고 알림을 켜 주세요. Safari 탭에서는 알림을 받을 수 없어요.": "On iOS 16.4 or later, add the app with Safari Share › \"Add to Home Screen\", open it from there and turn notifications on. A Safari tab cannot receive notifications.",
   "알림이 차단돼 있어요": "Notifications are blocked",
@@ -3176,9 +3243,1581 @@
   "이 알림이 보이면 알림이 켜진 거예요": "If you can see this, notifications are on",
   "답하러 가기": "Go answer",
   "질문": "Question",
-  "시험 알림은 1분에 세 번까지 보낼 수 있어요. 잠시 뒤에 다시 눌러 주세요.": "Up to three test notifications a minute. Try again in a moment."
+  "시험 알림은 1분에 세 번까지 보낼 수 있어요. 잠시 뒤에 다시 눌러 주세요.": "Up to three test notifications a minute. Try again in a moment.",
+  "대화방에 공유": "Share to a room",
+  "공유한 대화방": "Rooms it's shared with",
+  "본문 공유 중": "Body shared",
+  "요약만": "Summary only",
+  "방 열기": "Open the room",
+  "알맞은 대화방을 찾는 중…": "Finding the right rooms…",
+  "대화방이나 팀원 찾기": "Find a room or teammate",
+  "팀원에게 바로": "Straight to a teammate",
+  "찾는 대화방이나 팀원이 없어요.": "No room or teammate matches.",
+  "아직 대화방이 없어요. 팀원을 골라 새 대화로 보낼 수 있어요.": "No rooms yet. Pick a teammate to send it in a new conversation.",
+  "받는 곳": "To",
+  "한마디 적기 (없어도 돼요)": "Add a note (optional)",
+  "앞으로 오는 메일도 이 방에 올리기": "Also post the mail that comes from now on to this room",
+  "어떤 메일을 올릴까요": "Which mail to post",
+  "본문 끄기": "Stop sharing the body",
+  "첨부 끄기": "Stop sharing the files",
+  "그만 올리기": "Stop posting",
+  "본문도 함께 보여요": "The body shows too",
+  "그 메일의 본문도 함께 보여요.": "Their bodies show too.",
+  "지금은 꺼 둔 약속이에요": "This rule is off now",
+  "메일 자동 공유": "Mail shared automatically",
+  "입력창에 다시 넣어 두었어요": "Put back in the box",
+  "끌어 놓은 파일은 다시 놓아 주세요": "Drop the dragged files again",
+  "앞의 메시지를 보낸 뒤 보내요": "Sends after the message before it",
+  "다시 보내기": "Send again",
+  "입력창에 넣기": "Put in the box",
+  "서버에 연결하지 못했어요": "Couldn't reach the server",
+  "서버 대신 다른 페이지가 응답했어요": "Another page answered instead of the server",
+  "로그인이 끝났어요": "Your sign-in ended",
+  "보관 중": "Put away",
+  "서버 에이전트가 작업 중": "A server agent is working",
+  "서버 작업실에서": "In the server workroom",
+  "PC 꺼짐": "PC off",
+  "방금 올림": "Pushed just now",
+  "돌려 달라는 요청": "Asked back",
+  "이 변형을 마지막으로 올린 데서부터 여기로 가져올까요? PC 에 남은 변경은 새 변형으로 올라와요.": "Bring this variation here from its last push? Changes left on the PC come up as a new variation.",
+  "작업본을 가져올까요? 저장 안 한 변경은 그대로 저장되고, PC 에 남은 변경은 새 변형으로 올라와요.": "Take the working copy? Unsaved changes are saved as they are, and changes left on a PC come up as a new variation.",
+  "작업본을 보관했어요 — 고친 것은 이 변형에 저장했어요": "The working copy is put away — what you changed is saved in this variation",
+  "작업본을 보관했어요 — 고친 것은 이 변형에 저장했어요.": "The working copy is put away — what you changed is saved in this variation.",
+  "작업본을 가져왔어요 — 이제 보관 중이에요": "You took the working copy — it is put away now",
+  "이 변형은 보유자만 작업실에서 고쳐요": "Only its holder changes this variation in the workroom",
+  "읽기 전용으로 보기": "View read only",
+  "저장 안 한 변경까지 그대로 저장하고 작업본을 보관해요": "Saves everything, unsaved changes too, and puts the working copy away",
+  "돌려놓기": "Give back",
+  "작업본이 다른 곳에 있어요 — 먼저 돌려받아 주세요": "The working copy is elsewhere — get it back first",
+  "작업본을 넘기는 중이에요": "The working copy is moving",
+  "작업본을 넘기는 중이에요.": "The working copy is moving.",
+  "서버 에이전트가 이 변형에서 일하는 중이에요": "A server agent is working on this variation",
+  "내 PC 에서 작업 중이에요": "Being worked on on your PC",
+  "그 PC 에서 끝내거나, 마지막으로 올린 데서부터 여기로 가져올 수 있어요.": "Finish on that PC, or bring it here from its last push.",
+  "여기서는 마지막으로 저장된 내용을 읽기만 해요. 반영 · 인계 · 버리기는 작업본이 돌아온 뒤에 할 수 있어요.": "Here you only read what was last saved. Merging, handing over and discarding wait until the working copy comes back.",
+  "다시 돌려 달라고 하기": "Ask again",
+  "돌려 달라고 하기": "Ask for it back",
+  "여기로 가져오기": "Bring it here",
+  "작업본 가져오기": "Take the working copy",
+  "작업본이 돌아온 뒤에 고를 수 있어요": "You can pick it once the working copy is back",
+  "저장하지 않은 편집이 있어요. 버리고 돌려놓을까요?": "There are unsaved edits. Discard them and give it back?",
+  "읽기 전용": "Read only",
+  "이 변형은 보관 중이에요 — 마지막으로 저장된 내용을 보여 줘요.": "This variation is put away — showing what was last saved.",
+  "서버 에이전트가 이 변형에서 일하는 중이에요 — 마지막으로 저장된 내용을 보여 줘요.": "A server agent is working on this variation — showing what was last saved.",
+  "이 변형은 내 PC 에서 작업 중이에요 — 마지막으로 올린 내용을 보여 줘요.": "This variation is being worked on on your PC — showing what was last pushed.",
+  "내 작업실에서 열기": "Open in my workroom",
+  "파일은 오른쪽 「파일」에서 읽을 수 있어요.": "You can read the files under \"Files\" on the right.",
+  "읽기 전용이에요 — 이 변형이 마지막으로 저장된 내용이에요.": "Read only — what this variation last saved.",
+  "이 변형의 작업본이 다른 곳에 있어요": "This variation's working copy is elsewhere",
+  "작업본을 보관했어요 — git 이 싣지 않는 파일 는 서버에 따로 남겨 두었어요": "The working copy is put away — files git does not carry were kept aside on the server",
+  "작업본을 보관했어요 — git 이 싣지 않는 파일 는 서버에 따로 남겨 두었어요.": "The working copy is put away — files git does not carry were kept aside on the server.",
+  "따로 남긴 파일": "Kept files",
+  "작업본을 치울 때 git 이 싣지 않는 파일(.gitignore 대상 · 안쪽 저장소 · 저장하지 못한 것)을 서버에 따로 남겨 두었어요. 보관 기간이 지나면 지워져요.": "When the working copy left the disk, files git does not carry (.gitignore targets, repositories inside, what could not be saved) were kept on the server. They are removed after the retention period.",
+  "그 작업본을 가졌던 사람과 폴더 소유자만 내려받아요": "Only whoever had that working copy and the folder owner can download them",
+  "저장 못 함": "not saved",
+  "프로젝트 원칙": "Project principles",
+  "프로젝트 원칙 열기": "Open the project principles",
+  "이 프로젝트의 모든 대화가 먼저 읽어요": "Every conversation in this project reads it first",
+  "아직 비어 있어요": "Still empty",
+  "목적": "Purpose",
+  "만들 것": "Deliverables",
+  "이 방에서 늘 만드는 것": "What this room keeps making",
+  "서비스 · 사이트 · 앱과 쓰는 방법": "Services, sites and apps, and how they are used",
+  "지킬 것": "Keep to",
+  "일하는 방법 · 조건 · 예외": "Ways of working, conditions, exceptions",
+  "정한 것": "Decided",
+  "이 방에서 정한 것": "What this room has decided",
+  "고정": "Pinned",
+  "이 프로젝트에서 하는 일": "What this project does",
+  "서버 브라우저 스킬": "Server browser skill",
+  "스킬 없음": "No skill",
+  "이 방에서 쓰는 방법": "How this room uses it",
+  "고친 항목은 고정돼요. AI가 대화를 읽고 원칙을 고쳐도 그대로 남아요.": "Items you edit are pinned: they stay as you wrote them when the AI reads the conversation and updates the principles.",
+  "저장 중이에요": "Saving",
+  "저장하지 못했어요": "Couldn't save",
+  "서버 브라우저:": "Server browser:",
+  "에이전트가 처리": "Handled by the agent",
+  "바꾸지 못했어요": "Couldn't change it",
+  "되돌렸어요": "Undone",
+  "원칙 보기": "View principles",
+  "바뀐 기록": "History",
+  "언제 · 무엇이 · 어느 메시지에서 바뀌었는지": "When, what changed and from which message",
+  "보낸 메시지": "Message",
+  "계획을 저장했어요": "Saved the plan",
+  "원칙을 저장했어요": "Saved the principles",
+  "고친 내용을 먼저 저장하거나 닫은 뒤에 되돌려 주세요": "Save or close your edits before undoing",
+  "되돌리지 못했어요": "Couldn't undo",
+  "이 항목과 바꾸기": "Replace this item",
+  "바꿔 넣었어요": "Replaced",
+  "그사이 바뀐 원칙에 내가 고친 것만 더했어요": "Added only your edits to the principles that changed meanwhile",
+  "그사이 목적이 바뀌어서 내가 쓴 목적은 저장하지 않았어요. 다른 수정 사항은 저장했어요. 목적을 다시 고쳐 저장해 주세요.": "The purpose changed meanwhile, so the purpose you wrote wasn't saved. Your other edits were saved. Edit the purpose again and save.",
+  "지금 목적": "Purpose now",
+  "내가 쓴 목적": "What you wrote",
+  "새 폴더로 올리기": "Upload as a new folder",
+  "폴더 올리기": "Upload a folder",
+  "폴더째 — 안의 파일을 경로 그대로": "The whole folder — files keep their paths",
+  "열쇠 · 토큰처럼 생긴 글을 찾는 중…": "Looking for text shaped like keys or tokens…",
+  "git 작업 트리예요 — .git 은 빼고, 지금 있는 파일만 올려요": "It's a git work tree — .git is left out; only the files as they are now go up",
+  "git 저장소예요 — .git 과 지난 이력은 빼고, 지금 있는 파일만 올려요": "It's a git repository — .git and its past history are left out; only the files as they are now go up",
+  "빠지는 것": "Left out",
+  "직접 뺀 것": "Left out by you",
+  "git 저장소 자료(.git)": "git repository data (.git)",
+  "git 제어 파일(.gitmodules · .lfsconfig)": "git control files (.gitmodules · .lfsconfig)",
+  "열쇠 · 토큰처럼 생긴 글이 든 파일": "Files with text shaped like keys or tokens",
+  "비밀 파일 · 내 PC 에만 두는 설정 · 다시 만들 수 있는 것은 「내 PC 폴더 올리기」와 같은 규칙으로 빼요. 열쇠 값은 숨기고 몇 번째 줄에 있는지만 보여 드려요.": "Secret files, settings kept only on your PC and things that can be rebuilt are left out by the same rules as 「Upload a folder from my PC」. Key values stay hidden — only their line is shown.",
+  "설명(선택)": "Description (optional)",
+  "한 번 올리기": "Upload once",
+  "지금 있는 파일을 새 폴더에 올려요. 내 PC 의 폴더와는 연결하지 않아요.": "Uploads the files as they are now to a new folder. It isn't linked to the folder on your PC.",
+  "내 PC 폴더로 공유(계속 맞춤)": "Share as my PC folder (kept in step)",
+  "이 PC 의 폴더를 연결해 두고, 바뀐 내용은 「지금 올리기」로 올려요. 시스템 창에서 이 폴더를 한 번 더 골라 주세요.": "Links this PC's folder; upload what changed with 「Upload now」. Pick this folder once more in the system window.",
+  "데스크톱 앱을 새 판으로 바꾸면 내 PC 폴더를 그대로 공유할 수 있어요": "Update the desktop app to share a folder on your PC as it is",
+  "이 PC 를 이 서버에 연결하면 내 PC 폴더를 그대로 공유할 수 있어요": "Connect this PC to this server to share a folder on your PC as it is",
+  "이어서 「내 PC 폴더 올리기」와 같은 미리 보기를 확인해요": "Next, you review the same preview as 「Upload a folder from my PC」",
+  "한 번 올리고 끝나요 — 내 PC 의 폴더는 그대로예요": "Uploaded once — the folder on your PC stays as it is",
+  "시스템 창에서 고르기": "Pick in the system window",
+  "만들고 올리기": "Create and upload",
+  "가장 큰 것:": "Biggest:",
+  "아래 「올릴 것」에서 체크를 풀어 빼 주세요": "untick them under 「What goes up」 below",
+  "파일이나 폴더를 여기로 끌어다 놓으면 main 에 올라가요": "Drop files or folders here to upload them to main",
+  "폴더는 올릴 내용을 먼저 확인해요": "For a folder you review what goes up first",
+  "올린 사람과 시각이 이력에 남아요": "Who uploaded it and when stay in the history",
+  "파일을 대화방이나 채팅으로 끌어다 놓으면 링크로 멘션돼요(⌘/Ctrl 로 여럿 고르기)": "Drag a file to a room or a chat to mention it as a link (⌘/Ctrl to pick several)",
+  "폴더를 살피는 중…": "Looking through the folder…",
+  "여기에 놓으면 같은 이름으로 새 폴더를 만들어요": "Drop here to create a new folder with the same name",
+  "올릴 내용을 먼저 확인해요": "You review what goes up first",
+  "내 컴퓨터의 폴더를 이 창으로 끌어다 놓으면 같은 이름과 내용으로 새 폴더를 만들어요.": "Drop a folder from your computer on this window to create a new folder with its name and contents.",
+  "폴더를 놓으면 같은 이름으로 새 폴더를 만들어요 — 파일은 폴더를 열고 그 안에 놓아 주세요.": "Drop a folder to create a new folder with the same name — to add files, open a folder and drop them in it.",
+  "이 작업실을 열 권한이 없어요 — 이 폴더의 편집 권한(변형은 실행 권한)이 필요해요.": "You don't have access to this workroom — it needs edit access to the folder (run access for a variation).",
+  "이 폴더(또는 변형)의 작업실을 찾지 못했어요 — 지워졌거나 아직 작업 사본이 없어요.": "Couldn't find the workroom of this folder (or variation) — it was deleted or has no working copy yet.",
+  "이 폴더에는 올릴 수 없어요.": "You can't upload to this folder.",
+  "그만뒀어요": "Stopped",
+  "경로가 너무 긴 파일": "Files whose path is too long",
+  "git 제어 파일(.gitmodules · .lfsconfig · .gitattributes)": "git control files (.gitmodules · .lfsconfig · .gitattributes)",
+  "그만뒀어요 — 올라간 것은 없어요.": "Stopped — nothing went up.",
+  "그만두는 중…": "Stopping…",
+  "git 제어 파일(.gitmodules · .lfsconfig · .gitattributes · .gitignore)": "git control files (.gitmodules · .lfsconfig · .gitattributes · .gitignore)",
+  "서버가 이 요청을 받지 않고 연결을 끊었어요 — 올리는 중인 것이 끝난 뒤, 한도 안에서 다시 해 주세요.": "The server closed the connection without taking this request — try again within the limits once the upload under way is done.",
+  "템플릿": "Template",
+  "템플릿으로 지정": "Use as a template",
+  "지정 풀기": "Unmark",
+  "템플릿으로 시작": "Start from this template",
+  "· 템플릿으로 시작": "· start from the template",
+  "원본에 반영 요청": "Request a merge into the original",
+  "프로젝트 작업 공간": "Project workspace",
+  "템플릿 파일": "Template file",
+  "이 프로젝트 전용 작업 공간": "This project's own workspace",
+  "프로젝트를 시작할 때 쓰는 폴더예요": "A folder to start projects from",
+  "템플릿에서 온 파일 중 이 프로젝트에서 바뀐 것": "Files from the template that changed in this project",
+  "이 프로젝트에만 남는 결과물 · 보내지 않아요": "Outputs that stay in this project · not sent",
+  "요청 제목": "Request title",
+  "템플릿 주인에게 한마디 (선택)": "A note to the template's owner (optional)",
+  "고른 파일만 템플릿의 지금 main 위에 새 변형으로 올라가요. 템플릿 주인이 그 변형을 보고 반영하면 다음 프로젝트부터 고친 내용으로 시작해요.": "Only the files you pick go up, as a new variation on the template's current main. Once the template's owner reviews and merges it, the next projects start with the fix.",
+  "템플릿에서 온 파일 가운데 바뀐 것이 없어요.": "No file from the template changed here.",
+  "아직 결과물이 없어요.": "No outputs yet.",
+  "지움": "deleted",
+  "새 파일": "new file",
+  "예: 회사 주소가 옛 주소라 새 주소로 바꿨어요": "e.g. The company address was the old one, so I changed it",
+  "템플릿 지정을 풀었어요": "No longer a template",
+  "템플릿으로 지정했어요 — 이 폴더에서 프로젝트를 시작할 수 있어요": "Marked as a template — projects can start from this folder",
+  "템플릿 지정을 풀까요? 이미 시작한 프로젝트의 작업 공간은 그대로예요.": "Stop using this folder as a template? Workspaces of projects already started stay as they are.",
+  "이 폴더에서 프로젝트를 시작할 수 있게 해요": "Lets projects start from this folder",
+  "이 프로젝트의 작업 공간 보기": "See this project's workspace",
+  "템플릿에서 온 파일 중 고친 것만 원본에 보내요": "Sends only the template files you fixed to the original",
+  "프로젝트로": "To the project",
+  "새 프로젝트 이름": "New project name",
+  "전용 작업 공간 · 바뀐 것 없음": "Own workspace · nothing changed",
+  "PC에 남아 있던 변경": "Changes left on a PC",
+  "작업본이 다른 곳으로 옮겨진 뒤 PC에서 올라온 변경이에요. 이 작업 공간처럼 나만 볼 수 있어요.": "Changes that came up from a PC after the working copy moved somewhere else. Like this workspace, only you can see them.",
+  "저장 안 됨": "Not saved",
+  "저장 실패": "Save failed",
+  "연결 끊김": "Disconnected",
+  "연결 끊김 · 다시 열기": "Disconnected · Reopen",
+  "저장하지 못했어요 · 다시 시도": "Couldn't save · Try again",
+  "다시 열기": "Reopen",
+  "편집기가 저장 중이에요": "The editor is saving",
+  "편집기와 연결이 끊겨 지금은 저장할 수 없어요. 고친 내용을 복사해 두고 눌러서 다시 여세요.": "The editor lost its connection, so it can't save right now. Copy your edits, then click to reopen.",
+  "저장하지 못했어요 · 눌러서 다시 시도": "Couldn't save · Click to try again",
+  "고친 내용을 아직 저장하지 않았어요 — 💾 저장 또는 ⌘S": "Your edits aren't saved yet — 💾 Save or ⌘S",
+  "편집기와 연결이 끊겼어요 — 고친 내용을 복사해 두고 「다시 열기」를 눌러 주세요": "The editor lost its connection — copy your edits, then press “Reopen”",
+  "편집기와 연결이 끊겨 지금은 저장할 수 없어요 — 고친 내용을 복사해 두고 「다시 열기」를 눌러 주세요.": "The editor lost its connection, so it can't save right now — copy your edits, then press “Reopen”.",
+  "편집기와 연결이 끊겼어요 — 「다시 열기」로 다시 열어 주세요.": "The editor lost its connection — open it again with “Reopen”.",
+  "편집기가 문서를 올리지 못했어요": "The editor couldn't upload the document",
+  "채팅의 파일 카드에서 이 버전이 열려요": "The chat’s file card opens this version",
+  "이 문서는 여기서 다른 이름으로 저장할 수 없어요 — 「내려받기」로 받아 두세요.": "This document can't be saved under another name here — keep a copy with “Download”.",
+  "채팅의 파일 카드가 고친 버전으로 바뀌지 않았어요": "The chat's file card didn't switch to the edited version",
+  "편집기를 다시 열까요?": "Reopen the editor?",
+  "편집기와 연결이 끊겨 이 문서는 지금 저장할 수 없어요. 다시 열면 마지막으로 저장한 버전이 열리고, 저장하지 않은 내용은 사라져요. 필요한 부분은 먼저 복사해 두세요.": "The editor lost its connection, so this document can't be saved right now. Reopening opens the last saved version and drops anything unsaved. Copy what you need first.",
+  "저장하지 않은 내용이 있어요": "You have unsaved changes",
+  "저장하고 닫기": "Save and close",
+  "저장하지 않고 닫기": "Close without saving",
+  "다른 이름으로 저장": "Save as",
+  "지금 내용을 이 대화에 새 파일로 저장해요. 지금 파일은 마지막으로 저장한 그대로 남아요.": "Saves the current content as a new file in this conversation. This file stays as it was last saved.",
+  "파일 이름을 적어 주세요": "Enter a file name",
+  "문서를 다시 열었어요": "The document was reopened",
+  "저장한 곳을 확인하지 못했어요": "Couldn't confirm where it was saved",
+  "다른 이름으로 저장하지 못했어요": "Couldn't save under another name",
+  "다른 이름으로 저장하지 못했어요 — 편집본을 찾지 못했어요": "Couldn't save under another name — the edited copy wasn't found",
+  "팀원에게 묻기": "Ask a teammate",
+  "덧붙인 말:": "Added:",
+  "메일은 보내지 않았어요.": "No mail was sent.",
+  "초안 열기": "Open draft",
+  "메일 열기": "Open mail",
+  "직접 채우기": "Fill it in myself",
+  "하루가 지났어요. 다시 물어보거나 직접 채울 수 있어요.": "A day has passed. Ask again, or fill it in yourself.",
+  "묻는 중…": "Asking…",
+  "채울 파일": "File to fill",
+  "이대로 물어보기": "Ask like this",
+  "물어보기": "Ask",
+  "고쳐서 물어보기": "Edit and ask",
+  "아니요(직접 채울게요)": "No (I'll fill it in)",
+  "메신저에서 보기": "View in messenger",
+  "직접 채우기로 했어요.": "You'll fill it in yourself.",
+  "다시 물어봤어요.": "Asked again.",
+  "아직 답이 없어요.": "No answer yet.",
+  "아직 답이 없어요": "No answer yet",
+  "이 방에 답을 적어 주세요.": "Reply in this conversation.",
+  "보냈어요 · 고마워요": "Sent · thank you",
+  "모른다고 보냈어요": "Sent that you don't know",
+  "다시 물어본 요청으로 바뀌었어요": "Replaced by a new request",
+  "AI 가 대신 묻는 중": "AI asking for them",
+  "팀원 답": "Teammate",
+  "메일 답장 초안에서는 채울 빈칸을 찾지 못했어요.": "No blanks to fill were found in the mail reply draft.",
+  "답을 메일 카드에 남겼어요. 「답장도 쓰기」로 초안을 쓰면 이 값이 들어가요.": "The answer is kept on the mail card. Write a draft with \"Write a reply too\" and these values go in.",
+  "이 메일에는 이미 답장을 보냈어요.": "A reply to this mail was already sent.",
+  "덧붙일 말 (선택)": "Anything to add (optional)",
+  "잘 모르겠어요": "I don't know",
+  "하나 이상 채워 주세요.": "Fill in at least one item.",
+  "묻는 이유": "Why ask",
+  "물어볼 항목": "Items to ask",
+  "칸에 적어 보내거나 이 방에 답장으로 적어도 돼요.": "Fill in the form, or just reply in this conversation.",
+  "답을 기다리고 있어요": "Waiting for an answer",
+  "요청이 취소됐어요": "The request was cancelled",
+  "모르면 누가 아는지 적어 주셔도 돼요": "If you don't know, who might",
+  "문서에 채우기": "Fill the document",
+  "메일 답장 초안이 그사이 바뀌어 채우지 못했어요. 값을 직접 넣어 주세요.": "The mail reply draft changed meanwhile, so it was not filled. Put the values in yourself.",
+  "값이 길어요 — 내용을 확인하고 채우세요": "A long value — check what it says before filling",
+  "보냈는지 확인하지 못했어요": "Couldn't confirm it was sent",
+  "보낸 편지함을 확인해 주세요. 다시 보내면 중복으로 갈 수 있어 「보내기」를 막아 두었어요.": "Check your Sent folder. Send is held, as sending again could deliver it twice.",
+  "보내지 못했어요": "It wasn't sent",
+  "보낸 편지함에 있어요": "It's in my Sent folder",
+  "보낸 편지함에서 확인했어요": "Confirmed in the Sent folder",
+  "받는 사람이 없어요": "No recipient",
+  "· 제목과 받는 사람으로 찾은 메일이에요": "· found by subject and recipient",
+  "답장할 메일을 내 메일함에서 찾지 못해 새 메일로 보내요": "Couldn't find the mail to reply to in your mailbox, so it goes as a new mail",
+  "답장받을 주소(Reply-To)가 보낸 사람 주소와 달라요:": "The reply address (Reply-To) differs from the sender's:",
+  "받는 사람이 이 메일을 주고받은 사람이 아니에요.": "The recipient wasn't part of this mail's conversation.",
+  "내가 올린 파일": "uploaded by me",
+  "이 메일을 위해 만든 초안": "draft made for this mail",
+  "이 메일에는 이미 답장을 보냈어요. 보낸 편지함을 확인해 주세요.": "This mail was already answered. Check your Sent folder.",
+  "받는 사람이 없어요. 「고치기」를 눌러 받는 사람을 적어 주세요.": "No recipient. Press Edit and add one.",
+  "보낼 메일": "Mail to send",
+  "「보내기」를 눌러야 나가요": "It leaves only when you press Send",
+  "「임시 보관함에 넣기」를 눌러야 나가요": "It goes in only when you press Put in Drafts",
+  "아직 보낼 수 없어요": "Can't be sent yet",
+  "연결된 내 메일이 없어요": "None of your mail is connected",
+  "에 이어서": " — continues that thread",
+  "새 메일 — 답장할 받은 메일을 찾지 못했어요": "A new mail — couldn't find the mail it replies to",
+  "· 찾지 못해서 빼고 보내요": "· not found, left out",
+  "본문 모두 보기": "Show the whole body",
+  "메일을 연결하면 내 계정으로 보낼 수 있어요.": "Connect your mail to send it from your own account.",
+  "Gmail의 메일 전송 권한이 없어요. 메일을 다시 연결하면 내 계정으로 보낼 수 있어요.": "Gmail hasn't allowed sending. Connect your mail again to send it from your own account.",
+  "데모 메일함이라 실제로 보내지 않고 기록만 해요.": "This is the demo mailbox, so it's only recorded, not sent.",
+  "이 메일함에서는 바로 보낼 수 없어서 임시 보관함에 넣어요. 메일 앱에서 보내 주세요.": "This mailbox can't send from here, so it goes in Drafts. Send it from your mail app.",
+  "초안으로 두기": "Keep as draft",
+  "다시 연결하기": "Connect again",
+  "임시 보관함에 넣었어요 · 메일 앱에서 보내 주세요": "Put in Drafts · send it from your mail app",
+  "보냈어요": "Sent",
+  "· 받은 메일의 스레드에 이어서": "· in the thread of the mail it answers",
+  "· 새 메일로": "· as a new mail",
+  "고친 초안이 아래에 있어요": "The corrected draft is below",
+  "보내지 않기로 했어요": "Dropped",
+  "초안으로 두었어요": "Kept as a draft",
+  "작업실 — 어디서 열까요": "Workroom — where to open it",
+  "한 변형의 작업본은 한 번에 한 곳에만 있어요. 고르는 곳으로 옮겨 가고, 다른 곳에서는 올라온 데까지 읽기만 해요.": "A variation's working copy is in one place at a time. It moves to where you choose; everywhere else reads what was last pushed.",
+  "이 PC 에서 작업": "Work on this PC",
+  "이 PC 에 받는 중…": "Getting it onto this PC…",
+  "이 PC 의 작업본 열기": "Open this PC's working copy",
+  "이미 이 PC 에 있어요.": "It is already on this PC.",
+  "앱 데이터 폴더에 받아 두고 Finder · 내 터미널 · 내 CLI 로 고쳐요. 고친 것은 저절로 이 변형에 올라가요.": "Kept in the app's data folder; change it with Finder, your terminal and your own CLI. What you change goes up to this variation by itself.",
+  "서버 작업실에서 열기": "Open in the server workroom",
+  "웹의 파일 · 셸에서 고쳐요.": "Change it in the web's files and shell.",
+  "웹의 파일 · 셸에서 고쳐요. 이 PC 의 작업본은 먼저 올리고 치워요.": "Change it in the web's files and shell. This PC's working copy is pushed and taken off first.",
+  "이 폴더에 내 작업본이 아직 없어요 — 새로 만들어 시작하세요.": "You have no working copy in this folder yet — make a new one to start.",
+  "새 작업본의 이름 — 예: 마감일 추가": "Name of the new working copy — e.g. Add the due date",
+  "새 작업본": "New working copy",
+  "main 을 서버 작업실에서 열기": "Open main in the server workroom",
+  "여럿이 합친 줄이에요. PC 에서는 변형으로 고치고 반영해요.": "It is where everyone's work meets. On a PC you change a variation and merge it.",
+  "내 PC 의 Finder · 터미널 · Claude Code · Codex 로 고치려면 데스크톱 앱에서 「작업실」 → 「이 PC 에서 작업」을 눌러 주세요.": "To change it with Finder, a terminal, Claude Code or Codex on your PC, press \"Workroom\" → \"Work on this PC\" in the desktop app.",
+  "데스크톱 앱을 새 판(0.2.7)으로 바꾸면 이 PC 에서 작업할 수 있어요.": "Update the desktop app (0.2.7) to work on this PC.",
+  "이 PC 가 내 계정에 연결돼 있지 않아요 — 설정 › 내 컴퓨터의 에이전트에서 연결해 주세요.": "This PC isn't linked to your account — link it in Settings › Agents on my computer.",
+  "이 PC 가 서버에 이어져 있지 않아요 — 다시 이어지면 할 수 있어요.": "This PC isn't connected to the server — you can once it is back.",
+  "이 PC 가 서버에 이어져 있지 않아요 — 다시 이어지면 해 주세요.": "This PC isn't connected to the server — try again once it is back.",
+  "이 PC 가 서버에 이어져 있지 않아요 — 설정 › 내 컴퓨터의 에이전트에서 연결해 주세요.": "This PC isn't connected to the server — connect it in Settings › Agents on my computer.",
+  "작업본을 넘기는 중이에요 — 잠시 뒤에 다시 해 주세요.": "The working copy is moving — try again in a moment.",
+  "서버 에이전트가 이 변형에서 일하는 중이에요.": "A server agent is working on this variation.",
+  "내 다른 PC": "My other PC",
+  "이 PC 가 받는 데 너무 오래 걸려요 — 잠시 뒤에 다시 해 주세요.": "This PC is taking too long to get it — try again in a moment.",
+  "이 PC 에 받지 못했어요 — 네트워크나 git 을 확인해 주세요.": "Couldn't get it onto this PC — check the network or git.",
+  "이 PC 에 같은 변형의 남은 변경이 있어요 — 그것을 먼저 올리거나 치워 주세요.": "This PC still has leftover changes of this variation — push or remove them first.",
+  "그사이 작업본이 다른 곳으로 옮겨졌어요 — 새로 고쳐 보고 다시 해 주세요.": "The working copy moved somewhere else meanwhile — reload and try again.",
+  "작업본이 다른 가지로 바뀌어 있어요 — 터미널에서 원래 가지로 돌아간 뒤에 해 주세요.": "The working copy is on another branch — switch back to its branch in the terminal first.",
+  "작업본의 이력이 바뀌어 이 변형에 이어 붙일 수 없어요 — 돌려놓으면 새 변형으로 올라가요.": "The working copy's history was rewritten, so it can't go onto this variation — give it back and it comes up as a new variation.",
+  "비밀로 보이는 내용이 있어 올리지 않았어요 — 그 파일을 고친 뒤 다시 올려 주세요.": "Something that looks secret is in it, so it was not pushed — fix that file and push again.",
+  "링크 · 안의 저장소 · git 제어 파일은 올리지 않아요 — 그 파일을 빼 주세요.": "Links, repositories inside and git's control files are not pushed — take them out.",
+  "한 번에 올리기에 너무 커요 — 큰 파일을 빼 주세요.": "Too big to push at once — take the large files out.",
+  "이 앱에는 다른 사람이 로그인해 있어요.": "Someone else is signed in to this app.",
+  "지금은 할 수 없어요 — 잠시 뒤에 다시 해 주세요.": "Can't do that now — try again in a moment.",
+  "이 PC 에서 작업 중이에요": "Being worked on on this PC",
+  "모두 올렸어요": "All pushed",
+  "자동으로 올리기": "Push by itself",
+  "파일이 1분 동안 조용하거나 CLI 의 턴이 끝나면 저절로 올려요": "Pushes by itself when the files are quiet for a minute or a CLI's turn ends",
+  "터미널 열기": "Open terminal",
+  "돌려놓는 중…": "Giving back…",
+  "이 PC 에서 터미널을 찾지 못했어요.": "Couldn't find a terminal on this PC.",
+  "올릴 새 변경이 없어요 — 이미 다 올라가 있어요.": "Nothing new to push — everything is up already.",
+  "지금 상태를 이 변형에 올렸어요.": "Pushed what is there now to this variation.",
+  "이 PC 의 작업본을 있는 그대로 올리고 이 PC 에서 치울까요? git 이 싣지 않는 파일(.env · 빌드 산출물 같은 것)은 앱 휴지통에 30일 남겨요.": "Push this PC's working copy as it is and take it off this PC? Files git does not carry (.env, build output and the like) stay in the app's trash for 30 days.",
+  "작업본을 돌려놓았어요 — 이 변형은 이제 보관 중이에요.": "The working copy is given back — this variation is put away now.",
+  "이 PC 에서": "On this PC",
+  "이 변형의 작업본은 이 PC 에 있어요": "This variation's working copy is on this PC",
+  "위의 「폴더 열기」로 Finder 에서, 「터미널 열기」로 내 터미널에서 열어 Claude Code · Codex · 편집기로 고치세요.": "Open it in Finder with \"Open folder\" or in your terminal with \"Open terminal\" above, and change it with Claude Code, Codex or an editor.",
+  "파일이 1분 동안 조용하거나 CLI 의 턴이 끝나면 있는 그대로 이 변형에 올라가요. 오른쪽 「파일」은 올라온 데까지예요.": "When the files are quiet for a minute or a CLI's turn ends, it goes up to this variation as it is. \"Files\" on the right shows what came up.",
+  "이 PC 에서 올라온 데까지예요 — 고치는 것은 이 PC 의 작업본에서 해요.": "What came up from this PC — changes are made in this PC's working copy.",
+  "내 작업본 · main 을 어디서 열지 고르기": "Choose where to open my working copies or main",
+  "이 작업본에는 저절로 실행될 수 있는 설정이 있어요": "This working copy has settings that can run by themselves",
+  "이 PC 의 터미널에서 Claude Code · Codex · 편집기를 열면 아래 파일이 명령을 실행할 수 있어요. 누가 넣었는지 확인한 뒤에 여세요.": "When you open Claude Code, Codex or an editor in a terminal on this PC, the files below can run commands. Check who put them there before you open it.",
+  "그래도 열기": "Open anyway",
+  "내가 바꿈": "changed by you",
+  "알 수 없음": "unknown",
+  "이 PC 의 앱 휴지통 열기": "Open this PC's app trash",
+  "휴지통": "Trash",
+  "이 PC 에만 있던 파일 · 돌려놓은 작업본이 30일 동안 남는 곳": "Where files only this PC had and working copies given back stay for 30 days",
+  "Claude Code 훅 — 명령을 실행해요": "Claude Code hooks — run commands",
+  "MCP 서버 — 프로그램을 실행해요": "MCP servers — run programs",
+  "direnv — 폴더에 들어가면 실행돼요": "direnv — runs when you enter the folder",
+  "VS Code 작업 — 명령을 실행해요": "VS Code tasks — run commands",
+  "Windows 바로 가기 · 폴더 설정": "Windows shortcuts · folder settings",
+  "돌려놓았지만 이 PC 의 작업본을 옮기지 못했어요 — 터미널 · 편집기를 닫은 뒤 「남은 변경」에서 다시 해 주세요.": "It was given back, but the working copy on this PC could not be moved — close the terminal and editor, then try again from \"Leftover changes\".",
+  "서버가 이 변형을 옮기거나 저장하는 중이에요 — 잠시 뒤에 다시 해 주세요.": "The server is moving or saving this variation — try again in a moment.",
+  "저절로 실행되는 설정이 있는지 확인하지 못했어요": "Couldn't check for settings that run by themselves",
+  "서버에 묻지 못했어요. 이 변형에 훅 · MCP 서버 같은 설정이 있을 수 있어요 — 폴더의 파일을 확인한 뒤에 여세요.": "The server couldn't be asked. This variation may have settings such as hooks or MCP servers — check the folder's files before you open it.",
+  "이 PC 의 터미널에서 Claude Code · Codex · 편집기를 열면 아래 파일이 명령을 실행할 수 있어요.": "When you open Claude Code, Codex or an editor in a terminal on this PC, the files below can run commands.",
+  "누가 바꿨는지 확인할 수 없어요 — 커밋에 적힌 이름은 누구나 적을 수 있어요. 내용을 확인한 뒤에 여세요.": "Who changed them can't be verified — anyone can write any name in a commit. Check their contents before you open it.",
+  "이 작업본 폴더에서 터미널이나 프로그램이 열려 있어요. 닫은 뒤 다시 시도해 주세요.": "A terminal or program is open in this working copy's folder. Close it, then try again.",
+  "병합 중이라 올리지 않았어요 — 터미널에서 병합(cherry-pick · revert · rebase)을 마치거나 취소하면 다시 올라가요.": "Not uploaded — a merge is in progress. Finish or abort the merge (cherry-pick, revert or rebase) in the terminal and it uploads again.",
+  "작업본의 git 설정에 앱이 쓰지 않는 항목(프록시 · 주소 바꾸기 · 설정 불러오기 같은 것)이 있어 올리지 않았어요 — 터미널에서 그 설정을 지운 뒤 다시 올려 주세요.": "Not uploaded — the working copy's git settings have entries the app does not use (a proxy, an address rewrite, an included settings file and the like). Remove them in the terminal, then upload again.",
+  "Codex 설정 — 명령 · MCP 서버를 실행할 수 있어요": "Codex settings — may run commands and MCP servers",
+  "VS Code 설정 · 실행 구성 — 명령을 실행할 수 있어요": "VS Code settings · launch configurations — may run commands",
+  "도구 버전 설정(mise · asdf) — 폴더에 들어가면 도구를 받거나 실행해요": "Tool version settings (mise · asdf) — fetch or run tools when you enter the folder",
+  "폴더 맨 위의 실행 파일 — Windows 터미널에서 같은 이름의 명령 대신 실행될 수 있어요": "A program at the top of the folder — a Windows terminal may run it instead of a command of the same name",
+  "이 PC의 작업본 폴더가 없어져서 이 변형을 보관 중 상태로 바꿨어요. 다시 「이 PC 에서 작업」을 누르면 새로 받아요.": "The working copy's folder on this PC is gone, so this variation is put away. Press \"Work on this PC\" again to fetch it anew.",
+  "그사이 이 변형이 바뀌었어요. 다시 확인한 뒤에 받아요.": "The variation changed meanwhile. It is checked again before it comes here.",
+  "Claude Code 설정 — 명령 실행 · 환경 변수 · 플러그인 · 권한 · MCP 서버를 미리 설정해요": "Claude Code settings — set commands, environment variables, plugins, permissions and MCP servers in advance",
+  "이 폴더의 작업본 터미널에서 git log --glob=refs/kept/ 명령어로 확인하고, 필요한 커밋은 git cherry-pick 명령어로 가져올 수 있어요.": "See them with git log --glob=refs/kept/ in a terminal of this folder's working copy, and bring back what you need with git cherry-pick.",
+  "프로젝트로 시작": "Start a project",
+  "카드를 준비하는 중…": "Preparing the card…",
+  "대화방 · 사람에게 보내기": "Send to a room or a person",
+  "보내기 전에 확인해 주세요": "Check before you send",
+  "대화방이나 팀원을 골라 이 답을 보내요": "Pick a room or a teammate to send this answer to",
+  "문서로 남기기": "Save as a document",
+  "문서로 남겼어요": "Saved as a document",
+  "문서로 남기는 중…": "Saving as a document…",
+  "채팅에 Markdown 문서로 남겨요 · 이후 공유 · 내려받기 · 편집할 수 있어요": "Saves it in the chat as a Markdown document · then share, download or edit it",
+  "이 답을 첫 문서로 담아 새 프로젝트를 만들어요 · 만들기 전에 한 번 더 물어봐요": "Makes a new project with this answer as its first document · asks once more before making it",
+  "글 선택": "Select text",
+  "답에서 글을 골라 일부만 복사해요": "Select part of the answer to copy",
+  "글 복사": "Copy text",
+  "이 답의 글을 클립보드에 복사해요": "Copies this answer to the clipboard",
+  "대화방을 불러오는 중…": "Loading rooms…",
+  "새 1:1 대화로 보내요": "Sends it in a new one-to-one conversation",
+  "보낼 대화방이나 팀원이 없어요.": "There is no room or teammate to send it to.",
+  "함께 보낼 말 (선택)": "A word to send with it (optional)",
+  "답 공유": "Share answer",
+  "프로젝트로 시작할까요?": "Start a project?",
+  "프로젝트를 만들었어요": "Project made",
+  "프로젝트를 만들지 않았어요": "No project made",
+  "아직 만들지 않았어요 · 이름과 템플릿을 확인하고 「만들기」를 눌러 주세요": "Nothing is made yet · check the name and the template, then press Create",
+  "배경": "Background",
+  "첫 문서": "First document",
+  "답을 문서로 남겨요": "answer goes in as a document",
+  "템플릿 폴더 추천": "Suggested template folders",
+  "템플릿을 고르면 해당 자료 · 양식 · 스킬로 시작해요": "Pick one to start from its material, forms and skills",
+  "빈 프로젝트로": "Empty project",
+  "템플릿 없이 시작해요": "Starts without a template",
+  "원래 대화는 그대로 있어요": "The conversation stays as it is",
+  "프로젝트 열기": "Open project",
+  "프로젝트 이름을 적어 주세요.": "Please enter a project name.",
+  "프로젝트 카드를 만들지 못했어요.": "I couldn't prepare the project card.",
+  "원래 대화 열기": "Open the conversation",
+  "더 보기": "More",
+  "AI 답 공유": "AI answer shared",
+  "글이 길어서 잘렸어요 · 앞부분만 왔어요": "Cut short — only the beginning came",
+  "이 프로젝트에서 할 일": "What this project will do",
+  "어디서 시작한 일인지": "Where this work started",
+  "프로젝트 원칙에 이대로 들어가요 · 고쳐도 돼요": "Goes into the project principles as it is · you can change it",
+  "만들 것을 더해요": "Add a deliverable",
+  "만들다가 멈췄어요 · 다시 만들거나 닫을 수 있어요": "Making stopped half way · create it again or close the card",
+  "대화방에 공유했어요": "Shared in a room",
+  "스킬을 등록할까요?": "Register this skill?",
+  "폴더를 올릴까요?": "Upload this folder?",
+  "「등록」을 눌러야 등록돼요": "Only registered when you press Register",
+  "「올리기」를 눌러야 올라가요": "Only uploaded when you press Upload",
+  "등록하고 있어요…": "Registering…",
+  "PC 앱이 올리고 있어요…": "The desktop app is uploading…",
+  "Claude Code 의 내 스킬": "my Claude Code skills",
+  "Codex 의 스킬": "Codex skills",
+  "에이전트 스킬 폴더": "agent skills folder",
+  "이 대화의 작업 폴더": "this chat's work folder",
+  "이 PC 의 폴더": "a folder on this PC",
+  "내 PC": "My PC",
+  "파일 보기": "Show files",
+  "실행 설정이 있어요(": "It has run settings (",
+  ") — 이 스킬을 쓰는 사람의 PC 에서 자동 명령이 실행되거나 확인 없이 도구가 사용돼요": ") — on the PC of whoever uses this skill, commands run by themselves or tools are used without asking",
+  "어디에": "Where",
+  "나와 내 에이전트만 써요": "Only you and your agents use it",
+  "회사 스킬": "Company skill",
+  "회사 사람들의 에이전트도 써요": "Your company's agents use it too",
+  "처음에는 나만 볼 수 있어요. 올린 뒤 폴더의 「공유」에서 동료를 초대해 주세요. 내 PC 의 폴더는 그대로예요. 변경한 내용은 폴더 화면의 「지금 올리기」를 눌러 올려 주세요.": "Only you see it at first. Once it is up, invite colleagues from the folder's Share. The folder on your PC stays as it is; upload later changes with Upload now on the folder screen.",
+  "이 폴더가 있는 PC 의 앱이 꺼져 있어요 — 켜야 올라가요": "The app on the PC with this folder is off — it uploads once that app is on",
+  "이 폴더가 있는 PC 의 앱이 꺼져 있어요 — 켜고 다시 눌러 주세요": "The app on the PC with this folder is off — turn it on and press again",
+  "PC 앱이 다시 켜져서 제안이 만료됐어요 — 채팅에서 다시 부탁해 주세요": "The desktop app restarted, so this proposal ended — ask again in the chat",
+  "스킬 이름": "Skill name",
+  "폴더 이름": "Folder name",
+  "같은 이름의 스킬이 이미 있어요 — 다른 이름을 적어 주세요": "A skill with this name already exists — write another name",
+  "같은 이름의 폴더가 이미 있어요 — 다른 이름을 적어 주세요": "A folder with this name already exists — write another name",
+  "등록": "Register",
+  "스킬을 등록했어요": "Skill registered",
+  "폴더를 올렸어요": "Folder uploaded",
+  "내 스킬 — 나와 내 에이전트만 써요": "My skill — only you and your agents use it",
+  "회사 스킬 — 회사 사람들의 에이전트도 써요": "Company skill — your company's agents use it too",
+  "회사 스킬로 등록하지 못해 내 스킬로 두었어요 — 스킬 폴더에서 다시 공유해 주세요": "It couldn't be installed as a company skill, so it stays yours — share it again from its skill folder",
+  "등록하지 않기로 했어요": "You chose not to register it",
+  "올리지 않기로 했어요": "You chose not to upload it",
+  "한 시간이 지나 제안이 만료됐어요 — 채팅에서 다시 부탁해 주세요": "An hour passed and this proposal ended — ask again in the chat",
+  "스킬을 등록하지 못했어요": "Couldn't register the skill",
+  "폴더를 올리지 못했어요": "Couldn't upload the folder",
+  "회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요": "I confirm that my colleagues' agents will use this skill",
+  "실행 설정이 회사 사람들의 PC에 적용된다는 점을 이해하고 등록해요": "I understand its run settings will apply on my colleagues' PCs",
+  "이 스킬 파일은 지금 서버의 임시 공간에 있어요. 등록하지 않으면 한 시간이 지난 뒤 지워져요.": "This skill's files are in a temporary place on the server for now. If you don't register it, they are deleted after an hour.",
+  "미리 보여 드린 뒤 폴더가 바뀌었어요(파일이 추가·삭제·수정되었거나 다른 파일로 바뀌었어요). 아무것도 올리지 않았어요. 채팅에서 다시 제안해 달라고 요청해 주세요.": "The folder changed after it was shown (files were added, removed or edited, or replaced by other files). Nothing was uploaded. Ask again in the chat for a new proposal.",
+  "「올리기」에 동의한 뒤 폴더가 바뀌어서 아무것도 올리지 않았어요. 다시 올려 주세요.": "The folder changed after you agreed to upload it, so nothing was uploaded. Please upload it again.",
+  "공유 폴더를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.": "Couldn't make the shared folder. Press again in a moment.",
+  "폴더가 다른 곳으로 옮겨졌어요(원래 자리에는 옮긴 곳을 가리키는 링크가 있어요). 연결을 끊고 옮긴 폴더를 다시 올려 주세요.": "The folder was moved somewhere else (where it was, there is now a link to its new place). Disconnect it and upload the moved folder again.",
+  "다른 앱으로 보내기": "Send to another app",
+  "이 답의 글을 메신저 · 메일 · 메모 앱으로 보내요. 파일 경로와 비공개 주소는 빼요.": "Sends this answer's words to a messaging, mail or notes app. File paths and private addresses are left out.",
+  "다른 앱으로 보냈어요": "Sent to another app",
+  "보낼 글을 준비하고 있어요…": "Preparing the words…",
+  "보낼 글을 준비하지 못했어요.": "Couldn't prepare the words to send.",
+  "글을 준비했어요. 한 번 더 눌러 주세요.": "The words are ready. Press it once more.",
+  "다른 앱으로 보내지 못했어요. 「글 복사」로 복사해 붙여 넣어 주세요.": "Couldn't send it to another app. Use \"Copy text\" and paste it there.",
+  "정리한 글을 받지 못했어요. 다시 눌러 주세요.": "Couldn't get the cleaned words. Please press again.",
+  "프로젝트로 옮기기": "Move to a project",
+  "이 대화를 통째로 프로젝트로 옮겨요 · 채팅 목록에서는 빠져요": "Moves this whole conversation into a project · it leaves the chat list",
+  "옮기기 전에 확인해 주세요": "Check before moving",
+  "프로젝트를 불러오는 중…": "Loading projects…",
+  "옮긴 대화는 고른 프로젝트에서만 볼 수 있어요. 채팅 목록과 전체 대화에서는 사라져요.": "A moved conversation can be seen only in the project you pick. It disappears from the chat list and the whole chat.",
+  "새 프로젝트로 옮기기": "Move to a new project",
+  "이 대화로 새 프로젝트를 만들어 옮겨요 · 이름과 템플릿을 먼저 확인해요": "Makes a new project from this conversation and moves it there · you check the name and template first",
+  "내 프로젝트": "My projects",
+  "프로젝트 찾기": "Find a project",
+  "맞는 프로젝트가 없어요": "No matching project",
+  "아직 프로젝트가 없어요 · 새 프로젝트로 옮길 수 있어요": "No projects yet · you can move it to a new project",
+  "구성원도 볼 수 있다는 것을 확인했어요": "I understand the members can see it",
+  "프로젝트의 이 대화에서 「채팅으로 되돌리기」를 누르면 다시 채팅으로 가져와요.": "Press 「Move back to the chat」 on this conversation in the project to bring it back to the chat.",
+  "옮기기": "Move",
+  "옮기는 중…": "Moving…",
+  "채팅으로 되돌리기": "Move back to the chat",
+  "채팅으로 되돌릴까요? 프로젝트에서 이어서 나눈 이야기도 함께 옮겨요": "Move it back to the chat? What was said in the project goes along too",
+  "되돌리는 중…": "Moving back…",
+  "이 대화를 프로젝트로 옮길까요?": "Move this conversation to a project?",
+  "대화를 프로젝트로 옮겼어요": "Moved the conversation to the project",
+  "옮기지 않았어요": "Not moved",
+  "아직 옮기지 않았어요 · 프로젝트를 고르고 확인하면 옮겨요": "Not moved yet · it moves once you pick a project and confirm",
+  "다른 프로젝트 고르기": "Pick another project",
+  "프로젝트 고르기": "Pick a project",
+  "이 대화를 새 프로젝트로 옮길까요?": "Move this conversation to a new project?",
+  "프로젝트를 만들고 대화를 옮겼어요": "Made the project and moved the conversation",
+  "아직 만들지 않았어요 · 이름과 템플릿을 확인하고 「만들고 옮기기」를 눌러 주세요": "Not made yet · check the name and template, then press 「Make and move」",
+  "만들고 옮기기": "Make and move",
+  "만들고 옮기는 중…": "Making and moving…",
+  "옮길 대화": "Conversation to move",
+  "채팅으로 되돌렸어요 · 채팅 목록에 다시 있어요": "Moved back to the chat · it is in the chat list again",
+  "옮길 프로젝트": "Project to move to",
+  "이 대화는 다른 프로젝트로 옮겼어요": "This conversation moved to another project",
+  "정리할 폴더 고르기": "Choose a folder to file it in",
+  "팀원을 골라 이 파일을 보내요": "Pick a teammate and send them this file",
+  "알맞은 폴더를 찾고 있어요…": "Finding the right folder…",
+  "맞는 폴더가 없어 새 폴더를 추천해요": "No folder fits, so a new one is suggested",
+  "편집할 수 있는 폴더 중에서 직접 골라요": "Pick one yourself from the folders you can edit",
+  "폴더에서 열어요": "Opens it in the folder",
+  "폴더를 불러오는 중…": "Loading folders…",
+  "정리할 수 있는 폴더가 없어요. 편집 권한이 있는 폴더만 고를 수 있어요.": "No folder can take it. Only folders you can edit are listed.",
+  "답이나 파일을 길게 누르면 공유 · 프로젝트로 시작 · 폴더 정리를 할 수 있어요": "Press and hold an answer or a file to share it, start a project or file it in a folder",
+  "안내 닫기": "Close the tip",
+  "이 답의 메뉴 열기": "Open this answer's menu",
+  "공유 · 프로젝트로 시작 · 복사": "Share · Start a project · Copy",
+  "폴더 정리 제안이 있어요": "A folder is suggested for this file",
+  "파일 메뉴": "File menu",
+  "프로젝트 카드를 준비하고 있어요…": "Preparing the project card…",
+  "물어볼 게 있어요": "Needs your answer",
+  "계획 · 확인하는 중": "Plan · checking",
+  "확인 못 함": "not checked",
+  "계획과 다르게 진행했어요": "This went differently from the plan",
+  "물어볼 게 있어 멈췄어요": "Stopped to ask you",
+  "프로젝트 카드를 만들지 못했어요. 다시 눌러 주세요.": "I couldn't prepare the project card. Please press it again.",
+  "에이전트가 전한 말": "Passed on by the agent",
+  "Lite 가 보냄 · 브라우저 작업이 끝나 에이전트가 이어서 해요": "Sent by Lite · the browser task is over, so the agent goes on",
+  "이 작업이 할 수 있는 곳": "Where this task may work",
+  "이 작업은 보기만 해요": "This task only looks",
+  "이 작업은 공개 페이지를 읽기만 해요": "This task only reads public pages",
+  "이 작업이 내 계정으로 일하는 곳": "Where this task works as you",
+  "브라우저 작업 승인": "Browser task approvals",
+  "에이전트가 시작한 브라우저 작업은 보기 · 누르기 · 만들기 · 다른 공개 사이트 열기를 묻지 않고 해요. 입력과 파일 올리기는 사람이 말한 사이트에서 묻지 않고 해요. 아래 세 가지는 작업 카드에서 먼저 물어요. 사람이 그 사이트에서 바로 그 일을 하라고 말했으면 묻지 않아요. 「자동」으로 바꾸면 회사의 모든 사람의 작업이 그 일을 묻지 않고 해요.": "Browser tasks the agent starts look, click, make things and open other public sites without asking. They type and upload files without asking on the sites the person named. The three below ask first, on the task card — unless the person said to do exactly that on that site. Set one to “Auto” and everyone's tasks in the company do it without asking.",
+  "결제 · 주문": "Payments · orders",
+  "장바구니 담기 · 요금제나 옵션 고르기 · 결제 화면 열기, 결제 · 주문 확정 · 예약이나 구독 확정 · 송금. 「자동」이면 장바구니 · 결제 화면까지는 묻지 않고 하지만, 돈이 나가는 결제 자체는 여전히 묻고 카드 번호 같은 결제 정보는 넣지 않아요.": "Adding to a cart · picking a plan or options · opening checkout, and paying · confirming an order · confirming a booking or subscription · transferring money. On “Auto” the cart and checkout steps go on without asking, but paying itself still asks, and payment details such as card numbers are never filled.",
+  "보내기 · 게시 · 공유": "Sending · posting · sharing",
+  "다른 사람에게 메일 · 메시지 보내기, 공개 게시 · 댓글, 다른 사람과 공유하거나 공개로 바꾸기, 초대하기.": "Sending mail · messages to other people, posting · commenting publicly, sharing with others or making something public, inviting people.",
+  "지우기 · 되돌릴 수 없는 일": "Deleting · what cannot be undone",
+  "지우기, 취소 · 해지, 소유권 옮기기, 계정 닫기, 계정 · 보안 · 비밀번호 설정 바꾸기.": "Deleting, cancelling · unsubscribing, transferring ownership, closing an account, changing account · security · password settings.",
+  "설정 › 정책에서 「차단」으로 바꿔 두었어요. 에이전트 작업은 이 일로 판정된 동작을 하지 않고, 무슨 동작인지 확실하지 않으면 작업 카드에서 물어요.": "Set to “Blocked” in Settings › Policies. Agent tasks do not do an action judged to be of this kind; when it is unclear what an action does, they ask on the task card.",
+  "묻기": "Ask",
+  "작업을 시킨 사람": "The person who asked",
+  "작업을 시킨 사람이 작업 카드에서": "the person who asked, on the task card",
+  "동작의 갈래": "Kind of action",
+  "보내기 · 공유": "Sending · sharing",
+  "되돌릴 수 없는 일": "Cannot be undone",
+  "Gmail·캘린더·Drive·YouTube 권한으로 연결해요. Lite 로그인은 누구인지만 알려 주고 이 권한은 주지 않아서, 한 번 따로 연결해요. 서버 브라우저에서 로그인하면 NotebookLM 같은 Google 사이트도 함께 로그인돼요. 캘린더 등록이 안 되면 다시 연결해 권한을 넓혀요.": "Connects with Gmail, Calendar, Drive and YouTube access. Signing in to Lite only says who you are and grants none of this, so it is connected once on its own. Signing in in the server browser signs Google sites such as NotebookLM in too. If adding calendar events fails, connect again to widen the permissions.",
+  "로그인 계정으로 다시 연결": "Connect again with the signed-in account",
+  "Google 연결(로그인한 계정으로)": "Connect Google (signed-in account)",
+  "Google 화면에 로그인한 계정이 먼저 선택돼요. 이 브라우저가 그 계정으로 Google 에 로그인돼 있으면 비밀번호 없이 「허용」만 누르면 돼요.": "Google's screen offers the account you signed in with first. If this browser is signed in to Google with it, just press \"Allow\" — no password.",
+  "서버 브라우저에서 연결 · NotebookLM 도": "Connect in the server browser · NotebookLM too",
+  "Google 연결을 시작하지 못했어요.": "Couldn't start connecting Google.",
+  "Google을 연결했어요.": "Google is connected.",
+  "이 브라우저에서 Google 동의 화면을 열어요. 로그인한 계정이 먼저 선택돼서, 그 계정으로 Google 에 로그인돼 있으면 「허용」만 누르면 돼요": "Opens Google's consent screen in this browser. The account you signed in with is offered first: if you are signed in to Google with it, just press \"Allow\"",
+  "연결 요청이 만료됐어요. 처음부터 다시 시도해 주세요.": "The request has expired. Please start again.",
+  "이 브라우저에서 시작한 연결 요청이 아니에요. 처음부터 다시 시도해 주세요.": "This request wasn't started in this browser. Please start again.",
+  "다른 작업 공간에서 시작한 연결 요청이에요. 처음부터 다시 시도해 주세요.": "This request was started in another workspace. Please start again.",
+  "Google에서 허용하지 않았어요.": "Access was not allowed on Google.",
+  "이 회사의 Google 연결 설정이 지워졌어요. 관리자에게 알려 주세요.": "This company's Google connection settings were removed. Please tell an administrator.",
+  "Google 인증 코드를 확인하지 못했어요. 다시 시도해 주세요.": "Google's authorization code couldn't be checked. Please try again.",
+  "시트 쓰기 권한을 허용하지 않았어요. 패널의 「시트 쓰기 허용」을 다시 눌러, Google 화면에서 시트 편집을 허용해 주세요.": "Sheet writing was not allowed. Press \"Allow sheet writing\" on the panel again and allow editing sheets on the Google screen.",
+  "메일을 연결하려면 Gmail 읽기 권한이 필요해요. 다시 연결하면서 Gmail을 허용해 주세요.": "Connecting mail needs permission to read Gmail. Connect again and allow Gmail.",
+  "다른 Google 계정으로 허용했어요. 지금 연결된 계정으로 다시 「시트 쓰기 허용」을 해 주세요. 연결은 그대로 두었어요.": "You allowed it with another Google account. Press \"Allow sheet writing\" again with the connected account. The connection was left as it was.",
+  "메일 권한을 빼면 메일 읽기가 멈춰요. 「시트 쓰기 허용」을 다시 누르고 Gmail 도 허용해 주세요. 연결은 그대로 두었어요.": "Without the mail permission, reading your mail would stop. Press \"Allow sheet writing\" again and allow Gmail too. The connection was left as it was.",
+  "Google 연결을 마치지 못했어요. 다시 시도해 주세요.": "Google couldn't be connected. Please try again.",
+  "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and allow writing to sheets? You will come back to this screen.",
+  "Google 동의 화면으로 가서 Google 을 연결할까요? 끝나면 이 화면으로 돌아와요.": "Go to the Google consent screen and connect Google? You will come back to this screen.",
+  "프로세스 목록": "Process list",
+  "프로세스 종류": "Process kinds",
+  "아직 진행한 프로세스가 없어요. 채팅에서 등록된 프로세스를 시작하거나 프로세스 지도에서 건을 시작하면 여기에 모여요.": "No processes yet. Start a registered process from the chat, or start a case from the process map, and it shows up here.",
+  "프로세스를 열지 못했어요": "Couldn't open the process",
+  "프로세스 여는 중…": "Opening the process…",
+  "프로세스는 정해진 절차를 따라 진행되는 일입니다.": "A process is work that follows a set procedure.",
+  "홈에서 닫기 — 프로세스에는 남아요": "Close on Home — it stays in Processes",
+  "프로세스 목록 펼치기": "Show the process list",
+  "프로세스 목록 접기": "Hide the process list",
+  "프로세스 목록 펼치기 · 문서를 보는 동안 접어 두었어요": "Show the process list · put away while a document is open",
+  "끌거나 스크롤해서 나머지를 봐요": "Drag or scroll to see the rest",
+  "지도": "Map",
+  "BPMN": "BPMN",
+  "채택": "Adopt",
+  "점검": "Check",
+  "채택 전 점검": "Check before adopting",
+  "같은 프로세스를 BPMN 으로": "The same process as BPMN",
+  "가장 흔한 흐름을 BPMN 으로": "The most common flow as BPMN",
+  "＋ 새 프로세스": "＋ New process",
+  "새 프로세스": "New process",
+  "레인": "Lane",
+  "그리는 중": "Drawing",
+  "그리는 중…": "Drawing…",
+  "시작 일": "Start step",
+  "BPMN 보기를 아직 그릴 수 없어요 — 서버가 이 기능을 아직 몰라요.": "Can't draw the BPMN view yet — the server doesn't know this feature yet.",
+  "레인을 누르면 에이전트 · 템플릿 폴더, 단계를 누르면 그 단계의 설정": "Press a lane for its agents · template folders, a step for its settings",
+  "이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요.": "This process has no steps to draw as BPMN yet.",
+  "맡을 사람 없음": "Nobody assigned",
+  "AI 초안 먼저": "AI drafts first",
+  "AI 끝까지": "AI end to end",
+  "일 정의대로": "As each step defines",
+  "이 레인의 일은 사람이 해요. 에이전트는 부르지 않아요.": "People do this lane's work. No agent is called.",
+  "에이전트가 초안을 먼저 만들고, 사람이 확인하고 내요.": "An agent drafts first; a person checks and submits.",
+  "에이전트가 끝까지 하고 결과로 단계를 끝내요. 완료 기준을 못 채우면 사람에게 넘겨요.": "An agent does it end to end and its result ends the step. If it misses the definition of done, it goes to a person.",
+  "레인에 정하지 않았어요 — 단계마다 일 정의대로 해요(정의가 없으면 사람).": "Not set for the lane — each step follows its own definition (a person when there is none).",
+  "이 일에 직접 정함": "Set on this step",
+  "이 프로세스에서 정함": "Set in this process",
+  "회사 기본을 따름": "Follows the company default",
+  "아직 정하지 않았어요 — 사람이 해요": "Not set yet — a person does it",
+  "AI 가 맡는 레인이에요 — 에이전트를 하나 이상 넣어 주세요.": "AI takes this lane — add at least one agent.",
+  "서버": "Server",
+  "지금 켜진 컴퓨터 없음": "No computer on now",
+  "담당자 컴퓨터 ·": "Assignee's computer ·",
+  "이 역할이 나오는 모든 프로세스의 기본이에요 —": "It's the default in every process with this role —",
+  "설정을 지웠어요. 회사 기본이 있으면 그것을, 없으면 사람이 해요.": "Setting cleared. The company default applies if there is one, otherwise a person does it.",
+  "프로세스 전체 템플릿 폴더를 저장했어요. 새 건의 작업 폴더 곁에 읽기 전용으로 붙어요.": "Saved the process-wide template folders. They're attached read-only next to each new case's work folder.",
+  "역할마다 누가 하는지 정해요.": "Choose who does the work of each role.",
+  "지도에 없는 역할": "Role not on the map",
+  "이 프로세스에는 아직 역할이 없어요.": "This process has no roles yet.",
+  "이 프로세스의 지도에는 이제 이 역할이 없어요 — 설정만 남아 있어요": "This process's map no longer has this role — only its setting remains",
+  "새로 시작하는 건부터 걸려요": "Applies to new cases from now",
+  "누가 해요": "Who does it",
+  "에이전트 우선순위": "Agent priority",
+  "위에서부터 — 담당자 컴퓨터에서 못 돌리면 다음 순위로": "Top first — if the assignee's computer can't run it, the next one",
+  "아직 고른 에이전트가 없어요.": "No agents chosen yet.",
+  "＋ 에이전트 더하기": "＋ Add agent",
+  "deepagents · Claude Code (서버)는 2순위부터 둘 수 있어요.": "deepagents · Claude Code (server) can be second or later only.",
+  "앞 순위를 못 쓸 때": "When an earlier one can't be used",
+  "다음 순위로 바로 넘겨요": "Go to the next one right away",
+  "담당자 컴퓨터가 켜지길 기다렸다가 넘겨요": "Wait for the assignee's computer, then go on",
+  "기다리는 시간(분)": "Wait (minutes)",
+  "최대": "Up to",
+  "이 레인의 템플릿 폴더": "This lane's template folders",
+  "에이전트가 일할 때 읽기 전용으로 곁에 둬요": "Kept read-only beside the agent while it works",
+  "＋ 템플릿 폴더": "＋ Template folder",
+  "템플릿으로 표시한 폴더가 없어요. 폴더 화면에서 「템플릿으로 쓰기」를 켜면 여기 나와요.": "No folders are marked as templates. Turn on \"Use as template\" on the Folders screen and they show here.",
+  "이 설정을 쓰는 곳": "Where this setting applies",
+  "이 프로세스": "This process",
+  "이 프로세스의 이 레인에만 써요.": "Only this lane of this process.",
+  "이 설정 지우기": "Clear this setting",
+  "지우는 중…": "Clearing…",
+  "레인 설정은 관리자가 바꿔요.": "An admin changes lane settings.",
+  "모든 레인": "all lanes",
+  "프로세스 전체 템플릿 폴더": "Process-wide template folders",
+  "프로세스 폴더 저장": "Save process folders",
+  "레인 설정": "Lane settings",
+  "회사 기본 —": "Company default —",
+  "일하는 방법": "How the work is done",
+  "누가": "Who",
+  "이 일만": "This step only",
+  "레인에서": "From the lane",
+  "이 레인은 아직 정하지 않았어요 — 사람이 해요": "This lane isn't set yet — a person does it",
+  "프로세스를 고르면 그 레인 설정이 보여요": "Pick a process to see its lane settings",
+  "이 일만 따로 정하기": "Set for this step only",
+  "레인 설정 따르기": "Follow the lane setting",
+  "템플릿 폴더": "Template folders",
+  "없음 — 레인 설정에서 더해요": "None — add them in the lane settings",
+  "무조건 하는 일(고정)": "Always done (pinned)",
+  "켜면 확률이 낮아도 이 프로세스의 건은 늘 이 단계를 거쳐요(꼭 하는 단계).": "When on, every case of this process goes through this step even if it's rare (a must-do step).",
+  "켜져 있어요 — 이 프로세스의 건은 늘 이 단계를 거쳐요. 지도가 돌아가는 길을 찾아도 건너뛰지 않아요.": "On — every case of this process goes through this step. It isn't skipped even when the map finds a way around.",
+  "고정 아님": "Not pinned",
+  "일 정의 원문": "Step definition (source)",
+  "흐름 정보": "Flow info",
+  "근거 보기": "See evidence",
+  "· 루틴": "· routine",
+  "완료 기준": "Definition of done",
+  "하는 동안 지킬 것 — 에이전트도 단계마다 확인해요": "What to keep to while working — agents check it at every step too",
+  "이것이 다 되면 끝 — 못 채우면 에이전트는 초안으로 사람에게 넘기고, 사람은 제출 전에 한 번 확인해요": "When all of this is met, it's done — an agent that misses it hands a draft to a person, and a person confirms once before submitting",
+  "아직 체크리스트가 없어요.": "No checklist yet.",
+  "완료 기준이 없어요 — 채택 전 점검에서 알려 드려요.": "No definition of done — the check before adopting will flag it.",
+  "예: 단가표의 최신 단가로 계산": "e.g. Priced with the latest price list",
+  "예: 견적서의 모든 칸이 채워짐": "e.g. Every field of the quote is filled",
+  "체크리스트 · 완료 기준 저장": "Save checklist · definition of done",
+  "저장했어요. 다음에 열리는 단계부터 이 체크리스트와 완료 기준으로 확인해요.": "Saved. Steps opened from now are checked against this checklist and definition of done.",
+  "시뮬레이션을 아직 돌릴 수 없어요 — 서버가 이 기능을 아직 몰라요.": "Can't run the simulation yet — the server doesn't know this feature yet.",
+  "제안으로": "As suggested",
+  "자동으로": "As automatic",
+  "이 일로 보이는 요청이 오면 진행할지 묻고, 단계마다 사람이 정해요.": "When a request that looks like this comes in, it asks whether to proceed, and a person decides at each step.",
+  "요청이 오면 저절로 시작하고 사람은 지켜봐요. 사람 단계는 에이전트가 초안을 먼저 만들어 둬요.": "When a request comes in it starts by itself and people watch. For people's steps an agent drafts first.",
+  "만 원": "× ₩10,000",
+  "예: 1200": "e.g. 1200",
+  "꺼 둘 컴퓨터": "Computers to turn off",
+  "걸어 보는 중…": "Walking through…",
+  "다시 돌려 보기": "Run again",
+  "돌려 보기": "Run",
+  "모델을 부르지 않고, 아무것도 저장하지 않아요. 지금 지도 · 레인 · 단계 설정으로 걸어 봐요.": "No model is called and nothing is saved. It walks through with the current map · lanes · step settings.",
+  "채택하기 전에 지금 설정으로 한 건을 걸어 봤어요. 경고가 있으면 까닭을 보고 정하세요.": "Before adopting, one case was walked through with the current settings. If there are warnings, read why and decide.",
+  "경고 없이 끝까지 갔어요.": "Went to the end without warnings.",
+  "· 지금": "· now",
+  "새로 들어오는 건부터 적용돼요. 진행 중인 건은 시작할 때 방식 그대로 가요.": "Applies to new cases. Cases in progress keep the way they started.",
+  "채택은 관리자가 해요. 점검 결과는 누구나 볼 수 있어요.": "An admin adopts. Anyone can see the check.",
+  "한 걸음씩 보기 ›": "Step by step ›",
+  "앞 단계": "Previous step",
+  "다음 단계": "Next step",
+  "차례로": "Play",
+  "처음부터 차례로": "Play from the start",
+  "단계 설정 ›": "Step settings ›",
+  "맡을 사람": "Assignee",
+  "부르지 않음": "Not called",
+  "양식": "Form",
+  "멈추는 곳": "Where it stops",
+  "여기서 멈춰요": "It stops here",
+  "무조건 하는 일": "Always done",
+  "보통 시간": "Usual time",
+  "걸어 볼 단계가 없어요.": "No steps to walk through.",
+  "담당자 컴퓨터가 없거나 꺼져 있어요": "The assignee's computer is missing or off",
+  "그 컴퓨터가 일 받기를 꺼 뒀어요": "That computer has taking work turned off",
+  "그 컴퓨터에 설치돼 있지 않아요": "It isn't installed on that computer",
+  "설치됐지만 돌릴 수 없어요(로그인 필요)": "Installed but can't run (sign-in needed)",
+  "1순위로는 못 둬요 — 2순위부터": "Can't be first — second or later",
+  "모르는 에이전트예요": "Unknown agent",
+  "시뮬레이션에서 꺼 둔 컴퓨터예요": "Turned off in the simulation",
+  "같은 에이전트가 두 번 들어 있어요.": "The same agent is listed twice.",
+  "맡을 사람 없는 레인": "Lane with nobody assigned",
+  "돌릴 에이전트 없는 레인": "Lane with no agent to run",
+  "완료 기준 없는 단계": "Step without a definition of done",
+  "읽을 수 없는 템플릿 폴더": "Template folder that can't be read",
+  "조건 없는 갈림": "Branch without a condition",
+  "되풀이 상한": "Repeat limit",
+  "말과 재료로 그려요": "Draw it from words and materials",
+  "재료": "Materials",
+  "참고할 것을 넣으면 그 순서 · 역할을 읽어 그려요": "Add something to refer to and its order · roles are read into the drawing",
+  "문서를 여기로 끌어다 놓거나 눌러서 고르세요": "Drop documents here or press to choose",
+  "규정 · 업무 정의서 · 매뉴얼 — PDF · 한글 · 워드 · 파워포인트 · 엑셀 · 텍스트": "Rules · work definitions · manuals — PDF · Hangul · Word · PowerPoint · Excel · text",
+  "읽는 중…": "Reading…",
+  "절차를 재료로 넣었어요": "Added its procedure as material",
+  "문서 절차": "Document procedures",
+  "마이닝 추천": "Mining suggestions",
+  "메일 스레드": "Mail threads",
+  "Classic 정의": "Classic definitions",
+  "올린 문서": "Uploaded document",
+  "문서를 읽지 못했어요.": "Couldn't read the document.",
+  "올려 둔 문서 절차가 없어요 — 위에 문서를 끌어다 놓으세요.": "No uploaded document procedures — drop a document above.",
+  "마이닝 추천이 아직 없어요.": "No mining suggestions yet.",
+  "재료 없이 말만으로도 돼요": "Words alone are fine too",
+  "지도에 그려 보기": "Draw on the map",
+  "지도에 그려 보기 (⌘ Enter)": "Draw on the map (⌘ Enter)",
+  "말과 재료를 지도로 옮기는 중…": "Putting the words and materials on the map…",
+  "어떤 일인지 말로 써 주세요.\n예: 견적 요청 메일이 오면 영업이 견적서를 만들고, 1천만 원 이상이면 재무가 검토한 뒤 대표가 승인해요. 승인되면 영업이 고객에게 회신해요.": "Describe the work in words.\ne.g. When a quote request mail comes in, Sales makes the quote; if it is ₩10,000,000 or more, Finance reviews it and the CEO approves. Once approved, Sales replies to the customer.",
+  "Classic 정의에서 가져오기": "Import Classic definitions",
+  "Classic 에서 쓰던 프로세스 정의를 지도로 옮겨요. 원래 정의는 그대로 두고, 옮긴 뒤에는 지도가 기준이 돼요.": "Moves process definitions used in Classic onto the map. The original definitions stay as they are; once moved, the map is the reference.",
+  "정의를 불러오는 중…": "Loading definitions…",
+  "정의 이름으로 찾기": "Find by definition name",
+  "정의 찾기": "Find definitions",
+  "이 회사에는 옮길 Classic 정의가 없어요.": "This company has no Classic definitions to move.",
+  "정의가 바뀜": "Definition changed",
+  "옮김": "Moved",
+  "옮길 정의를 고르세요": "Choose definitions to move",
+  "미리 보기": "Preview",
+  "미리 보는 중…": "Previewing…",
+  "같은 일로 봄": "Treated as the same step",
+  "이름이 같거나 거의 같은 일은 지도에서 하나로 합쳐요": "Steps with the same or nearly the same name become one on the map",
+  "옮기며 잃는 것": "What is lost in the move",
+  "지도에는 이런 것이 없어요 — 원래 정의에는 남아요": "The map has none of these — they stay in the original definition",
+  "잃는 것 없이 옮겨져요.": "Moves without losing anything.",
+  "지도로 옮기는 중…": "Moving onto the map…",
+  "옮겼어요. 새 프로세스는 「제안」 단계로 지도에 있어요 — 채택하기 전에는 저절로 시작하지 않아요.": "Moved. The new process is on the map at the \"Suggest\" stage — it does not start on its own until it is adopted.",
+  "다시 고르기": "Choose again",
+  "지도로 옮기기": "Move onto the map",
+  "옮기기는 관리자가 해요.": "An admin does the move.",
+  "옮기지 못했어요.": "Couldn't move it.",
+  "Classic 옮기기를 아직 쓸 수 없어요 — 서버가 이 기능을 아직 몰라요.": "Classic import isn't available yet — the server doesn't know this feature yet.",
+  "양식 칸 배치": "Form field layout",
+  "글로 쓴 조건": "Conditions written as text",
+  "서브프로세스": "Subprocesses",
+  "스크립트": "Scripts",
+  "반복": "Loops",
+  "다중 인스턴스": "Multi-instance",
+  "데이터 매핑": "Data mapping",
+  "기한": "Due dates",
+  "역할 규칙": "Role rules",
+  "좌표": "Coordinates",
+  "깊은 게이트웨이": "Deep gateways",
+  "하는 동안 지킬 것": "What to keep to while working",
+  "다 됐는지 체크하고 내요": "Check that it is all done, then submit",
+  "돌아가서 확인": "Go back and check",
+  "그래도 내기": "Submit anyway",
+  "모든 레인이 함께 보는 템플릿 폴더": "Template folders every lane refers to",
+  "정의를 찾지 못했어요.": "Couldn't find the definition.",
+  "지도에 이 흐름을 미리 그렸어요 — 아직 지도는 그대로예요": "This flow is previewed on the map — the map is unchanged so far",
+  "Classic 의 에이전트 역할 — 옮기면 레인 설정으로 남아요": "Classic's agent roles — moved, they stay as lane settings",
+  "설명 · 지시 · 체크포인트를 옮겨요 — 정의가 이미 있는 일은 그대로 둬요": "Moves descriptions · instructions · checkpoints — steps that already have a definition are left as they are",
+  "(그대로)": "(kept)",
+  "옮기지 않는 것": "Not moved",
+  "앞서 옮기던 작업이 있어 그 줄에 섰어요 — 끝나면 이어서 옮겨요…": "A move is already running, so these joined its queue — they move once it is done…",
+  "AI 제안대로": "As AI suggested",
+  "Classic 에서 옮김": "Moved from Classic",
+  "말로 고침": "Fixed in words",
+  "직접 고침": "Fixed by hand",
+  "없음 — AI 가 끝까지": "None — AI does it end to end",
+  "(읽을 수 없음)": "(can't read)",
+  "읽을 수 없어요": "Can't read it",
+  "업무 에이전트": "Business agent",
+  "Claude Code (서버)": "Claude Code (server)",
+  "넘길 사람 없음": "Nobody to hand to",
+  "AI 가 해요": "AI does it",
+  "건을 시작한 사람": "Whoever starts the case",
+  "건마다 골라요": "Picked per case",
+  "돌릴 에이전트 없음": "No agent to run",
+  "끝까지 감": "Reached the end",
+  "단계가 너무 많아 멈춤": "Stopped — too many steps",
+  "되풀이 상한에서 멈춤": "Stopped at the repeat limit",
+  "돌릴 에이전트 없는 단계": "Step with no agent to run",
+  "맡을 사람을 건마다 골라야 하는 레인": "Lane whose assignee is picked per case",
+  "넘길 사람 없는 AI 레인": "AI lane with nobody to hand to",
+  "새 프로세스를 그려 줘": "Draw a new process",
+  "살펴볼 레인": "Lanes to look at",
+  "나란히": "In parallel",
+  "프로세스 폴더": "Process folders",
+  "레인 초안": "Lane drafts",
+  "· 고르면 지금 정의대로 다시 옮겨요": "· choose it to move it again as it is now",
+  "지금 정의대로 다시 옮겨요 — 같은 프로세스가 이 흐름으로 바뀌고, 사람이 고친 것은 그 위에 남아요. 레인 · 일 정의는 정해 둔 것을 그대로 둬요.": "Moves it again as the definition is now — the same process takes this flow, and what people changed stays on top of it. Lanes and step definitions already set are kept.",
+  "옮긴 정의가 없어요": "No definition was moved",
+  "옮긴 정의가 없어요.": "No definition was moved.",
+  "새 프로세스는 「제안」 단계로 지도에 있어요 — 채택하기 전에는 저절로 시작하지 않아요.": "The new processes are on the map at the \"Suggest\" stage — they do not start by themselves until adopted.",
+  "지금 정의대로 다시 옮겼어요": "Moved again as it is now",
+  "이미 옮겨져 있어요": "On the map already",
+  "정의가 바뀌었지만 그대로 뒀어요": "Changed, left as it was",
+  "옮기지 못했어요": "Couldn't move it",
+  "정의를 찾지 못했어요": "Definition not found",
+  "기다리는 중": "Waiting",
+  "옮겼어요": "Moved",
+  "지도에서 보기": "Show on the map",
+  "지금은 회사 기본을 따라요 — 저장하면 이 프로세스에만 따로 정해져요(회사 기본은 그대로).": "It follows the company default now — saving sets it for this process only (the company default stays).",
+  "회사 기본 바꾸기": "Change the company default",
+  "회사 기본 지우기": "Clear the company default",
+  "이 프로세스 설정 지우기": "Clear this process's setting",
+  "회사 기본으로 저장": "Save as the company default",
+  "기다릴 시간을 1분 이상으로 적어 주세요 — 기다리지 않으려면 「다음 순위로 바로 넘겨요」를 고르세요.": "Enter a wait of at least 1 minute — to not wait, choose \"Hand over to the next at once\".",
+  "회사 기본을 지웠어요. 이 역할은 프로세스마다 정한 것을, 없으면 일 정의대로 해요.": "Cleared the company default. This role now follows each process's own setting, or the step definitions.",
+  "이 프로세스의 설정을 지웠어요. 회사 기본이 있으면 그것을, 없으면 일 정의대로 해요.": "Cleared this process's setting. The company default applies if there is one, else the step definitions.",
+  "레인에서 정해요": "The lane decides",
+  "이 일만 다르게 하려면 「이 일만 따로 정하기」": "to do this step differently, use \"Set for this step only\"",
+  "결과가 남지 않았어요": "No result kept",
+  "결과가 너무 많아 일부만 남았어요 — 옮겼는지는 「다시 고르기」의 목록에서 「옮김」 표시로 확인해 주세요.": "Too many results, so only some were kept — check the \"Moved\" mark in the list under \"Choose again\".",
+  "AI가 맡음": "AI takes it",
+  "걷어냄": "Removed",
+  "사람이 꼭": "Person required",
+  "사람이 함": "A person does it",
+  "병목(할 일이 가장 많이 쌓인 사람 단계)": "Bottleneck (the person step with the most open to-dos)",
+  "할 일이 쌓인 일 — 짙을수록 많아요": "Steps with open to-dos — darker means more",
+  "에이전트 구간": "Agent segment",
+  "바깥 대기(고객)": "Waiting outside (customer)",
+  "흔한 길(크리티컬 패스)": "Common path (critical path)",
+  "넘긴 것의 보통 시간(근무 시간)": "Typical time to hand on (working hours)",
+  "보통 n시간": "Typical n hrs",
+  "늘리기": "Elevate",
+  "다시 보기": "Repeat",
+  "맞추기": "Subordinate",
+  "최대 활용": "Exploit",
+  "아직 지도에서 돈 건이 없어서, 메일 · 대화 기록으로 잰 「보통 쌓여 있던 양」(추정)이 가장 큰 일이에요.": "No case has run on the map yet, so this is the step with the largest “usual backlog” measured from mail and chat records (estimated).",
+  "우리 쪽 사람 단계 가운데 지금 할 일이 가장 많이 쌓였어요": "Of our people's steps, this one has the most open to-dos now",
+  "최근 2주 동안 들어온 것이 넘긴 것보다 많아요": "More came in than was handed on over the last 2 weeks",
+  "보통 건이 지나는 길 위에 있어요": "It's on the path a usual case takes",
+  "잴 수 없음": "Can't measure",
+  "세는 중…": "Counting…",
+  "· 추정": "· estimated",
+  "회사의 제약": "Company constraint",
+  "흔한 길 · 지금 들어오면": "Common path · if it came in now",
+  "다시 세기": "Count again",
+  "지금 할 일": "Open now",
+  "가장 오래 기다림": "Longest wait",
+  "근무일마다 들어옴 · 넘김": "In · out per working day",
+  "쌓인 것 치우기": "Time to clear the backlog",
+  "처리 없음": "Nothing handed on",
+  "흔한 길 · 크리티컬 패스": "Common path · critical path",
+  "지도가 마이닝에서 센 자주 일어난 길을 엔진처럼 매번 가장 흔한 쪽으로 따라갔어요. 파란 막대는 지난 건이 그 일에서 걸린 시간(기다림 포함), 주황은 지금 줄이 선 일에서 더 기다릴 시간(쌓인 할 일 ÷ 하루 처리량)이에요.": "Like the engine, this follows the most common way each time along the frequent paths the map counted from mining. Blue bars are the time past cases took at that step (waiting included); orange is the extra wait at steps with a queue now (open to-dos ÷ handed on per day).",
+  "· 나란히(더하지 않음)": "· side by side (not added)",
+  "· 넘긴 것 없이 쌓임": "· piling up, nothing handed on",
+  "병목이 흔한 길 위의 가장 긴 고리예요. 이 일 앞의 기다림이 줄면 리드타임이 그만큼 줄어요.": "The bottleneck is the longest link on the common path. Less waiting in front of it cuts the lead time by the same amount.",
+  "지금 줄 때문에 더 기다릴 시간": "Extra wait from today's queue",
+  "지난 건이 걸린 시간": "Time past cases took",
+  "일마다": "By step",
+  "할 일 · 들어옴/넘김(근무일마다) · 걸린 시간": "To-dos · in/out (per working day) · time taken",
+  "들어온 것이 넘긴 것보다 많아요": "More came in than was handed on",
+  "메일 · 대화 기록 · 앞 일이 넘긴 때부터": "Mail and chat records · from when the step before handed on",
+  "오래 걸리는 구간": "Slow stretches",
+  "모든 프로세스의 할 일을 역할로": "Every process's to-dos by role",
+  "회사의 제약 · 역할마다": "Company constraint · by role",
+  "건/사람": "per person",
+  "쌓인 할 일 없음": "No open to-dos",
+  "근무일마다 들어옴 / 넘김 · 지금 할 일 · 넘긴 것의 보통 시간": "In / out per working day · open now · typical time to hand on",
+  "사람 · 에이전트마다": "By person and agent",
+  "지도의 할 일에는 만든 때와 넘긴 때만 있어서 일한 시간을 따로 재지 못해요. 그래서 처리 능력 대신 근무일마다 넘긴 수로 보여요 — 들어옴이 넘김보다 많으면(↑) 그 사람 앞에 할 일이 쌓여요.": "Map to-dos only record when they were made and when they were handed on, so working time can't be measured on its own. Instead of capacity, this shows how many were handed on per working day — when more come in than go out (↑), to-dos pile up in front of that person.",
+  "사람의 처리 능력에 넣지 않아요": "Not counted in people's capacity",
+  "에이전트가 맡는 일": "A step an agent does",
+  "AI 후보 보기": "See AI candidates",
+  "개선 제안": "Suggestions",
+  "제약 이론의 다섯 걸음": "Five focusing steps of the theory of constraints",
+  "할 일 = 지도에서 돈 건이 단계마다 넣은 할 일 목록(todolist)의 행 가운데 아직 끝나지 않은 것을 일(activity_id)마다 센 수예요. 기다림 = 할 일 ÷ 근무일마다 넘긴 수(리틀의 법칙).": "To-dos = the rows of the to-do list (todolist) that map cases added at each step and that aren't finished yet, counted per step (activity_id). Waiting = to-dos ÷ handed on per working day (Little's law).",
+  "다른 역할이 맡음": "Another role takes it",
+  "흐름에서 빼기": "Remove from the flow",
+  "들어오는 건(가정)": "Incoming cases (assumed)",
+  "그대로예요": "Unchanged",
+  "나빠졌어요": "Got worse",
+  "예상만큼": "As expected",
+  "예상보다 좋아요": "Better than expected",
+  "예상의 일부만": "Only part of what was expected",
+  "무엇을 바꿀지 골라 주세요.": "Pick what to change.",
+  "지금 들어오면": "If it came in now",
+  "자리 잡은 뒤 보통 건": "Usual case once settled",
+  "한 달 사람 시간": "People-hours a month",
+  "고쳐 보기": "Try a change",
+  "지금 지도의 숫자로 앞 · 뒤를 셈해요 — 저장하기 전에는 아무것도 바뀌지 않아요": "Counts before and after with today's map numbers — nothing changes until you save",
+  "직접 고르기": "Choose yourself",
+  "일 고르기": "Pick a step",
+  "맡을 역할": "Role to take it",
+  "일 하나": "One step",
+  "다른 일": "Other step",
+  "역할 고르기": "Pick a role",
+  "가정": "assumed",
+  "덜기": "off",
+  "사람은 나중에 정함": "Decide the person later",
+  "고친 뒤(예상)": "After (expected)",
+  "안 이름(예: 초안 먼저 + 한 사람 더)": "Proposal name (e.g. draft first + one more person)",
+  "개선안으로 저장": "Save as proposal",
+  "개선안": "Improvement proposals",
+  "나란히 보기": "Compare side by side",
+  "— 다른 의견은 지도의 「의견」에서 함께 봐요.": "— see other opinions together under “Opinions” on the map.",
+  "합의에 올리기": "Put up for agreement",
+  "같은 의견": "Agree",
+  "다시 얹어 보기": "Try again",
+  "정하기": "Decide",
+  "하지 않기": "Don't do it",
+  "정하면 지도의 고침이 고친 기록에 들어가고(새 건부터), 사람 더하기는 역할에 들어가요. 오늘이 효력일이에요.": "Deciding puts the map changes into the change history (from new cases on) and adds the people to their roles. Today is the effective date.",
+  "하지 않는 까닭을 한 줄 적어 주세요.": "Write one line on why not.",
+  "까닭": "Reason",
+  "한 줄 메모(선택)": "One-line note (optional)",
+  "이 안으로 정하기": "Decide on this proposal",
+  "하지 않기로 정하기": "Decide not to do it",
+  "시행 전후": "Before and after",
+  "실측": "Measured",
+  "예상": "Expected",
+  "전": "Before",
+  "효력일 뒤에 돈 건이 아직 없어요 — 건이 돌면 실측이 채워져요.": "No case has run since the effective date yet — the measurements fill in as cases run.",
+  "AI가 초안 · 사람이 확인": "AI drafts · a person checks",
+  "AI는 돕기만": "AI only assists",
+  "AI가 맡을 수 있음": "AI can take it",
+  "꼭 하는 관문": "Required gate",
+  "아직 그린 지도가 없어요.": "No map has been drawn yet.",
+  "어느 프로세스를 고쳐 볼지 골라 주세요.": "Pick a process to try changes on.",
+  "들어오는 건": "Incoming cases",
+  "(가정)": "(assumed)",
+  "이미 에이전트가 해요.": "An agent already does it.",
+  "에이전트가 하는 일이에요.": "An agent does this step.",
+  "두 단계가 모두 이 프로세스에 있어야 해요.": "Both steps must be in this process.",
+  "일과 기다림은 빠른 건(20%)이 걸린 시간을 일로 보고 나눴어요. 기다림은 역할 앞에 선 줄의 길이만큼 늘고 줄어요(추정).": "Work and waiting were split by taking the time of the fast cases (20%) as work. Waiting grows and shrinks with the queue in front of the role (estimated).",
+  "보통 건(흔한 길)": "Usual case (common path)",
+  "예상보다 더 좋아졌어요": "Better than expected",
+  "오히려 나빠졌어요": "Got worse instead",
+  "보통 건이 지나는 길 위에 있어서 이 기다림이 리드타임이 돼요.": "It's on the path a usual case takes, so this wait becomes the lead time.",
+  "단계 가르기에서 「AI가 맡음」으로 나눈 일이에요. 에이전트에 맡기면 이 역할의 짐이 줄어요.": "Step split marked this step “AI takes it”. Giving it to an agent lightens this role's load.",
+  "아직 AI 후보를 보지 않은 일이에요. 「AI 후보」로 이 일을 AI가 도울 수 있는지 먼저 봐요.": "This step hasn't been checked for AI yet. Use “AI candidates” first to see whether AI can help with it.",
+  "해도 되고 안 해도 되는 단계로 정해 두면(단계 규칙) 작은 건은 건너뛰어요.": "Mark it as an optional step (step rule) and small cases skip it.",
+  "고친 뒤 할 일이 줄면 병목은 다른 일로 옮겨 가요. 이 화면이 그때의 병목을 다시 보여 줘요.": "Once the to-dos shrink after a change, the bottleneck moves to another step. This screen shows the new bottleneck then.",
+  "추정": "estimated",
+  "체크포인트(완료 기준)": "Checkpoints (definition of done)",
+  "이것이 다 채워져야 끝 — 에이전트의 결과는 항목마다 확인해 못 채우면 담당자에게 초안으로 넘기고, 사람은 모두 체크해야 내요": "The step is done only when all of these hold — an agent's result is checked item by item and goes to the assignee as a draft if one is unmet; a person ticks them all to hand in",
+  "예: 견적서.xlsx 의 모든 칸이 채워짐": "e.g. every cell of the quote .xlsx is filled",
+  "체크포인트가 없어요 — 채택 전 점검에서 알려 드려요.": "No checkpoints — the check before adopting will flag it.",
+  "체크포인트 저장": "Save checkpoints",
+  "저장했어요. 다음에 열리는 단계부터 이 체크포인트로 확인해요.": "Saved. Steps opened from now are checked against these checkpoints.",
+  "체크포인트(완료 기준) 없는 단계": "Step without checkpoints (definition of done)",
+  "체크포인트": "Checkpoints",
+  "모두 체크해야 낼 수 있어요": "Tick them all to hand in",
+  "에이전트가 끝까지 하고 결과로 단계를 끝내요. 체크포인트를 못 채우면 사람에게 넘겨요.": "An agent does it end to end and its result ends the step. If it misses a checkpoint, it goes to a person.",
+  "BPMN 을 화면 가득 (F)": "Fill the screen with the BPMN (F)",
+  "이 프로세스로 일이 어떻게 가는지 한 걸음씩 걸어 봐요": "Walk a case through this process step by step",
+  "카드 만드는 중…": "Making the card…",
+  "이어서 할 프로젝트": "Projects to continue in",
+  "아직 프로젝트가 없어요 · 「프로젝트로 시작」으로 만들 수 있어요": "No projects yet · \"Start a project\" makes one",
+  "프로젝트에서 이어서": "Continue in a project",
+  "카드 만들기": "Make the card",
+  "이 메일로 시작할 프로젝트의 확인 카드를 채팅에 만들어요. 카드에서 확인하고 「만들기」를 눌러야 프로젝트가 생겨요.": "Makes a confirm card in the chat for a project started from this mail. The project is made only when you press Make on the card.",
+  "고른 프로젝트의 입력창에 이 메일을 멘션으로 붙여요. 할 일을 적어 보내면 그 프로젝트에서 에이전트가 메일을 읽고 해요.": "Puts this mail in the composer of the project you pick, as a mention. Write what to do and send it — the agent reads the mail and does it in that project.",
+  "메일은 프로젝트 방에 붙어 있어요": "The mail is attached in the project's room",
+  "휴지통으로": "To the trash",
+  "되살리기": "Restore",
+  "폴더 지우기": "Delete folder",
+  "둘러보기": "Browse",
+  "계속 보관": "Kept",
+  "오늘 지워져요": "Goes today",
+  "찾는 중": "Searching",
+  "영구 삭제": "Delete for good",
+  "지금 영구 삭제": "Delete for good now",
+  "폴더로": "To the folder",
+  "모든 휴지통": "All of the trash",
+  "휴지통에서 이름으로 찾기": "Find in the trash by name",
+  "휴지통을 여는 중…": "Opening the trash…",
+  "지운 폴더": "Deleted folders",
+  "연결형 — 저장소는 그대로예요": "Linked — the repository stays as it is",
+  "안에 든 것": "What's inside",
+  "찾는 이름이 이 폴더의 휴지통에 없어요.": "That name isn't in this folder's trash.",
+  "이 폴더의 휴지통이 비어 있어요.": "This folder's trash is empty.",
+  "찾는 이름이 휴지통에 없어요": "That name isn't in the trash",
+  "휴지통이 비어 있어요": "The trash is empty",
+  "폴더 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 폴더가 여기에 모여요.": "Files and sub-folders deleted on a folder's screen, and folders you delete, gather here.",
+  "휴지통 · 읽기 전용": "Trash · read only",
+  "휴지통 · 지우기 전 판": "Trash · the version before it was deleted",
+  "파일이 없는 폴더예요.": "A folder with no files.",
+  "이 Lite 에서 이 폴더의 연결과 기록(구성원 · 변형 · 색인)을 지워요. 연결했던 저장소는 그대로예요.": "Removes this folder's link and records (members, variations, index) from this Lite. The linked repository stays as it is.",
+  "폴더의 파일과 이력, 구성원 · 변형 · 색인을 모두 지워요.": "Removes the folder's files and history, and its members, variations and index.",
+  "되돌릴 수 없어요. 이 폴더를 가리키던 다른 폴더의 참조는 「원본에서 찾을 수 없음」이 돼요.": "This can't be undone. References to it from other folders become “original not found”.",
+  "지운 폴더와 파일은 지울 때까지 여기 있어요. 되살리면 지우기 전 그대로 돌아와요.": "Deleted folders and files stay here until they are deleted for good. Restored, they come back as they were.",
+  "휴지통에서 언제든 되살릴 수 있어요.": "You can restore it from the trash any time.",
+  "지운 기록은 이 폴더의 이력에 계속 남아요.": "The deletion stays in this folder's history.",
+  "휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있어요.": "You can restore it from the trash with its members, settings and history as they were.",
+  "연결형 폴더라 이 Lite 의 연결만 지워요 — 저장소는 그대로예요.": "This is a linked folder: only its link in this Lite is removed — the repository stays as it is.",
+  "휴지통 · 폴더 지우기": "Trash · delete folder",
+  "이 폴더의 휴지통": "This folder's trash",
+  "지운 파일 · 하위 폴더 — 미리 보기 · 되살리기": "Deleted files and sub-folders — preview, restore",
+  "휴지통으로 · 되살릴 수 있어요": "To the trash · can be restored",
+  "폴더를 휴지통으로": "Move the folder to the trash",
+  "원본 폴더가 휴지통에 있음": "Original folder is in the trash",
+  "휴지통에 있는 파일": "File in the trash",
+  "· 지우기 전 판 · 읽기 전용": "· the version before it was deleted · read only",
+  "휴지통에 있는 파일이라 지우기 전 판을 읽기만 해요. 문서 카드는 되살린 뒤에 다시 생겨요.": "This file is in the trash: its version before deletion is read only. Its document card comes back once it is restored.",
+  "채팅에서 이 폴더로 정리했던 파일 카드는 카드의 사본을 되살려 두어 그대로 열려요.": "Chat file cards filed into this folder get their own copy back, so they keep opening.",
+  "채팅의 파일 카드와 메신저 공유가 가리키는 이 폴더의 파일은 남겨 두어 그대로 열려요.": "Files of this folder that chat file cards and messenger shares point at are kept, so they keep opening.",
+  "작업 기록": "Run log",
+  "기록 복사": "Copy log",
+  "기록이 없어요": "Nothing recorded yet",
+  "복사하지 못했어요": "Couldn't copy",
+  "기록을 불러오지 못했어요": "Couldn't load the log",
+  "새 버전 받기": "Get the new version",
+  "전체 화면으로 보기": "View full screen",
+  "전체 화면 닫기": "Close full screen",
+  "이어서 말하려면 전체 화면을 닫고 아래 입력창에 쓰세요 — 같은 세션에 들어가요": "To keep talking, close full screen and write in the box below — it goes into the same session",
+  "묻지 않고 해요": "Goes on without asking",
+  "묻지 않고 하고 결정 원장에 남겨요": "Goes on without asking and is kept in the decision ledger",
+  "작업 카드에서 먼저 물어요": "Asks on the task card first",
+  "하지 않아요": "Not done",
+  "에이전트가 시작한 브라우저 작업이 무엇을 묻지 않고 하고, 무엇을 작업 카드에서 먼저 묻는지 정해요. 사이트를 정하면 그 사이트(와 그 아래 주소)에서만 그 설정을 따르고, 다른 사이트는 기본값을 따라요. 관리자는 채팅으로도 바꿀 수 있어요. 바꾼 사람 · 시각 · 지시한 말은 변경 기록에 남아요.": "Set what a browser task the agent started does without asking and what it asks on its task card first. With sites set, the setting holds on those sites (and the addresses under them) only; other sites keep the default. Administrators can change it in the chat too. Who changed it, when, and the words of the instruction stay in the change history.",
+  "변경 기록 테이블이 아직 없어 가드레일을 바꿀 수 없어요. 바꾼 사람 · 시각 · 지시한 말을 증거로 남길 수 있을 때 바꿔요. 관리자가 server/sql/075_guardrail_changes.sql 을 실행하면 켜져요.": "Guardrails can't be changed yet: the change log table is not there. A change is made only when who made it, when and the words of the instruction can be kept as evidence. It turns on once an administrator runs server/sql/075_guardrail_changes.sql.",
+  "가드레일은 회사 관리자만 바꿀 수 있어요. 바꿀 일이 있으면 관리자에게 알려 주세요.": "Only a company administrator can change guardrails. If something should change, tell an administrator.",
+  "사이트": "Site",
+  "그 밖의 사이트": "Other sites",
+  "모든 사이트": "Every site",
+  "기본값": "Default",
+  "돈 · 되돌릴 수 없는 일 — 낮추려면 한 번 더 확인": "Money or what cannot be undone — lowering it takes one more confirmation",
+  "변경 기록": "Change history",
+  "사이트 (선택)": "Sites (optional)",
+  "비워 두면 모든 사이트예요. 여러 곳은 쉼표로 나눠요. 정한 사이트 밖에서는 기본값을 따라요.": "Leave it empty for every site. Separate several with commas. Outside the sites set, the default holds.",
+  "까닭 (선택)": "Reason (optional)",
+  "변경 기록에 남아요": "Kept in the change history",
+  "한 번 더 확인해 주세요": "Please confirm once more",
+  "돈이 나가거나 되돌릴 수 없는 일이에요. 바꾸면 에이전트 작업이 이 동작을 묻지 않고 해요. 결제 · 주문 확정처럼 돈이 실제로 나가는 동작과 판정이 오지 않은 동작은 그래도 물어요.": "This is about money or what cannot be undone. Changed, agent tasks do this without asking. Actions that actually spend money, such as paying or confirming an order, and actions whose judgment did not come still ask.",
+  "알고 바꿉니다": "I understand and change it",
+  "변경 기록 테이블이 아직 없어요.": "The change log table is not there yet.",
+  "아직 바꾼 적이 없어요. 기본값 그대로예요.": "Never changed. It is the default.",
+  "채팅에서 지시했어요. 지시한 말은 관리자만 볼 수 있어요.": "Instructed in the chat. Only administrators can read the words.",
+  "지시한 메시지 보기 ›": "Open the instruction message ›",
+  "켜짐": "On",
+  "바꿨어요. 변경 기록에 이 말과 함께 남았어요.": "Changed. It is in the change history with these words.",
+  "바꾸지 않았어요.": "Not changed.",
+  "이미 그렇게 되어 있어요.": "It is set that way already.",
+  "관리자에게 부탁했어요.": "Asked an administrator.",
+  "변경 기록 테이블이 없어 바꾸지 않았어요.": "Not changed: the change log table is not there.",
+  "사이트로 읽지 못한 말은 뺐어요:": "Left out, not read as sites:",
+  "알고 바꾸기": "Change, understood",
+  "관리자에게 부탁하기": "Ask an administrator",
+  "설정에서 보기 ›": "Open in Settings ›",
+  "브라우저 에이전트 가드레일": "Browser agent guardrails",
+  "에이전트가 시작한 브라우저 작업이 무엇을 묻지 않고 하고 무엇을 먼저 묻는지는 정책·가드레일에서 항목마다 정해요. 사이트별로 정할 수 있고, 바꾼 기록이 남아요.": "What a browser task the agent started does without asking, and what it asks first, is set item by item in Policies & guardrails — per site if you like, with a history of every change.",
+  "게시 · 공개 범위": "Publishing · who can see it",
+  "사람이 시킨 동작": "What the person asked for",
+  "확실하지 않은 동작": "Unclear action",
+  "규칙의 사이트 밖으로": "Off the rule's sites",
+  "내 계정으로 일하기": "Working as me",
+  "유튜브에 올리기": "Upload to YouTube",
+  "유튜브에 공개로 바꾸기": "Make it public on YouTube",
+  "장바구니 · 결제 화면": "Cart · checkout page",
+  "파일 지우기": "Delete a file",
+  "무엇인지 확실하지 않은 동작": "An action that is unclear",
+  "바꾸는 중이거나, 바꾼 결과를 카드에 적지 못했어요. 설정에서 확인해 주세요.": "Being changed, or the outcome could not be written on this card. Check it in Settings.",
+  "메시지 · 메일 보내기의 설정을 따라요": "Follows the setting for sending messages or mail",
+  "관리자에게 알리는 중이에요.": "Telling an administrator.",
+  "서버에서 바로 시작": "Start on the server now",
+  "서버 브라우저": "Server browser",
+  "지금은 옮길 수 없어요 — 답을 기다리는 중이거나 이미 끝났어요.": "Can't move it now — it's waiting for an answer or already over.",
+  "지금은 옮길 수 없어요 — 곧 시작하거나 이미 시작했어요.": "Can't move it now — it's about to start or has already started.",
+  "브라우저 작업 위치": "Where browser tasks run",
+  "이 설정을 저장할 곳이 아직 없어요 — 관리자에게 알려 주세요": "There's nowhere to save this setting yet — tell your administrator",
+  "PC 우선": "PC first",
+  "늘 서버": "Always the server",
+  "PC 우선: PC 앱이 켜져 있으면 그 PC 의 브라우저에서 해요. 한 작업만 서버에서 하려면 채팅에서 「서버에서 해 줘」라고 하거나 실행 중인 카드의 「서버에서 이어서」를 눌러요": "PC first: tasks run in the PC's browser while its app is on. To run just one task on the server, say \"do it on the server\" in the chat or press \"Continue on the server\" on its running card",
+  "서버 브라우저에서 해요 — 「브라우저 작업 위치」를 「늘 서버」로 정했어요. PC 에서 한 로그인은 서버 브라우저에 없어요": "In the server's browser — you set \"Where browser tasks run\" to \"Always the server\". Sign-ins made on the PC aren't there"
  },
  "patterns": [
+  [
+   "지운 폴더와 파일은 {0}일 동안 여기 있어요. 되살리면 지우기 전 그대로 돌아와요. 날이 지나면 폴더 전체는 영구 삭제되고, 폴더 안에서 지운 파일 · 하위 폴더는 이 목록에서만 빠져요 — 그 폴더의 이력에는 계속 남아요.",
+   "Deleted folders and files stay here for {0} days. Restored, they come back as they were. After that a whole folder is deleted for good, while files and sub-folders deleted inside a folder only leave this list — that folder's history keeps them."
+  ],
+  [
+   "Google 동의 화면으로 가서 시트 쓰기 권한을 허용할까요? Google 화면에 지금 연결된 계정({0})이 먼저 선택돼요. 끝나면 이 화면으로 돌아와요.",
+   "Go to the Google consent screen and allow writing to sheets? Google's screen offers the account connected now ({0}) first. You will come back to this screen."
+  ],
+  [
+   "연결된 Google 계정({0}) 대신 로그인 계정({1})으로 다시 연결할까요? 메일 읽기도 로그인 계정의 메일함으로 옮겨 가요. 끝나면 이 화면으로 돌아와요.",
+   "Connect again with the signed-in account ({1}) instead of the connected Google account ({0})? Mail reading moves to the signed-in account's mailbox too. You will come back to this screen."
+  ],
+  [
+   "Google 동의 화면으로 가서 Google 을 연결할까요? Google 화면에 로그인한 계정({0})이 먼저 선택돼요. 끝나면 이 화면으로 돌아와요.",
+   "Go to the Google consent screen and connect Google? Google's screen offers the account you signed in with ({0}) first. You will come back to this screen."
+  ],
+  [
+   "Google 화면에 로그인한 계정({0})이 먼저 선택돼요. 이 브라우저가 그 계정으로 Google 에 로그인돼 있으면 비밀번호 없이 「허용」만 누르면 돼요.",
+   "Google's screen offers the account you signed in with ({0}) first. If this browser is signed in to Google with it, just press \"Allow\" — no password."
+  ],
+  [
+   "지도에서 돈 건 {0}개의 할 일 {1}개(지금 열린 것 {2}개)와 메일 · 대화 기록 {3}건으로 셈했어요. 시간은 근무 시간(평일 9~18시)이에요.",
+   "Counted from {1} to-dos of {0} cases run on the map ({2} open now) and {3} mail and chat records. Times are working hours (weekdays 9–18)."
+  ],
+  [
+   "「{0}」에 할 일이 {1}건 쌓였어요 — 가장 오래 기다린 것은 근무 {2}. 보통 건이 지나는 길 위에 있어서 이 기다림이 리드타임이 돼요.",
+   "{1} to-dos have piled up at “{0}” — the oldest has waited {2} of working time. It's on the path a usual case takes, so this wait becomes the lead time."
+  ],
+  [
+   "앞 단계는 「{0}」가 처리하는 빠르기(근무일마다 {1}건)에 맞춰 넘겨요. 더 빨리 넘겨도 이 앞에 쌓이기만 해요.",
+   "Steps before it hand on at the pace “{0}” handles ({1} per working day). Handing on faster only piles work up in front of it."
+  ],
+  [
+   "「{0}」 역할은 {1}명이 할 일 {2}건을 맡고 있어요(한 사람당 {3}건). 사람을 더하면 이 일의 처리량이 늘어요.",
+   "The “{0}” role has {1} people holding {2} to-dos ({3} per person). Adding people raises this step's throughput."
+  ],
+  [
+   "「{0}」 역할은 {1}개 프로세스의 할 일을 함께 짊어지고 있어요. 한 프로세스만 보면 보이지 않는 제약이에요.",
+   "The “{0}” role carries the to-dos of {1} processes at once — a constraint you can't see from one process alone."
+  ],
+  [
+   "{0}일 동안 휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있고, 그 뒤에는 영구 삭제돼요.",
+   "For {0} days it can be restored from the trash with its members, settings and history as they were; after that it is deleted for good."
+  ],
+  [
+   "「{0}」에 할 일이 {1}건 쌓였어요. 보통 건이 지나는 길 위에 있어서 이 기다림이 리드타임이 돼요.",
+   "{1} to-dos have piled up at “{0}”. It's on the path a usual case takes, so this wait becomes the lead time."
+  ],
+  [
+   "「{0}」 역할은 바꾼 뒤에도 들어오는 일이 처리하는 빠르기보다 많아요 — 할 일이 계속 쌓여요.",
+   "Even after the change, more comes in to the “{0}” role than it can handle — to-dos keep piling up."
+  ],
+  [
+   "안에 든 파일 {0}개(하위 폴더 포함)가 함께 옮겨져요. {1}일 동안 휴지통에서 되살릴 수 있어요.",
+   "The {0} files in it (sub-folders included) go with it. You can restore it from the trash for {1} days."
+  ],
+  [
+   "폴더 화면에서 지운 파일 · 하위 폴더, 그리고 내가 지운 폴더가 여기에 {0}일 동안 모여요.",
+   "Files and sub-folders deleted on a folder's screen, and folders you delete, gather here for {0} days."
+  ],
+  [
+   "안에 든 파일 {0}개(하위 폴더 포함)가 함께 옮겨져요. 휴지통에서 언제든 되살릴 수 있어요.",
+   "The {0} files in it (sub-folders included) go with it. You can restore it from the trash any time."
+  ],
+  [
+   "사람 {0}명의 몫은 관리자에게만 보여요 — 누가 어떤 할 일을 쥐고 있는지는 관리자가 봐요.",
+   "Only admins see the share of the {0} people — who holds which to-dos is for admins to see."
+  ],
+  [
+   "AI 초안이 사람 일을 {0} 덜어 준다고 봤어요(가정 — 시행한 뒤 실측으로 맞춰 봐요).",
+   "Assumed AI drafts take {0} off people's work (an assumption — check it against measurements once it's in place)."
+  ],
+  [
+   "채팅에서 이 폴더로 정리한 파일 카드 {0}개는 카드의 사본을 되살려 두어 그대로 열려요.",
+   "{0} chat file cards filed into this folder get their own copy back, so they keep opening."
+  ],
+  [
+   "{0}의 진행 중인 변형 {1}개도 함께 휴지통으로 가요 — 영구 삭제되면 함께 지워져요.",
+   "{0}'s {1} variations in progress go to the trash with it — and are deleted with it for good."
+  ],
+  [
+   "AI 후보예요({0}). 「{1}」의 초안을 에이전트가 먼저 쓰면 사람 시간이 줄어요.",
+   "It's an AI candidate ({0}). If an agent writes the first draft of “{1}”, people spend less time on it."
+  ],
+  [
+   "‘{0}’ 폴더를 되살렸어요 — 같은 이름의 폴더가 생겨서 ‘{1}’ 로 바꿨어요",
+   "Restored the folder \"{0}\" — a folder of that name was made meanwhile, so it is now \"{1}\""
+  ],
+  [
+   "병목 「{0}」은 흔한 길 밖에 있어요. 그 길로 가는 건만 늦어져요.",
+   "The bottleneck “{0}” is off the common path. Only cases that go that way are delayed."
+  ],
+  [
+   "병목이 「{0}」에서 「{1}」로 옮겨 갔어요. 다음 개선은 그 일부터예요.",
+   "The bottleneck moved from “{0}” to “{1}”. The next improvement starts with that step."
+  ],
+  [
+   "회사 전체로는 「{0}」 역할이 더 무거워요. 그 역할도 함께 보세요.",
+   "Company-wide, the “{0}” role carries more. Look at that role too."
+  ],
+  [
+   "「{0}」에 할 일이 {1}건 쌓였어요 — 가장 오래 기다린 것은 근무 {2}.",
+   "{1} to-dos have piled up at “{0}” — the oldest has waited {2} of working time."
+  ],
+  [
+   "구성원 {0}명 모두의 목록 · 검색 · 에이전트에서 바로 사라져요.",
+   "It disappears at once from the lists, search and agents of all {0} members."
+  ],
+  [
+   "병목이 「{0}」에서 「{1}」로 옮겨 가요 — 그다음은 그 일을 봐요.",
+   "The bottleneck moves from “{0}” to “{1}” — look at that step next."
+  ],
+  [
+   "‘{0}’ 폴더를 되살렸어요 — 구성원 · 설정 · 이력 그대로예요",
+   "Restored the folder \"{0}\" — members, settings and history as they were"
+  ],
+  [
+   "병목 「{0}」을 AI가 도울 수 있는지는 아직 보지 않았어요.",
+   "Whether AI can help with the bottleneck “{0}” hasn't been checked yet."
+  ],
+  [
+   "원래 자리(‘{0}’)에 다른 것이 있어 옆에 되살렸어요 — {1}",
+   "Something else is at its place (\"{0}\"), so it was restored beside it — {1}"
+  ],
+  [
+   "「{0}」{1} AI가 초안을 먼저 씀(사람 일 {2} 덜기, 가정)",
+   "AI drafts “{0}” first ({2} less person work, assumed)"
+  ],
+  [
+   "건너뛰는 건의 몫을 모르는 단계는 {0}로 봤어요(가정).",
+   "Where the share of skipped cases is unknown, I assumed {0}."
+  ],
+  [
+   "다른 사람의 진행 중인 변형 {0}개도 함께 지워져요.",
+   "{0} variations in progress of other people are deleted with it."
+  ],
+  [
+   "「{0}」 작업에서 받은 파일 · 직접 제어하며 받음",
+   "From the task “{0}” · you brought it back by taking control"
+  ],
+  [
+   "휴지통으로 옮겼어요 — ‘{0}’ 폴더 · 파일 {1}개",
+   "Moved to the trash — the folder \"{0}\" · {1} files"
+  ],
+  [
+   "효력일 뒤 근무일 {0}일 · 할 일 {1}개(건 {2}개)",
+   "{0} working days since the effective date · {1} to-dos ({2} cases)"
+  ],
+  [
+   "들어오는 건이 {0}% 바뀐다고 봤어요(가정).",
+   "Assumed incoming cases change by {0}%."
+  ],
+  [
+   "{0}일 동안 휴지통에서 되살릴 수 있어요.",
+   "You can restore it from the trash for {0} days."
+  ],
+  [
+   "‘{0}’ 을(를) 휴지통으로 옮길까요?",
+   "Move \"{0}\" to the trash?"
+  ],
+  [
+   "‘{0}’ 폴더를 지금 영구 삭제할까요?",
+   "Delete the folder \"{0}\" for good now?"
+  ],
+  [
+   "‘{0}’ 폴더를 휴지통으로 옮길까요?",
+   "Move the folder \"{0}\" to the trash?"
+  ],
+  [
+   "휴지통에 {0}일 · 되살릴 수 있어요",
+   "In the trash for {0} days · can be restored"
+  ],
+  [
+   "그 밖에 {0}명의 변형도 함께 가요.",
+   "Variations of {0} more people go with it too."
+  ],
+  [
+   "「{0}」에 할 일이 {1}건 쌓였어요{2}.{3}",
+   "{1} to-dos have piled up at “{0}”{2}.{3}"
+  ],
+  [
+   "— 가장 오래 기다린 것은 근무 {0}",
+   "— the oldest has waited {0} of working time"
+  ],
+  [
+   "연결된 Google 계정 · {0}",
+   "Connected Google account · {0}"
+  ],
+  [
+   "내 입력이 필요한 프로세스 {0}개",
+   "{0} processes need your input"
+  ],
+  [
+   "지난 건 {0} · 지금 들어오면 {1}",
+   "Past cases {0} · if it came in now {1}"
+  ],
+  [
+   "근무일마다 들어옴 {0} · 넘김 {1}",
+   "In {0} · out {1} per working day"
+  ],
+  [
+   "병목 · 할 일 {0} → 에이전트",
+   "Bottleneck · {0} open → agent"
+  ],
+  [
+   "프로세스 · {0}에 기록했어요.",
+   "Recorded in process · {0}."
+  ],
+  [
+   "보통 건 {0}가 이 길과 같아요",
+   "{0} of usual cases follow this path"
+  ],
+  [
+   "「{0}」 역할을 찾지 못했어요.",
+   "Couldn't find the “{0}” role."
+  ],
+  [
+   "휴지통으로 옮겼어요 — ‘{0}’",
+   "Moved to the trash — \"{0}\""
+  ],
+  [
+   "‘{0}’ 폴더를 영구 삭제했어요",
+   "Deleted the folder \"{0}\" for good"
+  ],
+  [
+   "＋ 「{0}」 작은 건 건너뛰기",
+   "＋ “{0}” skips small cases"
+  ],
+  [
+   "「{0}」{1} 건 {2}가 건너뜀(가정)",
+   "{2} of cases skip “{0}” (assumed)"
+  ],
+  [
+   "「{0}」 역할에 {1} 님을 더함",
+   "Add {1} to the “{0}” role"
+  ],
+  [
+   "＋ 「{0}」 AI 초안 먼저",
+   "＋ “{0}” AI drafts first"
+  ],
+  [
+   "＋ 「{0}」 에이전트가 맡음",
+   "＋ “{0}” taken by an agent"
+  ],
+  [
+   "내가 소유한 폴더 · {0}개",
+   "Folders I own · {0}"
+  ],
+  [
+   "옆에 되살렸어요 — ‘{0}’",
+   "Restored beside it — \"{0}\""
+  ],
+  [
+   "「{0}」 작업에서 받은 파일",
+   "From the task “{0}”"
+  ],
+  [
+   "「{0}」{1} 「{2}」 역할이 맡음",
+   "The “{2}” role takes “{0}”"
+  ],
+  [
+   "들어오는 건 {0}%(가정)",
+   "Incoming cases {0}% (assumed)"
+  ],
+  [
+   "「{0}」 한 사람당 할 일",
+   "To-dos per person in “{0}”"
+  ],
+  [
+   "병목 · 할 일 {0} → {1}",
+   "Bottleneck · {0} → {1} open"
+  ],
+  [
+   "「{0}」 역할에 {1}명을 더함",
+   "Add {1} people to the “{0}” role"
+  ],
+  [
+   "지운 파일 · 폴더 {0}개",
+   "{0} deleted files and folders"
+  ],
+  [
+   "폴더 ‘{0}’ (파일 {1}개)",
+   "the folder \"{0}\" ({1} files)"
+  ],
+  [
+   "「{0}」{1} 「{2}」{3} 나란히 함",
+   "“{0}” and “{2}” side by side"
+  ],
+  [
+   "할 일 {0} → 에이전트",
+   "{0} open → agent"
+  ],
+  [
+   "＋ 「{0}」 사람 더하기",
+   "＋ Add a person to “{0}”"
+  ],
+  [
+   "「{0}」{1} 건 {2}가 건너뜀{3}",
+   "{2} of cases skip “{0}”{3}"
+  ],
+  [
+   "· 가장 긴 고리 「{0}」",
+   "· longest link “{0}”"
+  ],
+  [
+   "「{0}」 작은 건 건너뛰기",
+   "“{0}” skips small cases"
+  ],
+  [
+   "하지 않기로 한 안 {0}개",
+   "Proposals not taken: {0}"
+  ],
+  [
+   "진행 중인 프로세스 {0}",
+   "Processes in progress {0}"
+  ],
+  [
+   "「{0}」 AI 초안 먼저",
+   "“{0}” AI drafts first"
+  ],
+  [
+   "「{0}」 에이전트가 맡음",
+   "“{0}” taken by an agent"
+  ],
+  [
+   "역할에 넣은 사람: {0}",
+   "People added to roles: {0}"
+  ],
+  [
+   "「{0}」{1} 에이전트가 맡음",
+   "An agent takes “{0}”"
+  ],
+  [
+   "프로세스 · {0} 열기",
+   "Open process · {0}"
+  ],
+  [
+   "「{0}」{1} 건 {2}가 건너뜀",
+   "{2} of cases skip “{0}”"
+  ],
+  [
+   "‘{0}’ 폴더의 휴지통",
+   "Trash of the folder \"{0}\""
+  ],
+  [
+   "되살렸어요 — ‘{0}’",
+   "Restored — \"{0}\""
+  ],
+  [
+   "기록 {0}건 · 추정",
+   "{0} records · estimated"
+  ],
+  [
+   "(줄 때문에 +{0})",
+   "(+{0} from the queue)"
+  ],
+  [
+   "일 {0}개 모두 보기",
+   "Show all {0} steps"
+  ],
+  [
+   "「{0}」 사람 더하기",
+   "Add a person to “{0}”"
+  ],
+  [
+   "{0} · {1} · {2} 지도",
+   "{0} · {1} · map of {2}"
+  ],
+  [
+   "· 보통 건 {0} →",
+   "· usual case {0} →"
+  ],
+  [
+   "병목 · 할 일 {0}",
+   "Bottleneck · {0} open"
+  ],
+  [
+   "「{0}」{1} 흐름에서 뺌",
+   "“{0}” removed from the flow"
+  ],
+  [
+   "폴더 · 파일 {0}개",
+   "Folder · {0} files"
+  ],
+  [
+   "「{0}」 한 사람당",
+   "Per person in “{0}”"
+  ],
+  [
+   "· 정한 것 {0}개",
+   "· {0} decided"
+  ],
+  [
+   "{0} · 바깥 대기",
+   "{0} · waiting outside"
+  ],
+  [
+   "단계 가르기: {0}",
+   "Step split: {0}"
+  ],
+  [
+   "보통 {0} · 추정",
+   "Typical {0} · estimated"
+  ],
+  [
+   "되살렸어요 — {0}",
+   "Restored — {0}"
+  ],
+  [
+   "{0}단계 · 했음",
+   "Step {0} · done"
+  ],
+  [
+   "{0}단계 · 못 함",
+   "Step {0} · not done"
+  ],
+  [
+   "{0}단계 · 다르게 함",
+   "Step {0} · done another way"
+  ],
+  [
+   "{0}단계 · 하는 중",
+   "Step {0} · in progress"
+  ],
+  [
+   "{0}단계 · 아직",
+   "Step {0} · not yet"
+  ],
+  [
+   "프로세스 · {0}",
+   "Process · {0}"
+  ],
+  [
+   "한 사람당 {0}건",
+   "{0} per person"
+  ],
+  [
+   "{0} 기준이에요.",
+   "As of {0}."
+  ],
+  [
+   "AI 후보: {0}",
+   "AI candidate: {0}"
+  ],
+  [
+   "에이전트가 {0}번",
+   "Run by an agent {0}×"
+  ],
+  [
+   "{0} · 할 일 {1}",
+   "{0} · {1} open"
+  ],
+  [
+   "{0}개 견주는 중",
+   "Comparing {0}"
+  ],
+  [
+   "정함 · {0}부터",
+   "Decided · from {0}"
+  ],
+  [
+   "지금 할 일 {0}",
+   "{0} open now"
+  ],
+  [
+   "에이전트 · {0}",
+   "Agent · {0}"
+  ],
+  [
+   "할 일 {0} → {1}",
+   "{0} → {1} open"
+  ],
+  [
+   "{0}단계 못 함",
+   "Step {0} not done"
+  ],
+  [
+   "「{0}」 할 일",
+   "Open at “{0}”"
+  ],
+  [
+   "바깥 대기 {0}",
+   "{0} waiting outside"
+  ],
+  [
+   "{0}단계 바꿈",
+   "Step {0} done another way"
+  ],
+  [
+   "「{0}」 프로젝트로 옮기기",
+   "Move \"{0}\" to a project"
+  ],
   [
    "이 폴더에는 실행되는 설정이 있어요: {0} — 이 폴더에서 일하는 사람의 컴퓨터에서 훅 · MCP 서버 · 허용 목록이 돌아요",
    "This folder has settings that run: {0} — hooks, MCP servers and allow lists run on the computer of whoever works in this folder"
@@ -3326,6 +4965,14 @@
   [
    "이 프로젝트의 산출물 {0}개 {1}",
    "{0} outputs of this project {1}"
+  ],
+  [
+   "이 프로젝트의 산출물 {0}개 · 프로젝트 원칙 {1}",
+   "{0} outputs of this project · project principles {1}"
+  ],
+  [
+   "이 주제의 산출물 {0}개 · 프로젝트 원칙 {1}",
+   "{0} outputs of this topic · project principles {1}"
   ],
   [
    "내 PC 폴더 올리기 — {0}",
@@ -4048,6 +5695,34 @@
    "Reference · {0}"
   ],
   [
+   "할 일 {0}건",
+   "{0} open"
+  ],
+  [
+   "지난 건 {0}",
+   "Past cases {0}"
+  ],
+  [
+   "병목 · {0}",
+   "Bottleneck · {0}"
+  ],
+  [
+   "→ 지금 {0}",
+   "→ now {0}"
+  ],
+  [
+   "{0} · 바깥",
+   "{0} · outside"
+  ],
+  [
+   "{0}명 → {1}명",
+   "{0} → {1} people"
+  ],
+  [
+   "보통 {0}({1})",
+   "Typical {0} ({1})"
+  ],
+  [
    "{0}(소유)",
    "{0} (owner)"
   ],
@@ -4136,6 +5811,14 @@
    " and {0} more"
   ],
   [
+   "파일 {0}개 · 폴더 {1}개",
+   "{0} files · {1} folders"
+  ],
+  [
+   "{0}개 더 보기",
+   "{0} more"
+  ],
+  [
    "파일 {0}개",
    "{0} files"
   ],
@@ -4154,6 +5837,26 @@
   [
    "{0}개 지움",
    "{0} removed"
+  ],
+  [
+   "실행 {0}건",
+   "{0} runs"
+  ],
+  [
+   "{0} 기다림",
+   "{0} waiting"
+  ],
+  [
+   "{0}건 · {1}",
+   "{0} · {1}"
+  ],
+  [
+   "기록 {0}건",
+   "{0} records"
+  ],
+  [
+   "할 일 {0}",
+   "{0} open"
   ],
   [
    "나: {0}",
@@ -4226,6 +5929,14 @@
   [
    "참조 {0}",
    "Reference {0}"
+  ],
+  [
+   "보통 {0}",
+   "Typical {0}"
+  ],
+  [
+   "{0} 지움",
+   "deleted {0}"
   ],
   [
    "시작{0}",
@@ -4354,6 +6065,26 @@
   [
    "시작할 수 있는 프로세스 {0}개",
    "{0} processes you can start"
+  ],
+  [
+   "회사 프로세스 지도의 프로세스 {0}개",
+   "{0} processes on the company process map"
+  ],
+  [
+   "일 {0}개",
+   "{0} steps"
+  ],
+  [
+   "회사 프로세스 지도의 프로세스 {0}개 중 {1}개 — 나머지는 지도에서",
+   "{1} of the {0} processes on the company process map — the rest on the map"
+  ],
+  [
+   "'{0}' 프로세스 한 건 시작해 줘",
+   "Start a case of the '{0}' process"
+  ],
+  [
+   "{0} 지도에서 보기",
+   "See {0} on the map"
   ],
   [
    "'{0}' 프로세스 보여줘",
@@ -6624,10 +8355,6 @@
    "{0} asked: \"{1}\" · routing model {2}%"
   ],
   [
-   "그룹 대화는 {0}명까지예요.",
-   "A group conversation has at most {0} people."
-  ],
-  [
    "{0}님은 더 이상 팀원이 아니에요.",
    "{0} is no longer a teammate."
   ],
@@ -7120,6 +8847,10 @@
    "PC offline · {0}"
   ],
   [
+   "끊김 · {0}",
+   "Cut off · {0}"
+  ],
+  [
    "내 PC · {0}",
    "My PC · {0}"
   ],
@@ -7194,9 +8925,970 @@
   [
    "공유한 파일 {0}개를 ‘{1}’ 폴더에 넣을까요?",
    "Add {0} shared file(s) to the ‘{1}’ folder?"
+  ],
+  [
+   "첨부 {0}개 공유 중",
+   "{0} attachments shared"
+  ],
+  [
+   "첨부 파일도 공유 ({0}개)",
+   "Share the files too ({0})"
+  ],
+  [
+   "「{0}」에 공유했어요",
+   "Shared to “{0}”"
+  ],
+  [
+   "앞으로 {0}도 이 방에 올려요",
+   "From now on, {0} goes to this room too"
+  ],
+  [
+   "앞으로 {0}도 이 방에 올려요.",
+   "From now on, {0} goes to this room too."
+  ],
+  [
+   "{0}이라 저절로 올라갔어요",
+   "Posted automatically: {0}"
+  ],
+  [
+   "「{0}」에는 보낸 사람 · 제목 · 날짜 · 첨부 이름만 보여요.",
+   "“{0}” sees only the sender, subject, date and attachment names."
+  ],
+  [
+   "「{0}」에는 보낸 사람 · 제목 · 날짜와 본문이 보여요.",
+   "“{0}” sees the sender, subject, date and the body."
+  ],
+  [
+   "첨부 파일 {0}개도 열 수 있어요.",
+   "They can open the {0} attachments too."
+  ],
+  [
+   "한 번에 {0}명까지 넣을 수 있어요. 나머지는 방을 만든 뒤 초대해 주세요.",
+   "Up to {0} people at a time. Invite the rest once the room is made."
+  ],
+  [
+   "한 번에 {0}명까지 초대할 수 있어요.",
+   "Up to {0} people can be invited at a time."
+  ],
+  [
+   "서버가 잠시 응답하지 않아 다시 보내는 중이에요 · {0}번째 · 「{1}」",
+   "The server isn't answering for a moment — sending again · try {0} · “{1}”"
+  ],
+  [
+   "보내지 못했어요 — {0}",
+   "Couldn't send — {0}"
+  ],
+  [
+   "서버가 응답하지 못했어요 ({0}).",
+   "The server didn't answer ({0})."
+  ],
+  [
+   "서버가 잠시 응답하지 않아 다시 보내는 중이에요 · {0}번째",
+   "The server isn't answering for a moment — sending again · try {0}"
+  ],
+  [
+   "{0} · 입력창에 다시 넣어 두었어요",
+   "{0} · Put back in the box"
+  ],
+  [
+   "서버가 잠시 응답하지 않았어요 ({0})",
+   "The server didn't answer for a moment ({0})"
+  ],
+  [
+   "「{0}」",
+   "“{0}”"
+  ],
+  [
+   "{0}의 PC 에서",
+   "On {0}'s PC"
+  ],
+  [
+   "저장 안 한 변경 {0}",
+   "{0} unsaved"
+  ],
+  [
+   "마지막 올림 {0}",
+   "Last pushed {0}"
+  ],
+  [
+   "돌려 달라는 요청 · {0}",
+   "Asked back · {0}"
+  ],
+  [
+   "돌려 달라는 요청 · {0} · {1}",
+   "Asked back · {0} · {1}"
+  ],
+  [
+   "{0} 님에게 돌려 달라고 했어요",
+   "Asked {0} for it back"
+  ],
+  [
+   "{0} 님에게 돌려 달라고 했어요.",
+   "Asked {0} for it back."
+  ],
+  [
+   "{0} 님이 이 변형을 고치는 중이에요",
+   "{0} is changing this variation"
+  ],
+  [
+   "{0} 님이 고치는 중이에요 — 마지막으로 저장된 내용을 보여 줘요.",
+   "{0} is changing it — showing what was last saved."
+  ],
+  [
+   "작업본을 보관했어요 — git 이 싣지 않는 파일 {0}개는 서버에 따로 남겨 두었어요",
+   "The working copy is put away — {0} files git does not carry were kept aside on the server"
+  ],
+  [
+   "작업본을 보관했어요 — git 이 싣지 않는 파일 {0}개는 서버에 따로 남겨 두었어요.",
+   "The working copy is put away — {0} files git does not carry were kept aside on the server."
+  ],
+  [
+   "{0}일 남음",
+   "{0} days left"
+  ],
+  [
+   "서버 브라우저: {0}",
+   "Server browser: {0}"
+  ],
+  [
+   "프로젝트 원칙 · {0}",
+   "Project principles · {0}"
+  ],
+  [
+   "자동으로 빠지는 것 {0}개",
+   "{0} left out automatically"
+  ],
+  [
+   "직접 뺀 것 {0}개",
+   "{0} left out by you"
+  ],
+  [
+   "git 저장소예요(원격 {0}) — .git 과 지난 이력은 빼고, 지금 있는 파일만 올려요",
+   "It's a git repository (remote {0}) — .git and its past history are left out; only the files as they are now go up"
+  ],
+  [
+   "파일이 {0}개가 넘어요 — 한 번에 {1}개까지 올릴 수 있어요",
+   "More than {0} files — up to {1} can go up at once"
+  ],
+  [
+   "파일이 {0}개예요 — 한 번에 {1}개까지 올릴 수 있어요",
+   "{0} files — up to {1} can go up at once"
+  ],
+  [
+   "한 번에 올릴 수 있는 크기({0})를 넘어요 — {1}",
+   "Over the size one upload can take ({0}) — {1}"
+  ],
+  [
+   "‘{0}’ main 에 {1}/ 그대로 올라가요",
+   "Goes up to ‘{0}’ main as {1}/"
+  ],
+  [
+   "‘{0}’ main 에 그대로 올라가요",
+   "Goes up to ‘{0}’ main as it is"
+  ],
+  [
+   "폴더 {0}곳",
+   "{0} folder(s)"
+  ],
+  [
+   "읽지 못한 것 {0}개 — 올리지 않아요",
+   "{0} could not be read — they don't go up"
+  ],
+  [
+   "올리는 중… {0} / {1}",
+   "Uploading… {0} / {1}"
+  ],
+  [
+   "‘{0}’ 폴더는 만들었지만 다 올리지 못했어요 — {1}",
+   "Created ‘{0}’ but couldn't upload everything — {1}"
+  ],
+  [
+   "‘{0}’ 폴더를 만들었지만 다 올리지 못했어요 — {1}",
+   "Created ‘{0}’ but couldn't upload everything — {1}"
+  ],
+  [
+   "폴더를 살피는 중… 파일 {0}개",
+   "Looking through the folder… {0} files"
+  ],
+  [
+   "서버가 받지 않은 것 {0}개({1})",
+   "{0} not taken by the server ({1})"
+  ],
+  [
+   "서버가 받지 않은 것 {0}개",
+   "{0} not taken by the server"
+  ],
+  [
+   "파일 {0}개를 올린 뒤 멈췄어요 — {1}",
+   "Stopped after uploading {0} files — {1}"
+  ],
+  [
+   "큰 파일 — {0} 넘는 파일은 올리지 않아요",
+   "Large files — files over {0} don't go up"
+  ],
+  [
+   "작업실을 열지 못했어요 — {0}",
+   "Couldn't open the workroom — {0}"
+  ],
+  [
+   "그만뒀어요 — 파일 {0}개는 올라갔어요",
+   "Stopped — {0} files went up"
+  ],
+  [
+   "‘{0}’ 폴더를 만들고 그만뒀어요 — 파일 {1}개는 올라갔어요",
+   "Created ‘{0}’ and stopped — {1} files went up"
+  ],
+  [
+   "원본에 반영 요청 — 템플릿 「{0}」",
+   "Request a merge into the original — template “{0}”"
+  ],
+  [
+   "{0}개 보내기",
+   "Send {0}"
+  ],
+  [
+   "전용 작업 공간 · 바뀐 것 {0}건",
+   "Own workspace · {0} changed"
+  ],
+  [
+   "프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{0}/」에만 남아요 · 이 폴더는 그대로예요",
+   "Each project gets its own workspace; its outputs stay only in that project’s “{0}/” · this folder stays as it is"
+  ],
+  [
+   "— 템플릿 「{0}」의 {1} 에서 시작했어요. 결과물은 「{2}/」에만 남고 템플릿에는 통째로 반영하지 않아요. 고친 템플릿 파일만 「원본에 반영 요청」으로 보내요.",
+   "— started from {1} of the template “{0}”. Outputs stay only in “{2}/” and are never merged into the template whole. Send only the template files you fixed with “Request a merge into the original”."
+  ],
+  [
+   " · 보낸 요청 {0}건",
+   " · {0} requests sent"
+  ],
+  [
+   "템플릿 「{0}」 주인에게 반영 요청을 보냈어요 · {1} · 결과물은 이 프로젝트에만 남아요",
+   "Merge request sent to the owner of the template “{0}” · {1} · the outputs stay in this project"
+  ],
+  [
+   "템플릿 주인에게 반영 요청을 보냈어요 · {0}개 파일",
+   "Merge request sent to the template's owner · {0} files"
+  ],
+  [
+   "템플릿 {0} 열기",
+   "Open the template {0}"
+  ],
+  [
+   "저장했어요 · {0}",
+   "Saved · {0}"
+  ],
+  [
+   "저장됨 {0}",
+   "Saved {0}"
+  ],
+  [
+   "저장했어요 — {0}",
+   "Saved — {0}"
+  ],
+  [
+   "저장하지 못했어요 — {0} · 눌러서 다시 시도",
+   "Couldn't save — {0} · Click to try again"
+  ],
+  [
+   "저장하지 못했어요 — {0}",
+   "Couldn't save — {0}"
+  ],
+  [
+   "편집기가 {0}초 안에 저장을 마치지 못했어요",
+   "The editor didn't finish saving within {0} seconds"
+  ],
+  [
+   "편집기가 문서를 올리지 못했어요 ({0})",
+   "The editor couldn't upload the document ({0})"
+  ],
+  [
+   "닫기 전에 「{0}」의 고친 내용을 저장할까요? 저장하지 않고 닫으면 고친 내용이 사라져요.",
+   "Save your edits to “{0}” before closing? Closing without saving drops them."
+  ],
+  [
+   "편집기와 연결이 끊겨 「{0}」의 고친 내용을 지금은 저장할 수 없어요. 닫으면 저장하지 않은 내용이 사라져요 — 필요한 부분은 먼저 복사해 두세요.",
+   "The editor lost its connection, so your edits to “{0}” can't be saved right now. Closing drops anything unsaved — copy what you need first."
+  ],
+  [
+   "「{0}」 이름으로 저장 중…",
+   "Saving as “{0}”…"
+  ],
+  [
+   "「{0}」 이름으로 저장했어요 · 이 대화에 새 파일로 남았어요",
+   "Saved as “{0}” · it’s a new file in this conversation"
+  ],
+  [
+   "다른 이름으로 저장하지 못했어요: {0}",
+   "Couldn't save under another name: {0}"
+  ],
+  [
+   "'{0}' 패널에 반영하지 못했어요: {1}",
+   "Couldn't apply it to the '{0}' panel: {1}"
+  ],
+  [
+   "'{0}' 패널에 반영하지 못했어요 ({1})",
+   "Couldn't apply it to the '{0}' panel ({1})"
+  ],
+  [
+   "'{0}' 패널에 반영하지 못했어요",
+   "Couldn't apply it to the '{0}' panel"
+  ],
+  [
+   "저장하지 못했어요 — {0}. 한 번 더 닫으면 저장하지 않고 닫아요.",
+   "Couldn't save — {0}. Close again to close without saving."
+  ],
+  [
+   "다른 이름으로 저장하지 못했어요 — {0}",
+   "Couldn't save under another name — {0}"
+  ],
+  [
+   "{0}님께 보낼 메시지",
+   "Message to {0}"
+  ],
+  [
+   "물어보기를 누르기 전에는 아무에게도 보내지 않아요. {0}님과의 1:1 대화방에 내 이름으로 보내요.",
+   "Nothing is sent until you press Ask. It goes to your one-to-one conversation with {0}, in your name."
+  ],
+  [
+   "항목 {0}",
+   "Item {0}"
+  ],
+  [
+   "「{0}」의 빈칸 {1}곳을 채워 새 판으로 저장했어요.",
+   "Filled {1} blanks in \"{0}\" and saved it as a new version."
+  ],
+  [
+   "「{0}」의 빈칸 {1}곳을 채워 새 판으로 저장했어요. 채우지 못한 항목: {2}",
+   "Filled {1} blanks in \"{0}\" and saved it as a new version. Not filled: {2}"
+  ],
+  [
+   "「{0}」에서 채울 빈칸을 찾지 못했어요. 값을 직접 넣어 주세요.",
+   "No blanks to fill were found in \"{0}\". Put the values in yourself."
+  ],
+  [
+   "「{0}」은 직접 채워 주세요.",
+   "Please fill in \"{0}\" yourself."
+  ],
+  [
+   "메일 답장 초안의 빈칸 {0}곳도 채웠어요. 직접 보내 주세요.",
+   "Also filled {0} blanks in the mail reply draft. Send it yourself."
+  ],
+  [
+   "{0}님께 메신저로 물어볼까요?",
+   "Ask {0} on the messenger?"
+  ],
+  [
+   "{0}님께 메신저로 물어봤어요. 답을 기다리고 있어요.",
+   "Asked {0} on the messenger. Waiting for the answer."
+  ],
+  [
+   "{0}님이 답했어요.",
+   "{0} answered."
+  ],
+  [
+   "{0}님이 답했어요",
+   "{0} answered"
+  ],
+  [
+   "{0}님이 모른다고 했어요.",
+   "{0} doesn't know."
+  ],
+  [
+   "{0}님이 모른다고 했어요",
+   "{0} doesn't know"
+  ],
+  [
+   "{0}님이 아직 답하지 않았어요",
+   "{0} hasn't answered yet"
+  ],
+  [
+   "{0}님이 물어봤어요 · AI 가 대신 묻는 중",
+   "{0} asked you something (AI asking for them)"
+  ],
+  [
+   "「{0}」은 문서라 바로 채우지 않았어요. 값을 확인하고 「문서에 채우기」를 누르면 에이전트가 이 문서만 채워요.",
+   "\"{0}\" is a document, so it was not filled right away. Check the values and press \"Fill the document\" — the agent fills only this document."
+  ],
+  [
+   "에이전트가 「{0}」을 채우고 있어요.",
+   "The agent is filling \"{0}\"."
+  ],
+  [
+   "에이전트가 「{0}」을 채웠어요. 새 판을 확인해 주세요.",
+   "The agent filled \"{0}\". Check the new version."
+  ],
+  [
+   "「{0}」을 채우지 못했어요. 값을 직접 넣어 주세요.",
+   "\"{0}\" could not be filled. Put the values in yourself."
+  ],
+  [
+   "「{0}」이 그사이 바뀌어 채우지 못했어요. 값을 직접 넣어 주세요.",
+   "\"{0}\" changed meanwhile, so it was not filled. Put the values in yourself."
+  ],
+  [
+   "· 빼고 보내요({0})",
+   "· left out ({0})"
+  ],
+  [
+   "안 올린 저장 지점 {0}",
+   "{0} saved, not pushed"
+  ],
+  [
+   "확인이 필요한 파일 {0}개는 올리지 않았어요 — 비밀로 보이는 내용 · 링크 · 큰 파일은 이 PC 에만 둬요.",
+   "{0} files to check were not pushed — what looks secret, links and large files stay on this PC."
+  ],
+  [
+   "이 PC 에만 있던 파일 {0}개는 앱 휴지통에 30일 남겨 둬요.",
+   "{0} files that were only on this PC stay in the app's trash for 30 days."
+  ],
+  [
+   "이어 붙일 수 없던 변경은 「{0}」 변형으로 올렸어요.",
+   "Changes that could not go on were pushed as the variation \"{0}\"."
+  ],
+  [
+   "{0}에 지금 올려 달라고 했어요",
+   "Asked {0} to push now"
+  ],
+  [
+   "{0}에서 있는 그대로 올리고 돌려놓는 중이에요 — 끝나면 보관 중이 돼요",
+   "{0} is pushing it as it is and giving it back — it is put away when done"
+  ],
+  [
+   "{0}에서 작업 중이에요 — 그 PC 에서 돌려놓거나 변형 화면에서 「여기로 가져오기」를 눌러 주세요.",
+   "Being worked on on {0} — give it back there, or press \"Bring it here\" on the variation."
+  ],
+  [
+   "{0} 님이 고치는 중이에요.",
+   "{0} is changing it."
+  ],
+  [
+   "{0} 님이 바꿈",
+   "changed by {0}"
+  ],
+  [
+   "커밋에 적힌 이름 · {0}",
+   "Name in the commit · {0}"
+  ],
+  [
+   "그 밖에 {0}개",
+   "{0} more"
+  ],
+  [
+   "확인이 필요한 파일이 {0}개 있어요 — 이 PC 에서는 이름이 대소문자(또는 한글 조합)만 다른 두 파일을 하나의 파일로 인식해 어느 쪽을 수정했는지 알 수 없어 올리지 않았어요. 파일은 이 PC 에 그대로 두고, 돌려놓으면 앱 휴지통에 남겨요.",
+   "{0} files need a check — this PC sees two names that differ only in case (or in how Hangul is composed) as one file, so which one was changed is not known and it was not pushed. It stays on this PC as it is; when you give it back, it stays in the app's trash."
+  ],
+  [
+   "{0}의 작업본 폴더에서 터미널이나 프로그램이 열려 있어 가져오지 못했어요 — 열려 있는 터미널이나 프로그램을 닫은 뒤 다시 「여기로 가져오기」를 눌러 주세요.",
+   "A terminal or program is open in the working copy's folder on {0}, so it could not be brought here — close it, then press \"Bring it here\" again."
+  ],
+  [
+   "{0}의 작업본이 다른 가지로 바뀌어 있어 가져오지 못했어요 — 해당 PC 의 터미널에서 원래 가지로 돌아간 뒤 다시 눌러 주세요.",
+   "The working copy on {0} is on another branch, so it could not be brought here — go back to its branch in a terminal on that PC, then press it again."
+  ],
+  [
+   "{0}에서 작업본을 돌려놓지 못했어요 — 잠시 뒤에 다시 「여기로 가져오기」를 눌러 주세요.",
+   "{0} could not give the working copy back — press \"Bring it here\" again in a moment."
+  ],
+  [
+   "{0}의 작업본에 확인이 필요한 파일이 있어 가져오지 못했어요. 그 PC 에서 파일을 확인한 뒤 돌려놓아 주세요.",
+   "The working copy on {0} has files to check, so it could not be brought here. Check them on that PC, then give it back."
+  ],
+  [
+   "이 PC 의 작업본을 그대로 올리고 이 PC 에서 치울까요? 확인이 필요한 파일({0})은 어느 쪽을 수정했는지 알 수 없어 올리지 않고, 앱 휴지통에 30일 동안 보관해요.",
+   "Push this PC's working copy as it is and take it off this PC? The files to check ({0}) are not pushed, since which one was changed is not known; they stay in the app's trash for 30 days."
+  ],
+  [
+   "확인이 필요한 파일({0})은 앱 휴지통에 30일 동안 남아 있어요.",
+   "The files to check ({0}) stay in the app's trash for 30 days."
+  ],
+  [
+   "{0}의 작업본에서 병합(cherry-pick · revert · rebase)이 끝나지 않아 가져오지 못했어요 — 그 PC 의 터미널에서 마치거나 취소한 뒤 다시 「여기로 가져오기」를 눌러 주세요.",
+   "A merge (cherry-pick, revert or rebase) is unfinished in the working copy on {0}, so it could not be brought here — finish or abort it in a terminal on that PC, then press \"Bring it here\" again."
+  ],
+  [
+   "서버에 올라가지 않은 커밋 {0}개를 이 PC에 30일 동안 보관해요.",
+   "{0} commit(s) that never reached the server are kept on this PC for 30 days."
+  ],
+  [
+   "프로젝트로 옮겼어요 · {0}",
+   "Moved to a project · {0}"
+  ],
+  [
+   "{0}님이 AI 답 「{1}」을 공유했어요",
+   "{0} shared an AI answer \"{1}\""
+  ],
+  [
+   "{0}님이 AI 답 「{1}」를 공유했어요",
+   "{0} shared an AI answer \"{1}\""
+  ],
+  [
+   "「{0}」에 있는 사람들에게 이 답의 글만 보내요. 작업 공간 파일 경로와 서명된 주소 · 저장소 주소는 파일 이름만 남기고 빼요. 일반 웹 주소는 그대로 보내요.",
+   "Only the words of this answer go to the people in \"{0}\". Workspace file paths and signed or storage addresses go as file names only. Ordinary web addresses go as they are."
+  ],
+  [
+   "글이 길어서 앞부분 {0}자만 보내요.",
+   "It is long: only the first {0} characters go."
+  ],
+  [
+   "대화방 {0}곳에 공유했어요",
+   "Shared in {0} rooms"
+  ],
+  [
+   "「{0}」 외 {1}곳에 공유했어요",
+   "Shared in \"{0}\" and {1} more"
+  ],
+  [
+   "템플릿 「{0}」으로 시작해요",
+   "Started from the template \"{0}\""
+  ],
+  [
+   "템플릿 「{0}」로 시작해요",
+   "Started from the template \"{0}\""
+  ],
+  [
+   "확인이 필요한 파일 {0}개는 빼고 올려요",
+   "{0} files to check are left out"
+  ],
+  [
+   "스킬을 등록할까요? · {0}",
+   "Register this skill? · {0}"
+  ],
+  [
+   "폴더를 올릴까요? · {0}",
+   "Upload this folder? · {0}"
+  ],
+  [
+   "{0}분 뒤에 사라져요",
+   "Goes away in {0} min"
+  ],
+  [
+   "옮기면 이 대화(메시지 {0}개)는 프로젝트 「{1}」에서만 볼 수 있어요. 채팅 목록과 전체 대화에서는 사라져요.",
+   "Once moved, this conversation ({0} messages) can be seen only in the project \"{1}\". It disappears from the chat list and the whole chat."
+  ],
+  [
+   "만들면 이 대화(메시지 {0}개)를 새 프로젝트로 옮겨요. 옮긴 대화는 그 프로젝트에서만 볼 수 있고, 채팅 목록과 전체 대화에서는 사라져요.",
+   "Making it moves this conversation ({0} messages) into the new project. It can then be seen only in that project and disappears from the chat list and the whole chat."
+  ],
+  [
+   "이 프로젝트는 공유 폴더 「{0}」를 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 {1}명({2})도 볼 수 있어요.",
+   "This project works in the shared folder \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
+  ],
+  [
+   "프로젝트 「{0}」로 옮겼어요 · 채팅 목록에서는 빠졌어요",
+   "Moved to the project \"{0}\" · it left the chat list"
+  ],
+  [
+   "프로젝트 「{0}」으로 옮겼어요 · 채팅 목록에서는 빠졌어요",
+   "Moved to the project \"{0}\" · it left the chat list"
+  ],
+  [
+   "이 대화는 프로젝트 「{0}」로 옮겼어요",
+   "This conversation moved to the project \"{0}\""
+  ],
+  [
+   "이 대화는 프로젝트 「{0}」으로 옮겼어요",
+   "This conversation moved to the project \"{0}\""
+  ],
+  [
+   "채팅에서 옮겨 온 대화예요 · 메시지 {0}개",
+   "A conversation moved from the chat · {0} messages"
+  ],
+  [
+   "구성원 {0}명",
+   "{0} members"
+  ],
+  [
+   "공유 폴더 「{0}」",
+   "Shared folder \"{0}\""
+  ],
+  [
+   "템플릿 「{0}」의 전용 작업 공간",
+   "Template \"{0}\" — its own workspace"
+  ],
+  [
+   "「{0}」로 옮기기",
+   "Move to \"{0}\""
+  ],
+  [
+   "「{0}」으로 옮기기",
+   "Move to \"{0}\""
+  ],
+  [
+   "대화(메시지 {0}개)를 이 프로젝트로 옮겼어요",
+   "Moved the conversation ({0} messages) to this project"
+  ],
+  [
+   "· 메시지 {0}개",
+   "· {0} messages"
+  ],
+  [
+   "이 프로젝트는 공유 폴더 「{0}」을 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 {1}명({2})도 볼 수 있어요.",
+   "This project works in the shared folder \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
+  ],
+  [
+   "이 대화는 프로젝트 「{0}」로 옮겼어요 · 보낸 말은 입력창에 다시 넣었어요",
+   "This conversation moved to the project \"{0}\" · what you sent is back in the box"
+  ],
+  [
+   "이 대화는 프로젝트 「{0}」으로 옮겼어요 · 보낸 말은 입력창에 다시 넣었어요",
+   "This conversation moved to the project \"{0}\" · what you sent is back in the box"
+  ],
+  [
+   "이 대화는 프로젝트 「{0}」로 옮겼어요 · 그 대화를 열면 보낸 말이 입력창에 다시 들어가요",
+   "This conversation moved to the project \"{0}\" · open it and what you sent will be back in the box"
+  ],
+  [
+   "이 대화는 프로젝트 「{0}」으로 옮겼어요 · 그 대화를 열면 보낸 말이 입력창에 다시 들어가요",
+   "This conversation moved to the project \"{0}\" · open it and what you sent will be back in the box"
+  ],
+  [
+   "‘{0}’에 정리",
+   "File in ‘{0}’"
+  ],
+  [
+   "추천 · 확신도 {0}%",
+   "Suggested · {0}% sure"
+  ],
+  [
+   "새 폴더를 만들어 정리: {0}",
+   "Create a new folder and file it: {0}"
+  ],
+  [
+   "{0} 메뉴 열기",
+   "Open the menu of {0}"
+  ],
+  [
+   "Classic 정의 {0}개를 지도로 옮겼어요(다시 옮김 {1}개) — 「제안」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.",
+   "Moved Classic definitions onto the map: {0} ({1} moved again) — at the \"Suggest\" stage. Look at them as BPMN, set the lanes, then adopt."
+  ],
+  [
+   "저장했어요. 이 프로세스가 이 일의 「누가」를 따로 정해 두어서, 그것도 「{0}」로 맞췄어요 — 「고친 기록」에 한 줄 남아요.",
+   "Saved. This process sets who does this step on its own, so it was set to \"{0}\" there too — one line in \"Edits\"."
+  ],
+  [
+   "회사 기본을 바꾸면 「{0}」 역할이 있는 모든 프로세스에 적용돼요(프로세스에서 따로 정한 것은 빼고).",
+   "Changing the company default applies to every process with the \"{0}\" role (except processes that set their own)."
+  ],
+  [
+   "{0} 점검을 다시 걸었어요 — 지금 경고 {1}개를 보고 다시 확인해 주세요.",
+   "{0} The check ran again — read the {1} warnings now and confirm again."
+  ],
+  [
+   "결과가 너무 많아 일부만 남았어요 — {0}개는 결과를 볼 수 없어요.",
+   "Too many results, so only some were kept — {0} have no result to show."
+  ],
+  [
+   "{0} — 앞선 정의(그 전에 시작한 건 · 그때의 지도가 써요)",
+   "{0} — earlier definition (used by cases started before it and by the map of that time)"
+  ],
+  [
+   "재료는 {0}개까지 넣어요 — 하나를 빼고 넣어 주세요.",
+   "Up to {0} materials — take one out first."
+  ],
+  [
+   "{0}개는 정의가 바뀌었지만 그대로 뒀어요.",
+   "{0} changed but were left as they were."
+  ],
+  [
+   "「{0}」에 맞는 정의가 없어요.",
+   "No definition matches \"{0}\"."
+  ],
+  [
+   "{0}개는 이미 옮겨져 있어요.",
+   "{0} were on the map already."
+  ],
+  [
+   "{0}개는 옮기지 못했어요.",
+   "{0} couldn't be moved."
+  ],
+  [
+   "레인 「{0}」 설정 열기",
+   "Open the \"{0}\" lane settings"
+  ],
+  [
+   "{0}개를 옮겼어요",
+   "Moved {0}"
+  ],
+  [
+   "{0} — 눌러서 레인 설정",
+   "{0} — press for lane settings"
+  ],
+  [
+   "폴더 {0}",
+   "Folders {0}"
+  ],
+  [
+   "레인 {0} · 단계 {1}",
+   "Lanes {0} · steps {1}"
+  ],
+  [
+   "맡을 사람 없는 레인 {0}",
+   "Lanes with nobody assigned: {0}"
+  ],
+  [
+   "지금 돌릴 수 있는 컴퓨터 {0}대",
+   "Computers that can run it now: {0}"
+  ],
+  [
+   "저장했어요. {0}새로 시작하는 건부터 이 설정으로 가요. 진행 중인 건은 시작할 때의 레인 그대로예요.",
+   "Saved. {0}New cases use this setting from now. Cases in progress keep the lanes they started with."
+  ],
+  [
+   "「{0}」의 레인(역할)마다 누가 하는지, 어떤 에이전트를 어떤 순서로 쓰는지, 어떤 템플릿 폴더를 보는지 정해요.",
+   "For each lane (role) of \"{0}\", choose who does the work, which agents in what order, and which template folders to refer to."
+  ],
+  [
+   "· 폴더 {0}",
+   "· folders {0}"
+  ],
+  [
+   "「{0}」 역할이 나오는 모든 프로세스의 기본이 돼요. 프로세스에서 따로 정한 것이 먼저예요.",
+   "Becomes the default in every process with the \"{0}\" role. A process's own setting comes first."
+  ],
+  [
+   "「{0}」의 모든 레인이 함께 봐요",
+   "All lanes of \"{0}\" refer to them"
+  ],
+  [
+   "{0}이 함께 봐요",
+   "{0} refer to them"
+  ],
+  [
+   "「{0}」의 모든 레인",
+   "all lanes of \"{0}\""
+  ],
+  [
+   "{0} 빼기",
+   "Remove {0}"
+  ],
+  [
+   "「{0}」는 1순위로 못 둬요 — 2순위부터 둘 수 있어요.",
+   "\"{0}\" can't be first — it can be second or later."
+  ],
+  [
+   "「{0}」에서 누가 하는지 · 에이전트 우선순위 · 템플릿 폴더",
+   "In \"{0}\": who does it · agent priority · template folders"
+  ],
+  [
+   "회사 기본 — 누가 하는지 · 에이전트 우선순위 · 템플릿 폴더",
+   "Company default — who does it · agent priority · template folders"
+  ],
+  [
+   "레인 「{0}」 설정을 따라요 — 이 일만 다르게 하려면 고르세요.",
+   "Follows the \"{0}\" lane setting — choose to make this step differ."
+  ],
+  [
+   "레인 「{0}」 설정보다 이것이 먼저예요.",
+   "This comes before the \"{0}\" lane setting."
+  ],
+  [
+   "레인 「{0}」 설정",
+   "\"{0}\" lane settings"
+  ],
+  [
+   "{0} 항목 빼기",
+   "Remove {0} item"
+  ],
+  [
+   "{0} 더하기",
+   "Add {0}"
+  ],
+  [
+   "· 다음 일 {0}",
+   "· next {0}"
+  ],
+  [
+   "· 앞 일 {0}",
+   "· before {0}"
+  ],
+  [
+   "사람 {0}명",
+   "{0} people"
+  ],
+  [
+   "에이전트 {0}번",
+   "agent {0}×"
+  ],
+  [
+   "멈춤 {0}곳",
+   "{0} stops"
+  ],
+  [
+   "예상 {0}",
+   "est. {0}"
+  ],
+  [
+   "약 {0}시간 {1}분",
+   "~{0}h {1}m"
+  ],
+  [
+   "약 {0}시간",
+   "~{0} hrs"
+  ],
+  [
+   "약 {0}일",
+   "~{0} days"
+  ],
+  [
+   "{0} / {1} 단계",
+   "Step {0} / {1}"
+  ],
+  [
+   "{0} 건너뜀 — {1}",
+   "{0} skipped — {1}"
+  ],
+  [
+   "경고 {0}개를 봤고, 그래도 채택해요 — 까닭이 결정 기록에 남아요",
+   "I saw the {0} warnings and adopt anyway — the reason goes into the decision log"
+  ],
+  [
+   "경고 {0}개를 보고 채택: {1}",
+   "Adopted after seeing {0} warnings: {1}"
+  ],
+  [
+   "{0} · 단계 {1}개",
+   "{0} · {1} steps"
+  ],
+  [
+   "단계 {0}개",
+   "{0} steps"
+  ],
+  [
+   "{0}대로 새 프로세스를 그려 줘",
+   "Draw a new process following {0}"
+  ],
+  [
+   "재료 {0}개와 함께",
+   "With {0} materials"
+  ],
+  [
+   "{0} · 그리기 전에 미리 보여 줘요",
+   "{0} · previewed before it is drawn"
+  ],
+  [
+   "— 한 번에 {0}개까지",
+   "— up to {0} at a time"
+  ],
+  [
+   "{0}개 골랐어요 — 한 번에 {1}개까지",
+   "{0} chosen — up to {1} at a time"
+  ],
+  [
+   "단계 {0} · 길 {1}",
+   "{0} steps · {1} ways"
+  ],
+  [
+   "· 역할 {0}",
+   "· roles {0}"
+  ],
+  [
+   "· 에이전트 단계 {0}",
+   "· agent steps {0}"
+  ],
+  [
+   "에이전트가 채우지 못한 완료 기준 {0}개",
+   "Definition-of-done items the agent did not meet: {0}"
+  ],
+  [
+   "완료 기준 {0}개를 아직 체크하지 않았어요. 그래도 낼까요?",
+   "Definition-of-done items not checked yet: {0}. Submit anyway?"
+  ],
+  [
+   "Classic 정의 {0}개를 지도로 옮겼어요 — 「제안」 단계예요. BPMN 으로 보고 레인을 정한 뒤 채택하세요.",
+   "Moved Classic definitions onto the map: {0} — at the \"Suggest\" stage. Look at them as BPMN, set the lanes, then adopt."
+  ],
+  [
+   "{0} · 담당자의 컴퓨터",
+   "{0} · the assignee's computer"
+  ],
+  [
+   "살펴볼 레인 {0}",
+   "Lanes to look at: {0}"
+  ],
+  [
+   "모두{0}",
+   "All{0}"
+  ],
+  [
+   "{0} 꺼짐",
+   "{0} off"
+  ],
+  [
+   "모두 꺼짐",
+   "All off"
+  ],
+  [
+   "「{0}」 레인은 AI 가 끝까지 하는데, 완료 기준을 못 채우면 넘길 사람이 없어요 — 설정의 팀 · 역할에서 사람을 정해 두세요.",
+   "The \"{0}\" lane is done end to end by AI, but if it misses the definition of done there is nobody to hand it to — set a person under Settings › Team · roles."
+  ],
+  [
+   "참고: {0}",
+   "See also: {0}"
+  ],
+  [
+   "{0}누가 하는지 · 에이전트 우선순위 · 템플릿 폴더",
+   "{0}who does it · agent priority · template folders"
+  ],
+  [
+   "미리 보기 · {0} — 아직 지도는 그대로예요",
+   "Preview · {0} — the map is unchanged so far"
+  ],
+  [
+   "프로세스 폴더 {0}",
+   "Process folders {0}"
+  ],
+  [
+   "일 정의 초안 {0}개",
+   "{0} step definition drafts"
+  ],
+  [
+   "{0} → 업무 에이전트",
+   "{0} → Business agent"
+  ],
+  [
+   "「{0}」의 레인",
+   "\"{0}\" lanes"
+  ],
+  [
+   "「{0}」 레인은 AI 가 끝까지 하는데, 체크포인트를 못 채우면 넘길 사람이 없어요 — 설정의 팀 · 역할에서 사람을 정해 두세요.",
+   "The \"{0}\" lane is done end to end by AI, but if it misses a checkpoint there is nobody to hand it to — set a person under Settings › Team · roles."
+  ],
+  [
+   "체크포인트가 {0}개예요 — 옛 완료 기준을 합치며 늘었어요. {1}개까지로 줄여 주세요(줄이기 전에는 저장하지 않아요).",
+   "There are {0} checkpoints — the old definition of done was folded in. Shorten them to {1} (nothing is saved until then)."
+  ],
+  [
+   "체크포인트 {0}개를 아직 체크하지 않았어요 — 모두 체크해야 낼 수 있어요.",
+   "{0} checkpoints are not ticked yet — tick them all to hand in."
+  ],
+  [
+   "체크포인트가 {0}개라 {1}개까지만 읽어요 — {2}개까지로 줄여 주세요.",
+   "There are {0} checkpoints, so only {1} are read — shorten them to {2}."
+  ],
+  [
+   "「{0}」에 체크포인트(완료 기준)가 없어요.",
+   "\"{0}\" has no checkpoints (definition of done)."
+  ],
+  [
+   "에이전트가 채우지 못한 체크포인트 {0}개",
+   "{0} checkpoints the agent did not meet"
+  ],
+  [
+   "{0}줄",
+   "{0} lines"
+  ],
+  [
+   "PC 앱을 {0} 버전으로 올리면 진행 화면이 보여요",
+   "Update the desktop app to {0} to see the progress screen"
   ]
  ],
  "context": [
+  [
+   "header.top .seg",
+   "프로세스",
+   "Processes"
+  ],
   [
    ".settings p.cap",
    "연결",
@@ -7411,6 +10103,11 @@
    "[data-test=\"share-put\"]",
    "넣기",
    "Add"
+  ],
+  [
+   ".rlist .head .title",
+   "프로세스",
+   "Processes"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

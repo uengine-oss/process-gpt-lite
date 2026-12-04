@@ -51,7 +51,9 @@ async function chatSend(page, text) {
   await page.getByRole('button', { name: '보내기' }).last().click()
 }
 async function share(page, fileName, to, note) {
-  await page.locator(`[aria-label="${fileName} 공유"]`).last().click()
+  // 팀원에게 공유: the card's menu (right-click — no share button on a card since 2026-12-02)
+  await page.locator(`[data-test="file-card"][data-file="${fileName}"] button.file`).last().click({ button: 'right' })
+  await page.locator('[data-test="file-menu-share"]').click()
   const sp = page.locator('.sp')
   // found by the test account's address: other people in the tenant carry the same names
   // (process-gpt's handover runs have their own 이팀장)
@@ -64,11 +66,15 @@ async function share(page, fileName, to, note) {
   await sp.locator('.send').click()
   return sp
 }
-// the newest inbox item with this note
-const inboxItem = (page, note) => page.locator('.mail', { hasText: note }).first()
+// the newest item of 대화 › 나에게 온 것 with this note (the room's own bubble — 2026-11-28)
+async function inboxItem(page, note) {
+  await page.locator('[data-test="msg-chip-forme"]').click()
+  return page.locator('[data-test="forme-item"]', { hasText: note }).first()
+}
 async function openFromInbox(page, note) {
   await openMessenger(page)
-  await inboxItem(page, note).getByRole('button', { name: '편집기에서 열기' }).click()
+  // (its file chip, as in the room: the item has no 「편집기에서 열기」 of its own)
+  await (await inboxItem(page, note)).locator('[data-test="msg-file"]').first().click()
   await expect(page.locator('.sheet iframe')).toBeVisible({ timeout: 30_000 })
 }
 // the open Word document's page in the editor
@@ -85,7 +91,7 @@ async function editAndSave(page, text) {
 }
 async function openDmWith(page, name) {
   await openMessenger(page)
-  await page.locator('.tabs button', { hasText: '대화' }).click()
+  await page.locator('[data-test="msg-chip-all"]').click()
   // by the room's title: the last message under it can name the other person too
   await page.locator('.th').filter({ has: page.locator('.nm > b', { hasText: new RegExp(`^${name}$`) }) }).first().click()
 }
@@ -114,7 +120,7 @@ test('W-00 홍길동이 에이전트와 대화해 견적서와 요청 메모를 
 2) ${MEMO}: 고객 요청 메모. 서가 높이를 낮추고 창가에 열람석을 두고 싶다는 요청.
 두 파일을 만들고 짧게 답해 줘.`)
   await waitFor(async () => (await cardsOf(db, s.hongMain, ESTIMATE)).length && (await cardsOf(db, s.hongMain, MEMO)).length && agentIdle(db, s.hongMain), { timeout: 15 * 60_000 })
-  await expect(hong.locator(`[aria-label="${ESTIMATE} 공유"]`).last()).toBeVisible({ timeout: 30_000 })
+  await expect(hong.locator(`[data-test="file-card"][data-file="${ESTIMATE}"]`).last()).toBeVisible({ timeout: 30_000 })
 })
 
 test('W-01 견적서만 골라 이팀장·박대리에게 공유하면 둘 다 공유 시점 내용으로 열리고, 내용은 한 벌·사본 0개·같은 기준 커밋', async ({ pageAs, db }) => {
@@ -179,7 +185,7 @@ test('W-03 박대리가 이어서 작업하면 전용 작업 대화에서 넘겨
   test.setTimeout(30 * 60_000)
   const [park, hong] = await people(pageAs, 'park', 'hong')
   await openMessenger(park)
-  await inboxItem(park, s.note1).getByRole('button', { name: '이어서 작업' }).click()
+  await (await inboxItem(park, s.note1)).locator('[data-test="msg-continue"]').click()
   await park.waitForURL(/\/projects\/[0-9a-f-]{36}/, { timeout: 30_000 })
   const thread = /projects\/([0-9a-f-]{36})/.exec(park.url())[1]
   expect(`pro:${thread}`, '공유의 작업 대화 = 박대리 브랜치 방').toBe(s.parkRoom)

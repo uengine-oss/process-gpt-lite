@@ -1,7 +1,7 @@
 {
   "name": "process-gpt-lite-desktop",
   "productName": "Process GPT Lite",
-  "version": "0.2.5",
+  "version": "0.2.8",
   "private": true,
   "description": "Process GPT Lite desktop app: a window around a Lite server (company address or a local install)",
   "author": "uEngine",
@@ -19,10 +19,12 @@
     "postinstall": "node scripts/pty-helper.js"
   },
   "devDependencies": {
+    "@electron/fuses": "1.8.0",
     "electron": "45.3.2",
     "electron-builder": "26.18.0"
   },
   "dependencies": {
+    "js-yaml": "^4.1.1",
     "node-pty": "^1.1.0"
   }
 }

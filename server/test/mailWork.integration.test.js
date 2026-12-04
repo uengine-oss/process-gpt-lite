@@ -179,6 +179,9 @@ test('이름: 메일은 「번호_날짜_제목」, 쓸 수 없는 글자는 빼
   assert.deepEqual(MW.outputsOf({ output: { text: '답', worktree: { branch: 'b' } } }).fields, [{ key: 'text', value: '답' }])
   assert.match(MW.resultMarkdown({ activity_name: '견적서 작성' }, { fields: [{ key: 'checkpoints', value: [{ checkpoint: '합계', ok: true, note: '있음' }] }] }, [{ name: '견적서.xlsx', path: '산출물/01_견적서 작성/견적서.xlsx' }], { name: '업무 에이전트' }),
     /^# 견적서 작성\n\n- 한 사람: 업무 에이전트\n\n## 파일\n\n- 견적서.xlsx \(견적서.xlsx\)\n\n## checkpoints\n\n- ✓ 합계 — 있음\n$/)
+  // (체크포인트 하나 — the step's judgement checkpointCheck {met, unmet, notes} reads as the same ✓ · ✗ list)
+  assert.match(MW.resultMarkdown({ activity_name: '견적서 작성' }, { fields: [{ key: 'checkpointCheck', value: { met: ['합계'], unmet: ['납기'], notes: { 합계: '있음', 납기: '없음' } } }] }, [], { name: '업무 에이전트' }),
+    /\n## checkpointCheck\n\n- ✓ 합계 — 있음\n- ✗ 납기 — 없음\n$/)
 })
 
 // ---------- the folder ----------

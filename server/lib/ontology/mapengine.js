@@ -24,8 +24,10 @@ import { rules as skillRules } from './discovery.js'
 import { ledger } from './review.js'
 import { END } from './stats.js'
 import { taskDefinition } from './taskdef.js'
+import { checkpointsOf } from './checkpoints.js'
 import { procGraph, unfold, parallelPair, skippedOf, triggerOf, agentId, actId, getCase, ORCH } from './run.js'
 import { ORCH as LOCAL_ORCH } from '../localAgents/agents.js'
+import { laneFor, laneRoleOf, stepPlan, freezeLanes, isLaneDriven, keepLanes, modeOfKind } from './lanes.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -267,23 +269,29 @@ export async function createItem(c, task, { via = {}, par = null, mapAt = new Da
   const t = view.tasks.get(task) || [...view.tasks.values()].find((x) => x.origin === task)
   if (!t) throw err(400, `「${task}」${fin(task) ? '은' : '는'} 이 프로세스에 없어요.`)
   const d = await taskDefinition(t.key, t)
-  const runner = d.runner === 'agent'
-  // a person's step with the agent's draft first: the step's own say (set_runner draft — AI 초안 먼저), or every person's step of an adopted process
-  const draft = !runner && (d.runner === 'draft' || view.proc?.status === 'adopted')
-  const kind = runner ? 'agent' : draft ? 'draft' : 'person'
+  // who does it (lanes.js): the task's own say, else the lane the case started with (pro_po_cases.lanes — a case from before has none),
+  // else as its definition says — a person's step with the agent's draft first: the step's own say (set_runner draft — AI 초안 먼저), or
+  // every person's step of an adopted process
+  const lane = laneFor(c.lanes || null, laneRoleOf(t), d)
+  const plan = stepPlan(d, lane, { adopted: view.proc?.status === 'adopted' })
+  const runner = plan.kind === 'agent'
+  const draft = plan.kind === 'draft'
+  const kind = plan.kind
   const agent = runner || draft ? await agentId() : null
   const { roleOfTask } = await import('./bindings.js')
-  const role = roleOfTask(t, d.runner)
+  // (a step its lane decides stays in its role's lane, the lane's agent on it)
+  const role = isLaneDriven(lane) ? laneRoleOf(t) : roleOfTask(t, d.runner)
   // a CLI agent on the assignee's own desktop (lib/localAgents): the step has a person even when the agent finishes it — the one whose
   // desktop runs it (the role's person; the case's owner when the role has nobody yet)
-  const local = runner || draft ? d.local : null
+  const local = plan.local
   let who = runner && !local ? { userId: null, unbound: false } : await personOf(c, role, view, t.key)
   if (local && runner && who.unbound) who = { ...who, userId: c.started_by ? String(c.started_by) : who.userId, unbound: false }
   const person = who.userId
   const aid = actId(t.key), formId = `${MAP_PREFIX.replace(/\.$/, '')}_${aid}_form`
+  // (체크포인트 하나 — design process-interop §4.1: the step record carries checkpoints only; an older record's done is folded where it is read)
   const act = { id: aid, name: t.key, role, tool: `formHandler:${formId}`, skills: d.skills, checkpoints: d.checkpoints, outputs: d.outputs, description: d.description || '',
     instruction: d.instruction || '', runner: d.runner, ...(agent ? { agent, agentMode: runner ? 'complete' : 'draft', orchestration: local ? LOCAL_ORCH : ORCH } : { agentMode: 'none' }),
-    ...(local ? { localAgent: local } : {}) }
+    ...(local ? { localAgent: local } : {}), lane: { role: laneRoleOf(t), mode: lane.mode, effectiveMode: modeOfKind(kind), agents: lane.agents, from: lane.from } }
   const ids = (kind === 'agent' ? [agent, ...(local ? [person] : [])] : kind === 'draft' ? [agent, person] : [person]).filter(Boolean)
   const names = new Map((await q(`select id::text as id, username from users where tenant_id=$1 and id::text = any($2)`, [T(), ids])).map((u) => [u.id, u.username]))
   const assignees = [{ name: role, endpoint: ids, default: [person || agent].filter(Boolean), origin: 'created', resolutionRule: `프로세스 지도: ${who.binding ? (await import('./bindings.js')).FROM_KO[who.binding.from] || '' : '에이전트가 해요'}` }]
@@ -479,10 +487,14 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
   const B = await import('./bindings.js')
   const bindings = await B.resolveBindings(view, entry, { starter: me.id, picks })
   const { modeOfStage } = await import('./runmode.js')
+  // the lanes now, kept on the case (sql/070): a change of a lane goes for the cases that start after it — the steps read c.lanes
+  const lanes = await freezeLanes(procKey, [...view.tasks.values()].map(laneRoleOf)).catch((e) => { console.warn('[map] lanes', e.message); return null })
   const [c] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, entry_odds, instances, snapshots, history, engine, map_pin, request, run_mode, bindings)
                        values ($1,$2,$3,$4,$5,$6,$7,'{}',$8,'map',$9,$10,$11,$12) returning *, bundle as proc`,
   [T(), procKey, entry, me.id, triggerOf({ kind, subject, from, customer, file }), odds, [instId], JSON.stringify(skipped.map((t) => ({ task: t, state: 'skipped', at: iso() }))), pin, request,
     modeOfStage(view.proc.status), JSON.stringify(bindings)])
+  await keepLanes(c.id, lanes)
+  c.lanes = lanes
   const instName = instNameOf(view.proc.name, subject)
   // the request as process variables, in the engine's shape ([{key, name, value}] — 본판 reads them as the instance's variables and
   // searches them); proc_def_id stays empty: no definition behind this instance
@@ -614,7 +626,10 @@ export async function todoView(t) {
   const formId = String(act.tool || '').startsWith('formHandler:') ? act.tool.slice(12) : `${t.activity_id}_form`
   const form = { id: formId, fields: [{ key: 'result', text: `${t.activity_name} 결과`, type: 'textarea' }] }
   const step = { id: t.activity_id, name: t.activity_name, role: act.role || '', kind: act.agentMode === 'complete' ? 'agent' : 'human', description: act.description || '', formId,
-    agentMode: act.agentMode || null, orchestration: act.orchestration || null, skills: act.skills || [] }
+    agentMode: act.agentMode || null, orchestration: act.orchestration || null, skills: act.skills || [],
+    // 체크포인트(완료 기준) · 레인(contracts.md): the hand-in screen shows the checkpoints, every one to tick (todolist.agent_mode: an agent's
+    // step that fell short of them is a draft now — run.js finishStep). A step record made before the one list may carry done: folded in
+    checkpoints: checkpointsOf(act), lane: act.lane || null }
   const vals = t.draft || t.output || {}
   // the step's input screen, made for this case and step (lib/stepUi — A2UI v1.0): ui next to form
   const ui = await import('../stepUi/index.js').then((U) => U.viewFor(t, { formId })).catch((e) => { console.warn('[step-ui] view', e.message); return {} })

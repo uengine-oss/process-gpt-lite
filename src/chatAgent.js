@@ -23,10 +23,14 @@ export const isLocal = (agent) => !!agent && agent !== 'default'
 
 // what the picker offers now (and, for a chat, the choice the server keeps — it wins over this browser's)
 let loading = null
-// (a choice made here while a look was on its way wins over what that look brings back)
+// (a choice made here while a look was on its way wins over what that look brings back — and so does one still being saved: a look
+// that went out after the pick can be answered before the save is in, with the old choice. The 2026-12-01 run of F-CA-06: the PC went
+// off right after 「Claude Code」 was picked, the look that followed came back first with 「기본」, and the chip went back to 기본)
 let picks = 0
+let saving = 0
 export function refreshAgents(key = null) {
   const seen = picks
+  const busy = saving > 0
   const p = (async () => {
     try {
       const r = await api(`/local-agents/chat${key ? `?key=${encodeURIComponent(key)}` : ''}`)
@@ -35,7 +39,7 @@ export function refreshAgents(key = null) {
       chatAgents.download = r.download || ''
       chatAgents.loaded = true
       chatAgents.error = ''
-      if (key && r.choice && seen === picks) remember(key, r.choice)
+      if (key && r.choice && seen === picks && !busy && saving === 0) remember(key, r.choice)
     } catch (e) { chatAgents.error = e.message }
   })()
   loading = p
@@ -53,8 +57,11 @@ export const choiceOf = (key) => (key && chatAgents.choices[key]) || 'default'
 export async function choose(key, agent) {
   if (!key) return
   picks++
+  saving++
   remember(key, agent)
-  await api('/local-agents/chat/choice', { method: 'PUT', body: { key, agent } }).catch((e) => { chatAgents.error = e.message })
+  try {
+    await api('/local-agents/chat/choice', { method: 'PUT', body: { key, agent } }).catch((e) => { chatAgents.error = e.message })
+  } finally { saving-- }
 }
 // the agent a message goes to: the chat's choice, while the picker knows it (a CLI no desktop reports any more is no longer offered —
 // such a message goes to 기본); one the picker shows off (the PC app is off) still goes: its run waits for the PC, and its card offers

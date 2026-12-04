@@ -175,7 +175,7 @@ const formOk = computed(() => !!draft.value.args && !!f.why.trim())
 const freshId = ref('')
 const corrections = computed(() => [...(d.value?.corrections || [])].sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))))
 // who made it: AI 제안대로 · 직접 고침 · 말로 고침(edit/apply), and whose opinion an applied one was
-const SOURCE_KO = { ai: 'AI 제안대로', person: '직접 고침', said: '말로 고침' }
+const SOURCE_KO = { ai: 'AI 제안대로', person: '직접 고침', said: '말로 고침', classic: 'Classic 에서 옮김' }
 const voicedText = (v) => `${v.name || '누군가'}${v.role ? `(${v.role})` : ''}의 의견`
 const hasVoiced = computed(() => (d.value?.corrections || []).some((c) => c.voiced))
 async function submitFix() {

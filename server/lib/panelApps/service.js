@@ -244,6 +244,8 @@ export async function appFor(user, id, need = 'viewer') {
   const [app] = await q('select * from pro_panel_apps where id=$1', [id])
   if (!app) throw err(404, L('패널 앱을 찾지 못했어요.', "I couldn't find that panel app."))
   const f = await S.folderById(app.folder_id)
+  // (its folder in the trash — lib/folders/trash.js: the app is not there for anyone meanwhile)
+  if (!f) throw err(404, L('패널 앱을 찾지 못했어요.', "I couldn't find that panel app."))
   const { folder, role } = await S.access(f.slug, user, need)
   await refreshDef(app, folder)
   return { app, folder, role }

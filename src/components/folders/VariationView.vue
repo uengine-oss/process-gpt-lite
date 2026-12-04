@@ -1,6 +1,8 @@
 <script setup>
 // 변형 하나: main 과 비교한 바뀐 파일 목록, 파일별 차이(텍스트는 줄 단위, 문서·미디어는 양쪽 미리보기와
-// "바뀐 점"), 커밋, 그리고 작업실·인계·반영·버리기.
+// "바뀐 점"), 커밋, 그리고 작업실·인계·반영·버리기. 작업본이 어디에 있는지(자리 — server lib/folders/seats.js)를 모두에게 보여 주고,
+// 남이 가진 작업본은 읽기만 하며 「돌려 달라고 하기」를 건넨다(스펙 variation-seats). 「작업실」은 어디서 열지 먼저 묻고(SeatSheet — 데스크톱
+// 앱에서는 「이 PC 에서 작업」이 기본), 작업본이 이 PC 에 있으면 폴더 열기 · 터미널 열기 · 지금 올리기 · 돌려놓기(PcSeatBar).
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '../Icon.vue'
@@ -8,7 +10,13 @@ import FIcon from './FIcon.vue'
 import Avatar from './Avatar.vue'
 import HandoverSheet from './HandoverSheet.vue'
 import MergeSheet from './MergeSheet.vue'
-import { folders as F, rawUrl, whoOf, holderName, statusLabel, sourceLabel, ago, prLabel } from '../../foldersApi.js'
+// a project's own workspace from a template (server lib/folders/templates.js): never merged whole — 「원본에 반영 요청」
+import ProposeSheet from './ProposeSheet.vue'
+import SeatPill from './SeatPill.vue'
+import SeatSheet from './SeatSheet.vue'
+import PcSeatBar from './PcSeatBar.vue'
+import { bridge as seatBridge, inDesktop, pcSeatOf, refreshPcSeats } from '../../desktopSeats.js'
+import { folders as F, rawUrl, keptUrl, whoOf, holderName, statusLabel, sourceLabel, ago, prLabel } from '../../foldersApi.js'
 import { kindOf, kindLabel, baseName, dirName, lineDiff, highlight, viewOf } from './fileKind.js'
 
 const props = defineProps({ slug: String, vid: String })
@@ -39,7 +47,7 @@ async function load({ quiet = false } = {}) {
     stale.value = false
   } catch (e) { if (quiet && v.value) stale.value = true; else err.value = e.message }
 }
-onMounted(load)
+onMounted(() => { load(); if (seatBridge()) refreshPcSeats() })
 watch(() => props.vid, () => { sel.value = ''; load() })
 let poll = setInterval(() => { if ((v.value?.status === 'open' || review.value?.verification?.status === 'running') && !handing.value && !merging.value) load({ quiet: true }) }, 4000)
 // how long a running verification has been at it (it stops by itself after 20 minutes)
@@ -77,8 +85,71 @@ function openSide(which) {
   if (which === 'main') emit('preview', { folder: folder.value, file: { path: p, card: mainCard.value }, ref: 'main' })
   else emit('preview', { folder: folder.value, file: { path: p, change: fileCardLine.value }, ref: v.value.id, refLabel: v.value.branch })
 }
+// the working copy: mine in the server workroom (open · 돌려놓기), elsewhere (someone's workroom, a PC, an agent — read only here,
+// 「돌려 달라고 하기」), or nowhere (보관 중 — open makes it mine)
+const seat = computed(() => v.value?.seat || null)
+const seatMine = computed(() => !!seat.value?.mine)
+const seatElsewhere = computed(() => !!seat.value?.place && !(seatMine.value && seat.value.place === 'server' && seat.value.run === 'workroom'))
+const seatBusy = ref(false)
+// this very computer holds it (the desktop app's working copy — src/desktopSeats.js)
+const here = computed(() => (seat.value?.place === 'device' && seatMine.value ? pcSeatOf(props.vid) : null))
+const choosing = ref(false)
+const pcBusy = ref('')
+// (this PC's working copy went — given back here, or from the web: its seat changed, the screen follows)
+watch(here, (n, o) => { if (o && !n && !pcBusy.value) load() })
+// 「작업실」: this PC's working copy → its workroom; in the desktop app, where to open it (SeatSheet — where it is now shows first: my
+// server workroom can move to this PC); in a browser my server workroom opens at once (the only place there)
 async function workroom() {
-  try { const r = await F.checkout(props.slug, props.vid); router.push(r.workroom) } catch (e) { say(e.message) }
+  if (here.value) return router.push(`/workroom/variation/${props.vid}`)
+  if (seat.value?.can.release && !inDesktop()) {
+    try { const r = await F.openSeat(props.slug, props.vid); router.push(r.workroom) } catch (e) { say(e.message); if (e.seat) v.value = { ...v.value, seat: e.seat } }
+    return
+  }
+  choosing.value = true
+}
+// 「지금 올리기」 for my working copy on another computer of mine: that computer is asked (it saves by itself when it is on)
+async function saveElsewhere() {
+  seatBusy.value = true
+  try { await F.saveSeat(props.slug, props.vid); say(`${seat.value?.device?.name || 'PC'}에 지금 올려 달라고 했어요`) } catch (e) { say(e.message) } finally { seatBusy.value = false }
+}
+const readOnly = () => router.push(`/workroom/variation/${props.vid}`)
+// what git does not carry, kept when the working copy left the disk (server lib/folders/seats.js keptOf): a download each, until removed
+const daysLeft = (until) => Math.max(0, Math.ceil((new Date(until).getTime() - Date.now()) / 86400_000))
+// (asked first: past the download limits the server says why — which file, how much — and that is said here instead of a broken download)
+async function getKept(ev, k) {
+  ev.preventDefault()
+  if (!k.canGet) return
+  try {
+    await F.keptCheck(props.slug, props.vid, k.id)
+    const a = document.createElement('a')
+    a.href = keptUrl(props.slug, props.vid, k.id)
+    a.download = ''
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  } catch (e) { say(e.message) }
+}
+// what the computer holding my working copy said back to 「여기로 가져오기」 (server seatLink.js pcSays — a terminal open in its folder)
+function pcSaysText(s) {
+  const d = s?.device || 'PC'
+  if (s?.why === 'in_use') return `${d}의 작업본 폴더에서 터미널이나 프로그램이 열려 있어 가져오지 못했어요 — 열려 있는 터미널이나 프로그램을 닫은 뒤 다시 「여기로 가져오기」를 눌러 주세요.`
+  if (s?.why === 'unsure') return `${d}의 작업본에 확인이 필요한 파일이 있어 가져오지 못했어요. 그 PC 에서 파일을 확인한 뒤 돌려놓아 주세요.`
+  if (s?.why === 'in_progress') return `${d}의 작업본에서 병합(cherry-pick · revert · rebase)이 끝나지 않아 가져오지 못했어요 — 그 PC 의 터미널에서 마치거나 취소한 뒤 다시 「여기로 가져오기」를 눌러 주세요.`
+  if (s?.why === 'branch') return `${d}의 작업본이 다른 가지로 바뀌어 있어 가져오지 못했어요 — 해당 PC 의 터미널에서 원래 가지로 돌아간 뒤 다시 눌러 주세요.`
+  return `${d}에서 작업본을 돌려놓지 못했어요 — 잠시 뒤에 다시 「여기로 가져오기」를 눌러 주세요.`
+}
+async function seatAct(what) {
+  if (what === 'take' && !confirm(seatMine.value ? '이 변형을 마지막으로 올린 데서부터 여기로 가져올까요? PC 에 남은 변경은 새 변형으로 올라와요.' : '작업본을 가져올까요? 저장 안 한 변경은 그대로 저장되고, PC 에 남은 변경은 새 변형으로 올라와요.')) return
+  seatBusy.value = true
+  try {
+    if (what === 'release') { const r = await F.releaseSeat(props.slug, props.vid, seat.value?.epoch); say(r?.kept ? `작업본을 보관했어요 — git 이 싣지 않는 파일 ${r.kept > 0 ? `${r.kept}개` : ''}는 서버에 따로 남겨 두었어요` : '작업본을 보관했어요 — 고친 것은 이 변형에 저장했어요') }
+    else if (what === 'recall') { await F.recallSeat(props.slug, props.vid); say(`${seat.value?.who?.name || ''} 님에게 돌려 달라고 했어요`) }
+    else if (what === 'take') {
+      const r = await F.takeSeat(props.slug, props.vid, seat.value?.epoch)
+      say(r.waiting ? `${seat.value?.device?.name || 'PC'}에서 있는 그대로 올리고 돌려놓는 중이에요 — 끝나면 보관 중이 돼요` : '작업본을 가져왔어요 — 이제 보관 중이에요')
+    }
+    await load()
+  } catch (e) { say(e.message); if (e.seat) v.value = { ...v.value, seat: e.seat } } finally { seatBusy.value = false }
 }
 async function saveCheckout() {
   try { const r = await F.commit(props.slug, props.vid, { release: false }); say(r.commit ? '작업 사본의 변경을 이 변형에 저장했어요' : '저장할 변경이 없어요'); load() } catch (e) { say(e.message) }
@@ -103,6 +174,14 @@ async function runVerify() {
   try { await F.verify(props.slug, props.vid); await load(); say('병합 전 검증을 시작했어요 — 변경 전과 후를 같은 요청으로 돌려 봐요') } catch (e) { say(e.message) }
 }
 const ver = computed(() => review.value?.verification)
+// a project's workspace from a template: where it started, where its outputs go, and the way back to its project
+const ws = computed(() => v.value?.source?.template || null)
+const proposing = ref(false)
+const outDir = computed(() => String(ws.value?.outputs || '산출물').replace(/\/+$/, ''))
+// (a file the project made — under its outputs folder, or new — stays in the project; a changed file of the template may be sent back)
+const isOutput = (c) => c.change === 'A' || c.path === outDir.value || c.path.startsWith(`${outDir.value}/`)
+function back() { router.push(ws.value && v.value.source.thread_id ? `/projects/${v.value.source.thread_id}` : `/folders/${props.slug}`) }
+function proposed(r) { proposing.value = false; say(`템플릿 주인에게 반영 요청을 보냈어요 · ${r.files.length}개 파일`); load() }
 function merged(r) { merging.value = false; load(); if (r?.status === 'done') say('main 에 반영했어요') }
 </script>
 
@@ -111,24 +190,59 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
     <p v-if="err" class="missing">{{ err }}</p>
     <template v-else-if="v">
       <div class="head">
-        <button class="back press" :title="folder?.name" @click="router.push(`/folders/${slug}`)"><Icon name="back" :size="18" /></button>
+        <button class="back press" :title="ws ? '프로젝트로' : folder?.name" @click="back"><Icon name="back" :size="18" /></button>
         <div class="ttl">
-          <small class="crumb"><FIcon name="folder" :size="13" /> {{ folder?.name }} <span>/</span> 변형</small>
+          <small class="crumb"><FIcon name="folder" :size="13" /> {{ folder?.name }} <span>/</span> {{ ws ? '프로젝트 작업 공간' : '변형' }}</small>
           <h1><span class="tt">{{ v.title }}</span> <span class="st" :class="v.status"><span v-if="running" class="spin" />{{ statusLabel[v.status] }}</span></h1>
           <span class="meta">
             <code><FIcon name="branch" :size="13" /> {{ v.branch }}</code>
             <span class="who"><Avatar :who="whoOf({ id: v.holder_id, name: holderName(v), type: v.holder_type })" :size="20" /> 보유자 {{ holderName(v) }}</span>
+            <SeatPill v-if="seat && live && folder?.kind === 'managed'" :seat="seat" :here="here" />
             <span class="src" :class="v.kind">{{ sourceLabel[v.kind] }}</span><span class="lbl">{{ v.source?.label }}</span>
             <span class="ab">↑{{ v.ahead }} ↓{{ v.behind }}</span>
           </span>
         </div>
         <span class="sp" />
-        <button v-if="live && rank(role) >= 2 && folder?.kind === 'managed'" class="pill-btn hbtn" :disabled="running" title="이 변형을 내 작업 사본으로 열어 파일·셸에서 고치기" @click="workroom"><FIcon name="terminal" :size="16" /> 작업실</button>
-        <button v-if="v.kind === 'person' && v.worktree_path && live" class="pill-btn hbtn" @click="saveCheckout">변경 저장</button>
-        <button v-if="live && rank(role) >= 2" class="pill-btn hbtn" :disabled="running" @click="handing = true"><FIcon name="handover" :size="16" /> 인계하기</button>
+        <button v-if="live && rank(role) >= 2 && folder?.kind === 'managed' && (here || (!seatElsewhere && (!seat || seat.can.open || seat.can.release)))" class="pill-btn hbtn" data-test="seat-open" :disabled="running" title="이 변형을 내 작업 사본으로 열어 파일·셸에서 고치기" @click="workroom"><FIcon name="terminal" :size="16" /> 작업실</button>
+        <!-- (someone else's variation, put away: its files as saved, read only — only its own person opens it to change it) -->
+        <button v-else-if="live && folder?.kind === 'managed' && !seatElsewhere" class="pill-btn hbtn" data-test="seat-readonly" title="이 변형은 보유자만 작업실에서 고쳐요" @click="readOnly"><FIcon name="terminal" :size="16" /> 읽기 전용으로 보기</button>
+        <button v-if="seat?.can.release && live" class="pill-btn hbtn" @click="saveCheckout">변경 저장</button>
+        <button v-if="seat?.can.release && live" class="pill-btn hbtn" data-test="seat-release" :disabled="seatBusy" title="저장 안 한 변경까지 그대로 저장하고 작업본을 보관해요" @click="seatAct('release')"><FIcon name="archive" :size="16" /> 돌려놓기</button>
+        <button v-if="live && rank(role) >= 2 && !ws" class="pill-btn hbtn" :disabled="running || seatElsewhere" :title="seatElsewhere ? '작업본이 다른 곳에 있어요 — 먼저 돌려받아 주세요' : ''" @click="handing = true"><FIcon name="handover" :size="16" /> 인계하기</button>
+        <button v-if="live && ws" class="dark-btn hbtn" data-test="variation-propose" :disabled="v.status === 'open'" @click="proposing = true"><FIcon name="merge" :size="16" /> 원본에 반영 요청</button>
         <button v-if="isSkill && live && !mayMerge && !review?.pr" class="dark-btn hbtn" :disabled="v.status !== 'ready' || asking" @click="requestMerge"><FIcon name="merge" :size="16" /> {{ asking ? '보내는 중…' : '반영 요청' }}</button>
-        <button v-if="live && mayMerge && folder?.kind !== 'linked'" class="dark-btn hbtn" :disabled="v.status !== 'ready'" @click="merging = true"><FIcon name="merge" :size="16" /> 이 변형 반영</button>
-        <button v-if="live && rank(role) >= 2" class="ib press" title="버리기" @click="discard"><Icon name="trash" :size="16" /></button>
+        <button v-if="live && mayMerge && folder?.kind !== 'linked' && !ws" class="dark-btn hbtn" :disabled="v.status !== 'ready' || seatElsewhere" :title="seatElsewhere ? '작업본이 다른 곳에 있어요 — 먼저 돌려받아 주세요' : ''" @click="merging = true"><FIcon name="merge" :size="16" /> 이 변형 반영</button>
+        <button v-if="live && rank(role) >= 2" class="ib press" title="버리기" :disabled="seatElsewhere" @click="discard"><Icon name="trash" :size="16" /></button>
+      </div>
+
+      <!-- the working copy is on this very computer (the desktop app's): its folder, a terminal, upload now, give it back -->
+      <PcSeatBar v-if="live && (here || pcBusy)" class="pcbar" :vid="vid" @say="say" @busy="(b) => (pcBusy = b)" @released="load" />
+      <!-- the working copy is elsewhere: read only here, and who to ask (variation seats) -->
+      <div v-if="live && seatElsewhere && !here && !pcBusy" class="seatbar glass" data-test="seat-bar">
+        <FIcon :name="seat.place === 'device' ? 'pc' : seat.run === 'agent' ? 'agent' : 'terminal'" :size="18" />
+        <span class="sbt">
+          <b v-if="seat.state !== 'held'">작업본을 넘기는 중이에요</b>
+          <b v-else-if="seat.place === 'server' && seat.run === 'agent'">서버 에이전트가 이 변형에서 일하는 중이에요</b>
+          <b v-else-if="seatMine">내 PC 에서 작업 중이에요</b>
+          <b v-else>{{ seat.who?.name }} 님이 이 변형을 고치는 중이에요</b>
+          <small>{{ seatMine ? '그 PC 에서 끝내거나, 마지막으로 올린 데서부터 여기로 가져올 수 있어요.' : '여기서는 마지막으로 저장된 내용을 읽기만 해요. 반영 · 인계 · 버리기는 작업본이 돌아온 뒤에 할 수 있어요.' }}</small>
+          <small v-if="seat.recall" class="rq">돌려 달라는 요청 · {{ seat.recall.by?.name }} · {{ ago(seat.recall.at) }}</small>
+          <small v-if="seatMine && seat.pcSays" class="rq" data-test="seat-pc-says">{{ pcSaysText(seat.pcSays) }}</small>
+        </span>
+        <span class="sp" />
+        <button class="tb press" data-test="seat-readonly" @click="readOnly">읽기 전용으로 보기</button>
+        <button v-if="seat.can.recall" class="tb press dk" data-test="seat-recall" :disabled="seatBusy" @click="seatAct('recall')">{{ seat.recall ? '다시 돌려 달라고 하기' : '돌려 달라고 하기' }}</button>
+        <button v-if="seatMine && seat.place === 'device' && seat.state === 'held' && seat.device?.online" class="tb press" data-test="seat-save-elsewhere" :disabled="seatBusy" @click="saveElsewhere">지금 올리기</button>
+        <button v-if="seat.can.take" class="tb press dk" data-test="seat-take" :disabled="seatBusy" @click="seatAct('take')">{{ seatMine ? '여기로 가져오기' : '작업본 가져오기' }}</button>
+      </div>
+
+      <div v-if="v.kept?.length" class="keptbar glass" data-test="seat-kept">
+        <FIcon name="archive" :size="18" />
+        <span class="sbt"><b>따로 남긴 파일</b><small>작업본을 치울 때 git 이 싣지 않는 파일(.gitignore 대상 · 안쪽 저장소 · 저장하지 못한 것)을 서버에 따로 남겨 두었어요. 보관 기간이 지나면 지워져요.</small></span>
+        <span class="kl">
+          <a v-for="k in v.kept" :key="k.id" class="tb press" :class="{ off: !k.canGet }" data-test="seat-kept-get" :href="k.canGet ? keptUrl(slug, vid, k.id) : undefined"
+            :title="k.canGet ? '' : '그 작업본을 가졌던 사람과 폴더 소유자만 내려받아요'" download @click="getKept($event, k)">{{ ago(k.at) }}<template v-if="k.count > 0"> · {{ k.count }}개</template><template v-if="k.why === 'unsaved'"> · 저장 못 함</template> · {{ daysLeft(k.until) }}일 남음</a>
+        </span>
       </div>
 
       <div v-if="isSkill && review" class="rev glass">
@@ -152,6 +266,15 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
           </div>
         </div>
       </div>
+      <p v-if="ws" class="what glass wsnote" data-test="variation-workspace"><FIcon name="branch" :size="16" /> <span><b>이 프로젝트 전용 작업 공간</b> — 템플릿 「{{ folder?.name }}」의 {{ String(ws.commit || '').slice(0, 7) }} 에서 시작했어요. 결과물은 「{{ outDir }}/」에만 남고 템플릿에는 통째로 반영하지 않아요. 고친 템플릿 파일만 「원본에 반영 요청」으로 보내요.<template v-if="v.source.requests?.length"> · 보낸 요청 {{ v.source.requests.length }}건</template></span></p>
+      <!-- what a computer left of this workspace after its working copy moved (server lib/folders/templates.js leftoversOf) — in no list but here -->
+      <div v-if="ws && v.leftovers?.length" class="keptbar glass" data-test="workspace-leftovers">
+        <FIcon name="branch" :size="18" />
+        <span class="sbt"><b>PC에 남아 있던 변경</b><small>작업본이 다른 곳으로 옮겨진 뒤 PC에서 올라온 변경이에요. 이 작업 공간처럼 나만 봐요.</small></span>
+        <span class="kl">
+          <button v-for="l in v.leftovers" :key="l.id" class="tb press" data-test="workspace-leftover" @click="router.push(`/folders/${slug}/v/${l.id}`)">{{ l.where || 'PC' }} · {{ ago(l.at) }}</button>
+        </span>
+      </div>
       <p v-if="v.change_card?.summary" class="what glass"><FIcon name="index" :size="16" /> <span><b>바뀐 점</b> — {{ v.change_card.summary }}</span></p>
 
       <div class="cols">
@@ -160,6 +283,7 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
           <div class="cl scroll">
             <button v-for="c in v.changes" :key="c.path" class="ci press" :class="{ sel: sel === c.path }" @click="sel = c.path">
               <span class="ch" :class="c.change">{{ c.change }}</span>
+              <span v-if="ws" class="own" :class="isOutput(c) ? 'out' : 'tf'" data-test="variation-file-kind">{{ isOutput(c) ? '결과물' : '템플릿 파일' }}</span>
               <span class="fic sm" :class="kindOf(c.path)">{{ kindLabel[kindOf(c.path)] }}</span>
               <span class="cn"><b>{{ baseName(c.path) }}</b><small>{{ dirName(c.path) || '/' }}</small></span>
               <span v-if="!c.binary" class="pm"><i class="a">+{{ c.add }}</i> <i class="d">−{{ c.del }}</i></span>
@@ -220,13 +344,22 @@ function merged(r) { merging.value = false; load(); if (r?.status === 'done') sa
       </div>
 
       <HandoverSheet v-if="handing" :folder="folder" :variation="v" :members="folder.members" @close="handing = false" @done="handed" />
+      <!-- (on the page itself: a glass bar is a containing block for fixed children — the sheet would sit inside it) -->
+      <Teleport to="body"><ProposeSheet v-if="proposing" :slug="slug" :vid="v.id" @close="proposing = false" @done="proposed" /></Teleport>
       <MergeSheet v-if="merging" :folder="folder" :ids="[v.id]" @close="merging = false; load()" @done="merged" />
+      <SeatSheet v-if="choosing" :slug="slug" :variation="{ id: v.id, title: v.title, seat }" @close="choosing = false; load()" />
     </template>
     <Transition name="fade"><div v-if="toast" class="toast">{{ toast }}</div></Transition>
   </div>
 </template>
 
 <style scoped>
+.own { flex: none; padding: 1px 6px; border-radius: 7px; font-size: 11px; font-weight: 600; }
+.own.out { background: rgba(26 143 76 / .13); color: #1a8f4c; }
+.own.tf { background: rgba(124 92 214 / .15); color: #6b4fc8; }
+:root[data-theme="dark"] .own.tf { color: #c3b2ff; }
+:root[data-theme="dark"] .own.out { color: #6fd39b; }
+.wsnote { border: 1px solid rgba(124 92 214 / .35); }
 .vv { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 0 24px 16px; max-width: 1400px; margin: 0 auto; }
 .missing { text-align: center; color: var(--text-secondary); margin-top: 80px; }
 .head { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; }
@@ -258,6 +391,19 @@ h1 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.02em; disp
 .vr.th { color: var(--text-tertiary); border-top: 0; padding: 0; }
 .vr i { font-style: normal; font-weight: 600; margin-right: 4px; } .vr .ok i { color: var(--color-success); } .vr .ng i { color: var(--color-error); }
 .cp { color: var(--text-secondary); }
+.pcbar { margin: 0 0 12px; }
+.seatbar { margin: 0 0 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 16px; font-size: 13.5px; }
+.seatbar > svg { flex: none; color: #8e6fe6; }
+.sbt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; } .sbt b { font-weight: 600; } .sbt small { color: var(--text-secondary); font-size: 12.5px; line-height: 1.5; }
+.seatbar .tb.dk { background: var(--ink); color: var(--ink-inverse); }
+.keptbar { margin: 0 0 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 16px; font-size: 13.5px; }
+.keptbar > svg { flex: none; color: var(--text-secondary); }
+.keptbar .kl { display: flex; gap: 6px; flex-wrap: wrap; }
+.keptbar .tb { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.keptbar .tb.off { opacity: .5; pointer-events: none; }
+.sbt .rq { color: #e0613f; font-weight: 500; }
+.seatbar .tb:disabled { opacity: .5; }
+.ib:disabled { opacity: .4; cursor: default; }
 .what { margin: 0 0 12px; display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.55; }
 .what svg, .whatf svg { flex: none; margin-top: 2px; color: var(--color-info); }
 .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; }
@@ -323,6 +469,8 @@ h1 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.02em; disp
   .hbtn { height: 36px; font-size: 13.5px; padding: 0 12px; margin-top: 0; }
   .ib { width: 36px; height: 36px; margin-top: 0; }
   .rh { gap: 6px 10px; }
+  .seatbar { padding: 10px 12px; gap: 8px; }
+  .seatbar > .sp { display: none; }
   .vr { grid-template-columns: 1fr; gap: 2px; }
   .cols { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
   .side, .diff { border-radius: 18px; }

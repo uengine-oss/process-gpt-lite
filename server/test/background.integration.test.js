@@ -199,3 +199,49 @@ test('회사의 Unsplash 키: 보관함에 두고 「저장됨」만 보인다, 
   const after = await call(me, `/background/today?date=${today()}&hour=8&wx=45`)
   assert.ok(after.body.candidates.every((c) => c.provider === 'commons'))
 })
+
+test('I-BGC-01 단색: {color} 로 저장(pro_profile.background, 소문자) → 읽기 · 사진을 고르면 색은 없어짐 · 이상한 색은 400 · 회사가 사진을 꺼도 색은 저장되고 사진은 403 · 하늘로', async () => {
+  svc._reset()
+  await svc.setEnabled(TENANT, true, null)
+  const me = person()
+  const d = today()
+  const put = await call(me, '/background', { method: 'PUT', body: { color: '#3B4A5E' } })
+  assert.equal(put.status, 200)
+  assert.equal(put.body.pref.color, '#3b4a5e')
+  assert.deepEqual(Object.keys(put.body.pref).sort(), ['at', 'color'])
+  const [row] = await q('select background from pro_profile where user_id=$1', [me])
+  assert.equal(row.background.color, '#3b4a5e', 'pro_profile.background 에(sql/054 의 열 그대로)')
+  const got = await call(me, `/background?date=${d}`)
+  assert.equal(got.body.color, '#3b4a5e')
+  assert.equal(got.body.active, null, '사진은 없다')
+  // the next day, a year later: a colour stays until changed
+  assert.equal((await call(me, `/background?date=${plus(d, 1)}`)).body.color, '#3b4a5e')
+  assert.equal((await call(me, `/background/today?date=${d}&hour=8&wx=45`)).body.pref.color, '#3b4a5e')
+  for (const bad of ['blue', '#abc', '', null, 12, '#12345g']) {
+    const r = await call(me, '/background', { method: 'PUT', body: { color: bad } })
+    assert.equal(r.status, 400, String(bad))
+  }
+  assert.equal((await call(me, `/background?date=${d}`)).body.color, '#3b4a5e', '거절된 색은 저장되지 않는다')
+  // a photo replaces the colour
+  const pick = (await call(me, `/background/today?date=${d}&hour=8&wx=45`)).body.candidates[0]
+  const photo = await call(me, '/background', { method: 'PUT', body: { photo: pick, keep: 'today', date: d } })
+  assert.equal(photo.status, 200)
+  assert.equal(photo.body.pref.color, undefined)
+  const now = await call(me, `/background?date=${d}`)
+  assert.equal(now.body.color, null)
+  assert.equal(now.body.active.id, pick.id)
+  // the company turns internet photos off: a colour can still be chosen, a photo cannot
+  await svc.setEnabled(TENANT, false, null)
+  try {
+    const off = await call(me, '/background', { method: 'PUT', body: { color: '#ebe5d8' } })
+    assert.equal(off.status, 200)
+    assert.equal((await call(me, `/background?date=${d}`)).body.color, '#ebe5d8')
+    assert.equal((await call(me, '/background', { method: 'PUT', body: { photo: pick, keep: 'today', date: d } })).status, 403)
+  } finally { await svc.setEnabled(TENANT, true, null) }
+  // back to the sky
+  const sky = await call(me, '/background', { method: 'DELETE' })
+  assert.deepEqual(sky.body, { pref: null })
+  const none = await call(me, `/background?date=${d}`)
+  assert.equal(none.body.color, null)
+  assert.equal(none.body.active, null)
+})

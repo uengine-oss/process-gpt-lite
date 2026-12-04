@@ -9,7 +9,7 @@ const T = {
     fullscreen: '전체 화면', devtools: '개발자 도구',
     go: '이동', back: '뒤로', forward: '앞으로', chat: '채팅으로',
     window: '윈도우', minimize: '최소화', zoom: '확대/축소', front: '모두 앞으로 가져오기',
-    help: '도움말', openInBrowser: '이 화면을 브라우저에서 열기', serverIs: (s) => `서버: ${s}`,
+    help: '도움말', openInBrowser: '이 화면을 브라우저에서 열기', openLogs: '로그 폴더 열기', serverIs: (s) => `서버: ${s}`,
   },
   en: {
     about: 'About Process GPT Lite', server: 'Change Server…', services: 'Services', hide: 'Hide Process GPT Lite', hideOthers: 'Hide Others',
@@ -19,14 +19,15 @@ const T = {
     fullscreen: 'Toggle Full Screen', devtools: 'Developer Tools',
     go: 'Go', back: 'Back', forward: 'Forward', chat: 'Go to Chat',
     window: 'Window', minimize: 'Minimize', zoom: 'Zoom', front: 'Bring All to Front',
-    help: 'Help', openInBrowser: 'Open This Page in Browser', serverIs: (s) => `Server: ${s}`,
+    help: 'Help', openInBrowser: 'Open This Page in Browser', openLogs: 'Open Log Folder', serverIs: (s) => `Server: ${s}`,
   },
 }
 const strings = (lang) => T[lang === 'en' ? 'en' : 'ko']
 
 /**
- * h: { changeServer, reload, forceReload, back, forward, open(path), openInBrowser }
- * open(path): a page of the web app, under the server (/chat)
+ * h: { changeServer, reload, forceReload, back, forward, open(path), openInBrowser, openLogs }
+ * open(path): a page of the web app, under the server (/chat) · openLogs: the folder of this PC's log (desktop.log — logFile.js), for
+ * afterwards (2026-12-01)
  */
 function template({ lang, mac, dev, server, h }) {
   const t = strings(lang)
@@ -87,6 +88,7 @@ function template({ lang, mac, dev, server, h }) {
       role: 'help',
       submenu: [
         { label: t.openInBrowser, click: h.openInBrowser },
+        ...(h.openLogs ? [{ label: t.openLogs, click: h.openLogs }] : []),
         ...(server ? [{ type: 'separator' }, { label: t.serverIs(server), enabled: false }] : []),
       ],
     },

@@ -118,9 +118,14 @@ export function outputsOf(row) {
   if (row?.output_url) files.push({ key: 'output_url', name: path.posix.basename(String(row.output_url).split('?')[0]) || 'result', url: String(row.output_url) })
   return { files, fields }
 }
+// (a step's checkpointCheck {met, unmet, notes} — the one checkpoint list's judgement, lib/ontology/checkpoints.js — and an older record's
+// checkpoints [{checkpoint, ok, note}]: a ✓ · ✗ list)
+const checkLines = (rows) => rows.map((x) => `- ${x.ok === true ? '✓' : x.ok === false ? '✗' : '·'} ${x.checkpoint}${x.note ? ` — ${x.note}` : ''}`).join('\n')
 const valueText = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' || typeof v === 'boolean' ? String(v)
-  : Array.isArray(v) && v.every((x) => x && typeof x === 'object' && 'checkpoint' in x) ? v.map((x) => `- ${x.ok === true ? '✓' : x.ok === false ? '✗' : '·'} ${x.checkpoint}${x.note ? ` — ${x.note}` : ''}`).join('\n')
-    : `\`\`\`json\n${JSON.stringify(v, null, 2)}\n\`\`\``)
+  : Array.isArray(v) && v.every((x) => x && typeof x === 'object' && 'checkpoint' in x) ? checkLines(v)
+    : v && typeof v === 'object' && Array.isArray(v.met) && Array.isArray(v.unmet)
+      ? checkLines([...v.met.map((c) => ({ checkpoint: c, ok: true, note: v.notes?.[c] })), ...v.unmet.map((c) => ({ checkpoint: c, ok: false, note: v.notes?.[c] }))])
+      : `\`\`\`json\n${JSON.stringify(v, null, 2)}\n\`\`\``)
 // a step's 결과.md: who did it and when, its files, its values
 export function resultMarkdown(row, out, copied, by, { inst = '' } = {}) {
   // (end_at: the work item's end as the engine keeps it — Korean time without a zone, see ontology/mapengine.js NOW_KST)
@@ -137,14 +142,15 @@ export function resultMarkdown(row, out, copied, by, { inst = '' } = {}) {
 // ---------- the folder of an instance ----------
 // by the instance; else the folder of its case (a case moved on: run.js moveCase starts a new instance of the same work), which then
 // knows this instance too
+// (a work folder in the trash — lib/folders/trash.js — is not this work's any more: a new one is made if the work goes on)
 export async function workFolderOf(instId) {
   if (!instId) return null
-  const [f] = await q(`select * from pro_folders where tenant_id=$1 and settings ? 'work' and (settings->'work'->'instances') ? $2 order by created_at limit 1`, [T(), String(instId)])
+  const [f] = await q(`select * from pro_folders where tenant_id=$1 and settings ? 'work' and not (settings ? 'trash') and (settings->'work'->'instances') ? $2 order by created_at limit 1`, [T(), String(instId)])
   if (f) return f
   const [c] = await q(`select id::text as id from pro_po_cases where tenant_id=$1 and $2 = any(instances) limit 1`, [T(), String(instId)]).catch(() => [])
   if (!c) return null
   const [g] = await q(`update pro_folders set settings = jsonb_set(settings, '{work,instances}', coalesce(settings->'work'->'instances', '[]'::jsonb) || to_jsonb($3::text))
-                       where id = (select id from pro_folders where tenant_id=$1 and settings->'work'->>'caseId' = $2 order by created_at limit 1) returning *`, [T(), c.id, String(instId)])
+                       where id = (select id from pro_folders where tenant_id=$1 and settings->'work'->>'caseId' = $2 and not (settings ? 'trash') order by created_at limit 1) returning *`, [T(), c.id, String(instId)])
   return g || null
 }
 
@@ -179,10 +185,40 @@ async function makeFolder(userId, inst) {
     procName: inst.procName || null, owner: String(userId), line: lineOf(inst.instId), dirs: DIRS(), mails: [], recorded: [], at: new Date().toISOString() }
   const [row] = await q(`update pro_folders set settings = settings || jsonb_build_object('work', $2::jsonb) where id=$1 returning *`, [f.id, JSON.stringify(work)])
   for (const id of sharedWith(c?.bindings, userId, await workRules())) await S.setMember(row, me, { id, role: 'viewer' }).catch(() => {})
+  // the case's template folders (its process's and its lanes' — lib/ontology/lanes.js, kept on the case as it started): read-only reference
+  // slots of this folder, so every step's agent reads them beside the mails (sql/070 not applied yet: none)
+  if (c?.id) {
+    const [lc] = await q(`select lanes from pro_po_cases where id=$1`, [c.id]).catch(() => [])
+    await attachTemplates(row, me, lc?.lanes).catch((e) => console.warn('[mail work] templates', e.message))
+  }
   const { instanceThread } = await import('./engine.js')
   const th = await instanceThread(userId, inst.instId, iname || undefined)
   await q(`insert into pro_thread_folders (thread_id, user_id, folder_id, mode) values ($1,$2,$3,'ref') on conflict (thread_id) do nothing`, [th, userId, row.id]).catch((e) => console.warn('[mail work] attach', e.message))
   return row
+}
+
+// The template folders of a case's lanes as reference slots 템플릿/<label> of its work folder (folders/refs.js — read only there, the
+// source's own folder untouched): only those its owner may read now (refs.add refuses the rest — they are kept as skipped, with why), so
+// the folder never shows what its person could not open. → [{folderId, label, slot?, state: 'ok' | 'skipped', why?}] (settings.work.templates)
+export async function attachTemplates(folder, me, lanes) {
+  const { foldersOf } = await import('./ontology/lanes.js')
+  const list = foldersOf(lanes)
+  if (!list.length) return []
+  const R = await import('./folders/refs.js')
+  const role = await S.roleOf(folder, me)
+  const out = []
+  for (const f of list) {
+    const label = clean(f.label) || L('템플릿', 'Template')
+    const slot = `${L('템플릿', 'Templates')}/${safeName(label, 60, L('템플릿', 'template'))}`
+    try {
+      const r = await R.add(folder, role, me, { source: f.folderId, slot, label })
+      out.push({ folderId: f.folderId, label, slot: r?.slot || slot, state: 'ok' })
+    } catch (e) {
+      out.push({ folderId: f.folderId, label, state: 'skipped', why: e.status === 404 ? 'no_access' : e.code || (e.status ? `http_${e.status}` : 'error') })
+    }
+  }
+  await q(`update pro_folders set settings = jsonb_set(settings, '{work,templates}', $2::jsonb) where id=$1`, [folder.id, JSON.stringify(out)])
+  return out
 }
 
 // ---------- a mail into the folder ----------
@@ -424,7 +460,7 @@ export async function folderView(instId, user) {
 // Lite's own step workers (pgpt-pro-*) read it through stepContext instead
 export async function stepFolders() {
   const rows = await q(`select t.id, f.id as folder_id
-                        from todolist t join pro_folders f on f.tenant_id=$1 and f.settings ? 'work' and (f.settings->'work'->'instances') ? coalesce(t.root_proc_inst_id, t.proc_inst_id)
+                        from todolist t join pro_folders f on f.tenant_id=$1 and f.settings ? 'work' and not (f.settings ? 'trash') and (f.settings->'work'->'instances') ? coalesce(t.root_proc_inst_id, t.proc_inst_id)
                         where t.tenant_id=$1 and t.agent_orch is not null and t.agent_orch::text not like 'pgpt-pro-%'
                           and not (coalesce(t.agent_config, '{}'::jsonb) ? 'folder') and t.status::text not in ('DONE','SUBMITTED','COMPLETED','CANCELLED')
                           and t.updated_at > now() - interval '2 days'`, [T()])
@@ -436,7 +472,8 @@ export async function stepFolders() {
 }
 // work folders with a finished step not yet recorded
 export async function sweep() {
-  const rows = await q(`select f.id from pro_folders f where f.tenant_id=$1 and f.settings ? 'work' and exists (
+  // (a work folder in the trash records nothing — lib/folders/trash.js)
+  const rows = await q(`select f.id from pro_folders f where f.tenant_id=$1 and f.settings ? 'work' and not (f.settings ? 'trash') and exists (
                           select 1 from todolist t where t.proc_inst_id in (select jsonb_array_elements_text(f.settings->'work'->'instances'))
                             and t.status::text in ('DONE','SUBMITTED') and t.output is not null and not (coalesce(f.settings->'work'->'recorded', '[]'::jsonb) ? t.id::text)
                             and not (coalesce(t.agent_config, '{}'::jsonb) ? 'folder') and not (coalesce(t.agent_config, '{}'::jsonb) ? 'local') and t.updated_at > now() - interval '14 days')

@@ -18,6 +18,7 @@ import { q, ENGINE_TZ } from '../supa.js'
 import { emit } from '../bus.js'
 import { linkOnPath } from '../noLinks.js'
 import { L } from '../lang.js'
+import { ro } from '../josa.js'
 import * as G from './git.js'
 import * as S from './service.js'
 
@@ -104,6 +105,8 @@ function sourceOf(sid, cache) {
   if (!cache.has(key)) {
     cache.set(key, (async () => {
       const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [sid, T()])
+      // (a source in the trash — folders/trash.js: the slot says so, nothing of it is read; it reads again once the folder is restored)
+      if (f?.settings?.trash) return { trashed: true }
       return f && f.kind !== 'skill' && (f.kind !== 'linked' || S.linkingOn()) ? f : null
     })())
   }
@@ -141,6 +144,7 @@ async function states(rows, user, { cache = new Map(), check = true } = {}) {
   const info = new Map()
   await eachLimit([...bySrc.entries()], AT_ONCE, async ([sid, list]) => {
     const src = await sourceOf(sid, cache)
+    if (src?.trashed) return info.set(sid, { trashed: true })
     const role = src && user ? await roleIn(src, user, cache) : null
     if (!src || !role) return info.set(sid, { src, role })
     const head = await headOf(src, cache)
@@ -149,6 +153,7 @@ async function states(rows, user, { cache = new Map(), check = true } = {}) {
   })
   return eachLimit(rows, AT_ONCE, async (r) => {
     const i = info.get(String(r.source_folder_id || ''))
+    if (i?.trashed) return { r, st: { state: 'trashed' } }
     if (!i?.src) return { r, st: { state: 'dangling' } }
     if (!i.role) return { r, st: { state: 'locked' } }
     const pinned = r.track === 'pin'
@@ -185,6 +190,7 @@ export async function resolve(folder, rel, user, { rows, cache } = {}) {
 export function refusal(res) {
   if (!res || res.state === 'ok') return null
   if (res.state === 'locked') return err(403, L('볼 수 없는 참조예요. 원본 폴더의 구성원만 내용을 봐요.', "This reference can't be read. Only members of its original folder see its content."), 'ref_locked')
+  if (res.state === 'trashed') return err(404, L('원본 폴더가 휴지통에 있어요. 되살리면 다시 보여요.', "The original folder is in the trash. It shows again once it is restored."), 'ref_trashed')
   return err(404, L('원본에서 찾을 수 없는 참조예요.', "This reference's original can't be found."), 'ref_dangling')
 }
 
@@ -213,11 +219,21 @@ async function askedBy(user, ids) {
   return new Set(rows.map((x) => x.id))
 }
 // files of this folder under its slots (one query): slot → how many
+// (counted here, with the same comparison as every slot match — a path a Mac wrote in NFD counts under its NFC slot)
 async function hiddenOf(folder, slots) {
   if (!slots.length) return new Map()
-  const rows = await q(`select s as slot, count(f.path)::int as n from unnest($2::text[]) s join pro_folder_files f on f.folder_id=$1 and (f.path = s or starts_with(f.path, s || '/'))
-                        group by s`, [folder.id, slots]).catch(() => [])
-  return new Map(rows.map((x) => [x.slot, x.n]))
+  // only the paths at or under a slot, in either form (NFC · NFD) — a large folder's whole index is not read for this (review of #97);
+  // the count itself stays the same NFC comparison every slot match uses (inside)
+  const forms = [...new Set(slots.flatMap((s) => [String(s).normalize('NFC'), String(s).normalize('NFD')]))]
+  const like = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
+  const rows = await q(`select path from pro_folder_files where folder_id=$1 and (path = any($2::text[]) or path like any($3::text[]))`,
+    [folder.id, forms, forms.map((s) => `${like(s)}/%`)]).catch(() => [])
+  const out = new Map()
+  for (const { path: p } of rows) {
+    const s = slots.find((x) => inside(x, p))
+    if (s) out.set(s, (out.get(s) || 0) + 1)
+  }
+  return out
 }
 // how many files each readable slot holds (its source's index at the head of main; one query per source) → ref id → n
 async function countsOf(all) {
@@ -319,8 +335,9 @@ export async function summaries(folderIds, user) {
   return out
 }
 // What an agent reading the attached folder is told about its slots (threadFolders.js refHint)
+// (a project's folder too: its agent reads the slots with the same tools — folders/threadFolders.js prepareProjectWork)
 export async function hint(link, user) {
-  if (link?.mode !== 'ref' || !user) return ''
+  if (!['ref', 'project'].includes(link?.mode) || !user) return ''
   const folder = await S.folderById(link.folder_id).catch(() => null)
   if (!folder || folder.tenant_id !== T()) return ''
   const { refs } = await agentView(folder, user, { files: false }).catch(() => ({ refs: [] }))
@@ -328,6 +345,7 @@ export async function hint(link, user) {
   const line = (x) => (x.state === 'ok'
     ? L(`- ${x.slot}${x.type === 'file' ? '' : '/'} — 원본: 「${x.from}」 폴더${x.type === 'folder' ? ' 전체' : x.type === 'dir' ? '의 하위 폴더' : '의 파일'}`, `- ${x.slot}${x.type === 'file' ? '' : '/'} — original: the "${x.from}" folder${x.type === 'folder' ? '' : x.type === 'dir' ? ' (a sub-folder of it)' : ' (one file of it)'}`)
     : x.state === 'locked' ? L(`- ${x.slot} — 이 사용자가 볼 수 없는 참조예요(내용 없음)`, `- ${x.slot} — a reference this user can't read (no content)`)
+      : x.state === 'trashed' ? L(`- ${x.slot} — 원본 폴더가 휴지통에 있어 지금은 읽을 수 없는 참조예요`, `- ${x.slot} — its original folder is in the trash, so it can't be read now`)
       : L(`- ${x.slot} — 원본을 찾을 수 없는 참조예요`, `- ${x.slot} — a reference whose original can't be found`))
   return L(`\n\n(이 폴더에는 다른 폴더의 자료를 가리키는 참조 자리가 있어요. 자리 아래 파일은 같은 폴더 이름(folder: '${link.slug}')과 '자리/파일' 경로로 folder_files · folder_read 도구에서 읽어요:
 ${refs.map(line).join('\n')}
@@ -367,7 +385,9 @@ async function event(folder, refId, actor, kind, detail = {}) {
 async function assertFree(folder, slot, rows, exceptId = null) {
   if (rows.some((x) => String(x.id) !== String(exceptId) && overlaps(x.slot, slot))) throw err(409, L('그 자리에는 이미 참조가 있어요. 다른 이름을 적어 주세요.', 'There is already a reference there. Please choose another name.'), 'ref_taken')
   if ((await takenAt(folder.repo_path, [folder.default_branch], slot)).size) throw err(409, L('그 자리에 이 폴더의 파일이 있어요. 다른 이름을 적어 주세요.', 'A file of this folder is already there. Please choose another name.'), 'ref_taken')
-  const open = await q(`select id, title, branch, worktree_path from pro_folder_variations where folder_id=$1 and status in ('open','ready','conflicted')`, [folder.id])
+  // (projects' workspaces are not looked into, nor named: they are their persons' only — folders/templates.js; their own commits leave a
+  // slot's path out like any variation's — slotGuard)
+  const open = await q(`select id, title, branch, worktree_path from pro_folder_variations v where folder_id=$1 and status in ('open','ready','conflicted') and ${S.UNLISTED}`, [folder.id])
   if (!open.length) return
   const onBranch = await takenAt(folder.repo_path, open.map((v) => `refs/heads/${v.branch}`), slot)
   const onDisk = async (v) => {
@@ -395,7 +415,7 @@ export async function add(folder, role, user, { source, path: srcRel = '', slot,
   const [src] = UUID.test(key) ? await q('select * from pro_folders where id=$1 and tenant_id=$2', [key, T()]) : await q('select * from pro_folders where slug=$1 and tenant_id=$2', [key, T()])
   // (a folder that is not there, of another company, a linked one where linking is off, or one this person is not a member of: one and
   // the same answer — whether it exists, and what kind it is, is said only to its members)
-  const usable = src && src.tenant_id === T() && (src.kind !== 'linked' || S.linkingOn()) && await S.roleOf(src, user)
+  const usable = src && src.tenant_id === T() && !src.settings?.trash && (src.kind !== 'linked' || S.linkingOn()) && await S.roleOf(src, user)
   if (!usable) throw err(404, L('원본 폴더를 찾지 못했어요. 내가 구성원인 폴더만 참조로 더할 수 있어요.', "I couldn't find the original folder. Only folders you are a member of can be referenced."))
   if (src.kind === 'skill') throw err(400, L('스킬 폴더는 참조할 수 없어요.', "A skill's folder can't be referenced."))
   if (String(src.id) === String(folder.id)) throw err(400, L('폴더가 자기 자신을 참조할 수는 없어요.', "A folder can't reference itself."))
@@ -490,7 +510,7 @@ export async function requestAccess(folder, user, id) {
     const [dup] = await q(`select 1 from notifications where tenant_id=$1 and user_id = any($2) and type='folder_access' and url=$3 and coalesce(is_checked,false)=false limit 1`, [T(), [u.id, u.email], url])
     if (dup) continue
     const title = L(`${user.name}님이 「${src.name}」 폴더 권한을 요청했어요`, `${user.name} asked for access to the "${src.name}" folder`)
-    const text = L(`다른 폴더에 둔 참조 「${r.label}」로 이 폴더의 자료를 읽으려고 해요. 폴더의 「공유」에서 구성원으로 추가할 수 있어요.`,
+    const text = L(`다른 폴더에 둔 참조 「${r.label}」${ro(r.label)} 이 폴더의 자료를 읽으려고 해요. 폴더의 「공유」에서 구성원으로 추가할 수 있어요.`,
       `They want to read this folder's material through a reference, "${r.label}", kept in another folder. Add them in the folder's Share.`)
     await q(`insert into notifications(id,user_id,title,type,description,url,from_user_id,tenant_id) values (gen_random_uuid(),$1,$2,'folder_access',$3,$4,$5,$6)`,
       [u.id, title.slice(0, 200), text, url, user.email || String(user.id), T()])
@@ -506,12 +526,18 @@ export const LEFTOVER = '.slot-leftover'
 // A person's write into the composing folder at rel (올리기 · 지우기 · 이음오피스 저장 · 작업실 · 폴더에 넣기): refused where a reference
 // is — the slot wins, also over a file a commit from elsewhere put there — and in the place leftovers are kept (nothing there is saved)
 export async function assertWritable(folder, rel) {
-  if (!folder || folder.kind !== 'managed') return
-  const p = S.safeRel(rel)
-  if (inside(LEFTOVER, p)) throw err(409, L('참조 자리에서 옮겨 둔 파일의 보관 자리예요. 여기에는 저장되지 않아요 — 내려받아 필요한 곳에 올려 주세요.', "This is where files moved off reference slots are kept; nothing is saved here — download them and upload where they belong."), 'ref_readonly')
+  (await writableCheck(folder))(rel)
+}
+// the same check for many paths of one request (a folder going up — folders/service.js uploadMany): the folder's slots read once →
+// (rel) => nothing, or throws as assertWritable does
+export async function writableCheck(folder) {
+  if (!folder || folder.kind !== 'managed') return () => {}
   const rows = await rowsOf(folder.id)
-  if (!rows.length) return
-  if (rows.some((r) => overlaps(r.slot, p))) throw err(409, L('참조된 자료예요. 원본 폴더에서 고쳐 주세요.', 'This is referenced material. Change it in its original folder.'), 'ref_readonly')
+  return (rel) => {
+    const p = S.safeRel(rel)
+    if (inside(LEFTOVER, p)) throw err(409, L('참조 자리에서 옮겨 둔 파일의 보관 자리예요. 여기에는 저장되지 않아요 — 내려받아 필요한 곳에 올려 주세요.', "This is where files moved off reference slots are kept; nothing is saved here — download them and upload where they belong."), 'ref_readonly')
+    if (rows.some((r) => overlaps(r.slot, p))) throw err(409, L('참조된 자료예요. 원본 폴더에서 고쳐 주세요.', 'This is referenced material. Change it in its original folder.'), 'ref_readonly')
+  }
 }
 // the slots a new file may not take (filing picks another name beside them)
 export async function slotPaths(folder) {
@@ -555,7 +581,10 @@ export async function slotGuard(cwd) {
   const slots = rows.map((r) => r.slot)
   const main = !v
   const leave = await leavePaths(cwd, slots)
-  if (main && await fs.stat(path.join(cwd, LEFTOVER)).then(() => true, () => false)) leave.push(LEFTOVER)
+  if (main && await fs.stat(path.join(cwd, LEFTOVER)).then(() => true, () => false)) {
+    leave.push(LEFTOVER)
+    await expireLeftovers(cwd).catch((e) => console.warn('[folders] refs: leftover expiry', e.message))
+  }
   if (!slots.length) return leave
   if (main) {
     await sweepLeftovers(folder, slots, cwd, { leave })
@@ -603,8 +632,9 @@ export async function sweepLeftovers(folder, slots, dir = folder.repo_path, { le
     if (!st || st.isDirectory()) continue
     const to = path.join(dir, LEFTOVER, stamp, p)
     await fs.mkdir(path.dirname(to), { recursive: true })
-    if (types.get(p) && !st.isSymbolicLink()) await fs.copyFile(from, to)
-    else await fs.rename(from, to)
+    // (moved, never copied: the same file goes aside, so a shell still writing it keeps writing into the kept one — a file main has is put
+    // back below from main. Gone meanwhile: another sweep of this folder — a commit not under the folder's lock — moved it already.)
+    try { await fs.rename(from, to) } catch (e) { if (e.code === 'ENOENT') continue; throw e }
     moved.push(p)
   }
   // the index and the tree back to main's for these paths (a file main has is put back as main has it)
@@ -625,21 +655,52 @@ async function keepOutOfGit(dir) {
   await fs.mkdir(path.dirname(f), { recursive: true })
   await fs.writeFile(f, `${now}${now && !now.endsWith('\n') ? '\n' : ''}/${LEFTOVER}/\n`)
 }
-async function noteEditors(folder, paths, stamp) {
-  const people = (await q(`select principal_id as id from pro_folder_members where folder_id=$1 and principal_type='user' and role in ('owner','editor')`, [folder.id]).catch(() => [])).map((x) => x.id)
+// how long what was moved aside is kept (then a commit of main removes it)
+export const LEFTOVER_DAYS = 30
+// the editors' notice of a sweep: {title, description}
+export function leftoverNotice(folder, paths, stamp) {
   const shown = paths.slice(0, 3).map((x) => `‘${x}’`).join(', ') + (paths.length > 3 ? L(` 외 ${paths.length - 3}개`, ` and ${paths.length - 3} more`) : '')
   const where = `${LEFTOVER}/${stamp}/`
+  return {
+    title: L(`‘${folder.name}’ 폴더의 참조 자리에 놓인 파일 ${paths.length}개를 옮겨 두었어요`, `${paths.length} file(s) left at a reference slot of ‘${folder.name}’ were moved aside`).slice(0, 200),
+    description: L(`${shown} — 참조 자리는 원본을 읽는 자리라 이 폴더에 담지 않았어요. 작업실의 ${where} 에 있고, ${LEFTOVER_DAYS}일이 지나면 지워져요. 필요하면 그 전에 내려받아 주세요.`,
+      `${shown} — a reference slot reads its original, so these were not put in this folder. They are in the workroom at ${where} and are removed after ${LEFTOVER_DAYS} days; download them before then if you need them.`),
+  }
+}
+async function noteEditors(folder, paths, stamp) {
+  const people = (await q(`select principal_id as id from pro_folder_members where folder_id=$1 and principal_type='user' and role in ('owner','editor')`, [folder.id]).catch(() => [])).map((x) => x.id)
+  const n = leftoverNotice(folder, paths, stamp)
   for (const id of people) {
     await q(`insert into notifications(id,user_id,title,type,description,url,tenant_id) values (gen_random_uuid(),$1,$2,'folder_slot_leftover',$3,$4,$5)`, [id,
-      L(`‘${folder.name}’ 폴더의 참조 자리에 놓인 파일 ${paths.length}개를 옮겨 두었어요`, `${paths.length} file(s) left at a reference slot of ‘${folder.name}’ were moved aside`).slice(0, 200),
-      L(`${shown} — 참조 자리는 원본을 읽는 자리라 이 폴더에 담지 않았어요. 작업실의 ${where} 에 그대로 있어요.`, `${shown} — a reference slot reads its original, so these were not put in this folder. They are in the workroom at ${where}.`),
-      `/workroom/folder/${folder.slug}`, T()]).catch((e) => console.warn('[folders] refs leftover notice', e.message))
+      n.title, n.description, `/workroom/folder/${folder.slug}`, T()]).catch((e) => console.warn('[folders] refs leftover notice', e.message))
     emit(id, 'notifications', {})
   }
 }
-async function noteLeftOut(v, paths) {
+// What was moved aside more than LEFTOVER_DAYS ago goes (a commit of main does it): each <time> folder by its name, else its own time
+export async function expireLeftovers(dir, { now = Date.now() } = {}) {
+  const base = path.join(dir, LEFTOVER)
+  if (await linkOnPath(dir, LEFTOVER)) return []
+  const gone = []
+  for (const e of await fs.readdir(base, { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory()) continue
+    const m = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z$/.exec(e.name)
+    const at = m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : (await fs.lstat(path.join(base, e.name)).catch(() => null))?.mtimeMs
+    if (at && now - at > LEFTOVER_DAYS * 86400_000) { await fs.rm(path.join(base, e.name), { recursive: true, force: true }); gone.push(e.name) }
+  }
+  if (gone.length) console.warn(`[folders] refs: ${gone.length} leftover set(s) older than ${LEFTOVER_DAYS} days removed in ${dir}`)
+  return gone
+}
+// (once per file: the files said already are kept on the variation — source.refs_noted — so the next commits, with the same file still
+// in the checkout, say nothing again)
+async function noteLeftOut(v, all) {
   const thread = v?.source?.thread_id
   if (!thread || v.holder_type !== 'user' || !v.holder_id) return
+  const [cur] = await q('select source from pro_folder_variations where id=$1', [v.id]).catch(() => [])
+  const said = new Set((cur?.source?.refs_noted || []).map(nfc))
+  const paths = all.filter((p) => !said.has(nfc(p)))
+  if (!paths.length) return
+  await q(`update pro_folder_variations set source = jsonb_set(coalesce(source, '{}'::jsonb), '{refs_noted}', $2::jsonb) where id=$1`,
+    [v.id, JSON.stringify([...said, ...paths.map(nfc)].slice(-500))]).catch((e) => console.warn('[folders] refs note record', e.message))
   const shown = paths.slice(0, 3).map((x) => `‘${x}’`).join(', ') + (paths.length > 3 ? L(` 외 ${paths.length - 3}개`, ` and ${paths.length - 3} more`) : '')
   const { addMessage } = await import('../store.js')
   await addMessage(v.holder_id, thread, 'agent', 'chip', { icon: 'info', refsReadOnly: paths.slice(0, 20),

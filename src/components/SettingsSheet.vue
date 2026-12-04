@@ -19,6 +19,7 @@ import AgendaSettings from './AgendaSettings.vue'
 import DemoMailPractice from './DemoMailPractice.vue'
 import GoogleClientAdmin from './GoogleClientAdmin.vue'
 import BackgroundAdmin from './BackgroundAdmin.vue'
+import BrowserApprovalAdmin from './BrowserApprovalAdmin.vue'
 import InstallNudge from './InstallNudge.vue'
 import LocalAgentsSettings from './LocalAgentsSettings.vue'
 import PersonAvatar from './PersonAvatar.vue'
@@ -31,7 +32,8 @@ import { setName } from '../people.js'
 import { useApp } from '../stores/app.js'
 import { useSky } from '../stores/sky.js'
 import { BASE } from '../base.js'
-import { currentEnv } from '../install.js'
+import { kindNow } from '../install.js'
+import { googleErrorText } from '../googleBackWords.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -40,12 +42,14 @@ const sky = useSky()
 const page = computed(() => route.params.page)
 const sub = computed(() => route.params.sub)
 const ALL_TITLES = { sharing: '공유와 허락', policies: '정책·가드레일', approvals: '승인함', usage: '사용량·요금제', schedules: '예약된 작업', team: '팀·역할', skills: '스킬', habits: '습관', accounts: '계정', wallet: '지갑', system: '시스템 설정', security: '보안', profile: '프로필' }
-// what this server turns on (GET /api/me features): the demo scenarios' tabs (PRO_SCENARIOS) and 사용량·요금제 (billing on, or
-// PRO_PLAN_SCREEN=1). Until /api/me answers they stay hidden (no flash of a tab the server has off).
+// what this server turns on (GET /api/me features): the demo scenarios' tab 승인함 (PRO_SCENARIOS) and 사용량·요금제 (billing on, or
+// PRO_PLAN_SCREEN=1). Until /api/me answers they stay hidden (no flash of a tab the server has off). 정책·가드레일 is always there
+// (2026-12-02: the browser agent's guardrails and the team context's policies are every company's, scenarios or not — the scenarios' own
+// policies are simply not listed when they are off)
 const offTabs = computed(() => {
   const f = app.me?.features
-  if (!f) return ['policies', 'approvals', 'usage']
-  return [...(f.scenarios ? [] : ['policies', 'approvals']), ...(f.planScreen ? [] : ['usage'])]
+  if (!f) return ['approvals', 'usage']
+  return [...(f.scenarios ? [] : ['approvals']), ...(f.planScreen ? [] : ['usage'])]
 })
 const titles = computed(() => Object.fromEntries(Object.entries(ALL_TITLES).filter(([k]) => !offTabs.value.includes(k))))
 
@@ -176,8 +180,9 @@ async function saveName() {
 // 계정 › 연결 › 메일: switch Gmail ↔ IMAP ↔ 데모 메일함 with the onboarding sheet (MailConnect)
 const mailSheet = ref(false)
 // back from Google's consent on this device (휴대폰에서 연결, server/index.js callback): what came of it
+// (?google_error=<code>: a fixed sentence per code, nothing for any other value — src/googleBackWords.js)
 const googleBack = computed(() => (route.query.google === 'connected' ? { ok: true, text: 'Google을 연결했어요. 메일을 읽기 시작해요.' }
-  : route.query.google_error ? { ok: false, text: String(route.query.google_error) } : null))
+  : googleErrorText(route.query.google_error) ? { ok: false, text: googleErrorText(route.query.google_error) } : null))
 const mailLabel = { gmail: 'Gmail', imap: 'IMAP', demo: '데모 메일함' }
 async function mailClosed() {
   mailSheet.value = false
@@ -190,8 +195,9 @@ const fromPortal = (() => {
   try { return BASE === '/lite' && localStorage.getItem('mobileView') === 'lite' } catch { return false }
 })()
 const toPortal = () => { location.assign('/definition-map?mobileView=desktop') }
-// 앱 설치: any time, not only when the card offers it — never inside the installed app, the Android wrapper or the desktop app
-const installRow = !currentEnv().appMode
+// 앱 설치: any time, not only when the card offers it — never inside the installed app, the Android wrapper or the desktop app,
+// but inside the portal's app window (Lite's own app not installed: kind 'otherApp', src/installEnv.js) it is there
+const installRow = computed(() => kindNow() !== 'none')
 const installOpen = ref(false)
 // 프로필 사진: the avatar at the top and Settings › 프로필 open the same sheet (users.profile, shared with Process GPT)
 const pictureOpen = ref(false)
@@ -365,10 +371,10 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
       <!-- system -->
       <template v-if="page === 'system'">
         <div class="list glass">
-          <div class="li"><div class="main"><b>테마</b><small>자동은 해가 지면 밤 테마로 바뀌어요</small></div>
+          <div class="li"><div class="main"><b>테마</b><small>자동을 고르면 해가 질 때 밤 테마로 바뀌어요(단색 배경은 색의 밝기를 따라요). 낮이나 밤을 고르면 하늘과 단색 배경도 해당 테마에 맞춰져요.</small></div>
             <div class="seg"><button v-for="(t, k) in { auto: '자동', light: '낮', dark: '밤' }" :key="k" :class="{ on: sky.themePref === k }" @click="sky.setTheme(k)">{{ t }}</button></div>
           </div>
-          <div class="li col"><div class="main"><b>하늘 미리보기 · {{ simLabel }}</b><small>시간을 바꿔 하늘과 테마 전환을 확인해요</small></div>
+          <div class="li col"><div class="main"><b>하늘 미리보기 · {{ simLabel }}</b><small>시간을 바꿔 자동 테마의 하늘과 테마 전환을 확인해요</small></div>
             <input type="range" min="0" max="23.9" step="0.1" :value="sky.simHour ?? new Date().getHours()" @input="sky.setSim(Number($event.target.value))" />
             <button class="pill-btn" @click="sky.setSim(null)">실시간으로</button>
           </div>
@@ -391,6 +397,8 @@ const simLabel = computed(() => (sky.simHour == null ? '실시간' : `${Math.flo
         <BackgroundAdmin v-if="app.me?.admin" />
         <!-- administrators: the company's own Google OAuth client -->
         <GoogleClientAdmin v-if="app.me?.admin" />
+        <!-- administrators: what a browser task the agent started asks first (server lib/browserApprovals.js) -->
+        <BrowserApprovalAdmin v-if="app.me?.admin" />
       </template>
 
       <!-- security -->

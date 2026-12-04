@@ -22,10 +22,25 @@ update public.tenants
            'process-gpt-office', jsonb_build_object('url', 'http://office-host:5390/office/mcp', 'type', 'streamable-http', 'enabled', true,
                'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}')),
            'pgpt-folders', jsonb_build_object('url', 'http://server:8787/mcp/folders', 'type', 'streamable-http', 'enabled', true,
-               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}')),
+               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}', 'X-Conversation-Id', '{{conversation_id}}')),
            'pgpt-panelapps', jsonb_build_object('url', 'http://server:8787/mcp/panelapps', 'type', 'streamable-http', 'enabled', true,
                'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}')),
            'pgpt-improve', jsonb_build_object('url', 'http://server:8787/mcp/improve', 'type', 'streamable-http', 'enabled', true,
+               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}')),
+           'pgpt-team', jsonb_build_object('url', 'http://server:8787/mcp/team', 'type', 'streamable-http', 'enabled', true,
+               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}')),
+           -- 「내 계정으로 보내기」: a mail the agent writes goes out from the person's own mailbox after they press 보내기 on its card;
+           -- X-Conversation-Id ({{conversation_id}}, filled by deepagents) says which chat the card goes in
+           'pgpt-mail', jsonb_build_object('url', 'http://server:8787/mcp/mail', 'type', 'streamable-http', 'enabled', true,
+               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}', 'X-Conversation-Id', '{{conversation_id}}')),
+           -- the built-in browser the agent calls in its turn, and the person's own Google (Gmail · Calendar · Drive, with the account they
+           -- connected): the task card or the connect button goes in the chat X-Conversation-Id names
+           'pgpt-browser', jsonb_build_object('url', 'http://server:8787/mcp/browser', 'type', 'streamable-http', 'enabled', true,
+               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}', 'X-Conversation-Id', '{{conversation_id}}')),
+           'pgpt-google', jsonb_build_object('url', 'http://server:8787/mcp/google', 'type', 'streamable-http', 'enabled', true,
+               'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}', 'X-Conversation-Id', '{{conversation_id}}')),
+           -- LiteLLM's models other than chat (speech → text first: transcribe_audio), with the server's own transcription settings
+           'pgpt-models', jsonb_build_object('url', 'http://server:8787/mcp/models', 'type', 'streamable-http', 'enabled', true,
                'headers', jsonb_build_object('Authorization', 'Bearer {{user_jwt}}'))
          ), true)
  where id = :'tenant';

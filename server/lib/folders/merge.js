@@ -14,6 +14,7 @@ import { L } from '../lang.js'
 import { pushRoomDir, pullRoomChanges } from '../roomStore.js'
 import { afterMerge } from './skills.js'
 import { assertNoLink } from '../noLinks.js'
+import * as SE from './seats.js'
 
 const err = (status, message) => Object.assign(new Error(message), { status })
 const intDir = (folder, id) => path.join(S.foldersRoot(), '.integrate', folder.slug, id)
@@ -24,12 +25,29 @@ export async function get(folder, id) {
   return r
 }
 
-export async function start(folder, user, ids, policy = 'stop') {
+export async function start(folder, user, ids, policy = 'stop', { role = null } = {}) {
   if (folder.kind === 'linked') throw err(400, L('연결형 폴더는 아직 이 화면에서 반영하지 않아요.', "Linked folders can't be merged from this screen yet."))
   if (!ids?.length) throw err(400, L('반영할 변형을 골라 주세요.', 'Please choose the variations to merge.'))
+  // where each working copy is (folders/seats.js), for all of them before anything changes: someone else's, a computer's or a running
+  // agent's is refused — ask for it back; my own server workroom is saved as it is and put away, so what goes in is everything
+  // first what each one is, before its seat is looked at or anything is closed: a project's workspace made from a template is not there for
+  // anyone but its person (404 — never where its working copy is), and never goes into the folder whole, its person's either (409 —
+  // folders/templates.js: 「원본에 반영 요청」 sends its template files)
+  const asked = []
+  for (const id of ids) {
+    const v = await S.variationFor(folder, id, user)
+    if (v.source?.template) throw err(409, L('템플릿에서 시작한 프로젝트의 작업 공간은 통째로 반영하지 않아요. 고친 템플릿 파일만 「원본에 반영 요청」으로 보내 주세요.', "A workspace of a project started from a template isn't merged whole. Send only the template files you fixed with “Request a merge into the original”."))
+    asked.push(v)
+  }
+  const mine = []
+  for (const v of asked) {
+    if (user.id && ['open', 'ready', 'conflicted'].includes(v.status) && await SE.checkMove(folder, v, user, { role })) mine.push(v)
+  }
+  for (const v of mine) await SE.closeMine(folder, v, user)
   const vs = []
   for (const id of ids) {
-    const v = await S.variation(folder, id)
+    const v = await S.variationFor(folder, id, user)
+    if (v.source?.template) throw err(409, L('템플릿에서 시작한 프로젝트의 작업 공간은 통째로 반영하지 않아요. 고친 템플릿 파일만 「원본에 반영 요청」으로 보내 주세요.', "A workspace of a project started from a template isn't merged whole. Send only the template files you fixed with “Request a merge into the original”."))
     if (v.status !== 'ready') throw err(409, L(`'${v.title}' 은(는) 아직 반영할 수 없어요 (${S.STATUS[v.status]}).`, `'${v.title}' can't be merged yet (${S.statusText(v.status)}).`))
     vs.push(v)
   }
@@ -52,12 +70,14 @@ async function proceed(folder, row, user) {
   for (const vid of row.variation_ids) {
     if (steps.some((s) => s.variation_id === vid)) continue
     const v = await S.variationById(vid)
-    const out = await G.git(row.worktree_path, [...G.who(user.name, user.email), 'merge', '--no-ff', '--no-edit', '-m', L(`반영: ${v.title} (${v.branch})`, `Merge: ${v.title} (${v.branch})`), v.branch], { check: false })
+    // (the commit merged is the branch's head now, kept with the step: a variation that moves past it is not called merged at the end)
+    const at = await G.head(folder.repo_path, `refs/heads/${v.branch}`)
+    const out = await G.git(row.worktree_path, [...G.who(user.name, user.email), 'merge', '--no-ff', '--no-edit', '-m', L(`반영: ${v.title} (${v.branch})`, `Merge: ${v.title} (${v.branch})`), at || v.branch], { check: false })
     const unmerged = (await G.git(row.worktree_path, ['diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean)
     if (unmerged.length) {
       const conflicts = []
       for (const p of unmerged) conflicts.push({ path: p, variation_id: vid, binary: await isBinaryConflict(row.worktree_path, p) })
-      steps.push({ variation_id: vid, ok: false, title: v.title })
+      steps.push({ variation_id: vid, ok: false, title: v.title, head: at })
       await q(`update pro_folder_integrations set steps=$2, conflicts=$3, status='conflicted', updated_at=now() where id=$1`, [row.id, JSON.stringify(steps), JSON.stringify(conflicts)])
       await S.setStatus(v, 'conflicted')
       const r = await get(folder, row.id)
@@ -65,7 +85,7 @@ async function proceed(folder, row, user) {
       return r
     }
     if (/fatal|error/i.test(out) && !(await G.head(row.worktree_path))) throw err(500, out.slice(0, 300))
-    steps.push({ variation_id: vid, ok: true, title: v.title })
+    steps.push({ variation_id: vid, ok: true, title: v.title, head: at })
     await q('update pro_folder_integrations set steps=$2, updated_at=now() where id=$1', [row.id, JSON.stringify(steps)])
   }
   return finish(folder, await get(folder, row.id), user)
@@ -161,6 +181,15 @@ export const pendingJwt = new Map()
 
 async function finish(folder, row, user) {
   const result = await G.head(row.worktree_path)
+  // (a commit in what comes in that says this server's folder trash made it — only the trash itself, on main, makes those: folders/trash.js
+  // reads its marks from them — is never merged: a workroom's own git, or anything else that set that name, would forge one)
+  const { TRASH_COMMITTER_EMAIL } = await import('./pushCheck.js')
+  const forged = (await G.git(folder.repo_path, ['log', '--format=%ce', `${folder.default_branch}..${result}`], { check: false })).split('\n').map((x) => x.trim().toLowerCase())
+  if (forged.includes(TRASH_COMMITTER_EMAIL)) {
+    // (put away as 「그만두기」 does: the integration's worktree goes, its variations stay as they were)
+    await abort(folder, row)
+    throw err(409, L('반영할 변형에 서버의 휴지통 이름으로 만든 커밋이 있어 반영하지 않았어요.', "A variation to merge holds a commit made in the name of this server's folder trash, so nothing was merged."), 'trash_forged')
+  }
   // people may have edited main meanwhile: keep their edit, then try to move main forward
   // (one writer in main: an IeumOffice save does not land between the save and the fast-forward)
   const ff = await S.serial(folder.id, async () => {
@@ -181,8 +210,18 @@ async function finish(folder, row, user) {
   const head = await G.head(folder.repo_path, folder.default_branch)
   for (const vid of row.variation_ids) {
     const v = await S.variationById(vid)
-    if (v.worktree_path) await S.release(folder, v)
-    await q(`update pro_folder_variations set status='merged', updated_at=now() where id=$1`, [vid])
+    // (a checkout that is still there — opened before seats, or by a path that did not ask — is saved on its branch, not thrown away; one
+    // that could not be saved stays where it is)
+    let closed = true
+    if (v.worktree_path) await SE.closeServer(folder, v, { system: true, status: null, reason: L('이 변형을 반영해서 작업실을 닫았어요.', 'This variation was merged, so the workroom was closed.') })
+      .catch((e) => { closed = false; console.warn('[folders] merge close', e.message) })
+    // merged only when what was merged is all it has: a branch that moved past the merged commit (or a checkout that could not be saved)
+    // keeps its new work as a variation to review again
+    const merged = (row.steps || []).find((x) => x.variation_id === vid)?.head
+    const now = await G.head(folder.repo_path, `refs/heads/${v.branch}`)
+    const whole = closed && (!merged || !now || now === merged)
+    await q(`update pro_folder_variations set status=$2, updated_at=now() where id=$1`, [vid, whole ? 'merged' : 'ready'])
+    if (!whole) console.warn(`[folders] ${v.branch} moved past what was merged (${String(merged).slice(0, 8)} → ${String(now).slice(0, 8)}): left ready`)
   }
   await G.git(folder.repo_path, ['worktree', 'remove', '--force', row.worktree_path], { check: false })
   await G.git(folder.repo_path, ['worktree', 'prune'], { check: false })

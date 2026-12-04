@@ -36,7 +36,7 @@ const due = computed(() => {
 // a card made from a mail opens that mail and its reply (MailReplySheet): nothing runs, nothing is sent
 // until 보내기 — the agent once sent a card's reply the moment the card was tapped (2026-11-23)
 // Home is notifications: the card is put away with its ✕ or a sideways swipe; a mail's card stays in
-// 팀 메시지 › 받은 편지함 (2026-11-23)
+// 팀 메시지 › 대화 › 메일 (2026-11-23; a chip of the one list since 2026-11-28)
 const sw = useSwipeAway(() => app.dismissAction(props.action))
 const card = sw.el
 const { down, move, up } = sw
@@ -79,7 +79,7 @@ watch(() => app.flashCard, async (id) => {
     <span v-else-if="tile" class="ico letter">{{ letter }}</span>
     <span class="txt" :class="{ 'shimmer-text': action.status === 'running' }">{{ action.text }}</span>
     <span v-if="due" class="due">{{ due }}</span>
-    <span v-if="inst" class="link" data-test="action-inst"><Icon name="refresh" :size="14" /> <span>루틴 · {{ inst.name || '진행 중인 일' }}</span></span>
+    <span v-if="inst" class="link" data-test="action-inst"><Icon name="refresh" :size="14" /> <span>프로세스 · {{ inst.name || '진행 중인 일' }}</span></span>
     <span v-else-if="offer" class="link offer" data-test="action-offer"><Icon name="refresh" :size="14" /> <span>‘{{ offer.name }}’의 시작으로 보여요</span></span>
     <!-- a follow-up action of the mail's sheet (이 회사 알아보기 …): where its result is -->
     <span v-if="run" class="link run" :class="run.status" role="button" data-test="action-follow" :data-status="run.status" @click.stop="run.status === 'done' ? openResult() : tap()">

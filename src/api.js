@@ -1,13 +1,14 @@
 // Thin client for the pgpt-pro server (proxied at /api by Vite).
+import { forgetAllUnsent } from './sendQueue.js'
 import { BASE } from './base.js'
 import { forgetPlaces } from './shareTarget.js'
+import { sessionStore, spendMoved } from './sessionStore.js'
 
-const KEY = 'pgpt-pro-session'
-
+// the sign-in: the page's localStorage in a browser, the desktop app's sealed store in the app (src/sessionStore.js)
 export const auth = {
-  get() { try { return JSON.parse(localStorage.getItem(KEY) || 'null') } catch { return null } },
-  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)) } catch { /* ignore */ } },
-  clear() { try { localStorage.removeItem(KEY) } catch { /* ignore */ } },
+  get() { try { return JSON.parse(sessionStore.read() || 'null') } catch { return null } },
+  set(v) { sessionStore.write(JSON.stringify(v)) },
+  clear() { sessionStore.remove() },
 }
 // who is signed in here: the session token's subject (the person's id) — what a kept place, a waiting share and a messenger draft
 // belong to (src/shareTarget.js), read without asking the server
@@ -28,7 +29,7 @@ export function adoptHostSession() {
   const mine = auth.get()?.session?.access_token
   if (mine && sub(mine) === sub(access_token)) return false
   // (another person's session from here on: this device forgets the last one's places, waiting share and unsent words)
-  if (mine) forgetPlaces(storeOf('localStorage'), storeOf('sessionStorage'))
+  if (mine) { forgetPlaces(storeOf('localStorage'), storeOf('sessionStorage')); forgetAllUnsent(storeOf('localStorage')) }
   auth.set({ session: { access_token, refresh_token }, host: true })
   return true
 }
@@ -53,9 +54,14 @@ export async function refreshToken() {
   if (!r || r.status >= 500) return null
   const j = await r.json()
   if (!j.access_token) return false
-  auth.set({ ...s, session: { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at } })
+  // (a new pair: the one a moved sign-in brought is spent — src/sessionStore.js spendMoved)
+  const { spend: _spent, ...kept } = s
+  auth.set({ ...kept, session: { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at } })
   return true
 }
+// (desktop: a sign-in that was in the page's storage moved to the app's sealed store — renewed until it goes through, so the pair the
+// storage held is spent; one taken from ProcessGPT is ProcessGPT's to renew)
+spendMoved({ auth, refresh: refreshToken, moved: sessionStore.moved })
 
 // A token for a URL that is not retried on 401 (the office editor's socket): refreshed first when
 // it has under two minutes left, since an expired one fails every editor call silently.
@@ -116,9 +122,10 @@ export function uploadTeamFile(file, onProgress = () => {}) {
 // an HTML page where an API answer was expected (the media type, or a body that is a document)
 export const htmlPage = (r, text) => /\bhtml\b/i.test(r.headers?.get?.('content-type') || '') || /^\s*<(!doctype|html)\b/i.test(String(text || ''))
 
-export async function api(path, { method = 'GET', body, raw } = {}) {
+export async function api(path, { method = 'GET', body, raw, signal } = {}) {
   const go = () => fetch(`${BASE}/api${path}`, {
     method,
+    ...(signal ? { signal } : {}),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.get()?.session?.access_token || ''}` },
     body: body ? JSON.stringify(body) : undefined,
   })
@@ -143,7 +150,7 @@ export async function api(path, { method = 'GET', body, raw } = {}) {
   if (r.ok && r.headers.get('X-Long-Json')) {
     const j = await r.json()
     if (j && typeof j === 'object' && !Array.isArray(j) && j.error && Number(j.status) >= 400) {
-      throw Object.assign(new Error(String(j.error).slice(0, 300)), { status: Number(j.status), ...(j.conflicts ? { conflicts: j.conflicts } : {}) })
+      throw Object.assign(new Error(withDetail(j)), { status: Number(j.status), ...(j.conflicts ? { conflicts: j.conflicts } : {}), ...(j.code ? { code: j.code } : {}) })
     }
     return j
   }
@@ -151,7 +158,8 @@ export async function api(path, { method = 'GET', body, raw } = {}) {
     // a JSON error body ({error}) shows its message, not the raw JSON
     const t = await r.text()
     let m = t, extra = {}
-    try { const j = JSON.parse(t); m = j.error || t; if (j.conflicts) extra = { conflicts: j.conflicts }; if (j.code) extra.code = j.code } catch { /* plain text */ }
+    // (a refusal that says where something went or who is concerned — 409 moved {place}, confirm_members {members}: the caller follows it)
+    try { const j = JSON.parse(t); m = j.error ? withDetail(j) : t; if (j.conflicts) extra = { conflicts: j.conflicts }; if (j.code) extra.code = j.code; if (j.place) extra.place = j.place; if (j.members) extra.members = j.members } catch { /* plain text */ }
     // an error page made by something in front of the server (Cloudflare's 502 page, a proxy's): its markup
     // is no message — say the server did not answer, with the status (2026-11-23: the Telegram card showed HTML)
     if (m === t && htmlPage(r, t)) m = `서버가 응답하지 못했어요 (${r.status}). 잠시 후 다시 시도해 주세요.`
@@ -160,14 +168,44 @@ export async function api(path, { method = 'GET', body, raw } = {}) {
   return r.json()
 }
 
+// an unexpected failure's first line, which the server gives an administrator of the company only (admin_detail — server lib/routeErrors.js): shown after
+// the plain message, so the person who can act on it sees what failed — 「처리하지 못했어요. (42703 column … does not exist)」
+function withDetail(j) {
+  const base = String(j.error)
+  return (j.admin_detail ? `${base} (${String(j.admin_detail)})` : base).slice(0, 300)
+}
+
 // POST that streams SSE events back: onEvent(type, data)
-export async function stream(path, body, onEvent) {
-  const r = await api(path, { method: 'POST', body, raw: true })
+// POST that streams SSE events back: onEvent(type, data). A failure says whether the server took the request (accepted):
+//   false — no answer at all (no connection, aborted), an error status, or a 200 that is not an event stream (a proxy's page in front):
+//           the message was not taken and may be sent again (src/sendQueue.js)
+//   true  — the stream broke after the server took it: its answer still arrives as live events — never sent again
+// onAccepted() is called the moment the server has taken it (its event stream began), long before the answer is written.
+// Before 2026-11-27 an error status was read as an empty stream and the message vanished without a word (recording 07:03).
+export async function stream(path, body, onEvent, { onAccepted, signal } = {}) {
+  let r
+  try { r = await api(path, { method: 'POST', body, raw: true, signal }) } catch (e) {
+    throw Object.assign(e, { accepted: false, ...(e?.name === 'AbortError' ? { aborted: true } : {}), ...(e?.message === 'unauthorized' ? { unauthorized: true } : {}) })
+  }
+  const sse = /text\/event-stream/i.test(r.headers.get('content-type') || '')
+  if (!r.ok || !sse) {
+    const t = await r.text().catch(() => '')
+    let m = t
+    let j = null
+    try { j = JSON.parse(t); m = j.error || t } catch { /* plain text */ }
+    if (m === t && (!t || htmlPage(r, t))) m = `서버가 응답하지 못했어요 (${r.status}).`
+    // (a refusal that says where the conversation went — 409 moved {place}: the store follows it there)
+    throw Object.assign(new Error(String(m).slice(0, 300)), { status: r.ok ? 0 : r.status, accepted: false, ...(r.ok ? { proxyPage: true } : {}),
+      ...(j?.code ? { code: j.code } : {}), ...(j?.place ? { place: j.place } : {}) })
+  }
+  onAccepted?.()
   const reader = r.body.getReader()
   const dec = new TextDecoder()
   let buf = ''
   for (;;) {
-    const { done, value } = await reader.read()
+    let got
+    try { got = await reader.read() } catch (e) { throw Object.assign(e, { accepted: true }) }
+    const { done, value } = got
     if (done) break
     buf += dec.decode(value, { stream: true })
     const chunks = buf.split('\n\n')
@@ -182,7 +220,11 @@ export async function stream(path, body, onEvent) {
 
 const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'panelapp', 'panelapp.rows', 'panelapp.deleted', 'panelapp.changed', 'status', 'browser.frame', 'browser.click', 'process', 'mission', 'notifications', 'agenda', 'team', 'meeting', 'local_presence',
   // a chat turn while it runs: its plan, stage, to-dos, steps and notes (server lib/turnPlan.js — the plan card and the progress panel)
-  'turn.start', 'turn.plan', 'turn.stage', 'turn.todos', 'turn.step', 'turn.note', 'turn.call', 'turn.end']
+  'turn.start', 'turn.plan', 'turn.stage', 'turn.todos', 'turn.step', 'turn.note', 'turn.call', 'turn.end',
+  // a project's plan changed (server lib/projectNote.js — an automatic update, 계획에 넣기, an undo): its chip and sheet load it again
+  'projectNote',
+  // a conversation of the chat moved into a project, or back (server lib/conversationMove.js): every screen of the person follows
+  'conversation.moved', 'conversation.unmoved']
 // Live events over SSE; if the stream never says hello (a proxy in front holding it back, as
 // Cloudflare quick tunnels do), the same events come by long polling instead.
 // One stream per page, however many ask for it: the chat (app.js boot) and the team messenger (stores/team.js boot — a messenger
@@ -205,25 +247,53 @@ export function events(handler) {
       try {
         // the first call has no position: the server starts from now
         const r = await fetch(`${BASE}/api/events/poll?${after == null ? '' : `after=${after}&`}token=${tok()}`)
-        if (r.status === 401) { await refreshToken(); continue }
+        // (a refresh that does not succeed waits before asking again: a 401 loop must not hammer the server)
+        if (r.status === 401) { const ok = await refreshToken().catch(() => null); if (!ok) await new Promise((w) => setTimeout(w, 3000)); continue }
         const j = await r.json()
         for (const e of j.events) if (EVENT_TYPES.includes(e.type)) onEvent(e.type, e.data)
         after = j.seq
       } catch { await new Promise((ok) => setTimeout(ok, 3000)) }
     }
   }
+  // Each connection looks after itself only (2026-12-03, M-1203-08): the 5 s "no hello → long polling" timer of a connection that
+  // failed (a deploy restart: the old server's stream errors, a new one opens 3 s later) used to close whatever `es` was by then —
+  // the new, healthy stream — and leave the page on long polling until reload. Now a connection that errored drops its timer, and a
+  // timer only acts on its own connection while it is still the current one.
+  // A stream that keeps failing before its hello is not a restart but something in between that cuts it (a proxy or antivirus
+  // that drops text/event-stream): after FAILS_NEVER failures in a row on a page whose stream never worked, or FAILS_AFTER on a
+  // page whose stream did work (a deploy restart takes well under that), the events come by long polling.
+  // A page whose stream has said hello before keeps reopening the stream (a deploy restart: Recreate, image pull, readiness —
+  // minutes, not seconds), backing off 3 s → 15 s; only a page whose stream never worked falls back to long polling.
+  const FAILS_NEVER = 3
+  let everHello = false, fails = 0
+  const toPolling = () => { if (connected++ > 0) onEvent('reconnect', {}); pollLoop(null) }
+  const retryMs = () => (everHello ? Math.min(3000 * 2 ** Math.max(0, fails - 1), 15000) : 3000)
+  const reopen = (mine) => setTimeout(async () => {
+    // (a refresh that fails — a 4xx page that is not JSON — must not leave the page without a connection)
+    await refreshToken().catch(() => null)
+    if (!polling && !stopped && es === mine) open()
+  }, retryMs())
   const open = () => {
-    es = new EventSource(`${BASE}/api/events?token=${tok()}&lang=${document.documentElement.lang === 'en' ? 'en' : 'ko'}`)
+    const mine = new EventSource(`${BASE}/api/events?token=${tok()}&lang=${document.documentElement.lang === 'en' ? 'en' : 'ko'}`)
+    es = mine
     let hello = false
     const fallback = setTimeout(() => {
-      if (hello || stopped) return
-      es.close()
-      if (connected++ > 0) onEvent('reconnect', {})
-      pollLoop(null)
+      if (hello || stopped || polling || es !== mine) return
+      mine.close()
+      // a stream that worked before and now hangs without a hello (the new server not ready yet): open it again
+      if (everHello) { fails++; reopen(mine); return }
+      toPolling()
     }, 5000)
-    es.addEventListener('hello', () => { hello = true; clearTimeout(fallback); if (connected++ > 0) onEvent('reconnect', {}) })
-    for (const t of EVENT_TYPES) es.addEventListener(t, (e) => onEvent(t, JSON.parse(e.data)))
-    es.onerror = () => { if (polling) return; es.close(); setTimeout(async () => { await refreshToken(); if (!polling) open() }, 3000) }
+    mine.addEventListener('hello', () => { hello = true; everHello = true; fails = 0; clearTimeout(fallback); if (connected++ > 0) onEvent('reconnect', {}) })
+    for (const t of EVENT_TYPES) mine.addEventListener(t, (e) => onEvent(t, JSON.parse(e.data)))
+    mine.onerror = () => {
+      clearTimeout(fallback)
+      mine.close()
+      if (polling || stopped || es !== mine) return
+      if (!hello) fails++
+      if (!everHello && fails >= FAILS_NEVER) return toPolling()
+      reopen(mine)
+    }
   }
   open()
   return () => { handlers.delete(handler); if (!handlers.size) { stopped = true; es?.close(); shared = null } }

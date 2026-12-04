@@ -24,7 +24,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { config } from '../../config.js'
-import { q, admin } from '../supa.js'
+import { q } from '../supa.js'
 import { emit } from '../bus.js'
 import { addMessage, updateMessage } from '../store.js'
 import { L, langOf, withLang, langInstruction } from '../lang.js'
@@ -35,14 +35,14 @@ import * as D from './devices.js'
 import * as R from './relay.js'
 import * as ST from './steps.js'
 import { josa, eulReul } from '../josa.js'
-import { latestDesktop } from './desktopRelease.js'
+import { latestDesktop, older, offersOff, DOWNLOAD } from './desktopRelease.js'
 import { pageRefs } from '../attachments.js'
 
 const T = () => config.tenantId
 export const KIND = 'chat'
 // what the picker offers (OpenHands is found but not run yet — design §9)
 export const AGENTS = ['claude-code', 'codex']
-export const DOWNLOAD = 'https://www.uengine.org/contents/processgptlite.html#desktop'
+export { DOWNLOAD } from './desktopRelease.js'
 const LIVE = ['queued', 'offered', 'running']
 const RECAP_N = 10
 const CARDS_MAX = 8
@@ -73,7 +73,11 @@ export async function availability(user) {
       if (!has.length) continue
       const ok = has.filter((l) => l.caps.clis[id].runnable !== false && l.prefs?.enabled !== false && l.caps.chat)
       const loggedOut = has.every((l) => l.caps.clis[id].loggedIn === false)
-      if (ok.length) out.push({ ...base, available: true, ...(loggedOut ? { note: L(`${label} 에 로그인이 필요할 수 있어요 — 터미널에서 로그인해요`, `${label} may need a sign-in — sign in in its terminal`) } : {}) })
+      // (a desktop before 0.2.8: its CLI cannot propose this PC's skills or folders from the chat — pcTools.js; the app's update is offered)
+      const noTools = !ok.some((l) => l.caps.liteTools)
+      const notes = [...(loggedOut ? [L(`${label} 에 로그인이 필요할 수 있어요 — 터미널에서 로그인해요`, `${label} may need a sign-in — sign in in its terminal`)] : []),
+        ...(noTools ? [L(TOOLS_UPDATE_KO, TOOLS_UPDATE_EN)] : [])]
+      if (ok.length) out.push({ ...base, available: true, ...(notes.length ? { note: notes.join(' · ') } : {}), ...(noTools ? { update: true, tools: false } : { tools: true }) })
       else if (has.some((l) => l.prefs?.enabled === false)) out.push({ ...base, available: false, why: L('PC 앱에서 에이전트 실행이 꺼져 있어요 — 설정 › 계정 › 내 컴퓨터의 에이전트에서 켜요', 'Agent runs are off in the desktop app — turn them on in Settings › Account › Agents on my computer') })
       // (a desktop before 0.2.2 runs steps but not chat messages)
       else if (has.every((l) => !l.caps.chat)) out.push({ ...base, available: false, why: L('PC 앱을 새 판(0.2.2 이상)으로 올리면 채팅에서 쓸 수 있어요', 'Update the desktop app (0.2.2 or later) to use it from the chat'), update: true })
@@ -90,6 +94,9 @@ export async function availability(user) {
   // latest: the newest desktop app — a page inside an older one offers it (desktopRelease.js)
   return { agents: out, desktop: { linked: devices.length, online: links.length, names: links.map((l) => l.name), latest: latestDesktop() }, download: DOWNLOAD }
 }
+
+const TOOLS_UPDATE_KO = 'PC 앱을 0.2.8 이상으로 업데이트하면 채팅에서 이 PC 의 스킬을 등록하거나 폴더를 올릴 수 있어요'
+const TOOLS_UPDATE_EN = 'Update the desktop app to 0.2.8 or later to register this PC\'s skills and folders from the chat'
 
 // the agent the person chose for a chat (one row per chat; none: 기본)
 export async function choiceOf(user, key) {
@@ -136,8 +143,12 @@ export async function personalFolder(user) {
   }
   return making.get(k)
 }
-// where a chat's runs work: {folder, mode: 'project' | 'personal', line (the branch its runs start from and come back to), variation}
+// where a chat's runs work: {folder, mode: 'project' | 'personal', line (the branch its runs start from and come back to), variation,
+// template (a project started from a template: {name, outputs} — its runs work in the person's own workspace)}
 // A project folder needs edit rights (a viewer or a runner of it is refused — 403); a linked folder is not served over git (409).
+// A project started from a template works in its person's own workspace (folders/templates.js): the right that started it — runner, the
+// same a server agent's turn there needs — is enough (it is never merged into the template; its files reach the template only by
+// 「원본에 반영 요청」, which its owner reviews).
 export async function folderFor(user, thread) {
   const S = await import('../folders/service.js')
   if (thread.kind === 'project') {
@@ -147,14 +158,22 @@ export async function folderFor(user, thread) {
       const folder = await S.folderById(link.folder_id)
       if (!folder) throw err(404, L('이 프로젝트의 폴더를 찾지 못했어요.', "I couldn't find this project's folder."))
       if (folder.kind === 'linked') throw err(409, L('연결형 폴더에서 일하는 프로젝트는 내 PC 에이전트로 보낼 수 없어요 — 기본으로 보내 주세요.', 'A project in a linked folder cannot go to an agent on your PC — send it to Default.'))
+      const TPL = await import('../folders/templates.js')
+      const cur = link.variation_id ? await S.variationById(link.variation_id) : null
+      // (the same choice ensureProjectVariation makes: the project's workspace, or a new one from the template's main)
+      const workspace = TPL.isWorkspace(cur) ? TPL.mayView(cur, user) : !cur && TPL.isTemplate(folder)
       const role = await S.roleOf(folder, user)
-      if (!role || S.RANK[role] < S.RANK.editor) throw err(403, L(`이 프로젝트의 폴더 「${folder.name}」를 고칠 수 있는 사람(편집자 이상)만 내 PC 에이전트로 보낼 수 있어요.`, `Only someone who may edit this project's folder "${folder.name}" (editor or above) can send to an agent on their PC.`))
+      if (workspace) {
+        if (!role || S.RANK[role] < S.RANK.runner) throw err(403, L(`이 프로젝트의 템플릿 ${eulReul(`「${folder.name}」`)} 쓸 수 있는 사람(실행 이상)만 내 PC 에이전트로 보낼 수 있어요.`, `Only someone who may use this project's template "${folder.name}" (runner or above) can send to an agent on their PC.`))
+      } else if (!role || S.RANK[role] < S.RANK.editor) throw err(403, L(`이 프로젝트의 폴더 「${folder.name}」를 고칠 수 있는 사람(편집자 이상)만 내 PC 에이전트로 보낼 수 있어요.`, `Only someone who may edit this project's folder "${folder.name}" (editor or above) can send to an agent on their PC.`))
       const { v } = await TF.ensureProjectVariation(user, thread, link)
-      return { folder, mode: 'project', line: v.branch, variation: v.id }
+      const tpl = TPL.isWorkspace(v) ? { name: v.source.template.name || folder.name, outputs: TPL.outputsOf(v.source.template.outputs) } : null
+      // (below editor: the run leaves the folder's own run settings off — prepare; only a desktop that can goes — jobs.js freeLinks)
+      return { folder, mode: 'project', line: v.branch, variation: v.id, template: tpl, projectSettings: S.RANK[role] >= S.RANK.editor }
     }
   }
   const folder = await personalFolder(user)
-  return { folder, mode: 'personal', line: folder.default_branch, variation: null }
+  return { folder, mode: 'personal', line: folder.default_branch, variation: null, projectSettings: true }
 }
 
 // ---------- sending ----------
@@ -165,10 +184,11 @@ export async function openJob(user, threadId, key, agent) {
   return j || null
 }
 // the chat's last run with this agent that had a CLI session (the next run resumes it)
+// (and what of the room's plan and rule that session had last — roomSig: the next run says only what changed, a rule turned off included)
 async function lastSession(user, threadId, key, agent) {
-  const [j] = await q(`select session_id from pro_local_jobs where tenant_id=$1 and user_id=$2 and kind='chat' and thread_id=$3 and chat->>'key'=$4 and agent=$5
+  const [j] = await q(`select session_id, chat->>'roomSig' as room_sig from pro_local_jobs where tenant_id=$1 and user_id=$2 and kind='chat' and thread_id=$3 and chat->>'key'=$4 and agent=$5
                        and session_id is not null order by created_at desc limit 1`, [T(), user.id, threadId, key, agent])
-  return j?.session_id || null
+  return j?.session_id ? { session: j.session_id, roomSig: j.room_sig || '' } : null
 }
 
 // A short recap of the chat for a CLI that starts without its session: its last words (the person's, the agents'), oldest first
@@ -187,13 +207,72 @@ async function recapOf(thread, conv, beforeId) {
   }
   return out.length ? `${L(`[이 대화의 앞부분 — 최근 ${out.length}개]`, `[Earlier in this chat — the last ${out.length}]`)}\n${out.join('\n')}\n\n` : ''
 }
-async function promptFor({ person, folder, mode, recap, message }) {
+// ---------- the room: its plan and its rule ----------
+// The 2026-12-01 recording: 「이 프로젝트 룸마다의 미션이 지금 전달이 되는지 확인해 줘」. A project room's plan comes from
+// lib/projectNote.js, which every server turn there reads. The room's rule comes from lib/roomRules.js, e.g. 「링크를 올리면 NotebookLM
+// 으로 슬라이드」. Both now reach the person's CLI too:
+//   - a run's first message: in the hand-over (prompt) before the folder's notes — and, since a run that resumes the chat's CLI session is
+//     given only the person's words (the desktop's runner.js firstWords: job.message), after those words too (prepare);
+//   - a message into a running CLI: after the person's words, when either has changed since the run got them.
+// After the words, never before: the desktop knows a message by how it starts (the steer it was, the run's first message).
+// Background, as for the server agent: the message decides what to do. The reader is the sender, as on the server (noteRow and ruleOf read a
+// room its own person owns).
+// was: the sig of what the run had — a plan emptied or a rule turned off since is said, so the CLI stops following it.
+// → { text, sig }. sig: what was given, by content (a plan saved again unchanged is not given again); '' text when there is nothing to say.
+const hashOf = (t) => crypto.createHash('sha1').update(String(t)).digest('hex').slice(0, 12)
+export const ROOM_MAX = 4000
+export async function roomOf(user, thread, { was = '' } = {}) {
+  if (!thread?.id) return { text: '', sig: '' }
+  const PN = await import('../projectNote.js')
+  const RR = await import('../roomRules.js')
+  const row = thread.kind === 'project' ? await PN.noteRow(user.id, thread.id).catch(() => null) : null
+  const plan = row ? PN.noteText(row.note) : ''
+  const rule = await RR.ruleOf(user.id, thread.id).catch(() => null)
+  const sig = `${plan ? hashOf(plan) : ''}|${rule ? hashOf([rule.said, rule.action, rule.skill || ''].join('\u0000')) : ''}`
+  const [hadPlan, hadRule] = String(was || '').split('|')
+  const lines = []
+  if (plan) lines.push(plan)
+  else if (hadPlan) lines.push(L('[프로젝트 원칙(계획)] 이 방의 원칙(계획)이 비었어요 — 앞서 받은 원칙은 더는 이 방의 배경이 아니에요.', "[Project principles (plan)] This room's principles (plan) are now empty — the ones given earlier are no longer this room's background."))
+  if (rule) {
+    const person = (await personOf(user.id).catch(() => null))?.name || user.name || L('사용자', 'the user')
+    lines.push(L(`[이 방의 규칙] ${person} 님이 이 방에 정해 둔 규칙이에요: 「${rule.said}」`, `[This room's rule] ${person} set this rule for the room: "${rule.said}"`))
+    if (rule.action) lines.push(`${L('할 일', 'What to do')}: ${rule.action}`)
+    // (a rule the server runs with one of its browser skills: the PC may have no such tool — it says so rather than doing other work)
+    if (rule.skill) lines.push(L(`(Process GPT 서버는 이 규칙을 서버 브라우저 스킬 「${rule.label || rule.skill}」로 해요. 이 PC 에서 같은 일을 할 수 없으면 다른 일로 바꾸지 마세요. 할 수 없는 까닭을 말하고, 이 메시지를 「기본」 에이전트로 보내면 서버가 규칙대로 한다고 알려 주세요.)`,
+      `(The Process GPT server does this rule with its browser skill "${rule.label || rule.skill}". If you cannot do the same on this PC, do not swap in other work: say why, and tell ${person} that sending the message to the "Default" agent has the server follow the rule.)`))
+  } else if (hadRule) lines.push(L('[이 방의 규칙] 이 방의 규칙이 꺼졌어요 — 앞서 받은 규칙은 더는 따르지 않아요.', "[This room's rule] This room's rule was turned off — do not follow the rule given earlier any more."))
+  if (!lines.length) return { text: '', sig }
+  if (plan || rule) lines.push(L('[이 방에서 일하는 법] 위의 계획과 규칙은 이 방의 모든 대화가 받는 배경이에요. 무엇을 할지는 이번 메시지가 정해요. 이번 메시지가 계획이나 규칙에 적힌 이 방의 일이면(링크나 파일만 보낸 경우도) 그 일로 받아 주세요.',
+    "[How this room works] The plan and rule above are background every conversation of this room gets; the message decides what to do. When the message is this room's work as the plan or the rule describes it (a link or a file sent alone included), take it as that work."))
+  return { text: lines.join('\n'), sig }
+}
+// The person's words with the room's part after them, as one message to the CLI (a steer, a resumed session's first words). Whole or not at
+// all: a steer carries ROOM_MAX at most (jobs.js steer, the desktop), and when the words leave too little room for all of it, it is left
+// out (given: false — it goes with the next message); never a part of it marked as given. The words are never cut.
+export function withRoom(words, roomText, max = ROOM_MAX) {
+  const w = String(words || '')
+  if (!roomText) return { text: w, given: false }
+  const head = L('[이 방에서 정해 둔 것] 위의 말이 이번 메시지예요. 아래는 이 방의 계획과 규칙이에요.', "[What this room has set] The words above are the message; below are this room's plan and rule.")
+  const room = `${head}\n${roomText}`
+  if (w.length + 2 + room.length > max) return { text: w, given: false }
+  return { text: `${w}\n\n${room}`, given: true }
+}
+
+// (template: a project started from a template — its own workspace, told as the server agent's turns there are: threadFolders.workspaceNote)
+// room: the room's plan and rule (roomOf), before the folder's notes
+async function promptFor({ person, folder, mode, recap, message, template = null, room = '' }) {
   let tpl = ''
   try { tpl = await (await import('../ontology/discovery.js')).prompt('local-chat') } catch { /* the bundled skill has it */ }
   const fill = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
-  const text = fill(tpl || '{recap}[{person} 님의 메시지]\n{message}', {
-    recap, folder: folder.name, person: person.name || L('사용자', 'the user'), message,
-    where: mode === 'project' ? L(' — 이 프로젝트의 변형이에요(원본은 사람이 「반영」으로 바꿔요)', " — this project's variation (a person merges it into the original)") : '',
+  const where = template
+    ? L(` — 템플릿 「${template.name}」에서 시작한 이 프로젝트 전용 작업 공간이에요(여기서 바꾼 것은 이 프로젝트에만 남고 템플릿 원본은 바뀌지 않아요). 결과물은 '${template.outputs}/' 아래에 새 파일로 두고, 템플릿의 안내(TEMPLATE.md) · 양식 · 스킬(.claude/skills)을 따라 일하세요. 템플릿 파일 자체(양식 · 스킬)를 고쳐야 하면 작업 공간의 그 파일을 고치고, ${person.name || '사용자'} 님이 프로젝트 위의 「원본에 반영 요청」으로 그 파일만 보낼 수 있다고 알려 주세요`,
+      ` — this project's own workspace, started from the template "${template.name}" (what changes here stays in this project; the template's original does not change). Put outputs as new files under '${template.outputs}/' and follow the template's notes (TEMPLATE.md), forms and skills (.claude/skills). If a template file itself (a form, a skill) needs fixing, fix it in the workspace and tell ${person.name || 'the user'} they can send just that file with 「원본에 반영 요청」 above the project`)
+    : mode === 'project' ? L(' — 이 프로젝트의 변형이에요(원본은 사람이 「반영」으로 바꿔요)', " — this project's variation (a person merges it into the original)") : ''
+  const roomPart = room ? `${room}\n\n` : ''
+  const base = tpl || '{recap}{room}[{person} 님의 메시지]\n{message}'
+  // (a company's own copy of the prompt without {room}: the room's part goes first, so it is never lost)
+  const text = fill(base.includes('{room}') ? base : `{room}${base}`, {
+    recap, room: roomPart, folder: folder.name, person: person.name || L('사용자', 'the user'), message, where,
   })
   return `${text.trim()}${langInstruction()}`
 }
@@ -210,7 +289,7 @@ function wordsOf(text, files = []) {
 // The composer sent a message to a local agent: the message in the chat (tagged with its agent), then — into the chat's running CLI as
 // its owner's input, onto the run that waits for the desktop, or a new run (the same CLI session when there was one). The server agent is
 // not called. → {jobId, steered, queued, delivered}
-export async function send({ user, thread, text, agent, conversation = null, files = [], refs = [] }) {
+export async function send({ user, thread, text, agent, conversation = null, files = [], refs = [], clientId = null }) {
   if (!isAgent(agent)) throw err(400, L('고를 수 있는 에이전트가 아니에요.', 'That is not an agent you can pick.'))
   if (!['chat', 'project'].includes(thread.kind)) throw err(400, L('이 대화에서는 기본 에이전트만 쓸 수 있어요.', 'Only the default agent answers here.'))
   // files dragged onto the composer (lib/fileRefs.js — read with the person's own access): by their addresses, since the CLI on the PC has
@@ -224,32 +303,56 @@ export async function send({ user, thread, text, agent, conversation = null, fil
   const key = keyOf(thread.id, conv)
   // (the message is in the chat first, whatever happens next: a refusal — a project folder the person may not edit — is said under it)
   const tag = { id: agent, label: LABEL(agent), where: HERE() }
-  const msg = await addMessage(user.id, thread.id, 'user', 'text', { text: String(text || '').trim().slice(0, 8000) || (pointed?.shown?.length ? L('첨부한 파일을 확인해 줘', 'Please look at the attached files') : ''), agent: tag,
-    ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(conv ? { conv } : {}) })
+  // (what the person typed, as the chat shows it — the run card's 「대화」 shows this as their message; the links of attached files and the
+  // context of files pointed at go only into what the CLI is given)
+  const typed = String(text || '').trim().slice(0, 8000) || (pointed?.shown?.length ? L('첨부한 파일을 확인해 줘', 'Please look at the attached files') : '')
+  const msg = await addMessage(user.id, thread.id, 'user', 'text', { text: typed, agent: tag,
+    ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(conv ? { conv } : {}),
+    // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
+    ...(clientId ? { clientId: String(clientId) } : {}) })
   for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) if (f?.url || f?.name) await addMessage(user.id, thread.id, 'user', 'file', { name: f.name, url: f.url, ...(conv ? { conv } : {}) })
   const open = await openJob(user, thread.id, key, agent)
   const where = open ? null : await folderFor(user, thread)
-  const said = { id: msg.id, text: words, at: new Date().toISOString() }
+  const said = { id: msg.id, text: words, typed, at: new Date().toISOString() }
   if (open && ['offered', 'running'].includes(open.state)) {
-    const r = await J.steer(open, user, words)
-    await q(`update pro_local_jobs set chat = jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $2::jsonb) where id=$1`, [open.id, JSON.stringify([{ ...said, steerId: r.steer.id }])])
+    // (the room's plan or rule changed since this run got them — or it began before runs got them: they go first, once)
+    const lang = await langOf(user.id).catch(() => 'ko')
+    const had = open.chat?.roomSig || ''
+    const room = await withLang(lang, () => roomOf(user, thread, { was: had })).catch(() => ({ text: '', sig: had }))
+    const joined = room.sig !== had && room.text ? withLang(lang, () => withRoom(words, room.text)) : { text: words, given: false }
+    const r = await J.steer(open, user, joined.text)
+    // (said.text stays the person's words — carryOver starts a run with them, never with an old room part)
+    await q(`update pro_local_jobs set chat = jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $2::jsonb)
+                                         || (case when $3::text is null then '{}'::jsonb else jsonb_build_object('roomSig', $3::text) end) where id=$1`,
+    [open.id, JSON.stringify([{ ...said, steerId: r.steer.id, ...(joined.given ? { roomWas: had } : {}) }]), joined.given ? room.sig : null])
     return { jobId: open.id, steered: true, delivered: r.delivered }
   }
   if (open) {
     // still waiting for the desktop: the message goes with the one it starts with
-    const [j] = await q(`update pro_local_jobs set prompt = coalesce(prompt, '') || $2, chat = jsonb_set(jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $3::jsonb),
-                           '{message}', to_jsonb(coalesce(chat->>'message', '') || $2)), updated_at=now() where id=$1 returning *`, [open.id, `\n\n${words}`, JSON.stringify([said])])
+    const [j] = await q(`update pro_local_jobs set prompt = coalesce(prompt, '') || $2, chat = jsonb_set(jsonb_set(jsonb_set(coalesce(chat, '{}'::jsonb), '{messages}', coalesce(chat->'messages', '[]'::jsonb) || $3::jsonb),
+                           '{message}', to_jsonb(coalesce(chat->>'message', '') || $2)), '{typed}', to_jsonb(coalesce(chat->>'typed', '') || $4)), updated_at=now() where id=$1 returning *`,
+    [open.id, `\n\n${words}`, JSON.stringify([said]), typed ? `\n\n${typed}` : ''])
     await note(j, 'queued')
     return { jobId: open.id, queued: true }
   }
   const person = await personOf(user.id)
   const lang = await langOf(user.id).catch(() => 'ko')
   const recap = await recapOf(thread, conv, msg.id)
-  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap, message: words }))
-  const resumeOf = await lastSession(user, thread.id, key, agent)
+  const last = await lastSession(user, thread.id, key, agent)
+  const resumeOf = last?.session || null
+  const room = await withLang(lang, () => roomOf(user, thread, { was: last?.roomSig || '' })).catch(() => ({ text: '', sig: last?.roomSig || '' }))
+  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap, message: words, template: where.template, room: room.text }))
+  // a run that resumes the chat's CLI session is given `message` only (the desktop's runner.js firstWords): the room's part goes after the
+  // words there, now — what is added while it waits goes after it, so the message the desktop took stays the start of the one it is given
+  // again (its newWords). Every resumed run carries it: what a run before was sent is not what its CLI took (a steer never taken, a run
+  // stopped or handed back before its first message got in) — once a run costs little, a room part said as given and never got does not.
+  // (was: what the session's last run had — a rule turned off or a plan emptied since is said)
+  const message = resumeOf && room.text ? withRoom(words, room.text, Infinity).text : words
   const title = (conv && convTitle) || thread.title || L('채팅', 'Chat')
   const chat = { key, threadId: String(thread.id), conv, convTitle, title, mode: where.mode, folderId: where.folder.id, folderName: where.folder.name, folderSlug: where.folder.slug,
-    line: where.line, variation: where.variation, message: words, messages: [said], replies: [], carded: [], ...(resumeOf ? { resumeOf } : {}) }
+    line: where.line, variation: where.variation, message, typed, messages: [said], replies: [], carded: [], ...(resumeOf ? { resumeOf } : {}),
+    roomSig: room.sig, ...(room.text ? { roomText: room.text } : {}),
+    ...(where.projectSettings === false ? { leaveOff: true } : {}) }
   let j
   try {
     ;[j] = await q(`insert into pro_local_jobs (tenant_id, user_id, todo_id, kind, thread_id, activity_name, agent, mode, offline, server_agent, person_name, chat, prompt, folder_id, line)
@@ -268,19 +371,105 @@ export async function send({ user, thread, text, agent, conversation = null, fil
 }
 
 // ---------- what the desktop gets ----------
+// a folder's files that make a CLI run things on the PC by themselves (hooks · permissions · MCP servers · helpers): left off for a person
+// who may not edit the folder (the desktop's runSettings.js — the same list)
+export const RUN_SETTINGS = ['.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.codex/config.toml']
+// a desktop too old to leave them off (no leaveOffSettings in its caps) does not get such a run
+export const OUTDATED = () => L('이 PC 앱은 템플릿의 실행 설정을 끄고 실행할 수 없어요 — PC 앱을 새 버전으로 올려 주세요.', "This desktop app can't leave a template's run settings off — please update the desktop app.")
+// said once in the chat (the first run that left them off)
+// a path's names as a file system that ignores case (macOS, Windows) takes them — `.Claude/Agents/x.md` is where the CLI finds
+// .claude/agents: case folded, the dots and spaces Windows drops from a name's end dropped (the desktop's runSettings.js fold)
+const fold = (rel) => String(rel).split('/').map((n) => n.toLowerCase().replace(/[. ]+$/, ''))
+// a file the CLI reads front matter from — any SKILL.md, a .md under a .claude/agents or .claude/commands folder, nested too, names in any
+// case (the desktop's runSettings.js isFrontFile)
+export function isFrontFile(rel) {
+  const segs = fold(rel)
+  const base = segs[segs.length - 1] || ''
+  if (base === 'skill.md') return true
+  if (!base.endsWith('.md')) return false
+  for (let i = 0; i < segs.length - 2; i++) if (segs[i] === '.claude' && (segs[i + 1] === 'agents' || segs[i + 1] === 'commands')) return true
+  return false
+}
+// what of the folder's line at `ref` the run leaves off: its settings files, and the skills · commands · agents whose front matter names
+// run keys (lib/folders/kit.js frontRuns — read as the badge reads it)
+async function runSettingsAt(folder, ref) {
+  const G = await import('../folders/git.js')
+  const { frontRuns } = await import('../folders/kit.js')
+  const tree = await G.lsTree(folder.repo_path, ref)
+  const files = tree.map((f) => f.path).filter((p) => RUN_SETTINGS.includes(fold(p).join('/')))
+  const front = []
+  // (a file's head, as the desktop reads it — HEAD_MAX there; one too long to read here counts)
+  for (const f of tree.filter((x) => isFrontFile(x.path)).slice(0, 500)) {
+    if (Number(f.size) > 8 * 1024 * 1024) { front.push(f.path); continue }
+    const buf = await G.git(folder.repo_path, ['cat-file', 'blob', f.sha], { buffer: true }).catch(() => null)
+    const head = buf?.subarray(0, 1024 * 1024)
+    if (head && frontRuns(head.toString('utf8'), { truncated: buf.length > head.length }).length) front.push(f.path)
+  }
+  return { files, front }
+}
+async function settingsNote(job, folder, { files, front }) {
+  const [seen] = await q(`select 1 from pro_messages where thread_id=$1 and content->>'settingsOff' = 'true' limit 1`, [job.thread_id])
+  if (seen) return
+  const c = job.chat || {}
+  await withLang(await langOf(String(job.user_id)).catch(() => 'ko'), () => {
+    const what = [...(files.length ? [files.join(', ')] : []),
+      ...(front.length ? [L(`스킬 · 명령 · 에이전트 ${front.length}개의 머리말(훅 · 허용 도구 등)`, `the front matter of ${front.length} skill(s), command(s) or agent(s) (hooks, allowed tools, …)`)] : [])]
+    return addMessage(String(job.user_id), job.thread_id, 'agent', 'text', {
+      text: L(SETTINGS_OFF_KO, SETTINGS_OFF_EN).replace('{folder}', folder.name).replace('{what}', what.join(' · ')),
+      note: true, settingsOff: true, settingsOffFiles: [...files, ...front], ...(c.conv ? { conv: c.conv } : {}),
+    })
+  })
+}
+const SETTINGS_OFF_KO = '이번 실행에서는 템플릿 「{folder}」의 실행 설정({what})을 켜지 않았어요. 실행 설정은 템플릿을 고칠 수 있는 사람(편집자 이상)의 PC에서만 켜져요. 스킬의 내용과 CLAUDE.md는 그대로 사용하지만, 도구를 쓸 때 PC가 허용 여부를 물어볼 수 있어요.'
+const SETTINGS_OFF_EN = 'This run left the run settings of the template "{folder}" ({what}) off. Run settings turn on only on the PCs of people who can edit the template (editors and above). The skills\' content and CLAUDE.md are used as usual, but your PC may ask before a tool is used.'
+// A run not started yet, with the room's part brought up to date: its hand-over and — a run that resumes a session — its message get the plan
+// and rule as they are now (in place of the ones it was made with); its chat keeps what it was given (roomSig · roomText). The message of a
+// run not started was never taken, so changing it does not part it from what the desktop took. → the job as it is now
+async function roomNow(job) {
+  const c = job.chat || {}
+  const [thread] = await q('select * from pro_threads where id=$1', [job.thread_id])
+  if (!thread) return job
+  const lang = await langOf(String(job.user_id)).catch(() => 'ko')
+  // (what the session had before this run — its last run's: a rule turned off or a plan emptied since is said, as send() does)
+  const [prev] = c.resumeOf ? await q(`select chat->>'roomSig' as room_sig from pro_local_jobs where tenant_id=$1 and user_id=$2 and kind='chat' and session_id=$3 and id<>$4
+                                       order by created_at desc limit 1`, [T(), String(job.user_id), c.resumeOf, job.id]).catch(() => []) : []
+  const room = await withLang(lang, () => roomOf({ id: String(job.user_id), name: job.person_name || '' }, thread, { was: prev?.room_sig || '' }))
+  const same = room.sig === (c.roomSig || '')
+  let prompt = String(job.prompt || '')
+  if (!same) {
+    if (c.roomText && prompt.includes(c.roomText)) prompt = prompt.replace(c.roomText, () => room.text)
+    else if (room.text) prompt = `${room.text}\n\n${prompt}`
+  }
+  // (a resumed run: its words — the first and any added while it waited, chat.messages — then the room's part, last; nothing of it was
+  // taken yet, so it is made again whole)
+  let message = String(c.message || '')
+  if (c.resumeOf) {
+    // (not the messages that went as steers while it was offered — those wait in its steers and are typed after it is taken)
+    const words = (c.messages || []).filter((m) => !m.steerId).map((m) => m.text).filter(Boolean).join('\n\n') || message
+    message = room.text ? withLang(lang, () => withRoom(words, room.text, Infinity)).text : words
+  }
+  if (same && message === String(c.message || '')) return job
+  const [j] = await q(`update pro_local_jobs set prompt=$2, chat = (coalesce(chat, '{}'::jsonb) - 'roomSig' - 'roomText')
+                         || jsonb_build_object('roomSig', $3::text, 'message', $5::text)
+                         || (case when $4::text = '' then '{}'::jsonb else jsonb_build_object('roomText', $4::text) end) where id=$1 and started_at is null returning *`,
+  [job.id, prompt, room.sig, room.text, message])
+  return j || job
+}
 const gitPublic = () => String(process.env.PRO_GIT_PUBLIC_URL || '').trim().replace(/\/+$/, '')
 export async function prepare(job, link = null) {
+  // (a run that has not started yet — it waited for the desktop: the room's plan and rule as they are now, not as they were when it was sent)
+  if (!job.started_at) job = await roomNow(job).catch((e) => { console.warn('[local-agents] chat room', e.message); return job })
   const c = job.chat || {}
   const S = await import('../folders/service.js')
   const G = await import('../folders/git.js')
-  const { mintToken } = await import('../folders/gitHttp.js')
+  const { mintToken, runBranchFor, runPushFor } = await import('../folders/gitHttp.js')
   const folder = await S.folderById(c.folderId || job.folder_id)
   if (!folder) throw new Error('the folder is gone')
   if (folder.kind === 'linked') throw new Error('a linked folder is not served over git')
   let line = c.line || folder.default_branch
   // a project's variation that was merged (반영) or dropped meanwhile: the project's live one now
   if (c.mode === 'project' && c.variation) {
-    const v = await S.variationById(c.variation)
+    let v = await S.variationById(c.variation)
     if (!v || !['open', 'ready', 'conflicted'].includes(v.status)) {
       const [thread] = await q('select * from pro_threads where id=$1', [job.thread_id])
       const TF = await import('../folders/threadFolders.js')
@@ -288,10 +477,30 @@ export async function prepare(job, link = null) {
       if (!lk || lk.mode !== 'project') throw new Error('the project no longer works in this folder')
       const { v: nv } = await TF.ensureProjectVariation({ id: String(job.user_id), name: job.person_name || '' }, thread, lk)
       line = nv.branch
+      v = nv
       await q(`update pro_local_jobs set chat = chat || jsonb_build_object('line', $2::text, 'variation', $3::text) where id=$1`, [job.id, nv.branch, nv.id])
+    }
+    // One working copy per variation (folders/seats.js): this computer takes the project variation's seat for the run — the person's own
+    // server workroom gives it up (saved as it is), a server agent's running turn or another place refuses it (the run then says why and
+    // offers 「기본으로 다시 보내기」). The seat goes when the run ends (note).
+    if (link?.id) {
+      const seat = await (await import('../folders/seats.js')).claimDevice(folder, v, { user: { id: String(job.user_id), name: job.person_name || '' }, device: link.id, job: job.id })
+      // (the run remembers it had a seat: what it pushes after losing it is not brought in — bringIn)
+      if (!seat.legacy) await q(`update pro_local_jobs set chat = coalesce(chat, '{}'::jsonb) || jsonb_build_object('seat', $2::int) where id=$1`, [job.id, seat.epoch])
     }
   }
   const base = await G.branchExists(folder.repo_path, line) ? line : folder.default_branch
+  // The folder's own run settings (Claude Code's project hooks · permissions · MCP servers · status line · helpers, Codex's project config)
+  // run on the PC only for someone who may edit the folder — who could put them there anyway. A template's runner works in their own
+  // workspace (folderFor): the desktop leaves those files off for the run (job.projectSettings false — skills and CLAUDE.md stay), says so
+  // once in the chat, and never sends them back changed. A desktop too old to leave them off does not get the run.
+  const role = await S.roleOf(folder, { id: String(job.user_id) }).catch(() => null)
+  const projectSettings = c.mode !== 'project' || (!!role && S.RANK[role] >= S.RANK.editor)
+  if (!projectSettings) {
+    if (link && !link.caps?.leaveOffSettings) throw new Error(OUTDATED())
+    const off = await runSettingsAt(folder, base).catch((e) => { console.warn('[local-agents] chat run settings', e.message); return { files: [], front: [] } })
+    if (off.files.length || off.front.length) await settingsNote(job, folder, off).catch((e) => console.warn('[local-agents] chat settings note', e.message))
+  }
   const person = await personOf(job.user_id)
   const lang = await langOf(job.user_id).catch(() => 'ko')
   // this run's own session when it was running before (its desktop app restarted), else the chat's last session — the desktop resumes it
@@ -299,18 +508,37 @@ export async function prepare(job, link = null) {
   const own = job.session_id && job.started_at ? job.session_id : null
   const resume = own || c.resumeOf || null
   const scope = link?.id ? { scope: 'device', device: link.id, job: job.id, hours: Math.min(24, Number(config.gitTokenHours) || 24) } : {}
+  // (this run's own branch — pgpt-agent/local/<person>/<job>-…, gitHttp.js; a run resumed keeps the branch it had, an old name too)
+  const branch = runBranchFor(job, own ? job.run_branch : null)
+  // the Process GPT tools for its CLI (pcTools.js — desktop 0.2.8): this run's own token; a desktop without them gets a note in the prompt
+  // instead, so its CLI can say what to do when the person asks for it (its own judgement of what they asked — nothing reads their words)
+  const PT = await import('./pcTools.js')
+  const tools = PT.forRun(job, link)
+  let prompt = job.prompt
+  if (link && !tools) {
+    const note = await withLang(lang, () => toolsMissing(link)).catch(() => '')
+    if (note && !String(prompt || '').includes(note)) prompt = `${prompt}\n\n${note}`
+  }
   return {
     kind: KIND, todoId: String(job.todo_id), instId: null, instName: c.title || '', activity: c.title || L('채팅', 'Chat'), agent: job.agent, label: A.LABEL[job.agent] || job.agent,
-    mode: 'complete', prompt: job.prompt, message: c.message || '', person, lang, skills: [],
+    // (a run that resumes the chat's CLI session is given only `message` — it carries the room's part after the words already: send)
+    mode: 'complete', prompt, message: c.message || '', person, lang, skills: [], projectSettings, ...(tools ? { tools } : {}),
     chat: { key: c.key, threadId: String(job.thread_id), title: c.title || '' },
     git: {
       path: `/api/local-git/${folder.id}.git`, url: gitPublic() ? `${gitPublic()}/api/local-git/${folder.id}.git` : null,
-      token: mintToken({ tenant: T(), folderId: folder.id, push: `pgpt-agent/local-${String(job.id).slice(0, 8)}-`, ...scope }),
-      line: base, base, branch: own && job.run_branch ? job.run_branch : `pgpt-agent/local-${String(job.id).slice(0, 8)}-${Date.now().toString(36)}`,
+      token: mintToken({ tenant: T(), folderId: folder.id, push: runPushFor(job, branch), ...scope }),
+      line: base, base, branch,
       folder: { id: folder.id, slug: folder.slug, name: folder.name },
     },
     ...(resume ? { resume: { sessionId: resume } } : {}),
   }
+}
+
+// the note for a desktop before 0.2.8 (the bundled skill's prompt — a company may change it)
+async function toolsMissing(link) {
+  let tpl = ''
+  try { tpl = await (await import('../ontology/discovery.js')).prompt('local-tools-missing') } catch { return '' }
+  return String(tpl || '').replace(/\{version\}/g, link?.device?.app_version || link?.appVersion || '').replace(/\{download\}/g, DOWNLOAD).trim()
 }
 
 // ---------- each turn's answer ----------
@@ -325,7 +553,10 @@ async function bringIn(job, branch) {
   const folder = await S.folderById(job.folder_id || c.folderId)
   if (!folder) return null
   // (only this run's own branch — what its token could push)
-  if (!String(branch || '').startsWith(`pgpt-agent/local-${String(job.id).slice(0, 8)}-`) || !(await G.branchExists(folder.repo_path, branch))) return null
+  const { isRunOf } = await import('../folders/gitHttp.js')
+  if (!isRunOf(job, branch) || !(await G.branchExists(folder.repo_path, branch))) return null
+  // (the run's branch goes once what it holds is somewhere else — brought in, or kept as a leftover: run branches never pile up)
+  const drop = () => G.git(folder.repo_path, ['update-ref', '-d', `refs/heads/${branch}`, head], { check: false })
   const head = await G.head(folder.repo_path, `refs/heads/${branch}`)
   const person = await personOf(job.user_id)
   const who = { name: person.name || 'Process GPT Lite', email: person.email || undefined }
@@ -337,10 +568,22 @@ async function bringIn(job, branch) {
     await S.touch(folder)
     import('../folders/indexer.js').then((x) => x.reindex(folder, { cards: false }).then(() => x.cardsSoon(folder))).catch(() => {})
     if (!ok) console.warn(`[local-agents] chat: ${branch} conflicts with main of '${folder.slug}' — left on its branch`)
-    return { folder, head: ok ? await G.head(folder.repo_path, folder.default_branch) : head, conflicted: !ok }
+    const now = ok ? await G.head(folder.repo_path, folder.default_branch) : head
+    if (ok && await isAncestor(G, folder.repo_path, head, now)) await drop()
+    return { folder, head: now, conflicted: !ok }
   }
   const v = await S.variationById(c.variation)
   if (!v) return { folder, head, conflicted: true }
+  // one working copy per variation (folders/seats.js): a run that no longer holds the variation's seat (its person took it back, it moved)
+  // brings nothing into it — what it pushed becomes a variation of its own, 「… — <PC>에 남아 있던 변경」 (never thrown away, never mixed in)
+  const SE = await import('../folders/seats.js')
+  const holds = await SE.jobHolds(v.id, job.id)
+  if (holds === false || (holds === null && c.seat != null)) {
+    const left = await SE.leftover(folder, v, head, { user: String(job.user_id), where: job.device_name || '' }).catch((e) => { console.warn('[local-agents] chat leftover', e.message); return null })
+    // (its leftover holds the same commits — kept as privately as a workspace when it is one: the run's branch goes)
+    if (left) await drop()
+    return { folder, head, conflicted: true, leftover: left?.id || null }
+  }
   let now = null
   if (v.worktree_path && fs.existsSync(v.worktree_path)) {
     // (checked out — a server agent turn of the project has it open): merged there, so its worktree follows
@@ -354,12 +597,17 @@ async function bringIn(job, branch) {
     now = await advanceLine(folder, v.branch, head, { record: false })
   }
   await q(`update pro_folder_variations set head_commit=$2, status=case when status='open' then 'ready' else status end, updated_at=now() where id=$1`, [v.id, now])
+  if (holds) await SE.pushed(v.id, now)
   await S.touch(folder)
   const after = await S.variationById(v.id)
-  import('../folders/indexer.js').then((x) => x.changeCard(folder, after)).catch(() => {})
+  const brought = await isAncestor(G, folder.repo_path, head, now)
+  // brought in: the run's branch goes (what it holds is in the variation now). A project's workspace made from a template
+  // (folders/templates.js) gets no 「반영하면 …」 card (it is never merged — as finishProjectWork)
+  if (brought) await drop()
+  if (!after?.source?.template) import('../folders/indexer.js').then((x) => x.changeCard(folder, after)).catch(() => {})
   emit(String(job.user_id), 'folders', { slug: folder.slug, variation: v.id })
   import('../folders/threadFolders.js').then((x) => x.announce(String(job.user_id), job.thread_id)).catch(() => {})
-  return { folder, head: now, conflicted: !(await isAncestor(G, folder.repo_path, head, now)) }
+  return { folder, head: now, conflicted: !brought }
 }
 
 // a copy of one file as it is at `commit`, in storage (content-addressed — the folder screen's 열기 does the same: service.publishFile)
@@ -369,14 +617,10 @@ async function publishAt(folder, rel, commit) {
   const p = S.safeRel(rel)
   const sha = (await G.git(folder.repo_path, ['rev-parse', `${commit}:${p}`], { check: false })).trim()
   if (!/^[0-9a-f]{40}$/.test(sha)) return null
-  const ext = (p.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
-  const key = `pgpt-pro/folders/${folder.id}/${sha}.${ext}`
-  const { data: there } = await admin.storage.from('files').list(`pgpt-pro/folders/${folder.id}`, { search: `${sha}.${ext}` })
-  if (!there?.length) {
-    const { error } = await admin.storage.from('files').upload(key, await G.git(folder.repo_path, ['cat-file', 'blob', sha], { buffer: true }), { contentType: S.MIME[ext] || 'application/octet-stream', upsert: true })
-    if (error) throw error
-  }
-  return { url: `${config.supabaseUrl}/storage/v1/object/public/files/${key}`, name: p.split('/').pop(), sha }
+  // (the same copy the folder screen makes — at the shared public address only for a version everyone of the folder may read; a project's
+  // workspace, or a run's branch no one else sees, is published privately: folders/service.js)
+  const pub = await S.publishBlob(folder, p, sha, { private: !(await S.sharedCommit(folder, commit)) })
+  return { url: pub.url, key: pub.key || null, private: !!pub.private, name: p.split('/').pop(), sha }
 }
 // the files a turn made or changed that become cards: the folder's own files (not the app's or the CLI's hidden ones), a few at most
 export const cardable = (files) => [...new Set((Array.isArray(files) ? files : []).map((f) => String(f || '').replace(/\\/g, '/')))]
@@ -397,7 +641,8 @@ async function fileCards(job, files, at) {
     // the person's own folder: its documents open in the editor and save back into it; a project's are copies (its folder changes through
     // its variation and 반영)
     const editable = role === 'owner' && S.OFFICE_EDIT.has(p.split('.').pop().toLowerCase())
-    const m = await addMessage(String(job.user_id), job.thread_id, 'agent', 'file', { name: pub.name, url: pub.url,
+    // (a private copy: the card keeps its key — each opening signs a fresh address, lib/fileCards.js — never an address that runs out)
+    const m = await addMessage(String(job.user_id), job.thread_id, 'agent', 'file', { name: pub.name, ...(pub.private ? { private: { key: pub.key } } : { url: pub.url }),
       ...(c.mode === 'personal' ? { folder: { slug: at.folder.slug, name: at.folder.name, path: p, sha: pub.sha, editable } } : {}),
       localRun: { jobId: job.id, agent: job.agent, folder: at.folder.name, path: p, mode: c.mode }, ...(c.conv ? { conv: c.conv } : {}) })
     out.push({ path: p, sha: pub.sha, msg: m.id })
@@ -458,13 +703,25 @@ async function carryOver(job) {
   if (!thread) return
   const c = job.chat || {}
   // (the messages are in the chat already: only the run is started — its first message is what did not get in)
-  const words = lost.map((s) => s.text).join('\n\n')
+  // (the words as the person gave them — said.text, by the steer's id: the steer's own text may carry an older room part after them)
+  const words = lost.map((s) => (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.text || s.text).join('\n\n')
+  // (what the person typed for each of them — the chat's own words, without the links and context the CLI was given)
+  const typed = lost.map((s) => (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || '').filter(Boolean).join('\n\n')
   const where = await folderFor({ id: String(job.user_id), name: job.person_name || '' }, thread).catch(() => null)
   if (!where) return
   const person = await personOf(job.user_id)
   const lang = await langOf(job.user_id).catch(() => 'ko')
-  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap: '', message: words }))
-  const chat = { ...c, message: words, messages: lost.map((s) => ({ text: s.text, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
+  const who = { id: String(job.user_id), name: job.person_name || '' }
+  // (the session goes on — the room's part as the session had it from this run: only what changed since goes after the words; a room's
+  // part that went with one of these words never got in either — what the session had is what it had before that one: roomWas)
+  const carriedRoom = lost.map((s) => (c.messages || []).find((m) => m.steerId && m.steerId === s.id)).find((m) => m && typeof m.roomWas === 'string')
+  const had = carriedRoom ? carriedRoom.roomWas : (c.roomSig || '')
+  const room = await withLang(lang, () => roomOf(who, thread, { was: had })).catch(() => ({ text: '', sig: had }))
+  const prompt = await withLang(lang, () => promptFor({ person, folder: where.folder, mode: where.mode, recap: '', message: words, template: where.template, room: room.text }))
+  const resumes = !!(job.session_id || c.resumeOf)
+  const message = resumes && room.text ? withLang(lang, () => withRoom(words, room.text, Infinity)).text : words
+  const chat = { ...c, roomSig: room.sig, roomText: room.text || undefined, message, typed, messages: lost.map((s) => ({ text: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.text || s.text, typed: (c.messages || []).find((m) => m.steerId && m.steerId === s.id)?.typed || undefined, at: s.at })), replies: [], carded: [], line: where.line, variation: where.variation, folderId: where.folder.id,
+    leaveOff: where.projectSettings === false || undefined,
     resumeOf: job.session_id || c.resumeOf || null }
   let [j] = await q(`insert into pro_local_jobs (tenant_id, user_id, todo_id, kind, thread_id, activity_name, agent, mode, offline, server_agent, person_name, chat, prompt, folder_id, line)
                      values ($1,$2,$3,'chat',$4,$5,$6,'complete','wait','onto',$7,$8,$9,$10,$11) returning *`,
@@ -505,6 +762,29 @@ export function stateText(job) {
 }
 // the run as its card shows it (LocalRunCard — chat: true): the step card's parts (state, lines, steers, terminal, conversation, the wait)
 // with the chat's own words, its folder, and 「기본으로 다시 보내기」 when the run cannot answer now
+// what the person typed for a steer of a chat run (its chat message — send()), '' when the run kept none
+// The desktop app from which a chat's run starts its CLI in auto mode (Claude Code `--permission-mode auto` · Codex `--approve-for-me`,
+// the person's setting — desktop 0.2.12, runner/session.js). A run of its person on an older app gets a line on its card saying so, with
+// the app's download (2026-12-02 사용자 「auto mode로 시작부터 해주는 기능이 있으면 좋겠다」 — his Mac still had 0.2.10, and only the
+// desktop app's own settings page offered the new one; he watches his runs from his phone)
+export const AUTO_SINCE = '0.2.12'
+export function pcUpdateOf(job, { worker = false } = {}) {
+  if (!worker || !['running', 'offered'].includes(job.state) || !['claude-code', 'codex'].includes(job.agent)) return null
+  const link = job.device_id ? H.linkOf(T(), String(job.device_id)) : null
+  const have = link?.appVersion || ''
+  if (!have || !older(have, AUTO_SINCE) || offersOff()) return null
+  // (the newest release the server read, never below the version that brought it)
+  const newest = latestDesktop()
+  const latest = newest && older(AUTO_SINCE, newest) ? newest : AUTO_SINCE
+  const a = A.LABEL[job.agent] || job.agent
+  const how = job.agent === 'codex' ? L('자동 승인으로', 'with automatic approval') : L('auto mode로', 'in auto mode')
+  return {
+    have, latest, download: DOWNLOAD,
+    text: L(`이 PC 앱은 ${have} 버전이에요 — ${latest} 버전으로 업데이트하면 다음 실행부터 ${a}${josa(a, '이', '가')} 처음부터 ${how} 시작해요(기본 설정)`,
+      `This desktop app is ${have} — update it to ${latest} and ${a} starts ${how} from the next run (the default setting)`),
+  }
+}
+const typedOf = (c, steerId) => String((c.messages || []).find((m) => m.steerId && m.steerId === steerId)?.typed || '').slice(0, 4000)
 export function cardOf(job, { worker = false } = {}) {
   const c = job.chat || {}
   const base = ST.cardOf(job, { canSteer: false, canDelegate: false, worker })
@@ -517,15 +797,30 @@ export function cardOf(job, { worker = false } = {}) {
     conversation: (Array.isArray(job.transcript) && job.transcript.length > 0) || (live && !!(job.device_id && H.linkOf(T(), String(job.device_id))?.caps?.conversation)) || (R.stats(R.find(T(), KIND, job.id))?.items || 0) > 0,
     folder: c.folderId ? { name: c.folderName || '', slug: c.folderSlug || '', mode: c.mode || 'personal' } : null,
     files: (c.carded || []).map((x) => x.path).slice(-20), replies: (c.replies || []).length, resumed: !!c.resumeOf,
+    // what the person typed for this run (the 「대화」 view shows it as the first message, the hand-over folded under it — whoever sees the
+    // card sees the chat it was typed in). Only the typed words: the links of attached files and the context of files pointed at (a mail's
+    // body, a document's text) stay in the hand-over the CLI was given. (A run from before `typed` was kept: none — the hand-over is folded whole.)
+    words: String(c.typed || '').trim().slice(0, 4000),
+    // the same for what went in while it ran: a steer's text is what the person typed for it (its chat message, by the steer's id) — never
+    // the words the CLI was given with their links and pointed files; the run's own lines that repeat a steer are left out
+    steers: (base.steers || []).map((s) => ({ ...s, text: typedOf(c, s.id) })),
+    lines: (base.lines || []).filter((l) => l.kind !== 'steer'),
     canSuggest: !worker, suggestions: base.suggestions,
     canFallback: !!worker && stuck,
+    pcUpdate: pcUpdateOf(job, { worker }),
   }
 }
 // who may see a chat run: its sender; and, for a project's folder, its members (they watch — they never type)
+// (a project's workspace made from a template is its person's alone — folders/templates.js: nobody else sees its runs either)
 export async function canSee(user, job) {
   if (String(job.user_id) === String(user.id)) return true
   if (job.chat?.mode !== 'project' || !job.folder_id) return false
   const S = await import('../folders/service.js')
+  if (job.chat?.variation) {
+    const TPL = await import('../folders/templates.js')
+    const v = await S.variationById(job.chat.variation).catch(() => null)
+    if (!v || TPL.isWorkspace(v)) return false
+  }
   return !!(await S.roleOf(await S.folderById(job.folder_id), user).catch(() => null))
 }
 export async function cardFor(user, job) { return cardOf(job, { worker: String(job.user_id) === String(user.id) }) }
@@ -533,6 +828,8 @@ export async function cardFor(user, job) { return cardOf(job, { worker: String(j
 // the card follows the run: its message in the chat (the sender's), and the card itself to whoever has it on screen
 export async function note(job, what) {
   if (what === 'link-lost') job = { ...job, why: 'link-lost' }
+  // a run that ended gives back the project variation's seat it held (folders/seats.js) — after its last push came in (complete)
+  if (['done', 'failed', 'cancelled', 'delegated'].includes(job.state)) await import('../folders/seats.js').then((x) => x.releaseJob(job)).catch((e) => console.warn('[local-agents] chat seat', e.message))
   const u = String(job.user_id)
   await withLang(await langOf(u).catch(() => 'ko'), async () => {
     const content = cardOf(job, { worker: true })

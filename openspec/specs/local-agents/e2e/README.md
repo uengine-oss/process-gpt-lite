@@ -23,7 +23,7 @@ cd server && node test/localAgents.e2e.mjs
 # Playwright: Electron 앱 두 개 · 휴대폰 · 두 사람 협업(390px 휴대폰 + 1280px 데스크톱 브라우저)
 cd e2e && npx playwright test --project=desktop tests/desktop/local-agents.spec.js
 cd e2e && npx playwright test --project=feature tests/feature/local-agents-mobile.spec.js tests/feature/local-agents-collab.spec.js
-# Playwright: 「대화」 · 「터미널」 두 보기, CLI 의 물음, 턴 뒤 기다리기 · 끝내기, 끝난 실행, 밝은 · 어두운 테마, 휴대폰의 폴더 변경안
+# Playwright: 「대화」 · 「터미널」 두 보기, CLI 의 물음, 멈추기, 턴 뒤 기다리기 · 끝내기, 끝난 실행, 밝은 · 어두운 테마, 휴대폰의 폴더 변경안
 cd e2e && npx playwright test --project=feature tests/feature/local-agents-view.spec.js
 # 실제 CLI(사람의 구독을 씀 — 필요할 때만)
 cd server && LA_SMOKE_GATEWAY=1 LA_SMOKE_ANTHROPIC_BASE_URL=… LA_SMOKE_ANTHROPIC_AUTH_TOKEN=… LA_SMOKE_ANTHROPIC_MODEL=… node test/localAgents.smoke.mjs tty   # 대화형 Claude Code 를 터미널로(게이트웨이 · 임시 설정 폴더)
@@ -38,6 +38,12 @@ cd desktop && node --test test/chat.test.js
 cd server && CA_PORT=8892 node test/chatAgents.e2e.mjs
 # Playwright: 입력창의 칩 · 꺼진 항목 · 키보드 · 태그 · 카드 · 답 · 파일 카드 · 이어서 · 대화마다 남음 · 다시 기본 · 꺼짐 · 390px · 어두운 테마
 cd e2e && npx playwright test --project=feature tests/feature/chat-agent-picker.spec.js
+# CLI가 첫 메시지 전에 터미널에서 기다릴 때(설계 5.13): 출력이 멈추면 읽기 · 화면마다 한 번 · 횟수 한도 · 0.7 · 표시 지우기 · 나중에 연결한 사람 · 작업자의 키 입력만 전달 · 판정기(가짜 모델)
+cd server && node --test --test-timeout=120000 test/localStartWait.test.js
+# 데스크톱 「권한 확인」(0.2.12): --help의 선택지 · 설정 → 플래그 · 없으면 acceptEdits · 헤드리스 유지 · <pasted_content>로 감싼 첫 메시지
+cd desktop && node --test --test-timeout=120000 test/permissionMode.test.js
+# Playwright(카탈로그 90절): 기다림 카드(서하린 · 윤태호 390px) · 추천 키 · 「터미널 보기」 · 시작 중의 빈 줄 · 채팅의 넘김 글 접기 · 이전 데스크톱
+cd e2e && npx playwright test --project=feature tests/feature/local-agents-startwait.spec.js
 ```
 
 ## 두 사람 영상 다시 만들기 (A 의 데스크톱 runner + B 의 휴대폰 브라우저)
@@ -72,6 +78,7 @@ cd e2e && npx playwright test --project=feature tests/feature/local-agents-colla
 | **기다리기** 첫 초안 뒤에 기다린다 | F-LV-07 · `conversation.test.js` 「턴이 끝난 뒤 기다리기 …」(규칙) · 「턴이 끝나면 기다리고 …」 · `localAgents.test.js` 「턴 뒤 기다림(idle) …」 |
 | **기다리기** 제안이 기다림을 다시 시작한다 | F-LV-07(`idle_until` 이 뒤로) · `conversation.test.js` 「턴이 끝나면 기다리고 …」 |
 | **기다리기** 끝내기 | F-LV-07(서하린 403 · 윤태호 → 끝남) · `conversation.test.js` 「턴이 끝나면 기다리고 …」 |
+| **멈추기** 일하는 CLI를 멈춘다 · 다른 사람은 멈출 수 없다 | F-LV-11(윤태호 → 터미널에 Esc 입력, 실행은 그대로 유지 · 서하린 403) · `localAgents.test.js` LR-U-01(주인만 · Esc 한 번 · 터미널이 없거나 종료되었으면 409) · `chatAgents.test.js` LR-U-02(채팅에서 넘긴 실행 — kind chat · 시작하는 중 409) |
 | **결과** 끝난 실행의 마지막 화면과 대화 | F-LV-08(일의 `screen` 에 마지막 답, 「Resume this session」 없음 · 메모리에서 빠진 뒤 대화) · `localAgents.test.js` 「터미널 · 대화를 보는 사람 …」(`term-keep`) |
 | **결과** 휴대폰에서 결과의 변경안을 본다 | F-LV-10 |
 | **협업** 휴대폰으로 같은 터미널을 본다 | `local-agents-collab.spec.js` C-01(두 화면의 터미널 글이 같음, 휴대폰은 `data-owner=no` · 키 없음) · `localAgents.e2e.mjs` 2(보는 사람과 작업자가 받은 바이트 = 작업자 데스크톱 터미널의 바이트) · `terminal.test.js` 「…보내는 바이트는 터미널의 바이트 그대로」 |
@@ -181,3 +188,25 @@ cd e2e && npx playwright test --project=feature tests/feature/local-agents-colla
 | 묶은 데스크톱 앱(mac arm64, `electron-builder --dir`) | node-pty 가 `app.asar.unpacked` 에(실행 권한 있는 `spawn-helper`), 묶인 앱의 Electron 에서 PTY 가 뜸 — 확인 뒤 지움 |
 
 사진: `results/l01-settings-linked.png` · `l02-pill-running.png` · `l03-instance-steer.png` · `l03-instance-done.png` · `l04-settings-off.png` · `l04-instance-waiting.png` · `m01-phone-running.png` · `m01-phone-steered.png` · `m02-phone-viewer.png` · `m03-phone-home.png` · `m03-phone-waiting.png` · `c01-phone-suggest.png` · `c01-desk-stacked.png` · `c01-desk-sent.png` · `c01-phone-used.png` · `c03-desk-knowhow.png`
+
+## 첫 메시지 전의 기다림 · 채팅의 넘김 글 · 권한 확인 — 시나리오 ↔ 시험 (2026-11-29, 이 맥, 브랜치 `fix/local-cli-startup`)
+
+| 시나리오 | 시험 |
+|---|---|
+| 처음 켠 Claude Code가 테마 선택을 기다린다 | F-LA-01(서하린 390px — 설명 한 줄 · 화면 · 「윤태호님이 터미널에서 답해야 해요」 · 키 없음 · 탭의 점 · 화면이 넘치지 않음) · `localStartWait.test.js` 1 |
+| 작업자가 카드에서 추천 키를 누른다 | F-LA-02(추천 Enter → 보안 안내 → 한 번 더 읽음(0.55 — 추천 없음) → 「터미널 보기」 → Enter → 두 사람의 카드에서 사라짐 · 단계 프롬프트는 감싼 표시 없이 표시) |
+| 출력이 이어지는 동안은 묻지 않는다 | `localStartWait.test.js` 1 · F-LA-03(시작 중의 빈 줄 · 「터미널 보기」) |
+| 같은 화면은 한 번만 묻고, 횟수에 한도를 둔다 | `localStartWait.test.js` 2 · 3(누를 키 없음 · 모델 없음 · 실패) |
+| 다른 사람의 키 입력은 CLI에 전달되지 않는다 | `localStartWait.test.js` 6 |
+| 첫 메시지를 받으면 사라진다(지난 기록은 제외 · 훅 · turn · CLI 종료) | `localStartWait.test.js` 4 · 5 · F-LA-02 |
+| 채팅의 첫 메시지 · 이전 데스크톱의 기록 | F-LA-04 · F-LA-05(전달 중 `first`를 제거) |
+| 자동 모드로 실행된다 · 자동 모드가 없는 버전 · 매번 묻기 · 감싼 첫 메시지를 다시 입력하지 않는다 | `desktop/test/permissionMode.test.js` · F-LA-02(가짜 CLI의 시작 인자 `--permission-mode auto`) |
+
+| 시험 | 결과 |
+|---|---|
+| `server/test/localStartWait.test.js` | 15/15(검토 2차 — 경계 줄 · 허락을 묻는가 두 번째 물음 · 회사 한도 · 0 은 없음 · 모델 없으면 세지 않음 · 판정 뒤 가장 새 세션도)(검토 반영 뒤 — 허락을 묻는 화면 · 읽는 도중의 첫 메시지 · 60줄 × 200자 · 사람별 · 프로세스별 예산 · 가장 새 세션 · `pending`)(화면 모델이 없는 경우와 `@xterm/headless`를 NODE_PATH로 지정한 경우 모두) |
+| `e2e/tests/feature/local-agents-startwait.spec.js` | 5/5(F-LA-05는 같은 세션을 이어 연 「네」까지) |
+| `server/test/chatAgents.test.js` | 12/12(카드의 `words`에는 입력한 글만 포함) |
+| `desktop/test/permissionMode.test.js` | 13/13(단계는 acceptEdits · 「매번 묻기」의 대체 방식 · `pending` · 이어 연 세션의 첫 항목 · 시작 부분의 감싼 표시만 제거) |
+
+사진(390px): `results/start-wait/la01-viewer-wait.png` · `la02-owner-wait-theme.png` · `la02-owner-wait-notes.png` · `la02-owner-terminal.png` · `la02-owner-taken.png` · `la03-chat-starting.png` · `la04-chat-first-folded.png` · `la04-chat-first-open.png` · `la05-old-desktop-folded.png` · `la05-old-desktop-resumed.png`. 이 시험 스택의 서버에는 `@xterm/headless`가 없어 카드의 화면 줄에 바이트의 끝부분이 표시된다(이전 화면의 끝이 함께 보임). 운영 서버에서는 화면 모델에 보이는 줄을 표시한다.

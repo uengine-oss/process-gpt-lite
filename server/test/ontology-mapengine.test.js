@@ -285,3 +285,32 @@ test('꼭 하는 간선: 갈래가 남아도 꼭 하는 간선을 먼저(확정 
   const d = await nextOf(req, row('A'), { texts: new Map([['C', '고객이 급하다']]), judge: async () => { throw new Error('꼭 하는 간선이면 글 조건을 읽지 않아요') } })
   assert.deepEqual([d.creates[0].task, d.creates[0].via.how], ['B', 'required'])
 })
+
+// 고정한 뒤 단계가 앞의 갈래를 지우지 않는다(녹화 rec-1815 시연 모양, 트랙 B 가 찾음): 「대표 승인」을 고정(무조건 하는 일)해도 「견적서 작성 →
+// (1천만 원 이상) 재무 검토 → 대표 승인」 길은 대표 승인으로 가므로 남고, 대표 승인을 건너뛰는 길(견적서 작성 → 고객 회신)만 빠진다.
+test('고정한 뒤 단계: 그 단계로 가는 앞 갈래(금액 조건)는 남고, 돌아가는 길만 빠진다', async () => {
+  const info = { attr: 'amount', threshold: 10_000_000 }
+  const v = view([task('요청 접수', { role: '영업' }), task('견적서 작성', { role: '영업' }), task('재무 검토', { role: '재무' }), task('대표 승인', { role: '대표', pinned: true }), task('고객 회신', { role: '영업' })], [
+    e('요청 접수', '견적서 작성', 1),
+    e('견적서 작성', '재무 검토', 0.3, { cond: '금액(amount)이 10,000,000원 이상', cond_cases: info }),
+    e('견적서 작성', '대표 승인', 0.6, { cond: '금액(amount)이 10,000,000원 미만', cond_cases: info }),
+    // a way around the pinned step: dropped
+    e('견적서 작성', '고객 회신', 0.1),
+    e('재무 검토', '대표 승인', 1), e('대표 승인', '고객 회신', 1), e('고객 회신', END, 1),
+  ])
+  const u = unfold(v, '요청 접수', 0.05)
+  assert.deepEqual(u.nodes, ['요청 접수', '견적서 작성', '재무 검토', '대표 승인', '고객 회신'])
+  assert.deepEqual(u.flows.filter((f) => f.from === '견적서 작성').map((f) => f.to).sort(), ['대표 승인', '재무 검토'])
+  assert.deepEqual(waysOut(v, '견적서 작성', 0.05).outs.map((o) => o.to).sort(), ['대표 승인', '재무 검토'])
+  const judge = async () => { throw new Error('금액 조건에는 모델을 부르지 않아요') }
+  // 1,200만 원: 재무 검토, then 대표 승인
+  const big = await nextOf(v, row('견적서 작성'), { amount: 12_000_000, judge })
+  assert.deepEqual([big.creates[0].task, big.creates[0].via.how], ['재무 검토', 'amount'])
+  assert.equal((await nextOf(v, row('재무 검토'), { rows: [row('견적서 작성'), row('재무 검토')], judge })).creates[0].task, '대표 승인')
+  // 500만 원: 재무 검토 is skipped, straight to 대표 승인
+  const small = await nextOf(v, row('견적서 작성'), { amount: 5_000_000, judge })
+  assert.deepEqual([small.creates[0].task, small.creates[0].via.how], ['대표 승인', 'amount'])
+  // a pinned step with no other way to it still drops the ways around it (as before)
+  const w = view([task('접수'), task('검토', { pinned: true }), task('회신')], [e('접수', '검토', 0.4), e('접수', '회신', 0.6), e('검토', '회신', 1), e('회신', END, 1)])
+  assert.deepEqual(unfold(w, '접수', 0.05).flows.filter((f) => f.from === '접수').map((f) => f.to), ['검토'])
+})

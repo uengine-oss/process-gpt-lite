@@ -14,7 +14,7 @@ import { config } from '../../config.js'
 import { q, pool } from '../supa.js'
 import { watchedTenants, withTenant } from '../tenant.js'
 import { emit } from '../bus.js'
-import { TeamError, isMember, people } from './access.js'
+import { TeamError, isMember, notOnTeam, people } from './access.js'
 import { viewArtifacts } from './shares.js'
 import { L, langOf, withLang } from '../lang.js'
 // file mentions on a message: each person sees them with their own access (lib/fileRefs.js decorate)
@@ -25,6 +25,8 @@ import { publicAttRef } from '../mailAttachments.js'
 import { josa, ro } from '../josa.js'
 // reactions on a message (lib/team/reactions.js — their own rows; 2026-11-26)
 import * as RX from './reactions.js'
+// a request the AI sent for someone (lib/askTeammate.js — 「AI 가 대신 묻는 중」): its form for the one asked, its answer for both
+import { askView } from './askView.js'
 // who a person is on every screen: one name, one picture (lib/people.js) — not users.username, which Process GPT may hold as the
 // address's local part (2026-11-25: a room's header listed the user by their address's local part where everything else used their name).
 // Only for what the screens show: what is stored in Process GPT's rows (a room's participants, a message's mentionedUsers — its
@@ -33,7 +35,16 @@ import { people as resolvePeople } from '../people.js'
 
 const T = () => config.tenantId
 const ROOM = /^[\w.:-]{1,120}$/
-export const MAX_GROUP = 8
+// A group has no size limit (2026-11-27 사용자 「그룹대화 인원 한도 없어」 — it was 8). Only one request is bounded: making a room or inviting takes
+// at most PER_REQUEST people at a time (all checked as teammates in one query — access.js notOnTeam) — a guard on the request, not on the room.
+export const PER_REQUEST = 100
+// 「정하윤님이 김서연님, 박도윤님을 초대했어요」 — ten names at most, then 「외 N명」 (a room has no size limit: the line, and Process GPT's
+// notice titled by it, stay short)
+export function inviteLine(by, names, max = 10) {
+  const shown = names.slice(0, max), more = names.length - shown.length
+  return L(`${by}님이 ${shown.map((n) => `${n}님`).join(', ')}${more > 0 ? ` 외 ${more}명` : ''}을 초대했어요`,
+    `${by} invited ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`)
+}
 const iso = (d = new Date()) => new Date(d).toISOString()
 const nameOf = (p) => p?.name || p?.username || p?.email?.split('@')[0] || L('팀원', 'Teammate')
 
@@ -73,7 +84,7 @@ export async function directThread(me, otherId) {
 
 export async function groupThread(me, ids, title) {
   const members = [...new Set([me.id, ...ids])]
-  if (members.length > MAX_GROUP) throw new TeamError(400, L(`그룹 대화는 ${MAX_GROUP}명까지예요.`, `A group conversation has at most ${MAX_GROUP} people.`))
+  if (members.length > PER_REQUEST + 1) throw new TeamError(400, L(`한 번에 ${PER_REQUEST}명까지 넣을 수 있어요. 나머지는 방을 만든 뒤 초대해 주세요.`, `Up to ${PER_REQUEST} people at a time. Invite the rest once the room is made.`))
   const ps = await users(members)
   const [r] = await q(`insert into chat_rooms(id, participants, message, name, primary_agent_id, tenant_id, context)
                        values ($1,$2,$3,$4,null,$5,$6) returning *`,
@@ -93,12 +104,13 @@ export async function invite(me, roomId, userIds) {
   const t = await memberThread(me, roomId)
   if (!t) throw new TeamError(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
   if (t.kind !== 'group') throw new TeamError(400, L('1:1 대화에는 초대할 수 없어요. 단체방을 만들어 초대해 주세요.', "You can't invite people into a one-to-one conversation. Make a group conversation for that."))
-  const want = [...new Set((Array.isArray(userIds) ? userIds : []).map(String))].filter((id) => /^[0-9a-f-]{36}$/i.test(id) && id !== me.id).slice(0, MAX_GROUP)
+  const want = [...new Set((Array.isArray(userIds) ? userIds : []).map(String))].filter((id) => /^[0-9a-f-]{36}$/i.test(id) && id !== me.id)
+  if (want.length > PER_REQUEST) throw new TeamError(400, L(`한 번에 ${PER_REQUEST}명까지 초대할 수 있어요.`, `Up to ${PER_REQUEST} people can be invited at a time.`))
   if (!want.length) throw new TeamError(400, L('초대할 팀원을 골라 주세요.', 'Please choose the teammates to invite.'))
   const inRoom = new Set(split(t.participants).humans.map((p) => String(p.id)))
   const fresh = want.filter((id) => !inRoom.has(id))
   if (!fresh.length) return { threadId: t.id, added: [], members: (await membersOf(t.id)).map(({ id, name, email }) => ({ id, name, email })) }
-  for (const id of fresh) if (!(await isMember(id))) throw new TeamError(403, L('이 회사의 팀원만 초대할 수 있어요.', 'You can invite only teammates of this company.'))
+  if ((await notOnTeam(fresh)).length) throw new TeamError(403, L('이 회사의 팀원만 초대할 수 있어요.', 'You can invite only teammates of this company.'))
   const rows = (await q(`select id::text as id, email, username as name, profile from users where tenant_id=$1 and id = any($2::uuid[]) and not coalesce(is_agent,false)
                          order by array_position($2::uuid[], id)`, [T(), fresh]))
   if (rows.length !== fresh.length) throw new TeamError(403, L('이 회사의 팀원만 초대할 수 있어요.', 'You can invite only teammates of this company.'))
@@ -110,7 +122,6 @@ export async function invite(me, roomId, userIds) {
     const { rows: [cur] } = await c.query('select participants from chat_rooms where id=$1 and tenant_id=$2 for update', [t.id, T()])
     const have = new Set(split(cur?.participants).humans.map((p) => String(p.id)))
     added = rows.filter((u) => !have.has(u.id))
-    if (have.size + added.length > MAX_GROUP) throw new TeamError(400, L(`그룹 대화는 ${MAX_GROUP}명까지예요.`, `A group conversation has at most ${MAX_GROUP} people.`))
     if (added.length) await c.query('update chat_rooms set participants = coalesce(participants, \'[]\'::jsonb) || $2::jsonb where id=$1', [t.id, JSON.stringify(added.map(participant))])
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
@@ -119,15 +130,16 @@ export async function invite(me, roomId, userIds) {
   const shown = (id) => members.find((m) => m.id === id)?.name || added.find((u) => u.id === id)?.name || ''
   const invited = added.map((u) => ({ id: u.id, name: shown(u.id) }))
   const uuid = crypto.randomUUID()
-  const names = invited.map((p) => p.name)
-  const content = L(`${me.name}님이 ${names.map((n) => `${n}님`).join(', ')}을 초대했어요`, `${me.name} invited ${names.join(', ')}`)
+  const content = inviteLine(me.name, invited.map((p) => p.name))
   const msg = { uuid, clientUuid: uuid, role: 'system', content, timeStamp: iso(), email: me.email, name: me.name, userName: me.name, userId: me.id,
     pgpt: { kind: 'invite', by: me.id, byName: me.name, invited } }
   const [row] = await q('insert into chats(uuid, id, messages, tenant_id) values ($1,$2,$3,$4) returning uuid, id, messages', [uuid, t.id, msg, T()])
   await q('update chat_rooms set message=$2 where id=$1', [t.id, { msg: content.slice(0, 50), type: 'text', createdAt: msg.timeStamp }])
-  await q(`insert into pro_chat_reads(room_id,user_id,last_read_at) values ($1,$2,greatest(now(), $3::timestamptz)) on conflict (room_id,user_id) do update set last_read_at=excluded.last_read_at`, [t.id, me.id, msg.timeStamp])
+  await q(`insert into pro_chat_reads(room_id,user_id,last_read_at) values ($1,$2,greatest(now(), $3::timestamptz)) on conflict (room_id,user_id) do update set last_read_at=greatest(pro_chat_reads.last_read_at, excluded.last_read_at)`, [t.id, me.id, msg.timeStamp])
   await pushRow(row, members)
-  for (const m of members) emit(m.id, 'team', { type: 'room', threadId: t.id, members: members.map(({ id, name, email }) => ({ id, name, email })) })
+  // (the member list made once — not once per member: a room has no size limit)
+  const list = members.map(({ id, name, email }) => ({ id, name, email }))
+  for (const m of members) emit(m.id, 'team', { type: 'room', threadId: t.id, members: list })
   await notifyInvited(me, t, row, added.map((u) => members.find((m) => m.id === u.id) || { id: u.id, email: u.email, name: u.name }))
   return { threadId: t.id, added: invited, members: members.map(({ id, name, email }) => ({ id, name, email })) }
 }
@@ -139,7 +151,8 @@ async function notifyInvited(me, t, row, invited) {
   for (const r of invited) {
     const en = (await langOf(r.id)) === 'en'
     const title = en ? `${me.name} invited you to a conversation${room ? ` · ${room}` : ''}` : `${me.name}님이 대화방에 초대했어요${room ? ` · ${room}` : ''}`
-    await q(`update notifications set is_checked=true where tenant_id=$1 and type='chat' and url=$2 and user_id = any($3) and title=$4 and coalesce(is_checked,false)=false`,
+    // (the trigger writes no company: one without is this room's too — its address is the room's own)
+    await q(`update notifications set is_checked=true where (tenant_id=$1 or tenant_id is null) and type='chat' and url=$2 and user_id = any($3) and title=$4 and coalesce(is_checked,false)=false`,
       [T(), `/chats?id=${t.id}`, [r.email, r.id].filter(Boolean), row.messages.content]).catch(() => {})
     await q(`insert into notifications(id,user_id,title,type,description,url,from_user_id,tenant_id) values (gen_random_uuid(),$1,$2,'team',$3,$4,$5,$6)`,
       [r.id, title.slice(0, 200), row.messages.content, `/pro/team/${t.id}/${row.uuid}`, me.email, T()])
@@ -194,7 +207,8 @@ export async function rename(me, roomId, value) {
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
   const members = await membersOf(t.id)
   await pushRow(row, members)
-  for (const m of members) emit(m.id, 'team', { type: 'room', threadId: t.id, name, members: members.map(({ id, name: n, email }) => ({ id, name: n, email })) })
+  const list = members.map(({ id, name: n, email }) => ({ id, name: n, email }))
+  for (const m of members) emit(m.id, 'team', { type: 'room', threadId: t.id, name, members: list })
   return { threadId: t.id, name, changed: true }
 }
 
@@ -246,9 +260,10 @@ export function view(viewerId, row, byEmail = {}) {
   if (g.kind === 'invite' && Array.isArray(g.invited)) {
     const by = memberOf(byEmail, g.by)?.name || g.byName || L('팀원', 'Teammate')
     const who = g.invited.map((p) => memberOf(byEmail, p.id)?.name || p.name).filter(Boolean)
+    const line = inviteLine(by, who)
     return { id: row.uuid, threadId: row.id, kind: 'invite', at: m.timeStamp ? iso(m.timeStamp) : null, mine: g.by === viewerId,
       sender: { id: g.by || null, name: by, agent: false }, invited: g.invited.map((p) => ({ id: p.id, name: memberOf(byEmail, p.id)?.name || p.name })),
-      body: L(`${by}님이 ${who.map((n) => `${n}님`).join(', ')}을 초대했어요`, `${by} invited ${who.join(', ')}`), artifacts: [], context: null }
+      body: line, artifacts: [], context: null }
   }
   // the room was named or its name taken off (rename above): said in the viewer's language, by the name every screen uses
   if (g.kind === 'rename') {
@@ -263,7 +278,8 @@ export function view(viewerId, row, byEmail = {}) {
   const kind = agent ? (String(g.kind || '').startsWith('meeting') ? g.kind : 'agent') : g.kind && g.kind !== 'assist' ? g.kind : 'text'
   return {
     ...(g.meeting ? { meeting: g.meeting } : {}),
-    id: row.uuid, threadId: row.id, kind, body: String(m.content || ''), at: m.timeStamp ? iso(typeof m.timeStamp === 'number' || /^\d+$/.test(m.timeStamp) ? Number(m.timeStamp) : m.timeStamp) : null,
+    // (an answer shared without a word keeps its title as the row's line for other screens: here the card says it — no line of its own)
+    id: row.uuid, threadId: row.id, kind, body: g.kind === 'answer' && g.answer?.note === false ? '' : String(m.content || ''), at: m.timeStamp ? iso(typeof m.timeStamp === 'number' || /^\d+$/.test(m.timeStamp) ? Number(m.timeStamp) : m.timeStamp) : null,
     // the messenger's @AI answers as 「AI」 (lib/team/aiHelp.js), not as someone's agent
     // an agent's row: its owner (g.by) — the screens show the owner's face with the agent's mark; the messenger's @AI is 「AI」
     sender: { id: agent ? (g.by || null) : senderId, name: agent ? (g.ai ? 'AI' : agentLabel(g, byEmail) || g.byName || m.userName || m.name || L('에이전트', 'Agent')) : (member?.name || m.userName || m.name || L('팀원', 'Teammate')), agent,
@@ -275,6 +291,12 @@ export function view(viewerId, row, byEmail = {}) {
     ...(Array.isArray(g.refs) && g.refs.length ? { refs: g.refs.map((r) => (r?.type === 'mail' ? publicMailRef(r) : r?.type === 'mailatt' ? publicAttRef(r) : { ...publicRef(r), folderId: r.folderId })) } : {}),
     // a message addressed to the AI (「@AI …」) and the AI's own answer to it
     ...(g.ai && !agent ? { toAi: true } : {}),
+    // a mail its owner's rule posted as it arrived (lib/mailRooms.js): the rule's words
+    ...(g.auto && !agent ? { auto: { by: String(g.auto.by || ''), label: String(g.auto.label || '') } } : {}),
+    // a request the AI sent for someone (lib/askTeammate.js): the form only for the one asked, while it is open
+    ...(g.kind === 'askteam' && g.ask && !agent ? { ask: askView(viewerId, g.ask) } : {}),
+    // an AI answer someone shared from their chat (lib/answerShare.js): its title and words, for everyone in the room
+    ...(g.kind === 'answer' && g.answer && !agent ? { answer: { title: String(g.answer.title || ''), text: String(g.answer.text || ''), kind: g.answer.kind === 'doc' ? 'doc' : 'text', ...(g.answer.truncated ? { truncated: true } : {}) } } : {}),
   }
 }
 // each viewer's copy of a row: their view, with the state of its file mentions
@@ -294,9 +316,8 @@ export async function listThreads(me) {
   for (const r0 of rows) {
     const r = roomRow(r0)
     const [last] = await q(`select uuid, messages from chats where id=$1 order by ${ORDER} desc limit 1`, [r.id])
-    // (a rename's line is not news: it does not count — rename above)
-    const [{ n }] = await q(`select count(*)::int n from chats where id=$1 and ${ORDER} > $2 and coalesce(messages->>'email','') <> $3
-                             and coalesce(messages->'pgpt'->>'kind','') <> 'rename'`, [r.id, r0.last_read_at, me.email])
+    // (a rename's line is not news: it does not count — rename above; nor a hidden row, which the room does not show — markRead's UNREAD)
+    const [{ n }] = await q(`select count(*)::int n from chats where id=$1 and ${ORDER} > $2 and ${UNREAD}`, [r.id, r0.last_read_at, me.email])
     const { humans } = split(r.participants)
     const others = humans.filter((p) => p.id !== me.id)
     const lm = last?.messages
@@ -330,27 +351,35 @@ export async function messages(me, roomId, { before, limit = 80 } = {}) {
   // screen keeps the ones it has), this one says what they are now
   const rx = await RX.forMessages(me.id, t.id, list.map((m) => m.id))
   for (const m of list) m.reactions = rx.get(m.id) || []
-  return { thread: { id: t.id, kind: t.kind, title: t.name, assist: t.assist, members: members.map((m) => ({ id: m.id, name: m.name, email: m.email || null, lastReadAt: m.last_read_at })) },
+  // (reactions: false — this database has no reactions yet, sql/062: the screen offers none — lib/team/reactions.js available)
+  return { thread: { id: t.id, kind: t.kind, title: t.name, assist: t.assist, reactions: await RX.available().catch(() => false), members: members.map((m) => ({ id: m.id, name: m.name, email: m.email || null, lastReadAt: m.last_read_at })) },
     messages: list }
 }
 
 // Write a message into a room I am in, as process-gpt's frontend would. Every other person must still be
 // on the team. attach(recipients, chatUuid) makes the share grants once the row's id is known.
 // refs: file mentions already checked as the sender (lib/fileRefs.js forSend); ai: addressed to the AI (「@AI …」, answered by
-// lib/team/aiHelp.js — the room's general AI 제안 leaves it alone); mentions: the people named with @ (process-gpt's mentionedUsers)
-export async function post(me, roomId, { kind = 'text', body = '', context = null, attach, agent = null, refs = [], ai = false, mentions = [] } = {}) {
+// lib/team/aiHelp.js — the room's general AI 제안 leaves it alone); mentions: the people named with @ (process-gpt's mentionedUsers);
+// auto: a mail its owner's rule posted as it arrived ({by, label} — lib/mailRooms.js autoShare; what it says only, the owner's card decides)
+// ask: a request the AI sends for me (kind 'askteam' — lib/askTeammate.js): the card it came from, the one asked, the items, the form
+// answer: an AI answer of my chat I share (kind 'answer' — lib/answerShare.js): {title, text, kind} — the words I saw, nothing else of the chat
+export async function post(me, roomId, { kind = 'text', body = '', context = null, attach, agent = null, refs = [], ai = false, mentions = [], auto = null, ask = null, answer = null } = {}) {
   const t = await memberThread(me, roomId)
   if (!t) throw new TeamError(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
   const members = await membersOf(t.id)
-  for (const m of members) if (!(await isMember(m.id))) throw new TeamError(403, L(`${m.name}님은 더 이상 팀원이 아니에요.`, `${m.name} is no longer a teammate.`))
+  const off = await notOnTeam(members.map((m) => m.id))
+  if (off.length) { const m = members.find((x) => x.id === off[0]) || { name: '' }; throw new TeamError(403, L(`${m.name}님은 더 이상 팀원이 아니에요.`, `${m.name} is no longer a teammate.`)) }
   const uuid = crypto.randomUUID()
   const artifacts = attach ? await attach(members.filter((m) => m.id !== me.id), uuid, t.id) : []
   const files = artifacts.map((a) => a.name)
   const linked = (refs || []).map((r) => r.name)
   // (a mail mention says its subject — the summary everyone in the room sees anyway, never its body)
+  // (an answer shared without a word says its title — the room list's preview and Process GPT's own screen read this line)
   const content = String(body || '').slice(0, 8000) || (files.length || linked.length ? `${kind === 'mailref' ? '✉️' : '📎'} ${[...files, ...linked].join(', ')}` : '')
+    || (kind === 'answer' && answer?.title ? `💬 ${String(answer.title).slice(0, 120)}` : '')
   const pgptPart = kind === 'text' && !artifacts.length && !context && !refs?.length && !ai ? undefined
-    : { kind, artifacts, context, ...(refs?.length ? { refs } : {}), ...(ai ? { ai: true } : {}), ...(agent || {}) }
+    : { kind, artifacts, context, ...(refs?.length ? { refs } : {}), ...(ai ? { ai: true } : {}), ...(auto ? { auto: { by: String(auto.by || ''), label: String(auto.label || '').slice(0, 200) } } : {}), ...(ask && kind === 'askteam' ? { ask } : {}),
+      ...(answer && kind === 'answer' ? { answer: { title: String(answer.title || '').slice(0, 120), text: String(answer.text || '').slice(0, 12000), kind: answer.kind === 'doc' ? 'doc' : 'text', note: !!String(body || '').trim(), ...(answer.truncated ? { truncated: true } : {}) } } : {}), ...(agent || {}) }
   const named = (mentions || []).map(String).filter((id) => members.some((x) => x.id === id && x.id !== me.id))
   const msg = { uuid, clientUuid: uuid, role: 'user', content, timeStamp: iso(), email: me.email, name: me.name, userName: me.name, userId: me.id,
     // (Process GPT's own name: its resolveMentions matches typed mentions against it)
@@ -358,14 +387,19 @@ export async function post(me, roomId, { kind = 'text', body = '', context = nul
   const [row] = await q(`insert into chats(uuid, id, messages, tenant_id) values ($1,$2,$3,$4) returning uuid, id, messages`, [uuid, t.id, msg, T()])
   // the room list preview, the way process-gpt writes it
   await q(`update chat_rooms set message=$2 where id=$1`, [t.id, { msg: content.slice(0, 50), type: 'text', createdAt: msg.timeStamp }])
-  await q(`insert into pro_chat_reads(room_id,user_id,last_read_at) values ($1,$2,greatest(now(), $3::timestamptz)) on conflict (room_id,user_id) do update set last_read_at=excluded.last_read_at`, [t.id, me.id, msg.timeStamp])
+  await q(`insert into pro_chat_reads(room_id,user_id,last_read_at) values ($1,$2,greatest(now(), $3::timestamptz)) on conflict (room_id,user_id) do update set last_read_at=greatest(pro_chat_reads.last_read_at, excluded.last_read_at)`, [t.id, me.id, msg.timeStamp])
   const by = Object.fromEntries(members.map((m) => [m.email, m]))
-  await pushRow(row, members)
+  // (the message is in the room from here on: delivering it and telling the members may fail — say so in the log — but the send stands,
+  // so a caller does not take it back or send it twice — lib/mailRooms.js, PR #100 review)
+  const told = async (what, fn) => { try { await fn() } catch (e) { console.warn(`[rooms] ${what}`, e.message) } }
+  await told('push', () => pushRow(row, members))
   // plans agreed in the room are read once it is quiet (lib/agenda/rooms.js — also for rows written elsewhere, through the room feed)
   import('../agenda/rooms.js').then((A) => A.mark(t.id)).catch((e) => console.warn('[agenda] mark', e.message))
-  // (a mail's attachment mentioned alone — lib/mailAttachments.js — is said as one: its name, the summary everyone sees)
+  // (a mail's attachment mentioned alone — lib/mailAttachments.js — is said as one: its name, the summary everyone sees; a mail sent with its
+  // attachments — lib/mailRooms.js — is one mail, not one mail and N more)
   const attachment = !!refs?.length && refs.every((r) => r.type === 'mailatt')
-  if (kind === 'share' || kind === 'mention' || kind === 'fileref' || kind === 'mailref') await notifyMembers(me, t, row, kind, [...files, ...linked], context, members.filter((m) => m.id !== me.id), { attachment })
+  const subjects = kind === 'mailref' && refs.some((r) => r.type === 'mail') ? refs.filter((r) => r.type === 'mail').map((r) => r.name) : kind === 'answer' && answer?.title ? [String(answer.title)] : [...files, ...linked]
+  if (kind === 'share' || kind === 'mention' || kind === 'fileref' || kind === 'mailref' || kind === 'askteam' || kind === 'answer') await told('notify', () => notifyMembers(me, t, row, kind, subjects, context, members.filter((m) => m.id !== me.id), { attachment }))
   return viewFor(me, row, by)
 }
 
@@ -390,15 +424,20 @@ async function notifyMembers(me, t, row, kind, files, context, recipients, { att
       ? (en ? `${me.name} mentioned the mail "${files[0] || ''}"${files.length > 1 ? ` and ${files.length - 1} more` : ''}` : `${me.name}님이 메일 「${files[0] || ''}」${files.length > 1 ? ` 외 ${files.length - 1}통${josa('통', '을', '를')}` : josa(`${files[0] || ''}」`, '을', '를')} 멘션했어요`)
       : kind === 'fileref'
       ? (en ? `${me.name} linked ${files[0] || 'a file'}${files.length > 1 ? ` and ${files.length - 1} more` : ''}` : `${me.name}님이 ${files[0] || '파일'}${files.length > 1 ? ` 외 ${files.length - 1}개` : ''}를 링크로 멘션했어요`)
+      : kind === 'askteam'
+      ? (en ? `${me.name} asked you something (AI asking for them)` : `${me.name}님이 물어봤어요 · AI 가 대신 묻는 중`)
+      : kind === 'answer'
+      ? (en ? `${me.name} shared an AI answer "${files[0] || ''}"` : `${me.name}님이 AI 답 「${files[0] || ''}」${josa(`${files[0] || ''}」`, '을', '를')} 공유했어요`)
       : kind === 'share'
       ? (en ? `${me.name} shared ${files[0] || 'an output'}${files.length > 1 ? ` and ${files.length - 1} more` : ''}` : `${me.name}님이 ${files[0] || '산출물'}${files.length > 1 ? ` 외 ${files.length - 1}개` : ''}를 공유했어요`)
       : (en ? `${me.name} mentioned you${ctx}` : `${me.name}님이 나를 언급했어요${ctx}`),
-    text: [row.messages.content, files.length && kind !== 'share' ? `${kind === 'mailref' ? (en ? 'Mail' : '메일') : kind === 'fileref' ? (en ? 'Linked files' : '링크한 파일') : en ? 'Outputs' : '산출물'}: ${files.join(', ')}` : ''].filter(Boolean).join('\n').slice(0, 600),
+    text: [row.messages.content, files.length && kind !== 'share' && kind !== 'answer' ? `${kind === 'mailref' ? (en ? 'Mail' : '메일') : kind === 'fileref' ? (en ? 'Linked files' : '링크한 파일') : en ? 'Outputs' : '산출물'}: ${files.join(', ')}` : ''].filter(Boolean).join('\n').slice(0, 600),
   })
   for (const r of recipients) {
     const { title, text } = words((await langOf(r.id)) === 'en')
     // process-gpt's chat trigger already made a plain 'chat' notice for this row: the 'team' one replaces it
-    await q(`update notifications set is_checked=true where tenant_id=$1 and type='chat' and url=$2 and user_id = any($3) and title=$4 and coalesce(is_checked,false)=false`,
+    // (the trigger writes no company: one without is this room's too — its address is the room's own)
+    await q(`update notifications set is_checked=true where (tenant_id=$1 or tenant_id is null) and type='chat' and url=$2 and user_id = any($3) and title=$4 and coalesce(is_checked,false)=false`,
       [T(), `/chats?id=${t.id}`, [r.email, r.id], row.messages.content])
     await q(`insert into notifications(id,user_id,title,type,description,url,from_user_id,tenant_id)
              values (gen_random_uuid(),$1,$2,'team',$3,$4,$5,$6)`, [r.id, title.slice(0, 200), text, `/pro/team/${t.id}/${row.uuid}`, me.email, T()])
@@ -406,20 +445,101 @@ async function notifyMembers(me, t, row, kind, files, context, recipients, { att
   }
 }
 
-export async function markRead(me, roomId) {
+// One read state for a room (2026-11-28 「받은 편지함 = 대화의 거르개」): pro_chat_reads is the only one, and a read position only moves
+// on (never back). Three ways it moves — and the one rule that holds for all (PR #127 review 2): it never passes a message the person
+// has not seen.
+//   - the room opened: read whole (as always).
+//   - 대화 › 나에게 온 것 seen (upTo · from): the items from `from` (the oldest unread item the screen showed of this room) to `upTo` have all
+//     been on screen. It moves to upTo — unless an unread item of 나에게 온 것 lies before `from` (one the screen never showed, e.g. past the
+//     list it loaded): then it does not move.
+//   - a Home card put away (upTo · cards: lib/notify.js dismiss, which checked that card by its id): it moves to that card's message only
+//     when no unread message before it is an item of 나에게 온 것 or has a Home card (a share · mention card, a room's chat card) still
+//     there; otherwise it does not move.
+// Whenever it is called, the room's Home cards of the messages at or before the read position are checked (a card that came in after the
+// room was read — or was written for one's own read — goes then): share · mention cards by their message, a room's chat cards by the
+// message each one was written for (the same words and writer, the nearest in time — a writer's clock may run ahead, a line may repeat).
+const CARD_WINDOW_S = 120 // how far a chat card's time and its message's own may lie apart (a browser's clock)
+// what counts as unread in a room — listThreads' rule: another's message, not a rename line, not hidden, by its order time
+const UNREAD = `coalesce(messages->>'email','') <> $3 and coalesce(messages->'pgpt'->>'kind','') <> 'rename' and coalesce(messages->>'__hidden','false') <> 'true'`
+const CHAT_TS = 'public.pro_chat_ts(c.messages)'
+// a room's chat card → the message it was written for: {ts} of the nearest message with its words and writer (a lateral subquery on n)
+const cardMessage = (room) => `lateral (select ${CHAT_TS} as ts from chats c where c.id=${room} and c.messages->>'content' = n.title
+  and coalesce(c.messages->>'name','') = coalesce(n.from_user_id,'') and ${CHAT_TS} between n.time_stamp - make_interval(secs => ${CARD_WINDOW_S})
+  and n.time_stamp + make_interval(secs => ${CARD_WINDOW_S}) order by abs(extract(epoch from ${CHAT_TS} - n.time_stamp)) limit 1) m`
+// the message a room's chat card (by its id) was written for (lib/notify.js dismiss) → its uuid, or null — compared in the database, at the
+// card's own time (a JS Date would cut the column's microseconds)
+export async function chatCardMessage(roomId, noticeId) {
+  const [r] = await q(`select m.uuid from notifications n, lateral (select c.uuid from chats c where c.id=$1 and c.messages->>'content' = n.title
+                         and coalesce(c.messages->>'name','') = coalesce(n.from_user_id,'')
+                         and ${CHAT_TS} between n.time_stamp - make_interval(secs => ${CARD_WINDOW_S}) and n.time_stamp + make_interval(secs => ${CARD_WINDOW_S})
+                         order by abs(extract(epoch from ${CHAT_TS} - n.time_stamp)) limit 1) m where n.id=$2`, [roomId, noticeId]).catch(() => [])
+  return r?.uuid || null
+}
+
+export async function markRead(me, roomId, { upTo = null, from = null, cards = false } = {}) {
   const t = await memberThread(me, roomId)
   if (!t) throw new TeamError(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
-  // read up to the newest message (its timeStamp comes from whoever wrote it, whose clock may run ahead of the DB's)
-  await q(`insert into pro_chat_reads(room_id,user_id,last_read_at)
-           values ($1,$2,greatest(now(), (select max(public.pro_chat_ts(messages)) from chats where id=$1)))
-           on conflict (room_id,user_id) do update set last_read_at=excluded.last_read_at`, [t.id, me.id])
-  // process-gpt's own unread flag on my participant entry, and the bell/Home notices for this room
-  await q(`update chat_rooms set participants = (select jsonb_agg(case when p->>'id'=$2 then p - 'isExistUnReadMessage' else p end) from jsonb_array_elements(participants) p) where id=$1`, [t.id, me.id])
-  const n = await q(`update notifications set is_checked=true where tenant_id=$1 and user_id = any($2) and coalesce(is_checked,false)=false
-                     and ((type='team' and url like $3) or (type='chat' and url=$4)) returning id`, [T(), [me.id, me.email], `/pro/team/${t.id}/%`, `/chats?id=${t.id}`])
-  emit(me.id, 'team', { type: 'read', threadId: t.id })
+  const who = [me.id, me.email]
+  const teamUrl = `/pro/team/${t.id}/`, chatUrl = `/chats?id=${t.id}`
+  let at = null, moved = false
+  if (!upTo) {
+    // read up to the newest message (its timeStamp comes from whoever wrote it, whose clock may run ahead of the DB's)
+    ;[{ at }] = await q(`insert into pro_chat_reads(room_id,user_id,last_read_at)
+             values ($1,$2,greatest(now(), (select max(public.pro_chat_ts(messages)) from chats where id=$1)))
+             on conflict (room_id,user_id) do update set last_read_at=greatest(pro_chat_reads.last_read_at, excluded.last_read_at) returning last_read_at as at`, [t.id, me.id])
+    moved = true
+  } else {
+    const [cur] = await q('select last_read_at from pro_chat_reads where room_id=$1 and user_id=$2', [t.id, me.id])
+    const since = cur?.last_read_at || new Date(0)
+    const ts = async (id) => (ROOM.test(String(id || '')) ? (await q(`select public.pro_chat_ts(messages) as ts from chats where id=$1 and uuid=$2`, [t.id, String(id)]))[0]?.ts : null) || null
+    const to = await ts(upTo)
+    const start = from && from !== upTo ? await ts(from) : to
+    let ok = !!to && !!start && new Date(start) <= new Date(to) && new Date(to) > new Date(since)
+    // an unread item of 나에게 온 것 before where the seen run began (or before the card's message): not seen — no move
+    if (ok) {
+      const [b] = await q(`select 1 from chats where id=$1 and ${ORDER} > $2 and ${ORDER} < $4 and ${UNREAD} and messages->'pgpt'->>'kind' = any($5) limit 1`,
+        [t.id, since, me.email, start, FOR_ME])
+      if (b) ok = false
+    }
+    // a Home card put away: no unread message before it may still have its card on Home (a share · mention card, a room's chat card)
+    if (ok && cards) {
+      const [b] = await q(`select 1 from notifications n join chats c on c.uuid = substr(n.url, length($4) + 1) and c.id=$1
+                           where n.tenant_id=$2 and n.user_id = any($3) and coalesce(n.is_checked,false)=false and n.type='team' and n.url like $4 || '%'
+                             and ${CHAT_TS} > $5 and ${CHAT_TS} < $6
+                           union all
+                           select 1 from notifications n, ${cardMessage('$1')}
+                           -- (a line's card the chat trigger wrote with no company yet — Home shows it once the feed stamps it, within
+                           -- seconds: it blocks too, or a dismiss right after could read past a card never shown — PR #127 last check R8)
+                           where (n.tenant_id=$2 or n.tenant_id is null) and n.user_id = any($3) and coalesce(n.is_checked,false)=false and n.type='chat' and n.url=$7
+                             and m.ts > $5 and m.ts < $6
+                           limit 1`, [t.id, T(), who, teamUrl, since, to, chatUrl])
+      if (b) ok = false
+    }
+    if (ok) {
+      ;[{ at }] = await q(`insert into pro_chat_reads(room_id,user_id,last_read_at) values ($1,$2,$3)
+               on conflict (room_id,user_id) do update set last_read_at=greatest(pro_chat_reads.last_read_at, excluded.last_read_at) returning last_read_at as at`, [t.id, me.id, to])
+      moved = true
+    } else at = cur?.last_read_at || null
+  }
+  // what is left to read (listThreads' rule): none — process-gpt's own unread flag on my participant entry goes
+  const [{ rest }] = at ? await q(`select count(*)::int as rest from chats where id=$1 and ${ORDER} > $2 and ${UNREAD}`, [t.id, at, me.email]) : [{ rest: null }]
+  if (moved && !rest) await q(`update chat_rooms set participants = (select jsonb_agg(case when p->>'id'=$2 then p - 'isExistUnReadMessage' else p end) from jsonb_array_elements(participants) p) where id=$1`, [t.id, me.id])
+  // the room's Home cards of the messages read (all of them when read whole); a chat card by the message it was written for
+  // (process-gpt's chat trigger writes its cards with no company: the room's own address is theirs alone)
+  const n = !at ? [] : !upTo
+    ? await q(`update notifications set is_checked=true where user_id = any($2) and coalesce(is_checked,false)=false
+               and ((tenant_id=$1 and type='team' and url like $3 || '%') or ((tenant_id=$1 or tenant_id is null) and type='chat' and url=$4)) returning id`,
+      [T(), who, teamUrl, chatUrl])
+    : await q(`update notifications n set is_checked=true where n.id in (
+                 select n.id from notifications n join chats c on c.uuid = substr(n.url, length($3) + 1) and c.id=$5
+                 where n.tenant_id=$1 and n.user_id = any($2) and coalesce(n.is_checked,false)=false and n.type='team' and n.url like $3 || '%' and ${CHAT_TS} <= $6
+                 union
+                 select n.id from notifications n, ${cardMessage('$5')}
+                 where (n.tenant_id=$1 or n.tenant_id is null) and n.user_id = any($2) and coalesce(n.is_checked,false)=false and n.type='chat' and n.url=$4 and m.ts <= $6)
+               returning n.id`, [T(), who, teamUrl, chatUrl, t.id, at])
+  if (moved) emit(me.id, 'team', { type: 'read', threadId: t.id, at: at ? iso(at) : null, rest })
   if (n.length) emit(me.id, 'notifications', {})
-  return { ok: true }
+  return { ok: true, at: moved && at ? iso(at) : null, rest: moved ? rest : null }
 }
 
 export async function unread(me) {
@@ -428,16 +548,33 @@ export async function unread(me) {
   return { total: Object.values(byThread).reduce((s, n) => s + n, 0), byThread }
 }
 
-// "받은 편지함": what teammates shared with me or mentioned me in, newest first
+// 대화 › 나에게 온 것 (it was the 받은 편지함 tab until 2026-11-28): the rooms' own messages, filtered — what teammates shared with me,
+// mentioned me in, linked, asked or answered — newest first. Nothing is kept apart for it: each item is a room's message as the room
+// shows it (its reactions too), unread by the room's one read state (pro_chat_reads)
+export const FOR_ME = ['share', 'mention', 'fileref', 'mailref', 'askteam', 'answer']
+// (the newest 50, and every unread one besides — up to 200: an unread item the screen never showed would keep its room from being read on
+// sight — markRead `from`)
 export async function inbox(me) {
-  const rows = await q(`select c.uuid, c.id, c.messages, coalesce(rd.last_read_at, 'epoch'::timestamptz) as last_read_at
-                        from chats c join chat_rooms r on r.id=c.id and r.tenant_id=$1 and r.participants @> $3::jsonb
-                        left join pro_chat_reads rd on rd.room_id=c.id and rd.user_id=$2
-                        where c.messages->'pgpt'->>'kind' in ('share','mention','fileref','mailref') and coalesce(c.messages->>'email','') <> $4
-                        order by coalesce(public.pro_chat_ts(c.messages), now()) desc limit 50`, [T(), me.id, JSON.stringify([{ id: me.id }]), me.email])
+  const rows = await q(`with mine as (
+                          select c.uuid, c.id, c.messages, coalesce(rd.last_read_at, 'epoch'::timestamptz) as last_read_at, coalesce(public.pro_chat_ts(c.messages), now()) as ts
+                          from chats c join chat_rooms r on r.id=c.id and r.tenant_id=$1 and r.participants @> $3::jsonb
+                          left join pro_chat_reads rd on rd.room_id=c.id and rd.user_id=$2
+                          where c.messages->'pgpt'->>'kind' = any($5) and coalesce(c.messages->>'email','') <> $4 and coalesce(c.messages->>'__hidden','false') <> 'true')
+                        select uuid, id, messages, last_read_at from (
+                          (select * from mine order by ts desc limit 50)
+                          union
+                          (select * from mine where ts > last_read_at order by ts desc limit 200)) x
+                        order by ts desc`, [T(), me.id, JSON.stringify([{ id: me.id }]), me.email, FOR_ME])
   const senders = await people([...new Set(rows.map((r) => r.messages.userId).filter(Boolean))])
   const by = Object.fromEntries(senders.map((p) => [p.email, p]))
-  return Promise.all(rows.map(async (r) => { const v = await viewFor(me, r, by); return { ...v, unread: new Date(v.at) > new Date(r.last_read_at) } }))
+  const list = await Promise.all(rows.map(async (r) => { const v = await viewFor(me, r, by); return { ...v, unread: new Date(v.at) > new Date(r.last_read_at) } }))
+  // (each room's reactions in one query — the same chips the room shows; a database without reactions yet — sql/062 — says so on each
+  // item, as a room's messages say it on their thread: the screen offers none)
+  const rooms = [...new Set(list.map((m) => m.threadId))]
+  const rx = new Map((await Promise.all(rooms.map(async (id) => [...(await RX.forMessages(me.id, id, list.filter((m) => m.threadId === id).map((m) => m.id)))]))).flat())
+  const rxOn = list.length ? await RX.available().catch(() => false) : true
+  for (const m of list) { m.reactions = rx.get(m.id) || []; if (!rxOn) m.rxOff = true }
+  return list
 }
 
 export async function message(me, uuid) {
@@ -455,24 +592,26 @@ export async function message(me, uuid) {
 const sentRows = new Map() // chats uuid -> the content last delivered (its messages, hashed)
 const SENT_KEEP = 2000
 const contentOf = (row) => crypto.createHash('sha1').update(JSON.stringify(row.messages ?? null)).digest('base64')
-export async function pushRow(row, people) {
+// force: send even when this content went out before (a state change the row's own content may not show — a mail mention's share,
+// lib/mailRooms.js · routes/team.js); update: an old message brought up to date — the page does not count it as news
+export async function pushRow(row, people, { force = false, update = false } = {}) {
   const c = contentOf(row)
-  if (sentRows.get(row.uuid) === c) return false
+  if (!force && sentRows.get(row.uuid) === c) return false
   sentRows.delete(row.uuid)
   sentRows.set(row.uuid, c)
   if (sentRows.size > SENT_KEEP) sentRows.delete(sentRows.keys().next().value)
   const ps = await resolved(people)
   const by = Object.fromEntries(ps.map((p) => [p.email, { id: p.id, name: p.name }]))
   // (each person's copy: their language, and the file mentions in their own access — lib/fileRefs.js decorate)
-  for (const p of ps) emit(p.id, 'team', { type: 'message', threadId: row.id, message: await withLang(await langOf(p.id), () => viewFor({ id: p.id, email: p.email, name: p.name }, row, by)) })
+  for (const p of ps) emit(p.id, 'team', { type: 'message', threadId: row.id, ...(update ? { update: true } : {}), message: await withLang(await langOf(p.id), () => viewFor({ id: p.id, email: p.email, name: p.name }, row, by)) })
   return true
 }
 // a row this server just wrote into a room (inserted or updated), to the room's people at once — not left to the
 // room feed, which a development server (PRO_BACKGROUND=0) does not run and which can be reconnecting
-export async function deliver(uuid) {
+export async function deliver(uuid, opts = {}) {
   try {
     const [row] = await q('select c.uuid, c.id, c.messages, r.participants from chats c join chat_rooms r on r.id=c.id where c.uuid=$1', [uuid])
-    return row ? await pushRow(row, split(row.participants).humans) : false
+    return row ? await pushRow(row, split(row.participants).humans, opts) : false
   } catch (e) { console.warn('[rooms] deliver', e.message); return false }
 }
 

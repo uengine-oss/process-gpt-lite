@@ -11,6 +11,8 @@
 //   5. offline: his PC off → the picker says so; a message waits (「PC 앱이 꺼져 있어요」) and 「기본으로 다시 보내기」 hands back its words
 //   6. a project thread: its own folder's project variation gets the file (main untouched); a member who may only run it (runner) is refused
 //      (403 — edit rights); a folder member watches the run but cannot type
+//   7. a project room's plan and rule reach his PC's CLI: in the run's first message, after his words in the next message once the plan
+//      changed, and after his words when the next run resumes the same CLI session
 //   node test/chatAgents.e2e.mjs   (a free port in 8884–8899, tenant "chatagent-e2e", folders in a temporary directory; no model)
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -292,6 +294,47 @@ await step('프로젝트 대화: 그 프로젝트 폴더의 변형에 파일이 
   await api(TH.token, `/local-agents/jobs/${r.done.jobId}/finish`, { method: 'POST' })
   await waitFor(async () => (await jobRow(r.done.jobId)).state === 'done', 30000, 'project done')
   return `변형 ${v.branch} 에 설계.md · 구성원 보기 200 · 입력 403 · runner 보내기 403`
+})
+
+// 2026-12-01 녹화: 「이 프로젝트 룸마다의 미션이 지금 전달이 되는지 확인해 줘」 — a project room without a folder of its own (his personal
+// folder), with a plan and a rule: what his PC's CLI is given carries both, and after the plan changes his next message carries it once more
+await step('프로젝트 방의 계획 · 규칙: 내 PC 의 Claude Code 가 받는 첫 메시지에 들어가고, 계획이 바뀌면 다음 입력에 한 번 더', async () => {
+  const [room] = await q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '링크 슬라이드') returning *`, [TH.id])
+  const note = (intent) => ({ projectNote: { v: 1, intent, deliverables: [{ text: '슬라이드 PDF' }], tools: [], constraints: [], decisions: [] } })
+  await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2)`, [room.id, note('링크를 받아 NotebookLM 으로 슬라이드를 만든다')])
+  await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'agent', 'text', $2)`, [room.id,
+    { text: '이 방의 규칙으로 정했어요.', roomRule: { said: '앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드', action: '링크를 NotebookLM 소스로 넣고 슬라이드를 만든다', skill: 'notebooklm', runs: 0 } }])
+  const before = (await cliLog()).length
+  const r = await say(TH.token, room.id, 'SAY :: 링크를 받았어요', { agent: 'claude-code' })
+  assert.ok(r.done?.started, JSON.stringify(r))
+  await waitFor(async () => (await messages(TH.token, room.id)).find((m) => m.role === 'agent' && m.kind === 'text' && m.content?.localAgent?.jobId === r.done.jobId), 40000, 'the answer')
+  const first = (await cliLog()).slice(before).find((l) => l.received)
+  assert.ok(first, 'the CLI got a message')
+  assert.match(first.received, /\[프로젝트 원칙\(계획\)\][\s\S]*링크를 받아 NotebookLM 으로 슬라이드를 만든다/)
+  assert.match(first.received, /\[이 방의 규칙\][\s\S]*「앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드」/)
+  // the plan changes; his next message into the same CLI starts with it
+  await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2)`, [room.id, note('링크를 받아 슬라이드와 팟캐스트를 만든다')])
+  const mid = (await cliLog()).length
+  const r2 = await say(TH.token, room.id, 'SAY :: 팟캐스트도 할게요', { agent: 'claude-code' })
+  assert.ok(r2.done?.steered, JSON.stringify(r2))
+  const next = await waitFor(async () => (await cliLog()).slice(mid).find((l) => l.received?.includes('팟캐스트')), 40000, 'the second message in the CLI')
+  // (his words first — the desktop knows a message by how it starts — then the room's part)
+  assert.match(next.received, /^SAY :: 팟캐스트도 할게요\n\n\[이 방에서 정해 둔 것\][\s\S]*슬라이드와 팟캐스트를 만든다/)
+  await api(TH.token, `/local-agents/jobs/${r.done.jobId}/finish`, { method: 'POST' })
+  await waitFor(async () => (await jobRow(r.done.jobId)).state === 'done', 30000, 'room run done')
+  // the plan changes between runs; the next message resumes the same CLI session (the recording's case: 「같은 세션을 이어서」) — the
+  // desktop types only his words there: what changed of the room comes after them
+  await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2)`, [room.id, note('링크를 받아 슬라이드 · 팟캐스트 · 요약을 만든다')])
+  const end = (await cliLog()).length
+  const r3 = await say(TH.token, room.id, 'SAY :: 다음 링크도요', { agent: 'claude-code' })
+  assert.ok(r3.done?.started, JSON.stringify(r3))
+  assert.ok((await jobRow(r3.done.jobId)).chat.resumeOf, 'it resumes the session')
+  const third = await waitFor(async () => (await cliLog()).slice(end).find((l) => l.received?.includes('다음 링크도요')), 40000, 'the resumed run\'s first words')
+  assert.equal(third.session, first.session, 'the same CLI session')
+  assert.match(third.received, /^SAY :: 다음 링크도요\n\n\[이 방에서 정해 둔 것\][\s\S]*\[프로젝트 원칙\(계획\)\][\s\S]*슬라이드 · 팟캐스트 · 요약을 만든다/)
+  await api(TH.token, `/local-agents/jobs/${r3.done.jobId}/finish`, { method: 'POST' })
+  await waitFor(async () => (await jobRow(r3.done.jobId)).state === 'done', 30000, 'resumed room run done')
+  return `첫 메시지에 계획 · 규칙 · 계획이 바뀐 뒤 입력의 뒤에 새 계획 · 이어 연 세션의 첫 말 뒤에도`
 })
 
 await save()

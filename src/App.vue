@@ -11,6 +11,8 @@ import { newVersion, watchVersion } from './appVersion.js'
 import { runner, startDesktopRunner } from './localRunner.js'
 // what another app shared to Process GPT (Android's share sheet → public/sw.js): into the place open on this device, or 「어디에 넣을까요?」
 import ShareArrival from './components/ShareArrival.vue'
+// back from 「Google 연결(로그인한 계정으로)」 on the page it was started from: how it went, and another account said plainly
+import GoogleBack from './components/GoogleBack.vue'
 
 // On every page, loaded when first shown (not with the sign-in page):
 // - the open document and a mail's sheet: opened from the team messenger, a meeting or a Home card, they showed only on the
@@ -22,6 +24,8 @@ const MailReplySheet = defineAsyncComponent(() => import('./components/MailReply
 const Messenger = defineAsyncComponent(() => import('./components/team/Messenger.vue'))
 // a picture · sound · video opened from a conversation (artifacts.js viewMedia): over everything, the messenger included
 const MediaViewer = defineAsyncComponent(() => import('./components/MediaViewer.vue'))
+// an AI answer's 「공유」 (Message.vue · its message menu): to a room or a person, as a document, as a project (spec answer-share)
+const AnswerShareSheet = defineAsyncComponent(() => import('./components/AnswerShareSheet.vue'))
 
 const app = useApp()
 const team = useTeam()
@@ -38,6 +42,8 @@ watch(() => app.me, (me) => { if (me && me.user?.id !== bg.owner) bg.init(me) },
 // src/localRunner.js); a browser has no bridge and nothing happens
 watch(() => app.me?.user?.id, (id) => { if (id) startDesktopRunner(app.me).catch(() => {}) }, { immediate: true })
 const photoHere = computed(() => !!app.me && !!route.matched.length && !route.meta.public)
+// a solid colour chosen in place of the sky (Home's 「오늘의 배경」): in 「자동」 its luminance picks the theme — only where the backdrop shows
+watch(() => (photoHere.value ? bg.color : null), (c) => sky.setSolid(c), { immediate: true })
 // Home's dock and the chat's thread list share the left column: Home opened from anywhere (its button, a notification, a mail's
 // sheet) puts the list away (and the list opened puts Home away: app.setThreadList)
 watch(() => app.dockOpen, (open) => { if (open && app.threadList) app.setThreadList(false) })
@@ -63,11 +69,13 @@ const later = () => { newVersion.value = false }
       @click="runner.status.running[0]?.instId && $router.push(`/routines/${encodeURIComponent(runner.status.running[0].instId)}`)">
       <span class="dot" />로컬 에이전트 실행 중 · {{ [...new Set(runner.status.running.map((r) => r.label))].join(' · ') }}<template v-if="runner.status.running.length > 1"> ({{ runner.status.running.length }})</template>
     </button>
-    <!-- a mail's card, from Home or 팀 메시지 › 받은 편지함: the mail and its reply -->
+    <!-- a mail's card, from Home or 팀 메시지 › 대화 › 메일: the mail and its reply -->
     <MailReplySheet v-if="app.mailCard" :key="app.mailCard.id" :action="app.mailCard" @close="app.mailCard = null" />
     <Teleport to="body"><Transition name="fade"><Messenger v-if="team.open && teamHere" /></Transition></Teleport>
     <MediaViewer v-if="app.media" />
+    <AnswerShareSheet v-if="app.answerShare" :key="app.answerShare.msg.id" />
     <ShareArrival />
+    <GoogleBack v-if="app.me" />
     <!-- a newer build was deployed while this page stayed open: reload to get it (appVersion.js) -->
     <div v-if="newVersion" class="newver" role="status" data-test="new-version">
       <span>새 버전이 나왔어요. 새로 고침하면 바로 적용돼요.</span>

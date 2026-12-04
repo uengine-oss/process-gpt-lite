@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { runner as localRunner, startDesktopRunner, disconnectThis } from '../localRunner.js'
 import { api, stream, events, auth, uploadAttachment } from '../api.js'
+import { newId, retryable, backoff, why, retryWindow, loadUnsent, saveUnsent, forgetAllUnsent, ATTEMPT_MS } from '../sendQueue.js'
 import { BASE } from '../base.js'
 import { forgetPlaces } from '../shareTarget.js'
 import { syncLang, isEnglish } from '../i18n/lang.js'
@@ -16,12 +17,31 @@ import { convOf as convsOf, convRows, asideOf } from '../convOf.js'
 
 // the room 새 프로젝트 is making (newProject): resolves to its id, or null
 let draftJob = Promise.resolve(null)
+// messages not taken yet (src/sendQueue.js): the attempt under way (id → its AbortController), the rooms whose queue is being worked,
+// and the composer's attachment chips each one took (id → chips — given back as they were)
+const inFlight = new Map()
+const working = new Set()
+const tookChips = new Map()
+// words taken back from a line (그만두기 · 입력창에 넣기): sent again unchanged — in the same conversation, within ten minutes — they keep their
+// name: the server may have the first one already (it was on its way when it was taken back) and takes a name once. Later, the same
+// words ("네", "계속") are a new message. (conversation key + words → {id, at})
+const takenBack = new Map()
+const TAKEN_BACK_MS = 10 * 60_000
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
 
 // turns this page saw end (turnId → when): a snapshot or a late event does not bring their cards back (src/turnState.js)
 const endedTurns = new Map()
 
 // a routed turn that came as a live event (another device, an answer after a dropped connection): the list's titles and summaries
 // again, once things settle (the router writes its row as the turn ends)
+// rooms a conversation moved into (or back to) before they were opened here: read whole when they open (onConversationMove)
+const unread = new Set()
+// resync (below): one at a time — asked again while one runs, it runs once more after it; what live events brought while it read
+// (message ids, rooms) is kept over its snapshot. The page-back listener is put on once, however often the page boots.
+let resyncing = null
+let resyncAgain = false
+let syncWatch = null
+let visBound = false
 let convReload = null
 // the same for a project's sub-topics (src/projectTopics.js): threadId → timer
 const topicReload = {}
@@ -35,8 +55,12 @@ export function officeDocOf(msgId, c) {
   const folder = c?.folder?.slug ? c.folder : null
   // private: a card with no address of its own (a mail's attachment — server lib/mailAttachments.js): it was opened by a short-lived signed
   // one, and an editor's save never puts an address on it
-  return { msgId, url: c.url, name: c.name, ...(folder ? { folder, readOnly: folder.editable !== true } : {}), ...(c?.private ? { private: true } : {}) }
+  // branch: a received share's file — its saves are commits on that conversation's branch (no 「다른 이름으로 저장」 there, OfficeSheet)
+  return { msgId, url: c.url, name: c.name, ...(folder ? { folder, readOnly: folder.editable !== true } : {}), ...(c?.private ? { private: true } : {}), ...(c?.branch ? { branch: true } : {}) }
 }
+
+// one opening of a document in the office sheet (setOfficeDoc)
+const newOpening = () => globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
 // an attachment's upload, to stop it (not in the store's state: an AbortController is no data to watch)
 const abortOf = new Map()
@@ -49,14 +73,25 @@ export const useApp = defineStore('app', {
     activeId: null,            // thread shown in the center column
     messages: {},              // threadId -> []
     drafts: {},                // threadId -> streaming text
+    // messages the server has not taken yet (src/sendQueue.js): [{id, threadId, key, conv, text, context, files, refs, openDoc, agent, fresh,
+    // at, state: 'waiting' | 'retrying' | 'failed', tries, error}] — asked again while the server is away, kept for the person otherwise,
+    // in this browser too; the composer shows the ones of its room (Composer.vue)
+    unsent: [],
     askedAt: {},               // threadId -> when this screen last sent a message there (a file the agent opens on request opens here)
     status: {},                // threadId -> live status text
     // threadId -> {turnId -> the turn as it runs}: plan, stage, to-dos, steps, notes (server lib/turnPlan.js; TurnPlanCard · TurnProgress)
     turns: {},
     turnPanel: null,           // the turn whose progress panel is open (its id), or null
+    planOpen: null,            // the project whose plan sheet is open (its thread id — ProjectNote.vue, a change chip's 「원칙 보기」), or null
+    // an AI answer whose 「공유」 sheet is open (AnswerShareSheet.vue — server lib/answerShare.js): {msg, step: 'menu' | 'room'}, or null
+    answerShare: null,
+    planTick: {},              // threadId -> bumps when the project's plan changed (server event projectNote)
+    // threadId -> the project's plan as its owner reads it (GET /threads/:id/note — ProjectNote.vue loads it), null when it cannot be read
+    // (another person's room: 404): the files' pile shows it beside the files, 「산출물 · 원칙」 (ArtifactStack.vue · ArtifactList.vue)
+    plans: {},
     actions: [],
     mailCard: null,            // a mail's Home card, opened: the mail as it arrived and the reply (MailReplySheet)
-    mailCardFrom: null,        // where that sheet was opened: home | chat | instance | inbox (the sheet's 「Home 카드로」 is for the others)
+    mailCardFrom: null,        // where that sheet was opened: home | chat | instance | inbox (the messenger's 메일 chip) — the sheet's 「Home 카드로」 is for the others
     // the newest row of every mail card this page heard of ('action' events) — a card no longer on Home (done) still updates its sheet
     // (a follow-up action that finished: lib/mailFollow.js)
     cardRows: {},
@@ -68,7 +103,11 @@ export const useApp = defineStore('app', {
     clicks: {},                // taskId -> {x,y,w,h,kind,n}: where the browser agent is about to click (the live screen's ripple)
     takeover: null,            // task id whose full view opens with 직접 제어 already on (직접 로그인)
     draftProject: null,        // 새 프로젝트 sent, its room still being made: {tmp, id} — the chat shows the message meanwhile
-    notice: null,              // a short line over the composer: {text} (새 프로젝트 could not be made, the text is back in the box)
+    notice: null,              // a short line over the composer: {text, tone?} (새 프로젝트 could not be made, the text is back in the box; tone 'ok': a done move)
+    moved: null,               // the last move of a conversation into a project or back (server lib/conversationMove.js): MainView follows it
+    moveSheet: null,           // 「프로젝트로 옮기기」 open for a conversation of the chat: {conv, title, count} (components/ConversationMoveSheet.vue)
+    followPlace: null,         // a message sent to a conversation that moved into a project meanwhile: {place, text, chips, refs, at} — MainView goes there
+    refill: null,              // …its words and files, waiting for that conversation's view to be on screen: {pid, topic, text, chips, refs, title}
     // Home's dock (the left column on a wide screen, the 홈 tab on a phone) — closed at start when the chat's thread list was left open
     dockOpen: !readListOpen(),
     // the chat's thread list (components/ThreadList.vue): the left column in place of Home on a wide screen, a sheet on a phone; opened
@@ -166,22 +205,40 @@ export const useApp = defineStore('app', {
     // Replacing or closing the open document: the sheet saves what is left in it first (OfficeSheet
     // registers onOfficeLeave; it answers false to stay open — a save that did not finish, said on the sheet).
     async setOfficeDoc(doc) {
+      // the card of the document already open, pressed again: nothing to open — the same opening goes on (its saves, its 이력 line, what
+      // 「다른 이름으로 저장」 keeps of it; review #107 — a new opening of the same frame forgot the copy the card stood on)
+      const cur = this.officeDoc
+      if (doc && cur && doc.msgId && doc.msgId === cur.msgId && doc.url === cur.url && !!doc.readOnly === !!cur.readOnly) return true
       if (this.officeDoc && officeLeave) {
         const ok = await Promise.resolve(officeLeave()).catch(() => true)
         if (!ok) return false
       }
-      this.officeDoc = doc
+      // (each opening its own: what the sheet keeps about one — a failed save, a 「한 번 더 닫으면」 — ends with it, OfficeSheet)
+      this.officeDoc = doc ? { ...doc, opening: newOpening() } : null
       return true
     },
     async boot() {
       this.me = await api('/me')
       syncLang(this.me)
+      // messages a reload or a sign-in left before the server took them: kept, and asked again where they were being
+      this.unsent = loadUnsent(this.me?.user?.id).map((u) => (u.state === 'sending' ? { ...u, state: 'retrying', tries: Math.max(1, u.tries || 0) } : u))
+      for (const t of new Set(this.unsent.filter((u) => u.state !== 'failed').map((u) => u.threadId))) this.runUnsent(t)
       // in the desktop app: this computer's CLI agents run this person's local steps (src/localRunner.js)
       startDesktopRunner(this.me).catch(() => {})
       ;[this.mainThread] = await api('/threads')
       this.activeId = this.mainThread.id
       await Promise.all([this.load(this.mainThread.id), this.loadActions(), this.loadPanels(), this.loadPanelApps(), this.loadProjects(), this.loadProcesses(), this.loadNotifications(), this.loadConversations(), this.loadLocalActive(), this.loadAgenda()])
       events((t, d) => this.onEvent(t, d))
+      // (the page back after 30 s or more hidden — a phone's tab in the background, its live events may have stopped without a word)
+      if (typeof document !== 'undefined' && !visBound) {
+        visBound = true
+        let hiddenAt = 0
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') hiddenAt = Date.now()
+          else if (hiddenAt && Date.now() - hiddenAt >= 30_000) { hiddenAt = 0; this.resync().catch(() => {}) }
+          else hiddenAt = 0
+        })
+      }
     },
     async load(id) {
       this.messages[id] = await api(`/threads/${id}/messages`)
@@ -283,8 +340,72 @@ export const useApp = defineStore('app', {
     },
     openTodo(t) { return api(`/todos/${t.id}/open`, { method: 'POST' }) },
     async loadProjects() { this.projects = await api('/threads?kind=project') },
+    // What happened while the live events did not reach this page (src/api.js 'reconnect' — a phone that slept, a network that dropped;
+    // or the page coming back after a while hidden): read again, not waited for. The 2026-12-01 recording: a turn ended while the phone
+    // slept, and 50 minutes later its room still said 「찾아보는 중」 with no answer — the end, the answer and its 32 file cards were events
+    // the page never got, and a reconnect read only the running turns.
+    //   - the running turns (their cards and the pill's stage)
+    //   - the open room's messages (an answer and its files that came unseen); what this page has not saved yet stays
+    //   - each room's status: a 「…하는 중」 left by an end not seen goes, and so does 「생각하는 중」 when nothing runs there now
+    resync() {
+      if (resyncing) { resyncAgain = true; return resyncing }
+      resyncing = (async () => {
+        do { resyncAgain = false; await this.resyncOnce() } while (resyncAgain)
+      })().finally(() => { resyncing = null })
+      return resyncing
+    },
+    async resyncOnce() {
+      const began = Date.now()
+      const watch = (syncWatch = { msgs: new Set(), rooms: new Set() })
+      try {
+        const ids = [...new Set([...Object.keys(this.turns), this.activeId].filter(Boolean))]
+        const open = this.activeId
+        const [, msgs, main, projects] = await Promise.all([
+          Promise.all(ids.map((id) => this.loadTurns(id).catch(() => {}))),
+          open ? api(`/threads/${open}/messages`).catch(() => null) : null,
+          api('/threads').then((r) => (Array.isArray(r) ? r[0] : null)).catch(() => null),
+          api('/threads?kind=project').catch(() => null),
+        ])
+        // the open room: the snapshot, merged — what a live event brought or changed while it was read keeps the page's copy, and what this
+        // page has not saved yet stays (unless the snapshot has it: the server's copy of a user message shown before it was saved)
+        if (open && open === this.activeId && Array.isArray(msgs)) {
+          const cur = this.messages[open] || []
+          const has = new Set(msgs.map((m) => m.id))
+          const saved = (m) => msgs.some((x) => x.role === 'user' && x.kind === 'text' && x.content?.text === m.content?.text)
+          const merged = msgs.map((m) => (watch.msgs.has(m.id) ? cur.find((x) => x.id === m.id) || m : m))
+          for (const m of cur) if (!has.has(m.id) && (watch.msgs.has(m.id) || (m.content?.local && !saved(m)))) merged.push(m)
+          this.messages[open] = merged
+        } else if (open && open !== this.activeId) {
+          // (the room changed while it was read: that one is read again when opened, and the room now open is read once more)
+          unread.add(open)
+          resyncAgain = true
+        }
+        // the other rooms this page holds: read again when opened (an answer that came unseen there too)
+        for (const id of Object.keys(this.messages)) if (id !== open && !id.startsWith('draft-')) unread.add(id)
+        if (main && main.id === this.mainThread?.id && !watch.rooms.has(main.id)) this.mainThread = { ...this.mainThread, ...main }
+        if (Array.isArray(projects)) {
+          const got = new Set(projects.map((p) => p.id))
+          // (a room a live event changed or added while the list was read keeps the page's copy)
+          this.projects = [...projects.map((p) => (watch.rooms.has(p.id) ? this.projects.find((x) => x.id === p.id) || p : { ...(this.projects.find((x) => x.id === p.id) || {}), ...p })),
+            ...this.projects.filter((p) => !got.has(p.id) && watch.rooms.has(p.id))]
+        }
+        // each room the server says is idle: its 「…하는 중」 goes, and 「생각하는 중」 when nothing runs there — not a room something happened
+        // in while this was read, nor one this page sent to since (its turn may not be on the server yet)
+        for (const t of [main, ...(Array.isArray(projects) ? projects : [])].filter(Boolean)) {
+          if (t.status || watch.rooms.has(t.id) || (this.askedAt[t.id] || 0) >= began) continue
+          this.status[t.id] = null
+          if (!Object.values(this.turns[t.id] || {}).length && this.drafts[t.id] === '') this.drafts[t.id] = null
+        }
+      } finally { if (syncWatch === watch) syncWatch = null }
+    },
 
     onEvent(type, d) {
+      // (a resync reading meanwhile keeps what this brings over its snapshot)
+      if (syncWatch) {
+        if (type === 'message' && d?.id) { syncWatch.msgs.add(d.id); if (d.thread_id) syncWatch.rooms.add(d.thread_id) }
+        else if (type === 'thread' && d?.id) syncWatch.rooms.add(d.id)
+        else if ((type === 'status' || type.startsWith('turn.')) && d?.threadId) syncWatch.rooms.add(d.threadId)
+      }
       if (type === 'message') {
         const list = (this.messages[d.thread_id] ||= [])
         const i = list.findIndex((m) => m.id === d.id)
@@ -313,6 +434,10 @@ export const useApp = defineStore('app', {
             if (ed && !CRAFT_APPS.has(ed)) { this.setOfficeDoc(officeDocOf(d.id, d.content)); delete this.askedAt[d.thread_id] }
           }
         }
+      } else if (type === 'conversation.moved' || type === 'conversation.unmoved') {
+        this.onConversationMove(type, d)
+      } else if (type === 'projectNote') {
+        this.planTick = { ...this.planTick, [d.threadId]: (this.planTick[d.threadId] || 0) + 1 }
       } else if (type === 'thread') {
         // (merged: a status-only event carries no folder, the thread keeps the one it has)
         if (d.id === this.mainThread?.id) this.mainThread = { ...this.mainThread, ...d }
@@ -361,8 +486,8 @@ export const useApp = defineStore('app', {
       } else if (type.startsWith('turn.')) {
         this.onTurn(type, d)
       } else if (type === 'reconnect') {
-        // the live events were cut and came back (src/api.js): what ran meanwhile — a turn that ended unseen — is read again
-        for (const id of new Set([...Object.keys(this.turns), this.activeId].filter(Boolean))) this.loadTurns(id)
+        // the live events were cut and came back (src/api.js): what happened meanwhile is read again (resync)
+        this.resync().catch(() => {})
       } else if (type === 'status') {
         this.status[d.threadId] = d.text
       } else if (type === 'browser.frame') {
@@ -443,6 +568,8 @@ export const useApp = defineStore('app', {
     // opts.fresh: 「이미 한 요청」 카드의 「그래도 새로 하기」·허락 뒤 다시 답하기 — 서버가 같은 요청 알아보기를 건너뛴다
     // opts.agent: who answers — 'default' (the server's agent) or a CLI on my PC ('claude-code' · 'codex', server lib/localAgents/chat.js);
     // unless given, the composer's choice for this chat when it was the composer that sent it (nextAgent), else 'default'
+    // opts.answers: the agent's question card this was sent from (its reply buttons — components/Message.vue): the server resumes the run
+    // that asked when that card still waits (server lib/hitlResume.js)
     async send(text, threadId = this.activeId, context, attachments, opts = {}) {
       const picked = this.nextAgent
       this.nextAgent = null
@@ -479,27 +606,169 @@ export const useApp = defineStore('app', {
       const conversation = chosen || docConv || undefined
       const key = chatKeyOf(threadId, conversation?.id)
       const agent = opts.agent || (picked && picked.key === key ? picked.agent : 'default')
+      // Each message is named (src/sendQueue.js newId — the server takes a name once, lib/sendOnce.js) and kept until the server takes it:
+      // a server away for a moment (a deploy's restart — 2026-11-27 recording) is asked again, anything else is kept for the person.
+      const back = takenBack.get(`${key}\n${text}`)
+      takenBack.delete(`${key}\n${text}`)
+      const again = back && Date.now() - back.at < TAKEN_BACK_MS ? back.id : null
+      const entry = { id: again || newId(), threadId, key, conv: conversation || null, text, context, files, refs, openDoc, agent, fresh: !!opts.fresh, ...(opts.answers ? { answers: String(opts.answers) } : {}), at: Date.now(), tries: 0 }
+      tookChips.set(entry.id, pending)
+      // behind a message of this room not taken yet: it waits its turn (the server answers them in the order they reach it)
+      if (this.unsent.some((u) => u.threadId === threadId && u.state !== 'failed')) { this.keepUnsent({ ...entry, state: 'waiting' }); this.runUnsent(threadId); return }
+      // kept from the first try on (state 'sending' — no line for it): a reload while the first try hangs (a gateway may take 15 – 100 s to
+      // give up) does not lose it; at the next start it is sent again under its name
+      this.keepUnsent({ ...entry, state: 'sending' })
+      const r = await this.trySend(entry, (ev, data) => {
+        // a document whose card is in no conversation: the one its first message went to is the document's from now on
+        const went = ev === 'done' && data?.content?.context?.conversationId
+        if (went && openDoc && !docConv && !chosen && this.officeDoc === d && threadId === this.mainThread?.id) this.officeDoc = { ...d, conv: went }
+      })
+      if (r.accepted) { tookChips.delete(entry.id); return r.finished }
+      // (taken back meanwhile: nothing more)
+      if (!this.unsent.some((x) => x.id === entry.id)) return
+      if (this.followMoved(entry, r.error)) return
+      if (retryable(r.error)) { this.patchUnsent(entry.id, { state: 'retrying', tries: 1, error: why(r.error) }); this.runUnsent(threadId); return }
+      this.failUnsent(entry, r.error)
+    },
+    // One attempt: resolves the moment the server took the message ({accepted: true, finished — the whole answer}) or did not ({error});
+    // the answer streams into the room's draft as it always did. A message taken leaves the unsent list at once — its line goes before
+    // the answer is written, so 「그만두기」 is never offered for a message already in the room.
+    async trySend(entry, extra) {
+      const { threadId } = entry
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null
+      inFlight.set(entry.id, ctl)
+      // (no answer at all for a while — a gateway that has not given up: given up here and asked again under the same name)
+      let timedOut = false
+      const timer = setTimeout(() => { timedOut = true; ctl?.abort() }, ATTEMPT_MS)
       this.drafts[threadId] = ''
       const asked = this.askedAt[threadId] = Date.now()
-      let ended = false
+      let ended = false, accepted = false, took
+      const tookIt = new Promise((ok) => { took = ok })
+      const run = stream(`/threads/${threadId}/messages`, { text: entry.text, context: entry.context, files: entry.files, conversation: entry.conv || undefined, openDoc: entry.openDoc,
+        ...(entry.refs?.length ? { refs: entry.refs } : {}), ...(entry.fresh ? { fresh: true } : {}), ...(entry.agent && entry.agent !== 'default' ? { agent: entry.agent } : {}),
+        ...(entry.answers ? { answers: entry.answers } : {}), clientId: entry.id }, (ev, data) => {
+        if (ev === 'delta' && this.drafts[threadId] != null) this.drafts[threadId] += data.d
+        // the draft was an interim text after all (a tool call followed it — server lib/turnPlan.js): back to 「생각하는 중」
+        if (ev === 'retract' && this.drafts[threadId] != null) this.drafts[threadId] = ''
+        if (ev === 'done' || ev === 'error') { ended = true; this.drafts[threadId] = null }
+        extra?.(ev, data)
+      }, { signal: ctl?.signal, onAccepted: () => { accepted = true; clearTimeout(timer); inFlight.delete(entry.id); this.dropUnsent(entry.id); took() } })
+      const outcome = run.then(() => null, (e) => (timedOut && !accepted ? Object.assign(e, { timedOut: true }) : e))
+      const finished = outcome.then((e) => {
+        if (!accepted) return
+        if (e) console.warn('[send]', e.message)
+        // the connection dropped before the answer (a proxy cutting a long request, a server restart):
+        // stop showing "생각하는 중"; the answer, if it comes, arrives as a live event
+        if (!ended) { this.drafts[threadId] = null; this.load(threadId).catch(() => {}) }
+        // the answer's cards come as live events, a moment after it ends; a dropped connection waits longer
+        setTimeout(() => { if (this.askedAt[threadId] === asked) delete this.askedAt[threadId] }, ended ? 15_000 : 10 * 60_000)
+        if (threadId === this.mainThread?.id) this.loadConversations()
+        else if (this.projects.some((p) => p.id === threadId)) this.loadTopics(threadId)
+      })
+      const first = await Promise.race([tookIt.then(() => null), outcome])
+      clearTimeout(timer)
+      if (accepted) return { accepted: true, finished }
+      inFlight.delete(entry.id)
+      this.drafts[threadId] = null
+      return { accepted: false, error: first || Object.assign(new Error('no answer'), { accepted: false }) }
+    },
+    // The room's messages not taken yet, asked again one at a time in the order they were sent, each for retryWindow() from its first
+    // try (2 s, 4 s … 15 s apart). One worker per room.
+    async runUnsent(threadId) {
+      if (working.has(threadId)) return
+      working.add(threadId)
       try {
-        await stream(`/threads/${threadId}/messages`, { text, context, files, conversation, openDoc, ...(refs.length ? { refs } : {}), ...(opts.fresh ? { fresh: true } : {}), ...(agent !== 'default' ? { agent } : {}) }, (ev, data) => {
-          if (ev === 'delta' && this.drafts[threadId] != null) this.drafts[threadId] += data.d
-          // the draft was an interim text after all (a tool call followed it — server lib/turnPlan.js): back to 「생각하는 중」
-          if (ev === 'retract' && this.drafts[threadId] != null) this.drafts[threadId] = ''
-          if (ev === 'done' || ev === 'error') { ended = true; this.drafts[threadId] = null }
-          // a document whose card is in no conversation: the one its first message went to is the document's from now on
-          const went = ev === 'done' && data?.content?.context?.conversationId
-          if (went && openDoc && !docConv && !chosen && this.officeDoc === d && threadId === this.mainThread?.id) this.officeDoc = { ...d, conv: went }
-        })
-      } catch (e) { console.warn('[send]', e.message) }
-      // the connection dropped before the answer (a proxy cutting a long request, a server restart):
-      // stop showing "생각하는 중"; the answer, if it comes, arrives as a live event
-      if (!ended) { this.drafts[threadId] = null; this.load(threadId).catch(() => {}) }
-      // the answer's cards come as live events, a moment after it ends; a dropped connection waits longer
-      setTimeout(() => { if (this.askedAt[threadId] === asked) delete this.askedAt[threadId] }, ended ? 15_000 : 10 * 60_000)
-      if (threadId === this.mainThread?.id) this.loadConversations()
-      else if (this.projects.some((p) => p.id === threadId)) this.loadTopics(threadId)
+        for (;;) {
+          const u = this.unsent.find((x) => x.threadId === threadId && x.state !== 'failed')
+          if (!u) break
+          // (the room's first message still on its first try — send() has it: the ones behind it wait)
+          if (u.state === 'sending' && inFlight.has(u.id)) { await sleep(300); continue }
+          if (Date.now() - (u.at || 0) > retryWindow()) { this.failUnsent(u, null, u.error); continue }
+          if (u.tries) { u.state = 'retrying'; this.saveUnsent(); await sleep(backoff(u.tries)) }
+          // (taken back or put aside meanwhile)
+          const now = this.unsent.find((x) => x.id === u.id && x.state !== 'failed')
+          if (!now) continue
+          now.state = 'retrying'
+          const r = await this.trySend(now)
+          if (r.accepted) { tookChips.delete(now.id); continue }
+          if (!this.unsent.some((x) => x.id === now.id)) continue
+          if (this.followMoved(now, r.error)) continue
+          if (retryable(r.error)) { now.tries = (now.tries || 0) + 1; now.error = why(r.error); this.saveUnsent(); continue }
+          this.failUnsent(now, r.error)
+        }
+      } finally { working.delete(threadId) }
+    },
+    // Sent from a page still open on a conversation that has since moved into a project (409 moved — server lib/conversationMove.js): not a
+    // failure to keep here — the page goes to the project's conversation with the words back in its composer (MainView, this.followPlace)
+    // (PR #125 review 10)
+    // Every message kept for that conversation goes along — the words joined in the order they were sent, their files and dragged files back
+    // as chips (as a 새 프로젝트 that could not be made gives them back) — not only the one the server answered (PR #125 final check 2)
+    followMoved(u, error) {
+      if (error?.code !== 'moved' || !error.place?.project?.id) return false
+      const list = this.unsent.filter((x) => x.threadId === u.threadId && x.key === u.key)
+      if (!list.some((x) => x.id === u.id)) list.unshift(u)
+      const chips = []
+      const refs = []
+      for (const x of list) {
+        chips.push(...(tookChips.get(x.id) || (x.files || []).map((f) => ({ id: newId(), name: f.name || '파일', size: f.size || 0, state: 'ready', result: f, error: '', job: Promise.resolve(f) }))))
+        refs.push(...(x.refs || []))
+        tookChips.delete(x.id)
+      }
+      const gone = new Set(list.map((x) => x.id))
+      this.unsent = this.unsent.filter((x) => !gone.has(x.id))
+      this.saveUnsent()
+      this.followPlace = { place: error.place, text: list.map((x) => x.text).filter(Boolean).join('\n'), chips, refs, at: Date.now() }
+      return true
+    },
+    keepUnsent(u) { this.unsent = [...this.unsent.filter((x) => x.id !== u.id), u]; this.saveUnsent() },
+    // a kept message changed in its place (the room's order stays)
+    patchUnsent(id, patch) { this.unsent = this.unsent.map((x) => (x.id === id ? { ...x, ...patch } : x)); this.saveUnsent() },
+    dropUnsent(id) { if (this.unsent.some((x) => x.id === id)) { this.unsent = this.unsent.filter((x) => x.id !== id); this.saveUnsent() } },
+    saveUnsent() { saveUnsent(this.me?.user?.id, this.unsent) },
+    // not taken, and not asked again (a refusal, the server away past the window, a sign-in gone): kept for the person — its line offers
+    // 다시 보내기 · 입력창에 넣기 · 지우기, and an empty composer of its own conversation takes it back at once (Composer.vue)
+    failUnsent(u, error, said) {
+      const row = { ...u, state: 'failed', error: said || why(error) }
+      this.unsent = this.unsent.some((x) => x.id === u.id) ? this.unsent.map((x) => (x.id === u.id ? row : x)) : [...this.unsent, row]
+      this.dropLocalCopy(row)
+      this.saveUnsent()
+    },
+    // a new project's message shown before its room existed (newProject): it is not in the room after all
+    dropLocalCopy(u) {
+      const list = this.messages[u.threadId]
+      if (list?.some((m) => m.content?.local && m.content?.text === u.text)) this.messages[u.threadId] = list.filter((m) => !(m.content?.local && m.content?.text === u.text))
+    },
+    // 그만두기 · 입력창에 넣기: the message is not sent (an attempt under way stops); its words come back (the composer puts them in its
+    // box), its files back among the composer's attachments, its dragged files back as chips → {text, threadId, key} or null
+    takeBackUnsent(id) {
+      const u = this.unsent.find((x) => x.id === id)
+      if (!u) return null
+      inFlight.get(id)?.abort()
+      inFlight.delete(id)
+      this.unsent = this.unsent.filter((x) => x.id !== id)
+      this.saveUnsent()
+      this.dropLocalCopy(u)
+      takenBack.set(`${u.key}\n${u.text}`, { id: u.id, at: Date.now() })
+      const chips = tookChips.get(id) || (u.files || []).map((f) => ({ id: newId(), name: f.name || '파일', size: f.size || 0, state: 'ready', result: f, error: '', job: Promise.resolve(f) }))
+      tookChips.delete(id)
+      if (chips.length) this.attachments = [...this.attachments, ...chips.filter((a) => !this.attachments.some((b) => b.id === a.id))]
+      if (u.refs?.length) this.addFileRefs(u.refs)
+      return { text: u.text, threadId: u.threadId, key: u.key }
+    },
+    // 다시 보내기 on a message kept for the person: asked again (a new window), in its place in the room's order
+    retryUnsent(id) {
+      const u = this.unsent.find((x) => x.id === id)
+      if (!u) return
+      this.patchUnsent(id, { state: 'retrying', tries: 0, at: Date.now(), error: '' })
+      this.runUnsent(u.threadId)
+    },
+    // 지우기: the message is let go (its words are not kept anywhere any more)
+    forgetUnsent(id) { tookChips.delete(id); this.dropUnsent(id) },
+    // the key of the conversation the composer writes into now (as send() works it out): a message kept for it is given back here only
+    composerKey(threadId = this.activeId) {
+      const conv = this.convFilter && threadId === this.mainThread?.id ? this.convFilter
+        : this.topicFilter && this.mode === 'project' && threadId === this.activeId ? this.topicFilter : null
+      return chatKeyOf(threadId, conv || undefined)
     },
     // 멈추기: the answer being written in this thread (in a conversation view, only that conversation's)
     async stopTurn(threadId = this.activeId) {
@@ -590,7 +859,8 @@ export const useApp = defineStore('app', {
       this.activeId = id
       // a project's sub-topics come beside its messages (not waited for: the chat shows at once)
       if (this.projects.some((p) => p.id === id)) this.loadTopics(id)
-      if (!this.messages[id]) await this.load(id)
+      // (a room a conversation just moved into is read whole — a live line that came before it was opened is not all of it)
+      if (!this.messages[id] || unread.delete(id)) await this.load(id)
     },
     // a card button: the step's choice is submitted right there (with no choice the answer names the instance to open)
     async actNotification(n, choice) {
@@ -635,7 +905,58 @@ export const useApp = defineStore('app', {
     // not only a reply (server lib/mailFollow.js): the sheet's row of follow-up actions, and an agent action run when pressed
     mailFollow(id) { return api(`/actions/${id}/follow`) },
     runMailFollow(id, key, again = false) { return api(`/actions/${id}/follow/${encodeURIComponent(key)}`, { method: 'POST', body: { again } }) },
-    // 「채팅에서 이어서」: the mail as a chip in the chat composer (src/fileDrag.js mailItem — the agent turn reads it), the composer focused
+    // an AI answer of the chat (server lib/answerShare.js): the rooms to send it to, the send, the answer as a document
+    answerRooms(id) { return api(`/messages/${id}/share/rooms`) },
+    shareAnswer(id, body) { return api(`/messages/${id}/share/room`, { method: 'POST', body }) },
+    saveAnswerDoc(id) { return api(`/messages/${id}/share/doc`, { method: 'POST' }) },
+    // the words of the sheet's 「글 복사」 (text) and 「다른 앱으로 보내기」 (plain — the phone's share sheet): cleaned as the room's are, never the raw answer
+    answerOutText(id) { return api(`/messages/${id}/share/text`) },
+    // 대화를 프로젝트로 옮기기 (server lib/conversationMove.js): where it may go, the move, back to the chat, 「새 프로젝트로」's card, where one went
+    moveTargets(conv) { return api(`/conversations/${encodeURIComponent(conv)}/move`) },
+    // (this screen follows at once — the live event comes to the person's other screens, and here a moment later)
+    async moveConversation(conv, body) {
+      const r = await api(`/conversations/${encodeURIComponent(conv)}/move`, { method: 'POST', body })
+      if (r?.project?.id && !r.already) this.onConversationMove('conversation.moved', { conv, from: r.from, project: r.project, ids: r.ids })
+      return r
+    },
+    async undoMove(conv, project) {
+      const r = await api(`/conversations/${encodeURIComponent(conv)}/move/undo`, { method: 'POST', body: { project } })
+      if (r?.to) this.onConversationMove('conversation.unmoved', { conv, to: r.to, project: r.project, ids: r.ids, notes: r.notes })
+      return r
+    },
+    moveOffer(conv) { return api(`/conversations/${encodeURIComponent(conv)}/move/offer`, { method: 'POST' }) },
+    placeOf(conv) { return api(`/conversations/${encodeURIComponent(conv)}/place`).catch(() => null) },
+    // A conversation went into a project (or back): its messages leave the room they were in on every screen of this person at once, the
+    // room they went to is read again (with the chip about the move), and the lists follow; MainView takes the view along (this.moved).
+    onConversationMove(type, d) {
+      if (!d?.conv || !d.project?.id) return
+      const back = type === 'conversation.unmoved'
+      const gone = new Set([...(d.ids || []), ...(back ? d.notes || [] : [])])
+      const from = back ? d.project.id : d.from
+      const to = back ? d.to : d.project.id
+      if (from && this.messages[from]) this.messages[from] = this.messages[from].filter((m) => !gone.has(m.id))
+      // (the room it went to is read again — or for the first time when it opens: what a line pushed in meanwhile left there is not all of it)
+      if (to && this.messages[to]) this.load(to).catch(() => {})
+      else if (to) unread.add(to)
+      this.loadConversations()
+      this.loadTopics(d.project.id)
+      const i = this.projects.findIndex((p) => p.id === d.project.id)
+      if (i >= 0) this.projects[i] = { ...this.projects[i], updated_at: new Date().toISOString() }
+      this.moved = { ...d, back, at: Date.now() }
+    },
+    // 대화를 프로젝트로 (server lib/chatProject.js): the confirm card for an answer, then 「만들기」 · 「아니요」 on it
+    projectOffer(id) { return api(`/messages/${id}/project-offer`, { method: 'POST' }) },
+    makeProject(offerId, body) { return api(`/project-offers/${offerId}/make`, { method: 'POST', body }) },
+    declineProject(offerId) { return api(`/project-offers/${offerId}/decline`, { method: 'POST' }) },
+    // the mail to a conversation (server lib/mailRooms.js): the picker (only 'shared': where it is shared now), 보내기, and 끄기 (body · files · follow)
+    mailRooms(id, { only } = {}) { return api(`/actions/${id}/rooms${only ? `?only=${only}` : ''}`) },
+    shareMailToRoom(id, body) { return api(`/actions/${id}/rooms`, { method: 'POST', body }) },
+    stopMailRoom(id, room, what) { return api(`/actions/${id}/rooms/${encodeURIComponent(room)}/stop`, { method: 'POST', body: { what } }) },
+    // 「프로젝트로 시작」 on a mail's sheet (server lib/chatProject.js offerFromMail): the confirm card about that mail in the chat → {offer};
+    // nothing is made before its 「만들기」
+    mailProjectOffer(id) { return api(`/actions/${id}/project-offer`, { method: 'POST' }) },
+    // 「채팅에서 이어서」 · 「프로젝트에서 이어서」: the mail as a chip in the composer of the chat or the project open now (src/fileDrag.js mailItem —
+    // the agent turn reads it), the composer focused
     async mailToChat(item) {
       await this.addFileRefs([item])
       this.focusTick = (this.focusTick || 0) + 1
@@ -649,7 +970,7 @@ export const useApp = defineStore('app', {
       this.todos = this.todos.map((x) => (x.id === t.id ? { ...x, home_hidden: true } : x))
       return api(`/todos/${t.id}/dismiss`, { method: 'POST' })
     },
-    // 팀 메시지 › 받은 편지함: the cards made from mail, a card put away from Home among them
+    // 팀 메시지 › 대화 › 메일: the cards made from mail, a card put away from Home among them
     mailCardList() { return api('/mail/cards') },
     async createPanel(description) {
       this.panelMode = false
@@ -660,6 +981,12 @@ export const useApp = defineStore('app', {
       if (localRunner.desktop) await disconnectThis({ optOut: false }).catch(() => {})
       // (this device forgets the places kept for sharing, a share still waiting and the messenger's unsent words — src/shareTarget.js)
       try { forgetPlaces(window.localStorage, window.sessionStorage) } catch { /* nothing kept */ }
+      // (and the messages kept before the server took them — src/sendQueue.js: their words, context, files): the tries stop first, so
+      // none writes the list back while the page leaves
+      for (const c of inFlight.values()) c?.abort()
+      inFlight.clear()
+      this.unsent = []
+      forgetAllUnsent(window.localStorage)
       auth.clear(); location.href = BASE + '/login'
     },
   },

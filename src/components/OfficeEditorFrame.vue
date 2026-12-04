@@ -22,7 +22,16 @@
 // one — FileView), a function gives where the newest version is ({last}) → {url, name} (a private card's signed address — OfficeSheet).
 // `saveCheck` (OfficeSheet): after the editor's own upload, whether the save also landed where the card keeps it (the folder's commit, my
 // private card) → {ok} | {ok: false, why}; when it did not, the download is not called 「방금 저장한 판」 — the last saved version is offered.
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+// A document the person saves (not autoSave — a chat's document): the bar says how its save went (src/officeSave.js saveBadge) — 「저장 안 됨」,
+// 「저장하는 중…」, 「저장했어요 · 10:42」 or 「저장하지 못했어요 · 다시 시도」 (never 「저장 중…」 for good: SAVE_WAIT_MS). The frame sees the
+// editor's own 저장 (its button, ⌘S) and the answer (saved, save-failed). 2026-11-27 production: the editor's connection to its host
+// (/office/__ipc, one WebSocket) is closed by Cloudflare after ~100 s with nothing on it, and the editor's page then sends its save into
+// the closed socket, unanswered — 「저장 중…」 for good. The frame keeps the connection busy (KEEPALIVE_MS: the page's 'context' message,
+// which the page passes on to the host), and when it closes anyway (the page says 'closed') a save fails at once and the bar offers
+// 다시 열기. `saveAs` (OfficeSheet, a chat's own card): the editor's 「다른 이름으로 저장」 asks the sheet, which names the copy; without
+// it the editor's 「다른 이름으로 저장」 is hidden (the web host cancels every file dialog: it did nothing). ask(): the frame's own question
+// over the document (askPerson — exposed as ask; the sheet's close asks 「저장하고 닫기 · 저장하지 않고 닫기 · 취소」 with it).
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Icon from './Icon.vue'
 import ShareButton from './team/ShareButton.vue'
 import DownloadButton from './DownloadButton.vue'
@@ -31,8 +40,10 @@ import { freshToken } from '../api.js'
 import { BASE } from '../base.js'
 import { kindOf, kindLabel } from '../artifacts.js'
 import { openLiveLink } from '../liveLink.js'
-import { watchEdits, pressSave } from '../officeAutosave.js'
+import { watchEdits, pressSave, editorClean, saveAsHideCss, saveKindOf } from '../officeAutosave.js'
 import { installSheetTouchPan } from '../officeTouchPan.js'
+import { installSheetZoom, exposeSheetApi } from '../officeSheetZoom.js'
+import { KEEPALIVE_MS, SAVE_WAIT_MS, saveBadge } from '../officeSave.js'
 
 const props = defineProps({
   fileUrl: { type: String, default: '' },
@@ -46,10 +57,12 @@ const props = defineProps({
   quietSave: { type: Boolean, default: false },
   // 「내려받기」 in the bar: true, false (the host has its own), or ({last}) → {url, name} — where the newest version is
   download: { type: [Boolean, Function], default: true },
-  // () → {ok} | {ok: false, why}: the host's own step after a save (see above)
+  // () → {ok, where?} | {ok: false, why}: the host's own step after a save (see above); where: where the save went, said with 「저장했어요」
   saveCheck: { type: Function, default: null },
+  // () → void: the editor's 「다른 이름으로 저장」 (see above); null hides it
+  saveAs: { type: Function, default: null },
 })
-const emit = defineEmits(['ready', 'saved', 'error', 'agent', 'update:maximized', 'close', 'live', 'linkfail', 'assistant', 'mention', 'edited', 'selection'])
+const emit = defineEmits(['ready', 'saved', 'error', 'agent', 'update:maximized', 'close', 'live', 'linkfail', 'assistant', 'mention', 'edited', 'selection', 'gone'])
 
 const root = ref(null)
 const frame = ref(null)
@@ -136,7 +149,19 @@ const COMPACT_CSS = [
   // the status bar keeps "슬라이드 3/9" whole
   'html.pgpt-compact .status-bar .zoom-slider { width: 64px; }',
   'html.pgpt-no-thumbs .slide-list, html.pgpt-no-thumbs .thumb-resizer { display: none !important; }',
+  // the spreadsheet keeps a desktop window's width (its body: min-width 720px; its status message never wraps): in a phone's frame
+  // it laid itself out ~700px wide and the right half of the sheet, its scroll bar and its zoom were off screen (2026-11-30).
+  // It fits the frame now; the message ends in … (src/officeSheetZoom.js picks the zoom)
+  'html.pgpt-compact.pgpt-sheet body { min-width: 0 !important; }',
+  'html.pgpt-compact.pgpt-sheet .status-bar { min-width: 0; overflow: hidden; }',
+  'html.pgpt-compact.pgpt-sheet .status-bar .status-left { min-width: 0; flex: 1 1 auto; overflow: hidden; }',
+  'html.pgpt-compact.pgpt-sheet .status-bar .status-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
 ].join('\n')
+// The text editor (a .txt · .json, CodeMirror) paints the line under the caret in an opaque colour above its selection, which it draws
+// behind the text: a selection on that line — Shift+→, Shift+End — was there (typing replaced it) but could not be seen (2026-11-27 사용자
+// 「shift 누른상태로 커서 이동하면 해당 캐럿에서 선택이 되어야 하는데 안되더군」). The line's colour is made see-through, in either theme.
+// (IeumOffice apps/markdown/src/renderer/source/PlainTextEditor.tsx — '.cm-activeLine'; the office host carries the same rule)
+const TEXT_SELECTION_CSS = '.cm-editor .cm-line.cm-activeLine { background-color: rgba(127, 127, 127, .08) !important; }'
 const coarseMq = window.matchMedia?.('(pointer: coarse)')
 const coarse = ref(!!coarseMq?.matches)
 const onCoarse = (e) => (coarse.value = e.matches)
@@ -155,15 +180,44 @@ function dressEditor() {
   if (!doc.getElementById('pgpt-compact')) {
     const st = doc.createElement('style')
     st.id = 'pgpt-compact'
-    st.textContent = COMPACT_CSS
+    st.textContent = `${COMPACT_CSS}\n${TEXT_SELECTION_CSS}`
     doc.head.appendChild(st)
     for (const ev of ['click', 'dblclick', 'keydown']) doc.addEventListener(ev, syncSoon, true)
   }
   doc.documentElement.classList.toggle('pgpt-compact', compact.value)
   doc.documentElement.classList.toggle('pgpt-no-thumbs', compact.value && deck.value && !thumbsOpen.value)
-  // a finger scrolls a spreadsheet (tap selects, double tap edits, hold-then-drag selects a range);
-  // the editor's grid would read every drag as a selection (src/officeTouchPan.js)
-  if (editor() === 'sheets') installSheetTouchPan(frame.value.contentWindow)
+  doc.documentElement.classList.toggle('pgpt-sheet', editor() === 'sheets')
+  if (editor() === 'sheets') {
+    const w = frame.value.contentWindow
+    // a finger scrolls a spreadsheet (tap selects, double tap edits, hold-then-drag selects a range);
+    // the editor's grid would read every drag as a selection (src/officeTouchPan.js)
+    installSheetTouchPan(w)
+    // two fingers zoom it; on a phone each sheet opens at a zoom that shows its columns (src/officeSheetZoom.js) — only on a phone: a wide
+    // editor keeps the browser's own touch handling and its own zoom control
+    if (compact.value) {
+      exposeSheetApi(w)
+      installSheetZoom(w, { fit: true })
+    }
+  }
+}
+// The sheets editor's own API (the zoom — src/officeSheetZoom.js): its flag goes on the editor page as soon as the page exists, before
+// its workbook comes over the host's socket (the editor hands the API over when a workbook opens with the flag set)
+let exposeTimer = null
+function exposeEarly() {
+  clearInterval(exposeTimer)
+  exposeTimer = null
+  if (editor() !== 'sheets' || !compact.value) return
+  const t0 = Date.now()
+  // (another file in the same frame: the page before it is still there until the new one comes)
+  let before = null
+  try { before = frame.value?.contentDocument || null } catch { /* not ours */ }
+  exposeTimer = setInterval(() => {
+    const w = frame.value?.contentWindow
+    let page = false
+    try { page = w?.document !== before && /\/office\/sheets\//.test(w?.location?.pathname || '') } catch { /* not the editor's page */ }
+    if (page) exposeSheetApi(w)
+    if (page || Date.now() - t0 > 60000) { clearInterval(exposeTimer); exposeTimer = null }
+  }, 15)
 }
 watch([compact, thumbsOpen], () => { dressEditor(); syncSoon() })
 // where the deck is ("슬라이드 3/9" in its status bar) and the middle of its stage, for the buttons
@@ -260,6 +314,8 @@ function onEdit() {
   editSeq++
   if (!edited.value) emit('edited', true)
   edited.value = true
+  // (a 「다른 이름으로 저장」 that did not become a card is not tried again with older content: the bar goes back to 「저장 안 됨」)
+  if (retryFn) { retryFn = null; if (saveState.value.kind === 'failed') saveState.value = { kind: 'idle' } }
   if (!props.autoSave) return
   clearTimeout(idleTimer)
   idleTimer = setTimeout(idleSave, IDLE_MS)
@@ -270,32 +326,262 @@ function idleSave() {
   if (editor() === 'slides' && doc?.activeElement?.isContentEditable) { idleTimer = setTimeout(idleSave, IDLE_MS); return }
   saveNow()
 }
-// press 저장 and wait for the editor's answer: {saved, url?} | {saved:false, error|timeout}
-// (any: a document that does not save by itself — 「내려받기」 asks for its edits to be saved first)
-function saveNow(timeoutMs = 25000, { any = false } = {}) {
+// press 저장 and wait for the editor's answer: {saved, url?, clean?} | {saved:false, error|timeout}
+// (any: a document that does not save by itself — 「내려받기」, closing, 다시 시도 and 「다른 이름으로 저장」 ask for its edits to be saved;
+// force: also when the editor's 저장 says there is nothing new — a retry after its upload failed;
+// copy: 「다른 이름으로 저장」's — what the editor saves goes to the sheet as a copy: the card does not move, the bar and the edits stay)
+// (waits SAVE_WAIT_MS by default: longer than the office host gives an upload, so 「failed」 here is the host's word — the upload stopped)
+function saveNow(timeoutMs = SAVE_WAIT_MS, { any = false, force = false, copy = false } = {}) {
   if ((!props.autoSave && !any) || props.readOnly || !frame.value) return Promise.resolve({ saved: false })
-  if (inFlight) return inFlight.then(() => (edited.value || agentEdits.value ? saveNow(timeoutMs, { any }) : { saved: true }))
+  // (the editor's connection is gone: its save would never be answered)
+  if (gone.value) { if (!copy) failSave(GONE); return Promise.resolve({ saved: false, error: GONE }) }
+  if (inFlight) return inFlight.then(() => (dirty() ? saveNow(timeoutMs, { any, force, copy }) : { saved: true, clean: true }))
+  // the editor has nothing new since its save for 「다른 이름으로 저장」, which is up (the new card was not made): that copy is this card's save
+  if (unsavedCopy && lastSaved && editorClean(frame.value?.contentDocument) === true) return copy ? Promise.resolve({ saved: true, url: lastSaved }) : saveFromCopy()
+  // (nothing to save — the editor would write nothing and say nothing)
+  if (!force && !dirty()) return Promise.resolve({ saved: true, clean: true })
   clearTimeout(idleTimer)
   const seq = editSeq
   const aseq = agentSeq
+  const tseq = touchSeq
+  // (an answer that comes after this save gave up is still this save's: it covers what was there when it was pressed)
+  if (!copy) pressMark = { edit: seq, agent: aseq, touch: tseq }
   saving.value = true
+  if (!props.autoSave && !copy) { clearTimeout(pressTimer); pressTimer = null; retryFn = null; saveState.value = { kind: 'saving' } }
   inFlight = new Promise((resolve) => {
-    const t = setTimeout(() => done({ saved: false, timeout: true }), timeoutMs)
+    const t0 = Date.now()
+    let t = setTimeout(() => done({ saved: false, timeout: true }), timeoutMs)
+    // (the office host announces an upload that may take longer — a large file: this save waits that long; office:saving)
+    waitLonger = (ms) => { clearTimeout(t); t = setTimeout(() => done({ saved: false, timeout: true }), ms) }
     function done(r) {
-      clearTimeout(t); settle = null; inFlight = null; saving.value = false
-      if (r.saved && editSeq === seq) { edited.value = false; emit('edited', false) }
-      if (r.saved && agentSeq === aseq) agentEdits.value = false
+      clearTimeout(t); settle = null; inFlight = null; saving.value = false; waitLonger = null
+      const wasCopy = copySave
+      copySave = false
+      // (a copy whose answer comes after all is still the copy's — not a save of the card)
+      if (wasCopy && r.timeout) copyLate = true
+      // a save that failed or got no answer: what the editor holds is not saved, whatever its own 저장 says now (it is off after an
+      // upload that failed — review #111: closing did not ask, and 「다른 이름으로 저장」's 다시 시도 made the new card from the older file)
+      if (!r.saved && !r.reloaded) markUnlanded({ edit: seq, agent: aseq, touch: tseq })
+      if (r.saved) unlanded = false
+      if (!wasCopy) {
+        if (r.saved) pressMark = null
+        if (r.saved && editSeq === seq) { edited.value = false; emit('edited', false) }
+        if (r.saved && agentSeq === aseq) agentEdits.value = false
+        if (r.saved && touchSeq === tseq) touched = false
+        if (!r.saved && !r.reloaded) failSave(r.timeout ? `편집기가 ${Math.round((Date.now() - t0) / 1000)}초 안에 저장을 마치지 못했어요` : r.error || '')
+      }
       resolve(r)
     }
     settle = done
-    if (!pressSave(frame.value)) done({ saved: false, error: '편집기가 열려 있지 않아요' })
+    copySave = copy
+    // (this press is the frame's own: not the person's 저장 — pressed() leaves it alone)
+    selfPress = true
+    const republish = canRepublish ? () => frame.value?.contentWindow?.postMessage({ source: 'process-gpt', type: 'republish' }, '*') : null
+    // (nothing edited since the write that failed: that write is what there is to send up, whatever the editor)
+    const quiet = unlanded && !!failMark && editSeq === failMark.edit && touchSeq === failMark.touch && agentSeq === failMark.agent
+    pressSave(frame.value, { republish, editor: editor(), quiet })
+      .then((how) => { if (!how) done({ saved: false, error: '편집기가 열려 있지 않아요' }) }, () => done({ saved: false, error: '편집기가 열려 있지 않아요' }))
+      .finally(() => { selfPress = false })
   })
   return inFlight
+}
+// Is there something to save? Our own count of edits, the agent's, or the editor's own 저장 switched on (every IeumOffice editor turns
+// it off while it has nothing new). The editor's word that it is clean is taken over our count only where its flag follows every edit
+// as it is made (the text · html editors); a spreadsheet's cell being typed in, a slide's text box being written in, hold
+// their text until they are left — their 저장 is off meanwhile (review #107: a cell typed and left by ↓ was lost).
+// The mind map's 저장 is off only while it loads (on for good after), so it says nothing either way: our own count, the agent's, and
+// any press in the map (its edits are mostly made with the mouse — a topic dragged, a tool of its bar; `touched`, below; a press that
+// only moved the view asks too, which is the safer way to be wrong). Once the editor's fork turns its 저장 off while nothing is new
+// (apps/mindmap Toolbar `disabled={p.disabled || !(p.dirty || p.typing)}` — on while a title is still being typed) and that build is the
+// office host's, the mind map goes to LIVE_DIRTY and `touched` goes; until then a 저장 that says off is already taken as clean (no press
+// of an off button that would never be answered).
+// Asked where it matters (closing, flush, 내려받기, 다른 이름으로 저장, 저장) — never on a timer.
+const LIVE_DIRTY = new Set(['markdown', 'html'])
+const BUTTON_SAYS_NOTHING = new Set(['mindmap'])
+function dirty() {
+  const doc = frame.value?.contentDocument
+  // (a save of this opening failed or got no answer, and none has landed since: the editor's 저장 being off says nothing then)
+  if (unlanded) return true
+  if (BUTTON_SAYS_NOTHING.has(editor())) return edited.value || agentEdits.value || unsavedCopy || (touched && editorClean(doc) !== true)
+  const clean = editorClean(doc)
+  if (clean === false || agentEdits.value) return true
+  if (!edited.value) return false
+  if (clean !== true || unsavedCopy || inFlight || pressTimer || !LIVE_DIRTY.has(editor())) return true
+  edited.value = false
+  emit('edited', false)
+  return false
+}
+// this card takes the copy saved for 「다른 이름으로 저장」 (its content is the editor's now): as a save of the editor's own
+function saveFromCopy() {
+  const url = lastSaved
+  unsavedCopy = false
+  unlanded = false
+  if (edited.value) { edited.value = false; emit('edited', false) }
+  agentEdits.value = false
+  touched = false
+  emit('saved', { url, name: props.name })
+  afterSave(url)
+  return Promise.resolve({ saved: true, url })
+}
+// no save waiting for its answer (a 「다른 이름으로 저장」 starts after the one in flight — 💾, 내려받기)
+async function whenIdle(ms = SAVE_WAIT_MS + 2000) {
+  const t0 = Date.now()
+  while ((inFlight || pressTimer) && Date.now() - t0 < ms) await (inFlight || new Promise((r) => setTimeout(r, 200)))
+}
+
+// ---- the person's own 저장 (a document that does not save by itself): what the bar says ----
+const GONE = '편집기와 연결이 끊겼어요 — 고친 내용을 복사해 두고 「다시 열기」를 눌러 주세요'
+// the editor's connection to its host closed (the page said 'closed'): nothing it does is saved any more
+const gone = ref(false)
+const saveState = ref({ kind: 'idle' }) // {kind: 'idle'|'saving'|'saved'|'failed', at?, why?, where?}
+let pressTimer = null
+// the save in flight is a copy (saveNow copy) · a copy gave up waiting: the next answer nobody waits for is that copy's
+let copySave = false
+let copyLate = false
+// the frame is pressing 저장 itself (saveNow): not the person's press
+let selfPress = false
+// a copy for 「다른 이름으로 저장」 went up and this card has not taken it (the editor is clean; the edits are unsaved here)
+let unsavedCopy = false
+// the mind map was pressed since its last save: it may have been edited (dirty()). Anywhere — its map, its tools, its 실행 취소 · 다시 실행
+// (on the ribbon's top row: review #111) — but its 저장, 다른 이름으로 저장 and 자동 저장 switch
+let touched = false
+let touchSeq = 0
+function onPointer(e) {
+  if (props.readOnly || !BUTTON_SAYS_NOTHING.has(editor())) return
+  const el = e?.target?.closest?.('button, [role="button"], [role="menuitem"], [data-cmd], label')
+  if (el && (saveKindOf(el) || el.closest('.autosave-toggle'))) return
+  touched = true
+  touchSeq++
+}
+// a save failed or was not answered, and no save has landed since (dirty() says so whatever the editor's 저장 says); failMark: the counts
+// when that save was pressed (nothing edited since then — pressSave's quiet)
+let unlanded = false
+let failMark = null
+function markUnlanded(mark = pressMark) {
+  unlanded = true
+  failMark = mark || { edit: editSeq, agent: agentSeq, touch: touchSeq }
+}
+// the save awaited now waits longer (saveNow's own wait; the person's press has pressTimer)
+let waitLonger = null
+// a press of the person's own 저장 not answered in time: failed (its wait grows like saveNow's)
+function armPressTimer(ms) {
+  clearTimeout(pressTimer)
+  pressTimer = setTimeout(() => { markUnlanded(); failSave(`편집기가 ${Math.round(ms / 1000)}초 안에 저장을 마치지 못했어요`) }, ms)
+}
+// what the save awaited now covered when it was pressed: its answer clears only that ({edit, agent, touch} counts; null: none)
+let pressMark = null
+// the office host sends the editor's last write up again when asked (its 'ready' says so — host/documents.mjs republish)
+let canRepublish = false
+// the sheet's own 다시 시도 for a failure it reported (markFailed — 「다른 이름으로 저장」 posts its copy again)
+let retryFn = null
+const badge = computed(() => {
+  if (props.readOnly) return null
+  if (gone.value) return saveBadge({}, { gone: true })
+  return props.autoSave ? null : saveBadge(saveState.value, { edited: edited.value || agentEdits.value })
+})
+// the person pressed the editor's 저장 (its button or ⌘S): the answer is awaited (the frame's own saves wait in saveNow)
+function pressed() {
+  if (props.readOnly || props.autoSave || inFlight || selfPress) return
+  if (gone.value) return failSave(GONE)
+  if (unsavedCopy && lastSaved && editorClean(frame.value?.contentDocument) === true) { saveFromCopy(); return }
+  // nothing new: the editor writes nothing and says nothing
+  if (!dirty()) return
+  retryFn = null
+  pressMark = { edit: editSeq, agent: agentSeq, touch: touchSeq }
+  saveState.value = { kind: 'saving' }
+  armPressTimer(SAVE_WAIT_MS)
+}
+function failSave(why) {
+  clearTimeout(pressTimer); pressTimer = null
+  if (props.autoSave || props.readOnly) return
+  saveState.value = { kind: 'failed', why: String(why || '') }
+  show('error', `저장하지 못했어요${why ? ` — ${why}` : ''}`, 10000)
+}
+// a failure the sheet found in its own step (「다른 이름으로 저장」's copy did not become a card): said on the bar; 다시 시도 runs retry
+function markFailed(why, { retry = null } = {}) {
+  failSave(why)
+  retryFn = retry
+}
+// the editor saved: the host's own step (the chat card, the folder's commit) decides whether it is saved
+async function afterSave(url) {
+  clearTimeout(pressTimer); pressTimer = null
+  if (props.autoSave || props.readOnly) return
+  saveState.value = { kind: 'saving' }
+  const limit = new Promise((r) => setTimeout(() => r({ ok: false, why: '저장한 곳을 확인하지 못했어요' }), SAVE_WAIT_MS))
+  const c = props.saveCheck ? await Promise.race([props.saveCheck().catch((e) => ({ ok: false, why: e?.message || '' })), limit]) : { ok: true }
+  if (!c?.ok) return failSave(c?.why || '')
+  retryFn = null
+  saveState.value = { kind: 'saved', at: Date.now(), where: c.where || '' }
+  if (!props.quietSave) show('success', c.where ? `저장했어요 · ${c.where}` : url ? '저장했어요. 편집본이 원본 옆에 올라갔어요.' : '저장했어요.', 4000)
+}
+// 「저장하지 못했어요 · 다시 시도」 · 「연결 끊김 · 다시 열기」
+async function badgeAction() {
+  const a = badge.value?.action
+  if (a === 'reopen') return reopen()
+  if (a !== 'retry') return
+  if (retryFn) {
+    const again = retryFn
+    retryFn = null
+    saveState.value = { kind: 'saving' }
+    await again()
+    // (a retry that did nothing — the document changed meanwhile — leaves no 「저장하는 중…」 behind)
+    if (saveState.value.kind === 'saving' && !inFlight && !pressTimer) saveState.value = { kind: 'idle' }
+    return
+  }
+  // the editor's copy went up, the host's own step did not: that step again (not when the upload itself failed — unlanded)
+  if (!unlanded && !edited.value && !agentEdits.value && lastSaved) return afterSave(lastSaved)
+  await saveNow(SAVE_WAIT_MS, { any: true, force: true })
+}
+// a new connection: the editor opens the version saved last (edits not saved in this one are lost — asked first)
+async function reopen() {
+  if (edited.value || agentEdits.value) {
+    const a = await askPerson({ title: '편집기를 다시 열까요?', text: '편집기와 연결이 끊겨 이 문서는 지금 저장할 수 없어요. 다시 열면 마지막으로 저장한 버전이 열리고, 저장하지 않은 내용은 사라져요. 필요한 부분은 먼저 복사해 두세요.',
+      buttons: [{ id: 'reopen', label: '다시 열기', kind: 'danger' }, { id: 'cancel', label: '취소' }], cancel: 'cancel' })
+    if (a.id !== 'reopen') return
+  }
+  // (a new frame: the same address would not load the page again)
+  frameSrc.value = ''
+  await nextTick()
+  load()
+}
+// the connection kept busy: the page passes 'context' on to the host — the same context again (nothing changes there)
+let keepTimer = null
+function keepAlive() {
+  clearInterval(keepTimer)
+  keepTimer = setInterval(() => { if (ready && !gone.value) post({ type: 'context', context: props.context ? JSON.parse(JSON.stringify(props.context)) : null }) }, KEEPALIVE_MS)
+}
+const stopKeepAlive = () => { clearInterval(keepTimer); keepTimer = null }
+
+// ---- the frame's own question over the document: askPerson({title, text, input?, buttons: [{id, label, kind}], cancel}) → {id, value} ----
+const askBox = ref(null)
+const askInput = ref(null)
+function askPerson({ title, text = '', input = null, buttons, cancel = 'cancel' }) {
+  answer(askBox.value?.cancel)
+  return new Promise((resolve) => {
+    askBox.value = { title, text, input, value: input ?? '', buttons, cancel, resolve }
+    nextTick(() => {
+      const el = askInput.value
+      if (el) { el.focus(); const dot = el.value.lastIndexOf('.'); el.setSelectionRange(0, dot > 0 ? dot : el.value.length) }
+      else root.value?.querySelector('.ask-b button')?.focus()
+    })
+  })
+}
+function answer(id) {
+  const b = askBox.value
+  if (!b) return
+  askBox.value = null
+  b.resolve({ id: id ?? b.cancel, value: b.value })
+}
+// the editor's 「다른 이름으로 저장」: the sheet names the copy; elsewhere it is not offered (hidden — this is a press that got through)
+function onSaveAs() {
+  if (props.readOnly) return
+  if (props.saveAs) return props.saveAs()
+  show('info', '이 문서는 여기서 다른 이름으로 저장할 수 없어요 — 「내려받기」로 받아 두세요.', 6000)
 }
 // before the sheet closes: save what is left; {clean:true} when there was nothing to save
 async function flush(timeoutMs) {
   clearTimeout(idleTimer)
-  if (!edited.value && !inFlight) return { saved: false, clean: true }
+  if (!inFlight && !dirty()) return { saved: false, clean: true }
   return saveNow(timeoutMs)
 }
 // ---- 「내려받기」 ----
@@ -307,10 +593,10 @@ let lastSaved = ''
 async function prepareDownload() {
   if (props.readOnly) return { ok: true, version: 'current' }
   let version = 'current'
-  if (edited.value || agentEdits.value || inFlight) {
-    const r = await saveNow(25000, { any: true })
+  if (inFlight || dirty()) {
+    const r = await saveNow(SAVE_WAIT_MS, { any: true })
     if (!r.saved) return { ok: false, why: r.timeout ? '편집기가 답하지 않았어요' : r.error || '' }
-    version = 'saved'
+    if (!r.clean) version = 'saved'
   }
   // (also with nothing new: an earlier save that never reached the folder or my card is said, not passed off as the newest)
   const c = props.saveCheck ? await props.saveCheck() : { ok: true }
@@ -324,24 +610,39 @@ async function downloadSource({ last = false } = {}) {
   return { url: lastSaved || props.fileUrl, name: props.name }
 }
 const onHide = () => { if (document.visibilityState === 'hidden' && edited.value && !inFlight) saveNow() }
-const onLeave = (e) => { if (props.autoSave && (edited.value || inFlight)) { e.preventDefault(); e.returnValue = '' } }
+// leaving the page with edits not saved (any editable document — a chat's one is saved only by 저장): the browser asks first
+const onLeave = (e) => { if (!props.readOnly && (inFlight || dirty())) { e.preventDefault(); e.returnValue = '' } }
 function startWatching() {
   unwatch?.()
-  unwatch = watchEdits(frame.value, onEdit)
+  unwatch = watchEdits(frame.value, onEdit, { onSave: pressed, onSaveAs, onDoc: dressSaving, onPointer })
+}
+// each page of the editor (the 한글 studio's comes later, in a frame of its own)
+function dressSaving(doc) {
+  if (!doc?.head || doc.getElementById('pgpt-autosave')) return
+  const rules = []
   // the editor's own 자동 저장 switch (off on the web host) would contradict the bar's 자동 저장
-  const doc = frame.value?.contentDocument
-  if (props.autoSave && doc?.head && !doc.getElementById('pgpt-autosave')) {
-    const st = doc.createElement('style')
-    st.id = 'pgpt-autosave'
-    st.textContent = '.autosave-toggle { display: none !important; }'
-    doc.head.appendChild(st)
-  }
+  if (props.autoSave) rules.push('.autosave-toggle { display: none !important; }')
+  // 다른 이름으로 저장 only where the sheet can name the copy (the web host cancels the editor's own file dialog); never another format
+  rules.push(saveAsHideCss({ saveAs: !!props.saveAs }))
+  const st = doc.createElement('style')
+  st.id = 'pgpt-autosave'
+  st.textContent = rules.join('\n')
+  doc.head.appendChild(st)
 }
 
 defineExpose({
   flush,
   edited,
   saving,
+  agentEdits,
+  gone,
+  saveNow,
+  dirty,
+  whenIdle,
+  // the editor's copy saved last in this opening ('' when none) — 「다른 이름으로 저장」 copies it when the card did not take it
+  lastSaved: () => lastSaved,
+  markFailed,
+  ask: askPerson,
   editor,
   reconnect,
   canPictures: (ed = editor()) => ed === 'hwp' || (ed === 'docs' && editor() === 'docs' && pagePictures.value),
@@ -353,6 +654,10 @@ async function load() {
   stopLive()
   unwatch?.(); unwatch = null; clearTimeout(idleTimer); edited.value = false; hinted = false; agentEdits.value = false; lastSaved = ''
   ready = false
+  // (a save of the page being replaced is not this one's: it ends quietly, before the new page's state is set)
+  settle?.({ saved: false, error: '문서를 다시 열었어요', reloaded: true })
+  stopKeepAlive(); gone.value = false; clearTimeout(pressTimer); pressTimer = null; saveState.value = { kind: 'idle' }; answer()
+  copySave = false; copyLate = false; retryFn = null; unsavedCopy = false; touched = false; unlanded = false; failMark = null; pressMark = null; canRepublish = false
   pagePictures.value = false
   // with an expired token the host refuses every editor call — the UI language too, so its menus
   // fall back to the editor's built-in default (Chinese)
@@ -361,6 +666,7 @@ async function load() {
   openingTimer = setTimeout(() => { openingSlow.value = true; openingTimer = setTimeout(opened, 60000) }, 3000)
   frameSrc.value = officeEditorUrl({ fileUrl: props.fileUrl, name: props.name, readOnly: props.readOnly, assistant: props.assistant ? 'parent' : '', token })
   if (!frameSrc.value) { opened(); emptyText.value = '이 문서는 편집기로 열 수 없어요.'; return }
+  exposeEarly()
   const key = RIBBON_KEYS[editor()]
   if (key) try { localStorage.setItem(key, '1') } catch { /* private mode: the editor opens unfolded */ }
   ribbonOpen.value = false
@@ -390,17 +696,39 @@ function hideAiDock(tries = 20) {
 }
 function onMessage(event) {
   if (!isOfficeEditorMessage(event, frame.value?.contentWindow)) return
+  // (and from the editor's own origin — the page this frame loaded)
+  if (!frameSrc.value || event.origin !== new URL(frameSrc.value, location.href).origin) return
   const m = event.data
   if (m.type === 'ready') {
-    ready = true; sendContext(); emit('ready'); if (editor() === 'hwp') foldHwpWhenReady(); if (props.readOnly || props.autoSave) hideAiDock(); startLive(); startWatching()
-    dressEditor(); syncSoon()
+    if (m.republish) canRepublish = true
+    ready = true; gone.value = false; sendContext(); emit('ready'); if (editor() === 'hwp') foldHwpWhenReady(); if (props.readOnly || props.autoSave) hideAiDock(); startLive(); startWatching()
+    dressEditor(); syncSoon(); keepAlive()
     if (deck.value && !deckTimer) deckTimer = setInterval(readDeck, 600)
+  }
+  // the editor's connection to its host closed (production: Cloudflare ends one idle for ~100 s; a host restart, the network):
+  // whatever the page sends now is dropped unanswered — a save waiting fails at once, and the bar says so (그 앞의 'closed' of a
+  // page being replaced is not this page's: ready is false until the new page's 'ready')
+  else if (m.type === 'closed') {
+    if (!ready || gone.value) return
+    gone.value = true; stopKeepAlive()
+    const waiting = !!settle || !!pressTimer
+    if (pressTimer) markUnlanded()
+    if (settle) settle({ saved: false, error: GONE })
+    else if (pressTimer) failSave(GONE)
+    if (!props.readOnly && (props.autoSave || !waiting)) show('error', edited.value || agentEdits.value ? '편집기와 연결이 끊겨 지금은 저장할 수 없어요 — 고친 내용을 복사해 두고 「다시 열기」를 눌러 주세요.' : '편집기와 연결이 끊겼어요 — 「다시 열기」로 다시 열어 주세요.', 12000)
+    emit('gone')
   }
   else if (m.type === 'assistant') emit('assistant', { label: m.label || '', prompt: m.prompt || null, selection: m.selection || '' })
   else if (m.type === 'mention' && m.mention) emit('mention', { ...m.mention, file: props.name })
   // (an editable document joined to the chat only: a read-only preview has nothing to ask about)
   else if (m.type === 'selection') { if (props.assistant && !props.readOnly) emit('selection', m.selection || null) }
   else if (m.type === 'page-live') pagePictures.value = !!m.pictures
+  // the office host is sending a save up that may take longer than the page waits (a large file — its limit grows with the size): the
+  // save awaited waits that long, and a little more for the answer to come (never past 10 minutes)
+  else if (m.type === 'saving') {
+    const ms = Math.min(Math.max(Number(m.limitMs) || 0, 0), 10 * 60_000) + 5000
+    if (ms > SAVE_WAIT_MS) { if (settle) waitLonger?.(ms); else if (pressTimer) armPressTimer(ms) }
+  }
   else if (m.type === 'reply') {
     const w = waiting.get(m.requestId)
     if (!w) return
@@ -408,23 +736,51 @@ function onMessage(event) {
     m.ok ? w.resolve(m.result) : w.reject(new Error(m.error || '편집기가 거절했어요'))
   }
   else if (m.type === 'saved') {
+    // (a host that says so when the same bytes were saved again — an edit undone before 저장: only an answer to a save waiting for it)
+    if (m.unchanged && !settle && !pressTimer) return
     if (m.url) { savedUrls.add(m.url); lastSaved = m.url }
-    if (!settle) agentEdits.value = false
     if (m.name) link?.rename(m.name)
-    if (!props.autoSave && !props.quietSave) show('success', m.url ? '저장했어요. 편집본이 원본 옆에 올라갔어요.' : '저장했어요.')
-    // saved by the editor's own 저장 too: everything up to now is in
-    if (settle) settle({ saved: true, url: m.url || '' })
-    else if (edited.value) { edited.value = false; emit('edited', false) }
-    emit('saved', { url: m.url || '', name: m.name || props.name })
+    // 「다른 이름으로 저장」's save — or its late answer, unless the person pressed 저장 since: a copy for the sheet; the card and the bar stay
+    let copy = !!settle && copySave
+    if (!settle && copyLate && !pressTimer) copy = true
+    if (!settle || !copySave) copyLate = false
+    if (settle) settle({ saved: true, url: m.url || '', ...(m.unchanged && !m.url ? { clean: true } : {}) })
+    else if (!copy) {
+      // the editor's own save (the person's 저장 · ⌘S, a late answer to one that gave up, the agent's): the editor's last write is up. It
+      // covers what there was when it was pressed — an edit or a press after that is not in it (review #111). A save nobody pressed here
+      // (the editor's own 자동 저장) leaves the marks: asked once more on closing, never an edit taken as saved.
+      unlanded = false
+      const mark = pressMark
+      pressMark = null
+      // (the agent's own save may answer before the frame hears of it: a save nobody pressed here clears the agent's edits, as before)
+      if (!mark || agentSeq === mark.agent) agentEdits.value = false
+      if (mark && touchSeq === mark.touch) touched = false
+      if (mark && editSeq === mark.edit && edited.value) { edited.value = false; emit('edited', false) }
+    }
+    unsavedCopy = copy
+    emit('saved', { url: m.url || '', name: m.name || props.name, ...(copy ? { copy: true } : {}) })
+    // (after the host heard it: its own step — the card, the folder — is part of 「저장했어요」)
+    if (!copy) afterSave(m.url || '')
   } else if (m.type === 'agent') {
     const label = { write: '내용을 쓰는 중', replace: '내용을 바꾸는 중', ops: '서식·구조를 고치는 중', save: '저장했어요' }[m.action]
     show('agent', `에이전트가 ${label || '작업하는 중'}${m.text ? ` · ${m.text}` : ''}`)
     busy.value = m.action !== 'save'
     if (busy.value && !props.readOnly) { agentSeq++; agentEdits.value = true }
+    // (the agent saves the document as it is: its 「saved」 covers everything up to now)
+    if (m.action === 'save' && !settle && !pressTimer) pressMark = { edit: editSeq, agent: agentSeq, touch: touchSeq }
     clearTimeout(busyTimer)
     busyTimer = setTimeout(() => (busy.value = false), 4000)
     emit('agent', m)
-  } else if (m.type === 'save-failed') { settle?.({ saved: false, error: m.error || '' }); show('error', `저장한 문서를 올리지 못했어요: ${m.error || ''}`); emit('error', m.error) }
+  } else if (m.type === 'save-failed') {
+    const why = `편집기가 문서를 올리지 못했어요${m.error ? ` (${m.error})` : ''}`
+    // (the editor took its save as done — its 저장 goes off — but nothing reached storage: the opening stays unsaved until a save lands)
+    markUnlanded()
+    if (props.autoSave || props.readOnly) show('error', `저장한 문서를 올리지 못했어요: ${m.error || ''}`)
+    // (a save the frame asked for — 「내려받기」, closing — says the editor's own words in its own sentence)
+    if (settle) settle({ saved: false, error: m.error || '' })
+    else failSave(why)
+    emit('error', m.error)
+  }
   else if (m.type === 'error') { opened(); show('error', `문서를 열지 못했어요: ${m.error || ''}`); emit('error', m.error) }
 }
 async function toggleFullscreen() {
@@ -446,7 +802,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('message', onMessage); document.removeEventListener('fullscreenchange', onFs); clearTimeout(timer); clearTimeout(busyTimer); alive = false; stopLive()
   document.removeEventListener('visibilitychange', onHide); window.removeEventListener('beforeunload', onLeave); unwatch?.(); clearTimeout(idleTimer); opened()
-  coarseMq?.removeEventListener?.('change', onCoarse); boxObserver?.disconnect(); stopDeck()
+  coarseMq?.removeEventListener?.('change', onCoarse); boxObserver?.disconnect(); stopDeck(); clearInterval(exposeTimer)
+  stopKeepAlive(); clearTimeout(pressTimer); answer()
 })
 </script>
 
@@ -456,6 +813,9 @@ onBeforeUnmount(() => {
       <span class="fmt" :class="kindOf(name)">{{ kindLabel[kindOf(name)] || 'DOC' }}</span>
       <span class="name">{{ name || '문서' }}</span>
       <span v-if="readOnly" class="badge ro">보기 전용</span>
+      <!-- how the person's save went (src/officeSave.js saveBadge): 저장 안 됨 · 저장하는 중… · 저장했어요 · 10:42 · 저장하지 못했어요 · 다시 시도 · 연결 끊김 -->
+      <button v-else-if="badge" class="badge sv press" :class="badge.kind" data-testid="oef-save" :data-state="badge.kind" :title="badge.title" :aria-label="badge.title"
+        :aria-disabled="badge.action ? 'false' : 'true'" aria-live="polite" @click="badgeAction"><i /><span class="t-long">{{ badge.text }}</span><span class="t-short">{{ badge.short }}</span></button>
       <span v-else-if="autoSave" class="badge auto" :class="{ on: saving || edited }" :title="saving ? '저장하는 중' : edited ? '잠시 뒤 저장해요' : '고친 내용은 저절로 저장돼요'">{{ saving ? '저장하는 중…' : edited ? '고치는 중' : '자동 저장' }}</span>
       <span v-if="live" class="badge live" :class="{ busy }" title="대화창에 적은 수정안이 이 문서에 바로 적용돼요"><i /><span class="t">{{ busy ? 'AI가 고치는 중' : '대화와 연결됨' }}</span></span>
       <button v-else-if="relinking" class="badge relink press" data-testid="oef-relinking" title="대화와의 연결이 잠깐 끊겨 다시 잇는 중이에요 — 저절로 이어져요 · 눌러서 지금 다시 연결" @click="reconnect"><i /><span class="t">다시 연결하는 중…</span></button>
@@ -494,8 +854,20 @@ onBeforeUnmount(() => {
         :disabled="slidePos.cur >= slidePos.total" @click="goSlide(1)"><Icon name="chevron" :size="22" /></button>
     </template>
     <Transition name="fade">
-      <div v-if="notice" class="notice" :class="notice.kind">{{ notice.text }}</div>
+      <div v-if="notice" class="notice" :class="notice.kind" data-testid="oef-notice" role="status">{{ notice.text }}</div>
     </Transition>
+    <!-- the frame's own question over the document (closing with edits not saved, 다른 이름으로 저장, 다시 열기) -->
+    <div v-if="askBox" class="ask-veil" data-testid="oef-ask" @click.self="answer(askBox.cancel)" @keydown.esc.prevent="answer(askBox.cancel)">
+      <div class="ask" role="alertdialog" aria-modal="true" :aria-label="askBox.title">
+        <b class="ask-t">{{ askBox.title }}</b>
+        <p v-if="askBox.text" class="ask-p">{{ askBox.text }}</p>
+        <input v-if="askBox.input != null" ref="askInput" v-model="askBox.value" class="ask-in" data-testid="oef-ask-name" :aria-label="askBox.title" spellcheck="false"
+          @keydown.enter.prevent="answer(askBox.buttons[0].id)" />
+        <div class="ask-b">
+          <button v-for="b in askBox.buttons" :key="b.id" class="press" :class="b.kind" :data-testid="`oef-ask-${b.id}`" @click="answer(b.id)">{{ b.label }}</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -517,7 +889,7 @@ onBeforeUnmount(() => {
 @media (max-width: 700px) { .ieum { display: none; } }
 /* a phone-wide sheet: the close button must stay in sight — size buttons go (the sheet is already the whole width), labels fold to icons */
 /* (the live state stays, as its dot alone) */
-@container (max-width: 520px) { .bar .opt, .bar .lb, .bar .badge:not(.live):not(.off):not(.relink):not(.ro):not(.auto), .bar .badge .t { display: none; } .bar .badge.live, .bar .badge.off, .bar .badge.relink { padding: 0; width: 22px; height: 22px; justify-content: center; } .bar { gap: 2px; padding: 0 4px 0 10px; } .bar .tb { padding: 0 8px; } .bar .tb.ic { padding: 0; } }
+@container (max-width: 520px) { .bar .opt, .bar .lb, .bar .badge:not(.live):not(.off):not(.relink):not(.ro):not(.auto):not(.sv), .bar .badge .t { display: none; } .bar .badge.live, .bar .badge.off, .bar .badge.relink { padding: 0; width: 22px; height: 22px; justify-content: center; } .bar { gap: 2px; padding: 0 4px 0 10px; } .bar .tb { padding: 0 8px; } .bar .tb.ic { padding: 0; } }
 .badge { padding: 1px 8px; border-radius: 10px; background: rgba(42, 120, 214, .12); color: #2a78d6; font-size: 11px; white-space: nowrap; flex: 0 0 auto; }
 .badge.live { display: inline-flex; align-items: center; gap: 6px; background: rgba(40, 160, 90, .12); color: #1e8a4c; }
 .badge.live i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
@@ -557,6 +929,32 @@ onBeforeUnmount(() => {
 .badge.ro { background: #eceff1; color: #455a64; font-weight: 600; }
 .badge.auto { background: rgba(40, 160, 90, .1); color: #1e8a4c; }
 .badge.auto.on { background: rgba(230, 150, 20, .14); color: #a86400; }
+/* the person's save (src/officeSave.js): its dot and words; a failure and a lost connection are buttons */
+.badge.sv { display: inline-flex; align-items: center; gap: 5px; height: 20px; border: 0; font: inherit; font-size: 11px; line-height: 1; cursor: default; }
+.badge.sv i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.badge.sv .t-short { display: none; }
+.badge.sv.edited { background: rgba(230, 150, 20, .14); color: #8a5300; }
+.badge.sv.saving { background: rgba(42, 120, 214, .12); color: #1f63b5; }
+.badge.sv.saving i { animation: livepulse 1s ease-in-out infinite; }
+.badge.sv.saved { background: rgba(40, 160, 90, .12); color: #1e7a45; }
+.badge.sv.failed, .badge.sv.gone { background: rgba(200, 60, 50, .12); color: #b3261e; cursor: pointer; font-weight: 600; }
+.badge.sv[aria-disabled="true"] { cursor: default; }
+/* the bar beside the chat (~860–960px on a laptop) holds the name, the badges and eight buttons: there the badge says it short, and the
+   pointing · ribbon buttons keep their icons only, so the name keeps its room and 닫기 stays in sight (their titles say what they are) */
+@container (max-width: 1000px) { .badge.sv .t-long { display: none; } .badge.sv .t-short { display: inline; } }
+@container (max-width: 960px) { .bar:has(.badge.sv) .lb { display: none; } }
+@container (max-width: 800px) { .bar:has(.badge.sv) .ieum { display: none; } }
+/* the frame's question: over the document, the bar stays (fixed light colours, as the bar) */
+.ask-veil { position: absolute; left: 0; right: 0; top: 44px; bottom: 0; z-index: 7; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 24, 32, .3); }
+.ask { width: min(440px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 18px 18px 14px; border-radius: 16px; background: #fff; color: #1d1d1f; box-shadow: 0 18px 50px rgba(0, 0, 0, .3); }
+.ask-t { font-size: 15px; }
+.ask-p { margin: 0; font-size: 13.5px; line-height: 1.55; color: #3c4043; }
+.ask-in { height: 38px; padding: 0 10px; border: 1px solid rgba(0, 0, 0, .22); border-radius: 9px; font: inherit; font-size: 14px; color: #1d1d1f; background: #fff; }
+.ask-in:focus { outline: 2px solid #2a78d6; outline-offset: 0; }
+.ask-b { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.ask-b button { height: 34px; padding: 0 14px; border: 0; border-radius: 17px; font: inherit; font-size: 13.5px; color: #1d1d1f; background: rgba(0, 0, 0, .07); cursor: pointer; }
+.ask-b button.primary { background: #2a78d6; color: #fff; font-weight: 600; }
+.ask-b button.danger { background: rgba(200, 60, 50, .12); color: #b3261e; font-weight: 600; }
 .fade-enter-active, .fade-leave-active { transition: opacity .2s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>

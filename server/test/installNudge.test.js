@@ -3,7 +3,7 @@
 // Spec: openspec/specs/install-nudge. The screens: e2e/tests/feature/install-nudge.spec.js (F-IN-…).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { detect, guideKind, shouldNudge, answered, openInBrowser, SNOOZE_DAYS } from '../../src/installEnv.js'
+import { detect, guideKind, shouldNudge, answered, openInBrowser, cameFromOutside, windowStart, askInstalled, staleInstalledMark, RELATED_WAIT_MS, SNOOZE_DAYS } from '../../src/installEnv.js'
 
 export const UA = {
   androidChrome: 'Mozilla/5.0 (Linux; Android 14; SM-S928N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
@@ -19,6 +19,8 @@ export const UA = {
   facebookAndroid: 'Mozilla/5.0 (Linux; Android 14; SM-S928N Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/450.0.0.43.109;]',
   unknownWebviewIos: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
   iosSafari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  // a web app added to an iPhone's home screen: no "Version/…" and no "Safari/…"
+  iosHomeScreen: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
   iosChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
   ipad: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
   wrapper: 'Mozilla/5.0 (Linux; Android 14; SM-S928N Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 pgpt-pro-android/0.1.0',
@@ -35,7 +37,7 @@ test('U-IN-01 browsers: phone and computer, the in-app browsers by name, an unkn
   assert.equal(detect({ ua: UA.androidEdge }).browser, 'edge')
   assert.equal(detect({ ua: UA.androidFirefox }).browser, 'firefox')
   assert.deepEqual(detect({ ua: UA.kakaoAndroid }).inapp, { id: 'kakaotalk', name: '카카오톡' })
-  assert.deepEqual(detect({ ua: UA.kakaoIos }), { os: 'ios', browser: 'safari', inapp: { id: 'kakaotalk', name: '카카오톡' }, appMode: false, wrapper: false, electron: false })
+  assert.deepEqual(detect({ ua: UA.kakaoIos }), { os: 'ios', browser: 'safari', inapp: { id: 'kakaotalk', name: '카카오톡' }, appMode: false, wrapper: false, electron: false, otherApp: false })
   assert.equal(detect({ ua: UA.naverIos }).inapp.id, 'naver')
   assert.equal(detect({ ua: UA.naverAndroid }).inapp.id, 'naver')
   assert.equal(detect({ ua: UA.lineIos }).inapp.id, 'line')
@@ -122,6 +124,149 @@ test('U-IN-05 leaving an in-app browser keeps the address (path and query), drop
   assert.equal(openInBrowser(detect({ ua: UA.naverIos }), href), null)
   assert.equal(openInBrowser(detect({ ua: UA.iosSafari }), href), null)
   assert.equal(openInBrowser(detect({ ua: UA.androidChrome }), href), null)
+})
+
+// 2026-12-03 「라이트만 바꿔」: a lite-mode phone that installed the ProcessGPT portal (scope "/", the robot icon) is forwarded
+// from the portal's page to /lite/ inside the portal's app window — that window is not Lite's own app
+const SITE = 'https://uengine.process-gpt.io'
+const PORTAL = `${SITE}/definition-map?source=home-screen`
+const LITE = `${SITE}/lite/chat?from=portal#top`
+const portalWindow = (ua) => detect({ ua, standalone: true, fromOutside: cameFromOutside(PORTAL, `${SITE}/lite/`, '/lite') })
+
+test('U-IN-06 started from a page of this site outside Lite: same origin, a path not under Lite\'s — addresses only', () => {
+  assert.equal(cameFromOutside(PORTAL, `${SITE}/lite/`, '/lite'), true)
+  assert.equal(cameFromOutside(`${SITE}/`, `${SITE}/lite/login`, '/lite/'), true)
+  // a path that only starts with the same letters is another app's
+  assert.equal(cameFromOutside(`${SITE}/lite-admin/x`, `${SITE}/lite/`, '/lite'), true)
+  // Lite's own pages: a reload, a link inside Lite
+  assert.equal(cameFromOutside(`${SITE}/lite/login`, `${SITE}/lite/chat`, '/lite'), false)
+  assert.equal(cameFromOutside(`${SITE}/lite`, `${SITE}/lite/chat`, '/lite'), false)
+  // another site (a sign-in's way back, a link in a chat app), another company's address, nothing
+  assert.equal(cameFromOutside('https://accounts.google.com/o/oauth2/v2/auth', `${SITE}/lite/auth/done`, '/lite'), false)
+  assert.equal(cameFromOutside('https://acme.process-gpt.io/definition-map', `${SITE}/lite/`, '/lite'), false)
+  assert.equal(cameFromOutside('', `${SITE}/lite/`, '/lite'), false)
+  assert.equal(cameFromOutside('android-app://com.example/', `${SITE}/lite/`, '/lite'), false)
+  // Lite at a domain root (the Docker install, development): every page of the site is Lite's
+  assert.equal(cameFromOutside('http://localhost:5180/definition-map', 'http://localhost:5180/chat', ''), false)
+  assert.equal(cameFromOutside(PORTAL, `${SITE}/lite/`, '/'), false)
+})
+
+test('U-IN-07 Android: the portal\'s app window offers Lite\'s own app — 「Chrome에서 열기」 with the address kept', () => {
+  const env = portalWindow(UA.androidChrome)
+  assert.equal(env.appMode, true)
+  assert.equal(env.otherApp, true)
+  assert.equal(guideKind(env, { ownInstalled: false }), 'otherApp')
+  // (the browser's install offer never comes inside an app window; the kind stays even if it did)
+  assert.equal(guideKind(env, { canPrompt: true, ownInstalled: false }), 'otherApp')
+  const now = Date.parse('2026-12-03T09:00:00+09:00')
+  assert.equal(shouldNudge('otherApp', env, 'login', {}, now), true)
+  assert.equal(shouldNudge('otherApp', env, 'home', {}, now), true)
+  assert.deepEqual(openInBrowser(env, LITE), {
+    via: 'chrome',
+    href: 'intent://uengine.process-gpt.io/lite/chat?from=portal#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=https%3A%2F%2Fuengine.process-gpt.io%2Flite%2Fchat%3Ffrom%3Dportal;end',
+  })
+  // Samsung Internet's app window too
+  assert.equal(guideKind(portalWindow(UA.samsung), { ownInstalled: false }), 'otherApp')
+})
+
+test('U-IN-08 iPhone: the portal\'s home-screen app offers Lite\'s own — no link leaves it, the address to copy', () => {
+  for (const ua of [UA.iosHomeScreen, UA.iosSafari]) {
+    const env = portalWindow(ua)
+    assert.equal(env.os, 'ios')
+    assert.equal(env.otherApp, true, ua)
+    // no getInstalledRelatedApps on iOS: the referrer alone
+    assert.equal(guideKind(env), 'otherApp', ua)
+    assert.equal(shouldNudge('otherApp', env, 'login', {}), true)
+    assert.equal(openInBrowser(env, LITE), null, ua)
+  }
+  // an iPad's home-screen app (it reports a Mac)
+  assert.equal(guideKind(detect({ ua: UA.ipad, touchPoints: 5, standalone: true, fromOutside: true })), 'otherApp')
+})
+
+test('U-IN-09 not when the browser says Lite\'s own app is installed, nor while it is still asked', () => {
+  const env = portalWindow(UA.androidChrome)
+  assert.equal(guideKind(env, { ownInstalled: true }), 'none')
+  assert.equal(guideKind(env, { ownInstalled: null }), 'none')
+  assert.equal(shouldNudge('otherApp', env, 'home', {}, Date.now(), true), false)
+})
+
+test('U-IN-10 not in Lite\'s own app (referrer inside Lite, another site, none), not in a browser tab, the wrapper or a computer', () => {
+  const inside = (referrer) => detect({ ua: UA.androidChrome, standalone: true, fromOutside: cameFromOutside(referrer, `${SITE}/lite/chat`, '/lite') })
+  for (const r of [`${SITE}/lite/login`, 'https://accounts.google.com/', '']) {
+    assert.equal(inside(r).otherApp, false, r)
+    assert.equal(guideKind(inside(r), { ownInstalled: false }), 'none', r)
+  }
+  // a browser tab that the portal forwarded (not an app window): the usual offers
+  const tab = detect({ ua: UA.androidChrome, fromOutside: true })
+  assert.equal(tab.otherApp, false)
+  assert.equal(guideKind(tab, { ownInstalled: false }), 'menu')
+  assert.equal(guideKind(tab, { canPrompt: true, ownInstalled: false }), 'prompt')
+  assert.equal(guideKind(detect({ ua: UA.iosSafari, fromOutside: true })), 'ios')
+  // the Android wrapper and the desktop app are ours; a computer's app window is not the phone setting's
+  assert.equal(guideKind(detect({ ua: UA.wrapper, standalone: true, fromOutside: true })), 'none')
+  assert.equal(guideKind(detect({ ua: UA.macChrome, desktopApp: true, standalone: true, fromOutside: true })), 'none')
+  assert.equal(guideKind(detect({ ua: UA.macChrome, standalone: true, fromOutside: true })), 'none')
+})
+
+test('U-IN-11 the portal\'s window: 「나중에」 7 days, 「다시 보지 않기」 for good — the app window\'s own "installed" mark does not count', () => {
+  const now = Date.parse('2026-12-03T09:00:00+09:00')
+  const env = portalWindow(UA.androidChrome)
+  const later = answered({}, 'later', now)
+  assert.equal(shouldNudge('otherApp', env, 'home', later, now + 6 * 86_400_000), false)
+  assert.equal(shouldNudge('otherApp', env, 'home', later, now + 7 * 86_400_000 + 1), true)
+  assert.equal(shouldNudge('otherApp', env, 'login', answered(later, 'never', now), now + 400 * 86_400_000), false)
+  // opened as an app before (that was the portal's window): still offered
+  assert.equal(shouldNudge('otherApp', env, 'home', { installedAt: now - 86_400_000 }, now), true)
+})
+
+test('U-IN-12 only the first start in a window decides — Lite\'s own app back from the portal\'s desktop view stays Lite\'s', () => {
+  const at = { here: `${SITE}/lite/`, base: '/lite' }
+  // the first start: the referrer decides
+  assert.equal(windowStart(null, { ...at, referrer: PORTAL }), 'outside')
+  assert.equal(windowStart(null, { ...at, referrer: `${SITE}/lite/login` }), 'inside')
+  assert.equal(windowStart(null, { ...at, referrer: '' }), 'inside')
+  // later starts keep it: Lite's own app window that went to the portal and came back to /lite/ …
+  assert.equal(windowStart('inside', { ...at, referrer: PORTAL }), 'inside')
+  // … and the portal's window after a reload or a sign-in through another site
+  assert.equal(windowStart('outside', { ...at, referrer: 'https://accounts.google.com/' }), 'outside')
+  assert.equal(windowStart('outside', { ...at, referrer: '' }), 'outside')
+  // anything else kept there is no answer
+  assert.equal(windowStart('1', { ...at, referrer: '' }), 'inside')
+})
+
+test('U-IN-13 asking the browser: an answer, or none — no API, a failure, or no answer within the wait', async () => {
+  assert.equal(RELATED_WAIT_MS, 2500)
+  const nav = (fn) => ({ getInstalledRelatedApps: fn })
+  assert.deepEqual(await askInstalled(nav(async () => [{ platform: 'webapp', url: '/lite/manifest.webmanifest' }])), { answered: true, related: true })
+  assert.deepEqual(await askInstalled(nav(async () => [])), { answered: true, related: false })
+  assert.deepEqual(await askInstalled({}), { answered: false, related: false }) // iPhone: no such API
+  assert.deepEqual(await askInstalled(null), { answered: false, related: false })
+  assert.deepEqual(await askInstalled(nav(() => Promise.reject(new Error('not allowed')))), { answered: false, related: false })
+  assert.deepEqual(await askInstalled(nav(() => { throw new Error('not here') })), { answered: false, related: false })
+  assert.deepEqual(await askInstalled(nav(async () => undefined)), { answered: false, related: false })
+  // never settles: given up after the wait (here 40 ms)
+  const t0 = Date.now()
+  assert.deepEqual(await askInstalled(nav(() => new Promise(() => {})), 40), { answered: false, related: false })
+  assert.ok(Date.now() - t0 >= 35, 'waited')
+  // an answer in time wins over the wait
+  assert.deepEqual(await askInstalled(nav(() => new Promise((r) => setTimeout(() => r([]), 5))), 200), { answered: true, related: false })
+})
+
+test('U-IN-14 a stale "installed" mark goes when Chrome on Android answers "not installed" — not in Lite\'s own app window', () => {
+  const no = { answered: true, related: false }
+  const tab = detect({ ua: UA.androidChrome })
+  assert.equal(staleInstalledMark(no, tab), true) // the Chrome tab the card sends people to
+  assert.equal(staleInstalledMark(no, portalWindow(UA.androidChrome)), true) // the portal's window marked it
+  // Lite's own app window: it is installed, whatever the answer
+  assert.equal(staleInstalledMark(no, detect({ ua: UA.androidChrome, standalone: true })), false)
+  assert.equal(staleInstalledMark(no, detect({ ua: UA.wrapper })), false)
+  // installed, or no answer: keep it
+  assert.equal(staleInstalledMark({ answered: true, related: true }, tab), false)
+  assert.equal(staleInstalledMark({ answered: false, related: false }, tab), false)
+  // only Chrome on Android answers for this reliably
+  assert.equal(staleInstalledMark(no, detect({ ua: UA.samsung })), false)
+  assert.equal(staleInstalledMark(no, detect({ ua: UA.iosSafari })), false)
+  assert.equal(staleInstalledMark(no, detect({ ua: UA.macChrome })), false)
 })
 
 function pick(e) { return { os: e.os, browser: e.browser, inapp: e.inapp, appMode: e.appMode } }

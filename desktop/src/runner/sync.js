@@ -22,10 +22,12 @@ const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const { spawn } = require('node:child_process')
-const { EventEmitter } = require('node:events')
 const G = require('./git')
+// (the round's engine — link answers, locks, the token kept out of logs, the folder's address — is shared with the working copies: upload.js)
+const { Uploader } = require('./upload')
 const SHAPES = require('./secret-shapes.json')
 const PLACES = require('./kit-places.json')
+const RS = require('./runSettings')
 
 const GROUPS = ['gitignore', 'secret', 'personal', 'rebuildable', 'large', 'structure']
 const LOCAL_MS = 120_000
@@ -179,9 +181,16 @@ function assignmentHit(line, s) {
   const m = ASSIGN.exec(line)
   if (!m) return false
   let v = m[1].trim()
+  // (a string literal with a prefix — Python's b'…' · r'…' · f'…' — is a quoted value too)
+  const pre = /^[bBrRuUfF]{1,2}(?=['"])/.exec(v)
+  if (pre) v = v.slice(pre[0].length)
   const q = v[0]
   if ((q === '"' || q === "'") && v.lastIndexOf(q) > 0) v = v.slice(1, v.lastIndexOf(q))
-  else { const hash = v.indexOf(' #'); if (hash >= 0) v = v.slice(0, hash).trim() }
+  else {
+    const hash = v.indexOf(' #'); if (hash >= 0) v = v.slice(0, hash).trim()
+    // (a line of code — a call or an index: `mar = OxmlElement('w:tcMar')` in a script — is not a value)
+    if (/^[A-Za-z_][\w.]*\s*[([]/.test(v)) return false
+  }
   if (v.length < (s.minLength || 20) || /\s/.test(v)) return false
   if ('/.~$%<{'.includes(v[0]) || v.includes('://') || v.includes('${')) return false
   const classes = [/[a-z]/, /[A-Z]/, /[0-9]/].filter((r) => r.test(v)).length
@@ -203,7 +212,8 @@ function shapeHits(rules, text) {
 const looksBinary = (buf) => buf.subarray(0, 8000).includes(0)
 
 // ---------- agent assets (kit-places.json) ----------
-// glob: '/'-separated, '*' inside one name, '**' any number of folders
+// glob: '/'-separated, '*' inside one name, '**' any number of folders; a path's names in any case, without the dots and spaces Windows
+// drops from a name's end (macOS and Windows: `.Claude/Skills` is .claude/skills — runSettings.js fold, the server's kit.js matchGlob)
 function segMatch(pat, s) {
   if (!pat.includes('*')) return pat === s
   const parts = pat.split('*')
@@ -214,8 +224,8 @@ function segMatch(pat, s) {
   return s.length - last.length >= at && s.endsWith(last)
 }
 function globMatch(glob, rel) {
-  const g = String(glob).split('/')
-  const p = String(rel).split('/')
+  const g = String(glob).toLowerCase().split('/')
+  const p = String(rel).split('/').map((n) => n.toLowerCase().replace(/[. ]+$/, ''))
   const m = (gi, pi) => {
     if (gi === g.length) return pi === p.length
     if (g[gi] === '**') { for (let k = pi; k <= p.length; k++) if (m(gi + 1, k)) return true; return false }
@@ -248,7 +258,7 @@ function kitName(place, rel) {
   const segs = rel.split('/')
   if (place.name === 'dir') return segs[segs.length - 2] || segs[segs.length - 1]
   if (place.name === 'command') {
-    const under = place.base && rel.startsWith(`${place.base}/`) ? rel.slice(place.base.length + 1) : segs[segs.length - 1]
+    const under = place.base && rel.toLowerCase().startsWith(`${place.base.toLowerCase()}/`) ? rel.slice(place.base.length + 1) : segs[segs.length - 1]
     return under.replace(/\.[^./]+$/, '').split('/').join(':')
   }
   return segs[segs.length - 1]
@@ -256,6 +266,18 @@ function kitName(place, rel) {
 // a JSON settings file runs something only when one of runsKeys (dotted) is there and not empty (kit-places.json); unreadable: as the place says
 const filled = (v) => v != null && v !== '' && v !== false && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)
 async function runsOf(root, rel, place) {
+  // (a skill · command · agent whose front matter names a key that runs things — runSettings.js frontRuns, the server's badge too)
+  // (its head, as the run reads it: a front matter that does not end there counts)
+  if (place.frontRuns) {
+    let fh
+    try {
+      fh = await fsp.open(path.join(root, ...rel.split('/')), 'r')
+      const { size } = await fh.stat()
+      const buf = Buffer.alloc(Math.min(size, RS.HEAD_MAX))
+      const { bytesRead } = await fh.read(buf, 0, buf.length, 0)
+      if (RS.frontRuns(buf.subarray(0, bytesRead).toString('utf8'), { truncated: size > bytesRead }).length) return true
+    } catch { /* unreadable: as the place says */ } finally { await fh?.close().catch(() => {}) }
+  }
   if (!place.runs || !Array.isArray(place.runsKeys)) return !!place.runs
   try {
     const st = await fsp.stat(path.join(root, ...rel.split('/')))
@@ -328,7 +350,56 @@ async function pool(items, n, fn) {
 
 // git's own control files a folder may carry: a submodule list, LFS's settings (its lfs.url would name where git sends requests)
 const CONTROL = new Set(['.gitmodules', '.lfsconfig'])
-const baseName = (rel) => String(rel).split('/').pop().toLowerCase()
+// (a name as Windows and a Mac read it: case aside, trailing dots and spaces dropped — '.LFSCONFIG.' is .lfsconfig there)
+const baseName = (rel) => String(rel).split('/').pop().trim().toLowerCase().replace(/[. ]+$/, '')
+// what a file is now, beyond its size: the same name with other bytes of the same size (its modification time), or another file renamed
+// into its place (its inode), is not the file that was shown. Not its change time: a tag, a permission or a cloud app's own attributes
+// change that alone, and the bytes are the same
+const stampOf = (st) => `${st.size}:${st.ino}:${st.mtimeMs}`
+const fingerprintOf = (rels, stamps) => crypto.createHash('sha256').update(rels.map((r) => `${r}\0${stamps.get(r)}`).join('\n')).digest('hex')
+// the paths alone (a person's yes in the system dialog: what goes up is that list of files — their bytes may be saved meanwhile)
+const listPrintOf = (rels) => crypto.createHash('sha256').update(rels.join('\n')).digest('hex')
+// the files a scan kept, as they are now (each a plain file, never a link) → their fingerprint, or null when one is no longer a plain file
+async function restamp(root, rels) {
+  const stamps = new Map()
+  for (const rel of rels) {
+    let st
+    try { st = await fsp.lstat(path.join(root, ...rel.split('/'))) } catch { return null }
+    if (st.isSymbolicLink() || !st.isFile()) return null
+    stamps.set(rel, stampOf(st))
+  }
+  return fingerprintOf(rels, stamps)
+}
+// what a snapshot recorded of the files it read (the shadow index's own stat: `ls-files --debug`) against a scan's (stats) → true when
+// each is the same file: its size, its inode (git keeps 32 bits; none on Windows) and its modification second
+async function indexMatches(gitDir, rels, stats) {
+  const out = await shadowGit(gitDir, null, ['ls-files', '-z', '--debug'])
+  const seen = new Map()
+  const parts = out.split('\0')
+  let name = parts[0]
+  for (let i = 1; i < parts.length && name; i++) {
+    const lines = parts[i].split('\n')
+    const block = lines.slice(0, 5).join('\n')
+    const num = (re) => { const m = re.exec(block); return m ? m[1] : null }
+    seen.set(nfc(name), { mtime: num(/mtime: (\d+):/), ino: num(/ino: (\d+)/), size: num(/size: (\d+)/) })
+    name = lines.slice(5).join('\n')
+  }
+  for (const rel of rels) {
+    const x = seen.get(rel)
+    const st = stats.get(rel)
+    if (!x || !st || !sameIndexed(x, st)) return false
+  }
+  return true
+}
+// one file as the shadow index recorded it ({size, ino, mtime} as git prints them) against a scan's lstat ({size, ino, mtimeMs})
+function sameIndexed(x, st) {
+  if (Number(x.size) !== st.size % 4294967296) return false
+  // (an inode past 2^53 has lost its low bits as a Number — FUSE mounts, overlayfs: git's is not compared with it then)
+  if (x.ino !== '0' && st.ino <= Number.MAX_SAFE_INTEGER && Number(x.ino) !== st.ino % 4294967296) return false
+  // (whole seconds; a time a hair before the next second can round up to it as milliseconds)
+  const sec = Math.floor(st.mtimeMs / 1000)
+  return Number(x.mtime) === sec || (Number(x.mtime) === sec - 1 && st.mtimeMs % 1000 === 0)
+}
 
 // the files under a folder the person brought back in (one the folder's .gitignore or the app's rebuildable group had left out as a whole)
 async function walk(root, relDir, cb, depth = 0) {
@@ -365,6 +436,8 @@ async function scan(root, { gitDir, rules = compileRules(), places = PLACES, inc
   const excluded = Object.fromEntries(GROUPS.map((g) => [g, { count: 0, samples: [] }]))
   const leave = (g, rel) => { const e = excluded[g]; e.count++; if (e.samples.length < SAMPLES) e.samples.push(rel) }
   const files = new Map() // rel → size
+  const stamps = new Map() // rel → what the file is (stampOf)
+  const stats = new Map() // rel → {size, ino, mtimeMs} (a snapshot's own record is compared with it — indexMatches)
   const decided = new Set() // (a path the person named and a folder of theirs may both bring the same file: it is judged once)
   const consider = async (rel, { lifted = '' } = {}) => {
     if (out(rel) || decided.has(rel)) return
@@ -384,6 +457,8 @@ async function scan(root, { gitDir, rules = compileRules(), places = PLACES, inc
     if (!st.isFile()) return
     if (st.size > rules.limits.largeFileBytes && !asked(rel)) return leave('large', rel)
     files.set(rel, st.size)
+    stamps.set(rel, stampOf(st))
+    stats.set(rel, { size: st.size, ino: st.ino, mtimeMs: st.mtimeMs })
   }
   // A folder git shows as one left-out entry is one a pattern names (dist/ in the folder's .gitignore, node_modules/ of the app's); any
   // other (git did not list what is in it) is looked into, so each file is counted under its own reason
@@ -479,7 +554,10 @@ async function scan(root, { gitDir, rules = compileRules(), places = PLACES, inc
     flagged, flaggedIncluded: flaggedIn, kit, warnings,
   }
   const report = { files: kept.length, bytes, excluded: Object.fromEntries(GROUPS.map((g) => [g, excluded[g].count])), flagged: flaggedFiles.size - flaggedIn, flaggedIncluded: flaggedIn }
-  return { preview, files: kept, report, flaggedIn, flaggedPaths: [...flaggedFiles] }
+  // (what exactly would go up — each path with its size, inode and modification time: a look and a later upload compare it, runner/tools.js
+  // · bind)
+  const fingerprint = fingerprintOf(kept, stamps)
+  return { preview, files: kept, report, flaggedIn, flaggedPaths: [...flaggedFiles], fingerprint, listPrint: listPrintOf(kept), stats }
 }
 
 // what the server would refuse for its size (secret-shapes.json limits: one push · the snapshot's whole tree) → 'too_big' | 'too_many' | null
@@ -566,52 +644,38 @@ function uploadQuestion({ files = 0, bytes = 0, folderName = '', host = '', repo
 const stopState = (why) => (why === 'paused' ? 'paused' : 'blocked')
 // store: this server's and this person's entries in the app's settings (settings.folderStore) — the only place a path is kept.
 // send(msg): the link to the server (runner/link.js). Events: 'state' (list()).
-class FolderSync extends EventEmitter {
+class FolderSync extends Uploader {
   constructor({ dataDir, server, userId, store, send = () => false, device = {}, user = () => null, log = () => {}, rules = compileRules(), places = PLACES,
     askMs = ASK_MS, takeMs = TAKE_MS } = {}) {
-    super()
-    this.server = String(server || '').replace(/\/+$/, '')
+    super({ server, send, log, prefix: 'sync:', key: 'folderId', askMs })
     this.userId = String(userId || '')
     this.dataDir = path.resolve(dataDir)
     // <data>/sync/<server10>/<person>/<folderId>.git — and that person's own scratch repository for previews
     this.root = path.join(this.dataDir, 'sync', serverKey(this.server), personKey(this.userId))
     this.store = store
-    this.sendFn = send
     void device
     this.userFn = user
-    this.logFn = log
     this.rules = rules
     this.places = places
-    this.askMs = askMs
     this.takeMs = takeMs
     this.picks = new Map()
-    this.waiters = new Set()
-    this.locks = new Map()
     this.busy = new Set()
-    this.secrets = new Set()
-    this.connected = false
     this.other = false
-    this.stopped = false
   }
 
-  log(...a) { let s = a.join(' '); for (const t of this.secrets) if (t) s = s.split(t).join('***'); this.logFn(s) }
   changed() { this.emit('state', this.list()) }
-  handles(msg) { return typeof msg?.type === 'string' && msg.type.startsWith('sync:') }
   // the link is up: the server says who this desktop is signed in as — another person than the one these folders are for stops them
   linkUp(user) {
-    this.connected = true
+    super.linkUp()
     this.other = !!(user?.id && this.userId && String(user.id) !== this.userId)
     this.changed()
   }
   linkDown() {
-    this.connected = false
-    for (const w of [...this.waiters]) w.done({ why: 'offline' })
+    super.linkDown()
     this.changed()
   }
   stop() {
-    this.stopped = true
-    this.connected = false
-    for (const w of [...this.waiters]) w.done({ why: 'stopped' })
+    super.stop()
     this.picks.clear()
   }
   gitDirOf(folderId) { return path.join(this.root, `${folderId}.git`) }
@@ -626,29 +690,10 @@ class FolderSync extends EventEmitter {
     this.store.put({ ...e, ...patch })
     this.changed()
   }
-  // one thing at a time per folder
-  locked(key, fn) {
-    const prev = this.locks.get(key) || Promise.resolve()
-    const run = prev.catch(() => {}).then(fn)
-    const tail = run.catch(() => {})
-    this.locks.set(key, tail)
-    tail.then(() => { if (this.locks.get(key) === tail) this.locks.delete(key) })
-    return run
-  }
-  // a message to the server and its answer (one of `types`, or sync:refused) for that folder
-  ask(msg, types, ms = this.askMs) {
-    return new Promise((resolve) => {
-      const w = { folderId: String(msg.folderId), types: new Set([...types, 'sync:refused']) }
-      w.done = (m) => { clearTimeout(w.timer); this.waiters.delete(w); resolve(m) }
-      w.timer = setTimeout(() => w.done({ why: 'timeout' }), ms)
-      this.waiters.add(w)
-      if (this.stopped || !this.sendFn(msg)) w.done({ why: 'offline' })
-    })
-  }
   // what the server sends on the link (sync:bound · token · taken · behind · refused · unbound)
   handle(msg) {
     const id = String(msg?.folderId || '')
-    for (const w of this.waiters) if (w.folderId === id && w.types.has(msg.type)) { w.done(msg); return }
+    if (this.answer(msg)) return
     // (an answer that came after its wait, or the server's own word)
     if (msg.type === 'sync:refused') this.mark(id, { state: stopState(msg.why), why: String(msg.why || 'refused'), paths: pathsOf(msg.paths) })
     else if (msg.type === 'sync:taken') this.mark(id, { state: 'synced', why: null, paths: [], taken: this.store.get(id)?.head || null })
@@ -675,6 +720,8 @@ class FolderSync extends EventEmitter {
     // (what this first look flagged: the page may later send those files as left out by name — then no scan reads them again, and the
     // dialog before the upload still counts them — bind)
     p.flagged = s.flaggedPaths
+    // (what this first look would upload — a proposal from the chat compares the upload's own look with it: runner/tools.js)
+    p.seen = { files: s.report.files, bytes: s.report.bytes, fingerprint: s.fingerprint }
     return { pickId, label, preview: s.preview }
   }
   async preview(pickId, { include = [], exclude = [] } = {}) {
@@ -707,8 +754,11 @@ class FolderSync extends EventEmitter {
   }
 
   // the first upload: the person's yes (confirm — main's system dialog), the server's source row (sync:bind), then one round
+  // strict (a chat's card — runner/tools.js): the yes was for the files as they were shown, each one; else (the system dialog) for that
+  // list of files — saved meanwhile they still go, one added or gone stops it. The pick stays until it went up: a 'changed' (or any
+  // other end) may be pressed again
   // → {ok:true, folderId, pushed:{files, bytes}} | {ok:false, why}
-  async bind({ pickId, folderId, folderName = '', include = [], exclude = [] } = {}, { confirm } = {}) {
+  async bind({ pickId, folderId, folderName = '', include = [], exclude = [] } = {}, { confirm, strict = false } = {}) {
     if (this.stopped) return { ok: false, why: 'stopped' }
     if (this.other) return { ok: false, why: 'other_user' }
     const p = this.picks.get(String(pickId || ''))
@@ -729,20 +779,21 @@ class FolderSync extends EventEmitter {
       const going = new Set(s.files)
       const flaggedOut = new Set([...(p.flagged || []), ...s.flaggedPaths].filter((r) => !going.has(r))).size
       let yes = false
-      try { yes = typeof confirm === 'function' && (await confirm({ files: s.report.files, bytes: s.report.bytes, folderName: String(folderName || p.label).slice(0, 120), label: p.label, report: s.report, flaggedIn: s.flaggedIn, flaggedOut })) === true } catch { yes = false }
+      try { yes = typeof confirm === 'function' && (await confirm({ fingerprint: s.fingerprint, files: s.report.files, bytes: s.report.bytes, folderName: String(folderName || p.label).slice(0, 120), label: p.label, report: s.report, flaggedIn: s.flaggedIn, flaggedOut })) === true } catch { yes = false }
       if (!yes) return { ok: false, why: 'cancelled' }
       const b = await this.ask({ type: 'sync:bind', folderId, label: p.label }, ['sync:bound'])
       if (b.type !== 'sync:bound') return { ok: false, why: String(b.why || 'refused') }
       this.store.put({ folderId, path: p.dir, label: p.label, include: inc, exclude: exc, sourceId: b.sourceId || null, branch: b.branch || null, state: 'synced', boundAt: new Date().toISOString() })
-      this.picks.delete(String(pickId))
       this.changed()
-      const r = await this.round(folderId)
+      // (what goes up is what the person said yes to: the round finds the same files — as they were, for a card — else nothing goes up)
+      const r = await this.round(folderId, { expect: strict ? { fingerprint: s.fingerprint } : { paths: s.listPrint } })
       if (!r.ok) {
         // nothing of it stays: the page deletes the folder it made, the server its source row
         await this.ask({ type: 'sync:unbind', folderId }, ['sync:unbound'], 5000).catch(() => {})
         this.forget(folderId)
         return { ok: false, why: r.why }
       }
+      this.picks.delete(String(pickId))
       return { ok: true, folderId, pushed: r.pushed, ...(r.pending ? { pending: true } : {}) }
     })
   }
@@ -756,7 +807,9 @@ class FolderSync extends EventEmitter {
   }
 
   // one round: scan → the token → fetch → snapshot → push → the server takes it (sync:pushed → sync:taken · behind · refused)
-  async round(folderId) {
+  // expect (the first upload — bind): what the person said yes to — {fingerprint} (a card: each file as it was) or {paths} (the system
+  // dialog: that list of files); a scan or a snapshot that finds otherwise ends the round before anything is pushed ('changed')
+  async round(folderId, { expect = null } = {}) {
     const e = this.store.get(folderId)
     if (!e) return { ok: false, why: 'not_bound' }
     if (!this.connected) return { ok: false, why: 'offline' }
@@ -766,8 +819,16 @@ class FolderSync extends EventEmitter {
       let st = null
       try { st = await fsp.stat(e.path) } catch { /* moved or deleted */ }
       if (!st?.isDirectory()) { this.mark(folderId, { state: 'missing', why: 'folder_missing' }); return { ok: false, why: 'folder_missing' } }
+      // the folder is still where it was picked: its real path the same (a folder on its way renamed, or replaced by a link, leads elsewhere —
+      // not followed)
+      if (!(await this.stillAt(e.path))) {
+        if (expect) return { ok: false, why: 'changed' }
+        // (there is a folder at that path, but it is reached through a link now — a cloud app that moved it and left a link behind)
+        this.mark(folderId, { state: 'missing', why: 'moved' }); return { ok: false, why: 'moved' }
+      }
       const gitDir = this.gitDirOf(folderId)
       const s = await this.scanOf(e.path, gitDir, e.include, e.exclude)
+      if (expect && (expect.fingerprint ? s.fingerprint !== expect.fingerprint : s.listPrint !== expect.paths)) return { ok: false, why: 'changed' }
       const big = tooBig(this.rules, s.report)
       if (big) { this.mark(folderId, { state: 'blocked', why: big }); return { ok: false, why: big } }
       const t = await this.ask({ type: 'sync:token', folderId }, ['sync:token'])
@@ -776,7 +837,7 @@ class FolderSync extends EventEmitter {
         if (!['offline', 'timeout', 'stopped'].includes(why)) this.mark(folderId, { state: stopState(why), why })
         return { ok: false, why }
       }
-      this.secrets.add(t.token)
+      this.secret(t.token)
       const url = this.urlOf(t)
       const branch = String(t.branch || e.branch || '')
       G.checkRef(branch)
@@ -786,6 +847,10 @@ class FolderSync extends EventEmitter {
       const person = this.userFn() || {}
       const author = { name: t.person?.name || person.name || 'Process GPT Lite', email: t.person?.email || `${this.userId || 'desktop'}@users.pgpt-lite.local` }
       const snap = await snapshot(e.path, gitDir, { files: s.files, parent, author, message: SNAPSHOT_MESSAGE })
+      // (and still so after the snapshot read them: the folder where it was; for a card, each file as it was — on the disk now, and as the
+      // snapshot itself recorded what it read (git's index: inode, size, time — a folder above swapped while it read and swapped back)
+      if (expect && !(await this.stillAt(e.path))) return { ok: false, why: 'changed' }
+      if (expect?.fingerprint && ((await restamp(e.path, s.files)) !== expect.fingerprint || !(await indexMatches(gitDir, s.files, s.stats)))) return { ok: false, why: 'changed' }
       const pushed = { files: s.report.files, bytes: s.report.bytes }
       // nothing new, and the server already took what is on the branch
       if (!snap.changed && (!tip || tip === e.taken)) {
@@ -812,11 +877,9 @@ class FolderSync extends EventEmitter {
       this.changed()
     }
   }
-  urlOf(t) {
-    const u = String(t.url || t.path || '')
-    return G.checkUrl(u.startsWith('/') ? `${this.server}${u}` : u)
+  async stillAt(dir) {
+    try { return samePath(nfc(await fsp.realpath(dir)), dir) } catch { return false }
   }
-
   // 「연결 끊기」: the server's source row, then this computer's record and shadow repository — the picked folder and the Lite folder
   // stay as they are
   async unbind(folderId) {
@@ -837,5 +900,5 @@ class FolderSync extends EventEmitter {
   }
 }
 
-module.exports = { FolderSync, scan, snapshot, fetchServer, pushHead, ensureShadow, shadowGit, compileRules, groupOf, shapeHits, assignmentHit, frontMatter, globMatch, kitOf, uploadQuestion,
-  patternsOf, serverKey, setTap, ALLOWED, GROUPS }
+module.exports = { FolderSync, sameIndexed, scan, snapshot, fetchServer, pushHead, ensureShadow, shadowGit, compileRules, groupOf, shapeHits, assignmentHit, frontMatter, globMatch, kitOf, uploadQuestion,
+  patternsOf, serverKey, personKey, looksBinary, setTap, ALLOWED, GROUPS }

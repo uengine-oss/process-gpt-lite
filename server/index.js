@@ -1,5 +1,9 @@
+import * as SO from './lib/sendOnce.js'
 import express from 'express'
 import { apiHeaders } from './lib/apiHeaders.js'
+import { refuseAgentBrowser, guardUpgrades, fromAgentBrowser } from './lib/agentBrowserGuard.js'
+import { ownOrigins } from './lib/liteOwn.js'
+import { noteSignInMail } from './lib/mailCode.js'
 import nodeFs from 'node:fs'
 import nodePath from 'node:path'
 import path from 'node:path'
@@ -8,12 +12,22 @@ import { config } from './config.js'
 import { q, sessionFor, refresh, userFromJwt, isMember, isMemberEmail, normEmail } from './lib/supa.js'
 import { subscribe, emit, poll, lastSeq } from './lib/bus.js'
 import { mainThread, getThread, addMessage, setThreadStatus } from './lib/store.js'
-import { runTurn, delegate, stopTurns, onceTurn } from './lib/agent.js'
+import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.js'
 import { turnRoutes } from './lib/turnPlan.js'
+import { projectNoteRoutes } from './routes/projectNote.js'
+// 답을 공유(대화방 · 사람 · 문서) · 대화를 프로젝트로(확인 카드 · 템플릿 추천) — routes/answers.js
+import { answerRoutes } from './routes/answers.js'
+// 대화를 프로젝트로 옮기기(lib/conversationMove.js): GET · POST /conversations/:cid/move, …/move/undo, …/move/offer, …/place
+import { conversationMoveRoutes } from './routes/conversationMove.js'
+import { placeOf as movedPlaceOf } from './lib/conversationMove.js'
+import { searchMessages } from './lib/search.js'
 import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
 import * as vault from './lib/vault.js'
 import * as browser from './lib/browser.js'
 import * as browserRemote from './lib/browserRemote.js'
+import * as browserWhere from './lib/browserWhere.js'
+import * as browserLease from './lib/browserLease.js'
+import { every as repeatEvery } from './lib/every.js'
 import { listSchedules, deleteSchedule, ontoTimer, startScheduleTicker } from './lib/scheduler.js'
 import { generatePanel, revisePanel, savePanelData, proxyFetch } from './lib/panels.js'
 import { chat } from './lib/llm.js'
@@ -31,6 +45,8 @@ import { mountFolders } from './mcp/folders.js'
 import { folderRoutes } from './routes/folders.js'
 import { filingRoutes } from './routes/filing.js'
 import { localAgentRoutes } from './routes/localAgents.js'
+import { pcToolRoutes, pcProposalRoutes } from './routes/pcProposals.js'
+import { startSweeper as startPcProposalSweep } from './lib/localAgents/pcTools.js'
 import { startLocalAgents, steerFromThread } from './lib/localAgents/steps.js'
 import { send as chatToLocal } from './lib/localAgents/chat.js'
 import { gitAccess } from './lib/localAgents/devices.js'
@@ -40,6 +56,7 @@ import * as webpush from './lib/webpush.js'
 import * as TF from './lib/folders/threadFolders.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
+import { sheetPanelRoutes } from './routes/sheetPanels.js'
 import { teamRoutes } from './routes/team.js'
 import { contextRoutes } from './routes/context.js'
 import { teamActivityRoutes } from './routes/teamActivity.js'
@@ -54,11 +71,13 @@ import { improveRoutes } from './routes/improve.js'
 import { billingRoutes } from './routes/billing.js'
 import { backofficeRoutes } from './routes/backoffice.js'
 import { agenticRoutes } from './routes/agentic.js'
+import { guardrailRoutes } from './routes/guardrails.js'
 import { followupRoutes } from './routes/followups.js'
 // 약속 알림: plans agreed in mail and team rooms, reminded when they come (lib/agenda/*)
 import { agendaRoutes } from './routes/agenda.js'
 import { startAgendaTicker } from './lib/agenda/fire.js'
 import { ontologyRoutes } from './routes/ontology.js'
+import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
 import { scenarioMailRoutes } from './routes/scenario-mail.js'
 import { scenarioPurchaseRoutes } from './routes/scenario-purchase.js'
 import { scenarioReleaseRoutes } from './routes/scenario-release.js'
@@ -66,24 +85,37 @@ import { startPlanSync } from './lib/plans/apply.js'
 import { startMeter } from './lib/plans/meter.js'
 import { telegramRoutes } from './routes/telegram.js'
 import { mailReplyRoutes } from './routes/mailReply.js'
+import { mailOutRoutes } from './routes/mailOut.js'
 import { mailAttachmentRoutes } from './routes/mailAttachments.js'
 import { savePrivateCard, saveKindOf } from './lib/mailAttachments.js'
+import { keepVersion, saveCardAs, savedCopyOk, startCopiesGc } from './lib/cardCopies.js'
 import { linkPreviewRoutes } from './routes/linkPreview.js'
 import { enabledFor as linkPreviewOn } from './lib/linkPreview.js'
 import { backgroundRoutes } from './routes/background.js'
 import { profilePictureRoutes, myPicture, rememberGooglePicture } from './routes/profilePicture.js'
 import { signedIn, forget as forgetPerson } from './lib/people.js'
 import { enabledFor as backgroundOn } from './lib/background/service.js'
+import * as journal from './lib/runJournal.js'
+import { journalRoutes } from './routes/journal.js'
 import { isReplyCard } from './lib/mailReply.js'
 import { mountImprove } from './mcp/improve.js'
+import { mountMail } from './mcp/mail.js'
 import { startConstraintSweep } from './lib/improve/service.js'
 import { startStepRetry } from './lib/stepRetry.js'
 import { openFileCard } from './lib/fileCards.js'
 import { startSkillWorker } from './lib/mining/worker.js'
 import { mountPanelApps } from './mcp/panelapps.js'
+// ask_teammate: the person is asked whether to ask a teammate on the messenger (mcp/team.js · lib/askTeammate.js · routes/askTeammate.js)
+import { mountTeam } from './mcp/team.js'
+import { mountModels } from './mcp/models.js'
+import { askTeammateRoutes } from './routes/askTeammate.js'
+// the browser tasks the agent started, for the screen of the app it works in — Process GPT's own chat draws its card from them
+import { agentBrowserRoutes } from './routes/agentBrowser.js'
+import * as askTeammate from './lib/askTeammate.js'
 import { startFolderSteps } from './lib/folders/work.js'
 import { gitRoutes } from './lib/folders/gitHttp.js'
 import { afterPush as afterSyncPush } from './lib/folders/sources.js'
+import { afterPush as afterSeatPush } from './lib/folders/seatLink.js'
 import { startFolderGc } from './lib/folders/gc.js'
 import { retryUnreadCards, reindex as reindexFolder, cardsSoon } from './lib/folders/indexer.js'
 import * as FS from './lib/folders/service.js'
@@ -97,10 +129,14 @@ import * as ASK from './lib/askPerson.js'
 import { running as turnsRunning } from './lib/turns.js'
 import * as team from './lib/team.js'
 import * as workroom from './lib/workroom.js'
-import { saveAttachment } from './lib/attachments.js'
+import { roomSeat } from './lib/folders/rooms.js'
+import { startSeatSweep } from './lib/folders/seats.js'
+import { saveAttachment, pageFiles } from './lib/attachments.js'
 import { openStream } from './lib/sse.js'
 import { resolveLang, withLang, rememberLang, saveLang, L, isEn, asUser } from './lib/lang.js'
 import * as gconnect from './lib/googleConnect.js'
+import { googleAccountRoutes } from './routes/googleAccount.js'
+import { googleConnectRoutes, stateCookie, baseOf, googlePage } from './routes/googleConnect.js'
 import * as googleClient from './lib/googleClient.js'
 import { tenantMiddleware, withTenant, multiTenant, tenantOfAuthUser, forEachTenant } from './lib/tenant.js'
 import { withUsage, featureOf } from './lib/usage.js'
@@ -108,6 +144,9 @@ import * as llmKeys from './lib/llmKeys.js'
 import * as llmUsage from './lib/llmUsage.js'
 
 const app = express()
+// the browser the agent drives on the person's PC is never served here — not the API and its sign-in, not the MCP endpoints, not the
+// ArtCraft apps: every request, ahead of every route (lib/agentBrowserGuard.js)
+app.use(refuseAgentBrowser)
 // ArtCraft web apps (static WebAssembly builds) on this origin: their postMessage bridge only
 // answers a parent page on the same origin. Hashed assets are immutable; index.html is not.
 // the wasm/js are served gzipped (prepared next to them as .gz): VectorCraft's wasm is 70 MB raw, 25 MB gzipped
@@ -134,10 +173,14 @@ app.use('/craft', express.static(config.craftWebRoot, {
 // every /api answer is data: never sniffed, never a page that runs here (lib/apiHeaders.js)
 app.use('/api', apiHeaders)
 app.use('/api/git', gitRoutes())
-// the same for the desktop app's local agents, the one git path the public address serves: a token of one job on one linked desktop, or
-// of one folder a linked desktop uploads (champion folders — after a sync push, what it brought in is checked at once: lib/folders/sources.js)
+// the same for the desktop app's local agents, the one git path the public address serves: a token of one job on one linked desktop, of
+// one folder a linked desktop uploads (champion folders — after a sync push, what it brought in is checked at once: lib/folders/sources.js),
+// or of one variation's working copy on a linked desktop at one epoch and its one-push leftover (variation seats — lib/folders/seatLink.js)
 app.use('/api/local-git', gitRoutes({ device: true, check: (claims, o) => withTenant(claims.tenant, () => gitAccess(claims, o)),
-  after: (claims, folder, commands) => withTenant(claims.tenant, () => afterSyncPush(claims, folder, commands)) }))
+  after: (claims, folder, commands) => withTenant(claims.tenant, () => (claims.scope === 'sync' ? afterSyncPush : afterSeatPush)(claims, folder, commands)) }))
+// the Process GPT tools of a chat run on a person's PC (routes/pcProposals.js — desktop 0.2.8): the run's tool token is the whole of the
+// auth and names the company; a skill's files come in one body (up to 16 MB), ahead of the 2 MB parser below
+app.use('/api/local-agents/tools', pcToolRoutes())
 app.use(express.json({ limit: '2mb' }))
 // English mode (lib/lang.js): a request is in the language its X-PGL-Lang header names (the page sends
 // it on every /api call); auth() below adds the signed-in person's saved language when it is absent.
@@ -154,6 +197,20 @@ app.use(tenantMiddleware())
 // A stray rejected promise (a background job or feed reconnecting while the database restarts or
 // is in recovery mode) is logged, not fatal: the server keeps answering and the job retries later.
 process.on('unhandledRejection', (e) => console.warn('[unhandled]', e?.message || e))
+// the server is stopped (a new pod, a restart): the browser tasks it holds are cut off on their cards — 「끊김 · … — 다시 하기」, never left
+// 「입력 필요」 with a card that answers nothing (lib/browserLease.js, 2026-12-03) — and the run journal's last rows (with those lines) are written
+// — at most three seconds (lib/runJournal.js)
+// (the tasks stop before their cards are read — lib/browser.js interruptHeld; the journal is written beside the cuts, never after the
+// notices: the three seconds are not spent waiting on those)
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.once(sig, () => {
+    const last = Promise.all([
+      browser.interruptHeld({ flush: () => journal.flush() }).catch((e) => console.warn('[browser-lease] stop', String(e?.message || e).slice(0, 80))),
+      journal.flush().catch(() => 0),
+    ])
+    Promise.race([last, new Promise((r) => setTimeout(r, 3000).unref())]).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143))
+  })
+}
 const demoLogin = process.env.PRO_DEMO_LOGIN !== '0'
 
 async function auth(req, res, next) {
@@ -172,7 +229,8 @@ async function auth(req, res, next) {
   req.user = { id: u.id, email: u.email, name: p.name }
   // the auth server's own record of the person (identities, app_metadata): their Google picture (routes/profilePicture.js)
   req.authUser = u
-  req.session = { access_token: jwt }
+  // (authUser: an agent run handed this token keeps its person for Lite's own tools while it lives — lib/agentTokens.js)
+  req.session = { access_token: jwt, authUser: u }
   if (p.hasProfile) rememberLang(u.id, p.lang)
   // header > saved > ko; everything this request starts (agent turns, drafts, timers) keeps it
   req.lang = resolveLang({ header: langAsked(req), saved: p?.lang })
@@ -211,31 +269,14 @@ app.get('/api/config', async (req, res) => {
   ])
   const at = tools || { tools: shape(none(), () => false), via: shape(none()) }
   res.json({ google, googleLogin: google && !config.tenantFromHeader, sso: ssoInfo(), demoLogin, vault: vault.vaultInfo(), craft: craftStatus(), contextRouter: !!config.contextRouterUrl,
-    agentTools: at.tools, agentToolsVia: at.via, transcribe: transcribeHealth() })
+    agentTools: at.tools, agentToolsVia: at.via, transcribe: transcribeHealth(),
+    // this server's own addresses (its public one — a tunnel's when that is it — and the tenant's): the desktop app's agent browser keeps
+    // off them by whichever address the app is connected at (desktop/src/server.js appOriginsOf)
+    appOrigins: ownOrigins() })
 })
 
 // ---------- Google: the installed sign-in, and connecting a signed-in person's account (lib/googleConnect.js) ----------
-const stateCookie = (res, base, state, mode) => {
-  const c = gconnect.cookieFor(base, state, mode)
-  res.cookie(c.name, c.value, { httpOnly: true, sameSite: 'lax', secure: c.secure, maxAge: c.maxAgeMs, path: c.path })
-}
-// (cleared with what it was set with — a clear without the domain is another, host-only cookie)
-const clearStateCookie = (res, base) => {
-  const c = base ? gconnect.cookieFor(base, '', 'phone') : null
-  res.clearCookie(gconnect.STATE_COOKIE, { path: gconnect.cookiePath(), ...(c ? { httpOnly: true, sameSite: 'lax', secure: c.secure } : {}) })
-}
-// the app's address for the page that asked (gateway: its company address, by the Origin header the
-// browser sets, else the one the page says — checked by the same rule)
-const baseOf = (req) => [req.headers.origin, req.body?.origin, req.query?.origin].map((o) => o && gconnect.pageBase(o)).find(Boolean) || (config.tenantFromHeader ? null : gconnect.pageBase())
-// a page of its own for where no app screen can take the person (the server browser, a request gone stale)
-function googlePage(res, { ok, text, status = 200 }) {
-  const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
-  res.status(status).set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Type': 'text/html; charset=utf-8' })
-  res.send(`<!doctype html><html lang="${isEn() ? 'en' : 'ko'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(ok ? L('Google 연결됨', 'Google connected') : L('Google 연결', 'Connect Google'))}</title>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;background:#f5f5f7;color:#1d1d1f">
-<main style="max-width:420px;padding:32px;text-align:center"><p style="font-size:44px;margin:0">${ok ? '✓' : '!'}</p><h1 style="font-size:22px;font-weight:600;margin:12px 0">${esc(ok ? L('Google 에 연결했어요', 'Google is connected') : L('Google 연결을 마치지 못했어요', "Google couldn't be connected"))}</h1>
-<p style="font-size:16px;line-height:1.55;color:#515154">${esc(text)}</p></main></body></html>`)
-}
+// (the state cookie · the page's address · the page of its own: routes/googleConnect.js)
 
 // 「Google로 계속하기」 on an installed Lite (LoginView). Behind the gateway the sign-in is ProcessGPT's (sso).
 app.get('/api/auth/google/start', async (req, res) => {
@@ -246,104 +287,18 @@ app.get('/api/auth/google/start', async (req, res) => {
   const client = config.tenantFromHeader ? null : await googleClient.clientFor()
   if (!client) return res.redirect(`${here}/login`)
   const base = here
-  const { state, verifier } = gconnect.newState({ mode: 'login', tenant: config.tenantId, base, lang: isEn() ? 'en' : 'ko' })
+  // (n: the page's own value for this sign-in, back to it on /auth/done — lib/googleConnect.js loginDoneUrlOf)
+  const { state, verifier } = gconnect.newState({ mode: 'login', tenant: config.tenantId, base, lang: isEn() ? 'en' : 'ko', signIn: gconnect.signInValue(req.query.n) })
   stateCookie(res, base, state, 'login')
   res.redirect(mail.googleAuthUrl(state, { client, redirectUri: gconnect.redirectUriOf(base), verifier }))
 })
 
-// Connect Google for the signed-in person: mode 'browser' (default) in their server browser, 'phone' in this
-// browser (→ {url} of the consent screen, the state cookie set on this response)
-app.post('/api/auth/google/connect', auth, async (req, res) => {
-  try {
-    const mode = req.body?.mode === 'phone' ? 'phone' : 'browser'
-    const base = baseOf(req)
-    if (!base) return res.status(400).json({ error: L('이 주소에서는 Google 연결을 시작할 수 없어요.', "A Google connection can't be started from this address.") })
-    const client = await googleClient.clientFor()
-    if (!client) return res.status(409).json({ error: L('이 회사에는 아직 Google 연결이 설정되지 않았어요. 관리자가 설정 › 시스템 설정 › 회사 Google 연결에 OAuth 클라이언트를 넣어야 해요.', "Google connections aren't set up for this company yet. An administrator has to add the OAuth client in Settings › System › Company Google connection.") })
-    if (mode === 'browser') {
-      const busy = browser.browserBusy(req.user.id)
-      if (busy) return res.status(409).json({ error: L(`서버 브라우저가 지금 다른 작업('${busy}')을 하고 있어요. 그 작업이 끝나거나 멈춘 뒤 다시 연결하거나, 「휴대폰에서 연결」로 연결해 주세요.`, `The server browser is busy with another task ('${busy}'). Connect again when it is done or stopped, or use "Connect on phone".`), busy: true })
-    }
-    const { state, verifier } = gconnect.newState({ mode, userId: req.user.id, tenant: config.tenantId, base, lang: req.lang })
-    const url = mail.googleAuthUrl(state, { client, redirectUri: gconnect.redirectUriOf(base), connectMail: true, verifier, hint: req.user.email })
-    if (mode === 'phone') {
-      stateCookie(res, base, state, mode)
-      return res.json({ url })
-    }
-    const t = await mainThread(req.user.id)
-    const own = (u) => { try { return String(u).startsWith(`${base}/api/auth/google/`) } catch { return false } }
-    try {
-      const { taskId } = await browser.connectGoogle({ userId: req.user.id, threadId: t.id, url, cookie: gconnect.cookieFor(base, state, mode), ours: own })
-      gconnect.setTask(state, taskId)
-      res.json({ taskId, threadId: t.id })
-    } catch (e) {
-      gconnect.dropState(state)
-      throw e
-    }
-  } catch (e) { res.status(e.status || 500).json({ error: e.message }) }
-})
-
-// Where Google comes back: the installed sign-in (mode login), or a connection for the person who started it
-app.get('/api/auth/google/callback', async (req, res) => {
-  let st = null, refused = ''
-  try {
-    st = gconnect.takeState(req.query.state, req.headers.cookie, config.tenantId)
-  } catch (e) {
-    // (no state of ours, or not this browser's: there is nobody to tell but this page)
-    if (!e.st) return googlePage(res, { ok: false, status: 400, text: e.message })
-    st = e.st
-    refused = e.message
-  }
-  clearStateCookie(res, st.base)
-  res.set('Cache-Control', 'no-store')
-  res.set('Referrer-Policy', 'no-referrer')
-  await withLang(st.lang || 'ko', async () => {
-    const fail = (message) => {
-      if (st.mode === 'login') return res.redirect(`${st.base}/login?error=${encodeURIComponent(message)}`)
-      // (a failed try on the phone leaves a server-browser connection that is still waiting alone)
-      if (st.mode === 'browser') {
-        browser.googleConnected(st.userId, { ok: false, error: message }, st.taskId)
-        return res.redirect(gconnect.doneUrlOf(st.base, { error: message, lang: st.lang }))
-      }
-      return res.redirect(`${st.base}/settings/accounts?google_error=${encodeURIComponent(message)}`)
-    }
-    try {
-      if (refused) throw new Error(refused)
-      if (req.query.error) throw new Error(req.query.error === 'access_denied' ? L('Google에서 허용하지 않았어요.', 'Access was not allowed on Google.') : L('Google 로그인에 실패했어요.', 'Google sign-in failed.'))
-      if (typeof req.query.code !== 'string') throw new Error(L('Google 인증 코드가 없어요.', 'There is no Google authorization code.'))
-      const client = await googleClient.clientFor(st.tenant)
-      if (!client) throw new Error(L('이 회사의 Google 연결 설정이 지워졌어요. 관리자에게 알려 주세요.', "This company's Google connection settings were removed. Please tell an administrator."))
-      const { tok, me } = await mail.googleExchange(req.query.code, st.verifier, { client, redirectUri: st.redirectUri })
-      if (st.mode === 'login') {
-        const login = await finishLogin(me.email, me.name)
-        // the Google account's picture: the default picture of who signs in with Google (routes/profilePicture.js)
-        await rememberGooglePicture(login.user.id, me.picture).catch((e) => console.warn('[picture] google', e.message))
-        return res.redirect(`${st.base}/auth/done#${encodeURIComponent(JSON.stringify(login))}`)
-      }
-      const granted = new Set((tok.scope || '').split(' '))
-      if (!granted.has('https://www.googleapis.com/auth/gmail.readonly')) throw new Error(L('메일을 연결하려면 Gmail 읽기 권한이 필요해요. 다시 연결하면서 Gmail을 허용해 주세요.', 'Connecting mail needs permission to read Gmail. Connect again and allow Gmail.'))
-      // the person who started it, in the tenant they started it in — whichever Google account they picked
-      const userId = st.userId
-      const previous = await vault.getSecret(userId, 'oauth', config.google.vaultSite)
-      await vault.putItem(userId, 'oauth', config.google.vaultSite, {
-        username: me.email, access_token: tok.access_token, refresh_token: tok.refresh_token || previous?.refresh_token,
-        expires_at: Date.now() + tok.expires_in * 1000, scope: tok.scope, client_id: client.clientId, tenant: st.tenant,
-      })
-      ensureHubBinding(userId, st.tenant).catch(() => {})
-      await q(`insert into pro_mail_accounts(user_id,provider,address) values ($1,'gmail',$2)
-               on conflict (user_id) do update set provider='gmail', address=$2`, [userId, me.email])
-      onboardConnected(userId, L(`${me.email} 연결됨`, `${me.email} connected`)).catch(() => {})
-      setTimeout(() => asUser(userId, () => mail.pollUser(userId, { announce: true })).catch((e) => console.warn('[mail]', e.message)), 6000)
-      // done on the phone, too, ends a server-browser connection still waiting: the mail is connected
-      browser.googleConnected(userId, { ok: true, email: me.email, via: st.mode }, st.mode === 'browser' ? st.taskId : null)
-      if (st.mode === 'browser') return res.redirect(gconnect.doneUrlOf(st.base, { lang: st.lang }))
-      res.redirect(`${st.base}/settings/accounts?google=connected`)
-    } catch (e) {
-      console.warn('[google connect]', st.mode, e.message)
-      fail(e.message)
-    }
-  })
-})
+// Connect Google for the signed-in person (POST /api/auth/google/connect: 'browser' · 'phone' · 'here' 「Google 연결(로그인한 계정으로)」)
+// and where Google comes back (GET /api/auth/google/callback) — routes/googleConnect.js, with this server's side effects
+app.use('/api', googleConnectRoutes({
+  auth, browser, mainThread, finishLogin, rememberGooglePicture, ensureHubBinding, onboardConnected, fromAgentBrowser,
+  pollMail: (userId) => asUser(userId, () => mail.pollUser(userId, { announce: true })),
+}))
 
 // The server browser's last page after the consent (the card says the rest)
 app.get('/api/auth/google/done', (req, res) => withLang(resolveLang({ header: req.query.lang }), () => {
@@ -376,6 +331,8 @@ app.delete('/api/admin/google-client', auth, adminOnly, async (req, res) => {
 const tenantEmail = async (email) => !config.tenantFromHeader || isMemberEmail(email, config.tenantId)
 app.post('/api/auth/email/start', async (req, res) => {
   if (!(await tenantEmail(req.body.email))) return res.json({ sent: true, demo: demoLogin })
+  // (a sign-in code mailed to this address now: a browser task watching that mailbox does not type it in — lib/mailCode.js)
+  noteSignInMail(req.body.email)
   const r = await fetch(`${config.supabaseUrl}/auth/v1/otp`, {
     method: 'POST', headers: { apikey: config.anonKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: req.body.email, create_user: !config.tenantFromHeader }),
@@ -412,7 +369,7 @@ app.get('/api/me', auth, async (req, res) => {
   // admin: the team and tenant-wide role controls are editable (TeamRoles); otherwise read-only
   // lang: the saved language (null = never chosen); reqLang: the one this request ran in
   // mainLang: the language I speak and read in (meetings, messages); mainLangSet: whether I chose it
-  // ontology: the company's process map is there (Ontological DB connected) — the 루틴 tab opens it, otherwise the routine list
+  // ontology: the company's process map is there (Ontological DB connected) — the 「프로세스」 tab opens it, otherwise the routine list
   const { ontologyEnabled } = await import('./lib/ontology/store.js')
   // features: what this server turns on that the screens follow — the demo scenarios' settings tabs (PRO_SCENARIOS) and
   // 사용량·요금제 (usage limits on — PRO_LLM_KEYS — or PRO_PLAN_SCREEN=1); linkPreview: the company shows link cards (sql/051)
@@ -580,6 +537,10 @@ app.use('/api', folderRoutes(auth))
 // 폴더에 정리: a document that came in, suggested a folder by the judge and filed there (routes/filing.js)
 app.use('/api', filingRoutes(auth))
 app.use('/api', panelAppRoutes(auth))
+// a Home panel bound to a Google sheet: its rows and a new row, with the owner's own Google connection (routes/sheetPanels.js)
+app.use('/api', sheetPanelRoutes(auth))
+// the Google connection and the signed-in account (GET /api/auth/google/status — lib/googleAccount.js)
+app.use('/api', googleAccountRoutes(auth))
 // team sharing and messenger (routes/team.js)
 app.use('/api', teamRoutes(auth))
 app.use('/api', contextRoutes(auth))
@@ -599,17 +560,30 @@ app.use('/api', billingRoutes(auth))
 app.use('/api', backofficeRoutes(auth))
 // Agentic BPM PoC (pgpt-pro/docs/agentic-bpm/plan.md): policies·decisions·approvals·strategy, then the three scenarios
 app.use('/api', agenticRoutes(auth))
+// the browser agent's guardrails: items, changes by administrators (screen · chat card), their evidence (routes/guardrails.js)
+app.use('/api', guardrailRoutes(auth))
 app.use('/api', followupRoutes(auth))
 // 다가오는 약속 · 이건 아니에요 · 캘린더에 추가 · 약속 알림 설정 (routes/agenda.js)
 app.use('/api', agendaRoutes(auth))
+// 팀원에게 물어 채우기: the card's 물어보기 · 아니요 · 다시 묻기, the teammate's form (lib/askTeammate.js)
+app.use('/api', askTeammateRoutes(auth))
 // 프로세스 온톨로지: 메일 이력 + 채팅 핸드오버 → Ontological 의 회사 프로세스 지도, 스냅샷 실행, 고정 · 노화 (lib/ontology)
 app.use('/api', ontologyRoutes(auth))
+// 정식 프로세스(lib/ontology/contracts.md): 레인 설정 · 단계 설정(routes/ontologyLanes.js), Classic 옮기기 · BPMN · 시뮬레이션
+// (routes/ontologyFormal.js — 따로 만드는 중이면 아직 없을 수 있어 그때는 건너뛴다)
+app.use('/api', ontologyLaneRoutes(auth))
+try {
+  const { ontologyFormalRoutes } = await import('./routes/ontologyFormal.js')
+  app.use('/api', ontologyFormalRoutes(auth))
+} catch (e) { if (!(e.code === 'ERR_MODULE_NOT_FOUND' && /Cannot find module '[^']*\/routes\/ontologyFormal\.js'/.test(String(e.message)))) throw e }
 // the ontology's agent steps (orchestration pgpt-pro-onto) and habit questions run here even with PRO_BACKGROUND=0:
 // no other server polls that orchestration, so nothing races for them (PRO_ONTOLOGY_WORKER=0 turns it off)
 import('./lib/ontology/run.js').then((m) => m.startOntologyWorker()).catch((e) => console.warn('[onto-worker]', e.message))
 // the assignees' own CLI agents on their desktops (lib/localAgents, docs/local-agents/design.md): devices, a step's local runs, steering;
 // the desktops' links (WebSocket /api/local-agents/link) and the step worker (orchestration pgpt-pro-local) start with the server below
 app.use('/api', localAgentRoutes(auth))
+// 「스킬을 등록할까요?」 · 「폴더를 올릴까요?」 — the cards of those proposals (only their person presses them)
+app.use('/api', pcProposalRoutes(auth))
 // the demo scenarios (demo outbox mail, purchase with its sweep, release): PRO_SCENARIOS=off leaves them out (config.scenarios)
 if (config.scenarios) {
   app.use('/api', scenarioMailRoutes(auth))
@@ -619,6 +593,8 @@ if (config.scenarios) {
 app.use('/api', telegramRoutes(auth))
 // a mail's Home card: the mail as it arrived, a reply draft, the send on 보내기 (routes/mailReply.js)
 app.use('/api', mailReplyRoutes(auth))
+// a mail the agent wrote for the person: its 「보낼 메일」 card, sent from their own mailbox on 보내기 (routes/mailOut.js)
+app.use('/api', mailOutRoutes(auth))
 // a mail's attachments: opened where they belong (IeumOffice · the viewer · a download) from a private copy, never a public address
 // (routes/mailAttachments.js)
 app.use('/api', mailAttachmentRoutes(auth))
@@ -634,7 +610,10 @@ mountOffice(app)
 app.use('/api', craftLiveRoutes(auth))
 mountFolders(app)
 mountImprove(app)
+mountMail(app)
 mountPanelApps(app)
+mountTeam(app)
+mountModels(app)
 mountConnectors(app)
 app.get('/api/connectors', auth, async (req, res) => {
   const list = await connectorStatus(req.user.id)
@@ -714,6 +693,8 @@ app.post('/api/threads', auth, async (req, res) => {
       // (unless it was renamed meanwhile)
       const [named] = await q(`update pro_threads set title=$2 where id=$1 and title=$3 returning *`, [row.id, title, draft])
       if (named) emit(req.user.id, 'thread', named)
+      // (the project's variation was made under the first words — a template's workspace at once: it takes the name too)
+      if (named) await TF.retitleProject(named, draft).catch((e) => console.warn('[folders] project title', e.message))
     })
     .catch((e) => console.warn('[threads] title', e.message))
 })
@@ -731,6 +712,11 @@ app.use('/api', threadFolderRoutes(auth))
 app.get('/api/threads/:id/rule', auth, async (req, res) => res.json({ rule: await ruleOf(req.user.id, req.params.id).catch(() => null) }))
 // a turn in progress, as the plan card and the progress panel show it (lib/turnPlan.js): the page opened or reloaded mid-turn
 app.use('/api', turnRoutes(auth))
+// 프로젝트 계획(lib/projectNote.js): GET · PUT /threads/:id/note, POST /threads/:id/note/undo, PUT /threads/:id/rule {skill}
+app.use('/api', projectNoteRoutes(auth))
+// 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
+app.use('/api', answerRoutes(auth))
+app.use('/api', conversationMoveRoutes(auth))
 app.delete('/api/threads/:id/rule', auth, async (req, res) => res.json(await removeRule(req.user.id, req.params.id)))
 // 「규칙을 바꿀까요?」 card (a room that has a rule, words judged to set a new one): 「바꾸기」 (choice replace) makes that card hold the new
 // rule; 「이번 작업에만 적용」 (once) keeps the rule and gives the words to the browser task here (lib/agent.js onceTurn)
@@ -742,16 +728,22 @@ app.post('/api/threads/:id/rule/confirm', auth, async (req, res) => {
   emit(req.user.id, 'message', r.message)
   if (r.already) return res.status(409).json({ error: L('이미 고른 카드예요.', 'This card was already answered.') })
   if (choice === 'once') onceTurn({ user: req.user, session: req.session, threadId: req.params.id, text: r.said }).catch((e) => console.warn('[room rule] once', e.message))
+  // 「바꾸기」: the room's work changed — its plan is brought up to date (lib/projectNote.js, in the background; design turnplan §4.2)
+  if (choice === 'replace') {
+    import('./lib/projectNote.js').then((PN) => PN.update({ user: req.user, threadId: req.params.id, from: { messageId: r.message?.id, text: r.said }, reason: L(`사람이 이 방의 규칙(목적)을 바꿨다: 「${String(r.said).slice(0, 300)}」`, `The person changed this room's rule (its purpose): "${String(r.said).slice(0, 300)}"`) }))
+      .catch((e) => console.warn('[project-plan] rule replaced', e.message))
+  }
   res.json({ ok: true, choice })
 })
 app.get('/api/threads/:id/messages', auth, async (req, res) => {
   const t = await getThread(req.user.id, req.params.id)
   if (!t) return res.status(404).end()
-  res.json(await q('select * from pro_messages where thread_id=$1 order by created_at', [t.id]))
+  // (a project's plan is a row of its room but not a chat message: GET /api/threads/:id/note — lib/projectNote.js)
+  res.json(await q(`select * from pro_messages where thread_id=$1 and kind <> 'note' order by created_at`, [t.id]))
 })
 // A file attached in chat (raw body, name in X-File-Name): saved where the agent can read it and
 // in storage for the card and the editor.
-app.post('/api/attachments', express.raw({ type: () => true, limit: '50mb' }), auth, async (req, res) => {
+app.post('/api/attachments', auth, express.raw({ type: () => true, limit: '50mb' }), async (req, res) => {
   try {
     res.json(await saveAttachment(req.user, decodeURIComponent(req.headers['x-file-name'] || 'file'), req.headers['content-type'], req.body, { pages: true }))
   } catch (e) { res.status(e.status || 500).json({ error: e.message }) }
@@ -782,11 +774,23 @@ app.post('/api/threads/:id/messages', auth, async (req, res) => {
   // nothing to send: no words, no file, no dragged file (a composer that once cleared a chip still being checked sent this — PR #45 review)
   const has = (x) => Array.isArray(x) && x.length > 0
   if (!String(req.body?.text ?? '').trim() && !has(req.body?.files) && !has(req.body?.refs)) return res.status(400).json({ error: L('보낼 말이나 파일이 없어요.', 'There is nothing to send.') })
+  // the page's own id for this message (lib/sendOnce.js): a message sent again after a lost answer is taken once
+  const clientId = SO.validId(req.body?.clientId)
+  if (clientId && !(await SO.claim(t.id, clientId))) { const { send, end } = openStream(res); send('done', { duplicate: true }); return end() }
+  try { return await postMessage(req, res, t, clientId) } finally { if (clientId) SO.release(t.id, clientId) }
+})
+async function postMessage(req, res, t, clientId) {
+  // a page still open on a conversation of the chat that has since moved into a project (lib/conversationMove.js): not answered here —
+  // the chat would have it again; the page goes there (409 moved, with where)
+  if (t.kind === 'chat' && req.body?.conversation?.id) {
+    const place = await movedPlaceOf(req.user, String(req.body.conversation.id)).catch(() => null)
+    if (place) return res.status(409).json({ error: L(`이 대화는 프로젝트 「${String(place.project.title || '').slice(0, 40)}」로 옮겼어요. 그 프로젝트에서 이어서 질문해 주세요.`, `This conversation moved to the project "${String(place.project.title || '').slice(0, 40)}". Ask there to go on.`), code: 'moved', place })
+  }
   // the composer's picker named a CLI on the sender's own PC (lib/localAgents/chat.js): the message goes to their desktop — the server
   // agent is not called for it; a refusal (a project folder they may not edit, no desktop at all) is said in the chat under the message
   if (req.body?.agent && req.body.agent !== 'default') {
     const { send, end } = openStream(res)
-    try { send('done', { local: true, ...(await chatToLocal({ user: req.user, thread: t, text: req.body.text, agent: String(req.body.agent), conversation: req.body.conversation, files: req.body.files, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined })) }) } catch (e) {
+    try { send('done', { local: true, ...(await chatToLocal({ user: req.user, thread: t, text: req.body.text, agent: String(req.body.agent), conversation: req.body.conversation, files: pageFiles(req.user.id, req.body.files), refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId })) }) } catch (e) {
       if (!e.status || e.status >= 500) console.warn('[local-agents] chat send', e.message)
       await addMessage(req.user.id, t.id, 'agent', 'text', { text: L(`내 PC 에이전트로 보내지 못했어요 — ${e.message}`, `Could not send this to the agent on your PC — ${e.message}`), failed: true, localRefused: true }).catch(() => {})
       send('error', { message: e.message, status: e.status || 500 })
@@ -794,12 +798,14 @@ app.post('/api/threads/:id/messages', auth, async (req, res) => {
     return end()
   }
   // an instance's conversation while a local CLI agent runs one of its steps: what its person types steers that run (lib/localAgents)
-  const steered = await steerFromThread(req.user, t, req.body?.text).catch((e) => { console.warn('[local-agents] steer', e.message); return null })
+  const steered = await steerFromThread(req.user, t, req.body?.text, { clientId }).catch((e) => { console.warn('[local-agents] steer', e.message); return null })
   if (steered) { const { send, end } = openStream(res); send('done', { steered: true, steer: steered.steer, delivered: steered.delivered }); return end() }
   // headers and a comment now, one every 20 s: a slow first word is not cut by a proxy (lib/sse.js)
   const { send, end } = openStream(res)
   try {
-    const final = await runTurn({ user: req.user, session: req.session, threadId: t.id, text: req.body.text, context: req.body.context, files: req.body.files, conversation: req.body.conversation, fresh: !!req.body.fresh, openDoc: req.body.openDoc, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, onDelta: (d) => send('delta', { d }),
+    // (answers: the agent question card the message was sent from — its reply buttons; the server checks that card itself: lib/hitlResume.js)
+    const answers = typeof req.body?.answers === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.answers) ? req.body.answers : null
+    const final = await runTurn({ user: req.user, session: req.session, threadId: t.id, text: req.body.text, context: req.body.context, files: pageFiles(req.user.id, req.body.files), conversation: req.body.conversation, fresh: !!req.body.fresh, openDoc: req.body.openDoc, refs: Array.isArray(req.body.refs) ? req.body.refs.slice(0, 10) : undefined, clientId, answers, onDelta: (d) => send('delta', { d }),
       // the draft answer turned out to be an interim text (a tool call followed it): the page clears the draft (lib/turnPlan.js)
       onRetract: () => send('retract', {}) })
     send('done', final)
@@ -818,7 +824,7 @@ app.post('/api/threads/:id/messages', auth, async (req, res) => {
     send('error', { message: e.message })
   }
   end()
-})
+}
 // 멈추기: the answer being written in this thread (deepagents /chat/stop), or its browser task.
 // Messages waiting their turn (대기) then go ahead.
 app.post('/api/threads/:id/stop', auth, async (req, res) => {
@@ -827,7 +833,8 @@ app.post('/api/threads/:id/stop', auth, async (req, res) => {
   const r = await stopTurns({ user: req.user, session: req.session, threadId: t.id, conversation: req.body?.conversation ? String(req.body.conversation) : null })
   // (a conversation that is not this person's — review 11-25 #1)
   if (r.refused) return res.status(404).json({ error: L('없는 대화예요.', 'No such conversation.') })
-  if (!r.stopped && browser.runningIn(req.user.id, t.id)) { browser.cancel(req.user.id); r.stopped = 1; r.browser = true }
+  // (this room's browser tasks — the ones under way, else the ones being planned or in line here; never another room's)
+  if (!r.stopped && browser.runningIn(req.user.id, t.id) && browser.cancelIn(req.user.id, t.id)) { r.stopped = 1; r.browser = true }
   res.json(r)
 })
 
@@ -845,7 +852,8 @@ app.post('/api/actions/:id/run', auth, async (req, res) => {
   res.json(a)
   const t = await mainThread(req.user.id)
   // a card that answers a customer mail reviews that mail's drafts: never a shared-folder edit
-  runTurn({ user: req.user, session: req.session, threadId: t.id, text: `${a.verb}: ${a.text}\n\n${a.prompt || ''}`, noFolder: !!a.source?.mail_id })
+  // (source: the card — a value only a teammate knows, asked for in this turn, fills this mail's reply draft too: lib/askTeammate.js)
+  runTurn({ user: req.user, session: req.session, threadId: t.id, text: `${a.verb}: ${a.text}\n\n${a.prompt || ''}`, noFolder: !!a.source?.mail_id, composed: true, source: { actionId: a.id } })
     .then(async () => {
       const [d] = await q(`update pro_actions set status='done' where id=$1 returning *`, [a.id])
       if (a.verb === 'Review') import('./lib/mining/recorder.js').then((m) => m.recordReply(req.user, a)).catch((e) => console.warn('[mining] reply', e.message))
@@ -916,6 +924,8 @@ app.post('/api/messages/:id/file', auth, async (req, res) => {
   // gets an address — and every other card goes on as before)
   const way = saveKindOf(own, url)
   if (way === 'refuse') return res.status(400).json({ error: L('저장한 편집본을 찾지 못했어요.', "I couldn't find the saved copy.") })
+  // (any other card: the editor's edited copy beside the card's own file, or a file of this person's — lib/cardCopies.js)
+  if (way !== 'private' && !savedCopyOk(req.user, own, url)) return res.status(400).json({ error: L('저장한 편집본을 찾지 못했어요.', "I couldn't find the saved copy.") })
   if (way === 'private') {
     try {
       const pm = await savePrivateCard(req.user, own, { url, session: req.body.session })
@@ -958,19 +968,41 @@ app.post('/api/messages/:id/file', auth, async (req, res) => {
   emit(req.user.id, 'message', m)
   res.json(m)
 })
+// 「다른 이름으로 저장」 of a chat's document (lib/cardCopies.js): the card first keeps the version it stands on (the editor is about to write
+// over the copy it saved before), then the saved copy becomes a new file card with the name given, in the card's conversation
+const cardCopyFail = (res, e) => res.status(e.status || 500).json({ error: e.status ? e.message : L('저장하지 못했어요.', "Couldn't save it.") })
+app.post('/api/messages/:id/keep-version', auth, async (req, res) => {
+  try {
+    const m = await keepVersion(req.user, req.params.id)
+    emit(req.user.id, 'message', m)
+    res.json(m)
+  } catch (e) { cardCopyFail(res, e) }
+})
+app.post('/api/messages/:id/save-as', auth, async (req, res) => {
+  const b = req.body || {}
+  if (b.url != null && !/^https?:\/\//.test(String(b.url))) return res.status(400).end()
+  try {
+    const m = await saveCardAs(req.user, req.params.id, { url: b.url ? String(b.url) : null, name: b.name, conversationId: b.conversationId ? String(b.conversationId).slice(0, 200) : null })
+    emit(req.user.id, 'message', m)
+    res.json(m)
+  } catch (e) { cardCopyFail(res, e) }
+})
 
 // ---------- agent workroom (files · terminal · steering) ----------
 async function room(req, res) {
-  const r = await workroom.resolveRoom(req.params.kind, req.params.id).catch(() => null)
+  const r = await workroom.resolveRoom(req.params.kind, req.params.id, req.user).catch(() => null)
   if (!r) { res.status(404).json({ error: 'no workroom' }); return null }
   if (!(await workroom.canAccess(req.user, r).catch(() => false))) { res.status(403).json({ error: L('이 작업실을 볼 권한이 없어요', "You don't have access to this workroom") }); return null }
   return r
 }
-const fail = (res, e) => res.status(e.status || 500).json({ error: e.message, mtime: e.mtime })
+const fail = (res, e) => res.status(e.status || 500).json({ error: e.message, mtime: e.mtime, ...(e.readonly ? { readonly: true } : {}) })
 app.get('/api/workroom/:kind/:id', auth, async (req, res) => {
   const r = await room(req, res); if (!r) return
-  const { root, ...info } = r
-  res.json({ ...info, folder: path.basename(root), terminal: workroom.terminalInfo(r), files: await workroom.tree(r) })
+  // (what stays on the server: the disk paths of a read-only room, the seat's own row, the save hook)
+  const { root, cwd, git, seatRow, afterWrite, userId, folderRow, variationRow, role, ...info } = r
+  // a variation: where its working copy is (folders/seats.js) — read only here unless it is this person's server workroom
+  const seat = r.kind === 'variation' ? await roomSeat(r, req.user).catch(() => null) : null
+  res.json({ ...info, folder: root ? path.basename(root) : r.branch || '', ...(seat ? { seat } : {}), terminal: workroom.terminalInfo(r), files: await workroom.tree(r) })
 })
 app.get('/api/workroom/:kind/:id/file', auth, async (req, res) => {
   const r = await room(req, res); if (!r) return
@@ -986,12 +1018,16 @@ app.get('/api/workroom/:kind/:id/raw', async (req, res, next) => {
     // an agent-written page, SVG or any XML (.xhtml, .xsl …) must not run script on this origin: it gets the sandbox here. Plain text gets
     // the same script-free policy from the /api rule (apiHeaders); a PDF, picture, song or video goes without one (it would not show or play)
     const passive = /\.(png|jpe?g|gif|webp|avif|bmp|ico|tiff?|mp4|m4v|mov|webm|ogv|mp3|m4a|aac|wav|ogg|oga|opus|flac|weba|pdf|txt|md|csv|json)$/i.test(String(req.query.path))
-    res.sendFile(workroom.rawPath(r, req.query.path), { headers: { 'X-Content-Type-Options': 'nosniff', ...(passive ? {} : { 'Content-Security-Policy': "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'" }) } })
+    const headers = { 'X-Content-Type-Options': 'nosniff', ...(passive ? {} : { 'Content-Security-Policy': "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'" }) }
+    const f = await workroom.rawFile(r, req.query.path)
+    if (f.path) return res.sendFile(f.path, { headers })
+    // a read-only room: the file as the branch has it
+    res.set(headers).type(nodePath.extname(f.name) || 'application/octet-stream').send(f.buffer)
   } catch (e) { fail(res, e) }
 })
 app.put('/api/workroom/:kind/:id/file', auth, async (req, res) => {
   const r = await room(req, res); if (!r) return
-  try { res.json(await workroom.writeFile(r, req.body.path, String(req.body.content ?? ''), req.body.mtime)) } catch (e) { fail(res, e) }
+  try { res.json(await workroom.writeAs(r, req.user, req.body.path, String(req.body.content ?? ''), req.body.mtime)) } catch (e) { fail(res, e) }
 })
 app.post('/api/workroom/:kind/:id/publish', auth, async (req, res) => {
   const r = await room(req, res); if (!r) return
@@ -999,7 +1035,9 @@ app.post('/api/workroom/:kind/:id/publish', auth, async (req, res) => {
 })
 app.post('/api/workroom/:kind/:id/ticket', auth, async (req, res) => {
   const r = await room(req, res); if (!r) return
-  // no terminal here (no node-pty, no folder, a shared server): say why instead of a socket that never opens
+  // no terminal here (no node-pty, no folder, a shared server, a variation whose working copy is elsewhere): say why instead of a socket
+  // that never opens
+  try { workroom.assertWritable(r, req.user) } catch (e) { return fail(res, e) }
   const st = workroom.terminalStatus(r, req.body.mode === 'claude' ? 'claude' : 'shell')
   if (!st.ok) return res.status(st.status).json({ error: st.reason })
   res.json({ ticket: workroom.issueTicket(req.user, r, req.body.mode) })
@@ -1012,7 +1050,8 @@ app.post('/api/workroom/:kind/:id/steer', auth, async (req, res) => {
 // ---------- panels ----------
 app.get('/api/panels', auth, async (req, res) => res.json(await q('select * from pro_panels where user_id=$1 order by sort, updated_at', [req.user.id])))
 app.post('/api/panels', auth, async (req, res) => {
-  try { res.json(await generatePanel({ userId: req.user.id, description: req.body.description })) } catch (e) { res.status(500).json({ error: e.message }) }
+  // (a sheet that cannot be read says what is missing — {error, code}, 4xx — and no panel is made: lib/sheetPanels)
+  try { res.json(await generatePanel({ userId: req.user.id, description: req.body.description, loginEmail: req.user.email })) } catch (e) { res.status(e.status && e.status !== 401 ? e.status : 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) }
 })
 app.post('/api/panels/:id/revise', auth, async (req, res) =>
   res.json(await revisePanel({ userId: req.user.id, id: req.params.id, instruction: req.body.instruction })))
@@ -1196,7 +1235,7 @@ app.post('/api/vault', auth, vaultRoute(async (req, res) => {
   const item = await vault.putItem(req.user.id, kind, site, data, { taskId: card?.content?.taskId })
   if (card) {
     await settleCard(req.user.id, card.id, { state: 'saved', label: item.label })
-    browser.resume(req.user.id, `the user saved a ${kind} for ${item.site} in the vault; use fill_secret`)
+    browser.resume(req.user.id, `the user saved a ${kind} for ${item.site} in the vault; use fill_secret`, card.content?.taskId || null)
   }
   res.json(item)
 }))
@@ -1207,7 +1246,7 @@ app.patch('/api/vault/:id', auth, vaultRoute(async (req, res) => {
   const item = await vault.updateItem(req.user.id, req.params.id, req.body.data, { taskId: card?.content?.taskId })
   if (card) {
     await settleCard(req.user.id, card.id, { state: 'saved', label: item.label })
-    browser.resume(req.user.id, `the user updated the saved login for ${item.site}; use fill_secret again`)
+    browser.resume(req.user.id, `the user updated the saved login for ${item.site}; use fill_secret again`, card.content?.taskId || null)
   }
   res.json(item)
 }))
@@ -1228,7 +1267,7 @@ app.post('/api/vault/requests/:msgId/dismiss', auth, vaultRoute(async (req, res)
   const card = await vaultCard(req.user.id, req.params.msgId)
   if (!card) return res.status(404).end()
   await settleCard(req.user.id, card.id, { state: 'dismissed' })
-  browser.resume(req.user.id, 'The user closed the request without providing it. Do not ask again; continue without it or finish and say what is missing.')
+  browser.resume(req.user.id, 'The user closed the request without providing it. Do not ask again; continue without it or finish and say what is missing.', card.content?.taskId || null)
   res.json({ ok: true })
 }))
 // a one-time code typed into a secret card: filled into the waiting page field, never stored
@@ -1236,7 +1275,7 @@ app.post('/api/vault/requests/:msgId/secret', auth, vaultRoute(async (req, res) 
   const card = await vaultCard(req.user.id, req.params.msgId)
   if (!card || card.content.kind !== 'secret' || card.content.state !== 'pending') return res.status(404).end()
   if (!String(req.body.value || '')) return res.status(400).json({ error: L('값을 입력해 주세요.', 'Please enter a value.') })
-  if (!await browser.provideSecret(req.user.id, String(req.body.value))) return res.status(409).json({ error: L('이 요청은 더 이상 기다리고 있지 않아요.', 'This request is no longer waiting.') })
+  if (!await browser.provideSecret(req.user.id, String(req.body.value), card.content?.taskId || null)) return res.status(409).json({ error: L('이 요청은 더 이상 기다리고 있지 않아요.', 'This request is no longer waiting.') })
   await settleCard(req.user.id, card.id, { state: 'used' })
   res.json({ ok: true })
 }))
@@ -1245,21 +1284,57 @@ app.get('/api/vault/audit', auth, vaultRoute(async (req, res) => res.json(await 
 app.get('/api/vault/proof', auth, vaultRoute(async (req, res) => res.json(await vault.proof(req.user.id))))
 
 // ---------- browser ----------
-app.get('/api/browser/frame', auth, (req, res) => res.json(browser.lastFrame(req.user.id)))
-app.post('/api/browser/input', auth, async (req, res) => { await browser.input(req.user.id, req.body); res.json({ ok: true }) })
+app.use('/api', agentBrowserRoutes(auth))
+// (taskId: that task's own screen — each task works in a tab of its own)
+app.get('/api/browser/frame', auth, (req, res) => res.json(browser.lastFrame(req.user.id, req.query.taskId ? String(req.query.taskId) : null)))
+// 직접 제어: input for one task's screen (taskId); one task's at a time — another one's while the person drives one is refused, saying which
+app.post('/api/browser/input', auth, async (req, res) => {
+  const r = await browser.input(req.user.id, req.body || {})
+  if (r?.needsTask) return res.status(400).json({ error: L('여러 작업이 진행 중이에요. 어느 작업의 화면인지 알려 주세요(taskId).', 'Several tasks are under way. Say whose screen this is (taskId).') })
+  if (r?.busy) return res.status(409).json({ error: L(`다른 작업('${r.busy}')을 직접 제어하는 중이에요. 그 작업에서 「제어 돌려주기」를 누른 뒤 해 주세요.`, `You are taking control of another task ('${r.busy}'). Press "Give control back" there first.`), busy: true })
+  res.json({ ok: r?.ok !== false, ...(r?.gone ? { gone: true } : {}) })
+})
 // The user picked one of the options the browser agent offered; it continues with that choice.
+// A card that no longer waits (answered, closed, its task cut off by a restart — lib/browserLease.js) is not answered again: before
+// 2026-12-03 a card left by a restart showed ✓ 승인 and its answer reached no task. A browser task's card is answered only while that task
+// waits here; else it closes and says so.
 app.post('/api/choices/:msgId', auth, async (req, res) => {
   const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='choice'`, [req.params.msgId, req.user.id])
   if (!m) return res.status(404).end()
+  const gone = L('이 물음은 더 이상 기다리지 않아요. 작업 카드에서 「다시 하기」를 누르면 이어서 해요.', 'This question is no longer waiting. Press "Do it again" on the task card to go on.')
+  if (m.content?.state && m.content.state !== 'pending') return res.status(409).json({ error: gone, state: m.content.state })
+  const taskId = m.content?.taskId ? String(m.content.taskId) : null
+  if (taskId && !browser.waitingFor(req.user.id, taskId)) {
+    const [x] = await q(`update pro_messages set content = content || '{"state":"expired","cutOff":true}'::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id])
+    if (x) emit(req.user.id, 'message', x)
+    return res.status(409).json({ error: gone, state: 'expired' })
+  }
   const value = String(req.body.value || '')
-  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 returning *`, [m.id, JSON.stringify({ state: 'answered', value })])
+  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending' returning *`, [m.id, JSON.stringify({ state: 'answered', value })])
+  if (!u) return res.status(409).json({ error: gone })
   emit(req.user.id, 'message', u)
-  browser.resume(req.user.id, `The user chose: ${value}. Continue with that choice.`)
+  browser.resume(req.user.id, browser.choseLine(value), taskId)
   res.json({ ok: true })
 })
-app.post('/api/browser/resume', auth, (req, res) => { browser.resume(req.user.id, req.body.text); res.json({ ok: true }) })
+// 「다시 하기」 on a task card cut off by a restart (lib/browserLease.js again, need 'restart'): claimed in one statement — queued, held by
+// this server — then that task again on its own card, from where it stopped (lib/agent.js resumeTask — the result goes to the chat as any
+// task's); a resume that does not get going puts the card back. Once: a second press, or one on another device, finds it already taken
+// again (409).
+app.post('/api/browser/again', auth, async (req, res) => {
+  const r = await browserLease.again({ userId: req.user.id, taskId: req.body?.taskId, live: (id) => browser.heldTasks().has(id),
+    resume: ({ threadId, id, claim }) => resumeTask({ user: req.user, threadId, id, claim }) })
+  if (r.status === 400) return res.status(400).json({ error: 'taskId' })
+  if (r.status === 409) return res.status(409).json({ error: L('이 작업은 이미 다시 시작했거나, 이어서 할 수 있는 작업이 아니에요.', 'This task was already started again, or it is not one that can go on.') })
+  res.json({ ok: true })
+})
+app.post('/api/browser/resume', auth, (req, res) => { browser.resume(req.user.id, req.body.text, req.body?.taskId ? String(req.body.taskId) : null); res.json({ ok: true }) })
 // the task holding the browser, or (taskId = its card) one waiting in line behind it
-app.post('/api/browser/cancel', auth, (req, res) => { res.json({ ok: browser.cancel(req.user.id, req.body?.taskId ? String(req.body.taskId) : undefined) }) })
+// (no taskId — an older screen: the task under way when there is one; with several, the screen names one)
+app.post('/api/browser/cancel', auth, (req, res) => {
+  const taskId = req.body?.taskId ? String(req.body.taskId) : undefined
+  if (!taskId && browser.underWayCount(req.user.id) > 1) return res.status(400).json({ ok: false, error: L('여러 작업이 진행 중이에요. 멈출 작업을 골라 주세요(taskId).', 'Several tasks are under way. Say which one to stop (taskId).') })
+  res.json({ ok: browser.cancel(req.user.id, taskId) })
+})
 // a card in line (lib/browser.js queueAction): 「이 말을 앞 작업의 답으로」 (answer) · 「앞 작업 멈추고 이것부터」 (first) · 「앞 작업 뒤에 줄 세우기」 (after)
 app.post('/api/browser/queue', auth, async (req, res) => {
   const action = ['answer', 'first', 'after'].includes(req.body?.action) ? req.body.action : null
@@ -1269,7 +1344,8 @@ app.post('/api/browser/queue', auth, async (req, res) => {
 })
 // 다시 시도 on a card whose step stalled (content.stall): that step is left and the turn starts again from a fresh look
 app.post('/api/browser/retry', auth, (req, res) => { res.json({ ok: browser.retryStep(req.user.id, req.body?.taskId ? String(req.body.taskId) : undefined) }) })
-// a browser task on the person's PC whose PC went off (lib/browser.js whenOffline): 「서버에서 이어서」 (to: 'server') · 「PC가 다시 켜지면」 (to: 'wait')
+// a browser task on the person's PC (lib/browser.js routeTo): 「서버에서 이어서」 (to: 'server') — one paused because the PC went off, one
+// working there now, or one in line for it · 「PC가 다시 켜지면」 (to: 'wait') — a paused one
 app.post('/api/browser/route', auth, async (req, res) => {
   const to = req.body?.to === 'server' ? 'server' : req.body?.to === 'wait' ? 'wait' : null
   if (!to) return res.status(400).json({ error: 'to: server | wait' })
@@ -1282,13 +1358,19 @@ app.post('/api/browser/show', auth, async (req, res) => {
 // 「브라우저 작업은 내 PC에서」 (Settings › 계정 › 내 컴퓨터의 에이전트): where the person's browser tasks run (lib/browserRemote.js) — each PC's
 // own setting, kept by the desktop app and sent with its link; shown here, changed only on that PC
 app.get('/api/browser/where', auth, async (req, res) => res.json(await browserRemote.whereFor(req.user)))
-// ---------- search ----------
-app.get('/api/search', auth, async (req, res) => {
-  const like = `%${req.query.q || ''}%`
-  res.json(await q(`select m.id, m.thread_id, t.kind, t.title, m.content->>'text' as text, m.created_at
-    from pro_messages m join pro_threads t on t.id=m.thread_id
-    where t.user_id=$1 and m.content->>'text' ilike $2 order by m.created_at desc limit 30`, [req.user.id, like]))
+// 「브라우저 작업 위치」: the person's own default — 'pc' (their PC when its app is on, as each PC's setting says) · 'server' (this server's
+// browser even with a PC on) — lib/browserWhere.js. It only ever keeps tasks off a PC, so any of their devices may change it.
+app.put('/api/browser/where', auth, async (req, res) => {
+  try {
+    await browserWhere.setPersonWhere(req.user, String(req.body?.where || ''))
+    res.json(await browserRemote.whereFor(req.user))
+  } catch (e) { res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) }
 })
+// the run journal: the person's own record of a browser task or a chat (routes/journal.js)
+app.use('/api', journalRoutes(auth))
+// ---------- search ----------
+// (lib/search.js — a message of a conversation moved into a project is found there, with its sub-topic)
+app.get('/api/search', auth, async (req, res) => res.json(await searchMessages(req.user.id, req.query.q)))
 
 const server = app.listen(config.port, async () => {
   console.log(`pgpt-pro server on :${config.port}`)
@@ -1309,26 +1391,62 @@ const server = app.listen(config.port, async () => {
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
   // the reminders of plans (lib/agenda/fire.js): every minute; a test stack with PRO_BACKGROUND=0 runs it with PRO_AGENDA_TICK_MS
   if (background || process.env.PRO_AGENDA_TICK_MS) startAgendaTicker(forEachTenant)
+  // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
+  repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
+  // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e
+  // browser-restart)
+  if (!background && process.env.PRO_BROWSER_SWEEP === '1') await browserLease.startSweep({ tenant: config.tenantId }).first
   if (!background) return console.log('PRO_BACKGROUND=0: pollers, workers, registries and startup resets are off')
-  // browser sessions live in memory; tasks that were mid-flight when the server stopped cannot resume
-  await q(`update pro_messages set content = content || '{"state":"failed","summary":"서버가 다시 시작되어 작업이 중단됐어요."}'::jsonb
-           where kind='task' and content->>'state' in ('running','needs_input','queued')
-             and not exists (select 1 from pro_threads t join pro_profile p on p.user_id=t.user_id where t.id=pro_messages.thread_id and to_jsonb(p)->>'lang'='en')`)
-  // (English-mode people read it in English)
-  await q(`update pro_messages set content = content || '{"state":"failed","summary":"The server restarted, so the task was stopped."}'::jsonb
-           where kind='task' and content->>'state' in ('running','needs_input','queued')`).catch(() => {})
-  await q(`update pro_messages set content = content || '{"state":"expired"}'::jsonb where kind='vault' and content->>'state'='pending'`)
+  // Browser tasks live in the memory of the server that runs them: the cards of the ones whose server is gone (this pod's last process, a
+  // replica that died) are cut off — 「끊김 · … — 다시 하기」, their question cards closed — and the ones another server still holds are left
+  // to it (looked at again until they are over or their holder goes silent). lib/browserLease.js · ADR 2026-12-03-browser-task-lease
+  await browserLease.startSweep().first
+  // a vault request whose task is no longer under way anywhere answers nothing
+  // (the database in recovery at start: tried again later — browserLease.retrying — and the start goes on: pollers, workers)
+  await browserLease.retrying(() => q(`update pro_messages v set content = v.content || '{"state":"expired"}'::jsonb where v.kind='vault' and v.content->>'state'='pending'
+             and not exists (select 1 from pro_messages t where t.id::text = v.content->>'taskId' and t.kind='task' and t.content->>'state' in ('running','needs_input','queued'))`), { label: 'vault reset' }).first
   // …and nothing waits on the person for them any more: their notices go (lib/askPerson.js — the Home lists only live ones anyway)
   // (by the task cards' own state: a wait another server still holds keeps its notice)
   await ASK.resetTaskAsks().catch((e) => console.warn('[ask] reset', e.message))
-  await q(`update pro_threads set status=null where status is not null`)
+  // (these two only at start — later they would undo what is live: a database that does not answer now leaves them, and the start goes on)
+  await q(`update pro_threads set status=null where status is not null`).catch((e) => console.warn('[start] room status reset', String(e?.message || e).slice(0, 80)))
   // turns wait their turn in memory (lib/turns.js): a message still marked 대기 will not be answered now
   await q(`update pro_messages set content = (content - 'queued') || '{"dropped":true}'::jsonb where role='user' and content ? 'queued'`)
+    .catch((e) => console.warn('[start] queued turns reset', String(e?.message || e).slice(0, 80)))
   mail.startPoller()
+  // what grows by itself on this server and in storage (2026-11-30): people's browser profiles emptied of all but their sign-ins when too
+  // big or long unused (lib/browserProfiles.js), and a file card's own copy in storage once a shared folder holds the same content
+  // (lib/storageCopies.js) — a minute or two after start, then every PRO_BROWSER_PROFILE_SWEEP_HOURS / PRO_STORAGE_SWEEP_HOURS (0: never)
+  {
+    const { every } = await import('./lib/every.js')
+    const { sweepProfiles } = await import('./lib/browser.js')
+    const { PROFILE_LIMITS } = await import('./lib/browserProfiles.js')
+    const { sweepCopies, COPY_LIMITS } = await import('./lib/storageCopies.js')
+    every(PROFILE_LIMITS().everyMs, () => sweepProfiles(), { first: 60_000 })
+    every(COPY_LIMITS().everyMs, async () => {
+      const r = await sweepCopies()
+      if (r.busy) console.log('[storage] another server is cleaning copies')
+    }, { first: 90_000 })
+    // shared folders in the trash past PRO_FOLDER_TRASH_DAYS (30; 0: never) removed for good, every PRO_FOLDER_TRASH_SWEEP_HOURS (24; 0:
+    // never) — one server at a time per company (lib/folders/trash.js)
+    const { sweepTrash, TRASH } = await import('./lib/folders/trash.js')
+    every(TRASH().everyMs, () => forEachTenant(async () => {
+      const r = await sweepTrash()
+      if (r.busy) console.log('[folders trash] another server is sweeping the trash')
+      else if (r.count) console.log(`[folders trash] ${r.count} folder(s) removed for good`)
+    }, 'folders trash'), { first: 120_000 })
+    // the run journal past PRO_RUN_JOURNAL_DAYS (14; 0: kept) — once a day, every company's rows in one pass (lib/runJournal.js)
+    every(journal.LIMITS().days > 0 ? 24 * 3600_000 : 0, async () => {
+      const n = await journal.sweep()
+      if (n) console.log(`[journal] ${n} row(s) past ${journal.LIMITS().days} days removed`)
+    }, { first: 150_000 })
+  }
   // every company's plan, re-applied to LiteLLM every ten minutes (lib/plans/apply.js)
   startPlanSync(forEachTenant)
   startBrowserWorker()
   startSkillWorker()
+  // proposals from a PC (「스킬을 등록할까요?」 · 「폴더를 올릴까요?」) past their hour, and a skill's files once its proposal no longer waits
+  startPcProposalSweep(forEachTenant)
   startMiningScan()
   // registering Lite's connectors in the tenant's system list changes what ProcessGPT shows: not
   // behind the ProcessGPT gateway, where the tenants are ProcessGPT's own
@@ -1338,18 +1456,31 @@ const server = app.listen(config.port, async () => {
   startFolderSteps()
   // the folders' repositories packed at night, one at a time (lib/folders/gc.js)
   startFolderGc()
+  startCopiesGc()
   // shared folders' documents the old image could not read get their cards now (lib/folders/indexer.js)
   setTimeout(() => retryUnreadCards().then((n) => n && console.log(`[folders] cards again in ${n} folder(s)`)).catch((e) => console.warn('[folders] cards again', e.message)), 30_000)
   startConstraintSweep()
   // agent steps stopped by a passing error are queued again (lib/stepRetry.js)
   startStepRetry()
+  // a teammate the AI asked for someone who has not answered in a day: the person hears of it (lib/askTeammate.js)
+  // (one query for every company — lib/askTeammate.js sweep)
+  askTeammate.startSweep()
 })
+// how long one request may take to arrive whole (Node's own default is five minutes): an upload of 200 MB on a slow line takes longer.
+// A folder going up request by request gives up on its own when a body stops coming (lib/folders/batchBody.js, 30 s).
+server.requestTimeout = 15 * 60 * 1000
 
+// a websocket from the browser the agent drives on the person's PC is refused before any of the links below sees it
+// (lib/agentBrowserGuard.js)
+guardUpgrades(server)
 // terminals in the agent workroom (websocket upgrade on /api/workroom/term)
 workroom.attachTerminal(server)
 // the desktops' links for local CLI agents (websocket upgrade on /api/local-agents/link) and their step worker — like the business
 // agent's, even with PRO_BACKGROUND=0 (PRO_LOCAL_AGENT_WORKER=0 turns the worker off)
 startLocalAgents(server)
+// variations' seats (lib/folders/seats.js): moves that ran out of time end as 보관 중; the main server also puts away the server agents'
+// working copies whose run died with the last process
+startSeatSweep(forEachTenant, { restart: background })
 // an ArtCraft app open in the page, driven live by the agent (websocket upgrade on /api/craft/live)
 attachCraftLive(server)
 // the interpreter's voice in a meeting (websocket upgrade on /api/meetings/voice)

@@ -80,6 +80,9 @@ export async function docOf(user, ref = {}, deps = {}) {
   }
   if (ref.actionId && ref.attachment) return mailDoc(user, String(ref.actionId), String(ref.attachment), deps)
   if (ref.folderFile) return folderDoc(user, ref.folderFile)
+  // {bytes: {name, buf, source, key}} — bytes this server already read for the person (lib/chatFolders.js: a file of the conversation's
+  // folder, a file the agent's turn wrote). Only from code here: a JSON body never holds a Buffer
+  if (ref.bytes && Buffer.isBuffer(ref.bytes.buf)) return bytesDoc(ref.bytes)
   throw fail(400, L('정리할 문서를 알려 주세요.', 'Say which document to file.'))
 }
 
@@ -96,6 +99,13 @@ async function folderDoc(user, it) {
     source: L(`출처: 공유 폴더 「${r.folder}」 ${r.path}${r.variation ? ` (변형 「${r.variation.title}」)` : ''} @ ${String(r.commit || '').slice(0, 12)}`,
       `Source: shared folder "${r.folder}" ${r.path}${r.variation ? ` (variation "${r.variation.title}")` : ''} @ ${String(r.commit || '').slice(0, 12)}`),
     save: async () => null,
+  }
+}
+
+function bytesDoc({ name, buf, source = '', key = '' }) {
+  return {
+    key: key || `bytes:${blobSha(buf)}`, kind: 'bytes', name: safeName(name), instIds: [], mailIds: [], filing: null,
+    bytes: async () => ({ buf, type: '' }), context: async () => source, source, save: async () => null,
   }
 }
 
@@ -132,13 +142,13 @@ const fail404 = () => { throw fail(404, L('받은 파일을 찾지 못했어요.
 
 async function cardDoc(user, m) {
   const c = m.content || {}
-  if (!c.url && !c.path) throw fail(400, L('내용이 없는 카드예요.', 'This card has no file behind it.'))
+  if (!c.url && !c.path && !c.private?.key && c.copyGone?.why !== 'filed') throw fail(400, L('내용이 없는 카드예요.', 'This card has no file behind it.'))
   return {
-    key: `card:${m.id}`, kind: 'card', messageId: m.id, threadId: m.thread_id, name: safeName(c.name || path.posix.basename(String(c.path || c.url || '')) || 'file'),
+    key: `card:${m.id}`, kind: 'card', messageId: m.id, threadId: m.thread_id, url: c.url || '', name: safeName(c.name || path.posix.basename(String(c.path || c.url || '')) || 'file'),
     instIds: [m.thread_kind === 'process' ? m.thread_ref : null, c.inst?.instId, c.instId].filter(Boolean).map(String),
     mailIds: [c.mail_id].filter(Boolean).map(String),
     filing: c.filing || null,
-    bytes: async () => (await import('../team/worktree.js')).cardBytes(m),
+    bytes: async () => (c.private?.key && !c.url && !c.path ? (await import('../privateStore.js')).bytes(c.private.key) : (await import('../team/worktree.js')).cardBytes(m)),
     context: () => cardContext(user, m),
     save: async (filing) => {
       const [row] = await q(`update pro_messages set content = content || jsonb_build_object('filing', $2::jsonb) where id=$1 returning *`, [m.id, JSON.stringify(filing)])
@@ -168,16 +178,18 @@ async function cardContext(user, m, R = DEFAULTS) {
   return lines.join('\n')
 }
 
+// the mail as its mailbox has it, with its attachments' bytes
+async function mailSourceOf(u, act) {
+  const [acc] = await q('select provider, address from pro_mail_accounts where user_id=$1', [u.id])
+  if (!acc) throw fail(409, L('연결된 메일함이 없어요.', 'No mailbox is connected.'))
+  return (await import('../mailReply.js')).sourceOf(u.id, acc.provider, act.source.mail_id, { to: acc.address || '' })
+}
 async function mailDoc(user, actionId, name, deps) {
   if (!UUID.test(actionId)) throw fail(404, L('메일을 찾지 못했어요.', "I couldn't find the mail."))
   const [a] = await q('select * from pro_actions where id=$1 and user_id=$2', [actionId, user.id])
   if (!a?.source?.mail_id) throw fail(404, L('메일을 찾지 못했어요.', "I couldn't find the mail."))
   let mail = null
-  const source = deps.mailSource || (async (u, act) => {
-    const [acc] = await q('select provider, address from pro_mail_accounts where user_id=$1', [u.id])
-    if (!acc) throw fail(409, L('연결된 메일함이 없어요.', 'No mailbox is connected.'))
-    return (await import('../mailReply.js')).sourceOf(u.id, acc.provider, act.source.mail_id, { to: acc.address || '' })
-  })
+  const source = deps.mailSource || mailSourceOf
   const read = async () => (mail ||= await source(user, a))
   const att = async () => {
     const x = ((await read()).attachments || []).find((f) => String(f.name) === name)
@@ -208,7 +220,7 @@ async function mailDoc(user, actionId, name, deps) {
 // the managed folders I edit (owner · editor), newest first; a work folder only for a document of its work
 export async function candidates(user, doc = {}) {
   const rows = await q(`select f.*, m.role from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
-                        where f.tenant_id=$1 and f.kind='managed' and m.role in ('owner','editor') order by f.updated_at desc`, [T(), String(user.id)])
+                        where f.tenant_id=$1 and f.kind='managed' and m.role in ('owner','editor') and ${S.notTrashed('f')} order by f.updated_at desc`, [T(), String(user.id)])
   return rows.filter((f) => ofWork(f.settings?.work, doc))
 }
 
@@ -344,26 +356,7 @@ export async function pickList(user, ref, deps = {}) {
 // into an existing folder I edit (slug, an optional sub-folder) or a new one (newFolder: its name) → the card's view with filed
 export async function file(user, ref, { slug, sub = '', newFolder = '', by = 'person', deps = {} } = {}) {
   const doc = await docOf(user, ref, deps)
-  let folder
-  let made = false
-  if (newFolder) {
-    const name = safeName(newFolder, 40, '')
-    if (!name) throw fail(400, L('새 폴더 이름을 적어 주세요.', 'Please name the new folder.'))
-    const [same] = await q('select * from pro_folders where tenant_id=$1 and name=$2', [T(), name])
-    if (same) {
-      folder = (await S.access(same.slug, user, 'editor').catch((e) => {
-        throw e.status === 403 ? fail(409, L(`같은 이름의 폴더 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A folder named ‘${name}’ already exists. Please choose another name.`)) : e
-      })).folder
-    }
-    else {
-      folder = await S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: L(`「${doc.name}」를 정리하며 만든 폴더`, `Made while filing "${doc.name}"`) })
-      made = true
-    }
-  } else {
-    if (!slug) throw fail(400, L('정리할 폴더를 골라 주세요.', 'Please choose a folder.'))
-    folder = (await S.access(String(slug), user, 'editor')).folder
-  }
-  if (folder.kind !== 'managed') throw fail(400, L('이 폴더에는 정리할 수 없어요(연결형 · 스킬 폴더).', "Documents can't be filed into this folder (linked or skill folder)."))
+  const { folder, made } = await targetFolder(user, { slug, newFolder, why: doc.name })
   if (!ofWork(folder.settings?.work, doc)) throw fail(400, L('일의 작업 폴더에는 그 일의 문서만 정리해요.', "A work folder takes only its own work's documents."))
   const dir = clean(sub) ? S.safeRel(clean(sub)) : ''
   const { buf } = await doc.bytes()
@@ -376,24 +369,170 @@ export async function file(user, ref, { slug, sub = '', newFolder = '', by = 'pe
     if (there) return { path: there.path, already: true, commit: null }
     // (a new file takes a name beside the reference slots, never one of them)
     const rel = freePath(dir ? `${dir}/${doc.name}` : doc.name, new Set([...list.map((x) => x.path), ...(await REFS.slotPaths(folder))]))
-    const p = S.safeRel(rel)
-    // (a reference slot is read only here: nothing is put into one — folders/refs.js)
-    await REFS.assertWritable(folder, p)
-    await assertNoLink(folder.repo_path, p)
-    const host = path.join(folder.repo_path, p)
-    await fs.mkdir(path.dirname(host), { recursive: true })
-    await fs.writeFile(host, buf)
+    const p = await writeInto(folder, rel, buf)
     const commit = await S.commitMainNow(folder, author, `${L(`정리: ${p}`, `Filed: ${p}`)}${doc.source ? `\n\n${doc.source}` : ''}`)
     return { path: p, already: false, commit }
   })
   if (!out.already || made) (await import('./indexer.js')).reindex(await S.folderById(folder.id)).catch((e) => console.warn('[filing] index', e.message))
-  const filed = { slug: folder.slug, name: folder.name, path: out.path, already: out.already, made, commit: out.commit, by, at: new Date().toISOString() }
+  // (folderId · blob · url: which folder holds which content, and the card's address then — lib/storageCopies.js)
+  const filed = { slug: folder.slug, name: folder.name, path: out.path, already: out.already, made, commit: out.commit, by, at: new Date().toISOString(),
+    folderId: folder.id, blob, ...(doc.url ? { url: doc.url } : {}) }
   // (read again: a suggestion made meanwhile stays with it)
   const now = await docOf(user, ref, deps).catch(() => doc)
   const filing = { ...(now.filing || doc.filing || {}), filed }
   await doc.save(filing)
   emit(user.id, 'folders', { slug: folder.slug })
   return view(doc, filing)
+}
+
+// a path of a managed folder written with these bytes (inside its lock — the caller's S.serial): never into a reference slot, never
+// through a link → the path written
+async function writeInto(folder, rel, buf) {
+  const p = S.safeRel(rel)
+  // (a reference slot is read only here: nothing is put into one — folders/refs.js)
+  await REFS.assertWritable(folder, p)
+  await assertNoLink(folder.repo_path, p)
+  const host = path.join(folder.repo_path, p)
+  await fs.mkdir(path.dirname(host), { recursive: true })
+  await fs.writeFile(host, buf)
+  return p
+}
+
+// The folder a document goes into: an existing one I edit (slug), or a new one (newFolder: its name — one of the same name I edit is
+// taken as it is). why: what it is made for (its description). → { folder, made }
+export async function targetFolder(user, { slug = '', newFolder = '', why = '' } = {}) {
+  let folder
+  let made = false
+  if (newFolder) {
+    const name = safeName(newFolder, 40, '')
+    if (!name) throw fail(400, L('새 폴더 이름을 적어 주세요.', 'Please name the new folder.'))
+    // (the look and the making of one name as one step here, under a lock taken before anything waits: a second call for the same name
+    // takes the folder the first made. Across servers the folder's unique slug keeps it to one; the call that loses is told to try again)
+    const out = await S.serial(`mk:${T()}:${name}`, async () => {
+      // (a folder in the trash is not this name's folder any more — folders/trash.js)
+      const [same] = await q(`select * from pro_folders f where tenant_id=$1 and name=$2 and ${S.notTrashed('f')}`, [T(), name])
+      if (same) {
+        return { folder: (await S.access(same.slug, user, 'editor').catch((e) => {
+          throw e.status === 403 ? fail(409, L(`같은 이름의 폴더 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A folder named ‘${name}’ already exists. Please choose another name.`)) : e
+        })).folder, made: false }
+      }
+      return { folder: await S.createFolder({ id: user.id, name: user.name, email: user.email }, { name, description: why ? L(`「${why}」를 정리하며 만든 폴더`, `Made while filing "${why}"`) : '' }), made: true }
+    })
+    folder = out.folder; made = out.made
+  } else {
+    if (!slug) throw fail(400, L('정리할 폴더를 골라 주세요.', 'Please choose a folder.'))
+    folder = (await S.access(String(slug), user, 'editor')).folder
+  }
+  if (folder.kind !== 'managed') throw fail(400, L('이 폴더에는 정리할 수 없어요(연결형 · 스킬 폴더).', "Documents can't be filed into this folder (linked or skill folder)."))
+  return { folder, made }
+}
+
+// Several documents into one folder at once (the agent's folder_put — lib/chatFolders.js). Written through the folder's own upload
+// (service.js uploadMany): one commit in my name, and what it refuses for any upload — a secret's name or shape, what the folder's
+// .gitignore leaves out, a name that differs only in case, a reference slot — is said, never written. items: [{ref, rel?, name?}] — rel:
+// where under sub it goes (a folder of the conversation keeps its sub-folders: 2025/a.xlsx; there it is written even when the same
+// content is elsewhere, and only the same content at that very path is 「already」), else the document's own name (the same content
+// anywhere in the folder is 「already」, its place said). Each one that can't be read or put is skipped with why.
+// → { folder: {slug, name}, made, commit, placed: [{name, path, already}], skipped: [{name, why}] }
+export const PUT_MAX = { fileBytes: 50 * 1024 * 1024, totalBytes: 200 * 1024 * 1024 }
+const REFUSED_WHY = {
+  name: () => L('비밀 정보가 담기는 이름의 파일이라 넣지 않아요', "a file whose name is for secrets isn't put in"),
+  shape: () => L('비밀 정보(키 · 토큰)로 보이는 내용이 있어 넣지 않아요', 'it looks like it holds a secret (a key or a token)'),
+  ignored: () => L('폴더의 .gitignore 가 빼는 이름이에요', "the folder's .gitignore leaves this name out"),
+  clash: () => L('대소문자만 다른 같은 이름이 있어요', 'a name differing only in case is already there'),
+  conflict: () => L('그 자리에 폴더(또는 파일)가 있어요', 'a folder (or file) is in that place'),
+  path: () => L('쓸 수 없는 경로예요', "that path can't be written"),
+}
+// (secrets.js refusalOf: a known reason above, git's own files, a reference slot — any other reason is the id of a secret's shape found in the text)
+const refusedWhy = (r) => {
+  const k = String(r?.reason || '')
+  if (REFUSED_WHY[k]) return REFUSED_WHY[k]()
+  if (k === 'gitattributes' || k === 'gitignore') return L('폴더의 git 설정 파일이라 넣지 않아요', "a folder's git settings file isn't put in")
+  if (k === 'large') return L('파일이 너무 커요', 'the file is too large')
+  if (k.startsWith('ref')) return L('참조 자리라 넣을 수 없어요', 'it is a reference slot: nothing goes in there')
+  if (['gitmodules', 'lfsconfig', 'symlink', 'submodule'].includes(k)) return L('폴더의 git 설정 파일이라 넣지 않아요', "a folder's git settings file isn't put in")
+  return REFUSED_WHY.shape()
+}
+export async function putMany(user, items, { slug = '', newFolder = '', sub = '', by = 'agent', deps = {} } = {}) {
+  // (the sub-path first: a bad one makes no folder)
+  const dir = clean(sub) ? S.safeRel(clean(sub).normalize('NFC')) : ''
+  const SECRETS = await import('./secrets.js')
+  // (one mail is read once for all its attachments)
+  const mails = new Map()
+  const src = deps.mailSource || mailSourceOf
+  const d2 = { ...deps, mailSource: (u, a) => { if (!mails.has(a.id)) mails.set(a.id, src(u, a)); return mails.get(a.id) } }
+  const docs = [], skipped = []
+  let total = 0
+  for (const it of items) {
+    if (total >= PUT_MAX.totalBytes) { skipped.push({ name: it.name || '', why: L('한 번에 넣을 수 있는 크기를 넘어요', 'over what one call takes') }); continue }
+    try {
+      const doc = await docOf(user, it.ref, d2)
+      const { buf } = await doc.bytes()
+      if (!buf?.length) { skipped.push({ name: doc.name, why: L('빈 파일', 'empty file') }); continue }
+      if (buf.length > PUT_MAX.fileBytes) { skipped.push({ name: doc.name, why: L('50MB 보다 커요', 'over 50 MB') }); continue }
+      if (total + buf.length > PUT_MAX.totalBytes) { skipped.push({ name: doc.name, why: L('한 번에 넣을 수 있는 크기를 넘어요', 'over what one call takes') }); continue }
+      // (a secret is judged by the name as it came — 「.env」 — before the name is made safe to write)
+      const raw = String(it.rel || it.name || doc.name)
+      const no = SECRETS.refusalOf(raw, buf) || SECRETS.refusalOf(doc.name, buf)
+      if (no) { skipped.push({ name: doc.name, why: refusedWhy(no) }); continue }
+      total += buf.length
+      docs.push({ doc, buf, rel: it.rel ? String(it.rel) : '' })
+    } catch (e) { skipped.push({ name: it.name || '', why: e.status ? e.message : L('읽지 못했어요', "couldn't be read") }) }
+  }
+  if (!docs.length) return { folder: null, made: false, commit: null, placed: [], skipped }
+  const { folder, made } = await targetFolder(user, { slug, newFolder, why: docs.length === 1 ? docs[0].doc.name : '' })
+  const fits = docs.filter((d) => ofWork(folder.settings?.work, d.doc))
+  for (const d of docs) if (!fits.includes(d)) skipped.push({ name: d.doc.name, why: L('일의 작업 폴더에는 그 일의 문서만 넣어요', "a work folder takes only its own work's documents") })
+  const list = await G.lsTree(folder.repo_path, folder.default_branch)
+  const atPath = new Map(list.map((x) => [x.path, x.sha]))
+  const byBlob = new Map(list.map((x) => [x.sha, x.path]))
+  const taken = new Set([...list.map((x) => x.path), ...(await REFS.slotPaths(folder))])
+  const placed = [], write = []
+  for (const d of fits) {
+    const blob = blobSha(d.buf)
+    let p
+    try {
+      if (d.rel) {
+        p = S.safeRel([dir, ...d.rel.split('/').map((x) => safeName(x, 120, '')).filter(Boolean)].filter(Boolean).join('/'))
+        if (atPath.get(p) === blob) { placed.push({ name: d.doc.name, path: p, already: true, doc: d.doc, blob }); continue }
+        if (taken.has(p)) p = freePath(p, taken)
+      } else {
+        if (byBlob.has(blob)) { placed.push({ name: d.doc.name, path: byBlob.get(blob), already: true, doc: d.doc, blob }); continue }
+        p = S.safeRel(freePath(dir ? `${dir}/${d.doc.name}` : d.doc.name, taken))
+      }
+    } catch { skipped.push({ name: d.doc.name, why: refusedWhy({ reason: 'path' }) }); continue }
+    taken.add(p)
+    write.push({ path: p, buf: d.buf, doc: d.doc, blob })
+  }
+  let commit = null
+  if (write.length) {
+    const author = { id: user.id, name: user.name, email: user.email }
+    // (beside: the places are looked at again inside the folder's lock — a path written meanwhile with other content gets the next free
+    // name, with the same content it is 「already」; never written over)
+    const out = await S.uploadMany(folder, author, write.map((w) => ({ path: w.path, buf: w.buf })), { label: L('대화에서 정리', 'filed from a chat'), session: crypto.randomUUID().replace(/-/g, ''), beside: true })
+    commit = out.commit
+    const moved = new Map((out.moved || []).map((m) => [m.from, m.to]))
+    const done = new Set(out.written), same = new Set(out.same || [])
+    for (const w of write) {
+      const at = moved.get(w.path) || w.path
+      if (done.has(at)) placed.push({ name: w.doc.name, path: at, already: false, doc: w.doc, blob: w.blob })
+      else if (same.has(w.path)) placed.push({ name: w.doc.name, path: w.path, already: true, doc: w.doc, blob: w.blob })
+    }
+    for (const r of out.refused) {
+      const w = write.find((x) => x.path === r.path || moved.get(x.path) === r.path)
+      skipped.push({ name: w?.doc.name || r.path, why: refusedWhy(r) })
+    }
+  }
+  if (commit || made) (await import('./indexer.js')).reindex(await S.folderById(folder.id)).catch((e) => console.warn('[filing] index', e.message))
+  // (a card filed so: its own 「‘<폴더>’에 정리했어요」 like a person's filing)
+  const at = new Date().toISOString()
+  for (const x of placed) {
+    if (x.doc.kind !== 'card') continue
+    const filed = { slug: folder.slug, name: folder.name, path: x.path, already: x.already, made, commit, by, at, folderId: folder.id, blob: x.blob, ...(x.doc.url ? { url: x.doc.url } : {}) }
+    await x.doc.save({ ...(x.doc.filing || {}), filed }).catch((e) => console.warn('[filing] card', e.message))
+  }
+  emit(user.id, 'folders', { slug: folder.slug })
+  return { folder: { slug: folder.slug, name: folder.name }, made, commit, placed: placed.map(({ name, path: p, already }) => ({ name, path: p, already })), skipped }
 }
 
 // the words of a verdict, for logs and tests: ‘견적서’에 정리할까요? (확신 87%)

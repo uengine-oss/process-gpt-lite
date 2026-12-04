@@ -3,7 +3,7 @@
 // the server agent; the wait running out → the server agent; never another person's desktop), the steering relay, and the link itself
 // over a real WebSocket. The step side (prepare · complete · delegate) is replaced by recorders: no process engine here.
 // Run: node --test test/localAgents.test.js  (needs the local database; rows go to the test tenant "localagent-test" and are removed)
-import test, { after, before } from 'node:test'
+import test, { after, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import http from 'node:http'
@@ -66,6 +66,85 @@ test('누구의 데스크톱: 담당자 가운데 사람(에이전트가 아닌)
   assert.equal(A.overdue({ ...old, offline: 'server' }), false)
 })
 
+// 레인의 우선순위(lib/ontology/lanes.js — 녹화 rec-1815 「클로드 코드 · 코덱스 · 서버 쪽 … 우선순위를 정할 수 있고, 가장 최선의 걸 상황 따라 못 쓸
+// 수도 있기 때문에」): 담당자의 데스크톱(DB 의 caps)이 돌릴 수 있는 첫 CLI, 없으면 다음 순위, 서버 에이전트는 늘 있음(deepagents · cliagents 는
+// 1순위가 아닐 때만). tried 는 건너뛴 것과 까닭.
+test('에이전트 고르기(pickAgent) 표: 우선순위 · 건너뛴 까닭 · 서버로 넘길 곳', () => {
+  const mac = (clis, prefs = { enabled: true }) => ({ caps: { clis }, prefs })
+  const both = mac({ 'claude-code': { installed: true }, codex: { installed: true } })
+  const codexOnly = mac({ codex: { installed: true } })
+  const off = mac({ 'claude-code': { installed: true } }, { enabled: false })
+  const noLogin = mac({ 'claude-code': { installed: true, runnable: false } })
+  const L3 = ['local:claude-code', 'local:codex', 'onto']
+  const rows = [
+    // [list, devices, → agent, tried, serverAgent]
+    [L3, both, 'local:claude-code', [], 'onto'],
+    [L3, codexOnly, 'local:codex', [{ agent: 'local:claude-code', why: 'not_installed' }], 'onto'],
+    [L3, null, 'onto', [{ agent: 'local:claude-code', why: 'no_device' }, { agent: 'local:codex', why: 'no_device' }], 'onto'],
+    [L3, [], 'onto', [{ agent: 'local:claude-code', why: 'no_device' }, { agent: 'local:codex', why: 'no_device' }], 'onto'],
+    [L3, off, 'onto', [{ agent: 'local:claude-code', why: 'disabled' }, { agent: 'local:codex', why: 'disabled' }], 'onto'],
+    [L3, noLogin, 'onto', [{ agent: 'local:claude-code', why: 'not_runnable' }, { agent: 'local:codex', why: 'not_installed' }], 'onto'],
+    // two desktops: one that can run it is enough
+    [L3, [off, codexOnly], 'local:codex', [{ agent: 'local:claude-code', why: 'not_installed' }], 'onto'],
+    // a revoked desktop counts as none
+    [['local:claude-code', 'deepagents'], [{ ...both, revoked_at: new Date() }], 'deepagents', [{ agent: 'local:claude-code', why: 'no_device' }], 'onto'],
+    // the server agent to hand a local run to: the first after the one taken
+    [['local:claude-code', 'deepagents', 'onto'], both, 'local:claude-code', [], 'deepagents'],
+    [['local:codex', 'cliagents'], both, 'local:codex', [], 'cliagents'],
+    // the business agent first: always that
+    [['onto', 'local:claude-code'], both, 'onto', [], 'onto'],
+    // deepagents · cliagents first: passed over (2nd place on only)
+    [['deepagents', 'local:codex'], codexOnly, 'local:codex', [{ agent: 'deepagents', why: 'not_first' }], 'onto'],
+    [['cliagents'], both, null, [{ agent: 'cliagents', why: 'not_first' }], 'onto'],
+    // nothing in the list runs: null (the queue's own wait · hand-over takes it from there)
+    [['local:claude-code', 'local:openhands'], codexOnly, null, [{ agent: 'local:claude-code', why: 'not_installed' }, { agent: 'local:openhands', why: 'not_installed' }], 'onto'],
+    [['claude', 'local:codex'], codexOnly, 'local:codex', [{ agent: 'claude', why: 'unknown' }], 'onto'],
+    [[], both, null, [], 'onto'],
+  ]
+  for (const [list, devices, agent, tried, serverAgent] of rows) {
+    const r = A.pickAgent(list, devices)
+    assert.equal(r.agent, agent, `${list.join(',')} → ${agent}`)
+    assert.deepEqual(r.tried, tried, `${list.join(',')} tried`)
+    assert.equal(r.serverAgent, serverAgent, `${list.join(',')} serverAgent`)
+    assert.equal(r.local, !!agent?.startsWith('local:'))
+  }
+  // the wait: 'wait' with the minutes (the queue's shape), none: 'server'
+  assert.deepEqual(A.pickAgent(L3, both, { waitMinutes: 30 }), { agent: 'local:claude-code', serverAgent: 'onto', fallback: 'onto', local: true, offline: 'wait', waitMinutes: 30, tried: [] })
+  // where a step goes when the one taken cannot run it, or nothing can (검토 C4): the list's server agent, else the lane's person — never a
+  // server agent the list does not name; an empty list is the business agent
+  const fb = [
+    [L3, both, 'onto'], [['local:claude-code', 'deepagents', 'onto'], both, 'deepagents'], [['local:claude-code', 'local:codex'], both, 'person'],
+    [['local:claude-code', 'local:codex'], null, 'person'], [['cliagents'], both, 'person'], [['deepagents', 'local:codex'], codexOnly, 'person'], [[], both, 'onto'],
+  ]
+  for (const [list, devices, fallback] of fb) assert.equal(A.pickAgent(list, devices).fallback, fallback, `${list.join(',')} fallback`)
+  // the CLI a waiting lane's step waits on: the first the person's desktops have (off, local runs off, not signed in), else the list's first
+  assert.equal(A.waitOn(['local:openhands', 'local:claude-code'], off), 'claude-code', '꺼 둔 데스크톱에 깔린 것')
+  assert.equal(A.waitOn(['local:openhands', 'local:claude-code'], noLogin), 'claude-code', '로그인 안 된 것')
+  assert.equal(A.waitOn(['local:openhands', 'local:codex'], [off, codexOnly]), 'codex')
+  assert.equal(A.waitOn(['local:openhands', 'local:codex'], null), 'openhands', '데스크톱이 없으면 목록의 첫 CLI')
+  assert.equal(A.waitOn(['local:codex'], [{ ...codexOnly, revoked_at: new Date() }]), 'codex')
+  assert.equal(A.waitOn(['onto'], both), null)
+  assert.equal(A.pickAgent(L3, both).offline, 'server')
+  // a lane's list rides along on the local settings, the old shape unchanged without it
+  assert.deepEqual(A.normalize({ agent: 'local:codex', agents: ['local:codex', 'x', 'onto'] }), { agent: 'codex', offline: 'server', serverAgent: 'onto', waitMinutes: null, agents: ['local:codex', 'onto'] })
+  assert.deepEqual(A.normalize({ agent: 'codex' }), { agent: 'codex', offline: 'server', serverAgent: 'onto', waitMinutes: null })
+})
+
+// 템플릿 폴더의 자리 이름(검토 S1): 점과 빈칸뿐인 이름(「. ..」 → 앞 점을 지우고 다듬으면 「..」)은 작업 폴더 자체가 되므로 쓰지 않는다 —
+// template-<폴더 id 앞 8자>. 데스크톱(desktop/src/runner/templates.js dirOf)과 같은 규칙, 프롬프트(steps.js promptFor)가 이 이름을 말한다.
+test('템플릿 폴더 자리 이름: 점 · 빈칸뿐이면 template-<id>, 앞 점은 지움, 경로 글자는 -', () => {
+  const F = '1a2b3c4d-1111-4111-8111-111111111111'
+  for (const l of ['. ..', '..', '.', ' .', '  ', '...', '. . .', ' ..', '.. ', '', null, undefined]) assert.equal(A.templateDir(l, F), 'template-1a2b3c4d', JSON.stringify(l))
+  assert.equal(A.templateDir('..'), 'template')
+  assert.equal(A.templateDir('견적/템플릿: v2'), '견적-템플릿- v2')
+  assert.equal(A.templateDir('.claude', F), 'claude')
+  assert.equal(A.templateDir('../../x', F), '-..-x')
+  assert.equal(A.templateDir(' 견적 템플릿 ', F), '견적 템플릿')
+  // what a lane may not save as a label (lanes.js): dots and spaces only — an empty label is the folder's own name
+  for (const l of ['. ..', '..', '.', ' .', '...']) assert.equal(A.badTemplateLabel(l), true, JSON.stringify(l))
+  for (const l of ['', '  ', '견적', '.claude', '-..', 'a..', '/']) assert.equal(A.badTemplateLabel(l), false, JSON.stringify(l))
+})
+
 // ---------- with the database ----------
 const T = 'localagent-test'
 // each test its own two people: a queue left by one test is not another's
@@ -84,6 +163,7 @@ after(async () => {
   if (db) {
     for (const t of ['pro_local_jobs', 'pro_local_devices', 'todolist', 'bpm_proc_inst', 'proc_def', 'pro_team_members', 'pro_folders', 'notifications', 'agent_skills', 'tenant_skills', 'pro_skill_visibility']) await q(`delete from ${t} where tenant_id=$1`, [T]).catch(() => {})
     await q(`delete from users where tenant_id=$1 and is_agent and email like '%@localagent.test'`, [T]).catch(() => {})
+    await q(`delete from pro_profile where email like '%@localagent.test'`).catch(() => {})
   }
   await pool.end()
   await fsp.rm(FROOT, { recursive: true, force: true })
@@ -149,6 +229,57 @@ test('켜져 있으면 그 사람의 데스크톱으로, 다른 사람의 데스
   await H.gone(a.link); await H.gone(b.link)
 })
 
+// (2026-11-26: under load the instance's conversation got two cards of one run — 「offered」 and 「done」. The job went to the desktop
+// before its card was written; the desktop's accept came back meanwhile, found no card on the job and made a second one.)
+test('데스크톱이 일을 받자마자 「accept」 해도 카드는 하나: 카드(message_ids)를 먼저 쓰고 보낸다', { skip: !db }, async () => {
+  H.reset()
+  const made = []
+  // the card as steps.js note keeps it: a new one when the job has none for its person yet (message_ids), else that one is updated —
+  // and it takes a while (the instance's thread, rights, the language)
+  J.setHooks({ note: async (job, what) => {
+    const ids = { ...(job.message_ids || {}) }
+    await new Promise((r) => setTimeout(r, 60))
+    if (ids[String(job.user_id)]) return
+    ids[String(job.user_id)] = crypto.randomUUID()
+    made.push(what)
+    await q('update pro_local_jobs set message_ids=$2 where id=$1', [job.id, JSON.stringify(ids)])
+  } })
+  try {
+    const { token } = await D.issue(userA, { name: `${userA.name}의 맥`, platform: 'darwin' })
+    let link = null
+    const accepts = []
+    // a desktop that answers the moment the job reaches it (its person need not say yes): the accept runs alongside the offer
+    const transport = { send: (t) => { const m = JSON.parse(t); if (m.type === 'job') accepts.push(H.receive(link, { type: 'accept', jobId: m.job.id })) }, close() {} }
+    link = await H.open(transport, { type: 'hello', token, device: { name: `${userA.name}의 맥` }, caps: { clis: { 'claude-code': { installed: true, version: '2.1.330' } }, maxJobs: 2 }, prefs: { enabled: true }, active: [] })
+    assert.ok(!link.error, link.error)
+    const j = await J.enqueue(spec(userA))
+    await Promise.all(accepts)
+    assert.equal(accepts.length, 1)
+    assert.equal((await J.byId(j.id)).state, 'running')
+    assert.deepEqual(made, ['offered'], '카드는 하나 — accept 뒤의 「running」은 같은 카드를 고친다')
+    await H.gone(link)
+  } finally { J.setHooks({ note: async () => {} }) }
+})
+
+test('보내기가 실패해도, 그 사이 다른 곳으로 옮겨진 일(취소 · 넘김)은 대기로 되돌리지 않는다 — 두 번 돌지 않게(#96 검토)', { skip: !db }, async () => {
+  H.reset()
+  // while the card is written, the job is cancelled elsewhere (the person, the instance) — then the link turns out to be gone
+  J.setHooks({ note: async (job, what) => {
+    if (what === 'offered') await q(`update pro_local_jobs set state='cancelled', updated_at=now() where id=$1`, [job.id])
+  } })
+  try {
+    const { token } = await D.issue(userA, { name: `${userA.name}의 맥`, platform: 'darwin' })
+    const transport = { send: () => { throw new Error('closed') }, close() {} }
+    const link = await H.open(transport, { type: 'hello', token, device: { name: `${userA.name}의 맥` }, caps: { clis: { 'claude-code': { installed: true, version: '2.1.330' } }, maxJobs: 2 }, prefs: { enabled: true }, active: [] })
+    assert.ok(!link.error, link.error)
+    link.send = () => false
+    const j = await J.enqueue(spec(userA))
+    await tick()
+    assert.equal((await J.byId(j.id)).state, 'cancelled', '취소된 일은 대기로 돌아가지 않는다')
+    await H.gone(link)
+  } finally { J.setHooks({ note: async () => {} }) }
+})
+
 test('꺼져 있고 「기다리기」면 대기, 데스크톱이 켜지면 오래된 것부터 보낸다(동시 실행 한도)', { skip: !db }, async () => {
   H.reset()
   const j1 = await J.enqueue(spec(userA))
@@ -182,6 +313,74 @@ test('꺼져 있고 「서버에 맡기기」면 바로 서버 에이전트로',
   assert.equal(k.state, 'delegated')
   assert.equal(k.why, 'unable')
   await H.gone(a.link)
+})
+
+// (검토 R13) 「다시 시도」로 다시 줄을 선 실행은 앞 시도가 받은 템플릿 폴더 목록을 지니지 않는다 — 다른 열처럼 비우고, 내줄 때마다 그 때의
+// 목록(빈 목록도)을 쓴다(작업 토큰이 읽을 수 있는 폴더 — devices.js gitAccess)
+test('다시 줄을 선 실행: 앞 시도의 템플릿 폴더 목록은 비우고, 내줄 때마다 그때의 목록', { skip: !db }, async () => {
+  H.reset()
+  const T1 = crypto.randomUUID()
+  J.setHooks({ prepare: async () => ({ prompt: 'p', git: { folder: { id: crypto.randomUUID() }, line: 'inst/x', branch: 'pgpt-agent/x' }, templates: [{ folderId: T1, label: '견적 템플릿' }] }) })
+  try {
+    const a = await desktop(userA)
+    const s = spec(userA)
+    const j = await J.enqueue(s)
+    assert.equal(j.state, 'offered')
+    assert.deepEqual((await J.byId(j.id)).sent_templates, [{ folderId: T1, label: '견적 템플릿' }])
+    await H.receive(a.link, { type: 'accept', jobId: j.id })
+    await H.receive(a.link, { type: 'failed', jobId: j.id, error: 'CLI 실패' })
+    await H.gone(a.link)
+    // 「다시 시도」 while no desktop is on: queued again, the earlier attempt's list gone with its other columns
+    const r = await J.enqueue(s)
+    assert.deepEqual([r.id, r.state, r.why], [j.id, 'queued', 'waiting'])
+    assert.deepEqual((await J.byId(j.id)).sent_templates, [])
+    // offered again — now with no template folders: an empty list, not the earlier one
+    J.setHooks({ prepare: record('prepare') })
+    const b = await desktop(userA)
+    assert.deepEqual(b.jobs(), [j.id])
+    assert.deepEqual((await J.byId(j.id)).sent_templates, [])
+    await H.gone(b.link)
+  } finally { J.setHooks({ prepare: record('prepare') }) }
+})
+
+// (검토 N1) SQL 069 가 아직 돌지 않은 DB(pro_local_jobs.sent_templates 가 없음): 그 열을 이름하는 문장은 42703 — 그 열 없이 다시 보내, 단계는
+// 그대로 줄을 서고 데스크톱으로 가며(「offered」에 남지 않음) 알림은 한 번. q() 는 대역(그 열을 이름하면 42703, 나머지는 실제 DB). 대역은
+// 모듈 대역이 있어야(--experimental-test-module-mocks) — 없으면 건너뜀
+test('069 전의 DB(sent_templates 없음): 그 열 없이 다시 보내 줄을 서고 데스크톱으로 감 · 알림은 한 번', { skip: !db || typeof mock.module !== 'function' }, async (t) => {
+  H.reset()
+  const supaUrl = new URL('../lib/supa.js', import.meta.url).href
+  const real = await import(supaUrl)
+  const refused = []
+  const stub = async (sql, args) => {
+    if (/sent_templates/.test(sql)) { refused.push(sql.replace(/\s+/g, ' ').trim().slice(0, 30)); throw Object.assign(new Error('column "sent_templates" of relation "pro_local_jobs" does not exist'), { code: '42703' }) }
+    return real.q(sql, args)
+  }
+  const m = mock.module(supaUrl, { namedExports: { ...real, q: stub } })
+  const warn = t.mock.method(console, 'warn', () => {})
+  try {
+    // (a fresh copy of jobs.js that reads the stand-in — the hub and the desktops are the shared ones)
+    const J2 = await import(`../lib/localAgents/jobs.js?no069=${Date.now()}`)
+    J2.setHooks({ prepare: async () => ({ prompt: 'p', git: { folder: { id: crypto.randomUUID() }, line: 'inst/x', branch: 'pgpt-agent/x' }, templates: [{ folderId: crypto.randomUUID(), label: '견적 템플릿' }] }) })
+    const a = await desktop(userA)
+    const j = await J2.enqueue(spec(userA))
+    assert.equal(j.state, 'offered', '줄을 서고 내줌')
+    assert.deepEqual(a.jobs(), [j.id], '데스크톱이 받음')
+    const row = await J.byId(j.id)
+    assert.deepEqual([row.state, String(row.device_id), row.prompt], ['offered', a.device.id, 'p'], '내준 것이 남음(그 열만 빼고)')
+    assert.equal(refused.length, 1, '처음 문장(줄 세우기)만 거절되고, 그 뒤로는 그 열을 빼고 보냄')
+    assert.match(refused[0], /^insert into pro_local_jobs/)
+    assert.deepEqual(row.sent_templates, [], '내주기도 그 열 없이(이 DB 에는 열이 있어 기본값 그대로)')
+    const said = () => warn.mock.calls.filter((c) => /sent_templates/.test(String(c.arguments[0]))).length
+    assert.equal(said(), 1, '알림은 한 번')
+    // the next job: the column is left out at once — nothing refused, nothing said again
+    const k = await J2.enqueue(spec(userA))
+    assert.equal(k.state, 'offered')
+    assert.equal(refused.length, 1)
+    assert.equal(said(), 1)
+    // any other error is not taken for a missing column
+    await assert.rejects(J2.enqueue({ ...spec(userA), userId: 'not-a-uuid' }), (e) => e.code !== '42703')
+    await H.gone(a.link)
+  } finally { m.restore() }
 })
 
 test('기다리는 시간이 지나면 서버 에이전트로', { skip: !db }, async () => {
@@ -224,6 +423,103 @@ test('데스크톱이 거절하면 서버로, 바쁘면 다시 대기, 받지 �
   a = await desktop(userA, { active: [], again: a })
   assert.equal((await J.byId(k.id)).state, 'offered', '잃어버린 실행은 다시 보낸다')
   await H.gone(a.link)
+})
+
+// (2026-11-28 PR #121 re-review: an app restarted with a run's answer and report in its outbox — the server re-offers the run it no
+// longer holds while the app says hello, then reads the outbox: the answer came while 'offered' and was dropped, the report taken)
+test('다시 켠 데스크톱이 남겨 둔 턴의 답과 보고를 보낼 때: 서버가 그 실행을 다시 내준(offered) 뒤에도 답을 받아 올린다 — 보고보다 먼저', { skip: !db }, async () => {
+  H.reset()
+  const seen = []
+  J.setKindHooks('restart-test', { prepare: record('prepare'), complete: async (job) => { seen.push(['complete', job.id]); return {} }, note: async () => {}, fail: record('fail'),
+    delegate: record('delegate'), cancelled: async () => false, reply: async (job, msg) => { seen.push(['reply', job.id, msg.turn, msg.text]) } })
+  let a = await desktop(userA)
+  const j = await J.enqueue(spec(userA))
+  await q(`update pro_local_jobs set kind='restart-test' where id=$1`, [j.id])
+  await H.receive(a.link, { type: 'accept', jobId: j.id })
+  assert.equal((await J.byId(j.id)).state, 'running')
+  // the app quits; it comes back without the run (it was over — its answer and report wait in its outbox)
+  await H.gone(a.link)
+  a = await desktop(userA, { active: [], again: a })
+  assert.equal((await J.byId(j.id)).state, 'offered', 'the server offered it again while the app said hello')
+  // the outbox, in order: the answer the server never confirmed, then the report
+  await H.receive(a.link, { type: 'reply', jobId: j.id, turn: 1, text: '꺼지기 전에 만든 답', branch: 'pgpt-agent/x', commit: 'abc', pushed: true, files: ['답.md'] })
+  await H.receive(a.link, { type: 'done', jobId: j.id, branch: 'pgpt-agent/x', commit: 'abc', pushed: true, files: ['답.md'], summary: '끝' })
+  assert.deepEqual(seen, [['reply', j.id, 1, '꺼지기 전에 만든 답'], ['complete', j.id]], 'the answer is posted, before the run completes')
+  assert.deepEqual(a.got.filter((m) => m.type === 'replied').map((m) => [m.turn, m.state ?? null]), [[1, null]], 'taken — not answered with the run\'s state')
+  assert.equal((await J.byId(j.id)).state, 'done')
+  // (a run that is over takes no answer)
+  await H.receive(a.link, { type: 'reply', jobId: j.id, turn: 2, text: '늦은 답' })
+  assert.equal(seen.filter(([n]) => n === 'reply').length, 1)
+  await H.gone(a.link)
+})
+
+// (PR #121 final check: an earlier attempt's report — its 'finished' lost when the app closed — said again by the app's outbox. Answered
+// with 'finished' while the job is over, so the app lets it go; never applied to the step's retry — the same job, a new attempt)
+test('지난 시도의 늦은 보고(failed): 끝난 일이면 「finished」로 놓게 하고, 「다시 시도」로 새로 내준 같은 일에는 적용하지 않는다', { skip: !db }, async () => {
+  H.reset()
+  const a = await desktop(userA)
+  const s = spec(userA)
+  const j = await J.enqueue(s)
+  await H.receive(a.link, { type: 'accept', jobId: j.id })
+  await H.receive(a.link, { type: 'failed', jobId: j.id, error: '지난번 실패' })
+  assert.equal((await J.byId(j.id)).state, 'failed')
+  const fin = () => a.got.filter((m) => m.type === 'finished' && m.jobId === j.id).length
+  assert.equal(fin(), 1)
+  // (the app was closed before that 'finished' reached it: its outbox says the report again — answered, so it lets it go)
+  await H.receive(a.link, { type: 'failed', jobId: j.id, error: '지난번 실패' })
+  const finAgain = fin()
+  // 「다시 시도」: the same job, a new attempt offered to the desktop — the earlier report, said again, does not touch it
+  const r = await J.enqueue(s)
+  assert.equal(r.id, j.id)
+  const retry = await J.byId(j.id)
+  assert.equal(retry.state, 'offered')
+  assert.equal(retry.started_at, null)
+  await H.receive(a.link, { type: 'failed', jobId: j.id, error: '지난번 실패' })
+  await H.receive(a.link, { type: 'done', jobId: j.id, branch: 'pgpt-agent/old', commit: 'old', pushed: true, files: [], summary: '지난 시도' })
+  const after = await J.byId(j.id)
+  assert.equal(after.state, 'offered', 'the retry is not closed by the earlier attempt\'s report')
+  assert.equal(finAgain, 2, 'a report of an attempt that is over: finished')
+  assert.equal(fin(), 2, 'no finished that would end the retry on the desktop')
+  // the retry itself: accepted, done
+  await H.receive(a.link, { type: 'accept', jobId: j.id })
+  await H.receive(a.link, { type: 'done', jobId: j.id, branch: 'pgpt-agent/x', commit: 'abc', pushed: true, files: ['산출물/01/견적서.md'], summary: '이번엔 됨' })
+  const done = await J.byId(j.id)
+  assert.equal(done.state, 'done')
+  assert.equal(done.result.summary, '이번엔 됨')
+  await H.gone(a.link)
+})
+
+test('턴의 답(reply)은 대화로 답하는 종류만, 그 시도가 시작된 뒤에만: 단계에는 답이 없고(오류 없이 놓게 함), 새로 내준 일에는 받지 않는다 · 다른 기기로 넘어간 일에 옛 기기의 답은 받지 않는다', { skip: !db }, async () => {
+  H.reset()
+  const a = await desktop(userA)
+  const j = await J.enqueue(spec(userA))
+  assert.equal((await J.byId(j.id)).state, 'offered')
+  // a step: offered (not begun), then running — no reply hook: answered with its state, nothing thrown
+  await H.receive(a.link, { type: 'reply', jobId: j.id, turn: 1, text: '단계에는 답이 없음' })
+  await H.receive(a.link, { type: 'accept', jobId: j.id })
+  await H.receive(a.link, { type: 'reply', jobId: j.id, turn: 1, text: '단계에는 답이 없음' })
+  assert.deepEqual(a.got.filter((m) => m.type === 'replied' && m.jobId === j.id).map((m) => m.state), ['offered', 'running'])
+  assert.equal((await J.byId(j.id)).state, 'running')
+  await H.gone(a.link)
+  // a run offered to the person's other desktop: the first one's kept answer and report are not its
+  H.reset()
+  const seen = []
+  J.setKindHooks('handover-test', { prepare: record('prepare'), complete: async () => ({}), note: async () => {}, fail: record('fail'), delegate: record('delegate'), cancelled: async () => false,
+    reply: async (job, msg) => { seen.push([msg.turn, msg.text]) } })
+  let a1 = await desktop(userA)
+  const k = await J.enqueue(spec(userA))
+  await q(`update pro_local_jobs set kind='handover-test' where id=$1`, [k.id])
+  await H.receive(a1.link, { type: 'accept', jobId: k.id })
+  await H.gone(a1.link)
+  const a2 = await desktop(userA)
+  a1 = await desktop(userA, { again: a1, active: [], prefs: { enabled: false } })
+  const moved = await J.byId(k.id)
+  assert.equal(String(moved.device_id), String(a2.link.id))
+  await H.receive(a1.link, { type: 'reply', jobId: k.id, turn: 1, text: '옛 기기에 남은 답' })
+  await H.receive(a1.link, { type: 'done', jobId: k.id, branch: 'pgpt-agent/x', commit: 'abc', pushed: false, files: [], summary: '' })
+  assert.deepEqual(seen, [])
+  assert.equal((await J.byId(k.id)).state, 'offered')
+  for (const x of [a1, a2]) await H.gone(x.link)
 })
 
 test('조종: 실행 중이면 바로 데스크톱으로, 연결이 끊겨 있으면 다시 붙을 때 보낸다', { skip: !db }, async () => {
@@ -349,6 +645,8 @@ test('연결: WebSocket 으로 hello → welcome, 끊은 토큰은 4401, 같은 
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const url = `ws://127.0.0.1:${server.address().port}/api/local-agents/link`
   const { token, device } = await D.issue(userA, { name: '웹소켓 맥' })
+  // (the person's own address — pro_profile — goes in the welcome: the desktop's Google sign-in carry checks it)
+  await q(`insert into pro_profile(user_id, email, name) values ($1,$2,$3) on conflict (user_id) do update set email=excluded.email`, [userA.id, userA.email, userA.name])
   const connect = () => new Promise((resolve) => {
     const ws = new WebSocket(url)
     const got = []
@@ -359,6 +657,9 @@ test('연결: WebSocket 으로 hello → welcome, 끊은 토큰은 4401, 같은 
   const one = await connect()
   assert.equal(one.got[0].type, 'welcome')
   assert.equal(one.got[0].device.id, device.id)
+  // (the person's own address on their own device's link: the desktop carries the app window's Google sign-in only to the person whose account it is)
+  assert.equal(one.got[0].user.email, userA.email)
+  assert.ok(!('token' in one.got[0].user))
   assert.equal(H.linksOf(T, userA.id).length, 1)
   const closed = new Promise((r) => { one.ws.onclose = (e) => r(e.code) })
   const two = await connect()
@@ -604,6 +905,47 @@ test('터미널 중계: 자기 일의 터미널만 열고, 보는 사람은 같�
   R.reset()
 })
 
+test('LR-U-01 「멈추기」: 그 CLI 의 주인만, 터미널에 Esc 한 번(세션은 그대로) — 도는 CLI 가 없으면 409', { skip: !db }, async () => {
+  // (2026-12-01 사용자 「그리고 cli 에이전트를 멈출 버튼」 — steps.interruptNow · POST /local-agents/jobs/:id/interrupt)
+  H.reset()
+  const R = await import('../lib/localAgents/relay.js')
+  const ST = await import('../lib/localAgents/steps.js')
+  R.reset()
+  R.registerKind('step', {
+    open: async (link, ref) => { const j = await J.byId(ref); return !!j && String(j.user_id) === link.userId && String(j.device_id) === link.id },
+    view: async () => true,
+  })
+  const a = await desktop(userA)
+  const j = await J.enqueue(spec(userA))
+  // no terminal yet: nothing to stop
+  await assert.rejects(ST.interruptNow(userA, await J.byId(j.id)), (e) => e.status === 409)
+  const sid = crypto.randomUUID()
+  await H.receive(a.link, { type: 'term-open', sid, kind: 'step', ref: j.id, agent: 'claude-code', cols: 40, rows: 6 })
+  const S = R.get(T, sid)
+  assert.ok(S)
+  const job = await J.byId(j.id)
+  // still starting (its first message not taken — Esc on a first screen could close the CLI): 409, nothing sent
+  const b0 = a.got.length
+  await assert.rejects(ST.interruptNow(userA, job), (e) => e.status === 409)
+  assert.equal(a.got.length, b0)
+  await H.receive(a.link, { type: 'tx', sid, items: [{ id: 'u1', t: 'user', text: '단계 프롬프트', first: true, at: new Date().toISOString() }] })
+  assert.equal(R.stats(S).took, true)
+  // someone else: refused, nothing reaches the desktop
+  const before = a.got.length
+  await assert.rejects(ST.interruptNow(userB, job), (e) => e.status === 403)
+  assert.equal(a.got.length, before)
+  // the owner: one Esc into the terminal (what Claude Code and Codex stop a turn with); the session stays open
+  await ST.interruptNow(userA, job)
+  assert.deepEqual(a.got.slice(before).map((m) => [m.type, m.data, m.byId]), [['pty-input', ST.STOP_KEY, userA.id]])
+  assert.equal(ST.STOP_KEY, '\x1b')
+  assert.equal(R.stats(S).exited, false)
+  // the CLI ended: nothing to stop
+  await H.receive(a.link, { type: 'term-exit', sid, code: 0 })
+  await assert.rejects(ST.interruptNow(userA, job), (e) => e.status === 409)
+  await H.gone(a.link)
+  R.reset()
+})
+
 test('대화 중계: 항목은 모양 · 크기를 보고 한도 안에서(오래된 것부터 버림), 다시 붙어도 겹치지 않고, CLI 의 물음은 작업자만 · 열린 것만 답한다', { skip: !db }, async () => {
   H.reset()
   const R = await import('../lib/localAgents/relay.js')
@@ -711,6 +1053,72 @@ test('터미널 · 대화를 보는 사람: 고른 흐름만 받고(대화 · �
     ws.on('error', () => {})
   })
   assert.equal(closed, 4404)
+  } finally {
+    for (const ws of open) try { ws.terminate() } catch { /* gone */ }
+    R.reset()
+    server.close()
+  }
+})
+test('LR-U-04 주인이 터미널 크기를 바꾼 연결(「전체 화면」)이 끊기면 서버가 그 전 크기로 돌려준다 — 다른 사람의 크기 바꾸기는 무시, 주인이 스스로 돌려주면 다시 하지 않는다', { skip: !db }, async () => {
+  // (2026-12-02 사용자 「전체보기 모드 있으면 좋겠고」 — the owner's phone resizes the CLI to its screen; a reload or a dropped tab never sends it back)
+  H.reset()
+  const R = await import('../lib/localAgents/relay.js')
+  R.reset()
+  const { WebSocket: WS } = await import('ws')
+  R.registerKind('step', { open: async () => true, view: async () => true, pending: async () => true })
+  const server = http.createServer()
+  R.attach(server)
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const port = server.address().port
+  const open = []
+  const viewer = (ref, user) => new Promise((resolve) => {
+    const ws = new WS(`ws://127.0.0.1:${port}/api/local-agents/term?ticket=${R.issueTicket(user, { kind: 'step', ref, tenant: T })}&streams=term`, { headers: { Origin: `http://127.0.0.1:${port}` } })
+    const got = []
+    open.push(ws)
+    ws.on('message', (d) => got.push(JSON.parse(String(d))))
+    ws.on('open', () => resolve({ ws, got }))
+  })
+  try {
+    const a = await desktop(userA)
+    const j = await J.enqueue(spec(userA))
+    const sid = crypto.randomUUID()
+    await H.receive(a.link, { type: 'term-open', sid, kind: 'step', ref: j.id, agent: 'claude-code', cols: 100, rows: 30 })
+    const S = R.get(T, sid)
+    const sizes = () => a.got.filter((m) => m.type === 'pty-resize').map((m) => [m.cols, m.rows])
+    const other = await viewer(j.id, userB)
+    await waitUntil(() => other.got.some((m) => m.type === 'session'))
+    other.ws.send(JSON.stringify({ type: 'resize', cols: 50, rows: 20 }))
+    const phone = await viewer(j.id, userA)
+    await waitUntil(() => phone.got.some((m) => m.type === 'session'))
+    phone.ws.send(JSON.stringify({ type: 'resize', cols: 44, rows: 34 }))
+    await waitUntil(() => sizes().length === 1)
+    assert.deepEqual(sizes(), [[44, 34]], 'only the owner resized it')
+    await waitUntil(() => other.got.some((m) => m.type === 'size' && m.cols === 44))
+    // the phone goes (a reload, a dropped tab): the size from before comes back, to the desktop and to every viewer
+    phone.ws.close()
+    await waitUntil(() => sizes().length === 2)
+    assert.deepEqual(sizes()[1], [100, 30])
+    assert.deepEqual([S.cols, S.rows], [100, 30])
+    await waitUntil(() => other.got.some((m) => m.type === 'size' && m.cols === 100))
+    // closing full screen itself (the size sent back) and then going: nothing more
+    const desk = await viewer(j.id, userA)
+    await waitUntil(() => desk.got.some((m) => m.type === 'session'))
+    desk.ws.send(JSON.stringify({ type: 'resize', cols: 160, rows: 45 }))
+    await waitUntil(() => sizes().length === 3)
+    desk.ws.send(JSON.stringify({ type: 'resize', cols: 100, rows: 30 }))
+    await waitUntil(() => sizes().length === 4)
+    desk.ws.close()
+    await new Promise((r) => setTimeout(r, 200))
+    assert.equal(sizes().length, 4)
+    // someone else changed it after the owner's resize: the owner's connection going does not undo theirs
+    const p2 = await viewer(j.id, userA)
+    await waitUntil(() => p2.got.some((m) => m.type === 'session'))
+    p2.ws.send(JSON.stringify({ type: 'resize', cols: 44, rows: 34 }))
+    await waitUntil(() => sizes().length === 5)
+    R.resize(S, userA.id, 120, 40)
+    p2.ws.close()
+    await new Promise((r) => setTimeout(r, 200))
+    assert.deepEqual([S.cols, S.rows], [120, 40])
   } finally {
     for (const ws of open) try { ws.terminate() } catch { /* gone */ }
     R.reset()

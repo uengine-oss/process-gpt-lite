@@ -121,7 +121,78 @@ const run = (file, args, { timeout = 8000, env } = {}) => new Promise((resolve) 
 })
 const versionOf = (text) => (/(\d+\.\d+\.\d+(?:[-.][\w.]+)?)/.exec(text || '') || [])[1] || null
 
-// → { 'claude-code': {installed, version, loggedIn, runnable, path}, … } (loggedIn null: could not tell; no account name is kept)
+// ---------- how an interactive session asks for permission (the person's desktop setting — settings.js runnerPrefs().permission) ----------
+// What the installed CLI offers is read from its own --help, never assumed from a version number:
+//   Claude Code  `--permission-mode <mode> … (choices: "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan")` (2.1.332;
+//                an older one has no "auto", and says "default" where a newer one says "manual")
+//   Codex        `--approve-for-me  Route approval requests through automatic review using the workspace-write sandbox` (0.162.1)
+// The help text of one option: its own line and the lines that carry on its description (up to the next option or a blank line)
+function optionBlock(help, flag) {
+  const lines = String(help || '').split(/\r?\n/)
+  const isOpt = (l) => /^\s*(?:-[A-Za-z0-9],\s*)?--[A-Za-z0-9][\w-]*/.test(l)
+  const at = lines.findIndex((l) => isOpt(l) && new RegExp(`^\\s*(?:-[A-Za-z0-9],\\s*)?${flag.replace(/[-]/g, '\\-')}(?![\\w-])`).test(l))
+  if (at < 0) return null
+  const out = [lines[at]]
+  for (let i = at + 1; i < lines.length && lines[i].trim() && !isOpt(lines[i]); i++) out.push(lines[i])
+  return out.join(' ').replace(/\s+/g, ' ')
+}
+// Claude Code's --permission-mode choices → ['acceptEdits', 'auto', …], or null when its help has no such option or no choices list
+function permissionModesOf(help) {
+  const block = optionBlock(help, '--permission-mode')
+  const list = block && /\(choices:\s*([^)]*)\)/.exec(block)
+  if (!list) return null
+  const modes = [...list[1].matchAll(/"([^"]+)"/g)].map((m) => m[1])
+  return modes.length ? modes : null
+}
+// the help lists this option (Codex's --approve-for-me)
+const offersOption = (help, flag) => !!optionBlock(help, flag)
+
+// read once per binary: a CLI updated in place (a new version, or a new file at the same path) is read again
+const helpCache = new Map() // `${path}|${version}|${mtime}|${size}` → {permissionModes} | {approveForMe}
+async function offersOf(id, p, { env, version = null, runFn = run } = {}) {
+  if (id !== 'claude-code' && id !== 'codex') return {}
+  let st = null
+  try { st = fs.statSync(p) } catch { /* gone */ }
+  const key = `${p}|${version || ''}|${st ? `${st.mtimeMs}|${st.size}` : ''}`
+  if (helpCache.has(key)) return helpCache.get(key)
+  const h = await runFn(p, ['--help'], { env, timeout: 5000 })
+  const text = `${h.stdout}\n${h.stderr}`
+  // (a help that did not come whole — a timeout, a crash — teaches nothing: today's flags, and it is asked again next time)
+  if (h.code !== 0) return {}
+  let v = { permissionModes: permissionModesOf(text) }
+  if (id === 'codex') {
+    // (`codex resume` takes its own options: read from its own help — the flag goes on a resumed session only when that help names it)
+    const r = await runFn(p, ['resume', '--help'], { env, timeout: 5000 }).catch(() => ({ code: 1, stdout: '', stderr: '' }))
+    v = { approveForMe: offersOption(text, '--approve-for-me'), approveForMeResume: r.code === 0 && offersOption(`${r.stdout}\n${r.stderr}`, '--approve-for-me') }
+  }
+  helpCache.set(key, v)
+  return v
+}
+
+// The person's setting → the CLI's own flags for an interactive session (session.js claudeArgs · codexArgs):
+//   auto  — Claude Code `--permission-mode auto` (its classifier approves what is safe, asks about the rest); Codex `--approve-for-me`.
+//           A CLI that does not offer it runs as 'edits'.
+//   edits — Claude Code `--permission-mode acceptEdits` (edits inside the work folder go without asking — what every session did until
+//           0.2.12); Codex: nothing more (its own trusted-folder default)
+//   ask   — Claude Code asks for everything: `manual` (newer), `default` (older); when its help could not be read or named neither,
+//           `acceptEdits` (a flag always goes: without one the person's own defaultMode — possibly bypassPermissions — would decide); Codex:
+//           nothing more
+// offers: what clis.detect learned from that CLI's --help ({permissionModes} · {approveForMe} · {approveForMeResume} — `codex resume --help`);
+// unknown → as 'edits'. resume: a Codex session resumed (`codex resume <id>`): its flag only when that command's own help names it
+const PERMISSIONS = ['auto', 'edits', 'ask']
+const permissionOf = (v) => (PERMISSIONS.includes(v) ? v : 'auto')
+function permissionArgs(agent, pref, offers = {}, { resume = false } = {}) {
+  const want = permissionOf(pref)
+  if (agent === 'codex') return want === 'auto' && (resume ? offers?.approveForMeResume === true : offers?.approveForMe === true) ? ['--approve-for-me'] : []
+  const modes = Array.isArray(offers?.permissionModes) ? offers.permissionModes : []
+  if (want === 'auto' && modes.includes('auto')) return ['--permission-mode', 'auto']
+  if (want === 'ask' && modes.includes('manual')) return ['--permission-mode', 'manual']
+  if (want === 'ask' && modes.includes('default')) return ['--permission-mode', 'default']
+  return ['--permission-mode', 'acceptEdits']
+}
+
+// → { 'claude-code': {installed, version, loggedIn, runnable, path, permissionModes}, codex: {…, approveForMe}, … } (loggedIn null: could
+// not tell; no account name is kept)
 async function detect({ searchPath = augmentedPath() } = {}) {
   const out = {}
   for (const [id, c] of Object.entries(CLIS)) {
@@ -137,13 +208,17 @@ async function detect({ searchPath = augmentedPath() } = {}) {
       const s = await run(p, ['login', 'status'], { env })
       loggedIn = s.code === 0 ? /logged in/i.test(`${s.stdout}\n${s.stderr}`) : false
     }
-    out[id] = { installed: true, version: versionOf(`${v.stdout} ${v.stderr}`), loggedIn, runnable: id !== 'openhands', path: p }
+    const version = versionOf(`${v.stdout} ${v.stderr}`)
+    out[id] = { installed: true, version, loggedIn, runnable: id !== 'openhands', path: p, ...(await offersOf(id, p, { env, version }).catch(() => ({}))) }
   }
   return out
 }
 
 // ---------- the commands (fixed; the server only says which agent) ----------
 // phase start | resume; session: Claude Code's id (ours, a UUID) or Codex's thread id (from its first event)
+// (the headless fallback keeps acceptEdits with its short list of tools, whatever the person's permission setting — permissionArgs is for
+// the interactive session only: nobody watches or answers here, and a step's prompt carries mail text that is not the person's own words,
+// so auto mode — a classifier deciding what else may run — would widen what runs unattended)
 function command(agent, { phase = 'start', session = '', cwd = '' } = {}) {
   if (agent === 'claude-code') {
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--replay-user-messages',
@@ -212,4 +287,5 @@ function parse(agent, line) {
   return []
 }
 
-module.exports = { CLIS, CLAUDE_TOOLS, augmentedPath, which, cliEnv, detect, command, userLine, parse, versionOf, startSpec, batchLine, quoteArg, isBatch, killTree }
+module.exports = { CLIS, CLAUDE_TOOLS, augmentedPath, which, cliEnv, detect, command, userLine, parse, versionOf, startSpec, batchLine, quoteArg, isBatch, killTree,
+  PERMISSIONS, permissionOf, permissionArgs, permissionModesOf, offersOption, offersOf, helpCache }

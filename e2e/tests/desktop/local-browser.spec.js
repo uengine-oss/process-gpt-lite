@@ -8,6 +8,8 @@
 //         서버의 Chromium 은 뜨지 않는다
 //   LB-03 사람이 필요한 순간 휴대폰의 「이 PC에서 보기」 → PC 에 그 브라우저 창이 보이고(제목은 그 페이지의 출처부터, 전체 화면 없음), 그 창에서 한 일로
 //         작업이 이어져 끝난다
+//   LB-04 LB-03 이 PC 에 보인 창을 사람이 내려 둔 채, 휴대폰에서 시킨 다음 작업이 다른 사이트로 간다 — 휴대폰 카드의 화면과 끝난 카드의 마지막 화면은
+//         그 사이트이고(앞 페이지가 아니다 — 2026-12-02 「화면에 기존 노트북 엘엠 화면이고 작업은 유튜브에서 작업중이라고 나온다」), PC 의 창은 내려 둔 그대로
 //   cd e2e && npx playwright test --project=desktop tests/desktop/local-browser.spec.js
 // 사진: openspec/specs/browser-handoff/shots/lb*.png
 import { test, expect, _electron, chromium } from '@playwright/test'
@@ -159,7 +161,7 @@ test('LB-01 앱에서 로그인하면 이 PC 의 브라우저가 알려지고, �
   const mine = devices.find((d) => d.id === st.deviceId)
   expect(mine.online).toBe(true)
   expect(mine.caps.browser).toBe(true)
-  expect(mine.appVersion).toBe('0.2.3')
+  expect(mine.appVersion).toBe(JSON.parse(fs.readFileSync(path.join(DESKTOP, 'package.json'), 'utf8')).version) // (the app's own version)
   // this PC's own setting (kept by the app with its runner settings, sent with its link): the person's own tasks by default
   expect(st.prefs.browser).toBe('own')
   expect(await api('/browser/where')).toMatchObject({ own: { where: 'local', device: { name: '테스트 맥' } }, unattended: { where: 'server', why: 'not-own' },
@@ -266,4 +268,55 @@ test('LB-03 사람이 필요한 순간 휴대폰의 「이 PC에서 보기」 �
   expect(done.content.where.kind).toBe('local')
   await expect(phone.locator('.row').filter({ hasText: '세기 단추가 눌린 것을 확인했어요' }).first()).toBeVisible({ timeout: 15000 })
   await shot(phone, 'lb03-phone-done')
+})
+
+// the colour in the middle of a card's picture (a data: URL or base64 JPEG): 'blue' · 'red' · 'other(r,g,b)'
+const { jpegjs } = createRequire(import.meta.url)('playwright-core/lib/utilsBundle')
+const colorOf = (pic) => {
+  const img = jpegjs.decode(Buffer.from(String(pic).replace(/^data:image\/jpeg;base64,/, ''), 'base64'), { useTArray: true })
+  const o = (Math.floor(img.height * 0.6) * img.width + Math.floor(img.width / 2)) * 4
+  const [r, g, b] = [img.data[o], img.data[o + 1], img.data[o + 2]]
+  return r > 150 && g < 80 && b < 80 ? 'red' : b > 150 && r < 80 && g < 80 ? 'blue' : `other(${r},${g},${b})`
+}
+
+test('LB-04 이 PC 에 보였다가 내려 둔 창에서 다음 작업이 다른 사이트로 가도 휴대폰 카드의 화면은 그 사이트다 — 앞 페이지가 아니고, PC 의 창은 내려 둔 그대로', async () => {
+  // the window LB-03 showed on the PC (the shop's page) is still there: the person minimizes it
+  const minimized = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.pglBrowser && x.isVisible() && !x.isMinimized()); if (!w) return false; w.minimize(); return true })
+  expect(minimized).toBe(true)
+  await sleep(800)
+  const from = logs.length
+  const text = `가상 상점(${site.origin2}/blue)에 로그인해서 파란 상품을 찾아 줘`
+  scripts.push({ key: '파란 상품을', i: 0, moves: [
+    async () => { await sleep(2500); return ['scroll', { dy: 200 }] },
+    async () => { await sleep(2500); return ['scroll', { dy: -200 }] },
+    async (b) => { await sleep(1000); return ['note', { text: lastSnap(b).title }] },
+    ['finish', { summary: '파란 페이지를 확인했어요.' }],
+  ] })
+  await phone.locator('textarea').first().fill(text)
+  await phone.keyboard.press('Enter')
+  const card = phone.locator('.task').last()
+  await expect(card.getByTestId('task-where')).toHaveText('내 PC · 테스트 맥', { timeout: 30000 })
+  // the card's picture is the page this task is on (blue) — 0.2.12 showed the page the tab drew last (the shop's, from LB-03)
+  const seen = []
+  await waitFor(async () => {
+    const src = await card.locator('.screen img').getAttribute('src', { timeout: 1000 }).catch(() => null)
+    if (src) seen.push(colorOf(src))
+    return src && colorOf(src) === 'blue'
+  }, 20000, 'the blue page on the card')
+  await card.scrollIntoViewIfNeeded()
+  await shot(phone, 'lb04-phone-card-window-minimized')
+  // the picture was a capture of the minimized window (the app's log — PGL_RUNNER_LOG)
+  expect(logs.slice(from).join('')).toMatch(/shows nothing on this PC: its picture is a capture/)
+  // nothing popped up on the PC: the window is still minimized
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.pglBrowser && w.isMinimized()))).toBe(true)
+  const done = await waitFor(async () => {
+    const rows = await q(`select m.content from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$1 and m.kind='task' and m.content->>'goal' like $2 order by m.created_at desc limit 1`, [me.id, '%파란 상품%'])
+    return rows[0]?.content?.state === 'done' ? rows[0] : null
+  }, 60000, 'task done')
+  expect(done.content.where.kind).toBe('local')
+  expect(colorOf(done.content.shot), '끝난 카드의 마지막 화면').toBe('blue')
+  // after it turned blue, the card never went back to another page's picture
+  const after = seen.slice(seen.indexOf('blue'))
+  expect(after.every((c) => c === 'blue'), after.join(' ')).toBe(true)
+  await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) if (w.pglBrowser && w.isMinimized()) w.restore() })
 })

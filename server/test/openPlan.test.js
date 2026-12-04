@@ -118,3 +118,11 @@ test('메신저는 떠 있을 때만, 그리고 문서가 열렸을 때만 비�
   assert.equal(closesMessenger({ how: 'view', media: 'image' }, 'float'), false)
   assert.equal(closesMessenger({ how: 'none' }, 'float'), false)
 })
+
+test('저장소 사본을 지운 카드: 폴더에 넣은 것은 서버가 폴더의 파일로 열고(fetch), 하나뿐인 사본을 지운 것도 서버가 그 까닭을 말한다', async () => {
+  const { openPlan } = await import('../../src/openPlan.js')
+  assert.equal(openPlan({ name: '견적서.pdf', filing: { filed: { slug: 'quotes', path: '견적서.pdf' } }, copyGone: { why: 'filed' } }).how, 'fetch')
+  assert.equal(openPlan({ name: '오디오.m4a', copyGone: { why: 'old' } }).how, 'fetch')
+  // a card that still has its copy opens as before
+  assert.notEqual(openPlan({ name: '견적서.pdf', url: 'https://x.example/a.pdf', filing: { filed: { slug: 'quotes', path: '견적서.pdf' } } }).how, 'fetch')
+})

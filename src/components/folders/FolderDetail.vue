@@ -12,6 +12,11 @@ import Avatar from './Avatar.vue'
 import RefSheet from './RefSheet.vue'
 import MergeSheet from './MergeSheet.vue'
 import ShareSheet from './ShareSheet.vue'
+import SeatPill from './SeatPill.vue'
+// 「작업실」 — where to open it (variation seats P1): my variations of this folder (this PC in the desktop app, or the server workroom), a new
+// one, main for editors (SeatSheet); a variation whose working copy is on this very computer says 「이 PC 에서」 (src/desktopSeats.js)
+import SeatSheet from './SeatSheet.vue'
+import { bridge as seatBridge, pcSeatOf, refreshPcSeats } from '../../desktopSeats.js'
 // 에이전트 자산 · the computers that upload this folder (champion folders — src/desktopFolders.js, server lib/folders/kit.js · sources.js)
 import KitTab from './KitTab.vue'
 import { bridge as pcBridge, pcFolders, refreshPcFolders, pcFolderOf, stateText, stopped, whyText, reasonText } from '../../desktopFolders.js'
@@ -19,6 +24,15 @@ import { folders as F, whoOf, holderName, roleLabel, statusLabel, sourceLabel, i
 import { kindOf, kindLabel, baseName, fmtSize } from './fileKind.js'
 // files another app shared (Android's share sheet), put in this folder after 「이 폴더에 넣기」 (components/ShareArrival.vue)
 import { inbox } from '../../shareInbox.js'
+// 「템플릿으로 시작」 opens the new project (server lib/folders/templates.js)
+import { useApp } from '../../stores/app.js'
+// a folder of the computer dropped here or picked with 「폴더 올리기」: walked, previewed, then up once (src/folderDrop.js)
+import FolderDropSheet from './FolderDropSheet.vue'
+import { compileRules, entriesOf, walk, fromPicked } from '../../folderDrop.js'
+// 휴지통 (server lib/folders/trash.js): a file or a sub-folder goes to this folder's trash (editors), the whole folder to the trash (its
+// owner) — asked first in the page (ConfirmSheet), 「되살리기」 right after, and 「휴지통」 opens this folder's trash
+import ConfirmSheet from './ConfirmSheet.vue'
+import { trash as TRASH } from './trashApi.js'
 
 const props = defineProps({ slug: String })
 const emit = defineEmits(['preview'])
@@ -34,6 +48,10 @@ const showPast = ref(false)
 const picked = ref([])
 const merging = ref(null)       // {ids} or {integration}
 const sharing = ref(false)
+const choosing = ref(false)
+if (seatBridge()) refreshPcSeats()
+// commits only this PC had of a working copy of this folder that went (kept in the app 30 days — desktop runner/seats.js keepCommit): a line here
+const pcKept = ref([])
 const toast = ref('')
 const closed = ref(new Set())
 const uploading = ref('')
@@ -42,7 +60,13 @@ const cand = ref(null)
 const skill = ref(null)        // skill folders: author, visibility, agents & bosses, contributions, merge right
 const sharing2 = ref(false)
 const fileInput = ref(null)
-// the folder's reference slots as I see them: ok (its files come with the tree, each with `ref`) · locked · dangling
+const dirInput = ref(null)
+const dropSheet = ref(null)    // {scan, rules} — the preview of a folder from the computer
+const scanning = ref('')       // 「폴더를 살피는 중…」 while a dropped folder is walked
+// 「폴더 올리기」 where a folder can be picked (a computer's browser · the desktop app; not a phone's)
+const canPickDir = typeof window !== 'undefined' && 'webkitdirectory' in HTMLInputElement.prototype && !!window.matchMedia?.('(hover: hover)').matches
+// the folder's reference slots as I see them: ok (its files come with the tree, each with `ref`) · locked · dangling · trashed (its original
+// folder is in the trash — server lib/folders/trash.js)
 const refs = ref([])
 const addingRef = ref(false)
 const say = (t) => { toast.value = t; setTimeout(() => { if (toast.value === t) toast.value = '' }, 2800) }
@@ -51,6 +75,31 @@ const can = (need) => ({ viewer: 1, runner: 2, editor: 3, owner: 4 })[folder.val
 const kit = ref([])
 const sources = ref([])
 const champion = computed(() => !!folder.value?.settings?.champion)
+// a template (server lib/folders/templates.js): {description, outputs, file} from its TEMPLATE.md, or null
+const app = useApp()
+const tpl = computed(() => folder.value?.template || null)
+const mayTemplate = computed(() => folder.value?.kind === 'managed' && !folder.value?.settings?.work && can('owner'))
+const starting = ref(false)
+async function toggleTemplate() {
+  const on = !tpl.value
+  if (!on && !confirm('템플릿 지정을 풀까요? 이미 시작한 프로젝트의 작업 공간은 그대로예요.')) return
+  try { await F.setTemplate(props.slug, on); await load(); say(on ? '템플릿으로 지정했어요 — 이 폴더에서 프로젝트를 시작할 수 있어요' : '템플릿 지정을 풀었어요') } catch (e) { say(e.message) }
+}
+// 「템플릿으로 시작」: the project's name in the band itself (a browser prompt is not part of the page — nor of a recording)
+const naming = ref(false)
+const projectName = ref('')
+const nameBox = ref(null)
+async function askName() { naming.value = true; projectName.value = ''; await new Promise((r) => setTimeout(r)); nameBox.value?.focus() }
+async function startFromTemplate() {
+  const title = projectName.value.trim()
+  if (!title) return
+  starting.value = true
+  try {
+    const t = await F.startProject(props.slug, title)
+    await app.loadProjects().catch(() => {})
+    router.push(`/projects/${t.id}`)
+  } catch (e) { say(e.message) } finally { starting.value = false }
+}
 // this computer's upload of this folder (only in the desktop app — its bridge's list(); no path)
 const mine = computed(() => (folder.value && pcFolders.ready ? pcFolderOf(folder.value.id) : null))
 const syncing = ref('')
@@ -60,12 +109,18 @@ async function load() {
     folder.value = f; files.value = t; kit.value = k; refs.value = rs
     sources.value = f.settings?.champion ? await F.sources(props.slug).catch(() => []) : []
     if (pcBridge()?.list) refreshPcFolders()
+    if (seatBridge()?.kept) pcKept.value = await seatBridge().kept(f.id).catch(() => [])
     if (f.kind === 'skill') skill.value = await F.skillInfo(props.slug).catch(() => null)
     picked.value = picked.value.filter((id) => f.variations.some((v) => v.id === id && v.status === 'ready'))
     if (f.kind === 'linked' && !cand.value) cand.value = await F.candidates(props.slug).catch(() => null)
   } catch (e) { err.value = e.message }
 }
-onMounted(load)
+onMounted(() => {
+  load()
+  // a folder just made from a dropped one (FolderList dropDone): what is to be said about it, and its index a moment later
+  const note = window.history.state?.dropNote
+  if (note) { say(note); setTimeout(load, 1500); window.history.replaceState({ ...window.history.state, dropNote: null }, '') }
+})
 defineExpose({ load })
 watch(() => props.slug, () => { folder.value = null; cand.value = null; load() })
 // agents finish runs and cards get made in the background: keep the view fresh meanwhile
@@ -93,7 +148,7 @@ const tree = computed(() => {
 })
 // a slot's second words: where it points (for a reader of the original), or why it gives nothing
 // (hidden: files of this folder a commit from elsewhere put under the slot — the slot wins, they show again when it goes)
-const slotMeta = (s) => (s.state === 'locked' ? '볼 수 없는 자료' : s.state === 'dangling' ? '원본에서 찾을 수 없음'
+const slotMeta = (s) => (s.state === 'locked' ? '볼 수 없는 자료' : s.state === 'dangling' ? '원본에서 찾을 수 없음' : s.state === 'trashed' ? '원본 폴더가 휴지통에 있음'
   : `${s.from?.name || ''}${s.type === 'folder' ? '' : ` / ${s.from?.path || ''}`} · main 따라감`) + (s.hidden ? ` · 이 폴더의 파일 ${s.hidden}개를 가림` : '')
 // a slot's file is of its original's kind (the slot's name need not carry the extension)
 const kindOfRow = (f) => kindOf(f.source_path || f.path)
@@ -135,8 +190,11 @@ function refAdded(r) { addingRef.value = false; load(); say(`‘${r.label}’를
 function toggle(d) { const s = new Set(closed.value); s.has(d) ? s.delete(d) : s.add(d); closed.value = s }
 const live = computed(() => (folder.value?.variations || []).filter((v) => ['open', 'ready', 'conflicted'].includes(v.status)))
 const past = computed(() => (folder.value?.variations || []).filter((v) => ['merged', 'discarded'].includes(v.status)))
+// a variation whose working copy is elsewhere (someone's workroom, a PC, an agent, moving — its seat: server lib/folders/seats.js) is
+// merged after it comes back; my own server workroom is saved as it is and put away by the merge itself
+const seatAway = (v) => !!v.seat?.place && !(v.seat.mine && v.seat.place === 'server' && v.seat.run === 'workroom' && v.seat.state === 'held')
 function pick(v) {
-  if (v.status !== 'ready') return
+  if (v.status !== 'ready' || seatAway(v)) return
   const s = new Set(picked.value)
   s.has(v.id) ? s.delete(v.id) : s.add(v.id)
   picked.value = folder.value.variations.filter((x) => s.has(x.id)).map((x) => x.id)
@@ -236,12 +294,124 @@ function onDrop(e) {
   if (k === 'pgl') { if (pgl.value) { e.preventDefault(); onPglDrop(e) } return }
   e.preventDefault()
   dragging.value = false
+  // (the entries are read now: a drop's items are gone once this returns) a folder among them: walked and previewed first
+  const entries = entriesOf(e.dataTransfer)
+  if (entries.some((x) => x.isDirectory)) return dropFolder(entries)
   if (e.dataTransfer?.files?.length) uploadFiles([...e.dataTransfer.files])
 }
-async function removeFile(f) {
-  if (!confirm(`'${f.path}' 을(를) main 에서 지울까요? 이력에는 남아요.`)) return
-  try { await F.removeFile(props.slug, f.path); await load() } catch (e) { say(e.message) }
+// a folder from the computer: the champion folders' rules (what stays here), the walk down, then the sheet
+let rules = null
+const rulesNow = async () => (rules ||= compileRules(await F.uploadRules()))
+// (「그만두기」 on the note, or leaving the folder, stops the walk)
+let walking = null
+onBeforeUnmount(() => walking?.abort())
+async function dropFolder(entries) {
+  if (!can('editor') || folder.value?.kind !== 'managed') return say(folder.value?.kind !== 'managed' ? '이 폴더에는 올릴 수 없어요.' : '올리려면 편집 권한이 필요해요.')
+  walking?.abort()
+  const stop = (walking = new AbortController())
+  scanning.value = '폴더를 살피는 중…'
+  try {
+    const r = await rulesNow()
+    const scan = await walk(entries, r, { signal: stop.signal, onProgress: (n) => { scanning.value = `폴더를 살피는 중… 파일 ${n.toLocaleString()}개` } })
+    if (!stop.signal.aborted) dropSheet.value = { scan, rules: r }
+  } catch (e) { if (e.name !== 'AbortError') say(e.message) } finally { if (walking === stop) { walking = null; scanning.value = '' } }
 }
+const stopWalk = () => { walking?.abort(); walking = null; scanning.value = '' }
+async function pickedDir(e) {
+  const list = [...(e.target.files || [])]
+  e.target.value = ''
+  if (!list.length) return
+  try { const r = await rulesNow(); dropSheet.value = { scan: await fromPicked(list, r), rules: r } } catch (err2) { say(err2.message) }
+}
+function pickedFiles(e) {
+  const list = [...(e.target.files || [])]
+  e.target.value = ''
+  if (list.length) uploadFiles(list)
+}
+// (the server brings the folder's index up to date a moment after the last request: the list is read now and again shortly)
+function dropDone(r) {
+  dropSheet.value = null
+  load()
+  setTimeout(load, 1500)
+  const bad = r.refused || []
+  const n = Number(r.written || 0).toLocaleString()
+  if (r.stopped) return say(`그만뒀어요 — 파일 ${n}개는 올라갔어요`)
+  if (r.partial) return say(`파일 ${n}개를 올린 뒤 멈췄어요 — ${r.partial}`)
+  say(`올렸어요 — 파일 ${n}개${bad.length ? ` · 서버가 받지 않은 것 ${bad.length}개(${bad.slice(0, 3).map((x) => `${x.path} ${reasonText(x.reason)}`).join(', ')})` : ''}`)
+}
+// 「파일 올리기」 · 「폴더 올리기」: the system's file window, opened from the click itself — the inputs stay in the page whatever the
+// menu or the tab row do (a menu item that closes does not take its input with it), out of sight rather than display:none
+function choose(input) {
+  upMenu.value = null
+  if (!input) return say('이 폴더에는 올릴 수 없어요.')
+  input.click()
+}
+// ---- 휴지통 ----
+const trashDays = computed(() => folder.value?.trash?.days ?? 30)
+const keepWords = (d) => (d > 0 ? `${d}일 동안 휴지통에서 되살릴 수 있어요` : '휴지통에서 언제든 되살릴 수 있어요')
+const asking = ref(null)      // {kind: 'file' | 'dir' | 'folder', path?, title, lines, ok, busy, error}
+const canDelete = computed(() => can('editor') && folder.value?.kind !== 'linked')
+const filesUnder = (d) => ownFiles.value.filter((x) => x.path.startsWith(`${d}/`)).length
+function removeFile(f) {
+  asking.value = { kind: 'file', path: f.path, title: `‘${baseName(f.path)}’ 을(를) 휴지통으로 옮길까요?`, ok: '휴지통으로',
+    lines: [`${keepWords(trashDays.value)}.`, '지운 기록은 이 폴더의 이력에 계속 남아요.'] }
+}
+function removeDir(d) {
+  const n = filesUnder(d)
+  asking.value = { kind: 'dir', path: d, title: `‘${d}’ 폴더를 휴지통으로 옮길까요?`, ok: '휴지통으로',
+    lines: [`안에 든 파일 ${n}개(하위 폴더 포함)가 함께 옮겨져요. ${keepWords(trashDays.value)}.`, '지운 기록은 이 폴더의 이력에 계속 남아요.'] }
+}
+async function removeFolder() {
+  more.value = null
+  const f = folder.value
+  if (f.trash?.why) return say(f.trash.why)
+  // (whether it may go now and what goes with it — other people's variations in progress, chat file cards filed into it — asked as the
+  // sheet opens: server lib/folders/trash.js whyNotTrash · trashWarnings)
+  let check
+  try { check = await TRASH.checkFolder(props.slug) } catch (e) { return say(e.message) }
+  if (check.why) return say(check.why)
+  const people = f.members.filter((m) => m.type === 'user').length
+  const days = check.days ?? trashDays.value
+  asking.value = { kind: 'folder', title: `‘${f.name}’ 폴더를 휴지통으로 옮길까요?`, ok: '휴지통으로',
+    lines: [`구성원 ${people}명 모두의 목록 · 검색 · 에이전트에서 바로 사라져요.`,
+      days > 0 ? `${days}일 동안 휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있고, 그 뒤에는 영구 삭제돼요.` : '휴지통에서 구성원 · 설정 · 이력 그대로 되살릴 수 있어요.',
+      ...(f.kind === 'linked' ? ['연결형 폴더라 이 Lite 의 연결만 지워요 — 저장소는 그대로예요.'] : []),
+      ...(check.warn || [])] }
+}
+const trashNote = ref(null)   // {text, id} — 「휴지통으로 옮겼어요 · 되살리기」
+let noteTimer = null
+async function confirmTrash() {
+  const a = asking.value
+  if (!a || a.busy) return
+  a.busy = true; a.error = ''
+  try {
+    if (a.kind === 'folder') {
+      await TRASH.trashFolder(props.slug)
+      asking.value = null
+      router.push({ path: '/folders', query: { tab: 'trash' } })
+      return
+    }
+    const r = await TRASH.remove(props.slug, a.path)
+    asking.value = null
+    await load()
+    trashNote.value = { text: `휴지통으로 옮겼어요 — ${r.trash.kind === 'dir' ? `‘${r.trash.path}’ 폴더 · 파일 ${r.trash.files}개` : `‘${baseName(r.trash.path)}’`}`, id: r.trash.id }
+    clearTimeout(noteTimer); noteTimer = setTimeout(() => { trashNote.value = null }, 10000)
+  } catch (e) { a.busy = false; a.error = e.message }
+}
+onBeforeUnmount(() => clearTimeout(noteTimer))
+async function undoTrash() {
+  const n = trashNote.value
+  trashNote.value = null
+  if (!n?.id) return
+  try { const r = await TRASH.restoreItem(props.slug, n.id); await load(); say(r.beside ? `옆에 되살렸어요 — ‘${r.to}’` : `되살렸어요 — ‘${r.to}’`) } catch (e) { say(e.message) }
+}
+// 「⋯」 of the folder: 휴지통 (editors) · 폴더 지우기 (the owner — or why it can't go now)
+const more = ref(null)  // {x, y}
+function openMore(e) {
+  const b = e.currentTarget.getBoundingClientRect()
+  more.value = more.value ? null : { x: Math.max(12, Math.min(window.innerWidth - 252, b.right - 240)), y: b.bottom + 6 }
+}
+const openTrash = () => { more.value = null; router.push({ path: '/folders', query: { tab: 'trash', folder: props.slug } }) }
 async function newVariation() {
   const title = prompt('새 변형 이름', '내 수정안')
   if (!title) return
@@ -304,25 +474,47 @@ const ix = computed(() => folder.value?.index_state || {})
         <button class="back press" title="폴더 목록" @click="router.push('/folders')"><Icon name="back" :size="18" /></button>
         <span class="fic folder" :class="{ linked: folder.kind === 'linked', skill: isSkill }"><FIcon :name="folder.kind === 'linked' ? 'link' : isSkill ? 'agent' : 'folder'" :size="22" /></span>
         <div class="ttl">
-          <h1><span class="hn">{{ folder.name }}</span> <span v-if="isSkill" class="kb" :class="skill?.visibility">{{ skill?.visibility === 'private' ? '내 스킬' : '전사 공유 스킬' }}</span><span v-else-if="work" class="kb work" data-test="folder-work-badge">작업 폴더</span></h1>
+          <h1><span class="hn">{{ folder.name }}</span> <span v-if="isSkill" class="kb" :class="skill?.visibility">{{ skill?.visibility === 'private' ? '내 스킬' : '전사 공유 스킬' }}</span><span v-else-if="work" class="kb work" data-test="folder-work-badge">작업 폴더</span><span v-else-if="tpl" class="kb tpl" data-test="folder-template-badge">템플릿</span></h1>
           <small v-if="isSkill">작성자 {{ skill?.author?.name || '—' }} · {{ canMerge ? '반영할 수 있어요' : '고칠 점은 변형으로 제안해요' }}</small>
           <small v-else>{{ folder.description }} · 내 권한 {{ roleLabel[folder.role] }}</small>
           <!-- a work folder (server lib/mailWork.js): back to the instance it belongs to -->
-          <router-link v-if="work" class="wk" :to="`/routines/${encodeURIComponent(work.instId)}`" data-test="folder-work-inst"><Icon name="refresh" :size="13" /> 루틴 · {{ work.inst || folder.name }}</router-link>
+          <router-link v-if="work" class="wk" :to="`/routines/${encodeURIComponent(work.instId)}`" data-test="folder-work-inst"><Icon name="refresh" :size="13" /> 프로세스 · {{ work.inst || folder.name }}</router-link>
         </div>
         <span class="sp" />
         <button class="mem press" :title="folder.members.map((m) => `${m.name}(${roleLabel[m.role]})`).join(', ')" @click="sharing = true">
           <Avatar v-for="m in folder.members.slice(0, 6)" :key="m.type + m.id" :who="whoOf(m)" :size="30" />
         </button>
  <button v-if="!isSkill" class="pill-btn hbtn" @click="sharing = true"><FIcon name="people" :size="16" /> 공유</button>
-        <button v-if="can('editor') && folder.kind === 'managed'" class="pill-btn hbtn" title="main 을 작업실(파일·셸)에서 열기" @click="router.push(`/workroom/folder/${folder.slug}`)"><FIcon name="terminal" :size="16" /> 작업실</button>
+        <button v-if="mayTemplate && !tpl" class="pill-btn hbtn" data-test="folder-template-on" title="이 폴더에서 프로젝트를 시작할 수 있게 해요" @click="toggleTemplate"><FIcon name="branch" :size="16" /> 템플릿으로 지정</button>
+        <button v-if="can('runner') && folder.kind === 'managed'" class="pill-btn hbtn" data-test="folder-workroom" title="내 작업본 · main 을 어디서 열지 고르기" @click="choosing = true"><FIcon name="terminal" :size="16" /> 작업실</button>
+        <button v-if="!isSkill && (can('editor') || can('owner'))" class="pill-btn hbtn morebtn" data-test="folder-more" title="휴지통 · 폴더 지우기" :aria-expanded="!!more" @click="openMore"><FIcon name="more" :size="18" /><span class="mtx">더 보기</span></button>
       </div>
 
+      <!-- a template: what it is for (TEMPLATE.md), where a project's outputs stay, and 「템플릿으로 시작」 -->
+      <div v-if="tpl" class="banner tplbar glass" data-test="folder-template">
+        <FIcon name="branch" :size="18" />
+        <span class="tt"><span class="l1"><b>템플릿</b><span class="dot"> · </span><span data-test="folder-template-desc">{{ tpl.description || '프로젝트를 시작할 때 쓰는 폴더예요' }}</span></span><small>프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{{ tpl.outputs }}/」에만 남아요 · 이 폴더는 그대로예요</small></span>
+        <span class="sp" />
+        <button v-if="mayTemplate" class="tb press" data-test="folder-template-off" @click="toggleTemplate">지정 풀기</button>
+        <form v-if="naming" class="tplname" data-test="folder-template-name" @submit.prevent="startFromTemplate">
+          <input ref="nameBox" v-model="projectName" maxlength="60" placeholder="새 프로젝트 이름" aria-label="새 프로젝트 이름" @keydown.esc="naming = false" />
+          <button class="dark-btn sm2" data-test="folder-template-go" :disabled="starting || !projectName.trim()">{{ starting ? '만드는 중…' : '시작' }}</button>
+        </form>
+        <button v-else-if="can('runner')" class="dark-btn sm2" data-test="folder-template-start" @click="askName">템플릿으로 시작</button>
+      </div>
+      <template v-if="can('editor') && folder.kind === 'managed'">
+        <input ref="fileInput" class="pick" type="file" multiple tabindex="-1" aria-hidden="true" data-test="folder-file-input" @change="pickedFiles($event)" />
+        <input ref="dirInput" class="pick" type="file" webkitdirectory multiple tabindex="-1" aria-hidden="true" data-test="folder-dir-input" @change="pickedDir($event)" />
+      </template>
       <div v-if="mine" class="pcbar glass" data-test="folder-pc-sync" :class="{ stop: stopped(mine.state) || mine.why }">
         <FIcon name="pc" :size="17" />
         <span class="pt"><b>이 PC 의 「{{ mine.label }}」 폴더와 연결됨</b><small class="meta"><span>{{ mine.why ? `멈춤 · ${whyText(mine.why)}` : stateText(mine.state) }}</span><span v-if="mine.lastPushedAt">{{ ago(mine.lastPushedAt) }} 올림</span></small></span>
         <button v-if="pcBridge()?.reveal" class="tb press" @click="revealPc">폴더 열기</button>
         <button class="tb press dk" data-test="folder-pc-sync-now" :disabled="!!syncing || mine.state === 'pushing'" @click="syncNow">{{ syncing === 'push' || mine.state === 'pushing' ? '올리는 중…' : '지금 올리기' }}</button>
+      </div>
+      <div v-if="pcKept.length" class="pcbar glass stop" data-test="folder-pc-kept" role="status">
+        <FIcon name="pc" :size="17" />
+        <span class="pt"><b>{{ `서버에 올라가지 않은 커밋 ${pcKept.length}개를 이 PC에 30일 동안 보관해요.` }}</b><small>이 폴더의 작업본 터미널에서 git log --glob=refs/kept/ 명령어로 확인하고, 필요한 커밋은 git cherry-pick 명령어로 가져올 수 있어요.</small></span>
       </div>
       <div v-if="isSkill && skill?.visibility === 'private' && skill?.mine" class="banner ask glass">
         <FIcon name="people" :size="18" />
@@ -351,10 +543,7 @@ const ix = computed(() => folder.value?.index_state || {})
             <span class="ref"><FIcon name="branch" :size="14" /> {{ folder.default_branch }} · <code>{{ folder.history[0]?.short }}</code></span>
             <span class="sp" />
             <span v-if="uploading" class="up"><span class="spin" /> {{ uploading }}</span>
-            <template v-if="tab === 'files' && can('editor') && folder.kind === 'managed'">
-              <input ref="fileInput" type="file" multiple hidden @change="uploadFiles([...$event.target.files]); $event.target.value = ''" />
-              <button class="tb press" data-test="folder-add-menu" :aria-expanded="!!upMenu" @click="openUpMenu"><FIcon name="upload" :size="15" /> 올리기<span class="caret" aria-hidden="true">▾</span></button>
-            </template>
+            <button v-if="tab === 'files' && can('editor') && folder.kind === 'managed'" class="tb press" data-test="folder-add-menu" :aria-expanded="!!upMenu" @click="openUpMenu"><FIcon name="upload" :size="15" /> 올리기<span class="caret" aria-hidden="true">▾</span></button>
           </div>
 
           <div v-if="tab === 'files'" class="files scroll" :class="{ drag: dragging }">
@@ -367,7 +556,7 @@ const ix = computed(() => folder.value?.index_state || {})
                   <span class="si" :class="g.slot.state"><FIcon :name="g.slot.state === 'locked' ? 'lock' : g.slot.state === 'ok' ? 'folder' : 'warn'" :size="17" /><i v-if="g.slot.state === 'ok'" class="arr"><FIcon name="ref" :size="11" /></i></span>
                   <span class="sl"><span class="sn"><span class="nm">{{ g.slot.label }}</span><span class="rp" data-test="slot-pill">참조</span><span class="ra" aria-hidden="true"><FIcon name="ref" :size="13" /></span></span><small class="sm-meta">참조 · {{ slotMeta(g.slot) }}</small></span>
                 </button>
-                <span class="by meta">{{ slotMeta(g.slot) }}</span>
+                <span class="by meta" :title="slotMeta(g.slot)">{{ slotMeta(g.slot) }}</span>
                 <span class="sz">
                   <template v-if="g.slot.state === 'ok'">{{ g.slot.count ?? g.list.length }}개</template>
                   <button v-else-if="g.slot.state === 'locked' && !g.slot.requested" class="ask press" data-test="slot-request" @click="askAccess(g.slot)">접근 요청</button>
@@ -375,15 +564,16 @@ const ix = computed(() => folder.value?.index_state || {})
                   <button v-if="slotActs(g.slot).length" class="more press" title="참조 메뉴" data-test="slot-more" @click="openMenu($event, g.slot)"><FIcon name="more" :size="18" /></button>
                 </span>
               </div>
-              <button v-else class="fr dir" @click="toggle(g.d)">
-                <span class="fn"><span class="tw">{{ closed.has(g.d) ? '▸' : '▾' }}</span><FIcon name="folder" :size="17" /> {{ g.d }}</span><span /><span class="sz">{{ g.list.length }}개</span>
-              </button>
+              <div v-else class="fr dir" data-test="folder-dir" :data-dir="g.d">
+                <button class="fn press" @click="toggle(g.d)"><span class="tw">{{ closed.has(g.d) ? '▸' : '▾' }}</span><FIcon name="folder" :size="17" /> <span class="nm">{{ g.d }}</span></button><span />
+                <span class="sz">{{ g.list.length }}개<button v-if="canDelete" class="del" title="폴더를 휴지통으로" data-test="folder-dir-delete" @click="removeDir(g.d)"><Icon name="trash" :size="14" /></button></span>
+              </div>
               <template v-if="!closed.has(g.d)">
                 <!-- a slot's files: read only here (no drag, no delete) — opened, they read the original -->
                 <div v-for="f in g.list" :key="f.path" class="fr file" :class="{ sel: !g.slot && sel.has(f.path), reffile: !!g.slot }" :draggable="!g.slot" data-test="folder-file" :data-file="f.path" @dragstart="!g.slot && dragRow($event, f)">
                   <button class="fn in press" @click="g.slot ? preview(f) : clickRow($event, f)"><span class="fic sm" :class="kindOfRow(f)">{{ kindLabel[kindOfRow(f)] }}</span><span class="nm">{{ g.slot ? inSlot(g.slot, f) : baseName(f.path) }}</span><span v-if="f.has_card" class="cd" :title="cardOf(f)">카드</span></button>
                   <span class="by"><Avatar v-if="f.author" :who="whoOf({ name: f.author, id: f.author })" :size="20" /> {{ f.author }} · {{ ago(f.mtime) }}</span>
-                  <span class="sz">{{ fmtSize(Number(f.size)) }}<button v-if="!g.slot && can('editor') && folder.kind === 'managed'" class="del" title="지우기" @click="removeFile(f)"><Icon name="trash" :size="14" /></button></span>
+                  <span class="sz">{{ fmtSize(Number(f.size)) }}<button v-if="!g.slot && canDelete" class="del" title="휴지통으로" data-test="folder-file-delete" @click="removeFile(f)"><Icon name="trash" :size="14" /></button></span>
                 </div>
                 <!-- more than are listed here: the rest in the original folder -->
                 <button v-if="g.slot && g.slot.count > g.list.length" class="fr file more-row press" data-test="slot-more-files" @click="openSource(g.slot)">
@@ -395,17 +585,17 @@ const ix = computed(() => folder.value?.index_state || {})
               <!-- a readable file slot -->
               <div v-if="t.slot" class="fr file slot ok" data-test="folder-slot" :data-slot="t.slot.slot" data-state="ok">
                 <button class="fn press" @click="preview(t.f)"><span class="fw"><span class="fic sm" :class="kindOfRow(t.f)">{{ kindLabel[kindOfRow(t.f)] }}</span><i class="arr"><FIcon name="ref" :size="11" /></i></span><span class="sl"><span class="sn"><span class="nm">{{ baseName(t.f.path) }}</span><span class="rp" data-test="slot-pill">참조</span><span class="ra" aria-hidden="true"><FIcon name="ref" :size="13" /></span></span><small class="sm-meta">참조 · {{ slotMeta(t.slot) }}</small></span></button>
-                <span class="by meta">{{ slotMeta(t.slot) }}</span>
+                <span class="by meta" :title="slotMeta(t.slot)">{{ slotMeta(t.slot) }}</span>
                 <span class="sz">{{ t.f.size != null ? fmtSize(Number(t.f.size)) : '' }}<button v-if="slotActs(t.slot).length" class="more press" title="참조 메뉴" data-test="slot-more" @click="openMenu($event, t.slot)"><FIcon name="more" :size="18" /></button></span>
               </div>
               <div v-else class="fr file" :class="{ sel: sel.has(t.f.path) }" draggable="true" data-test="folder-file" :data-file="t.f.path" @dragstart="dragRow($event, t.f)">
                 <button class="fn press" @click="clickRow($event, t.f)"><span class="fic sm" :class="kindOf(t.f.path)">{{ kindLabel[kindOf(t.f.path)] }}</span><span class="nm">{{ baseName(t.f.path) }}</span><span v-if="t.f.has_card" class="cd" :title="cardOf(t.f)">카드</span></button>
                 <span class="by"><Avatar v-if="t.f.author" :who="whoOf({ name: t.f.author, id: t.f.author })" :size="20" /> {{ t.f.author }} · {{ ago(t.f.mtime) }}</span>
-                <span class="sz">{{ fmtSize(Number(t.f.size)) }}<button v-if="can('editor') && folder.kind === 'managed'" class="del" title="지우기" @click="removeFile(t.f)"><Icon name="trash" :size="14" /></button></span>
+                <span class="sz">{{ fmtSize(Number(t.f.size)) }}<button v-if="canDelete" class="del" title="휴지통으로" data-test="folder-file-delete" @click="removeFile(t.f)"><Icon name="trash" :size="14" /></button></span>
               </div>
             </template>
             <p v-if="!files.length && !refs.length" class="none">아직 파일이 없어요.</p>
-            <p v-if="can('editor') && folder.kind === 'managed'" class="drop">파일을 여기로 끌어다 놓으면 main 에 올라가요 · 올린 사람과 시각이 이력에 남아요 · 파일을 대화방이나 채팅으로 끌어 가면 링크로 멘션돼요(⌘/Ctrl 로 여럿 고르기)</p>
+            <p v-if="can('editor') && folder.kind === 'managed'" class="drop" data-test="folder-drop-hint">파일이나 폴더를 여기로 끌어다 놓으면 main 에 올라가요 · 폴더는 올릴 내용을 먼저 확인해요 · 올린 사람과 시각이 이력에 남아요 · 파일을 대화방이나 채팅으로 끌어다 놓으면 링크로 멘션돼요(⌘/Ctrl 로 여럿 고르기)</p>
           </div>
 
           <div v-else-if="tab === 'history'" class="hist scroll">
@@ -460,7 +650,7 @@ const ix = computed(() => folder.value?.index_state || {})
           </div>
           <div class="vl scroll">
             <div v-for="v in live" :key="v.id" class="vc" :class="{ sel: picked.includes(v.id) }">
-              <button class="chk" :class="{ on: picked.includes(v.id) }" :disabled="v.status !== 'ready' || !canMerge || folder.kind === 'linked'" :title="v.status === 'ready' ? '반영할 변형으로 고르기' : '실행이 끝나야 고를 수 있어요'" @click="pick(v)">
+              <button class="chk" :class="{ on: picked.includes(v.id) }" :disabled="v.status !== 'ready' || !canMerge || folder.kind === 'linked' || seatAway(v)" :title="seatAway(v) ? '작업본이 돌아온 뒤에 고를 수 있어요' : v.status === 'ready' ? '반영할 변형으로 고르기' : '실행이 끝나야 고를 수 있어요'" @click="pick(v)">
                 <Icon v-if="picked.includes(v.id)" name="check" :size="14" />
               </button>
               <button class="vb press" @click="router.push(`/folders/${folder.slug}/v/${v.id}`)">
@@ -469,10 +659,13 @@ const ix = computed(() => folder.value?.index_state || {})
                 <span class="vmeta">
                   <Avatar :who="whoOf({ id: v.holder_id, name: holderName(v), type: v.holder_type })" :size="20" /> {{ holderName(v) }}
                   <span class="src" :class="v.kind">{{ sourceLabel[v.kind] }}</span>
+                  <SeatPill v-if="v.seat && folder.kind === 'managed'" :seat="v.seat" :here="v.seat.mine && v.seat.place === 'device' ? pcSeatOf(v.id) : null" compact />
                   <span class="ab" title="main 보다 앞선 커밋 / 뒤처진 커밋">↑{{ v.ahead }} ↓{{ v.behind }}</span>
                   <span class="when">{{ ago(v.updated_at) }}</span>
                 </span>
                 <span v-if="v.source?.pr_id" class="prb">반영 요청됨</span>
+                <!-- sent from a project started from this template (server lib/folders/templates.js) -->
+                <span v-else-if="v.source?.request" class="prb" data-test="variation-request-badge">반영 요청</span>
                 <span v-if="v.change_card?.summary" class="from">{{ v.change_card.summary }}</span>
                 <span v-else class="from">{{ v.source?.label }}</span>
               </button>
@@ -505,14 +698,26 @@ const ix = computed(() => folder.value?.index_state || {})
 
       <MergeSheet v-if="merging" :folder="folder" :ids="merging.ids" :integration="merging.integration" @close="merging = null; load()" @done="merged" />
       <ShareSheet v-if="sharing" :folder="folder" :pick="pickShare" @close="sharing = false; pickShare = ''; load()" />
+      <SeatSheet v-if="choosing" :slug="folder.slug" :folder-name="folder.name" @close="choosing = false; load()" />
+      <FolderDropSheet v-if="dropSheet" :scan="dropSheet.scan" :rules="dropSheet.rules" mode="into" :folder="folder" @close="dropSheet = null" @done="dropDone" />
       <RefSheet v-if="addingRef" :folder="folder" :taken="[...refs.map((r) => r.label), ...refs.map((r) => r.slot)]" @close="addingRef = false" @added="refAdded" />
       <!-- the menus: beside their button on a wide screen, a sheet from the bottom on a phone -->
       <div v-if="upMenu" class="mveil" @click.self="upMenu = null">
         <div class="pop glass" role="menu" :style="{ left: `${upMenu.x}px`, top: `${upMenu.y}px` }">
-          <button class="mi press" role="menuitem" @click="upMenu = null; fileInput.click()"><FIcon name="upload" :size="16" /> 파일 올리기</button>
+          <button class="mi press" role="menuitem" data-test="folder-upload-files" @click="choose(fileInput)"><FIcon name="upload" :size="16" /> 파일 올리기</button>
+          <button v-if="canPickDir" class="mi press" role="menuitem" data-test="folder-upload-dir" @click="choose(dirInput)"><FIcon name="folder" :size="16" /> 폴더 올리기<small>폴더째 — 안의 파일을 경로 그대로</small></button>
           <button class="mi press" role="menuitem" data-test="folder-add-ref" @click="upMenu = null; addingRef = true"><FIcon name="ref" :size="16" /> 참조 더하기<small>다른 폴더 · 파일을 가리키기만 해요</small></button>
         </div>
       </div>
+      <div v-if="more" class="mveil" @click.self="more = null">
+        <div class="pop glass more-pop" role="menu" data-test="folder-more-menu" :style="{ left: `${more.x}px`, top: `${more.y}px` }">
+          <button v-if="can('editor')" class="mi press" role="menuitem" data-test="folder-open-trash" @click="openTrash"><Icon name="trash" :size="15" /> 이 폴더의 휴지통<small>지운 파일 · 하위 폴더 — 미리 보기 · 되살리기</small></button>
+          <button v-if="can('owner')" class="mi press danger" role="menuitem" data-test="folder-delete" :aria-disabled="!!folder.trash?.why" :class="{ off: !!folder.trash?.why }" @click="removeFolder">
+            <Icon name="trash" :size="15" /> 폴더 지우기<small>{{ folder.trash?.why || (trashDays > 0 ? `휴지통에 ${trashDays}일 · 되살릴 수 있어요` : '휴지통으로 · 되살릴 수 있어요') }}</small>
+          </button>
+        </div>
+      </div>
+      <ConfirmSheet v-if="asking" :title="asking.title" :lines="asking.lines" :ok="asking.ok" danger :busy="asking.busy" :error="asking.error" @ok="confirmTrash" @cancel="asking = null" />
       <div v-if="menu" class="mveil" @click.self="menu = null">
         <div class="pop glass" role="menu" data-test="slot-menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
           <div class="mh">{{ menu.s.label }}<small>참조 · {{ slotMeta(menu.s) }}</small></div>
@@ -522,7 +727,14 @@ const ix = computed(() => folder.value?.index_state || {})
         </div>
       </div>
     </template>
-    <Transition name="fade"><div v-if="toast" class="toast">{{ toast }}</div></Transition>
+    <Transition name="fade"><div v-if="toast" class="toast" data-test="folder-toast">{{ toast }}</div></Transition>
+    <Transition name="fade"><div v-if="scanning" class="toast scan" data-test="folder-scanning" role="status"><span class="spin" /> {{ scanning }}<button class="press" data-test="folder-scanning-stop" @click="stopWalk">그만두기</button></div></Transition>
+    <Transition name="fade">
+      <div v-if="trashNote" class="toast filed" data-test="folder-trash-note" role="status">
+        <Icon name="trash" :size="15" /><span>{{ trashNote.text }}</span>
+        <button class="press" data-test="folder-trash-undo" @click="undoTrash">되살리기</button>
+      </div>
+    </Transition>
     <Transition name="fade">
       <div v-if="filedNote" class="toast filed" data-test="folder-filed" role="status">
         <FIcon name="folder" :size="16" /><span>{{ filedNote.text }}{{ filedNote.count > 1 ? ` · ${filedNote.count}개` : '' }}</span>
@@ -555,6 +767,12 @@ h1 .kb { flex: none; align-items: center; line-height: 1; }
 .kb { display: inline-flex; vertical-align: middle; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 500; background: rgba(150 240 176 / .2); color: var(--color-success); letter-spacing: 0; }
 .kb.private { background: rgba(255 160 60 / .18); color: #e08a2c; }
 .kb.work { background: rgba(226 169 59 / .2); color: #c98a1a; }
+.kb.tpl { background: rgba(124 92 214 / .15); color: #6b4fc8; }
+:root[data-theme="dark"] .kb.tpl { color: #c3b2ff; }
+.tplbar .tt { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.45; }
+.tplbar .tt small { color: var(--text-secondary); font-size: 12.5px; }
+.tplname { display: flex; gap: 8px; align-items: center; flex: 0 1 340px; min-width: 0; }
+.tplname input { flex: 1; min-width: 0; height: 36px; border-radius: 18px; border: 1px solid var(--hairline); background: var(--field-bg); padding: 0 14px; font-size: 14px; outline: 0; }
 .wk { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 13px; color: var(--text-secondary); text-decoration: none; }
 .wk:hover { color: var(--text-primary); }
 .fic.folder.skill { background: #7b5cd6; }
@@ -657,19 +875,26 @@ section.pane { position: relative; }
 .fr.slot { position: relative; }
 .fr.slot .fn:disabled { cursor: default; opacity: 1; }
 .si { position: relative; flex: none; display: grid; place-items: center; width: 17px; margin-right: 4px; color: var(--text-primary); }
-.si.locked { color: var(--text-secondary); } .si.dangling { color: #c27a12; }
+.si.locked { color: var(--text-secondary); } .si.dangling, .si.trashed { color: #c27a12; }
 .fw { position: relative; flex: none; display: grid; }
 .fw .arr { position: absolute; right: -4px; bottom: -4px; width: 14px; height: 14px; border-radius: 7px; display: grid; place-items: center; background: #2a78d6; color: #fff; box-shadow: 0 0 0 1.5px var(--regular-solid-bg); }
 .si .arr { position: absolute; right: -5px; bottom: -4px; width: 13px; height: 13px; border-radius: 7px; display: grid; place-items: center; background: #2a78d6; color: #fff; }
 .sl { min-width: 0; display: flex; flex-direction: column; }
 .sn { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rp { flex: none; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; font-weight: 500; display: inline-flex; align-items: center; background: rgba(42, 120, 214, .14); color: #1f63b8; }
-.slot.locked .rp, .slot.dangling .rp { background: var(--button-bg); color: var(--text-secondary); }
+.slot.locked .rp, .slot.dangling .rp, .slot.trashed .rp { background: var(--button-bg); color: var(--text-secondary); }
 .ra { display: none; color: #2a78d6; }
 .sm-meta { display: none; font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.by.meta { color: var(--text-secondary); }
-.slot.locked .nm, .slot.dangling .nm { color: var(--text-secondary); }
-.slot.dangling .by.meta { color: #b06a0c; }
+.by.meta { display: block; text-overflow: ellipsis; color: var(--text-secondary); }
+.slot.locked .nm, .slot.dangling .nm, .slot.trashed .nm { color: var(--text-secondary); }
+.slot.dangling .by.meta, .slot.trashed .by.meta { color: #b06a0c; }
+/* the folder's 「⋯」 menu: 폴더 지우기 that can't go now says why, muted */
+.more-pop { width: 240px; }
+.mi.off { opacity: .6; }
+.morebtn { padding: 0 12px; }
+.morebtn .mtx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.fr.dir .fn { min-width: 0; }
+.fr.dir:hover .del { opacity: 1; }
 .fr.reffile .fn.in { padding-left: 34px; }
 .more-row .nm { color: var(--text-secondary); font-size: 13px; }
 .caret { font-size: 10px; margin-left: -2px; opacity: .7; }
@@ -678,6 +903,10 @@ section.pane { position: relative; }
 .ask { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 500; background: var(--ink); color: var(--ink-inverse); white-space: nowrap; }
 .asked { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 .mveil { position: fixed; inset: 0; z-index: 46; }
+/* the system's file window opens from these (not display:none — kept in the page, out of sight) */
+.pick { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.toast.scan { display: inline-flex; align-items: center; gap: 8px; }
+.toast.scan button { margin-left: 4px; padding: 3px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; color: #f5f5f7; background: rgba(255, 255, 255, .16); }
 .pop { position: fixed; width: 220px; padding: 6px; border-radius: 16px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 12px 40px rgba(0, 0, 0, .22); --regular-bg: var(--regular-solid-bg); animation: pop-in .25s var(--spring) both; }
 .mh { padding: 8px 10px 6px; font-size: 13.5px; font-weight: 600; display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .mh small, .mi small { font-size: 11.5px; font-weight: 400; color: var(--text-secondary); }
@@ -686,8 +915,8 @@ section.pane { position: relative; }
 @media (hover: hover) { .mi:hover { background: var(--cell-bg); } }
 .mi.danger { color: var(--color-error); }
 :root[data-theme="dark"] .rp { background: rgba(120, 175, 255, .2); color: #9cc7ff; }
-:root[data-theme="dark"] .slot.locked .rp, :root[data-theme="dark"] .slot.dangling .rp { background: var(--button-bg); color: var(--text-secondary); }
-:root[data-theme="dark"] .si.dangling, :root[data-theme="dark"] .slot.dangling .by.meta { color: #f0b45a; }
+:root[data-theme="dark"] .slot.locked .rp, :root[data-theme="dark"] .slot.dangling .rp, :root[data-theme="dark"] .slot.trashed .rp { background: var(--button-bg); color: var(--text-secondary); }
+:root[data-theme="dark"] .si.dangling, :root[data-theme="dark"] .slot.dangling .by.meta, :root[data-theme="dark"] .si.trashed, :root[data-theme="dark"] .slot.trashed .by.meta { color: #f0b45a; }
 :root[data-theme="dark"] .ra { color: #8cc1ff; }
 @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; overflow-y: auto; } .fd { overflow-y: auto; } }
 /* phone (src/viewport.js): the title gets the first line, members and 공유·작업실 the next; the tab row
@@ -718,8 +947,8 @@ section.pane { position: relative; }
   .slot .rp { display: none; }
   .slot.ok .ra { display: inline-flex; }
   .slot .sm-meta { display: block; }
-  .slot.dangling .sm-meta { color: #b06a0c; }
-  :root[data-theme="dark"] .slot.dangling .sm-meta { color: #f0b45a; }
+  .slot.dangling .sm-meta, .slot.trashed .sm-meta { color: #b06a0c; }
+  :root[data-theme="dark"] .slot.dangling .sm-meta, :root[data-theme="dark"] .slot.trashed .sm-meta { color: #f0b45a; }
   .fr.reffile .fn.in { padding-left: 22px; }
   /* the menus come up from the bottom */
   .pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; border-radius: 20px 20px 0 0; padding: 10px 10px calc(14px + env(safe-area-inset-bottom)); animation: sheet-up .28s var(--spring) both; }

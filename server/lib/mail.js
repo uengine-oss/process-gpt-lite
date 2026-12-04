@@ -28,16 +28,28 @@ export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/gmail.compose',
   'https://www.googleapis.com/auth/drive.readonly',
+  // the agent's Drive uploads and new folders in the person's own Drive (mcp/connectors/google.js drive_upload · drive_create_folder,
+  // 2026-11-30 「사용자 자신의 구글 계정 연동된 구글 드라이브도 동작해야함」): drive.file — a non-sensitive scope that lets Lite make files
+  // and folders and change only the ones it made, never the rest of the Drive (reading everything is drive.readonly's, above)
+  'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/youtube.readonly',
 ]
+// Asked for only when the person allows it, on top of GOOGLE_SCOPES (incremental consent: include_granted_scopes keeps
+// what was granted before). sheets: appending rows from a panel bound to a Google sheet (lib/sheetPanels) — reading
+// works with drive.readonly above. drive_upload: drive.file for a connection made before it was among GOOGLE_SCOPES (or whose
+// person left it out on Google's screen) — 「Drive 에 올리기 허용」, offered when an upload is refused for it.
+export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
+export const EXTRA_SCOPES = { sheets: 'https://www.googleapis.com/auth/spreadsheets', drive_upload: DRIVE_FILE_SCOPE }
+export const extraScopes = (names) => [...new Set((Array.isArray(names) ? names : []).filter((n) => Object.hasOwn(EXTRA_SCOPES, n)))]
 // whether this request's (or job's) tenant can connect Google
 export const googleEnabled = async (tenant = config.tenantId) => !!(await clientFor(tenant))
 
 // connectMail: Gmail and the rest (consent, offline); otherwise sign-in only. hint: the account to offer first.
-export function googleAuthUrl(state, { client, redirectUri, connectMail = false, verifier, hint } = {}) {
+// extra: names of EXTRA_SCOPES the person allows as well (with connectMail only)
+export function googleAuthUrl(state, { client, redirectUri, connectMail = false, verifier, hint, extra = [] } = {}) {
   const p = new URLSearchParams({
     client_id: client.clientId, redirect_uri: redirectUri, response_type: 'code',
-    scope: (connectMail ? GOOGLE_SCOPES : GOOGLE_SCOPES.slice(0, 3)).join(' '),
+    scope: (connectMail ? [...GOOGLE_SCOPES, ...extraScopes(extra).map((n) => EXTRA_SCOPES[n])] : GOOGLE_SCOPES.slice(0, 3)).join(' '),
     prompt: connectMail ? 'consent' : 'select_account', state,
     ...(connectMail ? { include_granted_scopes: 'true' } : {}),
     ...(connectMail ? { access_type: 'offline' } : {}),
@@ -55,10 +67,10 @@ export async function googleExchange(code, verifier, { client, redirectUri }) {
     body: new URLSearchParams({ code, client_id: client.clientId, client_secret: client.clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code', ...(verifier ? { code_verifier: verifier } : {}) }),
   })
   const tok = await res.json().catch(() => ({}))
-  if (!res.ok || !tok.access_token) throw new Error(L('Google 인증 코드를 확인하지 못했어요. 다시 시도해 주세요.', "Google's authorization code couldn't be checked. Please try again."))
+  if (!res.ok || !tok.access_token) throw Object.assign(new Error(L('Google 인증 코드를 확인하지 못했어요. 다시 시도해 주세요.', "Google's authorization code couldn't be checked. Please try again.")), { code: 'exchange_failed' })
   const info = await fetch(config.google.userinfoUrl, { headers: { Authorization: `Bearer ${tok.access_token}` } })
   const me = await info.json().catch(() => ({}))
-  if (!info.ok || !me.sub || !me.email || me.email_verified !== true) throw new Error(L('Google에서 확인된 이메일 계정이 필요해요.', 'A Google account with a verified e-mail address is needed.'))
+  if (!info.ok || !me.sub || !me.email || me.email_verified !== true) throw Object.assign(new Error(L('Google에서 확인된 이메일 계정이 필요해요.', 'A Google account with a verified e-mail address is needed.')), { code: 'unverified_email' })
   return { tok, me }
 }
 
@@ -334,6 +346,9 @@ export async function pollUser(userId, { announce, deps = {} } = {}) {
 
   // work that repeats (「앞으로 매주 월요일 오전에 …」): asked as a schedule — a timer event on the company map (lib/ontology/timers.js)
   for (const m of asked) if (!m.fixture) import('./ontology/timers.js').then((o) => o.recurFromMail(userId, m)).catch((e) => console.warn('[mail] recur', e.message))
+  // 「앞으로 … 메일도 이 방에 올리기」 (lib/mailRooms.js): the rules post the mails they take to their rooms — after the triage made its cards,
+  // or without them when the triage could not be read (the mails are marked read already: they would never be posted otherwise)
+  const toRooms = (cards) => import('./mailRooms.js').then((R) => R.autoShare(userId, asked.filter((m) => !m.fixture), cards, deps)).catch((e) => console.warn('[mail] rooms', e.message))
   // plans the mails make, move or cancel (「다음 주 화요일 3시 회의실 A」): remembered for the mailbox's owner and reminded when they come
   // (lib/agenda/mail.js — the reminder opens the mail's Home card). One task reads this poll's mails one after another (two at once made
   // the same plan twice — review #2), also when the triage below fails (the mails are already marked seen — review #10). Not the demo
@@ -348,7 +363,7 @@ export async function pollUser(userId, { announce, deps = {} } = {}) {
   let r
   try {
     r = await chatJson(isEn() ? TRIAGE_EN : TRIAGE, JSON.stringify(asked.map(({ id, from, subject, date, text, attachments }) => ({ id, from, subject, date, text: (text || '').slice(0, 2000), files: (attachments || []).map((f) => f.name), ...(answered.has(id) ? { answered: true } : {}) }))))
-  } catch (e) { readPlans(); throw e }
+  } catch (e) { readPlans(); await toRooms([]); throw e }
   const actions = (r.actions || []).filter((a) => !(answered.has(a.mail_id) && S.repliesTo(a)))
   const cards = []
   // (a card the database refuses — the plans of these mails are still read: re-review #4)
@@ -371,6 +386,8 @@ export async function pollUser(userId, { announce, deps = {} } = {}) {
   // a mail of a thread that is already a running instance's goes to that instance, without a model (lib/mailFlow.js)
   const MF = await import('./mailFlow.js')
   const threaded = await MF.linkByThread(userId, cards).catch((e) => { console.warn('[mail] thread', e.message); return new Map() })
+  // (the rules' posts: the summary for the room, the body when the rule says so; a mail with no card gets one already done)
+  await toRooms(cards)
   // the brief and the mailbox's own lines go into the person's 브리프 conversation (lib/ownConversations.js), never into the conversation
   // the person happens to be in
   if (r.brief) {

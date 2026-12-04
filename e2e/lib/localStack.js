@@ -26,14 +26,18 @@ export const waitFor = async (fn, ms = 40000, what = '') => { const t = Date.now
 // env: more for the BFF (e.g. PRO_LOCAL_TERM_KEEP_MS — how long an ended terminal stays in memory)
 // apiTarget: where Vite sends /api instead of the BFF itself (a test's own proxy in between — the server going away and coming back)
 // officeTarget: where Vite sends /office (a test's own IeumOffice host — lib/officeHost.js)
-export async function startStack({ tenant, apiFrom = 8831, webFrom = 5231, env: extra = {}, apiTarget = null, officeTarget = null } = {}) {
+// graph: the company graph is the in-memory stand-in (server/test/fixtures/graphBoot.mjs — no Ontological on a dev machine) with its control
+//   door on graphPort (stack.graph.seed · snapshot · writes); everything else is the real BFF
+export async function startStack({ tenant, apiFrom = 8831, webFrom = 5231, env: extra = {}, apiTarget = null, officeTarget = null, graph = false, graphPort = 9146 } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `pgl-${tenant}-`))
   const apiPort = freePort(apiFrom)
   const webPort = freePort(webFrom)
+  const gPort = graph ? freePort(graphPort, 4) : null
   const logs = []
   const env = { ...process.env, PRO_PORT: String(apiPort), PRO_BACKGROUND: '0', PRO_ONTOLOGY_WORKER: '0', PRO_SCENARIOS: 'off', PRO_TENANT_ID: tenant, PRO_TENANT_HOSTS: '',
-    PRO_FOLDERS_ROOT: path.join(root, 'folders'), PRO_LOCAL_AGENT_TICK_MS: '500', PRO_LLM_BASE_URL: 'http://127.0.0.1:9/v1', PRO_PUBLIC_URL: `http://127.0.0.1:${webPort}`, ...extra }
-  const bff = spawn(process.execPath, ['index.js'], { cwd: SERVER, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    PRO_FOLDERS_ROOT: path.join(root, 'folders'), PRO_LOCAL_AGENT_TICK_MS: '500', PRO_LLM_BASE_URL: 'http://127.0.0.1:9/v1', PRO_PUBLIC_URL: `http://127.0.0.1:${webPort}`,
+    ...(graph ? { PRO_FAKE_GRAPH_PORT: String(gPort), PRO_ONTOLOGY_BOLT_URL: 'bolt://fake.invalid:7687' } : {}), ...extra }
+  const bff = spawn(process.execPath, graph ? ['--experimental-test-module-mocks', 'test/fixtures/graphBoot.mjs'] : ['index.js'], { cwd: SERVER, env, stdio: ['ignore', 'pipe', 'pipe'] })
   for (const s of [bff.stdout, bff.stderr]) s.on('data', (d) => logs.push(`[bff] ${d}`))
   const vite = spawn(process.execPath, [path.join(REPO, 'node_modules/vite/bin/vite.js'), '--port', String(webPort), '--strictPort', '--host', '127.0.0.1'],
     { cwd: REPO, env: { ...process.env, PRO_API_TARGET: apiTarget || `http://127.0.0.1:${apiPort}`, ...(officeTarget ? { PRO_OFFICE_TARGET: officeTarget } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -55,8 +59,20 @@ export async function startStack({ tenant, apiFrom = 8831, webFrom = 5231, env: 
   // the CLIs' own config folders for the test (the runner marks its folders trusted there — never in the person's ~/.claude.json)
   const cliEnv = { CLAUDE_CONFIG_DIR: path.join(root, 'claude-config'), CODEX_HOME: path.join(root, 'codex-home') }
   fs.mkdirSync(cliEnv.CLAUDE_CONFIG_DIR, { recursive: true })
+  const door = async (p, body) => {
+    const r = await fetch(`http://127.0.0.1:${gPort}${p}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})
+    if (!r.ok) throw new Error(`graph stand-in ${p} → ${r.status} ${await r.text()}`)
+    return r.json()
+  }
   const stack = {
     tenant, root, apiPort, webPort, web: `http://127.0.0.1:${webPort}`, api, q, logs, bin, fakeEnv, cliEnv,
+    // the company graph stand-in (graph: true): seed({tasks, processes, next, roles}) · snapshot() → {nodes, rels} · writes() → n
+    graph: graph ? {
+      seed: (x) => door('/seed', { tenant, ...x }),
+      reset: () => door('/reset', { tenant }),
+      snapshot: () => door(`/snapshot?tenant=${encodeURIComponent(tenant)}`),
+      writes: async () => (await door(`/writes?tenant=${encodeURIComponent(tenant)}`)).n,
+    } : null,
     // a person: signed in (the demo login code), onboarded; session is what the page keeps in localStorage
     async person(email, name) {
       const r = await api(null, '/auth/email/verify', { method: 'POST', body: { email, code: '000000' } })
@@ -98,11 +114,12 @@ export async function startStack({ tenant, apiFrom = 8831, webFrom = 5231, env: 
     settled: (todo, ms = 60000) => waitFor(async () => { const j = (await q('select * from pro_local_jobs where todo_id=$1', [todo]))[0]; return j && ['done', 'failed', 'delegated'].includes(j.state) ? j : null }, ms, `job of ${todo}`),
     // a person's PC: the desktop app's own runner (the fake CLIs first on its path), paired with a device token of theirs
     // settleMs: how long a run waits after its CLI's turn for the people on the instance (the app's default is 5 minutes)
-    async pc(who, { name, log = [], settleMs = 800 } = {}) {
-      const dev = await api(who.token, '/local-agents/devices', { method: 'POST', body: { name, platform: 'darwin', appVersion: 'e2e' } })
+    // appVersion: what the app says in its hello (a version older than the server's newest — the run card's 「새 버전 받기」)
+    async pc(who, { name, log = [], settleMs = 800, appVersion = '' } = {}) {
+      const dev = await api(who.token, '/local-agents/devices', { method: 'POST', body: { name, platform: 'darwin', appVersion: appVersion || 'e2e' } })
       Object.assign(process.env, fakeEnv)
       const { createLocalRunner } = desktopRequire('./src/runner/index.js')
-      const r = createLocalRunner({ server: `http://127.0.0.1:${apiPort}`, token: dev.token, dataDir: path.join(root, `pc-${who.id.slice(0, 8)}`), device: { name },
+      const r = createLocalRunner({ server: `http://127.0.0.1:${apiPort}`, token: dev.token, dataDir: path.join(root, `pc-${who.id.slice(0, 8)}`), device: { name, ...(appVersion ? { appVersion } : {}) },
         prefs: () => ({ enabled: true, ask: false }), searchPath: `${bin}${path.delimiter}/usr/bin${path.delimiter}/bin`, log: (s) => log.push(s), sessionEnv: cliEnv, settleMs })
       await r.start()
       await waitFor(() => r.status().connected, 15000, `${name} linked`)

@@ -2,13 +2,16 @@
 // 설정 › 계정 › 내 컴퓨터의 에이전트 (server lib/localAgents, desktop/src/runner): in the desktop app, this computer — linked or not, its
 // CLI agents (Claude Code · Codex · OpenHands: installed, version, signed in) and the person's two switches (local runs on/off, ask before
 // each run, 「브라우저 작업은 이 PC에서」); everywhere, the person's desktops with 「연결 해제」(the token is revoked, the link closes) and where
-// their browser tasks run now (server lib/browserRemote.js — each PC's own setting, changed only on that PC: read-only elsewhere).
+// their browser tasks run now (server lib/browserRemote.js — each PC's own setting, changed only on that PC: read-only elsewhere), and the
+// person's own 「브라우저 작업 위치」 (server lib/browserWhere.js — PC first, or always this server's browser: changed from any device, since
+// it only ever keeps tasks off a PC).
 // Inside a desktop app too old to link this computer (no runner bridge), or older than the newest release, the newest app's link.
 import { ref, computed, onMounted } from 'vue'
 import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { runner, pairThis, disconnectThis, setPrefs, detectClis, desktopApp, olderVersion } from '../localRunner.js'
 import { chatAgents, refreshAgents } from '../chatAgent.js'
+import { eunNeun } from '../josa.js'
 
 const app = useApp()
 const devices = ref([])
@@ -17,7 +20,7 @@ const busy = ref('')
 const st = computed(() => runner.status)
 const here = computed(() => st.value?.deviceId || null)
 const clis = computed(() => Object.entries(st.value?.clis || {}))
-const web = ref(null) // { own: {where, why, device}, unattended: {…}, devices: [{id, name, browser, pref, enabled}], min }
+const web = ref(null) // { person: 'pc' | 'server', kept, own: {where, why, device}, unattended: {…}, devices: [{id, name, browser, pref, enabled}], min }
 async function load() {
   devices.value = await api('/local-agents/devices').catch((e) => { err.value = e.message; return [] })
   web.value = await api('/browser/where').catch(() => null)
@@ -26,8 +29,30 @@ async function load() {
 const PREFS = [['own', '내가 시킨 작업만'], ['all', '단계 · 예약 작업까지 모두'], ['off', '쓰지 않음']]
 const prefText = (p) => (PREFS.find(([k]) => k === p) || PREFS[0])[1]
 const setBrowserPref = (browser) => run('browser', () => setPrefs({ browser }))
+// 「권한 확인」 (desktop 0.2.12 — desktop/src/runner/clis.js permissionArgs): how the CLI in a run's terminal asks before it acts. 'auto' (the
+// default): Claude Code's auto mode · Codex's automatic review, where the installed CLI has it (else as 'edits'); 'edits': edits in the work
+// folder go without asking (every run before 0.2.12); 'ask': it asks each time. A new choice counts from the next run. Only runs the person
+// starts themselves — a chat handed to their PC — follow it: a process step's run starts by itself when its job comes and carries mail
+// text, so it stays 「편집만 허락」 (runner.js openSession).
+const PERMISSIONS = [['auto', '자동(auto mode)'], ['edits', '편집만 허락'], ['ask', '매번 묻기']]
+const permissionHint = computed(() => {
+  const p = st.value?.prefs?.permission
+  const without = clis.value.filter(([, c]) => c.installed && c.autoMode === false).map(([, c]) => c.label)
+  const scope = '채팅에서 넘긴 실행에 적용돼요 — 프로세스 단계 실행은 지금처럼 편집만 허락. 바꾸면 다음 실행부터예요'
+  if (p === 'ask') return `명령 · 파일 고치기마다 CLI 가 터미널에서 물어요 — 실행 카드에서 답해요. ${scope}`
+  if (p === 'edits') return `작업 폴더 안의 파일 고치기는 묻지 않고, 명령은 CLI 가 물어요. ${scope}`
+  return `CLI 가 안전한 일은 스스로 판단해 진행하고, 위험한 일만 물어요${without.length ? ` — ${eunNeun(without.join(' · '))} 자동 모드가 없는 판이라 「편집만 허락」으로 돌아요` : ''}. ${scope}`
+})
+// 「브라우저 작업 위치」: the person's default — 2026-12-02 사용자 「pc 에 연결된 브라우저에서 동작하길 원치 않고 서버 파드에서 돌리고 싶은 경우도
+// 지원」. One task can still go elsewhere (their words for it, 「서버에서 이어서」 on its card)
+const PLACES = [['pc', 'PC 우선'], ['server', '늘 서버']]
+// (not kept — 503 · an error: the field goes back to what is kept, beside the message)
+const setPerson = (where) => run('person', async () => {
+  try { web.value = await api('/browser/where', { method: 'PUT', body: { where } }) } catch (e) { await load(); throw e }
+})
 const whereLine = (w, nobody) => {
   if (!w) return ''
+  if (w.why === 'person') return '서버 브라우저에서 해요 — 「브라우저 작업 위치」를 「늘 서버」로 정했어요. PC 에서 한 로그인은 서버 브라우저에 없어요'
   if (w.where === 'local') return `「${w.device?.name || 'PC'}」의 브라우저에서 해요 — 그 PC 에서 한 로그인을 그대로 쓰고, 로그인은 그 PC 에 남아요`
   if (w.why === 'old-desktop') return `서버 브라우저에서 해요 — PC 앱을 ${web.value?.min} 이상으로 올리면 그 PC 의 브라우저에서 할 수 있어요`
   if (w.why === 'off') return '서버 브라우저에서 해요 — PC 앱에서 「브라우저 작업은 이 PC에서」를 껐어요'
@@ -90,6 +115,13 @@ const cliLine = (c) => (!c.installed ? '설치돼 있지 않아요' : [c.version
             <option v-for="m in [1, 3, 5, 10, 30, 60]" :key="m" :value="m">{{ m }}분</option>
           </select>
         </div>
+        <!-- how the CLI asks before it acts in a run's terminal (desktop 0.2.12 — an older app has no such setting: not shown) -->
+        <div v-if="st?.prefs?.permission" class="li">
+          <div class="main"><b>권한 확인</b><small data-test="local-permission-hint">{{ permissionHint }}</small></div>
+          <select class="sel" :value="st.prefs.permission" :disabled="!!busy" data-test="local-permission-pref" @change="(e) => run('permission', () => setPrefs({ permission: e.target.value }))">
+            <option v-for="[k, t] in PERMISSIONS" :key="k" :value="k">{{ t }}</option>
+          </select>
+        </div>
         <!-- this PC's consent for browser tasks (kept by the app, sent with its link — the server's routing reads it) -->
         <div class="li">
           <div class="main"><b>브라우저 작업은 이 PC에서</b><small>이 PC 의 브라우저로 할 작업 — 사람이 없는 단계 · 예약 작업은 고를 때만, 그때도 이 PC 의 내부망 주소는 열지 않아요</small></div>
@@ -106,6 +138,13 @@ const cliLine = (c) => (!c.installed ? '설치돼 있지 않아요' : [c.version
       <div v-else class="li"><div class="main"><b>데스크톱 앱에서 연결해요</b><small>Process GPT Lite 데스크톱 앱으로 로그인하면 그 컴퓨터의 Claude Code · Codex 가 내 단계를 실행할 수 있어요</small></div></div>
     </div>
     <div v-if="web" class="list glass" data-test="browser-local">
+      <!-- the person's own default (any device): PC first, or always this server's browser -->
+      <div class="li" data-test="browser-person">
+        <div class="main"><b>브라우저 작업 위치</b><small>{{ web.kept === false ? '이 설정을 저장할 곳이 아직 없어요 — 관리자에게 알려 주세요' : 'PC 우선: PC 앱이 켜져 있으면 그 PC 의 브라우저에서 해요. 한 작업만 서버에서 하려면 채팅에서 「서버에서 해 줘」라고 하거나 실행 중인 카드의 「서버에서 이어서」를 눌러요' }}</small></div>
+        <select class="sel" :value="web.person || 'pc'" :disabled="!!busy || web.kept === false" data-test="browser-person-pref" @change="(e) => setPerson(e.target.value)">
+          <option v-for="[k, t] in PLACES" :key="k" :value="k">{{ t }}</option>
+        </select>
+      </div>
       <div class="li">
         <div class="main"><b>내가 시킨 브라우저 작업</b><small data-test="browser-local-own">{{ whereLine(web.own) }}</small></div>
       </div>

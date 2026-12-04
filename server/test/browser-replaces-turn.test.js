@@ -15,6 +15,8 @@ import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
+// (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
+process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 // ---- the judge: a small HTTP server answering scripted probabilities ----
 const roomJudged = [] // answers for the room's question (options set_rule …), default other
@@ -164,10 +166,12 @@ test('방 판정이 다른 지름길보다 먼저: 규칙을 정하는 말은 �
   const ack = await runTurn({ user, session, threadId: tid, text: said })
   assert.equal(roomCalls().length, j0 + 1, '방 판정 한 번')
   const call = roomCalls().at(-1)
-  assert.deepEqual(call.options.map((o) => o.key), ['set_rule', 'other'], '규칙이 없으면 run_rule 은 보기에 없다')
+  // (a project room is read with its plan — 계획에 넣기 is offered too: lib/projectNote.js)
+  assert.deepEqual(call.options.map((o) => o.key), ['set_rule', 'plan', 'other'], '규칙이 없으면 run_rule 은 보기에 없다')
   assert.ok(call.state.includes(said))
   assert.match(call.state, /첨부한 파일: 없음/)
-  assert.deepEqual(ack.content.roomRule, { said, action: '이 링크로 시험용 노트 사이트에서 요약 카드를 만든다', skill: 'fake-notes', runs: 0 })
+  // (by: who set it — the room's owner: lib/agentBrowser.js counts a rule's words only when they are the person's own)
+  assert.deepEqual(ack.content.roomRule, { said, action: '이 링크로 시험용 노트 사이트에서 요약 카드를 만든다', skill: 'fake-notes', runs: 0, by: String(user.id) })
   assert.ok(ack.content.text.includes('이 링크로 시험용 노트 사이트에서 요약 카드를 만든다'))
   assert.deepEqual(ack.content.text.split('\n'), ['알겠습니다. 이 방에 올리시는 링크와 파일은 앞으로 바로 처리할게요.', '이 링크로 시험용 노트 사이트에서 요약 카드를 만든다', '서버의 내장 브라우저에서 진행해요.'])
   assert.equal(streams.length, n0, '에이전트에 가지 않는다')
@@ -181,7 +185,7 @@ test('방 판정이 다른 지름길보다 먼저: 규칙을 정하는 말은 �
   const ack2 = await runTurn({ user, session, threadId: tid, text, files: [file('메모.pdf')] })
   assert.equal(ack2.content.text, '이 방의 규칙대로 시작할게요.')
   const c2 = roomCalls().at(-1)
-  assert.deepEqual(c2.options.map((o) => o.key), ['set_rule', 'run_rule', 'other'])
+  assert.deepEqual(c2.options.map((o) => o.key), ['set_rule', 'plan', 'run_rule', 'other'])
   assert.ok(c2.state.includes(rule.action), '판정은 방의 규칙을 본다')
   assert.match(c2.state, /첨부한 파일: 1개 \(메모\.pdf\)/)
   const started = browserStarts.at(-1)
@@ -218,6 +222,9 @@ test('스킬이 없는 규칙은 에이전트가 한다 — 할 일 + 사람이 
   const p = runTurn({ user, session, threadId: tid, text: '', files: [file('계약서.docx')] })
   const h = await nth(n0 + 1)
   assert.deepEqual(h.body.message.split('\n').slice(0, 3), ['이 파일을 영어로 번역한다', '사용자가 이 방에 준 것: 첨부한 파일을 확인해 줘', '첨부 파일: 계약서.docx'])
+  // (the turn runs the room's rule: a browser task its agent starts counts the rule's words with the person's — lib/agentBrowser.js)
+  const ruleId = (await R.ruleOf(user.id, tid)).id
+  assert.equal(T.agentTurnsOf(user.id).find((t) => t.threadId === tid)?.ruleRun, ruleId, '규칙을 실행하는 턴이라고 적힌다')
   h.push('message', { type: 'token', content: '번역했어요.' }); h.end()
   assert.equal((await p).content.text, '번역했어요.')
   assert.equal(browserStarts.length, b0, '브라우저 작업이 아니다')
@@ -239,7 +246,7 @@ test('규칙은 그 방 주인만 보고 끄며, 끈 방에서는 판정이 run_
   const n0 = streams.length, b0 = browserStarts.length
   const p = runTurn({ user, session, threadId: tid, text: 'https://a.example/x 보고서 문서로 만들어 줘' })
   const h = await nth(n0 + 1)
-  assert.deepEqual(roomCalls().at(-1).options.map((o) => o.key), ['set_rule', 'other'])
+  assert.deepEqual(roomCalls().at(-1).options.map((o) => o.key), ['set_rule', 'plan', 'other'])
   h.push('message', { type: 'token', content: '네.' }); h.end()
   await p
   assert.equal(browserStarts.length, b0)
@@ -274,7 +281,9 @@ test('규칙 없는 프로젝트 방: 긴 작업 중 바로잡는 말 → 라우
   assert.equal(first.content.replaced, true)
   assert.match(first.content.partial, /슬라이드 파일을 만들고 있어요/)
   const started = browserStarts.at(-1)
-  assert.deepEqual({ ...started, threadId: undefined }, { threadId: undefined, goal, startUrl: START, skill: 'fake-notes', files: [], own: true })
+  // (background: the project's plan, apart from the goal — none yet here: lib/projectNote.js)
+  // (said: the person's own words that started it — the purchase gate reads them, lib/browser.js purchaseGate)
+  assert.deepEqual({ ...started, threadId: undefined }, { threadId: undefined, goal, startUrl: START, skill: 'fake-notes', files: [], own: true, background: '', said: ['노트북엘엠 사이트에 들어가서 생성해야'] })
   const card = await cardOf(tid)
   assert.equal(card.content.url, START)
   const answers = (await msgs(tid)).filter((m) => m.role === 'agent' && m.kind === 'text').map((m) => m.content.text)

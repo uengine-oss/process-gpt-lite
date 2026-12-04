@@ -15,6 +15,15 @@ const pgpt = fs.existsSync(path.join(PGPT_ROOT, '.env'))
   ? dotenv.parse(fs.readFileSync(path.join(PGPT_ROOT, '.env')))
   : {}
 const get = (k, d) => process.env[k] ?? local[k] ?? pgpt[k] ?? d
+// a list setting that adds to its defaults ("x" adds, "-x" takes a default out)
+export function withDefaults(defaults, raw) {
+  const out = new Set(defaults)
+  for (const x of String(raw || '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    if (x.startsWith('-')) out.delete(x.slice(1).trim())
+    else out.add(x)
+  }
+  return [...out]
+}
 
 export const config = {
   port: Number(get('PRO_PORT', 8787)),
@@ -31,6 +40,9 @@ export const config = {
   enDemoTenant: get('PRO_EN_DEMO_TENANT', 'en-demo'),
 
   supabaseUrl: get('PRO_SUPABASE_URL', 'http://127.0.0.1:54321'),
+  // the address the office host gives the documents it makes, when it is not supabaseUrl (its SUPABASE_PUBLIC_URL): their file cards save too
+  // (lib/cardCopies.js). Production and the Compose install use one address for both — empty then.
+  supabasePublicUrl: get('PRO_SUPABASE_PUBLIC_URL', ''),
   // where a Google account's picture may come from (the default picture of someone signed in with Google, lib/profilePicture.js):
   // `*.googleusercontent.com` (https); tests point it at a stand-in host on this machine (http://127.0.0.1:<port>)
   avatarHosts: get('PRO_AVATAR_HOSTS', '*.googleusercontent.com'),
@@ -50,6 +62,15 @@ export const config = {
   bridgeUrl: get('PRO_BRIDGE_URL', ''),
   // context-router in front of the agents: picks the conversation a chat message belongs to
   contextRouterUrl: get('PRO_CONTEXT_ROUTER_URL', ''),
+  // tools of the company's agent that Lite's turns must not get (lib/agentMeta.js → deepagents metadata.hidden_tools · hidden_tool_servers):
+  // mail sent for a person from the company's shared sending account. A person's mail goes out from their own mailbox after they press
+  // 보내기 on its card instead (mcp/mail.js send_mail_as_me — 2026-11-27 production: a customer reply went out from the shared address,
+  // as a new mail). By tool name (also with a server's name in front) and by server: the company mailbox's MCP server goes whole, as
+  // its tools cannot all be named. PRO_AGENT_HIDDEN_TOOLS · PRO_AGENT_HIDDEN_SERVERS ADD to these (comma separated); "-name" takes a
+  // default out.
+  hiddenTools: withDefaults(['send_email', 'reply_email', 'reply_to_email', 'forward_email', 'send_draft', 'draft_send', 'send_bulk_email', 'batch_send_email',
+    'gmail_send_email', 'gmail_send_message', 'gmail_reply', 'gmail_forward'], get('PRO_AGENT_HIDDEN_TOOLS', '')),
+  hiddenServers: withDefaults(['gmail-mcp'], get('PRO_AGENT_HIDDEN_SERVERS', '')),
   // template office-mcp generate_hwpx fills when someone asks for a 한글 document
   hwpxTemplateUrl: get('PRO_HWPX_TEMPLATE_URL', ''),
   // the template office-mcp fills for a proposal (제안서) a customer mail asks for (lib/mail.js drafts)
@@ -72,9 +93,15 @@ export const config = {
   gitTokenHours: Math.max(1, Number(get('PRO_GIT_TOKEN_HOURS', '72')) || 72),
   // when the nightly pass packs the folders' repositories (lib/folders/gc.js): a KST cron expression, or 'off'
   folderGcCron: get('PRO_FOLDER_GC_CRON', '0 3 * * *'),
+  // the copies 「다른 이름으로 저장」 leaves that nothing names any more (lib/cardCopies.js): off · dry (logs what it would remove) · on
+  copiesGc: get('PRO_COPIES_GC', 'dry'),
+  copiesGcCron: get('PRO_COPIES_GC_CRON', '30 3 * * *'),
   claudeBin: get('PRO_CLAUDE_BIN', 'claude'),
   // fast page-state / goal-done checks in the browser loop through the router's /decide
   browserGates: get('PRO_BROWSER_GATES', 'on') !== 'off',
+  // addresses on the company's own network this server's browser may open (comma separated: an origin, a host any port, or
+  // *.suffix — lib/privateNet.js); empty: none (a mailbox never)
+  browserPrivateAllow: get('PRO_BROWSER_PRIVATE_ALLOW', ''),
   // ArtCraft apps: the self-hosted web builds served at /craft/<app>/ and each app's MCP CLI
   // (default: <app>-cli on PATH; see artcraft/README.md)
   craftWebRoot: get('PRO_CRAFT_WEB_ROOT', path.join(ARTCRAFT_ROOT, 'web')),
@@ -153,6 +180,11 @@ export const config = {
     gmailUploadUrl: get('PRO_GOOGLE_GMAIL_UPLOAD_URL', 'https://gmail.googleapis.com/upload/gmail/v1'),
     // a mail card's event (lib/mailCard.js) and the agent's calendar tools (lib/google.js)
     calendarUrl: get('PRO_GOOGLE_CALENDAR_URL', 'https://www.googleapis.com/calendar/v3'),
+    // a Home panel bound to a Google sheet reads and appends rows with the person's own connection (lib/sheetPanels)
+    sheetsUrl: get('PRO_GOOGLE_SHEETS_URL', 'https://sheets.googleapis.com/v4'),
+    // the agent's Drive tools (lib/google.js · mcp/connectors/google.js): the person's own Drive, with their own connection
+    driveUrl: get('PRO_GOOGLE_DRIVE_URL', 'https://www.googleapis.com/drive/v3'),
+    driveUploadUrl: get('PRO_GOOGLE_DRIVE_UPLOAD_URL', 'https://www.googleapis.com/upload/drive/v3'),
   },
   // a shared YouTube Data API v3 key, used after the person's own (mcp/connectors/youtube.js)
   youtubeApiKey: get('PRO_YOUTUBE_API_KEY', ''),
@@ -164,6 +196,9 @@ export const config = {
   vaultKeyringFile: get('PRO_VAULT_KEYRING', path.join(here, '.vault-keyring.json')),
   vaultKekFile: path.join(here, '.vault-kek'),
   mailPollSeconds: Number(get('PRO_MAIL_POLL_SECONDS', 300)),
+  // the address(es) this installation's auth server sends its sign-in mail from (comma separated; the Compose install: its
+  // SMTP_ADMIN_EMAIL): a browser task never types in a code from such a mail (lib/mailCode.js pickCode ownSenders). Empty: none.
+  authMailFrom: String(get('PRO_AUTH_MAIL_FROM', '')).split(',').map((s) => s.trim()).filter(Boolean),
   // pg_cron fires schedules by calling back into this server through pg_net.
   cronCallbackBase: get('PRO_CRON_CALLBACK', 'http://host.docker.internal:8787'),
   // 'server': this server checks the schedules every minute instead (lib/scheduler.js)

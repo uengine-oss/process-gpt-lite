@@ -18,6 +18,10 @@
 // A chat message's run (run.chat — server lib/localAgents/chat.js cardOf): the same card under the message in the chat, full size; its
 // input is the chat's composer (what its owner writes next goes into the same session), so the card has none; when the run cannot answer
 // now (the PC app is off, its link dropped, the CLI failed) its owner gets 「기본으로 다시 보내기」.
+// 「전체 화면」 (2026-12-02 사용자 「전체보기 모드 있으면 좋겠고」 — on a phone the CLI's screen is small letters inside the card): the card
+// over the whole window, the terminal's letters as large as that allows (LocalTerminal full); closed by its own button only (Esc is the
+// CLI's — it stops the turn). A chat's run on a desktop app older than the one that starts its CLI in auto mode tells its person so, with
+// the app's download (run.pcUpdate — server chat.js pcUpdateOf; 2026-12-02 「auto mode로 시작부터 해주는 기능이 있으면 좋겠다」).
 // run: server lib/localAgents/steps.js cardOf
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import Icon from './Icon.vue'
@@ -27,6 +31,7 @@ import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { openRelay } from '../localRelay.js'
 import { josa } from '../josa.js'
+import { lockPage } from '../pageLock.js'
 
 const props = defineProps({ run: { type: Object, required: true }, compact: Boolean })
 const app = useApp()
@@ -41,7 +46,18 @@ const out = ref(null)
 const input = ref(null)
 let tick = null
 onMounted(() => { tick = setInterval(() => { now.value = Date.now() }, 1000) })
-onUnmounted(() => { clearInterval(tick); relay.value?.close() })
+onUnmounted(() => { clearInterval(tick); relay.value?.close(); if (full.value) setFull(false) })
+
+// ---------- 전체 화면: the card moves over the window (Teleport — its components stay as they are); its spot keeps its height ----------
+const full = ref(false)
+const cardEl = ref(null)
+const slotH = ref(0)
+function setFull(on) {
+  if (on === full.value) return
+  if (on) slotH.value = cardEl.value?.offsetHeight || 0
+  full.value = on
+  lockPage(on)
+}
 
 const live = computed(() => ['offered', 'running'].includes(r.value.state))
 // ---------- the session's two views ----------
@@ -55,9 +71,13 @@ const view = computed(() => (views.value.some((v) => v[0] === chosen.value) ? ch
 const shown = ref({ [view.value]: true })  // (a view once shown stays mounted: switching back is instant)
 watch(view, (v) => { shown.value = { ...shown.value, [v]: true } })
 function setView(v) { chosen.value = v; try { localStorage.setItem(VIEW_KEY, v) } catch { /* private mode */ } }
+// 「터미널 보기」 in the 「대화」 view (the CLI waits in its terminal): this card shows its terminal now — the remembered choice stays
+function showTerm() { chosen.value = 'term' }
 // the session: a terminal open now, about to open (sent to a desktop that runs steps in a terminal), or a finished run's kept one
 const session = computed(() => !props.compact && !!(r.value.terminal || r.value.terminalSoon || r.value.conversation))
 const relay = ref(null)
+// (the session's views go — the run went back to waiting, or failed before its terminal opened: the card comes back, its close button with them)
+watch(() => !!(session.value && relay.value), (on) => { if (!on && full.value) setFull(false) })
 watch(() => [session.value, r.value.jobId], ([on, id], old) => {
   if (old && old[1] !== id) { relay.value?.close(); relay.value = null }
   if (on && !relay.value) relay.value = openRelay(id, { streams: [view.value === 'term' ? 'term' : 'tx'] })
@@ -131,6 +151,24 @@ async function finish() {
   busy.value = 'finish'; said.value = ''
   try { show(await api(`/local-agents/jobs/${encodeURIComponent(r.value.jobId)}/finish`, { method: 'POST' })); said.value = '끝내는 중이에요 — 결과를 올려요' } catch (e) { said.value = e.message } finally { busy.value = '' }
 }
+// 「멈추기」 (2026-12-01 사용자 「그리고 cli 에이전트를 멈출 버튼」): while the CLI works, its owner stops it — Esc into its terminal
+// (the server: POST …/interrupt, owner only). The session stays: the owner says more in the same session, or 「끝내기」 once it waits.
+// Once per turn (review #181): a second Esc on Claude Code's empty prompt opens its rewind picker, which would take the next words — the
+// button stays off until the run moves on (it waits, ends, or a new turn starts); and not on the CLI's first screens (relay.st.wait —
+// the 「터미널」 tab answers those)
+const stopped = ref(false)
+// (a string: the card object is replaced on every push — only these values moving count)
+watch(() => `${r.value.jobId}|${r.value.state}|${r.value.idleUntil || ''}`, () => { stopped.value = false })
+const canStop = computed(() => !!r.value.worker && r.value.state === 'running' && idleLeft.value == null && !!r.value.terminal && !stopped.value
+  && !relay.value?.st?.wait)
+async function stop() {
+  busy.value = 'stop'; said.value = ''
+  try {
+    show(await api(`/local-agents/jobs/${encodeURIComponent(r.value.jobId)}/interrupt`, { method: 'POST' }))
+    stopped.value = true
+    said.value = r.value.chat ? '멈추라고 했어요 — 멈추면 아래 입력창에 이어서 말하거나 「끝내기」로 마칠 수 있어요' : '멈추라고 했어요 — 멈추면 이어서 입력하거나 「끝내기」로 마칠 수 있어요'
+  } catch (e) { said.value = e.message } finally { busy.value = '' }
+}
 // 「기본으로 다시 보내기」: the run stops; the words that got no answer go to the server's agent in the same chat
 async function fallback() {
   busy.value = 'fallback'; said.value = ''
@@ -147,7 +185,9 @@ async function delegate() {
 </script>
 
 <template>
-  <div class="lr" :class="[tone, { compact }]" data-test="local-run" :data-state="r.state" :data-job="r.jobId" :data-worker="r.worker ? 'yes' : 'no'">
+  <div class="lr-slot" :style="full && slotH ? { height: `${slotH}px` } : null" data-test="local-run-slot">
+  <Teleport to="body" :disabled="!full">
+  <div ref="cardEl" class="lr" :class="[tone, { compact, full }]" :role="full ? 'dialog' : null" :aria-label="full ? `${r.label} 전체 화면` : null" :data-full="full ? 'yes' : 'no'" data-test="local-run" :data-state="r.state" :data-job="r.jobId" :data-worker="r.worker ? 'yes' : 'no'">
     <div class="hd">
       <span class="ic"><Icon name="panel" :size="15" /></span>
       <div class="ttl">
@@ -156,19 +196,31 @@ async function delegate() {
         <small v-else>「{{ r.activity }}」 단계<template v-if="r.mode === 'draft'"> · 초안</template><template v-if="elapsed"> · <span data-test="local-run-elapsed">{{ elapsed }}</span></template></small>
       </div>
       <span class="pill" data-test="local-run-state">{{ pill }}</span>
+      <button v-if="canStop" type="button" class="stop press" :disabled="!!busy" data-test="local-run-stop" :aria-label="`${r.label} 멈추기`"
+        title="지금 하는 일을 멈춰요(터미널의 Esc). 세션은 그대로라 이어서 말할 수 있어요" @click="stop"><i aria-hidden="true"></i>멈추기</button>
     </div>
     <p class="st" data-test="local-run-text">{{ r.text }}</p>
+    <p v-if="r.pcUpdate" class="upd" data-test="local-run-pc-update">
+      <span>{{ r.pcUpdate.text }}</span>
+      <a :href="r.pcUpdate.download" target="_blank" rel="noopener" data-test="local-run-pc-update-link">새 버전 받기</a>
+    </p>
 
     <!-- the CLI's session: its conversation or its terminal (or its last lines), the steers that went in, the suggestions waiting at its
          input, the input -->
     <div v-if="lines.length || r.steers?.length || live || session" class="term" data-test="local-run-term">
       <template v-if="session && relay">
-        <div class="views" role="tablist" data-test="local-run-views">
-          <button v-for="v in views" :key="v[0]" type="button" role="tab" class="vt press" :class="{ on: view === v[0] }" :aria-selected="view === v[0]"
-            :data-view="v[0]" data-test="local-run-view" @click="setView(v[0])">{{ v[1] }}</button>
+        <div class="vrow">
+          <div class="views" role="tablist" data-test="local-run-views">
+            <button v-for="v in views" :key="v[0]" type="button" role="tab" class="vt press" :class="{ on: view === v[0] }" :aria-selected="view === v[0]"
+              :data-view="v[0]" data-test="local-run-view" @click="setView(v[0])">{{ v[1] }}<span v-if="v[0] === 'term' && relay.st.wait && live" class="tdot" data-test="local-run-term-dot" aria-label="터미널에서 답을 기다려요" /></button>
+          </div>
+          <button v-if="!compact" type="button" class="fullbtn press" :aria-pressed="full" data-test="local-run-full"
+            :aria-label="full ? '전체 화면 닫기' : '전체 화면으로 보기'" :title="full ? '전체 화면 닫기' : '전체 화면으로 보기'" @click="setFull(!full)">
+            <Icon :name="full ? 'shrink' : 'expand'" :size="14" /><span>{{ full ? '닫기' : '전체 화면' }}</span>
+          </button>
         </div>
-        <LocalConversation v-if="shown.chat" v-show="view === 'chat'" :key="`c-${r.jobId}`" :relay="relay" :run="r" />
-        <LocalTerminal v-if="shown.term" v-show="view === 'term'" :key="`t-${r.jobId}`" :relay="relay" :agent="r.agent" />
+        <LocalConversation v-if="shown.chat" v-show="view === 'chat'" :key="`c-${r.jobId}`" :relay="relay" :run="r" @terminal="showTerm" />
+        <LocalTerminal v-if="shown.term" v-show="view === 'term'" :key="`t-${r.jobId}`" :relay="relay" :agent="r.agent" :full="full" />
       </template>
       <ol v-else-if="lines.length" ref="out" class="lines" data-test="local-run-lines">
         <li v-for="(l, i) in lines" :key="i" :class="l.kind"><span class="mk">{{ mark[l.kind] ?? '' }}</span><span>{{ l.text }}</span></li>
@@ -195,7 +247,7 @@ async function delegate() {
         <small v-else data-test="local-run-idle-text">{{ r.person || '실행하는 사람' }}님이 끝내기를 기다려요 — 지금 제안하면 이어서 입력할 수 있어요 · {{ idleWords }} 뒤 저절로 끝나요</small>
       </div>
       <!-- a chat's run: its input is the chat's composer -->
-      <small v-if="live && r.worker && r.chat" class="loaded" data-test="local-run-chat-hint">이어서 말하려면 아래 입력창에 쓰세요 — 같은 세션에 들어가요</small>
+      <small v-if="live && r.worker && r.chat" class="loaded" data-test="local-run-chat-hint">{{ full ? '이어서 말하려면 전체 화면을 닫고 아래 입력창에 쓰세요 — 같은 세션에 들어가요' : '이어서 말하려면 아래 입력창에 쓰세요 — 같은 세션에 들어가요' }}</small>
       <!-- the worker: the CLI's input -->
       <form v-else-if="live && r.worker" class="input" @submit.prevent="send">
         <small v-if="picked" class="loaded" data-test="local-run-loaded">{{ picked.name }}의 제안을 입력란에 넣었어요 — 고쳐서 보낼 수 있어요 <button type="button" class="lnk" @click="unload">취소</button></small>
@@ -233,9 +285,12 @@ async function delegate() {
     </button>
     <p v-if="said" class="said" data-test="local-run-said">{{ said }}</p>
   </div>
+  </Teleport>
+  </div>
 </template>
 
 <style scoped>
+.lr-slot { width: 100%; max-width: 560px; min-width: 0; }
 .lr { border-radius: 20px; padding: 12px 14px; background: var(--bubble-agent-bg); box-shadow: var(--shadow-card); font-size: 13.5px; display: flex; flex-direction: column; gap: 6px;
   width: 100%; max-width: 560px; min-width: 0; box-sizing: border-box; overflow: hidden; }
 .hd { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -257,6 +312,8 @@ async function delegate() {
 .views { display: inline-flex; align-self: flex-start; gap: 2px; padding: 2px; border-radius: 12px; background: var(--button-bg); }
 .vt { height: 28px; padding: 0 14px; border-radius: 10px; font-size: 13px; color: var(--text-secondary); }
 .vt.on { background: var(--regular-solid-bg); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 3px rgba(0 0 0 / .12); }
+.vt { position: relative; }
+.tdot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-attention, var(--color-info)); }
 .lines { max-height: 220px; overflow-y: auto; font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; }
 .compact .lines { max-height: 90px; }
 .lines li { display: flex; gap: 6px; min-width: 0; }
@@ -290,6 +347,10 @@ async function delegate() {
 .idle small { flex: 1 1 180px; min-width: 0; color: var(--text-primary); font-size: 12.5px; overflow-wrap: anywhere; }
 .fin { height: 32px; padding: 0 16px; border-radius: 16px; background: var(--ink); color: var(--ink-inverse); font-size: 13px; font-weight: 600; flex: none; }
 .fin:disabled { opacity: .4; }
+.stop { height: 28px; padding: 0 11px 0 9px; border-radius: 14px; border: 1px solid var(--hairline); background: var(--field-bg); color: var(--text-primary);
+  font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+.stop i { width: 9px; height: 9px; border-radius: 2px; background: var(--color-error); flex: none; }
+.stop:disabled { opacity: .45; }
 .input { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--hairline); padding-top: 8px; min-width: 0; }
 .input .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .prompt { color: var(--color-success); flex: none; font-family: "SF Mono", Menlo, monospace; }
@@ -307,5 +368,21 @@ async function delegate() {
 .knowhow .kb { display: flex; gap: 6px; flex-wrap: wrap; }
 .mini { height: 28px; padding: 0 12px; border-radius: 14px; background: var(--ink); color: var(--ink-inverse); font-size: 12px; flex: none; }
 .mini.ghost { background: var(--cell-bg); color: var(--text-primary); }
+/* 전체 화면: the whole window, under the phone's bars (safe areas); the session's views take what is left */
+.lr.full { position: fixed; inset: 0; z-index: 1300; max-width: none; border-radius: 0; box-shadow: none; background: var(--surface-secondary);
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) calc(env(safe-area-inset-right, 0px) + 12px) calc(env(safe-area-inset-bottom, 0px) + 10px) calc(env(safe-area-inset-left, 0px) + 12px);
+  overflow-y: auto; overscroll-behavior: contain; }
+.lr.full .term { flex: 1 1 auto; min-height: 0; }
+.lr.full .term > :deep(.lt), .lr.full .term > :deep(.cv) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.lr.full :deep(.cv .scroller) { max-height: none; flex: 1 1 auto; min-height: 0; }
+.vrow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vrow .views { flex: none; }
+.fullbtn { margin-left: auto; height: 28px; padding: 0 10px; border-radius: 14px; display: inline-flex; align-items: center; gap: 5px; flex: none;
+  background: var(--button-bg); color: var(--text-primary); font-size: 12.5px; white-space: nowrap; }
+.full .fullbtn { background: var(--ink); color: var(--ink-inverse); font-weight: 600; }
+.upd { margin: 0; padding: 7px 10px; border-radius: 12px; background: color-mix(in srgb, var(--color-attention) 16%, transparent); font-size: 12.5px; line-height: 1.45;
+  display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; overflow-wrap: anywhere; }
+.upd span { flex: 1 1 200px; min-width: 0; }
+.upd a { color: var(--color-info); font-weight: 600; flex: none; }
 .handoff { align-self: flex-start; max-width: 100%; height: 34px; padding: 0 14px; border-radius: 17px; background: var(--cell-bg); color: var(--text-primary); font-size: 13px; }
 </style>

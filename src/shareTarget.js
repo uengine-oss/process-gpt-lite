@@ -111,13 +111,14 @@ export function askTitle({ files = 0, text = false } = {}, label = '', kind = ''
 
 /**
  * The open place, read from the screen: the team messenger's conversation while it is open over the page, else the page's own place.
- * route: { path, mode, settings, public, noTeam, params }; messenger: { open, tab, active }.
+ * route: { path, mode, settings, public, noTeam, params }; messenger: { open, active } — a conversation is open in it whatever its list's
+ * chip (대화 › 전체 · 나에게 온 것 · 안 읽음 · 메일, 2026-11-28); the list alone (no conversation picked) is no place.
  * Returns {kind, id} — or undefined where the page says nothing (settings over the page, sign-in, onboarding, the workroom: the
  * place before still counts) and null on a page with no place to put a file (the process map, the strategy page …).
  */
 export function placeOf(route = {}, messenger = {}) {
   if (route.public || route.noTeam || route.settings) return undefined
-  if (messenger.open && messenger.tab === 'threads' && messenger.active) return { kind: 'room', id: String(messenger.active) }
+  if (messenger.open && messenger.active) return { kind: 'room', id: String(messenger.active) }
   const p = route.params || {}
   if (route.mode === 'chat' && /^\/chat(\/|$)/.test(route.path || '')) return { kind: 'chat', id: p.cid ? String(p.cid) : '' }
   if (route.mode === 'project' && p.id) return { kind: 'project', id: String(p.id) }
@@ -211,7 +212,7 @@ export function chooserRows({ rooms = [], folders = [], recent = [], meId = null
     .map((f) => ({ kind: 'folder', id: String(f.slug), title: f.name || f.slug, sub: seen.includes(f) ? '최근에 연 폴더' : '공유 폴더' })) : []
   const chat = { kind: 'chat', id: '', title: 'Process GPT 채팅', sub: files ? 'AI에게 이 파일로 질문하기' : 'AI에게 이 글로 질문하기' }
   // (the place offered first keeps the look and the line of its kind: a room's face and 「단체방 · 3명」, a folder's icon …)
-  const KIND = { room: '대화', chat: '채팅의 대화', project: '프로젝트', routine: '루틴', folder: '공유 폴더' }
+  const KIND = { room: '대화', chat: '채팅의 대화', project: '프로젝트', routine: '프로세스', folder: '공유 폴더' }
   const base = first ? (first.kind === 'room' ? roomRows.find(same) : first.kind === 'folder' ? folderRows.find(same) : first.kind === 'chat' && !first.id ? chat : null) : null
   const firstRow = first ? { ...(base || {}), ...first, sub: base?.sub || KIND[first.kind] || '' } : null
   return {

@@ -1,13 +1,22 @@
-✔ U-IN-01 browsers: phone and computer, the in-app browsers by name, an unknown app web view (2.103792ms)
-✔ U-IN-02 the installed app, the Android wrapper and the desktop app are "app mode" — never an in-app browser (0.19925ms)
-✔ U-IN-03 what to offer: the browser's dialog, the iPhone steps, the real browser first, the menu (0.097875ms)
-✔ U-IN-04 the card by itself: not after 「나중에」 for 7 days, never after 「다시 보지 않기」, not once installed, not at a computer's sign-in (0.126542ms)
-✔ U-IN-05 leaving an in-app browser keeps the address (path and query), drops the fragment (0.471375ms)
-ℹ tests 5
+✔ U-IN-01 browsers: phone and computer, the in-app browsers by name, an unknown app web view (1.981792ms)
+✔ U-IN-02 the installed app, the Android wrapper and the desktop app are "app mode" — never an in-app browser (0.190791ms)
+✔ U-IN-03 what to offer: the browser's dialog, the iPhone steps, the real browser first, the menu (0.105333ms)
+✔ U-IN-04 the card by itself: not after 「나중에」 for 7 days, never after 「다시 보지 않기」, not once installed, not at a computer's sign-in (0.157041ms)
+✔ U-IN-05 leaving an in-app browser keeps the address (path and query), drops the fragment (0.590459ms)
+✔ U-IN-06 started from a page of this site outside Lite: same origin, a path not under Lite's — addresses only (0.234125ms)
+✔ U-IN-07 Android: the portal's app window offers Lite's own app — 「Chrome에서 열기」 with the address kept (0.134583ms)
+✔ U-IN-08 iPhone: the portal's home-screen app offers Lite's own — no link leaves it, the address to copy (0.097583ms)
+✔ U-IN-09 not when the browser says Lite's own app is installed, nor while it is still asked (0.063459ms)
+✔ U-IN-10 not in Lite's own app (referrer inside Lite, another site, none), not in a browser tab, the wrapper or a computer (0.171541ms)
+✔ U-IN-11 the portal's window: 「나중에」 7 days, 「다시 보지 않기」 for good — the app window's own "installed" mark does not count (0.096583ms)
+✔ U-IN-12 only the first start in a window decides — Lite's own app back from the portal's desktop view stays Lite's (0.19775ms)
+✔ U-IN-13 asking the browser: an answer, or none — no API, a failure, or no answer within the wait (47.124166ms)
+✔ U-IN-14 a stale "installed" mark goes when Chrome on Android answers "not installed" — not in Lite's own app window (0.255875ms)
+ℹ tests 14
 ℹ suites 0
-ℹ pass 5
+ℹ pass 14
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 91.176416
+ℹ duration_ms 131.568417

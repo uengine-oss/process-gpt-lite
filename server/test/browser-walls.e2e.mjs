@@ -18,6 +18,8 @@ import os from 'node:os'
 import http from 'node:http'
 import path from 'node:path'
 import { startWalls, routeApp, startJudge, dropFiles, SPOTS, TITLES } from './fixtures/walls.mjs'
+// (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
+process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 // ---- 대본 모델: 계획, 그리고 목표마다 차례대로 한 수 ----
 const scripts = {}
@@ -363,6 +365,13 @@ test('이름 없이 받은 파일(NotebookLM 오디오 개요)은 내용으로 �
   assert.equal(res.status, 200)
   assert.match(res.headers.get('content-type'), /^audio\/mp4/)
   assert.match(r.summary, /download\.m4a 받기/)
+  // the browser's own copy of the download is gone once the card has it (a person's browser stays open: Playwright would keep it until it
+  // closes — 2026-11-30 「파드 내 파일들이 엄청 쌓일 수가 있는 문제」)
+  const want = crypto.createHash('sha1').update(Buffer.from(await (await fetch(file.url)).arrayBuffer())).digest('hex')
+  const left = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('playwright-artifacts-')).flatMap((d) => {
+    try { return fs.readdirSync(path.join(os.tmpdir(), d)).map((f) => path.join(os.tmpdir(), d, f)) } catch { return [] }
+  }).filter((f) => { try { return crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex') === want } catch { return false } })
+  assert.deepEqual(await until(async () => (left().length ? null : []), 'download copy removed', 5000).catch(() => left()), [], '받은 파일의 브라우저 사본이 임시 폴더에 남지 않는다')
 })
 
 test('새 탭에서 받은 파일: 받기만 한 빈 탭은 닫고(크롬처럼) 원래 화면으로 돌아와, 끝난 카드에 마지막 화면이 남는다', async () => {

@@ -1,6 +1,8 @@
 <script setup>
-// "공유" for one artifact: a file card in chat, an item of the artifact stack, or the document open in
-// the editor (no prop: app.officeDoc's card). Hidden when there is nothing that can be shared.
+// "공유" in a document editor's toolbar (no prop: app.officeDoc's card — OfficeEditorFrame · CraftEditorFrame). Hidden when there is nothing
+// that can be shared. A file card, a tile of the files' pile and a row of their list have no share button of their own any more: 「팀원에게
+// 공유」 is in the file's menu, held on a phone, right-clicked on a computer (FileCardMenu.vue — 2026-12-02 사용자: 「공유하는 저 아이콘들 …
+// 다 없애고 우클릭 … 컨텍스트 메뉴로」); msg still names one file for a caller that has it.
 import { computed } from 'vue'
 import Icon from '../Icon.vue'
 import { useApp } from '../../stores/app.js'

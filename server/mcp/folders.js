@@ -5,13 +5,16 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import { userFromJwt, q } from '../lib/supa.js'
+import { q } from '../lib/supa.js'
+import { mcpUser } from '../lib/agentTokens.js'
 import { catalog, extract } from '../lib/folders/indexer.js'
 import * as S from '../lib/folders/service.js'
 import { L, asUser } from '../lib/lang.js'
 import { editable } from '../lib/office.js'
 // reference slots: read through the one resolver, with the caller's role in the source (lib/folders/refs.js)
 import * as REFS from '../lib/folders/refs.js'
+import * as CF from '../lib/chatFolders.js'
+import { conversationOf } from './mail.js'
 
 const TOOLS = [
   {
@@ -26,7 +29,7 @@ const TOOLS = [
   },
   {
     name: 'folder_read',
-    description: '[공유 폴더] 한 폴더의 기준본(main)에 있는 파일 하나의 내용을 읽습니다(읽기 전용). 텍스트 파일은 본문을, 워드·한글·파워포인트·엑셀·PDF 는 추출한 본문을, 이미지 같은 파일은 문서 카드 요약을 돌려줍니다. 내용을 참고해 답할 때 쓰세요. 사용자가 파일을 "열어 줘/보여 줘" 하면 folder_open 을 쓰세요.',
+    description: '[공유 폴더] 한 폴더의 기준본(main)에 있는 파일 하나의 내용을 읽습니다(읽기 전용). 텍스트 파일은 본문을, 워드·한글·파워포인트·엑셀·PDF(옛 .doc · .xls · .ppt 도) 는 추출한 본문을, 이미지 같은 파일은 문서 카드 요약을 돌려줍니다. 내용을 참고해 답할 때 쓰세요. 사용자가 파일을 "열어 줘/보여 줘" 하면 folder_open 을 쓰세요.',
     inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '폴더 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_files 의 path)' } }, required: ['folder', 'path'] },
   },
   {
@@ -34,9 +37,36 @@ const TOOLS = [
     description: '[공유 폴더] 사용자가 공유 폴더의 파일을 열어 달라거나 보여 달라고 할 때 씁니다. 채팅에 그 파일 카드를 붙이고 사용자의 화면에 바로 엽니다 — 워드·한글·엑셀·파워포인트·PDF 는 이음오피스 편집기로, 그림·소리·영상은 그 자리에서. 내용을 읽기만 할 때는 folder_read 를 쓰세요. 연 뒤에는 무엇을 열었는지(폴더·파일 이름)만 짧게 말하면 됩니다.',
     inputSchema: { type: 'object', properties: { folder: { type: 'string', description: '폴더 이름 또는 slug' }, path: { type: 'string', description: '파일 경로(folder_catalog·folder_files 의 path)' } }, required: ['folder', 'path'] },
   },
+  {
+    name: 'folder_create',
+    description: '[공유 폴더] 새 공유 폴더를 만듭니다. 만든 사람이 그 폴더의 주인이 되고, 폴더 화면의 「새 폴더」와 같습니다. 사용자가 「○○ 폴더를 만들어」라고 하면 묻지 말고 이 도구로 만드세요. '
+      + '이미 같은 이름의 폴더를 편집할 수 있으면 그 폴더를 돌려줍니다(made: false). 파일까지 넣을 때는 folder_put 의 new_folder 로 한 번에 만들어도 됩니다.',
+    inputSchema: { type: 'object', properties: { name: { type: 'string', description: '폴더 이름(40자까지)' }, description: { type: 'string', description: '폴더 설명(선택)' } }, required: ['name'] },
+  },
+  {
+    name: 'folder_put',
+    description: '[공유 폴더] 이 대화의 파일을 공유 폴더에 넣습니다(사용자 이름으로 한 번에 커밋). 사용자가 파일을 「○○ 폴더에 넣어 / 저장해 / 옮겨 / 정리해」라고 하면 묻지 말고 이 도구를 쓰세요. '
+      + '넣을 수 있는 것: files — 이 대화의 파일 이름(사용자가 올린 파일, 에이전트가 만든 파일, 내 PC 의 CLI 에이전트(Claude Code · Codex)가 이 방에 올린 파일, 브라우저 작업(browser_task)이 받아 온 파일, 동료가 공유한 파일, 이번 답에서 작업 폴더에 쓴 파일은 그 경로 — 사용자가 이름 없이 가리키는 파일(「이 영상」 등)은 메시지 아래 「[이 방의 최근 결과물]」에서 찾고, 맞는 것이 하나면 묻지 말고 그 이름(또는 그 줄의 card)을, 여럿이면 어느 것인지 물으세요); '
+      + 'room_paths — 이 대화 폴더(/workspace/.bpmn/<방>, 산출물이 있는 곳)의 파일이나 하위 폴더 경로(폴더를 주면 그 아래 파일이 하위 폴더 구조 그대로 들어감); '
+      + 'mail_attachments — 사용자가 가리킨 메일의 첨부({mail_id, name}, mail_id 는 메일 맥락의 「메일 id」). '
+      + '메일 본문에 링크로만 있는 첨부(대용량 첨부 · 클라우드 공유 링크)는 먼저 그 링크에서 파일을 받아야 합니다: 직접 받을 수 없으면 묻지 말고 browser_task 로 그 링크를 열어 받고, 받아 온 파일 이름을 files 로 넣으세요. '
+      + 'folder(있는 폴더의 정확한 이름 · slug — 비슷한 이름은 고르지 않고 후보만 돌려주니, 그때는 사람에게 확인하세요) 와 new_folder(새로 만들 폴더 이름) 가운데 하나만 줍니다. into 는 폴더 안의 하위 경로(선택). 비밀 정보 파일(.env · 키 · 토큰)은 넣지 않습니다. '
+      + '원래 파일은 이 대화에 그대로 남습니다(복사). 같은 내용이 이미 있으면 다시 넣지 않고 그 자리를 알려 줍니다. 결과의 placed(넣은 것) · skipped(못 넣은 것과 까닭)를 그대로 사용자에게 알리세요.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        folder: { type: 'string', description: '넣을 공유 폴더 이름 또는 slug(편집 권한이 있는 폴더)' },
+        new_folder: { type: 'string', description: '새로 만들어 넣을 폴더 이름' },
+        files: { type: 'array', items: { type: 'string' }, description: '이 대화의 파일 이름(또는 작업 폴더 경로), 50개까지' },
+        room_paths: { type: 'array', items: { type: 'string' }, description: '이 대화 폴더 안의 파일 · 하위 폴더 경로(예: "산출물", "산출물/2025/견적.xlsx")' },
+        mail_attachments: { type: 'array', items: { type: 'object', properties: { mail_id: { type: 'string' }, name: { type: 'string' } }, required: ['mail_id', 'name'] }, description: '메일 첨부, 20개까지' },
+        into: { type: 'string', description: '폴더 안의 하위 경로(선택)' },
+      },
+    },
+  },
 ]
-const BINARY = /\.(docx|xlsx|pptx|hwpx?|pdf|png|jpe?g|gif|webp|psd|mp4|mov|webm|wav|mp3|zip|dxf)$/i
-const DOC = /\.(docx|xlsx|pptx|hwpx|pdf)$/i
+const BINARY = /\.(docx?|xlsx?|pptx?|hwpx?|pdf|png|jpe?g|gif|webp|psd|mp4|mov|webm|wav|mp3|zip|dxf)$/i
+const DOC = /\.(docx?|xlsx?|pptx?|hwpx|pdf)$/i
 
 const text = (o) => ({ content: [{ type: 'text', text: typeof o === 'string' ? o : JSON.stringify(o, null, 1) }] })
 
@@ -57,7 +87,39 @@ const noFolder = (key, near = []) => near.length > 1
 // the fallback list (nothing matched) stays small: names and short summaries, a few hundred files at most
 const FALLBACK = { perFolder: 40, total: 300, summary: 160 }
 
-export async function callTool(user, name, args = {}) {
+// One file of a folder's main — or, under a reference slot, its source's, read with this user's role there — as this user (folder_read here;
+// the models' transcribe_audio, mcp/models.js) → {own, folder, p, asked, buf, from}, or {answer} (an MCP result) when there is nothing to
+// read (no such folder, a locked or dangling reference, its original in the trash, no file). maxBytes: its size is looked at first, and a
+// larger file is not read → {tooBig: true, size, p}
+export async function readFolderFile(user, key, rawPath, { maxBytes = 0 } = {}) {
+  // only folders this user is a member of (S.access), only main
+  const { folder: f, near } = await findFolder(user, key)
+  if (!f) return { answer: noFolder(key, near) }
+  const { folder: own } = await S.access(f.slug, user)
+  const asked = S.safeRel(rawPath)
+  // under a reference slot: the source's file, read with this user's role in the source (locked: nothing of it)
+  const via = await REFS.resolve(own, asked, user)
+  if (via?.state === 'locked') return { answer: text({ folder: own.name, path: asked, locked: true, note: L('이 사용자가 볼 수 없는 참조예요. 원본 폴더의 구성원만 내용을 봐요(사용자는 폴더 화면의 「접근 요청」으로 요청할 수 있어요).', "This user can't read this reference. Only members of its original folder see its content (they can ask with 「접근 요청」 on the folder screen).") }) }
+  if (via?.state === 'dangling') return { answer: text({ folder: own.name, path: asked, note: L('원본에서 찾을 수 없는 참조예요.', "This reference's original can't be found.") }) }
+  // (its original folder is in the trash — lib/folders/trash.js: nothing of it until it is restored)
+  if (via?.state === 'trashed') return { answer: text({ folder: own.name, path: asked, note: REFS.refusal(via).message }) }
+  const ok = via?.state === 'ok' ? via : null
+  if (ok && !ok.path) return { answer: text(L('파일이 없어요.', "That file isn't there.")) }
+  const folder = ok ? ok.source : own
+  const p = ok ? ok.path : asked
+  if (maxBytes) {
+    const size = await S.blobSize(folder, ok ? ok.rev : 'main', p)
+    if (size != null && size > maxBytes) return { tooBig: true, size, p }
+  }
+  const buf = ok ? await S.readBlob(folder, ok.rev, p) : await S.readBlob(folder, 'main', p)
+  const from = ok ? { referenced: { slot: ok.ref.slot, from: folder.name, path: p, readOnly: true } } : {}
+  return { own, folder, p, asked, buf, from }
+}
+
+export async function callTool(user, name, args = {}, ctx = {}) {
+  // creating a folder and putting this conversation's files in (lib/chatFolders.js)
+  if (name === 'folder_create') return text(await CF.createFolder(user, args, ctx))
+  if (name === 'folder_put') return text(await CF.putFiles(user, args, ctx))
   if (name === 'folder_catalog') {
     const query = args.query ? String(args.query) : ''
     // (this catalog says each folder's reference slots — names and states, the original's name only to its readers)
@@ -89,21 +151,9 @@ export async function callTool(user, name, args = {}) {
     return text({ folder: f.name, slug: f.slug, files, ...(refs.length ? { refs } : {}), ...(more ? { more } : {}) })
   }
   if (name === 'folder_read') {
-    // only folders this user is a member of (S.access), only main
-    const { folder: f, near } = await findFolder(user, args.folder)
-    if (!f) return noFolder(args.folder, near)
-    const { folder: own } = await S.access(f.slug, user)
-    const asked = S.safeRel(args.path)
-    // under a reference slot: the source's file, read with this user's role in the source (locked: nothing of it)
-    const via = await REFS.resolve(own, asked, user)
-    if (via?.state === 'locked') return text({ folder: own.name, path: asked, locked: true, note: L('이 사용자가 볼 수 없는 참조예요. 원본 폴더의 구성원만 내용을 봐요(사용자는 폴더 화면의 「접근 요청」으로 요청할 수 있어요).', "This user can't read this reference. Only members of its original folder see its content (they can ask with 「접근 요청」 on the folder screen).") })
-    if (via?.state === 'dangling') return text({ folder: own.name, path: asked, note: L('원본에서 찾을 수 없는 참조예요.', "This reference's original can't be found.") })
-    const ok = via?.state === 'ok' ? via : null
-    if (ok && !ok.path) return text(L('파일이 없어요.', "That file isn't there."))
-    const folder = ok ? ok.source : own
-    const p = ok ? ok.path : asked
-    const buf = ok ? await S.readBlob(folder, ok.rev, p) : await S.readBlob(folder, 'main', p)
-    const from = ok ? { referenced: { slot: ok.ref.slot, from: folder.name, path: p, readOnly: true } } : {}
+    const r = await readFolderFile(user, args.folder, args.path)
+    if (r.answer) return r.answer
+    const { own, folder, p, asked, buf, from } = r
     if (BINARY.test(p) || buf.subarray(0, 8000).includes(0)) {
       const [row] = await q('select card, body from pro_folder_files where folder_id=$1 and path=$2', [folder.id, p]).catch(() => [])
       // the text of a document is read now when the index kept none (full text is kept only for big folders)
@@ -144,7 +194,7 @@ export async function callTool(user, name, args = {}) {
   return { isError: true, ...text(`unknown tool ${name}`) }
 }
 
-function buildServer(user) {
+function buildServer(user, ctx = {}) {
   const server = new Server({ name: 'pgpt-folders', version: '1.0.0' }, { capabilities: { tools: {} } })
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }))
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
@@ -152,8 +202,8 @@ function buildServer(user) {
     try {
       console.log(`[mcp] folders.${params.name} user=${user.id.slice(0, 8)}`)
       // an agent's call carries no language header: the caller's saved language (lib/lang.js)
-      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}))
-    } catch (e) { return { isError: true, ...text(e.message) } }
+      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}, ctx))
+    } catch (e) { return { isError: true, ...text(e.code ? { error: e.message, code: e.code, ...(e.folders ? { folders: e.folders } : {}) } : e.message) } }
   })
   return server
 }
@@ -163,9 +213,10 @@ export function mountFolders(app) {
   app.post('/mcp/folders', async (req, res) => {
     let jwt = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
     if (/^\{\{\s*user_jwt\s*\}\}$/.test(jwt)) jwt = ''
-    const user = jwt ? await userFromJwt(jwt) : null
+    const user = jwt ? await mcpUser(jwt, { conv: req.headers['x-conversation-id'] || null, path: req.path }) : null
     if (jwt && !user) return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized: invalid or expired user JWT' }, id: null })
-    const server = buildServer(user)
+    // (the agent's conversation, as pgpt-mail and pgpt-browser read it: which chat's files folder_put means)
+    const server = buildServer(user, { conv: conversationOf(req.headers['x-conversation-id']) })
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => { transport.close(); server.close() })
     await server.connect(transport)

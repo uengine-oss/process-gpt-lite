@@ -4,9 +4,10 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import { userFromJwt } from '../lib/supa.js'
+import { mcpUser } from '../lib/agentTokens.js'
 import { signedIn } from '../lib/people.js'
 import * as P from '../lib/panelApps/service.js'
+import { sheetRefIn, createSheetPanel } from '../lib/sheetPanels/service.js'
 import { L, asUser } from '../lib/lang.js'
 
 const TOOLS = [
@@ -17,7 +18,7 @@ const TOOLS = [
   },
   {
     name: 'panel_app_create',
-    description: '[패널 앱] 설명으로 새 데이터 패널 앱을 설계해 만듭니다(공유 폴더에 xlsx 와 정의 파일을 만들고 Home 에 올림). folder 를 주면 그 공유 폴더에 둡니다.',
+    description: '[패널 앱] 설명으로 새 데이터 패널 앱을 설계해 만듭니다(공유 폴더에 xlsx 와 정의 파일을 만들고 Home 에 올림). folder 를 주면 그 공유 폴더에 둡니다. 설명에 Google 시트 주소가 있으면 그 시트를 사용자의 Google 연결로 읽어, 그 시트에 붙은 패널(요약 · 입력 폼, 데이터는 Google 에 그대로)을 만듭니다 — 주소는 그대로 넣으세요.',
     inputSchema: { type: 'object', properties: { description: { type: 'string' }, folder: { type: 'string', description: '공유 폴더 이름(선택)' } }, required: ['description'] },
   },
   {
@@ -59,6 +60,17 @@ async function callTool(user, name, args = {}) {
     return text(apps.length ? apps.map((a) => ({ id: a.id, title: a.title, folder: a.folder.name, role: a.role, fields: P.describe(a.def) })) : L('쓸 수 있는 패널 앱이 없어요.', 'There are no panel apps you can use.'))
   }
   if (name === 'panel_app_create') {
+    // a Google Sheets link: a Home panel bound to that sheet on Google, read with this person's Google connection — never a data app
+    // with made-up fields (spec sheet-panels); a sheet that cannot be read is an error that says what is missing
+    const ref = sheetRefIn(args.description)
+    if (ref) {
+      const { panel, binding, grant } = await createSheetPanel({ userId: user.id, description: args.description, ref, loginEmail: user.email })
+      // (counts and letters only: the sheet's own words stay on the panel)
+      return text({ created: true, panel_id: panel.id, kind: 'google_sheet',
+        storage: L('Google 시트 그대로(Lite 에 복사하지 않음). 패널을 누르면 Google 시트가 열려요.', 'The Google sheet itself (nothing copied into Lite). The panel opens the Google sheet.'),
+        columns: binding.columns.length, form: binding.columns.filter((c) => c.role === 'input').map((c) => c.col), status_column: binding.status,
+        can_write: grant.write, ...(grant.write ? {} : { note: L('행을 추가하려면 패널의 「시트 쓰기 허용」으로 시트 쓰기 권한을 허용해야 해요.', 'To add rows, allow sheet writing with "Allow sheet writing" on the panel.') }) })
+    }
     const d = await P.design(args.description)
     if (d.kind === 'live') return text(L('실시간 외부 데이터 위젯이라 데이터 앱이 아니에요. 채팅에서 "패널 만들어줘" 로 요청해 주세요.', 'That is a live external-data widget, not a data app. Ask for it in the chat with "make a panel".'))
     const app = await P.createApp(user, { description: args.description, def: d.def, rows: d.rows, folderHint: args.folder ? L(`${args.folder} 폴더`, `${args.folder} folder`) : '' })
@@ -109,7 +121,7 @@ export function mountPanelApps(app) {
   app.post('/mcp/panelapps', async (req, res) => {
     let jwt = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
     if (/^\{\{\s*user_jwt\s*\}\}$/.test(jwt)) jwt = ''
-    const u = jwt ? await userFromJwt(jwt) : null
+    const u = jwt ? await mcpUser(jwt, { conv: req.headers['x-conversation-id'] || null, path: req.path }) : null
     if (jwt && !u) return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized: invalid or expired user JWT' }, id: null })
     let user = null
     if (u) {

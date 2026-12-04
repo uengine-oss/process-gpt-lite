@@ -1,0 +1,276 @@
+<script setup>
+// 「작업 기록」: what a browser task did, kept by the server for a post-mortem (server lib/runJournal.js, GET /api/journal?task=<card id>
+// — 2026-12-01, a NotebookLM task that ran for minutes on the person's phone with nothing to say where it was stuck: 「시스템 내에도 뭔가
+// 로그를 남겨서 포스트모템이 가능하도록 해봐」). Folded; opened, one short line per row — its local time and what happened (an action and
+// how long the model and the action took, a stall, a loop, what it asked and the answer, the PC going off, how it ended). While the task
+// runs it asks again every few seconds for what came after the last row. 「기록 복사」 puts the whole list on the clipboard as plain text —
+// the full time and each row's raw data at the end of its line — for the person to send a developer.
+// The lines are built here in the screen's language (data-no-i18n: a site's or an element's name is never translated).
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
+import Icon from './Icon.vue'
+import { api } from '../api.js'
+import { isEnglish } from '../i18n/lang.js'
+
+const props = defineProps({ task: { type: String, required: true }, live: Boolean })
+const POLL_MS = 5000
+
+const open = ref(false)
+const rows = ref([])
+const loading = ref(false)
+const err = ref('')
+const copied = ref('')
+const list = ref(null)
+let gen = 0
+let timer = null
+let copyTimer = null
+
+const L = (ko, en) => (isEnglish ? en : ko)
+const keyOf = (r) => `${r.at}|${r.source}|${r.kind}|${JSON.stringify(r.data || {})}`
+
+async function load(more = false) {
+  const my = gen
+  const since = more && rows.value.length ? rows.value.at(-1).at : null
+  // (opened on a running task: its newest rows in sight; a finished one reads from its start)
+  const stick = rows.value.length ? atBottom() : props.live
+  try {
+    const r = await api(`/journal?task=${encodeURIComponent(props.task)}${since ? `&since=${encodeURIComponent(since)}` : ''}`)
+    if (my !== gen) return
+    const got = (Array.isArray(r?.rows) ? r.rows : []).filter((x) => x && x.kind)
+    if (more) {
+      const seen = new Set(rows.value.map(keyOf))
+      const fresh = got.filter((x) => !seen.has(keyOf(x)))
+      if (fresh.length) rows.value = [...rows.value, ...fresh]
+    } else rows.value = got
+    err.value = ''
+    if (stick) nextTick(toBottom)
+  } catch (e) {
+    if (my === gen) err.value = String(e?.message || e).slice(0, 160)
+  } finally {
+    if (my === gen) loading.value = false
+  }
+}
+// the newest rows stay in sight while they come, unless the person scrolled up to read
+function atBottom() {
+  const el = list.value
+  return !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 24
+}
+function toBottom() { if (list.value) list.value.scrollTop = list.value.scrollHeight }
+
+function schedule() {
+  clearTimeout(timer)
+  timer = null
+  if (open.value && props.live) timer = setTimeout(async () => { timer = null; await load(true); schedule() }, POLL_MS)
+}
+function toggle() {
+  open.value = !open.value
+  gen++
+  clearTimeout(timer)
+  timer = null
+  if (!open.value) return
+  rows.value = []
+  loading.value = true
+  err.value = ''
+  load(false).then(schedule)
+}
+// it ended while open: once more from the start (rows written by another part of the server a moment late), then no more asking
+watch(() => props.live, (now, was) => {
+  if (!open.value) return
+  if (was && !now) load(false)
+  schedule()
+})
+onBeforeUnmount(() => { gen++; clearTimeout(timer); clearTimeout(copyTimer) })
+
+// ---- one row → a short line ----
+const pad = (n) => String(n).padStart(2, '0')
+const hms = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '--:--:--' : `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` }
+const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+// the covering options of the intent question together, when it is more than the one that covered it most (lib/browser.js intentGoes reads the sum)
+const together = (d) => num(d.covered_p) != null && num(d.covered_p) > (num(d.intent_p) ?? 0)
+// how long: 0.8s · 12s · 3분 12초 · 1시간 4분
+function dur(ms) {
+  const n = num(ms)
+  if (n == null) return ''
+  if (n < 60_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}s`
+  const s = Math.round(n / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
+  return h ? L(`${h}시간 ${m}분`, `${h}h ${m}m`) : L(`${m}분 ${r}초`, `${m}m ${r}s`)
+}
+const host = (u) => String(u || '').replace(/^[a-z]+:\/\//i, '').replace(/^www\./, '').split(/[/?#]/)[0]
+const quote = (s) => (s ? L(`「${s}」`, `"${s}"`) : '')
+const join = (...parts) => parts.filter((p) => p !== '' && p != null && p !== false).join(' · ')
+// what covered an action of an agent's task (server lib/browser.js coveredBy): [ko, en]
+const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답에 따른 동작 확인', 'the confirm of what your answer did'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], look: ['보기만', 'only looking'] }
+// what it waited for (the card's own words: TaskCard.vue label)
+const NEED = {
+  login: () => L('로그인 필요', 'sign-in needed'), blocked: () => L('로그인을 막음', 'sign-in blocked'), captcha: () => L('사람 확인 필요', 'human check needed'),
+  choice: () => L('선택 필요', 'a choice needed'), approve: () => L('승인 필요', 'approval needed'), stuck: () => L('같은 화면에서 멈춤', 'stuck on the same screen'),
+  limit: () => L('동작 한도', 'action limit'), offline: () => L('PC 연결 끊김', 'PC disconnected'), other: () => L('확인 필요', 'a check needed'),
+}
+const need = (n) => (Object.hasOwn(NEED, n) ? NEED[n]() : n || '')
+const STATE = {
+  done: () => L('완료', 'done'), failed: () => L('실패', 'failed'), needs_review: () => L('확인 필요', 'needs review'), cancelled: () => L('취소', 'cancelled'),
+  needs_input: () => L('사람을 기다림', 'waiting for you'), running: () => L('진행 중', 'running'),
+}
+const state = (s) => (Object.hasOwn(STATE, s) ? STATE[s]() : s || '')
+// the answers that are not the person's words (server lib/browser.js SPECIAL)
+const SPECIAL = {
+  __offline__: () => L('PC 꺼짐', 'PC off'), __to_server__: () => L('서버에서 이어서', 'go on on the server'), __pc_back__: () => L('PC 다시 켜짐', 'PC back'),
+  __offline_timeout__: () => L('PC를 기다리다 그만둠', 'gave up waiting for the PC'), cancelled: () => L('취소', 'cancelled'), '(hidden)': () => L('(가림)', '(hidden)'),
+}
+const answerOf = (v) => (Object.hasOwn(SPECIAL, v) ? SPECIAL[v]() : quote(v))
+// a sign-in token's time left when it was refused or used: before or after it expired
+function expiry(left) {
+  const n = num(left)
+  if (n == null) return L('만료 시각 모름', 'expiry unknown')
+  return n > 0 ? L(`만료 ${dur(n * 1000)} 전`, `${dur(n * 1000)} before expiry`) : L(`만료 ${dur(-n * 1000)} 후`, `${dur(-n * 1000)} after expiry`)
+}
+// anything else: its kind and its data as key=value
+function compact(v) {
+  if (v == null) return String(v)
+  const s = typeof v === 'object' ? JSON.stringify(v) : String(v)
+  return s.length > 80 ? `${s.slice(0, 80)}…` : s
+}
+const raw = (r) => join(r.source && r.source !== 'browser' ? r.source : '', r.kind, Object.entries(r.data || {}).map(([k, v]) => `${k}=${compact(v)}`).join(' '))
+
+const LINES = {
+  start: (d) => join(d.resumed ? L('이어서 시작', 'Resumed') : L('시작', 'Started'),
+    d.where === 'local' ? join(L('내 PC', 'my PC'), d.device) : d.where === 'server' ? L('서버 브라우저', 'server browser') : d.where,
+    quote(d.title), num(d.steps) != null ? L(`계획 ${d.steps}단계`, `plan of ${d.steps} steps`) + (num(d.plan_ms) ? ` (${dur(d.plan_ms)})` : '') : '',
+    host(d.url), d.skill ? L(`스킬 ${d.skill}`, `skill ${d.skill}`) : '', d.waited_in_line ? L('줄 서서 기다린 뒤', 'after waiting in line') : ''),
+  queued: (d) => join(L('줄에서 기다림', 'Waiting in line'), d.ahead ? L(`앞 작업 ${quote(d.ahead)}`, `ahead: ${quote(d.ahead)}`) : '', d.why),
+  no_browser: (d) => join(L('브라우저를 열지 못함', "Couldn't open the browser"), d.error),
+  act: (d) => {
+    const t = d.ms && typeof d.ms === 'object' ? d.ms : {}
+    const look = (num(t.snap) || 0) + (num(t.shot) || 0)
+    return join(L(`${d.n ?? '?'}번째 동작`, `Action ${d.n ?? '?'}`), `${d.tool || '?'}${d.url ? ` ${d.url}` : d.target ? ` '${d.target}'` : ''}`, d.host,
+      look >= 1000 ? L(`화면 ${dur(look)}`, `screen ${dur(look)}`) : '', num(t.judge) >= 1000 ? L(`판단 ${dur(t.judge)}`, `judge ${dur(t.judge)}`) : '',
+      num(t.llm) != null ? L(`모델 ${dur(t.llm)}`, `model ${dur(t.llm)}`) : '', num(t.act) != null ? L(`동작 ${dur(t.act)}`, `act ${dur(t.act)}`) : '', d.out)
+  },
+  finish: (d) => join(L('답을 내고 마침', 'Finished with an answer'), num(d.n) != null ? L(`${d.n}번째 동작`, `action ${d.n}`) : ''),
+  stall: (d) => join(L('움직임 없음', 'Nothing moving'), d.what, num(d.for_ms) != null ? L(`${dur(d.for_ms)} 동안`, `for ${dur(d.for_ms)}`) : ''),
+  stall_over: () => L('다시 움직임', 'Moving again'),
+  model_retry: (d) => L('AI 모델이 늦어 다시 물음', 'AI model slow — asked again') + (num(d.after_ms) ? L(` (${dur(d.after_ms)} 뒤)`, ` (after ${dur(d.after_ms)})`) : ''),
+  stuck: (d) => {
+    const last = d.last ? L(` (마지막: ${d.last})`, ` (last: ${d.last})`) : ''
+    const how = d.how === 'loop' ? L('같은 동작을 되풀이해 멈춤', 'Stopped — repeating the same action') : L('같은 화면에서 되풀이해 멈춤', 'Stopped — same screen again and again')
+    return join(how + last, num(d.tries) ? L(`${d.tries}번 시도`, `${d.tries} tries`) : '', d.site)
+  },
+  ask: (d) => join(L('사람에게 물음', 'Asked you'), need(d.need), quote(d.question), num(d.options) ? L(`선택지 ${d.options}개`, `${d.options} options`) : '', d.reason),
+  answer: (d) => join(L('답을 받음', 'Got the answer'), answerOf(d.value),
+    num(d.waited_ms) != null ? L(`${dur(d.waited_ms)} 기다림`, `waited ${dur(d.waited_ms)}`) : ''),
+  pc_off: (d) => join(L('PC 연결 끊김', 'PC disconnected'), d.device, d.reopen_failed ? L('다시 열기 실패', 'reopening failed') : ''),
+  pc_back: (d) => join(L('PC 다시 연결됨', 'PC back'), d.device),
+  pc_back_failed: (d) => join(L('PC 다시 잇기 실패', "Couldn't get back to the PC"), d.device, d.error),
+  pc_reopen: (d) => join(L('PC 브라우저를 다시 엶', 'Reopened the PC browser'), d.device, num(d.n) ? L(`${d.n}번째`, `#${d.n}`) : ''),
+  to_server: (d) => L('서버 브라우저로 옮김', 'Moved to the server browser') + (d.device ? L(` (${d.device}에서)`, ` (from ${d.device})`) : ''),
+  budget: (d) => join(L('동작 한도 늘림', 'Action limit raised'), num(d.actions) != null ? L(`동작 ${d.actions}번 뒤`, `after ${d.actions} actions`) : '',
+    num(d.progress) ? L(`처리 ${d.progress}개`, `${d.progress} done`) : '', num(d.budget) != null ? L(`새 한도 ${d.budget}`, `new limit ${d.budget}`) : ''),
+  error: (d) => join(L('오류', 'Error'), d.error),
+  // an agent's task: an action judged before it was done (server lib/browser.js effectGate) — what it was read as, whether the person's words
+  // ask for it (the second question), and what came of it
+  // (unread_why: what each try that gave nothing came to — timeout · model service 5xx · not JSON …; intent: whether what the person asked
+  // for or agreed to covers it — and by what: their words · the room rule · the plan · their answer on a card, or the confirm of what it did;
+  // declined_before: they declined this action before on a card of this task, so it was not asked)
+  effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(),
+    Array.isArray(d.unread_why) && d.unread_why.length ? `(${d.unread_why.join(', ')})` : '', d.asked_again ? L('한 번 더 물음', 'asked again') : '',
+    d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') : '',
+    d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · 합 ${num(d.covered_p)}` : ''), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · together ${num(d.covered_p)}` : ''))
+      : d.intent ? L(`요청 범위 판정: ${d.intent} ${num(d.intent_p) ?? ''}`.trim(), `request check: ${d.intent} ${num(d.intent_p) ?? ''}`.trim()) : d.intent_unread ? L('요청 범위 판정을 받지 못함', 'no request check came') : '',
+    d.declined_before ? L('앞서 거절한 동작', 'declined before') : '', d.named_site ? L('말한 사이트', 'named site') : '', ({ ok: L('진행', 'went on'), intent: L('요청 범위라 진행', 'went on — within the request'), approve: L('승인 카드', 'approval card'), refuse: L('하지 않음', 'not done') })[d.decision] || d.decision),
+  end: (d) => join(L(`끝 · ${state(d.state)}`, `Ended · ${state(d.state)}`) + (d.need ? ` (${need(d.need)})` : ''),
+    num(d.ms) != null ? L(`총 ${dur(d.ms)}`, `total ${dur(d.ms)}`) : '', num(d.turns) != null ? L(`동작 ${d.turns}번`, `${d.turns} actions`) : '',
+    num(d.avg_ms) ? L(`평균 ${dur(d.avg_ms)}`, `avg ${dur(d.avg_ms)}`) : '', d.reason),
+  'agent:browser_task': (d) => join(L('에이전트가 맡긴 작업', 'Task from the agent'), d.attended ? L('사람이 지켜봄', 'attended') : L('사람 없이', 'unattended'),
+    d.read_only_why ? L(`읽기만 · ${d.read_only_why}`, `read only · ${d.read_only_why}`) : '',
+    // (the reading of which sites the words name — first try, second, or none — and the room's rule)
+    d.sites_read ? L(`사이트 읽기: ${d.sites_read}`, `site reading: ${d.sites_read}`) + (Array.isArray(d.sites_read_failed) && d.sites_read_failed.length ? ` (${d.sites_read_failed.join(', ')})` : '') : '',
+    d.room_rule ? L(`방 규칙: ${d.room_rule}`, `room rule: ${d.room_rule}`) : '', d.host),
+  // no reading of which site the person's words mean came: the first time in a turn no task starts, and the agent calls again (lib/agentBrowser.js)
+  'agent:browser_task_unread': (d) => join(L('에이전트가 맡긴 작업 · 시작하지 않음', 'Task from the agent · not started'), d.sites_read ? L(`사이트 읽기: ${d.sites_read}`, `site reading: ${d.sites_read}`) + (Array.isArray(d.sites_read_failed) && d.sites_read_failed.length ? ` (${d.sites_read_failed.join(', ')})` : '') : '',
+    L('에이전트가 다시 부름', 'the agent calls again')),
+  // the room's judge on a project room's message (server lib/agent.js — lib/roomRules.js readRoom): which way it went
+  'agent:room': (d) => join(L(`방 판정 · ${d.pick || '?'}`, `Room reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
+    d.rule ? L('규칙 있음', 'has a rule') : L('규칙 없음', 'no rule'), d.via, num(d.ms) != null ? dur(d.ms) : ''),
+  'mcp:call': (d) => join(L(`도구 ${d.tool || '?'}`, `Tool ${d.tool || '?'}`), dur(d.ms), d.state, d.error ? L(`오류: ${d.error}`, `error: ${d.error}`) : ''),
+  'mcp:refused_token': (d) => join(L('로그인 토큰 거절', 'Sign-in token refused'), expiry(d.left_s), d.handed ? L('건네받은 토큰', 'handed token') : '', d.path),
+  'mcp:handed_token': (d) => join(L('건네받은 로그인 토큰 사용', 'Used a handed sign-in token'), expiry(d.left_s), d.path),
+}
+// how a row stands out: something went wrong (bad), something happened to the task (ev), or one more routine action (quiet)
+const BAD = new Set(['error', 'stuck', 'no_browser', 'pc_off', 'pc_back_failed', 'refused_token'])
+const QUIET = new Set(['act', 'call', 'handed_token'])
+function toneOf(r) {
+  const d = r.data || {}
+  if (BAD.has(r.kind) || (r.kind === 'act' && d.out) || (r.kind === 'call' && d.error) || (r.kind === 'end' && d.state === 'failed')) return 'bad'
+  return QUIET.has(r.kind) ? 'quiet' : 'ev'
+}
+function lineOf(r) {
+  const f = LINES[`${r.source}:${r.kind}`] || (r.source === 'browser' || !r.source ? LINES[r.kind] : null)
+  try { return (f && f(r.data || {})) || raw(r) } catch { return raw(r) }
+}
+const shown = computed(() => rows.value.map((r) => ({ at: r.at, kind: r.kind, time: hms(r.at), line: lineOf(r), tone: toneOf(r) })))
+
+// ---- 「기록 복사」: one line per row — full time, where it came from, the short line, the raw data ----
+function asText() {
+  const head = `# run journal · task=${props.task} · ${rows.value.length} rows · copied ${new Date().toISOString()}`
+  return [head, ...rows.value.map((r) => [r.at, `${r.source}/${r.kind}`, lineOf(r), r.conv ? `conv=${r.conv}` : '', JSON.stringify(r.data || {})].filter(Boolean).join('  '))].join('\n')
+}
+async function copy() {
+  const text = asText()
+  let ok = false
+  try { await navigator.clipboard.writeText(text); ok = true } catch { /* an app's web view or a page on http may refuse */ }
+  if (!ok) {
+    try {
+      const t = Object.assign(document.createElement('textarea'), { value: text })
+      t.setAttribute('readonly', '')
+      t.style.cssText = 'position:fixed;opacity:0;top:0;left:0'
+      document.body.appendChild(t)
+      t.select()
+      ok = document.execCommand('copy')
+      t.remove()
+    } catch { /* nothing more to try */ }
+  }
+  copied.value = ok ? 'ok' : 'fail'
+  clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => { copied.value = '' }, 2500)
+}
+</script>
+
+<template>
+  <div class="rj" :class="{ open }" data-testid="run-journal">
+    <button class="tog press" :aria-expanded="open" data-testid="run-journal-toggle" @click.stop="toggle">작업 기록 <Icon name="chevron" :size="12" class="car" /></button>
+    <div v-if="open" class="box" data-testid="run-journal-body">
+      <div v-if="rows.length" class="head">
+        <small class="n" data-testid="run-journal-count">{{ rows.length }}줄</small>
+        <small v-if="live" class="live" aria-hidden="true"><i /></small>
+        <button class="copy press" :class="copied" data-testid="run-journal-copy" @click.stop="copy">{{ copied === 'ok' ? '복사했어요' : copied === 'fail' ? '복사하지 못했어요' : '기록 복사' }}</button>
+      </div>
+      <p v-if="loading && !rows.length" class="note">불러오는 중…</p>
+      <p v-else-if="!rows.length && !err" class="note" data-testid="run-journal-empty">기록이 없어요</p>
+      <ol v-if="rows.length" ref="list" class="list" data-testid="run-journal-list" data-no-i18n>
+        <li v-for="(r, i) in shown" :key="i" :class="r.tone" :data-kind="r.kind" data-testid="run-journal-row"><time :datetime="r.at">{{ r.time }}</time><span class="ln">{{ r.line }}</span></li>
+      </ol>
+      <p v-if="err" class="err" data-testid="run-journal-error">기록을 불러오지 못했어요<span data-no-i18n> · {{ err }}</span></p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.rj { margin-top: 8px; min-width: 0; max-width: 100%; }
+.tog { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border-radius: 9999px; background: var(--bubble-agent-bg); color: var(--text-secondary);
+  font-size: 12.5px; line-height: 1; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.tog .car { flex: none; rotate: 90deg; transition: rotate .2s; }
+.rj.open .tog .car { rotate: -90deg; }
+.box { margin-top: 6px; padding: 8px 12px 10px; border-radius: 16px; background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }
+.head .n { font-size: 12px; color: var(--text-tertiary); }
+.live i { display: block; width: 6px; height: 6px; border-radius: 50%; background: #0F9D58; animation: pulse 1.6s ease-in-out infinite; }
+.copy { margin-left: auto; height: 28px; padding: 0 12px; border-radius: 9999px; background: rgba(127 127 127 / .13); color: var(--text-primary); font-size: 12.5px; font-weight: 500; }
+.copy.ok { color: #0F9D58; }
+.note { margin: 2px 0; font-size: 12.5px; color: var(--text-secondary); }
+.list { list-style: none; margin: 6px 0 0; padding: 0; max-height: min(360px, 50vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 3px; }
+.list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: 12.5px; line-height: 1.45; color: var(--text-primary); }
+.list time { font: 11.5px ui-monospace, Menlo, monospace; color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list .ln { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.list li.quiet { color: var(--text-secondary); }
+.list li.bad { color: var(--color-error); }
+.err { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--color-error); overflow-wrap: anywhere; }
+</style>

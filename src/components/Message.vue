@@ -1,12 +1,15 @@
 <script setup>
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, markRaw } from 'vue'
 import { safeMarkdown } from '../safeMarkdown.js'
+import { googleSheetUrl, openOnGoogle } from '../sheetLink.js'
+import { connectWithCare } from '../googleConnect.js'
 import { api } from '../api.js'
 // (sandbox and host paths in an answer read as file names: src/paths.js)
 import { hidePaths } from '../paths.js'
 import SkillShareCard from './SkillShareCard.vue'
 import Icon from './Icon.vue'
 import TaskCard from './TaskCard.vue'
+import RunJournal from './RunJournal.vue'
 import VaultCard from './VaultCard.vue'
 import PolicyCard from './PolicyCard.vue'
 import BriefCard from './BriefCard.vue'
@@ -17,8 +20,16 @@ import TodoCard from './TodoCard.vue'
 import ProcessDraftCard from './ProcessDraftCard.vue'
 import SkillDraftCard from './SkillDraftCard.vue'
 import ChoiceCard from './ChoiceCard.vue'
-import ShareButton from './team/ShareButton.vue'
-import FolderSuggest from './folders/FolderSuggest.vue'
+import MailOutCard from './MailOutCard.vue'
+import PcProposalCard from './PcProposalCard.vue'
+// 팀원에게 물어 채우기: 「○○님께 메신저로 물어볼까요?」 and what came back (server lib/askTeammate.js)
+import AskTeamCard from './AskTeamCard.vue'
+// 「가드레일 바꾸기: …」 — an administrator's words in the chat, confirmed on the card (server lib/guardrailChat.js)
+import GuardrailCard from './GuardrailCard.vue'
+// 폴더에 정리 (server lib/folders/filing.js): a file card's — offered in its menu, a dot on the card while a suggestion waits
+import { useFiling } from './folders/useFiling.js'
+import FileCardMenu from './FileCardMenu.vue'
+import HoldHint from './HoldHint.vue'
 import ImproveCard from './improve/ImproveCard.vue'
 import ReferChips from './context/ReferChips.vue'
 import RepeatCard from './context/RepeatCard.vue'
@@ -34,8 +45,18 @@ import MailChips from './MailChips.vue'
 import LinkPreviews from './LinkPreviews.vue'
 import LocalRunCard from './LocalRunCard.vue'
 import MediaPreview from './MediaPreview.vue'
+// 대화를 프로젝트로: 「프로젝트로 시작할까요?」 (server lib/chatProject.js)
+import ProjectOfferCard from './ProjectOfferCard.vue'
+import ConvMoveCard from './ConvMoveCard.vue'
+// 답을 공유 · 프로젝트로 시작 · 폴더에 정리 … — in the message's menu: held on a phone, right-clicked or its ⋯ on a computer (2026-11-28 「화면이
+// 정신없으니 하단의 공유, 프로젝트로 등록, 폴더 정리 등 모든 것들 콘텍스트 메뉴로. 모바일에선 길게 누를때」 — nothing under an answer or a file
+// card but what it did and how)
+import { hold } from './holdMenu.js'
+import { showsActions, isAnswer } from '../answerActions.js'
+import { holdHint, claimHint, closeHint, touchOnly } from '../holdHint.js'
 import { useRouter } from 'vue-router'
 import { useApp } from '../stores/app.js'
+import { useTeam } from '../stores/team.js'
 import { topicPath } from '../projectTopics.js'
 import { officeEditorFor, craftMissing } from '../officeEditor.js'
 import { kindOf, kindLabel, cardKind, openArtifact, openHint, viewHint, mediaKindOf, sawShare } from '../artifacts.js'
@@ -44,9 +65,11 @@ import { parseReplies } from '../replies.js'
 import { startDrag, cardItem } from '../fileDrag.js'
 // a mail's attachment this message was about: opened again where it belongs (src/mailAttach.js)
 import { openMailAttachment } from '../mailAttach.js'
-import { dur } from '../turnView.js'
+import PlanFold from './PlanFold.vue'
 
-const props = defineProps({ msg: Object })
+// narrowed: the chat shows one conversation (or a project one sub-topic) — the bar over the list already names it
+// pin: this is the running browser task card that stays in view (ChatColumn: the newest running one only)
+const props = defineProps({ msg: Object, narrowed: Boolean, pin: Boolean })
 const emit = defineEmits(['connect'])
 const openFile = () => openArtifact(app, router, props.msg)
 const dragCard = (e) => startDrag(e, [cardItem(props.msg)])
@@ -63,6 +86,7 @@ async function openAtt(r) {
 const expanded = ref(false)
 const router = useRouter()
 const app = useApp()
+const team = useTeam()
 const instStatus = { RUNNING: '진행 중', COMPLETED: '완료', NEW: '시작 전' }
 const c = computed(() => props.msg.content || {})
 // a link into the agent's sandbox ("[견적서.xlsx](</workspace/…/견적서.xlsx>)") opens nothing here — its file card does
@@ -79,8 +103,29 @@ const time = computed(() => new Date(props.msg.created_at).toLocaleString('ko-KR
 const panelReq = computed(() => (/^새 패널 만들기:\s*/.test(c.value.text || '') ? c.value.text.replace(/^새 패널 만들기:\s*/, '') : null))
 // "- 네, 이대로 진행 (설명)" style options closing an agent question become tappable replies
 // (src/replies.js: only a real choice list — a report's bullet lines stay text)
-const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind === 'text' && !c.value.stopped ? parseReplies(c.value.text) : null))
+// (a turn the plan guard stopped to ask — server lib/planGuard.js: its options are buttons whatever their wording — review #132-6)
+const guardReplies = () => {
+  const o = c.value.guard?.stopped && Array.isArray(c.value.ask?.options) ? c.value.ask.options.filter(Boolean) : []
+  return o.length ? { body: [c.value.guard.what, c.value.ask.question].filter(Boolean).join('\n\n'), options: o.map((label) => ({ label })) } : null
+}
+// (a question the person already answered — its run went on with the answer, server lib/hitlResume.js — offers no buttons any more)
+const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind === 'text' && !c.value.stopped && !c.value.ask?.answered ? guardReplies() || parseReplies(c.value.text) : null))
+// a reply button of the agent's own question says which card it answers: the server resumes the run that asked (server lib/hitlResume.js);
+// the plan guard's question has no run waiting and goes as before
+const reply = (label) => app.send(label, props.msg.thread_id, undefined, undefined, c.value.ask && !c.value.guard ? { answers: props.msg.id } : {})
 const chipIcon = { clock: 'clock', panel: 'panel', check: 'check', bell: 'bell', refresh: 'refresh', folder: 'folder', send: 'up' }
+const sheetChip = computed(() => (props.msg.kind === 'chip' ? googleSheetUrl(c.value.source) : null))
+// 「Google 연결(로그인한 계정으로)」 · 「로그인 계정으로 다시 연결」 chip: this browser goes to Google's consent screen
+// (「Drive 에 올리기 허용」 — the chip of a Drive upload the connection may not make yet, server lib/driveWrite.js: scopes ['drive_upload'],
+// the connected account offered and only that permission added)
+const gcBusy = ref(false)
+const gcErr = ref('')
+async function connectGoogle() {
+  gcBusy.value = true
+  gcErr.value = ''
+  const scopes = Array.isArray(c.value.scopes) ? c.value.scopes.filter((s) => s === 'drive_upload') : []
+  try { if (!(await connectWithCare({ scopes }))) gcBusy.value = false } catch (e) { gcErr.value = e.message || 'Google 연결을 시작하지 못했어요.'; gcBusy.value = false }
+}
 // the mails a message is about (모닝 브리프: its Home cards; a line about one mail): chips that open them (MailChips, server lib/mailFlow.js)
 const mailRefs = computed(() => (Array.isArray(c.value.mails) ? c.value.mails : c.value.mail && (c.value.mail.actionId || c.value.mail.mailId) ? [c.value.mail] : []))
 // what the answer did on the way (server lib/workTrail.js): folded to one line of the sites it read
@@ -94,18 +139,9 @@ const workLine = computed(() => {
   return `어떻게 했나요 · ${steps}단계${where}`
 })
 const workWhere = (w) => [w.hosts?.join(', '), w.query && `「${w.query}」`, w.file].filter(Boolean).join(' · ')
-// the plan this answer worked to (server lib/turnPlan.js saved): folded to 「계획 3/3 · 2분 14초」, open to what was understood, the steps
-// and the interim notes (design turnplan §3.5)
-const planOpen = ref(false)
-const plan = computed(() => (c.value.plan && typeof c.value.plan === 'object' && c.value.plan.understood ? c.value.plan : null))
-const planSteps = computed(() => (Array.isArray(plan.value?.steps) ? plan.value.steps : []))
+// the plan this answer worked to (server lib/turnPlan.js saved) and the interim notes: over the answer (components/PlanFold.vue)
 const planNotes = computed(() => (Array.isArray(c.value.notes) ? c.value.notes : []))
-const planLine = computed(() => {
-  if (!plan.value || (!planSteps.value.length && !planNotes.value.length && plan.value.source !== 'front')) return ''
-  const done = planSteps.value.filter((s) => s.state === 'done').length
-  const head = planSteps.value.length ? `계획 ${done}/${planSteps.value.length}` : '진행 기록'
-  return [head, dur(plan.value.ms), plan.value.state === 'stopped' ? '멈췄어요' : ''].filter(Boolean).join(' · ')
-})
+const showPlan = computed(() => props.msg.role === 'agent' && (props.msg.kind === 'text' || props.msg.kind === 'doc') && !!c.value.plan)
 // a browser task's result (server lib/agent.js postBrowserResult): the message is the result in a line or two; what it did step by step
 // and its whole account fold under 「자세히 · N단계」 (2026-11-25: 「불필요하게 뭐 아주 길게 … 보고싶으면 볼 수 있겠으나」)
 const didOpen = ref(false)
@@ -118,6 +154,29 @@ async function ruleChoose(choice) {
   ruleBusy.value = true
   ruleErr.value = ''
   try { await api(`/threads/${props.msg.thread_id}/rule/confirm`, { method: 'POST', body: { messageId: props.msg.id, choice } }) } catch (e) { ruleErr.value = e.message } finally { ruleBusy.value = false }
+}
+// 「되돌리기」 on a change of the project's plan (server lib/projectNote.js undoChange): the plan goes back to the one before it
+const planBusy = ref(false)
+const planErr = ref('')
+async function replacePlan(index) {
+  planBusy.value = true
+  planErr.value = ''
+  try { await api(`/threads/${props.msg.thread_id}/note/replace`, { method: 'POST', body: { messageId: props.msg.id, index } }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
+}
+// a conversation moved in from the chat (server lib/conversationMove.js): 「채팅으로 되돌리기」 — only for the one who moved it, asked once more
+const mineMove = computed(() => !!c.value.moved?.note && String(c.value.moved.by || '') === String(app.me?.user?.id || ''))
+const backAsk = ref(false)
+const backBusy = ref(false)
+const backErr = ref('')
+async function moveBack() {
+  backBusy.value = true
+  backErr.value = ''
+  try { await app.undoMove(c.value.moved.conv, props.msg.thread_id) } catch (e) { backErr.value = e.message } finally { backBusy.value = false }
+}
+async function undoPlan() {
+  planBusy.value = true
+  planErr.value = ''
+  try { await api(`/threads/${props.msg.thread_id}/note/undo`, { method: 'POST', body: { chipId: props.msg.id } }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
 }
 const ctx = computed(() => (c.value.context && c.value.context.action !== 'stay' && c.value.context.title ? c.value.context : null))
 const byName = { judge: '판단 모델', logprob: 'logprob', json: 'json', pinned: '대화에서 직접', trivial: '', none: '' }
@@ -146,21 +205,75 @@ const hint = computed(() => {
   const ed = officeEditorFor(c.value.name)
   return ed && c.value.url && !craftMissing(ed) ? (c.value.edited ? '편집본 · 눌러서 이어 편집' : '눌러서 바로 편집') : openHint(c.value)
 })
+// 답을 공유 · 프로젝트로 시작 (spec answer-share · chat-to-project): an AI answer's message menu (AnswerShareSheet.vue — 대화방 · 사람에게
+// 보내기 · 문서로 남기기 · 프로젝트로 시작 · 글 선택 · 글 복사) — held on a phone, right-clicked on a computer (components/holdMenu.js), or its ⋯
+// (a computer: shown by the answer under the pointer, and to the keyboard). No buttons under the answer.
+// (only an answer takes the hold — the directive reads the binding at each press: an answer that stops being one, or becomes one, follows;
+// the others keep the browser's own long press — text selection)
+const vHold = hold
+const holdable = computed(() => isAnswer(props.msg))
+const bubbleEl = ref(null)
+const docEl = ref(null)
+// the focus goes back where it was when the menu closes (Esc · ✕): the ⋯ it was opened from, what had it before a right-click — none after a
+// long press (a phone's keyboard would come up on the composer)
+const focusBack = () => { const a = document.activeElement; return a && a !== document.body ? a : null }
+// held: the bubble goes along (the menu's 「글 선택」 selects its words for the browser's own handles — a long press no longer does)
+const openShare = (step = 'menu', el = null, from = null) => {
+  app.answerShare = { msg: props.msg, step, ...(el ? { el: markRaw(el) } : {}), ...(from ? { from: markRaw(from) } : {}) }
+}
+const onHold = (el, at) => { closeHint(); openShare('menu', el, at?.touch ? null : focusBack()) }
+const onMore = (e, el) => openShare('menu', el, e.currentTarget)
+
+// a file card's menu (FileCardMenu.vue): 열기 · 팀원에게 공유 · 폴더에 정리 — pressing the card still opens the file; held (a phone) or
+// right-clicked · its ⋯ · Shift+F10 (a computer) it opens the menu. No share button beside the card: 팀원에게 공유 is in the menu
+// (2026-12-02 사용자: 「공유하는 저 아이콘들 … 다 없애고 우클릭 … 컨텍스트 메뉴로 다 바꾸자」). A document that came in (attached,
+// made by the agent, sent by a teammate — not one opened from a folder) is offered a folder: the judge is asked once the card is on screen,
+// the card shows a dot while it waits.
+const fileRow = ref(null)
+const canFile = computed(() => props.msg.kind === 'file' && !!(c.value.url || c.value.path) && !c.value.folder)
+const filing = props.msg.kind === 'file' ? useFiling(() => (canFile.value ? { messageId: props.msg.id } : null), () => c.value.filing, () => fileRow.value) : null
+const fileMenu = ref(null)
+const openFileMenu = (from = null) => { closeHint(); fileMenu.value = { from: from ? markRaw(from) : null } }
+const onFileHold = (el, at) => openFileMenu(at?.touch ? null : focusBack())
+// (dragging a card is a computer's — on a phone a long press is the card's menu, never a drag)
+const draggable = !touchOnly()
+
+// 「길게 누르면 …」 once on a phone (src/holdHint.js): under the newest answer worth acting on or file card drawn
+const menuHere = computed(() => (holdable.value && showsActions(props.msg)) || props.msg.kind === 'file')
+const hintHere = computed(() => holdHint.host === props.msg.id && !holdHint.closed)
+// where this answer went (server lib/answerShare.js keeps it on the answer): 「「…」에 공유했어요」 — the newest
+const sharedTo = computed(() => {
+  const s = c.value.answerShares || {}
+  const [room, x] = Object.entries(s).sort((a, b) => String(b[1]?.at || '').localeCompare(String(a[1]?.at || '')))[0] || []
+  return room ? { room, title: x?.title || '', n: Object.keys(s).length } : null
+})
+// (one line, the room's name inside — the English screen's patterns translate it whole and keep the name)
+const sharedLine = computed(() => {
+  const x = sharedTo.value
+  if (!x) return ''
+  if (!x.title) return x.n > 1 ? `대화방 ${x.n}곳에 공유했어요` : '대화방에 공유했어요'
+  return x.n > 1 ? `「${x.title}」 외 ${x.n - 1}곳에 공유했어요` : `「${x.title}」에 공유했어요`
+})
+const openRoom = (id) => team.openMessenger(id)
 onMounted(async () => {
-  if (!media.value || c.value.url || !c.value.path) return
+  if (menuHere.value) claimHint(props.msg.id)
+  if (!media.value || c.value.url || (!c.value.path && !c.value.copyGone)) return
   try { resolved.value = (await api(`/messages/${encodeURIComponent(props.msg.id)}/open-file`, { method: 'POST' }))?.url || '' } catch (e) { mediaErr.value = `${media.value === 'image' ? '미리 볼' : '재생할'} 파일을 가져오지 못했어요 · ${e.message}` }
 })
 </script>
 
 <template>
-  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { pinned: msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
+  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
     <span v-if="msg.kind !== 'divider'" class="ts">{{ time }}</span>
 
-    <!-- which context this answer belongs to, as the context-router decided (hark-style threads) -->
-    <div v-if="msg.role === 'agent' && ctx" role="link" tabindex="0" @click="openCtx" class="ctx" :class="ctx.action" :title="ctxWhy">
+    <!-- which context this answer belongs to, as the context-router decided (hark-style threads) — in the whole chat only: inside one
+         conversation every answer is that one, and the bar over the list says so (2026-11-28: 「필터링해서 들어왔기 때문에 … 필요 없지」) -->
+    <div v-if="msg.role === 'agent' && ctx && !narrowed" role="link" tabindex="0" @click="openCtx" class="ctx" :class="ctx.action" :title="ctxWhy">
       <span class="arrow">↳</span><span class="tt">{{ ctx.action === 'new' ? '새 주제 · ' : '' }}{{ ctx.title }}</span>
       <small v-if="ctxBy" class="by" :class="ctx.escalated || ctx.rechecked ? 'escalated' : ctx.strategy">{{ ctxBy }} {{ ctx.confidence != null ? ctx.confidence.toFixed(2) : '' }}</small>
     </div>
+    <!-- the plan this answer worked to, over it — where the running turn's plan card was (2026-11-28 녹화 20:49) -->
+    <PlanFold v-if="showPlan" :plan="c.plan" :notes="planNotes" :guard="c.guard || null" :thread-id="msg.thread_id" :at="msg.created_at" />
     <!-- a scheduled run's output is introduced by its task, tappable to manage it (hark) -->
     <button v-if="msg.kind === 'divider' && c.scheduleId" class="sched press" @click="router.push(`/settings/schedules?open=${c.scheduleId}`)"><Icon name="clock" :size="15" /> {{ c.text }} 관리</button>
     <div v-else-if="msg.kind === 'divider'" class="divider">{{ c.text }}</div>
@@ -193,6 +306,8 @@ onMounted(async () => {
       <!-- sent while an answer of the same conversation was still coming: it waits its turn (lib/turns.js) -->
       <small v-if="c.fresh" class="queue">새로 하기 · 이전 답 대신 새로 만들어요</small>
       <small v-if="c.fromHabit" class="queue" data-testid="from-habit">습관 · 제안을 수락했어요</small>
+      <!-- a browser task the agent asked for ended after its answer: Lite sent this so the agent goes on (server lib/agentBrowser.js handback) -->
+      <small v-if="c.handback" class="queue" data-testid="handback">Lite 가 보냄 · 브라우저 작업이 끝나 에이전트가 이어서 해요</small>
       <small v-if="c.queued" class="queue">대기 · 앞 답이 끝나면 이어서 답해요</small>
       <small v-else-if="c.dropped" class="queue">서버가 다시 시작되어 이 요청은 답하지 못했어요 · 다시 보내 주세요</small>
       <!-- 팀 맥락 공유: 이 요청에 붙인 다른 대화 맥락(답 위 칩) -->
@@ -201,21 +316,16 @@ onMounted(async () => {
     <template v-else-if="msg.kind === 'text'">
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
       <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}</small>
-      <div class="bubble agent md" v-html="md(replies ? replies.body : c.text)" />
+      <div class="hbox">
+        <div ref="bubbleEl" v-hold="holdable ? onHold : null" class="bubble agent md" :class="{ holdable }" v-html="md(replies ? replies.body : c.text)" />
+        <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, bubbleEl)"><Icon name="more" :size="16" /></button>
+      </div>
       <LinkPreviews :text="replies ? replies.body : c.text" />
       <MailChips v-if="mailRefs.length" :refs="mailRefs" :event="c.mailEvent || ''" />
       <!-- 회사 프로세스 지도의 업무 에이전트: 일 정의의 점검 항목마다 지켰는지(근거는 마우스를 올리면) -->
       <ul v-if="c.checks?.length" class="checks" data-testid="onto-checks">
         <li v-for="(x, i) in c.checks" :key="i" :class="x.ok === true ? 'ok' : x.ok === false ? 'no' : 'na'" :title="x.note"><b>{{ x.ok === true ? '✓' : x.ok === false ? '✗' : '?' }}</b><span>{{ x.checkpoint }}</span></li>
       </ul>
-      <div v-if="planLine" class="work plan" :class="{ open: planOpen }" data-test="plan-fold">
-        <button class="wl press" :aria-expanded="planOpen" data-testid="plan-fold" @click="planOpen = !planOpen">{{ planLine }} <span class="car">{{ planOpen ? '▴' : '▾' }}</span></button>
-        <div v-if="planOpen" class="pbody" data-testid="plan-body">
-          <p class="pu" data-no-i18n>{{ plan.understood }}</p>
-          <ol v-if="planSteps.length"><li v-for="(s, i) in planSteps" :key="s.id || i" :class="s.state"><span class="pm">{{ s.state === 'done' ? '✓' : i + 1 }}</span><span data-no-i18n>{{ s.text }}</span></li></ol>
-          <template v-if="planNotes.length"><small class="pn">메모</small><ul><li v-for="(n, i) in planNotes" :key="i" data-no-i18n>{{ n }}</li></ul></template>
-        </div>
-      </div>
       <div v-if="workLine" class="work" :class="{ open: workOpen }" data-test="work-trail">
         <button class="wl press" :aria-expanded="workOpen" @click="workOpen = !workOpen">{{ workLine }} <span class="car">{{ workOpen ? '▴' : '▾' }}</span></button>
         <ol v-if="workOpen">
@@ -230,7 +340,10 @@ onMounted(async () => {
           <ol v-if="did.length"><li v-for="(d, i) in did" :key="i" data-no-i18n>{{ d.text }}</li></ol>
           <template v-if="c.refused?.length"><b class="tdh">요청하지 않은 구매라 누르지 않은 것</b><ol><li v-for="(d, i) in c.refused" :key="i" data-no-i18n>{{ d }}</li></ol></template>
         </div>
+        <!-- the task's own record, as the server kept it (each action and its time, stalls, what it asked, how it ended): components/RunJournal.vue -->
+        <RunJournal v-if="didOpen && c.taskId" :task="String(c.taskId)" />
       </div>
+      <GuardrailCard v-if="c.guardrail" :msg="msg" />
       <div v-if="c.ruleConfirm" class="ruleask" data-testid="rule-confirm">
         <template v-if="c.ruleConfirm.state === 'pending'">
           <button class="press go" :disabled="ruleBusy" data-testid="rule-confirm-replace" @click="ruleChoose('replace')">바꾸기</button>
@@ -239,19 +352,40 @@ onMounted(async () => {
         <small v-else data-testid="rule-confirm-done">{{ c.ruleConfirm.state === 'replaced' ? '규칙을 바꿨어요' : '이번 작업에만 적용했어요' }}</small>
         <p v-if="ruleErr" class="aerr">{{ ruleErr }}</p>
       </div>
-      <div v-if="replies" class="replies">
-        <button v-for="o in replies.options" :key="o.label" class="reply press" :title="o.hint" @click="app.send(o.label, msg.thread_id)">{{ o.label }}</button>
+      <!-- 「계획의 … 이 가득 찼어요」 (server lib/projectNote.js addFromMessage full): the item the person said replaces the one they pick -->
+      <div v-if="c.planFull" class="planfull" data-testid="plan-full">
+        <template v-if="c.planFull.state === 'pending'">
+          <button v-for="(it, i) in c.planFull.items" :key="i" class="press pf" :disabled="planBusy" data-testid="plan-full-replace" @click="replacePlan(i)">
+            <small>이 항목과 바꾸기</small><span data-no-i18n>{{ it }}</span>
+          </button>
+          <button class="press pf sub" data-testid="plan-full-open" @click="app.planOpen = msg.thread_id">원칙 보기</button>
+        </template>
+        <small v-else data-testid="plan-full-done">바꿔 넣었어요</small>
+        <p v-if="planErr" class="aerr">{{ planErr }}</p>
       </div>
+      <div v-if="replies" class="replies">
+        <button v-for="o in replies.options" :key="o.label" class="reply press" :title="o.hint" @click="reply(o.label)">{{ o.label }}</button>
+      </div>
+      <!-- what it did (no buttons — they are in its menu): 「「…」에 공유했어요 · 방 열기」 -->
+      <p v-if="sharedTo" class="ashared" data-test="answer-shared"><Icon name="check" :size="12" /><span>{{ sharedLine }}</span>
+        <button class="alink press" data-test="answer-shared-open" @click="openRoom(sharedTo.room)">방 열기</button></p>
     </template>
 
-    <div v-else-if="doc" class="doc" :class="{ open: expanded }">
-      <h3 class="serif">{{ doc.title }}</h3>
-      <div class="inner md" v-html="doc.body" />
-      <button class="more press" :aria-label="expanded ? '접기' : '펼치기'" @click="expanded = !expanded">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" :style="{ rotate: expanded ? '180deg' : '0deg' }"><path d="M6 9l6 6 6-6" /></svg>
-      </button>
+    <div v-else-if="doc" class="hbox">
+      <div ref="docEl" v-hold="holdable ? onHold : null" class="doc" :class="{ open: expanded, holdable }">
+        <h3 class="serif">{{ doc.title }}</h3>
+        <div class="inner md" v-html="doc.body" />
+        <button class="more press" :aria-label="expanded ? '접기' : '펼치기'" @click="expanded = !expanded">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" :style="{ rotate: expanded ? '180deg' : '0deg' }"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+      </div>
+      <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, docEl)"><Icon name="more" :size="16" /></button>
     </div>
 
+    <!-- 대화를 프로젝트로: the confirm card (name · the template folders that fit · 만들기) -->
+    <ProjectOfferCard v-else-if="msg.kind === 'project_offer'" :msg="msg" />
+    <!-- 「이 대화 프로젝트로 옮겨 줘」 (server lib/conversationMove.js offerByWords): the same picker and notice as the bar's 「프로젝트로 옮기기」 -->
+    <ConvMoveCard v-else-if="msg.kind === 'conv_move'" :msg="msg" />
     <TaskCard v-else-if="msg.kind === 'task'" :msg="msg" />
     <VaultCard v-else-if="msg.kind === 'vault'" :msg="msg" />
     <!-- Agentic BPM (docs/agentic-bpm): a policy decision, a decision brief, the alternatives of a blocked action -->
@@ -274,6 +408,12 @@ onMounted(async () => {
     <!-- 「텔레그램으로 알려줘」 before a bot is connected: connect it right here (server lib/agent.js telegramTurn) -->
     <div v-else-if="msg.kind === 'telegram_connect'" class="tgc"><TelegramConnect :schedule-name="c.scheduleName || ''" /></div>
     <ChoiceCard v-else-if="msg.kind === 'choice'" :msg="msg" />
+    <!-- a mail the agent wrote for the person: it leaves from their own mailbox only when they press 보내기 (server lib/mailOut.js) -->
+    <MailOutCard v-else-if="msg.kind === 'mail_out'" :msg="msg" @connect="emit('connect')" />
+    <!-- a skill or a folder of the person's PC their own CLI proposed: registered · uploaded only when they press it (server lib/localAgents/pcTools.js) -->
+    <PcProposalCard v-else-if="msg.kind === 'pc_proposal'" :msg="msg" />
+    <!-- a value only a teammate knows: ask them on the messenger? — and their answer filling the draft (server lib/askTeammate.js) -->
+    <AskTeamCard v-else-if="msg.kind === 'ask_team' || msg.kind === 'ask_team_reply'" :msg="msg" />
     <!-- a step run by a CLI agent on its assignee's computer (server lib/localAgents): the card follows the run -->
     <!-- (a chat message's run — its 「대화 / 터미널」 in full; a step's card in its instance conversation is the compact one) -->
     <LocalRunCard v-else-if="msg.kind === 'local_run'" :run="c" :compact="!c.chat" />
@@ -282,10 +422,22 @@ onMounted(async () => {
     <SkillDraftCard v-else-if="msg.kind === 'skill_draft'" :msg="msg" />
     <TodoCard v-else-if="msg.kind === 'todo'" :todo-id="c.todoId" :msg-id="msg.id" :done="c.state === 'submitted'" />
 
+    <!-- the company process map's processes (server agent.js mapProcessTurn — where a process starts in Lite): a tap starts a case of it
+         (the start card comes next), 「지도」 opens it on the map; a Classic definition list only where there is no map -->
+    <div v-else-if="msg.kind === 'catalog' && c.map" class="list glass" data-test="map-catalog">
+      <div class="lh">회사 프로세스 지도의 프로세스 {{ c.total || c.items.length }}개<template v-if="c.total > c.items.length"> 중 {{ c.items.length }}개 — 나머지는 지도에서</template></div>
+      <div v-for="d in c.items" :key="d.key" class="li-row">
+        <button class="li press" data-test="map-catalog-start" :data-proc="d.key" @click="app.send(`'${d.name}' 프로세스 한 건 시작해 줘`)">
+          <b data-no-i18n>{{ d.name }}</b><small>{{ d.status === 'adopted' ? '자동' : '제안' }}<template v-if="d.steps"> · 일 {{ d.steps }}개</template><template v-if="d.description"> · <span data-no-i18n>{{ d.description }}</span></template></small>
+        </button>
+        <button class="li-go press" data-test="map-catalog-map" :aria-label="`${d.name} 지도에서 보기`" @click="router.push(`/process-map?proc=${encodeURIComponent(d.key)}`)">지도</button>
+      </div>
+    </div>
     <div v-else-if="msg.kind === 'catalog'" class="list glass">
       <div class="lh">시작할 수 있는 프로세스 {{ c.items.length }}개</div>
       <button v-for="d in c.items" :key="d.id" class="li press" @click="app.send(`'${d.name}' 프로세스 보여줘`)">
-        <b>{{ d.name }}</b><small v-if="d.description">{{ d.description }}</small>
+        <!-- (a description that is only an untranslated key, like process.description, is not shown) -->
+        <b>{{ d.name }}</b><small v-if="d.description && !/^[a-z]+(\.[A-Za-z_]+)+$/.test(d.description)">{{ d.description }}</small>
       </button>
     </div>
     <div v-else-if="msg.kind === 'instances'" class="list glass">
@@ -298,19 +450,29 @@ onMounted(async () => {
     </div>
 
     <div v-else-if="msg.kind === 'file'" class="filecol" :class="media ? `m-${media}` : ''">
-      <div class="filerow" draggable="true" data-test="file-card" :data-file="c.name" @dragstart="dragCard">
-        <button class="file press" @click="openFile">
+      <div ref="fileRow" class="filerow" :draggable="draggable" data-test="file-card" :data-file="c.name" :data-filing="filing?.pending ? 'suggested' : filing?.filed ? 'filed' : null" @dragstart="dragCard">
+        <!-- pressed: opens the file; held · right-clicked: its menu (data-hold-tap — components/holdMenu.js) -->
+        <button v-hold="onFileHold" data-hold-tap class="file press" @click="openFile">
           <span class="fic" :class="fk">{{ kindLabel[fk] || 'FILE' }}</span>
           <span class="fmeta"><b>{{ c.name }}</b><small><span v-if="c.review" class="reviewed" :class="{ warn: !c.review.ok }" :title="c.review.summary">{{ c.review.ok ? '검수됨' : '검수 확인 필요' }}</span><template v-if="c.shared">{{ c.shared.by }}님이 공유 · </template>{{ hint }}</small></span>
+          <!-- a folder suggestion waits in the menu -->
+          <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="폴더 정리 제안이 있어요" title="폴더 정리 제안이 있어요" />
         </button>
-        <!-- 팀원에게 공유 (components/team) — not a private card (a mail's attachment, its edit: mine only) -->
-        <ShareButton v-if="!c.private" :msg="msg" compact />
+        <button class="mbtn press" data-test="file-more" aria-haspopup="dialog" :aria-label="`${c.name} 메뉴 열기`" title="파일 메뉴" @click="openFileMenu($event.currentTarget)"><Icon name="more" :size="16" /></button>
       </div>
+      <!-- which browser task brought it back, and whether the person did it by hand on that task's screen (lib/browser.js fromTask) —
+           a file that turns up late is otherwise a stranger (2026-12-01: 「이건 아마 다른 걸 거야」 of NotebookLM's own audio overview) -->
+      <p v-if="c.fromTask?.title" class="ashared fromtask" data-testid="file-from-task">{{ c.fromTask.by === 'person' ? `「${c.fromTask.title}」 작업에서 받은 파일 · 직접 제어하며 받음` : `「${c.fromTask.title}」 작업에서 받은 파일` }}</p>
       <!-- a picture to look at, a sound or a video that plays right here (on the phone too) -->
-      <MediaPreview v-if="media && mediaUrl" :kind="media" :src="mediaUrl" :name="c.name" @open="openFile" @play="sawShare(c.shared?.shareId)" />
+      <!-- (held · right-clicked, the preview is the card too: its menu — never the phone's own callout on the picture) -->
+      <MediaPreview v-if="media && mediaUrl" v-hold="onFileHold" hold-tap :kind="media" :src="mediaUrl" :name="c.name" @open="openFile" @play="sawShare(c.shared?.shareId)" />
       <small v-else-if="media && mediaErr" class="playerr">{{ mediaErr }}</small>
-      <!-- 폴더에 정리: a document that came in (attached, or made by the agent, or sent by a teammate) — not one opened from a folder -->
-      <FolderSuggest v-if="(c.url || c.path) && !c.folder" :message-id="msg.id" :filing="c.filing" />
+      <!-- 폴더에 정리 — what it did (the suggestion itself is in the card's menu): 「‘견적서’에 정리했어요 · 열기」 -->
+      <p v-if="filing?.filed" class="ashared filed" data-test="filing-line"><Icon name="check" :size="12" />
+        <span data-test="filing-done">{{ filing.filed.already ? `이미 ‘${filing.filed.name}’에 있어요` : `‘${filing.filed.name}’에 정리했어요` }}</span>
+        <button class="alink press" data-test="filing-open" @click="filing.openFolder()">열기</button></p>
+      <FileCardMenu v-if="fileMenu" :msg="msg" :filing="canFile ? filing : null" :hint="hint" :from="fileMenu.from" @close="fileMenu = null" @open="openFile" />
+      <HoldHint v-if="hintHere" />
     </div>
 
     <!-- an agent's change in a shared folder: a variation to review and merge (lib/folders/work.js) -->
@@ -337,29 +499,72 @@ onMounted(async () => {
     <button v-else-if="msg.kind === 'chip' && c.folder" class="chip link press" data-test="folder-chip" @click="router.push(`/folders/${encodeURIComponent(c.folder)}`)">
       <Icon :name="chipIcon[c.icon] || 'folder'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
     </button>
+    <button v-else-if="msg.kind === 'chip' && c.procMap" class="chip link press" data-test="proc-map-chip" @click="router.push(c.procMap === '-' ? '/process-map' : `/process-map?proc=${encodeURIComponent(c.procMap)}`)">
+      <Icon name="panel" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
+    </button>
     <button v-else-if="msg.kind === 'chip' && c.instId" class="chip link press" @click="router.push(`/routines/${encodeURIComponent(c.instId)}`)">
       <Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
+    </button>
+    <!-- 대화를 프로젝트로 (server lib/chatProject.js): in the chat 「프로젝트로 옮겼어요 · 열기」, in the project 「채팅에서 이어 온 프로젝트예요 · 원래 대화 열기」 -->
+    <button v-else-if="msg.kind === 'chip' && c.project?.id" class="chip link press" data-test="moved-to-project" :data-project="c.project.id" @click="router.push(`/projects/${c.project.id}`)">
+      <Icon name="folder" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span> <span class="cgo">열기</span> <Icon name="chevron" :size="14" />
+    </button>
+    <button v-else-if="msg.kind === 'chip' && c.fromChat" class="chip link press" data-test="from-chat" @click="router.push(c.fromChat.conversationId ? `/chat/c/${encodeURIComponent(c.fromChat.conversationId)}` : '/chat')">
+      <Icon name="chat" :size="16" /> <span class="ct">{{ c.text }}</span> <span class="cgo">원래 대화 열기</span> <Icon name="chevron" :size="14" />
+    </button>
+    <!-- a conversation moved in from the chat (server lib/conversationMove.js): where it came from, and 「채팅으로 되돌리기」 (its mover only) -->
+    <div v-else-if="msg.kind === 'chip' && c.moved?.note" class="chip planchg movednote" data-test="moved-note" :data-conv="c.moved.conv">
+      <Icon name="chat" :size="16" /> <span class="ct" data-test="moved-note-text">{{ c.text }}</span>
+      <span class="pacts">
+        <template v-if="backAsk">
+          <small class="bq" data-test="moved-back-ask">채팅으로 되돌릴까요? 프로젝트에서 이어서 나눈 이야기도 함께 옮겨요</small>
+          <button class="pbtn press" :disabled="backBusy" data-test="moved-back-yes" @click="moveBack">{{ backBusy ? '되돌리는 중…' : '되돌리기' }}</button>
+          <button class="pbtn press" :disabled="backBusy" data-test="moved-back-no" @click="backAsk = false">아니요</button>
+        </template>
+        <button v-else-if="mineMove" class="pbtn press" data-test="moved-back" @click="backAsk = true">채팅으로 되돌리기</button>
+      </span>
+      <small v-if="backErr" class="aerr" role="alert">{{ backErr }}</small>
+    </div>
+    <!-- a change of the project's plan (server lib/projectNote.js — 「프로젝트 원칙」 to people): what changed, 「되돌리기」 (back to the plan before it) and 「원칙 보기」 -->
+    <div v-else-if="msg.kind === 'chip' && c.planChange" class="chip planchg" data-testid="plan-change">
+      <Icon name="plan" :size="16" /> <span class="ct" data-testid="plan-change-text">{{ c.text }}</span>
+      <span class="pacts">
+        <small v-if="c.planChange.undone" class="pdone" data-testid="plan-change-undone">되돌렸어요</small>
+        <!-- (a change whose row left the plan's history — more than 20 changes since — cannot be taken back: no button, not a 404) -->
+        <button v-else-if="!c.planChange.backfill && !c.planChange.gone" class="pbtn press" :disabled="planBusy" data-testid="plan-change-undo" @click="undoPlan">되돌리기</button>
+        <button class="pbtn press" data-testid="plan-change-open" @click="app.planOpen = msg.thread_id">원칙 보기</button>
+      </span>
+      <small v-if="planErr" class="aerr">{{ planErr }}</small>
+    </div>
+    <!-- a panel bound to a Google sheet (server lib/sheetPanels): the chip opens the sheet itself on Google, not in IeumOffice -->
+    <button v-else-if="msg.kind === 'chip' && sheetChip" class="chip link press" data-test="gsheet-chip" :title="sheetChip" @click="openOnGoogle(c.source)">
+      <Icon :name="chipIcon[c.icon] || 'panel'" :size="16" /> <span class="ct">{{ c.text }}</span> <span class="cgo">Google 시트</span>
+    </button>
+    <!-- what is missing to read a Google sheet: connecting Google with the signed-in account, one tap (src/googleConnect.js) — back to
+         this chat afterwards; or the Google connection in Settings › Accounts -->
+    <span v-else-if="msg.kind === 'chip' && c.go === 'google-connect'" class="gcwrap">
+      <button class="chip link press" data-test="google-connect-chip" :data-scope="Array.isArray(c.scopes) && c.scopes.includes('drive_upload') ? 'drive_upload' : null" :disabled="gcBusy" @click="connectGoogle">
+        <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <span class="cgo">Google</span>
+      </button>
+      <small v-if="gcErr" class="aerr">{{ gcErr }}</small>
+    </span>
+    <button v-else-if="msg.kind === 'chip' && c.go === 'accounts'" class="chip link press" data-test="google-accounts-chip" @click="router.push('/settings/accounts')">
+      <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
     </button>
     <div v-else-if="msg.kind === 'chip'" class="chip"><Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> {{ c.text }}</div>
     <!-- 팀 맥락 공유: 관계있지만 아직 볼 수 없는 팀원의 맥락(답 아래 요청 후보) -->
     <ReferChips v-if="msg.role === 'agent' && c.refer_id" part="requestable" :refer-id="c.refer_id" :thread="msg.thread_id" />
-    <!-- a document answer's plan and trail too (its card is above; the text answer has them under its bubble) -->
-    <template v-if="msg.kind === 'doc'">
-    <div v-if="planLine" class="work plan" :class="{ open: planOpen }" data-test="plan-fold">
-      <button class="wl press" :aria-expanded="planOpen" data-testid="plan-fold" @click="planOpen = !planOpen">{{ planLine }} <span class="car">{{ planOpen ? '▴' : '▾' }}</span></button>
-      <div v-if="planOpen" class="pbody" data-testid="plan-body">
-        <p class="pu" data-no-i18n>{{ plan.understood }}</p>
-        <ol v-if="planSteps.length"><li v-for="(s, i) in planSteps" :key="s.id || i" :class="s.state"><span class="pm">{{ s.state === 'done' ? '✓' : i + 1 }}</span><span data-no-i18n>{{ s.text }}</span></li></ol>
-        <template v-if="planNotes.length"><small class="pn">메모</small><ul><li v-for="(n, i) in planNotes" :key="i" data-no-i18n>{{ n }}</li></ul></template>
-      </div>
-    </div>
-    </template>
+    <!-- a document answer's trail too (its card is above; the text answer has it under its bubble) -->
     <div v-if="workLine && msg.kind === 'doc'" class="work" :class="{ open: workOpen }" data-test="work-trail">
       <button class="wl press" :aria-expanded="workOpen" @click="workOpen = !workOpen">{{ workLine }} <span class="car">{{ workOpen ? '▴' : '▾' }}</span></button>
       <ol v-if="workOpen">
         <li v-for="(w, i) in work" :key="i"><b>{{ w.phase || w.tool }}</b><template v-if="w.n > 1"> ×{{ w.n }}</template><small v-if="workWhere(w)">{{ workWhere(w) }}</small></li>
       </ol>
     </div>
+    <p v-if="msg.kind === 'doc' && sharedTo" class="ashared" data-test="answer-shared"><Icon name="check" :size="12" /><span>{{ sharedLine }}</span>
+      <button class="alink press" data-test="answer-shared-open" @click="openRoom(sharedTo.room)">방 열기</button></p>
+    <!-- 「길게 누르면 …」 — once, on a phone (src/holdHint.js) -->
+    <HoldHint v-if="hintHere && msg.kind !== 'file'" />
   </div>
 </template>
 
@@ -375,7 +580,7 @@ onMounted(async () => {
 .reviewed.warn { background: rgba(240, 160, 40, .22); color: #ffc46b; }
 .row { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; animation: blur-in .5s var(--spring) both; }
 .row.r-user { align-items: flex-end; }
-/* a running browser task stays in view while the conversation scrolls under it */
+/* the newest running browser task stays in view while the conversation scrolls under it (ChatColumn: pin — src/pinnedTask.js) */
 .row.pinned { position: sticky; top: 0; z-index: 4; }
 .row.k-task { align-self: stretch; }
 .ts { position: absolute; right: calc(100% + 24px); top: 50%; translate: 0 -50%; white-space: nowrap; font-size: 14px; color: var(--text-secondary); opacity: 0; transition: opacity .2s; pointer-events: none; text-align: right; }
@@ -392,14 +597,6 @@ onMounted(async () => {
 .work li { margin: 2px 0; line-height: 1.45; overflow-wrap: anywhere; }
 .work li b { font-weight: 500; color: var(--text-primary); }
 .work li small { display: block; color: var(--text-tertiary); }
-.plan .pbody { margin: 4px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--bubble-agent-bg); }
-.plan .pu { margin: 0 0 6px; color: var(--text-primary); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
-.plan .pbody ol, .plan .pbody ul { margin: 0; padding: 0; list-style: none; background: none; border-radius: 0; }
-.plan .pbody li { display: grid; grid-template-columns: 18px 1fr; gap: 6px; margin: 3px 0; }
-.plan .pbody ul li { display: block; color: var(--text-tertiary); }
-.plan .pm { color: var(--text-tertiary); }
-.plan li.done .pm { color: var(--color-success); }
-.plan .pn { display: block; margin: 8px 0 2px; color: var(--text-tertiary); }
 .taskdetail .tdbody { margin-top: 4px; padding: 10px 14px; border-radius: 14px; background: var(--bubble-agent-bg); color: var(--text-primary); }
 .taskdetail .tdtext { margin: 0 0 8px; white-space: pre-line; line-height: 1.5; font-size: 13px; overflow-wrap: anywhere; word-break: keep-all; }
 .taskdetail .tdh { display: block; margin: 6px 0 2px; font-weight: 600; font-size: 12.5px; color: var(--text-secondary); }
@@ -472,11 +669,31 @@ button.uref { text-align: left; }
 .chip.link { max-width: 100%; text-align: left; color: var(--text-primary); }
 .chip.link .ct { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .chip.link > :deep(svg) { flex: none; }
+.chip.planchg { flex-wrap: wrap; max-width: 100%; border-radius: 18px; padding: 7px 8px 7px 14px; gap: 6px 8px; color: var(--text-primary); }
+.chip.planchg > :deep(svg) { flex: none; }
+.chip.planchg .ct { flex: 1 1 180px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.4; }
+.chip.planchg .pacts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.chip.planchg .pbtn { height: 28px; padding: 0 11px; border-radius: 14px; background: var(--cell-bg); color: var(--text-primary); font-size: 12.5px; white-space: nowrap; }
+.chip.planchg .pbtn:disabled { opacity: .5; }
+.chip.planchg .pdone { align-self: center; color: var(--text-tertiary); font-size: 12.5px; }
+.chip.planchg .aerr { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--color-error); }
+.chip.movednote .bq { flex-basis: 100%; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.planfull { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-width: 424px; }
+.planfull .pf { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 12px; border-radius: 14px; background: var(--cell-bg); color: var(--text-primary); font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.planfull .pf small { color: var(--text-tertiary); font-size: 11.5px; }
+.planfull .pf.sub { align-self: flex-start; padding: 6px 12px; }
+.planfull .pf:disabled { opacity: .5; }
+.planfull > small { color: var(--text-tertiary); font-size: 12.5px; }
+.planfull .aerr { margin: 0; font-size: 12.5px; color: var(--color-error); }
 .replies { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .reply { height: 36px; padding: 0 16px; border-radius: 9999px; background: var(--regular-solid-bg); font-size: 14px; font-weight: 500; box-shadow: 0 2px 10px rgba(0 0 0 / .06); animation: pop-in .4s var(--spring) both; }
 .list { width: 424px; max-width: 100%; border-radius: 24px; padding: 8px; display: flex; flex-direction: column; --regular-bg: var(--bubble-agent-bg); }
 .lh { font-size: 13px; color: var(--text-secondary); margin: 10px 12px 6px; }
 .li { text-align: left; padding: 12px; border-radius: 16px; display: flex; flex-direction: column; gap: 3px; }
+.li-row { display: flex; align-items: stretch; gap: 4px; min-width: 0; }
+.li-row .li { flex: 1; min-width: 0; }
+.li-row .li small { overflow-wrap: anywhere; }
+.li-go { flex: none; align-self: center; height: 36px; padding: 0 12px; border-radius: 15px; font-size: 12.5px; color: var(--text-secondary); border: 1px solid var(--hairline); }
 .li:hover { background: var(--cell-bg); }
 .li b { font-weight: 500; font-size: 15px; line-height: 1.35; }
 .li small { color: var(--text-secondary); font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -490,4 +707,34 @@ button.uref { text-align: left; }
 .sched { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border-radius: 9999px; background: var(--regular-solid-bg); color: var(--text-primary); font-size: 14px; font-weight: 500; box-shadow: 0 2px 10px rgba(0 0 0 / .06); margin-top: 6px; }
 .row.k-divider { align-items: center; }
 .divider { align-self: stretch; text-align: center; font-size: 14px; color: var(--text-tertiary); padding-top: 18px; border-top: 1px solid var(--hairline); margin-top: 10px; }
+.ashared { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: min(424px, 100%); min-width: 0; margin: 6px 0 0 8px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.ashared.filed { margin-top: 0; }
+/* an answer (its bubble · its document card) and the ⋯ beside it */
+.hbox { display: flex; align-items: flex-start; gap: 6px; max-width: 100%; min-width: 0; }
+.hbox > .bubble, .hbox > .doc { min-width: 0; }
+/* what follows a document answer clears its ⌄ (it hangs 14px below the card — a long 「「…」에 공유했어요 · 방 열기」 ran under it) */
+.row.k-doc > .hbox + * { margin-top: 20px; }
+/* ⋯ — the message's menu on a computer: shown by the message under the pointer, and to the keyboard */
+.mbtn { flex: none; align-self: center; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; color: var(--text-secondary);
+  background: var(--regular-solid-bg); border: 1px solid rgba(127, 127, 127, .2); opacity: 0; transition: opacity .12s; }
+.row:hover .mbtn, .mbtn:focus-visible { opacity: 1; }
+.mbtn:hover { color: var(--text-primary); }
+/* a phone: a long press — the ⋯ takes no room and no look, but stays for a screen reader, a switch, a tablet's keyboard (PR #126 review);
+   with the keyboard's focus it shows over the answer's · card's corner */
+@media (hover: none) {
+  .hbox, .filerow { position: relative; }
+  .mbtn:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
+  .mbtn:focus-visible { position: absolute; top: 6px; right: 6px; z-index: 2; width: 36px; height: 36px; border-radius: 18px; box-shadow: var(--shadow-card); }
+  /* (a card's: in its row, beside the card) */
+  .filerow .mbtn:focus-visible { position: static; }
+}
+/* a folder suggestion waits in the card's menu */
+.file { position: relative; }
+.fdot { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: #3b8cf0; box-shadow: 0 0 0 2px #1d1d1f; }
+.ashared > :deep(svg) { color: var(--color-success); flex: none; }
+.alink { margin-left: 4px; font-size: 12px; font-weight: 600; color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }
+.chip.link .cgo { flex: none; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+/* a phone's long press opens the answer's menu, not the text selection (as the messenger's bubbles — its 「글 선택」 gives the selection back);
+   a file card's opens its menu, never the system's own callout (an audio · video player keeps its own — PR #126 last check) */
+@media (pointer: coarse) { .holdable:not([data-selecting]), .file, .filecol :deep(.mp img) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
 </style>

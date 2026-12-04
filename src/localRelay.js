@@ -4,12 +4,18 @@
 // run is sent to a desktop that runs steps in a terminal — before the terminal is open (the server holds the viewer until it is), so
 // the screen is there the moment the CLI starts.
 //   state: connecting (the ticket, the socket, or the terminal not open yet) · live · detached (its desktop's link dropped) · ended · failed
+//   wait: what the CLI waits for before its first message (the server's reading of its screen — {lines, explain, key, at}), or null:
+//         the 「대화」 view shows it as a card, the 「터미널」 tab gets a dot
 import { reactive } from 'vue'
 import { api } from './api.js'
 import { BASE } from './base.js'
 
+// the keys a phone has not, as the terminal sends them (LocalTerminal's key bar · the 「대화」 view's startup-wait card)
+export const TERM_KEYS = { esc: '\x1b', tab: '\t', '↑': '\x1b[A', '↓': '\x1b[B', up: '\x1b[A', down: '\x1b[B', 'ctrl-c': '\x03', enter: '\r',
+  1: '1', 2: '2', 3: '3', 4: '4', y: 'y', n: 'n' }
+
 export function openRelay(jobId, { streams = ['term'] } = {}) {
-  const st = reactive({ state: 'connecting', waiting: false, owner: false, why: '', cols: 80, rows: 28, agent: null, device: null })
+  const st = reactive({ state: 'connecting', waiting: false, owner: false, why: '', cols: 80, rows: 28, agent: null, device: null, wait: null })
   const want = new Set(streams)
   const handlers = new Map()
   let ws = null
@@ -37,10 +43,14 @@ export function openRelay(jobId, { streams = ['term'] } = {}) {
       try { m = JSON.parse(e.data) } catch { return }
       if (m.type === 'session') {
         retry = 0
-        Object.assign(st, { owner: !!m.owner, cols: m.cols || st.cols, rows: m.rows || st.rows, agent: m.agent || st.agent, device: m.device || st.device, waiting: false })
+        // (a wait still on is sent again right after this)
+        Object.assign(st, { owner: !!m.owner, cols: m.cols || st.cols, rows: m.rows || st.rows, agent: m.agent || st.agent, device: m.device || st.device, waiting: false, wait: null })
         set(m.live === false ? 'ended' : m.detached ? 'detached' : 'live')
       } else if (m.type === 'waiting') st.waiting = true
-      else if (m.type === 'exit') set('ended')
+      // (its owner resized the CLI — 「전체 화면」: a terminal view mounted later starts at this size)
+      else if (m.type === 'size') { st.cols = m.cols || st.cols; st.rows = m.rows || st.rows }
+      else if (m.type === 'exit') { st.wait = null; set('ended') }
+      else if (m.type === 'wait') st.wait = m.wait && typeof m.wait === 'object' ? m.wait : null
       else if (m.type === 'detached') set('detached')
       else if (m.type === 'attached') { if (st.state === 'detached') set('live') }
       else if (m.type === 'denied') denied = m.reason || ''

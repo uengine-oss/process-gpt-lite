@@ -2,7 +2,7 @@
 // 않는다. 그 회사에 대해서 추가적으로 알아볼 수 도 있고.. 기타 액션을 할 수 있어야 하는데... 채팅에 멘션해서 뭔가 후속 작업을 할 수 있어야하는디」).
 // 스펙 openspec/specs/mail-card-actions 「메일 시트의 할 일 줄」 · 「이 회사 알아보기」.
 //   followOfCard — GET /actions/:id/follow: the sheet's row of follow-up actions beside the reply — the fixed ones (이 회사 알아보기 · 채팅에서
-//                  이어서) and a few the judge picks for this mail from the skill's catalog (skills/mail-card-actions rules.json follow.actions,
+//                  이어서 · 프로젝트로 시작 · 프로젝트에서 이어서 — PROJECT_FOLLOW) and a few the judge picks for this mail from the skill's catalog (skills/mail-card-actions rules.json follow.actions,
 //                  prompts/suggest-follow.md: first-token odds over the catalog — lib/decide.js chooseSome — the likeliest at follow.minP or
 //                  above, at most follow.max; JSON when the model gives no odds). Picked once and kept on the card (source.follow.suggest);
 //                  a model that cannot be read gives none, and is asked again next time. Each action says what it will do (`says`).
@@ -48,12 +48,37 @@ export function flowTop(card) {
   return (f.matches || []).find((m) => STAGES.includes(m.stage) && m.task) || null
 }
 // which of the catalog's picks fit this card now: 프로세스 시작 needs a process the map read it as (and no instance yet), 폴더에 정리 needs
-// attachments; the agent actions, 동료에게 공유 always
+// attachments; the agent actions, 동료에게 공유, 채팅에서 이어서 and the project ones always
 export function applicable(x, { card, atts = [] } = {}) {
   if (x.do === 'flow') return !!flowTop(card)
   // 폴더에 정리 · 이 첨부로 묻기 (lib/mailAttachments.js — the chat with the mail and its attachments as chips): only with attachments
   if (x.do === 'file' || x.do === 'askatt') return atts.length > 0
-  return ['agent', 'share', 'chat'].includes(x.do)
+  return ['agent', 'share', 'chat', 'project', 'inproject'].includes(x.do)
+}
+
+// Not only the chat (2026-11-30 휴대폰 녹화: 「여러가지 이메일을 받았을 때 채팅으로 시작하기도 있지만 프로젝트를 시작할 수도 있거든 … 프로젝트로 시작하기
+// 또 하나 만들어주는 게 좋을 거 같아」 · 「혹은 프로젝트 룸에서 해가지고 어떤 특정 프로젝트를 선택해서 들어갈 수도 있어」): two fixed actions right after
+// 「채팅에서 이어서」 —
+//   프로젝트로 시작      the confirm card of 대화를 프로젝트로 (lib/chatProject.js offerFromMail) in the chat, made from this mail; nothing is made
+//                       before the card's 「만들기」
+//   프로젝트에서 이어서   a project of the person's, picked on the sheet: its room opens with this mail as a chip in its composer (as 「채팅에서
+//                       이어서」 does for the chat)
+// The skill's catalog may say them in its own words (the same keys); these are what the row has when it does not.
+export const PROJECT_FOLLOW = [
+  { key: 'project', do: 'project', fixed: true, icon: 'folder', label: '프로젝트로 시작', labelEn: 'Start a project', go: '카드 만들기', goEn: 'Make the card',
+    says: '이 메일로 시작할 프로젝트의 확인 카드를 채팅에 만들어요 — 이름 · 목적 · 만들 것 · 출처(이 메일) · 맞는 템플릿 폴더. 카드에서 확인하고 「만들기」를 눌러야 프로젝트가 생겨요.',
+    saysEn: 'Makes a confirm card in the chat for a project started from this mail — its name, purpose, what it will make, its source (this mail) and the template folders that fit. The project is made only when you press Make on the card.' },
+  { key: 'inproject', do: 'inproject', fixed: true, icon: 'folder-move', label: '프로젝트에서 이어서', labelEn: 'Continue in a project', go: '프로젝트 고르기', goEn: 'Pick a project',
+    says: '고른 프로젝트의 입력창에 이 메일을 멘션으로 붙여요. 할 일을 적어 보내면 그 프로젝트에서 에이전트가 메일을 읽고 해요.',
+    saysEn: 'Puts this mail in the composer of the project you pick, as a mention. Write what to do and send it — the agent reads the mail and does it in that project.' },
+]
+// the catalog with the built-in ones it does not name, right after 「채팅에서 이어서」 (at the end when it has none)
+export function withBuiltins(list) {
+  const have = new Set(list.map((x) => x.key))
+  const add = PROJECT_FOLLOW.filter((x) => !have.has(x.key))
+  if (!add.length) return list
+  const at = list.findIndex((x) => x.key === 'chat')
+  return at < 0 ? [...list, ...add] : [...list.slice(0, at + 1), ...add, ...list.slice(at + 1)]
 }
 
 // what the judge reads: the card, and the mail — its sender, subject, attachments and the start of its body (as data)
@@ -70,7 +95,7 @@ export function followState(card, mail, F = FOLLOW_DEFAULTS) {
 
 // where the result of an agent action stays, in words (the action's `says`)
 export const whereOf = (card) => (card?.source?.inst?.instId
-  ? L(`루틴 「${card.source.inst.name || '진행 중인 일'}」의 대화와 작업 폴더`, `the conversation and work folder of the routine "${card.source.inst.name || 'the running work'}"`)
+  ? L(`프로세스 「${card.source.inst.name || '진행 중인 일'}」의 대화와 작업 폴더`, `the conversation and work folder of the process "${card.source.inst.name || 'the running work'}"`)
   : L('채팅의 새 대화', 'a new conversation in the chat'))
 export const companyOf = (who) => (who.name && who.domain && who.name !== who.address ? `${who.name} · ${who.domain}` : who.domain || who.name || L('보낸 사람', 'the sender'))
 
@@ -98,7 +123,7 @@ async function cardFor(userId, id) {
   if (!a.source?.mail_id) throw fail(400, L('메일에서 온 카드가 아니에요.', "This card didn't come from a mail."))
   return a
 }
-const catalogOf = (F) => (F.actions || []).filter((x) => x?.key && x?.do).map((x) => inLang(x))
+const catalogOf = (F) => withBuiltins((F.actions || []).filter((x) => x?.key && x?.do)).map((x) => inLang(x))
 
 // ---------- the judge ----------
 // → {picks: [{key, p}], by, model, skill} or null (the model could not be read)
@@ -170,7 +195,7 @@ export async function knownAbout(user, card, who, F = FOLLOW_DEFAULTS) {
       if (m.mail_id && seen.has(m.mail_id)) continue
       if (m.mail_id) seen.add(m.mail_id)
       mails.push(`- ${[day(m.at), m.sent ? L('보낸 메일', 'sent') : L('받은 메일', 'received'), `「${clean(m.subject) || L('(제목 없음)', '(no subject)')}」`,
-        m.inst ? L(`루틴 「${m.inst}」`, `routine "${m.inst}"`) : ''].filter(Boolean).join(' · ')}`)
+        m.inst ? L(`프로세스 「${m.inst}」`, `process "${m.inst}"`) : ''].filter(Boolean).join(' · ')}`)
       if (mails.length >= F.knownMails) break
     }
     const proc = await q(`select c.bundle as proc, c.status, coalesce(c.trigger->>'subject', c.request->>'subject', '') as subject, c.updated_at as at,
@@ -189,7 +214,7 @@ export async function knownAbout(user, card, who, F = FOLLOW_DEFAULTS) {
   }
   const top = flowTop(card)
   if (top) cases.unshift(L(`- 이 메일은 ‘${top.name}’의 시작으로 보여요(확신 ${Math.round((top.p || 0) * 100)}%)`, `- This mail reads as the start of '${top.name}' (${Math.round((top.p || 0) * 100)}% sure)`))
-  if (card.source.inst?.instId) cases.unshift(L(`- 이 메일은 루틴 「${card.source.inst.name || card.source.inst.instId}」에 이어져 있어요`, `- This mail is part of the routine "${card.source.inst.name || card.source.inst.instId}"`))
+  if (card.source.inst?.instId) cases.unshift(L(`- 이 메일은 프로세스 「${card.source.inst.name || card.source.inst.instId}」에 이어져 있어요`, `- This mail is part of the process "${card.source.inst.name || card.source.inst.instId}"`))
   const none = L('(아직 없음)', '(nothing yet)')
   return [L('[Lite 가 아는 것 — 이 사람의 메일함 · 공유 폴더 · 회사 프로세스 지도에서, 이 사람이 볼 수 있는 것만]', '[What Lite already knows — from this person\'s mailbox, shared folders and the company process map, only what they may see]'),
     personal ? L(`보낸 사람(${who.address})과 주고받은 이전 메일 — 개인 메일 주소라 회사는 본문과 서명으로 알아봐야 해요:`, `Earlier mails with the sender (${who.address}) — a personal address: the company is in the body and signature:`)

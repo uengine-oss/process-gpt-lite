@@ -10,6 +10,7 @@ import path from 'node:path'
 import { config } from '../config.js'
 import { admin, q } from './supa.js'
 import { linkOnPath } from './noLinks.js'
+import * as TD from './tempDirs.js'
 
 // same as deepagents' _SAFE_KEY_SEGMENT / _ENCODED_MARK
 const SAFE = /^[A-Za-z0-9_/!\-.*'() &$@=;:+,?]*$/
@@ -35,6 +36,27 @@ const listObjects = async (prefix) => (await q(
   [`${prefix}/`],
 ))
 
+// The files kept for a room folder (or a folder under it) in storage, as paths relative to dir (decoded) with their keys — nothing
+// downloaded. [] when storage has none (or dir is not a room folder)
+export const ROOM_LIST_MAX = 5000
+// under: a path in the room (a folder or a file) — only what is there is listed, so a big room's late names are not cut off
+export async function roomFiles(dir, { max = ROOM_LIST_MAX, under = '' } = {}) {
+  const prefix = roomPrefix(dir)
+  if (!prefix || /^skills\/[^/]+$/.test(prefix)) return []
+  const sub = under ? roomPrefix(`${String(dir).replace(/\/+$/, '')}/${under}`) : ''
+  const rows = await q(`select name as key, coalesce((metadata->>'size')::bigint, 0) as size from storage.objects
+                        where bucket_id='files' and starts_with(name, $1) and ($3 = '' or name = $3 or starts_with(name, $3 || '/')) order by name limit $2`, [`${prefix}/`, max, sub || ''])
+  return rows.map((o) => ({ rel: o.key.slice(prefix.length + 1).split('/').map(decodeSegment).join('/'), key: o.key, size: Number(o.size) || 0 }))
+    .filter((x) => x.rel && !x.rel.split('/').some((seg) => !seg || seg === '..' || seg === '.'))
+}
+// one object of a room folder by the key roomFiles listed (only a key under that room's own prefix) → Buffer | null
+export async function roomObject(dir, key) {
+  const prefix = roomPrefix(dir)
+  if (!prefix || !String(key || '').startsWith(`${prefix}/`)) return null
+  const { data, error } = await admin.storage.from('files').download(key)
+  return error || !data ? null : Buffer.from(await data.arrayBuffer())
+}
+
 // The folder's files downloaded into a new temporary folder (same names, decoded); null when
 // storage has nothing under it. The caller removes the folder (rmRoomCopy).
 export async function fetchRoomDir(dir) {
@@ -43,18 +65,21 @@ export async function fetchRoomDir(dir) {
   // oldest first: a file seeded under one key and uploaded back under another ends as the agent left it
   const keys = (await listObjects(prefix)).sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt))).map((o) => o.key)
   if (!keys.length) return null
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pro-room-'))
-  const local = path.join(tmp, path.basename(String(dir).replace(/\/+$/, '')))
-  for (const key of keys) {
-    const rel = key.slice(prefix.length + 1).split('/').map(decodeSegment).join('/')
-    const dest = path.join(local, rel)
-    if (!dest.startsWith(local + path.sep)) continue
-    const { data, error } = await admin.storage.from('files').download(key)
-    if (error) throw error
-    await fs.mkdir(path.dirname(dest), { recursive: true })
-    await fs.writeFile(dest, Buffer.from(await data.arrayBuffer()))
-  }
-  return local
+  const tmp = await TD.makeTemp('pro-room-')
+  // (a download that fails leaves no held folder behind: it goes, and the error is the caller's)
+  try {
+    const local = path.join(tmp, path.basename(String(dir).replace(/\/+$/, '')))
+    for (const key of keys) {
+      const rel = key.slice(prefix.length + 1).split('/').map(decodeSegment).join('/')
+      const dest = path.join(local, rel)
+      if (!dest.startsWith(local + path.sep)) continue
+      const { data, error } = await admin.storage.from('files').download(key)
+      if (error) throw error
+      await fs.mkdir(path.dirname(dest), { recursive: true })
+      await fs.writeFile(dest, Buffer.from(await data.arrayBuffer()))
+    }
+    return local
+  } catch (e) { await TD.dropTemp(tmp); throw e }
 }
 // one file of a room folder from storage, or null
 export async function fetchRoomFile(file) {
@@ -64,7 +89,7 @@ export async function fetchRoomFile(file) {
   return error || !data ? null : { buf: Buffer.from(await data.arrayBuffer()), type: data.type || '' }
 }
 
-export const rmRoomCopy =(local) => fs.rm(path.dirname(local), { recursive: true, force: true }).catch(() => {})
+export const rmRoomCopy = (local) => TD.dropTemp(path.dirname(local))
 
 // every file under a local folder, relative to it; a checkout's .git pointer stays on this machine
 async function localFiles(root, sub = '') {

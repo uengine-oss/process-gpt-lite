@@ -19,6 +19,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+// (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
+process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 const { generationArtifact, draftContract, PROCESS_REQUEST_EN } = await import('../lib/agent.js')
 const { folderMatch } = await import('../lib/folders/work.js')
@@ -185,7 +187,9 @@ test('workroom: a terminal ticket remembers the tenant it was issued in', async 
   // (the ticket map is private: the tenant goes in with the ticket; the upgrade resolves the room in it)
   const src = await fs.readFile(new URL('../lib/workroom.js', import.meta.url), 'utf8')
   assert.match(src, /tenant: config\.tenantId, until/)
-  assert.match(src, /withTenant\(ticket\.tenant, \(\) => resolveRoom\(ticket\.kind, ticket\.id\)\)/)
+  // (and as the ticket's person: a shared folder's variation is a working copy only for the person whose server workroom it is —
+  // lib/folders/seats.js)
+  assert.match(src, /withTenant\(ticket\.tenant, \(\) => resolveRoom\(ticket\.kind, ticket\.id, \{ id: ticket\.userId \}\)\)/)
   assert.equal(typeof issueTicket(...[{ id: 'u1' }, { kind: 'folder', id: 'x' }, 'shell']), 'string')
   assert.equal(withTenant(config.defaultTenantId, () => config.tenantId), config.defaultTenantId)
 })

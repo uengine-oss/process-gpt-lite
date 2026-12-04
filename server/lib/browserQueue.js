@@ -13,6 +13,9 @@
 //     ended, their closing words, last actions) — does the message ask to finish one of them first and then do something else,
 //     only to go on with it, or to go on with it as it now says (the 「원하시면 … 이어서 해 드릴게요」 a task closed with)?
 //   · taskContext: the same for the room judge (lib/roomRules.js), so a word for the task is not taken for the room's rule.
+//   · readActive: several tasks of the person run in this thread side by side (tabs of their one browser — docs/browser-parallel-tabs.md):
+//     the same question with every one of them listed, and an answer or steering word per task — which task the words are for is the
+//     judge's reading too. One task: readWaiting as it is.
 // Structure only decides when to ask: a task waiting in this thread, stopped tasks in this thread.
 import { q } from './supa.js'
 import { L } from './lang.js'
@@ -79,6 +82,78 @@ export async function readWaiting(w, text, { files = 0 } = {}) {
     return { pick: 'other', option: null, p: { answer: 0, steer: 0, replace: 0, other: 1 }, probabilities: {}, via: 'none', ms: Date.now() - t0, error: e.message }
   }
 }
+// ---- several tasks under way in this thread: which one the words are for ----
+// list: activeIn's of each (lib/browser.js activeAllIn), oldest first. Options per task i (1-based in the words, t<i> in the keys): its
+// card's options and its own-words answer when it waits on a question (as waitOptions), and steering words for it; then 「stop one of them
+// and do something else」 and 「something else」 — the same as one task's, so queueDefault reads them alike
+const tasksQuestion = () => L('사용자가 입력창에 쓴 말은 지금 하고 있는 브라우저 작업들과 어떤 관계인가? 어느 작업에 하는 말인가?', 'How does what the person typed relate to the browser tasks under way, and which task is it for?')
+const asksOf = (w, files) => w.waiting && !w.vault && !w.locked && !files
+export function tasksOptions(list, { files = 0 } = {}) {
+  return [
+    ...list.flatMap((w, i) => {
+      const n = i + 1, t = cap(w.title, 80)
+      return [
+        ...(asksOf(w, files) ? [
+          ...(w.options || []).map((o, j) => ({ key: `t${n}o${j}`, label: L(`작업 ${n}(「${t}」)이 물은 질문의 보기 「${cap(o, 80)}」를 고른 답이다`, `It picks the option "${cap(o, 80)}" of the question task ${n} ("${t}") asked`) })),
+          { key: `t${n}answer`, label: L(`작업 ${n}(「${t}」)이 물은 질문에 대한 답이다(보기에 없는 답을 자기 말로 하거나, 보기 대신 다른 방법을 고르는 답 포함)`, `It answers the question task ${n} ("${t}") asked, in its own words (an answer not among the options, or another way instead of them)`) },
+        ] : []),
+        { key: `t${n}steer`, label: L(`작업 ${n}(「${t}」)에게 어떻게 진행하라고 알려 주는 말이다: 방법을 바로잡거나, 막힌 곳을 넘는 길을 일러 주거나, 이어서 할 일을 덧붙이는 말`, `It tells task ${n} ("${t}") how to go on: corrects its way, says how to get past where it is stuck, or adds what to do next in it`) },
+      ]
+    }),
+    { key: 'replace', label: L('위 작업 가운데 하나를 그만두고 대신 다른 일을 하라는 말이다', 'It says to stop one of those tasks and do something else instead') },
+    { key: 'other', label: L('그 밖의 말이다: 위 작업들과 상관없는 새 일, 다른 질문, 인사', 'Something else: new work unrelated to those tasks, another question, a greeting') },
+  ]
+}
+export function tasksState(list, text, { files = 0 } = {}) {
+  return [
+    L('지금 하고 있는 브라우저 작업들(동시에 진행 중):', 'Browser tasks under way (running side by side):'),
+    ...list.map((w, i) => {
+      const n = i + 1
+      const head = L(`${n}. 「${cap(w.title, 120)}」${w.step ? ` · 하는 단계: ${cap(w.step, 120)}` : ''}${w.doing ? ` · 지금: ${cap(w.doing, 120)}` : ''}`,
+        `${n}. "${cap(w.title, 120)}"${w.step ? ` · step: ${cap(w.step, 120)}` : ''}${w.doing ? ` · now: ${cap(w.doing, 120)}` : ''}`)
+      const asked = w.waiting ? L(` · 사람에게 물은 것: ${cap(w.question, 300) || '(직접 확인을 기다림)'}`, ` · asked the person: ${cap(w.question, 300) || '(waiting for them to look at the page)'}`)
+        : L(' · 사람을 기다리지 않고 진행 중', ' · going on, not waiting for the person')
+      const opts = w.waiting && w.options?.length ? L(` · 카드의 보기: ${w.options.map((o, j) => `${j + 1}) ${cap(o, 60)}`).join(' ')}`, ` · options on its card: ${w.options.map((o, j) => `${j + 1}) ${cap(o, 60)}`).join(' ')}`) : ''
+      return `${head}${asked}${opts}`
+    }),
+    L(`사용자가 입력창에 쓴 말: ${cap(text, 600)}`, `What the person typed: ${cap(text, 600)}`),
+    ...(files ? [L(`이 말에 첨부한 파일: ${files}개`, `Files attached to it: ${files}`)] : []),
+  ].join('\n')
+}
+// probabilities → { pick, task (the one the words are for, or null), index, option, p } — p as one task's (summed over the tasks), for
+// queueDefault. The task is the one whose answer and steering words together are likeliest; then the same rule as waitPick for it alone
+// (an option only when that option alone is at bar; never an answer for a locked wait)
+export function tasksPick(probabilities, list, { bar = ANSWER_BAR } = {}) {
+  const pr = probabilities || {}
+  const per = list.map((w, i) => {
+    const n = i + 1
+    const one = { answer: Number(pr[`t${n}answer`]) || 0, steer: Number(pr[`t${n}steer`]) || 0 }
+    ;(w.options || []).forEach((_, j) => { one[`o${j}`] = Number(pr[`t${n}o${j}`]) || 0 })
+    const answer = (w.options || []).reduce((x, _, j) => x + one[`o${j}`], 0) + one.answer
+    return { w, i, one, answer, steer: one.steer }
+  })
+  const p = { answer: per.reduce((x, t) => x + t.answer, 0), steer: per.reduce((x, t) => x + t.steer, 0), replace: Number(pr.replace) || 0, other: Number(pr.other) || 0 }
+  const best = [...per].sort((a, b) => (b.answer + b.steer) - (a.answer + a.steer))[0]
+  if (!best) return { pick: 'other', task: null, index: null, option: null, p }
+  const r = waitPick(best.one, best.w, { bar })
+  return r.pick === 'other' ? { pick: 'other', task: null, index: null, option: null, p } : { pick: r.pick, task: best.w, index: best.i, option: r.option, p }
+}
+// → { pick, task, option, p, probabilities, via, ms } — one task: readWaiting as it is (task: that one); a judge that cannot answer
+// delivers nothing (the message goes its usual way)
+export async function readActive(list, text, { files = 0 } = {}) {
+  if (list.length === 1) {
+    const r = await readWaiting(list[0], text, { files })
+    return { ...r, task: ['answer', 'steer'].includes(r.pick) ? list[0] : null }
+  }
+  const t0 = Date.now()
+  try {
+    const r = await judge({ state: tasksState(list, text, { files }), question: tasksQuestion(), options: tasksOptions(list, { files }), timeoutMs: JUDGE_MS })
+    return { ...tasksPick(r?.probabilities, list), probabilities: r?.probabilities || {}, via: r?.via || '', ms: Date.now() - t0 }
+  } catch (e) {
+    return { pick: 'other', task: null, option: null, p: { answer: 0, steer: 0, replace: 0, other: 1 }, probabilities: {}, via: 'none', ms: Date.now() - t0, error: e.message }
+  }
+}
+
 // the queue card's first (big) action: the likeliest reading — words for the task ahead (an answer, how to go on) → 「이 말을 앞 작업의
 // 답으로」, a replacement → 「앞 작업 멈추고 이것부터」, anything else → 「앞 작업 뒤에 줄 세우기」
 export function queueDefault(p) {
@@ -94,7 +169,7 @@ export function queueDefault(p) {
 const STOPPED = ['needs_review', 'failed', 'cancelled']
 export async function recentEnded(userId, threadId, { within = 30, max = 3, hours = 24, justNow = 6 } = {}) {
   const rows = await q(`select m.id, m.content, m.created_at, m.pos from (select id, kind, content, created_at, row_number() over (order by created_at desc) as pos
-      from pro_messages where thread_id=$1 order by created_at desc limit $2) m
+      from pro_messages where thread_id=$1 and kind <> 'note' order by created_at desc limit $2) m
     join pro_threads t on t.id=$1 and t.user_id=$3
     where m.kind='task' and m.created_at > now() - make_interval(hours => $4) and coalesce(m.content->>'goal', '') <> '' and coalesce(m.content->>'connect', '') = ''
       and (m.content->>'state' = any($5) or (m.content->>'state' = 'done' and m.pos <= $6))
@@ -105,12 +180,15 @@ export async function recentEnded(userId, threadId, { within = 30, max = 3, hour
     const words = String(c.detail || c.summary || c.reason || '').trim().split(/\n\s*\n/)[0].split(/(?<=[.!?。])\s+/).map((x) => x.trim()).filter(Boolean)
     return { id: r.id, title: c.title || '', state: c.state, need: c.need || '', done: c.state === 'done',
       outcome: cap(words[0] || '', 200), closing: words.length > 1 ? cap(words.at(-1), 200) : '',
-      last: (c.did || []).slice(-3).map((d) => d.text), count: c.progress?.count || 0 }
+      last: (c.did || []).slice(-3).map((d) => d.text), count: c.progress?.count || 0,
+      // (the card itself, as it was written: who started the task and how it may work — byAgent · readOnly · sites · said — decides where a retry
+      // of it goes: lib/agentBrowser.js retryRoute. Never read by the judge's text above)
+      card: { id: r.id, thread_id: threadId, content: c } }
   })
 }
 // (kept for the stopped ones alone)
 export const recentStopped = async (userId, threadId, opts) => (await recentEnded(userId, threadId, opts)).filter((t) => !t.done)
-const stateWord = (t) => (t.done ? L('끝남', 'finished') : t.state === 'cancelled' ? L('사람이 멈춤', 'stopped by the person')
+export const stateWord = (t) => (t.done ? L('끝남', 'finished') : t.state === 'cancelled' ? L('사람이 멈춤', 'stopped by the person')
   : t.need === 'limit' ? L('동작 한도에서 멈춤', 'stopped at the action limit')
     : t.state === 'failed' ? L('실패', 'failed') : L('끝내지 못하고 멈춤', 'stopped before it was done'))
 export const RESUME_QUESTION = () => L('사용자가 이번에 한 말은 아래 브라우저 작업과 어떤 관계인가?', 'How does what the person said now relate to the browser tasks below?')
@@ -152,12 +230,15 @@ export async function readResume(list, text) {
     return { pick: null, task: null, probabilities: {}, via: 'none', ms: Date.now() - t0, error: e.message }
   }
 }
-// What the room judge reads besides the rule (lib/roomRules.js roomState): this person's browser tasks in the room — the one under way
-// (what it is on, what it waits for) and the ones that just ended (how, and their closing words)
+// What the room judge reads besides the rule (lib/roomRules.js roomState): this person's browser tasks in the room — the ones under way
+// (what each is on, what it waits for: one, or a list of the ones running side by side) and the ones that just ended (how, and their
+// closing words)
 export function taskContext(active, ended = []) {
   const lines = []
-  if (active) lines.push(L(`지금 하고 있는 브라우저 작업: 「${cap(active.title, 120)}」${active.step ? ` · 하는 단계: ${cap(active.step, 100)}` : ''}${active.waiting ? ` · 사람을 기다림: ${cap(active.question, 200) || '직접 확인'}` : ''}`,
-    `Browser task under way: "${cap(active.title, 120)}"${active.step ? ` · step: ${cap(active.step, 100)}` : ''}${active.waiting ? ` · waiting for the person: ${cap(active.question, 200) || 'a look at the page'}` : ''}`))
+  for (const a of (Array.isArray(active) ? active : [active]).filter(Boolean)) {
+    lines.push(L(`지금 하고 있는 브라우저 작업: 「${cap(a.title, 120)}」${a.step ? ` · 하는 단계: ${cap(a.step, 100)}` : ''}${a.waiting ? ` · 사람을 기다림: ${cap(a.question, 200) || '직접 확인'}` : ''}`,
+      `Browser task under way: "${cap(a.title, 120)}"${a.step ? ` · step: ${cap(a.step, 100)}` : ''}${a.waiting ? ` · waiting for the person: ${cap(a.question, 200) || 'a look at the page'}` : ''}`))
+  }
   if (ended.length) lines.push(L('최근에 끝났거나 멈춘 브라우저 작업:', 'Browser tasks that just ended or stopped:'), ...ended.map(taskLine))
   return lines.join('\n')
 }

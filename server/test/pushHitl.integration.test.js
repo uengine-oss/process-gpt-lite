@@ -169,7 +169,13 @@ let first // PH-I-01's question, answered in PH-I-03
 
 test('PH-I-01 에이전트가 묻고 멈추면: 답에 질문 · 보기, ai_ask 알림 한 줄, Home 카드는 그 프로젝트에서 연다', { skip: !up }, async () => {
   first = await asked(A)
-  assert.deepEqual(first.card.content.ask, { question: '어떤 형식으로 정리할까요?', options: ['세 줄 요약', '표로 정리'], quick: true })
+  // (beside the question: what resumes its run with the answer — lib/hitlResume.js; this run_state had none of deepagents' fields, so the
+  // minimal shape, in the conversation it was asked in)
+  const { run_state: runState, conv, request, ...shown } = first.card.content.ask
+  assert.deepEqual(shown, { question: '어떤 형식으로 정리할까요?', options: ['세 줄 요약', '표로 정리'], quick: true })
+  assert.deepEqual(runState, { tool_name: 'request_human_input', pending_field: 'human_response', last_question: '어떤 형식으로 정리할까요?', checkpoint_thread_id: conv })
+  assert.ok(conv)
+  assert.equal(request, '이번 주 회의록 정리해 줘')
   assert.match(first.card.content.text, /어떤 형식으로 정리할까요\?\n- 세 줄 요약\n- 표로 정리/)
   const rows = await until(async () => { const r = await notices(A); return r.length ? r : null })
   assert.equal(rows.length, 1)
@@ -456,7 +462,8 @@ test('PH-I-11 잠금 화면의 한 번으로 결과가 큰 일은 하지 않는�
   assert.deepEqual((await ASK.askPayload(u.n, A.id)).actions, open)
   // the chat agent's question without the asker's mark: open only; with its refusal named: that one
   const plain = await asked(A, JSON.stringify({ type: 'human_input_required', question: '이 메일을 보낼까요?', options: ['보내기', '취소'] }))
-  assert.deepEqual(plain.card.content.ask, { question: '이 메일을 보낼까요?', options: ['보내기', '취소'] })
+  const { run_state: _rs, conv: _c, request: _r, ...plainAsk } = plain.card.content.ask
+  assert.deepEqual(plainAsk, { question: '이 메일을 보낼까요?', options: ['보내기', '취소'] })
   const pn = await noticeOf(A, plain.card.id)
   assert.deepEqual((await ASK.askPayload(pn, A.id)).actions, open)
   // (a refusal named in a chat question's JSON changes nothing: the model wrote it — PH-I-16); a browser card that names it: that one

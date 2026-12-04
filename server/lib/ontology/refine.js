@@ -162,6 +162,20 @@ export function labelOf({ op, args: a = {} }) {
 // Added things carry added:true; removed lists the found tasks · edges the overlay took out (a renamed task is the same task).
 // The probabilities out of a task the overlay changed are its edges' shares of n; the others stay as found.
 // A correction that does not apply any more (the map changed under it) is skipped with its reason.
+// A process moved again from its changed Classic definition (classic.js again — 검토 N9) keeps each 「새 프로세스」 row: the first one made it,
+// each re-import added one stamped with its own time (the graph's time — editmap.js graphNow). Of the rows read — up to a time (at <=
+// validAt) — the latest stands in the first one's place: the corrections made after the first stay on top of it, as they did before the
+// definition changed, and a time before the re-import reads the first row alone (a case pinned to its start keeps its flow). Other rows as
+// they are; one 「새 프로세스」 row (or none) leaves the list as it is.
+export function currentRows(cs = []) {
+  const np = (cs || []).filter((c) => c?.op === 'new_process')
+  if (np.length < 2) return cs || []
+  const first = np[0], last = np[np.length - 1]
+  return cs.filter((c) => c?.op !== 'new_process' || c === first).map((c) => (c === first ? { ...first, args: last.args } : c))
+}
+// of a process's 「새 프로세스」 rows (oldest first), the ids that no longer stand for its flow now — kept for the cases and views before them
+export const earlierRows = (cs = []) => { const np = (cs || []).filter((c) => c?.op === 'new_process'); return new Set(np.slice(0, -1).map((c) => c.id)) }
+
 export function applyCorrections(found, corrections = []) {
   let tasks = new Map((found.tasks || []).map((t) => [t.key, { key: t.key, role: t.role || '', n: t.n || 0, origin: t.key }]))
   let edges = (found.edges || []).map((e) => ({ from: e.from, to: e.to, n: e.n || 0, p: e.p || 0 }))
@@ -317,8 +331,11 @@ export function applyCorrections(found, corrections = []) {
       }
       case 'set_runner': {
         if (!isTask(a.task)) return '그 일이 없어요.'
-        if (tasks.get(a.task).runner === a.runner) return a.runner === 'agent' ? '이미 에이전트가 해요.' : a.runner === 'draft' ? '이미 AI가 초안을 먼저 써요.' : '이미 사람이 해요.'
+        // (a runner the 새 프로세스 row gave every step is not the step's own say: saying it for the step is still a change — runnerSaid,
+        // which wins over an adopted process's 「AI 초안 먼저」, lanes.js stepPlan)
+        if (tasks.get(a.task).runner === a.runner && tasks.get(a.task).runnerSaid) return a.runner === 'agent' ? '이미 에이전트가 해요.' : a.runner === 'draft' ? '이미 AI가 초안을 먼저 써요.' : '이미 사람이 해요.'
         tasks.get(a.task).runner = a.runner
+        tasks.get(a.task).runnerSaid = true
         tasks.get(a.task).dec = true
         return ''
       }
@@ -346,7 +363,7 @@ export function applyCorrections(found, corrections = []) {
       default: return '모르는 고치기예요.'
     }
   }
-  for (const c of corrections) {
+  for (const c of currentRows(corrections)) {
     const why = step(c)
     if (why) skipped.push({ id: c.id ?? null, why })
   }
@@ -364,7 +381,7 @@ export function applyCorrections(found, corrections = []) {
   const origin = {}
   for (const t of tasks.values()) if (t.origin) origin[t.key] = t.origin
   return {
-    tasks: [...tasks.values()].map((t) => ({ key: t.key, role: t.role, n: t.n, ...(t.origin ? {} : { added: true }), ...(t.runner ? { runner: t.runner } : {}), ...(t.dec ? { decided: true } : {}), ...(t.said ? { said: true } : {}) })),
+    tasks: [...tasks.values()].map((t) => ({ key: t.key, role: t.role, n: t.n, ...(t.origin ? {} : { added: true }), ...(t.runner ? { runner: t.runner } : {}), ...(t.runnerSaid ? { runnerSaid: true } : {}), ...(t.dec ? { decided: true } : {}), ...(t.said ? { said: true } : {}) })),
     edges: edges.map((e) => ({ from: e.from, to: e.to, n: e.n, p: e.p, ...(foundWays.has(`${e.from}\u0000${e.to}`) ? {} : { added: true }),
       ...(e.condSet ? { cond: e.cond, condInfo: e.condInfo } : {}), ...(e.par ? { parallel: true } : {}), ...(e.dec ? { decided: true } : {}) })),
     removed: {
@@ -380,7 +397,7 @@ export function applyCorrections(found, corrections = []) {
 export const isSaidKey = (key) => String(key || '').startsWith('said:')
 export function saidWays(cs = []) {
   const out = new Set()
-  for (const c of cs) {
+  for (const c of currentRows(cs)) {
     if (c.op === 'new_process') for (const w of c.args?.ways || []) out.add(`${w.from}\u0000${w.to}`)
     if (c.op === 'add_edge' && c.args) out.add(`${c.args.from}\u0000${c.args.to}`)
   }
@@ -415,7 +432,7 @@ export function refinedView(base, corrections) {
     // decided: a person added it, said it, renamed it, gave it another role or runner, or moved it
     const decided = !origin || !!t.decided || origin !== t.key || (!!node && (t.role || '') !== (node.role || ''))
     tasks.set(t.key, { ...(node || { status: 'active' }), key: t.key, role: t.role || node?.role || '', n: t.n, origin, ...(origin ? {} : { added: true }),
-      ...(t.runner ? { runner: t.runner } : {}), ...(decided ? { decided: true } : {}), ...(t.said ? { said: true } : {}) })
+      ...(t.runner ? { runner: t.runner } : {}), ...(t.runnerSaid ? { runnerSaid: true } : {}), ...(decided ? { decided: true } : {}), ...(t.said ? { said: true } : {}) })
   }
   const keyOf = (k) => (k === END ? END : r.origin[k] || k)
   const was = new Map(base.edges.map((e) => [`${e.from}\u0000${e.to}`, e]))
@@ -500,6 +517,7 @@ export async function refineView(me, procKey) {
   const r = applyCorrections(found, cs)
   const row = await rowOf(procKey)
   const skipped = new Map(r.skipped.map((s) => [s.id, s.why]))
+  const earlier = earlierRows(cs)
   const entries = (proc.entries || []).map((k) => Object.keys(r.origin).find((x) => r.origin[x] === k) || k)
   // whose opinion an applied change was (opinions.js)
   const ops = [...new Set(cs.map((c) => c.opinion_id).filter(Boolean))]
@@ -509,7 +527,9 @@ export async function refineView(me, procKey) {
     found,
     refined: { tasks: flowOrder(r.tasks, r.edges, entries), edges: r.edges, removed: r.removed },
     review: row?.review ? { summary: row.review.summary || '', issues: row.review.issues || [], proposed: row.review.proposed || { steps: [], flows: [] }, model: row.model, made_at: row.made_at } : null,
-    corrections: cs.map((c) => ({ id: c.id, op: c.op, args: c.args, label: labelOf(c) + (skipped.has(c.id) ? ` — 지금 지도에는 맞지 않아 빠졌어요(${skipped.get(c.id)})` : ''),
+    // (검토 N9) an earlier 「새 프로세스」 row (the definition moved again since) is kept for the cases and views before it — said so
+    corrections: cs.map((c) => ({ id: c.id, op: c.op, args: c.args, label: labelOf(c) + (skipped.has(c.id) ? ` — 지금 지도에는 맞지 않아 빠졌어요(${skipped.get(c.id)})` : '')
+      + (earlier.has(c.id) ? ' — 앞선 정의(그 전에 시작한 건 · 그때의 지도가 써요)' : ''), ...(earlier.has(c.id) ? { earlier: true } : {}),
       why: c.why, source: c.source, by: c.by_user, at: c.at, batch: c.batch || null, voiced: voiced.get(c.opinion_id) || null,
       undo: c.op !== 'new_process', undoWhy: c.op === 'new_process' ? '이 프로세스를 만든 기록이에요 — 프로세스를 지우려면 지도에서 「이 프로세스 지우기」를 눌러 주세요.' : '' })),
     job: await jobOf(procKey),
@@ -688,9 +708,10 @@ const subject = (proc, text) => `다듬기 「${proc.name}」: ${text}`
 async function saveIssues(procKey, issues) {
   await q(`update pro_refine_reviews set review = jsonb_set(review, '{issues}', $3::jsonb) where tenant_id=$1 and proc_key=$2`, [T(), procKey, JSON.stringify(issues)])
 }
-export async function insertCorrection(me, procKey, { op, args, why, source, issueId = null, batch = null, opinionId = null }) {
-  const [c] = await q(`insert into pro_corrections (tenant_id, proc_key, op, args, why, source, issue_id, by_user, batch, opinion_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id::text as id`,
-    [T(), procKey, op, JSON.stringify(args), clean(why).slice(0, 300), source, issueId, me.email || String(me.id), batch, opinionId])
+// at: the row's time when the caller stamps the graph with the same one (editmap.js — a re-import's 「새 프로세스」 row), else the database's now
+export async function insertCorrection(me, procKey, { op, args, why, source, issueId = null, batch = null, opinionId = null, at = null }) {
+  const [c] = await q(`insert into pro_corrections (tenant_id, proc_key, op, args, why, source, issue_id, by_user, batch, opinion_id, at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, coalesce($11::timestamptz, now())) returning id::text as id`,
+    [T(), procKey, op, JSON.stringify(args), clean(why).slice(0, 300), source, issueId, me.email || String(me.id), batch, opinionId, at])
   return c.id
 }
 

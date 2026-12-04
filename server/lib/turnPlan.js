@@ -12,6 +12,7 @@ import { config } from '../config.js'
 import { chat } from './llm.js'
 import { emit } from './bus.js'
 import { L, isEn } from './lang.js'
+import { normMain, langName, nativeName } from './mainLang.js'
 import { history, getThread } from './store.js'
 import { q } from './supa.js'
 
@@ -57,23 +58,29 @@ export const taskBlock = (lines = []) => (lines.length ? `${L('이 대화의 최
 // ---------- the front call ----------
 
 // what the person's message is shown with: up to four earlier messages and the message itself
-export function frontMessages({ text, files = [], hist = [], tasks = [] }) {
+// project: the message is a project room's — its plan (lib/projectNote.js noteText, '' when it has none) is background, and the answer says
+// whether the message is one the plan should keep (memory — design turnplan §4.2: the plan is rewritten after such a turn)
+export function frontMessages({ text, files = [], hist = [], tasks = [], project = false, note = '' }) {
   const lang = isEn()
     ? 'Write "understood" and "steps" in English.'
     : 'Write "understood" and "steps" in the language of the person\'s message. When the message has no words of its own (only a link, a file or an attachment), write them in Korean, in polite 해요체.'
   const system = [
     "You read a person's message to their work assistant and say, before any work starts, what you understood and how the work will go.",
-    'Answer with JSON only: {"understood": "<one sentence>", "steps": ["<step>", "..."], "tier": "light|standard|deep", "certainty": "sure|likely|unsure"}',
+    `Answer with JSON only: {"understood": "<one sentence>", "steps": ["<step>", "..."], "tier": "light|standard|deep", "certainty": "sure|likely|unsure"${project ? ', "memory": true|false' : ''}}`,
     '- understood: one sentence in the assistant\'s own voice restating what the person wants done (for example, that they want the linked article summarised). Not a request to the person, not a greeting, not a promise of results.',
     '- steps: 2 to 4 short steps (each under 40 characters), in the order the work will go. Plan only what was asked: never add a deliverable the person did not ask for. A message that is only a link means: read that page and summarise it.',
     '- tier: light = a short answer from what is known or one lookup, a summary of one page; standard = most work (research over several sources, one document, a mail draft, work in a connected service); deep = several deliverables that must agree, analysis across many sources, editing the person\'s existing documents, or anything the person says must be thorough.',
     '- certainty: how sure you are of what the person wants.',
+    ...(project ? [
+      '- memory: true when the message states something this project should keep from now on (its purpose, a tool it uses, a way or condition to keep to, a decision); false for one piece of work, a question or thanks.',
+      '- The project plan, when given, is background: when the message is only a link or a file and the plan says what this project does with them, plan that work with the plan\'s tool; otherwise the message decides.',
+    ] : []),
     `- Language: ${lang}`,
     '- The earlier messages are background; the message now decides.',
   ].join('\n')
   const earlier = hist.slice(-4).map((m) => `${m.role === 'user' ? 'Person' : 'Assistant'}: ${String(m.text || '').replace(/\s+/g, ' ').slice(0, 300)}`)
   const names = files.map((f) => f?.name).filter(Boolean).slice(0, 10)
-  const user = [earlier.length ? `Earlier messages:\n${earlier.join('\n')}\n` : '', tasks.length ? `Recent task cards in this chat (oldest first):\n${tasks.map((l) => `- ${l}`).join('\n')}\n` : '',
+  const user = [note ? `${note}\n` : '', earlier.length ? `Earlier messages:\n${earlier.join('\n')}\n` : '', tasks.length ? `Recent task cards in this chat (oldest first):\n${tasks.map((l) => `- ${l}`).join('\n')}\n` : '',
     `The message now:\n${String(text || '').slice(0, 2000)}`,
     names.length ? `(attached: ${names.join(', ')})` : ''].filter(Boolean).join('\n')
   return [{ role: 'system', content: system }, { role: 'user', content: user }]
@@ -94,16 +101,17 @@ export function readPlan(content) {
     steps: steps.map((t, i) => ({ id: `p${i + 1}`, text: t })),
     tier: TIERS.includes(j.tier) ? j.tier : 'standard',
     certainty: CERTAINTY.includes(j.certainty) ? j.certainty : 'likely',
+    ...(j.memory === true ? { memory: true } : {}),
   }
 }
 
 // The front call: the front model first; if it errors, or has not answered by hedgeMs, the same call on the fast model — the first
 // plan to come back within limitMs wins (the other is aborted). → {understood, steps, tier, certainty, model, ms, hedge} or null.
 // (with no front model of its own — the default — a slow call is not asked twice; an error is retried once)
-export function frontPlan({ text, files = [], hist = [], tasks = [], signal, front = config.llm.frontModel, fast = config.llm.fastModel,
+export function frontPlan({ text, files = [], hist = [], tasks = [], project = false, note = '', signal, front = config.llm.frontModel, fast = config.llm.fastModel,
   limitMs = FRONT_MS, hedgeMs = HEDGE_MS, call = chat } = {}) {
   const t0 = Date.now()
-  const messages = frontMessages({ text, files, hist, tasks })
+  const messages = frontMessages({ text, files, hist, tasks, project, note })
   const deadline = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(limitMs)])
   return new Promise((resolve) => {
     const runs = []
@@ -168,6 +176,7 @@ const STAGE = {
   writing: () => L('답을 쓰는 중', 'Writing the answer'),
   done: () => L('끝났어요', 'Done'),
   stopped: () => L('멈췄어요', 'Stopped'),
+  asked: () => L('물어볼 게 있어 멈췄어요', 'Stopped to ask you'),
   failed: () => L('처리하지 못했어요', "Couldn't finish"),
 }
 export const nextStepText = () => L('다음 단계를 쓰는 중', 'Writing the next step')
@@ -179,6 +188,8 @@ export function begin({ turn, userId, threadId, msgId, text, files = [], plan = 
   const v = {
     turn, turnId: turn.id, userId, threadId, msgId, startedAt: Date.now(), lastAt: Date.now(), plan: null, planState: 'reading',
     handler: null, stage: null, stages: [], todos: [], steps: [], notes: [], open: null, seq: 0, ended: null, abort: new AbortController(),
+    // (the front call alone: a turn that resumes an asked one does not want it — resume)
+    front: new AbortController(), resumed: false,
   }
   // (the front call switched off — PRO_FRONT_PLAN=off: the page shows no 「요청을 읽는 중」 head, only what the turn does)
   if (!plan) v.planState = 'off'
@@ -190,16 +201,18 @@ export function begin({ turn, userId, threadId, msgId, text, files = [], plan = 
 }
 
 async function runFront(v, text, files) {
-  const [rows, tasks] = await Promise.all([history(v.threadId, 6).catch(() => []), taskCards(v.threadId)])
+  const [rows, tasks, room] = await Promise.all([history(v.threadId, 6).catch(() => []), taskCards(v.threadId), projectPlanOf(v)])
   // (the message itself is the last row: it is given as the message now)
   const hist = rows.filter((r) => ['text', 'doc'].includes(r.kind) && r.content?.text).map((r) => ({ role: r.role, text: r.content.text }))
   if (hist.length && hist[hist.length - 1].role === 'user') hist.pop()
-  const signal = AbortSignal.any([v.abort.signal, v.turn.abort.signal])
-  const p = await frontPlan({ text, files, hist, tasks, signal }).catch(() => null)
+  const signal = AbortSignal.any([v.abort.signal, v.turn.abort.signal, v.front.signal])
+  const p = await frontPlan({ text, files, hist, tasks, ...room, signal }).catch(() => null)
   if (v.ended) return null
+  // (the turn resumes an asked one meanwhile: its plan is that turn's — resume)
+  if (v.resumed) return v.plan
   if (p) {
     console.log(`[turn-plan] model=${p.model} ms=${p.ms}${p.hedge ? ` hedge=${p.hedge}` : ''} tier=${p.tier} certainty=${p.certainty} steps=${p.steps.length} thread=${String(v.threadId).slice(0, 8)}`)
-    v.plan = { understood: p.understood, steps: p.steps, tier: p.tier, certainty: p.certainty, model: p.model, ms: p.ms, source: 'front' }
+    v.plan = { understood: p.understood, steps: p.steps, tier: p.tier, certainty: p.certainty, model: p.model, ms: p.ms, source: 'front', ...(p.memory ? { memory: true } : {}) }
   } else {
     if (v.turn.stopped) return null
     console.log(`[turn-plan] fallback after ${Date.now() - v.startedAt} ms thread=${String(v.threadId).slice(0, 8)}`)
@@ -209,6 +222,13 @@ async function runFront(v, text, files) {
   sendPlan(v)
   if (v.handler) logReadings(v)
   return v.plan
+}
+// a project room's message: its plan as text (lib/projectNote.js — the one there is now; a plan filled in on this turn is read from the next)
+async function projectPlanOf(v) {
+  const t = await getThread(v.userId, v.threadId).catch(() => null)
+  if (t?.kind !== 'project') return { project: false }
+  const PN = await import('./projectNote.js')
+  return { project: true, note: PN.noteText((await PN.noteRow(v.userId, v.threadId).catch(() => null))?.note) }
 }
 function sendPlan(v) {
   if (!v.plan) return
@@ -230,9 +250,50 @@ export function handler(turn, h) {
   if (v.plan) { sendPlan(v); logReadings(v) }
 }
 
+// The turn resumes the run an agent's question stopped (lib/hitlResume.js): the work goes on under the plan that turn showed. The front
+// call's plan for the short answer (「2번으로 해 주세요」) is not the task — it is not shown, not sent to the agent (planBlock) and the guard
+// does not judge against it. plan: the asked answer's saved plan (content.plan) — its steps again, its to-dos as they stood, on to done.
+// With no plan on the question (the front call was off, a routine's question), no plan: the card shows only what the turn does.
+export function resume(turn, plan) {
+  const v = viewOf(turn)
+  if (!v || v.ended) return
+  v.resumed = true
+  v.front.abort()
+  const p = plan && typeof plan === 'object' && String(plan.understood || '').trim() ? plan : null
+  if (!p) {
+    v.plan = null
+    v.planState = 'off'
+    send(v, 'turn.plan', { none: true, handler: v.handler })
+    return
+  }
+  const shown = (Array.isArray(p.steps) ? p.steps : []).slice(0, 20)
+    .map((s, i) => ({ id: String(s?.id || `p${i + 1}`).slice(0, 20), text: String(s?.text || '').replace(/\s+/g, ' ').trim().slice(0, 160), state: s?.state }))
+    .filter((s) => s.text)
+  v.plan = { understood: String(p.understood).replace(/\s+/g, ' ').trim().slice(0, 240), steps: shown.map(({ id, text }) => ({ id, text })),
+    tier: TIERS.includes(p.tier) ? p.tier : 'standard', certainty: 'sure', model: p.model || null, source: p.source === 'front' ? 'front' : 'fallback', resumed: true }
+  v.planState = 'planned'
+  sendPlan(v)
+  // (the asked turn's steps were the agent's to-dos: they stand as the agent left them — the done ones stay done)
+  if (p.fromTodos && shown.length) {
+    v.todos = shown.map((s, i) => ({ id: `t${i + 1}`, text: s.text, state: s.state === 'done' ? 'done' : s.state === 'active' ? 'active' : 'pending' }))
+    send(v, 'turn.todos', { todos: v.todos })
+  }
+}
+
+// Part of the agent's work done by another handler it called (the built-in browser — lib/agentBrowser.js): the handler line says so —
+// 「에이전트 · 브라우저 · NotebookLM」 — on the card while it runs and in the plan the answer keeps
+export function alongside(turn, label) {
+  const v = viewOf(turn)
+  if (!v || v.ended || !v.handler || !label) return
+  const base = v.handler.base || v.handler.label
+  if (v.handler.label === `${base} · ${label}`) return
+  v.handler = { ...v.handler, base, label: `${base} · ${label}` }
+  sendPlan(v)
+}
+
 export function stage(turn, name, { text, detail } = {}) {
   const v = viewOf(turn)
-  if (!v || (v.ended && !['done', 'stopped', 'failed'].includes(name))) return
+  if (!v || (v.ended && !['done', 'stopped', 'asked', 'failed'].includes(name))) return
   const t = text || STAGE[name]?.() || ''
   if (v.stage?.stage === name && v.stage.text === t && (v.stage.detail || null) === (detail || null)) return
   if (v.stage?.stage !== name) v.stages.push({ stage: name, ms: Date.now() - v.startedAt })
@@ -274,6 +335,18 @@ export function step(turn, e) {
   send(v, 'turn.step', s)
 }
 
+// What the agent is told about these notes (lib/agent.js, after the plan): they are the person's to read, so they go in the person's main
+// language (lib/mainLang.js) — the language their answer goes in — and the instruction is said in it (Korean for ko; English naming the
+// language otherwise). 2026-12-03 production (M-1203-05): a Korean request's notes read 「Model still downloading probably.」 and 「The model
+// downloaded but the process seems to have died. Rerunning.」 English mode: the English note (lib/lang.js ENGLISH_NOTE) already names
+// progress notes — nothing more here.
+export function notesInstruction(main) {
+  if (isEn()) return ''
+  const m = normMain(main) || 'ko'
+  if (m === 'ko') return '\n\n[진행 메모] 도구를 부르는 사이사이에 쓰는 짧은 글(지금 하는 일, 알아낸 것)도 사람이 화면의 「메모」에서 읽어요. 메모도 답과 같은 언어로 쓰세요. 이 사람의 주 언어는 한국어예요. 사람이 다른 언어로 쓰거나 요청하지 않았다면 메모도 한국어 해요체로 쓰고, 영어로 쓰지 마세요.'
+  return `\n\n[Progress notes] The short texts you write between tool calls (what you are doing, what you found) are read by the person on the screen (「메모」). Write them in the same language as your answer: this person's main language is ${langName(m)} (${nativeName(m)}). Unless they wrote in or asked for another language, write the notes in ${langName(m)} too.`
+}
+
 // an interim text: open (still being written, shown on the live line) or closed (it was followed by a tool event)
 export function note(turn, text, { open = false } = {}) {
   const v = viewOf(turn)
@@ -303,31 +376,80 @@ export function end(turn, state = 'done') {
   views.delete(turn.id)
 }
 
+// The steps a saved plan keeps (2026-11-28 녹화 20:49: a step the turn could not do read done — 「계획 4/4」 — because every step of a
+// finished turn was marked done, whatever happened). shown: the steps the person saw (the agent's to-dos, else the plan's).
+//   - outcomes: how each step went (lib/planGuard.js final — done · missed · changed, with why)
+//   - guard: the run stopped to ask (planGuard) — the step it stopped at is missed or changed with what happened; the steps before it
+//     keep the agent's own state (done when it had no to-do list), the ones after it are pending
+//   - checking: the end check is still to come — the agent's own states for now (a step it never marked is not done yet)
+//   - none of these: a finished turn's steps read done, as before (no model to ask)
+export function stepsOf(shown, { state = 'done', todos = false, outcomes = null, guard = null, checking = false } = {}) {
+  const at = guard ? (guard.step ? guard.step - 1 : Math.max(0, shown.findIndex((s) => s.state !== 'done'))) : -1
+  return shown.map((s, i) => {
+    const { why: _w, ...base } = s
+    if (guard) {
+      if (i === at) return { ...base, state: guard.kind === 'changed' ? 'changed' : 'missed', why: String(guard.what || '').slice(0, 200) }
+      if (i < at) return { ...base, state: todos ? (s.state === 'done' ? 'done' : 'pending') : 'done' }
+      return { ...base, state: 'pending' }
+    }
+    const o = outcomes?.[i]
+    if (o) return { ...base, state: o.state, ...(o.why ? { why: o.why } : {}) }
+    if (checking || state === 'asked') return { ...base, state: todos ? s.state : 'pending' }
+    return { ...base, state: state === 'done' ? 'done' : todos ? s.state : 'pending' }
+  })
+}
+
 // what the answer (or the 「멈췄어요」 message) keeps: content.plan and content.notes
 // body: the answer saved with it — a note that is part of it (an agent's question streamed before it asked) is not kept twice
-export function saved(turn, state, body = '') {
+// state: done · stopped · asked (the agent asked the person, or the guard stopped the run to ask); opts: stepsOf's
+export function saved(turn, state, body = '', { outcomes = null, guard = null, checking = false } = {}) {
   const v = viewOf(turn)
   if (!v?.plan) return {}
   const notes = v.notes.map((n) => n.text).filter((t) => !(body && String(body).includes(t)))
-  const steps = v.todos.length ? v.todos.map((t) => ({ ...t, state: state === 'done' ? 'done' : t.state }))
-    : v.plan.steps.map((s) => ({ ...s, state: state === 'done' ? 'done' : 'pending' }))
+  // (a guard's stop is read against the steps as they were when it judged — the agent may rewrite its to-dos before the stop lands:
+  // review #132-8)
+  const todos = guard?.steps?.length ? !!guard.fromTodos : !!v.todos.length
+  const shown = guard?.steps?.length ? guard.steps : todos ? v.todos : v.plan.steps
+  const steps = stepsOf(shown, { state, todos, outcomes, guard, checking })
   return {
     plan: { understood: v.plan.understood, steps, handler: v.handler, tier: v.plan.tier, model: v.plan.model || null, source: v.plan.source,
-      state, ms: Date.now() - v.startedAt, stages: v.stages.slice(0, 20), fromTodos: !!v.todos.length },
+      state, ms: Date.now() - v.startedAt, stages: v.stages.slice(0, 20), fromTodos: todos, ...(checking ? { checking: true } : {}), ...(v.plan.resumed ? { resumed: true } : {}) },
     ...(notes.length ? { notes } : {}),
   }
 }
+// the end check came back (lib/planGuard.js final): the saved plan with each step's outcome. With none (the check's model did not answer in
+// time, or its answer did not fit the steps) the plan says so — unchecked — and each step keeps the agent's own state (a step it never marked
+// is not done): 2026-12-01 production, a NotebookLM turn that ended 「결과를 확인하지 못했어요」 was saved 「계획 4/4」 by the old fallback
+// (every step done), the opposite of what had happened
+export function settledPlan(plan, outcomes) {
+  if (!plan || typeof plan !== 'object') return plan
+  const { checking: _c, unchecked: _u, ...rest } = plan
+  const steps = Array.isArray(plan.steps) ? plan.steps : []
+  const fit = outcomes && outcomes.length === steps.length ? outcomes : null
+  if (!fit) return { ...rest, unchecked: true, steps: stepsOf(steps, { state: plan.state || 'done', todos: !!plan.fromTodos, checking: true }) }
+  return { ...rest, steps: stepsOf(steps, { state: plan.state || 'done', todos: !!plan.fromTodos, outcomes: fit }) }
+}
 
-// §1.4: what the agent is told after the person's message — the plan, recorded with write_todos first, and no more than it.
+// §1.4: what the agent is told after the person's message — the plan, recorded first where the agent has a to-do list tool (production
+// deepagents has none: deepagents adds TodoListMiddleware only for codex models — naming a missing tool made codex stop, 2026-11-28
+// experiment), and no more than it. And the agreement for leaving it (the user, 2026-11-28: 「원래 계획이 아닌 계획을 벗어날 때는 휴먼 인더
+// 루프로 우리 서버 쪽으로 알려줘야 된다라고 하는 게 명시가 돼 있어야 돼」): a step that cannot be done as planned is not substituted —
+// the agent asks with request_human_input (deepagents' tool; Lite turns its human_input_required into the question card). Named on
+// purpose: Claude Code loads MCP tools only when it looks for them by name. Without it, deepagents · Claude Code · codex stopped in
+// prose (no question reached Lite, and the plan was saved as done); with it all three asked 18/18 · 18/18 · 8/8, no false stops with this
+// text (0/6). A turn nobody is there to answer (a routine run unattended — store.auto, lib/followups.js) gets the plan without it (ask:false).
+export const OFF_PLAN_KO = '계획대로 할 수 없을 때: 어떤 단계를 계획대로 할 수 없거나(찾는 자료가 없음, 파일이 열리지 않음, 권한이 없음, 필요한 도구가 없음 등) 계획과 다른 방법·자료·결과물이 있어야 할 것 같으면 다른 것으로 대신하지 마세요. request_human_input 도구로 무슨 일이 있었는지, 왜 계획대로 못 하는지, 고를 수 있는 길 2~3가지를 알리고 답을 기다리세요. 요청의 뜻을 그대로 지키는 작은 다듬기(검색어 바꾸기, 단계 나누기·합치기)는 묻지 않고 해도 됩니다.'
+export const OFF_PLAN_EN = 'When you cannot follow the plan: if a step cannot be done as planned (the material is not found, a file does not open, no permission, a needed tool is missing, …) or it seems to need a different method, source or deliverable than the plan, do not substitute something else. Call the request_human_input tool: say what happened, why the plan cannot be followed, and 2-3 options to choose from, then wait for the answer. Small refinements that keep the request\'s intent (changing search words, splitting or merging steps) are fine without asking.'
 // Waits for the front call (it ends by FRONT_MS from the message); nothing when it fell back or is off.
-export async function planBlock(turn) {
+// (a turn that resumes an asked one: nothing — its plan went with the turn that asked, and the agent goes on from there — resume)
+export async function planBlock(turn, { ask = true } = {}) {
   const v = viewOf(turn)
-  if (!v?.ready) return ''
+  if (!v?.ready || v.resumed) return ''
   const plan = v.plan || await Promise.race([v.ready, new Promise((r) => setTimeout(() => r(null), Math.max(0, FRONT_MS + 300 - (Date.now() - v.startedAt))))])
   if (!plan || plan.source !== 'front') return ''
   const steps = plan.steps.map((s, i) => `${i + 1}. ${s.text}`).join('\n')
-  return L(`\n\n[계획] ${plan.understood}\n${steps ? `${steps}\n` : ''}이 계획을 먼저 write_todos 로 기록하세요(다듬어도 됩니다). 이 일만 하세요.\n요청하지 않은 결과물은 만들지 마세요. 더 하면 좋을 일이 있으면 끝에 말로 제안하세요.`,
-    `\n\n[Plan] ${plan.understood}\n${steps ? `${steps}\n` : ''}Record this plan with write_todos first; you may refine it. Do only this work.\nDo not produce deliverables that were not asked for; if more seems useful, say so at the end.`)
+  return L(`\n\n[계획] ${plan.understood}\n${steps ? `${steps}\n` : ''}이 계획대로만 하세요. 할 일 목록 도구가 있으면 이 계획을 먼저 기록하고(다듬어도 됩니다), 없으면 그냥 진행하세요 — 기록 도구가 없는 것은 계획에서 벗어난 것이 아닙니다.\n요청하지 않은 결과물은 만들지 마세요. 더 하면 좋을 일이 있으면 끝에 말로 제안하세요.${ask ? `\n${OFF_PLAN_KO}` : ''}`,
+    `\n\n[Plan] ${plan.understood}\n${steps ? `${steps}\n` : ''}Do only this plan. If you have a to-do list tool, record this plan with it first (you may refine it); if not, just go ahead — not having one is not a departure from the plan.\nDo not produce deliverables that were not asked for; if more seems useful, say so at the end.${ask ? `\n${OFF_PLAN_EN}` : ''}`)
 }
 
 // the live state of this person's turns in a thread (the page opened mid-turn)
@@ -354,6 +476,8 @@ export function turnRoutes(auth, { thread = getThread } = {}) {
 // Bookkeeping calls (the to-do list, a think step — the ones the work trail leaves out too, lib/workTrail.js) are not work: text
 // before them is not "interim". A 1,500-character summary, then write_todos, then 「모든 단계를 마쳤어요.」 is one answer
 // (review 11-25 #2: only the last line was saved).
+// the agent stops to ask the person itself (deepagents' HITL tool — the agreement above): a tool name, not a reading of meaning
+export const asksPerson = (tool) => String(tool || '').trim().toLowerCase() === 'request_human_input'
 export const bookkeeping = (tool) => /^(write_todos|think|todo)/i.test(String(tool || ''))
 // Tokens are collected per segment; a segment ends at a tool event (tool_start, plan_tools) or the end of the stream. Under
 // PROMOTE_CHARS it shows only on the card's live line (onOpen); past it, with no tool event, it becomes the draft answer (onDelta,
@@ -391,12 +515,18 @@ export function createSegments({ promoteAt = PROMOTE_CHARS, onDelta, onRetract, 
 }
 
 // ---------- the answer saved for a turn (§3.4) ----------
-// deepagents' done.content is the last assistant message — or, when the agent stopped to ask the person (request_human_input), the
+// deepagents' done.content is the last assistant message — unless deepagents could not read that message's text (core/utils/
+// output_utils.py extract_final_text): then it is the streamed fallback, the whole run's text, every token: the short notes the agent
+// writes before its tool calls too (2026-12-01: two answers
+// saved as 「# … Let me try the other Drive search tool, which may use the user's own Google connection.jyjang@… 이제 자료 내용을
+// 확인할게요. …」 once the company's default model became one that writes such notes). finalAnswer takes the answer as the stream's own
+// segments split it (createSegments) when done.content is that whole text — or, when the agent stopped to ask the person (request_human_input), the
 // interrupt as JSON: {"type":"human_input_required","question","context","options","run_state"} (deepagents executor.py). That JSON
 // was saved as the answer (review 11-25 #1). The question becomes the answer; any other JSON is never taken as answer text.
 // → {question, context, options, quick, refusal} of that JSON, or null (the phone's notification of the question reads them: lib/askPerson.js).
 // quick: the asker marked the choice light enough to be answered from a lock screen's button; refusal: which option declines — only these
 // make a notification's answer buttons (review 11-26, PR #89); neither is guessed from the words
+// run_state: the paused run's state as deepagents sent it (the answer resumes that run — lib/hitlResume.js keeps a bounded copy), or null
 export function humanInputParts(text) {
   const t = String(text ?? '').trim()
   if (!t.startsWith('{')) return null
@@ -405,7 +535,8 @@ export function humanInputParts(text) {
   if (!j || j.type !== 'human_input_required' || !String(j.question || '').trim()) return null
   const options = (Array.isArray(j.options) ? j.options : []).map((o) => String(o && typeof o === 'object' ? o.label ?? o.text ?? o.value ?? '' : o ?? '').trim()).filter(Boolean).slice(0, 6)
   const refusal = typeof j.refusal === 'string' && options.includes(j.refusal.trim()) ? j.refusal.trim() : null
-  return { question: String(j.question).trim(), context: String(j.context || '').trim(), options, quick: j.quick === true, refusal }
+  const runState = j.run_state && typeof j.run_state === 'object' && !Array.isArray(j.run_state) ? j.run_state : null
+  return { question: String(j.question).trim(), context: String(j.context || '').trim(), options, quick: j.quick === true, refusal, run_state: runState }
 }
 export function humanInput(text) {
   const p = humanInputParts(text)
@@ -421,8 +552,25 @@ export function finalAnswer(done, segs) {
   const d = typeof done === 'string' && !isJson(done) ? done.trim() : ''
   const seg = segs?.answer?.() || ''
   // the last message only (done.content), unless the segment it ends is longer — the text before it was followed by bookkeeping
-  // only (a summary, then write_todos, then a closing line): then the whole segment is the answer
-  if (d && seg.length > d.length && seg.endsWith(d)) return { text: seg }
+  // only (a summary, then write_todos, then a closing line): then the whole segment is the answer — unless what came before is one
+  // short line (「Update README structure section.」 ahead of the whole answer, 2026-11-28 녹화 20:49): that is not part of it
+  // (review #132-11: a 400-character summary before a longer closing is still kept)
+  const before = d && seg.length > d.length && seg.endsWith(d) ? seg.slice(0, seg.length - d.length).trim() : ''
+  if (before && (before.includes('\n') || before.length > PROMOTE_CHARS)) return { text: seg }
+  // done.content as the whole run's text (above): it ends with the answer segment and holds more before it — the notes before tool
+  // calls — so the segment is the answer. Compared without whitespace: the segments put a paragraph break between two messages around a
+  // bookkeeping call (mark), the run's text does not. (A form the stream did not segment the same way keeps done.content, as before.)
+  const bare = (t) => String(t).replace(/\s+/g, '')
+  if (d && seg && bare(d).length > bare(seg).length && bare(d).endsWith(bare(seg))) {
+    // …unless the answer ends with one short line after a real tool call (「파일로도 저장했어요.」 once the long answer was also saved
+    // to a file or sent): then the long text just before that call is the answer too, as done.content kept it (review of #174)
+    const prev = segs?.lastClosed?.() || ''
+    const last = segs?.current?.() || ''
+    if (last && last === seg && !last.includes('\n') && last.length <= PROMOTE_CHARS && prev.length > PROMOTE_CHARS && bare(d).endsWith(bare(prev) + bare(last))) {
+      return { text: `${prev}\n\n${last}` }
+    }
+    return { text: seg }
+  }
   return { text: d || seg }
 }
 

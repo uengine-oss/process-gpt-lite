@@ -366,7 +366,8 @@ test.describe('녹화 검토 11-21 · 채팅 화면', () => {
     await page.goto(`/projects/${id}`)
     const bar = page.getByTestId('room-rule')
     await expect(bar).toContainText('이 방의 규칙', { timeout: 20_000 })
-    await expect(bar.locator('.tx')).toHaveText(`이 방의 규칙·${action}2번 실행`)
+    // (who does it — design turnplan §4.4: a rule without a skill is the agent's; lib/roomRules.js label, RoomRuleBar.vue)
+    await expect(bar.locator('.tx')).toHaveText(`이 방의 규칙·${action}·에이전트가 처리2번 실행`)
     await expect(bar).toContainText('2번 실행')
     await fitsPhone(page, bar)
     // at the top, above the conversation
@@ -442,6 +443,50 @@ test.describe('녹화 검토 11-21 · 채팅 화면', () => {
     await photo(page, testInfo, 'nb07-nameless-audio-390')
     await page.locator(`.row[data-id="${rows[2].id}"]`).scrollIntoViewIfNeeded()
     await photo(page, testInfo, 'nb07-video-390')
+    expect(page.errors).toEqual([])
+  })
+})
+
+test.describe('녹화 검토 12-01 · 작업에서 받은 파일', () => {
+  // 2026-12-01 휴대폰 녹화: NotebookLM 작업이 오디오를 받는 단계에서 멈추고, 사람이 「직접 제어」로 받은 「download.m4a」가 설명 없이 늦게 붙어
+  // 「이건 아마 다른 걸 거야 … 맞는 것 같기도 하고」. 받은 파일 카드는 어느 작업에서 왔는지, 사람이 직접 받은 것인지 말하고, 이름은 그 페이지 제목.
+  test('F-NB-08 작업에서 받은 파일: 카드 아래 「「작업」 작업에서 받은 파일」, 직접 제어로 받은 것은 「· 직접 제어하며 받음」 — 휴대폰 폭 안', async ({ pageAs, db, lib, cleanup }, testInfo) => {
+    const page = await pageAs(AREA, PHONE)
+    const { admin } = await lib('lib/supa.js')
+    const keys = []
+    cleanup(() => admin.storage.from('files').remove(keys))
+    const up = async (buf, type, name) => {
+      const r = await page.user.post('/attachments', buf, { headers: { 'Content-Type': type, 'X-File-Name': encodeURIComponent(name) } })
+      expect(r.status).toBe(200)
+      keys.push(r.body.key)
+      return r.body
+    }
+    const title = 'NotebookLM 슬라이드·팟캐스트 만들기'
+    const named = 'OKF v0.3 업데이트와 AI 지식 관리 표준 - Gemini Notebook.m4a'
+    const audio = await up(MEDIA('m4a'), 'audio/mp4', named)
+    const id = await room(db, page.user, '링크 슬라이드 팟캐스트')
+    cleanup(() => db.q('delete from pro_threads where id=$1', [id]))
+    const [task] = await db.addMessages(id, [{ role: 'agent', kind: 'task', content: { title, state: 'needs_input', need: 'stuck', steps, url: 'https://notebook.google.com/',
+      reason: 'notebook.google.com의 같은 화면에서 5번 해 봤지만 화면이 바뀌지 않아 멈췄어요(마지막: 화면 내리기).' } }])
+    const rows = await db.addMessages(id, [
+      { role: 'agent', kind: 'file', content: { name: 'OKF_v0.3_Knowledge_Architecture.pdf', url: `${audio.url.replace(/[^/]+$/, '')}x.pdf`, type: 'application/pdf', taskId: task.id, fromTask: { title, by: 'agent' } } },
+      { role: 'agent', kind: 'file', content: { name: audio.name, url: audio.url, type: 'audio/mp4', taskId: task.id, fromTask: { title, by: 'person' } } },
+      // a file card from before (no fromTask): no line
+      { role: 'agent', kind: 'file', content: { name: 'download.m4a', url: audio.url, type: 'audio/mp4', taskId: task.id } },
+    ])
+    // (after the task card, in this order — as they come in production)
+    for (const [i, m] of rows.entries()) await db.q(`update pro_messages set created_at = now() + ($2 * interval '1 second') where id=$1`, [m.id, i + 1])
+    await page.goto(`/projects/${id}`)
+    const line = (m) => page.locator(`.row[data-id="${m.id}"]`).getByTestId('file-from-task')
+    await expect(line(rows[0])).toHaveText(`「${title}」 작업에서 받은 파일`, { timeout: 20_000 })
+    await expect(line(rows[1])).toHaveText(`「${title}」 작업에서 받은 파일 · 직접 제어하며 받음`)
+    await expect(line(rows[2])).toHaveCount(0)
+    await expect(page.locator(`.row[data-id="${rows[1].id}"]`).locator('[data-test="file-card"]')).toHaveAttribute('data-file', named)
+    await expect(page.locator(`.row[data-id="${rows[1].id}"]`).getByTestId('file-audio')).toBeVisible({ timeout: 20_000 })
+    for (const m of rows.slice(0, 2)) await fitsPhone(page, line(m))
+    await page.locator(`.row[data-id="${rows[0].id}"]`).evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await page.evaluate(() => document.querySelector('.msgs')?.scrollBy(0, -120))
+    await photo(page, testInfo, 'nb08-file-from-task-390')
     expect(page.errors).toEqual([])
   })
 })

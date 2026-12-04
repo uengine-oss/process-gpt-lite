@@ -2,15 +2,17 @@ import { defineStore } from 'pinia'
 import { sunPosition, moonPhase } from '../sky/solar.js'
 import { computePalette, conditionProfile } from '../sky/palette.js'
 import { locate, weather, savePlace, preciseLocation } from '../sky/weather.js'
+import { themeFor } from '../sky/solid.js'
 
 // Owns place, weather, the (optionally simulated) clock and the resulting palette.
-// Also flips <html data-theme> between light and dark with the sun.
+// Also flips <html data-theme> between light and dark with the sun (or, in 「자동」, with a solid background colour's luminance).
 export const useSky = defineStore('sky', {
   state: () => ({
     place: null,
     wx: null,
     simHour: null,          // number 0..24 to preview another time of day
     themePref: 'auto',      // auto | light | dark
+    solid: null,            // '#rrggbb': a solid colour drawn in place of the sky (Home's 「오늘의 배경」, App.vue)
     now: new Date(),
   }),
   getters: {
@@ -24,9 +26,20 @@ export const useSky = defineStore('sky', {
       const p = this.place || { lat: 37.57, lon: 126.98 }
       return sunPosition(this.clock, p.lat, p.lon)
     },
+    // the sun the sky is drawn with: the real one, unless the person chose a theme the hour disagrees with. A light theme while the sun
+    // is low (night, dawn, dusk — the top of the sky already dark) draws a morning sky, a dark theme by day a night sky — the page's
+    // titles sit on the sky with the chosen theme's ink, so the sky has to match it (11-27: 「계정」 · 「영업 자료」 dark on the night
+    // sky). Its direction is set too (morning sun to the east-southeast, evening to the west-southwest, about where the real one is when
+    // the swap ends): the real one would put a glow at the screen's edge, sweep it across at solar midnight, or the moon behind titles.
+    shownSun() {
+      const s = this.sun
+      if (this.themePref === 'light' && s.altitude < 10) return { ...s, altitude: 20, azimuth: 120 }
+      if (this.themePref === 'dark' && s.altitude > -6) return { ...s, altitude: -14, azimuth: 250 }
+      return s
+    },
     palette() {
       return computePalette({
-        altitude: this.sun.altitude,
+        altitude: this.shownSun.altitude,
         cloudCover: this.wx?.cloud ?? 25,
         weatherCode: this.wx?.code ?? 1,
         moon: moonPhase(this.clock),
@@ -34,6 +47,8 @@ export const useSky = defineStore('sky', {
     },
     isDay() {
       if (this.themePref !== 'auto') return this.themePref === 'light'
+      // a solid colour in place of the sky: the theme whose ink reads on it (sky/solid.js — its luminance, not the sun)
+      if (this.solid) return themeFor(this.solid) === 'light'
       return this.palette.isDay
     },
     condition() { return conditionProfile(this.wx?.code).label },
@@ -43,6 +58,8 @@ export const useSky = defineStore('sky', {
       const qs = new URLSearchParams(location.search)
       if (qs.has('hour')) this.simHour = Number(qs.get('hour'))
       try { this.themePref = localStorage.getItem('pgpt-pro-theme') || 'auto' } catch { /* ignore */ }
+      // the chosen theme's ink at once, with its sky (the place only moves the sun; looking it up may take a while)
+      this.applyTheme()
       this.place = await locate()
       this.refresh()
       setInterval(() => { this.now = new Date(); this.applyTheme() }, 30000)
@@ -63,6 +80,12 @@ export const useSky = defineStore('sky', {
       this.applyTheme()
     },
     setSim(h) { this.simHour = h; this.applyTheme() },
+    // the solid colour the backdrop draws over the sky (null: the sky or a photo) — in 「자동」 it picks the theme
+    setSolid(hex) {
+      if ((hex || null) === this.solid) return
+      this.solid = hex || null
+      this.applyTheme()
+    },
     applyTheme() {
       const t = this.isDay ? 'light' : 'dark'
       document.documentElement.dataset.theme = t

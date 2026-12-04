@@ -18,6 +18,8 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { startDriverSite, PASSWORD } from './fixtures/drivers.mjs'
 import { startDesktopBrowser, haveElectron } from './fixtures/desktopBrowser.mjs'
+// (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
+process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 const { jpegjs } = createRequire(import.meta.url)('playwright-core/lib/utilsBundle')
 const skip = haveElectron() ? false : 'desktop/ 에 Electron 이 없다(npm ci)'
@@ -110,7 +112,8 @@ function tap(link) {
   link.send = (m) => { if (!sentTo.has(link.userId)) sentTo.set(link.userId, []); sentTo.get(link.userId).push(JSON.stringify(m)); return send(m) }
 }
 const startPc = async () => {
-  pc = startDesktopBrowser({ server: hubUrl, token, userData: path.join(tmp, 'pc'), device: '시험 PC' })
+  // (PGL_TEST_LOG: this PC's log lines in pc.output() — not echoed: a test sees that a picture was a capture)
+  pc = startDesktopBrowser({ server: hubUrl, token, userData: path.join(tmp, 'pc'), device: '시험 PC', env: { PGL_TEST_LOG: '1' } })
   assert.equal(await pc.ready, user)
   await until(() => pcLink())
   tap(pcLink())
@@ -127,7 +130,7 @@ before(async () => {
   await startPc()
   // another person's desktop is on too (a fake link): nothing of this person's may ever go there
   const t2 = (await D.issue({ id: other }, { name: '남의 PC' })).token
-  const otherLink = await H.open({ send: () => {}, close: () => {} }, { type: 'hello', token: t2, caps: { browser: true }, prefs: {} })
+  const otherLink = await H.open({ send: () => {}, close: () => {} }, { type: 'hello', token: t2, caps: { browser: true, browserGuard: true }, prefs: {} })
   tap(otherLink)
   ;[{ id: threadId }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','local browser test') returning id`, [user])
 })
@@ -322,6 +325,166 @@ test('PC 가 꺼진 채 「서버에서 이어서」: 서버 브라우저가 같
   await startPc()
 })
 
+// ---- 서버 브라우저를 고르기 (2026-12-02 사용자: 「pc 에 연결된 브라우저에서 동작하길 원치 않고 서버 파드에서 돌리고 싶은 경우도 지원」) ----
+test('PC 에서 일하는 작업의 「서버에서 이어서」(PC 는 켜진 채): 그 걸음은 바로 멈추고 서버 브라우저가 같은 페이지에서 이어서 끝낸다 — PC 의 브라우저는 놓이고, 모델은 옮긴 까닭을 듣고, 같은 카드를 다시 하면 서버에서', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const goal = 'PC 에서 서버로 옮기기'
+  let told = ''
+  const from = (sentTo.get(user) || []).length
+  const p = run(goal, [
+    'hang',
+    (b) => { told = b.messages.filter((m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes('moved this task')).map((m) => m.content).join(' '); return ['note', { text: lastSnap(b).url }] },
+    ['finish', { summary: '서버에서 이어서 끝냈어요.' }],
+  ], { startUrl: `${site.url}/shop?from=pc-move` })
+  // working on the PC, its model step under way
+  const c = await until(async () => { const x = await card(goal); return x?.content?.where?.kind === 'local' && scripts[goal].i >= 1 ? x : null })
+  assert.ok(c, 'PC 에서 일하는 중')
+  assert.equal(await browser.routeTo(user, c.id, 'server'), true)
+  assert.equal(await browser.routeTo(user, c.id, 'server'), false, '이미 옮기는 중이면 다시 옮기지 않는다')
+  const r = await p
+  assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
+  assert.deepEqual(r.where, { kind: 'server', from: 'local', device: '시험 PC', asked: true })
+  assert.equal(r.notes.at(-1), `${site.url}/shop?from=pc-move`, '서버 브라우저가 같은 페이지를 열었다')
+  assert.match(told, /moved this task from their PC's browser to the server's browser/)
+  assert.ok(await until(() => scripts[goal].dropped === 1, 3000), 'PC 에서 기다리던 모델 걸음은 버렸다')
+  const ops = (sentTo.get(user) || []).slice(from).map((m) => JSON.parse(m).op).filter(Boolean)
+  assert.ok(ops.includes('idle'), `PC 의 브라우저를 놓았다: ${ops.join(',')}`)
+  const done = await card(goal)
+  assert.deepEqual(done.content.where, { kind: 'server', from: 'local', device: '시험 PC', asked: true })
+  // the same card again: on this server (the person moved it there), not back on the PC
+  scripts[goal] = { i: 0, moves: [['finish', { summary: '다시 했어요.' }]] }
+  const again = await browser.runBrowserTask({ userId: user, threadId, resume: c.id, gates: false })
+  assert.deepEqual(again.where, { kind: 'server', why: 'asked' })
+})
+
+test('검토 1: 하던 동작(느린 페이지 열기)은 끊지 않고 끝까지 하고, 그 뒤에 서버로 옮긴다 — 놓은 PC 에는 그 작업의 동작이 가지 않는다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const goal = '느린 동작 중 옮기기'
+  const slow = `${site.url}/slow?ms=3000&from=move-slow`
+  const from = (sentTo.get(user) || []).length
+  let result = '', told = ''
+  const p = run(goal, [
+    ['goto', { url: slow }],
+    (b) => {
+      // the goto's own answer, and what the agent was told after it
+      result = String([...b.messages].reverse().find((m) => m.role === 'tool')?.content || '')
+      told = b.messages.filter((m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes('moved this task')).map((m) => m.content).join(' ')
+      return ['note', { text: lastSnap(b).url }]
+    },
+    ['finish', { summary: '서버에서 끝냈어요.' }],
+  ])
+  // the slow page is on its way on the PC: the move is asked for in the middle of that action
+  assert.ok(await until(() => (sentTo.get(user) || []).slice(from).some((m) => m.includes('/slow?ms=3000'))), 'PC 가 느린 페이지를 열기 시작했다')
+  const c = await card(goal)
+  assert.equal(await browser.routeTo(user, c.id, 'server'), true)
+  const r = await p
+  assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
+  assert.equal(r.where.kind, 'server')
+  assert.doesNotMatch(result, /^stopped/, `그 동작은 끊기지 않았다: ${result.slice(0, 120)}`)
+  assert.match(told, /moved this task from their PC's browser/)
+  assert.equal(r.notes.at(-1), slow, '서버 브라우저가 같은 페이지를 열었다')
+  // (the PC is let go after that action — and no action of this task goes to it after)
+  const sent = (sentTo.get(user) || []).slice(from).map((m) => JSON.parse(m))
+  const idle = sent.findIndex((m) => m.op === 'idle')
+  const nav = sent.findIndex((m) => m.op === 'navigate' && String(m.args?.url || '').includes('/slow'))
+  assert.ok(nav >= 0 && idle > nav, `느린 페이지 열기 뒤에 놓았다: ${sent.map((m) => m.op).join(',')}`)
+  assert.ok(!sent.slice(idle + 1).some((m) => ['click', 'fill', 'fillSecret', 'navigate', 'type', 'key', 'attach'].includes(m.op)), `놓은 뒤 PC 에 간 동작 없음: ${sent.slice(idle + 1).map((m) => m.op).join(',')}`)
+})
+
+test('확인 검토: 페이지를 기다리는 동작(wait_for_page, 5분)은 옮기기를 누르면 곧 끝나고 서버로 옮긴다 — 읽기만 하는 기다림은 옮기기를 붙잡지 않는다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const goal = '기다리는 중 옮기기'
+  let result = ''
+  const p = run(goal, [
+    ['wait_for_page', { minutes: 5, until_text: '절대 나오지 않는 글' }],
+    (b) => { result = String([...b.messages].reverse().find((m) => m.role === 'tool')?.content || ''); return ['note', { text: lastSnap(b).url }] },
+    ['finish', { summary: '서버에서 끝냈어요.' }],
+  ], { startUrl: `${site.url}/shop?from=move-wait` })
+  // the wait is under way on the PC (the model asked for it)
+  const c = await until(async () => { const x = await card(goal); return x?.content?.where?.kind === 'local' && scripts[goal].i >= 1 ? x : null })
+  assert.ok(c)
+  await sleep(1500)
+  const t0 = Date.now()
+  assert.equal(await browser.routeTo(user, c.id, 'server'), true)
+  const r = await p
+  assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
+  assert.equal(r.where.kind, 'server')
+  assert.ok(Date.now() - t0 < 15_000, `5분 기다림을 다 채우지 않았다(${Date.now() - t0} ms)`)
+  assert.match(result, /^stopped: the person moved this task/, result.slice(0, 120))
+})
+
+test('검토 2: 서버 브라우저가 열리지 않으면 옮기지 않고 PC 에서 이어서 끝낸다 — PC 는 놓이지 않는다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const { ServerDriver } = await import('../lib/browserServer.js')
+  const keepOpen = ServerDriver.open, keepRelaunch = ServerDriver.prototype.relaunch
+  const probe = browser._laneFor(user)
+  const sess = probe.session
+  browser._dropLane(probe)
+  const goal = '서버가 안 열릴 때 옮기기'
+  const from = (sentTo.get(user) || []).length
+  const p = run(goal, ['hang', ['note', { text: 'PC 에서 이어서' }], ['finish', { summary: 'PC 에서 끝냈어요.' }]], { startUrl: `${site.url}/shop?from=move-fail` })
+  try {
+    const c = await until(async () => { const x = await card(goal); return x?.content?.where?.kind === 'local' && scripts[goal].i >= 1 ? x : null })
+    assert.ok(c)
+    const fail = async () => { throw new Error('launch failed (test)') }
+    ServerDriver.open = fail
+    ServerDriver.prototype.relaunch = fail
+    if (sess.server && !sess.server.closed) await sess.server.ctx.close().catch(() => {})
+    assert.equal(await browser.routeTo(user, c.id, 'server'), true)
+    const r = await p
+    assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
+    assert.equal(r.where.kind, 'local', 'PC 에서 끝났다')
+    const ops = (sentTo.get(user) || []).slice(from).map((m) => JSON.parse(m).op).filter(Boolean)
+    const firstIdle = ops.indexOf('idle')
+    assert.ok(firstIdle === -1 || firstIdle === ops.length - 1 || ops.slice(firstIdle + 1).every((o) => o === 'idle'), `작업이 끝나기 전에는 PC 를 놓지 않았다: ${ops.join(',')}`)
+    assert.equal((await card(goal)).content.where.kind, 'local')
+  } finally {
+    ServerDriver.open = keepOpen
+    ServerDriver.prototype.relaunch = keepRelaunch
+  }
+})
+
+test('채팅에서 이 작업만 서버로(browser_task where: server): PC 가 켜져 있어도 서버 브라우저 — 카드에 그렇게 남는다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const r = await run('말로 서버', [['note', { text: '서버' }], ['finish', { summary: '서버에서 했어요.' }]], { where: 'server' })
+  assert.deepEqual(r.where, { kind: 'server', why: 'asked' })
+  assert.deepEqual((await card('말로 서버')).content.where, { kind: 'server', why: 'asked' })
+})
+
+test('설정 「브라우저 작업 위치」 = 늘 서버: PC 가 켜져 있어도 서버에서, 「PC 에서 해 줘」라고 한 작업만 PC — 되돌리면 다시 PC', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  const W = await import('../lib/browserWhere.js')
+  await W.setPersonWhere({ id: user }, 'server')
+  try {
+    assert.deepEqual((await R.whereFor({ id: user })).own, { where: 'server', why: 'person', device: null })
+    let r = await run('기본값 서버', [['note', { text: '서버' }], ['finish', { summary: '서버에서 했어요.' }]])
+    assert.deepEqual(r.where, { kind: 'server', why: 'person' })
+    r = await run('기본값 서버인데 PC', [['note', { text: 'PC' }], ['finish', { summary: 'PC 에서 했어요.' }]], { where: 'pc' })
+    assert.equal(r.where.kind, 'local', '이 작업은 PC 에서라고 한 말이 먼저')
+  } finally { await W.setPersonWhere({ id: user }, 'pc') }
+  const r = await run('기본값 PC', [['note', { text: 'PC' }], ['finish', { summary: 'PC 에서 했어요.' }]])
+  assert.equal(r.where.kind, 'local')
+})
+
+test('PC 브라우저를 기다리며 줄 선 작업의 「서버에서 바로 시작」: 앞 작업이 PC 에서 일하는 동안 서버에서 시작해 끝낸다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  let release
+  const hold = new Promise((r) => { release = r })
+  const a = run('줄 앞 PC', [async () => { await hold; return ['note', { text: 'A' }] }, ['finish', { summary: 'A 끝' }]])
+  try {
+    assert.ok(await until(async () => (await card('줄 앞 PC'))?.content?.where?.kind === 'local'), '앞 작업이 PC 에서 일한다')
+    const b = run('줄 뒤 서버로', [['note', { text: 'B' }], ['finish', { summary: 'B 끝' }]])
+    const qc = await until(async () => { const x = await card('줄 뒤 서버로'); return x?.content?.state === 'queued' && x.content.pcLine ? x : null })
+    assert.ok(qc, 'PC 를 기다리며 줄 섰다 — 카드가 「서버에서 바로 시작」을 낸다(pcLine)')
+    assert.equal(await browser.routeTo(user, qc.id, 'server'), true)
+    const rb = await b
+    assert.equal(rb.state, 'done', JSON.stringify(rb).slice(0, 300))
+    assert.deepEqual(rb.where, { kind: 'server', why: 'asked' })
+    assert.equal((await card('줄 뒤 서버로')).content.pcLine ?? null, null)
+  } finally { release() }
+  assert.equal((await a).where.kind, 'local')
+})
+
 // this PC's own setting, as the desktop app reports it with its runner settings (caps.prefs — desktop/src/settings.js runnerPrefs)
 const setPc = (prefs) => H.receive(pcLink(), { type: 'caps', prefs: { enabled: true, ...prefs } })
 
@@ -441,7 +604,7 @@ test('이어진 PC 의 브라우저가 거듭 열리지 않으면 3번까지만 
       : { type: 'browser-reply', id: m.id, ok: true, value: m.op === 'navigate' ? { ok: true, partial: false, ms: 5 } : m.op === 'open' ? { shown: false } : null, at }
     setImmediate(() => H.receive(link, reply))
   }
-  link = await H.open({ send: (text) => answer(JSON.parse(text)), close: () => {} }, { type: 'hello', token: tok, caps: { browser: true }, prefs: { enabled: true, browser: 'own' } })
+  link = await H.open({ send: (text) => answer(JSON.parse(text)), close: () => {} }, { type: 'hello', token: tok, caps: { browser: true, browserGuard: true }, prefs: { enabled: true, browser: 'own' } })
   const goal = '고장 난 PC 에서'
   scripts[goal] = { i: 0, moves: [['note', { text: '아무거나' }]] }
   const cardOf = async () => (await q(`select id, content from pro_messages where thread_id=$1 and kind='task' and content->>'goal'=$2 order by created_at desc limit 1`, [th, goal]))[0]
@@ -524,4 +687,70 @@ test('사람이 시키지 않은 작업(own: false — 회사 루틴의 자동 �
     assert.match(r.notes.at(-1), /refused: this task runs with nobody watching/)
     assert.ok(!opsSent().some((m) => m.op === 'navigate' && /127\.0\.0\.1/.test(m.args.url)))
   } finally { await setPc({ browser: 'own' }) }
+})
+
+test('PC 의 브라우저는 그 데스크톱이 연결한 Lite 서버의 주소를 열지 않는다 — 이 PC 의 다른 이름으로도, 에이전트는 까닭을 받는다 (데스크톱 0.2.6)', { skip }, async () => {
+  const goal = 'PC 에서 Lite 열기'
+  const r = await run(goal, [
+    ['goto', { url: `${hubUrl}/login` }],
+    ['goto', { url: `${hubUrl.replace('127.0.0.1', 'localhost')}/chat` }],
+    (b) => ['note', { text: `${lastSnap(b).url} | ${b.messages.filter((m) => m.role === 'tool').map((m) => String(m.content)).join(' | ')}` }],
+    ['finish', { summary: '열지 않았어요.' }],
+  ])
+  assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 300))
+  assert.equal(r.where.kind, 'local')
+  const [where, ...told] = r.notes.at(-1).split(' | ')
+  assert.equal(where, `${site.url}/shop`, '페이지는 시작한 사이트 그대로')
+  assert.equal(told.length, 2)
+  for (const t of told) assert.match(t, /^error: could not open .*this browser does not open the Process GPT Lite app/)
+})
+
+// 2026-12-02 06:08 휴대폰 화면(사용자: 「그리고 브라우저 다른탭에서 작업하는건지 화면에 기존 노트북 엘엠 화면이고 작업은 유튜브에서 작업중이라고
+// 나온다. 화면 캡쳐가 다은탭을 보여주는건가?」): 앞 작업이 남긴 페이지에서 사람이 「이 PC에서 보기」로 본 창을 내려 둔 채, 다음 작업이 다른 사이트로
+// 갔다. 그 창은 그리지 않았고 카드는 앞 페이지를 보였다. 이제 카드의 화면 · 끝난 카드의 마지막 화면은 그 작업의 페이지다.
+test('앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창: 다음 작업이 다른 사이트로 가면 카드의 화면과 마지막 화면은 그 사이트 — 앞 페이지의 그림은 그 작업 카드로 오지 않는다', { skip }, async () => {
+  const colorOf = (b64) => {
+    const img = jpegjs.decode(Buffer.from(String(b64), 'base64'), { useTArray: true })
+    const o = (Math.floor(img.height * 0.6) * img.width + Math.floor(img.width / 2)) * 4
+    const [r, g, b] = [img.data[o], img.data[o + 1], img.data[o + 2]]
+    return r > 150 && g < 80 && b < 80 ? 'red' : b > 150 && r < 80 && g < 80 ? 'blue' : 'other'
+  }
+  // the earlier task: on the red page, it ends needing the person (it did nothing) — the page stays on the PC
+  const first = '앞 작업 — 빨간 페이지'
+  const r1 = await run(first, [['finish', { summary: '봤어요.' }]], { startUrl: `${site.url}/red` })
+  assert.equal(r1.state, 'needs_review', JSON.stringify(r1).slice(0, 300))
+  const c1 = await card(first)
+  assert.equal(c1.content.pcKept, true)
+  // the person shows it on the PC from the card and minimizes the window
+  assert.equal(await browser.showOnPc(user, c1.id), true)
+  assert.equal(await pc.window('minimize'), 'minimize')
+  await sleep(600)
+  const frames = []
+  const off = bus.subscribe(user, { writableLength: 0, write(l) { if (l.startsWith('event: browser.frame')) frames.push(JSON.parse(l.split('\ndata: ')[1])); return true } })
+  const from = pc.output().length
+  try {
+    // the next task goes to another site in that tab and works there a few turns
+    const next = '다음 작업 — 파란 페이지'
+    const r2 = await run(next, [['scroll', { dy: 200 }], ['scroll', { dy: -200 }], (b) => ['note', { text: lastSnap(b).title }], ['finish', { summary: '파란 페이지에서 했어요.' }]], { startUrl: `${site.origin2}/blue` })
+    assert.equal(r2.state, 'done', JSON.stringify(r2).slice(0, 300))
+    assert.equal(r2.where.kind, 'local')
+    assert.deepEqual(r2.notes, ['이 작업의 페이지'])
+    const c2 = await card(next)
+    const mine = frames.filter((f) => f.taskId === c2.id)
+    const pics = mine.filter((f) => f.data)
+    assert.ok(pics.length >= 1, `이 작업 카드의 그림 ${pics.length}장`)
+    // every picture under the blue page's address is blue; the last picture of the card is blue
+    const wrong = pics.filter((f) => f.url.endsWith('/blue') && colorOf(f.data) !== 'blue')
+    assert.equal(wrong.length, 0, `파란 페이지 주소로 온 다른 그림 ${wrong.length}장: ${wrong.map((f) => colorOf(f.data)).join(' ')}`)
+    assert.equal(colorOf(pics.at(-1).data), 'blue', '카드의 마지막 그림')
+    assert.ok(c2.content.shot, '끝난 카드에 마지막 화면')
+    assert.equal(colorOf(c2.content.shot), 'blue', '끝난 카드의 마지막 화면은 파란 페이지')
+    // (desktop 0.2.13: the next task does not work in the window the person minimized — it goes on in a fresh hidden tab, which draws:
+    // no capture needed — 2026-12-02 측정, desktop/src/browser/host.js begin)
+    assert.match(pc.output().slice(from), /was shown on this PC and nobody sees it now .*: the task goes on in a fresh hidden tab/, '내려 둔 창 대신 새 숨은 탭(이 PC 의 로그)')
+  } finally {
+    off()
+    await pc.window('restore').catch(() => {})
+    await browser.showOnPc(user, null, false).catch(() => {})
+  }
 })

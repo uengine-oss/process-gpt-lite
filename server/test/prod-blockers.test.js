@@ -92,10 +92,13 @@ test("임베딩 없음(PRO_EMBED_URL=''): 자동 참고 · 같은 요청 알아�
   assert.ok(Date.now() - t0 < 200)
 })
 
-test('시나리오 정책: 팀 맥락 참고(context.access)만 시나리오와 상관없다', async () => {
+test('시나리오 정책: 팀 맥락 참고(context.access)와 브라우저 작업 승인(browser.approval)만 시나리오와 상관없다', async () => {
   const { isScenarioPolicy } = await import('../lib/policy/pdp.js')
   const { CATALOG } = await import('../lib/policy/catalog.js')
   const kept = CATALOG.filter((s) => !isScenarioPolicy(s)).map((s) => s.id)
-  assert.ok(kept.length >= 3 && kept.every((id) => id.startsWith('context-')))
+  assert.ok(kept.filter((id) => id.startsWith('context-')).length >= 3)
+  // (the browser agent's guardrail items — lib/policy/guardrails.js, 2026-12-02)
+  assert.deepEqual(kept.filter((id) => !id.startsWith('context-')).sort(), ['browser-as-person', 'browser-ask-irreversible', 'browser-ask-payment', 'browser-ask-publish', 'browser-ask-send', 'browser-ask-unclear', 'browser-asked-work', 'browser-leave-rule-sites'])
+  assert.ok(isScenarioPolicy(CATALOG.find((s) => s.id === 'payment-approval')), '결제 시나리오(browser.payment)는 시나리오 정책')
   assert.ok(isScenarioPolicy(CATALOG.find((s) => s.id === 'mail-external')))
 })
