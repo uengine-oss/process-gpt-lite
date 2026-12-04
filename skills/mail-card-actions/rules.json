@@ -10,7 +10,6 @@
     "judgeChars": 800,
     "mentionChars": 4000,
     "knownMails": 8,
-    "knownFiles": 5,
     "knownCases": 5,
     "personalDomains": [
       "gmail.com",

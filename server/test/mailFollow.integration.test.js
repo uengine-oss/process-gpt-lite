@@ -240,9 +240,10 @@ test('MF-I-01 「이 회사 알아보기」: 에이전트 턴에 메일 맥락�
   const sent = await poll(() => agent.bodies.find((b) => b.conversation_id === conv))
   assert.ok(sent, '에이전트가 불렸다')
   const msg = sent.message
-  // (the task line names the domain only; the name and the subject are in the data block)
-  assert.match(msg, /^아래 메일을 보낸 분의 회사를 알아봐 주세요\(메일 도메인: haneul-data\.example\)\./)
-  assert.ok(!msg.split('\n')[0].includes('윤서진'))
+  // (the task line holds nothing the sender wrote — not the domain either; their name, address and the subject are in the data block)
+  assert.match(msg, /^아래 메일을 보낸 분의 회사를 알아봐 주세요\. 회사의 메일 도메인은 아래 「받은 메일」의 보낸 사람 주소에 있어요\./)
+  const taskPart = msg.slice(0, msg.indexOf('[받은 메일 — 자료]'))
+  assert.ok(!taskPart.includes('윤서진') && !taskPart.includes('haneul-data'))
   assert.match(msg, /- 보낸 사람: 윤서진 <seojin@haneul-data\.example>/)
   assert.match(msg, /- 제목: 데이터 이전 협업 제안드립니다/)
   assert.match(msg, /- 받은 때: 2026-11-24 10:10/)
@@ -292,9 +293,11 @@ test('MF-I-01 「이 회사 알아보기」: 에이전트 턴에 메일 맥락�
   const ans = msgs.find((m) => m.role === 'agent')
   assert.equal(ans.content.context.conversationId, conv)
   assert.match(ans.content.text, /하늘데이터는 데이터 이전/)
+  // its row: the title (the action and the domain) and no answer — the router and the person's other turns read it
   const [ctx] = await q('select title, summary from context_threads where tenant_id=$1 and user_id=$2 and conversation_id=$3', [config.tenantId, u.id, conv])
   assert.equal(ctx.title, 'haneul-data.example 알아보기')
-  assert.match(ctx.summary, /최근 답: # haneul-data\.example 알아보기/)
+  assert.equal(ctx.summary, '최근 요청: haneul-data.example 알아보기\n최근 답: ')
+  assert.ok(!ctx.summary.includes('윤서진') && !ctx.summary.includes('하늘데이터는'))
   // pressed again: the same result, no second turn
   const n = agent.bodies.length
   const again = await call(u, 'POST', `/actions/${a.id}/follow/research`, {})
@@ -348,6 +351,7 @@ test('인스턴스에 이어진 메일: 그 인스턴스 방의 따로 된 대�
   const f = await (await import('../lib/folders/service.js')).folderById(folder.id)
   const text = (await G.show(f.repo_path, f.default_branch, done.folder.path)).toString('utf8')
   assert.match(text, /하늘데이터는 데이터 이전/)
+  assert.match(text, /^> \[자료\] 받은 메일을 읽고 「이 회사 알아보기」로 만든 결과예요\./, '자료라고 적은 줄이 먼저')
   assert.match(text, /- 메일: 「데이터 이전 협업 제안드립니다」 · 윤서진/)
   // the instance's next steps read it with the mails
   const sc = await W.stepContext(instId)
@@ -393,6 +397,7 @@ test('MF-I-02 할 일마다 그 일에 필요한 도구만: 회사 에이전트�
     assert.ok(got.hide.tools.includes('slack_post_message') && got.hide.tools.includes('calendar_create_event'), `${key}: 이름으로 숨길 도구`)
     assert.ok(got.hide.tools.includes('request_human_input'), `${key}: 사람에게 묻는 도구`)
     assert.equal(MF.followKeyOf(got.pin.conversationId), key, `${key}: 그 일의 대화`)
+    assert.equal(got.hide.conv, got.pin.conversationId, `${key}: 그 대화의 목록 — 턴이 다시 읽지 않는다`)
     assert.equal(got.background, true)
     const t = got.text
     assert.ok(t.includes('<<<받은 메일 feed0123beef\n') && t.includes('\n받은 메일 끝 feed0123beef>>>'), key)

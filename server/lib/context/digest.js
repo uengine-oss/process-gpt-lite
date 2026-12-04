@@ -6,6 +6,7 @@ import { config } from '../../config.js'
 import { chatJson } from '../llm.js'
 import { vectors, cosine } from './embed.js'
 import { turnsOf } from './items.js'
+import { followKeyOf, FOLLOW_CONV_SQL } from '../followConv.js'
 import { scanOwner } from './sensitive.js'
 
 export const WORK_KINDS = ['조사', '문서 작성', '분석·계산', '코드', '회의 준비', '메일·연락', '기타']
@@ -80,7 +81,9 @@ export function echoes(gist, prompt) {
 
 
 // 맥락 하나의 요약을 만든다(회사 게이트웨이 모델 한 번). 실패하면 요약은 비우고 유형 이름은 규칙으로.
+// (메일 후속 작업의 대화는 요약하지 않는다 — 맥락이 아니다: items.js contextRows)
 export async function buildDigest(owner, conv) {
+  if (followKeyOf(conv)) return null
   const [t] = await q(`select title, created_at, updated_at from context_threads where tenant_id = $1 and user_id = $2 and conversation_id = $3`, [T(), owner, conv])
   if (!t) return null
   const turns = await turnsOf(owner, conv, { since: new Date(new Date(t.created_at).getTime() - 60000), limit: 200 })
@@ -144,13 +147,14 @@ export async function staleDigests({ owners = null, limit = 40 } = {}) {
   return q(`select t.user_id as owner, t.conversation_id as conv from context_threads t
       left join pro_context_digests d on d.tenant_id = t.tenant_id and d.user_id::text = t.user_id and d.conversation_id = t.conversation_id
       join pro_sharing_rules r on r.tenant_id = t.tenant_id and r.user_id::text = t.user_id
-      where t.tenant_id = $1 and (d.built_at is null or d.built_at < t.updated_at) ${owners ? 'and t.user_id = any($2::text[])' : ''}
+      where t.tenant_id = $1 and (d.built_at is null or d.built_at < t.updated_at) and t.conversation_id !~ '${FOLLOW_CONV_SQL}' ${owners ? 'and t.user_id = any($2::text[])' : ''}
       order by t.updated_at desc limit ${Number(limit)}`, owners ? [T(), owners] : [T()])
 }
 
 // 턴이 끝나면 그 맥락의 요약을 곧 다시 만든다(같은 맥락은 한 번으로 모은다). 팀 맥락 공유를 쓰는 사람(규칙 행이 있는 사람)만
 const soon = new Map()
 export function rebuildSoon(owner, conv, ms = 20000) {
+  if (followKeyOf(conv)) return
   const k = `${T()}:${owner}:${conv}`
   clearTimeout(soon.get(k))
   const tenant = T()

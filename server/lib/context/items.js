@@ -5,6 +5,7 @@ import { q } from '../supa.js'
 import { config } from '../../config.js'
 import { orgOf, relation, personName } from './org.js'
 import { depthOf, atLeast } from './visibility.js'
+import { followKeyOf } from '../followConv.js'
 
 export class ContextError extends Error { constructor(status, msg) { super(msg); this.status = status } }
 const T = () => config.tenantId
@@ -15,8 +16,10 @@ export async function viewerOf(me, via = 'jwt') {
 }
 
 // 등급: 맥락별 행 → 없으면 주인의 기본 등급(규칙 행) → 규칙 행도 없으면 private(이 기능 전 사용자는 그대로)
-export async function contextRows({ owners = null, convs = null } = {}) {
-  const rows = await q(`select t.user_id as owner, t.conversation_id as id, t.title, t.turns, t.created_at, t.updated_at,
+// 메일 후속 작업의 대화(lib/followConv.js)는 맥락이 아니다: 받은 메일을 읽은 대화라, 그 일의 도구 목록 없이 도는 다른 턴(자동 참고 ·
+// 같은 요청 알아보기 · 팀 활동 · 요약)에 쓰이지 않게 여기서 뺀다. deps.q: 시험
+export async function contextRows({ owners = null, convs = null } = {}, { q: qq = q } = {}) {
+  const rows = await qq(`select t.user_id as owner, t.conversation_id as id, t.title, t.turns, t.created_at, t.updated_at,
         s.visibility, s.reach, s.sensitive, coalesce(s.purpose, '') as purpose, s.sensitive_dismissed_at as dismissed_at,
         r.default_visibility, r.default_reach,
         d.summary, d.decisions, d.questions, d.kinds, d.prompt_types, d.built_at
@@ -26,7 +29,7 @@ export async function contextRows({ owners = null, convs = null } = {}) {
       left join pro_context_digests d on d.tenant_id = t.tenant_id and d.user_id::text = t.user_id and d.conversation_id = t.conversation_id
       where t.tenant_id = $1 ${owners ? 'and t.user_id = any($2::text[])' : ''} ${convs ? `and t.conversation_id = any($${owners ? 3 : 2}::text[])` : ''}
       order by t.updated_at desc`, [T(), ...(owners ? [owners] : []), ...(convs ? [convs] : [])])
-  return rows.map((r) => ({ ...r, owner: String(r.owner),
+  return rows.filter((r) => !followKeyOf(r.id)).map((r) => ({ ...r, owner: String(r.owner),
     visibility: r.visibility || (r.default_visibility ? r.default_visibility : 'private'),
     reach: r.reach || r.default_reach || 'team', sensitive: r.sensitive || 'none', shared_row: !!r.visibility }))
 }
