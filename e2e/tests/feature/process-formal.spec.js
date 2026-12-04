@@ -1105,9 +1105,11 @@ test('F-PO-38 병목 보기의 열은 등고선 같은 색 띠 — 지도 · BPM
   await expect(tab.locator('[data-testid=bpmn-flow-badge][data-kind=bott]:visible')).toHaveCount(1)
   await calm(page)
   const bb = await task('견적서 작성').locator('.djs-visual > rect').first().boundingBox(), bc = await task('요청 접수').locator('.djs-visual > rect').first().boundingBox()
-  expect(warm(await pixel(page, bb.x + 8, bb.y + 8)), `BPMN 견적서 작성 상자 안 ${await pixel(page, bb.x + 8, bb.y + 8)}`).toBe(true)
+  // inside a box, its lower left: the top left holds the user task's person mark (bpmn-js draws it there — a dark icon, not the box)
+  const inside = (b) => [b.x + 10, b.y + b.height - 10]
+  expect(warm(await pixel(page, ...inside(bb))), `BPMN 견적서 작성 상자 안 ${await pixel(page, ...inside(bb))}`).toBe(true)
   expect(warm(await pixel(page, bb.x + bb.width / 2, bb.y - 8)), 'BPMN 견적서 작성 위 둘레').toBe(true)
-  expect(warm(await pixel(page, bc.x + 8, bc.y + 8)), `BPMN 요청 접수 상자 안 ${await pixel(page, bc.x + 8, bc.y + 8)}`).toBe(false)
+  expect(warm(await pixel(page, ...inside(bc))), `BPMN 요청 접수 상자 안 ${await pixel(page, ...inside(bc))}`).toBe(false)
   await shot(page, '1280-38-bpmn-heat-contour')
   // 시뮬레이션이 칠하는 동안은 띠도 쉬고, 닫으면 돌아온다
   await page.getByTestId('onto-bpmn-sim').click()
@@ -1131,9 +1133,12 @@ test('F-PO-38 병목 보기의 열은 등고선 같은 색 띠 — 지도 · BPM
   expect(await bg('견적서 작성')).toMatch(/radial-gradient\(.*rgba\(234, 67, 53, 0\.85\) 0%, rgba\(251, 140, 0, 0\.75\) 25%/)
   expect(await bg('고객 회신')).toMatch(/radial-gradient\(.*rgba\(76, 175, 80, 0\.45\) 0%, rgba\(76, 175, 80, 0\) 100%\)/)
   await expect(step('견적서 작성')).toHaveAttribute('data-mark', 'bott')
-  await step('견적서 작성').scrollIntoViewIfNeeded()
+  // the 병목 보기 sheet stays open over the bottom of the screen: scroll the lane list up above it (as F-PO-33) — scrollIntoViewIfNeeded
+  // leaves the button where it already is, under the sheet, and the pixel read is the sheet's
+  await phone.getByTestId('onto-bpmn-tab').getByTestId('onto-flow-legend').evaluate((el) => el.scrollIntoView({ block: 'start' }))
   await calm(phone)
   const sb = await step('견적서 작성').boundingBox()
+  expect(sb.y + sb.height, '견적서 작성 단추가 시트 위에 보인다').toBeLessThanOrEqual((await phone.locator('aside.side.sheet').boundingBox()).y)
   expect(warm(await pixel(phone, sb.x + sb.width / 2, sb.y + 4)), '단추 가운데 위쪽').toBe(true)
   expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   await shot(phone, '390-38-bpmn-heat-contour')
