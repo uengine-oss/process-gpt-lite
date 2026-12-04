@@ -13,7 +13,7 @@ const SECRET_SELECTOR = 'input[type=password], [data-pro-secret], input[autocomp
 
 const IS_SECRET_JS = (e, sel) => e.matches(sel) || /card.?(no|num)|cardnumber|cvc|cvv|csc|otp/i.test(`${e.name} ${e.id}`)
 
-const DESCRIBE_JS = (e) => {
+const DESCRIBE_JS = (e, o) => {
   const tag = e.tagName.toLowerCase()
   const field = tag === 'input' || tag === 'textarea' || tag === 'select' || e.isContentEditable
   const auto = e.autocomplete || ''
@@ -45,6 +45,7 @@ const DESCRIBE_JS = (e) => {
       // (hidden by opacity or visibility too — words the page does not show are not around it: confirmation review 2026-12-04; the older
       // names of the same checks for an older Chromium)
       if (!v || (p && p.checkVisibility && !p.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true }))) continue
+      if (o && o.noEditable && p && p.isContentEditable) continue
       out.push(v)
       n += v.length + 1
     }

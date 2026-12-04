@@ -829,3 +829,17 @@ test('local: 이 PC 에 보였다가 내려 둔 창에서 다음 작업이 시�
     await rd.begin()
   }
 })
+
+// What a press of the person's lands on, read before it is pressed (PageDriver.pressedAt — the project's browser habits, lib/browser.js
+// noteShown): whether the page is a sign-in page by its structure (SIGN_IN_JS — confirmation review 2026-12-04: login.microsoftonline.com's
+// account picker, an Okta code page, a site's own sign-in form all passed a list of hosts) and the page's title now. The server's browser only:
+// the PC's does not tell what is under a point
+test('server: 누르기 전에 읽기(pressedAt) — 로그인 화면인지 페이지의 구조로(감춘 아이디 칸 · 코드 칸 · 같은 페이지의 로그인 폼) · 지금 페이지의 제목', async () => {
+  for (const [p, text, signIn, title] of [['/dialog', '지우기', false, '대화 상자'], ['/picker', '김가나 gana@example.com', true, '계정 고르기'],
+    ['/otp', 'Verify', true, '코드 확인'], ['/ownsignin', '다음', true, '가상 노트 시작']]) {
+    assert.equal((await sd.navigate(`${site.url}${p}`)).ok, true, p)
+    const b = await sd.box(el(await sd.look(), text))
+    const got = await sd.pressedAt(b.x / b.w, b.y / b.h)
+    assert.deepEqual([got?.name, got?.signIn, got?.pageTitle], [text, signIn, title], p)
+  }
+})
