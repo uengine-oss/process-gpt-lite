@@ -887,10 +887,11 @@ test('PM-I-14 비공개 카드는 그 사람의 것: 참여자의 Gmail 첨부�
   assert.equal(await FC.cardFor(meOf(SEO), card.id), null)
 
   // 주인의 비공개 카드가 함께 쓰는 방에: 주인에게만 가고, 참여자의 화면 · 열기에는 없다
-  const evBefore = (await events(TAEO.id, 'message')).length
+  // (by the bus's own count: a person's buffer keeps their last 200 events only — lib/bus.js KEEP)
+  const evBefore = bus.lastSeq()
   const own = await ST.addMessage(SEO.id, t.id, 'agent', 'file', { name: '내 메일 첨부.pdf', private: { key: P.gmailKey({ tenant: T, userId: SEO.id, messageId: 'own1', sha: 'a'.repeat(64) }, 'x.pdf'), owner: SEO.id } })
   const shared = await ST.addMessage(SEO.id, t.id, 'agent', 'text', { text: '견적서를 정리했어요.' })
-  const taeoSaw = (await events(TAEO.id, 'message')).slice(evBefore).map((e) => e.data.id)
+  const taeoSaw = (await bus.poll(TAEO.id, evBefore, 0)).filter((e) => e.type === 'message').map((e) => e.data.id)
   assert.ok(taeoSaw.includes(shared.id), '보통 줄은 모두에게')
   assert.equal(taeoSaw.includes(own.id), false, '남의 비공개 카드는 가지 않는다')
   assert.ok((await events(SEO.id, 'message')).some((e) => e.data.id === own.id))
