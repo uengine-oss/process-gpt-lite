@@ -120,10 +120,10 @@ test('BPMN 에 칠할 것(flowOnBpmn): 일은 요소 id 로 fl-*, 흔한 길의 
   assert.deepEqual(flowOnBpmn(null, { tasks: TASKS, elements: ELEMENTS }).markers, {})
 })
 
-test('휴대폰의 단계 단추(stepChip): 지도의 꼬리표, 없으면 보통 시간', () => {
+test('휴대폰의 단계 단추(stepChip): 지도의 꼬리표, 없으면 보통 시간 — 바탕의 열(glow)도 함께', () => {
   const h = flowHeat(FLOW)
-  assert.deepEqual({ ...stepChip(h, '견적서 작성'), title: '' }, { mark: 'bott', text: '병목 · 할 일 6', kind: 'bott', title: '' })
-  assert.deepEqual({ ...stepChip(h, '고객 회신'), title: '' }, { mark: 'calm', text: '보통 1시간', kind: 'time', title: '' })
+  assert.deepEqual({ ...stepChip(h, '견적서 작성'), title: '' }, { mark: 'bott', glow: { v: 1, tone: 'heat' }, text: '병목 · 할 일 6', kind: 'bott', title: '' })
+  assert.deepEqual({ ...stepChip(h, '고객 회신'), title: '' }, { mark: 'calm', glow: { v: 0, tone: 'heat' }, text: '보통 1시간', kind: 'time', title: '' })
   assert.equal(stepChip(h, '없는 일'), null)
   assert.equal(stepChip(null, '견적서 작성'), null)
 })
@@ -181,4 +181,39 @@ test('같은 그림이면 같은 지문(heatSig): 10초마다 다시 센 같은 
   assert.notEqual(a, heatSig(flowHeat({ ...FLOW, proc: { key: 'process:other' } })))
   assert.notEqual(a, heatSig(flowHeat({ ...FLOW, tasks: FLOW.tasks.map((t) => (t.key === '대표 승인' ? { ...t, wip: 3 } : t)) })))
   assert.equal(heatSig(null), '')
+})
+
+// 2026-12-04 「기존의 히트맵은 등고선 같은 색상 스타일이었는데.. 그게 좀더 멋있었어..」 — 칠의 뜻(marks · 꼬리표)은 그대로, 열은 개선 화면의
+// 열지도처럼 등고선 같은 색 띠(lib/heatGlow.js)로: 일마다 v(0~1) · tone 을 지도 · BPMN · 휴대폰이 함께 쓴다
+test('열(glow): 병목만 빨간 가운데(v 1), 나머지는 우리 쪽 일의 가장 많은 할 일에 견준 몫(빨강 아래로), 바깥 대기는 회색(tone out)', () => {
+  const h = flowHeat(FLOW)
+  assert.deepEqual(Object.fromEntries(h.glow), {
+    '견적서 작성': { v: 1, tone: 'heat' },
+    '대표 승인': { v: 0.33, tone: 'heat' }, // 2 / 6
+    '자료 조사': { v: 0, tone: 'heat' },
+    '고객 확인': { v: 0.5, tone: 'out' }, // 3 / 6 — 견줄 몫은 우리 쪽 일(바깥은 빼고)
+    '요청 접수': { v: 0, tone: 'heat' },
+    '고객 회신': { v: 0, tone: 'heat' },
+  })
+  // 병목이 아닌 일은 할 일이 병목만큼 많아도 빨간 가운데(0.8 이상)에 닿지 않는다 — 가장 뜨거운 띠는 병목의 것
+  const tie = flowHeat({ ...FLOW, tasks: FLOW.tasks.map((t) => (t.key === '대표 승인' ? { ...t, wip: 6 } : t)) })
+  assert.equal(tie.glow.get('대표 승인').v, 0.79)
+  assert.equal(tie.steps.get('대표 승인').glow.v, 0.79, '단계마다의 것(steps)에도 같은 열')
+  // 할 일이 하나도 없으면 모두 초록(v 0) — 병목만 그대로
+  const none = flowHeat({ ...FLOW, tasks: FLOW.tasks.map((t) => (t.key === '견적서 작성' ? t : { ...t, wip: 0 })) })
+  assert.equal(none.glow.get('대표 승인').v, 0)
+  assert.equal(flowHeat(null).glow.size, 0)
+})
+
+test('열을 BPMN 요소 id 로(flowOnBpmn heat): 그림에 있는 일만, 지문(heatSig)은 열이 바뀌면 바뀐다', () => {
+  const p = flowOnBpmn(flowHeat(FLOW), { tasks: TASKS, elements: ELEMENTS })
+  assert.deepEqual(p.heat, {
+    t_drf: { v: 1, tone: 'heat' }, t_ceo: { v: 0.33, tone: 'heat' }, t_res: { v: 0, tone: 'heat' }, t_rcv: { v: 0, tone: 'heat' }, t_rep: { v: 0, tone: 'heat' },
+  })
+  assert.equal(p.heat.t_fin, undefined, '셈에 없는 일(재무 검토)은 띠가 없다')
+  assert.deepEqual(flowOnBpmn(null, { tasks: TASKS, elements: ELEMENTS }).heat, {})
+  // 꼬리표 · 칠은 같고 열만 다른 그림 — 다시 그린다
+  const base = flowHeat(FLOW)
+  const shifted = { ...base, steps: new Map([...base.steps].map(([k, st]) => [k, k === '대표 승인' ? { ...st, glow: { v: 0.5, tone: 'heat' } } : st])) }
+  assert.notEqual(heatSig(shifted), heatSig(base))
 })

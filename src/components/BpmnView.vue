@@ -1,11 +1,12 @@
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount, useId } from 'vue'
 import NavigatedViewer from 'bpmn-js/lib/NavigatedViewer'
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
 import { api } from '../api.js'
 import { laidOutBpmn } from '../lib/bpmnLayout.js'
 import { bpmnInk } from '../lib/bpmnInk.js'
+import { paintHeatSvg } from '../lib/heatGlow.js'
 
 // Renders the process-gpt designer's stored BPMN, painting each node by its live state.
 // The stored layout is redone with Process GPT's automatic layout first (src/lib/bpmn-auto-layout): lanes per role,
@@ -32,6 +33,9 @@ import { bpmnInk } from '../lib/bpmnInk.js'
 //     do not cover the steps. testid · kind: the badge's data-testid (else bpmn-badge) and data-kind — a 병목 보기 tag is bpmn-flow-badge;
 //     position: where it sits on its element (diagram-js overlay position — else a lane's top left · a step's top)
 //   ready's elements: a sequence flow also carries its ends (source · target element ids)
+//   heat: {elementId: {v: 0..1, tone: 'heat' | 'out'}} — the 병목 보기's heat as the improve page's heat map draws it (lib/heatGlow.js:
+//     contour-like bands, red core → orange → yellow → lime → green, wider and softer the hotter), on a layer under the diagram so the step
+//     boxes and their names stay on top; a glowing step's box is see-through (heat-glow) so its band shows in it
 //   fill: the box keeps the given height (a tab the diagram fills) instead of shrinking to the diagram
 //   ready emits the drawn elements [{id, type, name}] (the tab finds its lanes' elements by them)
 //   minZoom: a long flow fitted to the box shrinks its labels past reading (rec-1815 at 1280: 12 steps → 0.45, step names ~5px): below this
@@ -44,6 +48,7 @@ const props = defineProps({
   pickable: Boolean, badges: { type: Object, default: null }, fill: Boolean,
   minZoom: { type: Number, default: 0 }, labelSize: { type: Number, default: 0 },
   noBig: Boolean, // the page has its own full screen (the process map): no 「크게 보기」 of this view's own
+  heat: { type: Object, default: null },
 })
 const emit = defineEmits(['failed', 'ready', 'loaded', 'pick'])
 const host = ref(null)
@@ -83,8 +88,29 @@ function paint() {
     painted.set(id, set)
   }
   decorate()
+  drawHeat()
   drawBadges()
   reveal()
+}
+// the heat bands under the diagram (a layer below the elements' — diagram-js keeps it through every import; drawn again each paint)
+const uid = `pgl-heat-${useId()}`
+const glowing = new Set()
+let layered = false
+function drawHeat() {
+  if (!viewer) return
+  const canvas = viewer.get('canvas'), reg = viewer.get('elementRegistry')
+  const items = []
+  for (const [id, h] of Object.entries(props.heat || {})) {
+    const el = reg.get(id)
+    if (!el || el.waypoints || !h || !Number.isFinite(h.v)) continue
+    items.push({ id, x: el.x, y: el.y, width: el.width, height: el.height, v: h.v, tone: h.tone })
+  }
+  if (!items.length && !layered) return
+  layered = true
+  paintHeatSvg(canvas.getLayer('pgl-heat', -1), items, uid, 'bpmn-heat-glow')
+  const now = new Set(items.map((i) => i.id))
+  for (const id of glowing) if (!now.has(id)) { if (reg.get(id)) canvas.removeMarker(id, 'heat-glow'); glowing.delete(id) }
+  for (const id of now) if (!glowing.has(id)) { canvas.addMarker(id, 'heat-glow'); glowing.add(id) }
 }
 // (a readable scale cut the flow: the step a simulation is on is kept in view)
 function reveal() {
@@ -206,7 +232,7 @@ async function load() {
     if (gone || my !== seq) return
     await viewer.importXML(laid)
     if (gone || my !== seq) return
-    painted.clear(); titled.clear()
+    painted.clear(); titled.clear(); glowing.clear()
     // size the box to the diagram's aspect so wide flows are not shrunk to a sliver (not while 크게 보기: the box left behind keeps its place;
     // a given diagram: as drawn at its fitted scale, which fit-viewport never takes past 1)
     const inner = viewer.get('canvas').viewbox().inner
@@ -234,7 +260,7 @@ onMounted(() => {
 let gone = false
 onBeforeUnmount(() => { gone = true; viewer?.destroy() })
 watch(() => props.steps.map((s) => s.state + s.mine).join(), paint)
-watch(() => [props.markers, props.attrs], paint, { deep: true })
+watch(() => [props.markers, props.attrs, props.heat], paint, { deep: true })
 watch(() => props.badges, drawBadges, { deep: true })
 // a tab the diagram fills follows the tab's height
 watch(() => props.height, (v) => { if (props.fill && !big.value) { h.value = v; setTimeout(fit, 380) } })
@@ -348,14 +374,18 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
 .host :deep(.pgl-badge .c.mode) { background: color-mix(in srgb, #7c3aed 16%, var(--regular-solid-bg)); }
 .host :deep(.pgl-badge .c.folders) { color: var(--text-secondary); }
 .host :deep(.pgl-badge.warn .c.who) { color: #fff; background: #e8590c; box-shadow: none; }
-/* 병목 보기 on the BPMN tab (ontology/flowBpmn.js): the map's colours (MapGraph.vue mk-bott · heat · agent · out, its hot ways · tags) */
-.host :deep(.djs-shape.cs-fl-heat1 .djs-visual > rect) { fill: color-mix(in srgb, #e8590c 9%, var(--regular-solid-bg)) !important; stroke: #e8590c !important; stroke-width: 1.6px !important; }
-.host :deep(.djs-shape.cs-fl-heat2 .djs-visual > rect) { fill: color-mix(in srgb, #e8590c 20%, var(--regular-solid-bg)) !important; stroke: #e8590c !important; stroke-width: 2.2px !important; }
-.host :deep(.djs-shape.cs-fl-heat3 .djs-visual > rect) { fill: color-mix(in srgb, #e8590c 32%, var(--regular-solid-bg)) !important; stroke: #e8590c !important; stroke-width: 2.8px !important; }
-.host :deep(.djs-shape.cs-fl-bott .djs-visual > rect) { fill: color-mix(in srgb, #d6336c 30%, var(--regular-solid-bg)) !important; stroke: #d6336c !important; stroke-width: 4.5px !important; }
+/* 병목 보기 on the BPMN tab (ontology/flowBpmn.js): the heat is the contour-like bands under each step (drawHeat — lib/heatGlow.js, the
+   improve page's heat map); a glowing step's box lets its band through (heat-glow) and its edge says what the step is, as on the map
+   (MapGraph.vue mk-bott · heat · agent · out): the bottleneck a thick rose edge, a step with open items orange, an agent's step dashed green,
+   an outside role's dotted grey */
+.host :deep(.djs-shape.heat-glow .djs-visual > rect) { fill: color-mix(in srgb, var(--regular-solid-bg) 50%, transparent) !important; }
+.host :deep(.djs-shape.cs-fl-heat1 .djs-visual > rect) { stroke: #e8590c !important; stroke-width: 1.6px !important; }
+.host :deep(.djs-shape.cs-fl-heat2 .djs-visual > rect) { stroke: #e8590c !important; stroke-width: 2.2px !important; }
+.host :deep(.djs-shape.cs-fl-heat3 .djs-visual > rect) { stroke: #e8590c !important; stroke-width: 2.8px !important; }
+.host :deep(.djs-shape.cs-fl-bott .djs-visual > rect) { stroke: #d6336c !important; stroke-width: 4.5px !important; }
 .host :deep(.djs-shape.cs-fl-bott .djs-visual text) { font-weight: 800; }
-.host :deep(.djs-shape.cs-fl-agent .djs-visual > rect) { fill: color-mix(in srgb, #2f9e6e 14%, var(--regular-solid-bg)) !important; stroke: #2f9e6e !important; stroke-width: 1.8px !important; stroke-dasharray: 5 3; }
-.host :deep(.djs-shape.cs-fl-out .djs-visual > rect) { fill: color-mix(in srgb, var(--text-primary) 4%, var(--regular-solid-bg)) !important; stroke: var(--text-tertiary) !important; stroke-width: 1.5px !important; stroke-dasharray: 2 3; }
+.host :deep(.djs-shape.cs-fl-agent .djs-visual > rect) { stroke: #2f9e6e !important; stroke-width: 1.8px !important; stroke-dasharray: 5 3; }
+.host :deep(.djs-shape.cs-fl-out .djs-visual > rect) { stroke: var(--text-tertiary) !important; stroke-width: 1.5px !important; stroke-dasharray: 2 3; }
 .host :deep(.djs-shape.cs-fl-calm .djs-visual > rect) { stroke-width: 1.2px !important; }
 /* a coloured step keeps its colour when picked: a glow shows the pick (as on the map) */
 .host :deep(.djs-shape.cs-picked[class*='cs-fl-'] .djs-visual > rect) { filter: drop-shadow(0 0 3px var(--color-info)) drop-shadow(0 0 1px var(--color-info)); }
