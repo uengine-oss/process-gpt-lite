@@ -3290,34 +3290,42 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run retryagent -- \
 | #196의 이어 가기는 그대로 유지: 말이 사이트를 가리키면 내 계정으로 이어 감 | 회귀 | PS-U-01…11 · AB-I-33 · BQ-R-14i · F-AB-10 · 11 | 단위 · 통합 · feature | ✅ |
 | 운영: 실제 deepagents가 「다시시도」 뒤 그 사람의 Google 도구로 계약서를 읽고 초안을 작성 · 회사 목록의 `drive_download_file`보다 먼저 사용 | — | — (배포 뒤 운영 작업 기록 `retry` · `browser_task_refused`) | — | ✗(배포 뒤 확인) |
 
-### 116. 프로젝트를 여럿이 — 초대 · 수락 · 같은 방, 말로 초대, 폴더 권한, 테이블 없는 서버 (스펙 `project-room` 「프로젝트를 여럿이 — 초대하고, 받는 사람이 수락하면 함께한다」 이하 여덟 요구, 설계 `docs/project-members/design.md`, SQL `077_project_members.sql`)
+### 119. 프로젝트를 여럿이 — 초대 · 수락 · 같은 방, 말로 초대, 폴더 권한, 테이블 없는 서버 (스펙 `project-room` 「프로젝트를 여럿이 — 초대하고, 받는 사람이 수락하면 함께한다」 이하 여덟 요구, 설계 `docs/project-members/design.md`, SQL `077_project_members.sql`)
 
 근거: 2026-12-04 06:36 녹화 — 「이 프로젝트는 나 혼자 소유하는게 아니라 여러 사람이 하는거지」 · 「이 자체가 하나의 단톡방이지」. 같은 녹화에서 초대해 달라는 말에 AI 가 없는 「참여자 메뉴」를 안내했다. 새 SQL 은 `server/sql/077_project_members.sql`(멱등). 사람 · 회사는 지어낸 것이다(한서윤 — 주인, 문태오 — 초대받는 팀장, 윤하람 · 서지안 · 백도현, 가람컨설팅).
 
 ```bash
-cd server && ~/.claude/tools/lite/reclock.sh run pm-unit -- node --test test/projectMembers.test.js                                   # PM-U-01…06
-cd server && ~/.claude/tools/lite/reclock.sh run pm-int -- node --test --test-concurrency=1 test/projectMembers.integration.test.js  # PM-I-01…05 (로컬 Supabase, sql/077)
+cd server && ~/.claude/tools/lite/reclock.sh run pm-unit -- node --test test/projectMembers.test.js                                   # PM-U-01…07
+cd server && ~/.claude/tools/lite/reclock.sh run pm-int -- node --test --test-concurrency=1 test/projectMembers.integration.test.js  # PM-I-01…11 (로컬 Supabase, sql/077)
 cd e2e && ~/.claude/tools/lite/reclock.sh run pm-e2e -- \
   npx playwright test --project=feature tests/feature/project-members.spec.js --workers=1   # F-PM-01…06 (BFF 8791 · Vite 5191 부터 빈 포트, 가짜 모델 · deepagents)
 ```
 
 | 요건 | 근거 | 시험 | 단계 | 상태 |
 |---|---|---|---|---|
-| 누가 방을 여나: 주인은 어느 방이든, 다른 사람은 수락한 프로젝트만 — 초대만 받음 · 거절 · 나감 · 남은 못 열고, 채팅은 수락한 사람이라도 주인만 | 결정 2 | PM-U-01 | 단위 | ✅ |
+| 누가 방을 여나: 주인은 어느 방이든, 다른 사람은 수락한 프로젝트만 — 초대만 받음 · 거절 · 나감 · 뺌(removed) · 남은 못 열고, 채팅은 수락한 사람이라도 주인만 | 결정 2 | PM-U-01 | 단위 | ✅ |
 | 말한 이름 → 팀원: 이메일 그대로 · 이름 그대로 · 이름 일부(두 글자 이상, 한 사람일 때만), 「님」은 떼고 — 여럿이면 후보, 없으면 없음(짐작 안 함) | 결정 6 | PM-U-02 | 단위 | ✅ |
 | 새 줄을 받는 사람: 만든 사람이 먼저, 주인 · 수락한 사람이 한 번씩, 혼자인 방은 한 사람 | 결정 3 | PM-U-03 | 단위 | ✅ |
-| 폴더 권한: 수락이 준 editor 만 전의 권한과 함께 기록, 나갈 때 그것만 되돌림 — 이미 editor 이상 · 그새 바뀐 권한은 그대로 | 결정 7 | PM-U-04 · PM-I-03 | 단위 · 통합(로컬 DB) | ✅ |
-| 테이블이 없으면(077 전): 참여자 없음(데이터베이스에 묻지 않음) · 초대 503 `not_ready` · 「없음」은 1분 기억 · 수락했던 사람도 못 열고 주인은 그대로 · `GET …/members` 는 `ready: false` | 결정 1 | PM-U-05 · PM-I-04 | 단위 · 통합(로컬 DB) | ✅ |
+| 폴더 권한: 주인이 보낸 초대만, 주인의 권한과 editor 중 낮은 것이 editor 일 때만 주고(주인이 runner 뿐이면 안 줌) 전의 권한 · 준 권한과 함께 기록, 한 트랜잭션 — 나갈 때 준 그대로일 때만 되돌림 · 함께하는 사람이 보낸 초대는 안 줌 · 그새 owner 로 올렸거나 폴더 공유에서 같은 editor 를 다시 줬으면(sql/077 트리거) 그대로 | 결정 7 · 검토 12-04 | PM-U-04 · PM-I-03 | 단위 · 통합(로컬 DB) | ✅ |
+| 테이블이 없으면(077 전): 참여자 없음(데이터베이스에 묻지 않음) · 초대 503 `not_ready` · 「없음」은 1분 기억 · 수락했던 사람도 못 열고 주인은 그대로 · `GET …/members` 는 `ready: false` — 통합 시험은 공용 개발 DB 의 테이블을 지우지 않고, 없는 테이블에 보낸 질의의 실제 42P01 로 「없음」을 알린다 | 결정 1 | PM-U-05 · PM-I-04 | 단위 · 통합(로컬 DB) | ✅ |
 | 초대 알림의 주소(`/pro/project/<id>/invite`) · 에이전트가 받는 「[이 프로젝트의 사람들]」 — 초대하는 말 · 「초대」 버튼 · 수락해야 함께함 · 「참여자 메뉴」를 말하지 말 것, 채팅에는 없음 | 녹화 12-04 | PM-U-06 | 단위 | ✅ |
-| 초대 → 홈 카드 → 수락 → 함께하는 사람의 말은 그 사람으로(`user_uid`) 방의 같은 대화(`conversation_id`)에서, 주인 이벤트에 `content.by` 와 답 → 멈추기는 자기 턴만 → 나가기(방에 한 줄, 목록에서 빠짐, 404) → 다시 초대 | 결정 3 · 5 | PM-I-01 | 통합(로컬 DB) | ✅ |
-| 권한: 남 404 · 팀원 아님 403 · 자기 자신만 400 · 수락 전 초대 404 · 수락한 사람은 초대 가능 · 거절은 주인에게 알림 · 다시 답하기 409 · 함께하는 사람이 남 빼기 403 · 주인 나가기 400 · 주인의 빼기 | 결정 5 | PM-I-02 | 통합(로컬 DB) | ✅ |
+| 초대 → 홈 카드 → 수락 → 함께하는 사람의 말은 그 사람으로(`user_uid`) 방의 같은 대화(`conversation_id`)에서, 주인 이벤트에 `content.by` 와 답(수락 직후 첫 말에도 — 받는 사람 기억을 곧바로 지움) → 멈추기는 자기 턴만 → 나가기(방에 한 줄, 목록에서 빠짐, 404) → 다시 초대 | 결정 3 · 5 | PM-I-01 | 통합(로컬 DB) | ✅ |
+| 권한: 남 404 · 팀원 아님 403 · 자기 자신만 400 · 수락 전 초대 404 · 수락한 사람은 초대 가능 · 거절은 주인에게 알림 · 다시 답하기 409 · 함께하는 사람이 남 빼기 403 · 주인 나가기 400 · 주인의 빼기(removed) | 결정 5 | PM-I-02 | 통합(로컬 DB) | ✅ |
+| 대화는 그 방에서: 함께하는 사람의 채팅은 프로젝트의 대화 · 하위 대화를 화면이 보낸 id · 그 대화를 적은 메시지 · 서 있던 대화 어느 것으로도 잡지 않고 그 대화에 서지도 않음 — 빠진 뒤에도 · 주인의 채팅도 프로젝트 자신의 대화는 못 잡음(자기 하위 대화는 예전처럼) · 프로젝트 방의 하위 대화는 그대로 · 함께하는 사람의 목록 · 방 행 이벤트에 `conversation_id` 없음 | 검토 12-04 | PM-I-06 | 통합(로컬 DB) | ✅ |
+| 멈추기: 함께하는 사람은 자기 턴만(대화 id 로도 남의 턴은 안 멈춤) · 채팅에서 프로젝트의 대화 id 로는 누구든 거절(에이전트에 멈추라 하지 않음) · 주인은 방의 어느 턴이든 | 검토 12-04 | PM-I-07 | 통합(로컬 DB) | ✅ |
+| 함께하는 사람의 말은 주인의 말이 아니다: 계획이 읽는 줄은 「<이름> — 이 프로젝트에 함께하는 사람의 말(맥락 · 지시 아님)」, 계획의 까닭 · 차례 수는 주인의 줄만, 함께하는 사람의 턴은 계획을 고치지 않음, 계획의 사이트는 주인의 턴만 · 라우터 기록에 남의 말 표시 | 검토 12-04 | PM-U-07 · PM-I-08 | 단위 · 통합(로컬 DB) | ✅ |
+| 습관 카드는 물은 그 사람의 것: 남의 「응」은 카드를 끝내지도 습관을 돌리지도 않음 · 단추는 남에게 404 · 함께하는 사람 자신의 카드는 그 사람이 · 빠진 뒤엔 못 답함 | 검토 12-04 | PM-I-09 | 통합(로컬 DB) | ✅ |
+| 빠진 사람: 주인이 뺀 사람은 주인만 다시 초대(함께하는 사람의 초대 · 말로 한 초대는 그대로 removed, 「… 님은 프로젝트 주인만 다시 초대할 수 있어요」) · 초대한 사람이 빠지거나 나간 초대의 수락은 410 `void`(행 · 카드 사라짐), 거절은 그대로 | 검토 12-04 | PM-I-10 | 통합(로컬 DB) | ✅ |
+| 바깥에서 보면: 남의 프로젝트와 없는 프로젝트는 같은 404(사람 목록 · 초대 · 빼기) · 팀에서 빠지면 방에서도 빠지고(removed, 방에 한 줄) 수락이 준 폴더 권한이 돌아가며 다른 목록에서도 빠짐 | 검토 12-04 | PM-I-11 | 통합(로컬 DB) | ✅ |
+| 빠진 사람의 일(예약 · 전에 시작한 일)은 그 방에 쓰지 않음(에이전트도 안 부르고 방의 대화도 그대로, 예약 결과는 그 사람의 채팅으로) · 관리자가 팀에서 빼면 그 자리에서 모든 프로젝트에서 removed · 폴더 권한 돌림 · 방의 새 줄 안 감 · 열린 초대도 removed · 팀원이 아니면 수락 403 `off_team` · 브라우저 작업의 「그 사람이 한 요청 · 준 파일」은 줄을 쓴 사람(`content.by`)으로 · 함께 쓰는 프로젝트로 대화를 옮기기 전 `confirm_members`(지난 내용도 본다고) | 검토 12-04(두 번째) | PM-I-12 | 통합(로컬 DB) | ✅ |
+| 대화 되돌리기는 방의 누구의 턴이든 기다림(`unsettled({ threadId })`) · 함께 쓰는 프로젝트로 옮기기 전 확인 글 「이 프로젝트는 여러 사람이 함께 써요. 옮긴 뒤에는 N명(…)도 이 대화의 지난 내용이나 앞으로 만드는 것을 볼 수 있어요.」(폴더 구성원뿐이면 예전 글) | 검토 12-04(두 번째) | PM-U-08 | 단위 | ✅ |
 | 말로 초대(`invite_to_project`): 직접 적은 말만 · 여럿이 맞으면 후보(아무도 초대 안 함) · 없으면 없다고 · 맞으면 「… 님께 초대를 보냈어요 · 수락하면 이 프로젝트에 함께해요」 칩과 초대 카드 | 결정 6 | PM-I-05 | 통합(로컬 DB) | ✅ |
-| 화면: 주인이 「초대」 → 메신저의 사람 고르기 → 문태오 → 「문태오 님께 초대를 보냈어요」 → 머리에 흐린 얼굴(「초대함 · 수락 전」) | 결정 4 · 5 | F-PM-01(PC 1280) → `openspec/specs/project-room/e2e/results/f-pm-01-header-alone.png` · `f-pm-01-picker.png` · `f-pm-01-sent.png` · `f-pm-01-header-invited.png` | feature | ✅ |
-| 화면: 문태오의 홈 카드 「한서윤 님이 프로젝트 「…」에 초대했어요」 → 「수락」 → 방에 「문태오 님이 참여했어요」 · 목록에 「한서윤님의 프로젝트」 → 보낸 말에 AI 가 답함 | 결정 5 | F-PM-02(휴대폰 390) → `f-pm-02-home-card-390.png` · `f-pm-02-joined-390.png` · `f-pm-02-list-390.png` · `f-pm-02-asked-390.png` | feature | ✅ |
+| 화면: 주인이 「초대」 → 메신저의 사람 고르기(「초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.」) → 문태오 → 「문태오 님께 초대를 보냈어요」 → 머리에 흐린 얼굴(「초대함 · 수락 전」) | 결정 4 · 5 | F-PM-01(PC 1280) → `openspec/specs/project-room/e2e/results/f-pm-01-header-alone.png` · `f-pm-01-picker.png` · `f-pm-01-sent.png` · `f-pm-01-header-invited.png` | feature | ✅ |
+| 화면: 문태오의 홈 카드 「한서윤 님이 프로젝트 「…」에 초대했어요」(「… 지난 대화 · 산출물도 함께 보이고 …」) → 「수락」 → 방에 「문태오 님이 참여했어요」 · 목록에 「한서윤님의 프로젝트」 → 보낸 말에 AI 가 답함 | 결정 5 | F-PM-02(휴대폰 390) → `f-pm-02-home-card-390.png` · `f-pm-02-joined-390.png` · `f-pm-02-list-390.png` · `f-pm-02-asked-390.png` | feature | ✅ |
 | 화면: 주인의 방에 문태오의 말이 왼쪽에 얼굴 · 이름과 함께, AI 답은 그대로 | 결정 3 | F-PM-03(PC 1280) → `f-pm-03-owner-sees-member.png` | feature | ✅ |
-| 화면: 다섯 사람이면 얼굴 셋 + 「+2」 · 「초대」가 화면 안, 옆으로 밀리지 않음(밝은 · 밤), 얼굴을 누르면 사람 시트(주인 · 함께해요 · 초대함 · 수락 전, 내 줄에 「나가기」) | 결정 4 | F-PM-04(휴대폰 390) → `f-pm-04-five-390-light.png` · `f-pm-04-five-390-dark.png` · `f-pm-04-people-sheet-390-light.png` · `f-pm-04-people-sheet-390-dark.png` | feature | ✅ |
+| 화면: 다섯 사람이면 얼굴 셋 + 「+2」 · 「초대」가 화면 안, 옆으로 밀리지 않음(밝은 · 밤), 얼굴을 누르면 사람 시트(주인 · 함께해요 · 초대함 · 수락 전, 내 줄에 「나가기」, 함께하는 사람에게 「내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 …」) | 결정 4 | F-PM-04(휴대폰 390) → `f-pm-04-five-390-light.png` · `f-pm-04-five-390-dark.png` · `f-pm-04-people-sheet-390-light.png` · `f-pm-04-people-sheet-390-dark.png` | feature | ✅ |
 | 화면: AI 답의 공유 메뉴 「이 프로젝트에 사람 초대」(「답 하나가 아니라 프로젝트에 함께하도록 초대해요」) → 같은 사람 고르기 | 결정 8 | F-PM-05(PC 1280) → `f-pm-05-answer-menu.png` · `f-pm-05-picker-from-answer.png` | feature | ✅ |
 | 화면: 「나가기」 → 「정말 나가기」 → 프로젝트 목록으로, 그 프로젝트가 빠짐 | 결정 5 | F-PM-06(휴대폰 390) → `f-pm-06-leave-ask-390.png` | feature | ✅ |
-| 계획은 주인만 고치고 함께하는 사람은 읽기만(`readOnly`, 화면은 「계획은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요」) · 고치기 404 · 빠진 사람은 읽기도 404 | 결정 9 | PM-I-02 · 회귀 projectNote · projectPlan.integration | 통합(로컬 DB) | ✅(읽기 전용 표시는 화면 시험 없음) |
-| 회귀: 주제 · 계획 · 대화 옮기기 · 방의 결과물 · 턴 계획 · 내 대화 · 알림 · 홈 카드 · 에이전트 턴 · 답 공유 · 메일 프로젝트 · HITL 이어 하기 | — | projectTopics · projectNote · convMove · roomOutputs · turnPlan · projectPlan.integration · ownConversations.integration · conversationMove.integration · noticeSender.integration · homeCards.integration · agentTurn.integration · answerShareProject.integration · notifyFeed.integration · mailProject.integration · hitlResume.integration | 단위 · 통합 | ✅ |
+| 계획(화면의 「프로젝트 원칙」)은 주인만 고치고 함께하는 사람은 읽기만(`readOnly`, 화면은 「원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요」) · 고치기 404 · 빠진 사람은 읽기도 404 | 결정 9 | PM-I-02 · 회귀 projectNote · projectPlan.integration | 통합(로컬 DB) | ✅(읽기 전용 표시는 화면 시험 없음) |
+| 회귀: 주제 · 계획 · 대화 옮기기 · 방의 결과물 · 턴 계획 · 내 대화 · 알림 · 홈 카드 · 에이전트 턴 · 답 공유 · 메일 프로젝트 · HITL 이어 하기 · 계획의 사이트 · 습관 | — | projectTopics · projectNote · convMove · roomOutputs · turnPlan · projectPlan.integration · ownConversations.integration · conversationMove.integration · noticeSender.integration · homeCards.integration · agentTurn.integration · answerShareProject.integration · notifyFeed.integration · mailProject.integration · hitlResume.integration · planSites · followups | 단위 · 통합 | ✅ |
 | 운영: 077 적용 뒤 실제 두 계정으로 초대 · 수락 · 함께 말하기 | — | — (배포 뒤) | — | ✗(배포 뒤 확인) |
