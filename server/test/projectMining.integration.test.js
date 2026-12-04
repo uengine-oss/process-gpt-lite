@@ -20,6 +20,9 @@
 //           모델의 읽기가 없으면 제목 낱말이 든 단계는 쓰지 않는다(안전한 쪽)
 //   MN-I-12 잠금은 서버의 연결을 쓰지 않는다: 서버 풀(10)보다 많은 기록이 동시에 와도 제한 시간 안에 모두 끝나고, 잠금 안에서 실패하면 그 안에서 쓴 것은
 //           남지 않는다(한 트랜잭션)
+//   MN-I-13 메일 마이닝이 고객 이름 대신 둔 「고객」 · 「Customer」는 이름이 아니다(「고객 요구사항 정리」가 남고 「고객 문의 처리」를 보낸다), 회사 데이터 ·
+//           제목에 없는 이름(단계에만 쓴 「가람컨설팅」)은 모델의 읽기로 빠지고 모델에도 가지 않는다
+//   MN-I-14 보내기는 그래프를 마지막에 쓴다 — 장부가 실패하면 그래프 · 고친 기록이 그대로, 잠금의 트랜잭션 안에서도 그래프 시각은 지금의 시계
 // 사람 · 회사는 지어낸 것이다(한서윤, 문태오, 서지안, 가람컨설팅, 온새미로 베이커리).
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/projectMining.integration.test.js  (needs the local Supabase)
 import test, { after, mock } from 'node:test'
@@ -51,9 +54,10 @@ const F = await import('../lib/ontology/fresh.js')
 const { readGraph, cypher } = await import('../lib/ontology/store.js')
 
 // the fake model: name-labels → each text is its own name; edit-map → one new_process (the name is the model's), the input kept; the
-// reading of a project's title · file names (projectMining.js askNames) → the made-up names are names, the rest is work
+// reading of names (projectMining.js askNames — a title's · file's words, a project's texts) → the made-up names are names (the name as
+// the item has it), the rest is work
 const llm = { editInputs: [], names: [], namesDown: false }
-const NAMED = /가람|온새미로|베이커리|한서윤|문태오|서지안|윤하람/
+const NAMED = /가람컨설팅|가람|온새미로|베이커리|한서윤|문태오|서지안|윤하람|acme/i
 const NEW = { name: '계약 처리', summary: '계약 요청을 확인하고 계약서를 만들어 검토한 뒤 보낸다', start: '계약 요청 확인',
   steps: [{ name: '계약 요청 확인', role: '영업' }, { name: '계약서 초안 작성', role: '영업', runner: 'agent' }, { name: '계약 조건 검토', role: '법무' }, { name: '계약서 발송', role: '영업' }],
   ways: [{ from: '계약 요청 확인', to: '계약서 초안 작성' }, { from: '계약서 초안 작성', to: '계약 조건 검토' }, { from: '계약 조건 검토', to: '계약서 발송' }, { from: '계약서 발송', to: '끝' }] }
@@ -70,7 +74,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (input?.ask === 'names') {
     llm.names.push(input)
     if (llm.namesDown) return new Response('down', { status: 503 })
-    out = { names: Object.fromEntries(input.words.map((w) => [w, NAMED.test(w) ? 0.95 : 0.05])) }
+    out = { names: input.items.map(({ i, text }) => { const m = String(text).match(NAMED); return { i, p: m ? 0.95 : 0.05, name: m ? m[0] : '' } }) }
   } else if (Array.isArray(input?.items)) out = { items: input.items.map((x) => ({ i: x.i, task: String(x.text).slice(0, 30), act: 'notify' })) }
   else if (input?.scope === 'new') { llm.editInputs.push(input); out = { ops: [{ op: 'new_process', args: next }], question: '', note: '' } }
   return Response.json({ choices: [{ message: { content: JSON.stringify(out) }, finish_reason: 'stop' }] })
@@ -128,7 +132,8 @@ test('MN-I-01 프로젝트의 일한 턴 → handover_events 에 건 하나, 글
   const words = await PM.privateWordsOf({ thread: han.project, title: '가람컨설팅 계약' })
   assert.ok(['가람컨설팅', '한서윤', '온새미로', '베이커리'].every((w) => words.includes(w)), '제목에서 모델이 이름으로 읽은 낱말 · 사람 · 고객')
   assert.ok(!words.includes('계약'), '「계약」은 일의 낱말 — 회사에 일 이름이 하나도 없어도')
-  assert.deepEqual(llm.names.map((x) => x.words), [['가람컨설팅', '계약']], '제목의 낱말을 한 번 읽는다')
+  const readsOf = () => llm.names.map((x) => x.items.map((y) => y.text))
+  assert.deepEqual(readsOf(), [['가람컨설팅', '계약']], '제목의 낱말을 한 번 읽는다')
 
   const s1 = await add(han, 'user', 'text', { text: '가람컨설팅 계약 요청 메일을 확인해 줘' })
   const a1 = await add(han, 'agent', 'text', { text: '확인했어요', plan: plan('가람컨설팅 계약 요청 메일 확인', ['계약 요청 확인', '가람컨설팅 담당자 확인']), work: [{ tool: 'mail_read' }] }, at(2))
@@ -139,7 +144,8 @@ test('MN-I-01 프로젝트의 일한 턴 → handover_events 에 건 하나, 글
   // the end check settles the plan later (lib/agent.js settlePlan): the settled message is what is read
   assert.equal(await PM.recordTurn({ user: han, threadId: han.project, msg: { ...a2, content: { ...a2.content, plan: { ...a2.content.plan, state: 'checking' } } }, saidId: s2.id, files: [f2], settled: Promise.resolve(a2) }), 2,
     '「가람컨설팅에 계약서 발송」 · 「온새미로 베이커리 참조」는 쓰지 않는다(조각도 남기지 않음)')
-  assert.deepEqual(llm.names.map((x) => x.words), [['가람컨설팅', '계약'], ['계약서']], '프로젝트마다 한 번 — 새 파일의 새 낱말만 더 읽는다')
+  assert.deepEqual(readsOf(), [['가람컨설팅', '계약'], ['계약 요청 확인'], ['계약서'], ['계약서 초안 작성', '계약 조건 검토']],
+    '제목의 낱말은 프로젝트마다 한 번 — 새 파일의 새 낱말만 더, 남길 단계 이름도 읽는다')
   assert.equal(await PM.recordTurn({ user: han, threadId: han.project, msg: a2, saidId: s2.id, files: [f2] }), 0, '같은 답은 다시 쓰지 않는다')
   const s3 = await add(han, 'user', 'text', { text: '고마워' })
   const a3 = await add(han, 'agent', 'text', { text: '네', plan: plan('인사', ['인사'], { tier: 'light' }), work: [] })
@@ -342,7 +348,7 @@ test('MN-I-10 건의 차례는 답의 차례 — 나중 답의 턴이 먼저 쓰
   assert.ok(new Date(rows.at(-1).occurred_at) > new Date(x.a.created_at), '나중 답의 턴은 앞 답 뒤에서')
 })
 
-test('MN-I-11 일 이름이 없는 회사의 「견적 대응」 — 일의 낱말은 남고, 모델의 읽기가 없으면 제목 낱말이 든 단계는 쓰지 않는다', async () => {
+test('MN-I-11 일 이름이 없는 회사의 「견적 대응」 — 일의 낱말은 남고, 모델의 읽기가 없으면 아무 단계도 쓰지 않는다(나중에 한 번 더)', async () => {
   assert.deepEqual(await q(`select 1 from pro_onto_labels where tenant_id=$1 and act is distinct from 'habit' and raw not in (select activity_label from handover_events where tenant_id=$1)`, [TENANT]), [],
     '이 회사에는 메일에서 찾은 일 이름이 없다')
   const ha = await person('윤하람')
@@ -350,13 +356,15 @@ test('MN-I-11 일 이름이 없는 회사의 「견적 대응」 — 일의 낱�
   const x = await turn(ha, '견적서 만들어 줘', '견적서를 만드는 일', ['견적서 작성', '견적 금액 검토'])
   assert.equal(await PM.recordTurn({ user: ha, threadId: ha.project, msg: x.a, saidId: x.s.id }), 2)
   assert.deepEqual((await rowsOf(ha)).map((r) => r.activity_label), ['견적서 작성', '견적 금액 검토'], '「견적서 작성」이 남는다(조각 「작성」이 아니라)')
-  // the reading did not come (the model down): every word of the title is private — the steps that hold one are not written, nothing kept
+  // the reading did not come (the model down): every word of the title is private, and the step names are not read — nothing is written
+  // now (503: recordTurnSoon tries once more later), nothing kept
   const [t2] = await q(`insert into pro_threads(user_id, kind, title) values ($1,'project','견적 재검토') returning id::text as id`, [ha.id])
   llm.namesDown = true
   try {
     const y = await turn(ha, '견적서 다시 봐 줘', '견적서를 다시 보는 일', ['견적서 재검토', '고객 요청 정리'], { project: t2.id })
-    assert.equal(await PM.recordTurn({ user: ha, threadId: t2.id, msg: y.a, saidId: y.s.id }), 1)
-    assert.deepEqual((await rowsOf(ha, t2.id)).map((r) => r.activity_label), ['고객 요청 정리'], '읽기가 없으면 제목의 낱말(「견적」)이 든 단계는 쓰지 않는다')
+    await assert.rejects(PM.recordTurn({ user: ha, threadId: t2.id, msg: y.a, saidId: y.s.id }), (e) => e.status === 503)
+    assert.deepEqual(await rowsOf(ha, t2.id), [], '읽기가 없으면 아무 단계도 쓰지 않는다')
+    assert.equal(PM._readings.get(`${TENANT}|${t2.id}`), undefined, '실패는 기억하지 않는다')
   } finally { llm.namesDown = false }
 })
 
@@ -384,4 +392,56 @@ test('MN-I-12 잠금은 서버의 연결을 쓰지 않는다 — 풀보다 많�
     throw new Error('boom')
   }), /boom/)
   assert.deepEqual(await q(`select 1 from handover_events where tenant_id=$1 and case_id=$2`, [TENANT, PM.caseOfProject(t)]), [], '잠금 안에서 쓴 것이 남지 않는다')
+})
+
+test('MN-I-13 메일 마이닝의 자리표시 고객은 이름이 아니다 · 데이터와 제목에 없는 이름은 모델이 읽는다', async () => {
+  // cases opened before kept our stand-in (lib/mail.js) as the customer
+  const ji = await person('서지안')
+  await q(`update pro_threads set title='문의 대응' where id=$1`, [ji.project])
+  for (const [n, c] of [[1, '고객'], [2, 'Customer']]) {
+    await q(`insert into pro_mining_cases (case_id, tenant_id, user_id, customer, subject) values ($1,$2,$3,$4,'문의')`, [`mail:pm-standin-${n}-${TENANT}`, TENANT, ji.id, c])
+  }
+  const terms = await PM.privateWordsOf({ thread: ji.project, title: '문의 대응' })
+  assert.ok(!terms.includes('고객') && !terms.includes('customer'), '우리가 둔 자리표시는 이름이 아니다')
+  assert.ok(!terms.some((t) => /가람/.test(t)), '「가람컨설팅」은 이 회사의 데이터에도 이 프로젝트의 제목에도 없다')
+  const x = await turn(ji, '고객 문의 정리해 줘', '고객 문의를 정리하는 일', ['고객 요구사항 정리', '가람컨설팅 담당자 확인', '고객에게 회신'])
+  assert.equal(await PM.recordTurn({ user: ji, threadId: ji.project, msg: x.a, saidId: x.s.id }), 2)
+  assert.deepEqual((await rowsOf(ji)).map((r) => [r.activity_label, r.trigger_message_uuid]), [['고객 요구사항 정리', `${x.a.id}:1`], ['고객에게 회신', `${x.a.id}:3`]],
+    '「고객」이 든 단계는 남고, 단계에만 쓴 이름이 든 단계는 모델의 읽기로 통째로 빠진다')
+  // the send: 「고객 문의 처리」 goes on the map, and the name only a step held reaches neither the model nor the map
+  next = { name: '고객 문의 처리', summary: '고객 문의를 정리하고 회신한다', start: '고객 요구사항 정리',
+    steps: [{ name: '고객 요구사항 정리', role: '영업' }, { name: '고객에게 회신', role: '영업' }],
+    ways: [{ from: '고객 요구사항 정리', to: '고객에게 회신' }, { from: '고객에게 회신', to: '끝' }] }
+  try {
+    const card = await PM.sendByWords(ji, { threadId: ji.project, said: '이 프로젝트를 지도로 보내 줘', own: true }, { wait: true })
+    const [m] = await q('select content from pro_messages where id=$1', [card.id])
+    assert.equal(m.content.state, 'applied', m.content.error)
+    assert.equal(m.content.applied.proc.name, '고객 문의 처리')
+    const input = llm.editInputs.at(-1)
+    assert.ok(!/가람/.test(JSON.stringify(input)), '모델에 가지 않는다')
+    assert.match(JSON.stringify(input), /고객 요구사항 정리/)
+  } finally { next = NEW }
+})
+
+test('MN-I-14 보내기는 그래프를 마지막에 쓴다 — 장부가 실패하면 그래프 · 고친 기록 그대로, 그래프 시각은 지금의 시계', async () => {
+  const EM = await import('../lib/ontology/editmap.js')
+  const yo = await person('윤하람')
+  const key = PM.processKeyOf(yo.project)
+  const ops = [{ op: 'new_process', args: NEW }]
+  const args = { ops, words: '', key, band: 'project', reason: '프로젝트에서 보냄', from: 'project' }
+  // the ledger line fails inside the lock's transaction: nothing of the send stays — the rows are undone and the graph was not written
+  const failing = (k, fn) => PM.inLock(k, (run) => fn(async (sql, a) => { if (/insert into pro_policy_decisions/.test(sql)) throw new Error('ledger down'); return run(sql, a) }))
+  await assert.rejects(EM.proposeNew(yo, args, { lock: failing }), /ledger down/)
+  assert.ok(!(await readGraph({})).processes.some((p) => p.key === key), '그래프에 프로세스가 없다')
+  assert.deepEqual(await q(`select 1 from pro_corrections where tenant_id=$1 and proc_key=$2`, [TENANT, key]), [], '고친 기록도 없다')
+  assert.equal(await EM.sentToday(yo), 0, '한도에 세지 않는다')
+  // the ledger there: all of it
+  const done = await EM.proposeNew(yo, args)
+  assert.equal(done.proc.key, key)
+  assert.ok((await readGraph({})).processes.some((p) => p.key === key && p.status === 'suggested'))
+  assert.equal(await EM.sentToday(yo), 1)
+  // the graph's time inside a transaction: the clock as it is, not the transaction's start
+  const { graphNow } = await import('../lib/ontology/clock.js')
+  const [a, b] = await PM.inLock(`clock-test:${TENANT}`, async (run) => { const t1 = await graphNow(run); await run('select pg_sleep(0.05)'); return [t1, await graphNow(run)] })
+  assert.ok(b > a, `같은 트랜잭션에서도 시각이 흐른다 (${a} → ${b})`)
 })

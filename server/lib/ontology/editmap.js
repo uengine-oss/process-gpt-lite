@@ -540,13 +540,21 @@ export async function proposeNew(me, { ops = [], words = '', key: fixedKey = nul
     proposeGate({ was, from, sent: from === 'project' ? await count(me, run || q) : 0 })
     const again = !!(was && was.status === 'suggested')
     const at = await graphNow(run || q)
-    const { key, retired } = await createSaid(me, np.args, { key: fixedKey, reason, replace: again, now: at, band })
+    // (the database's rows first, the graph last: a row or the ledger line that fails leaves the graph as it was — the lock's transaction
+    // undoes the rows; the graph is not part of it. The steps a send again takes off the map are known only once it is written: the
+    // ledger line gets them then, in the same transaction)
+    const key = fixedKey || `said:${sha(`${T()}|${np.args.name}|${at}`)}`
     const steps = np.args.steps.map((s) => s.name)
     const why = clean(words).slice(0, 300) || reason || '제안'
     const batch = crypto.randomUUID()
     const id = await insertCorrection(me, key, { op: 'new_process', args: np.args, why, source: 'said', batch, at }, run || q)
     await ledger(me, 'ontology.edit', `${from === 'project' ? '프로젝트에서 보낸' : '제안한'} 프로세스 「${np.args.name}」: ${np.label}${again ? ' — 다시 보냄' : ''}`,
-      { proc: key, op: 'new_process', words: why, batch, id, source: 'said', from, steps, ...(again ? { again: true, retired } : {}) }, run)
+      { proc: key, op: 'new_process', words: why, batch, id, source: 'said', from, steps, ...(again ? { again: true, retired: [] } : {}) }, run)
+    const { retired } = await createSaid(me, np.args, { key, reason, replace: again, now: at, band })
+    if (again && retired.length) {
+      await (run || q)(`update pro_policy_decisions set facts = jsonb_set(facts, '{retired}', $3::jsonb) where tenant_id=$1 and action_kind='ontology.edit' and facts->>'batch' = $2`,
+        [T(), batch, JSON.stringify(retired)])
+    }
     return { proc: { key, name: np.args.name }, applied: [{ id, op: 'new_process', label: np.label }], refused: plan.refused, said: true, batch, steps, suggested: true,
       ...(again ? { replaced: true, retired } : {}) }
   }

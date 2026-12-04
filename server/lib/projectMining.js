@@ -7,11 +7,11 @@
 //     개발) agent_delegation 으로 쓰고 artifact_refs 의 표식 {origin:'project'} 로 프로젝트에서 온 것임을 남긴다. 그 테이블은 회사 사람 누구나 읽을 수
 //     있는 기록이라(Process GPT 의 화면 · 마이너) 남는 글은 일반적인 단계 이름뿐이다: 사람이 한 요청 문장은 쓰지 않고(프로젝트의 메시지에만 — 주인의
 //     근거 화면이 거기서 읽는다, ontology/evidence.js), 이 건만의 낱말(회사 사람 · 고객 이름, 제목 · 파일 이름에서 모델이 이름으로 읽은 낱말 —
-//     privateWordsOf)이 든 단계는 통째로 쓰지 않는다, 파일은 형식(확장자)만. 일을 한 턴만(도구를 부르거나 파일을 만들었고, 끝낸 단계가 있고, 앞단 계획이 가벼운 답 light 가 아닌 턴 — 말뜻이 아니라
+//     privateWordsOf)이 든 단계와 모델이 이름이 들었다고 읽은 단계(namedTexts — 데이터에도 제목에도 없는 고객 이름)는 통째로 쓰지 않는다, 파일은 형식(확장자)만. 일을 한 턴만(도구를 부르거나 파일을 만들었고, 끝낸 단계가 있고, 앞단 계획이 가벼운 답 light 가 아닌 턴 — 말뜻이 아니라
 //     턴이 한 일의 모양으로), 사람이 직접 한 요청만(shouldRecord), 답 하나에 한 번(trigger_message_uuid = 그 턴의 답 · 단계 번호), 건의 차례는 답의
 //     차례(그 방의 앞 답 뒤에서 — 먼저 쓰인 턴이 있어도).
 //   2 말로 보내기(sendByWords): 프로젝트에서 「이 프로젝트 내용을 프로세스 지도로 보내」 → 라우터 도구 send_to_process_map → 이 프로젝트의
-//     요청 · 끝낸 단계(순서대로, 이 건만의 낱말이 든 것은 통째로 빼고)를 재료로 말로 고치기의 계획(editmap.js planEdit — 프롬프트 edit-map, 재료 kind project)을 만들고,
+//     요청 · 끝낸 단계(순서대로, 이 건만의 낱말이나 모델이 읽은 이름이 든 것은 통째로 빼고)를 재료로 말로 고치기의 계획(editmap.js planEdit — 프롬프트 edit-map, 재료 kind project)을 만들고,
 //     관리자의 「적용」이 아닌 제안 넣기(editmap.js proposeNew — 새 프로세스 하나, 단계 「제안」, 띠 project 「프로젝트에서」)로 지도에 둔다.
 //     프로세스 이름은 모델이 짓는다(프로젝트 제목은 주지 않는다). 이름 · 설명 · 단계 · 역할 · 조건의 글에 이 건만의 낱말이 있으면 보내지 않는다. 사람이 직접 적은
 //     말일 때만, 프로젝트 하나에 프로세스 하나(다시 보내면 같은 프로세스를 새 흐름으로). 보낸 프로세스는 관리자가 채택하기 전까지 아무것도 하지 않는다
@@ -88,27 +88,35 @@ export function turnEvents({ said = null, answer, files = [] } = {}) {
     step: i + 1, turn, t0, ...(i === steps.length - 1 && made.length ? { files: made } : {}) }))
 }
 
-// ---------- what stays in the project (names from the company's own data · the model's reading of the title and file names) ----------
+// ---------- what stays in the project (names from the company's own data · the model's reading of what the project writes) ----------
 // The names a project's case must not carry into the company's shared records (handover_events, the map's graph and its history) nor into
 // the model that names a sent process:
 //   - the names the company's own data holds — its people (pro_profile.name, else a username that is not an address) and its customers
-//     (pro_mining_cases.customer): always;
+//     (pro_mining_cases.customer — not our stand-in for a mail that named none, NO_CUSTOMER): always;
 //   - the words of the project's title and of its files' names that name this one case — a person, company, customer, product, place:
-//     which of them is the model's reading (namesAmong — one reading per project, kept; a word at NAME_BAR or more is a name). No reading:
-//     every word of the title and of the file names (the safe side). A word is never let through because it is in the company's other
-//     records (another project's step could hold a customer's name).
-// A text holds one by a comparison of forms, not a reading of meaning (privateIn): a name of letters and digits only (「Kim」, 「QA」) is a
-// whole run of letters and digits in the text, never part of a longer one (「Kimchi」, 「email」); any other name is inside the text with
-// the spaces and marks taken out of both (「가람 컨설팅에」 holds 「가람컨설팅」); a title's or file's word of three syllables or more counts
-// without its last syllable too (「가람컨설팅의」 → 「가람컨설팅」 — the title's word with a particle). A step that holds one is not written
-// at all, and a request or the person's words that hold one do not go to the model (no fragments are kept).
-const bare = (w) => String(w || '').toLowerCase().replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
-const wordsIn = (s) => String(s || '').split(/[\s\p{P}\p{S}]+/u).map(bare).filter((w) => [...w].length >= 2)
-const squash = (s) => String(s || '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
+//     which of them is the model's reading (namesAmong — one reading per project, kept; an item at NAME_BAR or more is a name), with the
+//     name it holds (「가람컨설팅에서」 → 「가람컨설팅」 — taken only when the word holds it). No reading: every word of the title and of the
+//     file names (the safe side). A word is never let through because it is in the company's other records (another project's step could
+//     hold a customer's name);
+//   - what the project's own words hold — step names, requests, the person's words, a planned process's texts — read the same way
+//     (namedTexts): a text the model reads as holding a name is left out whole (no reading: every text).
+// A text holds a private form by a comparison of forms, not a reading of meaning (privateIn): a name of letters and digits only (「Kim」, 「QA」)
+// is a whole run of letters and digits in the text, never part of a longer one (「Kimchi」, 「email」); any other name is inside the text with
+// the spaces and marks taken out of both (「가람 컨설팅에」 holds 「가람컨설팅」). A title's or file's word the model gave no name for counts
+// without its last syllable too (「가람컨설팅의」 → 「가람컨설팅」). Texts are compared in one Unicode form (NFC — a Mac's file names come
+// decomposed). A step that holds one is not written at all, and a request or the person's words that hold one do not go to the model.
+const nfc = (s) => String(s ?? '').normalize('NFC')
+const bare = (w) => nfc(w).toLowerCase().replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
+const wordsIn = (s) => nfc(s).split(/[\s\p{P}\p{S}]+/u).map(bare).filter((w) => [...w].length >= 2)
+const squash = (s) => nfc(s).toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
 const LATIN = /^[a-z0-9]+$/
 const SYLLABLE = /^[가-힣]$/
-// the names (people · customers, whole and word by word) and the judged words (with the form without the last syllable) → the private
-// forms, lower case, without spaces (pure)
+// our own stand-in for the customer of a mail that named none (lib/mail.js — L('고객', 'Customer')): not a name. Cases opened before kept
+// it in pro_mining_cases.customer; they are written without one now (null — the screens show the stand-in)
+const NO_CUSTOMER = new Set(['고객', 'customer'])
+export const isStandIn = (c) => NO_CUSTOMER.has(squash(c))
+// the names (people · customers, whole and word by word) and the judged words ({word, name} — the name the model found in the word; without
+// one, the word and its form without the last syllable) → the private forms, lower case, without spaces (pure)
 export function privateTerms({ names = [], judged = [] } = {}) {
   const out = new Set()
   for (const n of names) {
@@ -116,8 +124,11 @@ export function privateTerms({ names = [], judged = [] } = {}) {
     if ([...whole].length >= 2) out.add(whole)
     for (const w of wordsIn(n)) out.add(squash(w))
   }
-  for (const w0 of judged) {
-    const ch = [...squash(w0)]
+  for (const j of judged) {
+    const { word = '', name = '' } = typeof j === 'string' ? { word: j } : (j || {})
+    const found = squash(name)
+    if ([...found].length >= 2) { out.add(found); continue }
+    const ch = [...squash(word)]
     if (ch.length < 2) continue
     out.add(ch.join(''))
     if (ch.filter((c) => SYLLABLE.test(c)).length >= 3 && SYLLABLE.test(ch.at(-1))) out.add(ch.slice(0, -1).join(''))
@@ -126,54 +137,83 @@ export function privateTerms({ names = [], judged = [] } = {}) {
 }
 // the private forms a text holds → [form] (pure)
 export function privateIn(text, terms = []) {
-  const runs = new Set(String(text || '').toLowerCase().match(/[a-z0-9]+/g) || [])
+  const runs = new Set(nfc(text).toLowerCase().match(/[a-z0-9]+/g) || [])
   const flat = squash(text)
   return terms.filter((t) => (LATIN.test(t) ? runs.has(t) : flat.includes(t)))
 }
 // a text, or '' when it holds a private form (pure)
 export const cleanOf = (text, terms = []) => (privateIn(text, terms).length ? '' : clean(text))
 
-// The model's reading of which words of a project's title and file names name this one case. One reading per project (kept here, by the
-// project — `readings`); a word it has not read yet (a new file) is read with the others then. ask (tests): the reading → {word: p}.
-// → the words that are names (p ≥ NAME_BAR, or not read): no reading at all → every word (the safe side)
+// The model's reading (skills/process-discovery/prompts/private-names.md): for each item — a word of a project's title or file names, or a
+// short text written in the project — the chance that it is or holds a name pointing at this one case, and that name as the item writes it.
+// One reading per item per project (kept here, by the project — `readings`); items not read yet are read together, a few dozen a call.
+// ask (tests): the reading of {title, files, items} → {item: {p, name?}}
 export const NAME_BAR = 0.5
-const NAME_WORDS_MAX = 24
+const READ_BATCH = 24
+const READ_MAX = 120 // items one reading takes; past them: names (the safe side)
+const PER_PROJECT = 500
 const READINGS_MAX = 2000
 const readings = new Map()
 export const _readings = readings
-const NAMES_SYSTEM = 'You read the words of one project\'s title and of its files\' names at a company. For each word, give the probability '
-  + 'that it is, or contains, a name that points at this one case: a particular person, company, organization, customer, brand, product, '
-  + 'project code or place. An ordinary word for the kind of work (quote, contract, review, report, meeting, 견적, 계약, 검토, 보고서, 회의), a '
-  + 'general noun, a date, a number, a version or a file format is not one. A word with a particle attached (「가람컨설팅의」) is judged by its '
-  + 'name. Answer JSON only: {"names": {"<word>": <0..1>, …}} — every word given, exactly as given, once.'
-export async function askNames({ title = '', files = [], words = [] }, { json = null } = {}) {
+const textKey = (t) => nfc(clean(t)).slice(0, 300)
+export async function askNames({ title = '', files = [], items = [] }, { json = null } = {}) {
   const chatJson = json || (await import('./llm.js')).chatJson
   const J = await import('./judge.js')
-  const j = await chatJson(NAMES_SYSTEM, JSON.stringify({ ask: 'names', title, files, words }),
+  const { prompt } = await import('./ontology/discovery.js')
+  const j = await chatJson(await prompt('private-names'), JSON.stringify({ ask: 'names', title, files, items: items.map((text, i) => ({ i, text })) }),
     { model: config.llm.fastModel, temperature: 0, timeoutMs: J.LLM_WAIT_MS(), maxTokens: J.tokensFor(''), effort: 'low' })
-  const p = j?.names
-  if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('the model did not weigh the words')
+  const list = j?.names
+  if (!Array.isArray(list)) throw new Error('the model did not weigh the items')
   const out = {}
-  for (const w of words) if (typeof p[w] === 'number' && p[w] >= 0 && p[w] <= 1) out[w] = p[w]
+  for (const r of list) {
+    const i = Number(r?.i)
+    if (!Number.isInteger(i) || i < 0 || i >= items.length || typeof r?.p !== 'number' || r.p < 0 || r.p > 1) continue
+    // (the name only as the item holds it — a structural check, spaces and marks aside; else none, and the item's own forms stand)
+    const name = clean(r.name)
+    const held = name && [...squash(name)].length >= 2 && squash(items[i]).includes(squash(name))
+    out[items[i]] = { p: r.p, ...(held ? { name: nfc(name) } : {}) }
+  }
   return out
 }
-export async function namesAmong({ thread = '', title = '', files = [], words = [] } = {}, { ask = askNames } = {}) {
-  if (!words.length) return []
-  const key = `${T()}|${thread || title}`
+// the reading of `items` for a project → Map item → {p, name?} (the items read before, kept), or null when the model gave no reading
+// (nothing is kept then: asked again next time)
+async function readNames({ thread = '', title = '', files = [], items = [] }, { ask = askNames } = {}) {
+  const key = `${T()}|${nfc(thread || title)}`
   const seen = readings.get(key) || new Map()
-  const todo = words.filter((w) => !seen.has(w))
+  const todo = [...new Set(items)].filter((w) => !seen.has(w)).slice(0, READ_MAX)
   if (todo.length) {
-    const got = await ask({ title, files, words: todo }).catch((e) => { console.warn('[project-mining] names', e.message); return null })
-    if (!got) return words
-    for (const w of todo) if (typeof got[w] === 'number') seen.set(w, got[w])
+    const chunks = []
+    for (let i = 0; i < todo.length; i += READ_BATCH) chunks.push(todo.slice(i, i + READ_BATCH))
+    const got = await Promise.all(chunks.map((c) => ask({ title: nfc(title), files: files.map(nfc), items: c })))
+      .catch((e) => { console.warn('[project-mining] names', e.message); return null })
+    if (!got) return null
+    for (const g of got) for (const [w, v] of Object.entries(g || {})) seen.set(w, v)
+    while (seen.size > PER_PROJECT) seen.delete(seen.keys().next().value)
     readings.delete(key)
     readings.set(key, seen)
     if (readings.size > READINGS_MAX) readings.delete(readings.keys().next().value)
   }
-  return words.filter((w) => !(seen.get(w) < NAME_BAR))
+  return seen
+}
+const isName = (v) => !(v && v.p < NAME_BAR)
+// the items that are or hold a name (p ≥ NAME_BAR, or not read) → {names: [{word, name?}], read}; no reading at all: every item (read false)
+export async function namesAmong({ thread = '', title = '', files = [], words = [] } = {}, { ask = askNames } = {}) {
+  const items = [...new Set(words.map(nfc).filter(Boolean))]
+  if (!items.length) return { names: [], read: true }
+  const seen = await readNames({ thread, title, files, items }, { ask })
+  if (!seen) return { names: items.map((word) => ({ word })), read: false }
+  return { names: items.filter((w) => isName(seen.get(w))).map((w) => ({ word: w, ...(seen.get(w)?.name ? { name: seen.get(w).name } : {}) })), read: true }
+}
+// the project's own texts (step names, requests, the person's words, a planned process's texts) read for names → {holds(text) → bool, names:
+// [the names found in them], read}; no reading: every text holds one (read false — the safe side). ask (tests): askNames' stand-in
+export async function namedTexts({ thread = '', title = '', files = [] } = {}, texts = [], { ask = askNames } = {}) {
+  const items = [...new Set(texts.map(textKey).filter(Boolean))]
+  const { names, read } = await namesAmong({ thread, title, files, words: items }, { ask })
+  const hit = new Set(names.map((n) => n.word))
+  return { holds: (t) => !read || hit.has(textKey(t)), names: names.map((n) => n.name).filter(Boolean), read }
 }
 // a file's name without its extension
-const stemOf = (name) => { const n = clean(name); const x = extOf(n); return x ? n.slice(0, -(x.length + 1)) : n }
+const stemOf = (name) => { const n = nfc(clean(name)); const x = extOf(n); return x ? n.slice(0, -(x.length + 1)) : n }
 // a project's private forms, read now: the company's people and customers, and the words of the project's title and its files' names
 // that the model reads as names (namesAmong). files: the names of files not posted yet (the turn's own). deps (tests): read · ask
 export async function privateWordsOf({ thread = null, title = '', files = [] } = {}, { read = q, ask = askNames } = {}) {
@@ -184,19 +224,18 @@ export async function privateWordsOf({ thread = null, title = '', files = [] } =
     read(`select distinct customer from pro_mining_cases where tenant_id = $1 and coalesce(customer, '') <> ''`, [T()]).catch(() => []),
     thread ? read(`select distinct content->>'name' as name from pro_messages where thread_id = $1 and kind = 'file' and coalesce(content->>'name', '') <> ''`, [thread]).catch(() => []) : [],
   ])
-  const names = [...people.map((r) => r.name), ...customers.map((r) => r.customer)].filter(Boolean)
+  const names = [...people.map((r) => r.name), ...customers.map((r) => r.customer).filter((c) => !isStandIn(c))].filter(Boolean)
   const known = new Set(privateTerms({ names }))
   const fileNames = [...new Set([...filed.map((r) => r.name), ...files].map(stemOf).filter(Boolean))].slice(0, 20)
   const words = [...new Set([title, ...fileNames].flatMap(wordsIn))].filter((w) => !known.has(squash(w)))
-  // (words past what one reading takes are names: the safe side)
-  const judged = [...(await namesAmong({ thread: thread || '', title, files: fileNames, words: words.slice(0, NAME_WORDS_MAX) }, { ask })), ...words.slice(NAME_WORDS_MAX)]
+  const { names: judged } = await namesAmong({ thread: thread || '', title, files: fileNames, words }, { ask })
   return privateTerms({ names, judged })
 }
-// a turn's steps without those that hold a private form — a step is written whole or not at all; the others keep their numbers (the rows'
-// triggers) and the files the turn made go with its last step written (pure)
-export function scrubSteps(events, terms) {
+// a turn's steps without those that hold a private form or that the model read as holding a name (holds — namedTexts) — a step is written
+// whole or not at all; the others keep their numbers (the rows' triggers) and the files the turn made go with its last step written (pure)
+export function scrubSteps(events, terms, holds = null) {
   const files = events.flatMap((e) => e.files || [])
-  const kept = events.map(({ files: _f, ...e }) => e).filter((e) => e.label && !privateIn(e.label, terms).length)
+  const kept = events.map(({ files: _f, ...e }) => e).filter((e) => e.label && !privateIn(e.label, terms).length && !(holds && holds(e.label)))
   if (kept.length && files.length) kept[kept.length - 1] = { ...kept.at(-1), files }
   return kept
 }
@@ -386,8 +425,10 @@ export function shouldRecord({ kind = '', msg = null, tc = null, ended = false, 
 
 // After a project turn's answer is out (lib/agent.js, the person's own request — shouldRecord): the plan as the end check left it (settled —
 // the promise of the patched message, lib/agent.js settlePlan), else as saved; the steps that hold no private form (the company's people
-// and customers, the names in the project's title and file names — privateWordsOf), after the thread's answer before this one. Never
-// holds the answer up. deps (tests): words — the private forms' stand-in
+// and customers, the names in the project's title and file names — privateWordsOf) and that the model does not read as holding a name
+// (namedTexts — a customer only the turn's words name), after the thread's answer before this one. No reading of the steps: nothing is
+// written now (503 — recordTurnSoon tries once more later). Never holds the answer up. deps (tests): words — the private forms' stand-in ·
+// ask — the model reading's (askNames)
 export async function recordTurn({ user, threadId, msg, saidId = null, files = [], settled = null }, deps = {}) {
   const final = (settled && (await Promise.resolve(settled).catch(() => null))) || msg
   if (!final?.content?.plan) return 0
@@ -397,9 +438,14 @@ export async function recordTurn({ user, threadId, msg, saidId = null, files = [
   if (!events.length) return 0
   const answered = events.at(-1).at
   const [thread] = await q('select title from pro_threads where id=$1', [threadId])
-  const terms = deps.words ? await deps.words({ thread: threadId, title: thread?.title || '' })
-    : await privateWordsOf({ thread: threadId, title: thread?.title || '', files: made.map((f) => f.name) })
+  const ask = deps.ask || askNames
+  const ctx = { thread: threadId, title: thread?.title || '', files: made.map((f) => f.name) }
+  const terms = deps.words ? await deps.words({ thread: threadId, title: ctx.title }) : await privateWordsOf(ctx, { ask })
   events = scrubSteps(events, terms)
+  if (!events.length) return 0
+  const read = await namedTexts(ctx, events.map((e) => e.label), { ask })
+  if (!read.read) throw Object.assign(new Error('the step names were not read for names'), { status: 503 })
+  events = scrubSteps(events, terms, read.holds)
   if (!events.length) return 0
   const [before] = await q(`select max(created_at) as at from pro_messages where thread_id=$1 and role='agent' and content ? 'plan' and created_at < $2 and id::text <> $3`,
     [threadId, answered, String(final.id)])
@@ -451,10 +497,12 @@ export const processKeyOf = (threadId) => `said:project-${crypto.createHash('sha
 // material is for (composed here, never read for meaning)
 export const wordsOf = (said) => `${clean(said).slice(0, 300) || L('이 프로젝트 내용을 프로세스 지도로 보내기', 'Send this project to the process map')}\n(${L('이 프로젝트에서 한 일을 회사가 다음에도 되풀이할 프로세스 하나로 — 프로세스 이름 · 설명 · 단계 이름은 회사의 일 이름처럼 쓰고, 고객 · 회사 · 사람 이름, 프로젝트 제목, 이번 건의 날짜 · 금액은 넣지 않는다',
   'the work done in this project as one process the company repeats — write the process name, its summary and the step names as the company\'s names for the work: no customer, company or person names, no project title, no dates or amounts of this one case')})`
-// the private forms a plan's new process would put on the map: its name, summary, start, steps and their roles, and the words of its ways'
-// conditions (refine.js normWhen — the map's edge condition and the correction row), each text on its own (pure) → [private form]
-export const planLeaks = (args = {}, words = []) => [...new Set([args.name, args.summary, args.start, ...(args.steps || []).flatMap((s) => [s?.name, s?.role]),
-  ...(args.ways || []).map((w) => w?.when?.text)].filter(Boolean).flatMap((t) => privateIn(t, words)))]
+// the texts a plan's new process would put on the map: its name, summary, start, steps and their roles, and the words of its ways'
+// conditions (refine.js normWhen — the map's edge condition and the correction row) (pure)
+export const planTexts = (args = {}) => [args.name, args.summary, args.start, ...(args.steps || []).flatMap((s) => [s?.name, s?.role]),
+  ...(args.ways || []).map((w) => w?.when?.text)].map((t) => clean(t)).filter(Boolean)
+// the private forms those texts hold, each text on its own (pure) → [private form]
+export const planLeaks = (args = {}, words = []) => [...new Set(planTexts(args).flatMap((t) => privateIn(t, words)))]
 
 // is the process listed in 「새로 발견」 now (ontology/fresh.js — 제안 now, not 제안 at the window's start)
 async function freshNow(key) {
@@ -478,11 +526,13 @@ export const ROUTER_TOOL = {
 // and runs after the reply. One send at a time a thread (a second quick 「보내」 is told the first is still going). Whether it may go in at
 // all (an administrator took it off, it is adopted, the day's sends are used up — editmap.js proposeCheck) is asked before the model is:
 // a refused send costs no model call. What reaches the model and the map holds no private form (the company's people and customers, the
-// names in the project's title and file names — privateWordsOf): the title is not given; steps, requests and the person's words that hold
-// one are left out whole; and a plan whose new process still holds one (its name, summary, steps, roles or the words of its conditions) is
-// not sent — the card says which. The card says where to look: 「새로 발견」 only when the process is listed there (fresh — it was not
-// 제안 two weeks ago, ontology/fresh.js); else the map.
-// deps (tests): thread · rows · post · update · plan (planEdit) · check (proposeCheck) · propose (proposeNew) · enabled · fresh · words
+// names in the project's title and file names — privateWordsOf) and no name the model reads in the project's own words (namedTexts — the
+// steps, the requests and the person's words are read before the plan, the planned process's texts after it): the title is not given;
+// steps, requests and the person's words that hold one are left out whole; and a plan whose new process still holds one (its name, summary,
+// steps, roles or the words of its conditions) is not sent — the card says which. No reading: nothing is sent (the card asks for a later
+// try). The card says where to look: 「새로 발견」 only when the process is listed there (fresh — it was not 제안 two weeks ago,
+// ontology/fresh.js); else the map.
+// deps (tests): thread · rows · post · update · plan (planEdit) · check (proposeCheck) · propose (proposeNew) · enabled · fresh · words · ask
 const sending = new Set()
 export const _sending = sending
 export async function sendByWords(user, { threadId, said = '', own = true, tag = {} }, deps = {}) {
@@ -496,7 +546,9 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
   const enabled = deps.enabled ?? (await import('./ontology/store.js')).ontologyEnabled()
   if (!enabled) return say(L('지금 회사 프로세스 지도가 연결되어 있지 않아 보내지 못했어요.', "The company process map isn't connected right now, so I couldn't send it."))
   const title = clean(thread.title) || L('프로젝트', 'Project')
-  const words = deps.words ? await deps.words({ thread: threadId, title }) : await privateWordsOf({ thread: threadId, title })
+  const ask = deps.ask || askNames
+  const ctx = { thread: threadId, title }
+  const words = deps.words ? await deps.words({ thread: threadId, title }) : await privateWordsOf(ctx, { ask })
   const rows = deps.rows ? await deps.rows(threadId) : await q(`select id, role, kind, content, created_at from pro_messages where thread_id=$1 and kind in ('text','doc','file') order by created_at`, [threadId])
   // (a turn's file cards follow its answer: they go with the answer before them)
   const withFiles = []
@@ -519,13 +571,33 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
     const key = processKeyOf(threadId)
     const check = deps.check || E?.proposeCheck
     if (check) await check(user, { key, from: ORIGIN })
-    const plan = await (deps.plan || E.planEdit)(user, { words: wordsOf(plain), materials: [materialOf(turns)] })
+    const unread = () => update(user.id, card.id, { state: 'failed', error: L('지금은 이 프로젝트의 글에 이름이 들어 있는지 확인하지 못해 보내지 않았어요. 잠시 뒤에 다시 보내 주세요.',
+      "I couldn't check this project's words for names just now, so it was not sent. Please send it again in a moment.") })
+    // (a name only the project's words hold — a customer the company's data does not know yet: the steps, the requests and the person's words
+    // are read before any of them reaches the model; what the reading finds counts against the rest and the plan too)
+    const read = await namedTexts(ctx, [plain, ...turns.flatMap((t) => [t.request, ...t.steps])], { ask })
+    if (!read.read) return unread()
+    const terms = [...new Set([...words, ...privateTerms({ judged: read.names.map((name) => ({ name })) })])]
+    const kept = turns.map((t) => ({ ...t, request: t.request && !read.holds(t.request) ? cleanOf(t.request, terms) : '',
+      steps: t.steps.filter((x) => !read.holds(x) && !privateIn(x, terms).length) })).filter((t) => t.steps.length)
+    if (!kept.length) {
+      return update(user.id, card.id, { state: 'failed', error: L('이 프로젝트의 단계에는 모두 고객 · 회사 · 사람의 이름이 들어 있어 지도로 보낼 일이 남지 않았어요.',
+        "Every step of this project holds a customer's, company's or person's name, so nothing is left to send to the map.") })
+    }
+    const mine = plain && !read.holds(plain) ? cleanOf(plain, terms) : ''
+    const plan = await (deps.plan || E.planEdit)(user, { words: wordsOf(mine), materials: [materialOf(kept)] })
     const np = plan?.ops?.find((x) => x.op === 'new_process')
     if (!np) {
       return update(user.id, card.id, { state: 'failed', error: plan?.question || plan?.refused?.[0]?.why || L('이 프로젝트의 일을 프로세스로 옮기지 못했어요.', "I couldn't turn this project's work into a process.") })
     }
     // (a name the model took from this case after all: not on the map — the person sees which word)
-    const leaks = planLeaks(np.args, words)
+    let leaks = planLeaks(np.args, terms)
+    if (!leaks.length) {
+      const seen = await namedTexts(ctx, planTexts(np.args), { ask })
+      if (!seen.read) return unread()
+      const held = planTexts(np.args).filter(seen.holds)
+      if (held.length) leaks = seen.names.length ? seen.names : held.map((t) => t.slice(0, 30))
+    }
     if (leaks.length) {
       // (the longest form of each: 「가람컨설팅」, not also its 「가람컨설」)
       const which = leaks.filter((w) => !leaks.some((o) => o !== w && o.includes(w))).slice(0, 3).map((w) => `「${w}」`).join(' · ')
@@ -533,7 +605,7 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
         `The process's name, steps or conditions had a word of this project only (${which}), so it was not sent. Only the company's names for the work go on the map.`) })
     }
     // (the graph's history and the ledger get a neutral reason and the person's own words — never the project's title: its threads are its owner's)
-    const applied = await (deps.propose || E.proposeNew)(user, { ops: plan.ops, words: plain, key, band: ORIGIN,
+    const applied = await (deps.propose || E.proposeNew)(user, { ops: plan.ops, words: mine, key, band: ORIGIN,
       reason: L('프로젝트에서 보냄', 'Sent from a project'), from: ORIGIN })
     const fresh = await (deps.fresh || freshNow)(applied?.proc?.key).catch(() => false)
     return update(user.id, card.id, { state: 'applied', plan, applied, fresh: !!fresh })
