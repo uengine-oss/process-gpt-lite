@@ -553,6 +553,8 @@ export async function retryRoute({ userId, threadId, task, words = '', onDecidin
   const card = task?.card
   const c = card?.content || {}
   if (!c.byAgent) return { to: 'task' }
+  // (a look this server started itself — lookOnly, 출장 준비's 「숙소 알아봐 줘」: it goes on only as the same look)
+  if (c.lookOnly) return { to: 'task' }
   // (the carry-on case of lib/browser.js runBrowserTaskNow: it only read, or went on with no site of the person's and not confined)
   if (!c.readOnly && ((Array.isArray(c.sites) && c.sites.length) || Array.isArray(c.confined))) return { to: 'task' }
   const now = String(words || '').trim()
