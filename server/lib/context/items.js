@@ -16,8 +16,8 @@ export async function viewerOf(me, via = 'jwt') {
 }
 
 // 등급: 맥락별 행 → 없으면 주인의 기본 등급(규칙 행) → 규칙 행도 없으면 private(이 기능 전 사용자는 그대로)
-// 메일 후속 작업의 대화(lib/followConv.js)는 맥락이 아니다: 받은 메일을 읽은 대화라, 그 일의 도구 목록 없이 도는 다른 턴(자동 참고 ·
-// 같은 요청 알아보기 · 팀 활동 · 요약)에 쓰이지 않게 여기서 뺀다. deps.q: 시험
+// 메일 후속 작업의 대화(lib/followConv.js)는 그 일만의 대화이므로 맥락에서 뺀다: 자동 참고 · 같은 요청 알아보기 · 팀 활동 · 요약에
+// 쓰이지 않는다. deps.q: 시험
 export async function contextRows({ owners = null, convs = null } = {}, { q: qq = q } = {}) {
   const rows = await qq(`select t.user_id as owner, t.conversation_id as id, t.title, t.turns, t.created_at, t.updated_at,
         s.visibility, s.reach, s.sensitive, coalesce(s.purpose, '') as purpose, s.sensitive_dismissed_at as dismissed_at,

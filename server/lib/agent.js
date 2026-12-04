@@ -965,9 +965,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // before the router are skipped — the router reads the plan and picks between them; a structural condition, not a reading of the words)
   // (only for a bare link or file: 「내일 일정 알려줘」 in such a project still goes the usual way — review PR #105 #9)
   const planTools = bare ? PN.planSkills(planRow?.note) : []
-  // (a mail follow-up's conversation's requests and answers are not read here: this router runs without that conversation's lists —
-  // lib/followConv.js withoutFollow; the last row is the message being answered)
-  const hist = toLlmHistory(FC.withoutFollow(await history(threadId, 12), { keepLast: true }))
+  // (a mail follow-up's conversation's messages stay that conversation's own; the last row is the message being answered, found by its id —
+  // lib/followConv.js routerRows)
+  const hist = toLlmHistory(FC.routerRows(await history(threadId, 12), { id: said.id, text }))
   if (context) hist[hist.length - 1] = { role: 'user', content: `${text}\n\n${context}` }
   const now = new Date().toLocaleString(locale(), { timeZone: 'Asia/Seoul' })
 
@@ -1723,8 +1723,7 @@ async function routeFirst({ user, thread, text, ahead = [], known = [] }) {
 export const fileConversation = (user, { conversationId, title, kind = 'conversation' }, text, answer = '') => touchContext(user, { conversation_id: conversationId, context: { title, kind } }, text, answer)
 async function touchContext(user, routing, text, answer) {
   const prev = routing.context || {}
-  // (a mail follow-up's conversation keeps no answer in its row: the router and the person's other turns read the row, and the answer was
-  // written from a received mail — lib/mailFollow.js)
+  // (a mail follow-up's conversation keeps no answer in its row — lib/mailFollow.js)
   if (FC.followKeyOf(routing.conversation_id)) answer = ''
   const title = prev.title || text.trim().split('\n')[0].slice(0, 60)
   // (not for a conversation that has since moved into one of this person's projects — lib/conversationMove.js: its row lives under the
@@ -2241,8 +2240,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
         // English mode: the language instruction goes last, after what the person said and the hints
-        // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words — a mail's
-        // follow-up action carries the received mail — and name tools the turn may not have)
+        // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words and name tools
+        // the turn may not have)
         message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,

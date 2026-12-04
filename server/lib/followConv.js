@@ -62,16 +62,26 @@ export async function whileFiling(userId, fn, { waitMs = LEASE_MS, stepMs = 50 }
 export const routedWithoutLists = ({ routed, to, sentTo }) => !!routed && !!followKeyOf(to) && String(to) !== String(sentTo ?? '')
 
 // ---------- a message of a follow-up's conversation ----------
-// A stored message (pro_messages.content) that belongs to a follow-up's conversation: the person's request the button filed there
+// A stored message's content (pro_messages.content) tagged with a follow-up's conversation: the person's request the button filed there
 // (content.follow), and every message tagged with that conversation (content.context.conversationId — aside or routed; content.conv —
-// a string, or {id, title} on a follow-up card of lib/followups.js). The turns that read a thread's recent messages without the
-// conversation's lists leave these out: the main chat's front router (lib/agent.js), the turn plan's front call (lib/turnPlan.js),
-// automatic reference (lib/context/refer.js turnTexts), the room's task cards (lib/turnPlan.js taskCards, lib/projectTopics.js taskNote).
+// a string, or {id, title} on a follow-up card of lib/followups.js).
 const convIdOf = (v) => (v && typeof v === 'object' ? v.id : v)
 export const followMessage = (c = {}) => !!c?.follow || !!followKeyOf(c?.context?.conversationId) || !!followKeyOf(convIdOf(c?.conv))
-// rows ({content}) without those; keepLast: the last row is kept whatever it is (the message being answered now)
-export const withoutFollow = (rows = [], { keepLast = false } = {}) =>
-  (rows || []).filter((r, i, all) => (keepLast && i === all.length - 1) || !followMessage(r?.content))
+// A row ({role, content}) the server wrote for a follow-up's turn: the request the button filed (content.follow) and the answers and cards
+// tagged with that conversation. The person's own messages (role 'user' without content.follow) stay, also when they carried that
+// conversation on in the main chat: they are the person's words. Readers of a thread's recent messages outside that conversation leave
+// these out: the main chat's front router (lib/agent.js — routerRows), the turn plan's front call (lib/turnPlan.js), automatic reference
+// (lib/context/refer.js turnTexts), the room's task cards (lib/turnPlan.js taskCards, lib/projectTopics.js taskNote).
+export const followRow = (r) => !!r?.content?.follow || (r?.role !== 'user' && followMessage(r?.content))
+export const withoutFollow = (rows = []) => (rows || []).filter((r) => !followRow(r))
+// The main chat's front router's recent messages (oldest first): those left out, and the message being answered last — the row whose id
+// is said's (wherever it is: a row that came in after it, or a message run again, does not take its place), or its text when that row is
+// not among them.
+export function routerRows(rows = [], { id = null, text = '' } = {}) {
+  const all = (rows || []).filter(Boolean)
+  const own = id != null ? all.find((r) => r.id != null && String(r.id) === String(id)) : null
+  return [...withoutFollow(all.filter((r) => r !== own)), own || { role: 'user', kind: 'text', content: { text: String(text ?? '') } }]
+}
 
 // ---------- lib/agent.js delegate's steps around the router (apart, so they are tested without the agent — MF-U-18) ----------
 // A main-chat message that would go through the router's own stream (routed): take the lease, look whether a follow-up's conversation is

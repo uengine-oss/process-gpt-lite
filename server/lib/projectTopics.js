@@ -112,7 +112,7 @@ const line = (s, n) => String(s || '').replace(/[「」『』]/g, '"').replace(/
 export function taskContext(row, { now = Date.now() } = {}) {
   const conv = row?.conv ? String(row.conv) : ''
   if (!conv || conv.startsWith('none:')) return null
-  // (a task a mail follow-up's turn started — its title and steps were written from a received mail: not a candidate — lib/followConv.js)
+  // (a task a mail follow-up's turn started belongs to that conversation — lib/followConv.js)
   if (followKeyOf(conv) || followKeyOf(row?.card_conv)) return null
   const live = TASK_LIVE.includes(row.state)
   const at = row.last_at ? new Date(row.last_at).getTime() : NaN
@@ -172,8 +172,7 @@ const hhmm = (t) => { const d = t ? new Date(t) : null; return d && Number.isFin
 export function taskNote(rows = [], { now = Date.now() } = {}) {
   const lines = []
   for (const r of rows || []) {
-    // (not a task a mail follow-up's turn started: its title and steps were written from a received mail, and this note goes to every turn
-    // of the room — lib/followConv.js; that conversation's own turns get its lists)
+    // (a task a mail follow-up's turn started belongs to that conversation — lib/followConv.js)
     if (followKeyOf(r?.card_conv)) continue
     const live = TASK_LIVE.includes(r?.state)
     const at = r?.last_at ? new Date(r.last_at).getTime() : NaN

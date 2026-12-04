@@ -633,29 +633,36 @@ test('MF-U-18 delegate 의 라우터 단계(대역): 임대는 보기 전에 잡
   assert.equal(FC.stopUnlisted({ routed: true, to: c, sentTo: c, turn: {}, stop }), false, '그 대화의 목록을 실어 보냈으면 그대로')
   assert.equal(FC.stopUnlisted({ routed: true, to: 'c-2', sentTo: 'c-1', turn: {}, stop }), false)
   assert.equal(stops, 1)
-  // the wiring: lib/agent.js runs these three (and the front router's history goes through withoutFollow)
+  // the wiring: lib/agent.js runs these three (and the front router's history goes through routerRows, the message answered found by its id)
   const src = await (await import('node:fs/promises')).readFile(new URL('../lib/agent.js', import.meta.url), 'utf8')
-  for (const k of ['FC.routerFirst(', 'FC.throughRouter(lease,', 'FC.stopUnlisted(', 'FC.withoutFollow(await history(threadId, 12), { keepLast: true })', 'MFol.touchFollowConv(']) {
+  for (const k of ['FC.routerFirst(', 'FC.throughRouter(lease,', 'FC.stopUnlisted(', 'FC.routerRows(await history(threadId, 12), { id: said.id, text })', 'MFol.touchFollowConv(']) {
     assert.ok(src.includes(k), k)
   }
 })
 
-test('MF-U-19 그 대화 밖의 턴은 후속 작업의 글을 읽지 않는다: 메인 채팅의 앞단 라우터 · 턴 계획의 기록, 방의 작업 카드 — 그 대화로 곧장 보낸 턴은 그 행을 살려 둔다', async () => {
+test('MF-U-19 그 대화 밖의 턴은 후속 작업의 글을 읽지 않는다: 메인 채팅의 앞단 라우터 · 턴 계획의 기록, 방의 작업 카드 — 사람이 직접 쓴 말은 남고, 그 대화로 곧장 보낸 턴은 그 행을 유지한다', async () => {
   const FC = await import('../lib/followConv.js')
   const TP = await import('../lib/turnPlan.js')
   const PT = await import('../lib/projectTopics.js')
   const c = F.followConvId('research')
-  // the main chat's recent messages, oldest first, the message being answered last
+  // the main chat's recent messages, oldest first: the rows the server wrote for the follow-up's turn (the button's request, tagged
+  // follow; the answers tagged with that conversation) go, the person's own messages stay — also those carrying that conversation on
   const rows = [{ role: 'user', kind: 'text', content: { text: '앞 질문' } },
     { role: 'user', kind: 'text', content: { text: '이 회사 알아보기 — 윤서진', follow: { key: 'research' }, context: { conversationId: c, action: 'aside' } } },
     { role: 'agent', kind: 'doc', content: { text: '# 알아본 결과', context: { conversationId: c, action: 'aside' } } },
+    { role: 'user', kind: 'text', content: { text: '그 회사 직원 수도 알려 줘', context: { conversationId: c, action: 'routed' } } },
     { role: 'agent', kind: 'text', content: { text: '이어서 쓴 답', conv: c } },
     { role: 'agent', kind: 'text', content: { text: '카드에서 이은 답', conv: { id: c, title: '이 회사 알아보기' } } },
     { role: 'agent', kind: 'text', content: { text: '앞 답', conv: 'c-1' } },
     { role: 'user', kind: 'text', content: { text: '지금 메시지', conv: c } }]
-  assert.deepEqual(FC.withoutFollow(rows, { keepLast: true }).map((r) => r.content.text), ['앞 질문', '앞 답', '지금 메시지'])
-  assert.deepEqual(FC.withoutFollow(rows).map((r) => r.content.text), ['앞 질문', '앞 답'])
-  // the room's task cards: a task a follow-up's turn started is not listed (its title and steps were written from a received mail)
+  assert.deepEqual(FC.withoutFollow(rows).map((r) => r.content.text), ['앞 질문', '그 회사 직원 수도 알려 줘', '앞 답', '지금 메시지'])
+  assert.deepEqual(rows.map((r) => FC.followRow(r)), [false, true, true, false, true, true, false, false])
+  // (a row without its role — a task card — is the server's)
+  assert.equal(FC.followRow({ content: { text: '그 대화의 카드', conv: c } }), true)
+  // automatic reference: the person's earlier words in that conversation stay among the recent turns (newest first, the message now left out)
+  const { turnTexts } = await import('../lib/context/refer.js')
+  assert.deepEqual(turnTexts([...rows].reverse(), 3), ['앞 질문', '그 회사 직원 수도 알려 줘', '앞 답'])
+  // the room's task cards: a task a follow-up's turn started is not listed (it belongs to that conversation)
   const cards = [{ kind: 'task', content: { title: '하늘데이터 누리집 읽기', state: 'done', conv: c } }, { kind: 'task', content: { title: '주간 보고 받기', state: 'running', conv: 'c-1' } }]
   assert.deepEqual(TP.taskCardLines(cards).map((l) => l.includes('주간 보고 받기')), [true])
   const now = Date.parse('2026-12-04T03:00:00Z')
@@ -671,4 +678,31 @@ test('MF-U-19 그 대화 밖의 턴은 후속 작업의 글을 읽지 않는다:
   assert.equal(await F.touchFollowConv({ id: 'u-9' }, c, { skill: SKILL, file: async (u, row, text, answer) => { filed.push({ u: u.id, row, text, answer, filing: FC.filingNow('u-9') }) } }), true)
   assert.deepEqual(filed, [{ u: 'u-9', row: { conversationId: c, title: '이 회사 알아보기' }, text: '이 회사 알아보기', answer: undefined, filing: true }])
   assert.equal(await F.touchFollowConv({ id: 'u-9' }, 'c-1', { skill: SKILL, file: async () => { throw new Error('not filed') } }), false)
+})
+
+test('MF-U-20 메인 채팅의 앞단 라우터: 지금 답하는 메시지를 그 id로 찾아 맨 끝에 둔다 — 그 뒤에 행이 들어오거나 다시 하기를 해도 그 메시지는 맨 끝에 남는다', async () => {
+  const FC = await import('../lib/followConv.js')
+  const c = F.followConvId('research')
+  const text = (rs) => rs.map((r) => r.content.text)
+  // the follow-up's answer came in between the person's message and the history read: it is left out, the message stays last
+  const raced = [{ id: 'm-1', role: 'user', kind: 'text', content: { text: '앞 질문' } },
+    { id: 'm-2', role: 'user', kind: 'text', content: { text: '지금 메시지' } },
+    { id: 'm-3', role: 'agent', kind: 'doc', content: { text: '# 알아본 결과', context: { conversationId: c, action: 'aside' }, conv: c } }]
+  assert.deepEqual(text(FC.routerRows(raced, { id: 'm-2', text: '지금 메시지' })), ['앞 질문', '지금 메시지'])
+  // another conversation's answer that came in after it stays, but before it
+  const other = [...raced.slice(0, 2), { id: 'm-4', role: 'agent', kind: 'text', content: { text: '다른 대화의 답', conv: 'c-1' } }]
+  assert.deepEqual(text(FC.routerRows(other, { id: 'm-2', text: '지금 메시지' })), ['앞 질문', '다른 대화의 답', '지금 메시지'])
+  // a message run again: the older row is the one answered, after the answer it had
+  const again = [{ id: 'm-5', role: 'user', kind: 'text', content: { text: '주간 보고 정리해 줘' } },
+    { id: 'm-6', role: 'agent', kind: 'text', content: { text: '정리한 보고' } }]
+  const r = FC.routerRows(again, { id: 'm-5', text: '주간 보고 정리해 줘' })
+  assert.deepEqual(text(r), ['정리한 보고', '주간 보고 정리해 줘'])
+  assert.equal(r.at(-1).role, 'user')
+  // no such row among them (run again with no row found, or older than the rows read): the words being answered are added last
+  const notRead = [raced[0], raced[2]]
+  for (const id of [null, 'm-9']) {
+    const n = FC.routerRows(notRead, { id, text: '지금 메시지' })
+    assert.deepEqual(text(n), ['앞 질문', '지금 메시지'])
+    assert.deepEqual([n.at(-1).role, n.at(-1).kind], ['user', 'text'])
+  }
 })

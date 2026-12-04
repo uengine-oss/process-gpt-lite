@@ -48,8 +48,8 @@ export function taskLine(row) {
   const skill = oneLine(local ? c.label || c.agent : c.skill, 30)
   return [local ? 'local agent task' : 'browser task', state, title, link, skill ? `skill ${skill}` : ''].filter(Boolean).join(' · ').slice(0, 160)
 }
-// the thread's last five task cards, oldest first, as lines — not those a mail follow-up's turn started (their titles were written from a
-// received mail, and these lines go to the turns of the whole thread: lib/followConv.js)
+// the thread's last five task cards, oldest first, as lines — not those a mail follow-up's turn started (they belong to that conversation:
+// lib/followConv.js)
 export const taskCardLines = (rows = []) => withoutFollow([...(rows || [])].reverse()).map(taskLine).filter(Boolean)
 export async function taskCards(threadId, limit = 5) {
   const rows = await q(`select kind, content from pro_messages where thread_id=$1 and kind in ('task','local_run') order by created_at desc limit $2`, [threadId, limit]).catch(() => [])
@@ -205,8 +205,8 @@ export function begin({ turn, userId, threadId, msgId, text, files = [], plan = 
 
 async function runFront(v, text, files) {
   const [rows, tasks, room] = await Promise.all([history(v.threadId, 6).catch(() => []), taskCards(v.threadId), projectPlanOf(v)])
-  // (the message itself is the last row: it is given as the message now; a mail follow-up's conversation's requests and answers are not
-  // read here — lib/followConv.js withoutFollow)
+  // (the message itself is the last row: it is given as the message now; the rows written for a mail follow-up's turn stay that
+  // conversation's own — lib/followConv.js withoutFollow)
   const hist = withoutFollow(rows).filter((r) => ['text', 'doc'].includes(r.kind) && r.content?.text).map((r) => ({ role: r.role, text: r.content.text }))
   if (hist.length && hist[hist.length - 1].role === 'user') hist.pop()
   const signal = AbortSignal.any([v.abort.signal, v.turn.abort.signal, v.front.signal])
