@@ -306,8 +306,8 @@ export async function runMailHistory(me, jobId, days) {
   await say(`남은 메일은 스레드 ${threads.length.toLocaleString('ko-KR')}개(건)로 묶었어요.`)
   // the names the company already uses: the chat handovers are matched first, so the mail speaks the same words
   // (the filtered mails count as read at once; the screen says what is going on while the chat names are matched). Not the rows recorded
-  // from projects (lib/projectMining.js): they are not chat handovers — the agent's step names and the request sentences of one person's
-  // project; the map names them when it counts (build.js), and they do not set the mail's words
+  // from projects (lib/projectMining.js): they are not chat handovers — the steps one person's agent did in a project; the map names them
+  // when it counts (build.js), and they do not set the mail's words
   let done = mails.length - kept.length + quietMails, work = 0
   const { PROJECT_ROW_SQL } = await import('../projectMining.js')
   const chat = await q(`select coalesce(nullif(h.activity_label,''), nullif(h.next_activity_label,''), h.instruction) as raw from handover_events h

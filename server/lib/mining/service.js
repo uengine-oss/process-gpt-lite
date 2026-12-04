@@ -40,6 +40,7 @@ import { boundaryOf, boundaryOrder, frequencyOf, keepFound, requiredIn, sameCase
 import { applyStepRules, clearMined, completeSplits, oppositesOf, flowOf, forSave, gatewayLanes, ruleOf, splitsOf, stepKinds, undecided } from './shape.js'
 import { branchCases, deriveSplit, materialsBefore, writeOpposite } from './branch.js'
 import { josa } from '../improve/focus.js'
+import { isProjectCase } from '../projectMining.js'
 
 const T = () => config.tenantId
 // unset: the local miner; set but empty (an install without the mining profile): no scans, no new
@@ -289,9 +290,12 @@ async function scanPatterns(patterns, byKey) {
     const have = byKey.get(p.decided_key || p.key)
     if (have) { await keepExisting(have, p); continue }
     if (!p.case_ids?.length) continue
-    // only work pgpt-pro recorded (one case = one mail); other tenants' demos are not ours to suggest
-    const cases = await q('select * from pro_mining_cases where tenant_id=$1 and case_id = any($2) order by created_at', [T(), p.case_ids])
-    if (cases.length * 2 < p.case_ids.length) continue
+    // only work pgpt-pro recorded (one case = one mail); other tenants' demos are not ours to suggest. A project's cases (lib/projectMining.js
+    // — the steps its agent did) are not mail cases, and are not counted against the pattern either way
+    const mailIds = p.case_ids.filter((c) => !isProjectCase(c))
+    if (!mailIds.length) continue
+    const cases = await q('select * from pro_mining_cases where tenant_id=$1 and case_id = any($2) order by created_at', [T(), mailIds])
+    if (cases.length * 2 < mailIds.length) continue
     // a case still under way is not evidence yet: each case must have reached the flow's usual last
     // step (or sat idle for a while), and none may have moved in the last moments
     const last = p.main_variant.at(-1)

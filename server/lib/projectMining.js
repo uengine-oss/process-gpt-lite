@@ -1,26 +1,24 @@
-// 프로젝트에서 한 일 → 프로세스 마이닝(2026-12-04 녹화 지적 8, 설계 docs/process-mining-project/design.md). 사용자: 「이렇게 프로젝트 안에서
-// 동작을 할 때, 이거는 일종의 프로세스로 나중에 정립할… 프로세스 마이닝에 좋은 하나의 한 턴이 되는 거지」 · 「발견이 잘 안 되면, 여기
-// 프로젝트에서 직접 이 내용을 프로세스 마이닝으로 전달, 이렇게 말로 우리가 전달할 수도 있겠지」.
-//   1 기록(recordTurn): 프로젝트에서 일을 한 에이전트 턴 하나 → 한 건(case = 프로젝트 하나, `project:<thread id>`)의 사건들 — 사람의 요청,
-//     그다음 계획에서 끝낸(done) 단계마다 하나(단계 이름은 모델이 쓴 그대로 · 누가(사람 · 에이전트) · 언제). 다른 기록처럼
-//     handover_events 에 쌓는다(mining/recorder.js · meetings/record.js 와 같은 모양) — 마이너 · 지도 셈(ontology/build.js)이 그대로 읽는다.
-//     handover_events 는 Process GPT 와 함께 쓰는 테이블이라 바꾸지 않는다(sql/033): source 검사가 'project' 를 받으면 그 값으로,
-//     아니면(지금의 운영 · 개발) agent_delegation 으로 쓰고 artifact_refs 의 표식 {origin:'project'} 로 프로젝트에서 온 것임을 남긴다.
-//     요청 줄은 명시한 인계가 아니고(is_explicit false) 정규화 라벨이 없다 — 그 문장은 활동 이름이 아니라서, Process GPT 마이너
-//     (process-miner eventlog.py pick_label: agent_delegation 이면 activity_label 을 쓰지 않는다)도 활동으로 믿지 않는다. 지도 셈은 둘 다
-//     출처 'project'(「프로젝트 N건」 — 프로젝트 수)로 센다. 일을 한 턴만(도구를 부르거나 파일을 만들었고, 끝낸 단계가 있고, 앞단 계획이
-//     가벼운 답 light 가 아닌 턴 — 말뜻이 아니라 턴이 한 일의 모양으로), 사람이 직접 한 요청만(shouldRecord), 답 하나에 한 번
-//     (trigger_message_uuid = 그 턴의 답 · 단계 번호 — 「그래도 새로 하기」로 같은 메시지를 다시 돌린 답도 따로 남는다).
+// 프로젝트에서 한 일 → 프로세스 마이닝(2026-12-04 녹화 지적 8, 설계 docs/process-map/design.md 2026-12-04 · openspec/changes/archive/2026-12-04-project-to-map).
+// 사용자: 「이렇게 프로젝트 안에서 동작을 할 때, 이거는 일종의 프로세스로 나중에 정립할… 프로세스 마이닝에 좋은 하나의 한 턴이 되는 거지」 · 「발견이 잘
+// 안 되면, 여기 프로젝트에서 직접 이 내용을 프로세스 마이닝으로 전달, 이렇게 말로 우리가 전달할 수도 있겠지」.
+//   1 기록(recordTurn): 프로젝트에서 일을 한 에이전트 턴 하나 → 한 건(case = 프로젝트 하나, `project:<thread id>`)의 사건들 — 계획에서 끝낸(done)
+//     단계마다 하나(누가: 그 사람의 에이전트 · 언제: 그 턴 안에서 차례로). handover_events 에 쌓는다 — 마이너 · 지도 셈(ontology/build.js)이 그대로 읽는다.
+//     handover_events 는 Process GPT 와 함께 쓰는 테이블이라 바꾸지 않는다(sql/033): source 검사가 'project' 를 받으면 그 값으로, 아니면(지금의 운영 ·
+//     개발) agent_delegation 으로 쓰고 artifact_refs 의 표식 {origin:'project'} 로 프로젝트에서 온 것임을 남긴다. 그 테이블은 회사 사람 누구나 읽을 수
+//     있는 기록이라(Process GPT 의 화면 · 마이너) 남는 글은 일반적인 단계 이름뿐이다: 사람이 한 요청 문장은 쓰지 않고(프로젝트의 메시지에만 — 주인의
+//     근거 화면이 거기서 읽는다, ontology/evidence.js), 단계 이름에서 이 건만의 낱말(프로젝트 제목 · 회사 사람 · 고객 이름 — privateWords)이 든 말은 뺀다,
+//     파일은 형식(확장자)만. 일을 한 턴만(도구를 부르거나 파일을 만들었고, 끝낸 단계가 있고, 앞단 계획이 가벼운 답 light 가 아닌 턴 — 말뜻이 아니라
+//     턴이 한 일의 모양으로), 사람이 직접 한 요청만(shouldRecord), 답 하나에 한 번(trigger_message_uuid = 그 턴의 답 · 단계 번호), 건의 차례는 답의
+//     차례(그 방의 앞 답 뒤에서 — 먼저 쓰인 턴이 있어도).
 //   2 말로 보내기(sendByWords): 프로젝트에서 「이 프로젝트 내용을 프로세스 지도로 보내」 → 라우터 도구 send_to_process_map → 이 프로젝트의
-//     요청 · 끝낸 단계(순서대로)를 재료로 말로 고치기의 계획(editmap.js planEdit — 프롬프트 edit-map, 재료 kind project)을 만들고,
+//     요청 · 끝낸 단계(순서대로, 이 건만의 낱말을 뺀 것)를 재료로 말로 고치기의 계획(editmap.js planEdit — 프롬프트 edit-map, 재료 kind project)을 만들고,
 //     관리자의 「적용」이 아닌 제안 넣기(editmap.js proposeNew — 새 프로세스 하나, 단계 「제안」, 띠 project 「프로젝트에서」)로 지도에 둔다.
-//     프로세스 이름은 모델이 짓는다. 사람이 직접 적은 말일 때만, 프로젝트 하나에 프로세스 하나(다시 보내면 같은 프로세스를 새 흐름으로).
-//     보낸 프로세스는 관리자가 채택하기 전까지 아무것도 하지 않는다(ontology/events.js inertProcess — 동료의 시작 카드 · 짝짓기 후보가
-//     아니다). 프로젝트 대화는 주인만 보므로 지도에 남는 것은 단계 이름뿐이다: 그래프 이력 · 장부의 까닭에 프로젝트 제목을 넣지 않고,
-//     파일은 이름 · 형식만(공개 주소를 넣지 않는다), 일의 근거에서 요청 문장은 프로젝트 주인에게만 보인다(ontology/evidence.js).
+//     프로세스 이름은 모델이 짓는다(프로젝트 제목은 주지 않는다). 이름 · 설명 · 단계 · 역할에 이 건만의 낱말이 있으면 보내지 않는다. 사람이 직접 적은
+//     말일 때만, 프로젝트 하나에 프로세스 하나(다시 보내면 같은 프로세스를 새 흐름으로). 보낸 프로세스는 관리자가 채택하기 전까지 아무것도 하지 않는다
+//     (ontology/events.js inertProcess — 동료의 시작 카드 · 짝짓기 후보가 아니다).
 import crypto from 'node:crypto'
 import { config } from '../config.js'
-import { q } from './supa.js'
+import { q, pool } from './supa.js'
 import { maskPii } from './policy/pii.js'
 import { L } from './lang.js'
 
@@ -32,10 +30,12 @@ export const caseOfProject = (threadId) => `project:${threadId}`
 export const isProjectCase = (caseId) => String(caseId || '').startsWith('project:')
 // a handover_events row that came from a project: the source itself, or — where the table does not take that source — the mark on its refs
 export const isProjectRow = (r) => r?.source === ORIGIN || (Array.isArray(r?.artifact_refs) && r.artifact_refs.some((a) => a?.origin === ORIGIN))
-// the same test in SQL, on handover_events aliased `h` (ontology/evidence.js · history.js)
+// the same test in SQL, on handover_events aliased `h` (ontology/evidence.js · history.js · streams.js)
 export const PROJECT_ROW_SQL = (h = 'h') => `(${h}.source = '${ORIGIN}' or ${h}.artifact_refs @> '[{"origin":"${ORIGIN}"}]'::jsonb)`
+// a project row's mark: {type:'origin', origin:'project', thread, msg (the answer), said (the person's message), kind:'step', step}
+export const originOf = (r) => (Array.isArray(r?.artifact_refs) ? r.artifact_refs.find((a) => a?.type === 'origin' && a?.origin === ORIGIN) || null : null)
 
-// ---------- 1 a turn → its events (pure) ----------
+// ---------- 1 a turn → its steps (pure) ----------
 // Did the turn do work — by what it did, never by what its words say: at least one step of its plan done, a tool called or a file made, and
 // not a turn the front plan read as light (a short answer from what is known, one lookup — lib/turnPlan.js) unless it made a file.
 // content: the answer's (plan · work — the trail of tool calls, lib/workTrail.js); files: the file cards the turn posted
@@ -48,21 +48,29 @@ export function didWork(content, files = []) {
   return plan.tier !== 'light' || files.length > 0
 }
 
-// One finished turn → [{kind: 'request'|'step', label, actor: 'person'|'agent', at, msg, step?, files?}], in order: the person's request (what
-// the front plan understood — a sentence the model wrote; the person's own first line when the plan fell back), then each step the plan marks
-// done, with the label the plan has (the agent's to-dos, else the front plan's steps — model-written). Steps carry no times of their own: they
-// are spread over the turn, the last at the answer. A turn that asked, stopped or did no work → [].
-// said: the person's message row {id, created_at, content}; answer: the answer row {id, created_at, content}; files: [{name}] (kept: the name
-// and its kind — the extension; never a link: the project's files are its owner's). Every event carries the answer (turn: its id — the
-// row's trigger) and the turn's start (t0 — writeEvents spreads the steps again when it has to start later)
+// What the person asked in a turn (pure): what the front plan understood (a sentence the model wrote), else the person's own first line.
+// It stays in the project: the material of a send (sendByWords) and the owner's evidence (ontology/evidence.js reads it from the turn's two
+// messages) — never handover_events, which everyone in the company can read. said · answer: the message rows ({id, created_at, content})
+export function requestOf({ said = null, answer = null } = {}) {
+  const plan = answer?.content?.plan
+  const asked = plan && (plan.source === 'front' || plan.resumed) ? clean(plan.understood) : clean(String(said?.content?.text || '').split('\n').find((x) => x.trim()))
+  return maskPii(asked).slice(0, 240)
+}
+
+// One finished turn → its steps [{kind: 'step', label, at, msg, said, step, turn, t0, files?}], in order: each step the plan marks done, with
+// the label the plan has (the agent's to-dos, else the front plan's steps — model-written). Steps carry no times of their own: they are spread
+// over the turn, the last at the answer. A turn that asked, stopped or did no work → [].
+// said: the person's message row {id, created_at, content}; answer: the answer row {id, created_at, content}; files: [{name}] (kept: the kind
+// only — the extension; a file's name can name the customer, and its link is the owner's). Every step carries the answer (turn: its id — the
+// row's trigger), the person's message (said — where the owner's evidence reads the request) and the turn's start (t0 — retime spreads the
+// steps again when the turn has to start later)
 const spread = (start, end, i, n) => new Date(start + Math.round(((end - start) * (i + 1)) / n)).toISOString()
-// a file the turn made → {name, kind} (kind: its extension, lower case — structure, not meaning); no name → null
+// a file the turn made → {kind} (its extension, lower case — structure, not meaning); none → null
 export function fileRef(f) {
-  const name = String(f?.name || '').trim().slice(0, 200)
-  if (!name) return null
+  const name = String(f?.name || '').trim()
   const dot = name.lastIndexOf('.')
   const kind = dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase().slice(0, 12) : ''
-  return { name, ...(kind ? { kind } : {}) }
+  return kind ? { kind } : null
 }
 export function turnEvents({ said = null, answer, files = [] } = {}) {
   const c = answer?.content || {}
@@ -71,17 +79,55 @@ export function turnEvents({ said = null, answer, files = [] } = {}) {
   const steps = plan.steps.filter((s) => s?.state === 'done' && clean(s.text))
   const end = new Date(answer.created_at || Date.now()).getTime()
   const start = Math.min(end, new Date(said?.created_at || end).getTime())
-  const asked = plan.source === 'front' || plan.resumed ? clean(plan.understood) : clean(String(said?.content?.text || '').split('\n').find((x) => x.trim()))
-  const out = []
   const turn = String(answer.id)
   const t0 = new Date(start).toISOString()
-  if (asked) out.push({ kind: 'request', label: maskPii(asked).slice(0, 240), actor: 'person', at: t0, msg: said?.id || answer.id, turn, t0 })
   const made = files.map(fileRef).filter(Boolean)
-  steps.forEach((s, i) => {
-    out.push({ kind: 'step', label: maskPii(clean(s.text)).slice(0, 160), actor: 'agent', at: spread(start, end, i, steps.length), msg: answer.id, step: i + 1, turn, t0,
-      ...(i === steps.length - 1 && made.length ? { files: made } : {}) })
-  })
-  return out
+  return steps.map((s, i) => ({ kind: 'step', label: maskPii(clean(s.text)).slice(0, 160), at: spread(start, end, i, steps.length), msg: turn, said: said?.id ? String(said.id) : null,
+    step: i + 1, turn, t0, ...(i === steps.length - 1 && made.length ? { files: made } : {}) }))
+}
+
+// ---------- what stays in the project (a data check: the names the company's own data holds — not a reading of what words mean) ----------
+// The words a project's case must not carry into the company's shared records (handover_events, the map's graph and its history): the words
+// of the project's title, of the names of the company's people and of its customers (pro_mining_cases) — each word of two characters or more,
+// except one the company already uses in the names of its work (its task names, pro_onto_labels: 「계약」 is in 「계약서 작성」, the company's
+// own word; 「가람컨설팅」 is in none — this case's). Pure: → the private words, lower case
+const bare = (w) => String(w || '').toLowerCase().replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
+const wordsIn = (s) => String(s || '').split(/[\s\p{P}\p{S}]+/u).map(bare).filter((w) => [...w].length >= 2)
+export function privateWords({ title = '', people = [], customers = [], vocabulary = [] } = {}) {
+  const known = [...new Set(vocabulary.flatMap(wordsIn))]
+  return [...new Set([title, ...people, ...customers].flatMap(wordsIn))].filter((w) => !known.some((k) => k.includes(w)))
+}
+// the private words a text holds: a word of the text with one of them inside it (「가람컨설팅에」 holds 「가람컨설팅」) → [private word] (pure)
+export function privateIn(text, words = []) {
+  const hit = new Set()
+  for (const t of String(text || '').toLowerCase().split(/\s+/)) for (const w of words) if (w && t.includes(w)) hit.add(w)
+  return [...hit]
+}
+// a text without its words that hold a private word (「가람컨설팅에 견적서 보내기」 → 「견적서 보내기」); '' when no word of two characters or
+// more is left — the step is not written (pure)
+export function withoutPrivate(text, words = []) {
+  const kept = clean(String(text || '').split(/\s+/).filter((t) => t && !privateIn(t, words).length).join(' '))
+  return wordsIn(kept).length ? kept : ''
+}
+// a project's private words, read now: its title, the company's people (their names — the project's owner among them), its customers, and
+// the company's task names that free a word. deps (tests): read
+export async function privateWordsOf(title, read = q) {
+  const [people, customers, tasks] = await Promise.all([
+    read(`select coalesce(nullif(p.name, ''), case when u.username like '%@%' then null else u.username end) as name from users u
+            left join pro_profile p on p.user_id::text = u.id::text where u.tenant_id = $1 and not coalesce(u.is_agent, false)`, [T()]),
+    // (a company that never ran the mail mining has no table rows — and no customers named there)
+    read(`select distinct customer from pro_mining_cases where tenant_id = $1 and coalesce(customer, '') <> ''`, [T()]).catch(() => []),
+    read(`select distinct task from pro_onto_labels where tenant_id = $1 and task <> '' and coalesce(act, '') <> 'habit'`, [T()]),
+  ])
+  return privateWords({ title, people: people.map((r) => r.name).filter(Boolean), customers: customers.map((r) => r.customer), vocabulary: tasks.map((r) => r.task) })
+}
+// a turn's steps without the private words (a step left with nothing is dropped; the others keep their numbers — the rows' triggers — and
+// the files the turn made go with its last step written)
+export function scrubSteps(events, words) {
+  const files = events.flatMap((e) => e.files || [])
+  const kept = events.map(({ files: _f, ...e }) => ({ ...e, label: withoutPrivate(e.label, words) })).filter((e) => e.label)
+  if (kept.length && files.length) kept[kept.length - 1] = { ...kept.at(-1), files }
+  return kept
 }
 
 // ---------- the source the table takes ----------
@@ -100,42 +146,33 @@ export async function sourceAllowed(read = q) {
   allowed = rows ? allowsSource(rows.map((r) => r.def)) : false
   return allowed
 }
-// the source a row is written with: 'project' where the table takes it, else agent_delegation — work handed to the agent. Not chat_handover:
-// that source says a person wrote the next step themselves (Process GPT's miner trusts its activity_label as an activity — eventlog.py
-// pick_label), and the request is a sentence, not a step's name
+// the source a row is written with: 'project' where the table takes it, else agent_delegation — work handed to the agent (Process GPT's
+// miner reads only a delegation's next · norm labels as its activity — eventlog.py pick_label; a step's name is all three)
 export const sourceFor = (ok) => (ok ? ORIGIN : 'agent_delegation')
 const checkViolation = (e) => e?.code === '23514' || /handover_events_source_check|violates check constraint/i.test(String(e?.message || ''))
 
-// the row's trigger: the answer it came from and the step's number (0 — the request). The table keeps one row per (from room, to user,
-// trigger) (uq_handover_events_agent_delegation — every row of a project's case goes to the agent, so a turn's steps need triggers of their
-// own); it is also how a turn already written is known. By the answer, not the person's message: 「그래도 새로 하기」 runs the same message
-// again and its new answer is a turn of its own
+// the row's trigger: the answer it came from and the step's number. The table keeps one row per (from room, to user, trigger)
+// (uq_handover_events_agent_delegation — every row of a project's case goes to the agent, so a turn's steps need triggers of their own); it
+// is also how a turn already written is known. By the answer, not the person's message: 「그래도 새로 하기」 runs the same message again and its
+// new answer is a turn of its own
 export const triggerOf = (ev) => `${ev.turn ?? ev.msg}:${ev.step || 0}`
 const uniqueViolation = (e) => e?.code === '23505'
 
-// one event → the row's values (pure). person {id, name} · agent {id, name} · prev: the case's last row so far ({to_user_id, to_user_name,
-// to_is_agent, occurred_at}) · ok: the table takes source 'project'.
-// The labels: a step's name (model-written, short) is the activity — activity · next · norm all carry it. The request is a sentence, never an
-// activity: no next · norm label (a miner takes those as the step's name), the sentence is the instruction — and the activity_label only
-// under agent_delegation, where it is the words that handed the work over and Process GPT's miner never reads it as an activity (pick_label);
-// under 'project' the miner would, so there it is empty. Lite's map reads a row's words as activity · next · instruction (build.js rawOf).
-export function rowOf(ev, { caseId, threadId, person, agent, prev = null, ok = false }) {
-  const isAgent = ev.actor === 'agent'
-  const from = isAgent ? agent : person
+// one step → the row's values (pure). agent {id, name, role} — the person's agent did the step (its from side, and its to side: the map reads a
+// project row's doer from either — build.js); prev: the case's row before it ({occurred_at}) · ok: the table takes source 'project'.
+// What the row says: the step's name (model-written, short, without the private words) as activity · next · norm; no instruction (the person's
+// request stays in the project); a neutral reason (no project title); the mark (ids only) and each file's kind.
+export function rowOf(ev, { caseId, threadId, agent, prev = null, ok = false }) {
   const source = sourceFor(ok)
   const latency = prev?.occurred_at ? Math.max(0, Math.round((new Date(ev.at) - new Date(prev.occurred_at)) / 1000)) : null
-  const mark = { type: 'origin', origin: ORIGIN, thread: threadId, msg: ev.msg, kind: ev.kind, ...(ev.step ? { step: ev.step } : {}) }
-  const step = ev.kind === 'step'
+  const mark = { type: 'origin', origin: ORIGIN, thread: threadId, msg: ev.msg, ...(ev.said ? { said: ev.said } : {}), kind: 'step', step: ev.step }
   return {
     tenant_id: T(), case_id: caseId, source, is_explicit: false,
-    from_user_id: String(from.id), from_user_name: from.name || null, from_is_agent: isAgent,
-    // the request goes to the agent; a step the agent did is its own (the map reads a project row's doer from its from side — build.js)
-    to_user_id: String(agent.id), to_user_name: agent.name || null, to_role: isAgent ? agent.role || null : null, to_is_agent: true, agent_orch: 'deepagents',
-    activity_label: step || source === 'agent_delegation' ? ev.label : null,
-    next_activity_label: step ? ev.label : null, norm_activity_label: step ? ev.label : null, instruction: step ? null : ev.label,
-    // (a neutral reason: the project's title stays in the project — its threads are its owner's)
+    from_user_id: String(agent.id), from_user_name: agent.name || null, from_is_agent: true,
+    to_user_id: String(agent.id), to_user_name: agent.name || null, to_role: agent.role || null, to_is_agent: true, agent_orch: 'deepagents',
+    activity_label: ev.label, next_activity_label: ev.label, norm_activity_label: ev.label, instruction: null,
     reason: L('프로젝트에서 한 일', 'Work done in a project'),
-    artifact_refs: [mark, ...(ev.files || []).map(fileRef).filter(Boolean).map((f) => ({ type: 'file', origin: ORIGIN, ...f }))],
+    artifact_refs: [mark, ...(ev.files || []).filter((f) => f?.kind).map((f) => ({ type: 'file', origin: ORIGIN, kind: f.kind }))],
     trigger_message_uuid: triggerOf(ev), occurred_at: ev.at, latency,
   }
 }
@@ -148,63 +185,88 @@ const argsOf = (r) => [r.tenant_id, r.case_id, r.source, r.is_explicit, r.from_u
   r.to_is_agent, r.agent_orch, r.activity_label, r.next_activity_label, r.norm_activity_label, r.instruction, r.reason, JSON.stringify(r.artifact_refs),
   r.trigger_message_uuid, r.occurred_at, r.latency]
 
-// The case's events stay in order (pure): a turn written after a later one (two turns at once, a re-run) starts after the case's last row —
-// each event at least 1 ms after the one before; the steps are spread again from the turn's (clamped) start to its answer (or just after the
-// start, when the answer is earlier than that). after: the case's last occurred_at (or null) → the events with their `at` set
+// A turn's steps go after the thread's answer before it (pure): each turn's window is (the previous answer, its own answer], so a case's
+// turns are in the order of their answers whichever is written first (two turns' end checks can finish out of order), and a re-run of an
+// earlier message (its message older than answers since) starts after them. Each step at least 1 ms after the one before; the steps are
+// spread again from the (clamped) start to the turn's answer (or just after the start, when the answer is earlier than that).
+// after: the previous answer's time (or null) → the events with their `at` set
 export function retime(events = [], after = null) {
   if (!events.length) return events
   const ms = (x) => new Date(x).getTime()
   const floor = after ? ms(after) + 1 : -Infinity
-  const steps = events.filter((e) => e.kind === 'step')
   const t0 = ms(events[0].t0 ?? events[0].at)
   const last = Math.max(...events.map((e) => ms(e.at)))
   const start = Math.max(t0, floor)
-  const end = Math.max(last, start + steps.length)
-  let i = 0
+  const end = Math.max(last, start + events.length)
   let prev = -Infinity
-  return events.map((e) => {
-    let at = e.kind === 'step' ? ms(spread(start, end, i++, steps.length)) : start
-    at = Math.max(at, prev + 1, floor)
+  return events.map((e, i) => {
+    const at = Math.max(ms(spread(start, end, i, events.length)), prev + 1, floor)
     prev = at
     return { ...e, at: new Date(at).toISOString() }
   })
 }
 
-// the turn's events into its project's case — once per turn (a row of this turn's messages already there: nothing). → number of rows written
-// deps (tests): run — the query function, ok — whether the table takes source 'project'
-export async function writeEvents(threadId, events, { person, agent }, { run = q, ok = null } = {}) {
-  if (!events.length) return 0
-  const caseId = caseOfProject(threadId)
-  const [had] = await run('select 1 from handover_events where tenant_id=$1 and case_id=$2 and trigger_message_uuid = any($3) limit 1', [T(), caseId, events.map(triggerOf)])
-  if (had) return 0
-  let take = ok ?? (await sourceAllowed(run))
-  let [prev] = await run('select to_user_id, to_user_name, to_is_agent, occurred_at from handover_events where tenant_id=$1 and case_id=$2 order by occurred_at desc limit 1', [T(), caseId])
-  let n = 0
-  for (const ev of retime(events, prev?.occurred_at || null)) {
-    let row = rowOf(ev, { caseId, threadId, person, agent, prev, ok: take })
-    try { await run(INSERT, argsOf(row)) } catch (e) {
-      // the same turn written meanwhile (a second end of the same answer): it is there — nothing more
-      if (uniqueViolation(e)) return n
-      // the table refused source 'project' after all (its check changed since it was read): the allowed source, the mark on the refs
-      if (!take || !checkViolation(e)) throw e
-      take = false
-      allowed = false
-      row = rowOf(ev, { caseId, threadId, person, agent, prev, ok: false })
-      await run(INSERT, argsOf(row))
-    }
-    prev = { to_user_id: row.to_user_id, to_user_name: row.to_user_name, to_is_agent: row.to_is_agent, occurred_at: row.occurred_at }
-    n++
-  }
-  return n
+// One transaction holding a lock (pg_advisory_xact_lock on `key`) while fn runs: the writers of one key (a case · a person's sends) go one
+// after another, each reading what the one before wrote (fn's own queries commit as they go — the lock's transaction only holds the lock).
+// A lock not had within LOCK_MS stops with 503.
+export const LOCK_MS = 15_000
+export async function inLock(key, fn) {
+  const c = await pool.connect()
+  let broken = false
+  try {
+    await c.query('begin')
+    await c.query("select set_config('lock_timeout', $1, true)", [`${LOCK_MS}ms`])
+    await c.query('select pg_advisory_xact_lock(hashtext($1))', [String(key)])
+    const out = await fn()
+    await c.query('commit')
+    return out
+  } catch (e) {
+    await c.query('rollback').catch(() => { broken = true })
+    // (55P03: the lock was not had in time)
+    if (e.code === '55P03') throw Object.assign(new Error(L('같은 일을 아직 하고 있어요. 잠시 뒤에 다시 해 주세요.', 'The same work is still going. Please try again in a moment.')), { status: 503 })
+    throw e
+  } finally { c.release(broken || undefined) }
 }
 
-// who the events name: the person (Process GPT's name for them is what its handover rows hold — mining/recorder.js) and their agent
-// (the same one meetings name — meetings/service.js)
-export async function peopleOf(user) {
+// The turn's steps into its project's case — once per turn (a row of this answer already there: nothing), under the case's lock: what is
+// there is read and written by one writer at a time. events: as retime left them. → number of rows written
+// deps (tests): run — the query function, ok — whether the table takes source 'project', lock — inLock's stand-in
+export async function writeEvents(threadId, events, { agent }, { run = q, ok = null, lock = inLock } = {}) {
+  if (!events.length) return 0
+  const caseId = caseOfProject(threadId)
+  return lock(`project-mining:${T()}:${caseId}`, async () => {
+    const [had] = await run('select 1 from handover_events where tenant_id=$1 and case_id=$2 and trigger_message_uuid = any($3) limit 1', [T(), caseId, events.map(triggerOf)])
+    if (had) return 0
+    let take = ok ?? (await sourceAllowed(run))
+    // (the wait is measured from the case's row before this turn — a turn answered later may be there already)
+    let [prev] = await run('select occurred_at from handover_events where tenant_id=$1 and case_id=$2 and occurred_at < $3 order by occurred_at desc limit 1', [T(), caseId, events[0].at])
+    let n = 0
+    for (const ev of events) {
+      let row = rowOf(ev, { caseId, threadId, agent, prev, ok: take })
+      try { await run(INSERT, argsOf(row)) } catch (e) {
+        // the same turn written meanwhile (a second end of the same answer): it is there — nothing more
+        if (uniqueViolation(e)) return n
+        // the table refused source 'project' after all (its check changed since it was read): the allowed source, the mark on the refs
+        if (!take || !checkViolation(e)) throw e
+        take = false
+        allowed = false
+        row = rowOf(ev, { caseId, threadId, agent, prev, ok: false })
+        await run(INSERT, argsOf(row))
+      }
+      prev = { occurred_at: row.occurred_at }
+      n++
+    }
+    return n
+  })
+}
+
+// who did the steps: the person's agent (the name meetings give it — meetings/service.js), named after the person (Process GPT's name for
+// them is what its handover rows hold — mining/recorder.js)
+export async function agentOf(user) {
   const [p] = await q(`select coalesce(nullif(pr.name, ''), u.username, u.email, $2) as name from (select $1::text as id) x
                          left join pro_profile pr on pr.user_id::text = x.id left join users u on u.id::text = x.id limit 1`, [String(user.id), user.email || '']).catch(() => [])
   const name = clean(p?.name || user.name || user.email || '')
-  return { person: { id: String(user.id), name }, agent: { id: 'deepagents', name: L(`${name}님의 에이전트`, `${name}'s agent`), role: L('에이전트', 'Agent') } }
+  return { agent: { id: 'deepagents', name: L(`${name}님의 에이전트`, `${name}'s agent`), role: L('에이전트', 'Agent') } }
 }
 
 // Whether a finished turn is recorded (pure — who and what started the turn and how it ended, never its words): the person's own request in
@@ -217,15 +279,22 @@ export function shouldRecord({ kind = '', msg = null, tc = null, ended = false, 
   return !ended && !background && !silent && !divider && mode !== 'skill'
 }
 
-// After a project turn's answer is out (lib/agent.js, the person's own request — shouldRecord): the plan as the end
-// check left it (settled — the promise of the patched message, lib/agent.js settlePlan), else as saved. Never holds the answer up.
+// After a project turn's answer is out (lib/agent.js, the person's own request — shouldRecord): the plan as the end check left it (settled —
+// the promise of the patched message, lib/agent.js settlePlan), else as saved; the steps without the project's private words, after the
+// thread's answer before this one. Never holds the answer up.
 export async function recordTurn({ user, threadId, msg, saidId = null, files = [], settled = null }) {
   const final = (settled && (await Promise.resolve(settled).catch(() => null))) || msg
   if (!final?.content?.plan) return 0
   const [said] = saidId ? await q('select id, created_at, content from pro_messages where id=$1 and thread_id=$2', [saidId, threadId]).catch(() => []) : []
-  const events = turnEvents({ said: said || null, answer: final, files: (files || []).map((f) => f?.content || f).filter((f) => f?.name) })
+  let events = turnEvents({ said: said || null, answer: final, files: (files || []).map((f) => f?.content || f).filter((f) => f?.name) })
   if (!events.length) return 0
-  return writeEvents(threadId, events, await peopleOf(user))
+  const answered = events.at(-1).at
+  const [thread] = await q('select title from pro_threads where id=$1', [threadId])
+  events = scrubSteps(events, await privateWordsOf(thread?.title || ''))
+  if (!events.length) return 0
+  const [before] = await q(`select max(created_at) as at from pro_messages where thread_id=$1 and role='agent' and content ? 'plan' and created_at < $2 and id::text <> $3`,
+    [threadId, answered, String(final.id)])
+  return writeEvents(threadId, retime(events, before?.at || null), await agentOf(user))
 }
 export function recordTurnSoon(args) {
   recordTurn(args).catch((e) => console.warn('[project-mining] record', e.message))
@@ -233,34 +302,38 @@ export function recordTurnSoon(args) {
 
 // ---------- 2 by words ----------
 // A project's work so far, oldest first: each answer that did work with the request it answered (the person's latest message before it) →
-// [{request, steps: [label], at}] (pure — the same reading as recordTurn, over the thread's messages: turns from before this was recorded
-// too); an answer row's `made`: the file cards its turn posted
-export function projectTurns(rows = []) {
+// [{request, steps: [label], at}], both without the private words (pure — the same reading as recordTurn, over the thread's messages: turns
+// from before this was recorded too); an answer row's `made`: the file cards its turn posted
+export function projectTurns(rows = [], words = []) {
   const out = []
   let said = null
   for (const r of rows) {
     if (r.role === 'user' && ['text', 'doc'].includes(r.kind)) { said = r; continue }
     if (r.role !== 'agent' || !r.content?.plan) continue
-    const evs = turnEvents({ said, answer: r, files: Array.isArray(r.made) ? r.made : [] })
-    if (!evs.length) continue
-    out.push({ request: evs.find((e) => e.kind === 'request')?.label || '', steps: evs.filter((e) => e.kind === 'step').map((e) => e.label), at: r.created_at })
+    const steps = scrubSteps(turnEvents({ said, answer: r, files: Array.isArray(r.made) ? r.made : [] }), words)
+    if (!steps.length) continue
+    out.push({ request: withoutPrivate(requestOf({ said, answer: r }), words), steps: steps.map((e) => e.label), at: r.created_at })
   }
   return out
 }
-// the material the model reads (editmap.js materialInput: {kind, name, text}) — the requests and the steps done, in order, at most `max` lines
-export function materialOf(title, turns, max = 60) {
+// the material the model reads (editmap.js materialInput: {kind, name, text}) — the requests and the steps done, in order, the latest `max`
+// lines. Its name is not the project's title (the title is the project's own — it names the case, not the work)
+export function materialOf(turns, max = 60) {
   const lines = []
   turns.forEach((t, i) => {
     if (t.request) lines.push(`${L('요청', 'Request')} ${i + 1}: ${t.request}`)
     for (const s of t.steps) lines.push(`  - ${L('끝낸 단계', 'Done')}: ${s}`)
   })
-  return { kind: 'project', id: '', name: clean(title).slice(0, 80) || L('프로젝트', 'Project'), ops: [], text: lines.slice(0, max).join('\n').slice(0, 4000) }
+  return { kind: 'project', id: '', name: L('이 프로젝트', 'This project'), ops: [], text: lines.slice(-max).join('\n').slice(-4000) }
 }
 // one process per project (sending again gives the same process its new flow — editmap.js proposeNew)
 export const processKeyOf = (threadId) => `said:project-${crypto.createHash('sha1').update(`${T()}|${threadId}`).digest('hex').slice(0, 10)}`
-// the words the plan is made from: what the person said, and what the material is for (composed here, never read for meaning)
-export const wordsOf = (said, title) => `${clean(said).slice(0, 300)}\n(${L(`프로젝트 「${clean(title).slice(0, 60)}」에서 한 일을 회사가 다음에도 되풀이할 프로세스 하나로 — 이번 건만의 고객 이름 · 날짜 · 금액은 단계 이름에 넣지 않는다`,
-  `the work done in the project "${clean(title).slice(0, 60)}" as one process the company repeats — no customer names, dates or amounts of this one case in the step names`)})`
+// the words the plan is made from: what the person said (without the private words), and what the material is for (composed here, never
+// read for meaning)
+export const wordsOf = (said) => `${clean(said).slice(0, 300)}\n(${L('이 프로젝트에서 한 일을 회사가 다음에도 되풀이할 프로세스 하나로 — 프로세스 이름 · 설명 · 단계 이름은 회사의 일 이름처럼 쓰고, 고객 · 회사 · 사람 이름, 프로젝트 제목, 이번 건의 날짜 · 금액은 넣지 않는다',
+  'the work done in this project as one process the company repeats — write the process name, its summary and the step names as the company\'s names for the work: no customer, company or person names, no project title, no dates or amounts of this one case')})`
+// the private words a plan's new process would put on the map: its name, summary, start, steps and their roles (pure) → [private word]
+export const planLeaks = (args = {}, words = []) => privateIn([args.name, args.summary, args.start, ...(args.steps || []).flatMap((s) => [s?.name, s?.role])].filter(Boolean).join(' '), words)
 
 // is the process listed in 「새로 발견」 now (ontology/fresh.js — 제안 now, not 제안 at the window's start)
 async function freshNow(key) {
@@ -281,9 +354,12 @@ export const ROUTER_TOOL = {
 
 // 「프로세스 지도로 보내」 in a project. own: the words are the person's own (lib/guardrailChat.js ownWords — not a habit's, not Lite's).
 // The chat gets the card (onto-edit, from project: pending → applied | failed — components/ontology/OntoEditCard.vue); the plan is the model's
-// and runs after the reply. One send at a time a thread (a second quick 「보내」 is told the first is still going). The card says where to look:
-// 「새로 발견」 only when the process is listed there (fresh — it was not 제안 two weeks ago, ontology/fresh.js); else the map.
-// deps (tests): thread · rows · post · update · plan (planEdit) · propose (proposeNew) · enabled · fresh
+// and runs after the reply. One send at a time a thread (a second quick 「보내」 is told the first is still going). What reaches the model and
+// the map has no private word (the project's title, the company's people and customers — privateWordsOf): the title is not given, the
+// requests, steps and the person's words go without them, and a plan whose new process still has one (its name, summary, steps or roles) is
+// not sent — the card says which word. The card says where to look: 「새로 발견」 only when the process is listed there (fresh — it was not
+// 제안 two weeks ago, ontology/fresh.js); else the map.
+// deps (tests): thread · rows · post · update · plan (planEdit) · propose (proposeNew) · enabled · fresh · words (the private words)
 const sending = new Set()
 export const _sending = sending
 export async function sendByWords(user, { threadId, said = '', own = true, tag = {} }, deps = {}) {
@@ -296,6 +372,8 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
   if (!own) return say(L('프로세스 지도로 보내기는 직접 적은 말로만 해요. 보내려면 그렇게 적어 주세요.', 'Sending to the process map takes your own typed words. Type it if you want to send it.'))
   const enabled = deps.enabled ?? (await import('./ontology/store.js')).ontologyEnabled()
   if (!enabled) return say(L('지금 회사 프로세스 지도가 연결되어 있지 않아 보내지 못했어요.', "The company process map isn't connected right now, so I couldn't send it."))
+  const title = clean(thread.title) || L('프로젝트', 'Project')
+  const words = deps.words ? await deps.words(title) : await privateWordsOf(title)
   const rows = deps.rows ? await deps.rows(threadId) : await q(`select id, role, kind, content, created_at from pro_messages where thread_id=$1 and kind in ('text','doc','file') order by created_at`, [threadId])
   // (a turn's file cards follow its answer: they go with the answer before them)
   const withFiles = []
@@ -303,10 +381,10 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
     if (r.kind === 'file' && r.role === 'agent') { const last = withFiles.findLast((x) => x.role === 'agent' && x.content?.plan); if (last) last.made.push(r.content || {}); continue }
     withFiles.push({ ...r, made: [] })
   }
-  const turns = projectTurns(withFiles)
+  const turns = projectTurns(withFiles, words)
   if (!turns.length) return say(L('이 프로젝트에는 아직 지도로 보낼 만한 일이 없어요 — 에이전트가 단계를 끝낸 일이 쌓이면 보낼 수 있어요.', "This project has no work to send yet — once the agent has finished steps here, it can be sent."))
-  const title = clean(thread.title) || L('프로젝트', 'Project')
-  const words = wordsOf(said, title)
+  // (the person's words go to the model, the map's history and the ledger without the private words)
+  const plain = withoutPrivate(clean(said), words)
   if (sending.has(String(threadId))) return say(L('이 프로젝트는 지금 프로세스 지도로 보내는 중이에요 — 끝나면 위 카드에 결과가 나와요.', 'This project is being sent to the process map now — the card above shows the result when it is done.'))
   sending.add(String(threadId))
   let card
@@ -315,12 +393,20 @@ export async function sendByWords(user, { threadId, said = '', own = true, tag =
   } catch (e) { sending.delete(String(threadId)); throw e }
   const run = async () => {
     const E = deps.plan && deps.propose ? null : await import('./ontology/editmap.js')
-    const plan = await (deps.plan || E.planEdit)(user, { words, materials: [materialOf(title, turns)] })
-    if (!plan?.ops?.some((x) => x.op === 'new_process')) {
+    const plan = await (deps.plan || E.planEdit)(user, { words: wordsOf(plain), materials: [materialOf(turns)] })
+    const np = plan?.ops?.find((x) => x.op === 'new_process')
+    if (!np) {
       return update(user.id, card.id, { state: 'failed', error: plan?.question || plan?.refused?.[0]?.why || L('이 프로젝트의 일을 프로세스로 옮기지 못했어요.', "I couldn't turn this project's work into a process.") })
     }
+    // (a name the model took from this case after all: not on the map — the person sees which word)
+    const leaks = planLeaks(np.args, words)
+    if (leaks.length) {
+      const which = leaks.slice(0, 3).map((w) => `「${w}」`).join(' · ')
+      return update(user.id, card.id, { state: 'failed', plan, leaks, error: L(`지도에 올릴 프로세스의 이름이나 단계에 이 프로젝트만의 낱말(${which})이 들어 있어 보내지 않았어요. 지도에는 회사의 일 이름만 올라가요.`,
+        `The process's name or steps had a word of this project only (${which}), so it was not sent. Only the company's names for the work go on the map.`) })
+    }
     // (the graph's history and the ledger get a neutral reason and the person's own words — never the project's title: its threads are its owner's)
-    const applied = await (deps.propose || E.proposeNew)(user, { ops: plan.ops, words: clean(said), key: processKeyOf(threadId), band: ORIGIN,
+    const applied = await (deps.propose || E.proposeNew)(user, { ops: plan.ops, words: plain, key: processKeyOf(threadId), band: ORIGIN,
       reason: L('프로젝트에서 보냄', 'Sent from a project'), from: ORIGIN })
     const fresh = await (deps.fresh || freshNow)(applied?.proc?.key).catch(() => false)
     return update(user.id, card.id, { state: 'applied', plan, applied, fresh: !!fresh })

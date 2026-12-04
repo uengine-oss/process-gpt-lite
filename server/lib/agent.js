@@ -2653,7 +2653,8 @@ export function generationPrompt(threadId, text) {
 // ---------- the company process map: where a process starts in Lite ----------
 // 2026-12-01 사용자 「… 채팅이나 프로젝트 내에서 우리가 언제든지 어떤 프로세스를 하나 이상 실행시킬 수가 있거든 지금 우리가 프로세스 지도가 프로세스를
 // 실행한 원천이기 때문에 이 부분이 어떻게 바뀌어야 될 것 같아. 클래식 프로세스 정의를 시작하는 기능은 Lite에서는 의미가 없어...」 — with the map on,
-// 「시작」 · 「보기」 · 「목록」 work on the map's processes (adopted and suggested flows, not routines — events.js candidatesOf); Classic definitions
+// 「시작」 · 「보기」 · 「목록」 work on the map's processes (adopted and suggested flows, not routines — events.js listableOf: one sent from a
+// project is seen and listed, it only does not start before an administrator adopts it — events.js notStartable); Classic definitions
 // only where there is no map. A start is the same card a chat request gets (onto-entry, OntoEntryCard): the step it starts from, who does
 // what — the person presses 진행 (a person typed it: offered, never started for them — events.js planStarts).
 // → the map's processes · null where there is no map · {unread: true} when the map is on but could not be read (review #182: never the
@@ -2663,7 +2664,7 @@ async function mapProcessesForChat() {
   if (!ontologyEnabled()) return null
   const g = await readGraph({}).catch((e) => { console.warn('[process] map', e.message); return null })
   if (!g) return { unread: true }
-  return (await import('./ontology/events.js')).candidatesOf(g.processes || [])
+  return (await import('./ontology/events.js')).listableOf(g.processes || [])
 }
 // the map's process the person means — the model picks among the names, as for definitions (pickDefinition)
 async function pickMapProcess(query, procs) {
@@ -2705,6 +2706,13 @@ async function mapProcessTurn(userId, threadId, args, said, procs, deps = {}) {
     return list()
   }
   if (args.intent === 'view') {
+    await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', procMap: p.key, text: L(`'${p.name}' 프로세스를 지도에서 보기`, `See '${p.name}' on the process map`) })
+    return
+  }
+  // (a process that does not start now — sent from a project and not adopted yet, or at 관찰: said so, with the way to see it)
+  const why = (deps.notStartable || (await import('./ontology/events.js')).notStartable)(p)
+  if (why) {
+    await addMessage(userId, threadId, 'agent', 'text', { text: why })
     await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', procMap: p.key, text: L(`'${p.name}' 프로세스를 지도에서 보기`, `See '${p.name}' on the process map`) })
     return
   }

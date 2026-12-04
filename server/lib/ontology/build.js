@@ -15,12 +15,13 @@ import { structureOf, clsOf, routinesOf, artifactEvent, CLS_KO } from './structu
 import { isProjectRow } from '../projectMining.js'
 
 // the map's sources (Meta.sources — the header's 「메일 N건 · … · 프로젝트 N건」): events by source, except 'project' — the projects, one case
-// each (lib/projectMining.js caseOfProject), not their rows (pure)
+// each (lib/projectMining.js caseOfProject), not their rows; a project's own case even when its case is counted as a chunk (thread — streams.js)
+// (pure)
 export function sourceCounts(events = []) {
   const out = {}
   const projects = new Set()
   for (const e of events) {
-    if (e.source === 'project') projects.add(e.case)
+    if (e.source === 'project') projects.add(e.thread || e.case)
     else out[e.source] = (out[e.source] || 0) + 1
   }
   if (projects.size) out.project = projects.size
@@ -80,7 +81,9 @@ export async function loadEvents({ until } = {}) {
   // the company's people and agents by address (who did a mail step) — outside people are not performers
   const people = new Map((await q(`select id::text as id, lower(email) as email, coalesce(username, email) as name, coalesce(is_agent,false) as agent from users where tenant_id=$1`, [T()]))
     .map((u) => [u.email, { id: u.id, name: u.name, agent: u.agent }]))
-  const kinds = (list) => [...new Set((list || []).map((f) => clsOf(f?.name) || (['xlsx', 'docx', 'hwpx', 'pptx', 'pdf', 'dxf'].includes(f?.type) ? clsOf(`x.${f.type}`) : null)).filter(Boolean))]
+  // (a project's file is its kind only — lib/projectMining.js fileRef: a file's name can name the customer)
+  const kinds = (list) => [...new Set((list || []).map((f) => clsOf(f?.name) || (['xlsx', 'docx', 'hwpx', 'pptx', 'pdf', 'dxf'].includes(f?.type) ? clsOf(`x.${f.type}`) : null)
+    || (f?.origin === 'project' && f?.kind ? clsOf(`x.${f.kind}`) : null)).filter(Boolean))]
   // the roles that approve something (their approvals are reviews named after them)
   const reviewers = new Set([...mh.filter((r) => (r.act || labels.get(clean(r.activity_label))?.act) === 'approve').map((r) => r.from_role),
     ...ho.filter((r) => labels.get(rawOf(r))?.act === 'approve').map((r) => r.from_role)].filter(Boolean))
@@ -89,10 +92,9 @@ export async function loadEvents({ until } = {}) {
     const l = { ...(labels.get(rawOf(r)) || {}) }
     if (!l.task) continue
     l.task = taskOf(l.task, l.act, { fromRole: r.from_role, toRole: r.to_role, fromAgent: r.from_is_agent, toAgent: r.to_is_agent, reviewers })
-    // a project's work (lib/projectMining.js): its own source, and who did it is the row's from side — the recorder knows (the person asked,
-    // the agent did each step), it is not read from what the label's act seems to be
+    // a project's work (lib/projectMining.js): its own source; its rows are the steps the person's agent did (from and to sides alike)
     const proj = isProjectRow(r)
-    const toSide = l.act === 'request' && !proj
+    const toSide = l.act === 'request'
     const id = toSide ? r.to_user_id : r.from_user_id
     const isAgent = toSide ? r.to_is_agent : r.from_is_agent
     // a role written on the handover that the company does not have (a model's guess, 「영업 담당」) gives way to the person's own

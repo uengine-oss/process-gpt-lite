@@ -10,6 +10,7 @@ import { mainThread, addMessage } from '../store.js'
 import { rules as skillRules } from './discovery.js'
 import { readGraph } from './store.js'
 import { DECLINE_DEFAULTS, negativeText } from './declines.js'
+import { L } from '../lang.js'
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
 const fill = (tpl, vars) => String(tpl || '').replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '')
@@ -66,9 +67,19 @@ export function eventState(ev, R = DEFAULTS) {
 // a process sent from a project (lib/projectMining.js — band 'project') does nothing while it is 제안: one person's words are not the
 // company's flow until an admin adopts it (an admin who sets it back to 제안 makes it inert again)
 export const inertProcess = (b) => b?.band === 'project' && b?.status === 'suggested'
-// the processes an event is read against: every adopted and suggested flow (not a routine, not an inert one), adopted first, then the most cases
-export const candidatesOf = (processes = []) => processes.filter((b) => b.kind !== 'routine' && ['adopted', 'suggested'].includes(b.status) && !inertProcess(b))
+// why a process may not start a case now (run.js startCase — every start, a card's 「진행」 too): one sent from a project before an admin
+// adopts it, one set to 관찰 (paused); null — it may (pure)
+export function notStartable(b) {
+  if (inertProcess(b)) return L(`「${b.name || b.key}」은 프로젝트에서 보낸 제안이라, 관리자가 채택하기 전에는 시작하지 않아요.`, `"${b.name || b.key}" was sent from a project: it does not start until an administrator adopts it.`)
+  if (b?.status === 'paused') return L(`「${b.name || b.key}」은 지금 관찰 단계라 새 건을 시작하지 않아요.`, `"${b.name || b.key}" is being watched now, so it does not start new cases.`)
+  return null
+}
+// the processes a person sees and lists (the chat's 「보기」 · 「목록」): every adopted and suggested flow (not a routine) — those sent from a
+// project too: they are on the map; adopted first, then the most cases
+export const listableOf = (processes = []) => processes.filter((b) => b.kind !== 'routine' && ['adopted', 'suggested'].includes(b.status))
   .sort((a, b) => (a.status === 'adopted' ? 0 : 1) - (b.status === 'adopted' ? 0 : 1) || (b.cases || 0) - (a.cases || 0))
+// the processes an event is read against (and a start card offers): the listable ones but the inert
+export const candidatesOf = (processes = []) => listableOf(processes).filter((b) => !inertProcess(b))
 
 // many processes: one pick per chunk (letters, with 「none」) keeps the likely ones; a chunk that cannot be read keeps its first ones
 export async function shortlist(state, procs, R = DEFAULTS, read = oddsOf) {

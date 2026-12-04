@@ -1,11 +1,11 @@
 // 근거(design-v0.3 §23): 지도의 일 하나가 어디서 왔는지 — 그 일로 읽힌 메일 · 대화 메시지 · 채팅 인계 하나하나.
 // 언제 · 어디서(메일 · 대화방 · 채팅 인계) · 누가 누구에게 · 부탁/결과 · 모델이 읽은 원래 말 · 건과 덩어리(AI 가 이은 줄기와 그 근거).
 // 메일 제목과 원문(메일 보관함)은 그 메일함 주인에게만 보인다. 다른 사람에게는 날짜 · 출처 · 역할만.
-// 프로젝트에서 한 일(lib/projectMining.js — 출처 「프로젝트」)도 같다: 프로젝트 대화는 주인만 보므로, 요청 문장 · 단계 · 누가는 그 프로젝트
-// 주인에게만, 다른 사람에게는 날짜와 출처만.
+// 프로젝트에서 한 일(lib/projectMining.js — 출처 「프로젝트」)도 같다: 프로젝트 대화는 주인만 보므로, 단계 · 누가 · 그 단계가 답한 요청 문장은 그
+// 프로젝트 주인에게만, 다른 사람에게는 날짜와 출처만. 요청 문장은 handover_events 에 없다 — 주인에게 보일 때 그 프로젝트의 메시지에서 읽는다.
 import { config } from '../../config.js'
 import { q } from '../supa.js'
-import { isProjectRow, PROJECT_ROW_SQL } from '../projectMining.js'
+import { isProjectRow, PROJECT_ROW_SQL, originOf, requestOf } from '../projectMining.js'
 
 const T = () => config.tenantId
 const clip = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t }
@@ -23,14 +23,15 @@ function who(addr, role, names) {
   return { name: names.get(a.toLowerCase()) || '', role: role || '' }
 }
 
-// a handover_events row → its evidence item (pure). r: the row with `mine` (the row is from a project of this person's — the query's). A row
-// from a project is 「프로젝트」, not 「채팅 인계」: its words, steps and people are the project owner's to see
+// a handover_events row → its evidence item (pure). r: the row with `mine` (the row is from a project of this person's — the query's) and,
+// for the owner, `request` (what the step's turn was asked — read from the project's messages, projectRequests). A row from a project is
+// 「프로젝트」, not 「채팅 인계」: its step, its people and its request are the project owner's to see
 export function handoverItem(r) {
   const base = { at: r.occurred_at, id: r.id, act: null, case: r.case_id, stream: null, why: null, files: [], text: null }
   if (isProjectRow(r)) {
     if (!r.mine) return { ...base, source: 'project', raw: null, from: null, to: null, subject: null, hidden: true }
     return { ...base, source: 'project', raw: r.raw, from: { name: r.from_user_name || '', role: r.from_role || '' },
-      to: r.to_user_name ? { name: r.to_user_name, role: r.to_role || '' } : null, subject: clip(r.instruction, 120) || null }
+      to: r.to_user_name ? { name: r.to_user_name, role: r.to_role || '' } : null, subject: clip(r.request, 120) || null }
   }
   return { ...base, source: 'handover', raw: r.raw, from: { name: r.from_user_name || '', role: r.from_role || '' },
     to: r.to_user_name ? { name: r.to_user_name, role: r.to_role || '' } : null, subject: clip(r.instruction, 120) || null }
@@ -38,6 +39,21 @@ export function handoverItem(r) {
 // (SQL) a project's row, and whether it is this person's project ($me: their id) — the case is `project:<thread id>`
 const PROJECT_ROW = PROJECT_ROW_SQL('h')
 const MINE = (me) => `exists(select 1 from pro_threads t where 'project:' || t.id::text = h.case_id and t.user_id::text = ${me})`
+// The requests the owner's project rows answered (rows: those with `mine`), read from the project's own messages by the row's mark (the
+// answer · the person's message) — only messages of a project thread of this person's, and of the row's own case. → each row with `request`.
+// deps (tests): read
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export async function projectRequests(me, rows, read = q) {
+  const own = rows.filter((r) => r.mine && isProjectRow(r))
+  const ids = [...new Set(own.flatMap((r) => { const m = originOf(r); return [m?.msg, m?.said] }).filter((x) => UUID.test(String(x || ''))))]
+  if (!ids.length) return rows
+  const msgs = await read(`select m.id::text as id, m.thread_id::text as thread, m.created_at, m.content from pro_messages m join pro_threads t on t.id = m.thread_id
+                            where m.id = any($1::uuid[]) and t.user_id::text = $2 and t.kind = 'project'`, [ids, String(me.id)]).catch(() => [])
+  const byId = new Map(msgs.map((m) => [m.id, m]))
+  const of = (r, id) => { const m = byId.get(String(id || '')); return m && `project:${m.thread}` === r.case_id ? m : null }
+  for (const r of own) { const m = originOf(r); r.request = requestOf({ said: of(r, m?.said), answer: of(r, m?.msg) }) || null }
+  return rows
+}
 
 export async function taskEvidence(me, key, { limit = 40, before = null } = {}) {
   const raws = (await q(`select raw from pro_onto_labels where tenant_id=$1 and task=$2`, [T(), key])).map((r) => r.raw)
@@ -76,7 +92,7 @@ export async function taskEvidence(me, key, { limit = 40, before = null } = {}) 
         link: r.mine && !chat && r.provider === 'gmail' && /^[0-9a-f]{10,}$/i.test(String(r.mail_id)) ? `https://mail.google.com/mail/#all/${r.mail_id}` : null,
       }
     }),
-    ...ho.map(handoverItem),
+    ...(await projectRequests(me, ho)).map(handoverItem),
   ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, limit)
   const counts = await q(`select coalesce(attrs->>'source','mail') as s, count(*)::int n from pro_mail_history where tenant_id=$1 and activity_label = any($2) group by 1`, [T(), labels])
   const c = Object.fromEntries(counts.map((r) => [r.s, r.n]))
