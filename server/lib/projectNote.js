@@ -1,4 +1,7 @@
-// 프로젝트 계획 — 프로젝트의 목적과 약속을 그 방의 모든 대화가 먼저 읽는다 (설계 turnplan §4 「Project memory」 · §6 P2, 화면 이름 「프로젝트 계획」).
+// 프로젝트 계획 — 프로젝트의 목적과 약속을 그 방의 모든 대화가 먼저 읽는다 (설계 turnplan §4 「Project memory」 · §6 P2). 화면 이름은 「프로젝트 원칙」
+// (2026-12-04 녹화: 「산출물이라고 표현하기 보다는 프로젝트 원칙? 이런식으로」 — 산출물이 아니다): 사람이 보는 말(칩 · 바뀐 기록 · 오류)은 「원칙」,
+// 모델이 읽는 머리는 「[프로젝트 원칙(계획)]」(PLAN_HEAD — 프롬프트 · 스킬 project-plan 이 말하는 「계획」과 같은 것이라는 표시, 사람에게는
+// 「프로젝트 원칙」이라 부른다). 옛 머리 「[프로젝트 계획]」을 단 메시지도 남아 있다(src/components/LocalConversation.vue 는 둘 다 읽는다).
 // 2026-11-27 녹화(운영, 프로젝트 「링크 슬라이드 팟캐스트」): 「이게 뭔가 해당 프로젝트에 공통적인 미션으로 초반에 넣어 놨기 때문에 … 이 프로젝트의 방향이
 // 목적이 이렇다 라고 하는 것을 … 클로드MD처럼 뭔가 마스터 플랜 같은 이런게 있어야 되겠죠」. 그 방에서는 작업에 준 세부 지시(어느 사이트의 글은
 // 내 계정으로 인쇄해 PDF 로 넣으라는 말)가 방의 규칙(원래 미션)을 덮어썼고, 링크만 보낸 다음 턴은 그 미션을 몰랐고, 목적을 다시 말한 「앞으로 …」는
@@ -12,7 +15,7 @@
 //   · 고치기(update): 턴이 끝나고 앞단 계획이 「계획에 남길 말」이라고 했거나 5 턴이 지났을 때, 규칙을 정할 때(받아 적기 전에 기다림)
 //   · 계획에 넣기(addFromMessage): 방 판정이 plan 을 고른 말 — 지킬 것 · 정한 것 한 항목으로(고정)
 //   · 사람이 고침(editNote, PUT): 고친 항목은 고정. 고치는 사람은 방의 주인뿐(사용자 결정 11-25 「프로젝트 메모 = 주인만」)
-// 바뀐 것은 방에 칩으로(「계획에 넣었어요: … · 되돌리기 · 계획 보기」), 되돌리기는 그 앞의 행으로.
+// 바뀐 것은 방에 칩으로(「원칙에 넣었어요: … · 되돌리기 · 원칙 보기」), 되돌리기는 그 앞의 행으로.
 // 바뀐 기록(2026-11-27 사용자: 「중간중간 방향을 개선하거나 수정한 내용 등이 이 파일에 관리되어야 한다」): 계획의 행마다 그 행을 만든 변경
 // (content.projectNote.change — 언제 · 누가 · 무엇이 · 어느 메시지에서 · 바뀐 항목)이 남고, 시트의 「바뀐 기록」에서 하나씩 되돌린다(revertChange).
 // 계획은 방의 기록과 따로 읽힌다(「뒤로 갈수록 휘발」 — 같은 날 사용자): 대화가 아무리 길어도 턴마다 계획의 행을 읽어 넘기고, 처음 채우기는
@@ -241,8 +244,11 @@ const toolText = (t) => {
   const where = t.kind === 'browser_skill' && t.ref ? L(`서버 브라우저 스킬 ${t.ref}`, `server browser skill ${t.ref}`) : t.ref ? `${t.kind} ${t.ref}` : t.kind
   return `${t.name} (${where})${t.how ? `: ${t.how}` : ''}`
 }
+// the plan's header for a model (people see the plan as 「프로젝트 원칙」; 「(계획)」 keeps it the plan the prompts and the skill speak of)
+export const PLAN_HEAD = { ko: '[프로젝트 원칙(계획)]', en: '[Project principles (plan)]' }
 function rawText(n) {
-  const lines = [L('[프로젝트 계획] 이 프로젝트의 모든 대화가 먼저 읽는 배경이다. 이번 메시지가 무엇을 할지 정한다.', "[Project plan] The background every conversation of this project reads first. The message now decides what to do.")]
+  const lines = [L(`${PLAN_HEAD.ko} 이 프로젝트의 모든 대화가 먼저 읽는 배경이다(사람에게는 「프로젝트 원칙」이라 부른다). 이번 메시지가 무엇을 할지 정한다.`,
+    `${PLAN_HEAD.en} The background every conversation of this project reads first (call it the project principles to the person). The message now decides what to do.`)]
   if (n.intent) lines.push(`${L('목적', 'Purpose')}: ${n.intent}`)
   if (n.deliverables.length) lines.push(`${L('만들 것', 'Deliverables')}: ${n.deliverables.map((x) => x.text).join(' · ')}`)
   if (n.tools.length) lines.push(`${L('쓰는 도구', 'Tools')}:`, ...n.tools.map((t) => `- ${toolText(t)}`))
@@ -399,10 +405,10 @@ function serial(threadId, fn) {
   return run
 }
 
-// the chip that says what changed, with 「되돌리기」 · 「계획 보기」 (Message.vue planChange)
+// the chip that says what changed, with 「되돌리기」 · 「원칙 보기」 (Message.vue planChange) — people's words: 「원칙」
 const itemText = (k, x) => (k === 'tools' ? `${x.name}${x.how ? ` — ${x.how}` : ''}` : String(x))
 export function changeText(d, { backfill = false, edit = false } = {}) {
-  if (backfill) return L(`프로젝트 계획을 채웠어요${d?.intent?.to ? `: ${clean(d.intent.to, 80)}` : ''}`, `Filled in the project plan${d?.intent?.to ? `: ${clean(d.intent.to, 80)}` : ''}`)
+  if (backfill) return L(`프로젝트 원칙을 채웠어요${d?.intent?.to ? `: ${clean(d.intent.to, 80)}` : ''}`, `Filled in the project principles${d?.intent?.to ? `: ${clean(d.intent.to, 80)}` : ''}`)
   const added = Object.entries(d.added || {}).flatMap(([k, v]) => v.map((x) => itemText(k, x)))
   const removed = Object.entries(d.removed || {}).flatMap(([k, v]) => v.map((x) => itemText(k, k === 'tools' ? x : x.text)))
   const more = (n) => (n > 1 ? L(` 외 ${n - 1}개`, ` and ${n - 1} more`) : '')
@@ -411,9 +417,9 @@ export function changeText(d, { backfill = false, edit = false } = {}) {
     const n = added.length + removed.length + (d.intent ? 1 : 0)
     return L(`직접 고쳤어요${what ? `: ${clean(what, 90)}${more(n)}` : ''}`, `Edited by hand${what ? `: ${clean(what, 90)}${more(n)}` : ''}`)
   }
-  if (added.length) return L(`계획에 넣었어요: ${clean(added[0], 90)}${more(added.length)}`, `Added to the plan: ${clean(added[0], 90)}${more(added.length)}`)
-  if (d.intent) return L(`계획의 목적을 바꿨어요: ${clean(d.intent.to, 90)}`, `Changed the plan's purpose: ${clean(d.intent.to, 90)}`)
-  if (removed.length) return L(`계획에서 뺐어요: ${clean(removed[0], 90)}${more(removed.length)}`, `Took out of the plan: ${clean(removed[0], 90)}${more(removed.length)}`)
+  if (added.length) return L(`원칙에 넣었어요: ${clean(added[0], 90)}${more(added.length)}`, `Added to the principles: ${clean(added[0], 90)}${more(added.length)}`)
+  if (d.intent) return L(`원칙의 목적을 바꿨어요: ${clean(d.intent.to, 90)}`, `Changed the principles' purpose: ${clean(d.intent.to, 90)}`)
+  if (removed.length) return L(`원칙에서 뺐어요: ${clean(removed[0], 90)}${more(removed.length)}`, `Took out of the principles: ${clean(removed[0], 90)}${more(removed.length)}`)
   return ''
 }
 // The change a row of the plan records (its history entry): kind backfill · update · rule · add · edit · revert, by assistant | person, when,
@@ -619,7 +625,7 @@ export async function replaceItem(userId, threadId, messageId, index) {
     const next = normalize(base)
     const old = (pf.items || [])[Number(index)]
     const at = old ? next[to].findIndex((x) => same(x.text, old)) : -1
-    if (at < 0) throw fail(409, L('그 항목은 이제 계획에 없어요. 「계획 보기」에서 확인해 주세요.', "That item isn't in the plan anymore. Check it in View plan."))
+    if (at < 0) throw fail(409, L('그 항목은 이제 원칙에 없어요. 「원칙 보기」에서 확인해 주세요.', "That item isn't in the principles anymore. Check it in View principles."))
     next[to][at] = { text: clean(pf.item, LISTS[to][1]), pinned: true }
     const change = diff(base, next)
     const saved = await saveNote(userId, threadId, next, { editedBy: 'person', upTo: cur?.note.upTo || await lastMessageId(threadId),
@@ -638,7 +644,7 @@ export async function historyOf(threadId, limit = DEFAULTS.keepRows) {
     where thread_id=$1 and kind='note' order by created_at desc, id desc limit $2`, [threadId, limit])
   return rows.map((r, i) => {
     const c = r.change || null
-    return { id: r.id, at: c?.at || r.created_at, kind: c?.kind || 'saved', by: c?.by || r.by || 'assistant', text: c?.text || L('계획을 저장했어요', 'Saved the plan'),
+    return { id: r.id, at: c?.at || r.created_at, kind: c?.kind || 'saved', by: c?.by || r.by || 'assistant', text: c?.text || L('원칙을 저장했어요', 'Saved the principles'),
       from: c?.from || null, of: c?.of || null, reverted: !!c?.reverted, current: i === 0, revertable: !!c && c.kind !== 'revert' && !c.reverted }
   })
 }
@@ -674,7 +680,7 @@ export async function editNote(userId, threadId, body) {
       let base = emptyNote()
       if (baseId) {
         const [b] = await q(`select content from pro_messages where id=$1 and thread_id=$2 and kind='note'`, [baseId, threadId])
-        if (!b) throw fail(409, L('그사이 계획이 바뀌었어요. 새 계획을 불러왔으니 다시 고쳐 주세요.', 'The plan changed meanwhile. The new plan is loaded — please make your edit again.'))
+        if (!b) throw fail(409, L('그사이 원칙이 바뀌었어요. 새 원칙을 불러왔으니 다시 고쳐 주세요.', 'The principles changed meanwhile. The new principles are loaded — please make your edit again.'))
         base = normalize(b.content.projectNote)
       }
       const mine = diff(base, draft)

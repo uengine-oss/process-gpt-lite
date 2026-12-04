@@ -118,11 +118,12 @@ test('PP-U-04 바뀐 것 · 칩의 글 · 되돌리기', () => {
   assert.ok(N.changed(d))
   assert.deepEqual(d.added.constraints, ['둘'])
   assert.equal(d.added.tools[0].name, 'Fake Notes')
-  assert.equal(N.changeText(d), '계획에 넣었어요: 둘 외 1개')
-  assert.equal(N.changeText(N.diff(a, N.normalize({ intent: '새 목적', constraints: ['하나'] }))), '계획의 목적을 바꿨어요: 새 목적')
-  assert.equal(N.changeText(N.diff(b, a)), '계획에서 뺐어요: 둘 외 1개')
-  assert.equal(N.changeText(N.diff(N.normalize({ tools: b.tools }), N.emptyNote())), '계획에서 뺐어요: Fake Notes — 서버 브라우저로 오디오를 만든다')
-  assert.equal(withLang('en', () => N.changeText(d)), 'Added to the plan: 둘 and 1 more')
+  // (people see the plan as 「프로젝트 원칙」 — 2026-12-04)
+  assert.equal(N.changeText(d), '원칙에 넣었어요: 둘 외 1개')
+  assert.equal(N.changeText(N.diff(a, N.normalize({ intent: '새 목적', constraints: ['하나'] }))), '원칙의 목적을 바꿨어요: 새 목적')
+  assert.equal(N.changeText(N.diff(b, a)), '원칙에서 뺐어요: 둘 외 1개')
+  assert.equal(N.changeText(N.diff(N.normalize({ tools: b.tools }), N.emptyNote())), '원칙에서 뺐어요: Fake Notes — 서버 브라우저로 오디오를 만든다')
+  assert.equal(withLang('en', () => N.changeText(d)), 'Added to the principles: 둘 and 1 more')
   assert.ok(!N.changed(N.diff(a, N.normalize({ intent: ' 목적 ', constraints: ['하나'] }))))
   // undone on a note that changed since: only what that change did is taken back
   const later = N.normalize({ ...b, decisions: ['나중에 정한 것'] })
@@ -187,7 +188,7 @@ test('PP-U-07 규칙 받아 적기는 계획과 최근 대화를 함께 읽는�
   const sys = llmCalls.at(-1).messages[0].content, user = llmCalls.at(-1).messages[1].content
   assert.match(sys, /그 대화에서 읽는다/)
   assert.ok(user.startsWith('정한 말: 앞으로 여기 주는 링크는 다 그렇게 해 줘'))
-  assert.ok(user.includes('[프로젝트 계획]') && user.includes(PLAN.intent))
+  assert.ok(user.includes('[프로젝트 원칙(계획)]') && user.includes(PLAN.intent))
   assert.ok(user.includes('최근 대화(오래된 것부터)') && user.includes('사람: 노트 사이트로 오디오 만들어 줘'))
   // (one sentence alone: as before — the sentence is the whole message)
   answers.push(JSON.stringify({ action: '이 파일을 요약한다', skill: '' }))
@@ -199,8 +200,8 @@ test('PP-U-08 규칙 실행의 할 일: 규칙의 일 + 준 것 + 첨부 — 계
   const plan = N.noteText(PLAN)
   const g = R.roomGoal(RULE.action, 'https://a.example/x', [{ name: '메모.pdf' }])
   assert.deepEqual(g.split('\n'), [RULE.action, '사용자가 이 방에 준 것: https://a.example/x', '첨부 파일: 메모.pdf'])
-  assert.ok(!g.includes('[프로젝트 계획]'))
-  assert.ok(plan.startsWith('[프로젝트 계획]') && plan.includes('지킬 것:\n- A 사이트의 글은'))
+  assert.ok(!g.includes('[프로젝트 원칙(계획)]'))
+  assert.ok(plan.startsWith('[프로젝트 원칙(계획)]') && plan.includes('지킬 것:\n- A 사이트의 글은'))
   assert.equal(R.roomGoal(RULE.action, 'https://a.example/y').split('\n').length, 2)
 })
 
@@ -243,13 +244,13 @@ test('PP-U-11 바뀐 기록의 한 줄: 무엇이(글) · 누가 · 종류 · �
   assert.equal(c.kind, 'add')
   assert.equal(c.by, 'person')
   assert.ok(!Number.isNaN(new Date(c.at).getTime()), '언제')
-  assert.equal(c.text, '계획에 넣었어요: MP3 외 1개')
+  assert.equal(c.text, '원칙에 넣었어요: MP3 외 1개')
   assert.deepEqual(c.from, { messageId: '11111111-1111-4111-8111-111111111111', text: '앞으로 둘도 지키자' })
   assert.deepEqual(c.added, { deliverables: ['MP3'], constraints: ['둘'] })
   assert.equal(c.prevId, 'p1')
   assert.equal(N.changeOf(d, { kind: 'edit', by: 'person' }).text, '직접 고쳤어요: MP3 외 1개')
   assert.equal(N.changeOf(d, { kind: 'edit', by: 'person' }).from, undefined, '직접 고친 것은 보낸 메시지가 없다')
-  assert.equal(N.changeOf(N.diff(null, N.normalize({ intent: '목적' })), { kind: 'backfill', by: 'assistant' }).text, '프로젝트 계획을 채웠어요: 목적')
+  assert.equal(N.changeOf(N.diff(null, N.normalize({ intent: '목적' })), { kind: 'backfill', by: 'assistant' }).text, '프로젝트 원칙을 채웠어요: 목적')
   // what a revert takes back is the change itself: the plan without it, later changes kept
   const later = N.normalize({ constraints: ['하나', '둘', '셋'], deliverables: ['MP3'] })
   assert.deepEqual(N.undoOn(later, c).constraints.map((x) => x.text), ['하나', '셋'])
@@ -332,3 +333,21 @@ test('PP-U-15 (2차 B · E) 구매 단추는 사람이 시킨 말이 정한다 �
   for (const x of [...big.constraints, ...big.decisions]) assert.ok(bg.includes(x.text), '고정 항목은 모두')
 })
 
+
+// 2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙? 이런식으로 가는게 좋을 것 같고」 — 사람이 보는 이름은 「프로젝트 원칙」,
+// 모델이 받는 머리는 「[프로젝트 원칙(계획)]」(프롬프트 · 스킬이 말하는 「계획」과 같은 것), 사람에게는 「프로젝트 원칙」이라 부른다
+test('PP-U-16 사람에게는 「프로젝트 원칙」: 칩 · 기록의 글은 「원칙」, 모델이 받는 머리는 「[프로젝트 원칙(계획)]」(영어 「[Project principles (plan)]」)', () => {
+  const note = N.normalize({ intent: '가람컨설팅과의 컨설팅 계약서 초안을 정리한다', constraints: ['날인은 MOU 다음'] })
+  const text = N.noteText(note)
+  assert.equal(N.PLAN_HEAD.ko, '[프로젝트 원칙(계획)]')
+  assert.ok(text.startsWith('[프로젝트 원칙(계획)] '), text.slice(0, 40))
+  assert.ok(text.includes('사람에게는 「프로젝트 원칙」이라 부른다'), '모델이 사람에게 쓰는 이름')
+  assert.ok(!text.includes('[프로젝트 계획]'), '옛 머리는 쓰지 않는다')
+  const en = withLang('en', () => N.noteText(note))
+  assert.ok(en.startsWith('[Project principles (plan)] ') && en.includes('call it the project principles'), en.slice(0, 60))
+  // the chips and the history say 「원칙」, in either language
+  const d = N.diff(null, note)
+  assert.equal(N.changeText(d, { backfill: true }), '프로젝트 원칙을 채웠어요: 가람컨설팅과의 컨설팅 계약서 초안을 정리한다')
+  assert.equal(withLang('en', () => N.changeText(d, { backfill: true })), 'Filled in the project principles: 가람컨설팅과의 컨설팅 계약서 초안을 정리한다')
+  for (const t of [N.changeText(d), N.changeText(N.diff(note, N.normalize({ intent: note.intent })))]) assert.ok(t.startsWith('원칙'), t)
+})

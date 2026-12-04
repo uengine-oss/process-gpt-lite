@@ -1,5 +1,6 @@
 <script setup>
-// 프로젝트 계획(server lib/projectNote.js, 설계 turnplan §4.3): 이 프로젝트의 목적 · 만들 것 · 쓰는 도구 · 지킬 것 · 정한 것. 이 프로젝트의 모든 대화 —
+// 프로젝트 계획(server lib/projectNote.js, 설계 turnplan §4.3) — 화면의 이름은 「프로젝트 원칙」(2026-12-04 녹화: 「산출물이라고 표현하기 보다는
+// 프로젝트 원칙? 이런식으로」): 이 프로젝트의 목적 · 만들 것 · 쓰는 도구 · 지킬 것 · 정한 것. 이 프로젝트의 모든 대화 —
 // 규칙 실행 · 에이전트 · 브라우저 작업 · 하위 대화 — 가 먼저 읽는다(2026-11-27 녹화: 「클로드MD처럼 … 마스터 플랜 같은」). 방 맨 위의 칩이 시트를
 // 연다(휴대폰은 아래 시트). 사람이 고치거나 더한 항목은 「고정」되어 AI 가 계획을 고칠 때도 그대로 남는다. 방의 주인만 보고 고친다
 // (사용자 결정 11-25) — 다른 사람에게는 GET 이 404 이라 칩이 없다.
@@ -52,7 +53,7 @@ async function load() {
   // (the sheet follows a change that came meanwhile — unless the person has edits of their own in it)
   const clean = !dirty.value
   data.value = got
-  // (the files' pile and list read the same plan — 「산출물 · 계획」: ArtifactStack.vue · ArtifactList.vue)
+  // (the files' pile and list read the same plan — 「산출물 · 원칙」: ArtifactStack.vue · ArtifactList.vue)
   app.plans = { ...app.plans, [thread]: got }
   if (open.value && clean) take(got)
 }
@@ -109,7 +110,7 @@ async function save() {
     take(data.value)
     savedAt.value = Date.now()
     if (r.conflict?.intent) clash.value = r.conflict.intent
-    else if (r.merged) notice.value = '그사이 바뀐 계획에 내가 고친 것만 더했어요'
+    else if (r.merged) notice.value = '그사이 바뀐 원칙에 내가 고친 것만 더했어요'
   } catch (e) {
     err.value = e.message || '저장하지 못했어요'
     // (its base left the history: the plan as it is now is loaded — the person makes the edit again on it)
@@ -122,17 +123,17 @@ async function save() {
 <template>
   <div v-if="data" class="plan-row">
     <button class="plan-chip glass-thin press" data-testid="project-plan-chip" :aria-expanded="open" aria-haspopup="dialog" @click="app.planOpen = open ? null : thread">
-      <Icon name="plan" :size="15" /><b>프로젝트 계획</b>
+      <Icon name="plan" :size="15" /><b>프로젝트 원칙</b>
       <span v-if="note.intent" class="pi" data-no-i18n>{{ note.intent }}</span>
       <span v-else-if="empty" class="pi muted">아직 비어 있어요</span>
     </button>
   </div>
   <Teleport to="body">
     <div v-if="open && draft" class="veil" data-testid="project-plan-veil" @click.self="close">
-      <div class="sheet glass blur-in" role="dialog" aria-label="프로젝트 계획" data-testid="project-plan-sheet">
+      <div class="sheet glass blur-in" role="dialog" aria-label="프로젝트 원칙" data-testid="project-plan-sheet">
         <header>
           <div>
-            <h2 class="serif">프로젝트 계획</h2>
+            <h2 class="serif">프로젝트 원칙</h2>
             <p class="lead">이 프로젝트의 모든 대화가 먼저 읽어요</p>
           </div>
           <button class="x press" aria-label="닫기" data-testid="plan-close" @click="close"><Icon name="close" :size="18" /></button>
@@ -168,7 +169,7 @@ async function save() {
             </div>
             <button v-if="draft[l.key].length < l.max" class="add press" :data-testid="`plan-add-${l.key}`" @click="add(l.key)"><Icon name="plus" :size="14" /> 추가</button>
           </section>
-          <p class="foot-note">고친 항목은 고정돼요. AI가 대화를 읽고 계획을 고쳐도 그대로 남아요.</p>
+          <p class="foot-note">고친 항목은 고정돼요. AI가 대화를 읽고 원칙을 고쳐도 그대로 남아요.</p>
           <section v-if="data.history?.length" data-testid="plan-history">
             <h4>바뀐 기록 <small class="hint">언제 · 무엇이 · 어느 메시지에서 바뀌었는지</small></h4>
             <ol class="hist">

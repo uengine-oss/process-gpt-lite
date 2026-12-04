@@ -82,7 +82,7 @@ export const useApp = defineStore('app', {
     // threadId -> {turnId -> the turn as it runs}: plan, stage, to-dos, steps, notes (server lib/turnPlan.js; TurnPlanCard · TurnProgress)
     turns: {},
     turnPanel: null,           // the turn whose progress panel is open (its id), or null
-    planOpen: null,            // the project whose plan sheet is open (its thread id — ProjectNote.vue, a change chip's 「계획 보기」), or null
+    planOpen: null,            // the project whose plan sheet is open (its thread id — ProjectNote.vue, a change chip's 「원칙 보기」), or null
     // an AI answer whose 「공유」 sheet is open (AnswerShareSheet.vue — server lib/answerShare.js): {msg, step: 'menu' | 'room'}, or null
     answerShare: null,
     planTick: {},              // threadId -> bumps when the project's plan changed (server event projectNote)
@@ -91,7 +91,7 @@ export const useApp = defineStore('app', {
     membersTick: {},
     projectInvite: null,
     // threadId -> the project's plan as its owner reads it (GET /threads/:id/note — ProjectNote.vue loads it), null when it cannot be read
-    // (another person's room: 404): the files' pile shows it beside the files, 「산출물 · 계획」 (ArtifactStack.vue · ArtifactList.vue)
+    // (another person's room: 404): the files' pile shows it beside the files, 「산출물 · 원칙」 (ArtifactStack.vue · ArtifactList.vue)
     plans: {},
     actions: [],
     mailCard: null,            // a mail's Home card, opened: the mail as it arrived and the reply (MailReplySheet)

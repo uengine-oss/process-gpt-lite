@@ -512,7 +512,7 @@ export async function make(user, id, body = {}, deps = {}) {
       const note = planOf(doing)
       if (!PN.isEmpty(note)) {
         const d = PN.diff(null, PN.normalize(note))
-        const saved = await PN.saveNote(user.id, project.id, note, { editedBy: 'assistant', change: PN.changeOf(d, { kind: 'backfill', by: 'assistant', text: c.via === 'mail' ? L(`받은 메일에서 시작한 계획이에요${note.intent ? `: ${clip(note.intent, 80)}` : ''}`, `The plan started from a received mail${note.intent ? `: ${clip(note.intent, 80)}` : ''}`) : L(`채팅에서 옮겨 온 계획이에요${note.intent ? `: ${clip(note.intent, 80)}` : ''}`, `The plan brought from the chat${note.intent ? `: ${clip(note.intent, 80)}` : ''}`) }) })
+        const saved = await PN.saveNote(user.id, project.id, note, { editedBy: 'assistant', change: PN.changeOf(d, { kind: 'backfill', by: 'assistant', text: c.via === 'mail' ? L(`받은 메일에서 시작한 원칙이에요${note.intent ? `: ${clip(note.intent, 80)}` : ''}`, `The principles started from a received mail${note.intent ? `: ${clip(note.intent, 80)}` : ''}`) : L(`채팅에서 옮겨 온 원칙이에요${note.intent ? `: ${clip(note.intent, 80)}` : ''}`, `The principles brought from the chat${note.intent ? `: ${clip(note.intent, 80)}` : ''}`) }) })
         await addMessage(user.id, project.id, 'agent', 'chip', { icon: 'check', text: PN.changeText(d, { backfill: true }), planChange: { noteId: saved.id, prevId: null, backfill: true, intent: d.intent || null, added: d.added, removed: d.removed } })
       }
     }

@@ -614,6 +614,11 @@ test('에이전트가 시작한 작업은 사람이 있든 없든 PC 의 내부�
   assert.equal(noPrivateFor({ unattended: true }), true)
 })
 
+// the intent question (lib/browser.js INTENT_OPTIONS — 2026-12-03) asked as production asks it — on a front model of its own (FRONT_MODEL) —
+// and answered 「none of what the person asked for」: the card stays (independent review 2026-12-04: these tests ran with it turned off)
+const FRONT_MODEL = 'front-test'
+const isIntent = (x) => x.question === 'Is this action within what the person asked for or agreed to?'
+
 // ---------- 묻는 동작은 세 갈래뿐 (2026-11-29 사용자 결정 — lib/browserApprovals.js) ----------
 test('승인 갈래: 결제 · 보내기 · 되돌릴 수 없는 일만 카드 — 보기 · 자기 공간에서 만들기는 어느 사이트에서든 카드 없이, 사람이 말한 그 동작은 말한 사이트에서 카드 없이, 사람이 없으면 보기만', async () => {
   const BR = await import('../lib/browser.js')
@@ -851,18 +856,25 @@ test('진행 판정의 무게: 진행해도 되는 갈래가 0.7 이상이어도
 
 test('기억한 판정은 회사 설정과 함께: 「자동」일 때 그대로 간 동작도 관리자가 「묻기」로 되돌리면 다시 판정한다', async () => {
   const BR = await import('../lib/browser.js')
-  let judged = 0
+  let judged = 0, intents = 0
   const cards = []
-  const ask = async () => { judged++; return { probabilities: { send: 0.9 }, via: 'test' } }
+  // (the intent question is counted apart — none of what the person asked for: this test counts the effect judgments)
+  const ask = async (x) => { if (isIntent(x)) { intents++; return { probabilities: { outside: 0.9 }, via: 'test' } } judged++; return { probabilities: { send: 0.9 }, via: 'test' } }
   const approve = async (x) => { cards.push(x); return 'the user declined: do not do it' }
-  const task = { id: 't', byAgent: true, unattended: false, said: ['노트 정리해 줘'], sites: ['notes.example'], stats: {}, notes: [], lastSnap: { title: '노트', text: '양식' } }
-  const press = (policy) => BR.effectGate(null, task, { kind: 'press', control: '보내기', host: 'notes.example', url: 'https://notes.example/f' }, { ask, approve, policy })
+  const fresh = () => ({ id: 't', byAgent: true, unattended: false, said: ['노트 정리해 줘'], sites: ['notes.example'], stats: {}, notes: [], lastSnap: { title: '노트', text: '양식' } })
+  const task = fresh()
+  const press = (policy, t = task) => BR.effectGate(null, t, { kind: 'press', control: '보내기', host: 'notes.example', url: 'https://notes.example/f' }, { ask, approve, policy, front: FRONT_MODEL })
   assert.equal(await press({ send: 'auto' }), null)
   assert.equal(await press({ send: 'auto' }), null, '같은 설정이면 기억한 판정')
   assert.equal(judged, 1)
+  // (set to 「묻기」 by the company itself — a policy given as an object is all set: the card, with no intent question)
   assert.match(await press({ send: 'ask' }), /^not done/)
   assert.equal(judged, 2)
   assert.equal(cards.length, 1)
+  assert.equal(intents, 0, '회사가 직접 「묻기」로 둔 갈래는 의도 판정 없이 카드')
+  // (the catalog's own 「묻기」, which the company never set: the intent question runs — none of theirs here, so the card)
+  assert.match(await press({}, fresh()), /^not done/)
+  assert.deepEqual({ judged, intents, cards: cards.length }, { judged: 3, intents: 1, cards: 2 })
 })
 
 test('회사 설정 읽기: 정책 행 → 묻기 · 자동 · 기록 · 차단(꺼짐 = 자동, require_approval = 묻기, deny = 차단, allow = 자동, allow_audit = 기록, 그 밖 · 없음 = 묻기), 회사마다 따로 기억한다', async () => {
@@ -965,10 +977,11 @@ test('판정을 기억하는 범위: 같은 페이지 · 같은 이름 · 같은
   // through the gate: a judgment that let 「확인」 go on in the list does not let 「확인」 in the delete dialog go on
   const calls = [], cards = []
   const answers = [{ look: 0.9 }, { irreversible: 0.92 }, { look: 0.9 }, { look: 0.9 }, { asked: 0.9 }, { send: 0.9 }]
-  const ask = async (x) => { calls.push(x.state); return { probabilities: answers.shift(), via: 'test' } }
+  // (the intent question — 2026-12-03 — asked as production asks it, and answered 「none of theirs」: this test counts the effect judgments)
+  const ask = async (x) => { if (isIntent(x)) return { probabilities: { outside: 0.9 }, via: 'test' }; calls.push(x.state); return { probabilities: answers.shift(), via: 'test' } }
   const approve = async (summary) => { cards.push(summary); return 'the user declined: do not do it' }
   const task = { id: 't', byAgent: true, unattended: false, said: ['노트 사이트에서 목록을 정리해 줘'], sites: ['notes.example'], stats: {}, notes: [], lastSnap: { title: '노트', text: '노트북 목록' } }
-  const gate = (input) => BR.effectGate(null, task, { host: 'notes.example', url: page, ...input }, { ask, approve, policy: {} })
+  const gate = (input) => BR.effectGate(null, task, { host: 'notes.example', url: page, ...input }, { ask, approve, policy: {}, front: FRONT_MODEL })
   assert.equal(await gate({ kind: 'press', control: '확인' }), null)
   assert.equal(await gate({ kind: 'press', control: '확인' }), null, '같은 화면의 같은 단추는 기억한 판정')
   assert.equal(calls.length, 1)

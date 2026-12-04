@@ -16,6 +16,9 @@
 //   /inner      iframe 안쪽(다른 출처)
 //   /red · /blue  온통 빨강 · 파랑인 페이지(「앞 작업의 페이지」 · 「이 작업의 페이지」 — 그림이 어느 페이지의 것인지 색으로 본다)
 //   /tick       0.25초마다 바뀌는 파랑 페이지(짙은 파랑 · 파랑이 번갈아, 숫자가 하나씩) — 실시간 화면이 계속 오는지 센다
+//   /rows       노트북 두 줄(role=row, 줄마다 「more_vert」 — aria-controls 로 메뉴를 가리킴), 「노트북 나」 줄이 연 메뉴(「delete 삭제」 · 「edit 이름 바꾸기」 —
+//               연 단추는 aria-expanded), 「노트북 가」 줄의 투명한 글 · 감춘 글(둘레에 넣지 않음), 열렸다고 하지 않은 단추 하나만 가리키는 메뉴(「사 이름 바꾸기」),
+//               연 단추를 말하지 않는 메뉴(「공유」), 확인 대화 상자(「「노트북 나」를 삭제할까요?」 · 「취소」 · 「확인 삭제」), 글 옆에 홀로 선 단추
 import http from 'node:http'
 
 export const PASSWORD = 'pl-Secret-7731!'
@@ -34,6 +37,25 @@ const page = (origin2) => ({
 <button id="count" onclick="this.textContent = '눌림 ' + (Number(this.dataset.n = (Number(this.dataset.n) || 0) + 1))" style="margin:8px">세기</button>
 <iframe id="fr" src="${origin2}/inner" style="width:420px;height:160px;border:0;display:block;margin:8px"></iframe>
 <textarea id="memo" aria-label="메모" style="width:300px;height:60px"></textarea>`),
+  '/rows': html('노트북 목록', `
+<div role="list" style="padding:8px">
+  <div role="row" style="display:flex;gap:12px"><span>노트북 가</span><span>소스 0개</span><span style="opacity:0">투명한 글</span><span style="visibility:hidden">감춘 글</span><button aria-haspopup="menu" aria-controls="m1">more_vert</button></div>
+  <div role="row" style="display:flex;gap:12px"><span>노트북 나</span><span>소스 2개</span><button aria-haspopup="menu" aria-controls="m2" aria-expanded="true">more_vert</button></div>
+</div>
+<div role="menu" id="m2" style="display:flex;gap:8px;padding:8px"><button>delete 삭제</button><button>edit 이름 바꾸기</button></div>
+<div role="menu" style="display:flex;gap:8px;padding:8px"><button>공유</button></div>
+<div role="dialog" style="padding:8px"><span>「노트북 나」를 삭제할까요?</span><button>취소</button><button>확인 삭제</button></div>
+<div role="list" style="padding:8px">
+  <div role="row" style="display:flex;gap:12px"><span>노트북 다</span><button aria-haspopup="menu" aria-controls="m3" aria-expanded="false">more_horiz</button></div>
+  <div role="row" style="display:flex;gap:12px"><span>노트북 라</span><button aria-haspopup="menu" aria-controls="m3" aria-expanded="true">more_horiz</button></div>
+  <div role="row" style="display:flex;gap:12px"><span>노트북 마</span><button aria-controls="m4">more_horiz</button></div>
+  <div role="row" style="display:flex;gap:12px"><span>노트북 바</span><button aria-controls="m4">more_horiz</button></div>
+  <div role="row" style="display:flex;gap:12px"><span>노트북 사</span><button aria-haspopup="menu" aria-controls="m5">more_horiz</button></div>
+</div>
+<div role="menu" id="m3" style="display:flex;gap:8px;padding:8px"><button>라 이름 바꾸기</button></div>
+<div role="menu" id="m4" style="display:flex;gap:8px;padding:8px"><button>마바 이름 바꾸기</button></div>
+<div role="menu" id="m5" style="display:flex;gap:8px;padding:8px"><button>사 이름 바꾸기</button></div>
+<div style="padding:8px"><p>이 목록은 시험용으로 지어낸 것입니다.</p><button>홀로 선 단추</button></div>`),
   '/red': html('앞 작업의 페이지', '<div style="position:fixed;inset:0;background:#e00000"><p style="padding:12px;color:#fff">앞 작업의 페이지</p></div>'),
   '/blue': html('이 작업의 페이지', '<div style="position:fixed;inset:0;background:#0000e0"><p style="padding:12px;color:#fff">이 작업의 페이지</p></div>'),
   '/tick': html('바뀌는 페이지', `<div id="b" style="position:fixed;inset:0;background:#0000e0"><p id="n" style="padding:12px;color:#fff;font-size:40px">0</p></div>

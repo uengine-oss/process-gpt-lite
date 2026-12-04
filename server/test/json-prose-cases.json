@@ -1,0 +1,77 @@
+[
+ {
+  "text": "Reasoning first.\n\n{\"a\": 1}",
+  "json": "{\"a\": 1}",
+  "why": "생각 뒤 객체"
+ },
+ {
+  "text": "I weigh it.\n\n<br>\n\n{\"probabilities\": {\"x\": 0.6, \"y\": 0.4}}",
+  "json": "{\"probabilities\": {\"x\": 0.6, \"y\": 0.4}}",
+  "why": "Claude 5.5 실측 모양 — <br> 뒤 객체"
+ },
+ {
+  "text": "A second possibility.\n\n```json\n{\"b\":2}\n```",
+  "json": "{\"b\":2}",
+  "why": "생각 뒤 울타리"
+ },
+ {
+  "text": "An example {\"x\": 1} came up, but the answer is:\n{\"x\": 2, \"nested\": {\"y\": [1, {\"z\": 3}]}}",
+  "json": null,
+  "why": "앞 글에 다른 JSON 이 있으면 어느 것이 답인지 모른다(독립 검토 2026-12-04)"
+ },
+ {
+  "text": "The list:\n[1, 2, {\"c\": 3}]",
+  "json": "[1, 2, {\"c\": 3}]",
+  "why": "끝의 배열"
+ },
+ {
+  "text": "Text with a brace } at the end",
+  "json": null,
+  "why": "끝이 JSON 이 아님"
+ },
+ {
+  "text": "{\"a\": 1}\nthat is all",
+  "json": null,
+  "why": "JSON 뒤에 말이 있음 — 답이 JSON 으로 끝나지 않는다"
+ },
+ {
+  "text": "Reasoning.\n{\"a\": 1,",
+  "json": null,
+  "why": "잘린 객체"
+ },
+ {
+  "text": "Reasoning.\n```python\nprint(1)\n```",
+  "json": null,
+  "why": "끝의 다른 언어 울타리"
+ },
+ {
+  "text": "",
+  "json": null,
+  "why": "빈 답"
+ },
+ {
+  "text": null,
+  "json": null,
+  "why": "문자열이 아님"
+ },
+ {
+  "text": "Answer: {\"key\": \"send\", \"confidence\": 0.8}. Had the words named it: {\"key\": \"asked\", \"confidence\": 0.9}",
+  "json": null,
+  "why": "답 두 개 — 마지막 것을 고르지 않는다"
+ },
+ {
+  "text": "The page says:\n```json\n{\"title\": \"x\"}\n```\nSo:\n```json\n{\"key\": \"look\", \"confidence\": 0.9}\n```",
+  "json": null,
+  "why": "울타리 두 개(앞은 페이지를 옮김)"
+ },
+ {
+  "text": "See note [1].\n\n{\"key\": \"look\", \"confidence\": 0.9}",
+  "json": null,
+  "why": "앞 글에 여는 대괄호"
+ },
+ {
+  "text": "Nested deep:\n{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
+  "json": "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
+  "why": "깊게 중첩된 객체도 한 번에"
+ }
+]

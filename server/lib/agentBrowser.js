@@ -35,7 +35,7 @@ import { callingTurn } from './mailOut.js'
 import { runBrowserTask, taskState, relay, looseCard, onNamedSite, readOnlyNote as readOnlyGoal, cardWords } from './browser.js'
 import { stateWord } from './browserQueue.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
-import { LLM_WAIT_MS } from './judge.js'
+import { LLM_WAIT_MS, failKind } from './judge.js'
 import * as BF from './browserFiles.js'
 import { mainThread, setThreadStatus } from './store.js'
 import { scopePattern } from './projectTopics.js'
@@ -225,12 +225,14 @@ export function notAttended(turn) {
 export const attendedBy = (turn) => !notAttended(turn)
 
 // The background a task the person is there for gets (lib/browser.js backgroundNote): the project's plan, and the steps the person was
-// shown for this request
+// shown for this request → { text (both — context for the browser's model), plan (the project's plan alone: what the person keeps, for the
+// effect gate's intent question — the steps were written by the front model for this turn, and are not theirs: independent review
+// 2026-12-04) }
 async function backgroundOf(userId, threadId, view) {
   const PN = await import('./projectNote.js')
   const project = await PN.noteRow(userId, threadId).then((r) => PN.noteText(r?.note), () => '')
   const steps = (view?.plan?.steps || []).map((s, i) => `${i + 1}. ${s.text || s}`).join('\n')
-  return [project, steps ? `${L('이 요청에서 사람에게 보여 준 계획', 'The plan the person was shown for this request')}:\n${steps}` : ''].filter(Boolean).join('\n\n')
+  return { text: [project, steps ? `${L('이 요청에서 사람에게 보여 준 계획', 'The plan the person was shown for this request')}:\n${steps}` : ''].filter(Boolean).join('\n\n'), plan: String(project || '') }
 }
 
 // ---------- the tasks the agent asked for ----------
@@ -297,7 +299,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   starting.set(uid, (starting.get(uid) || 0) + 1)
   let counted = true
   const uncount = () => { if (!counted) return; counted = false; const n = (starting.get(uid) || 1) - 1; if (n > 0) starting.set(uid, n); else starting.delete(uid) }
-  const background = person ? await backgroundOf(user.id, who.threadId, view).catch(() => '') : ''
+  const { text: background, plan: projectPlan } = person ? await backgroundOf(user.id, who.threadId, view).catch(() => ({ text: '', plan: '' })) : { text: '', plan: '' }
   // this person's own standing rule for this room (lib/roomRules.js — kept on the room's notice message, with their words as they said them:
   // roomRule.said). 2026-12-02 production (phone recording 05:54): a room whose rule says 「앞으로 이 방에 올리는 링크는 NotebookLM 으로
   // 슬라이드 만들어 줘」 got a link alone; the agent started a browser task for NotebookLM, which only read — the link names no site — and the
@@ -422,7 +424,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confined ? { confined } : {}),
-      queue: { asked: said, default: 'after' }, background, sites: workSites, saidOwn: [said], ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
+      queue: { asked: said, default: 'after' }, background, projectPlan, sites: workSites, saidOwn: [said], ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
       // (hosts where other people's documents open — a skill's metadata.shared_content, e.g. docs.google.com: forms and documents anyone
       // shares — are where the person's words point, but files go up there only after a card each: independent review)
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
@@ -721,17 +723,8 @@ export function cleanSites(list, max = 3) {
 // its sites count only when this message is one the rule is about (applies(ruleSites, ownSites) is told then): the reading says so, or the
 // room did
 export const readWaits = (first = LLM_WAIT_MS()) => [first, Math.max(first, 20_000)]
-export function failKind(e) {
-  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'timeout'
-  const t = String(e?.message || '')
-  const status = /^LLM (\d{3})\b/.exec(t)
-  if (status) return `model service ${status[1]}`
-  // (lib/llm.js chatJson's own words for an answer it could not use)
-  if (/token limit/.test(t)) return 'cut off'
-  if (/empty answer/.test(t)) return 'empty answer'
-  if (/not JSON/.test(t)) return 'not JSON'
-  return 'error'
-}
+// (the same kinds as an action's judgment — lib/judge.js failKind)
+export { failKind }
 export async function namedSites(said, { skills = browserSkills(), ask = null, unread = null, again = null, failed = null, rule = null, applies = null, waits = readWaits() } = {}) {
   if (!String(said || '').trim()) return []
   const { chatJson } = ask ? { chatJson: ask } : await import('./llm.js')
