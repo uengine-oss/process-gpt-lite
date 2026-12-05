@@ -100,8 +100,14 @@
     },
     {
       "said": "이 영상 올려줘",
-      "undecided": true,
-      "note": "사이트 이름이 없는 말 — 모델은 YouTube 로 읽는다(운영도 같다). 사이트로 셀지 사용자 결정 대기(2026-12-02). 결과만 적고 맞고 틀림을 세지 않는다"
+      "include": [
+        "studio.youtube.com"
+      ],
+      "exclude": [
+        "google.com",
+        "drive.google.com"
+      ],
+      "note": "사이트 이름이 없는 말 — 모델이 맥락으로 읽은 사이트(YouTube)를 같은 서비스로 센다(사용자 결정 D-1204-10, 2026-12-04)"
     },
     {
       "said": "이거 좀 알아봐 줘",

@@ -3065,7 +3065,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run svc -- npx playwright test --proje
 | 한 스킬의 다른 호스트에서도 카드 없이 입력 · 그 호스트가 없는 스킬이면 「tube.localhost의 「제목」에 입력할까요?」 카드 | 독립 검토 | F-AB-09(PC · 휴대폰 390) | feature | ✅ |
 | 링크가 스킬 호스트의 하위 이름(`m.youtube.com`)이어도 그 서비스로 봄 · 어느 스킬에도 없는 링크(`forms.gle`)를 스킬로 해석하더라도 그 작업은 이 턴의 사이트에 머묾 | 확인 검토 | room-rule 「다른 호스트를 가진 서비스」(m.youtube.com) · 「어느 스킬에도 없는 호스트(forms.gle)」(둘 다 고치기 전 코드에서 실패) | 단위(로컬 DB) | ✅ |
 | 다른 사람의 문서가 열리는 호스트에서는 올리기 판정을 하지 않고 늘 카드를 띄움(설문 제목 「Google 드라이브」로 건너뛰지 못함) | 확인 검토 | SH-U-05 | 단위 | ✅ |
-| 「이 영상 올려줘」(사이트 이름 없음)를 사이트로 셀지 | 사용자 결정 대기 | 사례 파일 `undecided` | — | ✗(결정 뒤) |
+| 「이 영상 올려줘」(사이트 이름 없음)는 모델이 맥락에서 파악한 사이트(YouTube)를 같은 서비스로 센다 | 사용자 결정 D-1204-10 | 사례 파일 · `site-reading.live.mjs`(실제 모델 3회 3/3, 전체 36/36) | 측정 | ✅ |
 | 운영 앞단 모델(claude-sonnet-5-5)의 둘째 읽기 · 실제 YouTube · 드라이브 작업 | — | — | — | ✗(배포 뒤 영상 · 운영 확인) |
 
 ### 108. 프로젝트 계획의 도구는 사람이 말한 사이트 · 읽기만 하던 작업을 「다시해봐」로 이어 가면 사이트를 다시 정한다 · 동작 판정의 두 번째 시도는 앞단 모델 · 카드에는 누를 대상 이름의 첫 줄 (스펙 `agent-browser`, ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md`, 설계 `docs/agent-browser/design.md`)
