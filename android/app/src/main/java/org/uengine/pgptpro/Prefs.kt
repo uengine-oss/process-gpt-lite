@@ -2,7 +2,7 @@ package org.uengine.pgptpro
 
 import android.content.Context
 
-/** Which pgpt pro server this app opens, and the basic-auth pair in front of it (if any). */
+/** Which Lite server this app opens, the ones used before, and the basic-auth pair in front of it (if any). */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("pgpt-pro", Context.MODE_PRIVATE)
 
@@ -18,12 +18,14 @@ class Prefs(context: Context) {
         get() = sp.getString("auth_pass", "") ?: ""
         set(v) = sp.edit().putString("auth_pass", v).apply()
 
-    companion object {
-        /** "pgpt.example.com" → "https://pgpt.example.com"; trailing slashes dropped. */
-        fun normalize(raw: String): String {
-            var u = raw.trim().trimEnd('/')
-            if (u.isNotEmpty() && !u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
-            return u
-        }
-    }
+    /** Servers used before, newest first (the setup screen's 「최근」 — desktop settings.js `recent`). */
+    var recent: List<String>
+        get() = (sp.getString("recent", "") ?: "").split('\n').filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("recent", v.distinct().take(5).joinToString("\n")).apply()
+
+    var askedNotifications: Boolean
+        get() = sp.getBoolean("asked_notifications", false)
+        set(v) = sp.edit().putBoolean("asked_notifications", v).apply()
+
+    fun remember(server: String) { recent = listOf(server) + recent.filter { it != server } }
 }

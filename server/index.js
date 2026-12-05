@@ -53,6 +53,7 @@ import { gitAccess } from './lib/localAgents/devices.js'
 import { threadFolderRoutes } from './routes/threadFolders.js'
 import { ssoInfo, refreshSso } from './lib/sso.js'
 import * as webpush from './lib/webpush.js'
+import * as alarms from './lib/alarms.js'
 import * as TF from './lib/folders/threadFolders.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
@@ -485,6 +486,12 @@ app.post('/api/push/test', auth, async (req, res) => {
   const devices = await webpush.pushTo(req.user.id, { id: `test-${Date.now()}`, type: 'test', tag: 'pgl-test', renotify: true,
     title: L('시험 알림이에요', 'This is a test notification'), body: L('이 알림이 보이면 휴대폰 알림이 켜진 거예요', 'If you can see this, notifications are on.') })
   res.json({ devices })
+})
+// 「강력 알람 시험」 (설정, in the Android app): one strong alarm for me now — the app raises it when Home's notices are loaded and its
+// 「받음」 dismisses it (src/androidAlarm.js). Three a minute for one person, like 「시험 알림 보내기」
+app.post('/api/alarms/test', auth, async (req, res) => {
+  if (!(await alarms.testSlot(req.user.id))) return res.status(429).json({ error: L('강력 알람 시험은 1분에 세 번까지 할 수 있어요. 잠시 뒤에 다시 눌러 주세요.', 'Up to three strong alarm tests a minute. Try again in a moment.') })
+  res.json({ ok: true, id: await alarms.sendTest(req.user.id) })
 })
 // A button on a phone's notification of the AI waiting on the person (public/sw.js → lib/askPerson.js act). No sign-in: the push carried
 // a token for this one notice, signed by this server, bound to the person, the card and the answers it may give, used once, 24 hours.
@@ -1166,6 +1173,16 @@ app.post('/api/missions/:id/pause', auth, async (req, res) => {
   const [s] = await q('update pro_schedules set paused=$2 where id=$1 returning paused', [req.params.id, !!req.body.paused])
   ontoTimer(req.params.id)
   res.json(s)
+})
+// a routine's alarm level (lib/alarms.js): 'strong' rings on the Android app until 「받음」, 'normal' is the usual notice — the chat's
+// 「강력 알람으로」 · 「보통 알림으로」 (components/Message.vue); nothing is posted to the chat
+app.post('/api/schedules/:id/alarm', auth, async (req, res) => {
+  const level = req.body?.level
+  if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be strong or normal' })
+  if (!(await ownSchedule(req))) return res.status(404).end()
+  const set = await alarms.setAlarm(req.user.id, req.params.id, level)
+  if (!set) return res.status(404).end()
+  res.json({ ok: true, level: set })
 })
 
 // whether this company's process steps name the run in their output's media (run_id compared as text, whatever its JSON

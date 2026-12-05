@@ -173,6 +173,16 @@ async function moveBack() {
   backErr.value = ''
   try { await app.undoMove(c.value.moved.conv, props.msg.thread_id) } catch (e) { backErr.value = e.message } finally { backBusy.value = false }
 }
+// 강력 알람 question (server lib/alarms.js afterSchedule): the person's pick, kept on the routine (POST /schedules/<id>/alarm); the chip then says
+// what was chosen
+const alarmPicked = ref('')
+const alarmBusy = ref(false)
+const alarmErr = ref('')
+async function pickAlarm(level) {
+  alarmBusy.value = true
+  alarmErr.value = ''
+  try { await api(`/schedules/${encodeURIComponent(c.value.scheduleId)}/alarm`, { method: 'POST', body: { level } }); alarmPicked.value = level } catch (e) { alarmErr.value = e.message } finally { alarmBusy.value = false }
+}
 async function undoPlan() {
   planBusy.value = true
   planErr.value = ''
@@ -536,6 +546,18 @@ onMounted(async () => {
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
+    <!-- a routine that would be costly to miss (server lib/alarms.js): 「강력 알람으로」 (rings on the Android app until 「받음」) or 「보통 알림으로」 -->
+    <div v-else-if="msg.kind === 'chip' && c.alarmAsk && c.scheduleId" class="chip planchg alarmask" data-test="alarm-ask" :data-schedule="c.scheduleId">
+      <Icon name="bell" :size="16" /> <span class="ct" data-test="alarm-ask-text">{{ c.text }}</span>
+      <span class="pacts">
+        <small v-if="alarmPicked" class="pdone" data-test="alarm-ask-done">{{ alarmPicked === 'strong' ? '강력 알람으로 정했어요' : '보통 알림으로 둘게요' }}</small>
+        <template v-else>
+          <button class="pbtn press" :disabled="alarmBusy" data-test="alarm-ask-strong" @click="pickAlarm('strong')">강력 알람으로</button>
+          <button class="pbtn press" :disabled="alarmBusy" data-test="alarm-ask-normal" @click="pickAlarm('normal')">보통 알림으로</button>
+        </template>
+      </span>
+      <small v-if="alarmErr" class="aerr" role="alert">{{ alarmErr }}</small>
+    </div>
     <!-- a panel bound to a Google sheet (server lib/sheetPanels): the chip opens the sheet itself on Google, not in IeumOffice -->
     <button v-else-if="msg.kind === 'chip' && sheetChip" class="chip link press" data-test="gsheet-chip" :title="sheetChip" @click="openOnGoogle(c.source)">
       <Icon :name="chipIcon[c.icon] || 'panel'" :size="16" /> <span class="ct">{{ c.text }}</span> <span class="cgo">Google 시트</span>
@@ -551,7 +573,7 @@ onMounted(async () => {
     <button v-else-if="msg.kind === 'chip' && c.go === 'accounts'" class="chip link press" data-test="google-accounts-chip" @click="router.push('/settings/accounts')">
       <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
     </button>
-    <div v-else-if="msg.kind === 'chip'" class="chip"><Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> {{ c.text }}</div>
+    <div v-else-if="msg.kind === 'chip'" class="chip" :class="{ alarm: c.alarm === 'strong' }" :data-test="c.alarm === 'strong' ? 'alarm-strong-chip' : null"><Icon :name="chipIcon[c.icon] || 'check'" :size="16" /> {{ c.text }}</div>
     <!-- 팀 맥락 공유: 관계있지만 아직 볼 수 없는 팀원의 맥락(답 아래 요청 후보) -->
     <ReferChips v-if="msg.role === 'agent' && c.refer_id" part="requestable" :refer-id="c.refer_id" :thread="msg.thread_id" />
     <!-- a document answer's trail too (its card is above; the text answer has it under its bubble) -->
@@ -677,6 +699,7 @@ button.uref { text-align: left; }
 .chip.planchg .pbtn:disabled { opacity: .5; }
 .chip.planchg .pdone { align-self: center; color: var(--text-tertiary); font-size: 12.5px; }
 .chip.planchg .aerr { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--color-error); }
+.chip.alarm > :deep(svg), .chip.alarmask > :deep(svg) { color: var(--color-error); }
 .chip.movednote .bq { flex-basis: 100%; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
 .planfull { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-width: 424px; }
 .planfull .pf { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 12px; border-radius: 14px; background: var(--cell-bg); color: var(--text-primary); font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }

@@ -209,11 +209,12 @@ export async function notifyMember(me, member, { title, text }) {
   return n
 }
 
-// A result for one person (a scheduled skill run): same table, so the bell and push carry it too.
+// A result for one person (a scheduled skill run): same table, so the bell and push carry it too. → the row's id
 export async function notifyUser(userId, { type, title, text, url }) {
-  await q(`insert into notifications(id,user_id,title,type,description,url,tenant_id) values (gen_random_uuid(),$1,$2,$3,$4,$5,$6)`,
+  const rows = await q(`insert into notifications(id,user_id,title,type,description,url,tenant_id) values (gen_random_uuid(),$1,$2,$3,$4,$5,$6) returning id`,
     [userId, title, type, text, url, T()])
   emit(userId, 'notifications', {})
+  return rows?.[0]?.id || null
 }
 
 // New rows reach open clients without a reload: one tenant-wide check every few seconds,
@@ -242,7 +243,8 @@ export async function feedOnce() {
   return rows.length
 }
 const pushBody = (r) => String(r.type === 'chat' ? r.title : (r.description || '')).replace(/\s+/g, ' ').slice(0, 160)
-const pushTitle = (r) => String(r.type === 'chat' ? (r.from || '새 메시지') : r.type?.startsWith('workitem') ? `입력이 필요해요 · ${r.title}` : (r.title || 'process gpt')).slice(0, 120)
+const pushTitle = (r) => String(r.type === 'chat' ? (r.from || '새 메시지') : r.type?.startsWith('workitem') ? `입력이 필요해요 · ${r.title}`
+  : r.type === 'alarm_strong' ? L(`강력 알람 · ${r.title || ''}`, `Strong alarm · ${r.title || ''}`) : (r.title || 'process gpt')).slice(0, 120)
 // a row's user_id (an id, an address, or process-gpt's comma list of them) names one of `mine` (lower case)
 const addressed = (to, mine) => String(to || '').split(',').map((x) => x.trim().toLowerCase()).some((x) => x && mine.includes(x))
 async function pushRows(rows) {
@@ -287,8 +289,11 @@ export async function pushPayloads(uid, mine, list) {
     if (r.type === 'ai_ask' && r.to_user != null && String(r.to_user) !== String(uid)) continue
     if (r.type === 'ai_ask') { const p = await askPayload(r, uid).catch((e) => { console.warn('[push] ask', e.message); return null }); if (p) out.push(p); continue }
     const room = PA.isMention(r) ? PA.roomOf(r.url) : null
+    // a strong alarm (lib/alarms.js) in a browser or an installed web app: kept on screen until it is touched — the Android app rings it
+    // itself (src/androidAlarm.js)
+    const alarm = r.type === 'alarm_strong' ? { tag: `pgl-alarm-${r.id}`, renotify: true, requireInteraction: true } : {}
     out.push({ id: r.id, type: r.type?.startsWith('workitem') ? 'workitem' : r.type, title: pushTitle(r), body: pushBody(r), url: r.url || null, instId: r.inst_id || null,
-      ...(room ? { room, mention: true, tag: `pgl-${r.id}`, renotify: true, actions: [reply] } : {}) })
+      ...(room ? { room, mention: true, tag: `pgl-${r.id}`, renotify: true, actions: [reply] } : {}), ...alarm })
   }
   return out
 }
