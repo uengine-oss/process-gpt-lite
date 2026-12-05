@@ -184,7 +184,9 @@ watch(() => app.trashGone?.at, () => {
 .mveil { position: fixed; inset: 0; z-index: 210; }
 .mveil.phone { background: rgba(0, 0, 0, .28); display: flex; align-items: flex-end; }
 .menu { position: fixed; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 18px; background: var(--regular-solid-bg, var(--bubble-agent-bg));
-  box-shadow: var(--shadow-card, 0 8px 30px rgba(0, 0, 0, .18)); color: var(--text-primary); }
+  box-shadow: var(--shadow-card, 0 8px 30px rgba(0, 0, 0, .18)); color: var(--text-primary);
+  /* (the dark theme's solid background is 96%: what is under it — the composer — is blurred away, not read through) */
+  -webkit-backdrop-filter: blur(28px) saturate(1.2); backdrop-filter: blur(28px) saturate(1.2); }
 .menu.sheet { position: static; width: 100%; border-radius: 26px 26px 0 0; padding: 14px 12px max(14px, env(safe-area-inset-bottom)); gap: 4px; }
 .mt { margin: 2px 10px 8px; font-size: 13px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mi { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-radius: 12px; font-size: 15px; text-align: left; color: var(--text-primary); }
@@ -210,8 +212,10 @@ watch(() => app.trashGone?.at, () => {
 
 /* the toast: a pill at the bottom, over the composer */
 .toast { position: fixed; z-index: 230; left: 50%; bottom: max(96px, calc(env(safe-area-inset-bottom) + 96px)); transform: translateX(-50%); max-width: min(560px, calc(100vw - 24px));
-  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 9999px; background: var(--text-primary); color: var(--ink-inverse, #fff); box-shadow: 0 8px 28px rgba(0, 0, 0, .25); }
-.tt { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 26px; background: var(--text-primary); color: var(--ink-inverse, #fff); box-shadow: 0 8px 28px rgba(0, 0, 0, .25); }
+.tt { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere;
+  /* (two lines at most: a phone's width shows the whole name — 「…」 only past that) */
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .un { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 17px; font-size: 14px; font-weight: 600; color: var(--text-primary); background: var(--ink-inverse, #fff); }
 .tx { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: inherit; opacity: .75; }
 .toast-enter-active, .toast-leave-active { transition: opacity .2s, transform .2s; }
