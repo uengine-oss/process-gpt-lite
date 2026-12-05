@@ -11,7 +11,7 @@
 //   PS-U-05 이어 가기(carrySites): 처음 말 + 지금 말로 다시 읽기 · 계획만 · 계획에 없는 작업 · 판단이 오지 않으면 카드 · 가드레일 차단 · 묻기 ·
 //           말도 계획도 없으면 읽기만 · 다른 사람의 문서가 열리는 호스트
 //   PS-U-06 카드의 이름은 누를 것의 첫 줄(파일 행 안의 「미리보기」가 아니다)
-//   PS-U-07 동작 판정이 오지 않으면 둘째 시도는 앞단 모델에 — 그 답대로 · 앞단 모델이 빠른 모델과 같으면 모델을 따로 주지 않는다
+//   PS-U-07 동작 판정이 오지 않으면 다른 모델에 한 번(기본: 앞단 모델 → 빠른 모델, 2026-12-04 · 예전 방식: 빠른 모델 → 앞단 모델) — 그 답대로 · 앞단 모델이 빠른 모델과 같으면 모델을 따로 주지 않는다
 //   PS-U-08 판정기(lib/judge.js): 모델을 주면 판정 서버를 거치지 않고 그 모델에
 //   PS-U-09 방 규칙이 있는 방에서 이어 가기: 규칙의 말은 규칙으로 읽고(그 사람의 말로 섞지 않음), 규칙이 다른 사이트를 가리키는 작업은 다시
 //           읽기만, 규칙의 작업은 규칙의 사이트에 머문다(독립 검토 — 처음 판은 규칙의 말을 사람의 말로 읽어 머물게 하지 않았다)
@@ -215,7 +215,7 @@ test('PS-U-06 카드의 이름은 누를 것의 첫 줄 — 파일 행 안의 �
   assert.doesNotMatch(cards[0], /미리보기/)
 })
 
-test('PS-U-07 동작 판정이 오지 않으면 둘째 시도는 앞단 모델에 — 그 답대로 간다 · 앞단 모델이 빠른 모델과 같으면 모델을 따로 주지 않는다', async () => {
+test('PS-U-07 동작 판정이 오지 않으면 다른 모델에 한 번 — 기본은 앞단 모델이 먼저 · 빠른 모델이 받침(2026-12-04), 예전 방식(PRO_EFFECT_JUDGE_MODEL=fast)은 둘째 시도가 앞단 모델에 · 앞단 모델이 빠른 모델과 같으면 모델을 따로 주지 않는다', async () => {
   const saved = process.env.PRO_LLM_FRONT_MODEL
   try {
     process.env.PRO_LLM_FRONT_MODEL = 'front-model-test'
@@ -224,13 +224,19 @@ test('PS-U-07 동작 판정이 오지 않으면 둘째 시도는 앞단 모델�
     const task = { id: 't', byAgent: true, unattended: false, said: ['노트북에 넣어 줘'], sites: NB, stats: {}, notes: [], lastSnap: { title: 'NotebookLM', text: '' } }
     const cards = []
     assert.equal(await BR.effectGate(null, task, { kind: 'press', control: '파일 행', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/' }, { ask, approve: async (x) => { cards.push(x); return 'approved: do it now' }, policy: {} }), null)
-    assert.deepEqual({ asked, cards: cards.length }, { asked: ['(judge)', 'front-model-test'], cards: 0 })
+    assert.deepEqual({ asked, cards: cards.length }, { asked: ['front-model-test', '(judge)'], cards: 0 }, '앞단 모델이 먼저, 답이 없으면 빠른 모델(판정기)')
+    // (the way before 2026-12-04 — PRO_EFFECT_JUDGE_MODEL=fast: the fast model first, the front model for the second try)
+    process.env.PRO_EFFECT_JUDGE_MODEL = 'fast'
+    asked.length = 0
+    assert.equal(await BR.effectGate(null, { ...task, effectOk: null, stats: {} }, { kind: 'press', control: '셋째 행', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/' }, { ask, approve: async () => 'approved: do it now', policy: {} }), null)
+    assert.deepEqual(asked, ['(judge)', 'front-model-test'])
+    delete process.env.PRO_EFFECT_JUDGE_MODEL
     // (the front model is the fast one: the same question once more, no model of its own)
     process.env.PRO_LLM_FRONT_MODEL = config.llm.fastModel
     asked.length = 0
     await BR.effectGate(null, { ...task, effectOk: null, stats: {} }, { kind: 'press', control: '다른 행', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/' }, { ask, approve: async () => 'approved: do it now', policy: {} })
     assert.deepEqual(asked, ['(judge)', '(judge)'])
-  } finally { if (saved === undefined) delete process.env.PRO_LLM_FRONT_MODEL; else process.env.PRO_LLM_FRONT_MODEL = saved }
+  } finally { delete process.env.PRO_EFFECT_JUDGE_MODEL; if (saved === undefined) delete process.env.PRO_LLM_FRONT_MODEL; else process.env.PRO_LLM_FRONT_MODEL = saved }
 })
 
 test('PS-U-08 판정기: 모델을 주면 판정 서버를 거치지 않고 그 모델에 묻는다', async () => {

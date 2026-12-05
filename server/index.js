@@ -1416,7 +1416,7 @@ const server = app.listen(config.port, async () => {
   if (!background) return console.log('PRO_BACKGROUND=0: pollers, workers, registries and startup resets are off')
   // Browser tasks live in the memory of the server that runs them: the cards of the ones whose server is gone (this pod's last process, a
   // replica that died) are cut off — 「끊김 · … — 다시 하기」, their question cards closed — and the ones another server still holds are left
-  // to it (looked at again until they are over or their holder goes silent). lib/browserLease.js · ADR 2026-12-03-browser-task-lease
+  // to it (looked at again until they are over or their holder goes silent). lib/browserLease.js · ADR openspec/changes/archive/2026-12-03-browser-task-lease/design.md
   await browserLease.startSweep().first
   // a vault request whose task is no longer under way anywhere answers nothing
   // (the database in recovery at start: tried again later — browserLease.retrying — and the start goes on: pollers, workers)
