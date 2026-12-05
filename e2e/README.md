@@ -3579,7 +3579,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run variation-discard -- npx playwrigh
 |---|---|---|---|---|
 | 화면의 API 객체(`src/api.js` · `src/foldersApi.js`)에 같은 이름이 두 번 없음 — 읽개 자체도 시험(11-26 모양을 찾아냄) | 결함 원인 | AK-U-01 · 02 | 단위 | ✅ |
 | 변형 화면 · 일괄 반영 시트는 `discard(slug, vid)`, 챔피언 시트의 빈 폴더 치우기는 `removeEmpty(slug)` | 결함 원인 | AK-U-03 | 단위 | ✅ |
-| 1280: 「버리기」 → 확인 → 변형 「버림」 · 단추 사라짐, 폴더 그대로, 보낸 요청에 `DELETE /folders/:slug` 없음 · `POST …/variations/:vid/discard` 있음 | 스펙 | F-VD-01 | feature | VD_E2E_01 |
-| 390: 같은 흐름, 옆으로 넘치지 않음 | 스펙 | F-VD-02 | feature | VD_E2E_02 |
+| 1280: 「버리기」 → 확인 → 변형 「버림」 · 단추 사라짐, 폴더 그대로, 보낸 요청에 `DELETE /folders/:slug` 없음 · `POST …/variations/:vid/discard` 있음 | 스펙 | F-VD-01 | feature | ✅ |
+| 390: 같은 흐름, 옆으로 넘치지 않음 | 스펙 | F-VD-02 | feature | ✅ |
 
 12-06 결과: 단위 AK-U-01~03 3/3(고치기 전 코드에서는 AK-U-02 · 03 실패 — 결함을 잡는지 확인), Playwright `variation-discard.spec.js` 2/2(F-VD-01 · 02, 1.3분). 사진 `openspec/specs/variation-seats/e2e/results/vd-{1280,390}-{before,after}.png`.
