@@ -4,7 +4,7 @@
 - 결정 기록: 작업 보드 M-1205-01의 설계 판단 3건(위임 판단 — process-gpt `docs/decisions/2026-12.md` 반영 대기)
 - 스펙: `openspec/specs/project-thread-delete`(새로 만듦), `openspec/specs/thread-to-project` 「대화 목록의 행에서도 「프로젝트로 옮기기」를 연다」(길게 누르기 · 오른쪽 단추가 행의 메뉴를 엶)
 - 설계 노트: `docs/project-thread-delete/design.md` (2026-12-05 절)
-- PR: uengine-oss/process-gpt-lite (feat/delete-project-thread)
+- PR: uengine-oss/process-gpt-lite#220
 - 작업 보드: M-1205-01
 
 ## Context

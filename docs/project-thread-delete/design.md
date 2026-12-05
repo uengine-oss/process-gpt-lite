@@ -1,6 +1,6 @@
 # 프로젝트 · 대화 지우기 — 설계 노트
 
-스펙 `openspec/specs/project-thread-delete` · ADR `openspec/changes/archive/2026-12-05-project-thread-delete/design.md` · 회귀 카탈로그 §124 · 작업 보드 M-1205-01.
+스펙 `openspec/specs/project-thread-delete` · ADR `openspec/changes/archive/2026-12-05-project-thread-delete/design.md` · 회귀 카탈로그 §125 · 작업 보드 M-1205-01.
 
 ## 2026-12-05 — 처음 만듦
 

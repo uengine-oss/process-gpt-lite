@@ -1,5 +1,5 @@
 // 채팅에 붙인 녹음을 받아쓴다 — LiteLLM 모델 공통 도구 서버 pgpt-models 의 transcribe_audio (스펙 openspec/specs/speech-to-text 「채팅 에이전트는
-// 첨부된 녹음을 서버의 받아쓰기로 옮긴다」, ADR openspec/adr/2026-12-03-litellm-models-tool-server.md). 2026-12-03 운영(M-1203-05): 짧은 통화 녹음을
+// 첨부된 녹음을 서버의 받아쓰기로 옮긴다」, ADR openspec/changes/archive/2026-12-03-litellm-models-tool-server/design.md). 2026-12-03 운영(M-1203-05): 짧은 통화 녹음을
 // 붙이고 받아써 달라고 했는데 20분 동안 1단계 「녹음 파일 열기」에 머물렀다 — 에이전트에게 받아쓰기 도구가 없어 샌드박스에 음성 모델을 내려받다 죽고
 // 다시 돌았고, 메모는 영어였고, 「한 일」에는 「실행하는 중 · <프로젝트>.supabase.co」가 보였다.
 //   F-TA-01 PC · 밝은 테마: 이름만 있고 종류가 없는 녹음(application/octet-stream)을 붙여 「이 통화 녹음 받아써 줘」 → 에이전트가 받은 메시지에 「녹음 · 영상

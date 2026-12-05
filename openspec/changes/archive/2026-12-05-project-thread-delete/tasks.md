@@ -25,4 +25,4 @@
 - [x] 3.1 단위 RT-01~05
 - [x] 3.2 통합 RT-I-01~10(개발 DB)
 - [x] 3.3 Playwright F-PD-01~05(자기 스택 · 모델 없음), F-TM 회귀
-- [x] 3.4 스펙 `project-thread-delete`(새로) · `thread-to-project`(고침), 이 ADR(그림 3개, check_mermaid 3/3), 설계 노트, 회귀 카탈로그 §124, 변경 기록
+- [x] 3.4 스펙 `project-thread-delete`(새로) · `thread-to-project`(고침), 이 ADR(그림 3개, check_mermaid 3/3), 설계 노트, 회귀 카탈로그 §125, 변경 기록
