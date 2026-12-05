@@ -8,7 +8,7 @@
 > 바라는 것: 문서를 띄워 둔 채 시킨 말은 그 문서에 대한 작업으로 알아듣고 바로 진행한다(원칙으로 넣는 것으로 끝내지 않는다).
 
 - 받은 때: 2026-12-05 20:33 · 받은 곳: 화면 녹화(채팅 방)
-- 첨부: 화면 기록 2026-12-05 오후 8.08.55.mov(사용자 데스크톱)
+- 첨부: [화면 기록 2026-12-05 오후 8.08.55.mov](https://drive.google.com/file/d/1h0mXWHiKe9wSErRSYImQLAd7QgbuF-ku/view) · 첨부 폴더 https://drive.google.com/drive/folders/1yoDtkWsaIjEXkB5Sl26q2JFFNh3nzaFH (구글 드라이브, uengine.org 만 열람)
 
 ## Why
 
