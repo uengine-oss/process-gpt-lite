@@ -56,7 +56,12 @@ class AlarmService : Service() {
             // ACTION_WAKE (AlarmReceiver): whatever is due now rings below
         }
         val now = store.ringingNow()
-        if (now.isEmpty()) { stopRinging(); stopForegroundCompat(); stopSelf(); return START_NOT_STICKY }
+        if (now.isEmpty()) {
+            // started as a foreground service with nothing left to ring (answered a moment ago): Android still wants startForeground
+            // before it stops, or the app is ended for it — a quiet notification, gone at once
+            try { startForegroundCompat(quiet()) } catch (_: Exception) { /* not started as a foreground service */ }
+            stopRinging(); stopForegroundCompat(); stopSelf(); return START_NOT_STICKY
+        }
         startForegroundCompat(notification(now.first().alarm, now.size))
         startRinging()
         return START_STICKY
@@ -140,6 +145,12 @@ class AlarmService : Service() {
             .addAction(0, getString(R.string.alarm_answer), answer)
             .addAction(0, getString(R.string.alarm_snooze, minutes), snooze)
             .build().apply { flags = flags or Notification.FLAG_INSISTENT or Notification.FLAG_NO_CLEAR }
+    }
+
+    private fun quiet(): Notification {
+        ensureChannel(this)
+        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(getString(R.string.alarm_channel)).setSilent(true).build()
     }
 
     private fun startForegroundCompat(n: Notification) {
