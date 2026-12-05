@@ -1,8 +1,54 @@
 # 에이전트가 호출하는 브라우저 — 설계 노트
 
-스펙 `openspec/specs/agent-browser` · 서버 `server/lib/agentBrowser.js` · `server/lib/browser.js` · 카탈로그 §§ 72 · 100 · 104 · 106 · 107 · 108 · 115 · 116 · 118
+스펙 `openspec/specs/agent-browser` · 서버 `server/lib/agentBrowser.js` · `server/lib/browser.js` · 카탈로그 §§ 72 · 100 · 104 · 106 · 107 · 108 · 115 · 116 · 118 · 122
 
 이 노트에는 날짜별로 바뀐 내용을 적는다. 방 규칙의 말을 사이트 읽기에 넣은 내용은 `docs/room-rules/design.md`(2026-12-02)에, 가드레일의 승인 절차는 `docs/guardrails/design.md`에 있다.
+
+## 2026-12-04(오후) 판정 모델과 호출 방식 — 답의 JSON 스키마로 앞단 모델에 먼저 질문, 빠른 모델은 대체 역할
+
+ADR [`openspec/changes/archive/2026-12-04-judge-structured-gate/design.md`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/openspec/changes/archive/2026-12-04-judge-structured-gate/design.md) · 스펙 [`agent-browser`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/openspec/specs/agent-browser/spec.md) 「동작 판정은 앞단 모델이 정해진 답의 형식으로 몇 초 안에 한다」 · 카탈로그 §122 · 작업 보드 M-1204-05.
+
+### 무슨 일이 있었나
+#208을 배포한 뒤 프로덕트 오너가 운영 NotebookLM 작업 기록(11:16 KST)을 첨부하며 「여전히 판정을 못하고 있음. 판정모델 및 호출 방식의 근본적인 검토가 필요해보임」이라고 했다. 기록의 첫 동작 줄은 「read_skill · 판단 8.9s」였다.
+
+### 원인(운영 LiteLLM `/spend/logs`, 읽기 전용)
+- 동작 판정 · 화면 판정은 빠른 모델(frentis)에 묻는다. 빠른 모델은 답하기 전에 생각하며, `reasoning_effort: low`로는 생각의 길이가 제한되지 않는다(생각 토큰당 약 7.5ms). 12시간 동안의 판정 86건: 2,048 토큰을 모두 쓰고도 답이 없는 경우 13건(15%), 8초 이상 걸린 경우 26건(30%), p50 3.5초 · p90 14.5초.
+- 사고 시간대(02:16~02:26 UTC) 30건: 잘림 4건, 8초 이상 8건. 「판단 8.9s」 = 첫 페이지 화면 판정에서 1,135 토큰을 써서 생각한 시간.
+- #208에서 「글 + 끝 JSON」을 읽도록 한 것은 앞단 모델에 `json_object`로 물었기 때문이다. 프록시에서는 json_schema만 Claude의 구조화 출력으로 변환된다(claude_compat 규칙 4).
+
+### 측정(가상으로 만든 NotebookLM 화면 28개, 운영 프록시)
+| 방식 | 동작 | 잘못 진행 | 화면 | 중앙값 · p90 |
+|---|---|---|---|---|
+| 현재(빠른 모델 생각 사용) | 19/24(5개 잘림) | 0 | 8/8 | 4.6 · 14.7초 |
+| 빠른 모델 생각 끔 | 20/24 | 4 | 8/8 | 0.9 · 1.1초 |
+| 빠른 모델 logprob | 33/36 | 3 | 12/12 | 0.4 · 0.9초 |
+| haiku 스키마 | 24/24 | 0 | 6/8 | 2.6 · 3.5초 |
+| **sonnet 스키마** | **36/36** | **0** | **12/12** | **2.1 · 2.5초** |
+
+실제 코드를 그대로 사용해 실제 모델로 측정(`server/test/browser-gate.live.mjs`): 새 방식 30/30 · 동작 중앙값 2.3초 · 최대 8.2초(카드로 넘어가는 동작은 의도 질문까지 포함), 예전 방식 15/15 · 중앙값 6.4초 · 최대 17.3초.
+
+### 바꾼 것
+- [`server/lib/llm.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/llm.js) `chat({schema})` — `response_format json_schema`(strict). 모델이 거절하면(400 … json_schema) 해당 모델에 `json_object`로 다시 요청.
+- [`server/lib/judge.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/judge.js) `schemaFor` · `answerSchema` — 빠른 모델이 아닌 모델에는 답의 스키마로 요청(보기별 확률이면 모든 보기 필수, 한 개 고르기면 enum). 결과에 `form` 포함.
+- [`server/lib/browser.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/browser.js) `gateModel`(`PRO_EFFECT_JUDGE_MODEL`) · `GATE_JUDGE_MS`(8초) · `firmRead` — 동작 판정 · 둘째 질문은 앞단 모델에 보기별 확률로 먼저 질문하고, 답이 없으면 빠른 모델에 예전 방식으로 한 번 질문하며, 그래도 답이 없으면 세 번째 질문 없이 의도 판정 · 카드로 전환. 의도 판정도 8초. `judgeWall`도 앞단 모델에 먼저 질문.
+- 작업 기록: 동작 행 `gate {ms, model, fallback}`, effect 행 `judge_model` · `judge_ms` · `judge_fallback`; [`src/components/RunJournal.vue`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/src/components/RunJournal.vue) 「동작 판정 2.3s · <모델>」 · 「빠른 모델이 받침」.
+
+### 선택한 것과 제외한 것
+- 선택: 앞단 모델(sonnet) 스키마 + 빠른 모델의 대체 판정, 두 단계 유지(설계 검토 — Fable 서브에이전트, 결정 기록 M-1204-05).
+- 제외: 빠른 모델 생각 끔 · logprob(공유 · 공개를 잘못 진행), haiku(의도 판정에서 불필요한 카드 7/24 · 화면 2/8 놓침), 도구 호출(프록시가 강제 선택을 auto로 바꿔 글로 답함), 판정 통합(측정 없음 — 다음에 검토).
+
+### 시험
+- 단위: [`judge-schema.test.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/test/judge-schema.test.js) JS-U-01…06(실제 답 84개 [`gate-schema-cases.json`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/test/gate-schema-cases.json)), [`browserIntent.test.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/test/browserIntent.test.js) BI-U-28…33
+- Playwright: [`browser-intent.spec.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/e2e/tests/feature/browser-intent.spec.js) F-AB-16 · 17(PC · 휴대폰 390), F-AB-14 기대값(두 모델 모두 답하지 않음)
+
+### 독립 검토 반영(같은 날)
+보기마다 확률이 된 첫 판정의 흔적 때문에 생긴 빈틈을 막았다(BI-U-34). 사람이 없는 작업은 보기 0.7 이상이고 나머지 합이 0.15 미만일 때만 진행한다. 거절한 동작은 0.15 이상인 갈래로만 기억한다. 회사가 차단한 갈래는 가장 큰 갈래가 아니어도 0.15 이상이면 실행하지 않는다. 앞단 모델이 없으면 기록 모양을 바꾸지 않고, `fast`로 되돌리면 의도 판정 대기는 15초가 된다. 화면 판정에서 벽 갈래의 합으로 판단하는 방식은 판정 서버의 애매한 분포도 벽으로 만들어 받아들이지 않았다(다음 PR에서 측정). 표는 ADR 결정 5에 있다.
+
+### 다음
+1. 기다림(BUSY) · 방 판정 · 사이트 읽기 판정도 종류별로 측정한 뒤 옮긴다(화면 판정은 이번에 옮김).
+2. 의도 질문에서 의도에 포함되지 않는 쪽에 남는 낮은 확률(불필요한 카드 6/36) — 운영 기록을 본 뒤 기준을 재검토한다.
+3. 첫 판정 + 의도 질문을 한 번으로 통합 — 사례를 넓혀 측정한 뒤 검토.
+4. `PRO_JUDGE_URL` 기본값(127.0.0.1:8896, 운영에서 연결 거부) 비우기.
 
 ## 2026-12-04 운영 환경에서 의도 판정의 답을 읽지 못했다 — 판단 과정을 글로 쓴 뒤 붙인 JSON · 근거별로 나눈 확률
 

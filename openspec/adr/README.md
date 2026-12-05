@@ -14,3 +14,7 @@
 | 2026-12-03 | 브라우저 작업 카드의 소유 서버와 임대를 데이터베이스에 저장하고, 소유 서버가 사라지면 「끊김 — 다시 하기」로 정확히 표시한 뒤 사람이 누르면 카드에서 이어 간다 | 채택 | [design.md](../changes/archive/2026-12-03-browser-task-lease/design.md) |
 | 2026-12-03 | 프로젝트 계획의 도구는 사람이 말한 사이트로 보고, 읽기만 하던 에이전트 작업은 사람의 말로 이어 갈 때 사이트를 다시 정한다 | 채택(결정 7의 기준 · 결정 8의 답 읽기는 2026-12-04에 바뀜) | [design.md](../changes/archive/2026-12-03-plan-sites-and-carry-on/design.md) |
 | 2026-12-04 | 앞단 모델이 판단 과정을 글로 쓴 뒤 붙인 JSON을 읽고, 의도 판정은 사람이 시킨 쪽 근거의 합으로 판단한다 | 채택 | [design.md](../changes/archive/2026-12-04-intent-covering-sum/design.md) |
+| 2026-12-04 | 브라우저 작업의 판정은 앞단 모델에 답의 JSON 스키마로 먼저 묻고, 답이 없으면 빠른 모델이 한 번 받친다 | 채택 | [design.md](../changes/archive/2026-12-04-judge-structured-gate/design.md) |
+| 2026-12-04 | 출장 준비 — 약속별 · 사람별로 모델이 평가하고 규칙으로 결정하며, 알림은 약속 알림의 행을 함께 사용 | 채택 | [design.md](../changes/archive/2026-12-04-agenda-trip-prep/design.md) |
+| 2026-12-04 | 메일 답장 — 사람이 정할 것은 초안보다 먼저 A2UI 화면으로 묻고, 말로 답하면 칸에 채운 뒤 사람이 확인해야 초안을 쓴다 | 채택 | [design.md](../changes/archive/2026-12-04-mail-reply-ask/design.md) |
+| 2026-12-04 | 텔레그램에 연결하지 못하는 서버는 키로 접근을 제한한 중계를 거친다 — 주소는 Bot API 형식 유지, 사유는 「relay」로 구분 | 제안 | [design.md](../changes/archive/2026-12-04-telegram-relay/design.md) |

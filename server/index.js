@@ -73,6 +73,9 @@ import { backofficeRoutes } from './routes/backoffice.js'
 import { agenticRoutes } from './routes/agentic.js'
 import { guardrailRoutes } from './routes/guardrails.js'
 import { followupRoutes } from './routes/followups.js'
+// 약속 알림: plans agreed in mail and team rooms, reminded when they come (lib/agenda/*)
+import { agendaRoutes } from './routes/agenda.js'
+import { startAgendaTicker } from './lib/agenda/fire.js'
 import { ontologyRoutes } from './routes/ontology.js'
 import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
 import { scenarioMailRoutes } from './routes/scenario-mail.js'
@@ -560,6 +563,8 @@ app.use('/api', agenticRoutes(auth))
 // the browser agent's guardrails: items, changes by administrators (screen · chat card), their evidence (routes/guardrails.js)
 app.use('/api', guardrailRoutes(auth))
 app.use('/api', followupRoutes(auth))
+// 다가오는 약속 · 이건 아니에요 · 캘린더에 추가 · 약속 알림 설정 (routes/agenda.js)
+app.use('/api', agendaRoutes(auth))
 // 팀원에게 물어 채우기: the card's 물어보기 · 아니요 · 다시 묻기, the teammate's form (lib/askTeammate.js)
 app.use('/api', askTeammateRoutes(auth))
 // 프로세스 온톨로지: 메일 이력 + 채팅 핸드오버 → Ontological 의 회사 프로세스 지도, 스냅샷 실행, 고정 · 노화 (lib/ontology)
@@ -1384,6 +1389,8 @@ const server = app.listen(config.port, async () => {
   startSelfTest({ repeat: background })
   // (a development or test server with PRO_NOTIFY_FEED=1 sends its own tenant's notices to its subscriptions — e2e push-hitl's fake push service)
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
+  // the reminders of plans (lib/agenda/fire.js): every minute; a test stack with PRO_BACKGROUND=0 runs it with PRO_AGENDA_TICK_MS
+  if (background || process.env.PRO_AGENDA_TICK_MS) startAgendaTicker(forEachTenant)
   // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
   repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
   // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e
