@@ -24,5 +24,5 @@
 
 ## 4. 문서
 
-- [x] 4.1 스펙 델타 `android-app` · `strong-alarm`, 이 design.md(그림), 설계 노트 `docs/android-app/design.md`, 카탈로그 §124
-- [ ] 4.2 병합 때 archive 로 옮기고 `openspec/specs/` 에 반영
+- [x] 4.1 스펙 델타 `android-app` · `strong-alarm`, 이 design.md(그림), 설계 노트 `docs/android-app/design.md`, 카탈로그 §126
+- [x] 4.2 이 PR(#219)에서 아카이브 `openspec/changes/archive/2026-12-05-android-strong-alarm/` 로 옮기고 `openspec/specs/android-app` · `strong-alarm` 에 반영(스펙 증거 `e2e/README.md`), ADR 목록 `openspec/adr/README.md` 에 한 줄, 그림 `check_mermaid` 통과

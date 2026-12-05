@@ -1,6 +1,6 @@
 # 안드로이드 앱 — 설계 노트
 
-결정의 까닭 · 고르지 않은 안 · 그림은 OpenSpec 변경 `openspec/changes/android-strong-alarm/design.md`(ADR)에 있다. 이 노트는 날짜별로 무엇을 바꿨는지만 적는다.
+결정의 까닭 · 고르지 않은 안 · 그림은 OpenSpec 변경 `openspec/changes/archive/2026-12-05-android-strong-alarm/design.md`(ADR, PR #219 에서 아카이브)에 있다. 이 노트는 날짜별로 무엇을 바꿨는지만 적는다.
 
 ## 2026-12-05 — 설정을 데스크톱 방식으로, 강력 알람 (작업 보드 M-1205-02)
 
@@ -14,6 +14,6 @@
 
 **고른 것과 버린 것**: 첫 판은 페이지 다리로 전한다(FCM 은 Firebase · 서명이 필요해 다음 단계). 세기는 `state.alarm`(새 테이블 없음). 세기는 판정 모델이 스킬의 기준으로 읽는다(낱말 규칙 없음). 받음은 로그인한 페이지가 서버에 알린다(앱은 토큰을 갖지 않음). 결정 기록은 작업 보드 M-1205-02 의 설계 판단.
 
-**시험**: `android` JVM `ServerAddressTest` · `AlarmPolicyTest`, 서버 `test/alarms.test.js`(AL-U) · `test/androidAlarm.test.js`, 에뮬레이터 확인(카탈로그 §124).
+**시험**: `android` JVM `ServerAddressTest` · `AlarmPolicyTest`, 서버 `test/alarms.test.js`(AL-U) · `test/androidAlarm.test.js`, 에뮬레이터 확인(카탈로그 §126, 스펙 증거 `openspec/specs/android-app/e2e/README.md` · `openspec/specs/strong-alarm/e2e/README.md`).
 
 **빌드**: `cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`(디버그 서명 — 배포용 아님). `android/local.properties` 에 `sdk.dir` 를 둔다(커밋하지 않음).

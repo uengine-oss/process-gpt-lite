@@ -3507,7 +3507,7 @@ cd e2e && RT_WORKERS=1 PGPT_URL=http://localhost:5202 API_URL=http://127.0.0.1:8
 
 12-04 밤 Docker 복구 후 다시 실행한 결과: 단위 MQ-U 7/7, 통합 MQ-I 4/4, Playwright `mail-reply-ask.spec.js` · `mail-reply.spec.js` 13/13(F-MQ-01~05 · F-ML-01~08). 처음 실행에서는 F-MQ-04가 넓은 화면에서도 휴대폰용 「홈」 탭을 누르려다 시간 초과로 실패했다. 넓은 화면에서는 Home이 탭 없이 채팅 옆에 표시되므로, 탭은 휴대폰 너비에서만 누르도록 수정했다(시험 수정, 기능 변경 없음). 증거: `openspec/specs/mail-reply-review/e2e/results/mail-reply-ask/`(`unit-int.txt` · `e2e.txt` · `f-mq-*.png`). 실제 모델(개발 게이트웨이 `frentis-ai-model`)로도 실행했다. 앞서 「키 만료」라고 적은 것은 잘못이며, 키는 유효했다. 결정이 필요한 메일은 질문 화면, 인사 메일은 바로 초안, 비밀번호 · 인증 코드를 요구하는 메일은 묻지 않고 거절하는 초안이 나왔다. 데모 녹화(`pgpt-pro/demo/product/mail-reply-ask-demo-ko`, 유튜브 `6BaqIl9_lJw`)에서는 plan이 3.7초, 말 → 칸이 2.5초, 초안이 3.5~5.2초 걸렸다. 앞선 사례 평가에서 질문이 나온 사례의 plan에는 약 60초가 걸렸다.
 
-### 124. 안드로이드 앱 — 설정은 데스크톱 방식으로, 루틴 알림은 「강력 알람」으로 받을 때까지 울린다 (스펙 `android-app` · `strong-alarm`, ADR `openspec/changes/android-strong-alarm/design.md`, 설계 노트 `docs/android-app/design.md`, 스킬 `skills/alarm-level`)
+### 126. 안드로이드 앱 — 설정은 데스크톱 방식으로, 루틴 알림은 「강력 알람」으로 받을 때까지 울린다 (스펙 `android-app` · `strong-alarm`, ADR `openspec/changes/archive/2026-12-05-android-strong-alarm/design.md`, 설계 노트 `docs/android-app/design.md`, 스킬 `skills/alarm-level`, 스펙 증거 `openspec/specs/android-app/e2e/README.md` · `openspec/specs/strong-alarm/e2e/README.md`)
 
 요청(12-05, 작업 보드 M-1205-02): 「프로세스.지피티 라이트의 웹을 포장한 안드로이드 앱을 만들자. 설정부는 일렉트론 버전을 참고한다. 특이할 점은 강력알람 기능을 탑재하여 받을때까지 울리는 알람을 설정할 수 있다. 주로 주식 급락 상황등을 예시로 들 수 있고 말로 강력한 알람이라고 언급하거나 되물어서 상황별 알람의 수준을 정할 수 있도록 유도해준다」. 앱의 판단(서버 주소 · 알람 받음 · 다시 알림)은 JVM 시험, 서버의 세기 판정은 가짜 판정으로 단위 시험, 실제 모델 · 실제 앱은 에뮬레이터(Android 14, `pgpt` AVD)에서 한 번 확인했다. 주가는 시연용 가상 값이다(시세 연동 없음).
 
@@ -3531,3 +3531,5 @@ PRO_API_TARGET=http://127.0.0.1:8797 npx vite build && PRO_API_TARGET=http://127
 | 강력 루틴의 결과 = `alarm_strong` 알림 행(시험 실행은 아님) → 페이지가 다리로 넘김 → 휴대폰이 울림(알람 화면에 루틴 이름 · 결과, 「1개 더 기다려요」) → 「받음」 두 번 → 두 행 모두 서버에서 `is_checked` | 스펙 요구 「받을 때까지 울리고, 받음은 서버까지」 | AN-E-06 · AA-U syncAcked | 에뮬레이터 · 단위 | ✅ |
 | 웹 푸시: `alarm_strong` 은 `requireInteraction` · 제 태그 `pgl-alarm-<id>` · 「강력 알람 · <이름>」 | 스펙 요구 | AL-U 웹 푸시 | 단위 | ✅ |
 | 앱이 꺼져 있을 때 서버가 깨우기(FCM) · 다른 휴대폰에서 받으면 이 휴대폰도 멈추기 | 남은 일 | — | — | ⏳ |
+
+12-05 오후 main(#209 · #211)을 병합한 뒤 다시 실행했다: AN-J 9/9(`testDebugUnitTest --rerun`, JDK 17), AL-U · AA-U · `i18n-dictionary` 16/16, 판정 모듈이 바뀐 main 의 `judge-schema` · `browserIntent` 와 함께 단위 74/74, 알림 행 · 루틴 실행 · Home 카드 통합(`notifyFeed` · `scheduleTicker` · `homeCards`, 개발 DB) 9/9, `vite build` 통과. 에뮬레이터 확인(AN-E)은 다시 하지 않았다(앱 코드는 병합으로 바뀌지 않음). 증거: `openspec/specs/android-app/e2e/README.md` · `openspec/specs/strong-alarm/e2e/README.md`.
