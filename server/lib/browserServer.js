@@ -27,7 +27,9 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { STEP, navigate, settleAfter, lookAll, throttledScreencast, releaseProfile, lockHolder, browserPidFor, pause,
-  SECRET_SELECTOR, IS_SECRET_JS, DESCRIBE_JS, PAGE_WORDS_JS } from './browserSteps.js'
+  SECRET_SELECTOR, IS_SECRET_JS, DESCRIBE_JS, SIGN_IN_JS, PAGE_WORDS_JS } from './browserSteps.js'
+// what a press at a point lands on: the nearest control holding the element there (PageDriver.pressedAt)
+const PRESS_AT = 'button,a[href],[role=button],[role=link],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=checkbox],[role=radio],[role=switch],input,select,textarea,summary'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -401,6 +403,18 @@ class PageDriver {
     await fields.nth(fresh[0]).setInputFiles(file)
   }
   // Takeover: raw input forwarded from the live view (coords are 0..1 of the viewport).
+  // What a press of the person's at (x, y) — 0..1 of the viewport, as input gets it — is about to press, before it is pressed (「직접 제어」 —
+  // lib/browser.js input keeps it for the project's browser habits): the control under the point (its nearest button, link, menu item,
+  // option, tab or field) as DESCRIBE_JS reads it — {name, what, around, secret, …, signIn, pageTitle} — or null (nothing there, a frame, no
+  // answer in time). signIn: the page is a sign-in page by its structure (SIGN_IN_JS); pageTitle: the page's title as it is now
+  async pressedAt(x, y, { ms = 800 } = {}) {
+    const { width, height } = this.viewport()
+    // (one call, sent before the press: the element under the point and what it is — DESCRIBE_JS, without the text typed in an editor)
+    const src = `((D, SI, px, py) => { const e = document.elementFromPoint(px, py); const PRESS = ${JSON.stringify(PRESS_AT)}; `
+      + `const el = (e && e.closest && e.closest(PRESS)) || e; return el ? { ...D(el, { noEditable: true }), signIn: SI(el), pageTitle: String(document.title || '') } : null })`
+      + `(${DESCRIBE_JS.toString()}, ${SIGN_IN_JS.toString()}, ${Number(x * width)}, ${Number(y * height)})`
+    return within(this.page.evaluate(src).catch(() => null), ms, null)
+  }
   async input(ev) {
     const { width, height } = this.viewport()
     if (ev.type === 'click') await this.page.mouse.click(ev.x * width, ev.y * height)
