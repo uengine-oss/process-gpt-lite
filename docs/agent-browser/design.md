@@ -6,7 +6,7 @@
 
 ## 2026-12-04(저녁) NotebookLM 판정 다시 재기 · 승인한 동작의 확인 · 「보기만」의 말 · 프로젝트의 브라우저 습관
 
-ADR [`openspec/changes/archive/2026-12-04-browser-habits/design.md`](https://github.com/uengine-oss/process-gpt-lite/blob/feat/browser-habits/openspec/changes/archive/2026-12-04-browser-habits/design.md) · 스펙 [`agent-browser`](https://github.com/uengine-oss/process-gpt-lite/blob/feat/browser-habits/openspec/specs/agent-browser/spec.md) 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」 · 「사람이 한 번 보여 준 브라우저 단계는 프로젝트 원칙의 「브라우저 습관」으로 남는다」 · [`project-room`](https://github.com/uengine-oss/process-gpt-lite/blob/feat/browser-habits/openspec/specs/project-room/spec.md) PP-U-17 · 18 · 카탈로그 §123 · 작업 보드 M-1204-12 · 기반 `fix/judge-rethink`(M-1204-05)
+ADR [`openspec/changes/archive/2026-12-04-browser-habits/design.md`](https://github.com/uengine-oss/process-gpt-lite/blob/feat/browser-habits-main/openspec/changes/archive/2026-12-04-browser-habits/design.md) · 스펙 [`agent-browser`](https://github.com/uengine-oss/process-gpt-lite/blob/feat/browser-habits-main/openspec/specs/agent-browser/spec.md) 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」 · 「사람이 한 번 보여 준 브라우저 단계는 프로젝트 원칙의 「브라우저 습관」으로 남는다」 · [`project-room`](https://github.com/uengine-oss/process-gpt-lite/blob/feat/browser-habits-main/openspec/specs/project-room/spec.md) PP-U-17 · 18 · 카탈로그 §123 · 작업 보드 M-1204-12 · 기반 `fix/judge-rethink`(M-1204-05)
 
 ### 무슨 일이 있었나
 프로덕트 오너: 먼저 습관 없이도 NotebookLM 작업의 승인 판정이 맞아야 하고, 그다음 사람이 프로젝트에서 한 번 보여 준 것(카드에서 승인한 남은 노트북 · 소스 지우기, 직접 제어로 누른 단추)은 그 프로젝트의 「프로젝트 원칙」에 「브라우저 습관」으로 남아 다음부터 알아서 해야 한다.

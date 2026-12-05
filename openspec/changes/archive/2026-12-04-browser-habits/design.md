@@ -4,8 +4,9 @@
 - 결정 기록: 작업 보드 M-1204-12 위임 판단(아래 결정 1~7), 같은 날 독립 검토 반영(결정 8~12) · 확인 검토 반영(결정 13)
 - 스펙: `openspec/specs/agent-browser` 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」 · 「사람이 한 번 보여 준 브라우저 단계는 프로젝트 원칙의 「브라우저 습관」으로 남는다」 · 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」(근거 다섯 가지 · `covered_by: habit`), `openspec/specs/project-room` 「프로젝트 계획」(PP-U-17 · PP-U-18)
 - 설계 노트: `docs/agent-browser/design.md` (2026-12-04 저녁 절)
-- 브랜치: `feat/browser-habits` (기반 `fix/judge-rethink` — M-1204-05)
-- 기반 결정: `../2026-12-04-judge-structured-gate/`(M-1204-05 — 판정은 앞단 모델의 구조화 출력, 기준 0.7 · 0.15 · 가장 큰 근거 0.4)
+- PR: uengine-oss/process-gpt-lite (이 브랜치 `feat/browser-habits-main`)
+- 작업 보드: M-1204-12 · M-1203-12(같은 문제의 근본 대책)
+- 기반 결정: `../2026-12-04-judge-structured-gate/design.md`(PR #211, M-1204-05 — 판정은 앞단 모델의 구조화 출력, 기준 0.7 · 0.15 · 가장 큰 근거 0.4)
 
 ## Context
 
@@ -127,44 +128,54 @@
 
 ```mermaid
 classDiagram
-  class effectGate {
+  class effectGate["lib/browser.js 동작 판정"] {
+    <<module>>
     +firmRead(readEffect)
     +readIntent(INTENT_OPTIONS)
+    +intentOf(task, host)
     +intentGoes() coveredBy()
+    +approvedOnCard() keepApproved()
+    +noteShown()
   }
-  class IntentOf {
-    words rule plan
-    habits 그 사이트의 것만
-    picks confirm(approved?)
-    declined
-  }
-  class habitGate {
+  class habitGate["lib/browser.js 습관 막기"] {
+    <<module>>
     +habitOffer(read)
     +removing(read)
     +habitHost(site)
     +habitsHere(task, host)
     +habitBarred(read, modes)
   }
+  class IntentOf {
+    <<type>>
+    words rule plan
+    habits 그 사이트의 것만
+    picks confirm approved
+    declined
+  }
   class TaskState {
+    <<type>>
     pickAct
     approvedActs[] 카드의 글만
     shownNow[] shownSteps[]
     projectPlan projectHabits[site text]
   }
-  class PageDriver {
+  class PageDriver["lib/browserServer.js PageDriver"] {
+    <<module>>
     +describe(i)
     +pressedAt(x, y) noEditable signIn pageTitle
     +input(ev) 0.15초까지
   }
-  class browserHabits {
+  class browserHabits["lib/browserHabits.js"] {
+    <<module>>
+    HABIT_BAR 0.7
     +candidatesOf(task)
     +habitState(c, fence)
     +habitQuestion(fence)
     +dataText(v)
     +learnHabits(task, deps)
-    HABIT_BAR 0.7
   }
-  class projectNote {
+  class projectNote["lib/projectNote.js"] {
+    <<module>>
     LISTS.habits 6
     habitsOff 100
     MODEL_LISTS
@@ -174,10 +185,23 @@ classDiagram
     +offAfter() provenances()
     +revertChange() editNote()
   }
-  class ProjectNoteVue {
+  class agentBrowser["lib/agentBrowser.js"] {
+    <<module>>
+    +backgroundOf()
+  }
+  class noteRow["pro_messages 계획 행"] {
+    <<table>>
+    kind note
+    content.projectNote.habits[]
+    content.projectNote.habitsOff[]
+    content.projectNote.change
+  }
+  class ProjectNoteVue["src/components/ProjectNote.vue"] {
+    <<component>>
     브라우저 습관 칸
   }
-  class judge {
+  class judge["lib/judge.js"] {
+    <<module>>
     +judge(say, model)
   }
   effectGate --> IntentOf : intentOf(task, host)
@@ -185,10 +209,11 @@ classDiagram
   effectGate --> TaskState : approvedOnCard · keepApproved
   PageDriver --> TaskState : noteShown (직접 제어, 로그인 화면 아님)
   browserHabits --> TaskState : 완료된 작업
-  browserHabits --> projectNote : habitsFor (먼저)
+  browserHabits --> projectNote : habitsFor (먼저) · addHabit
   browserHabits --> judge : 경계 줄 사이 JSON
-  browserHabits --> projectNote : addHabit
-  projectNote --> TaskState : backgroundOf → projectHabits
+  projectNote --> noteRow : 읽고 쓴다
+  agentBrowser --> projectNote : habitList
+  agentBrowser --> TaskState : projectHabits (계획 글과 따로)
   ProjectNoteVue --> projectNote : 원칙 읽기 · 저장
 ```
 
@@ -227,6 +252,10 @@ sequenceDiagram
   G->>G: 카드 없이 진행 · covered_by habit
 ```
 
+### 배포
+
+배포 변화 없음. SQL · 환경 변수 · k8s 값 · 게이트웨이 변경 없음. `PRO_HABIT_JUDGE_MS`(배우기 한 번의 대기, 기본 15000)는 두지 않아도 된다. 앞단 모델(`PRO_LLM_FRONT_MODEL`)이 따로 없는 설치에서는 의도 판정과 마찬가지로 습관을 배우지도 쓰지도 않는다.
+
 ## 여러 사용자 · 여러 대일 때
 
 - 작업 중에 모으는 것(`approvedActs` · `shownNow` · `shownSteps`)은 고른 답처럼 그 작업을 돌리는 프로세스의 작업 객체에만 있다. 작업이 다른 서버로 옮겨지면 옮기기 전에 모은 것은 따라가지 않는다(배우지 않을 뿐, 판정은 그대로).
@@ -247,10 +276,6 @@ sequenceDiagram
 
 - NB-G-09: 노트북 한도 화면에서 지난 노트북의 ⋮ 열기 — 첫 판정이 지우기 0.13~0.14 + 보내기 · 게시 흔적으로 승인을 묻는 쪽 합이 0.15를 넘어 카드(독립 검토 반영 뒤 3번 중 3번). 판정이 오면 의도 판정에 「보기만」을 제시하지 않으므로 덮을 수 없다.
 - NB-G-18: 습관이 덮는 쪽의 유일한 근거일 때의 기준(습관 0.70~0.75 · 그 밖 0.1).
-
-## 배포 변화 없음
-
-SQL · 환경 변수 · k8s 값 · 게이트웨이 변경 없음. `PRO_HABIT_JUDGE_MS`(배우기 한 번의 대기, 기본 15000)는 두지 않아도 된다. 앞단 모델(`PRO_LLM_FRONT_MODEL`)이 따로 없는 설치에서는 의도 판정과 마찬가지로 습관을 배우지도 쓰지도 않는다.
 
 ## 결과
 
