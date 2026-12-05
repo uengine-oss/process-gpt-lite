@@ -18,3 +18,5 @@
 | 2026-12-04 | 출장 준비 — 약속별 · 사람별로 모델이 평가하고 규칙으로 결정하며, 알림은 약속 알림의 행을 함께 사용 | 채택 | [design.md](../changes/archive/2026-12-04-agenda-trip-prep/design.md) |
 | 2026-12-04 | 메일 답장 — 사람이 정할 것은 초안보다 먼저 A2UI 화면으로 묻고, 말로 답하면 칸에 채운 뒤 사람이 확인해야 초안을 쓴다 | 채택 | [design.md](../changes/archive/2026-12-04-mail-reply-ask/design.md) |
 | 2026-12-04 | 텔레그램에 연결하지 못하는 서버는 키로 접근을 제한한 중계를 거친다 — 주소는 Bot API 형식 유지, 사유는 「relay」로 구분 | 제안 | [design.md](../changes/archive/2026-12-04-telegram-relay/design.md) |
+| 2026-12-04 | 메일 후속 작업은 해당 작업만의 대화에서 필요한 도구 서버만으로 실행하고(나머지는 요청의 숨김 목록에 넣음), 외부에서 온 글은 턴마다 새 표시 줄로 둘러싼 자료 블록으로 넣으며, 그 대화는 다른 턴의 맥락으로 쓰지 않는다 | 채택 | [design.md](../changes/archive/2026-12-04-mail-follow-tools/design.md) |
+| 2026-12-04 | 메일 후속 작업 턴은 허용 목록으로 실행한다 — 그 일에 쓰는 도구 서버와 도구 이름(에이전트 서비스의 기본 도구 포함)만 붙이고, 허용 목록을 지원하지 않는 에이전트 서비스에는 보내지 않는다 | 채택 | [design.md](../changes/archive/2026-12-04-mail-follow-allowlist/design.md) |
