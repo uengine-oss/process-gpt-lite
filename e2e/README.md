@@ -3565,3 +3565,21 @@ cd e2e && RT_OFFICE_HOST_DIR=../../process-gpt-office-host RT_WORKERS=1 npx play
 | 휴대폰 390(밝은 · 밤): 마크다운에서 고르면 문서 위 다이얼에 같은 칩, 화면 밖으로 넘치지 않음 | 칩 요구 「휴대폰」 | F-OA-17 | feature | ✅ |
 
 12-05 밤 결과: office-host 단위 22/22(`page-live.test.mjs` · `page-live-markdown.test.mjs`), 서버 단위 OA-U 7/7, Playwright `open-doc-live-edit.spec.js` 8/8(F-OA-11~19, 1.0분). 이 변경이 닿는 서버 단위 묶음은 76개 중 75개 통과했고, 실패 1개는 `review.test.js` 의 「Cannot access 'liveEvents' before initialization」로 바탕(44f20c92)에서도 같다. 서버 단위 전체(`node --test --test-force-exit`)는 2942개 중 통과 2841 · 실패 21 · 취소 5 · 건너뜀 75였다. 실패가 난 15개 파일을 이 브랜치와 바탕에서 따로 돌리면 둘 다 94개 중 10개가 실패하고 목록이 같다(만료된 모델 키 401 · `mock.module` 플래그 필요 · `review.test.js` 등 이 변경 전부터 있던 실패). 전체 실행에서만 실패한 browser-* · answerShareProject 는 따로 돌리면 둘 다 통과한다(전체 실행의 시간 초과). F-OA-13 은 빌드 직후 엑셀 편집기를 처음 띄울 때 페이지가 3분 넘게 멈춰(「正在打开工作簿…」) 시간 초과로 실패한 적이 두 번 있다. 같은 빌드와 main 빌드를 시험 밖에서 따로 띄우면 둘 다 1초 안에 열렸고, 시험을 다시 돌리면 통과했다. 원인은 확인하지 못했다. 마크다운 · 엑셀 편집기의 메뉴가 중국어로 보이는 것은 포크 빌드(f56f06f)의 기본 언어 때문이며 main 빌드도 같다. 화면: `openspec/specs/office-live-edit/e2e/results/oa11-*` ~ `oa18-*`(1440 PC, 390 휴대폰 밝은 · 밤).
+
+### 132. 변형 「버리기」는 그 변형만 버린다 — 화면의 API 객체에 같은 이름 두 번 금지 (스펙 `variation-seats` 「변형의 「버리기」는 그 변형만 버린다」, 변경 `openspec/changes/variation-discard-fix`)
+
+오케스트레이터가 찾은 결함(12-06, PR #226 작업 중): `src/foldersApi.js` 에 `discard` 가 두 번 — 11-26(28d540d3)부터 변형 화면 · 일괄 반영 시트의 「버리기」가 `DELETE /folders/:slug`(빈 챔피언 폴더 지우기)를 불러 변형이 버려지지 않음. 이 단추를 누르는 화면 시험이 없어 열흘 동안 드러나지 않음.
+
+```bash
+cd server && node --test test/apiClientKeys.test.js                                                     # AK-U-01~03
+cd e2e && ~/.claude/tools/lite/reclock.sh run variation-discard -- npx playwright test --project=feature tests/feature/variation-discard.spec.js   # F-VD-01 · 02 (자기 스택 8985 · 5385)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 화면의 API 객체(`src/api.js` · `src/foldersApi.js`)에 같은 이름이 두 번 없음 — 읽개 자체도 시험(11-26 모양을 찾아냄) | 결함 원인 | AK-U-01 · 02 | 단위 | ✅ |
+| 변형 화면 · 일괄 반영 시트는 `discard(slug, vid)`, 챔피언 시트의 빈 폴더 치우기는 `removeEmpty(slug)` | 결함 원인 | AK-U-03 | 단위 | ✅ |
+| 1280: 「버리기」 → 확인 → 변형 「버림」 · 단추 사라짐, 폴더 그대로, 보낸 요청에 `DELETE /folders/:slug` 없음 · `POST …/variations/:vid/discard` 있음 | 스펙 | F-VD-01 | feature | VD_E2E_01 |
+| 390: 같은 흐름, 옆으로 넘치지 않음 | 스펙 | F-VD-02 | feature | VD_E2E_02 |
+
+12-06 결과: 단위 AK-U-01~03 3/3(고치기 전 코드에서는 AK-U-02 · 03 실패 — 결함을 잡는지 확인), Playwright `variation-discard.spec.js` 2/2(F-VD-01 · 02, 1.3분). 사진 `openspec/specs/variation-seats/e2e/results/vd-{1280,390}-{before,after}.png`.
