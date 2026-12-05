@@ -4,7 +4,7 @@
 - 결정 기록: 작업 보드 M-1204-12 위임 판단(아래 결정 1~7), 같은 날 독립 검토 반영(결정 8~12) · 확인 검토 반영(결정 13)
 - 스펙: `openspec/specs/agent-browser` 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」 · 「사람이 한 번 보여 준 브라우저 단계는 프로젝트 원칙의 「브라우저 습관」으로 남는다」 · 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」(근거 다섯 가지 · `covered_by: habit`), `openspec/specs/project-room` 「프로젝트 계획」(PP-U-17 · PP-U-18)
 - 설계 노트: `docs/agent-browser/design.md` (2026-12-04 저녁 절)
-- PR: uengine-oss/process-gpt-lite (이 브랜치 `feat/browser-habits-main`)
+- PR: uengine-oss/process-gpt-lite#221
 - 작업 보드: M-1204-12 · M-1203-12(같은 문제의 근본 대책)
 - 기반 결정: `../2026-12-04-judge-structured-gate/design.md`(PR #211, M-1204-05 — 판정은 앞단 모델의 구조화 출력, 기준 0.7 · 0.15 · 가장 큰 근거 0.4)
 
