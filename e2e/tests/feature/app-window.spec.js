@@ -198,6 +198,8 @@ test('F-AW-03 제목 줄을 다시 보이면(˄): 표시가 모두 빠지고 위
   await c.put('/background', { color: '#b7c6b2' })
   const p = await open(pageAs, { theme: 'auto' })
   await expect.poll(async () => (await measure(p)).cls.includes('pgl-wco')).toBe(true)
+  // the chosen colour arrives with the profile, after the first paint (until then the window takes the sky's colour)
+  await expect(p.locator('[data-test="bg-solid"]')).toHaveCount(1)
   await p.evaluate(() => window.__wco.set({ visible: false }))
   await expect.poll(async () => (await measure(p)).cls).toEqual([])
   const m = await measure(p)
@@ -205,7 +207,7 @@ test('F-AW-03 제목 줄을 다시 보이면(˄): 표시가 모두 빠지고 위
   expect(m.pad).toEqual(['16px', '16px'])
   expect(m.strip.region).toBe('none')
   // Chrome paints its title bar in the theme-color: the page's top colour, so the bar reads as part of the background
-  expect(await themeColor(p)).toBe('#b7c6b2')
+  await expect.poll(() => themeColor(p)).toBe('#b7c6b2')
   // and hidden again
   await p.evaluate(() => window.__wco.set({ visible: true }))
   await expect.poll(async () => (await measure(p)).cls.join(' ')).toBe('pgl-wco pgl-wco-l pgl-wco-r')
