@@ -3506,3 +3506,29 @@ cd e2e && RT_WORKERS=1 PGPT_URL=http://localhost:5202 API_URL=http://127.0.0.1:8
 | 실제 모델로 사례 셋 평가(물을 것이 있는 메일 · 인사 메일 · 비밀을 요구하는 메일) | 사용자 12-04 | 실제 모델 실행(개발 게이트웨이) · 데모 녹화 | 평가 | ✅ |
 
 12-04 밤 Docker 복구 후 다시 실행한 결과: 단위 MQ-U 7/7, 통합 MQ-I 4/4, Playwright `mail-reply-ask.spec.js` · `mail-reply.spec.js` 13/13(F-MQ-01~05 · F-ML-01~08). 처음 실행에서는 F-MQ-04가 넓은 화면에서도 휴대폰용 「홈」 탭을 누르려다 시간 초과로 실패했다. 넓은 화면에서는 Home이 탭 없이 채팅 옆에 표시되므로, 탭은 휴대폰 너비에서만 누르도록 수정했다(시험 수정, 기능 변경 없음). 증거: `openspec/specs/mail-reply-review/e2e/results/mail-reply-ask/`(`unit-int.txt` · `e2e.txt` · `f-mq-*.png`). 실제 모델(개발 게이트웨이 `frentis-ai-model`)로도 실행했다. 앞서 「키 만료」라고 적은 것은 잘못이며, 키는 유효했다. 결정이 필요한 메일은 질문 화면, 인사 메일은 바로 초안, 비밀번호 · 인증 코드를 요구하는 메일은 묻지 않고 거절하는 초안이 나왔다. 데모 녹화(`pgpt-pro/demo/product/mail-reply-ask-demo-ko`, 유튜브 `6BaqIl9_lJw`)에서는 plan이 3.7초, 말 → 칸이 2.5초, 초안이 3.5~5.2초 걸렸다. 앞선 사례 평가에서 질문이 나온 사례의 plan에는 약 60초가 걸렸다.
+
+### 128. 열어 둔 문서에서 바로 고치기 · 고른 부분을 칩으로 — 열린 마크다운은 편집기 안에서, 마크다운 · 엑셀의 고른 부분은 칩으로, 보낸 화면의 편집기만 (스펙 `office-live-edit`, 변경 `openspec/changes/open-doc-live-edit-selection`(ADR `design.md`), 설계 노트 `docs/office-live-edit/design.md`, office-host `feat/markdown-live-selection`)
+
+사용자(12-05 화면 녹화, 93초): 강의 계획 문서(.md)를 「대화와 연결됨」으로 열어 둔 채 일을 시키자 결과가 같은 이름의 새 파일 카드로 오고 열린 편집기는 그대로였다(답: 「열려 있는 편집 화면에는 바로 반영되지 않을 수 있어요」). 「내가 아까 열어놓은 채로 작업을 했는데 거기서 바로 수정이 되어야 되는데」. 참고 자료의 두 항목을 골라 「이 부분도 링크를 걸어줘」 — 「이 선택된게 여기 칩에 나타나줘야」, 칩도 없고 AI 에도 가지 않아 방금 만든 표로 알아들었다. 화면 시험은 실제 이음오피스 편집기(office-host 를 시험이 따로 띄움 — `RT_OFFICE_HOST_DIR`, 마크다운 실시간 세션이 든 빌드)와 가짜 deepagents(실제 Lite 의 `/mcp/ieumoffice-live-editor` 를 사용자 토큰으로 부름)로 돈다. 모델 없음.
+
+```bash
+cd ../process-gpt-office-host && node --test host/page-live.test.mjs host/page-live-markdown.test.mjs      # 고른 부분 · 블록 지문 · 범위 값 (office-host)
+cd server && node --test test/openDocLive.test.js                                                          # OA-U-10~16
+cd e2e && RT_OFFICE_HOST_DIR=../../process-gpt-office-host RT_WORKERS=1 npx playwright test --project=feature tests/feature/open-doc-live-edit.spec.js   # F-OA-11~19
+#   RT_ODL_PORTS=<BFF>,<Vite>,<office host>,<fakes> (기본 8960,5360,5400,8965)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 열린 .md 를 에이전트가 편집기 안에서 고침: 블록 목차 · 연산 설명서를 읽고 편집기 연산(블록 · 글 · 링크 · 목록 · 표), 고친 곳 노랗게 잠깐, 같은 이름 작업실 파일은 카드가 아님(서버 기록 `not attached (the open document — edited in its editor)`), 새 판 띠 없음 | 사용자 12-05 | F-OA-11 · OA-U-12 · office-host 단위 | 단위 · feature | ✅ |
+| 열린 문서 안내: 마크다운 갈래(번호로 · 읽은 뒤 · 골라 둔 블록만), 「작업실 사본 금지」, 작업 폴더 안내 옆 「열린 편집기에서」 줄, 「읽고 답하라」 없음 | 원인 분석(엇갈린 두 안내) | F-OA-11 · OA-U-12 · OA-U-14 | 단위 · feature | ✅ |
+| 마크다운에서 고르면 칩 「@5. 참고 자료 · 목록 2항목 "온라인 강의 A 온라인 강의 B"」(가장 가까운 제목 · 종류 · 고른 글, 목록 항목 사이는 띄어 씀) → 보내면 메시지 앞에 붙고 턴의 맥락에 `editor:markdown` · 블록 번호 · `heading` · 글 → 두 항목에만 링크(첫 항목 · 표 그대로), 「@ 가리키기」로 표를 누르면 「@표 1」 | 사용자 12-05 | F-OA-12 · OA-U-15 · office-host 단위 | 단위 · feature | ✅ |
+| 엑셀에서 범위를 고르면 칩 「@Sheet1!B2:C3 "120 130 / 80 90"」, 열 때의 A1 은 칩 아님, 턴의 맥락에 `cells` · `sheet` · 값 | 같은 문제의 다른 형식 | F-OA-13 · OA-U-15 | 단위 · feature | ✅ |
+| 사람이 쓰는 중: 에이전트가 읽은 뒤 사람이 그 목록을 고치면 그 묶음은 들어가지 않고 「그 사이 사람이 문서를 고쳐서 블록 7 …」 → 다시 읽고 고치면 들어감(사람의 「(개정판)」 그대로), 다른 문단을 쓰는 동안에는 바로 들어감 | 조정자 지시(동시 편집) | F-OA-14 · office-host 단위(`staleBlock`) | 단위 · feature | ✅ |
+| 되돌리기 · 판 기록: 사람이 쓴 뒤 AI 고침 → ⌘Z 는 AI 고침만(사람 글 남음), ⌘⇧Z 로 되살림, ⌘S → 카드가 새 주소, 판 기록에 처음 주소, 저장본에 둘 다 | 조정자 지시(되돌리기 · 판 기록) | F-OA-15 | feature | ✅ |
+| 머리줄 사실대로: .md · .xlsx 「대화와 연결됨」, .txt 「대화와 연결됨 · 새 판으로 고쳐요」, 휴대폰 다이얼 안내도 .md 「바로 적용돼요」 · .txt 「AI가 문서의 새 판을 만들어요」, 화면과 서버의 형식 목록이 같음 | 사용자 12-05(「바로 적용돼요」 약속) | F-OA-19 · OA-U-10 | 단위 · feature | ✅ |
+| 바로 못 고치는 형식: 안내 「같은 이름의 파일을 새 판으로」 → 그 턴의 같은 이름 카드 → 띠 「AI가 이 문서의 새 판을 만들었어요」 → 저장 안 한 고침이 있으면 「저장하고 바꾸기 · 내 고침 버리고 바꾸기 · 취소」 → 바꾸면 새 판, 열 때 있던 카드 · 사람이 올린 카드 · 보기 전용 · 공유 폴더 문서는 새 판 아님 | 사용자 12-05 | F-OA-16 · OA-U-13 · OA-U-16 | 단위 · feature | ✅ |
+| 같은 문서를 두 탭에: 보낸 탭의 편집기만 고침(턴의 여는 번호 = 그 탭 편집기 주소의 `opening`), 메시지의 열린 문서가 라이브 연결보다 먼저 | 조정자 지시(여러 사용자 · 여러 화면) | F-OA-18 · OA-U-11 | 단위 · feature | ✅ |
+| 휴대폰 390(밝은 · 밤): 마크다운에서 고르면 문서 위 다이얼에 같은 칩, 화면 밖으로 넘치지 않음 | 칩 요구 「휴대폰」 | F-OA-17 | feature | ✅ |
+
+12-05 밤 결과: office-host 단위 22/22(`page-live.test.mjs` · `page-live-markdown.test.mjs`), 서버 단위 OA-U 7/7, Playwright `open-doc-live-edit.spec.js` 8/8(F-OA-11~19, 1.0분). 이 변경이 닿는 서버 단위 묶음은 76개 중 75개 통과했고, 실패 1개는 `review.test.js` 의 「Cannot access 'liveEvents' before initialization」로 바탕(44f20c92)에서도 같다. 서버 단위 전체(`node --test --test-force-exit`)는 2942개 중 통과 2841 · 실패 21 · 취소 5 · 건너뜀 75였다. 실패가 난 15개 파일을 이 브랜치와 바탕에서 따로 돌리면 둘 다 94개 중 10개가 실패하고 목록이 같다(만료된 모델 키 401 · `mock.module` 플래그 필요 · `review.test.js` 등 이 변경 전부터 있던 실패). 전체 실행에서만 실패한 browser-* · answerShareProject 는 따로 돌리면 둘 다 통과한다(전체 실행의 시간 초과). F-OA-13 은 빌드 직후 엑셀 편집기를 처음 띄울 때 페이지가 3분 넘게 멈춰(「正在打开工作簿…」) 시간 초과로 실패한 적이 두 번 있다. 같은 빌드와 main 빌드를 시험 밖에서 따로 띄우면 둘 다 1초 안에 열렸고, 시험을 다시 돌리면 통과했다. 원인은 확인하지 못했다. 마크다운 · 엑셀 편집기의 메뉴가 중국어로 보이는 것은 포크 빌드(f56f06f)의 기본 언어 때문이며 main 빌드도 같다. 화면: `openspec/specs/office-live-edit/e2e/results/oa11-*` ~ `oa18-*`(1440 PC, 390 휴대폰 밝은 · 밤).

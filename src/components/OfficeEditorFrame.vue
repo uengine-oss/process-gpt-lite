@@ -4,7 +4,7 @@
 // saving inside the editor uploads an `edited-…` copy next to the original and reports its URL.
 // in:  ready → saved{url,name} | agent{action,text} | save-failed{error} | error{error}
 //      | assistant{label, prompt, selection} — the editor's AI 도우미 buttons (with `assistant`)
-//      | selection{selection} — what is selected in the document as it changes (워드; null: nothing) → emit 'selection',
+//      | selection{selection} — what is selected in the document as it changes (워드 · 마크다운 · 엑셀; null: nothing) → emit 'selection',
 //        the chat composer's chip (src/docSelection.js). The editor's own 「AI 수정 요청」 stays hidden: the chat carries it.
 // out: context{context} — the work around the document, which the editor's AI reads.
 // One assistant (`assistant` prop): the editor's AI dock stays hidden and its AI buttons come here
@@ -35,7 +35,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Icon from './Icon.vue'
 import ShareButton from './team/ShareButton.vue'
 import DownloadButton from './DownloadButton.vue'
-import { isOfficeEditorMessage, officeEditorUrl } from '../officeEditor.js'
+import { isOfficeEditorMessage, officeEditorUrl, liveEditable } from '../officeEditor.js'
 import { freshToken } from '../api.js'
 import { BASE } from '../base.js'
 import { kindOf, kindLabel } from '../artifacts.js'
@@ -61,6 +61,8 @@ const props = defineProps({
   saveCheck: { type: Function, default: null },
   // () → void: the editor's 「다른 이름으로 저장」 (see above); null hides it
   saveAs: { type: Function, default: null },
+  // this opening's id (app.setOfficeDoc): the office host lists it with the live session (officeEditorUrl)
+  opening: { type: String, default: '' },
 })
 const emit = defineEmits(['ready', 'saved', 'error', 'agent', 'update:maximized', 'close', 'live', 'linkfail', 'assistant', 'mention', 'edited', 'selection', 'gone'])
 
@@ -89,6 +91,9 @@ let ready = false
 let timer = null
 // live: the chat is joined to this document; busy: the agent's edits are landing
 const live = ref(false)
+// whether the agent edits this document here, in front of the person (src/editorKinds.js liveEditable) — the badge says which: a format the
+// agent cannot edit in place gets a new version instead (2026-12-05: the badge promised 「바로 적용돼요」 for a .md, and the edit came as a new card)
+const inPlace = computed(() => liveEditable(props.name || props.fileUrl))
 const busy = ref(false)
 // the live link gave up (src/liveLink.js onFail): why — the header and the overlay offer 다시 연결
 const linkFail = ref('')
@@ -274,7 +279,7 @@ function reconnect() { setFail(''); if (link) link.retry(); else startLive() }
 
 // Click to mention (office-host page-live.mjs): with "@ 가리키기" on (or ⌥ held), a click on a table,
 // an image, a paragraph or a cell range comes back as a mention for the chat input.
-const MENTIONS = new Set(['docs', 'sheets', 'hwp'])
+const MENTIONS = new Set(['docs', 'sheets', 'hwp', 'markdown'])
 const canMention = computed(() => props.assistant && !props.readOnly && MENTIONS.has(editor()))
 const mentionMode = ref(false)
 function post(msg) {
@@ -664,7 +669,7 @@ async function load() {
   const token = await freshToken()
   opened(); opening.value = true; watchDrawn()
   openingTimer = setTimeout(() => { openingSlow.value = true; openingTimer = setTimeout(opened, 60000) }, 3000)
-  frameSrc.value = officeEditorUrl({ fileUrl: props.fileUrl, name: props.name, readOnly: props.readOnly, assistant: props.assistant ? 'parent' : '', token })
+  frameSrc.value = officeEditorUrl({ fileUrl: props.fileUrl, name: props.name, readOnly: props.readOnly, assistant: props.assistant ? 'parent' : '', token, opening: props.opening })
   if (!frameSrc.value) { opened(); emptyText.value = '이 문서는 편집기로 열 수 없어요.'; return }
   exposeEarly()
   const key = RIBBON_KEYS[editor()]
@@ -817,7 +822,7 @@ onBeforeUnmount(() => {
       <button v-else-if="badge" class="badge sv press" :class="badge.kind" data-testid="oef-save" :data-state="badge.kind" :title="badge.title" :aria-label="badge.title"
         :aria-disabled="badge.action ? 'false' : 'true'" aria-live="polite" @click="badgeAction"><i /><span class="t-long">{{ badge.text }}</span><span class="t-short">{{ badge.short }}</span></button>
       <span v-else-if="autoSave" class="badge auto" :class="{ on: saving || edited }" :title="saving ? '저장하는 중' : edited ? '잠시 뒤 저장해요' : '고친 내용은 저절로 저장돼요'">{{ saving ? '저장하는 중…' : edited ? '고치는 중' : '자동 저장' }}</span>
-      <span v-if="live" class="badge live" :class="{ busy }" title="대화창에 적은 수정안이 이 문서에 바로 적용돼요"><i /><span class="t">{{ busy ? 'AI가 고치는 중' : '대화와 연결됨' }}</span></span>
+      <span v-if="live" class="badge live" :class="{ busy, later: !inPlace }" data-testid="oef-live" :data-inplace="inPlace ? '1' : '0'" :title="inPlace ? '대화창에 적은 수정안이 이 문서에 바로 적용돼요' : '이 형식은 AI가 열린 화면을 바로 고치지 못해요 — 고친 내용은 새 판(파일 카드)으로 오고, 여기서 그 판으로 바꿀 수 있어요'"><i /><span class="t">{{ busy ? 'AI가 고치는 중' : inPlace ? '대화와 연결됨' : '대화와 연결됨 · 새 판으로 고쳐요' }}</span></span>
       <button v-else-if="relinking" class="badge relink press" data-testid="oef-relinking" title="대화와의 연결이 잠깐 끊겨 다시 잇는 중이에요 — 저절로 이어져요 · 눌러서 지금 다시 연결" @click="reconnect"><i /><span class="t">다시 연결하는 중…</span></button>
       <button v-else-if="linkFail" class="badge off press" :title="`대화와 연결되지 않았어요 — ${linkFail} · 눌러서 다시 연결`" @click="reconnect"><i /><span class="t">연결 안 됨 · 다시 연결</span></button>
       <span class="sp" />
@@ -893,6 +898,8 @@ onBeforeUnmount(() => {
 .badge { padding: 1px 8px; border-radius: 10px; background: rgba(42, 120, 214, .12); color: #2a78d6; font-size: 11px; white-space: nowrap; flex: 0 0 auto; }
 .badge.live { display: inline-flex; align-items: center; gap: 6px; background: rgba(40, 160, 90, .12); color: #1e8a4c; }
 .badge.live i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+/* a format the agent cannot edit in place (its edits come as a new version): the same green, the dot hollow */
+.badge.live.later i { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .badge.live.busy { background: rgba(110, 90, 230, .13); color: #5b47d6; }
 .badge.live.busy i { animation: livepulse 1s ease-in-out infinite; }
 .badge.off { display: inline-flex; align-items: center; gap: 6px; background: rgba(200, 60, 50, .1); color: #b3261e; cursor: pointer; }

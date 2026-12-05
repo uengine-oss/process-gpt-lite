@@ -4357,7 +4357,13 @@
   "PC 우선": "PC first",
   "늘 서버": "Always the server",
   "PC 우선: PC 앱이 켜져 있으면 그 PC 의 브라우저에서 해요. 한 작업만 서버에서 하려면 채팅에서 「서버에서 해 줘」라고 하거나 실행 중인 카드의 「서버에서 이어서」를 눌러요": "PC first: tasks run in the PC's browser while its app is on. To run just one task on the server, say \"do it on the server\" in the chat or press \"Continue on the server\" on its running card",
-  "서버 브라우저에서 해요 — 「브라우저 작업 위치」를 「늘 서버」로 정했어요. PC 에서 한 로그인은 서버 브라우저에 없어요": "In the server's browser — you set \"Where browser tasks run\" to \"Always the server\". Sign-ins made on the PC aren't there"
+  "서버 브라우저에서 해요 — 「브라우저 작업 위치」를 「늘 서버」로 정했어요. PC 에서 한 로그인은 서버 브라우저에 없어요": "In the server's browser — you set \"Where browser tasks run\" to \"Always the server\". Sign-ins made on the PC aren't there",
+  "대화와 연결됨 · 새 판으로 고쳐요": "Linked to the chat · edits come as a new version",
+  "이 형식은 AI가 열린 화면을 바로 고치지 못해요 — 고친 내용은 새 판(파일 카드)으로 오고, 여기서 그 판으로 바꿀 수 있어요": "The AI can't edit this format right in the open view — its edits come as a new version (a file card), and you can switch to it here",
+  "AI가 이 문서의 새 판을 만들었어요": "The AI made a new version of this document",
+  "이 판으로 바꾸기": "Switch to this version",
+  "저장하고 바꾸기": "Save and switch",
+  "내 고침 버리고 바꾸기": "Discard my edits and switch"
  },
  "patterns": [
   [
@@ -6071,6 +6077,10 @@
   [
    "보내면 {0} 화면에 바로 적용돼요 · Esc 로 접기",
    "Once sent, it applies to {0} right away · Esc to collapse"
+  ],
+  [
+   "보내면 AI가 {0}의 새 판을 만들어요 · Esc 로 접기",
+   "Once sent, the AI makes a new version of {0} · Esc to collapse"
   ],
   [
    "다시 시도하지 못했어요. {0}",
@@ -9919,6 +9929,14 @@
   [
    "PC 앱을 {0} 버전으로 올리면 진행 화면이 보여요",
    "Update the desktop app to {0} to see the progress screen"
+  ],
+  [
+   "새 판으로 바꾸기 전에 「{0}」의 고친 내용을 저장할까요? 저장하지 않고 바꾸면 고친 내용이 사라져요(저장하면 지금 카드에 남아요).",
+   "Save your edits to \"{0}\" before switching to the new version? If you switch without saving, your edits are lost (saved, they stay on the current card)."
+  ],
+  [
+   "편집기와 연결이 끊겨 「{0}」의 고친 내용을 지금은 저장할 수 없어요. 새 판으로 바꾸면 저장하지 않은 내용이 사라져요 — 필요한 부분은 먼저 복사해 두세요.",
+   "The editor lost its connection, so your edits to \"{0}\" can't be saved right now. Switching to the new version loses what isn't saved — copy what you need first."
   ]
  ],
  "context": [
