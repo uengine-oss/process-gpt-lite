@@ -35,7 +35,7 @@ import { refer as referContext } from './context/refer.js'
 import { rebuildSoon } from './context/digest.js'
 import { findRepeat } from './context/repeat.js'
 import { afterTurn, followsResult, readAnswer, readRule, whenText } from './followups.js'
-import { ranRule, readRoom, roomGoal, ruleAction, ruleOf } from './roomRules.js'
+import { ranRule, readNow, readRoom, roomGoal, ruleAction, ruleOf } from './roomRules.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
 import { judge } from './judge.js'
 import { isOutput, keepToolDoc, roomOf, workspaceHint, workspacePaths, textDoc, workFile, checkoutFile, dropScaffolding } from './provenance.js'
@@ -864,6 +864,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   const room = project
   // (「① … 마저 끝내고 → ② …」 decided above: the rest of this message is ②, not the room's rule or words for a task — 2026-11-25 review)
   if (room && !again && !composed && !store?.after && !generationPending(threadId)) {
+    // (the room's latest outputs — file cards, newest first — read beside the plan and the rule: facts for the judge, never what to pick —
+    // lib/roomOutputs.js judgeOutputs. 2026-12-05: words about a document just made, said with it open, ended at 「원칙에 넣었어요」)
+    const outputsRead = RO.judgeOutputs({ threadId, userId, except: said.id })
     // 프로젝트 계획(lib/projectNote.js): the judge reads the plan's purpose and what it keeps to with the rule; a project with no plan has one
     // filled in on this turn from its messages, sub-topics and rule (waited for a few seconds — a slower one is read from the next turn on)
     const plan = await PN.ensureNote({ user, threadId }).catch((e) => { console.warn('[project-plan] ensure', e.message); return null })
@@ -871,11 +874,14 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     const rule = await ruleOf(userId, threadId).catch(() => null)
     // the person's browser tasks here (under way, just ended) are read with it: words for a task are not the room's rule
     const tasks = BQ.taskContext(actives.length > 1 ? actives : active, ended)
-    const read = await readRoom({ rule, text, files, tasks, plan: plan?.note || null })
-    console.log(`[room] ${read.pick} ${JSON.stringify(read.probabilities)} via ${read.via} ${read.ms} ms thread=${String(threadId).slice(0, 8)}${read.error ? ` (${read.error})` : ''}`)
+    // the document open in the page's editor and linked to this chat (doc, above) and the room's latest outputs go in as facts: words that
+    // ask for work on them now are that work (other), not only the plan's — lib/roomRules.js roomState
+    const outputs = await outputsRead
+    const read = await readRoom({ rule, text, files, tasks, plan: plan?.note || null, doc, outputs })
+    console.log(`[room] ${read.pick} ${JSON.stringify(read.probabilities)} via ${read.via} ${read.ms} ms thread=${String(threadId).slice(0, 8)}${doc ? ' doc' : ''}${outputs.length ? ` outputs=${outputs.length}` : ''}${read.error ? ` (${read.error})` : ''}`)
     // (the run journal too — 2026-12-02: a link alone in a room with a rule went to the agent, and why was in the server's log only)
     J.note({ userId, threadId, conv: topicConv, source: 'agent', kind: 'room',
-      data: { pick: read.pick, p: Object.fromEntries(Object.entries(read.probabilities || {}).map(([k, v]) => [k, Math.round(Number(v) * 100) / 100])), via: read.via || null, ms: read.ms, rule: !!rule, ...(read.error ? { unread: true } : {}) } })
+      data: { pick: read.pick, p: Object.fromEntries(Object.entries(read.probabilities || {}).map(([k, v]) => [k, Math.round(Number(v) * 100) / 100])), via: read.via || null, ms: read.ms, rule: !!rule, doc: !!doc, outputs: outputs.length, ...(read.error ? { unread: true } : {}) } })
     if (store && read.error) store.roomUnread = true
     let pick = read.pick
     // (an administrator's change of the company's guardrails is not this project's plan or rule: it goes on to the router's card —
@@ -898,22 +904,47 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // 2026-11-29 녹화 07:47: the answer to 「이 교육 프로젝트 관련 파일이 보이지 않아요. 어떻게 할까요?」 went into the plan and the work stopped)
       const answering = !(files.length > 0 || hasLink(text)) ? await HR.anyWaiting(threadId, { except: said.id }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
       const carries = files.length > 0 || hasLink(text) || answering
-      if (!carries) noAgentTurn({ kind: 'action', label: L('원칙에 넣기', 'Into the principles') })
-      const r = await PN.addFromMessage({ user, threadId, text, fromId: said.id }).catch((e) => { console.warn('[project-plan] add', e.message); return null })
+      // (a browser task here — under way, just ended or stopped — takes the words: structure, as before)
+      const toTask = !carries && !!(activeIn(userId, threadId) || ended.length)
+      // 지금 할 일도 시키는가(lib/roomRules.js readNow): words kept for the project's work may also ask for work now — words asking to mark
+      // something in each part of the document open in the editor (2026-12-05) went into the principles and the work stopped. Asked only
+      // when nothing above carries the words on, beside the plan's write-down (same few seconds); the open document and the latest outputs
+      // are facts for it, never the answer.
+      // (a turn stopped by now starts neither; once the judgment says 「not now」 the turn is marked handled here, so a message after it need
+      // not wait for the plan's write-down — as before)
+      if (!carries) checkpoint(store?.turn)
+      const intoPlan = () => noAgentTurn({ kind: 'action', label: L('원칙에 넣기', 'Into the principles') })
+      const nowRead = !carries && !toTask ? readNow({ plan: plan?.note || null, text, doc, outputs }).then((n) => { if (n?.pick !== 'now') intoPlan(); return n }) : null
+      if (toTask) intoPlan()
+      const [r, now] = await Promise.all([
+        PN.addFromMessage({ user, threadId, text, fromId: said.id }).catch((e) => { console.warn('[project-plan] add', e.message); return null }),
+        nowRead])
+      if (now) {
+        console.log(`[room] now ${now.pick} ${JSON.stringify(now.probabilities || {})} via ${now.via || '-'} ${now.ms ?? '-'} ms thread=${String(threadId).slice(0, 8)}${now.error ? ` (${now.error})` : ''}`)
+        J.note({ userId, threadId, conv: topicConv, source: 'agent', kind: 'room_now',
+          data: { pick: now.pick, p: Object.fromEntries(Object.entries(now.probabilities || {}).map(([k, v]) => [k, Math.round(Number(v) * 100) / 100])), via: now.via || null, ms: now.ms ?? null, doc: !!doc, outputs: outputs.length, ...(now.error ? { unread: true } : {}) } })
+      }
       // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace, never 「이미 있어요」)
       const note = r?.full ? await addMessage(userId, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
         : r?.chip || null
-      if (!carries) {
-        const went = activeIn(userId, threadId) || ended.length ? await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, retry: false }).catch((e) => { console.warn('[project-plan] steer', e.message); return null }) : null
-        const reply = note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 원칙에 있어요: ${r.item}`, `Already in the principles: ${r.item}`) })
+      // (words that ask for work now go on to it — the principle added or not: the chip, a full list's card or nothing stands in the chat
+      // before the work; 「되돌리기」 takes back the principle only)
+      const goes = now?.pick === 'now'
+      if (!carries && !goes) {
+        const went = toTask ? await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, retry: false }).catch((e) => { console.warn('[project-plan] steer', e.message); return null }) : null
+        // (kept only — or not read: an open document or a recent output is there to work on, so the chip offers 「지금 반영하기」 —
+        // lib/projectNote.js offerApply, POST /api/threads/:id/note/apply)
+        const offered = !toTask && r?.chip?.id && (doc || outputs.length) ? await PN.offerApply(userId, threadId, r.chip.id, { said: said.id, doc }).catch((e) => { console.warn('[project-plan] offer', e.message); return null }) : null
+        const reply = offered || note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 원칙에 있어요: ${r.item}`, `Already in the principles: ${r.item}`) })
           : !r?.chip ? await addMessage(userId, threadId, 'agent', 'text', { text: L('원칙에 넣지 못했어요. 잠시 후 다시 말씀해 주세요.', "I couldn't add that to the principles. Please say it again in a moment.") }) : null)
         const out = reply || went
         onDelta?.(String(out?.content?.text || ''))
         return out
       }
       if (store?.plan && r?.saved) store.plan = r.saved
-      // (an answer goes to the agent that asked — not to the room's rule, which would start other work)
-      pick = rule && !answering ? 'run_rule' : 'other'
+      // (an answer goes to the agent that asked — not to the room's rule, which would start other work; work asked for now is on the open
+      // document or the room's outputs — the router's and the agent's, not the rule's)
+      pick = rule && !answering && !goes ? 'run_rule' : 'other'
     }
     if (pick === 'set_rule') {
       noAgentTurn()

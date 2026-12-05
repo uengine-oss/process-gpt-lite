@@ -3507,6 +3507,39 @@ cd e2e && RT_WORKERS=1 PGPT_URL=http://localhost:5202 API_URL=http://127.0.0.1:8
 
 12-04 밤 Docker 복구 후 다시 실행한 결과: 단위 MQ-U 7/7, 통합 MQ-I 4/4, Playwright `mail-reply-ask.spec.js` · `mail-reply.spec.js` 13/13(F-MQ-01~05 · F-ML-01~08). 처음 실행에서는 F-MQ-04가 넓은 화면에서도 휴대폰용 「홈」 탭을 누르려다 시간 초과로 실패했다. 넓은 화면에서는 Home이 탭 없이 채팅 옆에 표시되므로, 탭은 휴대폰 너비에서만 누르도록 수정했다(시험 수정, 기능 변경 없음). 증거: `openspec/specs/mail-reply-review/e2e/results/mail-reply-ask/`(`unit-int.txt` · `e2e.txt` · `f-mq-*.png`). 실제 모델(개발 게이트웨이 `frentis-ai-model`)로도 실행했다. 앞서 「키 만료」라고 적은 것은 잘못이며, 키는 유효했다. 결정이 필요한 메일은 질문 화면, 인사 메일은 바로 초안, 비밀번호 · 인증 코드를 요구하는 메일은 묻지 않고 거절하는 초안이 나왔다. 데모 녹화(`pgpt-pro/demo/product/mail-reply-ask-demo-ko`, 유튜브 `6BaqIl9_lJw`)에서는 plan이 3.7초, 말 → 칸이 2.5초, 초안이 3.5~5.2초 걸렸다. 앞선 사례 평가에서 질문이 나온 사례의 plan에는 약 60초가 걸렸다.
 
+### 127. 문서를 띄워 둔 채 시킨 말은 원칙에서 끝나지 않는다 — 방 판정이 열어 둔 문서 · 최근 결과물을 읽고, 「계획에 넣기」여도 지금 할 일이면 일한다 · 「지금 반영하기」 (스펙 `room-rules` 「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말이 지금 할 일도 시키면 원칙에 넣고 그 일을 한다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」, `turn-plan` 「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」, ADR `openspec/changes/open-doc-request-is-task/design.md`, 설계 노트 `docs/room-rules/design.md` 2026-12-05, 스킬 `skills/project-plan`)
+
+사용자(12-05 화면 녹화 42초): 프로젝트 방에서 방금 만든 실라버스 문서를 편집기에 띄워 둔 채(「대화와 연결됨」) 「각 실라버스에서 장비 없이 소프트웨어 만으로 (시뮬레이터) 할 수 있는 부분과 장비가 필수인 영역을 표시해줘」 → 「원칙에 넣었어요」만 남고 멈춤, 「작업해」라고 다시 말해야 일을 했다. 「원칙에 넣는걸 그냥 작업의 결과로 지금 생각하는 것 같아」 · 「내가 이걸 띄운 채로 있기 때문에 이 문서에 반영해라고 하는 그 상황을 얘가 인식해야 될텐데」. 이제 방 판정은 열어 둔 문서와 최근 결과물을 사실로 읽고, 「계획에 넣기」로 고른 말도 두 번째 판정(`room.now`)이 지금 할 일로 읽으면 원칙에 넣은 뒤 일한다. 앞으로 지킬 것만이면 칩에서 끝나고, 대상이 있으면 칩의 「지금 반영하기」로 한 번에 시킨다.
+
+```bash
+cd server && node --test test/open-doc-request.test.js                                                     # PP-U-17~21 (모델 · DB 없음)
+cd server && node --test --test-concurrency=1 --test-force-exit test/projectPlan.integration.test.js      # PP-I-01~31 (개발 DB, 가짜 판정 · 모델 · 에이전트)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-plan.spec.js            # F-PP-01~14 (자기 스택 8987 · 5387)
+cd server && PRO_JUDGE_URL= node test/open-doc-request.live.mjs 3                                          # 실제 모델(판정 서버 없이 빠른 모델) — 결과 파일만
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 방 판정의 상태에 열어 둔 문서(화면이 보낸 것 — 이름 · 편집기, 서명된 주소 없음)와 최근 결과물(사흘 안, 새것부터 세 개 — 이름 · 종류 · 만든 곳 · 언제), 없으면 줄도 없음(전과 같은 상태), 보기는 그대로 | 사용자 12-05 | PP-U-17 · 18 · PP-I-27 · F-PP-11 | 단위 · 통합 · feature | ✅ |
+| 바깥에서 온 이름은 한 줄 · 「」→ 따옴표 · 잘림(판정을 흔드는 이름도 자료로만) | ADR 위험 | PP-U-17 | 단위 | ✅ |
+| 「계획에 넣기」로 고른 말이 링크 · 파일 · 질문의 답 · 브라우저 작업으로 이어지지 않으면 지금 할 일 판정(now · keep, 0.7, 실패 → unsure) — 원칙 저장과 나란히 | 결정(위임) 12-05 | PP-U-19 · PP-I-27 | 단위 · 통합 | ✅ |
+| now: 원칙 칩 한 번 + 에이전트가 그 말과 열린 문서(「이 메시지는 그 열린 문서에 대한 것」)로 일, 방금 넣은 원칙이 에이전트의 계획에, 「작업해」 불필요 | 사용자 12-05 | PP-I-27 · F-PP-11 | 통합 · feature | ✅ |
+| 방 판정이 그 밖의 말이면 원칙에 넣지 않고 바로 일, 지금 할 일 판정 없음 | 스펙 | PP-I-28 | 통합 | ✅ |
+| 편집기를 닫았으면 최근 결과물로 — 에이전트는 「[이 방의 최근 결과물]」에서 그 문서를 받음 | 녹화(첫 장면은 편집기 닫힘) | PP-I-29 | 통합 | ✅ |
+| keep · unsure: 칩에서 끝, 대상이 있으면 「지금 반영하기」(칩에 그때의 문서 — 서명 없는 주소), 대상이 없으면 전처럼 | 결정(위임) 12-05 | PP-I-30 · F-PP-12 | 통합 · feature | ✅ |
+| 「지금 반영하기」: 메시지를 다시 올리지 않고 방 판정 없이 한 번의 요청, 누를 때 열린 문서 · 없으면 그때의 문서, 칩은 「반영을 시작했어요」(다시 열어도), 다시 누르면 409 · 동시에 두 번이어도 한 번 · 다른 사람 404 | 스펙 · 여러 대 | PP-I-30 · F-PP-12 | 통합 · feature | ✅ |
+| 되돌리기는 원칙만, 칩의 반영 상태는 그대로 · 턴을 시작하지 못하면 단추가 돌아옴 | 스펙 | PP-I-30 | 통합 | ✅ |
+| 원칙에 넣지 못해도(가득 참 · 이미 있음) 지금 할 일이면 일 — 가득 찼으면 안내 · 바꿀 항목 단추가 먼저 | 스펙 | PP-I-31 | 통합 | ✅ |
+| 작업 기록: `room` 행 `doc` · `outputs`, `room_now` 행 pick · p · ms — 이름 · 말은 없음 | 스펙 | PP-I-27 · 30 | 통합 | ✅ |
+| 옛 회사 판 스킬(`room.now` 없음)도 빈 글 없이 기본 글로 묻고, 회사가 고친 글은 그대로 | ADR 결정 6 | PP-U-20 | 단위 | ✅ |
+| 판단 코드에 낱말 목록 · 문서 이름이 없고, 갈래는 판정의 답으로만 | 사용자 규칙 11-21 | PP-U-21 · PP-U-10 | 단위 | ✅ |
+| 휴대폰 390(밝은 · 밤): 「되돌리기 · 원칙 보기 · 지금 반영하기」가 화면 안, 옆으로 밀리지 않음, 단추 글 대비 4.5 이상 | 스펙 | F-PP-13 · 14 | feature | ✅ |
+| 기존 원칙 흐름(11-25 세부 지시 · 질문의 답 · 가득 참 · 처음 채우기 · 주인만) 그대로 | 회귀 | PP-I-01~26 · F-PP-01~10 | 통합 · feature | ✅ |
+| 실제 모델: 녹화 문장 방 판정 other 0.72(사실 없음) → 0.95(열린 문서 + 결과물), now 0.92~0.95(열림 · 닫힘), 지킬 것만 셋은 keep 0.82~0.95, 11-25 문장은 결과물이 있어도 plan 0.82 | 결과 파일 | `open-doc-request.live.mjs` | 실제 모델 | ✅ |
+| 운영 판정 서버로의 `room_now` 분포 · 「지금 반영하기」 누른 비율 | — | — (배포 뒤 작업 기록) | — | ◐ |
+
+12-05 실행 결과: 단위 PP-U-17~21 5/5. 관련 회귀 묶음 16개 파일(`open-doc-request` · `room-rules` · `projectNote` · `projectPlan.integration`(PP-I-01~31) · `browser-queue-answers` · `browser-replaces-turn` · `browser-long-work` · `agentBrowser-room-rule` · `answerShareProject.integration` · `conversationMove.integration` · `convMove` · `chatArtifacts` · `agenda*.integration` 셋 · `i18n-dictionary`) 244/244. Playwright `project-plan.spec.js` F-PP-01~14 14/14(화면 `openspec/specs/project-room/e2e/results/f-pp-11~14-*.png`). 실제 모델 결과 `openspec/specs/room-rules/e2e/results/open-doc-request-live-1205.txt`.
+
 ### 128. 열어 둔 문서에서 바로 고치기 · 고른 부분을 칩으로 — 열린 마크다운은 편집기 안에서, 마크다운 · 엑셀의 고른 부분은 칩으로, 보낸 화면의 편집기만 (스펙 `office-live-edit`, 변경 `openspec/changes/open-doc-live-edit-selection`(ADR `design.md`), 설계 노트 `docs/office-live-edit/design.md`, office-host `feat/markdown-live-selection`)
 
 사용자(12-05 화면 녹화, 93초): 강의 계획 문서(.md)를 「대화와 연결됨」으로 열어 둔 채 일을 시키자 결과가 같은 이름의 새 파일 카드로 오고 열린 편집기는 그대로였다(답: 「열려 있는 편집 화면에는 바로 반영되지 않을 수 있어요」). 「내가 아까 열어놓은 채로 작업을 했는데 거기서 바로 수정이 되어야 되는데」. 참고 자료의 두 항목을 골라 「이 부분도 링크를 걸어줘」 — 「이 선택된게 여기 칩에 나타나줘야」, 칩도 없고 AI 에도 가지 않아 방금 만든 표로 알아들었다. 화면 시험은 실제 이음오피스 편집기(office-host 를 시험이 따로 띄움 — `RT_OFFICE_HOST_DIR`, 마크다운 실시간 세션이 든 빌드)와 가짜 deepagents(실제 Lite 의 `/mcp/ieumoffice-live-editor` 를 사용자 토큰으로 부름)로 돈다. 모델 없음.
