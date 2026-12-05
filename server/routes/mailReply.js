@@ -2,7 +2,10 @@
 // the reply leaves only through POST /actions/:id/reply, which the 보내기 button sends.
 //   GET  /mail/cards               [action]                                          the messenger's 대화 › 메일 list
 //   GET  /actions/:id/mail         {provider, mode, mail, files, to, reply, sent}   the mail as it arrived
-//   POST /actions/:id/reply-draft  → {reply, files}                                  a draft to read and change
+//   POST /actions/:id/reply-draft  {answers?} → {reply, files, ask?} | {ask, files}   a draft to read and change — or first the questions only
+//                                                                                    the person can answer (a small A2UI screen, lib/mailReplyAsk.js);
+//                                                                                    answers: {values, a2ui: {action}} — that screen sent
+//   POST /actions/:id/reply-ask/speech {text} → {values, note, filled}               what the person said, as the questions' values (nothing kept)
 //   POST /actions/:id/reply        {to, cc, subject, body, files} → {ok, sent}        sent (or put in Drafts); no answer in time → 504 send_unknown
 //   POST /actions/:id/reply/resolve {sent} → {ok}                                    after send_unknown: 보냈어요 · 안 나갔어요
 // What the card is for, and the calendar card's event (lib/mailCard.js) — nothing is made until the person presses 캘린더에 추가:
@@ -46,7 +49,15 @@ export function mailReplyRoutes(auth) {
   // 대화 › 메일 (the messenger's 메일 chip): the cards made from mail — a card put away from Home is still here (lib/homeCards.js)
   r.get('/mail/cards', auth, (req, res) => send(res, mailCards(req.user.id)))
   r.get('/actions/:id/mail', auth, (req, res) => send(res, R.mailOfCard(req.user, req.params.id)))
-  r.post('/actions/:id/reply-draft', auth, (req, res) => send(res, R.draftReply(req.user, req.params.id)))
+  r.post('/actions/:id/reply-draft', auth, (req, res) => {
+    const ans = req.body?.answers
+    send(res, R.draftReply(req.user, req.params.id, { answers: ans && typeof ans === 'object' && !Array.isArray(ans) ? { values: ans.values, a2ui: ans.a2ui } : null }))
+  })
+  // (a model call per press: the same limit as the other pressed actions of the sheet)
+  r.post('/actions/:id/reply-ask/speech', auth, (req, res) => {
+    try { rateLimit(req.user.id) } catch (e) { return res.status(e.status || 429).json({ error: e.message }) }
+    send(res, R.askBySpeech(req.user, req.params.id, { text: typeof req.body?.text === 'string' ? req.body.text : '' }))
+  })
   r.post('/actions/:id/reply', auth, (req, res) => send(res, R.sendReply(req.user, req.params.id, req.body || {})))
   // after 「보냈는지 확인하지 못했어요」 (a send with no answer in time): 보냈어요 · 안 나갔어요
   r.post('/actions/:id/reply/resolve', auth, (req, res) => send(res, R.resolveReply(req.user, req.params.id, { sent: req.body?.sent === true })))
