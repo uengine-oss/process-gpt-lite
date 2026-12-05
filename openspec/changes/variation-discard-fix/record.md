@@ -2,7 +2,7 @@
 
 변형 「버리기」가 변형 대신 폴더 지우기를 부르던 결함.
 
-- PR: (올린 뒤 적음)
+- PR: https://github.com/uengine-oss/process-gpt-lite/pull/227 (feat/variation-discard-fix, 병합 전)
 - 요청: 사용자 요청이 아니라 오케스트레이터가 찾은 결함(12-06, PR #226 「GitHub 주소만으로 폴더 추가」 작업 중). 자세한 내용은 `proposal.md`.
 - 원인 · 시작: 11-26 챔피언 폴더 P0(28d540d3)이 `src/foldersApi.js` 에 같은 이름 `discard` 를 하나 더 추가 → 변형 화면 · 일괄 반영 시트의 「버리기」가 `DELETE /folders/:slug` 로 감. 서버가 빈 챔피언 폴더가 아니면 거절해 지워진 것은 없음.
 
