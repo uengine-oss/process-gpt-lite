@@ -192,6 +192,7 @@ sequenceDiagram
   S->>S: parseRepoUrl — 호스트 · 소유자 · 저장소 · 브랜치 후보 (아니면 400, 요청 없음)
   S->>V: 그 사람의 GitHub 토큰(있으면)
   S->>G: GET /repos/o/r (Bearer, 리디렉션 같은 곳 한 번)
+  S->>S: API 크기가 한도의 5배를 넘으면 413 (git 에 묻지 않음)
   S->>G: git ls-remote --symref HEAD refs/heads/* (Basic 머리글)
   S-->>W: {full, branch, private, description, name}
   W-->>P: 카드 · 이름 · 설명 · 「가져오기」
