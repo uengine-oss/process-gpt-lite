@@ -7,6 +7,7 @@ import { forgetPlaces } from '../shareTarget.js'
 import { syncLang, isEnglish } from '../i18n/lang.js'
 import { officeEditorFor, CRAFT_APPS } from '../officeEditor.js'
 import { announce } from '../browserNotify.js'
+import { inAndroidApp, raisePending, syncAcked, watchAcks } from '../androidAlarm.js'
 import { keyOf as chatKeyOf } from '../chatAgent.js'
 import { readListOpen, saveListOpen } from '../threadList.js'
 import { artifactScope, artifactItems, readFolded, saveFolded } from '../artifactScope.js'
@@ -306,6 +307,14 @@ export const useApp = defineStore('app', {
       this.notifications = await api('/notifications')
       // a background tab gets them as browser notifications (src/browserNotify.js); a click opens them (MainView)
       announce(this.notifications, (n) => window.dispatchEvent(new CustomEvent('pgl:open-notification', { detail: n })))
+      // in the Android app: a strong alarm rings there until 「받음」 (src/androidAlarm.js); what was received there is put away here
+      // (received ones first: an alarm received while the page was away is not raised again)
+      if (inAndroidApp()) {
+        watchAcks(api, () => this.loadNotifications())
+        const acked = await syncAcked(api).catch(() => [])
+        if (acked.length) this.notifications = await api('/notifications')
+        raisePending(this.notifications)
+      }
     },
     // 다가오는 약속 (server routes/agenda.js): the next days' plans of mine, soonest first; a server without it (older) leaves the list empty
     async loadAgenda() {

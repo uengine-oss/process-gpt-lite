@@ -3478,3 +3478,28 @@ cd e2e && RT_WORKERS=1 PGPT_URL=http://localhost:5202 API_URL=http://127.0.0.1:8
 | 실제 모델로 사례 셋 평가(물을 것이 있는 메일 · 인사 메일 · 비밀을 요구하는 메일) | 사용자 12-04 | 실제 모델 실행(개발 게이트웨이) · 데모 녹화 | 평가 | ✅ |
 
 12-04 밤 Docker 복구 후 다시 실행한 결과: 단위 MQ-U 7/7, 통합 MQ-I 4/4, Playwright `mail-reply-ask.spec.js` · `mail-reply.spec.js` 13/13(F-MQ-01~05 · F-ML-01~08). 처음 실행에서는 F-MQ-04가 넓은 화면에서도 휴대폰용 「홈」 탭을 누르려다 시간 초과로 실패했다. 넓은 화면에서는 Home이 탭 없이 채팅 옆에 표시되므로, 탭은 휴대폰 너비에서만 누르도록 수정했다(시험 수정, 기능 변경 없음). 증거: `openspec/specs/mail-reply-review/e2e/results/mail-reply-ask/`(`unit-int.txt` · `e2e.txt` · `f-mq-*.png`). 실제 모델(개발 게이트웨이 `frentis-ai-model`)로도 실행했다. 앞서 「키 만료」라고 적은 것은 잘못이며, 키는 유효했다. 결정이 필요한 메일은 질문 화면, 인사 메일은 바로 초안, 비밀번호 · 인증 코드를 요구하는 메일은 묻지 않고 거절하는 초안이 나왔다. 데모 녹화(`pgpt-pro/demo/product/mail-reply-ask-demo-ko`, 유튜브 `6BaqIl9_lJw`)에서는 plan이 3.7초, 말 → 칸이 2.5초, 초안이 3.5~5.2초 걸렸다. 앞선 사례 평가에서 질문이 나온 사례의 plan에는 약 60초가 걸렸다.
+
+### 124. 안드로이드 앱 — 설정은 데스크톱 방식으로, 루틴 알림은 「강력 알람」으로 받을 때까지 울린다 (스펙 `android-app` · `strong-alarm`, ADR `openspec/changes/android-strong-alarm/design.md`, 설계 노트 `docs/android-app/design.md`, 스킬 `skills/alarm-level`)
+
+요청(12-05, 작업 보드 M-1205-02): 「프로세스.지피티 라이트의 웹을 포장한 안드로이드 앱을 만들자. 설정부는 일렉트론 버전을 참고한다. 특이할 점은 강력알람 기능을 탑재하여 받을때까지 울리는 알람을 설정할 수 있다. 주로 주식 급락 상황등을 예시로 들 수 있고 말로 강력한 알람이라고 언급하거나 되물어서 상황별 알람의 수준을 정할 수 있도록 유도해준다」. 앱의 판단(서버 주소 · 알람 받음 · 다시 알림)은 JVM 시험, 서버의 세기 판정은 가짜 판정으로 단위 시험, 실제 모델 · 실제 앱은 에뮬레이터(Android 14, `pgpt` AVD)에서 한 번 확인했다. 주가는 시연용 가상 값이다(시세 연동 없음).
+
+```bash
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug        # AN-J: ServerAddressTest 4 · AlarmPolicyTest 5, 디버그 APK
+cd server && node --test test/alarms.test.js test/androidAlarm.test.js             # AL-U 8 · AA-U 5 (모델 · DB 없음)
+# 에뮬레이터(AN-E): adb install -r android/app/build/outputs/apk/debug/app-debug.apk, adb reverse tcp:<웹 포트> tcp:<웹 포트>
+cd server && PRO_PORT=8797 PRO_BACKGROUND=0 PRO_NOTIFY_FEED=1 node index.js &       # 알림 신호(feed)를 켠 두 번째 개발 서버
+PRO_API_TARGET=http://127.0.0.1:8797 npx vite build && PRO_API_TARGET=http://127.0.0.1:8797 npx vite preview --port 5197 &
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 서버 주소를 데스크톱 앱과 같은 규칙으로 읽는다(회사 이름만 · 반쯤 친 스킴 · 복사한 페이지 주소 · `.process-gpt` · 로컬은 http · 계정 든 주소 거절), 맨 회사 도메인은 `/lite` 도, `/api/config` 의 Lite 표시가 있어야 저장, 실패 까닭 넷 | 요청 「설정부는 일렉트론 버전을 참고」 | AN-J ServerAddressTest | 단위(JVM) | ✅ |
+| 처음 켜면 「서버 고르기」(회사 이름 안내 · 접근 암호 접기 · 강력 알람 절), 「localhost:5197」 연결 → 로그인 화면 | 요청 | AN-E-01 | 에뮬레이터 | ✅ |
+| 강력 알람 절: 알림 허용 · 잠금 화면 위 알람 화면 · 정확한 시각 알람 · 배터리 제한 없음(권장) ✓ / 「켜기」, 다시 알림 3 · 5 · 10분, 「시험 알람 (5초 뒤)」 → 잠긴 화면이 켜지며 알람 화면 · `USAGE_ALARM` 소리 · 포그라운드 서비스, 「받음」 → 소리 · 서비스 멈춤, 시험 알람의 받음은 서버로 보내지 않음 | 요청 「받을때까지 울리는 알람」 | AN-E-02 · AN-J AlarmPolicyTest | 에뮬레이터 · 단위 | ✅ |
+| 다리로 넘긴 알림만 울린다(id 없음 · 강력 아님 · 엉뚱한 JSON → bad), 받은 것 · 울리는 것은 다시 안 울림, 알람에서 여는 곳은 앱 안 경로만 | 스펙 요구 「웹과 앱은 다리로」 | AN-J AlarmPolicyTest · AA-U raisePending | 단위 | ✅ |
+| 「…받을 때까지 울리는 강력한 알람으로 알려줘. 10분마다 확인해 줘」 → 「예약됨」 다음 「강력 알람 · 받을 때까지 울려요」, `state.alarm = strong` (실제 모델 — 회사 게이트웨이) | 요청 「말로 강력한 알람이라고 언급」 | AL-U afterSchedule · AN-E-03 | 단위 · 에뮬레이터 | ✅ |
+| 「내가 가진 테슬라 주식이 10% 넘게 떨어지면 알려줘」 → 「강력 알람으로 할까요?」 칩 + 단추 둘, 「강력 알람으로」 → 「강력 알람으로 정했어요」 · `state.alarm = strong` | 요청 「되물어서 상황별 알람의 수준을 정할 수 있도록」 | AL-U levelOf · AN-E-04 | 단위 · 에뮬레이터 | ✅ |
+| 「매일 아침 8시에 오늘 날씨 알려줘」 → 세기 칩 없음(보통), 판정 없음 · 오류 · 엉뚱한 답 → 보통(조용히) | 스펙 요구 「애매하면 묻는다」 | AL-U decideAlarm · AN-E-05 | 단위 · 에뮬레이터 | ✅ |
+| 강력 루틴의 결과 = `alarm_strong` 알림 행(시험 실행은 아님) → 페이지가 다리로 넘김 → 휴대폰이 울림(알람 화면에 루틴 이름 · 결과, 「1개 더 기다려요」) → 「받음」 두 번 → 두 행 모두 서버에서 `is_checked` | 스펙 요구 「받을 때까지 울리고, 받음은 서버까지」 | AN-E-06 · AA-U syncAcked | 에뮬레이터 · 단위 | ✅ |
+| 웹 푸시: `alarm_strong` 은 `requireInteraction` · 제 태그 `pgl-alarm-<id>` · 「강력 알람 · <이름>」 | 스펙 요구 | AL-U 웹 푸시 | 단위 | ✅ |
+| 앱이 꺼져 있을 때 서버가 깨우기(FCM) · 다른 휴대폰에서 받으면 이 휴대폰도 멈추기 | 남은 일 | — | — | ⏳ |
