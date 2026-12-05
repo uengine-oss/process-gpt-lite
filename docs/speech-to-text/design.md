@@ -1,6 +1,6 @@
 # 받아쓰기(음성 → 글) — 설계 노트
 
-스펙 `openspec/specs/speech-to-text` · `openspec/specs/turn-plan` · `openspec/specs/agent-tools` · ADR `openspec/adr/2026-12-03-litellm-models-tool-server.md` · 서버 `server/mcp/models.js` · `server/lib/speechFile.js` · `server/lib/meetings/transcribe.js`
+스펙 `openspec/specs/speech-to-text` · `openspec/specs/turn-plan` · `openspec/specs/agent-tools` · ADR `openspec/changes/archive/2026-12-03-litellm-models-tool-server/design.md` · 서버 `server/mcp/models.js` · `server/lib/speechFile.js` · `server/lib/meetings/transcribe.js`
 
 이 노트에는 날짜별로 바뀐 내용을 적는다.
 

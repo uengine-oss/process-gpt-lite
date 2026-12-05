@@ -1,6 +1,6 @@
 // 카드를 기다리는 브라우저 작업이 서버 재시작에 끊겨도 카드는 정직하게 「끊김 · … — 다시 하기」, 누르면 멈춘 자리부터 이어진다
 // (2026-12-03, 작업 보드 M-1202-08 — PR #195 가 남긴 「다음 고침」: 운영의 배포 재시작이 카드에서 기다리던 작업을 끊었다. 스펙
-// openspec/specs/browser-handoff 「서버가 다시 시작돼도 …」, ADR openspec/adr/2026-12-03-browser-task-lease.md, 서버 lib/browserLease.js).
+// openspec/specs/browser-handoff 「서버가 다시 시작돼도 …」, ADR openspec/changes/archive/2026-12-03-browser-task-lease/design.md, 서버 lib/browserLease.js).
 //   F-BK-01 PC: 끊긴 카드의 「다시 하기」 → 작업이 이어져 시험장을 열고 카드에서 묻는다(「선택 필요」, 물음 카드)
 //   F-BK-02 PC · 휴대폰 390: 그때 BFF 가 죽고(SIGKILL) 새 BFF 가 뜬다 → 작업 카드는 「끊김 · …」 · 「끊기기 전에 묻던 것」 · 「다시 하기」,
 //           물음 카드는 닫힘(단추 없음), 그 물음 카드에 답을 보내도 409 — 예전처럼 ✓ 승인으로 보이고 아무 일도 없지 않다. 아직 열려 있는
