@@ -4,7 +4,7 @@
 - 결정 기록: 위임 판단 4건(아래 결정 1~4 — process-gpt `docs/decisions/2026-12.md` 반영 대기)
 - 스펙: `openspec/specs/template-folders` 「프로세스 레인이 템플릿 폴더로 읽는 폴더는 지정 전이어도 「레인 템플릿」으로 보인다」 · 「지정한 「템플릿」 표시는 소유자가 풀 때까지 남는다」
 - 설계 노트: 이 문서(작은 변경이라 `docs/` 설계 노트는 따로 두지 않음)
-- PR: uengine-oss/process-gpt-lite (feat/template-folder-mark-missing)
+- PR: https://github.com/uengine-oss/process-gpt-lite/pull/225 (feat/template-folder-mark-missing)
 - 작업 보드: 2026-12-05 채팅 요청 「그리고 템플릿폴더 구분은 왜 없어졌느냐?」
 
 ## Context
@@ -201,3 +201,4 @@ sequenceDiagram
 - 「폴더」 목록에서 지정한 템플릿(「템플릿」)과 레인이 읽기만 하는 폴더(「레인 템플릿」)가 보인다. 소유자는 그 폴더 화면에서 한 번에 지정한다.
 - 시험: 서버 TM-U-01 · 02 · TM-I-01…03(5/5), Playwright F-TM-01…03(3/3, PC · 휴대폰 밝은 · 밤).
 - 운영 확인: 읽기 전용 SQL 1개(PR 밖) — 실행은 사용자 승인 뒤.
+- 영상: 데모 https://youtu.be/P7lcSAexA6g (2:11) · 구현 설명 https://youtu.be/6MUr73C7XFI (2:38)
