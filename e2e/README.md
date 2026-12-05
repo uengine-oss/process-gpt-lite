@@ -3535,3 +3535,5 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 
 12-05 실행 결과: 단위 RT 5/5, 통합 RT-I 10/10, Playwright `project-thread-delete.spec.js` 5/5 · `thread-to-project.spec.js`(F-TM-08 · 09 고침) — 결과는 `openspec/specs/project-thread-delete/e2e/README.md`. 처음 한 번은 맥의 Docker VM 이 부하(load 112)로 내려가 공용 DB 연결이 끊기면서 F-TM-01 이 실패했고, 그 실행이 남긴 시험 데이터 때문에 다음 실행의 F-TM-01 이 409(같은 이름의 폴더)로 실패했다. 부하 속에서는 F-PD-01 의 포인터 올리기도 한 번 흔들려, 시험이 기다리는 동안 다시 포인터를 올리도록 고쳤다(기능 변경 없음).
 
+12-05 오후 main 병합(b11c6c3f) 뒤 다시 돌림(load 8~10): 단위 RT 5/5(관련 단위 `chatThreadList` · `conversations` · `i18n-dictionary` 포함 21/21), 통합 RT-I 10/10, Playwright 두 파일 15/15(F-PD-01~05 · F-TM-01~10, 2.4분). 그 전 실행에서 F-TM-10 이 한 번 실패했는데, 길게 누르기의 터치 신호(CDP `Input.dispatchTouchEvent`) 하나가 브라우저에서 908초 동안 답하지 않아 시험 시간을 넘긴 것이었다. 단독 재실행과 전체 재실행에서 모두 통과했다.
+
