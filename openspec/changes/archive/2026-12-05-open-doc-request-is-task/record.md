@@ -2,7 +2,7 @@
 
 문서를 띄워 둔 채 시킨 말은 원칙이 아니라 그 문서에 대한 작업으로.
 
-- PR: https://github.com/uengine-oss/process-gpt-lite/pull/222 (feat/open-doc-request-is-task, 병합 전)
+- PR: https://github.com/uengine-oss/process-gpt-lite/pull/222 (feat/open-doc-request-is-task, 2026-12-05 PO accept → 병합 · archive)
 - 요청: 2026-12-05 화면 녹화(42초). 자세한 내용은 `proposal.md`.
 
 ## 영상 (유튜브 일부 공개)
