@@ -76,23 +76,45 @@ export function allOf(options, j) {
   return Object.fromEntries(keys.map((k) => [k, p[k] / d]))
 }
 
+// The answer's JSON schema (response_format json_schema — lib/llm.js chat schema), on a model other than the fast one: behind the company's
+// model proxy that is Claude's structured outputs, and the model writes the object itself (2026-12-04 production: asked for json_object,
+// claude-sonnet-5-5 wrote its reasoning in prose and put the JSON at the end; asked with a schema, 84 of 84 answers to the same questions were
+// the object alone, in 2.1 s at the median). The fast model (frentis — it thinks first, and its thinking is what is slow) is asked as before.
+// PRO_JUDGE_SCHEMA=0 asks every model as before. The numbers' range is not in the schema (Anthropic's structured outputs take no minimum or
+// maximum): allOf and spread check it, as before.
+export const schemaOn = () => process.env.PRO_JUDGE_SCHEMA !== '0'
+export const schemaFor = (model = '') => schemaOn() && !!model && model !== config.llm.fastModel
+export function answerSchema(options, { all = false, say = false } = {}) {
+  const keys = options.map((o) => o.key)
+  if (all) {
+    return { name: 'weigh', schema: { type: 'object', additionalProperties: false, required: ['probabilities'],
+      properties: { probabilities: { type: 'object', additionalProperties: false, required: keys, properties: Object.fromEntries(keys.map((k) => [k, { type: 'number' }])) } } } }
+  }
+  return { name: 'pick', schema: { type: 'object', additionalProperties: false, required: ['key', 'confidence', ...(say ? ['say'] : [])],
+    properties: { key: { type: 'string', enum: keys }, confidence: { type: 'number' }, ...(say ? { say: { type: 'string' } } : {}) } } }
+}
+
 async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, model = '', all = false }) {
   const list = options.map((o) => `- ${o.key}: ${o.label}`).join('\n')
+  const m = model || config.llm.fastModel
+  // (how it was asked — the run journal: 'schema' the answer's JSON schema, 'json' a JSON answer read from the text)
+  const form = schemaFor(model) ? 'schema' : 'json'
+  const schema = form === 'schema' ? { schema: answerSchema(options, { all, say: !!say }) } : {}
   if (all) {
     const system = 'You weigh one situation for an assistant. Read it, then give every option key a probability that it is the right one. '
       + `Answer JSON only: {"probabilities": {${options.map((o) => `"${o.key}": <0..1>`).join(', ')}}} — every option key once, adding up to 1. `
       + 'Be strict: put weight on an option only as far as the situation clearly is that; when unsure, spread it.'
     const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}`,
-      { model: model || config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: tokensFor(model), effort: 'low' })
-    return { probabilities: allOf(options, j), model: model || config.llm.fastModel, via: 'llm' }
+      { model: m, temperature: 0, timeoutMs, maxTokens: tokensFor(model), effort: 'low', ...schema })
+    return { probabilities: allOf(options, j), model: m, via: 'llm', form }
   }
   const system = 'You classify one remark for an assistant. Read the situation, then pick exactly one option key. '
     + (say ? 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>, "say": "<the line asked for>"}. '
       : 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>}. ')
     + 'Be strict: pick an option only when the remark clearly is that; when unsure, give a low confidence.'
   const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}${say ? `\n\nsay: ${say}` : ''}`,
-    { model: model || config.llm.fastModel, temperature: 0, timeoutMs, maxTokens: tokensFor(model), effort: 'low' })
-  return { probabilities: spread(options, String(j.key || ''), j.confidence), model: model || config.llm.fastModel, via: 'llm',
+    { model: m, temperature: 0, timeoutMs, maxTokens: tokensFor(model), effort: 'low', ...schema })
+  return { probabilities: spread(options, String(j.key || ''), j.confidence), model: m, via: 'llm', form,
     ...(say ? { say: String(j.say || '').replace(/\s+/g, ' ').trim().slice(0, 240) || null } : {}) }
 }
 

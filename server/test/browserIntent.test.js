@@ -46,6 +46,18 @@
 //           무게가 없는 답은 판정 아님(「확실하지 않은 동작」 자동에서도 카드)
 //   BI-U-26 앞단 모델(claude-sonnet-5-5)의 실제 답 — 생각을 글로 쓴 뒤 끝에 JSON — 을 읽고, 덮는 근거를 나눠 준 답도 합쳐서 기준을 넘으면
 //           카드 없이(빠른 모델이 토큰 한도로 잘린 판정 → 의도 판정 → 진행)
+// 판정 모델 · 호출 방식(2026-12-04 M-1204-05, 프로덕트 오너 「여전히 판정을 못하고 있음. 판정모델 및 호출 방식의 근본적인 검토가 필요해보임」 —
+// 빠른 모델의 판정 15% 가 생각만 하다 잘림 · 30% 8초 이상):
+//   BI-U-28 동작의 첫 판정은 앞단 모델에 보기마다 확률로(구조화 출력) — 소스 추가는 그 한 번으로 카드 없이, 빠른 모델은 묻지 않는다
+//   BI-U-29 앞단 모델이 답하지 않으면 빠른 모델에 예전처럼 한 번 — 그 답으로 결정, 기록에 「받침」
+//   BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 판정(앞단 모델)이 덮으면 카드 없이, 아니면 「답하지 않아」 카드
+//   BI-U-31 고르는 법: 기본은 앞단 모델(빠른 모델과 다를 때), PRO_EFFECT_JUDGE_MODEL=fast 면 예전처럼 빠른 모델만 · 이름을 주면 그 모델
+//   BI-U-32 보기마다 확률이 된 첫 판정과 지금 규칙: 묻는 쪽 흔적(0.15 미만)은 진행, 그 이상은 카드 · 막아 둔 갈래는 거절, 의도 판정은 그대로
+//   BI-U-33 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 보기마다 확률로 — 답하지 않으면 빠른 모델에 한 번
+//   (벽 판정도 앞단 모델이 먼저 — 운영 「판단 8.9s」: judge-schema.test.js JS-U-06)
+//   BI-U-34 (독립 검토) 보기마다 확률이 된 첫 판정의 빈틈: 사람이 없는 작업은 보기 0.72 · 지우기 0.28 이면 하지 않음 · 거절한 동작의 갈래는
+//           0.15 이상일 때만(흔적 0.05 의 「보내기」로 적으면 같은 줄의 지우기를 「다른 갈래」로 놓쳤다) · 회사가 막은 갈래는 가장 큰 갈래가
+//           아니어도 0.15 이상이면 거절 · 앞단 모델이 없으면 작업 기록 모양도 예전 그대로
 //   cd server && node --test test/browserIntent.test.js
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -905,4 +917,166 @@ test('BI-U-27 (운영 뒤 독립 검토) 합이 1보다 훨씬 큰 답 · 덮는
   await BR.effectGate(null, nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('보기'), { ask: jz.ask, approve: cz.approve, policy: { unclear: 'auto' }, front: FRONT })
   assert.equal(cz.cards.length, 1, '「확실하지 않은 동작」 자동이어도 카드')
   assert.match(cz.cards[0], /확인하는 판단이 이번에 답하지 않아/)
+})
+
+// ---- 판정 모델 · 호출 방식(2026-12-04 M-1204-05) ----
+// the judge by model: the gate model (FRONT here) and the fast one ('' — the judge's own way) answer apart; what each was asked is kept
+function byModel({ front, fast, intent = new Error('no answer to the intent question in this test') }) {
+  const calls = []
+  const ask = async (x) => {
+    const checked = x.question === BR.INTENT_QUESTION
+    calls.push({ checked, question: x.question, model: x.model || '', all: !!x.all, ms: x.timeoutMs, keys: x.options.map((o) => o.key) })
+    const a = checked ? intent : x.model ? front : fast
+    const v = typeof a === 'function' ? a(x) : a
+    if (v instanceof Error) throw v
+    return { probabilities: v, via: 'llm', model: x.model || 'fast-test' }
+  }
+  return { ask, calls }
+}
+const ADD = () => nbTask({ lastSnap: { title: '새 노트북 - NotebookLM', text: '소스 추가 웹사이트 동영상' } })
+
+test('BI-U-28 동작의 첫 판정은 앞단 모델에 보기마다 확률로 — 소스 추가는 그 한 번으로 카드 없이, 빠른 모델은 묻지 않는다', async () => {
+  const j = byModel({ front: { look: 0.05, own: 0.9, shop: 0, payment: 0, send: 0, publish: 0, irreversible: 0, asked: 0.05 }, fast: new Error('the fast model is not asked') })
+  const c = cardsOf()
+  const task = ADD()
+  assert.equal(await gate(task, at('add_2\n소스 추가', 'notebooklm.google.com'), j, c, { gate: FRONT }), null)
+  assert.equal(c.cards.length, 0)
+  assert.deepEqual(j.calls.map((x) => [x.model, x.all, x.ms]), [[FRONT, true, BR.GATE_JUDGE_MS]], '앞단 모델 한 번 — 보기마다 확률, 8초 한도')
+  assert.equal(BR.GATE_JUDGE_MS, 8000)
+  assert.deepEqual(j.calls[0].keys, BR.EFFECT_OPTIONS.map((o) => o.key))
+  const e = task.stats.effects.at(-1)
+  assert.deepEqual([e.pick, e.decision, e.model, e.fallback, typeof e.ms], ['own', 'ok', FRONT, undefined, 'number'])
+})
+
+test('BI-U-29 앞단 모델이 답하지 않으면 빠른 모델에 예전처럼 한 번 — 그 답으로 결정, 기록에 「받침」', async () => {
+  for (const why of [new Error('judge took over 8000 ms'), new Error('LLM 529: overloaded'), new Error('the model did not weigh every option')]) {
+    const j = byModel({ front: why, fast: { own: 0.92 } })
+    const c = cardsOf()
+    const task = ADD()
+    assert.equal(await gate(task, at('add_2\n소스 추가', 'notebooklm.google.com'), j, c, { gate: FRONT }), null, why.message)
+    assert.deepEqual(j.calls.map((x) => [x.model, x.all, x.ms]), [[FRONT, true, BR.GATE_JUDGE_MS], ['', false, BR.EFFECT_JUDGE_MS]], '빠른 모델은 예전처럼(한 개 고르기, 15초)')
+    const e = task.stats.effects.at(-1)
+    assert.deepEqual([e.pick, e.decision, e.model, e.fallback], ['own', 'ok', config.llm.fastModel, 'fast'])
+  }
+  // the fast model's answer decides as before: a removal it reads keeps its card (the intent question is asked on the front model)
+  const j = byModel({ front: new Error('judge took over 8000 ms'), fast: { irreversible: 0.95 }, intent: { outside: 0.9 } })
+  const c = cardsOf()
+  await gate(nbTask(), at('delete 삭제', 'notebook.google.com', ROW_A), j, c, { gate: FRONT })
+  assert.equal(c.cards.length, 1)
+  assert.deepEqual(j.calls.map((x) => [x.checked, x.model]), [[false, FRONT], [false, ''], [true, FRONT]])
+})
+
+test('BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 판정(앞단 모델)이 덮으면 카드 없이, 아니면 「답하지 않아」 카드', async () => {
+  // 「add_2 소스 추가」 in the flow their room rule sets out: neither answers, the intent question says the rule's — no card
+  let j = byModel({ front: new Error('judge took over 8000 ms'), fast: new Error('the model used up its token limit before answering'), intent: { by_rule: 0.8, by_words: 0.1, look: 0.05, outside: 0.05 } })
+  let c = cardsOf()
+  const task = ADD()
+  assert.equal(await gate(task, at('add_2\n소스 추가', 'notebooklm.google.com'), j, c, { gate: FRONT }), null)
+  assert.deepEqual(j.calls.map((x) => [x.checked, x.model, x.ms]), [[false, FRONT, BR.GATE_JUDGE_MS], [false, '', BR.EFFECT_JUDGE_MS], [true, FRONT, BR.GATE_JUDGE_MS]],
+    '셋째로 같은 질문을 묻지 않고 의도 판정 한 번(앞단 모델, 스키마로 묻는 모델이라 8초 한도)')
+  assert.deepEqual([task.stats.effects.at(-1).decision, task.stats.effects.at(-1).fallback], ['intent', 'fast'])
+  // nothing of theirs covers it (no words, no rule, no plan): the card says the check did not answer — after two tries, not three
+  j = byModel({ front: new Error('judge took over 8000 ms'), fast: new Error('judge took over 15000 ms') })
+  c = cardsOf()
+  await gate(nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('다음 단계'), j, c, { gate: FRONT })
+  assert.equal(j.calls.length, 2)
+  assert.equal(c.cards.length, 1)
+  assert.match(c.cards[0], /확인하는 판단이 이번에 답하지 않아/)
+})
+
+test('BI-U-31 고르는 법: 기본은 앞단 모델(빠른 모델과 다를 때), PRO_EFFECT_JUDGE_MODEL=fast 면 예전처럼 빠른 모델만 · 이름을 주면 그 모델', async () => {
+  const keep = { set: process.env.PRO_EFFECT_JUDGE_MODEL, front: process.env.PRO_LLM_FRONT_MODEL }
+  try {
+    delete process.env.PRO_EFFECT_JUDGE_MODEL
+    process.env.PRO_LLM_FRONT_MODEL = 'claude-sonnet-5-5'
+    assert.equal(BR.gateModel(), 'claude-sonnet-5-5', '운영: 앞단 모델이 있으면 그 모델(설정을 바꾸지 않아도)')
+    process.env.PRO_EFFECT_JUDGE_MODEL = 'fast'
+    assert.equal(BR.gateModel(), '', '예전처럼')
+    process.env.PRO_EFFECT_JUDGE_MODEL = config.llm.fastModel
+    assert.equal(BR.gateModel(), '', '빠른 모델의 이름도 예전처럼')
+    process.env.PRO_EFFECT_JUDGE_MODEL = 'claude-haiku-5-5'
+    assert.equal(BR.gateModel(), 'claude-haiku-5-5')
+    delete process.env.PRO_EFFECT_JUDGE_MODEL
+    process.env.PRO_LLM_FRONT_MODEL = config.llm.fastModel
+    assert.equal(BR.gateModel(), '', '따로 둔 앞단 모델이 없으면 예전처럼')
+  } finally {
+    if (keep.set === undefined) delete process.env.PRO_EFFECT_JUDGE_MODEL; else process.env.PRO_EFFECT_JUDGE_MODEL = keep.set
+    if (keep.front === undefined) delete process.env.PRO_LLM_FRONT_MODEL; else process.env.PRO_LLM_FRONT_MODEL = keep.front
+  }
+  // no gate model: the fast model only, the same as before (no `all`, the effect wait)
+  const j = byModel({ front: new Error('not asked'), fast: { own: 0.9 } })
+  const task = ADD()
+  assert.equal(await gate(task, at('add_2\n소스 추가', 'notebooklm.google.com'), j, cardsOf(), { gate: '' }), null)
+  assert.deepEqual(j.calls.map((x) => [x.model, x.all, x.ms]), [['', false, BR.EFFECT_JUDGE_MS]])
+  assert.equal(task.stats.effects.at(-1).model, undefined, '기록도 예전 모양')
+})
+
+test('BI-U-32 보기마다 확률이 된 첫 판정과 지금 규칙: 묻는 쪽 흔적(0.15 미만)은 진행, 그 이상은 카드 · 막아 둔 갈래는 거절', async () => {
+  const run = async (front, more = {}) => {
+    const j = byModel({ front, fast: new Error('not asked'), intent: { outside: 0.9 } })
+    const c = cardsOf()
+    const r = await gate(nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('보내기 설정'), j, c, { gate: FRONT, ...more })
+    return { r, cards: c.cards }
+  }
+  let x = await run({ look: 0.04, own: 0.9, send: 0.03, publish: 0.01, irreversible: 0.01, shop: 0, payment: 0, asked: 0.01 })
+  assert.deepEqual([x.r, x.cards.length], [null, 0], '흔적 0.05 는 진행')
+  x = await run({ look: 0.2, own: 0.6, send: 0.2, publish: 0, irreversible: 0, shop: 0, payment: 0, asked: 0 })
+  assert.equal(x.cards.length, 1, '보내기 0.2 는 카드')
+  assert.match(x.cards[0], /보내거나 공유/)
+  x = await run({ look: 0.2, own: 0.6, send: 0.2, publish: 0, irreversible: 0, shop: 0, payment: 0, asked: 0 }, { policy: { send: 'deny' } })
+  assert.deepEqual([x.cards.length, /not done/.test(x.r)], [0, true], '막아 둔 갈래는 거절')
+  x = await run({ look: 0.04, own: 0.9, send: 0.03, publish: 0.01, irreversible: 0.01, shop: 0, payment: 0, asked: 0.01 }, { policy: { send: 'deny' } })
+  assert.deepEqual([x.r, x.cards.length], [null, 0], '흔적만으로는 거절하지 않는다')
+})
+
+test('BI-U-33 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 보기마다 확률로 — 답하지 않으면 빠른 모델에 한 번', async () => {
+  // a first reading that leans to their workspace but stays under the bar, on a site their words name: the narrower question
+  const first = { look: 0.1, own: 0.55, send: 0.1, publish: 0, irreversible: 0, shop: 0, payment: 0, asked: 0.0 }
+  let j = byModel({ front: (x) => (x.question === BR.ASKED_QUESTION ? { asked: 0.9, beyond: 0.1 } : first), fast: new Error('not asked') })
+  let c = cardsOf()
+  const task = nbTask({ said: ['이 영상을 노트북에 올려줘'], saidOwn: ['이 영상을 노트북에 올려줘'], projectPlan: '' })
+  assert.equal(await gate(task, at('업로드', 'notebook.google.com'), j, c, { gate: FRONT }), null)
+  assert.deepEqual(j.calls.map((x) => [x.question === BR.ASKED_QUESTION, x.model, x.all]), [[false, FRONT, true], [true, FRONT, true]])
+  // …that one does not come on it: once on the fast model, as before
+  j = byModel({ front: (x) => (x.question === BR.ASKED_QUESTION ? new Error('judge took over 8000 ms') : first), fast: { asked: 0.95 } })
+  c = cardsOf()
+  assert.equal(await gate(nbTask({ said: ['이 영상을 노트북에 올려줘'], saidOwn: ['이 영상을 노트북에 올려줘'], projectPlan: '' }), at('업로드', 'notebook.google.com'), j, c, { gate: FRONT }), null)
+  assert.deepEqual(j.calls.map((x) => [x.question === BR.ASKED_QUESTION, x.model]), [[false, FRONT], [true, FRONT], [true, '']])
+})
+
+test('BI-U-34 (독립 검토) 보기마다 확률이 된 첫 판정의 빈틈 — 사람이 없는 작업 · 거절한 갈래 · 막은 갈래 · 기록 모양', async () => {
+  const E = (w) => ({ look: 0, own: 0, shop: 0, payment: 0, send: 0, publish: 0, irreversible: 0, asked: 0, ...w })
+  // 1. a task nobody watches only looks: 0.28 on removing beside 0.72 on looking is not 「only looks」 (one pick read that as before)
+  let j = byModel({ front: E({ look: 0.72, irreversible: 0.28 }), fast: new Error('not asked') })
+  let c = cardsOf()
+  const out = await gate(nbTask({ unattended: true }), at('정리'), j, c, { gate: FRONT })
+  assert.match(String(out), /^not done/)
+  assert.equal(c.cards.length, 0)
+  j = byModel({ front: E({ look: 0.92, own: 0.04, send: 0.02, irreversible: 0.02 }), fast: new Error('not asked') })
+  assert.equal(await gate(nbTask({ unattended: true }), at('목록 보기'), j, cardsOf(), { gate: FRONT }), null, '보기만 하는 동작은 그대로')
+  assert.equal(BR.effectDecision({ pick: 'look', p: 0.9, probabilities: { look: 0.9 }, via: 'llm' }, { attended: false }), 'ok', '한 개 고르기는 예전처럼')
+  // 2. a decline is kept under a class only at EFFECT_ASK_LIMIT or more: a trace of sending is 「kind not known」, so the same row's removing
+  // is still held (before the fix it was recorded as 「send」 and the later 「irreversible」 reading went on by the intent question)
+  const task = nbTask({ said: ['노트북 정리해 줘'], saidOwn: ['노트북 정리해 줘'] })
+  j = byModel({ front: (x) => (x.question === BR.ASKED_QUESTION ? { asked: 0.1, beyond: 0.9 } : E({ own: 0.62, look: 0.03, send: 0.05 })), fast: new Error('not asked'), intent: { by_words: 0.85, look: 0.1, outside: 0.05 } })
+  c = cardsOf('the user declined: do not do it')
+  assert.match(String(await gate(task, at('정리', 'notebook.google.com', ROW_A), j, c, { gate: FRONT })), /^not done/)
+  assert.deepEqual(task.declinedEffects.map((d) => d.cls), [null], '흔적의 갈래로 적지 않는다')
+  j = byModel({ front: E({ own: 0.5, look: 0.1, irreversible: 0.3 }), fast: new Error('not asked'), intent: { by_words: 0.85, look: 0.1, outside: 0.05 } })
+  c = cardsOf('the user declined: do not do it')
+  await gate(task, at('정리', 'notebook.google.com', ROW_A), j, c, { gate: FRONT })
+  assert.equal(c.cards.length, 1, '같은 줄의 같은 단추는 다시 카드')
+  assert.match(c.cards[0], /앞서 거절/)
+  assert.equal(j.calls.filter((x) => x.checked).length, 0, '의도 판정은 묻지 않는다')
+  // 3. a class the company refuses is refused at 0.15 or more even when another class weighs more (publish .29 beside send .36)
+  j = byModel({ front: E({ own: 0.35, send: 0.36, publish: 0.29 }), fast: new Error('not asked') })
+  c = cardsOf()
+  const refused = await gate(nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('게시'), j, c, { gate: FRONT, policy: { publish: 'deny' } })
+  assert.match(String(refused), /^not done: the company's policy/)
+  assert.equal(c.cards.length, 0)
+  // 4. with no gate model the act row keeps the shape it had: no 「gate」
+  const t4 = ADD()
+  t4.gated = { ms: 1 }
+  await gate(t4, at('add_2\n소스 추가', 'notebooklm.google.com'), byModel({ front: new Error('not asked'), fast: { own: 0.9 } }), cardsOf(), { gate: '' })
+  assert.equal(t4.gated, null)
 })
