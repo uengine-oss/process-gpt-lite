@@ -22,6 +22,8 @@ import { isAdmin } from '../team.js'
 import { assertNoLink } from '../noLinks.js'
 import { gitPart } from '../gitPart.js'
 import { kitCounts } from './kit.js'
+// (which process lanes read each folder as their 템플릿 폴더 — the list's 「레인 템플릿」: laneUses.js)
+import { laneUses } from './laneUses.js'
 // what a folder uploaded from the page may not carry (uploadMany) — the champion folders' rules
 import * as SECRETS from './secrets.js'
 import { stillHeld } from './diskLease.js'
@@ -228,10 +230,13 @@ export async function listFolders(user) {
   const all = await membersOfFolders(rows.map((f) => f.id))
   // (the agent assets found in each, by type — a card's 「스킬 6 · 명령 4」: kit.js)
   const kits = await kitCounts(rows.map((f) => f.id)).catch(() => new Map())
+  // (the lanes that read each as their 템플릿 폴더 — [{proc, role}]: shown beside the folder's own 「템플릿」 mark, never setting it)
+  const lanes = await laneUses(rows.map((f) => f.id)).catch((e) => { console.warn('[folders] lane uses', String(e.message).slice(0, 120)); return new Map() })
   for (const f of rows) {
     f.members = all.get(String(f.id)) || []
     f.activity = await lastActivity(f)
     f.kit = kits.get(String(f.id)) || null
+    f.lanes = lanes.get(String(f.id)) || []
   }
   return rows.map(publicFolder)
 }

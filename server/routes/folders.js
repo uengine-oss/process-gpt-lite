@@ -23,6 +23,8 @@ import * as KIT from '../lib/folders/kit.js'
 import * as SRC from '../lib/folders/sources.js'
 // template folders (lib/folders/templates.js): a project's own workspace from a template, and 「원본에 반영 요청」
 import * as TPL from '../lib/folders/templates.js'
+// which process lanes read the folder as their 템플릿 폴더 (shown beside its own 「템플릿」 mark — openspec/changes/template-folder-mark-missing)
+import * as LU from '../lib/folders/laneUses.js'
 import * as SECRETS from '../lib/folders/secrets.js'
 import { readBatch } from '../lib/folders/batchBody.js'
 import * as SE from '../lib/folders/seats.js'
@@ -147,8 +149,10 @@ export function folderRoutes(auth) {
     // (an owner: whether 「폴더 지우기」 may go now, and why not — lib/folders/trash.js; the days the trash keeps things)
     // (what goes with it — other people's variations, chat file cards filed into it — is asked when the delete sheet opens: …/trash/check)
     const trash = { days: TR.TRASH().days, ...(role === 'owner' ? { why: await TR.whyNotTrash(folder, role).catch(() => null) } : {}) }
+    // (the lanes that read it as their 템플릿 폴더, with the processes' names when the map answers quickly — [{proc, name, role}])
+    const lanes = await LU.laneUses([folder.id]).then((m) => LU.withProcessNames(m.get(String(folder.id)) || [])).catch(() => [])
     return { ...S.publicFolder(folder), role, members, variations: variations.map(({ worktree_path, ...v }) => ({ ...v, worktree_path: worktree_path ? true : null, seat: seats.get(String(v.id)) || null })), history, integration: integration || null,
-      template: await TPL.infoOf(folder).catch(() => null), trash }
+      template: await TPL.infoOf(folder).catch(() => null), trash, lanes }
   }))
   // 「템플릿으로 시작」: a project whose own workspace is a variation of this template (runner and up — the same right a project's folder needs)
   r.post('/folders/:slug/start-project', auth, h(async (req) => {
