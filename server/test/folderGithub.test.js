@@ -240,6 +240,15 @@ test('GH-I-05 한도 — 파일 수 · 크기 · 시간을 넘으면 실패로 �
     assert.equal(f.settings.origin.code, 'gh_too_big', f.settings.origin.error)
     IMP.LIMITS.maxBytes = saved.maxBytes
 
+    // far past the limit by the API's size: refused at once, before git is asked (its git answers would take a minute here)
+    const huge = `huge-${tag()}`
+    gh.repo(`gana-lab/${huge}`, {})
+    gh.set(`gana-lab/${huge}`, { sizeKb: 6_500_000, slowMs: 60_000 })
+    const t0 = Date.now()
+    await assert.rejects(IMP.peek(`https://github.com/gana-lab/${huge}`, owner), (e) => e.code === 'gh_too_big' && /저장소가 너무 커요\(약 6\.2GB\)/.test(e.message))
+    assert.ok(Date.now() - t0 < 5000, `refused without git (${Date.now() - t0} ms)`)
+    gh.set(`gana-lab/${huge}`, { slowMs: 0 })
+
     const slow = `slow-${tag()}`
     gh.repo(`gana-lab/${slow}`, {})
     const made = await IMP.startImport(owner, { url: `gana-lab/${slow}` })

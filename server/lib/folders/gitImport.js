@@ -251,6 +251,10 @@ export async function probe(input, user) {
   if (meta.owner && (meta.owner !== spec.owner || meta.repo !== spec.repo)) {
     spec = { ...spec, owner: meta.owner, repo: meta.repo, full: `${meta.owner}/${meta.repo}`, web: `https://${spec.host}/${meta.owner}/${meta.repo}` }
   }
+  // a repository far past the limit is refused on the API's word, before git is asked anything (its list of branches alone can be slow)
+  if (meta.sizeKb && meta.sizeKb * 1024 > LIMITS.maxBytes * 5) {
+    throw err(413, L(`저장소가 너무 커요(약 ${fmtBytes(meta.sizeKb * 1024)}) — 이 서버는 한 번에 ${fmtBytes(LIMITS.maxBytes)}까지 가져와요.`, `The repository is too big (about ${fmtBytes(meta.sizeKb * 1024)}) — this server takes up to ${fmtBytes(LIMITS.maxBytes)} at a time.`), 'gh_too_big')
+  }
   let heads
   try { heads = await lsRemote(transport(spec), token) } catch (e) { throw remoteFailure(e, token) }
   if (!heads.branches.size) throw err(400, L('빈 저장소예요 — 가져올 파일이 없어요.', 'The repository is empty — there are no files to take.'), 'gh_empty_repo')
@@ -260,9 +264,6 @@ export async function probe(input, user) {
     if (!branch) throw err(400, L(`브랜치 ‘${spec.ref.slice(0, 80)}’를 찾지 못했어요 — 브랜치 주소(…/tree/<브랜치>)나 저장소 주소를 붙여 넣어 주세요.`, `Couldn't find the branch ‘${spec.ref.slice(0, 80)}’ — paste a branch address (…/tree/<branch>) or the repository's.`), 'gh_no_branch')
   } else {
     branch = [heads.head, meta.defaultBranch, 'main', 'master'].find((b) => b && heads.branches.has(b)) || [...heads.branches.keys()][0]
-  }
-  if (meta.sizeKb && meta.sizeKb * 1024 > LIMITS.maxBytes * 5) {
-    throw err(413, L(`저장소가 너무 커요(약 ${fmtBytes(meta.sizeKb * 1024)}) — 이 서버는 한 번에 ${fmtBytes(LIMITS.maxBytes)}까지 가져와요.`, `The repository is too big (about ${fmtBytes(meta.sizeKb * 1024)}) — this server takes up to ${fmtBytes(LIMITS.maxBytes)} at a time.`), 'gh_too_big')
   }
   const { ref, ...rest } = spec
   return { ...rest, branch, defaultBranch: heads.head || meta.defaultBranch || branch, fromUrl: !!ref, sha: heads.branches.get(branch),

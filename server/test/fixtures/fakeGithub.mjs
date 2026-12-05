@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 const gitIn = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=Fake GitHub', '-c', 'user.email=fake@example.test', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...a], { cwd, stdio: 'pipe' }).toString().trim()
 
 export async function startFakeGithub({ port = 0, root = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-fakegh-')) } = {}) {
-  const repos = new Map()        // 'owner/repo' → {description, private, token, moved, slowMs, work, bare, defaultBranch}
+  const repos = new Map()        // 'owner/repo' → {description, private, token, moved, slowMs, sizeKb (the API's size), work, bare, defaultBranch}
   const requests = []            // {method, path, auth} — what the server under test asked
   const writeFiles = (work, files) => {
     for (const [rel, v] of Object.entries(files || {})) {
@@ -84,7 +84,7 @@ export async function startFakeGithub({ port = 0, root = fs.mkdtempSync(path.joi
       if (r?.moved) { res.writeHead(301, { Location: `/api/repos/${r.moved}` }); return res.end() }
       if (!r || !authOk(r, req.headers.authorization)) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end('{"message":"Not Found"}') }
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      return res.end(JSON.stringify({ full_name: r.full, description: r.description || null, default_branch: r.defaultBranch, private: r.private, size: 12, archived: false }))
+      return res.end(JSON.stringify({ full_name: r.full, description: r.description || null, default_branch: r.defaultBranch, private: r.private, size: r.sizeKb ?? 12, archived: false }))
     }
     const g = /^\/([^/]+)\/([^/]+?)\.git(\/.*)$/.exec(u.pathname)
     const r = g && repos.get(`${g[1]}/${g[2]}`.toLowerCase())
