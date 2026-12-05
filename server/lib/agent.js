@@ -41,7 +41,7 @@ import { judge } from './judge.js'
 import { isOutput, keepToolDoc, roomOf, workspaceHint, workspacePaths, textDoc, workFile, checkoutFile, dropScaffolding } from './provenance.js'
 import { activateCraft } from '../mcp/craft.js'
 import { activateOffice } from '../mcp/office.js'
-import { liveOpen, liveHint, openDocOf } from './craftLive.js'
+import { liveOpen, liveHint, openDocOf, openForTurn, liveEditable, sameDocName } from './craftLive.js'
 import { capture, reviewTurn } from './review.js'
 import { editsSince, editVerdict, notAppliedAnswer } from './officeEdits.js'
 import { attachmentHint, speechHint, speechFiles, indexForRoom, chatFiles } from './attachments.js'
@@ -1964,9 +1964,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // tools that need no account (CADCraft) are bound once per user per server start
   if (!hubBound.has(user.id)) { hubBound.add(user.id); await ensureHubBinding(user.id, config.tenantId).catch(() => {}) }
   // the ArtCraft apps this message asks for list their tools to the agent (mcp/craft.js)
-  // (or the document the page said is open with this message, when its live link is down)
-  const live = !silent && !divider && !background && !narrow ? liveOpen(user.id) || (adopted && store.openDoc) || null : null
-  if (live?.fromPage) console.log(`[delegate] open document from the page: '${live.file}' (${live.editor || '?'}) user=${user.id.slice(0, 8)} — live link down`)
+  // (the document the page said is open with this message first — the page it was sent from, with its opening: the same file open on a PC
+  // and a phone is edited where it was asked — else what the person has open right now, the newest live link)
+  const live = !silent && !divider && !background && !narrow ? openForTurn(adopted ? store.openDoc : null, liveOpen(user.id)) : null
+  if (live?.fromPage) console.log(`[delegate] open document from the page: '${live.file}' (${live.editor || '?'}) user=${user.id.slice(0, 8)} — no live link of it here`)
   activateCraft(user.id, narrow ? [] : [...craftAppsFor(text), ...(live ? [live.app] : [])])
   if (live?.app === 'ieumoffice') activateOffice(user.id)
   // a stalled agent (no byte for STREAM_IDLE_MS) is cut off, so the chat never sits on "생각하는 중" for good
@@ -2121,7 +2122,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (a turn that resumes an asked one sends none: the plan went with the turn that asked — lib/turnPlan.js resume)
   const planText = adopted && mode !== 'skill' && !silent && !divider && !resume ? await TP.planBlock(turn, { ask: !store?.auto }) : ''
   // (작업 폴더 · 버전 — the note when it is ready by a moment after the plan block, else none; lib/workFolder.js startNote)
-  const folderNote = folderRead ? await folderRead.take() : ''
+  // (an open document the agent edits in its editor is not one of the work folder's files to edit in place — lib/workFolder.js besideOpenDoc)
+  const folderNote = folderRead ? WF.besideOpenDoc(await folderRead.take(), liveEditable(live) ? live.file : null) : ''
   // 프로젝트 계획(lib/projectNote.js): every turn of a project, in whichever sub-topic — a sub-topic has its own history, and the plan changes
   // (design §4.3); background — the message decides
   // (not with an answer that resumes a run: deepagents goes on from the question and does not read the message — the plan waits for the next turn)
@@ -2511,6 +2513,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // itself (a web page's app.js) is one of them, run or not (lib/provenance.js dropScaffolding); a turn that was stopped leaves no half-run
   // scripts
   files.splice(0, files.length, ...dropScaffolding(files, { written, ended }))
+  // the open document, edited in its editor this turn: a file of the same name the agent also wrote in its workroom is not a new version of
+  // it (2026-12-05: the open editor stayed on the first version while the agent's copy came as a new card) — the editor holds the edit
+  if (editedDoc && live?.app === 'ieumoffice') {
+    for (const f of [...files]) if (sameDocName(f.name || f.path, live.file)) { console.log(`[delegate] not attached (the open document — edited in its editor): ${logPath(f.path || f.name, handedOver)}`); files.splice(files.indexOf(f), 1) }
+  }
   const posted = []
   for (const f of files) {
     // a document the agent wrote in its sandbox is published so the editor can load it

@@ -610,7 +610,9 @@ export const useApp = defineStore('app', {
       // an editable document open in the editor (OfficeSheet): the message is about it, even when its
       // live link (src/liveLink.js) is down — the server still edits it in place (lib/agent.js delegate)
       const d = this.officeDoc, ed = d && !d.readOnly ? officeEditorFor(d.name || d.url) : null
-      const openDoc = ed && !CRAFT_APPS.has(ed) && d.name ? { app: 'ieumoffice', file: d.name, name: d.name, editor: ed, ...(d.msgId ? { msgId: d.msgId } : {}), ...(d.url ? { url: d.url } : {}) } : undefined
+      // (opening: which opening of it this page has — the office host lists it with the live session, so the turn edits this page's editor
+      // when the same file is open in two places — server lib/craftLive.js liveHint)
+      const openDoc = ed && !CRAFT_APPS.has(ed) && d.name ? { app: 'ieumoffice', file: d.name, name: d.name, editor: ed, ...(d.msgId ? { msgId: d.msgId } : {}), ...(d.url ? { url: d.url } : {}), ...(d.opening ? { opening: d.opening } : {}) } : undefined
       // …and it stays in the conversation the document is in: the context router does not file it under a new topic (src/docSelection.js)
       const docConv = openDoc ? docConversation({ doc: d, threadId, mainId: this.mainThread?.id, convOf: this.convOf, convList: this.convList, chosen }) : null
       const conversation = chosen || docConv || undefined
