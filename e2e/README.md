@@ -3565,3 +3565,34 @@ cd e2e && RT_OFFICE_HOST_DIR=../../process-gpt-office-host RT_WORKERS=1 npx play
 | 휴대폰 390(밝은 · 밤): 마크다운에서 고르면 문서 위 다이얼에 같은 칩, 화면 밖으로 넘치지 않음 | 칩 요구 「휴대폰」 | F-OA-17 | feature | ✅ |
 
 12-05 밤 결과: office-host 단위 22/22(`page-live.test.mjs` · `page-live-markdown.test.mjs`), 서버 단위 OA-U 7/7, Playwright `open-doc-live-edit.spec.js` 8/8(F-OA-11~19, 1.0분). 이 변경이 닿는 서버 단위 묶음은 76개 중 75개 통과했고, 실패 1개는 `review.test.js` 의 「Cannot access 'liveEvents' before initialization」로 바탕(44f20c92)에서도 같다. 서버 단위 전체(`node --test --test-force-exit`)는 2942개 중 통과 2841 · 실패 21 · 취소 5 · 건너뜀 75였다. 실패가 난 15개 파일을 이 브랜치와 바탕에서 따로 돌리면 둘 다 94개 중 10개가 실패하고 목록이 같다(만료된 모델 키 401 · `mock.module` 플래그 필요 · `review.test.js` 등 이 변경 전부터 있던 실패). 전체 실행에서만 실패한 browser-* · answerShareProject 는 따로 돌리면 둘 다 통과한다(전체 실행의 시간 초과). F-OA-13 은 빌드 직후 엑셀 편집기를 처음 띄울 때 페이지가 3분 넘게 멈춰(「正在打开工作簿…」) 시간 초과로 실패한 적이 두 번 있다. 같은 빌드와 main 빌드를 시험 밖에서 따로 띄우면 둘 다 1초 안에 열렸고, 시험을 다시 돌리면 통과했다. 원인은 확인하지 못했다. 마크다운 · 엑셀 편집기의 메뉴가 중국어로 보이는 것은 포크 빌드(f56f06f)의 기본 언어 때문이며 main 빌드도 같다. 화면: `openspec/specs/office-live-edit/e2e/results/oa11-*` ~ `oa18-*`(1440 PC, 390 휴대폰 밝은 · 밤).
+
+### 130. GitHub 주소만으로 폴더 만들기 — 붙여 넣으면 저장소 카드와 이름 · 설명, 「가져오기」는 폴더를 바로 만들고 그 브랜치의 지금 판을 뒤에서 받는다 (스펙 `folder-from-github`, 변경 `openspec/changes/folder-add-from-github-url`(ADR `design.md`))
+
+사용자(12-05 채팅): 「폴더 등록시에 그냥 github 주소만으로 폴더 추가할 수 있는 기능도 만들어라.」 서버가 사람이 준 주소로 바깥에 나가 받으므로 받는 곳 · 방식 · 크기 · 시간을 묶었다. 시험은 github.com 에 기대지 않는다: 대역 `server/test/fixtures/fakeGithub.mjs`(git smart HTTP 를 `git http-backend` 로, 저장소 API 를 같은 루프백 포트에서)를 띄우고 서버에 `PRO_FOLDERS_GITHUB_STANDIN=<대역 주소>`를 준다. 사람이 붙여 넣는 주소는 그대로 `https://github.com/…` 이다. 비공개 저장소의 토큰은 실제 「연결」 경로(`POST /api/connectors/github/token` → 보관함)로 넣는다. 모델은 부르지 않는다.
+
+```bash
+cd server && node --test test/folderGithub.test.js                                                     # GH-U-01~04 · GH-I-01~10
+cd e2e && npx playwright test --project=feature tests/feature/folder-from-github.spec.js                # F-GH-01~08
+#   RT_GH_PORTS=<BFF>,<Vite>,<대역> (기본 8975,5375,8977)
+node server/test/fixtures/fakeGithub.mjs --port 8977 --seed demo                                       # 손으로 볼 때의 대역(시연 · 녹화)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 「새 폴더」에 주소를 붙여 넣으면 카드(소유자/저장소 · 공개 · 「브랜치 main (기본)」), 이름 · 설명이 저장소의 것, 단추 「가져오기」, 안내 「지난 이력 없이」 | 사용자 12-05 | F-GH-01 | feature | ✅ |
+| 「가져오기」 → 폴더 화면이 바로 열리고 받는 띠(단계 · %), 끝나면 저장소 · 커밋 링크(GitHub 의 그 화면) · 「파일 5개」 · 「가져오지 않은 것 2개」(`.env` 비밀 파일 · `docs/latest.md` 링크, 목록에 없음), 이력 맨 위 「GitHub 에서 가져옴: …」, 목록의 「GitHub」 꼬리표 | 사용자 12-05 | F-GH-01 · GH-I-01 · GH-I-03 | 단위 · feature | ✅ |
+| 받는 주소 모양: `.git` · `/` · `/tree/<브랜치>`(슬래시 · 한글) · `/blob/…` · `/issues/…` · `www` · `http`(https 로 받음) · `git@` · `o/r` · 꺾쇠, 받을 주소는 부분으로 새로 만듦 | 조정자 지시(주소 모양) | GH-U-01 | 단위 | ✅ |
+| 브랜치 주소는 그 브랜치(가장 길게 맞는 브랜치 이름), 겹치는 이름은 「저장소 (소유자)」 → 「저장소 2」, 이름 칸에 붙인 주소는 주소 칸으로 | 조정자 지시(브랜치) | F-GH-02 · F-GH-08 · GH-I-02 · GH-U-04 | 단위 · feature | ✅ |
+| 거절은 요청 없이 말로: 다른 곳(gitlab · gist · raw · api · `github.com.<다른 곳>` · IP · localhost · 다른 포트) · 서버 경로 · `file:` · ssh · git · ext · 이름 · 비밀번호 · 토큰이 든 주소 · 저장소가 아닌 주소, 회사 GitHub Enterprise 는 `PRO_FOLDERS_GIT_HOSTS` 로만, 꺼 둔 서버(`PRO_FOLDERS_IMPORT=0`)는 403 | 조정자 지시(SSRF) | F-GH-03 · GH-U-02 · GH-U-03 · GH-I-09 | 단위 · feature | ✅ |
+| 비공개 저장소: 연결 없이 「비공개 저장소라면 「연결」에서 GitHub 를 연결한 뒤」 + 「GitHub 연결하기」(→ `/settings/accounts`), 연결한 뒤 카드 「비공개」 → 가져옴, git 요청은 Basic 머리글, 폴더 행 · 저장소 설정 · 임시 폴더에 토큰 없음 | 조정자 지시(기존 연결) | F-GH-03 · GH-I-04 | 단위 · feature | ✅ |
+| 한도: 파일 수(뺀 뒤) · 크기(받는 동안 재서 넘으면 멈춤) · 시간, 실패 띠에 까닭 · 「다시 시도」 · 「폴더 지우기」(소유자 · 파일 없을 때), 폴더는 비어 있음 | 조정자 지시(한도) | F-GH-05 · GH-I-05 | 단위 · feature | ✅ |
+| 요청 밖에서 받기: 폴더는 바로(202, `queued`), 서버 하나에 동시 2, 실행 번호가 내 것일 때만 쓰기, 박동이 멎은 실행은 90초 뒤 실패 → 다시 시도, 받는 중 휴지통에 간 폴더에는 아무것도 쓰지 않음 | 조정자 지시(요청 밖 · 진행) | GH-I-07 · GH-U-04 | 단위 | ✅ |
+| 「GitHub 에서 다시 받기」: 그대로면 「이미 GitHub 의 최신 판이에요」, 새 커밋은 커밋 하나(「GitHub 에서 다시 받음: …」, 지워진 파일도 지움), 폴더를 고친 뒤에는 409 와 까닭(파일 · 커밋 그대로) | 조정자 지시(다시 받기 결정) | F-GH-04 · GH-I-06 | 단위 · feature | ✅ |
+| 이름이 바뀐 저장소: API 가 알려 주는 지금 이름으로, API 가 없으면 git 의 리디렉션을 따르지 않고 「저장소가 다른 주소로 옮겨졌어요」 · API 한도에도 git 만으로 확인 | 설계(리디렉션 안 따름) | GH-I-08 | 단위 | ✅ |
+| 채팅 `folder_create({ github })`: 같은 가져오기, 이름 · 설명은 저장소의 것, 다른 곳은 거절 | 설계(채팅에서도) | GH-I-10 | 단위 | ✅ |
+| 놓은 폴더가 GitHub 사본(`.git/config` 원격)이면 확인 창에 「GitHub 주소로 가져오기」 → 「새 폴더」에 그 주소와 카드 | 설계(놓기와 잇기) | F-GH-08 | feature | ✅ |
+| 어두운 테마 1280 · 휴대폰 390(밝은 · 어두운): 카드 · 띠가 화면 안, 가로로 넘치지 않음 | 조정자 지시(1280 · 390) | F-GH-06 · F-GH-07 | feature | ✅ |
+| 진짜 github.com 의 공개 저장소에서 받기 | 시연 | — (시연 영상에서 손으로, 시험은 대역만) | — | ◐ |
+| 진짜 github.com 의 비공개 저장소 · GitHub Enterprise | — | — (사람의 토큰 필요) | — | ✗ |
+
+화면 증거: `openspec/specs/folder-from-github/e2e/results/gh01-*` ~ `gh08-*`. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 9개).
