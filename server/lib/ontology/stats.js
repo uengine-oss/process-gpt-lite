@@ -306,7 +306,7 @@ export function bandOf(values, acceptBar = START.acceptBar) {
   if (values.accuracy.top1 >= acceptBar) return 'paved'
   return 'open'
 }
-export const BAND_KO = { paved: '굳은 길', open: '열린 일', watch: '지켜보기' }
+export const BAND_KO = { paved: '굳은 길', open: '열린 일', watch: '지켜보기', project: '프로젝트에서' }
 
 // A learned condition for an XOR split (design §2.5 「조건 글 쓰기」): rows [{x: number, y: branch}] → the threshold on x
 // that best tells the two most common branches apart. Kept only when, predicting each case from the others

@@ -361,6 +361,12 @@ export const triggerOf = ({ kind = 'manual', subject = '', from = '', customer =
 // go to the engine as its role mappings (engine.js startProcess roles).
 export async function startCase(me, { procKey, entry, subject = '', body = '', from = '', customer = '', odds = null, kind = 'manual', file = null, validAt, engine, picks = [] }) {
   if (!ontologyEnabled()) throw err(503, 'Ontological DB 가 연결되지 않았어요.')
+  // (a process that does not start now — one sent from a project before an administrator adopts it, one at 관찰: events.js notStartable — is
+  // refused here too, whatever asked: a card made before it changed, a request straight to the route)
+  const [b] = await cypher('MATCH (b:Process {key:$key}) RETURN b.key AS key, b.name AS name, b.status AS status, b.band AS band', { key: procKey })
+  const { notStartable } = await import('./events.js')
+  const why = notStartable(b)
+  if (why) throw err(409, why)
   const M = await import('./mapengine.js')
   if ((engine || (await M.engineOf()).engine) === 'map') return M.startMapCase(me, { procKey, entry, subject, body, from, customer, odds, kind, file, picks })
   const starterRole = await roleOfPerson(me.id)

@@ -203,7 +203,7 @@ export async function fireTimer(s) {
   const key = s.params?.onto_event
   const [e] = await cypher('MATCH (e:Event {key:$key}) RETURN e.status AS status, e.name AS name', { key })
   if (!e || e.status !== 'active') return { ok: true, changed: false, summary: `타이머가 ${e ? '멈춰' : '지워져'} 있어 시작하지 않았어요.` }
-  const [t] = await cypher('MATCH (b:Process)-[:STARTS_ON]->(e:Event {key:$key})-[r:TRIGGERS]->(x:Task) WHERE r.status = $active RETURN b.key AS proc, b.name AS name, b.status AS status, x.key AS entry',
+  const [t] = await cypher('MATCH (b:Process)-[:STARTS_ON]->(e:Event {key:$key})-[r:TRIGGERS]->(x:Task) WHERE r.status = $active RETURN b.key AS proc, b.name AS name, b.status AS status, b.band AS band, x.key AS entry',
     { key, active: 'active' })
   if (!t) return { ok: true, changed: false, summary: '타이머가 시작할 프로세스가 없어요.' }
   await cypher('MATCH (e:Event {key:$key}) SET e.n = e.n + 1 RETURN e.key AS key', { key }, { actor: 'timer', reason: '타이머 울림' }).catch(() => [])
@@ -221,11 +221,13 @@ export async function fireTimer(s) {
     await listOwn(s.user_id, own, subject, `「${t.name}」을 「${t.entry}」부터 시작했어요.`).catch(() => {})
     return { ok: true, changed: true, summary: `「${t.name}」을 「${t.entry}」부터 시작했어요.`, caseId: r.caseId }
   }
-  if (t.status === 'suggested') {
+  // (a 제안 process sent from a project is inert until an admin adopts it — events.js inertProcess)
+  if (t.status === 'suggested' && t.band !== 'project') {
     await addMessage(s.user_id, thread.id, 'agent', 'onto-entry', { state: 'ask', source: 'timer', when: e.name, suggest: true, mail: { from: '', subject, text: '' }, customer: '', choice: { ...choice, suggest: true, ask: true }, ...aside(own, { named: true }) })
     await listOwn(s.user_id, own, subject, `「${t.name}」을 시작할지 물었어요(제안 단계).`).catch(() => {})
     return { ok: true, changed: true, summary: `「${t.name}」을 시작할지 물었어요(제안 단계).` }
   }
+  if (t.status === 'suggested') return { ok: true, changed: false, summary: `「${t.name}」은 프로젝트에서 보낸 제안이라 관리자가 채택하기 전에는 시작하지 않아요.` }
   return { ok: true, changed: false, summary: `「${t.name}」은 관찰 단계라 시작하지 않았어요.` }
 }
 

@@ -375,8 +375,17 @@ export async function routeMailCards(userId, mail, cards = [], deps = {}) {
   const startCase = deps.start || (await import('./ontology/run.js')).startCase
   const started = []
   for (const m of start) {
-    const c = await startCase({ id: userId, email: p.email }, { procKey: m.proc, entry: m.choice.task, subject: ev.subject, body: ev.text, from: ev.from,
-      customer: nameOf(ev.from) || L('고객', 'Customer'), odds: m.choice, kind: 'mail' })
+    // (a process that may not start now — set to 관찰, or one sent from a project, since the map was read: 409 — is passed over; the
+    // others still start)
+    let c
+    try {
+      c = await startCase({ id: userId, email: p.email }, { procKey: m.proc, entry: m.choice.task, subject: ev.subject, body: ev.text, from: ev.from,
+        customer: nameOf(ev.from) || L('고객', 'Customer'), odds: m.choice, kind: 'mail' })
+    } catch (e) {
+      if (e?.status !== 409) throw e
+      console.warn('[mail flow] not started:', m.proc, e.message)
+      continue
+    }
     const inst = { instId: c.instId, caseId: c.caseId || null, name: c.instName || m.name, proc: m.proc, procName: m.name, via: 'auto' }
     // the cards belong to the first; a second process the same mail started gets its own conversation, Home card and work folder
     if (!started.length) await linkCards(userId, cards[0], inst, { mail: ev, task: m.choice.task, notify: true })
