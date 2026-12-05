@@ -3,7 +3,7 @@
 열어 둔 문서에서 바로 고치기 · 고른 부분을 칩으로 AI 에 전달.
 
 - PR:
-  - https://github.com/uengine-oss/process-gpt-lite/pull/223 (feat/open-doc-live-edit-selection, 병합 전)
+  - https://github.com/uengine-oss/process-gpt-lite/pull/223 (feat/open-doc-live-edit-selection, 2026-12-05 PO accept → 병합 · archive)
   - office-host https://github.com/uengine-oss/process-gpt-office-host/pull/6 (함께 감)
 - 요청: 2026-12-05 화면 녹화(93초). 자세한 내용은 `proposal.md`.
 
