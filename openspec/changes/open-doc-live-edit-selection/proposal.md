@@ -9,7 +9,7 @@
 >    사용자 말: 「이렇게 선택을 하면, 이 선택된게 여기 칩에 나타나줘야 이게 여기를 내가 선택하고 있다고 하면 볼텐데」 · 「선택했을때 선택에 대한 멘션이 … 이게 지금 전달이 안되는것 같아요」
 
 - 받은 때: 2026-12-05 20:33 · 받은 곳: 화면 녹화(채팅 방)
-- 첨부: 화면 기록 2026-12-05 오후 8.15.35.mov(사용자 데스크톱)
+- 첨부: [화면 기록 2026-12-05 오후 8.15.35.mov](https://drive.google.com/file/d/1NAMZVFQXpcHA4k5cfgtmnllA4_S0onNS/view) · 첨부 폴더 https://drive.google.com/drive/folders/1P4mcjQgnuzViVwDpCWdqtTa2mg2Hxjqy (구글 드라이브, uengine.org 만 열람)
 
 ## Why
 
