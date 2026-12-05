@@ -40,7 +40,7 @@ import { mountCraft, craftStatus } from './mcp/craft.js'
 import { mountOffice } from './mcp/office.js'
 import { agentTools, shape, none } from './lib/agentTools.js'
 import { commitEdit } from './lib/team/worktree.js'
-import { craftLiveRoutes, attachCraftLive } from './lib/craftLive.js'
+import { craftLiveRoutes, attachCraftLive, openDocOf } from './lib/craftLive.js'
 import { mountFolders } from './mcp/folders.js'
 import { folderRoutes } from './routes/folders.js'
 import { filingRoutes } from './routes/filing.js'
@@ -734,6 +734,26 @@ app.post('/api/threads/:id/rule/confirm', auth, async (req, res) => {
       .catch((e) => console.warn('[project-plan] rule replaced', e.message))
   }
   res.json({ ok: true, choice })
+})
+// 「지금 반영하기」 on a 「원칙에 넣었어요」 chip (lib/projectNote.js offerApply — words kept as a principle only, with a document open or an
+// output just made): the chip is taken once (claimApply — 409 when pressed already, here or on another server) and its message's words run
+// once as a request of their own (runTurn again — the room's judge is not asked again), on the document open now or the one open when they
+// were said. A run that cannot start gives the button back.
+app.post('/api/threads/:id/note/apply', auth, async (req, res) => {
+  const PN = await import('./lib/projectNote.js')
+  const threadId = req.params.id
+  const chipId = String(req.body?.chipId || '')
+  let got
+  try { got = await PN.claimApply(req.user.id, threadId, chipId) } catch (e) {
+    if (!e.status) console.warn('[project-plan] apply', e.message)
+    return res.status(e.status || 500).json({ error: e.message })
+  }
+  // (the document open in the page's editor now, else the one open when the words were said — both read as the page's: lib/craftLive.js)
+  const now = openDocOf(req.body?.openDoc)
+  const openDoc = now ? req.body.openDoc : got.doc ? { app: 'ieumoffice', ...got.doc } : null
+  runTurn({ user: req.user, session: req.session, threadId, text: got.said, again: true, fresh: true, ...(openDoc ? { openDoc } : {}) })
+    .catch((e) => { console.warn('[project-plan] apply turn', e.message); PN.releaseApply(req.user.id, threadId, chipId).catch(() => {}) })
+  res.json({ ok: true, chip: got.chip })
 })
 app.get('/api/threads/:id/messages', auth, async (req, res) => {
   const t = await getThread(req.user.id, req.params.id)
