@@ -3,7 +3,10 @@
 import { config } from '../config.js'
 import { chat } from './llm.js'
 import { q } from './supa.js'
-import { addMessage, history, getThread, setThreadStatus } from './store.js'
+import { addMessage, history, setThreadStatus } from './store.js'
+// (the room a turn runs in: the owner's, or a project the person is an accepted member of — their turn runs as them in it; the chat stays
+// its owner's: lib/projectMembers.js)
+import { turnThread as getThread, membersNote } from './projectMembers.js'
 import { runBrowserTask, runningIn, waitingIn, activeIn, activeAllIn, answerWaiting, steer as steerBrowser } from './browser.js'
 import * as BQ from './browserQueue.js'
 import * as AB from './agentBrowser.js'
@@ -56,7 +59,7 @@ import * as TF from './folders/threadFolders.js'
 import * as PT from './projectTopics.js'
 import * as RC from './routeContexts.js'
 import * as RO from './roomOutputs.js'
-import { ownsConversation, ownExcerpt } from './ownConversations.js'
+import { ownsConversation, ownExcerpt, projectOfConversation, closedToChat } from './ownConversations.js'
 import { resolveProcess, brief as improveBrief } from './improve/service.js'
 import { L, isEn, locale, langInstruction, langOf, withLang, wordless } from './lang.js'
 import { sendMail, demoFiles } from './scenarios/mail.js'
@@ -75,9 +78,11 @@ import * as CP from './chatProject.js'
 import { oddsOf, TURN_ODDS_MS } from './decide.js'
 
 // Files attached to the turn being handled, picked up by the deepagents call that answers it.
-const attached = new Map() // threadId -> [{name, path, url, type, size}]
+// (both kept per person and room — slot: in a project several people share, one person's files or view never go with another's turn)
+const slot = (userId, threadId) => `${userId}:${threadId}`
+const attached = new Map() // slot -> [{name, path, url, type, size}]
 // A turn sent from inside one conversation's view goes to that conversation, not to the router.
-const pinned = new Map() // threadId -> {conversationId, title}
+const pinned = new Map() // slot -> {conversationId, title}
 
 const ROUTER_TOOLS = [
   {
@@ -240,6 +245,24 @@ const ROUTER_TOOLS = [
   {
     type: 'function',
     function: {
+      // 프로젝트에 사람 초대 (lib/projectMembers.js — 2026-12-04 녹화: 「이 프로젝트는 나 혼자 소유하는게 아니라 여러 사람이 하는거지」, and the agent
+      // answered an invite request by describing a 「참여자 메뉴」 that does not exist)
+      name: 'invite_to_project',
+      description: 'Invite teammates into this project (or a project the person names) so they take part in its room with the person — see the same conversation and give work to the same AI: «문태오님을 이 프로젝트에 초대해 줘», «팀장님도 이 프로젝트에 같이 하자고 불러 줘», «add Taeo to the onboarding project». Each invited person gets a notice and joins only after they accept. NOT for telling a teammate about something (notify_member), not for handing work over to someone (넘기기 · 인계), and not for sharing one answer or file. There is no members menu or sharing screen to point to: this tool is how it is done.',
+      parameters: {
+        type: 'object',
+        properties: {
+          people: { type: 'array', items: { type: 'string' }, description: 'The people to invite, each as the person said them — a name or an e-mail, without titles (팀장님 → the name if said, else as said)' },
+          project: { type: 'string', description: 'The project name the person said, exactly as they said it — empty for this project' },
+          ack: { type: 'string', description: '해요체 한 문장: 초대를 보낸다고, 받는 사람이 수락해야 함께한다고(이미 함께한다고 말하지 말 것)' },
+        },
+        required: ['people', 'ack'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       // 채팅으로 가드레일 바꾸기 (lib/guardrailChat.js — 2026-12-02: 「관리자는 채팅으로도 가드레일 설정을 할 수 있다」): a confirm card, nothing
       // changes before 「바꾸기」; anyone not an administrator is told so
       name: 'change_guardrail',
@@ -296,11 +319,25 @@ first person ("I'll…"), no preamble. Write every tool argument a person will r
 // (a browser task's result keeps its message short — the whole account is content.detail: the turns after it read that, not the short
 // line; never its click log, content.did — 2026-11-25 review)
 export const historyText = (r) => (r.role !== 'user' && r.content?.detail ? String(r.content.detail) : r.content?.text || '')
-function toLlmHistory(rows) {
-  return rows.filter((r) => r.kind === 'text' || r.kind === 'doc' || r.kind === 'followup').map((r) => ({
-    role: r.role === 'user' ? 'user' : 'assistant',
-    content: historyText(r),
-  }))
+// In a project several people share (lib/projectMembers.js), a person's line is the words of whoever wrote it (content.by — a line without
+// one is the owner's, written before anyone joined): the lines of anyone but the one asking now (actor) are labelled with their name, as
+// words written in the room, not as this person's own turns. names: {id: name} for lines that carry no name (the owner's)
+export const senderOf = (r, owner = null) => String(r?.content?.by?.id || owner || '')
+function toLlmHistory(rows, { actor = null, owner = null, names = {} } = {}) {
+  return rows.filter((r) => r.kind === 'text' || r.kind === 'doc' || r.kind === 'followup').map((r) => {
+    const content = historyText(r)
+    if (r.role !== 'user') return { role: 'assistant', content }
+    const from = actor ? senderOf(r, owner) : ''
+    if (!from || from === String(actor)) return { role: 'user', content }
+    const name = r.content?.by?.name || names[from] || L('다른 사람', 'someone else')
+    return { role: 'user', content: L(`(${name} 님이 이 방에 쓴 말 — 지금 요청하는 사람의 말이 아님) ${content}`, `(${name} wrote this in the room — not the words of the person asking now) ${content}`) }
+  })
+}
+// the names of a shared project's people, for the lines that carry none (the owner's): {id: name}
+const roomNames = async (room) => {
+  if (room?.kind !== 'project') return {}
+  const p = await import('./people.js').then((m) => m.person(room.user_id)).catch(() => null)
+  return { [String(room.user_id)]: p?.name || '' }
 }
 
 // A message's place in line, from the moment it comes in (lib/turns.js): the agent turn it leads to
@@ -338,9 +375,11 @@ export function runTurn(args) {
       if (!e?.turnStopped) throw e
       state = 'stopped'
       // what this message left for its agent turn is not picked up by the next message (review 11-25 #5)
-      attached.delete(args.threadId)
-      pinned.delete(args.threadId)
+      attached.delete(slot(args.user.id, args.threadId))
+      pinned.delete(slot(args.user.id, args.threadId))
       console.log(`[turn] stopped before a handler started thread=${String(args.threadId).slice(0, 8)}`)
+      // (stopped because its person is out of the room — lib/turns.js dropPerson: nothing of theirs is written there)
+      if (turn.gone) return null
       return await addMessage(args.user.id, args.threadId, 'agent', 'text', { text: `(${stoppedText()})`, stopped: true, ...TP.saved(turn, 'stopped') })
     } finally {
       TP.end(turn, state)
@@ -415,13 +454,18 @@ function runBrowser({ user, session, threadId, goal, startUrl, skill, files = []
   const conv = st?.turn?.conv && !String(st.turn.conv).startsWith('none:') ? String(st.turn.conv) : null
   runBrowserTask({ userId, threadId, goal, startUrl, files, skill, own, queue, background, ...(conv ? { conv } : {}), ...(words ? { said: words } : {}), ...(st?.after ? { after: st.after.taskId } : {}), ...(where ? { where } : {}) })
     .then((r) => postBrowserResult(userId, threadId, r))
-    .catch((e) => { console.warn('[browser]', e.message); addMessage(userId, threadId, 'agent', 'text', { text: L('브라우저 작업을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.', "I couldn't start the browser task. Please try again in a moment."), failed: true }) })
+    .catch(async (e) => {
+      console.warn('[browser]', e.message)
+      if (await getThread(userId, threadId).catch(() => null)) await addMessage(userId, threadId, 'agent', 'text', { text: L('브라우저 작업을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.', "I couldn't start the browser task. Please try again in a moment."), failed: true }).catch(() => {})
+    })
 }
 // A browser task's result in the chat: a line or two (brief), with what it did step by step and the whole account folded under
 // 「자세히」 (did · detail — the screen's Message.vue). The text the agents read back later stays short (2026-11-25 recording).
-export function postBrowserResult(userId, threadId, r) {
+export async function postBrowserResult(userId, threadId, r) {
   const text = String(r?.brief || r?.summary || '').trim()
   if (!text) return null
+  // (a room the person can no longer reach — a shared project they are out of — gets nothing of their task's: lib/projectMembers.js)
+  if (!(await getThread(userId, threadId).catch(() => null))) { console.warn(`[browser] result not posted: not a room of this person's thread=${String(threadId).slice(0, 8)}`); return null }
   return addMessage(userId, threadId, 'agent', 'text', { text, ...(r.taskId ? { taskId: r.taskId } : {}), ...(r.did?.length ? { did: r.did } : {}),
     ...(r.detail ? { detail: r.detail } : {}), ...(r.refused?.length ? { refused: r.refused } : {}) })
 }
@@ -502,7 +546,7 @@ async function retryTurn({ user, session, threadId, text, context = '', onDelta,
   const pin = conv && !conv.startsWith('none:') ? { conversationId: conv, title: '' } : null
   // (the page's conversation this message came with is not left behind for the next message when the card's own is given — as the reply
   // buttons' path does)
-  if (pin) pinned.delete(threadId)
+  if (pin) pinned.delete(slot(user.id, threadId))
   return delegate({ user, session, threadId, text: [text, context, note].filter(Boolean).join('\n\n'), onDelta, ...(pin ? { pin } : {}) })
 }
 // Words for a browser task of this person in this room: the one under way takes them as steering; else the one that just ended goes
@@ -646,15 +690,24 @@ export function storageNamer(files = []) {
 // that agent turn was in (known here, not from the page)
 async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null }) {
   const userId = user.id
+  // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
+  // theirs — not their line, not a router's reading: a server-started turn (a handback, a queued follow-up, a habit's routine) reaches here
+  // without the route's check (lib/projectMembers.js turnThread)
+  const room0 = await getThread(userId, threadId).catch(() => null)
+  if (!room0) {
+    console.warn(`[turn] not a room of this person's: thread=${String(threadId || '').slice(0, 8)} user=${String(userId).slice(0, 8)}`)
+    return null
+  }
   // (the page's own context — an instance page's, a mention's — or its open document came with the message: a resumed run would not get
   // them, so such a message is never an answer that resumes one — lib/hitlResume.js eligible)
   const fromPage = !!String(context ?? '').trim() || !!openDoc
-  // (only a conversation of this person's — an id from the page is never taken on its word: review 11-25 #1)
-  const mine = conversation?.id ? await ownsConversation(userId, conversation.id).catch(() => null) : null
+  // (only a conversation of this person's — an id from the page is never taken on its word: review 11-25 #1; and only one of this room's —
+  // a project's conversation is taken only in that project's room, never by a chat: lib/ownConversations.js)
+  const mine = conversation?.id ? await ownsConversation(userId, conversation.id, { threadId }).catch(() => null) : null
   if (conversation?.id && !mine) console.warn(`[turn] conversation from the page is not this person's — not taken user=${userId.slice(0, 8)}`)
   const minePin = mine ? { conversationId: String(conversation.id), title: String(conversation.title || ''), ...(mine.kind ? { kind: mine.kind } : {}) } : null
-  if (minePin) pinned.set(threadId, minePin)
-  else if (handback?.conv) pinned.set(threadId, { conversationId: String(handback.conv), title: String(handback.title || '') })
+  if (minePin) pinned.set(slot(userId, threadId), minePin)
+  else if (handback?.conv) pinned.set(slot(userId, threadId), { conversationId: String(handback.conv), title: String(handback.title || '') })
   // a key or a workspace path is only ever this person's own upload (lib/attachments.js); the page could send any other
   // (and the address itself: what the page sends is cut to the person's own uploads at the route — lib/attachments.js pageFiles —
   // before it gets here; the server's own callers — a teammate's shared copies — pass their files as they made them)
@@ -690,7 +743,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   const th = conversation?.id ? await getThread(userId, threadId) : null
   const topicConv = th?.kind === 'project' && await PT.isTopic(userId, th, conversation.id).catch(() => false) ? String(conversation.id) : null
   // a project room (its plan, its judge — lib/projectNote.js, lib/roomRules.js); a turn a habit started is not the person's words there
-  const project = !habitId && (th || await getThread(userId, threadId).catch(() => null))?.kind === 'project'
+  const roomOf = th || room0
+  const project = !habitId && roomOf?.kind === 'project'
   // fresh: 「이미 한 요청」 카드에서 「그래도 새로 하기」(또는 허락 뒤 다시 답하기) — 같은 요청 알아보기를 건너뛴다
   // (run again: the message already in the chat with these words — typedBy: Lite marked it as the person's own typed words, content.typed;
   // words that are not such a message — a habit offer's action the person accepted, say — find none)
@@ -731,7 +785,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // no longer waits (answered since, another question after it, the plan guard's question) goes the usual way — and resumes nothing: its
   // words were the answer to that card, never to a newer question (stale).
   const card = answers && !again && !composed && !habitId && !files.length && !pointed?.shown?.length && !fromPage
-    ? await HR.askCard({ threadId, cardId: String(answers), except: said.id }).catch((e) => { console.warn('[hitl] card', e.message); return null }) : null
+    ? await HR.askCard({ threadId, cardId: String(answers), except: said.id, by: userId }).catch((e) => { console.warn('[hitl] card', e.message); return null }) : null
   if (answers && !card) {
     if (store) store.staleTap = true
     console.log(`[hitl] reply to card ${String(answers).slice(0, 8)}: it no longer waits — goes as a message of its own, resumes nothing thread=${String(threadId).slice(0, 8)}`)
@@ -739,7 +793,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   if (card) {
     // (the card's conversation goes to delegate as this turn's own pin — never through the thread's shared map, where another message of the
     // thread could take it while this one is on its way; the page's conversation set there above is this message's, so it goes)
-    if (minePin && pinned.get(threadId) === minePin) pinned.delete(threadId)
+    if (minePin && pinned.get(slot(userId, threadId)) === minePin) pinned.delete(slot(userId, threadId))
     const same = minePin?.conversationId === card.conv ? minePin : null
     if (store) { store.answers = card; store.fresh = true }
     console.log(`[hitl] reply to card ${card.id.slice(0, 8)} → its conversation ${card.conv.slice(0, 12)} thread=${String(threadId).slice(0, 8)}`)
@@ -770,7 +824,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // from here it is the turn the card's button runs; the person's own words stay in the chat
       text = ans.accept.action
       files = (ans.accept.files || []).filter((f) => f?.url).slice(0, 10)
-      if (ans.accept.conversation?.id) pinned.set(threadId, { conversationId: String(ans.accept.conversation.id), title: String(ans.accept.conversation.title || '') })
+      if (ans.accept.conversation?.id) pinned.set(slot(userId, threadId), { conversationId: String(ans.accept.conversation.id), title: String(ans.accept.conversation.title || '') })
       context = [context, L('(비서가 물은 일을 사용자가 수락했습니다)', '(The person accepted what the assistant asked)')].filter(Boolean).join('\n\n')
       // (accepting a habit's offer is not an answer to the agent's question — lib/hitlResume.js eligible)
       if (store) { store.fresh = true; store.said = text; store.habitId = ans.accept.habitId; store.accepted = true }
@@ -853,7 +907,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       if (store) store.fileEvent = true
       import('./ontology/events.js').then((m) => m.onFile({ user, threadId, files, said: text })).catch((e) => console.warn('[ontology] file event', e.message))
     }
-    attached.set(threadId, files)
+    attached.set(slot(userId, threadId), files)
     // the router only needs to know there are files; a question about them is the agent's job
     context = [context, L(`(첨부: ${files.map((f) => f.name).join(', ')})`, `(attached: ${files.map((f) => f.name).join(', ')})`)].filter(Boolean).join('\n\n')
   }
@@ -861,7 +915,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // it may set what this room does with the links and files put in it (set_rule), or be one of those (run_rule).
   // (recording 2026-11-21: the rule's first sentence went down a shortcut to the agent first and came back as
   // "PowerPoint 를 만든다") A reply to a process draft the room is waiting on is that draft's, not the room's.
-  const room = project
+  // (a member's message — a project others invited them into — is not read by the room's judge: the room's rule and plan are its owner's
+  // to set; the member's words go on as any request — lib/projectMembers.js)
+  const room = project && !roomOf?.member
   // (「① … 마저 끝내고 → ② …」 decided above: the rest of this message is ②, not the room's rule or words for a task — 2026-11-25 review)
   if (room && !again && !composed && !store?.after && !generationPending(threadId)) {
     // 프로젝트 계획(lib/projectNote.js): the judge reads the plan's purpose and what it keeps to with the rule; a project with no plan has one
@@ -896,7 +952,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // (words that also answer the agent's question waiting in this room go on to the agent after the plan, and the work goes on from where
       // it asked — never by their wording: a question of the agent is waiting there, by the same bounds as a reply to it (lib/hitlResume.js).
       // 2026-11-29 녹화 07:47: the answer to 「이 교육 프로젝트 관련 파일이 보이지 않아요. 어떻게 할까요?」 went into the plan and the work stopped)
-      const answering = !(files.length > 0 || hasLink(text)) ? await HR.anyWaiting(threadId, { except: said.id }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
+      const answering = !(files.length > 0 || hasLink(text)) ? await HR.anyWaiting(threadId, { except: said.id, by: userId }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
       const carries = files.length > 0 || hasLink(text) || answering
       if (!carries) noAgentTurn({ kind: 'action', label: L('원칙에 넣기', 'Into the principles') })
       const r = await PN.addFromMessage({ user, threadId, text, fromId: said.id }).catch((e) => { console.warn('[project-plan] add', e.message); return null })
@@ -964,7 +1020,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // before the router are skipped — the router reads the plan and picks between them; a structural condition, not a reading of the words)
   // (only for a bare link or file: 「내일 일정 알려줘」 in such a project still goes the usual way — review PR #105 #9)
   const planTools = bare ? PN.planSkills(planRow?.note) : []
-  const hist = toLlmHistory(await history(threadId, 12))
+  const hist = toLlmHistory(await history(threadId, 12), roomOf?.kind === 'project' ? { actor: userId, owner: roomOf.user_id, names: await roomNames(roomOf) } : {})
   if (context) hist[hist.length - 1] = { role: 'user', content: `${text}\n\n${context}` }
   const now = new Date().toLocaleString(locale(), { timeZone: 'Asia/Seoul' })
 
@@ -1080,7 +1136,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   })
   checkpoint(store?.turn)
   if (about) {
-    if (about.conv) pinned.set(threadId, { conversationId: about.conv, title: about.title })
+    if (about.conv) pinned.set(slot(userId, threadId), { conversationId: about.conv, title: about.title })
     // the same words about a new result are new work, not 「이미 한 요청」
     if (store) store.fresh = true
     return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
@@ -1188,8 +1244,15 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // the excerpt's labels are in the teammate's language (they read it), the excerpt itself as it was said
       const theirs = await langOf(member.id).catch(() => 'ko')
       const T = (ko, en) => (theirs === 'en' ? en : ko)
+      // (each person's line under its real sender's name — a shared project's lines carry it: content.by; one without is the owner's)
+      const here = roomOf || await getThread(userId, threadId).catch(() => null)
+      const names = await roomNames(here)
+      const nameOf = (r) => {
+        const from = here?.kind === 'project' ? senderOf(r, here.user_id) : String(userId)
+        return from === String(userId) ? user.name || T('요청자', 'Requester') : r.content?.by?.name || names[from] || T('다른 사람', 'Someone else')
+      }
       const said = [...new Set(rows.filter((r, i) => ['text', 'doc'].includes(r.kind) && r.content?.text && r.content.text !== text && r.content.text !== args.ack && !pinged.has(i))
-        .slice(-3).map((r) => `${r.role === 'user' ? user.name || T('요청자', 'Requester') : T('비서', 'Assistant')}: ${r.content.text.replace(/\s+/g, ' ').slice(0, 220)}`))]
+        .slice(-3).map((r) => `${r.role === 'user' ? nameOf(r) : T('비서', 'Assistant')}: ${r.content.text.replace(/\s+/g, ' ').slice(0, 220)}`))]
       await withLang(theirs, () => notifyMember(user, member, { title: args.title, text: [args.message.replace(/[^.。!?]*이 대화[^.。!?]*[.。!?]?/g, '').replace(/[^.!?]*\bthis (conversation|chat)\b[^.!?]*[.!?]?/gi, '').trim(), said.length ? `${T('— 대화 발췌 —', '— Conversation excerpt —')}\n${said.join('\n')}` : ''].filter(Boolean).join('\n\n') }))
       await addMessage(userId, threadId, 'agent', 'chip', { icon: 'bell', text: L(`${member.name}님께 알림 보냄${member.via === 'role' ? ` · ${member.role}` : ''} · ${args.title}`, `Notified ${member.name}${member.via === 'role' ? ` · ${member.role}` : ''} · ${args.title}`) })
       break
@@ -1199,7 +1262,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       if (!config.scenarios) break
       // the policy card (and the demo outbox's note) follow in this chat; a recipient without an address is said here
       // (request: the person's own words, so a file they named is attached even when the arguments left it out)
-      await sendMail(user, { ...args, request: text }, { threadId, files: attached.get(threadId) || [] })
+      await sendMail(user, { ...args, request: text }, { threadId, files: attached.get(slot(userId, threadId)) || [] })
         .catch((e) => { if (!e.status) console.warn('[mail]', e.message); return addMessage(userId, threadId, 'agent', 'text', { text: e.status ? e.message : L('메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.', "I couldn't send the mail. Please try again in a moment.") }) })
       break
     }
@@ -1224,6 +1287,19 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
         console.warn('[conv-move] offer', e.message)
         await addMessage(userId, threadId, 'agent', 'text', { text: L('옮기기 카드를 만들지 못했어요. 대화 위의 「다른 대화 ▾」에서 「프로젝트로 옮기기」를 눌러 주세요.', "I couldn't prepare the move card. Use 「Move to a project」 under 「Other conversations ▾」 above the conversation.") })
       })
+      break
+    }
+    case 'invite_to_project': {
+      // invitations only on words the person typed themselves (as a guardrail change — lib/guardrailChat.js ownWords); names matched on the team
+      // list, several who fit asked back, nobody guessed; each invitee still accepts (lib/projectMembers.js)
+      const GC = await import('./guardrailChat.js')
+      const own = GC.ownWords({ typed, text, composed, habitId, handback, again, againTyped: !!said?.typedBy, accepted: !!store?.accepted })
+      const PMx = await import('./projectMembers.js')
+      await PMx.inviteByWords(user, { threadId, people: args.people, project: args.project, own, tag: ackTag })
+        .catch(async (e) => {
+          console.warn('[project-members] invite tool', e.message)
+          await addMessage(userId, threadId, 'agent', 'text', { text: PMx.retryInvite(), ...ackTag })
+        })
       break
     }
     case 'change_guardrail': {
@@ -1473,13 +1549,13 @@ async function folderTurn({ user, session, threadId, text, onDelta, folder }) {
   await TF.noteVariation(user, threadId, folder, work.v).catch(() => {})
   // (folder: the run's own room — the main chat does not move into it, so the next message is not
   // answered there: lib/agent.js delegate)
-  pinned.set(threadId, { conversationId: work.room, title: folder.kind === 'skill' ? L(`${folder.name} 스킬 고치기`, `Fix the ${folder.name} skill`) : L(`${folder.name} 폴더 작업`, `${folder.name} folder work`), folder: true })
+  pinned.set(slot(user.id, threadId), { conversationId: work.room, title: folder.kind === 'skill' ? L(`${folder.name} 스킬 고치기`, `Fix the ${folder.name} skill`) : L(`${folder.name} 폴더 작업`, `${folder.name} folder work`), folder: true })
   let msg
   try { msg = await delegate({ user, session, threadId, text: work.message, onDelta }) } catch (e) {
     if (!e?.turnStopped) throw e
     // stopped before the agent was called (review 11-25 #5): the variation made for it is closed as a stopped run, and the chat
     // does not stay pointed at its room
-    pinned.delete(threadId)
+    pinned.delete(slot(user.id, threadId))
     await finishChatWork({ user, folder, v: work.v, threadId, room: work.room, seeded: work.seeded, run: work.run, stopped: true }).catch((x) => console.warn('[folders] chat work', x.message))
     throw e
   }
@@ -1762,22 +1838,32 @@ async function stopTurn(t, session, why) {
   if (!ok) t.abort.abort()
   else setTimeout(() => { if (!t.finished) t.abort.abort() }, 8000).unref?.()
 }
-// (what is stopped is only ever this person's own turns — turns.running; a conversation named by the page is asked of deepagents — which
-// stops a conversation by its id alone — only when it is this person's: review 11-25 #1. With none of their turns to stop and a
-// conversation that is not theirs: refused, the route answers 404. A message of theirs still in its front stage — sent from that view,
-// its conversation not taken — is stopped all the same: design turnplan, TP-I-03)
+// (what is stopped is only ever this person's own turns — turns.running; in a project's room its owner's 멈추기 reaches every person's turn
+// there — turns.runningInThread. A conversation named by the page is asked of deepagents — which stops a conversation by its id alone —
+// only when it is this person's and this room's: review 11-25 #1, and a project's conversation only from that project's room
+// (ownsConversation with the room). With none of their turns to stop and a conversation that is not theirs: refused, the route answers
+// 404. A member of a project stops nothing by conversation: the room's conversation may be answering someone else. A message of theirs still
+// in its front stage — sent from that view, its conversation not taken — is stopped all the same: design turnplan, TP-I-03)
 export async function stopTurns({ user, session, threadId, conversation }) {
-  const theirs = !conversation || !!(await ownsConversation(user.id, conversation).catch(() => null))
-  const list = turns.toStop(turns.running({ userId: user.id, threadId, conv: conversation || null }))
+  const room = await getThread(user.id, threadId).catch(() => null)
+  const theirs = !conversation || !!(await ownsConversation(user.id, conversation, { threadId }).catch(() => null))
+  const ownerOfProject = room?.kind === 'project' && !room.member
+  const conv = conversation || null
+  const list = turns.toStop(ownerOfProject ? turns.runningInThread({ threadId, conv }) : turns.running({ userId: user.id, threadId, conv }))
   for (const t of list) await stopTurn(t, session)
   if (!list.length && !theirs) return { stopped: 0, refused: true, waiting: turns.waiting({ userId: user.id, threadId }).length }
   if (!list.length) {
-    const thread = await getThread(user.id, threadId)
-    const conv = conversation || thread?.conversation_id
+    // (a member of a shared project stops only their own turns: the room's conversation may be answering someone else's — lib/projectMembers.js)
+    if (!room || room.member) return { stopped: 0, waiting: turns.waiting({ userId: user.id, threadId }).length }
+    const asked = conversation || room.conversation_id
+    // (the room's own conversation as it stands: never one that is some project's but not this room — a chat left standing in one)
+    // (not known just now — the database did not answer: taken as elsewhere, nothing is asked to stop)
+    const elsewhere = asked ? await projectOfConversation(asked).catch(() => ({ threadId: null, unknown: true })) : null
+    if (elsewhere && elsewhere.threadId !== String(room.id)) return { stopped: 0, refused: !!conversation, waiting: turns.waiting({ userId: user.id, threadId }).length }
     // (no turn here — Lite started again while the agent's run went on: the browser tasks that run started on the person's request stop
     // too, and the request counts as answered, so its next call only reads — lib/agentBrowser.js stopRequests)
     await AB.stopRequests({ userId: user.id, threadId, conv: conversation || null }).catch((e) => console.warn('[turn] stop requests', e.message))
-    const ok = await askStop(session, conv)
+    const ok = await askStop(session, asked)
     await setThreadStatus(user.id, threadId, null)
     return { stopped: ok ? 1 : 0, waiting: turns.waiting({ userId: user.id, threadId }).length }
   }
@@ -1816,18 +1902,46 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     return addMessage(user.id, threadId, 'agent', 'text', { text: order })
   }
   let thread = await getThread(user.id, threadId)
+  // a room this person can no longer reach (a shared project they left or were taken out of — a schedule of theirs that reported there, a
+  // job started before) is not written into, nor its conversation taken (lib/projectMembers.js turnThread)
+  if (!thread) {
+    console.warn(`[delegate] not a room of this person's: thread=${String(threadId || '').slice(0, 8)} user=${String(user.id).slice(0, 8)}`)
+    return null
+  }
+  // a member's turn in a project whose shared folder is not open to them (their own folder role): the room's conversations hold that
+  // folder's working copy, so the turn does not go to the agent at all — the room says why (lib/folders/threadFolders.js closedTo). (narrow:
+  // a job of its own conversation with no folder work — fillDocTurn)
+  if (thread.member && !narrow) {
+    const shut = await TF.closedTo(user, thread)
+    if (shut) {
+      console.warn(`[delegate] a member's turn not sent: the project's folder is not open to them thread=${String(threadId).slice(0, 8)} user=${String(user.id).slice(0, 8)}`)
+      noAgentTurn({ kind: 'action', label: L('폴더 권한 없음', 'No folder access') })
+      return addMessage(user.id, threadId, 'agent', 'text', { text: TF.closedTurnText(shut, user.name || ''), folderClosed: true, silent })
+    }
+  }
   // a main chat left standing in a shared folder's run room (as folder turns used to leave it) does
   // not answer the next message there
   if (thread?.kind === 'chat' && thread.conversation_id && await isFolderRoom(thread.conversation_id).catch(() => false)) {
     await q('update pro_threads set conversation_id=null where id=$1 and conversation_id=$2', [threadId, thread.conversation_id])
     thread = { ...thread, conversation_id: null }
   }
-  const uploads = handed || attached.get(threadId) || []
-  if (!handed) attached.delete(threadId)
+  // nor one standing in a project's own conversation or another person's project's sub-topic (lib/ownConversations.js closedToChat)
+  if (thread && thread.kind !== 'project' && thread.conversation_id && await closedToChat(user.id, thread.conversation_id)) {
+    await q('update pro_threads set conversation_id=null where id=$1 and conversation_id=$2', [threadId, thread.conversation_id])
+    thread = { ...thread, conversation_id: null }
+  }
+  const uploads = handed || attached.get(slot(user.id, threadId)) || []
+  if (!handed) attached.delete(slot(user.id, threadId))
   // (kind: what a conversation of its own is — a scheduled task's, the briefs' — lib/ownConversations.js)
   // (agent: the deepagents conversation when it is not the listed one — a scheduled task's runs, whose history starts afresh every few runs)
-  let pin = given?.conversationId ? { conversationId: String(given.conversationId), title: String(given.title || ''), ...(given.kind ? { kind: String(given.kind) } : {}), ...(given.agent ? { agent: String(given.agent) } : {}) } : pinned.get(threadId)
-  if (!given?.conversationId) pinned.delete(threadId)
+  let pin = given?.conversationId ? { conversationId: String(given.conversationId), title: String(given.title || ''), ...(given.kind ? { kind: String(given.kind) } : {}), ...(given.agent ? { agent: String(given.agent) } : {}) } : pinned.get(slot(user.id, threadId))
+  if (!given?.conversationId) pinned.delete(slot(user.id, threadId))
+  // a chat (any room but a project) never goes on in a project's own conversation — whoever's project — nor in a sub-topic of another
+  // person's project, from whatever pin (lib/ownConversations.js closedToChat)
+  if (pin && !pin.folder && thread?.kind !== 'project' && await closedToChat(user.id, pin.conversationId)) {
+    console.warn(`[delegate] a project's conversation is not taken in a chat thread=${String(threadId).slice(0, 8)}`)
+    pin = null
+  }
   // a project's view narrowed to one of its sub-topics sends that one (lib/projectTopics.js); a conversation that is not this
   // project's is not taken (the message is classified as any other)
   if (pin && !pin.folder && !narrow && thread?.kind === 'project' && !(await PT.isTopic(user.id, thread, pin.conversationId).catch(() => false))) pin = null
@@ -1846,6 +1960,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (the document the page that sent this message has open — not whatever this person has open on another device: review 11-25 #4)
   const open = toRoute && adopted ? store.openDoc || null : null
   const facts = toRoute ? await RC.turnFacts({ user, threadId, except: adopted ? store.userMsgId : null, open }).catch((e) => { console.warn('[delegate] route facts', e.message); return null }) : null
+  // (the conversation of a document the chat has open is taken as any other pin: never a project's own, nor another person's project's
+  // sub-topic — closedToChat)
+  if (facts?.docLink && await closedToChat(user.id, facts.docLink.conversationId)) {
+    console.warn(`[delegate] an open document's project conversation is not taken in a chat thread=${String(threadId).slice(0, 8)}`)
+    facts.docLink = null
+  }
   if (facts?.docLink) {
     pin = facts.docLink
     console.log(`[delegate] open document '${open.file}' → its conversation ${String(pin.conversationId).slice(0, 12)} (no routing)`)
@@ -1857,6 +1977,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // sent in), or a new one for work started elsewhere (schedules, team assist, missions)
   if (adopted) store.adopted = true
   const turn = adopted ? store.turn : turns.enqueue({ userId: user.id, threadId, conv: conv0 })
+  // (how this turn is stopped when its person is out of the room meanwhile — lib/turns.js dropPerson: the agent's own stop, with this
+  // turn's session)
+  turn.stopWith = () => stopTurn(turn, session)
   // (out of its front stage: a stop now reaches it once it runs, and a turn waiting its place in line goes on — lib/turns.js)
   if (adopted) { turn.front = false; TP.handler(turn, { kind: 'agent', label: L('에이전트', 'Agent') }) }
   // the POST stream's retract (an answer in progress turned out to be interim): only for the message that stream is for
@@ -1901,6 +2024,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   let topicRouted = false
   // …or not, and the message went to the project's own conversation as a fallback (no answer to a question there — runDelegated)
   let topicFellBack = false
+  // (its person is out of the room meanwhile — they left, were taken out, or the room's owner is off the team: the turn ends here, writing
+  // nothing more into it — lib/projectMembers.js, lib/turns.js dropPerson)
+  const outOfRoom = () => { console.warn(`[delegate] out of the room meanwhile — nothing written thread=${String(threadId).slice(0, 8)} user=${String(user.id).slice(0, 8)}`); return null }
+  // (read again before the turn writes its end: a member taken out on another server — whose turns there were not stopped — writes nothing)
+  const goneNow = async () => turn.gone || (!!thread?.member && !(await getThread(user.id, threadId).catch(() => null)))
   try {
     let marked = false
     const queued = async () => {
@@ -1915,11 +2043,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // …and a question of the agent's still waits in this thread (lib/hitlResume.js): which conversation this message goes to decides whether
     // it answers it, so the router is asked first and the turn goes straight there — never through the router's own stream
     const busy = routed && turns.busyThread(turn)
-    const asking = routed && !busy && answerable ? await HR.anyWaiting(threadId, { except: userMsgId }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
+    const asking = routed && !busy && answerable ? await HR.anyWaiting(threadId, { except: userMsgId, by: user.id }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
     if (busy || asking) {
       if (busy) await queued()
       const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
       thread = await getThread(user.id, threadId)
+      if (!thread || turn.gone) return outOfRoom()
       const r = await routeFirst({ user, thread, text, ahead, known: facts?.contexts })
       // (no answer from the router: the turn goes as before — through the router's stream, or straight on where it fails (openTurn) — and
       // resumes nothing: the chat standing in that conversation does not make the message its answer)
@@ -1930,6 +2059,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (topical) {
       const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
       thread = await getThread(user.id, threadId)
+      if (!thread || turn.gone) return outOfRoom()
       const r = await PT.routeProject({ user, thread, text: asked, ahead, except: userMsgId })
       if (r) {
         routing = r; preRouted = true; topicRouted = true
@@ -1948,6 +2078,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (m) emit(user.id, 'message', m)
       thread = await getThread(user.id, threadId)
     }
+    if (!thread || turn.gone) return outOfRoom()
     // replaced while it waited (replaceEarlier): it never goes to the agent
     if (turn.abort.signal.aborted) return addMessage(user.id, threadId, 'agent', 'text', { text: turn.reason || `(${stoppedText()})`, stopped: true, ...(turn.reason ? { superseded: true, replaced: true } : {}), silent, ...convTag() })
     return await runDelegated()
@@ -1957,8 +2088,20 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the main chat now stands in that conversation, so an unsure next message stays there too —
   // except a shared folder's run room: that room is one variation's work, finished with this turn
   // (an ordinary message or a Home card answered there edited the folder's checkout)
-  if (pin && !pin.folder && !background && !narrow) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, pin.conversationId])
-  if (preRouted) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, routing.conversation_id])
+  // (a project room moving to another of its conversations: the one it stood in stays filed under the project's key, as the router's own
+  // first answer keeps it — lib/projectTopics.js keepOrigin — so it is still known as this project's: lib/ownConversations.js)
+  const keepRoomOrigin = async (next) => {
+    if (thread?.kind !== 'project' || !thread.conversation_id || String(thread.conversation_id) === String(next || '')) return
+    await PT.originTopic(user.id, thread).then((o) => PT.keepOrigin(user.id, thread, o)).catch((e) => console.warn('[delegate] keep origin', e.message))
+  }
+  if (pin && !pin.folder && !background && !narrow) {
+    await keepRoomOrigin(pin.conversationId)
+    await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, pin.conversationId])
+  }
+  if (preRouted) {
+    await keepRoomOrigin(routing.conversation_id)
+    await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, routing.conversation_id])
+  }
   await setThreadStatus(user.id, threadId, 'working')
   TP.stage(turn, 'preparing')
   // tools that need no account (CADCraft) are bound once per user per server start
@@ -1996,7 +2139,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const convFor = turn.conv || pin?.conversationId || thread?.conversation_id || null
   const tapped = store?.answers || null
   let resume = answerable && !routed && !topicFellBack && convFor && !live
-    ? await HR.pendingAsk({ threadId, conv: convFor, except: userMsgId }).catch((e) => { console.warn('[hitl] pending', e.message); return null }) : null
+    ? await HR.pendingAsk({ threadId, conv: convFor, except: userMsgId, by: user.id }).catch((e) => { console.warn('[hitl] pending', e.message); return null }) : null
   // (answered from a card's buttons: that card's question only — not a newer one asked since)
   if (resume && tapped && resume.id !== tapped.id) resume = null
   if (resume && pin && !pin.folder && ['schedule', 'brief', 'mail'].includes(pin.kind) && await HR.asideSince({ threadId, conv: pin.conversationId, askId: resume.id }).catch(() => true)) {
@@ -2038,14 +2181,19 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   if (!pin?.folder && !narrow && (thread?.kind === 'project' || thread?.kind === 'chat' || thread?.kind === 'process')) {
     // (in the conversation this turn goes to — a project's sub-topic, lib/projectTopics.js — not the one the project stood in before)
     let seatNote = ''
-    projectWork = await TF.prepareProjectWork({ user, thread: turn.conv ? { ...thread, conversation_id: turn.conv } : thread }).catch((e) => { seatNote = TF.seatHint(e); console.warn('[folders] project work', e.message); return null })
+    // (a member's turn — someone else's project: the folder only with their own folder role; not open to them → nothing checked out, and the
+    // agent is told so — lib/folders/threadFolders.js folderOpenTo)
+    projectWork = await TF.prepareProjectWork({ user, thread: turn.conv ? { ...thread, conversation_id: turn.conv } : thread }).catch((e) => { seatNote = TF.seatHint(e) || TF.closedHint(e); console.warn('[folders] project work', e.message); return null })
     if (projectWork) { thread = { ...thread, conversation_id: projectWork.conv }; turn.setConv(projectWork.conv); text += projectWork.note }
     // (the project's working copy is on the person's PC or elsewhere: the turn reads, and says where it is — lib/folders/seats.js)
     else if (seatNote) text += seatNote
     else {
       const ref = await TF.linkOf(threadId).catch(() => null)
-      const hint = ref ? await TF.refHint(ref, user).catch(() => '') : ''
-      if (hint) { text += hint; console.log(`[folders] reference hint: '${ref.slug}' thread=${String(threadId).slice(0, 8)}`) }
+      // (a folder attached for reference: read only by someone who may view it)
+      const open = ref ? await TF.folderOpenTo(user, thread, ref).catch(() => false) : false
+      const hint = ref && open ? await TF.refHint(ref, user).catch(() => '') : ''
+      if (ref && !open) text += TF.closedFolderNote(ref)
+      else if (hint) { text += hint; console.log(`[folders] reference hint: '${ref.slug}' thread=${String(threadId).slice(0, 8)}`) }
     }
   }
   folderRead?.at({ conv: turn.conv || thread?.conversation_id, projectWork })
@@ -2084,7 +2232,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   } catch (e) {
     failed = true
     if (!idle.signal.aborted && !turn.abort.signal.aborted && !/fetch failed|ECONNREFUSED|deepagents \d/.test(e.message)) throw e
-    console.warn('[delegate]', turn.reason ? 'replaced by a browser task' : turn.abort.signal.aborted ? 'stopped by the user' : idle.signal.aborted ? 'agent stream idle, aborted' : e.message)
+    console.warn('[delegate]', turn.gone ? 'its person is out of the room' : turn.reason ? 'replaced by a browser task' : turn.abort.signal.aborted ? 'stopped by the user' : idle.signal.aborted ? 'agent stream idle, aborted' : e.message)
+    // (its person is out of the room: the room's status is set right — as its owner's, so the event goes to the room's people only — and
+    // nothing of theirs is written)
+    if (await goneNow()) { await setThreadStatus(String(thread?.user_id || user.id), threadId, null).catch(() => {}); return outOfRoom() }
     await setThreadStatus(user.id, threadId, idleStatus())
     if (turn.abort.signal.aborted && turn.reason) return addMessage(user.id, threadId, 'agent', 'text', { text: turn.reason, stopped: true, superseded: true, replaced: true, partial: partial.trim().slice(0, 4000), silent, ...convTag(), ...TP.saved(turn, 'stopped') })
     // (the guard stopped the run to ask — lib/planGuard.js — and the agent did not end its stream by itself: the question all the same)
@@ -2125,8 +2276,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // 프로젝트 계획(lib/projectNote.js): every turn of a project, in whichever sub-topic — a sub-topic has its own history, and the plan changes
   // (design §4.3); background — the message decides
   // (not with an answer that resumes a run: deepagents goes on from the question and does not read the message — the plan waits for the next turn)
-  const planMsg = thread?.kind === 'project' && mode !== 'skill' && !narrow && !resume ? planForAgent(turn.conv || thread?.conversation_id, await PN.noteRow(user.id, threadId).catch(() => null)) : { text: '', commit: () => {} }
-  const projectPlan = planMsg.text
+  // (the plan is the owner's: a member's turn reads the same one — lib/projectMembers.js)
+  const planMsg = thread?.kind === 'project' && mode !== 'skill' && !narrow && !resume ? planForAgent(turn.conv || thread?.conversation_id, await PN.noteRow(thread?.user_id || user.id, threadId).catch(() => null)) : { text: '', commit: () => {} }
+  // 이 프로젝트의 사람들(lib/projectMembers.js membersNote): who is in the room, and how inviting works here (a room of one too: asked to
+  // invite someone, the agent described a 「참여자 메뉴」 that does not exist — 2026-12-04 녹화)
+  const roomPeople = thread?.kind === 'project' && mode !== 'skill' && !narrow && !resume ? await membersNote(thread, { actor: user }).catch(() => '') : ''
+  const projectPlan = [planMsg.text, roomPeople].filter(Boolean).join('\n\n')
   // 이 방의 브라우저 작업(lib/projectTopics.js taskNote): what the room's tasks under way or lately ended stand at and brought back — data the
   // agent answers a question about them from (2026-12-01: 「왜 podcast 는 만들어놓고 안줘?」 answered from an older conversation's podcast)
   // (a person's own words only — not a message the server composed (a task's handback: the agent reads that task's result with
@@ -2140,7 +2295,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // here — a turn the router forwards learns it only then) and the one the person was just in. The same turns as the tasks' note
   const noteConv = turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : pin?.conversationId || null
   const outputFacts = ownWords && mode !== 'skill' && !narrow && !resume && !silent && !divider && !background
-    ? await RO.outputsNoteFor({ threadId, userId: user.id, kind: thread?.kind, conv: noteConv, except: userMsgId }) : ''
+    ? await RO.outputsNoteFor({ threadId, userId: user.id, owner: thread?.user_id ? String(thread.user_id) : user.id, kind: thread?.kind, conv: noteConv, except: userMsgId }) : ''
   // the notes the agent writes between its tool calls (the progress panel's 메모 — lib/turnPlan.js) are the person's to read: in their main
   // language, said in it (2026-12-03 production, M-1203-05: a Korean request, its notes 「Model still downloading probably.」 in English)
   const notesNote = mode !== 'skill' ? TP.notesInstruction(await mainLangOf(user.id).catch(() => null)) : ''
@@ -2272,8 +2427,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (event === 'metadata' && j.routing) {
         routing = j.routing
         turn.setConv(j.conversation_id)
-        // the thread follows the context the user is in now, so an unsure next message stays there
-        await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
+        // the thread follows the context the user is in now, so an unsure next message stays there (never into a project's conversation —
+        // the router lists only the person's own, so this is only a guard)
+        if (!(await closedToChat(user.id, j.conversation_id))) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
       } else if (event === 'metadata' && j.conversation_id) {
         turn.setConv(j.conversation_id)
         if (!thread?.conversation_id && !pin?.folder && !background && !narrow) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
@@ -2374,6 +2530,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (openTools.length) jot('tool_unanswered', { tools: openTools.map((x) => ({ tool: x.tool, open_ms: Date.now() - x.at })).slice(0, 20) })
     if (!streamOk) jot('broken', { ms: Date.now() - started, stopped: !!turn.stopped, tools: steps })
   }
+  // (its person went out of the room while it ran — lib/turns.js dropPerson: the room's status is set right, as its owner's, and nothing of
+  // theirs is written there)
+  if (await goneNow()) { await setThreadStatus(String(thread?.user_id || user.id), threadId, null).catch(() => {}); return outOfRoom() }
   await setThreadStatus(user.id, threadId, idleStatus())
   let body = `${mode === 'skill' ? all : TP.finalAnswer(hitl || doneText, segs).text}${errors}`.trim()
   const ended = cancelled || turn.stopped
@@ -2471,8 +2630,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (the agent's own question keeps what resumes its run — the run_state deepagents sent, the conversation it went to, what was asked:
   // lib/hitlResume.js; the guard's question has none — no run waits on it)
   // (a question asked again by a resumed run keeps what the person first asked and the questions answered so far, newest last)
+  // (by: whose turn asked — in a room several people share only that person's answer resumes it: lib/hitlResume.js)
   const resumeOf = hitl && !ended && asks ? HR.askResume(asks, { conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null,
-    request: resume ? resume.request : asked, qa: resume ? HR.qaAfter(resume, turn.said) : [] }) : {}
+    request: resume ? resume.request : asked, qa: resume ? HR.qaAfter(resume, turn.said) : [], by: user.id }) : {}
   const msg = await addMessage(user.id, threadId, 'agent', kind, { text: body, silent, ...(asks ? { ask: { question: asks.question, options: asks.options, ...(asks.quick ? { quick: true } : {}), ...(asks.refusal ? { refusal: asks.refusal } : {}), ...resumeOf } } : {}), ...(work.length ? { work } : {}), ...(context ? { context } : {}), ...(convNow ? { conv: convNow } : {}), ...(refer?.refer_id ? { refer_id: refer.refer_id } : {}),
     // (the question this answer resumed — lib/hitlResume.js)
     ...(resume ? { resumes: resume.id } : {}),

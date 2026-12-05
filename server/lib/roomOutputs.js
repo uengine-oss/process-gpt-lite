@@ -20,6 +20,7 @@ import { q } from './supa.js'
 import { L } from './lang.js'
 import { topicOf, convOf } from './conversations.js'
 import { LABEL, LABEL_EN } from './localAgents/agents.js'
+import { privateSeenBy } from './privateStore.js'
 
 // the agent's note: cards of the last three days (one made yesterday is still 「이 영상」 to someone back the next morning), at most five
 // lines and about a thousand characters (the note is repeated into the conversation's history every turn)
@@ -221,15 +222,18 @@ export function topicFactLine({ files = [], justIn = false, at = 0 } = {}, { now
 }
 
 // The room's messages for roomFiles: the last 400 of the person's own room, oldest first, only what the rules and the lines read
-export async function roomMessages(threadId, userId) {
+// (someone else's private card — their own mail attachment, a page their task printed, in a room shared with others: lib/privateStore.js — left out)
+// (viewer: whose view of the room — someone else's private card is not in it; the room's owner by default)
+export async function roomMessages(threadId, userId, viewer = userId) {
   if (!threadId || !userId) return []
-  return q(`select id, role, kind, created_at, jsonb_build_object('conv', content->'conv', 'context', content->'context', 'moved', content->'moved',
+  const rows = await q(`select id, role, kind, created_at, jsonb_build_object('conv', content->'conv', 'context', content->'context', 'moved', content->'moved',
               'name', content->'name', 'type', content->'type', 'path', content->'path', 'url', content->'url', 'key', content->'key',
               'private', content->'private', 'localRun', content->'localRun', 'taskId', content->'taskId', 'fromTask', content->'fromTask',
               'mailAtt', content->'mailAtt', 'gmailAtt', content->'gmailAtt', 'folder', content->'folder', 'scheduleId', content->'scheduleId',
               'mails', case when jsonb_typeof(content->'mails') = 'array' and jsonb_array_length(content->'mails') > 0 then '[true]'::jsonb end) as content
             from (select m.* from pro_messages m join pro_threads t on t.id = m.thread_id where m.thread_id = $1 and t.user_id = $2
                    order by m.created_at desc limit 400) m order by created_at`, [threadId, userId])
+  return rows.filter((m) => !m.content?.private || privateSeenBy(m.content, viewer))
 }
 
 // ---------- for the agent ----------
@@ -303,10 +307,11 @@ export function noteOutputs(outputs = [], { kind = 'project', conv = null, justI
  * when known) and of the one the person was just in — never another conversation's (a brief's, a schedule's, another topic's).
  * Other rooms: none.
  */
-export async function outputsNoteFor({ threadId, userId, kind, conv = null, except = null, now = Date.now() }) {
+// (owner: the room's — a member's turn reads the room as they see it)
+export async function outputsNoteFor({ threadId, userId, owner = userId, kind, conv = null, except = null, now = Date.now() }) {
   if (!['chat', 'project'].includes(kind)) return ''
   try {
-    const msgs = await roomMessages(threadId, userId)
+    const msgs = await roomMessages(threadId, owner || userId, userId)
     const { outputs, justIn } = roomFiles(msgs, { kind, except, now, hours: RECENT_H })
     const shown = noteOutputs(outputs, { kind, conv, justIn })
     if (!shown.length) return ''

@@ -26,7 +26,8 @@ const fail = (message, code, extra = {}) => Object.assign(new Error(message), { 
 const real = {
   grant: async (userId, o) => (await import('./sheetPanels/gsheet.js')).grantOf(userId, o),
   who: async (userId, conv, email) => (await import('./agentBrowser.js')).resolveCaller(userId, conv, { email }),
-  thread: async (userId, id) => (await import('./store.js')).getThread(userId, id),
+  // (the person's own room, or a project they are a member of — lib/projectMembers.js turnThread)
+  thread: async (userId, id) => (await import('./projectMembers.js')).turnThread(userId, id),
   // a chip of this kind already waiting under the person's last message in that chat: one button, not one per try
   offered: async (threadId, scopes) => {
     const { q } = await import('./supa.js')

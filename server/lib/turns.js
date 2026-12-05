@@ -77,6 +77,12 @@ export function running({ userId, threadId, conv }) {
   return [...live.values()].filter((x) => x.userId === userId && x.threadId === threadId && (x.started || x.front) && !x.finished
     && (!conv || x.conv === conv || (x.front && !x.started && !x.conv)))
 }
+// The same in a project's room for its owner: every person's running turns there (a member's too — the owner may stop any turn in their
+// project; anyone else stops only their own: lib/agent.js stopTurns)
+export function runningInThread({ threadId, conv }) {
+  return [...live.values()].filter((x) => x.threadId === threadId && (x.started || x.front) && !x.finished
+    && (!conv || x.conv === conv || (x.front && !x.started && !x.conv)))
+}
 // What 멈추기 stops: the answers being written if there are any — a message just sent while one is written (still in its front stage)
 // goes on (review 11-25 #4); a message in its front stage only when nothing has started.
 export function toStop(list) {
@@ -86,7 +92,20 @@ export function toStop(list) {
 export const waiting = ({ userId, threadId }) => [...live.values()].filter((x) => x.userId === userId && x.threadId === threadId && !x.started && !x.front && !x.finished)
 // Every turn of this thread not finished yet — in its front stage, waiting its place, or running — whether or not it knows its conversation
 // yet (a routed turn learns it only from the router: lib/conversationMove.js counts one with none as possibly the conversation it moves)
-export const unsettled = ({ userId, threadId }) => [...live.values()].filter((x) => x.userId === userId && x.threadId === threadId && !x.finished)
+// (userId null: every person's turns in that room — a project shared with others)
+export const unsettled = ({ userId = null, threadId }) => [...live.values()].filter((x) => (userId == null || x.userId === userId) && x.threadId === threadId && !x.finished)
+// Someone is out of a room they shared (lib/projectMembers.js — they left, were taken out, or are off the team): every turn of theirs there
+// not finished yet — in its front stage, waiting its place, or running — is stopped (the agent's own stop when the turn set one: t.stopWith,
+// lib/agent.js delegate) and marked gone: nothing more of it is written into that room. → how many
+export function dropPerson({ userId, threadId }) {
+  const list = [...live.values()].filter((x) => String(x.userId) === String(userId) && String(x.threadId) === String(threadId) && !x.finished)
+  for (const t of list) {
+    t.gone = true
+    if (typeof t.stopWith === 'function') Promise.resolve().then(() => t.stopWith()).catch(() => t.abort.abort())
+    else { t.stopped = true; t.abort.abort() }
+  }
+  return list.length
+}
 // This person's agent turns under way (delegate marks them: t.agent), oldest first — a tool the agent calls back with only the person's
 // token (lib/mailOut.js: the 「보낼 메일」 card) finds the chat it belongs in here
 export const agentTurnsOf = (userId) => [...live.values()].filter((x) => x.userId === userId && x.agent && x.started && !x.finished).sort((a, b) => a.seq - b.seq)

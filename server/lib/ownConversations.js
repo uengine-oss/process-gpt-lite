@@ -60,12 +60,46 @@ export function aside(c, { named = false } = {}) {
 // the pin a background agent turn takes (lib/agent.js delegate({pin, background: true}))
 export const pinOf = (c) => ({ conversationId: c.conversationId, title: c.title, ...(c.kind ? { kind: c.kind } : {}) })
 
+// The project a conversation belongs to — the project's own conversation (main), or one of its sub-topics (context_threads under the project's
+// key, lib/projectTopics.js scopeKey) → { threadId, owner, main } | null
+const SCOPE = '/project/'
+export async function projectOfConversation(conv) {
+  const id = String(conv || '')
+  if (!id || id.length > 200) return null
+  const [t] = await q(`select id::text as id, user_id::text as owner from pro_threads where kind='project' and conversation_id=$1 limit 1`, [id])
+  if (t) return { threadId: t.id, owner: t.owner, main: true }
+  const [c] = await q(`select user_id from context_threads where tenant_id=$1 and conversation_id=$2 and user_id like $3 limit 1`, [config.tenantId, id, `%${SCOPE}%`])
+  if (!c) return null
+  const [owner, threadId] = String(c.user_id).split(SCOPE)
+  return owner && threadId ? { threadId, owner, main: false } : null
+}
+// A conversation a room other than its project's never takes for this person (a chat's pin, the conversation a chat stands in): a project's
+// own conversation — anyone's, the owner's too — or a sub-topic of another person's project. (A sub-topic of the person's own project stays
+// theirs as before anyone could join: a mail's conversation moved into their project goes on there — lib/conversationMove.js.)
+export const closedOutside = (p, userId) => !!p && (p.main || p.owner !== String(userId))
+// (a failed read: not known just now — not taken this time, as ownsConversation refuses on one)
+export async function closedToChat(userId, conv) {
+  let p
+  try { p = await projectOfConversation(conv) } catch (e) { console.warn('[own-conversations] project of', e.message); return true }
+  return closedOutside(p, userId)
+}
+
 // A conversation id the page sent (a view narrowed to it, 멈추기 in it) is taken only when it is this person's: a row of theirs in
 // context_threads, a message in one of their own threads that went to it, or one of their threads standing in it. → {kind} | null
 // (kind: what the row says — 'schedule' · 'brief' · 'mail' for a conversation of its own)
-export async function ownsConversation(userId, conv) {
+// threadId: the room it was sent from. A project's conversation (its own or a sub-topic — projectOfConversation) is taken in that project's
+// room by its owner or by a member who accepted (lib/projectMembers.js memberConversation). From any other room: never the project's own
+// conversation — a chat, the owner's too, does not stand in it — and a sub-topic only for the project's owner (closedOutside); for anyone
+// else none of the fallbacks below (a thread or a message tag that names it) count
+export async function ownsConversation(userId, conv, { threadId = null } = {}) {
   const id = String(conv || '')
   if (!userId || !id || id.length > 200) return null
+  const project = await projectOfConversation(id)
+  if (project && threadId && String(threadId) === project.threadId) {
+    if (project.owner === String(userId)) return { kind: 'conversation' }
+    return import('./projectMembers.js').then((PM) => PM.memberConversation(userId, id, threadId)).catch(() => null)
+  }
+  if (closedOutside(project, userId)) return null
   const [row] = await q('select kind from context_threads where tenant_id=$1 and user_id=$2 and conversation_id=$3', [config.tenantId, String(userId), id])
   if (row) return { kind: row.kind || 'conversation' }
   const [hit] = await q(`select 1 from pro_threads t where t.user_id::text=$1 and t.conversation_id=$2
