@@ -937,6 +937,14 @@ export const useApp = defineStore('app', {
       return r
     },
     moveOffer(conv) { return api(`/conversations/${encodeURIComponent(conv)}/move/offer`, { method: 'POST' }) },
+    // 「지금 반영하기」 on a 「원칙에 넣었어요」 chip (server lib/projectNote.js claimApply, POST /api/threads/:id/note/apply): the words that chip
+    // kept run now, on the document open in the editor at this moment (the one open when they were said, when none is — the server keeps it)
+    // (the open document as send() reads it — kept apart so the two do not change the same lines)
+    applyPlan(threadId, chipId) {
+      const d = this.officeDoc, ed = d && !d.readOnly ? officeEditorFor(d.name || d.url) : null
+      const openDoc = ed && !CRAFT_APPS.has(ed) && d.name ? { app: 'ieumoffice', file: d.name, name: d.name, editor: ed, ...(d.msgId ? { msgId: d.msgId } : {}), ...(d.url ? { url: d.url } : {}) } : undefined
+      return api(`/threads/${threadId}/note/apply`, { method: 'POST', body: { chipId, ...(openDoc ? { openDoc } : {}) } })
+    },
     placeOf(conv) { return api(`/conversations/${encodeURIComponent(conv)}/place`).catch(() => null) },
     // A conversation went into a project (or back): its messages leave the room they were in on every screen of this person at once, the
     // room they went to is read again (with the chip about the move), and the lists follow; MainView takes the view along (this.moved).
