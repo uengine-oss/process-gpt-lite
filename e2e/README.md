@@ -3047,7 +3047,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run sitesignin -- npx playwright test 
 | 운영 중인 빠른 모델(`frentis-ai-model`)의 실제 사이트 읽기 — 그 말에서 gemini.google.com · notebooklm을 읽고(1~4초), 생각을 끄면(`think: false`) 0.3초지만 gemini.google.com을 놓침 | 측정 | 이 맥에서 실제 모델로 3회씩(설계 노트) | 측정 | ✅ |
 | 운영 게이트웨이가 느려지는 실제 빈도 · 앞단 모델(claude-sonnet-5-5)의 실제 읽기 | — | — | — | ✗(배포 뒤 작업 기록의 `sites_read` · `asks_first`로 확인) |
 
-### 107. 같은 서비스의 범위는 브라우저 스킬의 호스트로 — YouTube 스튜디오 · Google 드라이브 · Gemini 스킬 (스펙 `agent-browser`, ADR `openspec/adr/2026-12-02-service-boundary-in-skills.md`, 설계 `docs/agent-browser/design.md`)
+### 107. 같은 서비스의 범위는 브라우저 스킬의 호스트로 — YouTube 스튜디오 · Google 드라이브 · Gemini 스킬 (스펙 `agent-browser`, ADR `openspec/changes/archive/2026-12-02-service-boundary-in-skills/design.md`, 설계 `docs/agent-browser/design.md`)
 
 영상(일부 공개): 데모 https://youtu.be/ozIO602Y4Io (2:06 — 사이트 읽기는 실제 빠른 모델, 에이전트 · 브라우저 모델은 대역) · 구현 설명 https://youtu.be/AGO0YMyahp0 (3:27).
 
@@ -3075,7 +3075,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run svc -- npx playwright test --proje
 | 「이 영상 올려줘」(사이트 이름 없음)를 사이트로 셀지 | 사용자 결정 대기 | 사례 파일 `undecided` | — | ✗(결정 뒤) |
 | 운영 앞단 모델(claude-sonnet-5-5)의 둘째 읽기 · 실제 YouTube · 드라이브 작업 | — | — | — | ✗(배포 뒤 영상 · 운영 확인) |
 
-### 108. 프로젝트 계획의 도구는 사람이 말한 사이트 · 읽기만 하던 작업을 「다시해봐」로 이어 가면 다시 정한다 · 동작 판정의 두 번째 시도는 앞단 모델 · 카드는 누를 대상의 첫 줄 (스펙 `agent-browser`, ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md`, 설계 `docs/agent-browser/design.md`)
+### 108. 프로젝트 계획의 도구는 사람이 말한 사이트 · 읽기만 하던 작업을 「다시해봐」로 이어 가면 사이트를 다시 정한다 · 동작 판정의 두 번째 시도는 앞단 모델 · 카드에는 누를 대상 이름의 첫 줄 (스펙 `agent-browser`, ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md`, 설계 `docs/agent-browser/design.md`)
 
 근거: 2026-12-03 사용자 — 「노트북엘엠에서 구글 드라이브 문서 파일을 선택할때 미리보기를 쓸데없이 누르는것을 사용자한테 동의 받은 후 나중에 선택하고 있다. 가드레일에 걸려서 그런가?」 → 「승인된 프로젝트 계획에 노트북엘엠 사이트가 이미 있으므로 이것은 사용자가 언급한 사이트와 같지」. 운영 기록(프로젝트 「링크 슬라이드 팟캐스트」): 「다시해봐」로 판단 결과를 받지 못해 읽기만 한 작업을 정한 사이트 없이 이어받았고, 드라이브 파일 행을 누르는 동작의 판정이 두 번 다 오지 않아 「… 선택 안함 · 미리보기」을(를) 누를까요? 카드로 12분을 기다렸다.
 
@@ -3175,7 +3175,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run bgcolor -- env PGPT_URL=http://loc
 | 화면 사진 | — | `openspec/specs/daily-background/e2e/results/f-bg-12*` · `f-bg-13*` · `f-bg-14*` · `f-bg-05b-home-off.png` | feature | ✅ |
 | Safari · iPhone의 색 고르기 창(`input` · `change`가 전달되는 방식), 영어 화면 | — | — | — | ◐ |
 
-### 112. 채팅에 붙인 녹음 · 영상을 서버의 받아쓰기로 — LiteLLM 모델 공통 도구 서버 `pgpt-models`의 `transcribe_audio`, 녹음 첨부 안내, 진행 메모의 언어, 「한 일」의 저장소 주소 (스펙 `speech-to-text` 「채팅 에이전트는 첨부된 녹음 · 영상의 말을 서버의 받아쓰기로 옮긴다」 · 「녹음 · 영상을 붙이면 에이전트는 서버의 받아쓰기를 안내받는다」, `turn-plan` 「진행 메모는 사람의 주 언어로 쓰고, 「한 일」에는 저장소 주소 대신 파일 이름이 보인다」, `agent-tools`, ADR `openspec/adr/2026-12-03-litellm-models-tool-server.md`, 설계 `docs/speech-to-text/design.md`)
+### 112. 채팅에 첨부한 녹음 · 영상을 서버의 받아쓰기로 — LiteLLM 모델 공통 도구 서버 `pgpt-models`의 `transcribe_audio`, 녹음 첨부 안내, 진행 메모의 언어, 「한 일」의 저장소 주소 (스펙 `speech-to-text` 「채팅 에이전트는 첨부된 녹음 · 영상의 말을 서버의 받아쓰기로 옮긴다」 · 「녹음 · 영상을 붙이면 에이전트는 서버의 받아쓰기를 안내받는다」, `turn-plan` 「진행 메모는 사람의 주 언어로 쓰고, 「한 일」에는 저장소 주소 대신 파일 이름이 보인다」, `agent-tools`, ADR `openspec/changes/archive/2026-12-03-litellm-models-tool-server/design.md`, 설계 `docs/speech-to-text/design.md`)
 
 근거: 2026-12-03 운영(작업 M-1203-05) — 짧은 통화 녹음을 받아써 달라는 요청이 20분 동안 1단계 「녹음 파일 열기」에 머묾. 에이전트가 샌드박스에 음성 모델을 내려받다가 프로세스가 죽어 다시 실행했고, 메모는 영어였으며, 「한 일」에는 「실행하는 중 · <프로젝트>.supabase.co」가 표시됨. 사용자 결정 「LiteLLM 모델 공통 도구」. 새 SQL은 없다. 운영 환경에는 공통 MCP 목록에 `pgpt-models` 한 줄이 필요하다(process-gpt-k8s, 설계 노트에 해당 줄이 있음).
 
@@ -3241,7 +3241,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mailatt -- env RT_WORKERS=1 \
 | 화면: 계약서 메일 찾기 → .doc 첨부 읽기 → 답에 그 조항이 그대로 / 첨부를 이 대화로 → 비공개 파일 카드 하나 · 같은 바이트 | 운영 12-03 | F-GA-02 · 03 → `openspec/specs/google-connect/e2e/results/shots/f-ga-0*` | feature | ✅ |
 | 운영 Gmail의 실제 .doc 첨부와 실제 모델로 초안까지 | — | — (운영 반영 뒤) | — | ◐ |
 
-### 114. 배포 재시작에 끊긴 브라우저 작업 — 카드는 「끊김 · … — 다시 하기」, 물음 카드는 닫힘, 누르면 멈춘 자리부터 (스펙 `browser-handoff` 「서버가 다시 시작돼도 기다리던 작업 카드는 정직하게 「끊김」으로 보이고 「다시 하기」로 이어진다」, ADR `openspec/adr/2026-12-03-browser-task-lease.md`, 설계 `docs/browser-handoff/design.md` 2026-12-03 절)
+### 114. 배포 재시작으로 끊긴 브라우저 작업 — 카드에는 「끊김 · … — 다시 하기」, 물음 카드는 닫힘, 누르면 멈춘 지점부터 (스펙 `browser-handoff` 「서버가 다시 시작돼도 기다리던 작업 카드는 정직하게 「끊김」으로 보이고 「다시 하기」로 이어진다」, ADR `openspec/changes/archive/2026-12-03-browser-task-lease/design.md`, 설계 `docs/browser-handoff/design.md` 2026-12-03 절)
 
 근거: 작업 보드 M-1202-08 — PR #195에서 남겨 둔 다음 고침. 운영 Lite는 서버 파드 하나를 `Recreate`로 다시 띄운다. 사람의 카드를 기다리던 브라우저 작업이 배포 재시작에 끊겼는데, 카드는 「승인 필요 · …」를 그대로 보였고 물음 카드의 「승인」은 ✓만 붙고 아무 일도 하지 않았다. 새 SQL은 없다(카드 내용에 `held`).
 
@@ -3275,7 +3275,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run restart -- \
 | 서버가 다시 시작된 뒤 화면의 실시간 연결이 복구됨 — 끊긴 이전 연결(인사 전에 끊긴 연결 포함)의 5초 「긴 폴링으로」 타이머가 새 연결을 닫지 않으며, 인사가 끝내 오지 않는 연결만 긴 폴링으로 전환(M-1203-08, 영상 녹화 중 발견) | 녹화 12-03 | U-ES-01…06 · 08 | 단위 | ✅ |
 | 연결을 계속 끊는 요인(프록시 · 백신): 한 번도 인사하지 못한 채 세 번 끊기면 긴 폴링으로 전환, 한 번이라도 작동한 연결은 긴 폴링으로 전환하지 않고 3초 → 15초 간격으로 계속 다시 열기(Recreate 재시작 · 인사 없이 멈춘 연결도) · 토큰 갱신에 실패해도 다시 열기 · 다시 여는 도중에 멈추면 열지 않음(독립 검토 12-03) | 검토 12-03 | U-ES-05 · 07 · 08 · 09 · 10 · 11 | 단위 | ✅ |
 
-### 115. 에이전트가 시작한 브라우저 작업의 「다시시도」는 에이전트에게 — 사람의 Google 계정 도구가 먼저, 읽기만 할 드라이브 작업은 시작하지 않음 (스펙 `agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」, ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 결정 6, 설계 `docs/agent-browser/design.md` 2026-12-03 절)
+### 115. 에이전트가 시작한 브라우저 작업의 「다시시도」는 에이전트에게 — 사람의 Google 계정 도구를 먼저 사용, 읽기만 할 드라이브 작업은 시작하지 않음 (스펙 `agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」, ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md` 결정 6, 설계 `docs/agent-browser/design.md` 2026-12-03 절)
 
 근거: 운영 12-03 20:46 실행 기록(M-1203-07 재작업 1). 에이전트가 시작해 읽기만 하다가 Google 로그인 화면에서 끝난 작업에 「다시시도」가 오자, Lite는 「… 이어서 할게요」라고 답하고 같은 브라우저 작업을 그대로 다시 실행했다(16초, 로그인 화면). 에이전트 턴은 실행되지 않았다. 사용자: 「API 로 사실 원래 되었어야 했다. 회사계정이 아닌 본인계정으로」. 새 SQL은 없다.
 
@@ -3305,7 +3305,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run retryagent -- \
 | 운영: 실제 deepagents가 「다시시도」 뒤 그 사람의 Google 도구로 계약서를 읽고 초안을 작성 · 회사 목록의 `drive_download_file`보다 먼저 사용 | — | — (배포 뒤 운영 작업 기록 `retry` · `browser_task_refused`) | — | ✗(배포 뒤 확인) |
 
 
-### 116. 사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다 · 판정 결과가 오지 않은 동작은 앞단 모델의 의도 판정으로 처리 · 승인은 작업 카드 한 곳에서 처리 (스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · `browser-handoff` 「기다리는 작업은 한 곳에서 답한다」, ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 결정 7 · 8 · 9, 설계 `docs/agent-browser/design.md` 2026-12-03 절 · 「독립 검토 반영(2026-12-04)」 · 「확인 검토 반영(2026-12-04)」)
+### 116. 사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다 · 판정 결과가 오지 않은 동작은 앞단 모델의 의도 판정으로 처리 · 승인은 작업 카드 한 곳에서 처리 (스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · `browser-handoff` 「기다리는 작업은 한 곳에서 답한다」, ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md` 결정 7 · 8 · 9, 설계 `docs/agent-browser/design.md` 2026-12-03 절 · 「독립 검토 반영(2026-12-04)」 · 「확인 검토 반영(2026-12-04)」)
 
 근거: 2026-12-03 녹화(23:11)와 운영 작업 기록(M-1203-12), 2026-12-04 독립 검토 · 확인 검토. 「아래처럼 너무 많은 승인요청이 발생. 거의 모든 단게에 승인을 요청하고 있음. 궁극적으로 사용자의 요청이나 대화방의 요청이 그 의도를 포함할때는 알아서 해도됨.」 사람이 「소스 0개인 「…」 노트북을 지우고 새로 만들기」를 고른 뒤에도 「delete 삭제」와 확인 「삭제」에서 각각 승인 카드가 표시되며 작업이 멈췄다. 방 규칙에 따른 흐름의 「add_2 소스 추가」 · 「link_2 video_youtube 웹사이트」는 두 번 모두 판정 결과가 오지 않아 승인 카드가 표시됐다. 작업 카드의 「승인하러 가기」와 그 아래에 있는 같은 질문의 카드가 함께 보였다(「여기랑 여기랑 지금 헷갈려」).
 
@@ -3358,7 +3358,7 @@ cd e2e && RT_API_FROM=<BFF 포트> RT_WEB_FROM=<Vite 포트> npx playwright test
 | 옛 머리 「[프로젝트 계획]」을 단 지난 실행 기록도 로컬 CLI 대화 보기에서 「넘겨준 내용」으로 접힘(`LocalConversation.vue` `ROOM_HEAD`가 둘 다 읽음) | 설계 | — | — | ◐(코드 검토 — 새 머리는 F-CA-13 이 확인, 옛 머리 기록은 화면 시험이 없음) |
 | 실제 모델이 사람에게 「프로젝트 원칙」이라 부르는지 | 녹화 12-04 | — | — | ✗(배포 뒤 운영 답에서 확인) |
 
-### 118. 운영 환경에서 의도 판정의 답을 읽지 못했다 — 앞단 모델이 판단 과정을 글로 쓴 뒤 붙인 JSON을 읽고, 사람이 시킨 쪽 근거는 합으로 판단한다 (스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · 시나리오 「앞단 모델이 판단 과정을 글로 쓴 뒤 JSON으로 답한 「tablet」」, ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 「운영 뒤(2026-12-04)」, 설계 노트 `docs/agent-browser/design.md` 2026-12-04)
+### 118. 운영 환경에서 의도 판정의 답을 읽지 못했다 — 앞단 모델이 판단 과정을 글로 쓴 뒤 붙인 JSON을 읽고, 사람이 시킨 쪽 근거는 합으로 판단한다 (스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · 시나리오 「앞단 모델이 판단 과정을 글로 쓴 뒤 JSON으로 답한 「tablet」」, ADR `openspec/changes/archive/2026-12-04-intent-covering-sum/design.md`, 설계 노트 `docs/agent-browser/design.md` 2026-12-04)
 
 근거: §116 배포 뒤 운영 화면(2026-12-04 07:51, 「링크 슬라이드 팟캐스트」의 NotebookLM 「tablet …」) — 「지금 작업중인 것에 보니 여전한데..」. 운영 LiteLLM 기록에서 빠른 모델의 첫 판정이 2,048 토큰에서 잘렸고, 앞단 모델(claude-sonnet-5-5)은 4초 안팎에 답했지만 판단 과정을 글로 쓴 뒤 맨 끝에 JSON을 붙여 `not JSON`으로 처리됐다. 같은 질문을 운영 프록시에 다섯 번 다시 물어 받은 답은 「포함」의 확률을 근거별로 나눴다(말 0.56~0.68 · 계획 0.15~0.2 · 보기만 0.05~0.1).
 
@@ -3457,6 +3457,34 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/agend
 | **출장 준비** 실제 모델(운영 판정 모델)이 일곱 사례를 올바르게 평가 — 처음 6/7(아침 특강을 교통편만으로 판단) → 스킬 판단 안내 추가 후 3회 모두 7/7, 위치를 얻지 못했을 때 화면에서 쓰는 서울 대체값은 프로필에 저장하지 않음 | 사용자 12-04 | `TRIP_EVAL=1` TP-U | 실제 모델 | ✅ |
 | 실제 공개 사이트에서의 「숙소 알아보기」 결과 · 영어 화면의 카드 · 사용자가 입력하는 「평소 있는 곳」 칸 | — | — | — | ◐ |
 | 열어 둔 대화방은 약속이 생긴 뒤 다시 열어야 메시지 아래 표시가 보인다(실시간 갱신 없음) · 약속 변경을 바로 알리는 알림은 없음(결정 D-AG-06) · 카카오톡 가져오기는 범위 밖 | — | — | — | ◐ |
+
+### 122. 판정 모델과 호출 방식 — 동작 · 화면 판정은 답의 JSON 스키마로 앞단 모델에 먼저 묻고, 답이 없으면 빠른 모델이 한 번 대신 판정한다 (스펙 `agent-browser` 「동작 판정은 앞단 모델이 정해진 답의 형식으로 몇 초 안에 한다」, ADR `openspec/changes/archive/2026-12-04-judge-structured-gate/design.md`, 작업 보드 M-1204-05)
+
+근거: §118 배포 뒤 운영 작업 기록(2026-12-04 11:16 KST, NotebookLM) — 「여전히 판정을 못하고 있음. 판정모델 및 호출 방식의 근본적인 검토가 필요해보임」. 운영 LiteLLM의 12시간 기록에서 빠른 모델(frentis) 판정 86건 중 15%는 2,048 토큰을 생각하는 데 모두 써서 답이 없었고, 30%는 8초 이상 걸렸다. 「판단 8.9s」는 화면 판정에서 1,135 토큰을 써서 생각한 시간. 같은 질문을 가상으로 만든 화면으로 다시 물었을 때 claude-sonnet-5-5 스키마는 동작 36/36 · 화면 12/12 · 중앙값 2.1초.
+
+```bash
+cd server && node --test test/judge-schema.test.js     # JS-U-01…06(실제 답 84개 gate-schema-cases.json)
+cd server && node --test test/browserIntent.test.js    # BI-U-28…33
+cd e2e && ~/.claude/tools/lite/reclock.sh run judgefix -- \
+  npx playwright test --project=feature tests/feature/browser-intent.spec.js --workers=1   # F-AB-13…17
+# 실제 모델(운영과 같은 프록시 · 모델, 지어낸 화면): server/.env 또는 PRO_LLM_BASE_URL · PRO_LLM_API_KEY · PRO_LLM_FAST_MODEL · PRO_LLM_FRONT_MODEL
+cd server && node test/browser-gate.live.mjs [--runs=2] [--fast]
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 동작의 첫 판정은 앞단 모델에 보기별 확률로 질문(`response_format json_schema` strict, 보기 여덟 개 모두 필수), 「소스 추가」 · 「웹사이트」는 그 한 번으로 카드 없이 진행 — 빠른 모델 · 의도 판정에는 묻지 않음, 작업 기록 동작 줄에 「동작 판정 … · <앞단 모델>」 표시 | 운영 12-04 | BI-U-28 · F-AB-16(PC · 휴대폰 390) → `openspec/specs/agent-browser/e2e/results/f-ab-16-{pc,phone}-front-judges-no-card.png` | 단위 · feature | ✅ |
+| 앞단 모델이 답하지 않으면(시간 초과 · 5xx · 보기 누락) 빠른 모델에 예전 방식(한 개 고르기 · 15초)으로 한 번 질문 — 그 답으로 결정, 기록에 「빠른 모델이 받침」 표시 | 설계 | BI-U-29 · F-AB-17 → `f-ab-17-{pc,phone}-fast-stands-in.png` | 단위 · feature | ✅ |
+| 둘 다 답하지 않으면 세 번째로 묻지 않음 — 사람이 시킨 일이 있으면 의도 판정(앞단 모델 · 8초), 없으면 「답하지 않아」 카드 | 설계 | BI-U-30 · F-AB-14(두 모델 모두 500 → 방 규칙으로 진행, 기대값 수정) | 단위 · feature | ✅ |
+| 선택 방법: `PRO_EFFECT_JUDGE_MODEL` 비움 = 앞단 모델(빠른 모델과 다를 때) · `fast` = 예전 방식 · 이름 = 해당 모델, 앞단 모델이 따로 없으면 예전 방식 유지(기록 형식도 유지) | 설계 | BI-U-31 | 단위 | ✅ |
+| 보기별 확률을 사용하는 첫 판정: 승인을 묻는 갈래에 낮은 확률 0.05 → 진행, 보내기 0.2 → 카드, 차단이면 거절, 낮은 확률만으로는 거절하지 않음 | 설계 검토 | BI-U-32 | 단위 | ✅ |
+| 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 보기별 확률로 질문 — 답이 없으면 빠른 모델에 한 번 질문 | 설계 | BI-U-33 | 단위 | ✅ |
+| 화면 판정(로그인 · 거절 · 사람 확인)도 앞단 모델에 먼저 질문 — 답이 없으면 빠른 모델에 질문(예전 방식) | 운영 「판단 8.9s」 | JS-U-06 | 단위 | ✅ |
+| 답의 스키마: 보기별 확률 → 모든 보기 필수 · 다른 키 없음, 한 개 고르기 → enum, 범위는 받은 뒤 검사, 빠른 모델 · `PRO_JUDGE_SCHEMA=0` → `json_object`, 스키마를 거절하는 끝점 → `json_object`로 한 번 더 요청 · 다음부터는 처음부터 적용 | 설계 | JS-U-01 · 02 · 03 · 05 | 단위 | ✅ |
+| 운영 프록시에서 받은 claude-sonnet-5-5의 실제 답 84개(가상으로 만든 화면): 모두 객체 하나, 동작 36/36 · 화면 12/12, 의도 질문에서 잘못 진행한 경우 0(불필요한 카드 6) | 운영 프록시 12-04 | JS-U-04 | 단위 | ✅ |
+| 실제 코드를 그대로 사용해 실제 모델로 측정: 새 방식 30/30 · 동작 중앙값 2.3초 · 최대 8.2초, 예전 방식 15/15 · 중앙값 6.4초 · 최대 17.3초 | 운영 프록시 12-04 | `server/test/browser-gate.live.mjs` | live | ✅ |
+| (독립 검토) 보기마다 확률이 된 첫 판정의 흔적: 사람이 없는 작업은 보기 0.72 · 지우기 0.28 이면 하지 않음, 거절은 0.15 이상인 갈래로만 기억(흔적 0.05 의 보내기로 적지 않아 같은 줄의 지우기가 다시 카드), 차단한 갈래는 가장 크지 않아도 0.15 이상이면 거절, 앞단 모델이 없으면 기록 모양 그대로 | 검토 12-04 | BI-U-34 | 단위 | ✅ |
+| 운영: 배포 뒤 작업 기록의 「동작 판정 …」 시간 · 「빠른 모델이 받침」 빈도, LiteLLM claude-sonnet-5-5 판정 p90 | — | — (배포 뒤) | — | ◐ |
 
 ### 123. 메일 답장 — 사람이 정할 것은 초안보다 먼저 A2UI 화면으로 묻고, 말로 한 번에 답하면 칸에 채운다 (스펙 `mail-reply-review` 「사람이 정할 것이 있으면 초안보다 먼저 묻는다」 · 「말로 한 번에 답하면 그 말이 질문 화면의 칸에 채워진다」, ADR `openspec/changes/archive/2026-12-04-mail-reply-ask/design.md`, 설계 노트 `docs/mail-reply-ask/design.md`, 스킬 `skills/mail-reply`)
 

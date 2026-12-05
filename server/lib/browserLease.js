@@ -17,7 +17,7 @@
 // (startSweep).
 // A cut is made only on what the sweep saw: the same holder, still silent past the lease on the database's clock (independent review
 // 12-03 — a holder that said so meanwhile keeps its card). A holder that finds its card no longer its own (a beat, a write) stops its task
-// there and writes nothing more to it (lib/browser.js lose). ADR openspec/adr/2026-12-03-browser-task-lease.md.
+// there and writes nothing more to it (lib/browser.js lose). ADR openspec/changes/archive/2026-12-03-browser-task-lease/design.md.
 import os from 'node:os'
 import crypto from 'node:crypto'
 import { q } from './supa.js'
