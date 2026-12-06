@@ -764,7 +764,10 @@ app.post('/api/threads/:id/note/apply', auth, async (req, res) => {
   // (the document open in the page's editor now, else the one open when the words were said — both read as the page's: lib/craftLive.js)
   const now = openDocOf(req.body?.openDoc)
   const openDoc = now ? req.body.openDoc : got.doc ? { app: 'ieumoffice', ...got.doc } : null
-  runTurn({ user: req.user, session: req.session, threadId, text: got.said, again: true, fresh: true, ...(openDoc ? { openDoc } : {}) })
+  // (the press, said to the agent as a fact with the words: the principle is in — apply it now, do not add it again; 2026-12-06 — the agent
+  // judges principles itself now, lib/projectPrinciple.js)
+  const { applyNote } = await import('./lib/projectPrinciple.js')
+  runTurn({ user: req.user, session: req.session, threadId, text: got.said, again: true, fresh: true, applying: chipId, context: applyNote(), ...(openDoc ? { openDoc } : {}) })
     .catch((e) => { console.warn('[project-plan] apply turn', e.message); PN.releaseApply(req.user.id, threadId, chipId).catch(() => {}) })
   res.json({ ok: true, chip: got.chip })
 })

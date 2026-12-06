@@ -98,6 +98,8 @@ const host = (u) => String(u || '').replace(/^[a-z]+:\/\//i, '').replace(/^www\.
 const quote = (s) => (s ? L(`「${s}」`, `"${s}"`) : '')
 const join = (...parts) => parts.filter((p) => p !== '' && p != null && p !== false).join(' · ')
 // what covered an action of an agent's task (server lib/browser.js coveredBy): [ko, en]
+// why the agent judged words a principle (server lib/projectPrinciple.js WHY)
+const PRINCIPLE_WHY = { asked: ['넣으라고 함', 'asked to'], standing: ['앞으로 늘 지킬 것', 'a standing rule'], recurring: ['되풀이할 뜻', 'meant to recur'] }
 const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답에 따른 동작 확인', 'the confirm of what your answer did'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], look: ['보기만', 'only looking'] }
 // what it waited for (the card's own words: TaskCard.vue label)
 const NEED = {
@@ -196,7 +198,15 @@ const LINES = {
   'agent:room': (d) => join(L(`방 판정 · ${d.pick || '?'}`, `Room reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
     d.rule ? L('규칙 있음', 'has a rule') : L('규칙 없음', 'no rule'), d.doc ? L('연 문서 있음', 'a document open') : '',
     num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : '', d.via, num(d.ms) != null ? dur(d.ms) : ''),
-  // words kept for the project's work: do they ask for work now too? (lib/roomRules.js readNow) — now: the work went on; keep · unsure: the chip
+  // the agent put the person's words into the project's principles while it worked (server lib/projectPrinciple.js — 2026-12-06): why it judged
+  // them a principle, where they went, and whether they were there already or the list was full
+  // (member: a turn of someone the owner invited — not put in, only the owner changes the principles)
+  'agent:principle': (d) => join(d.member ? L(`원칙에 넣지 않음(함께하는 사람의 턴) · ${PRINCIPLE_WHY[d.why]?.[0] || d.why || '?'}`, `Not added (a member's turn) · ${PRINCIPLE_WHY[d.why]?.[1] || d.why || '?'}`)
+    : L(`원칙에 넣음 · ${PRINCIPLE_WHY[d.why]?.[0] || d.why || '?'}`, `Added to the principles · ${PRINCIPLE_WHY[d.why]?.[1] || d.why || '?'}`),
+    d.to === 'decisions' ? L('정한 것', 'decided') : L('지킬 것', 'keep to'), d.full ? L('가득 참', 'list full') : d.already ? L('이미 있음', 'already there') : ''),
+  'agent:principle_apply_offered': (d) => join(L('원칙만 넣은 턴 · 「지금 반영하기」를 둠', 'A principle only · offered "Apply now"'), d.doc ? L('연 문서 있음', 'a document open') : '',
+    num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : ''),
+  // (rows written before 2026-12-06) words kept for the project's work: did they ask for work now too? — now: the work went on; keep · unsure: the chip
   'agent:room_now': (d) => join(L(`지금 할 일 판정 · ${d.pick || '?'}`, `Work-now reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
     d.pick === 'now' ? L('원칙에 넣고 일을 이어 감', 'kept as a principle, work goes on') : L('원칙에만 넣음', 'kept as a principle only'),
     d.doc ? L('연 문서 있음', 'a document open') : '', num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : '', d.via, num(d.ms) != null ? dur(d.ms) : ''),

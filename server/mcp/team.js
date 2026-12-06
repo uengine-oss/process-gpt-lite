@@ -3,6 +3,10 @@
 // that teammate on the messenger (lib/askTeammate.js). The call sends nothing: it checks the teammate (this company's team, not oneself)
 // and hands back a signed offer that the chat turn turns into the card 「○○님께 메신저로 물어볼까요?」. Its description is the skill's
 // (skills/ask-teammate prompts/tool.md · tool-en.md), so a company may change it.
+// project_principle_add (2026-12-06 — lib/projectPrinciple.js): what the person said in a project room goes into the project's principles,
+// when the working agent judges they meant it (said so, a standing rule, a nuance to keep again and again — the skill's words, skills/project-plan
+// prompts/tool.md · tool-en.md). Also writes nothing: a signed offer the turn that called it puts into its own room. On this server because
+// pgpt-team is already on every company's common tool list — a new server would need a line there first.
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -10,6 +14,7 @@ import { mcpUser } from '../lib/agentTokens.js'
 import { signedIn } from '../lib/people.js'
 import { asUser, langOf } from '../lib/lang.js'
 import * as AT from '../lib/askTeammate.js'
+import * as PP from '../lib/projectPrinciple.js'
 
 const SCHEMA = {
   type: 'object',
@@ -32,12 +37,16 @@ const SCHEMA = {
 export async function tools(lang = 'ko') {
   const sk = await AT.askSkill()
   const description = (lang === 'en' ? sk.prompts['tool-en'] : sk.prompts.tool) || sk.prompts.tool
-  return [{ name: 'ask_teammate', description, inputSchema: SCHEMA }]
+  return [{ name: 'ask_teammate', description, inputSchema: SCHEMA }, await PP.toolDef(lang)]
 }
 // one line of JSON: deepagents streams the result as text, which the chat turn reads back (lib/askTeammate.js offerFromOutput)
 const text = (o) => ({ content: [{ type: 'text', text: typeof o === 'string' ? o : JSON.stringify(o) }] })
 
 export async function callTool(user, name, args = {}) {
+  if (name === PP.TOOL) {
+    const r = PP.offerFor(user, args)
+    return r.ok ? text(r) : { isError: true, ...text(r) }
+  }
   if (name !== 'ask_teammate') return { isError: true, ...text(`unknown tool ${name}`) }
   const r = await AT.offerFor(user, args)
   return r.ok ? text(r) : { isError: true, ...text(r) }
