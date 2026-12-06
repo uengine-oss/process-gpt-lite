@@ -78,6 +78,8 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
     ...(project ? [
       '- memory: true when the message states what this project is for, what it makes or a tool it uses from now on; false for one piece of work, a question or thanks.',
       '- The project plan, when given, is background: when the message is only a link or a file and the plan says what this project does with them, plan that work with the plan\'s tool; otherwise the message decides.',
+      // (a project's done steps become the company's process-mining material — lib/projectMining.js: the names of the work, never of this case)
+      '- In a project, name each step as the kind of work the company does again and again ("draft the quote", "review the contract"): no customer, company or person names, no project title, no dates or amounts — those belong in understood.',
     ] : []),
     `- Language: ${lang}`,
     '- The earlier messages are background; the message now decides.',

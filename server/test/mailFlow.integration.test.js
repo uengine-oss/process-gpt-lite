@@ -352,6 +352,30 @@ test('들어올 때(자동): 지도가 「자동」 프로세스의 확실한 �
   assert.equal(await MF.routeMailCards(user.id, { subject: 'x', text: 'y', from: 'z' }, [c], { route: routeTo(), start }), false)
 })
 
+test('들어올 때(자동): 그 사이 시작할 수 없게 된 프로세스(409 — 관찰 · 프로젝트에서 보낸 제안)는 건너뛰고, 같은 메일의 다른 프로세스는 시작한다', async () => {
+  const user = await newUser()
+  const a = await mailCard(user)
+  const auto = (proc, name) => ({ ...QUOTE, proc, name, status: 'adopted', choice: { ...QUOTE.choice, ask: false, suggest: undefined, procName: name } })
+  const ok = fakeStart()
+  const tried = []
+  const start = async (me, args) => {
+    tried.push(args.procKey)
+    if (args.procKey === 'p:watched') throw Object.assign(new Error('「정산」은 지금 관찰 단계라 새 건을 시작하지 않아요.'), { status: 409 })
+    return ok(me, args)
+  }
+  const r = await MF.routeMailCards(user.id, { from: a.source.from, subject: a.source.subject, text: '견적 다시 부탁드립니다.' }, [a],
+    { route: routeTo(auto('p:watched', '정산'), auto('p:quote', '견적 요청 · 견적서 작성')), start, rules: { maxStarts: 3 } })
+  assert.deepEqual(tried, ['p:watched', 'p:quote'], '409 뒤에도 다음 프로세스를 시작한다')
+  assert.deepEqual(r.started.map((x) => x.proc), ['p:quote'])
+  assert.ok(r.offered.some((x) => x.proc === 'p:watched'), '시작하지 못한 것은 카드에 남는다')
+  assert.equal((await card(a.id)).source.inst.instId, r.instId)
+  // another failure is not passed over (someone with no running work — nothing to join first)
+  const other = await newUser()
+  const b = await mailCard(other)
+  await assert.rejects(MF.routeMailCards(other.id, { from: b.source.from, subject: b.source.subject, text: '...' }, [b],
+    { route: routeTo(auto('p:quote', '견적 요청 · 견적서 작성')), start: async () => { throw Object.assign(new Error('engine down'), { status: 503 }) }, rules: { maxStarts: 3 } }), /engine down/)
+})
+
 test('들어올 때(스레드): Gmail 스레드의 새 메일은 모델 없이 진행 중인 인스턴스로 — 인스턴스 대화 · Home 알림, 브리프 칩도 그 인스턴스', async () => {
   const user = await newUser()
   await q(`insert into pro_mail_accounts(user_id, provider, address) values ($1,'gmail',$2)`, [user.id, user.email])

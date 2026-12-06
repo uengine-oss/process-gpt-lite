@@ -305,9 +305,13 @@ export async function runMailHistory(me, jobId, days) {
   if (quiet.length) await say(`회사 쪽에서 답장 · 전달한 적이 없는 메일 ${quietMails.toLocaleString('ko-KR')}통(스레드 ${quiet.length.toLocaleString('ko-KR')}개)은 받기만 한 안내 · 홍보로 보고 일로 읽지 않아요.`)
   await say(`남은 메일은 스레드 ${threads.length.toLocaleString('ko-KR')}개(건)로 묶었어요.`)
   // the names the company already uses: the chat handovers are matched first, so the mail speaks the same words
-  // (the filtered mails count as read at once; the screen says what is going on while the chat names are matched)
+  // (the filtered mails count as read at once; the screen says what is going on while the chat names are matched). Not the rows recorded
+  // from projects (lib/projectMining.js): they are not chat handovers — the steps one person's agent did in a project; the map names them
+  // when it counts (build.js), and they do not set the mail's words
   let done = mails.length - kept.length + quietMails, work = 0
-  const chat = await q(`select coalesce(nullif(activity_label,''), nullif(next_activity_label,''), instruction) as raw from handover_events where tenant_id=$1`, [T()])
+  const { PROJECT_ROW_SQL } = await import('../projectMining.js')
+  const chat = await q(`select coalesce(nullif(h.activity_label,''), nullif(h.next_activity_label,''), h.instruction) as raw from handover_events h
+                         where h.tenant_id=$1 and not ${PROJECT_ROW_SQL('h')}`, [T()])
   await update(`done=$2, detail=coalesce(detail,'{}'::jsonb) || $3::jsonb`, [done, { stage: 'chat', chat: chat.length }])
   if (chat.length) await (await import('./names.js')).resolveLabels(chat.map((r) => ({ raw: r.raw }))).catch((e) => console.warn('[ontology] chat names', e.message))
   if (chat.length) await say(`채팅 인계 기록 ${chat.length}건의 일 이름을 먼저 맞췄어요. 메일도 그 이름으로 읽어요.`)

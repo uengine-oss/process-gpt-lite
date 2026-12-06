@@ -78,6 +78,8 @@ import * as AT from './askTeammate.js'
 import * as PP from './projectPrinciple.js'
 // 대화를 프로젝트로: 「이 내용으로 프로젝트 만들자」 → the confirm card (lib/chatProject.js)
 import * as CP from './chatProject.js'
+// 프로젝트에서 한 일 → 프로세스 마이닝 · 「프로세스 지도로 보내」 (lib/projectMining.js)
+import * as PM from './projectMining.js'
 import { oddsOf, TURN_ODDS_MS } from './decide.js'
 
 // Files attached to the turn being handled, picked up by the deepagents call that answers it.
@@ -296,6 +298,8 @@ const ROUTER_TOOLS = [
       },
     },
   },
+  // 「이 프로젝트 내용을 프로세스 지도로 보내」 (lib/projectMining.js sendByWords)
+  PM.ROUTER_TOOL,
 ]
 
 // English mode: the argument descriptions a person's words come from (ack, name, title) ask for English
@@ -303,6 +307,15 @@ const ARG_EN = {
   ack: 'One or two short English sentences to the user, first person, saying what you will do',
   name: 'Short task name in English', title: 'One-line notification title in English (what to look at)',
   event: 'record-keeping (event) apps: which record to add, as the app names it',
+}
+// which router tools this turn may call: panel_record only with an app open, send_mail only with scenarios on, and
+// send_to_process_map only in a project thread (the main chat's 「지도에 넣어」 stays the process agent's create / edit_map)
+export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false } = {}) => (t) => {
+  const name = t.function.name
+  if (name === 'panel_record') return !!appHint
+  if (name === 'send_mail') return !!scenarios
+  if (name === PM.ROUTER_TOOL.function.name) return !!inProject
+  return true
 }
 function routerTools(list) {
   if (!isEn()) return list
@@ -1156,7 +1169,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   TP.stage(store?.turn, 'routing')
   const { about, routed } = await TP.aboutOrRoute({
     about: () => followsResult(threadId, said.id, text),
-    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length })),
+    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project })),
     signal: store?.turn?.abort.signal,
   })
   checkpoint(store?.turn)
@@ -1345,6 +1358,16 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       onDelta?.(String(card?.content?.text || ''))
       return card
     }
+    case 'send_to_process_map': {
+      // a suggested process from this project's work (lib/projectMining.js): only on the person's own typed words — the same test as above
+      const GC = await import('./guardrailChat.js')
+      const own = GC.ownWords({ typed, text, composed, habitId, handback, again, againTyped: !!said?.typedBy, accepted: !!store?.accepted })
+      await PM.sendByWords(user, { threadId, said: typed, own, tag: ackTag }).catch(async (e) => {
+        console.warn('[project-mining] send', e.message)
+        await addMessage(userId, threadId, 'agent', 'text', { text: L('프로세스 지도로 보내지 못했어요. 잠시 뒤 다시 말해 주세요.', "I couldn't send it to the process map. Please try again in a moment.") })
+      })
+      break
+    }
     case 'add_action': {
       const [a] = await q(`insert into pro_actions(user_id,verb,text,due,prompt) values ($1,$2,$3,$4,$5) returning *`,
         [userId, args.verb, args.text, args.due || null, args.text])
@@ -1400,7 +1423,8 @@ export async function toolWanted({ text, attachments = 0, judge = oddsOf }) {
 // tasks: the thread's recent task cards as lines (lib/turnPlan.js taskCards — a request that refers to one: 「아까 만들기로 한 노트북」)
 // attachments: how many files the message carries
 // plan: the project's plan as text (lib/projectNote.js noteText — '' outside a project): background; the message decides (design §4.3)
-export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS }) {
+// inProject: the turn is in a project thread (send_to_process_map is offered only there)
+export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', signal, attachments = 0, inProject = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS }) {
   const userId = user.id
   const t0 = Date.now()
   const [skillList, processHint, teamHint, appHint, schedHint] = await Promise.all([
@@ -1430,7 +1454,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
       maxTokens: 1500, timeoutMs: ms, signal,
       // with no apps to name, a small router model still reaches for panel_record ("'문서 작성' 패널을 찾지 못했어요")
       // (send_mail is the demo scenarios' — the demo outbox, config.scenarios; off, a mail request goes where it went before them)
-      tools: routerTools(ROUTER_TOOLS.filter((t) => (appHint || t.function.name !== 'panel_record') && (config.scenarios || t.function.name !== 'send_mail'))),
+      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject }))),
       messages: [
         { role: 'system', content: isEn()
           ? PERSONA_EN.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + taskHint + planHint + '\nCall a tool only when a specific tool is needed; for any other question, document writing, analysis or work, answer with the single word "DELEGATE" and no tool.'
@@ -2801,7 +2825,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     ...(offPlan ? { guard: { kind: offPlan.kind, step: offPlan.step, what: offPlan.what, stopped: true }, partial: partialText } : {}),
     ...(editedDoc ? { openDoc: { file: String(live.file).slice(0, 200), app: live.app, ...(page?.msgId ? { msgId: page.msgId } : {}), ...(page?.url ? { url: page.url } : {}) } } : {}),
     ...(ended && !offPlan ? { stopped: true, ...(turn.stopped && !turn.reason ? {} : { superseded: true }), ...(turn.reason ? { replaced: true, partial: partialText } : {}) } : {}) })
-  if (checking && msg) settlePlan(user, threadId, msg, guard, body, { silent }).catch((e) => console.warn('[plan-guard] settle', e.message))
+  const settling = checking && msg ? settlePlan(user, threadId, msg, guard, body, { silent }).catch((e) => { console.warn('[plan-guard] settle', e.message); return null }) : null
   // the conversation's row: a project's sub-topic under the project (routed, or the view narrowed to it), else the main chat's
   if (topicRouted || (pin && !pin.folder && thread?.kind === 'project')) {
     await PT.fileTopic(user, { id: threadId }, topicRouted ? routing : { conversation_id: pin.conversationId, context: { title: pin.title } }, asked, body)
@@ -2886,6 +2910,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // 후행 습관(lib/followups.js): what this turn made, whether it followed the last one, the usual next step. The answer is
   // already out; this never holds it up, and a scheduled run or a stopped answer teaches nothing.
   const tc = turnCtx.getStore()
+  // 프로젝트에서 한 일은 프로세스 마이닝의 한 건(lib/projectMining.js): the person's own request in a project (not a routine's, not words
+  // the server composed — a teammate's message, a handback, an answer to a colleague — not a habit's), the plan as the end check leaves it
+  if (PM.shouldRecord({ kind: thread?.kind, msg, tc, ended, background, silent, divider, mode })) {
+    PM.recordTurnSoon({ user, threadId, msg, saidId: tc.userMsgId, files: posted, settled: settling })
+  }
   // (not after an answer that resumed a run: the answer is not a request of its own — no habit is learned from it, no process offered)
   if (tc?.said && !ended && !silent && !divider && mode !== 'skill' && !contract && !resume) {
     afterTurn({ user, threadId, msg, conv: turn.conv || routing?.conversation_id || pin?.conversationId || thread?.conversation_id || null, title: context?.title, said: tc.said, files, attached: uploads, fromHabit: tc.habitId, session }).catch((e) => console.warn('[followups]', e.message))
@@ -2971,7 +3000,8 @@ export function generationPrompt(threadId, text) {
 // ---------- the company process map: where a process starts in Lite ----------
 // 2026-12-01 사용자 「… 채팅이나 프로젝트 내에서 우리가 언제든지 어떤 프로세스를 하나 이상 실행시킬 수가 있거든 지금 우리가 프로세스 지도가 프로세스를
 // 실행한 원천이기 때문에 이 부분이 어떻게 바뀌어야 될 것 같아. 클래식 프로세스 정의를 시작하는 기능은 Lite에서는 의미가 없어...」 — with the map on,
-// 「시작」 · 「보기」 · 「목록」 work on the map's processes (adopted and suggested flows, not routines — events.js candidatesOf); Classic definitions
+// 「시작」 · 「보기」 · 「목록」 work on the map's processes (adopted and suggested flows, not routines — events.js listableOf: one sent from a
+// project is seen and listed, it only does not start before an administrator adopts it — events.js notStartable); Classic definitions
 // only where there is no map. A start is the same card a chat request gets (onto-entry, OntoEntryCard): the step it starts from, who does
 // what — the person presses 진행 (a person typed it: offered, never started for them — events.js planStarts).
 // → the map's processes · null where there is no map · {unread: true} when the map is on but could not be read (review #182: never the
@@ -2981,7 +3011,7 @@ async function mapProcessesForChat() {
   if (!ontologyEnabled()) return null
   const g = await readGraph({}).catch((e) => { console.warn('[process] map', e.message); return null })
   if (!g) return { unread: true }
-  return (await import('./ontology/events.js')).candidatesOf(g.processes || [])
+  return (await import('./ontology/events.js')).listableOf(g.processes || [])
 }
 // the map's process the person means — the model picks among the names, as for definitions (pickDefinition)
 async function pickMapProcess(query, procs) {
@@ -3023,6 +3053,13 @@ async function mapProcessTurn(userId, threadId, args, said, procs, deps = {}) {
     return list()
   }
   if (args.intent === 'view') {
+    await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', procMap: p.key, text: L(`'${p.name}' 프로세스를 지도에서 보기`, `See '${p.name}' on the process map`) })
+    return
+  }
+  // (a process that does not start now — sent from a project and not adopted yet, or at 관찰: said so, with the way to see it)
+  const why = (deps.notStartable || (await import('./ontology/events.js')).notStartable)(p)
+  if (why) {
+    await addMessage(userId, threadId, 'agent', 'text', { text: why })
     await addMessage(userId, threadId, 'agent', 'chip', { icon: 'panel', procMap: p.key, text: L(`'${p.name}' 프로세스를 지도에서 보기`, `See '${p.name}' on the process map`) })
     return
   }

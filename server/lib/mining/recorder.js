@@ -11,6 +11,9 @@ const T = () => config.tenantId
 // (a case id is unique across tenants — pro_mining_cases.case_id — and the same demo mail reaches
 // people of every tenant: outside the default tenant the id names the tenant too, lib/tenant.js)
 export const caseOf = (mailId) => (T() === config.defaultTenantId ? `mail:${mailId}` : `mail:${T()}:${mailId}`)
+// what the screens and the drafts say for the customer of a mail that named none (lib/mail.js). A case keeps no customer then (null);
+// one opened before kept this — lib/projectMining.js reads it as no name (isStandIn)
+export const CUSTOMER_STAND_IN = Object.freeze({ ko: '고객', en: 'Customer' })
 
 export async function openCase({ userId, mail, customer, files = [], demo = false, at }) {
   const caseId = caseOf(mail.id)

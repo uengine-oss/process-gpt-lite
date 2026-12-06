@@ -137,9 +137,11 @@ export async function map({ validAt, systemAt } = {}) {
   const shownRole = new Set(triggers.filter(personal).map((t) => String(t.scope || '').replace(/^role:/, '')))
   // 말로 고치기 · 의견(editmap.js · opinions.js): which processes were made by words, and their open opinions · conflicts
   const counts = await (await import('./opinions.js')).countsByProcess(g).catch((e) => { console.warn('[ontology] opinion counts', e.message); return {} })
-  const procs = processes.filter((p) => p.kind !== 'routine' || shownRole.has(p.role))
+  let procs = processes.filter((p) => p.kind !== 'routine' || shownRole.has(p.role))
     .map((p) => (p.kind === 'routine' ? { ...p, tasks: p.tasks.filter((t) => routineTasks.has(t)) } : p))
     .map((p) => ({ ...p, said: String(p.key).startsWith('said:'), opinions: counts[p.key] || { open: 0, conflicts: 0 } }))
+  // 「새로 발견」(fresh.js): the ones that reached 제안 within the last two weeks — the map of now only
+  if (!validAt && !systemAt) procs = await (await import('./fresh.js')).markFresh(procs).catch((e) => { console.warn('[ontology] fresh', e.message); return procs })
   // the flow a case runs for the processes a person refined or made by words — the map draws it, not the found edges (design-v0.3 §30)
   const refined = await (await import('./editmap.js')).refinedFlows(g, procs, { validAt }).catch((e) => { console.warn('[ontology] refined flows', e.message); return {} })
   const live = new Set(procs.map((p) => p.key))

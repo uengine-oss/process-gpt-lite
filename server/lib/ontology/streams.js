@@ -36,7 +36,10 @@ export async function caseCatalog({ companyDomains = [] } = {}) {
                              left(coalesce(nullif(a.new_part,''), a.body, ''), 600) as text
                         from pro_mail_history h left join pro_mail_archive a on a.tenant_id=h.tenant_id and a.owner_id=h.owner_id and a.mail_id=h.mail_id
                        where h.tenant_id=$1 order by h.occurred_at`, [T()])
-  const ho = await q(`select case_id, occurred_at, from_role, to_role, coalesce(nullif(activity_label,''), instruction) as raw, instruction from handover_events where tenant_id=$1 order by occurred_at`, [T()]).catch(() => [])
+  // (not a project's rows — lib/projectMining.js: a project is one case of its own, and what it was about is its owner's)
+  const { PROJECT_ROW_SQL } = await import('../projectMining.js')
+  const ho = await q(`select case_id, occurred_at, from_role, to_role, coalesce(nullif(activity_label,''), instruction) as raw, instruction from handover_events h
+                       where tenant_id=$1 and not ${PROJECT_ROW_SQL('h')} order by occurred_at`, [T()]).catch(() => [])
   const own = new Set(companyDomains.map((d) => d.toLowerCase()))
   const by = new Map()
   const at = (id) => { if (!by.has(id)) by.set(id, { id, from: null, to: null, n: 0, tasks: [], subjects: new Set(), partners: new Set(), roles: new Set(), files: new Set(), sources: new Set(), texts: [] }); return by.get(id) }

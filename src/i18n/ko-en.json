@@ -2210,6 +2210,18 @@
   "다시 셈하기": "Recount",
   "셈하는 중…": "Counting…",
   "굳은 길": "Paved path",
+  "새로 발견": "New",
+  "프로젝트에서": "From a project",
+  "프로젝트에서 새 프로세스": "New process from a project",
+  "최근 2주 안에 새로 찾은 프로세스 — 눌러서 하나씩 열어 봐요": "Processes found in the last two weeks — press to open them one by one",
+  "이 프로젝트의 일을 프로세스로 옮기는 중…": "Turning this project's work into a process…",
+  "프로세스 지도에 제안으로 넣었어요": "Put on the process map as a suggestion",
+  "같은 프로세스를 이 프로젝트의 새 흐름으로 바꿨어요 · 제안 단계예요": "Replaced the same process with this project's new flow · still a suggestion",
+  "프로세스 지도의 「새로 발견」에서 볼 수 있어요": "You can find it under “New” on the process map",
+  "새로 발견에서 보기": "See it under New",
+  "프로세스 지도에서 볼 수 있어요": "You can find it on the process map",
+  "프로젝트 주인만 볼 수 있어요": "Only the project's owner can see this",
+  "이 프로젝트의 일을 지도로 보내지 못했어요.": "Couldn't send this project's work to the map.",
   "열린 일": "Open work",
   "지켜보기": "Watching",
   "묶음마다": "Per bundle",
@@ -5827,6 +5839,14 @@
   [
    "실행 기록 {0}건",
    "Run records {0}"
+  ],
+  [
+   "프로젝트 {0}건",
+   "Projects {0}"
+  ],
+  [
+   "새로 발견 {0}",
+   "New {0}"
   ],
   [
    "마지막 계산 {0}",
