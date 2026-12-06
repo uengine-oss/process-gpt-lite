@@ -6,6 +6,8 @@
 //   F-PFH-04 맡은 폴더 밖을 바꾼 작업본은 병합 요청 · 병합을 받지 않는다(바뀐 파일 이름을 말한다)
 //   F-PFH-05 사건 꼴: 누가 · 누구에게서 · 누구에게 · 어느 폴더 · 무엇 — 부탁 글과 파일 이름은 넣지 않는다
 //   F-PFH-06 맡은 작업본의 작업 폴더: 프로젝트 전체가 보이고(스킬 · 참고 문서), 커밋은 맡은 폴더 안만 — 밖에서 바꾼 것은 이름이 남는다
+//   F-PFH-07 지도 셈의 원천(lib/ontology/handoverSource.js): 맡기기 하나 = 건 하나, 사건 = 일반적인 단계 이름 · 한 사람 · 역할, 흐름이 아닌 사건은 빠짐,
+//            출처 셈은 맡기기 수(build.js sourceCounts) — 경로 · 부탁 글은 읽지 않으므로 넣을 수도 없다
 // Run: NODE_PATH=… node --test test/projectHandovers.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -168,4 +170,29 @@ test('F-PFH-06 맡은 작업본의 작업 폴더는 프로젝트 전체이고, �
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
+})
+
+test('F-PFH-07 지도 셈의 원천: 맡기기 하나가 건 하나, 사건은 일반적인 단계 이름과 그 일을 한 사람 · 역할뿐', async () => {
+  const HS = await import('../lib/ontology/handoverSource.js')
+  const B = await import('../lib/ontology/build.js')
+  const at = (h) => new Date(Date.UTC(2026, 11, 7, h)).toISOString()
+  const rows = [
+    { handover_id: 'h1', kind: 'handed', actor_id: 'u1', at: at(1), name: '한서윤' },
+    { handover_id: 'h1', kind: 'accepted', actor_id: 'u2', at: at(2), name: '문태오' },
+    { handover_id: 'h1', kind: 'withdrawn', actor_id: 'u2', at: at(3), name: '문태오' },
+    { handover_id: 'h1', kind: 'requested', actor_id: 'u2', at: at(4), name: '문태오' },
+    { handover_id: 'h1', kind: 'merged', actor_id: 'u1', at: at(5), name: '한서윤' },
+    { handover_id: 'h2', kind: 'handed', actor_id: 'u1', at: at(6), name: '한서윤' },
+    { handover_id: 'h2', kind: 'declined', actor_id: null, at: at(7), name: null },
+    { handover_id: null, kind: 'handed', actor_id: 'u1', at: at(8) },
+  ]
+  const evs = HS.handoverMiningEvents(rows, new Map([['u1', '교육 운영']]))
+  assert.deepEqual(evs.map((e) => [e.case, e.task, e.role]), [
+    ['handover:h1', '폴더 맡기기', '교육 운영'], ['handover:h1', '맡은 폴더 받기', '문태오'], ['handover:h1', '맡은 폴더 돌려주기', '문태오'],
+    ['handover:h1', '맡은 폴더 반영', '교육 운영'], ['handover:h2', '폴더 맡기기', '교육 운영'], ['handover:h2', '맡기기 거절', '담당자']])
+  assert.ok(evs.every((e) => e.source === 'project_handover' && e.ref === null && !e.arts.length && e.said === e.task))
+  assert.deepEqual(evs[1].actor, { id: 'u2', name: '문태오', agent: false })
+  assert.deepEqual(Object.keys(evs[0]).sort(), ['actor', 'arts', 'at', 'case', 'person', 'ref', 'role', 'said', 'source', 'task', 'who'], '경로 · 부탁 · 프로젝트는 없다')
+  assert.deepEqual(B.sourceCounts([...evs, { source: 'mail_history' }]), { mail_history: 1, project_handover: 2 })
+  assert.deepEqual(Object.values(HS.HANDOVER_TASKS).length, 8)
 })
