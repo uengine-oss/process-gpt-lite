@@ -493,9 +493,9 @@ stateDiagram-v2
 
 ### 시험
 
-- 단위 · 통합(개발 DB, 가짜 에이전트): `projectForks` · `projectForksView` · `projectFolder` · `projectForks.integration` TEST_LINE
+- 단위 · 통합(개발 DB, 가짜 에이전트): `projectForks` · `projectForksView` · `projectFolder` · `projectForks.integration` — 단위 13/13, 통합 16/16.
 - Playwright `e2e/tests/feature/project-fork-thread.spec.js` F-PF-E01~E05 5/5(1280 · 1280 밤 · 390 · 390 밤). 사진은 `openspec/specs/project-room/e2e/results/f-pf-e0*.png`.
-- 회귀: REG_LINE
+- 회귀: 서버 시험 전체(339개 파일)를 두 번에 나눠 실행했다. 3,136 통과 · 건너뜀 74 · 새 실패 0. 기존 실패 8개는 main(165f2b2e)에서도 동일하게 실패한다: `legacyOffice`(cfb 모듈 없음) · FFO-L3 · `review`(`mcp/craft.js`의 초기화 순서) · `scheduleTenant.integration`(개발 DB에 시험 테넌트가 없음) · PM-I-23(안내 문구가 바뀜) · 메일 첨부 「정리된 메일」 · 온톨로지 「근거」 · 「에이전트 연결」. 회귀에서 발견한 이번 변경의 문제 넷을 수정했다: 답만 하는 턴이 방 저장소를 기다리는 문제(F-PF-39), 산출물 캡션의 범위(AS-U-01), F-PF-07이 확인한 메시지의 범위, BQ-R-11i가 측정하는 시간의 범위.
 - 시험하지 않은 것: 실제 모델 · 실제 deepagents 로 하위 방의 첫 턴 맥락이 쓰이는지, 두 서버에서 동시에 병합하는 경우(잠금은 공유 디스크 임대라 같은 규칙이지만 실제 두 파드로는 돌리지 않음), 운영 SQL 078 적용 뒤의 운영 화면.
 
 ### 남은 것
