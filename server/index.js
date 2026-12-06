@@ -16,6 +16,7 @@ import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
+import { projectFlowRoutes } from './routes/projectFlow.js'
 // 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
 import { projectMemberRoutes } from './routes/projectMembers.js'
 import * as PM from './lib/projectMembers.js'
@@ -738,6 +739,8 @@ app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 app.use('/api', projectNoteRoutes(auth))
 // 프로젝트 마일스톤(lib/projectMilestones.js): GET · POST /threads/:id/milestones, DELETE /threads/:id/milestones/:item, POST /threads/:id/milestones/revert
 app.use('/api', projectMilestoneRoutes(auth))
+// 프로젝트에서 찾아낸 흐름(lib/projectFlow.js): GET /threads/:id/flow, POST /threads/:id/flow/template, GET /project-flow/templates
+app.use('/api', projectFlowRoutes(auth))
 // 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
 app.use('/api', projectMemberRoutes(auth))
 // 포크하기: GET · POST /threads/:id/forks, POST /threads/:id/forks/:fid/{discard, request, withdraw, return, merge, choose, agent, abort, pull}

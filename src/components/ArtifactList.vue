@@ -19,6 +19,7 @@ import Icon from './Icon.vue'
 import FileItemMenu from './FileItemMenu.vue'
 import ProjectMembers from './ProjectMembers.vue'
 import ProjectMilestones from './ProjectMilestones.vue'
+import ProjectFlow from './ProjectFlow.vue'
 import { hold as vHold } from './holdMenu.js'
 import { touchOnly } from '../holdHint.js'
 import { useApp } from '../stores/app.js'
@@ -89,6 +90,8 @@ watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId =
       </button>
       <!-- the project's milestones: its key dates in date order (pressed: where it was said) -->
       <ProjectMilestones v-if="room" :thread="project" place="list" />
+      <!-- the steps this project went through, found from its events (milestones · people · forks · handovers) -->
+      <ProjectFlow v-if="room" :thread="project" place="list" />
       <!-- the project's people: faces · 초대 · 대화방 (with what sharing the room means) -->
       <ProjectMembers v-if="room" :thread="project" place="list" />
       <div class="head outs" data-testid="outputs-head"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small></div>

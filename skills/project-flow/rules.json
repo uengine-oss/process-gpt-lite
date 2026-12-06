@@ -1,0 +1,18 @@
+{
+  "model": "",
+  "timeoutMs": 30000,
+  "maxTokens": 2000,
+  "minEvents": 6,
+  "minSources": 2,
+  "maxEvents": 120,
+  "refreshEvents": 3,
+  "minSteps": 2,
+  "maxSteps": 8,
+  "stepMax": 24,
+  "nameMax": 40,
+  "minConfidence": 0.5,
+  "subjectChars": 80,
+  "failMinutes": 10,
+  "keepRows": 5,
+  "checkSeconds": 60
+}

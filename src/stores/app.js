@@ -98,6 +98,8 @@ export const useApp = defineStore('app', {
     // ProjectMilestones.vue reads them again); 「마일스톤 보기」 on a change chip asks the panel to show them ({threadId, at}), or null
     milestonesTick: {},
     milestonesFocus: null,
+    // 프로젝트에서 찾아낸 흐름(server lib/projectFlow.js): threadId -> bumps when its flow was found again or saved (server event projectFlow)
+    flowTick: {},
     // threadId -> the project's plan as its owner reads it (GET /threads/:id/note — ProjectNote.vue loads it), null when it cannot be read
     // (another person's room: 404): the files' pile shows it beside the files, 「산출물 · 원칙」 (ArtifactStack.vue · ArtifactList.vue)
     plans: {},
@@ -484,6 +486,11 @@ export const useApp = defineStore('app', {
     revertMilestone(threadId, body) { return api(`/threads/${threadId}/milestones/revert`, { method: 'POST', body }) },
     // 「마일스톤 보기」: the panel (the right column, or the pile's box) shows them
     showMilestones(threadId) { this.milestonesFocus = { threadId, at: Date.now() } },
+    // 프로젝트에서 찾아낸 흐름(server lib/projectFlow.js): read (a find starts in the background when there are enough new events), 「틀로 저장」,
+    // and 「흐름 보기」 on the room's chip — the panel opens as for the milestones (part: the flow brings itself into view, not the milestones)
+    projectFlow(threadId) { return api(`/threads/${threadId}/flow`) },
+    saveFlowTemplate(threadId, body = {}) { return api(`/threads/${threadId}/flow/template`, { method: 'POST', body }) },
+    showProjectFlow(threadId) { this.milestonesFocus = { threadId, at: Date.now(), part: 'flow' } },
     async inviteToProject(threadId, userIds) {
       const r = await api(`/threads/${threadId}/members`, { method: 'POST', body: { userIds } })
       this.membersTick = { ...this.membersTick, [threadId]: (this.membersTick[threadId] || 0) + 1 }
@@ -612,6 +619,8 @@ export const useApp = defineStore('app', {
         }
       } else if (type === 'projectMilestones') {
         this.milestonesTick = { ...this.milestonesTick, [d.threadId]: (this.milestonesTick[d.threadId] || 0) + 1 }
+      } else if (type === 'projectFlow') {
+        this.flowTick = { ...this.flowTick, [d.threadId]: (this.flowTick[d.threadId] || 0) + 1 }
       } else if (type === 'project.members') {
         this.membersTick = { ...this.membersTick, [d.threadId]: (this.membersTick[d.threadId] || 0) + 1 }
         // (taken out of a project, or left it on another device: it leaves the list)

@@ -74,6 +74,7 @@ import * as HR from './hitlResume.js'
 import * as PN from './projectNote.js'
 // 프로젝트 마일스톤(2026-12-06 change project-milestones): the project's key dates — filled, updated after a turn, changed by the person's words
 import * as PMS from './projectMilestones.js'
+import * as PF from './projectFlow.js'
 import * as WF from './workFolder.js'
 import * as ASK from './askPerson.js'
 // a value only a teammate knows: the agent's ask_teammate → the card 「○○님께 메신저로 물어볼까요?」 (lib/askTeammate.js)
@@ -398,6 +399,9 @@ export function runTurn(args) {
       if (st?.project && !st.milestoneDone && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
         PMS.afterTurn({ user: args.user, threadId: args.threadId, dates: !!TP.viewOf(turn)?.plan?.dates }).catch((e) => console.warn('[milestones] after turn', e.message))
       }
+      // 프로젝트에서 찾아낸 흐름(lib/projectFlow.js — change project-process-preview): the project's events counted again (at most once a minute
+      // a room); enough new ones → its flow found again in the background
+      if (st?.project && (state === 'done' || state === 'asked')) PF.checkSoon({ threadId: args.threadId }).catch((e) => console.warn('[project-flow] after turn', e.message))
       return m
     } catch (e) {
       if (!e?.turnStopped) throw e

@@ -591,6 +591,11 @@ onMounted(async () => {
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
+    <!-- the project's flow was found (once, the first time) or saved as a template (server lib/projectFlow.js): 「흐름 보기」 brings it into view -->
+    <div v-else-if="msg.kind === 'chip' && (c.projectFlowFound || c.projectFlowSaved)" class="chip planchg" data-testid="flow-chip" :data-kind="c.projectFlowFound ? 'found' : 'saved'">
+      <Icon name="branch" :size="16" /> <span class="ct" data-testid="flow-chip-text">{{ c.text }}</span>
+      <span class="pacts"><button class="pbtn press" data-testid="flow-chip-open" @click="app.showProjectFlow(msg.thread_id)">흐름 보기</button></span>
+    </div>
     <!-- a routine that would be costly to miss (server lib/alarms.js): 「강력 알람으로」 (rings on the Android app until 「받음」) or 「보통 알림으로」 -->
     <div v-else-if="msg.kind === 'chip' && c.alarmAsk && c.scheduleId" class="chip planchg alarmask" data-test="alarm-ask" :data-schedule="c.scheduleId">
       <Icon name="bell" :size="16" /> <span class="ct" data-test="alarm-ask-text">{{ c.text }}</span>
