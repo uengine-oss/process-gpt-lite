@@ -1025,7 +1025,7 @@ test('MN-U-40 사람 단계의 행 — 양쪽 다 그 사람, 역할 · 에이�
   const r = PM.rowOf(hand, { caseId: 'project:t1', threadId: 't1', agent: hand.who.agent, by: hand.who.by, ok: false })
   assert.deepEqual([r.from_user_id, r.from_user_name, r.from_is_agent, r.to_user_id, r.to_is_agent, r.to_role, r.agent_orch], ['u-owner', '한서윤', false, 'u-owner', false, null, null])
   assert.deepEqual([r.activity_label, r.instruction, r.reason], ['작업 맡기기', null, '프로젝트에서 한 일'])
-  assert.deepEqual(PM.originOf(r), { type: 'origin', origin: 'project', thread: 't1', msg: 'm-ask', said: 'm-ask', kind: 'step', step: 1, by: 'u-owner', fork: 'f-1' })
+  assert.deepEqual(PM.originOf(r), { type: 'origin', origin: 'project', thread: 't1', msg: 'm-ask', said: 'm-ask', kind: 'fork', step: 1, by: 'u-owner', fork: 'f-1' })
   assert.ok(PM.isProjectRow(r))
   // 에이전트 단계는 그대로(에이전트 · 역할 「에이전트」)
   const a = PM.rowOf(PM.turnEvents({ said, answer: answer() })[0], { caseId: 'project:t1', threadId: 't1', agent, by: 'u-han', ok: false })

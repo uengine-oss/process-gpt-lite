@@ -39,6 +39,8 @@ export const isProjectRow = (r) => r?.source === ORIGIN || (Array.isArray(r?.art
 // the same test in SQL, on handover_events aliased `h` (ontology/evidence.js · history.js · streams.js)
 export const PROJECT_ROW_SQL = (h = 'h') => `(${h}.source = '${ORIGIN}' or ${h}.artifact_refs @> '[{"origin":"${ORIGIN}"}]'::jsonb)`
 // a project row's mark: {type:'origin', origin:'project', thread, msg (the answer), said (the person's message), kind:'step', step}
+// — kind tells where the step came from: 'step' an agent's step of a turn (recordTurn), 'fork' a fork's step (recordFork — fork: its id, by:
+// the person who did it). Another source of a project's steps takes a kind of its own
 export const originOf = (r) => (Array.isArray(r?.artifact_refs) ? r.artifact_refs.find((a) => a?.type === 'origin' && a?.origin === ORIGIN) || null : null)
 
 // ---------- 1 a turn → its steps (pure) ----------
@@ -295,7 +297,7 @@ export function rowOf(ev, { caseId, threadId, agent, by = null, prev = null, ok 
   const source = sourceFor(ok)
   const human = !!agent.person
   const latency = prev?.occurred_at ? Math.max(0, Math.round((new Date(ev.at) - new Date(prev.occurred_at)) / 1000)) : null
-  const mark = { type: 'origin', origin: ORIGIN, thread: threadId, msg: ev.msg ?? null, ...(ev.said ? { said: ev.said } : {}), kind: 'step', step: ev.step,
+  const mark = { type: 'origin', origin: ORIGIN, thread: threadId, msg: ev.msg ?? null, ...(ev.said ? { said: ev.said } : {}), kind: ev.kind || 'step', step: ev.step,
     ...(by ? { by: String(by) } : {}), ...(ev.fork ? { fork: String(ev.fork) } : {}) }
   return {
     tenant_id: T(), case_id: caseId, source, is_explicit: false,
@@ -508,7 +510,7 @@ export function forkEvents(what, { fork, from = null, asked = null, handBy = nul
   const id = String(fork.id)
   const ms = (x) => new Date(x).getTime()
   const ev = (k, t, who, extra = {}) => ({ turn: k === 'request' || k === 'merge' ? `fork:${id}:${ms(t)}` : `fork:${id}`, step: FORK_STEP[k], label: forkLabel(k),
-    at: new Date(t).toISOString(), msg: from?.id || null, fork: id, who, ...extra })
+    at: new Date(t).toISOString(), msg: from?.id || null, fork: id, kind: 'fork', who, ...extra })
   if (what === 'take') {
     const out = []
     // (the hand-over is the asking person's, at their message — only when they are not the one who took it on)

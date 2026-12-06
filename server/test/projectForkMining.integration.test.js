@@ -232,6 +232,7 @@ test('PFM-I-01 위임 → 자발적 포크 → 작업본에서 시킨 일 → �
   const marks = rows.map((r) => PM.originOf(r))
   assert.deepEqual(marks.filter((m) => m.fork).map((m) => [m.fork, m.by, m.step]), [[r1.fork.id, SEO.id, 1], [r1.fork.id, TAEO.id, 2], [r1.fork.id, TAEO.id, 3], [r1.fork.id, SEO.id, 4]])
   assert.equal(marks[0].said, r1.asked.id, '맡긴 말(주인의 메시지)이 근거')
+  assert.deepEqual(marks.map((m) => m.kind), ['fork', 'fork', 'step', 'step', 'fork', 'fork'], '원천: 포크의 단계(fork) · 턴의 에이전트 단계(step)')
   for (let i = 1; i < rows.length; i++) assert.ok(new Date(rows[i].occurred_at) > new Date(rows[i - 1].occurred_at), '건 안에서 차례로')
   // 같은 포크를 다시 기록해도 한 벌(트리거 = 포크 · 단계)
   const thread = { id: r1.t.id, user_id: SEO.id }
