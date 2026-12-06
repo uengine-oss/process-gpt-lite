@@ -302,6 +302,22 @@ export function noteOutputs(outputs = [], { kind = 'project', conv = null, justI
   return (keep ? outputs.filter((o) => o.conv && keep.has(o.conv)) : outputs).slice(0, NOTE_MAX)
 }
 
+// ---------- for the room's judge (lib/roomRules.js) ----------
+// The project room's latest outputs as facts for the room's judge and the 「지금 할 일」 reading (2026-12-05 녹화: words asking to mark
+// something in each part of a document just made went into the principles only — the judge did not know there was one): the same cards as the agent's note,
+// newest first, at most JUDGE_MAX, each its name · kind · who made it · when. The message being answered and its own files are not counted.
+export const JUDGE_MAX = 3
+export async function judgeOutputs({ threadId, userId, except = null, now = Date.now() }) {
+  if (!threadId || !userId) return []
+  try {
+    const { outputs } = roomFiles(await roomMessages(threadId, userId), { kind: 'project', except, now, hours: RECENT_H })
+    return outputs.slice(0, JUDGE_MAX).map((o) => ({ name: o.name, kind: o.kind, by: o.by, at: o.at }))
+  } catch (e) {
+    console.warn('[room-outputs] judge', e.message)
+    return []
+  }
+}
+
 /**
  * The note for a turn: a project room's latest cards; in the main chat (kind 'chat') only those of the conversation the turn goes to (conv,
  * when known) and of the one the person was just in — never another conversation's (a brief's, a schedule's, another topic's).

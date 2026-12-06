@@ -639,7 +639,9 @@ export const useApp = defineStore('app', {
       // an editable document open in the editor (OfficeSheet): the message is about it, even when its
       // live link (src/liveLink.js) is down — the server still edits it in place (lib/agent.js delegate)
       const d = this.officeDoc, ed = d && !d.readOnly ? officeEditorFor(d.name || d.url) : null
-      const openDoc = ed && !CRAFT_APPS.has(ed) && d.name ? { app: 'ieumoffice', file: d.name, name: d.name, editor: ed, ...(d.msgId ? { msgId: d.msgId } : {}), ...(d.url ? { url: d.url } : {}) } : undefined
+      // (opening: which opening of it this page has — the office host lists it with the live session, so the turn edits this page's editor
+      // when the same file is open in two places — server lib/craftLive.js liveHint)
+      const openDoc = ed && !CRAFT_APPS.has(ed) && d.name ? { app: 'ieumoffice', file: d.name, name: d.name, editor: ed, ...(d.msgId ? { msgId: d.msgId } : {}), ...(d.url ? { url: d.url } : {}), ...(d.opening ? { opening: d.opening } : {}) } : undefined
       // …and it stays in the conversation the document is in: the context router does not file it under a new topic (src/docSelection.js)
       const docConv = openDoc ? docConversation({ doc: d, threadId, mainId: this.mainThread?.id, convOf: this.convOf, convList: this.convList, chosen }) : null
       const conversation = chosen || docConv || undefined
@@ -934,7 +936,9 @@ export const useApp = defineStore('app', {
     startMailFlow(id, body) { return api(`/actions/${id}/flow/start`, { method: 'POST', body }) },
     joinMailFlow(id, body) { return api(`/actions/${id}/flow/join`, { method: 'POST', body }) },
     declineMailFlow(id, undo = false) { return api(`/actions/${id}/flow/decline`, { method: 'POST', body: { undo } }) },
-    draftReply(id) { return api(`/actions/${id}/reply-draft`, { method: 'POST' }) },
+    // {answers: {values, a2ui}} — the questions' screen sent (server lib/mailReplyAsk.js); without it the server asks first or drafts
+    draftReply(id, body) { return api(`/actions/${id}/reply-draft`, { method: 'POST', ...(body ? { body } : {}) }) },
+    replyAskSpeech(id, text) { return api(`/actions/${id}/reply-ask/speech`, { method: 'POST', body: { text } }) },
     sendReply(id, body) { return api(`/actions/${id}/reply`, { method: 'POST', body }) },
     // what the card is for (calendar · reply · task, decided once — lib/mailCard.js), the calendar card's event read from the mail,
     // and 「캘린더에 추가」 — made only when pressed
@@ -964,6 +968,14 @@ export const useApp = defineStore('app', {
       return r
     },
     moveOffer(conv) { return api(`/conversations/${encodeURIComponent(conv)}/move/offer`, { method: 'POST' }) },
+    // 「지금 반영하기」 on a 「원칙에 넣었어요」 chip (server lib/projectNote.js claimApply, POST /api/threads/:id/note/apply): the words that chip
+    // kept run now, on the document open in the editor at this moment (the one open when they were said, when none is — the server keeps it)
+    // (the open document as send() reads it — kept apart so the two do not change the same lines)
+    applyPlan(threadId, chipId) {
+      const d = this.officeDoc, ed = d && !d.readOnly ? officeEditorFor(d.name || d.url) : null
+      const openDoc = ed && !CRAFT_APPS.has(ed) && d.name ? { app: 'ieumoffice', file: d.name, name: d.name, editor: ed, ...(d.msgId ? { msgId: d.msgId } : {}), ...(d.url ? { url: d.url } : {}) } : undefined
+      return api(`/threads/${threadId}/note/apply`, { method: 'POST', body: { chipId, ...(openDoc ? { openDoc } : {}) } })
+    },
     placeOf(conv) { return api(`/conversations/${encodeURIComponent(conv)}/place`).catch(() => null) },
     // A conversation went into a project (or back): its messages leave the room they were in on every screen of this person at once, the
     // room they went to is read again (with the chip about the move), and the lists follow; MainView takes the view along (this.moved).

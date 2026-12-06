@@ -53,11 +53,21 @@ export async function planSkill() {
   return { ...s, rules: { ...DEFAULTS, ...(s.rules || {}) } }
 }
 export const promptOf = (sk, name) => (isEn() && sk.prompts?.[`${name}-en`]) || sk.prompts?.[name] || ''
-// the room judge's question and option labels in the language of the turn (lib/roomRules.js); the bundled ones when no skill is given
-export function roomTexts(sk = null) {
-  const r = (sk || bundledSkill()).rules?.room || bundledSkill().rules?.room || {}
+// the room judge's question and option labels in the language of the turn (lib/roomRules.js); the bundled ones when no skill is given.
+// Filled key by key from the bundled skill: a company's copy made before a question or an option was added (room.now — 2026-12-05) still
+// asks it, in the bundled words, and never with an empty label; what the company changed stays theirs.
+// now: the second question for words picked as the plan's — do they also ask for work now (lib/roomRules.js readNow)
+function textsOf(r = {}, b = {}) {
   const lang = isEn() ? 'en' : 'ko'
-  return { question: r.question?.[lang] || r.question?.ko || '', options: { ...(r.options?.ko || {}), ...(r.options?.[lang] || {}) } }
+  const pick = (x) => x?.[lang] || x?.ko || ''
+  const keys = [...new Set([...Object.keys(b.options?.ko || {}), ...Object.keys(r.options?.ko || {})])]
+  const options = Object.fromEntries(keys.map((k) => [k, r.options?.[lang]?.[k] || r.options?.ko?.[k] || b.options?.[lang]?.[k] || b.options?.ko?.[k] || '']))
+  return { question: pick(r.question) || pick(b.question), options }
+}
+export function roomTexts(sk = null) {
+  const base = bundledSkill().rules?.room || {}
+  const r = (sk || bundledSkill()).rules?.room || base
+  return { ...textsOf(r, base), now: textsOf(r.now || {}, base.now || {}) }
 }
 
 // ---------- pure: the note's shape ----------
@@ -743,6 +753,54 @@ export async function undoChange(userId, threadId, chipId) {
   if (!chip) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
   if (chip.content.planChange.undone) throw fail(409, L('이미 되돌렸어요.', 'Already undone.'))
   return revertChange(userId, threadId, chip.content.planChange.noteId)
+}
+
+// a web address without its query or fragment (a signed one's signature is never kept — as lib/craftLive.js openDocOf keeps it), or null
+const webAddress = (u) => {
+  try { const x = new URL(String(u || '')); return x.protocol === 'http:' || x.protocol === 'https:' ? `${x.origin}${x.pathname}`.slice(0, 500) : null } catch { return null }
+}
+// 「지금 반영하기」 (2026-12-05 녹화 — open-doc-request-is-task): words that went only into the principles, in a room where there was something to
+// apply them to (the document open on the page when they were sent, or an output of the last days — lib/agent.js), get a button on their chip.
+// The chip keeps it: content.planChange.apply {state: offered | applied, said: the person's message, doc: that document (no signed query)}.
+// → the chip as it is now, or null (not a plan chip of this room)
+export async function offerApply(userId, threadId, chipId, { said, doc = null } = {}) {
+  if (!UUID.test(String(chipId || '')) || !UUID.test(String(said || ''))) return null
+  const keep = doc?.file ? { file: clean(doc.file, 200), ...(doc.editor ? { editor: String(doc.editor).slice(0, 20) } : {}), ...(UUID.test(String(doc.msgId || '')) ? { msgId: String(doc.msgId) } : {}),
+    ...(webAddress(doc.url) ? { url: webAddress(doc.url) } : {}) } : null
+  const [chip] = await q(`update pro_messages m set content = jsonb_set(m.content, '{planChange,apply}', $3::jsonb) from pro_threads t
+    where m.id=$1 and m.thread_id=$2 and t.id = m.thread_id and t.user_id=$4 and m.kind='chip' and jsonb_typeof(m.content->'planChange') = 'object'
+    returning m.*`, [chipId, threadId, JSON.stringify({ state: 'offered', said: String(said), ...(keep ? { doc: keep } : {}) }), userId])
+  if (chip) emit(userId, 'message', chip)
+  return chip || null
+}
+// The button pressed: the chip is taken once — only a chip still offered turns applied, in one update, so two presses (on two servers too)
+// start one run. → { chip, said: the person's words, doc } · 404 (not this person's project, no such chip, no button on it) · 409 (pressed)
+export async function claimApply(userId, threadId, chipId) {
+  if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
+  if (!UUID.test(String(chipId || ''))) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
+  const [chip] = await q(`update pro_messages set content = jsonb_set(jsonb_set(content, '{planChange,apply,state}', '"applied"'::jsonb), '{planChange,apply,at}', to_jsonb(now()))
+    where id=$1 and thread_id=$2 and kind='chip' and content->'planChange'->'apply'->>'state' = 'offered' returning *`, [chipId, threadId])
+  if (!chip) {
+    const [was] = await q(`select content from pro_messages where id=$1 and thread_id=$2 and kind='chip' and jsonb_typeof(content->'planChange') = 'object'`, [chipId, threadId])
+    if (was?.content?.planChange?.apply?.state === 'applied') throw fail(409, L('이미 반영을 시작했어요.', 'Already started.'))
+    throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
+  }
+  const ap = chip.content.planChange.apply
+  const [m] = await q(`select content from pro_messages where id=$1 and thread_id=$2 and role='user'`, [ap.said, threadId])
+  const said = String(m?.content?.text || '').trim()
+  if (!said) {
+    await releaseApply(userId, threadId, chipId)
+    throw fail(404, L('보낸 메시지를 찾지 못했어요.', "The message it came from couldn't be found."))
+  }
+  emit(userId, 'message', chip)
+  return { chip, said, doc: ap.doc || null }
+}
+// the run could not start: the button comes back (the same request — a server that died meanwhile leaves it pressed, as any turn it held)
+export async function releaseApply(userId, threadId, chipId) {
+  const [chip] = await q(`update pro_messages set content = jsonb_set(content, '{planChange,apply,state}', '"offered"'::jsonb)
+    where id=$1 and thread_id=$2 and kind='chip' and content->'planChange'->'apply'->>'state' = 'applied' returning *`, [chipId, threadId]).catch(() => [])
+  if (chip) emit(userId, 'message', chip)
+  return chip || null
 }
 
 // tests: lanes and backfills in flight

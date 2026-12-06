@@ -24,7 +24,7 @@ const props = defineProps({
   description: { type: String, default: '' }, // new: what the description starts as (typed in 「새 폴더」 before the drop)
   pc: { type: String, default: '' },          // new, in the desktop app: 'ready' (the bridge, paired) · 'unpaired' · 'old' (no bridge) · ''
 })
-const emit = defineEmits(['close', 'done', 'champion'])
+const emit = defineEmits(['close', 'done', 'champion', 'github'])
 const isNew = computed(() => props.mode === 'new')
 const base = computed(() => (props.scan.roots.length === 1 && props.scan.roots[0].dir ? props.scan.roots[0].name : ''))
 const exclude = ref(new Set())
@@ -54,6 +54,9 @@ const gitLine = computed(() => {
   if (g.worktree) return 'git 작업 트리예요 — .git 은 빼고, 지금 있는 파일만 올려요'
   return `git 저장소예요${g.remote ? `(원격 ${g.remote})` : ''} — .git 과 지난 이력은 빼고, 지금 있는 파일만 올려요`
 })
+// a new folder from a clone of a GitHub repository: it can come from that address instead (the list's 「새 폴더」 with it filled in —
+// server lib/folders/gitImport.js), only a plain github.com/<owner>/<repo>
+const githubOf = computed(() => (isNew.value && /^github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(props.scan.git?.remote || '') ? `https://${props.scan.git.remote}` : ''))
 const WORDS = {
   git: 'git 저장소 자료(.git)',
   secret: GROUP.secret,
@@ -140,7 +143,7 @@ function close() { if (busy.value) return stop(); emit('close') }
           <div class="big" data-test="drop-total" :data-files="plan.files"><b>파일 {{ plan.files.toLocaleString() }}개</b><span>{{ fmtBytes(plan.bytes) }}</span></div>
           <small>{{ checking ? '열쇠 · 토큰처럼 생긴 글을 찾는 중…' : `자동으로 빠지는 것 ${leftN.toLocaleString()}개${exclude.size ? ` · 직접 뺀 것 ${exclude.size}개` : ''}` }}</small>
         </div>
-        <p v-if="gitLine" class="note git" data-test="drop-git"><FIcon name="branch" :size="15" /> <span>{{ gitLine }}</span></p>
+        <p v-if="gitLine" class="note git" data-test="drop-git"><FIcon name="branch" :size="15" /> <span>{{ gitLine }}<button v-if="githubOf" type="button" class="ghb press" data-test="drop-github" @click="emit('github', githubOf)">GitHub 주소로 가져오기</button></span></p>
         <div v-if="over.length" class="over" data-test="drop-over" role="alert">
           <p v-for="l in overLines" :key="l"><Icon name="alert" :size="14" /> {{ l }}</p>
           <small v-if="plan.biggest.length">가장 큰 것: <template v-for="(t, i) in plan.biggest" :key="t.top">{{ i ? ', ' : '' }}<span data-no-i18n>{{ t.top }}</span> {{ fmtBytes(t.bytes) }} · 파일 {{ t.files.toLocaleString() }}개</template> — 아래 「올릴 것」에서 체크를 풀어 빼 주세요</small>
@@ -222,6 +225,7 @@ function close() { if (busy.value) return stop(); emit('close') }
 .sum small { color: var(--text-secondary); font-size: 13px; }
 .note { display: flex; align-items: flex-start; gap: 6px; margin: 10px 2px 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
 .note.git { color: #2a78d6; } .note svg { flex: none; margin-top: 2px; }
+.ghb { margin-left: 8px; padding: 1px 10px; border-radius: 10px; font-size: 12.5px; font-weight: 600; color: #fff; background: #2a78d6; }
 .over { margin: 10px 0 0; padding: 10px 12px; border-radius: 14px; background: rgba(255 160 60 / .12); color: #b4530b; font-size: 13px; line-height: 1.5; }
 .over p { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 500; }
 .over small { display: block; margin-top: 4px; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }

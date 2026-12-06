@@ -1,5 +1,5 @@
 // A browser task's card when the server that ran it is gone (2026-12-03, M-1202-08 — lib/browserLease.js; spec browser-handoff 「서버가
-// 다시 시작돼도 기다리던 작업 카드는 정직하게 끊김으로 보이고 다시 하기로 이어진다」, ADR 2026-12-03-browser-task-lease).
+// 다시 시작돼도 기다리던 작업 카드는 정직하게 끊김으로 보이고 다시 하기로 이어진다」, ADR openspec/changes/archive/2026-12-03-browser-task-lease/design.md).
 //   BL-U-01…06  the rule (no database): which open card is whose, what a cut-off card says (Korean · English), the sweep's routing, the
 //               cards it closes, looking again at the cards another server still holds
 //   BL-D-01…04  the same on the database (a made-up person's thread): a dead holder's waiting card is cut off with its question, its

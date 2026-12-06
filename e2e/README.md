@@ -592,6 +592,7 @@ openspec 명세 13개의 요구사항 112개: 덮음 73 · 일부 20 · 공백 1
 | 메일이 메일함에 없으면 이유가 보이고, 답장이 일이 아닌 카드는 「에이전트에게 맡기기」 | D-1123-02 · 검토 | F-ML-05 | feature | ✅ |
 | 올리지 못한 첨부가 있으면 「보내기」를 막고 안내, 빼면 보냄 | D-1123-02 · 검토 | F-ML-06 | feature | ✅ |
 | 고친 초안에서 「다시 쓰기」는 한 번 더 눌러야 새로 씀 | D-1123-02 · 검토 | F-ML-07 | feature | ✅ |
+| 초안을 쓴 뒤 시트를 닫았다 다시 열면 카드에 남은 초안 그대로, `reply-draft` 를 다시 부르지 않음(11-27 「보냈는지 모름」 확인이 조건을 끊어 열 때마다 새 초안이 덮던 결함, 12-04 고침) | 스펙 「다시 연다」 · M-1204-13 | F-ML-08 | feature | ✅ |
 | Gmail 같은 스레드(In-Reply-To · References · threadId) · 초안 파일 첨부(카드 주소의 호스트로는 가지 않고 저장소 키로) · 두 번 못 보냄(동시에 두 번 눌러도 한 번) · 보내다 실패하면 카드가 남음 · 보내기 권한 없으면 403 · 남의 파일 · 폴더 밖 경로(`../`) · 11개 이상 400 · 메일함 확인은 연결한 회사에서(고치기 전 `localhost`) | D-1123-02 | `server/test/mailReply.integration.test.js` | 단위 | ✅ |
 | 팀원 메시지 카드에 보낸 사람(알림에 없으면 방의 같은 글을 쓴 사람), 1:1 방 이름은 되풀이하지 않음, 단체 방은 방 이름도 | D-1123-03 | F-MS-01 · 02 · `server/test/noticeSender.integration.test.js` | feature · 단위 | ✅ |
 | Home 의 메일 · 업무 카드도 닫음: 휴대폰에서 ✕ 늘 보임, 밀어서 닫기(여는 누름 아님), 업무는 새로 열어도 Home 에 없고 루틴 「내 입력이 필요해요」에 남음, 메일은 받은 편지함 › 메일에서 다시 열기, 워크아이템 알림을 닫으면 「Submit」 카드로 안 돌아옴 | D-1123-04 | F-HD-01~03 · `server/test/homeCards.integration.test.js` | feature · 단위 | ✅ |
@@ -3039,7 +3040,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run sitesignin -- npx playwright test 
 | 운영 중인 빠른 모델(`frentis-ai-model`)의 실제 사이트 읽기 — 그 말에서 gemini.google.com · notebooklm을 읽고(1~4초), 생각을 끄면(`think: false`) 0.3초지만 gemini.google.com을 놓침 | 측정 | 이 맥에서 실제 모델로 3회씩(설계 노트) | 측정 | ✅ |
 | 운영 게이트웨이가 느려지는 실제 빈도 · 앞단 모델(claude-sonnet-5-5)의 실제 읽기 | — | — | — | ✗(배포 뒤 작업 기록의 `sites_read` · `asks_first`로 확인) |
 
-### 107. 같은 서비스의 범위는 브라우저 스킬의 호스트로 — YouTube 스튜디오 · Google 드라이브 · Gemini 스킬 (스펙 `agent-browser`, ADR `openspec/adr/2026-12-02-service-boundary-in-skills.md`, 설계 `docs/agent-browser/design.md`)
+### 107. 같은 서비스의 범위는 브라우저 스킬의 호스트로 — YouTube 스튜디오 · Google 드라이브 · Gemini 스킬 (스펙 `agent-browser`, ADR `openspec/changes/archive/2026-12-02-service-boundary-in-skills/design.md`, 설계 `docs/agent-browser/design.md`)
 
 영상(일부 공개): 데모 https://youtu.be/ozIO602Y4Io (2:06 — 사이트 읽기는 실제 빠른 모델, 에이전트 · 브라우저 모델은 대역) · 구현 설명 https://youtu.be/AGO0YMyahp0 (3:27).
 
@@ -3067,7 +3068,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run svc -- npx playwright test --proje
 | 「이 영상 올려줘」(사이트 이름 없음)를 사이트로 셀지 | 사용자 결정 대기 | 사례 파일 `undecided` | — | ✗(결정 뒤) |
 | 운영 앞단 모델(claude-sonnet-5-5)의 둘째 읽기 · 실제 YouTube · 드라이브 작업 | — | — | — | ✗(배포 뒤 영상 · 운영 확인) |
 
-### 108. 프로젝트 계획의 도구는 사람이 말한 사이트 · 읽기만 하던 작업을 「다시해봐」로 이어 가면 다시 정한다 · 동작 판정의 두 번째 시도는 앞단 모델 · 카드는 누를 대상의 첫 줄 (스펙 `agent-browser`, ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md`, 설계 `docs/agent-browser/design.md`)
+### 108. 프로젝트 계획의 도구는 사람이 말한 사이트 · 읽기만 하던 작업을 「다시해봐」로 이어 가면 사이트를 다시 정한다 · 동작 판정의 두 번째 시도는 앞단 모델 · 카드에는 누를 대상 이름의 첫 줄 (스펙 `agent-browser`, ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md`, 설계 `docs/agent-browser/design.md`)
 
 근거: 2026-12-03 사용자 — 「노트북엘엠에서 구글 드라이브 문서 파일을 선택할때 미리보기를 쓸데없이 누르는것을 사용자한테 동의 받은 후 나중에 선택하고 있다. 가드레일에 걸려서 그런가?」 → 「승인된 프로젝트 계획에 노트북엘엠 사이트가 이미 있으므로 이것은 사용자가 언급한 사이트와 같지」. 운영 기록(프로젝트 「링크 슬라이드 팟캐스트」): 「다시해봐」로 판단 결과를 받지 못해 읽기만 한 작업을 정한 사이트 없이 이어받았고, 드라이브 파일 행을 누르는 동작의 판정이 두 번 다 오지 않아 「… 선택 안함 · 미리보기」을(를) 누를까요? 카드로 12분을 기다렸다.
 
@@ -3167,7 +3168,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run bgcolor -- env PGPT_URL=http://loc
 | 화면 사진 | — | `openspec/specs/daily-background/e2e/results/f-bg-12*` · `f-bg-13*` · `f-bg-14*` · `f-bg-05b-home-off.png` | feature | ✅ |
 | Safari · iPhone의 색 고르기 창(`input` · `change`가 전달되는 방식), 영어 화면 | — | — | — | ◐ |
 
-### 112. 채팅에 붙인 녹음 · 영상을 서버의 받아쓰기로 — LiteLLM 모델 공통 도구 서버 `pgpt-models`의 `transcribe_audio`, 녹음 첨부 안내, 진행 메모의 언어, 「한 일」의 저장소 주소 (스펙 `speech-to-text` 「채팅 에이전트는 첨부된 녹음 · 영상의 말을 서버의 받아쓰기로 옮긴다」 · 「녹음 · 영상을 붙이면 에이전트는 서버의 받아쓰기를 안내받는다」, `turn-plan` 「진행 메모는 사람의 주 언어로 쓰고, 「한 일」에는 저장소 주소 대신 파일 이름이 보인다」, `agent-tools`, ADR `openspec/adr/2026-12-03-litellm-models-tool-server.md`, 설계 `docs/speech-to-text/design.md`)
+### 112. 채팅에 첨부한 녹음 · 영상을 서버의 받아쓰기로 — LiteLLM 모델 공통 도구 서버 `pgpt-models`의 `transcribe_audio`, 녹음 첨부 안내, 진행 메모의 언어, 「한 일」의 저장소 주소 (스펙 `speech-to-text` 「채팅 에이전트는 첨부된 녹음 · 영상의 말을 서버의 받아쓰기로 옮긴다」 · 「녹음 · 영상을 붙이면 에이전트는 서버의 받아쓰기를 안내받는다」, `turn-plan` 「진행 메모는 사람의 주 언어로 쓰고, 「한 일」에는 저장소 주소 대신 파일 이름이 보인다」, `agent-tools`, ADR `openspec/changes/archive/2026-12-03-litellm-models-tool-server/design.md`, 설계 `docs/speech-to-text/design.md`)
 
 근거: 2026-12-03 운영(작업 M-1203-05) — 짧은 통화 녹음을 받아써 달라는 요청이 20분 동안 1단계 「녹음 파일 열기」에 머묾. 에이전트가 샌드박스에 음성 모델을 내려받다가 프로세스가 죽어 다시 실행했고, 메모는 영어였으며, 「한 일」에는 「실행하는 중 · <프로젝트>.supabase.co」가 표시됨. 사용자 결정 「LiteLLM 모델 공통 도구」. 새 SQL은 없다. 운영 환경에는 공통 MCP 목록에 `pgpt-models` 한 줄이 필요하다(process-gpt-k8s, 설계 노트에 해당 줄이 있음).
 
@@ -3233,7 +3234,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mailatt -- env RT_WORKERS=1 \
 | 화면: 계약서 메일 찾기 → .doc 첨부 읽기 → 답에 그 조항이 그대로 / 첨부를 이 대화로 → 비공개 파일 카드 하나 · 같은 바이트 | 운영 12-03 | F-GA-02 · 03 → `openspec/specs/google-connect/e2e/results/shots/f-ga-0*` | feature | ✅ |
 | 운영 Gmail의 실제 .doc 첨부와 실제 모델로 초안까지 | — | — (운영 반영 뒤) | — | ◐ |
 
-### 114. 배포 재시작에 끊긴 브라우저 작업 — 카드는 「끊김 · … — 다시 하기」, 물음 카드는 닫힘, 누르면 멈춘 자리부터 (스펙 `browser-handoff` 「서버가 다시 시작돼도 기다리던 작업 카드는 정직하게 「끊김」으로 보이고 「다시 하기」로 이어진다」, ADR `openspec/adr/2026-12-03-browser-task-lease.md`, 설계 `docs/browser-handoff/design.md` 2026-12-03 절)
+### 114. 배포 재시작으로 끊긴 브라우저 작업 — 카드에는 「끊김 · … — 다시 하기」, 물음 카드는 닫힘, 누르면 멈춘 지점부터 (스펙 `browser-handoff` 「서버가 다시 시작돼도 기다리던 작업 카드는 정직하게 「끊김」으로 보이고 「다시 하기」로 이어진다」, ADR `openspec/changes/archive/2026-12-03-browser-task-lease/design.md`, 설계 `docs/browser-handoff/design.md` 2026-12-03 절)
 
 근거: 작업 보드 M-1202-08 — PR #195에서 남겨 둔 다음 고침. 운영 Lite는 서버 파드 하나를 `Recreate`로 다시 띄운다. 사람의 카드를 기다리던 브라우저 작업이 배포 재시작에 끊겼는데, 카드는 「승인 필요 · …」를 그대로 보였고 물음 카드의 「승인」은 ✓만 붙고 아무 일도 하지 않았다. 새 SQL은 없다(카드 내용에 `held`).
 
@@ -3267,7 +3268,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run restart -- \
 | 서버가 다시 시작된 뒤 화면의 실시간 연결이 복구됨 — 끊긴 이전 연결(인사 전에 끊긴 연결 포함)의 5초 「긴 폴링으로」 타이머가 새 연결을 닫지 않으며, 인사가 끝내 오지 않는 연결만 긴 폴링으로 전환(M-1203-08, 영상 녹화 중 발견) | 녹화 12-03 | U-ES-01…06 · 08 | 단위 | ✅ |
 | 연결을 계속 끊는 요인(프록시 · 백신): 한 번도 인사하지 못한 채 세 번 끊기면 긴 폴링으로 전환, 한 번이라도 작동한 연결은 긴 폴링으로 전환하지 않고 3초 → 15초 간격으로 계속 다시 열기(Recreate 재시작 · 인사 없이 멈춘 연결도) · 토큰 갱신에 실패해도 다시 열기 · 다시 여는 도중에 멈추면 열지 않음(독립 검토 12-03) | 검토 12-03 | U-ES-05 · 07 · 08 · 09 · 10 · 11 | 단위 | ✅ |
 
-### 115. 에이전트가 시작한 브라우저 작업의 「다시시도」는 에이전트에게 — 사람의 Google 계정 도구가 먼저, 읽기만 할 드라이브 작업은 시작하지 않음 (스펙 `agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」, ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 결정 6, 설계 `docs/agent-browser/design.md` 2026-12-03 절)
+### 115. 에이전트가 시작한 브라우저 작업의 「다시시도」는 에이전트에게 — 사람의 Google 계정 도구를 먼저 사용, 읽기만 할 드라이브 작업은 시작하지 않음 (스펙 `agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」, ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md` 결정 6, 설계 `docs/agent-browser/design.md` 2026-12-03 절)
 
 근거: 운영 12-03 20:46 실행 기록(M-1203-07 재작업 1). 에이전트가 시작해 읽기만 하다가 Google 로그인 화면에서 끝난 작업에 「다시시도」가 오자, Lite는 「… 이어서 할게요」라고 답하고 같은 브라우저 작업을 그대로 다시 실행했다(16초, 로그인 화면). 에이전트 턴은 실행되지 않았다. 사용자: 「API 로 사실 원래 되었어야 했다. 회사계정이 아닌 본인계정으로」. 새 SQL은 없다.
 
@@ -3297,7 +3298,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run retryagent -- \
 | 운영: 실제 deepagents가 「다시시도」 뒤 그 사람의 Google 도구로 계약서를 읽고 초안을 작성 · 회사 목록의 `drive_download_file`보다 먼저 사용 | — | — (배포 뒤 운영 작업 기록 `retry` · `browser_task_refused`) | — | ✗(배포 뒤 확인) |
 
 
-### 116. 사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다 · 판정 결과가 오지 않은 동작은 앞단 모델의 의도 판정으로 처리 · 승인은 작업 카드 한 곳에서 처리 (스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · `browser-handoff` 「기다리는 작업은 한 곳에서 답한다」, ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 결정 7 · 8 · 9, 설계 `docs/agent-browser/design.md` 2026-12-03 절 · 「독립 검토 반영(2026-12-04)」 · 「확인 검토 반영(2026-12-04)」)
+### 116. 사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다 · 판정 결과가 오지 않은 동작은 앞단 모델의 의도 판정으로 처리 · 승인은 작업 카드 한 곳에서 처리 (스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · `browser-handoff` 「기다리는 작업은 한 곳에서 답한다」, ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md` 결정 7 · 8 · 9, 설계 `docs/agent-browser/design.md` 2026-12-03 절 · 「독립 검토 반영(2026-12-04)」 · 「확인 검토 반영(2026-12-04)」)
 
 근거: 2026-12-03 녹화(23:11)와 운영 작업 기록(M-1203-12), 2026-12-04 독립 검토 · 확인 검토. 「아래처럼 너무 많은 승인요청이 발생. 거의 모든 단게에 승인을 요청하고 있음. 궁극적으로 사용자의 요청이나 대화방의 요청이 그 의도를 포함할때는 알아서 해도됨.」 사람이 「소스 0개인 「…」 노트북을 지우고 새로 만들기」를 고른 뒤에도 「delete 삭제」와 확인 「삭제」에서 각각 승인 카드가 표시되며 작업이 멈췄다. 방 규칙에 따른 흐름의 「add_2 소스 추가」 · 「link_2 video_youtube 웹사이트」는 두 번 모두 판정 결과가 오지 않아 승인 카드가 표시됐다. 작업 카드의 「승인하러 가기」와 그 아래에 있는 같은 질문의 카드가 함께 보였다(「여기랑 여기랑 지금 헷갈려」).
 
@@ -3350,7 +3351,7 @@ cd e2e && RT_API_FROM=<BFF 포트> RT_WEB_FROM=<Vite 포트> npx playwright test
 | 옛 머리 「[프로젝트 계획]」을 단 지난 실행 기록도 로컬 CLI 대화 보기에서 「넘겨준 내용」으로 접힘(`LocalConversation.vue` `ROOM_HEAD`가 둘 다 읽음) | 설계 | — | — | ◐(코드 검토 — 새 머리는 F-CA-13 이 확인, 옛 머리 기록은 화면 시험이 없음) |
 | 실제 모델이 사람에게 「프로젝트 원칙」이라 부르는지 | 녹화 12-04 | — | — | ✗(배포 뒤 운영 답에서 확인) |
 
-### 118. 운영 환경에서 의도 판정의 답을 읽지 못했다 — 앞단 모델이 판단 과정을 글로 쓴 뒤 붙인 JSON을 읽고, 사람이 시킨 쪽 근거는 합으로 판단한다 (스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · 시나리오 「앞단 모델이 판단 과정을 글로 쓴 뒤 JSON으로 답한 「tablet」」, ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 「운영 뒤(2026-12-04)」, 설계 노트 `docs/agent-browser/design.md` 2026-12-04)
+### 118. 운영 환경에서 의도 판정의 답을 읽지 못했다 — 앞단 모델이 판단 과정을 글로 쓴 뒤 붙인 JSON을 읽고, 사람이 시킨 쪽 근거는 합으로 판단한다 (스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · 시나리오 「앞단 모델이 판단 과정을 글로 쓴 뒤 JSON으로 답한 「tablet」」, ADR `openspec/changes/archive/2026-12-04-intent-covering-sum/design.md`, 설계 노트 `docs/agent-browser/design.md` 2026-12-04)
 
 근거: §116 배포 뒤 운영 화면(2026-12-04 07:51, 「링크 슬라이드 팟캐스트」의 NotebookLM 「tablet …」) — 「지금 작업중인 것에 보니 여전한데..」. 운영 LiteLLM 기록에서 빠른 모델의 첫 판정이 2,048 토큰에서 잘렸고, 앞단 모델(claude-sonnet-5-5)은 4초 안팎에 답했지만 판단 과정을 글로 쓴 뒤 맨 끝에 JSON을 붙여 `not JSON`으로 처리됐다. 같은 질문을 운영 프록시에 다섯 번 다시 물어 받은 답은 「포함」의 확률을 근거별로 나눴다(말 0.56~0.68 · 계획 0.15~0.2 · 보기만 0.05~0.1).
 
@@ -3512,3 +3513,149 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/agend
 | **출장 준비** 실제 모델(운영 판정 모델)이 일곱 사례를 올바르게 평가 — 처음 6/7(아침 특강을 교통편만으로 판단) → 스킬 판단 안내 추가 후 3회 모두 7/7, 위치를 얻지 못했을 때 화면에서 쓰는 서울 대체값은 프로필에 저장하지 않음 | 사용자 12-04 | `TRIP_EVAL=1` TP-U | 실제 모델 | ✅ |
 | 실제 공개 사이트에서의 「숙소 알아보기」 결과 · 영어 화면의 카드 · 사용자가 입력하는 「평소 있는 곳」 칸 | — | — | — | ◐ |
 | 열어 둔 대화방은 약속이 생긴 뒤 다시 열어야 메시지 아래 표시가 보인다(실시간 갱신 없음) · 약속 변경을 바로 알리는 알림은 없음(결정 D-AG-06) · 카카오톡 가져오기는 범위 밖 | — | — | — | ◐ |
+
+### 122. 판정 모델과 호출 방식 — 동작 · 화면 판정은 답의 JSON 스키마로 앞단 모델에 먼저 묻고, 답이 없으면 빠른 모델이 한 번 대신 판정한다 (스펙 `agent-browser` 「동작 판정은 앞단 모델이 정해진 답의 형식으로 몇 초 안에 한다」, ADR `openspec/changes/archive/2026-12-04-judge-structured-gate/design.md`, 작업 보드 M-1204-05)
+
+근거: §118 배포 뒤 운영 작업 기록(2026-12-04 11:16 KST, NotebookLM) — 「여전히 판정을 못하고 있음. 판정모델 및 호출 방식의 근본적인 검토가 필요해보임」. 운영 LiteLLM의 12시간 기록에서 빠른 모델(frentis) 판정 86건 중 15%는 2,048 토큰을 생각하는 데 모두 써서 답이 없었고, 30%는 8초 이상 걸렸다. 「판단 8.9s」는 화면 판정에서 1,135 토큰을 써서 생각한 시간. 같은 질문을 가상으로 만든 화면으로 다시 물었을 때 claude-sonnet-5-5 스키마는 동작 36/36 · 화면 12/12 · 중앙값 2.1초.
+
+```bash
+cd server && node --test test/judge-schema.test.js     # JS-U-01…06(실제 답 84개 gate-schema-cases.json)
+cd server && node --test test/browserIntent.test.js    # BI-U-28…33
+cd e2e && ~/.claude/tools/lite/reclock.sh run judgefix -- \
+  npx playwright test --project=feature tests/feature/browser-intent.spec.js --workers=1   # F-AB-13…17
+# 실제 모델(운영과 같은 프록시 · 모델, 지어낸 화면): server/.env 또는 PRO_LLM_BASE_URL · PRO_LLM_API_KEY · PRO_LLM_FAST_MODEL · PRO_LLM_FRONT_MODEL
+cd server && node test/browser-gate.live.mjs [--runs=2] [--fast]
+```
+
+| 요건 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 동작의 첫 판정은 앞단 모델에 보기별 확률로 질문(`response_format json_schema` strict, 보기 여덟 개 모두 필수), 「소스 추가」 · 「웹사이트」는 그 한 번으로 카드 없이 진행 — 빠른 모델 · 의도 판정에는 묻지 않음, 작업 기록 동작 줄에 「동작 판정 … · <앞단 모델>」 표시 | 운영 12-04 | BI-U-28 · F-AB-16(PC · 휴대폰 390) → `openspec/specs/agent-browser/e2e/results/f-ab-16-{pc,phone}-front-judges-no-card.png` | 단위 · feature | ✅ |
+| 앞단 모델이 답하지 않으면(시간 초과 · 5xx · 보기 누락) 빠른 모델에 예전 방식(한 개 고르기 · 15초)으로 한 번 질문 — 그 답으로 결정, 기록에 「빠른 모델이 받침」 표시 | 설계 | BI-U-29 · F-AB-17 → `f-ab-17-{pc,phone}-fast-stands-in.png` | 단위 · feature | ✅ |
+| 둘 다 답하지 않으면 세 번째로 묻지 않음 — 사람이 시킨 일이 있으면 의도 판정(앞단 모델 · 8초), 없으면 「답하지 않아」 카드 | 설계 | BI-U-30 · F-AB-14(두 모델 모두 500 → 방 규칙으로 진행, 기대값 수정) | 단위 · feature | ✅ |
+| 선택 방법: `PRO_EFFECT_JUDGE_MODEL` 비움 = 앞단 모델(빠른 모델과 다를 때) · `fast` = 예전 방식 · 이름 = 해당 모델, 앞단 모델이 따로 없으면 예전 방식 유지(기록 형식도 유지) | 설계 | BI-U-31 | 단위 | ✅ |
+| 보기별 확률을 사용하는 첫 판정: 승인을 묻는 갈래에 낮은 확률 0.05 → 진행, 보내기 0.2 → 카드, 차단이면 거절, 낮은 확률만으로는 거절하지 않음 | 설계 검토 | BI-U-32 | 단위 | ✅ |
+| 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 보기별 확률로 질문 — 답이 없으면 빠른 모델에 한 번 질문 | 설계 | BI-U-33 | 단위 | ✅ |
+| 화면 판정(로그인 · 거절 · 사람 확인)도 앞단 모델에 먼저 질문 — 답이 없으면 빠른 모델에 질문(예전 방식) | 운영 「판단 8.9s」 | JS-U-06 | 단위 | ✅ |
+| 답의 스키마: 보기별 확률 → 모든 보기 필수 · 다른 키 없음, 한 개 고르기 → enum, 범위는 받은 뒤 검사, 빠른 모델 · `PRO_JUDGE_SCHEMA=0` → `json_object`, 스키마를 거절하는 끝점 → `json_object`로 한 번 더 요청 · 다음부터는 처음부터 적용 | 설계 | JS-U-01 · 02 · 03 · 05 | 단위 | ✅ |
+| 운영 프록시에서 받은 claude-sonnet-5-5의 실제 답 84개(가상으로 만든 화면): 모두 객체 하나, 동작 36/36 · 화면 12/12, 의도 질문에서 잘못 진행한 경우 0(불필요한 카드 6) | 운영 프록시 12-04 | JS-U-04 | 단위 | ✅ |
+| 실제 코드를 그대로 사용해 실제 모델로 측정: 새 방식 30/30 · 동작 중앙값 2.3초 · 최대 8.2초, 예전 방식 15/15 · 중앙값 6.4초 · 최대 17.3초 | 운영 프록시 12-04 | `server/test/browser-gate.live.mjs` | live | ✅ |
+| (독립 검토) 보기마다 확률이 된 첫 판정의 흔적: 사람이 없는 작업은 보기 0.72 · 지우기 0.28 이면 하지 않음, 거절은 0.15 이상인 갈래로만 기억(흔적 0.05 의 보내기로 적지 않아 같은 줄의 지우기가 다시 카드), 차단한 갈래는 가장 크지 않아도 0.15 이상이면 거절, 앞단 모델이 없으면 기록 모양 그대로 | 검토 12-04 | BI-U-34 | 단위 | ✅ |
+| 운영: 배포 뒤 작업 기록의 「동작 판정 …」 시간 · 「빠른 모델이 받침」 빈도, LiteLLM claude-sonnet-5-5 판정 p90 | — | — (배포 뒤) | — | ◐ |
+
+### 123. 메일 답장 — 사람이 정할 것은 초안보다 먼저 A2UI 화면으로 묻고, 말로 한 번에 답하면 칸에 채운다 (스펙 `mail-reply-review` 「사람이 정할 것이 있으면 초안보다 먼저 묻는다」 · 「말로 한 번에 답하면 그 말이 질문 화면의 칸에 채워진다」, ADR `openspec/changes/archive/2026-12-04-mail-reply-ask/design.md`, 설계 노트 `docs/mail-reply-ask/design.md`, 스킬 `skills/mail-reply`)
+
+사용자(12-04 휴대폰 녹화, 작업 보드 M-1204-13): 「답장 초안을 그냥 만드는게 아니라 여기에 내가 답해야 되는 부분이 있다면 … 나보고 채우라고 이렇게 지금 놨는데 이건 의미가 없고 … A2 UI 기능을 우리가 만들어놨는데 이걸로 내가 답해야 될 것들을 UI를 만들어서 답을 하거나 그냥 음성으로 어떻게 어떻게 하라고 내가 하면 그걸 받아줘 가지고 A2 UI의 세팅이 되고 그런 다음에 이 답장이 만들어져야 되지」. 이전에는 답장 시트가 열리자마자 대괄호 빈칸이 남은 초안이 들어왔다. 이제 모델이 물을지 · 무엇을 물을지 정하고, 서버가 그 질문으로 A2UI 화면을 만든다. 사람은 화면에서 고르거나 말로 답하고, 「답장 쓰기」를 누른 뒤에 초안을 받는다. 화면 시험은 F-ML과 같은 가짜 모델 포트(59998)를 쓰므로 함께 돌리지 않는다. 메일 · 사람 · 회사는 지어낸 것이다(노스윈드 교육센터 김하늘, 워크숍 준비 문의).
+
+```bash
+cd server && node --test test/mailReplyAsk.test.js                                             # MQ-U-01~07 (모델 · DB 없음)
+cd server && node --test --test-concurrency=1 test/mailReplyAsk.integration.test.js            # MQ-I-01~04 (개발 DB, 데모 메일함, 가짜 모델)
+cd server && PRO_PORT=8795 PRO_BACKGROUND=0 PRO_LLM_BASE_URL=http://127.0.0.1:59998/v1 node index.js &
+PRO_API_TARGET=http://127.0.0.1:8795 npx vite --port 5202 &
+cd e2e && RT_WORKERS=1 PGPT_URL=http://localhost:5202 API_URL=http://127.0.0.1:8795 npx playwright test --project=feature tests/feature/mail-reply-ask.spec.js tests/feature/mail-reply.spec.js   # F-MQ-01~05 · F-ML-01~08
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 답장 카드를 열면, 사람이 정할 것이 있는 메일은 빈칸 초안 대신 질문 화면(여럿 고르기 체크 · 하나 고르기 칩 · 숫자 · 「더 적을 말」 · 「묻지 말고 쓰기」 · 「답장 쓰기」), 초안 칸 · 「보내기」 없음, 아무것도 보내지 않음 | 사용자 12-04 | F-MQ-01 · MQ-I-01 | 통합 · feature | ✅ |
+| 물을지 · 무엇을 물을지는 모델(스킬 `plan`, 호출 한 번 — 질문 목록 또는 초안). 키 · 보기 값은 서버가 부여, 질문 6 · 보기 8, 중복 질문 · 빈 질문 제거, 화면은 공식 스키마 + 서버 검사 | 결정(위임) M-1204-13 | MQ-U-01 · 02 · 04 | 단위 | ✅ |
+| 쓸 수 없는 질문 목록 · 화면 검사 실패 · 판정 모델이 비밀 · 결제 정보를 묻는 화면으로 판단(0.5 이상) · 꺼짐(`PRO_MAIL_REPLY_ASK=off`) → 묻지 않고 예전처럼 초안 | 스펙 요구 「먼저 묻는다」 | MQ-U-04 · 07 · MQ-I-04 | 단위 · 통합 | ✅ |
+| 제출한 화면은 저장된 화면을 기준으로 다시 확인(없는 보기 · 단추 · 꼭 정할 것 빠짐 → 400, 아무것도 남기지 않음), 답을 카드에 먼저 남기고 그 답(「질문: 답」 · 더 적을 말)으로 초안, 「다시 쓰기」도 같은 답 | 스펙 요구 「먼저 묻는다」 | MQ-U-03 · 06 · MQ-I-02 | 단위 · 통합 | ✅ |
+| 화면에서 골라 「답장 쓰기」 → 빈칸 없는 초안 · 「정한 대로 썼어요」, 「답 고치기」 → 답이 입력된 화면 → 새 초안 | 사용자 12-04 | F-MQ-02 | feature | ✅ |
+| 「말로 답하기」: 마이크 → 말함 → 마이크를 끄면 칸에 채움(손으로 고른 칸은 그대로, 보기 이름 → 값, 보기에 없는 값 버림, 칸에 안 맞는 말 → 더 적을 말), 초안은 「답장 쓰기」 뒤에, 말은 남기지 않음 | 사용자 12-04 · 결정(위임) | F-MQ-03 · MQ-U-05 · MQ-I-03 | 단위 · 통합 · feature | ✅ |
+| 넓은 화면(1280)에서 질문 화면이 시트 너비에 맞게 표시, 시트를 닫았다 열어도 같은 질문(모델 호출 없음) | 스펙 요구 「먼저 묻는다」 | F-MQ-04 · MQ-I-01 | 통합 · feature | ✅ |
+| 물을 것이 없는 메일은 예전처럼 바로 초안, 「묻지 말고 쓰기」는 빈칸이 남은 초안 · 「묻지 않고 썼어요」 | 스펙 요구 「먼저 묻는다」 | F-MQ-05 · MQ-I-04 | 통합 · feature | ✅ |
+| (함께 고침) 초안이 남은 답장 카드를 다시 열 때 새 초안을 쓰지 않는다(11-27 「보냈는지 모름」 확인이 조건을 끊은 결함) | 스펙 「다시 연다」 | F-ML-08 | feature | ✅ |
+| 시트를 가짜 저장소(서버 대역)로 띄운 화면 확인: 390 · 1280, 밝은 · 밤 테마, 질문 화면 → 말로 답하기(가짜 음성 인식) → 칸 채움 → 「답장 쓰기」 → 「답 고치기」 → 새 초안, 시트 밖으로 넘치는 칸 없음 | 사용자 12-04 | 화면 대역 확인 | 화면 | ✅ |
+| 실제 모델로 사례 셋 평가(물을 것이 있는 메일 · 인사 메일 · 비밀을 요구하는 메일) | 사용자 12-04 | 실제 모델 실행(개발 게이트웨이) · 데모 녹화 | 평가 | ✅ |
+
+12-04 밤 Docker 복구 후 다시 실행한 결과: 단위 MQ-U 7/7, 통합 MQ-I 4/4, Playwright `mail-reply-ask.spec.js` · `mail-reply.spec.js` 13/13(F-MQ-01~05 · F-ML-01~08). 처음 실행에서는 F-MQ-04가 넓은 화면에서도 휴대폰용 「홈」 탭을 누르려다 시간 초과로 실패했다. 넓은 화면에서는 Home이 탭 없이 채팅 옆에 표시되므로, 탭은 휴대폰 너비에서만 누르도록 수정했다(시험 수정, 기능 변경 없음). 증거: `openspec/specs/mail-reply-review/e2e/results/mail-reply-ask/`(`unit-int.txt` · `e2e.txt` · `f-mq-*.png`). 실제 모델(개발 게이트웨이 `frentis-ai-model`)로도 실행했다. 앞서 「키 만료」라고 적은 것은 잘못이며, 키는 유효했다. 결정이 필요한 메일은 질문 화면, 인사 메일은 바로 초안, 비밀번호 · 인증 코드를 요구하는 메일은 묻지 않고 거절하는 초안이 나왔다. 데모 녹화(`pgpt-pro/demo/product/mail-reply-ask-demo-ko`, 유튜브 `6BaqIl9_lJw`)에서는 plan이 3.7초, 말 → 칸이 2.5초, 초안이 3.5~5.2초 걸렸다. 앞선 사례 평가에서 질문이 나온 사례의 plan에는 약 60초가 걸렸다.
+
+### 127. 문서를 띄워 둔 채 시킨 말은 원칙에서 끝나지 않는다 — 방 판정이 열어 둔 문서 · 최근 결과물을 읽고, 「계획에 넣기」여도 지금 할 일이면 일한다 · 「지금 반영하기」 (스펙 `room-rules` 「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말이 지금 할 일도 시키면 원칙에 넣고 그 일을 한다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」, `turn-plan` 「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」, ADR `openspec/changes/open-doc-request-is-task/design.md`, 설계 노트 `docs/room-rules/design.md` 2026-12-05, 스킬 `skills/project-plan`)
+
+사용자(12-05 화면 녹화 42초): 프로젝트 방에서 방금 만든 실라버스 문서를 편집기에 띄워 둔 채(「대화와 연결됨」) 「각 실라버스에서 장비 없이 소프트웨어 만으로 (시뮬레이터) 할 수 있는 부분과 장비가 필수인 영역을 표시해줘」 → 「원칙에 넣었어요」만 남고 멈춤, 「작업해」라고 다시 말해야 일을 했다. 「원칙에 넣는걸 그냥 작업의 결과로 지금 생각하는 것 같아」 · 「내가 이걸 띄운 채로 있기 때문에 이 문서에 반영해라고 하는 그 상황을 얘가 인식해야 될텐데」. 이제 방 판정은 열어 둔 문서와 최근 결과물을 사실로 읽고, 「계획에 넣기」로 고른 말도 두 번째 판정(`room.now`)이 지금 할 일로 읽으면 원칙에 넣은 뒤 일한다. 앞으로 지킬 것만이면 칩에서 끝나고, 대상이 있으면 칩의 「지금 반영하기」로 한 번에 시킨다.
+
+```bash
+cd server && node --test test/open-doc-request.test.js                                                     # PP-U-17~21 (모델 · DB 없음)
+cd server && node --test --test-concurrency=1 --test-force-exit test/projectPlan.integration.test.js      # PP-I-01~31 (개발 DB, 가짜 판정 · 모델 · 에이전트)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-plan.spec.js            # F-PP-01~14 (자기 스택 8987 · 5387)
+cd server && PRO_JUDGE_URL= node test/open-doc-request.live.mjs 3                                          # 실제 모델(판정 서버 없이 빠른 모델) — 결과 파일만
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 방 판정의 상태에 열어 둔 문서(화면이 보낸 것 — 이름 · 편집기, 서명된 주소 없음)와 최근 결과물(사흘 안, 새것부터 세 개 — 이름 · 종류 · 만든 곳 · 언제), 없으면 줄도 없음(전과 같은 상태), 보기는 그대로 | 사용자 12-05 | PP-U-17 · 18 · PP-I-27 · F-PP-11 | 단위 · 통합 · feature | ✅ |
+| 바깥에서 온 이름은 한 줄 · 「」→ 따옴표 · 잘림(판정을 흔드는 이름도 자료로만) | ADR 위험 | PP-U-17 | 단위 | ✅ |
+| 「계획에 넣기」로 고른 말이 링크 · 파일 · 질문의 답 · 브라우저 작업으로 이어지지 않으면 지금 할 일 판정(now · keep, 0.7, 실패 → unsure) — 원칙 저장과 나란히 | 결정(위임) 12-05 | PP-U-19 · PP-I-27 | 단위 · 통합 | ✅ |
+| now: 원칙 칩 한 번 + 에이전트가 그 말과 열린 문서(「이 메시지는 그 열린 문서에 대한 것」)로 일, 방금 넣은 원칙이 에이전트의 계획에, 「작업해」 불필요 | 사용자 12-05 | PP-I-27 · F-PP-11 | 통합 · feature | ✅ |
+| 방 판정이 그 밖의 말이면 원칙에 넣지 않고 바로 일, 지금 할 일 판정 없음 | 스펙 | PP-I-28 | 통합 | ✅ |
+| 편집기를 닫았으면 최근 결과물로 — 에이전트는 「[이 방의 최근 결과물]」에서 그 문서를 받음 | 녹화(첫 장면은 편집기 닫힘) | PP-I-29 | 통합 | ✅ |
+| keep · unsure: 칩에서 끝, 대상이 있으면 「지금 반영하기」(칩에 그때의 문서 — 서명 없는 주소), 대상이 없으면 전처럼 | 결정(위임) 12-05 | PP-I-30 · F-PP-12 | 통합 · feature | ✅ |
+| 「지금 반영하기」: 메시지를 다시 올리지 않고 방 판정 없이 한 번의 요청, 누를 때 열린 문서 · 없으면 그때의 문서, 칩은 「반영을 시작했어요」(다시 열어도), 다시 누르면 409 · 동시에 두 번이어도 한 번 · 다른 사람 404 | 스펙 · 여러 대 | PP-I-30 · F-PP-12 | 통합 · feature | ✅ |
+| 되돌리기는 원칙만, 칩의 반영 상태는 그대로 · 턴을 시작하지 못하면 단추가 돌아옴 | 스펙 | PP-I-30 | 통합 | ✅ |
+| 원칙에 넣지 못해도(가득 참 · 이미 있음) 지금 할 일이면 일 — 가득 찼으면 안내 · 바꿀 항목 단추가 먼저 | 스펙 | PP-I-31 | 통합 | ✅ |
+| 작업 기록: `room` 행 `doc` · `outputs`, `room_now` 행 pick · p · ms — 이름 · 말은 없음 | 스펙 | PP-I-27 · 30 | 통합 | ✅ |
+| 옛 회사 판 스킬(`room.now` 없음)도 빈 글 없이 기본 글로 묻고, 회사가 고친 글은 그대로 | ADR 결정 6 | PP-U-20 | 단위 | ✅ |
+| 판단 코드에 낱말 목록 · 문서 이름이 없고, 갈래는 판정의 답으로만 | 사용자 규칙 11-21 | PP-U-21 · PP-U-10 | 단위 | ✅ |
+| 휴대폰 390(밝은 · 밤): 「되돌리기 · 원칙 보기 · 지금 반영하기」가 화면 안, 옆으로 밀리지 않음, 단추 글 대비 4.5 이상 | 스펙 | F-PP-13 · 14 | feature | ✅ |
+| 기존 원칙 흐름(11-25 세부 지시 · 질문의 답 · 가득 참 · 처음 채우기 · 주인만) 그대로 | 회귀 | PP-I-01~26 · F-PP-01~10 | 통합 · feature | ✅ |
+| 실제 모델: 녹화 문장 방 판정 other 0.72(사실 없음) → 0.95(열린 문서 + 결과물), now 0.92~0.95(열림 · 닫힘), 지킬 것만 셋은 keep 0.82~0.95, 11-25 문장은 결과물이 있어도 plan 0.82 | 결과 파일 | `open-doc-request.live.mjs` | 실제 모델 | ✅ |
+| 운영 판정 서버로의 `room_now` 분포 · 「지금 반영하기」 누른 비율 | — | — (배포 뒤 작업 기록) | — | ◐ |
+
+12-05 실행 결과: 단위 PP-U-17~21 5/5. 관련 회귀 묶음 16개 파일(`open-doc-request` · `room-rules` · `projectNote` · `projectPlan.integration`(PP-I-01~31) · `browser-queue-answers` · `browser-replaces-turn` · `browser-long-work` · `agentBrowser-room-rule` · `answerShareProject.integration` · `conversationMove.integration` · `convMove` · `chatArtifacts` · `agenda*.integration` 셋 · `i18n-dictionary`) 244/244. Playwright `project-plan.spec.js` F-PP-01~14 14/14(화면 `openspec/specs/project-room/e2e/results/f-pp-11~14-*.png`). 실제 모델 결과 `openspec/specs/room-rules/e2e/results/open-doc-request-live-1205.txt`.
+
+### 128. 열어 둔 문서에서 바로 고치기 · 고른 부분을 칩으로 — 열린 마크다운은 편집기 안에서, 마크다운 · 엑셀의 고른 부분은 칩으로, 보낸 화면의 편집기만 (스펙 `office-live-edit`, 변경 `openspec/changes/open-doc-live-edit-selection`(ADR `design.md`), 설계 노트 `docs/office-live-edit/design.md`, office-host `feat/markdown-live-selection`)
+
+사용자(12-05 화면 녹화, 93초): 강의 계획 문서(.md)를 「대화와 연결됨」으로 열어 둔 채 일을 시키자 결과가 같은 이름의 새 파일 카드로 오고 열린 편집기는 그대로였다(답: 「열려 있는 편집 화면에는 바로 반영되지 않을 수 있어요」). 「내가 아까 열어놓은 채로 작업을 했는데 거기서 바로 수정이 되어야 되는데」. 참고 자료의 두 항목을 골라 「이 부분도 링크를 걸어줘」 — 「이 선택된게 여기 칩에 나타나줘야」, 칩도 없고 AI 에도 가지 않아 방금 만든 표로 알아들었다. 화면 시험은 실제 이음오피스 편집기(office-host 를 시험이 따로 띄움 — `RT_OFFICE_HOST_DIR`, 마크다운 실시간 세션이 든 빌드)와 가짜 deepagents(실제 Lite 의 `/mcp/ieumoffice-live-editor` 를 사용자 토큰으로 부름)로 돈다. 모델 없음.
+
+```bash
+cd ../process-gpt-office-host && node --test host/page-live.test.mjs host/page-live-markdown.test.mjs      # 고른 부분 · 블록 지문 · 범위 값 (office-host)
+cd server && node --test test/openDocLive.test.js                                                          # OA-U-10~16
+cd e2e && RT_OFFICE_HOST_DIR=../../process-gpt-office-host RT_WORKERS=1 npx playwright test --project=feature tests/feature/open-doc-live-edit.spec.js   # F-OA-11~19
+#   RT_ODL_PORTS=<BFF>,<Vite>,<office host>,<fakes> (기본 8960,5360,5400,8965)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 열린 .md 를 에이전트가 편집기 안에서 고침: 블록 목차 · 연산 설명서를 읽고 편집기 연산(블록 · 글 · 링크 · 목록 · 표), 고친 곳 노랗게 잠깐, 같은 이름 작업실 파일은 카드가 아님(서버 기록 `not attached (the open document — edited in its editor)`), 새 판 띠 없음 | 사용자 12-05 | F-OA-11 · OA-U-12 · office-host 단위 | 단위 · feature | ✅ |
+| 열린 문서 안내: 마크다운 갈래(번호로 · 읽은 뒤 · 골라 둔 블록만), 「작업실 사본 금지」, 작업 폴더 안내 옆 「열린 편집기에서」 줄, 「읽고 답하라」 없음 | 원인 분석(엇갈린 두 안내) | F-OA-11 · OA-U-12 · OA-U-14 | 단위 · feature | ✅ |
+| 마크다운에서 고르면 칩 「@5. 참고 자료 · 목록 2항목 "온라인 강의 A 온라인 강의 B"」(가장 가까운 제목 · 종류 · 고른 글, 목록 항목 사이는 띄어 씀) → 보내면 메시지 앞에 붙고 턴의 맥락에 `editor:markdown` · 블록 번호 · `heading` · 글 → 두 항목에만 링크(첫 항목 · 표 그대로), 「@ 가리키기」로 표를 누르면 「@표 1」 | 사용자 12-05 | F-OA-12 · OA-U-15 · office-host 단위 | 단위 · feature | ✅ |
+| 엑셀에서 범위를 고르면 칩 「@Sheet1!B2:C3 "120 130 / 80 90"」, 열 때의 A1 은 칩 아님, 턴의 맥락에 `cells` · `sheet` · 값 | 같은 문제의 다른 형식 | F-OA-13 · OA-U-15 | 단위 · feature | ✅ |
+| 사람이 쓰는 중: 에이전트가 읽은 뒤 사람이 그 목록을 고치면 그 묶음은 들어가지 않고 「그 사이 사람이 문서를 고쳐서 블록 7 …」 → 다시 읽고 고치면 들어감(사람의 「(개정판)」 그대로), 다른 문단을 쓰는 동안에는 바로 들어감 | 조정자 지시(동시 편집) | F-OA-14 · office-host 단위(`staleBlock`) | 단위 · feature | ✅ |
+| 되돌리기 · 판 기록: 사람이 쓴 뒤 AI 고침 → ⌘Z 는 AI 고침만(사람 글 남음), ⌘⇧Z 로 되살림, ⌘S → 카드가 새 주소, 판 기록에 처음 주소, 저장본에 둘 다 | 조정자 지시(되돌리기 · 판 기록) | F-OA-15 | feature | ✅ |
+| 머리줄 사실대로: .md · .xlsx 「대화와 연결됨」, .txt 「대화와 연결됨 · 새 판으로 고쳐요」, 휴대폰 다이얼 안내도 .md 「바로 적용돼요」 · .txt 「AI가 문서의 새 판을 만들어요」, 화면과 서버의 형식 목록이 같음 | 사용자 12-05(「바로 적용돼요」 약속) | F-OA-19 · OA-U-10 | 단위 · feature | ✅ |
+| 바로 못 고치는 형식: 안내 「같은 이름의 파일을 새 판으로」 → 그 턴의 같은 이름 카드 → 띠 「AI가 이 문서의 새 판을 만들었어요」 → 저장 안 한 고침이 있으면 「저장하고 바꾸기 · 내 고침 버리고 바꾸기 · 취소」 → 바꾸면 새 판, 열 때 있던 카드 · 사람이 올린 카드 · 보기 전용 · 공유 폴더 문서는 새 판 아님 | 사용자 12-05 | F-OA-16 · OA-U-13 · OA-U-16 | 단위 · feature | ✅ |
+| 같은 문서를 두 탭에: 보낸 탭의 편집기만 고침(턴의 여는 번호 = 그 탭 편집기 주소의 `opening`), 메시지의 열린 문서가 라이브 연결보다 먼저 | 조정자 지시(여러 사용자 · 여러 화면) | F-OA-18 · OA-U-11 | 단위 · feature | ✅ |
+| 휴대폰 390(밝은 · 밤): 마크다운에서 고르면 문서 위 다이얼에 같은 칩, 화면 밖으로 넘치지 않음 | 칩 요구 「휴대폰」 | F-OA-17 | feature | ✅ |
+
+12-05 밤 결과: office-host 단위 22/22(`page-live.test.mjs` · `page-live-markdown.test.mjs`), 서버 단위 OA-U 7/7, Playwright `open-doc-live-edit.spec.js` 8/8(F-OA-11~19, 1.0분). 이 변경이 닿는 서버 단위 묶음은 76개 중 75개 통과했고, 실패 1개는 `review.test.js` 의 「Cannot access 'liveEvents' before initialization」로 바탕(44f20c92)에서도 같다. 서버 단위 전체(`node --test --test-force-exit`)는 2942개 중 통과 2841 · 실패 21 · 취소 5 · 건너뜀 75였다. 실패가 난 15개 파일을 이 브랜치와 바탕에서 따로 돌리면 둘 다 94개 중 10개가 실패하고 목록이 같다(만료된 모델 키 401 · `mock.module` 플래그 필요 · `review.test.js` 등 이 변경 전부터 있던 실패). 전체 실행에서만 실패한 browser-* · answerShareProject 는 따로 돌리면 둘 다 통과한다(전체 실행의 시간 초과). F-OA-13 은 빌드 직후 엑셀 편집기를 처음 띄울 때 페이지가 3분 넘게 멈춰(「正在打开工作簿…」) 시간 초과로 실패한 적이 두 번 있다. 같은 빌드와 main 빌드를 시험 밖에서 따로 띄우면 둘 다 1초 안에 열렸고, 시험을 다시 돌리면 통과했다. 원인은 확인하지 못했다. 마크다운 · 엑셀 편집기의 메뉴가 중국어로 보이는 것은 포크 빌드(f56f06f)의 기본 언어 때문이며 main 빌드도 같다. 화면: `openspec/specs/office-live-edit/e2e/results/oa11-*` ~ `oa18-*`(1440 PC, 390 휴대폰 밝은 · 밤).
+
+### 130. GitHub 주소만으로 폴더 만들기 — 붙여 넣으면 저장소 카드와 이름 · 설명, 「가져오기」는 폴더를 바로 만들고 그 브랜치의 지금 판을 뒤에서 받는다 (스펙 `folder-from-github`, 변경 `openspec/changes/folder-add-from-github-url`(ADR `design.md`))
+
+사용자(12-05 채팅): 「폴더 등록시에 그냥 github 주소만으로 폴더 추가할 수 있는 기능도 만들어라.」 서버가 사람이 준 주소로 바깥에 나가 받으므로 받는 곳 · 방식 · 크기 · 시간을 묶었다. 시험은 github.com 에 기대지 않는다: 대역 `server/test/fixtures/fakeGithub.mjs`(git smart HTTP 를 `git http-backend` 로, 저장소 API 를 같은 루프백 포트에서)를 띄우고 서버에 `PRO_FOLDERS_GITHUB_STANDIN=<대역 주소>`를 준다. 사람이 붙여 넣는 주소는 그대로 `https://github.com/…` 이다. 비공개 저장소의 토큰은 실제 「연결」 경로(`POST /api/connectors/github/token` → 보관함)로 넣는다. 모델은 부르지 않는다.
+
+```bash
+cd server && node --test test/folderGithub.test.js                                                     # GH-U-01~04 · GH-I-01~10
+cd e2e && npx playwright test --project=feature tests/feature/folder-from-github.spec.js                # F-GH-01~08
+#   RT_GH_PORTS=<BFF>,<Vite>,<대역> (기본 8975,5375,8977)
+node server/test/fixtures/fakeGithub.mjs --port 8977 --seed demo                                       # 손으로 볼 때의 대역(시연 · 녹화)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 「새 폴더」에 주소를 붙여 넣으면 카드(소유자/저장소 · 공개 · 「브랜치 main (기본)」), 이름 · 설명이 저장소의 것, 단추 「가져오기」, 안내 「지난 이력 없이」 | 사용자 12-05 | F-GH-01 | feature | ✅ |
+| 「가져오기」 → 폴더 화면이 바로 열리고 받는 띠(단계 · %), 끝나면 저장소 · 커밋 링크(GitHub 의 그 화면) · 「파일 5개」 · 「가져오지 않은 것 2개」(`.env` 비밀 파일 · `docs/latest.md` 링크, 목록에 없음), 이력 맨 위 「GitHub 에서 가져옴: …」, 목록의 「GitHub」 꼬리표 | 사용자 12-05 | F-GH-01 · GH-I-01 · GH-I-03 | 단위 · feature | ✅ |
+| 받는 주소 모양: `.git` · `/` · `/tree/<브랜치>`(슬래시 · 한글) · `/blob/…` · `/issues/…` · `www` · `http`(https 로 받음) · `git@` · `o/r` · 꺾쇠, 받을 주소는 부분으로 새로 만듦 | 조정자 지시(주소 모양) | GH-U-01 | 단위 | ✅ |
+| 브랜치 주소는 그 브랜치(가장 길게 맞는 브랜치 이름), 겹치는 이름은 「저장소 (소유자)」 → 「저장소 2」, 이름 칸에 붙인 주소는 주소 칸으로 | 조정자 지시(브랜치) | F-GH-02 · F-GH-08 · GH-I-02 · GH-U-04 | 단위 · feature | ✅ |
+| 거절은 요청 없이 말로: 다른 곳(gitlab · gist · raw · api · `github.com.<다른 곳>` · IP · localhost · 다른 포트) · 서버 경로 · `file:` · ssh · git · ext · 이름 · 비밀번호 · 토큰이 든 주소 · 저장소가 아닌 주소, 회사 GitHub Enterprise 는 `PRO_FOLDERS_GIT_HOSTS` 로만, 꺼 둔 서버(`PRO_FOLDERS_IMPORT=0`)는 403 | 조정자 지시(SSRF) | F-GH-03 · GH-U-02 · GH-U-03 · GH-I-09 | 단위 · feature | ✅ |
+| 비공개 저장소: 연결 없이 「비공개 저장소라면 「연결」에서 GitHub 를 연결한 뒤」 + 「GitHub 연결하기」(→ `/settings/accounts`), 연결한 뒤 카드 「비공개」 → 가져옴, git 요청은 Basic 머리글, 폴더 행 · 저장소 설정 · 임시 폴더에 토큰 없음 | 조정자 지시(기존 연결) | F-GH-03 · GH-I-04 | 단위 · feature | ✅ |
+| 한도: 파일 수(뺀 뒤) · 크기(받는 동안 재서 넘으면 멈춤, API 크기가 한도의 5배를 넘으면 git 에 묻지 않고 붙여 넣을 때 바로) · 시간, 실패 띠에 까닭 · 「다시 시도」 · 「폴더 지우기」(소유자 · 파일 없을 때), 폴더는 비어 있음 | 조정자 지시(한도) | F-GH-05 · GH-I-05 | 단위 · feature | ✅ |
+| 요청 밖에서 받기: 폴더는 바로(202, `queued`), 서버 하나에 동시 2, 실행 번호가 내 것일 때만 쓰기, 박동이 멎은 실행은 90초 뒤 실패 → 다시 시도, 받는 중 휴지통에 간 폴더에는 아무것도 쓰지 않음 | 조정자 지시(요청 밖 · 진행) | GH-I-07 · GH-U-04 | 단위 | ✅ |
+| 「GitHub 에서 다시 받기」: 그대로면 「이미 GitHub 의 최신 판이에요」, 새 커밋은 커밋 하나(「GitHub 에서 다시 받음: …」, 지워진 파일도 지움), 폴더를 고친 뒤에는 409 와 까닭(파일 · 커밋 그대로) | 조정자 지시(다시 받기 결정) | F-GH-04 · GH-I-06 | 단위 · feature | ✅ |
+| 이름이 바뀐 저장소: API 가 알려 주는 지금 이름으로, API 가 없으면 git 의 리디렉션을 따르지 않고 「저장소가 다른 주소로 옮겨졌어요」 · API 한도에도 git 만으로 확인 | 설계(리디렉션 안 따름) | GH-I-08 | 단위 | ✅ |
+| 채팅 `folder_create({ github })`: 같은 가져오기, 이름 · 설명은 저장소의 것, 다른 곳은 거절 | 설계(채팅에서도) | GH-I-10 | 단위 | ✅ |
+| 놓은 폴더가 GitHub 사본(`.git/config` 원격)이면 확인 창에 「GitHub 주소로 가져오기」 → 「새 폴더」에 그 주소와 카드 | 설계(놓기와 잇기) | F-GH-08 | feature | ✅ |
+| 어두운 테마 1280 · 휴대폰 390(밝은 · 어두운): 카드 · 띠가 화면 안, 가로로 넘치지 않음 | 조정자 지시(1280 · 390) | F-GH-06 · F-GH-07 | feature | ✅ |
+| 진짜 github.com 의 공개 저장소에서 받기 | 시연 | — (시연 영상에서 손으로, 시험은 대역만) | — | ◐ |
+| 진짜 github.com 의 비공개 저장소 · GitHub Enterprise | — | — (사람의 토큰 필요) | — | ✗ |
+
+화면 증거: `openspec/specs/folder-from-github/e2e/results/gh01-*` ~ `gh08-*`. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 9개).

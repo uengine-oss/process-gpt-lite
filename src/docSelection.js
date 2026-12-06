@@ -1,4 +1,5 @@
-// The selection in the open IeumOffice document, as the chat carries it (no browser state here: tested in server/test/docSelection.test.js).
+// The selection in the open IeumOffice document, as the chat carries it (no browser state here: tested in server/test/officeAsk.test.js).
+// 워드 · 마크다운 · 엑셀 tell it (2026-12-05: a .md's selection reached nothing — the agent took 「이 부분」 for something else).
 // The editor page tells what is selected as it changes (office-host page-live.mjs {type:'selection'}: where it is — `label`, the
 // top-level `blockIndex`, in a table the cells' grid `range` as the table ops count it and `textRanges`, the selected cells'
 // contents one position range per row for paragraph and font ops — and the selected `text`); the composer
@@ -21,6 +22,10 @@ export function docSelectionOf(sel, file) {
     ...(n(sel.table) != null ? { table: sel.table } : {}), ...(range && range.row != null ? { range } : {}), ...(n(sel.image) != null ? { image: sel.image } : {}),
     ...(n(sel.from) != null && n(sel.to) != null ? { from: sel.from, to: sel.to } : {}),
     ...(textRangesOf(sel.textRanges) ? { textRanges: textRangesOf(sel.textRanges) } : {}),
+    // 마크다운: the nearest heading above it (what a person calls the place); 엑셀: the range and its sheet
+    ...(typeof sel.heading === 'string' && sel.heading.trim() ? { heading: sel.heading.trim().slice(0, 120) } : {}),
+    ...(typeof sel.cells === 'string' && /^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?$/.test(sel.cells) ? { cells: sel.cells } : {}),
+    ...(typeof sel.sheet === 'string' && sel.sheet.trim() ? { sheet: sel.sheet.trim().slice(0, 100) } : {}),
   }
 }
 

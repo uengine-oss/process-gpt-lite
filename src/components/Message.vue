@@ -193,6 +193,13 @@ async function undoPlan() {
   planErr.value = ''
   try { await api(`/threads/${props.msg.thread_id}/note/undo`, { method: 'POST', body: { chipId: props.msg.id } }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
 }
+// 「지금 반영하기」(server lib/projectNote.js offerApply): the words kept as a principle only run now — the chip turns 「반영을 시작했어요」 when the
+// server takes it (its message comes back on the live line); pressed already, here or on another screen, it says so
+async function applyPlan() {
+  planBusy.value = true
+  planErr.value = ''
+  try { await app.applyPlan(props.msg.thread_id, props.msg.id) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
+}
 const ctx = computed(() => (c.value.context && c.value.context.action !== 'stay' && c.value.context.title ? c.value.context : null))
 const byName = { judge: '판단 모델', logprob: 'logprob', json: 'json', pinned: '대화에서 직접', trivial: '', none: '' }
 const ctxBy = computed(() => (ctx.value ? (ctx.value.rechecked ? '판단 모델 재확인→logprob' : ctx.value.escalated ? '판단 모델→logprob' : byName[ctx.value.strategy] ?? ctx.value.strategy) : ''))
@@ -549,6 +556,9 @@ onMounted(async () => {
         <!-- (a change whose row left the plan's history — more than 20 changes since — cannot be taken back: no button, not a 404) -->
         <button v-else-if="!c.planChange.backfill && !c.planChange.gone" class="pbtn press" :disabled="planBusy" data-testid="plan-change-undo" @click="undoPlan">되돌리기</button>
         <button class="pbtn press" data-testid="plan-change-open" @click="app.planOpen = msg.thread_id">원칙 보기</button>
+        <!-- the words kept only — a document open or an output just made: they can run now (server lib/projectNote.js offerApply) -->
+        <small v-if="c.planChange.apply?.state === 'applied'" class="pdone" data-testid="plan-change-applied">반영을 시작했어요</small>
+        <button v-else-if="c.planChange.apply?.state === 'offered'" class="pbtn press pgo" :disabled="planBusy" data-testid="plan-change-apply" @click="applyPlan">지금 반영하기</button>
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
@@ -697,6 +707,7 @@ button.uref { text-align: left; }
 .chip.planchg .pacts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .chip.planchg .pbtn { height: 28px; padding: 0 11px; border-radius: 14px; background: var(--cell-bg); color: var(--text-primary); font-size: 12.5px; white-space: nowrap; }
 .chip.planchg .pbtn:disabled { opacity: .5; }
+.chip.planchg .pbtn.pgo { background: var(--ink); color: var(--ink-inverse); font-weight: 600; }
 .chip.planchg .pdone { align-self: center; color: var(--text-tertiary); font-size: 12.5px; }
 .chip.planchg .aerr { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--color-error); }
 .chip.movednote .bq { flex-basis: 100%; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
