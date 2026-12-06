@@ -415,6 +415,8 @@ async function stopTheirs(threadId, userId) {
   // …and their browser tasks there (on this server; another server's stop when they next write — lib/browser.js reachNow)
   const b = await import('./browser.js').then((B) => B.leftRoomNow(String(userId), String(threadId))).catch((e) => { console.warn('[project-members] browser stop', e.message); return 0 })
   if (b) console.log(`[project-members] stopped ${b} browser task(s) of someone out of the room thread=${String(threadId).slice(0, 8)}`)
+  // …and their working copies there stay, read only, for the owner to merge or discard (lib/projectForks.js — the sub-room says so once)
+  await import('./projectForks.js').then((PK) => PK.personLeft(String(threadId), String(userId))).catch((e) => console.warn('[project-members] forks of someone out', e.message))
 }
 
 // One person out of one project, under a lock of their row and whatever state it is in by then (an accept or a leave that came meanwhile
@@ -533,6 +535,8 @@ async function grantFolders(tq, thread, userId) {
   const S = await import('./folders/service.js')
   const folder = await S.folderById(link.folder_id)
   if (!folder || String(folder.tenant_id) !== String(T())) return []
+  // (the project's own folder has no members of its own — the project's people are its people: folders/service.js roleOf)
+  if (S.projectOf(folder)) return []
   const g = grantFor(await directRole(tq, folder.id, userId), await S.roleOf(folder, { id: thread.user_id }))
   if (!g.grant) return []
   // (the same row folders/service.js setMember writes, here in the accept's transaction)

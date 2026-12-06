@@ -42,6 +42,8 @@ const P = {
   // a handle that is dragged (the mail sheet's head)
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   plan: 'M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11',
+  // a branch: a working copy forked from the project (포크하기 — components/ForkBar.vue)
+  branch: 'M7 4.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 4.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 8.5v7M17 8.5c0 4-10 3-10 7',
   hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-12.4 4.4L3 15.5a1.5 1.5 0 0 1 2.2-2L8 16',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',

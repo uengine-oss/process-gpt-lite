@@ -19,6 +19,8 @@ import { projectMilestoneRoutes } from './routes/projectMilestones.js'
 // 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
 import { projectMemberRoutes } from './routes/projectMembers.js'
 import * as PM from './lib/projectMembers.js'
+// 프로젝트 방에서 포크하기(lib/projectForks.js): a person's working copy of the project's folder with its own sub-room, merged after review
+import { projectForkRoutes } from './routes/projectForks.js'
 // 답을 공유(대화방 · 사람 · 문서) · 대화를 프로젝트로(확인 카드 · 템플릿 추천) — routes/answers.js
 import { answerRoutes } from './routes/answers.js'
 // 대화를 프로젝트로 옮기기(lib/conversationMove.js): GET · POST /conversations/:cid/move, …/move/undo, …/move/offer, …/place
@@ -60,6 +62,7 @@ import { ssoInfo, refreshSso } from './lib/sso.js'
 import * as webpush from './lib/webpush.js'
 import * as alarms from './lib/alarms.js'
 import * as TF from './lib/folders/threadFolders.js'
+import * as PF from './lib/folders/projectFolder.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
@@ -699,6 +702,8 @@ app.post('/api/threads', auth, async (req, res) => {
   const draft = projectDraftTitle(text)
   const [row] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [req.user.id, draft])
   if (folder) row.folder = await TF.linkProject(req.user, row, folder).catch((e) => { console.warn('[folders] project link', e.message); return null })
+  // no folder chosen: the project's own folder (folders/projectFolder.js — in no folder list, its people the project's)
+  else row.folder = await PF.createFor(req.user, row).then((f) => (f ? TF.folderPayload(row.id) : null)).catch((e) => { console.warn('[project folder] new', e.message); return null })
   emit(req.user.id, 'thread', row)
   res.json(row)
   chat({ messages: [{ role: 'system', content: L('요청을 5~12자 한국어 프로젝트 제목으로. 제목만.', 'Turn the request into a 2-5 word English project title. Only the title.') }, { role: 'user', content: text }], temperature: 0.2 })
@@ -735,6 +740,8 @@ app.use('/api', projectNoteRoutes(auth))
 app.use('/api', projectMilestoneRoutes(auth))
 // 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
 app.use('/api', projectMemberRoutes(auth))
+// 포크하기: GET · POST /threads/:id/forks, POST /threads/:id/forks/:fid/{discard, request, withdraw, return, merge, choose, agent, abort, pull}
+app.use('/api', projectForkRoutes(auth))
 // 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
 app.use('/api', answerRoutes(auth))
 app.use('/api', conversationMoveRoutes(auth))

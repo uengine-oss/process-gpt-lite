@@ -6,7 +6,7 @@
 //              `url` — never a copy in IeumOffice (2026-11-29)
 //   drive    — a Google Drive / Docs link: the server fetches a copy with the company's connection, then the panel
 //   fetch    — a file the agent left loose in its workspace (the server publishes a copy first), or a private card (a mail's
-//              attachment: the server signs a short-lived address) — then decide again
+//              attachment: the server signs a short-lived address), or a file of a project's folder (what it holds now) — then decide again
 //   view     — a picture, a sound or a video (src/mediaKind.js): the viewer (MediaViewer.vue) with `media`, `url`; `editWith`
 //              names the ArtCraft app this install has for it — opened only when the person asks to edit (`edit`)
 //   office   — the panel, with `editor`
@@ -36,6 +36,8 @@ export function openPlan(c, { craftMissing = () => false, edit = false } = {}) {
   // (…and a card whose own copy was removed: the server opens the same content from the shared folder that holds it, or says why not —
   // lib/storageCopies.js)
   if (!f.url && (loose(f.path) || f.private?.key || f.copyGone)) return { how: 'fetch' }
+  // (…and a file of a project's folder: what that path holds now there — server lib/fileCards.js; `opened` once the server answered)
+  if (f.projectFile && !f.opened) return { how: 'fetch' }
   const editor = officeEditorFor(f.name || f.url)
   const media = f.url && !edit ? mediaKindOf(f) : ''
   if (media) {

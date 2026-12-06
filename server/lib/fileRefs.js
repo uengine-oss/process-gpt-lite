@@ -281,6 +281,8 @@ export async function decorate(viewer, m) {
     const state = await stateOf(viewer, r, cache).catch(() => ({ access: 'none', card: 'noaccess' }))
     // (not there for this viewer: its name and path only — no folder id, commit, blob or variation)
     if (state.hidden) return { name: r.name, path: r.path, state: { card: state.card, gone: true } }
+    // (no access for this viewer: what it is called and where — never the ids that would name its stored copy)
+    if (state.access === 'none') return { type: r.type, name: r.name, path: r.path, folder: r.folder, state }
     return { ...r, state }
   })) }
 }
@@ -476,6 +478,8 @@ export async function dropInto(user, slug, list, { dir = '' } = {}) {
   const target = await S.folderBySlug(String(slug || ''))
   if (!target || target.kind === 'skill') throw fail(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
   const role = await S.roleOf(target, user)
+  // (a project's own folder is no folder at all to anyone not of the project — folders/service.js access)
+  if (!role && S.projectOf(target)) throw fail(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
   if (!role || S.RANK[role] < S.RANK.editor) throw fail(403, L(`「${target.name}」 폴더에 넣으려면 편집 권한이 필요해요.`, `You need edit rights to put files into the "${target.name}" folder.`))
   if (target.kind !== 'managed') throw fail(400, L('연결형 폴더에는 넣을 수 없어요.', "Files can't be put into a linked folder."))
   const out = []

@@ -182,7 +182,7 @@ export async function returnMoved(user, p) {
 
 // DELETE /api/threads/:id → {purged, returned}: only a project already in the trash. A conversation moved in from the chat goes back to the chat
 // first (returnMoved); then its room goes with its messages and its folder link (on delete cascade), its sub-topics' rows (`<user>/project/<id>`)
-// and its mark too. The folder it worked in stays (a shared folder has its own trash).
+// and its mark too. A folder it chose stays (a shared folder has its own trash); its own folder goes (folders/projectFolder.js purgeFor).
 export async function purgeProject(user, id) {
   const p = await ownProject(user, id, PROJECT_TRASH)
   if (!p) throw fail(404, L('휴지통에 그 프로젝트가 없어요.', "That project isn't in the trash."))
@@ -193,6 +193,8 @@ export async function purgeProject(user, id) {
       topics as (delete from context_threads where tenant_id=$6 and user_id=$7 and exists (select 1 from gone) returning 1)
     select (select count(*) from gone)::int as gone`, [p.id, user.id, PROJECT_TRASH, room.id, MARK, T(), PT.scopeKey(user.id, p.id)])
   if (!r?.gone) throw fail(404, L('휴지통에 그 프로젝트가 없어요.', "That project isn't in the trash."))
+  // (the project's own folder goes with it — a folder the person chose stays: folders/projectFolder.js)
+  await (await import('./folders/projectFolder.js')).purgeFor(p.id).catch((e) => console.warn('[trash] project folder', e.message))
   emit(user.id, 'trash', { purged: { type: 'project', id: p.id } })
   console.log(`[trash] project=${String(p.id).slice(0, 8)} purged returned=${returned.length}`)
   return { purged: true, type: 'project', id: p.id, returned }

@@ -503,7 +503,9 @@ export function folderRoutes(auth) {
 
   // ---------- variations ----------
   r.post('/folders/:slug/variations', auth, h(async (req) => {
-    const { folder } = await S.access(req.params.slug, req.user, 'runner')
+    const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
+    // (a project's own folder: its variations are its room's line and its forks — service.js projectVariationRule)
+    S.projectVariationRule(folder, null, req.user, role, 'create')
     // (the base as given is never handed to git: main, a variation this person may see, or a commit they may read — service.js baseFor)
     const base = await S.baseFor(folder, req.body?.base, req.user)
     return S.createVariation(folder, { title: req.body.title, kind: 'person', base, holder: { type: 'user', id: req.user.id, name: req.user.name }, source: { label: L(`${req.user.name} 님이 직접 만든 변형`, `Variation made by ${req.user.name}`) }, createdBy: req.user.id })
@@ -533,6 +535,7 @@ export function folderRoutes(auth) {
   const openHere = async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
+    S.projectVariationRule(folder, v, req.user, role, 'open')
     if (['merged', 'discarded'].includes(v.status)) throw Object.assign(new Error(L('반영했거나 버린 변형은 열 수 없어요.', "A merged or discarded variation can't be opened.")), { status: 409 })
     if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 폴더의 변형은 작업실에서 열 수 없어요.', "This folder's variations can't be opened in the workroom.")), { status: 400 })
     const out = await SE.openServer(folder, v, { user: { ...user(req), id: req.user.id }, run: 'workroom', dir: S.personCheckoutDir(req.user, v) })
@@ -559,6 +562,7 @@ export function folderRoutes(auth) {
   async function openOnDevice(req) {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
+    S.projectVariationRule(folder, v, req.user, role, 'open')
     if (['merged', 'discarded'].includes(v.status)) throw Object.assign(new Error(L('반영했거나 버린 변형은 열 수 없어요.', "A merged or discarded variation can't be opened.")), { status: 409 })
     if (folder.kind !== 'managed') throw Object.assign(new Error(L('이 폴더의 변형은 PC 에서 열 수 없어요.', "This folder's variations can't be opened on a PC.")), { status: 400 })
     if (!SE.mayHold(v, req.user.id)) throw await SE.refusal({ ok: false, why: 'not-yours', v, seat: await SE.seatOf(v.id) }, folder, { me: req.user, role })
@@ -624,6 +628,7 @@ export function folderRoutes(auth) {
   r.post('/folders/:slug/variations/:vid/seat/release', auth, h(async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
+    S.projectVariationRule(folder, v, req.user, role, 'free')
     const out = await SE.closeServer(folder, v, { by: req.user.id, me: req.user, epoch: req.body?.epoch ?? null })
     const now = await S.variationById(v.id)
     changeCard(folder, now).catch(() => {})
@@ -632,8 +637,9 @@ export function folderRoutes(auth) {
   }))
   // a save point: what my server workroom holds is committed on the variation, the working copy stays where it is
   r.post('/folders/:slug/variations/:vid/seat/save', auth, h(async (req) => {
-    const { folder } = await S.access(req.params.slug, req.user, 'runner')
+    const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
+    S.projectVariationRule(folder, v, req.user, role, 'seat')
     const seat = await SE.seatOf(v.id, { v })
     // a computer's working copy is saved on that computer: it is asked to make a save point now (seatLink.js seat:save)
     if (seat && seat.place === 'device') {
@@ -649,6 +655,7 @@ export function folderRoutes(auth) {
   r.post('/folders/:slug/variations/:vid/seat/take', auth, h(async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
+    S.projectVariationRule(folder, v, req.user, role, 'free')
     // my own computer's working copy while that computer is on: it gives the seat back itself — what is there is committed as it is and
     // pushed first (seat:recall auto → its 「돌려놓기」); the page sees the seat become 보관 중
     const cur = await SE.seatOf(v.id, { v })
@@ -690,8 +697,9 @@ export function folderRoutes(auth) {
     pipeline(z.stream, res, (e) => { if (e && e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.warn('[folders] kept zip', e.message) })
   }))
   r.patch('/folders/:slug/variations/:vid/seat', auth, h(async (req) => {
-    const { folder } = await S.access(req.params.slug, req.user, 'runner')
+    const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
+    S.projectVariationRule(folder, v, req.user, role, 'seat')
     const row = await SE.setPrefs(folder, v, req.user, { autoSave: req.body?.autoSave, watch: req.body?.watch })
     // (a computer's working copy follows the switch at once — its next save point is or is not made by itself)
     if (row?.place === 'device' && !row.job_id) await SL.tell(row.device_id, { type: 'seat:prefs', variation: v.id, autoSave: row.auto_save !== false })
@@ -699,8 +707,9 @@ export function folderRoutes(auth) {
   }))
   // 「변경 저장」 (a commit of my server workroom; release: also put it away). Only from the place that has the working copy.
   r.post('/folders/:slug/variations/:vid/commit', auth, h(async (req) => {
-    const { folder } = await S.access(req.params.slug, req.user, 'runner')
+    const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
+    S.projectVariationRule(folder, v, req.user, role, 'commit')
     const seat = await SE.seatOf(v.id, { v })
     if (seat && !(seat.place === 'server' && seat.run === 'workroom' && String(seat.user_id) === String(req.user.id))) throw await SE.refusal({ ok: false, why: seat.place === 'device' ? 'device' : seat.run === 'agent' ? 'agent' : 'held', v, seat }, folder, { me: req.user })
     const sha = await S.commitVariation(folder, v, user(req), req.body.message || `${req.user.name}: ${v.title}`)
@@ -712,6 +721,7 @@ export function folderRoutes(auth) {
   r.post('/folders/:slug/variations/:vid/discard', auth, h(async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
+    S.projectVariationRule(folder, v, req.user, role, 'discard')
     // my own server workroom is put away first (saved as it is); someone else's, a computer's or a running agent's: ask for it back
     await SE.forMove(folder, v, { ...user(req), id: req.user.id }, { role })
     await S.discard(folder, await S.variationById(v.id))
@@ -753,6 +763,7 @@ export function folderRoutes(auth) {
   r.post('/folders/:slug/variations/:vid/handover', auth, h(async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
+    S.projectVariationRule(folder, v, req.user, role, 'handover')
     if (TPL.isWorkspace(v)) throw Object.assign(new Error(L('프로젝트의 작업 공간은 넘기지 않아요. 템플릿을 고칠 것은 「원본에 반영 요청」으로 보내 주세요.', "A project's workspace isn't handed over. Send what the template needs with “Request a merge into the original”.")), { status: 409 })
     return handover(folder, v, user(req), { ...req.body, jwt: req.session.access_token, role })
   }))
@@ -778,16 +789,23 @@ export function folderRoutes(auth) {
   r.post('/folders/:slug/merge/:iid/choose', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
     if (folder.kind === 'skill' && !(await SK.canMerge(folder, req.user))) throw Object.assign(new Error(L('이 스킬을 반영할 권한이 없어요.', 'You may not merge this skill.')), { status: 403 })
-    return M.choose(folder, await M.get(folder, req.params.iid), user(req), req.body.choices)
+    const row = await M.get(folder, req.params.iid)
+    await M.notFromScreen(row)
+    return M.choose(folder, row, user(req), req.body.choices)
   }))
   r.post('/folders/:slug/merge/:iid/agent', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
     if (folder.kind === 'skill' && !(await SK.canMerge(folder, req.user))) throw Object.assign(new Error(L('이 스킬을 반영할 권한이 없어요.', 'You may not merge this skill.')), { status: 403 })
-    return M.resolveWithAgent(folder, await M.get(folder, req.params.iid), user(req), req.session.access_token)
+    const row = await M.get(folder, req.params.iid)
+    await M.notFromScreen(row)
+    return M.resolveWithAgent(folder, row, user(req), req.session.access_token)
   }))
   r.post('/folders/:slug/merge/:iid/abort', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
-    return M.abort(folder, await M.get(folder, req.params.iid))
+    // (a working copy's merge is stopped from its project room — 「그만두기」 there puts its record back too: lib/projectForks.js)
+    const row = await M.get(folder, req.params.iid)
+    await M.notFromScreen(row)
+    return M.abort(folder, row)
   }))
   return r
 }

@@ -82,6 +82,8 @@ export async function whyNotTrash(folder, role) {
   if (!folder) return L('폴더를 찾지 못했어요.', "I couldn't find that folder.")
   if (role !== 'owner') return L('폴더는 소유자만 지울 수 있어요.', 'Only an owner of the folder can delete it.')
   if (folder.kind === 'skill') return L('스킬 폴더는 여기서 지우지 않아요 — 스킬은 스킬 화면에서 관리해요.', "A skill's folder isn't deleted here — skills are managed on their own screen.")
+  // (a project's own folder goes to the trash with its project — lib/roomTrash.js, folders/projectFolder.js)
+  if (folder.settings?.project) return L('프로젝트의 폴더는 프로젝트와 함께 지워요 — 프로젝트를 휴지통으로 보내 주세요.', "A project's folder is deleted with its project — move the project to the trash.")
   if (folder.settings?.local_chat) return L('채팅의 「내 PC」 에이전트가 일하는 내 폴더라 지우지 않아요.', 'This is your own folder the "My PC" agents of the chat work in, so it is not deleted.')
   const insts = (folder.settings?.work?.instances || []).map(String)
   if (insts.length) {

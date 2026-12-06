@@ -113,9 +113,13 @@ export async function seatAccess(claims, { push = false } = {}) {
   if (push && s.state === 'moving') return 'this working copy is still being prepared'
   const [f] = await q('select * from pro_folders where id=$1 and tenant_id=$2', [claims.folder, claims.tenant])
   if (!f || f.kind !== 'managed') return 'this folder is not served over git'
-  const { roleOf, RANK } = await import('../folders/service.js')
+  const { roleOf, RANK, projectOf, projectVariationRule, variationById } = await import('../folders/service.js')
   const role = await roleOf(f, { id: String(d.user_id) })
   if (!role || RANK[role] < RANK.runner) return 'working on this folder needs the runner role'
+  // (a project's own folder: its room's line is worked on by the project's turns, a fork by its person — folders/service.js)
+  if (projectOf(f)) {
+    try { projectVariationRule(f, await variationById(claims.seat), { id: String(d.user_id) }, role, push ? 'commit' : 'seat') } catch { return 'this working copy is worked on in its project' }
+  }
   return null
 }
 

@@ -19,6 +19,8 @@ import RoomTrash from '../components/RoomTrash.vue'
 import { topicPath } from '../projectTopics.js'
 import { followedNotice, movedNotice, backNotice } from '../convMove.js'
 import ProjectFolderBar from '../components/folders/ProjectFolderBar.vue'
+import ForkBar from '../components/ForkBar.vue'
+import { composerOf } from '../projectForks.js'
 // 프로젝트를 여럿이: the project's people and 「초대」 at the top of its room (server lib/projectMembers.js)
 import ArtifactStack from '../components/ArtifactStack.vue'
 import ArtifactList from '../components/ArtifactList.vue'
@@ -132,6 +134,9 @@ function sendFromHome(text, o) {
 }
 const newProject = computed(() => app.mode === 'project' && !route.params.id)
 const instMode = computed(() => !!route.params.instId)
+// a working copy's sub-room (src/projectForks.js): what its composer says — someone else's takes words that do not go to the AI, a closed
+// one (merged · discarded · its maker left) is read only
+const forkComposer = computed(() => composerOf(app.forkNow, app.active, app.me?.user?.id))
 // /routines with none picked (wide screen): a line about what a routine is beside the list
 const noRoutine = computed(() => app.mode === 'routine' && !route.params.instId)
 let poll
@@ -351,15 +356,21 @@ function onConnect() {
 
       <div class="center" :class="{ rside: artW > 0, doc: app.docSide }">
         <ChatColumn v-if="ready && !mobileHome && !threadSheet && (app.activeId || newProject)" :key="colKey"
-          :placeholder="newProject && !app.activeId ? '새 프로젝트에서 할 일을 적어 주세요' : instMode ? '이 프로세스에 대해 물어보기' : app.convFilter ? '이 대화에 이어서 묻기' : app.topicFilter ? '이 주제에 이어서 묻기' : 'process gpt에 메시지 보내기'"
+          :placeholder="newProject && !app.activeId ? '새 프로젝트에서 할 일을 적어 주세요' : instMode ? '이 프로세스에 대해 물어보기' : app.convFilter ? '이 대화에 이어서 묻기' : forkComposer ? forkComposer.text : app.topicFilter ? '이 주제에 이어서 묻기' : 'process gpt에 메시지 보내기'"
+          :read-only="!!forkComposer?.readOnly"
           :empty-text="newProject ? '' : ''" :keep-top="instMode" :aside-room="artLayout === 'pile' ? pileRoomAt : null" @send="onSend" @connect="onConnect">
           <template v-if="instMode && app.instance" #header><InstanceHeader :data="app.instance" @refresh="app.refreshInstance()" /></template>
           <template v-else-if="app.mode === 'chat' && app.activeId === app.mainThread?.id" #header><ConversationBar /></template>
           <!-- a project: its folder (when it works in one) and its sub-topics (the same bar as the main chat's conversations — src/projectTopics.js) -->
           <!-- (its people are with its principles, in the files' box — the list or the pile: components/ProjectMembers.vue) -->
+          <!-- (a working copy's sub-room: its own bar — the way back, whose it is, its state; not the sub-topics' — components/ForkBar.vue) -->
           <template v-else-if="app.mode === 'project' && app.projectOpen" #header>
-            <ProjectFolderBar v-if="app.active?.folder?.mode === 'project'" :thread="app.active" />
-            <ConversationBar :project="app.active" />
+            <ForkBar v-if="app.forkNow" :thread="app.active" />
+            <template v-else>
+              <ProjectFolderBar v-if="app.active?.folder?.mode === 'project'" :thread="app.active" />
+              <ConversationBar :project="app.active" />
+              <ForkBar :thread="app.active" />
+            </template>
           </template>
           <!-- the files this view made, in a Dock-style pile beside (or above) the composer where there is no room for the list -->
           <template v-if="artLayout === 'pile'" #aside="{ foot }"><ArtifactStack :place="pileAt(foot)" /></template>

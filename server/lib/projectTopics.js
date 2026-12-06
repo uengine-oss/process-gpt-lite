@@ -230,10 +230,17 @@ export const summaryOf = (text, answer) => L(`최근 요청: ${String(text || ''
   `Latest request: ${String(text || '').trim().slice(0, 200)}\nLatest answer: ${String(answer || '').trim().slice(0, 300)}`).slice(0, 600)
 
 // ---------- the database ----------
-// this project's sub-topics, newest first
+// this project's sub-topics, newest first — not its forks' sub-rooms (kind 'fork' — lib/projectForks.js): those are a person's working copy's
+// conversations, listed apart, never a candidate for the router nor a topic of the room
 export async function topicsOf(userId, threadId, limit = TOPIC_LIMIT) {
   return q(`select conversation_id as id, title, summary, gist, kind, turns, updated_at from context_threads
-            where tenant_id=$1 and user_id=$2 order by updated_at desc limit $3`, [T(), scopeKey(userId, threadId), limit])
+            where tenant_id=$1 and user_id=$2 and kind <> 'fork' order by updated_at desc limit $3`, [T(), scopeKey(userId, threadId), limit])
+}
+// is this conversation one of the project's forks' sub-rooms
+export async function isForkConv(userId, thread, conv) {
+  if (!conv || !thread?.id) return false
+  const [r] = await q(`select 1 from context_threads where tenant_id=$1 and user_id=$2 and conversation_id=$3 and kind='fork'`, [T(), scopeKey(ownerOf(userId, thread), thread.id), String(conv)])
+  return !!r
 }
 // a conversation of this project: the one it stands in, or one of its sub-topics
 export async function isTopic(userId, thread, conv) {
@@ -287,6 +294,8 @@ export async function routeProject({ user, thread, text, ahead = [], except = nu
     const j = await r.json()
     let ok = acceptRoute(j, { contexts, current })
     if (!ok && j?.conversation_id && await isTopic(user.id, thread, j.conversation_id).catch(() => false)) ok = { ...j, conversation_id: String(j.conversation_id) }
+    // (a fork's sub-room is never where a message of the room goes — its person's working copy: lib/projectForks.js)
+    if (ok && await isForkConv(user.id, thread, ok.conversation_id).catch(() => true)) ok = null
     console.log(`[topics] thread=${String(thread.id).slice(0, 8)} ${ok ? `${ok.action} → ${ok.conversation_id.slice(0, 12)}` : 'not this project\'s, ignored'} (${contexts.length} candidates, ${Date.now() - started} ms)`)
     if (ok && origin) await keepOrigin(user.id, thread, origin).catch((e) => console.warn('[topics] origin keep', e.message))
     return ok

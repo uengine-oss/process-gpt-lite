@@ -410,7 +410,8 @@ export async function targetFolder(user, { slug = '', newFolder = '', why = '' }
     // takes the folder the first made. Across servers the folder's unique slug keeps it to one; the call that loses is told to try again)
     const out = await S.serial(`mk:${T()}:${name}`, async () => {
       // (a folder in the trash is not this name's folder any more — folders/trash.js)
-      const [same] = await q(`select * from pro_folders f where tenant_id=$1 and name=$2 and ${S.notTrashed('f')}`, [T(), name])
+      // (nor a project's own folder: that is its project's only — folders/projectFolder.js)
+      const [same] = await q(`select * from pro_folders f where tenant_id=$1 and name=$2 and ${S.notTrashed('f')} and not (coalesce(f.settings, '{}'::jsonb) ? 'project')`, [T(), name])
       if (same) {
         return { folder: (await S.access(same.slug, user, 'editor').catch((e) => {
           throw e.status === 403 ? fail(409, L(`같은 이름의 폴더 ‘${name}’가 이미 있어요. 다른 이름을 적어 주세요.`, `A folder named ‘${name}’ already exists. Please choose another name.`)) : e
