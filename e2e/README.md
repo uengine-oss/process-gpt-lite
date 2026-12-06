@@ -3585,6 +3585,16 @@ cd e2e && RT_WORKERS=1 PGPT_URL=http://localhost:5202 API_URL=http://127.0.0.1:8
 cd server && node --test test/roomTrash.test.js                                            # RT-01~06 (모델 · DB 없음, 화면 쪽 규칙 src/roomTrash.js 포함)
 cd server && node --test --test-concurrency=1 test/roomTrash.integration.test.js           # RT-I-01~10 (개발 DB, 실제 라우트)
 cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-thread-delete.spec.js tests/feature/thread-to-project.spec.js   # F-PD-01~06 · F-TM-01~10 (자기 스택 · 모델 없음)
+### 126. 안드로이드 앱 — 설정은 데스크톱 방식으로, 루틴 알림은 「강력 알람」으로 받을 때까지 울린다 (스펙 `android-app` · `strong-alarm`, ADR `openspec/changes/archive/2026-12-05-android-strong-alarm/design.md`, 설계 노트 `docs/android-app/design.md`, 스킬 `skills/alarm-level`, 스펙 증거 `openspec/specs/android-app/e2e/README.md` · `openspec/specs/strong-alarm/e2e/README.md`)
+
+요청(12-05, 작업 보드 M-1205-02): 「프로세스.지피티 라이트의 웹을 포장한 안드로이드 앱을 만들자. 설정부는 일렉트론 버전을 참고한다. 특이할 점은 강력알람 기능을 탑재하여 받을때까지 울리는 알람을 설정할 수 있다. 주로 주식 급락 상황등을 예시로 들 수 있고 말로 강력한 알람이라고 언급하거나 되물어서 상황별 알람의 수준을 정할 수 있도록 유도해준다」. 앱의 판단(서버 주소 · 알람 받음 · 다시 알림)은 JVM 시험, 서버의 세기 판정은 가짜 판정으로 단위 시험, 실제 모델 · 실제 앱은 에뮬레이터(Android 14, `pgpt` AVD)에서 한 번 확인했다. 주가는 시연용 가상 값이다(시세 연동 없음).
+
+```bash
+cd android && JAVA_HOME=<JDK 17> ./gradlew testDebugUnitTest assembleDebug        # AN-J: ServerAddressTest 4 · AlarmPolicyTest 5, 디버그 APK
+cd server && node --test test/alarms.test.js test/androidAlarm.test.js             # AL-U 8 · AA-U 5 (모델 · DB 없음)
+# 에뮬레이터(AN-E): adb install -r android/app/build/outputs/apk/debug/app-debug.apk, adb reverse tcp:<웹 포트> tcp:<웹 포트>
+cd server && PRO_PORT=8797 PRO_BACKGROUND=0 PRO_NOTIFY_FEED=1 node index.js &       # 알림 신호(feed)를 켠 두 번째 개발 서버
+PRO_API_TARGET=http://127.0.0.1:8797 npx vite build && PRO_API_TARGET=http://127.0.0.1:8797 npx vite preview --port 5197 &
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -3609,6 +3619,18 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 12-05 오후 main 병합(b11c6c3f) 뒤 다시 돌림(load 8~10): 단위 RT 5/5(관련 단위 `chatThreadList` · `conversations` · `i18n-dictionary` 포함 21/21), 통합 RT-I 10/10, Playwright 두 파일 15/15(F-PD-01~05 · F-TM-01~10, 2.4분). 그 전 실행에서 F-TM-10 이 한 번 실패했는데, 길게 누르기의 터치 신호(CDP `Input.dispatchTouchEvent`) 하나가 브라우저에서 908초 동안 답하지 않아 시험 시간을 넘긴 것이었다. 단독 재실행과 전체 재실행에서 모두 통과했다.
 
 12-06 함께하는 프로젝트는 주인만 지움(main 의 #216 병합 뒤): 단위 RT 6/6(`i18n-dictionary` 와 함께 9/9), Playwright `project-thread-delete.spec.js` 6/6(F-PD-01~06, 49초) · 회귀 `thread-to-project.spec.js` 10/10(F-TM-01~10, 1.9분). 증거 `openspec/specs/project-thread-delete/e2e/results/f-pd-06-*.png`.
+| 서버 주소를 데스크톱 앱과 같은 규칙으로 읽는다(회사 이름만 · 반쯤 친 스킴 · 복사한 페이지 주소 · `.process-gpt` · 로컬은 http · 계정 든 주소 거절), 맨 회사 도메인은 `/lite` 도, `/api/config` 의 Lite 표시가 있어야 저장, 실패 까닭 넷 | 요청 「설정부는 일렉트론 버전을 참고」 | AN-J ServerAddressTest | 단위(JVM) | ✅ |
+| 처음 켜면 「서버 고르기」(회사 이름 안내 · 접근 암호 접기 · 강력 알람 절), 「localhost:5197」 연결 → 로그인 화면 | 요청 | AN-E-01 | 에뮬레이터 | ✅ |
+| 강력 알람 절: 알림 허용 · 잠금 화면 위 알람 화면 · 정확한 시각 알람 · 배터리 제한 없음(권장) ✓ / 「켜기」, 다시 알림 3 · 5 · 10분, 「시험 알람 (5초 뒤)」 → 잠긴 화면이 켜지며 알람 화면 · `USAGE_ALARM` 소리 · 포그라운드 서비스, 「받음」 → 소리 · 서비스 멈춤, 시험 알람의 받음은 서버로 보내지 않음 | 요청 「받을때까지 울리는 알람」 | AN-E-02 · AN-J AlarmPolicyTest | 에뮬레이터 · 단위 | ✅ |
+| 다리로 넘긴 알림만 울린다(id 없음 · 강력 아님 · 엉뚱한 JSON → bad), 받은 것 · 울리는 것은 다시 안 울림, 알람에서 여는 곳은 앱 안 경로만 | 스펙 요구 「웹과 앱은 다리로」 | AN-J AlarmPolicyTest · AA-U raisePending | 단위 | ✅ |
+| 「…받을 때까지 울리는 강력한 알람으로 알려줘. 10분마다 확인해 줘」 → 「예약됨」 다음 「강력 알람 · 받을 때까지 울려요」, `state.alarm = strong` (실제 모델 — 회사 게이트웨이) | 요청 「말로 강력한 알람이라고 언급」 | AL-U afterSchedule · AN-E-03 | 단위 · 에뮬레이터 | ✅ |
+| 「내가 가진 테슬라 주식이 10% 넘게 떨어지면 알려줘」 → 「강력 알람으로 할까요?」 칩 + 단추 둘, 「강력 알람으로」 → 「강력 알람으로 정했어요」 · `state.alarm = strong` | 요청 「되물어서 상황별 알람의 수준을 정할 수 있도록」 | AL-U levelOf · AN-E-04 | 단위 · 에뮬레이터 | ✅ |
+| 「매일 아침 8시에 오늘 날씨 알려줘」 → 세기 칩 없음(보통), 판정 없음 · 오류 · 엉뚱한 답 → 보통(조용히) | 스펙 요구 「애매하면 묻는다」 | AL-U decideAlarm · AN-E-05 | 단위 · 에뮬레이터 | ✅ |
+| 강력 루틴의 결과 = `alarm_strong` 알림 행(시험 실행은 아님) → 페이지가 다리로 넘김 → 휴대폰이 울림(알람 화면에 루틴 이름 · 결과, 「1개 더 기다려요」) → 「받음」 두 번 → 두 행 모두 서버에서 `is_checked` | 스펙 요구 「받을 때까지 울리고, 받음은 서버까지」 | AN-E-06 · AA-U syncAcked | 에뮬레이터 · 단위 | ✅ |
+| 웹 푸시: `alarm_strong` 은 `requireInteraction` · 제 태그 `pgl-alarm-<id>` · 「강력 알람 · <이름>」 | 스펙 요구 | AL-U 웹 푸시 | 단위 | ✅ |
+| 앱이 꺼져 있을 때 서버가 깨우기(FCM) · 다른 휴대폰에서 받으면 이 휴대폰도 멈추기 | 남은 일 | — | — | ⏳ |
+
+12-05 오후 main(#209 · #211)을 병합한 뒤 다시 실행했다: AN-J 9/9(`testDebugUnitTest --rerun`, JDK 17), AL-U · AA-U · `i18n-dictionary` 16/16, 판정 모듈이 바뀐 main 의 `judge-schema` · `browserIntent` 와 함께 단위 74/74, 알림 행 · 루틴 실행 · Home 카드 통합(`notifyFeed` · `scheduleTicker` · `homeCards`, 개발 DB) 9/9, `vite build` 통과. 에뮬레이터 확인(AN-E)은 다시 하지 않았다(앱 코드는 병합으로 바뀌지 않음). 증거: `openspec/specs/android-app/e2e/README.md` · `openspec/specs/strong-alarm/e2e/README.md`.
 
 ### 127. 문서를 띄워 둔 채 시킨 말은 원칙에서 끝나지 않는다 — 방 판정이 열어 둔 문서 · 최근 결과물을 읽고, 「계획에 넣기」여도 지금 할 일이면 일한다 · 「지금 반영하기」 (스펙 `room-rules` 「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말이 지금 할 일도 시키면 원칙에 넣고 그 일을 한다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」, `turn-plan` 「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」, ADR `openspec/changes/open-doc-request-is-task/design.md`, 설계 노트 `docs/room-rules/design.md` 2026-12-05, 스킬 `skills/project-plan`)
 

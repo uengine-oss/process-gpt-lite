@@ -69,6 +69,14 @@ async function toggleTelegram() {
   open.value = { ...open.value, state: { ...(open.value.state || {}), channels: r.channels } }
   load()
 }
+// a routine's 강력 알람 (state.alarm; server lib/alarms.js): on the Android app its results ring until 「받음」 — plain routines only
+const strongOf = (s) => s?.state?.alarm === 'strong'
+async function toggleAlarm() {
+  const r = await api(`/schedules/${open.value.id}/alarm`, { method: 'POST', body: { level: strongOf(open.value) ? 'normal' : 'strong' } })
+  const { alarm: _was, ...rest } = open.value.state || {}
+  open.value = { ...open.value, state: r.level === 'strong' ? { ...rest, alarm: 'strong' } : rest }
+  load()
+}
 async function remove() {
   await api(`/schedules/${open.value.id}`, { method: 'DELETE' })
   open.value = null
@@ -104,6 +112,9 @@ async function remove() {
       <div class="row"><span>전달</span><b>{{ target(open) }}</b></div>
       <div class="row"><span>텔레그램으로도</span>
         <button class="switch" :class="{ on: toTelegram(open) }" role="switch" :aria-checked="toTelegram(open)" aria-label="텔레그램으로도 보내기" data-test="mission-telegram" @click="toggleTelegram"><i /></button>
+      </div>
+      <div v-if="!open.skill && !open.process_id" class="row"><span>강력 알람</span>
+        <button class="switch" :class="{ on: strongOf(open) }" role="switch" :aria-checked="strongOf(open)" aria-label="받을 때까지 울리는 강력 알람" data-test="mission-alarm" @click="toggleAlarm"><i /></button>
       </div>
       <div v-if="open.skill" class="row"><span>스킬</span><b>{{ open.skill }}</b></div>
       <div v-if="open.process_id" class="row"><span>프로세스</span><b>{{ open.process_id }}</b></div>
