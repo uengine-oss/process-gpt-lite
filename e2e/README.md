@@ -4044,4 +4044,4 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 | 이름의 대소문자만 바꾸면 같은 항목으로 판단해 그대로 유지(「same」) | ADR 위험 | — | — | ◐ |
 | 마감 전 알림 · 완료 표시 | proposal 「범위 밖」 | — | — | ✗ |
 
-12-07 실행 결과: RESULTS_PLACEHOLDER
+12-07 실행 결과: 단위 PMS-U-01~10 10/10 · 통합 PMS-I-01~10 10/10. Playwright `milestone-edit.spec.js` F-PME-01~07 7/7 · `project-milestones.spec.js` F-PMS-01~10 10/10(화면 `openspec/specs/project-room/e2e/results/f-pme-*.png`). 관련 화면 시험 7개 파일 49/51 — 실패 2개(`message-sender` F-MS-01 · 02)는 로그인 단계에서 발생한 `TypeError: fetch failed` 때문이며, 자체 스택 없이 공용 API 주소에 연결하는 시험이므로 이 변경과 무관하다. 서버 전체 회귀 341개 파일 3155/3164. 실패한 9개는 모두 main(24e6405c)에서도 동일하게 실패한다: `agentTurn.integration`(실제 모델 키 401) · `folderFindOpen` · `legacyOffice`(공용 설치에 `cfb` 없음) · `mailAttachments.integration`(main에서는 2개 실패) · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` PM-I-23(안내 문구) · `review`(모듈 초기화 순서) · `scheduleTenant.integration`.
