@@ -33,7 +33,7 @@ import { craftAppsFor, displayName, documentFrom, documentsOfRun, editable, offi
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as llmKeys from './llmKeys.js'
 import * as turns from './turns.js'
-import { agentMetadata, isHiddenTool } from './agentMeta.js'
+import { agentMetadata, bothAllow, hiddenLists, hiddenRun } from './agentMeta.js'
 import { refer as referContext } from './context/refer.js'
 import { rebuildSoon } from './context/digest.js'
 import { findRepeat } from './context/repeat.js'
@@ -58,6 +58,7 @@ import { privateSkillFor, askShareAfterUse } from './folders/skills.js'
 import * as TF from './folders/threadFolders.js'
 import * as PT from './projectTopics.js'
 import * as RC from './routeContexts.js'
+import * as FC from './followConv.js'
 import * as RO from './roomOutputs.js'
 import { ownsConversation, ownExcerpt, projectOfConversation, closedToChat } from './ownConversations.js'
 import { resolveProcess, brief as improveBrief } from './improve/service.js'
@@ -1039,7 +1040,12 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // before the router are skipped — the router reads the plan and picks between them; a structural condition, not a reading of the words)
   // (only for a bare link or file: 「내일 일정 알려줘」 in such a project still goes the usual way — review PR #105 #9)
   const planTools = bare ? PN.planSkills(planRow?.note) : []
-  const hist = toLlmHistory(await history(threadId, 12), roomOf?.kind === 'project' ? { actor: userId, owner: roomOf.user_id, names: await roomNames(roomOf) } : {})
+  // (a mail follow-up's conversation's messages stay that conversation's own; the last row is the message being answered, found by its id —
+  // lib/followConv.js routerRows — and, in a shared project, this person's own words)
+  const rows = FC.routerRows(await history(threadId, 12), { id: said.id, text })
+  const own = rows[rows.length - 1]
+  if (roomOf?.kind === 'project' && own && !own.content?.by) rows[rows.length - 1] = { ...own, content: { ...own.content, by: { id: String(userId) } } }
+  const hist = toLlmHistory(rows, roomOf?.kind === 'project' ? { actor: userId, owner: roomOf.user_id, names: await roomNames(roomOf) } : {})
   if (context) hist[hist.length - 1] = { role: 'user', content: `${text}\n\n${context}` }
   const now = new Date().toLocaleString(locale(), { timeZone: 'Asia/Seoul' })
 
@@ -1775,6 +1781,20 @@ export const EMPTY_TEXT = '에이전트가 아무 내용 없이 답을 끝냈어
 export const STOPPED_TEXT_EN = 'Stopped the answer.'
 export const SUPERSEDED_TEXT_EN = 'Another request started in the same conversation, so this answer stopped partway. Send it again if you need it.'
 export const EMPTY_TEXT_EN = 'The agent ended its answer without any content. Please send the same request again.'
+// a turn given its own hidden tools (delegate hide) that started one of them anyway: stopped there (the agent's question to the person —
+// request_human_input — in a turn no one watches: said as such)
+export const HELD_TOOL_TEXT = (tool) => (tool === HR.ASK_TOOL
+  ? L('이 일은 묻지 않고 끝내는 일인데 에이전트가 질문하려 해서 멈췄어요. 물어볼 것이 있으면 이 대화에서 이어서 말해 주세요.', 'Stopped: this work runs without asking, and the agent went to ask a question. Say what it needs in this conversation to go on.')
+  : L(`이 일에 붙이지 않은 도구(${tool})를 쓰려 해서 멈췄어요.`, `Stopped: it went to use a tool this work does not get (${tool}).`))
+// a turn to a mail follow-up's conversation (lib/mailFollow.js convTools) whose tools could not be settled, or that the context router took
+// there without that conversation's lists: not sent, or stopped at once
+export const FOLLOW_CONV_TEXT = (stopped = false) => (stopped
+  ? L('이 대화는 메일 후속 작업의 대화라 그 일에 맞는 도구로만 이어 가요. 이 메시지는 그 도구를 정하기 전에 이 대화로 가서 멈췄어요. 같은 말을 다시 보내 주세요.',
+    "This conversation is a mail follow-up's, and goes on only with the tools that work gets. This message reached it before they were settled, so it stopped. Please send it again.")
+  : L('이 대화는 메일 후속 작업의 대화라 그 일에 맞는 도구로만 이어 가요. 지금은 그 도구를 정하지 못해 보내지 않았어요. 잠시 뒤 다시 보내 주세요.',
+    "This conversation is a mail follow-up's, and goes on only with the tools that work gets. They couldn't be settled just now, so it wasn't sent. Please send it again in a moment."))
+export const FOLLOW_OVER_TEXT = () => L('숨길 도구가 에이전트가 읽는 수를 넘어 보내지 않았어요. 관리자에게 회사 에이전트의 도구 서버 정리를 부탁해 주세요.',
+  "Not sent: there are more tools to hide than the agent reads. Ask an administrator to tidy the company agent's tool servers.")
 const stoppedText = () => L(STOPPED_TEXT, STOPPED_TEXT_EN)
 const supersededText = () => L(SUPERSEDED_TEXT, SUPERSEDED_TEXT_EN)
 const emptyText = () => L(EMPTY_TEXT, EMPTY_TEXT_EN)
@@ -1803,6 +1823,8 @@ async function routeFirst({ user, thread, text, ahead = [], known = [] }) {
 export const fileConversation = (user, { conversationId, title, kind = 'conversation' }, text, answer = '') => touchContext(user, { conversation_id: conversationId, context: { title, kind } }, text, answer)
 async function touchContext(user, routing, text, answer) {
   const prev = routing.context || {}
+  // (a mail follow-up's conversation keeps no answer in its row — lib/mailFollow.js)
+  if (FC.followKeyOf(routing.conversation_id)) answer = ''
   const title = prev.title || text.trim().split('\n')[0].slice(0, 60)
   // (not for a conversation that has since moved into one of this person's projects — lib/conversationMove.js: its row lives under the
   // project's key now, and a row here would list it in the chat again — PR #125 review 1)
@@ -1906,7 +1928,15 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // narrow: a turn the server starts for one job on one handed-over file (lib/askTeammate.js fillDoc — 「문서에 채우기」): its own conversation
 // (given), never routed, no other conversations' context, no folder work or folder hints, no connector or market hints, no document open in
 // the page, the chat stays in the conversation it was in, no new 「물어볼까요」 cards. files: the files handed over (instead of attached ones).
-export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null }) {
+// hide: the tools and tool servers this turn must not get besides the company's ({tools, servers} — a mail's follow-up action gets only the
+// tools its job needs: lib/mailFollow.js followTools), added to the request's lists by agentMetadata (lib/agentMeta.js), and the only ones
+// it gets (allow: {servers, tools} — the request's allow-list). A turn sent to a mail follow-up's conversation gets that action's lists too,
+// whoever sends it (lib/mailFollow.js convTools — streamTurn). A turn with lists of its own is not sent when a list is longer than the
+// agent reads, and stops if a tool they leave out starts anyway (a second check: the agent service applies the lists itself).
+export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null }) {
+  // (nothing is sent, and nothing written, with lists the agent would cut short)
+  let ownHidden = hide ? hiddenLists(hide) : null
+  if (ownHidden?.over) throw Object.assign(new Error(FOLLOW_OVER_TEXT()), { status: 503, code: 'tools_over' })
   // the person's message stopped in its front stage (runTurn): the agent is not called
   const st0 = turnCtx.getStore()
   if (st0?.turn && !st0.adopted && st0.turn.threadId === threadId) checkpoint(st0.turn)
@@ -2045,6 +2075,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   let topicRouted = false
   // …or not, and the message went to the project's own conversation as a fallback (no answer to a question there — runDelegated)
   let topicFellBack = false
+  // …or the main chat's router gave no decision with a follow-up's conversation about, and the message went straight to the conversation
+  // the chat stands in (no answer to a question there either)
+  let routerFellBack = false
+  // a turn that may go through the router's own stream holds a lease until the router has answered, so a mail follow-up's conversation is
+  // not filed in between (lib/followConv.js) — given back once it is clear the turn does not go that way, or when the turn ends
+  let lease = null
   // (its person is out of the room meanwhile — they left, were taken out, or the room's owner is off the team: the turn ends here, writing
   // nothing more into it — lib/projectMembers.js, lib/turns.js dropPerson)
   const outOfRoom = () => { console.warn(`[delegate] out of the room meanwhile — nothing written thread=${String(threadId).slice(0, 8)} user=${String(user.id).slice(0, 8)}`); return null }
@@ -2065,15 +2101,32 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // it answers it, so the router is asked first and the turn goes straight there — never through the router's own stream
     const busy = routed && turns.busyThread(turn)
     const asking = routed && !busy && answerable ? await HR.anyWaiting(threadId, { except: userMsgId, by: user.id }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
-    if (busy || asking) {
-      if (busy) await queued()
-      const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
-      thread = await getThread(user.id, threadId)
-      if (!thread || turn.gone) return outOfRoom()
-      const r = await routeFirst({ user, thread, text, ahead, known: facts?.contexts })
+    // …and this person has a mail follow-up's conversation the router may pick, or the chat stands in one (lib/mailFollow.js
+    // followConvNear): the turn must know its conversation before it goes, so a turn to that conversation carries that conversation's lists
+    // (streamTurn). lib/followConv.js routerFirst: the lease is taken before the look (a follow-up filed after it waits for the router's
+    // answer) and kept only while the turn still goes through the router's stream; with none about, a follow-up's conversation is never
+    // among the router's candidates this turn offers itself (an idle one whose row was just removed included).
+    if (routed) {
+      // (its person out of the room meanwhile — left, taken out: the turn ends there, writing nothing more — lib/projectMembers.js)
+      let left = false
+      const g = await FC.routerFirst({ userId: user.id, current: thread?.conversation_id, contexts: facts?.contexts, other: busy || asking,
+        near: (await import('./mailFollow.js')).followConvNear,
+        ask: async (known) => {
+          if (busy) await queued()
+          const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
+          thread = await getThread(user.id, threadId)
+          if (!thread || turn.gone) { left = true; return null }
+          return routeFirst({ user, thread, text, ahead, known })
+        } })
+      if (g.routed) lease = g.lease
+      if (left) return outOfRoom()
+      if (facts) facts.contexts = g.contexts
       // (no answer from the router: the turn goes as before — through the router's stream, or straight on where it fails (openTurn) — and
       // resumes nothing: the chat standing in that conversation does not make the message its answer)
-      if (r) { routing = r; preRouted = true; routed = false; turn.setConv(r.conversation_id) }
+      if (g.routing) { routing = g.routing; preRouted = true; routed = false; turn.setConv(g.routing.conversation_id) }
+      // (…but with a follow-up's conversation about, never through the router's stream: straight to the conversation the chat stands in,
+      // as an ordinary message there — it resumes nothing, as above)
+      else if (g.fellBack) { routed = false; routerFellBack = true; turn.setConv(thread?.conversation_id) }
     }
     // a project's message: which of its sub-topics (decided before it waits its place, so a follow-up of a request still being
     // answered joins that one); no decision — the router off or unreachable — and it goes where the project's turns always went
@@ -2103,7 +2156,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // replaced while it waited (replaceEarlier): it never goes to the agent
     if (turn.abort.signal.aborted) return addMessage(user.id, threadId, 'agent', 'text', { text: turn.reason || `(${stoppedText()})`, stopped: true, ...(turn.reason ? { superseded: true, replaced: true } : {}), silent, ...convTag() })
     return await runDelegated()
-  } finally { turn.finish() }
+  } finally { lease?.(); turn.finish() }
 
   async function runDelegated() {
   // the main chat now stands in that conversation, so an unsure next message stays there too —
@@ -2160,7 +2213,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // conversation is known (streamTurn).
   const convFor = turn.conv || pin?.conversationId || thread?.conversation_id || null
   const tapped = store?.answers || null
-  let resume = answerable && !routed && !topicFellBack && convFor && !live
+  let resume = answerable && !routed && !topicFellBack && !routerFellBack && convFor && !live
     ? await HR.pendingAsk({ threadId, conv: convFor, except: userMsgId, by: user.id }).catch((e) => { console.warn('[hitl] pending', e.message); return null }) : null
   // (answered from a card's buttons: that card's question only — not a newer one asked since)
   if (resume && tapped && resume.id !== tapped.id) resume = null
@@ -2327,6 +2380,31 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // so instead of naming a tool the agent does not have; not known (no answer in time, the list unreadable): the tool if the agent has it
   // (lib/attachments.js speechHint)
   const speechState = speechFiles(uploads).length ? await toolState('models', config.tenantId) : 'wired'
+  // A mail follow-up's conversation (lib/mailFollow.js convTools — its agent history holds a received mail): every turn sent there gets that
+  // action's lists besides its own — a later message, an answer that resumes a question asked there. Lists that cannot be settled, or that
+  // are longer than the agent reads: the turn is not sent. (A turn through the router's own stream knows its conversation only as the answer
+  // comes: one sent while this person has such a conversation was routed first above — and one the router still takes there is stopped at
+  // once, below.)
+  const MFol = await import('./mailFollow.js')
+  const toConv = turn.conv || pin?.conversationId || thread?.conversation_id || null
+  let sendHide = hide
+  try {
+    // (a turn given that conversation's lists already — the follow-up's own, lib/mailFollow.js runFollow — does not read them again)
+    const own = hide?.conv && String(hide.conv) === String(toConv) ? null : await MFol.convTools(toConv)
+    // (the allow-list: what both give — the turn's own and that conversation's)
+    if (own) sendHide = { servers: [...(hide?.servers || []), ...own.servers], tools: [...(hide?.tools || []), ...own.tools], allow: bothAllow(hide?.allow, own.allow) }
+  } catch (e) {
+    console.warn(`[delegate] follow-up conversation ${String(toConv).slice(0, 24)}: tools not settled (${e.message}) — not sent`)
+    await setThreadStatus(user.id, threadId, idleStatus())
+    // (an agent service that cannot limit the turn's tools: that reason — sending again does not help)
+    return addMessage(user.id, threadId, 'agent', 'text', { text: e?.code === 'tools_unsupported' ? e.message : FOLLOW_CONV_TEXT(), failed: true, silent, ...convTag() })
+  }
+  ownHidden = sendHide ? hiddenLists(sendHide) : null
+  if (ownHidden?.over) {
+    console.warn(`[delegate] hidden lists too long (${ownHidden.tools.length} tools, ${ownHidden.servers.length} servers) — not sent`)
+    await setThreadStatus(user.id, threadId, idleStatus())
+    return addMessage(user.id, threadId, 'agent', 'text', { text: FOLLOW_OVER_TEXT(), failed: true, silent, ...convTag() })
+  }
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
@@ -2348,20 +2426,24 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
         // English mode: the language instruction goes last, after what the person said and the hints
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words and name tools
+        // the turn may not have)
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
         metadata: agentMetadata({ client: 'pgpt-pro', style: isEn() ? 'English, concise, first person. Use a markdown "# Title" first line only for long structured documents.' : 'Korean 해요체, concise. Use a markdown "# 제목" first line only for long structured documents.',
           // (the language in every mode: a message that is only a link has none of its own — design turnplan §1.5)
           language: isEn() ? 'en' : 'ko',
-          // (the company's tools a person's turn must not use — its shared-account mail: lib/agentMeta.js, added last by agentMetadata)
+          // (the company's tools a person's turn must not use — its shared-account mail — and this turn's own (hide): lib/agentMeta.js,
+          // added last by agentMetadata)
           ...(viaRouter ? { auto_route: true, route_text: text, agent: 'deepagents', ...(facts?.contexts?.length ? { contexts: facts.contexts } : {}) } : {}),
-          ...(resumed || {}) }),
+          ...(resumed || {}) }, sendHide),
       }),
     })
   }
-  const opened = await openTurn({ routed, request, stopped: () => idle.signal.aborted || turn.abort.signal.aborted })
+  // (the router has read its rows once it answers, or the turn went straight to the agent: the lease goes back either way)
+  const opened = await FC.throughRouter(lease, () => openTurn({ routed, request, stopped: () => idle.signal.aborted || turn.abort.signal.aborted }))
   routed = opened.routed
   const res = opened.res
   if (!res.ok) throw new Error(`deepagents ${res.status}${await refusal(res)}`)
@@ -2480,6 +2562,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (event === 'metadata' && j.routing) {
         routing = j.routing
         turn.setConv(j.conversation_id)
+        // (the router took it to a mail follow-up's conversation this request carried no lists for — one that came about after the check
+        // above: stopped at once, and the person sends it again, when it is routed first)
+        FC.stopUnlisted({ routed, to: j.conversation_id, sentTo: toConv, turn, stop: () => {
+          console.warn(`[delegate] routed to a follow-up conversation without its lists — stopping user=${user.id.slice(0, 8)}`)
+          return stopTurn(turn, session)
+        } })
         // the thread follows the context the user is in now, so an unsure next message stays there (never into a project's conversation —
         // the router lists only the person's own, so this is only a guard)
         if (!(await closedToChat(user.id, j.conversation_id))) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
@@ -2555,8 +2643,15 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (j.type === 'process_result' && j.data?.processDefinition) processResult = j.data
       if (j.type === 'tool_start') {
         const tool = j.tool || j.tool_name || j.name || ''
-        // a tool Lite's turns must not get reached the agent anyway (a deepagents that does not read metadata.hidden_tools yet)
-        if (isHiddenTool(tool)) console.warn(`[delegate] hidden tool '${tool}' ran anyway user=${user.id.slice(0, 8)} — deepagents did not hide it`)
+        // a tool this request hid, or that its allow-list does not give, reached the agent anyway (a deepagents that does not read
+        // metadata.hidden_tools · hidden_tool_servers yet): by its name, or by the server it says the tool came from (connectors). A turn
+        // given its own lists (hide) stops there.
+        const held = hiddenRun(tool, j.connectors, ownHidden || hiddenLists())
+        if (held) {
+          console.warn(`[delegate] hidden tool '${held}' ran anyway user=${user.id.slice(0, 8)} — deepagents did not hide it${ownHidden ? ' — stopping the turn' : ''}`)
+          jot('hidden_tool', { tool: held, ...(ownHidden ? { stopped: true } : {}) })
+          if (ownHidden && !turn.stopped && !turn.finished) { turn.stoppedBy = 'tool'; turn.heldTool = held; stopTurn(turn, session).catch((e) => console.warn('[delegate] stop', e.message)) }
+        }
         usedTools.add(tool)
         inputs.set(tool, j.input ?? null)
         if (!TP.bookkeeping(tool)) { openTools.push({ tool, at: Date.now() }); jot('tool', { tool }) }
@@ -2615,7 +2710,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const offPlan = ended && !turn.reason && turn.stoppedBy === 'guard' ? turn.guard || null : null
   const partialText = ended && (turn.reason || offPlan) ? body.slice(0, 4000) : ''
   if (offPlan) body = PG.askText(offPlan)
-  else if (ended) body = turn.reason || [body, `(${turn.stopped ? stoppedText() : supersededText()})`].filter(Boolean).join('\n\n')
+  else if (ended && turn.stoppedBy === 'follow') body = `(${FOLLOW_CONV_TEXT(true)})`
+  else if (ended) body = turn.reason || [body, `(${turn.stoppedBy === 'tool' ? HELD_TOOL_TEXT(turn.heldTool) : turn.stopped ? stoppedText() : supersededText()})`].filter(Boolean).join('\n\n')
   let kind = /^#\s/.test(body) ? 'doc' : 'text'
   const structured = (body.match(/^\s*([-*]|\d+\.)\s/gm) || []).length >= 4
   if (kind === 'text' && !ended && body.length > 600 && structured) {
@@ -2706,6 +2802,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     await PT.fileTopic(user, { id: threadId }, topicRouted ? routing : { conversation_id: pin.conversationId, context: { title: pin.title } }, asked, body)
       .catch((e) => console.warn('[topics] file', e.message))
   } else if (preRouted) touchContext(user, routing, text, body)
+  // (a main-chat turn sent straight to a mail follow-up's conversation — pinned from its card, or with the chat standing in it — keeps the
+  // conversation's row in use as a routed one does, so one in use is not pruned: lib/mailFollow.js touchFollowConv. The button's own turn
+  // is filed by lib/mailFollow.js runFollow; an instance's is not listed in the main chat)
+  else if (!routing && !background && thread?.kind === 'chat' && FC.followKeyOf(turn.conv || toConv)) {
+    MFol.touchFollowConv(user, turn.conv || toConv).catch((e) => console.warn('[mail follow] touch', e.message))
+  }
   if (asks && msg) ASK.ask(user.id, { via: 'chat', threadId, cardId: msg.id, kind: 'question', text: asks.question }).catch((e) => console.warn('[ask] notice', e.message))
   if (convNow && userMsgId) await q(`update pro_messages set content = content || jsonb_build_object('conv', $2::text) where id=$1`, [userMsgId, convNow]).catch(() => {})
   if (convNow && thread?.kind === 'chat') rebuildSoon(user.id, convNow)

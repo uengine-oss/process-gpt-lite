@@ -15,6 +15,7 @@ import { L, isEn } from './lang.js'
 import { normMain, langName, nativeName } from './mainLang.js'
 import { history, getThread } from './store.js'
 import { q } from './supa.js'
+import { withoutFollow } from './followConv.js'
 
 // the front call's limit, and when the fast model is asked too (the front model errored or has not answered yet)
 export const FRONT_MS = Number(process.env.PRO_FRONT_PLAN_MS) || 4000
@@ -47,10 +48,12 @@ export function taskLine(row) {
   const skill = oneLine(local ? c.label || c.agent : c.skill, 30)
   return [local ? 'local agent task' : 'browser task', state, title, link, skill ? `skill ${skill}` : ''].filter(Boolean).join(' · ').slice(0, 160)
 }
-// the thread's last five task cards, oldest first, as lines
+// the thread's last five task cards, oldest first, as lines — not those a mail follow-up's turn started (they belong to that conversation:
+// lib/followConv.js)
+export const taskCardLines = (rows = []) => withoutFollow([...(rows || [])].reverse()).map(taskLine).filter(Boolean)
 export async function taskCards(threadId, limit = 5) {
   const rows = await q(`select kind, content from pro_messages where thread_id=$1 and kind in ('task','local_run') order by created_at desc limit $2`, [threadId, limit]).catch(() => [])
-  return rows.reverse().map(taskLine).filter(Boolean)
+  return taskCardLines(rows)
 }
 // the block a prompt gets ('' when there are none)
 export const taskBlock = (lines = []) => (lines.length ? `${L('이 대화의 최근 작업 카드(오래된 것부터)', 'Recent task cards in this chat (oldest first)')}:\n${lines.map((l) => `- ${l}`).join('\n')}` : '')
@@ -203,8 +206,9 @@ export function begin({ turn, userId, threadId, msgId, text, files = [], plan = 
 
 async function runFront(v, text, files) {
   const [rows, tasks, room] = await Promise.all([history(v.threadId, 6).catch(() => []), taskCards(v.threadId), projectPlanOf(v)])
-  // (the message itself is the last row: it is given as the message now)
-  const hist = rows.filter((r) => ['text', 'doc'].includes(r.kind) && r.content?.text).map((r) => ({ role: r.role, text: r.content.text }))
+  // (the message itself is the last row: it is given as the message now; the rows written for a mail follow-up's turn stay that
+  // conversation's own — lib/followConv.js withoutFollow)
+  const hist = withoutFollow(rows).filter((r) => ['text', 'doc'].includes(r.kind) && r.content?.text).map((r) => ({ role: r.role, text: r.content.text }))
   if (hist.length && hist[hist.length - 1].role === 'user') hist.pop()
   const signal = AbortSignal.any([v.abort.signal, v.turn.abort.signal, v.front.signal])
   const p = await frontPlan({ text, files, hist, tasks, ...room, signal }).catch(() => null)

@@ -18,6 +18,7 @@ import { q } from './supa.js'
 import { emit } from './bus.js'
 import { L } from './lang.js'
 import * as RO from './roomOutputs.js'
+import { followKeyOf } from './followConv.js'
 
 const T = () => config.tenantId
 // whose key a project's sub-topics are kept under: its owner's, whoever of its members sends the message (a project shared with others —
@@ -114,6 +115,8 @@ const line = (s, n) => String(s || '').replace(/[「」『』]/g, '"').replace(/
 export function taskContext(row, { now = Date.now() } = {}) {
   const conv = row?.conv ? String(row.conv) : ''
   if (!conv || conv.startsWith('none:')) return null
+  // (a task a mail follow-up's turn started belongs to that conversation — lib/followConv.js)
+  if (followKeyOf(conv) || followKeyOf(row?.card_conv)) return null
   const live = TASK_LIVE.includes(row.state)
   const at = row.last_at ? new Date(row.last_at).getTime() : NaN
   if (!live && !(Number.isFinite(at) && now - at <= TASK_RECENT_H * 3600_000)) return null
@@ -145,6 +148,7 @@ export async function taskRows(threadId, { limit = 5, conv = true } = {}) {
                  and p.created_at > m.created_at - interval '1 day' and p.id <> m.id and coalesce(${CONV('p.content')}, '') <> ''
                order by p.created_at desc limit 1)) as conv,` : 'null as conv,'
   return q(`select m.id, m.content->>'title' as title, m.content->>'state' as state, m.content->>'reason' as reason, m.content->'steps' as steps,
+              ${CONV('m.content')} as card_conv,
               ${convCol}
               (select coalesce(json_agg(json_build_object('name', f.content->>'name', 'type', f.content->>'type', 'at', f.created_at, 'by', f.content->'fromTask'->>'by')
                                         order by f.created_at), '[]'::json) from pro_messages f
@@ -171,6 +175,8 @@ const hhmm = (t) => { const d = t ? new Date(t) : null; return d && Number.isFin
 export function taskNote(rows = [], { now = Date.now() } = {}) {
   const lines = []
   for (const r of rows || []) {
+    // (a task a mail follow-up's turn started belongs to that conversation — lib/followConv.js)
+    if (followKeyOf(r?.card_conv)) continue
     const live = TASK_LIVE.includes(r?.state)
     const at = r?.last_at ? new Date(r.last_at).getTime() : NaN
     if (!live && !(Number.isFinite(at) && now - at <= TASK_RECENT_H * 3600_000)) continue

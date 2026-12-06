@@ -8,6 +8,7 @@ import { chatJson } from '../llm.js'
 import { vectors, cosine, embeddingsOn } from './embed.js'
 import { viewerOf, contextsFor, turnsOf, ContextError } from './items.js'
 import { atLeast, DEPTH_LABEL } from './visibility.js'
+import { withoutFollow } from '../followConv.js'
 
 export const PARAMS = {
   attach: 0.55, gray: 0.45, judgeBar: 0.5, judgeMax: 3, judgeMs: Number(process.env.PRO_REFER_JUDGE_MS || 1400),
@@ -84,10 +85,15 @@ export async function autoOff(viewer, threadId) {
   const [r] = await q(`select action from pro_refer_edits where tenant_id = $1 and user_id = $2 and thread_id = $3 and action in ('off', 'on') order by created_at desc limit 1`, [T(), viewer, threadId])
   return r?.action === 'off'
 }
+// 직전 턴의 글(최근 것부터 읽은 행 → 오래된 것부터 n개, 맨 앞의 지금 메시지는 뺌). 메일 후속 작업의 턴에 서버가 남긴 요청과 답은
+// 그 대화에 속하므로 넣지 않고, 사람이 직접 쓴 말은 넣는다(lib/followConv.js withoutFollow)
+export function turnTexts(rows, n = 3) {
+  return withoutFollow(rows).map((r) => r.content?.text).filter(Boolean).slice(1, n + 1).reverse()
+}
 async function recentTurns(threadId, n = 3) {
   if (!threadId) return []
-  const rows = await q(`select content from pro_messages where thread_id = $1 and role in ('user', 'agent') order by created_at desc limit 8`, [threadId])
-  return rows.map((r) => r.content?.text).filter(Boolean).slice(1, n + 1).reverse()
+  const rows = await q(`select role, content from pro_messages where thread_id = $1 and role in ('user', 'agent') order by created_at desc limit 12`, [threadId])
+  return turnTexts(rows, n)
 }
 
 async function compute(vc, { threadId, message, current }) {
