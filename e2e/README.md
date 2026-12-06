@@ -3959,6 +3959,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 | 목록이 없는 기존 프로젝트는 주인이 처음 열 때 한 번(둘이 동시에 열어도 한 번) — 「날짜를 찾고 있어요…」 뒤 그대로 나타남 | 결정(위임) | PMS-I-02 · F-PMS-10 | 통합 · feature | ✅ |
 | 턴 뒤 고치기: 앞단 계획이 `dates` 면 그 뒤 메시지만 읽고, 아니면 5턴마다, 읽은 곳(upTo)은 다시 읽지 않음 | 결정(위임) | PMS-I-03 · PMS-I-05 · PMS-U-07 | 단위 · 통합 | ✅ |
 | 말로 고치기: 방 판정의 새 보기 `milestone`(0.7) → 에이전트 없이 칩으로 끝, 사람이 넣거나 고친 항목은 고정(모델이 못 고침), 「하루 미뤄 줘」는 기간 길이를 지켜 옮김 | 사용자 12-06 | PMS-I-04 · PMS-U-05 · F-PMS-05 | 단위 · 통합 · feature | ✅ |
+| 마일스톤 칩에서 끝난 턴의 말은 원칙의 턴 뒤 고치기도 다시 읽지 않음(앞단 계획이 「남길 말」이라 해도) — 데모 녹화에서 「…마일스톤에 넣어 줘」가 원칙의 「만들 것」에도 들어가던 것 | 녹화(실제 모델) 12-06 | PMS-I-04 | 통합 | ✅ |
 | 마일스톤과 지금 할 일을 함께 말하면 칩과 함께 에이전트에게, 모델이 바꿀 것이 없다고 하면(none) 보통 흐름 | 스펙 | PMS-I-05 | 통합 | ✅ |
 | 패널 「+ 더하기」(날짜 · 무엇의 날짜) → 날짜순 자리에 고정 항목, ✕ → 「마일스톤에서 뺐어요 · 되돌리기」 | 사용자 12-06 | F-PMS-03 · F-PMS-04 · PMS-I-06 | 통합 · feature | ✅ |
 | 칩 되돌리기(맨 위 행이면 앞 행으로, 아니면 그 변경만) · 두 번 409 · 잘못된 더하기 400 · 다른 사람 404 · 함께하는 사람은 읽기만 | 스펙 | PMS-I-06 · PMS-I-02 · PMS-U-06 | 단위 · 통합 | ✅ |
@@ -3970,4 +3971,8 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 | 실제 모델로 메일 · 대화의 날짜를 읽는 정확도(상대 날짜 「다음 주 금요일」 · 해 넘김) | — | — (데모 영상의 실제 모델 실행만, 정답집 없음) | — | ◐ |
 | 마감 전 휴대폰 알림 · 완료 표시 · 함께하는 사람의 편집 | proposal 「확인할 것」 | — (사람 결정 대기) | — | ✗ |
 
-12-06 실행 결과: 단위 PMS-U-01~09 9/9. 통합 PMS-I-01~08 8/8. Playwright `project-milestones.spec.js` F-PMS-01~10 10/10(화면 `openspec/specs/project-room/e2e/results/f-pms-*.png`). 관련 회귀 묶음 22개 파일(`projectNote` · `room-rules` · `rules-only-when-meant` · `turnPlan` · `turnPlan.integration` · `browser-replaces-turn` · `browser-queue-answers` · `open-doc-request` · `mailProject.integration` · `answerShareProject.integration` · `conversationMove.integration` · `agentTurn.integration` · `projectMembers.integration` · `agentBrowser-room-rule` · `new-project-fast` · `projectPlan.integration` · `projectRoom` · `chatAgents` · `retryToAgent` · `routerFallback` · `planGuard` · `i18n-dictionary`) 309/309. 단 `projectRoom.integration` PM-I-23 은 이 변경 전부터 실패한다(시험의 /프로젝트에 초대/ 가 지금 안내 문구와 맞지 않음, `server/lib/team/messenger.js` 와 시험 모두 main 그대로). 화면 시험이 찾은 결함: 화면이 `projectMilestones` 이벤트를 구독하지 않아(`src/api.js` EVENT_TYPES) 말로 넣은 날짜가 패널에 바로 나타나지 않던 것, 다음 해 날짜(「2027. 1. 15.(금)」)가 날짜 칸을 넘어 이름을 덮던 것 — 둘 다 고쳤다.
+12-06 실행 결과: 단위 PMS-U-01~09 9/9. 통합 PMS-I-01~08 8/8. Playwright `project-milestones.spec.js` F-PMS-01~10 10/10(화면 `openspec/specs/project-room/e2e/results/f-pms-*.png`). 관련 회귀 묶음 22개 파일(`projectNote` · `room-rules` · `rules-only-when-meant` · `turnPlan` · `turnPlan.integration` · `browser-replaces-turn` · `browser-queue-answers` · `open-doc-request` · `mailProject.integration` · `answerShareProject.integration` · `conversationMove.integration` · `agentTurn.integration` · `projectMembers.integration` · `agentBrowser-room-rule` · `new-project-fast` · `projectPlan.integration` · `projectRoom` · `chatAgents` · `retryToAgent` · `routerFallback` · `planGuard` · `i18n-dictionary`) 309/309. 결함 4(원칙의 턴 뒤 고치기)를 고친 뒤 같은 22개와 `projectMilestones` 단위를 다시 돌려 23개 318/318, 통합 PMS-I-01~08 8/8. 단 `projectRoom.integration` PM-I-23 은 이 변경 전부터 실패한다(시험의 /프로젝트에 초대/ 가 지금 안내 문구와 맞지 않음, `server/lib/team/messenger.js` 와 시험 모두 main 그대로). 시험과 녹화가 찾은 결함(모두 고침):
+
+- 화면이 `projectMilestones` 이벤트를 구독하지 않아(`src/api.js` EVENT_TYPES) 말로 넣은 날짜가 패널에 바로 나타나지 않았다(F-PMS-05 · 10).
+- 다음 해 날짜(「2027. 1. 15.(금)」)가 날짜 칸을 넘어 이름을 덮었다(PMS-U-09 · F-PMS-06).
+- 데모 녹화(실제 모델)에서 「…마일스톤에 넣어 줘」로 칩에서 끝난 턴을 원칙의 턴 뒤 고치기가 다시 읽어, 원칙의 「만들 것」에도 넣었다(PMS-I-04).

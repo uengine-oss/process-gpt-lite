@@ -370,10 +370,12 @@ test('PMS-I-03 턴 뒤 고치기: 앞단 계획이 dates 면 그 뒤의 메시�
 
 // ---------- PMS-I-04 ----------
 let sayChip = null, moveChip = null
-test('PMS-I-04 말로 고치기: 판정 보기에 milestone · 에이전트 없이 칩으로 끝 · 사람이 넣은 항목은 고정 · 「하루 미뤄」 · 그 턴 뒤에 다시 읽지 않음', { skip: !db && 'no database' }, async () => {
+test('PMS-I-04 말로 고치기: 판정 보기에 milestone · 에이전트 없이 칩으로 끝 · 사람이 넣은 항목은 고정 · 「하루 미뤄」 · 그 턴 뒤에 마일스톤도 원칙도 다시 읽지 않음', { skip: !db && 'no database' }, async () => {
   const { me } = await setup()
   assert.ok(tid, 'PMS-I-02 first')
-  const s0 = streams.length, u0 = llm.update.length, y0 = llm.say.length
+  const s0 = streams.length, u0 = llm.update.length, y0 = llm.say.length, n0 = llm.plan.length
+  // (the front step reads the words as ones to keep and naming a date — as the real model did in the demo recording, 2026-12-06)
+  script.front.push({ understood: '최종 발표 날짜를 마일스톤에 넣어 달라고 하셨어요.', steps: ['넣기'], tier: 'light', certainty: 'sure', memory: true, dates: true })
   roomJudged.push({ set_rule: 0.02, plan: 0.03, milestone: 0.92, other: 0.03 })
   script.say.push({ add: [{ title: '최종 발표', date: D(30), end: null, kind: 'event' }], change: [], remove: [], work: false, none: false })
   const SAID = `최종 발표는 ${ko(D(30))}이에요. 마일스톤에 넣어 줘`
@@ -414,6 +416,8 @@ test('PMS-I-04 말로 고치기: 판정 보기에 milestone · 에이전트 없�
   assert.equal(streams.length, s0)
   await pause(800)
   assert.equal(llm.update.length, u0, '말로 고친 턴 뒤에는 다시 읽지 않는다')
+  // 마일스톤 칩에서 끝난 턴의 말은 원칙(계획)의 모델도 다시 읽지 않는다 — 데모 녹화에서 「…마일스톤에 넣어 줘」가 원칙의 「만들 것」에도 들어가던 것
+  assert.equal(llm.plan.length, n0, '마일스톤 칩에서 끝난 턴 뒤에 원칙을 다시 읽지 않는다')
 })
 
 // ---------- PMS-I-05 ----------

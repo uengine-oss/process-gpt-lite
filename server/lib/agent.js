@@ -385,7 +385,9 @@ export function runTurn(args) {
       // every few turns (in the background; a turn that already changed the plan — 계획에 넣기, a rule set — does not ask again)
       const st = turnCtx.getStore()
       // (a turn the server composed — a teammate's words picked up, a Home card — never asks for it: their words are not the person's plan)
-      if (st?.project && !st.noteDone && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
+      // (nor a turn that ended at the milestones' chip — milestoneOnly: the room judge read the words as the milestones', so the plan's model
+      // does not read them again and keep 「…마일스톤에 넣어 줘」 as a deliverable too; 2026-12-06 demo recording)
+      if (st?.project && !st.noteDone && !st.milestoneOnly && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
         PN.afterTurn({ user: args.user, threadId: args.threadId, memory: !!TP.viewOf(turn)?.plan?.memory }).catch((e) => console.warn('[project-plan] after turn', e.message))
       }
       // 프로젝트 마일스톤(lib/projectMilestones.js): at the same moment and with the same rest — filled when the project has none yet, updated
@@ -984,6 +986,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       if (r?.chip || r?.already) {
         if (store) store.milestoneDone = true
         if (!r.work) {
+          if (store) store.milestoneOnly = true
           noAgentTurn({ kind: 'action', label: L('마일스톤', 'Milestones') })
           const out = r.chip || await addMessage(userId, threadId, 'agent', 'text', { text: L('이미 마일스톤에 있어요.', 'That is in the milestones already.') })
           onDelta?.(String(out?.content?.text || ''))

@@ -1,0 +1,36 @@
+# project-milestones 시험 결과 — 2026-12-06 (feat/project-milestones)
+
+## 관련 회귀 23묶음 (agent.js 결함 4 수정 뒤, node --test --test-concurrency=1)
+projectNote 18/0
+room-rules 22/0
+rules-only-when-meant 6/0
+turnPlan 23/0
+turnPlan.integration 9/0
+browser-replaces-turn 8/0
+browser-queue-answers 23/0
+open-doc-request 5/0
+agentTurn.integration 11/0
+projectPlan.integration 38/0
+agentBrowser-room-rule 21/0
+answerShareProject.integration 24/0
+conversationMove.integration 20/0
+projectMembers.integration 22/0
+mailProject.integration 4/0
+new-project-fast 3/0
+chatAgents 18/0
+retryToAgent 7/0
+routerFallback 7/0
+planGuard 14/0
+i18n-dictionary 3/0
+projectRoom 3/0
+projectMilestones 9/0
+합계 318/318
+
+## 통합 PMS-I-01~08 (결함 4 수정과 PMS-I-04 단언을 넣은 뒤에도 8/8 — 수정을 빼면 PMS-I-04 가 「마일스톤 칩에서 끝난 턴 뒤에 원칙을 다시 읽지 않는다」로 실패)
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+
+## Playwright F-PMS-01~10: 10 passed (1.4m) — 화면 f-pms-*.png
+
+## 이 변경 전부터 있던 실패: projectRoom.integration PM-I-23 (시험의 /프로젝트에 초대/ 가 지금 안내 문구와 맞지 않음 — 시험 · messenger.js 모두 main 그대로)
