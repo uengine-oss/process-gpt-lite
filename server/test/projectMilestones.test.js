@@ -9,6 +9,8 @@
 //   PMS-U-07 방 판정 보기에 milestone(계획과 함께 읽을 때만), 0.7 에서 따름, 앞단 계획은 프로젝트 방에서 dates 를 답함
 //   PMS-U-08 판단 코드에 낱말 목록 · 날짜 말을 맞히는 정규식이 없고, 프롬프트는 스킬 파일에 한국어 · 영어로
 //   PMS-U-09 화면(src/milestones.js): 날 · 기간 끝 · 배지(오늘 · 진행 중 · 내일 · D-3 · 지남) · 접은 목록(지난 것은 세어 접고 앞의 몇 개)
+//   PMS-U-10 (2026-12-07 milestone-end-date-edit) 누가 고치나: 주인은 모두, 함께하는 사람은 자기가 넣은 것만(createdBy) — AI 가 찾은 것 · 주인이 넣은 것은
+//            주인만 · 넣은 사람은 꼴(uuid)만 남김 · 고친 칩의 글(이름만 · 날만 · 둘 다) · 사람이 고친 것은 고정 · 끝날을 비우면 하루짜리
 //   cd server && node --test test/projectMilestones.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -198,3 +200,36 @@ test('PMS-U-09 화면의 날: 날(해는 따로) · 기간 끝 · 배지 · 접�
   assert.deepEqual(UI.shownRows(items, { today, open: true }).rows.map((x) => x.title), ['a', 'b', 'c', 'd', 'e', 'f', 'g'])
   assert.equal(UI.statusOf({ date: '2026-12-13' }, today).status, 'soon')
 })
+
+test('PMS-U-10 누가 고치나 · 고친 칩의 글 · 넣은 사람은 남고 고친 것은 고정', () => withLang('ko', () => {
+  const OWNER = '11111111-1111-4111-8111-111111111111', MEMBER = '22222222-2222-4222-8222-222222222222', OTHER = '33333333-3333-4333-8333-333333333333'
+  const ai = it({ id: 'a0000001' })
+  const owners = it({ id: 'a0000002', title: '1차', by: 'person', pinned: true, createdBy: OWNER })
+  const theirs = it({ id: 'a0000003', title: '2차', date: '2026-12-21', by: 'person', pinned: true, createdBy: MEMBER })
+  for (const x of [ai, owners, theirs]) assert.equal(M.mayChange(x, { userId: OWNER, isOwner: true }), true, `주인은 ${x.title}`)
+  assert.deepEqual([ai, owners, theirs].map((x) => M.mayChange(x, { userId: MEMBER })), [false, false, true], '함께하는 사람은 자기가 넣은 것만')
+  assert.deepEqual([ai, owners, theirs].map((x) => M.mayChange(x, { userId: OTHER })), [false, false, false])
+  assert.equal(M.mayChange(theirs, {}), false, '누군지 모르면 아니다')
+  // 넣은 사람은 uuid 꼴만 남는다
+  assert.equal(M.normItem(theirs).createdBy, MEMBER)
+  assert.equal(M.normItem({ ...theirs, createdBy: 'someone' }).createdBy, undefined)
+  // 패널에서 고치기: 끝날을 넣고(기간), 이름을 바꾸고, 끝날을 비움
+  const list = M.normalize({ items: [ai, theirs] })
+  const ranged = M.applyOps(list, { change: [{ id: theirs.id, title: '2차', date: '2026-12-21', end: '2026-12-23' }] }, { person: true })
+  const d1 = M.diff(list, ranged)
+  assert.equal(d1.changed.length, 1)
+  assert.equal(M.changeText(d1, { kind: 'edit', now: '2026-12-07' }), '마일스톤을 고쳤어요: 2차 12. 21.(월) → 12. 21.(월) ~ 12. 23.(수)')
+  const after = ranged.items.find((x) => x.id === theirs.id)
+  assert.deepEqual([after.end, after.pinned, after.by, after.createdBy], ['2026-12-23', true, 'person', MEMBER], '고친 것은 고정, 넣은 사람은 그대로')
+  const renamed = M.applyOps(ranged, { change: [{ id: theirs.id, title: '2차 교육', date: '2026-12-21', end: '2026-12-23' }] }, { person: true })
+  assert.equal(M.changeText(M.diff(ranged, renamed), { kind: 'edit', now: '2026-12-07' }), '마일스톤을 고쳤어요: 2차 → 2차 교육 (12. 21.(월) ~ 12. 23.(수))')
+  const both = M.applyOps(renamed, { change: [{ id: theirs.id, title: '2차 실습', date: '2026-12-22', end: null }] }, { person: true })
+  assert.equal(M.changeText(M.diff(renamed, both), { kind: 'edit', now: '2026-12-07' }), '마일스톤을 고쳤어요: 2차 교육 12. 21.(월) ~ 12. 23.(수) → 2차 실습 12. 22.(화)')
+  assert.equal(both.items.find((x) => x.id === theirs.id).end, undefined, '끝날을 비우면 하루짜리')
+  const same = M.applyOps(both, { change: [{ id: theirs.id, title: '2차 실습', date: '2026-12-22', end: '2026-12-22' }] }, { person: true })
+  assert.equal(M.changed(M.diff(both, same)), false, '끝날 = 시작날은 하루짜리 — 바뀐 것 없음')
+  assert.ok(withLang('en', () => M.changeText(d1, { kind: 'edit', now: '2026-12-07' })).startsWith('Changed a milestone: 2차 Dec 21 (Mon) → Dec 21 (Mon) ~ Dec 23 (Wed)'))
+  // 변경 기록에는 한 사람(who) — uuid 일 때만
+  assert.equal(M.changeOf(d1, { kind: 'edit', by: 'person', who: MEMBER }).who, MEMBER)
+  assert.equal(M.changeOf(d1, { kind: 'edit', by: 'person', who: 'x' }).who, undefined)
+}))

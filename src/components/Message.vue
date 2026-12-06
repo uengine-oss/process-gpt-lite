@@ -224,7 +224,16 @@ async function undoPlan() {
   planErr.value = ''
   try { await api(`/threads/${props.msg.thread_id}/note/undo`, { method: 'POST', body: { chipId: props.msg.id } }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
 }
-// a change of the project's milestones (server lib/projectMilestones.js): 「되돌리기」 takes that change back
+// a change of the project's milestones (server lib/projectMilestones.js): 「되돌리기」 takes that change back — the room's owner any change,
+// someone in the project only one they made (milestoneChange.who — 2026-12-07 change milestone-end-date-edit; the server refuses the rest)
+const mayUndoMilestone = computed(() => {
+  const p = app.projects.find((x) => x.id === props.msg.thread_id)
+  const me = app.me?.user?.id || null
+  const mineChange = !!me && c.value.milestoneChange?.who === me
+  // (the projects not read yet: only a change of one's own until they are)
+  if (!p) return mineChange
+  return !p.member || mineChange
+})
 async function undoMilestone() {
   planBusy.value = true
   planErr.value = ''
@@ -605,7 +614,7 @@ onMounted(async () => {
       <span class="pacts">
         <small v-if="c.milestoneChange.undone" class="pdone" data-testid="milestone-change-undone">되돌렸어요</small>
         <!-- (a change whose row left the history — more than 20 changes since — cannot be taken back: no button) -->
-        <button v-else-if="!c.milestoneChange.gone" class="pbtn press" :disabled="planBusy" data-testid="milestone-change-undo" @click="undoMilestone">되돌리기</button>
+        <button v-else-if="!c.milestoneChange.gone && mayUndoMilestone" class="pbtn press" :disabled="planBusy" data-testid="milestone-change-undo" @click="undoMilestone">되돌리기</button>
         <button class="pbtn press" data-testid="milestone-change-open" @click="app.showMilestones(msg.thread_id)">마일스톤 보기</button>
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
