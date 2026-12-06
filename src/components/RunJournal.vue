@@ -194,7 +194,12 @@ const LINES = {
     L('에이전트가 다시 부름', 'the agent calls again')),
   // the room's judge on a project room's message (server lib/agent.js — lib/roomRules.js readRoom): which way it went
   'agent:room': (d) => join(L(`방 판정 · ${d.pick || '?'}`, `Room reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
-    d.rule ? L('규칙 있음', 'has a rule') : L('규칙 없음', 'no rule'), d.via, num(d.ms) != null ? dur(d.ms) : ''),
+    d.rule ? L('규칙 있음', 'has a rule') : L('규칙 없음', 'no rule'), d.doc ? L('연 문서 있음', 'a document open') : '',
+    num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : '', d.via, num(d.ms) != null ? dur(d.ms) : ''),
+  // words kept for the project's work: do they ask for work now too? (lib/roomRules.js readNow) — now: the work went on; keep · unsure: the chip
+  'agent:room_now': (d) => join(L(`지금 할 일 판정 · ${d.pick || '?'}`, `Work-now reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
+    d.pick === 'now' ? L('원칙에 넣고 일을 이어 감', 'kept as a principle, work goes on') : L('원칙에만 넣음', 'kept as a principle only'),
+    d.doc ? L('연 문서 있음', 'a document open') : '', num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : '', d.via, num(d.ms) != null ? dur(d.ms) : ''),
   'mcp:call': (d) => join(L(`도구 ${d.tool || '?'}`, `Tool ${d.tool || '?'}`), dur(d.ms), d.state, d.error ? L(`오류: ${d.error}`, `error: ${d.error}`) : ''),
   'mcp:refused_token': (d) => join(L('로그인 토큰 거절', 'Sign-in token refused'), expiry(d.left_s), d.handed ? L('건네받은 토큰', 'handed token') : '', d.path),
   'mcp:handed_token': (d) => join(L('건네받은 로그인 토큰 사용', 'Used a handed sign-in token'), expiry(d.left_s), d.path),

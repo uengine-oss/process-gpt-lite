@@ -20,7 +20,8 @@
 import crypto from 'node:crypto'
 import { q, admin } from './supa.js'
 import { emit } from './bus.js'
-import { getThread } from './store.js'
+// (the room the agent's turn runs in: the person's own, or a project they are a member of — their own mail card goes there: lib/projectMembers.js)
+import { turnThread as getThread } from './projectMembers.js'
 import { L } from './lang.js'
 import * as turns from './turns.js'
 import { addresses, formatAddress, recipients, originalOf, sendMode, buildReply, gmail, gmailSend, imapDraft, imapClient, parsed,
@@ -163,8 +164,10 @@ export async function filesNow(user, card) {
   const files = out.files || []
   if (!files.length) return []
   const mailId = out.reply?.mailId ? String(out.reply.mailId) : null
+  // (this person's own rooms, or the card's own room — a project shared with them, where their upload's card is: ownUpload below still
+  // takes only their own file there)
   const rows = await q(`select m.id, m.thread_id, m.content from pro_messages m join pro_threads t on t.id=m.thread_id
-                        where m.id = any($1::uuid[]) and t.user_id=$2 and m.kind='file'`, [files.map((f) => f.messageId), user.id])
+                        where m.id = any($1::uuid[]) and (t.user_id=$2 or m.thread_id=$3) and m.kind='file'`, [files.map((f) => f.messageId), user.id, card.thread_id])
   const now = []
   for (const f of files) {
     const r = rows.find((x) => x.id === f.messageId)

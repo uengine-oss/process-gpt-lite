@@ -10,7 +10,7 @@ async function call(path, opts) {
   let j = null
   try { j = text ? JSON.parse(text) : null } catch { /* not json */ }
   // (a refusal that carries a variation's seat — where its working copy is — keeps it: the screen offers 「돌려 달라고 하기」 from it)
-  if (!r.ok) throw Object.assign(new Error(j?.error || (htmlPage(r, text) ? `서버가 응답하지 못했어요 (${r.status}). 잠시 후 다시 시도해 주세요.` : text.slice(0, 200)) || `오류 ${r.status}`), { status: r.status, seat: j?.seat, why: j?.why })
+  if (!r.ok) throw Object.assign(new Error(j?.error || (htmlPage(r, text) ? `서버가 응답하지 못했어요 (${r.status}). 잠시 후 다시 시도해 주세요.` : text.slice(0, 200)) || `오류 ${r.status}`), { status: r.status, seat: j?.seat, why: j?.why, needsToken: !!j?.needsToken })
   return j
 }
 const enc = encodeURIComponent
@@ -21,6 +21,11 @@ export const folders = {
   create: (body) => call('/folders', { method: 'POST', body }),
   link: (body) => call('/folders/link', { method: 'POST', body }),
   caps: () => call('/folders/caps'),
+  // 「GitHub 주소로 폴더 만들기」 (server lib/folders/gitImport.js): what a pasted address is (nothing made), the folder made from it (its
+  // files come behind — origin.state), and 「GitHub 에서 다시 받기」 · 「다시 시도」
+  githubPeek: (url) => call(`/folders/github/peek?url=${enc(url)}`),
+  githubImport: (body) => call('/folders/github', { method: 'POST', body }),
+  githubPull: (slug) => call(`/folders/${enc(slug)}/github/pull`, { method: 'POST' }),
   search: (q) => call(`/folders/search?q=${enc(q)}`),
   people: () => call('/folders/people'),
   get: (slug) => call(`/folders/${enc(slug)}`),
@@ -75,6 +80,8 @@ export const folders = {
   setSource: (slug, id, state) => call(`/folders/${enc(slug)}/sources/${enc(id)}`, { method: 'PATCH', body: { state } }),
   removeSource: (slug, id) => call(`/folders/${enc(slug)}/sources/${enc(id)}`, { method: 'DELETE' }),
   discard: (slug) => call(`/folders/${enc(slug)}`, { method: 'DELETE' }),
+  // (the same removal under its own name: `discard` above is also the variation's 「버리기」 — an object keeps the later key)
+  removeEmpty: (slug) => call(`/folders/${enc(slug)}`, { method: 'DELETE' }),
   // files dragged on the folder (src/fileDrag.js items — server lib/fileRefs.js dropInto): each becomes a file of it, in my name
   drop: (slug, items, dir = '') => call(`/folders/${enc(slug)}/drop`, { method: 'POST', body: { items, dir } }),
   // reference slots (server lib/folders/refs.js): the slots as this person sees them, adding · renaming · removing one, and a locked

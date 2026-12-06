@@ -119,6 +119,14 @@ export async function listFor(me) {
       const card = at && await A.waitingCard(at)
       if (!card) { await q('update notifications set is_checked=true where id=$1', [n.id]); continue }
       out.push({ id: n.id, type: 'ai_ask', kind: A.kindOf(at, card), title: n.title, text: n.description, at: n.time_stamp, url: n.url, place: await A.placeOf(at.threadId, at.cardId) })
+    } else if (n.type === 'project_invite') {
+      // an invitation into a project (lib/projectMembers.js): 「수락」 · 「거절」 on the card; one already answered (here, on another device, or
+      // taken back by the project's owner) is checked off, not listed — one that could not be read just now (a passing database error) is
+      // neither listed nor checked off: it is read again next time
+      const inv = await import('./projectMembers.js').then((PM) => PM.inviteOf(n.url, me.id)).catch((e) => { console.warn('[project-members] invite card', e.message); return undefined })
+      if (inv === undefined) continue
+      if (!inv) { await q('update notifications set is_checked=true where id=$1', [n.id]); continue }
+      out.push({ id: n.id, type: 'project_invite', title: n.title, text: n.description, at: n.time_stamp, url: n.url, project: inv, ...(n.from_name || n.from_user_id ? { from: n.from_name || n.from_user_id } : {}) })
     } else {
       const from = n.type === 'chat' ? await senderOf(n) : n.from_user_id ? n.from_name || n.from_user_id : null
       out.push({ id: n.id, type: n.type, title: n.title, text: n.description, at: n.time_stamp, url: n.url, ...(from ? { from } : {}) })
@@ -162,6 +170,22 @@ export async function act(me, id, { choice } = {}) {
     const A = await import('./askPerson.js')
     const at = A.parseAskUrl(n.url)
     return { place: at ? await A.placeOf(at.threadId, at.cardId) : '/chat' }
+  }
+  // an invitation into a project (lib/projectMembers.js answer): 「수락」 → the project, which the page opens; 「거절」 → the owner is told.
+  // Without a choice nothing is answered (the card stays). An invitation answered elsewhere meanwhile: the card goes, with why.
+  if (n.type === 'project_invite') {
+    if (!['accept', 'decline'].includes(choice)) return { invite: true }
+    const PM = await import('./projectMembers.js')
+    const threadId = PM.parseInviteUrl(n.url)
+    try { return { ...(await PM.answer(me, threadId, choice)), done: true } } catch (e) {
+      // (the card goes only when the invitation is settled for good — answered already, taken back, void; a passing error keeps it)
+      if (![404, 409, 410].includes(e.status)) {
+        if (!e.status) console.warn('[project-members] answer', e.message)
+        return { done: false, error: e.status ? e.message : L('지금은 답하지 못했어요. 잠시 뒤에 다시 눌러 주세요.', "Couldn't answer just now. Try again in a moment."), code: e.code || null }
+      }
+      await check(n)
+      return { done: true, error: e.message, code: e.code || null }
+    }
   }
   if (n.type === 'mention') {
     // the request lands in the recipient's own chat, where they can answer or act on it

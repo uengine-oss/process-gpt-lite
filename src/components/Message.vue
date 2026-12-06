@@ -26,6 +26,8 @@ import PcProposalCard from './PcProposalCard.vue'
 import AskTeamCard from './AskTeamCard.vue'
 // 「가드레일 바꾸기: …」 — an administrator's words in the chat, confirmed on the card (server lib/guardrailChat.js)
 import GuardrailCard from './GuardrailCard.vue'
+// 프로젝트를 여럿이(server lib/projectMembers.js): someone else's message in a project shared with others — their face and name over it
+import PersonAvatar from './PersonAvatar.vue'
 // 폴더에 정리 (server lib/folders/filing.js): a file card's — offered in its menu, a dot on the card while a suggestion waits
 import { useFiling } from './folders/useFiling.js'
 import FileCardMenu from './FileCardMenu.vue'
@@ -86,6 +88,16 @@ async function openAtt(r) {
 const expanded = ref(false)
 const router = useRouter()
 const app = useApp()
+// a person's message in a project shared with others, written by someone else (content.by — server lib/store.js); one written before others
+// joined has none: in a project I am a member of, it is its owner's
+const byOther = computed(() => {
+  if (props.msg.role !== 'user') return null
+  const me = app.me?.user?.id || null
+  const b = c.value?.by
+  if (b?.id) return me && b.id !== me ? b : null
+  const p = app.projects.find((x) => x.id === props.msg.thread_id)
+  return p?.member && p.owner?.id ? p.owner : null
+})
 const team = useTeam()
 const instStatus = { RUNNING: '진행 중', COMPLETED: '완료', NEW: '시작 전' }
 const c = computed(() => props.msg.content || {})
@@ -109,7 +121,10 @@ const guardReplies = () => {
   return o.length ? { body: [c.value.guard.what, c.value.ask.question].filter(Boolean).join('\n\n'), options: o.map((label) => ({ label })) } : null
 }
 // (a question the person already answered — its run went on with the answer, server lib/hitlResume.js — offers no buttons any more)
-const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind === 'text' && !c.value.stopped && !c.value.ask?.answered ? guardReplies() || parseReplies(c.value.text) : null))
+// (a question another person's turn asked, in a project several people share: only that person answers it — server lib/hitlResume.js
+// content.ask.by — so it offers no buttons to anyone else)
+const othersAsk = computed(() => { const by = c.value.ask?.by, me = app.me?.user?.id; return !!by && !!me && String(by) !== String(me) })
+const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind === 'text' && !c.value.stopped && !c.value.ask?.answered && !othersAsk.value ? guardReplies() || parseReplies(c.value.text) : null))
 // a reply button of the agent's own question says which card it answers: the server resumes the run that asked (server lib/hitlResume.js);
 // the plan guard's question has no run waiting and goes as before
 const reply = (label) => app.send(label, props.msg.thread_id, undefined, undefined, c.value.ask && !c.value.guard ? { answers: props.msg.id } : {})
@@ -187,6 +202,13 @@ async function undoPlan() {
   planBusy.value = true
   planErr.value = ''
   try { await api(`/threads/${props.msg.thread_id}/note/undo`, { method: 'POST', body: { chipId: props.msg.id } }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
+}
+// 「지금 반영하기」(server lib/projectNote.js offerApply): the words kept as a principle only run now — the chip turns 「반영을 시작했어요」 when the
+// server takes it (its message comes back on the live line); pressed already, here or on another screen, it says so
+async function applyPlan() {
+  planBusy.value = true
+  planErr.value = ''
+  try { await app.applyPlan(props.msg.thread_id, props.msg.id) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
 }
 const ctx = computed(() => (c.value.context && c.value.context.action !== 'stay' && c.value.context.title ? c.value.context : null))
 const byName = { judge: '판단 모델', logprob: 'logprob', json: 'json', pinned: '대화에서 직접', trivial: '', none: '' }
@@ -273,7 +295,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
+  <div class="row" :data-id="msg.id" :class="[`r-${msg.role}`, `k-${msg.kind}`, { 'by-other': !!byOther, pinned: pin && msg.kind === 'task' && c.state === 'running', needs: c.state === 'needs_input' || c.state === 'pending' }]">
     <span v-if="msg.kind !== 'divider'" class="ts">{{ time }}</span>
 
     <!-- which context this answer belongs to, as the context-router decided (hark-style threads) — in the whole chat only: inside one
@@ -289,8 +311,9 @@ onMounted(async () => {
     <div v-else-if="msg.kind === 'divider'" class="divider">{{ c.text }}</div>
 
     <template v-else-if="msg.kind === 'text' && msg.role === 'user'">
+      <span v-if="byOther" class="byline" data-test="msg-by" :data-person="byOther.id"><PersonAvatar :id="byOther.id" :name="byOther.name" size="xs" /><b data-no-i18n>{{ byOther.name }}</b></span>
       <span v-if="panelReq" class="req">새 패널 만들기</span>
-      <div class="bubble user">{{ panelReq ?? c.text }}</div>
+      <div class="bubble user" :class="{ other: !!byOther }">{{ panelReq ?? c.text }}</div>
       <!-- sent to a CLI on the sender's own PC from the composer's picker (server lib/localAgents/chat.js) -->
       <small v-if="c.agent?.label" class="to-agent" data-test="msg-agent-tag">→ {{ c.agent.label }} · {{ c.agent.where || '내 PC' }}</small>
       <!-- the files dragged in with this message (server lib/fileRefs.js turnRefs): what it is about -->
@@ -543,6 +566,9 @@ onMounted(async () => {
         <!-- (a change whose row left the plan's history — more than 20 changes since — cannot be taken back: no button, not a 404) -->
         <button v-else-if="!c.planChange.backfill && !c.planChange.gone" class="pbtn press" :disabled="planBusy" data-testid="plan-change-undo" @click="undoPlan">되돌리기</button>
         <button class="pbtn press" data-testid="plan-change-open" @click="app.planOpen = msg.thread_id">원칙 보기</button>
+        <!-- the words kept only — a document open or an output just made: they can run now (server lib/projectNote.js offerApply) -->
+        <small v-if="c.planChange.apply?.state === 'applied'" class="pdone" data-testid="plan-change-applied">반영을 시작했어요</small>
+        <button v-else-if="c.planChange.apply?.state === 'offered'" class="pbtn press pgo" :disabled="planBusy" data-testid="plan-change-apply" @click="applyPlan">지금 반영하기</button>
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
@@ -602,6 +628,11 @@ onMounted(async () => {
 .reviewed.warn { background: rgba(240, 160, 40, .22); color: #ffc46b; }
 .row { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; animation: blur-in .5s var(--spring) both; }
 .row.r-user { align-items: flex-end; }
+/* someone else's message in a shared project: on the left, under their face and name (a group room's way) */
+.row.r-user.by-other { align-items: flex-start; }
+.row.r-user.by-other .ts { left: auto; right: calc(100% + 24px); }
+.byline { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 5px 4px; font-size: 12.5px; color: var(--text-secondary); max-width: 100%; }
+.byline b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the newest running browser task stays in view while the conversation scrolls under it (ChatColumn: pin — src/pinnedTask.js) */
 .row.pinned { position: sticky; top: 0; z-index: 4; }
 .row.k-task { align-self: stretch; }
@@ -635,6 +666,7 @@ onMounted(async () => {
 .bubble { max-width: min(424px, 100%); min-width: 0; border-radius: 24px; padding: 13px 18px; font-size: 16px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; transition: background-color 1s; }
 .bubble.agent { background: var(--bubble-agent-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); }
 .bubble.user { background: var(--bubble-user-bg); -webkit-backdrop-filter: blur(50px); backdrop-filter: blur(50px); max-width: 512px; white-space: pre-wrap; }
+.bubble.user.other { background: var(--bubble-agent-bg); box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .18); }
 .md :deep(p) { margin: 0 0 .6em; } .md :deep(p:last-child) { margin: 0; }
 .md :deep(ul), .md :deep(ol) { margin: .2em 0 .6em; padding-left: 1.2em; }
 .md :deep(strong) { font-weight: 600; }
@@ -697,6 +729,7 @@ button.uref { text-align: left; }
 .chip.planchg .pacts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .chip.planchg .pbtn { height: 28px; padding: 0 11px; border-radius: 14px; background: var(--cell-bg); color: var(--text-primary); font-size: 12.5px; white-space: nowrap; }
 .chip.planchg .pbtn:disabled { opacity: .5; }
+.chip.planchg .pbtn.pgo { background: var(--ink); color: var(--ink-inverse); font-weight: 600; }
 .chip.planchg .pdone { align-self: center; color: var(--text-tertiary); font-size: 12.5px; }
 .chip.planchg .aerr { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--color-error); }
 .chip.alarm > :deep(svg), .chip.alarmask > :deep(svg) { color: var(--color-error); }

@@ -11,6 +11,8 @@
 // not one of the outputs (2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙?」): its card is a group of its own over the files,
 // and the pile's count and 「이 프로젝트의 산출물 N개」 are the files alone. A tile has no share button: held (a phone) or
 // right-clicked (a computer) it opens the file's menu — 열기 · 팀원에게 공유 · 폴더에 정리 (FileItemMenu.vue, as a chat card's).
+// The project's people are in the same box, under the principles (ProjectMembers.vue — 2026-12-05 장진영: 「참여자 목록은 산출물.원칙 아이콘
+// 내에 같이 보이는게 좋겠고」 — they were a row over the room): so a project's room has the pile before any file — 「원칙 · 사람」 then.
 import { computed, ref, watch, nextTick, onBeforeUnmount, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApp } from '../stores/app.js'
@@ -20,6 +22,7 @@ import { CAPTION, pilePlan, pileName, planSections } from '../artifactScope.js'
 import { artifactSections } from '../fileGroups.js'
 import Icon from './Icon.vue'
 import ProjectPlanView from './ProjectPlanView.vue'
+import ProjectMembers from './ProjectMembers.vue'
 import FileItemMenu from './FileItemMenu.vue'
 import { hold as vHold } from './holdMenu.js'
 import { closeHint, touchOnly } from '../holdHint.js'
@@ -54,8 +57,10 @@ const pile = computed(() => items.value.slice(0, 3).reverse())
 const plan = computed(() => pilePlan({ scope: app.artifacts.scope, activeId: app.activeId, plans: app.plans }))
 const planIntent = computed(() => String(plan.value?.note?.intent || '').trim())
 const planEmpty = computed(() => planSections(plan.value?.note).empty)
-// (the plan's card needs the box: with a plan the pile opens as the box even with a few files)
-const grid = computed(() => !!plan.value || items.value.length > fanMax.value)
+// the project's room on screen (its sub-topics too): its people are in the box (ProjectMembers.vue)
+const project = computed(() => (app.mode === 'project' && app.projectOpen && app.active?.kind === 'project' && ['project', 'topic'].includes(app.artifacts.scope) ? app.active : null))
+// (the plan's card and the people need the box: with them the pile opens as the box even with a few files)
+const grid = computed(() => !!plan.value || !!project.value || items.value.length > fanMax.value)
 // the box shows the files, or the plan to read
 const view = ref('files')
 const backEl = ref(null)
@@ -99,7 +104,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 </script>
 
 <template>
-  <div v-if="items.length" class="astack" :class="{ open, small, above: place.mode === 'above' }" :data-place="place.mode"
+  <div v-if="items.length || project" class="astack" :class="{ open, small, above: place.mode === 'above' }" :data-place="place.mode"
     :style="{ right: `${place.right}px`, bottom: `${place.bottom}px`, '--pile-bottom': `${place.bottom}px` }">
     <div v-if="open" class="scrim" @click="open = false" />
 
@@ -136,7 +141,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
             <span class="pmeta"><b>프로젝트 원칙</b><small v-if="planIntent" data-test="pile-plan-intent" data-no-i18n>{{ planIntent }}</small><small v-else>아직 비어 있어요</small></span>
             <Icon name="chevron" :size="14" class="pgo" />
           </button>
-          <p class="cap" :class="{ outs: !!plan }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button></p>
+          <!-- the project's people: faces · 초대 · 대화방 (「대화방」 puts the box away: the messenger comes up) -->
+          <ProjectMembers v-if="project" :thread="project" place="pile" @room="open = false" />
+          <p v-if="items.length" class="cap" :class="{ outs: !!plan || !!project }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button></p>
+          <p v-else class="cap outs" data-test="pile-outputs-empty">아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.</p>
           <div class="cells">
             <template v-for="sec in foldered ? sections : [{ key: 'all', folder: null, items: app.artifacts.items }]" :key="sec.key">
               <p v-if="sec.folder" class="gsec" data-test="pile-folder" data-no-i18n>{{ sec.folder }}<template v-if="sec.version != null"> · v{{ sec.version }}</template></p>
@@ -155,15 +163,17 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
     </Transition>
     <FileItemMenu v-if="menu" :msg="menu.msg" :from="menu.from" @close="menu = null" @open="pick(menu.msg)" />
 
-    <button class="pile press" :aria-label="`${caption} ${items.length}개${plan ? ' · 프로젝트 원칙' : ''} ${open ? '접기' : '펼치기'}`" :aria-expanded="open" draggable="true" data-test="pile" @click="open = !open" @dragstart="drag($event, items)">
+    <button class="pile press" :aria-label="`${caption} ${items.length}개${plan ? ' · 프로젝트 원칙' : ''}${project ? ' · 사람' : ''} ${open ? '접기' : '펼치기'}`" :aria-expanded="open" :draggable="items.length > 0" data-test="pile" @click="open = !open" @dragstart="items.length ? drag($event, items) : $event.preventDefault()">
       <span v-for="(m, i) in pile" :key="m.id" class="tile layer" :class="kindOf(m.content.name)"
         :style="{ transform: `translate(${(pile.length - 1 - i) * -4}px, ${(pile.length - 1 - i) * -5}px) rotate(${(pile.length - 1 - i) * -6}deg)`, zIndex: i }">
         {{ kindLabel[kindOf(m.content.name)] || 'FILE' }}
       </span>
-      <b class="count">{{ items.length }}</b>
+      <!-- (a project's room before any file: its principles' mark) -->
+      <span v-if="!items.length" class="tile layer plan" data-test="pile-plan-tile"><Icon name="plan" :size="20" /></span>
+      <b v-if="items.length" class="count">{{ items.length }}</b>
     </button>
-    <!-- (a project's room: its principles are in the pile too — 「산출물 · 원칙」) -->
-    <span class="name" data-test="pile-name">{{ pileName(plan, items.length) }}</span>
+    <!-- (a project's room: its principles and its people are in the pile too — 「산출물 · 원칙」, 「원칙 · 사람」 before any file) -->
+    <span class="name" data-test="pile-name">{{ pileName(plan, items.length, !!project) }}</span>
   </div>
 </template>
 
@@ -183,6 +193,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 .tile { width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; background: #6b6b66; box-shadow: 0 3px 10px rgba(0, 0, 0, .18); }
 .tile.hwp { background: #1f6fd1; } .tile.doc { background: #2b579a; } .tile.xls { background: #217346; } .tile.ppt { background: #c43e1c; } .tile.pdf { background: #d93025; } .tile.md { background: #3d4451; } .tile.txt { background: #5f6670; } .tile.web { background: #e44d26; } .tile.map { background: #b8860b; } .tile.cad { background: #0b6f88; } .tile.vec { background: #c2570c; } .tile.img { background: #7b3fbf; } .tile.snd { background: #0f8a5f; } .tile.vid { background: #b0223c; }
 .layer { position: absolute; transition: transform .3s var(--spring); }
+.tile.plan { background: var(--text-primary); color: var(--ink-inverse, #fff); }
 
 /* fan */
 .fan { position: absolute; right: 10px; bottom: 74px; width: 0; height: 0; }

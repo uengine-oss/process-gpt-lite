@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-12-05 — 문서를 띄워 둔 채 시킨 말은 원칙에서 끝나지 않는다 · 방 판정이 열어 둔 문서와 최근 결과물을 읽는다 · 「지금 반영하기」
+
+스펙: `room-rules`(「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말은 규칙을 덮어쓰지 않는다」 · 「계획에 넣는 말이 지금 할 일도 시키면 원칙에 넣고 그 일을 한다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」), `turn-plan`(「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」). ADR `openspec/changes/open-doc-request-is-task/design.md`. 카탈로그 `e2e/README.md` §127.
+
+### 무엇을 왜
+
+녹화(2026-12-05 20:08, 42초): 방금 만든 실라버스 문서를 편집기에 띄워 둔 채 「각 실라버스에서 … 장비가 필수인 영역을 표시해줘」 → 「원칙에 넣었어요」 칩만 남고 멈춤, 「작업해」라고 다시 말해야 일을 함. 원인은 두 가지다. 방 판정은 열어 둔 문서도 방금 올라온 결과물도 읽지 않아 이 말을 「앞으로 지킬 조건」으로 읽었다. 그리고 「계획에 넣기」 갈래는 링크 · 파일 · 질문의 답 · 브라우저 작업이 없으면 턴을 칩에서 끝냈다.
+
+### 바꾼 것
+
+- `lib/roomRules.js`: `roomState` 에 `docLine`(화면이 보낸 열린 문서 — 이름 · 편집기) · `outputsLine`(최근 결과물 세 개 — 이름 · 종류 · 만든 곳 · 언제) 줄. 없으면 줄도 없다(전과 같은 상태). 이름은 `roomOutputs.clean` 으로 다듬는다. 새 `readNow`(질문 `room.now`, 보기 now · keep, `NOW_BAR` 0.7, 실패 → unsure).
+- `lib/roomOutputs.js`: `judgeOutputs` — 에이전트의 「[이 방의 최근 결과물]」과 같은 `roomFiles`, 세 개.
+- `lib/agent.js`: 결과물을 계획 · 규칙과 나란히 읽어 방 판정에 넘긴다. 「계획에 넣기」 갈래에서 이어 갈 곳이 없으면 `addFromMessage` 와 `readNow` 를 함께 — `now` 면 `pick = 'other'`(규칙 실행 아님), 아니면 칩에서 끝나고 대상이 있으면 `offerApply`. 작업 기록 `room` 행에 `doc` · `outputs`, 새 행 `room_now`.
+- `lib/projectNote.js`: `roomTexts` 가 질문 · 보기를 키마다 기본 판으로 채운다(옛 회사 판에도 `room.now`). `offerApply` · `claimApply`(조건부 갱신 한 번 — 409 · 404) · `releaseApply`.
+- `index.js`: `POST /api/threads/:id/note/apply` — 차지한 뒤 `runTurn({again: true, fresh: true, openDoc})`(누를 때 열린 문서, 없으면 그때의 문서), 시작 실패 → 단추를 되살림. `onceTurn` 은 먼저 브라우저 작업에 말을 건네므로 쓰지 않았다.
+- 화면: `Message.vue` 원칙 칩에 「지금 반영하기」 · 「반영을 시작했어요」, `stores/app.js` `applyPlan`(`send()` 는 그대로 — `open-doc-live-edit-selection` 과 겹치지 않게), `RunJournal.vue` 두 줄.
+
+### 남은 것
+
+- 운영 판정 서버(`PRO_JUDGE_URL`)로의 `room.now` 분포 — 이번엔 개발 게이트웨이의 빠른 모델로만 쟀다(`server/test/open-doc-request.live.mjs`, 3회씩: 녹화 문장 방 판정 other 0.72 → 열린 문서 · 결과물과 함께 0.95, now 0.92~0.95, 지킬 것만 셋 keep 0.82~0.95, 11-25 문장은 결과물이 있어도 plan 0.82 — `openspec/specs/room-rules/e2e/results/open-doc-request-live-1205.txt`). 배포 뒤 작업 기록 `room_now` 로 본다.
+- 「반영을 시작했어요」로 바뀐 뒤 턴이 돌기 전에 서버가 죽으면 단추가 눌린 채로 남는다(모든 턴과 같은 한계).
+
 ## 2026-12-02 — 규칙의 말로 브라우저 작업의 사이트를 정한다 · 사이트 읽기의 기다림 · 사람의 말이 시킨 동작은 묻지 않는다
 
 스펙: `agent-browser`(「에이전트가 시작한 작업은 사람이 말한 사이트를 정해 둔다」 · 「… 결제 · 보내기 · 되돌릴 수 없는 일만 사람의 승인 카드를 거친다」), `room-rules`(「규칙의 말은 에이전트가 시작한 브라우저 작업에서도 그 사람의 말로 센다」). 카탈로그 `e2e/README.md` 100절.

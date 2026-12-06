@@ -227,6 +227,10 @@ async function send() {
   busy.value = false
 }
 function openRoom() { const id = sent.value?.id; close(); if (id) team.openMessenger(id) }
+// 「이 프로젝트에 사람 초대」: the answer is in a project (mine, or one I am in) — the people picker of the project's room (ProjectInviteSheet.vue).
+// Not this answer to someone: the people work in the project with its AI from now on (server lib/projectMembers.js)
+const inProject = computed(() => !!msg.value?.thread_id && app.projects.some((p) => p.id === msg.value.thread_id))
+function toInvite() { const id = msg.value?.thread_id; close(); if (id) app.projectInvite = { threadId: id, step: 'pick' } }
 </script>
 
 <template>
@@ -247,6 +251,9 @@ function openRoom() { const id = sent.value?.id; close(); if (id) team.openMesse
         <div v-if="step === 'menu'" class="menu" role="menu" @keydown="menuKeys">
           <button class="mi press" role="menuitem" data-test="answer-share-room" @click="toRooms">
             <span class="ic"><Icon name="team" :size="18" /></span><span class="mt"><b>대화방 · 사람에게 보내기</b><small>대화방이나 팀원을 골라 이 답을 보내요</small></span><Icon name="chevron" :size="14" />
+          </button>
+          <button v-if="inProject" class="mi press" role="menuitem" data-test="answer-share-invite" @click="toInvite">
+            <span class="ic"><Icon name="plus" :size="18" /></span><span class="mt"><b>이 프로젝트에 사람 초대</b><small>답 하나가 아니라 프로젝트에 함께하도록 초대해요</small></span><Icon name="chevron" :size="14" />
           </button>
           <button v-if="shareOut" class="mi press" role="menuitem" data-test="answer-share-apps" :disabled="outBusy" @click="sendOut">
             <span class="ic"><Icon :name="outDone ? 'check' : 'share'" :size="18" /></span>
