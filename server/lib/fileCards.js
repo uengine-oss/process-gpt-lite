@@ -11,6 +11,7 @@ import { publish, extOf, editable } from './office.js'
 import { workspaceHostPath } from './missions.js'
 import { fetchRoomFile } from './roomStore.js'
 import { updateMessage } from './store.js'
+import { privateOwnerOf } from './privateStore.js'
 import { L } from './lang.js'
 
 // plain text opens as text in the browser (markup too — never rendered from the storage origin)
@@ -29,9 +30,26 @@ async function publishPlain(userId, buf, name) {
 const err = (status, message) => Object.assign(new Error(message), { status })
 const MAX = 50 * 1024 * 1024
 
+// Which file card this person may open or save: a private card that names its person (a mail's or a Gmail attachment, a page a browser task
+// printed — lib/privateStore.js privateOwnerOf) only by that person, while they are in its room (its owner, or an accepted member of a
+// project shared with others — lib/projectMembers.js); any other card by its room's owner, as always → the card's row, or null
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export async function cardFor(user, msgId) {
+  if (!user?.id || !UUID.test(String(msgId || ''))) return null
+  const [m] = await q(`select m.*, t.user_id::text as room_owner from pro_messages m join pro_threads t on t.id=m.thread_id
+                       where m.id=$1 and m.kind='file'`, [msgId])
+  if (!m) return null
+  const { room_owner: owner, ...row } = m
+  const person = row.content?.private?.key ? privateOwnerOf(row.content) : null
+  if (!person) return String(owner) === String(user.id) ? row : null
+  if (person !== String(user.id).toLowerCase()) return null
+  if (String(owner) === String(user.id)) return row
+  const PM = await import('./projectMembers.js')
+  return (await PM.projectFor(user.id, row.thread_id).catch(() => null)) ? row : null
+}
+
 export async function openFileCard(user, msgId) {
-  const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id
-                       where m.id=$1 and t.user_id=$2 and m.kind='file'`, [msgId, user.id])
+  const m = await cardFor(user, msgId)
   if (!m) throw err(404, L('파일 카드를 찾지 못했어요.', "I couldn't find the file card."))
   const c = m.content || {}
   if (c.url) return c

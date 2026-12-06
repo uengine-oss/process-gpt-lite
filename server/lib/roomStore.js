@@ -108,6 +108,20 @@ const seedKey = (rel) => (rel.includes('/') ? MARK + Buffer.from(rel, 'utf8').to
 const relOf = (prefix, key) => key.slice(prefix.length + 1).split('/').map(decodeSegment).join('/')
 const digest = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
 
+// Everything storage keeps for a folder inside a room (never a whole room: /workspace/.bpmn/<room>/<sub>) goes — before a checkout is seeded
+// there again (lib/folders/threadFolders.js prepareProjectWork), so the agent gets the checkout's own files only, and what an earlier turn
+// left under that path is never taken back into the checkout as this turn's work (pullRoomChanges). → how many objects went
+export async function clearRoomDir(dir) {
+  const prefix = roomPrefix(dir)
+  if (!prefix || !/^skills\/[^/]+\/[^/]+\/.+/.test(prefix)) throw new Error(`not a folder inside a room: ${dir}`)
+  const keys = (await listObjects(prefix)).map((o) => o.key)
+  for (let i = 0; i < keys.length; i += 100) {
+    const { error } = await admin.storage.from('files').remove(keys.slice(i, i + 100))
+    if (error) throw error
+  }
+  return keys.length
+}
+
 // Puts a folder where deepagents restores a room it has not seen (download_workspace_directory), so
 // the agent's pod gets the files. Returns what `pullRoomChanges` compares the agent's result with.
 export async function pushRoomDir(local, dir) {
