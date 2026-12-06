@@ -73,7 +73,7 @@ async function act(a) {
 
 <template>
   <!-- a sub-room: the way back, what it is, and what may be done here -->
-  <div v-if="fork" class="fbar inside" :class="{ compact: narrow }" data-testid="fork-room-bar" :data-fork="fork.id" :data-state="fork.status">
+  <div v-if="fork" class="fbar inside" :class="{ compact: narrow, scoped: !!fork.scope }" data-testid="fork-room-bar" :data-fork="fork.id" :data-state="fork.status">
     <button class="back press" data-testid="fork-back" aria-label="프로젝트로" title="프로젝트로" @click="go(null)"><Icon name="back" :size="16" /> <span class="lbl">프로젝트</span></button>
     <div class="cur">
       <b data-no-i18n><Icon name="branch" :size="14" /> {{ fork.title }}</b>
@@ -151,6 +151,8 @@ async function act(a) {
 .cur { display: flex; flex-direction: column; min-width: 0; flex: 1; padding: 2px 6px; }
 .cur b { display: inline-flex; align-items: center; gap: 5px; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cur small { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a handed folder's bar (three lines — its name, its state, its folder): the buttons go under it before the lines are cut (PC) */
+.fbar.inside.scoped:not(.compact) .cur { flex: 1 1 210px; }
 .cur small.scope em { font-style: normal; color: var(--color-error, #c62828); }
 .act { display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13px; color: var(--text-primary); background: rgba(127, 127, 127, .16); flex: none; }
 .act.ask { background: var(--color-error, #c62828); color: #fff; }

@@ -10,6 +10,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as F from '../../src/folderView.js'
 import { forkActions } from '../../src/projectForks.js'
+import { artifactItems } from '../../src/artifactScope.js'
 
 const card = (id, path, at = '2026-12-07T09:00:00Z', extra = {}) => ({ msg: { id, kind: 'file', created_at: at, content: { name: path.split('/').pop(), projectFile: { path }, ...extra } } })
 
@@ -55,6 +56,17 @@ test('F-PFH-51 최근 순으로 바꾼다 — 이 브라우저가 기억한다',
   assert.equal(F.foldersFor('conv'), false)
   assert.equal(F.startOf({ scope: '교육자료/starter' }), '교육자료/starter')
   assert.equal(F.startOf({}), '')
+})
+
+test('F-PFH-51 최근 순 목록도 같은 파일은 한 줄 — 방의 카드와 병합 카드', () => {
+  const pf = (path) => ({ folder: 'pf1', path, line: 'main' })
+  const messages = [
+    { id: 'a', thread_id: 'p', kind: 'file', created_at: '2026-12-07T09:00:00Z', content: { name: 'README.md', path: '/workspace/t/교육자료/starter/README.md', conv: 'c1', projectFile: pf('교육자료/starter/README.md') } },
+    { id: 'b', thread_id: 'p', kind: 'file', created_at: '2026-12-07T09:00:01Z', content: { name: '견적서.md', path: '/workspace/t/견적서.md', projectFile: pf('견적서.md') } },
+    { id: 'c', thread_id: 'p', kind: 'file', created_at: '2026-12-07T10:00:00Z', content: { name: 'README.md', path: '/merge/교육자료/starter/README.md', projectFile: pf('교육자료/starter/README.md') } },
+    { id: 'd', thread_id: 'p', kind: 'file', created_at: '2026-12-07T08:00:00Z', content: { name: 'old.md', path: '/workspace/t/old.md' } },
+  ]
+  assert.deepEqual(artifactItems({ scope: 'project', messages }).map((x) => x.msg.id), ['c', 'b', 'd'])
 })
 
 test('F-PFH-52 받자마자 보이는 파일 — 맡은 폴더 안의 프로젝트 산출물과 하위 방의 것', () => {

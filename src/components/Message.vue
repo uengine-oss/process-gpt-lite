@@ -139,6 +139,8 @@ const ho = computed(() => (props.msg.kind === 'chip' && c.value.handover?.id ? c
 const meId = computed(() => app.me?.user?.id || null)
 const hoTo = computed(() => !!ho.value && !!meId.value && String(ho.value.to?.id) === String(meId.value))
 const hoFrom = computed(() => !!ho.value && !!meId.value && (String(ho.value.from?.id) === String(meId.value) || !!app.handoverCan?.owner))
+// where it is now (the project's handovers as the screen last read them): 「<받은 사람> · <단계>」 — 맡김 · 받음 · 진행 · 돌려줌 · 반영 · 되돌림
+const hoNow = computed(() => (ho.value ? (app.handovers?.[props.msg.thread_id]?.handovers || []).find((h) => String(h.id) === String(ho.value.id)) || null : null))
 const hoBusy = ref(false)
 const hoErr = ref('')
 async function answerHo(action) {
@@ -640,6 +642,7 @@ onMounted(async () => {
          「하위 방」 once taken -->
     <div v-else-if="ho" class="forkreq hoc" data-test="handover-card" :data-handover="ho.id" :data-status="ho.status">
       <p class="fr-h"><Icon name="hand" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span></p>
+      <p v-if="hoNow?.stageText" class="fr-t fr-stage" data-test="handover-card-stage" :data-stage="hoNow.stage"><span data-no-i18n>{{ hoNow.to?.name }}</span> · {{ hoNow.stageText }}</p>
       <p v-if="ho.note" class="fr-t" data-test="handover-card-note">부탁 · <span data-no-i18n>「{{ ho.note }}」</span></p>
       <p v-if="ho.answer" class="fr-t" data-no-i18n>「{{ ho.answer }}」</p>
       <div v-if="(ho.status === 'offered' && (hoTo || hoFrom)) || ho.conv" class="fr-b">
@@ -796,6 +799,8 @@ button.uref { text-align: left; }
 .chip.link { max-width: 100%; text-align: left; color: var(--text-primary); }
 .chip.link .ct { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .chip.link > :deep(svg) { flex: none; }
+/* (a long chip — a handed folder's first line on a phone: its icon keeps its size) */
+.chip > :deep(svg) { flex: none; }
 .chip.planchg { flex-wrap: wrap; max-width: 100%; border-radius: 18px; padding: 7px 8px 7px 14px; gap: 6px 8px; color: var(--text-primary); }
 .chip.planchg > :deep(svg) { flex: none; }
 .chip.planchg .ct { flex: 1 1 180px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.4; }
@@ -816,6 +821,7 @@ button.uref { text-align: left; }
 .forkreq .fr-b { display: flex; gap: 6px; padding-left: 24px; flex-wrap: wrap; }
 .forkreq .fr-go { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 13px; border-radius: 15px; background: #1d1d1f; color: #fff; font-size: 13px; font-weight: 600; }
 :root:not([data-theme="light"]) .forkreq .fr-go { background: rgb(245 245 247); color: #1d1d1f; }
+.forkreq .fr-stage { font-weight: 600; color: var(--color-info, #2a78d6); }
 .forkreq .hoerr { padding-left: 24px; font-size: 12.5px; color: var(--color-error, #c62828); overflow-wrap: anywhere; }
 .forkreq button:disabled { opacity: .6; }
 .forkreq .fr-no { display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--cell-bg); color: var(--text-primary); font-size: 13px; }
