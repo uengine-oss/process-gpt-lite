@@ -480,6 +480,8 @@ export const useApp = defineStore('app', {
     // panel, a change taken back ({rowId} — the panel's, {chipId} — a chip's)
     projectMilestones(threadId) { return api(`/threads/${threadId}/milestones`) },
     addMilestone(threadId, body) { return api(`/threads/${threadId}/milestones`, { method: 'POST', body }) },
+    // 고치기(2026-12-07 change milestone-end-date-edit): its name, first and last day ({title, date, end — null for a single day}) — the owner or whoever added it
+    editMilestone(threadId, itemId, body) { return api(`/threads/${threadId}/milestones/${encodeURIComponent(itemId)}`, { method: 'PATCH', body }) },
     removeMilestone(threadId, itemId) { return api(`/threads/${threadId}/milestones/${encodeURIComponent(itemId)}`, { method: 'DELETE' }) },
     revertMilestone(threadId, body) { return api(`/threads/${threadId}/milestones/revert`, { method: 'POST', body }) },
     // 「마일스톤 보기」: the panel (the right column, or the pile's box) shows them
