@@ -7,6 +7,7 @@
 //   F-PF-07 · 12 · 13 하위 방의 턴: 그 사람의 작업본에서 · 첫 턴에만 포크한 지점까지의 맥락 · 본 방의 턴을 기다리지 않음 · 남의 말은 AI에게 가지 않음
 //   F-PF-24 · 25 · 27 버리기(만든 사람 · 주인만, 다른 참여자 403) · 버린 하위 방은 읽기만 · 상한(환경 변수)
 //   F-PF-31 테이블이 없으면(DB 의 42P01) 포크 없이 예전처럼: 목록은 비고 만들기는 503 not_ready
+//   F-PF-39 도구를 쓰지 않은 턴은 방 저장소를 기다리지 않는다 · 파일 도구를 쓴 턴의 파일은 프로젝트 폴더로
 // Run: NODE_PATH=… node --test --test-concurrency=1 test/projectForks.integration.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -43,7 +44,8 @@ globalThis.fetch = async (url, opts = {}) => {
       h.push = (event, data) => ctl.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
       // (deepagents uploads the room after its answer: so does this one — the room's files get new stamps, and the turn's end does not
       // wait out lib/roomStore.js roomSynced)
-      h.end = () => { if (!h.closed) { h.closed = true; ctl.close(); if (body.conversation_id) uploaded(body.conversation_id) } }
+      // (h.noUpload: an agent whose upload never comes — F-PF-39)
+      h.end = () => { if (!h.closed) { h.closed = true; ctl.close(); if (body.conversation_id && !h.noUpload) uploaded(body.conversation_id) } }
       opts.signal?.addEventListener('abort', () => { if (!h.closed) { h.closed = true; ctl.error(Object.assign(new Error('aborted'), { name: 'AbortError' })) } })
       if (body.conversation_id) h.push('metadata', { conversation_id: body.conversation_id })
       streams.push(h)
@@ -775,4 +777,35 @@ test('F-PF-26 나간 사람의 작업본: 읽기만 · 「(나감)」 · 주인�
   const m = await call(SEO, 'POST', `/threads/${t.id}/forks/${row.id}/merge`)
   assert.equal(m.status, 200, JSON.stringify(m.body))
   assert.equal(String(await S.readBlob(folder, 'main', '견적서.md')), '나가기 전\n')
+})
+
+test('F-PF-39 도구를 쓰지 않은 본 방의 턴은 방 저장소를 기다리지 않고 끝난다 · 파일 도구를 쓴 턴의 파일은 프로젝트 폴더로', { skip: !db, ...LIMIT }, async () => {
+  const { t, folder } = await scene('저장소 기다림 시험')
+  const { runTurn } = await import('../lib/agent.js')
+  const { roomPrefix } = await import('../lib/roomStore.js')
+  const G = await import('../lib/folders/git.js')
+  const session = { access_token: 'test' }
+  // 답만 한 턴: 에이전트의 올리기가 오지 않아도(roomSynced 는 45초까지 기다린다) 곧 끝난다
+  const n0 = streams.length
+  const t0 = Date.now()
+  const p1 = runTurn({ user: me(SEO), session, threadId: t.id, text: '제안 방향을 한 줄로 말해 줘', fresh: true })
+  const h1 = await nth(n0 + 1)
+  h1.noUpload = true
+  h1.push('message', { type: 'token', content: '고객의 일정 부담을 줄이는 쪽으로 가요.' }); h1.end()
+  await p1
+  assert.ok(Date.now() - t0 < 20_000, `답만 한 턴이 ${Date.now() - t0}ms — 방 저장소를 기다리지 않는다`)
+  // 파일 도구를 쓴 턴: 그 턴이 방에 쓴 파일이 프로젝트 폴더(main)로 들어가고 방에 알린다
+  const n1 = streams.length
+  const p2 = runTurn({ user: me(SEO), session, threadId: t.id, text: '메모 문서 만들어 줘', fresh: true })
+  const h2 = await nth(n1 + 1)
+  const container = /(\/workspace\/\.bpmn\/[^\s'"]+\/folders\/[^\s'")]+)/.exec(h2.body.message)?.[1]
+  assert.ok(container, '턴에 프로젝트 폴더의 작업 폴더를 알려 준다')
+  h2.push('message', { type: 'tool_start', tool: 'write_file', input: { file_path: `${container}/memo-39.md` } })
+  const { error } = await admin.storage.from('files').upload(`${roomPrefix(container)}/memo-39.md`, Buffer.from('# 메모\n일정 부담을 줄인다\n'), { upsert: true, contentType: 'application/octet-stream' })
+  assert.equal(error, null)
+  h2.push('message', { type: 'tool_end', tool: 'write_file', output: 'ok' })
+  h2.push('message', { type: 'token', content: '메모를 만들었어요.' }); h2.end()
+  await p2
+  assert.ok((await G.lsTree(folder.repo_path, 'main')).some((f) => f.path === 'memo-39.md'), '프로젝트 폴더에 들어갔다')
+  assert.ok((await msgs(t.id)).some((m) => m.kind === 'chip' && /프로젝트 폴더에 넣었어요 · memo-39\.md/.test(m.content.text || '')), '방에 알린다')
 })

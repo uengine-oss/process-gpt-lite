@@ -444,7 +444,9 @@ What you change here stays in this project; the template's original (main) does 
 // turn), a chip when files changed, and the header refreshed
 // gone: the turn's person is out of the project meanwhile — the run ends, nothing of it goes into the variation (its files are kept with it
 // as any run's whose result was not taken: folders/seats.js)
-export async function finishProjectWork(work, { stopped = false, gone = false } = {}) {
+// untouched: the agent used no tool that could change its folder and wrote no file — nothing to take from storage, so the turn ends
+// without waiting for its upload (every project has a folder now: a text-only answer is not held for it)
+export async function finishProjectWork(work, { stopped = false, gone = false, untouched = false } = {}) {
   const { user, thread, folder, v, container, seeded, before } = work
   if (gone) {
     await SE.endRun(folder, await S.variationById(v.id), work.run).catch((e) => console.warn('[folders] end a gone person\'s run', e.message))
@@ -452,7 +454,7 @@ export async function finishProjectWork(work, { stopped = false, gone = false } 
   }
   // (only while this turn still holds the variation's seat; when it moved meanwhile, what the turn made becomes a variation of its own)
   const end = await SE.finishRun(folder, await S.variationById(v.id), work.run, {
-    fill: seeded ? (dir) => pullRoomChanges(container, seeded, dir, { wait: !stopped }) : null,
+    fill: seeded && !untouched ? (dir) => pullRoomChanges(container, seeded, dir, { wait: !stopped }) : null,
     commit: (cur) => S.commitVariation(folder, cur, { name: user.name, email: user.email }, work.fork
       ? L(`작업본 「${work.fork.title || ''}」 작업`, `Working copy "${work.fork.title || ''}" work`)
       : L(`프로젝트 「${thread.title || ''}」 작업`, `Project "${thread.title || ''}" work`), { strict: true }),

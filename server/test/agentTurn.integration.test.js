@@ -24,6 +24,8 @@ const streams = []
 const stops = []
 let wake = []
 const enc = new TextEncoder()
+const uploaded = async (conv) => (await import('../lib/supa.js')).q("update storage.objects set updated_at = now() where bucket_id='files' and starts_with(name, $1)",
+  [`skills/${config.tenantId}/${String(conv).replace(/[^A-Za-z0-9._-]+/g, '_')}/`]).catch(() => {})
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url)
   if (u.startsWith(config.deepagentsUrl) || (config.contextRouterUrl && u.startsWith(config.contextRouterUrl))) {
@@ -40,7 +42,9 @@ globalThis.fetch = async (url, opts = {}) => {
       const h = { body, closed: false }
       const rs = new ReadableStream({ start(c) { ctl = c } })
       h.push = (event, data) => ctl.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
-      h.end = () => { if (!h.closed) { h.closed = true; ctl.close() } }
+      // (deepagents uploads the room after its answer: so does this one — the room's files get new stamps, so a project's turn does not
+      // wait out lib/roomStore.js roomSynced; every project has its own folder now — openspec/changes/project-fork-thread)
+      h.end = () => { if (!h.closed) { h.closed = true; ctl.close(); if (body.conversation_id) uploaded(body.conversation_id) } }
       opts.signal?.addEventListener('abort', () => { if (!h.closed) { h.closed = true; ctl.error(Object.assign(new Error('aborted'), { name: 'AbortError' })) } })
       if (body.conversation_id) h.push('metadata', { conversation_id: body.conversation_id })
       streams.push(h)

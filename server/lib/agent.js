@@ -2266,6 +2266,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the live editor's edit calls from here on (mcp/office.js → lib/officeEdits.js): did any of them change the document?
   const editsFrom = Date.now()
   const usedTools = new Set()
+  // did the agent do anything that could change its working folder (a tool other than its to-do list · think step, or a file it wrote)?
+  // A project's turn that did not is not waited for in storage at its end (lib/folders/threadFolders.js finishProjectWork)
+  let touched = false
+  const touches = (t) => !!t && !TP.bookkeeping(t)
   let partial = ''
   // 작업 폴더 · 버전(lib/workFolder.js, started in runTurn): where this turn's files go — <folder>/v<n>/, a new version for a redo, the latest edited
   // in place. Told where the turn works (a project's once its folder is checked out, below); streamTurn takes the note with the plan block
@@ -2397,7 +2401,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // (its person out of the room meanwhile — on this server or another: what the turn made is not put into the project — lib/projectMembers.js)
     if (projectWork) {
       const gone = !!thread?.member && (await goneNow().catch(() => false))
-      await TF.finishProjectWork(projectWork, { stopped: failed || turn.stopped || turn.abort.signal.aborted, gone }).catch((e) => console.warn('[folders] project commit', e.message))
+      await TF.finishProjectWork(projectWork, { stopped: failed || turn.stopped || turn.abort.signal.aborted, gone, untouched: !touched }).catch((e) => console.warn('[folders] project commit', e.message))
     }
   }
 
@@ -2657,9 +2661,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       // list, a think step): then the text goes on (review 11-25 #2)
       // the agent stops to ask the person itself (the plan's agreement, lib/turnPlan.js OFF_PLAN): the guard is done — no check on the note
       // before the question, and a reading already on its way lands as late, never a second stop over the agent's own question (review #136-1)
-      if (j.type === 'tool_start') { const t = j.tool || j.tool_name || j.name; if (TP.asksPerson(t)) guard?.close(); if (TP.bookkeeping(t)) segs.mark(); else segs.cut() }
+      if (j.type === 'tool_start') { const t = j.tool || j.tool_name || j.name; if (touches(t)) touched = true; if (TP.asksPerson(t)) guard?.close(); if (TP.bookkeeping(t)) segs.mark(); else segs.cut() }
+      if ((j.type === 'tool_end' || j.type === 'tool_result') && touches(j.tool || j.tool_name || j.name)) touched = true
       if (j.type === 'plan_tools') {
         const called = (Array.isArray(j.tools) ? j.tools : []).map((t) => t?.tool || t?.name || '')
+        if (called.some(touches)) touched = true
         if (called.some(TP.asksPerson)) guard?.close()
         if (called.length && called.every(TP.bookkeeping)) segs.mark(); else segs.cut()
       }
@@ -2672,7 +2678,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       const room = j.type === 'file_artifact' && /^\/workspace\/\.bpmn\/[^/]+\//.exec(j.path || '')
       if (room) runDirs.add(room[0])
       // (a url event is deepagents collecting a path the answer named — not proof the turn wrote it)
-      if (j.type === 'file_artifact' && j.path && !j.replay && !j.url) { written.add(j.path); seen.add(j.path); guard?.file(j.name || String(j.path).split('/').pop()) }
+      if (j.type === 'file_artifact' && j.path && !j.replay && !j.url) { touched = true; written.add(j.path); seen.add(j.path); guard?.file(j.name || String(j.path).split('/').pop()) }
       if (art.def) workDir = art.def
       if (art.gen) workDir ||= art.gen
       else if (art.def) { /* the definition (the draft card shows it) */ }

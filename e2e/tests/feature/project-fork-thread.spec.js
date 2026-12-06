@@ -81,7 +81,12 @@ async function runAgent(body, res) {
   const local = container && path.join(WORKSPACE, container.slice('/workspace/'.length))
   const job = WORK.find(([w]) => first.includes(w))
   let answer = '알겠어요.'
-  if (local && job) { fs.mkdirSync(local, { recursive: true }); job[2](local); answer = job[1]; await uploadRoom(container, local) }
+  // (a real agent writes with its file tool, and its stream says so — the server takes the folder's changes only from a turn that used one)
+  if (local && job) {
+    say({ type: 'tool_start', tool: 'write_file', input: { file_path: container } })
+    fs.mkdirSync(local, { recursive: true }); job[2](local); answer = job[1]; await uploadRoom(container, local)
+    say({ type: 'tool_end', tool: 'write_file', output: 'ok' })
+  }
   say({ type: 'token', content: answer })
   say({ type: 'done', content: answer })
   res.end()
