@@ -198,9 +198,10 @@ const setRule = (tid, action, skill = 'fake-notes') => q(`insert into pro_messag
 const msgs = (tid) => q('select id, role, kind, content, created_at from pro_messages where thread_id=$1 order by created_at', [tid])
 const roomCalls = () => judgeCalls.filter((c) => c.room)
 const habits = () => q('select * from pro_followups where user_id=$1', [user.id])
-// the browser task a message started: its card, then cancelled before its plan is back
+// the browser task a message started: its card, then cancelled before its plan is back (a card that has ended — one a test put there
+// itself — is not it: the new card goes up a moment after the turn, once the room is read — lib/browser.js whenReached)
 async function cancelTask(tid) {
-  const card = await until(async () => (await msgs(tid)).filter((m) => m.kind === 'task' && m.content.state !== 'cancelled').at(-1))
+  const card = await until(async () => (await msgs(tid)).filter((m) => m.kind === 'task' && !['cancelled', 'failed', 'done'].includes(m.content.state)).at(-1))
   assert.ok(card, '브라우저 작업 카드')
   assert.ok(await until(() => browser.cancel(user.id, card.id)), '계획 중에 취소')
   await until(() => plans.length)
