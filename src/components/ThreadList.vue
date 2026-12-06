@@ -11,6 +11,7 @@ import { useApp } from '../stores/app.js'
 import { sortThreads, filterThreads, threadLine, whenText, movable } from '../threadList.js'
 import { hold as vHold } from './holdMenu.js'
 import { touchOnly } from '../holdHint.js'
+import { deletable } from '../roomTrash.js'
 
 // sheet: the list is a page of its own over the chat (a phone): picking a row closes it, and the chat shows that conversation
 const props = defineProps({ sheet: { type: Boolean, default: false } })
@@ -34,6 +35,21 @@ function moveFrom(c) { if (movable(c)) app.moveSheet = { conv: c.id, title: c.ti
 // right button — PR #129 review 4); said only when there is a conversation to move
 const touch = touchOnly()
 const anyMovable = computed(() => all.value.some(movable))
+// 지우기 (2026-12-05 사용자 「프로젝트나 채팅 쓰레드를 삭제할 방법?」 — spec project-thread-delete, components/RoomTrash.vue): the row's 「…」, a
+// right-click or a long press opens its menu — 「프로젝트로 옮기기」 (one that can move) and 「삭제」 (not a scheduled task's or the briefs' —
+// their runs keep arriving in the chat); 「휴지통」 under the list
+const anyDeletable = computed(() => all.value.some(deletable))
+const hasMenu = (c) => movable(c) || deletable(c)
+const hint = computed(() => {
+  const what = anyMovable.value && anyDeletable.value ? '옮기거나 지울' : anyMovable.value ? '프로젝트로 옮길' : '지울'
+  return `${touch ? '길게 누르면' : '오른쪽 단추로 누르면'} ${what} 수 있어요.`
+})
+const rectOf = (el) => { const r = el?.getBoundingClientRect?.(); return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null }
+function openMenu(c, el, at) {
+  app.trashMenu = { item: { type: 'conversation', id: c.id, title: c.title || '제목 없는 대화', count: c.count },
+    move: movable(c) ? () => moveFrom(c) : null, del: deletable(c), touch: !!at?.touch,
+    at: at && Number.isFinite(at.x) ? { x: at.x, y: at.y } : null, rect: !at || at.key ? rectOf(el) : null }
+}
 function pick(c) {
   router.push(c ? `/chat/c/${encodeURIComponent(c.id)}` : '/chat')
   if (props.sheet) app.setThreadList(false)
@@ -51,7 +67,7 @@ onMounted(() => nextTick(() => el.value?.querySelector('.item.on:not(.all)')?.sc
         <Icon name="close" :size="18" />
       </button>
     </div>
-    <p class="cap">판단 모델이 주제별로 나눈 대화예요. 고르면 채팅이 그 대화만 보여 줘요.<template v-if="anyMovable">{{ ' ' }}<span data-testid="thread-move-hint">{{ touch ? '길게 누르면 프로젝트로 옮길 수 있어요.' : '오른쪽 단추로 누르면 프로젝트로 옮길 수 있어요.' }}</span></template></p>
+    <p class="cap">판단 모델이 주제별로 나눈 대화예요. 고르면 채팅이 그 대화만 보여 줘요.<template v-if="anyMovable || anyDeletable">{{ ' ' }}<span data-testid="thread-move-hint">{{ hint }}</span></template></p>
     <label v-if="all.length" class="find">
       <Icon name="search" :size="16" />
       <input v-model="query" type="search" placeholder="대화 찾기" aria-label="대화 찾기" data-testid="thread-search" enterkeyhint="search" @keydown.esc="query = ''" />
@@ -62,9 +78,9 @@ onMounted(() => nextTick(() => el.value?.querySelector('.item.on:not(.all)')?.sc
         <span class="row1"><span class="name">전체 대화</span></span>
         <span class="row2"><span class="line">모든 메시지를 한 흐름으로</span><span class="meta"><span class="count" :aria-label="`메시지 ${total}개`">{{ total }}</span></span></span>
       </button>
-      <div v-for="c in shown" :key="c.id" class="rowwrap" :class="{ movable: movable(c) }">
-        <!-- (held · right-clicked: 「프로젝트로 옮기기」 — a tap still picks the conversation) -->
-        <button v-hold="movable(c) ? () => moveFrom(c) : null" data-hold-tap class="item" :class="{ on: c.id === app.convFilter }"
+      <div v-for="c in shown" :key="c.id" class="rowwrap" :class="{ movable: movable(c), menu: hasMenu(c) }">
+        <!-- (held · right-clicked: the row's menu — 「프로젝트로 옮기기」 · 「삭제」; a tap still picks the conversation) -->
+        <button v-hold="hasMenu(c) ? (el, at) => openMenu(c, el, at) : null" data-hold-tap class="item" :class="{ on: c.id === app.convFilter }"
           :aria-current="c.id === app.convFilter ? 'true' : undefined" :data-conv="c.id" data-testid="thread-row" @click="pick(c)">
           <span class="row1">
             <span v-if="KIND_ICON[c.kind]" class="kind" :data-kind="c.kind" :title="KIND_LABEL[c.kind]" :aria-label="KIND_LABEL[c.kind]" data-testid="thread-kind"><Icon :name="KIND_ICON[c.kind]" :size="16" /></span>
@@ -75,10 +91,14 @@ onMounted(() => nextTick(() => el.value?.querySelector('.item.on:not(.all)')?.sc
         <button v-if="movable(c)" class="mv press" data-testid="thread-move" :aria-label="`「${c.title || '제목 없는 대화'}」 프로젝트로 옮기기`" title="프로젝트로 옮기기" @click="moveFrom(c)">
           <Icon name="folder-move" :size="16" />
         </button>
+        <button v-if="hasMenu(c)" class="more press" data-testid="thread-more" :aria-label="`「${c.title || '제목 없는 대화'}」 메뉴`" title="메뉴" aria-haspopup="menu" @click="openMenu(c, $event.currentTarget, null)">
+          <Icon name="more" :size="16" />
+        </button>
       </div>
     </div>
     <p v-if="!all.length" class="empty" data-testid="thread-empty">아직 나뉜 대화가 없어요. 채팅에서 다른 주제를 물으면 판단 모델이 대화를 나눠 여기에 모아요.</p>
     <p v-else-if="!shown.length" class="empty" data-testid="thread-none">「{{ query }}」와 맞는 대화가 없어요.</p>
+    <button class="trashbtn press" data-testid="thread-trash-open" @click="app.trashOpen = true"><Icon name="trash" :size="16" /> 휴지통</button>
   </aside>
 </template>
 
@@ -123,20 +143,24 @@ onMounted(() => nextTick(() => el.value?.querySelector('.item.on:not(.all)')?.sc
 .item.all .name { font-size: 20px; }
 /* 「프로젝트로 옮기기」 beside a row: shown when the pointer is on the row or the button has the keyboard's focus; a phone holds the row instead
    (the button stays in the accessibility tree — a screen reader, a keyboard — but takes no room and no touch) */
-.mv { position: absolute; top: 12px; right: -6px; width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; color: var(--text-primary);
+.mv, .more { position: absolute; top: 12px; right: -6px; width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; color: var(--text-primary);
   background: var(--regular-solid-bg, var(--button-bg)); box-shadow: var(--shadow-card, 0 2px 10px rgba(0, 0, 0, .12)); opacity: 0; transition: opacity .2s; }
-.mv:focus-visible { opacity: 1; }
+.rowwrap.menu .mv { right: 32px; }
+.mv:focus-visible, .more:focus-visible { opacity: 1; }
 /* (only where a pointer hovers: a finger's tap must not reveal a button — iOS then drops the tap as a hover menu; the room for it is kept
    always, so a long title does not wrap under the pointer — PR #129 review 2 · 5) */
 @media (hover: hover) {
-  .rowwrap:hover .mv { opacity: 1; }
-  .rowwrap.movable .item .row1 { padding-right: 34px; }
+  .rowwrap:hover .mv, .rowwrap:hover .more { opacity: 1; }
+  .rowwrap.movable .item .row1, .rowwrap.menu .item .row1 { padding-right: 34px; }
+  .rowwrap.movable.menu .item .row1 { padding-right: 72px; }
 }
 @media (hover: none) {
-  .mv:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
+  .mv:not(:focus-visible), .more:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
 }
 /* a phone's long press is the row's 「프로젝트로 옮기기」, never the system's text selection or callout */
-@media (pointer: coarse) { .rowwrap.movable .item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+@media (pointer: coarse) { .rowwrap.movable .item, .rowwrap.menu .item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+.trashbtn { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; color: var(--text-secondary); background: var(--field-bg); align-self: flex-start; }
+.trashbtn:hover { color: var(--text-primary); }
 .empty { margin-top: 14px; font-size: 14.5px; line-height: 1.5; color: var(--text-secondary); }
 .tlist.mobile .name { font-size: 22px; }
 .tlist.mobile .item.all .name { font-size: 19px; }

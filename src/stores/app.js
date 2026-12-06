@@ -111,6 +111,13 @@ export const useApp = defineStore('app', {
     notice: null,              // a short line over the composer: {text, tone?} (새 프로젝트 could not be made, the text is back in the box; tone 'ok': a done move)
     moved: null,               // the last move of a conversation into a project or back (server lib/conversationMove.js): MainView follows it
     moveSheet: null,           // 「프로젝트로 옮기기」 open for a conversation of the chat: {conv, title, count} (components/ConversationMoveSheet.vue)
+    // 프로젝트 · 대화 지우기 — 휴지통 (server lib/roomTrash.js, components/RoomTrash.vue). An item is {type: project | conversation, id, title, count?}
+    trashMenu: null,           // a row's small menu: {item, at: {x, y} | null, rect: {left, top, right, bottom} | null, move?: () => void, leave?: true (someone else's project: 「프로젝트에서 나가기」, no 「삭제」)}
+    trashAsk: null,            // the confirm sheet: {item, mode: delete | purge | leave}
+    trashUndo: null,           // the toast after 「삭제」 with 「되돌리기」: {item, at}
+    trashOpen: false,          // the trash list sheet
+    trashItems: null,          // what is in the trash (null: not read yet)
+    trashGone: null,           // the project or conversation on screen went to the trash (here or on another screen): {type, id, at} — MainView leaves it
     followPlace: null,         // a message sent to a conversation that moved into a project meanwhile: {place, text, chips, refs, at} — MainView goes there
     refill: null,              // …its words and files, waiting for that conversation's view to be on screen: {pid, topic, text, chips, refs, title}
     // Home's dock (the left column on a wide screen, the 홈 tab on a phone) — closed at start when the chat's thread list was left open
@@ -287,6 +294,54 @@ export const useApp = defineStore('app', {
     async loadPanels() { this.panels = await api('/panels') },
     async loadPanelApps() { this.panelApps = await api('/panel-apps').catch(() => this.panelApps) },
     async loadConversations() { this.conversations = await api('/conversations').catch(() => []) },
+    // ---------- 지우기 · 휴지통 (server lib/roomTrash.js) ----------
+    async loadTrash() { this.trashItems = (await api('/trash')).items || [] },
+    // 「삭제」 confirmed: the item goes to the trash; the toast offers 「되돌리기」 (an error is thrown to the sheet, which says it)
+    async trashItem(item) {
+      const path = item.type === 'project' ? `/threads/${item.id}/trash` : `/conversations/${encodeURIComponent(item.id)}/trash`
+      const r = await api(path, { method: 'POST' })
+      if (item.type === 'project') this.onTrashed('thread.trashed', { id: item.id })
+      else this.onTrashed('conversation.trashed', { conv: item.id, from: this.mainThread?.id, ids: r.ids || [] })
+      this.trashUndo = { item, at: Date.now() }
+      if (this.trashOpen) this.loadTrash().catch(() => {})
+      return r
+    },
+    async restoreItem(item) {
+      const path = item.type === 'project' ? `/threads/${item.id}/restore` : `/conversations/${encodeURIComponent(item.id)}/restore`
+      const r = await api(path, { method: 'POST' })
+      if (item.type === 'project') this.onTrashed('thread.restored', r.project)
+      else this.onTrashed('conversation.restored', { conv: item.id })
+      if (this.trashUndo?.item?.id === item.id) this.trashUndo = null
+      if (this.trashItems) this.trashItems = this.trashItems.filter((x) => !(x.type === item.type && x.id === item.id))
+      return r
+    },
+    async purgeItem(item) {
+      const path = item.type === 'project' ? `/threads/${item.id}` : `/conversations/${encodeURIComponent(item.id)}`
+      const r = await api(path, { method: 'DELETE' })
+      if (this.trashItems) this.trashItems = this.trashItems.filter((x) => !(x.type === item.type && x.id === item.id))
+      return r
+    },
+    // what went to the trash or came back — from this screen (above) or another screen of this person (its live events)
+    onTrashed(type, d) {
+      if (type === 'thread.trashed' && d?.id) {
+        this.projects = this.projects.filter((p) => p.id !== d.id)
+        if (this.activeId === d.id) this.trashGone = { type: 'project', id: d.id, at: Date.now() }
+      } else if (type === 'thread.restored' && d?.id) {
+        if (!this.projects.some((p) => p.id === d.id)) this.projects = [d, ...this.projects]
+        else this.projects = this.projects.map((p) => (p.id === d.id ? { ...p, ...d } : p))
+      } else if (type === 'conversation.trashed' && d?.conv) {
+        const gone = new Set(d.ids || [])
+        const main = this.mainThread?.id
+        if (main && this.messages[main] && gone.size) this.messages[main] = this.messages[main].filter((m) => !gone.has(m.id))
+        this.conversations = (this.conversations || []).filter((c) => c.id !== d.conv)
+        if (this.convFilter === d.conv) this.trashGone = { type: 'conversation', id: d.conv, at: Date.now() }
+        this.loadConversations()
+      } else if (type === 'conversation.restored' && d?.conv) {
+        if (this.mainThread?.id) this.load(this.mainThread.id).catch(() => {})
+        this.loadConversations()
+      }
+      if (type === 'trash' || ((type === 'thread.trashed' || type === 'conversation.trashed') && this.trashOpen)) this.loadTrash().catch(() => {})
+    },
     // a project's sub-topics (server lib/projectTopics.js) — kept as they were when the server does not answer
     async loadTopics(id) {
       if (!id) return
@@ -480,6 +535,8 @@ export const useApp = defineStore('app', {
         }
       } else if (type === 'conversation.moved' || type === 'conversation.unmoved') {
         this.onConversationMove(type, d)
+      } else if (type === 'thread.trashed' || type === 'thread.restored' || type === 'conversation.trashed' || type === 'conversation.restored' || type === 'trash') {
+        this.onTrashed(type, d)
       } else if (type === 'projectNote') {
         this.planTick = { ...this.planTick, [d.threadId]: (this.planTick[d.threadId] || 0) + 1 }
       } else if (type === 'project.members') {

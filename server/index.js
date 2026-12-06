@@ -22,6 +22,7 @@ import * as PM from './lib/projectMembers.js'
 import { answerRoutes } from './routes/answers.js'
 // 대화를 프로젝트로 옮기기(lib/conversationMove.js): GET · POST /conversations/:cid/move, …/move/undo, …/move/offer, …/place
 import { conversationMoveRoutes } from './routes/conversationMove.js'
+import { roomTrashRoutes } from './routes/roomTrash.js'
 import { placeOf as movedPlaceOf } from './lib/conversationMove.js'
 import { searchMessages } from './lib/search.js'
 import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
@@ -734,6 +735,8 @@ app.use('/api', projectMemberRoutes(auth))
 // 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
 app.use('/api', answerRoutes(auth))
 app.use('/api', conversationMoveRoutes(auth))
+// 프로젝트 · 대화 지우기 — 휴지통(lib/roomTrash.js): POST /threads/:id/trash · restore, DELETE /threads/:id, POST /conversations/:cid/trash · restore, DELETE /conversations/:cid, GET /trash
+app.use('/api', roomTrashRoutes(auth))
 app.delete('/api/threads/:id/rule', auth, async (req, res) => res.json(await removeRule(req.user.id, req.params.id)))
 // 「규칙을 바꿀까요?」 card (a room that has a rule, words judged to set a new one): 「바꾸기」 (choice replace) makes that card hold the new
 // rule; 「이번 작업에만 적용」 (once) keeps the rule and gives the words to the browser task here (lib/agent.js onceTurn)
@@ -768,7 +771,10 @@ app.post('/api/threads/:id/note/apply', auth, async (req, res) => {
   // (the document open in the page's editor now, else the one open when the words were said — both read as the page's: lib/craftLive.js)
   const now = openDocOf(req.body?.openDoc)
   const openDoc = now ? req.body.openDoc : got.doc ? { app: 'ieumoffice', ...got.doc } : null
-  runTurn({ user: req.user, session: req.session, threadId, text: got.said, again: true, fresh: true, ...(openDoc ? { openDoc } : {}) })
+  // (the press, said to the agent as a fact with the words: the principle is in — apply it now, do not add it again; 2026-12-06 — the agent
+  // judges principles itself now, lib/projectPrinciple.js)
+  const { applyNote } = await import('./lib/projectPrinciple.js')
+  runTurn({ user: req.user, session: req.session, threadId, text: got.said, again: true, fresh: true, applying: chipId, context: applyNote(), ...(openDoc ? { openDoc } : {}) })
     .catch((e) => { console.warn('[project-plan] apply turn', e.message); PN.releaseApply(req.user.id, threadId, chipId).catch(() => {}) })
   res.json({ ok: true, chip: got.chip })
 })
@@ -818,6 +824,8 @@ app.post('/api/threads/:id/messages', auth, async (req, res) => {
   try { return await postMessage(req, res, t, clientId) } finally { if (clientId) SO.release(t.id, clientId) }
 })
 async function postMessage(req, res, t, clientId) {
+  // a project in the trash (lib/roomTrash.js): nothing more is asked in it until it is brought back
+  if (t.kind === 'project_trash') return res.status(409).json({ error: L('휴지통에 있는 프로젝트예요. 되돌린 뒤에 이어서 질문해 주세요.', 'This project is in the trash. Restore it to go on.'), code: 'trashed' })
   // a page still open on a conversation of the chat that has since moved into a project (lib/conversationMove.js): not answered here —
   // the chat would have it again; the page goes there (409 moved, with where)
   if (t.kind === 'chat' && req.body?.conversation?.id) {

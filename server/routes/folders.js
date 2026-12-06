@@ -23,6 +23,8 @@ import * as KIT from '../lib/folders/kit.js'
 import * as SRC from '../lib/folders/sources.js'
 // template folders (lib/folders/templates.js): a project's own workspace from a template, and 「원본에 반영 요청」
 import * as TPL from '../lib/folders/templates.js'
+// which process lanes read the folder as their 템플릿 폴더 (shown beside its own 「템플릿」 mark — openspec/changes/template-folder-mark-missing)
+import * as LU from '../lib/folders/laneUses.js'
 import * as SECRETS from '../lib/folders/secrets.js'
 import { readBatch } from '../lib/folders/batchBody.js'
 import * as SE from '../lib/folders/seats.js'
@@ -31,6 +33,8 @@ import * as SL from '../lib/folders/seatLink.js'
 import * as TR from '../lib/folders/trash.js'
 // 「GitHub 주소로 폴더 만들기」 (lib/folders/gitImport.js): a folder from a repository's branch, and 「GitHub 에서 다시 받기」
 import * as IMP from '../lib/folders/gitImport.js'
+// 「GitHub 와 동기화」 (lib/folders/gitSync.js): a folder whose source is a GitHub branch — 받기 · 올리기 with its registrant's connection
+import * as SYNC from '../lib/folders/gitSync.js'
 import { iga } from '../lib/josa.js'
 import { emit } from '../lib/bus.js'
 
@@ -69,7 +73,9 @@ export function folderRoutes(auth) {
       // (a server failure — git's own words, often — says what failed, never where on the server: the whole message goes to the log only)
       if (status >= 500) console.warn('[folders]', req.method, req.path, e.message)
       // (a seat that refused says where the working copy is — the page offers 「돌려 달라고 하기」 from it)
-      if (!res.headersSent) res.status(status).json({ error: status >= 500 ? hidePaths(e.message) : e.message, ...(e.seat !== undefined ? { seat: e.seat } : {}), ...(e.why ? { why: e.why } : {}), ...(e.needsToken ? { needsToken: true } : {}) })
+      if (!res.headersSent) res.status(status).json({ error: status >= 500 ? hidePaths(e.message) : e.message, ...(e.seat !== undefined ? { seat: e.seat } : {}), ...(e.why ? { why: e.why } : {}), ...(e.needsToken ? { needsToken: true } : {}),
+        // (GitHub's side — lib/folders/gitSync.js: why, what GitHub said, the files that may not go, and whether another owner's connection could take over)
+        ...(/^gh_/.test(String(e.code || '')) ? { code: e.code } : {}), ...(e.relink ? { relink: true } : {}), ...(Array.isArray(e.paths) ? { paths: e.paths } : {}), ...(e.github ? { github: e.github } : {}) })
     }
   }
   const user = (req) => ({ name: req.user.name, email: req.user.email, id: req.user.id })
@@ -93,12 +99,13 @@ export function folderRoutes(auth) {
   // then the folder made at once and the fetch behind it (202 — its state in origin)
   r.get('/folders/github/peek', auth, h((req) => IMP.peek(String(req.query.url || '').slice(0, 600), user(req))))
   r.post('/folders/github', auth, h(async (req, res) => {
-    const f = await IMP.startImport(user(req), { url: req.body?.url, name: req.body?.name, description: req.body?.description })
+    // mode: 'sync' — 「GitHub 와 동기화」 (lib/folders/gitSync.js) · otherwise 「한 번 가져오기」
+    const f = await IMP.startImport(user(req), { url: req.body?.url, name: req.body?.name, description: req.body?.description, mode: req.body?.mode === 'sync' ? 'sync' : 'snapshot' })
     res.status(202)
     return { ...S.publicFolder(f), origin: IMP.originView(f.settings?.origin) }
   }))
   // whether 「저장소 연결」 is offered to this person here (S.mayLink), and whether a folder may come from a GitHub address
-  r.get('/folders/caps', auth, h(async (req) => ({ link: await S.mayLink(req.user), github: IMP.importOn() })))
+  r.get('/folders/caps', auth, h(async (req) => ({ link: await S.mayLink(req.user), github: IMP.importOn(), githubSync: SYNC.syncOn() })))
   // what the page leaves out before a folder goes up (the champion folders' rules — secrets.js pageRules)
   r.get('/folders/upload-rules', auth, h(() => SECRETS.pageRules()))
   r.get('/folders/search', auth, h((req) => search(req.user.id, req.query.q)))
@@ -157,13 +164,47 @@ export function folderRoutes(auth) {
     // (an owner: whether 「폴더 지우기」 may go now, and why not — lib/folders/trash.js; the days the trash keeps things)
     // (what goes with it — other people's variations, chat file cards filed into it — is asked when the delete sheet opens: …/trash/check)
     const trash = { days: TR.TRASH().days, ...(role === 'owner' ? { why: await TR.whyNotTrash(folder, role).catch(() => null) } : {}) }
-    return { ...S.publicFolder(folder), origin: IMP.originView(folder.settings?.origin), role, members, variations: variations.map(({ worktree_path, ...v }) => ({ ...v, worktree_path: worktree_path ? true : null, seat: seats.get(String(v.id)) || null })), history, integration: integration || null,
-      template: await TPL.infoOf(folder).catch(() => null), trash }
+    // (a folder synced with GitHub: the counts — 올릴 것 · 받을 것 — and what this person may press)
+    const origin = folder.settings?.origin ? await SYNC.statusOf(folder, IMP.originView(folder.settings.origin), { user: req.user, role }).catch((e) => { console.warn('[folders/github] status', e.message); return IMP.originView(folder.settings.origin) }) : null
+    // (the lanes that read it as their 템플릿 폴더, with the processes' names when the map answers quickly — [{proc, name, role}])
+    const lanes = await LU.laneUses([folder.id]).then((m) => LU.withProcessNames(m.get(String(folder.id)) || [])).catch(() => [])
+    return { ...S.publicFolder(folder), origin, role, members, variations: variations.map(({ worktree_path, ...v }) => ({ ...v, worktree_path: worktree_path ? true : null, seat: seats.get(String(v.id)) || null })), history, integration: integration || null,
+      template: await TPL.infoOf(folder).catch(() => null), trash, lanes }
   }))
   // 「GitHub 에서 다시 받기」 · 「다시 시도」 (editors and up): the branch's newest, only while the folder holds what the last import left
   r.post('/folders/:slug/github/pull', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
     return IMP.pull(folder, user(req))
+  }))
+  // 「GitHub 와 동기화」 (lib/folders/gitSync.js) — the band on opening: GitHub's tip looked at (at most every 5 minutes), the counts
+  r.get('/folders/:slug/github/status', auth, h(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user)
+    if (folder.settings?.origin?.mode === 'sync') await SYNC.check(folder).catch((e) => console.warn('[folders/github] check', e.message))
+    const fresh = await S.folderById(folder.id)
+    return fresh?.settings?.origin ? SYNC.statusOf(fresh, IMP.originView(fresh.settings.origin), { user: req.user, role }) : null
+  }))
+  // 「GitHub 로 올리기」 (the owner who registered it): what would go, for the confirm sheet — then the push of exactly that head
+  r.post('/folders/:slug/github/push/preview', auth, h(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user, 'owner')
+    return SYNC.preview(folder, user(req), role)
+  }))
+  r.post('/folders/:slug/github/push', auth, h(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user, 'owner')
+    return SYNC.push(folder, user(req), role, { head: String(req.body?.head || '') })
+  }))
+  // a registration that found what a snapshot would leave out: 「그래도 동기화」 · 「한 번 가져오기로 바꾸기」 (owners)
+  r.post('/folders/:slug/github/consent', auth, h(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user, 'owner')
+    return SYNC.consent(folder, user(req), role, { sha: String(req.body?.sha || '') })
+  }))
+  r.post('/folders/:slug/github/snapshot', auth, h(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user, 'owner')
+    return SYNC.toSnapshot(folder, user(req), role)
+  }))
+  // 「내 GitHub 연결로 바꾸기」: an owner takes the folder's GitHub side over with their own connection
+  r.post('/folders/:slug/github/relink', auth, h(async (req) => {
+    const { folder, role } = await S.access(req.params.slug, req.user, 'owner')
+    return SYNC.relink(folder, user(req), role)
   }))
   // 「템플릿으로 시작」: a project whose own workspace is a variation of this template (runner and up — the same right a project's folder needs)
   r.post('/folders/:slug/start-project', auth, h(async (req) => {
