@@ -31,6 +31,8 @@ const ProjectInviteSheet = defineAsyncComponent(() => import('./components/Proje
 // 프로젝트 방에서 포크하기: making a working copy, and its changes — the request, the review, a conflict (server lib/projectForks.js)
 const ForkSheet = defineAsyncComponent(() => import('./components/ForkSheet.vue'))
 const ForkReviewSheet = defineAsyncComponent(() => import('./components/ForkReviewSheet.vue'))
+// 「이 폴더 맡기기」 (the folder view's folder menu — components/FolderView.vue)
+const HandoverSheet = defineAsyncComponent(() => import('./components/HandoverSheet.vue'))
 
 const app = useApp()
 const team = useTeam()
@@ -82,6 +84,7 @@ const later = () => { newVersion.value = false }
     <ProjectInviteSheet v-if="app.projectInvite" :key="`${app.projectInvite.threadId}:${app.projectInvite.step}`" />
     <ForkSheet v-if="app.forkSheet" :key="`${app.forkSheet.threadId}:${app.forkSheet.from?.id || 'room'}`" />
     <ForkReviewSheet v-if="app.forkReview" :key="`${app.forkReview.forkId}:${app.forkReview.mode}`" />
+    <HandoverSheet v-if="app.handoverSheet" :key="`${app.handoverSheet.threadId}:${app.handoverSheet.path}`" />
     <ShareArrival />
     <GoogleBack v-if="app.me" />
     <!-- a newer build was deployed while this page stayed open: reload to get it (appVersion.js) -->

@@ -1,0 +1,90 @@
+// 산출물을 폴더로 보기(2026-12-07 휴대폰 녹화 — 「프로젝트 산출물이 폴더로 바뀐거잖아 · 이 뷰를 폴더 뷰로 볼 수 있는 게 있으면」 · 「그냥 폴더처럼
+// 떼 있었다면 그걸 눌러서 드릴다운 하면 되거나 그 폴더 자체를 내가 이렇게 위임을 할 수 있어야겠지」; spec openspec/changes/
+// project-folder-view-handover specs/chat-artifacts 「프로젝트의 산출물은 폴더로 본다」 · specs/project-room 「하위 폴더를 맡긴다」).
+// The pure rules, without a browser (server/test/folderView.test.js):
+//   pathIn        where a file card's file sits in the project's folder (its projectFile path, else its relative path — src/fileGroups.js)
+//   folderTree    the view's files as folders (each folder: its own files, its folders, how many files are in it all the way down)
+//   folderAt      one folder of it as the box shows it: the way back (crumbs), its folders (tiles), its files — or the nearest folder still there
+//   handedAt      the open handover of a folder (who has it, its stage) — a folder tile's mark
+//   mayHandHere   whether 「이 폴더 맡기기」 shows on a folder: the project's owner, or the person holding a folder it is in
+//   readView · saveView   폴더 · 최근 — the box's way of showing a project's files, remembered in this browser
+// Nothing here reads what a file says — only paths, names and times.
+import { relPath } from './fileGroups.js'
+
+const cmp = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+const segs = (p) => String(p || '').replace(/\\/g, '/').normalize('NFC').split('/').filter((s) => s && s !== '.')
+// a card's file in the project's folder: the path the server put on it (lib/agent.js projectFile — the folder's own path), else where its
+// sandbox path says it is (a card from before, a merged file's card)
+export function pathIn(c) {
+  const p = c?.projectFile?.path || relPath(c || {})
+  return segs(p).join('/') || String(c?.name || '')
+}
+
+// items: the view's rows ({msg, …} — app.artifacts.items, newest first) → the root folder {name: '', path: '', folders: Map, files: [], count}
+export function folderTree(items = []) {
+  const node = (name, path) => ({ name, path, folders: new Map(), files: [], count: 0, at: 0 })
+  const root = node('', '')
+  for (const x of items || []) {
+    const parts = segs(pathIn(x?.msg?.content))
+    if (!parts.length) continue
+    const t = Date.parse(x.msg?.created_at || '') || 0
+    let n = root
+    n.count++
+    n.at = Math.max(n.at, t)
+    for (const d of parts.slice(0, -1)) {
+      if (!n.folders.has(d)) n.folders.set(d, node(d, n.path ? `${n.path}/${d}` : d))
+      n = n.folders.get(d)
+      n.count++
+      n.at = Math.max(n.at, t)
+    }
+    n.files.push(x)
+  }
+  return root
+}
+
+// One folder as the box shows it: {path, crumbs: [{name, path}] (the top first — '' is 「산출물」), folders: [{name, path, count, at}], files: [items],
+// moved: the folder asked for is gone (the nearest one there is shown)}. Folders and files by name (numbers in order: ADR-2 before ADR-10).
+export function folderAt(tree, path = '') {
+  let n = tree
+  const want = segs(path)
+  const crumbs = [{ name: '', path: '' }]
+  let moved = false
+  for (const d of want) {
+    const next = n?.folders.get(d)
+    if (!next) { moved = true; break }
+    n = next
+    crumbs.push({ name: d, path: n.path })
+  }
+  const folders = [...n.folders.values()].sort((a, b) => cmp(a.name, b.name)).map((f) => ({ name: f.name, path: f.path, count: f.count, at: f.at }))
+  const files = [...n.files].sort((a, b) => cmp(String(a.msg?.content?.name || ''), String(b.msg?.content?.name || '')))
+  return { path: n.path, crumbs, folders, files, count: n.count, moved }
+}
+
+// the open handover of exactly this folder (handovers: GET /threads/:id/handovers — open: unanswered, or its working copy open), else null
+export const handedAt = (handovers = [], path = '') => (handovers || []).find((h) => h?.open && h.path === path) || null
+// the closest open handover of a folder this one is in (or this one) — the folder's tiles inside a handed folder say whose it is
+export function handedOver(handovers = [], path = '') {
+  let best = null
+  for (const h of handovers || []) if (h?.open && (path === h.path || path.startsWith(`${h.path}/`)) && (!best || h.path.length > best.path.length)) best = h
+  return best
+}
+// 「이 폴더 맡기기」 on a folder (the server decides again — lib/projectHandovers.js mayHand): can — the list's {hand, owner, holds}
+export function mayHandHere(can, path) {
+  if (!can?.hand || !path) return false
+  if (can.owner) return true
+  return (can.holds || []).some((s) => path === s || path.startsWith(`${s}/`))
+}
+
+// the box's way of showing a project's files: 'folders' (the default — the recording) or 'recent' (newest first, by work folder — as before)
+export const VIEW_KEY = 'pgl-artifact-view'
+const store = (s) => { try { return s === undefined ? globalThis.localStorage : s } catch { return null } }
+export function readView(storage) {
+  try { return store(storage)?.getItem(VIEW_KEY) === 'recent' ? 'recent' : 'folders' } catch { return 'folders' }
+}
+export function saveView(view, storage) {
+  try { store(storage)?.setItem(VIEW_KEY, view === 'recent' ? 'recent' : 'folders') } catch { /* private window */ }
+}
+// where the folder view is offered: a project's room and its sub-rooms (their files are the project folder's — a chat's or a conversation's
+// are not in one folder) · where it opens: a sub-room of a handed folder at that folder (its working copy holds nothing else)
+export const foldersFor = (scope) => scope === 'project' || scope === 'topic'
+export const startOf = (fork) => (fork?.scope ? segs(fork.scope).join('/') : '')

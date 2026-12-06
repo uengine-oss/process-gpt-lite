@@ -26,6 +26,9 @@ import ProjectMembers from './ProjectMembers.vue'
 // the project's milestones, between the principles and the people (2026-12-06 change project-milestones)
 import ProjectMilestones from './ProjectMilestones.vue'
 import FileItemMenu from './FileItemMenu.vue'
+// a project's files as folders — drill down, hand a folder to someone of the project (2026-12-07 change project-folder-view-handover)
+import FolderView from './FolderView.vue'
+import { foldersFor, startOf } from '../folderView.js'
 import { hold as vHold } from './holdMenu.js'
 import { closeHint, touchOnly } from '../holdHint.js'
 import { useTeam } from '../stores/team.js'
@@ -63,6 +66,10 @@ const planEmpty = computed(() => planSections(plan.value?.note).empty)
 const project = computed(() => (app.mode === 'project' && app.projectOpen && app.active?.kind === 'project' && ['project', 'topic'].includes(app.artifacts.scope) ? app.active : null))
 // (the plan's card and the people need the box: with them the pile opens as the box even with a few files)
 const grid = computed(() => !!plan.value || !!project.value || items.value.length > fanMax.value)
+// a project's room (its sub-rooms too): its files as folders (the default) or newest first — the person's choice, kept in this browser
+const foldersOk = computed(() => foldersFor(app.artifacts.scope))
+const asFolders = computed(() => foldersOk.value && app.artifactView === 'folders')
+const startAt = computed(() => startOf(app.forkNow))
 // the box shows the files, or the plan to read
 const view = ref('files')
 const backEl = ref(null)
@@ -149,9 +156,13 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
           <ProjectMilestones v-if="project" :thread="project" place="pile" @go="open = false" />
           <!-- the project's people: faces · 초대 · 대화방 (「대화방」 puts the box away: the messenger comes up) -->
           <ProjectMembers v-if="project" :thread="project" place="pile" @room="open = false" />
-          <p v-if="items.length" class="cap" :class="{ outs: !!plan || !!project }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button></p>
+          <p v-if="items.length" class="cap" :class="{ outs: !!plan || !!project }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button>
+            <!-- 폴더로 · 최근 순으로: a project's files as folders (drill down, hand a folder) or newest first -->
+            <button v-if="foldersOk" class="vt press" data-test="artifact-view-toggle" :data-view="app.artifactView" :aria-pressed="asFolders" :title="asFolders ? '최근 순으로 보기' : '폴더로 보기'"
+              :aria-label="asFolders ? '최근 순으로 보기' : '폴더로 보기'" @click="app.setArtifactView(asFolders ? 'recent' : 'folders')"><Icon :name="asFolders ? 'list' : 'folder'" :size="14" /></button></p>
           <p v-else class="cap outs" data-test="pile-outputs-empty">아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.</p>
-          <div class="cells">
+          <FolderView v-if="items.length && asFolders" layout="grid" :items="app.artifacts.items" :start="startAt" :on-pick="pick" :on-hold-file="onHold" :on-more-file="onMore" :on-drag-file="touch ? null : drag" @leave="open = false" />
+          <div v-else class="cells">
             <template v-for="sec in foldered ? sections : [{ key: 'all', folder: null, items: app.artifacts.items }]" :key="sec.key">
               <p v-if="sec.folder" class="gsec" data-test="pile-folder" data-no-i18n>{{ sec.folder }}<template v-if="sec.version != null"> · v{{ sec.version }}</template></p>
               <div v-for="x in sec.items" :key="x.msg.id" class="cellw" :draggable="!touch" data-test="pile-item" :data-file="x.msg.content.name" @dragstart="drag($event, [x.msg])">
@@ -221,6 +232,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 @media (hover: none) {
   .more:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
 }
+.vt { float: right; width: 26px; height: 22px; margin-left: 6px; border-radius: 10px; display: grid; place-items: center; background: rgba(127, 127, 127, .14); color: var(--text-primary); }
 .allshare { float: right; font-size: 12px; padding: 2px 10px; border-radius: 10px; background: rgba(127, 127, 127, .14); color: var(--text-primary); }
 .label { max-width: 260px; padding: 5px 12px; border-radius: 9px; background: rgba(29, 29, 31, .78); color: #fff; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
