@@ -11,11 +11,14 @@
 // files alone — 2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙? 이런식으로」): pressed, the plan sheet (ProjectNote.vue).
 // Under the principles, the project's people (ProjectMembers.vue — 2026-12-05 장진영: 「참여자 목록은 산출물.원칙 아이콘 내에 같이 보이는게
 // 좋겠고」): their faces, 「초대」, 「대화방」. A project's room has the list before any file (src/artifactScope.js artifactLayout room).
+// Between the principles and the people, the project's milestones (ProjectMilestones.vue — 2026-12-06 change project-milestones: 「프로젝트 원칙,
+// 사람, 산출물 이렇게 나오는 그쪽 패널에」): its key dates in date order; a chip's 「마일스톤 보기」 unfolds a folded list to show them.
 import { ref, computed, watch, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import FileItemMenu from './FileItemMenu.vue'
 import ProjectMembers from './ProjectMembers.vue'
+import ProjectMilestones from './ProjectMilestones.vue'
 import { hold as vHold } from './holdMenu.js'
 import { touchOnly } from '../holdHint.js'
 import { useApp } from '../stores/app.js'
@@ -61,6 +64,8 @@ const principles = computed(() => !!plan.value && !props.rail)
 // the project's room on screen (its sub-topics too): its people are in this list (ProjectMembers.vue)
 const project = computed(() => (app.mode === 'project' && app.projectOpen && app.active?.kind === 'project' && ['project', 'topic'].includes(scope.value) ? app.active : null))
 const room = computed(() => !!project.value && !props.rail)
+// 「마일스톤 보기」 on a change chip (app.showMilestones): a folded list unfolds (the section then brings itself into view)
+watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId === project.value.id && props.rail) app.foldArtifacts(false) })
 </script>
 
 <template>
@@ -82,6 +87,8 @@ const room = computed(() => !!project.value && !props.rail)
         <span class="meta"><span v-if="planIntent" class="pt" data-testid="artifact-plan-intent" data-no-i18n>{{ planIntent }}</span><small v-else>아직 비어 있어요</small></span>
         <Icon name="chevron" :size="13" class="pgo" />
       </button>
+      <!-- the project's milestones: its key dates in date order (pressed: where it was said) -->
+      <ProjectMilestones v-if="room" :thread="project" place="list" />
       <!-- the project's people: faces · 초대 · 대화방 (with what sharing the room means) -->
       <ProjectMembers v-if="room" :thread="project" place="list" />
       <div class="head outs" data-testid="outputs-head"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small></div>

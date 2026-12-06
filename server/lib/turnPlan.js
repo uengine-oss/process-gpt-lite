@@ -70,13 +70,15 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
     : 'Write "understood" and "steps" in the language of the person\'s message. When the message has no words of its own (only a link, a file or an attachment), write them in Korean, in polite 해요체.'
   const system = [
     "You read a person's message to their work assistant and say, before any work starts, what you understood and how the work will go.",
-    `Answer with JSON only: {"understood": "<one sentence>", "steps": ["<step>", "..."], "tier": "light|standard|deep", "certainty": "sure|likely|unsure"${project ? ', "memory": true|false' : ''}}`,
+    `Answer with JSON only: {"understood": "<one sentence>", "steps": ["<step>", "..."], "tier": "light|standard|deep", "certainty": "sure|likely|unsure"${project ? ', "memory": true|false, "dates": true|false' : ''}}`,
     '- understood: one sentence in the assistant\'s own voice restating what the person wants done (for example, that they want the linked article summarised). Not a request to the person, not a greeting, not a promise of results.',
     '- steps: 2 to 4 short steps (each under 40 characters), in the order the work will go. Plan only what was asked: never add a deliverable the person did not ask for. A message that is only a link means: read that page and summarise it.',
     '- tier: light = a short answer from what is known or one lookup, a summary of one page; standard = most work (research over several sources, one document, a mail draft, work in a connected service); deep = several deliverables that must agree, analysis across many sources, editing the person\'s existing documents, or anything the person says must be thorough.',
     '- certainty: how sure you are of what the person wants.',
     ...(project ? [
       '- memory: true when the message states what this project is for, what it makes or a tool it uses from now on; false for one piece of work, a question or thanks.',
+      // (the project's milestones are updated after such a turn — lib/projectMilestones.js afterTurn, 2026-12-06 change project-milestones)
+      '- dates: true when the message, or the mail or material it hands over, names a date this project\'s work hangs on (a deadline, the day an event, a training or a meeting takes place, a stage such as delivery), relative ones too ("next Friday"); false otherwise.',
       '- The project plan, when given, is background: when the message is only a link or a file and the plan says what this project does with them, plan that work with the plan\'s tool; otherwise the message decides.',
       // (a project's done steps become the company's process-mining material — lib/projectMining.js: the names of the work, never of this case)
       '- In a project, name each step as the kind of work the company does again and again ("draft the quote", "review the contract"): no customer, company or person names, no project title, no dates or amounts — those belong in understood.',
@@ -108,6 +110,7 @@ export function readPlan(content) {
     tier: TIERS.includes(j.tier) ? j.tier : 'standard',
     certainty: CERTAINTY.includes(j.certainty) ? j.certainty : 'likely',
     ...(j.memory === true ? { memory: true } : {}),
+    ...(j.dates === true ? { dates: true } : {}),
   }
 }
 
@@ -219,7 +222,7 @@ async function runFront(v, text, files) {
   if (v.resumed) return v.plan
   if (p) {
     console.log(`[turn-plan] model=${p.model} ms=${p.ms}${p.hedge ? ` hedge=${p.hedge}` : ''} tier=${p.tier} certainty=${p.certainty} steps=${p.steps.length} thread=${String(v.threadId).slice(0, 8)}`)
-    v.plan = { understood: p.understood, steps: p.steps, tier: p.tier, certainty: p.certainty, model: p.model, ms: p.ms, source: 'front', ...(p.memory ? { memory: true } : {}) }
+    v.plan = { understood: p.understood, steps: p.steps, tier: p.tier, certainty: p.certainty, model: p.model, ms: p.ms, source: 'front', ...(p.memory ? { memory: true } : {}), ...(p.dates ? { dates: true } : {}) }
   } else {
     if (v.turn.stopped) return null
     console.log(`[turn-plan] fallback after ${Date.now() - v.startedAt} ms thread=${String(v.threadId).slice(0, 8)}`)
