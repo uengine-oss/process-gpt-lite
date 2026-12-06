@@ -67,7 +67,7 @@ function room(conv) {
 </script>
 
 <template>
-  <div class="fview" :class="layout" data-test="folder-view" :data-path="here.path">
+  <div class="fview" :class="`fv-${layout}`" data-test="folder-view" :data-path="here.path">
     <!-- the way back: 산출물 › starter › src (it scrolls sideways when long — a phone) -->
     <nav class="crumbs" aria-label="폴더 경로" data-test="folder-crumbs">
       <template v-for="(c, i) in here.crumbs" :key="c.path">
@@ -132,25 +132,25 @@ button.crumb:hover { background: var(--field-bg); color: var(--text-primary); }
 }
 @media (pointer: coarse) { .cell { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
 
-/* the box by the composer: a grid of tiles, the name under each */
-.grid .cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
-.grid .cell { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; border-radius: 12px; }
-.grid .cell:hover { background: rgba(0, 0, 0, .05); }
-.grid .meta { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
-.grid .meta b { width: 100%; font-size: 11.5px; font-weight: 500; text-align: center; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; }
-.grid .meta small { font-size: 10.5px; color: var(--text-tertiary); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.grid .more { top: 0; right: 2px; }
+/* the box by the composer: a grid of tiles, the name under each (fv-: the parents' scoped .grid · .rows reach a child's root — not those) */
+.fv-grid .cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; }
+.fv-grid .cell { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; border-radius: 12px; }
+.fv-grid .cell:hover { background: rgba(0, 0, 0, .05); }
+.fv-grid .meta { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
+.fv-grid .meta b { width: 100%; font-size: 11.5px; font-weight: 500; text-align: center; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; }
+.fv-grid .meta small { font-size: 10.5px; color: var(--text-tertiary); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-grid .more { top: 0; right: 2px; }
 
 /* the right column's list: rows, the folders first */
-.rows .cells { display: flex; flex-direction: column; gap: 2px; }
-.rows .cellw { display: flex; align-items: center; border-radius: 14px; }
-.rows .cellw:hover { background: var(--field-bg); }
-.rows .cell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 8px; text-align: left; border-radius: 14px; color: var(--text-primary); }
-.rows .tile { width: 36px; height: 36px; border-radius: 10px; font-size: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }
-.rows .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.rows .meta b { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rows .folder .meta b { font-weight: 600; }
-.rows .meta small { font-size: 11.5px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rows .go { flex: none; color: var(--text-tertiary); }
-.rows .more { position: static; flex: none; margin-right: 6px; background: var(--button-bg); color: var(--text-secondary); }
+.fv-rows .cells { display: flex; flex-direction: column; gap: 2px; }
+.fv-rows .cellw { display: flex; align-items: center; border-radius: 14px; }
+.fv-rows .cellw:hover { background: var(--field-bg); }
+.fv-rows .cell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 8px; text-align: left; border-radius: 14px; color: var(--text-primary); }
+.fv-rows .tile { width: 36px; height: 36px; border-radius: 10px; font-size: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }
+.fv-rows .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fv-rows .meta b { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-rows .folder .meta b { font-weight: 600; }
+.fv-rows .meta small { font-size: 11.5px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-rows .go { flex: none; color: var(--text-tertiary); }
+.fv-rows .more { position: static; flex: none; margin-right: 6px; background: var(--button-bg); color: var(--text-secondary); }
 </style>

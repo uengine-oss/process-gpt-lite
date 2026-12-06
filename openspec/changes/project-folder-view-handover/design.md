@@ -301,4 +301,4 @@ stateDiagram-v2
 - **Q6 · Q7**: 템플릿 프로젝트와 사람이 고른 공유 폴더 프로젝트는 `forkPlace`가 작업본을 만들지 않으므로, 맡기기 자체를 보이지 않고 서버도 409로 거절한다. 그래서 Q7의 「받는 사람의 폴더 권한 검사」는 해당하는 경우가 없다(결정 기록에 남김).
 - **Q11**: 맡은 하위 방의 산출물은 `scopedItems`(맡은 폴더 안의 프로젝트 산출물 + 하위 방의 것, 같은 경로는 하위 방 것)로 보이고, 폴더 보기는 맡은 폴더에서 열린다.
 - **Q14**: 공유 폴더의 인계 API(`folders/handover.js`)는 프로젝트 폴더의 `var/f/` 가지를 409로 거절한다.
-- **시험**: 단위 `folderView.test.js` · `projectHandovers.test.js`, 통합 `projectHandovers.integration.test.js`(I01~I10), Playwright `project-folder-handover.spec.js`(F-PFH-E01~E05, 1280 · 390 · 밤).
+- **시험**: 단위 `folderView.test.js` · `projectHandovers.test.js`, 통합 `projectHandovers.integration.test.js`(I01~I11), Playwright `project-folder-handover.spec.js`(F-PFH-E01~E05, 1280 · 390 · 밤).

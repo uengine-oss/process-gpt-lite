@@ -21,14 +21,23 @@ export function pathIn(c) {
   return segs(p).join('/') || String(c?.name || '')
 }
 
-// items: the view's rows ({msg, …} — app.artifacts.items, newest first) → the root folder {name: '', path: '', folders: Map, files: [], count}
+// items: the view's rows ({msg, …} — app.artifacts.items, newest first) → the root folder {name: '', path: '', folders: Map, files: [], count}.
+// One path is one file: two cards of the same file in the folder (the room's card and the card a merge posted — their sandbox paths differ,
+// so the list keeps both) show once, the newest
 export function folderTree(items = []) {
   const node = (name, path) => ({ name, path, folders: new Map(), files: [], count: 0, at: 0 })
   const root = node('', '')
+  const when = (x) => Date.parse(x?.msg?.created_at || '') || 0
+  const one = new Map()
   for (const x of items || []) {
     const parts = segs(pathIn(x?.msg?.content))
     if (!parts.length) continue
-    const t = Date.parse(x.msg?.created_at || '') || 0
+    const k = parts.join('/')
+    const had = one.get(k)
+    if (!had || when(x) > when(had.x)) one.set(k, { x, parts })
+  }
+  for (const { x, parts } of one.values()) {
+    const t = when(x)
     let n = root
     n.count++
     n.at = Math.max(n.at, t)

@@ -4025,7 +4025,7 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 
 ```bash
 cd server && node --test test/folderView.test.js                                                                                                                                 # F-PFH-10 · 13 · 30 · 50 · 51 · 52 (화면 규칙, 모델 · DB 없음)
-cd server && NODE_PATH=<…> node --test --test-concurrency=1 --experimental-test-module-mocks test/projectHandovers.test.js test/projectHandovers.integration.test.js                  # F-PFH-01~06 · I01~I10 (개발 DB)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 --experimental-test-module-mocks test/projectHandovers.test.js test/projectHandovers.integration.test.js                  # F-PFH-01~06 · I01~I11 (개발 DB)
 cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-folder-handover.spec.js                                                                         # F-PFH-E01~E05 (자기 스택 8790~8799 · 5190~5199)
 ```
 
@@ -4043,5 +4043,6 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 | 병합하면 프로젝트 폴더엔 맡은 폴더의 변경만, 맡김 표시는 끝남 | 스펙 | I04 · F-PFH-E04 | 통합 · feature | ✅ |
 | 단계와 사건(handed · accepted · started · requested · withdrawn · merged …), 부탁 글 · 파일 이름은 사건에 없음, 프로젝트 구성원만 읽음 | 결정(Q12) | F-PFH-03 · 05 · 40 · 41 · I04 · I05 | 단위 · 통합 | ✅ |
 | 템플릿 · 고른 공유 폴더 프로젝트는 맡기기 없음(409), 프로젝트 작업본은 공유 폴더 「인계하기」로 넘기지 않음(409) | 결정(Q6 · Q14) | F-PFH-14 · I09 · I10 | 통합 | ✅ |
+| 맡기기의 작업본은 그 맡기기를 받을 때만 생김(그냥 포크하기로는 만들 수 없음), 범위 밖 판단에 예외 파일 없음 · 이름의 유니코드 꼴이 달라도 같은 폴더, 되돌리기는 작업본 잠금 안에서 · 요청 중이면 거둔 뒤 | 독립 검토 12-07 | F-PFH-04 · I11 | 단위 · 통합 | ✅ |
 | 휴대폰 390 · 밤: 카드 · 하위 방 막대 · 산출물 더미 · 검토 시트가 화면 안 | 스펙 | F-PFH-E02 · E04 | feature | ✅ |
 | 프로젝트 폴더의 실제 트리(카드 없는 파일까지) | 결정(Q9) | — | — | ✗ |

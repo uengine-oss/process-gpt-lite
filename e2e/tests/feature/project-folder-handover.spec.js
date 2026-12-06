@@ -206,6 +206,13 @@ const composer = (p) => p.locator('[data-test="chat-composer"] textarea').last()
 const inside = async (p, loc) => { const b = await loc.boundingBox(); const w = await p.evaluate(() => window.innerWidth); expect(b.x).toBeGreaterThanOrEqual(-1); expect(b.x + b.width).toBeLessThanOrEqual(w + 1) }
 const subRoom = (f) => `/projects/${PRJ.id}/t/${enc(f.conv)}`
 const tile = (scope, p) => scope.locator(`[data-test="folder-tile"][data-path="${p}"]`)
+// the box's folder view is in the box's flow, under its caption (the box's own scoped .grid once reached the view's root: it lay over the
+// milestones and the people)
+const inFlow = async (box) => {
+  const r = await box.evaluate((b) => { const v = b.querySelector('[data-test="folder-view"]'); const c = b.querySelector('[data-test="pile-outputs"]'); return { pos: getComputedStyle(v).position, top: v.getBoundingClientRect().top + b.scrollTop, under: c.getBoundingClientRect().bottom + b.scrollTop } })
+  expect(r.pos).toBe('static')
+  expect(r.top).toBeGreaterThanOrEqual(r.under - 1)
+}
 // the pile's folder view, opened (again) if it closed, at a folder of the top (it opens at the top)
 async function pileAt(p, folder = '') {
   const box = p.locator('[data-test="pile-box"]')
@@ -223,10 +230,11 @@ test('F-PFH-E01 PC: 폴더로 들어가고 · 「starter」를 문태오에게 �
   await p.locator('[data-test="pile"]').click({ force: true, timeout: 60_000 })
   const view = p.locator('[data-test="pile-box"] [data-test="folder-view"]')
   await expect(view).toBeVisible({ timeout: 60_000 })
-  // 맨 위: 폴더 「교육자료」(파일 3개) · 파일 CLAUDE.md · 견적서.md — 이름순
+  // 맨 위: 폴더 「교육자료」(파일 3개) · 파일 견적서.md · CLAUDE.md — 이름순(한국어 화면의 정렬은 한글 이름이 먼저)
   await expect(tile(view, '교육자료')).toContainText('파일 3개')
-  await expect(view.locator('[data-test="folder-file"]')).toHaveText([/CLAUDE\.md/, /견적서\.md/])
+  await expect(view.locator('[data-test="folder-file"]')).toHaveText([/견적서\.md/, /CLAUDE\.md/])
   await expect(view.locator('[data-test="folder-crumb-now"]')).toHaveText('산출물')
+  await inFlow(p.locator('[data-test="pile-box"]'))
   await tile(view, '교육자료').locator('.cell').click()
   await expect(view.locator('[data-test="folder-crumb-now"]')).toHaveText('교육자료')
   await expect(view.locator('[data-test="folder-tile"]')).toHaveCount(2)
@@ -282,9 +290,11 @@ test('F-PFH-E02 휴대폰: 받으면 그 폴더의 하위 방 · 프로젝트 �
   const view = box.locator('[data-test="folder-view"]')
   await expect(view).toHaveAttribute('data-path', '교육자료/starter')
   await expect(view.locator('[data-test="folder-crumb-now"]')).toHaveText('starter')
-  await expect(view.locator('[data-test="folder-file"]')).toHaveText([/README\.md/, /실습안내\.md/])
+  await expect(view.locator('[data-test="folder-file"]')).toHaveText([/실습안내\.md/, /README\.md/])
   await inside(p, box)
+  await inFlow(box)
   await noSideScroll(p)
+  await view.scrollIntoViewIfNeeded()
   await shot(p, 'f-pfh-e02-scoped-pile-390')
   await p.locator('[data-test="pile"]').click({ force: true })
   // 「README 고쳐 줘」: 작업 폴더엔 프로젝트 전체 — 밖에서 바꾼 CLAUDE.md 는 작업본에 담지 않고 알린다
@@ -303,7 +313,7 @@ test('F-PFH-E02 휴대폰: 받으면 그 폴더의 하위 방 · 프로젝트 �
   expect(git('-C', REPO_DIR, 'show', `${v.branch}:CLAUDE.md`), '밖은 작업본에 들지 않는다').toBe(RULES)
   // 하위 방의 카드는 맡은 폴더 안의 것만 — 하위 방의 README 가 프로젝트의 것 대신 보인다
   await p.locator('[data-test="pile"]').click({ force: true })
-  await expect(view.locator('[data-test="folder-file"]')).toHaveText([/README\.md/, /실습안내\.md/])
+  await expect(view.locator('[data-test="folder-file"]')).toHaveText([/실습안내\.md/, /README\.md/])
   await expect(box.locator('[data-test="folder-file"][data-file="CLAUDE.md"]')).toHaveCount(0)
   await shot(p, 'f-pfh-e02-after-turn-390')
   await p.locator('[data-test="pile"]').click({ force: true })
