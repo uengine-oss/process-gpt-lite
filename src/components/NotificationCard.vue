@@ -9,6 +9,7 @@ import StepOutputs from './mining/StepOutputs.vue'
 import AccessDecide from './context/AccessDecide.vue'
 import { noticeText } from '../noticeText.js'
 import { useSwipeAway } from '../swipeAway.js'
+import { api } from '../api.js'
 
 const props = defineProps({ n: Object })
 const app = useApp()
@@ -23,7 +24,8 @@ const ctxText = computed(() => String(props.n.context || props.n.text || '').rep
 // the card's words: an agent answer copied into a notice can end in a ```json block (noticeText.js)
 const titleText = computed(() => noticeText(props.n.title, 160) || props.n.title)
 // (a teammate's message names its room below the writer; a 1:1 room named after the writer adds nothing)
-const ctxShown = computed(() => props.n.type === 'chat' && ctxText.value.trim() === String(props.n.from || '').trim() ? '' : noticeText(ctxText.value, 400))
+// (an invitation into a project says its text once, in its own line below — project-invite-says)
+const ctxShown = computed(() => props.n.type === 'project_invite' || (props.n.type === 'chat' && ctxText.value.trim() === String(props.n.from || '').trim()) ? '' : noticeText(ctxText.value, 400))
 
 // phone: a sideways swipe puts the card away (src/swipeAway.js)
 const sw = useSwipeAway(() => app.dismissNotification(props.n))
@@ -38,14 +40,31 @@ const { down, move, up } = sw
 const teamVerb = (title) => (/나를 언급했어요|\bmentioned you\b/.test(title || '') ? '멘션' : /공유했어요|\sshared\s/.test(title || '') ? '공유' : /님이 물어봤어요|\basked you something\b/.test(title || '') ? '질문' : '멘션')
 // the AI waiting on me (server lib/askPerson.js): what it waits for
 const ASK_VERB = { question: '질문', approval: '승인', login: '로그인', hands: '확인' }
-const verb = computed(() => props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
+const verb = computed(() => props.n.type === 'alarm_strong' ? '강력 알람' : props.n.type === 'agenda' ? '약속' : props.n.type === 'agenda_trip' ? '출장 준비' : props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'project_invite' ? '초대' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
 // process-gpt's own notification types share the table
-const kinds = { ai_ask: 'Process GPT', context_access: '팀 맥락 공유', context_access_result: '팀 맥락 공유', context_access_digest: '팀 맥락 공유', context_sensitive: '팀 맥락 공유', agent_failed: '프로세스 에이전트 단계', mission_failed: '예약 실행 실패', mission: '예약 실행 결과', chat: 'process-gpt 채팅', handover: '업무 인계', merge_request: '변경 요청', mining: '프로세스 마이닝', improve: '프로세스 개선', folder_access: '폴더 권한 요청', mail_access: '메일 본문 요청', ask_teammate: '팀원에게 묻기' }
+const kinds = { alarm_strong: '받을 때까지 울리는 알람', agenda: '약속 알림', agenda_trip: '약속 알림', ai_ask: 'Process GPT', context_access: '팀 맥락 공유', context_access_result: '팀 맥락 공유', context_access_digest: '팀 맥락 공유', context_sensitive: '팀 맥락 공유', agent_failed: '프로세스 에이전트 단계', mission_failed: '예약 실행 실패', mission: '예약 실행 결과', chat: 'process-gpt 채팅', handover: '업무 인계', merge_request: '변경 요청', mining: '프로세스 마이닝', improve: '프로세스 개선', folder_access: '폴더 권한 요청', mail_access: '메일 본문 요청', ask_teammate: '팀원에게 묻기', project_invite: '프로젝트 초대', project_member: '프로젝트 참여' }
 const when = computed(() => {
   const d = new Date(props.n.at)
   const mins = Math.round((Date.now() - d) / 60000)
   return mins < 1 ? '방금' : mins < 60 ? `${mins}분 전` : d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 })
+
+// 프로젝트 초대(server lib/projectMembers.js): 「수락」 opens the project, now in my list; 「거절」 tells its owner. An invitation answered meanwhile
+// (another device, or taken back) says so here and goes.
+const inviteErr = ref('')
+async function answerInvite(choice) {
+  busy.value = choice; inviteErr.value = ''
+  try {
+    // (asked here, not through actNotification: the card stays — with why — when the answer could not be kept)
+    const r = await api(`/notifications/${props.n.id}/act`, { method: 'POST', body: { choice } })
+    if (r?.error && !r.done) { inviteErr.value = r.error; return }
+    app.loadNotifications()
+    if (r?.project?.id) {
+      await app.loadProjects().catch(() => {})
+      router.push(`/projects/${r.project.id}`)
+    }
+  } catch (e) { inviteErr.value = e.message } finally { busy.value = '' }
+}
 
 async function act(choice) {
   // the AI's question, approval or sign-in: where it asks (the card stays until it is answered there)
@@ -53,6 +72,12 @@ async function act(choice) {
   // a teammate's share or mention (components/team): opens our thread at that message
   const m = /^\/pro\/team\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/.exec(String(props.n.url || ''))
   if (!choice && m) { app.dismissNotification(props.n); return team.openMessenger(m[1], m[2]) }
+  // a 출장 준비 notice (server lib/agenda/fire.js): its card on Home comes into view
+  const trip = /^\/pro\/agenda\/([0-9a-f-]{36})\/trip$/.exec(String(props.n.url || ''))
+  if (!choice && trip) { app.dismissNotification(props.n); app.tripFocus = trip[1]; return }
+  // a plan's reminder from a mail (server lib/agenda/store.js sourceUrl): that mail's sheet
+  const mail = /^\/pro\/mail\/(.+)$/.exec(String(props.n.url || ''))
+  if (!choice && mail) { app.dismissNotification(props.n); return app.openMailCard({ mailId: decodeURIComponent(mail[1]) }, 'home').catch(() => {}) }
   // a message in a 1:1 or group room (process-gpt's chat trigger: '/chats?id=<room>') opens that room
   const room = /^\/chats\?id=([\w.:-]+)/.exec(String(props.n.url || ''))
   if (!choice && room) { app.dismissNotification(props.n); return team.openMessenger(room[1]) }
@@ -94,15 +119,26 @@ async function act(choice) {
     <p v-else class="who">{{ n.process }}<template v-if="n.role"> · {{ n.role }}</template> · {{ when }}</p>
     <p v-if="ctxShown" class="ctx">{{ ctxShown }}</p>
     <p v-if="localRun" class="lrun" :class="localRun.state" data-test="notice-local-run"><span class="dot" />{{ localRun.label }} · {{ localRun.state === 'queued' ? 'PC 앱이 켜지면 시작' : localRun.state === 'running' ? `실행 중${localRun.device ? ` (${localRun.device})` : ''}` : '보냄' }}<template v-if="localRun.lines?.length"> — {{ localRun.lines.at(-1).text }}</template></p>
+    <!-- an invitation into a project: what accepting means — the room's earlier conversation and outputs are shown too (server lib/projectMembers.js invite) -->
+    <p v-if="n.type === 'project_invite' && n.text" class="ctx" data-test="project-invite-says">{{ n.text }}</p>
+    <!-- …and, before anyone accepts, what sharing the room means: what the AI brings in — whoever asked, from their own mail or drive too — everyone sees -->
+    <p v-if="n.type === 'project_invite'" class="ctx shared" data-test="project-invite-shared">함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.</p>
     <!-- a step to decide: the earlier steps' outputs open right here (IeumOffice · ArtCraft) -->
     <StepOutputs v-if="n.type === 'workitem' && n.todoId" :todo-id="n.todoId" />
     <!-- 팀 맥락 공유: 팀원의 참고 요청은 이 카드에서 바로 허락·거절(깊이·기간·뺄 턴) -->
     <AccessDecide v-if="n.type === 'context_access'" :n="n" />
+    <div v-else-if="n.type === 'project_invite'" class="btns" data-test="project-invite-card">
+      <button class="b main press" :disabled="!!busy" data-test="project-invite-accept" @click="answerInvite('accept')">{{ busy === 'accept' ? '처리 중…' : '수락' }}</button>
+      <button class="b press" :disabled="!!busy" data-test="project-invite-decline" @click="answerInvite('decline')">{{ busy === 'decline' ? '처리 중…' : '거절' }}</button>
+      <p v-if="inviteErr" class="ierr" data-test="project-invite-error">{{ inviteErr }}</p>
+    </div>
     <div v-else class="btns">
       <template v-if="n.choices">
         <button v-for="o in n.choices.options" :key="o.key" class="b press" :class="{ main: o === n.choices.options[0] }"
           :disabled="!!busy" :title="o.label" @click="act(o.key)">{{ busy === o.key ? '처리 중…' : o.key }}</button>
       </template>
+      <!-- a routine's strong alarm (server lib/alarms.js): 「받음」 puts it away here and on every device — the Android app stops ringing -->
+      <button v-if="n.type === 'alarm_strong'" class="b main press" data-test="notice-alarm-ack" @click="app.dismissNotification(n)">받음</button>
       <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : n.type === 'ai_ask' ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : '열기' }}</button>
     </div>
   </div>
@@ -120,13 +156,21 @@ async function act(choice) {
 .context_sensitive .verb { background: #c2410c; }
 .context_access_result .verb, .context_access_digest .verb { background: #2a78d6; }
 .mission .verb { background: #3d3d3a; }
+.agenda .verb { background: #0f8a7e; }
+.agenda_trip .verb { background: #c2570c; }
+.project_invite .verb, .project_member .verb { background: #2a78d6; }
+.ierr { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--color-error, #c62828); overflow-wrap: anywhere; }
 .agent_failed .verb, .mission_failed .verb { background: var(--color-error); }
+.alarm_strong .verb, .alarm_strong .b.main { background: var(--color-error); }
+.nc.alarm_strong { box-shadow: inset 0 0 0 2px var(--color-error); }
 .title { flex: 1; min-width: 0; font-size: 16px; line-height: 1.45; padding-top: 3px; font-weight: 500; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .x { flex: none; width: 28px; height: 28px; border-radius: 14px; color: var(--text-tertiary); font-size: 20px; line-height: 26px; }
 .who { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; overflow-wrap: anywhere; }
 .ctx { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--text-primary); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* an invitation's line on what sharing the room means: never cut short */
+.ctx.shared { display: block; -webkit-line-clamp: unset; overflow: visible; margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); word-break: keep-all; }
 .lrun { margin: 8px 0 0; font-size: 13px; color: var(--text-secondary); display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lrun .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--color-attention); flex: none; align-self: center; }
 .lrun.running .dot { background: #34c759; animation: pulse 1.6s ease-in-out infinite; }

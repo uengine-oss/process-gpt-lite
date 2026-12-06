@@ -9,11 +9,21 @@
 //
 // 계획은 방의 메시지 행 하나다(role system, kind note, content.projectNote — SQL 없음). 가장 새 행이 계획이고, 그 앞의 행이 이력이다(20개).
 //   { v: 1, intent, intentPinned?, deliverables: [{text, pinned?}], tools: [{name, kind, ref, how, pinned?}], constraints: [{text, pinned?}],
-//     decisions: [{text, pinned?}], upTo: <이 계획이 읽은 마지막 메시지 id>, updatedAt, editedBy: 'person'|'assistant' }
+//     decisions: [{text, pinned?}], habits: [{text, site?, how?, by?, at?, task?, pinned?}], habitsOff: [{text, site?}],
+//     upTo: <이 계획이 읽은 마지막 메시지 id>, updatedAt, editedBy: 'person'|'assistant' }
+// 브라우저 습관(habits — 2026-12-04 M-1204-12): 사람이 이 프로젝트의 브라우저 작업에서 한 번 보여 준 것 — 카드에서 승인한 동작, 「직접 제어」로
+// 직접 한 단계 — 을 앞단 모델이 사이트 · 상황을 붙인 한 줄로 쓴 것(lib/browserHabits.js, addHabit). 다음 작업부터 그 줄이 그 상황을 덮는다
+// (lib/browser.js 의도 판정의 by_habit — 그 사이트의 습관만). 계획을 고치는 모델(처음 채우기 · 고치기)은 이 목록을 쓰지도 지우지도, 읽지도
+// 않는다(그대로 넘긴다) — 사람이 시트에서 고치거나 빼고, 칩의 「되돌리기」로 되돌린다. 습관은 계획의 글(noteText — 다른 프롬프트가 읽는 것)에
+// 들어가지 않는다: 브라우저 작업의 의도 판정과 시트에서만 읽힌다(독립 검토 2026-12-04). 사람이 되돌리거나 시트에서 뺀 습관은 habitsOff 에
+// 남아(사이트와 함께) 같은 줄을 다시 배우지 않는다 — 사람이 다시 넣으면 거기서 빠진다. 습관은 글과 사이트로 하나다(같은 글도 사이트가 다르면 둘).
 // (설계의 문자열 목록 대신 항목마다 {text, pinned} — 사람이 고친 항목만 고정해 모델이 손대지 못하게 하려면 항목에 표시가 있어야 한다)
 //   · 처음 채우기(backfill): 계획이 없는 프로젝트의 첫 턴 — 지난 40 메시지 · 하위 대화의 제목과 요지 · 지금 규칙 · 방 이름에서
-//   · 고치기(update): 턴이 끝나고 앞단 계획이 「계획에 남길 말」이라고 했거나 5 턴이 지났을 때, 규칙을 정할 때(받아 적기 전에 기다림)
-//   · 계획에 넣기(addFromMessage): 방 판정이 plan 을 고른 말 — 지킬 것 · 정한 것 한 항목으로(고정)
+//   · 고치기(update): 턴이 끝나고 앞단 계획이 「계획에 남길 말」이라고 했거나 5 턴이 지났을 때(목적 · 만들 것 · 쓰는 도구만 — 지킬 것 · 정한 것은
+//     그대로: 2026-12-06), 규칙을 정할 때(받아 적기 전에 기다림 — 계획 전체)
+//   · 원칙에 넣기(addPrinciple — 2026-12-06): 일하는 에이전트가 그 턴 안에서, 사람이 원칙으로 남기려는 말이라고 판단했을 때 도구로
+//     (lib/projectPrinciple.js project_principle_add) — 지킬 것 · 정한 것 한 항목으로(고정)
+//   · 계획에 넣기(addFromMessage): 방 판정이 plan 을 고른 말을 에이전트가 아니라 이 방의 브라우저 작업이나 규칙 실행이 받을 때 — 그 일과 나란히
 //   · 사람이 고침(editNote, PUT): 고친 항목은 고정. 고치는 사람은 방의 주인뿐(사용자 결정 11-25 「프로젝트 메모 = 주인만」)
 // 바뀐 것은 방에 칩으로(「원칙에 넣었어요: … · 되돌리기 · 원칙 보기」), 되돌리기는 그 앞의 행으로.
 // 바뀐 기록(2026-11-27 사용자: 「중간중간 방향을 개선하거나 수정한 내용 등이 이 파일에 관리되어야 한다」): 계획의 행마다 그 행을 만든 변경
@@ -29,14 +39,24 @@ import { q } from './supa.js'
 import { emit } from './bus.js'
 import { L, isEn } from './lang.js'
 import { chatJson } from './llm.js'
-import { addMessage } from './store.js'
+import { addMessage, emitToRoom } from './store.js'
 import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
-import { browserSkills } from './browserSkills.js'
+import { browserSkills, hostsOf } from './browserSkills.js'
+import { signInPlaces, onPlaces } from './signInSteps.js'
 import { taskLine } from './turnPlan.js'
 
 export const SKILL = 'project-plan'
 export const KINDS = ['browser_skill', 'connector', 'service', 'app', 'agent_skill', 'local_agent']
-export const LISTS = { deliverables: [5, 80], constraints: [6, 120], decisions: [6, 120] }
+export const LISTS = { deliverables: [5, 80], constraints: [6, 120], decisions: [6, 120], habits: [6, 120] }
+// the lists the plan's model writes (backfill · update) — never the habits: what the person approved or showed is theirs (addHabit)
+export const MODEL_LISTS = ['deliverables', 'constraints', 'decisions']
+// how a habit came: approved on a task's card · shown by the person's own hand (「직접 제어」)
+export const HABIT_HOW = ['approved', 'shown']
+// the habits the person took back (undid, or took out in the sheet), kept so that the same line on that site is not learned again — a
+// hundred, by their site and words (confirmation review 2026-12-04: with twelve, an old take-back fell out and could be learned again)
+export const OFF_MAX = 100
+// a habit's site: the exact host it was learned on (lib/browser.js habitHost)
+export const SITE_MAX = 100
 export const LIMITS = { intent: 200, tools: 8, toolName: 60, how: 120, ref: 80 }
 const DEFAULTS = { model: '', timeoutMs: 30000, maxTokens: 2000, backfillWaitMs: 8000, backfillMessages: 40, backfillFirst: 6, backfillTopics: 12, everyTurns: 5,
   sinceMessages: 12, sinceChars: 600, keepRows: 20, textCap: 1200, failMinutes: 10, ruleWaitMs: 8000, dropLimit: 3 }
@@ -53,16 +73,33 @@ export async function planSkill() {
   return { ...s, rules: { ...DEFAULTS, ...(s.rules || {}) } }
 }
 export const promptOf = (sk, name) => (isEn() && sk.prompts?.[`${name}-en`]) || sk.prompts?.[name] || ''
-// the room judge's question and option labels in the language of the turn (lib/roomRules.js); the bundled ones when no skill is given
-export function roomTexts(sk = null) {
-  const r = (sk || bundledSkill()).rules?.room || bundledSkill().rules?.room || {}
+// a prompt in a given language, the bundled one when a company's copy has none (the agent's tool description — tool.md, 2026-12-06 — came
+// after companies copied the skill)
+export function planPrompt(sk, name, lang = isEn() ? 'en' : 'ko') {
+  const b = bundledSkill().prompts || {}
+  const p = sk?.prompts || {}
+  return (lang === 'en' && (p[`${name}-en`] || b[`${name}-en`])) || p[name] || b[name] || ''
+}
+// the room judge's question and option labels in the language of the turn (lib/roomRules.js); the bundled ones when no skill is given.
+// Filled key by key from the bundled skill: a company's copy made before an option was added still asks it, in the bundled words, and never
+// with an empty label; what the company changed stays theirs. (room.now — the second question of 2026-12-05 — is gone: whether words are a
+// principle is the working agent's judgment now, lib/projectPrinciple.js; a company's copy that still has it is not read.)
+function textsOf(r = {}, b = {}) {
   const lang = isEn() ? 'en' : 'ko'
-  return { question: r.question?.[lang] || r.question?.ko || '', options: { ...(r.options?.ko || {}), ...(r.options?.[lang] || {}) } }
+  const pick = (x) => x?.[lang] || x?.ko || ''
+  const keys = [...new Set([...Object.keys(b.options?.ko || {}), ...Object.keys(r.options?.ko || {})])]
+  const options = Object.fromEntries(keys.map((k) => [k, r.options?.[lang]?.[k] || r.options?.ko?.[k] || b.options?.[lang]?.[k] || b.options?.ko?.[k] || '']))
+  return { question: pick(r.question) || pick(b.question), options }
+}
+export function roomTexts(sk = null) {
+  const base = bundledSkill().rules?.room || {}
+  const r = (sk || bundledSkill()).rules?.room || base
+  return textsOf(r, base)
 }
 
 // ---------- pure: the note's shape ----------
-export const emptyNote = () => ({ v: 1, intent: '', deliverables: [], tools: [], constraints: [], decisions: [] })
-export const isEmpty = (n) => !n || (!n.intent && !n.deliverables?.length && !n.tools?.length && !n.constraints?.length && !n.decisions?.length)
+export const emptyNote = () => ({ v: 1, intent: '', deliverables: [], tools: [], constraints: [], decisions: [], habits: [] })
+export const isEmpty = (n) => !n || (!n.intent && !n.deliverables?.length && !n.tools?.length && !n.constraints?.length && !n.decisions?.length && !n.habits?.length)
 // the registered names a tool's ref may be: the browser skills (lib/browserSkills.js) and any the caller adds (agent skills …)
 export const refSet = (extra = []) => new Set([...browserSkills().map((s) => s.name), ...extra.filter(Boolean)])
 // a browser skill's name as people know it (metadata.label in its SKILL.md), else its name
@@ -77,14 +114,39 @@ export function cut(list, max) {
   }
   return out
 }
-function items(v, [max, n]) {
+// a habit's own fields beside its text: the site it is about (as people name it), how it came, who approved or showed it, when, the task
+export function habitMeta(x) {
+  if (!x || typeof x !== 'object') return {}
+  const at = x.at && !Number.isNaN(Date.parse(x.at)) ? new Date(x.at).toISOString() : ''
+  const m = { site: clean(x.site, SITE_MAX), how: HABIT_HOW.includes(x.how) ? x.how : '', by: clean(x.by, 64), at, task: clean(x.task, 64) }
+  return Object.fromEntries(Object.entries(m).filter(([, v]) => v))
+}
+function items(v, [max, n], { meta = false } = {}) {
   const out = []
   for (const x of Array.isArray(v) ? v : []) {
     const text = clean(typeof x === 'string' ? x : x?.text, n)
-    if (!text || out.some((o) => same(o.text, text))) continue
-    out.push({ text, ...(x && typeof x === 'object' && x.pinned ? { pinned: true } : {}) })
+    // (a habit is its words and its site: the same words for another site are another habit)
+    if (!text || out.some((o) => same(o.text, text) && (!meta || same(o.site || '', clean(x?.site, SITE_MAX))))) continue
+    out.push({ text, ...(meta ? habitMeta(x) : {}), ...(x && typeof x === 'object' && x.pinned ? { pinned: true } : {}) })
   }
   return cut(out, max)
+}
+// the same habit: its words and its site
+export const sameHabit = (a, b) => same(a?.text, b?.text) && same(a?.site || '', b?.site || '')
+// the habits taken back: [{text, site?}], the newest last
+function offItems(v) {
+  const out = []
+  for (const x of Array.isArray(v) ? v : []) {
+    const h = { text: clean(x?.text, LISTS.habits[1]), ...(clean(x?.site, SITE_MAX) ? { site: clean(x?.site, SITE_MAX) } : {}) }
+    if (h.text && !out.some((o) => sameHabit(o, h))) out.push(h)
+  }
+  return out.slice(-OFF_MAX)
+}
+// After a person's change (an undo, the sheet): the habits that were there and are not now are taken back — kept so they are not learned
+// again — and one that is there again (they put it back) is no longer taken back
+export function offAfter(prev, next) {
+  const gone = (prev?.habits || []).filter((x) => !(next?.habits || []).some((y) => sameHabit(x, y))).map((x) => ({ text: x.text, ...(x.site ? { site: x.site } : {}) }))
+  return offItems([...(prev?.habitsOff || []), ...(next?.habitsOff || []), ...gone].filter((x) => !(next?.habits || []).some((y) => sameHabit(x, y))))
 }
 // any JSON → a note in shape (lengths, counts, kinds; a ref that is not a registered name is blanked — design §4.1)
 export function normalize(raw, { refs = null } = {}) {
@@ -104,7 +166,8 @@ export function normalize(raw, { refs = null } = {}) {
   }
   const out = { v: 1, intent: clean(j.intent, LIMITS.intent), ...(j.intentPinned && clean(j.intent, 1) ? { intentPinned: true } : {}),
     deliverables: items(j.deliverables, LISTS.deliverables), tools: cut(tools, LIMITS.tools),
-    constraints: items(j.constraints, LISTS.constraints), decisions: items(j.decisions, LISTS.decisions) }
+    constraints: items(j.constraints, LISTS.constraints), decisions: items(j.decisions, LISTS.decisions), habits: items(j.habits, LISTS.habits, { meta: true }),
+    habitsOff: offItems(j.habitsOff) }
   if (UUID.test(String(j.upTo || ''))) out.upTo = String(j.upTo)
   if (j.updatedAt) out.updatedAt = String(j.updatedAt)
   if (['person', 'assistant'].includes(j.editedBy)) out.editedBy = j.editedBy
@@ -118,14 +181,18 @@ export function fromModel(j) {
   for (const k of ['deliverables', 'tools', 'constraints', 'decisions']) {
     if (Array.isArray(rest[k])) rest[k] = rest[k].map((x) => (x && typeof x === 'object' ? (({ pinned: _p, ...r }) => r)(x) : x))
   }
+  // (the habits are never a model's: what the person approved or showed — addHabit)
+  delete rest.habits
+  delete rest.habitsOff
   return rest
 }
 // a key the model's answer left out is the plan's as it was — an answer with only the purpose does not empty the lists (review PR #105 #3)
 export const PLAN_KEYS = ['intent', 'deliverables', 'tools', 'constraints', 'decisions']
 export const keepMissing = (j, prev) => (prev ? Object.fromEntries(PLAN_KEYS.map((k) => [k, k in j ? j[k] : prev[k]])) : j)
 // how many items a change takes out of the plan, and how many the plan had
+// (what the plan's model writes: the habits are not counted — it never changes them)
 const countItems = (n) => (n ? (n.intent ? 1 : 0) + n.deliverables.length + n.tools.length + n.constraints.length + n.decisions.length : 0)
-const countRemoved = (d) => Object.values(d?.removed || {}).reduce((s, v) => s + v.length, 0) + (d?.intent && !d.intent.to ? 1 : 0)
+const countRemoved = (d) => [...MODEL_LISTS, 'tools'].reduce((s, k) => s + (d?.removed?.[k] || []).length, 0) + (d?.intent && !d.intent.to ? 1 : 0)
 // an update that would take many items out at once is not taken (a model rewriting from a short window, or a bad answer): never the way a
 // plan shrinks — the person removes, or 「되돌리기」
 export const dropsTooMuch = (prev, d, limit = DEFAULTS.dropLimit) => {
@@ -133,8 +200,8 @@ export const dropsTooMuch = (prev, d, limit = DEFAULTS.dropLimit) => {
   if (r >= limit && r * 2 > countItems(prev)) return true
   // (a small plan too: an answer that empties every list that had items the model may change — two or more taken out — is not taken
   // either; review PR #105 round 2: a 2-item plan could be wiped)
-  const unpinned = (n) => Object.keys(LISTS).reduce((x, k) => x + n[k].filter((i) => !i.pinned).length, 0) + n.tools.filter((t) => !t.pinned).length
-  return !!prev && r >= 2 && unpinned(prev) > 0 && Object.keys(LISTS).every((k) => (d?.removed?.[k] || []).length >= prev[k].filter((i) => !i.pinned).length)
+  const unpinned = (n) => MODEL_LISTS.reduce((x, k) => x + n[k].filter((i) => !i.pinned).length, 0) + n.tools.filter((t) => !t.pinned).length
+  return !!prev && r >= 2 && unpinned(prev) > 0 && MODEL_LISTS.every((k) => (d?.removed?.[k] || []).length >= prev[k].filter((i) => !i.pinned).length)
     && (d?.removed?.tools || []).length >= prev.tools.filter((t) => !t.pinned).length
 }
 
@@ -157,7 +224,10 @@ export function keepPinned(next, prev) {
   const out = { ...next }
   if (prev.intentPinned) Object.assign(out, { intent: prev.intent, intentPinned: true })
   else { out.intent = strip(out.intent); delete out.intentPinned }
-  for (const k of Object.keys(LISTS)) {
+  // (the habits go on as they were: the plan's model never writes them — addHabit)
+  out.habits = (prev.habits || []).map((x) => ({ ...x }))
+  out.habitsOff = (prev.habitsOff || []).map((x) => ({ ...x }))
+  for (const k of MODEL_LISTS) {
     const pins = (prev[k] || []).map((x, i) => ({ x, i })).filter(({ x }) => x.pinned)
     const list = (next[k] || []).map((x) => ({ text: strip(x.text) })).filter((x) => x.text && !pins.some(({ x: p }) => same(p.text, x.text)))
     for (const { x, i } of pins) list.splice(Math.min(i, list.length), 0, { text: x.text, pinned: true })
@@ -171,14 +241,20 @@ export function keepPinned(next, prev) {
   return out
 }
 
-// what changed between two notes → {intent?: {from, to}, added: {k: [...]}, removed: {k: [...]}} (tools by name, the rest by text)
+// what changed between two notes → {intent?: {from, to}, added: {k: [...]}, removed: {k: [...]}} (tools by name, habits by their words and
+// site — added as {text, site, …}, the rest by text)
+const sameIn = (k) => (k === 'habits' ? sameHabit : (x, y) => same(x.text, y.text))
+// an added item as a change keeps it: a habit whole (its site and where it came from), any other by its text (an older change's habit may be
+// its text alone — it meets that text on any site)
+const addedMatch = (k, t, x) => (k === 'habits' && t && typeof t === 'object' ? sameHabit(t, x) : same(typeof t === 'object' ? t?.text : t, x.text))
 export function diff(prev, next) {
   const a = prev || emptyNote(), b = next || emptyNote()
   const out = { added: {}, removed: {} }
   if (clean(a.intent, 999) !== clean(b.intent, 999)) out.intent = { from: a.intent || '', to: b.intent || '' }
   for (const k of Object.keys(LISTS)) {
-    const add = b[k].filter((x) => !a[k].some((y) => same(y.text, x.text))).map((x) => x.text)
-    const rem = a[k].filter((x) => !b[k].some((y) => same(y.text, x.text)))
+    const eq = sameIn(k)
+    const add = (b[k] || []).filter((x) => !(a[k] || []).some((y) => eq(y, x))).map((x) => (k === 'habits' ? { ...x } : x.text))
+    const rem = (a[k] || []).filter((x) => !(b[k] || []).some((y) => eq(y, x)))
     if (add.length) out.added[k] = add
     if (rem.length) out.removed[k] = rem
   }
@@ -195,8 +271,8 @@ export function undoOn(note, change) {
   const n = { ...normalize(note), upTo: note?.upTo }
   const d = change || {}
   for (const k of Object.keys(LISTS)) {
-    n[k] = n[k].filter((x) => !(d.added?.[k] || []).some((t) => same(t, x.text)))
-    for (const x of d.removed?.[k] || []) if (!n[k].some((y) => same(y.text, x.text))) n[k].push(x)
+    n[k] = n[k].filter((x) => !(d.added?.[k] || []).some((t) => addedMatch(k, t, x)))
+    for (const x of d.removed?.[k] || []) if (!n[k].some((y) => sameIn(k)(y, x))) n[k].push(x)
     n[k] = cut(n[k], LISTS[k][0])
   }
   n.tools = n.tools.filter((t) => !(d.added?.tools || []).some((u) => same(u.name, t.name) && u.how === t.how && u.ref === t.ref))
@@ -211,8 +287,11 @@ export function applyOn(note, change, { pin = false } = {}) {
   const n = { ...normalize(note), upTo: note?.upTo }
   const d = change || {}
   for (const k of Object.keys(LISTS)) {
-    n[k] = n[k].filter((x) => !(d.removed?.[k] || []).some((y) => same(y.text, x.text)))
-    for (const t of d.added?.[k] || []) if (!n[k].some((y) => same(y.text, t))) n[k].push({ text: t, ...(pin ? { pinned: true } : {}) })
+    n[k] = (n[k] || []).filter((x) => !(d.removed?.[k] || []).some((y) => sameIn(k)(y, x)))
+    for (const t of d.added?.[k] || []) {
+      const item = k === 'habits' && t && typeof t === 'object' ? { text: t.text, ...habitMeta(t) } : { text: typeof t === 'object' ? t?.text : t }
+      if (item.text && !n[k].some((y) => addedMatch(k, t, y))) n[k].push({ ...item, ...(pin ? { pinned: true } : {}) })
+    }
   }
   n.tools = n.tools.filter((t) => !(d.removed?.tools || []).some((u) => same(u.name, t.name)))
   for (const t of d.added?.tools || []) {
@@ -223,6 +302,28 @@ export function applyOn(note, change, { pin = false } = {}) {
   if (d.intent && same(n.intent, d.intent.from)) { n.intent = d.intent.to; if (pin && d.intent.to) n.intentPinned = true; else delete n.intentPinned }
   return n
 }
+// Where a habit the sheet sent came from — never what the sheet says of it (independent review 2026-12-04: any how · by · task could be sent):
+// the same habit there before (its words and site) keeps its own; one whose words or site the person changed keeps the one it was — the
+// habit there before with the same how · when · task, when that habit is no longer among the habits now (now: the whole list sent) and no
+// other line of the list took it already (taken) — confirmation review 2026-12-04: a new line copying an old one's when · how · task while
+// the old one stayed borrowed where it came from. Else it is the person's own, written now (by: set by editNote)
+export function provenance(x, before = [], now = [], taken = new Set()) {
+  const was = before.find((y) => sameHabit(y, x))
+  if (was) return { site: was.site, how: was.how, by: was.by, at: was.at, task: was.task }
+  const m = habitMeta(x)
+  const edited = m.at && m.how ? before.find((y) => !taken.has(y) && y.at && y.at === m.at && y.how === m.how && (y.task || '') === (m.task || '')
+    && !now.some((z) => sameHabit(z, y))) : null
+  if (edited) {
+    taken.add(edited)
+    return { site: clean(x.site, SITE_MAX) || edited.site, how: edited.how, by: edited.by, at: edited.at, task: edited.task }
+  }
+  return { site: clean(x?.site, SITE_MAX) }
+}
+// provenance for every habit of a list the sheet sent: an earlier habit lends where it came from to one line at most
+export function provenances(list = [], before = []) {
+  const taken = new Set()
+  return list.map((x) => provenance(x, before, list, taken))
+}
 // the person's own edit (PUT): what they changed or added is pinned; what they left as it was keeps its mark (design §4.2)
 export function markEdited(next, prev) {
   const p = prev || emptyNote()
@@ -230,7 +331,12 @@ export function markEdited(next, prev) {
   out.intentPinned = !!out.intent && (same(out.intent, p.intent) ? !!p.intentPinned : true)
   if (!out.intentPinned) delete out.intentPinned
   for (const k of Object.keys(LISTS)) {
-    out[k] = next[k].map((x) => { const was = p[k].find((y) => same(y.text, x.text)); return { text: x.text, ...((was ? was.pinned : true) ? { pinned: true } : {}) } })
+    // (a habit's site, how it came, who and when are the server's, not the sheet's: provenance)
+    const from = k === 'habits' ? provenances(next[k] || [], p.habits) : []
+    out[k] = (next[k] || []).map((x, i) => {
+      const was = (p[k] || []).find((y) => sameIn(k)(y, x))
+      return { text: x.text, ...(k === 'habits' ? habitMeta(from[i]) : {}), ...((was ? was.pinned : true) ? { pinned: true } : {}) }
+    })
   }
   out.tools = next.tools.map(({ pinned, ...t }) => {
     const was = p.tools.find((u) => same(u.name, t.name) && same(u.how, t.how) && u.ref === t.ref)
@@ -256,6 +362,10 @@ function rawText(n) {
   if (n.decisions.length) lines.push(`${L('정한 것', 'Decided')}:`, ...n.decisions.map((x) => `- ${x.text}`))
   return lines.join('\n')
 }
+// each habit as one line: 「<사이트> — <상황>이면 <무엇을> 한다」
+export const habitLines = (note) => (note?.habits || []).map((h) => `${h.site ? `${h.site} — ` : ''}${h.text}`)
+// the habits as a browser task keeps them (lib/browser.js projectHabits — habitsHere matches each one's site to the action's host)
+export const habitList = (note) => (note?.habits || []).map((h) => ({ site: h.site || '', text: h.text }))
 // Over the cap — only what a prompt gets (the stored plan is never cut: review PR #105 #2): the oldest unpinned decision goes first, then
 // the oldest unpinned constraint, then deliverables (design §4.1); then an unpinned tool's use is shortened and unpinned tools go, then an
 // unpinned purpose is shortened. A pinned item is never cut — the text may pass the cap for them (review PR #105 #10).
@@ -270,9 +380,13 @@ export function fit(note, cap = DEFAULTS.textCap) {
   if (over() && !n.intentPinned && n.intent.length > 100) n.intent = `${n.intent.slice(0, 99)}…`
   return n
 }
+// The plan's text for every prompt that reads it (agent, turn plan, room rules, local agents, a browser task's background and its intent
+// question's plan) — never its browser habits: those are lines a model wrote from what the person did on a site, read only by that site's
+// intent question (lib/browser.js habitsHere) and shown in the principles sheet (independent review 2026-12-04)
 export function noteText(note, { cap = DEFAULTS.textCap } = {}) {
-  if (!note || isEmpty(note)) return ''
-  return rawText(fit(note, cap))
+  const n = note ? { ...note, habits: [], habitsOff: [] } : note
+  if (!n || isEmpty(n)) return ''
+  return rawText(fit(n, cap))
 }
 // the browser skills the plan names as this project's tools (what the router may take as the expected handler)
 export const planSkills = (note) => (note?.tools || []).filter((t) => t.kind === 'browser_skill' && t.ref).map((t) => t.ref)
@@ -298,11 +412,13 @@ export async function saveNote(userId, threadId, note, { editedBy = 'assistant',
   if (gone.length) {
     const chips = await q(`update pro_messages set content = jsonb_set(content, '{planChange,gone}', 'true'::jsonb) where thread_id=$1 and kind='chip'
       and content->'planChange'->>'noteId' = any($2::text[]) returning *`, [threadId, gone.map((r) => String(r.id))])
-    for (const c of chips) emit(userId, 'message', c)
+    for (const c of chips) await toRoom(userId, threadId, 'message', c)
   }
-  emit(userId, 'projectNote', { threadId, id: m.id, note: n })
+  await toRoom(userId, threadId, 'projectNote', { threadId, id: m.id, note: n })
   return { id: m.id, note: n, at: m.created_at }
 }
+// a plan's news goes to everyone in the room (lib/store.js emitToRoom — the owner, and the members who read it)
+const toRoom = (userId, threadId, type, data) => emitToRoom(userId, threadId, type, data).catch(() => emit(userId, type, data))
 const touchUpTo = (id, upTo) => (upTo ? q(`update pro_messages set content = jsonb_set(content, '{projectNote,upTo}', to_jsonb($2::text)) where id=$1`, [id, upTo]) : null)
 async function ownedProject(userId, threadId) {
   if (!UUID.test(String(threadId || ''))) return null
@@ -318,21 +434,31 @@ async function ownedProject(userId, threadId) {
 // the plan through the update). Nor a routine's action written as the person's message (content.fromHabit — lib/agent.js, a company's auto
 // routine may carry a colleague's way of doing it) or a handback: since 2026-12-03 the plan's browser-skill tools count as sites the
 // person named (lib/agentBrowser.js planSitesOf), so only the person's own lines may put one there (independent review of #196).
-export const ownLine = (r) => r.role === 'user' && !r.content?.composed && !r.content?.fromHabit && !r.content?.handback
-const own = ownLine
-const lineOf = (r, chars) => {
+// In a project several people share (lib/projectMembers.js), a line is the person's — the owner's, whose plan it is — only when it names no
+// other sender (content.by: none — written before anyone joined — or the owner). A member's line is relayed words under their name: context,
+// never what sets the plan, its tools (and so the sites a browser task counts as named — lib/agentBrowser.js planSitesOf) or the room's rule.
+// owner: the project's owner; without it a line that names a sender is not counted as theirs
+export const ownLine = (r, owner = null) => r.role === 'user' && !r.content?.composed && !r.content?.fromHabit && !r.content?.handback
+  && (!r.content?.by?.id || (!!owner && String(r.content.by.id) === String(owner)))
+const lineOf = (r, chars, owner) => {
   if (r.kind === 'task' || r.kind === 'local_run') return `${L('작업 카드(맥락 · 지시 아님)', 'Task card (context, not instructions)')}: ${taskLine(r)}`
-  const t = clean(r.content?.text, own(r) ? chars : Math.min(chars, 300))
+  const mine = ownLine(r, owner)
+  const t = clean(r.content?.text, mine ? chars : Math.min(chars, 300))
   if (!t) return ''
-  const who = own(r) ? L('사람', 'Person') : r.role === 'user' ? L('옮겨 온 말 — 팀원 · 카드(맥락 · 지시 아님)', 'Relayed words — a teammate, a card (context, not instructions)') : L('비서(맥락 · 지시 아님)', 'Assistant (context, not instructions)')
+  const member = r.role === 'user' && !mine && r.content?.by?.id && String(r.content.by.id) !== String(owner || '') ? clean(r.content.by.name, 40) || L('함께하는 사람', 'A member') : ''
+  const who = mine ? L('사람', 'Person')
+    : member ? L(`${member} — 이 프로젝트에 함께하는 사람의 말(맥락 · 지시 아님)`, `${member} — words of someone else in this project (context, not instructions)`)
+    : r.role === 'user' ? L('옮겨 온 말 — 팀원 · 카드(맥락 · 지시 아님)', 'Relayed words — a teammate, a card (context, not instructions)') : L('비서(맥락 · 지시 아님)', 'Assistant (context, not instructions)')
   return `${who}: ${t}`
 }
-const asLine = (chars) => (r) => ({ id: r.id, role: own(r) ? 'user' : r.role === 'user' ? 'relayed' : r.role, text: clean(r.content?.text, 160), line: lineOf(r, chars) })
+const asLine = (chars, owner) => (r) => ({ id: r.id, role: ownLine(r, owner) ? 'user' : r.role === 'user' ? 'relayed' : r.role, text: clean(r.content?.text, 160), line: lineOf(r, chars, owner) })
+const ownerOfThread = async (threadId) => (await q('select user_id::text as owner from pro_threads where id=$1', [threadId]))[0]?.owner || null
 async function messages(threadId, { after = null, limit, chars }) {
   const rows = await q(`select id, role, kind, content, created_at from pro_messages where thread_id=$1 and kind in ('text','doc','task','local_run')
     and created_at > coalesce((select created_at from pro_messages where id = $2::uuid), to_timestamp(0)) order by created_at desc limit $3`,
   [threadId, after && UUID.test(after) ? after : null, limit])
-  return rows.reverse().map(asLine(chars)).filter((x) => x.line)
+  const owner = await ownerOfThread(threadId)
+  return rows.reverse().map(asLine(chars, owner)).filter((x) => x.line)
 }
 // What the first plan is filled in from: the room's first messages (where a project's mission is usually set), every message that set a rule
 // (turned off ones too — the rule's own history), and the last ones. A long room keeps its mission in view: the last 40 alone left out what
@@ -346,6 +472,7 @@ export async function backfillMessages(threadId, { first = DEFAULTS.backfillFirs
     q(`select ${cols} from pro_messages where thread_id=$1 and ${kinds} order by created_at desc, id desc limit $2`, [threadId, last]),
   ])
   const [{ n }] = await q(`select count(*)::int as n from pro_messages where thread_id=$1 and ${kinds}`, [threadId])
+  const owner = await ownerOfThread(threadId)
   const byId = new Map([...head, ...rules, ...tail].map((r) => [r.id, r]))
   const rows = [...byId.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
   const out = []
@@ -357,14 +484,16 @@ export async function backfillMessages(threadId, { first = DEFAULTS.backfillFirs
       out.push({ id: null, line: L(`(… 중간의 메시지 ${n - byId.size}개는 생략 …)`, `(… ${n - byId.size} messages in between left out …)`) })
       gapSaid = true
     }
-    const x = asLine(chars)(r)
+    const x = asLine(chars, owner)(r)
     if (x.line) out.push(r.content?.roomRule ? { ...x, line: `${x.line} ${L('[이 메시지가 방의 규칙을 정함', '[this message set the room\'s rule')}${r.content.roomRule.off ? L(' · 지금은 꺼짐', ' · now off') : ''}]` } : x)
   }
   return out
 }
 const lastMessageId = async (threadId) => (await q(`select id from pro_messages where thread_id=$1 and kind in ('text','doc','task','local_run') order by created_at desc limit 1`, [threadId]))[0]?.id || null
 export async function turnsSince(threadId, upTo) {
+  // (the owner's own lines only — a member's lines in a shared project do not bring the plan's rewrite nearer: ownLine)
   const [{ n }] = await q(`select count(*)::int as n from pro_messages where thread_id=$1 and role='user' and kind='text' and coalesce(content->>'composed', '') = ''
+    and coalesce(content->'by'->>'id', (select user_id::text from pro_threads where id=$1)) = (select user_id::text from pro_threads where id=$1)
     and created_at > coalesce((select created_at from pro_messages where id = $2::uuid), to_timestamp(0))`, [threadId, upTo && UUID.test(upTo) ? upTo : null])
   return n
 }
@@ -391,11 +520,11 @@ function serial(threadId, fn) {
 }
 
 // the chip that says what changed, with 「되돌리기」 · 「원칙 보기」 (Message.vue planChange) — people's words: 「원칙」
-const itemText = (k, x) => (k === 'tools' ? `${x.name}${x.how ? ` — ${x.how}` : ''}` : String(x))
+const itemText = (k, x) => (k === 'tools' ? `${x.name}${x.how ? ` — ${x.how}` : ''}` : k === 'habits' && x && typeof x === 'object' ? `${x.site ? `${x.site} — ` : ''}${x.text}` : String(x))
 export function changeText(d, { backfill = false, edit = false } = {}) {
   if (backfill) return L(`프로젝트 원칙을 채웠어요${d?.intent?.to ? `: ${clean(d.intent.to, 80)}` : ''}`, `Filled in the project principles${d?.intent?.to ? `: ${clean(d.intent.to, 80)}` : ''}`)
   const added = Object.entries(d.added || {}).flatMap(([k, v]) => v.map((x) => itemText(k, x)))
-  const removed = Object.entries(d.removed || {}).flatMap(([k, v]) => v.map((x) => itemText(k, k === 'tools' ? x : x.text)))
+  const removed = Object.entries(d.removed || {}).flatMap(([k, v]) => v.map((x) => itemText(k, k === 'tools' || k === 'habits' ? x : x.text)))
   const more = (n) => (n > 1 ? L(` 외 ${n - 1}개`, ` and ${n - 1} more`) : '')
   if (edit) {
     const what = added[0] || d.intent?.to || removed[0] || ''
@@ -415,11 +544,12 @@ export function changeOf(d, { kind, by, from = null, prevId = null, of = null, t
     ...(from?.messageId ? { from: { messageId: from.messageId, text: clean(from.text, 160) } } : {}), ...(of ? { of } : {}),
     intent: d.intent || null, added: d.added || {}, removed: d.removed || {} }
 }
-async function postChange(userId, threadId, saved, prevId, d, { backfill = false } = {}) {
-  const text = changeText(d, { backfill })
+// text: the chip's own words (a habit's — addHabit); habit: the chip says a habit was kept
+async function postChange(userId, threadId, saved, prevId, d, { backfill = false, text: said = '', habit = false } = {}) {
+  const text = said || changeText(d, { backfill })
   if (!text) return null
   return addMessage(userId, threadId, 'agent', 'chip', { icon: 'check', text, planChange: { noteId: saved.id, prevId: prevId || null, ...(backfill ? { backfill: true } : {}),
-    intent: d.intent || null, added: d.added, removed: d.removed } })
+    ...(habit ? { habit: true } : {}), intent: d.intent || null, added: d.added, removed: d.removed } })
 }
 
 // ---------- the model writes the note ----------
@@ -478,9 +608,11 @@ export async function backfill({ user, threadId, call } = {}) {
 }
 // 고치기 — the current note and the messages since. reason: what just happened (a rule set: the update is awaited before it is written down)
 // from: the message that asked for it ({messageId, text} — a rule set); else the person's last message the update read
+// keep: lists the update leaves as they are — after a turn, 지킬 것 · 정한 것 (afterTurn: a principle goes in only when the working agent judged the
+// words were meant as one — lib/projectPrinciple.js; never because a later rewrite read a request as a condition. 2026-12-06)
 // The model writes outside the room's lane; in it, the change is put onto the note as it is then (a sheet save, 계획에 넣기 or a revert that
 // came meanwhile is kept — only what the model changed goes on). An answer that takes many items out at once is not taken.
-export async function update({ user, threadId, reason = '', from = null, call } = {}) {
+export async function update({ user, threadId, reason = '', from = null, keep = [], call } = {}) {
   if (!(await ownedProject(user.id, threadId))) return null
   const cur = await noteRow(user.id, threadId)
   if (!cur) return null
@@ -488,6 +620,7 @@ export async function update({ user, threadId, reason = '', from = null, call } 
   const d = await draftNote({ user, threadId, mode: 'update', prev: cur.note, reason, call }).catch((e) => { console.warn('[project-plan] update', e.message); return null })
   if (!d) { failedNow('update', threadId); return cur }
   recovered('update', threadId)
+  for (const k of keep) if (Object.prototype.hasOwnProperty.call(LISTS, k)) d.note[k] = normalize(cur.note)[k]
   const change0 = diff(cur.note, d.note)
   if (dropsTooMuch(cur.note, change0)) {
     console.warn(`[project-plan] update thread=${String(threadId).slice(0, 8)} would take ${countRemoved(change0)} of ${countItems(cur.note)} items out — not taken`)
@@ -541,14 +674,17 @@ export async function ensureNote({ user, threadId, waitMs = null, call } = {}) {
 export async function recentLines(threadId, { limit = 12, chars = 300 } = {}) {
   return (await messages(threadId, { limit, chars })).map((m) => m.line)
 }
-// A project turn ended: the note is rewritten when the front step said the message is one to keep (memory), or every few turns (design §4.2)
+// A project turn ended: the note is rewritten when the front step said the message is one to keep (memory), or every few turns (design §4.2) —
+// its purpose, what it makes and its tools; 지킬 것 · 정한 것 stay as they are (keep — 2026-12-06: a request read later as a condition went into
+// the principles; those come from the working agent's judgment in the turn, the room's judgment beside a browser task, or the person's edit)
+export const AFTER_TURN_KEEPS = ['constraints', 'decisions']
 export async function afterTurn({ user, threadId, memory = false, call } = {}) {
   const cur = await noteRow(user.id, threadId).catch(() => null)
   if (!cur) return null
   if (failing('update', threadId)) return null
   const sk = await planSkill()
   if (!memory && await turnsSince(threadId, cur.note.upTo) < sk.rules.everyTurns) return null
-  return update({ user, threadId, call })
+  return update({ user, threadId, keep: AFTER_TURN_KEEPS, call })
 }
 
 // 계획에 넣기 — the room judge picked plan: the words become one item of 지킬 것 or 정한 것, pinned (the person said it).
@@ -573,7 +709,26 @@ export async function addFromMessage({ user, threadId, text, fromId = null, call
   const m = /^([cd])(\d{1,2})$/.exec(String(j?.replaces || '').trim())
   const key = m ? (m[1] === 'c' ? 'constraints' : 'decisions') : null
   const replaced = m ? base0[key][Number(m[2]) - 1]?.text || null : null
-  const from = fromId ? { messageId: fromId, text } : null
+  return putItem({ userId: user.id, threadId, item, to, replaced, key, from: fromId ? { messageId: fromId, text } : null })
+}
+// 원칙에 넣기 by the working agent (lib/projectPrinciple.js — its tool, read back from the turn's stream): the sentence the agent wrote, into
+// 지킬 것 or 정한 것, pinned (the person's words, judged meant as a principle). No model call here — the agent already wrote it.
+// from: the person's message the turn answers ({messageId, text}). replaces: the words of the item it takes the place of (in either list — the
+// agent read them in 「[프로젝트 원칙(계획)]」; none there: added). → as addFromMessage
+export async function addPrinciple({ user, threadId, text, to = 'constraints', replaces = null, from = null } = {}) {
+  if (!(await ownedProject(user.id, threadId))) return null
+  const list = to === 'decisions' ? 'decisions' : 'constraints'
+  const item = clean(text, LISTS[list][1])
+  if (!item) return null
+  const base = replaces ? (await noteRow(user.id, threadId))?.note || emptyNote() : null
+  const key = base ? ['constraints', 'decisions'].find((k) => base[k].some((x) => same(x.text, replaces))) || null : null
+  return putItem({ userId: user.id, threadId, item, to: list, replaced: key ? String(replaces) : null, key,
+    from: from?.messageId ? { messageId: from.messageId, text: String(from.text || '') } : null })
+}
+// one item into the note, in the room's lane: in place of the item it replaces, or added (pinned); the same item there → already; that list
+// full of pinned items → full (nothing dropped). → {saved, chip, item, to} · {already} · {full}
+function putItem({ userId, threadId, item, to, replaced = null, key = null, from = null }) {
+  const user = { id: userId }
   return serial(threadId, async () => {
     const cur = await noteRow(user.id, threadId)
     const base = cur?.note || emptyNote()
@@ -616,10 +771,50 @@ export async function replaceItem(userId, threadId, messageId, index) {
     const saved = await saveNote(userId, threadId, next, { editedBy: 'person', upTo: cur?.note.upTo || await lastMessageId(threadId),
       change: changeOf(change, { kind: 'add', by: 'person', from: pf.from || null, prevId: cur?.id || null }) })
     const [m] = await q(`update pro_messages set content = jsonb_set(content, '{planFull,state}', '"replaced"'::jsonb) where id=$1 returning *`, [msg.id])
-    if (m) emit(userId, 'message', m)
+    if (m) await toRoom(userId, threadId, 'message', m)
     const chip = await postChange(userId, threadId, saved, cur?.id || null, change)
     return { note: saved.note, id: saved.id, chip, message: m }
   })
+}
+
+// 브라우저 습관 넣기 (M-1204-12) — what the person approved on a browser task's card or showed by their own hand, as one line the front model
+// wrote (lib/browserHabits.js): a habit of the project's, with its site, how it came, who and when. Only in the person's own project; the
+// same line on the same site is not put in twice; over the cap the oldest the person did not pin goes. The room gets the chip
+// 「프로젝트 원칙에 습관으로 남겼어요: … · 되돌리기 · 원칙 보기」 (its 되돌리기 takes the line out again — undoChange).
+// A line the person took back (undid, or took out in the sheet) on that site is not put in again (habitsOff) — until they put it back.
+// → {saved, chip, item} · {already, item} · {undone, item} (taken back before) · {full, item} (every habit is pinned) · null (not this
+// person's project, or no line)
+export async function addHabit({ userId, threadId, text, site = '', how = 'approved', by = null, taskId = null } = {}) {
+  if (!(await ownedProject(userId, threadId))) return null
+  const item = { text: clean(text, LISTS.habits[1]), ...habitMeta({ site, how, by: by || userId, at: new Date().toISOString(), task: taskId }) }
+  if (!item.text) return null
+  return serial(threadId, async () => {
+    const cur = await noteRow(userId, threadId)
+    const base = cur?.note || emptyNote()
+    if (base.habits.some((x) => sameHabit(x, item))) return { already: true, item }
+    if ((base.habitsOff || []).some((x) => sameHabit(x, item))) return { undone: true, item }
+    // (every habit there pinned by the person and the list at its count: none of theirs goes for one the AI kept)
+    if (base.habits.length >= LISTS.habits[0] && base.habits.every((x) => x.pinned)) return { full: true, item }
+    const next = normalize(base)
+    next.habits = cut([...next.habits, item], LISTS.habits[0])
+    const change = diff(base, next)
+    if (!changed(change)) return { already: true, item }
+    const line = habitLines({ habits: [item] })[0]
+    const text2 = L(`프로젝트 원칙에 습관으로 남겼어요: ${clean(line, 110)}`, `Kept as a habit in the project principles: ${clean(line, 110)}`)
+    const saved = await saveNote(userId, threadId, next, { editedBy: 'assistant', upTo: cur?.note.upTo || await lastMessageId(threadId),
+      change: changeOf(change, { kind: 'habit', by: 'assistant', prevId: cur?.id || null, text: text2 }) })
+    const chip = await postChange(userId, threadId, saved, cur?.id || null, change, { text: text2, habit: true })
+    console.log(`[project-plan] habit thread=${String(threadId).slice(0, 8)} ${item.how || '-'} ${item.text.length}ch${Object.keys(change.removed).length ? ' (the oldest went)' : ''}`)
+    return { saved, chip, item }
+  })
+}
+
+// The project's habits for a browser task's end (lib/browserHabits.js learnHabits — asked before any model is): one line each, and the lines
+// the person took back. null — not this person's own project
+export async function habitsFor(userId, threadId) {
+  if (!(await ownedProject(userId, threadId))) return null
+  const n = (await noteRow(userId, threadId))?.note || emptyNote()
+  return { habits: habitLines(n), off: habitLines({ habits: n.habitsOff || [] }) }
 }
 
 // ---------- the person ----------
@@ -633,11 +828,34 @@ export async function historyOf(threadId, limit = DEFAULTS.keepRows) {
       from: c?.from || null, of: c?.of || null, reverted: !!c?.reverted, current: i === 0, revertable: !!c && c.kind !== 'revert' && !c.reverted }
   })
 }
+// The sites the sheet offers for a habit: each browser skill's exact hosts — a habit is for one host (lib/browser.js habitHost) — never a
+// sign-in host (any skill's metadata.sign_in, this app's sign-in places): confirmation review 2026-12-04 — 「Google 로그인」 was offered.
+// [{ host, label }] (label: the skill's name people know)
+export function habitSites() {
+  const skills = browserSkills()
+  const signIn = new Set(skills.flatMap((k) => hostsOf(k.signIn)))
+  const out = []
+  for (const k of skills) {
+    for (const host of k.hosts || []) {
+      if (signIn.has(host) || onPlaces(`https://${host}/`, signInPlaces()) || out.some((o) => o.host === host)) continue
+      out.push({ host, label: k.label || k.name })
+    }
+  }
+  return out
+}
 export async function getNote(userId, threadId) {
-  if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
-  const row = await noteRow(userId, threadId)
-  return { note: row?.note || emptyNote(), id: row?.id || null, at: row?.at || null, skills: browserSkills().map((s) => ({ name: s.name, label: s.label || s.name })),
-    history: await historyOf(threadId) }
+  // (a member of a project shared with them reads the same plan — the owner's — without editing it: lib/projectMembers.js)
+  let owner = userId
+  let readOnly = false
+  if (!(await ownedProject(userId, threadId))) {
+    const t = await import('./projectMembers.js').then((PM) => PM.projectFor(userId, threadId)).catch(() => null)
+    if (!t?.member || t.kind !== 'project') throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
+    owner = String(t.user_id)
+    readOnly = true
+  }
+  const row = await noteRow(owner, threadId)
+  return { note: row?.note || emptyNote(), id: row?.id || null, at: row?.at || null, skills: browserSkills().map((s) => ({ name: s.name, label: s.label || s.name })), habitSites: habitSites(),
+    history: await historyOf(threadId), ...(readOnly ? { readOnly: true } : {}) }
 }
 export async function editNote(userId, threadId, body) {
   if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
@@ -646,7 +864,12 @@ export async function editNote(userId, threadId, body) {
   const baseId = UUID.test(String(body?.baseId || '')) ? String(body.baseId) : null
   return serial(threadId, async () => {
     const cur = await noteRow(userId, threadId)
-    const draft = normalize(body?.note || body)
+    const src = body?.note || body || {}
+    const draft = normalize(src)
+    // (what was taken back is the server's own record: never the sheet's)
+    draft.habitsOff = []
+    // (a sheet that does not send the habits — an older screen — leaves them as they are; one that sends them changes them as the person did)
+    if (!Object.prototype.hasOwnProperty.call(src, 'habits')) draft.habits = (cur?.note.habits || []).map((x) => ({ ...x }))
     let next = markEdited(draft, cur?.note)
     let merged = false
     let conflict = null
@@ -662,6 +885,9 @@ export async function editNote(userId, threadId, body) {
       }
       const mine = diff(base, draft)
       next = applyOn(cur.note, mine, { pin: true })
+      // (a habit keeps where it came from — the server's, never the sheet's: provenance)
+      const from = provenances(next.habits, cur.note.habits)
+      next.habits = next.habits.map((x, i) => ({ text: x.text, ...habitMeta(from[i]), ...(x.pinned ? { pinned: true } : {}) }))
       // (round 2) the purpose changed in the sheet and meanwhile elsewhere: the sheet's is not put over it silently — the rest is saved and
       // the conflict is said, with both purposes (the person writes it again on the plan as it is now)
       if (mine.intent && !same(cur.note.intent, base.intent) && !same(cur.note.intent, mine.intent.to)) conflict = { intent: { mine: mine.intent.to, now: cur.note.intent } }
@@ -669,12 +895,17 @@ export async function editNote(userId, threadId, body) {
       // was added — the save is refused with the list named, the sheet keeps the edit (the person takes one out and saves again)
       for (const k of Object.keys(LISTS)) {
         if (next[k].length > LISTS[k][0] && next[k].every((x) => x.pinned)) {
-          const what = { constraints: L('지킬 것', 'Keep to'), decisions: L('정한 것', 'Decided'), deliverables: L('만들 것', 'Deliverables') }[k]
+          const what = { constraints: L('지킬 것', 'Keep to'), decisions: L('정한 것', 'Decided'), deliverables: L('만들 것', 'Deliverables'), habits: L('브라우저 습관', 'Browser habits') }[k]
           throw Object.assign(fail(409, L(`그사이 「${what}」이 고정 항목으로 가득 차서 저장하지 못했어요(${LISTS[k][0]}개). 하나를 빼고 다시 저장해 주세요.`, `Meanwhile "${what}" filled up with pinned items (${LISTS[k][0]}). Take one out and save again.`)), { code: 'full', list: k })
         }
       }
       merged = true
     }
+    // (a habit the person wrote in the sheet themselves: who and when — as one the AI kept says whose approval it came from; how it came is
+    // none — the person wrote it)
+    next.habits = (next.habits || []).map((x) => (x.by ? x : { ...x, by: String(userId).slice(0, 64), at: x.at || new Date().toISOString() }))
+    // (what they took out is not learned again, what they put back is no longer taken back — offAfter)
+    next.habitsOff = offAfter(cur?.note, next)
     const d = diff(cur?.note, next)
     // (nothing changed: no new row — the history only holds changes)
     if (cur && !changed(d)) return { note: cur.note, id: cur.id, at: cur.at, merged, conflict, history: await historyOf(threadId) }
@@ -700,6 +931,8 @@ export async function revertChange(userId, threadId, noteId) {
       const [prev] = ch.prevId ? await q(`select content from pro_messages where id=$1 and kind='note'`, [ch.prevId]) : []
       next = prev ? normalize(prev.content.projectNote) : undoOn(cur.note, ch)
     } else next = undoOn(cur?.note || emptyNote(), ch)
+    // (a habit this takes out is taken back: not learned again on its site — offAfter; one it brings back is no longer taken back)
+    next.habitsOff = offAfter(cur?.note, next)
     const d = diff(cur?.note, next)
     // (the messages that change read stay read: the next update does not put back what was just taken out — cur's upTo)
     const saved = changed(d) || !cur ? await saveNote(userId, threadId, next, { editedBy: 'person', upTo: cur?.note.upTo,
@@ -707,8 +940,8 @@ export async function revertChange(userId, threadId, noteId) {
     await q(`update pro_messages set content = jsonb_set(content, '{projectNote,change,reverted}', 'true'::jsonb) where id=$1`, [row.id])
     const chips = await q(`update pro_messages set content = jsonb_set(content, '{planChange,undone}', 'true'::jsonb) where thread_id=$1 and kind='chip'
       and content->'planChange'->>'noteId' = $2 returning *`, [threadId, row.id])
-    for (const c of chips) emit(userId, 'message', c)
-    if (saved === cur) emit(userId, 'projectNote', { threadId, id: cur.id, note: cur.note })
+    for (const c of chips) await toRoom(userId, threadId, 'message', c)
+    if (saved === cur) await toRoom(userId, threadId, 'projectNote', { threadId, id: cur.id, note: cur.note })
     return { note: saved.note, id: saved.id, chip: chips[0] || null, history: await historyOf(threadId) }
   })
 }
@@ -720,6 +953,54 @@ export async function undoChange(userId, threadId, chipId) {
   if (!chip) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
   if (chip.content.planChange.undone) throw fail(409, L('이미 되돌렸어요.', 'Already undone.'))
   return revertChange(userId, threadId, chip.content.planChange.noteId)
+}
+
+// a web address without its query or fragment (a signed one's signature is never kept — as lib/craftLive.js openDocOf keeps it), or null
+const webAddress = (u) => {
+  try { const x = new URL(String(u || '')); return x.protocol === 'http:' || x.protocol === 'https:' ? `${x.origin}${x.pathname}`.slice(0, 500) : null } catch { return null }
+}
+// 「지금 반영하기」 (2026-12-05 녹화 — open-doc-request-is-task): words that went only into the principles, in a room where there was something to
+// apply them to (the document open on the page when they were sent, or an output of the last days — lib/agent.js), get a button on their chip.
+// The chip keeps it: content.planChange.apply {state: offered | applied, said: the person's message, doc: that document (no signed query)}.
+// → the chip as it is now, or null (not a plan chip of this room)
+export async function offerApply(userId, threadId, chipId, { said, doc = null } = {}) {
+  if (!UUID.test(String(chipId || '')) || !UUID.test(String(said || ''))) return null
+  const keep = doc?.file ? { file: clean(doc.file, 200), ...(doc.editor ? { editor: String(doc.editor).slice(0, 20) } : {}), ...(UUID.test(String(doc.msgId || '')) ? { msgId: String(doc.msgId) } : {}),
+    ...(webAddress(doc.url) ? { url: webAddress(doc.url) } : {}) } : null
+  const [chip] = await q(`update pro_messages m set content = jsonb_set(m.content, '{planChange,apply}', $3::jsonb) from pro_threads t
+    where m.id=$1 and m.thread_id=$2 and t.id = m.thread_id and t.user_id=$4 and m.kind='chip' and jsonb_typeof(m.content->'planChange') = 'object'
+    returning m.*`, [chipId, threadId, JSON.stringify({ state: 'offered', said: String(said), ...(keep ? { doc: keep } : {}) }), userId])
+  if (chip) emit(userId, 'message', chip)
+  return chip || null
+}
+// The button pressed: the chip is taken once — only a chip still offered turns applied, in one update, so two presses (on two servers too)
+// start one run. → { chip, said: the person's words, doc } · 404 (not this person's project, no such chip, no button on it) · 409 (pressed)
+export async function claimApply(userId, threadId, chipId) {
+  if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
+  if (!UUID.test(String(chipId || ''))) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
+  const [chip] = await q(`update pro_messages set content = jsonb_set(jsonb_set(content, '{planChange,apply,state}', '"applied"'::jsonb), '{planChange,apply,at}', to_jsonb(now()))
+    where id=$1 and thread_id=$2 and kind='chip' and content->'planChange'->'apply'->>'state' = 'offered' returning *`, [chipId, threadId])
+  if (!chip) {
+    const [was] = await q(`select content from pro_messages where id=$1 and thread_id=$2 and kind='chip' and jsonb_typeof(content->'planChange') = 'object'`, [chipId, threadId])
+    if (was?.content?.planChange?.apply?.state === 'applied') throw fail(409, L('이미 반영을 시작했어요.', 'Already started.'))
+    throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
+  }
+  const ap = chip.content.planChange.apply
+  const [m] = await q(`select content from pro_messages where id=$1 and thread_id=$2 and role='user'`, [ap.said, threadId])
+  const said = String(m?.content?.text || '').trim()
+  if (!said) {
+    await releaseApply(userId, threadId, chipId)
+    throw fail(404, L('보낸 메시지를 찾지 못했어요.', "The message it came from couldn't be found."))
+  }
+  emit(userId, 'message', chip)
+  return { chip, said, doc: ap.doc || null }
+}
+// the run could not start: the button comes back (the same request — a server that died meanwhile leaves it pressed, as any turn it held)
+export async function releaseApply(userId, threadId, chipId) {
+  const [chip] = await q(`update pro_messages set content = jsonb_set(content, '{planChange,apply,state}', '"offered"'::jsonb)
+    where id=$1 and thread_id=$2 and kind='chip' and content->'planChange'->'apply'->>'state' = 'applied' returning *`, [chipId, threadId]).catch(() => [])
+  if (chip) emit(userId, 'message', chip)
+  return chip || null
 }
 
 // tests: lanes and backfills in flight

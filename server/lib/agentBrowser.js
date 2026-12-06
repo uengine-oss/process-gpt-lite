@@ -125,7 +125,7 @@ export const PENDING_MS = () => Math.max(60_000, Number(process.env.PRO_BROWSER_
 // knows of. 2026-11-29 production: Lite runs as one pod that is replaced on every image update (strategy Recreate: 14:17 · 14:18 · 14:22
 // KST that afternoon), and the agent service goes on with a run after Lite's stream is gone (its run outlives the request), so a browser
 // task the run asked for after a restart found no turn here and only read — in a room where the person had just asked for it in words.
-// Only a thread of this person's, and the newest message of theirs there that is tagged with that conversation (a project's sub-topic —
+// Only a message this person wrote (in a project shared with others the line's writer — content.by — else the room's owner), the newest of theirs there that is tagged with that conversation (a project's sub-topic —
 // lib/projectTopics.js tagMessage — or a message sent inside one) and that reached the agent — one still waiting its place (queued) or
 // dropped when Lite started again never did, so a run left over from an earlier request is never taken to answer it. That message counts
 // only when Lite marked it as the person's own typed words (content.typed — lib/agent.js: not one Lite composed — a teammate's words, a
@@ -138,7 +138,7 @@ export async function pendingRequest(userId, threadId, conv, { within = PENDING_
   if (!userId || !threadId || !conv) return { why: 'no conversation' }
   const [m] = await q(`select m.id, m.content, m.created_at > now() - ($3::float8 * interval '1 millisecond') as recent from pro_messages m
                         join pro_threads t on t.id=m.thread_id
-                        where m.thread_id=$1 and t.user_id::text=$4 and m.role='user' and m.kind='text'
+                        where m.thread_id=$1 and coalesce(m.content->'by'->>'id', t.user_id::text)=$4 and m.role='user' and m.kind='text'
                           and (m.content->>'conv'=$2 or m.content->'context'->>'conversationId'=$2)
                           and not (m.content ? 'queued') and not (m.content ? 'dropped')
                         order by m.created_at desc limit 1`, [threadId, String(conv), within, String(userId)])
@@ -228,11 +228,16 @@ export const attendedBy = (turn) => !notAttended(turn)
 // shown for this request → { text (both — context for the browser's model), plan (the project's plan alone: what the person keeps, for the
 // effect gate's intent question — the steps were written by the front model for this turn, and are not theirs: independent review
 // 2026-12-04) }
+// …and habits (their project's browser habits, each with its site — lib/projectNote.js habitList: what they approved or showed on an earlier
+// task; only the intent question reads them, for the action's site, by_habit — 2026-12-04, M-1204-12). Neither the plan nor the text for the
+// browser's model holds them (noteText — independent review 2026-12-04).
 async function backgroundOf(userId, threadId, view) {
   const PN = await import('./projectNote.js')
-  const project = await PN.noteRow(userId, threadId).then((r) => PN.noteText(r?.note), () => '')
+  const note = await PN.noteRow(userId, threadId).then((r) => r?.note || null, () => null)
+  const project = note ? PN.noteText(note) : ''
   const steps = (view?.plan?.steps || []).map((s, i) => `${i + 1}. ${s.text || s}`).join('\n')
-  return { text: [project, steps ? `${L('이 요청에서 사람에게 보여 준 계획', 'The plan the person was shown for this request')}:\n${steps}` : ''].filter(Boolean).join('\n\n'), plan: String(project || '') }
+  return { text: [project, steps ? `${L('이 요청에서 사람에게 보여 준 계획', 'The plan the person was shown for this request')}:\n${steps}` : ''].filter(Boolean).join('\n\n'),
+    plan: project, habits: note ? PN.habitList(note) : [] }
 }
 
 // ---------- the tasks the agent asked for ----------
@@ -299,7 +304,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   starting.set(uid, (starting.get(uid) || 0) + 1)
   let counted = true
   const uncount = () => { if (!counted) return; counted = false; const n = (starting.get(uid) || 1) - 1; if (n > 0) starting.set(uid, n); else starting.delete(uid) }
-  const { text: background, plan: projectPlan } = person ? await backgroundOf(user.id, who.threadId, view).catch(() => ({ text: '', plan: '' })) : { text: '', plan: '' }
+  const { text: background, plan: projectPlan, habits: projectHabits } = person ? await backgroundOf(user.id, who.threadId, view).catch(() => ({ text: '', plan: '', habits: [] })) : { text: '', plan: '', habits: [] }
   // this person's own standing rule for this room (lib/roomRules.js — kept on the room's notice message, with their words as they said them:
   // roomRule.said). 2026-12-02 production (phone recording 05:54): a room whose rule says 「앞으로 이 방에 올리는 링크는 NotebookLM 으로
   // 슬라이드 만들어 줘」 got a link alone; the agent started a browser task for NotebookLM, which only read — the link names no site — and the
@@ -424,7 +429,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     // the person's own: their words from the turn (never the goal the agent wrote) set what it may do; questions go to their card, and
     // paying, sending or sharing, and what cannot be undone wait for their approval (lib/browser.js effect gate, lib/browserApprovals.js)
     ? { userId: user.id, threadId: who.threadId, goal, startUrl, skill: sk?.name, own: true, unattended: false, said: words, ...(confined ? { confined } : {}),
-      queue: { asked: said, default: 'after' }, background, projectPlan, sites: workSites, saidOwn: [said], ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
+      queue: { asked: said, default: 'after' }, background, projectPlan, projectHabits, sites: workSites, saidOwn: [said], ...(given.length ? { files: given } : {}), ...(askFirst ? { askFirst } : {}),
       // (hosts where other people's documents open — a skill's metadata.shared_content, e.g. docs.google.com: forms and documents anyone
       // shares — are where the person's words point, but files go up there only after a card each: independent review)
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
@@ -553,6 +558,8 @@ export async function retryRoute({ userId, threadId, task, words = '', onDecidin
   const card = task?.card
   const c = card?.content || {}
   if (!c.byAgent) return { to: 'task' }
+  // (a look this server started itself — lookOnly, 출장 준비's 「숙소 알아봐 줘」: it goes on only as the same look)
+  if (c.lookOnly) return { to: 'task' }
   // (the carry-on case of lib/browser.js runBrowserTaskNow: it only read, or went on with no site of the person's and not confined)
   if (!c.readOnly && ((Array.isArray(c.sites) && c.sites.length) || Array.isArray(c.confined))) return { to: 'task' }
   const now = String(words || '').trim()
@@ -659,10 +666,11 @@ export async function apiToolsFor(userId, { sk = null, startUrl = '' } = {}, { s
 
 // Whether the person gave this file in their own chat: a message of theirs in this thread holds its id (what they typed, a file they attached),
 // or one of their messages there carries material they pointed at (a mail chip, a dragged file — its links are theirs too). → boolean
+// (a message of theirs: in a project shared with others, the line's writer — content.by — else the room's owner, as lib/followups.js reads it)
 export async function personGave(userId, threadId, file, { query = q } = {}) {
   if (!threadId || !file) return false
   const [r] = await query(`select 1 from pro_messages m join pro_threads t on t.id=m.thread_id
-                            where m.thread_id=$1 and t.user_id::text=$2 and m.role='user'
+                            where m.thread_id=$1 and coalesce(m.content->'by'->>'id', t.user_id::text)=$2 and m.role='user'
                               and (position($3 in m.content::text) > 0 or jsonb_array_length(coalesce(m.content->'refs', '[]'::jsonb)) > 0)
                             limit 1`, [threadId, String(userId), String(file)])
   return !!r

@@ -22,12 +22,16 @@ import KitTab from './KitTab.vue'
 import { bridge as pcBridge, pcFolders, refreshPcFolders, pcFolderOf, stateText, stopped, whyText, reasonText } from '../../desktopFolders.js'
 import { folders as F, whoOf, holderName, roleLabel, statusLabel, sourceLabel, indexLabel, ago, prLabel } from '../../foldersApi.js'
 import { kindOf, kindLabel, baseName, fmtSize } from './fileKind.js'
+// process lanes that read this folder as their 템플릿 폴더 (folder.lanes) — 「레인 템플릿」 until its owner marks it (templateMark.js)
+import { laneNames } from './templateMark.js'
 // files another app shared (Android's share sheet), put in this folder after 「이 폴더에 넣기」 (components/ShareArrival.vue)
 import { inbox } from '../../shareInbox.js'
 // 「템플릿으로 시작」 opens the new project (server lib/folders/templates.js)
 import { useApp } from '../../stores/app.js'
 // a folder of the computer dropped here or picked with 「폴더 올리기」: walked, previewed, then up once (src/folderDrop.js)
 import FolderDropSheet from './FolderDropSheet.vue'
+// 「GitHub 와 동기화」 폴더의 띠 — 받기 · 올리기 · 등록 확인 (server lib/folders/gitSync.js)
+import GithubSyncBand from './GithubSyncBand.vue'
 import { compileRules, entriesOf, walk, fromPicked } from '../../folderDrop.js'
 // 휴지통 (server lib/folders/trash.js): a file or a sub-folder goes to this folder's trash (editors), the whole folder to the trash (its
 // owner) — asked first in the page (ConfirmSheet), 「되살리기」 right after, and 「휴지통」 opens this folder's trash
@@ -78,7 +82,42 @@ const champion = computed(() => !!folder.value?.settings?.champion)
 // a template (server lib/folders/templates.js): {description, outputs, file} from its TEMPLATE.md, or null
 const app = useApp()
 const tpl = computed(() => folder.value?.template || null)
+// a folder taken from GitHub (server lib/folders/gitImport.js): where it came from — repository · branch · commit —, its state while the
+// files come, 「GitHub 에서 다시 받기」 (only while the folder is as the last import left it) and, when it failed, 「다시 시도」 · 「지우기」
+const origin = computed(() => folder.value?.origin || null)
+const pulling = ref(false)
+// (why 「다시 받기」 did not take it — the folder changed since, the branch is gone, no access: kept in the band until the next press, a
+// toast is gone before a sentence this long is read)
+const pullErr = ref('')
+const STAGE = { queued: '차례를 기다리는 중', checking: '받은 파일을 살피는 중', saving: '폴더에 넣는 중' }
+const stageText = computed(() => {
+  const o = origin.value
+  if (!o?.running) return ''
+  if (o.state !== 'fetching') return STAGE[o.state] || '가져오는 중'
+  const p = o.progress || {}
+  const size = p.bytes ? ` · ${fmtSize(p.bytes)}` : ''
+  return p.phase === 'receive' ? `GitHub 에서 받는 중 ${p.pct || 0}%${size}` : p.phase === 'deltas' ? `받은 것을 정리하는 중 ${p.pct || 0}%${size}` : 'GitHub 에 요청하는 중'
+})
+const leftWord = { symlink: '링크', submodule: '하위 저장소', gitmodules: '.gitmodules', lfsconfig: '.lfsconfig', path: 'git 제어 경로', name: '비밀 파일', large: '큰 파일', shape: '열쇠 · 토큰이 든 파일' }
+// (each kind a word of its own — the English page translates the words)
+const leftParts = computed(() => Object.entries(origin.value?.left?.by || {}).map(([k, n]) => ({ k, word: leftWord[k] || k, n })))
+async function pullGithub() {
+  if (pulling.value) return
+  pulling.value = true
+  pullErr.value = ''
+  try {
+    const r = await F.githubPull(props.slug)
+    say(r.upToDate ? '이미 GitHub 의 최신 판이에요' : 'GitHub 에서 새 판을 받고 있어요')
+    await load()
+  } catch (e) { pullErr.value = e.message } finally { pulling.value = false }
+}
+async function discardImport() {
+  if (!confirm('가져오지 못한 이 폴더를 지울까요? 아직 파일이 없어요.')) return
+  try { await F.removeEmpty(props.slug); router.push('/folders') } catch (e) { say(e.message) }
+}
 const mayTemplate = computed(() => folder.value?.kind === 'managed' && !folder.value?.settings?.work && can('owner'))
+// read as a template by process lanes but not marked: the band says which lanes, and the owner can mark it right there
+const laneUse = computed(() => (folder.value?.kind === 'managed' && Array.isArray(folder.value?.lanes) && folder.value.lanes.length ? laneNames(folder.value.lanes) : ''))
 const starting = ref(false)
 async function toggleTemplate() {
   const on = !tpl.value
@@ -126,7 +165,9 @@ watch(() => props.slug, () => { folder.value = null; cand.value = null; load() }
 // agents finish runs and cards get made in the background: keep the view fresh meanwhile
 const busy = computed(() => folder.value && (folder.value.variations.some((v) => v.status === 'open') || folder.value.index_state?.state === 'indexing'))
 let poll = setInterval(() => { if (busy.value && !merging.value) load() }, 4000)
-onBeforeUnmount(() => clearInterval(poll))
+// (the files coming from GitHub: followed closely — the band's progress and the files as soon as they land)
+const ghPoll = setInterval(() => { if (origin.value?.running) load() }, 1500)
+onBeforeUnmount(() => { clearInterval(poll); clearInterval(ghPoll) })
 
 // the folder's own files by folder; a slot is a row of its own where it is — a folder-like one among the folders (its files under it),
 // a readable file slot among the files
@@ -474,7 +515,7 @@ const ix = computed(() => folder.value?.index_state || {})
         <button class="back press" title="폴더 목록" @click="router.push('/folders')"><Icon name="back" :size="18" /></button>
         <span class="fic folder" :class="{ linked: folder.kind === 'linked', skill: isSkill }"><FIcon :name="folder.kind === 'linked' ? 'link' : isSkill ? 'agent' : 'folder'" :size="22" /></span>
         <div class="ttl">
-          <h1><span class="hn">{{ folder.name }}</span> <span v-if="isSkill" class="kb" :class="skill?.visibility">{{ skill?.visibility === 'private' ? '내 스킬' : '전사 공유 스킬' }}</span><span v-else-if="work" class="kb work" data-test="folder-work-badge">작업 폴더</span><span v-else-if="tpl" class="kb tpl" data-test="folder-template-badge">템플릿</span></h1>
+          <h1><span class="hn">{{ folder.name }}</span> <span v-if="isSkill" class="kb" :class="skill?.visibility">{{ skill?.visibility === 'private' ? '내 스킬' : '전사 공유 스킬' }}</span><span v-else-if="work" class="kb work" data-test="folder-work-badge">작업 폴더</span><span v-else-if="tpl" class="kb tpl" data-test="folder-template-badge">템플릿</span><span v-else-if="laneUse" class="kb tpl lane" data-test="folder-lane-template-badge">레인 템플릿</span></h1>
           <small v-if="isSkill">작성자 {{ skill?.author?.name || '—' }} · {{ canMerge ? '반영할 수 있어요' : '고칠 점은 변형으로 제안해요' }}</small>
           <small v-else>{{ folder.description }} · 내 권한 {{ roleLabel[folder.role] }}</small>
           <!-- a work folder (server lib/mailWork.js): back to the instance it belongs to -->
@@ -485,7 +526,7 @@ const ix = computed(() => folder.value?.index_state || {})
           <Avatar v-for="m in folder.members.slice(0, 6)" :key="m.type + m.id" :who="whoOf(m)" :size="30" />
         </button>
  <button v-if="!isSkill" class="pill-btn hbtn" @click="sharing = true"><FIcon name="people" :size="16" /> 공유</button>
-        <button v-if="mayTemplate && !tpl" class="pill-btn hbtn" data-test="folder-template-on" title="이 폴더에서 프로젝트를 시작할 수 있게 해요" @click="toggleTemplate"><FIcon name="branch" :size="16" /> 템플릿으로 지정</button>
+        <button v-if="mayTemplate && !tpl && !laneUse" class="pill-btn hbtn" data-test="folder-template-on" title="이 폴더에서 프로젝트를 시작할 수 있게 해요" @click="toggleTemplate"><FIcon name="branch" :size="16" /> 템플릿으로 지정</button>
         <button v-if="can('runner') && folder.kind === 'managed'" class="pill-btn hbtn" data-test="folder-workroom" title="내 작업본 · main 을 어디서 열지 고르기" @click="choosing = true"><FIcon name="terminal" :size="16" /> 작업실</button>
         <button v-if="!isSkill && (can('editor') || can('owner'))" class="pill-btn hbtn morebtn" data-test="folder-more" title="휴지통 · 폴더 지우기" :aria-expanded="!!more" @click="openMore"><FIcon name="more" :size="18" /><span class="mtx">더 보기</span></button>
       </div>
@@ -493,7 +534,7 @@ const ix = computed(() => folder.value?.index_state || {})
       <!-- a template: what it is for (TEMPLATE.md), where a project's outputs stay, and 「템플릿으로 시작」 -->
       <div v-if="tpl" class="banner tplbar glass" data-test="folder-template">
         <FIcon name="branch" :size="18" />
-        <span class="tt"><span class="l1"><b>템플릿</b><span class="dot"> · </span><span data-test="folder-template-desc">{{ tpl.description || '프로젝트를 시작할 때 쓰는 폴더예요' }}</span></span><small>프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{{ tpl.outputs }}/」에만 남아요 · 이 폴더는 그대로예요</small></span>
+        <span class="tt"><span class="l1"><b>템플릿</b><span class="dot"> · </span><span data-test="folder-template-desc">{{ tpl.description || '프로젝트를 시작할 때 쓰는 폴더예요' }}</span></span><small>프로젝트마다 전용 작업 공간이 생기고, 결과물은 그 프로젝트의 「{{ tpl.outputs }}/」에만 남아요 · 이 폴더는 그대로예요</small><small v-if="laneUse" data-test="folder-template-lanes">프로세스 레인도 템플릿 폴더로 읽어요 — {{ laneUse }}</small></span>
         <span class="sp" />
         <button v-if="mayTemplate" class="tb press" data-test="folder-template-off" @click="toggleTemplate">지정 풀기</button>
         <form v-if="naming" class="tplname" data-test="folder-template-name" @submit.prevent="startFromTemplate">
@@ -501,6 +542,34 @@ const ix = computed(() => folder.value?.index_state || {})
           <button class="dark-btn sm2" data-test="folder-template-go" :disabled="starting || !projectName.trim()">{{ starting ? '만드는 중…' : '시작' }}</button>
         </form>
         <button v-else-if="can('runner')" class="dark-btn sm2" data-test="folder-template-start" @click="askName">템플릿으로 시작</button>
+      </div>
+      <!-- read as a template by process lanes (server lib/folders/laneUses.js) but never marked: what that means, and the owner's 「템플릿으로 지정」 -->
+      <div v-else-if="laneUse && !work" class="banner tplbar lanebar glass" data-test="folder-lane-template">
+        <FIcon name="branch" :size="18" />
+        <span class="tt"><span class="l1"><b>레인 템플릿</b><span class="dot"> · </span><span data-test="folder-lane-template-who">프로세스 레인이 이 폴더를 템플릿 폴더로 읽어요 — {{ laneUse }}</span></span>
+          <small>{{ mayTemplate ? '아직 템플릿으로 지정하지 않아 이 폴더에서 프로젝트를 시작할 수는 없어요 · 「템플릿으로 지정」하면 「폴더」 목록에도 「템플릿」으로 보여요' : '아직 템플릿으로 지정되지 않았어요 — 지정은 폴더 소유자가 해요' }}</small></span>
+        <span class="sp" />
+        <button v-if="mayTemplate" class="dark-btn sm2" data-test="folder-lane-template-on" @click="toggleTemplate">템플릿으로 지정</button>
+      </div>
+      <!-- a folder taken from GitHub: repository · branch · commit, the files coming, 「다시 받기」 -->
+      <GithubSyncBand v-if="origin?.mode === 'sync'" :folder="folder" :slug="slug" @reload="load" @say="say" @removed="router.push('/folders')" />
+      <div v-else-if="origin" class="banner ghbar glass" data-test="folder-origin" :data-state="origin.state">
+        <span class="ghic" :class="origin.state"><FIcon :name="origin.state === 'failed' ? 'warn' : 'fetch'" :size="17" /></span>
+        <span class="tt">
+          <span class="l1"><b>GitHub</b><span class="dot"> · </span><a :href="origin.web" target="_blank" rel="noopener noreferrer" data-no-i18n data-test="folder-origin-repo">{{ origin.full }}</a><span class="dot"> · </span><a v-if="origin.branchUrl" :href="origin.branchUrl" target="_blank" rel="noopener noreferrer" data-test="folder-origin-branch">브랜치 <span data-no-i18n>{{ origin.branch }}</span></a><template v-if="origin.commit"><span class="dot"> · </span><a :href="origin.commitUrl" target="_blank" rel="noopener noreferrer" data-test="folder-origin-commit" :title="origin.commit"><code>{{ origin.commit.slice(0, 7) }}</code></a></template><span v-if="origin.private" class="dot"> · </span><span v-if="origin.private">비공개</span></span>
+          <small v-if="origin.running" class="prog" data-test="folder-origin-progress" role="status"><span class="spin" /> {{ stageText }}</small>
+          <small v-else-if="origin.state === 'failed'" class="bad" data-test="folder-origin-error">가져오지 못했어요 — {{ origin.error }}</small>
+          <small v-else data-test="folder-origin-done">{{ origin.at ? `${ago(origin.at)} 가져옴` : '' }} · 파일 {{ (origin.files || 0).toLocaleString() }}개{{ origin.lfs ? ` · LFS 파일 ${origin.lfs}개는 가리키는 글만` : '' }}</small>
+          <small v-if="pullErr && !origin.running" class="bad" data-test="folder-origin-pull-error" role="alert">{{ pullErr }}</small>
+          <details v-if="origin.left?.total && !origin.running" class="left" data-test="folder-origin-left">
+            <summary><span>가져오지 않은 것 {{ origin.left.total }}개</span> — <template v-for="(x, i) in leftParts" :key="x.k">{{ i ? ' · ' : '' }}<span>{{ x.word }}</span> {{ x.n }}</template></summary>
+            <ul><li v-for="x in origin.left.paths" :key="x.path"><span data-no-i18n>{{ x.path }}</span> <small>{{ leftWord[x.reason] || leftWord.shape }}</small></li></ul>
+          </details>
+        </span>
+        <span class="sp" />
+        <router-link v-if="origin.needsToken" class="tb press" to="/settings/accounts" data-test="folder-origin-connect">GitHub 연결하기</router-link>
+        <button v-if="can('editor') && !origin.running" class="tb press" :class="{ dk: origin.state === 'failed' }" data-test="folder-origin-pull" :disabled="pulling" @click="pullGithub">{{ pulling ? '확인하는 중…' : origin.commit ? 'GitHub 에서 다시 받기' : '다시 시도' }}</button>
+        <button v-if="origin.state === 'failed' && !origin.commit && can('owner')" class="tb press" data-test="folder-origin-discard" @click="discardImport">폴더 지우기</button>
       </div>
       <template v-if="can('editor') && folder.kind === 'managed'">
         <input ref="fileInput" class="pick" type="file" multiple tabindex="-1" aria-hidden="true" data-test="folder-file-input" @change="pickedFiles($event)" />
@@ -771,6 +840,26 @@ h1 .kb { flex: none; align-items: center; line-height: 1; }
 :root[data-theme="dark"] .kb.tpl { color: #c3b2ff; }
 .tplbar .tt { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.45; }
 .tplbar .tt small { color: var(--text-secondary); font-size: 12.5px; }
+/* 「레인 템플릿」: read as a template by process lanes, not marked — an outline of the template's colour */
+.banner.lanebar { box-shadow: inset 0 0 0 1px rgba(124 92 214 / .45); }
+.kb.tpl.lane { background: transparent; box-shadow: inset 0 0 0 1px rgba(124 92 214 / .55); }
+/* a folder taken from GitHub (server lib/folders/gitImport.js) */
+.ghbar { flex-wrap: wrap; }
+.ghbar .tt { flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.45; }
+.ghbar .l1 { overflow-wrap: anywhere; }
+.ghbar a { color: inherit; text-decoration: underline; text-decoration-color: var(--hairline); text-underline-offset: 3px; }
+.ghbar a:hover { text-decoration-color: currentColor; }
+.ghbar .tt small { color: var(--text-secondary); font-size: 12.5px; }
+.ghbar .tt small.bad { color: var(--color-error); }
+.ghbar .prog { display: inline-flex; align-items: center; gap: 6px; color: var(--color-info) !important; }
+.ghbar .ghic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: #24292f; }
+.ghbar .ghic.failed { background: var(--color-error); }
+.ghbar .left { font-size: 12.5px; color: var(--text-secondary); }
+.ghbar .left summary { cursor: pointer; }
+.ghbar .left ul { margin: 4px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; }
+.ghbar .left li small { color: var(--text-tertiary); }
+.ghbar .tb.dk { background: var(--ink); color: var(--ink-inverse); }
+:root[data-theme="dark"] .ghbar .ghic:not(.failed) { background: #3a414a; }
 .tplname { display: flex; gap: 8px; align-items: center; flex: 0 1 340px; min-width: 0; }
 .tplname input { flex: 1; min-width: 0; height: 36px; border-radius: 18px; border: 1px solid var(--hairline); background: var(--field-bg); padding: 0 14px; font-size: 14px; outline: 0; }
 .wk { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 13px; color: var(--text-secondary); text-decoration: none; }
@@ -935,6 +1024,8 @@ section.pane { position: relative; }
   .pcbar { padding: 8px 10px; }
   .pcbar .tb { flex: 1; }
   .banner > span:not(.sp) { flex: 1 1 220px; word-break: keep-all; }
+  .banner.ghbar > span.ghic { flex: none; align-self: flex-start; }
+  .ghbar .tt { flex-basis: calc(100% - 48px); }
   .pane, .vars { border-radius: 18px; }
   .ph { gap: 8px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; }
   .ph::-webkit-scrollbar { display: none; }

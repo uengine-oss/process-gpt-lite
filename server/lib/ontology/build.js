@@ -12,6 +12,21 @@ import { prompt } from './discovery.js'
 import { sayer } from './feed.js'
 import { toCases, graphOf, clusterCases, autoValues, bandOf, summaryTheta, staleness, outTimesOf, pickHalfLife, learnThreshold, END, DAY } from './stats.js'
 import { structureOf, clsOf, routinesOf, artifactEvent, CLS_KO } from './structure.js'
+import { isProjectRow, originOf } from '../projectMining.js'
+
+// the map's sources (Meta.sources — the header's 「메일 N건 · … · 프로젝트 N건」): events by source, except 'project' — the projects, one case
+// each (lib/projectMining.js caseOfProject), not their rows; a project's own case even when its case is counted as a chunk (thread — streams.js)
+// (pure)
+export function sourceCounts(events = []) {
+  const out = {}
+  const projects = new Set()
+  for (const e of events) {
+    if (e.source === 'project') projects.add(e.thread || e.case)
+    else out[e.source] = (out[e.source] || 0) + 1
+  }
+  if (projects.size) out.project = projects.size
+  return out
+}
 import crypto from 'node:crypto'
 
 const T = () => config.tenantId
@@ -66,7 +81,9 @@ export async function loadEvents({ until } = {}) {
   // the company's people and agents by address (who did a mail step) — outside people are not performers
   const people = new Map((await q(`select id::text as id, lower(email) as email, coalesce(username, email) as name, coalesce(is_agent,false) as agent from users where tenant_id=$1`, [T()]))
     .map((u) => [u.email, { id: u.id, name: u.name, agent: u.agent }]))
-  const kinds = (list) => [...new Set((list || []).map((f) => clsOf(f?.name) || (['xlsx', 'docx', 'hwpx', 'pptx', 'pdf', 'dxf'].includes(f?.type) ? clsOf(`x.${f.type}`) : null)).filter(Boolean))]
+  // (a project's file is its kind only — lib/projectMining.js fileRef: a file's name can name the customer)
+  const kinds = (list) => [...new Set((list || []).map((f) => clsOf(f?.name) || (['xlsx', 'docx', 'hwpx', 'pptx', 'pdf', 'dxf'].includes(f?.type) ? clsOf(`x.${f.type}`) : null)
+    || (f?.origin === 'project' && f?.kind ? clsOf(`x.${f.kind}`) : null)).filter(Boolean))]
   // the roles that approve something (their approvals are reviews named after them)
   const reviewers = new Set([...mh.filter((r) => (r.act || labels.get(clean(r.activity_label))?.act) === 'approve').map((r) => r.from_role),
     ...ho.filter((r) => labels.get(rawOf(r))?.act === 'approve').map((r) => r.from_role)].filter(Boolean))
@@ -75,6 +92,8 @@ export async function loadEvents({ until } = {}) {
     const l = { ...(labels.get(rawOf(r)) || {}) }
     if (!l.task) continue
     l.task = taskOf(l.task, l.act, { fromRole: r.from_role, toRole: r.to_role, fromAgent: r.from_is_agent, toAgent: r.to_is_agent, reviewers })
+    // a project's work (lib/projectMining.js): its own source; its rows are the steps the person's agent did (from and to sides alike)
+    const proj = isProjectRow(r)
     const toSide = l.act === 'request'
     const id = toSide ? r.to_user_id : r.from_user_id
     const isAgent = toSide ? r.to_is_agent : r.from_is_agent
@@ -82,8 +101,12 @@ export async function loadEvents({ until } = {}) {
     const said = toSide ? r.to_role : r.from_role
     const role = (said && known.has(said) ? said : roles.get(String(id)) || said) || (isAgent ? '에이전트' : (toSide ? r.to_user_name : r.from_user_name)) || '담당자'
     const name = toSide ? r.to_user_name : r.from_user_name
-    events.push({ case: r.case_id, task: l.task, at: r.occurred_at, who: id ? String(id) : null, role, source: r.source, person: String(r.from_user_id || r.to_user_id || ''),
-      arts: l.act === 'request' ? [] : kinds(r.artifact_refs), actor: id ? { id: String(id), name: name || String(id), agent: !!isAgent } : null,
+    // (every person's agent is 'deepagents': a project's step is done by that person's agent — told apart by the person, the mark's `by`, or
+    // the project for a row written before it was kept)
+    const mark = proj ? originOf(r) : null
+    const doer = id ? (mark ? `${id}:${mark.by || mark.thread}` : String(id)) : null
+    events.push({ case: r.case_id, task: l.task, at: r.occurred_at, who: doer, role, source: proj ? 'project' : r.source, person: String(r.from_user_id || r.to_user_id || ''),
+      arts: l.act === 'request' ? [] : kinds(r.artifact_refs), actor: doer ? { id: doer, name: name || doer, agent: !!isAgent } : null,
       ref: `ho:${r.hid}`, said: rawOf(r) })
   }
   for (const r of mh) {
@@ -463,8 +486,7 @@ async function doBuild({ actor = 'system', reason = '온톨로지 다시 셈하�
   await cypher(`MATCH (b:Process) WHERE NOT b.key IN $live AND b.status <> 'gone' SET b.status='gone'`, { live }, { ...meta, validFrom: iso(now) })
   if (goneTasks.length) await cypher(`UNWIND $keys AS k MATCH (t:Task {key:k}) SET t.status='gone'`, { keys: goneTasks }, { ...meta, validFrom: iso(now) })
   if (backTasks.length) await cypher(`UNWIND $keys AS k MATCH (t:Task {key:k}) SET t.status='active'`, { keys: backTasks }, { ...meta, validFrom: iso(now) })
-  const sources = {}
-  for (const e of events) sources[e.source] = (sources[e.source] || 0) + 1
+  const sources = sourceCounts(events)
   await cypher(`MERGE (m:Meta {key:'meta'}) SET m.built_at=$at, m.events=$events, m.cases=$cases, m.data_start=$ds, m.data_end=$de, m.sources=$sources,
                 m.values=$values, m.backfilled=true`, {
     at: iso(now), events: events.length, cases: final.cases.length, ds: iso(final.g.first), de: iso(final.g.last), sources: JSON.stringify(sources),

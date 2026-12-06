@@ -24,3 +24,15 @@ export function extOf(nameOrUrl) {
 
 /** the editor for this file name (or URL); null when it cannot be edited */
 export function officeEditorFor(nameOrUrl) { return EDITOR_BY_EXT[extOf(nameOrUrl)] || null }
+
+// The editors an agent edits in place, in front of the person (office-host's live sessions — office_live_*): 워드, 엑셀, 한글 and,
+// since 2026-12-05, 마크다운 (a .md in the markdown editor's rich view; a .txt opens there as plain text, which has no live session).
+// The others (파워포인트, PDF, HTML, 마인드맵) get a new version of the file instead (OfficeSheet offers to switch to it). Kept the same
+// as the server's (server/lib/craftLive.js LIVE_EDIT) — server/test/openDocLive.test.js checks both.
+export const LIVE_EDIT = new Set(['docs', 'sheets', 'hwp', 'markdown'])
+/** whether an agent can edit this open file in place (by its name or URL) */
+export function liveEditable(nameOrUrl) {
+  const editor = officeEditorFor(nameOrUrl)
+  if (editor === 'markdown') return extOf(nameOrUrl) !== 'txt'
+  return LIVE_EDIT.has(editor)
+}

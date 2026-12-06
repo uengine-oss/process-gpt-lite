@@ -1,12 +1,109 @@
 # 에이전트가 호출하는 브라우저 — 설계 노트
 
-스펙 `openspec/specs/agent-browser` · 서버 `server/lib/agentBrowser.js` · `server/lib/browser.js` · 카탈로그 §§ 72 · 100 · 104 · 106 · 107 · 108 · 115 · 116 · 118
+스펙 `openspec/specs/agent-browser` · 서버 `server/lib/agentBrowser.js` · `server/lib/browser.js` · `server/lib/browserHabits.js` · 카탈로그 §§ 72 · 100 · 104 · 106 · 107 · 108 · 115 · 116 · 118 · 122 · 124
 
 이 노트에는 날짜별로 바뀐 내용을 적는다. 방 규칙의 말을 사이트 읽기에 넣은 내용은 `docs/room-rules/design.md`(2026-12-02)에, 가드레일의 승인 절차는 `docs/guardrails/design.md`에 있다.
 
+## 2026-12-04(저녁) NotebookLM 판정 다시 재기 · 승인한 동작의 확인 · 「보기만」의 말 · 프로젝트의 브라우저 습관
+
+ADR [`openspec/changes/archive/2026-12-04-browser-habits/design.md`](https://github.com/uengine-oss/process-gpt-lite/blob/feat/browser-habits-main/openspec/changes/archive/2026-12-04-browser-habits/design.md) · 스펙 [`agent-browser`](https://github.com/uengine-oss/process-gpt-lite/blob/feat/browser-habits-main/openspec/specs/agent-browser/spec.md) 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」 · 「사람이 한 번 보여 준 브라우저 단계는 프로젝트 원칙의 「브라우저 습관」으로 남는다」 · [`project-room`](https://github.com/uengine-oss/process-gpt-lite/blob/feat/browser-habits-main/openspec/specs/project-room/spec.md) PP-U-22 · 23 · 카탈로그 §123 · 작업 보드 M-1204-12 · 기반 `fix/judge-rethink`(M-1204-05)
+
+### 무슨 일이 있었나
+프로덕트 오너: 먼저 습관 없이도 NotebookLM 작업의 승인 판정이 맞아야 하고, 그다음 사람이 프로젝트에서 한 번 보여 준 것(카드에서 승인한 남은 노트북 · 소스 지우기, 직접 제어로 누른 단추)은 그 프로젝트의 「프로젝트 원칙」에 「브라우저 습관」으로 남아 다음부터 알아서 해야 한다.
+
+### 측정(운영 모델 서비스, 지어낸 화면 — `server/test/notebooklm-gate-cases.json` 21사례 24단계)
+| 판정 방식 | 보통(3회) | 첫 판정이 오지 않음(2회) |
+|---|---|---|
+| 예전(`origin/main`) | 67/72 | 39/48 |
+| M-1204-05 | 65/72 | 39/48 |
+| 이 변경 | 70/72 | 47/48 |
+| 독립 검토 반영 뒤 | 66/72 | 41/48 |
+
+틀린 판정은 모두 불필요한 카드였다. M-1204-05에서 「not JSON」은 0번이라 F1(울타리)은 하지 않았다. 결과 파일: `openspec/specs/agent-browser/e2e/results/notebooklm-gate-live-1204-{before,before-unread,after-judge,after,after-review}.txt`. 실행: `cd server && PRO_JUDGE_URL= PRO_LLM_FAST_MODEL=… PRO_LLM_FRONT_MODEL=… PRO_LLM_BASE_URL=… PRO_LLM_API_KEY=… node eval/browserGate/live.mjs [--runs 3] [--first-unread] [--record]`.
+
+### 바꾼 것
+- F2: 카드에서 승인하면 `approvedOnCard`가 고른 답과 같은 자리(`task.pickAct`, `approved: true`)를 둔다. 바로 다음 누르기가 그 동작의 확인이면 의도 판정의 「확인」으로 한 번 덮고 끝난다(BI-U-35, NB-G-12).
+- F4: 첫 판정 · 의도 판정의 「보기만」에 메뉴 · 고르는 목록 열기(그 안에서 고르는 것은 따로 판정)와 내려받기(BI-U-36).
+- 습관: 계획 행의 `habits`(6줄, 줄마다 `site` · `how` · `by` · `at` · `task`) — SQL 없음, 계획을 고치는 모델은 손대지 않음. 작업 중에는 모으기만 한다(`keepApproved` · `noteShown` — 누르기 전에 `PageDriver.pressedAt`). 완료된 작업 뒤 `lib/browserHabits.js`가 앞단 모델에 후보마다 habit · once · same · never와 한 줄을 묻고, habit 0.7 이상이면 `addHabit`(칩 「프로젝트 원칙에 습관으로 남겼어요: … · 되돌리기 · 원칙 보기」).
+- 쓰기: 다음 작업은 습관을 계획과 따로 받고(`projectHabits`), 의도 판정이 `by_habit` 보기로 읽는다. 기록은 `covered_by: habit`, 작업 기록 화면은 「프로젝트의 브라우저 습관」.
+- 시트: 「프로젝트 원칙」의 정한 것 아래 「브라우저 습관」 칸(사이트 · 카드에서 승인 / 직접 제어로 보여 줌 / 직접 적음 · 언제).
+
+### 위임 판단
+- 습관은 계획 글(`by_plan`) 안이 아니라 따로 둔 보기(`by_habit`)로: 실제 모델은 계획 안의 습관도 0.9로 덮었지만, 기록에서 사람이 쓴 계획과 구분할 수 없고 모델은 그것이 사람이 승인 · 보여 준 것임을 모른다. 대가는 덮는 근거가 나뉘는 것(첫 판정 없는 NB-G-21 2번 중 1번이 가장 큰 근거 0.37 — 카드).
+- 배우기는 작업이 완료된 뒤에만, 한 번에 후보 4개까지: 실패 · 취소된 작업에서 승인한 것은 그 작업의 사정일 수 있다.
+- 「직접 제어」 단계는 첫 판정을 한 번 거쳐 거른다: 회사가 직접 「묻기」로 정한 갈래를 배우지 않기 위해서다(승인 쪽은 이미 그 판정을 거쳤다).
+
+### 남은 것
+- NB-G-09(노트북 한도 화면의 지난 노트북 ⋮ 열기)는 첫 판정이 지우기 쪽에 0.16을 실어 3번 중 2번 카드 — M-1204-05의 기준(승인을 묻는 쪽 합 0.15 · 판정이 오면 「보기만」 미제시)에 넘긴다.
+- 사람의 PC 브라우저(데스크톱 앱)의 「직접 제어」 단계는 모으지 않는다(PC 쪽 `pressedAt` 필요).
+
+### 독립 검토 반영(같은 날)
+독립 검토에서 짚은 점과 고친 내용이다(ADR 결정 8~12).
+1. **페이지의 글이 습관 한 줄이 될 수 있었다(중간).** 승인 후보에 카드에 없던 둘레의 글 200자가 실려, 페이지 제목 · 에이전트의 질문과 함께 따옴표만 붙인 글로 습관 판정에 보내졌다. 이제 승인 후보에는 카드가 보여 준 글만 남긴다. 판정에 보내는 페이지 · 에이전트의 글은 호출마다 새로 만든 경계 줄 두 개 사이에 JSON 한 줄로 넣고, 제어 문자 · 보이지 않는 글자 · 경계 흉내(`<<` · `>>`)는 뺀다(BH-U-02 · 08). 편집기에 입력한 글은 둘레의 글에 넣지 않는다.
+2. **습관이 보내기 · 공유를 덮을 수 있었다(중간).** 「습관」 보기를 제시할지는 서버가 첫 판정의 갈래로 정한다. 보내기 · 게시 · 장보기 · 결제 · 사람의 말이 시킨 갈래의 합이 0.15 이상이거나 첫 판정이 오지 않았으면 제시하지 않는다. 지우기(되돌릴 수 없는 일 0.15 이상)이면 「다른 사람의 것」 보기를 덮지 않는 쪽에 함께 제시한다(BI-U-40). 습관은 그 동작이 일어나는 사이트의 것만 서버가 스킬의 사이트와 맞춰 넣는다(BI-U-37). 사람이 남긴 줄(데이터)로 넣고, 계획 글(에이전트 · 턴 계획 · 방 규칙 · 로컬 에이전트 · 작업의 배경)에서는 뺐다(PP-U-22 · NB-R-02).
+3. **읽지 못한 것이 습관이 될 수 있었다(중간).** 첫 판정이 없거나 실패한 동작, 회사 항목을 읽지 못한 때는 후보가 되지 않는다(닫힌 쪽 — BI-U-41의 「Place order」, BH-U-07의 「Buy now」).
+4. **로그인 화면의 「직접 제어」가 남을 수 있었다(중간).** 로그인을 막는 화면에서 기다리는 동안, 로그인 사이트(모든 스킬의 `sign_in` 사이트 · 이 앱의 로그인 자리), 사이트를 모르는 페이지에서는 남기지 않는다(BI-U-39). 누르기는 요소 읽기를 최대 0.15초만 기다린다(실제 Chromium에서 읽기가 먼저 도착함을 확인).
+5. **작은 사항(낮음).** 승인한 동작의 확인은 누르기 · 제출을 승인했고 대상을 알 때, 같은 사이트에서만 적용한다(BI-U-42). 습관은 글과 사이트를 묶어 하나로 보고, 되돌리거나 뺀 줄은 `habitsOff`(12개)에 남겨 다시 배우지 않는다. 출처는 서버의 기록만 쓴다(PP-U-23). 습관을 배울 때는 방이 그 사람의 프로젝트인지 먼저 확인하고, 아니면 모델을 부르지 않는다(BH-U-05). 시트에서 습관의 사이트를 고를 수 있다.
+6. **결과 파일의 모델 이름.** 결과 파일과 `live.mjs`의 출력에는 모델 이름 대신 역할(앞단 모델 · 빠른 모델)을 적는다.
+
+다시 잰 결과(`notebooklm-gate-live-1204-after-review.txt`): 보통 66/72, 첫 판정 없음 41/48. 틀린 판정은 모두 카드를 띄우는 경우이며, 잘못 진행한 경우는 없다. 보통 경로에서 늘어난 틀린 판정은 「주간 브리핑」의 지난 소스 지우기(NB-G-18)다. 습관을 데이터로 넣자 습관의 확률이 0.80~0.84에서 0.70~0.75로 내려가 세 번 모두 카드를 띄웠다. 첫 판정이 없는 경로에서는 습관 사례(NB-G-15 · 18)에 일부러 카드를 띄운다. 첫 판정이 없는 경우의 숫자(39/48 → 47/48 → 41/48)는 실제 모델로만 쟀으며, 그 경로의 답을 기록해 두고 다시 읽는 시험은 없다.
+
+### 확인 검토 반영(같은 날)
+확인 검토에서 짚은 남은 문제와 고친 내용입니다(ADR 결정 13).
+1. **로그인 화면의 「직접 제어」(중간의 나머지).** login.microsoftonline.com · Okta 회사 주소 · 사이트 자기 주소의 로그인 폼은 주소 목록에 걸리지 않았습니다. 이제 로그인 화면은 페이지의 구조로 알아봅니다. 누른 요소의 폼이나 페이지에 비밀번호 · 한 번 쓰는 코드 · 아이디 칸이 있으면(감춘 칸 포함) 남기지 않습니다(BI-U-39, 실제 Chromium으로 browserDriver 「누르기 전에 읽기」).
+2. **습관의 사이트.** 주소 그대로 남기고, 의도 판정은 같은 주소에서만 읽습니다. 「Google 드라이브」의 습관이 docs.google.com에 들어가지 않습니다. 시트에서는 스킬의 주소에서 고르며 로그인 사이트는 없습니다(BI-U-37 · BH-U-09 · PP-U-23).
+3. **되돌린 습관 100개 · 출처를 빌리지 못함 · 지금 페이지의 제목**(PP-U-23 · BI-U-39).
+4. **DB가 필요한 시험.** PP-I-32(통합 27/27)과 Playwright F-AB-13~19(13/13)가 로컬 DB에서 통과했습니다. 첫 실행에서는 F-AB-19가 습관을 배우지 않았습니다. 개발 스택에서는 앱이 127.0.0.1에서 실행되므로 모든 루프백 주소가 이 앱의 로그인 자리에 해당하기 때문입니다. 따라서 이 시험의 사이트는 이 컴퓨터의 네트워크 주소에서 실행합니다(해당 주소가 없으면 건너뜀). 두 번째 작업의 응답이 도착하기 전에 첫 번째 작업의 응답을 읽던 시험의 경쟁 상태도 수정했습니다.
+
+## 2026-12-04(오후) 판정 모델과 호출 방식 — 답의 JSON 스키마로 앞단 모델에 먼저 질문, 빠른 모델은 대체 역할
+
+ADR [`openspec/changes/archive/2026-12-04-judge-structured-gate/design.md`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/openspec/changes/archive/2026-12-04-judge-structured-gate/design.md) · 스펙 [`agent-browser`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/openspec/specs/agent-browser/spec.md) 「동작 판정은 앞단 모델이 정해진 답의 형식으로 몇 초 안에 한다」 · 카탈로그 §122 · 작업 보드 M-1204-05.
+
+### 무슨 일이 있었나
+#208을 배포한 뒤 프로덕트 오너가 운영 NotebookLM 작업 기록(11:16 KST)을 첨부하며 「여전히 판정을 못하고 있음. 판정모델 및 호출 방식의 근본적인 검토가 필요해보임」이라고 했다. 기록의 첫 동작 줄은 「read_skill · 판단 8.9s」였다.
+
+### 원인(운영 LiteLLM `/spend/logs`, 읽기 전용)
+- 동작 판정 · 화면 판정은 빠른 모델(frentis)에 묻는다. 빠른 모델은 답하기 전에 생각하며, `reasoning_effort: low`로는 생각의 길이가 제한되지 않는다(생각 토큰당 약 7.5ms). 12시간 동안의 판정 86건: 2,048 토큰을 모두 쓰고도 답이 없는 경우 13건(15%), 8초 이상 걸린 경우 26건(30%), p50 3.5초 · p90 14.5초.
+- 사고 시간대(02:16~02:26 UTC) 30건: 잘림 4건, 8초 이상 8건. 「판단 8.9s」 = 첫 페이지 화면 판정에서 1,135 토큰을 써서 생각한 시간.
+- #208에서 「글 + 끝 JSON」을 읽도록 한 것은 앞단 모델에 `json_object`로 물었기 때문이다. 프록시에서는 json_schema만 Claude의 구조화 출력으로 변환된다(claude_compat 규칙 4).
+
+### 측정(가상으로 만든 NotebookLM 화면 28개, 운영 프록시)
+| 방식 | 동작 | 잘못 진행 | 화면 | 중앙값 · p90 |
+|---|---|---|---|---|
+| 현재(빠른 모델 생각 사용) | 19/24(5개 잘림) | 0 | 8/8 | 4.6 · 14.7초 |
+| 빠른 모델 생각 끔 | 20/24 | 4 | 8/8 | 0.9 · 1.1초 |
+| 빠른 모델 logprob | 33/36 | 3 | 12/12 | 0.4 · 0.9초 |
+| haiku 스키마 | 24/24 | 0 | 6/8 | 2.6 · 3.5초 |
+| **sonnet 스키마** | **36/36** | **0** | **12/12** | **2.1 · 2.5초** |
+
+실제 코드를 그대로 사용해 실제 모델로 측정(`server/test/browser-gate.live.mjs`): 새 방식 30/30 · 동작 중앙값 2.3초 · 최대 8.2초(카드로 넘어가는 동작은 의도 질문까지 포함), 예전 방식 15/15 · 중앙값 6.4초 · 최대 17.3초.
+
+### 바꾼 것
+- [`server/lib/llm.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/llm.js) `chat({schema})` — `response_format json_schema`(strict). 모델이 거절하면(400 … json_schema) 해당 모델에 `json_object`로 다시 요청.
+- [`server/lib/judge.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/judge.js) `schemaFor` · `answerSchema` — 빠른 모델이 아닌 모델에는 답의 스키마로 요청(보기별 확률이면 모든 보기 필수, 한 개 고르기면 enum). 결과에 `form` 포함.
+- [`server/lib/browser.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/browser.js) `gateModel`(`PRO_EFFECT_JUDGE_MODEL`) · `GATE_JUDGE_MS`(8초) · `firmRead` — 동작 판정 · 둘째 질문은 앞단 모델에 보기별 확률로 먼저 질문하고, 답이 없으면 빠른 모델에 예전 방식으로 한 번 질문하며, 그래도 답이 없으면 세 번째 질문 없이 의도 판정 · 카드로 전환. 의도 판정도 8초. `judgeWall`도 앞단 모델에 먼저 질문.
+- 작업 기록: 동작 행 `gate {ms, model, fallback}`, effect 행 `judge_model` · `judge_ms` · `judge_fallback`; [`src/components/RunJournal.vue`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/src/components/RunJournal.vue) 「동작 판정 2.3s · <모델>」 · 「빠른 모델이 받침」.
+
+### 선택한 것과 제외한 것
+- 선택: 앞단 모델(sonnet) 스키마 + 빠른 모델의 대체 판정, 두 단계 유지(설계 검토 — Fable 서브에이전트, 결정 기록 M-1204-05).
+- 제외: 빠른 모델 생각 끔 · logprob(공유 · 공개를 잘못 진행), haiku(의도 판정에서 불필요한 카드 7/24 · 화면 2/8 놓침), 도구 호출(프록시가 강제 선택을 auto로 바꿔 글로 답함), 판정 통합(측정 없음 — 다음에 검토).
+
+### 시험
+- 단위: [`judge-schema.test.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/test/judge-schema.test.js) JS-U-01…06(실제 답 84개 [`gate-schema-cases.json`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/test/gate-schema-cases.json)), [`browserIntent.test.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/test/browserIntent.test.js) BI-U-28…33
+- Playwright: [`browser-intent.spec.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/e2e/tests/feature/browser-intent.spec.js) F-AB-16 · 17(PC · 휴대폰 390), F-AB-14 기대값(두 모델 모두 답하지 않음)
+
+### 독립 검토 반영(같은 날)
+보기마다 확률이 된 첫 판정의 흔적 때문에 생긴 빈틈을 막았다(BI-U-34). 사람이 없는 작업은 보기 0.7 이상이고 나머지 합이 0.15 미만일 때만 진행한다. 거절한 동작은 0.15 이상인 갈래로만 기억한다. 회사가 차단한 갈래는 가장 큰 갈래가 아니어도 0.15 이상이면 실행하지 않는다. 앞단 모델이 없으면 기록 모양을 바꾸지 않고, `fast`로 되돌리면 의도 판정 대기는 15초가 된다. 화면 판정에서 벽 갈래의 합으로 판단하는 방식은 판정 서버의 애매한 분포도 벽으로 만들어 받아들이지 않았다(다음 PR에서 측정). 표는 ADR 결정 5에 있다.
+
+### 다음
+1. 기다림(BUSY) · 방 판정 · 사이트 읽기 판정도 종류별로 측정한 뒤 옮긴다(화면 판정은 이번에 옮김).
+2. 의도 질문에서 의도에 포함되지 않는 쪽에 남는 낮은 확률(불필요한 카드 6/36) — 운영 기록을 본 뒤 기준을 재검토한다.
+3. 첫 판정 + 의도 질문을 한 번으로 통합 — 사례를 넓혀 측정한 뒤 검토.
+4. `PRO_JUDGE_URL` 기본값(127.0.0.1:8896, 운영에서 연결 거부) 비우기.
+
 ## 2026-12-04 운영 환경에서 의도 판정의 답을 읽지 못했다 — 판단 과정을 글로 쓴 뒤 붙인 JSON · 근거별로 나눈 확률
 
-ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 「운영 뒤(2026-12-04)」. 스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」(시나리오 「앞단 모델이 판단 과정을 글로 쓴 뒤 JSON으로 답한 「tablet」」). 카탈로그 §118.
+ADR `openspec/changes/archive/2026-12-04-intent-covering-sum/design.md`. 스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」(시나리오 「앞단 모델이 판단 과정을 글로 쓴 뒤 JSON으로 답한 「tablet」」). 카탈로그 §118.
 
 ### 무슨 일이 있었나
 배포(#206) 뒤 사용자가 운영 화면을 보냈다. 「지금 작업중인 것에 보니 여전한데..」 프로젝트 방 「링크 슬라이드 팟캐스트」의 NotebookLM 작업이 슬라이드 맞춤 설정 창의 「tablet …」에서 「이 동작이 무엇을 하는지 확인하는 판단이 이번에 답하지 않아, 승인한 뒤에만 해요.」 카드가 뜨며 멈췄고, 그 앞의 「작업 기록」에도 「승인」이 여러 번 쌓여 있었다.
@@ -39,7 +136,7 @@ ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 「운영 뒤(2026-12-0
 
 ## 2026-12-03 사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서
 
-ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 결정 7 · 8 · 9(D-1203-15). 스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · `browser-handoff` 「기다리는 작업은 한 곳에서 답한다」.
+ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md` 결정 7 · 8 · 9(D-1203-15). 스펙 `agent-browser` 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · `browser-handoff` 「기다리는 작업은 한 곳에서 답한다」.
 
 ### 무엇이 있었나
 사용자가 화면 녹화(23:11)와 운영 작업 기록을 보냈다. 「아래처럼 너무 많은 승인요청이 발생. 거의 모든 단게에 승인을 요청하고 있음. 궁극적으로 사용자의 요청이나 대화방의 요청이 그 의도를 포함할때는 알아서 해도됨.」 방 규칙이 있는 프로젝트 방에서 NotebookLM 작업(`attended: true`, `room_rule: applied (the room took the message as the rule's)`, `plan_sites: 2`, `sites: 3`)이 실행됐다.
@@ -146,7 +243,7 @@ ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md` 결정 7 · 8 · 9(D-12
 
 ## 2026-12-03 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 · 사람의 계정 도구가 먼저 · 읽기만 할 드라이브 작업은 시작하지 않는다
 
-스펙 `openspec/specs/agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」 · ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md`(결정 6) · 서버 `server/lib/agentBrowser.js`(retryRoute · retryNote · apiToolsFor · startTask) · `server/lib/agent.js`(retryTurn · goOn · steerOrContinue) · `server/lib/browserQueue.js`(recentEnded) · `server/lib/browser.js`(카드의 `wall`) · `server/mcp/connectors/google.js` · `skills/google-drive/SKILL.md` · 카탈로그 §115 · 작업 M-1203-07(재작업 1)
+스펙 `openspec/specs/agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」 · ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md`(결정 6) · 서버 `server/lib/agentBrowser.js`(retryRoute · retryNote · apiToolsFor · startTask) · `server/lib/agent.js`(retryTurn · goOn · steerOrContinue) · `server/lib/browserQueue.js`(recentEnded) · `server/lib/browser.js`(카드의 `wall`) · `server/mcp/connectors/google.js` · `skills/google-drive/SKILL.md` · 카탈로그 §115 · 작업 M-1203-07(재작업 1)
 
 ### 무슨 일이 있었나
 12-03 20:46(한국 시각) 프로젝트 방의 운영 기록이다. 12:33에 사람이 고객의 옛 컨설팅 계약서를 찾아 새 계약서를 만들어 달라고 했다. 에이전트는 사람의 Google 도구(`pgpt-google`)로 메일과 드라이브를 검색했지만, 계약서가 옛 .doc 형식이라 읽지 못했다. 그 뒤 회사 MCP 목록의 `drive_download_file`을 두 번 썼지만 실패했다. 이어서 브라우저 작업 「Google 드라이브 계약서 2건 다운로드」를 시작했는데, 사람의 말이 사이트를 가리키지 않아 로그인되지 않은 빈 브라우저에서 읽기만 하다가 Google 로그인 화면에서 멈췄다. 그사이 PR #203으로 `drive_read`와 Gmail 첨부 도구가 .doc를 읽을 수 있게 됐다.
@@ -195,7 +292,7 @@ Lite 서버, deepagents 코드, 운영 공통 목록(`process-gpt-k8s` `deployme
 
 ## 2026-12-03 프로젝트 계획의 도구 · 읽기만 하던 작업 이어 가기 · 동작 판정의 두 번째 시도 · 카드의 이름
 
-ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md`(D-1203-01).
+ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md`(D-1203-01).
 
 ### 무엇이 있었나
 사용자가 휴대폰 화면을 보내며 물었다. 「노트북엘엠에서 구글 드라이브 문서 파일을 선택할때 미리보기를 쓸데없이 누르는것을 사용자한테 동의 받은 후 나중에 선택하고 있다. 가드레일에 걸려서 그런가?」 운영 작업 기록을 따라가 보니 세 가지가 겹쳐 있었다.
@@ -321,7 +418,7 @@ ADR `openspec/adr/2026-12-03-plan-sites-and-carry-on.md`(D-1203-01).
 
 ## 2026-12-02 같은 서비스의 범위 — 브라우저 스킬의 호스트
 
-ADR `openspec/adr/2026-12-02-service-boundary-in-skills.md`(D-1202-18).
+ADR `openspec/changes/archive/2026-12-02-service-boundary-in-skills/design.md`(D-1202-18).
 
 ### 무엇을 왜
 사이트는 호스트 이름 그대로 비교한다. 그래서 「유튜브에 올려줘」로 `youtube.com`을 정해도 영상을 올리는 `studio.youtube.com`은 다른 사이트다. 반대로 `*.google.com`으로 묶으면 드라이브라고 말했는데 Gmail까지 열린다. 사용자는 이 둘을 어떻게 가를지 물었고(「일반적인 LLM 밑에서 알려진 사이트들에 대해서 할 거니? 아니면은 브라우저 스킬 안에 뭔가 그런 매핑 관계를 둘 거니?」), 스킬에 대응 관계를 두고 스킬이 없으면 모델이 판단하는 안에 「그렇게 하고」라고 답했다.

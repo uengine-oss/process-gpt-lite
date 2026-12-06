@@ -132,11 +132,21 @@ const grownHere = () => { if (!props.forme) x.grown() }
   </div>
   <!-- the reactions under it: emoji · count, mine marked; who reacted on a long press · the pointer resting on one -->
   <ReactionChips v-if="m.reactions?.length && !sys" :chips="m.reactions" :can="canReact(m) && rxOn" :mine="m.mine" :data-for="m.id" @toggle="(k) => x.react(m, k)" />
+  <!-- a plan of mine this message made or changed (server lib/agenda/store.js markMessages): a small mark under it -->
+  <p v-for="a in m.agenda || []" :key="'ag' + a.id" class="agmark" :class="{ mine: m.mine }" data-test="agenda-mark" title="다가오는 약속에 있어요">
+    <Icon name="clock" :size="12" /><span data-no-i18n>{{ a.title }} · {{ a.when }}<template v-if="a.location"> · {{ a.location }}</template></span>
+  </p>
   <LinkPreviews v-if="m.body && !sys" :text="m.body" class="mlp" :class="{ mine: m.mine }" />
   <AssistSuggestion v-for="sg in suggestions" :key="sg.id" :s="sg" />
 </template>
 
 <style scoped>
+/* a plan of mine this message made or changed: a small mark under it (server lib/agenda/store.js markMessages) */
+.agmark { display: flex; align-items: flex-start; gap: 5px; max-width: min(78%, 420px); margin: 3px 0 0 42px; font-size: 12px; line-height: 1.4; color: #0b6f66; min-width: 0; }
+.agmark svg { flex: none; margin-top: 2px; }
+.agmark span { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.agmark.mine { margin-left: auto; margin-right: 4px; justify-content: flex-end; }
+:root[data-theme="dark"] .agmark { color: #7ee8da; }
 .msg { display: flex; align-items: flex-end; gap: 8px; max-width: 86%; }
 .msg.mine { align-self: flex-end; flex-direction: row-reverse; }
 .bub { border-radius: 18px; padding: 9px 13px; background: rgba(127, 127, 127, .12); font-size: 14.5px; line-height: 1.5; min-width: 0; }

@@ -11,14 +11,18 @@ import crypto from 'node:crypto'
 import { config } from './config.js'
 import { q, sessionFor, refresh, userFromJwt, isMember, isMemberEmail, normEmail } from './lib/supa.js'
 import { subscribe, emit, poll, lastSeq } from './lib/bus.js'
-import { mainThread, getThread, addMessage, setThreadStatus } from './lib/store.js'
+import { mainThread, getThread, addMessage, setThreadStatus, roomRows } from './lib/store.js'
 import { runTurn, delegate, stopTurns, onceTurn, resumeTask } from './lib/agent.js'
 import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
+// 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
+import { projectMemberRoutes } from './routes/projectMembers.js'
+import * as PM from './lib/projectMembers.js'
 // 답을 공유(대화방 · 사람 · 문서) · 대화를 프로젝트로(확인 카드 · 템플릿 추천) — routes/answers.js
 import { answerRoutes } from './routes/answers.js'
 // 대화를 프로젝트로 옮기기(lib/conversationMove.js): GET · POST /conversations/:cid/move, …/move/undo, …/move/offer, …/place
 import { conversationMoveRoutes } from './routes/conversationMove.js'
+import { roomTrashRoutes } from './routes/roomTrash.js'
 import { placeOf as movedPlaceOf } from './lib/conversationMove.js'
 import { searchMessages } from './lib/search.js'
 import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
@@ -40,7 +44,7 @@ import { mountCraft, craftStatus } from './mcp/craft.js'
 import { mountOffice } from './mcp/office.js'
 import { agentTools, shape, none } from './lib/agentTools.js'
 import { commitEdit } from './lib/team/worktree.js'
-import { craftLiveRoutes, attachCraftLive } from './lib/craftLive.js'
+import { craftLiveRoutes, attachCraftLive, openDocOf } from './lib/craftLive.js'
 import { mountFolders } from './mcp/folders.js'
 import { folderRoutes } from './routes/folders.js'
 import { filingRoutes } from './routes/filing.js'
@@ -53,6 +57,7 @@ import { gitAccess } from './lib/localAgents/devices.js'
 import { threadFolderRoutes } from './routes/threadFolders.js'
 import { ssoInfo, refreshSso } from './lib/sso.js'
 import * as webpush from './lib/webpush.js'
+import * as alarms from './lib/alarms.js'
 import * as TF from './lib/folders/threadFolders.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
@@ -73,6 +78,9 @@ import { backofficeRoutes } from './routes/backoffice.js'
 import { agenticRoutes } from './routes/agentic.js'
 import { guardrailRoutes } from './routes/guardrails.js'
 import { followupRoutes } from './routes/followups.js'
+// 약속 알림: plans agreed in mail and team rooms, reminded when they come (lib/agenda/*)
+import { agendaRoutes } from './routes/agenda.js'
+import { startAgendaTicker } from './lib/agenda/fire.js'
 import { ontologyRoutes } from './routes/ontology.js'
 import { ontologyLaneRoutes } from './routes/ontologyLanes.js'
 import { scenarioMailRoutes } from './routes/scenario-mail.js'
@@ -99,7 +107,7 @@ import { mountImprove } from './mcp/improve.js'
 import { mountMail } from './mcp/mail.js'
 import { startConstraintSweep } from './lib/improve/service.js'
 import { startStepRetry } from './lib/stepRetry.js'
-import { openFileCard } from './lib/fileCards.js'
+import { openFileCard, cardFor } from './lib/fileCards.js'
 import { startSkillWorker } from './lib/mining/worker.js'
 import { mountPanelApps } from './mcp/panelapps.js'
 // ask_teammate: the person is asked whether to ask a teammate on the messenger (mcp/team.js · lib/askTeammate.js · routes/askTeammate.js)
@@ -483,6 +491,12 @@ app.post('/api/push/test', auth, async (req, res) => {
     title: L('시험 알림이에요', 'This is a test notification'), body: L('이 알림이 보이면 휴대폰 알림이 켜진 거예요', 'If you can see this, notifications are on.') })
   res.json({ devices })
 })
+// 「강력 알람 시험」 (설정, in the Android app): one strong alarm for me now — the app raises it when Home's notices are loaded and its
+// 「받음」 dismisses it (src/androidAlarm.js). Three a minute for one person, like 「시험 알림 보내기」
+app.post('/api/alarms/test', auth, async (req, res) => {
+  if (!(await alarms.testSlot(req.user.id))) return res.status(429).json({ error: L('강력 알람 시험은 1분에 세 번까지 할 수 있어요. 잠시 뒤에 다시 눌러 주세요.', 'Up to three strong alarm tests a minute. Try again in a moment.') })
+  res.json({ ok: true, id: await alarms.sendTest(req.user.id) })
+})
 // A button on a phone's notification of the AI waiting on the person (public/sw.js → lib/askPerson.js act). No sign-in: the push carried
 // a token for this one notice, signed by this server, bound to the person, the card and the answers it may give, used once, 24 hours.
 // The card must still wait (a browser task's pick-one card: lib/browser.js answerCard). A chat question is never answered here: its options
@@ -560,6 +574,8 @@ app.use('/api', agenticRoutes(auth))
 // the browser agent's guardrails: items, changes by administrators (screen · chat card), their evidence (routes/guardrails.js)
 app.use('/api', guardrailRoutes(auth))
 app.use('/api', followupRoutes(auth))
+// 다가오는 약속 · 이건 아니에요 · 캘린더에 추가 · 약속 알림 설정 (routes/agenda.js)
+app.use('/api', agendaRoutes(auth))
 // 팀원에게 물어 채우기: the card's 물어보기 · 아니요 · 다시 묻기, the teammate's form (lib/askTeammate.js)
 app.use('/api', askTeammateRoutes(auth))
 // 프로세스 온톨로지: 메일 이력 + 채팅 핸드오버 → Ontological 의 회사 프로세스 지도, 스냅샷 실행, 고정 · 노화 (lib/ontology)
@@ -655,9 +671,10 @@ app.get('/api/conversations', auth, async (req, res) => {
 // A project's sub-topics (lib/projectTopics.js): the conversations the context router told apart inside it, newest first — kept apart
 // from the main chat's (above). routed: whether this server classifies a project's messages at all (no router: none ever appear).
 app.get('/api/threads/:id/topics', auth, async (req, res) => {
-  const t = await getThread(req.user.id, req.params.id)
+  const t = await PM.projectFor(req.user.id, req.params.id)
   if (!t || t.kind !== 'project') return res.status(404).end()
-  const rows = await PT.topicsOf(req.user.id, t.id).catch(() => [])
+  // (kept under the owner's key: every member sees the same sub-topics)
+  const rows = await PT.topicsOf(t.user_id, t.id).catch(() => [])
   res.json({ routed: PT.enabled(), topics: req.lang === 'en' ? rows.map((r) => ({ ...r, summary: enSummary(r.summary) })) : rows })
 })
 
@@ -665,7 +682,10 @@ app.get('/api/threads/:id/topics', auth, async (req, res) => {
 app.get('/api/threads', auth, async (req, res) => {
   // (each with its folder: lib/folders/threadFolders.js)
   if (req.query.kind !== 'project') return res.json(await TF.withFolders([await mainThread(req.user.id)]).catch(async () => [await mainThread(req.user.id)]))
-  const rows = await q(`select * from pro_threads where user_id=$1 and kind='project' order by updated_at desc`, [req.user.id])
+  const own = await q(`select * from pro_threads where user_id=$1 and kind='project' order by updated_at desc`, [req.user.id])
+  // (and the projects others invited this person into, once accepted — marked member, with whose they are: lib/projectMembers.js)
+  const theirs = await PM.memberProjects(req.user.id).catch((e) => { console.warn('[project-members] list', e.message); return [] })
+  const rows = theirs.length ? [...own, ...theirs].sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)) : own
   res.json(await TF.withFolders(rows).catch(() => rows))
 })
 app.post('/api/threads', auth, async (req, res) => {
@@ -706,12 +726,17 @@ app.use('/api', threadFolderRoutes(auth))
 // 방 규칙(lib/roomRules.js): 이 방에 걸린 약속을 보고 끈다
 app.get('/api/threads/:id/rule', auth, async (req, res) => res.json({ rule: await ruleOf(req.user.id, req.params.id).catch(() => null) }))
 // a turn in progress, as the plan card and the progress panel show it (lib/turnPlan.js): the page opened or reloaded mid-turn
-app.use('/api', turnRoutes(auth))
+// (a project's member sees their own turns there — lib/projectMembers.js projectFor)
+app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 // 프로젝트 계획(lib/projectNote.js): GET · PUT /threads/:id/note, POST /threads/:id/note/undo, PUT /threads/:id/rule {skill}
 app.use('/api', projectNoteRoutes(auth))
+// 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
+app.use('/api', projectMemberRoutes(auth))
 // 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
 app.use('/api', answerRoutes(auth))
 app.use('/api', conversationMoveRoutes(auth))
+// 프로젝트 · 대화 지우기 — 휴지통(lib/roomTrash.js): POST /threads/:id/trash · restore, DELETE /threads/:id, POST /conversations/:cid/trash · restore, DELETE /conversations/:cid, GET /trash
+app.use('/api', roomTrashRoutes(auth))
 app.delete('/api/threads/:id/rule', auth, async (req, res) => res.json(await removeRule(req.user.id, req.params.id)))
 // 「규칙을 바꿀까요?」 card (a room that has a rule, words judged to set a new one): 「바꾸기」 (choice replace) makes that card hold the new
 // rule; 「이번 작업에만 적용」 (once) keeps the rule and gives the words to the browser task here (lib/agent.js onceTurn)
@@ -730,11 +755,34 @@ app.post('/api/threads/:id/rule/confirm', auth, async (req, res) => {
   }
   res.json({ ok: true, choice })
 })
+// 「지금 반영하기」 on a 「원칙에 넣었어요」 chip (lib/projectNote.js offerApply — words kept as a principle only, with a document open or an
+// output just made): the chip is taken once (claimApply — 409 when pressed already, here or on another server) and its message's words run
+// once as a request of their own (runTurn again — the room's judge is not asked again), on the document open now or the one open when they
+// were said. A run that cannot start gives the button back.
+app.post('/api/threads/:id/note/apply', auth, async (req, res) => {
+  const PN = await import('./lib/projectNote.js')
+  const threadId = req.params.id
+  const chipId = String(req.body?.chipId || '')
+  let got
+  try { got = await PN.claimApply(req.user.id, threadId, chipId) } catch (e) {
+    if (!e.status) console.warn('[project-plan] apply', e.message)
+    return res.status(e.status || 500).json({ error: e.message })
+  }
+  // (the document open in the page's editor now, else the one open when the words were said — both read as the page's: lib/craftLive.js)
+  const now = openDocOf(req.body?.openDoc)
+  const openDoc = now ? req.body.openDoc : got.doc ? { app: 'ieumoffice', ...got.doc } : null
+  // (the press, said to the agent as a fact with the words: the principle is in — apply it now, do not add it again; 2026-12-06 — the agent
+  // judges principles itself now, lib/projectPrinciple.js)
+  const { applyNote } = await import('./lib/projectPrinciple.js')
+  runTurn({ user: req.user, session: req.session, threadId, text: got.said, again: true, fresh: true, applying: chipId, context: applyNote(), ...(openDoc ? { openDoc } : {}) })
+    .catch((e) => { console.warn('[project-plan] apply turn', e.message); PN.releaseApply(req.user.id, threadId, chipId).catch(() => {}) })
+  res.json({ ok: true, chip: got.chip })
+})
 app.get('/api/threads/:id/messages', auth, async (req, res) => {
-  const t = await getThread(req.user.id, req.params.id)
+  const t = await PM.projectFor(req.user.id, req.params.id)
   if (!t) return res.status(404).end()
-  // (a project's plan is a row of its room but not a chat message: GET /api/threads/:id/note — lib/projectNote.js)
-  res.json(await q(`select * from pro_messages where thread_id=$1 and kind <> 'note' order by created_at`, [t.id]))
+  // (a project's plan is a row of its room but not a chat message; someone else's private card is not shown — lib/store.js roomRows)
+  res.json(await roomRows(t.id, req.user.id))
 })
 // A file attached in chat (raw body, name in X-File-Name): saved where the agent can read it and
 // in storage for the card and the editor.
@@ -764,7 +812,8 @@ app.post('/api/threads/:id/note', auth, async (req, res) => {
   res.json(await addMessage(req.user.id, t.id, 'agent', 'text', { text, note: true }))
 })
 app.post('/api/threads/:id/messages', auth, async (req, res) => {
-  const t = await getThread(req.user.id, req.params.id)
+  // (the owner's room, or a project this person is an accepted member of — their turn runs as them, in the room: lib/projectMembers.js)
+  const t = await PM.projectFor(req.user.id, req.params.id)
   if (!t) return res.status(404).end()
   // nothing to send: no words, no file, no dragged file (a composer that once cleared a chip still being checked sent this — PR #45 review)
   const has = (x) => Array.isArray(x) && x.length > 0
@@ -775,6 +824,8 @@ app.post('/api/threads/:id/messages', auth, async (req, res) => {
   try { return await postMessage(req, res, t, clientId) } finally { if (clientId) SO.release(t.id, clientId) }
 })
 async function postMessage(req, res, t, clientId) {
+  // a project in the trash (lib/roomTrash.js): nothing more is asked in it until it is brought back
+  if (t.kind === 'project_trash') return res.status(409).json({ error: L('휴지통에 있는 프로젝트예요. 되돌린 뒤에 이어서 질문해 주세요.', 'This project is in the trash. Restore it to go on.'), code: 'trashed' })
   // a page still open on a conversation of the chat that has since moved into a project (lib/conversationMove.js): not answered here —
   // the chat would have it again; the page goes there (409 moved, with where)
   if (t.kind === 'chat' && req.body?.conversation?.id) {
@@ -823,7 +874,7 @@ async function postMessage(req, res, t, clientId) {
 // 멈추기: the answer being written in this thread (deepagents /chat/stop), or its browser task.
 // Messages waiting their turn (대기) then go ahead.
 app.post('/api/threads/:id/stop', auth, async (req, res) => {
-  const t = await getThread(req.user.id, req.params.id)
+  const t = await PM.projectFor(req.user.id, req.params.id)
   if (!t) return res.status(404).end()
   const r = await stopTurns({ user: req.user, session: req.session, threadId: t.id, conversation: req.body?.conversation ? String(req.body.conversation) : null })
   // (a conversation that is not this person's — review 11-25 #1)
@@ -894,7 +945,8 @@ app.post('/api/team', auth, async (req, res) => {
 app.delete('/api/team/:id', auth, async (req, res) => {
   if (req.params.id === req.user.id) return res.status(400).json({ error: 'self' })
   if (!(await team.isAdmin(req.user))) return res.status(403).json({ error: ADMIN_ONLY() })
-  await team.removeMember(req.params.id, req.user.id)
+  // (off the team, but their shared projects not all set right yet: said so — pressing again finishes it, lib/team.js removeMember)
+  try { await team.removeMember(req.params.id, req.user.id) } catch (e) { if (!e.status) throw e; return res.status(e.status).json({ error: e.message, code: 'projects' }) }
   res.json({ ok: true })
 })
 app.get('/api/roles/catalog', auth, async (req, res) => res.json(await team.roleCatalog()))
@@ -913,7 +965,8 @@ app.post('/api/messages/:id/file', auth, async (req, res) => {
   // an editor may save in another format of its own (photo.png → photo.pcraft): the card takes that name
   const name = req.body.name ? String(req.body.name).slice(0, 200) : null
   // a private card (a mail's attachment — lib/mailAttachments.js): no address is ever stored on it; the save must be one of its own copies
-  const [own] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='file'`, [req.params.id, req.user.id])
+  // (whose card: a private card that names its person only theirs, in a room they are in; any other card its room's owner's — lib/fileCards.js)
+  const own = await cardFor(req.user, req.params.id)
   if (!own) return res.status(404).end()
   // (only a private card saved into the private bucket goes this way; a private card answered with any other address is refused — it never
   // gets an address — and every other card goes on as before)
@@ -1162,6 +1215,16 @@ app.post('/api/missions/:id/pause', auth, async (req, res) => {
   ontoTimer(req.params.id)
   res.json(s)
 })
+// a routine's alarm level (lib/alarms.js): 'strong' rings on the Android app until 「받음」, 'normal' is the usual notice — the chat's
+// 「강력 알람으로」 · 「보통 알림으로」 (components/Message.vue); nothing is posted to the chat
+app.post('/api/schedules/:id/alarm', auth, async (req, res) => {
+  const level = req.body?.level
+  if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be strong or normal' })
+  if (!(await ownSchedule(req))) return res.status(404).end()
+  const set = await alarms.setAlarm(req.user.id, req.params.id, level)
+  if (!set) return res.status(404).end()
+  res.json({ ok: true, level: set })
+})
 
 // whether this company's process steps name the run in their output's media (run_id compared as text, whatever its JSON
 // type); a video's seeks ask again and again, so the answer is kept for a few minutes per company and run
@@ -1384,6 +1447,8 @@ const server = app.listen(config.port, async () => {
   startSelfTest({ repeat: background })
   // (a development or test server with PRO_NOTIFY_FEED=1 sends its own tenant's notices to its subscriptions — e2e push-hitl's fake push service)
   if (!background && process.env.PRO_NOTIFY_FEED === '1') notify.startNotificationFeed()
+  // the reminders of plans (lib/agenda/fire.js): every minute; a test stack with PRO_BACKGROUND=0 runs it with PRO_AGENDA_TICK_MS
+  if (background || process.env.PRO_AGENDA_TICK_MS) startAgendaTicker(forEachTenant)
   // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
   repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
   // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e
@@ -1392,7 +1457,7 @@ const server = app.listen(config.port, async () => {
   if (!background) return console.log('PRO_BACKGROUND=0: pollers, workers, registries and startup resets are off')
   // Browser tasks live in the memory of the server that runs them: the cards of the ones whose server is gone (this pod's last process, a
   // replica that died) are cut off — 「끊김 · … — 다시 하기」, their question cards closed — and the ones another server still holds are left
-  // to it (looked at again until they are over or their holder goes silent). lib/browserLease.js · ADR 2026-12-03-browser-task-lease
+  // to it (looked at again until they are over or their holder goes silent). lib/browserLease.js · ADR openspec/changes/archive/2026-12-03-browser-task-lease/design.md
   await browserLease.startSweep().first
   // a vault request whose task is no longer under way anywhere answers nothing
   // (the database in recovery at start: tried again later — browserLease.retrying — and the start goes on: pollers, workers)

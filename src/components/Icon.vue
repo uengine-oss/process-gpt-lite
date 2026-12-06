@@ -25,6 +25,8 @@ const P = {
   moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
   cloud: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  // 출장 준비 (a suitcase — components/TripCard.vue)
+  trip: 'M4 8h16v11H4zM9 8V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V8M8 8v11M16 8v11',
   clip: 'M16.5 7.5 9 15a2.1 2.1 0 0 0 3 3l7.6-7.6a4.2 4.2 0 0 0-6-6L5.9 12.1a6.3 6.3 0 0 0 9 9l6.6-6.6',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
   team: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8',
@@ -45,6 +47,8 @@ const P = {
   folder: 'M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l2 2H19a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z',
   // a folder with an arrow going in (a conversation of the chat into a project — components/ConversationBar.vue)
   'folder-move': 'M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l2 2H19a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17zM8.5 13.25h7M13 10.75l2.5 2.5-2.5 2.5',
+  // a door with an arrow going out (프로젝트에서 나가기 — a project someone else owns, components/RoomTrash.vue's row menu)
+  leave: 'M10 4.5H6A1.5 1.5 0 0 0 4.5 6v12A1.5 1.5 0 0 0 6 19.5h4M14.5 8l4 4-4 4M18.5 12h-9',
   // where the team messenger sits (components/team/DockMenu.vue): floating, a column at the right or left, in the document panel
   float: 'M3.5 5h17v14h-17zM10 9h8v7h-8z',
   dockr: 'M3.5 5h17v14h-17zM14.5 5v14',

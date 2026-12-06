@@ -1,5 +1,6 @@
 // Location + live weather (Open-Meteo, no key). Falls back to Seoul.
-const FALLBACK = { lat: 37.5665, lon: 126.978, place: 'Seoul, KR', approx: true }
+// fallback: true — a guess, not the person's place: never saved to the profile (MainView), so 출장 준비 says it doesn't know
+const FALLBACK = { lat: 37.5665, lon: 126.978, place: 'Seoul, KR', approx: true, fallback: true }
 const KEY = 'pgpt-pro-place'
 
 export async function locate() {

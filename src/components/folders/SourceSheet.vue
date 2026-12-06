@@ -73,11 +73,11 @@ async function upload() {
     const r = await bridge().bind({ pickId: props.pick.pickId, folderId: made.id, folderName: made.name, include: sendInclude.value, exclude: sendExclude.value })
     // (pending: it went up, and the server's answer comes a little later — the folder screen shows it)
     if (r?.ok) { emit('done', made); router.push(`/folders/${made.slug}`); return }
-    await F.discard(made.slug).catch(() => {})
+    await F.removeEmpty(made.slug).catch(() => {})
     if (r?.why === 'cancelled') note.value = '올리지 않았어요 — 폴더도 만들지 않았어요.'
     else { err.value = whyText(r?.why); errPaths.value = Array.isArray(r?.paths) ? r.paths : [] }
   } catch (e) {
-    if (made) await F.discard(made.slug).catch(() => {})
+    if (made) await F.removeEmpty(made.slug).catch(() => {})
     err.value = e.message
   } finally { busy.value = '' }
 }

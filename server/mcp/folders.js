@@ -40,8 +40,10 @@ const TOOLS = [
   {
     name: 'folder_create',
     description: '[공유 폴더] 새 공유 폴더를 만듭니다. 만든 사람이 그 폴더의 주인이 되고, 폴더 화면의 「새 폴더」와 같습니다. 사용자가 「○○ 폴더를 만들어」라고 하면 묻지 말고 이 도구로 만드세요. '
-      + '이미 같은 이름의 폴더를 편집할 수 있으면 그 폴더를 돌려줍니다(made: false). 파일까지 넣을 때는 folder_put 의 new_folder 로 한 번에 만들어도 됩니다.',
-    inputSchema: { type: 'object', properties: { name: { type: 'string', description: '폴더 이름(40자까지)' }, description: { type: 'string', description: '폴더 설명(선택)' } }, required: ['name'] },
+      + '이미 같은 이름의 폴더를 편집할 수 있으면 그 폴더를 돌려줍니다(made: false). 파일까지 넣을 때는 folder_put 의 new_folder 로 한 번에 만들어도 됩니다. '
+      + '사용자가 GitHub 저장소 주소를 주며 폴더로 만들어(가져와) 달라고 하면 github 에 그 주소를 넣으세요 — 그 저장소의 파일로 폴더를 만들고(이름 · 설명은 비우면 저장소의 것), 파일은 뒤에서 받아 옵니다(importing: true). 결과의 url 을 알려 주세요.',
+    inputSchema: { type: 'object', properties: { name: { type: 'string', description: '폴더 이름(40자까지, github 를 주면 선택)' }, description: { type: 'string', description: '폴더 설명(선택)' },
+      github: { type: 'string', description: 'GitHub 저장소 주소(선택) — https://github.com/<소유자>/<저장소>, 브랜치 주소(…/tree/<브랜치>)도 됨' } } },
   },
   {
     name: 'folder_put',

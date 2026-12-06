@@ -26,6 +26,8 @@ const Messenger = defineAsyncComponent(() => import('./components/team/Messenger
 const MediaViewer = defineAsyncComponent(() => import('./components/MediaViewer.vue'))
 // an AI answer's 「공유」 (Message.vue · its message menu): to a room or a person, as a document, as a project (spec answer-share)
 const AnswerShareSheet = defineAsyncComponent(() => import('./components/AnswerShareSheet.vue'))
+// 프로젝트에 사람 초대 · 이 프로젝트의 사람들 (ProjectMembers.vue, the answer's 공유 sheet — server lib/projectMembers.js)
+const ProjectInviteSheet = defineAsyncComponent(() => import('./components/ProjectInviteSheet.vue'))
 
 const app = useApp()
 const team = useTeam()
@@ -74,6 +76,7 @@ const later = () => { newVersion.value = false }
     <Teleport to="body"><Transition name="fade"><Messenger v-if="team.open && teamHere" /></Transition></Teleport>
     <MediaViewer v-if="app.media" />
     <AnswerShareSheet v-if="app.answerShare" :key="app.answerShare.msg.id" />
+    <ProjectInviteSheet v-if="app.projectInvite" :key="`${app.projectInvite.threadId}:${app.projectInvite.step}`" />
     <ShareArrival />
     <GoogleBack v-if="app.me" />
     <!-- a newer build was deployed while this page stayed open: reload to get it (appVersion.js) -->

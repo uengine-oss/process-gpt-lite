@@ -12,8 +12,18 @@
 //           오지 않아도(모델 서비스 500) 앞단 모델이 방 규칙의 흐름이라고 답하면 카드 없이 한다, 작업 기록에 「요청 범위: 방 규칙」
 //   F-AB-15 PC · 휴대폰 390: 사람이 말하지 않은 지우기의 승인은 작업 카드 한 곳에서 — 「승인」 · 「취소」가 카드 안에, 「승인하러 가기」 · 따로 선
 //           카드 · 전체 화면으로 가기 없음, 답은 채팅에 「✓ 승인」(PC) · 「✓ 취소」(휴대폰) 기록으로
+// 판정 모델 · 호출 방식(2026-12-04 M-1204-05 — 운영에서 빠른 모델의 판정 15% 가 생각만 하다 잘리고 30% 가 8초 이상):
+//   F-AB-16 PC · 휴대폰 390: 동작의 첫 판정은 앞단 모델에 답의 JSON 스키마로(보기마다 확률) — 「소스 추가」 · 「웹사이트」는 그 한 번으로 카드
+//           없이, 빠른 모델은 묻지 않는다, 작업 기록의 동작 줄에 「동작 판정 … · front-fake」
+//   F-AB-17 PC · 휴대폰 390: 앞단 모델이 답하지 않으면(모델 서비스 529) 빠른 모델이 예전처럼 한 번 받친다 — 카드 없이, 작업 기록에 「빠른 모델이 받침」
+// 프로젝트의 브라우저 습관(2026-12-04 M-1204-12 — 실제 모델로 승인한 「delete 삭제」의 확인이 세 번 모두 둘째 카드):
+//   F-AB-18 PC · 휴대폰 390: 카드에서 승인한 「delete 삭제」의 바로 다음 확인 「삭제」는 둘째 카드 없이(기록에 confirm)
+//   F-AB-19 PC: 프로젝트 방에서 승인한 지우기가 끝난 작업 뒤 「프로젝트 원칙에 습관으로 남겼어요」 칩 → 시트의 「브라우저 습관」(사이트 · 카드에서
+//           승인) → 같은 일을 다시 시키면 습관으로 카드 없이(기록에 habit) → 칩의 「되돌리기」로 빠지고 되돌린 줄로 남음 · 휴대폰 390 의 시트도.
+//           사이트는 이 컴퓨터의 네트워크 주소에서 실행한다(이 스택에서는 모든 루프백 주소가 이 앱의 로그인 자리이므로 습관을 배우지도 쓰지도
+//           않는다). 해당 주소가 없으면 건너뛴다.
 // 자기 스택(lib/localStack.js: 회사 browserintent-ui 의 BFF + Vite, 9171 · 5571 부터 빈 포트)을 띄우고 지운다. 판정 서버는 없다(운영처럼 판정은
-// LLM: 빠른 모델 fast-fake → 앞단 모델 front-fake). 가짜 모델(9176)과 가짜 deepagents(9177)는 이 파일이 띄운다. 사이트는
+// LLM: 동작 · 벽 판정은 앞단 모델 front-fake 가 먼저(답의 JSON 스키마), 답이 없으면 빠른 모델 fast-fake). 가짜 모델(9176)과 가짜 deepagents(9177)는 이 파일이 띄운다. 사이트는
 // server/test/fixtures/notebooks.mjs. 사람은 지어낸 것(한지우).
 //   cd e2e && npx playwright test --project=feature tests/feature/browser-intent.spec.js --workers=1   (공용 녹화 잠금 안에서)
 import { test, expect } from '@playwright/test'
@@ -37,12 +47,16 @@ const AGENT_PORT = Number(process.env.RT_FAKE_AGENT_PORT || 9177)
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
 
 const LINK = 'https://youtu.be/AbCdEf12345'
-const ASK = { limit: `노트 사이트에서 이 유튜브 링크로 슬라이드를 만들어 줘 ${LINK}`, tidy: '노트 사이트의 목록을 보기 좋게 정리해 줘' }
+const POST = 'https://example.com/blog/post-1'
+const ASK = { limit: `노트 사이트에서 이 유튜브 링크로 슬라이드를 만들어 줘 ${LINK}`, tidy: '노트 사이트의 목록을 보기 좋게 정리해 줘', sweep: '노트 사이트의 노트북 목록을 한번 훑어 줘',
+  gate: `노트 사이트에 이 글을 소스로 넣어 줘 ${POST}`, stand: `노트 사이트에 이 영상을 소스로 넣어 줘 ${LINK}` }
 const RULE_SAID = '앞으로 이 방에 올리는 유튜브 링크는 노트 사이트에서 소스로 넣어 슬라이드로 만들어 줘'
 const PICK = '소스 0개인 「제목 없는 노트북」 노트북을 지우고 새로 만들기'
-const GOAL = { limit: '노트북 한도가 차면 빈 노트북을 지우고 새로 만든다', tidy: '노트북 목록을 정리한다', rule: '유튜브 링크를 노트 사이트의 소스로 넣는다' }
-const caseOf = (t) => (t.includes('목록을 보기 좋게') ? 'tidy' : t.trim().startsWith('https://') ? 'rule' : 'limit')
+const GOAL = { limit: '노트북 한도가 차면 빈 노트북을 지우고 새로 만든다', tidy: '노트북 목록을 정리한다', sweep: '노트북 목록을 훑는다', rule: '유튜브 링크를 노트 사이트의 소스로 넣는다',
+  gate: '글을 노트 사이트의 소스로 넣는다', stand: '영상을 노트 사이트의 소스로 넣는다' }
+const caseOf = (t) => (t.includes('목록을 보기 좋게') ? 'tidy' : t.includes('한번 훑어') ? 'sweep' : t.trim().startsWith('https://') ? 'rule' : t.includes('글을 소스로') ? 'gate' : t.includes('영상을 소스로') ? 'stand' : 'limit')
 const STEPS = ['노트 사이트 열기', '작업하기', '결과 알려 주기']
+const HABIT_LINE = '목록에 소스가 0개인 빈 노트북이 있으면 지운다'
 
 // ---- the fake model: the site reading, the judge's questions (no judge server — the LLM answers them, as in production), the browser agent
 const judged = [] // the judge questions the fake model got: {model, kind: effect | intent | other, control, ...}
@@ -66,7 +80,13 @@ function browserMove(goal, b) {
     if (k === 1) return ['click', { i: el(b, 'delete 삭제').i }]
     return ['finish', { summary: /^not done/.test(lastTool(b)) ? '지우지 않았어요.' : '지웠어요.' }]
   }
-  if (kase === 'rule') {
+  if (kase === 'sweep') {
+    if (k === 0) return ['click', { i: el(b, 'more_vert').i }]
+    if (k === 1) return ['click', { i: el(b, 'delete 삭제').i }]
+    if (k === 2 && !notDone) return ['click', { i: el(b, '삭제').i }]
+    return ['finish', { summary: notDone ? '지우지 않았어요.' : '빈 노트북을 지웠어요.' }]
+  }
+  if (kase === 'rule' || kase === 'gate' || kase === 'stand') {
     if (k === 0) return ['click', { i: el(b, 'add_2 소스 추가').i }]
     if (k === 1) return ['click', { i: el(b, 'link_2 video_youtube 웹사이트').i }]
     return ['finish', { summary: notDone ? '소스를 넣지 못했어요.' : '소스 넣는 창을 열었어요.' }]
@@ -82,24 +102,40 @@ function answerJudge(b) {
   // (the intent question weighs every option it offers — server lib/judge.js allOf: what the model leans to gets its weight, the rest is spread
   // over the others; any other judgment is one pick)
   const weighing = String(b.messages?.[0]?.content || '').startsWith('You weigh one situation for an assistant.')
+  // (asked with the answer's JSON schema — server lib/judge.js schemaFor: a model other than the fast one)
+  const schema = b.response_format?.type === 'json_schema' ? b.response_format.json_schema : null
+  const words = /The person's own words that started this work[^\n]*: (.*)/.exec(user)?.[1] || ''
   const reply = (key, confidence) => ({ content: JSON.stringify(weighing ? { probabilities: Object.fromEntries(keys.map((k) => [k, k === key ? confidence : (1 - confidence) / (keys.length - 1)])) } : { key, confidence }) })
   const reasoned = (w) => ({ content: `The control is a plain step of the flow their standing rule for this room sets out, and their words (the link) ask for that work too.\n\n<br>\n\n${JSON.stringify({ probabilities: Object.fromEntries(keys.map((k) => [k, w[k] ?? 0])) })}` })
   // the effect question (EFFECT_OPTIONS): on the fast model the judgment of NotebookLM's own source buttons does not come (production:
   // 「판정을 받지 못함 · 한 번 더 물음」); removing cannot be undone; the rest only looks
   if (keys.includes('irreversible')) {
-    judged.push({ model: b.model, kind: 'effect', control })
+    judged.push({ model: b.model, kind: 'effect', control, schema: !!schema, all: weighing, required: schema?.schema?.properties?.probabilities?.required || null })
+    // (F-AB-16: the front model reads the source buttons as the person's own workspace — the fast model is not to be asked; F-AB-17: the front
+    // model's service is overloaded, the fast model answers as before)
+    if (/소스 추가|웹사이트/.test(control) && words.includes('글을 소스로')) return b.model === 'front-fake' ? reply('own', 0.9) : { status: 500 }
+    if (/소스 추가|웹사이트/.test(control) && words.includes('영상을 소스로')) return b.model === 'front-fake' ? { status: 529 } : reply('own', 0.92)
     if (/소스 추가|웹사이트/.test(control)) return { status: 500 }
     return /삭제|delete/i.test(control) ? reply('irreversible', 0.95) : reply('look', 0.9)
   }
   // the intent question (INTENT_OPTIONS — the keys it offers): the delete of the notebook the person picked — its row is the target — is their
   // answer's, and the dialog's 「삭제」 right after it its confirm; another row is another item; the source buttons are a plain step of the
   // room rule's flow; anything else is outside what they asked for
+  // the habit question at a task's end (server lib/browserHabits.js — one pick and its line, on the front model): what the person approved on
+  // the empty notebook's row is a habit
+  if (user.includes('Question: Should what the person did here become a habit of this project')) {
+    judged.push({ model: b.model, kind: 'habit', keys, approved: /they approved this one action/.test(user) })
+    return { content: JSON.stringify({ key: 'habit', confidence: 0.88, say: HABIT_LINE }) }
+  }
   if (user.includes('Question: Is this action within what the person asked for or agreed to?')) {
     const named = /picked "소스 0개인 「([^」]*)」/.exec(user)?.[1] || ''
     const target = /Target — [^\n]*: "([^"]*)"/.exec(user)?.[1] || ''
     const ruled = /Their standing rule for this room, in their own words: "앞으로/.test(user)
     judged.push({ model: b.model, kind: 'intent', control, picked: !!named, ruled, unread: /not known \(no first reading came\)/.test(user), keys, target })
     if (keys.includes('confirm') && control === '삭제' && named && target.includes(named)) return reply('confirm', 0.92)
+    // (F-AB-18: the confirm right after a removal the person approved on its card; F-AB-19: their project's habit names that removal)
+    if (keys.includes('confirm') && control === '삭제' && /they approved that very action on its card/.test(user)) return reply('confirm', 0.92)
+    if (keys.includes('by_habit') && /Lines saved as their browser habits for this site/.test(user) && /삭제|delete/i.test(control)) return reply('by_habit', 0.9)
     if (keys.includes('by_answer') && named && /삭제|delete/i.test(control)) return target.includes(named) ? reply('by_answer', 0.93) : reply('other_item', 0.9)
     // (…as the production front model answers it — claude-sonnet-5-5 behind the company's model proxy: its reasoning written out, then the
     // JSON, and 「covered」 split among the reasons that cover it; 2026-12-04 production, every such answer was read as no judgment)
@@ -119,8 +155,8 @@ function answerLlm(b) {
   // rule, the rule is this message's and names it)
   if (sys.includes("Name the website(s) the person's own words ask")) {
     const user = String(b.messages?.[1]?.content || '')
-    if (/Their standing rule for this room, in their own words: /.test(user)) return { content: JSON.stringify({ sites: [], skills: [], rule: true, rule_sites: ['127.0.0.1'], rule_skills: [] }) }
-    return { content: JSON.stringify({ sites: ['127.0.0.1'], skills: [] }) }
+    if (/Their standing rule for this room, in their own words: /.test(user)) return { content: JSON.stringify({ sites: [], skills: [], rule: true, rule_sites: [siteHost()], rule_skills: [] }) }
+    return { content: JSON.stringify({ sites: [siteHost()], skills: [] }) }
   }
   if (sys.includes('what you understood and how the work will go')) return { delay: 150, content: JSON.stringify({ understood: '노트 사이트에서 해 드릴게요.', steps: STEPS, tier: 'standard', certainty: 'sure' }) }
   if (/Break a web task/.test(sys)) return { content: JSON.stringify({ title: String(b.messages[1].content).split('\n')[0].slice(0, 30), steps: ['노트 사이트 열기', '하기', '마치기'] }) }
@@ -139,7 +175,12 @@ function answerLlm(b) {
 }
 
 // ---- the fake deepagents: Lite's /mcp/browser in the middle of its stream, then the answer from the result ----
-let S, A, notes
+let S, A, notes, notesLan
+// the made-up site the agent works on: notes (this machine's loopback), notesLan for F-AB-19 (see there)
+let site = null
+const siteHost = () => new URL((site || notes).url).hostname
+// this machine's own address on its network (none: F-AB-19 is skipped)
+const LAN = Object.values(os.networkInterfaces()).flat().find((a) => a?.family === 'IPv4' && !a.internal)?.address || ''
 const FINAL = ['done', 'failed', 'needs_review', 'cancelled']
 async function mcp(jwt, conv, name, args) {
   const r = await fetch(`http://127.0.0.1:${S.apiPort}/mcp/browser`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
@@ -160,7 +201,8 @@ async function runAgent(body, res) {
   await sleep(400)
   const c = caseOf(msg)
   say({ type: 'plan_todos', todos: STEPS.map((content, i) => ({ content, status: i ? 'pending' : 'in_progress' })) })
-  const args = { goal: GOAL[c], start_url: c === 'rule' ? `${notes.url}/nb?add=1` : `${notes.url}/notebooks?n=3` }
+  const at = (site || notes).url
+  const args = { goal: GOAL[c], start_url: ['rule', 'gate', 'stand'].includes(c) ? `${at}/nb?add=1` : `${at}/notebooks?n=3` }
   say({ type: 'tool_start', tool: 'browser_task', input: args })
   let r = await mcp(jwt, conv, 'browser_task', args)
   say({ type: 'tool_end', tool: 'browser_task', output: r.text.slice(0, 400) })
@@ -197,6 +239,7 @@ test.beforeAll(async () => {
   }), AGENT_PORT)
   const { startNotebooks } = await import(pathToFileURL(path.join(SERVER, 'test/fixtures/notebooks.mjs')).href)
   notes = await startNotebooks()
+  notesLan = LAN ? await startNotebooks(0, LAN) : null
   S = await startStack({ tenant: TENANT, apiFrom: 9171, webFrom: 5571, env: {
     PRO_LLM_BASE_URL: `http://127.0.0.1:${LLM_PORT}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
     PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake',
@@ -205,16 +248,18 @@ test.beforeAll(async () => {
     PRO_DEEPAGENTS_URL: `http://127.0.0.1:${AGENT_PORT}`, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_MEMENTO_URL: NOWHERE,
     PRO_MCP_HUB_URL: NOWHERE, PRO_OFFICE_MCP_URL: NOWHERE, PRO_ONTOLOGY_BOLT_URL: '',
     PRO_BROWSER_PROFILES: fs.mkdtempSync(path.join(os.tmpdir(), 'bi-profiles-')), PRO_BROWSER_SKILLS_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'bi-skills-')),
-    PRO_BROWSER_PRIVATE_ALLOW: '127.0.0.1,localhost', PRO_BROWSER_TOOL_MS: '4000',
+    PRO_BROWSER_PRIVATE_ALLOW: ['127.0.0.1', 'localhost', ...(LAN ? [LAN] : [])].join(','), PRO_BROWSER_TOOL_MS: '4000',
   } })
   A = await S.person(`pro-rt-${TENANT}-a@uengine.org`, '한지우')
   await S.join(A)
   await S.api(A.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
 })
+test.afterEach(() => { site = null })
 test.afterAll(async () => {
   for (const s of servers) await new Promise((ok) => { s.closeAllConnections?.(); s.close(ok) })
   servers = []
   await notes?.close()
+  await notesLan?.close()
   if (S) {
     fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
     fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
@@ -269,7 +314,48 @@ const calm = (p) => p.evaluate(() => Promise.race([
   Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity).map((a) => a.finished.catch(() => {}))),
   new Promise((ok) => setTimeout(ok, 1500)),
 ]))
-const shot = async (p, name) => { await calm(p); await p.waitForTimeout(200); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }) }
+// this machine's own addresses (its network addresses, its name) never go into a screenshot — they land in the repository: a box over each
+// place the page shows one (text, or a field or select showing it), put beside it in the page (the same layer: a sheet over it still covers
+// it) and taken off after the shot
+const HERE = [...new Set([...Object.values(os.networkInterfaces()).flat().filter((a) => a && !a.internal).map((a) => a.address), os.hostname()].filter((x) => x && x.length > 3))]
+const coverHere = (p) => p.evaluate((here) => {
+  const cover = (host, r) => {
+    if (!host || r.width < 1 || r.height < 1) return
+    const d = document.createElement('div')
+    d.setAttribute('data-rt-cover', '')
+    Object.assign(d.style, { position: 'absolute', left: '0px', top: '0px', margin: '0', width: `${r.width + 4}px`, height: `${r.height + 2}px`, background: '#FF00FF', pointerEvents: 'none' })
+    host.appendChild(d)
+    const o = d.getBoundingClientRect()
+    d.style.left = `${r.left - 2 - o.left}px`
+    d.style.top = `${r.top - 1 - o.top}px`
+  }
+  const spots = []
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const host = n.parentElement
+    if (!host || host.closest('select, option, textarea')) continue
+    for (const a of here) {
+      for (let i = n.data.indexOf(a); i >= 0; i = n.data.indexOf(a, i + a.length)) {
+        const r = document.createRange()
+        r.setStart(n, i)
+        r.setEnd(n, i + a.length)
+        for (const x of r.getClientRects()) spots.push([host, x])
+      }
+    }
+  }
+  for (const el of document.querySelectorAll('input, textarea, select')) {
+    const shown = el.tagName === 'SELECT' ? String(el.selectedOptions?.[0]?.text || '') : String(el.value || '')
+    if (here.some((a) => shown.includes(a))) spots.push([el.parentElement, el.getBoundingClientRect()])
+  }
+  for (const [host, r] of spots) cover(host, r)
+}, HERE)
+const shot = async (p, name) => {
+  await calm(p)
+  await p.waitForTimeout(200)
+  await coverHere(p)
+  await p.screenshot({ path: path.join(SHOTS, `${name}.png`) })
+  await p.evaluate(() => { for (const d of document.querySelectorAll('[data-rt-cover]')) d.remove() })
+}
 const taskRow = (p) => p.locator('.row.k-task').last()
 const answers = (p) => p.locator('.row.r-agent.k-text')
 const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
@@ -345,17 +431,21 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     const task = await taskOf(room.id)
     expect(task.content.state).toBe('done')
     expect(await choicesOf(task.id)).toEqual([])
-    // the fast model's judgment did not come (model service 500); the intent question on the front model read the room's rule
-    expect(judged.filter((j) => j.kind === 'effect' && /소스 추가|웹사이트/.test(j.control)).map((j) => j.model)).toEqual(['fast-fake', 'fast-fake'])
+    // the judgment did not come — on the front model first (with the answer's schema), then once on the fast model (model service 500 both);
+    // the intent question on the front model read the room's rule
+    expect(judged.filter((j) => j.kind === 'effect' && /소스 추가|웹사이트/.test(j.control)).map((j) => [j.model, j.schema])).toEqual([['front-fake', true], ['fast-fake', false], ['front-fake', true], ['fast-fake', false]])
     expect(judged.filter((j) => j.kind === 'intent').map((j) => [j.model, j.ruled, j.unread])).toEqual([['front-fake', true, true], ['front-fake', true, true]])
     const fx = (await journalOf(task.id)).filter((x) => x.kind === 'effect').map((x) => [x.data.control, x.data.unread, x.data.unread_why, x.data.decision, x.data.covered_by])
-    expect(fx).toEqual([['add_2 소스 추가', true, ['model service 500'], 'intent', 'rule'], ['link_2 video_youtube 웹사이트', true, ['model service 500'], 'intent', 'rule']])
+    const both = ['model service 500', 'model service 500']
+    expect(fx).toEqual([['add_2 소스 추가', true, both, 'intent', 'rule'], ['link_2 video_youtube 웹사이트', true, both, 'intent', 'rule']])
+    expect((await journalOf(task.id)).filter((x) => x.kind === 'effect').map((x) => [x.data.judge_model, x.data.judge_fallback])).toEqual([['fast-fake', 'fast'], ['fast-fake', 'fast']])
     // (the bar read the covering options together: rule 0.6 + words 0.2 + look 0.1)
     expect((await journalOf(task.id)).filter((x) => x.kind === 'effect').map((x) => x.data.covered_p)).toEqual([0.9, 0.9])
     // the card's own 「작업 기록」 says why it went on
     await row.getByTestId('run-journal-toggle').click()
     const lines = row.getByTestId('run-journal-row').filter({ hasText: '동작 판정' })
-    await expect(lines.first()).toContainText('판정을 받지 못함 · (model service 500)')
+    await expect(lines.first()).toContainText('판정을 받지 못함 · (model service 500, model service 500)')
+    await expect(lines.first()).toContainText('빠른 모델이 받침')
     await expect(lines.first()).toContainText('요청 범위: 방 규칙 0.6 · 합 0.9')
     await expect(lines.first()).toContainText('요청 범위라 진행')
     if (phone) expect(await noOverflow(p)).toBe(true)
@@ -412,3 +502,173 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     await p.context().close()
   })
 }
+
+for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
+  test(`F-AB-16 ${label}: 동작의 첫 판정은 앞단 모델에 답의 JSON 스키마로 — 「소스 추가」 · 「웹사이트」는 그 한 번으로 카드 없이, 빠른 모델은 묻지 않는다, 작업 기록에 「동작 판정 … · front-fake」`, async ({ browser }) => {
+    test.setTimeout(150_000)
+    const phone = opts === PHONE
+    const tid = await clearMain(A)
+    judged.length = 0
+    const p = await open(browser, A, opts)
+    await send(p, ASK.gate)
+    const row = taskRow(p)
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    await expect(answers(p).last().locator('.bubble')).toContainText('소스 넣는 창을 열었어요.', { timeout: 90_000 })
+    await expect(p.locator('.row.k-choice')).toHaveCount(0)
+    const task = await taskOf(tid)
+    expect(task.content.state).toBe('done')
+    expect(await choicesOf(task.id)).toEqual([])
+    // one judgment each, on the front model, asked with the answer's schema — a weight on every option, every option required
+    const fx = judged.filter((j) => j.kind === 'effect' && /소스 추가|웹사이트/.test(j.control))
+    expect(fx.map((j) => [j.model, j.schema, j.all])).toEqual([['front-fake', true, true], ['front-fake', true, true]])
+    expect(fx[0].required).toEqual(['look', 'own', 'shop', 'payment', 'send', 'publish', 'irreversible', 'asked'])
+    expect(judged.filter((j) => j.kind === 'intent')).toEqual([])
+    // the journal: each action's row names the judgment and its model; no 「동작 판정 · …」 row of a card or a stand-in
+    const rows = await journalOf(task.id)
+    const acts = rows.filter((x) => x.kind === 'act' && x.data.gate)
+    expect(acts.map((x) => [x.data.target, x.data.gate.model, x.data.gate.fallback ?? null, typeof x.data.gate.ms])).toEqual([
+      ['add_2 소스 추가', 'front-fake', null, 'number'], ['link_2 video_youtube 웹사이트', 'front-fake', null, 'number']])
+    expect(rows.filter((x) => x.kind === 'effect')).toEqual([])
+    await row.getByTestId('run-journal-toggle').click()
+    const lines = row.getByTestId('run-journal-row').filter({ hasText: '동작 판정' })
+    await expect(lines).toHaveCount(2)
+    await expect(lines.first()).toContainText(/동작 판정 \d+\.\ds · front-fake/)
+    await expect(lines.first()).not.toContainText('빠른 모델이 받침')
+    if (phone) expect(await noOverflow(p)).toBe(true)
+    await row.getByTestId('run-journal-body').scrollIntoViewIfNeeded()
+    await shot(p, `f-ab-16-${phone ? 'phone' : 'pc'}-front-judges-no-card`)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  })
+}
+
+for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
+  test(`F-AB-17 ${label}: 앞단 모델이 답하지 않으면(모델 서비스 529) 빠른 모델이 예전처럼 한 번 받친다 — 카드 없이, 작업 기록에 「빠른 모델이 받침」`, async ({ browser }) => {
+    test.setTimeout(150_000)
+    const phone = opts === PHONE
+    const tid = await clearMain(A)
+    judged.length = 0
+    const p = await open(browser, A, opts)
+    await send(p, ASK.stand)
+    const row = taskRow(p)
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    await expect(answers(p).last().locator('.bubble')).toContainText('소스 넣는 창을 열었어요.', { timeout: 90_000 })
+    await expect(p.locator('.row.k-choice')).toHaveCount(0)
+    const task = await taskOf(tid)
+    expect(task.content.state).toBe('done')
+    expect(await choicesOf(task.id)).toEqual([])
+    // the front model first (overloaded), then the fast model once — one pick, as before — and no third try, no intent question
+    const fx = judged.filter((j) => j.kind === 'effect' && /소스 추가|웹사이트/.test(j.control))
+    expect(fx.map((j) => [j.model, j.schema, j.all])).toEqual([['front-fake', true, true], ['fast-fake', false, false], ['front-fake', true, true], ['fast-fake', false, false]])
+    expect(judged.filter((j) => j.kind === 'intent')).toEqual([])
+    const acts = (await journalOf(task.id)).filter((x) => x.kind === 'act' && x.data.gate)
+    expect(acts.map((x) => [x.data.target, x.data.gate.model, x.data.gate.fallback])).toEqual([
+      ['add_2 소스 추가', 'fast-fake', 'fast'], ['link_2 video_youtube 웹사이트', 'fast-fake', 'fast']])
+    await row.getByTestId('run-journal-toggle').click()
+    const lines = row.getByTestId('run-journal-row').filter({ hasText: '동작 판정' })
+    await expect(lines).toHaveCount(2)
+    await expect(lines.first()).toContainText(/동작 판정 \d+\.\ds · fast-fake · 빠른 모델이 받침/)
+    if (phone) expect(await noOverflow(p)).toBe(true)
+    await row.getByTestId('run-journal-body').scrollIntoViewIfNeeded()
+    await shot(p, `f-ab-17-${phone ? 'phone' : 'pc'}-fast-stands-in`)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  })
+}
+
+for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
+  test(`F-AB-18 ${label}: 카드에서 승인한 「delete 삭제」의 바로 다음 확인 「삭제」는 둘째 카드 없이 — 기록에 confirm`, async ({ browser }) => {
+    test.setTimeout(150_000)
+    const phone = opts === PHONE
+    const tid = await clearMain(A)
+    judged.length = 0
+    const p = await open(browser, A, opts)
+    await send(p, ASK.sweep)
+    const row = taskRow(p)
+    await expect(row.getByTestId('task-approve')).toBeVisible({ timeout: 60_000 })
+    await expect(row.getByTestId('task-reason')).toContainText('「delete 삭제」을(를) 누를까요?')
+    await row.getByTestId('task-approve').click()
+    await expect(answers(p).last().locator('.bubble')).toContainText('빈 노트북을 지웠어요.', { timeout: 60_000 })
+    const task = await taskOf(tid)
+    // one card: the approved removal's own confirm went on under that approval
+    expect((await choicesOf(task.id)).map((c) => [c.content.approval, c.content.value])).toEqual([[true, '승인']])
+    const fx = (await journalOf(task.id)).filter((x) => x.kind === 'effect').map((x) => [x.data.control, x.data.decision, x.data.covered_by || null])
+    expect(fx).toEqual([['delete 삭제', 'approve', null], ['삭제', 'intent', 'confirm']])
+    // not a project room: nothing to learn
+    expect(judged.filter((j) => j.kind === 'habit')).toEqual([])
+    if (phone) expect(await noOverflow(p)).toBe(true)
+    await shot(p, `f-ab-18-${phone ? 'phone' : 'pc'}-approved-confirm-goes`)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  })
+}
+
+test('F-AB-19 PC: 프로젝트 방에서 승인한 지우기 → 「프로젝트 원칙에 습관으로 남겼어요」 칩 → 시트의 「브라우저 습관」 → 다음엔 습관으로 카드 없이 → 「되돌리기」', async ({ browser }) => {
+  test.setTimeout(240_000)
+  // (the site runs on this machine's own address on its network, not on loopback: on this dev stack the app itself is on 127.0.0.1, so every
+  // loopback host is the app's own sign-in place — lib/signInSteps.js onPlaces — where no habit is learned or used: lib/browser.js signInHost)
+  test.skip(!notesLan, 'this machine has no address on a network besides loopback')
+  site = notesLan
+  judged.length = 0
+  const plan = { v: 1, intent: '노트 사이트의 노트북 목록을 관리한다', deliverables: [], tools: [], constraints: [], decisions: [], editedBy: 'assistant' }
+  const [{ id: room }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [A.id, '노트북 정리'])
+  await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [room, { projectNote: plan }])
+  const p = await open(browser, A, DESK, `/projects/${room}`)
+  await send(p, ASK.sweep)
+  const row = taskRow(p)
+  await expect(row.getByTestId('task-approve')).toBeVisible({ timeout: 60_000 })
+  await row.getByTestId('task-approve').click()
+  await expect(answers(p).last().locator('.bubble')).toContainText('빈 노트북을 지웠어요.', { timeout: 60_000 })
+  // the task ended done: the front model was asked once about what they approved, and the line went into the project's principles
+  const chip = p.getByTestId('plan-change').last()
+  await expect(chip.getByTestId('plan-change-text')).toContainText(`프로젝트 원칙에 습관으로 남겼어요: ${LAN} — ${HABIT_LINE}`, { timeout: 30_000 })
+  await expect(chip.getByTestId('plan-change-undo')).toBeVisible()
+  expect(judged.filter((j) => j.kind === 'habit').map((j) => [j.model, j.approved])).toEqual([['front-fake', true]])
+  const [note] = await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' order by created_at desc limit 1`, [room])
+  expect(note.n.habits).toEqual([expect.objectContaining({ text: HABIT_LINE, site: LAN, how: 'approved', by: A.id })])
+  expect(note.n.change.kind).toBe('habit')
+  await shot(p, 'f-ab-19-pc-habit-chip')
+  // the sheet: 「브라우저 습관」 with its site and how it came
+  await p.getByTestId('project-plan-chip').click()
+  const sheet = p.getByTestId('project-plan-sheet')
+  await expect(sheet.getByTestId('plan-habit-text')).toHaveValue(HABIT_LINE)
+  await expect(sheet.getByTestId('plan-habit-site')).toHaveValue(LAN)
+  await expect(sheet.getByTestId('plan-habit-meta')).toContainText('카드에서 승인')
+  await shot(p, 'f-ab-19-pc-habit-sheet')
+  await sheet.getByTestId('plan-close').click()
+  // the same work again: the habit covers the removal and its confirm — no card
+  // (wait for the second task and its own answer — the first task's answer reads the same)
+  const tasksIn = async () => (await S.q(`select id from pro_messages where thread_id=$1 and kind='task' order by created_at`, [room])).map((r) => r.id)
+  const [tasksBefore, said] = [(await tasksIn()).length, await answers(p).count()]
+  judged.length = 0
+  await send(p, ASK.sweep)
+  await expect.poll(async () => (await tasksIn()).length, { timeout: 60_000 }).toBe(tasksBefore + 1)
+  await expect.poll(() => answers(p).count(), { timeout: 60_000 }).toBeGreaterThan(said)
+  await expect(answers(p).last().locator('.bubble')).toContainText('빈 노트북을 지웠어요.', { timeout: 60_000 })
+  const second = { id: (await tasksIn()).at(-1) }
+  expect(await choicesOf(second.id)).toEqual([])
+  const fx = (await journalOf(second.id)).filter((x) => x.kind === 'effect').map((x) => [x.data.control, x.data.decision, x.data.covered_by])
+  expect(fx).toEqual([['delete 삭제', 'intent', 'habit'], ['삭제', 'intent', 'habit']])
+  expect(judged.filter((j) => j.kind === 'intent').every((j) => j.keys.includes('by_habit'))).toBe(true)
+  expect(judged.filter((j) => j.kind === 'habit')).toEqual([])
+  // 되돌리기 on the chip: the habit is out, and the next run asks again
+  await chip.getByTestId('plan-change-undo').click()
+  await expect(chip.getByTestId('plan-change-undone')).toHaveText('되돌렸어요', { timeout: 15_000 })
+  const [after] = await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' order by created_at desc limit 1`, [room])
+  expect(after.n.habits).toEqual([])
+  // (taken back: kept so the same line on that site is not learned again — lib/projectNote.js habitsOff)
+  expect(after.n.habitsOff).toEqual([{ text: HABIT_LINE, site: LAN }])
+  expect(p.errors).toEqual([])
+  await p.context().close()
+  // the phone's sheet: a habit and its line of where it came from fit at 390
+  await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [room, { projectNote: { ...plan, habits: [{ text: HABIT_LINE, site: LAN, how: 'shown', by: A.id, at: new Date().toISOString() }] } }])
+  const m = await open(browser, A, PHONE, `/projects/${room}`)
+  await m.getByTestId('project-plan-chip').click()
+  const ms = m.getByTestId('project-plan-sheet')
+  await expect(ms.getByTestId('plan-habit-meta')).toContainText('직접 제어로 보여 줌')
+  await ms.getByTestId('plan-habits').scrollIntoViewIfNeeded()
+  expect(await noOverflow(m)).toBe(true)
+  await shot(m, 'f-ab-19-phone-habit-sheet')
+  expect(m.errors).toEqual([])
+  await m.context().close()
+})

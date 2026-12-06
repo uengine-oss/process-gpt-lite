@@ -40,6 +40,7 @@ import { boundaryOf, boundaryOrder, frequencyOf, keepFound, requiredIn, sameCase
 import { applyStepRules, clearMined, completeSplits, oppositesOf, flowOf, forSave, gatewayLanes, ruleOf, splitsOf, stepKinds, undecided } from './shape.js'
 import { branchCases, deriveSplit, materialsBefore, writeOpposite } from './branch.js'
 import { josa } from '../improve/focus.js'
+import { isProjectCase } from '../projectMining.js'
 
 const T = () => config.tenantId
 // unset: the local miner; set but empty (an install without the mining profile): no scans, no new
@@ -289,23 +290,27 @@ async function scanPatterns(patterns, byKey) {
     const have = byKey.get(p.decided_key || p.key)
     if (have) { await keepExisting(have, p); continue }
     if (!p.case_ids?.length) continue
-    // only work pgpt-pro recorded (one case = one mail); other tenants' demos are not ours to suggest
-    const cases = await q('select * from pro_mining_cases where tenant_id=$1 and case_id = any($2) order by created_at', [T(), p.case_ids])
-    if (cases.length * 2 < p.case_ids.length) continue
+    // only work pgpt-pro recorded (one case = one mail); other tenants' demos are not ours to suggest. A project's cases (lib/projectMining.js
+    // — the steps its agent did) are not mail cases, and are not counted against the pattern either way
+    const mailIds = p.case_ids.filter((c) => !isProjectCase(c))
+    if (!mailIds.length) continue
+    const cases = await q('select * from pro_mining_cases where tenant_id=$1 and case_id = any($2) order by created_at', [T(), mailIds])
+    if (cases.length * 2 < mailIds.length) continue
     // a case still under way is not evidence yet: each case must have reached the flow's usual last
     // step (or sat idle for a while), and none may have moved in the last moments
     const last = p.main_variant.at(-1)
+    // (a project still being worked in does not hold the mail cases' suggestion back: only the mail cases are waited for and drawn)
     const [open] = await q(`select 1 from (select distinct on (case_id) case_id, norm_activity_label as l, occurred_at from handover_events
                               where tenant_id=$1 and case_id = any($2) order by case_id, occurred_at desc) x
                             where occurred_at > now() - make_interval(secs => $4) or (l <> $3 and occurred_at > now() - make_interval(secs => $5)) limit 1`,
-    [T(), p.case_ids, last, Number(process.env.PRO_MINING_SETTLE_SEC || 20), Number(process.env.PRO_MINING_IDLE_SEC || 1800)])
+    [T(), mailIds, last, Number(process.env.PRO_MINING_SETTLE_SEC || 20), Number(process.env.PRO_MINING_IDLE_SEC || 1800)])
     if (open) continue
     const named = await nameOf(p, cases)
     named.name = await uniqueName(named.name)
     // the miner only draws the model (it writes nothing); its names and descriptions are in the language
     // of the work (the cases' recorded language). The process is saved on 정식 등록 (registerIn).
     // (a new recommendation's 필수/옵션 is the draft from the counts; the admin confirms it in the talk)
-    const mined = await miner('/discover', { tenant_id: T(), process_id: p.process_id, name: named.name, case_ids: p.case_ids, lang: patternLang(p) })
+    const mined = await miner('/discover', { tenant_id: T(), process_id: p.process_id, name: named.name, case_ids: mailIds, lang: patternLang(p) })
     const formats = [...new Set(p.steps.flatMap((s) => s.tools.map((t) => TOOL_FORMAT[t]).filter(Boolean)))]
     const pattern = { ...p }
     delete pattern.new_case_ids

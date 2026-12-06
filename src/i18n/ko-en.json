@@ -1,5 +1,82 @@
 {
  "exact": {
+  "프로젝트를 지울까요?": "Delete this project?",
+  "대화를 지울까요?": "Delete this conversation?",
+  "영구 삭제할까요?": "Delete for good?",
+  "지운 프로젝트와 대화는 영구 삭제하기 전까지 여기 남아요.": "Deleted projects and conversations stay here until you delete them for good.",
+  "휴지통을 불러오는 중…": "Loading the trash…",
+  "휴지통이 비어 있어요.": "The trash is empty.",
+  "프로젝트를 되돌렸어요": "Project restored",
+  "대화를 되돌렸어요": "Conversation restored",
+  "휴지통 닫기": "Close the trash",
+  "길게 누르면 옮기거나 지울 수 있어요.": "Hold a row to move or delete it.",
+  "오른쪽 단추로 누르면 옮기거나 지울 수 있어요.": "Right-click a row to move or delete it.",
+  "길게 누르면 지울 수 있어요.": "Hold a row to delete it.",
+  "오른쪽 단추로 누르면 지울 수 있어요.": "Right-click a row to delete it.",
+  "메뉴": "Menu",
+  "제목 없는 프로젝트": "Untitled project",
+  "프로젝트에서 나가기": "Leave the project",
+  "프로젝트에서 나갈까요?": "Leave this project?",
+  "나가는 중…": "Leaving…",
+  "나가지 못했어요. 잠시 후 다시 해 주세요.": "Couldn't leave. Please try again in a moment.",
+  "답장 전에 정해 주세요 — 고르거나 말하면, 그대로 초안을 써요": "Decide these before the reply — pick or just say it, and the draft follows",
+  "답을 고치면 그 답으로 초안을 다시 써요": "Change an answer and the draft is written again on it",
+  "말로 한 번에 답해도 돼요 — 예: 참석해요. 두 명이고 화요일 오후가 좋아요.": "You can answer in one go by voice — e.g. We'll attend. Two of us, Tuesday afternoon works.",
+  "받아쓰기 멈추고 칸에 채우기": "Stop and fill in the fields",
+  "말로 답하기 — 누르면 듣고, 다시 누르면 칸에 채워요": "Answer by voice — tap to listen, tap again to fill in the fields",
+  "다시 누르면 멈추고 칸에 채워요": "Tap again to stop and fill in the fields",
+  "누르면 듣기 시작해요": "Tap to start listening",
+  "듣는 중… 다 말하면 마이크를 다시 눌러 주세요": "Listening… tap the mic again when you're done",
+  "칸에 채우는 중…": "Filling in…",
+  "칸에 채우기": "Fill in the fields",
+  "질문에 맞는 답은 찾지 못해 「더 적을 말」에 넣었어요.": "No answer to the questions was found, so it went into 「Anything else」.",
+  "말한 내용에서 질문의 답을 찾지 못했어요. 칸에서 직접 골라 주세요.": "No answer to the questions was found in what you said. Please pick in the fields.",
+  "화면을 그리지 못했어요. 시트를 닫았다가 다시 열어 주세요.": "Couldn't draw the screen. Close the sheet and open it again.",
+  "고치지 않고 초안으로 돌아가기": "Back to the draft without changes",
+  "답한 내용으로 초안을 쓰는 중…": "Writing the draft from your answers…",
+  "메일을 읽고 답장을 준비하는 중…": "Reading the mail to prepare the reply…",
+  "묻지 않고 썼어요": "Written without the answers",
+  "정한 대로 썼어요": "Written as you decided",
+  "답 고치기": "Change answers",
+  "메일을 보낸 사람이 준 주소예요": "An address from the mail's sender",
+  "다가오는 약속": "Upcoming plans",
+  "바뀜": "Changed",
+  "챙길 것": "Bring",
+  "약속을 정한 메시지를 열어요": "Opens the message where it was agreed",
+  "약속 메일을 열어요": "Opens the mail with the plan",
+  "캘린더에 있어요": "On your calendar",
+  "캘린더에 기록했어요": "Recorded on the calendar",
+  "추가 중…": "Adding…",
+  "이 약속은 알리지 않아요": "No reminders for this plan",
+  "이건 아니에요": "Not a plan",
+  "캘린더에 넣지 못했어요": "Couldn't add it to the calendar",
+  "약속 알림 · 켜짐": "Plan reminders · On",
+  "약속 알림 · 꺼짐": "Plan reminders · Off",
+  "메일과 팀 대화방에서 정한 약속을 그날 아침 8시와 시작 전에 알려 드려요": "Reminds you of plans agreed in mail and team conversations at 8 AM on the day and before they start",
+  "시작 전 알림": "Reminder before it starts",
+  "시작 15분 전": "15 min before",
+  "시작 30분 전": "30 min before",
+  "시작 1시간 전": "1 hr before",
+  "시작 2시간 전": "2 hrs before",
+  "시작 3시간 전": "3 hrs before",
+  "다가오는 약속에 있어요": "In your upcoming plans",
+  "약속": "Plan",
+  "약속 알림": "Plan reminders",
+  "출장 준비": "Trip prep",
+  "숙소 알아봐 줘": "Find me a place to stay",
+  "교통편 알아봐 줘": "Look into transport",
+  "다시 알아봐 줘": "Look again",
+  "맡기는 중…": "Handing it over…",
+  "이미 했어요": "Already done",
+  "필요 없어요": "Not needed",
+  "이 약속은 출장 준비를 알리지 않아요": "No trip reminders for this plan",
+  "알아보는 중…": "Looking into it…",
+  "알아본 결과 · 열기": "What I found · Open",
+  "알아보지 못했어요": "Couldn't look into it",
+  "알아보다가 멈췄어요": "It stopped part way",
+  "약속이 바뀌었어요 — 예약도 확인해 보세요.": "The plan changed — check your bookings too.",
+  "약속을 정한 대화": "Where it was agreed",
+  "약속 메일": "The plan's mail",
   "계속 두기": "Keep",
   "오늘의 배경": "Today's background",
   "무드": "Mood",
@@ -2133,6 +2210,18 @@
   "다시 셈하기": "Recount",
   "셈하는 중…": "Counting…",
   "굳은 길": "Paved path",
+  "새로 발견": "New",
+  "프로젝트에서": "From a project",
+  "프로젝트에서 새 프로세스": "New process from a project",
+  "최근 2주 안에 새로 찾은 프로세스 — 눌러서 하나씩 열어 봐요": "Processes found in the last two weeks — press to open them one by one",
+  "이 프로젝트의 일을 프로세스로 옮기는 중…": "Turning this project's work into a process…",
+  "프로세스 지도에 제안으로 넣었어요": "Put on the process map as a suggestion",
+  "같은 프로세스를 이 프로젝트의 새 흐름으로 바꿨어요 · 제안 단계예요": "Replaced the same process with this project's new flow · still a suggestion",
+  "프로세스 지도의 「새로 발견」에서 볼 수 있어요": "You can find it under “New” on the process map",
+  "새로 발견에서 보기": "See it under New",
+  "프로세스 지도에서 볼 수 있어요": "You can find it on the process map",
+  "프로젝트 주인만 볼 수 있어요": "Only the project's owner can see this",
+  "이 프로젝트의 일을 지도로 보내지 못했어요.": "Couldn't send this project's work to the map.",
   "열린 일": "Open work",
   "지켜보기": "Watching",
   "묶음마다": "Per bundle",
@@ -3316,6 +3405,8 @@
   "바꾸지 못했어요": "Couldn't change it",
   "되돌렸어요": "Undone",
   "원칙 보기": "View principles",
+  "지금 반영하기": "Apply now",
+  "반영을 시작했어요": "Started applying it",
   "바뀐 기록": "History",
   "언제 · 무엇이 · 어느 메시지에서 바뀌었는지": "When, what changed and from which message",
   "보낸 메시지": "Message",
@@ -3374,6 +3465,11 @@
   "git 제어 파일(.gitmodules · .lfsconfig · .gitattributes · .gitignore)": "git control files (.gitmodules · .lfsconfig · .gitattributes · .gitignore)",
   "서버가 이 요청을 받지 않고 연결을 끊었어요 — 올리는 중인 것이 끝난 뒤, 한도 안에서 다시 해 주세요.": "The server closed the connection without taking this request — try again within the limits once the upload under way is done.",
   "템플릿": "Template",
+  "레인 템플릿": "Lane template",
+  "프로세스 전체": "Whole process",
+  "템플릿 · 이 폴더에서 프로젝트를 시작할 수 있어요": "Template · projects can start from this folder",
+  "아직 템플릿으로 지정하지 않아 이 폴더에서 프로젝트를 시작할 수는 없어요 · 「템플릿으로 지정」하면 「폴더」 목록에도 「템플릿」으로 보여요": "Not marked as a template yet, so no project can start from this folder · Use as a template and the Folders list shows it as \"Template\" too",
+  "아직 템플릿으로 지정되지 않았어요 — 지정은 폴더 소유자가 해요": "Not marked as a template yet — the folder's owner marks it",
   "템플릿으로 지정": "Use as a template",
   "지정 풀기": "Unmark",
   "템플릿으로 시작": "Start from this template",
@@ -3848,7 +3944,7 @@
   "이 레인의 템플릿 폴더": "This lane's template folders",
   "에이전트가 일할 때 읽기 전용으로 곁에 둬요": "Kept read-only beside the agent while it works",
   "＋ 템플릿 폴더": "＋ Template folder",
-  "템플릿으로 표시한 폴더가 없어요. 폴더 화면에서 「템플릿으로 쓰기」를 켜면 여기 나와요.": "No folders are marked as templates. Turn on \"Use as template\" on the Folders screen and they show here.",
+  "템플릿으로 지정한 폴더가 없어요. 폴더 화면에서 「템플릿으로 지정」을 누르면 여기 나와요.": "No folders are marked as templates. Press \"Use as a template\" on a folder's screen and it shows here.",
   "이 설정을 쓰는 곳": "Where this setting applies",
   "이 프로세스": "This process",
   "이 프로세스의 이 레인에만 써요.": "Only this lane of this process.",
@@ -4299,9 +4395,211 @@
   "PC 우선": "PC first",
   "늘 서버": "Always the server",
   "PC 우선: PC 앱이 켜져 있으면 그 PC 의 브라우저에서 해요. 한 작업만 서버에서 하려면 채팅에서 「서버에서 해 줘」라고 하거나 실행 중인 카드의 「서버에서 이어서」를 눌러요": "PC first: tasks run in the PC's browser while its app is on. To run just one task on the server, say \"do it on the server\" in the chat or press \"Continue on the server\" on its running card",
-  "서버 브라우저에서 해요 — 「브라우저 작업 위치」를 「늘 서버」로 정했어요. PC 에서 한 로그인은 서버 브라우저에 없어요": "In the server's browser — you set \"Where browser tasks run\" to \"Always the server\". Sign-ins made on the PC aren't there"
+  "서버 브라우저에서 해요 — 「브라우저 작업 위치」를 「늘 서버」로 정했어요. PC 에서 한 로그인은 서버 브라우저에 없어요": "In the server's browser — you set \"Where browser tasks run\" to \"Always the server\". Sign-ins made on the PC aren't there",
+  "강력 알람": "Strong alarm",
+  "받을 때까지 울리는 알람": "Rings until you tap Got it",
+  "받음": "Got it",
+  "강력 알람으로": "Make it a strong alarm",
+  "보통 알림으로": "Keep it a normal notice",
+  "강력 알람으로 정했어요": "Set as a strong alarm",
+  "보통 알림으로 둘게요": "Kept as a normal notice",
+  "강력 알람 시험": "Strong alarm test",
+  "앱 알람 설정 열기": "Open app alarm settings",
+  "강력 알람을 보냈어요. 받음을 누르면 멈춰요.": "Strong alarm sent. Tap Got it to stop it.",
+  "강력 알람은 이렇게 울려요. 받음을 누르면 멈춰요.": "This is how a strong alarm rings. Tap Got it to stop it.",
+  "강력 알람 시험은 1분에 세 번까지 할 수 있어요. 잠시 뒤에 다시 눌러 주세요.": "Up to three strong alarm tests a minute. Try again in a moment.",
+  "받을 때까지 울리는 강력 알람": "Strong alarm that rings until you tap Got it",
+  "초대함 · 수락 전": "Invited · not accepted yet",
+  "프로젝트의 사람들": "People of the project",
+  "이 프로젝트의 사람들": "People of this project",
+  "프로젝트에 사람 초대": "Invite people to the project",
+  "초대를 보냈어요": "Invitations sent",
+  "주인": "Owner",
+  "함께해요": "In the project",
+  "초대 취소": "Cancel invitation",
+  "정말 나가기": "Leave now",
+  "정말 빼기": "Remove now",
+  "초대한 사람은 수락하면 이 프로젝트의 대화를 함께 보고, 같은 AI 에게 일을 맡겨요. 원칙은 주인만 고쳐요.": "People you invite, once they accept, see this project's conversation with you and give work to the same AI. Only the owner edits the principles.",
+  "사람 초대": "Invite people",
+  "프로젝트에 함께할 팀원 (여럿 고를 수 있어요)": "Teammates to join the project (pick several)",
+  "받는 사람의 홈에 초대 카드가 가요. 수락하면 이 프로젝트에 함께해요.": "Each of them gets an invitation card on Home and joins this project once they accept.",
+  "프로젝트 초대": "Project invitation",
+  "프로젝트 참여": "Project members",
+  "수락": "Accept",
+  "이 프로젝트에 사람 초대": "Invite people to this project",
+  "답 하나가 아니라 프로젝트에 함께하도록 초대해요": "Invite them into the project itself, not just this one answer",
+  "원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요": "Only the project owner edits the principles · you can read them",
+  "초대하면 이 프로젝트의 지난 대화 · 산출물도 함께 보여요.": "Once invited, they also see this project's earlier conversation and outputs.",
+  "내가 초대한 사람은 프로젝트 폴더의 편집 권한은 받지 않아요 · 폴더 권한은 주인이 초대할 때만 함께 가요.": "People you invite don't get edit rights on the project's folder · folder rights come only with the owner's invitation.",
+  "누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.": "Whatever the AI brings into this room, whoever asked — even from their own mail, Drive or browser tasks — everyone in the room sees.",
+  "함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.": "Once you join, whatever the AI brings into this room, whoever asked — even from their own mail, Drive or browser tasks — everyone in the room sees.",
+  "프로젝트 대화방": "Project conversation",
+  "이 프로젝트에 함께하는 사람들의 대화방이에요. 프로젝트에 사람이 들어오거나 나가면 대화방 참여자도 함께 바뀌어요.": "The conversation of the people in this project. When someone joins or leaves the project, the conversation's people change with it.",
+  "아직 이 프로젝트에 함께하는 사람이 없어요. 초대받은 사람이 수락하면 여기서 함께 이야기해요.": "No one else is in this project yet. Once someone you invite accepts, you talk here together.",
+  "이 프로젝트에 사람 초대 — 초대를 수락하면 이 대화방에도 들어와요": "Invite people to this project — once they accept, they join this conversation too",
+  "프로젝트 대화방은 프로젝트 이름으로 표시돼요. 이름은 프로젝트에서 바꿔 주세요. 프로젝트에 초대받은 사람이 수락하면 이 대화방에 들어와요.": "A project's conversation is called by the project. Rename it in the project. People join it by accepting the project's invitation.",
+  "메시지의 「프로젝트 대화방」 — 이 프로젝트 사람들의 단체 대화방": "\"Project conversation\" in Messages — this project's group chat",
+  "아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.": "No outputs yet. Files the AI makes gather here.",
+  "원칙 · 사람": "Principles · People",
+  "대화와 연결됨 · 새 판으로 고쳐요": "Linked to the chat · edits come as a new version",
+  "이 형식은 AI가 열린 화면을 바로 고치지 못해요 — 고친 내용은 새 판(파일 카드)으로 오고, 여기서 그 판으로 바꿀 수 있어요": "The AI can't edit this format right in the open view — its edits come as a new version (a file card), and you can switch to it here",
+  "AI가 이 문서의 새 판을 만들었어요": "The AI made a new version of this document",
+  "이 판으로 바꾸기": "Switch to this version",
+  "저장하고 바꾸기": "Save and switch",
+  "내 고침 버리고 바꾸기": "Discard my edits and switch",
+  "GitHub 주소 (선택)": "GitHub address (optional)",
+  "https://github.com/소유자/저장소": "https://github.com/owner/repository",
+  "저장소를 확인하는 중…": "Checking the repository…",
+  "GitHub 연결하기": "Connect GitHub",
+  "붙여 넣으면 그 저장소의 파일로 폴더를 만들어요. 비워 두면 빈 폴더예요.": "Paste one and the folder is made from that repository's files. Leave it empty for an empty folder.",
+  "지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 폴더 화면에서 알려 드려요.": "Only today's files come, without the past history. Links, submodules, secret files and files over 50 MB are left out — the folder screen lists them.",
+  "가져오기": "Import",
+  "가져오는 중…": "Importing…",
+  "가져오는 중": "Importing",
+  "가져오지 못함": "Import failed",
+  "보관된 저장소": "Archived repository",
+  "GitHub 주소로 가져오기": "Import from its GitHub address",
+  "차례를 기다리는 중": "Waiting for its turn",
+  "받은 파일을 살피는 중": "Checking the files that came",
+  "폴더에 넣는 중": "Putting them in the folder",
+  "GitHub 에 요청하는 중": "Asking GitHub",
+  "하위 저장소": "Submodule",
+  "git 제어 경로": "git control path",
+  "비밀 파일": "Secret file",
+  "열쇠 · 토큰이 든 파일": "File holding a key or token",
+  "GitHub 에서 다시 받기": "Take again from GitHub",
+  "이미 GitHub 의 최신 판이에요": "Already GitHub's newest",
+  "GitHub 에서 새 판을 받고 있어요": "Taking GitHub's newer version",
+  "가져오지 못한 이 폴더를 지울까요? 아직 파일이 없어요.": "Delete this folder that couldn't be imported? It has no files yet.",
+  "브랜치": "branch",
+  "GitHub 동기화": "GitHub sync",
+  "가져오는 방식": "How to bring it in",
+  "GitHub 와 동기화": "Sync with GitHub",
+  "GitHub 저장소가 원천이에요. 커밋 번호를 그대로 쓰고 「받기」 · 「올리기」로 주고받아요.": "The GitHub repository is the source. The folder keeps its commit IDs and trades changes with “Pull” and “Push”.",
+  "한 번 가져오기": "Import once",
+  "지금 판의 파일만 받아 보통 폴더로 둬요. GitHub 로 올리지 않아요.": "Takes only the files as they are now and keeps a plain folder. Nothing goes back to GitHub.",
+  "지금 내 GitHub 연결로는 이 저장소에 올릴 수 없어요 — 받기만 되고, 올리려면 쓰기 권한이 있는 토큰을 연결해 주세요.": "Your GitHub connection can't push to this repository — it can only pull. To push, connect a token that may write to it.",
+  "내 GitHub 연결로 받고 올려요(토큰은 폴더에 남지 않아요). 지난 이력 없이 지금 커밋부터 받아요. 비밀 파일 · 링크 · 하위 저장소처럼 「한 번 가져오기」라면 뺐을 것이 있으면 폴더에 넣기 전에 보여 드리고 확인을 받아요.": "Pulls and pushes with your GitHub connection (the token is never kept in the folder). It starts from the current commit, without the past history. If the repository holds what “Import once” would leave out — secret files, links, submodules — you'll see it and confirm before anything goes into the folder.",
+  "동기화 폴더 만들기": "Create synced folder",
+  "확인 기다림": "Awaiting check",
+  "받는 중": "Receiving",
+  "50MB 넘는 파일": "File over 50 MB",
+  "100MB 넘는 파일": "File over 100 MB",
+  "LFS 가리키는 글": "LFS pointer",
+  "GitHub 과 같아요": "Same as GitHub",
+  "GitHub 에 올릴 커밋이 있어요": "Commits to push to GitHub",
+  "GitHub 에 새 커밋이 있어요": "GitHub has new commits",
+  "GitHub 과 이 폴더가 따로 바뀌었어요": "GitHub and this folder both changed",
+  "GitHub 에서 받는 중": "Pulling from GitHub",
+  "GitHub 로 올리는 중": "Pushing to GitHub",
+  "받을 것 0": "To pull 0",
+  "받을 것 있음": "Something to pull",
+  "GitHub 에서 새 커밋을 받고 있어요": "Pulling the new commits from GitHub",
+  "GitHub 와 동기화하는 폴더로 등록했어요": "Registered as a folder synced with GitHub",
+  "한 번 가져오기로 바꿨어요 — 지금 판의 파일만 받아요": "Switched to “Import once” — only the current files come in",
+  "이 폴더를 지울까요? 아직 파일이 없어요.": "Delete this folder? It has no files yet.",
+  "내 GitHub 연결로 바꿨어요": "Now using your GitHub connection",
+  "내 GitHub 연결로 바꿨어요 — 이 연결로는 받기만 돼요": "Now using your GitHub connection — it can only pull",
+  "올릴 것이 없어요 — GitHub 과 같아요": "Nothing to push — same as GitHub",
+  "공개 저장소예요 — 이 이름과 메일은 누구나 볼 수 있어요.": "A public repository — anyone can see these names and emails.",
+  "비공개 저장소예요 — 이 저장소를 볼 수 있는 사람에게 이 이름과 메일이 보여요.": "A private repository — everyone who can see it sees these names and emails.",
+  "이 저장소를 볼 수 있는 사람에게 이 이름과 메일이 보여요.": "Everyone who can see this repository sees these names and emails.",
+  "등록 전에 확인할 것이 있어요": "Something to check before registering",
+  "내 GitHub 연결로 바꾸기": "Use my GitHub connection",
+  "GitHub 에서 받기": "Pull from GitHub",
+  "GitHub 로 올리기": "Push to GitHub",
+  "한 번 가져오기로 바꾸기": "Switch to “Import once”",
+  "이 저장소에는 「한 번 가져오기」라면 빼고 받았을 것이 있어요. 동기화 폴더는 GitHub 과 같은 커밋을 쓰므로 이것들도 그대로 들어와요.": "This repository holds what “Import once” would have left out. A synced folder uses the same commits as GitHub, so these come in as they are.",
+  "에이전트가 받는 작업 사본에도 들어가요. 화면 · 찾기에서 가리는 것은 다음 단계예요. 원하지 않으면 「한 번 가져오기」로 바꾸면 이것들을 빼고 지금 판의 파일만 받아요.": "They also reach the working copies agents get. Hiding them on screens and in search comes next. If you don't want them, switch to “Import once”: it leaves them out and takes only the current files.",
+  "그래도 동기화": "Sync anyway",
+  "폴더 소유자가 확인하기를 기다리고 있어요.": "Waiting for a folder owner to check.",
+  "올라갈 커밋": "Commits going up",
+  "GitHub 에 남는 이름 · 메일": "Names and emails GitHub will keep",
+  "비밀로 보이는 파일이 있어 올릴 수 없어요": "Can't push — some files look like secrets",
+  "그 파일을 지우는 커밋을 더해도 이력에 남아요 — 그 커밋을 빼고 다시 만들어 주세요.": "A commit deleting the file still leaves it in the history — make the commits again without it.",
+  "강제로 올리지 않아요 — GitHub 이 받아 주지 않으면 까닭을 알려 드려요.": "Never forced — if GitHub refuses, you'll see why."
  },
  "patterns": [
+  [
+   "「{0}」 프로젝트와 그 안의 대화가 목록에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요. 프로젝트가 쓰던 공유 폴더는 그대로예요.",
+   "The project 「{0}」 and its conversations leave the list and go to the trash. You can restore them from the trash at any time. The shared folder it worked in stays as it is."
+  ],
+  [
+   "「{0}」 대화의 메시지 {1}개와 산출물이 채팅에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요.",
+   "The conversation 「{0}」 — its {1} messages and outputs — leaves the chat and goes to the trash. You can restore it from the trash at any time."
+  ],
+  [
+   "「{0}」 대화가 채팅 목록에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요.",
+   "The conversation 「{0}」 leaves the chat's list and goes to the trash. You can restore it from the trash at any time."
+  ],
+  [
+   "「{0}」 프로젝트와 그 안의 모든 메시지를 지워요. 채팅에서 옮겨 온 대화는 채팅으로 돌아가요. 영구 삭제한 것은 되돌릴 수 없어요.",
+   "This deletes the project 「{0}」 and every message in it. Conversations moved in from the chat go back to the chat. What is deleted for good can't be restored."
+  ],
+  [
+   "「{0}」 대화와 그 메시지를 지워요. 영구 삭제한 것은 되돌릴 수 없어요.",
+   "This deletes the conversation 「{0}」 and its messages. What is deleted for good can't be restored."
+  ],
+  [
+   "「{0}」 프로젝트를 지웠어요",
+   "Deleted the project 「{0}」"
+  ],
+  [
+   "「{0}」 대화를 지웠어요",
+   "Deleted the conversation 「{0}」"
+  ],
+  [
+   "「{0}」 프로젝트를 되돌렸어요",
+   "Restored the project 「{0}」"
+  ],
+  [
+   "「{0}」 대화를 되돌렸어요",
+   "Restored the conversation 「{0}」"
+  ],
+  [
+   "「{0}」 메뉴",
+   "Menu for 「{0}」"
+  ],
+  [
+   "「{0}」 되돌리기",
+   "Restore 「{0}」"
+  ],
+  [
+   "「{0}」 영구 삭제",
+   "Delete 「{0}」 for good"
+  ],
+  [
+   "프로젝트 · {0} 지움",
+   "Project · deleted {0}"
+  ],
+  [
+   "대화 · {0} 지움 · 메시지 {1}개",
+   "Conversation · deleted {0} · {1} messages"
+  ],
+  [
+   "대화 · {0} 지움",
+   "Conversation · deleted {0}"
+  ],
+  [
+   "대화 · 메시지 {0}개",
+   "Conversation · {0} messages"
+  ],
+  [
+   "「{0}」 프로젝트가 내 목록에서 빠지고, 그 안의 대화와 산출물을 더 볼 수 없어요. 프로젝트는 {1} 님에게 그대로 남아요. 다시 함께하려면 초대를 받아야 해요.",
+   "The project 「{0}」 leaves your list, and you can no longer see its conversations and outputs. It stays with {1} as it is. To join again, you need a new invitation."
+  ],
+  [
+   "「{0}」 프로젝트가 내 목록에서 빠지고, 그 안의 대화와 산출물을 더 볼 수 없어요. 프로젝트는 주인에게 그대로 남아요. 다시 함께하려면 초대를 받아야 해요.",
+   "The project 「{0}」 leaves your list, and you can no longer see its conversations and outputs. It stays with its owner as it is. To join again, you need a new invitation."
+  ],
+  [
+   "「{0}」 프로젝트에서 나왔어요",
+   "Left the project 「{0}」"
+  ],
+  [
+   "말한 내용으로 {0} 칸을 채웠어요. 확인하고 「답장 쓰기」를 눌러 주세요.",
+   "Filled in {0} from what you said. Check them and press 「Write the reply」."
+  ],
   [
    "지운 폴더와 파일은 {0}일 동안 여기 있어요. 되살리면 지우기 전 그대로 돌아와요. 날이 지나면 폴더 전체는 영구 삭제되고, 폴더 안에서 지운 파일 · 하위 폴더는 이 목록에서만 빠져요 — 그 폴더의 이력에는 계속 남아요.",
    "Deleted folders and files stay here for {0} days. Restored, they come back as they were. After that a whole folder is deleted for good, while files and sub-folders deleted inside a folder only leave this list — that folder's history keeps them."
@@ -4423,6 +4721,10 @@
    "Whether AI can help with the bottleneck “{0}” hasn't been checked yet."
   ],
   [
+   "이 알림, 받을 때까지 울리는 강력 알람으로 할까요? · {0}",
+   "Make this a strong alarm that rings until you tap Got it? · {0}"
+  ],
+  [
    "원래 자리(‘{0}’)에 다른 것이 있어 옆에 되살렸어요 — {1}",
    "Something else is at its place (\"{0}\"), so it was restored beside it — {1}"
   ],
@@ -4433,6 +4735,10 @@
   [
    "건너뛰는 건의 몫을 모르는 단계는 {0}로 봤어요(가정).",
    "Where the share of skipped cases is unknown, I assumed {0}."
+  ],
+  [
+   "커밋 {0}개 · 파일 {1}개를 {2} 의 {3} 브랜치로 올려요.",
+   "Pushes {0} commits · {1} files to the {3} branch of {2}."
   ],
   [
    "다른 사람의 진행 중인 변형 {0}개도 함께 지워져요.",
@@ -4459,6 +4765,14 @@
    "You can restore it from the trash for {0} days."
   ],
   [
+   "GitHub 로 올렸어요 — 커밋 {0}개",
+   "Pushed to GitHub — {0} commits"
+  ],
+  [
+   "강력 알람 · 받을 때까지 울려요 · {0}",
+   "Strong alarm · rings until you tap Got it · {0}"
+  ],
+  [
    "‘{0}’ 을(를) 휴지통으로 옮길까요?",
    "Move \"{0}\" to the trash?"
   ],
@@ -4477,6 +4791,10 @@
   [
    "그 밖에 {0}명의 변형도 함께 가요.",
    "Variations of {0} more people go with it too."
+  ],
+  [
+   "LFS 파일 {0}개는 가리키는 글만",
+   "LFS files {0}: pointers only"
   ],
   [
    "「{0}」에 할 일이 {1}건 쌓였어요{2}.{3}",
@@ -4527,12 +4845,20 @@
    "Deleted the folder \"{0}\" for good"
   ],
   [
+   "GitHub 에서 받는 중 {0}",
+   "Receiving from GitHub {0}"
+  ],
+  [
    "＋ 「{0}」 작은 건 건너뛰기",
    "＋ “{0}” skips small cases"
   ],
   [
    "「{0}」{1} 건 {2}가 건너뜀(가정)",
    "{2} of cases skip “{0}” (assumed)"
+  ],
+  [
+   "브랜치 {0} (주소의 브랜치)",
+   "branch {0} (from the address)"
   ],
   [
    "「{0}」 역할에 {1} 님을 더함",
@@ -4557,6 +4883,14 @@
   [
    "「{0}」 작업에서 받은 파일",
    "From the task “{0}”"
+  ],
+  [
+   "받은 것을 정리하는 중 {0}",
+   "Unpacking what came {0}"
+  ],
+  [
+   "{0} 님의 GitHub 연결",
+   "{0}'s GitHub connection"
   ],
   [
    "「{0}」{1} 「{2}」 역할이 맡음",
@@ -4587,6 +4921,18 @@
    "the folder \"{0}\" ({1} files)"
   ],
   [
+   "가져오지 못했어요 — {0}",
+   "Couldn't import — {0}"
+  ],
+  [
+   "등록하지 못했어요 — {0}",
+   "Couldn't register — {0}"
+  ],
+  [
+   "등록 때 확인한 것 {0}개",
+   "Checked at registration: {0}"
+  ],
+  [
    "「{0}」{1} 「{2}」{3} 나란히 함",
    "“{0}” and “{2}” side by side"
   ],
@@ -4597,6 +4943,10 @@
   [
    "＋ 「{0}」 사람 더하기",
    "＋ Add a person to “{0}”"
+  ],
+  [
+   "가져오지 않은 것 {0}개",
+   "Left out: {0}"
   ],
   [
    "「{0}」{1} 건 {2}가 건너뜀{3}",
@@ -4651,6 +5001,10 @@
    "Restored — \"{0}\""
   ],
   [
+   "지난번 동기화 — {0}",
+   "Last sync — {0}"
+  ],
+  [
    "기록 {0}건 · 추정",
    "{0} records · estimated"
   ],
@@ -4687,6 +5041,10 @@
    "Folder · {0} files"
   ],
   [
+   "브랜치 {0} (기본)",
+   "branch {0} (default)"
+  ],
+  [
    "「{0}」 한 사람당",
    "Per person in “{0}”"
   ],
@@ -4709,6 +5067,14 @@
   [
    "되살렸어요 — {0}",
    "Restored — {0}"
+  ],
+  [
+   "마지막 동기화 {0}",
+   "Last synced {0}"
+  ],
+  [
+   "강력 알람 · {0}",
+   "Strong alarm · {0}"
   ],
   [
    "{0}단계 · 했음",
@@ -5475,6 +5841,14 @@
    "Run records {0}"
   ],
   [
+   "프로젝트 {0}건",
+   "Projects {0}"
+  ],
+  [
+   "새로 발견 {0}",
+   "New {0}"
+  ],
+  [
    "마지막 계산 {0}",
    "Last counted {0}"
   ],
@@ -5699,6 +6073,18 @@
    "Typical {0} ({1})"
   ],
   [
+   "크기 약 {0}",
+   "about {0}"
+  ],
+  [
+   "받을 것 {0}",
+   "To pull {0}"
+  ],
+  [
+   "올릴 것 {0}",
+   "To push {0}"
+  ],
+  [
    "{0}(소유)",
    "{0} (owner)"
   ],
@@ -5833,6 +6219,14 @@
   [
    "할 일 {0}",
    "{0} open"
+  ],
+  [
+   "{0} 가져옴",
+   "imported {0}"
+  ],
+  [
+   "경로 {0}개",
+   "{0} paths"
   ],
   [
    "나: {0}",
@@ -6009,6 +6403,10 @@
   [
    "보내면 {0} 화면에 바로 적용돼요 · Esc 로 접기",
    "Once sent, it applies to {0} right away · Esc to collapse"
+  ],
+  [
+   "보내면 AI가 {0}의 새 판을 만들어요 · Esc 로 접기",
+   "Once sent, the AI makes a new version of {0} · Esc to collapse"
   ],
   [
    "다시 시도하지 못했어요. {0}",
@@ -9151,6 +9549,22 @@
    "Open the template {0}"
   ],
   [
+   "프로세스 레인이 이 폴더를 템플릿 폴더로 읽어요 — {0}",
+   "Process lanes read this folder as a template folder — {0}"
+  ],
+  [
+   "프로세스 레인도 템플릿 폴더로 읽어요 — {0}",
+   "Process lanes read it as a template folder too — {0}"
+  ],
+  [
+   "프로세스 레인이 템플릿 폴더로 읽어요 — {0} · 아직 「템플릿으로 지정」 전이에요",
+   "Process lanes read it as a template folder — {0} · not marked as a template yet"
+  ],
+  [
+   "템플릿 · 프로세스 레인도 템플릿 폴더로 읽어요 — {0}",
+   "Template · process lanes read it as a template folder too — {0}"
+  ],
+  [
    "저장했어요 · {0}",
    "Saved · {0}"
   ],
@@ -9501,6 +9915,10 @@
   [
    "이 프로젝트는 공유 폴더 「{0}」을 사용해요. 옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 {1}명({2})도 볼 수 있어요.",
    "This project works in the shared folder \"{0}\". Once moved, files this conversation makes can also be seen by the project's {1} members ({2})."
+  ],
+  [
+   "이 프로젝트는 여러 사람이 함께 써요. 옮긴 뒤에는 {0}명({1})도 이 대화의 지난 내용이나 앞으로 만드는 것을 볼 수 있어요.",
+   "This project is shared with others. Once moved, {0} people ({1}) can also see this conversation's earlier messages or what it makes from now on."
   ],
   [
    "이 대화는 프로젝트 「{0}」로 옮겼어요 · 보낸 말은 입력창에 다시 넣었어요",
@@ -9857,6 +10275,46 @@
   [
    "PC 앱을 {0} 버전으로 올리면 진행 화면이 보여요",
    "Update the desktop app to {0} to see the progress screen"
+  ],
+  [
+   "이 프로젝트의 사람들 {0}명",
+   "{0} people in this project"
+  ],
+  [
+   "{0} 님께 초대를 보냈어요",
+   "Invitation sent to {0}"
+  ],
+  [
+   "{0} 님은 이미 함께하고 있어요",
+   "{0} already in this project"
+  ],
+  [
+   "{0} 님은 초대를 받고 아직 수락 전이에요",
+   "{0} invited already, not accepted yet"
+  ],
+  [
+   "{0} 님은 프로젝트 주인만 다시 초대할 수 있어요",
+   "Only the project owner can invite {0} again"
+  ],
+  [
+   "{0}님의 프로젝트",
+   "{0}'s project"
+  ],
+  [
+   "이 프로젝트의 사람들 {0}명 — 누르면 사람 목록이 나와요",
+   "{0} people in this project — press for the list"
+  ],
+  [
+   "· 수락 전 {0}",
+   "· {0} not accepted yet"
+  ],
+  [
+   "새 판으로 바꾸기 전에 「{0}」의 고친 내용을 저장할까요? 저장하지 않고 바꾸면 고친 내용이 사라져요(저장하면 지금 카드에 남아요).",
+   "Save your edits to \"{0}\" before switching to the new version? If you switch without saving, your edits are lost (saved, they stay on the current card)."
+  ],
+  [
+   "편집기와 연결이 끊겨 「{0}」의 고친 내용을 지금은 저장할 수 없어요. 새 판으로 바꾸면 저장하지 않은 내용이 사라져요 — 필요한 부분은 먼저 복사해 두세요.",
+   "The editor lost its connection, so your edits to \"{0}\" can't be saved right now. Switching to the new version loses what isn't saved — copy what you need first."
   ]
  ],
  "context": [
@@ -10084,6 +10542,31 @@
    ".rlist .head .title",
    "프로세스",
    "Processes"
+  ],
+  [
+   "[data-test=\"folder-sync-push-go\"]",
+   "올리기",
+   "Push"
+  ],
+  [
+   "[data-test=\"folder-sync-push-go\"]",
+   "올리는 중…",
+   "Pushing…"
+  ],
+  [
+   ".pmg .pt",
+   "사람",
+   "People"
+  ],
+  [
+   ".pmg .pb",
+   "대화방",
+   "Group chat"
+  ],
+  [
+   ".ptag",
+   "프로젝트",
+   "Project"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

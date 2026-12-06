@@ -48,8 +48,10 @@ export async function startStack({ tenant, apiFrom = 8831, webFrom = 5231, env: 
     if (!r.ok) throw Object.assign(new Error(`${method} ${p} → ${r.status} ${t.slice(0, 200)}`), { status: r.status })
     return JSON.parse(t)
   }
-  await waitFor(async () => (await fetch(`http://127.0.0.1:${apiPort}/api/config`).catch(() => null))?.ok, 60000, 'BFF')
-  await waitFor(async () => (await fetch(`http://127.0.0.1:${webPort}/chat`).catch(() => null))?.ok, 60000, 'Vite')
+  // (a busy Mac — Docker's VM and indexing busy — can take longer to bring the BFF up: PGL_STACK_BOOT_MS waits longer, 60 s by default)
+  const boot = Number(process.env.PGL_STACK_BOOT_MS) || 60000
+  await waitFor(async () => (await fetch(`http://127.0.0.1:${apiPort}/api/config`).catch(() => null))?.ok, boot, 'BFF')
+  await waitFor(async () => (await fetch(`http://127.0.0.1:${webPort}/chat`).catch(() => null))?.ok, boot, 'Vite')
   const { config } = await import(path.join(SERVER, 'config.js'))
   const db = new pg.Pool({ ...config.db, max: 3 })
   const q = async (sql, params = []) => (await db.query(sql, params)).rows

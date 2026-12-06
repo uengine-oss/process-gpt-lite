@@ -26,7 +26,7 @@ Process GPT Lite is a Vue 3 app plus an Express BFF with a live-sky, glass-card 
 - **문서 편집** — 이음오피스(HWP·Word·Excel·PowerPoint·PDF 원본 형식). 열린 워드·엑셀·한글은 채팅·최대화 다이얼로 바로 고치고, 표·그림·셀 범위를 가리켜(@) 말하며, 한글 속 그림은 포토크래프트로 고쳐 제자리에. 고객 메일이 요청한 평면도·제안서·견적서는 묻지 않고 초안으로 / IeumOffice editor via office-host, live-edited from the chat
 - **ArtCraft** — CAD·벡터·이미지·소리·영상 편집기와 MCP, 다섯 앱 모두 열린 화면을 대화로 라이브 편집 / ArtCraft editors with live co-editing (see [artcraft/](artcraft/README.md))
 - **공유 폴더 · 스킬 공유 · 패널 앱** — git 기반 폴더, 스킬 개선 제안·비교, 이벤트 소싱 패널과 행 단위 보안 / shared folders, skill sharing, panel apps with RLS
-- **Android 앱** — 서버 주소만 넣으면 쓰는 래퍼 앱([android/](android/)) / Android wrapper app
+- **Android 앱** — Lite 웹을 감싼 앱([android/](android/)). 서버 고르기는 데스크톱 앱과 같고(회사 이름만 넣어도 됨), 루틴 알림을 「강력 알람」으로 정하면 받을 때까지 울린다 / Android app: the Lite web wrapped, the desktop app's server picker, and strong alarms that ring until answered
 
 ## 시연 영상 / Demo videos
 

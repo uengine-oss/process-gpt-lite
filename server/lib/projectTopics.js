@@ -18,8 +18,12 @@ import { q } from './supa.js'
 import { emit } from './bus.js'
 import { L } from './lang.js'
 import * as RO from './roomOutputs.js'
+import { followKeyOf } from './followConv.js'
 
 const T = () => config.tenantId
+// whose key a project's sub-topics are kept under: its owner's, whoever of its members sends the message (a project shared with others —
+// lib/projectMembers.js: one room, the same sub-topics for everyone in it)
+const ownerOf = (userId, thread) => (thread?.user_id ? String(thread.user_id) : userId)
 export const SCOPE = '/project/'
 // the key a project's sub-topics are kept under (context_threads.user_id, and the router's user_uid for this project)
 export const scopeKey = (userId, threadId) => `${userId}${SCOPE}${threadId}`
@@ -111,6 +115,8 @@ const line = (s, n) => String(s || '').replace(/[「」『』]/g, '"').replace(/
 export function taskContext(row, { now = Date.now() } = {}) {
   const conv = row?.conv ? String(row.conv) : ''
   if (!conv || conv.startsWith('none:')) return null
+  // (a task a mail follow-up's turn started belongs to that conversation — lib/followConv.js)
+  if (followKeyOf(conv) || followKeyOf(row?.card_conv)) return null
   const live = TASK_LIVE.includes(row.state)
   const at = row.last_at ? new Date(row.last_at).getTime() : NaN
   if (!live && !(Number.isFinite(at) && now - at <= TASK_RECENT_H * 3600_000)) return null
@@ -142,6 +148,7 @@ export async function taskRows(threadId, { limit = 5, conv = true } = {}) {
                  and p.created_at > m.created_at - interval '1 day' and p.id <> m.id and coalesce(${CONV('p.content')}, '') <> ''
                order by p.created_at desc limit 1)) as conv,` : 'null as conv,'
   return q(`select m.id, m.content->>'title' as title, m.content->>'state' as state, m.content->>'reason' as reason, m.content->'steps' as steps,
+              ${CONV('m.content')} as card_conv,
               ${convCol}
               (select coalesce(json_agg(json_build_object('name', f.content->>'name', 'type', f.content->>'type', 'at', f.created_at, 'by', f.content->'fromTask'->>'by')
                                         order by f.created_at), '[]'::json) from pro_messages f
@@ -168,6 +175,8 @@ const hhmm = (t) => { const d = t ? new Date(t) : null; return d && Number.isFin
 export function taskNote(rows = [], { now = Date.now() } = {}) {
   const lines = []
   for (const r of rows || []) {
+    // (a task a mail follow-up's turn started belongs to that conversation — lib/followConv.js)
+    if (followKeyOf(r?.card_conv)) continue
     const live = TASK_LIVE.includes(r?.state)
     const at = r?.last_at ? new Date(r.last_at).getTime() : NaN
     if (!live && !(Number.isFinite(at) && now - at <= TASK_RECENT_H * 3600_000)) continue
@@ -230,7 +239,7 @@ export async function topicsOf(userId, threadId, limit = TOPIC_LIMIT) {
 export async function isTopic(userId, thread, conv) {
   if (!conv || !thread?.id) return false
   if (thread.conversation_id && String(conv) === String(thread.conversation_id)) return true
-  const [r] = await q('select 1 from context_threads where tenant_id=$1 and user_id=$2 and conversation_id=$3', [T(), scopeKey(userId, thread.id), String(conv)])
+  const [r] = await q('select 1 from context_threads where tenant_id=$1 and user_id=$2 and conversation_id=$3', [T(), scopeKey(ownerOf(userId, thread), thread.id), String(conv)])
   return !!r
 }
 
@@ -251,7 +260,7 @@ export async function keepOrigin(userId, thread, t) {
   if (!t) return
   await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,created_at,updated_at)
            values ($1,$2,$3,$4,$5,'','conversation',$6,coalesce($7::timestamptz, now()),coalesce($7::timestamptz, now()))
-           on conflict (tenant_id,user_id,conversation_id) do nothing`, [T(), scopeKey(userId, thread.id), t.id, t.title, t.summary, t.turns, t.updated_at])
+           on conflict (tenant_id,user_id,conversation_id) do nothing`, [T(), scopeKey(ownerOf(userId, thread), thread.id), t.id, t.title, t.summary, t.turns, t.updated_at])
 }
 
 // The router's decision for a project's message → {conversation_id, action, context, decision}, or null (not configured, unreachable,
@@ -262,15 +271,17 @@ export async function routeProject({ user, thread, text, ahead = [], except = nu
   if (!enabled() || thread?.kind !== 'project') return null
   try {
     const current = thread.conversation_id || null
-    const [topics, tasks, msgs] = await Promise.all([topicsOf(user.id, thread.id), taskContexts(thread.id),
-      RO.roomMessages(thread.id, user.id).catch((e) => { console.warn('[topics] room facts', e.message); return [] })])
+    const owner = ownerOf(user.id, thread)
+    const [topics, tasks, msgs] = await Promise.all([topicsOf(owner, thread.id), taskContexts(thread.id),
+      // (as this turn's person sees the room: never another person's private card — its name, its mail's subject — in the router's facts)
+      RO.roomMessages(thread.id, owner, user.id).catch((e) => { console.warn('[topics] room facts', e.message); return [] })])
     const origin = topics.length ? null : await originTopic(user.id, thread).catch((e) => { console.warn('[topics] origin', e.message); return null })
     const facts = RO.topicFacts(msgs, { except, current })
     const contexts = routeContexts({ topics: origin ? [origin] : topics, ahead, tasks, facts })
     const started = Date.now()
     const r = await fetch(`${config.contextRouterUrl}/route`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(ROUTE_MS),
-      body: JSON.stringify(routeBody({ text, tenantId: T(), userId: user.id, threadId: thread.id, current, contexts })),
+      body: JSON.stringify(routeBody({ text, tenantId: T(), userId: owner, threadId: thread.id, current, contexts })),
     })
     if (!r.ok) { console.warn(`[topics] route ${r.status}: the project's own conversation`); return null }
     const j = await r.json()
@@ -289,7 +300,8 @@ export async function routeProject({ user, thread, text, ahead = [], except = nu
 export async function tagMessage(userId, messageId, conv) {
   if (!messageId || !conv) return
   const [m] = await q(`update pro_messages set content = content || jsonb_build_object('conv', $2::text) where id=$1 returning *`, [messageId, String(conv)])
-  if (m) emit(userId, 'message', m)
+  // (to everyone in the room: a shared project's members put it under the same sub-topic — lib/store.js)
+  if (m) await (await import('./store.js')).emitToRoom(userId, m.thread_id, 'message', m).catch(() => emit(userId, 'message', m))
 }
 
 // A turn answered in a sub-topic: its row (made with the request's first line as its title when it is new), the latest request and
@@ -297,7 +309,9 @@ export async function tagMessage(userId, messageId, conv) {
 export async function fileTopic(user, thread, routing, text, answer = '') {
   const conv = routing?.conversation_id
   if (!conv || !thread?.id) return
-  const scope = scopeKey(user.id, thread.id)
+  // (the owner's key — lib/agent.js passes the room by its id alone: its owner is read)
+  const owner = thread.user_id ? String(thread.user_id) : (await q('select user_id::text as id from pro_threads where id=$1', [thread.id]))[0]?.id || user.id
+  const scope = scopeKey(owner, thread.id)
   const [prev] = await q('select title, summary, gist from context_threads where tenant_id=$1 and user_id=$2 and conversation_id=$3', [T(), scope, String(conv)])
   const title = prev?.title || routing.context?.title || firstLine(text) || L('새 주제', 'New topic')
   const gist = prev ? foldGist(prev.gist, prev.summary) : String(routing.context?.gist || '').slice(0, 200)

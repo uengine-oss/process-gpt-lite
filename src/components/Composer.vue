@@ -10,11 +10,8 @@ import FolderAttach from './folders/FolderAttach.vue'
 import ComposerAgent from './ComposerAgent.vue'
 import { keyOf, agentFor } from '../chatAgent.js'
 import { narrow, coarse, keyboardUp } from '../viewport.js'
-import { createDictation, recognizerOf, MESSAGES } from '../useDictation.js'
-import { serverRecognition, canRecord, postPiece } from '../serverDictation.js'
-import { startCapture } from './meetings/capture.js'
-import { freshToken, refreshToken } from '../api.js'
-import { BASE } from '../base.js'
+import { createDictation, MESSAGES } from '../useDictation.js'
+import { dictationRecognition } from '../dictationRecognition.js'
 // a file of the app dragged onto the composer (src/fileDrag.js): a chip, and the turn reads that file (server lib/fileRefs.js turnRefs)
 import { dragKind, itemsOf, zoneWords, dragging as draggedItems } from '../fileDrag.js'
 import { kindOf, kindLabel } from '../artifacts.js'
@@ -37,14 +34,8 @@ const ta = ref(null)
 // Each session's recognizer: the browser's own speech service where it has one, else the server's transcription
 // (src/serverDictation.js → POST /api/dictation, the meetings' model — gpt-4o-mini-transcribe through litellm-proxy in production) —
 // the desktop app's Chromium has no speech service, the Android app's WebView and Firefox none at all. Decided per session (new Recognition()), so the desktop app's mark on <html> is there by then.
-const desktopApp = () => document.documentElement.classList.contains('pgl-desktop')
-const browserSR = recognizerOf(window)
-const ServerSR = canRecord(window) ? serverRecognition({
-  media: () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }),
-  capture: startCapture,
-  post: (blob) => postPiece(blob, { base: BASE, token: freshToken, refresh: refreshToken }),
-}) : null
-const SR = (browserSR || ServerSR) && function Recognition() { return new ((desktopApp() || !browserSR) && ServerSR ? ServerSR : browserSR)() }
+// (src/dictationRecognition.js — shared with the mail reply's 「말로 답하기」)
+const { Recognition: SR, desktop: desktopApp } = dictationRecognition()
 const dict = reactive({ on: false, phase: 'off', error: '' })
 const dictation = SR && createDictation({
   Recognition: SR, read: () => text.value, write: (v) => { text.value = v }, onChange: (s) => Object.assign(dict, s),

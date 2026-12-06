@@ -5,7 +5,9 @@
 // editmap.js (createSaid · removeSaid · a re-import's 「새 프로세스」 row, stamped with the same time), roles.js, timers.js, ways.js.
 import { q } from '../supa.js'
 
-export async function graphNow() {
-  const [r] = await q(`select to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as now`)
+// read: the query function (a caller inside a transaction of its own passes its connection's — projectMining.js inLock). The clock as it is
+// now (clock_timestamp), not the transaction's start (now()): a write inside a transaction that waited for its lock is stamped when it is made
+export async function graphNow(read = q) {
+  const [r] = await read(`select to_char(clock_timestamp() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as now`)
   return r.now
 }

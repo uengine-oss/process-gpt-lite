@@ -452,7 +452,8 @@ export function retiredOf(g, key, before = [], after = []) {
 // the map (이 프로세스 지우기) comes back as 제안. replace (Classic 다시 옮기기 — a definition changed since it was moved): the process there
 // takes the new name · summary · steps · start (its stage stays), and the steps it no longer has go off the map by retiredOf (their HAS_TASK
 // stays — the map leaves gone steps out, as after 이 프로세스 지우기). reason: the line the graph's history keeps → {key, retired}
-async function createSaid(me, args, { key: fixed = null, reason = '', replace = false, now: at = null } = {}) {
+// band: the chip's mark — 'said' (「말로 정함」), 'project' for one sent from a project (proposeNew)
+async function createSaid(me, args, { key: fixed = null, reason = '', replace = false, now: at = null, band = 'said' } = {}) {
   const now = at || await graphNow()
   const w = { validFrom: now, actor: me.email || String(me.id), reason: reason || `말로 만든 프로세스 — ${args.name}` }
   const key = fixed || `said:${sha(`${T()}|${args.name}|${now}`)}`
@@ -466,16 +467,16 @@ async function createSaid(me, args, { key: fixed = null, reason = '', replace = 
   }
   const [was] = fixed ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status', { key }) : []
   if (!was) {
-    await cypher(`CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'flow', status:'suggested', autonomy:'draft', tasks:$tasks, entries:$entries, cases:0, band:'said',
+    await cypher(`CREATE (b:Process {key:$key, name:$name, summary:$summary, kind:'flow', status:'suggested', autonomy:'draft', tasks:$tasks, entries:$entries, cases:0, band:$band,
                    theta:0.05, summary_theta:0, half_life:0, theta_start:false, owner:$owner})`,
-    { key, name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]], owner: me.email || '' }, w)
+    { key, name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]], owner: me.email || '', band }, w)
     for (const s of steps) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key, task: s }, w)
     return { key, retired: [] }
   }
   let retired = []
   if (was.status === 'gone') {
-    await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.name=$name, b.summary=$summary, b.tasks=$tasks, b.entries=$entries',
-      { key, status: 'suggested', name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]] }, w)
+    await cypher('MATCH (b:Process {key:$key}) SET b.status=$status, b.name=$name, b.summary=$summary, b.tasks=$tasks, b.entries=$entries, b.band=$band',
+      { key, status: 'suggested', name: args.name, summary: args.summary || '', tasks: steps, entries: [args.start || steps[0]], band }, w)
   } else if (replace) {
     const g = await readGraph({})
     const before = g.processes.find((b) => b.key === key)?.tasks || []
@@ -487,6 +488,85 @@ async function createSaid(me, args, { key: fixed = null, reason = '', replace = 
   const linked = new Set((await cypher('MATCH (b:Process {key:$key})-[:HAS_TASK]->(t:Task) RETURN t.key AS key', { key })).map((r) => r.key))
   for (const s of steps) if (!linked.has(s)) await cypher(`MATCH (b:Process {key:$key}), (t:Task {key:$task}) CREATE (b)-[:HAS_TASK {n:0, share:0, entry_share:0}]->(t)`, { key, task: s }, w)
   return { key, retired }
+}
+
+// whether a suggestion may go in (pure — throws the refusal): was — the process at the fixed key now ({status, name} or none); from: where it
+// comes from; sent: the processes this person sent from projects in the last 24 hours (new ones and re-sends alike). An administrator took
+// it off the map (gone): sending it again would undo that — 409, ask an administrator. Adopted or 관찰: 409, change it on the map. A send
+// from a project past PROJECT_SENDS_PER_DAY: 429.
+export function proposeGate({ was = null, from = 'said', sent = 0 } = {}) {
+  if (was && was.status === 'gone') {
+    throw err(409, L(`이 프로젝트에서 보낸 「${was.name}」 프로세스는 관리자가 지도에서 내렸어요 — 다시 올리려면 관리자에게 물어봐 주세요.`,
+      `The "${was.name}" process sent from this project was taken off the map by an administrator — ask an administrator to put it back.`))
+  }
+  if (was && was.status !== 'suggested') {
+    throw err(409, L(`이 프로젝트는 이미 「${was.name}」 프로세스로 지도에 보냈고, 지금은 ${was.status === 'adopted' ? '채택' : '관찰'} 단계예요 — 바꾸려면 지도에서 말로 고쳐 주세요.`,
+      `This project was already sent as "${was.name}", which is ${was.status === 'adopted' ? 'adopted' : 'being watched'} now — change it on the map by words.`))
+  }
+  if (from === 'project' && sent >= PROJECT_SENDS_PER_DAY) {
+    throw err(429, L(`프로젝트에서 프로세스 지도로 보내기는 하루에 ${PROJECT_SENDS_PER_DAY}번까지 할 수 있어요 — 내일 다시 보내 주세요.`,
+      `You can send to the process map from projects up to ${PROJECT_SENDS_PER_DAY} times a day — please send it again tomorrow.`))
+  }
+}
+// how many times this person sent a process from a project in the last 24 hours (this company's ledger — proposeNew's lines, a re-send too)
+// read: the query function (proposeNew's lock passes its own)
+export const PROJECT_SENDS_PER_DAY = 5
+export async function sentToday(me, read = q) {
+  const [r] = await read(`select count(*)::int as n from pro_policy_decisions where tenant_id=$1 and user_id=$2 and action_kind='ontology.edit'
+    and facts->>'from'='project' and facts->>'op'='new_process' and created_at > now() - interval '24 hours'`, [T(), me.id])
+  return r?.n || 0
+}
+
+// 제안으로 넣기(프로젝트에서 「프로세스 지도로 보내」 — lib/projectMining.js, 2026-12-04): a new process only, at stage 제안 — nothing on the map
+// changes and nothing runs on it until an administrator adopts it (routes/ontology.js processes/status), so it is not the administrator's 적용:
+// anyone may suggest. ops: a plan's operations (planEdit — the new_process is checked again here, no model); key: a fixed key (one process per
+// project: sending again gives the process its new flow while it is still 제안 — one an administrator adopted, set to 관찰 or took off the
+// map is not touched, 409); band: the chip's mark ('project' — 「프로젝트에서」; such a process is inert while 제안 — events.js inertProcess);
+// from: where it came from (the ledger's line; 'project' is capped at PROJECT_SENDS_PER_DAY sends a person a day, 429 — counted, put in and
+// written to the ledger under the person's lock, so two sends at once cannot both pass the count: projectMining.js inLock);
+// count: the day's count · lock (tests replace them). → as applyEdit's result
+// Under the lock everything of Lite's database is in the lock's one transaction (the count, the correction row, the ledger line): a send
+// that fails there leaves none of them — the ledger line is not a best effort here, the day's limit counts it. (The graph is written
+// before them and is not undone with them.)
+export async function proposeNew(me, { ops = [], words = '', key: fixedKey = null, band = 'said', reason = '', from = 'said' } = {}, { count = sentToday, lock = null } = {}) {
+  const plan = await planOps(me, { words, ops, kind: 'new', matchNames: false })
+  const np = plan.ops.find((x) => x.op === 'new_process')
+  if (!np) {
+    const why = plan.refused.length ? ` — ${plan.refused.map((x) => `${x.label}: ${x.why}`).join(' / ')}` : '.'
+    throw err(409, L(`지도에 넣을 새 프로세스가 없어요${why}`, `There is no new process to put on the map${why}`))
+  }
+  const put = async (run = null) => {
+    const [was] = fixedKey ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status, b.name AS name', { key: fixedKey }) : []
+    proposeGate({ was, from, sent: from === 'project' ? await count(me, run || q) : 0 })
+    const again = !!(was && was.status === 'suggested')
+    const at = await graphNow(run || q)
+    // (the database's rows first, the graph last: a row or the ledger line that fails leaves the graph as it was — the lock's transaction
+    // undoes the rows; the graph is not part of it. The steps a send again takes off the map are known only once it is written: the
+    // ledger line gets them then, in the same transaction)
+    const key = fixedKey || `said:${sha(`${T()}|${np.args.name}|${at}`)}`
+    const steps = np.args.steps.map((s) => s.name)
+    const why = clean(words).slice(0, 300) || reason || '제안'
+    const batch = crypto.randomUUID()
+    const id = await insertCorrection(me, key, { op: 'new_process', args: np.args, why, source: 'said', batch, at }, run || q)
+    const line = await ledger(me, 'ontology.edit', `${from === 'project' ? '프로젝트에서 보낸' : '제안한'} 프로세스 「${np.args.name}」: ${np.label}${again ? ' — 다시 보냄' : ''}`,
+      { proc: key, op: 'new_process', words: why, batch, id, source: 'said', from, steps, ...(again ? { again: true, retired: [] } : {}) }, run)
+    const { retired } = await createSaid(me, np.args, { key, reason, replace: again, now: at, band })
+    // (that line by its id — the primary key: the person's other sends wait on this transaction)
+    if (again && retired.length && line) {
+      await (run || q)(`update pro_policy_decisions set facts = jsonb_set(facts, '{retired}', $2::jsonb) where id = $1`, [line, JSON.stringify(retired)])
+    }
+    return { proc: { key, name: np.args.name }, applied: [{ id, op: 'new_process', label: np.label }], refused: plan.refused, said: true, batch, steps, suggested: true,
+      ...(again ? { replaced: true, retired } : {}) }
+  }
+  if (from !== 'project') return put()
+  const inLock = lock || (await import('../projectMining.js')).inLock
+  return inLock(`project-send:${T()}:${me.id}`, put)
+}
+// Whether a suggestion may go in now, before anything is planned (projectMining.js sendByWords asks it before the model): the gate on the
+// process at the fixed key and the day's count. proposeNew asks again under the lock. Throws the refusal (409 · 429). deps (tests): count
+export async function proposeCheck(me, { key = null, from = 'said' } = {}, { count = sentToday } = {}) {
+  const [was] = key ? await cypher('MATCH (b:Process {key:$key}) RETURN b.status AS status, b.name AS name', { key }) : []
+  proposeGate({ was, from, sent: from === 'project' ? await count(me) : 0 })
 }
 
 // key · maxSteps · reason · replace: Classic 옮기기 only (classic.js — never from a request): a fixed process key (doing it again makes no

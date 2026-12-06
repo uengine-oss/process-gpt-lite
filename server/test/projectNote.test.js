@@ -10,6 +10,10 @@
 //   PP-U-08 규칙 실행의 할 일에 계획이 붙는다
 //   PP-U-09 앞단 계획: 프로젝트 방이면 계획을 배경으로 받고 memory 를 답한다, 아니면 예전 그대로
 //   PP-U-10 판단 코드에 사이트 이름 · 낱말 목록이 없고, 질문 · 보기 · 프롬프트는 스킬 파일에 한국어 · 영어로 있다
+//   PP-U-22 브라우저 습관(habits, M-1204-12): 모양(사이트 · 어떻게 · 누가 · 언제), 계획을 고치는 모델은 쓰지도 지우지도 읽지도 않음, 계획의 글
+//           (noteText — 모든 프롬프트가 읽는 것)에는 없음(독립 검토), 작업에는 사이트와 함께(habitList), 사람이 고치면 고정
+//   PP-U-23 (독립 검토) 습관은 글과 사이트로 하나(바뀐 것 · 되돌리기 · 얹기), 어디서 왔는지는 서버의 것, 되돌리거나 뺀 습관은 남아 다시 배우지 않는다 —
+//           (확인 검토) 되돌린 습관 100개, 새 줄은 남아 있는 습관의 출처를 빌리지 못함, 시트의 사이트는 스킬의 주소(로그인 사이트 제외)
 //   cd server && node --test test/projectNote.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -153,9 +157,10 @@ test('PP-U-06 방 판정: 보기에 「계획에 넣기」, 상태에 계획의 
   assert.deepEqual(R.roomOptions(null, { plan: true, tasks: true }).map((o) => o.key), ['set_rule', 'plan', 'steer', 'other'])
   assert.deepEqual(R.roomOptions(RULE).map((o) => o.key), ['set_rule', 'run_rule', 'other'], '계획 없이 읽으면 예전 보기')
   const labels = Object.fromEntries(R.roomOptions(RULE, { plan: true }).map((o) => [o.key, o.label]))
-  assert.match(labels.plan, /계획에 넣기/)
+  // (2026-12-06 rules-only-when-meant: the option says what the person sees — 「원칙에 넣기」, said to put it in or a standing rule)
+  assert.match(labels.plan, /원칙에 넣기/)
   assert.match(labels.set_rule, /통째로/)
-  assert.match(withLang('en', () => R.roomOptions(RULE, { plan: true }).find((o) => o.key === 'plan').label), /into the plan/)
+  assert.match(withLang('en', () => R.roomOptions(RULE, { plan: true }).find((o) => o.key === 'plan').label), /into the principles/)
   const s = R.roomState({ rule: RULE, text: '이번 말', plan: PLAN })
   assert.ok(s.includes(PLAN.intent), '계획의 목적')
   assert.ok(s.includes(PLAN.constraints[0].text), '계획의 지킬 것')
@@ -350,4 +355,86 @@ test('PP-U-16 사람에게는 「프로젝트 원칙」: 칩 · 기록의 글은
   assert.equal(N.changeText(d, { backfill: true }), '프로젝트 원칙을 채웠어요: 가람컨설팅과의 컨설팅 계약서 초안을 정리한다')
   assert.equal(withLang('en', () => N.changeText(d, { backfill: true })), 'Filled in the project principles: 가람컨설팅과의 컨설팅 계약서 초안을 정리한다')
   for (const t of [N.changeText(d), N.changeText(N.diff(note, N.normalize({ intent: note.intent })))]) assert.ok(t.startsWith('원칙'), t)
+})
+
+test('PP-U-22 브라우저 습관: 모양 · 모델은 손대지도 읽지도 않음 · 계획의 글에는 없음 · 사람이 고치면 고정(어디서 왔는지는 서버의 것)', () => {
+  const at = '2026-12-04T02:10:00.000Z'
+  const h = { text: '보관함이 가득 차면 열어 본 적 없는 빈 묶음을 지우고 새로 만든다', site: 'Fake Notes', how: 'approved', by: 'u-1', at, task: 't-1' }
+  const note = N.normalize({ intent: '받은 자료로 요약 카드를 만든다', habits: [h, { text: h.text, site: 'Fake Notes' }, { text: '내려받기는 ⋮ 메뉴에서', how: 'guess', at: 'not a date', site: 'x'.repeat(130) }] })
+  assert.deepEqual(note.habits, [h, { text: '내려받기는 ⋮ 메뉴에서', site: 'x'.repeat(100) }], '같은 줄은 한 번 · 모르는 how · 날짜 아닌 at 은 버림')
+  assert.deepEqual(N.emptyNote().habits, [])
+  assert.equal(N.isEmpty(N.normalize({ habits: [h] })), false)
+  // the plan's model never writes them: an answer with habits is not taken as habits, and the ones there go on as they were
+  assert.equal('habits' in N.fromModel({ intent: 'a', habits: ['모델이 만든 습관'], habitsOff: [{ text: 'x' }] }), false)
+  assert.equal('habitsOff' in N.fromModel({ intent: 'a', habitsOff: [{ text: 'x' }] }), false)
+  const kept = N.keepPinned(N.normalize({ intent: '받은 자료로 요약 카드를 만든다' }), { ...note, habitsOff: [{ text: '되돌린 줄' }] })
+  assert.deepEqual([kept.habits, kept.habitsOff], [note.habits, [{ text: '되돌린 줄' }]])
+  assert.equal(N.dropsTooMuch(note, N.diff(note, { ...note, habits: [] })), false, '습관은 모델이 고치는 목록이 아니다')
+  assert.doesNotMatch(N.noteForModel(note), /보관함이 가득 차면/, '계획을 고치는 모델은 습관을 읽지 않는다')
+  // the plan's text every prompt reads (agent, turn plan, room rules, local agents, a browser task): never the habits — independent review
+  const text = N.noteText(note)
+  assert.ok(text.includes('받은 자료로 요약 카드를 만든다'))
+  assert.doesNotMatch(text, /보관함이 가득 차면|내려받기는|Browser habits|브라우저 습관/)
+  assert.equal(N.noteText(N.normalize({ habits: [h] })), '', '습관만 있으면 계획 글은 비어 있다')
+  assert.equal(N.HABITS_HEAD, undefined)
+  assert.deepEqual(N.habitLines(note), [`Fake Notes — ${h.text}`, `${'x'.repeat(100)} — 내려받기는 ⋮ 메뉴에서`])
+  assert.deepEqual(N.habitList(note), [{ site: 'Fake Notes', text: h.text }, { site: 'x'.repeat(100), text: '내려받기는 ⋮ 메뉴에서' }])
+  // over the cap: the habits are never cut for the text (they are not in it), and the stored note keeps them
+  const big = N.normalize({ decisions: [long('가', 110)], habits: [{ text: long('나', 110) }, { text: long('다', 110), pinned: true }] })
+  assert.deepEqual([N.fit(big, 300).decisions.length, N.fit(big, 300).habits.length], [1, 2])
+  // the person changes its words in the sheet: pinned, and where it came from is the server's own (matched by how · when · task)
+  const edited = N.markEdited(N.normalize({ ...note, habits: [{ ...h, text: '보관함이 가득 차면 빈 묶음부터 지운다' }, note.habits[1]] }), note)
+  assert.deepEqual(edited.habits[0], { text: '보관함이 가득 차면 빈 묶음부터 지운다', site: 'Fake Notes', how: 'approved', by: 'u-1', at, task: 't-1', pinned: true })
+  assert.equal(edited.habits[1].pinned, undefined, '그대로 둔 것은 표시도 그대로')
+  // added and taken back as any item (the chip's 되돌리기 — undoOn): a habit taken out comes back with where it came from
+  const d = N.diff(N.normalize({}), note)
+  assert.deepEqual(d.added.habits.map((x) => [x.text, x.site]), [[h.text, 'Fake Notes'], ['내려받기는 ⋮ 메뉴에서', 'x'.repeat(100)]])
+  assert.deepEqual(N.undoOn(note, d).habits, [])
+  assert.deepEqual(N.undoOn(N.normalize({}), N.diff(note, N.normalize({}))).habits, note.habits)
+  assert.equal(N.LISTS.habits[0], 6)
+  assert.deepEqual(N.MODEL_LISTS, ['deliverables', 'constraints', 'decisions'])
+})
+
+test('PP-U-23 (독립 검토) 습관은 글과 사이트로 하나 · 어디서 왔는지는 서버의 것 · 되돌린 습관은 남아 다시 배우지 않는다', () => {
+  const line = '목록이 가득 차면 빈 것을 지운다'
+  // the same words for another site: another habit — kept, added, and undone one by one
+  const a = N.normalize({ habits: [{ text: line, site: 'Fake Notes' }] })
+  const b = N.normalize({ habits: [...a.habits, { text: line, site: 'Fake Drive' }] })
+  assert.equal(b.habits.length, 2)
+  const d = N.diff(a, b)
+  assert.ok(N.changed(d))
+  assert.deepEqual(d.added.habits.map((x) => x.site), ['Fake Drive'])
+  assert.deepEqual(N.undoOn(b, d).habits.map((x) => x.site), ['Fake Notes'], '하나를 되돌리면 그것만')
+  assert.deepEqual(N.applyOn(a, d).habits.map((x) => x.site), ['Fake Notes', 'Fake Drive'])
+  assert.match(N.changeText(d), /Fake Drive — 목록이 가득 차면/)
+  // an older change's habit by its words alone still meets them
+  assert.deepEqual(N.undoOn(a, { added: { habits: [line] }, removed: {} }).habits, [])
+  // where a habit came from is the server's: the sheet cannot set how · by · task on one of its own
+  const at = '2026-12-04T02:10:00.000Z'
+  const before = [{ text: line, site: 'Fake Notes', how: 'approved', by: 'u-1', at, task: 't-1' }]
+  assert.deepEqual(N.provenance({ text: '새 줄', site: 'Fake Notes', how: 'approved', by: 'someone-else', task: 't9', at }, before), { site: 'Fake Notes' })
+  assert.deepEqual(N.provenance({ text: line, site: 'Fake Notes', how: 'shown', by: 'x' }, before), { site: 'Fake Notes', how: 'approved', by: 'u-1', at, task: 't-1' })
+  const mine = N.markEdited(N.normalize({ habits: [{ text: '새 줄', site: 'Fake Notes', how: 'approved', by: 'someone-else', task: 't9' }] }), N.normalize({ habits: before }))
+  assert.deepEqual(mine.habits, [{ text: '새 줄', site: 'Fake Notes', pinned: true }], '사람이 적은 것(누가 · 언제는 저장할 때 서버가)')
+  // taken back: what was there and is not now (an undo, the sheet), not learned again — until it is put back
+  const prev = N.normalize({ habits: before, habitsOff: [{ text: '예전 줄', site: 'Fake Notes' }] })
+  const off = N.offAfter(prev, N.normalize({ habits: [] }))
+  assert.deepEqual(off, [{ text: '예전 줄', site: 'Fake Notes' }, { text: line, site: 'Fake Notes' }])
+  assert.deepEqual(N.offAfter({ ...prev, habitsOff: off }, N.normalize({ habits: [{ text: line, site: 'Fake Notes' }] })), [{ text: '예전 줄', site: 'Fake Notes' }], '다시 넣으면 빠진다')
+  // (confirmation review 2026-12-04) a hundred taken back, by site and words — an old take-back does not fall out after twelve
+  const kept = N.normalize({ habitsOff: Array.from({ length: 130 }, (_, i) => ({ text: `줄 ${i}`, site: 'notes.example' })) }).habitsOff
+  assert.deepEqual([N.OFF_MAX, kept.length, kept[0].text, kept.at(-1).text], [100, 100, '줄 30', '줄 129'])
+  // (confirmation review 2026-12-04) a new line cannot borrow where an earlier habit came from: copying its when · how · task while that
+  // habit stays; two lines copying the same one — the one that replaced it (its words changed) keeps it, the other is the person's own
+  const forged = N.markEdited(N.normalize({ habits: [...before, { text: '새 줄', site: 'Fake Drive', how: 'approved', by: 'evil', at, task: 't-1' }] }), N.normalize({ habits: before }))
+  assert.deepEqual(forged.habits[1], { text: '새 줄', site: 'Fake Drive', pinned: true })
+  assert.deepEqual(forged.habits[0], { ...before[0] })
+  const reworded = N.markEdited(N.normalize({ habits: [{ text: '목록이 가득 차면 소스 0개인 것만 지운다', site: 'Fake Notes', how: 'approved', at, task: 't-1' }, { text: '또 다른 줄', site: 'Fake Notes', how: 'approved', at, task: 't-1' }] }), N.normalize({ habits: before }))
+  assert.deepEqual(reworded.habits.map((x) => [x.how || '', x.by || '', x.at || '']), [['approved', 'u-1', at], ['', '', '']], '고친 줄 하나만 출처를 잇는다')
+  assert.deepEqual(N.provenances([{ text: '다른 글', site: 'Fake Notes', how: 'approved', at, task: 't-1' }, { text: line, site: 'Fake Notes' }], before)[0], { site: 'Fake Notes' }, '원래 줄이 남아 있으면 빌리지 못한다')
+  // (confirmation review 2026-12-04) the sheet's sites: each skill's exact hosts, never a sign-in host
+  const sites = N.habitSites()
+  assert.ok(sites.some((x) => x.host === 'notebooklm.google.com' && x.label === 'NotebookLM'))
+  assert.ok(sites.every((x) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(x.host)), JSON.stringify(sites))
+  assert.equal(sites.some((x) => x.host === 'accounts.google.com' || x.label === 'Google 로그인'), false)
 })

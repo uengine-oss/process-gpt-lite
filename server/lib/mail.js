@@ -13,6 +13,7 @@ import { getSecret, putItem } from './vault.js'
 import { emit } from './bus.js'
 import { mainThread, addMessage } from './store.js'
 import { L, isEn, asUser, langInstruction } from './lang.js'
+import { CUSTOMER_STAND_IN } from './mining/recorder.js'
 import { clientFor, clientById } from './googleClient.js'
 import { withTenant } from './tenant.js'
 import { briefConversation, mailConversationId, aside, pinOf, listOwn } from './ownConversations.js'
@@ -93,6 +94,19 @@ export async function googleAccessToken(userId) {
   return tok.access_token
 }
 
+// The headers that tell an address many people write from (lib/agenda/mail.js sharedSender — re-review #2): from Gmail's header map
+// (lower-case names) or IMAP's raw header lines (headerMap). Only those present are returned.
+export function headerFields(h = {}) {
+  const pick = { listId: 'list-id', listUnsubscribe: 'list-unsubscribe', precedence: 'precedence', autoSubmitted: 'auto-submitted', xOriginalSender: 'x-original-sender' }
+  return Object.fromEntries(Object.entries(pick).map(([k, name]) => [k, h[name]]).filter(([, v]) => v != null && String(v).trim() !== '').map(([k, v]) => [k, String(v).trim()]))
+}
+// mailparser's headerLines [{key, line: 'List-Id: <…>'}] → {name: value}
+export function headerMap(lines = []) {
+  const out = {}
+  for (const x of Array.isArray(lines) ? lines : []) if (x?.key && !(x.key in out)) out[x.key] = String(x.line || '').replace(/^[^:]*:\s*/, '').replace(/\r?\n\s+/g, ' ')
+  return out
+}
+
 // ---------- fetchers: each returns [{id, from, subject, date, text}] ----------
 // the whole body (the part its sender wrote now — quoted earlier mails cut off) and the attachments' names, not Gmail's
 // short preview: what the mail asks, in what form and whether it repeats is in there (lib/ontology/mailbody.js)
@@ -110,7 +124,7 @@ async function fetchGmail(userId) {
     const parts = partsOf(full.payload)
     const body = bodyOf(parts)
     // (Reply-To and X-Original-Sender: who a group post rewritten "via" the group came from — lib/mailSelf.js)
-    out.push({ id: m.id, thread: full.threadId, from: h.from, to: h.to, cc: h.cc, replyTo: h['reply-to'], xOriginalSender: h['x-original-sender'], subject: h.subject, date: h.date, body, labels: full.labelIds || [], text: (newPart(body) || full.snippet || '').slice(0, 6000),
+    out.push({ id: m.id, thread: full.threadId, from: h.from, to: h.to, cc: h.cc, replyTo: h['reply-to'], xOriginalSender: h['x-original-sender'], ...headerFields(h), subject: h.subject, date: h.date, body, labels: full.labelIds || [], text: (newPart(body) || full.snippet || '').slice(0, 6000),
       attachments: parts.attachments.map((f) => ({ name: f.name, size: f.size, attachmentId: f.attachmentId })) })
   }
   return out
@@ -127,7 +141,7 @@ async function fetchImap(userId, acc) {
     const since = new Date(Date.now() - 2 * 86400000)
     for await (const msg of client.fetch({ since }, { source: true, uid: true })) {
       const p = await simpleParser(msg.source)
-      out.push({ id: String(msg.uid), from: p.from?.text, to: p.to?.text, cc: p.cc?.text, replyTo: p.replyTo?.text, xOriginalSender: p.headers?.get('x-original-sender'), subject: p.subject, date: p.date?.toISOString(), text: (p.text || '').slice(0, 1500) })
+      out.push({ id: String(msg.uid), from: p.from?.text, to: p.to?.text, cc: p.cc?.text, replyTo: p.replyTo?.text, xOriginalSender: p.headers?.get('x-original-sender'), ...headerFields(headerMap(p.headerLines)), subject: p.subject, date: p.date?.toISOString(), text: (p.text || '').slice(0, 1500) })
     }
   } finally { lock.release(); await client.logout() }
   return out.slice(-20)
@@ -336,22 +350,39 @@ export async function pollUser(userId, { announce, deps = {} } = {}) {
   // 「앞으로 … 메일도 이 방에 올리기」 (lib/mailRooms.js): the rules post the mails they take to their rooms — after the triage made its cards,
   // or without them when the triage could not be read (the mails are marked read already: they would never be posted otherwise)
   const toRooms = (cards) => import('./mailRooms.js').then((R) => R.autoShare(userId, asked.filter((m) => !m.fixture), cards, deps)).catch((e) => console.warn('[mail] rooms', e.message))
+  // plans the mails make, move or cancel (「다음 주 화요일 3시 회의실 A」): remembered for the mailbox's owner and reminded when they come
+  // (lib/agenda/mail.js — the reminder opens the mail's Home card). One task reads this poll's mails one after another (two at once made
+  // the same plan twice — review #2), also when the triage below fails (the mails are already marked seen — review #10). Not the demo
+  // mailbox's sample mails.
+  let planned = false
+  const readPlans = (cards = []) => {
+    if (planned) return
+    planned = true
+    const list = asked.filter((m) => !m.fixture).map((m) => ({ mail: m, actionId: cards.find((c) => c.source?.mail_id === m.id)?.id || null }))
+    if (list.length) import('./agenda/mail.js').then((A) => A.fromMails(userId, list)).catch((e) => console.warn('[mail] agenda', e.message))
+  }
   let r
   try {
     r = await chatJson(isEn() ? TRIAGE_EN : TRIAGE, JSON.stringify(asked.map(({ id, from, subject, date, text, attachments }) => ({ id, from, subject, date, text: (text || '').slice(0, 2000), files: (attachments || []).map((f) => f.name), ...(answered.has(id) ? { answered: true } : {}) }))))
-  } catch (e) { await toRooms([]); throw e }
+  } catch (e) { readPlans(); await toRooms([]); throw e }
   const actions = (r.actions || []).filter((a) => !(answered.has(a.mail_id) && S.repliesTo(a)))
   const cards = []
-  for (const a of actions) {
-    const src = asked.find((m) => m.id === a.mail_id)
-    // (a Gmail mail keeps its thread: the next mail of the thread finds the work this one became — lib/mailFlow.js)
-    const [row] = await q(
-      `insert into pro_actions(user_id,verb,text,icon,due,prompt,source) values ($1,$2,$3,$4,$5,$6,$7) returning *`,
-      [userId, a.verb, a.text, iconDomain(acc.provider, src, a.icon_domain), a.due || null, a.prompt, src ? { mail_id: src.id, from: src.from, subject: src.subject, ...(src.thread ? { thread_id: src.thread } : {}),
-        // what the card is for, as the triage read it (lib/mailCard.js — the sheet's main action follows it)
-        ...(CARD_KINDS.includes(a.kind) ? { kind: a.kind, kind_read: { by: 'triage', at: new Date().toISOString() } } : {}) } : null])
-    emit(userId, 'action', row)
-    if (row.source?.mail_id) cards.push(row)
+  // (a card the database refuses — the plans of these mails are still read: re-review #4)
+  try {
+    for (const a of actions) {
+      const src = asked.find((m) => m.id === a.mail_id)
+      // (a Gmail mail keeps its thread: the next mail of the thread finds the work this one became — lib/mailFlow.js)
+      const [row] = await q(
+        `insert into pro_actions(user_id,verb,text,icon,due,prompt,source) values ($1,$2,$3,$4,$5,$6,$7) returning *`,
+        [userId, a.verb, a.text, iconDomain(acc.provider, src, a.icon_domain), a.due || null, a.prompt, src ? { mail_id: src.id, from: src.from, subject: src.subject, ...(src.thread ? { thread_id: src.thread } : {}),
+          // what the card is for, as the triage read it (lib/mailCard.js — the sheet's main action follows it)
+          ...(CARD_KINDS.includes(a.kind) ? { kind: a.kind, kind_read: { by: 'triage', at: new Date().toISOString() } } : {}) } : null])
+      emit(userId, 'action', row)
+      if (row.source?.mail_id) cards.push(row)
+    }
+  } finally {
+    // (the plans of these mails, with the Home cards they made)
+    readPlans(cards)
   }
   // a mail of a thread that is already a running instance's goes to that instance, without a model (lib/mailFlow.js)
   const MF = await import('./mailFlow.js')
@@ -508,7 +539,7 @@ async function designDrafts(userId, t, mail, d, items, conv = null) {
   const { delegate } = await import('./agent.js')
   const [p] = await q('select email, name from pro_profile where user_id=$1', [userId])
   const { user, session } = await sessionFor(p.email, p.name)
-  const customer = d.customer || L('고객', 'Customer')
+  const customer = d.customer || L(CUSTOMER_STAND_IN.ko, CUSTOMER_STAND_IN.en)
   const plan = items.find((i) => i.format === 'dxf')
   const body = String(mail.text || '').slice(0, 2500)
   // 1) the floor plan, drawn in CADCraft through its MCP (lib/floorPlan.js)
@@ -638,7 +669,7 @@ async function draftFromMail(userId, mail, d, { answered = false } = {}) {
   const rank = { dxf: 0, hwpx: 1, docx: 1, xlsx: 2 }
   items.sort((a, b) => (rank[a.format] ?? 3) - (rank[b.format] ?? 3))
   const what = items.map((i) => i.kind).join(L('·', ', '))
-  const customer = d.customer || L('고객', 'Customer')
+  const customer = d.customer || L(CUSTOMER_STAND_IN.ko, CUSTOMER_STAND_IN.en)
   // the Review card first: the chat line about the mail carries its chip (lib/mailFlow.js), and it keeps the mail's thread and instance
   const [sib] = await q(`select source from pro_actions where user_id=$1 and source->>'mail_id'=$2 order by created_at limit 1`, [userId, String(mail.id)])
   // the drafts are the mail's own work: a conversation of their own in the main chat (lib/ownConversations.js), kept on the card so its
@@ -663,7 +694,9 @@ async function draftFromMail(userId, mail, d, { answered = false } = {}) {
   if (noPlan) await addMessage(userId, t.id, 'agent', 'text', { text: L('이 설치에는 캐드크래프트가 없어서 평면도는 그리지 않았어요. 제안서·견적서 초안만 만들게요.', "This install has no CADCraft, so I didn't draw the floor plan. I'll make only the proposal and quote drafts."), ...aside(conv) })
   // the mail is one case of ad-hoc work: its steps leave handover records process mining reads (lib/mining)
   const mining = await import('./mining/recorder.js')
-  const caseId = await mining.openCase({ userId, mail, customer, files: items.map((i) => i.name) }).catch((e) => console.warn('[mining] case', e.message))
+  // (the case keeps only a customer the mail named — not our stand-in 「고객」: the screens show that when there is none, and a stand-in kept
+  // there would read as a customer's name — lib/projectMining.js privateWordsOf)
+  const caseId = await mining.openCase({ userId, mail, customer: d.customer || null, files: items.map((i) => i.name) }).catch((e) => console.warn('[mining] case', e.message))
   if (caseId) await mining.recordStep(caseId, '요청 메일 접수', { to: { id: userId, name: p.name } }).catch((e) => console.warn('[mining] step', e.message)) // (the case's own language: lib/mining/recorder.js)
   if (items.some((i) => i.format === 'dxf')) return designDrafts(userId, t, mail, d, items, conv).finally(() => mining.recordDrafts(t.id, mail.id).catch((e) => console.warn('[mining] drafts', e.message)))
   const tag = aside(conv)
