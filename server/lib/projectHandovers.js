@@ -3,8 +3,9 @@
 // spec openspec/changes/project-folder-view-handover specs/project-room, design design.md, table sql/079).
 // A handover is one folder of the project's folder (path — no leading or trailing /) given by one person of the project to another, with a
 // line of what is asked: 맡김(offered) → 받음(accepted) — or 거절(declined) · 거둠(cancelled). Accepted, it becomes a fork of the project
-// (lib/projectForks.js — the receiver's working copy and sub-room) narrowed to that folder (pro_project_forks.scope): its turns see only the
-// folder (folders/git.js narrow) and commit only inside it, and a merge request or a merge that changed anything outside it is refused. From
+// (lib/projectForks.js — the receiver's working copy and sub-room) for that folder (pro_project_forks.scope): its turns read the whole project
+// (its skills, CLAUDE.md, reference files) and keep only what changed inside the folder (folders/git.js commitAll scope), and a merge request
+// or a merge that changed anything outside it is refused — its person puts the outside back (lib/projectForks.js revertOutside). From
 // there its stage is the fork's: 진행(a first change put in) → 돌려줌(병합 요청) → 반영(병합) · 되돌림(버림).
 // Every step is an event (pro_project_handover_events — who, from whom, to whom, which folder, when, what) for the project's process
 // mining (change project-process-preview); the one-line ask stays on the handover, not in the events.
@@ -334,7 +335,7 @@ async function rewriteCard(user, h, extra = {}) {
 }
 
 // 「받기」: the receiver. The handover is theirs first (one conditional update — a second press, a take-back meanwhile), then the working copy
-// narrowed to the folder (lib/projectForks.js create — its limits; one per handover by its key); a working copy that could not be made puts
+// for the folder (lib/projectForks.js create — its limits; one per handover by its key); a working copy that could not be made puts
 // the handover back to 맡김 and says why. → {handover, fork}
 export async function accept(user, threadId, hid) {
   const { thread, h: asked } = await forAnswer(user, threadId, hid, 'accept')

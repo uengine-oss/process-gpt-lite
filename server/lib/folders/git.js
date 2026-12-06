@@ -147,39 +147,23 @@ export async function show(cwd, ref, path) {
 // them). A step that fails stops the commit.
 const beforeCommit = []
 export const onBeforeCommit = (fn) => { beforeCommit.push(fn) }
-// A work tree narrowed to one folder of the repository (a project's folder handed over to someone — lib/projectHandovers.js, spec
-// project-room 「맡은 하위 방은 그 폴더만 보이고 그 폴더만 바뀐다」): git's sparse checkout of that folder alone, in this work tree only (its own
-// config — git turns extensions.worktreeConfig on). The other paths leave the disk and stay in the branch as they were; a commit of this work
-// tree stages only inside the folder (commitAll). scope: the folder's path in the repository (no leading or trailing /); null widens it again.
-// (non-cone patterns: cone mode would keep the files at the top as well)
-export const sparseEsc = (p) => String(p).replace(/[\\*?[\]!#]/g, (c) => `\\${c}`)
-export async function narrow(cwd, scope) {
-  if (!scope) { await git(cwd, ['sparse-checkout', 'disable'], { check: false }); return }
-  await git(cwd, ['sparse-checkout', 'set', '--no-cone', `/${sparseEsc(scope)}/`])
-}
-// the folders a narrowed work tree holds (its patterns, as paths), or null when it is whole
-export async function narrowedTo(cwd) {
-  if ((await git(cwd, ['config', '--get', 'core.sparseCheckout'], { check: false })).trim() !== 'true') return null
-  const out = await git(cwd, ['sparse-checkout', 'list'], { check: false })
-  const dirs = out.split('\n').map((s) => s.trim()).filter((s) => s && !s.startsWith('!'))
-    .map((p) => p.replace(/^\//, '').replace(/\/$/, '').replace(/\\(.)/g, '$1')).filter(Boolean)
-  return dirs.length ? dirs : null
-}
-// what a work tree holds changed or new outside a folder (a narrowed one's files written outside its folder — they are not committed)
+// What a work tree holds changed or new outside one folder of the repository (a project's folder handed over to someone — lib/projectHandovers.js,
+// spec project-room 「맡은 작업본에서는 프로젝트 전체를 읽고 맡은 폴더만 담는다」): the turn's checkout is whole, its commit takes only that folder
+// (commitAll scope) — these are what it leaves out (the checkout's retire keeps them aside, folders/service.js retire)
 export async function strayPaths(cwd, scope) {
   const out = await git(cwd, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'], { check: false })
   const inside = (p) => p === scope || p.startsWith(`${scope}/`)
   return out.split('\0').filter(Boolean).map((e) => e.slice(3)).filter((p) => p && !inside(p))
 }
-// stage everything (but what a step leaves out) and commit; returns the new head or null when nothing changed. A narrowed work tree stages
-// only inside its folder: what was written outside it stays out of the commit (and of the branch) — the work tree's retire keeps it aside
-export async function commitAll(cwd, message, author = {}) {
+// stage everything (but what a step leaves out) and commit; returns the new head or null when nothing changed. scope: one folder of the
+// repository (no leading or trailing /) — only what is inside it is staged: what was written outside stays out of the commit (and of the
+// branch; strayPaths names it)
+export async function commitAll(cwd, message, author = {}, { scope = null } = {}) {
   const leave = []
   for (const fn of beforeCommit) leave.push(...((await fn(cwd)) || []))
-  const only = await narrowedTo(cwd)
-  if (!only) await git(cwd, ['add', '-A'])
+  if (!scope) await git(cwd, ['add', '-A'])
   else {
-    try { await git(cwd, ['add', '-A', '--', ...only.map((p) => `:(literal)${p}`)]) } catch (e) {
+    try { await git(cwd, ['add', '-A', '--', `:(literal)${scope}`]) } catch (e) {
       // (the folder has nothing in it at all — not on disk, not in the index: nothing to stage there)
       if (!/did not match any files/.test(e.stderr || '')) throw e
     }

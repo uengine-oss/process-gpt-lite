@@ -4,13 +4,16 @@
 // 직접 쓴다(projectForks.integration.test.js 와 같은 방법 — 에이전트 없음).
 //   F-PFH-I01 맡기기: 주인이 폴더를 참여자에게 · 같은 키 두 번 = 하나 · 방 카드 · 알림 · 사건 · 바깥 404 · 참여자는 403 · 없는 폴더 404 ·
 //             받을 사람은 프로젝트의 사람 · 같은 폴더는 한 번에 한 사람
-//   F-PFH-I02 받기: 받은 사람만 · 그 폴더만 담은 작업본과 하위 방 · 두 번 눌러도 하나 · 카드가 바뀜
-//   F-PFH-I03 하위 방의 턴: 작업 폴더엔 그 폴더만 · 밖에 쓴 것은 작업본에 들지 않고 방에 알림 · 처음 담기면 「진행」
+//   F-PFH-I02 받기: 받은 사람만 · 그 폴더를 맡은 작업본과 하위 방 · 두 번 눌러도 하나 · 카드가 바뀜
+//   F-PFH-I03 하위 방의 턴: 작업 폴더엔 프로젝트 전체(스킬 · CLAUDE.md · 참고 문서) · 안내엔 맡은 폴더와 부탁 · 밖에서 바꾼 것은 작업본에
+//             들지 않고 방에 알림 · 처음 담기면 「진행」
 //   F-PFH-I04 돌려줌(병합 요청) → 반영(병합): 프로젝트 폴더에 그 폴더의 변경만 · 사건이 차례로 남는다
-//   F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서)은 병합 요청 · 병합을 받지 않는다(409 scope)
+//   F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서)은 병합 요청 · 병합을 받지 않는다(409 scope) → 「범위 밖 변경 되돌리기」
+//             (만든 사람만 · 병합 요청 중이면 먼저 거둔다) → 다시 요청 · 병합
 //   F-PFH-I06 맡은 사람은 맡은 폴더 안만 다시 나눠 맡긴다(부모 맡기기) · 밖은 403
 //   F-PFH-I07 거절 · 거두기: 받은 사람만 거절 · 맡긴 사람(이나 주인)만 거둠 · 끝나면 그 폴더를 다시 맡길 수 있다 · 사건 목록
 //   F-PFH-I08 작업본 상한에 막힌 받기는 맡김으로 돌아간다
+//   F-PFH-I09 프로젝트의 작업본(맡은 폴더 · 포크)은 공유 폴더의 「인계하기」로 넘기지 않는다(409)
 // Run: NODE_PATH=… node --test --test-concurrency=1 test/projectHandovers.integration.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -147,7 +150,7 @@ async function scene(title, { members = null } = {}) {
   const PF = await import('../lib/folders/projectFolder.js')
   const t = await project(SEO, title, { members: members || [TAEO, HARAM] })
   const folder = await PF.createFor(SEO, t)
-  await turn(SEO, t, { 'README.md': '# 교육 과정\n', 'starter/pom.xml': '<project/>\n', 'starter/src/App.java': 'class App {}\n', 'starter/docs/guide.md': '# 안내\n', 'docs/01-curriculum.md': '# 커리큘럼\n' })
+  await turn(SEO, t, { 'README.md': '# 교육 과정\n', 'CLAUDE.md': '# 이 프로젝트의 규칙\n', '.claude/skills/review/SKILL.md': '---\nname: review\n---\n', 'starter/pom.xml': '<project/>\n', 'starter/src/App.java': 'class App {}\n', 'starter/docs/guide.md': '# 안내\n', 'docs/01-curriculum.md': '# 커리큘럼\n' })
   return { t, folder }
 }
 
@@ -196,7 +199,7 @@ test('F-PFH-I01 맡기기: 주인이 하위 폴더를 참여자에게 · 같은 
   assert.match(taken.body.error, /문태오 님에게 맡겨져 있어요/)
 })
 
-test('F-PFH-I02 · I03 · I04 받기 → 그 폴더만 담은 하위 방의 턴 → 돌려줌 → 반영: 프로젝트 폴더엔 그 폴더의 변경만 · 사건이 차례로', { skip: !db, ...LIMIT }, async () => {
+test('F-PFH-I02 · I03 · I04 받기 → 프로젝트 전체를 읽고 그 폴더만 담는 하위 방의 턴 → 돌려줌 → 반영: 프로젝트 폴더엔 그 폴더의 변경만 · 사건이 차례로', { skip: !db, ...LIMIT }, async () => {
   const { t, folder } = await scene('바이브 코딩 실습 2')
   const S = await import('../lib/folders/service.js')
   const PK = await import('../lib/projectForks.js')
@@ -222,26 +225,29 @@ test('F-PFH-I02 · I03 · I04 받기 → 그 폴더만 담은 하위 방의 턴 
   assert.deepEqual([card.content.handover.status, card.content.handover.conv], ['accepted', f.conv])
   assert.match(card.content.text, /문태오 님이 「starter\/」 폴더를 맡았어요/)
   assert.equal(all.filter((m) => m.content.forkMade).length, 0, '「작업본을 만들었어요」 줄은 따로 없다 — 카드가 말한다')
-  assert.match(all.find((m) => m.content.conv === f.conv && m.content.scope === 'starter').content.text, /「starter\/」 폴더만 담은 작업본이에요.*부탁: 「SSO 붙여 주세요」/)
+  assert.match(all.find((m) => m.content.conv === f.conv && m.content.scope === 'starter').content.text, /「starter\/」 폴더를 맡은 작업본이에요 · 프로젝트 전체를 참고로 읽고 이 폴더만 고쳐요.*부탁: 「SSO 붙여 주세요」/)
   assert.ok((await q(`select 1 from notifications where user_id=$1 and type='project_handover' and title like '%맡았어요%'`, [SEO.id])).length)
   // 작업본의 목록: 맡은 폴더가 보인다
   const fl = await call(TAEO, 'GET', `/threads/${t.id}/forks`)
   assert.deepEqual(fl.body.forks.map((x) => [x.scope, x.handover]), [['starter', String(h.id)]])
 
-  // I03 하위 방의 턴: 작업 폴더엔 그 폴더만 — 밖에 쓴 것은 작업본에 들지 않고 방에 알린다
+  // I03 하위 방의 턴: 작업 폴더엔 프로젝트 전체 — 밖에서 바꾼 것은 작업본에 들지 않고 방에 알린다
   const fork = await PK.forkRow(t.id, f.id)
   const r1 = await turn(TAEO, t, { 'starter/src/SsoConfig.java': 'class SsoConfig {}\n', 'starter/pom.xml': '<project><sso/></project>\n', 'README.md': '# 바깥을 고침\n', 'notes/todo.md': '바깥에 새 파일\n' }, { fork })
-  assert.deepEqual(r1.seen, ['starter/docs/guide.md', 'starter/pom.xml', 'starter/src/App.java'], '꺼낸 작업 폴더엔 맡은 폴더만')
-  assert.match(r1.w.note, /「starter\/」 폴더만 맡은 작업본/)
-  assert.doesNotMatch(r1.w.note, /README\.md|01-curriculum/, '안내에도 맡은 폴더의 파일만')
+  for (const p of ['.claude/skills/review/SKILL.md', 'CLAUDE.md', 'README.md', 'docs/01-curriculum.md', 'starter/docs/guide.md', 'starter/pom.xml', 'starter/src/App.java']) assert.ok(r1.seen.includes(p), `꺼낸 작업 폴더엔 프로젝트 전체 — ${p}`)
+  assert.match(r1.w.note, /「starter\/」 폴더를 맡은 작업본/)
+  assert.match(r1.w.note, /부탁: 「SSO 붙여 주세요」/)
+  assert.match(r1.w.note, /「starter\/」 안의 파일만 고치고 만드세요.*참고로 읽기만/)
+  assert.match(r1.w.note, /README\.md/, '안내엔 프로젝트 전체의 파일')
   const v = await S.variationById(f.variation_id)
   const changed = (await PK.changesOf(folder, v)).map((c) => c.path).sort()
   assert.deepEqual(changed, ['starter/pom.xml', 'starter/src/SsoConfig.java'], '작업본엔 맡은 폴더의 변경만')
   const sub = (await msgs(t.id)).filter((m) => m.content.conv === f.conv)
-  assert.ok(sub.some((m) => /맡은 폴더\(「starter\/」\) 밖에 만든 파일 2개는 작업본에 담지 않았어요/.test(m.content.text || '')), '밖에 쓴 것은 방에 알린다')
+  assert.ok(sub.some((m) => /맡은 폴더\(「starter\/」\) 밖에서 바꾼 파일 2개는 작업본에 담지 않았어요/.test(m.content.text || '')), '밖에서 바꾼 것은 방에 알린다')
   assert.equal(String(await S.readBlob(folder, null, 'README.md').catch(async () => (await import('../lib/folders/git.js')).show(folder.repo_path, 'main', 'README.md'))), '# 교육 과정\n', '프로젝트 폴더는 그대로')
   // 처음 담기면 「진행」(한 번만 — 다음 턴엔 또 남지 않는다)
-  await turn(TAEO, t, { 'starter/src/SsoConfig.java': 'class SsoConfig { int v; }\n' }, { fork: await PK.forkRow(t.id, f.id) })
+  const r2 = await turn(TAEO, t, { 'starter/src/SsoConfig.java': 'class SsoConfig { int v; }\n' }, { fork: await PK.forkRow(t.id, f.id) })
+  assert.ok(!r2.seen.includes('notes/todo.md'), '앞 턴이 밖에 만든 것은 다음 턴에 없다')
   assert.deepEqual((await eventsOf(t.id)).map((e) => e.kind), ['handed', 'accepted', 'started'])
   assert.equal((await call(SEO, 'GET', `/threads/${t.id}/handovers`)).body.handovers[0].stageText, '진행')
 
@@ -273,7 +279,7 @@ test('F-PFH-I02 · I03 · I04 받기 → 그 폴더만 담은 하위 방의 턴 
   assert.equal((await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'starter', to: HARAM.id })).status, 200)
 })
 
-test('F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서 바꾼 것)은 병합 요청 · 병합을 받지 않는다', { skip: !db, ...LIMIT }, async () => {
+test('F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서 바꾼 것)은 병합 요청 · 병합을 받지 않고, 만든 사람이 밖을 되돌리면 받는다', { skip: !db, ...LIMIT }, async () => {
   const { t, folder } = await scene('바이브 코딩 실습 3')
   const S = await import('../lib/folders/service.js')
   const h = (await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'docs', to: HARAM.id })).body
@@ -301,6 +307,26 @@ test('F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서 바
   const m = await call(SEO, 'POST', `/threads/${t.id}/forks/${f.id}/merge`)
   assert.deepEqual([m.status, m.body.code], [409, 'scope'])
   assert.equal(String(await (await import('../lib/folders/git.js')).show(folder.repo_path, 'main', 'README.md')), '# 교육 과정\n')
+  // 「범위 밖 변경 되돌리기」: 작업본을 만든 사람만 — 병합 요청 중이면 먼저 거두고, 밖의 변경만 프로젝트 폴더의 내용으로
+  const notMine = await call(SEO, 'POST', `/threads/${t.id}/forks/${f.id}/revert-outside`)
+  assert.deepEqual([notMine.status, notMine.body.code], [403, 'creator_only'])
+  const rv = await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/revert-outside`)
+  assert.equal(rv.status, 200, JSON.stringify(rv.body))
+  assert.deepEqual([rv.body.reverted, rv.body.files, rv.body.status], [1, ['README.md'], 'working'])
+  const G = await import('../lib/folders/git.js')
+  const v2 = await S.variationById(f.variation_id)
+  assert.equal(String(await G.show(folder.repo_path, v2.branch, 'README.md')), '# 교육 과정\n')
+  assert.equal(String(await G.show(folder.repo_path, v2.branch, 'docs/01-curriculum.md')), '# 커리큘럼 v2\n', '맡은 폴더 안은 그대로')
+  assert.ok((await msgs(t.id)).some((m) => m.content.conv === f.conv && /밖의 변경 1개를 프로젝트 폴더의 내용으로 되돌렸어요/.test(m.content.text || '')))
+  // 되돌릴 것이 없으면 아무것도 바꾸지 않는다
+  assert.equal((await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/revert-outside`)).body.reverted, 0)
+  // 다시 요청 → 병합: 맡은 폴더의 변경만 들어간다
+  assert.equal((await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/request`)).status, 200)
+  const m2 = await call(SEO, 'POST', `/threads/${t.id}/forks/${f.id}/merge`)
+  assert.equal(m2.status, 200, JSON.stringify(m2.body))
+  assert.equal(String(await G.show(folder.repo_path, 'main', 'docs/01-curriculum.md')), '# 커리큘럼 v2\n')
+  assert.equal(String(await G.show(folder.repo_path, 'main', 'README.md')), '# 교육 과정\n')
+  assert.deepEqual((await eventsOf(t.id)).map((e) => e.kind), ['handed', 'accepted', 'withdrawn', 'requested', 'merged'])
 })
 
 test('F-PFH-I06 맡은 사람은 맡은 폴더 안만 다시 나눠 맡긴다 · 밖은 403 · 나눠 준 맡기기가 부모', { skip: !db, ...LIMIT }, async () => {
@@ -356,4 +382,20 @@ test('F-PFH-I08 작업본 상한에 막힌 받기는 맡김으로 돌아간다(�
   const r2 = await call(HARAM, 'POST', `/threads/${t.id}/handovers/${h.id}/accept`)
   assert.equal(r2.status, 200, JSON.stringify(r2.body))
   made.rooms.push(r2.body.fork.conv)
+})
+
+test('F-PFH-I09 프로젝트의 작업본(맡은 폴더 · 포크)은 공유 폴더의 「인계하기」로 넘기지 않는다', { skip: !db, ...LIMIT }, async () => {
+  const { t, folder } = await scene('바이브 코딩 실습 7')
+  const S = await import('../lib/folders/service.js')
+  const FH = await import('../lib/folders/handover.js')
+  const h = (await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'starter', to: TAEO.id })).body
+  const acc = await call(TAEO, 'POST', `/threads/${t.id}/handovers/${h.id}/accept`)
+  made.rooms.push(acc.body.fork.conv)
+  const [f] = await q('select * from pro_project_forks where id=$1', [acc.body.fork.id])
+  const v = await S.variationById(f.variation_id)
+  for (const mode of ['continue', 'fork']) {
+    await assert.rejects(FH.handover(folder, v, { id: TAEO.id, name: '문태오', email: TAEO.email }, { to: { id: HARAM.id }, mode, next: '이어서 해 주세요' }),
+      (e) => e.status === 409 && /프로젝트의 작업본은 인계하지 않아요/.test(e.message))
+  }
+  assert.equal((await q('select count(*)::int n from handover_events where to_user_id=$1', [HARAM.id]).catch(() => [{ n: 0 }]))[0].n, 0)
 })

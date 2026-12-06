@@ -10,9 +10,10 @@
 // A fork is only in a project that works in its own folder (folders/projectFolder.js); a template's project has none, a chosen shared folder's
 // comes later (design P3). Without the table (sql/078 not run yet) there are no forks: the list is empty and a fork is refused with 503
 // not_ready, looked for again a minute later (as lib/projectAudience.js).
-// A fork may hold one folder of the project's folder only (scope — a folder handed over: lib/projectHandovers.js, sql/079): its turns see and
-// change only that folder (folders/threadFolders.js), and a merge request or a merge that changed anything outside it is refused (scope).
-// Its moves are the handover's events too (handoverEvent).
+// A fork may be for one folder of the project's folder (scope — a folder handed over: lib/projectHandovers.js, sql/079): its turns read the
+// whole project and keep only what changed inside that folder (folders/threadFolders.js), a merge request or a merge that changed anything
+// outside it is refused (scope — a change made in the workroom, on a computer or pushed), and its person can put the outside back
+// (revertOutside). Its moves are the handover's events too (handoverEvent).
 import crypto from 'node:crypto'
 import { config } from '../config.js'
 import { q } from './supa.js'
@@ -60,13 +61,13 @@ export const nextOf = (action, status) => (MOVES[action]?.from.includes(status) 
 
 // who: {owner, creator, left} — the project's owner, the fork's own person, that person no longer in the project. → null (allowed) or why not
 //   read · review         anyone of the project
-//   work · request · withdraw · pull   the fork's person (not once they left)
+//   work · request · withdraw · pull · revert   the fork's person (not once they left)
 //   merge · return · resolve           the project's owner
 //   discard               the fork's person or the owner
 export function may(action, who = {}) {
   switch (action) {
     case 'read': case 'review': case 'fork': return null
-    case 'work': case 'request': case 'withdraw': case 'pull': return who.creator && !who.left ? null : 'creator_only'
+    case 'work': case 'request': case 'withdraw': case 'pull': case 'revert': return who.creator && !who.left ? null : 'creator_only'
     case 'merge': case 'return': case 'resolve': return who.owner ? null : 'owner_only'
     case 'discard': return who.owner || (who.creator && !who.left) ? null : 'creator_or_owner'
     default: return 'unknown'
@@ -325,8 +326,8 @@ export async function create(user, threadId, { from = null, title = '', key = nu
     const fromText = at ? clean(at.content?.text, 80) : ''
     const asked = scope ? clean(narrowed.note, 200) : ''
     await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'branch', conv: f.conv, fork: f.id, ...(scope ? { scope } : {}),
-      text: scope ? L(`「${scope}/」 폴더만 담은 작업본이에요 · 이 폴더 밖은 보이지 않고 바뀌지도 않아요 · 끝나면 병합 요청으로 돌려줘요${asked ? ` · 부탁: 「${asked}」` : ''}`,
-        `A working copy of just the folder "${scope}/" · nothing outside it is shown or changed · hand it back with a merge request when done${asked ? ` · asked: "${asked}"` : ''}`)
+      text: scope ? L(`「${scope}/」 폴더를 맡은 작업본이에요 · 프로젝트 전체를 참고로 읽고 이 폴더만 고쳐요 · 끝나면 병합 요청으로 돌려줘요${asked ? ` · 부탁: 「${asked}」` : ''}`,
+        `A working copy for the folder "${scope}/" · the whole project is there to read, only this folder is changed · hand it back with a merge request when done${asked ? ` · asked: "${asked}"` : ''}`)
         : fromText ? L(`프로젝트 폴더의 지금 내용에서 시작했어요 · 포크한 지점: 「${fromText}」`, `Started from the project folder as it is now · forked at: "${fromText}"`)
         : L('프로젝트 폴더의 지금 내용에서 시작했어요 · 끝나면 병합 요청으로 프로젝트에 합쳐요', 'Started from the project folder as it is now · merge it into the project with a merge request when done') }).catch(() => {})
     await announce(user.id, thread.id, f)
@@ -805,6 +806,64 @@ export async function pull(user, threadId, fid) {
     await announce(user.id, thread.id, f)
   }
   return { ...(await viewOf(thread, f, { names: await people([String(f.user_id)]).catch(() => null), folder })), already: !!out.already }
+}
+
+// 「범위 밖 변경 되돌리기」 (spec project-room 「맡은 폴더 밖의 변경은 병합하지 않는다」): a handed folder's working copy, its person, while it works
+// or waits for its merge (a request is taken back first — what it asked to merge changes). Every path the working copy changed outside its
+// folder (since it left the project's folder — three dots) is put back as the project's folder had it there: one it added is removed, one it
+// changed or removed comes back. One commit on the working copy, in its own lock; the workroom · a computer · a turn holding it → 409.
+// → the fork's view with {reverted: N, files}
+export async function revertOutside(user, threadId, fid) {
+  const { thread, f: asked } = await forAction(user, threadId, fid, 'revert')
+  if (!asked.scope) throw fail(409, L('맡은 폴더가 있는 작업본만 되돌릴 수 있어요.', 'Only a working copy for a handed folder can do that.'), 'scope_none')
+  if (!['working', 'requested'].includes(asked.status)) throw moved(asked, 'revert')
+  const { folder, v } = await partsOf(thread, asked)
+  await placeFree(folder, v, user, { mine: true })
+  const outsideNow = outsideOf(await changesOf(folder, v), asked.scope)
+  if (!outsideNow.length) return { ...(await viewOf(thread, asked, { names: await people([String(asked.user_id)]).catch(() => null), folder })), reverted: 0, files: [] }
+  // (asked to merge: back to 「작업 중」 first — the request was for what is there now)
+  let f = asked
+  if (f.status === 'requested') {
+    const r = await move(f, 'withdraw', { requested_commit: null })
+    if (!r) throw moved(await forkRow(thread.id, fid) || f, 'revert')
+    if (r.request_message_id) await withdrawnCard(user.id, r).catch(() => {})
+    await handoverEvent(r, 'withdrawn', user.id)
+    f = r
+  }
+  const out = await SE.onDisk(String(v.id), async () => {
+    await stillFree(v)
+    const at = await G.head(folder.repo_path, `refs/heads/${v.branch}`)
+    const outside = outsideOf(await changesOf(folder, v), f.scope)
+    if (!outside.length) return { files: [] }
+    const base = (await G.git(folder.repo_path, ['merge-base', folder.default_branch, at])).trim()
+    const path = await import('node:path')
+    const dir = path.join(S.foldersRoot(), '.integrate', folder.slug, `revert-${crypto.randomUUID()}`)
+    await (await import('node:fs/promises')).mkdir(path.dirname(dir), { recursive: true })
+    await G.git(folder.repo_path, ['worktree', 'add', '-q', '--detach', dir, at])
+    try {
+      const added = outside.filter((c) => c.change === 'A').map((c) => `:(literal)${c.path}`)
+      const back = outside.filter((c) => c.change !== 'A').map((c) => `:(literal)${c.path}`)
+      if (added.length) await G.git(dir, ['rm', '-q', '-r', '--ignore-unmatch', '--', ...added])
+      if (back.length) await G.git(dir, ['checkout', base, '--', ...back])
+      const sha = await G.commitAll(dir, L(`맡은 폴더 밖의 변경 되돌리기 · ${outside.length}개`, `Put back the changes outside the handed folder · ${outside.length}`), { name: user.name || 'Lite', email: user.email || 'lite@pgpt-pro.local' })
+      if (!sha) return { files: [] }
+      // (the working copy only moves forward from where it was read — a commit that came meanwhile is never lost)
+      await G.git(folder.repo_path, ['update-ref', `refs/heads/${v.branch}`, sha, at])
+      // (a commit of the working copy: it is ready to be asked and merged, as one a turn made — folders/service.js commitVariation)
+      await q(`update pro_folder_variations set head_commit=$2, status=case when status in ('open','conflicted') then 'ready' else status end, updated_at=now() where id=$1`, [v.id, sha])
+      return { files: outside.map((c) => c.path) }
+    } finally {
+      await G.git(folder.repo_path, ['worktree', 'remove', '--force', dir], { check: false })
+      await G.git(folder.repo_path, ['worktree', 'prune'], { check: false })
+    }
+  }, { wait: PF.LOCK_WAIT_MS })
+  if (out.files.length) {
+    await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'undo', conv: f.conv, fork: f.id,
+      text: L(`맡은 폴더(「${f.scope}/」) 밖의 변경 ${out.files.length}개를 프로젝트 폴더의 내용으로 되돌렸어요 · ${fileNames(out.files.map((p) => ({ path: p })))}`,
+        `Put back ${out.files.length} change(s) outside the handed folder ("${f.scope}/") as the project folder has them · ${fileNames(out.files.map((p) => ({ path: p })))}`) }).catch(() => {})
+  }
+  await announce(user.id, thread.id, f)
+  return { ...(await viewOf(thread, f, { names: await people([String(f.user_id)]).catch(() => null), folder })), reverted: out.files.length, files: out.files }
 }
 
 // ---------- a person who left (spec 「누가 무엇을 하나」, F-PF-26) ----------

@@ -389,20 +389,19 @@ async function prepareForkWork({ user, thread, fork, conv, link }) {
   const dir = S.runCheckoutDir(conv, folder)
   const container = S.runCheckoutContainer(conv, folder)
   let seeded = null
-  // (a handed folder's working copy — lib/projectHandovers.js: the checkout holds that folder alone, and its commit stays inside it — git.js
-  // narrow · commitAll; a whole one is widened again, a checkout left narrowed by an earlier turn included)
-  const scope = fork.scope || null
+  // (a handed folder's working copy — lib/projectHandovers.js: the checkout is whole, so the agent reads the project's skills, CLAUDE.md and
+  // reference files; what the turn keeps is that folder alone — finishProjectWork commits inside it, git.js commitAll scope)
   const run = await SE.withRun(folder, v, { user, work: 'turn', ref: conv, dir }, async () => {
-    await G.narrow(dir, scope)
     await clearRoomDir(container)
     seeded = await pushRoomDir(dir, container)
   })
   await q(`update pro_folder_variations set status='open', updated_at=now() where id=$1 and status='ready'`, [v.id])
   const before = run.base || await G.head(folder.repo_path, `refs/heads/${v.branch}`)
-  const files = (await G.lsTree(folder.repo_path, v.branch)).filter((f) => f.path !== '.gitattributes' && within(f.path, scope)).map((f) => ({ path: f.path }))
-  return { user, thread, conv, folder, v, dir, container, seeded, before, note: forkNote(container, files, fork), run, fork }
+  const files = (await G.lsTree(folder.repo_path, v.branch)).filter((f) => f.path !== '.gitattributes').map((f) => ({ path: f.path }))
+  // (a handed folder's one line of what was asked goes with it — lib/projectHandovers.js; no table yet: none)
+  const [asked] = fork.handover_id ? await q('select note from pro_project_handovers where id=$1', [fork.handover_id]).catch(() => []) : []
+  return { user, thread, conv, folder, v, dir, container, seeded, before, note: forkNote(container, files, { ...fork, note: asked?.note || null }), run, fork }
 }
-const within = (p, scope) => !scope || p === scope || String(p).startsWith(`${scope}/`)
 const ownNote = (container, files) => L(`\n\n(이 프로젝트의 파일은 프로젝트 폴더에 있어요. 작업 폴더: ${container}
 이 폴더의 파일:
 ${listing(files) || '(아직 파일 없음)'}
@@ -419,17 +418,19 @@ ${listing(files) || '(아직 파일 없음)'}
 Files in the working copy (the project folder as it was at the fork, plus what was changed here):
 ${listing(files) || '(no files yet)'}
 Read, change and create files in this working folder. ${rules()} What you change here goes into this working copy only, not the project folder; it reaches the project by "merge request" → review → "merge". So do not say "I put it in the project" — say "I put it in the working copy".)`))
-// a handed folder's working copy (lib/projectHandovers.js): the one folder it holds — only that is in the checkout, only that is kept
-const scopeNote = (container, files, fork) => L(`\n\n(이 대화는 프로젝트 폴더 가운데 「${fork.scope}/」 폴더만 맡은 작업본「${fork.title || ''}」에서 일해요. 작업 폴더: ${container}
-작업 폴더에는 맡은 폴더만 있어요: ${container}/${fork.scope}/
-맡은 폴더의 파일:
+// a handed folder's working copy (lib/projectHandovers.js — spec project-room 「맡은 작업본에서는 프로젝트 전체를 읽고 맡은 폴더만 담는다」): the
+// whole project is there to read (its skills, CLAUDE.md, reference files, the other folders); only what is inside the handed folder is kept,
+// with the one line the person who handed it asked
+const scopeNote = (container, files, fork) => L(`\n\n(이 대화는 프로젝트에서 「${fork.scope}/」 폴더를 맡은 작업본「${fork.title || ''}」에서 일해요. 작업 폴더: ${container}
+맡은 폴더: ${container}/${fork.scope}/${fork.note ? ` · 부탁: 「${fork.note}」` : ''}
+작업본의 파일(프로젝트 폴더 전체 + 이 작업본에서 바꾼 것):
 ${listing(files) || '(아직 파일 없음)'}
-파일은 「${fork.scope}/」 안에서만 읽고 고치고 만드세요. 그 밖에 만든 파일은 작업본에 담기지 않아요. ${rules()} 여기서 바꾼 것은 프로젝트 폴더가 아니라 이 작업본에만 쌓이고, 「병합 요청」 → 검토 → 「병합」으로 프로젝트에 들어가요. 그래서 '프로젝트에 넣었어요'처럼 말하지 말고 '작업본에 담았어요'처럼 말해 주세요.)`,
-`\n\n(This conversation works in "${fork.title || ''}", a working copy that holds only the folder "${fork.scope}/" of the project folder. Working folder: ${container}
-Only the handed folder is in the working folder: ${container}/${fork.scope}/
-Files in the handed folder:
+「${fork.scope}/」 안의 파일만 고치고 만드세요. 그 밖의 파일 — 스킬, CLAUDE.md, 참고 문서, 다른 폴더 — 은 참고로 읽기만 하세요. 맡은 폴더 밖에서 바꾸거나 만든 것은 작업본에 담기지 않아요. ${rules()} 여기서 바꾼 것은 프로젝트 폴더가 아니라 이 작업본에만 쌓이고, 「병합 요청」 → 검토 → 「병합」으로 프로젝트에 들어가요. 그래서 '프로젝트에 넣었어요'처럼 말하지 말고 '작업본에 담았어요'처럼 말해 주세요.)`,
+`\n\n(This conversation works in "${fork.title || ''}", a working copy for the folder "${fork.scope}/" handed over in the project. Working folder: ${container}
+Handed folder: ${container}/${fork.scope}/${fork.note ? ` · asked: "${fork.note}"` : ''}
+Files in the working copy (the whole project folder, plus what was changed here):
 ${listing(files) || '(no files yet)'}
-Read, change and create files inside "${fork.scope}/" only. Files made anywhere else are not kept in the working copy. ${rules()} What you change here goes into this working copy only, not the project folder; it reaches the project by "merge request" → review → "merge". So do not say "I put it in the project" — say "I put it in the working copy".)`)
+Change and create files inside "${fork.scope}/" only. Read everything else — skills, CLAUDE.md, reference files, the other folders — as reference only. What you change or make outside the handed folder is not kept in the working copy. ${rules()} What you change here goes into this working copy only, not the project folder; it reaches the project by "merge request" → review → "merge". So do not say "I put it in the project" — say "I put it in the working copy".)`)
 
 // What the agent is told when the project's working copy is elsewhere this turn (prepareProjectWork refused with the seat): it may not
 // change the folder's files now, and says so to the person with where the working copy is
@@ -469,14 +470,14 @@ export async function finishProjectWork(work, { stopped = false, gone = false, u
     return { changed: [], variation: await S.variationById(v.id), gone: true }
   }
   // (only while this turn still holds the variation's seat; when it moved meanwhile, what the turn made becomes a variation of its own)
-  // (a handed folder's turn: what it wrote outside the folder, before the commit leaves it out — said in the room below)
+  // (a handed folder's turn: what it changed or made outside the folder, before the commit leaves it out — said in the room below)
   let outside = []
   const end = await SE.finishRun(folder, await S.variationById(v.id), work.run, {
     fill: seeded && !untouched ? (dir) => pullRoomChanges(container, seeded, dir, { wait: !stopped }) : null,
     commit: async (cur) => (work.fork?.scope && cur?.worktree_path ? (outside = await G.strayPaths(cur.worktree_path, work.fork.scope).catch(() => [])) : null,
       S.commitVariation(folder, cur, { name: user.name, email: user.email }, work.fork
       ? L(`작업본 「${work.fork.title || ''}」 작업`, `Working copy "${work.fork.title || ''}" work`)
-      : L(`프로젝트 「${thread.title || ''}」 작업`, `Project "${thread.title || ''}" work`), { strict: true })),
+      : L(`프로젝트 「${thread.title || ''}」 작업`, `Project "${thread.title || ''}" work`), { strict: true, scope: work.fork?.scope || null })),
     user: user.id, where: L('서버 에이전트 턴', 'a server agent turn'),
   })
   if (!end.held) {
@@ -506,7 +507,7 @@ export async function finishProjectWork(work, { stopped = false, gone = false, u
   // run's kept files)
   if (work.fork?.scope && outside.length) {
     await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'warn', fork: String(work.fork.id), conv: work.conv,
-      text: L(`맡은 폴더(「${work.fork.scope}/」) 밖에 만든 파일 ${outside.length}개는 작업본에 담지 않았어요`, `${outside.length} file(s) made outside the handed folder ("${work.fork.scope}/") were not kept in the working copy`) }).catch(() => {})
+      text: L(`맡은 폴더(「${work.fork.scope}/」) 밖에서 바꾼 파일 ${outside.length}개는 작업본에 담지 않았어요`, `${outside.length} file(s) changed outside the handed folder ("${work.fork.scope}/") were not kept in the working copy`) }).catch(() => {})
   }
   if (work.fork) { await announce(user.id, thread.id); return { changed, variation: after } }
   // the project's own folder: the room's turn lands in it now (folders/projectFolder.js landMain); a change that could not land stays on the

@@ -1,11 +1,11 @@
-// 프로젝트의 하위 폴더를 팀원에게 맡기기 — the rules without a database (lib/projectHandovers.js · lib/projectForks.js scope · folders/git.js narrow;
+// 프로젝트의 하위 폴더를 팀원에게 맡기기 — the rules without a database (lib/projectHandovers.js · lib/projectForks.js scope · folders/git.js commitAll scope;
 // spec openspec/changes/project-folder-view-handover specs/project-room).
 //   F-PFH-01 맡길 폴더의 경로: 한 가지 꼴, 프로젝트 폴더 밖 · .git · 맨 위는 안 됨
 //   F-PFH-02 누가 맡기나: 주인은 아무 폴더, 맡은 사람은 맡은 폴더 안만 · 누가 답하나: 받기 · 거절은 받은 사람, 거두기는 맡긴 사람이나 주인
 //   F-PFH-03 단계: 맡김 → 받음 → 진행 → 돌려줌 → 반영 · 되돌림
 //   F-PFH-04 맡은 폴더 밖을 바꾼 작업본은 병합 요청 · 병합을 받지 않는다(바뀐 파일 이름을 말한다)
 //   F-PFH-05 사건 꼴: 누가 · 누구에게서 · 누구에게 · 어느 폴더 · 무엇 — 부탁 글과 파일 이름은 넣지 않는다
-//   F-PFH-06 맡은 폴더만 꺼낸 작업 폴더: 그 폴더만 보이고, 커밋은 그 폴더 안만
+//   F-PFH-06 맡은 작업본의 작업 폴더: 프로젝트 전체가 보이고(스킬 · 참고 문서), 커밋은 맡은 폴더 안만 — 밖에서 바꾼 것은 이름이 남는다
 // Run: NODE_PATH=… node --test test/projectHandovers.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -93,6 +93,10 @@ test('F-PFH-04 맡은 폴더 밖을 바꾼 작업본은 병합 요청 · 병합�
   assert.equal(e.status, 409)
   assert.equal(e.code, 'scope')
   assert.match(e.message, /starter\/.*README\.md, starter2\/x/)
+  // 「범위 밖 변경 되돌리기」 is the working copy's person's, as its other work (spec 「맡은 폴더 밖의 변경은 병합하지 않는다」)
+  assert.equal(PK.may('revert', { creator: true }), null)
+  assert.equal(PK.may('revert', { owner: true }), 'creator_only')
+  assert.equal(PK.may('revert', { creator: true, left: true }), 'creator_only')
 })
 
 test('F-PFH-05 사건 꼴: 누가 · 누구에게서 · 누구에게 · 어느 폴더 · 무엇 — 부탁 글과 파일 이름은 넣지 않는다', () => {
@@ -110,13 +114,16 @@ test('F-PFH-05 사건 꼴: 누가 · 누구에게서 · 누구에게 · 어느 �
   assert.deepEqual(H.KINDS, ['handed', 'accepted', 'declined', 'cancelled', 'started', 'requested', 'withdrawn', 'returned', 'conflicted', 'merged', 'discarded'])
 })
 
-test('F-PFH-06 맡은 폴더만 꺼낸 작업 폴더: 그 폴더만 보이고, 커밋은 그 폴더 안만 — 밖에 쓴 것은 커밋에 들지 않는다', async () => {
+test('F-PFH-06 맡은 작업본의 작업 폴더는 프로젝트 전체이고, 커밋은 맡은 폴더 안만 — 밖에서 바꾼 것은 커밋에 들지 않고 이름이 남는다', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pfh-'))
   const repo = path.join(root, 'repo')
   const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' })
   await fs.mkdir(path.join(repo, 'starter/src'), { recursive: true })
   await fs.mkdir(path.join(repo, 'docs'), { recursive: true })
   await fs.mkdir(path.join(repo, '[초안] 자료'), { recursive: true })
+  await fs.mkdir(path.join(repo, '.claude/skills/rules'), { recursive: true })
+  await fs.writeFile(path.join(repo, '.claude/skills/rules/SKILL.md'), '---\nname: rules\n---\n')
+  await fs.writeFile(path.join(repo, 'CLAUDE.md'), 'memory\n')
   await fs.writeFile(path.join(repo, 'README.md'), 'top\n')
   await fs.writeFile(path.join(repo, 'starter/src/A.java'), 'class A {}\n')
   await fs.writeFile(path.join(repo, 'docs/a.md'), 'doc\n')
@@ -128,36 +135,33 @@ test('F-PFH-06 맡은 폴더만 꺼낸 작업 폴더: 그 폴더만 보이고, �
   const wt = path.join(root, 'wt')
   git(repo, 'worktree', 'add', '-q', wt, 'var/f/x')
   try {
-    assert.equal(await G.narrowedTo(wt), null)
-    await G.narrow(wt, 'starter')
-    assert.deepEqual(await G.narrowedTo(wt), ['starter'])
-    // only the folder is on disk
-    assert.ok(await fs.stat(path.join(wt, 'starter/src/A.java')).catch(() => null))
-    assert.equal(await fs.stat(path.join(wt, 'README.md')).catch(() => null), null)
-    assert.equal(await fs.stat(path.join(wt, 'docs')).catch(() => null), null)
+    // the whole project is on disk: the skills, CLAUDE.md, the other folders (spec 「맡은 작업본에서는 프로젝트 전체를 읽고 맡은 폴더만 담는다」)
+    for (const f of ['.claude/skills/rules/SKILL.md', 'CLAUDE.md', 'README.md', 'docs/a.md', 'starter/src/A.java']) assert.ok(await fs.stat(path.join(wt, f)).catch(() => null), f)
     // written inside and outside: only inside is committed, the outside stays as it was in the branch
     await fs.writeFile(path.join(wt, 'starter/src/A.java'), 'class A { int x; }\n')
     await fs.writeFile(path.join(wt, 'starter/B.java'), 'class B {}\n')
     await fs.writeFile(path.join(wt, 'README.md'), 'changed outside\n')
-    await fs.mkdir(path.join(wt, 'docs'), { recursive: true })
+    await fs.writeFile(path.join(wt, 'CLAUDE.md'), 'memory changed\n')
     await fs.writeFile(path.join(wt, 'docs/new.md'), 'new outside\n')
-    assert.deepEqual((await G.strayPaths(wt, 'starter')).sort(), ['README.md', 'docs/new.md'])
-    const sha = await G.commitAll(wt, 'work', { name: 't', email: 't@t' })
+    await fs.rm(path.join(wt, 'docs/a.md'))
+    assert.deepEqual((await G.strayPaths(wt, 'starter')).sort(), ['CLAUDE.md', 'README.md', 'docs/a.md', 'docs/new.md'])
+    const sha = await G.commitAll(wt, 'work', { name: 't', email: 't@t' }, { scope: 'starter' })
     assert.ok(sha)
     const files = git(repo, 'diff', '--name-only', 'main', 'var/f/x').trim().split('\n').sort()
     assert.deepEqual(files, ['starter/B.java', 'starter/src/A.java'])
     assert.equal(git(repo, 'show', 'var/f/x:README.md'), 'top\n')
-    // nothing inside changed: nothing committed (the outside files are not a change of the branch)
-    assert.equal(await G.commitAll(wt, 'again', { name: 't', email: 't@t' }), null)
-    // a folder whose name git's patterns would read as marks is narrowed to as written
-    await G.narrow(wt, '[초안] 자료')
-    assert.deepEqual(await G.narrowedTo(wt), ['[초안] 자료'])
-    assert.ok(await fs.stat(path.join(wt, '[초안] 자료/x.md')).catch(() => null))
-    assert.equal(await fs.stat(path.join(wt, 'starter')).catch(() => null), null)
-    // widened again (a whole fork's turn in a checkout left narrowed): everything is back, and commits stage everything
-    await G.narrow(wt, null)
-    assert.equal(await G.narrowedTo(wt), null)
-    assert.ok(await fs.stat(path.join(wt, 'starter/src/A.java')).catch(() => null))
+    assert.equal(git(repo, 'show', 'var/f/x:docs/a.md'), 'doc\n')
+    // nothing inside changed: nothing committed (the outside files are not a change of the branch) — they stay named
+    assert.equal(await G.commitAll(wt, 'again', { name: 't', email: 't@t' }, { scope: 'starter' }), null)
+    assert.equal((await G.strayPaths(wt, 'starter')).length, 4)
+    // a folder whose name git's pathspec would read as marks is taken as written; an empty one commits nothing
+    await fs.writeFile(path.join(wt, '[초안] 자료/x.md'), 'x2\n')
+    assert.ok(await G.commitAll(wt, 'draft', { name: 't', email: 't@t' }, { scope: '[초안] 자료' }))
+    assert.equal(git(repo, 'show', 'var/f/x:[초안] 자료/x.md'), 'x2\n')
+    assert.equal(await G.commitAll(wt, 'none', { name: 't', email: 't@t' }, { scope: 'nothing/here' }), null)
+    // no scope (a whole fork's turn): everything is staged
+    assert.ok(await G.commitAll(wt, 'all', { name: 't', email: 't@t' }))
+    assert.equal(git(repo, 'show', 'var/f/x:README.md'), 'changed outside\n')
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
