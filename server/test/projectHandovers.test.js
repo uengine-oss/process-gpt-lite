@@ -85,7 +85,10 @@ test('F-PFH-03 단계: 맡김 → 받음 → 진행 → 돌려줌 → 반영 · 
 
 test('F-PFH-04 맡은 폴더 밖을 바꾼 작업본은 병합 요청 · 병합을 받지 않는다', () => {
   const ch = [{ path: 'starter/a.java', change: 'M' }, { path: '.gitattributes', change: 'M' }, { path: 'README.md', change: 'A' }, { path: 'starter2/x', change: 'D' }]
-  assert.deepEqual(PK.outsideOf(ch, 'starter').map((c) => c.path), ['README.md', 'starter2/x'])
+  assert.deepEqual(PK.outsideOf(ch, 'starter').map((c) => c.path), ['.gitattributes', 'README.md', 'starter2/x'], '맨 위의 속성 파일도 밖이다(병합 방식이 바뀐다)')
+  // (a Mac may write the folder's name decomposed: it is the same folder)
+  assert.deepEqual(PK.outsideOf([{ path: '교육자료/a.md'.normalize('NFD'), change: 'A' }], '교육자료'), [])
+  assert.equal(PK.within('교육자료/a.md', '교육자료'.normalize('NFD')), true)
   assert.deepEqual(PK.outsideOf(ch, null), [])
   assert.equal(PK.scopeRefusal({ scope: 'starter' }, [{ path: 'starter/a.java' }]), null)
   assert.equal(PK.scopeRefusal({ scope: null }, ch), null)

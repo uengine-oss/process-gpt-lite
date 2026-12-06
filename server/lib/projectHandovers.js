@@ -280,9 +280,9 @@ export async function offer(user, threadId, { path: asked = '', to = null, note 
   if (!UUID.test(toId) || !ins.has(toId)) throw fail(400, L('맡을 사람은 이 프로젝트의 사람 가운데에서 골라 주세요.', 'Choose who takes it from the people of this project.'), 'to')
   if (toId === String(user.id)) throw fail(400, L('나에게는 맡길 수 없어요.', "You can't hand it to yourself."), 'to')
   if (!(await folderThere(place.folder, path))) throw fail(404, L(`프로젝트 폴더에 「${path}/」 폴더가 없어요.`, `The project folder has no folder "${path}/".`), 'gone')
-  // (handed on from a folder this person holds: that handover is its parent)
+  // (handed on from a folder this person holds now — its working copy still open: that handover is its parent)
   const parent = isOwner(thread, user) ? null : (await read(`select id, path from pro_project_handovers where thread_id=$1 and tenant_id=$2 and to_user=$3 and status='accepted' order by length(path) desc`, [thread.id, T(), user.id]))
-    .find((h) => within(path, h.path))?.id || null
+    .find((h) => within(path, h.path) && holds.includes(h.path))?.id || null
   const said = clean(note, 200)
   // under the project's lock (two presses, two people, two servers): the same key once, the same folder to one person at a time
   const made = await SE.onDisk(String(thread.id), async () => {

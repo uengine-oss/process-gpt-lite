@@ -19,7 +19,9 @@ const app = useApp()
 const sheet = ref(null)
 const me = computed(() => String(app.me?.user?.id || ''))
 const h = computed(() => props.handed)
-const mineToTake = computed(() => h.value?.status === 'offered' && String(h.value.to?.id) === me.value)
+// (받기 again: a handover taken whose working copy was never made — a server stopped midway — is the receiver's to press once more)
+const mineToTake = computed(() => (h.value?.status === 'offered' || (h.value?.status === 'accepted' && !h.value.fork)) && String(h.value.to?.id) === me.value)
+const mineToDecline = computed(() => h.value?.status === 'offered' && String(h.value.to?.id) === me.value)
 const mineToCancel = computed(() => h.value?.status === 'offered' && (String(h.value.from?.id) === me.value || !!app.handoverCan?.owner))
 const busy = ref(false)
 const err = ref('')
@@ -31,7 +33,7 @@ function close(back = false) {
   if (back && props.from?.isConnected) props.from.focus?.({ preventScroll: true })
 }
 onMounted(async () => { await nextTick(); (sheet.value?.querySelector('[role="menuitem"]:not([disabled])') || sheet.value)?.focus?.() })
-// 받기 → the sub-room of just this folder opens (the store reads the forks again) · 거두기 → the folder is no one's again
+// 받기 → the sub-room of the folder opens (the store reads the forks again) · 거절 · 거두기 → the folder is no one's again
 async function answer(action) {
   if (busy.value) return
   busy.value = true
@@ -77,6 +79,9 @@ async function answer(action) {
               </div>
               <button v-if="mineToTake" class="mi press" role="menuitem" data-test="folder-menu-accept" :aria-disabled="busy ? 'true' : null" @click="answer('accept')">
                 <span class="ic ok"><Icon name="check" :size="18" /></span><span class="mt"><b>{{ busy ? '받는 중…' : '받기' }}</b><small>이 폴더를 맡은 하위 방이 열려요</small></span>
+              </button>
+              <button v-if="mineToDecline" class="mi press" role="menuitem" data-test="folder-menu-decline" :aria-disabled="busy ? 'true' : null" @click="answer('decline')">
+                <span class="ic"><Icon name="close" :size="18" /></span><span class="mt"><b>거절</b><small>맡긴 사람에게 알려요 · 다시 아무도 맡지 않은 폴더가 돼요</small></span>
               </button>
               <button v-if="mineToCancel" class="mi press" role="menuitem" data-test="folder-menu-cancel" :aria-disabled="busy ? 'true' : null" @click="answer('cancel')">
                 <span class="ic"><Icon name="undo" :size="18" /></span><span class="mt"><b>{{ busy ? '거두는 중…' : '맡기기 거두기' }}</b><small>아직 받기 전이에요 · 다시 아무도 맡지 않은 폴더가 돼요</small></span>

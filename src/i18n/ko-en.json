@@ -4567,7 +4567,8 @@
   "님에게 맡겼어요": "— handed over",
   "님이 맡았어요": "took it",
   "님이 맡은 폴더": "holds this folder",
-  "이제 병합 요청을 보낼 수 있어요": "You can ask to merge now"
+  "이제 병합 요청을 보낼 수 있어요": "You can ask to merge now",
+  "맡긴 사람에게 알려요 · 다시 아무도 맡지 않은 폴더가 돼요": "The person who handed it is told · the folder goes back to no one"
  },
  "patterns": [
   [

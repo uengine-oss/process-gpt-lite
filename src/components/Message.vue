@@ -643,7 +643,7 @@ onMounted(async () => {
       <p v-if="ho.note" class="fr-t" data-test="handover-card-note">부탁 · <span data-no-i18n>「{{ ho.note }}」</span></p>
       <p v-if="ho.answer" class="fr-t" data-no-i18n>「{{ ho.answer }}」</p>
       <div v-if="(ho.status === 'offered' && (hoTo || hoFrom)) || ho.conv" class="fr-b">
-        <button v-if="ho.status === 'offered' && hoTo" class="fr-go press" data-test="handover-accept" :disabled="hoBusy" @click="answerHo('accept')"><Icon name="check" :size="14" /> {{ hoBusy ? '받는 중…' : '받기' }}</button>
+        <button v-if="(ho.status === 'offered' || (ho.status === 'accepted' && !ho.conv)) && hoTo" class="fr-go press" data-test="handover-accept" :disabled="hoBusy" @click="answerHo('accept')"><Icon name="check" :size="14" /> {{ hoBusy ? '받는 중…' : '받기' }}</button>
         <button v-if="ho.status === 'offered' && hoTo" class="fr-no press" data-test="handover-decline" :disabled="hoBusy" @click="answerHo('decline')">거절</button>
         <button v-if="ho.status === 'offered' && hoFrom && !hoTo" class="fr-no press" data-test="handover-cancel" :disabled="hoBusy" @click="answerHo('cancel')">거두기</button>
         <button v-if="ho.conv" class="fr-no press" data-test="handover-room" @click="router.push(topicPath(msg.thread_id, ho.conv))">하위 방 <Icon name="chevron" :size="13" /></button>

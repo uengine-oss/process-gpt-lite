@@ -482,14 +482,16 @@ const unsaved = (e) => err(409, L(`작업본의 변경을 저장하지 못해 �
 // What a server checkout holds, committed as it is (its person the author — nothing reset, nothing cleaned), the variation's head
 // following; its status is left as it is. → the new head, or null when there was nothing to commit. Throws (409 'unsaved') when git could
 // not commit: the caller does not move anything then.
-export async function commitAsIs(folder, v, { author, message } = {}) {
+// scope: only that folder is staged (a handed folder's copy put away from an agent's run — what the run wrote outside it stays out, as at a
+// turn's end: folders/threadFolders.js finishProjectWork); a person's own workroom is committed whole (the merge check says what is outside)
+export async function commitAsIs(folder, v, { author, message, scope = null } = {}) {
   const cur = await S.variationById(v.id)
   if (!cur?.worktree_path || !fs.existsSync(cur.worktree_path)) return null
   let sha
   // (a lock left by a git that was killed would refuse every commit from then on: removed when it is surely stale)
   await stillHeld('commit')
   await S.clearStaleLocks(cur.worktree_path, cur.branch).catch(() => 0)
-  try { sha = await G.commitAll(cur.worktree_path, message || L('작업실에서 옮김', 'Moved from the workroom'), author || await personOf(cur.holder_id, cur)) } catch (e) { throw unsaved(e) }
+  try { sha = await G.commitAll(cur.worktree_path, message || L('작업실에서 옮김', 'Moved from the workroom'), author || await personOf(cur.holder_id, cur), { scope }) } catch (e) { throw unsaved(e) }
   const head = await G.head(folder.repo_path, `refs/heads/${cur.branch}`)
   await q('update pro_folder_variations set head_commit=$2, updated_at=now() where id=$1', [cur.id, head])
   if (sha) await S.touch(folder)
@@ -502,7 +504,7 @@ async function clearServer(folder, v, prev, { reason, by } = {}) {
   const W = await import('../workroom.js')
   W.closeRoom('variation', String(v.id), reason || L('작업본이 다른 곳으로 옮겨져 이 작업실을 닫았어요.', 'The working copy moved elsewhere, so this workroom was closed.'))
   const author = await personOf(prev?.user_id || v.holder_id, v)
-  const sha = await commitAsIs(folder, v, { author, message: L('작업실에서 옮김', 'Moved from the workroom') })
+  const sha = await commitAsIs(folder, v, { author, message: L('작업실에서 옮김', 'Moved from the workroom'), scope: agentScope(v, prev) })
   const cur = await S.variationById(v.id)
   const gone = cur?.worktree_path ? await S.release(folder, cur, { mode: prev?.run === 'agent' ? 'agent' : 'person', who: prev?.user_id || null }) : { kept: 0 }
   forget(v.id)
@@ -515,8 +517,10 @@ async function saveFirst(folder, v, seat) {
   if (!seat || seat.place !== 'server') return null
   const cur = await S.variationById(v.id)
   if (!cur?.worktree_path) return null
-  return commitAsIs(folder, cur, { author: await personOf(seat.user_id, cur), message: L('작업실에서 옮김', 'Moved from the workroom') })
+  return commitAsIs(folder, cur, { author: await personOf(seat.user_id, cur), message: L('작업실에서 옮김', 'Moved from the workroom'), scope: agentScope(cur, seat) })
 }
+// an agent's run in a handed folder's copy (lib/projectForks.js create keeps the folder in source.scope): what it may put in
+const agentScope = (v, seat) => (seat?.run === 'agent' && v?.source?.scope ? String(v.source.scope) : null)
 // A move that could not finish (its commit failed, the checkout failed): the seat goes back to where it was when that place is still on
 // disk (a new epoch: whatever was read before the move is refused), else to none
 async function putBack(vid, out, note) {

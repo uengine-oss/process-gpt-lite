@@ -1,14 +1,14 @@
 // 산출물을 폴더로 보기 · 하위 폴더 맡기기 — 주인이 폴더 하나를 참여자에게 맡기고, 받은 사람은 프로젝트 전체를 참고로 읽으며 그 폴더만 고쳐
 // 돌려준다(변경 openspec/changes/project-folder-view-handover, 스펙 specs/chat-artifacts · specs/project-room, 서버 lib/projectHandovers.js ·
 // lib/projectForks.js · folders/threadFolders.js, 화면 FolderView.vue · FolderMenu.vue · HandoverSheet.vue · ForkBar.vue · ForkReviewSheet.vue · Message.vue).
-//   F-PFH-E01 PC 1280: 한서윤(주인)이 오른쪽 산출물에서 폴더로 들어가고(경로 막대) · 「starter」의 ⋯ → 「이 폴더 맡기기」 → 문태오 · 부탁 한 줄 →
+//   F-PFH-E01 PC 1280: 한서윤(주인)이 산출물 더미에서 폴더로 들어가고(경로 막대) · 「starter」의 ⋯ → 「이 폴더 맡기기」 → 문태오 · 부탁 한 줄 →
 //             방에 맡기기 카드 · 폴더 타일에 「문태오 · 맡김」
 //   F-PFH-E02 휴대폰 390: 문태오가 카드의 「받기」 → 하위 방(막대에 「맡은 폴더 · 교육자료/starter/」) · 산출물 더미는 그 폴더에서 열리고
 //             프로젝트의 README.md 가 보인다 → 「README 고쳐 줘」: 작업 폴더엔 프로젝트 전체(CLAUDE.md 도) · 밖에서 바꾼 CLAUDE.md 는 담지 않음
 //   F-PFH-E03 PC 1280 밤: 작업본 밖이 바뀌어 있으면(작업실 · PC 에서) 막대의 다음 일은 「범위 밖 변경 되돌리기」 · 병합 요청 창에 밖의 파일과
 //             되돌리기 → 되돌린 뒤 병합 요청
 //   F-PFH-E04 휴대폰 390 밤: 한서윤이 요청 카드의 「검토」 → 「병합」 → 프로젝트 폴더엔 맡은 폴더의 변경만 · 맡김 표시가 사라진다
-//   F-PFH-E05 PC 1280: 「최근 순으로 보기」는 다시 열어도 그대로 · 「폴더로 보기」로 돌아온다
+//   F-PFH-E05 넓은 PC 1680: 오른쪽 목록도 폴더로 · 「최근 순으로 보기」는 다시 열어도 그대로 · 「폴더로 보기」로 돌아온다
 // 자기 스택(lib/localStack.js: 회사 project-folder-ui 의 BFF + Vite — 8790~8799 · 5190~5199 의 빈 곳)을 띄우고 지운다. 가짜 모델 · 가짜 deepagents 는
 // 이 파일이 빈 포트에 띄운다(project-fork-thread.spec.js 와 같은 방법). 사람 · 회사는 지어낸 것이다(한서윤 · 문태오 · 윤하람, 가람컨설팅).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-folder-handover.spec.js
@@ -24,6 +24,8 @@ const expect = baseExpect.configure({ timeout: 30_000 })
 test.use({ actionTimeout: 60_000, navigationTimeout: 120_000 })
 const SHOTS = path.join(REPO, 'openspec/specs/project-room/e2e/results')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' }
+// (wide enough for the files' list in the right column beside the chat and the left panel — 1280 has the pile by the composer)
+const WIDE = { viewport: { width: 1680, height: 900 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const NOWHERE = 'http://127.0.0.1:9'
 const TENANT = 'project-folder-ui'
@@ -63,7 +65,9 @@ async function uploadRoom(container, local) {
   for (const rel of walk(local)) await admin.storage.from('files').upload(`${prefix}/${seedKey(rel)}`, fs.readFileSync(path.join(local, rel)), { upsert: true, contentType: 'application/octet-stream' })
 }
 const agent = { bodies: [], seen: {} }
-const write = (d, rel, text) => { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.writeFileSync(path.join(d, rel), text) }
+// (each file written is told as deepagents tells one — file_artifact — so the turn makes its card)
+let wrote = []
+const write = (d, rel, text) => { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.writeFileSync(path.join(d, rel), text); wrote.push(rel) }
 // what each request does in the working folder, by the person's words (the first line of the message — the server's notes follow it)
 const WORK = [
   ['교육 자료 만들어', '교육 자료를 폴더로 나눠 만들었어요.', (d) => {
@@ -92,8 +96,10 @@ async function runAgent(body, res) {
   let answer = '알겠어요.'
   if (local && job) {
     say({ type: 'tool_start', tool: 'write_file', input: { file_path: container } })
+    wrote = []
     fs.mkdirSync(local, { recursive: true }); job[2](local); answer = job[1]; await uploadRoom(container, local)
     say({ type: 'tool_end', tool: 'write_file', output: 'ok' })
+    for (const rel of wrote) say({ type: 'file_artifact', name: rel.split('/').pop(), path: `${container}/${rel}`, ext: rel.split('.').pop() })
   }
   say({ type: 'token', content: answer })
   say({ type: 'done', content: answer })
@@ -148,6 +154,8 @@ test.beforeAll(async ({ browser }) => {
   expect(first.status).toBe(200)
   ;[{ repo_path: REPO_DIR }] = await S.q(`select repo_path from pro_folders where tenant_id=$1 and settings->>'project'=$2`, [TENANT, String(PRJ.id)])
   await expect.poll(() => onMain('교육자료/starter/README.md'), { timeout: 60_000 }).toBe(README)
+  // (the turn's file cards — the folder view is made of them)
+  await expect.poll(async () => (await S.q(`select count(*)::int n from pro_messages where thread_id=$1 and kind='file'`, [PRJ.id]))[0].n, { timeout: 60_000 }).toBe(5)
   // (warm the app once: the first compile is slow on a busy Mac)
   const w = await open(browser, SEO, DESK)
   await w.goto(`/projects/${PRJ.id}`, { timeout: 300_000 })
@@ -198,12 +206,22 @@ const composer = (p) => p.locator('[data-test="chat-composer"] textarea').last()
 const inside = async (p, loc) => { const b = await loc.boundingBox(); const w = await p.evaluate(() => window.innerWidth); expect(b.x).toBeGreaterThanOrEqual(-1); expect(b.x + b.width).toBeLessThanOrEqual(w + 1) }
 const subRoom = (f) => `/projects/${PRJ.id}/t/${enc(f.conv)}`
 const tile = (scope, p) => scope.locator(`[data-test="folder-tile"][data-path="${p}"]`)
+// the pile's folder view, opened (again) if it closed, at a folder of the top (it opens at the top)
+async function pileAt(p, folder = '') {
+  const box = p.locator('[data-test="pile-box"]')
+  if (!(await box.isVisible())) await p.locator('[data-test="pile"]').click({ force: true })
+  const view = box.locator('[data-test="folder-view"]')
+  await expect(view).toBeVisible()
+  if (folder && (await view.getAttribute('data-path')) !== folder) await tile(view, folder).locator('.cell').click()
+  return view
+}
 
 test('F-PFH-E01 PC: 폴더로 들어가고 · 「starter」를 문태오에게 맡긴다', async ({ browser }) => {
   const p = await open(browser, SEO, DESK)
   await p.goto(`/projects/${PRJ.id}`)
-  const list = p.locator('[data-testid="artifact-list"]')
-  const view = list.locator('[data-test="folder-view"]')
+  // (1280 with the left panel: the pile by the composer)
+  await p.locator('[data-test="pile"]').click({ force: true, timeout: 60_000 })
+  const view = p.locator('[data-test="pile-box"] [data-test="folder-view"]')
   await expect(view).toBeVisible({ timeout: 60_000 })
   // 맨 위: 폴더 「교육자료」(파일 3개) · 파일 CLAUDE.md · 견적서.md — 이름순
   await expect(tile(view, '교육자료')).toContainText('파일 3개')
@@ -236,8 +254,9 @@ test('F-PFH-E01 PC: 폴더로 들어가고 · 「starter」를 문태오에게 �
   await expect(card).toContainText('README에 SSO 설정 단계를 넣어 주세요')
   await expect(card.locator('[data-test="handover-cancel"]')).toBeVisible()
   await expect(card.locator('[data-test="handover-accept"]')).toHaveCount(0)
-  await expect(tile(view, '교육자료/starter')).toHaveAttribute('data-handed', 'handed')
-  await expect(tile(view, '교육자료/starter').locator('[data-test="folder-handed"]')).toContainText('문태오 · 맡김')
+  const again = await pileAt(p, '교육자료')
+  await expect(tile(again, '교육자료/starter')).toHaveAttribute('data-handed', 'handed')
+  await expect(tile(again, '교육자료/starter').locator('[data-test="folder-handed"]')).toContainText('문태오 · 맡김')
   await shot(p, 'f-pfh-e01-handed-1280')
   expect((await handed()).map((h) => [h.path, h.status])).toEqual([['교육자료/starter', 'offered']])
   expect(p.errors).toEqual([])
@@ -351,9 +370,7 @@ test('F-PFH-E04 휴대폰 밤: 주인이 검토 · 병합 — 프로젝트 폴�
   const h = (await handed())[0]
   expect([h.stage, h.open]).toEqual(['merged', false])
   // 맡김 표시는 끝났다: 폴더 타일엔 다시 파일 수
-  await p.locator('[data-test="pile"]').click({ force: true })
-  const view = p.locator('[data-test="pile-box"] [data-test="folder-view"]')
-  await tile(view, '교육자료').locator('.cell').click()
+  const view = await pileAt(p, '교육자료')
   await expect(tile(view, '교육자료/starter')).not.toHaveAttribute('data-handed', /./)
   await noSideScroll(p)
   await shot(p, 'f-pfh-e04-merged-dark-390')
@@ -361,11 +378,13 @@ test('F-PFH-E04 휴대폰 밤: 주인이 검토 · 병합 — 프로젝트 폴�
   await p.context().close()
 })
 
-test('F-PFH-E05 PC: 최근 순으로 바꾸면 다시 열어도 그대로', async ({ browser }) => {
-  const p = await open(browser, HARAM, DESK, { view: 'folders' })
+test('F-PFH-E05 넓은 PC: 오른쪽 목록도 폴더 · 최근 순으로 바꾸면 다시 열어도 그대로', async ({ browser }) => {
+  const p = await open(browser, HARAM, WIDE, { view: 'folders' })
   await p.goto(`/projects/${PRJ.id}`)
   const list = p.locator('[data-testid="artifact-list"]')
   await expect(list.locator('[data-test="folder-view"]')).toBeVisible({ timeout: 60_000 })
+  await expect(tile(list, '교육자료')).toContainText('파일 3개')
+  await shot(p, 'f-pfh-e05-list-1680')
   // (a member who holds nothing: no 「이 폴더 맡기기」 in a folder's menu)
   await tile(list, '교육자료').hover()
   await tile(list, '교육자료').locator('[data-test="folder-more"]').click()
@@ -378,7 +397,7 @@ test('F-PFH-E05 PC: 최근 순으로 바꾸면 다시 열어도 그대로', asyn
   await p.reload()
   await expect(list.locator('[data-testid="artifact-row"]').first()).toBeVisible({ timeout: 60_000 })
   await expect(list.locator('[data-test="folder-view"]')).toHaveCount(0)
-  await shot(p, 'f-pfh-e05-recent-1280')
+  await shot(p, 'f-pfh-e05-recent-1680')
   await list.locator('[data-testid="artifact-view-toggle"]').click()
   await expect(list.locator('[data-test="folder-view"]')).toBeVisible()
   expect(p.errors).toEqual([])

@@ -15,6 +15,7 @@
 //   F-PFH-I08 작업본 상한에 막힌 받기는 맡김으로 돌아간다
 //   F-PFH-I09 프로젝트의 작업본(맡은 폴더 · 포크)은 공유 폴더의 「인계하기」로 넘기지 않는다(409)
 //   F-PFH-I10 템플릿 · 고른 공유 폴더에서 일하는 프로젝트는 맡기기가 없다(목록 can.hand false · 맡기기 409)
+//   F-PFH-I11 맡기기의 키는 그 맡기기의 것(「포크하기」가 쓰면 400) · 맨 위 .gitattributes 를 바꾼 작업본도 범위 밖 → 되돌리기
 // Run: NODE_PATH=… node --test --test-concurrency=1 test/projectHandovers.integration.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -428,4 +429,42 @@ test('F-PFH-I10 템플릿 · 고른 공유 폴더에서 일하는 프로젝트�
     await q('delete from pro_folders where id=$1', [shared.id]).catch(() => {})
     await fs.rm(shared.repo_path, { recursive: true, force: true }).catch(() => {})
   }
+})
+
+test('F-PFH-I11 맡기기의 키는 그 맡기기의 것 · 맨 위 속성 파일을 바꾼 작업본도 범위 밖(거절 → 되돌리기)', { skip: !db, ...LIMIT }, async () => {
+  const { t, folder } = await scene('바이브 코딩 실습 9')
+  const S = await import('../lib/folders/service.js')
+  const G = await import('../lib/folders/git.js')
+  const h = (await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'docs', to: HARAM.id })).body
+  // 「포크하기」는 맡기기의 키를 쓰지 못한다 — 범위 없는 작업본이 맡기기에 붙지 않게
+  const sneak = await call(HARAM, 'POST', `/threads/${t.id}/forks`, { title: '전체', key: `handover:${h.id}` })
+  assert.deepEqual([sneak.status, sneak.body.code], [400, 'key'])
+  const acc = await call(HARAM, 'POST', `/threads/${t.id}/handovers/${h.id}/accept`)
+  assert.equal(acc.status, 200, JSON.stringify(acc.body))
+  made.rooms.push(acc.body.fork.conv)
+  const [f] = await q('select * from pro_project_forks where id=$1', [acc.body.fork.id])
+  assert.deepEqual([f.scope, String(f.handover_id)], ['docs', String(h.id)])
+  // 작업실에서 맨 위의 .gitattributes 를 고쳐 올렸다 — 폴더 전체의 병합 방식이 바뀌므로 범위 밖
+  const v = await S.variationById(f.variation_id)
+  const tmp = path.join(path.dirname(folder.repo_path), `.pfh-attr-${stamp}`)
+  const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' })
+  git(folder.repo_path, 'worktree', 'add', '-q', tmp, v.branch)
+  const attrs = String(await G.show(folder.repo_path, 'main', '.gitattributes'))
+  try {
+    await fs.writeFile(path.join(tmp, '.gitattributes'), `${attrs}* merge=union\n`)
+    await fs.writeFile(path.join(tmp, 'docs/01-curriculum.md'), '# 커리큘럼 v3\n')
+    git(tmp, 'add', '-A'); git(tmp, 'commit', '-qm', 'attrs')
+  } finally { git(folder.repo_path, 'worktree', 'remove', '--force', tmp) }
+  const listed = (await call(HARAM, 'GET', `/threads/${t.id}/forks`)).body.forks.find((x) => x.id === f.id)
+  assert.equal(listed.outside, 1)
+  const req = await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/request`)
+  assert.deepEqual([req.status, req.body.code], [409, 'scope'])
+  assert.match(req.body.error, /\.gitattributes/)
+  const rev = await call(SEO, 'GET', `/threads/${t.id}/forks/${f.id}/review`)
+  assert.deepEqual(rev.body.outside, ['.gitattributes'])
+  const rv = await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/revert-outside`)
+  assert.deepEqual([rv.status, rv.body.reverted, rv.body.files], [200, 1, ['.gitattributes']])
+  assert.equal(String(await G.show(folder.repo_path, v.branch, '.gitattributes')), attrs, '속성 파일은 프로젝트 폴더의 것으로')
+  assert.equal(String(await G.show(folder.repo_path, v.branch, 'docs/01-curriculum.md')), '# 커리큘럼 v3\n', '맡은 폴더 안은 그대로')
+  assert.equal((await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/request`)).status, 200)
 })

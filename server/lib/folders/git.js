@@ -163,9 +163,12 @@ export async function commitAll(cwd, message, author = {}, { scope = null } = {}
   for (const fn of beforeCommit) leave.push(...((await fn(cwd)) || []))
   if (!scope) await git(cwd, ['add', '-A'])
   else {
-    try { await git(cwd, ['add', '-A', '--', `:(literal)${scope}`]) } catch (e) {
-      // (the folder has nothing in it at all — not on disk, not in the index: nothing to stage there)
-      if (!/did not match any files/.test(e.stderr || '')) throw e
+    // (the folder's name as written, and decomposed — a Mac may write a Korean name that way: both are the folder)
+    for (const form of new Set([scope, scope.normalize('NFC'), scope.normalize('NFD')])) {
+      try { await git(cwd, ['add', '-A', '--', `:(literal)${form}`]) } catch (e) {
+        // (the folder has nothing in it at all — not on disk, not in the index: nothing to stage there)
+        if (!/did not match any files/.test(e.stderr || '')) throw e
+      }
     }
   }
   if (leave.length) {
