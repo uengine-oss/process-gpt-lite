@@ -3710,6 +3710,16 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run variation-discard -- npx playwrigh
 cd server && node --test --test-concurrency=1 test/templateMark.test.js     # TM-U-01 · 02 · TM-I-01…03 (개발 DB, 모델 없음)
 cd e2e && ~/.claude/tools/lite/reclock.sh run template-mark -- npx playwright test --project=feature tests/feature/template-mark.spec.js   # F-TM-01…03
 #   자기 스택: RT_TM_API_PORT · RT_TM_WEB_PORT · RT_TM_GRAPH_PORT (기본 8980 · 5380 · 8981, 회사 지도는 메모리 대역)
+### 134. 일을 시키면 일부터 — 프로젝트 방에서 시킨 일은 「원칙에 넣었어요」에서 멈추지 않고, 원칙에 넣을지는 일하는 에이전트가 그 턴에서 도구로 (스펙 `room-rules` 「원칙에 넣을지는 일하는 에이전트가 그 턴에서 판단한다」 · 「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말은 규칙을 덮어쓰지 않는다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」, `turn-plan` 「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」, `project-room` 「대화가 이어지며 계획이 고쳐진다」, 변경 `openspec/changes/rules-only-when-meant`(ADR `design.md`), 설계 노트 `docs/room-rules/design.md` 2026-12-06, 스킬 `skills/project-plan` `prompts/tool.md`)
+
+사용자(12-06 09:56 휴대폰): 프로젝트 방에서 「내 메일 중 …에게 보낸 메일에 있는 … 영상과 설명서를 기반으로 가르치려면 반영하려고 그래」 → 「원칙에 넣었어요」 칩만 남고 멈춤, 「진행해」라고 다시 말해야 일을 했다. 「원칙에 반영하는 작업과 실제 그 업무를 수행하는 거는 또 다른 거지 … 원턴 한 번 턴에서 AI가 에이전트가 일을 하면서 판단하면 될 거야」. 고치기 전에는 방 판정이 「계획에 넣기」를 고르면 두 번째 판정(`room.now`)이 「지금 할 일」로 읽어야만 일이 됐고, 열린 문서도 결과물도 없는 휴대폰에서는 keep 으로 읽혀 칩에서 끝났다(12-05 §127 은 열린 문서가 있을 때만 고쳤다). 이제 「계획에 넣기」는 턴을 끝내지 않고(브라우저 작업 · 규칙 실행으로 가는 말만 앞단이 원칙에 넣음), 에이전트가 `project_principle_add`(pgpt-team)를 넣으라고 했거나 · 앞으로 늘 지킬 것이거나 · 되풀이할 뜻일 때만 부른다. 도구는 서명한 제안만 돌려주고 그 턴이 자기 방에 넣는다.
+
+```bash
+cd server && node --test --test-force-exit test/rules-only-when-meant.test.js test/open-doc-request.test.js test/projectNote.test.js   # RW-U-01~06 · PP-U-19~21 · PP-U-06 (모델 · DB 없음)
+cd server && node --test --test-concurrency=1 --test-force-exit test/projectPlan.integration.test.js                              # PP-I-01~31 · RW-I-01~06 (개발 DB, 가짜 판정 · 에이전트, 원칙 도구는 실제)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/rules-only-when-meant.spec.js                           # F-RW-01~06 (자기 스택 8992 · 5392, RT_API_FROM · RT_WEB_FROM)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-plan.spec.js                                    # F-PP-01~14 (§127 회귀, 8987 · 5387)
+cd server && node test/rules-only-when-meant.live.mjs 3                                                                            # 실제 모델 — 결과 파일만
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -3729,3 +3739,20 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run template-mark -- npx playwright te
 | 지정은 소유자의 「지정 풀기」로만 없어짐: 이름 · 설명 · 본문 색인 · 다시 색인 · git 정리 · 변형 반영 · 휴지통 · 되살리기 · 레인 붙이기를 거쳐도 같은 기록(누가 · 언제) | 「없어졌느냐」 확인 | TM-I-01 | 단위(개발 DB) | ✅ |
 
 12-06 결과: 서버 단위 `templateMark.test.js` 5/5, i18n 사전 3/3, Playwright `template-mark.spec.js` 3/3(1.9분, PC 1280 · 휴대폰 390 밝은 · 밤). 이 변경이 닿는 서버 단위 묶음(`templateMark` · `templateFolders` · `ontology-lanes` · `championFolders` · `folderFindOpen` · `i18n-dictionary`)은 75개 중 74개 통과 — 실패 1개 FFO-L3 은 `Cannot find package 'cfb'` 로, 공용 모듈 폴더(`server/node_modules` 링크)에 그 패키지가 없어서다(ESM import 는 NODE_PATH 를 보지 않음, 이 변경과 무관). 회귀로 함께 돌린 Playwright `folder-trash.spec.js` 는 3/3 통과, `template-folders.spec.js` 는 F-TF-01 · 02 통과 · F-TF-03 실패(작업 공간의 초안에 새 주소가 없음 — 프로젝트 턴의 작업실 파일 반영) · 04~07 실행 안 됨(직렬)이고, F-TF-03 은 바탕(4b2b54db)에서 이 변경 없이 돌려도 실패한다(두 번째 턴의 답 「양식의 회사 주소를 새 주소로 고쳤어요」가 오지 않음 — 이 변경 전부터). 화면: `openspec/specs/template-folders/e2e/results/tm01-*` · `tm02-*` · `tm03-*`(1280 PC, 390 휴대폰 밝은 · 밤). 기능 시험 수는 이 절로 +3(F-TM-01…03).
+| 녹화의 꼴(열린 문서 · 결과물 없음): 방 판정이 「계획에 넣기」여도 턴이 칩에서 끝나지 않고 에이전트가 그 턴에서 일, 원칙 칩 없음, 두 번째 판정 없음 | 사용자 12-06 | RW-I-01 · F-RW-01 · F-RW-04 | 통합 · feature | ✅ |
+| 「원칙에 넣어」 + 지금 할 일: 칩(되돌리기 · 원칙 보기)이 답보다 먼저, 일도 함, 「지금 반영하기」 없음 | 사용자 12-06 | RW-I-02 · PP-I-29 · F-RW-02 · F-RW-05 | 통합 · feature | ✅ |
+| 「앞으로는 …」 원칙만: 에이전트가 도구만 부르고 짧게 답함, 대상이 없으면 칩만 · 있으면 「지금 반영하기」, 습관 판정 없음 | 사용자 12-06 | RW-I-03 · PP-I-30 · F-RW-03 · F-PP-12 | 통합 · feature | ✅ |
+| 「지금 반영하기」로 시작한 턴: 「원칙은 이미 들어가 있어요」를 받고, 원칙을 또 넣어도 다시 권하지 않음 · 한 번만 · 주인만 | 결정(위임) 6 | PP-I-30 · F-PP-12 | 통합 · feature | ✅ |
+| 도구: pgpt-team 에 `ask_teammate` 와 함께, 설명은 스킬 `prompts/tool.md` · `tool-en.md`(회사 판에 없으면 기본 글), 토큰 없는 호출 거절, `why` 없으면 「일만 하세요」 | 결정(위임) 1 · 2 | RW-U-01 · RW-U-03 · F-RW-06 | 단위 · feature | ✅ |
+| 서명한 제안: 이 회사 · 이 사람 · 한 시간 · 한 번(jti), 고친 것 · 지난 것 · 다른 회사 · 다른 사람 · 메인 채팅의 턴은 넣지 않음 | 결정(위임) 3 | RW-U-02 · RW-I-05 · F-RW-06 | 단위 · 통합 · feature | ✅ |
+| 함께 쓰는 프로젝트(#216): 함께하는 사람의 턴에서 부른 원칙 도구는 넣지 않음, 칩 없이 「원칙은 프로젝트 주인만 바꿀 수 있어요 …」 한 줄 한 번, 일은 감 | 결정(위임) 7 | RW-I-06 | 통합 | ✅ |
+| 바꾸는 말(`replaces`): 지금 원칙의 그 항목을 대신, 없으면 더함 | 결정(위임) 6 | PP-I-10 · RW-U-03 | 단위 · 통합 | ✅ |
+| 원칙에 넣지 못해도(가득 참 · 이미 있음) 일은 감 — 가득 찼으면 안내와 바꿀 항목 단추 | 회귀(§127) | PP-I-31 · F-PP-10 | 통합 · feature | ✅ |
+| 턴 뒤 계획 고치기(앞단 memory)는 목적 · 만드는 것 · 도구만 — 지킬 것 · 정한 것은 그대로 | 결정(위임) 5 | RW-I-04 · RW-U-06 | 단위 · 통합 | ✅ |
+| 브라우저 작업에 주는 세부 지시(11-25) · 규칙 + 링크/파일은 앞단이 원칙에 넣고 그 일로, 질문의 답 · 규칙 없는 방의 링크는 에이전트에게 | 회귀 | PP-I-01 · PP-I-16 · PP-I-26 · F-PP-02 | 통합 · feature | ✅ |
+| 판단 코드에 낱말 목록 · 정규식으로 사람의 말을 읽는 곳 없음, `readNow` · `room.now` 없음(옛 회사 판의 `now` 도 읽지 않음) | 사용자 규칙 11-21 | RW-U-06 · PP-U-19~21 | 단위 | ✅ |
+| 휴대폰 390(밝은 · 밤): 답 · 칩의 단추가 화면 안, 옆으로 밀리지 않음, 단추 글 대비 4.5 이상 | 스펙 | F-RW-04 · F-RW-05 | feature | ✅ |
+| 실제 모델: 7가지 문장 × 3회 — 일만인 말 9/9 원칙 0, 원칙 + 일 2/2(1회 시간 초과), 원칙만 3/3 · 다른 도구 0, 11-25 지시 3/3, 질문 3/3 | 결과 파일 | `rules-only-when-meant.live.mjs` | 실제 모델 | ✅ |
+| 운영 모델 · 운영 에이전트 프롬프트에서 원칙 도구를 부르는 분포(`principle` 행의 `why`) · 「되돌리기」 비율 | — | — (배포 뒤 작업 기록) | — | ◐ |
+
+12-06 실행 결과(main #216 프로젝트 참여자를 받은 뒤): 단위 RW-U-01~06 6/6 · `open-doc-request` PP-U-17~21 5/5 · `projectNote` 16/16(PP-U-06 보기 글 「원칙에 넣기」로 갱신). 통합 `projectPlan.integration`(PP-I-01~31 · RW-I-01~06) 37/37. 관련 회귀 26개 파일(`rules-only-when-meant` · `open-doc-request` · `room-rules` · `projectNote` · `browser-queue-answers` · `browser-replaces-turn` · `browser-long-work` · `agentBrowser-room-rule` · `answerShareProject.integration` · `conversationMove.integration` · `convMove` · `chatArtifacts` · `agenda*.integration` 넷 · `i18n-dictionary` · `askTeammate`(+ integration) · `hitlResume`(+ integration) · `turnPlan`(+ integration) · `projectMembers`(+ integration) · `projectPlan.integration`) 367/367. 그 전 실행들의 실패는 개발 DB 의 「recovery mode」 · 연결 끊김(공유 Docker 메모리)이었고, DB 가 살아 있을 때 다시 돌려 모두 통과했다. Playwright F-RW-01~06 6/6 · F-PP-01~14 14/14(8993 · 5393 — 8992 는 다른 작업 트리가 쓰는 중). 실제 모델 7문장 × 3회 20/21(1회 게이트웨이 시간 초과). 화면 증거: `openspec/specs/room-rules/e2e/results/f-rw-*` · `rules-only-when-meant-live-1206.txt` · 시연 장면 `rules-only-when-meant-demo-ko-frame-01~04.webp`. 영상: 데모 https://youtu.be/ySkjxqsyXsM · 구현 설명 https://youtu.be/U_0RyIDAS8U. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 6개 · 통합 6개 · 단위 6개가 새로).
