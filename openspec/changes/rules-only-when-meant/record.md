@@ -72,3 +72,7 @@
   - 대본 `demo/explain/scripts/rules-only-when-meant-ko.json`
   - 그림 `demo/explain/diagrams/rules-only-when-meant-ko-*.html`(7장)
   - 메모 `demo/product/rules-only-when-meant-explain-ko/NOTES.md`
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-06 12:58
