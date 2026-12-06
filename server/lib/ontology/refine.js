@@ -709,8 +709,9 @@ async function saveIssues(procKey, issues) {
   await q(`update pro_refine_reviews set review = jsonb_set(review, '{issues}', $3::jsonb) where tenant_id=$1 and proc_key=$2`, [T(), procKey, JSON.stringify(issues)])
 }
 // at: the row's time when the caller stamps the graph with the same one (editmap.js — a re-import's 「새 프로세스」 row), else the database's now
-export async function insertCorrection(me, procKey, { op, args, why, source, issueId = null, batch = null, opinionId = null, at = null }) {
-  const [c] = await q(`insert into pro_corrections (tenant_id, proc_key, op, args, why, source, issue_id, by_user, batch, opinion_id, at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, coalesce($11::timestamptz, now())) returning id::text as id`,
+// run: the query function (editmap.js proposeNew passes its lock's — the row is written in that transaction)
+export async function insertCorrection(me, procKey, { op, args, why, source, issueId = null, batch = null, opinionId = null, at = null }, run = q) {
+  const [c] = await run(`insert into pro_corrections (tenant_id, proc_key, op, args, why, source, issue_id, by_user, batch, opinion_id, at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, coalesce($11::timestamptz, now())) returning id::text as id`,
     [T(), procKey, op, JSON.stringify(args), clean(why).slice(0, 300), source, issueId, me.email || String(me.id), batch, opinionId, at])
   return c.id
 }

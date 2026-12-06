@@ -22,6 +22,8 @@ import { isAdmin } from '../team.js'
 import { assertNoLink } from '../noLinks.js'
 import { gitPart } from '../gitPart.js'
 import { kitCounts } from './kit.js'
+// (which process lanes read each folder as their 템플릿 폴더 — the list's 「레인 템플릿」: laneUses.js)
+import { laneUses } from './laneUses.js'
 // what a folder uploaded from the page may not carry (uploadMany) — the champion folders' rules
 import * as SECRETS from './secrets.js'
 import { stillHeld } from './diskLease.js'
@@ -84,7 +86,7 @@ export async function readableFolderIds(userId) {
 const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
 // A slug is taken by any folder of the company — one in the trash keeps its own —, by one of the folders API's own words, and by anything
 // already on the disk where its repository would go (a repository a purge could not remove is never someone else's history: folders/trash.js)
-const RESERVED = new Set(['search', 'caps', 'people', 'skills', 'link', 'upload-rules', 'agents', 'trash'])
+const RESERVED = new Set(['search', 'caps', 'people', 'skills', 'link', 'upload-rules', 'agents', 'trash', 'github'])
 export async function slugTaken(slug) {
   if (RESERVED.has(slug)) return true
   if ((await q('select 1 from pro_folders where tenant_id=$1 and slug=$2', [T(), slug])).length) return true
@@ -129,9 +131,15 @@ export async function championAttributes(dir) {
   await fs.writeFile(f, CHAMPION_ATTRIBUTES)
   return true
 }
+// A folder whose tree came from elsewhere as it was — a champion folder (a person's computer), or one taken from a GitHub repository
+// (settings.origin — folders/gitImport.js): its .gitattributes, when it has one, is a file of the folder like any other (its attributes
+// are the repository's own info/attributes), where every other folder's is the server's own and not shown
+export const ownAttributes = (f) => !!(f?.settings?.champion || f?.settings?.origin)
 // champion: a folder a person's computer uploads (champion folders — folders/sources.js): its first commit has no file at all (the
 // attributes go to the repository's own info/attributes), so the first snapshot from that computer, made on top of it, deletes nothing
-export async function createFolder(user, { name, description = '', slug, champion = false }) {
+// origin: a folder taken from a GitHub repository (folders/gitImport.js) — made the same way (its files come on top of that first
+// commit once they are fetched), the repository it comes from in settings.origin
+export async function createFolder(user, { name, description = '', slug, champion = false, origin = null }) {
   name = String(name || '').trim()
   if (!name) throw err(400, L('폴더 이름을 적어 주세요.', 'Please enter a folder name.'))
   // (a folder in the trash does not keep its name: restoring it takes 「(되살림)」 when the name is taken meanwhile — folders/trash.js)
@@ -142,14 +150,15 @@ export async function createFolder(user, { name, description = '', slug, champio
   // (a new folder starts in an empty directory: never on top of what is there — another folder's repository is never adopted)
   if ((await fs.readdir(dir)).length) throw err(409, L('폴더 자리를 만들지 못했어요. 잠시 뒤 다시 해 주세요.', "The folder's place couldn't be made. Please try again in a moment."))
   await G.git(dir, ['init', '-q', '-b', 'main'])
-  if (champion) {
+  if (champion || origin) {
     await championAttributes(dir)
     await G.git(dir, [...G.who(user.name, user.email), 'commit', '-q', '--allow-empty', '-m', L('폴더 만들기', 'Create folder')])
   } else {
     await fs.writeFile(path.join(dir, '.gitattributes'), GITATTRIBUTES)
     await G.commitAll(dir, L('폴더 만들기', 'Create folder'), { name: user.name, email: user.email })
   }
-  const settings = champion ? { champion: { by: String(user.id), at: new Date().toISOString() } } : {}
+  const settings = champion ? { champion: { by: String(user.id), at: new Date().toISOString() } }
+    : origin ? { origin: { ...origin, local: await G.head(dir, 'refs/heads/main') } } : {}
   const [f] = await q(`insert into pro_folders (tenant_id, slug, name, description, kind, repo_path, created_by, settings)
                        values ($1,$2,$3,$4,'managed',$5,$6,$7) returning *`, [T(), slug, name, description, dir, user.id, settings])
   await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'owner',$3)`, [f.id, String(user.id), user.id])
@@ -158,7 +167,8 @@ export async function createFolder(user, { name, description = '', slug, champio
 // A champion folder whose upload never happened (the person said no on their computer, or it failed): it goes away again — only while
 // main has no file and nothing was made in it, and only by its owner.
 export async function discardEmptyChampion(folder, role) {
-  if (!folder.settings?.champion || folder.kind !== 'managed') throw err(400, L('내 PC 에서 올리려고 만든 폴더만 이렇게 지울 수 있어요.', 'Only a folder made for an upload from a computer can be removed this way.'))
+  // (a folder taken from GitHub whose files never came — folders/gitImport.js — goes the same way)
+  if (!(folder.settings?.champion || folder.settings?.origin) || folder.kind !== 'managed') throw err(400, L('내 PC 에서 올리려고 만든 폴더만 이렇게 지울 수 있어요.', 'Only a folder made for an upload from a computer can be removed this way.'))
   if (role !== 'owner') throw err(403, L('폴더 소유자만 지울 수 있어요.', 'Only the folder owner can remove it.'))
   const files = (await G.lsTree(folder.repo_path, folder.default_branch)).length
   const [{ n }] = await q('select count(*)::int as n from pro_folder_variations where folder_id=$1', [folder.id])
@@ -228,10 +238,13 @@ export async function listFolders(user) {
   const all = await membersOfFolders(rows.map((f) => f.id))
   // (the agent assets found in each, by type — a card's 「스킬 6 · 명령 4」: kit.js)
   const kits = await kitCounts(rows.map((f) => f.id)).catch(() => new Map())
+  // (the lanes that read each as their 템플릿 폴더 — [{proc, role}]: shown beside the folder's own 「템플릿」 mark, never setting it)
+  const lanes = await laneUses(rows.map((f) => f.id)).catch((e) => { console.warn('[folders] lane uses', String(e.message).slice(0, 120)); return new Map() })
   for (const f of rows) {
     f.members = all.get(String(f.id)) || []
     f.activity = await lastActivity(f)
     f.kit = kits.get(String(f.id)) || null
+    f.lanes = lanes.get(String(f.id)) || []
   }
   return rows.map(publicFolder)
 }
@@ -540,7 +553,7 @@ export async function tree(folder, ref) {
   const r = v ? v.branch : folder.default_branch
   const files = await G.lsTree(folder.repo_path, r)
   const touched = await G.lastTouch(folder.repo_path, r)
-  return files.filter((f) => f.path !== '.gitattributes' || folder.settings?.champion).map((f) => ({ ...f, author: touched.get(f.path)?.name, mtime: touched.get(f.path)?.at }))
+  return files.filter((f) => f.path !== '.gitattributes' || ownAttributes(folder)).map((f) => ({ ...f, author: touched.get(f.path)?.name, mtime: touched.get(f.path)?.at }))
 }
 // what a ref names in git: main (or nothing), a variation (its id), or a commit of the folder (its 40-hex id — a file mention
 // keeps the commit it was made at: lib/fileRefs.js)

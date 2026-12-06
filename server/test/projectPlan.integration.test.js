@@ -2,7 +2,8 @@
 // 「링크 슬라이드 팟캐스트」)을 그대로 다시 일으킨다. 스펙 openspec/specs/project-room 「프로젝트 계획」 · room-rules 「계획에 넣는 말」.
 //   · 판정은 가짜 판정 서버(PRO_JUDGE_URL — 확률 JSON), 모델(앞단 계획 · 라우터 · 계획 쓰기 · 규칙 받아 적기 · 습관)은 fetch 가로채기,
 //     deepagents 는 흉내 낸 스트림, 브라우저 스킬은 시험용 가짜 스킬(fake-notes), 하위 대화 라우터는 가짜 /route
-//   PP-I-01 덮어쓰기(11-25): 규칙이 있는 방에서 작업에 준 세부 지시 → 「계획에 넣기」 — 규칙은 그대로, 계획의 지킬 것에(고정), 칩 · 에이전트 없음 · 습관 없음
+//   PP-I-01 덮어쓰기(11-25): 규칙이 있는 방에서 작업에 준 세부 지시 → 「계획에 넣기」여도 에이전트에게(12-06), 에이전트가 원칙에 넣는다 — 규칙은
+//           그대로, 계획의 지킬 것에(고정), 칩 · 습관 없음
 //   PP-I-02 링크만(11-27 07:02): 덮어써진 규칙 + 계획 → 판정이 계획의 목적을 읽고 규칙대로 → 브라우저 작업의 할 일에 계획
 //   PP-I-03 링크만, 규칙 없음: 계획의 도구가 브라우저 스킬 → 연결 서비스 지름길을 건너뛰고 라우터가 계획을 읽어 그 스킬로, 계획 카드의 처리 주체
 //   PP-I-04 「앞으로 …」(11-27 07:05): 프로젝트 방에서는 습관보다 방 판정이 먼저 → 규칙(계획을 먼저 고치고 받아 적기) · 습관 없음
@@ -15,13 +16,22 @@
 //           (미션은 라우터의 최근 대화 밖) 계획의 목적대로 그 스킬의 브라우저 작업, 규칙 실행 · 에이전트에게 가는 메시지에도 계획
 //   PP-I-10 바뀐 기록(11-27 사용자 「중간중간 방향을 개선하거나 수정한 내용 등이 이 파일에 관리」): 변경마다 언제 · 누가 · 무엇이 · 어느 메시지에서,
 //           사람이 직접 고친 것도 기록, 어느 기록이든 되돌리기(뒤에 다른 변경이 있으면 그 변경만), 되돌린 것도 기록, 칩도 「되돌렸어요」
-//   PP-I-26 (11-29 07:47): 에이전트가 물은 것에 답한 말이 계획에 넣는 말이어도 계획에 넣은 뒤 물은 일을 이어 간다(run_state + 쓴 말),
-//           하위 주제를 고르지 못하면 새 메시지로 에이전트에게, 질문이 없으면 전처럼 계획에서 끝
+//   PP-I-26 (11-29 07:47): 에이전트가 물은 것에 답한 말이 계획에 넣는 말이어도 물은 일을 이어 간다(run_state + 쓴 말) — 원칙은 에이전트가 도구로,
+//           하위 주제를 고르지 못하면 새 메시지로 에이전트에게, 질문이 없어도 에이전트에게(12-06 — 전에는 계획에서 끝났다)
+//   PP-I-27 ~ PP-I-31 (12-05 녹화 · open-doc-request-is-task, 12-06 rules-only-when-meant 로 고침): 문서를 띄워 둔 채 시킨 말 — 방 판정이 열어
+//           둔 문서 · 최근 결과물을 읽고, 계획에 넣기로 고른 말도 두 번째 판정 없이 에이전트가 그 문서로 일한다 · 그 밖은 판정 하나 · 원칙에 넣고
+//           지금도 하라는 말은 둘 다 · 지킬 것만이면 에이전트가 원칙에만 넣고 칩의 「지금 반영하기」(한 번 · 주인만 · 동시에 눌러도 한 번, 누른 턴은
+//           다시 권하지 않음) · 원칙에 넣지 못해도 일은 간다 · 되돌리기는 원칙만
+//   RW-I-01 ~ RW-I-06 (12-06 휴대폰 녹화 09:56 · rules-only-when-meant): 원칙에 넣기는 일하는 에이전트가 그 턴에서 도구로(project_principle_add) —
+//           녹화의 꼴(메일 속 자료로 만들라는 말)은 칩에서 끝나지 않고 일 · 「원칙에 넣어」 + 일은 둘 다 · 원칙만은 칩만(습관 판정 없음) · 턴 뒤
+//           고치기는 지킬 것 · 정한 것을 건드리지 않음 · 메인 채팅 · 남의 제안 · 고친 제안은 넣지 않음
 //   PP-I-25: 검토 3차 — 서버가 만든 턴의 글은 구매를 허락하는 사람의 말이 아님
 //   PP-I-21 ~ PP-I-24: 검토 2차 — 팀원의 말은 고치기로도 계획이 되지 않음 · 구매는 사람이 시킨 말로 · 시트 저장의 가득 참 · 목적 충돌 · 빈 바탕 ·
 //           멈춘 첫 턴 뒤에는 계획 전체
 //   PP-I-11 ~ PP-I-20: 독립 검토(PR #105)가 찾은 것 — 구매 가드 · 저장은 다듬지 않음 · 빠뜨린 칸 · 시트의 늦은 저장 · 가득 찬 목록 · 계획에 넣은 말도 일을
 //           한다 · 실패 · 줄 · 기다림 · 페이지 글은 자료로만 · 지름길 · 에이전트에게 계획은 한 번씩
+//   PP-I-32 (2026-12-04 M-1204-12) 브라우저 습관 넣기(addHabit): 주인의 프로젝트에만, 칩 「프로젝트 원칙에 습관으로 남겼어요」 · 되돌리기, 같은 줄은
+//           한 번, 다 고정이면 넣지 않음, 넘치면 가장 오래된 것, 시트 저장이 습관을 보내지 않으면 그대로 · 고치면 고정(어디서 왔는지는 그대로)
 //   cd server && node --test --test-concurrency=1 test/projectPlan.integration.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -34,6 +44,8 @@ import { fileURLToPath } from 'node:url'
 
 // ---- the judge: scripted probabilities for the room's question ----
 const roomJudged = []
+// (the second question for words picked as the plan's — readNow, 12-05 — is gone since 2026-12-06: kept to see it is never asked)
+const nowJudged = []
 const judgeCalls = []
 const judgeServer = await new Promise((r) => {
   const s = http.createServer((req, res) => {
@@ -43,9 +55,10 @@ const judgeServer = await new Promise((r) => {
     req.on('end', () => {
       const b = JSON.parse(raw)
       const room = b.options.some((o) => o.key === 'set_rule')
-      judgeCalls.push({ ...b, room, at: Date.now() })
+      const now = b.options.some((o) => o.key === 'now')
+      judgeCalls.push({ ...b, room, now, at: Date.now() })
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ probabilities: (room ? roomJudged.shift() : null) || (room ? { other: 1 } : { new: 1 }), model: 'scripted' }))
+      res.end(JSON.stringify({ probabilities: room ? roomJudged.shift() || { other: 1 } : now ? nowJudged.shift() || { keep: 1 } : { new: 1 }, model: 'scripted' }))
     })
   })
   s.listen(0, '127.0.0.1', () => r(s))
@@ -160,12 +173,34 @@ globalThis.fetch = async (url, opts = {}) => {
 const routerPlan = (c) => (c.body.messages || []).filter((m) => m.role === 'user' && String(m.content).startsWith('[프로젝트 원칙(계획)]')).map((m) => m.content).join('\n')
 const nth = async (n) => { while (streams.length < n) await new Promise((r) => wake.push(r)); return streams[n - 1] }
 const until = async (fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return v; await new Promise((r) => setTimeout(r, 30)) } }
+// 원칙에 넣기 by the working agent (2026-12-06 rules-only-when-meant): its project_principle_add call as deepagents streams it — the result the
+// real tool gives back for this person (mcp/team.js → lib/projectPrinciple.js offerFor)
+const PP = await import('../lib/projectPrinciple.js')
+function callsPrinciple(h, args, who = null, name = 'project_principle_add') {
+  h.push('message', { type: 'tool_start', tool: name, input: args })
+  h.push('message', { type: 'tool_end', tool: name, output: JSON.stringify(PP.offerFor(who || user, args)) })
+}
+// a turn the agent answers: puts (when given) an item into the principles with its tool, then answers → {h, m}
+// (work: another tool it calls for the work — a turn that did only the principle offers 「지금 반영하기」)
+async function agentTurn({ tid, text, put = null, work = null, answer = '네, 했어요.', ...rest }) {
+  const n0 = streams.length
+  const p = runTurn({ user, session, threadId: tid, text, ...rest })
+  // (waited for a while, not for good: a turn that ends before the agent — the bug — never sends one)
+  const h = await until(() => streams[n0], 30000)
+  assert.ok(h, '에이전트에게 간다')
+  if (work) { h.push('message', { type: 'tool_start', tool: work, input: { query: 'x' } }); h.push('message', { type: 'tool_end', tool: work, output: '[]' }) }
+  if (put) callsPrinciple(h, { why: 'standing', ...put })
+  h.push('message', { type: 'token', content: answer }); h.end()
+  return { h, m: await p }
+}
+const chipOf = async (tid, item) => (await msgs(tid)).filter((m) => m.kind === 'chip' && m.content.text === `원칙에 넣었어요: ${item}`).at(-1)
 
 const { runTurn, browserStarts } = await import('../lib/agent.js')
 const { asksToBuy, purchaseGate } = await import('../lib/browser.js')
 const { history } = await import('../lib/store.js')
 const browser = await import('../lib/browser.js')
 const { subscribe } = await import('../lib/bus.js')
+const J = await import('../lib/runJournal.js')
 
 const stamp = crypto.randomBytes(3).toString('hex')
 const user = { id: crypto.randomUUID(), email: `pro-pp-${stamp}@uengine.org`, name: '정하윤' }
@@ -191,9 +226,10 @@ const setRule = (tid, action, skill = 'fake-notes') => q(`insert into pro_messag
 const msgs = (tid) => q('select id, role, kind, content, created_at from pro_messages where thread_id=$1 order by created_at', [tid])
 const roomCalls = () => judgeCalls.filter((c) => c.room)
 const habits = () => q('select * from pro_followups where user_id=$1', [user.id])
-// the browser task a message started: its card, then cancelled before its plan is back
+// the browser task a message started: its card, then cancelled before its plan is back (a card that has ended — one a test put there
+// itself — is not it: the new card goes up a moment after the turn, once the room is read — lib/browser.js whenReached)
 async function cancelTask(tid) {
-  const card = await until(async () => (await msgs(tid)).filter((m) => m.kind === 'task' && m.content.state !== 'cancelled').at(-1))
+  const card = await until(async () => (await msgs(tid)).filter((m) => m.kind === 'task' && !['cancelled', 'failed', 'done'].includes(m.content.state)).at(-1))
   assert.ok(card, '브라우저 작업 카드')
   assert.ok(await until(() => browser.cancel(user.id, card.id)), '계획 중에 취소')
   await until(() => plans.length)
@@ -223,32 +259,36 @@ after(async () => {
   await closeOntology().catch(() => {})
 })
 
-test('PP-I-01 덮어쓰기(11-25): 규칙이 있는 방에서 작업에 준 세부 지시는 계획의 지킬 것으로 — 규칙은 그대로, 칩, 에이전트 · 습관 없음', { skip: !up }, async () => {
+test('PP-I-01 덮어쓰기(11-25): 규칙이 있는 방에서 작업에 준 세부 지시 — 방 판정이 「원칙에 넣기」여도 턴은 에이전트에게, 에이전트가 원칙에 넣고(도구) 규칙은 그대로, 칩 · 습관 없음', { skip: !up }, async () => {
   const tid = await room()
   await say(tid, 'user', MISSION)
   const ruleId = await setRule(tid, '이 링크나 파일로 Fake Notes 에서 슬라이드와 팟캐스트를 만든다')
   await planned(tid, { ...PLAN, constraints: [] })
-  const n0 = streams.length, h0 = (await habits()).length
+  const h0 = (await habits()).length, a0 = llm.add.length
+  const ITEM = '미디엄 글은 내 계정으로 접속해 인쇄한 뒤 PDF 로 만들어 Fake Notes 에 넣는다'
   roomJudged.push({ set_rule: 0.06, plan: 0.9, run_rule: 0.02, other: 0.02 })
-  script.add.push({ to: 'constraints', text: '미디엄 글은 내 계정으로 접속해 인쇄한 뒤 PDF 로 만들어 Fake Notes 에 넣는다', replaces: '' })
-  const ack = await runTurn({ user, session, threadId: tid, text: MEDIUM })
+  // (2026-12-06: the room's judgment no longer ends the turn — the working agent judges the words and puts the principle in with its tool)
+  const { h, m } = await agentTurn({ tid, text: MEDIUM, put: { text: ITEM, to: 'constraints', why: 'standing' }, answer: '앞으로 미디엄 글은 그렇게 넣을게요.' })
   const call = roomCalls().at(-1)
   assert.deepEqual(call.options.map((o) => o.key), ['set_rule', 'plan', 'run_rule', 'other'], '보기에 「계획에 넣기」')
   assert.ok(call.state.includes(PLAN.intent), '판정은 계획의 목적을 읽는다')
   assert.ok(call.state.includes('이 링크나 파일로 Fake Notes 에서 슬라이드와 팟캐스트를 만든다'), '판정은 지금 규칙을 읽는다')
-  assert.equal(ack.kind, 'chip')
-  assert.equal(ack.content.text, '원칙에 넣었어요: 미디엄 글은 내 계정으로 접속해 인쇄한 뒤 PDF 로 만들어 Fake Notes 에 넣는다')
-  assert.ok(ack.content.planChange?.noteId)
+  assert.ok(String(h.body.message).startsWith(MEDIUM), '사람이 쓴 말 그대로 에이전트에게')
+  assert.equal(m.content.plan?.handler?.kind, 'agent')
+  const chip = await chipOf(tid, ITEM)
+  assert.ok(chip?.content.planChange?.noteId, '「원칙에 넣었어요」 칩')
+  assert.equal(chip.content.planChange.apply, undefined, '할 대상이 없는 방: 「지금 반영하기」 없음')
+  const rows = await msgs(tid)
+  assert.ok(rows.indexOf(rows.find((x) => x.id === chip.id)) < rows.findIndex((x) => x.id === m.id), '칩이 답보다 먼저')
   const rule = await R.ruleOf(user.id, tid)
   assert.equal(rule.id, ruleId, '규칙은 덮어써지지 않는다')
   assert.equal(rule.action, '이 링크나 파일로 Fake Notes 에서 슬라이드와 팟캐스트를 만든다')
-  assert.ok(!(await msgs(tid)).some((m) => m.content?.ruleConfirm), '규칙을 바꿀까요 카드도 없다')
+  assert.ok(!rows.some((x) => x.content?.ruleConfirm), '규칙을 바꿀까요 카드도 없다')
   const { note } = await N.noteRow(user.id, tid)
-  assert.deepEqual(note.constraints, [{ text: '미디엄 글은 내 계정으로 접속해 인쇄한 뒤 PDF 로 만들어 Fake Notes 에 넣는다', pinned: true }], '사람이 한 말은 고정')
+  assert.deepEqual(note.constraints, [{ text: ITEM, pinned: true }], '사람이 한 말은 고정')
   assert.equal(note.intent, PLAN.intent, '목적은 그대로')
   assert.equal(note.editedBy, 'person')
-  assert.ok(llm.add.at(-1).user.includes(MEDIUM))
-  assert.equal(streams.length, n0, '에이전트에 가지 않는다')
+  assert.equal(llm.add.length, a0, '받아 적는 모델은 부르지 않는다 — 에이전트가 쓴 문장 그대로')
   assert.equal((await habits()).length, h0, '습관이 생기지 않는다')
 })
 
@@ -450,9 +490,9 @@ test('PP-I-08 되돌리기는 그 앞의 행으로 · 계획은 주인만 · 채
   const tid = await room('되돌리기 방')
   const first = await planned(tid, { intent: '목적', constraints: ['하나'] })
   roomJudged.push({ plan: 0.9, other: 0.1 })
-  script.add.push({ to: 'decisions', text: '보고서는 매주 금요일에 낸다', replaces: '' })
-  const chip = await runTurn({ user, session, threadId: tid, text: '보고서는 매주 금요일에 내는 걸로 하자' })
-  assert.equal(chip.content.text, '원칙에 넣었어요: 보고서는 매주 금요일에 낸다')
+  await agentTurn({ tid, text: '보고서는 매주 금요일에 내는 걸로 하자', put: { to: 'decisions', text: '보고서는 매주 금요일에 낸다' } })
+  const chip = await chipOf(tid, '보고서는 매주 금요일에 낸다')
+  assert.ok(chip)
   assert.deepEqual((await N.noteRow(user.id, tid)).note.decisions.map((x) => x.text), ['보고서는 매주 금요일에 낸다'])
   const back = await N.undoChange(user.id, tid, chip.id)
   // (the plan is the row before that change again — as a new row of its own: the history keeps the change and its revert)
@@ -543,15 +583,13 @@ test('PP-I-10 바뀐 기록 — 변경마다 언제 · 누가 · 무엇이 · �
   await p0
   // a direction set mid-way, in the room (계획에 넣기)
   roomJudged.push({ plan: 0.9, other: 0.1 })
-  script.add.push({ to: 'decisions', text: '팟캐스트는 10분 안으로 만든다', replaces: '' })
   const said1 = '앞으로 팟캐스트는 10분 안으로 하자'
-  await runTurn({ user, session, threadId: tid, text: said1 })
+  await agentTurn({ tid, text: said1, put: { to: 'decisions', text: '팟캐스트는 10분 안으로 만든다' } })
   const m1 = (await msgs(tid)).filter((m) => m.role === 'user' && m.content.text === said1).at(-1)
-  // another one changes an item
+  // another one changes an item (the agent names the item it replaces — replaces)
   roomJudged.push({ plan: 0.9, other: 0.1 })
-  script.add.push({ to: 'constraints', text: '오디오는 영어로', replaces: 'c1' })
   const said2 = '오디오는 이제 영어로 만들어'
-  await runTurn({ user, session, threadId: tid, text: said2 })
+  await agentTurn({ tid, text: said2, put: { to: 'constraints', text: '오디오는 영어로', replaces: '오디오는 한국어로' } })
   // the owner edits by hand
   const now = await N.getNote(user.id, tid)
   await N.editNote(user.id, tid, { note: { ...now.note, deliverables: [{ text: '팟캐스트 MP3' }] } })
@@ -596,6 +634,7 @@ const resetScript = () => {
   script.raw = {}; script.delay = {}; script.backfillFn = null; script.routerFn = null; script.refuseStream = false
   for (const k of ['front', 'router', 'update', 'backfill', 'add', 'action', 'ruleOdds']) script[k].length = 0
   roomJudged.length = 0
+  nowJudged.length = 0
   N._test.failedUntil.clear()
 }
 
@@ -686,9 +725,12 @@ test('PP-I-15 (검토 #5) 고정한 항목으로 가득 찬 목록 — 「이미
   const six = Array.from({ length: 6 }, (_, i) => ({ text: `지킬 것 ${i}`, pinned: true }))
   await planned(tid, { intent: '목적', constraints: six })
   roomJudged.push({ plan: 0.9, other: 0.1 })
-  script.add.push({ to: 'constraints', text: '새로 지킬 것', replaces: '' })
-  const reply = await runTurn({ user, session, threadId: tid, text: '앞으로 이것도 지키자' })
-  assert.ok(reply.content.planFull, '가득 찼다는 메시지')
+  // (the working agent puts it in with its tool — 2026-12-06)
+  const { m } = await agentTurn({ tid, text: '앞으로 이것도 지키자', put: { to: 'constraints', text: '새로 지킬 것' } })
+  const rows = await msgs(tid)
+  const reply = rows.find((x) => x.content?.planFull)
+  assert.ok(reply, '가득 찼다는 메시지')
+  assert.ok(rows.indexOf(reply) < rows.findIndex((x) => x.id === m.id), '답보다 먼저')
   assert.match(reply.content.text, /모두 고정돼 있어 새 항목\(새로 지킬 것\)을 넣을 자리가 없어요/)
   assert.ok(!/이미 원칙에 있어요/.test(reply.content.text))
   assert.deepEqual(reply.content.planFull.items, six.map((x) => x.text))
@@ -858,8 +900,8 @@ test('PP-I-20 (검토 #10) 에이전트에게 계획은 바뀔 때 · 몇 턴마
   assert.ok(m3.includes('새로 정한 것'), '바뀌면 다시 전체')
   // a change chip whose row left the history (more than 20 changes since): no 「되돌리기」
   roomJudged.push({ plan: 0.9, other: 0.1 })
-  script.add.push({ to: 'decisions', text: '오래된 결정', replaces: '' })
-  const chip = await runTurn({ user, session, threadId: tid, text: '이건 이렇게 하자' })
+  await agentTurn({ tid, text: '이건 앞으로 이렇게 하자', put: { to: 'decisions', text: '오래된 결정' } })
+  const chip = await chipOf(tid, '오래된 결정')
   for (let i = 0; i < 21; i++) await N.saveNote(user.id, tid, N.normalize({ ...PLAN, intent: `목적 ${i}` }))
   const now = (await msgs(tid)).find((m) => m.id === chip.id)
   assert.equal(now.content.planChange.gone, true)
@@ -1004,7 +1046,7 @@ function asksIn(h, conv, question) {
     options: ['다른 폴더를 알려 줄게요', '공개 자료로 만들어 줘'], multi_select: false, run_state: RS(conv, question) }) })
   h.end()
 }
-test('PP-I-26 (11-29 07:47) 에이전트가 물은 것에 답한 말이 계획에 넣는 말이어도, 계획에 넣은 뒤 물은 일을 멈춘 자리부터 이어 간다 — 하위 주제를 고르지 못하면 새 메시지로라도 에이전트에게, 질문이 없으면 전처럼 계획에서 끝', { skip: !up }, async () => {
+test('PP-I-26 (11-29 07:47) 에이전트가 물은 것에 답한 말이 계획에 넣는 말로 읽혀도 물은 일을 멈춘 자리부터 이어 간다 — 원칙에 넣을지는 에이전트가, 하위 주제를 고르지 못하면 새 메시지로라도 에이전트에게, 질문이 없어도 에이전트에게(2026-12-06)', { skip: !up }, async () => {
   resetScript()
   const C = `pp-asked-${stamp}`
   const tid = await room('AI PMO 교육 프로젝트', C)
@@ -1021,37 +1063,37 @@ test('PP-I-26 (11-29 07:47) 에이전트가 물은 것에 답한 말이 계획�
   asksIn(h1, C, ASKED)
   const m1 = await p1
   assert.deepEqual(m1.content.ask?.run_state, RS(C, ASKED), '질문이 이어 갈 것을 남긴다')
-  // (2) the answer, which the room's judge reads as words for the plan: into the plan — and the run that asked goes on with those words
+  // (2) the answer, which the room's judge reads as words for the plan: the run that asked goes on with those words — and the agent, judging
+  // them meant to be kept, puts the principle in with its tool beside the work
   roomJudged.push({ set_rule: 0.03, plan: 0.9, run_rule: 0.02, other: 0.05 })
-  script.add.push({ to: 'decisions', text: ITEM, replaces: '' })
   topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: 'AI PMO 교재' } })
-  const n2 = streams.length
+  const n2 = streams.length, a2 = llm.add.length
   const p2 = runTurn({ user, session, threadId: tid, text: SAID })
-  // (waited for a while, not for good: before the fix the turn ended at the plan and no agent call came)
   const h2 = await until(() => streams[n2], 8000)
-  assert.ok(h2, '계획에 넣은 뒤 에이전트에게 간다')
+  assert.ok(h2, '에이전트에게 간다')
   assert.equal(h2.body.conversation_id, C, '물은 대화로')
   assert.deepEqual(h2.body.metadata.run_state, RS(C, ASKED))
   assert.equal(h2.body.metadata.human_response_answer, SAID, '사람이 쓴 말 그대로')
+  callsPrinciple(h2, { text: ITEM, to: 'decisions', why: 'asked' })
   const Q2 = '튜토리얼은 몇 장까지 참고할까요?'
   asksIn(h2, C, Q2)
   const m2 = await p2
   assert.equal(m2.content.resumes, m1.id, '물었던 일을 이어 간 답')
-  assert.equal(m2.content.plan?.handler?.kind, 'agent', '처리 주체는 에이전트(계획에 넣기에서 끝나지 않음)')
+  assert.equal(m2.content.plan?.handler?.kind, 'agent', '처리 주체는 에이전트')
+  assert.equal(llm.add.length, a2, '턴 앞에서 받아 적지 않는다')
   let rows = await msgs(tid)
   const chips = rows.filter((m) => m.kind === 'chip' && m.content.text === `원칙에 넣었어요: ${ITEM}`)
-  assert.equal(chips.length, 1, '계획 칩은 한 번')
-  assert.ok(rows.indexOf(chips[0]) < rows.findIndex((m) => m.id === m2.id), '계획에 먼저 넣고, 그다음 일이 이어진다')
-  assert.ok((await N.noteRow(user.id, tid)).note.decisions.some((x) => x.text === ITEM), '계획의 정한 것에')
+  assert.equal(chips.length, 1, '원칙 칩은 한 번')
+  assert.ok(rows.indexOf(chips[0]) < rows.findIndex((m) => m.id === m2.id), '칩이 답보다 먼저')
+  assert.equal(chips[0].content.planChange.apply, undefined, '일을 이어 갔다: 「지금 반영하기」 없음')
+  assert.ok((await N.noteRow(user.id, tid)).note.decisions.some((x) => x.text === ITEM), '원칙의 정한 것에')
   const said2 = rows.find((m) => m.role === 'user' && m.content.text === SAID)
   assert.equal(rows.find((m) => m.id === m1.id).content.ask.answered, said2.id, '질문 카드는 답한 것')
   assert.ok(!rows.some((m) => /원칙에 넣지 못했어요|이미 원칙에 있어요/.test(m.content?.text || '')))
   // (3) the router cannot pick a sub-topic: the answer goes to the project's own conversation as a message of its own (#142: nothing is
-  // resumed) — still into the plan, and still to the agent: the work goes on
+  // resumed) — still to the agent: the work goes on; this time the agent keeps nothing (work asked once)
   const SAID2 = '처음 다섯 장까지 참고하고, 교재 흐름은 협회 순서대로 해 줘'
-  const ITEM2 = '교재 흐름은 PMO 협회 순서대로 한다'
   roomJudged.push({ set_rule: 0.03, plan: 0.9, run_rule: 0.02, other: 0.05 })
-  script.add.push({ to: 'decisions', text: ITEM2, replaces: '' })
   const n3 = streams.length
   const p3 = runTurn({ user, session, threadId: tid, text: SAID2 })
   const h3 = await until(() => streams[n3], 8000)
@@ -1064,21 +1106,397 @@ test('PP-I-26 (11-29 07:47) 에이전트가 물은 것에 답한 말이 계획�
   const m3 = await p3
   assert.equal(m3.content.resumes, undefined)
   rows = await msgs(tid)
-  assert.equal(rows.filter((m) => m.kind === 'chip' && m.content.text === `원칙에 넣었어요: ${ITEM2}`).length, 1)
-  // (4) control — the same words in a room where no question waits: into the plan, and the turn ends there (no agent), as before
+  assert.deepEqual(rows.filter((m) => m.kind === 'chip' && m.content.planChange).map((m) => m.id), [chips[0].id], '원칙에 넣지 않은 말: 칩이 늘지 않는다')
+  // (4) the same words in a room where no question waits: before 2026-12-06 the turn ended at the chip with no agent (the bug) — now the
+  // agent gets them and does the work
   const quiet = await room('질문 없는 교육 방', `pp-quiet-${stamp}`)
   await planned(quiet)
   roomJudged.push({ set_rule: 0.03, plan: 0.9, run_rule: 0.02, other: 0.05 })
-  script.add.push({ to: 'decisions', text: ITEM, replaces: '' })
-  const n4 = streams.length
-  const ack = await runTurn({ user, session, threadId: quiet, text: SAID })
-  assert.equal(ack.kind, 'chip')
-  assert.equal(ack.content.text, `원칙에 넣었어요: ${ITEM}`)
-  assert.equal(streams.length, n4, '에이전트에 가지 않는다')
-  // …and in the first room once nothing waits there any more (the question was answered, the last answer asked nothing): the same
-  roomJudged.push({ set_rule: 0.03, plan: 0.9, run_rule: 0.02, other: 0.05 })
-  script.add.push({ to: 'constraints', text: '교재는 열 장 안으로 만든다', replaces: '' })
-  const ack2 = await runTurn({ user, session, threadId: tid, text: '교재는 열 장 안으로 만들어 줘' })
-  assert.equal(ack2.kind, 'chip')
-  assert.equal(streams.length, n4, '에이전트에 가지 않는다')
+  const { h: h4, m: m4 } = await agentTurn({ tid: quiet, text: SAID, answer: '협회 교재 흐름과 튜토리얼을 참고해 교재를 만들었어요.' })
+  assert.ok(String(h4.body.message).startsWith(SAID))
+  assert.equal(m4.kind, 'text')
+  assert.ok(!(await msgs(quiet)).some((m) => m.kind === 'chip' && m.content.planChange && !m.content.planChange.backfill), '칩에서 끝나지 않고, 넣지 않았으면 칩도 없다')
+})
+
+test('PP-I-32 브라우저 습관 넣기: 주인의 프로젝트에만 · 칩과 되돌리기(되돌린 줄은 다시 넣지 않음) · 같은 줄은 사이트마다 한 번 · 다 고정이면 넣지 않음 · 시트 저장(어디서 왔는지는 서버의 것)', { skip: !up }, async () => {
+  const tid = await room('습관 방')
+  await planned(tid, { intent: '받은 자료로 요약 카드를 만든다' })
+  const LINE = '보관함이 가득 차면 소스가 0개인 빈 묶음을 지우고 새로 만든다'
+  const got = await N.addHabit({ userId: user.id, threadId: tid, text: LINE, site: 'Fake Notes', how: 'approved', by: user.id, taskId: 't-27' })
+  assert.ok(got.saved)
+  assert.deepEqual(got.saved.note.habits.map((h) => [h.text, h.site, h.how, h.by, h.task]), [[LINE, 'Fake Notes', 'approved', user.id, 't-27']])
+  assert.equal(got.chip.content.text, `프로젝트 원칙에 습관으로 남겼어요: Fake Notes — ${LINE}`)
+  assert.equal(got.chip.content.planChange.habit, true)
+  assert.equal((await N.historyOf(tid))[0].kind, 'habit')
+  // a browser task's end reads them with the lines taken back; the plan's text other prompts read never has them
+  assert.deepEqual(await N.habitsFor(user.id, tid), { habits: [`Fake Notes — ${LINE}`], off: [] })
+  assert.equal(await N.habitsFor(other.id, tid), null, '남의 방은 프로젝트가 아니다')
+  assert.ok(!N.noteText((await N.noteRow(user.id, tid)).note).includes(LINE))
+  // the same line on the same site: once; someone else's thread: nothing
+  assert.deepEqual(Object.keys(await N.addHabit({ userId: user.id, threadId: tid, text: LINE, site: 'Fake Notes' })), ['already', 'item'])
+  assert.equal(await N.addHabit({ userId: other.id, threadId: tid, text: '남의 습관', site: 'Fake Notes' }), null)
+  // 되돌리기 on the chip: out again, kept as taken back — the same line on that site is not put in again
+  const back = await N.undoChange(user.id, tid, got.chip.id)
+  assert.deepEqual(back.note.habits, [])
+  assert.deepEqual(back.note.habitsOff, [{ text: LINE, site: 'Fake Notes' }])
+  assert.ok((await N.addHabit({ userId: user.id, threadId: tid, text: LINE, site: 'Fake Notes', how: 'approved' })).undone)
+  assert.deepEqual(await N.habitsFor(user.id, tid), { habits: [], off: [`Fake Notes — ${LINE}`] })
+  // the same words for another site: another habit
+  assert.ok((await N.addHabit({ userId: user.id, threadId: tid, text: LINE, site: 'Fake Drive', how: 'shown', by: user.id, taskId: 't-28' })).saved)
+  // the sheet: an older screen that sends no habits leaves them
+  const cur = await N.getNote(user.id, tid)
+  await N.editNote(user.id, tid, { note: { intent: '받은 자료로 요약 카드를 만든다 — 매주', deliverables: [], tools: [], constraints: [], decisions: [] }, baseId: cur.id })
+  assert.equal((await N.noteRow(user.id, tid)).note.habits.length, 1, '습관을 보내지 않으면 그대로')
+  // one that changes a line's words keeps where it came from; a line the person writes is theirs whatever the sheet says of it; the line they
+  // took back, put back in the sheet, is no longer taken back
+  const cur2 = await N.getNote(user.id, tid)
+  const edited = await N.editNote(user.id, tid, { note: { ...cur2.note, habitsOff: [{ text: '시트가 보낸 줄', site: 'Fake Notes' }], habits: [{ ...cur2.note.habits[0], text: '보관함이 가득 차면 빈 묶음부터 지운다' },
+    { text: '내려받기는 ⋮ 메뉴에서', site: 'Fake Notes', how: 'approved', by: other.id, task: 't-x' }, { text: LINE, site: 'Fake Notes' }] }, baseId: cur2.id })
+  assert.deepEqual(edited.note.habits.map((h) => [h.text, h.site || '', h.how || '', !!h.pinned, h.by, h.task || '']),
+    [['보관함이 가득 차면 빈 묶음부터 지운다', 'Fake Drive', 'shown', true, user.id, 't-28'], ['내려받기는 ⋮ 메뉴에서', 'Fake Notes', '', true, user.id, ''], [LINE, 'Fake Notes', '', true, user.id, '']])
+  // (the words changed: the old words on Fake Drive are taken back; what the sheet sent as taken back is not taken)
+  assert.deepEqual(edited.note.habitsOff, [{ text: LINE, site: 'Fake Drive' }])
+  // every habit pinned and the list at its count: a new one is not put in
+  const full = await N.getNote(user.id, tid)
+  await N.editNote(user.id, tid, { note: { ...full.note, habits: Array.from({ length: 6 }, (_, i) => ({ text: `고정 습관 ${i}`, site: 'Fake Notes' })) }, baseId: full.id })
+  assert.ok((await N.addHabit({ userId: user.id, threadId: tid, text: '새 습관', site: 'Fake Notes' })).full)
+})
+
+// ---- 12-05 녹화(open-doc-request-is-task): 문서를 띄워 둔 채 시킨 말 ----
+const SYL = '커리큘럼_실라버스.md'
+const CMP = '유사강의_비교표.md'
+const SYL_SAID = '각 실라버스에서 장비 없이 소프트웨어 만으로 (시뮬레이터) 할 수 있는 부분과 장비가 필수인 영역을 표시해줘'
+const SYL_ITEM = '실라버스의 각 항목마다 장비 없이(시뮬레이터) 할 수 있는 부분과 장비가 필수인 부분을 구분해 표시한다'
+const SYL_PLAN = { intent: '실습 강의의 커리큘럼과 실라버스를 만든다', deliverables: ['커리큘럼', '실라버스'], tools: [], constraints: [], decisions: [] }
+// a file card this room's AI made (minutes ago), as a turn's end posts it
+const fileCard = (tid, name, minsAgo = 10) => q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'agent','file',$2, now() - make_interval(mins => $3)) returning id`,
+  [tid, { name, url: `https://files.example/${encodeURIComponent(name)}`, type: 'text/markdown' }, minsAgo]).then((r) => r[0].id)
+// the document open in the page's editor, as src/stores/app.js sends it (a signed address: its query is never kept)
+const openSyl = (msgId) => ({ app: 'ieumoffice', file: SYL, name: SYL, editor: 'markdown', msgId, url: `https://files.example/${encodeURIComponent(SYL)}?token=SIGNED-SECRET` })
+async function sylRoom(title, conv) {
+  const tid = await room(title, conv)
+  await say(tid, 'user', '실습 강의 커리큘럼과 실라버스를 만들어 줘')
+  const cmp = await fileCard(tid, CMP, 14)
+  const syl = await fileCard(tid, SYL, 10)
+  await planned(tid, SYL_PLAN)
+  return { tid, syl, cmp }
+}
+// (the second question of 12-05 — readNow — is gone since 2026-12-06: asked never)
+const nowCalls = () => judgeCalls.filter((c) => c.now)
+const journal = async (tid) => (await J.read({ userId: user.id, threadId: tid, source: 'agent' })).filter((r) => ['room', 'room_now', 'principle', 'principle_apply_offered'].includes(r.kind))
+
+test('PP-I-27 (12-05 녹화 · 2026-12-06) 문서를 띄워 둔 채 시킨 말: 방 판정이 열어 둔 문서 · 최근 결과물을 읽고, 「원칙에 넣기」로 골라도 두 번째 판정 없이 에이전트가 그 문서로 일한다 — 한 번 시킨 일은 원칙에 넣지 않는다', { skip: !up }, async () => {
+  resetScript()
+  const C = `pp-syl-${stamp}`
+  const { tid, syl } = await sylRoom('실습 강의 설계', C)
+  roomJudged.push({ set_rule: 0.03, plan: 0.86, other: 0.11 })
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: '실습 강의 설계' } })
+  const r0 = roomCalls().length, w0 = nowCalls().length, a0 = llm.add.length
+  const { h, m } = await agentTurn({ tid, text: SYL_SAID, openDoc: openSyl(syl), answer: '실라버스의 각 차시에 「시뮬레이터 가능」 · 「장비 필수」를 표시했어요.' })
+  // the room's judge read the open document and the room's outputs, as facts (its options as before)
+  const rc = roomCalls().slice(r0)
+  assert.equal(rc.length, 1)
+  assert.deepEqual(rc[0].options.map((o) => o.key), ['set_rule', 'plan', 'other'])
+  assert.ok(rc[0].state.includes(`열어 두고 이 대화와 연결해 둔 문서: "${SYL}"`), rc[0].state)
+  assert.ok(rc[0].state.includes(`이 방에 최근 올라온 결과물(새것부터): "${SYL}"(글, 이 방의 AI, 10분 전) · "${CMP}"(글, 이 방의 AI, 14분 전)`), rc[0].state)
+  assert.ok(!rc[0].state.includes('SIGNED-SECRET'), '서명된 주소는 판정에 가지 않는다')
+  assert.equal(nowCalls().length, w0, '두 번째 판정(지금 할 일)은 없다')
+  // the agent: the person's words, the open document as what they are about
+  assert.ok(String(h.body.message).startsWith(SYL_SAID), '사람이 쓴 말 그대로')
+  assert.ok(String(h.body.message).includes(`'${SYL}' 을 열어 두었어요. 이 메시지는 그 열린 문서에 대한 것이에요.`), '열린 문서가 이번 말의 대상')
+  assert.equal(m.content.plan?.handler?.kind, 'agent', '처리 주체는 에이전트')
+  // the agent judged it work asked once: nothing into the principles, no chip, no model writing it down before the turn
+  const rows = await msgs(tid)
+  assert.ok(!rows.some((x) => x.kind === 'chip' && x.content.planChange), '칩 없음')
+  assert.equal(llm.add.length, a0)
+  assert.deepEqual((await N.noteRow(user.id, tid)).note.constraints, [], '원칙은 그대로')
+  assert.equal(rows.filter((x) => x.role === 'user' && x.content?.text === SYL_SAID).length, 1, '사람의 메시지는 한 번')
+  // the run journal: the room's reading with the facts it read (presence and count — no names, no words); no second reading
+  const jr = await journal(tid)
+  const roomRow = jr.find((r) => r.kind === 'room')
+  assert.equal(roomRow?.data.pick, 'plan')
+  assert.equal(roomRow.data.doc, true)
+  assert.equal(roomRow.data.outputs, 2)
+  assert.ok(!jr.some((r) => r.kind === 'room_now'), '지금 할 일 판정 기록 없음')
+  assert.ok(!JSON.stringify(jr.map((r) => r.data)).includes(SYL) && !JSON.stringify(jr.map((r) => r.data)).includes('실라버스'), '문서 이름 · 말은 기록에 없다')
+})
+
+test('PP-I-28 방 판정이 그 밖의 말(한 번의 일)로 고르면 원칙에 넣지 않고 바로 일 — 지금 할 일 판정은 묻지 않는다', { skip: !up }, async () => {
+  resetScript()
+  const C = `pp-syl-other-${stamp}`
+  const { tid, syl } = await sylRoom('실습 강의 설계 2', C)
+  roomJudged.push({ set_rule: 0.02, plan: 0.12, other: 0.86 })
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: '실습 강의 설계' } })
+  const w0 = nowCalls().length, a0 = llm.add.length
+  const { h } = await agentTurn({ tid, text: SYL_SAID, openDoc: openSyl(syl), answer: '표시했어요.' })
+  assert.ok(String(h.body.message).includes(`'${SYL}' 을 열어 두었어요.`))
+  assert.equal(nowCalls().length, w0, '지금 할 일 판정 없음')
+  assert.equal(llm.add.length, a0, '원칙에 넣지 않는다')
+  assert.ok(!(await msgs(tid)).some((x) => x.kind === 'chip' && x.content.planChange))
+})
+
+test('PP-I-29 (2026-12-06) 편집기를 닫은 채 「원칙에 넣고 지금도 해 줘」: 에이전트가 「[이 방의 최근 결과물]」로 일하면서 원칙에 넣는다 — 칩과 일, 「지금 반영하기」는 없다', { skip: !up }, async () => {
+  resetScript()
+  const C = `pp-syl-closed-${stamp}`
+  const { tid } = await sylRoom('실습 강의 설계 3', C)
+  const BOTH = '앞으로 실라버스마다 장비 없이 할 수 있는 부분과 장비가 필요한 부분을 구분해 표시하는 걸 원칙에 넣고, 지금 실라버스에도 표시해 줘'
+  roomJudged.push({ set_rule: 0.03, plan: 0.84, other: 0.13 })
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: '실습 강의 설계' } })
+  const r0 = roomCalls().length, w0 = nowCalls().length
+  const { h, m } = await agentTurn({ tid, text: BOTH, work: 'read_file', put: { text: SYL_ITEM, to: 'constraints', why: 'asked' }, answer: '원칙에 넣고 실라버스에도 표시했어요.' })
+  assert.ok(!roomCalls()[r0].state.includes('열어 두고'), '열린 문서는 없다')
+  assert.equal(nowCalls().length, w0)
+  assert.ok(!String(h.body.message).includes('을 열어 두었어요'), '열린 문서 안내는 없다')
+  assert.ok(String(h.body.message).includes('[이 방의 최근 결과물]') && String(h.body.message).includes(SYL), '최근 결과물에서 그 문서를 받는다')
+  const rows = await msgs(tid)
+  const chips = rows.filter((x) => x.kind === 'chip' && x.content.text === `원칙에 넣었어요: ${SYL_ITEM}`)
+  assert.equal(chips.length, 1, '원칙 칩 하나')
+  assert.equal(chips[0].content.planChange.apply, undefined, '일도 했다: 「지금 반영하기」 없음')
+  assert.ok(rows.indexOf(chips[0]) < rows.findIndex((x) => x.id === m.id), '칩이 답보다 먼저')
+  assert.ok((await N.noteRow(user.id, tid)).note.constraints.some((x) => x.text === SYL_ITEM && x.pinned), '원칙(지킬 것)에 고정')
+  const jr = await journal(tid)
+  assert.deepEqual(jr.filter((r) => r.kind === 'principle').map((r) => [r.data.to, r.data.why, r.data.chip]), [['constraints', 'asked', true]])
+  assert.ok(!jr.some((r) => r.kind === 'principle_apply_offered'))
+})
+
+test('PP-I-30 (2026-12-06) 앞으로 지킬 것만 말하면 에이전트가 원칙에만 넣고, 대상이 있으면 칩에 「지금 반영하기」 — 한 번만 · 주인만 · 동시에 눌러도 한 번, 누른 턴은 방 판정을 다시 묻지 않고 다시 권하지 않는다', { skip: !up }, async () => {
+  resetScript()
+  const C = `pp-syl-keep-${stamp}`
+  const { tid, syl } = await sylRoom('실습 강의 설계 4', C)
+  const KEEP = '앞으로 차시마다 실습 장비 목록을 적자'
+  const KEEP_ITEM = '차시마다 실습 장비 목록을 적는다'
+  // (1) a principle only, the document open: the agent calls only its tool and answers briefly — the chip offers 「지금 반영하기」
+  roomJudged.push({ set_rule: 0.04, plan: 0.9, other: 0.06 })
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: '실습 강의 설계' } })
+  const { m: ackMsg } = await agentTurn({ tid, text: KEEP, openDoc: openSyl(syl), put: { text: KEEP_ITEM, to: 'constraints', why: 'standing' }, answer: '원칙에 넣었어요.' })
+  assert.equal(ackMsg.content.text, '원칙에 넣었어요.')
+  const ack = await chipOf(tid, KEEP_ITEM)
+  const saidId = (await msgs(tid)).find((x) => x.role === 'user' && x.content?.text === KEEP).id
+  assert.deepEqual(ack.content.planChange.apply, { state: 'offered', said: saidId, doc: { file: SYL, editor: 'markdown', msgId: syl, url: `https://files.example/${encodeURIComponent(SYL)}` } }, '서명 없는 주소로')
+  // (2) someone else's press: 404, the chip as it was
+  await assert.rejects(N.claimApply(other.id, tid, ack.id), (e) => e.status === 404)
+  assert.equal((await msgs(tid)).find((x) => x.id === ack.id).content.planChange.apply.state, 'offered')
+  // (3) two presses at once: one takes it, the other is 409
+  const both = await Promise.allSettled([N.claimApply(user.id, tid, ack.id), N.claimApply(user.id, tid, ack.id)])
+  assert.equal(both.filter((x) => x.status === 'fulfilled').length, 1, '하나만')
+  assert.equal(both.find((x) => x.status === 'rejected').reason.status, 409)
+  const got = both.find((x) => x.status === 'fulfilled').value
+  assert.equal(got.said, KEEP)
+  assert.equal(got.chip.content.planChange.apply.state, 'applied')
+  // (4) the run the button starts, as the route runs it (index.js POST /api/threads/:id/note/apply): the words as a request of their own on the
+  // document open now, told the principle is already in; the room's judge is not asked again, the message is not posted again — and even
+  // if the agent puts a principle in again with nothing else, no button is offered on the run the button started
+  const r1 = roomCalls().length
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: '실습 강의 설계' } })
+  const KEEP_ITEM2 = '차시마다 실습 장비 목록과 수량을 적는다'
+  const { h, m } = await agentTurn({ tid, text: got.said, again: true, fresh: true, applying: ack.id, context: PP.applyNote(), openDoc: { app: 'ieumoffice', ...got.doc },
+    put: { text: KEEP_ITEM2, to: 'constraints', why: 'standing' }, answer: '차시마다 장비 목록을 적었어요.' })
+  assert.ok(String(h.body.message).startsWith(KEEP) && String(h.body.message).includes(`'${SYL}' 을 열어 두었어요.`))
+  assert.ok(String(h.body.message).includes('원칙에 다시 넣지 말고'), '누른 턴: 원칙은 이미 들어가 있다는 안내')
+  assert.equal(m.content.plan?.handler?.kind, 'agent')
+  assert.equal(roomCalls().length, r1, '방 판정을 다시 묻지 않는다')
+  const rows = await msgs(tid)
+  assert.equal(rows.filter((x) => x.role === 'user' && x.content?.text === KEEP).length, 1, '메시지를 다시 올리지 않는다')
+  assert.equal((await chipOf(tid, KEEP_ITEM2)).content.planChange.apply, undefined, '누른 턴에서는 다시 권하지 않는다')
+  await assert.rejects(N.claimApply(user.id, tid, ack.id), (e) => e.status === 409, '이미 반영을 시작했어요')
+  // (5) 「되돌리기」 takes back the principle only: the chip says 「되돌렸어요」 and still shows it was applied
+  await N.undoChange(user.id, tid, ack.id)
+  const chip = (await msgs(tid)).find((x) => x.id === ack.id)
+  assert.equal(chip.content.planChange.undone, true)
+  assert.equal(chip.content.planChange.apply.state, 'applied')
+  assert.ok(!(await N.noteRow(user.id, tid)).note.constraints.some((x) => x.text === KEEP_ITEM), '원칙에서 빠진다')
+  // (6) a run that could not start gives the button back
+  const back = await N.releaseApply(user.id, tid, ack.id)
+  assert.equal(back.content.planChange.apply.state, 'offered')
+  // (7) no document open, outputs in the room: the chip, with the button (no document in it)
+  roomJudged.push({ set_rule: 0.04, plan: 0.9, other: 0.06 })
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: '실습 강의 설계' } })
+  await agentTurn({ tid, text: '실습은 앞으로 두 사람이 한 조로 하자', put: { text: '실습은 두 사람이 한 조로 한다', to: 'decisions', why: 'standing' }, answer: '원칙에 넣었어요.' })
+  const pair = await chipOf(tid, '실습은 두 사람이 한 조로 한다')
+  assert.equal(pair.content.planChange.apply?.state, 'offered', '결과물이 있으니 단추')
+  assert.equal(pair.content.planChange.apply.doc, undefined, '열린 문서는 없었다')
+  // (8) a room with nothing to apply to: the chip as before
+  const bare = await room('대상 없는 방', `pp-syl-bare-${stamp}`)
+  await planned(bare, SYL_PLAN)
+  roomJudged.push({ set_rule: 0.04, plan: 0.9, other: 0.06 })
+  await agentTurn({ tid: bare, text: KEEP, put: { text: KEEP_ITEM, to: 'constraints', why: 'standing' }, answer: '원칙에 넣었어요.' })
+  const plain = await chipOf(bare, KEEP_ITEM)
+  assert.equal(plain.content.planChange.apply, undefined, '「되돌리기」 · 「원칙 보기」만')
+  await assert.rejects(N.claimApply(user.id, bare, plain.id), (e) => e.status === 404)
+  // (9) the run journal: each principle the agent put in, and the two offers (document · outputs)
+  const jr = await journal(tid)
+  assert.deepEqual(jr.filter((r) => r.kind === 'principle_apply_offered').map((r) => [r.data.doc, r.data.outputs > 0]), [[true, false], [false, true]], JSON.stringify(jr.map((r) => r.data)))
+  assert.ok(jr.filter((r) => r.kind === 'principle').every((r) => r.data.why === 'standing'))
+  assert.ok(!jr.some((r) => r.kind === 'room_now'))
+})
+
+test('PP-I-31 원칙에 넣지 못해도(가득 참 · 이미 있음) 일은 간다 — 가득 찼으면 안내와 바꿀 항목 단추는 남고, 이미 있으면 줄 하나 없이', { skip: !up }, async () => {
+  resetScript()
+  const C = `pp-syl-full-${stamp}`
+  const { tid, syl } = await sylRoom('실습 강의 설계 5', C)
+  const six = Array.from({ length: 6 }, (_, i) => ({ text: `지킬 것 ${i}`, pinned: true }))
+  await planned(tid, { ...SYL_PLAN, constraints: six })
+  // (1) the list is full of pinned items: the 「가득 찼어요」 card with its buttons, and the work goes on
+  roomJudged.push({ set_rule: 0.03, plan: 0.86, other: 0.11 })
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: '실습 강의 설계' } })
+  const { h, m } = await agentTurn({ tid, text: SYL_SAID, openDoc: openSyl(syl), work: 'read_file', put: { text: SYL_ITEM, to: 'constraints', why: 'recurring' }, answer: '표시했어요.' })
+  assert.ok(String(h.body.message).includes(`'${SYL}' 을 열어 두었어요.`))
+  let rows = await msgs(tid)
+  const card = rows.find((x) => x.content?.planFull)
+  assert.ok(card, '가득 찼다는 안내')
+  assert.equal(card.content.planFull.state, 'pending', '바꿀 항목 단추')
+  assert.ok(rows.indexOf(card) < rows.findIndex((x) => x.id === m.id))
+  assert.equal((await N.noteRow(user.id, tid)).note.constraints.length, 6, '아무것도 빠지지 않았다')
+  assert.ok(!rows.some((x) => /원칙에 넣지 못했어요/.test(x.content?.text || '')))
+  // (2) already in the principles: no 「이미 원칙에 있어요」 line in the way, no new chip — the work goes on
+  roomJudged.push({ set_rule: 0.03, plan: 0.86, other: 0.11 })
+  topicRoutes.push({ action: 'continue', conversation_id: C, context: { title: '실습 강의 설계' } })
+  const chips0 = rows.filter((x) => x.kind === 'chip' && x.content.planChange).length
+  await agentTurn({ tid, text: '지킬 것 2 대로 열린 문서를 고쳐 줘', openDoc: openSyl(syl), work: 'read_file', put: { text: '지킬 것 2', to: 'constraints', why: 'recurring' }, answer: '고쳤어요.' })
+  rows = await msgs(tid)
+  assert.ok(!rows.some((x) => /이미 원칙에 있어요/.test(x.content?.text || '')))
+  assert.equal(rows.filter((x) => x.kind === 'chip' && x.content.planChange).length, chips0, '칩이 늘지 않는다')
+  const jr = await journal(tid)
+  assert.deepEqual(jr.filter((r) => r.kind === 'principle').map((r) => [!!r.data.full, !!r.data.already]), [[true, false], [false, true]])
+})
+
+// ---- 2026-12-06 휴대폰 녹화 09:56 (rules-only-when-meant): 원칙에 넣기는 뜻이 있을 때만, 일은 그 턴에서 ----
+// 지어낸 방 · 사람 · 문장(녹화의 사람 · 회사 이름은 쓰지 않는다)
+const SAFE_PLAN = { intent: '식품 공장 신입 사원 안전 교육 과정을 만든다', deliverables: ['교육 슬라이드'], tools: [], constraints: [], decisions: [] }
+const SAFE_SAID = '박서윤 님이 보낸 메일에 첨부된 안전 점검표를 찾아서, 그걸 바탕으로 신입 사원 교육 슬라이드를 만들어 줘'
+
+test('RW-I-01 녹화의 꼴: 열린 문서도 결과물도 없는 방에서 메일 속 자료로 만들라고 시킨 말 — 방 판정이 「원칙에 넣기」로 골라도 칩에서 끝나지 않고 에이전트가 그 턴에서 일한다', { skip: !up }, async () => {
+  resetScript()
+  const tid = await room('신입 안전 교육', `rw-shot-${stamp}`)
+  await planned(tid, SAFE_PLAN)
+  // (production picked plan for these words — the judge is scripted so here)
+  roomJudged.push({ set_rule: 0.03, plan: 0.88, other: 0.09 })
+  const w0 = nowCalls().length, a0 = llm.add.length
+  const { h, m } = await agentTurn({ tid, text: SAFE_SAID, work: 'read_file', answer: '메일의 점검표로 신입 교육 슬라이드를 만들었어요.' })
+  assert.ok(String(h.body.message).startsWith(SAFE_SAID), '사람이 쓴 말 그대로 — 「진행해」를 다시 말하지 않아도')
+  assert.equal(m.kind, 'text')
+  assert.equal(m.content.text, '메일의 점검표로 신입 교육 슬라이드를 만들었어요.')
+  assert.equal(m.content.plan?.handler?.kind, 'agent', '처리 주체는 에이전트')
+  assert.equal(nowCalls().length, w0, '두 번째 판정 없음')
+  assert.equal(llm.add.length, a0, '턴 앞에서 받아 적지 않는다')
+  const rows = await msgs(tid)
+  assert.ok(!rows.some((x) => x.kind === 'chip' && x.content.planChange), '「원칙에 넣었어요」 칩이 없다')
+  const { note } = await N.noteRow(user.id, tid)
+  assert.deepEqual([note.constraints, note.decisions], [[], []], '원칙은 그대로')
+  const jr = await journal(tid)
+  assert.equal(jr.find((r) => r.kind === 'room')?.data.pick, 'plan')
+  assert.ok(!jr.some((r) => r.kind === 'principle' || r.kind === 'room_now'))
+})
+
+test('RW-I-02 「원칙에 넣어」라고 분명히 말하고 일도 시키면 둘 다 — 칩(되돌리기 · 원칙 보기)과 일, 「지금 반영하기」는 없다', { skip: !up }, async () => {
+  resetScript()
+  const tid = await room('신입 안전 교육 2', `rw-both-${stamp}`)
+  await planned(tid, SAFE_PLAN)
+  await fileCard(tid, '신입_안전교육.pptx', 5)
+  const SAID = '교육 슬라이드 첫 장에는 늘 개정 날짜를 넣는 걸 원칙에 넣어 줘. 그리고 지금 만든 슬라이드에도 넣어 줘'
+  const ITEM = '교육 슬라이드 첫 장에는 늘 개정 날짜를 넣는다'
+  roomJudged.push({ set_rule: 0.03, plan: 0.9, other: 0.07 })
+  const { m } = await agentTurn({ tid, text: SAID, work: 'read_file', put: { text: ITEM, to: 'constraints', why: 'asked' }, answer: '원칙에 넣고 슬라이드 첫 장에 개정 날짜를 넣었어요.' })
+  const rows = await msgs(tid)
+  const chip = await chipOf(tid, ITEM)
+  assert.ok(chip, '「원칙에 넣었어요」 칩')
+  assert.ok(chip.content.planChange.noteId, '되돌리기 · 원칙 보기')
+  assert.equal(chip.content.planChange.apply, undefined, '일도 했다: 「지금 반영하기」 없음')
+  assert.ok(rows.indexOf(rows.find((x) => x.id === chip.id)) < rows.findIndex((x) => x.id === m.id))
+  assert.equal(m.content.text, '원칙에 넣고 슬라이드 첫 장에 개정 날짜를 넣었어요.')
+  const said = rows.find((x) => x.role === 'user' && x.content?.text === SAID)
+  assert.deepEqual((await N.getNote(user.id, tid)).history[0].from, { messageId: said.id, text: SAID }, '바뀐 기록: 어느 메시지에서')
+  const jr = await journal(tid)
+  assert.deepEqual(jr.filter((r) => r.kind === 'principle').map((r) => [r.data.why, r.data.chip]), [['asked', true]])
+})
+
+test('RW-I-03 「앞으로는 …」 원칙만 — 에이전트가 원칙에만 넣고 짧게 답한다(대상이 없는 방: 칩만), 습관 판정도 없다', { skip: !up }, async () => {
+  resetScript()
+  const tid = await room('신입 안전 교육 3', `rw-only-${stamp}`)
+  await planned(tid, SAFE_PLAN)
+  const h0 = (await habits()).length, o0 = llm.odds.length
+  roomJudged.push({ set_rule: 0.05, plan: 0.9, other: 0.05 })
+  const { m } = await agentTurn({ tid, text: '앞으로는 교육 자료에 사진 대신 그림을 써', put: { text: '교육 자료에는 사진 대신 그림을 쓴다', to: 'constraints', why: 'standing' }, answer: '원칙에 넣었어요.' })
+  assert.equal(m.content.text, '원칙에 넣었어요.')
+  const chip = await chipOf(tid, '교육 자료에는 사진 대신 그림을 쓴다')
+  assert.ok(chip && chip.content.planChange.apply === undefined, '칩만')
+  assert.ok((await N.noteRow(user.id, tid)).note.constraints.some((x) => x.text === '교육 자료에는 사진 대신 그림을 쓴다' && x.pinned))
+  assert.equal((await habits()).length, h0, '습관이 생기지 않는다')
+  assert.ok(!llm.odds.slice(o0).some((t) => t.includes('어떤 결과물이 나올 때마다 할 일을 기억해 두라는 말이다')), '원칙으로 읽힌 말에는 습관을 묻지 않는다')
+})
+
+test('RW-I-04 턴이 끝난 뒤 고치기(앞단이 memory)는 목적 · 만드는 것 · 도구만 — 지킬 것 · 정한 것은 그대로(요청이 나중에 원칙이 되지 않는다)', { skip: !up }, async () => {
+  resetScript()
+  const tid = await room('신입 안전 교육 4', `rw-after-${stamp}`)
+  await planned(tid, { ...SAFE_PLAN, constraints: ['슬라이드는 20장 안으로'], decisions: ['교육은 매달 첫 주에 한다'] })
+  roomJudged.push({ other: 1 })
+  script.front.push({ understood: '이 프로젝트의 교육 영상도 만들기로 한 것을 알았어요.', steps: ['정리', '답하기'], tier: 'light', certainty: 'sure', memory: true })
+  // the model's rewrite would also turn this one request into a condition and drop a decision
+  script.update.push({ intent: '식품 공장 신입 사원 안전 교육 과정과 영상을 만든다', deliverables: ['교육 슬라이드', '교육 영상'], tools: [],
+    constraints: ['슬라이드는 20장 안으로', '점검표 메일의 자료를 바탕으로 만든다'], decisions: [] })
+  const u0 = llm.update.length
+  await agentTurn({ tid, text: '이 프로젝트에서 교육 영상도 만들자. 점검표 메일의 자료로 첫 영상을 만들어 줘', answer: '첫 영상을 만들었어요.' })
+  await until(() => llm.update.length > u0, 8000)
+  const note = await until(async () => { const n = (await N.noteRow(user.id, tid)).note; return n.deliverables.length === 2 ? n : null }, 8000)
+  assert.ok(note, '목적 · 만드는 것은 고친다')
+  assert.equal(note.intent, '식품 공장 신입 사원 안전 교육 과정과 영상을 만든다')
+  assert.deepEqual(note.constraints.map((x) => x.text), ['슬라이드는 20장 안으로'], '지킬 것은 그대로')
+  assert.deepEqual(note.decisions.map((x) => x.text), ['교육은 매달 첫 주에 한다'], '정한 것은 그대로')
+})
+
+test('RW-I-05 원칙 도구의 결과는 그 방 · 그 사람의 것만 — 메인 채팅의 턴, 다른 사람의 제안, 고친 제안은 넣지 않는다', { skip: !up }, async () => {
+  resetScript()
+  // (a) the main chat: not a project room — nothing goes in, no chip
+  const chat = await mainChat()
+  roomJudged.push({ other: 1 })
+  await agentTurn({ tid: chat, text: '앞으로 답은 짧게 해 줘', put: { text: '답은 짧게 한다', why: 'standing' } })
+  assert.ok(!(await msgs(chat)).some((x) => x.kind === 'chip' && x.content.planChange), '메인 채팅: 칩 없음')
+  // (b) a project room, but the offer was signed for someone else; (c) an offer altered on the way
+  const tid = await room('신입 안전 교육 5', `rw-foreign-${stamp}`)
+  await planned(tid, SAFE_PLAN)
+  roomJudged.push({ other: 1 })
+  const n0 = streams.length
+  const p = runTurn({ user, session, threadId: tid, text: '슬라이드 목차를 정리해 줘' })
+  const h = await until(() => streams[n0], 8000)
+  callsPrinciple(h, { text: '남이 넣으려는 원칙', why: 'asked' }, other)
+  const forged = PP.offerFor(user, { text: '원래 문장', why: 'asked' })
+  const [hd, body, sig] = forged.project_principle.offer.split('.')
+  const changed = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url')), x: '바꿔 넣은 문장' })).toString('base64url')
+  h.push('message', { type: 'tool_end', tool: 'project_principle_add', output: JSON.stringify({ ...forged, project_principle: { ...forged.project_principle, offer: `${hd}.${changed}.${sig}` } }) })
+  h.push('message', { type: 'token', content: '목차를 정리했어요.' }); h.end()
+  await p
+  assert.ok(!(await msgs(tid)).some((x) => x.kind === 'chip' && x.content.planChange), '다른 사람 · 고친 제안: 칩 없음')
+  assert.deepEqual((await N.noteRow(user.id, tid)).note.constraints, [], '원칙은 그대로')
+})
+
+test('RW-I-06 (프로젝트 참여자 #216 와 함께) 함께하는 사람의 턴에서 에이전트가 원칙 도구를 불러도 주인의 원칙은 그대로 — 칩 없이 「주인만 바꿀 수 있어요」 한 줄, 일은 간다', { skip: !up }, async () => {
+  resetScript()
+  const members = await q("select to_regclass('pro_project_members') as t").then((r) => !!r[0].t, () => false)
+  if (!members) return
+  const tid = await room('신입 안전 교육 6', `rw-member-${stamp}`)
+  await planned(tid, SAFE_PLAN)
+  const T = config.tenantId
+  await q('insert into pro_team_members (tenant_id, user_id, added_by) values ($1,$2,$2),($1,$3,$2) on conflict do nothing', [T, user.id, other.id])
+  await q(`insert into pro_project_members (thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [tid, other.id, user.id, T])
+  try {
+    const n0 = streams.length
+    const p = runTurn({ user: other, session, threadId: tid, text: '앞으로는 교육 자료에 사진 대신 그림을 써. 그리고 지금 목차도 정리해 줘' })
+    const h = await until(() => streams[n0], 30000)
+    assert.ok(h, '함께하는 사람의 말도 에이전트에게 간다')
+    // (twice: the room says it once)
+    callsPrinciple(h, { text: '교육 자료에는 사진 대신 그림을 쓴다', why: 'standing' }, other)
+    callsPrinciple(h, { text: '목차는 차시 순서로 쓴다', why: 'standing' }, other)
+    h.push('message', { type: 'token', content: '목차를 정리했어요.' }); h.end()
+    const m = await p
+    assert.equal(m.content.text, '목차를 정리했어요.', '일은 간다')
+    const rows = await msgs(tid)
+    assert.ok(!rows.some((x) => x.kind === 'chip' && x.content.planChange), '「원칙에 넣었어요」 칩이 없다')
+    assert.equal(rows.filter((x) => x.content?.text === '원칙은 프로젝트 주인만 바꿀 수 있어요. 이번 말은 원칙에 넣지 않았어요.').length, 1, '넣지 않았다는 한 줄, 한 번만')
+    assert.deepEqual((await N.noteRow(user.id, tid)).note.constraints, [], '주인의 원칙은 그대로')
+    const jr = (await J.read({ userId: other.id, threadId: tid, source: 'agent' })).filter((r) => r.kind === 'principle')
+    assert.ok(jr.length >= 1 && jr.every((r) => r.data.member === true), '작업 기록: 함께하는 사람의 턴이라 넣지 않음')
+  } finally {
+    await q('delete from pro_project_members where thread_id=$1', [tid]).catch(() => {})
+    await q('delete from pro_team_members where tenant_id=$1 and user_id = any($2::uuid[])', [T, [user.id, other.id]]).catch(() => {})
+  }
 })

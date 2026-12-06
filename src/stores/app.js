@@ -7,6 +7,7 @@ import { forgetPlaces } from '../shareTarget.js'
 import { syncLang, isEnglish } from '../i18n/lang.js'
 import { officeEditorFor, CRAFT_APPS } from '../officeEditor.js'
 import { announce } from '../browserNotify.js'
+import { inAndroidApp, raisePending, syncAcked, watchAcks } from '../androidAlarm.js'
 import { keyOf as chatKeyOf } from '../chatAgent.js'
 import { readListOpen, saveListOpen } from '../threadList.js'
 import { artifactScope, artifactItems, readFolded, saveFolded } from '../artifactScope.js'
@@ -86,6 +87,10 @@ export const useApp = defineStore('app', {
     // an AI answer whose 「공유」 sheet is open (AnswerShareSheet.vue — server lib/answerShare.js): {msg, step: 'menu' | 'room'}, or null
     answerShare: null,
     planTick: {},              // threadId -> bumps when the project's plan changed (server event projectNote)
+    // 프로젝트를 여럿이(server lib/projectMembers.js): threadId -> bumps when its people changed (server event project.members —
+    // ProjectMembers.vue reads them again); the invite sheet open ({threadId, step: 'members' | 'pick'} — ProjectInviteSheet.vue), or null
+    membersTick: {},
+    projectInvite: null,
     // threadId -> the project's plan as its owner reads it (GET /threads/:id/note — ProjectNote.vue loads it), null when it cannot be read
     // (another person's room: 404): the files' pile shows it beside the files, 「산출물 · 원칙」 (ArtifactStack.vue · ArtifactList.vue)
     plans: {},
@@ -106,6 +111,13 @@ export const useApp = defineStore('app', {
     notice: null,              // a short line over the composer: {text, tone?} (새 프로젝트 could not be made, the text is back in the box; tone 'ok': a done move)
     moved: null,               // the last move of a conversation into a project or back (server lib/conversationMove.js): MainView follows it
     moveSheet: null,           // 「프로젝트로 옮기기」 open for a conversation of the chat: {conv, title, count} (components/ConversationMoveSheet.vue)
+    // 프로젝트 · 대화 지우기 — 휴지통 (server lib/roomTrash.js, components/RoomTrash.vue). An item is {type: project | conversation, id, title, count?}
+    trashMenu: null,           // a row's small menu: {item, at: {x, y} | null, rect: {left, top, right, bottom} | null, move?: () => void, leave?: true (someone else's project: 「프로젝트에서 나가기」, no 「삭제」)}
+    trashAsk: null,            // the confirm sheet: {item, mode: delete | purge | leave}
+    trashUndo: null,           // the toast after 「삭제」 with 「되돌리기」: {item, at}
+    trashOpen: false,          // the trash list sheet
+    trashItems: null,          // what is in the trash (null: not read yet)
+    trashGone: null,           // the project or conversation on screen went to the trash (here or on another screen): {type, id, at} — MainView leaves it
     followPlace: null,         // a message sent to a conversation that moved into a project meanwhile: {place, text, chips, refs, at} — MainView goes there
     refill: null,              // …its words and files, waiting for that conversation's view to be on screen: {pid, topic, text, chips, refs, title}
     // Home's dock (the left column on a wide screen, the 홈 tab on a phone) — closed at start when the chat's thread list was left open
@@ -282,6 +294,54 @@ export const useApp = defineStore('app', {
     async loadPanels() { this.panels = await api('/panels') },
     async loadPanelApps() { this.panelApps = await api('/panel-apps').catch(() => this.panelApps) },
     async loadConversations() { this.conversations = await api('/conversations').catch(() => []) },
+    // ---------- 지우기 · 휴지통 (server lib/roomTrash.js) ----------
+    async loadTrash() { this.trashItems = (await api('/trash')).items || [] },
+    // 「삭제」 confirmed: the item goes to the trash; the toast offers 「되돌리기」 (an error is thrown to the sheet, which says it)
+    async trashItem(item) {
+      const path = item.type === 'project' ? `/threads/${item.id}/trash` : `/conversations/${encodeURIComponent(item.id)}/trash`
+      const r = await api(path, { method: 'POST' })
+      if (item.type === 'project') this.onTrashed('thread.trashed', { id: item.id })
+      else this.onTrashed('conversation.trashed', { conv: item.id, from: this.mainThread?.id, ids: r.ids || [] })
+      this.trashUndo = { item, at: Date.now() }
+      if (this.trashOpen) this.loadTrash().catch(() => {})
+      return r
+    },
+    async restoreItem(item) {
+      const path = item.type === 'project' ? `/threads/${item.id}/restore` : `/conversations/${encodeURIComponent(item.id)}/restore`
+      const r = await api(path, { method: 'POST' })
+      if (item.type === 'project') this.onTrashed('thread.restored', r.project)
+      else this.onTrashed('conversation.restored', { conv: item.id })
+      if (this.trashUndo?.item?.id === item.id) this.trashUndo = null
+      if (this.trashItems) this.trashItems = this.trashItems.filter((x) => !(x.type === item.type && x.id === item.id))
+      return r
+    },
+    async purgeItem(item) {
+      const path = item.type === 'project' ? `/threads/${item.id}` : `/conversations/${encodeURIComponent(item.id)}`
+      const r = await api(path, { method: 'DELETE' })
+      if (this.trashItems) this.trashItems = this.trashItems.filter((x) => !(x.type === item.type && x.id === item.id))
+      return r
+    },
+    // what went to the trash or came back — from this screen (above) or another screen of this person (its live events)
+    onTrashed(type, d) {
+      if (type === 'thread.trashed' && d?.id) {
+        this.projects = this.projects.filter((p) => p.id !== d.id)
+        if (this.activeId === d.id) this.trashGone = { type: 'project', id: d.id, at: Date.now() }
+      } else if (type === 'thread.restored' && d?.id) {
+        if (!this.projects.some((p) => p.id === d.id)) this.projects = [d, ...this.projects]
+        else this.projects = this.projects.map((p) => (p.id === d.id ? { ...p, ...d } : p))
+      } else if (type === 'conversation.trashed' && d?.conv) {
+        const gone = new Set(d.ids || [])
+        const main = this.mainThread?.id
+        if (main && this.messages[main] && gone.size) this.messages[main] = this.messages[main].filter((m) => !gone.has(m.id))
+        this.conversations = (this.conversations || []).filter((c) => c.id !== d.conv)
+        if (this.convFilter === d.conv) this.trashGone = { type: 'conversation', id: d.conv, at: Date.now() }
+        this.loadConversations()
+      } else if (type === 'conversation.restored' && d?.conv) {
+        if (this.mainThread?.id) this.load(this.mainThread.id).catch(() => {})
+        this.loadConversations()
+      }
+      if (type === 'trash' || ((type === 'thread.trashed' || type === 'conversation.trashed') && this.trashOpen)) this.loadTrash().catch(() => {})
+    },
     // a project's sub-topics (server lib/projectTopics.js) — kept as they were when the server does not answer
     async loadTopics(id) {
       if (!id) return
@@ -306,6 +366,14 @@ export const useApp = defineStore('app', {
       this.notifications = await api('/notifications')
       // a background tab gets them as browser notifications (src/browserNotify.js); a click opens them (MainView)
       announce(this.notifications, (n) => window.dispatchEvent(new CustomEvent('pgl:open-notification', { detail: n })))
+      // in the Android app: a strong alarm rings there until 「받음」 (src/androidAlarm.js); what was received there is put away here
+      // (received ones first: an alarm received while the page was away is not raised again)
+      if (inAndroidApp()) {
+        watchAcks(api, () => this.loadNotifications())
+        const acked = await syncAcked(api).catch(() => [])
+        if (acked.length) this.notifications = await api('/notifications')
+        raisePending(this.notifications)
+      }
     },
     // 다가오는 약속 (server routes/agenda.js): the next days' plans of mine, soonest first; a server without it (older) leaves the list empty
     async loadAgenda() {
@@ -350,6 +418,23 @@ export const useApp = defineStore('app', {
     },
     openTodo(t) { return api(`/todos/${t.id}/open`, { method: 'POST' }) },
     async loadProjects() { this.projects = await api('/threads?kind=project') },
+    // a project's people (owner first, then the members — accepted and invited) and whether this person owns it or is a member
+    projectMembers(threadId) { return api(`/threads/${threadId}/members`) },
+    async inviteToProject(threadId, userIds) {
+      const r = await api(`/threads/${threadId}/members`, { method: 'POST', body: { userIds } })
+      this.membersTick = { ...this.membersTick, [threadId]: (this.membersTick[threadId] || 0) + 1 }
+      return r
+    },
+    // oneself: leave; someone else: the owner takes them out (an invitation not answered yet too)
+    async removeProjectMember(threadId, userId) {
+      const r = await api(`/threads/${threadId}/members/${userId}`, { method: 'DELETE' })
+      this.membersTick = { ...this.membersTick, [threadId]: (this.membersTick[threadId] || 0) + 1 }
+      if (userId === this.me?.user?.id) {
+        this.projects = this.projects.filter((p) => p.id !== threadId)
+        if (this.projectInvite?.threadId === threadId) this.projectInvite = null
+      }
+      return r
+    },
     // What happened while the live events did not reach this page (src/api.js 'reconnect' — a phone that slept, a network that dropped;
     // or the page coming back after a while hidden): read again, not waited for. The 2026-12-01 recording: a turn ended while the phone
     // slept, and 50 minutes later its room still said 「찾아보는 중」 with no answer — the end, the answer and its 32 file cards were events
@@ -417,10 +502,14 @@ export const useApp = defineStore('app', {
         else if ((type === 'status' || type.startsWith('turn.')) && d?.threadId) syncWatch.rooms.add(d.threadId)
       }
       if (type === 'message') {
+        // (a room this page never read — a project someone just let me into: its first live line is not all of it; read whole when opened)
+        if (d.thread_id && !this.messages[d.thread_id]) unread.add(d.thread_id)
         const list = (this.messages[d.thread_id] ||= [])
         const i = list.findIndex((m) => m.id === d.id)
         // the server's copy of a message shown before it was saved (새 프로젝트) takes its place
-        const mine = i < 0 && d.role === 'user' && d.kind === 'text' ? list.findIndex((m) => m.content?.local) : -1
+        // (only my own: in a project shared with others, someone else's message — content.by — is never my copy's)
+        const byOther = !!d.content?.by?.id && !!this.me?.user?.id && d.content.by.id !== this.me.user.id
+        const mine = i < 0 && d.role === 'user' && d.kind === 'text' && !byOther ? list.findIndex((m) => m.content?.local) : -1
         if (i >= 0) list[i] = d
         else if (mine >= 0) list[mine] = d
         else {
@@ -446,8 +535,14 @@ export const useApp = defineStore('app', {
         }
       } else if (type === 'conversation.moved' || type === 'conversation.unmoved') {
         this.onConversationMove(type, d)
+      } else if (type === 'thread.trashed' || type === 'thread.restored' || type === 'conversation.trashed' || type === 'conversation.restored' || type === 'trash') {
+        this.onTrashed(type, d)
       } else if (type === 'projectNote') {
         this.planTick = { ...this.planTick, [d.threadId]: (this.planTick[d.threadId] || 0) + 1 }
+      } else if (type === 'project.members') {
+        this.membersTick = { ...this.membersTick, [d.threadId]: (this.membersTick[d.threadId] || 0) + 1 }
+        // (taken out of a project, or left it on another device: it leaves the list)
+        if (d.gone) this.projects = this.projects.filter((p) => p.id !== d.threadId)
       } else if (type === 'thread') {
         // (merged: a status-only event carries no folder, the thread keeps the one it has)
         if (d.id === this.mainThread?.id) this.mainThread = { ...this.mainThread, ...d }
@@ -610,7 +705,9 @@ export const useApp = defineStore('app', {
       // an editable document open in the editor (OfficeSheet): the message is about it, even when its
       // live link (src/liveLink.js) is down — the server still edits it in place (lib/agent.js delegate)
       const d = this.officeDoc, ed = d && !d.readOnly ? officeEditorFor(d.name || d.url) : null
-      const openDoc = ed && !CRAFT_APPS.has(ed) && d.name ? { app: 'ieumoffice', file: d.name, name: d.name, editor: ed, ...(d.msgId ? { msgId: d.msgId } : {}), ...(d.url ? { url: d.url } : {}) } : undefined
+      // (opening: which opening of it this page has — the office host lists it with the live session, so the turn edits this page's editor
+      // when the same file is open in two places — server lib/craftLive.js liveHint)
+      const openDoc = ed && !CRAFT_APPS.has(ed) && d.name ? { app: 'ieumoffice', file: d.name, name: d.name, editor: ed, ...(d.msgId ? { msgId: d.msgId } : {}), ...(d.url ? { url: d.url } : {}), ...(d.opening ? { opening: d.opening } : {}) } : undefined
       // …and it stays in the conversation the document is in: the context router does not file it under a new topic (src/docSelection.js)
       const docConv = openDoc ? docConversation({ doc: d, threadId, mainId: this.mainThread?.id, convOf: this.convOf, convList: this.convList, chosen }) : null
       const conversation = chosen || docConv || undefined
@@ -905,7 +1002,9 @@ export const useApp = defineStore('app', {
     startMailFlow(id, body) { return api(`/actions/${id}/flow/start`, { method: 'POST', body }) },
     joinMailFlow(id, body) { return api(`/actions/${id}/flow/join`, { method: 'POST', body }) },
     declineMailFlow(id, undo = false) { return api(`/actions/${id}/flow/decline`, { method: 'POST', body: { undo } }) },
-    draftReply(id) { return api(`/actions/${id}/reply-draft`, { method: 'POST' }) },
+    // {answers: {values, a2ui}} — the questions' screen sent (server lib/mailReplyAsk.js); without it the server asks first or drafts
+    draftReply(id, body) { return api(`/actions/${id}/reply-draft`, { method: 'POST', ...(body ? { body } : {}) }) },
+    replyAskSpeech(id, text) { return api(`/actions/${id}/reply-ask/speech`, { method: 'POST', body: { text } }) },
     sendReply(id, body) { return api(`/actions/${id}/reply`, { method: 'POST', body }) },
     // what the card is for (calendar · reply · task, decided once — lib/mailCard.js), the calendar card's event read from the mail,
     // and 「캘린더에 추가」 — made only when pressed
@@ -935,6 +1034,14 @@ export const useApp = defineStore('app', {
       return r
     },
     moveOffer(conv) { return api(`/conversations/${encodeURIComponent(conv)}/move/offer`, { method: 'POST' }) },
+    // 「지금 반영하기」 on a 「원칙에 넣었어요」 chip (server lib/projectNote.js claimApply, POST /api/threads/:id/note/apply): the words that chip
+    // kept run now, on the document open in the editor at this moment (the one open when they were said, when none is — the server keeps it)
+    // (the open document as send() reads it — kept apart so the two do not change the same lines)
+    applyPlan(threadId, chipId) {
+      const d = this.officeDoc, ed = d && !d.readOnly ? officeEditorFor(d.name || d.url) : null
+      const openDoc = ed && !CRAFT_APPS.has(ed) && d.name ? { app: 'ieumoffice', file: d.name, name: d.name, editor: ed, ...(d.msgId ? { msgId: d.msgId } : {}), ...(d.url ? { url: d.url } : {}) } : undefined
+      return api(`/threads/${threadId}/note/apply`, { method: 'POST', body: { chipId, ...(openDoc ? { openDoc } : {}) } })
+    },
     placeOf(conv) { return api(`/conversations/${encodeURIComponent(conv)}/place`).catch(() => null) },
     // A conversation went into a project (or back): its messages leave the room they were in on every screen of this person at once, the
     // room they went to is read again (with the chip about the move), and the lists follow; MainView takes the view along (this.moved).

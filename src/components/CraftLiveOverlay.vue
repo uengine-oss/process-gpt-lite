@@ -11,7 +11,9 @@ import { useApp } from '../stores/app.js'
 
 // doc: an IeumOffice document — what is sent is about it even while its live link is down (the
 // message says which document is open: stores/app.js send); the band then says so and offers 다시 연결
-const props = defineProps({ title: { type: String, default: '' }, live: Boolean, doc: Boolean, linkFail: { type: String, default: '' } })
+// later: linked, but the agent cannot edit this format in the open editor — its edit comes as a new version (2026-12-05: the
+// hint must not promise 「바로 적용돼요」 there either)
+const props = defineProps({ title: { type: String, default: '' }, live: Boolean, doc: Boolean, later: Boolean, linkFail: { type: String, default: '' } })
 const emit = defineEmits(['reconnect'])
 const app = useApp()
 const open = ref(false)
@@ -63,7 +65,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
             <template v-if="linkFail">문서와 연결 안 됨 · <button class="relink" @click="emit('reconnect')">다시 연결</button></template>
             <template v-else>문서와 연결하는 중…</template>
           </div>
-          <div v-else class="hint">{{ live ? `보내면 ${title} 화면에 바로 적용돼요 · Esc 로 접기` : 'Esc 로 접기' }}</div>
+          <div v-else class="hint">{{ live ? (later ? `보내면 AI가 ${title}의 새 판을 만들어요 · Esc 로 접기` : `보내면 ${title} 화면에 바로 적용돼요 · Esc 로 접기`) : 'Esc 로 접기' }}</div>
         </div>
       </div>
     </Transition>

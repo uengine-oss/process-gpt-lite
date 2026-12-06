@@ -47,6 +47,10 @@ import { canReact } from '../../roomReactions.js'
 import { seenEnough, readRun, thresholdFor } from '../../forMeSeen.js'
 // what another app shared to Process GPT, meant for a room (components/ShareArrival.vue · src/shareInbox.js)
 import { inbox, loadDraft, saveDraft } from '../../shareInbox.js'
+// 「프로젝트 대화방」 (2026-12-05 장진영: 「메신저를 프로젝트가 선택된 상태에서 누르면 프로젝트 대화방탭이 있어서 단톡이 가능한」): while a project's
+// room is on screen a chip of its own comes first — the project's group room, whose people are the project's (server lib/projectRoom.js,
+// src/projectRoomTab.js). Its 「초대」 is the project's invitation (ProjectInviteSheet.vue); its name is the project's.
+import { chipsFor, filterFor, projectOnScreen, isProjectRoom, PROJECT_CHIP } from '../../projectRoomTab.js'
 
 const app = useApp()
 const team = useTeam()
@@ -78,6 +82,22 @@ const zoneWord = { left: '왼쪽에 붙이기', right: '오른쪽에 붙이기',
 // The list's chips (stores/team.js filter): 전체 · 나에게 온 것 · 안 읽음 (the rooms, by their one read state) · 메일. The count is said
 // once — on 안 읽음, the rooms' unread messages (it was said twice, on 받은 편지함 and on 대화, for the same items); 나에게 온 것 has a dot.
 const CHIPS = [{ id: 'all', label: '전체' }, { id: 'forme', label: '나에게 온 것' }, { id: 'unread', label: '안 읽음' }, { id: 'mail', label: '메일' }]
+// (「프로젝트 대화방」 first while a project is on screen — gone, with its chip back to 전체, when the project is left)
+const projectId = computed(() => projectOnScreen(app))
+const chips = computed(() => chipsFor(CHIPS, projectId.value))
+watch(projectId, (id, was) => {
+  const f = filterFor(team.filter, id)
+  if (f !== team.filter) team.filter = f
+  else if (id && id !== was && team.filter === PROJECT_CHIP.id) team.openProjectRoom(id)
+})
+// (opened again with the chip still chosen from before: back to 전체 when no project is on screen, the tab's room asked for when it is)
+if (filterFor(team.filter, projectId.value) !== team.filter) team.filter = 'all'
+else if (team.filter === PROJECT_CHIP.id && projectId.value && !team.projectRooms[projectId.value]) team.loadProjectRoom(projectId.value).catch(() => {})
+// the tab's room: {room: {id, title, members} | null, people, mine} — null while it loads
+const proj = computed(() => (projectId.value ? team.projectRooms[projectId.value] || null : null))
+const pickProject = () => { if (projectId.value) team.openProjectRoom(projectId.value) }
+// the project's invitation (ProjectInviteSheet.vue — over the messenger): the one invited joins the room once they accept
+const inviteToProject = (id = projectId.value) => { if (id) app.projectInvite = { threadId: id, step: 'pick' } }
 const forMeUnread = computed(() => team.forMe.some((x) => x.unread))
 const shownThreads = computed(() => (team.filter === 'unread' ? team.threads.filter((t) => team.unread.byThread[t.id]) : team.threads))
 // 대화 › 메일: the cards made from mail — one put away from Home is still here, and opens the same mail sheet (2026-11-23: Home is
@@ -480,6 +500,13 @@ function newThread() { inviting.value = false; picking.value = true; loadPeople(
 const start = (ids) => run('start', async () => { await team.startThread(ids); picking.value = false })
 function openInvite() { picking.value = false; settings.value = false; inviting.value = true; loadPeople() }
 const isGroup = computed(() => thread.value?.kind === 'group')
+// a project's room: its people are the project's — 「초대」 is the project's invitation, its name the project's
+const isProject = computed(() => isProjectRoom(thread.value))
+function inviteButton() {
+  if (isProject.value) return inviteToProject(thread.value.project)
+  if (inviting.value) inviting.value = false
+  else openInvite()
+}
 const doInvite = (ids) => run('invite', async () => {
   const t = thread.value
   if (!t) return
@@ -571,13 +598,31 @@ onBeforeUnmount(() => {
         </header>
         <!-- one list of conversations, and what to show of it -->
         <nav class="filt" role="tablist" aria-label="대화 거르기" data-test="msg-chips">
-          <button v-for="c in CHIPS" :key="c.id" class="press" role="tab" :aria-selected="team.filter === c.id" :class="{ on: team.filter === c.id }"
-            :data-test="`msg-chip-${c.id}`" @click="team.filter = c.id">{{ c.label }}<i v-if="c.id === 'unread' && team.unread.total" class="badge" data-test="msg-unread-count">{{ team.unread.total > 99 ? '99+' : team.unread.total }}</i><i
-              v-else-if="c.id === 'forme' && forMeUnread" class="ndot" data-test="msg-forme-dot" aria-label="새로 온 것이 있어요" /></button>
+          <button v-for="c in chips" :key="c.id" class="press" role="tab" :aria-selected="team.filter === c.id" :class="{ on: team.filter === c.id, proj: c.id === 'project' }"
+            :data-test="`msg-chip-${c.id}`" @click="c.id === 'project' ? pickProject() : (team.filter = c.id)">{{ c.label }}<i v-if="c.id === 'unread' && team.unread.total" class="badge" data-test="msg-unread-count">{{ team.unread.total > 99 ? '99+' : team.unread.total }}</i><i
+              v-else-if="c.id === 'forme' && forMeUnread" class="ndot" data-test="msg-forme-dot" aria-label="새로 온 것이 있어요" /><i
+              v-else-if="c.id === 'project' && proj?.room && team.unread.byThread[proj.room.id]" class="badge" data-test="msg-project-unread">{{ team.unread.byThread[proj.room.id] }}</i></button>
         </nav>
 
         <PeoplePicker v-if="picking" class="pick" :people="people" title="대화할 팀원 (여럿 고르면 그룹 대화)" confirm="대화 시작" empty="대화할 팀원이 없어요."
           :busy="busy === 'start'" @confirm="start" @cancel="picking = false" />
+
+        <!-- 프로젝트 대화방: the project on screen's group room (its people are the project's), or — while no one else is in it — the way to invite -->
+        <div v-else-if="team.filter === 'project' && projectId" class="items scroll" data-test="msg-project-tab" :data-project="projectId">
+          <template v-if="proj">
+            <button v-if="proj.room" class="th press" :class="{ on: proj.room.id === team.active }" data-test="msg-project-room" :data-room="proj.room.id" @click="team.openThread(proj.room.id)">
+              <PersonAvatar kind="group">{{ proj.room.members.length }}</PersonAvatar>
+              <span class="nm"><b data-no-i18n>{{ proj.room.title }}</b><small>{{ proj.room.members.map((m) => m.name).join(', ') }}</small></span>
+              <i v-if="team.unread.byThread[proj.room.id]" class="badge">{{ team.unread.byThread[proj.room.id] }}</i>
+            </button>
+            <p class="pnote" data-test="msg-project-says">이 프로젝트에 함께하는 사람들의 대화방이에요. 프로젝트에 사람이 들어오거나 나가면 대화방 참여자도 함께 바뀌어요.</p>
+            <div v-if="!proj.room" class="pempty" data-test="msg-project-empty">
+              <p>아직 이 프로젝트에 함께하는 사람이 없어요. 초대받은 사람이 수락하면 여기서 함께 이야기해요.</p>
+              <button class="tb press" data-test="msg-project-invite" @click="inviteToProject()"><Icon name="plus" :size="15" /> 사람 초대</button>
+            </div>
+          </template>
+          <p v-else class="empty shimmer-text">불러오는 중…</p>
+        </div>
 
         <!-- 메일: my mail cards (another source than the rooms) — the same mail sheet as from Home -->
         <div v-else-if="team.filter === 'mail'" class="items scroll" data-test="msg-mail-list">
@@ -605,8 +650,8 @@ onBeforeUnmount(() => {
         <!-- 전체 · 안 읽음: the rooms -->
         <div v-else class="items scroll" data-test="msg-room-list">
           <button v-for="t in shownThreads" :key="t.id" class="th press" :class="{ on: t.id === team.active }" @click="team.openThread(t.id)">
-            <PersonAvatar v-if="t.kind === 'group'" kind="group">{{ t.members.length }}</PersonAvatar><PersonAvatar v-else :id="otherOf(t)?.id" :name="otherOf(t)?.name || t.title" />
-            <span class="nm"><b>{{ titleOf(t) }}</b>
+            <PersonAvatar v-if="t.kind === 'group' || t.kind === 'project'" kind="group">{{ t.members.length }}</PersonAvatar><PersonAvatar v-else :id="otherOf(t)?.id" :name="otherOf(t)?.name || t.title" />
+            <span class="nm"><b><em v-if="t.kind === 'project'" class="ptag" data-test="msg-room-project-tag">프로젝트</em>{{ titleOf(t) }}</b>
               <small>{{ t.last ? `${t.last.mine && !['invite', 'rename'].includes(t.last.kind) ? '나: ' : ''}${t.last.kind === 'share' ? `산출물 ${t.last.files}개 공유${t.last.body ? ' · ' + t.last.body : ''}` : t.last.body}` : '새 대화' }}</small></span>
             <i v-if="team.unread.byThread[t.id]" class="badge">{{ team.unread.byThread[t.id] }}</i>
           </button>
@@ -618,13 +663,14 @@ onBeforeUnmount(() => {
         <template v-if="thread">
           <header class="thd" :class="{ grab: dockable }" data-test="msg-thread-head" @pointerdown="dragStart">
             <button class="back press" aria-label="목록" @click="team.active = null"><Icon name="back" :size="18" /></button>
-            <b>{{ titleOf(thread) }}</b><small data-test="msg-thread-members">{{ thread.members.map(memberLabel).join(', ') }}</small>
+            <em v-if="isProject" class="ptag hd-tag" data-test="msg-thread-project">프로젝트</em><b>{{ titleOf(thread) }}</b><small data-test="msg-thread-members">{{ thread.members.map(memberLabel).join(', ') }}</small>
             <button class="aitog press" :class="{ on: team.assistOn[thread.id] }" :title="team.assistOn[thread.id] ? '대화 중 에이전트가 도울 일을 찾으면 제안해요 (끄기)' : 'AI 제안이 꺼져 있어요 (켜기)'" @click="team.toggleAssist(thread.id)">AI 제안 {{ team.assistOn[thread.id] ? '켬' : '끔' }}</button>
             <button class="aitog meet press" :class="{ on: !!roomMeeting }" data-test="meeting-start" :disabled="mt.m?.roomId === thread.id" @click="mt.openLobby(thread.id, thread.title)">{{ roomMeeting ? `회의 참여 · ${roomMeeting.count}명` : '회의 시작' }}</button>
-            <!-- a group: invite teammates in · a 1:1: a new group with the two of us and the ones picked (the 1:1 stays private) -->
-            <button class="aitog grp press" :class="{ on: inviting }" :data-test="isGroup ? 'room-invite' : 'room-make-group'"
-              :title="isGroup ? '이 대화방에 팀원 초대' : '이 두 사람과 다른 팀원으로 새 단체방 만들기'" :aria-label="isGroup ? '초대' : '단체방 만들기'" @click="inviting ? (inviting = false) : openInvite()">
-              <Icon name="plus" :size="13" /><span class="lbl">{{ isGroup ? '초대' : '단체방 만들기' }}</span></button>
+            <!-- a group: invite teammates in · a 1:1: a new group with the two of us and the ones picked (the 1:1 stays private) · a project's
+                 room: the project's invitation (they join the room once they accept) -->
+            <button class="aitog grp press" :class="{ on: inviting }" :data-test="isProject ? 'room-project-invite' : isGroup ? 'room-invite' : 'room-make-group'"
+              :title="isProject ? '이 프로젝트에 사람 초대 — 초대를 수락하면 이 대화방에도 들어와요' : isGroup ? '이 대화방에 팀원 초대' : '이 두 사람과 다른 팀원으로 새 단체방 만들기'" :aria-label="isGroup || isProject ? '초대' : '단체방 만들기'" @click="inviteButton">
+              <Icon name="plus" :size="13" /><span class="lbl">{{ isGroup || isProject ? '초대' : '단체방 만들기' }}</span></button>
             <!-- 대화방 설정: the room's name (a group room) -->
             <button class="aitog gear press" :class="{ on: settings }" data-test="room-settings-open" title="대화방 설정" aria-label="대화방 설정" @click="openSettings">
               <Icon name="gear" :size="15" /></button>
@@ -642,7 +688,7 @@ onBeforeUnmount(() => {
           </div>
           <!-- 대화방 설정 over the conversation, like the invite sheet -->
           <div v-if="settings" class="invite" data-test="room-settings-sheet">
-            <RoomSettings :group="isGroup" :name="ownName" :auto="autoName" :busy="busy === 'rename'" @save="saveName" @cancel="settings = false" />
+            <RoomSettings :group="isGroup" :project="isProject" :name="ownName" :auto="autoName" :busy="busy === 'rename'" @save="saveName" @cancel="settings = false" />
           </div>
           <div ref="scroller" class="msgs scroll" @scroll.passive="rx = null">
             <RoomMessage v-for="m in list" :key="m.id" :m="m" :room="thread" :suggestions="sugOf(m.id)" />
@@ -740,6 +786,14 @@ onBeforeUnmount(() => {
 .filt button { flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 9999px; font-size: 13.5px; color: var(--text-secondary); background: var(--field-bg, rgba(127, 127, 127, .1)); white-space: nowrap; }
 .filt button.on { color: var(--text-primary-on, #fff); background: var(--ink, #1d1d1f); font-weight: 500; }
 .ndot { display: inline-block; flex: none; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #e5484d; }
+/* 프로젝트 대화방: its chip, the project's room and what it is */
+.filt button.proj:not(.on) { color: var(--text-primary); background: rgba(42, 120, 214, .12); }
+.pnote { margin: 8px 10px 0; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
+.pempty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 14px 10px 0; padding: 12px 14px; border-radius: 16px; background: var(--field-bg, rgba(127, 127, 127, .1)); }
+.pempty p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-primary); word-break: keep-all; overflow-wrap: anywhere; }
+.ptag { flex: none; display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; font-style: normal; font-size: 11px; font-weight: 600; line-height: 18px; vertical-align: 1px;
+  color: #2a78d6; background: rgba(42, 120, 214, .14); }
+.ptag.hd-tag { align-self: center; margin-right: 0; }
 /* 나에게 온 것: each item is its room's own bubble, with where it is over it */
 .flist { display: flex; flex-direction: column; gap: 14px; padding-top: 2px; }
 .fitem { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px; border-radius: 16px; transition: background .4s; }

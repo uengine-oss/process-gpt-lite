@@ -97,8 +97,10 @@ function dur(ms) {
 const host = (u) => String(u || '').replace(/^[a-z]+:\/\//i, '').replace(/^www\./, '').split(/[/?#]/)[0]
 const quote = (s) => (s ? L(`「${s}」`, `"${s}"`) : '')
 const join = (...parts) => parts.filter((p) => p !== '' && p != null && p !== false).join(' · ')
+// why the agent judged words a principle (server lib/projectPrinciple.js WHY)
+const PRINCIPLE_WHY = { asked: ['넣으라고 함', 'asked to'], standing: ['앞으로 늘 지킬 것', 'a standing rule'], recurring: ['되풀이할 뜻', 'meant to recur'] }
 // what covered an action of an agent's task (server lib/browser.js coveredBy): [ko, en]
-const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답에 따른 동작 확인', 'the confirm of what your answer did'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], look: ['보기만', 'only looking'] }
+const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답 · 승인한 동작의 확인', 'the confirm of what you picked or approved'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], habit: ['프로젝트의 브라우저 습관', "the project's browser habits"], look: ['보기만', 'only looking'] }
 // what it waited for (the card's own words: TaskCard.vue label)
 const NEED = {
   login: () => L('로그인 필요', 'sign-in needed'), blocked: () => L('로그인을 막음', 'sign-in blocked'), captcha: () => L('사람 확인 필요', 'human check needed'),
@@ -143,7 +145,11 @@ const LINES = {
     const look = (num(t.snap) || 0) + (num(t.shot) || 0)
     return join(L(`${d.n ?? '?'}번째 동작`, `Action ${d.n ?? '?'}`), `${d.tool || '?'}${d.url ? ` ${d.url}` : d.target ? ` '${d.target}'` : ''}`, d.host,
       look >= 1000 ? L(`화면 ${dur(look)}`, `screen ${dur(look)}`) : '', num(t.judge) >= 1000 ? L(`판단 ${dur(t.judge)}`, `judge ${dur(t.judge)}`) : '',
-      num(t.llm) != null ? L(`모델 ${dur(t.llm)}`, `model ${dur(t.llm)}`) : '', num(t.act) != null ? L(`동작 ${dur(t.act)}`, `act ${dur(t.act)}`) : '', d.out)
+      num(t.llm) != null ? L(`모델 ${dur(t.llm)}`, `model ${dur(t.llm)}`) : '', num(t.act) != null ? L(`동작 ${dur(t.act)}`, `act ${dur(t.act)}`) : '',
+      // (the effect gate's judgments of the action, inside its time — server lib/browser.js effectGate: on which model the first came, and
+      // whether the fast model stood in after the front model gave none)
+      d.gate && num(d.gate.ms) != null ? L(`동작 판정 ${dur(d.gate.ms)}`, `action check ${dur(d.gate.ms)}`) + (d.gate.model ? ` · ${d.gate.model}` : '')
+        + (d.gate.fallback ? L(' · 빠른 모델이 받침', ' · fast model stood in') : '') : '', d.out)
   },
   finish: (d) => join(L('답을 내고 마침', 'Finished with an answer'), num(d.n) != null ? L(`${d.n}번째 동작`, `action ${d.n}`) : ''),
   stall: (d) => join(L('움직임 없음', 'Nothing moving'), d.what, num(d.for_ms) != null ? L(`${dur(d.for_ms)} 동안`, `for ${dur(d.for_ms)}`) : ''),
@@ -172,6 +178,7 @@ const LINES = {
   // declined_before: they declined this action before on a card of this task, so it was not asked)
   effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(),
     Array.isArray(d.unread_why) && d.unread_why.length ? `(${d.unread_why.join(', ')})` : '', d.asked_again ? L('한 번 더 물음', 'asked again') : '',
+    d.judge_model ? `${d.judge_model}${num(d.judge_ms) != null ? ` ${dur(d.judge_ms)}` : ''}` : '', d.judge_fallback ? L('빠른 모델이 받침', 'fast model stood in') : '',
     d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') : '',
     d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · 합 ${num(d.covered_p)}` : ''), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · together ${num(d.covered_p)}` : ''))
       : d.intent ? L(`요청 범위 판정: ${d.intent} ${num(d.intent_p) ?? ''}`.trim(), `request check: ${d.intent} ${num(d.intent_p) ?? ''}`.trim()) : d.intent_unread ? L('요청 범위 판정을 받지 못함', 'no request check came') : '',
@@ -189,7 +196,20 @@ const LINES = {
     L('에이전트가 다시 부름', 'the agent calls again')),
   // the room's judge on a project room's message (server lib/agent.js — lib/roomRules.js readRoom): which way it went
   'agent:room': (d) => join(L(`방 판정 · ${d.pick || '?'}`, `Room reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
-    d.rule ? L('규칙 있음', 'has a rule') : L('규칙 없음', 'no rule'), d.via, num(d.ms) != null ? dur(d.ms) : ''),
+    d.rule ? L('규칙 있음', 'has a rule') : L('규칙 없음', 'no rule'), d.doc ? L('연 문서 있음', 'a document open') : '',
+    num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : '', d.via, num(d.ms) != null ? dur(d.ms) : ''),
+  // the agent put the person's words into the project's principles while it worked (server lib/projectPrinciple.js — 2026-12-06): why it judged
+  // them a principle, where they went, and whether they were there already or the list was full
+  // (member: a turn of someone the owner invited — not put in, only the owner changes the principles)
+  'agent:principle': (d) => join(d.member ? L(`원칙에 넣지 않음(함께하는 사람의 턴) · ${PRINCIPLE_WHY[d.why]?.[0] || d.why || '?'}`, `Not added (a member's turn) · ${PRINCIPLE_WHY[d.why]?.[1] || d.why || '?'}`)
+    : L(`원칙에 넣음 · ${PRINCIPLE_WHY[d.why]?.[0] || d.why || '?'}`, `Added to the principles · ${PRINCIPLE_WHY[d.why]?.[1] || d.why || '?'}`),
+    d.to === 'decisions' ? L('정한 것', 'decided') : L('지킬 것', 'keep to'), d.full ? L('가득 참', 'list full') : d.already ? L('이미 있음', 'already there') : ''),
+  'agent:principle_apply_offered': (d) => join(L('원칙만 넣은 턴 · 「지금 반영하기」를 둠', 'A principle only · offered "Apply now"'), d.doc ? L('연 문서 있음', 'a document open') : '',
+    num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : ''),
+  // (rows written before 2026-12-06) words kept for the project's work: did they ask for work now too? — now: the work went on; keep · unsure: the chip
+  'agent:room_now': (d) => join(L(`지금 할 일 판정 · ${d.pick || '?'}`, `Work-now reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
+    d.pick === 'now' ? L('원칙에 넣고 일을 이어 감', 'kept as a principle, work goes on') : L('원칙에만 넣음', 'kept as a principle only'),
+    d.doc ? L('연 문서 있음', 'a document open') : '', num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : '', d.via, num(d.ms) != null ? dur(d.ms) : ''),
   'mcp:call': (d) => join(L(`도구 ${d.tool || '?'}`, `Tool ${d.tool || '?'}`), dur(d.ms), d.state, d.error ? L(`오류: ${d.error}`, `error: ${d.error}`) : ''),
   'mcp:refused_token': (d) => join(L('로그인 토큰 거절', 'Sign-in token refused'), expiry(d.left_s), d.handed ? L('건네받은 토큰', 'handed token') : '', d.path),
   'mcp:handed_token': (d) => join(L('건네받은 로그인 토큰 사용', 'Used a handed sign-in token'), expiry(d.left_s), d.path),

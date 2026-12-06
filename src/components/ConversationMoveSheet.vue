@@ -37,7 +37,8 @@ const projects = computed(() => {
   return w ? all.filter((p) => String(p.title || '').toLowerCase().includes(w)) : all
 })
 const notice = computed(() => (picked.value ? moveNotice({ count: count.value, project: picked.value.title }) : ''))
-const membersSay = computed(() => (picked.value && members.value.length ? membersLine({ folder: picked.value.folder?.name, members: members.value }) : ''))
+const shared = ref(false)       // the project is shared with people who read its room (they see the conversation's earlier lines too)
+const membersSay = computed(() => (picked.value && members.value.length ? membersLine({ folder: picked.value.folder?.name, members: members.value, shared: shared.value }) : ''))
 const canGo = computed(() => !!picked.value && !busy.value && (!members.value.length || membersOk.value))
 
 async function load() {
@@ -63,6 +64,7 @@ function pick(p) {
   if (!p.writable) return
   picked.value = p
   members.value = p.members || []
+  shared.value = !!p.shared
   membersOk.value = false
   err.value = ''
   step.value = 'confirm'
@@ -85,7 +87,7 @@ async function move() {
     go({ project: r.project, topic: r.topic || id }, movedNotice(r.project.title))
   } catch (e) {
     // members came meanwhile (or the list was old): they are said, and the box must be ticked
-    if (e.code === 'confirm_members') { await load(); const p = data.value?.projects?.find((x) => x.id === picked.value.id); members.value = p?.members || members.value; membersOk.value = false }
+    if (e.code === 'confirm_members') { await load(); const p = data.value?.projects?.find((x) => x.id === picked.value.id); members.value = p?.members || members.value; shared.value = !!(p?.shared ?? shared.value); membersOk.value = false }
     // moved elsewhere meanwhile (another screen): the page follows it there (PR #125 review 10)
     if (e.code === 'moved' && e.place?.project?.id) { leaving = true; close(); go(e.place, followedNotice(e.place.project.title)); return }
     err.value = e.message

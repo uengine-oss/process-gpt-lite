@@ -105,9 +105,17 @@ const cols = (n) => { let s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26))
 async function captureOffice(jwt, open) {
   return withClient(jwt, async (c) => {
     const docs = (await callText(c, 'office_live_documents', {}))?.documents || []
-    const d = [...docs].reverse().find((x) => x.file_name === open.file) || docs.at(-1)
+    // (the opening the message came from first — the same file open on a PC and a phone is two sessions)
+    const d = (open.opening && docs.find((x) => x.opening === open.opening)) || [...docs].reverse().find((x) => x.file_name === open.file) || docs.at(-1)
     if (!d) return null
     const read = await callText(c, 'office_live_read', { session_id: d.session_id })
+    if (d.editor === 'markdown') {
+      // the outline, then every block as markdown (office-host page-live.mjs markdownLiveBridge — the op guide left out)
+      const n = Number(read?.blocks) || 0
+      const md = n ? await callText(c, 'office_live_read', { session_id: d.session_id, from_block: 0, to_block: n - 1 }) : null
+      const text = String(md?.text || read?.text || '')
+      return { kind: 'doc', editor: 'markdown', text, length: text.length, tables: (text.match(/^\d+ \| table \|/gm) || []).length, blocks: n, links: (text.match(/\]\(/g) || []).length }
+    }
     if (d.editor === 'sheets') {
       const range = /([A-Z]+)(\d+):([A-Z]+)(\d+)/.exec(read?.summary?.loadedRange || read?.loadedRange || JSON.stringify(read).match(/"loadedRange":"([^"]+)"/)?.[1] || '')
       const lastCol = range ? range[3].split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1 : 5

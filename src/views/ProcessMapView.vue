@@ -53,6 +53,7 @@ import OntoOpinions from '../components/ontology/OntoOpinions.vue'
 import { visibleGraph, eventGraph, flowView, edgeId, procsOf, inProc, isSimple, isSaid, withoutSimple } from '../components/ontology/mapView.js'
 import { BAND, dateKo, dateTimeKo, ymd, taskName } from '../components/ontology/fmt.js'
 import { materialRequest, classicNote } from '../components/ontology/formal.js'
+import { readSeen, markSeen, isNew as isNewProc } from '../components/ontology/fresh.js'
 import { useApp } from '../stores/app.js'
 import { api } from '../api.js'
 import { narrow } from '../viewport.js'
@@ -97,8 +98,32 @@ const openRoutines = computed(() => app.instances.filter((i) => i.status !== 'CO
 const routinesMine = computed(() => app.instances.filter((i) => i.status !== 'COMPLETED' && i.needs_me).length)
 // 흐름(건이 많은 것부터) 다음에 루틴
 const routineOf = (b) => b?.kind === 'routine'
+// 「새로 발견」(2026-12-04): a process that reached 제안 in the last two weeks (the map's `fresh`) and that this person has not opened —
+// kept on this device per account (components/ontology/fresh.js). seen: opened before this visit + chips pressed now; seenAtLoad: before
+// this visit only (the order). A past map (시점) has no 「새로」.
+// The list is the account's: read once the account is known (the page may open before /me answers — then nothing is read or written
+// under a stand-in name; what was opened meanwhile is written to the account's list when it is known)
+const seen = ref(new Set())
+const seenAtLoad = ref(new Set())
+let seenFor = null // the account whose list was read
+const seenLater = new Set() // opened before the account was known
+const seenStore = () => { try { return localStorage } catch { return null } }
+function readSeenOf(uid) {
+  if (!uid || seenFor === String(uid)) return
+  const pressed = [...seen.value].filter((k) => !seenAtLoad.value.has(k))
+  seenFor = String(uid)
+  const stored = readSeen(seenStore(), uid)
+  seenAtLoad.value = new Set(stored)
+  seen.value = new Set([...stored, ...pressed])
+  const later = [...seenLater, ...pressed]
+  seenLater.clear()
+  if (later.length) markSeen(seenStore(), uid, later)
+}
+const newAtLoad = (b) => (!at.value && isNewProc(b, seenAtLoad.value) ? 1 : 0)
+const isNewP = (b) => !at.value && isNewProc(b, seen.value)
 // (processes made by words come first among the flows — they have no cases yet, and they are what a person just drew)
-const processes = computed(() => [...(map.value?.processes || [])].sort((a, b) => routineOf(a) - routineOf(b) || (!!b.said - !!a.said) || b.cases - a.cases || String(a.name || '').localeCompare(String(b.name || ''))))
+// (the 「새로 발견」 ones — new to this person when the map opened — come first of all the flows; pressing one does not move it)
+const processes = computed(() => [...(map.value?.processes || [])].sort((a, b) => routineOf(a) - routineOf(b) || (newAtLoad(b) - newAtLoad(a)) || (!!b.said - !!a.said) || b.cases - a.cases || String(a.name || '').localeCompare(String(b.name || ''))))
 const proc = computed(() => processes.value.find((b) => b.key === procKey.value) || null)
 const isRoutine = computed(() => routineOf(proc.value))
 // 루틴에는 다음 일(NEXT)이 없고 사건 → 일뿐이라 늘 사건으로 본다
@@ -116,6 +141,9 @@ const flowMode = ref('refined') // 'refined' | 'found'
 const canFlow = computed(() => !!(procKey.value && map.value?.refined?.[procKey.value] && !isSaid(proc.value)))
 const view = computed(() => (eventsShown.value ? eventGraph : visibleGraph)(shownMap.value, { proc: procKey.value, mode: mode.value, flow: flowMode.value }))
 const bandName = (b) => (b?.band === 'said' ? '말로 정함' : BAND[b?.band] || b?.bandName)
+const newList = computed(() => processes.value.filter(isNewP))
+// 「새로 발견 N」: the first new one (pressing marks it opened, so the next press goes to the next)
+function openNew() { const b = newList.value[0]; if (b) pickProc(b.key) }
 // 회사 전체 건 수: 지금은 meta 의 건 수(어느 흐름에도 들지 않은 건까지), 지난 시점에는 흐름들의 합(루틴은 건이 아니다)
 const flowCases = computed(() => processes.value.filter((b) => !routineOf(b)).reduce((a, b) => a + (b.cases || 0), 0))
 const allCases = computed(() => (at.value ? flowCases.value || meta.value?.cases : meta.value?.cases || flowCases.value) || 0)
@@ -144,6 +172,7 @@ const sourceParts = computed(() => {
   const parts = [`메일 이력 ${n(s.mail_history)}건`, `채팅 핸드오버 ${n(s.chat_handover)}건`]
   if (s.agent_delegation) parts.push(`에이전트 위임 ${n(s.agent_delegation)}건`)
   if (s.todolist) parts.push(`실행 기록 ${n(s.todolist)}건`)
+  if (s.project) parts.push(`프로젝트 ${n(s.project)}건`)
   parts.push(`건 ${n(m.cases)}개`)
   if (m.built_at) parts.push(`마지막 계산 ${dateTimeKo(m.built_at)}`)
   return parts
@@ -186,6 +215,7 @@ async function loadMap() {
   map.value = m
   if (!m.tasks.length && !at.value) { phase.value = 'empty'; return }
   phase.value = 'map'
+  readSeenOf(app.me?.user?.id)
   if (procKey.value && !m.processes.some((b) => b.key === procKey.value)) procKey.value = ''
   // the summary card links a proc (?proc=…, older links ?bundle=…); otherwise the one with the most cases
   if (!picked && m.processes.length) {
@@ -307,7 +337,19 @@ watch(procKey, (k) => {
   delete query.bundle
   router.replace({ query }).catch(() => {})
 })
-function pickProc(k) { procKey.value = k; sel.value = null; newMode.value = false }
+function pickProc(k) {
+  procKey.value = k; sel.value = null; newMode.value = false
+  if (k && !seen.value.has(k) && processes.value.some((b) => b.key === k && b.fresh)) seen.value = new Set([...seen.value, k])
+}
+// a fresh process shown on the map (pressed, linked to, or the one the map opens with) is opened — the next visit has no badge
+watch([procKey, map], ([k]) => {
+  if (!k || at.value || !map.value?.processes?.some((b) => b.key === k && b.fresh)) return
+  const uid = app.me?.user?.id
+  if (!uid || seenFor !== String(uid)) { seenLater.add(k); return }
+  markSeen(seenStore(), uid, [k])
+})
+// the account became known (or changed) after the map opened: its own list
+watch(() => app.me?.user?.id, (uid) => { if (map.value) readSeenOf(uid) })
 // 일 패널의 「프로세스」에서: 그 프로세스로 옮기고 그 일은 계속 고른 채로
 function openProc(k) { const id = sel.value?.kind === 'task' ? sel.value.id : null; pickProc(k); if (id) sel.value = { kind: 'task', id } }
 const closeSide = () => {
@@ -809,9 +851,15 @@ onBeforeUnmount(() => {
         <div class="ttl">
           <h1>회사 프로세스 지도</h1>
           <!-- the 「프로세스」 tab (once 루틴) lands here; its list — Lite's cases and the classic ones — is one step away -->
-          <router-link class="rtn press" to="/routines" data-testid="onto-routines-link">
-            진행 중인 프로세스 {{ openRoutines }}<b v-if="routinesMine" class="rmine" :title="`내 입력이 필요한 프로세스 ${routinesMine}개`">{{ routinesMine }}</b> ›
-          </router-link>
+          <div class="ttlrow">
+            <router-link class="rtn press" to="/routines" data-testid="onto-routines-link">
+              진행 중인 프로세스 {{ openRoutines }}<b v-if="routinesMine" class="rmine" :title="`내 입력이 필요한 프로세스 ${routinesMine}개`">{{ routinesMine }}</b> ›
+            </router-link>
+            <!-- 새로 발견: 최근 2주 안에 제안이 된 프로세스 중 아직 열어 보지 않은 것 -->
+            <button v-if="phase === 'map' && newList.length" class="newfound press" title="최근 2주 안에 새로 찾은 프로세스 — 눌러서 하나씩 열어 봐요" data-testid="onto-new-found" :data-count="newList.length" @click="openNew">
+              <b class="newdot" aria-hidden="true" />새로 발견 {{ newList.length }} ›
+            </button>
+          </div>
           <span v-if="phase === 'map'" class="src"><template v-for="(x, i) in sourceParts" :key="i"><i v-if="i"> · </i><span>{{ x }}</span></template></span>
         </div>
         <span class="sp" />
@@ -914,6 +962,7 @@ onBeforeUnmount(() => {
           </button>
           <button v-for="b in flowProcs" :key="b.key" class="bchip press" :class="{ on: procKey === b.key, routine: b.kind === 'routine' }" :title="b.summary" data-testid="onto-proc-chip" :data-kind="b.kind || 'flow'" @click="pickProc(b.key)">
             {{ b.name }}
+            <b v-if="isNewP(b)" class="newb" data-testid="onto-proc-new">새로 발견</b>
             <template v-if="b.kind === 'routine'"><span class="band routine">루틴</span> <small>{{ b.role }}</small></template>
             <template v-else><span class="band" :class="b.band" :data-band="b.band">{{ bandName(b) }}</span> <small>건 {{ n(b.cases) }}</small></template>
             <!-- 의견: 엇갈린 것(해소 필요)은 눈에 띄게, 남은 의견 수는 조용히 -->
@@ -941,7 +990,7 @@ onBeforeUnmount(() => {
         <p class="snote">일이 하나뿐인 프로세스예요. 같은 일이 되풀이될 뿐 앞뒤 흐름이 없어서 목록과 전체 지도에서 따로 모았어요.</p>
         <div class="sgrid">
           <button v-for="b in simpleProcs" :key="b.key" class="sitem press" :class="{ on: procKey === b.key }" data-testid="onto-simple-item" @click="pickProc(b.key); simpleOpen = false">
-            <b>{{ b.name }}</b><small><span class="band" :class="b.band">{{ BAND[b.band] || b.bandName }}</span> 건 {{ n(b.cases) }}</small>
+            <b>{{ b.name }} <i v-if="isNewP(b)" class="newb" data-testid="onto-proc-new">새로 발견</i></b><small><span class="band" :class="b.band">{{ BAND[b.band] || b.bandName }}</span> 건 {{ n(b.cases) }}</small>
           </button>
         </div>
       </div>
@@ -1277,6 +1326,17 @@ h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
   color: var(--text-primary); background: color-mix(in srgb, #2f9e6e 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #2f9e6e 45%, transparent); }
 /* 프로세스 칩: 말로 정함 · 의견 · 해소 필요 · 새 프로세스 */
 .band.said { background: color-mix(in srgb, #17979a 22%, transparent); color: #17979a; }
+/* 프로젝트에서 보낸 제안 · 새로 발견 */
+.band.project { background: color-mix(in srgb, #3b6fd8 20%, transparent); color: #3b6fd8; }
+.ttlrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.newfound { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 11px 0 9px; border: 0; border-radius: 9999px; font: inherit; font-size: 13px; font-weight: 600;
+  background: #d9542f; color: #fff; cursor: pointer; box-shadow: 0 1px 4px color-mix(in srgb, #d9542f 35%, transparent); }
+.newfound:hover { background: #c4482a; }
+.newdot { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+/* 출처 한 줄: 조각 가운데서 줄을 바꾸지 않는다(「프 / 로젝트 6건」) */
+.src > span { white-space: nowrap; }
+.newb { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 9999px; background: #e0613f; color: #fff; letter-spacing: -0.01em; }
+.bchip.on .newb { background: #e0613f; color: #fff; }
 .bchip .ocnt { font-size: 11.5px; color: var(--text-tertiary); }
 .ocf, .hcf { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background: #e8590c; color: #fff; }
 .hcf { margin-left: 2px; }

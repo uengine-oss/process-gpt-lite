@@ -4,6 +4,83 @@
 
 ---
 
+## 2026-12-06 — 일을 시키면 일부터 · 원칙에 넣을지는 일하는 에이전트가 그 턴에서 도구로
+
+스펙:
+- `room-rules`
+  - 바꿈: 「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말은 규칙을 덮어쓰지 않는다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」
+  - 새로: 「원칙에 넣을지는 일하는 에이전트가 그 턴에서 판단한다」
+  - 없앰: 「계획에 넣는 말이 지금 할 일도 시키면 …」
+- `turn-plan`: 「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」
+- `project-room`: 「대화가 이어지며 계획이 고쳐진다」
+
+ADR `openspec/changes/rules-only-when-meant/design.md`. 카탈로그 `e2e/README.md` §134.
+
+### 무엇을 왜
+
+2026-12-06 09:56, 운영 휴대폰에서 일어났다.
+
+- 프로젝트 방에서 「메일 속 영상과 설명서를 바탕으로 가르치려면 반영하려고 그래」라고 보냈다. 「원칙에 넣었어요」 칩만 남고 멈췄다. 「진행해」라고 다시 말하자 일을 시작했다.
+- 12-05 의 두 번째 판정(`readNow`)은 열린 문서나 결과물이 있을 때를 위한 것이었다. 대상이 없는 휴대폰의 일은 `keep` 으로 읽었다. `keep` · `unsure` 면 칩에서 끝나는 구조(12-05 결정 4)도 그대로였다.
+- 사용자: 「원칙에 반영하는 작업과 실제 그 업무를 수행하는 거는 또 다른 거지 … 원턴 한 번 턴에서 AI가 에이전트가 일을 하면서 판단하면 될 거야」.
+
+### 바꾼 것
+
+- `lib/agent.js` `handleTurn`:
+  - 「계획에 넣기」 갈래는 턴을 끝내지 않는다.
+  - 브라우저 작업이 이 방에 있거나(`toTask`), 규칙과 링크 · 파일이 함께 있으면(`toRule`) 고치기 전처럼 앞단이 원칙에 넣는다(`addFromMessage`).
+  - 그 밖은 `pick = 'other'` 로 에이전트에게 간다.
+  - `store.roomPlan` 이면 습관 판정을 건너뛴다.
+- `lib/projectPrinciple.js`(새):
+  - 도구 `project_principle_add {text, to, why, replaces?}`. 설명은 스킬 `project-plan` `prompts/tool.md` · `tool-en.md` 다.
+  - 서명한 제안(`pp1.` HMAC — 사람 · 회사 · 한 시간 · `jti`)을 만들고 검증한다.
+  - `onlyPrinciple` · `applyNote` 를 둔다.
+- `mcp/team.js`: `pgpt-team` 의 도구에 더한다(이미 모든 회사의 공통 도구 목록에 있음).
+- `lib/agent.js` `delegate`:
+  - `tool_end` 의 제안을 검증하고, 그 턴의 방에 `PN.addPrinciple` 로 넣는다(`principleHere` — 프로젝트 방 · 사람의 말 · 주인).
+  - 칩은 답보다 먼저 선다.
+  - 원칙만 넣은 턴에 대상이 있으면 `offerApply` 로 단추를 단다. 누른 턴(`store.applying`)은 다시 단추를 달지 않는다.
+  - 진행 줄에 「원칙에 넣는 중」을 보이고, 작업 기록에 `principle` · `principle_apply_offered` 를 남긴다.
+  - 함께 쓰는 프로젝트(#216)에서 함께하는 사람의 턴에서 부른 도구는 넣지 않는다. 방에 「원칙은 프로젝트 주인만 바꿀 수 있어요. 이번 말은 원칙에 넣지 않았어요.」를 한 번 남기고, 작업 기록 `principle` 행에 `member` 를 남긴다(`RW-I-06`).
+- `lib/projectNote.js`:
+  - `addPrinciple`(`replaces` 로 한 항목 바꾸기)과 `putItem` 을 둔다.
+  - `afterTurn` 은 `AFTER_TURN_KEEPS` 로 지킬 것 · 정한 것을 그대로 둔다.
+  - `roomTexts` 에서 `now` 를 뺐다.
+- `lib/roomRules.js`: `readNow` · `nowPick` · `nowState` 를 없앴다.
+- 스킬: `rules.json` 의 `room.now` 를 없애고, `room.options` 의 `plan` · `other` 글을 고쳤다.
+- `index.js`: `/note/apply` 가 `applying` · `context`(`applyNote`)를 넘긴다.
+
+### 남은 것
+
+- 운영에서 지켜볼 것:
+  - 에이전트가 원칙 도구를 부르는 분포(작업 기록 `principle` 의 `why`)
+  - 「되돌리기」를 누른 비율
+  - 「진행해」처럼 다시 시킨 말
+- 실제 모델은 개발 게이트웨이로만 쟀다(`server/test/rules-only-when-meant.live.mjs` → `openspec/specs/room-rules/e2e/results/rules-only-when-meant-live-1206.txt`).
+- 원칙만 말한 메시지는 칩까지 에이전트 한 턴(실제 모델 4~8초)이 걸린다.
+
+## 2026-12-05 — 문서를 띄워 둔 채 시킨 말은 원칙에서 끝나지 않는다 · 방 판정이 열어 둔 문서와 최근 결과물을 읽는다 · 「지금 반영하기」
+
+스펙: `room-rules`(「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말은 규칙을 덮어쓰지 않는다」 · 「계획에 넣는 말이 지금 할 일도 시키면 원칙에 넣고 그 일을 한다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」), `turn-plan`(「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」). ADR `openspec/changes/open-doc-request-is-task/design.md`. 카탈로그 `e2e/README.md` §127.
+
+### 무엇을 왜
+
+녹화(2026-12-05 20:08, 42초): 방금 만든 실라버스 문서를 편집기에 띄워 둔 채 「각 실라버스에서 … 장비가 필수인 영역을 표시해줘」 → 「원칙에 넣었어요」 칩만 남고 멈춤, 「작업해」라고 다시 말해야 일을 함. 원인은 두 가지다. 방 판정은 열어 둔 문서도 방금 올라온 결과물도 읽지 않아 이 말을 「앞으로 지킬 조건」으로 읽었다. 그리고 「계획에 넣기」 갈래는 링크 · 파일 · 질문의 답 · 브라우저 작업이 없으면 턴을 칩에서 끝냈다.
+
+### 바꾼 것
+
+- `lib/roomRules.js`: `roomState` 에 `docLine`(화면이 보낸 열린 문서 — 이름 · 편집기) · `outputsLine`(최근 결과물 세 개 — 이름 · 종류 · 만든 곳 · 언제) 줄. 없으면 줄도 없다(전과 같은 상태). 이름은 `roomOutputs.clean` 으로 다듬는다. 새 `readNow`(질문 `room.now`, 보기 now · keep, `NOW_BAR` 0.7, 실패 → unsure).
+- `lib/roomOutputs.js`: `judgeOutputs` — 에이전트의 「[이 방의 최근 결과물]」과 같은 `roomFiles`, 세 개.
+- `lib/agent.js`: 결과물을 계획 · 규칙과 나란히 읽어 방 판정에 넘긴다. 「계획에 넣기」 갈래에서 이어 갈 곳이 없으면 `addFromMessage` 와 `readNow` 를 함께 — `now` 면 `pick = 'other'`(규칙 실행 아님), 아니면 칩에서 끝나고 대상이 있으면 `offerApply`. 작업 기록 `room` 행에 `doc` · `outputs`, 새 행 `room_now`.
+- `lib/projectNote.js`: `roomTexts` 가 질문 · 보기를 키마다 기본 판으로 채운다(옛 회사 판에도 `room.now`). `offerApply` · `claimApply`(조건부 갱신 한 번 — 409 · 404) · `releaseApply`.
+- `index.js`: `POST /api/threads/:id/note/apply` — 차지한 뒤 `runTurn({again: true, fresh: true, openDoc})`(누를 때 열린 문서, 없으면 그때의 문서), 시작 실패 → 단추를 되살림. `onceTurn` 은 먼저 브라우저 작업에 말을 건네므로 쓰지 않았다.
+- 화면: `Message.vue` 원칙 칩에 「지금 반영하기」 · 「반영을 시작했어요」, `stores/app.js` `applyPlan`(`send()` 는 그대로 — `open-doc-live-edit-selection` 과 겹치지 않게), `RunJournal.vue` 두 줄.
+
+### 남은 것
+
+- 운영 판정 서버(`PRO_JUDGE_URL`)로의 `room.now` 분포 — 이번엔 개발 게이트웨이의 빠른 모델로만 쟀다(`server/test/open-doc-request.live.mjs`, 3회씩: 녹화 문장 방 판정 other 0.72 → 열린 문서 · 결과물과 함께 0.95, now 0.92~0.95, 지킬 것만 셋 keep 0.82~0.95, 11-25 문장은 결과물이 있어도 plan 0.82 — `openspec/specs/room-rules/e2e/results/open-doc-request-live-1205.txt`). 배포 뒤 작업 기록 `room_now` 로 본다.
+- 「반영을 시작했어요」로 바뀐 뒤 턴이 돌기 전에 서버가 죽으면 단추가 눌린 채로 남는다(모든 턴과 같은 한계).
+
 ## 2026-12-02 — 규칙의 말로 브라우저 작업의 사이트를 정한다 · 사이트 읽기의 기다림 · 사람의 말이 시킨 동작은 묻지 않는다
 
 스펙: `agent-browser`(「에이전트가 시작한 작업은 사람이 말한 사이트를 정해 둔다」 · 「… 결제 · 보내기 · 되돌릴 수 없는 일만 사람의 승인 카드를 거친다」), `room-rules`(「규칙의 말은 에이전트가 시작한 브라우저 작업에서도 그 사람의 말로 센다」). 카탈로그 `e2e/README.md` 100절.

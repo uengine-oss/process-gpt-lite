@@ -299,7 +299,7 @@ onMounted(async () => {
             </div>
             <div class="cases">
               <div v-for="c in s.proposal.cases" :key="c.case_id" class="case glass">
-                <div class="ch"><b>{{ c.customer }}</b><span class="when">{{ fmt(c.created_at) }}</span></div>
+                <div class="ch"><b>{{ c.customer || '고객' }}</b><span class="when">{{ fmt(c.created_at) }}</span></div>
                 <small class="subj">{{ c.subject }}</small>
                 <div class="trail">
                   <span v-for="(e, k) in c.steps" :key="k" class="dot" :class="{ agent: e.agent }" :title="`${e.activity} · ${e.who}`">{{ e.activity.split(' ')[0] }}</span>
@@ -313,7 +313,7 @@ onMounted(async () => {
             <h2>실제 처리 사례 <small>메일 한 통이 한 사례예요</small></h2>
             <div class="cases">
               <div v-for="c in s.cases" :key="c.case_id" class="case glass">
-                <div class="ch"><b>{{ c.customer }}</b><span class="when">{{ fmt(c.created_at) }} · {{ c.minutes >= 60 ? `${Math.round(c.minutes / 6) / 10}시간` : `${c.minutes}분` }}</span><span v-if="c.demo" class="demo">예시 데이터</span></div>
+                <div class="ch"><b>{{ c.customer || '고객' }}</b><span class="when">{{ fmt(c.created_at) }} · {{ c.minutes >= 60 ? `${Math.round(c.minutes / 6) / 10}시간` : `${c.minutes}분` }}</span><span v-if="c.demo" class="demo">예시 데이터</span></div>
                 <small class="subj">{{ c.subject }}</small>
                 <div class="trail">
                   <span v-for="(e, k) in c.steps" :key="k" class="dot" :class="{ agent: e.agent }" :title="`${e.activity} · ${e.who}`">{{ e.activity.split(' ')[0] }}</span>

@@ -1,72 +1,25 @@
-# 아키텍처 결정 기록(ADR)
+# 아키텍처 결정 기록(ADR) 목록
 
-구현하면서 정한 아키텍처 결정을 OpenSpec 형식으로 남긴다. 스펙(`openspec/specs/`)은 시스템이 외부에 보장하는 동작을 적는다. 설계 노트(`docs/<기능>/design.md`)는 날짜별로 바뀐 내용을 적는다. ADR은 그 사이에서 구조에 관한 결정 하나를 기록하고, 그 결정을 바꾸기 전까지 그대로 둔다.
+이 저장소의 아키텍처 결정 기록은 OpenSpec 변경의 설계 문서다(2026-12-04부터). 각 변경의 `design.md`가 그 변경의 ADR이며, 아카이브한 뒤에는 `openspec/changes/archive/YYYY-MM-DD-<변경>/design.md`로 남는다. 이 폴더에는 목록만 둔다.
 
-## 언제 쓰나
+- 작성 방법 · 절 구성 · 그림(Mermaid 구조 · 흐름 · 배포): 스키마 `openspec/schemas/spec-driven-lite`(`openspec instructions design`으로 확인한다)
+- 작성 시점 · 본문 규칙: `openspec/config.yaml`의 「아키텍처 결정 기록」 · `rules.design`
+- 변경을 아카이브하는 PR에서 아래 표에 한 줄을 추가한다. 결정을 바꾸면 새 변경을 만들고, 기존 줄의 상태만 바꾼다.
 
-기능을 구현하거나 문제를 고친 PR 안에서 쓴다. 다음 가운데 하나라도 바뀌었으면 쓴다(SHALL):
-
-- 상태를 어디에 두는가(메모리 · 데이터베이스 · 저장소 · 캐시), 누가 그것을 소유하는가
-- 어느 서비스 · 파드 · 기기(서버 · 내 PC)가 일을 하는가, 그 사이에서 무엇이 오가는가
-- 권한과 보안의 경계(누구의 계정으로 · 어디까지 · 무엇을 묻는가)
-- 외부 서비스 · 모델을 고르는 방법, 그것이 실패했을 때의 동작
-- 여러 사용자 · 여러 대일 때의 동작(상한 · 줄 · 임대 · 파드 장애 · 늘고 줄 때)
-
-문구 수정, 화면 배치 변경, 시험 추가만 한 PR에는 쓰지 않는다.
-
-## 형식
-
-파일 이름은 `openspec/adr/YYYY-MM-DD-<짧은-영문-이름>.md`이다. 날짜는 결정한 날이다. 번호를 따로 매기지 않는다. 여러 브랜치가 동시에 ADR을 써도 겹치지 않게 하려는 것이다.
-
-본문은 OpenSpec 변경의 `design.md`(Context · Goals / Non-Goals · Decisions · Risks / Trade-offs)를 따른다. 그 위에 ADR 머리말을 둔다. 아래 「견본」을 복사해서 쓴다.
-
-- 한국어로 쓴다. `openspec/config.yaml`의 design 규칙을 따른다. 먼저 결정과 트레이드오프를 적는다. 파일 경로와 모듈 이름은 「검토 대상」으로만 최소한으로 쓴다. 함수 목록은 쓰지 않는다.
-- 「고르지 않은 안」을 적는다. 그 안을 고르지 않은 까닭은 측정 결과나 사례로 적는다.
-- 「여러 사용자 · 여러 대일 때」 절을 둔다(설계 원칙, `openspec/config.yaml`). 지금 한 대로만 운영하는 부분은 그 사실과 늘릴 때 바뀌는 점을 적는다.
-- 상태는 `제안` · `채택` · `대체됨(→ 새 ADR)` · `폐기` 가운데 하나다. 결정을 바꿀 때는 옛 ADR을 고쳐 쓰지 않는다. 새 ADR을 쓰고, 옛 ADR의 상태만 `대체됨`으로 바꾼다.
-- 결정 기록(`process-gpt` 저장소 `docs/decisions/YYYY-MM.md`의 D-MMDD-NN), 스펙, 설계 노트, PR을 머리말에 연결한다.
-
-작업 보드는 PR에서 바꾼 `openspec/adr/*.md`를 찾아 시트의 「스펙」 칸에 「ADR · …」 링크로 넣는다. 대시보드의 자세히 보기에서는 「ADR」 줄에 표시된다.
-
-## 견본
-
-```markdown
-# ADR: <한 줄 결정>
-
-- 상태: 채택 · YYYY-MM-DD
-- 결정 기록: D-MMDD-NN
-- 스펙: `openspec/specs/<능력>` 「<요구사항 제목>」
-- 설계 노트: `docs/<기능>/design.md` (YYYY-MM-DD 절)
-- PR: uengine-oss/process-gpt-lite#NNN
-
-## Context
-무엇이 있었나 — 관찰한 사실과 측정(운영 기록 · 재현).
-
-## Goals / Non-Goals
-**Goals:** …
-**Non-Goals:** …
-
-## Decisions
-### 1. <결정>
-결정과 까닭. 검토 대상(파일 · 모듈)은 최소한으로.
-
-**고르지 않은 안:** <안> — <까닭(측정 · 사례)>.
-
-## 여러 사용자 · 여러 대일 때
-상태를 두는 곳, 상한과 줄, 소유(임대), 파드 장애, 늘고 줄 때.
-
-## Risks / Trade-offs
-- [위험] → 줄이는 방법
-
-## 결과
-무엇이 달라졌고, 무엇을 지켜보는가(작업 기록 · 측정).
-```
-
-## 목록
-
-| 날짜 | ADR | 상태 |
-|---|---|---|
-| 2026-12-02 | [사이트 읽기 결과가 오지 않아도 로그인 없는 빈 브라우저로 읽기만 하지 않는다](2026-12-02-site-reading-signin.md) | 채택 |
-| 2026-12-02 | [같은 서비스의 범위는 브라우저 스킬의 호스트로 정하고, 스킬이 없으면 모델이 실제로 일하는 호스트를 답한다](2026-12-02-service-boundary-in-skills.md) | 채택 |
-| 2026-12-03 | [LiteLLM의 채팅 외 모델은 공통 Lite MCP 서버 `pgpt-models`로 에이전트에게 준다 — 첫 도구는 서버의 받아쓰기](2026-12-03-litellm-models-tool-server.md) | 채택 |
-| 2026-12-03 | [브라우저 작업 카드의 소유 서버와 임대를 데이터베이스에 저장하고, 소유 서버가 사라지면 「끊김 — 다시 하기」로 정확히 표시한 뒤 사람이 누르면 카드에서 이어 간다](2026-12-03-browser-task-lease.md) | 채택 |
+| 날짜 | 제목 | 상태 | 링크 |
+|---|---|---|---|
+| 2026-12-02 | 사이트 읽기 결과가 오지 않아도 로그인되지 않은 빈 브라우저에서 읽기만 하지 않는다 | 채택 | [design.md](../changes/archive/2026-12-02-site-reading-signin/design.md) |
+| 2026-12-02 | 같은 서비스의 범위는 브라우저 스킬의 호스트로 정하고, 스킬이 없으면 모델이 실제 작업이 이루어지는 호스트를 답한다 | 채택 | [design.md](../changes/archive/2026-12-02-service-boundary-in-skills/design.md) |
+| 2026-12-03 | LiteLLM의 채팅 외 모델은 공통 Lite MCP 서버 `pgpt-models`로 에이전트에게 제공한다 — 첫 도구는 서버의 받아쓰기 | 채택 | [design.md](../changes/archive/2026-12-03-litellm-models-tool-server/design.md) |
+| 2026-12-03 | 브라우저 작업 카드의 소유 서버와 임대를 데이터베이스에 저장하고, 소유 서버가 사라지면 「끊김 — 다시 하기」로 정확히 표시한 뒤 사람이 누르면 카드에서 이어 간다 | 채택 | [design.md](../changes/archive/2026-12-03-browser-task-lease/design.md) |
+| 2026-12-03 | 프로젝트 계획의 도구는 사람이 말한 사이트로 보고, 읽기만 하던 에이전트 작업은 사람의 말로 이어 갈 때 사이트를 다시 정한다 | 채택(결정 7의 기준 · 결정 8의 답 읽기는 2026-12-04에 바뀜) | [design.md](../changes/archive/2026-12-03-plan-sites-and-carry-on/design.md) |
+| 2026-12-04 | 앞단 모델이 판단 과정을 글로 쓴 뒤 붙인 JSON을 읽고, 의도 판정은 사람이 시킨 쪽 근거의 합으로 판단한다 | 채택 | [design.md](../changes/archive/2026-12-04-intent-covering-sum/design.md) |
+| 2026-12-04 | 브라우저 작업의 판정은 앞단 모델에 답의 JSON 스키마로 먼저 묻고, 답이 없으면 빠른 모델이 한 번 받친다 | 채택 | [design.md](../changes/archive/2026-12-04-judge-structured-gate/design.md) |
+| 2026-12-04 | 출장 준비 — 약속별 · 사람별로 모델이 평가하고 규칙으로 결정하며, 알림은 약속 알림의 행을 함께 사용 | 채택 | [design.md](../changes/archive/2026-12-04-agenda-trip-prep/design.md) |
+| 2026-12-04 | 메일 답장 — 사람이 정할 것은 초안보다 먼저 A2UI 화면으로 묻고, 말로 답하면 칸에 채운 뒤 사람이 확인해야 초안을 쓴다 | 채택 | [design.md](../changes/archive/2026-12-04-mail-reply-ask/design.md) |
+| 2026-12-04 | 텔레그램에 연결하지 못하는 서버는 키로 접근을 제한한 중계를 거친다 — 주소는 Bot API 형식 유지, 사유는 「relay」로 구분 | 제안 | [design.md](../changes/archive/2026-12-04-telegram-relay/design.md) |
+| 2026-12-04 | 메일 후속 작업은 해당 작업만의 대화에서 필요한 도구 서버만으로 실행하고(나머지는 요청의 숨김 목록에 넣음), 외부에서 온 글은 턴마다 새 표시 줄로 둘러싼 자료 블록으로 넣으며, 그 대화는 다른 턴의 맥락으로 쓰지 않는다 | 채택 | [design.md](../changes/archive/2026-12-04-mail-follow-tools/design.md) |
+| 2026-12-04 | 메일 후속 작업 턴은 허용 목록으로 실행한다 — 그 일에 쓰는 도구 서버와 도구 이름(에이전트 서비스의 기본 도구 포함)만 붙이고, 허용 목록을 지원하지 않는 에이전트 서비스에는 보내지 않는다 | 채택 | [design.md](../changes/archive/2026-12-04-mail-follow-allowlist/design.md) |
+| 2026-12-05 | 프로젝트 · 대화 지우기는 휴지통으로 보내는 일이다 — 새 테이블 없이 행의 자리를 옮기고, 되돌리기 · 영구 삭제는 휴지통에서 | 채택 | [design.md](../changes/archive/2026-12-05-project-thread-delete/design.md) |
+| 2026-12-05 | 안드로이드 앱 — Lite 웹을 감싸고 설정은 데스크톱 앱 방식을 따르며, 루틴 알림은 「강력 알람」으로 받을 때까지 울린다 | 채택 | [design.md](../changes/archive/2026-12-05-android-strong-alarm/design.md) |
+| 2026-12-04 | 카드에서 승인한 동작은 바로 다음 그 확인까지 덮고, 사람이 프로젝트에서 한 번 보여 준 브라우저 단계는 「프로젝트 원칙」의 「브라우저 습관」으로 남겨 다음 작업의 의도 판정이 읽는다 | 채택 | [design.md](../changes/archive/2026-12-04-browser-habits/design.md) |

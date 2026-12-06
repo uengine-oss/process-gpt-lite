@@ -13,6 +13,8 @@
 //   /never      문서는 오지만 'load' 가 오지 않는 페이지(끝나지 않는 그림)
 //   /login      아이디 · 비밀번호 · 「로그인」 → /welcome (비밀번호가 PASSWORD 일 때만 「환영합니다, <아이디>」, 아니면 「비밀번호가 틀렸어요」)
 //   /keys       같은 로그인 폼(Enter 로 보냄), 칸마다 받은 글자 키를 센다(「keys u=<n> p=<n>」)
+//   /picker · /otp · /ownsignin  로그인 화면 셋(pressedAt 의 signIn — 확인 검토 2026-12-04): 감춘 아이디 칸이 든 폼의 계정 타일, 한 번 쓰는 코드 칸과
+//               「Verify」, 폼 밖의 「다음」과 같은 페이지의 로그인 폼
 //   /inner      iframe 안쪽(다른 출처)
 //   /red · /blue  온통 빨강 · 파랑인 페이지(「앞 작업의 페이지」 · 「이 작업의 페이지」 — 그림이 어느 페이지의 것인지 색으로 본다)
 //   /tick       0.25초마다 바뀌는 파랑 페이지(짙은 파랑 · 파랑이 번갈아, 숫자가 하나씩) — 실시간 화면이 계속 오는지 센다
@@ -107,6 +109,13 @@ const page = (origin2) => ({
 </form>
 <p id="k">keys u=0 p=0</p>
 <script>const n = { u: 0, p: 0 }; function count(k) { n[k]++; document.getElementById('k').textContent = 'keys u=' + n.u + ' p=' + n.p }</script>`),
+  // sign-in pages by their structure (lib/browserSteps.js SIGN_IN_JS): an account picker whose user-name field is hidden, a one-time code,
+  // a press outside the sign-in form of the same page
+  '/picker': html('계정 고르기', `<form style="padding:12px" onsubmit="event.preventDefault()"><input type="email" name="loginfmt" autocomplete="username" style="display:none">
+<button type="button">김가나 gana@example.com</button></form>`),
+  '/otp': html('코드 확인', `<form style="padding:12px" onsubmit="event.preventDefault()"><input autocomplete="one-time-code" aria-label="코드"><button type="submit">Verify</button></form>`),
+  '/ownsignin': html('가상 노트 시작', `<p style="padding:12px"><button type="button">다음</button></p>
+<form style="padding:12px" onsubmit="event.preventDefault()"><input name="u" aria-label="이메일"><input type="password" aria-label="비밀번호"></form>`),
   '/login': html('가상 상점 로그인', `
 <form action="/welcome" method="post" style="padding:12px">
   <input name="username" autocomplete="username" aria-label="아이디" placeholder="아이디">

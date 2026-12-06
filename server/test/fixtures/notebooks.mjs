@@ -75,7 +75,9 @@ document.getElementById('file').onchange = (e) => {
 const ARTICLE = page('Agentic AI in practice — blocked.example', `<article><h1>Agentic AI in practice</h1>
 ${Array.from({ length: 12 }, (_, i) => `<p>문단 ${i + 1}. 에이전트가 일하는 방식에 대한 긴 글의 한 부분입니다. 이 글은 시험용으로 지어낸 것입니다.</p>`).join('')}</article>`)
 
-export async function startNotebooks(port = 0) {
+// host: the address it listens on (default this machine's loopback; a test of the project's browser habits gives this machine's own
+// address on its network instead — on a dev stack every loopback host is the app's own sign-in place: lib/signInSteps.js onPlaces)
+export async function startNotebooks(port = 0, host = '127.0.0.1') {
   const hits = []
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x')
@@ -89,7 +91,7 @@ export async function startNotebooks(port = 0) {
     res.statusCode = 404
     res.end('no')
   })
-  await new Promise((r) => srv.listen(port, '127.0.0.1', r))
-  const url = `http://127.0.0.1:${srv.address().port}`
+  await new Promise((r) => srv.listen(port, host, r))
+  const url = `http://${host}:${srv.address().port}`
   return { url, hits, close: () => new Promise((r) => { srv.closeAllConnections?.(); srv.close(r) }) }
 }

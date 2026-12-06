@@ -19,11 +19,13 @@ function trace(messages) {
 
 // Reasoning models refuse some chat/completions parameters (temperature other than 1, max_tokens,
 // tools while reasoning). What a model refused is learned from its 400 and left out from then on.
-const quirks = new Map() // model → { noTemperature, completionTokens, noReasoning, noEffort, noTemplateKwargs, topLogprobs, minTokens }
+const quirks = new Map() // model → { noTemperature, completionTokens, noReasoning, noEffort, noTemplateKwargs, topLogprobs, minTokens, noSchema }
 function adapt(payload) {
   const q = quirks.get(payload.model) || {}
   const b = { ...payload }
   if (q.noTemperature) delete b.temperature
+  // (a model or endpoint that refuses a JSON schema gets the plain JSON request it took before — its answer is read as before)
+  if (q.noSchema && b.response_format?.type === 'json_schema') b.response_format = { type: 'json_object' }
   if (q.minTokens && b.max_tokens < q.minTokens) b.max_tokens = q.minTokens
   if (q.completionTokens && b.max_tokens) { b.max_completion_tokens = b.max_tokens; delete b.max_tokens }
   if (q.noReasoning && b.tools) b.reasoning_effort = 'none'
@@ -51,6 +53,8 @@ function learn(model, status, text) {
   // how many candidates a model gives differs (gpt-6-luna 5, gpt-4.1-mini 20): its refusal says
   const top = /top_logprobs/.test(text) && /(?:less than or equal to|at most|between 0 and|maximum(?: of)?)\s*(\d+)/i.exec(text)
   if (top) q.topLogprobs = Number(top[1])
+  // an endpoint that does not take a JSON schema (response_format json_schema) refuses it by name
+  if (/json_schema/.test(text)) q.noSchema = true
   quirks.set(model, q)
   return JSON.stringify(q) !== before
 }
@@ -91,14 +95,20 @@ export function inLanguageMessages(messages) {
 // timeoutMs: a shorter limit for a call that has a smaller fallback; maxTokens: caps a runaway answer;
 // effort: reasoning_effort for models that reason (dropped for those that don't); think: false — no thinking at all, for
 // short judgements that must answer in a fraction of a second (dropped by models that refuse it)
-export async function chat({ messages, tools, toolChoice, model, json, temperature = 0.4, signal, timeoutMs = CALL_TIMEOUT_MS, maxTokens, effort, think }) {
+// schema: {name, schema} — the answer must be JSON of this JSON schema (response_format json_schema, strict). Behind the company's model
+// proxy it becomes Claude's structured outputs (process-gpt-k8s litellm-proxy.yaml, claude_compat rule 4): the model writes the object
+// itself, never prose before it (2026-12-04, the judgments of lib/judge.js — json_object answers came as reasoning in prose with the JSON at
+// its end). Read like a JSON answer (json): a model that ignores the schema is still read as before. An endpoint that refuses it is asked
+// once more with json_object (learn · adapt — noSchema).
+export async function chat({ messages, tools, toolChoice, model, json, schema, temperature = 0.4, signal, timeoutMs = CALL_TIMEOUT_MS, maxTokens, effort, think }) {
   messages = inLanguageMessages(messages)
   trace(messages)
   const res = await post({
     model: model || config.llm.model,
     messages, temperature,
     ...(tools?.length ? { tools, tool_choice: toolChoice || 'auto', parallel_tool_calls: false } : {}),
-    ...(json ? { response_format: { type: 'json_object' } } : {}),
+    ...(schema?.schema ? { response_format: { type: 'json_schema', json_schema: { name: schema.name || 'answer', strict: true, schema: schema.schema } } }
+      : json ? { response_format: { type: 'json_object' } } : {}),
     ...(maxTokens ? { max_tokens: maxTokens } : {}),
     ...(effort ? { reasoning_effort: effort } : {}),
     ...(think === false ? { chat_template_kwargs: { enable_thinking: false } } : {}),
@@ -109,7 +119,7 @@ export async function chat({ messages, tools, toolChoice, model, json, temperatu
   // company's proxy — lib/jsonReply.js jsonAtEnd), is handed on as the JSON itself
   // (an answer cut off at its token limit is not searched for JSON at its end — what parses there is an inner piece of the cut answer:
   // only its one fence is unwrapped, as before — independent review 2026-12-04)
-  if (json) { const inner = data.choices[0].finish_reason === 'length' ? unfenceJson(msg.content) : jsonBody(msg.content); if (inner !== null) msg.content = inner }
+  if (json || schema?.schema) { const inner = data.choices[0].finish_reason === 'length' ? unfenceJson(msg.content) : jsonBody(msg.content); if (inner !== null) msg.content = inner }
   // why the answer ended ("length" = cut off at max_tokens — a reasoning model counts its thinking in
   // it), for callers that parse it
   Object.defineProperty(msg, 'finish', { value: data.choices[0].finish_reason || null, enumerable: false })

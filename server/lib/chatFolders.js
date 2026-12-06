@@ -50,6 +50,8 @@ const real = {
   target: async (...a) => (await import('./folders/filing.js')).targetFolder(...a),
   find: async (user, key) => findFolder(user, key),
   author: async (user) => ({ id: user.id, email: user.email || '', name: (await signedIn(user).catch(() => null))?.name || user.email || '' }),
+  // a folder from a GitHub address (folders/gitImport.js — the same as 「새 폴더」's 「GitHub 주소」)
+  github: async (...a) => (await import('./folders/gitImport.js')).startImport(...a),
 }
 
 // a folder this person edits, by its exact slug or name → {slug, name}. A near name (one holding the other) is never taken for a write:
@@ -93,11 +95,19 @@ async function caller(user, ctx, d) {
 }
 
 // folder_create → {folder: {name, slug}, made} — a folder of that name I already edit is given back as it is (made: false)
-export async function createFolder(user, { name, description = '' } = {}, ctx = {}, deps = {}) {
+// github: a GitHub address — the folder is made from that repository (its name and description from it unless given), its files coming
+// behind it (importing: true — the folder's screen shows them come)
+export async function createFolder(user, { name, description = '', github = '' } = {}, ctx = {}, deps = {}) {
   const d = { ...real, ...deps }
-  if (!String(name || '').trim()) throw fail(L('폴더 이름(name)을 주세요.', 'Give the folder a name.'), 'folder_bad_call')
+  if (!String(name || '').trim() && !String(github || '').trim()) throw fail(L('폴더 이름(name)을 주세요.', 'Give the folder a name.'), 'folder_bad_call')
   await caller(user, ctx, d)
   const me = await d.author(user)
+  if (String(github || '').trim()) {
+    const f = await d.github(me, { url: String(github), name: String(name || '').trim(), description: String(description || '').trim() })
+    const o = f.settings?.origin || {}
+    console.log(`[chat-folders] github user=${String(user.id).slice(0, 8)} repo=${o.full}`)
+    return { folder: { name: f.name, slug: f.slug }, made: true, importing: true, from: { repository: o.full, branch: o.branch, address: o.web }, url: `/folders/${f.slug}` }
+  }
   const { folder, made } = await d.target(me, { newFolder: String(name), why: '' })
   if (made && String(description || '').trim()) {
     await q('update pro_folders set description=$2 where id=$1', [folder.id, cut(description, 300)]).catch((e) => console.warn('[chat-folders] description', e.message))

@@ -9,10 +9,13 @@
 // on a touch screen) it opens the file's menu — 열기 · 팀원에게 공유 · 폴더에 정리 (FileItemMenu.vue, as a chat card's). A project's room has
 // its plan — 「프로젝트 원칙」 to people — at the top, a group of its own over 「산출물 N」 (it is not one of the outputs, and the count is the
 // files alone — 2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙? 이런식으로」): pressed, the plan sheet (ProjectNote.vue).
+// Under the principles, the project's people (ProjectMembers.vue — 2026-12-05 장진영: 「참여자 목록은 산출물.원칙 아이콘 내에 같이 보이는게
+// 좋겠고」): their faces, 「초대」, 「대화방」. A project's room has the list before any file (src/artifactScope.js artifactLayout room).
 import { ref, computed, watch, markRaw } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import FileItemMenu from './FileItemMenu.vue'
+import ProjectMembers from './ProjectMembers.vue'
 import { hold as vHold } from './holdMenu.js'
 import { touchOnly } from '../holdHint.js'
 import { useApp } from '../stores/app.js'
@@ -55,13 +58,16 @@ const touch = touchOnly()
 const plan = computed(() => pilePlan({ scope: scope.value, activeId: app.activeId, plans: app.plans }))
 const planIntent = computed(() => String(plan.value?.note?.intent || '').trim())
 const principles = computed(() => !!plan.value && !props.rail)
+// the project's room on screen (its sub-topics too): its people are in this list (ProjectMembers.vue)
+const project = computed(() => (app.mode === 'project' && app.projectOpen && app.active?.kind === 'project' && ['project', 'topic'].includes(scope.value) ? app.active : null))
+const room = computed(() => !!project.value && !props.rail)
 </script>
 
 <template>
   <aside class="alist" :class="{ rail }" data-testid="artifact-list" :data-scope="scope" :aria-label="`${caption} ${items.length}개`">
     <div class="head">
       <!-- a project's room: its principles first, a group of their own (not one of the outputs) — then 「산출물 N」, the files alone -->
-      <span v-if="principles" class="title" data-testid="principles-head">프로젝트 원칙</span>
+      <span v-if="principles || room" class="title" data-testid="principles-head">{{ principles ? '프로젝트 원칙' : '프로젝트' }}</span>
       <template v-else-if="!rail"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small></template>
       <button class="fold press" :aria-label="rail ? '산출물 목록 펼치기' : '산출물 목록 접기'" :title="rail ? '산출물 목록 펼치기' : '산출물 목록 접기'"
         :aria-expanded="!rail" data-testid="artifact-fold" @click="app.foldArtifacts(!rail)">
@@ -69,16 +75,19 @@ const principles = computed(() => !!plan.value && !props.rail)
         <b v-if="rail" class="rn">{{ items.length }}</b>
       </button>
     </div>
-    <template v-if="principles">
+    <template v-if="principles || room">
       <!-- the principles' one row (its purpose): pressed, the plan sheet -->
-      <button class="planrow press" data-testid="artifact-plan" aria-haspopup="dialog" title="프로젝트 원칙 열기" @click="app.planOpen = app.activeId">
+      <button v-if="principles" class="planrow press" data-testid="artifact-plan" aria-haspopup="dialog" title="프로젝트 원칙 열기" @click="app.planOpen = app.activeId">
         <span class="pic"><Icon name="plan" :size="16" /></span>
         <span class="meta"><span v-if="planIntent" class="pt" data-testid="artifact-plan-intent" data-no-i18n>{{ planIntent }}</span><small v-else>아직 비어 있어요</small></span>
         <Icon name="chevron" :size="13" class="pgo" />
       </button>
+      <!-- the project's people: faces · 초대 · 대화방 (with what sharing the room means) -->
+      <ProjectMembers v-if="room" :thread="project" place="list" />
       <div class="head outs" data-testid="outputs-head"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small></div>
     </template>
-    <p v-if="!rail" class="cap">{{ caption }} · 누르면 그 자리에서 열려요</p>
+    <p v-if="!rail && items.length" class="cap">{{ caption }} · 누르면 그 자리에서 열려요</p>
+    <p v-else-if="!rail" class="cap" data-testid="artifact-empty">아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.</p>
     <label v-if="!rail && items.length >= SEARCH_FROM" class="find">
       <Icon name="search" :size="15" />
       <input v-model="query" type="search" placeholder="산출물 찾기" aria-label="산출물 찾기" data-testid="artifact-search" @keydown.esc="query = ''" />
@@ -104,7 +113,7 @@ const principles = computed(() => !!plan.value && !props.rail)
           </div>
         </template>
       </template>
-      <p v-if="!rail && !shown.length" class="none" data-testid="artifact-none">「{{ query }}」와 맞는 산출물이 없어요.</p>
+      <p v-if="!rail && !shown.length && items.length" class="none" data-testid="artifact-none">「{{ query }}」와 맞는 산출물이 없어요.</p>
     </div>
     <FileItemMenu v-if="menu" :msg="menu.msg" :from="menu.from" @close="menu = null" @open="open(menu.msg)" />
   </aside>

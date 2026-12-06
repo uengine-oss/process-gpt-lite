@@ -193,9 +193,23 @@ export const SECRET_SELECTOR = 'input[type=password], [data-pro-secret], input[a
 // Whether element e is a secret field (the type gate: the model never types into one): run inside the page.
 export const IS_SECRET_JS = (e, sel) => e.matches(sel) || /card.?(no|num)|cardnumber|cvc|cvv|csc|otp/i.test(`${e.name} ${e.id}`)
 
+// Whether a press of the person's lands on a sign-in page, read from the page's structure — never from its host (confirmation review
+// 2026-12-04: login.microsoftonline.com, an Okta tenant, a site's own sign-in form all passed a list of hosts): the pressed control's form,
+// or anywhere on the page, holds a field for a password, a one-time code or a user name (as the page marks it for the browser's autofill).
+// Hidden ones count too — an account picker keeps its user-name field hidden — so a page that only hides a sign-in form also counts: what is
+// lost is one habit not learned (lib/browser.js noteShown)
+export const SIGN_IN_JS = (e) => {
+  const SEL = 'input[type=password i], input[autocomplete~="one-time-code" i], input[autocomplete~="username" i], input[autocomplete~="current-password" i], input[autocomplete~="new-password" i], input[autocomplete~="webauthn" i]'
+  const form = e && e.closest ? e.closest('form') : null
+  if (form && form.querySelector(SEL)) return true
+  return !!document.querySelector(SEL)
+}
+
 // The element an action is about, as the person would name it: a button by its text, a field by its
 // label or placeholder (never its value), a secret field only by its kind. `what` is for the purchase gate.
-export const DESCRIBE_JS = (e) => {
+// o.noEditable: the text around it leaves out what is typed in an editor on the page (contenteditable — a press the person makes by hand,
+// read for the project's habits: lib/browser.js noteShown)
+export const DESCRIBE_JS = (e, o) => {
   const tag = e.tagName.toLowerCase()
   const field = tag === 'input' || tag === 'textarea' || tag === 'select' || e.isContentEditable
   const auto = e.autocomplete || ''
@@ -227,6 +241,7 @@ export const DESCRIBE_JS = (e) => {
       // (hidden by opacity or visibility too — words the page does not show are not around it: confirmation review 2026-12-04; the older
       // names of the same checks for an older Chromium)
       if (!v || (p && p.checkVisibility && !p.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true }))) continue
+      if (o && o.noEditable && p && p.isContentEditable) continue
       out.push(v)
       n += v.length + 1
     }
