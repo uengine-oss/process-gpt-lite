@@ -154,7 +154,9 @@ export async function folderFor(user, thread) {
   if (thread.kind === 'project') {
     const TF = await import('../folders/threadFolders.js')
     const link = await TF.linkOf(thread.id)
-    if (link?.mode === 'project') {
+    // (a project's own folder — folders/projectFolder.js, made when no folder was chosen: its room's line lands in it by the server's own turns
+    // and its forks by review — a 「내 PC」 run works in the person's own folder, as it did when such a project had no folder)
+    if (link?.mode === 'project' && !link.folder_settings?.project) {
       const folder = await S.folderById(link.folder_id)
       if (!folder) throw err(404, L('이 프로젝트의 폴더를 찾지 못했어요.', "I couldn't find this project's folder."))
       if (folder.kind === 'linked') throw err(409, L('연결형 폴더에서 일하는 프로젝트는 내 PC 에이전트로 보낼 수 없어요 — 기본으로 보내 주세요.', 'A project in a linked folder cannot go to an agent on your PC — send it to Default.'))

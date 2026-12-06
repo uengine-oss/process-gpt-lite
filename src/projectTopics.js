@@ -15,13 +15,16 @@ const convOfMsg = (m) => {
   const c = raw && typeof raw === 'object' ? raw.id : raw
   return c && !String(c).startsWith('none:') ? String(c) : null
 }
-export function topicOf(messages = []) {
+// forks: the project's sub-rooms (its working copies — src/projectForks.js): a line of one is that sub-room's, and never takes the room's
+// lines around it along (an untagged card after a sub-room's answer stays the room's)
+export function topicOf(messages = [], forks = null) {
   const out = {}
   let cur = null
   let pending = []
   for (const m of messages || []) {
     if (!m?.id) continue
     const conv = convOfMsg(m)
+    if (conv && forks?.has?.(conv)) { out[m.id] = conv; continue }
     // a conversation moved in from the chat (server lib/conversationMove.js): its own sub-topic, and it never takes the messages around it
     // along (a project's own lines between its old ones stay where they were)
     // — and so does a line filed aside into one (a mail's line that followed a moved conversation in: lib/store.js addMessage — PR #125 review 6)

@@ -118,7 +118,7 @@ export async function redirectOf(userId, threadId, conv) {
 // ---------- the projects it may go to ----------
 // one project of this person: {id, title, folder: {slug, name, mode} | null, writable, why, members: [{id, name}] (others who see what it makes)}
 async function projectsOf(user, ids = null) {
-  const rows = await q(`select t.id, t.title, t.updated_at, l.mode, l.folder_id, l.variation_id, f.slug, f.name as folder_name, f.kind as folder_kind
+  const rows = await q(`select t.id, t.title, t.updated_at, l.mode, l.folder_id, l.variation_id, f.slug, f.name as folder_name, f.kind as folder_kind, f.settings as folder_settings
                         from pro_threads t left join pro_thread_folders l on l.thread_id = t.id left join pro_folders f on f.id = l.folder_id
                         where t.user_id=$1 and t.kind='project' ${ids ? 'and t.id = any($2::uuid[])' : ''} order by t.updated_at desc limit 60`, ids ? [user.id, ids] : [user.id])
   const working = rows.filter((r) => r.mode === 'project' && r.folder_id)
@@ -132,7 +132,9 @@ async function projectsOf(user, ids = null) {
   const room = rows.length ? await (await import('./projectMembers.js')).roomPeople(rows.map((r) => r.id)) : new Map()
   return rows.map((r) => {
     const inFolder = r.mode === 'project' && !!r.folder_id
-    const role = inFolder ? roles.get(String(r.folder_id)) || null : null
+    // (the project's own folder — folders/projectFolder.js — has no members of its own: these are the person's own projects, so theirs)
+    const own = inFolder && String(r.folder_settings?.project || '') === String(r.id)
+    const role = own ? 'owner' : inFolder ? roles.get(String(r.folder_id)) || null : null
     const writable = !inFolder || (!!role && RANK[role] >= RUNNER)
     // (a template's workspace is the project's person's only — folders/templates.js: nobody else sees what it makes)
     // (only while the person is still in that folder: a folder they left no longer tells them its members — PR #125 review 8)
@@ -143,7 +145,7 @@ async function projectsOf(user, ids = null) {
     const inRoom = (room.get(String(r.id)) || []).filter((m) => String(m.id) !== String(user.id) && !others.some((o) => o.id === String(m.id)))
     return {
       id: r.id, title: r.title, updated_at: r.updated_at,
-      folder: inFolder ? { slug: r.slug, name: r.folder_name, workspace: privateWs.has(String(r.variation_id || '')) } : null,
+      folder: inFolder && !own ? { slug: r.slug, name: r.folder_name, workspace: privateWs.has(String(r.variation_id || '')) } : null,
       writable, why: writable ? '' : L(`이 프로젝트의 폴더 「${clip(r.folder_name, 40)}」에 쓸 권한이 없어요.`, `You can't write in this project's folder "${clip(r.folder_name, 40)}".`),
       members: [...others, ...inRoom.map((m) => ({ id: String(m.id), name: m.name }))], shared: inRoom.length > 0,
     }

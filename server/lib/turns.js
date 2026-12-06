@@ -54,13 +54,16 @@ export async function aheadInThread(t) {
 // A serial turn (a project's — lib/agent.js delegate) also waits for every earlier agent turn of its thread, whatever its conversation:
 // a project's sub-topics are conversations of their own (lib/projectTopics.js), but its folder's variation is checked out where the
 // turn runs, one turn at a time — as when a project had one conversation
+// A fork's sub-room (lib/projectForks.js) is a lane of its own (t.lane — 'fork:<conv>'): its person's working copy is not the project's variation,
+// so its turns wait only for the earlier turns of that sub-room (one at a time there), and the room's serial turns do not wait for them
+// (spec project-room F-PF-12 · 32). A turn of a lane never waits for a turn still learning its conversation: no routed turn goes to a sub-room.
 export async function waitTurn(t, onQueued) {
   let waited = false
   for (;;) {
     const before = earlier(t)
     // an earlier turn of this thread that has not learned its conversation yet may be on this one
-    const unsure = before.filter((x) => !x.conv && x.threadId === t.threadId)
-    const same = before.filter((x) => (t.conv && x.conv === t.conv) || (t.serial && x.threadId === t.threadId && x.conv && !x.conv.startsWith('none:')))
+    const unsure = t.lane ? [] : before.filter((x) => !x.conv && x.threadId === t.threadId)
+    const same = before.filter((x) => (t.conv && x.conv === t.conv) || (t.serial && !t.lane && !x.lane && x.threadId === t.threadId && x.conv && !x.conv.startsWith('none:')))
     if (!unsure.length && !same.length) { t.started = true; return waited }
     if (!waited) { waited = true; await onQueued?.() }
     if (t.abort.signal.aborted) { t.started = true; return waited }

@@ -40,7 +40,7 @@ const SEARCH_FROM = 7
 const items = computed(() => app.artifacts.items)
 const scope = computed(() => app.artifacts.scope)
 const shown = computed(() => (props.rail ? items.value : filterArtifacts(items.value, query.value)))
-const caption = computed(() => CAPTION[scope.value] || '산출물')
+const caption = computed(() => CAPTION[app.artifacts.fork ? 'fork' : scope.value] || '산출물')
 const label = (m) => kindLabel[kindOf(m.content.name)] || 'FILE'
 watch(scope, () => { query.value = '' })
 const open = (m) => openArtifact(app, router, m)

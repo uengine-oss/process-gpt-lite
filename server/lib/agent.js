@@ -57,6 +57,8 @@ import { folderFor, isFolderRoom, startChatWork, finishChatWork } from './folder
 import { privateSkillFor, askShareAfterUse } from './folders/skills.js'
 import * as TF from './folders/threadFolders.js'
 import * as PT from './projectTopics.js'
+// a fork's sub-room (프로젝트 방에서 포크하기): its person's turns work in their working copy, nobody else's go to the agent
+import * as PK from './projectForks.js'
 import * as RC from './routeContexts.js'
 import * as FC from './followConv.js'
 import * as RO from './roomOutputs.js'
@@ -769,6 +771,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (the page shows it there while it is answered)
   const th = conversation?.id ? await getThread(userId, threadId) : null
   const topicConv = th?.kind === 'project' && await PT.isTopic(userId, th, conversation.id).catch(() => false) ? String(conversation.id) : null
+  // a fork's sub-room that is merged, discarded or whose person left (lib/projectForks.js): read only — nothing is written into it
+  const forkNow = topicConv ? await PK.turnRule({ id: userId }, th, topicConv).catch(() => null) : null
+  if (forkNow?.closed) throw Object.assign(new Error(PK.closedText(forkNow)), { status: 409, code: 'fork_closed' })
   // a project room (its plan, its judge — lib/projectNote.js, lib/roomRules.js); a turn a habit started is not the person's words there
   const roomOf = th || room0
   const project = !habitId && roomOf?.kind === 'project'
@@ -2055,6 +2060,39 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // a project's view narrowed to one of its sub-topics sends that one (lib/projectTopics.js); a conversation that is not this
   // project's is not taken (the message is classified as any other)
   if (pin && !pin.folder && !narrow && thread?.kind === 'project' && !(await PT.isTopic(user.id, thread, pin.conversationId).catch(() => false))) pin = null
+  // a fork's sub-room (lib/projectForks.js — spec project-room 「하위 방의 일은 내 작업본에만 쌓인다」): only the fork's person's turns go to the
+  // agent, in their working copy; anyone else's words stay in the room with a line saying why; a closed one (merged, discarded, its person
+  // left) or one being merged takes no turn
+  // (the fork's record could not be read: a sub-room's turn is refused rather than run as an ordinary topic of the room — its words would reach
+  // the AI and its changes land in the project's folder)
+  const forkRule = pin && !pin.folder && !narrow && thread?.kind === 'project' ? await PK.turnRule(user, thread, pin.conversationId).catch(async (e) => {
+    console.warn('[forks] turn rule', e.message)
+    return (await PT.isForkConv(user.id, thread, pin.conversationId).catch(() => true)) ? { unread: true } : null
+  }) : null
+  if (forkRule?.unread) {
+    noAgentTurn({ kind: 'action', label: L('작업본', 'Working copy') })
+    return addMessage(user.id, threadId, 'agent', 'text', { text: L('작업본을 확인하지 못했어요 — 잠시 뒤에 다시 보내 주세요.', "Couldn't check the working copy — please send it again in a moment."), conv: String(pin.conversationId), forkNotTaken: true, silent })
+  }
+  if (forkRule && (!forkRule.mine || forkRule.closed || forkRule.busy)) {
+    const p = forkRule.mine ? null : await import('./people.js').then((P) => P.person(forkRule.fork.user_id)).catch(() => null)
+    noAgentTurn({ kind: 'action', label: L('작업본', 'Working copy') })
+    const said = forkRule.closed ? PK.closedText(forkRule) : forkRule.busy && forkRule.fork.status === 'conflicted'
+      ? L('프로젝트 주인이 이 작업본의 충돌을 풀고 있어요 — 끝나거나 돌아오면 다시 보내 주세요.', "The project's owner is resolving this working copy's conflict — send it again once that is done.")
+      : forkRule.busy ? L('이 작업본은 지금 병합 중이에요 — 끝나면 다시 보내 주세요.', 'This working copy is being merged — send it again once that is done.')
+      : L(`이 작업본은 ${p?.name || '만든 사람'} 님의 것이라 AI에게 맡기지 않았어요`, `This working copy is ${p?.name || 'its maker'}'s, so this was not given to the AI`)
+    return addMessage(user.id, threadId, 'agent', 'text', { text: said, conv: String(pin.conversationId), fork: String(forkRule.fork.id), forkNotTaken: true, silent })
+  }
+  // (its person goes on working: a merge request still open is taken back — the review would see an older working copy)
+  // (taking it back lost to the owner's merge — or anything else moved it: the turn does not go on in a working copy being merged)
+  if (forkRule?.fork.status === 'requested') {
+    forkRule.fork = await PK.backToWork(user, thread, forkRule.fork).catch(() => null)
+    if (forkRule.fork?.status !== 'working') {
+      noAgentTurn({ kind: 'action', label: L('작업본', 'Working copy') })
+      const closed = ['merged', 'discarded'].includes(forkRule.fork?.status)
+      return addMessage(user.id, threadId, 'agent', 'text', { text: closed ? PK.closedText({ fork: forkRule.fork })
+        : L('이 작업본은 지금 병합 중이에요 — 끝나면 다시 보내 주세요.', 'This working copy is being merged — send it again once that is done.'), conv: String(pin.conversationId), forkNotTaken: true, silent })
+    }
+  }
   const store = turnCtx.getStore()
   const adopted = store?.turn && !store.adopted && store.turn.threadId === threadId
   const handedOver = privatePaths(privateFiles || (store?.mailAtts?.threadId === threadId ? store.mailAtts.handed : []))
@@ -2095,11 +2133,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the POST stream's retract (an answer in progress turned out to be interim): only for the message that stream is for
   const retract = adopted ? store.onRetract : null
   turn.setConv(conv0)
+  // (a fork's sub-room is a lane of its own: it waits only for its own earlier turns, and the room's do not wait for it — lib/turns.js)
+  if (forkRule) turn.lane = `fork:${pin.conversationId}`
   // (what a tool hands the agent while the turn runs — a mail's attachment, lib/gmailFiles.js — joins the turn's handed-over files: never a
   // card of it at the end either)
   turn.handed = handedOver
   // a project's turns go one at a time, whichever sub-topic they are in (lib/turns.js waitTurn)
-  turn.serial = thread?.kind === 'project'
+  turn.serial = thread?.kind === 'project' && !forkRule
   // what this turn leaves in a project — its cards, a stop or a failure — says which sub-topic it is (src/projectTopics.js): a card
   // written after the answer can come after the person's next message, which may be another sub-topic's
   const inProject = thread?.kind === 'project'
@@ -2227,7 +2267,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (thread?.kind !== 'project' || !thread.conversation_id || String(thread.conversation_id) === String(next || '')) return
     await PT.originTopic(user.id, thread).then((o) => PT.keepOrigin(user.id, thread, o)).catch((e) => console.warn('[delegate] keep origin', e.message))
   }
-  if (pin && !pin.folder && !background && !narrow) {
+  // (never a working copy's sub-room: the room does not stand in it — its next unsure message would go to that working copy's conversation)
+  if (pin && !pin.folder && !background && !narrow && !forkRule) {
     await keepRoomOrigin(pin.conversationId)
     await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, pin.conversationId])
   }
@@ -2255,6 +2296,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the live editor's edit calls from here on (mcp/office.js → lib/officeEdits.js): did any of them change the document?
   const editsFrom = Date.now()
   const usedTools = new Set()
+  // did the agent do anything that could change its working folder (a tool other than its to-do list · think step, or a file it wrote)?
+  // A project's turn that did not is not waited for in storage at its end (lib/folders/threadFolders.js finishProjectWork)
+  let touched = false
+  const touches = (t) => !!t && !TP.bookkeeping(t)
   let partial = ''
   // 작업 폴더 · 버전(lib/workFolder.js, started in runTurn): where this turn's files go — <folder>/v<n>/, a new version for a redo, the latest edited
   // in place. Told where the turn works (a project's once its folder is checked out, below); streamTurn takes the note with the plan block
@@ -2317,7 +2362,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     let seatNote = ''
     // (a member's turn — someone else's project: the folder only with their own folder role; not open to them → nothing checked out, and the
     // agent is told so — lib/folders/threadFolders.js folderOpenTo)
-    projectWork = await TF.prepareProjectWork({ user, thread: turn.conv ? { ...thread, conversation_id: turn.conv } : thread }).catch((e) => { seatNote = TF.seatHint(e) || TF.closedHint(e); console.warn('[folders] project work', e.message); return null })
+    projectWork = await TF.prepareProjectWork({ user, thread: turn.conv ? { ...thread, conversation_id: turn.conv } : thread, fork: forkRule?.fork || null }).catch((e) => { seatNote = TF.seatHint(e) || TF.closedHint(e); console.warn('[folders] project work', e.message); return null })
+    // (a fork's first turn: what the project's room said up to the fork, as material — lib/projectForks.js forkExcerpt)
+    if (forkRule) text += await PK.firstTurnNote(user, thread, forkRule.fork).catch((e) => { console.warn('[forks] excerpt', e.message); return '' })
     if (projectWork) { thread = { ...thread, conversation_id: projectWork.conv }; turn.setConv(projectWork.conv); text += projectWork.note }
     // (the project's working copy is on the person's PC or elsewhere: the turn reads, and says where it is — lib/folders/seats.js)
     else if (seatNote) text += seatNote
@@ -2381,7 +2428,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   } finally {
     clearTimeout(idleTimer)
     // what the agent changed goes into the project's variation (commit; no merge card — the header's 반영 merges)
-    if (projectWork) await TF.finishProjectWork(projectWork, { stopped: failed || turn.stopped || turn.abort.signal.aborted }).catch((e) => console.warn('[folders] project commit', e.message))
+    // (its person out of the room meanwhile — on this server or another: what the turn made is not put into the project — lib/projectMembers.js)
+    if (projectWork) {
+      const gone = !!thread?.member && (await goneNow().catch(() => false))
+      await TF.finishProjectWork(projectWork, { stopped: failed || turn.stopped || turn.abort.signal.aborted, gone, untouched: !touched }).catch((e) => console.warn('[folders] project commit', e.message))
+    }
   }
 
   async function streamTurn() {
@@ -2629,19 +2680,22 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         } })
         // the thread follows the context the user is in now, so an unsure next message stays there (never into a project's conversation —
         // the router lists only the person's own, so this is only a guard)
-        if (!(await closedToChat(user.id, j.conversation_id))) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
+        if (!forkRule && !(await closedToChat(user.id, j.conversation_id))) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
       } else if (event === 'metadata' && j.conversation_id) {
         turn.setConv(j.conversation_id)
-        if (!thread?.conversation_id && !pin?.folder && !background && !narrow) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
+        // (never a fork's conversation: the project's room stays in its own — lib/projectForks.js)
+        if (!thread?.conversation_id && !pin?.folder && !background && !narrow && !forkRule) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
       }
       if (j.type === 'token' && j.content) { all += j.content; segs.token(j.content); partial = segs.answer() }
       // a tool is being called: the text before it was on the way, not the answer — unless the call is bookkeeping (the to-do
       // list, a think step): then the text goes on (review 11-25 #2)
       // the agent stops to ask the person itself (the plan's agreement, lib/turnPlan.js OFF_PLAN): the guard is done — no check on the note
       // before the question, and a reading already on its way lands as late, never a second stop over the agent's own question (review #136-1)
-      if (j.type === 'tool_start') { const t = j.tool || j.tool_name || j.name; if (TP.asksPerson(t)) guard?.close(); if (TP.bookkeeping(t)) segs.mark(); else segs.cut() }
+      if (j.type === 'tool_start') { const t = j.tool || j.tool_name || j.name; if (touches(t)) touched = true; if (TP.asksPerson(t)) guard?.close(); if (TP.bookkeeping(t)) segs.mark(); else segs.cut() }
+      if ((j.type === 'tool_end' || j.type === 'tool_result') && touches(j.tool || j.tool_name || j.name)) touched = true
       if (j.type === 'plan_tools') {
         const called = (Array.isArray(j.tools) ? j.tools : []).map((t) => t?.tool || t?.name || '')
+        if (called.some(touches)) touched = true
         if (called.some(TP.asksPerson)) guard?.close()
         if (called.length && called.every(TP.bookkeeping)) segs.mark(); else segs.cut()
       }
@@ -2654,7 +2708,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       const room = j.type === 'file_artifact' && /^\/workspace\/\.bpmn\/[^/]+\//.exec(j.path || '')
       if (room) runDirs.add(room[0])
       // (a url event is deepagents collecting a path the answer named — not proof the turn wrote it)
-      if (j.type === 'file_artifact' && j.path && !j.replay && !j.url) { written.add(j.path); seen.add(j.path); guard?.file(j.name || String(j.path).split('/').pop()) }
+      if (j.type === 'file_artifact' && j.path && !j.replay && !j.url) { touched = true; written.add(j.path); seen.add(j.path); guard?.file(j.name || String(j.path).split('/').pop()) }
       if (art.def) workDir = art.def
       if (art.gen) workDir ||= art.gen
       else if (art.def) { /* the definition (the draft card shows it) */ }
@@ -2903,7 +2957,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (!f.url && f.path && editable(f.name)) Object.assign(f, await publish(user.id, f.path, f.src).catch((e) => { console.warn('[office publish]', e.message); return {} }))
     delete f.src
     // fileTag: what the card belongs to, e.g. the mail whose draft it is (lib/mining/recorder.js)
-    posted.push(await addMessage(user.id, threadId, 'agent', 'file', { ...f, ...(fileTag || {}), ...convTag() }))
+    // (a project's file names its place in the project's folder — opened, the card reads it there: lib/fileCards.js)
+    const pf = TF.projectFileOf(projectWork, f.path)
+    posted.push(await addMessage(user.id, threadId, 'agent', 'file', { ...f, ...(fileTag || {}), ...convTag(), ...(pf ? { projectFile: pf } : {}), ...(projectWork?.fork ? { fork: String(projectWork.fork.id) } : {}) }))
   }
   // 「○○님께 메신저로 물어볼까요?」 for each teammate the agent would ask (lib/askTeammate.js — nothing is sent until the person presses
   // 물어보기); not for a stopped answer or a scheduled run's (its result goes to the task's own conversation)

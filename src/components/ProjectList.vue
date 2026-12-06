@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Icon from './Icon.vue'
 import PersonAvatar from './PersonAvatar.vue'
@@ -7,6 +7,7 @@ import { useApp } from '../stores/app.js'
 import { whenText } from '../threadList.js'
 import { topicPath, topicsShown } from '../projectTopics.js'
 import { hold as vHold } from './holdMenu.js'
+import { forkRows, stateText, stateTone } from '../projectForks.js'
 
 // projects only: a process instance is a 루틴 of its own (components/RoutineList.vue, /routines)
 // The open project's sub-topics sit under it, a level down (2026-11-25: 「하나의 프로젝트 내에서도 서브 레벨로 주제들이 자동 분류」 —
@@ -15,6 +16,11 @@ const app = useApp()
 const router = useRouter()
 const route = useRoute()
 const topics = computed(() => (topicsShown(app.topicList, app.topicFilter) ? app.topicList : []))
+// the open project's working copies a level down too (src/projectForks.js): the open ones — whose, its name, its state — and the finished
+// ones folded under 「끝난 작업본 N」; a row opens its sub-room
+const forks = computed(() => forkRows(app.forkList, app.me?.user?.id))
+const doneOpen = ref(false)
+const whose = (f) => (String(f.user?.id) === String(app.me?.user?.id) ? '나' : f.user?.name || '') + (f.user?.left ? ' (나감)' : '')
 // 지우기 (2026-12-05 사용자 「프로젝트나 채팅 쓰레드를 삭제할 방법?」 — spec project-thread-delete, components/RoomTrash.vue): a row's 「…」 (a pointer
 // on it), a right-click or a long press (a phone) opens its menu — 「삭제」 → confirm → the trash, with 「되돌리기」; 「휴지통」 under the list
 const rectOf = (el) => { const r = el?.getBoundingClientRect?.(); return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null }
@@ -52,6 +58,24 @@ function openMenu(p, el, at) {
             <span class="tn">{{ t.title }}</span>
             <small class="tm">{{ whenText(t.updated_at) }} · {{ t.count }}</small>
           </button>
+        </div>
+        <div v-if="app.activeId === p.id && (forks.open.length || forks.done.length)" class="topics forks" data-testid="project-forks" aria-label="이 프로젝트의 작업본">
+          <button v-for="f in forks.open" :key="f.id" class="topic press" :class="{ on: app.topicFilter === f.conv }" :aria-current="app.topicFilter === f.conv ? 'true' : undefined"
+            data-testid="project-fork" :data-fork="f.id" @click="router.push(topicPath(p.id, f.conv))">
+            <Icon name="branch" :size="14" class="fi" />
+            <span class="tn" data-no-i18n>{{ f.title }}</span>
+            <small class="tm" data-no-i18n>{{ whose(f) }} · <i class="st" :class="stateTone(f.status)">{{ stateText(f.status) }}</i></small>
+          </button>
+          <button v-if="forks.done.length" class="topic done press" data-testid="project-forks-done" :aria-expanded="doneOpen" @click="doneOpen = !doneOpen">
+            <span class="tn">끝난 작업본 {{ forks.done.length }}</span><small class="tm">{{ doneOpen ? '▴' : '▾' }}</small>
+          </button>
+          <template v-if="doneOpen">
+            <button v-for="f in forks.done" :key="f.id" class="topic done press" :class="{ on: app.topicFilter === f.conv }" data-testid="project-fork-done" :data-fork="f.id" @click="router.push(topicPath(p.id, f.conv))">
+              <Icon name="branch" :size="14" class="fi" />
+              <span class="tn" data-no-i18n>{{ f.title }}</span>
+              <small class="tm" data-no-i18n>{{ whose(f) }} · {{ stateText(f.status) }}</small>
+            </button>
+          </template>
         </div>
       </div>
     </TransitionGroup>
@@ -97,4 +121,11 @@ function openMenu(p, el, at) {
 .tn { flex: 1; min-width: 0; font-size: 16px; line-height: 1.35; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topic.on .tn { font-weight: 500; }
 .tm { flex: none; font-size: 12px; color: var(--text-tertiary); }
+/* the working copies under the sub-topics: a branch before each, the state as a small chip; the finished ones paler */
+.forks .topic { align-items: center; }
+.forks .fi { flex: none; color: var(--text-tertiary); }
+.forks .done { opacity: .7; }
+.st { font-style: normal; padding: 1px 7px; border-radius: 9999px; background: rgba(127, 127, 127, .16); color: var(--text-secondary); }
+.st.ask { background: rgba(42, 120, 214, .18); color: var(--text-primary); }
+.st.warn { background: rgba(224, 97, 63, .22); color: var(--text-primary); }
 </style>

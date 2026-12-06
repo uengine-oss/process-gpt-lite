@@ -227,6 +227,8 @@ const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'p
   'conversation.moved', 'conversation.unmoved',
   // a project's people changed — invited, joined, left, taken out (server lib/projectMembers.js): its faces load again; gone: out of my list
   'project.members',
+  // a project's working copies changed — made, worked on, asked to merge, merged, discarded (server lib/projectForks.js): its list loads again
+  'project.forks',
   // a project's milestones changed — filled, updated after a turn, said in the room, an undo (server lib/projectMilestones.js): the panel
   // loads them again (ProjectMilestones.vue)
   'projectMilestones']

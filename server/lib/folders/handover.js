@@ -61,7 +61,9 @@ export async function handover(folder, v, from, { to: asked, mode = 'continue', 
   // everything. A fork starts from what is saved: my own workroom is saved first and stays mine.
   const mine = mode !== 'fork' ? await SE.checkMove(folder, v, from, { role }) : null
   const principalType = to.isAgent ? 'agent' : 'user'
-  const [member] = await q('select role from pro_folder_members where folder_id=$1 and principal_type=$2 and principal_id=$3', [folder.id, principalType, String(to.id)])
+  // (a project's own folder: only to someone of the project — never a way to let anyone else in: folders/service.js roleOf)
+  if (S.projectOf(folder) && (to.isAgent || !(await S.roleOf(folder, { id: to.id })))) throw err(403, L(`${shown} 님은 이 프로젝트의 사람이 아니에요.`, `${shown} is not in this project.`))
+  const [member] = S.projectOf(folder) ? [{ role: 'runner' }] : await q('select role from pro_folder_members where folder_id=$1 and principal_type=$2 and principal_id=$3', [folder.id, principalType, String(to.id)])
   if (!member) {
     if (!grant) throw err(403, L(`${shown} 님은 이 폴더 구성원이 아니에요. 실행 권한을 함께 주어야 넘길 수 있어요.`, `${shown} is not a member of this folder. Give them the runner role as well to hand it over.`))
     await S.setMember(folder, from, { type: principalType, id: to.id, role: 'runner' })

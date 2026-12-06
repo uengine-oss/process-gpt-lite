@@ -19,6 +19,7 @@ import { openArtifact } from '../artifacts.js'
 import { hidePaths } from '../paths.js'
 import { startProjectFrom, canShareOut } from '../answerActions.js'
 import { menuKeys } from '../menuKeys.js'
+import { forkableMessage } from '../projectForks.js'
 
 const app = useApp()
 const team = useTeam()
@@ -231,6 +232,10 @@ function openRoom() { const id = sent.value?.id; close(); if (id) team.openMesse
 // Not this answer to someone: the people work in the project with its AI from now on (server lib/projectMembers.js)
 const inProject = computed(() => !!msg.value?.thread_id && app.projects.some((p) => p.id === msg.value.thread_id))
 function toInvite() { const id = msg.value?.thread_id; close(); if (id) app.projectInvite = { threadId: id, step: 'pick' } }
+// 「여기서 포크하기」(spec project-fork-thread): a working copy of the project from this answer — the project's room only (not a sub-room), when
+// the project may fork (its own folder — server lib/projectForks.js forkPlace); a sheet asks first (components/ForkSheet.vue)
+const canFork = computed(() => inProject.value && !!app.forks[msg.value.thread_id]?.can?.fork && forkableMessage(msg.value, app.forks[msg.value.thread_id]?.forks || []))
+function toFork() { const m = msg.value; close(); if (m) app.forkSheet = { threadId: m.thread_id, from: { id: m.id, text: String(m.content?.text || '').slice(0, 200) } } }
 </script>
 
 <template>
@@ -254,6 +259,9 @@ function toInvite() { const id = msg.value?.thread_id; close(); if (id) app.proj
           </button>
           <button v-if="inProject" class="mi press" role="menuitem" data-test="answer-share-invite" @click="toInvite">
             <span class="ic"><Icon name="plus" :size="18" /></span><span class="mt"><b>이 프로젝트에 사람 초대</b><small>답 하나가 아니라 프로젝트에 함께하도록 초대해요</small></span><Icon name="chevron" :size="14" />
+          </button>
+          <button v-if="canFork" class="mi press" role="menuitem" data-test="answer-share-fork" @click="toFork">
+            <span class="ic"><Icon name="branch" :size="18" /></span><span class="mt"><b>여기서 포크하기</b><small>프로젝트 폴더의 지금 내용으로 내 작업본을 만들어 따로 일해요 · 병합 요청으로 합쳐요</small></span><Icon name="chevron" :size="14" />
           </button>
           <button v-if="shareOut" class="mi press" role="menuitem" data-test="answer-share-apps" :disabled="outBusy" @click="sendOut">
             <span class="ic"><Icon :name="outDone ? 'check' : 'share'" :size="18" /></span>

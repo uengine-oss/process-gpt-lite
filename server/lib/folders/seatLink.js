@@ -141,7 +141,8 @@ const whyNot = (seat, link, epoch) => (!here(seat, link) ? 'not_here' : epoch ==
 // every member of the folder sees the seat's words change (where, the counts, the last push) without reloading
 async function told(folder, vid, also = null) {
   const rows = await q(`select principal_id from pro_folder_members where folder_id=$1 and principal_type='user'`, [folder.id]).catch(() => [])
-  const ids = new Set(rows.map((r) => String(r.principal_id)))
+  // (a project's own folder: its project's people — folders/service.js projectPeople)
+  const ids = new Set([...rows.map((r) => String(r.principal_id)), ...(await S.projectPeople(folder).catch(() => []))])
   if (also) ids.add(String(also))
   for (const id of ids) emit(id, 'folders', { slug: folder.slug, variation: vid })
 }
