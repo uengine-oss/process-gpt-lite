@@ -14,6 +14,7 @@
 //   F-PFH-I07 거절 · 거두기: 받은 사람만 거절 · 맡긴 사람(이나 주인)만 거둠 · 끝나면 그 폴더를 다시 맡길 수 있다 · 사건 목록
 //   F-PFH-I08 작업본 상한에 막힌 받기는 맡김으로 돌아간다
 //   F-PFH-I09 프로젝트의 작업본(맡은 폴더 · 포크)은 공유 폴더의 「인계하기」로 넘기지 않는다(409)
+//   F-PFH-I10 템플릿 · 고른 공유 폴더에서 일하는 프로젝트는 맡기기가 없다(목록 can.hand false · 맡기기 409)
 // Run: NODE_PATH=… node --test --test-concurrency=1 test/projectHandovers.integration.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -401,4 +402,30 @@ test('F-PFH-I09 프로젝트의 작업본(맡은 폴더 · 포크)은 공유 폴
       (e) => e.status === 409 && /프로젝트의 작업본은 인계하지 않아요/.test(e.message))
   }
   assert.equal((await q('select count(*)::int n from handover_events where to_user_id=$1', [HARAM.id]).catch(() => [{ n: 0 }]))[0].n, 0)
+})
+
+test('F-PFH-I10 템플릿 · 고른 공유 폴더에서 일하는 프로젝트는 맡기기가 없다(목록 can.hand false · 맡기기 409)', { skip: !db, ...LIMIT }, async () => {
+  await people()
+  const S = await import('../lib/folders/service.js')
+  const TF = await import('../lib/folders/threadFolders.js')
+  const me = (p) => ({ id: p.id, email: p.email, name: p.name })
+  const shared = await S.createFolder(me(SEO), { name: `맡기기 시험 공유 폴더 ${stamp}` })
+  try {
+    const t = await project(SEO, '공유 폴더 프로젝트', { members: [TAEO] })
+    await TF.linkProject(me(SEO), t, shared)
+    const l = await call(SEO, 'GET', `/threads/${t.id}/handovers`)
+    assert.equal(l.status, 200)
+    assert.equal(l.body.can.hand, false, '「이 폴더 맡기기」가 보이지 않는다')
+    const r = await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'starter', to: TAEO.id })
+    assert.equal(r.status, 409)
+    assert.match(r.body.error, /공유 폴더/)
+    // 템플릿으로 지정한 폴더를 쓰는 프로젝트도 같다
+    await q(`update pro_folders set settings = coalesce(settings, '{}'::jsonb) || '{"template": true}'::jsonb where id=$1`, [shared.id])
+    const r2 = await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'starter', to: TAEO.id })
+    assert.equal(r2.status, 409)
+    assert.equal((await q('select count(*)::int n from pro_project_handovers where thread_id=$1', [t.id]))[0].n, 0)
+  } finally {
+    await q('delete from pro_folders where id=$1', [shared.id]).catch(() => {})
+    await fs.rm(shared.repo_path, { recursive: true, force: true }).catch(() => {})
+  }
 })

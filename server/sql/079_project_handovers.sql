@@ -2,7 +2,7 @@
 -- specs/project-room, 설계 design.md, server/lib/projectHandovers.js). 078(pro_project_forks) 뒤에 돈다.
 --   pro_project_handovers        한 행 = 프로젝트 하나에서 한 사람(맡긴 사람)이 프로젝트 폴더의 하위 폴더 하나(path)를 프로젝트의 다른 사람
 --                                (받은 사람)에게 맡긴 일 하나. status: offered(맡김) → accepted(받음) · declined(거절) · cancelled(거둠).
---                                받으면 그 폴더 범위만 담은 작업본(pro_project_forks, scope = path)이 생기고 fork_id 로 잇는다 — 그 뒤의
+--                                받으면 그 폴더를 맡은 작업본(pro_project_forks, scope = path — 프로젝트 전체를 읽고 그 폴더만 담는다)이 생기고 fork_id 로 잇는다 — 그 뒤의
 --                                진행 · 돌려줌(병합 요청) · 반영(병합) · 되돌림(버림)은 작업본의 상태로 읽는다.
 --                                parent_id: 맡은 사람이 자기 폴더 안의 하위 폴더를 다시 나눠 맡겼을 때, 나눠 준 맡기기.
 --                                client_key: 화면이 「맡기기」 한 번에 붙이는 키 — 두 번 눌러도 하나.

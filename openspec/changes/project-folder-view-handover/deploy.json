@@ -1,0 +1,13 @@
+{
+  "prod_sql": [
+    {
+      "file": "server/sql/079_project_handovers.sql",
+      "verify": "do $$ begin\n  if to_regclass('public.pro_project_handovers') is null or to_regclass('public.pro_project_handover_events') is null\n     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'pro_project_forks' and column_name = 'scope')\n     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'pro_project_forks' and column_name = 'handover_id')\n  then raise exception '079_project_handovers not applied'; end if;\nend $$;"
+    }
+  ],
+  "homepage": [
+    {
+      "branch": "feat/project-folder-view-handover"
+    }
+  ]
+}

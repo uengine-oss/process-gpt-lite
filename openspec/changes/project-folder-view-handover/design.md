@@ -1,9 +1,11 @@
-# ADR(확정 전): 하위 폴더 맡기기는 「프로젝트 전체를 꺼낸 작업본 + 맡은 폴더만 담기 + 병합할 때 범위 검사」로 한다
+# ADR: 하위 폴더 맡기기는 「프로젝트 전체를 꺼낸 작업본 + 맡은 폴더만 담기 + 병합할 때 범위 검사」로 한다
 
-- 상태: **확정 전**. 계획 검토 우선(proposal · spec · design 승인 뒤 구현)
-- 2026-12-07 피드백(proposal 「피드백(12-07)」)을 반영해 방식을 다시 고른다. 현재 구현(A · 폴더만 담은 작업본)은 커밋으로 남겨 두고, 승인된 방식에 맞춰 고친다.
+- 상태: **확정**(2026-12-07). proposal · spec · design이 고친 것 없이 승인되었으므로 추천안(D + C 거절형, B 안내문)과 Q1~Q14 기본안을 채택했다(결정 기록 D-1207-NN — 위임 판단, 근거 「design 승인 = 기본안 채택」).
+- 2026-12-07 피드백(proposal 「피드백(12-07)」)을 반영해 방식을 다시 골랐다. 처음 구현(A · 폴더만 담은 작업본)은 커밋으로 남아 있고, 승인된 방식으로 고쳤다.
   - `4087e798` 서버: 맡기기 · 받기 · 거절 · 거두기, sparse 작업본, 범위 밖 변경의 병합 거절, 사건 기록(SQL 079)
   - `2fdff923` WIP 화면: 폴더 보기 · 폴더 메뉴 · 맡기기 시트
+  - `73580a01` 서버: 전체 작업본 · 범위 안내 · 범위 커밋 · 「범위 밖 변경 되돌리기」 · 인계하기 막기(Q14)
+  - `b4cffc98` 화면: 방 카드 · 하위 방 막대 「맡은 폴더」 · 되돌리기 · 맡은 하위 방 산출물(Q11)
 
 ## 명확히 할 것 — 작업 범위를 어떻게 좁히나
 
@@ -111,7 +113,7 @@
 - Goals: 프로젝트 산출물을 폴더로 보고 드릴다운한다. 폴더 하나를 참여자에게 맡긴다. 받은 사람은 그 폴더만 고치는 하위 방에서 일한다. 맡김부터 반영까지 사건으로 남긴다.
 - Non-Goals: 마이닝 화면(`project-process-preview`), 프로젝트 밖으로 맡기기, 데스크톱 앱의 sparse, 맡은 사람의 작업본으로 다시 합치는 중첩 병합(Q4).
 
-## Decisions(추천안 기준)
+## Decisions
 
 ### 1. 맡기기 = 맡긴 기록 한 줄 + 받으면 범위가 지정된 포크
 - `pro_project_handovers`: 맡김(offered) → 받음(accepted) · 거절(declined) · 거둠(cancelled). 받으면 `fork_id`가 채워진다.
@@ -205,6 +207,8 @@ classDiagram
     request()
     merge()
     scopeRefusal()
+    revertOutside()
+    viewOf(outside)
   }
   class threadFolders_js {
     prepareForkWork()
@@ -217,6 +221,14 @@ classDiagram
   class FolderView_vue
   class FolderMenu_vue
   class HandoverSheet_vue
+  class ForkBar_vue
+  class ForkReviewSheet_vue
+  class folderView_js {
+    folderTree()
+    folderAt()
+    scopedItems()
+    mayHandHere()
+  }
   ProjectHandover "1" --> "0..1" ProjectFork : 받으면
   ProjectHandover "1" --> "*" HandoverEvent
   ProjectHandover --> ProjectHandover : parent
@@ -226,9 +238,12 @@ classDiagram
   projectForks_js --> git_js : 범위 밖 검사
   FolderView_vue --> FolderMenu_vue
   FolderMenu_vue --> HandoverSheet_vue
+  FolderView_vue --> folderView_js
+  ForkBar_vue --> projectForks_js : 범위 밖 변경 되돌리기
+  ForkReviewSheet_vue --> projectForks_js : 범위 밖 목록 · 되돌리기
 ```
 
-### 흐름(추천안)
+### 흐름
 ```mermaid
 sequenceDiagram
   actor O as 주인
@@ -250,6 +265,10 @@ sequenceDiagram
   W->>W: 작업본 전체 꺼내기 · 「맡은 폴더만 고치기」 안내
   W->>W: 턴 끝 — 맡은 경로만 담기, 범위 밖은 알림
   W->>DB: 사건 started(처음 한 번)
+  opt 작업실 · PC 에서 범위 밖을 고쳤다
+    M->>F: 범위 밖 변경 되돌리기
+    F->>W: 잠금 안 임시 작업 트리 — 범위 밖만 갈라져 나온 때의 내용으로 · 커밋 하나
+  end
   M->>F: 병합 요청
   F->>F: 범위 밖 변경 검사(있으면 409 scope)
   F->>DB: requested + 사건 requested
@@ -276,8 +295,10 @@ stateDiagram-v2
   되돌림 --> [*]
 ```
 
-## 승인 뒤 할 일(추천안 채택 시)
-1. `prepareForkWork`에서 sparse 호출을 빼고, `commitAll`의 담기 조건을 「작업본에 범위가 있음」으로 바꾼다. `scopeNote`의 문구를 고친다.
-2. Q2 「범위 밖 변경 되돌리기」 단추, Q7 맡길 때 권한 검사, Q6 템플릿 거절, Q11 하위 방 목록을 구현한다.
-3. 화면: 방 카드(받기 · 거절 · 거두기 · 하위 방)와 하위 방 막대의 「맡은 폴더 · <경로>/」를 만든다.
-4. 시험(단위 · 통합 · Playwright F-PFH), 독립 검토, 회귀, 기록 · 영상 · 홈페이지 · PR.
+## 결과(구현)
+- **꺼내기 · 안내 · 담기**: `prepareForkWork`는 작업본 전체를 꺼내고, 턴 자료에 맡은 폴더 · 부탁 한 줄 · 「이 폴더 안만 고치고 나머지는 참고로 읽기만」을 넣는다(`scopeNote`). 턴 끝 커밋은 `commitAll(…, {scope})`로 `:(literal)<범위>`만 담고, 범위 밖 변경은 `strayPaths`로 세어 하위 방에 「밖에서 바꾼 파일 N개는 작업본에 담지 않았어요」를 남긴다. 범위 밖에 쓴 파일에는 카드를 만들지 않는다(`agent.js`).
+- **검사 · 되돌리기(Q2)**: 병합 요청 · 병합은 `scopeRefusal`로 409 `scope`를 낸다. 작업본 목록(`viewOf`)에 범위 밖 변경 수 `outside`를 더했다. 하위 방 막대는 「맡은 폴더 · <경로>/ · 밖에서 바꾼 파일 N개」를 보이고, 만든 사람에게 「범위 밖 변경 되돌리기」를 다음 할 일로 먼저 낸다. 병합 요청 · 검토 창에는 범위 밖 파일 목록과 같은 단추가 있고, 그동안 보내기 · 병합은 꺼져 있다. `revertOutside`는 작업본의 잠금 안에서 임시 작업 트리를 만들어, 범위 밖에서 새로 생긴 파일은 지우고 고치거나 지운 파일은 갈라져 나온 때(merge-base)의 내용으로 되살린 커밋 하나를 작업본 가지에 올린다(`update-ref` 비교 교체). 병합 요청 중이었으면 먼저 거둔다(사건 withdrawn).
+- **Q6 · Q7**: 템플릿 프로젝트와 사람이 고른 공유 폴더 프로젝트는 `forkPlace`가 작업본을 만들지 않으므로, 맡기기 자체를 보이지 않고 서버도 409로 거절한다. 그래서 Q7의 「받는 사람의 폴더 권한 검사」는 해당하는 경우가 없다(결정 기록에 남김).
+- **Q11**: 맡은 하위 방의 산출물은 `scopedItems`(맡은 폴더 안의 프로젝트 산출물 + 하위 방의 것, 같은 경로는 하위 방 것)로 보이고, 폴더 보기는 맡은 폴더에서 열린다.
+- **Q14**: 공유 폴더의 인계 API(`folders/handover.js`)는 프로젝트 폴더의 `var/f/` 가지를 409로 거절한다.
+- **시험**: 단위 `folderView.test.js` · `projectHandovers.test.js`, 통합 `projectHandovers.integration.test.js`(I01~I10), Playwright `project-folder-handover.spec.js`(F-PFH-E01~E05, 1280 · 390 · 밤).

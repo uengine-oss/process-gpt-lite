@@ -4,7 +4,7 @@
 //   F-PFH-51 최근 순으로 바꾼다 — 이 브라우저가 기억한다(기본은 폴더)
 //   F-PFH-52 받자마자 보이는 파일 — 맡은 하위 방: 맡은 폴더 안의 프로젝트 산출물 + 하위 방의 것(같은 경로는 하위 방 것)
 //   F-PFH-10 · 13 맡긴 표시 · 「이 폴더 맡기기」가 보이는 곳 — 주인, 또는 맡은 폴더 안
-//   F-PFH-31 하위 방 막대 — 범위 밖 변경이 있으면 「범위 밖 변경 되돌리기」가 먼저(만든 사람)
+//   F-PFH-30 하위 방 막대 — 범위 밖 변경이 있으면 「범위 밖 변경 되돌리기」가 먼저(만든 사람)
 // Run: node --test test/folderView.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -87,7 +87,7 @@ test('F-PFH-10 · 13 맡긴 표시 · 「이 폴더 맡기기」가 보이는 �
   assert.equal(F.mayHandHere({ hand: true, owner: true }, ''), false, '맨 위(산출물)는 폴더가 아니다')
 })
 
-test('F-PFH-31 하위 방 막대 — 범위 밖 변경이 있으면 되돌리기가 먼저', () => {
+test('F-PFH-30 하위 방 막대 — 범위 밖 변경이 있으면 되돌리기가 먼저', () => {
   const thread = { id: 't', user_id: 'owner' }
   const base = { id: 'f', conv: 'c', status: 'working', user: { id: 'mem' }, scope: '교육자료/starter' }
   const keys = (f, me) => forkActions(f, thread, me).map((a) => `${a.key}${a.main ? '*' : ''}`)
