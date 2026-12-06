@@ -66,15 +66,19 @@ async function projectRole(folder, user) {
 }
 // …and its variations are the project's: the room's line (its turns land it in main) and the forks (lib/projectForks.js — merged by the
 // project's owner after review). The folder screen's own ways to change one — a workroom, a computer, a save, a handover, a discard, a new
-// variation — are the project owner's; a fork's own person keeps their fork's working copy (open it, save it, put it away). A fork is never
-// handed over or discarded from the folder screen: its record goes with it (its project's room does that). act: open · seat · commit ·
-// create · discard · handover. Throws 403 / 409, or returns nothing (not a project's folder, or allowed)
+// variation — are the project owner's; a fork's working copy is its own person's only (open it, save it, put it away — the owner reviews and
+// merges it from the project room, never works in it). A fork is never handed over or discarded from the folder screen: its record goes with
+// it (its project's room does that). act: open · seat · commit · create · discard · handover. Throws 403 / 409, or returns nothing (not a
+// project's folder, or allowed)
 export function projectVariationRule(folder, v, user, role, act) {
   if (!projectOf(folder)) return
   const fork = !!v?.source?.fork
   if (fork && ['discard', 'handover'].includes(act)) throw err(409, L('작업본은 프로젝트 방에서 버리거나 병합해요.', 'A working copy is discarded or merged from its project room.'))
+  if (fork) {
+    if (v.holder_type === 'user' && String(v.holder_id) === String(user?.id || '') && ['open', 'seat', 'commit'].includes(act)) return
+    throw err(403, L('작업본은 만든 사람이 하위 방에서 다뤄요.', 'A working copy is worked on by its own person, in its sub-room.'))
+  }
   if (role === 'owner') return
-  if (fork && v.holder_type === 'user' && String(v.holder_id) === String(user?.id || '') && ['open', 'seat', 'commit'].includes(act)) return
   throw err(403, L('프로젝트 폴더는 프로젝트 방에서 다뤄요.', "A project's folder is worked on from its project room."))
 }
 export async function roleOf(folder, user) {

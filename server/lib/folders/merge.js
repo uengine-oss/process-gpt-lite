@@ -25,7 +25,16 @@ export async function get(folder, id) {
   return r
 }
 
-export async function start(folder, user, ids, policy = 'stop', { role = null } = {}) {
+// a project's working copy (lib/projectForks.js) goes in only through its project room — a request, the owner's review, its record kept with
+// it — never from the folder screen's merge (fork: true is that room's own call)
+const FORK_HERE = () => err(409, L('작업본은 프로젝트 방에서 검토하고 병합해요.', "A working copy is reviewed and merged from its project room."))
+export async function holdsFork(row) {
+  for (const id of row?.variation_ids || []) if ((await S.variationById(id).catch(() => null))?.source?.fork) return true
+  return false
+}
+export async function notFromScreen(row) { if (await holdsFork(row)) throw FORK_HERE() }
+
+export async function start(folder, user, ids, policy = 'stop', { role = null, fork = false } = {}) {
   if (folder.kind === 'linked') throw err(400, L('연결형 폴더는 아직 이 화면에서 반영하지 않아요.', "Linked folders can't be merged from this screen yet."))
   if (!ids?.length) throw err(400, L('반영할 변형을 골라 주세요.', 'Please choose the variations to merge.'))
   // where each working copy is (folders/seats.js), for all of them before anything changes: someone else's, a computer's or a running
@@ -37,6 +46,7 @@ export async function start(folder, user, ids, policy = 'stop', { role = null } 
   for (const id of ids) {
     const v = await S.variationFor(folder, id, user)
     if (v.source?.template) throw err(409, L('템플릿에서 시작한 프로젝트의 작업 공간은 통째로 반영하지 않아요. 고친 템플릿 파일만 「원본에 반영 요청」으로 보내 주세요.', "A workspace of a project started from a template isn't merged whole. Send only the template files you fixed with “Request a merge into the original”."))
+    if (v.source?.fork && !fork) throw FORK_HERE()
     asked.push(v)
   }
   const mine = []

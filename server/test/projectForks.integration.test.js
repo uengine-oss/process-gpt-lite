@@ -22,6 +22,8 @@ const stamp = crypto.randomBytes(3).toString('hex')
 
 // ---- a scripted deepagents ----
 const realFetch = globalThis.fetch
+const uploaded = (conv) => q("update storage.objects set updated_at = now() where bucket_id='files' and starts_with(name, $1)",
+  [`skills/${T}/${String(conv).replace(/[^A-Za-z0-9._-]+/g, '_')}/`]).catch(() => {})
 const streams = []
 let wake = []
 const enc = new TextEncoder()
@@ -39,7 +41,9 @@ globalThis.fetch = async (url, opts = {}) => {
       const h = { body, closed: false }
       const rs = new ReadableStream({ start(c) { ctl = c } })
       h.push = (event, data) => ctl.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
-      h.end = () => { if (!h.closed) { h.closed = true; ctl.close() } }
+      // (deepagents uploads the room after its answer: so does this one — the room's files get new stamps, and the turn's end does not
+      // wait out lib/roomStore.js roomSynced)
+      h.end = () => { if (!h.closed) { h.closed = true; ctl.close(); if (body.conversation_id) uploaded(body.conversation_id) } }
       opts.signal?.addEventListener('abort', () => { if (!h.closed) { h.closed = true; ctl.error(Object.assign(new Error('aborted'), { name: 'AbortError' })) } })
       if (body.conversation_id) h.push('metadata', { conversation_id: body.conversation_id })
       streams.push(h)
@@ -337,6 +341,9 @@ test('F-PF-07 · 12 · 13 하위 방의 턴: 그 사람의 작업본에서 · �
   assert.doesNotMatch(h2.body.message, /\[포크한 지점까지의 프로젝트 대화\]/, '첫 턴에만')
   h2.push('message', { type: 'token', content: '표를 넣었어요.' }); h2.end()
   await p2
+  // (하위 방의 턴 뒤에도 본 방은 제 대화에 있다 — 본 방의 다음 턴은 아래 「본 방은 하위 방의 대화로 옮겨 가지 않는다」)
+  const [room] = await q('select conversation_id from pro_threads where id=$1', [t.id])
+  assert.notEqual(room.conversation_id, row.conv, '본 방이 하위 방의 대화로 옮겨 가지 않는다')
   // 다른 참여자(윤하람)가 문태오의 하위 방에 쓴 말: 방에 남고, AI에게 가지 않고, 까닭 한 줄
   const n2 = streams.length
   await runTurn({ user: me(HARAM), session, threadId: t.id, text: '견적서 할인 문서 만들어 줘', fresh: true, conversation: { id: row.conv, title: row.title } })
@@ -565,6 +572,71 @@ test('F-PF-21 · 22 충돌: 프로젝트 폴더는 그대로 · 그만두기 · 
   assert.equal(String(await S.readBlob(folder, v2.id, '일정.md')), '착수 12/8\n')
   assert.equal(String(await S.readBlob(folder, v2.id, '메모.md')), '태오의 메모\n')
   assert.equal((await call(TAEO, 'POST', `/threads/${t.id}/forks/${row2.id}/pull`)).body.already, true, '받을 것이 없으면 그대로')
+})
+
+test('F-PF-12 본 방은 하위 방의 대화로 옮겨 가지 않는다: 하위 방의 턴 뒤 주인이 본 방에 쓴 말은 본 방의 대화로', { skip: !db, ...LIMIT }, async () => {
+  const { t, row } = await scene('본 방 대화 시험')
+  const { runTurn } = await import('../lib/agent.js')
+  const session = { access_token: 'test' }
+  const [before] = await q('select conversation_id from pro_threads where id=$1', [t.id])
+  const n0 = streams.length
+  const pF = runTurn({ user: me(TAEO), session, threadId: t.id, text: '견적서 문서 만들어 줘', fresh: true, conversation: { id: row.conv, title: row.title } })
+  const hF = await nth(n0 + 1)
+  assert.equal(hF.body.conversation_id, row.conv)
+  hF.push('message', { type: 'token', content: '견적서를 작업본에 담았어요.' }); hF.end()
+  await pF
+  const [room] = await q('select conversation_id from pro_threads where id=$1', [t.id])
+  assert.notEqual(room.conversation_id, row.conv, '본 방이 하위 방의 대화로 옮겨 가지 않는다')
+  assert.equal(room.conversation_id, before.conversation_id, '본 방의 대화는 그대로')
+  const nR = streams.length
+  const pR = runTurn({ user: me(SEO), session, threadId: t.id, text: '본 방 회의록 문서 만들어 줘', fresh: true })
+  const hR = await nth(nR + 1)
+  assert.notEqual(hR.body.conversation_id, row.conv, '본 방의 턴은 하위 방의 대화로 가지 않는다')
+  hR.push('message', { type: 'token', content: '회의록을 만들었어요.' }); hR.end()
+  await pR
+  const all = await msgs(t.id)
+  assert.notEqual(all.find((m) => m.role === 'user' && m.content.text === '본 방 회의록 문서 만들어 줘')?.content.conv, row.conv, '본 방의 말은 본 방에')
+  assert.notEqual(all.find((m) => m.role === 'agent' && m.content.text === '회의록을 만들었어요.')?.content.conv, row.conv, '본 방의 답은 본 방에')
+})
+
+test('F-PF-21 · 28 반영 기록이 남지 않는다: 충돌한 작업본을 버리면 기록도 치우고 · 멈춘 병합은 그만두기로 · 폴더 화면에서는 작업본을 병합하지 않는다', { skip: !db, ...LIMIT }, async () => {
+  const { t, folder, row } = await scene('반영 기록 시험')
+  const M = await import('../lib/folders/merge.js')
+  const S = await import('../lib/folders/service.js')
+  const PK = await import('../lib/projectForks.js')
+  const open = async () => (await q(`select count(*)::int as n from pro_folder_integrations where folder_id=$1 and status in ('running','conflicted','resolving')`, [folder.id]))[0].n
+  const base = `/threads/${t.id}/forks/${row.id}`
+  await turn(TAEO, t, { '제안서_목차.md': '# 목차\n1. 개요 — 태오\n' }, { fork: row })
+  await turn(SEO, t, { '제안서_목차.md': '# 목차\n1. 개요 — 서윤\n' })
+  assert.equal((await call(TAEO, 'POST', `${base}/request`, {})).status, 200)
+  assert.equal((await call(SEO, 'POST', `${base}/merge`)).body.status, 'conflicted')
+  assert.equal(await open(), 1)
+  // 만든 사람이 충돌한 작업본을 버린다 → 그 반영 기록도 치운다(남으면 폴더가 다른 병합 · 본 방 반영을 받지 않는다)
+  const d = await call(TAEO, 'POST', `${base}/discard`)
+  assert.equal(d.status, 200, JSON.stringify(d.body))
+  assert.equal(d.body.status, 'discarded')
+  assert.equal(await open(), 0, '반영 기록이 남지 않는다')
+  // 윤하람의 작업본: 폴더 화면의 일괄 반영으로는 병합하지 않는다
+  const k2 = await call(HARAM, 'POST', `/threads/${t.id}/forks`, { title: '메모 작업' })
+  made.rooms.push(k2.body.conv)
+  const row2 = await PK.forkRow(t.id, k2.body.id)
+  await turn(HARAM, t, { '메모.md': '하람의 메모\n' }, { fork: row2 })
+  await assert.rejects(M.start(folder, me(SEO), [row2.variation_id], 'stop', { role: 'owner' }), (e) => e.status === 409 && /프로젝트 방에서/.test(e.message))
+  assert.equal((await call(HARAM, 'POST', `/threads/${t.id}/forks/${row2.id}/request`, {})).status, 200)
+  // 서버가 병합 중에 멈춘 꼴: 「병합 중」 · 포크에 기록 번호 없음 · 기록은 running 으로 남음
+  const [{ base_commit }] = [{ base_commit: await (await import('../lib/folders/git.js')).head(folder.repo_path, 'main') }]
+  await q(`insert into pro_folder_integrations (folder_id, variation_ids, policy, status, steps, base_commit, created_by) values ($1, $2::uuid[], 'stop', 'running', '[]', $3, $4)`, [folder.id, [row2.variation_id], base_commit, SEO.id])
+  await q(`update pro_project_forks set status='merging', integration_id=null where id=$1`, [row2.id])
+  assert.equal((await call(HARAM, 'POST', `/threads/${t.id}/forks/${row2.id}/abort`)).status, 403, '그만두기는 주인')
+  const stop = await call(SEO, 'POST', `/threads/${t.id}/forks/${row2.id}/abort`)
+  assert.equal(stop.status, 200, JSON.stringify(stop.body))
+  assert.equal(stop.body.status, 'requested')
+  assert.equal(await open(), 0, '멈춘 병합의 기록도 치운다')
+  // 이제 병합된다
+  const m = await call(SEO, 'POST', `/threads/${t.id}/forks/${row2.id}/merge`)
+  assert.equal(m.status, 200, JSON.stringify(m.body))
+  assert.equal(m.body.status, 'merged')
+  assert.equal(String(await S.readBlob(folder, 'main', '메모.md')), '하람의 메모\n')
 })
 
 test('F-PF-26 나간 사람의 작업본: 읽기만 · 「(나감)」 · 주인이 병합 · 나간 사람은 404', { skip: !db, ...LIMIT }, async () => {

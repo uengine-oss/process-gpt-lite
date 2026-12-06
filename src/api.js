@@ -226,7 +226,9 @@ const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'p
   // a conversation of the chat moved into a project, or back (server lib/conversationMove.js): every screen of the person follows
   'conversation.moved', 'conversation.unmoved',
   // a project's people changed — invited, joined, left, taken out (server lib/projectMembers.js): its faces load again; gone: out of my list
-  'project.members']
+  'project.members',
+  // a project's working copies changed — made, worked on, asked to merge, merged, discarded (server lib/projectForks.js): its list loads again
+  'project.forks']
 // Live events over SSE; if the stream never says hello (a proxy in front holding it back, as
 // Cloudflare quick tunnels do), the same events come by long polling instead.
 // One stream per page, however many ask for it: the chat (app.js boot) and the team messenger (stores/team.js boot — a messenger

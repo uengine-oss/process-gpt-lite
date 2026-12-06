@@ -139,7 +139,7 @@ async function act(choice) {
       </template>
       <!-- a routine's strong alarm (server lib/alarms.js): 「받음」 puts it away here and on every device — the Android app stops ringing -->
       <button v-if="n.type === 'alarm_strong'" class="b main press" data-test="notice-alarm-ack" @click="app.dismissNotification(n)">받음</button>
-      <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : n.type === 'ai_ask' ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : '열기' }}</button>
+      <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : n.type === 'ai_ask' ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : n.type === 'project_fork' ? '작업본 열기' : '열기' }}</button>
     </div>
   </div>
 </template>

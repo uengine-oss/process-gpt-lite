@@ -2033,7 +2033,16 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // a fork's sub-room (lib/projectForks.js — spec project-room 「하위 방의 일은 내 작업본에만 쌓인다」): only the fork's person's turns go to the
   // agent, in their working copy; anyone else's words stay in the room with a line saying why; a closed one (merged, discarded, its person
   // left) or one being merged takes no turn
-  const forkRule = pin && !pin.folder && !narrow && thread?.kind === 'project' ? await PK.turnRule(user, thread, pin.conversationId).catch((e) => { console.warn('[forks] turn rule', e.message); return null }) : null
+  // (the fork's record could not be read: a sub-room's turn is refused rather than run as an ordinary topic of the room — its words would reach
+  // the AI and its changes land in the project's folder)
+  const forkRule = pin && !pin.folder && !narrow && thread?.kind === 'project' ? await PK.turnRule(user, thread, pin.conversationId).catch(async (e) => {
+    console.warn('[forks] turn rule', e.message)
+    return (await PT.isForkConv(user.id, thread, pin.conversationId).catch(() => true)) ? { unread: true } : null
+  }) : null
+  if (forkRule?.unread) {
+    noAgentTurn({ kind: 'action', label: L('작업본', 'Working copy') })
+    return addMessage(user.id, threadId, 'agent', 'text', { text: L('작업본을 확인하지 못했어요 — 잠시 뒤에 다시 보내 주세요.', "Couldn't check the working copy — please send it again in a moment."), conv: String(pin.conversationId), forkNotTaken: true, silent })
+  }
   if (forkRule && (!forkRule.mine || forkRule.closed || forkRule.busy)) {
     const p = forkRule.mine ? null : await import('./people.js').then((P) => P.person(forkRule.fork.user_id)).catch(() => null)
     noAgentTurn({ kind: 'action', label: L('작업본', 'Working copy') })
@@ -2044,7 +2053,14 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     return addMessage(user.id, threadId, 'agent', 'text', { text: said, conv: String(pin.conversationId), fork: String(forkRule.fork.id), forkNotTaken: true, silent })
   }
   // (its person goes on working: a merge request still open is taken back — the review would see an older working copy)
-  if (forkRule?.fork.status === 'requested') forkRule.fork = await PK.backToWork(user, thread, forkRule.fork).catch(() => forkRule.fork)
+  // (taking it back lost to the owner's merge — or anything else moved it: the turn does not go on in a working copy being merged)
+  if (forkRule?.fork.status === 'requested') {
+    forkRule.fork = await PK.backToWork(user, thread, forkRule.fork).catch(() => null)
+    if (forkRule.fork?.status !== 'working') {
+      noAgentTurn({ kind: 'action', label: L('작업본', 'Working copy') })
+      return addMessage(user.id, threadId, 'agent', 'text', { text: L('이 작업본은 지금 병합 중이에요 — 끝나면 다시 보내 주세요.', 'This working copy is being merged — send it again once that is done.'), conv: String(pin.conversationId), forkNotTaken: true, silent })
+    }
+  }
   const store = turnCtx.getStore()
   const adopted = store?.turn && !store.adopted && store.turn.threadId === threadId
   const handedOver = privatePaths(privateFiles || (store?.mailAtts?.threadId === threadId ? store.mailAtts.handed : []))
@@ -2219,7 +2235,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (thread?.kind !== 'project' || !thread.conversation_id || String(thread.conversation_id) === String(next || '')) return
     await PT.originTopic(user.id, thread).then((o) => PT.keepOrigin(user.id, thread, o)).catch((e) => console.warn('[delegate] keep origin', e.message))
   }
-  if (pin && !pin.folder && !background && !narrow) {
+  // (never a working copy's sub-room: the room does not stand in it — its next unsure message would go to that working copy's conversation)
+  if (pin && !pin.folder && !background && !narrow && !forkRule) {
     await keepRoomOrigin(pin.conversationId)
     await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, pin.conversationId])
   }

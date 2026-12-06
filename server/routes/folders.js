@@ -789,16 +789,23 @@ export function folderRoutes(auth) {
   r.post('/folders/:slug/merge/:iid/choose', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
     if (folder.kind === 'skill' && !(await SK.canMerge(folder, req.user))) throw Object.assign(new Error(L('이 스킬을 반영할 권한이 없어요.', 'You may not merge this skill.')), { status: 403 })
-    return M.choose(folder, await M.get(folder, req.params.iid), user(req), req.body.choices)
+    const row = await M.get(folder, req.params.iid)
+    await M.notFromScreen(row)
+    return M.choose(folder, row, user(req), req.body.choices)
   }))
   r.post('/folders/:slug/merge/:iid/agent', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
     if (folder.kind === 'skill' && !(await SK.canMerge(folder, req.user))) throw Object.assign(new Error(L('이 스킬을 반영할 권한이 없어요.', 'You may not merge this skill.')), { status: 403 })
-    return M.resolveWithAgent(folder, await M.get(folder, req.params.iid), user(req), req.session.access_token)
+    const row = await M.get(folder, req.params.iid)
+    await M.notFromScreen(row)
+    return M.resolveWithAgent(folder, row, user(req), req.session.access_token)
   }))
   r.post('/folders/:slug/merge/:iid/abort', auth, h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
-    return M.abort(folder, await M.get(folder, req.params.iid))
+    // (a working copy's merge is stopped from its project room — 「그만두기」 there puts its record back too: lib/projectForks.js)
+    const row = await M.get(folder, req.params.iid)
+    await M.notFromScreen(row)
+    return M.abort(folder, row)
   }))
   return r
 }

@@ -57,6 +57,7 @@ test('전용 폴더의 변형은 프로젝트의 길로만: 폴더 화면에서 
   assert.equal(code(() => S.projectVariationRule(own, room, { id: 'owner' }, 'owner', 'handover')), 'ok', '주인은 폴더 화면의 일도 함')
   for (const act of ['open', 'seat', 'commit']) assert.equal(code(() => S.projectVariationRule(own, fork, { id: 'taeo' }, 'runner', act)), 'ok', `자기 작업본은 ${act}`)
   assert.equal(code(() => S.projectVariationRule(own, fork, { id: 'haram' }, 'runner', 'open')), 403, '남의 작업본은 못 엶')
+  for (const act of ['open', 'seat', 'commit']) assert.equal(code(() => S.projectVariationRule(own, fork, { id: 'owner' }, 'owner', act)), 403, `주인도 남의 작업본은 ${act} 못 함(검토 · 병합은 프로젝트 방에서)`)
   for (const role of ['owner', 'runner']) {
     assert.equal(code(() => S.projectVariationRule(own, fork, { id: 'taeo' }, role, 'discard')), 409, '작업본은 프로젝트 방에서 버림')
     assert.equal(code(() => S.projectVariationRule(own, fork, { id: 'taeo' }, role, 'handover')), 409, '작업본은 넘기지 않음')

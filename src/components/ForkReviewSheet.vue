@@ -134,10 +134,13 @@ const head = computed(() => (mode.value === 'request' ? '병합 요청' : confli
             <button class="no press" @click="close">취소</button>
             <button class="go press" :disabled="!!busy || !data.changes.length" data-test="fork-request-send" @click="sendRequest"><Icon name="up" :size="15" /> {{ busy ? '보내는 중…' : '병합 요청 보내기' }}</button>
           </template>
-          <template v-else-if="conflicted && who.owner">
+          <!-- a conflict: the owner may always stop it (back to the request) — the choices only while there is something to choose -->
+          <template v-else-if="fork?.status === 'conflicted' && who.owner">
             <button class="no press" :disabled="!!busy" data-test="fork-abort" @click="doAbort">그만두기</button>
-            <button class="no press" :disabled="!!busy || data.conflicts.some((c) => c.binary)" data-test="fork-agent" @click="doAgent">{{ busy === 'agent' ? 'AI가 합치는 중…' : 'AI에게 맡기기' }}</button>
-            <button class="go press" :disabled="!!busy || !allChosen" data-test="fork-choose" @click="doChoose"><Icon name="check" :size="15" /> 이어서 병합</button>
+            <template v-if="conflicted">
+              <button class="no press" :disabled="!!busy || data.conflicts.some((c) => c.binary)" data-test="fork-agent" @click="doAgent">{{ busy === 'agent' ? 'AI가 합치는 중…' : 'AI에게 맡기기' }}</button>
+              <button class="go press" :disabled="!!busy || !allChosen" data-test="fork-choose" @click="doChoose"><Icon name="check" :size="15" /> 이어서 병합</button>
+            </template>
           </template>
           <template v-else-if="canMerge || canReturn">
             <button v-if="canReturn" class="no press" :disabled="!!busy" data-test="fork-return" @click="doReturn">{{ back ? '돌려보내기' : '돌려보내기…' }}</button>
