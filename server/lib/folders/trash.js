@@ -550,7 +550,7 @@ export async function sweepTrash({ now = Date.now(), days = TRASH().days } = {})
 export async function trashedTree(id, user) {
   const f = await trashedFor(id, user)
   const files = await G.lsTree(f.repo_path, f.default_branch)
-  return { folder: await trashedView(f, Date.now(), TRASH().days), files: files.filter((x) => x.path !== '.gitattributes' || f.settings?.champion).map((x) => ({ path: x.path, size: x.size, sha: x.sha })) }
+  return { folder: await trashedView(f, Date.now(), TRASH().days), files: files.filter((x) => x.path !== '.gitattributes' || S.ownAttributes(f)).map((x) => ({ path: x.path, size: x.size, sha: x.sha })) }
 }
 export async function trashedBlob(id, user, rel) {
   const f = await trashedFor(id, user)

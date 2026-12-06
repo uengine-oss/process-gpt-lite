@@ -12,7 +12,7 @@
 import { q } from './supa.js'
 import { config } from '../config.js'
 import { L } from './lang.js'
-import { addMessage } from './store.js'
+import { addMessage, emitToRoom } from './store.js'
 import { emit } from './bus.js'
 import { isAdmin } from './team.js'
 import { notifyUser } from './notify.js'
@@ -98,8 +98,9 @@ export async function offer(user, { threadId, said, saidId = null, args, own = t
   const now = items.find((i) => i.key === read.key) || G.standing(G.itemOf(read.key), null)
   const from = { decide: now.decide, sites: now.sites || [] }
   const to = { decide: read.decide, sites: read.sites }
-  // (the company the card was made in: it is settled only there — cardOf)
-  const base = { said: words, saidId, key: read.key, id: G.ID[read.key], from, to, floor: G.belowFloor(read.key, read.decide), tenant: config.tenantId }
+  // (the company the card was made in: it is settled only there — cardOf; by: whose words they are — only that person settles it, in a
+  // room several people share too)
+  const base = { said: words, saidId, key: read.key, id: G.ID[read.key], from, to, floor: G.belowFloor(read.key, read.decide), tenant: config.tenantId, by: String(user.id) }
   const line = cardLine({ key: read.key, from, to })
   if (!isAdm) {
     return say(L(`가드레일은 회사 관리자만 바꿀 수 있어요. 지금 「${G.labelOf(read.key)}」은(는) ${G.stateWords(from)}이에요. 관리자에게 부탁할 수 있어요.`,
@@ -111,12 +112,20 @@ export async function offer(user, { threadId, said, saidId = null, args, own = t
   return say(line, { guardrail: { ...base, state: 'pending' } })
 }
 
-// the card, the person's own, made in this company (a card in another person's chat, or one made in another company, is never settled here)
+// the card, the person's own — made from their words (guardrail.by; a card from before that was written is its room's owner's), in a room
+// they are still in (a project shared with them: lib/projectMembers.js projectFor) — made in this company. Anyone else's card, in another
+// person's chat or another company, is never settled here: a member's words are never applied as the room owner's instruction
 async function cardOf(userId, messageId) {
-  const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id = m.thread_id
-    where m.id::text=$1 and t.user_id::text=$2 and jsonb_typeof(m.content->'guardrail') = 'object'`, [String(messageId), String(userId)])
-  return m && m.content.guardrail.tenant === config.tenantId ? m : null
+  const [m] = await q(`select m.*, t.user_id::text as room_owner from pro_messages m join pro_threads t on t.id = m.thread_id
+    where m.id::text=$1 and jsonb_typeof(m.content->'guardrail') = 'object'`, [String(messageId)])
+  if (!m || m.content.guardrail.tenant !== config.tenantId) return null
+  const { room_owner: owner, ...card } = m
+  if (String(card.content.guardrail.by || owner) !== String(userId)) return null
+  if (owner !== String(userId) && !(await (await import('./projectMembers.js')).projectFor(userId, card.thread_id).catch(() => null))) return null
+  return card
 }
+// a card as it is now, to everyone in its room (a project shared with others — lib/store.js)
+const show = (userId, m) => emitToRoom(userId, m.thread_id, 'message', m).catch(() => emit(userId, 'message', m))
 const patch = (id, g, from = null) => q(`update pro_messages set content = jsonb_set(content, '{guardrail}', $2::jsonb) where id=$1 ${from ? "and content->'guardrail'->>'state' = $3" : ''} returning *`,
   from ? [id, JSON.stringify(g), from] : [id, JSON.stringify(g)])
 // (a write of the card's outcome that fails is tried again a couple of times — the change itself is already made and kept)
@@ -140,7 +149,7 @@ export async function settle(user, messageId, choice, { confirmFloor = false } =
   if (choice === 'cancel') {
     const [u] = await write(m.id, { ...g, state: 'cancelled', at: new Date().toISOString() }, 'pending')
     if (!u) throw fail(409, L('이미 답한 카드예요.', 'This card was already answered.'))
-    emit(user.id, 'message', u)
+    await show(user.id, u)
     return { message: u }
   }
   if (choice !== 'apply') throw fail(400, 'choice: apply | cancel')
@@ -161,7 +170,7 @@ export async function settle(user, messageId, choice, { confirmFloor = false } =
   const u = await patchHard(m.id, done, { write })
   if (!u) console.warn(`[guardrail] card ${String(m.id).slice(0, 8)}: changed (${r.change?.id || 'unchanged'}) but the card's outcome was not written — it still says applying`)
   const message = u || { ...claimed, content: { ...claimed.content, guardrail: done } }
-  emit(user.id, 'message', message)
+  await show(user.id, message)
   return { message, change: r.change || null }
 }
 
@@ -176,10 +185,10 @@ export async function askAdmin(user, messageId, { admins = adminIds, notify = no
   if (g.state !== 'not_admin') throw fail(409, L('이미 부탁했거나 부탁할 수 없는 카드예요.', 'Already asked, or not a card to ask from.'))
   const [claimed] = await patch(m.id, { ...g, state: 'asking' }, 'not_admin')
   if (!claimed) throw fail(409, L('이미 부탁했거나 부탁하는 중이에요.', 'Already asked, or being asked.'))
-  emit(user.id, 'message', claimed)
+  await show(user.id, claimed)
   const back = async (e) => {
     const [u] = await patch(m.id, g, 'asking').catch(() => [])
-    if (u) emit(user.id, 'message', u)
+    if (u) await show(user.id, u)
     throw e
   }
   let ids
@@ -199,7 +208,7 @@ export async function askAdmin(user, messageId, { admins = adminIds, notify = no
   if (!told) return back(fail(502, L('관리자에게 알리지 못했어요. 잠시 뒤 다시 눌러 주세요.', "Couldn't tell an administrator. Press it again in a moment.")))
   const [marked] = await patch(m.id, { ...g, state: 'asked', at: new Date().toISOString() }, 'asking')
   const message = marked || (await cardOf(user.id, messageId)) || claimed
-  emit(user.id, 'message', message)
+  await show(user.id, message)
   return { message, notified: told }
 }
 async function adminIds() {
