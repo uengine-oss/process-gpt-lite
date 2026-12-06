@@ -45,9 +45,11 @@ const judgeServer = await new Promise((r) => {
     req.on('end', () => {
       const b = JSON.parse(raw)
       const kind = kindOf(b.options.map((o) => o.key))
-      judgeCalls.push({ ...b, kind, at: Date.now() })
+      const call = { ...b, kind, at: Date.now() }
+      judgeCalls.push(call)
       const p = kind === 'wall' ? { ok: 1 } : kind === 'busy' ? { busy: 1 } : (judged[kind] || []).shift() || (kind === 'room' ? { other: 1 } : ['resume', 'file'].includes(kind) ? { none: 1 } : kind === 'active' ? { other: 1 } : kind === 'upload' ? { not: 1 } : { new: 1 })
       setTimeout(() => {
+        call.doneAt = Date.now()
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ probabilities: p, model: 'scripted' }))
       }, judgeDelay[kind] || 0)
@@ -693,11 +695,13 @@ test('BQ-R-11i 진행 중인 작업과 멈춘 작업이 있는 방: 두 판정�
   const j0 = judgeCalls.length
   const t0 = Date.now()
   await runTurn({ user, session, threadId: tid, text: '날씨는 어때' })
-  const ms = Date.now() - t0
   delete judgeDelay.active; delete judgeDelay.resume
   const a = judgeCalls.slice(j0).find((x) => x.kind === 'active'), r = judgeCalls.slice(j0).find((x) => x.kind === 'resume')
   assert.ok(a && r)
   assert.ok(Math.abs(a.at - r.at) < 300, `두 판정이 ${Math.abs(a.at - r.at)}ms 차이로 왔다`)
+  // (both answered within 1150 ms of the turn's start — one after the other would take 1200 ms. Up to the answers, not the whole turn:
+  // a project's turn also checks out and puts away its project folder now — openspec/changes/project-fork-thread)
+  const ms = Math.max(a.doneAt, r.doneAt) - t0
   assert.ok(ms < 1150, `${ms}ms — 600ms 판정 둘을 차례로 기다리지 않았다`)
   browser.cancel(user.id, (await cardOf(tid, '기다리는 작업')).id)
 })
