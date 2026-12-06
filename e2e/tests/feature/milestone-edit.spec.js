@@ -89,11 +89,11 @@ test.beforeAll(async ({ browser }) => {
   HR = await S.person(`pro-rt-pme-${TENANT}-member@uengine.org`, '서하린')
   for (const p of [HY, HR]) { await S.join(p); await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }) }
   // the project: its owner, one member in it, one milestone the AI found in the conversation (the owner's to change)
-  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, '바이브 코딩 교육 준비'])
+  const [{ id }] = await S.q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning id`, [HY.id, '신입 교육 준비'])
   PRJ = id
   const [{ id: said }] = await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'user','text',$2) returning id`, [PRJ, { text: `1차 교육은 ${D(11)}부터 3일간이에요.` }])
   await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [PRJ, { projectMilestones: { v: 1, editedBy: 'assistant', updatedAt: new Date().toISOString(), items: [
-    { id: 'a0000001', title: '1차 바이브 코딩 교육', date: D(11), end: D(13), kind: 'event', by: 'assistant', from: { messageId: said, text: '1차 교육' }, at: new Date().toISOString() },
+    { id: 'a0000001', title: '1차 신입 교육', date: D(11), end: D(13), kind: 'event', by: 'assistant', from: { messageId: said, text: '1차 교육' }, at: new Date().toISOString() },
   ] } }])
   await S.q(`insert into pro_project_members (thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [PRJ, HR.id, HY.id, TENANT])
   const w = await open(browser, HY, DESK)
@@ -230,9 +230,9 @@ test('F-PME-02 줄을 누르면 고치기: 이름 · 시작 · 끝 → 저장 �
   await expect(row(g2, '2차')).toHaveCount(1)
   await expect(row(g2, '2차').locator('[data-test="milestone-end"]')).toHaveText(endLabel({ date: D(14), end: D(16) }, { today: TODAY }))
   // the AI's item: the owner changes it too, and 「말한 곳 보기」 is there (it came from a message)
-  await row(g2, '1차 바이브 코딩 교육').locator('[data-test="milestone-go"]').click()
-  await expect(row(g2, '1차 바이브 코딩 교육').locator('[data-test="milestone-edit-form"]')).toBeVisible()
-  await expect(row(g2, '1차 바이브 코딩 교육').locator('[data-test="milestone-where"]')).toBeVisible()
+  await row(g2, '1차 신입 교육').locator('[data-test="milestone-go"]').click()
+  await expect(row(g2, '1차 신입 교육').locator('[data-test="milestone-edit-form"]')).toBeVisible()
+  await expect(row(g2, '1차 신입 교육').locator('[data-test="milestone-where"]')).toBeVisible()
   expect(agentCalls.length, '에이전트에게 가지 않았다').toBe(0)
   expect(p.errors).toEqual([])
 })
@@ -266,7 +266,7 @@ test('F-PME-04 함께하는 사람: 자기 것은 넣고 고치고, 남의 것�
   await expect(g).toHaveAttribute('data-mine', '0')
   await expect(row(g, '2차')).toHaveAttribute('data-editable', '0')
   await expect(row(g, '2차').locator('[data-test="milestone-remove"]')).toHaveCount(0)
-  await expect(row(g, '1차 바이브 코딩 교육').locator('[data-test="milestone-remove"]')).toHaveCount(0)
+  await expect(row(g, '1차 신입 교육').locator('[data-test="milestone-remove"]')).toHaveCount(0)
   // the owner's chip: no 「되돌리기」 for someone else
   await expect(chipOf(p, `마일스톤에 넣었어요: ${span(D(14), D(16))} 2차`).getByTestId('milestone-change-undo')).toHaveCount(0)
   // their own: added, then changed
@@ -298,9 +298,9 @@ test('F-PME-04 함께하는 사람: 자기 것은 넣고 고치고, 남의 것�
   // (the pile's box put itself away for the composer: opened again)
   await expect(p.locator('[data-test="pile-box"]')).toHaveCount(0)
   const g3 = await milestones(p)
-  await row(g3, '1차 바이브 코딩 교육').locator('[data-test="milestone-go"]').click()
-  await expect(row(g3, '1차 바이브 코딩 교육').locator('[data-test="milestone-ask"]')).toContainText('AI 가 대화에서 찾은 날짜예요.')
-  await expect(row(g3, '1차 바이브 코딩 교육').locator('[data-test="milestone-where"]')).toBeVisible()
+  await row(g3, '1차 신입 교육').locator('[data-test="milestone-go"]').click()
+  await expect(row(g3, '1차 신입 교육').locator('[data-test="milestone-ask"]')).toContainText('AI 가 대화에서 찾은 날짜예요.')
+  await expect(row(g3, '1차 신입 교육').locator('[data-test="milestone-where"]')).toBeVisible()
   expect(p.errors).toEqual([])
 })
 
