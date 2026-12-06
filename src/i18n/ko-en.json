@@ -15,6 +15,10 @@
   "오른쪽 단추로 누르면 지울 수 있어요.": "Right-click a row to delete it.",
   "메뉴": "Menu",
   "제목 없는 프로젝트": "Untitled project",
+  "프로젝트에서 나가기": "Leave the project",
+  "프로젝트에서 나갈까요?": "Leave this project?",
+  "나가는 중…": "Leaving…",
+  "나가지 못했어요. 잠시 후 다시 해 주세요.": "Couldn't leave. Please try again in a moment.",
   "답장 전에 정해 주세요 — 고르거나 말하면, 그대로 초안을 써요": "Decide these before the reply — pick or just say it, and the draft follows",
   "답을 고치면 그 답으로 초안을 다시 써요": "Change an answer and the draft is written again on it",
   "말로 한 번에 답해도 돼요 — 예: 참석해요. 두 명이고 화요일 오후가 좋아요.": "You can answer in one go by voice — e.g. We'll attend. Two of us, Tuesday afternoon works.",
@@ -4503,6 +4507,18 @@
   [
    "대화 · 메시지 {0}개",
    "Conversation · {0} messages"
+  ],
+  [
+   "「{0}」 프로젝트가 내 목록에서 빠지고, 그 안의 대화와 산출물을 더 볼 수 없어요. 프로젝트는 {1} 님에게 그대로 남아요. 다시 함께하려면 초대를 받아야 해요.",
+   "The project 「{0}」 leaves your list, and you can no longer see its conversations and outputs. It stays with {1} as it is. To join again, you need a new invitation."
+  ],
+  [
+   "「{0}」 프로젝트가 내 목록에서 빠지고, 그 안의 대화와 산출물을 더 볼 수 없어요. 프로젝트는 주인에게 그대로 남아요. 다시 함께하려면 초대를 받아야 해요.",
+   "The project 「{0}」 leaves your list, and you can no longer see its conversations and outputs. It stays with its owner as it is. To join again, you need a new invitation."
+  ],
+  [
+   "「{0}」 프로젝트에서 나왔어요",
+   "Left the project 「{0}」"
   ],
   [
    "말한 내용으로 {0} 칸을 채웠어요. 확인하고 「답장 쓰기」를 눌러 주세요.",

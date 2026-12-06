@@ -18,9 +18,13 @@ const topics = computed(() => (topicsShown(app.topicList, app.topicFilter) ? app
 // 지우기 (2026-12-05 사용자 「프로젝트나 채팅 쓰레드를 삭제할 방법?」 — spec project-thread-delete, components/RoomTrash.vue): a row's 「…」 (a pointer
 // on it), a right-click or a long press (a phone) opens its menu — 「삭제」 → confirm → the trash, with 「되돌리기」; 「휴지통」 under the list
 const rectOf = (el) => { const r = el?.getBoundingClientRect?.(); return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null }
+// Only a project's owner deletes it (the server deletes only one's own — lib/roomTrash.js): a project someone else owns and invited me
+// into (p.member — server lib/projectMembers.js, the 「…님의 프로젝트」 badge) has 「프로젝트에서 나가기」 in the same menu instead of 「삭제」
+const sharedWithMe = (p) => !!p.member
 function openMenu(p, el, at) {
-  app.trashMenu = { item: { type: 'project', id: p.id, title: p.title || '제목 없는 프로젝트' }, touch: !!at?.touch,
-    at: at && Number.isFinite(at.x) ? { x: at.x, y: at.y } : null, rect: !at || at.key ? rectOf(el) : null }
+  const shared = sharedWithMe(p)
+  app.trashMenu = { item: { type: 'project', id: p.id, title: p.title || '제목 없는 프로젝트', ...(shared ? { owner: p.owner?.name || '' } : {}) }, leave: shared,
+    touch: !!at?.touch, at: at && Number.isFinite(at.x) ? { x: at.x, y: at.y } : null, rect: !at || at.key ? rectOf(el) : null }
 }
 </script>
 
@@ -30,7 +34,7 @@ function openMenu(p, el, at) {
     <TransitionGroup name="arc" tag="div" class="items">
       <div v-for="p in app.projects" :key="p.id" class="group">
         <div class="rowwrap">
-          <!-- (held · right-clicked: the row's menu — 「삭제」; a tap still opens the project) -->
+          <!-- (held · right-clicked: the row's menu — 「삭제」, or 「프로젝트에서 나가기」 on someone else's project; a tap still opens the project) -->
           <button v-hold="(el, at) => openMenu(p, el, at)" data-hold-tap class="item" :class="{ on: app.activeId === p.id }" :data-project="p.id" @click="router.push(`/projects/${p.id}`)">
             {{ p.title }}
             <!-- a project someone invited me into (server lib/projectMembers.js): whose it is -->

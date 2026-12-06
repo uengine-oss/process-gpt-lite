@@ -5,6 +5,7 @@
 //   RT-03 휴지통 목록: 프로젝트와 대화를 섞어 최근 지운 것부터, 제목 없는 것은 「제목 없는 …」, 대화는 메시지 수
 //   RT-04 휴지통 열쇠는 그 사람 열쇠도 프로젝트 열쇠(`<user>/project/…`)도 아님
 //   RT-05 화면: 지울 수 있는 대화(예약 작업 · 브리프 · 「전체 대화」는 아님) · 확인 창 · 알림 · 휴지통 줄의 말
+//   RT-06 화면: 다른 사람이 주인인 프로젝트의 「프로젝트에서 나가기」 확인 창 · 나온 뒤 알림의 말(주인 이름이 있을 때 · 없을 때)
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -98,4 +99,18 @@ test('RT-05 화면 쪽 규칙: 지울 수 있는 대화 · 확인 창 · 알림 
   assert.ok(UI.toastText({ type: 'project', title: 'ㄱ'.repeat(80) }).length < 60)
   assert.equal(UI.rowMeta({ type: 'conversation', count: 4, at: null }, Date.now()), '대화 · 메시지 4개')
   assert.equal(UI.rowMeta({ type: 'project', at: new Date(Date.now() - 5 * 60000).toISOString() }, Date.now()), '프로젝트 · 5분 전 지움')
+})
+
+test('RT-06 화면 쪽 규칙: 다른 사람이 주인인 프로젝트에서 나가기', () => {
+  const l = UI.leaveText({ type: 'project', title: '가람컨설팅 제안서', owner: '윤서진' })
+  assert.equal(l.title, '프로젝트에서 나갈까요?')
+  assert.equal(l.ok, '나가기')
+  assert.match(l.body, /「가람컨설팅 제안서」 프로젝트가 내 목록에서 빠지고/)
+  assert.match(l.body, /프로젝트는 윤서진 님에게 그대로 남아요/)
+  assert.match(l.body, /다시 함께하려면 초대를 받아야 해요/)
+  // (nothing is deleted: no trash, no 되돌리기)
+  assert.doesNotMatch(l.body, /휴지통|삭제/)
+  assert.match(UI.leaveText({ type: 'project', title: '' }).body, /「제목 없는 프로젝트」[^]*프로젝트는 주인에게 그대로 남아요/)
+  assert.equal(UI.leftText({ type: 'project', title: '가람컨설팅 제안서' }), '「가람컨설팅 제안서」 프로젝트에서 나왔어요')
+  assert.ok(UI.leftText({ type: 'project', title: 'ㄱ'.repeat(80) }).length < 60)
 })

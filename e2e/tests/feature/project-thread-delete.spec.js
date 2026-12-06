@@ -8,8 +8,12 @@
 //           목록 · 전체 대화에서 빠짐 → 알림의 「되돌리기」 → 다시 그 대화로
 //   F-PD-04 1280(어두운): 예약 작업이 결과를 쓰는 프로젝트는 확인 창에서 까닭과 함께 거절 · 예약 작업 대화에는 「…」 · 메뉴가 없음
 //   F-PD-05 휴대폰 390(어두운): 프로젝트 줄을 길게 누르면 메뉴 → 지움 → 프로젝트 목록 아래 「휴지통」에 대화와 프로젝트가 최근 것부터
+//   F-PD-06 휴대폰 390 · 1280: 다른 사람(윤서진)이 주인이고 정하윤이 함께하는 프로젝트(「윤서진님의 프로젝트」)의 메뉴에는 「삭제」가 없고
+//           「프로젝트에서 나가기」 하나 — 길게 누르기 · 「…」 · 오른쪽 단추 · 키보드 모두 같음, 내 프로젝트는 그대로 「삭제」 → 확인 창(무엇이
+//           빠지고 프로젝트는 주인에게 남음) → 「취소」는 그대로 → 「나가기」 → 열어 둔 화면은 `/projects` 로, 목록에서 빠지고 「…에서 나왔어요」,
+//           프로젝트는 주인에게 그대로(PR #216 의 나가기 길 — DELETE /threads/:id/members/:me)
 // 자기 스택(lib/localStack.js: 회사 thread-delete-ui 의 BFF + Vite, 빈 포트)을 띄우고 지운다. 모델 · 에이전트는 부르지 않는다(가짜 주소).
-// 사람 · 회사는 지어낸 것이다(정하윤, 가나정밀).
+// 사람 · 회사는 지어낸 것이다(정하윤 · 윤서진, 가나정밀).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-thread-delete.spec.js
 import { test, expect } from '@playwright/test'
 import crypto from 'node:crypto'
@@ -27,7 +31,8 @@ const sfx = crypto.randomBytes(3).toString('hex')
 const CONV = { A: `pd-a-${sfx}`, B: `pd-b-${sfx}`, C: `pd-c-${sfx}` }
 const TITLE = { A: '가나정밀 교육 요청 조사', B: '주간 회의록 정리', C: '견적 비교' }
 const SCHED = { id: `pd-s-${sfx}`, title: '매주 월요일 매출 요약' }
-let S, HY, MAIN
+const SHARED_TITLE = '연간 계약 검토'
+let S, HY, MAIN, SJ, SHARED
 const P = {}
 
 test.beforeAll(async () => {
@@ -75,11 +80,17 @@ test.afterAll(async () => {
   if (!S) return
   fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
   fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
-  if (HY) {
-    await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [HY.id]).catch(() => {})
-    await S.q('delete from pro_schedules where user_id=$1', [HY.id]).catch(() => {})
-    await S.q('delete from pro_threads where user_id=$1', [HY.id]).catch(() => {})
+  // (F-PD-06: 윤서진's project 정하윤 was in, and what inviting made — the members' rows, the invitation's notice, the project's group room)
+  await S.q('delete from pro_project_members where tenant_id=$1', [TENANT]).catch(() => {})
+  await S.q('delete from notifications where tenant_id=$1', [TENANT]).catch(() => {})
+  await S.q('delete from chats where id in (select id from chat_rooms where tenant_id=$1)', [TENANT]).catch(() => {})
+  await S.q('delete from chat_rooms where tenant_id=$1', [TENANT]).catch(() => {})
+  for (const who of [HY, SJ].filter(Boolean)) {
+    await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [who.id]).catch(() => {})
+    await S.q('delete from pro_schedules where user_id=$1', [who.id]).catch(() => {})
+    await S.q('delete from pro_threads where user_id=$1', [who.id]).catch(() => {})
   }
+  if (SJ) await S.q('delete from pro_profile where user_id=$1', [SJ.id]).catch(() => {})
   await S.q('delete from context_threads where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from pro_team_members where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from users where tenant_id=$1', [TENANT]).catch(() => {})
@@ -323,6 +334,110 @@ test('F-PD-05 휴대폰 390(어두운): 프로젝트 줄을 길게 눌러 지우
   await expect(p.getByTestId('trash-empty')).toBeVisible()
   expect(await chatConvs()).toContain(CONV.B)
   expect(await projectIds()).toContain(P.quote.id)
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+test('F-PD-06 390 · 1280: 남이 주인인 프로젝트에는 「삭제」가 없고 「프로젝트에서 나가기」 → 목록에서 빠짐 · 프로젝트는 주인에게', async ({ browser }) => {
+  // 윤서진's project; she invites 정하윤, who accepts (PR #216 — server lib/projectMembers.js)
+  SJ = await S.person(`pro-rt-${TENANT}-b@uengine.org`, '윤서진')
+  await S.join(SJ)
+  ;[SHARED] = await S.q(`insert into pro_threads(user_id,kind,title,updated_at) values ($1,'project',$2,now() - interval '1 minute') returning *`, [SJ.id, SHARED_TITLE])
+  await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'agent','text',$2,now() - interval '1 minute')`, [SHARED.id, { text: '계약 조항 열두 개를 검토했어요. 바꿀 곳은 세 군데예요.' }])
+  await S.api(SJ.token, `/threads/${SHARED.id}/members`, { method: 'POST', body: { userIds: [HY.id] } })
+  await S.api(HY.token, `/threads/${SHARED.id}/members/answer`, { method: 'POST', body: { choice: 'accept' } })
+  expect(await projectIds()).toContain(SHARED.id)
+  const stateOf = async () => (await S.q('select state from pro_project_members where thread_id=$1 and user_id=$2', [SHARED.id, HY.id]))[0]?.state
+
+  // ---- 390: a long press opens the sheet — 「프로젝트에서 나가기」 and no 「삭제」 ----
+  const m = await open(browser, HY, PHONE)
+  await m.goto('/projects')
+  const mrow = projectRow(m, SHARED.id)
+  await expect(mrow).toBeVisible({ timeout: 30000 })
+  await expect(mrow.locator('[data-test="project-shared-badge"]')).toContainText('윤서진님의 프로젝트')
+  await longPress(m, mrow.locator('.item'))
+  await expect(menu(m)).toBeVisible({ timeout: 15000 })
+  await expect(menu(m)).toContainText(SHARED_TITLE)
+  await expect(m.getByTestId('row-menu-leave')).toHaveText('프로젝트에서 나가기')
+  await expect(m.getByTestId('row-menu-delete')).toHaveCount(0)
+  const box = await menu(m).boundingBox()
+  expect(box.y + box.height).toBeGreaterThan(844 - 4)
+  await shot(m, 'f-pd-06-shared-hold-menu')
+  await m.getByTestId('row-menu-leave').click()
+  await expect(confirmSheet(m)).toHaveAttribute('data-mode', 'leave')
+  await expect(confirmSheet(m)).toContainText('프로젝트에서 나갈까요?')
+  await shot(m, 'f-pd-06-leave-confirm-phone')
+  await m.getByTestId('trash-confirm-cancel').click()
+  await expect(confirmSheet(m)).toHaveCount(0)
+  await expect(mrow).toBeVisible()
+  // my own project's long press still has 「삭제」
+  await longPress(m, projectRow(m, P.edu.id).locator('.item'))
+  await expect(m.getByTestId('row-menu-delete')).toBeVisible({ timeout: 15000 })
+  await expect(m.getByTestId('row-menu-leave')).toHaveCount(0)
+  expect(m.errors).toEqual([])
+  await m.context().close()
+  expect(await stateOf()).toBe('accepted')
+
+  // ---- 1280: the 「…」 · a right-click · the keyboard — the same menu ----
+  const p = await open(browser, HY, DESK)
+  await p.goto(`/projects/${SHARED.id}`)
+  await expect(p.getByText('계약 조항 열두 개를 검토했어요. 바꿀 곳은 세 군데예요.')).toBeVisible({ timeout: 30000 })
+  const row = projectRow(p, SHARED.id)
+  const more = row.getByTestId('project-more')
+  await expect.poll(async () => { await row.hover(); return more.evaluate((el) => Number(getComputedStyle(el).opacity)) }, { timeout: 15000 }).toBe(1)
+  await more.click()
+  await expect(menu(p)).toBeVisible()
+  await expect(p.getByTestId('row-menu-leave')).toHaveText('프로젝트에서 나가기')
+  await expect(p.getByTestId('row-menu-delete')).toHaveCount(0)
+  // (the menu's first item takes the focus — Esc closes it)
+  await expect(p.getByTestId('row-menu-leave')).toBeFocused()
+  await shot(p, 'f-pd-06-shared-menu')
+  await p.keyboard.press('Escape')
+  await expect(menu(p)).toHaveCount(0)
+  await row.locator('.item').click({ button: 'right' })
+  await expect(p.getByTestId('row-menu-leave')).toBeVisible()
+  await expect(p.getByTestId('row-menu-delete')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await expect(menu(p)).toHaveCount(0)
+  await more.focus()
+  await p.keyboard.press('Enter')
+  await expect(p.getByTestId('row-menu-leave')).toBeFocused()
+  await expect(p.getByTestId('row-menu-delete')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  // my own project: 「삭제」, no 「나가기」
+  await projectRow(p, P.edu.id).locator('.item').click({ button: 'right' })
+  await expect(p.getByTestId('row-menu-delete')).toBeVisible()
+  await expect(p.getByTestId('row-menu-leave')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await expect(menu(p)).toHaveCount(0)
+
+  // ---- 「나가기」: the confirm sheet says what goes and what stays ----
+  await row.locator('.item').click({ button: 'right' })
+  await p.getByTestId('row-menu-leave').click()
+  await expect(confirmSheet(p)).toHaveAttribute('data-mode', 'leave')
+  await expect(confirmSheet(p)).toContainText('프로젝트에서 나갈까요?')
+  await expect(p.getByTestId('trash-confirm-body')).toContainText(`「${SHARED_TITLE}」 프로젝트가 내 목록에서 빠지고`)
+  await expect(p.getByTestId('trash-confirm-body')).toContainText('프로젝트는 윤서진 님에게 그대로 남아요')
+  await expect(p.getByTestId('trash-confirm-ok')).toHaveText('나가기')
+  await shot(p, 'f-pd-06-leave-confirm')
+  await p.getByTestId('trash-confirm-cancel').click()
+  await expect(confirmSheet(p)).toHaveCount(0)
+  await expect(row).toBeVisible()
+  expect(await stateOf()).toBe('accepted')
+  await row.locator('.item').click({ button: 'right' })
+  await p.getByTestId('row-menu-leave').click()
+  await p.getByTestId('trash-confirm-ok').click()
+  await expect(confirmSheet(p)).toHaveCount(0)
+  await expect.poll(() => new URL(p.url()).pathname).toBe('/projects')
+  await expect(projectRow(p, SHARED.id)).toHaveCount(0)
+  await expect(p.getByTestId('chat-notice')).toContainText(`「${SHARED_TITLE}」 프로젝트에서 나왔어요`)
+  // nothing went to a trash: no toast with 「되돌리기」, and the project is still 윤서진's
+  await expect(toast(p)).toHaveCount(0)
+  await shot(p, 'f-pd-06-left-notice')
+  expect(await stateOf()).toBe('left')
+  expect(await projectIds()).not.toContain(SHARED.id)
+  expect(await kindOf(SHARED.id)).toBe('project')
+  expect((await S.api(SJ.token, '/threads?kind=project')).map((t) => t.id)).toContain(SHARED.id)
   expect(p.errors).toEqual([])
   await p.context().close()
 })

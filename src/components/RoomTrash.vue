@@ -2,17 +2,21 @@
 // 프로젝트 · 대화 지우기 — 휴지통 (2026-12-05 사용자: 「프로젝트나 채팅 쓰레드를 삭제할 방법? Hark.com 가서 ui모방」 — spec
 // openspec/specs/project-thread-delete, server lib/roomTrash.js). Four pieces over the page, one per store field:
 //   - the row's small menu (app.trashMenu): a project's or a conversation's row — its 「…」 button, a right-click, a long press on a phone —
-//     「프로젝트로 옮기기」 (a conversation that can move) and 「삭제」 in red; next to the pointer or the button, a sheet from the bottom on a phone
+//     「프로젝트로 옮기기」 (a conversation that can move) and 「삭제」 in red (「프로젝트에서 나가기」 instead on a project someone else owns);
+//     next to the pointer or the button, a sheet from the bottom on a phone
 //   - the confirm sheet (app.trashAsk): what goes where, in words — 「취소」 · 「삭제」 (or 「영구 삭제」 in the trash); a refusal (an answer still
 //     being written there, a scheduled task's conversation…) is said on the sheet
 //   - the toast after 「삭제」 (app.trashUndo): 「…를 휴지통으로 옮겼어요」 with 「되돌리기」, for a few seconds
 //   - the trash (app.trashOpen): what was deleted, newest first, each with 「되돌리기」 and 「영구 삭제」
 // The project or the conversation on screen went to the trash (here or on another screen): the page leaves it.
+// Only a project's owner deletes it (2026-12-06, PR #220 with #216's members): a project someone else owns that this person is in has no
+// 「삭제」 in its menu — 「프로젝트에서 나가기」 instead (app.trashMenu.leave), asked on the same confirm sheet (mode 'leave'), then the people
+// sheet's own path (app.removeProjectMember — server DELETE /threads/:id/members/:me).
 import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
-import { confirmText, purgeText, toastText, rowMeta, UNDO_MS } from '../roomTrash.js'
+import { confirmText, purgeText, leaveText, leftText, toastText, rowMeta, UNDO_MS } from '../roomTrash.js'
 
 const app = useApp()
 const router = useRouter()
@@ -36,6 +40,7 @@ watch(menu, (m) => { if (m) nextTick(() => menuEl.value?.querySelector('button')
 function closeMenu() { app.trashMenu = null }
 function menuMove() { const f = menu.value?.move; closeMenu(); f?.() }
 function menuDelete() { const it = menu.value?.item; closeMenu(); if (it) ask(it, 'delete') }
+function menuLeave() { const it = menu.value?.item; closeMenu(); if (it) ask(it, 'leave') }
 function menuKey(e) {
   const items = [...(menuEl.value?.querySelectorAll('button') || [])]
   const i = items.indexOf(document.activeElement)
@@ -44,7 +49,8 @@ function menuKey(e) {
 
 // ---------- the confirm sheet ----------
 const askd = computed(() => app.trashAsk)
-const words = computed(() => (askd.value ? (askd.value.mode === 'purge' ? purgeText(askd.value.item) : confirmText(askd.value.item)) : null))
+const TEXT = { purge: purgeText, leave: leaveText, delete: confirmText }
+const words = computed(() => (askd.value ? (TEXT[askd.value.mode] || confirmText)(askd.value.item) : null))
 const busy = ref(false)
 const err = ref('')
 const askEl = ref(null)
@@ -58,11 +64,22 @@ async function confirm() {
   err.value = ''
   try {
     if (a.mode === 'purge') await app.purgeItem(a.item)
+    else if (a.mode === 'leave') await leave(a.item)
     else await app.trashItem(a.item)
     app.trashAsk = null
   } catch (e) {
-    err.value = e?.message || '지우지 못했어요. 잠시 후 다시 해 주세요.'
+    err.value = e?.message || (a.mode === 'leave' ? '나가지 못했어요. 잠시 후 다시 해 주세요.' : '지우지 못했어요. 잠시 후 다시 해 주세요.')
   } finally { busy.value = false }
+}
+// leaving a project someone else owns: off this person's list (the store, and the server's 'project.members' gone event on their other
+// screens); the project on screen → the projects' first screen, as the people sheet does
+async function leave(it) {
+  const me = app.me?.user?.id
+  if (!me) throw new Error('나가지 못했어요. 잠시 후 다시 해 주세요.')
+  await app.removeProjectMember(it.id, me)
+  const here = router.currentRoute.value
+  if (here.path.startsWith('/projects/') && String(here.params?.id || '') === String(it.id)) router.replace('/projects')
+  app.notice = { text: leftText(it), tone: 'ok' }
 }
 
 // ---------- the toast ----------
@@ -127,7 +144,9 @@ watch(() => app.trashGone?.at, () => {
         :data-type="menu.item.type" @keydown.esc.stop.prevent="closeMenu" @keydown="menuKey">
         <p v-if="phone" class="mt" data-no-i18n>{{ menu.item.title }}</p>
         <button v-if="menu.move" class="mi press" role="menuitem" data-testid="row-menu-move" @click="menuMove"><Icon name="folder-move" :size="17" /><span>프로젝트로 옮기기</span></button>
-        <button class="mi press danger" role="menuitem" data-testid="row-menu-delete" @click="menuDelete"><Icon name="trash" :size="17" /><span>삭제</span></button>
+        <!-- (someone else's project I am in: only its owner deletes it — I leave it) -->
+        <button v-if="menu.leave" class="mi press danger" role="menuitem" data-testid="row-menu-leave" @click="menuLeave"><Icon name="leave" :size="17" /><span>프로젝트에서 나가기</span></button>
+        <button v-else class="mi press danger" role="menuitem" data-testid="row-menu-delete" @click="menuDelete"><Icon name="trash" :size="17" /><span>삭제</span></button>
       </div>
     </div>
 
@@ -135,13 +154,13 @@ watch(() => app.trashGone?.at, () => {
     <div v-if="askd && words" class="veil ask" data-testid="trash-confirm-veil" @click.self="closeAsk">
       <div ref="askEl" class="card glass" role="alertdialog" aria-modal="true" :aria-label="words.title" data-testid="trash-confirm" :data-mode="askd.mode" :data-type="askd.item.type"
         @keydown.esc.stop.prevent="closeAsk">
-        <span class="badge"><Icon name="trash" :size="20" /></span>
+        <span class="badge"><Icon :name="askd.mode === 'leave' ? 'leave' : 'trash'" :size="20" /></span>
         <h2>{{ words.title }}</h2>
         <p class="body" data-testid="trash-confirm-body">{{ words.body }}</p>
         <p v-if="err" class="err" role="alert" data-testid="trash-confirm-error">{{ err }}</p>
         <footer>
           <button class="cancel press" :disabled="busy" data-testid="trash-confirm-cancel" @click="closeAsk">취소</button>
-          <button class="go press" :disabled="busy" data-testid="trash-confirm-ok" @click="confirm">{{ busy ? '지우는 중…' : words.ok }}</button>
+          <button class="go press" :disabled="busy" data-testid="trash-confirm-ok" @click="confirm">{{ busy ? (askd.mode === 'leave' ? '나가는 중…' : '지우는 중…') : words.ok }}</button>
         </footer>
       </div>
     </div>

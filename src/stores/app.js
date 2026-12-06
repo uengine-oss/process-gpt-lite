@@ -111,8 +111,8 @@ export const useApp = defineStore('app', {
     moved: null,               // the last move of a conversation into a project or back (server lib/conversationMove.js): MainView follows it
     moveSheet: null,           // 「프로젝트로 옮기기」 open for a conversation of the chat: {conv, title, count} (components/ConversationMoveSheet.vue)
     // 프로젝트 · 대화 지우기 — 휴지통 (server lib/roomTrash.js, components/RoomTrash.vue). An item is {type: project | conversation, id, title, count?}
-    trashMenu: null,           // a row's small menu: {item, at: {x, y} | null, rect: {left, top, right, bottom} | null, move?: () => void}
-    trashAsk: null,            // the confirm sheet: {item, mode: delete | purge}
+    trashMenu: null,           // a row's small menu: {item, at: {x, y} | null, rect: {left, top, right, bottom} | null, move?: () => void, leave?: true (someone else's project: 「프로젝트에서 나가기」, no 「삭제」)}
+    trashAsk: null,            // the confirm sheet: {item, mode: delete | purge | leave}
     trashUndo: null,           // the toast after 「삭제」 with 「되돌리기」: {item, at}
     trashOpen: false,          // the trash list sheet
     trashItems: null,          // what is in the trash (null: not read yet)
