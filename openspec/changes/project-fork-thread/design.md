@@ -349,7 +349,9 @@ stateDiagram-v2
   requested --> merging : 병합(주인)
   working --> merging : 주인 자신의 작업본 병합
   merging --> merged : 다 들어감
+  merging --> working : 일부만 들어감(그 사이 작업본이 더 바뀜)
   merging --> conflicted : 같은 파일이 달라짐
+  merging --> requested : 병합 그만두기(멈춘 병합)
   conflicted --> merging : 고르기 · AI 에게 맡기기
   conflicted --> requested : 그만두기
   working --> discarded : 버리기
@@ -463,4 +465,47 @@ stateDiagram-v2
 
 ## 결과
 
-(구현 뒤에 채운다 — 무엇이 달라졌는지, 지켜볼 측정: 프로젝트당 열린 작업본 수, 병합까지 걸린 시간, 충돌 비율, 전용 폴더 저장소 수와 디스크.)
+2026-12-07, 가지 `feat/project-fork-thread`(초안 PR #230). P0 · P1 · P2 를 구현했고, P3(고른 공유 폴더)는 다음 단계로 남겼다.
+
+### 구현한 것
+
+| 단계 | 커밋 | 내용 |
+| --- | --- | --- |
+| P0 | 801ca41e · 2108a300 · fff1b588 | 전용 폴더(`folders/projectFolder.js`), 숨김과 프로젝트 규칙의 권한(`service.js` `projectOf` · `projectRole` · `projectVariationRule`), 본 방 턴의 자동 반영과 「충돌 풀기」, 카드의 폴더 경로(`fileCards.js` `projectFileNow`), 예전 산출물 가져오기, 휴지통 |
+| P1 | 6249bc18 | `pro_project_forks`(SQL 078), `lib/projectForks.js`(전이 표 · 권한 표 · 상한 · 맥락 발췌 · 만들기 · 버리기), `routes/projectForks.js`, 턴 줄 `fork:<conv>`, 하위 방 화면(`ForkBar` · `ForkSheet` · 하위 방 막대 · 목록 줄) |
+| P2 | 6249bc18 · 2507856a · b82fa206 | 병합 요청 · 거두기 · 돌려보내기 · 검토(`ForkReviewSheet`) · 병합 · 충돌(고르기 · AI · 그만두기) · 최신 내용 받기 · 알림(`project_fork`), 나간 사람의 작업본, 독립 검토 반영 |
+
+### 설계와 달라진 것 · 더한 것
+
+- **작업본은 만든 사람만 열고 고친다.** 설계는 주인이 검토하고 병합한다고만 했다. 구현에서는 폴더 화면의 길(열기 · 자리 · 저장)도 만든 사람에게만 열었다. 주인은 작업본을 묶인 곳에서 돌려받을 수만 있다(돌려 달라고 한 뒤 하루, `free`). 그래서 만든 사람이 프로젝트를 나가도 작업본이 묶이지 않는다.
+- **폴더 화면은 작업본의 병합을 다루지 않는다.** 폴더 화면의 일괄 반영은 작업본 변형을 받지 않고(`merge.start` 의 `fork` 표시), 작업본을 담은 반영 기록의 고르기 · AI · 그만두기도 거절한다(`notFromScreen`). 병합은 프로젝트 방에서만 한다.
+- **멈춘 병합을 푸는 길을 더했다.** 서버가 「병합 중」에 멈추면 주인이 「그만두기」를 누른다. 그 병합이 이미 프로젝트 폴더에 들어갔으면(기록이 done · 변형이 merged) 「병합됨」으로 마무리하고, 아니면 반영 기록을 치우고 「병합 요청」으로 돌린다.
+- **일부만 들어간 병합.** 병합하는 사이에 작업본이 더 바뀌었으면 들어간 데까지만 합친다. 작업본은 「작업 중」으로 돌리고, 하위 방에 남은 것이 있다고 알린다.
+- **AI 충돌 풀기는 AI가 일하는 동안만 잠금 밖에 둔다.** 합친 결과를 넣고 마무리하는 일은 프로젝트 잠금 안에서 하고, 그 병합이 아직 이어지고 있을 때만 한다. 도중에 「그만두기」를 누르면 AI가 만든 것은 들어가지 않는다.
+- **하위 방의 턴은 본 방의 대화 자리를 바꾸지 않는다.** 처음 쓰는 프로젝트이거나 작업본이 PC 에 있어도 그렇다.
+- **요청 중인 작업본에 다시 일을 시키면 요청을 거둔다.** 작업본은 「작업 중」으로 돌아간다. 병합 중이거나 충돌 중이면 그 턴을 받지 않는다.
+
+### 독립 검토
+
+- **P0(전용 폴더의 권한 경계):** 두 번 받았다. 폴더 화면 · 자리 · 기기 · MCP 찾기 · 파일 카드의 길마다 프로젝트의 사람이 아니면 404 가 되게 고쳤다.
+- **P1 · P2(권한 · 동시성):** 세 번 받았다. 첫 검토의 막힘 2 · 고칠 것 7, 재검토의 막힘 2 · 고칠 것 2 를 모두 고쳤고, 마지막 확인에서 새 막힘은 없었다. 고친 내용은 위 「설계와 달라진 것」에 담았다. 빈틈의 자세한 내용은 공개 문서에 적지 않는다.
+
+### 시험
+
+- 단위 · 통합(개발 DB, 가짜 에이전트): `projectForks` · `projectForksView` · `projectFolder` · `projectForks.integration` TEST_LINE
+- Playwright `e2e/tests/feature/project-fork-thread.spec.js` F-PF-E01~E05 5/5(1280 · 1280 밤 · 390 · 390 밤). 사진은 `openspec/specs/project-room/e2e/results/f-pf-e0*.png`.
+- 회귀: REG_LINE
+- 시험하지 않은 것: 실제 모델 · 실제 deepagents 로 하위 방의 첫 턴 맥락이 쓰이는지, 두 서버에서 동시에 병합하는 경우(잠금은 공유 디스크 임대라 같은 규칙이지만 실제 두 파드로는 돌리지 않음), 운영 SQL 078 적용 뒤의 운영 화면.
+
+### 남은 것
+
+- P3: 고른 공유 폴더에서 일하는 프로젝트의 포크. 일괄 반영이 대상 가지를 받도록 넓혀야 한다. 그 전까지 이런 프로젝트에서는 「포크하기」가 보이지 않는다.
+- 3.11: 작업본을 PC 로 옮겼을 때 하위 방 막대의 자리 표시와 「돌려 달라」. 지금은 요청 · 병합이 「작업본이 PC 에 열려 있어요」로 거절된다.
+- 운영 SQL `server/sql/078_project_forks.sql` 은 채팅 승인 뒤에 실행한다. 실행 전에는 포크가 보이지 않고 예전처럼 동작한다.
+
+### 지켜볼 측정(배포 뒤)
+
+- 프로젝트당 열린 작업본 수: `select thread_id, count(*) from pro_project_forks where status in ('working','requested','merging','conflicted') group by 1`. 상한(3 · 20)에 닿는 프로젝트가 있는지 본다.
+- 병합까지 걸린 시간: `merged_at - created_at` 의 중앙값 · 90%.
+- 충돌 비율: 병합된 작업본 가운데 `pro_folder_integrations` 에 conflicted 를 거친 기록이 있는 비율, 그리고 「AI에게 맡기기」와 파일마다 고르기의 비율.
+- 전용 폴더 저장소 수와 디스크: `pro_folders where settings ? 'project'` 의 수, 폴더 저장소 디스크 사용량, 정기 정리(gc) 시간.

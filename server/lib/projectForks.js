@@ -431,7 +431,8 @@ async function placeFree(folder, v, user, { mine = false } = {}) {
   const seat = await SE.seatOf(v.id).catch(() => null)
   if (!seat || seat.state !== 'held') return
   if (mine && seat.place === 'server' && seat.run === 'workroom' && String(seat.user_id) === String(user.id)) { await SE.closeMine(folder, v, user); return }
-  if (seat.place === 'server' && seat.run === 'turn') throw fail(409, L('AI가 이 작업본에서 일하는 중이에요 — 끝난 뒤에 다시 해 주세요.', 'The AI is working in this working copy — try again once it is done.'), 'busy')
+  // (an agent's run there — a sub-room's turn, seats.js run 'agent')
+  if (seat.place === 'server' && seat.run === 'agent') throw fail(409, L('AI가 이 작업본에서 일하는 중이에요 — 끝난 뒤에 다시 해 주세요.', 'The AI is working in this working copy — try again once it is done.'), 'busy')
   throw fail(409, seat.place === 'device'
     ? L('작업본이 PC 에 열려 있어요 — PC 에서 저장하고 돌려준 뒤에 다시 해 주세요.', 'The working copy is open on a computer — save it there and give it back, then try again.')
     : L('작업본이 작업실에 열려 있어요 — 닫은 뒤에 다시 해 주세요.', 'The working copy is open in a workroom — close it, then try again.'), 'seat')

@@ -721,6 +721,43 @@ test('F-PF-22 · 28 AI에게 맡긴 충돌을 도중에 그만두면 AI가 만�
   assert.equal(String(await S.readBlob(folder, 'main', '메모.md')), '하람의 메모\n')
 })
 
+test('F-PF-37 · 38 작업본의 자리: PC 에 있으면 병합 요청은 409 · 돌려놓은 뒤에는 요청됨 · 하위 방의 턴이 도는 동안 병합은 409', { skip: !db, ...LIMIT }, async () => {
+  const { t, folder, row } = await scene('자리 시험')
+  const PK = await import('../lib/projectForks.js')
+  const G = await import('../lib/folders/git.js')
+  const base = `/threads/${t.id}/forks/${row.id}`
+  await turn(TAEO, t, { '견적서.md': '견적\n' }, { fork: row })
+  // F-PF-37: 문태오의 작업본이 그의 PC 에 있다
+  await q(`insert into pro_variation_seats (variation_id, tenant_id, folder_id, place, state, user_id, device_id, epoch) values ($1,$2,$3,'device','held',$4,$5,1)`,
+    [row.variation_id, T, folder.id, TAEO.id, crypto.randomUUID()])
+  try {
+    const r = await call(TAEO, 'POST', `${base}/request`, {})
+    assert.equal(r.status, 409, JSON.stringify(r.body))
+    assert.match(r.body.error, /PC/)
+    assert.equal((await PK.forkRow(t.id, row.id)).status, 'working')
+  } finally { await q('delete from pro_variation_seats where variation_id=$1', [row.variation_id]) }
+  assert.equal((await call(TAEO, 'POST', `${base}/request`, {})).status, 200, '돌려놓은 뒤에는 요청됨')
+  // F-PF-38: 한서윤 자신의 작업본 — 그 하위 방의 턴이 도는 동안 「병합」은 409, 프로젝트 폴더는 그대로
+  const mine = await call(SEO, 'POST', `/threads/${t.id}/forks`, { title: '서윤 작업' })
+  made.rooms.push(mine.body.conv)
+  const row2 = await PK.forkRow(t.id, mine.body.id)
+  await turn(SEO, t, { '메모.md': '서윤의 메모\n' }, { fork: row2 })
+  const { runTurn } = await import('../lib/agent.js')
+  const n0 = streams.length
+  const p = runTurn({ user: me(SEO), session: { access_token: 'test' }, threadId: t.id, text: '메모 문서 고쳐 줘', fresh: true, conversation: { id: row2.conv, title: row2.title } })
+  const h = await nth(n0 + 1)
+  const mainBefore = await G.head(folder.repo_path, 'main')
+  const busy = await call(SEO, 'POST', `/threads/${t.id}/forks/${row2.id}/merge`)
+  assert.equal(busy.status, 409, JSON.stringify(busy.body))
+  assert.match(busy.body.error, /AI가 이 작업본에서 일하는 중/)
+  assert.equal(await G.head(folder.repo_path, 'main'), mainBefore, '프로젝트 폴더는 그대로')
+  h.push('message', { type: 'token', content: '메모를 고쳤어요.' }); h.end()
+  await p
+  const m = await call(SEO, 'POST', `/threads/${t.id}/forks/${row2.id}/merge`)
+  assert.equal(m.status, 200, JSON.stringify(m.body))
+  assert.equal(m.body.status, 'merged', '턴이 끝난 뒤에는 병합됨')
+})
+
 test('F-PF-26 나간 사람의 작업본: 읽기만 · 「(나감)」 · 주인이 병합 · 나간 사람은 404', { skip: !db, ...LIMIT }, async () => {
   const { t, folder, row } = await scene('나간 사람 시험')
   const S = await import('../lib/folders/service.js')
