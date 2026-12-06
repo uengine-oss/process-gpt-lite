@@ -28,6 +28,9 @@ const MediaViewer = defineAsyncComponent(() => import('./components/MediaViewer.
 const AnswerShareSheet = defineAsyncComponent(() => import('./components/AnswerShareSheet.vue'))
 // 프로젝트에 사람 초대 · 이 프로젝트의 사람들 (ProjectMembers.vue, the answer's 공유 sheet — server lib/projectMembers.js)
 const ProjectInviteSheet = defineAsyncComponent(() => import('./components/ProjectInviteSheet.vue'))
+// 프로젝트 방에서 포크하기: making a working copy, and its changes — the request, the review, a conflict (server lib/projectForks.js)
+const ForkSheet = defineAsyncComponent(() => import('./components/ForkSheet.vue'))
+const ForkReviewSheet = defineAsyncComponent(() => import('./components/ForkReviewSheet.vue'))
 
 const app = useApp()
 const team = useTeam()
@@ -77,6 +80,8 @@ const later = () => { newVersion.value = false }
     <MediaViewer v-if="app.media" />
     <AnswerShareSheet v-if="app.answerShare" :key="app.answerShare.msg.id" />
     <ProjectInviteSheet v-if="app.projectInvite" :key="`${app.projectInvite.threadId}:${app.projectInvite.step}`" />
+    <ForkSheet v-if="app.forkSheet" :key="`${app.forkSheet.threadId}:${app.forkSheet.from?.id || 'room'}`" />
+    <ForkReviewSheet v-if="app.forkReview" :key="`${app.forkReview.forkId}:${app.forkReview.mode}`" />
     <ShareArrival />
     <GoogleBack v-if="app.me" />
     <!-- a newer build was deployed while this page stayed open: reload to get it (appVersion.js) -->

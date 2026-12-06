@@ -18,6 +18,8 @@ import { projectNoteRoutes } from './routes/projectNote.js'
 // 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
 import { projectMemberRoutes } from './routes/projectMembers.js'
 import * as PM from './lib/projectMembers.js'
+// 프로젝트 방에서 포크하기(lib/projectForks.js): a person's working copy of the project's folder with its own sub-room, merged after review
+import { projectForkRoutes } from './routes/projectForks.js'
 // 답을 공유(대화방 · 사람 · 문서) · 대화를 프로젝트로(확인 카드 · 템플릿 추천) — routes/answers.js
 import { answerRoutes } from './routes/answers.js'
 // 대화를 프로젝트로 옮기기(lib/conversationMove.js): GET · POST /conversations/:cid/move, …/move/undo, …/move/offer, …/place
@@ -735,6 +737,8 @@ app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 app.use('/api', projectNoteRoutes(auth))
 // 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
 app.use('/api', projectMemberRoutes(auth))
+// 포크하기: GET · POST /threads/:id/forks, POST /threads/:id/forks/:fid/{discard, request, withdraw, return, merge, choose, agent, abort, pull}
+app.use('/api', projectForkRoutes(auth))
 // 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
 app.use('/api', answerRoutes(auth))
 app.use('/api', conversationMoveRoutes(auth))

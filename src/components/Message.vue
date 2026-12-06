@@ -128,8 +128,10 @@ const replies = computed(() => (props.msg.role === 'agent' && props.msg.kind ===
 // a reply button of the agent's own question says which card it answers: the server resumes the run that asked (server lib/hitlResume.js);
 // the plan guard's question has no run waiting and goes as before
 const reply = (label) => app.send(label, props.msg.thread_id, undefined, undefined, c.value.ask && !c.value.guard ? { answers: props.msg.id } : {})
-const chipIcon = { clock: 'clock', panel: 'panel', check: 'check', bell: 'bell', refresh: 'refresh', folder: 'folder', send: 'up' }
+const chipIcon = { clock: 'clock', panel: 'panel', check: 'check', bell: 'bell', refresh: 'refresh', folder: 'folder', send: 'up', branch: 'branch', trash: 'trash', warn: 'alert', undo: 'undo', leave: 'leave' }
 const sheetChip = computed(() => (props.msg.kind === 'chip' ? googleSheetUrl(c.value.source) : null))
+// a 병합 요청 card that is over: withdrawn · sent back · merged (server lib/projectForks.js rewrites the card)
+const forkReqDone = computed(() => { const r = c.value.forkRequest; return !!r && !!(r.withdrawn || r.returned || r.merged) })
 // 「Google 연결(로그인한 계정으로)」 · 「로그인 계정으로 다시 연결」 chip: this browser goes to Google's consent screen
 // (「Drive 에 올리기 허용」 — the chip of a Drive upload the connection may not make yet, server lib/driveWrite.js: scopes ['drive_upload'],
 // the connected account offered and only that permission added)
@@ -596,6 +598,29 @@ onMounted(async () => {
       </button>
       <small v-if="gcErr" class="aerr">{{ gcErr }}</small>
     </span>
+    <!-- 포크하기(server lib/projectForks.js): 「…님이 작업본을 만들었어요」 in the project's room opens that working copy's sub-room -->
+    <button v-else-if="msg.kind === 'chip' && c.forkMade?.conv" class="chip link press" data-test="fork-made-chip" :data-conv="c.forkMade.conv" @click="router.push(topicPath(msg.thread_id, c.forkMade.conv))">
+      <Icon name="branch" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span> <span class="cgo">열기</span> <Icon name="chevron" :size="14" />
+    </button>
+    <!-- 병합 요청(server lib/projectForks.js request): in the project's room, the working copy's name · whose · its changed files · the line its
+         maker left; 「검토」 opens the review (components/ForkReviewSheet.vue — the owner merges or sends it back there), 「하위 방」 its
+         sub-room. Withdrawn · sent back · merged: the card says so (the server rewrites its words) and keeps only the way to the sub-room -->
+    <div v-else-if="msg.kind === 'chip' && c.forkRequest?.id" class="forkreq" data-test="fork-request-card" :data-fork="c.forkRequest.id" :data-done="forkReqDone ? '1' : null">
+      <p class="fr-h"><Icon name="branch" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span></p>
+      <p class="fr-t" data-no-i18n>{{ c.forkRequest.title }}<template v-if="c.forkRequest.note"> · 「{{ c.forkRequest.note }}」</template></p>
+      <ul v-if="!forkReqDone && c.forkRequest.files?.length" class="fr-f"><li v-for="f in c.forkRequest.files.slice(0, 4)" :key="f" data-no-i18n>{{ f }}</li><li v-if="c.forkRequest.changed > 4" class="more">그 밖에 {{ c.forkRequest.changed - 4 }}개</li></ul>
+      <div class="fr-b">
+        <button v-if="!forkReqDone" class="fr-go press" data-test="fork-request-review" @click="app.forkReview = { threadId: msg.thread_id, forkId: c.forkRequest.id, mode: 'review' }"><Icon name="eye" :size="14" /> 검토</button>
+        <button class="fr-no press" data-test="fork-request-room" @click="router.push(topicPath(msg.thread_id, c.forkRequest.conv))">하위 방 <Icon name="chevron" :size="13" /></button>
+      </div>
+    </div>
+    <!-- 충돌 · 병합됨(server lib/projectForks.js afterMerge): a conflict opens the review (the owner picks each file's side there); merged opens its sub-room -->
+    <button v-else-if="msg.kind === 'chip' && c.forkConflict?.id" class="chip link press alarm" data-test="fork-conflict-chip" :data-fork="c.forkConflict.id" @click="app.forkReview = { threadId: msg.thread_id, forkId: c.forkConflict.id, mode: 'review' }">
+      <Icon name="alert" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span> <span class="cgo">보기</span> <Icon name="chevron" :size="14" />
+    </button>
+    <button v-else-if="msg.kind === 'chip' && c.forkMerged?.conv" class="chip link press" data-test="fork-merged-chip" :data-fork="c.forkMerged.id" @click="router.push(topicPath(msg.thread_id, c.forkMerged.conv))">
+      <Icon name="check" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span> <span class="cgo">하위 방</span> <Icon name="chevron" :size="14" />
+    </button>
     <button v-else-if="msg.kind === 'chip' && c.go === 'accounts'" class="chip link press" data-test="google-accounts-chip" @click="router.push('/settings/accounts')">
       <Icon :name="chipIcon[c.icon] || 'refresh'" :size="16" /> <span class="ct">{{ c.text }}</span> <Icon name="chevron" :size="14" />
     </button>
@@ -732,6 +757,19 @@ button.uref { text-align: left; }
 .chip.planchg .pbtn.pgo { background: var(--ink); color: var(--ink-inverse); font-weight: 600; }
 .chip.planchg .pdone { align-self: center; color: var(--text-tertiary); font-size: 12.5px; }
 .chip.planchg .aerr { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--color-error); }
+/* 병합 요청 card (server lib/projectForks.js request): a rounded card under the room's chips, its files listed, 「검토」 dark */
+.forkreq { display: flex; flex-direction: column; gap: 6px; max-width: min(460px, 100%); padding: 10px 12px; border-radius: 18px; background: var(--bubble-user-bg); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); color: var(--text-primary); }
+.forkreq p { margin: 0; }
+.forkreq .fr-h { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.4; }
+.forkreq .fr-h > :deep(svg) { flex: none; margin-top: 2px; }
+.forkreq .fr-t { font-size: 13px; color: var(--text-secondary); padding-left: 24px; overflow-wrap: anywhere; }
+.forkreq .fr-f { margin: 0; padding: 0 0 0 40px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
+.forkreq .fr-f .more { list-style: none; margin-left: -14px; }
+.forkreq .fr-b { display: flex; gap: 6px; padding-left: 24px; flex-wrap: wrap; }
+.forkreq .fr-go { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 13px; border-radius: 15px; background: #1d1d1f; color: #fff; font-size: 13px; font-weight: 600; }
+:root:not([data-theme="light"]) .forkreq .fr-go { background: rgb(245 245 247); color: #1d1d1f; }
+.forkreq .fr-no { display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--cell-bg); color: var(--text-primary); font-size: 13px; }
+.forkreq[data-done] { opacity: .8; }
 .chip.alarm > :deep(svg), .chip.alarmask > :deep(svg) { color: var(--color-error); }
 .chip.movednote .bq { flex-basis: 100%; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
 .planfull { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-width: 424px; }

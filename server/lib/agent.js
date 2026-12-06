@@ -57,6 +57,8 @@ import { folderFor, isFolderRoom, startChatWork, finishChatWork } from './folder
 import { privateSkillFor, askShareAfterUse } from './folders/skills.js'
 import * as TF from './folders/threadFolders.js'
 import * as PT from './projectTopics.js'
+// a fork's sub-room (프로젝트 방에서 포크하기): its person's turns work in their working copy, nobody else's go to the agent
+import * as PK from './projectForks.js'
 import * as RC from './routeContexts.js'
 import * as FC from './followConv.js'
 import * as RO from './roomOutputs.js'
@@ -759,6 +761,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (the page shows it there while it is answered)
   const th = conversation?.id ? await getThread(userId, threadId) : null
   const topicConv = th?.kind === 'project' && await PT.isTopic(userId, th, conversation.id).catch(() => false) ? String(conversation.id) : null
+  // a fork's sub-room that is merged, discarded or whose person left (lib/projectForks.js): read only — nothing is written into it
+  const forkNow = topicConv ? await PK.turnRule({ id: userId }, th, topicConv).catch(() => null) : null
+  if (forkNow?.closed) throw Object.assign(new Error(PK.closedText(forkNow)), { status: 409, code: 'fork_closed' })
   // a project room (its plan, its judge — lib/projectNote.js, lib/roomRules.js); a turn a habit started is not the person's words there
   const roomOf = th || room0
   const project = !habitId && roomOf?.kind === 'project'
@@ -2025,6 +2030,21 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // a project's view narrowed to one of its sub-topics sends that one (lib/projectTopics.js); a conversation that is not this
   // project's is not taken (the message is classified as any other)
   if (pin && !pin.folder && !narrow && thread?.kind === 'project' && !(await PT.isTopic(user.id, thread, pin.conversationId).catch(() => false))) pin = null
+  // a fork's sub-room (lib/projectForks.js — spec project-room 「하위 방의 일은 내 작업본에만 쌓인다」): only the fork's person's turns go to the
+  // agent, in their working copy; anyone else's words stay in the room with a line saying why; a closed one (merged, discarded, its person
+  // left) or one being merged takes no turn
+  const forkRule = pin && !pin.folder && !narrow && thread?.kind === 'project' ? await PK.turnRule(user, thread, pin.conversationId).catch((e) => { console.warn('[forks] turn rule', e.message); return null }) : null
+  if (forkRule && (!forkRule.mine || forkRule.closed || forkRule.busy)) {
+    const p = forkRule.mine ? null : await import('./people.js').then((P) => P.person(forkRule.fork.user_id)).catch(() => null)
+    noAgentTurn({ kind: 'action', label: L('작업본', 'Working copy') })
+    const said = forkRule.closed ? PK.closedText(forkRule) : forkRule.busy && forkRule.fork.status === 'conflicted'
+      ? L('프로젝트 주인이 이 작업본의 충돌을 풀고 있어요 — 끝나거나 돌아오면 다시 보내 주세요.', "The project's owner is resolving this working copy's conflict — send it again once that is done.")
+      : forkRule.busy ? L('이 작업본은 지금 병합 중이에요 — 끝나면 다시 보내 주세요.', 'This working copy is being merged — send it again once that is done.')
+      : L(`이 작업본은 ${p?.name || '만든 사람'} 님의 것이라 AI에게 맡기지 않았어요`, `This working copy is ${p?.name || 'its maker'}'s, so this was not given to the AI`)
+    return addMessage(user.id, threadId, 'agent', 'text', { text: said, conv: String(pin.conversationId), fork: String(forkRule.fork.id), forkNotTaken: true, silent })
+  }
+  // (its person goes on working: a merge request still open is taken back — the review would see an older working copy)
+  if (forkRule?.fork.status === 'requested') forkRule.fork = await PK.backToWork(user, thread, forkRule.fork).catch(() => forkRule.fork)
   const store = turnCtx.getStore()
   const adopted = store?.turn && !store.adopted && store.turn.threadId === threadId
   const handedOver = privatePaths(privateFiles || (store?.mailAtts?.threadId === threadId ? store.mailAtts.handed : []))
@@ -2065,11 +2085,13 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // the POST stream's retract (an answer in progress turned out to be interim): only for the message that stream is for
   const retract = adopted ? store.onRetract : null
   turn.setConv(conv0)
+  // (a fork's sub-room is a lane of its own: it waits only for its own earlier turns, and the room's do not wait for it — lib/turns.js)
+  if (forkRule) turn.lane = `fork:${pin.conversationId}`
   // (what a tool hands the agent while the turn runs — a mail's attachment, lib/gmailFiles.js — joins the turn's handed-over files: never a
   // card of it at the end either)
   turn.handed = handedOver
   // a project's turns go one at a time, whichever sub-topic they are in (lib/turns.js waitTurn)
-  turn.serial = thread?.kind === 'project'
+  turn.serial = thread?.kind === 'project' && !forkRule
   // what this turn leaves in a project — its cards, a stop or a failure — says which sub-topic it is (src/projectTopics.js): a card
   // written after the answer can come after the person's next message, which may be another sub-topic's
   const inProject = thread?.kind === 'project'
@@ -2287,7 +2309,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     let seatNote = ''
     // (a member's turn — someone else's project: the folder only with their own folder role; not open to them → nothing checked out, and the
     // agent is told so — lib/folders/threadFolders.js folderOpenTo)
-    projectWork = await TF.prepareProjectWork({ user, thread: turn.conv ? { ...thread, conversation_id: turn.conv } : thread }).catch((e) => { seatNote = TF.seatHint(e) || TF.closedHint(e); console.warn('[folders] project work', e.message); return null })
+    projectWork = await TF.prepareProjectWork({ user, thread: turn.conv ? { ...thread, conversation_id: turn.conv } : thread, fork: forkRule?.fork || null }).catch((e) => { seatNote = TF.seatHint(e) || TF.closedHint(e); console.warn('[folders] project work', e.message); return null })
+    // (a fork's first turn: what the project's room said up to the fork, as material — lib/projectForks.js forkExcerpt)
+    if (forkRule) text += await PK.firstTurnNote(user, thread, forkRule.fork).catch((e) => { console.warn('[forks] excerpt', e.message); return '' })
     if (projectWork) { thread = { ...thread, conversation_id: projectWork.conv }; turn.setConv(projectWork.conv); text += projectWork.note }
     // (the project's working copy is on the person's PC or elsewhere: the turn reads, and says where it is — lib/folders/seats.js)
     else if (seatNote) text += seatNote

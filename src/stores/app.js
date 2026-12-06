@@ -12,6 +12,7 @@ import { keyOf as chatKeyOf } from '../chatAgent.js'
 import { readListOpen, saveListOpen } from '../threadList.js'
 import { artifactScope, artifactItems, readFolded, saveFolded } from '../artifactScope.js'
 import { topicOf, topicList } from '../projectTopics.js'
+import { forkConvs, forkOfConv } from '../projectForks.js'
 import { applyTurnEvent, fromSnapshot } from '../turnState.js'
 import { docSelectionOf, docSelectionKey, selectionMention, mentionContext, docConversation } from '../docSelection.js'
 import { convOf as convsOf, convRows, asideOf } from '../convOf.js'
@@ -46,6 +47,8 @@ let visBound = false
 let convReload = null
 // the same for a project's sub-topics (src/projectTopics.js): threadId → timer
 const topicReload = {}
+// a project's working copies changed (server event project.forks): read again once things settle
+const forkReload = {}
 
 // the open document's sheet answers here before the document is replaced or closed (setOfficeDoc)
 let officeLeave = null
@@ -143,6 +146,12 @@ export const useApp = defineStore('app', {
     convFilter: null,          // conversation id the main chat is narrowed to (/chat/c/:cid)
     topics: {},                // projectId -> its sub-topics as the server lists them (GET /threads/:id/topics — server lib/projectTopics.js)
     topicFilter: null,         // the sub-topic a project's view is narrowed to (/projects/:id/t/:tid)
+    // 프로젝트 방에서 포크하기(server lib/projectForks.js): projectId -> {ready, forks, can: {fork, why}, limits} as GET /threads/:id/forks gave
+    // it — a fork's sub-room is /projects/:id/t/<its conv>; the sheet that makes one ({threadId, from: message | null}), or null
+    forks: {},
+    forkSheet: null,
+    // a working copy's changes in one sheet (components/ForkReviewSheet.vue): {threadId, forkId, mode: 'request' | 'review'}, or null
+    forkReview: null,
     searchOpen: false,
     prefill: '',
     focusTick: 0,              // bumps: the chat composer takes the focus (an open document's AI 도우미 button)
@@ -171,10 +180,15 @@ export const useApp = defineStore('app', {
     active(s) { return s.activeId === s.mainThread?.id ? s.mainThread : s.projects.find((p) => p.id === s.activeId) },
     thread(s) {
       const all = s.messages[s.activeId] || []
-      // one sub-topic of the project on screen (src/projectTopics.js)
+      // one sub-topic of the project on screen (src/projectTopics.js) — or one of its sub-rooms (a fork's: src/projectForks.js)
       if (s.topicFilter && s.mode === 'project' && this.projectOpen) {
         const of = this.topicOf
         return all.filter((m) => of[m.id] === s.topicFilter)
+      }
+      // the project's room: its sub-rooms' lines are theirs, not the room's
+      if (s.mode === 'project' && this.projectOpen && this.forkSet.size) {
+        const of = this.topicOf
+        return all.filter((m) => !this.forkSet.has(of[m.id]))
       }
       if (!s.convFilter || s.activeId !== s.mainThread?.id) return all
       const of = this.convOf
@@ -189,11 +203,17 @@ export const useApp = defineStore('app', {
       if (!all.length) return []
       const narrowed = s.convFilter || (s.topicFilter && s.mode === 'project' ? s.topicFilter : null)
       const shown = narrowed ? new Set(this.thread.map((m) => m.id)) : null
-      return all.filter((t) => !narrowed || shown.has(t.msgId) || t.conversationId === narrowed).sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0))
+      // (the project's room: not its sub-rooms' turns — each shows in its own)
+      const sub = !narrowed && s.mode === 'project' ? this.forkSet : null
+      return all.filter((t) => (!narrowed || shown.has(t.msgId) || t.conversationId === narrowed) && !(sub?.size && sub.has(String(t.conversationId || '')))).sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0))
     },
     // which sub-topic each message of the project on screen belongs to, and its sub-topics with message counts (src/projectTopics.js)
-    topicOf(s) { return this.projectOpen ? topicOf(s.messages[s.activeId] || []) : {} },
-    topicList(s) { return this.projectOpen ? topicList(s.topics[s.activeId] || [], s.messages[s.activeId] || [], this.topicOf) : [] },
+    topicOf(s) { return this.projectOpen ? topicOf(s.messages[s.activeId] || [], this.forkSet) : {} },
+    topicList(s) { return this.projectOpen ? topicList(s.topics[s.activeId] || [], s.messages[s.activeId] || [], this.topicOf).filter((c) => !this.forkSet.has(String(c.id))) : [] },
+    // the open project's working copies (src/projectForks.js), their sub-rooms' conversations, and the one on screen (/projects/:id/t/<conv>)
+    forkList(s) { return this.projectOpen ? s.forks[s.activeId]?.forks || [] : [] },
+    forkSet() { return forkConvs(this.forkList) },
+    forkNow(s) { return s.mode === 'project' && s.topicFilter ? forkOfConv(this.forkList, s.topicFilter) : null },
     // Which conversation each main-chat message belongs to (src/convOf.js): the router's call on an answer, and what arrives without
     // the person typing it — a scheduled run, a brief — in its own conversation, aside from the one the chat is in
     convOf(s) { return convsOf(s.messages[s.mainThread?.id] || [], { briefId: s.conversations.find((c) => c.kind === 'brief')?.id }) },
@@ -202,14 +222,17 @@ export const useApp = defineStore('app', {
     artifacts(s) {
       const scope = artifactScope({ mode: s.mode, activeId: s.activeId, mainId: s.mainThread?.id, convFilter: s.convFilter, topicFilter: s.topicFilter, projectIds: s.projects.map((p) => p.id) })
       if (!scope) return { scope, items: [] }
-      // one sub-topic of a project: its files only
+      // one sub-topic of a project: its files only — a sub-room's (a fork's) are its working copy's
       if (scope === 'topic') {
         const titles = Object.fromEntries(this.topicList.map((c) => [c.id, c.title]))
-        return { scope, items: artifactItems({ scope, messages: s.messages[s.activeId] || [], convOf: this.topicOf, convFilter: s.topicFilter, titles }) }
+        return { scope, ...(this.forkNow ? { fork: true } : {}), items: artifactItems({ scope, messages: s.messages[s.activeId] || [], convOf: this.topicOf, convFilter: s.topicFilter, titles }) }
       }
       const main = scope !== 'project'
       const titles = main ? Object.fromEntries(this.convList.map((c) => [c.id, c.title])) : {}
-      return { scope, items: artifactItems({ scope, messages: s.messages[s.activeId] || [], convOf: main ? this.convOf : {}, convFilter: s.convFilter, titles }) }
+      // (the project's room: not what its sub-rooms made — those are in their working copies until merged)
+      const of = !main && this.forkSet.size ? this.topicOf : null
+      const msgs = (s.messages[s.activeId] || []).filter((m) => !of || !this.forkSet.has(of[m.id]))
+      return { scope, items: artifactItems({ scope, messages: msgs, convOf: main ? this.convOf : {}, convFilter: s.convFilter, titles }) }
     },
     // conversation list: the server's titles and summaries (and kinds — a scheduled task's, the briefs'), with message counts from the chat
     convList(s) { return convRows(s.conversations, s.messages[s.mainThread?.id] || [], this.convOf) },
@@ -341,6 +364,35 @@ export const useApp = defineStore('app', {
         this.loadConversations()
       }
       if (type === 'trash' || ((type === 'thread.trashed' || type === 'conversation.trashed') && this.trashOpen)) this.loadTrash().catch(() => {})
+    },
+    // a project's working copies (server lib/projectForks.js) — kept as they were when the server does not answer
+    async loadForks(id) {
+      if (!id) return
+      const r = await api(`/threads/${id}/forks`).catch(() => null)
+      if (r) this.forks = { ...this.forks, [id]: { ready: !!r.ready, forks: Array.isArray(r.forks) ? r.forks : [], can: r.can || { fork: false }, limits: r.limits || null } }
+    },
+    // 「포크하기」: a working copy and its sub-room (from a message of the room, or the room's menu) → the fork; its sub-room opens
+    async makeFork(threadId, { from = null, title = '', key }) {
+      const f = await api(`/threads/${threadId}/forks`, { method: 'POST', body: { from, title, key } })
+      const cur = this.forks[threadId] || { ready: true, forks: [], can: { fork: true } }
+      this.forks = { ...this.forks, [threadId]: { ...cur, forks: [...cur.forks.filter((x) => x.id !== f.id), f] } }
+      return f
+    },
+    // one fork as an action gave it back: kept in the project's list at once (the event reads the list again after)
+    forkUpdated(threadId, f) {
+      const cur = this.forks[threadId]
+      if (cur && f?.id) this.forks = { ...this.forks, [threadId]: { ...cur, forks: cur.forks.map((x) => (x.id === f.id ? f : x)) } }
+      return f
+    },
+    async discardFork(threadId, forkId) {
+      return this.forkUpdated(threadId, await api(`/threads/${threadId}/forks/${forkId}/discard`, { method: 'POST' }))
+    },
+    // 「최신 내용 받기」: the project's folder as it is now, into the working copy (its maker)
+    async pullFork(threadId, forkId) {
+      return this.forkUpdated(threadId, await api(`/threads/${threadId}/forks/${forkId}/pull`, { method: 'POST' }))
+    },
+    async withdrawFork(threadId, forkId) {
+      return this.forkUpdated(threadId, await api(`/threads/${threadId}/forks/${forkId}/withdraw`, { method: 'POST' }))
     },
     // a project's sub-topics (server lib/projectTopics.js) — kept as they were when the server does not answer
     async loadTopics(id) {
@@ -539,6 +591,13 @@ export const useApp = defineStore('app', {
         this.onTrashed(type, d)
       } else if (type === 'projectNote') {
         this.planTick = { ...this.planTick, [d.threadId]: (this.planTick[d.threadId] || 0) + 1 }
+      } else if (type === 'project.forks') {
+        // (a working copy made, changed, merged or discarded — by anyone of the project: its list again, once things settle)
+        const id = d.thread
+        if (id && this.projects.some((p) => p.id === id)) {
+          clearTimeout(forkReload[id])
+          forkReload[id] = setTimeout(() => this.loadForks(id), 400)
+        }
       } else if (type === 'project.members') {
         this.membersTick = { ...this.membersTick, [d.threadId]: (this.membersTick[d.threadId] || 0) + 1 }
         // (taken out of a project, or left it on another device: it leaves the list)
@@ -964,8 +1023,8 @@ export const useApp = defineStore('app', {
     },
     async open(id) {
       this.activeId = id
-      // a project's sub-topics come beside its messages (not waited for: the chat shows at once)
-      if (this.projects.some((p) => p.id === id)) this.loadTopics(id)
+      // a project's sub-topics and working copies come beside its messages (not waited for: the chat shows at once)
+      if (this.projects.some((p) => p.id === id)) { this.loadTopics(id); this.loadForks(id) }
       // (a room a conversation just moved into is read whole — a live line that came before it was opened is not all of it)
       if (!this.messages[id] || unread.delete(id)) await this.load(id)
     },

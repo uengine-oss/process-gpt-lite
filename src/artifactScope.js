@@ -60,7 +60,8 @@ export function filterArtifacts(items, query) {
   return (items || []).filter((x) => { const h = `${x.msg?.content?.name || ''}\n${dirOf(relPath(x.msg?.content))}\n${x.convTitle || ''}`.toLowerCase(); return words.every((w) => h.includes(w)) })
 }
 
-export const CAPTION = { chat: '채팅의 산출물', conv: '이 대화의 산출물', project: '이 프로젝트의 산출물', topic: '이 주제의 산출물' }
+// (a working copy's sub-room — src/projectForks.js: its files are in the working copy until merged)
+export const CAPTION = { chat: '채팅의 산출물', conv: '이 대화의 산출물', project: '이 프로젝트의 산출물', topic: '이 주제의 산출물', fork: '이 작업본의 산출물' }
 
 // A project's plan beside its files (2026-12-02 사용자: 「여기 산출물 열기를 했을 때 거기에 프로젝트 계획 보기 같은 게 있으면 같이 볼 수 있을
 // 것 같아. 산출물 및 계획 뭐 이런 식으로 아이콘 줄어들었을 때 그 조그만한 다이얼로그 부분에는 그렇게 표시해주면 좋겠네」): the plan of the room

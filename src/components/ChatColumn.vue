@@ -21,7 +21,9 @@ import { answeredInline, shownFor } from '../inlineAnswer.js'
 
 // asideRoom: (foot) → how high over the bottom what the #aside slot shows floats over the list (the files' pile above the composer —
 // MainView, src/artifactScope.js pileRoom), or nothing
-const props = defineProps({ placeholder: String, emptyText: String, keepTop: Boolean, asideRoom: { type: Function, default: null } })
+// readOnly: the view takes no words (a working copy's sub-room that was merged or discarded — src/projectForks.js): the placeholder says why,
+// in the composer's place
+const props = defineProps({ placeholder: String, emptyText: String, keepTop: Boolean, asideRoom: { type: Function, default: null }, readOnly: Boolean })
 const emit = defineEmits(['send', 'connect'])
 const app = useApp()
 const scroller = ref(null)
@@ -244,7 +246,8 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
       <!-- 2026-11-27 recording (「이 공간 지금 여기 너무 많이 잡아먹고 있어요」): what the agent is doing right now is one row with a phone's
            「기본」 chip over the box, and 멈추기 is the box's own ■ — two rows less than the pill, 멈추기 and the chip each on a row of
            their own; while typing on a phone the row folds (Composer.vue) -->
-      <Composer :placeholder="placeholder" :status="!!working && !app.notice" :stoppable="stoppable" :stopping="stopping" @stop="stop" @send="(t, o) => emit('send', t, o)">
+      <div v-if="readOnly" class="readonly" role="status" data-testid="composer-readonly"><Icon name="lock" :size="15" /> <span>{{ placeholder }}</span></div>
+      <Composer v-else :placeholder="placeholder" :status="!!working && !app.notice" :stoppable="stoppable" :stopping="stopping" @stop="stop" @send="(t, o) => emit('send', t, o)">
         <template #status>
           <!-- the pill opens the progress panel of the turn running here (TurnProgress) -->
           <button v-if="liveTurn" class="working press" data-testid="chat-working" :aria-expanded="!!panelTurn" aria-haspopup="dialog" @click="togglePanel">
@@ -291,5 +294,7 @@ button.working { padding: 0 10px 0 14px; cursor: pointer; color: var(--text-seco
 .notice.ok { background: var(--regular-solid-bg, #1d1d1f); color: var(--text-primary); border: 1px solid var(--hairline); }
 .pill-enter-active, .pill-leave-active { transition: opacity .25s, translate .25s; }
 .pill-enter-from, .pill-leave-to { opacity: 0; translate: 0 6px; }
+.readonly { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 10px 18px; border-radius: 26px; font-size: 14px; color: var(--text-secondary);
+  background: var(--composer-bg); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); box-shadow: 0 2px 10px rgba(0, 0, 0, .06); text-align: center; }
 .foot { position: absolute; z-index: 6; left: 50%; bottom: 32px; translate: -50% 0; width: 512px; max-width: calc(100% - 32px); }
 </style>

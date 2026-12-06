@@ -50,7 +50,7 @@ const hints = computed(() => new Map(sections.value.flatMap((sec) => sec.items.m
 const hintOf = (m) => (hints.value.has(m.id) ? hints.value.get(m.id) : null)
 const nameOf = (m) => { const h = hintOf(m); return h == null ? m.content.name : `${m.content.name} · ${h || '/'}` }
 const foldered = computed(() => sections.value.some((sec) => sec.folder))
-const caption = computed(() => CAPTION[app.artifacts.scope] || '산출물')
+const caption = computed(() => CAPTION[app.artifacts.fork ? 'fork' : app.artifacts.scope] || '산출물')
 const small = computed(() => props.place.size < 64)
 const pile = computed(() => items.value.slice(0, 3).reverse())
 // the project's plan, when this is a project's room (or a sub-topic of it) and the person can read it (its owner — ProjectNote.vue loads it)

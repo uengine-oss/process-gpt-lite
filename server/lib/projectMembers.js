@@ -415,6 +415,8 @@ async function stopTheirs(threadId, userId) {
   // …and their browser tasks there (on this server; another server's stop when they next write — lib/browser.js reachNow)
   const b = await import('./browser.js').then((B) => B.leftRoomNow(String(userId), String(threadId))).catch((e) => { console.warn('[project-members] browser stop', e.message); return 0 })
   if (b) console.log(`[project-members] stopped ${b} browser task(s) of someone out of the room thread=${String(threadId).slice(0, 8)}`)
+  // …and their working copies there stay, read only, for the owner to merge or discard (lib/projectForks.js — the sub-room says so once)
+  await import('./projectForks.js').then((PK) => PK.personLeft(String(threadId), String(userId))).catch((e) => console.warn('[project-members] forks of someone out', e.message))
 }
 
 // One person out of one project, under a lock of their row and whatever state it is in by then (an accept or a leave that came meanwhile
