@@ -11,6 +11,8 @@
 // 병목 보기(flow — OntoFlowPanel 의 flowHeat, 패널이 열려 있는 동안): 지도와 같은 칠 · 꼬리표(「병목 · 할 일 8」 + 「보통 2시간」) · 흔한 길(시퀀스
 // 흐름 굵게, 나머지 흐리게) · 범례를 BPMN 위에(flowBpmn.js flowOnBpmn — 일 → 요소 id, 길 → 흐름의 양 끝). 시뮬레이션이 칠하는 동안(simMarkers)은
 // 시뮬레이션만, 끝나면 돌아온다. 휴대폰은 단계 단추마다 같은 색 · 짧은 꼬리표.
+// 열(할 일이 쌓인 정도)은 개선 화면의 열지도처럼 등고선 같은 동심 색 띠(lib/heatGlow.js — 2026-12-04 「기존의 히트맵은 등고선 같은 색상
+// 스타일이었는데.. 그게 좀더 멋있었어..」): 그림은 단계 아래 층에(BpmnView heat), 휴대폰은 단계 단추의 바탕에.
 // emits pick({kind:'lane', role} | {kind:'task', key}) · loaded({lanes, tasks}) · sim
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import BpmnView from '../BpmnView.vue'
@@ -20,6 +22,7 @@ import { api } from '../../api.js'
 import { narrow, shortWindow, coarse, keyboardUp } from '../../viewport.js'
 import { agentLabel, laneBadge, laneForElement, laneElementIds, taskForElement, elementForTask } from './formal.js'
 import { flowOnBpmn, stepChip } from './flowBpmn.js'
+import { heatGradient, heatLevel } from '../../lib/heatGlow.js'
 
 const props = defineProps({
   proc: { type: Object, required: true },
@@ -117,6 +120,9 @@ const attrs = computed(() => {
 })
 // 휴대폰의 단계 단추: 지도와 같은 칠 · 짧은 꼬리표
 const chipOf = (k) => (flowOn.value ? stepChip(props.flow, k) : null)
+// its heat: the improve page's contour-like bands as the button's ground (a simulation's colour wins — flowOn is off while it paints)
+const glowStyle = (k) => { const g = chipOf(k)?.glow; return g ? { backgroundImage: heatGradient(g.v, g.tone) } : null }
+const glowLevel = (k) => { const g = chipOf(k)?.glow; return g ? (g.tone === 'out' ? 'out' : heatLevel(g.v)) : null }
 function onPick(x) {
   if (x.kind === 'lane') { const l = laneForElement(lanes.value, x); if (l) emit('pick', { kind: 'lane', role: l.role }) }
   else if (x.kind === 'task') { const key = taskForElement(v.value?.tasks || [], x.id) || x.name; if (key) emit('pick', { kind: 'task', key }) }
@@ -176,7 +182,7 @@ onBeforeUnmount(() => ro?.disconnect())
       <p v-if="err" class="none err" data-testid="onto-bpmn-error">{{ err }}</p>
       <p v-else-if="busy && !v" class="none pulse">그리는 중…</p>
       <!-- (넓은 화면: 단계 이름이 읽히는 크기 아래로는 줄이지 않는다 — 긴 흐름은 앞에서부터, 나머지는 끌어서) -->
-      <BpmnView v-if="v?.xml" ref="bv" :xml="v.xml" :height="h" fill pickable no-big :min-zoom="compact ? 0 : 0.82" :label-size="14" :badges="badges" :markers="markers" :attrs="attrs" empty-text="이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요."
+      <BpmnView v-if="v?.xml" ref="bv" :xml="v.xml" :height="h" fill pickable no-big :min-zoom="compact ? 0 : 0.82" :label-size="14" :badges="badges" :markers="markers" :attrs="attrs" :heat="flowPaint?.heat || null" empty-text="이 프로세스는 아직 BPMN 으로 그릴 단계가 없어요."
         @pick="onPick" @ready="(els) => (elements = els || [])" />
     </div>
     <!-- 휴대폰(가로로 돌린 것도): 병목 보기의 범례는 작은 그림 아래 -->
@@ -189,8 +195,8 @@ onBeforeUnmount(() => ro?.disconnect())
           <span class="bd"><i class="who">{{ laneBadge(l).who }}</i><i v-if="laneBadge(l).note" class="who">{{ laneBadge(l).note }}</i><i v-if="laneBadge(l).mode" class="mode">{{ laneBadge(l).mode }}</i><i v-if="laneBadge(l).agents" class="ag">{{ laneBadge(l).agents }}</i><i v-if="laneBadge(l).folders" class="fd">폴더 {{ laneBadge(l).folders }}</i></span>
         </button>
         <span class="steps">
-          <button v-for="k in laneSteps.get(l.role) || []" :key="k" class="st press" :class="{ on: picked?.kind === 'task' && picked.id === k, [simMarkers?.[(v.tasks || []).find((t) => t.key === k)?.elementId] || '']: true, [`fl-${chipOf(k)?.mark}`]: !!chipOf(k) }"
-            :title="chipOf(k)?.title || null" data-testid="onto-bpmn-step" :data-task="k" :data-mark="chipOf(k)?.mark || null" @click="emit('pick', { kind: 'task', key: k })">
+          <button v-for="k in laneSteps.get(l.role) || []" :key="k" class="st press" :class="{ on: picked?.kind === 'task' && picked.id === k, [simMarkers?.[(v.tasks || []).find((t) => t.key === k)?.elementId] || '']: true, [`fl-${chipOf(k)?.mark}`]: !!chipOf(k), glow: !!glowStyle(k) }"
+            :style="glowStyle(k)" :title="chipOf(k)?.title || null" data-testid="onto-bpmn-step" :data-task="k" :data-mark="chipOf(k)?.mark || null" :data-heat="glowLevel(k)" @click="emit('pick', { kind: 'task', key: k })">
             {{ k }}<i v-if="chipOf(k)?.text" class="fb" :class="chipOf(k).kind" data-testid="onto-bpmn-step-flow">{{ chipOf(k).text }}</i>
           </button>
         </span>
@@ -231,7 +237,8 @@ onBeforeUnmount(() => ro?.disconnect())
 .st.running { box-shadow: inset 0 0 0 2px var(--color-info); }
 .st.waiting { background: color-mix(in srgb, #b26a00 26%, var(--regular-solid-bg)); }
 .st.next { box-shadow: inset 0 0 0 1px var(--color-info); border: 0; opacity: .85; }
-/* 병목 보기 on the phone's step buttons: the map's colours (MapGraph mk-*) and its tag (a button without them stays as it was) */
+/* 병목 보기 on the phone's step buttons: the map's edges (MapGraph mk-*) and its tag (a button without them stays as it was); the heat is the
+   contour-like bands as the button's ground (glowStyle — lib/heatGlow.js), over the plain button colour */
 .st[data-mark] { display: inline-flex; align-items: center; gap: 6px; }
 .st.fl-heat1 { background: color-mix(in srgb, #e8590c 9%, var(--regular-solid-bg)); box-shadow: inset 0 0 0 1.5px #e8590c; }
 .st.fl-heat2 { background: color-mix(in srgb, #e8590c 20%, var(--regular-solid-bg)); box-shadow: inset 0 0 0 2px #e8590c; }
@@ -239,6 +246,7 @@ onBeforeUnmount(() => ro?.disconnect())
 .st.fl-bott { background: color-mix(in srgb, #d6336c 30%, var(--regular-solid-bg)); box-shadow: inset 0 0 0 3px #d6336c; font-weight: 700; }
 .st.fl-agent { background: color-mix(in srgb, #2f9e6e 14%, var(--regular-solid-bg)); box-shadow: none; outline: 1.5px dashed #2f9e6e; outline-offset: -1.5px; }
 .st.fl-out { box-shadow: none; outline: 1.5px dotted var(--text-tertiary); outline-offset: -1.5px; }
+.st.glow[class*='fl-'] { background-color: var(--regular-solid-bg); }
 .st[class*='fl-'].on { filter: drop-shadow(0 0 2px var(--color-info)); }
 .fb { font-style: normal; font-size: 10.5px; font-weight: 700; line-height: 1; padding: 3px 6px; border-radius: 9999px; color: #fff; background: #e8590c; white-space: nowrap; }
 .fb.bott { background: #d6336c; }

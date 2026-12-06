@@ -16,10 +16,13 @@
 // 관계를 더한다 → pick {tasks, ways}. 그냥 끌기는 옮기기, 그냥 누르기는 select 그대로.
 // 흐름 분석(OntoFlowPanel): marks 의 heat1~3(지금 쌓인 할 일의 많고 적음) · bott(병목) · agent(에이전트 구간) · out(바깥 대기)으로 칠하고,
 // badges 는 일의 위 오른쪽 꼬리표(「할 일 7」 · 「병목 · 할 일 7」), hotWays 는 흔한 길(크리티컬 패스)의 관계를 굵게 · 나머지는 흐리게.
+// glows 는 일마다 할 일이 쌓인 열(v 0~1 · tone) — 개선 화면의 열지도처럼 등고선 같은 동심 색 띠를 일 아래에(lib/heatGlow.js, 2026-12-04
+// 「기존의 히트맵은 등고선 같은 색상 스타일이었는데.. 그게 좀더 멋있었어..」), 띠가 있는 일의 상자는 비쳐 보이게.
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, useId } from 'vue'
 import { layoutGraph } from './layout.js'
 import { END, pct, taskName, SPLIT_KO, condText } from './fmt.js'
 import { edgeId, EV } from './mapView.js'
+import { heatSvgItem } from '../../lib/heatGlow.js'
 
 const props = defineProps({
   tasks: { type: Array, default: () => [] },
@@ -42,6 +45,7 @@ const props = defineProps({
   onlyNotes: Boolean, // 해소 필요만: dim what has no conflict
   badges: { type: Map, default: () => new Map() }, // 흐름 분석: 일 → {text, kind: bott · hot · agent · out}
   hotWays: { type: Set, default: () => new Set() }, // 흐름 분석: 흔한 길의 관계(edge id)
+  glows: { type: Map, default: () => new Map() }, // 흐름 분석: 일 → {v: 0..1, tone: heat · out} — 등고선 같은 색 띠
 })
 const emit = defineEmits(['select', 'pick'])
 
@@ -111,6 +115,7 @@ const noteText = (x) => (!x ? '' : x.conflict ? '해소 필요' : `의견 ${x.n 
 const icons = (e) => [e.pinned && 'pin', e.decided && !e.unseen && 'dec'].filter(Boolean)
 // one id per map: two maps on a page (프로세스 다듬기 나란히 보기) must not share the clip
 const clipId = `pm-node-clip-${useId()}`
+const heatId = `pm-heat-${useId()}`
 // the short form (when the long one fits nowhere, e.g. between two tasks side by side): no 「은퇴 후보」, the note as a bubble
 const BUBBLE = 16
 function labelW(e, short) {
@@ -245,10 +250,21 @@ const nodes = computed(() => L.value.nodes.map((n) => {
     [`mk-${mk}`]: props.marks.has(n.key), dim: props.marks.size && !props.marks.has(n.key), cand: t.candidate,
     sel: props.selected?.kind === 'task' && props.selected.id === n.key, entry: x.share, habit: t.kind === 'habit',
     added: t.added && !t.decided && !diff, removed: t.removed && !diff, decided: t.decided, unseen: t.unseen && !diff,
-    [`df-${diff}`]: !!diff, picked: x.picked, nd: props.onlyNotes && !nt?.conflict,
+    [`df-${diff}`]: !!diff, picked: x.picked, nd: props.onlyNotes && !nt?.conflict, glow: props.glows.has(n.key),
   }
   return x
 }))
+// the heat's bands under the tasks (the improve page's heat map — lib/heatGlow.js)
+const heat = computed(() => {
+  if (!props.glows.size) return []
+  const out = []
+  for (const n of nodes.value) {
+    const g = n.t && props.glows.get(n.key)
+    if (!g || !Number.isFinite(g.v)) continue
+    out.push({ key: n.key, ...heatSvgItem({ x: n.x0, y: n.y0, width: n.w, height: n.h, v: g.v, tone: g.tone }) })
+  }
+  return out
+})
 const entryTag = (n) => {
   const text = `시작 ${pct(n.share)}`
   const w = Math.ceil(textW(text, 10.5) + 22)
@@ -438,6 +454,17 @@ const evTitle = (n) => `${n.ev.ev.name} · ${n.ev.ev.n || 0}번${n.ev.and ? ' ·
   <div ref="vp" class="vp" :class="{ dragging: moved, boxing: !!band, side: side && dir === 'LR' }" @pointerdown="down" @pointermove="move" @pointerup="up" @pointerleave="up" @pointercancel="cancel" @wheel="onWheel" @click.self="choose(null)">
     <svg v-if="L.width" class="map" :class="{ only: onlyNotes }" :width="L.width * zoom" :height="L.height * zoom" :viewBox="`0 0 ${L.width} ${L.height}`" role="img" aria-label="회사 프로세스 지도" @click.self="choose(null)">
       <defs><clipPath :id="clipId"><rect x="4" y="0" :width="W - 8" height="90" /></clipPath></defs>
+      <!-- 흐름 분석의 열: 일 아래에 등고선 같은 동심 색 띠(개선 화면의 열지도) -->
+      <g v-if="heat.length" class="heat" data-testid="onto-heat-layer">
+        <defs>
+          <template v-for="(g, i) in heat" :key="g.key">
+            <radialGradient :id="`${heatId}-g${i}`" cx="50%" cy="50%" r="70.71%"><stop v-for="s in g.stops" :key="s.offset" :offset="s.offset" :stop-color="s.color" :stop-opacity="s.opacity" /></radialGradient>
+            <filter :id="`${heatId}-f${i}`" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur :stdDeviation="g.blur" /></filter>
+          </template>
+        </defs>
+        <rect v-for="(g, i) in heat" :key="g.key" :x="g.x" :y="g.y" :width="g.width" :height="g.height" :rx="g.rx" :fill="`url(#${heatId}-g${i})`" :filter="`url(#${heatId}-f${i})`"
+          data-testid="onto-heat-glow" :data-task="g.key" :data-level="g.level" :data-tone="g.tone" />
+      </g>
       <g class="edges">
         <g v-for="x in drawn" :key="x.id" class="edge" :class="x.cls" :data-way="x.cls.picked ? 'picked' : null" @click.stop="pickEdge(x, $event)">
           <title>{{ x.title }}</title>
@@ -588,6 +615,11 @@ const evTitle = (n) => `${n.ev.ev.name} · ${n.ev.ev.n || 0}번${n.ev.and ? ' ·
 .node.mk-agent > rect { fill: color-mix(in srgb, #2f9e6e 14%, var(--regular-solid-bg)); stroke: #2f9e6e; stroke-width: 1.8; stroke-dasharray: 5 3; }
 .node.mk-out > rect { fill: color-mix(in srgb, var(--text-primary) 4%, var(--regular-solid-bg)); stroke: var(--text-tertiary); stroke-width: 1.5; stroke-dasharray: 2 3; }
 .node.mk-calm > rect { stroke-width: 1.2; }
+/* a task with the heat's bands under it (glows): its box lets them through — the edge above still says what it is */
+.node.glow > rect { fill: color-mix(in srgb, var(--regular-solid-bg) 50%, transparent); }
+.heat { pointer-events: none; }
+/* (the bands spread past the drawing's edge — a task at the top or bottom row keeps its whole glow) */
+.map:has(.heat) { overflow: visible; }
 /* 시뮬레이션의 한 걸음씩(BPMN 의 cs-done · running · waiting · next 와 같은 색): 지나온 일 · 지금 일 · 멈추는 곳 · 남은 길 */
 .node.mk-simdone > rect { fill: color-mix(in srgb, var(--color-success) 20%, var(--regular-solid-bg)); stroke: color-mix(in srgb, var(--color-success) 70%, transparent); stroke-width: 1.8; }
 .node.mk-simrun > rect { fill: color-mix(in srgb, var(--color-info) 22%, var(--regular-solid-bg)); stroke: var(--color-info); stroke-width: 3; }

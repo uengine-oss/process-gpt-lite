@@ -4149,7 +4149,7 @@
   "사람이 꼭": "Person required",
   "사람이 함": "A person does it",
   "병목(할 일이 가장 많이 쌓인 사람 단계)": "Bottleneck (the person step with the most open to-dos)",
-  "할 일이 쌓인 일 — 짙을수록 많아요": "Steps with open to-dos — darker means more",
+  "할 일이 쌓인 일 — 초록에서 빨강으로, 붉을수록 많아요": "Steps with open to-dos — green to red, redder means more",
   "에이전트 구간": "Agent segment",
   "바깥 대기(고객)": "Waiting outside (customer)",
   "흔한 길(크리티컬 패스)": "Common path (critical path)",

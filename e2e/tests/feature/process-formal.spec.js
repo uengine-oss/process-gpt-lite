@@ -20,6 +20,8 @@
 //   F-PO-33 병목 보기를 BPMN 위에(2026-11-30 「지금 라이트 버전에 만들어 놓은 기존 BPMN 위에다가 뿌리던 병목 그 표시 방법하고 에이전트의 그 뭐 구간
 //   분석하고 … 다 연동이 되면 좋겠어요」): 건 · 할 일을 넣고 병목 보기 → BPMN — 병목 칠 · 꼬리표 · 굵은 흔한 길 · 범례 · 에이전트 구간, 지도 ↔ BPMN 에서
 //   패널은 그대로(다시 읽지 않음), 단계를 누르면 단계 패널, 고쳐 보기의 「→」, 시뮬레이션이 칠하는 동안은 시뮬레이션 · 닫으면 돌아옴, 휴대폰은 단계 단추마다
+//   F-PO-38 병목 보기의 열은 개선 화면의 열지도처럼 등고선 같은 색 띠(2026-12-04 「기존의 히트맵은 등고선 같은 색상 스타일이었는데.. 그게 좀더
+//   멋있었어..」): 지도 · BPMN 탭 · 휴대폰 단계 단추가 같은 색 함수(lib/heatGlow.js) — 병목만 빨간 가운데, 띠는 상자 아래 · 상자는 비쳐 보임(화면 픽셀)
 //   F-PO-36 휴대폰 가로(915×412): 지도 · BPMN 화면이 아래로 스크롤되어 지도 칸이 화면 가득 — 큰 창은 그대로 한 화면(2026-12-01 08:45 녹화)
 //   F-PO-37 휴대폰 가로(915×412 · 844×390 · 주소 창이 보이는 915×340)의 BPMN 설정: 그림 전체 + 레인 목록, 손가락으로 밀어 맨 아래 레인 · 마지막 단계의
 //   설정을 열고 단계 패널 · 레인 시트 · 시뮬레이션 · 채택 전 점검 · 전체 화면의 레인 시트를 마지막 단추까지(2026-12-03 「가로 모드에서 bpmn 설정시에는
@@ -870,7 +872,11 @@ test('F-PO-32 데스크톱 CLI — 레인의 템플릿 폴더가 담당자 컴�
 const FLOW_SEED = 'pf-flow'
 const AGENT_ID = '00000000-0000-4000-8000-00000000a9e1'
 const CLI_ID = '00000000-0000-4000-8000-00000000a9e2'
+let flowSeeded = false
 async function seedFlow() {
+  // (F-PO-38 reads the same cases: seeded once)
+  if (flowSeeded) return
+  flowSeeded = true
   for (const [id, name, alias] of [[AGENT_ID, '업무 에이전트', 'onto-agent'], [CLI_ID, 'Claude Code', 'local-claude-code']]) {
     await S.q(`insert into users (id, username, email, tenant_id, is_agent, is_admin, is_draft, agent_type, alias, permission_ids) values ($1,$2,$3,$4,true,false,false,'agent',$5,'{}')
                on conflict (id, tenant_id) do nothing`, [id, name, `${alias}@${TENANT}`, TENANT, alias])
@@ -1035,6 +1041,109 @@ test('F-PO-33 병목 보기를 BPMN 위에 — 병목 칠 · 꼬리표 · 굵은
   expect(phone.errors).toEqual([])
   await phone.context().close()
   // (the seed goes with the company at the end — afterAll)
+})
+
+// one pixel of what the screen shows: the screenshot decoded in the page (the suite has no PNG library) — [r, g, b, a]
+async function pixel(page, x, y) {
+  const b64 = (await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } })).toString('base64')
+  return page.evaluate(async (s) => {
+    const bin = atob(s), a = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i)
+    const bmp = await createImageBitmap(new Blob([a], { type: 'image/png' }))
+    const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d')
+    g.drawImage(bmp, 0, 0)
+    return [...g.getImageData(0, 0, 1, 1).data]
+  }, b64)
+}
+// the heat's red · orange · yellow (warm), or a plain box — light or dark, its red and blue about the same
+const warm = ([r, , b]) => r - b >= 50
+// a radial gradient's stops as drawn (the glow rect's fill url(#id) → its <stop>s)
+const stopsOf = (glow) => glow.evaluate((el) => {
+  const id = el.getAttribute('fill').slice(5, -1)
+  return [...document.getElementById(id).querySelectorAll('stop')].map((s) => [s.getAttribute('offset'), s.getAttribute('stop-color'), Number(s.getAttribute('stop-opacity'))])
+})
+// the improve page's hottest bands (v ≥ 0.8): red core → orange → yellow → lime → green → clear
+const RED_STOPS = [['0%', 'rgb(234,67,53)', 0.85], ['25%', 'rgb(251,140,0)', 0.75], ['45%', 'rgb(251,188,4)', 0.65], ['65%', 'rgb(156,204,101)', 0.55], ['80%', 'rgb(76,175,80)', 0.45], ['100%', 'rgb(76,175,80)', 0]]
+
+test('F-PO-38 병목 보기의 열은 등고선 같은 색 띠 — 지도 · BPMN 탭 · 휴대폰 단계 단추가 개선 화면 열지도의 색으로, 병목만 빨간 가운데', async ({ browser }) => {
+  test.setTimeout(180_000)
+  await seedFlow()
+  const page = await open(browser, KIM, WIDE, `/process-map?proc=${encodeURIComponent(KEY)}&view=flow`)
+  await expect(page.getByTestId('onto-flow').getByTestId('onto-flow-bottleneck')).toHaveAttribute('data-task', '견적서 작성')
+  // 지도: 일 아래 색 띠 — 견적서 작성(병목)은 빨간 가운데(띠 5개), 할 일이 없는 고객 회신은 초록만, 띠는 일보다 먼저(아래에) 그린다
+  const mapGlow = (k) => page.locator(`[data-testid=onto-heat-glow][data-task="${k}"]`)
+  await expect(mapGlow('견적서 작성')).toHaveAttribute('data-level', '4')
+  await expect(mapGlow('고객 회신')).toHaveAttribute('data-level', '0')
+  expect(Number(await mapGlow('대표 승인').getAttribute('data-level')), '병목이 아닌 일은 빨간 가운데에 닿지 않는다').toBeLessThan(4)
+  expect(await stopsOf(mapGlow('견적서 작성'))).toEqual(RED_STOPS)
+  expect((await stopsOf(mapGlow('고객 회신')))[0]).toEqual(['0%', 'rgb(76,175,80)', 0.45])
+  expect(await page.getByTestId('onto-heat-layer').evaluate((g) => !!(g.compareDocumentPosition(document.querySelector('.map .nodes')) & Node.DOCUMENT_POSITION_FOLLOWING)), '띠는 일 아래').toBe(true)
+  await expect(mapGlow('요청 접수')).toHaveAttribute('data-level', '0')
+  // 화면 픽셀: 견적서 작성 상자 안(이름 왼쪽 여백)과 아래 둘레는 따뜻한 색 — 상자가 띠를 비춘다, 할 일 하나뿐인 요청 접수 상자 안은 그대로 밝다
+  const mapBox = async (k) => { const r = page.locator(`.node[data-task="${k}"] > rect`).last(); await r.scrollIntoViewIfNeeded(); await calm(page); return r.boundingBox() }
+  const mb = await mapBox('견적서 작성')
+  expect(warm(await pixel(page, mb.x + 5, mb.y + mb.height / 2)), `견적서 작성 상자 안 ${await pixel(page, mb.x + 5, mb.y + mb.height / 2)}`).toBe(true)
+  expect(warm(await pixel(page, mb.x + mb.width * 0.25, mb.y + mb.height + 9)), '견적서 작성 둘레').toBe(true)
+  const mc = await mapBox('요청 접수')
+  expect(warm(await pixel(page, mc.x + 5, mc.y + mc.height / 2)), `요청 접수 상자 안 ${await pixel(page, mc.x + 5, mc.y + mc.height / 2)}`).toBe(false)
+  // 범례: 초록 → 빨강 띠
+  expect(await page.getByTestId('onto-flow-legend-heat').evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/linear-gradient.*rgba\(76, 175, 80, 0\.45\).*rgba\(234, 67, 53, 0\.85\)/)
+  await expect(page.getByTestId('onto-flow-legend')).toContainText('붉을수록 많아요')
+  await shot(page, '1280-38-map-heat-contour')
+
+  // BPMN 탭: 같은 띠를 그림 아래 층에(단계 상자 · 이름은 위에), 칠의 뜻(cs-fl-*)과 꼬리표는 그대로
+  await bpmnTab(page)
+  const tab = page.getByTestId('onto-bpmn-tab')
+  const task = (k) => tab.locator(`[data-testid=bpmn-task][data-task="${k}"]`)
+  const bGlow = async (k) => tab.locator(`[data-testid=bpmn-heat-glow][data-element="${await task(k).getAttribute('data-element-id')}"]`)
+  await expect(task('견적서 작성')).toHaveClass(/cs-fl-bott/)
+  await expect(task('견적서 작성')).toHaveClass(/heat-glow/)
+  await expect(await bGlow('견적서 작성')).toHaveAttribute('data-level', '4')
+  await expect(await bGlow('고객 회신')).toHaveAttribute('data-level', '0')
+  expect(await stopsOf(await bGlow('견적서 작성')), '지도와 같은 띠').toEqual(RED_STOPS)
+  expect(await tab.locator('.layer-pgl-heat').evaluate((g) => !!(g.compareDocumentPosition(g.parentNode.querySelector('.djs-element')) & Node.DOCUMENT_POSITION_FOLLOWING)), '띠는 단계 아래 층').toBe(true)
+  await expect(tab.locator('[data-testid=bpmn-flow-badge][data-kind=bott]:visible')).toHaveCount(1)
+  await calm(page)
+  const bb = await task('견적서 작성').locator('.djs-visual > rect').first().boundingBox(), bc = await task('요청 접수').locator('.djs-visual > rect').first().boundingBox()
+  // inside a box, its lower left: the top left holds the user task's person mark (bpmn-js draws it there — a dark icon, not the box)
+  const inside = (b) => [b.x + 10, b.y + b.height - 10]
+  expect(warm(await pixel(page, ...inside(bb))), `BPMN 견적서 작성 상자 안 ${await pixel(page, ...inside(bb))}`).toBe(true)
+  expect(warm(await pixel(page, bb.x + bb.width / 2, bb.y - 8)), 'BPMN 견적서 작성 위 둘레').toBe(true)
+  expect(warm(await pixel(page, ...inside(bc))), `BPMN 요청 접수 상자 안 ${await pixel(page, ...inside(bc))}`).toBe(false)
+  await shot(page, '1280-38-bpmn-heat-contour')
+  // 시뮬레이션이 칠하는 동안은 띠도 쉬고, 닫으면 돌아온다
+  await page.getByTestId('onto-bpmn-sim').click()
+  await expect(page.locator('[data-testid=onto-sim-panel][data-mode=sim]').getByTestId('onto-sim-run')).toHaveText('다시 돌려 보기', { timeout: 20_000 })
+  await expect(tab.locator('[data-testid=bpmn-heat-glow]')).toHaveCount(0)
+  await expect(tab.locator('[data-testid=bpmn-task].heat-glow')).toHaveCount(0)
+  await page.locator('aside.side button[aria-label="닫기"]').click()
+  await expect(await bGlow('견적서 작성')).toHaveAttribute('data-level', '4')
+  expect(page.errors).toEqual([])
+  await page.context().close()
+
+  // 휴대폰 390: 단계 단추의 바탕이 같은 띠 — 견적서 작성은 빨간 가운데, 고객 회신은 초록
+  const phone = await open(browser, KIM, PHONE, `/process-map?proc=${encodeURIComponent(KEY)}&view=flow`)
+  await expect(phone.getByTestId('onto-flow')).toBeVisible({ timeout: 20_000 })
+  await phone.getByTestId('onto-view-bpmn').click()
+  await expect(phone.getByTestId('onto-bpmn-lanes')).toBeVisible({ timeout: 20_000 })
+  const step = (k) => phone.locator(`[data-testid=onto-bpmn-step][data-task="${k}"]`).first()
+  await expect(step('견적서 작성')).toHaveAttribute('data-heat', '4')
+  await expect(step('고객 회신')).toHaveAttribute('data-heat', '0')
+  const bg = (k) => step(k).evaluate((el) => getComputedStyle(el).backgroundImage)
+  expect(await bg('견적서 작성')).toMatch(/radial-gradient\(.*rgba\(234, 67, 53, 0\.85\) 0%, rgba\(251, 140, 0, 0\.75\) 25%/)
+  expect(await bg('고객 회신')).toMatch(/radial-gradient\(.*rgba\(76, 175, 80, 0\.45\) 0%, rgba\(76, 175, 80, 0\) 100%\)/)
+  await expect(step('견적서 작성')).toHaveAttribute('data-mark', 'bott')
+  // the 병목 보기 sheet stays open over the bottom of the screen: scroll the lane list up above it (as F-PO-33) — scrollIntoViewIfNeeded
+  // leaves the button where it already is, under the sheet, and the pixel read is the sheet's
+  await phone.getByTestId('onto-bpmn-tab').getByTestId('onto-flow-legend').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  await calm(phone)
+  const sb = await step('견적서 작성').boundingBox()
+  expect(sb.y + sb.height, '견적서 작성 단추가 시트 위에 보인다').toBeLessThanOrEqual((await phone.locator('aside.side.sheet').boundingBox()).y)
+  expect(warm(await pixel(phone, sb.x + sb.width / 2, sb.y + 4)), '단추 가운데 위쪽').toBe(true)
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  await shot(phone, '390-38-bpmn-heat-contour')
+  expect(phone.errors).toEqual([])
+  await phone.context().close()
 })
 
 test('F-PO-35 전체 화면은 BPMN 탭에서도 같은 것, 시뮬레이션은 지도 탭에서도 — 지도의 일 위에 한 걸음씩, 탭을 옮겨도 이어짐', async ({ browser }) => {
