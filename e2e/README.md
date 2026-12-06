@@ -3975,4 +3975,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 
 - 화면이 `projectMilestones` 이벤트를 구독하지 않아(`src/api.js` EVENT_TYPES) 말로 넣은 날짜가 패널에 바로 나타나지 않았다(F-PMS-05 · 10).
 - 다음 해 날짜(「2027. 1. 15.(금)」)가 날짜 칸을 넘어 이름을 덮었다(PMS-U-09 · F-PMS-06).
+- 산출물 상자가 누른 뒤에 마일스톤 칸을 그려서, 칸이 「마일스톤 보기」 누름을 놓쳤다. 초점 감시를 붙자마자 한 번 돌리고 3초 안의 누름만 받는다(F-PMS-05).
 - 데모 녹화(실제 모델)에서 「…마일스톤에 넣어 줘」로 칩에서 끝난 턴을 원칙의 턴 뒤 고치기가 다시 읽어, 원칙의 「만들 것」에도 넣었다(PMS-I-04).
+
+결함 4 수정 뒤(`4923fdc8`) Playwright F-PMS-01~10 을 다시 돌려 10/10. 영상(일부 공개): 데모 https://youtu.be/NkGnDMDrtOM (2:04 — 서버 · 화면 · 개발 DB 와 마일스톤 채우기 · 말 읽기 · 방 판정은 실제 모델, 에이전트 · 메일함은 대역) · 구현 설명 https://youtu.be/fRoj9-hB3ak (3:42). 데모 장면 `openspec/specs/project-room/e2e/results/project-milestones-demo-ko-frame-01~05.webp`.
