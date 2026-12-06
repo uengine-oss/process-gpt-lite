@@ -5,6 +5,7 @@
   "start_url": "./chat",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["window-controls-overlay"],
   "background_color": "#0a0f24",
   "theme_color": "#0a0f24",
   "lang": "ko",

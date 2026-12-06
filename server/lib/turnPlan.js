@@ -62,7 +62,8 @@ export const taskBlock = (lines = []) => (lines.length ? `${L('이 대화의 최
 
 // what the person's message is shown with: up to four earlier messages and the message itself
 // project: the message is a project room's — its plan (lib/projectNote.js noteText, '' when it has none) is background, and the answer says
-// whether the message is one the plan should keep (memory — design turnplan §4.2: the plan is rewritten after such a turn)
+// whether the message is one the plan should keep (memory — design turnplan §4.2: the plan's purpose, deliverables and tools are rewritten after
+// such a turn; its principles — ways, conditions, decisions — are the working agent's to judge in the turn, lib/projectPrinciple.js, 2026-12-06)
 export function frontMessages({ text, files = [], hist = [], tasks = [], project = false, note = '' }) {
   const lang = isEn()
     ? 'Write "understood" and "steps" in English.'
@@ -75,7 +76,7 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
     '- tier: light = a short answer from what is known or one lookup, a summary of one page; standard = most work (research over several sources, one document, a mail draft, work in a connected service); deep = several deliverables that must agree, analysis across many sources, editing the person\'s existing documents, or anything the person says must be thorough.',
     '- certainty: how sure you are of what the person wants.',
     ...(project ? [
-      '- memory: true when the message states something this project should keep from now on (its purpose, a tool it uses, a way or condition to keep to, a decision); false for one piece of work, a question or thanks.',
+      '- memory: true when the message states what this project is for, what it makes or a tool it uses from now on; false for one piece of work, a question or thanks.',
       '- The project plan, when given, is background: when the message is only a link or a file and the plan says what this project does with them, plan that work with the plan\'s tool; otherwise the message decides.',
     ] : []),
     `- Language: ${lang}`,

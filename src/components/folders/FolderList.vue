@@ -13,6 +13,8 @@ import { dragKind, dragging as draggedItems, itemsOf, zoneWords } from '../../fi
 // paired with this server for this person (pcLink); a browser says where
 import SourceSheet from './SourceSheet.vue'
 import { available as pcAvailable, bridge as pcBridge, pcLink, kitLine, pickErrorText } from '../../desktopFolders.js'
+// 「템플릿」 (the owner's mark) or 「레인 템플릿」 (process lanes read it, never marked) — templateMark.js
+import { templateBadge } from './templateMark.js'
 import { desktopApp, runner, pairThis } from '../../localRunner.js'
 // a folder of the computer dropped on the list (or on 「새 폴더」): a new folder by its name, its contents up once — previewed first
 // (src/folderDrop.js, FolderDropSheet.vue); in the desktop app with its bridge it can instead become a 「내 PC 폴더」 (pickPcFolder)
@@ -130,6 +132,12 @@ const ghFacts = computed(() => {
     i.sizeKb ? `크기 약 ${fmtKb(i.sizeKb)}` : '', i.archived ? '보관된 저장소' : ''].filter(Boolean)
 })
 const fromGithub = computed(() => sheet.value === 'new' && canGithub.value && !!form.value.github.trim())
+// 「GitHub 와 동기화」 (server lib/folders/gitSync.js) or 「한 번 가져오기」: sync first when my own connection may push to it
+const ghMode = ref('snapshot')
+let modePicked = false
+const pickMode = (m) => { ghMode.value = m; modePicked = true }
+watch(() => gh.value.info, (i) => { if (!modePicked) ghMode.value = i?.syncable && i.canPush === true ? 'sync' : 'snapshot' })
+const syncing = computed(() => fromGithub.value && !!gh.value.info?.syncable && ghMode.value === 'sync')
 // 「GitHub 주소로 가져오기」 from a dropped folder that is a clone of a GitHub repository (FolderDropSheet's git line)
 function dropToGithub(url) { newDrop.value = null; open('new', { github: url }) }
 
@@ -157,13 +165,15 @@ function open(kind, preset = {}) {
   formErr.value = ''
   gh.value = { info: null, err: '', busy: false, needsToken: false }
   filled.name = filled.description = ''
+  modePicked = false
+  ghMode.value = 'snapshot'
 }
 async function submit() {
   busy.value = true; formErr.value = ''
   try {
     if (fromGithub.value && !gh.value.info && !(await peekGithub())) return
     const f = fromGithub.value
-      ? await F.githubImport({ url: form.value.github.trim(), name: form.value.name.trim(), description: form.value.description.trim() })
+      ? await F.githubImport({ url: form.value.github.trim(), name: form.value.name.trim(), description: form.value.description.trim(), mode: syncing.value ? 'sync' : 'snapshot' })
       : sheet.value === 'new'
         ? await F.create({ name: form.value.name, description: form.value.description })
         : await F.link({ path: form.value.path, name: form.value.name || undefined, description: form.value.description || undefined })
@@ -344,7 +354,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
         <span v-if="over?.slug === f.slug" class="dropword" data-test="folder-row-drop">{{ over.words }}</span>
         <span class="name">
           <span class="fic folder" :class="{ linked: f.kind === 'linked' }"><FIcon :name="f.kind === 'linked' ? 'link' : 'folder'" :size="20" /></span>
-          <span class="nm"><b>{{ f.name }}<span v-if="f.settings?.work" class="wb" data-test="folder-work-badge">작업 폴더</span><span v-if="f.settings?.champion" class="wb pcb" data-test="folder-pc-badge">내 PC 에서 올림</span><span v-if="f.settings?.template && f.kind === 'managed'" class="wb tpl" data-test="folder-template-badge">템플릿</span><span v-if="f.origin" class="wb gh" data-test="folder-github-badge" :title="f.origin.full">GitHub</span><span v-if="f.origin?.running" class="wb ghrun" data-test="folder-github-running"><span class="spin" />가져오는 중</span><span v-else-if="f.origin?.state === 'failed'" class="wb ghbad" data-test="folder-github-failed">가져오지 못함</span></b><small>{{ f.description }}</small><small v-if="kitLine(f.kit)" class="kl" data-test="folder-kit-line">{{ kitLine(f.kit) }}</small></span>
+          <span class="nm"><b>{{ f.name }}<span v-if="f.settings?.work" class="wb" data-test="folder-work-badge">작업 폴더</span><span v-if="f.settings?.champion" class="wb pcb" data-test="folder-pc-badge">내 PC 에서 올림</span><span v-if="templateBadge(f)?.kind === 'template'" class="wb tpl" data-test="folder-template-badge" :title="templateBadge(f).title">템플릿</span><span v-else-if="templateBadge(f)?.kind === 'lane'" class="wb tpl lane" data-test="folder-lane-template-badge" :title="templateBadge(f).title">레인 템플릿</span><span v-if="f.origin" class="wb gh" data-test="folder-github-badge" :data-mode="f.origin.mode" :title="f.origin.full">{{ f.origin.mode === 'sync' ? 'GitHub 동기화' : 'GitHub' }}</span><span v-if="f.origin?.state === 'review'" class="wb ghrev" data-test="folder-github-review">확인 기다림</span><span v-if="f.origin?.running" class="wb ghrun" data-test="folder-github-running"><span class="spin" />가져오는 중</span><span v-else-if="f.origin?.state === 'failed'" class="wb ghbad" data-test="folder-github-failed">가져오지 못함</span></b><small>{{ f.description }}</small><small v-if="kitLine(f.kit)" class="kl" data-test="folder-kit-line">{{ kitLine(f.kit) }}</small></span>
         </span>
         <span class="mem">
           <span class="stack"><Avatar v-for="m in f.members.slice(0, 4)" :key="m.type + m.id" :who="whoOf(m)" :size="28" /></span>
@@ -391,6 +401,16 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
             </div>
             <p v-else-if="gh.err" class="bad" data-test="folder-gh-error">{{ gh.err }}<router-link v-if="gh.needsToken" to="/settings/accounts" class="ghlink" data-test="folder-gh-connect">GitHub 연결하기</router-link></p>
             <p v-else class="fine">붙여 넣으면 그 저장소의 파일로 폴더를 만들어요. 비워 두면 빈 폴더예요.</p>
+            <!-- 「GitHub 와 동기화」 · 「한 번 가져오기」 -->
+            <div v-if="gh.info?.syncable && !gh.busy" class="ghmode" role="radiogroup" aria-label="가져오는 방식" data-test="folder-gh-mode">
+              <button type="button" role="radio" class="mode press" :class="{ on: ghMode === 'sync' }" :aria-checked="ghMode === 'sync'" data-test="folder-gh-mode-sync" @click="pickMode('sync')">
+                <b>GitHub 와 동기화</b><small>GitHub 저장소가 원천이에요. 커밋 번호를 그대로 쓰고 「받기」 · 「올리기」로 주고받아요.</small>
+              </button>
+              <button type="button" role="radio" class="mode press" :class="{ on: ghMode === 'snapshot' }" :aria-checked="ghMode === 'snapshot'" data-test="folder-gh-mode-snapshot" @click="pickMode('snapshot')">
+                <b>한 번 가져오기</b><small>지금 판의 파일만 받아 보통 폴더로 둬요. GitHub 로 올리지 않아요.</small>
+              </button>
+            </div>
+            <p v-if="syncing && gh.info.canPush !== true" class="fine warn" data-test="folder-gh-mode-readonly">지금 내 GitHub 연결로는 이 저장소에 올릴 수 없어요 — 받기만 되고, 올리려면 쓰기 권한이 있는 토큰을 연결해 주세요.</p>
           </template>
           <template v-if="sheet === 'link'">
             <label class="lbl">저장소 경로(이 컴퓨터)</label>
@@ -401,11 +421,12 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
           <input v-model="form.name" class="fld" :placeholder="sheet === 'new' ? '예: 11월 고객 세미나' : ''" :required="sheet === 'new'" />
           <label class="lbl">설명</label>
           <input v-model="form.description" class="fld" placeholder="예: 고객경험팀 · 안내문·발표·예산" />
-          <p v-if="fromGithub" class="fine" data-test="folder-gh-note">지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 폴더 화면에서 알려 드려요.</p>
+          <p v-if="syncing" class="fine" data-test="folder-gh-sync-note">내 GitHub 연결로 받고 올려요(토큰은 폴더에 남지 않아요). 지난 이력 없이 지금 커밋부터 받아요. 비밀 파일 · 링크 · 하위 저장소처럼 「한 번 가져오기」라면 뺐을 것이 있으면 폴더에 넣기 전에 보여 드리고 확인을 받아요.</p>
+          <p v-else-if="fromGithub" class="fine" data-test="folder-gh-note">지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 폴더 화면에서 알려 드려요.</p>
           <p v-else-if="sheet === 'new'" class="fine" data-test="folder-new-drop-hint">내 컴퓨터의 폴더를 이 창으로 끌어다 놓으면 같은 이름과 내용으로 새 폴더를 만들어요.</p>
           <p v-if="formErr" class="bad">{{ formErr }}</p>
         </div>
-        <footer class="bf"><button type="button" class="pill-btn" @click="sheet = null">취소</button><button class="dark-btn" data-test="folder-new-submit" :disabled="busy || (fromGithub && gh.busy)">{{ fromGithub ? (busy ? '가져오는 중…' : '가져오기') : busy ? '만드는 중…' : sheet === 'new' ? '만들기' : '연결하기' }}</button></footer>
+        <footer class="bf"><button type="button" class="pill-btn" @click="sheet = null">취소</button><button class="dark-btn" data-test="folder-new-submit" :disabled="busy || (fromGithub && gh.busy)">{{ syncing ? (busy ? '만드는 중…' : '동기화 폴더 만들기') : fromGithub ? (busy ? '가져오는 중…' : '가져오기') : busy ? '만드는 중…' : sheet === 'new' ? '만들기' : '연결하기' }}</button></footer>
       </form>
     </div>
   </div>
@@ -495,6 +516,8 @@ button.row:hover { background: var(--regular-solid-bg); }
 /* a template folder (server lib/folders/templates.js): projects start from it */
 .wb.tpl { background: rgba(124 92 214 / .15); color: #6b4fc8; }
 :root[data-theme="dark"] .wb.tpl { color: #c3b2ff; }
+/* read as a template by process lanes, never marked by its owner: the same colour, only an outline */
+.wb.tpl.lane { background: transparent; box-shadow: inset 0 0 0 1px rgba(124 92 214 / .55); }
 .nm small.kl { color: var(--text-tertiary); }
 /* a folder taken from GitHub (server lib/folders/gitImport.js): its badge, while it comes, and when it did not */
 .wb.gh { background: rgba(36 41 47 / .1); color: #24292f; }
@@ -511,6 +534,18 @@ button.row:hover { background: var(--regular-solid-bg); }
 .facts { display: flex; flex-wrap: wrap; gap: 0 4px; font-size: 12.5px; }
 .facts span + span::before { content: '·'; margin-right: 4px; color: var(--text-tertiary); }
 .ghlink { display: inline-block; margin-left: 8px; font-weight: 600; color: #2a78d6; }
+/* 「GitHub 와 동기화」 · 「한 번 가져오기」 (server lib/folders/gitSync.js) */
+.ghmode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.ghmode .mode { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px; border-radius: 14px; text-align: left; border: 1.5px solid var(--hairline); background: var(--field-bg); }
+.ghmode .mode b { font-size: 13.5px; font-weight: 600; }
+.ghmode .mode small { font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.ghmode .mode.on { border-color: #2a78d6; box-shadow: 0 0 0 2px rgba(42 120 214 / .18); }
+:root[data-theme="dark"] .ghmode .mode.on { border-color: #8cc1ff; }
+.fine.warn { color: #9a5a08; }
+:root[data-theme="dark"] .fine.warn { color: #f0b35c; }
+.wb.ghrev { background: rgba(199 119 18 / .14); color: #9a5a08; }
+:root[data-theme="dark"] .wb.ghrev { color: #f0b35c; }
+@media (max-width: 520px) { .ghmode { grid-template-columns: 1fr; } }
 :root[data-theme="dark"] .ghic { background: #3a414a; }
 :root[data-theme="dark"] .wb.pcb { color: #8cc1ff; }
 @media (max-width: 760px) { .pchint { justify-content: flex-start; margin-top: 0; } }

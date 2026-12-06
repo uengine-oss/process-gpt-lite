@@ -10,11 +10,13 @@
 // 고를 수 있다. 그런 때 규칙을 정하는 말은 더 높은 기준(0.85)에서만 따른다(2026-11-25 녹화: 작업에 준 지시가 방의 규칙을 덮어썼다).
 // 열어 둔 문서 · 최근 결과물(2026-12-05 녹화): 판정은 그 메시지를 보낼 때 화면의 편집기에 열어 둔 문서(화면이 메시지와 함께 보낸 것)와 이 방에 최근
 // 올라온 결과물(이름 세 개)도 사실로 읽는다 — 「각 부분에 … 적어 달라」는 말이 어느 문서를 가리키는지. 그 사실만으로 보기를 정하지는 않는다.
-// 지금 할 일(readNow): 계획에 넣기로 고른 말이 링크 · 파일 · 질문의 답 · 브라우저 작업으로 이어지지 않으면, 그 말이 지금 할 일도 시키는지를
-// 한 번 더 묻는다(스킬 project-plan 의 room.now) — 지금 할 일이면 원칙에 넣고 일도 한다(lib/agent.js).
-// 프로젝트 계획(lib/projectNote.js, 2026-11-27): 판정은 계획의 목적 · 지킬 것도 읽고, 「이 프로젝트의 방향 · 지킬 것을 더하거나 고치는 말」(plan —
-// 계획에 넣기)을 고를 수 있다. 규칙 · 목적을 통째로 바꾸는 말(set_rule)과 갈라, 세부 지시가 방의 일을 덮어쓰지 않게 한다. 질문과 보기의 글은
-// 스킬 project-plan(skills/project-plan/rules.json 의 room — 회사마다 고쳐 쓴다)에 있다.
+// 프로젝트 계획(lib/projectNote.js, 2026-11-27): 판정은 계획의 목적 · 지킬 것도 읽고, 「이 프로젝트의 원칙으로 남기려는 말」(plan — 원칙에 넣기)을
+// 고를 수 있다. 규칙 · 목적을 통째로 바꾸는 말(set_rule)과 갈라, 세부 지시가 방의 일을 덮어쓰지 않게 한다. 질문과 보기의 글은 스킬
+// project-plan(skills/project-plan/rules.json 의 room — 회사마다 고쳐 쓴다)에 있다.
+// plan 은 턴의 끝이 아니다(2026-12-06 휴대폰 녹화 — openspec/changes/rules-only-when-meant): 그 말은 일하는 쪽으로 간다. 에이전트가 받으면 원칙에
+// 넣을지는 에이전트가 그 턴 안에서 판단하고(lib/projectPrinciple.js), 이 방의 브라우저 작업이나 규칙 실행이 받을 때만 이 판정이 그 일과 나란히
+// 원칙에 넣는다(lib/agent.js). 12-05 의 두 번째 판정(readNow — 지금 할 일도 시키는가)은 없앴다: 열린 문서도 결과물도 없는 말을 「앞으로 지킬
+// 것만」으로 읽어 턴을 칩에서 끝냈다.
 //
 // 규칙은 따로 테이블을 두지 않고, 규칙을 받아 적은 그 방의 안내 메시지(content.roomRule {said, action, skill, runs})에 둔다.
 // 운영 DB 에 SQL 을 따로 돌리지 않아도 되고, 방을 지우면 규칙도 함께 사라진다. 방마다 마지막 규칙 하나만 쓴다.
@@ -105,42 +107,6 @@ export async function readRoom({ rule = null, text, files = [], tasks = '', plan
     return { pick: roomPick(r?.probabilities, { rule, tasks: busy, plan: withPlan }), probabilities: r?.probabilities || {}, via: r?.via || '', ms: Date.now() - t0 }
   } catch (e) {
     return { pick: 'other', probabilities: {}, via: 'none', ms: Date.now() - t0, error: e.message }
-  }
-}
-
-// ---- 지금 할 일 ----
-// Words the room's judge put into the plan that hand over nothing (no link, no file, no answer to a waiting question, no browser task here to
-// take them): do they also ask for work now? (2026-12-05 녹화: words asking to mark something in each part of the document open in the editor went
-// into the principles and the turn stopped there — 「원칙에 넣는걸 그냥 작업의 결과로 지금 생각하는 것 같아」.) The judge reads the plan, the
-// words, the document open on the page and the room's latest outputs; the question and its two options are the skill's (project-plan
-// rules.json room.now — a company may change them). The meaning is the model's, never a pattern of words.
-export const NOW_BAR = 0.7
-export const NOW_OPTIONS = (texts = roomTexts().now) => [{ key: 'now', label: texts.options.now }, { key: 'keep', label: texts.options.keep }]
-export function nowState({ plan = null, text, doc = null, outputs = [], now = Date.now() }) {
-  return [planState(plan),
-    docLine(doc) || L('사용자가 화면의 편집기에 열어 둔 문서: 없음', "A document open in the page's editor: none"),
-    outputsLine(outputs, now) || L('이 방에 최근 올라온 결과물: 없음', 'Outputs put in this room lately: none'),
-    L(`사용자가 이번에 보낸 메시지: ${cap(text, 800)}`, `The message the person just sent: ${cap(text, 800)}`),
-  ].join('\n')
-}
-// → 'now' (work now — at the bar) · 'keep' (only to keep to — at the bar) · 'unsure' (neither, or no reading)
-export function nowPick(probabilities, bar = NOW_BAR) {
-  const p = probabilities || {}
-  if ((p.now ?? 0) >= bar && (p.now ?? 0) > (p.keep ?? 0)) return 'now'
-  if ((p.keep ?? 0) >= bar && (p.keep ?? 0) > (p.now ?? 0)) return 'keep'
-  return 'unsure'
-}
-// → { pick, probabilities, via, ms[, error] } — a judge that cannot answer leaves it 'unsure' (the chip, with 「지금 반영하기」 where there is
-// something to apply it to: lib/agent.js)
-export async function readNow({ plan = null, text, doc = null, outputs = [] }) {
-  const t0 = Date.now()
-  try {
-    const texts = roomTexts(await planSkill().catch(() => null)).now
-    if (!texts.question || !texts.options.now || !texts.options.keep) throw new Error('no question')
-    const r = await judge({ state: nowState({ plan, text, doc, outputs }), question: texts.question, options: NOW_OPTIONS(texts) })
-    return { pick: nowPick(r?.probabilities), probabilities: r?.probabilities || {}, via: r?.via || '', ms: Date.now() - t0 }
-  } catch (e) {
-    return { pick: 'unsure', probabilities: {}, via: 'none', ms: Date.now() - t0, error: e.message }
   }
 }
 
