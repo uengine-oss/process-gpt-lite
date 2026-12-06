@@ -4048,4 +4048,4 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 | 저장한 틀로 새 프로젝트 시작 · 회사 지도 후보로 올리기 | proposal 「첫 판은 저장까지」 | — | — | ✗ |
 | 폴더 맡기기 원천 연결 | `project-folder-view-handover`(재설계 중) | — | — | ✗ |
 
-12-07 실행 결과: PFV_RESULTS
+12-07 실행 결과: 단위 PF-U-01~09 9/9. 통합 PF-I-01~07 7/7(개발 DB, 가짜 모델). Playwright `project-flow.spec.js` F-PFV-01~08 8/8(화면 `openspec/specs/project-room/e2e/results/f-pfv-*.png`). 관련 화면 시험 `project-milestones` 10 · `project-members` 10 · `project-plan` 14 · `project-fork-thread` 6 · `mail-to-project` 5 — `project-flow` 8과 함께 50/50. 서버 전체 회귀 343개 파일 3168 통과 · 9 실패이며, 실패 9개 파일(`agentTurn.integration` · `folderFindOpen` · `legacyOffice` · `mailAttachments.integration` · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` · `review` · `scheduleTenant.integration`)은 main(24e6405c)에서도 똑같이 실패한다.

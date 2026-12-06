@@ -4584,6 +4584,14 @@
    "Show {0} past"
   ],
   [
+   "이 프로젝트의 진행 흐름을 찾았어요: {0}",
+   "I found how this project has been going: {0}"
+  ],
+  [
+   "이 흐름을 틀로 저장했어요: {0}",
+   "Saved this flow as a template: {0}"
+  ],
+  [
    "사건 {0}개에서 찾았어요",
    "Found from {0} events"
   ],
