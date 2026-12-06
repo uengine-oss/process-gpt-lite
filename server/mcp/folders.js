@@ -80,6 +80,9 @@ async function findFolder(user, key) {
   const k = String(key || '').trim()
   const exact = all.find((x) => x.slug === k || x.name === k)
   if (exact || !k) return { folder: exact || null, all }
+  // (a project's own folder is in no list — folders/projectFolder.js: named by its slug, it is found for the project's people only)
+  const own = await S.folderBySlug(k).catch(() => null)
+  if (own && S.projectOf(own) && await S.roleOf(own, user).catch(() => null)) return { folder: { id: own.id, slug: own.slug, name: own.name }, all }
   const near = all.filter((x) => x.name.includes(k) || k.includes(x.name))
   return { folder: near.length === 1 ? near[0] : null, near, all }
 }

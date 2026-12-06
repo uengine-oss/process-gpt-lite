@@ -44,6 +44,28 @@ test('카드의 폴더 경로: 작업 폴더 안의 파일만, 줄은 본 방 ma
   assert.deepEqual(projectFileOf(fork, '/workspace/.bpmn/c1/folders/p-abc/견적서.md'), { folder: 'f1', slug: 'p-abc', path: '견적서.md', line: 'fork', variation: 'v1', fork: 'k1' })
 })
 
+test('전용 폴더의 변형은 프로젝트의 길로만: 폴더 화면에서 고치는 일은 주인, 포크는 그 사람의 작업본만 · 버리기 · 넘기기는 프로젝트 방에서', async () => {
+  const S = await import('../lib/folders/service.js')
+  const TPL = await import('../lib/folders/templates.js')
+  const own = { id: 'f1', kind: 'managed', settings: { project: 't1' } }
+  const room = { id: 'v1', holder_type: 'user', holder_id: 'owner', source: { thread_id: 't1', project: true } }
+  const fork = { id: 'v2', holder_type: 'user', holder_id: 'taeo', source: { fork: 'k1' } }
+  const code = (fn) => { try { fn(); return 'ok' } catch (e) { return e.status } }
+  for (const act of ['open', 'seat', 'commit', 'create', 'discard', 'handover']) {
+    assert.equal(code(() => S.projectVariationRule(own, room, { id: 'taeo' }, 'runner', act)), 403, `참여자는 본 방 줄을 ${act} 못 함`)
+  }
+  assert.equal(code(() => S.projectVariationRule(own, room, { id: 'owner' }, 'owner', 'handover')), 'ok', '주인은 폴더 화면의 일도 함')
+  for (const act of ['open', 'seat', 'commit']) assert.equal(code(() => S.projectVariationRule(own, fork, { id: 'taeo' }, 'runner', act)), 'ok', `자기 작업본은 ${act}`)
+  assert.equal(code(() => S.projectVariationRule(own, fork, { id: 'haram' }, 'runner', 'open')), 403, '남의 작업본은 못 엶')
+  for (const role of ['owner', 'runner']) {
+    assert.equal(code(() => S.projectVariationRule(own, fork, { id: 'taeo' }, role, 'discard')), 409, '작업본은 프로젝트 방에서 버림')
+    assert.equal(code(() => S.projectVariationRule(own, fork, { id: 'taeo' }, role, 'handover')), 409, '작업본은 넘기지 않음')
+  }
+  assert.equal(code(() => S.projectVariationRule({ id: 'f2', kind: 'managed', settings: {} }, room, { id: 'x' }, 'runner', 'discard')), 'ok', '다른 폴더는 예전대로')
+  assert.equal(code(() => TPL.templateSettings(own, { id: 'owner' }, true)), 400, '전용 폴더는 템플릿으로 쓰지 않음')
+  await assert.rejects(TPL.startProject({ id: 'owner' }, { ...own, settings: { project: 't1', template: { by: 'owner' } } }, { title: '다른 프로젝트' }), (e) => e.status === 400)
+})
+
 // ---------- on the local database ----------
 const { q, pool, admin } = await import('../lib/supa.js')
 const { config } = await import('../config.js')

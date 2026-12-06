@@ -40,7 +40,8 @@ const state = computed(() => {
 // the project's own folder (server lib/folders/projectFolder.js): no bar — its room's turns land in it at once; only a change that could not
 // land (a merged fork changed the same file) shows, with where it is resolved
 const own = computed(() => !!f.value?.own)
-const stuck = computed(() => own.value && live.value && v.value.status !== 'open' && v.value.ahead > 0)
+// (resolved on the folder screen, which merges: the project's owner's — a member is told in the room's chip)
+const stuck = computed(() => own.value && !props.thread?.member && live.value && v.value.status !== 'open' && v.value.ahead > 0)
 const canMerge = computed(() => live.value && v.value.status !== 'open' && (v.value.ahead > 0 || v.value.status === 'conflicted'))
 // the payload in the list can be older than the folder (merged in 폴더, a turn just committed)
 async function refresh() {

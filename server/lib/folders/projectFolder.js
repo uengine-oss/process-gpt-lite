@@ -204,7 +204,8 @@ async function goOn(folder, v) {
 // ---------- the project's trash ----------
 // A project deleted for good takes its own folder with it (its room, messages and link go by the database's cascade — lib/roomTrash.js)
 export async function purgeFor(threadId) {
-  const rows = await q(`select * from pro_folders where tenant_id=$1 and settings->>'project' = $2`, [config.tenantId, String(threadId)])
+  // (whatever company's session made it: settings.project is the project's id, written by this server only — and the project is gone)
+  const rows = await q(`select * from pro_folders where settings->>'project' = $1`, [String(threadId)])
   // (its variations, merges, seats and index go with the row — the database's cascade)
   for (const f of rows) await drop(f)
   return rows.length

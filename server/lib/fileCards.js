@@ -108,16 +108,22 @@ async function projectFileNow(user, m, c) {
   const { folder, role } = await S.access(pf.slug, user, 'viewer')
   if (String(folder.id) !== String(pf.folder)) throw err(404, L('파일 카드를 찾지 못했어요.', "I couldn't find the file card."))
   const v = pf.variation ? await S.variationById(pf.variation).catch(() => null) : null
-  const branch = v && String(v.folder_id) === String(folder.id) && (await G.branchExists(folder.repo_path, v.branch)) ? v.branch : null
+  // (a variation this person may not see — a template project's workspace is its owner's alone: S.visibleTo — is no line for them)
+  const branch = v && String(v.folder_id) === String(folder.id) && S.visibleTo(v, user) && (await G.branchExists(folder.repo_path, v.branch)) ? v.branch : null
   const refs = (pf.line === 'main' ? [folder.default_branch, branch] : [branch, folder.default_branch]).filter(Boolean)
   for (const ref of refs) {
     const at = (await G.lsTree(folder.repo_path, ref)).find((x) => x.path === pf.path)
     if (!at) continue
-    const pub = await S.publishBlob(folder, at.path, at.sha, { private: await S.privateRef(folder, ref).catch(() => false) })
     const main = ref === folder.default_branch
+    // (a variation's line is named by its id — S.privateRef reads main, a commit or a variation id: a workspace's is published privately)
+    const priv = !main ? await S.privateRef(folder, v.id).catch(() => true) : false
+    const pub = await S.publishBlob(folder, at.path, at.sha, { private: priv })
     const editable = main && S.projectOf(folder) === String(m.thread_id) && role === 'owner'
-    return { ...c, url: pub.url, opened: true, fromFolder: { slug: folder.slug, name: folder.name, path: at.path, line: main ? 'main' : pf.line },
-      folder: { slug: folder.slug, name: folder.name, path: at.path, sha: at.sha, editable } }
+    const where = { slug: folder.slug, name: folder.name, path: at.path, sha: at.sha, editable }
+    // (the owner's edit in place saves to main from what the card holds — index.js POST /api/messages/:id/file — so the card keeps where it
+    // stands now; nobody else's opening writes it)
+    if (editable) await q(`update pro_messages set content = content || jsonb_build_object('folder', $2::jsonb) where id=$1`, [m.id, where]).catch((e) => console.warn('[file-cards] keep folder', e.message))
+    return { ...c, url: pub.url, opened: true, fromFolder: { slug: folder.slug, name: folder.name, path: at.path, line: main ? 'main' : pf.line }, folder: where }
   }
   return null
 }

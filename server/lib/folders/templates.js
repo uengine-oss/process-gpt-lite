@@ -77,6 +77,8 @@ export async function infoOf(folder, rev = null) {
 export function templateSettings(folder, user, on) {
   // (a work folder of an instance started from a mail — lib/mailWork.js — is that instance's, never a starting point)
   if (on && (folder.kind !== 'managed' || folder.settings?.work)) throw err(400, L('관리형 공유 폴더만 템플릿으로 쓸 수 있어요.', 'Only a managed shared folder can be a template.'))
+  // (a project's own folder — folders/projectFolder.js — is that project's alone: never a starting point for another)
+  if (on && folder.settings?.project) throw err(400, L('프로젝트의 폴더는 템플릿으로 쓰지 않아요.', "A project's own folder isn't used as a template."))
   const settings = { ...(folder.settings || {}) }
   if (on) settings.template = folder.settings?.template || { by: String(user.id), at: new Date().toISOString() }
   else delete settings.template
@@ -132,7 +134,7 @@ export async function dropWorkspaces(threadId) {
 }
 // 「템플릿으로 시작」 on the template's screen: the project (named as asked) with its folder link and its workspace
 export async function startProject(user, folder, { title } = {}) {
-  if (!isTemplate(folder)) throw err(400, L('템플릿으로 지정된 폴더에서만 시작할 수 있어요.', 'You can start a project only from a folder marked as a template.'))
+  if (!isTemplate(folder) || folder.settings?.project) throw err(400, L('템플릿으로 지정된 폴더에서만 시작할 수 있어요.', 'You can start a project only from a folder marked as a template.'))
   const name = String(title || '').replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60)
   if (!name) throw err(400, L('프로젝트 이름을 적어 주세요.', 'Please enter a project name.'))
   const [thread] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [user.id, name])

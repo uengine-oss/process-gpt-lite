@@ -248,6 +248,8 @@ export async function retitleProject(thread, draft) {
 // folder attached for reference, viewer. The owner's own turns are as before. → true | false
 export async function folderOpenTo(user, thread, link) {
   if (!link?.folder_id || !user?.id) return false
+  // (a project's own folder is open in its own project only — never through a link another project holds)
+  if (link.folder_settings?.project && String(link.folder_settings.project) !== String(thread?.id ?? link.thread_id)) return false
   if (thread && String(thread.user_id) === String(user.id) && !thread.member) return true
   const folder = await S.folderById(link.folder_id)
   if (!folder || String(folder.tenant_id) !== String(T())) return false
@@ -304,9 +306,14 @@ export async function ensureProjectVariation(user, thread, link) {
   if (TPL.isWorkspace(cur) || (!cur && TPL.isTemplate(folder))) return { folder, v: await TPL.makeWorkspace(user, thread, folder) }
   // first turn, or the last one was merged (반영) or discarded: a new variation from main, named after the project
   const [{ n }] = await q(`select count(*)::int as n from pro_folder_variations where folder_id=$1 and source->>'thread_id'=$2`, [folder.id, String(thread.id)])
+  // (the project's own folder: its room's line is the project owner's, whoever's turn comes first — a member works in it only by their turns,
+  // never from the folder screen: service.js projectVariationRule)
+  const holder = PF.ownFolderOf(folder, thread.id) && thread.user_id && String(thread.user_id) !== String(user.id)
+    ? { type: 'user', id: String(thread.user_id), name: (await import('../people.js').then((P) => P.person(thread.user_id)).catch(() => null))?.name || '' }
+    : { type: 'user', id: user.id, name: user.name }
   const v = await S.createVariation(folder, {
     title: thread.title || L('프로젝트', 'Project'), kind: 'person', branch: branchOf(thread, n + 1),
-    holder: { type: 'user', id: user.id, name: user.name }, createdBy: user.id,
+    holder, createdBy: user.id,
     source: { label: L(`${user.name} 님의 프로젝트 「${thread.title || ''}」`, `${user.name}'s project "${thread.title || ''}"`), thread_id: String(thread.id), project: true, engine: 'deepagents' },
   })
   await q('update pro_thread_folders set variation_id=$2, updated_at=now() where thread_id=$1', [thread.id, v.id])
@@ -544,6 +551,9 @@ export async function projectStepFolders() {
       // a project started from a template: its workspace is its person's only — a process step (its run variation, the instance line,
       // a cli-agent's clone) would put its files where every member sees them, so the steps get no folder (templates.js)
       if (TPL.isWorkspace(v) || TPL.isTemplate(folder)) continue
+      // a project's own folder (folders/projectFolder.js) is its people's only — a step's run is open to the process's participants, who
+      // need not be of the project: the steps get no folder there, as a project with no folder never gave them one
+      if (S.projectOf(folder)) continue
       const inst = row.root_proc_inst_id || row.proc_inst_id
       const line = `inst/${String(inst).replace(/[^A-Za-z0-9]/g, '').slice(-12)}`
       const base = await G.branchExists(folder.repo_path, line) ? '@previous' : v && LIVE.includes(v.status) ? `var:${v.branch}` : 'main'
