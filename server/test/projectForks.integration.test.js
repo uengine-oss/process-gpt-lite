@@ -101,6 +101,8 @@ async function forget(users, threads) {
   const all = [...threads, ...(users.length ? (await q('select id from pro_threads where user_id = any($1::uuid[])', [users]).catch(() => [])).map((r) => r.id) : [])]
   await forgetFolders(all)
   for (const id of all) await q('delete from notifications where url like $1', [`%${id}%`]).catch(() => {})
+  // (a fork's steps go to the project's mining case — lib/projectMining.js recordFork)
+  if (all.length) await q('delete from handover_events where case_id = any($1)', [all.map((id) => `project:${id}`)]).catch(() => {})
   if (all.length) await q('delete from pro_threads where id = any($1)', [all]).catch(() => {})
   for (const id of users) {
     await q('delete from notifications where user_id=$1', [id]).catch(() => {})

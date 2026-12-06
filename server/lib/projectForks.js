@@ -24,6 +24,7 @@ import * as SE from './folders/seats.js'
 import * as G from './folders/git.js'
 import * as PF from './folders/projectFolder.js'
 import * as TPL from './folders/templates.js'
+import { recordForkSoon } from './projectMining.js'
 
 const T = () => config.tenantId
 const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
@@ -299,6 +300,8 @@ export async function create(user, threadId, { from = null, title = '', key = nu
       text: fromText ? L(`프로젝트 폴더의 지금 내용에서 시작했어요 · 포크한 지점: 「${fromText}」`, `Started from the project folder as it is now · forked at: "${fromText}"`)
         : L('프로젝트 폴더의 지금 내용에서 시작했어요 · 끝나면 병합 요청으로 프로젝트에 합쳐요', 'Started from the project folder as it is now · merge it into the project with a merge request when done') }).catch(() => {})
     await announce(user.id, thread.id, f)
+    // 프로세스 마이닝(lib/projectMining.js recordFork): the hand-over (when someone else asked for it) and the taking-on, the project's case's steps
+    recordForkSoon('take', { thread, fork: f, user })
     console.log(`[forks] made thread=${String(thread.id).slice(0, 8)} fork=${String(f.id).slice(0, 8)} by=${String(user.id).slice(0, 8)}`)
   }
   return viewOf(thread, f, { names: await people([String(f.user_id)]).catch(() => null), folder: made.folder || null })
@@ -498,6 +501,7 @@ export async function request(user, threadId, fid, { note = '' } = {}) {
     text: L(`병합을 요청했어요 · ${fileNames(changes)}${said ? ` · 「${said}」` : ''}`, `Asked to merge · ${fileNames(changes)}${said ? ` · "${said}"` : ''}`) }).catch(() => {})
   if (String(thread.user_id) !== String(user.id)) await tell(thread.user_id, thread, r, L(`${name} 님이 병합을 요청했어요`, `${name} asked to merge`), L(`「${thread.title || ''}」 · ${r.title} · 바뀐 파일 ${changes.length}`, `"${thread.title || ''}" · ${r.title} · ${changes.length} changed file(s)`))
   await announce(user.id, thread.id, r2 || r)
+  recordForkSoon('request', { thread, fork: r2 || r, user, at: r.requested_at })
   return viewOf(thread, r2 || r, { names: await people([String(r.user_id)]).catch(() => null), folder })
 }
 
@@ -640,6 +644,7 @@ async function afterMerge(user, thread, folder, v, f, out, changes) {
   const { emit } = await import('./bus.js')
   emit(user.id, 'folders', { slug: folder.slug })
   await announce(user.id, thread.id, r)
+  recordForkSoon('merge', { thread, fork: r, user, at: r.merged_at || new Date() })
   console.log(`[forks] merged thread=${String(thread.id).slice(0, 8)} fork=${String(r.id).slice(0, 8)} files=${changes.length}`)
   return viewOf(thread, r, { names: await people([String(r.user_id)]).catch(() => null) })
 }
