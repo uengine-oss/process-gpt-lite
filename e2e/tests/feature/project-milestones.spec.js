@@ -4,7 +4,7 @@
 // 산출물 이렇게 나오는 그쪽 패널에」.
 //   F-PMS-01 메일에서 시작한 프로젝트(「프로젝트로 시작」 → 만들기): 패널의 「원칙」 아래 · 「사람」 위에 「마일스톤 3」 — 날짜순, 「12. 18.(금)」 꼴,
 //            기간의 끝날, 「마감」 표시, D-N 뱃지(곧은 강조), 방에는 「마일스톤을 채웠어요」 칩 (PC 1280 · 밝은)
-//   F-PMS-02 근거로 가기: 메일에서 온 날짜를 누르면 그 메일 시트가 열린다
+//   F-PMS-02 근거로 가기: 메일에서 온 날짜를 누르면 열리는 「말한 곳 보기」로 그 메일 시트가 열린다(2026-12-07 — 줄을 누르면 고치기가 열린다)
 //   F-PMS-03 「+ 더하기」: 날짜와 무엇의 날짜 → 「넣기」 → 날짜순 자리에, 사람이 넣은 것은 고정
 //   F-PMS-04 ✕ 빼기 → 「마일스톤에서 뺐어요 · 되돌리기」 → 되돌리면 돌아온다
 //   F-PMS-05 말로 더하기: 「… 마일스톤에 넣어 줘」 → 방 판정 「마일스톤」 → 에이전트 없이 칩 「마일스톤에 넣었어요: …」 → 패널에 생김, 「마일스톤 보기」는
@@ -262,6 +262,8 @@ test('F-PMS-02 근거로 가기: 메일에서 온 날짜를 누르면 그 메일
   const go = row(g, '교육 자료 초안 마감').locator('[data-test="milestone-go"]')
   await expect(go).toHaveAttribute('title', '받은 메일에서')
   await go.click()
+  // (2026-12-07 milestone-end-date-edit: the row opens under itself — 「말한 곳 보기」 there)
+  await row(g, '교육 자료 초안 마감').locator('[data-test="milestone-where"]').click()
   const sheet = p.locator('[data-test="mail-sheet"]')
   await expect(sheet).toBeVisible({ timeout: 15000 })
   await expect(sheet).toContainText(SUBJECT)
@@ -339,6 +341,7 @@ test('F-PMS-05 말로 더하기: 방 판정 「마일스톤」 → 에이전트 
   // pressed: the message it was said in, brought up and lit
   const said = (await S.q(`select id from pro_messages where thread_id=$1 and role='user' and content->>'text' = $2 order by created_at desc limit 1`, [PRJ, SAID]))[0].id
   await row(g, '최종 결과 보고').locator('[data-test="milestone-go"]').click()
+  await row(g, '최종 결과 보고').locator('[data-test="milestone-where"]').click()
   await expect(p).toHaveURL(new RegExp(`m=${said}`))
   await expect(p.locator(`[data-id="${said}"]`)).toHaveClass(/lit/)
   // the chip's 「되돌리기」: out again (the panel looked at again — the pile's box puts itself away when a row is pressed)
@@ -404,6 +407,7 @@ for (const theme of ['light', 'dark']) {
     await shot(p, `f-pms-0${theme === 'light' ? 7 : 8}-phone${theme === 'dark' ? '-dark' : ''}`)
     if (theme === 'light') {
       await row(g, '현장 점검').locator('[data-test="milestone-go"]').click()
+      await row(g, '현장 점검').locator('[data-test="milestone-where"]').click()
       await expect(p.locator('[data-test="pile-box"]')).toHaveCount(0)
       await expect(p.locator(`[data-id="${WIDE.ids[0]}"]`)).toHaveClass(/lit/)
     }

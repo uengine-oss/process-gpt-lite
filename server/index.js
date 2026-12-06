@@ -736,7 +736,7 @@ app.get('/api/threads/:id/rule', auth, async (req, res) => res.json({ rule: awai
 app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 // 프로젝트 계획(lib/projectNote.js): GET · PUT /threads/:id/note, POST /threads/:id/note/undo, PUT /threads/:id/rule {skill}
 app.use('/api', projectNoteRoutes(auth))
-// 프로젝트 마일스톤(lib/projectMilestones.js): GET · POST /threads/:id/milestones, DELETE /threads/:id/milestones/:item, POST /threads/:id/milestones/revert
+// 프로젝트 마일스톤(lib/projectMilestones.js): GET · POST /threads/:id/milestones, PATCH · DELETE /threads/:id/milestones/:item, POST /threads/:id/milestones/revert
 app.use('/api', projectMilestoneRoutes(auth))
 // 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
 app.use('/api', projectMemberRoutes(auth))
