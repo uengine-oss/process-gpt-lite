@@ -1,6 +1,9 @@
 import { q } from './supa.js'
 import { emit } from './bus.js'
 import { L } from './lang.js'
+import { audienceOf, recipients, memberView } from './projectAudience.js'
+import { person } from './people.js'
+import { privateSeenBy } from './privateStore.js'
 
 export async function mainThread(userId) {
   const [t] = await q(`select * from pro_threads where user_id=$1 and kind='chat' order by created_at limit 1`, [userId])
@@ -12,6 +15,29 @@ export async function mainThread(userId) {
 export const getThread = async (userId, id) =>
   (await q('select * from pro_threads where id=$1 and user_id=$2', [id, userId]))[0]
 
+// A room's new line goes to whoever acted; in a project shared with others (sql/077, lib/projectMembers.js) to its owner and every member who
+// accepted too — the room is one 단톡방 (spec project-room 「프로젝트를 여럿이」). Any other room: to whoever acted, as always.
+// (a room's own row — a 'thread' event — reaches a member without its internal ids: memberView)
+// (a private card — someone's own mail attachment, a page their browser task printed: lib/privateStore.js — reaches its own person only)
+async function fanout(userId, threadId, type, data) {
+  const a = threadId ? await audienceOf(threadId).catch(() => null) : null
+  if (a?.kind !== 'project') return emit(userId, type, data)
+  const hidden = (id) => type === 'message' && data?.content?.private && !privateSeenBy(data.content, id)
+  for (const id of recipients({ actor: userId, owner: a.owner, members: a.members })) if (!hidden(id)) emit(id, type, type === 'thread' && id !== a.owner ? memberView(data) : data)
+}
+export { fanout as emitToRoom }
+
+// who wrote a person's line in a project shared with others ({id, name} — the others' screens show their face and name on it). A line by
+// anyone but the owner always carries it — a member's first line too, whatever this server last read of the room's members
+async function byOf(userId, threadId, role, content) {
+  if (role !== 'user' || !userId || content?.by) return null
+  // (not caught: a line whose room could not be read is not written as anyone's)
+  const a = await audienceOf(threadId)
+  if (a?.kind !== 'project' || (!a.members?.length && String(userId) === String(a.owner))) return null
+  const p = await person(userId).catch(() => null)
+  return { id: String(userId), name: p?.name || '' }
+}
+
 export async function addMessage(userId, threadId, role, kind, content) {
   // a line filed aside into a conversation of the main chat that now lives in a project (lib/conversationMove.js — a mail's line, a
   // follow-up's): it goes there, under its sub-topic, so the conversation stays in one place
@@ -20,23 +46,41 @@ export async function addMessage(userId, threadId, role, kind, content) {
     const to = await import('./conversationMove.js').then((CM) => CM.redirectOf(userId, threadId, aside)).catch(() => null)
     if (to) { threadId = to; content = { ...content, conv: aside } }
   }
+  const by = await byOf(userId, threadId, role, content)
+  if (by) content = { ...content, by }
   const [m] = await q(
     `insert into pro_messages(thread_id,role,kind,content) values ($1,$2,$3,$4) returning *`,
     [threadId, role, kind, content])
   await q('update pro_threads set updated_at=now() where id=$1', [threadId])
-  emit(userId, 'message', m)
+  await fanout(userId, threadId, 'message', m)
   return m
 }
 
 export async function updateMessage(userId, id, content) {
   const [m] = await q(`update pro_messages set content=content || $2::jsonb where id=$1 returning *`, [id, JSON.stringify(content)])
-  if (m) emit(userId, 'message', m)
+  if (m) await fanout(userId, m.thread_id, 'message', m)
   return m
 }
 
 export async function setThreadStatus(userId, threadId, status) {
   const [t] = await q('update pro_threads set status=$2, updated_at=now() where id=$1 returning *', [threadId, status])
-  if (t) emit(userId, 'thread', t)
+  if (t) await fanout(userId, t.id, 'thread', t)
+}
+
+// A room's lines for one person's screen (GET /api/threads/:id/messages): all but its plan rows (GET /api/threads/:id/note —
+// lib/projectNote.js), and never someone else's private card — their own mail attachment, a page their browser task printed (lib/privateStore.js)
+export async function roomRows(threadId, viewerId) {
+  const rows = await q(`select * from pro_messages where thread_id=$1 and kind <> 'note' order by created_at`, [threadId])
+  return rows.filter((m) => !m.content?.private || privateSeenBy(m.content, viewerId))
+}
+
+// Where a private card of this person's goes (their own mail attachment, a page their browser task printed — lib/privateStore.js): the room
+// when it is theirs; a room someone else owns (a project shared with them — lib/projectMembers.js) never holds it, so their own main chat
+export async function privateRoomOf(userId, threadId) {
+  if (!threadId) return null
+  const [t] = await q('select user_id::text as owner from pro_threads where id=$1', [threadId])
+  if (t && String(t.owner) === String(userId)) return threadId
+  return (await mainThread(userId)).id
 }
 
 // (a project's plan rows are not the room's conversation: they never take a place in its windows — lib/projectNote.js)

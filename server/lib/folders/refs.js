@@ -274,7 +274,7 @@ async function filesOf(r, st, { limit = SLOT_FILES, cache = new Map() } = {}) {
   if (!rows.length) {
     rows = (await G.lsTree(src.repo_path, st.rev))
       .filter((f) => (r.source_type === 'file' ? f.path === r.source_path : !prefix || f.path.startsWith(`${prefix}/`)))
-      .filter((f) => f.path !== '.gitattributes' || src.settings?.champion)
+      .filter((f) => f.path !== '.gitattributes' || S.ownAttributes(src))
       .slice(0, limit).map((f) => ({ path: f.path, kind: (f.path.split('.').pop() || '').toLowerCase(), size: f.size, sha: f.sha }))
   }
   return rows.map((f) => ({ ...f, source_path: f.path, path: r.source_type === 'file' ? r.slot : `${r.slot}/${prefix ? f.path.slice(prefix.length + 1) : f.path}`, ref: { id: r.id, slot: r.slot } }))

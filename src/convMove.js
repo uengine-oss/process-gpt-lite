@@ -12,9 +12,11 @@ export function moveNewNotice({ count }) {
   return `만들면 이 대화(메시지 ${n(count)}개)를 새 프로젝트로 옮겨요. 옮긴 대화는 그 프로젝트에서만 볼 수 있고, 채팅 목록과 전체 대화에서는 사라져요.`
 }
 // who else sees what the conversation makes once it is in the project (its shared folder's other members — names, three at most)
-export function membersLine({ folder, members = [] }) {
+// shared: the project is shared with people who read its room (server lib/projectMembers.js) — they see the conversation's earlier lines too
+export function membersLine({ folder, members = [], shared = false }) {
   const names = members.map((m) => m.name).filter(Boolean)
   const shown = names.slice(0, 3).join(' · ') + (names.length > 3 ? ` 외 ${names.length - 3}명` : '')
+  if (shared) return `이 프로젝트는 여러 사람이 함께 써요. 옮긴 뒤에는 ${members.length}명${shown ? `(${shown})` : ''}도 이 대화의 지난 내용이나 앞으로 만드는 것을 볼 수 있어요.`
   const where = folder ? `이 프로젝트는 공유 폴더 「${folder}」${josa(`「${folder}」`, '을', '를')} 사용해요. ` : ''
   return `${where}옮긴 뒤 이 대화에서 만드는 파일은 프로젝트 구성원 ${members.length}명${shown ? `(${shown})` : ''}도 볼 수 있어요.`
 }

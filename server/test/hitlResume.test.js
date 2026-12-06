@@ -84,6 +84,9 @@ test('HR-U-02 질문 메시지에 남기는 것 — 대화를 모르면 없음',
   assert.deepEqual(HR.qaAfter({ question: '세 번째?', qa: [{ q: '첫째?', a: 'A' }, { q: '둘째?', a: 'B' }] }, ' C '), [{ q: '첫째?', a: 'A' }, { q: '둘째?', a: 'B' }, { q: '세 번째?', a: 'C' }])
   // (a run_state without the conversation: the conversation it was asked in fills it)
   assert.equal(HR.askResume({ question: 'q?', run_state: null }, { conv: 'conv-z' }).run_state.checkpoint_thread_id, 'conv-z')
+  // (whose turn asked: only that person's answer resumes it — a project several people share)
+  assert.equal(HR.askResume(parts, { conv: 'c', by: 'u-1' }).by, 'u-1')
+  assert.equal(HR.askResume(parts, { conv: 'c' }).by, undefined)
 })
 
 test('HR-U-03 이어 가기 metadata: 사람이 쓴 말 그대로', () => {
