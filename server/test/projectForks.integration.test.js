@@ -336,9 +336,12 @@ test('F-PF-07 · 12 · 13 하위 방의 턴: 그 사람의 작업본에서 · �
   assert.equal(hFork.body.conversation_id, row.conv, '하위 방의 대화에서')
   assert.equal(hFork.body.user_uid, TAEO.id)
   assert.match(hFork.body.message, /작업본「견적 작업」에서 일해요/)
-  assert.match(hFork.body.message, /\[포크한 지점까지의 프로젝트 대화\]/)
-  assert.match(hFork.body.message, /- 한서윤: 견적 부분은 태오 님이 맡아 주세요/)
-  assert.doesNotMatch(hFork.body.message, /본 방 일정표/, '포크한 뒤의 본 방 말은 아니다')
+  // (the excerpt block only: the project plan in the same message is the whole project's, and the main room's turn under way may have
+  // just filled it from 「본 방 일정표 …」 — a real model's backfill, whose wording varies run to run)
+  const excerpt = hFork.body.message.match(/\[포크한 지점까지의 프로젝트 대화\][\s\S]*?\[자료 끝\]/)?.[0] || ''
+  assert.ok(excerpt, '포크한 지점까지의 맥락이 자료로')
+  assert.match(excerpt, /- 한서윤: 견적 부분은 태오 님이 맡아 주세요/)
+  assert.doesNotMatch(excerpt, /본 방 일정표/, '포크한 뒤의 본 방 말은 아니다')
   hFork.push('message', { type: 'token', content: '견적서를 작업본에 담았어요.' }); hFork.end()
   await pFork
   hMain.push('message', { type: 'token', content: '일정표를 만들었어요.' }); hMain.end()
