@@ -186,6 +186,16 @@ export function noteOf(place, { base = null } = {}) {
     `\n\n(Work folder: put this work's files in ${where(place.dir)} (version ${place.version} of this work). With many files, use subfolders inside it; do not scatter them at the top of the output folder.)`)
 }
 
+// The note beside an open document the agent edits in its editor (lib/craftLive.js liveEditable): that file is not one of the work folder's
+// to edit in place — its copy in the workroom is an older version, and writing it makes a new card while the open editor stays as it was
+// (2026-12-05 recording). Other files of the work go where the note says.
+export function besideOpenDoc(note, file) {
+  if (!note || !file) return note || ''
+  const name = String(file).split(/[\\/]/).pop()
+  return note + L(`\n(단, 지금 열려 있는 '${name}' 는 작업 폴더의 사본이 아니라 열린 편집기에서 고치세요(office_live_*) — 작업 폴더에 같은 이름의 파일이 있어도 그 사본은 고치거나 새로 쓰지 마세요.)`,
+    `\n(But '${name}', open right now, is edited in its open editor (office_live_*), not as the work folder's copy — even if the work folder has a file of that name, do not edit or rewrite that copy.)`)
+}
+
 // the model's call (fast model, a few seconds) → its JSON answer
 export async function askModel({ request, understood, listing, wide = false, call = chatJson, timeoutMs = ASK_MS, signal = null }) {
   const { system, user } = askMessages({ request, understood, listing, wide })

@@ -4,6 +4,7 @@ import { config } from '../config.js'
 import { q, ensureUser } from './supa.js'
 // the name every screen shows (lib/people.js), not users.username alone
 import { named, forget } from './people.js'
+import { L } from './lang.js'
 
 const T = () => config.tenantId
 
@@ -69,6 +70,19 @@ export async function removeMember(userId, by) {
   // their phones and browsers hear nothing more from this company (lib/webpush.js — review 11-26, PR #89)
   const { forgetDevices } = await import('./webpush.js')
   await forgetDevices(userId, T())
+  // nor are they in any shared project any more: out of each at once, with what accepting gave them in its folder taken back, the projects
+  // they own shared no more, the invitations they sent void (lib/projectMembers.js leaveTeam). A failure is tried once more and then
+  // reported — the administrator's request fails and may be sent again (every step is safe to repeat); a room is also set right when it is
+  // next opened (projectFor)
+  const PM = await import('./projectMembers.js')
+  try { await PM.leaveTeam(userId) } catch (e) {
+    console.warn('[team] projects', e.message)
+    await new Promise((r) => setTimeout(r, 300))
+    await PM.leaveTeam(userId).catch((e2) => {
+      throw Object.assign(new Error(L('팀에서는 뺐지만 이 사람이 함께하던 프로젝트를 다 정리하지 못했어요. 잠시 후 다시 빼기를 눌러 주세요.',
+        'Removed from the team, but not yet from every project they shared. Press remove again in a moment.')), { status: 503, cause: e2 })
+    })
+  }
 }
 
 // The signed-in user joins the team on first sight. In Lite the team is the people of this tenant:

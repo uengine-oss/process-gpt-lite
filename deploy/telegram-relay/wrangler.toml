@@ -1,0 +1,16 @@
+# Cloudflare Worker for the Telegram relay (README.md). Deploy it yourself with your own Cloudflare account:
+#   npx wrangler secret put RELAY_KEY      # 32+ random characters, the same as the Lite server's PRO_TELEGRAM_RELAY_KEY
+#   npx wrangler deploy
+name = "pgpt-lite-telegram-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+# served at https://pgpt-lite-telegram-relay.<your-subdomain>.workers.dev (or add a route of your own)
+workers_dev = true
+
+# the address of every call holds a bot token: keep Workers logs and traces off
+[observability]
+enabled = false
+
+[vars]
+# Bot API methods the relay forwards (what Process GPT Lite uses)
+ALLOWED_METHODS = "getMe,getUpdates,sendMessage"

@@ -41,13 +41,16 @@ const q = ref('')
 const hits = ref([])
 const searching = ref(false)
 const sheet = ref(null)        // 'new' | 'link'
-const form = ref({ name: '', description: '', path: '' })
+const form = ref({ name: '', description: '', path: '', github: '' })
 const busy = ref(false)
 const formErr = ref('')
 
 async function load() {
   try { list.value = await F.list() } catch (e) { err.value = e.message }
 }
+// a folder whose files are still coming from GitHub: the list follows it until it is done
+const listPoll = setInterval(() => { if (list.value?.some((f) => f.origin?.running)) load() }, 2000)
+onBeforeUnmount(() => clearInterval(listPoll))
 const pc = ref(null)        // true: the desktop app can pick a folder here · false: a browser (or an app from before 0.2.5: oldApp)
 const oldApp = !!desktopApp()
 const app = useApp()
@@ -74,7 +77,61 @@ async function pickPcFolder() {
 // 「저장소 연결」 (a repository on this server's own disk): only where the server offers it to this person —
 // an install for one company, its administrators (server: folders/service.js mayLink)
 const canLink = ref(false)
-onMounted(async () => { try { canLink.value = !!(await F.caps())?.link } catch { canLink.value = false } })
+// 「새 폴더」 from a GitHub address (server lib/folders/gitImport.js — off on a server that turned it off)
+const canGithub = ref(true)
+onMounted(async () => { try { const c = await F.caps(); canLink.value = !!c?.link; canGithub.value = c?.github !== false } catch { canLink.value = false } })
+
+// 「GitHub 주소」 in 「새 폴더」: a pasted address is looked up at once (nothing is made) — the repository, its branch, private or not —
+// and its name and description fill the fields the person has not typed in themselves; 「가져오기」 makes the folder and its screen
+// shows the files coming
+const gh = ref({ info: null, err: '', busy: false, needsToken: false })
+const filled = { name: '', description: '' }       // what the repository filled in (never what the person typed)
+const isGithubish = (v) => /^\s*((https?:\/\/)?(www\.)?github\.com\/|git@github\.com:)/i.test(String(v || ''))
+let ghTimer = null
+let ghSeq = 0
+watch(() => form.value.github, () => {
+  clearTimeout(ghTimer)
+  if (sheet.value !== 'new') return
+  if (!form.value.github.trim()) {
+    ghSeq++
+    gh.value = { info: null, err: '', busy: false, needsToken: false }
+    if (form.value.name === filled.name) form.value.name = ''
+    if (form.value.description === filled.description) form.value.description = ''
+    filled.name = filled.description = ''
+    return
+  }
+  ghTimer = setTimeout(peekGithub, 350)
+})
+// (a GitHub address pasted in the name goes where it belongs)
+watch(() => form.value.name, (v) => { if (sheet.value === 'new' && canGithub.value && isGithubish(v) && !form.value.github.trim()) { form.value.github = v.trim(); form.value.name = '' } })
+async function peekGithub() {
+  const url = form.value.github.trim()
+  if (!url) return null
+  const seq = ++ghSeq
+  gh.value = { ...gh.value, busy: true, err: '' }
+  try {
+    const info = await F.githubPeek(url)
+    if (seq !== ghSeq) return null
+    gh.value = { info, err: '', busy: false, needsToken: false }
+    if (!form.value.name.trim() || form.value.name === filled.name) form.value.name = filled.name = info.name
+    if (!form.value.description.trim() || form.value.description === filled.description) form.value.description = filled.description = info.description || ''
+    return info
+  } catch (e) {
+    if (seq === ghSeq) gh.value = { info: null, err: e.message, busy: false, needsToken: !!e.needsToken }
+    return null
+  }
+}
+const fmtKb = (kb) => (kb >= 1024 * 1024 ? `${(kb / 1024 / 1024).toFixed(1)}GB` : kb >= 1024 ? `${Math.round(kb / 1024)}MB` : `${kb}KB`)
+// the repository's facts, one per piece (each its own text — English mode translates them one by one)
+const ghFacts = computed(() => {
+  const i = gh.value.info
+  if (!i) return []
+  return [i.private === true ? '비공개' : i.private === false ? '공개' : '', i.fromUrl ? `브랜치 ${i.branch} (주소의 브랜치)` : `브랜치 ${i.branch} (기본)`,
+    i.sizeKb ? `크기 약 ${fmtKb(i.sizeKb)}` : '', i.archived ? '보관된 저장소' : ''].filter(Boolean)
+})
+const fromGithub = computed(() => sheet.value === 'new' && canGithub.value && !!form.value.github.trim())
+// 「GitHub 주소로 가져오기」 from a dropped folder that is a clone of a GitHub repository (FolderDropSheet's git line)
+function dropToGithub(url) { newDrop.value = null; open('new', { github: url }) }
 
 let t
 watch(q, (v) => {
@@ -94,13 +151,22 @@ function mark(text) {
   if (i < 0) return esc(text)
   return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + k.length)) + '</mark>' + esc(text.slice(i + k.length))
 }
-function open(kind) { sheet.value = kind; form.value = { name: '', description: '', path: '' }; formErr.value = '' }
+function open(kind, preset = {}) {
+  sheet.value = kind
+  form.value = { name: '', description: '', path: '', github: preset.github || '' }
+  formErr.value = ''
+  gh.value = { info: null, err: '', busy: false, needsToken: false }
+  filled.name = filled.description = ''
+}
 async function submit() {
   busy.value = true; formErr.value = ''
   try {
-    const f = sheet.value === 'new'
-      ? await F.create({ name: form.value.name, description: form.value.description })
-      : await F.link({ path: form.value.path, name: form.value.name || undefined, description: form.value.description || undefined })
+    if (fromGithub.value && !gh.value.info && !(await peekGithub())) return
+    const f = fromGithub.value
+      ? await F.githubImport({ url: form.value.github.trim(), name: form.value.name.trim(), description: form.value.description.trim() })
+      : sheet.value === 'new'
+        ? await F.create({ name: form.value.name, description: form.value.description })
+        : await F.link({ path: form.value.path, name: form.value.name || undefined, description: form.value.description || undefined })
     sheet.value = null
     router.push(`/folders/${f.slug}`)
   } catch (e) { formErr.value = e.message } finally { busy.value = false }
@@ -278,7 +344,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
         <span v-if="over?.slug === f.slug" class="dropword" data-test="folder-row-drop">{{ over.words }}</span>
         <span class="name">
           <span class="fic folder" :class="{ linked: f.kind === 'linked' }"><FIcon :name="f.kind === 'linked' ? 'link' : 'folder'" :size="20" /></span>
-          <span class="nm"><b>{{ f.name }}<span v-if="f.settings?.work" class="wb" data-test="folder-work-badge">작업 폴더</span><span v-if="f.settings?.champion" class="wb pcb" data-test="folder-pc-badge">내 PC 에서 올림</span><span v-if="f.settings?.template && f.kind === 'managed'" class="wb tpl" data-test="folder-template-badge">템플릿</span></b><small>{{ f.description }}</small><small v-if="kitLine(f.kit)" class="kl" data-test="folder-kit-line">{{ kitLine(f.kit) }}</small></span>
+          <span class="nm"><b>{{ f.name }}<span v-if="f.settings?.work" class="wb" data-test="folder-work-badge">작업 폴더</span><span v-if="f.settings?.champion" class="wb pcb" data-test="folder-pc-badge">내 PC 에서 올림</span><span v-if="f.settings?.template && f.kind === 'managed'" class="wb tpl" data-test="folder-template-badge">템플릿</span><span v-if="f.origin" class="wb gh" data-test="folder-github-badge" :title="f.origin.full">GitHub</span><span v-if="f.origin?.running" class="wb ghrun" data-test="folder-github-running"><span class="spin" />가져오는 중</span><span v-else-if="f.origin?.state === 'failed'" class="wb ghbad" data-test="folder-github-failed">가져오지 못함</span></b><small>{{ f.description }}</small><small v-if="kitLine(f.kit)" class="kl" data-test="folder-kit-line">{{ kitLine(f.kit) }}</small></span>
         </span>
         <span class="mem">
           <span class="stack"><Avatar v-for="m in f.members.slice(0, 4)" :key="m.type + m.id" :who="whoOf(m)" :size="28" /></span>
@@ -304,7 +370,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
     </Transition>
 
     <SourceSheet v-if="picked" :pick="picked" @close="picked = null" @done="picked = null" />
-    <FolderDropSheet v-if="newDrop" :scan="newDrop.scan" :rules="newDrop.rules" mode="new" :name="newDrop.name" :description="newDrop.description" :pc="pcWay" @close="dropClosed" @done="dropDone" @champion="dropToPc" />
+    <FolderDropSheet v-if="newDrop" :scan="newDrop.scan" :rules="newDrop.rules" mode="new" :name="newDrop.name" :description="newDrop.description" :pc="pcWay" @close="dropClosed" @done="dropDone" @champion="dropToPc" @github="dropToGithub" />
     <!-- a computer's folder over the list: dropped, it becomes a new folder by its name -->
     <Transition name="fade">
       <div v-if="comp" class="compzone" data-test="folder-list-dropzone"><div><FIcon name="folder" :size="28" /><p>여기에 놓으면 같은 이름으로 새 폴더를 만들어요</p><small>올릴 내용을 먼저 확인해요</small></div></div>
@@ -315,6 +381,17 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
       <form class="box glass" @submit.prevent="submit">
         <header class="bh"><b>{{ sheet === 'new' ? '새 폴더' : '저장소 연결' }}</b><span class="sp" /><button type="button" class="ic press" @click="sheet = null"><Icon name="close" :size="16" /></button></header>
         <div class="bb">
+          <template v-if="sheet === 'new' && canGithub">
+            <label class="lbl" for="folder-new-github">GitHub 주소 (선택)</label>
+            <input id="folder-new-github" v-model="form.github" class="ghurl" data-test="folder-new-github" placeholder="https://github.com/소유자/저장소" autocomplete="off" spellcheck="false" @keydown.enter.prevent="peekGithub" />
+            <div v-if="gh.busy" class="ghcard busy" data-test="folder-gh-checking" role="status"><span class="spin" /> 저장소를 확인하는 중…</div>
+            <div v-else-if="gh.info" class="ghcard" data-test="folder-gh-card">
+              <span class="ghic"><FIcon name="fetch" :size="18" /></span>
+              <span class="gt"><b data-no-i18n>{{ gh.info.full }}</b><span class="facts"><span v-for="x in ghFacts" :key="x">{{ x }}</span></span></span>
+            </div>
+            <p v-else-if="gh.err" class="bad" data-test="folder-gh-error">{{ gh.err }}<router-link v-if="gh.needsToken" to="/settings/accounts" class="ghlink" data-test="folder-gh-connect">GitHub 연결하기</router-link></p>
+            <p v-else class="fine">붙여 넣으면 그 저장소의 파일로 폴더를 만들어요. 비워 두면 빈 폴더예요.</p>
+          </template>
           <template v-if="sheet === 'link'">
             <label class="lbl">저장소 경로(이 컴퓨터)</label>
             <input v-model="form.path" class="fld" placeholder="/Users/…/my-repo" />
@@ -324,10 +401,11 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
           <input v-model="form.name" class="fld" :placeholder="sheet === 'new' ? '예: 11월 고객 세미나' : ''" :required="sheet === 'new'" />
           <label class="lbl">설명</label>
           <input v-model="form.description" class="fld" placeholder="예: 고객경험팀 · 안내문·발표·예산" />
-          <p v-if="sheet === 'new'" class="fine" data-test="folder-new-drop-hint">내 컴퓨터의 폴더를 이 창으로 끌어다 놓으면 같은 이름과 내용으로 새 폴더를 만들어요.</p>
+          <p v-if="fromGithub" class="fine" data-test="folder-gh-note">지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 폴더 화면에서 알려 드려요.</p>
+          <p v-else-if="sheet === 'new'" class="fine" data-test="folder-new-drop-hint">내 컴퓨터의 폴더를 이 창으로 끌어다 놓으면 같은 이름과 내용으로 새 폴더를 만들어요.</p>
           <p v-if="formErr" class="bad">{{ formErr }}</p>
         </div>
-        <footer class="bf"><button type="button" class="pill-btn" @click="sheet = null">취소</button><button class="dark-btn" :disabled="busy">{{ busy ? '만드는 중…' : sheet === 'new' ? '만들기' : '연결하기' }}</button></footer>
+        <footer class="bf"><button type="button" class="pill-btn" @click="sheet = null">취소</button><button class="dark-btn" data-test="folder-new-submit" :disabled="busy || (fromGithub && gh.busy)">{{ fromGithub ? (busy ? '가져오는 중…' : '가져오기') : busy ? '만드는 중…' : sheet === 'new' ? '만들기' : '연결하기' }}</button></footer>
       </form>
     </div>
   </div>
@@ -400,7 +478,8 @@ button.row:hover { background: var(--regular-solid-bg); }
 .ic { width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; background: var(--button-bg); }
 .bb { padding: 10px 20px 16px; display: flex; flex-direction: column; }
 .lbl { font-size: 12.5px; color: var(--text-tertiary); margin: 12px 0 6px; }
-.fld { height: 42px; border-radius: 12px; border: 1px solid var(--hairline); background: var(--field-bg); padding: 0 12px; font-size: 14px; outline: 0; }
+/* (the GitHub address: the same field, its own class — the name stays the sheet's first .fld) */
+.fld, .ghurl { height: 42px; border-radius: 12px; border: 1px solid var(--hairline); background: var(--field-bg); padding: 0 12px; font-size: 14px; outline: 0; }
 .fine { font-size: 12.5px; color: var(--text-secondary); line-height: 1.6; margin: 8px 0 0; }
 .bad { font-size: 13px; color: var(--color-error); margin: 10px 0 0; }
 .bf { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--hairline); }
@@ -417,6 +496,22 @@ button.row:hover { background: var(--regular-solid-bg); }
 .wb.tpl { background: rgba(124 92 214 / .15); color: #6b4fc8; }
 :root[data-theme="dark"] .wb.tpl { color: #c3b2ff; }
 .nm small.kl { color: var(--text-tertiary); }
+/* a folder taken from GitHub (server lib/folders/gitImport.js): its badge, while it comes, and when it did not */
+.wb.gh { background: rgba(36 41 47 / .1); color: #24292f; }
+.wb.ghrun { gap: 6px; background: rgba(42 120 214 / .14); color: #2a78d6; }
+.wb.ghrun .spin { width: 8px; height: 8px; border-width: 1.6px; }
+.wb.ghbad { background: rgba(217 48 37 / .12); color: var(--color-error); }
+:root[data-theme="dark"] .wb.gh { background: rgba(240 246 252 / .12); color: #e6edf3; }
+:root[data-theme="dark"] .wb.ghrun { color: #8cc1ff; }
+.ghcard { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--cell-bg); font-size: 13px; color: var(--text-secondary); }
+.ghcard.busy { gap: 8px; }
+.ghic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: #24292f; }
+.gt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gt b { font-size: 14.5px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.facts { display: flex; flex-wrap: wrap; gap: 0 4px; font-size: 12.5px; }
+.facts span + span::before { content: '·'; margin-right: 4px; color: var(--text-tertiary); }
+.ghlink { display: inline-block; margin-left: 8px; font-weight: 600; color: #2a78d6; }
+:root[data-theme="dark"] .ghic { background: #3a414a; }
 :root[data-theme="dark"] .wb.pcb { color: #8cc1ff; }
 @media (max-width: 760px) { .pchint { justify-content: flex-start; margin-top: 0; } }
 .seg { display: flex; padding: 3px; border-radius: 9999px; }

@@ -72,6 +72,19 @@ export const safeKey = (k) => {
 // an editor's saved copy beside `dir` (office-host: edited-<stem>_<time>.<ext>), nothing deeper
 export const editedIn = (dir, key) => safeKey(key) && String(key).startsWith(`${dir}/`) && /^edited-[A-Za-z0-9._-]+$/.test(String(key).slice(dir.length + 1))
 export const dirOf = (key) => String(key || '').split('/').slice(0, -1).join('/')
+// Whose a private card is (its content: content.private): the person it names (private.owner — lib/gmailFiles.js writes it), else the person
+// its key names (mail/ · gmail/ · chat/ · browser/<tenant>/<person>/…); a shared folder's copy (folders/…) names no one → the user id
+// (lower case) or null. In a room several people share only that person sees and opens it (lib/fileCards.js cardFor, lib/store.js).
+const PERSONAL = new Set(['mail', 'gmail', 'chat', 'browser'])
+export function privateOwnerOf(content) {
+  const p = content?.private
+  if (!p?.key) return null
+  if (p.owner && UUID.test(String(p.owner))) return String(p.owner).toLowerCase()
+  const [kind, , who] = String(p.key).split('/')
+  return PERSONAL.has(kind) && UUID.test(String(who || '')) ? String(who).toLowerCase() : null
+}
+// may this person see the private card in a room they share (not a private card: yes)
+export const privateSeenBy = (content, userId) => { const who = privateOwnerOf(content); return !who || who === String(userId || '').toLowerCase() }
 
 // A storage address of this deployment (public, signed or authenticated form — the editor answers its saves in the public form even for a
 // private bucket: office-host uploadToStorage) → {bucket, key}, else null. The same storage however the address names it (the editor may

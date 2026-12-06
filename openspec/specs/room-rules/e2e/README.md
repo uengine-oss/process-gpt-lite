@@ -36,3 +36,18 @@ cd server && node test/room-rules.e2e.mjs && node test/browser-walls.live.mjs   
 결과(`results/`): 단위 56/56, `browser-walls.e2e.mjs` 15/15. 그 밖의 실행 결과는 PR #4 본문에 있다: `takeover.e2e.mjs` 10/10, Playwright F-NB · F-RR · F-BD · F-MR 20/20, F-OM 4/4.
 
 2026-11-27 프로젝트 계획: 스펙의 새 요건(「계획에 넣는 말은 규칙을 덮어쓰지 않는다」 · 「프로젝트 방의 상시 지시는 습관보다 방 판정이 먼저 읽는다」 · 「규칙을 정할 때 계획과 대화를 읽는다」 · 「규칙 막대는 누가 하는지 보이고 바꾼다」)의 시험과 실제 모델 결과는 `openspec/specs/project-room/e2e/README.md` 「프로젝트 계획」에 있다 — `server/test/projectNote.test.js`(PP-U) · `projectPlan.integration.test.js`(PP-I) · `e2e/tests/feature/project-plan.spec.js`(F-PP). 방 판정의 보기에 `plan` 이 더해져 `browser-replaces-turn.test.js` · `browser-queue-answers.test.js`(BQ-I-09) 의 보기 목록과 F-NB-06 의 막대 글(「· 에이전트가 처리」)을 고쳤다.
+
+2026-12-05 문서를 띄워 둔 채 시킨 말(변경 `open-doc-request-is-task`, 카탈로그 `e2e/README.md` §127): 「프로젝트 방의 말은 먼저 방 판정을 받는다」(열어 둔 문서 · 최근 결과물) · 「계획에 넣는 말이 지금 할 일도 시키면 원칙에 넣고 그 일을 한다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」의 시험은 `server/test/open-doc-request.test.js`(PP-U-17~21) · `projectPlan.integration.test.js`(PP-I-27~31) · `e2e/tests/feature/project-plan.spec.js`(F-PP-11~14 — 화면은 `openspec/specs/project-room/e2e/results/f-pp-11~14-*.png`)다. 실제 모델 결과는 `results/open-doc-request-live-1205.txt`(`server/test/open-doc-request.live.mjs`).
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| room-rules: 열어 둔 문서와 방금 만든 결과물이 판정에 간다 / 바깥에서 온 이름 / 회사 판에 새 글이 없다 | PP-U-17 · 18 · 20, PP-I-27, F-PP-11 |
+| room-rules: 문서를 띄워 둔 채 시킨 말(12-05 녹화) / 작업 기록 | PP-I-27, F-PP-11, 실제 모델(now 0.92~0.95) |
+| room-rules: 방 판정이 그 밖의 말로 고른다 / 편집기를 닫은 채 방금 만든 결과물에 시킨 말 | PP-I-28 · 29 |
+| room-rules: 앞으로 지킬 것만 말한 것 / 지금 할 일 판정이 불확실하거나 오지 않는다 / 대상이 없는 칩 | PP-U-19, PP-I-30, F-PP-12, 실제 모델(keep 0.82~0.95) |
+| room-rules: 원칙에 넣지 못해도 일은 간다 / 이미 원칙에 있는 말 | PP-I-31 |
+| room-rules: 되돌리기는 원칙만 되돌린다 | PP-I-30 (5) |
+| room-rules: 지금 반영하기를 누른다 / 두 번 누른다 / 다른 사람 | PP-I-30, F-PP-12 |
+| room-rules: 휴대폰과 밤 테마 | F-PP-13 · 14 |
+| room-rules: 11-25 의 세부 지시(지금 할 일 판정은 지킬 것만) | PP-I-01(가짜 판정 keep), 실제 모델(keep 0.82~0.85, 방 판정 plan 0.82) |
+| turn-plan: 프로젝트 방에서 계획에 넣을 말로 답해도 일은 이어 간다(질문 없는 방) | PP-I-26 (4) |

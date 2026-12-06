@@ -143,7 +143,11 @@ const LINES = {
     const look = (num(t.snap) || 0) + (num(t.shot) || 0)
     return join(L(`${d.n ?? '?'}번째 동작`, `Action ${d.n ?? '?'}`), `${d.tool || '?'}${d.url ? ` ${d.url}` : d.target ? ` '${d.target}'` : ''}`, d.host,
       look >= 1000 ? L(`화면 ${dur(look)}`, `screen ${dur(look)}`) : '', num(t.judge) >= 1000 ? L(`판단 ${dur(t.judge)}`, `judge ${dur(t.judge)}`) : '',
-      num(t.llm) != null ? L(`모델 ${dur(t.llm)}`, `model ${dur(t.llm)}`) : '', num(t.act) != null ? L(`동작 ${dur(t.act)}`, `act ${dur(t.act)}`) : '', d.out)
+      num(t.llm) != null ? L(`모델 ${dur(t.llm)}`, `model ${dur(t.llm)}`) : '', num(t.act) != null ? L(`동작 ${dur(t.act)}`, `act ${dur(t.act)}`) : '',
+      // (the effect gate's judgments of the action, inside its time — server lib/browser.js effectGate: on which model the first came, and
+      // whether the fast model stood in after the front model gave none)
+      d.gate && num(d.gate.ms) != null ? L(`동작 판정 ${dur(d.gate.ms)}`, `action check ${dur(d.gate.ms)}`) + (d.gate.model ? ` · ${d.gate.model}` : '')
+        + (d.gate.fallback ? L(' · 빠른 모델이 받침', ' · fast model stood in') : '') : '', d.out)
   },
   finish: (d) => join(L('답을 내고 마침', 'Finished with an answer'), num(d.n) != null ? L(`${d.n}번째 동작`, `action ${d.n}`) : ''),
   stall: (d) => join(L('움직임 없음', 'Nothing moving'), d.what, num(d.for_ms) != null ? L(`${dur(d.for_ms)} 동안`, `for ${dur(d.for_ms)}`) : ''),
@@ -172,6 +176,7 @@ const LINES = {
   // declined_before: they declined this action before on a card of this task, so it was not asked)
   effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(),
     Array.isArray(d.unread_why) && d.unread_why.length ? `(${d.unread_why.join(', ')})` : '', d.asked_again ? L('한 번 더 물음', 'asked again') : '',
+    d.judge_model ? `${d.judge_model}${num(d.judge_ms) != null ? ` ${dur(d.judge_ms)}` : ''}` : '', d.judge_fallback ? L('빠른 모델이 받침', 'fast model stood in') : '',
     d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') : '',
     d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · 합 ${num(d.covered_p)}` : ''), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · together ${num(d.covered_p)}` : ''))
       : d.intent ? L(`요청 범위 판정: ${d.intent} ${num(d.intent_p) ?? ''}`.trim(), `request check: ${d.intent} ${num(d.intent_p) ?? ''}`.trim()) : d.intent_unread ? L('요청 범위 판정을 받지 못함', 'no request check came') : '',
@@ -189,7 +194,12 @@ const LINES = {
     L('에이전트가 다시 부름', 'the agent calls again')),
   // the room's judge on a project room's message (server lib/agent.js — lib/roomRules.js readRoom): which way it went
   'agent:room': (d) => join(L(`방 판정 · ${d.pick || '?'}`, `Room reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
-    d.rule ? L('규칙 있음', 'has a rule') : L('규칙 없음', 'no rule'), d.via, num(d.ms) != null ? dur(d.ms) : ''),
+    d.rule ? L('규칙 있음', 'has a rule') : L('규칙 없음', 'no rule'), d.doc ? L('연 문서 있음', 'a document open') : '',
+    num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : '', d.via, num(d.ms) != null ? dur(d.ms) : ''),
+  // words kept for the project's work: do they ask for work now too? (lib/roomRules.js readNow) — now: the work went on; keep · unsure: the chip
+  'agent:room_now': (d) => join(L(`지금 할 일 판정 · ${d.pick || '?'}`, `Work-now reading · ${d.pick || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : '',
+    d.pick === 'now' ? L('원칙에 넣고 일을 이어 감', 'kept as a principle, work goes on') : L('원칙에만 넣음', 'kept as a principle only'),
+    d.doc ? L('연 문서 있음', 'a document open') : '', num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : '', d.via, num(d.ms) != null ? dur(d.ms) : ''),
   'mcp:call': (d) => join(L(`도구 ${d.tool || '?'}`, `Tool ${d.tool || '?'}`), dur(d.ms), d.state, d.error ? L(`오류: ${d.error}`, `error: ${d.error}`) : ''),
   'mcp:refused_token': (d) => join(L('로그인 토큰 거절', 'Sign-in token refused'), expiry(d.left_s), d.handed ? L('건네받은 토큰', 'handed token') : '', d.path),
   'mcp:handed_token': (d) => join(L('건네받은 로그인 토큰 사용', 'Used a handed sign-in token'), expiry(d.left_s), d.path),

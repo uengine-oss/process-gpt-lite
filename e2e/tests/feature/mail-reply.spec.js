@@ -183,6 +183,25 @@ test.describe('메일 카드 — 원문을 보고, 초안을 고치고, 보내�
     await cleanup(db, u)
   })
 
+  // 2026-12-04 (M-1204-13 를 하며 발견): 시트가 열릴 때 「보냈는지 모름」 확인을 끼워 넣은 뒤(11-27) 조건이 끊겨, 초안이 남은 답장 카드를 다시
+  // 열 때마다 모델이 새 초안을 써서 남은 초안을 덮었다(스펙 「다시 연다 — 모델을 다시 호출하지 않는다」)
+  test('F-ML-08 초안을 쓴 뒤 시트를 닫았다 다시 열면 카드에 남은 초안 그대로 — 모델을 다시 부르지 않는다', async ({ pageAs, db }) => {
+    const { page, u, a, card } = await mailCard(pageAs, db, 'mail-reopen')
+    const drafts = []
+    page.on('request', (r) => { if (r.url().endsWith(`/api/actions/${a.id}/reply-draft`)) drafts.push(r.url()) })
+    await card.click()
+    const sheet = page.locator('[data-test="mail-sheet"]')
+    await expect(sheet.locator('[data-test="mail-body"]')).toHaveValue(DRAFT.body)
+    expect(drafts.length).toBe(1)
+    await db.q(`update pro_actions set source = jsonb_set(source, '{reply,body}', to_jsonb($2::text)) where id=$1`, [a.id, '카드에 남은 초안'])
+    await sheet.getByRole('button', { name: '닫기' }).click()
+    await card.click()
+    await expect(sheet.locator('[data-test="mail-body"]')).toHaveValue('카드에 남은 초안')
+    await page.waitForTimeout(600)
+    expect(drafts.length, '다시 열 때는 초안을 새로 쓰지 않는다').toBe(1)
+    await cleanup(db, u)
+  })
+
   test('F-ML-07 고친 초안에서 「다시 쓰기」는 한 번 더 눌러야 새로 쓴다', async ({ pageAs, db }) => {
     const { page, u, card } = await mailCard(pageAs, db, 'mail-rewrite')
     await card.click()

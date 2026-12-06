@@ -16,7 +16,7 @@ import crypto from 'node:crypto'
 import { chat } from './llm.js'
 import { emit } from './bus.js'
 import { candidates, useItem, putItem, setStatus, audit, normSite, ownerDomain } from './vault.js'
-import { addMessage as addRow, updateMessage as updateRow, setThreadStatus as setThreadRow } from './store.js'
+import { addMessage as addRow, updateMessage as updateRow, setThreadStatus as setThreadRow, privateRoomOf } from './store.js'
 import { q, qQuick, admin } from './supa.js'
 import { decide, sure } from './decide.js'
 import { config } from '../config.js'
@@ -29,7 +29,7 @@ import * as TD from './tempDirs.js'
 import * as BP from './browserProfiles.js'
 import { every } from './every.js'
 import { browserSkill, browserSkills, readBrowserSkill, browserSkillCatalog } from './browserSkills.js'
-import { judge, failKind, judgeLlm } from './judge.js'
+import { judge, failKind, judgeLlm, schemaFor } from './judge.js'
 import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder, profilesRunning, WORDS_FIELDS } from './browserSteps.js'
 import { ServerDriver, within, blankOf, lookAt } from './browserServer.js'
 import { RemoteDriver, routeFor, routeOf, privateAddress, browsesHere } from './browserRemote.js'
@@ -113,15 +113,106 @@ export const _dropLane = (ln) => releaseLane(ln.session, ln)
 // (tests: the card's picture of a lane — server/test/browserTabShot.test.js)
 export const _pushFrame = (userId, ln) => pushFrame(userId, ln)
 export const _frameHook = (userId, d, data, url) => hooksFor(userId, sessionRec(userId)).frame(d, data, url)
-const addMessage = (userId, threadId, role, kind, content) => (threadId ? addRow(userId, threadId, role, kind, content) : Promise.resolve(null))
+// ---- a room the person can no longer reach (a project shared with them that they left or were taken out of, on this server or another —
+// lib/projectMembers.js): their task writes nothing more there — no new line, no change to its cards — and its tasks there stop. What is
+// known is used at once (so the writes go out in the order they were made) and read again behind it every REACH_MS; the first time, the
+// writes wait for it in order. A read that fails keeps what was known (nothing known: not reached) and stops nothing.
+const REACH_MS = 5000
+const reachSeen = new Map() // `${userId} ${threadId}` → {ok, at} | {pending}
+async function readReach(userId, threadId, k, was = null) {
+  const started = Date.now()
+  let ok
+  try { ok = !!(await (await import('./projectMembers.js')).projectFor(userId, threadId)) } catch (e) {
+    console.warn('[browser] room not read', e.message)
+    reachSeen.set(k, { ok: !!was?.ok, at: Date.now() })
+    return !!was?.ok
+  }
+  // (a read begun before this server took the person out — leftRoomNow — does not open the room again)
+  const now = reachSeen.get(k)
+  if (now?.gone && now.gone >= started) return false
+  reachSeen.set(k, { ok, at: Date.now() })
+  while (reachSeen.size > 2000) reachSeen.delete(reachSeen.keys().next().value)
+  if (!ok) leftRoom(userId, threadId)
+  return ok
+}
+// → true | false | a promise of one (the first time)
+function reachNow(userId, threadId) {
+  const k = `${userId} ${threadId}`
+  const r = reachSeen.get(k)
+  if (r?.pending) return r.pending
+  if (r) {
+    if (Date.now() - r.at >= REACH_MS && !r.again) { r.again = true; readReach(userId, threadId, k, r).catch(() => {}) }
+    return r.ok
+  }
+  const pending = readReach(userId, threadId, k)
+  reachSeen.set(k, { pending })
+  return pending
+}
+const whenReached = (userId, threadId, go) => {
+  const ok = reachNow(userId, threadId)
+  return ok instanceof Promise ? ok.then((y) => (y ? go() : null)) : ok ? go() : Promise.resolve(null)
+}
+// (once per while: the person's tasks in that room stop — cancelIn, whose own writes are refused here too)
+const leaving = new Map()
+function leftRoom(userId, threadId) {
+  const k = `${userId} ${threadId}`
+  if (Date.now() - (leaving.get(k) || 0) < REACH_MS) return
+  leaving.set(k, Date.now())
+  while (leaving.size > 500) leaving.delete(leaving.keys().next().value)
+  console.warn(`[browser] out of the room: nothing more written there, its tasks stop thread=${String(threadId).slice(0, 8)} user=${String(userId).slice(0, 8)}`)
+  try { cancelIn(userId, threadId) } catch (e) { console.warn('[browser] stop in a room left', e.message) }
+}
+// The person is out of that room now — they left or were taken out, on this server (lib/projectMembers.js): from this moment nothing of
+// theirs is written there (not even the cancelled tasks' last change to their cards), and their tasks there stop → how many stopped
+export function leftRoomNow(userId, threadId) {
+  if (!userId || !threadId) return 0
+  const at = Date.now()
+  reachSeen.set(`${userId} ${threadId}`, { ok: false, at, gone: at })
+  leaving.set(`${userId} ${threadId}`, at)
+  return cancelIn(userId, threadId)
+}
+// the room of a card this server wrote (or read once — a resumed task's) → its id | null | a promise of one (being read)
+const cardRooms = new Map()
+function keepRoom(id, threadId) {
+  if (!id) return
+  cardRooms.set(String(id), threadId ? String(threadId) : null)
+  while (cardRooms.size > 5000) cardRooms.delete(cardRooms.keys().next().value)
+}
+function roomNow(id) {
+  const key = String(id || '')
+  if (cardRooms.has(key)) return cardRooms.get(key)
+  const p = (/^[0-9a-f-]{36}$/i.test(key) ? q('select thread_id::text as t from pro_messages where id=$1::uuid', [key]) : Promise.resolve([]))
+    .then(([r] = []) => r?.t || null, () => null)
+    .then((t) => { keepRoom(key, t); return t })
+  cardRooms.set(key, p)
+  return p
+}
+const addMessage = (userId, threadId, role, kind, content) => (!threadId ? Promise.resolve(null)
+  : whenReached(userId, threadId, async () => { const m = await addRow(userId, threadId, role, kind, content); if (m?.id) keepRoom(m.id, threadId); return m }))
+// a card of the person's own that is theirs alone — a login or card the vault kept, a file a site gave, a question for a sign-in, a saved
+// login, a payment or a file of theirs: in a room someone else owns (a project shared with them) it goes to their own chat instead, never
+// where the others are (lib/store.js privateRoomOf — as a page their task printed, pagePdf)
+const addOwn = (userId, threadId, role, kind, content) => (!threadId ? Promise.resolve(null)
+  : whenReached(userId, threadId, async () => {
+    const into = await privateRoomOf(userId, threadId)
+    const m = into ? await addRow(userId, into, role, kind, content) : null
+    if (m?.id) keepRoom(m.id, into)
+    return m
+  }))
+// (tests: the writes a task makes, and what this server knows of rooms forgotten — server/test/projectMembers.integration.test.js)
+export const _writes = { addMessage: (...a) => addMessage(...a), addOwn: (...a) => addOwn(...a), updateMessage: (...a) => updateMessage(...a),
+  forget: () => { reachSeen.clear(); cardRooms.clear(); leaving.clear() } }
 function updateMessage(userId, id, content) {
   const c = loose.get(String(id || ''))
   if (!c) {
     const key = String(id || '')
     // (a card this server no longer holds — cut off, or taken by another server's 「다시 하기」: its task here writes nothing more to it)
     if (lost.has(key)) return Promise.resolve(null)
-    if (holding.has(key)) return updateHeld(userId, key, content)
-    return updateRow(userId, id, content)
+    const write = () => (lost.has(key) ? Promise.resolve(null) : holding.has(key) ? updateHeld(userId, key, content) : updateRow(userId, id, content))
+    // (nor to a card in a room the person can no longer reach)
+    const go = (room) => (room ? whenReached(userId, room, write) : write())
+    const room = roomNow(key)
+    return room instanceof Promise ? room.then(go) : go(room)
   }
   Object.assign(c.content, noShot(content))
   if (OVER.has(c.content.state) && !c.endedAt) c.endedAt = Date.now()
@@ -164,7 +255,9 @@ function lose(id, why = '') {
     cancel(s.userId, key)
   }
 }
-const setThreadStatus = (userId, threadId, status) => (threadId ? setThreadRow(userId, threadId, status) : Promise.resolve())
+// (a room the person can no longer reach is not told it works — reachNow; clearing it always goes)
+const setThreadStatus = (userId, threadId, status) => (!threadId ? Promise.resolve() : status == null ? setThreadRow(userId, threadId, status)
+  : whenReached(userId, threadId, () => setThreadRow(userId, threadId, status)))
 
 // The newest picture of each task's screen, by its card id (the last few dozen tasks, this server's memory only): what the task's own
 // address shows (routes/agentBrowser.js). The person's Lite screens get it live only for a task that has a chat there.
@@ -299,7 +392,8 @@ async function keepDownloadFor(userId, task, file) {
     const saved = await saveAttachment({ id: userId }, name, type, data)
     // (which task brought it back, and how — a file that turns up late under a wrong answer is otherwise a stranger: 「이건 아마 다른 걸 거야」)
     const fromTask = { title: String(task.title || '').slice(0, 80), by: byPerson ? 'person' : 'agent' }
-    await postFor(task, 'file', { name: saved.name, url: saved.url, size: saved.size, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}), taskId: task.id, fromTask })
+    // (the person's own: in a project someone else owns, their own chat — addOwn)
+    await postFor(task, 'file', { name: saved.name, url: saved.url, size: saved.size, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}), taskId: task.id, fromTask }, addOwn)
     ;(task.downloads ||= []).push(saved.name)
     // (every file the task kept, for its result: an agent that asked for the task reads it from there — mcp/connectors/browser.js)
     ;(task.kept ||= []).push({ name: saved.name, url: saved.url, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}) })
@@ -617,7 +711,11 @@ async function onCapture(userId, s, ln, p) {
   const content = { kind: p.kind, site, mode: 'capture', itemId: item.id, label: item.label, taskId: ln?.task?.id, state: 'pending' }
   const prev = s.captures.get(item.id)
   if (prev) await updateMessage(userId, prev, content)
-  else s.captures.set(item.id, (await addMessage(userId, threadId, 'agent', 'vault', ln?.task?.context ? { ...content, context: ln.task.context } : content)).id)
+  else {
+    // (what the vault kept — a site's login, a card's last digits — is the person's alone: never in a room someone else owns — addOwn)
+    const m = await addOwn(userId, threadId, 'agent', 'vault', ln?.task?.context ? { ...content, context: ln.task.context } : content)
+    if (m) s.captures.set(item.id, m.id)
+  }
 }
 
 // Who never opens the network of the PC the task runs on (localhost, 10/8, 192.168/16, intranet names): a task nobody watches, one that
@@ -828,7 +926,7 @@ async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question,
     // the page's own JSON, 「The page shows {"title": …}」, was read as an unsure 「look」 that the 「unclear」 item could let go on —
     // independent review 2026-12-04)
     if (!pick || !(Number(p[pick]) > 0)) throw new Error('the model named no option')
-    return { pick, p: Number(p[pick]), probabilities: p, via: r?.via || 'judge' }
+    return { pick, p: Number(p[pick]), probabilities: p, via: r?.via || 'judge', ...(r?.model ? { model: r.model } : {}), ...(r?.form ? { form: r.form } : {}) }
   } catch (e) {
     return { pick: null, p: 0, probabilities: {}, via: 'error', error: String(e.message || e).slice(0, 80), why: failKind(e) }
   } finally { clearTimeout(timer) }
@@ -1051,6 +1149,45 @@ export const coveredBy = (read, { keys = INTENT_OPTIONS.map((o) => o.key) } = {}
 }
 // the front model the question goes to: another one than the fast model (PRO_LLM_FRONT_MODEL), else none — and then it is not asked
 export const intentModel = () => (config.llm.frontModel && config.llm.frontModel !== config.llm.fastModel ? config.llm.frontModel : '')
+// ---- the model an action's judgment goes to first (2026-12-04, M-1204-05) ----
+// Production judged every action on the fast model (frentis), which thinks before it answers and whose thinking reasoning_effort does not
+// bound: over 12 hours 15% of its judgments spent all 2,048 tokens thinking and gave no answer, 30% took 8 s or more (p90 14.5 s) — each one
+// a wait, and the ones that never came an approval card (「이 동작이 무엇을 하는지 확인하는 판단이 이번에 답하지 않아」). Asked the same
+// questions with fictional NotebookLM steps, the front model (claude-sonnet-5-5) with the answer's JSON schema (lib/judge.js schemaFor) answered
+// 36 of 36 actions and 12 of 12 pages rightly, every answer the object alone, in 2.1 s at the median (p90 2.5 s); the fast model with its
+// thinking off, or its first-token odds, let 「share」 and 「anyone with the link」 go on as the person's own workspace (4 of 24 · 3 of 36).
+// So the first judgment of an action (and the second question, and the page's wall check) goes to the front model as a weight on every
+// option; one that does not come is asked once on the fast model as before; with neither, what followed before follows (the intent question
+// on the front model, or the card). The rules that read the weights are the same.
+// PRO_EFFECT_JUDGE_MODEL: '' (default) — the front model when it is another than the fast one (PRO_LLM_FRONT_MODEL); 'fast' — the fast model
+// only, as before (the switch back); a model name — that model (the fast model's own name is 'fast').
+export function gateModel() {
+  const set = String(process.env.PRO_EFFECT_JUDGE_MODEL || '').trim()
+  if (set === 'fast' || set === config.llm.fastModel) return ''
+  return set || intentModel()
+}
+// how long one try on it may take (its answers took 5.9 s at most — the fast model's try after it keeps EFFECT_JUDGE_MS)
+export const GATE_JUDGE_MS = Number(process.env.PRO_GATE_JUDGE_MS) > 0 ? Number(process.env.PRO_GATE_JUDGE_MS) : 8000
+// the intent question's wait: on a model asked with the answer's schema, the gate's; else the effect judgment's, as before
+const intentMs = (model, gate) => (gate && schemaFor(model) ? GATE_JUDGE_MS : EFFECT_JUDGE_MS)
+// One judgment of an action — the effect question (readEffect) or the second question (readAsked) — on the gate model first, as a weight on
+// every option, then once on the fast model as before: → the reading, with tries ([{model, why}] of the tries that gave none) and, when the
+// gate model was asked, how it went — model (the one that answered, or the last one asked), ms (both tries), fallback ('fast' when the fast
+// model was asked after it). With no gate model, the reading is the fast model's, as before.
+export async function firmRead(read, input, { ask, gate = gateModel() } = {}) {
+  const t0 = Date.now()
+  const base = ask ? { ask } : {}
+  if (!gate) {
+    const r = await read(input, base)
+    return { ...r, tries: r.via === 'error' ? [{ model: r.model || config.llm.fastModel, why: r.why || 'error' }] : [] }
+  }
+  const first = await read(input, { ...base, model: gate, all: true, ms: GATE_JUDGE_MS })
+  if (first.via !== 'error') return { ...first, model: gate, ms: Date.now() - t0, tries: [] }
+  const tries = [{ model: gate, why: first.why || 'error' }]
+  const again = await read(input, base)
+  if (again.via === 'error') tries.push({ model: config.llm.fastModel, why: again.why || 'error' })
+  return { ...again, model: config.llm.fastModel, ms: Date.now() - t0, tries, fallback: 'fast' }
+}
 // A class the company set to 「묻기」 itself (lib/browserApprovals.js approvalPolicy marks the items a person set — explicit; a policy given as
 // a plain object, as the tests give it, is all set): that class keeps its card. The classes an action may be: what the first reading put any
 // weight on among the classes that ask (every one when 「what the person asked for」 — one of them — or when no reading came), else
@@ -1117,7 +1254,9 @@ export function keyModes(policy = {}, { onSite = false, kind = 'press' } = {}) {
 // default); kind: press · submit · type · go → 'ok' | 'approve' | 'refuse'
 export function effectDecision(read, { attended, onSite = false, policy = {}, kind = 'press' } = {}) {
   const w = weightsOf(read)
-  if (!attended) return massOf(w, ['look']) >= EFFECT_BAR ? 'ok' : 'refuse'
+  // (a task nobody watches only looks: looking at the bar and next to nothing on anything else — onlyLooks. With one pick the rest weighed 0;
+  // a weight on every option can put 0.28 on removing beside 0.72 on looking — independent review 2026-12-04, M-1204-05)
+  if (!attended) return onlyLooks(read) ? 'ok' : 'refuse'
   const km = keyModes(policy, { onSite, kind })
   const goOn = Object.keys(km).filter((k) => goes(km[k]))
   const asking = Object.keys(km).filter((k) => !goes(km[k]))
@@ -1126,7 +1265,12 @@ export function effectDecision(read, { attended, onSite = false, policy = {}, ki
   // rather than a card that would let the person approve what the company refuses)
   if (denyingOf(policy) && topKey(w) === 'asked') return 'refuse'
   const cls = effectClass(read, policy, { onSite, kind })
-  return cls && cls !== 'own' && modeIn(policy, cls) === 'deny' ? 'refuse' : 'approve'
+  if (cls && cls !== 'own' && modeIn(policy, cls) === 'deny') return 'refuse'
+  // (…and any other class the company refuses that the reading leans to at EFFECT_ASK_LIMIT or more: a weight on every option can lean most to
+  // sending (0.36) with 0.29 on publishing, which the company refuses — a card for 「send」 would let the person approve what may be a publish;
+  // independent review 2026-12-04, M-1204-05)
+  const lean = leanOf(read, policy, { onSite, kind })
+  return Object.entries(lean).some(([c, v]) => c !== 'own' && v >= EFFECT_ASK_LIMIT && modeIn(policy, c) === 'deny') ? 'refuse' : 'approve'
 }
 // the class a card names (and a deny refuses): the one the judgment leans to most among those that ask here — 'payment' (committing money,
 // and a shopping step while the payment item asks), 'send', 'publish', 'irreversible' (each while it does not go on; deny counts), 'asked'
@@ -1135,6 +1279,12 @@ export function effectDecision(read, { attended, onSite = false, policy = {}, ki
 // own card, never the 「unclear」 item, never lowered by any item), or 'own' when typing off the named sites asks — null when it is unclear
 // what the action does. (ownAsks: the older way of saying typing off the named sites, still taken)
 export function effectClass(read, policy = {}, { ownAsks = false, onSite = false, kind = 'press' } = {}) {
+  const [top] = Object.entries(leanOf(read, policy, { ownAsks, onSite, kind })).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
+  return top ? top[0] : null
+}
+// how much the reading leans to each class that asks here (effectClass picks the top one; effectDecision refuses any the company refuses that
+// reaches EFFECT_ASK_LIMIT)
+function leanOf(read, policy = {}, { ownAsks = false, onSite = false, kind = 'press' } = {}) {
   const w = weightsOf(read)
   const n = (k) => Number(w[k]) || 0
   const km = keyModes(policy, { onSite, kind })
@@ -1149,8 +1299,7 @@ export function effectClass(read, policy = {}, { ownAsks = false, onSite = false
     ...(askedItem ? { asked: n('asked') + n('own') } : asks('asked') ? { unnamed: n('asked') } : {}),
     ...(offType && !askedItem ? { own: n('own') } : {}),
   }
-  const [top] = Object.entries(lean).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
-  return top ? top[0] : null
+  return lean
 }
 // the item that let an action go on (for a 「기록」 line — recordAudit): the class of the key it leans to most among those that went on
 // → 'asked' · 'payment' · 'send' · 'publish' · 'irreversible', or null (looking, or the person's workspace off the named sites — no item)
@@ -1490,6 +1639,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     ...(byAgent ? { byAgent: true, sites, ...((ownWords) => (Array.isArray(ownWords) ? { said: ownWords.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}))(Array.isArray(saidOwn) ? saidOwn : said), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   // (held: this server holds it — lib/browserLease.js; written again at once on the database's clock, and every beat while it is under way)
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', { ...content, held: heldNow() })
+  // (no card: a room the person can no longer reach — whenReached — so no task there either)
+  if (!card) throw new Error('the task card was not written: not a room of this person\'s')
   // (this run holds the card: its writes are made only while the card is still this server's — updateMessage)
   const holder = {}
   // (its old last screen goes — the live view shows this run's — and what a restart cut it off at is told to the agent once: earlierNote)
@@ -2006,6 +2157,8 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       if (signal.aborted) throw new StepError(signal.reason === 'retry' ? 'retry' : 'cancel', name)
       // (task.actions: the actions still running — a stop ends the wait for one, not the action itself: a move to this server waits for
       // every one of them to end — moveToServer · the loop's task.moveTo)
+      // (the effect gate's judgment of this action, when it had one — the journal's act row: task.gated, effectGate)
+      task.gated = null
       const acting = act(s, task, name, args)
       ;(task.actions ||= new Set()).add(acting)
       acting.then(() => {}, () => {}).finally(() => task.actions.delete(acting))
@@ -2024,7 +2177,7 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     // (its own `refused:` — the server's fixed start of that answer; the journal row says it was free, and the end row counts them)
     const free = name === 'wait_for_page' && /^refused:/.test(String(out)) && (task.stats.waits_free || 0) < REFUSED_WAITS.free
     jot(task, 'act', { n: task.stats.turns, tool: name, ...(task.target?.name ? { target: String(task.target.name).slice(0, 80) } : {}), host: hostOf(snap.url), ...(task.page?.name ? { page: String(task.page.name).slice(0, 80) } : {}),
-      ...(name === 'goto' && args.url ? { url: shown(String(args.url)) } : {}), ms: tm, ...(/^(error|refused|not pressed|stopped)/.test(String(out)) ? { out: J.firstLine(out) } : {}), ...(free ? { free: true } : {}) })
+      ...(name === 'goto' && args.url ? { url: shown(String(args.url)) } : {}), ms: tm, ...(task.gated ? { gate: task.gated } : {}), ...(/^(error|refused|not pressed|stopped)/.test(String(out)) ? { out: J.firstLine(out) } : {}), ...(free ? { free: true } : {}) })
     if (free) {
       task.stats.waits_free = (task.stats.waits_free || 0) + 1
       turn--
@@ -2433,9 +2586,17 @@ export async function judgeWall(snap, task = null, needs = WALL_NEED) {
   const t0 = Date.now()
   let r = null
   const state = wallState(snap, task?.goal)
-  try { r = await judge({ state: task ? hide(task, state) : state, question: WALL_QUESTION, options: WALL_OPTIONS }) } catch (e) { console.warn('[browser] wall check', e.message) }
+  const ask = { state: task ? hide(task, state) : state, question: WALL_QUESTION, options: WALL_OPTIONS }
+  // (on the gate model first, a weight on every option — the same as an action's judgment, gateModel: production's 「판단 8.9s」 before the
+  // first step was this check on the fast model, 1,135 tokens of thinking; then the judge's own way, as before)
+  const gate = judgeLlm() ? gateModel() : ''
+  let fallback = null
+  if (gate) {
+    try { r = await judge({ ...ask, model: gate, all: true, timeoutMs: GATE_JUDGE_MS }) } catch (e) { fallback = 'fast'; console.warn('[browser] wall check on', gate, e.message) }
+  }
+  if (!r) try { r = await judge(ask) } catch (e) { console.warn('[browser] wall check', e.message) }
   const [key, p] = Object.entries(r?.probabilities || {}).sort((a, b) => b[1] - a[1])[0] || ['', 0]
-  const check = { host: hostOf(snap.url), key, p: Math.round(p * 100) / 100, ms: Date.now() - t0, via: r?.via || 'none' }
+  const check = { host: hostOf(snap.url), key, p: Math.round(p * 100) / 100, ms: Date.now() - t0, via: r?.via || 'none', ...(gate && r?.model ? { model: r.model } : {}), ...(fallback ? { fallback } : {}) }
   if (task) task.stats.wall_checks.push(check)
   const need = p >= WALL_BAR ? needs[key] : null
   return need ? { need, site: hostOf(snap.url), name: pageName(snap), key, p: check.p } : null
@@ -3248,7 +3409,8 @@ export function controlLabel(control) {
 // deps (tests): ask — the judge; approve — the card (act 'approve'); policy — the company's classes (lib/browserApprovals.js)
 // paid: the person approved this very press on the purchase card (a payment-class reading needs no second card)
 // intentJudge (tests): the judge of the intent question when it is another than ask; front (tests): the front model it goes to (none: not asked)
-export async function effectGate(s, task, { kind, control, typed = '', host, url = '', paid = false, around = '' }, { ask, approve, policy, intentJudge, front = intentModel() } = {}) {
+// gate (tests): the model the action's judgment goes to first (gateModel — none: the fast model only, as before)
+export async function effectGate(s, task, { kind, control, typed = '', host, url = '', paid = false, around = '' }, { ask, approve, policy, intentJudge, front = intentModel(), gate = gateModel() } = {}) {
   if (!task.byAgent) return null
   const snap = task.lastSnap || {}
   // (the company's classes first — kept 30 s, lib/browserApprovals.js: a judgment that let an action go on is kept under the classes it
@@ -3262,6 +3424,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   task.pressN = (task.pressN || 0) + 1
   closePicks(task)
   if (key && task.effectOk?.has(key)) return null
+  const judgedAt = Date.now()
   // (the action's time limit stands still while it is judged — actWithin)
   task.judging = (task.judging || 0) + 1
   const input = { kind, control, typed, around, site: host, title: kind === 'go' ? '' : snap.title || '', page: kind === 'go' ? '' : snap.text || '', said: Array.isArray(task.said) ? task.said : [] }
@@ -3273,6 +3436,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const intentAsk = intentJudge || ask || null
   // (production asks the judge's LLM — none when the LLM is off for judgments, PRO_JUDGE_LLM=0: then it is not asked either)
   if (!intentAsk && !judgeLlm()) front = ''
+  if (!ask && !judgeLlm()) gate = ''
   const askIntent = intentAsk ? { ask: intentAsk } : {}
   const what = kind === 'go' ? hostOf(control) || String(control || '') : controlLabel(control)
   const fails = [] // what each try that gave no judgment came to (lib/judge.js failKind — the journal)
@@ -3280,8 +3444,9 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   let checked = null // the intent question's answer (readIntent), when it was asked
   let keys = null // the options it offered (intentKeys)
   try {
-    read = await readEffect(input, ask ? { ask } : {})
-    if (read.via === 'error') fails.push(read.why || 'error')
+    // (on the gate model first, then once on the fast model — firmRead; the tries that gave none are in fails either way)
+    read = await firmRead(readEffect, input, { ask, gate })
+    fails.push(...read.tries.map((x) => x.why))
     // (no judgment came — a model that thinks first, slower than the wait now and then. An action the intent question may be asked about
     // (intentApplies: a front model to ask, the person is there, on one of the task's sites, with words, a rule, a plan or a pick of theirs):
     // that question, once, on the front model — it names money and account changes itself, and only what the person asked for or agreed to
@@ -3294,9 +3459,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     const unreadKeys = read.via === 'error' && intentApplies(read, { attended, onSite, intent, policy: modes, paid, front, declined: hit }) ? intentKeys(intent, { unread: true, untargeted: !around }) : null
     if (unreadKeys && coveringIn(unreadKeys).length) {
       keys = unreadKeys
-      checked = await readIntent(input, intent, { ...askIntent, model: front, keys })
+      checked = await readIntent(input, intent, { ...askIntent, model: front, keys, ms: intentMs(front, gate) })
       if (checked.via === 'error') fails.push(checked.why || 'error')
-    } else if (read.via === 'error') {
+    } else if (read.via === 'error' && !read.fallback) {
+      // (the same question once more on the front model — not after the gate model and the fast model were both asked: firmRead)
       read = { ...(await readEffect(input, { ...(ask ? { ask } : {}), ...(front ? { model: front } : {}) })), again: true }
       if (read.via === 'error') fails.push(read.why || 'error')
     }
@@ -3317,7 +3483,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   let second = null
   if (decision === 'approve' && !paid && !held && secondAsk(read, { attended, onSite, said: input.said, policy: modes })) {
     task.judging += 1
-    try { second = await readAsked(input, ask ? { ask } : {}) } finally { task.judging -= 1 }
+    try { second = await firmRead(readAsked, input, { ask, gate }) } finally { task.judging -= 1 }
     if (askedGoes(second)) decision = 'ok'
   }
   // 무엇을 하는지 확실하지 않은 동작 (the 「unclear」 guardrail — lib/policy/guardrails.js): a judgment that came back naming no class, and no
@@ -3338,12 +3504,15 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     if (coveringIn(offer).length) {
       keys = offer
       task.judging += 1
-      try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read }) } finally { task.judging -= 1 }
+      try { checked = await readIntent(input, intent, { ...askIntent, model: front, keys, first: read, ms: intentMs(front, gate) }) } finally { task.judging -= 1 }
       if (checked.via === 'error') fails.push(checked.why || 'error')
     }
   }
   const unread = read.via === 'error'
   const covered = !!checked && decision === 'approve' && !declined && intentGoes(checked, { keys })
+  // (how long the judgments of this action took together, and on which model the first one came — the journal's act row: 「동작 판정 2.3s」)
+  // (only when a gate model was asked — firmRead's ms; with none, the journal keeps its shape from before)
+  task.gated = read.ms != null ? { ms: Date.now() - judgedAt, ...(read.model ? { model: read.model } : {}), ...(read.fallback ? { fallback: read.fallback } : {}) } : null
   if (covered) decision = 'intent'
   const by = covered ? coveredBy(checked, { keys }) : null
   // (the covering options together — what the bar reads, intentGoes; the journal shows it next to the one that covered it most)
@@ -3351,14 +3520,16 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (a pick covers one action and that action's own confirm: used — usePick)
   if (by === 'answer' || by === 'confirm') usePick(task, by, { what, around })
   task.stats.effects = [...(task.stats.effects || []), { kind, pick: read.pick, p: Math.round(read.p * 100) / 100, via: read.via, decision,
+    ...(read.ms != null ? { model: read.model, ms: read.ms, ...(read.fallback ? { fallback: read.fallback } : {}) } : {}),
     ...(second ? { asked: Math.round((Number(weightsOf(second).asked) || 0) * 100) / 100 } : {}), ...(byItem ? { item: byItem } : {}),
     ...(checked ? { intent: checked.pick, intent_p: Math.round(checked.p * 100) / 100, ...(by ? { by } : {}) } : {}) }].slice(-20)
-  console.log(`[browser] task ${task.id}: effect ${kind} ${read.pick || '-'} ${read.p.toFixed(2)} via ${read.via}${fails.length ? ` (${fails.join(', ')})` : ''}${onSite ? ' (named site)' : ''}${second ? ` · asked by their words ${second.pick || '-'} ${second.p.toFixed(2)} via ${second.via}` : ''}${checked ? ` · intent ${checked.pick || '-'} ${checked.p.toFixed(2)} via ${checked.via}` : ''}${declined ? ' · declined before' : ''} → ${decision}`)
+  console.log(`[browser] task ${task.id}: effect ${kind} ${read.pick || '-'} ${read.p.toFixed(2)} via ${read.via}${read.ms != null ? ` on ${read.model} ${read.ms} ms${read.fallback ? ` (after the gate model: ${read.fallback})` : ''}` : ''}${fails.length ? ` (${fails.join(', ')})` : ''}${onSite ? ' (named site)' : ''}${second ? ` · asked by their words ${second.pick || '-'} ${second.p.toFixed(2)} via ${second.via}` : ''}${checked ? ` · intent ${checked.pick || '-'} ${checked.p.toFixed(2)} via ${checked.via}` : ''}${declined ? ' · declined before' : ''} → ${decision}`)
   // (the journal: an action that did not simply go on, or went on by the second question or by what the person asked for — what it was read
   // as, why a try gave nothing, and what came of it)
   if (decision !== 'ok' || second || read.pick === 'asked') {
     jot(task, 'effect', { kind, ...(kind === 'go' ? { host: hostOf(control) || null } : { control: String(control || '').slice(0, 80) }), site: host || null, pick: read.pick, p: Math.round(read.p * 100) / 100,
       ...(read.via === 'error' ? { unread: true } : {}), ...(read.again ? { asked_again: true } : {}), ...(fails.length ? { unread_why: fails } : {}),
+      ...(read.ms != null ? { judge_model: read.model, judge_ms: read.ms, ...(read.fallback ? { judge_fallback: read.fallback } : {}) } : {}),
       ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}),
       ...(checked ? { intent: checked.pick, intent_p: Math.round(checked.p * 100) / 100, ...(checked.via === 'error' ? { intent_unread: true } : {}), ...(by ? { covered_by: by, covered_p: coveredP } : {}) } : {}),
       ...(declined ? { declined_before: true } : {}), named_site: onSite, decision, ...(byItem ? { guardrail: byItem } : {}) })
@@ -3410,7 +3581,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   task.approved = was
   if (/approved: do it now/.test(String(answer))) return null
   // (declined — or no answer: what they declined is kept for this task, and the picks they made before it no longer count — declineOf)
-  if (/declined/.test(String(answer))) declineOf(task, { cls: read.pick && read.via !== 'error' ? cls || read.pick : null, what, around })
+  // (the kind it was declined as: a class that asks, when the reading weighs it at EFFECT_ASK_LIMIT or more — else 「not known」, which meets every
+  // kind on this item; a trace of 0.05 on sending must not make a later reading of removing on the same row 「another kind」 — independent
+  // review 2026-12-04, M-1204-05)
+  if (/declined/.test(String(answer))) declineOf(task, { cls: read.pick && read.via !== 'error' && ASK_CLASSES.includes(cls) && (Number(weightsOf(read)[cls]) || 0) >= EFFECT_ASK_LIMIT ? cls : null, what, around })
   return `not done: ${answer}`
 }
 // (an approval the gate asks for, not the model: act's own record of a declined approval is the gate's — Symbol, never in a model's arguments)
@@ -3877,7 +4051,10 @@ export async function uploadAllowed(s, task, f, signal, { ask = judge, wait = wa
 // It is kept private (2026-11-25 review): in the private bucket (lib/privateStore.js), its card has no address — opening it signs one
 // for a moment (lib/fileCards.js openFileCard) — and it goes to another site only as uploadAllowed says.
 export const pdfKey = (userId, id = crypto.randomUUID()) => `browser/${P.seg(config.tenantId)}/${String(userId).toLowerCase()}/${id}/page.pdf`
-export async function pagePdf(d, task, name, { keep = (key, buf) => P.put(key, buf, 'application/pdf'), post = addMessage } = {}) {
+// (the card is the person's own — a private copy: in a room someone else owns, a project shared with them, it goes to their own main chat —
+// lib/store.js privateRoomOf)
+const postPrivate = (userId, threadId, ...rest) => addOwn(userId, threadId, ...rest)
+export async function pagePdf(d, task, name, { keep = (key, buf) => P.put(key, buf, 'application/pdf'), post = postPrivate } = {}) {
   if (typeof d?.pdf !== 'function') return "error: this browser (the one on the person's PC) cannot save a page as PDF; use another way, or ask the person"
   const data = await d.pdf()
   if (!data?.length) return 'error: the page could not be printed as PDF within the time; look at the page again'
@@ -4048,7 +4225,10 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   // the card asks the person: not a stall the watchdog should report
   task.dog?.hold()
   // the card goes up first, so whoever sees "needs input" also finds what to answer
-  const posted = message ? await postFor(task, message[0], { ...message[1], taskId: task.id, state: 'pending' }) : null
+  // (a question about the person's own — a sign-in, a saved login, card or code, a payment or another approval, their files: their own chat
+  // when the room is someone else's, a project shared with them — addOwn; any other question stays with the task)
+  const own = !!task.asking?.locked || !!task.asking?.files
+  const posted = message ? await postFor(task, message[0], { ...message[1], taskId: task.id, state: 'pending' }, own ? addOwn : addMessage) : null
   if (posted && task.asking) task.asking.card = posted.id
   const askedAt = Date.now()
   const locked = !!task.asking?.locked
@@ -4602,6 +4782,7 @@ export async function connectGoogle({ userId, threadId, url, cookie, ours = () =
     // (held by this server like a task's — lib/browserLease.js: said every beat, cut off when this server is gone)
     card = await addMessage(userId, threadId, 'agent', 'task', { title, goal: title, steps: steps.map((t) => ({ text: t, done: false })), state: 'running', url, connect: 'google', held: heldNow() })
   } catch (e) { releaseLane(s, ln); throw e }
+  if (!card) { releaseLane(s, ln); throw new Error('the task card was not written: not a room of this person\'s') }
   const holder = {}
   holdCard(card.id, holder)
   await hold(card.id).catch(() => {})

@@ -8,6 +8,10 @@
 // The Bot API address is PRO_TELEGRAM_API (default https://api.telegram.org): tests and recordings
 // point it at scripts/mock-telegram.mjs. The token goes only into the request path — it is never
 // logged, never put in an error message and never returned.
+// A server that cannot reach Telegram itself (production, 2026-11-23: ETIMEDOUT/ENETUNREACH) goes through a relay
+// (deploy/telegram-relay): PRO_TELEGRAM_API is the relay's address and PRO_TELEGRAM_RELAY_KEY the key it was given.
+// The key rides in the X-Pgl-Relay-Key header of every call, so the relay forwards this server's calls only and is
+// no open proxy; like the token it is never logged, put in an error or returned, and never sent to Telegram itself.
 import crypto from 'node:crypto'
 import { getSecret, putItem, listItems, deleteItem } from './vault.js'
 import { L } from './lang.js'
@@ -16,7 +20,10 @@ export const SITE = 'telegram'
 export const TG_LIMIT = 4096
 // the most of a text a delivery reads (ten messages' worth)
 export const TG_TEXT_MAX = TG_LIMIT * 10
-const apiBase = () => String(process.env.PRO_TELEGRAM_API || 'https://api.telegram.org').replace(/\/+$/, '')
+const TELEGRAM_HOST = 'api.telegram.org'
+const apiBase = () => String(process.env.PRO_TELEGRAM_API || `https://${TELEGRAM_HOST}`).replace(/\/+$/, '')
+export const RELAY_HEADER = 'X-Pgl-Relay-Key'
+const relayKey = () => String(process.env.PRO_TELEGRAM_RELAY_KEY || '').trim()
 
 function tgError(message, status = 400, code) {
   return Object.assign(new Error(message), { status, ...(code && { code }) })
@@ -157,41 +164,75 @@ export function plainStartSeen(updates, { since = 0 } = {}) {
 // ---------- Bot API ----------
 // Failures are answered with 503, not 502: in production Cloudflare stands in front and puts its own HTML
 // error page in place of a 502 or 504, so the card showed that page's markup instead of the reason.
-const host = () => { try { return new URL(apiBase()).host } catch { return 'api.telegram.org' } }
+const host = () => { try { return new URL(apiBase()).host } catch { return TELEGRAM_HOST } }
+// Through a relay: a relay key and an address that is not Telegram's own (the key never goes to Telegram).
+// A different address with no key is a Bot API stand-in (the mock, a self-hosted Bot API server), not a relay.
+export const viaRelay = () => !!relayKey() && host() !== TELEGRAM_HOST
+let keyIdle = false
+function headers() {
+  const h = { 'Content-Type': 'application/json' }
+  if (!relayKey()) return h
+  if (!viaRelay()) {
+    if (!keyIdle) { keyIdle = true; console.warn('[telegram] PRO_TELEGRAM_RELAY_KEY is set but PRO_TELEGRAM_API is Telegram itself: the key is not sent') }
+    return h
+  }
+  h[RELAY_HEADER] = relayKey()
+  return h
+}
+// any text that goes into a log or an answer, without the token or the relay key
+const hide = (text, token) => [token, relayKey()].filter(Boolean).reduce((t, s) => t.split(s).join('…'), String(text ?? ''))
 export function netCause(e, token = '') {
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return `timeout ${host()}`
   const c = e?.cause
   const codes = [c?.code, ...(c?.errors || []).map((x) => x?.code)].filter(Boolean)
   // no code (fetch refusing a port, a certificate it does not trust): its words, without anything of the token
-  const words = String(c?.message || e?.message || 'error').split(token || '\0').join('…').replace(/\s+/g, ' ').slice(0, 80)
+  const words = hide(c?.message || e?.message || 'error', token).replace(/\s+/g, ' ').slice(0, 80)
   return `${[...new Set(codes)].join('/') || words} ${host()}`
 }
 async function call(token, method, params = {}) {
+  const relay = viaRelay()
   let res
   try {
     res = await fetch(`${apiBase()}/bot${token}/${method}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params), signal: AbortSignal.timeout(15000),
+      method: 'POST', headers: headers(), body: JSON.stringify(params), signal: AbortSignal.timeout(15000),
     })
   } catch (e) {
     // why the request never got an answer — the error code and the host, never the address (it holds the token).
     // Into the log and the answer: on 2026-11-23 every connect in production failed here and nothing said why.
-    const why = netCause(e, token)
+    // Through a relay the reason starts with "relay": the relay is what this server could not reach.
+    const why = `${relay ? 'relay ' : ''}${netCause(e, token)}`
     console.warn(`[telegram] ${method} unreachable: ${why}`)
-    throw Object.assign(tgError(L(`이 서버에서 텔레그램에 연결하지 못했어요 (${why}). 잠시 후 다시 시도해 보고, 문제가 계속되면 관리자에게 알려 주세요.`,
-      `This server couldn't reach Telegram (${why}). Try again shortly; if it keeps happening, tell your administrator.`), 503, 'telegram_unreachable'), { detail: why })
+    throw Object.assign(tgError(relay
+      ? L(`이 서버에서 텔레그램 중계 서버에 연결하지 못했어요 (${why}). 잠시 후 다시 시도해 보고, 문제가 계속되면 관리자에게 알려 주세요.`,
+        `This server couldn't reach its Telegram relay (${why}). Try again shortly; if it keeps happening, tell your administrator.`)
+      : L(`이 서버에서 텔레그램에 연결하지 못했어요 (${why}). 잠시 후 다시 시도해 보고, 문제가 계속되면 관리자에게 알려 주세요.`,
+        `This server couldn't reach Telegram (${why}). Try again shortly; if it keeps happening, tell your administrator.`), 503, 'telegram_unreachable'), { detail: why })
   }
-  const j = await res.json().catch(() => ({}))
-  if (j.ok) return j.result
-  const status = j.error_code || res.status
-  const desc = String(j.description || '')
-  console.warn(`[telegram] ${method} ${status} ${desc.slice(0, 120)}`)
-  if (status === 401 || status === 404) throw tgError(L('이 토큰으로는 봇을 찾지 못했어요. BotFather 가 준 토큰 전체를 다시 붙여 넣어 주세요.', "No bot answers to this token. Paste the whole token BotFather gave you."), 400, 'telegram_bad_token')
-  if (status === 403) throw tgError(L('봇이 차단됐거나 대화가 닫혔어요. 텔레그램에서 봇을 다시 시작해 주세요.', 'The bot was blocked or the chat was closed. Start the bot again in Telegram.'), 409, 'telegram_blocked')
-  if (status === 400 && /chat not found/i.test(desc)) throw notLinked()
-  if (status === 409 && /webhook/i.test(desc)) throw tgError(L('이 봇은 웹훅을 쓰고 있어 확인할 수 없어요. 알림용 봇을 새로 만들어 연결해 주세요.', 'This bot uses a webhook, so it cannot be checked. Make a new bot for notifications and connect it.'), 409, 'telegram_webhook')
-  if (status === 429) throw Object.assign(tgError(L('텔레그램이 잠시 쉬어 가래요. 조금 뒤 다시 해 주세요.', 'Telegram asks to slow down. Please try again shortly.'), 429, 'telegram_rate_limited'), { retryAfter: j.parameters?.retry_after })
-  // an answer that is not Telegram's (a proxy's page, a 5xx): its status in the answer too, as for no answer
-  const detail = `HTTP ${res.status}${j.error_code ? ` ${j.error_code}` : ''} ${host()}`
+  let j = await res.json().catch(() => null)
+  if (!j || typeof j !== 'object') j = {}
+  if (j.ok === true) return j.result
+  // Telegram always answers {ok, error_code, description}; anything else came from something before it
+  // (the relay refusing — {relay: <why>} —, a proxy's page): its statuses are not Telegram's (a relay's 401 is no bad token)
+  const telegrams = j.ok === false
+  const desc = telegrams ? hide(j.description, token) : ''
+  if (telegrams) {
+    const status = j.error_code || res.status
+    console.warn(`[telegram] ${method} ${status} ${desc.slice(0, 120)}`)
+    if (status === 401 || status === 404) throw tgError(L('이 토큰으로는 봇을 찾지 못했어요. BotFather 가 준 토큰 전체를 다시 붙여 넣어 주세요.', "No bot answers to this token. Paste the whole token BotFather gave you."), 400, 'telegram_bad_token')
+    if (status === 403) throw tgError(L('봇이 차단됐거나 대화가 닫혔어요. 텔레그램에서 봇을 다시 시작해 주세요.', 'The bot was blocked or the chat was closed. Start the bot again in Telegram.'), 409, 'telegram_blocked')
+    if (status === 400 && /chat not found/i.test(desc)) throw notLinked()
+    if (status === 409 && /webhook/i.test(desc)) throw tgError(L('이 봇은 웹훅을 쓰고 있어 확인할 수 없어요. 알림용 봇을 새로 만들어 연결해 주세요.', 'This bot uses a webhook, so it cannot be checked. Make a new bot for notifications and connect it.'), 409, 'telegram_webhook')
+    if (status === 429) throw Object.assign(tgError(L('텔레그램이 잠시 쉬어 가래요. 조금 뒤 다시 해 주세요.', 'Telegram asks to slow down. Please try again shortly.'), 429, 'telegram_rate_limited'), { retryAfter: j.parameters?.retry_after })
+  } else if (relay) {
+    // the relay's own answer: its status and its one-word reason (bad_key, not_allowed, upstream_unreachable …)
+    const said = typeof j.relay === 'string' && /^[a-z_]{1,40}$/.test(j.relay) ? ` ${j.relay}` : ''
+    const detail = `relay HTTP ${res.status}${said} ${host()}`
+    console.warn(`[telegram] ${method} ${detail}`)
+    throw Object.assign(tgError(L(`텔레그램 중계 서버가 요청을 받지 않았어요 (${detail}). 관리자에게 알려 주세요.`,
+      `The Telegram relay did not accept the request (${detail}). Tell your administrator.`), 503, 'telegram_relay_error'), { detail })
+  } else console.warn(`[telegram] ${method} HTTP ${res.status} (not a Bot API answer)`)
+  // an answer that is not Telegram's (a proxy's page, a 5xx) or one not known above: its status in the answer too, as for no answer
+  const detail = `HTTP ${res.status}${telegrams && j.error_code ? ` ${j.error_code}` : ''} ${host()}`
   throw Object.assign(tgError(L('텔레그램이 요청을 받지 않았어요.', 'Telegram did not accept the request.') + ` (${desc ? desc.slice(0, 120) : detail})`, 503, 'telegram_error'), { detail })
 }
 

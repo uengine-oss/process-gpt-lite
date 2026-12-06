@@ -74,8 +74,9 @@ export function pilePlan({ scope, activeId, plans = {} }) {
   const p = plans?.[activeId]
   return p && typeof p === 'object' ? p : null
 }
-// the name under the pile: its files and the principles with them; the principles alone when there are no files (n — the files)
-export const pileName = (plan, n = 1) => (plan ? (n > 0 ? '산출물 · 원칙' : '프로젝트 원칙') : '산출물')
+// the name under the pile: its files and the principles with them; the principles alone when there are no files (n — the files). A
+// project's room (room — 2026-12-05: its people are in the same box, ProjectMembers.vue): 「산출물 · 원칙」, 「원칙 · 사람」 before any file
+export const pileName = (plan, n = 1, room = false) => (room ? (n > 0 ? '산출물 · 원칙' : '원칙 · 사람') : plan ? (n > 0 ? '산출물 · 원칙' : '프로젝트 원칙') : '산출물')
 // The plan to read (components/ProjectPlanView.vue): the sheet's order — 목적 · 쓰는 도구 · 만들 것 · 지킬 것 · 정한 것 — each without its blank
 // items, an empty one left out; a tool's server browser skill by its label (skills: [{name, label}]), its name when the skill is gone
 const words = (v) => String(v ?? '').trim()
@@ -92,11 +93,13 @@ export function planSections(note, skills = []) {
 // The right column: 300px for the list, 64px folded to a rail. The chat column (512px) keeps 40px of air on each side — so beside
 // Home's column (420px) the list needs a page of 1312px, without it 892px (and the wide layout starts above 1000px). A page with
 // less room (a narrower window, a docked messenger taking its column) gets the pile; a phone always does.
+// A project's room (room) has it before any file too: the project's principles and its people are in it (2026-12-05 — 장진영: 「참여자
+// 목록은 산출물.원칙 아이콘 내에 같이 보이는게 좋겠고」 — components/ProjectMembers.vue; they were a row over the room)
 export const LIST_W = 300
 export const RAIL_W = 64
 export const CHAT_MIN = 512 + 2 * 40
-export function artifactLayout({ pageW, leftW = 0, wide = true, docOpen = false, folded = false, count = 0 }) {
-  if (!count || docOpen) return 'none'
+export function artifactLayout({ pageW, leftW = 0, wide = true, docOpen = false, folded = false, count = 0, room = false }) {
+  if ((!count && !room) || docOpen) return 'none'
   if (!wide) return 'pile'
   if (Number(pageW) - leftW - LIST_W >= CHAT_MIN) return folded ? 'rail' : 'list'
   return 'pile'

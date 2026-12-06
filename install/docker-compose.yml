@@ -415,6 +415,10 @@ services:
       PRO_SOUNDCRAFT_CLI: /data/craft-bin/soundcraft-cli
       PRO_FILMCRAFT_CLI: /data/craft-bin/filmcraft-cli
       PRO_HWPX_TEMPLATE_URL: ${HWPX_TEMPLATE_URL:-}
+      # Telegram notifications (server/lib/telegram.js): empty = https://api.telegram.org; when this machine cannot reach
+      # Telegram, a relay's address (deploy/telegram-relay) and the key it was given (README 「텔레그램 알림」)
+      PRO_TELEGRAM_API: ${TELEGRAM_API:-}
+      PRO_TELEGRAM_RELAY_KEY: ${TELEGRAM_RELAY_KEY:-}
       PRO_MEMENTO_URL: ${MEMENTO_URL:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
