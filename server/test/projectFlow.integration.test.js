@@ -1,19 +1,16 @@
-// 프로젝트에서 찾아낸 흐름 — 실제 DB · 실제 Express 라우트(로그인만 헤더 대역), 모델은 가짜(사건 번호를 읽고 원천별로 단계를 묶어 답한다).
-// 2026-12-07 change project-process-preview: 프로젝트의 사건(마일스톤 · 참여 · 포크 · 인계 · 폴더 맡기기)에서 진행 흐름을 찾아 프로젝트 카드에
-// 미리 보여 주고, 처음 찾았을 때 방에 한 번 알리고, 주인은 「틀로 저장」한다. 스펙 openspec/changes/project-process-preview/specs/project-room.
-// 사람 · 프로젝트는 지어낸 것이다(pro-* 계정).
-//   PF-I-01 사건이 모자라면 few(몇 개 더) · 원천이 하나뿐이어도 few · 모이면 뒤에서 찾고(finding) 찾으면 found — 모델은 역할만 읽고 이름은 읽지 않음 ·
-//           단계 · 넘김 · BPMN · 방에 칩 한 번과 projectFlow 소식
-//   PF-I-02 다시 찾기: 사건이 refreshEvents 개 늘기 전에는 모델을 부르지 않고, 늘면 다시 찾되 칩은 다시 달지 않음 · 인계(handover_events)도 사건 ·
-//           흐름 행은 keepRows 개까지
-//   PF-I-03 누가: 함께하는 사람은 읽기만(canSave 없음 · 틀로 저장 403 not_owner) · 모르는 사람 · 잘못된 번호 404 · 흐름 없으면 409 no_flow ·
-//           주인의 틀로 저장(칩 · 다시 저장해도 하나) · 내 틀 목록
-//   PF-I-04 실패: 모델 답이 JSON 이 아니면 쉬었다가(그동안 열어도 묻지 않음, rested) · 확신이 낮으면 흐름 없음, 같은 사건으로는 다시 묻지 않고
-//           사건이 refreshEvents 개 늘면 다시
-//   PF-I-05 폴더 맡기기 원천 없이도 돎 · 붙이면(registerSource) 상태 이름(맡김 · 반영 …)으로만 받음 · 모르는 상태는 버림 · 원천 하나가 실패해도 나머지로
-//   PF-I-06 턴 뒤 살펴보기(checkSoon): 모자라면 부르지 않고, 모이면 찾음 · checkSeconds 안에는 다시 보지 않음
-//   PF-I-07 이름은 모델에 가지 않음: 함께하는 사람이 고친 칩(「○○ 님이 …」) · 기본 이름의 포크(「○○의 작업본」)는 역할로 · 내보낸 사람은 주인의 일 ·
-//           영어를 쓰는 함께하는 사람이 열어 찾아도 칩 · 단계 · 그림은 주인의 말(한국어)로
+// 프로젝트에서 찾아낸 흐름 — 실제 DB · 실제 Express 라우트(로그인만 헤더 대역). 모델은 부르지 않는다(부르면 실패하는 가짜 주소).
+// 2026-12-07 change project-process-preview(피드백 뒤 범위): 이미 있는 프로젝트 마이닝(handover_events 의 건 `project:<방>` — projectMining.js
+// recordTurn)과 마일스톤 · 참여 · 포크 · 인계 · 폴더 맡기기를 어댑터로 마이닝 입력 꼴로 바꿔, 회사 지도의 셈과 그림으로 보여 준다. 저장하지
+// 않는다. 「프로세스 지도로 보내기」는 이미 있는 sendByWords 를 부른다. 사람 · 프로젝트는 지어낸 것이다(pro-* 계정).
+//   PF-I-01 모자라면 few(몇 개 더) · 원천이 하나뿐이어도 few · 모이면 found — 프로젝트에서 한 일(건 project:<방>)이 단계로 · 역할 · BPMN 은
+//           물을 때만(?bpmn=1) · 모델 호출 없음 · 방에 남는 행 없음
+//   PF-I-02 일 이름은 회사 지도가 맞춘 이름(pro_onto_labels)을 그대로, 맞춘 적 없으면 기록된 이름 · 다른 회사의 같은 건 번호 행은 읽지 않음
+//   PF-I-03 누가: 함께하는 사람은 읽기만(canSend 없음 · 보내기 403 not_owner) · 모르는 사람 · 잘못된 번호 404 · 주인의 보내기는 이미 있는
+//           「프로세스 지도로 보내기」(sendByWords)가 방에 답함
+//   PF-I-04 폴더 맡기기 원천 없이도 돎 · 붙이면(registerSource) 상태 이름(맡김 · 반영 …)으로만 받음 · 모르는 상태는 버림 · 원천 하나가 실패해도
+//           나머지로 · 프로젝트 폴더의 인계도 사건
+//   PF-I-05 참여 기록(방의 사람 구분선): 나간 사람은 그 사람의 일, 내보낸 것은 주인의 일, 팀에서 빠진 것은 그 사람의 일 · 나가도 참여는 남음 ·
+//           지난 마일스톤 날짜는 일정 · 에이전트가 한 일이 없으면 보내기 단추 없음
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=180000 test/projectFlow.integration.test.js  (needs the local Supabase)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -45,57 +42,31 @@ process.env.PRO_LLM_FAST_MODEL = 'fake'
 const { config } = await import('../config.js')
 const { q, pool } = await import('../lib/supa.js')
 const PF = await import('../lib/projectFlow.js')
+const PMI = await import('../lib/projectMining.js')
+const { hashOf } = await import('../lib/ontology/names.js')
 const db = await q('select 1 from pro_threads limit 1').then(() => true, () => false)
 const forks = db && await q(`select to_regclass('public.pro_project_forks') as t`).then((r) => r[0].t != null, () => false)
 if (db) await q(`insert into tenants (id) values ($1) on conflict (id) do nothing`, [TENANT])
 
-// ---- the fake model: reads the numbered events and groups them by what happened (a stand-in for the model's judgment) ----
+// ---- no model is called here: a call to it is counted (and answered with nothing) ----
 const real = globalThis.fetch
 const json = (v) => new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } })
-const sk = await PF.flowSkill()
-const isSteps = (sys) => sys === sk.prompts.steps || sys === sk.prompts['steps-en']
-const GROUP = { milestone: '일정 잡기', member: '팀 꾸리기', fork: '작업 나눠 맡기', handover: '넘겨 맡기기', folder: '넘겨 맡기기' }
-const sourceOfLabel = new Map(Object.entries(PF.STATES).flatMap(([s, states]) => states.map((st) => [PF.labelOf({ source: s, state: st }), s])))
-const calls = []
-const script = { raw: null, delay: 0, confidence: 0.9 }
-function grouped(user) {
-  const steps = new Map()
-  for (const line of user.split('\n')) {
-    const parts = line.split(' · ')
-    if (!/^e\d+$/.test(parts[0])) continue
-    const name = GROUP[sourceOfLabel.get(parts[3])]
-    if (!name) continue
-    if (!steps.has(name)) steps.set(name, [])
-    steps.get(name).push(parts[0])
-  }
-  return { name: '교육 준비 진행', steps: [...steps].map(([name, events]) => ({ name, events })), confidence: script.confidence }
-}
+const llmCalls = []
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url)
-  if (u.startsWith(config.llm.baseUrl)) {
-    const b = opts.body ? JSON.parse(opts.body) : {}
-    const sys = String(b.messages?.[0]?.content || '')
-    const user = String(b.messages?.at(-1)?.content || '')
-    const answer = (content) => json({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] })
-    if (!isSteps(sys)) return answer('{}')
-    calls.push({ user, at: Date.now() })
-    if (script.delay) await new Promise((r) => setTimeout(r, script.delay))
-    return answer(script.raw != null ? script.raw : JSON.stringify(grouped(user)))
-  }
+  if (u.startsWith(config.llm.baseUrl)) { llmCalls.push(u); return json({ choices: [{ message: { role: 'assistant', content: '{}' }, finish_reason: 'stop' }] }) }
   if (u.startsWith(config.deepagentsUrl) || /\/servers$|\/bindings$|\/skills\?/.test(u)) return json([])
   return real(url, opts)
 }
-const until = async (fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return v; await new Promise((r) => setTimeout(r, 30)) } }
-
-const { subscribe } = await import('../lib/bus.js')
 
 // ---- people, rooms, the routes ----
-const users = [], closers = [], folders = []
+const users = [], closers = [], folders = [], cases = []
 after(async () => {
   for (const c of closers) c()
   globalThis.fetch = real
-  await Promise.allSettled([...PF._test.finding.values()])
   if (db) {
+    for (const c of cases) await q('delete from handover_events where case_id=$1', [c]).catch(() => {})
+    await q('delete from pro_onto_labels where tenant_id=$1', [TENANT]).catch(() => {})
     for (const f of folders) {
       await q(`delete from handover_events where artifact_refs @> jsonb_build_array(jsonb_build_object('folder_id', $1::text))`, [f]).catch(() => {})
       await q('delete from pro_folders where id=$1', [f]).catch(() => {})
@@ -148,18 +119,24 @@ async function call(u, method, p, body) {
   return { status: r.status, body: j, text }
 }
 // (the times: an hour apart from a day ago, so the order is the order they were put in)
-let clock = Date.now() - 24 * 3600_000
+let clock = Date.now() - 48 * 3600_000
 const tick = () => new Date((clock += 3600_000)).toISOString()
 async function room(u, title) {
   const [t] = await q(`insert into pro_threads(user_id,kind,title,created_at) values ($1,'project',$2,$3) returning id`, [u.id, title, new Date(clock - 3600_000).toISOString()])
   return t.id
 }
-const put = (tid, role, kind, content) => q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,$3,$4,$5) returning id`, [tid, role, kind, content, tick()]).then((r) => r[0].id)
-const milestone = (tid, kind, text, by) => put(tid, 'agent', 'chip', { icon: 'calendar', text, milestoneChange: { rowId: crypto.randomUUID(), prevId: null, kind, added: [], removed: [], changed: [], ...(by ? { who: by.id } : {}) }, ...(by ? { by: { id: by.id, name: by.name } } : {}) })
-const invited = (tid, owner, ids) => put(tid, 'system', 'divider', { text: '초대', members: { event: 'invited', by: owner.id, ids } })
-async function joined(tid, owner, m) {
-  await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [tid, m.id, owner.id, TENANT])
-  return put(tid, 'system', 'divider', { text: '참여', members: { event: 'joined', id: m.id } })
+const put = (tid, role, kind, content, when = tick()) => q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,$3,$4,$5) returning id`, [tid, role, kind, content, when]).then((r) => r[0].id)
+// a milestone change as projectMilestones.js keeps it (a note row: the list and what changed)
+const milestone = (tid, kind, by = 'assistant', items = []) => { const when = tick(); return put(tid, 'system', 'note', { projectMilestones: { v: 1, items, change: { kind, by, at: when, text: kind } } }, when) }
+// the room's lines as projectMembers.js writes them (content.members), and the member's row (who may open the room)
+async function invite(tid, owner, m) {
+  await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, invited_at, tenant_id) values ($1,$2,'invited',$3,$4,$5)`, [tid, m.id, owner.id, tick(), TENANT])
+  await put(tid, 'system', 'divider', { text: '초대', members: { event: 'invited', by: owner.id, ids: [m.id] } })
+}
+async function answer(tid, m, event, extra = {}) {
+  const state = { joined: 'accepted', left: 'left', removed: 'removed' }[event]
+  await q(`update pro_project_members set state=$3, answered_at=$4 where thread_id=$1 and user_id=$2`, [tid, m.id, state, tick()])
+  await put(tid, 'system', 'divider', { text: event, members: { event, id: m.id, ...extra } })
 }
 async function fork(tid, m, title, { requested = false, merged = null } = {}) {
   const made = tick()
@@ -167,6 +144,16 @@ async function fork(tid, m, title, { requested = false, merged = null } = {}) {
   const mer = merged ? tick() : null
   await q(`insert into pro_project_forks(tenant_id, thread_id, conv, user_id, title, status, created_at, requested_at, merged_at, merged_by, updated_at)
     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [TENANT, tid, `conv-${crypto.randomBytes(4).toString('hex')}`, m.id, title, mer ? 'merged' : req ? 'requested' : 'working', made, req, mer, merged?.id || null, mer || req || made])
+}
+// the project's work as the mining records it (projectMining.js rowOf — a step the person's agent finished)
+async function work(tid, owner, label, { tenant = TENANT } = {}) {
+  const caseId = PMI.caseOfProject(tid)
+  if (!cases.includes(caseId)) cases.push(caseId)
+  const r = PMI.rowOf({ label, at: tick(), msg: crypto.randomUUID(), step: 1 }, { caseId, threadId: tid, agent: { id: owner.id, name: 'agent' }, by: owner.id, ok: false })
+  await q(`insert into handover_events (tenant_id, case_id, origin_room_id, source, is_explicit, from_user_id, from_user_name, from_is_agent, to_user_id, to_user_name, to_is_agent,
+    agent_orch, activity_label, next_activity_label, norm_activity_label, reason, artifact_refs, trigger_message_uuid, occurred_at)
+    values ($1,$2,$2,$3,false,$4,$5,true,$4,$5,true,$6,$7,$7,$7,$8,$9,$10,$11)`,
+    [tenant, caseId, r.source, r.from_user_id, r.from_user_name, r.agent_orch, label, r.reason, JSON.stringify(r.artifact_refs), `${r.trigger_message_uuid}:${crypto.randomBytes(3).toString('hex')}`, r.occurred_at])
 }
 async function handover(tid, from, to, label) {
   const [f] = await q(`insert into pro_folders(tenant_id, slug, name, repo_path, settings) values ($1,$2,$3,$4,$5) returning id`,
@@ -177,307 +164,176 @@ async function handover(tid, from, to, label) {
     activity_label, next_activity_label, artifact_refs, occurred_at) values ($1,$2,$2,'chat_handover',true,$3,$4,$5,$6,false,$7,$7,$8,$9)`,
     [TENANT, String(tid), from.id, from.name, to.id, to.name, label, JSON.stringify(ref), tick()])
 }
-const flowChips = async (tid) => (await q(`select content from pro_messages where thread_id=$1 and kind='chip' and (content ? 'projectFlowFound' or content ? 'projectFlowSaved') order by created_at`, [tid])).map((r) => r.content)
-const flowRows = async (tid) => (await q(`select id from pro_messages where thread_id=$1 and kind='note' and content ? 'projectFlow'`, [tid])).length
-const found = (u, tid) => until(async () => { const r = await call(u, 'GET', `/threads/${tid}/flow`); return r.body?.state === 'found' && !r.body.finding ? r : null })
+const read = (u, tid) => call(u, 'GET', `/threads/${tid}/flow`)
+const roomRows = async (tid) => (await q(`select kind, content from pro_messages where thread_id=$1 and (content ? 'projectFlow' or content ? 'projectFlowFound' or content ? 'projectFlowTemplate')`, [tid])).length
 
-// a project with its owner and one more: two milestone chips, an invite and a join, a fork asked to merge and merged — 7 events, 3 sources
+// a project with its owner and one more: the AI filled the milestones and the owner added one — 2 events, 1 source
 async function project(title = '신입 교육 준비') {
   const owner = await person('주인 가')
   const member = await person('참여 나')
   const tid = await room(owner, title)
-  await milestone(tid, 'fill', 'AI가 마일스톤 두 개를 채웠어요')
-  await milestone(tid, 'add', '「교재 초안」을 더했어요', owner)
+  await milestone(tid, 'fill')
+  await milestone(tid, 'add', 'person')
   return { owner, member, tid }
 }
+// … then an invite and a join, the agent's work (two steps the mining recorded), a fork asked to merge and merged
 async function grow({ owner, member, tid }) {
-  await invited(tid, owner, [member.id])
-  await joined(tid, owner, member)
+  await invite(tid, owner, member)
+  await answer(tid, member, 'joined')
+  await work(tid, owner, '교재 초안 작성')
+  await work(tid, owner, '실습 자료 정리')
   if (forks) await fork(tid, member, '교재 초안 손보기', { requested: true, merged: owner })
-  else { await milestone(tid, 'update', '마일스톤을 고쳤어요'); await milestone(tid, 'add', '「리허설」을 더했어요', owner); await milestone(tid, 'add', '「회고」를 더했어요', member) }
 }
 
-test('PF-I-01 모자라면 few · 원천 하나도 few · 모이면 뒤에서 찾고 found — 역할만 읽힘 · 단계 · 넘김 · BPMN · 칩 한 번 · 소식', { skip: !db && 'no database' }, async () => {
+test('PF-I-01 모자라면 few · 원천 하나도 few · 모이면 found — 프로젝트 마이닝의 일이 단계로 · 역할 · BPMN · 모델 호출 없음 · 남는 행 없음', { skip: !db && 'no database' }, async () => {
   const p = await project()
-  const { owner, member, tid } = p
-  const events = []
-  subscribe(owner.id, { write: (line) => { const m = /^event: (.+)\ndata: (.+)\n/.exec(line); if (m) events.push({ type: m[1], data: JSON.parse(m[2]) }) } })
-
-  const few = await call(owner, 'GET', `/threads/${tid}/flow`)
+  const { owner, tid } = p
+  const few = await read(owner, tid)
   assert.equal(few.status, 200)
   assert.equal(few.body.state, 'few')
   assert.equal(few.body.count, 2)
   assert.equal(few.body.need, 4)
-  assert.equal(few.body.flow, null)
-  assert.equal(calls.length, 0, '모자라면 모델을 부르지 않는다')
+  assert.equal(few.body.steps, undefined)
+  assert.equal(few.body.canSend, false)
 
-  // (enough events, but from one source only: still few — need 0, the line that asks for other kinds)
-  for (let i = 0; i < 4; i++) await milestone(tid, 'add', `「점검 ${i + 1}」을 더했어요`, owner)
-  const one = await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(one.body.state, 'few', '원천이 하나뿐이면 찾지 않는다 — 사건 수는 넘었으니 need 0')
+  // (enough events, but from one source only: still few — need 0)
+  for (let i = 0; i < 4; i++) await milestone(tid, 'change', 'person')
+  const one = await read(owner, tid)
+  assert.equal(one.body.state, 'few')
   assert.equal(one.body.need, 0)
-  assert.deepEqual(Object.keys(one.body.sources), ['milestone'])
-  assert.equal(calls.length, 0)
-  await q(`delete from pro_messages where thread_id=$1 and kind='chip' and content->>'text' like '「점검%'`, [tid])
+  assert.deepEqual(one.body.sources, { milestone: 6 })
 
   await grow(p)
-  script.delay = 300
-  const first = await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(first.body.state, 'finding', '모이면 뒤에서 찾는다')
-  assert.equal(first.body.finding, true)
-  assert.ok(first.body.count >= 6)
-  const again = await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(again.body.state, 'finding')
-  const done = await found(owner, tid)
-  script.delay = 0
-  assert.ok(done, '찾아낸 흐름이 저장된다')
-  assert.equal(calls.length, 1, '찾는 동안 다시 열어도 모델은 한 번')
-
-  // what the model read: numbered lines with roles — never a person's name or address
-  const read = calls[0].user
-  assert.match(read, /신입 교육 준비/)
-  assert.match(read, /^e1 · /m)
-  assert.ok(read.includes('주인') && read.includes('참여자') && read.includes('AI'), read)
-  for (const x of [owner.name, member.name, owner.email, member.email, owner.id, member.id]) assert.ok(!read.includes(x), `모델에 ${x} 가 가지 않는다`)
-
-  const f = done.body.flow
-  const names = f.steps.map((s) => s.name)
-  assert.deepEqual(names.slice(0, 2), ['일정 잡기', '팀 꾸리기'], '단계는 처음 일어난 때의 순서')
-  if (forks) assert.ok(names.includes('작업 나눠 맡기'))
-  assert.equal(f.first, f.steps[0].key)
-  assert.ok(f.edges.some((e) => e.from === f.steps[0].key && e.to === f.steps[1].key), '넘김이 있다')
-  assert.ok(f.steps.every((s) => PF.ROLES.includes(s.role) && s.n >= 1), '단계마다 역할 하나 · 사건 수')
-  assert.match(f.xml, /<bpmn:startEvent/)
-  assert.match(f.xml, /<bpmn:endEvent/)
-  assert.match(f.xml, /일정 잡기/)
-  assert.ok(f.xmlWide && f.xmlWide !== f.xml)
-  assert.equal(f.name, '교육 준비 진행')
-  assert.equal(done.body.canSave, true)
-  assert.equal(done.body.mine, true)
-  assert.equal(done.body.template, null)
-
-  const chips = await flowChips(tid)
-  assert.equal(chips.length, 1, '처음 찾았을 때 방에 한 번')
-  assert.match(chips[0].text, /^이 프로젝트의 진행 흐름을 찾았어요: 일정 잡기 → 팀 꾸리기/)
-  assert.equal(chips[0].projectFlowFound.steps, f.steps.length)
-  assert.ok(events.some((e) => e.type === 'projectFlow' && e.data.threadId === tid), '방에 projectFlow 소식')
-  assert.equal(await flowRows(tid), 1)
+  const r = await read(owner, tid)
+  assert.equal(r.body.state, 'found')
+  const names = r.body.steps.map((s) => [s.name, s.role])
+  assert.deepEqual(names.slice(0, 4), [['AI가 마일스톤을 채움', 'ai'], ['마일스톤 더함', 'owner'], ['마일스톤 바꿈', 'owner'], ['사람 초대', 'owner']])
+  assert.ok(names.some(([n, role]) => n === '교재 초안 작성' && role === 'ai'), '프로젝트 마이닝이 기록한 일이 단계로')
+  assert.ok(names.some(([n, role]) => n === '참여' && role === 'member'))
+  if (forks) assert.deepEqual(names.slice(-3), [['작업본 만듦', 'member'], ['병합 요청', 'member'], ['병합', 'owner']])
+  assert.equal(r.body.count, forks ? 13 : 10)
+  assert.equal(r.body.sources.work, 2)
+  assert.equal(r.body.canSend, true)
+  assert.equal(r.body.xml, undefined, '그림은 물을 때만')
+  const drawn = await call(owner, 'GET', `/threads/${tid}/flow?bpmn=1`)
+  for (const lane of ['AI', '주인', '참여자']) assert.match(drawn.body.xml, new RegExp(`<bpmn:lane id="[^"]+" name="${lane}"`))
+  assert.match(drawn.body.xmlWide, /교재 초안 작성/)
+  assert.equal(llmCalls.length, 0, '모델을 부르지 않는다')
+  assert.equal(await roomRows(tid), 0, '방에 저장하는 행이 없다')
 })
 
-test('PF-I-02 다시 찾기: refreshEvents 개 늘기 전에는 부르지 않음 · 늘면 다시(칩은 한 번) · 인계도 사건 · keepRows', { skip: !db && 'no database' }, async () => {
-  const p = await project('행사 준비')
-  const { owner, member, tid } = p
-  await grow(p)
-  await call(owner, 'GET', `/threads/${tid}/flow`)
-  await found(owner, tid)
-  const n0 = calls.length
-
-  await handover(tid, owner, member, '자료 검토')
-  await handover(tid, member, owner, '최종 확인')
-  const two = await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(two.body.state, 'found')
-  assert.equal(two.body.finding, false, '두 개 늘었을 뿐 — 다시 찾지 않는다')
-  assert.equal(two.body.sources.handover, 2, '인계(handover_events)도 사건')
-  assert.equal(calls.length, n0)
-
-  await milestone(tid, 'remove', '「예비일」을 뺐어요', owner)
-  const three = await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(three.body.state, 'found', '다시 찾는 동안에도 앞의 흐름을 보여 준다')
-  assert.equal(three.body.finding, true)
-  const done = await until(async () => { const r = await call(owner, 'GET', `/threads/${tid}/flow`); return !r.body.finding && r.body.flow.count === three.body.count ? r : null })
-  assert.ok(done)
-  assert.equal(calls.length, n0 + 1)
-  assert.ok(done.body.flow.steps.some((s) => s.name === '넘겨 맡기기'), '인계가 단계가 된다')
-  const handed = calls.at(-1).user
-  assert.ok(handed.includes('인계') && handed.includes('「자료 검토」'))
-  assert.equal((await flowChips(tid)).length, 1, '두 번째 찾기에는 칩을 다시 달지 않는다')
-  assert.equal(await flowRows(tid), 2)
-
-  // only keepRows flow rows stay
-  const t = (await q('select * from pro_threads where id=$1', [tid]))[0]
-  for (let i = 0; i < 6; i++) { await milestone(tid, 'add', `「추가 ${i}」을 더했어요`, owner); await milestone(tid, 'add', `「추가 ${i}b」을 더했어요`, owner); await milestone(tid, 'add', `「추가 ${i}c」을 더했어요`, owner); await PF.findOnce(t, await PF.eventsOf(t)) }
-  assert.equal(await flowRows(tid), PF.DEFAULTS.keepRows)
-})
-
-test('PF-I-03 누가: 함께하는 사람은 읽기만 · 모르는 사람 · 잘못된 번호 404 · 흐름 없으면 409 · 주인의 틀로 저장 · 다시 저장해도 하나 · 내 틀 목록', { skip: !db && 'no database' }, async () => {
+test('PF-I-02 일 이름은 회사 지도가 맞춘 이름 그대로 · 맞춘 적 없으면 기록된 이름 · 다른 회사의 같은 건 번호 행은 읽지 않음', { skip: !db && 'no database' }, async () => {
   const p = await project('워크숍 준비')
-  const { owner, member, tid } = p
-  const stranger = await person('모르는 다')
-
-  const none = await call(owner, 'POST', `/threads/${tid}/flow/template`, {})
-  assert.equal(none.status, 409)
-  assert.equal(none.body.code, 'no_flow')
-
-  await grow(p)
-  await call(owner, 'GET', `/threads/${tid}/flow`)
-  await found(owner, tid)
-
-  const seen = await call(member, 'GET', `/threads/${tid}/flow`)
-  assert.equal(seen.status, 200, '함께하는 사람도 흐름을 본다')
-  assert.equal(seen.body.state, 'found')
-  assert.equal(seen.body.canSave, false)
-  assert.equal(seen.body.mine, false)
-  const no = await call(member, 'POST', `/threads/${tid}/flow/template`, {})
-  assert.equal(no.status, 403)
-  assert.equal(no.body.code, 'not_owner')
-  assert.equal((await call(stranger, 'GET', `/threads/${tid}/flow`)).status, 404)
-  assert.equal((await call(stranger, 'POST', `/threads/${tid}/flow/template`, {})).status, 404)
-  assert.equal((await call(owner, 'GET', '/threads/not-a-room/flow')).status, 404)
-  const [chat] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'chat','그냥 대화') returning id`, [owner.id])
-  assert.equal((await call(owner, 'GET', `/threads/${chat.id}/flow`)).status, 404, '프로젝트가 아닌 대화')
-
-  const saved = await call(owner, 'POST', `/threads/${tid}/flow/template`, {})
-  assert.equal(saved.status, 200)
-  assert.equal(saved.body.template.name, '교육 준비 진행', '이름이 없으면 흐름의 이름')
-  const chips = await flowChips(tid)
-  assert.equal(chips.at(-1).projectFlowSaved.id, saved.body.template.id)
-  assert.match(chips.at(-1).text, /^이 흐름을 틀로 저장했어요: 교육 준비 진행/)
-  const after1 = await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(after1.body.template.id, saved.body.template.id)
-  assert.equal((await call(member, 'GET', `/threads/${tid}/flow`)).body.template.name, '교육 준비 진행', '함께하는 사람도 저장된 것을 본다')
-
-  const renamed = await call(owner, 'POST', `/threads/${tid}/flow/template`, { name: '  워크숍 준비 흐름  ' })
-  assert.equal(renamed.body.template.name, '워크숍 준비 흐름')
-  const tpl = await q(`select id from pro_messages where thread_id=$1 and kind='note' and content ? 'projectFlowTemplate'`, [tid])
-  assert.equal(tpl.length, 1, '프로젝트마다 틀 하나')
-
-  const mine = await call(owner, 'GET', '/project-flow/templates')
-  const it = mine.body.templates.find((x) => x.from.threadId === tid)
-  assert.ok(it)
-  assert.equal(it.name, '워크숍 준비 흐름')
-  assert.ok(it.steps.length >= 2 && it.steps.every((s) => s.name && s.role))
-  assert.equal((await call(member, 'GET', '/project-flow/templates')).body.templates.length, 0, '남의 프로젝트의 틀은 내 목록에 없다')
-})
-
-test('PF-I-04 실패: JSON 이 아니면 쉬었다가(그동안 열어도 묻지 않음 · rested) · 확신이 낮아도 흐름 없음', { skip: !db && 'no database' }, async () => {
-  const p = await project('세미나 준비')
   const { owner, tid } = p
   await grow(p)
-  const n0 = calls.length
-  script.raw = '흐름을 모르겠어요'
-  const r = await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(r.body.state, 'finding')
-  const rested = await until(async () => { const x = await call(owner, 'GET', `/threads/${tid}/flow`); return x.body.state === 'rested' ? x : null })
-  assert.ok(rested, '실패하면 rested')
-  assert.equal(rested.body.flow, null)
-  assert.equal(calls.length, n0 + 1)
-  await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(calls.length, n0 + 1, '쉬는 동안 다시 묻지 않는다')
-  assert.equal((await flowChips(tid)).length, 0)
-
-  // rested over; the model unsure (confidence under minConfidence): no flow either — and not asked again for the same events
-  script.raw = null
-  script.confidence = 0.2
-  PF._test.failedUntil.delete(tid)
-  await call(owner, 'GET', `/threads/${tid}/flow`)
-  await until(async () => (await call(owner, 'GET', `/threads/${tid}/flow`)).body.state === 'rested')
-  assert.equal(calls.length, n0 + 2)
-  assert.equal(await flowRows(tid), 0, '확신이 낮으면 저장하지 않는다')
-  assert.ok(!PF._test.failedUntil.has(tid), '답은 왔으니 쉬지 않고')
-  await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(calls.length, n0 + 2, '같은 사건으로는 다시 묻지 않는다')
-
-  // refreshEvents more events: asked again
-  script.confidence = 0.9
-  for (const x of ['가', '나', '다']) await milestone(tid, 'add', `「점검 ${x}」을 더했어요`, owner)
-  await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.ok(await found(owner, tid), '사건이 늘면 다시 찾는다')
-  assert.equal(calls.length, n0 + 3)
+  // the map has matched 「실습 자료 정리」 to the company's name 「교육 자료 정리」 (names.js — pro_onto_labels)
+  await q(`insert into pro_onto_labels (tenant_id, raw_hash, raw, task, how, act) values ($1,$2,$3,$4,'alias','deliver')`, [TENANT, hashOf('실습 자료 정리'), '실습 자료 정리', '교육 자료 정리'])
+  const other = `other-${crypto.randomBytes(3).toString('hex')}`
+  await q(`insert into tenants (id) values ($1) on conflict (id) do nothing`, [other])
+  try {
+    await work(tid, owner, '다른 회사의 일', { tenant: other })
+    const r = await read(owner, tid)
+    const names = r.body.steps.map((s) => s.name)
+    assert.ok(names.includes('교육 자료 정리'), names.join(' · '))
+    assert.ok(!names.includes('실습 자료 정리'))
+    assert.ok(names.includes('교재 초안 작성'), '맞춘 적 없는 이름은 그대로')
+    assert.ok(!names.includes('다른 회사의 일'))
+    assert.equal(llmCalls.length, 0)
+  } finally {
+    await q('delete from handover_events where tenant_id=$1', [other]).catch(() => {})
+    await q('delete from tenants where id=$1', [other]).catch(() => {})
+  }
 })
 
-test('PF-I-05 폴더 맡기기 원천 없이도 돎 · 붙이면 상태 이름으로만 · 모르는 상태 버림 · 원천 하나가 실패해도 나머지로', { skip: !db && 'no database' }, async () => {
-  assert.equal(PF._test.plugged.size, 0, '이 변경은 폴더 맡기기 원천을 스스로 붙이지 않는다')
+test('PF-I-03 누가: 함께하는 사람은 읽기만 · 모르는 사람 · 잘못된 번호 404 · 주인의 보내기는 이미 있는 sendByWords', { skip: !db && 'no database' }, async () => {
   const p = await project('교재 개편')
   const { owner, member, tid } = p
   await grow(p)
-  const t = (await q('select * from pro_threads where id=$1', [tid]))[0]
-  const plain = await PF.eventsOf(t)
-  assert.ok(!plain.some((e) => e.source === 'folder'))
-  assert.ok(PF.enough(plain), '폴더 원천 없이도 충분하다')
+  const stranger = await person('모르는 다')
+  const m = await read(member, tid)
+  assert.equal(m.status, 200)
+  assert.equal(m.body.state, 'found')
+  assert.equal(m.body.canSend, false)
+  assert.deepEqual(m.body.steps, (await read(owner, tid)).body.steps)
+  assert.equal((await read(stranger, tid)).status, 404)
+  assert.equal((await call(owner, 'GET', '/threads/not-a-uuid/flow')).status, 404)
 
-  const at = (h) => new Date(Date.now() - h * 3600_000).toISOString()
-  const off = PF.registerSource('folder', async ({ thread }) => {
+  const no = await call(member, 'POST', `/threads/${tid}/flow/send`, {})
+  assert.equal(no.status, 403)
+  assert.equal(no.body.code, 'not_owner')
+  assert.equal((await call(stranger, 'POST', `/threads/${tid}/flow/send`, {})).status, 404)
+
+  // the owner's 「프로세스 지도로 보내기」 is projectMining.js sendByWords: here the company map is not connected — it says so in the room
+  const before = Date.now()
+  const ok = await call(owner, 'POST', `/threads/${tid}/flow/send`, {})
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.ok, true)
+  const said = await q(`select content from pro_messages where thread_id=$1 and kind='text' and role='agent' and created_at >= $2`, [tid, new Date(before - 1000).toISOString()])
+  assert.equal(said.length, 1)
+  assert.match(said[0].content.text, /프로세스 지도가 연결되어 있지 않아/)
+  // and it still goes through the same function with a map: a fake send gets the owner and the room
+  const seen = []
+  const r = await PF.sendToMap({ id: owner.id }, tid, { send: async (u, a) => { seen.push([u.id, a.threadId, a.own]); return { id: 'm1' } } })
+  assert.deepEqual(r, { ok: true, message: 'm1' })
+  assert.deepEqual(seen, [[owner.id, tid, true]])
+})
+
+test('PF-I-04 폴더 맡기기 원천 없이도 · 붙이면 상태 이름으로만 · 모르는 상태 버림 · 원천 하나가 실패해도 · 폴더 인계도 사건', { skip: !db && 'no database' }, async () => {
+  const p = await project('현장 실습')
+  const { owner, member, tid } = p
+  await grow(p)
+  await handover(tid, owner, member, '실습 자료 검토')
+  const plain = await read(owner, tid)
+  assert.equal(plain.body.state, 'found')
+  assert.equal(plain.body.sources.folder, undefined)
+  assert.equal(plain.body.sources.handover, 1)
+  assert.ok(plain.body.steps.some((s) => s.name === '인계' && s.role === 'owner'))
+
+  const [later, last] = [tick(), tick()]
+  const off = PF.registerSource('folder', ({ thread }) => {
     assert.equal(thread.id, tid)
-    return [
-      { state: '맡김', at: at(3), actor: { id: owner.id, name: owner.name }, to: { id: member.id }, subject: '교재 폴더' },
-      { state: '받음', at: at(2.5), actor: { id: member.id } },
-      { state: '반영', at: at(2), actor: { id: owner.id }, subject: '교재 폴더' },
-      { state: '되돌림', at: at(1.5), actor: { id: owner.id } },
-      { state: 'approved-maybe', at: at(1), actor: { id: owner.id } },
-      { state: '맡김', at: 'not a time' },
-    ]
+    return [{ state: '맡김', at: later, actor: owner.id }, { state: '반영', at: last, actor: owner.id }, { state: 'merged', at: later }]
   })
   try {
-    const evs = await PF.eventsOf(t)
-    const fold = evs.filter((e) => e.source === 'folder')
-    assert.deepEqual(fold.map((e) => e.state), ['handed', 'accepted', 'applied', 'reverted'], '상태 이름만 받고, 모르는 상태 · 때 없는 사건은 버린다')
-    assert.deepEqual(fold.map((e) => e.role), ['owner', 'member', 'owner', 'owner'])
-    await call(owner, 'GET', `/threads/${tid}/flow`)
-    const done = await found(owner, tid)
-    assert.ok(done.body.sources.folder === 4)
-    const read = calls.at(-1).user
-    assert.ok(read.includes('폴더 맡김') && read.includes('맡긴 폴더 반영'))
-    assert.ok(!read.includes(owner.name))
+    const r = await read(member, tid)
+    assert.equal(r.body.sources.folder, 2)
+    assert.deepEqual(r.body.steps.slice(-2).map((s) => s.name), ['폴더 맡김', '맡긴 폴더 반영'])
   } finally { off() }
-  assert.equal(PF._test.plugged.size, 0, '떼면 없어진다')
-  assert.throws(() => PF.registerSource('mail', () => []), /unknown source/)
 
-  // a source that fails is left out; the rest still count
-  const off2 = PF.registerSource('folder', async () => { throw new Error('폴더 원천 고장') })
+  const off2 = PF.registerSource('folder', () => { throw new Error('not ready') })
   try {
-    const evs = await PF.eventsOf(t)
-    assert.ok(evs.length >= 6 && !evs.some((e) => e.source === 'folder'))
+    const r = await read(owner, tid)
+    assert.equal(r.body.state, 'found')
+    assert.equal(r.body.count, plain.body.count)
   } finally { off2() }
 })
 
-test('PF-I-06 턴 뒤 살펴보기: 모자라면 부르지 않음 · 모이면 찾음 · checkSeconds 안에는 다시 보지 않음', { skip: !db && 'no database' }, async () => {
-  const p = await project('교육 운영')
-  const { owner, tid } = p
-  const n0 = calls.length
-  assert.equal(await PF.checkSoon({ threadId: tid }), null, '사건이 모자라면 찾지 않는다')
-  await grow(p)
-  assert.equal(await PF.checkSoon({ threadId: tid }), null, 'checkSeconds 안에는 다시 보지 않는다')
-  PF._test.looked.delete(tid)
-  const saved = await PF.checkSoon({ threadId: tid })
-  assert.ok(saved?.flow?.steps?.length >= 2)
-  assert.equal(calls.length, n0 + 1)
-  assert.equal((await flowChips(tid)).length, 1)
-  assert.equal(await PF.checkSoon({ threadId: 'nope' }), null)
-  const got = await call(owner, 'GET', `/threads/${tid}/flow`)
-  assert.equal(got.body.state, 'found')
-  assert.equal(got.body.finding, false)
-})
-
-test('PF-I-07 이름은 모델에 가지 않음 · 내보낸 사람은 주인의 일 · 영어를 쓰는 함께하는 사람이 열어도 주인의 말로', { skip: !db && 'no database' }, async () => {
-  const owner = await person('정하윤')
-  const member = await person('서하린')
-  const gone = await person('윤지후')
-  const tid = await room(owner, '사내 교육 준비')
-  await milestone(tid, 'fill', 'AI가 마일스톤 두 개를 채웠어요')
-  await invited(tid, owner, [member.id, gone.id])
-  await joined(tid, owner, member)
-  await milestone(tid, 'add', `${member.name} 님이 마일스톤을 더했어요: 실습 자료 마감`, member)
-  await put(tid, 'system', 'divider', { text: '내보냄', members: { event: 'removed', id: gone.id, by: owner.id } })
-  if (forks) await fork(tid, member, `${member.name}의 작업본`, { requested: true, merged: owner })
-  else for (const x of ['가', '나', '다']) await milestone(tid, 'add', `${member.name} 님이 「${x}」을 더했어요`, member)
-  const english = await q(`update pro_profile set lang='en' where user_id=$1`, [member.id]).then(() => true, () => false)
-
-  const r = await call(member, 'GET', `/threads/${tid}/flow`)
-  assert.equal(r.status, 200)
-  assert.equal(r.body.state, 'finding', '함께하는 사람이 열어도 찾는다')
-  const done = await found(member, tid)
-  assert.ok(done)
-  const read = calls.at(-1).user
-  for (const x of [owner.name, member.name, gone.name, member.email]) assert.ok(!read.includes(x), `모델에 ${x} 가 가지 않는다:\n${read}`)
-  assert.ok(read.includes('참여자 님이 마일스톤을 더했어요'), read)
-  if (forks) assert.ok(read.includes('「참여자의 작업본」'), read)
-  const t = (await q('select * from pro_threads where id=$1', [tid]))[0]
-  const out = (await PF.eventsOf(t)).find((e) => e.source === 'member' && e.state === 'left')
-  assert.equal(out.role, 'owner', '내보낸 것은 주인의 일')
-  if (english) {
-    assert.match(read, /^e1 · .* · (AI|주인|참여자) · /m, '사건 줄은 주인의 말(한국어)로')
-    const [chip] = await flowChips(tid)
-    assert.match(chip.text, /^이 프로젝트의 진행 흐름을 찾았어요: /)
-    assert.match(done.body.flow.xml, /주인|참여자/)
-  }
+test('PF-I-05 참여 기록: 나간 사람은 그 사람의 일 · 내보낸 것은 주인의 일 · 지난 마일스톤 날짜는 일정', { skip: !db && 'no database' }, async () => {
+  const p = await project('교재 번역')
+  const { owner, member, tid } = p
+  const third = await person('참여 다')
+  const fourth = await person('참여 라')
+  await invite(tid, owner, member)
+  await answer(tid, member, 'joined')
+  await answer(tid, member, 'left')
+  await invite(tid, owner, third)
+  await answer(tid, third, 'joined')
+  await answer(tid, third, 'removed')
+  await invite(tid, owner, fourth)
+  await answer(tid, fourth, 'joined')
+  await answer(tid, fourth, 'removed', { why: 'team' })
+  // (a day that passed after the project began: the project is ten days old here)
+  await q(`update pro_threads set created_at = now() - interval '10 days' where id=$1`, [tid])
+  const yesterday = new Date(Date.now() - 2 * 24 * 3600_000).toISOString().slice(0, 10)
+  await milestone(tid, 'change', 'person', [{ id: 'i1', title: '교재 1차', date: yesterday, kind: 'deadline' }])
+  const r = await read(owner, tid)
+  assert.equal(r.body.state, 'found')
+  // (one left on their own — theirs; one was taken out — the owner's; one off the team — their own)
+  const [t] = await q('select * from pro_threads where id=$1', [tid])
+  const evs = await PF.eventsOf(t)
+  assert.deepEqual(evs.filter((e) => e.task === '나감').map((e) => e.role), ['member', 'owner', 'member'])
+  assert.equal(evs.filter((e) => e.task === '참여').length, 3, '나간 사람의 참여도 남는다')
+  // (no work by the agent here: nothing for 「프로세스 지도로 보내기」 to send — the owner is not offered it)
+  assert.equal(r.body.canSend, false)
+  assert.ok(r.body.steps.some((s) => s.name === '마일스톤 날짜가 지남' && s.role === 'schedule'))
 })

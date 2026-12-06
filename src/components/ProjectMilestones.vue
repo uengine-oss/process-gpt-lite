@@ -129,8 +129,7 @@ async function undoRemove() {
 // box opens for it and this section mounts after the press: a press of the last few seconds counts)
 const lit = ref(false)
 watch(() => app.milestonesFocus, async (f) => {
-  // (「흐름 보기」 asks for the panel too — part 'flow': the flow below brings itself into view, ProjectFlow.vue)
-  if (!f || f.part || f.threadId !== id.value || Date.now() - (f.at || 0) > 3000) return
+  if (!f || f.threadId !== id.value || Date.now() - (f.at || 0) > 3000) return
   open.value = true
   await nextTick()
   setTimeout(() => {

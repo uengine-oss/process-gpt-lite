@@ -1,114 +1,130 @@
-# ADR: 프로젝트의 사건에서 진행 흐름을 찾아 패널에 미리 보여 준다 — 원천은 어댑터로 모으고, 단계는 모델이 묶고, 순서는 기존 마이닝 코드로 정한다
+# ADR: 기존 프로젝트 마이닝을 프로젝트 카드에서 미리 본다 — 새로 만드는 것은 어댑터와 카드의 칸 하나
 
-- 상태: 제안 · 2026-12-07
-- 결정 기록: D-1207-23(찾는 기준 · 위치) · D-1207-24(틀로 저장하는 첫 버전) — 위임 판단, process-gpt `docs/decisions/2026-12.md`
-- 스펙: `openspec/specs/project-room` 「프로젝트에서 찾아낸 흐름 — 사건에서 진행 단계를 찾아 프로젝트 패널에 미리 보여 준다」 · 「찾아낸 흐름을 틀로 저장한다 — 주인만, 프로젝트마다 하나」(이 변경의 ADDED 델타)
+- 상태: 제안 · 2026-12-07(같은 날 피드백을 받아 범위를 줄여 다시 작성)
+- 결정 기록: D-1207-23(표시 기준 · 위치) · D-1207-24(「틀」은 기존 「프로세스 지도로 보내기」로) — 위임 판단, process-gpt `docs/decisions/2026-12.md`
+- 스펙: `openspec/specs/project-room` 「프로젝트에서 찾아낸 흐름 — 이미 있는 프로젝트 마이닝과 프로젝트 사건을 패널에 미리 보여 준다」 · 「찾아낸 흐름을 이미 있는 「프로세스 지도로 보내기」로 넘긴다 — 주인만」(이 변경의 ADDED 델타)
 - 설계 노트: 이 문서(별도 `docs/` 노트 없음)
 - PR: uengine-oss/process-gpt-lite (브랜치 `feat/project-process-preview`, 초안)
 - 작업 보드: change `project-process-preview`
 
 ## Context
 
-- 12-07 휴대폰 녹화(1:55~2:35)에서 사용자가 한 말:
-  - 「여기서 식별된 프로세스를 미리 좀 볼 수 있어도 좋고」
-  - 「마이닝된 프로세스가 발견이 된다 같은 게 어딘가 나올 수 있겠지」
-  - 「이 프로젝트 원칙과 이러한 주요 일정들이 어떻게 이제 맞물리고 핸드오버 한 그 관계가 여기에서 이제 식별이 돼서 … 이 프로젝트를 관리하는 어떤 하나의 틀처럼 프로세스로 잡힐 수 있다」
-- Lite에는 회사 프로세스 지도, 메일 마이닝, 지도 건의 BPMN이 이미 있다. 하지만 한 프로젝트 안에서 일이 흘러간 모습은 어디에도 보이지 않는다.
-- 프로젝트 방에는 이미 사건이 쌓이고 있다.
-  - 마일스톤 칩(`content.milestoneChange`, 12-06).
-  - 사람 구분선(`content.members`, 077).
-  - 작업본 기록 `pro_project_forks`(078)와 「돌려보내기」 칩.
-  - 프로젝트 폴더 변형의 「인계하기」 기록(`handover_events`, `source chat_handover`).
-- 폴더 맡기기(`project-folder-view-handover`)는 사용자 피드백을 바탕으로 방식을 다시 정하는 중이다. 범위를 sparse로 할지, 전체 작업본에 범위 병합을 적용할지는 아직 정해지지 않았다. 이 변경에서는 해당 사건의 형식이 확정되었다고 보지 않는다.
+- 2026-12-07 휴대폰 녹화(1:55~2:35)에서 사용자는 다음과 같이 말했다: 「여기서 식별된 프로세스를 미리 좀 볼 수 있어도 좋고 … 마이닝된 프로세스가 발견이 된다 같은 게 어딘가 나올 수 있겠지 … 이 프로젝트를 관리하는 어떤 하나의 틀처럼 프로세스로 잡힐 수 있다」.
+- 첫 버전에서는 이 말을 새 기능으로 구현했다. 사건 수집, 새 스킬을 통한 모델의 단계 묶기, 방 메시지 행에 흐름 저장, 방의 알림 칩, 「틀로 저장」을 모두 새로 넣었다.
+- 같은 날 피드백(proposal 「피드백(12-07)」): 「기존에 존재하던 마이닝 기능과 추가될 부분을 명확히 해야함. 거의 추가될게 없어야 맞음」.
+- 조사해 보니 프로젝트 마이닝 기능은 이미 있었다(change `project-to-map`, 2026-12-04 보관).
+  - 프로젝트에서 에이전트가 완료한 단계는 `handover_events`에 하나의 건(`project:<방 id>`)에 속한 사건으로 쌓인다.
+  - 회사 지도는 이미 그 사건을 「프로젝트에서」 띠로 집계한다.
+  - 프로젝트에서 「프로세스 지도로 보내」라고 하면 지도에 「제안」 프로세스가 생기고, 관리자가 채택하면 정식 프로세스가 된다.
+- 따라서 이 change에서는 다음 두 가지만 한다.
+  - 기존 프로젝트 마이닝의 건을 프로젝트 카드에서 미리 보여 준다. 이때 마일스톤 · 참여 · 포크 · 인계도 같은 입력 형식으로 함께 넣는다.
+  - 「틀」로 남기는 방법은 단추 하나로 기존 「프로세스 지도로 보내기」에 연결한다.
+
+## 기존 마이닝 기능 · 이번에 추가하는 것
+
+「이번 change에서 하는 일」은 **그대로 씀**(기존 기능을 그대로 호출하거나 읽음) · **연결만**(기존 기능에 경로 · 단추만 연결) · **새로 만듦** · **쓰지 않음** 가운데 하나다.
+
+| 항목 | 기존 위치(파일 · 함수 · 스펙) | 이번 change에서 하는 일 |
+|---|---|---|
+| **사건 수집** — 프로젝트에서 에이전트가 한 일 | `server/lib/projectMining.js` `recordTurn` · `writeEvents` → `handover_events`(건 `project:<방 id>`, `caseOfProject`). 스펙 `handover-recording` 「프로젝트에서 한 일도 단계로 남긴다」 | **그대로 씀** — 해당 건의 행을 읽기만 한다 |
+| 사건 수집 — 마일스톤 | `server/lib/projectMilestones.js` `historyOf`(변경 기록) · `rowOf`(현재 목록). 스펙 `project-room` 마일스톤 | **그대로 씀** — 어댑터가 읽는다 |
+| 사건 수집 — 참여 | `server/lib/projectMembers.js` `roomLine`(방의 사람 구분선 `content.members`) · `pro_project_members`(077) | **그대로 씀** — 어댑터가 구분선을 읽는다 |
+| 사건 수집 — 포크 · 병합 | `server/lib/projectForks.js` · `pro_project_forks`(078) | **그대로 씀** — 어댑터가 읽는다(078이 없으면 빈 원천으로 처리) |
+| 사건 수집 — 프로젝트 폴더의 인계 | `server/lib/folders/handover.js` → `handover_events`(`chat_handover`). 스펙 `handover-recording` | **그대로 씀** — 어댑터가 읽는다 |
+| 사건 수집 — 폴더 맡기기 | `project-folder-view-handover`(방식을 다시 정하는 중) | **새로 만듦** — 연결할 자리(`registerSource('folder', …)`)만 마련한다. 상태 이름 「맡김 · 받음 · 돌려줌 · 반영 · 되돌림」만 받는다 |
+| 프로젝트 사건 → 마이닝 입력 형식 | 없음. 회사 지도의 `server/lib/ontology/build.js` `loadEvents`는 `handover_events` · 메일 기록만 읽는다 | **새로 만듦** — 어댑터 `eventsOf` · `eventsFrom`: `{ case, task, at, role, source }` |
+| 일 이름 맞추기 | `server/lib/ontology/names.js` `resolveLabels` · `hashOf`, 캐시 `pro_onto_labels` | **그대로 씀** — 이미 맞춘 이름만 같은 해시로 읽는다(모델 호출 없음). 맞춘 적이 없으면 기록된 단계 이름을 그대로 사용 |
+| **흐름 찾기(마이닝)** — 사건 → 건 → 그래프 | `server/lib/ontology/stats.js` `toCases` · `graphOf` | **그대로 씀** |
+| 흐름 찾기 — 여러 건을 한 건으로 묶기 | `server/lib/ontology/streams.js`(`caseCatalog` · `linkCases`). 스펙 `mail-mining-correlation` | **쓰지 않음** — 프로젝트는 처음부터 한 건이다(`caseCatalog`도 프로젝트 행을 제외한다) |
+| 흐름 찾기 — 단계를 묶고 이름을 짓는 모델 | 회사 지도 `names.js`(`name-labels.md`), 지도로 보낼 때 `server/lib/ontology/editmap.js` `planEdit` | **쓰지 않음** — 첫 버전의 새 스킬 `project-flow`를 삭제했다. 모델은 지도로 보낼 때 기존 `planEdit`만 호출한다 |
+| **지도와 BPMN 보기** — 그림 생성 | `server/lib/ontology/casebpmn.js` `caseBpmn`(지도 건 화면 `GET /ontology/cases/:id/flow`와 같은 생성기) | **그대로 씀** — 그래프를 해당 생성기가 읽는 뷰 형식(`{ proc, tasks, edges }`)으로 전달하는 몇 줄만 추가 |
+| BPMN 표시 화면 | `src/components/BpmnView.vue`(「크게 보기」 포함) | **그대로 씀** |
+| 회사 지도 화면 · 「새로 발견」 | `src/components/ontology/*`, `server/lib/ontology/fresh.js`. 스펙 `mining-suggestion` 「새로 찾은 프로세스는 「새로 발견」으로 보인다」 | **그대로 씀** — 지도로 보낸 뒤 그곳에서 본다 |
+| 병목 · VSM · CPM · what-if | `server/lib/improve/*`, `server/lib/ontology/flowload.js` `flowView` · `whatIfView`. 스펙 `process-map-formal` | **쓰지 않음** — 한 건의 흐름이므로 통계가 의미 없다. 지도로 보낸 뒤 지도에서 본다 |
+| **알림** — 지도로 보냈음을 알리는 카드 | `sendByWords`가 남기는 `onto-edit` 카드(`src/components/ontology/OntoEditCard.vue`) | **그대로 씀** — 첫 버전의 「흐름을 찾았어요」 · 「틀로 저장했어요」 칩을 삭제했다 |
+| 알림 — 관리자에게 「반복되는 흐름을 찾았어요」 | `server/lib/mining/service.js` `notifyAdmins` | **쓰지 않음** — 회사 메일 마이닝의 알림이다 |
+| **틀로 저장** — 프로젝트의 일을 회사 프로세스로 전환 | `projectMining.js` `sendByWords` → `editmap.js` `proposeNew`(「제안」) → 채택 `POST /ontology/processes/status`. 스펙 `mining-suggestion` 「프로젝트에서 말로 프로세스 지도에 보낸다」 · `process-map-formal` | **연결만** — 패널 단추 「프로세스 지도로 보내기」 → 경로 `POST /threads/:id/flow/send` → 같은 함수. 첫 버전의 `projectFlowTemplate` 행 · 틀 목록 API를 삭제했다 |
+| 템플릿 폴더로 새 프로젝트 시작 | `server/lib/folders/templates.js` `startProject`, `POST /folders/:slug/start-project` | **쓰지 않음** — 지도 프로세스의 레인이 템플릿 폴더를 정하는 경로가 이미 있다 |
+| 프로젝트 카드의 칸 | `src/components/ArtifactList.vue` · `ArtifactStack.vue`(마일스톤 · 사람 칸) | **새로 만듦** — `src/components/ProjectFlow.vue` 한 칸(마일스톤 아래, 사람 위) |
+| 읽기 경로 | — | **새로 만듦** — `GET /threads/:id/flow[?bpmn=1]`(주인과 함께하는 사람: `projectMembers.js` `projectFor`) |
+| 저장 | — | **없음** — 읽을 때마다 집계한다. 테이블 · 메시지 행 · SQL이 없다 |
+
+### 삭제한 코드(첫 버전에서)
+
+- 스킬 `skills/project-flow/`(SKILL.md · rules.json · prompts/steps.md · steps-en.md, 82줄): 모델이 단계를 묶고 이름을 짓던 프롬프트.
+- `server/lib/projectFlow.js`에서 삭제한 것(440줄 → 223줄):
+  - 모델 호출과 응답 확인: `discover` · `stepsFromModel` · `eventLine` · `maskNames`.
+  - 흐름 저장: 방 메시지 행 `content.projectFlow`(`saveFlow` · `flowRow` · `keepRows`).
+  - 탐색 중 · 대기 중 상태: `finding` · `failedUntil` · `declined` · `looked` · `findOnce` · `checkSoon`, 그리고 `server/lib/agent.js`의 턴 이후 호출.
+  - 알림 칩: `announceOnce`, `src/components/Message.vue`의 흐름 칩과 「흐름 보기」, `src/stores/app.js`의 `showProjectFlow`, `src/components/ProjectMilestones.vue`의 초점 분기.
+  - 「틀로 저장」: `saveTemplate` · `templatesOf`, 경로 `POST /threads/:id/flow/template` · `GET /project-flow/templates`.
+  - 자체 BPMN 모델 생성 `bpmnOf`(현재는 `caseBpmn`).
+  - 실시간 알림 `projectFlow`(`src/api.js`의 이벤트 종류, `app.js`의 `flowTick`).
+- 영어 사전의 칩 · 탐색 중 · 틀 관련 문구 7개.
+
+### 남긴 새 코드
+
+| 파일 | 줄 수 | 내용 |
+|---|---|---|
+| `server/lib/projectFlow.js` | 223 | 어댑터(원천 6가지 → 마이닝 입력 형식), 기존 집계 · 그림 기능을 호출하는 `flowOf`, 읽기 `readFor`, 보내기 연결 `sendToMap` |
+| `server/routes/projectFlow.js` | 16 | 경로 두 개 |
+| `src/components/ProjectFlow.vue` | 124 | 카드의 칸(단계 · 「흐름도」 · 「프로세스 지도로 보내기」) |
+| `server/index.js` · `src/stores/app.js` · `ArtifactList.vue` · `ArtifactStack.vue` | 3 · 4 · 3 · 3 | 경로 연결 · 읽기 / 보내기 호출 · 칸 배치 |
+| `src/i18n/ko-en.json` | 15 | 칸의 영어 문구 |
+
+새 테이블 · 새 엔진 · 새 BPMN 그리기 기능 · 새 스킬 · 새 모델 호출은 없다.
 
 ## Goals / Non-Goals
 
-**Goals:**
-- 이미 쌓인 사건(마일스톤 · 참여 · 포크 · 인계)만으로 흐름을 찾아 프로젝트 패널에 보여 준다.
-- 폴더 맡기기 원천은 나중에 연결한다. 연결할 때는 상태 이름 수준(「맡김 · 받음 · 돌려줌 · 반영 · 되돌림」)으로만 받는다.
-- 「같은 단계인가」 · 「단계 이름」은 모델이 판단한다. 낱말 규칙은 쓰지 않는다.
-- 순서와 넘김, 그림은 회사 지도와 같은 마이닝 코드(`lib/ontology/stats.js`, `lib/ontology/casebpmn.js`)로 만든다.
-- 처음 찾았을 때 방에 한 번 알린다.
-- 주인이 「틀로 저장」을 할 수 있다(첫 버전은 저장까지).
-- SQL 없이 일반 Lite 배포에 포함한다.
+**Goals**
+- 이미 쌓이는 프로젝트 마이닝의 건과 프로젝트 사건(마일스톤 · 참여 · 포크 · 인계 · 폴더 맡기기)을 같은 입력 형식으로 모아, 회사 지도의 집계와 그림 기능으로 프로젝트 카드에 미리 보여 준다.
+- 주인이 해당 흐름을 기존 「프로세스 지도로 보내기」로 회사 지도에 넘길 수 있게 한다.
+- 폴더 맡기기 원천이 없어도 동작하고, 형식이 정해지면 상태 이름 다섯 개만으로 연결되게 한다.
 
-**Non-Goals:**
-- 폴더 맡기기 기능과 해당 사건 기록(→ `project-folder-view-handover`).
-- 저장한 틀로 새 프로젝트를 시작하거나 회사 지도 후보로 올리는 일(다음 변경).
-- 회사 전체 지도의 병합 규칙 변경.
-- 프로젝트 원칙(`projectNote`)을 사건으로 집계하기. 원칙은 모델에 프로젝트의 목적으로만 전달한다.
+**Non-Goals**
+- 새 마이닝 엔진 · 새 저장소 · 새 알림.
+- 프로젝트 사건을 회사 지도의 사건 기록(`handover_events`)에 새로 쓰는 일. 지도는 지금처럼 에이전트가 한 일만 집계한다.
+- 저장한 틀로 새 프로젝트를 시작하는 일(기존 템플릿 폴더 · 지도 레인의 역할).
+- 폴더 맡기기 기능 자체(`project-folder-view-handover`).
 
 ## Decisions
 
-### 1. 원천마다 어댑터 하나 — 같은 형식으로 모으고, 폴더 맡기기는 연결할 자리만 둔다
+### 1. 마이닝 사건은 기존 건 `project:<방 id>`에서 읽고, 나머지 프로젝트 사건은 어댑터로 같은 형식으로 변환한다
 
-`lib/projectFlow.js`는 원천마다 읽기 함수를 하나씩 두고, 모든 사건을 같은 형식 `{ source, state, at, actor?, to?, subject? }`로 바꾼다. 원천과 상태는 다음과 같다.
+- 에이전트가 프로젝트에서 완료한 단계는 `projectMining.js`가 이미 기록한다. 이 change에서는 해당 행을 `caseOfProject(방 id)`로 읽기만 한다. 역할은 AI다.
+- 그 밖의 원천은 원천별 어댑터 하나가 `{ state, at, actor }` 형식으로 읽고, `eventsFrom`이 마이닝 입력 형식인 `{ case, task, at, role, source }`로 바꾼다. `task`는 상태 이름(「사람 초대」 · 「병합」 등)이다.
+  - 마일스톤: `historyOf`의 변경 기록(fill · update는 AI, add · say · remove는 주인)과 현재 목록에서 프로젝트 시작 이후 날짜가 지난 항목(일정).
+  - 참여: 방의 사람 구분선. 초대는 초대한 사람, 참여 · 나감은 해당 사람, 내보냄은 주인, 팀에서 빠짐은 해당 사람의 일이다. `pro_project_members`는 마지막 상태만 남기므로(나가면 수락 시각을 덮어씀) 사용하지 않았다.
+  - 포크: `pro_project_forks`의 생성 · 병합 요청 · 병합 · 폐기.
+  - 인계: 프로젝트 폴더(`pro_folders.settings.project`)를 가리키는 `chat_handover` 행.
+  - 폴더 맡기기: `registerSource('folder', read)`로 연결할 자리만 있다. 상태 이름 다섯 개(또는 해당 영어 키) 이외의 값은 버린다.
+- 원천 하나가 실패하거나 목록이 아닌 값을 반환하면 해당 원천만 비우고 나머지로 집계한다.
+- 이 사건들은 미리 보기에만 사용하고 어디에도 기록하지 않는다.
 
-| 원천 | 읽는 곳 | 상태 |
-| --- | --- | --- |
-| milestone | 방의 마일스톤 칩 · 현재 목록에서 날짜가 지난 항목 | filled · added · changed · removed · passed |
-| member | 방의 사람 구분선 | invited · joined · left |
-| fork | `pro_project_forks`(없으면 빈 원천) · 「돌려보내기」 칩 | made · requested · returned · merged · discarded |
-| handover | 프로젝트 폴더(`settings.project`)를 가리키는 `handover_events` | handed · finished |
-| folder | `registerSource('folder', read)`로 연결하는 원천 | 「맡김 · 받음 · 돌려줌 · 반영 · 되돌림」(또는 영어 키) |
+### 2. 표시 기준 — 사건 6개 이상 · 원천 2가지 이상(위임 판단 D-1207-23, 피드백 이후 수정)
 
-- 이 파일은 폴더 맡기기를 직접 읽지 않는다. 해당 변경에서 `registerSource('folder', ({ thread }) => [...])`로 원천을 연결한다. 이 파일은 사건의 `state`를 다섯 상태 이름 중 하나로만 받고, 알 수 없는 상태나 시각이 없는 사건은 버린다. 따라서 해당 기능이 sparse를 쓰든 전체 작업본 + 범위 병합을 쓰든, 상태 이름만 맞추면 이 파일은 바뀌지 않는다.
-- 원천 하나가 실패하면(테이블 없음 또는 읽기 오류) 해당 원천만 비우고 나머지 원천으로 찾는다.
-- 사람 이름은 모델에 보내지 않는다. 행위자는 역할로 바꾼다: 프로젝트 주인이면 주인, 그 밖의 사람이면 참여자, 사람이 없으면 AI, 날짜가 지난 일이면 일정.
-- 대상 글에도 이름이 들어갈 수 있다(함께하는 사람이 수정한 칩 「○○ 님이 …」, 기본 이름을 쓰는 포크 「○○의 작업본」). 서버가 아는 이 프로젝트 사람들의 이름(주인 · 함께하는 사람의 프로필 이름, 사건의 행위자 이름)을 대상 글에서 그대로 찾아 역할로 바꾼 뒤 보낸다(`maskNames`, 두 글자 이상인 이름만). 뜻을 판단하는 규칙이 아니라 이미 아는 이름을 그대로 치환하는 것이다.
-- 원천 쿼리는 현재 회사(`config.tenantId`)의 행만 읽는다. 같은 사람이 두 회사에서 같은 방을 쓰더라도 다른 회사의 포크 · 인계가 섞이지 않도록 하기 위해서다.
+- 사건이 너무 적거나 원천이 한 가지뿐이면(예: 마일스톤만) 단계 간 전환이 없어 흐름처럼 보이지 않는다. 이때는 「사건이 N개 더 쌓이면 흐름을 보여 드려요」라고 안내한다.
+- 첫 버전의 「사건 3개가 늘 때마다 다시 찾기」 · 10분 대기는 모델 비용 때문이었다. 모델을 호출하지 않으므로 삭제했다. 읽을 때마다 집계한다.
+- 최근 사건 120개(`MAX_EVENTS`)만 집계한다. 그림(XML)은 「흐름도」를 펼칠 때만 보낸다(`?bpmn=1`).
 
-**선택하지 않은 안:**
-- 모든 기능이 새 사건 테이블(`pro_project_events`)에 기록하도록 하기 — 운영 SQL이 필요하다. 각 기능의 기록 위치를 수정해야 하고, 이미 쌓인 사건도 다시 채워야 한다. 원천은 이미 모두 남아 있다.
-- 폴더 맡기기 사건의 형식을 지금 정해 `handover_events`에서 읽기 — 해당 기능은 아직 재설계 중이다(조정자 지시).
+### 3. 집계와 그림은 회사 지도 기능을 그대로 사용
 
-### 2. 언제 찾나 — 사건 6개 이상 · 원천 2가지 이상, 이후에는 사건이 3개 늘 때마다(위임 판단 D-1207-23)
+- `toCases` → `graphOf`: 연속된 같은 일은 한 단계가 되고, 단계의 역할은 해당 단계에서 가장 많이 나온 역할이다. 단계는 프로젝트에서 처음 나타난 순서로 표시된다.
+- 그림은 지도 건 화면의 `caseBpmn`이 만든다. 그래프를 지도 프로세스의 뷰 형식(`tasks`의 역할 = 레인, `edges`의 비율 = 갈림길)으로 넘길 뿐이다. 반복된 부분(예: 병합 요청이 두 번)은 갈림길로 그려진다. 시작은 「프로젝트 시작」이다.
+- 마이닝의 끝 표시(`__end__`)와 이름이 같은 단계는 버린다. 그림이 그곳에서 끝나 버리기 때문이다.
 
-- 사건이 너무 적으면 흐름이라고 부를 만한 것이 없다. 원천이 하나뿐이면(예: 마일스톤만) 「넘김」이 없어 지도처럼 보이지 않는다. 그래서 「6개 이상 · 2가지 이상」으로 정했다.
-- 찾은 뒤에는 사건이 3개 늘 때마다 다시 찾는다. 대화 한 턴마다 모델을 호출하지 않기 위해서다.
-- 찾는 시점은 두 가지다. 하나는 패널이 흐름을 읽을 때(`GET /threads/:id/flow`)이고, 다른 하나는 프로젝트 방의 턴이 끝난 뒤(`lib/agent.js` → `checkSoon`, 방마다 60초에 한 번만 확인)다. 둘 다 백그라운드에서 실행하며, 한 방에서는 한 번에 하나만 실행한다.
-- 모델 호출이 실패하면(오류 · 잘린 답) 10분 동안 해당 방에서 다시 묻지 않는다. 모델이 답했지만 흐름을 찾지 못했다면(낮은 확신 · 부족한 단계 · 형식 불일치) 시간이 지나도 같은 사건으로는 다시 묻지 않고, 이후 사건이 3개 늘면 다시 묻는다.
-- 사건은 최근 120개(`maxEvents`)만 모델에 보낸다. 다시 찾을지는 전체 사건 수와 흐름이 읽은 마지막 사건(`upTo`) 이후에 새로 생긴 사건 수로 판단한다. 따라서 사건이 120개를 넘은 프로젝트에서도 계속 다시 찾는다.
-- 함께하는 사람이 패널을 열어도 찾는다. 다만 칩 · 단계 이름 · 그림의 레인은 프로젝트에 속하므로 주인의 언어로 만든다(`withLang(langOf(주인))`).
-- 이 수치는 모두 스킬 `project-flow`의 `rules.json`(`minEvents` · `minSources` · `refreshEvents` · `checkSeconds` · `failMinutes`)에 있다. 회사가 바꿀 수 있다.
+### 4. 위치는 「마일스톤」 아래, 「사람」 위(위임 판단 D-1207-23)
 
-**선택하지 않은 안:** 사람이 「흐름 찾기」를 누를 때만 찾기 — 「발견이 된다 같은 게 어딘가 나올 수 있겠지」는 저절로 나타나기를 바라는 말이다.
+- 일정을 본 다음 그 일정이 실제로 어떻게 진행됐는지 보고, 그다음 누가 함께하는지 본다.
+- PC에서는 오른쪽 열의 목록(`ArtifactList.vue`), 휴대폰에서는 입력창 옆 상자(`ArtifactStack.vue`)에 표시한다.
+- 프로젝트에 변화가 생기면 칸의 내용을 다시 읽는다. 마일스톤 · 사람 · 포크 알림과 방의 메시지 수를 확인하고 1.5초 뒤에 한 번 읽는다.
 
-### 3. 단계 묶기와 이름 짓기는 모델이, 순서 · 넘김 · 그림은 마이닝 코드가
+### 5. 「틀」은 기존 「프로세스 지도로 보내기」로(위임 판단 D-1207-24, 피드백 이후 수정)
 
-- 모델(앞단 모델, 스킬 `project-flow` `prompts/steps.md`)은 번호가 붙은 사건 목록을 읽는다. 한 줄은 「번호 · 때 · 역할 · 무슨 일 · 대상」이다. 모델은 `{ name, steps: [{ name, events: [e1, …] }], confidence }`로 답한다.
-- 서버는 답의 형식만 확인한다. 보여 준 번호만 받고, 한 사건은 한 단계에만 넣으며, 단계는 2~8개, 확신은 0.5 이상이어야 한다. 같은 이름의 단계는 하나로 합친다.
-- 순서와 넘김은 사건의 시각을 기준으로 만든다. 사건을 단계로 바꾼 뒤 `toCases` → `graphOf`(회사 지도의 계산 방식과 같다)를 거쳐 단계별 최초 · 최종 시각, 가장 많이 수행한 역할, 단계 사이의 넘김 수를 얻는다. 같은 단계로 되돌아간 경로도 넘김으로 남는다.
-- 그림은 지도 건의 BPMN과 같은 생성기(`createBpmnXml`)로 그린다. 역할마다 레인을 하나씩 두고, 시작 → 첫 단계, 마지막 단계 → 「지금」을 연결한다. 세로(좁은 칸)와 가로(「크게 보기」) 두 벌을 만든다.
-
-**선택하지 않은 안:**
-- 원천 · 상태를 그대로 단계로 쓰기(「마일스톤 더함」 → 「포크」 …) — 사람에게는 수행한 일이 아니라 시스템 사건 이름으로 보인다. 다음 프로젝트의 틀로 쓸 수도 없다.
-- 단계 이름을 낱말 표로 정하기 — 규칙 금지(정규식 · 낱말 목록 없음). PF-U-07이 판단 코드에 낱말 목록이 없는지 확인한다.
-
-### 4. 저장 위치는 방의 메시지 행 — SQL 없음
-
-- 흐름은 `pro_messages`의 `role system`, `kind note` 행에 있는 `content.projectFlow`에 저장한다. 가장 최근 행이 현재 흐름이며, 행은 최대 5개(`keepRows`)까지 남긴다.
-- 틀은 `content.projectFlowTemplate` 행에 저장한다. 프로젝트마다 하나만 두고, 다시 저장하면 이전 행을 지운다.
-- `note` 행은 채팅 목록과 대화 옮기기에서 이미 건너뛴다. 마일스톤(`projectMilestones`) · 원칙(`projectNote`)과 같은 방식이다.
-
-### 5. 위치는 「마일스톤」 아래, 「사람」 위(위임 판단 D-1207-23)
-
-- 녹화에서 사용자는 마일스톤을 보며 「여기 마일스톤 잘 들어왔네 … 이런 흐름으로」라고 말했다. 일정과 흐름이 맞물리는지를 함께 확인하는 자리다. 그래서 마일스톤 바로 아래에 두었다.
-- 넓은 화면에서는 오른쪽 목록(`ArtifactList.vue`)에, 좁은 화면에서는 입력창 옆 상자(`ArtifactStack.vue`)에 둔다. 마일스톤과 같은 규칙이다.
-- 단계는 알약 모양으로 차례로 배치하고, 화면이 좁으면 줄을 바꾼다. 「흐름도」를 누르면 BPMN을 펼친다(기본은 접힘). 처음부터 그림을 펼치면 휴대폰의 상자가 너무 길어진다.
-
-### 6. 처음 찾았을 때만 방에 칩 표시
-
-- 처음 찾으면 방에 「이 프로젝트의 진행 흐름을 찾았어요: 단계 → 단계 …」 칩(`content.projectFlowFound`)을 남긴다. 다시 찾을 때는 이 칩이 방에 있는지 확인하고, 있으면 추가하지 않는다(서버 메모리가 아니라 방의 기록으로 판단).
-- 칩의 「흐름 보기」는 마일스톤 칩의 「마일스톤 보기」와 같은 경로(`app.milestonesFocus`, `part: 'flow'`)를 쓴다. 휴대폰에서는 상자를 열고, 해당 칸이 보이는 위치로 이동한 뒤 칸이 잠깐 밝아진다.
-- 찾을 때마다 방에 `projectFlow` 알림을 보낸다. 열려 있는 패널은 새로 고치지 않아도 흐름을 다시 읽는다.
-
-### 7. 「틀로 저장」 첫 버전 — 주인만, 프로젝트마다 하나, 목록 API까지(위임 판단 D-1207-24)
-
-- 틀은 「이 프로젝트를 관리하는 틀」이다. 따라서 프로젝트 주인만 저장한다(서버 403 `not_owner`).
-- 이 변경에서는 틀에 단계 · 넘김 · BPMN · 출처(프로젝트 · 흐름 행)를 저장하고, 주인의 틀 목록 API(`GET /project-flow/templates`)를 둔다. 새 프로젝트를 만들 때 틀을 고르거나 회사 지도 후보로 올리는 기능은 다음 변경에서 이 목록을 바탕으로 만든다.
-
-**선택하지 않은 안:** 처음부터 회사 지도 후보로 올리기 — 범위 밖인 회사 지도의 병합 규칙을 수정해야 한다. 프로젝트 하나의 흐름은 표본이 하나뿐이다.
+- 녹화의 「이 프로젝트를 관리하는 틀처럼 프로세스로 잡힐 수 있다」는 기존 기능이 맡는다. 프로젝트에서 「프로세스 지도로 보내」라고 하면 지도에 「제안」 프로세스가 생기고, 관리자가 채택하면 정식 프로세스가 된다(`sendByWords` → `proposeNew` → 채택).
+- 패널의 「프로세스 지도로 보내기」는 해당 함수를 호출하기만 한다. 말로 보낼 때와 마찬가지로 주인만 실행할 수 있다(함께하는 사람은 403 `not_owner`).
+- 결과는 해당 기능의 카드(`onto-edit`)로 방에 남는다. 회사 지도가 연결되지 않은 곳에서는 해당 함수가 연결되지 않았다고 응답한다.
+- `sendByWords`는 에이전트가 완료한 일만 보낸다. 따라서 에이전트가 한 일이 없는 프로젝트에는 단추를 표시하지 않는다.
 
 ## 그림
 
@@ -116,157 +132,140 @@
 
 ```mermaid
 classDiagram
-  class ProjectFlowJs {
-    +SOURCES
-    +STATES
-    +FOLDER_STATES
-    +registerSource(source, read)
-    +eventsOf(thread)
-    +collect(lists, ownerId)
-    +enough(events)
-    +stepsFromModel(answer, events)
-    +flowOf(events, steps)
-    +bpmnOf(flow)
-    +discover(thread, events)
-    +findOnce(thread, events)
-    +readFor(userId, threadId)
-    +checkSoon(threadId)
-    +saveTemplate(userId, threadId, body)
-    +templatesOf(userId)
+  direction LR
+  class ProjectFlowVue["ProjectFlow.vue (새로 만듦)"] {
+    load(bpmn)
+    sendToMap()
   }
-  class SourceAdapter {
-    <<interface>>
-    +read(thread) events
+  class Routes["routes/projectFlow.js (새로 만듦)"] {
+    GET /threads/:id/flow
+    POST /threads/:id/flow/send
   }
-  class MilestoneSource
-  class MemberSource
-  class ForkSource
-  class HandoverSource
-  class FolderSource {
-    <<plugged later>>
+  class Adapter["lib/projectFlow.js (새로 만듦)"] {
+    eventsOf(thread)
+    eventsFrom(lists)
+    registerSource(folder, read)
+    flowOf(events, bpmn)
+    readFor(userId, threadId)
+    sendToMap(user, threadId)
   }
-  class StatsJs {
-    +toCases(events)
-    +graphOf(cases)
+  class ProjectMining["lib/projectMining.js (그대로)"] {
+    caseOfProject(threadId)
+    recordTurn()
+    sendByWords()
   }
-  class CaseBpmnJs {
-    +createBpmnXml(model, horizontal)
+  class Stats["ontology/stats.js (그대로)"] {
+    toCases(events)
+    graphOf(cases)
   }
-  class FlowSkill {
-    rules.json
-    prompts/steps.md
+  class CaseBpmn["ontology/casebpmn.js (그대로)"] {
+    caseBpmn(view)
   }
-  class ProjectFlowRoutes {
-    GET threads/:id/flow
-    POST threads/:id/flow/template
-    GET project-flow/templates
+  class Names["ontology/names.js (그대로)"] {
+    hashOf(raw)
   }
-  class ProjectFlowVue {
-    steps
-    flow-open
-    flow-save
+  class Milestones["projectMilestones.js (그대로)"] {
+    historyOf(threadId)
+    rowOf(owner, threadId)
   }
-  class MessageVue {
-    flow-chip
+  class Members["projectMembers.js (그대로)"] {
+    projectFor(userId, threadId)
+    roomLine()
   }
-  SourceAdapter <|.. MilestoneSource
-  SourceAdapter <|.. MemberSource
-  SourceAdapter <|.. ForkSource
-  SourceAdapter <|.. HandoverSource
-  SourceAdapter <|.. FolderSource
-  ProjectFlowJs --> SourceAdapter : eventsOf
-  ProjectFlowJs --> StatsJs : order and handoffs
-  ProjectFlowJs --> CaseBpmnJs : diagram
-  ProjectFlowJs --> FlowSkill : prompt and limits
-  ProjectFlowRoutes --> ProjectFlowJs
-  ProjectFlowVue --> ProjectFlowRoutes
-  MessageVue --> ProjectFlowVue : 흐름 보기
+  class BpmnView["BpmnView.vue (그대로)"]
+  class FolderHandover["project-folder-view-handover (방식 재검토 중)"]
+  ProjectFlowVue --> Routes
+  ProjectFlowVue --> BpmnView
+  Routes --> Adapter
+  Adapter --> ProjectMining : 프로젝트 건의 행을 읽음
+  Adapter --> Names : pro_onto_labels
+  Adapter --> Milestones
+  Adapter --> Members
+  Adapter --> Stats
+  Adapter --> CaseBpmn
+  FolderHandover ..> Adapter : 상태 이름 다섯으로 붙음
 ```
 
-### 시퀀스 — 패널을 열 때 찾기
+### 시퀀스 — 패널을 열 때
 
 ```mermaid
 sequenceDiagram
-  participant P as 패널 ProjectFlow.vue
-  participant R as BFF routes/projectFlow.js
+  autonumber
+  participant V as ProjectFlow.vue
+  participant R as GET /threads/:id/flow
   participant F as lib/projectFlow.js
-  participant S as 원천 어댑터
-  participant M as 앞단 모델
-  participant DB as pro_messages
-  P->>R: GET /threads/:id/flow
-  R->>F: readFor(user, thread)
-  F->>F: projectFor — 주인 · 함께하는 사람만(그 밖 404)
-  F->>S: 원천마다 읽기(실패한 원천은 빈 채)
-  S-->>F: 사건 {source, state, at, actor}
-  F->>F: collect — 때 순서 · 번호 · 역할
-  alt 사건이 모자람
-    F-->>P: state few, need N
-  else 충분하고 새 사건이 3개 이상
-    F--)M: 번호 · 때 · 역할 · 무슨 일(이름 없음)
-    F-->>P: state finding(앞의 흐름이 있으면 found + finding)
-    M--)F: steps, events, confidence
-    F->>F: 형식 확인 → toCases · graphOf → BPMN
-    F->>DB: projectFlow note 행(5개까지)
-    F->>DB: 처음이면 projectFlowFound 칩
-    F--)P: 방에 projectFlow 소식
-    P->>R: 다시 읽기
-    R-->>P: state found, steps, xml
+  participant M as projectMembers.projectFor
+  participant DB as handover_events · pro_messages · pro_project_forks · pro_onto_labels
+  participant S as stats.js
+  participant C as casebpmn.js
+  V->>R: 패널이 열림 · 프로젝트가 움직임(1.5초 뒤)
+  R->>F: readFor(사용자, 방)
+  F->>M: 주인이나 함께하는 사람인가
+  M-->>F: 아니면 404
+  F->>DB: 원천마다 읽기(에이전트의 일 · 마일스톤 · 사람 구분선 · 포크 · 인계)
+  F->>F: eventsFrom → { case, task, at, role, source }, 최근 120개
+  alt 사건 6개 미만 · 원천 1가지
+    F-->>V: few · 몇 개 더
+  else 충분함
+    F->>S: toCases → graphOf
+    opt 「흐름도」가 열림(?bpmn=1)
+      F->>C: caseBpmn(그래프의 보기 꼴)
+    end
+    F-->>V: found · 단계(이름 · 역할) · 그림 · canSend
   end
 ```
 
-### 시퀀스 — 턴이 끝난 뒤 확인하기와 틀로 저장하기
+### 시퀀스 — 「프로세스 지도로 보내기」
 
 ```mermaid
 sequenceDiagram
-  participant A as lib/agent.js 턴
+  autonumber
+  participant V as ProjectFlow.vue
+  participant R as POST /threads/:id/flow/send
   participant F as lib/projectFlow.js
-  participant O as 주인 화면
-  participant DB as pro_messages
-  A->>F: checkSoon(thread) — 턴이 끝나면(done · asked)
-  F->>F: 60초 안에 본 방 · 찾는 중 · 쉬는 중이면 끝
-  F->>F: 사건이 새로 3개 이상이면 findOnce(뒤에서)
-  O->>F: POST /threads/:id/flow/template
-  F->>F: 주인 아님 403 · 흐름 없음 409
-  F->>DB: projectFlowTemplate 행(프로젝트마다 하나)
-  F->>DB: 「이 흐름을 틀로 저장했어요」 칩
-  F-->>O: template id · name
+  participant P as projectMining.sendByWords(이미 있음)
+  participant E as editmap.planEdit · proposeNew(이미 있음)
+  participant Room as 프로젝트 방
+  V->>R: 주인이 누름
+  R->>F: sendToMap(사용자, 방)
+  F->>F: 주인이 아니면 403 not_owner
+  F->>P: sendByWords(주인, 방, own)
+  P->>Room: onto-edit 카드(보내는 중)
+  P->>E: 프로젝트에서 한 일 → 제안 프로세스
+  E-->>P: 지도에 「제안」(띠 「프로젝트에서」)
+  P->>Room: 카드 갱신(보냄 · 「새로 발견」에서 보기 / 실패 까닭)
+  F-->>V: ok · 「보낸 결과는 대화방의 카드에 나와요」
 ```
 
 ## 위험 · 결과
 
-- **찾는 중 · 대기 중 상태는 서버 메모리에 저장.** 한 방에서 한 번에 하나만 찾도록 하고, 실패 후 대기 상태를 서버 메모리에 둔다(`lib/projectMilestones.js`와 같은 방식, Lite는 복제본 하나). 서버가 다시 시작되면 대기 시간이 사라질 수 있다. 그래도 사건이 3개 늘어야 다시 찾으므로 모델 호출이 크게 늘지는 않는다.
-- **서버가 모르는 이름.** 대상 글 속 이름은 이 프로젝트 사람들의 프로필 이름과 사건의 행위자 이름만 바꾼다. 사람이 마일스톤 이름이나 포크 이름에 직접 적은 다른 사람의 이름(프로젝트 밖의 사람)은 그대로 전달된다. 방의 대화가 이미 모델에 전달되는 것과 같은 수준이며, 프롬프트는 단계 이름에 사람 이름을 넣지 말라고 지시한다.
-- **폴더 맡기기 원천은 아직 없다.** `registerSource`로 연결할 자리와 상태 이름 다섯 개만 정했다. 해당 변경에서 다른 상태(예: 「범위 병합」)를 추가하면 `FOLDER_STATES`와 라벨도 함께 늘려야 한다.
-- **틀은 아직 쓰이지 않는다.** 저장과 목록 기능까지만 있다. 다음 변경 전까지는 「저장했어요」 외에 눈에 보이는 쓰임이 없다.
-- **모델 비용.** 프로젝트마다 사건이 3개 늘 때 앞단 모델을 한 번 호출한다(사건 120개까지, 응답 2000 토큰까지).
+- **읽을 때마다 집계한다.** 패널을 열거나 방에 변화가 생길 때 원천 다섯 곳을 읽는다. 최근 120개만 집계하고 그림은 펼칠 때만 만들므로, 많아도 수십 ms가 걸린다(통합 시험 기준).
+- **인계 원천의 쿼리.** 회사의 `chat_handover` 행을 프로젝트 폴더와 대조한다. 행이 아주 많은 회사에서는 느려질 수 있다. 이때는 `pro_thread_folders`에서 폴더를 먼저 골라 조회 범위를 좁힌다.
+- **일 이름.** 회사 지도가 아직 맞추지 않은 이름은 기록된 단계 이름 그대로 보인다. 지도를 다시 집계하면 맞춘 이름으로 바뀐다.
+- **함께하는 사람에게 보이는 내용.** 마일스톤이 언제 바뀌었는지(종류와 시각)는 함께하는 사람에게도 단계로 보인다. 마일스톤 칸에서는 해당 기록을 주인에게만 보여 주지만, 여기서는 누가 무엇을 했는지가 아니라 단계 이름과 역할만 보여 주므로 그대로 두었다.
+- **폴더 맡기기.** 해당 기능의 형식이 정해지면 상태 이름 다섯 개로 `registerSource`에 연결한다. 그전에는 나머지 원천만으로 동작한다.
 
 ## 확인
 
-- 단위 PF-U-01~07, 통합 PF-I-01~06(개발 DB, 가짜 모델), Playwright F-PFV-01~08(PC 1280 · 휴대폰 390, 낮 · 밤).
-- 독립 검토(권한 · 범위)에서 나온 사항은 아래 「검토」에 적는다.
+- 단위 PF-U-01~06, 통합 PF-I-01~05(개발 DB, 모델 호출 없음), Playwright F-PFV-01~08(PC 1280 · 휴대폰 390, 낮 · 밤).
+- 독립 검토는 두 번 진행했다. 아래 「검토」에 기록한다.
 
 ## 검토
 
-독립 검토(권한 · 범위 · 모델에 전달되는 자료, 2026-12-07)에서 다음을 확인했다.
-- 주인과 초대를 수락한 함께하는 사람만 읽을 수 있다(초대만 받은 사람 · 나간 사람 · 팀에서 빠진 사람 · 프로젝트가 아닌 방 · 잘못된 번호는 404).
-- 주인만 틀로 저장할 수 있다. 틀 목록에는 자기 프로젝트의 틀만 나온다.
-- 모델의 답은 형식만 확인한다. 그림 생성기는 글을 이스케이프한다.
+### 피드백 이전 버전(첫 버전)의 검토 — 9건
 
-다음 문제를 발견했고 모두 고쳤다.
-1. 기본 이름을 쓰는 포크(「○○의 작업본」)를 통해 사람 이름이 모델에 전달됐다. → `maskNames`로 프로젝트 사람의 이름을 역할로 바꾼다(PF-U-09 · PF-I-07).
-2. 사건이 120개를 넘으면 다시 찾지 않았다. → 전체 수(`total`)와 `upTo` 이후의 새 사건 수로 판단한다(PF-U-08).
-3. 모델이 「흐름 없음」으로 답해도 10분마다 같은 사건으로 다시 물었다. → 같은 사건이면 묻지 않고, 사건이 3개 늘면 다시 묻는다(PF-I-04).
-4. 저장이나 알림 전송이 실패하면 처리되지 않은 거부가 남았다. → 찾기 과정 전체의 오류를 잡아 대기 상태로 전환한다.
-5. 두 기기에서 동시에 틀로 저장하면 틀이 하나도 남지 않을 수 있었다. → 새 행보다 앞선 행만 지운다.
-6. 함께하는 사람이 찾기를 시작하면 칩과 그림이 그 사람의 언어로 만들어졌다. → 주인의 언어로 만든다(PF-I-07).
-7. 포크 · 인계 쿼리에 회사 범위 조건이 없었다. → `tenant_id`를 추가했다.
-8. 주인이 사람을 내보낸 일을 그 사람의 「나감」으로 집계했다. → 주인의 일로 집계한다(PF-I-07).
-9. 휴대폰에서 칩의 「흐름 보기」를 누르면 상자가 막 열린 시점에 칸이 아직 없어 스크롤하지 못할 때가 있었다. → 첫 읽기가 끝날 때까지 기다린 뒤 스크롤한다.
+첫 버전의 독립 검토에서 9건을 찾아 수정했다. 그중 7건은 피드백 이후 삭제한 코드(모델에 보내는 글, 다시 찾기, 대기, 저장, 칩, 틀)에 있던 내용이므로 코드와 함께 없어졌다. 나머지 2건의 수정 사항은 현재 코드에도 그대로 남아 있다.
+- 포크 · 인계 쿼리에 회사 범위(`tenant_id`)를 지정한다.
+- 주인이 사람을 내보낸 일은 주인의 일로 집계한다.
 
-사소한 문제도 고쳤다.
-- 「사건 N개에서 찾았어요」에는 흐름이 읽은 사건 수를 표시한다.
-- 이름에서 제어 문자 · 방향 표시 문자를 제거한다.
-- 대기 중인 방 목록에 상한을 둔다.
-- 규칙의 `nameMax`를 사용한다.
-- 프로젝트 이름 · 목적도 「자료일 뿐」 안에 넣는다.
-- `keepRows`는 1 이상으로 설정한다.
+### 피드백 이후 버전의 검토 — 7건, 모두 수정
+
+1. 사건 수에 상한이 없고 읽을 때마다 그림(XML 두 벌)을 보냈다(사건 3000개에서 1.2초 · 2.4MB). → 최근 120개만 집계한다. 그림은 「흐름도」를 펼칠 때만 보낸다(PF-I-01 · PF-U-05).
+2. 참여를 `pro_project_members`의 마지막 상태에서 읽어, 나간 사람의 참여 기록이 사라지고 거절한 초대가 「나감」으로 보일 수 있었다. → 방의 사람 구분선을 읽는다(PF-I-05).
+3. 에이전트가 한 일이 없는 프로젝트에도 「프로세스 지도로 보내기」가 보였다(보내면 「보낼 일이 없어요」). → 에이전트가 한 일이 있을 때만 표시한다(PF-I-05).
+4. `__end__`라는 이름의 단계 때문에 그림이 그곳에서 끝났다. → 해당 이름은 버린다(PF-U-05).
+5. 일 이름을 `resolveLabels`(시도 0번)로 읽으면서 회사 전체 이름 목록을 매번 읽었다. → `pro_onto_labels`를 같은 해시로 바로 읽는다.
+6. 연결한 원천이 목록이 아닌 값을 반환하면 읽기 전체에서 500이 발생했다. → 해당 원천만 비운다(PF-U-05).
+7. 다른 프로젝트로 이동할 때 이전 프로젝트의 흐름이 잠깐 보이고, 늦게 도착한 응답이 새 응답을 덮어쓸 수 있었다. → 이동하면 비우고, 마지막 요청의 응답만 사용한다.
+
+확인한 내용: 주인과 참여를 수락한 함께하는 사람만 읽을 수 있다(그 밖은 404). 보내기는 주인만 할 수 있다(403). 모든 쿼리는 회사 범위로 제한된다. 반복 · 같은 이름 · 단계 600개에서도 그림 생성이 멈추거나 실패하지 않는다. 칸은 반복 요청을 하지 않는다.

@@ -739,7 +739,7 @@ app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 app.use('/api', projectNoteRoutes(auth))
 // 프로젝트 마일스톤(lib/projectMilestones.js): GET · POST /threads/:id/milestones, DELETE /threads/:id/milestones/:item, POST /threads/:id/milestones/revert
 app.use('/api', projectMilestoneRoutes(auth))
-// 프로젝트에서 찾아낸 흐름(lib/projectFlow.js): GET /threads/:id/flow, POST /threads/:id/flow/template, GET /project-flow/templates
+// 프로젝트에서 찾아낸 흐름(lib/projectFlow.js): GET /threads/:id/flow, POST /threads/:id/flow/send(프로세스 지도로 보내기 — lib/projectMining.js)
 app.use('/api', projectFlowRoutes(auth))
 // 프로젝트를 여럿이: GET · POST /threads/:id/members, POST /threads/:id/members/answer, DELETE /threads/:id/members/:uid
 app.use('/api', projectMemberRoutes(auth))

@@ -4523,12 +4523,9 @@
   "찾아낸 흐름": "The flow found",
   "흐름도": "Diagram",
   "참여자": "Member",
-  "틀로 저장했어요": "Saved as a template",
-  "틀을 다시 저장": "Save the template again",
-  "틀로 저장": "Save as a template",
-  "이 프로젝트의 사건에서 흐름을 찾고 있어요…": "Finding the flow in this project's events…",
-  "마일스톤 말고도 참여 · 포크 · 인계 같은 다른 사건이 있어야 흐름을 찾아요.": "A flow is found once there are other events too — people joining, forks, handovers — not only milestones.",
-  "흐름을 아직 찾지 못했어요. 잠시 뒤에 다시 찾아요.": "No flow found yet. I'll look again in a while.",
+  "프로세스 지도로 보내기": "Send to the process map",
+  "보낸 결과는 대화방의 카드에 나와요": "How it went shows on the card in the chat room",
+  "에이전트가 한 일이나 참여 · 포크 · 인계처럼 다른 갈래의 사건이 더 있어야 흐름을 보여 드려요.": "The flow shows once there are other kinds of events too — the agent's work, people joining, forks, handovers.",
   "이 프로젝트에서 찾아낸 흐름": "The flow found in this project",
   "마감": "Due",
   "마일스톤 보기": "Show milestones",
@@ -4584,24 +4581,12 @@
    "Show {0} past"
   ],
   [
-   "이 프로젝트의 진행 흐름을 찾았어요: {0}",
-   "I found how this project has been going: {0}"
-  ],
-  [
-   "이 흐름을 틀로 저장했어요: {0}",
-   "Saved this flow as a template: {0}"
-  ],
-  [
    "사건 {0}개에서 찾았어요",
    "Found from {0} events"
   ],
   [
-   "사건 {0}개에서 찾았어요 · 다시 찾는 중…",
-   "Found from {0} events · looking again…"
-  ],
-  [
-   "마일스톤 · 참여 · 포크 같은 사건이 {0}개 더 쌓이면 흐름을 찾아 보여 드려요.",
-   "With {0} more events — milestones, people joining, forks — I'll find and show the flow."
+   "에이전트가 한 일 · 마일스톤 · 참여 · 포크 같은 사건이 {0}개 더 쌓이면 흐름을 보여 드려요.",
+   "With {0} more events — the agent's work, milestones, people joining, forks — I'll show the flow."
   ],
   [
    "「{0}」 메뉴",

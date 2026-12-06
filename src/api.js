@@ -231,9 +231,7 @@ const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'p
   'project.forks',
   // a project's milestones changed — filled, updated after a turn, said in the room, an undo (server lib/projectMilestones.js): the panel
   // loads them again (ProjectMilestones.vue)
-  'projectMilestones',
-  // a project's flow was found (again) or saved as a template (server lib/projectFlow.js): the panel reads it again
-  'projectFlow']
+  'projectMilestones']
 // Live events over SSE; if the stream never says hello (a proxy in front holding it back, as
 // Cloudflare quick tunnels do), the same events come by long polling instead.
 // One stream per page, however many ask for it: the chat (app.js boot) and the team messenger (stores/team.js boot — a messenger

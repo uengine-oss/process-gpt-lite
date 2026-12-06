@@ -1,14 +1,14 @@
 <script setup>
-// 프로젝트에서 찾아낸 흐름(2026-12-07 휴대폰 녹화 · change project-process-preview — 「여기서 식별된 프로세스를 미리 좀 볼 수 있어도 좋고 …
-// 마이닝된 프로세스가 발견이 된다 같은 게 어딘가 나올 수 있겠지」; server lib/projectFlow.js, spec openspec/specs/project-room 「찾아낸 흐름」):
-// the steps this project's events (milestones, people joining, forks and merges, handovers, folders handed on) went through, as the model
-// grouped and named them and the mining code ordered them. A step: its name and who did it (주인 · 참여자 · AI · 일정), one after another.
-// 「흐름도」 unfolds the BPMN (its own 「크게 보기」 for the whole screen); the owner keeps it as a template (「틀로 저장」 — the first step: saved,
-// to start a next project from later). Too few events yet: how many more. Being found: a line that says so (the room hears projectFlow when
-// it is there — and once, the first time, a chip in the room: 「이 프로젝트의 진행 흐름을 찾았어요」, whose 「흐름 보기」 brings this into view).
+// 프로젝트에서 찾아낸 흐름(2026-12-07 휴대폰 녹화 · change project-process-preview — 「여기서 식별된 프로세스를 미리 좀 볼 수 있어도 좋고」;
+// server lib/projectFlow.js, spec openspec/specs/project-room 「찾아낸 흐름」): the steps this project went through — the work its agent did
+// (as the process mining already records it) with its milestones, the people joining, forks and merges and handovers — in the order the
+// company map's mining puts them. A step: its name and who did it (주인 · 참여자 · AI · 일정). 「흐름도」 unfolds the BPMN (the map case's
+// diagram, with its own 「크게 보기」). The owner sends it to the company process map (「프로세스 지도로 보내기」 — the same as saying it in
+// the room: the room gets that feature's card). Too few events yet: how many more. Nothing is stored: read again when the project moves (its
+// milestones, its people, its forks, a message in its room).
 // Where it is: under the milestones, over the people — the right column's list (ArtifactList.vue, place 'list') or the pile's box
 // (ArtifactStack.vue, place 'pile').
-import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import Icon from './Icon.vue'
 import BpmnView from './BpmnView.vue'
 import { useApp } from '../stores/app.js'
@@ -18,65 +18,53 @@ const app = useApp()
 const id = computed(() => (props.thread?.kind === 'project' ? props.thread.id : null))
 const data = ref(null)
 const busy = ref(false)
+const sent = ref(false)
 const err = ref('')
 const big = ref(false)
-const el = ref(null)
-const lit = ref(false)
-let retry = null
-let tries = 0
+let soon = null
+let asked = 0
 
+// (the diagram's XML only while 「흐름도」 is open; a newer read wins over an older one still on its way)
 async function load() {
   const at = id.value
-  clearTimeout(retry)
+  const n = ++asked
   if (!at) { data.value = null; return }
-  const r = await app.projectFlow(at).catch(() => null)
-  if (id.value !== at) return
-  data.value = r
-  // (found in the background: the room hears projectFlow when it is there — a find that failed says nothing, so ask again a few times)
-  if (r?.finding && tries < 4) { tries += 1; retry = setTimeout(load, 12000) }
+  const r = await app.projectFlow(at, { bpmn: big.value }).catch(() => null)
+  if (n === asked && id.value === at) data.value = r
 }
-watch(() => [id.value, app.flowTick[id.value] || 0], () => { tries = 0; load() }, { immediate: true })
-watch(id, () => { big.value = false; err.value = '' })
-onBeforeUnmount(() => clearTimeout(retry))
+// (the project moved: its milestones, its people, its forks, or its room — read again once things settle)
+const moved = computed(() => [app.milestonesTick[id.value] || 0, app.membersTick[id.value] || 0,
+  (app.forks[id.value]?.forks || []).map((f) => f.status).join(','), (app.messages[id.value] || []).length].join('|'))
+watch(id, () => { big.value = false; sent.value = false; err.value = ''; data.value = null; load() }, { immediate: true })
+watch(big, (open) => { if (open && !data.value?.xml) load() })
+watch(moved, () => { clearTimeout(soon); soon = setTimeout(load, 1500) })
+onBeforeUnmount(() => clearTimeout(soon))
 
-const flow = computed(() => data.value?.flow || null)
-const steps = computed(() => flow.value?.steps || [])
+const found = computed(() => data.value?.state === 'found')
+const steps = computed(() => (found.value ? data.value.steps || [] : []))
 const ROLE = { owner: '주인', member: '참여자', ai: 'AI', schedule: '일정' }
 const roleText = (r) => ROLE[r] || ROLE.member
 // (one text, so the English dictionary's pattern reads it whole)
-const metaText = computed(() => `사건 ${flow.value?.count || 0}개에서 찾았어요${data.value?.finding ? ' · 다시 찾는 중…' : ''}`)
+const metaText = computed(() => `사건 ${data.value?.count || 0}개에서 찾았어요`)
 
-async function saveTemplate() {
+async function sendToMap() {
   if (busy.value || !id.value) return
   busy.value = true
   err.value = ''
   try {
-    await app.saveFlowTemplate(id.value)
-    await load()
-  } catch (e) { err.value = e.message || '저장하지 못했어요.' } finally { busy.value = false }
+    await app.sendFlowToMap(id.value)
+    sent.value = true
+  } catch (e) { err.value = e.message || '보내지 못했어요.' } finally { busy.value = false }
 }
-
-// 「흐름 보기」 on the room's chip (app.showProjectFlow — the box opens as for the milestones): brought into view and lit for a moment
-watch(() => app.milestonesFocus, async (f) => {
-  if (!f || f.part !== 'flow' || f.threadId !== id.value || Date.now() - (f.at || 0) > 3000) return
-  await nextTick()
-  // (the pile's box mounts this just now: the section is there once its first read has come — waited for, a few seconds at most)
-  for (let i = 0; !el.value && i < 40; i++) await new Promise((r) => setTimeout(r, 100))
-  setTimeout(() => {
-    el.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    lit.value = true
-    setTimeout(() => { lit.value = false }, 2400)
-  }, 300)
-}, { immediate: true })
 </script>
 
 <template>
-  <section v-if="id && data" ref="el" class="pfl" :class="[`at-${place}`, { lit }]" data-test="project-flow" :data-state="data.state" :data-place="place" aria-label="이 프로젝트에서 찾아낸 흐름">
+  <section v-if="id && data" class="pfl" :class="`at-${place}`" data-test="project-flow" :data-state="data.state" :data-place="place" aria-label="이 프로젝트에서 찾아낸 흐름">
     <div class="ph">
       <Icon name="branch" :size="15" class="hi" />
       <span class="pt">찾아낸 흐름</span><small v-if="steps.length" class="pn" data-test="flow-count">{{ steps.length }}</small>
       <span class="sp" />
-      <button v-if="flow" class="pb press" :aria-expanded="big" data-test="flow-open" @click="big = !big">{{ big ? '접기' : '흐름도' }}</button>
+      <button v-if="found" class="pb press" :aria-expanded="big" data-test="flow-open" @click="big = !big">{{ big ? '접기' : '흐름도' }}</button>
     </div>
     <ol v-if="steps.length" class="steps" data-test="flow-steps">
       <li v-for="(s, i) in steps" :key="s.key" class="st" :class="`r-${s.role}`" data-test="flow-step" :data-role="s.role" :data-key="s.key">
@@ -87,17 +75,15 @@ watch(() => app.milestonesFocus, async (f) => {
         <Icon v-if="i < steps.length - 1" name="chevron" :size="11" class="arr" />
       </li>
     </ol>
-    <div v-if="big && flow" class="bp" data-test="flow-bpmn"><BpmnView :xml="flow.xml" :big-xml="flow.xmlWide" :height="280" /></div>
-    <p v-if="flow" class="meta" data-test="flow-meta">{{ metaText }}</p>
-    <div v-if="flow && (data.canSave || data.template)" class="acts">
-      <small v-if="data.template" class="tpl" data-test="flow-template"><Icon name="check" :size="12" /> 틀로 저장했어요</small>
+    <div v-if="big && found && data.xml" class="bp" data-test="flow-bpmn"><BpmnView :xml="data.xml" :big-xml="data.xmlWide" :height="280" /></div>
+    <p v-if="found" class="meta" data-test="flow-meta">{{ metaText }}</p>
+    <div v-if="found && data.canSend" class="acts">
+      <small v-if="sent" class="tpl" data-test="flow-sent"><Icon name="check" :size="12" /> 보낸 결과는 대화방의 카드에 나와요</small>
       <span class="sp" />
-      <button v-if="data.canSave" class="pb press" :disabled="busy" data-test="flow-save" @click="saveTemplate">{{ data.template ? '틀을 다시 저장' : '틀로 저장' }}</button>
+      <button class="pb press" :disabled="busy" data-test="flow-send" @click="sendToMap">프로세스 지도로 보내기</button>
     </div>
-    <p v-if="!flow && data.state === 'finding'" class="empty" data-test="flow-finding">이 프로젝트의 사건에서 흐름을 찾고 있어요…</p>
-    <p v-else-if="!flow && data.state === 'few' && data.need > 0" class="empty" data-test="flow-few">마일스톤 · 참여 · 포크 같은 사건이 {{ data.need }}개 더 쌓이면 흐름을 찾아 보여 드려요.</p>
-    <p v-else-if="!flow && data.state === 'few'" class="empty" data-test="flow-few">마일스톤 말고도 참여 · 포크 · 인계 같은 다른 사건이 있어야 흐름을 찾아요.</p>
-    <p v-else-if="!flow" class="empty" data-test="flow-rested">흐름을 아직 찾지 못했어요. 잠시 뒤에 다시 찾아요.</p>
+    <p v-if="!found && data.need > 0" class="empty" data-test="flow-few">에이전트가 한 일 · 마일스톤 · 참여 · 포크 같은 사건이 {{ data.need }}개 더 쌓이면 흐름을 보여 드려요.</p>
+    <p v-else-if="!found" class="empty" data-test="flow-few">에이전트가 한 일이나 참여 · 포크 · 인계처럼 다른 갈래의 사건이 더 있어야 흐름을 보여 드려요.</p>
     <small v-if="err" class="err" data-test="flow-error">{{ err }}</small>
   </section>
 </template>
@@ -105,9 +91,8 @@ watch(() => app.milestonesFocus, async (f) => {
 <style scoped>
 /* a group of its own between the milestones and the people (the list's and the pile's box) */
 .pfl { flex: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 10px 2px 2px; padding-top: 10px; border-top: 1px solid var(--hairline, rgba(127, 127, 127, .2));
-  border-radius: 4px; transition: background .4s; }
+  border-radius: 4px; }
 .at-pile { margin: 2px 0 8px; }
-.pfl.lit { background: color-mix(in srgb, var(--color-info) 12%, transparent); }
 .ph { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 4px; }
 .hi { flex: none; color: var(--text-secondary); }
 .pt { font-size: 14px; font-weight: 600; color: var(--text-primary); }
