@@ -26,6 +26,8 @@ const P = {
   lock: 'M7.5 11V8.5a4.5 4.5 0 0 1 9 0V11M6 11h12v9H6zM12 14.5v2',
   warn: 'M12 4.5 21 19.5H3zM12 10v4.5M12 17.2v.1',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
+  // a folder taken from a GitHub repository (a cloud, an arrow down into it)
+  fetch: 'M7 17.5a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 8.5a3.5 3.5 0 0 1 1 6.85M12 11v9M9 17l3 3 3-3',
 }
 </script>
 <template>
