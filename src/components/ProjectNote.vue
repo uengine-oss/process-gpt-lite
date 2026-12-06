@@ -4,6 +4,8 @@
 // 규칙 실행 · 에이전트 · 브라우저 작업 · 하위 대화 — 가 먼저 읽는다(2026-11-27 녹화: 「클로드MD처럼 … 마스터 플랜 같은」). 방 맨 위의 칩이 시트를
 // 연다(휴대폰은 아래 시트). 사람이 고치거나 더한 항목은 「고정」되어 AI 가 계획을 고칠 때도 그대로 남는다. 방의 주인만 보고 고친다
 // (사용자 결정 11-25) — 다른 사람에게는 GET 이 404 이라 칩이 없다.
+// 「브라우저 습관」(2026-12-04, M-1204-12): 이 프로젝트의 브라우저 작업에서 사람이 카드로 승인하거나 「직접 제어」로 보여 준 것을 AI 가 한 줄로
+// 남긴 것(server lib/browserHabits.js) — 줄마다 사이트 · 어떻게 생겼는지 · 언제. 사람이 고치면 고정되고, 빼면 다음부터 다시 묻는다.
 // 「바뀐 기록」(2026-11-27 사용자: 「중간중간 방향을 개선하거나 수정한 내용 등이 이 파일에 관리되어야 한다」): 계획이 바뀔 때마다 한 줄 — 언제 · 누가 ·
 // 무엇이 · 어느 메시지에서. 줄마다 「되돌리기」(POST /threads/:id/note/revert {noteId}), 되돌린 것도 한 줄로 남는다.
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
@@ -13,7 +15,9 @@ import Icon from './Icon.vue'
 
 const props = defineProps({ thread: String })
 const app = useApp()
-const EMPTY = { intent: '', deliverables: [], tools: [], constraints: [], decisions: [] }
+const EMPTY = { intent: '', deliverables: [], tools: [], constraints: [], decisions: [], habits: [] }
+// how a habit came (server lib/projectNote.js HABIT_HOW); none — the person wrote it here
+const HOW = { approved: '카드에서 승인', shown: '직접 제어로 보여 줌' }
 const LISTS = [
   { key: 'deliverables', label: '만들 것', hint: '이 방에서 늘 만드는 것', max: 5, n: 80 },
   { key: 'constraints', label: '지킬 것', hint: '일하는 방법 · 조건 · 예외', max: 6, n: 120 },
@@ -23,7 +27,8 @@ const copy = (n) => JSON.parse(JSON.stringify({ ...EMPTY, ...(n || {}) }))
 // what the person can change, for comparing (the server marks what changed as pinned)
 const shape = (n) => JSON.stringify({ intent: (n?.intent || '').trim(), deliverables: (n?.deliverables || []).map((x) => x.text.trim()).filter(Boolean),
   tools: (n?.tools || []).map((t) => [t.name.trim(), t.ref || '', (t.how || '').trim()]).filter((t) => t[0]),
-  constraints: (n?.constraints || []).map((x) => x.text.trim()).filter(Boolean), decisions: (n?.decisions || []).map((x) => x.text.trim()).filter(Boolean) })
+  constraints: (n?.constraints || []).map((x) => x.text.trim()).filter(Boolean), decisions: (n?.decisions || []).map((x) => x.text.trim()).filter(Boolean),
+  habits: (n?.habits || []).map((x) => [x.text.trim(), x.site || '']).filter((x) => x[0]) })
 
 const data = ref(null) // GET /threads/:id/note → {note, id, at, skills: [{name, label}], history: [{id, at, kind, by, text, from, reverted, revertable}]}
 const draft = ref(null)
@@ -40,8 +45,10 @@ const savedAt = ref(0)
 const open = computed(() => !!props.thread && app.planOpen === props.thread)
 const dirty = computed(() => !!draft.value && shape(draft.value) !== shape(base.value.note))
 const note = computed(() => data.value?.note || EMPTY)
-const empty = computed(() => !note.value.intent && LISTS.every((l) => !note.value[l.key]?.length) && !note.value.tools?.length)
+const empty = computed(() => !note.value.intent && LISTS.every((l) => !note.value[l.key]?.length) && !note.value.tools?.length && !note.value.habits?.length)
 const skillName = (ref0) => data.value?.skills?.find((s) => s.name === ref0)?.label || ref0
+// the sites a habit may be for: the browser skills' exact hosts, never a sign-in host (the server's list — lib/projectNote.js habitSites)
+const habitSites = computed(() => (data.value?.habitSites || []).filter((s) => s?.host))
 
 async function load() {
   const thread = props.thread
@@ -102,7 +109,9 @@ async function save() {
   try {
     const d = draft.value
     const body = { intent: d.intent, deliverables: d.deliverables.filter((x) => x.text.trim()), constraints: d.constraints.filter((x) => x.text.trim()),
-      decisions: d.decisions.filter((x) => x.text.trim()), tools: d.tools.filter((t) => t.name.trim()).map((t) => ({ ...t, kind: t.ref ? 'browser_skill' : t.kind === 'browser_skill' ? 'service' : t.kind })) }
+      decisions: d.decisions.filter((x) => x.text.trim()), tools: d.tools.filter((t) => t.name.trim()).map((t) => ({ ...t, kind: t.ref ? 'browser_skill' : t.kind === 'browser_skill' ? 'service' : t.kind })),
+      // (each habit with where it came from — its site, how, who, when: the server keeps them, and the person changes only the words)
+      habits: (d.habits || []).filter((x) => x.text.trim()) }
     const r = await api(`/threads/${thread}/note`, { method: 'PUT', body: { note: body, baseId: base.value.id } })
     if (props.thread !== thread) return
     data.value = { ...(data.value || {}), note: r.note, id: r.id, at: r.at, ...(r.history ? { history: r.history } : {}) }
@@ -168,6 +177,27 @@ async function save() {
               <button class="rm press" aria-label="빼기" data-testid="plan-remove" @click="drop(l.key, i)"><Icon name="close" :size="14" /></button>
             </div>
             <button v-if="draft[l.key].length < l.max" class="add press" :data-testid="`plan-add-${l.key}`" @click="add(l.key)"><Icon name="plus" :size="14" /> 추가</button>
+          </section>
+          <section data-testid="plan-habits">
+            <h4>브라우저 습관 <small class="hint">브라우저 작업에서 승인하거나 직접 보여 준 것 — 같은 상황이면 묻지 않고 그대로 해요</small></h4>
+            <div v-for="(x, i) in draft.habits" :key="'h' + i" class="habit" data-testid="plan-habit">
+              <div class="item">
+                <input v-model="x.text" maxlength="120" data-testid="plan-habit-text" data-no-i18n>
+                <small v-if="x.pinned" class="pin" data-testid="plan-pinned">고정</small>
+                <button class="rm press" aria-label="빼기" data-testid="plan-habit-remove" @click="drop('habits', i)"><Icon name="close" :size="14" /></button>
+              </div>
+              <div class="hrow">
+                <!-- the site a habit is for (the server offers it only on that site's pages — lib/browser.js habitsHere) -->
+                <select v-model="x.site" class="hsel" data-testid="plan-habit-site" aria-label="습관의 사이트">
+                  <option value="">사이트 고르기</option>
+                  <option v-if="x.site && !habitSites.some((s) => s.host === x.site)" :value="x.site">{{ x.site }}</option>
+                  <option v-for="s in habitSites" :key="s.host" :value="s.host" data-no-i18n>{{ s.host }} ({{ s.label }})</option>
+                </select>
+                <small class="hmeta" data-testid="plan-habit-meta"><span>{{ HOW[x.how] || '직접 적음' }}</span><time v-if="x.at" :datetime="x.at">{{ when(x.at) }}</time></small>
+              </div>
+            </div>
+            <p v-if="!draft.habits.length" class="hempty" data-testid="plan-habits-empty">아직 없어요. 브라우저 작업에서 승인하거나 직접 제어로 보여 준 단계가 여기에 남아요.</p>
+            <button v-if="draft.habits.length < 6" class="add press" data-testid="plan-add-habits" @click="add('habits')"><Icon name="plus" :size="14" /> 추가</button>
           </section>
           <p class="foot-note">고친 항목은 고정돼요. AI가 대화를 읽고 원칙을 고쳐도 그대로 남아요.</p>
           <section v-if="data.history?.length" data-testid="plan-history">
@@ -237,6 +267,12 @@ select { height: 36px; padding: 0 8px; }
 .rm { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--text-secondary); }
 .add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--button-bg, var(--field-bg)); color: var(--text-primary); font-size: 13px; }
 .foot-note { margin: 2px 0 0; font-size: 12px; color: var(--text-tertiary); line-height: 1.45; }
+.habit { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hrow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hsel { flex: 0 1 46%; height: 30px; font-size: 12.5px; }
+.hmeta { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0 4px; font-size: 11.5px; color: var(--text-tertiary); }
+.hmeta > * + *::before { content: '·'; margin-right: 8px; }
+.hempty { margin: 0; font-size: 12.5px; color: var(--text-tertiary); line-height: 1.45; }
 .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .hist li { padding: 8px 10px; border-radius: 12px; background: var(--cell-bg); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .hist li.reverted .ht { text-decoration: line-through; color: var(--text-tertiary); }
