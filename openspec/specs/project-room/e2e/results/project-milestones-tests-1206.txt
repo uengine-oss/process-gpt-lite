@@ -32,5 +32,6 @@ projectMilestones 9/0
 ℹ fail 0
 
 ## Playwright F-PMS-01~10: 10 passed (1.4m) — 화면 f-pms-*.png
+## 결함 4 수정 뒤(4923fdc8) 다시: 10 passed (34.8s) — 화면 f-pms-*.png 를 이 실행으로 다시 씀
 
 ## 이 변경 전부터 있던 실패: projectRoom.integration PM-I-23 (시험의 /프로젝트에 초대/ 가 지금 안내 문구와 맞지 않음 — 시험 · messenger.js 모두 main 그대로)

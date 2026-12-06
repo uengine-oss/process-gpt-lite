@@ -25,4 +25,4 @@
 
 - [x] 4.1 proposal(해석한 의도 · 범위 밖 · 위임 판단), spec delta(project-room), design.md(ADR · 그림 셋)
 - [x] 4.2 CHANGELOG
-- [ ] 4.3 영상 두 편(시연 · 구현 설명), 유튜브 일부 공개, record.md
+- [x] 4.3 영상 두 편(시연 · 구현 설명), 유튜브 일부 공개, record.md — 데모 https://youtu.be/NkGnDMDrtOM · 구현 설명 https://youtu.be/fRoj9-hB3ak
