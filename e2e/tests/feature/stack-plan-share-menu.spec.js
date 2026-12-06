@@ -130,6 +130,9 @@ async function open(browser, who, opts, { theme = 'light', lang = 'ko' } = {}) {
     localStorage.setItem('pgl-install', JSON.stringify({ never: true }))
     // (the phone's one-time 「길게 누르면 …」 hint: seen — it is not this test's)
     localStorage.setItem('pgl-hold-hint', '1')
+    // (a project's files newest first, as this test reads them — they show as folders from the start now: change
+    // project-folder-view-handover, its own test e2e/tests/feature/project-folder-handover.spec.js)
+    localStorage.setItem('pgl-artifact-view', 'recent')
   }, [JSON.stringify(who.session), theme, lang])
   const p = await ctx.newPage()
   p.errors = []

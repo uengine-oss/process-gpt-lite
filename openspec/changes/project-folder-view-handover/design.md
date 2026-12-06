@@ -301,4 +301,5 @@ stateDiagram-v2
 - **Q6 · Q7**: 템플릿 프로젝트와 사람이 고른 공유 폴더 프로젝트는 `forkPlace`가 작업본을 만들지 않으므로, 맡기기 자체를 보이지 않고 서버도 409로 거절한다. 그래서 Q7의 「받는 사람의 폴더 권한 검사」는 해당하는 경우가 없다(결정 기록에 남김).
 - **Q11**: 맡은 하위 방의 산출물은 `scopedItems`(맡은 폴더 안의 프로젝트 산출물 + 하위 방의 것, 같은 경로는 하위 방 것)로 보이고, 폴더 보기는 맡은 폴더에서 열린다.
 - **Q14**: 공유 폴더의 인계 API(`folders/handover.js`)는 프로젝트 폴더의 `var/f/` 가지를 409로 거절한다.
+- **화면 시험 · 데모 녹화에서 고친 것**: 폴더 보기의 바탕 요소 클래스(`grid` · `rows`)에 부모(`ArtifactStack.vue` · `ArtifactList.vue`)의 scoped 스타일이 적용되어, 더미 상자 안에서 폴더 보기가 마일스톤 · 사람 위에 겹쳐 보였다. 그래서 `fv-grid` · `fv-rows`로 이름을 바꿨다(E01 · E02가 상자 흐름 안에 있는지 확인한다). 프로젝트 폴더의 같은 파일은 방의 카드와 병합 카드처럼 샌드박스 경로가 달라도 하나로 본다. 폴더 보기(`folderTree`)와 「최근 순」 목록(`artifactItems`의 `projectFile` 키) 모두 같다. 방의 맡기기 카드에는 「<받은 사람> · <단계>」를 보인다. 맡은 폴더가 있는 하위 방의 PC 막대는 이름 · 상태 · 폴더 줄이 잘리기 전에 단추를 아랫줄로 보낸다. 홈 알림에서는 맡기기 알림을 「폴더 맡기기」로 표시한다.
 - **시험**: 단위 `folderView.test.js` · `projectHandovers.test.js`, 통합 `projectHandovers.integration.test.js`(I01~I11), Playwright `project-folder-handover.spec.js`(F-PFH-E01~E05, 1280 · 390 · 밤).
