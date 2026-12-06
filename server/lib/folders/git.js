@@ -21,6 +21,8 @@ export class GitError extends Error {
 const BASE = ['-c', 'core.quotepath=false', '-c', 'core.pager=cat', '-c', 'advice.detachedHead=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.symlinks=false', '-c', 'gc.auto=0']
 // what the git HTTP backend (gitHttp.js) starts from: the same environment, nothing of the host's git overrides
 export const gitEnv = () => ({ ...ENV })
+// the same per-call settings for a git this file does not start itself (folders/gitImport.js streams a fetch's progress)
+export const baseArgs = () => [...BASE]
 
 // how many git processes this server started (the tests hold reads under a reference slot to a few per request)
 export const stats = { spawns: 0 }

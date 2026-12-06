@@ -13,7 +13,7 @@ import { q } from '../supa.js'
 import { chat } from '../llm.js'
 import { L, isEn } from '../lang.js'
 import * as G from './git.js'
-import { readableFolderIds } from './service.js'
+import { readableFolderIds, ownAttributes } from './service.js'
 import { withTenant, tenants } from '../tenant.js'
 import { discover as discoverKit } from './kit.js'
 import { summaries as refSummaries, slotsOf, underSlot } from './refs.js'
@@ -133,7 +133,7 @@ let kitMissing = 0
 export async function reindex(folder, { cards = true } = {}) {
   const ref = folder.default_branch
   // (the .gitattributes this server writes is not a file of the folder — a champion folder's own one is: its attributes live elsewhere)
-  const files = (await G.lsTree(folder.repo_path, ref)).filter((f) => f.path !== '.gitattributes' || folder.settings?.champion)
+  const files = (await G.lsTree(folder.repo_path, ref)).filter((f) => f.path !== '.gitattributes' || ownAttributes(folder))
   const touched = await G.lastTouch(folder.repo_path, ref)
   const old = new Map((await q('select path, sha, card_sha from pro_folder_files where folder_id=$1', [folder.id])).map((r) => [r.path, r]))
   const keep = new Set()

@@ -29,6 +29,8 @@ import * as SE from '../lib/folders/seats.js'
 import * as SL from '../lib/folders/seatLink.js'
 // 휴지통 (lib/folders/trash.js): a whole folder (its owner), a file or a sub-folder inside one (its editors)
 import * as TR from '../lib/folders/trash.js'
+// 「GitHub 주소로 폴더 만들기」 (lib/folders/gitImport.js): a folder from a repository's branch, and 「GitHub 에서 다시 받기」
+import * as IMP from '../lib/folders/gitImport.js'
 import { iga } from '../lib/josa.js'
 import { emit } from '../lib/bus.js'
 
@@ -67,14 +69,14 @@ export function folderRoutes(auth) {
       // (a server failure — git's own words, often — says what failed, never where on the server: the whole message goes to the log only)
       if (status >= 500) console.warn('[folders]', req.method, req.path, e.message)
       // (a seat that refused says where the working copy is — the page offers 「돌려 달라고 하기」 from it)
-      if (!res.headersSent) res.status(status).json({ error: status >= 500 ? hidePaths(e.message) : e.message, ...(e.seat !== undefined ? { seat: e.seat } : {}), ...(e.why ? { why: e.why } : {}) })
+      if (!res.headersSent) res.status(status).json({ error: status >= 500 ? hidePaths(e.message) : e.message, ...(e.seat !== undefined ? { seat: e.seat } : {}), ...(e.why ? { why: e.why } : {}), ...(e.needsToken ? { needsToken: true } : {}) })
     }
   }
   const user = (req) => ({ name: req.user.name, email: req.user.email, id: req.user.id })
   // raw files are loaded by <img>/<video>/editors: the token may come in the query
   const tokenAuth = (req, res, next) => { if (!req.headers.authorization && req.query.token) req.headers.authorization = `Bearer ${req.query.token}`; next() }
 
-  r.get('/folders', auth, h((req) => S.listFolders(req.user)))
+  r.get('/folders', auth, h(async (req) => (await S.listFolders(req.user)).map((f) => (f.settings?.origin ? { ...f, origin: IMP.originView(f.settings.origin) } : f))))
   r.post('/folders', auth, h(async (req) => {
     const b = req.body || {}
     // champion: a folder this person's computer is about to upload (the desktop app's 「내 PC 폴더 올리기」 — lib/folders/sources.js)
@@ -87,8 +89,16 @@ export function folderRoutes(auth) {
     reindex(f).catch((e) => console.warn('[folders] link index', e.message))
     return S.publicFolder(f)
   }))
-  // whether 「저장소 연결」 is offered to this person here (S.mayLink)
-  r.get('/folders/caps', auth, h(async (req) => ({ link: await S.mayLink(req.user) })))
+  // 「GitHub 주소로 폴더 만들기」 — before /folders/:slug (「github」 is never a folder's slug): what a pasted address is (nothing made),
+  // then the folder made at once and the fetch behind it (202 — its state in origin)
+  r.get('/folders/github/peek', auth, h((req) => IMP.peek(String(req.query.url || '').slice(0, 600), user(req))))
+  r.post('/folders/github', auth, h(async (req, res) => {
+    const f = await IMP.startImport(user(req), { url: req.body?.url, name: req.body?.name, description: req.body?.description })
+    res.status(202)
+    return { ...S.publicFolder(f), origin: IMP.originView(f.settings?.origin) }
+  }))
+  // whether 「저장소 연결」 is offered to this person here (S.mayLink), and whether a folder may come from a GitHub address
+  r.get('/folders/caps', auth, h(async (req) => ({ link: await S.mayLink(req.user), github: IMP.importOn() })))
   // what the page leaves out before a folder goes up (the champion folders' rules — secrets.js pageRules)
   r.get('/folders/upload-rules', auth, h(() => SECRETS.pageRules()))
   r.get('/folders/search', auth, h((req) => search(req.user.id, req.query.q)))
@@ -147,8 +157,13 @@ export function folderRoutes(auth) {
     // (an owner: whether 「폴더 지우기」 may go now, and why not — lib/folders/trash.js; the days the trash keeps things)
     // (what goes with it — other people's variations, chat file cards filed into it — is asked when the delete sheet opens: …/trash/check)
     const trash = { days: TR.TRASH().days, ...(role === 'owner' ? { why: await TR.whyNotTrash(folder, role).catch(() => null) } : {}) }
-    return { ...S.publicFolder(folder), role, members, variations: variations.map(({ worktree_path, ...v }) => ({ ...v, worktree_path: worktree_path ? true : null, seat: seats.get(String(v.id)) || null })), history, integration: integration || null,
+    return { ...S.publicFolder(folder), origin: IMP.originView(folder.settings?.origin), role, members, variations: variations.map(({ worktree_path, ...v }) => ({ ...v, worktree_path: worktree_path ? true : null, seat: seats.get(String(v.id)) || null })), history, integration: integration || null,
       template: await TPL.infoOf(folder).catch(() => null), trash }
+  }))
+  // 「GitHub 에서 다시 받기」 · 「다시 시도」 (editors and up): the branch's newest, only while the folder holds what the last import left
+  r.post('/folders/:slug/github/pull', auth, h(async (req) => {
+    const { folder } = await S.access(req.params.slug, req.user, 'editor')
+    return IMP.pull(folder, user(req))
   }))
   // 「템플릿으로 시작」: a project whose own workspace is a variation of this template (runner and up — the same right a project's folder needs)
   r.post('/folders/:slug/start-project', auth, h(async (req) => {

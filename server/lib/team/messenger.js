@@ -56,11 +56,11 @@ export function split(participants) {
   return { humans, agents }
 }
 // a person in chat_rooms.participants, in Process GPT's shape (its normalizeParticipant): its own username and picture field
-const participant = (u) => ({ id: u.id, email: u.email, username: u.name, profile: u.profile || '/images/defaultUser.png', agent_type: null, is_agent: false })
+export const participant = (u) => ({ id: u.id, email: u.email, username: u.name, profile: u.profile || '/images/defaultUser.png', agent_type: null, is_agent: false })
 
 // (Process GPT's own names: the participants written into a new room — in the order they were chosen, the one who starts it first,
 // so the room's title and header read the same each time)
-async function users(ids) {
+export async function users(ids) {
   if (!ids.length) return []
   return q('select id::text as id, email, username as name, profile from users where tenant_id=$1 and id = any($2::uuid[]) order by array_position($2::uuid[], id)', [T(), ids])
 }
@@ -103,6 +103,8 @@ export async function groupThread(me, ids, title) {
 export async function invite(me, roomId, userIds) {
   const t = await memberThread(me, roomId)
   if (!t) throw new TeamError(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
+  // (a project's room — lib/projectRoom.js: its people are the project's — one comes in by accepting the project's invitation)
+  if (t.kind === 'project') throw new TeamError(400, PROJECT_INVITE())
   if (t.kind !== 'group') throw new TeamError(400, L('1:1 대화에는 초대할 수 없어요. 단체방을 만들어 초대해 주세요.', "You can't invite people into a one-to-one conversation. Make a group conversation for that."))
   const want = [...new Set((Array.isArray(userIds) ? userIds : []).map(String))].filter((id) => /^[0-9a-f-]{36}$/i.test(id) && id !== me.id)
   if (want.length > PER_REQUEST) throw new TeamError(400, L(`한 번에 ${PER_REQUEST}명까지 초대할 수 있어요.`, `Up to ${PER_REQUEST} people can be invited at a time.`))
@@ -182,6 +184,7 @@ export function cleanName(v) {
 export async function rename(me, roomId, value) {
   const t = await memberThread(me, roomId)
   if (!t) throw new TeamError(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
+  if (t.kind === 'project') throw new TeamError(400, L('프로젝트 대화방은 프로젝트 이름으로 표시돼요. 이름은 프로젝트에서 바꿔 주세요.', "A project's conversation is called by the project. Rename the project instead."))
   if (t.kind !== 'group') throw new TeamError(400, L('1:1 대화는 상대의 이름으로 보여요. 이름은 단체방에서 바꿀 수 있어요.', 'A one-to-one conversation is called by the other person. Only a group conversation takes a name.'))
   const name = cleanName(value)
   const was = t.name ? String(t.name) : null
@@ -215,17 +218,29 @@ export async function rename(me, roomId, value) {
 // Put or take off one of my reactions on a message (lib/team/reactions.js): the room check is this module's
 export const react = (me, messageId, key, on) => RX.react(me, messageId, key, on, { memberThread, membersOf })
 
+// (a project's room — lib/projectRoom.js — carries its project's id)
 function roomRow(r) {
   const { humans } = split(r.participants)
   const kind = r.context?.pgpt?.kind || (humans.length > 2 ? 'group' : 'direct')
-  return { ...r, kind, title: r.name, assist: r.context?.pgpt?.assist !== false }
+  return { ...r, kind, title: r.name, assist: r.context?.pgpt?.assist !== false, ...(kind === 'project' ? { project: String(r.context?.pgpt?.project || '') } : {}) }
 }
+// a project's room: 「초대」 there is the project's (its people are the project's — lib/projectRoom.js)
+const PROJECT_INVITE = () => L('프로젝트 대화방에는 프로젝트 초대를 수락한 사람이 들어와요. 「산출물 · 원칙」의 「사람」에서 초대해 주세요.',
+  "People join a project's conversation by accepting the project's invitation. Invite them from 「People」 in 「Outputs · Principles」.")
 
-// the room, if I am one of its people; anything else is "not found"
+// the room, if I am one of its people; anything else is "not found". A project's room also asks the project (lib/projectMembers.js
+// projectFor): its owner, or a member who accepted and is on the team — one out of the project is out of its room at once, before the room's
+// people are set right (lib/projectRoom.js sync)
 export async function memberThread(me, roomId) {
   if (!ROOM.test(String(roomId || ''))) return null
   const [r] = await q(`select * from chat_rooms where id=$1 and tenant_id=$2 and participants @> $3::jsonb`, [roomId, T(), JSON.stringify([{ id: me.id }])])
-  return r ? roomRow(r) : null
+  if (!r) return null
+  const row = roomRow(r)
+  if (row.kind === 'project') {
+    const t = await (await import('../projectMembers.js')).projectFor(me.id, row.project).catch(() => null)
+    if (!t) return null
+  }
+  return row
 }
 
 export async function membersOf(roomId) {
@@ -312,6 +327,9 @@ export async function listThreads(me) {
       limit 200`, [T(), me.id, JSON.stringify([{ id: me.id }])])
   const out = []
   const names = await resolvePeople(rows.flatMap((r) => split(r.participants).humans.map((p) => p.id)))
+  // (a project's room is called by its project as it is now — lib/projectRoom.js)
+  const projIds = [...new Set(rows.map(roomRow).filter((r) => r.kind === 'project' && /^[0-9a-f-]{36}$/i.test(r.project)).map((r) => r.project))]
+  const projTitle = new Map(projIds.length ? (await q('select id::text as id, title from pro_threads where id = any($1::uuid[])', [projIds]).catch(() => [])).map((x) => [x.id, x.title]) : [])
   const nm = (p) => names.get(String(p.id))?.name || nameOf(p)
   for (const r0 of rows) {
     const r = roomRow(r0)
@@ -324,7 +342,8 @@ export async function listThreads(me) {
     const at = lm ? (view(me.id, last).at) : r.message?.createdAt ? iso(typeof r.message.createdAt === 'number' ? r.message.createdAt : r.message.createdAt) : null
     out.push({
       // (members with their address: the screens tell same-named people apart by it — src/sameNames.js)
-      id: r.id, kind: r.kind, title: r.name || others.map(nm).join(', ') || L('나', 'Me'), members: humans.map((p) => ({ id: p.id, name: nm(p), email: p.email || null })),
+      id: r.id, kind: r.kind, title: (r.kind === 'project' && projTitle.get(r.project)) || r.name || others.map(nm).join(', ') || L('나', 'Me'), members: humans.map((p) => ({ id: p.id, name: nm(p), email: p.email || null })),
+      ...(r.kind === 'project' ? { project: r.project } : {}),
       agents: split(r.participants).agents.map((a) => ({ id: a.id, name: a.username })), unread: n, updatedAt: at,
       // (a rename's line in the reader's language, as the room shows it)
       last: lm ? { kind: lm.pgpt?.kind || (lm.role === 'assistant' ? 'agent' : 'text'), body: String(lm.pgpt?.kind === 'rename' ? view(me.id, last, Object.fromEntries(humans.map((p) => [p.email, { id: p.id, name: nm(p) }]))).body : lm.content || '').slice(0, 80),
@@ -352,7 +371,7 @@ export async function messages(me, roomId, { before, limit = 80 } = {}) {
   const rx = await RX.forMessages(me.id, t.id, list.map((m) => m.id))
   for (const m of list) m.reactions = rx.get(m.id) || []
   // (reactions: false — this database has no reactions yet, sql/062: the screen offers none — lib/team/reactions.js available)
-  return { thread: { id: t.id, kind: t.kind, title: t.name, assist: t.assist, reactions: await RX.available().catch(() => false), members: members.map((m) => ({ id: m.id, name: m.name, email: m.email || null, lastReadAt: m.last_read_at })) },
+  return { thread: { id: t.id, kind: t.kind, title: t.name, assist: t.assist, ...(t.kind === 'project' ? { project: t.project } : {}), reactions: await RX.available().catch(() => false), members: members.map((m) => ({ id: m.id, name: m.name, email: m.email || null, lastReadAt: m.last_read_at })) },
     messages: list }
 }
 

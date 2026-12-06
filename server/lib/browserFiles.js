@@ -16,6 +16,7 @@ import { L } from './lang.js'
 import { judge } from './judge.js'
 import { config } from '../config.js'
 import { shown, NAME_MAX, PATH_MAX, FOLDER_MAX } from './roomOutputs.js'
+import { privateSeenBy } from './privateStore.js'
 
 export const FILE_BAR = 0.6 // one file is used without asking at this
 export const FILE_MAYBE = 0.2 // files the judge gives at least this are offered on a card when none is sure
@@ -50,6 +51,8 @@ export async function fileCandidates(user, threadId, { deps = {}, all = false } 
     const c = m.content || {}
     const name = String(c.name || path.posix.basename(String(c.path || c.url || ''))).trim()
     if (!name) continue
+    // (someone else's private card in a room shared with others — their own mail attachment, a page their task printed: not offered)
+    if (c.private && !privateSeenBy(c, user.id)) continue
     // (a private card — a mail's attachment, a page a task printed — by its private key: read from the private bucket, never an address)
     // (an edited copy of a mail's attachment is the person's mail, not something the AI made — lib/mailAttachments.js; so is a Gmail
     // attachment the agent took into the chat — lib/gmailFiles.js)
