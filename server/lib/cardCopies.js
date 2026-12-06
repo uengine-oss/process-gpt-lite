@@ -119,7 +119,7 @@ export async function saveCardAs(user, id, { url, name, conversationId } = {}) {
   const src = url ? storageObject(url) : o
   if (!src || src.bucket !== BUCKET || extOf(src.key) !== ext || (url && !savedCopyOk(user, m, url))) throw fail(400, L('저장한 편집본을 찾지 못했어요.', "I couldn't find the saved copy."))
   const key = await copyToOwn(user, src.key, ext)
-  const conv = conversationId && (await ownsConversation(user.id, conversationId)) ? { conversationId: String(conversationId) } : null
+  const conv = conversationId && (await ownsConversation(user.id, conversationId, { threadId: m.thread_id })) ? { conversationId: String(conversationId) } : null
   const content = { name: n, url: publicUrl(key), ext, ...(c.type ? { type: c.type } : {}), savedAs: { from: m.id, name: c.name || '' }, ...aside(conv) }
   const [made] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'agent', 'file', $2) returning *`, [m.thread_id, content])
   return made

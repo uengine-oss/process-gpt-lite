@@ -20,6 +20,8 @@ import { toggled } from '../roomReactions.js'
 import { receiptChunks, mergeReceipts } from '../shareReceipts.js'
 // a room read here: its phone notification goes (src/browserNotify.js)
 import { clearRoom } from '../browserNotify.js'
+// the 「프로젝트 대화방」 tab: the project on screen and its group room (src/projectRoomTab.js — server lib/projectRoom.js)
+import { projectOnScreen, opensProject, PROJECT_CHIP } from '../projectRoomTab.js'
 
 const store = () => { try { return window.localStorage } catch { return null } }
 // what 대화 › 나에게 온 것 lists: a teammate's share, mention, file link, mail mention, question (AI asking for them) and shared AI answer —
@@ -64,6 +66,8 @@ export const useTeam = defineStore('team', {
     // whether that is known yet: a room's messages say it (thread.reactions), 나에게 온 것 says it on its items — until then no reaction is
     // offered there (a database without them would put one on and take it back off)
     rxKnown: false,
+    // 「프로젝트 대화방」: project id → { room: {id, title, members} | null, people, mine } (GET /threads/:id/room — server lib/projectRoom.js)
+    projectRooms: {},
   }),
   getters: {
     // the dock in effect on this window: float · right · left · panel
@@ -207,10 +211,18 @@ export const useTeam = defineStore('team', {
       }
       else if (data.type === 'assist-toggle') this.assistOn[data.threadId] = data.on
       // someone was invited into a room or named it (server lib/team/messenger.js invite · rename): its people and title, at once
+      // (a project's room — server lib/projectRoom.js — follows the project's people: one taken off it loses it here at once: gone)
       else if (data.type === 'room') {
         const t = this.threads.find((x) => x.id === data.threadId)
-        if (t && Array.isArray(data.members)) t.members = data.members
-        if (t && typeof data.name === 'string' && data.name) t.title = data.name
+        if (data.gone) {
+          this.threads = this.threads.filter((x) => x.id !== data.threadId)
+          if (this.active === data.threadId) this.active = null
+          delete this.msgs[data.threadId]
+        } else {
+          if (t && Array.isArray(data.members)) t.members = data.members
+          if (t && typeof data.name === 'string' && data.name) t.title = data.name
+        }
+        if (data.project && this.projectRooms[data.project]) this.loadProjectRoom(data.project).catch(() => {})
         this.loadThreads()
       }
       // a message's reactions changed (server lib/team/reactions.js): its chips as I see them — nothing else (no unread, no toast)
@@ -225,11 +237,39 @@ export const useTeam = defineStore('team', {
     },
 
     // reply: opened from 「답장」 on a room's phone notification (public/sw.js) — the composer gets the focus once the room is in (Messenger.vue)
+    // Opened with nothing asked for (the top bar's 메시지) while a project is on screen whose room has someone besides its owner: the
+    // 「프로젝트 대화방」 tab with that room open (src/projectRoomTab.js opensProject) — else as it was
     async openMessenger(threadId, messageId, { reply = false } = {}) {
       this.open = true
       this.toast = null
-      if (threadId) { await this.openThread(threadId, messageId); if (reply) this.replyAt = Date.now() }
-      else this.loadForMe()
+      if (threadId) { await this.openThread(threadId, messageId); if (reply) this.replyAt = Date.now(); return }
+      this.loadForMe()
+      const projectId = projectOnScreen(useApp())
+      if (!projectId) return
+      const r = await this.loadProjectRoom(projectId).catch(() => null)
+      // (still open, still that project, nothing else opened meanwhile)
+      if (this.open && projectOnScreen(useApp()) === projectId && opensProject({ projectId, room: r?.room })) await this.showProjectRoom(projectId, r)
+    },
+    // the project's room as the tab shows it (made once someone besides the owner is in — the server sets it right each time it is asked)
+    async loadProjectRoom(projectId) {
+      const r = await api(`/threads/${encodeURIComponent(projectId)}/room`)
+      this.projectRooms = { ...this.projectRooms, [projectId]: r }
+      return r
+    },
+    // 「프로젝트 대화방」 chosen (the chip, or 「대화방」 by the project's people — ProjectMembers.vue): the messenger on that tab, its room open
+    async openProjectRoom(projectId) {
+      this.open = true
+      this.toast = null
+      this.filter = PROJECT_CHIP.id
+      const r = await this.loadProjectRoom(projectId).catch(() => null)
+      if (r?.room && this.filter === PROJECT_CHIP.id) await this.showProjectRoom(projectId, r)
+      return r
+    },
+    async showProjectRoom(projectId, r) {
+      this.filter = PROJECT_CHIP.id
+      // (a room just made is not in the list yet: the conversation pane reads the room from it)
+      if (!this.threads.some((t) => t.id === r.room.id)) await this.loadThreads()
+      if (this.active !== r.room.id) await this.openThread(r.room.id)
     },
     async openThread(id, messageId) {
       this.active = id

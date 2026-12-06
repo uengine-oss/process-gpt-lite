@@ -165,7 +165,7 @@ function place({ thread = 'th-1', turn = { conv: 'conv-1', handed: { paths: new 
   const deps = {
     token: 'test-access-token',
     who: async () => (thread ? { threadId: thread, turn, how } : { threadId: null, turn: null, how: 'classic' }),
-    thread: async () => ({ id: thread, kind: 'chat' }),
+    thread: async () => ({ id: thread, kind: 'chat', user_id: USER.id }),
     had: async (t, key) => st.cards.get(`${t}:${key}`) || null,
     post: async (userId, t, content) => { const m = { id: `msg-${st.posts.length + 1}`, thread_id: t, content }; st.posts.push({ userId, t, content }); st.cards.set(`${t}:${content.private.key}`, m); return m },
     exists: async (key) => st.puts.some((p) => p.key === key),
@@ -288,4 +288,38 @@ test('GA-09 받은 첨부의 비공개 사본은 그 사람의 것 — 받아쓰
   assert.equal(ownObject(USER, { bucket: P.BUCKET, key: mine }), true)
   assert.equal(ownObject(USER, { bucket: P.BUCKET, key: theirs }), false)
   assert.equal(ownObject(USER, { bucket: 'files', key: mine }), false, '공개 버킷의 같은 경로는 아니다')
+})
+
+test('GA-10 여럿이 쓰는 프로젝트(남의 방)에서 받은 첨부는 그 방이 아니라 이 사람의 채팅에 — 카드는 그 사람의 것(private.owner) · privateOwnerOf', async () => {
+  fakeGmail()
+  const { st, deps } = place({ thread: 'room-of-owner' })
+  deps.thread = async () => ({ id: 'room-of-owner', kind: 'project', member: true })
+  deps.main = async () => ({ id: 'main-of-member' })
+  const doc = (await G.gmailRead('u1', { id: 'm1' }, TOKEN)).attachments[0]
+  const r = await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: doc.attachmentId }, { conv: 'conv-1' }, deps)
+  assert.equal(st.posts.length, 1)
+  assert.equal(st.posts[0].t, 'main-of-member', '남이 주인인 방에는 올리지 않는다')
+  const c = st.posts[0].content
+  assert.equal(c.private.owner, USER.id)
+  assert.equal(c.conv, undefined, '그 방의 대화로 묶지 않는다')
+  assert.equal(r.card, true)
+  assert.match(r.note, /이 사람의 채팅에만 올려 두었어요/)
+  // whose a private card is: private.owner, else the person its key names; a shared folder's copy names no one
+  assert.equal(P.privateOwnerOf(c), USER.id)
+  assert.equal(P.privateOwnerOf({ private: { key: c.private.key } }), USER.id)
+  assert.equal(P.privateOwnerOf({ private: { key: `browser/t/${USER.id}/11111111-2222-4333-8444-555555555555/page.pdf` } }), USER.id)
+  assert.equal(P.privateOwnerOf({ private: { key: 'folders/t/11111111-2222-4333-8444-555555555555/abc.doc' } }), null)
+  assert.equal(P.privateSeenBy({ private: { key: c.private.key } }, '11111111-2222-4333-8444-555555555555'), false)
+  assert.equal(P.privateSeenBy({ private: { key: c.private.key } }, USER.id.toUpperCase()), true)
+  assert.equal(P.privateSeenBy({ name: '공개 카드' }, 'anyone'), true)
+  // a room this person can no longer reach (just taken out — or not read just now): their own chat too, never that room
+  const gone = place({ thread: 'room-of-owner' })
+  gone.deps.thread = async () => null
+  gone.deps.main = async () => ({ id: 'main-of-member' })
+  await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: doc.attachmentId }, { conv: 'conv-1' }, gone.deps)
+  assert.equal(gone.st.posts[0].t, 'main-of-member', '읽지 못한 방에도 올리지 않는다')
+  // the owner's own room: as before, into that room
+  const own = place()
+  await GF.saveAttachment(USER, { messageId: 'm1', attachmentId: doc.attachmentId }, { conv: 'conv-1' }, own.deps)
+  assert.equal(own.st.posts[0].t, 'th-1')
 })
