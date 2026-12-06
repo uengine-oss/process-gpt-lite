@@ -7,6 +7,9 @@
 import { computed, ref } from 'vue'
 import Icon from './Icon.vue'
 import { permission, ask, sendTest, supported, iosNeedsHomeScreen } from '../browserNotify.js'
+import { inAndroidApp, canOpenAlarmSettings, openAlarmSettings } from '../androidAlarm.js'
+import { api } from '../api.js'
+import { useApp } from '../stores/app.js'
 
 const props = defineProps({ place: { type: String, default: 'home' }, mode: { type: String, default: '' } })
 const emit = defineEmits(['close', 'changed'])
@@ -32,6 +35,20 @@ async function test() {
       : r.devices > 0 ? `기기 ${r.devices}대에 보냈어요. 이 브라우저는 푸시를 받지 못해 직접 띄웠어요.`
         : '이 브라우저는 푸시를 받지 못해 직접 띄웠어요. 앱을 닫으면 알림이 오지 않아요.'
   } finally { busy.value = false }
+}
+// the Android app (src/androidAlarm.js): 「강력 알람 시험」 — one strong alarm now (POST /alarms/test); Home's notices are loaded again so
+// the app raises it at once — and the app's own alarm settings (full screen, sound, battery)
+const android = inAndroidApp()
+const alarmSettings = canOpenAlarmSettings()
+const app = useApp()
+async function alarmTest() {
+  busy.value = true
+  said.value = ''
+  try {
+    await api('/alarms/test', { method: 'POST' })
+    await app.loadNotifications()
+    said.value = '강력 알람을 보냈어요. 받음을 누르면 멈춰요.'
+  } catch (e) { said.value = e?.message || '보내지 못했어요' } finally { busy.value = false }
 }
 const TEXT = {
   ask: ['브라우저 알림 켜기', '앱을 닫아도 팀 메시지 · AI 질문 · 내 할 일을 알려 드려요'],
@@ -59,6 +76,10 @@ const title = computed(() => (props.place === 'settings' ? SETTINGS_TITLE[state.
     <div v-if="state === 'ask' || state === 'on'" class="row">
       <button v-if="state === 'ask'" class="dark-btn sm press" :disabled="busy" data-test="notify-on" @click="turnOn">알림 켜기</button>
       <button v-else class="pill-btn sm press" :disabled="busy" data-test="notify-test" @click="test">{{ busy ? '보내는 중…' : '시험 알림 보내기' }}</button>
+    </div>
+    <div v-if="place === 'settings' && android" class="row" data-test="alarm-row">
+      <button class="pill-btn sm press" :disabled="busy" data-test="alarm-test" @click="alarmTest">강력 알람 시험</button>
+      <button v-if="alarmSettings" class="pill-btn sm press" data-test="alarm-settings" @click="openAlarmSettings()">앱 알람 설정 열기</button>
     </div>
     <small v-if="said" class="said" role="status" data-test="notify-said">{{ said }}</small>
   </div>

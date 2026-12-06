@@ -12,8 +12,11 @@
 //     decisions: [{text, pinned?}], upTo: <이 계획이 읽은 마지막 메시지 id>, updatedAt, editedBy: 'person'|'assistant' }
 // (설계의 문자열 목록 대신 항목마다 {text, pinned} — 사람이 고친 항목만 고정해 모델이 손대지 못하게 하려면 항목에 표시가 있어야 한다)
 //   · 처음 채우기(backfill): 계획이 없는 프로젝트의 첫 턴 — 지난 40 메시지 · 하위 대화의 제목과 요지 · 지금 규칙 · 방 이름에서
-//   · 고치기(update): 턴이 끝나고 앞단 계획이 「계획에 남길 말」이라고 했거나 5 턴이 지났을 때, 규칙을 정할 때(받아 적기 전에 기다림)
-//   · 계획에 넣기(addFromMessage): 방 판정이 plan 을 고른 말 — 지킬 것 · 정한 것 한 항목으로(고정)
+//   · 고치기(update): 턴이 끝나고 앞단 계획이 「계획에 남길 말」이라고 했거나 5 턴이 지났을 때(목적 · 만들 것 · 쓰는 도구만 — 지킬 것 · 정한 것은
+//     그대로: 2026-12-06), 규칙을 정할 때(받아 적기 전에 기다림 — 계획 전체)
+//   · 원칙에 넣기(addPrinciple — 2026-12-06): 일하는 에이전트가 그 턴 안에서, 사람이 원칙으로 남기려는 말이라고 판단했을 때 도구로
+//     (lib/projectPrinciple.js project_principle_add) — 지킬 것 · 정한 것 한 항목으로(고정)
+//   · 계획에 넣기(addFromMessage): 방 판정이 plan 을 고른 말을 에이전트가 아니라 이 방의 브라우저 작업이나 규칙 실행이 받을 때 — 그 일과 나란히
 //   · 사람이 고침(editNote, PUT): 고친 항목은 고정. 고치는 사람은 방의 주인뿐(사용자 결정 11-25 「프로젝트 메모 = 주인만」)
 // 바뀐 것은 방에 칩으로(「원칙에 넣었어요: … · 되돌리기 · 원칙 보기」), 되돌리기는 그 앞의 행으로.
 // 바뀐 기록(2026-11-27 사용자: 「중간중간 방향을 개선하거나 수정한 내용 등이 이 파일에 관리되어야 한다」): 계획의 행마다 그 행을 만든 변경
@@ -53,10 +56,17 @@ export async function planSkill() {
   return { ...s, rules: { ...DEFAULTS, ...(s.rules || {}) } }
 }
 export const promptOf = (sk, name) => (isEn() && sk.prompts?.[`${name}-en`]) || sk.prompts?.[name] || ''
+// a prompt in a given language, the bundled one when a company's copy has none (the agent's tool description — tool.md, 2026-12-06 — came
+// after companies copied the skill)
+export function planPrompt(sk, name, lang = isEn() ? 'en' : 'ko') {
+  const b = bundledSkill().prompts || {}
+  const p = sk?.prompts || {}
+  return (lang === 'en' && (p[`${name}-en`] || b[`${name}-en`])) || p[name] || b[name] || ''
+}
 // the room judge's question and option labels in the language of the turn (lib/roomRules.js); the bundled ones when no skill is given.
-// Filled key by key from the bundled skill: a company's copy made before a question or an option was added (room.now — 2026-12-05) still
-// asks it, in the bundled words, and never with an empty label; what the company changed stays theirs.
-// now: the second question for words picked as the plan's — do they also ask for work now (lib/roomRules.js readNow)
+// Filled key by key from the bundled skill: a company's copy made before an option was added still asks it, in the bundled words, and never
+// with an empty label; what the company changed stays theirs. (room.now — the second question of 2026-12-05 — is gone: whether words are a
+// principle is the working agent's judgment now, lib/projectPrinciple.js; a company's copy that still has it is not read.)
 function textsOf(r = {}, b = {}) {
   const lang = isEn() ? 'en' : 'ko'
   const pick = (x) => x?.[lang] || x?.ko || ''
@@ -67,7 +77,7 @@ function textsOf(r = {}, b = {}) {
 export function roomTexts(sk = null) {
   const base = bundledSkill().rules?.room || {}
   const r = (sk || bundledSkill()).rules?.room || base
-  return { ...textsOf(r, base), now: textsOf(r.now || {}, base.now || {}) }
+  return textsOf(r, base)
 }
 
 // ---------- pure: the note's shape ----------
@@ -503,9 +513,11 @@ export async function backfill({ user, threadId, call } = {}) {
 }
 // 고치기 — the current note and the messages since. reason: what just happened (a rule set: the update is awaited before it is written down)
 // from: the message that asked for it ({messageId, text} — a rule set); else the person's last message the update read
+// keep: lists the update leaves as they are — after a turn, 지킬 것 · 정한 것 (afterTurn: a principle goes in only when the working agent judged the
+// words were meant as one — lib/projectPrinciple.js; never because a later rewrite read a request as a condition. 2026-12-06)
 // The model writes outside the room's lane; in it, the change is put onto the note as it is then (a sheet save, 계획에 넣기 or a revert that
 // came meanwhile is kept — only what the model changed goes on). An answer that takes many items out at once is not taken.
-export async function update({ user, threadId, reason = '', from = null, call } = {}) {
+export async function update({ user, threadId, reason = '', from = null, keep = [], call } = {}) {
   if (!(await ownedProject(user.id, threadId))) return null
   const cur = await noteRow(user.id, threadId)
   if (!cur) return null
@@ -513,6 +525,7 @@ export async function update({ user, threadId, reason = '', from = null, call } 
   const d = await draftNote({ user, threadId, mode: 'update', prev: cur.note, reason, call }).catch((e) => { console.warn('[project-plan] update', e.message); return null })
   if (!d) { failedNow('update', threadId); return cur }
   recovered('update', threadId)
+  for (const k of keep) if (Object.prototype.hasOwnProperty.call(LISTS, k)) d.note[k] = normalize(cur.note)[k]
   const change0 = diff(cur.note, d.note)
   if (dropsTooMuch(cur.note, change0)) {
     console.warn(`[project-plan] update thread=${String(threadId).slice(0, 8)} would take ${countRemoved(change0)} of ${countItems(cur.note)} items out — not taken`)
@@ -566,14 +579,17 @@ export async function ensureNote({ user, threadId, waitMs = null, call } = {}) {
 export async function recentLines(threadId, { limit = 12, chars = 300 } = {}) {
   return (await messages(threadId, { limit, chars })).map((m) => m.line)
 }
-// A project turn ended: the note is rewritten when the front step said the message is one to keep (memory), or every few turns (design §4.2)
+// A project turn ended: the note is rewritten when the front step said the message is one to keep (memory), or every few turns (design §4.2) —
+// its purpose, what it makes and its tools; 지킬 것 · 정한 것 stay as they are (keep — 2026-12-06: a request read later as a condition went into
+// the principles; those come from the working agent's judgment in the turn, the room's judgment beside a browser task, or the person's edit)
+export const AFTER_TURN_KEEPS = ['constraints', 'decisions']
 export async function afterTurn({ user, threadId, memory = false, call } = {}) {
   const cur = await noteRow(user.id, threadId).catch(() => null)
   if (!cur) return null
   if (failing('update', threadId)) return null
   const sk = await planSkill()
   if (!memory && await turnsSince(threadId, cur.note.upTo) < sk.rules.everyTurns) return null
-  return update({ user, threadId, call })
+  return update({ user, threadId, keep: AFTER_TURN_KEEPS, call })
 }
 
 // 계획에 넣기 — the room judge picked plan: the words become one item of 지킬 것 or 정한 것, pinned (the person said it).
@@ -598,7 +614,26 @@ export async function addFromMessage({ user, threadId, text, fromId = null, call
   const m = /^([cd])(\d{1,2})$/.exec(String(j?.replaces || '').trim())
   const key = m ? (m[1] === 'c' ? 'constraints' : 'decisions') : null
   const replaced = m ? base0[key][Number(m[2]) - 1]?.text || null : null
-  const from = fromId ? { messageId: fromId, text } : null
+  return putItem({ userId: user.id, threadId, item, to, replaced, key, from: fromId ? { messageId: fromId, text } : null })
+}
+// 원칙에 넣기 by the working agent (lib/projectPrinciple.js — its tool, read back from the turn's stream): the sentence the agent wrote, into
+// 지킬 것 or 정한 것, pinned (the person's words, judged meant as a principle). No model call here — the agent already wrote it.
+// from: the person's message the turn answers ({messageId, text}). replaces: the words of the item it takes the place of (in either list — the
+// agent read them in 「[프로젝트 원칙(계획)]」; none there: added). → as addFromMessage
+export async function addPrinciple({ user, threadId, text, to = 'constraints', replaces = null, from = null } = {}) {
+  if (!(await ownedProject(user.id, threadId))) return null
+  const list = to === 'decisions' ? 'decisions' : 'constraints'
+  const item = clean(text, LISTS[list][1])
+  if (!item) return null
+  const base = replaces ? (await noteRow(user.id, threadId))?.note || emptyNote() : null
+  const key = base ? ['constraints', 'decisions'].find((k) => base[k].some((x) => same(x.text, replaces))) || null : null
+  return putItem({ userId: user.id, threadId, item, to: list, replaced: key ? String(replaces) : null, key,
+    from: from?.messageId ? { messageId: from.messageId, text: String(from.text || '') } : null })
+}
+// one item into the note, in the room's lane: in place of the item it replaces, or added (pinned); the same item there → already; that list
+// full of pinned items → full (nothing dropped). → {saved, chip, item, to} · {already} · {full}
+function putItem({ userId, threadId, item, to, replaced = null, key = null, from = null }) {
+  const user = { id: userId }
   return serial(threadId, async () => {
     const cur = await noteRow(user.id, threadId)
     const base = cur?.note || emptyNote()

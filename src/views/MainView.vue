@@ -15,6 +15,7 @@ import Typewriter from '../components/Typewriter.vue'
 import InstanceHeader from '../components/InstanceHeader.vue'
 import ConversationBar from '../components/ConversationBar.vue'
 import ConversationMoveSheet from '../components/ConversationMoveSheet.vue'
+import RoomTrash from '../components/RoomTrash.vue'
 import { topicPath } from '../projectTopics.js'
 import { followedNotice, movedNotice, backNotice } from '../convMove.js'
 import ProjectFolderBar from '../components/folders/ProjectFolderBar.vue'
@@ -390,6 +391,8 @@ function onConnect() {
     <HandoffView v-if="app.handoff" />
     <!-- 「프로젝트로 옮기기」 of a conversation of the chat (ConversationBar) -->
     <ConversationMoveSheet v-if="app.moveSheet" />
+    <!-- 지우기 · 휴지통: a row's menu, the confirm sheet, 「되돌리기」, the trash (spec project-thread-delete) -->
+    <RoomTrash />
     <!-- the open document (OfficeSheet) and a mail's sheet (MailReplySheet) are on every page: App.vue -->
     <MailConnect v-if="connecting" @close="connecting = false" />
   </div>

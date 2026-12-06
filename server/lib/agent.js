@@ -33,12 +33,12 @@ import { craftAppsFor, displayName, documentFrom, documentsOfRun, editable, offi
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as llmKeys from './llmKeys.js'
 import * as turns from './turns.js'
-import { agentMetadata, isHiddenTool } from './agentMeta.js'
+import { agentMetadata, bothAllow, hiddenLists, hiddenRun } from './agentMeta.js'
 import { refer as referContext } from './context/refer.js'
 import { rebuildSoon } from './context/digest.js'
 import { findRepeat } from './context/repeat.js'
 import { afterTurn, followsResult, readAnswer, readRule, whenText } from './followups.js'
-import { ranRule, readNow, readRoom, roomGoal, ruleAction, ruleOf } from './roomRules.js'
+import { ranRule, readRoom, roomGoal, ruleAction, ruleOf } from './roomRules.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
 import { judge } from './judge.js'
 import { isOutput, keepToolDoc, roomOf, workspaceHint, workspacePaths, textDoc, workFile, checkoutFile, dropScaffolding } from './provenance.js'
@@ -58,6 +58,7 @@ import { privateSkillFor, askShareAfterUse } from './folders/skills.js'
 import * as TF from './folders/threadFolders.js'
 import * as PT from './projectTopics.js'
 import * as RC from './routeContexts.js'
+import * as FC from './followConv.js'
 import * as RO from './roomOutputs.js'
 import { ownsConversation, ownExcerpt, projectOfConversation, closedToChat } from './ownConversations.js'
 import { resolveProcess, brief as improveBrief } from './improve/service.js'
@@ -73,6 +74,8 @@ import * as WF from './workFolder.js'
 import * as ASK from './askPerson.js'
 // a value only a teammate knows: the agent's ask_teammate → the card 「○○님께 메신저로 물어볼까요?」 (lib/askTeammate.js)
 import * as AT from './askTeammate.js'
+// the agent's own judgment of a principle while it works: project_principle_add → the room's principles (lib/projectPrinciple.js, 2026-12-06)
+import * as PP from './projectPrinciple.js'
 // 대화를 프로젝트로: 「이 내용으로 프로젝트 만들자」 → the confirm card (lib/chatProject.js)
 import * as CP from './chatProject.js'
 // 프로젝트에서 한 일 → 프로세스 마이닝 · 「프로세스 지도로 보내」 (lib/projectMining.js)
@@ -701,7 +704,8 @@ export function storageNamer(files = []) {
 // (review PR #105 #8: a teammate's text pinned into the plan as the person's)
 // handback: a browser task the agent asked for ended after the agent's turn (lib/agentBrowser.js) — composed, its conversation is the one
 // that agent turn was in (known here, not from the page)
-async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null }) {
+// applying: the principle chip whose 「지금 반영하기」 started this turn (POST /api/threads/:id/note/apply) — its chip is not offered again
+async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null }) {
   const userId = user.id
   // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
   // theirs — not their line, not a router's reading: a server-started turn (a handback, a queued follow-up, a habit's routine) reaches here
@@ -773,7 +777,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // (the screen says Lite sent it, not the person — components/Message.vue)
       ...(handback?.taskId ? { handback: { taskId: String(handback.taskId), title: String(handback.title || '').slice(0, 120) } } : {}) })
   const store = turnCtx.getStore()
-  if (store) { store.userMsgId = said.id; store.fresh = !!fresh; store.said = text; store.typed = again ? String(text || '').trim() : typed; store.habitId = habitId || null; store.project = project; store.composed = !!composed
+  if (store) { store.userMsgId = said.id; store.fresh = !!fresh; store.said = text; store.typed = again ? String(text || '').trim() : typed; store.habitId = habitId || null; store.project = project; store.composed = !!composed; store.applying = applying || null
     // (what may make it an answer to the agent's question — lib/hitlResume.js eligible: a message run again, or one with dragged files, is not)
     store.again = !!again; store.refs = pointed?.shown?.length || 0; store.pageCtx = fromPage }
   // the plan card (lib/turnPlan.js): turn.start now, what was understood and the steps within a few seconds, beside this path
@@ -962,58 +966,42 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       const r = await steerOrContinue({ user, session, threadId, text, onDelta, ended, said: store?.accepted || habitId ? '' : typed, context })
       if (r) return r
     }
-    // 계획에 넣기: the words add to or change how this project's work goes — into the plan's 지킬 것 · 정한 것, never over the room's rule
-    // (2026-11-25: a detailed instruction overwrote the rule). The words still do their work (review PR #105 #6): a browser task under way here
-    // takes them, one that just ended or stopped goes on with them (the 11-25 case), and a message that also hands over a link or a file —
-    // structure: an attachment, an address — goes on to the room's rule or the router after the plan.
+    // 원칙으로 남기려는 말(plan): never the end of the turn (2026-12-06 휴대폰 녹화 09:56 — openspec/changes/rules-only-when-meant: words asking for
+    // teaching material based on what was in a mail were picked as the plan's, a second judgment read them as 「only to keep」 with no document
+    // open, and the turn ended at 「원칙에 넣었어요」; 「진행해」 had to be said again). The words go on to whoever works on them:
+    //   · the agent (the usual path — also words that answer its waiting question, 2026-11-29): it judges itself, while it works, whether they
+    //     are a principle the person meant, and adds it with its tool beside the work (lib/projectPrinciple.js — delegate below), or only that
+    //     when nothing is asked now
+    //   · a worker that is not the agent — a browser task here (under way, just ended or stopped: the 11-25 case) or this room's rule run on the
+    //     link or file they hand over: this judgment puts them into the principles beside that work (11-25: a detailed instruction overwrote
+    //     the rule — never over it)
+    // Where they go is structure (a task here, a rule and an attachment or an address, a waiting question), never their wording.
     if (pick === 'plan') {
-      if (store) store.noteDone = true
-      // (words that also answer the agent's question waiting in this room go on to the agent after the plan, and the work goes on from where
-      // it asked — never by their wording: a question of the agent is waiting there, by the same bounds as a reply to it (lib/hitlResume.js).
-      // 2026-11-29 녹화 07:47: the answer to 「이 교육 프로젝트 관련 파일이 보이지 않아요. 어떻게 할까요?」 went into the plan and the work stopped)
+      // (words for the project's principles are the room's: no habit is read from them — below)
+      if (store) store.roomPlan = true
+      // (a question of the agent waiting here — by the same bounds as a reply to it, and in a room several people share only this person's:
+      // lib/hitlResume.js — the words go on to the agent that asked, 2026-11-29 녹화 07:47)
       const answering = !(files.length > 0 || hasLink(text)) ? await HR.anyWaiting(threadId, { except: said.id, by: userId }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
-      const carries = files.length > 0 || hasLink(text) || answering
-      // (a browser task here — under way, just ended or stopped — takes the words: structure, as before)
-      const toTask = !carries && !!(activeIn(userId, threadId) || ended.length)
-      // 지금 할 일도 시키는가(lib/roomRules.js readNow): words kept for the project's work may also ask for work now — words asking to mark
-      // something in each part of the document open in the editor (2026-12-05) went into the principles and the work stopped. Asked only
-      // when nothing above carries the words on, beside the plan's write-down (same few seconds); the open document and the latest outputs
-      // are facts for it, never the answer.
-      // (a turn stopped by now starts neither; once the judgment says 「not now」 the turn is marked handled here, so a message after it need
-      // not wait for the plan's write-down — as before)
-      if (!carries) checkpoint(store?.turn)
-      const intoPlan = () => noAgentTurn({ kind: 'action', label: L('원칙에 넣기', 'Into the principles') })
-      const nowRead = !carries && !toTask ? readNow({ plan: plan?.note || null, text, doc, outputs }).then((n) => { if (n?.pick !== 'now') intoPlan(); return n }) : null
-      if (toTask) intoPlan()
-      const [r, now] = await Promise.all([
-        PN.addFromMessage({ user, threadId, text, fromId: said.id }).catch((e) => { console.warn('[project-plan] add', e.message); return null }),
-        nowRead])
-      if (now) {
-        console.log(`[room] now ${now.pick} ${JSON.stringify(now.probabilities || {})} via ${now.via || '-'} ${now.ms ?? '-'} ms thread=${String(threadId).slice(0, 8)}${now.error ? ` (${now.error})` : ''}`)
-        J.note({ userId, threadId, conv: topicConv, source: 'agent', kind: 'room_now',
-          data: { pick: now.pick, p: Object.fromEntries(Object.entries(now.probabilities || {}).map(([k, v]) => [k, Math.round(Number(v) * 100) / 100])), via: now.via || null, ms: now.ms ?? null, doc: !!doc, outputs: outputs.length, ...(now.error ? { unread: true } : {}) } })
-      }
-      // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace, never 「이미 있어요」)
-      const note = r?.full ? await addMessage(userId, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
-        : r?.chip || null
-      // (words that ask for work now go on to it — the principle added or not: the chip, a full list's card or nothing stands in the chat
-      // before the work; 「되돌리기」 takes back the principle only)
-      const goes = now?.pick === 'now'
-      if (!carries && !goes) {
-        const went = toTask ? await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, retry: false }).catch((e) => { console.warn('[project-plan] steer', e.message); return null }) : null
-        // (kept only — or not read: an open document or a recent output is there to work on, so the chip offers 「지금 반영하기」 —
-        // lib/projectNote.js offerApply, POST /api/threads/:id/note/apply)
-        const offered = !toTask && r?.chip?.id && (doc || outputs.length) ? await PN.offerApply(userId, threadId, r.chip.id, { said: said.id, doc }).catch((e) => { console.warn('[project-plan] offer', e.message); return null }) : null
-        const reply = offered || note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 원칙에 있어요: ${r.item}`, `Already in the principles: ${r.item}`) })
-          : !r?.chip ? await addMessage(userId, threadId, 'agent', 'text', { text: L('원칙에 넣지 못했어요. 잠시 후 다시 말씀해 주세요.', "I couldn't add that to the principles. Please say it again in a moment.") }) : null)
-        const out = reply || went
-        onDelta?.(String(out?.content?.text || ''))
-        return out
-      }
-      if (store?.plan && r?.saved) store.plan = r.saved
-      // (an answer goes to the agent that asked — not to the room's rule, which would start other work; work asked for now is on the open
-      // document or the room's outputs — the router's and the agent's, not the rule's)
-      pick = rule && !answering && !goes ? 'run_rule' : 'other'
+      const carries = files.length > 0 || hasLink(text)
+      const toTask = !carries && !answering && !!(activeIn(userId, threadId) || ended.length)
+      const toRule = !!rule && carries
+      if (toTask || toRule) {
+        if (store) store.noteDone = true
+        if (toTask) { checkpoint(store?.turn); noAgentTurn({ kind: 'action', label: L('작업에 지시 · 원칙에 넣기', 'Words for the task · into the principles') }) }
+        const r = await PN.addFromMessage({ user, threadId, text, fromId: said.id }).catch((e) => { console.warn('[project-plan] add', e.message); return null })
+        // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace, never 「이미 있어요」)
+        const note = r?.full ? await addMessage(userId, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
+          : r?.chip || null
+        if (toTask) {
+          const went = await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, retry: false }).catch((e) => { console.warn('[project-plan] steer', e.message); return null })
+          const reply = note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 원칙에 있어요: ${r.item}`, `Already in the principles: ${r.item}`) }) : null)
+          const out = reply || went
+          onDelta?.(String(out?.content?.text || ''))
+          return out
+        }
+        if (store?.plan && r?.saved) store.plan = r.saved
+        pick = 'run_rule'
+      } else pick = 'other'
     }
     if (pick === 'set_rule') {
       noAgentTurn()
@@ -1053,7 +1041,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // in a project room, a habit told outright is read once the room's judge has said the words are none of the room's (not when the judge
   // could not read them at all: a standing instruction the room could not read is not sent to the habits instead)
   // (nor an administrator's change of the company's guardrails the judge already read as one — it goes on to the router's card)
-  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone && !(guardRead && await guardRead)) {
+  // (nor words the judge read as the project's principle — roomPlan: they go on to the agent, which judges whether to keep them; 2026-12-06)
+  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone && !store?.roomPlan && !(guardRead && await guardRead)) {
     const r = await habitTold()
     if (r) return r
   }
@@ -1064,7 +1053,12 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // before the router are skipped — the router reads the plan and picks between them; a structural condition, not a reading of the words)
   // (only for a bare link or file: 「내일 일정 알려줘」 in such a project still goes the usual way — review PR #105 #9)
   const planTools = bare ? PN.planSkills(planRow?.note) : []
-  const hist = toLlmHistory(await history(threadId, 12), roomOf?.kind === 'project' ? { actor: userId, owner: roomOf.user_id, names: await roomNames(roomOf) } : {})
+  // (a mail follow-up's conversation's messages stay that conversation's own; the last row is the message being answered, found by its id —
+  // lib/followConv.js routerRows — and, in a shared project, this person's own words)
+  const rows = FC.routerRows(await history(threadId, 12), { id: said.id, text })
+  const own = rows[rows.length - 1]
+  if (roomOf?.kind === 'project' && own && !own.content?.by) rows[rows.length - 1] = { ...own, content: { ...own.content, by: { id: String(userId) } } }
+  const hist = toLlmHistory(rows, roomOf?.kind === 'project' ? { actor: userId, owner: roomOf.user_id, names: await roomNames(roomOf) } : {})
   if (context) hist[hist.length - 1] = { role: 'user', content: `${text}\n\n${context}` }
   const now = new Date().toLocaleString(locale(), { timeZone: 'Asia/Seoul' })
 
@@ -1244,6 +1238,11 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
         const when = next ? next.toLocaleString(locale(), { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''
         await addMessage(userId, threadId, 'agent', 'chip', { icon: 'clock', text: L(`예약됨 · ${s.name}${useSkill ? ` · 스킬 ${args.skill}` : proc ? ` · 프로세스 ${proc.name}` : ''}${when ? ` · 다음 실행 ${when}` : ''}`,
           `Scheduled · ${s.name}${useSkill ? ` · skill ${args.skill}` : proc ? ` · process ${proc.name}` : ''}${when ? ` · next run ${when}` : ''}`), cron: s.cron, scheduleId: s.id })
+        // a plain routine's alarm level, read by a model from the person's words (lib/alarms.js): a strong alarm asked for is set and said;
+        // one that would be costly to miss is asked about; otherwise nothing. Not awaited — the turn ends now, the chip follows; a failure
+        // stays in the log
+        if (!useSkill && !proc) import('./alarms.js').then((A) => A.afterSchedule({ userId, threadId, s, text, lang: isEn() ? 'en' : 'ko' }))
+          .catch((e) => console.warn('[alarm] after schedule', e.message))
       } catch (e) {
         console.warn('[schedule]', e.message)
         await addMessage(userId, threadId, 'agent', 'text', { text: L('예약을 걸지 못했어요. 시각을 다시 알려 주세요.', "I couldn't set that schedule. Please tell me the time again.") })
@@ -1788,12 +1787,14 @@ const PHASES = [
   [/^(ls|glob|grep|read_file|read)$/i, '파일 살펴보는 중'], [/^(write_file|edit_file|write|edit)$/i, '파일 쓰는 중'],
   [/execute|shell|bash|python|run_code/i, '실행하는 중'], [/^task$|subagent/i, '나눠서 일하는 중'], [/todo/i, '할 일 정리하는 중'],
   [/process|bpmn|instance|workitem/i, '프로세스 확인하는 중'], [/skill/i, '스킬 쓰는 중'],
+  // (the agent's own judgment that the person meant a principle — lib/projectPrinciple.js, 2026-12-06)
+  [/(?:^|_)project_principle_add$/, '원칙에 넣는 중'],
 ]
 // the same phases in English, in PHASES order
 const PHASES_EN = ['Drawing the plan', 'Making the picture', 'Editing the image', 'Making the sound', 'Editing the video', 'Transcribing the recording', 'Looking through the folder',
   'Reading the document', 'Editing the document', 'Making the document', 'Making the panel', 'Preparing the mail to send', 'Checking mail', 'Checking the calendar', 'Looking up the video',
   'Checking connected services', 'Working in the browser', 'Looking it up', 'Looking through files', 'Writing files', 'Running it', 'Splitting up the work', 'Organizing to-dos',
-  'Checking the process', 'Using a skill']
+  'Checking the process', 'Using a skill', 'Adding to the principles']
 export const toolPhase = (tool) => {
   const i = PHASES.findIndex(([re]) => re.test(String(tool || '')))
   return isEn() ? (PHASES_EN[i] || 'Working') : (PHASES[i] || [null, '작업하는 중'])[1]
@@ -1809,6 +1810,20 @@ export const EMPTY_TEXT = '에이전트가 아무 내용 없이 답을 끝냈어
 export const STOPPED_TEXT_EN = 'Stopped the answer.'
 export const SUPERSEDED_TEXT_EN = 'Another request started in the same conversation, so this answer stopped partway. Send it again if you need it.'
 export const EMPTY_TEXT_EN = 'The agent ended its answer without any content. Please send the same request again.'
+// a turn given its own hidden tools (delegate hide) that started one of them anyway: stopped there (the agent's question to the person —
+// request_human_input — in a turn no one watches: said as such)
+export const HELD_TOOL_TEXT = (tool) => (tool === HR.ASK_TOOL
+  ? L('이 일은 묻지 않고 끝내는 일인데 에이전트가 질문하려 해서 멈췄어요. 물어볼 것이 있으면 이 대화에서 이어서 말해 주세요.', 'Stopped: this work runs without asking, and the agent went to ask a question. Say what it needs in this conversation to go on.')
+  : L(`이 일에 붙이지 않은 도구(${tool})를 쓰려 해서 멈췄어요.`, `Stopped: it went to use a tool this work does not get (${tool}).`))
+// a turn to a mail follow-up's conversation (lib/mailFollow.js convTools) whose tools could not be settled, or that the context router took
+// there without that conversation's lists: not sent, or stopped at once
+export const FOLLOW_CONV_TEXT = (stopped = false) => (stopped
+  ? L('이 대화는 메일 후속 작업의 대화라 그 일에 맞는 도구로만 이어 가요. 이 메시지는 그 도구를 정하기 전에 이 대화로 가서 멈췄어요. 같은 말을 다시 보내 주세요.',
+    "This conversation is a mail follow-up's, and goes on only with the tools that work gets. This message reached it before they were settled, so it stopped. Please send it again.")
+  : L('이 대화는 메일 후속 작업의 대화라 그 일에 맞는 도구로만 이어 가요. 지금은 그 도구를 정하지 못해 보내지 않았어요. 잠시 뒤 다시 보내 주세요.',
+    "This conversation is a mail follow-up's, and goes on only with the tools that work gets. They couldn't be settled just now, so it wasn't sent. Please send it again in a moment."))
+export const FOLLOW_OVER_TEXT = () => L('숨길 도구가 에이전트가 읽는 수를 넘어 보내지 않았어요. 관리자에게 회사 에이전트의 도구 서버 정리를 부탁해 주세요.',
+  "Not sent: there are more tools to hide than the agent reads. Ask an administrator to tidy the company agent's tool servers.")
 const stoppedText = () => L(STOPPED_TEXT, STOPPED_TEXT_EN)
 const supersededText = () => L(SUPERSEDED_TEXT, SUPERSEDED_TEXT_EN)
 const emptyText = () => L(EMPTY_TEXT, EMPTY_TEXT_EN)
@@ -1837,6 +1852,8 @@ async function routeFirst({ user, thread, text, ahead = [], known = [] }) {
 export const fileConversation = (user, { conversationId, title, kind = 'conversation' }, text, answer = '') => touchContext(user, { conversation_id: conversationId, context: { title, kind } }, text, answer)
 async function touchContext(user, routing, text, answer) {
   const prev = routing.context || {}
+  // (a mail follow-up's conversation keeps no answer in its row — lib/mailFollow.js)
+  if (FC.followKeyOf(routing.conversation_id)) answer = ''
   const title = prev.title || text.trim().split('\n')[0].slice(0, 60)
   // (not for a conversation that has since moved into one of this person's projects — lib/conversationMove.js: its row lives under the
   // project's key now, and a row here would list it in the chat again — PR #125 review 1)
@@ -1940,7 +1957,15 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // narrow: a turn the server starts for one job on one handed-over file (lib/askTeammate.js fillDoc — 「문서에 채우기」): its own conversation
 // (given), never routed, no other conversations' context, no folder work or folder hints, no connector or market hints, no document open in
 // the page, the chat stays in the conversation it was in, no new 「물어볼까요」 cards. files: the files handed over (instead of attached ones).
-export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null }) {
+// hide: the tools and tool servers this turn must not get besides the company's ({tools, servers} — a mail's follow-up action gets only the
+// tools its job needs: lib/mailFollow.js followTools), added to the request's lists by agentMetadata (lib/agentMeta.js), and the only ones
+// it gets (allow: {servers, tools} — the request's allow-list). A turn sent to a mail follow-up's conversation gets that action's lists too,
+// whoever sends it (lib/mailFollow.js convTools — streamTurn). A turn with lists of its own is not sent when a list is longer than the
+// agent reads, and stops if a tool they leave out starts anyway (a second check: the agent service applies the lists itself).
+export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null }) {
+  // (nothing is sent, and nothing written, with lists the agent would cut short)
+  let ownHidden = hide ? hiddenLists(hide) : null
+  if (ownHidden?.over) throw Object.assign(new Error(FOLLOW_OVER_TEXT()), { status: 503, code: 'tools_over' })
   // the person's message stopped in its front stage (runTurn): the agent is not called
   const st0 = turnCtx.getStore()
   if (st0?.turn && !st0.adopted && st0.turn.threadId === threadId) checkpoint(st0.turn)
@@ -2079,6 +2104,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   let topicRouted = false
   // …or not, and the message went to the project's own conversation as a fallback (no answer to a question there — runDelegated)
   let topicFellBack = false
+  // …or the main chat's router gave no decision with a follow-up's conversation about, and the message went straight to the conversation
+  // the chat stands in (no answer to a question there either)
+  let routerFellBack = false
+  // a turn that may go through the router's own stream holds a lease until the router has answered, so a mail follow-up's conversation is
+  // not filed in between (lib/followConv.js) — given back once it is clear the turn does not go that way, or when the turn ends
+  let lease = null
   // (its person is out of the room meanwhile — they left, were taken out, or the room's owner is off the team: the turn ends here, writing
   // nothing more into it — lib/projectMembers.js, lib/turns.js dropPerson)
   const outOfRoom = () => { console.warn(`[delegate] out of the room meanwhile — nothing written thread=${String(threadId).slice(0, 8)} user=${String(user.id).slice(0, 8)}`); return null }
@@ -2099,15 +2130,32 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // it answers it, so the router is asked first and the turn goes straight there — never through the router's own stream
     const busy = routed && turns.busyThread(turn)
     const asking = routed && !busy && answerable ? await HR.anyWaiting(threadId, { except: userMsgId, by: user.id }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
-    if (busy || asking) {
-      if (busy) await queued()
-      const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
-      thread = await getThread(user.id, threadId)
-      if (!thread || turn.gone) return outOfRoom()
-      const r = await routeFirst({ user, thread, text, ahead, known: facts?.contexts })
+    // …and this person has a mail follow-up's conversation the router may pick, or the chat stands in one (lib/mailFollow.js
+    // followConvNear): the turn must know its conversation before it goes, so a turn to that conversation carries that conversation's lists
+    // (streamTurn). lib/followConv.js routerFirst: the lease is taken before the look (a follow-up filed after it waits for the router's
+    // answer) and kept only while the turn still goes through the router's stream; with none about, a follow-up's conversation is never
+    // among the router's candidates this turn offers itself (an idle one whose row was just removed included).
+    if (routed) {
+      // (its person out of the room meanwhile — left, taken out: the turn ends there, writing nothing more — lib/projectMembers.js)
+      let left = false
+      const g = await FC.routerFirst({ userId: user.id, current: thread?.conversation_id, contexts: facts?.contexts, other: busy || asking,
+        near: (await import('./mailFollow.js')).followConvNear,
+        ask: async (known) => {
+          if (busy) await queued()
+          const ahead = (await turns.aheadInThread(turn)).filter((x) => !x.folder)
+          thread = await getThread(user.id, threadId)
+          if (!thread || turn.gone) { left = true; return null }
+          return routeFirst({ user, thread, text, ahead, known })
+        } })
+      if (g.routed) lease = g.lease
+      if (left) return outOfRoom()
+      if (facts) facts.contexts = g.contexts
       // (no answer from the router: the turn goes as before — through the router's stream, or straight on where it fails (openTurn) — and
       // resumes nothing: the chat standing in that conversation does not make the message its answer)
-      if (r) { routing = r; preRouted = true; routed = false; turn.setConv(r.conversation_id) }
+      if (g.routing) { routing = g.routing; preRouted = true; routed = false; turn.setConv(g.routing.conversation_id) }
+      // (…but with a follow-up's conversation about, never through the router's stream: straight to the conversation the chat stands in,
+      // as an ordinary message there — it resumes nothing, as above)
+      else if (g.fellBack) { routed = false; routerFellBack = true; turn.setConv(thread?.conversation_id) }
     }
     // a project's message: which of its sub-topics (decided before it waits its place, so a follow-up of a request still being
     // answered joins that one); no decision — the router off or unreachable — and it goes where the project's turns always went
@@ -2137,7 +2185,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // replaced while it waited (replaceEarlier): it never goes to the agent
     if (turn.abort.signal.aborted) return addMessage(user.id, threadId, 'agent', 'text', { text: turn.reason || `(${stoppedText()})`, stopped: true, ...(turn.reason ? { superseded: true, replaced: true } : {}), silent, ...convTag() })
     return await runDelegated()
-  } finally { turn.finish() }
+  } finally { lease?.(); turn.finish() }
 
   async function runDelegated() {
   // the main chat now stands in that conversation, so an unsure next message stays there too —
@@ -2194,7 +2242,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // conversation is known (streamTurn).
   const convFor = turn.conv || pin?.conversationId || thread?.conversation_id || null
   const tapped = store?.answers || null
-  let resume = answerable && !routed && !topicFellBack && convFor && !live
+  let resume = answerable && !routed && !topicFellBack && !routerFellBack && convFor && !live
     ? await HR.pendingAsk({ threadId, conv: convFor, except: userMsgId, by: user.id }).catch((e) => { console.warn('[hitl] pending', e.message); return null }) : null
   // (answered from a card's buttons: that card's question only — not a newer one asked since)
   if (resume && tapped && resume.id !== tapped.id) resume = null
@@ -2361,6 +2409,31 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // so instead of naming a tool the agent does not have; not known (no answer in time, the list unreadable): the tool if the agent has it
   // (lib/attachments.js speechHint)
   const speechState = speechFiles(uploads).length ? await toolState('models', config.tenantId) : 'wired'
+  // A mail follow-up's conversation (lib/mailFollow.js convTools — its agent history holds a received mail): every turn sent there gets that
+  // action's lists besides its own — a later message, an answer that resumes a question asked there. Lists that cannot be settled, or that
+  // are longer than the agent reads: the turn is not sent. (A turn through the router's own stream knows its conversation only as the answer
+  // comes: one sent while this person has such a conversation was routed first above — and one the router still takes there is stopped at
+  // once, below.)
+  const MFol = await import('./mailFollow.js')
+  const toConv = turn.conv || pin?.conversationId || thread?.conversation_id || null
+  let sendHide = hide
+  try {
+    // (a turn given that conversation's lists already — the follow-up's own, lib/mailFollow.js runFollow — does not read them again)
+    const own = hide?.conv && String(hide.conv) === String(toConv) ? null : await MFol.convTools(toConv)
+    // (the allow-list: what both give — the turn's own and that conversation's)
+    if (own) sendHide = { servers: [...(hide?.servers || []), ...own.servers], tools: [...(hide?.tools || []), ...own.tools], allow: bothAllow(hide?.allow, own.allow) }
+  } catch (e) {
+    console.warn(`[delegate] follow-up conversation ${String(toConv).slice(0, 24)}: tools not settled (${e.message}) — not sent`)
+    await setThreadStatus(user.id, threadId, idleStatus())
+    // (an agent service that cannot limit the turn's tools: that reason — sending again does not help)
+    return addMessage(user.id, threadId, 'agent', 'text', { text: e?.code === 'tools_unsupported' ? e.message : FOLLOW_CONV_TEXT(), failed: true, silent, ...convTag() })
+  }
+  ownHidden = sendHide ? hiddenLists(sendHide) : null
+  if (ownHidden?.over) {
+    console.warn(`[delegate] hidden lists too long (${ownHidden.tools.length} tools, ${ownHidden.servers.length} servers) — not sent`)
+    await setThreadStatus(user.id, threadId, idleStatus())
+    return addMessage(user.id, threadId, 'agent', 'text', { text: FOLLOW_OVER_TEXT(), failed: true, silent, ...convTag() })
+  }
   // the request, through the context router (viaRouter) or straight to the agent
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
@@ -2382,20 +2455,24 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(llmAuth) },
       body: JSON.stringify({
         // English mode: the language instruction goes last, after what the person said and the hints
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words and name tools
+        // the turn may not have)
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
         metadata: agentMetadata({ client: 'pgpt-pro', style: isEn() ? 'English, concise, first person. Use a markdown "# Title" first line only for long structured documents.' : 'Korean 해요체, concise. Use a markdown "# 제목" first line only for long structured documents.',
           // (the language in every mode: a message that is only a link has none of its own — design turnplan §1.5)
           language: isEn() ? 'en' : 'ko',
-          // (the company's tools a person's turn must not use — its shared-account mail: lib/agentMeta.js, added last by agentMetadata)
+          // (the company's tools a person's turn must not use — its shared-account mail — and this turn's own (hide): lib/agentMeta.js,
+          // added last by agentMetadata)
           ...(viaRouter ? { auto_route: true, route_text: text, agent: 'deepagents', ...(facts?.contexts?.length ? { contexts: facts.contexts } : {}) } : {}),
-          ...(resumed || {}) }),
+          ...(resumed || {}) }, sendHide),
       }),
     })
   }
-  const opened = await openTurn({ routed, request, stopped: () => idle.signal.aborted || turn.abort.signal.aborted })
+  // (the router has read its rows once it answers, or the turn went straight to the agent: the lease goes back either way)
+  const opened = await FC.throughRouter(lease, () => openTurn({ routed, request, stopped: () => idle.signal.aborted || turn.abort.signal.aborted }))
   routed = opened.routed
   const res = opened.res
   if (!res.ok) throw new Error(`deepagents ${res.status}${await refusal(res)}`)
@@ -2449,6 +2526,36 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   turn.made = files
   // what the agent's ask_teammate offered (lib/askTeammate.js offerFromOutput)
   const offers = []
+  // 원칙에 넣기 by the agent while it works (lib/projectPrinciple.js — 2026-12-06): each verified call puts its item into this room's principles at
+  // once, so the chip stands beside the work. Only a project room's turn answering the person's own words (not a routine, a habit, a teammate's
+  // words the server composed, a handback, a scheduled or narrowed run, skill authoring) — the same turns that read the plan and the outputs.
+  const principles = [] // the item each call put in (promises, awaited at the end)
+  const principleIds = new Set()
+  const principleHere = inProject && !!adopted && !store?.composed && !store?.auto && !store?.handback && !store?.habitId && !background && !narrow && mode !== 'skill' && !silent && !divider
+  // (a member's turn in a project shared with them reads the owner's plan but never sets it — lib/projectMembers.js, lib/projectNote.js
+  // ownLine: the agent may still have called the tool, so the room says once that nothing went in, whatever its answer says)
+  let memberToldOnce = false
+  const putPrinciple = async (c) => {
+    if (!principleHere) { console.log(`[project-plan] principle from the agent not taken — not a project turn of the person's own words thread=${String(threadId).slice(0, 8)}`); return null }
+    if (thread?.user_id && String(thread.user_id) !== String(user.id)) {
+      console.log(`[project-plan] principle from the agent not taken — a member's turn thread=${String(threadId).slice(0, 8)}`)
+      jot('principle', { to: c.to, why: c.w, member: true })
+      if (!memberToldOnce) {
+        memberToldOnce = true
+        await addMessage(user.id, threadId, 'agent', 'text', { text: L('원칙은 프로젝트 주인만 바꿀 수 있어요. 이번 말은 원칙에 넣지 않았어요.', 'Only the project\'s owner can change its principles. This was not added to them.') })
+      }
+      return null
+    }
+    const r = await PN.addPrinciple({ user, threadId, text: c.x, to: c.to, replaces: c.r || null, from: userMsgId ? { messageId: userMsgId, text: asked } : null })
+    if (!r) return null
+    // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace)
+    if (r.full) await addMessage(user.id, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
+    // (this turn changed the plan: no rewrite after it — runTurn)
+    if (store) store.noteDone = true
+    jot('principle', { to: r.to || c.to, why: c.w, ...(r.already ? { already: true } : {}), ...(r.full ? { full: true } : {}), ...(r.chip ? { chip: true } : {}) })
+    console.log(`[project-plan] principle from the agent (${c.w}) → ${r.full ? 'full' : r.already ? 'already there' : r.to} thread=${String(threadId).slice(0, 8)}`)
+    return r
+  }
   const started = Date.now()
   const runDirs = new Set()
   let processResult = null
@@ -2484,6 +2591,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (event === 'metadata' && j.routing) {
         routing = j.routing
         turn.setConv(j.conversation_id)
+        // (the router took it to a mail follow-up's conversation this request carried no lists for — one that came about after the check
+        // above: stopped at once, and the person sends it again, when it is routed first)
+        FC.stopUnlisted({ routed, to: j.conversation_id, sentTo: toConv, turn, stop: () => {
+          console.warn(`[delegate] routed to a follow-up conversation without its lists — stopping user=${user.id.slice(0, 8)}`)
+          return stopTurn(turn, session)
+        } })
         // the thread follows the context the user is in now, so an unsure next message stays there (never into a project's conversation —
         // the router lists only the person's own, so this is only a guard)
         if (!(await closedToChat(user.id, j.conversation_id))) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
@@ -2541,6 +2654,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // ask_teammate (mcp/team.js): its signed offer, for this person — the card comes after the answer and the files
         // (one card per offer: by its one-time id — two offers made in the same second are two)
         if (AT.isAskTool(tool)) { const o = AT.offerFromOutput(raw, user.id); if (o && !offers.some((x) => x.jti === o.jti)) offers.push(o) }
+        // project_principle_add (mcp/team.js): its signed offer, for this person — into this room's principles now, beside the work
+        if (PP.isPrincipleTool(tool)) {
+          const c = PP.fromOutput(raw, user.id)
+          if (c && !principleIds.has(c.jti)) { principleIds.add(c.jti); principles.push(putPrinciple(c).catch((e) => { console.warn('[project-plan] principle', e.message); return null })) }
+        }
         if (doc && !toolDocs.some((d) => d.doc.url === doc.url)) toolDocs.push({ doc, tool, input: inputs.get(tool) ?? null, raw: parseToolOutput(raw)?.file_name || parseToolOutput(raw)?.fileName || doc.name })
         // the next model call may write for a long while with nothing to stream: the live line counts from here
         if (j.type === 'tool_end') TP.stage(turn, 'working', { text: TP.nextStepText(), detail: 'after_tool' })
@@ -2554,8 +2672,15 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (j.type === 'process_result' && j.data?.processDefinition) processResult = j.data
       if (j.type === 'tool_start') {
         const tool = j.tool || j.tool_name || j.name || ''
-        // a tool Lite's turns must not get reached the agent anyway (a deepagents that does not read metadata.hidden_tools yet)
-        if (isHiddenTool(tool)) console.warn(`[delegate] hidden tool '${tool}' ran anyway user=${user.id.slice(0, 8)} — deepagents did not hide it`)
+        // a tool this request hid, or that its allow-list does not give, reached the agent anyway (a deepagents that does not read
+        // metadata.hidden_tools · hidden_tool_servers yet): by its name, or by the server it says the tool came from (connectors). A turn
+        // given its own lists (hide) stops there.
+        const held = hiddenRun(tool, j.connectors, ownHidden || hiddenLists())
+        if (held) {
+          console.warn(`[delegate] hidden tool '${held}' ran anyway user=${user.id.slice(0, 8)} — deepagents did not hide it${ownHidden ? ' — stopping the turn' : ''}`)
+          jot('hidden_tool', { tool: held, ...(ownHidden ? { stopped: true } : {}) })
+          if (ownHidden && !turn.stopped && !turn.finished) { turn.stoppedBy = 'tool'; turn.heldTool = held; stopTurn(turn, session).catch((e) => console.warn('[delegate] stop', e.message)) }
+        }
         usedTools.add(tool)
         inputs.set(tool, j.input ?? null)
         if (!TP.bookkeeping(tool)) { openTools.push({ tool, at: Date.now() }); jot('tool', { tool }) }
@@ -2614,7 +2739,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const offPlan = ended && !turn.reason && turn.stoppedBy === 'guard' ? turn.guard || null : null
   const partialText = ended && (turn.reason || offPlan) ? body.slice(0, 4000) : ''
   if (offPlan) body = PG.askText(offPlan)
-  else if (ended) body = turn.reason || [body, `(${turn.stopped ? stoppedText() : supersededText()})`].filter(Boolean).join('\n\n')
+  else if (ended && turn.stoppedBy === 'follow') body = `(${FOLLOW_CONV_TEXT(true)})`
+  else if (ended) body = turn.reason || [body, `(${turn.stoppedBy === 'tool' ? HELD_TOOL_TEXT(turn.heldTool) : turn.stopped ? stoppedText() : supersededText()})`].filter(Boolean).join('\n\n')
   let kind = /^#\s/.test(body) ? 'doc' : 'text'
   const structured = (body.match(/^\s*([-*]|\d+\.)\s/gm) || []).length >= 4
   if (kind === 'text' && !ended && body.length > 600 && structured) {
@@ -2687,6 +2813,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (the agent's own question keeps what resumes its run — the run_state deepagents sent, the conversation it went to, what was asked:
   // lib/hitlResume.js; the guard's question has none — no run waits on it)
   // (a question asked again by a resumed run keeps what the person first asked and the questions answered so far, newest last)
+  // (the principles the agent put in while it worked are in before its answer: their chips stand above it, whatever moment the tool was called)
+  const principled = principles.length ? (await Promise.all(principles)).filter(Boolean) : []
   // (by: whose turn asked — in a room several people share only that person's answer resumes it: lib/hitlResume.js)
   const resumeOf = hitl && !ended && asks ? HR.askResume(asks, { conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null,
     request: resume ? resume.request : asked, qa: resume ? HR.qaAfter(resume, turn.said) : [], by: user.id }) : {}
@@ -2703,6 +2831,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     await PT.fileTopic(user, { id: threadId }, topicRouted ? routing : { conversation_id: pin.conversationId, context: { title: pin.title } }, asked, body)
       .catch((e) => console.warn('[topics] file', e.message))
   } else if (preRouted) touchContext(user, routing, text, body)
+  // (a main-chat turn sent straight to a mail follow-up's conversation — pinned from its card, or with the chat standing in it — keeps the
+  // conversation's row in use as a routed one does, so one in use is not pruned: lib/mailFollow.js touchFollowConv. The button's own turn
+  // is filed by lib/mailFollow.js runFollow; an instance's is not listed in the main chat)
+  else if (!routing && !background && thread?.kind === 'chat' && FC.followKeyOf(turn.conv || toConv)) {
+    MFol.touchFollowConv(user, turn.conv || toConv).catch((e) => console.warn('[mail follow] touch', e.message))
+  }
   if (asks && msg) ASK.ask(user.id, { via: 'chat', threadId, cardId: msg.id, kind: 'question', text: asks.question }).catch((e) => console.warn('[ask] notice', e.message))
   if (convNow && userMsgId) await q(`update pro_messages set content = content || jsonb_build_object('conv', $2::text) where id=$1`, [userMsgId, convNow]).catch(() => {})
   if (convNow && thread?.kind === 'chat') rebuildSoon(user.id, convNow)
@@ -2747,6 +2881,21 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     for (const o of offers.slice(0, 3)) {
       await AT.postOffer({ user, threadId, offer: o, files: posted, tag: convTag(), source: turnCtx.getStore()?.source || null })
         .catch((e) => console.warn('[ask-teammate] offer', e.message))
+    }
+  }
+  // 원칙에 넣기 (above): the chips are out. A turn that did nothing but that — the person only said a principle — in a room with something to
+  // apply it to (the document open on the page, or an output of the last days) offers 「지금 반영하기」 on its chip (lib/projectNote.js
+  // offerApply — the 12-05 button); never on the turn that button started
+  if (principled.length) {
+    const chip = principled.map((r) => r.chip).filter(Boolean).at(-1) || null
+    const only = PP.onlyPrinciple({ tools: [...usedTools].filter((t) => !TP.bookkeeping(t)), files: posted.length, edited: editedDoc })
+    if (chip && only && !ended && !store?.applying && userMsgId) {
+      const doc = store?.openDoc || null
+      const outputs = doc ? [] : await RO.judgeOutputs({ threadId, userId: user.id, except: userMsgId }).catch(() => [])
+      if (doc || outputs.length) {
+        const offered = await PN.offerApply(user.id, threadId, chip.id, { said: userMsgId, doc }).catch((e) => { console.warn('[project-plan] offer', e.message); return null })
+        if (offered) jot('principle_apply_offered', { doc: !!doc, outputs: outputs.length })
+      }
     }
   }
   // The draft card is the definition this turn wrote, read back from its folder the way saving reads

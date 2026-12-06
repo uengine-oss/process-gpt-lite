@@ -10,8 +10,8 @@ android {
         applicationId = "org.uengine.pgptpro"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     buildTypes {
         release {
@@ -25,6 +25,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // JVM unit tests (ServerAddressTest · AlarmPolicyTest): org.json is the real one below, not android.jar's stub
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {
@@ -32,4 +34,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

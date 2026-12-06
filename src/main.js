@@ -14,6 +14,10 @@ import { api, auth, adoptHostSession } from './api.js'
 import { registerWorker, setBadge } from './browserNotify.js'
 import { watchInstall } from './install.js'
 import { useApp } from './stores/app.js'
+import { useSky } from './stores/sky.js'
+import { useBackground } from './stores/background.js'
+// the installed app's window: Chrome's title bar hidden (Window Controls Overlay) and the window's colour (src/appWindow.js)
+import { watchWindowControls, restoreThemeColor, setThemeColor, windowColorOf } from './appWindow.js'
 // 다른 앱의 「공유」로 열렸다(public/sw.js → …/chat?share=<id>): the id leaves the address before the router reads it (src/shareInbox.js)
 import { stashShare } from './shareInbox.js'
 
@@ -65,6 +69,9 @@ installCjkMarkdown()
 watchUaTransitions()
 // 앱 설치 안내: the browser's install offer can come right after load (src/install.js)
 watchInstall()
+// before the first render: the top bar steps around the installed app's own buttons, and its title bar has the last colour the page had
+restoreThemeColor()
+watchWindowControls()
 router.beforeEach((to) => {
   if (!to.meta.public && !auth.get()?.session) return '/login'
 })
@@ -95,6 +102,9 @@ ready.then(() => {
   const pinia = createPinia()
   createApp(App).use(pinia).use(router).mount('#app')
   const app = useApp(pinia)
+  // the window's colour (theme-color) follows what the page shows at its top: the sky, a chosen colour or photo (src/appWindow.js)
+  const sky = useSky(pinia), bg = useBackground(pinia)
+  watch(() => windowColorOf({ me: app.me, route: router.currentRoute.value, bg, sky }), (c) => setThemeColor(c), { immediate: true })
   // the badge follows the Home cards as they go too: a card put away here (✕, a swipe) gets no new list from the server
   watch(() => app.notifications.length, (n) => setBadge(n))
   // the desktop app's tray 「알림 N개 — 열기」 (desktop/src/tray.js): Home — the chat with its dock open

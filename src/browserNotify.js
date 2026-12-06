@@ -76,6 +76,8 @@ const front = () => document.visibilityState === 'visible' && document.hasFocus(
 export function titleOf(n) {
   if (n.type === 'chat') return n.from || '새 메시지'
   if (n.type === 'workitem') return `입력이 필요해요 · ${n.title}`
+  // a routine's strong alarm (server lib/alarms.js)
+  if (n.type === 'alarm_strong') return `강력 알람 · ${n.title || ''}`
   return n.title || 'process gpt'
 }
 export function bodyOf(n) {
@@ -142,7 +144,9 @@ export function announce(list, open) {
   const shown = fresh.slice(0, 3)
   for (const n of shown) {
     const room = n.type === 'chat' ? roomOfUrl(n.url) : null
-    const opts = { body: bodyOf(n), tag: room ? roomTag(room) : `pgl-${n.id}`, icon: `${BASE}/icons/icon-192.png`, badge: `${BASE}/icons/badge-72.png`,
+    const alarm = n.type === 'alarm_strong'
+    const opts = { body: bodyOf(n), tag: room ? roomTag(room) : alarm ? `pgl-alarm-${n.id}` : `pgl-${n.id}`, icon: `${BASE}/icons/icon-192.png`, badge: `${BASE}/icons/badge-72.png`,
+      ...(alarm ? { requireInteraction: true, renotify: true } : {}),
       data: { id: n.id, type: n.type, url: n.url || null, instId: n.instId || null, place: n.place || null, room } }
     if (swOk() && !desktopApp()) {
       navigator.serviceWorker.ready.then((reg) => reg.showNotification(titleOf(n), opts)).catch(() => {})

@@ -1,5 +1,24 @@
 {
  "exact": {
+  "프로젝트를 지울까요?": "Delete this project?",
+  "대화를 지울까요?": "Delete this conversation?",
+  "영구 삭제할까요?": "Delete for good?",
+  "지운 프로젝트와 대화는 영구 삭제하기 전까지 여기 남아요.": "Deleted projects and conversations stay here until you delete them for good.",
+  "휴지통을 불러오는 중…": "Loading the trash…",
+  "휴지통이 비어 있어요.": "The trash is empty.",
+  "프로젝트를 되돌렸어요": "Project restored",
+  "대화를 되돌렸어요": "Conversation restored",
+  "휴지통 닫기": "Close the trash",
+  "길게 누르면 옮기거나 지울 수 있어요.": "Hold a row to move or delete it.",
+  "오른쪽 단추로 누르면 옮기거나 지울 수 있어요.": "Right-click a row to move or delete it.",
+  "길게 누르면 지울 수 있어요.": "Hold a row to delete it.",
+  "오른쪽 단추로 누르면 지울 수 있어요.": "Right-click a row to delete it.",
+  "메뉴": "Menu",
+  "제목 없는 프로젝트": "Untitled project",
+  "프로젝트에서 나가기": "Leave the project",
+  "프로젝트에서 나갈까요?": "Leave this project?",
+  "나가는 중…": "Leaving…",
+  "나가지 못했어요. 잠시 후 다시 해 주세요.": "Couldn't leave. Please try again in a moment.",
   "답장 전에 정해 주세요 — 고르거나 말하면, 그대로 초안을 써요": "Decide these before the reply — pick or just say it, and the draft follows",
   "답을 고치면 그 답으로 초안을 다시 써요": "Change an answer and the draft is written again on it",
   "말로 한 번에 답해도 돼요 — 예: 참석해요. 두 명이고 화요일 오후가 좋아요.": "You can answer in one go by voice — e.g. We'll attend. Two of us, Tuesday afternoon works.",
@@ -3446,6 +3465,11 @@
   "git 제어 파일(.gitmodules · .lfsconfig · .gitattributes · .gitignore)": "git control files (.gitmodules · .lfsconfig · .gitattributes · .gitignore)",
   "서버가 이 요청을 받지 않고 연결을 끊었어요 — 올리는 중인 것이 끝난 뒤, 한도 안에서 다시 해 주세요.": "The server closed the connection without taking this request — try again within the limits once the upload under way is done.",
   "템플릿": "Template",
+  "레인 템플릿": "Lane template",
+  "프로세스 전체": "Whole process",
+  "템플릿 · 이 폴더에서 프로젝트를 시작할 수 있어요": "Template · projects can start from this folder",
+  "아직 템플릿으로 지정하지 않아 이 폴더에서 프로젝트를 시작할 수는 없어요 · 「템플릿으로 지정」하면 「폴더」 목록에도 「템플릿」으로 보여요": "Not marked as a template yet, so no project can start from this folder · Use as a template and the Folders list shows it as \"Template\" too",
+  "아직 템플릿으로 지정되지 않았어요 — 지정은 폴더 소유자가 해요": "Not marked as a template yet — the folder's owner marks it",
   "템플릿으로 지정": "Use as a template",
   "지정 풀기": "Unmark",
   "템플릿으로 시작": "Start from this template",
@@ -3920,7 +3944,7 @@
   "이 레인의 템플릿 폴더": "This lane's template folders",
   "에이전트가 일할 때 읽기 전용으로 곁에 둬요": "Kept read-only beside the agent while it works",
   "＋ 템플릿 폴더": "＋ Template folder",
-  "템플릿으로 표시한 폴더가 없어요. 폴더 화면에서 「템플릿으로 쓰기」를 켜면 여기 나와요.": "No folders are marked as templates. Turn on \"Use as template\" on the Folders screen and they show here.",
+  "템플릿으로 지정한 폴더가 없어요. 폴더 화면에서 「템플릿으로 지정」을 누르면 여기 나와요.": "No folders are marked as templates. Press \"Use as a template\" on a folder's screen and it shows here.",
   "이 설정을 쓰는 곳": "Where this setting applies",
   "이 프로세스": "This process",
   "이 프로세스의 이 레인에만 써요.": "Only this lane of this process.",
@@ -4372,6 +4396,19 @@
   "늘 서버": "Always the server",
   "PC 우선: PC 앱이 켜져 있으면 그 PC 의 브라우저에서 해요. 한 작업만 서버에서 하려면 채팅에서 「서버에서 해 줘」라고 하거나 실행 중인 카드의 「서버에서 이어서」를 눌러요": "PC first: tasks run in the PC's browser while its app is on. To run just one task on the server, say \"do it on the server\" in the chat or press \"Continue on the server\" on its running card",
   "서버 브라우저에서 해요 — 「브라우저 작업 위치」를 「늘 서버」로 정했어요. PC 에서 한 로그인은 서버 브라우저에 없어요": "In the server's browser — you set \"Where browser tasks run\" to \"Always the server\". Sign-ins made on the PC aren't there",
+  "강력 알람": "Strong alarm",
+  "받을 때까지 울리는 알람": "Rings until you tap Got it",
+  "받음": "Got it",
+  "강력 알람으로": "Make it a strong alarm",
+  "보통 알림으로": "Keep it a normal notice",
+  "강력 알람으로 정했어요": "Set as a strong alarm",
+  "보통 알림으로 둘게요": "Kept as a normal notice",
+  "강력 알람 시험": "Strong alarm test",
+  "앱 알람 설정 열기": "Open app alarm settings",
+  "강력 알람을 보냈어요. 받음을 누르면 멈춰요.": "Strong alarm sent. Tap Got it to stop it.",
+  "강력 알람은 이렇게 울려요. 받음을 누르면 멈춰요.": "This is how a strong alarm rings. Tap Got it to stop it.",
+  "강력 알람 시험은 1분에 세 번까지 할 수 있어요. 잠시 뒤에 다시 눌러 주세요.": "Up to three strong alarm tests a minute. Try again in a moment.",
+  "받을 때까지 울리는 강력 알람": "Strong alarm that rings until you tap Got it",
   "초대함 · 수락 전": "Invited · not accepted yet",
   "프로젝트의 사람들": "People of the project",
   "이 프로젝트의 사람들": "People of this project",
@@ -4434,9 +4471,131 @@
   "이미 GitHub 의 최신 판이에요": "Already GitHub's newest",
   "GitHub 에서 새 판을 받고 있어요": "Taking GitHub's newer version",
   "가져오지 못한 이 폴더를 지울까요? 아직 파일이 없어요.": "Delete this folder that couldn't be imported? It has no files yet.",
-  "브랜치": "branch"
+  "브랜치": "branch",
+  "GitHub 동기화": "GitHub sync",
+  "가져오는 방식": "How to bring it in",
+  "GitHub 와 동기화": "Sync with GitHub",
+  "GitHub 저장소가 원천이에요. 커밋 번호를 그대로 쓰고 「받기」 · 「올리기」로 주고받아요.": "The GitHub repository is the source. The folder keeps its commit IDs and trades changes with “Pull” and “Push”.",
+  "한 번 가져오기": "Import once",
+  "지금 판의 파일만 받아 보통 폴더로 둬요. GitHub 로 올리지 않아요.": "Takes only the files as they are now and keeps a plain folder. Nothing goes back to GitHub.",
+  "지금 내 GitHub 연결로는 이 저장소에 올릴 수 없어요 — 받기만 되고, 올리려면 쓰기 권한이 있는 토큰을 연결해 주세요.": "Your GitHub connection can't push to this repository — it can only pull. To push, connect a token that may write to it.",
+  "내 GitHub 연결로 받고 올려요(토큰은 폴더에 남지 않아요). 지난 이력 없이 지금 커밋부터 받아요. 비밀 파일 · 링크 · 하위 저장소처럼 「한 번 가져오기」라면 뺐을 것이 있으면 폴더에 넣기 전에 보여 드리고 확인을 받아요.": "Pulls and pushes with your GitHub connection (the token is never kept in the folder). It starts from the current commit, without the past history. If the repository holds what “Import once” would leave out — secret files, links, submodules — you'll see it and confirm before anything goes into the folder.",
+  "동기화 폴더 만들기": "Create synced folder",
+  "확인 기다림": "Awaiting check",
+  "받는 중": "Receiving",
+  "50MB 넘는 파일": "File over 50 MB",
+  "100MB 넘는 파일": "File over 100 MB",
+  "LFS 가리키는 글": "LFS pointer",
+  "GitHub 과 같아요": "Same as GitHub",
+  "GitHub 에 올릴 커밋이 있어요": "Commits to push to GitHub",
+  "GitHub 에 새 커밋이 있어요": "GitHub has new commits",
+  "GitHub 과 이 폴더가 따로 바뀌었어요": "GitHub and this folder both changed",
+  "GitHub 에서 받는 중": "Pulling from GitHub",
+  "GitHub 로 올리는 중": "Pushing to GitHub",
+  "받을 것 0": "To pull 0",
+  "받을 것 있음": "Something to pull",
+  "GitHub 에서 새 커밋을 받고 있어요": "Pulling the new commits from GitHub",
+  "GitHub 와 동기화하는 폴더로 등록했어요": "Registered as a folder synced with GitHub",
+  "한 번 가져오기로 바꿨어요 — 지금 판의 파일만 받아요": "Switched to “Import once” — only the current files come in",
+  "이 폴더를 지울까요? 아직 파일이 없어요.": "Delete this folder? It has no files yet.",
+  "내 GitHub 연결로 바꿨어요": "Now using your GitHub connection",
+  "내 GitHub 연결로 바꿨어요 — 이 연결로는 받기만 돼요": "Now using your GitHub connection — it can only pull",
+  "올릴 것이 없어요 — GitHub 과 같아요": "Nothing to push — same as GitHub",
+  "공개 저장소예요 — 이 이름과 메일은 누구나 볼 수 있어요.": "A public repository — anyone can see these names and emails.",
+  "비공개 저장소예요 — 이 저장소를 볼 수 있는 사람에게 이 이름과 메일이 보여요.": "A private repository — everyone who can see it sees these names and emails.",
+  "이 저장소를 볼 수 있는 사람에게 이 이름과 메일이 보여요.": "Everyone who can see this repository sees these names and emails.",
+  "등록 전에 확인할 것이 있어요": "Something to check before registering",
+  "내 GitHub 연결로 바꾸기": "Use my GitHub connection",
+  "GitHub 에서 받기": "Pull from GitHub",
+  "GitHub 로 올리기": "Push to GitHub",
+  "한 번 가져오기로 바꾸기": "Switch to “Import once”",
+  "이 저장소에는 「한 번 가져오기」라면 빼고 받았을 것이 있어요. 동기화 폴더는 GitHub 과 같은 커밋을 쓰므로 이것들도 그대로 들어와요.": "This repository holds what “Import once” would have left out. A synced folder uses the same commits as GitHub, so these come in as they are.",
+  "에이전트가 받는 작업 사본에도 들어가요. 화면 · 찾기에서 가리는 것은 다음 단계예요. 원하지 않으면 「한 번 가져오기」로 바꾸면 이것들을 빼고 지금 판의 파일만 받아요.": "They also reach the working copies agents get. Hiding them on screens and in search comes next. If you don't want them, switch to “Import once”: it leaves them out and takes only the current files.",
+  "그래도 동기화": "Sync anyway",
+  "폴더 소유자가 확인하기를 기다리고 있어요.": "Waiting for a folder owner to check.",
+  "올라갈 커밋": "Commits going up",
+  "GitHub 에 남는 이름 · 메일": "Names and emails GitHub will keep",
+  "비밀로 보이는 파일이 있어 올릴 수 없어요": "Can't push — some files look like secrets",
+  "그 파일을 지우는 커밋을 더해도 이력에 남아요 — 그 커밋을 빼고 다시 만들어 주세요.": "A commit deleting the file still leaves it in the history — make the commits again without it.",
+  "강제로 올리지 않아요 — GitHub 이 받아 주지 않으면 까닭을 알려 드려요.": "Never forced — if GitHub refuses, you'll see why."
  },
  "patterns": [
+  [
+   "「{0}」 프로젝트와 그 안의 대화가 목록에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요. 프로젝트가 쓰던 공유 폴더는 그대로예요.",
+   "The project 「{0}」 and its conversations leave the list and go to the trash. You can restore them from the trash at any time. The shared folder it worked in stays as it is."
+  ],
+  [
+   "「{0}」 대화의 메시지 {1}개와 산출물이 채팅에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요.",
+   "The conversation 「{0}」 — its {1} messages and outputs — leaves the chat and goes to the trash. You can restore it from the trash at any time."
+  ],
+  [
+   "「{0}」 대화가 채팅 목록에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요.",
+   "The conversation 「{0}」 leaves the chat's list and goes to the trash. You can restore it from the trash at any time."
+  ],
+  [
+   "「{0}」 프로젝트와 그 안의 모든 메시지를 지워요. 채팅에서 옮겨 온 대화는 채팅으로 돌아가요. 영구 삭제한 것은 되돌릴 수 없어요.",
+   "This deletes the project 「{0}」 and every message in it. Conversations moved in from the chat go back to the chat. What is deleted for good can't be restored."
+  ],
+  [
+   "「{0}」 대화와 그 메시지를 지워요. 영구 삭제한 것은 되돌릴 수 없어요.",
+   "This deletes the conversation 「{0}」 and its messages. What is deleted for good can't be restored."
+  ],
+  [
+   "「{0}」 프로젝트를 지웠어요",
+   "Deleted the project 「{0}」"
+  ],
+  [
+   "「{0}」 대화를 지웠어요",
+   "Deleted the conversation 「{0}」"
+  ],
+  [
+   "「{0}」 프로젝트를 되돌렸어요",
+   "Restored the project 「{0}」"
+  ],
+  [
+   "「{0}」 대화를 되돌렸어요",
+   "Restored the conversation 「{0}」"
+  ],
+  [
+   "「{0}」 메뉴",
+   "Menu for 「{0}」"
+  ],
+  [
+   "「{0}」 되돌리기",
+   "Restore 「{0}」"
+  ],
+  [
+   "「{0}」 영구 삭제",
+   "Delete 「{0}」 for good"
+  ],
+  [
+   "프로젝트 · {0} 지움",
+   "Project · deleted {0}"
+  ],
+  [
+   "대화 · {0} 지움 · 메시지 {1}개",
+   "Conversation · deleted {0} · {1} messages"
+  ],
+  [
+   "대화 · {0} 지움",
+   "Conversation · deleted {0}"
+  ],
+  [
+   "대화 · 메시지 {0}개",
+   "Conversation · {0} messages"
+  ],
+  [
+   "「{0}」 프로젝트가 내 목록에서 빠지고, 그 안의 대화와 산출물을 더 볼 수 없어요. 프로젝트는 {1} 님에게 그대로 남아요. 다시 함께하려면 초대를 받아야 해요.",
+   "The project 「{0}」 leaves your list, and you can no longer see its conversations and outputs. It stays with {1} as it is. To join again, you need a new invitation."
+  ],
+  [
+   "「{0}」 프로젝트가 내 목록에서 빠지고, 그 안의 대화와 산출물을 더 볼 수 없어요. 프로젝트는 주인에게 그대로 남아요. 다시 함께하려면 초대를 받아야 해요.",
+   "The project 「{0}」 leaves your list, and you can no longer see its conversations and outputs. It stays with its owner as it is. To join again, you need a new invitation."
+  ],
+  [
+   "「{0}」 프로젝트에서 나왔어요",
+   "Left the project 「{0}」"
+  ],
   [
    "말한 내용으로 {0} 칸을 채웠어요. 확인하고 「답장 쓰기」를 눌러 주세요.",
    "Filled in {0} from what you said. Check them and press 「Write the reply」."
@@ -4562,6 +4721,10 @@
    "Whether AI can help with the bottleneck “{0}” hasn't been checked yet."
   ],
   [
+   "이 알림, 받을 때까지 울리는 강력 알람으로 할까요? · {0}",
+   "Make this a strong alarm that rings until you tap Got it? · {0}"
+  ],
+  [
    "원래 자리(‘{0}’)에 다른 것이 있어 옆에 되살렸어요 — {1}",
    "Something else is at its place (\"{0}\"), so it was restored beside it — {1}"
   ],
@@ -4572,6 +4735,10 @@
   [
    "건너뛰는 건의 몫을 모르는 단계는 {0}로 봤어요(가정).",
    "Where the share of skipped cases is unknown, I assumed {0}."
+  ],
+  [
+   "커밋 {0}개 · 파일 {1}개를 {2} 의 {3} 브랜치로 올려요.",
+   "Pushes {0} commits · {1} files to the {3} branch of {2}."
   ],
   [
    "다른 사람의 진행 중인 변형 {0}개도 함께 지워져요.",
@@ -4596,6 +4763,14 @@
   [
    "{0}일 동안 휴지통에서 되살릴 수 있어요.",
    "You can restore it from the trash for {0} days."
+  ],
+  [
+   "GitHub 로 올렸어요 — 커밋 {0}개",
+   "Pushed to GitHub — {0} commits"
+  ],
+  [
+   "강력 알람 · 받을 때까지 울려요 · {0}",
+   "Strong alarm · rings until you tap Got it · {0}"
   ],
   [
    "‘{0}’ 을(를) 휴지통으로 옮길까요?",
@@ -4714,6 +4889,10 @@
    "Unpacking what came {0}"
   ],
   [
+   "{0} 님의 GitHub 연결",
+   "{0}'s GitHub connection"
+  ],
+  [
    "「{0}」{1} 「{2}」 역할이 맡음",
    "The “{2}” role takes “{0}”"
   ],
@@ -4744,6 +4923,14 @@
   [
    "가져오지 못했어요 — {0}",
    "Couldn't import — {0}"
+  ],
+  [
+   "등록하지 못했어요 — {0}",
+   "Couldn't register — {0}"
+  ],
+  [
+   "등록 때 확인한 것 {0}개",
+   "Checked at registration: {0}"
   ],
   [
    "「{0}」{1} 「{2}」{3} 나란히 함",
@@ -4814,6 +5001,10 @@
    "Restored — \"{0}\""
   ],
   [
+   "지난번 동기화 — {0}",
+   "Last sync — {0}"
+  ],
+  [
    "기록 {0}건 · 추정",
    "{0} records · estimated"
   ],
@@ -4876,6 +5067,14 @@
   [
    "되살렸어요 — {0}",
    "Restored — {0}"
+  ],
+  [
+   "마지막 동기화 {0}",
+   "Last synced {0}"
+  ],
+  [
+   "강력 알람 · {0}",
+   "Strong alarm · {0}"
   ],
   [
    "{0}단계 · 했음",
@@ -5878,6 +6077,14 @@
    "about {0}"
   ],
   [
+   "받을 것 {0}",
+   "To pull {0}"
+  ],
+  [
+   "올릴 것 {0}",
+   "To push {0}"
+  ],
+  [
    "{0}(소유)",
    "{0} (owner)"
   ],
@@ -6016,6 +6223,10 @@
   [
    "{0} 가져옴",
    "imported {0}"
+  ],
+  [
+   "경로 {0}개",
+   "{0} paths"
   ],
   [
    "나: {0}",
@@ -9338,6 +9549,22 @@
    "Open the template {0}"
   ],
   [
+   "프로세스 레인이 이 폴더를 템플릿 폴더로 읽어요 — {0}",
+   "Process lanes read this folder as a template folder — {0}"
+  ],
+  [
+   "프로세스 레인도 템플릿 폴더로 읽어요 — {0}",
+   "Process lanes read it as a template folder too — {0}"
+  ],
+  [
+   "프로세스 레인이 템플릿 폴더로 읽어요 — {0} · 아직 「템플릿으로 지정」 전이에요",
+   "Process lanes read it as a template folder — {0} · not marked as a template yet"
+  ],
+  [
+   "템플릿 · 프로세스 레인도 템플릿 폴더로 읽어요 — {0}",
+   "Template · process lanes read it as a template folder too — {0}"
+  ],
+  [
    "저장했어요 · {0}",
    "Saved · {0}"
   ],
@@ -10315,6 +10542,16 @@
    ".rlist .head .title",
    "프로세스",
    "Processes"
+  ],
+  [
+   "[data-test=\"folder-sync-push-go\"]",
+   "올리기",
+   "Push"
+  ],
+  [
+   "[data-test=\"folder-sync-push-go\"]",
+   "올리는 중…",
+   "Pushing…"
   ],
   [
    ".pmg .pt",

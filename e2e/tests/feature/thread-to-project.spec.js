@@ -591,7 +591,7 @@ test('F-TM-08 휴대폰 390(밝은) · 사진 위: 대화 목록은 프로젝트
   expect(await name.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(22)
   expect(await alphaOf(row.locator('.line'))).toBeGreaterThanOrEqual(0.5)
   expect(await alphaOf(tlist(p).locator('.cap'))).toBeGreaterThanOrEqual(0.5)
-  await expect(tlist(p).getByTestId('thread-move-hint')).toHaveText('길게 누르면 프로젝트로 옮길 수 있어요.')
+  await expect(tlist(p).getByTestId('thread-move-hint')).toHaveText('길게 누르면 옮기거나 지울 수 있어요.')
   await expect(tlist(p).locator('.cap')).toContainText('줘요. 길게 누르면')
   const meta = row.locator('.meta')
   await expect(meta.locator('.when')).not.toHaveText('')
@@ -615,6 +615,10 @@ test('F-TM-08 휴대폰 390(밝은) · 사진 위: 대화 목록은 프로젝트
   expect(await look(tlist(p).locator('.rowwrap .item:not(.on) .name').first())).toEqual(projectLook)
   const title = (await row.locator('.name').innerText()).trim()
   await longPress(p, row.getByTestId('thread-row'))
+  // (the row's menu first — 「프로젝트로 옮기기」 · 「삭제」, spec project-thread-delete)
+  await expect(p.getByTestId('row-menu')).toBeVisible({ timeout: 15000 })
+  await expect(p.getByTestId('row-menu-delete')).toBeVisible()
+  await p.getByTestId('row-menu-move').click()
   await expect(sheet(p)).toHaveAttribute('data-step', 'pick', { timeout: 15000 })
   await expect(sheet(p)).toContainText(title)
   await expect(sheet(p).locator('[data-test="move-project"]').first()).toBeVisible({ timeout: 15000 })
@@ -638,6 +642,7 @@ test('F-TM-08 휴대폰 390(밝은) · 사진 위: 대화 목록은 프로젝트
   const other = tlist(p).locator('.rowwrap.movable').filter({ has: p.locator(`[data-conv="${CONV.K}"]`) })
   const conv = await other.getByTestId('thread-row').getAttribute('data-conv')
   await longPress(p, other.getByTestId('thread-row'))
+  await p.getByTestId('row-menu-move').click({ timeout: 15000 })
   await expect(sheet(p).locator('[data-test="move-new"]')).toBeVisible({ timeout: 15000 })
   await sheet(p).locator('[data-test="move-new"]').click()
   await expect(sheet(p)).toHaveCount(0)
@@ -659,7 +664,7 @@ test('F-TM-09 1280(어두운): 대화 목록의 행에 포인터를 올리면 �
   // (the newest conversation, K — not 「the first row」: F-TM-09 leaves its late card in it, and F-TM-10 has its own)
   const row = tlist(p).locator('.rowwrap.movable').filter({ has: p.locator(`[data-conv="${CONV.K}"]`) })
   const mv = row.getByTestId('thread-move')
-  await expect(tlist(p).getByTestId('thread-move-hint')).toHaveText('오른쪽 단추로 누르면 프로젝트로 옮길 수 있어요.')
+  await expect(tlist(p).getByTestId('thread-move-hint')).toHaveText('오른쪽 단추로 누르면 옮기거나 지울 수 있어요.')
   expect(await alphaOf(row.locator('.line'))).toBeGreaterThanOrEqual(0.5)
   expect(Number(await mv.evaluate((el) => getComputedStyle(el).opacity))).toBe(0)
   await row.hover()
@@ -682,8 +687,10 @@ test('F-TM-09 1280(어두운): 대화 목록의 행에 포인터를 올리면 �
   await p.unroute(/\/api\/conversations\/[^/]+\/move$/)
   // the focus back on what opened it
   await expect.poll(() => mv.evaluate((el) => el === document.activeElement)).toBe(true)
-  // a right-click on the row: the same sheet, not the browser's menu
+  // a right-click on the row: the row's menu (「프로젝트로 옮기기」 · 「삭제」 — spec project-thread-delete), not the browser's; its 「프로젝트로 옮기기」 the same sheet
   await row.getByTestId('thread-row').click({ button: 'right' })
+  await expect(p.getByTestId('row-menu')).toBeVisible({ timeout: 15000 })
+  await p.getByTestId('row-menu-move').click()
   await expect(sheet(p)).toHaveAttribute('data-step', 'pick', { timeout: 15000 })
   await expect(sheet(p)).toContainText(title)
   await p.keyboard.press('Escape')
@@ -693,6 +700,7 @@ test('F-TM-09 1280(어두운): 대화 목록의 행에 포인터를 올리면 �
   await tlist(p).getByTestId('thread-all').click({ button: 'right' })
   await p.waitForTimeout(400)
   await expect(sheet(p)).toHaveCount(0)
+  await expect(p.getByTestId('row-menu')).toHaveCount(0)
   // 「새 프로젝트로 옮기기」, then closed while its card is being drafted (a model's few seconds): the late card stays in the chat, the page
   // is not pulled to that conversation, the list stays (PR #129 last check 1)
   let release2

@@ -1,18 +1,49 @@
 <resources>
     <!-- English is the default; values-ko/ holds the Korean screens (the device language picks one) -->
-    <string name="app_name">pgpt pro</string>
-    <string name="setup_title">Connect to server</string>
-    <string name="change_server">Change server address</string>
-    <string name="setup_intro">Enter the address of the server to use. It can be a company server or a public address (Cloudflare, ngrok).</string>
+    <string name="app_name">Process GPT Lite</string>
+    <string name="setup_title">Choose your server</string>
+    <string name="change_server">Server and alarm settings</string>
+    <string name="setup_intro">Enter the address of the Lite server to use. The app remembers it; change it any time from the settings.</string>
+    <string name="setup_company_ph">The company name is enough — e.g. acme</string>
+    <string name="setup_company_hint">Company address: https://&lt;company&gt;.process-gpt.io/lite · or any server address</string>
+    <string name="setup_recent">Recent</string>
     <string name="setup_auth_hint">If the public address has an access password (optional)</string>
     <string name="setup_user">Username</string>
     <string name="setup_pass">Password</string>
     <string name="setup_connect">Connect</string>
+    <string name="setup_cancel">Cancel</string>
+    <string name="setup_foot">You sign in on the server\'s own screen after connecting (email code · Google).</string>
     <string name="setup_need_url">Please enter an address.</string>
     <string name="setup_checking">Checking the connection…</string>
     <string name="setup_auth_failed">The access password is missing or wrong.</string>
     <string name="setup_unreachable">Couldn\'t connect to the server. Please check the address.</string>
+    <string name="setup_not_lite">Process GPT Lite isn\'t at that address. A company address ends with /lite.</string>
     <string name="error_auth_needed">This server needs an access password. Enter the username and password in the server settings.</string>
     <string name="error_unreachable">Couldn\'t connect to the server.\n(%1$s)</string>
     <string name="error_retry">Try again</string>
+
+    <string name="alarm_channel">Strong alarms</string>
+    <string name="alarm_channel_desc">Rings until you answer — for alerts you must not miss</string>
+    <string name="alarm_badge">STRONG ALARM</string>
+    <string name="alarm_title_prefix">Strong alarm · </string>
+    <string name="alarm_until_answered">It keeps ringing until you answer.</string>
+    <string name="alarm_more">%1$d more waiting</string>
+    <string name="alarm_answer">Got it</string>
+    <string name="alarm_snooze">Again in %1$d min</string>
+    <string name="alarm_open">Got it · open in the app</string>
+    <string name="alarm_section">Strong alarm</string>
+    <string name="alarm_section_lead">An alarm that rings until you answer — for a stock\'s sharp drop or a server going down. Say \"make it a strong alarm\" in the chat, or pick it when the AI asks: that routine\'s alerts then ring on this phone, over the lock screen, until you press Got it.</string>
+    <string name="alarm_snooze_label">\"Again in…\" waits</string>
+    <string name="alarm_minutes">%1$d min</string>
+    <string name="alarm_test">Test alarm (in 5 seconds)</string>
+    <string name="alarm_test_hint">Lock the phone after pressing it: the alarm comes over the lock screen and rings until you press Got it.</string>
+    <string name="alarm_test_title">Strong alarm test</string>
+    <string name="alarm_test_text">If you can hear this, strong alarms work on this phone. Press Got it to stop.</string>
+    <string name="alarm_test_soon">The test alarm rings in 5 seconds</string>
+    <string name="need_notifications">Notifications allowed</string>
+    <string name="need_full_screen">Alarm screen over the lock screen</string>
+    <string name="need_exact">Exact alarm times (\"Again in…\")</string>
+    <string name="need_battery">No battery limit on the app (recommended)</string>
+    <string name="need_turn_on">Turn on</string>
+    <string name="need_open">Settings</string>
 </resources>
