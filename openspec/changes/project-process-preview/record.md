@@ -7,7 +7,7 @@
 
 ## 결정 · 번호
 
-- 결정 기록: D-1207-23(표시 기준은 사건 6개 · 원천 2가지, 위치는 마일스톤 아래) · D-1207-24(「틀」은 따로 저장하지 않고 기존 「프로세스 지도로 보내기」로 — 주인만, 에이전트가 한 일이 있을 때만). 모두 위임 판단이다. process-gpt `docs/decisions/2026-12.md`, DECISION_PR
+- 결정 기록: D-1207-23(표시 기준은 사건 6개 · 원천 2가지, 위치는 마일스톤 아래) · D-1207-24(「틀」은 따로 저장하지 않고 기존 「프로세스 지도로 보내기」 사용 — 주인만, 에이전트가 한 일이 있을 때만). 모두 위임받아 내린 판단이다. process-gpt `docs/decisions/2026-12.md`, uengine-oss/process-gpt#42(#41 위에 쌓음)
 - SQL: 없음. 아무것도 저장하지 않는다. `deploy.json`은 홈페이지 브랜치만 담는다.
 
 ## 수행한 작업
@@ -24,22 +24,24 @@
 
 ## 커밋
 
-- COMMITS
+- `032c9df1` 첫 판 구현 · `6dac3af9` 첫 판 문서 · `5e605258` 영어 사전 · 카탈로그 결과(첫 판)
+- `2dc38fcb` 피드백 반영 후 재구현(삭제한 코드 · 어댑터 · 칸 · 보내기 연결 · 문서) · `de483a64` proposal 받아쓰기 · 피드백 원문 복원 · 이 기록과 결과를 채운 커밋
 
 ## 시험
 
 - 단위 PF-U-01~06 6/6, 통합 PF-I-01~05 5/5(개발 DB, 모델 호출 없음), Playwright F-PFV-01~08 8/8(PC 1280 · 휴대폰 390, 낮 · 밤).
-- 관련 화면 시험: RELATED_RESULT
-- 서버 전체 회귀: REGRESSION_RESULT
+- 관련 화면 시험: `project-flow` 8/8 · `project-milestones` 10/10 · `project-members` 9/9 · `project-plan` 14/14 · `project-fork-thread` 5/5 · `project-mining` 2/2(48/48). `mail-to-project`는 고정 포트(9071)가 이번 작업의 포트 범위를 벗어나 실행하지 않았다. 이번 변경이 영향을 미치는 코드(`Message.vue` 등은 main과 같음)와도 관련이 없다.
+- 서버 전체 회귀: 343개 파일 3163/3172. 실패한 9개 파일(`agentTurn.integration` · `folderFindOpen` · `legacyOffice` · `mailAttachments.integration` · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` · `review` · `scheduleTenant.integration`)은 기준 회귀에서도 동일하게 실패했다.
 - `openspec validate project-process-preview --strict` 통과, Mermaid 그림 3/3, 화면 빌드(`vite build`) 통과.
 
 ## 영상
 
-- VIDEOS
+- 데모(일부 공개): https://youtu.be/liNvd58lHKM (2:41)
+- 구현 설명(일부 공개): https://youtu.be/yt_MHMU-g_s (3:22)
 
 ## 튜토리얼 · 제품 페이지
 
-- HOMEPAGE
+- `uengine-new.github.io` 브랜치 `feat/project-process-preview` 커밋 `f3bd3b1`(push 전): 튜토리얼 20장 「따라 하기 6 — 프로젝트에서 찾아낸 흐름 보기」(화면 5장 · 영상) · 제품 소개 페이지(기능 카드 · 설명 · 영상 갤러리). 영문판은 만들지 않았다.
 
 ## 운영 SQL
 

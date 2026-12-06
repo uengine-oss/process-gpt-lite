@@ -4044,4 +4044,4 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 | 휴대폰 390(밝은 · 밤) · PC 1280 밤: 단계가 줄바꿈되어 화면 안에 표시, 옆으로 밀리지 않음, 단계 이름 명암비 4.5:1 이상 | 스펙 | F-PFV-07 · 08 | feature | ✅ |
 | 폴더 맡기기 원천 연결 | `project-folder-view-handover`(재설계 중) | — | — | ✗ |
 
-12-07 실행 결과: PFV_RESULTS
+12-07 실행 결과(피드백 반영판): 단위 PF-U-01~06 6/6. 통합 PF-I-01~05 5/5(개발 DB, 모델 호출 없음). Playwright `project-flow.spec.js` F-PFV-01~08 8/8(화면 `openspec/specs/project-room/e2e/results/f-pfv-*.png`). 관련 화면 시험 `project-milestones` 10/10 · `project-members` 9/9 · `project-plan` 14/14 · `project-fork-thread` 5/5 · `project-mining` 2/2. 서버 전체 회귀 343개 파일 3163/3172 — 실패한 9개 파일(`agentTurn.integration` · `folderFindOpen` · `legacyOffice` · `mailAttachments.integration` · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` · `review` · `scheduleTenant.integration`)은 이 변경 전 기준 회귀에서도 동일하게 실패했다.
