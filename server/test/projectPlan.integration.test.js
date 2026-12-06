@@ -22,7 +22,7 @@
 //           둔 문서 · 최근 결과물을 읽고, 계획에 넣기로 고른 말도 두 번째 판정 없이 에이전트가 그 문서로 일한다 · 그 밖은 판정 하나 · 원칙에 넣고
 //           지금도 하라는 말은 둘 다 · 지킬 것만이면 에이전트가 원칙에만 넣고 칩의 「지금 반영하기」(한 번 · 주인만 · 동시에 눌러도 한 번, 누른 턴은
 //           다시 권하지 않음) · 원칙에 넣지 못해도 일은 간다 · 되돌리기는 원칙만
-//   RW-I-01 ~ RW-I-05 (12-06 휴대폰 녹화 09:56 · rules-only-when-meant): 원칙에 넣기는 일하는 에이전트가 그 턴에서 도구로(project_principle_add) —
+//   RW-I-01 ~ RW-I-06 (12-06 휴대폰 녹화 09:56 · rules-only-when-meant): 원칙에 넣기는 일하는 에이전트가 그 턴에서 도구로(project_principle_add) —
 //           녹화의 꼴(메일 속 자료로 만들라는 말)은 칩에서 끝나지 않고 일 · 「원칙에 넣어」 + 일은 둘 다 · 원칙만은 칩만(습관 판정 없음) · 턴 뒤
 //           고치기는 지킬 것 · 정한 것을 건드리지 않음 · 메인 채팅 · 남의 제안 · 고친 제안은 넣지 않음
 //   PP-I-25: 검토 3차 — 서버가 만든 턴의 글은 구매를 허락하는 사람의 말이 아님
@@ -224,9 +224,10 @@ const setRule = (tid, action, skill = 'fake-notes') => q(`insert into pro_messag
 const msgs = (tid) => q('select id, role, kind, content, created_at from pro_messages where thread_id=$1 order by created_at', [tid])
 const roomCalls = () => judgeCalls.filter((c) => c.room)
 const habits = () => q('select * from pro_followups where user_id=$1', [user.id])
-// the browser task a message started: its card, then cancelled before its plan is back
+// the browser task a message started: its card, then cancelled before its plan is back (a card that has ended — one a test put there
+// itself — is not it: the new card goes up a moment after the turn, once the room is read — lib/browser.js whenReached)
 async function cancelTask(tid) {
-  const card = await until(async () => (await msgs(tid)).filter((m) => m.kind === 'task' && m.content.state !== 'cancelled').at(-1))
+  const card = await until(async () => (await msgs(tid)).filter((m) => m.kind === 'task' && !['cancelled', 'failed', 'done'].includes(m.content.state)).at(-1))
   assert.ok(card, '브라우저 작업 카드')
   assert.ok(await until(() => browser.cancel(user.id, card.id)), '계획 중에 취소')
   await until(() => plans.length)
@@ -1420,4 +1421,36 @@ test('RW-I-05 원칙 도구의 결과는 그 방 · 그 사람의 것만 — 메
   await p
   assert.ok(!(await msgs(tid)).some((x) => x.kind === 'chip' && x.content.planChange), '다른 사람 · 고친 제안: 칩 없음')
   assert.deepEqual((await N.noteRow(user.id, tid)).note.constraints, [], '원칙은 그대로')
+})
+
+test('RW-I-06 (프로젝트 참여자 #216 와 함께) 함께하는 사람의 턴에서 에이전트가 원칙 도구를 불러도 주인의 원칙은 그대로 — 칩 없이 「주인만 바꿀 수 있어요」 한 줄, 일은 간다', { skip: !up }, async () => {
+  resetScript()
+  const members = await q("select to_regclass('pro_project_members') as t").then((r) => !!r[0].t, () => false)
+  if (!members) return
+  const tid = await room('신입 안전 교육 6', `rw-member-${stamp}`)
+  await planned(tid, SAFE_PLAN)
+  const T = config.tenantId
+  await q('insert into pro_team_members (tenant_id, user_id, added_by) values ($1,$2,$2),($1,$3,$2) on conflict do nothing', [T, user.id, other.id])
+  await q(`insert into pro_project_members (thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [tid, other.id, user.id, T])
+  try {
+    const n0 = streams.length
+    const p = runTurn({ user: other, session, threadId: tid, text: '앞으로는 교육 자료에 사진 대신 그림을 써. 그리고 지금 목차도 정리해 줘' })
+    const h = await until(() => streams[n0], 30000)
+    assert.ok(h, '함께하는 사람의 말도 에이전트에게 간다')
+    // (twice: the room says it once)
+    callsPrinciple(h, { text: '교육 자료에는 사진 대신 그림을 쓴다', why: 'standing' }, other)
+    callsPrinciple(h, { text: '목차는 차시 순서로 쓴다', why: 'standing' }, other)
+    h.push('message', { type: 'token', content: '목차를 정리했어요.' }); h.end()
+    const m = await p
+    assert.equal(m.content.text, '목차를 정리했어요.', '일은 간다')
+    const rows = await msgs(tid)
+    assert.ok(!rows.some((x) => x.kind === 'chip' && x.content.planChange), '「원칙에 넣었어요」 칩이 없다')
+    assert.equal(rows.filter((x) => x.content?.text === '원칙은 프로젝트 주인만 바꿀 수 있어요. 이번 말은 원칙에 넣지 않았어요.').length, 1, '넣지 않았다는 한 줄, 한 번만')
+    assert.deepEqual((await N.noteRow(user.id, tid)).note.constraints, [], '주인의 원칙은 그대로')
+    const jr = (await J.read({ userId: other.id, threadId: tid, source: 'agent' })).filter((r) => r.kind === 'principle')
+    assert.ok(jr.length >= 1 && jr.every((r) => r.data.member === true), '작업 기록: 함께하는 사람의 턴이라 넣지 않음')
+  } finally {
+    await q('delete from pro_project_members where thread_id=$1', [tid]).catch(() => {})
+    await q('delete from pro_team_members where tenant_id=$1 and user_id = any($2::uuid[])', [T, [user.id, other.id]]).catch(() => {})
+  }
 })

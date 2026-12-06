@@ -213,9 +213,12 @@ export const chatUrl = (own) => `/chat/c/${encodeURIComponent(own.conversationId
 // Where a task's results go: the chat it reports to, and — when that is the main chat — the task's own conversation there (one per task,
 // lib/ownConversations.js): its runs never land in the conversation the person happens to be in. A project's or an instance's thread
 // keeps its results as before (its own conversation).
+// A room the task's person can no longer reach (a shared project they left or were taken out of — lib/projectMembers.js turnThread) is not
+// reported to: the results go to their own chat, in the task's own conversation there.
 async function reportTo(s, asked = null) {
   const main = (await mainThread(s.user_id)).id
-  const threadId = asked || s.thread_id || main
+  let threadId = asked || s.thread_id || main
+  if (threadId !== main && !(await (await import('./projectMembers.js')).turnThread(s.user_id, threadId))) threadId = main
   return { threadId, own: threadId === main ? scheduleConversation(s) : null }
 }
 

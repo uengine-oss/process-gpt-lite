@@ -138,7 +138,8 @@ async function save() {
           </div>
           <button class="x press" aria-label="닫기" data-testid="plan-close" @click="close"><Icon name="close" :size="18" /></button>
         </header>
-        <div class="body scroll">
+        <!-- (a project others invited me into: the plan is its owner's — read here, not edited: server lib/projectMembers.js) -->
+        <div class="body scroll" :class="{ ro: data?.readOnly }" :data-readonly="data?.readOnly ? '' : null">
           <section>
             <h4>목적 <small v-if="draft.intentPinned" class="pin" data-testid="plan-pinned">고정</small></h4>
             <textarea v-model="draft.intent" data-testid="plan-intent" rows="3" maxlength="200" placeholder="이 프로젝트에서 하는 일" data-no-i18n />
@@ -192,7 +193,8 @@ async function save() {
           <small v-if="err" class="err" role="alert" data-testid="plan-error">{{ err }}</small>
           <small v-else-if="notice" class="ok" data-testid="plan-merged">{{ notice }}</small>
           <small v-else-if="savedAt && !dirty" class="ok" data-testid="plan-saved">저장했어요</small>
-          <button class="save press" :disabled="saving || !dirty" data-testid="plan-save" @click="save">{{ saving ? '저장 중이에요' : '저장' }}</button>
+          <small v-if="data?.readOnly" class="ro-note" data-testid="plan-readonly">원칙은 프로젝트 주인만 고쳐요 · 읽기만 할 수 있어요</small>
+          <button v-else class="save press" :disabled="saving || !dirty" data-testid="plan-save" @click="save">{{ saving ? '저장 중이에요' : '저장' }}</button>
         </footer>
       </div>
     </div>
@@ -201,6 +203,10 @@ async function save() {
 
 <style scoped>
 .plan-row { display: flex; margin: -2px 0 4px; min-width: 0; }
+/* read only (a member's view of the owner's plan): nothing to type in or press */
+.body.ro input, .body.ro textarea, .body.ro select { pointer-events: none; }
+.body.ro .rm, .body.ro .add, .body.ro .hrev { display: none; }
+.ro-note { margin-right: auto; font-size: 12.5px; color: var(--text-secondary); }
 .plan-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 34px; padding: 0 14px 0 11px; border-radius: 17px; font-size: 13px; color: var(--text-primary); }
 .plan-chip b { font-weight: 600; flex: none; }
 .plan-chip .pi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }

@@ -41,6 +41,7 @@ ADR `openspec/changes/rules-only-when-meant/design.md`. 카탈로그 `e2e/README
   - 칩은 답보다 먼저 선다.
   - 원칙만 넣은 턴에 대상이 있으면 `offerApply` 로 단추를 단다. 누른 턴(`store.applying`)은 다시 단추를 달지 않는다.
   - 진행 줄에 「원칙에 넣는 중」을 보이고, 작업 기록에 `principle` · `principle_apply_offered` 를 남긴다.
+  - 함께 쓰는 프로젝트(#216)에서 함께하는 사람의 턴에서 부른 도구는 넣지 않는다. 방에 「원칙은 프로젝트 주인만 바꿀 수 있어요. 이번 말은 원칙에 넣지 않았어요.」를 한 번 남기고, 작업 기록 `principle` 행에 `member` 를 남긴다(`RW-I-06`).
 - `lib/projectNote.js`:
   - `addPrinciple`(`replaces` 로 한 항목 바꾸기)과 `putItem` 을 둔다.
   - `afterTurn` 은 `AFTER_TURN_KEEPS` 로 지킬 것 · 정한 것을 그대로 둔다.

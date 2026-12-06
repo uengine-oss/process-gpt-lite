@@ -6,6 +6,7 @@
 - [x] 1.4 에이전트의 흐름에서 제안을 읽어 그 턴의 방에 넣기(`delegate` — `principleHere` · 칩이 답보다 먼저 · 가득 참 안내), 원칙만 넣은 턴의 「지금 반영하기」, 진행 줄 「원칙에 넣는 중」, 작업 기록 `principle` · `principle_apply_offered`
 - [x] 1.5 `addPrinciple`(`replaces`) · `putItem` · 턴 뒤 고치기는 지킬 것 · 정한 것을 그대로(`AFTER_TURN_KEEPS`), 앞단 계획 `memory` 설명 좁힘(`server/lib/turnPlan.js`)
 - [x] 1.6 `/note/apply` 가 `applying` · `context`(`applyNote`)를 넘김(`server/index.js`), `roomPlan` 턴은 습관 판정 없음
+- [x] 1.7 main(#216 프로젝트 참여자)을 받음 — 함께하는 사람의 턴에서 부른 원칙 도구는 넣지 않고 「주인만 바꿀 수 있어요」 한 줄(`putPrinciple`), 대기 질문 판정에 `by`
 
 ## 2. 스킬 · 화면
 
@@ -15,7 +16,7 @@
 ## 3. 시험
 
 - [x] 3.1 단위 `server/test/rules-only-when-meant.test.js`(RW-U-01~06), `open-doc-request.test.js`(PP-U-19~21 갱신), `projectNote.test.js`(PP-U-06 보기 글)
-- [x] 3.2 통합 `server/test/projectPlan.integration.test.js`(PP-I-01~31 갱신 · RW-I-01~05)
+- [x] 3.2 통합 `server/test/projectPlan.integration.test.js`(PP-I-01~31 갱신 · RW-I-01~06)
 - [x] 3.3 Playwright `e2e/tests/feature/rules-only-when-meant.spec.js`(F-RW-01~06), `project-plan.spec.js`(F-PP 갱신)
 - [x] 3.4 실제 모델 `server/test/rules-only-when-meant.live.mjs` → `openspec/specs/room-rules/e2e/results/rules-only-when-meant-live-1206.txt`
 

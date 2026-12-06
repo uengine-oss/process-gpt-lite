@@ -170,7 +170,7 @@ async function offer({ user, threadId, classes, said, files, conv, title }) {
   }
   if (!pick) return rows.length ? null : routineOffer({ user, threadId, classes, conv, title })
   await q('update pro_followups set last_asked_conv=$2 where id=$1', [pick.id, conv || null])
-  return addMessage(user.id, threadId, 'agent', 'followup', { text: askText(pick), followupId: pick.id, state: 'pending', seen: pick.seen, accepted: pick.accepted, origin: pick.origin, source, p,
+  return addMessage(user.id, threadId, 'agent', 'followup', { text: askText(pick), followupId: pick.id, state: 'pending', seen: pick.seen, accepted: pick.accepted, origin: pick.origin, source, p, for: String(user.id),
     ...(conv ? { conv: { id: conv, title: title || '' } } : {}) })
 }
 
@@ -192,7 +192,7 @@ async function routineOffer({ user, threadId, classes, conv, title }) {
   const way = r.way ? L(` 회사가 고른 방법은 ${r.way.name}님의 방법이에요${r.way.minutes != null ? `(평균 ${r.way.minutes}분)` : ''}.`, ` The company's chosen way is ${r.way.name}'s${r.way.minutes != null ? ` (${r.way.minutes} min on average)` : ''}.`) : ''
   const text = L(`같은 역할(${r.role})에서는 ${what} 결과물 뒤에 보통 「${r.task}」를 해요(${r.people}명).${way} 이번에도 할까요?`,
     `People in your role (${r.role}) usually do “${r.task}” after a ${CLASSES[r.cls]?.en || r.cls} (${r.people} people).${way} Shall I do it now?`)
-  return addMessage(user.id, threadId, 'agent', 'followup', { text, routine: r, state: 'pending', source: 'routine', ...(conv ? { conv: { id: conv, title: title || '' } } : {}) })
+  return addMessage(user.id, threadId, 'agent', 'followup', { text, routine: r, state: 'pending', source: 'routine', for: String(user.id), ...(conv ? { conv: { id: conv, title: title || '' } } : {}) })
 }
 // a routine step the company promoted (자동): done without asking, the company's way, and said in one line
 async function autoRoutine({ user, session, threadId, classes, conv }) {
@@ -224,6 +224,9 @@ async function acceptRoutine(user, card) {
 // A turn ended: note what it made on its answer, learn whether it followed the one before, and ask about the usual next
 // step. A follow-up's own result (the deck with the new logo) asks nothing, or a habit would ask for itself forever.
 export async function afterTurn({ user, threadId, msg, conv, title, said, files, attached, fromHabit, session }) {
+  // (its person went out of the room meanwhile — they left or were taken out of a project shared with them, lib/projectMembers.js: nothing
+  // more of theirs is written there, no habit card, no routine)
+  if (!(await import('./projectMembers.js').then((PM) => PM.projectFor(user.id, threadId)).catch(() => null))) return
   const names = (files || []).map((f) => f?.name).filter(Boolean)
   const classes = classesOf(files)
   const [prev] = conv ? await q(`select content->'event' as e from pro_messages where thread_id=$1 and id<>$2 and role='agent' and kind in ('text','doc') and content->'event'->>'conv'=$3 order by created_at desc limit 1`, [threadId, msg.id, conv]) : []
@@ -239,22 +242,30 @@ export async function afterTurn({ user, threadId, msg, conv, title, said, files,
   if (classes.length && !followed && !(await autoRoutine({ user, session, threadId, classes, conv }))) await offer({ user, threadId, classes, said, files: names, conv, title })
 }
 
-const pendingCard = async (threadId, beforeId) => {
-  const [m] = await q(`select * from pro_messages where thread_id=$1 and kind='followup' and content->>'state'='pending' and created_at > coalesce((select max(created_at) from pro_messages where thread_id=$1 and role='user' and id<>$2), to_timestamp(0)) order by created_at desc limit 1`, [threadId, beforeId])
+// The card asked of this person (content.for — the one whose result it followed; a card from before that is the room's owner's), still
+// waiting, and no message of theirs since. In a project several people share (lib/projectMembers.js) a card is only ever settled by the
+// person it asked: another person's 「응」 neither takes nor turns it down, and never runs someone else's habit
+const cardFor = `coalesce(m.content->>'for', t.user_id::text)`
+const sentBy = `coalesce(x.content->'by'->>'id', t.user_id::text)`
+const pendingCard = async (threadId, beforeId, userId) => {
+  const [m] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id
+    where m.thread_id=$1 and m.kind='followup' and m.content->>'state'='pending' and ${cardFor} = $3
+      and m.created_at > coalesce((select max(x.created_at) from pro_messages x where x.thread_id=$1 and x.role='user' and x.id<>$2 and ${sentBy} = $3), to_timestamp(0))
+    order by m.created_at desc limit 1`, [threadId, beforeId, String(userId)])
   return m || null
 }
-const habitOf = async (id) => (await q('select * from pro_followups where id=$1', [id]))[0] || null
+const habitOf = async (id, userId) => (await q('select * from pro_followups where id=$1 and user_id=$2', [id, userId]))[0] || null
 const close = (userId, card, state) => updateMessage(userId, card.id, { state })
 
 async function accepted(user, card) {
-  const h = await habitOf(card.content.followupId)
+  const h = await habitOf(card.content.followupId, user.id)
   if (h) await q('update pro_followups set accepted=$2, seen=$3, declined_run=$4, last_seen_at=now() where id=$1', [h.id, ...Object.values(afterAccept(h))])
   await close(user.id, card, 'accepted')
   if (h) started.set(h.id, { t0: Date.now(), way: h.id })
   return h
 }
 async function refused(user, card) {
-  const h = await habitOf(card.content.followupId)
+  const h = await habitOf(card.content.followupId, user.id)
   if (h) { const n = afterDecline(h); await q('update pro_followups set declined=$2, declined_run=$3, state=$4 where id=$1', [h.id, n.declined, n.declined_run, n.state]) }
   await close(user.id, card, 'declined')
 }
@@ -264,8 +275,9 @@ const fail = (status, message) => Object.assign(new Error(message), { status })
 export async function answerCard(user, messageId, choice) {
   if (!['accept', 'decline', 'mute'].includes(choice)) throw fail(400, 'choice must be accept, decline or mute')
   if (!/^[0-9a-f-]{36}$/i.test(String(messageId))) throw fail(404, 'no such card')
-  const [card] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and t.user_id=$2 and m.kind='followup'`, [messageId, user.id])
-  if (!card) throw fail(404, 'no such card')
+  // (the card asked of this person — content.for, else the room's owner — in a room they are in: lib/projectMembers.js projectFor)
+  const [card] = await q(`select m.* from pro_messages m join pro_threads t on t.id=m.thread_id where m.id=$1 and m.kind='followup' and ${cardFor} = $2::text`, [messageId, String(user.id)])
+  if (!card || !(await import('./projectMembers.js').then((PM) => PM.projectFor(user.id, card.thread_id)).catch(() => null))) throw fail(404, 'no such card')
   if (card.content.state !== 'pending') throw fail(409, 'already answered')
   if (card.content.routine) {
     if (choice !== 'accept') { await close(user.id, card, choice === 'mute' ? 'muted' : 'declined'); return { state: choice === 'mute' ? 'muted' : 'declined' } }
@@ -286,7 +298,7 @@ export async function answerCard(user, messageId, choice) {
 // The same answer in words, when the next message comes right after the question: "응" runs it, "괜찮아요" does not, and
 // anything else goes on as an ordinary message. → null | { accept: { action, files, conversation, habitId } } | { decline: true }
 export async function readAnswer(user, threadId, saidId, text, hasFiles) {
-  const card = await pendingCard(threadId, saidId)
+  const card = await pendingCard(threadId, saidId, user.id)
   if (!card) return null
   if (hasFiles || cap(text, 999).length > HABIT.answerMaxChars) { await close(user.id, card, 'passed'); return null }
   // (the full limit: 「네」 to the card just asked must not fall through because one reading in thirty is slow — review 11-25 #9)

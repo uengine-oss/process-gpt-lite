@@ -200,7 +200,9 @@ const LINES = {
     num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : '', d.via, num(d.ms) != null ? dur(d.ms) : ''),
   // the agent put the person's words into the project's principles while it worked (server lib/projectPrinciple.js — 2026-12-06): why it judged
   // them a principle, where they went, and whether they were there already or the list was full
-  'agent:principle': (d) => join(L(`원칙에 넣음 · ${PRINCIPLE_WHY[d.why]?.[0] || d.why || '?'}`, `Added to the principles · ${PRINCIPLE_WHY[d.why]?.[1] || d.why || '?'}`),
+  // (member: a turn of someone the owner invited — not put in, only the owner changes the principles)
+  'agent:principle': (d) => join(d.member ? L(`원칙에 넣지 않음(함께하는 사람의 턴) · ${PRINCIPLE_WHY[d.why]?.[0] || d.why || '?'}`, `Not added (a member's turn) · ${PRINCIPLE_WHY[d.why]?.[1] || d.why || '?'}`)
+    : L(`원칙에 넣음 · ${PRINCIPLE_WHY[d.why]?.[0] || d.why || '?'}`, `Added to the principles · ${PRINCIPLE_WHY[d.why]?.[1] || d.why || '?'}`),
     d.to === 'decisions' ? L('정한 것', 'decided') : L('지킬 것', 'keep to'), d.full ? L('가득 참', 'list full') : d.already ? L('이미 있음', 'already there') : ''),
   'agent:principle_apply_offered': (d) => join(L('원칙만 넣은 턴 · 「지금 반영하기」를 둠', 'A principle only · offered "Apply now"'), d.doc ? L('연 문서 있음', 'a document open') : '',
     num(d.outputs) ? L(`최근 결과물 ${d.outputs}`, `${d.outputs} recent outputs`) : ''),

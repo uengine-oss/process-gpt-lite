@@ -2,10 +2,12 @@
 // A room's settings (2026-11-26 사용자 「대화방 설정으로 대화방 명칭 바꿀 수 있게」, 스펙 messenger-dock 「단체방의 이름을 바꾼다」): the name
 // everyone in a group room sees — any of its people may set it, as in Process GPT's own room settings; empty → called by its people again.
 // A 1:1 conversation is called by the other person: it says so (one shared name would replace each side's own).
-//   group: a group room · name: its own name ('' when it is called by its people) · auto: what it is called without one · busy
+// A project's room (server lib/projectRoom.js — 「프로젝트 대화방」) is called by its project, and its people are the project's: it says so.
+//   group: a group room · project: a project's room · name: its own name ('' when it is called by its people) · auto: what it is called
+//   without one · busy
 import { ref, computed, onMounted, nextTick } from 'vue'
 
-const props = defineProps({ group: Boolean, name: { type: String, default: '' }, auto: { type: String, default: '' }, busy: Boolean })
+const props = defineProps({ group: Boolean, project: Boolean, name: { type: String, default: '' }, auto: { type: String, default: '' }, busy: Boolean })
 const emit = defineEmits(['save', 'cancel'])
 const MAX = 50
 const draft = ref(props.name)
@@ -34,6 +36,10 @@ function key(e) {
         <button class="ghost press" data-test="room-settings-cancel" @click="emit('cancel')">취소</button>
         <button class="main press" data-test="room-name-save" :disabled="!changed || over || busy" @click="save">저장</button>
       </div>
+    </template>
+    <template v-else-if="project">
+      <p class="note" data-test="room-settings-project">프로젝트 대화방은 프로젝트 이름으로 표시돼요. 이름은 프로젝트에서 바꿔 주세요. 프로젝트에 초대받은 사람이 수락하면 이 대화방에 들어와요.</p>
+      <div class="btns"><span class="sp" /><button class="ghost press" data-test="room-settings-cancel" @click="emit('cancel')">닫기</button></div>
     </template>
     <template v-else>
       <p class="note" data-test="room-settings-direct">1:1 대화는 상대의 이름으로 보여요. 이름은 단체방에서 붙일 수 있어요.</p>
