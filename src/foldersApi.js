@@ -74,13 +74,12 @@ export const folders = {
   mergeAgent: (slug, iid) => call(`/folders/${enc(slug)}/merge/${iid}/agent`, { method: 'POST' }),
   mergeAbort: (slug, iid) => call(`/folders/${enc(slug)}/merge/${iid}/abort`, { method: 'POST' }),
   // champion folders (server lib/folders/kit.js · sources.js): the agent assets found in main, the computers that upload it, and the
-  // removal of a folder whose upload did not happen (only while it is empty)
+  // removal of a folder whose upload did not happen (only while it is empty — `removeEmpty`, not `discard`: that name is the variation's
+  // 「버리기」 above, and an object keeps the later of two equal keys — 11-26 to 12-06 every 「버리기」 called this removal instead)
   kit: (slug) => call(`/folders/${enc(slug)}/kit`),
   sources: (slug) => call(`/folders/${enc(slug)}/sources`),
   setSource: (slug, id, state) => call(`/folders/${enc(slug)}/sources/${enc(id)}`, { method: 'PATCH', body: { state } }),
   removeSource: (slug, id) => call(`/folders/${enc(slug)}/sources/${enc(id)}`, { method: 'DELETE' }),
-  discard: (slug) => call(`/folders/${enc(slug)}`, { method: 'DELETE' }),
-  // (the same removal under its own name: `discard` above is also the variation's 「버리기」 — an object keeps the later key)
   removeEmpty: (slug) => call(`/folders/${enc(slug)}`, { method: 'DELETE' }),
   // files dragged on the folder (src/fileDrag.js items — server lib/fileRefs.js dropInto): each becomes a file of it, in my name
   drop: (slug, items, dir = '') => call(`/folders/${enc(slug)}/drop`, { method: 'POST', body: { items, dir } }),
