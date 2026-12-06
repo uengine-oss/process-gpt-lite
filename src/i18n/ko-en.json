@@ -4427,7 +4427,53 @@
   "이미 GitHub 의 최신 판이에요": "Already GitHub's newest",
   "GitHub 에서 새 판을 받고 있어요": "Taking GitHub's newer version",
   "가져오지 못한 이 폴더를 지울까요? 아직 파일이 없어요.": "Delete this folder that couldn't be imported? It has no files yet.",
-  "브랜치": "branch"
+  "브랜치": "branch",
+  "GitHub 동기화": "GitHub sync",
+  "가져오는 방식": "How to bring it in",
+  "GitHub 와 동기화": "Sync with GitHub",
+  "GitHub 저장소가 원천이에요. 커밋 번호를 그대로 쓰고 「받기」 · 「올리기」로 주고받아요.": "The GitHub repository is the source. The folder keeps its commit IDs and trades changes with “Pull” and “Push”.",
+  "한 번 가져오기": "Import once",
+  "지금 판의 파일만 받아 보통 폴더로 둬요. GitHub 로 올리지 않아요.": "Takes only the files as they are now and keeps a plain folder. Nothing goes back to GitHub.",
+  "지금 내 GitHub 연결로는 이 저장소에 올릴 수 없어요 — 받기만 되고, 올리려면 쓰기 권한이 있는 토큰을 연결해 주세요.": "Your GitHub connection can't push to this repository — it can only pull. To push, connect a token that may write to it.",
+  "내 GitHub 연결로 받고 올려요(토큰은 폴더에 남지 않아요). 지난 이력 없이 지금 커밋부터 받아요. 비밀 파일 · 링크 · 하위 저장소처럼 「한 번 가져오기」라면 뺐을 것이 있으면 폴더에 넣기 전에 보여 드리고 확인을 받아요.": "Pulls and pushes with your GitHub connection (the token is never kept in the folder). It starts from the current commit, without the past history. If the repository holds what “Import once” would leave out — secret files, links, submodules — you'll see it and confirm before anything goes into the folder.",
+  "동기화 폴더 만들기": "Create synced folder",
+  "확인 기다림": "Awaiting check",
+  "받는 중": "Receiving",
+  "50MB 넘는 파일": "File over 50 MB",
+  "100MB 넘는 파일": "File over 100 MB",
+  "LFS 가리키는 글": "LFS pointer",
+  "GitHub 과 같아요": "Same as GitHub",
+  "GitHub 에 올릴 커밋이 있어요": "Commits to push to GitHub",
+  "GitHub 에 새 커밋이 있어요": "GitHub has new commits",
+  "GitHub 과 이 폴더가 따로 바뀌었어요": "GitHub and this folder both changed",
+  "GitHub 에서 받는 중": "Pulling from GitHub",
+  "GitHub 로 올리는 중": "Pushing to GitHub",
+  "받을 것 0": "To pull 0",
+  "받을 것 있음": "Something to pull",
+  "GitHub 에서 새 커밋을 받고 있어요": "Pulling the new commits from GitHub",
+  "GitHub 와 동기화하는 폴더로 등록했어요": "Registered as a folder synced with GitHub",
+  "한 번 가져오기로 바꿨어요 — 지금 판의 파일만 받아요": "Switched to “Import once” — only the current files come in",
+  "이 폴더를 지울까요? 아직 파일이 없어요.": "Delete this folder? It has no files yet.",
+  "내 GitHub 연결로 바꿨어요": "Now using your GitHub connection",
+  "내 GitHub 연결로 바꿨어요 — 이 연결로는 받기만 돼요": "Now using your GitHub connection — it can only pull",
+  "올릴 것이 없어요 — GitHub 과 같아요": "Nothing to push — same as GitHub",
+  "공개 저장소예요 — 이 이름과 메일은 누구나 볼 수 있어요.": "A public repository — anyone can see these names and emails.",
+  "비공개 저장소예요 — 이 저장소를 볼 수 있는 사람에게 이 이름과 메일이 보여요.": "A private repository — everyone who can see it sees these names and emails.",
+  "이 저장소를 볼 수 있는 사람에게 이 이름과 메일이 보여요.": "Everyone who can see this repository sees these names and emails.",
+  "등록 전에 확인할 것이 있어요": "Something to check before registering",
+  "내 GitHub 연결로 바꾸기": "Use my GitHub connection",
+  "GitHub 에서 받기": "Pull from GitHub",
+  "GitHub 로 올리기": "Push to GitHub",
+  "한 번 가져오기로 바꾸기": "Switch to “Import once”",
+  "이 저장소에는 「한 번 가져오기」라면 빼고 받았을 것이 있어요. 동기화 폴더는 GitHub 과 같은 커밋을 쓰므로 이것들도 그대로 들어와요.": "This repository holds what “Import once” would have left out. A synced folder uses the same commits as GitHub, so these come in as they are.",
+  "에이전트가 받는 작업 사본에도 들어가요. 화면 · 찾기에서 가리는 것은 다음 단계예요. 원하지 않으면 「한 번 가져오기」로 바꾸면 이것들을 빼고 지금 판의 파일만 받아요.": "They also reach the working copies agents get. Hiding them on screens and in search comes next. If you don't want them, switch to “Import once”: it leaves them out and takes only the current files.",
+  "그래도 동기화": "Sync anyway",
+  "폴더 소유자가 확인하기를 기다리고 있어요.": "Waiting for a folder owner to check.",
+  "올라갈 커밋": "Commits going up",
+  "GitHub 에 남는 이름 · 메일": "Names and emails GitHub will keep",
+  "비밀로 보이는 파일이 있어 올릴 수 없어요": "Can't push — some files look like secrets",
+  "그 파일을 지우는 커밋을 더해도 이력에 남아요 — 그 커밋을 빼고 다시 만들어 주세요.": "A commit deleting the file still leaves it in the history — make the commits again without it.",
+  "강제로 올리지 않아요 — GitHub 이 받아 주지 않으면 까닭을 알려 드려요.": "Never forced — if GitHub refuses, you'll see why."
  },
  "patterns": [
   [
@@ -4567,6 +4613,10 @@
    "Where the share of skipped cases is unknown, I assumed {0}."
   ],
   [
+   "커밋 {0}개 · 파일 {1}개를 {2} 의 {3} 브랜치로 올려요.",
+   "Pushes {0} commits · {1} files to the {3} branch of {2}."
+  ],
+  [
    "다른 사람의 진행 중인 변형 {0}개도 함께 지워져요.",
    "{0} variations in progress of other people are deleted with it."
   ],
@@ -4589,6 +4639,10 @@
   [
    "{0}일 동안 휴지통에서 되살릴 수 있어요.",
    "You can restore it from the trash for {0} days."
+  ],
+  [
+   "GitHub 로 올렸어요 — 커밋 {0}개",
+   "Pushed to GitHub — {0} commits"
   ],
   [
    "‘{0}’ 을(를) 휴지통으로 옮길까요?",
@@ -4707,6 +4761,10 @@
    "Unpacking what came {0}"
   ],
   [
+   "{0} 님의 GitHub 연결",
+   "{0}'s GitHub connection"
+  ],
+  [
    "「{0}」{1} 「{2}」 역할이 맡음",
    "The “{2}” role takes “{0}”"
   ],
@@ -4737,6 +4795,14 @@
   [
    "가져오지 못했어요 — {0}",
    "Couldn't import — {0}"
+  ],
+  [
+   "등록하지 못했어요 — {0}",
+   "Couldn't register — {0}"
+  ],
+  [
+   "등록 때 확인한 것 {0}개",
+   "Checked at registration: {0}"
   ],
   [
    "「{0}」{1} 「{2}」{3} 나란히 함",
@@ -4807,6 +4873,10 @@
    "Restored — \"{0}\""
   ],
   [
+   "지난번 동기화 — {0}",
+   "Last sync — {0}"
+  ],
+  [
    "기록 {0}건 · 추정",
    "{0} records · estimated"
   ],
@@ -4869,6 +4939,10 @@
   [
    "되살렸어요 — {0}",
    "Restored — {0}"
+  ],
+  [
+   "마지막 동기화 {0}",
+   "Last synced {0}"
   ],
   [
    "{0}단계 · 했음",
@@ -5863,6 +5937,14 @@
    "about {0}"
   ],
   [
+   "받을 것 {0}",
+   "To pull {0}"
+  ],
+  [
+   "올릴 것 {0}",
+   "To push {0}"
+  ],
+  [
    "{0}(소유)",
    "{0} (owner)"
   ],
@@ -6001,6 +6083,10 @@
   [
    "{0} 가져옴",
    "imported {0}"
+  ],
+  [
+   "경로 {0}개",
+   "{0} paths"
   ],
   [
    "나: {0}",
@@ -10316,6 +10402,16 @@
    ".rlist .head .title",
    "프로세스",
    "Processes"
+  ],
+  [
+   "[data-test=\"folder-sync-push-go\"]",
+   "올리기",
+   "Push"
+  ],
+  [
+   "[data-test=\"folder-sync-push-go\"]",
+   "올리는 중…",
+   "Pushing…"
   ],
   [
    ".pmg .pt",
