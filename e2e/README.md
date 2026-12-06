@@ -3660,6 +3660,13 @@ node server/test/fixtures/fakeGithub.mjs --port 8977 --seed demo                
 
 화면 증거: `openspec/specs/folder-from-github/e2e/results/gh01-*` ~ `gh08-*`. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 9개).
 
+### 132. 변형 「버리기」는 그 변형만 버린다 — 화면의 API 객체에 같은 이름 두 번 금지 (스펙 `variation-seats` 「변형의 「버리기」는 그 변형만 버린다」, 변경 `openspec/changes/variation-discard-fix`)
+
+오케스트레이터가 찾은 결함(12-06, PR #226 작업 중): `src/foldersApi.js` 에 `discard` 가 두 번 — 11-26(28d540d3)부터 변형 화면 · 일괄 반영 시트의 「버리기」가 `DELETE /folders/:slug`(빈 챔피언 폴더 지우기)를 불러 변형이 버려지지 않음. 이 단추를 누르는 화면 시험이 없어 열흘 동안 드러나지 않음.
+
+```bash
+cd server && node --test test/apiClientKeys.test.js                                                     # AK-U-01~03
+cd e2e && ~/.claude/tools/lite/reclock.sh run variation-discard -- npx playwright test --project=feature tests/feature/variation-discard.spec.js   # F-VD-01 · 02 (자기 스택 8985 · 5385)
 ### 131. 템플릿 폴더 표시 — 레인이 읽는 폴더는 「레인 템플릿」, 소유자가 그 자리에서 「템플릿으로 지정」, 지정은 소유자가 풀 때까지 남는다 (스펙 `template-folders` 「프로세스 레인이 템플릿 폴더로 읽는 폴더는 지정 전이어도 「레인 템플릿」으로 보인다」 · 「지정한 「템플릿」 표시는 소유자가 풀 때까지 남는다」, 변경 `openspec/changes/template-folder-mark-missing`(ADR `design.md`))
 
 사용자(12-05 23:04, 「폴더」 목록 사진 — 「작업 폴더」 표시 하나뿐, 「템플릿」 표시 없음): 「그리고 템플릿폴더 구분은 왜 없어졌느냐?」. 지운 것이 아니라 처음부터 지정되지 않았다: 12-01 세 프로세스의 레인을 위해 만든 폴더 다섯 개는 설정 스크립트가 `POST /folders` · 파일 올리기 · `PUT /ontology/processes/:proc/lanes` 만 불렀고 `PATCH /folders/:slug {template: true}` 는 부르지 않았다. 표시 조건(11-27 템플릿 v0)은 그대로이고, 레인 API 는 지정하지 않은 관리형 폴더도 받는다(11-29 계약). 이제 목록 · 폴더 화면이 레인의 지금 설정을 함께 읽어 「레인 템플릿」을 보여 주고, 소유자가 띠에서 지정한다(저절로 지정하지 않음).
@@ -3672,6 +3679,12 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run template-mark -- npx playwright te
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
+| 화면의 API 객체(`src/api.js` · `src/foldersApi.js`)에 같은 이름이 두 번 없음 — 읽개 자체도 시험(11-26 모양을 찾아냄) | 결함 원인 | AK-U-01 · 02 | 단위 | ✅ |
+| 변형 화면 · 일괄 반영 시트는 `discard(slug, vid)`, 챔피언 시트의 빈 폴더 치우기는 `removeEmpty(slug)` | 결함 원인 | AK-U-03 | 단위 | ✅ |
+| 1280: 「버리기」 → 확인 → 변형 「버림」 · 단추 사라짐, 폴더 그대로, 보낸 요청에 `DELETE /folders/:slug` 없음 · `POST …/variations/:vid/discard` 있음 | 스펙 | F-VD-01 | feature | ✅ |
+| 390: 같은 흐름, 옆으로 넘치지 않음 | 스펙 | F-VD-02 | feature | ✅ |
+
+12-06 결과: 단위 AK-U-01~03 3/3(고치기 전 코드에서는 AK-U-02 · 03 실패 — 결함을 잡는지 확인), Playwright `variation-discard.spec.js` 2/2(F-VD-01 · 02, 1.3분). 사진 `openspec/specs/variation-seats/e2e/results/vd-{1280,390}-{before,after}.png`.
 | 「폴더」 목록: 지정함 → 「템플릿」, 레인의 템플릿 폴더로만 붙음 → 「레인 템플릿」(테두리만), 둘 다 아님 → 표시 없음, 풍선 글에 읽는 레인의 역할(「프로세스 전체」) | 사용자 12-05 | F-TM-01 · TM-U-02 | 단위 · feature | ✅ |
 | 「레인 템플릿」 폴더 화면: 띠 「프로세스 레인이 이 폴더를 템플릿 폴더로 읽어요 — 「<프로세스>」 <역할>」(이름은 회사 지도에서 1.5초 안, 아니면 역할만), 소유자 「템플릿으로 지정」 → 「템플릿」 띠 + 「프로세스 레인도 …」 줄 + 「템플릿으로 시작」 → 목록 「템플릿」 | 사용자 12-05 | F-TM-01 | feature | ✅ |
 | 소유자 아닌 구성원: 같은 띠에 「지정은 폴더 소유자가 해요」, 단추 없음, `PATCH {template}` 403 | 지정은 소유자(11-27) | F-TM-02 | feature | ✅ |
