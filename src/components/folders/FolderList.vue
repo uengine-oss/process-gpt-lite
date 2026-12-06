@@ -13,6 +13,8 @@ import { dragKind, dragging as draggedItems, itemsOf, zoneWords } from '../../fi
 // paired with this server for this person (pcLink); a browser says where
 import SourceSheet from './SourceSheet.vue'
 import { available as pcAvailable, bridge as pcBridge, pcLink, kitLine, pickErrorText } from '../../desktopFolders.js'
+// 「템플릿」 (the owner's mark) or 「레인 템플릿」 (process lanes read it, never marked) — templateMark.js
+import { templateBadge } from './templateMark.js'
 import { desktopApp, runner, pairThis } from '../../localRunner.js'
 // a folder of the computer dropped on the list (or on 「새 폴더」): a new folder by its name, its contents up once — previewed first
 // (src/folderDrop.js, FolderDropSheet.vue); in the desktop app with its bridge it can instead become a 「내 PC 폴더」 (pickPcFolder)
@@ -344,7 +346,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
         <span v-if="over?.slug === f.slug" class="dropword" data-test="folder-row-drop">{{ over.words }}</span>
         <span class="name">
           <span class="fic folder" :class="{ linked: f.kind === 'linked' }"><FIcon :name="f.kind === 'linked' ? 'link' : 'folder'" :size="20" /></span>
-          <span class="nm"><b>{{ f.name }}<span v-if="f.settings?.work" class="wb" data-test="folder-work-badge">작업 폴더</span><span v-if="f.settings?.champion" class="wb pcb" data-test="folder-pc-badge">내 PC 에서 올림</span><span v-if="f.settings?.template && f.kind === 'managed'" class="wb tpl" data-test="folder-template-badge">템플릿</span><span v-if="f.origin" class="wb gh" data-test="folder-github-badge" :title="f.origin.full">GitHub</span><span v-if="f.origin?.running" class="wb ghrun" data-test="folder-github-running"><span class="spin" />가져오는 중</span><span v-else-if="f.origin?.state === 'failed'" class="wb ghbad" data-test="folder-github-failed">가져오지 못함</span></b><small>{{ f.description }}</small><small v-if="kitLine(f.kit)" class="kl" data-test="folder-kit-line">{{ kitLine(f.kit) }}</small></span>
+          <span class="nm"><b>{{ f.name }}<span v-if="f.settings?.work" class="wb" data-test="folder-work-badge">작업 폴더</span><span v-if="f.settings?.champion" class="wb pcb" data-test="folder-pc-badge">내 PC 에서 올림</span><span v-if="templateBadge(f)?.kind === 'template'" class="wb tpl" data-test="folder-template-badge" :title="templateBadge(f).title">템플릿</span><span v-else-if="templateBadge(f)?.kind === 'lane'" class="wb tpl lane" data-test="folder-lane-template-badge" :title="templateBadge(f).title">레인 템플릿</span><span v-if="f.origin" class="wb gh" data-test="folder-github-badge" :title="f.origin.full">GitHub</span><span v-if="f.origin?.running" class="wb ghrun" data-test="folder-github-running"><span class="spin" />가져오는 중</span><span v-else-if="f.origin?.state === 'failed'" class="wb ghbad" data-test="folder-github-failed">가져오지 못함</span></b><small>{{ f.description }}</small><small v-if="kitLine(f.kit)" class="kl" data-test="folder-kit-line">{{ kitLine(f.kit) }}</small></span>
         </span>
         <span class="mem">
           <span class="stack"><Avatar v-for="m in f.members.slice(0, 4)" :key="m.type + m.id" :who="whoOf(m)" :size="28" /></span>
@@ -495,6 +497,8 @@ button.row:hover { background: var(--regular-solid-bg); }
 /* a template folder (server lib/folders/templates.js): projects start from it */
 .wb.tpl { background: rgba(124 92 214 / .15); color: #6b4fc8; }
 :root[data-theme="dark"] .wb.tpl { color: #c3b2ff; }
+/* read as a template by process lanes, never marked by its owner: the same colour, only an outline */
+.wb.tpl.lane { background: transparent; box-shadow: inset 0 0 0 1px rgba(124 92 214 / .55); }
 .nm small.kl { color: var(--text-tertiary); }
 /* a folder taken from GitHub (server lib/folders/gitImport.js): its badge, while it comes, and when it did not */
 .wb.gh { background: rgba(36 41 47 / .1); color: #24292f; }

@@ -3667,6 +3667,14 @@ node server/test/fixtures/fakeGithub.mjs --port 8977 --seed demo                
 ```bash
 cd server && node --test test/apiClientKeys.test.js                                                     # AK-U-01~03
 cd e2e && ~/.claude/tools/lite/reclock.sh run variation-discard -- npx playwright test --project=feature tests/feature/variation-discard.spec.js   # F-VD-01 · 02 (자기 스택 8985 · 5385)
+### 131. 템플릿 폴더 표시 — 레인이 읽는 폴더는 「레인 템플릿」, 소유자가 그 자리에서 「템플릿으로 지정」, 지정은 소유자가 풀 때까지 남는다 (스펙 `template-folders` 「프로세스 레인이 템플릿 폴더로 읽는 폴더는 지정 전이어도 「레인 템플릿」으로 보인다」 · 「지정한 「템플릿」 표시는 소유자가 풀 때까지 남는다」, 변경 `openspec/changes/template-folder-mark-missing`(ADR `design.md`))
+
+사용자(12-05 23:04, 「폴더」 목록 사진 — 「작업 폴더」 표시 하나뿐, 「템플릿」 표시 없음): 「그리고 템플릿폴더 구분은 왜 없어졌느냐?」. 지운 것이 아니라 처음부터 지정되지 않았다: 12-01 세 프로세스의 레인을 위해 만든 폴더 다섯 개는 설정 스크립트가 `POST /folders` · 파일 올리기 · `PUT /ontology/processes/:proc/lanes` 만 불렀고 `PATCH /folders/:slug {template: true}` 는 부르지 않았다. 표시 조건(11-27 템플릿 v0)은 그대로이고, 레인 API 는 지정하지 않은 관리형 폴더도 받는다(11-29 계약). 이제 목록 · 폴더 화면이 레인의 지금 설정을 함께 읽어 「레인 템플릿」을 보여 주고, 소유자가 띠에서 지정한다(저절로 지정하지 않음).
+
+```bash
+cd server && node --test --test-concurrency=1 test/templateMark.test.js     # TM-U-01 · 02 · TM-I-01…03 (개발 DB, 모델 없음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run template-mark -- npx playwright test --project=feature tests/feature/template-mark.spec.js   # F-TM-01…03
+#   자기 스택: RT_TM_API_PORT · RT_TM_WEB_PORT · RT_TM_GRAPH_PORT (기본 8980 · 5380 · 8981, 회사 지도는 메모리 대역)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -3677,3 +3685,12 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run variation-discard -- npx playwrigh
 | 390: 같은 흐름, 옆으로 넘치지 않음 | 스펙 | F-VD-02 | feature | ✅ |
 
 12-06 결과: 단위 AK-U-01~03 3/3(고치기 전 코드에서는 AK-U-02 · 03 실패 — 결함을 잡는지 확인), Playwright `variation-discard.spec.js` 2/2(F-VD-01 · 02, 1.3분). 사진 `openspec/specs/variation-seats/e2e/results/vd-{1280,390}-{before,after}.png`.
+| 「폴더」 목록: 지정함 → 「템플릿」, 레인의 템플릿 폴더로만 붙음 → 「레인 템플릿」(테두리만), 둘 다 아님 → 표시 없음, 풍선 글에 읽는 레인의 역할(「프로세스 전체」) | 사용자 12-05 | F-TM-01 · TM-U-02 | 단위 · feature | ✅ |
+| 「레인 템플릿」 폴더 화면: 띠 「프로세스 레인이 이 폴더를 템플릿 폴더로 읽어요 — 「<프로세스>」 <역할>」(이름은 회사 지도에서 1.5초 안, 아니면 역할만), 소유자 「템플릿으로 지정」 → 「템플릿」 띠 + 「프로세스 레인도 …」 줄 + 「템플릿으로 시작」 → 목록 「템플릿」 | 사용자 12-05 | F-TM-01 | feature | ✅ |
+| 소유자 아닌 구성원: 같은 띠에 「지정은 폴더 소유자가 해요」, 단추 없음, `PATCH {template}` 403 | 지정은 소유자(11-27) | F-TM-02 | feature | ✅ |
+| 휴대폰 390 밝은 · 밤: 표시 · 띠 · 단추가 화면 안, 옆으로 넘치지 않음 | 휴대폰 화면 규칙 | F-TM-03 | feature | ✅ |
+| 12-01 의 길(폴더 만들기 + 레인 붙이기)은 지정하지 않음 → 「레인 템플릿」, 소유자 지정 뒤 「템플릿」 | 원인 재현 | TM-I-02 | 단위(개발 DB) | ✅ |
+| 레인의 지금 설정만: 뺀 폴더 · 비운 레인은 표시 없음, 회사 기본 · 프로세스 전체 레인도 셈, 다른 회사 레인은 셈하지 않음, 지도 없으면 이름 없이 | 이력 표(sql/069) | TM-I-03 · TM-U-01 | 단위(개발 DB) | ✅ |
+| 지정은 소유자의 「지정 풀기」로만 없어짐: 이름 · 설명 · 본문 색인 · 다시 색인 · git 정리 · 변형 반영 · 휴지통 · 되살리기 · 레인 붙이기를 거쳐도 같은 기록(누가 · 언제) | 「없어졌느냐」 확인 | TM-I-01 | 단위(개발 DB) | ✅ |
+
+12-06 결과: 서버 단위 `templateMark.test.js` 5/5, i18n 사전 3/3, Playwright `template-mark.spec.js` 3/3(1.9분, PC 1280 · 휴대폰 390 밝은 · 밤). 이 변경이 닿는 서버 단위 묶음(`templateMark` · `templateFolders` · `ontology-lanes` · `championFolders` · `folderFindOpen` · `i18n-dictionary`)은 75개 중 74개 통과 — 실패 1개 FFO-L3 은 `Cannot find package 'cfb'` 로, 공용 모듈 폴더(`server/node_modules` 링크)에 그 패키지가 없어서다(ESM import 는 NODE_PATH 를 보지 않음, 이 변경과 무관). 회귀로 함께 돌린 Playwright `folder-trash.spec.js` 는 3/3 통과, `template-folders.spec.js` 는 F-TF-01 · 02 통과 · F-TF-03 실패(작업 공간의 초안에 새 주소가 없음 — 프로젝트 턴의 작업실 파일 반영) · 04~07 실행 안 됨(직렬)이고, F-TF-03 은 바탕(4b2b54db)에서 이 변경 없이 돌려도 실패한다(두 번째 턴의 답 「양식의 회사 주소를 새 주소로 고쳤어요」가 오지 않음 — 이 변경 전부터). 화면: `openspec/specs/template-folders/e2e/results/tm01-*` · `tm02-*` · `tm03-*`(1280 PC, 390 휴대폰 밝은 · 밤). 기능 시험 수는 이 절로 +3(F-TM-01…03).
