@@ -35,7 +35,7 @@ import { refer as referContext } from './context/refer.js'
 import { rebuildSoon } from './context/digest.js'
 import { findRepeat } from './context/repeat.js'
 import { afterTurn, followsResult, readAnswer, readRule, whenText } from './followups.js'
-import { ranRule, readNow, readRoom, roomGoal, ruleAction, ruleOf } from './roomRules.js'
+import { ranRule, readRoom, roomGoal, ruleAction, ruleOf } from './roomRules.js'
 import { browserSkill, browserSkills } from './browserSkills.js'
 import { judge } from './judge.js'
 import { isOutput, keepToolDoc, roomOf, workspaceHint, workspacePaths, textDoc, workFile, checkoutFile, dropScaffolding } from './provenance.js'
@@ -70,6 +70,8 @@ import * as WF from './workFolder.js'
 import * as ASK from './askPerson.js'
 // a value only a teammate knows: the agent's ask_teammate → the card 「○○님께 메신저로 물어볼까요?」 (lib/askTeammate.js)
 import * as AT from './askTeammate.js'
+// the agent's own judgment of a principle while it works: project_principle_add → the room's principles (lib/projectPrinciple.js, 2026-12-06)
+import * as PP from './projectPrinciple.js'
 // 대화를 프로젝트로: 「이 내용으로 프로젝트 만들자」 → the confirm card (lib/chatProject.js)
 import * as CP from './chatProject.js'
 import { oddsOf, TURN_ODDS_MS } from './decide.js'
@@ -644,7 +646,8 @@ export function storageNamer(files = []) {
 // (review PR #105 #8: a teammate's text pinned into the plan as the person's)
 // handback: a browser task the agent asked for ended after the agent's turn (lib/agentBrowser.js) — composed, its conversation is the one
 // that agent turn was in (known here, not from the page)
-async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null }) {
+// applying: the principle chip whose 「지금 반영하기」 started this turn (POST /api/threads/:id/note/apply) — its chip is not offered again
+async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null }) {
   const userId = user.id
   // (the page's own context — an instance page's, a mention's — or its open document came with the message: a resumed run would not get
   // them, so such a message is never an answer that resumes one — lib/hitlResume.js eligible)
@@ -706,7 +709,7 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       // (the screen says Lite sent it, not the person — components/Message.vue)
       ...(handback?.taskId ? { handback: { taskId: String(handback.taskId), title: String(handback.title || '').slice(0, 120) } } : {}) })
   const store = turnCtx.getStore()
-  if (store) { store.userMsgId = said.id; store.fresh = !!fresh; store.said = text; store.typed = again ? String(text || '').trim() : typed; store.habitId = habitId || null; store.project = project; store.composed = !!composed
+  if (store) { store.userMsgId = said.id; store.fresh = !!fresh; store.said = text; store.typed = again ? String(text || '').trim() : typed; store.habitId = habitId || null; store.project = project; store.composed = !!composed; store.applying = applying || null
     // (what may make it an answer to the agent's question — lib/hitlResume.js eligible: a message run again, or one with dragged files, is not)
     store.again = !!again; store.refs = pointed?.shown?.length || 0; store.pageCtx = fromPage }
   // the plan card (lib/turnPlan.js): turn.start now, what was understood and the steps within a few seconds, beside this path
@@ -893,58 +896,40 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       const r = await steerOrContinue({ user, session, threadId, text, onDelta, ended, said: store?.accepted || habitId ? '' : typed, context })
       if (r) return r
     }
-    // 계획에 넣기: the words add to or change how this project's work goes — into the plan's 지킬 것 · 정한 것, never over the room's rule
-    // (2026-11-25: a detailed instruction overwrote the rule). The words still do their work (review PR #105 #6): a browser task under way here
-    // takes them, one that just ended or stopped goes on with them (the 11-25 case), and a message that also hands over a link or a file —
-    // structure: an attachment, an address — goes on to the room's rule or the router after the plan.
+    // 원칙으로 남기려는 말(plan): never the end of the turn (2026-12-06 휴대폰 녹화 09:56 — openspec/changes/rules-only-when-meant: words asking for
+    // teaching material based on what was in a mail were picked as the plan's, a second judgment read them as 「only to keep」 with no document
+    // open, and the turn ended at 「원칙에 넣었어요」; 「진행해」 had to be said again). The words go on to whoever works on them:
+    //   · the agent (the usual path — also words that answer its waiting question, 2026-11-29): it judges itself, while it works, whether they
+    //     are a principle the person meant, and adds it with its tool beside the work (lib/projectPrinciple.js — delegate below), or only that
+    //     when nothing is asked now
+    //   · a worker that is not the agent — a browser task here (under way, just ended or stopped: the 11-25 case) or this room's rule run on the
+    //     link or file they hand over: this judgment puts them into the principles beside that work (11-25: a detailed instruction overwrote
+    //     the rule — never over it)
+    // Where they go is structure (a task here, a rule and an attachment or an address, a waiting question), never their wording.
     if (pick === 'plan') {
-      if (store) store.noteDone = true
-      // (words that also answer the agent's question waiting in this room go on to the agent after the plan, and the work goes on from where
-      // it asked — never by their wording: a question of the agent is waiting there, by the same bounds as a reply to it (lib/hitlResume.js).
-      // 2026-11-29 녹화 07:47: the answer to 「이 교육 프로젝트 관련 파일이 보이지 않아요. 어떻게 할까요?」 went into the plan and the work stopped)
+      // (words for the project's principles are the room's: no habit is read from them — below)
+      if (store) store.roomPlan = true
       const answering = !(files.length > 0 || hasLink(text)) ? await HR.anyWaiting(threadId, { except: said.id }).catch((e) => { console.warn('[hitl] waiting', e.message); return false }) : false
-      const carries = files.length > 0 || hasLink(text) || answering
-      // (a browser task here — under way, just ended or stopped — takes the words: structure, as before)
-      const toTask = !carries && !!(activeIn(userId, threadId) || ended.length)
-      // 지금 할 일도 시키는가(lib/roomRules.js readNow): words kept for the project's work may also ask for work now — words asking to mark
-      // something in each part of the document open in the editor (2026-12-05) went into the principles and the work stopped. Asked only
-      // when nothing above carries the words on, beside the plan's write-down (same few seconds); the open document and the latest outputs
-      // are facts for it, never the answer.
-      // (a turn stopped by now starts neither; once the judgment says 「not now」 the turn is marked handled here, so a message after it need
-      // not wait for the plan's write-down — as before)
-      if (!carries) checkpoint(store?.turn)
-      const intoPlan = () => noAgentTurn({ kind: 'action', label: L('원칙에 넣기', 'Into the principles') })
-      const nowRead = !carries && !toTask ? readNow({ plan: plan?.note || null, text, doc, outputs }).then((n) => { if (n?.pick !== 'now') intoPlan(); return n }) : null
-      if (toTask) intoPlan()
-      const [r, now] = await Promise.all([
-        PN.addFromMessage({ user, threadId, text, fromId: said.id }).catch((e) => { console.warn('[project-plan] add', e.message); return null }),
-        nowRead])
-      if (now) {
-        console.log(`[room] now ${now.pick} ${JSON.stringify(now.probabilities || {})} via ${now.via || '-'} ${now.ms ?? '-'} ms thread=${String(threadId).slice(0, 8)}${now.error ? ` (${now.error})` : ''}`)
-        J.note({ userId, threadId, conv: topicConv, source: 'agent', kind: 'room_now',
-          data: { pick: now.pick, p: Object.fromEntries(Object.entries(now.probabilities || {}).map(([k, v]) => [k, Math.round(Number(v) * 100) / 100])), via: now.via || null, ms: now.ms ?? null, doc: !!doc, outputs: outputs.length, ...(now.error ? { unread: true } : {}) } })
-      }
-      // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace, never 「이미 있어요」)
-      const note = r?.full ? await addMessage(userId, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
-        : r?.chip || null
-      // (words that ask for work now go on to it — the principle added or not: the chip, a full list's card or nothing stands in the chat
-      // before the work; 「되돌리기」 takes back the principle only)
-      const goes = now?.pick === 'now'
-      if (!carries && !goes) {
-        const went = toTask ? await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, retry: false }).catch((e) => { console.warn('[project-plan] steer', e.message); return null }) : null
-        // (kept only — or not read: an open document or a recent output is there to work on, so the chip offers 「지금 반영하기」 —
-        // lib/projectNote.js offerApply, POST /api/threads/:id/note/apply)
-        const offered = !toTask && r?.chip?.id && (doc || outputs.length) ? await PN.offerApply(userId, threadId, r.chip.id, { said: said.id, doc }).catch((e) => { console.warn('[project-plan] offer', e.message); return null }) : null
-        const reply = offered || note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 원칙에 있어요: ${r.item}`, `Already in the principles: ${r.item}`) })
-          : !r?.chip ? await addMessage(userId, threadId, 'agent', 'text', { text: L('원칙에 넣지 못했어요. 잠시 후 다시 말씀해 주세요.', "I couldn't add that to the principles. Please say it again in a moment.") }) : null)
-        const out = reply || went
-        onDelta?.(String(out?.content?.text || ''))
-        return out
-      }
-      if (store?.plan && r?.saved) store.plan = r.saved
-      // (an answer goes to the agent that asked — not to the room's rule, which would start other work; work asked for now is on the open
-      // document or the room's outputs — the router's and the agent's, not the rule's)
-      pick = rule && !answering && !goes ? 'run_rule' : 'other'
+      const carries = files.length > 0 || hasLink(text)
+      const toTask = !carries && !answering && !!(activeIn(userId, threadId) || ended.length)
+      const toRule = !!rule && carries
+      if (toTask || toRule) {
+        if (store) store.noteDone = true
+        if (toTask) { checkpoint(store?.turn); noAgentTurn({ kind: 'action', label: L('작업에 지시 · 원칙에 넣기', 'Words for the task · into the principles') }) }
+        const r = await PN.addFromMessage({ user, threadId, text, fromId: said.id }).catch((e) => { console.warn('[project-plan] add', e.message); return null })
+        // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace, never 「이미 있어요」)
+        const note = r?.full ? await addMessage(userId, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
+          : r?.chip || null
+        if (toTask) {
+          const went = await steerOrContinue({ user, threadId, text, ended, said: store?.accepted || habitId ? '' : typed, retry: false }).catch((e) => { console.warn('[project-plan] steer', e.message); return null })
+          const reply = note || (r?.already ? await addMessage(userId, threadId, 'agent', 'text', { text: L(`이미 원칙에 있어요: ${r.item}`, `Already in the principles: ${r.item}`) }) : null)
+          const out = reply || went
+          onDelta?.(String(out?.content?.text || ''))
+          return out
+        }
+        if (store?.plan && r?.saved) store.plan = r.saved
+        pick = 'run_rule'
+      } else pick = 'other'
     }
     if (pick === 'set_rule') {
       noAgentTurn()
@@ -984,7 +969,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // in a project room, a habit told outright is read once the room's judge has said the words are none of the room's (not when the judge
   // could not read them at all: a standing instruction the room could not read is not sent to the habits instead)
   // (nor an administrator's change of the company's guardrails the judge already read as one — it goes on to the router's card)
-  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone && !(guardRead && await guardRead)) {
+  // (nor words the judge read as the project's principle — roomPlan: they go on to the agent, which judges whether to keep them; 2026-12-06)
+  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone && !store?.roomPlan && !(guardRead && await guardRead)) {
     const r = await habitTold()
     if (r) return r
   }
@@ -1688,12 +1674,14 @@ const PHASES = [
   [/^(ls|glob|grep|read_file|read)$/i, '파일 살펴보는 중'], [/^(write_file|edit_file|write|edit)$/i, '파일 쓰는 중'],
   [/execute|shell|bash|python|run_code/i, '실행하는 중'], [/^task$|subagent/i, '나눠서 일하는 중'], [/todo/i, '할 일 정리하는 중'],
   [/process|bpmn|instance|workitem/i, '프로세스 확인하는 중'], [/skill/i, '스킬 쓰는 중'],
+  // (the agent's own judgment that the person meant a principle — lib/projectPrinciple.js, 2026-12-06)
+  [/(?:^|_)project_principle_add$/, '원칙에 넣는 중'],
 ]
 // the same phases in English, in PHASES order
 const PHASES_EN = ['Drawing the plan', 'Making the picture', 'Editing the image', 'Making the sound', 'Editing the video', 'Transcribing the recording', 'Looking through the folder',
   'Reading the document', 'Editing the document', 'Making the document', 'Making the panel', 'Preparing the mail to send', 'Checking mail', 'Checking the calendar', 'Looking up the video',
   'Checking connected services', 'Working in the browser', 'Looking it up', 'Looking through files', 'Writing files', 'Running it', 'Splitting up the work', 'Organizing to-dos',
-  'Checking the process', 'Using a skill']
+  'Checking the process', 'Using a skill', 'Adding to the principles']
 export const toolPhase = (tool) => {
   const i = PHASES.findIndex(([re]) => re.test(String(tool || '')))
   return isEn() ? (PHASES_EN[i] || 'Working') : (PHASES[i] || [null, '작업하는 중'])[1]
@@ -2270,6 +2258,24 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   turn.made = files
   // what the agent's ask_teammate offered (lib/askTeammate.js offerFromOutput)
   const offers = []
+  // 원칙에 넣기 by the agent while it works (lib/projectPrinciple.js — 2026-12-06): each verified call puts its item into this room's principles at
+  // once, so the chip stands beside the work. Only a project room's turn answering the person's own words (not a routine, a habit, a teammate's
+  // words the server composed, a handback, a scheduled or narrowed run, skill authoring) — the same turns that read the plan and the outputs.
+  const principles = [] // the item each call put in (promises, awaited at the end)
+  const principleIds = new Set()
+  const principleHere = inProject && !!adopted && !store?.composed && !store?.auto && !store?.handback && !store?.habitId && !background && !narrow && mode !== 'skill' && !silent && !divider
+  const putPrinciple = async (c) => {
+    if (!principleHere) { console.log(`[project-plan] principle from the agent not taken — not a project turn of the person's own words thread=${String(threadId).slice(0, 8)}`); return null }
+    const r = await PN.addPrinciple({ user, threadId, text: c.x, to: c.to, replaces: c.r || null, from: userMsgId ? { messageId: userMsgId, text: asked } : null })
+    if (!r) return null
+    // (that list is full and every item in it is pinned: nothing is dropped — the person picks one to replace)
+    if (r.full) await addMessage(user.id, threadId, 'agent', 'text', { text: fullText(r), planFull: { to: r.to, item: r.item, items: r.items, from: r.from || null, state: 'pending' } })
+    // (this turn changed the plan: no rewrite after it — runTurn)
+    if (store) store.noteDone = true
+    jot('principle', { to: r.to || c.to, why: c.w, ...(r.already ? { already: true } : {}), ...(r.full ? { full: true } : {}), ...(r.chip ? { chip: true } : {}) })
+    console.log(`[project-plan] principle from the agent (${c.w}) → ${r.full ? 'full' : r.already ? 'already there' : r.to} thread=${String(threadId).slice(0, 8)}`)
+    return r
+  }
   const started = Date.now()
   const runDirs = new Set()
   let processResult = null
@@ -2361,6 +2367,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // ask_teammate (mcp/team.js): its signed offer, for this person — the card comes after the answer and the files
         // (one card per offer: by its one-time id — two offers made in the same second are two)
         if (AT.isAskTool(tool)) { const o = AT.offerFromOutput(raw, user.id); if (o && !offers.some((x) => x.jti === o.jti)) offers.push(o) }
+        // project_principle_add (mcp/team.js): its signed offer, for this person — into this room's principles now, beside the work
+        if (PP.isPrincipleTool(tool)) {
+          const c = PP.fromOutput(raw, user.id)
+          if (c && !principleIds.has(c.jti)) { principleIds.add(c.jti); principles.push(putPrinciple(c).catch((e) => { console.warn('[project-plan] principle', e.message); return null })) }
+        }
         if (doc && !toolDocs.some((d) => d.doc.url === doc.url)) toolDocs.push({ doc, tool, input: inputs.get(tool) ?? null, raw: parseToolOutput(raw)?.file_name || parseToolOutput(raw)?.fileName || doc.name })
         // the next model call may write for a long while with nothing to stream: the live line counts from here
         if (j.type === 'tool_end') TP.stage(turn, 'working', { text: TP.nextStepText(), detail: 'after_tool' })
@@ -2504,6 +2515,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (the agent's own question keeps what resumes its run — the run_state deepagents sent, the conversation it went to, what was asked:
   // lib/hitlResume.js; the guard's question has none — no run waits on it)
   // (a question asked again by a resumed run keeps what the person first asked and the questions answered so far, newest last)
+  // (the principles the agent put in while it worked are in before its answer: their chips stand above it, whatever moment the tool was called)
+  const principled = principles.length ? (await Promise.all(principles)).filter(Boolean) : []
   const resumeOf = hitl && !ended && asks ? HR.askResume(asks, { conv: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null,
     request: resume ? resume.request : asked, qa: resume ? HR.qaAfter(resume, turn.said) : [] }) : {}
   const msg = await addMessage(user.id, threadId, 'agent', kind, { text: body, silent, ...(asks ? { ask: { question: asks.question, options: asks.options, ...(asks.quick ? { quick: true } : {}), ...(asks.refusal ? { refusal: asks.refusal } : {}), ...resumeOf } } : {}), ...(work.length ? { work } : {}), ...(context ? { context } : {}), ...(convNow ? { conv: convNow } : {}), ...(refer?.refer_id ? { refer_id: refer.refer_id } : {}),
@@ -2563,6 +2576,21 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     for (const o of offers.slice(0, 3)) {
       await AT.postOffer({ user, threadId, offer: o, files: posted, tag: convTag(), source: turnCtx.getStore()?.source || null })
         .catch((e) => console.warn('[ask-teammate] offer', e.message))
+    }
+  }
+  // 원칙에 넣기 (above): the chips are out. A turn that did nothing but that — the person only said a principle — in a room with something to
+  // apply it to (the document open on the page, or an output of the last days) offers 「지금 반영하기」 on its chip (lib/projectNote.js
+  // offerApply — the 12-05 button); never on the turn that button started
+  if (principled.length) {
+    const chip = principled.map((r) => r.chip).filter(Boolean).at(-1) || null
+    const only = PP.onlyPrinciple({ tools: [...usedTools].filter((t) => !TP.bookkeeping(t)), files: posted.length, edited: editedDoc })
+    if (chip && only && !ended && !store?.applying && userMsgId) {
+      const doc = store?.openDoc || null
+      const outputs = doc ? [] : await RO.judgeOutputs({ threadId, userId: user.id, except: userMsgId }).catch(() => [])
+      if (doc || outputs.length) {
+        const offered = await PN.offerApply(user.id, threadId, chip.id, { said: userMsgId, doc }).catch((e) => { console.warn('[project-plan] offer', e.message); return null })
+        if (offered) jot('principle_apply_offered', { doc: !!doc, outputs: outputs.length })
+      }
     }
   }
   // The draft card is the definition this turn wrote, read back from its folder the way saving reads

@@ -4,9 +4,9 @@
 // 말의 뜻은 판정 모델이 읽는다: 여기 사례는 판정이 받는 사실(열어 둔 문서 · 최근 결과물) · 확률 → 결정 · 스킬의 질문과 보기만 다룬다.
 //   PP-U-17 판정이 받는 사실: 열어 둔 문서와 최근 결과물은 한 줄씩(있을 때만), 바깥에서 온 이름은 다듬어서 · 메시지 줄 앞에
 //   PP-U-18 방 판정(readRoom)도 그 사실을 읽는다 — 보기는 그대로(사실만으로 보기가 생기거나 바뀌지 않는다)
-//   PP-U-19 지금 할 일 판정(readNow): 두 보기(now · keep), 상태에 계획 · 문서 · 결과물(없으면 「없음」) · 말, 기준 0.7, 판정이 없으면 unsure
-//   PP-U-20 질문 · 보기는 스킬(rules.json room.now)에 한국어 · 영어로 — 그 전에 만든 회사 사본도 빈칸 없이 번들 글로 채운다
-//   PP-U-21 판단 코드에 낱말 목록 · 문서 이름이 없다
+//   PP-U-19 (2026-12-06 rules-only-when-meant) 지금 할 일 판정(readNow)은 없다 — 원칙에 넣을지는 일하는 에이전트가 그 턴에서 도구로 판단한다
+//   PP-U-20 (2026-12-06) 스킬에 room.now 가 없고, 그것이 남은 회사 사본도 읽지 않는다 — 방 판정의 보기는 전처럼 빈칸 없이 번들 글로 채운다
+//   PP-U-21 판단 코드에 낱말 목록 · 문서 이름이 없다 — 계획에 넣기는 턴의 끝이 아니다
 //   cd server && node --test test/open-doc-request.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -84,63 +84,28 @@ test('PP-U-18 방 판정(readRoom)도 그 사실을 읽는다 — 보기는 그�
   assert.ok(!judgeCalls.at(-1).state.includes('열어 두고'))
 })
 
-test('PP-U-19 지금 할 일 판정(readNow): 두 보기(now · keep), 상태에 계획 · 문서 · 결과물(없으면 「없음」) · 말, 기준 0.7, 판정이 없으면 unsure', async () => {
-  assert.equal(R.NOW_BAR, 0.7)
-  assert.equal(R.nowPick({ now: 0.82, keep: 0.18 }), 'now')
-  assert.equal(R.nowPick({ now: 0.7, keep: 0.3 }), 'now', '기준에 닿으면')
-  assert.equal(R.nowPick({ now: 0.69, keep: 0.31 }), 'unsure')
-  assert.equal(R.nowPick({ now: 0.2, keep: 0.8 }), 'keep')
-  assert.equal(R.nowPick({ now: 0.5, keep: 0.5 }), 'unsure')
-  assert.equal(R.nowPick({}), 'unsure')
-  assert.equal(R.nowPick(null), 'unsure')
-  judged.push({ now: 0.86, keep: 0.14 })
-  const r = await R.readNow({ plan: PLAN, text: SAID, doc: DOC, outputs: OUTPUTS })
-  assert.equal(r.pick, 'now')
-  assert.deepEqual(r.probabilities, { now: 0.86, keep: 0.14 })
-  const call = judgeCalls.at(-1)
-  assert.deepEqual(call.options.map((x) => x.key), ['now', 'keep'])
-  assert.equal(call.question, N.roomTexts().now.question)
-  assert.ok(call.state.includes(PLAN.intent) && call.state.includes('"커리큘럼_실라버스.md"') && call.state.includes('"유사강의_비교표.md"') && call.state.includes(SAID), call.state)
-  judged.push({ now: 0.1, keep: 0.9 })
-  assert.equal((await R.readNow({ plan: null, text: '앞으로 차시마다 준비물을 적어 줘' })).pick, 'keep')
-  const none = judgeCalls.at(-1).state
-  assert.ok(none.includes('열어 둔 문서: 없음') && none.includes('최근 올라온 결과물: 없음') && none.includes('아직 계획이 없다'), none)
-  await withLang('en', async () => {
-    judged.push({ now: 0.9, keep: 0.1 })
-    await R.readNow({ plan: PLAN, text: 'Mark which parts need the equipment', doc: DOC })
-    const en = judgeCalls.at(-1)
-    assert.ok(en.question.startsWith('In this project room'), en.question)
-    assert.ok(en.options[0].label.startsWith('Yes') && en.state.includes("A document open in the page's editor") === false && en.state.includes('linked to this conversation'))
-  })
-  // (a judge that cannot answer: unsure — the chip, never the work by guess; asked last: the judge client then waits a while before asking again)
-  judgeDown = true
-  try {
-    const down = await R.readNow({ plan: PLAN, text: SAID, doc: DOC })
-    assert.equal(down.pick, 'unsure')
-    assert.ok(down.error)
-  } finally { judgeDown = false }
+test('PP-U-19 (2026-12-06) 지금 할 일 판정(readNow)은 없다 — 원칙에 넣을지는 일하는 에이전트가 그 턴에서 도구로 판단한다', async () => {
+  // (12-06 휴대폰 녹화: 열린 문서도 결과물도 없는 방에서 일을 시킨 말이 「앞으로 지킬 것만」으로 읽혀 턴이 칩에서 끝났다 — 그 판정이 없어졌다)
+  for (const k of ['readNow', 'nowPick', 'nowState', 'NOW_BAR', 'NOW_OPTIONS']) assert.equal(R[k], undefined, k)
+  // the room judge asks one question, with the same options as before
+  judged.push({ set_rule: 0.02, plan: 0.9, other: 0.08 })
+  const r = await R.readRoom({ rule: null, text: SAID, plan: PLAN })
+  assert.equal(r.pick, 'plan')
+  assert.equal(judgeCalls.filter((c) => c.options.some((o) => o.key === 'now')).length, 0, '지금 할 일 질문은 한 번도 없다')
 })
 
-test('PP-U-20 질문 · 보기는 스킬(rules.json room.now)에 한국어 · 영어로 — 그 전에 만든 회사 사본도 빈칸 없이 번들 글로 채운다', async () => {
+test('PP-U-20 (2026-12-06) 스킬에 room.now 가 없고, 남은 회사 사본도 읽지 않는다 — 방 판정의 보기는 빈칸 없이 번들 글로', async () => {
   const sk = await N.planSkill()
-  for (const lang of ['ko', 'en']) {
-    assert.ok(sk.rules.room.now.question[lang]?.length > 20, `now.question.${lang}`)
-    for (const k of ['now', 'keep']) assert.ok(sk.rules.room.now.options[lang][k]?.length > 20, `now.${lang}.${k}`)
-  }
-  const bundledNow = N.roomTexts().now
-  // a company's copy made before room.now: the second question is asked in the bundled words
-  const old = { rules: { room: { question: { ko: '회사 질문' }, options: { ko: { set_rule: '회사 규칙 보기', other: '회사 그 밖' } } } } }
+  assert.equal(sk.rules.room.now, undefined, 'rules.json room.now 는 지웠다')
+  assert.equal(N.roomTexts().now, undefined)
+  // a company's copy made on 12-05 still holding room.now: not read
+  const old = { rules: { room: { question: { ko: '회사 질문' }, options: { ko: { set_rule: '회사 규칙 보기', other: '회사 그 밖' } }, now: { question: { ko: '회사 now' }, options: { ko: { now: 'a', keep: 'b' } } } } } }
   const t = N.roomTexts(old)
   assert.equal(t.question, '회사 질문')
   assert.equal(t.options.set_rule, '회사 규칙 보기', '회사가 고친 것은 그대로')
   assert.equal(t.options.plan, N.roomTexts().options.plan, '빠진 보기는 번들 글로 — 빈 보기가 아니다')
-  assert.deepEqual(t.now, bundledNow)
-  // one of its two options changed: that one is theirs, the other is the bundled one
-  const half = { rules: { room: { ...old.rules.room, now: { options: { ko: { keep: '회사 keep' } } } } } }
-  assert.equal(N.roomTexts(half).now.options.keep, '회사 keep')
-  assert.equal(N.roomTexts(half).now.options.now, bundledNow.options.now)
-  assert.equal(N.roomTexts(half).now.question, bundledNow.question)
-  withLang('en', () => assert.ok(N.roomTexts().now.options.now.startsWith('Yes')))
+  assert.equal(t.now, undefined, '남은 room.now 는 읽지 않는다')
+  withLang('en', () => assert.ok(N.roomTexts().options.plan.length > 20 && !/[가-힣]/.test(N.roomTexts().options.plan)))
 })
 
 test('PP-U-21 판단 코드에 낱말 목록 · 문서 이름이 없다', () => {
@@ -149,9 +114,11 @@ test('PP-U-21 판단 코드에 낱말 목록 · 문서 이름이 없다', () => 
     const hit = src.match(/실라버스|syllabus|시뮬레이터|simulator|표시해|반영해|고쳐 ?줘|해 ?줘\b/i)
     assert.ok(!hit, `${f}: '${hit?.[0]}'`)
   }
-  // the branch in the turn reads the judgment's pick, never the words
+  // the branch in the turn reads the judgment's pick and the room's structure (a task here, a rule and an attachment), never the words — and
+  // it never ends the turn at the chip by itself (2026-12-06): no second judgment, the words go on to whoever works on them
   const agent = fs.readFileSync(new URL('../lib/agent.js', import.meta.url), 'utf8')
   const branch = agent.slice(agent.indexOf("if (pick === 'plan') {"), agent.indexOf("if (pick === 'set_rule') {"))
-  assert.ok(branch.includes('readNow(') && branch.includes("now?.pick === 'now'"), '판정의 답으로 가른다')
+  assert.ok(!branch.includes('readNow(') && !branch.includes('intoPlan'), '두 번째 판정이 없다')
+  assert.ok(branch.includes("pick = 'other'") && branch.includes("pick = 'run_rule'"), '에이전트 · 규칙 실행으로 간다')
   assert.ok(!/\.test\(text\)|text\.(includes|match|startsWith)\(/.test(branch), '말을 패턴으로 읽지 않는다')
 })
