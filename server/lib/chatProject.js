@@ -538,6 +538,8 @@ export async function make(user, id, body = {}, deps = {}) {
     const TF = await import('./folders/threadFolders.js')
     emit(user.id, 'thread', { ...(fresh || project), folder: await TF.folderPayload(project.id).catch(() => null) })
     console.log(`[chat-project] made thread=${String(project.id).slice(0, 8)} template=${tpl?.slug || '-'} moved=${moved ? moved.moved : 'no'}`)
+    // (after the conversation went in: its messages are the project's first)
+    fillMilestones(user, project, c, { title: projectName, intent: doing.intent, background: doing.background, deliverables: doing.deliverables }, deps)
     return { project: { id: project.id, title: projectName, kind: 'project', ...(tpl ? { template: tpl } : {}) }, offer: made, ...(moved ? { moved } : {}), ...(moveError ? { moveError } : {}) }
   }
   // where it came from: a mail's card (「프로젝트로 시작」 on its sheet) — one line in the project with the mail's chip, which opens that mail
@@ -589,7 +591,20 @@ export async function make(user, id, body = {}, deps = {}) {
   const TF = await import('./folders/threadFolders.js')
   emit(user.id, 'thread', { ...(fresh || project), folder: await TF.folderPayload(project.id).catch(() => null) })
   console.log(`[chat-project] made thread=${String(project.id).slice(0, 8)} template=${tpl?.slug || '-'} doc=${!!doc} from=${String(row.thread_id).slice(0, 8)}${cc.project?.id ? ' (taken over)' : ''}`)
+  fillMilestones(user, project, c, { title: projectName, intent: doing.intent, background: doing.background, deliverables: doing.deliverables }, deps)
   return { project: { id: project.id, title: projectName, kind: 'project', ...(tpl ? { template: tpl } : {}) }, offer: made }
+}
+
+// 프로젝트 마일스톤(lib/projectMilestones.js — 2026-12-06 change project-milestones): the project's key dates, filled once it is made, from what
+// it was made from — the card (its name, purpose, background) and, for a mail's, that mail's body (read from the owner's mailbox) — beside the
+// room's first messages. In the background: the page that opens the project meanwhile waits for the same fill (fillOnce), and the room hears
+// projectMilestones when they are there. deps.milestones: false — not asked; milestoneCall · milestoneDeps — its model and its mail reader (tests)
+function fillMilestones(user, project, c, card, deps = {}) {
+  if (deps.milestones === false) return
+  const mail = c.via === 'mail' && c.source?.mail?.actionId ? { actionId: String(c.source.mail.actionId) } : null
+  import('./projectMilestones.js').then((M) => M.fillOnce({ user, threadId: project.id, start: { card, mail }, ...(deps.milestoneCall ? { call: deps.milestoneCall } : {}),
+    ...(deps.milestoneDeps ? { deps: deps.milestoneDeps } : {}) }))
+    .catch((e) => console.warn('[chat-project] milestones', e.message))
 }
 
 // POST /project-offers/:id/decline → the card says so; nothing is made. A card whose 「만들기」 claim went stale (no project made) can be closed too.

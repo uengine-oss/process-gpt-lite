@@ -205,6 +205,12 @@ async function undoPlan() {
   planErr.value = ''
   try { await api(`/threads/${props.msg.thread_id}/note/undo`, { method: 'POST', body: { chipId: props.msg.id } }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
 }
+// a change of the project's milestones (server lib/projectMilestones.js): 「되돌리기」 takes that change back
+async function undoMilestone() {
+  planBusy.value = true
+  planErr.value = ''
+  try { await app.revertMilestone(props.msg.thread_id, { chipId: props.msg.id }) } catch (e) { planErr.value = e.message } finally { planBusy.value = false }
+}
 // 「지금 반영하기」(server lib/projectNote.js offerApply): the words kept as a principle only run now — the chip turns 「반영을 시작했어요」 when the
 // server takes it (its message comes back on the live line); pressed already, here or on another screen, it says so
 async function applyPlan() {
@@ -571,6 +577,17 @@ onMounted(async () => {
         <!-- the words kept only — a document open or an output just made: they can run now (server lib/projectNote.js offerApply) -->
         <small v-if="c.planChange.apply?.state === 'applied'" class="pdone" data-testid="plan-change-applied">반영을 시작했어요</small>
         <button v-else-if="c.planChange.apply?.state === 'offered'" class="pbtn press pgo" :disabled="planBusy" data-testid="plan-change-apply" @click="applyPlan">지금 반영하기</button>
+      </span>
+      <small v-if="planErr" class="aerr">{{ planErr }}</small>
+    </div>
+    <!-- a change of the project's milestones (server lib/projectMilestones.js): what changed, 「되돌리기」 and 「마일스톤 보기」 (the panel shows them) -->
+    <div v-else-if="msg.kind === 'chip' && c.milestoneChange" class="chip planchg" data-testid="milestone-change">
+      <Icon name="calendar" :size="16" /> <span class="ct" data-testid="milestone-change-text">{{ c.text }}</span>
+      <span class="pacts">
+        <small v-if="c.milestoneChange.undone" class="pdone" data-testid="milestone-change-undone">되돌렸어요</small>
+        <!-- (a change whose row left the history — more than 20 changes since — cannot be taken back: no button) -->
+        <button v-else-if="!c.milestoneChange.gone" class="pbtn press" :disabled="planBusy" data-testid="milestone-change-undo" @click="undoMilestone">되돌리기</button>
+        <button class="pbtn press" data-testid="milestone-change-open" @click="app.showMilestones(msg.thread_id)">마일스톤 보기</button>
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>

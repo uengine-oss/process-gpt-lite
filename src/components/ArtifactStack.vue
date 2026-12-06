@@ -23,6 +23,8 @@ import { artifactSections } from '../fileGroups.js'
 import Icon from './Icon.vue'
 import ProjectPlanView from './ProjectPlanView.vue'
 import ProjectMembers from './ProjectMembers.vue'
+// the project's milestones, between the principles and the people (2026-12-06 change project-milestones)
+import ProjectMilestones from './ProjectMilestones.vue'
 import FileItemMenu from './FileItemMenu.vue'
 import { hold as vHold } from './holdMenu.js'
 import { closeHint, touchOnly } from '../holdHint.js'
@@ -71,6 +73,8 @@ async function showFiles() { view.value = 'files'; await nextTick(); planBtn.val
 function editPlan() { open.value = false; app.planOpen = app.activeId }
 // (the plan gone while it is read — another room's plan not readable: the files, never an empty plan box)
 watch(plan, (p) => { if (!p) view.value = 'files' })
+// 「마일스톤 보기」 on a change chip (app.showMilestones): the box opens on its files' view, where the milestones are
+watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId === project.value.id) { view.value = 'files'; open.value = true } })
 
 // the fan bends left as it rises, like the Dock's
 const fanStyle = (i) => ({
@@ -141,6 +145,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
             <span class="pmeta"><b>프로젝트 원칙</b><small v-if="planIntent" data-test="pile-plan-intent" data-no-i18n>{{ planIntent }}</small><small v-else>아직 비어 있어요</small></span>
             <Icon name="chevron" :size="14" class="pgo" />
           </button>
+          <!-- the project's milestones (a row pressed puts the box away: the room or the mail comes up) -->
+          <ProjectMilestones v-if="project" :thread="project" place="pile" @go="open = false" />
           <!-- the project's people: faces · 초대 · 대화방 (「대화방」 puts the box away: the messenger comes up) -->
           <ProjectMembers v-if="project" :thread="project" place="pile" @room="open = false" />
           <p v-if="items.length" class="cap" :class="{ outs: !!plan || !!project }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button></p>

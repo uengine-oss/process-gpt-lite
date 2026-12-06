@@ -406,8 +406,9 @@ export async function saveNote(userId, threadId, note, { editedBy = 'assistant',
   const n = { ...normalize(note), upTo: upTo !== undefined ? upTo : note?.upTo || null, updatedAt: new Date().toISOString(), editedBy, ...(change ? { change } : {}) }
   if (!n.upTo) delete n.upTo
   const [m] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'system', 'note', $2) returning id, created_at`, [threadId, { projectNote: n }])
-  const gone = await q(`delete from pro_messages where thread_id=$1 and kind='note' and id not in
-    (select id from pro_messages where thread_id=$1 and kind='note' order by created_at desc, id desc limit $2) returning id`, [threadId, keep])
+  // (the plan's rows only: the project's milestones are kind note too — lib/projectMilestones.js keeps its own)
+  const gone = await q(`delete from pro_messages where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectNote') = 'object' and id not in
+    (select id from pro_messages where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectNote') = 'object' order by created_at desc, id desc limit $2) returning id`, [threadId, keep])
   // (a change whose row left the history can no longer be taken back: its chips stop offering 「되돌리기」 — review PR #105 #10)
   if (gone.length) {
     const chips = await q(`update pro_messages set content = jsonb_set(content, '{planChange,gone}', 'true'::jsonb) where thread_id=$1 and kind='chip'
@@ -821,7 +822,7 @@ export async function habitsFor(userId, threadId) {
 // the plan's history, newest first: one entry per row (the change that made it)
 export async function historyOf(threadId, limit = DEFAULTS.keepRows) {
   const rows = await q(`select id, created_at, content->'projectNote'->'change' as change, content->'projectNote'->>'editedBy' as by from pro_messages
-    where thread_id=$1 and kind='note' order by created_at desc, id desc limit $2`, [threadId, limit])
+    where thread_id=$1 and kind='note' and jsonb_typeof(content->'projectNote') = 'object' order by created_at desc, id desc limit $2`, [threadId, limit])
   return rows.map((r, i) => {
     const c = r.change || null
     return { id: r.id, at: c?.at || r.created_at, kind: c?.kind || 'saved', by: c?.by || r.by || 'assistant', text: c?.text || L('원칙을 저장했어요', 'Saved the principles'),
@@ -920,7 +921,7 @@ export async function revertChange(userId, threadId, noteId) {
   if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
   if (!UUID.test(String(noteId || ''))) throw fail(404, L('바뀐 기록을 찾지 못했어요.', "This change couldn't be found."))
   return serial(threadId, async () => {
-    const [row] = await q(`select id, content from pro_messages where id=$1 and thread_id=$2 and kind='note'`, [noteId, threadId])
+    const [row] = await q(`select id, content from pro_messages where id=$1 and thread_id=$2 and kind='note' and jsonb_typeof(content->'projectNote') = 'object'`, [noteId, threadId])
     if (!row) throw fail(404, L('바뀐 기록을 찾지 못했어요.', "This change couldn't be found."))
     const ch = row.content.projectNote?.change
     if (!ch || ch.kind === 'revert') throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))

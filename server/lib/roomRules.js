@@ -39,10 +39,12 @@ const names = (files) => files.map((f) => f?.name).filter(Boolean).join(', ')
 // texts: the question and the option labels (skill project-plan, lib/projectNote.js roomTexts) — the bundled ones when none are given
 export const ROOM_QUESTION = (texts = roomTexts()) => texts.question
 // run_rule is offered only when the room has a rule, steer only when a browser task of the person runs here or just ended, plan when the
-// room is read with its project plan (lib/agent.js — every project room)
+// room is read with its project plan (lib/agent.js — every project room) — and with it milestone (words that change the project's milestones:
+// lib/projectMilestones.js say, 2026-12-06 change project-milestones), when the skill's texts have it
 export const roomOptions = (rule, { tasks = false, plan = false, texts = roomTexts() } = {}) => [
   { key: 'set_rule', label: texts.options.set_rule },
   ...(plan ? [{ key: 'plan', label: texts.options.plan }] : []),
+  ...(plan && texts.options.milestone ? [{ key: 'milestone', label: texts.options.milestone }] : []),
   ...(rule ? [{ key: 'run_rule', label: texts.options.run_rule }] : []),
   ...(tasks ? [{ key: 'steer', label: texts.options.steer }] : []),
   { key: 'other', label: texts.options.other },
@@ -86,7 +88,7 @@ export function roomState({ rule, text, files = [], tasks = '', plan, doc = null
       : L('이 메시지에 첨부한 파일: 없음', 'Files attached to this message: none'),
   ].join('\n')
 }
-// the judge's probabilities → 'set_rule' | 'plan' | 'run_rule' | 'steer' | 'other' (only an option it was offered, only at the bar — set_rule
+// the judge's probabilities → 'set_rule' | 'plan' | 'milestone' | 'run_rule' | 'steer' | 'other' (only an option it was offered, only at the bar — set_rule
 // at the higher one while a task is busy here)
 export function roomPick(probabilities, { rule = null, bar = RULE_BAR, tasks = false, plan = false } = {}) {
   const p = probabilities || {}

@@ -72,6 +72,8 @@ import * as AGT from './agentTokens.js'
 import * as J from './runJournal.js'
 import * as HR from './hitlResume.js'
 import * as PN from './projectNote.js'
+// 프로젝트 마일스톤(2026-12-06 change project-milestones): the project's key dates — filled, updated after a turn, changed by the person's words
+import * as PMS from './projectMilestones.js'
 import * as WF from './workFolder.js'
 import * as ASK from './askPerson.js'
 // a value only a teammate knows: the agent's ask_teammate → the card 「○○님께 메신저로 물어볼까요?」 (lib/askTeammate.js)
@@ -385,8 +387,16 @@ export function runTurn(args) {
       // every few turns (in the background; a turn that already changed the plan — 계획에 넣기, a rule set — does not ask again)
       const st = turnCtx.getStore()
       // (a turn the server composed — a teammate's words picked up, a Home card — never asks for it: their words are not the person's plan)
-      if (st?.project && !st.noteDone && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
+      // (nor a turn that ended at the milestones' chip — milestoneOnly: the room judge read the words as the milestones', so the plan's model
+      // does not read them again and keep 「…마일스톤에 넣어 줘」 as a deliverable too; 2026-12-06 demo recording)
+      if (st?.project && !st.noteDone && !st.milestoneOnly && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
         PN.afterTurn({ user: args.user, threadId: args.threadId, memory: !!TP.viewOf(turn)?.plan?.memory }).catch((e) => console.warn('[project-plan] after turn', e.message))
+      }
+      // 프로젝트 마일스톤(lib/projectMilestones.js): at the same moment and with the same rest — filled when the project has none yet, updated
+      // when the front step said the message names a date of this project's (dates) or every few turns; a turn whose words already changed
+      // the milestones (the room judge's milestone) does not ask again
+      if (st?.project && !st.milestoneDone && !args.auto && !args.composed && (state === 'done' || state === 'asked')) {
+        PMS.afterTurn({ user: args.user, threadId: args.threadId, dates: !!TP.viewOf(turn)?.plan?.dates }).catch((e) => console.warn('[milestones] after turn', e.message))
       }
       return m
     } catch (e) {
@@ -971,6 +981,25 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       const r = await steerOrContinue({ user, session, threadId, text, onDelta, ended, said: store?.accepted || habitId ? '' : typed, context })
       if (r) return r
     }
+    // 마일스톤을 고치라는 말(milestone — 2026-12-06 change project-milestones: 「마일스톤에 3월 20일 결과 보고 넣어」 · 「그 날짜 하루 미뤄」): the words, the
+    // milestones and the recent conversation are read by the model (lib/projectMilestones.js say — skill project-milestones prompts/say.md).
+    // Changed: the chip 「마일스톤에 넣었어요 · 되돌리기 · 마일스톤 보기」 — the turn ends there, unless the words also ask for work now (work):
+    // then the chip stays and the words go on as any request. The model read no change of the milestones in them (none): the usual path.
+    if (pick === 'milestone') {
+      if (store) store.milestoneSaid = true
+      const r = await PMS.say({ user, threadId, text, fromId: said.id, at: said.created_at || null }).catch((e) => { console.warn('[milestones] say', e.message); return null })
+      if (r?.chip || r?.already) {
+        if (store) store.milestoneDone = true
+        if (!r.work) {
+          if (store) store.milestoneOnly = true
+          noAgentTurn({ kind: 'action', label: L('마일스톤', 'Milestones') })
+          const out = r.chip || await addMessage(userId, threadId, 'agent', 'text', { text: L('이미 마일스톤에 있어요.', 'That is in the milestones already.') })
+          onDelta?.(String(out?.content?.text || ''))
+          return out
+        }
+      }
+      pick = 'other'
+    }
     // 원칙으로 남기려는 말(plan): never the end of the turn (2026-12-06 휴대폰 녹화 09:56 — openspec/changes/rules-only-when-meant: words asking for
     // teaching material based on what was in a mail were picked as the plan's, a second judgment read them as 「only to keep」 with no document
     // open, and the turn ended at 「원칙에 넣었어요」; 「진행해」 had to be said again). The words go on to whoever works on them:
@@ -1047,7 +1076,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // could not read them at all: a standing instruction the room could not read is not sent to the habits instead)
   // (nor an administrator's change of the company's guardrails the judge already read as one — it goes on to the router's card)
   // (nor words the judge read as the project's principle — roomPlan: they go on to the agent, which judges whether to keep them; 2026-12-06)
-  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone && !store?.roomPlan && !(guardRead && await guardRead)) {
+  // (nor words the judge read as the milestones' — milestoneSaid: they changed the milestones, or go on as a request)
+  if (room && !again && !composed && !store?.roomUnread && !store?.noteDone && !store?.roomPlan && !store?.milestoneSaid && !(guardRead && await guardRead)) {
     const r = await habitTold()
     if (r) return r
   }

@@ -94,6 +94,10 @@ export const useApp = defineStore('app', {
     // ProjectMembers.vue reads them again); the invite sheet open ({threadId, step: 'members' | 'pick'} — ProjectInviteSheet.vue), or null
     membersTick: {},
     projectInvite: null,
+    // 프로젝트 마일스톤(server lib/projectMilestones.js): threadId -> bumps when its milestones changed (server event projectMilestones —
+    // ProjectMilestones.vue reads them again); 「마일스톤 보기」 on a change chip asks the panel to show them ({threadId, at}), or null
+    milestonesTick: {},
+    milestonesFocus: null,
     // threadId -> the project's plan as its owner reads it (GET /threads/:id/note — ProjectNote.vue loads it), null when it cannot be read
     // (another person's room: 404): the files' pile shows it beside the files, 「산출물 · 원칙」 (ArtifactStack.vue · ArtifactList.vue)
     plans: {},
@@ -472,6 +476,14 @@ export const useApp = defineStore('app', {
     async loadProjects() { this.projects = await api('/threads?kind=project') },
     // a project's people (owner first, then the members — accepted and invited) and whether this person owns it or is a member
     projectMembers(threadId) { return api(`/threads/${threadId}/members`) },
+    // 프로젝트 마일스톤(server lib/projectMilestones.js): read (its owner's first open fills them — filling), one added or taken out on the
+    // panel, a change taken back ({rowId} — the panel's, {chipId} — a chip's)
+    projectMilestones(threadId) { return api(`/threads/${threadId}/milestones`) },
+    addMilestone(threadId, body) { return api(`/threads/${threadId}/milestones`, { method: 'POST', body }) },
+    removeMilestone(threadId, itemId) { return api(`/threads/${threadId}/milestones/${encodeURIComponent(itemId)}`, { method: 'DELETE' }) },
+    revertMilestone(threadId, body) { return api(`/threads/${threadId}/milestones/revert`, { method: 'POST', body }) },
+    // 「마일스톤 보기」: the panel (the right column, or the pile's box) shows them
+    showMilestones(threadId) { this.milestonesFocus = { threadId, at: Date.now() } },
     async inviteToProject(threadId, userIds) {
       const r = await api(`/threads/${threadId}/members`, { method: 'POST', body: { userIds } })
       this.membersTick = { ...this.membersTick, [threadId]: (this.membersTick[threadId] || 0) + 1 }
@@ -598,6 +610,8 @@ export const useApp = defineStore('app', {
           clearTimeout(forkReload[id])
           forkReload[id] = setTimeout(() => this.loadForks(id), 400)
         }
+      } else if (type === 'projectMilestones') {
+        this.milestonesTick = { ...this.milestonesTick, [d.threadId]: (this.milestonesTick[d.threadId] || 0) + 1 }
       } else if (type === 'project.members') {
         this.membersTick = { ...this.membersTick, [d.threadId]: (this.membersTick[d.threadId] || 0) + 1 }
         // (taken out of a project, or left it on another device: it leaves the list)

@@ -158,7 +158,7 @@ async function room(title, { rule = null, skill = 'notebooklm', plan = PLAN, sai
   if (plan) await S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'system','note',$2)`, [id, { projectNote: { ...plan, editedBy: 'assistant' } }])
   return id
 }
-const noteOf = async (id) => (await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' order by created_at desc limit 1`, [id]))[0]?.n || null
+const noteOf = async (id) => (await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' and content ? 'projectNote' order by created_at desc limit 1`, [id]))[0]?.n || null
 async function open(browser, opts, { theme = 'light' } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
   await ctx.addInitScript(([s, th]) => {
@@ -242,7 +242,7 @@ test('F-PP-02 규칙이 있는 방의 세부 지시(11-25) → 에이전트가 �
   // the rule did not change, and no 「규칙을 바꿀까요?」
   await expect(p.getByTestId('room-rule')).toContainText(RULE)
   await expect(p.getByTestId('rule-confirm')).toHaveCount(0)
-  expect(judge.calls.filter((c) => c.room).at(-1).options.map((o) => o.key)).toEqual(['set_rule', 'plan', 'run_rule', 'other'])
+  expect(judge.calls.filter((c) => c.room).at(-1).options.map((o) => o.key)).toEqual(['set_rule', 'plan', 'milestone', 'run_rule', 'other'])
   await shot(p, 'f-pp-02-chip')
   await chg.getByTestId('plan-change-open').click()
   const sheet = p.getByTestId('project-plan-sheet')

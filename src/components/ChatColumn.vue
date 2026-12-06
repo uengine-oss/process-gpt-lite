@@ -138,6 +138,8 @@ let focusedId = ''
 watch(() => [route.query.m, list.value.length], ([m]) => {
   // (a link to a pick-one card its task card answers in place — a phone notice's: that task card)
   const id = typeof m === 'string' ? shownFor(app.thread, m) : ''
+  // (the link taken away: the same message can be brought up again — a milestone pressed twice, ProjectMilestones.vue)
+  if (!m) focusedId = ''
   if (!id || id === focusedId || !list.value.some((x) => x.id === id)) return
   focusedId = id
   // (after the list's own first scroll to the bottom has run)
