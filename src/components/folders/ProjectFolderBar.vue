@@ -37,6 +37,10 @@ const state = computed(() => {
   if (v.value.status === 'conflicted') return '반영하다 부딪친 곳이 있어요'
   return v.value.ahead ? `바뀐 것 ${v.value.ahead}건 · 반영 전` : '아직 바뀐 것 없음'
 })
+// the project's own folder (server lib/folders/projectFolder.js): no bar — its room's turns land in it at once; only a change that could not
+// land (a merged fork changed the same file) shows, with where it is resolved
+const own = computed(() => !!f.value?.own)
+const stuck = computed(() => own.value && live.value && v.value.status !== 'open' && v.value.ahead > 0)
 const canMerge = computed(() => live.value && v.value.status !== 'open' && (v.value.ahead > 0 || v.value.status === 'conflicted'))
 // the payload in the list can be older than the folder (merged in 폴더, a turn just committed)
 async function refresh() {
@@ -65,7 +69,15 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
 </script>
 
 <template>
-  <div v-if="f && tpl" class="pfb glass-thin tpl" data-testid="project-folder-bar" data-test="project-workspace-bar">
+  <div v-if="f && own && stuck" class="pfb glass-thin stuck" data-testid="project-folder-bar" data-test="project-landing">
+    <FIcon name="branch" :size="15" />
+    <small class="warn">프로젝트 폴더에 넣지 못한 변경이 있어요 — 같은 파일이 달라졌어요</small>
+    <button class="merge press" data-test="project-landing-open" title="같은 파일을 어느 쪽으로 둘지 골라 프로젝트 폴더에 넣어요" @click="router.push(v.url)">
+      <FIcon name="merge" :size="15" />충돌 풀기
+    </button>
+  </div>
+  <div v-else-if="f && own" hidden />
+  <div v-else-if="f && tpl" class="pfb glass-thin tpl" data-testid="project-folder-bar" data-test="project-workspace-bar">
     <button class="fold press" :title="`템플릿 ${f.name} 열기`" @click="router.push(`/folders/${f.slug}`)">
       <FIcon name="folder" :size="17" /><small class="tk">템플릿</small><b data-no-i18n>{{ f.name }}</b>
     </button>
@@ -105,7 +117,8 @@ watch(() => props.thread?.status, (s, was) => { if (was === 'working' && !s) ref
 .br { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 150px; }
 .var small { font-size: 12.5px; white-space: nowrap; }
 .var small.busy { color: var(--color-info); }
-.var small.warn { color: var(--color-attention, #d97706); }
+.var small.warn, .stuck small.warn { color: var(--color-attention, #d97706); }
+.stuck small { font-size: 12.5px; min-width: 0; flex: 1 1 200px; }
 .merge { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 17px; margin-left: auto; background: #1d1d1f; color: #fff; font-size: 13.5px; font-weight: 500; flex: none; }
 :root[data-theme="dark"] .merge { background: #f5f5f7; color: #1d1d1f; }
 .merge:disabled { opacity: .35; cursor: default; }

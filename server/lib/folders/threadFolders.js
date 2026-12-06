@@ -21,6 +21,8 @@ import { L } from '../lang.js'
 // template folders: a project started from one works in its own workspace (a variation no one else sees — folders/templates.js)
 import * as TPL from './templates.js'
 import * as SE from './seats.js'
+// a project's own folder (made when none was chosen) — its earlier outputs, its room's turns landing in main (folders/projectFolder.js)
+import * as PF from './projectFolder.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -101,7 +103,7 @@ export const chipState = (p) => (p?.mode === 'ref' && p.working ? 'working' : p?
 export async function linkOf(threadId) {
   if (!threadId) return null
   // (a folder in the trash is not attached while it is there — folders/trash.js; the link comes back with it)
-  const [l] = await q(`select l.*, f.slug, f.name, f.kind as folder_kind, f.repo_path, f.default_branch
+  const [l] = await q(`select l.*, f.slug, f.name, f.kind as folder_kind, f.repo_path, f.default_branch, f.settings as folder_settings
                        from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id=$1 and ${S.notTrashed('f')}`, [threadId])
   return l || null
 }
@@ -114,8 +116,11 @@ export async function payloadOf(l) {
   const ab = live ? await G.aheadBehind(l.repo_path, l.default_branch, v.branch).catch(() => ({ ahead: 0, behind: 0 })) : null
   // (a workspace from a template: which template, from which commit, where outputs go, the requests sent from it)
   const t = v?.source?.template
+  // (own: the project's own folder — folders/projectFolder.js: no folder bar, its room's turns land in it at once; a variation ahead of main
+  // there is a turn's change that could not land — the room shows how to resolve it)
+  const own = !!l.folder_settings?.project && String(l.folder_settings.project) === String(l.thread_id)
   return {
-    id: l.folder_id, slug: l.slug, name: l.name, mode: l.mode,
+    id: l.folder_id, slug: l.slug, name: l.name, mode: l.mode, ...(own ? { own: true } : {}),
     variation: v ? { id: v.id, branch: v.branch, title: v.title, status: v.status, ahead: ab?.ahead || 0, behind: ab?.behind || 0, url: `/folders/${l.slug}/v/${v.id}` } : null,
     working: live,
     template: t ? { slug: l.slug, name: l.name, commit: String(t.commit || '').slice(0, 7), outputs: TPL.outputsOf(t.outputs), requests: (v.source.requests || []).length } : null,
@@ -126,7 +131,7 @@ export const folderPayload = async (threadId) => payloadOf(await linkOf(threadId
 // thread rows with their folder (GET /api/threads)
 export async function withFolders(rows) {
   if (!rows?.length) return rows
-  const links = await q(`select l.*, f.slug, f.name, f.kind as folder_kind, f.repo_path, f.default_branch
+  const links = await q(`select l.*, f.slug, f.name, f.kind as folder_kind, f.repo_path, f.default_branch, f.settings as folder_settings
                          from pro_thread_folders l join pro_folders f on f.id=l.folder_id where l.thread_id = any($1) and ${S.notTrashed('f')}`, [rows.map((r) => r.id)])
   const by = new Map(links.map((l) => [String(l.thread_id), l]))
   return Promise.all(rows.map(async (r) => ({ ...r, folder: await payloadOf(by.get(String(r.id))).catch(() => null) })))
@@ -145,6 +150,8 @@ async function folderFrom(user, key, need) {
   const folder = /^[0-9a-f-]{36}$/.test(k) ? await S.folderById(k) : await S.folderBySlug(k)
   if (!folder || folder.tenant_id !== T()) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
   if (folder.kind === 'skill') throw err(400, L('스킬 폴더는 붙일 수 없어요.', "A skill's folder can't be attached."))
+  // (a project's own folder is that project's only: never attached to anything else, nor chosen for another project)
+  if (S.projectOf(folder)) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
   const { role } = await S.access(folder.slug, user, need)
   return { folder, role }
 }
@@ -246,6 +253,8 @@ export async function folderOpenTo(user, thread, link) {
   if (!folder || String(folder.tenant_id) !== String(T())) return false
   const role = await S.roleOf(folder, user)
   if (!role) return false
+  // (a project's own folder: the project's people work in it — its owner and its accepted members — and only in its own project)
+  if (S.projectOf(folder)) return link.mode === 'project' && S.projectOf(folder) === String(thread?.id ?? link.thread_id)
   if (link.mode === 'ref') return S.RANK[role] >= S.RANK.viewer
   if (link.mode !== 'project') return false
   const cur = link.variation_id ? await S.variationById(link.variation_id) : null
@@ -307,9 +316,16 @@ export async function ensureProjectVariation(user, thread, link) {
 // Before an agent turn of a project with a folder: the project's variation checked out in its conversation
 // folder (a conversation id is given now when the project has none yet — the agent keeps one it is given),
 // and what to tell the agent. `finishProjectWork` commits after the turn.
-export async function prepareProjectWork({ user, thread }) {
+// fork: the turn is a fork's (a sub-room of the project — lib/projectForks.js): it works on that fork's own variation, never the project's.
+export async function prepareProjectWork({ user, thread, fork = null }) {
   if (thread?.kind !== 'project') return null
-  const link = await linkOf(thread.id)
+  let link = await linkOf(thread.id)
+  // a project from before with no folder at all: its own folder now, once (folders/projectFolder.js)
+  if (!link && !fork) {
+    await PF.ensureFor(user, thread).catch((e) => console.warn('[project folder] ensure', e.message))
+    // (made here, or by whoever came first — another person's turn, another server)
+    link = await linkOf(thread.id)
+  }
   if (link?.mode !== 'project') return null
   // (someone else's project: only with their own role in its folder — nothing checked out, nothing committed as them otherwise)
   if (!(await folderOpenTo(user, thread, link))) throw closed(link)
@@ -319,7 +335,14 @@ export async function prepareProjectWork({ user, thread }) {
     const [r] = await q('update pro_threads set conversation_id=$2 where id=$1 and conversation_id is null returning conversation_id', [thread.id, fresh])
     conv = r?.conversation_id || (await q('select conversation_id from pro_threads where id=$1', [thread.id]))[0]?.conversation_id || fresh
   }
-  const { folder, v } = await ensureProjectVariation(user, thread, link)
+  if (fork) return prepareForkWork({ user, thread, fork, conv, link })
+  let pf = await S.folderById(link.folder_id)
+  const own = PF.ownFolderOf(pf, thread.id)
+  // (its earlier outputs first, so the variation made below starts with them — once; a failure is tried again next time)
+  if (own && !pf.settings?.imported) await PF.importOld(user, thread, pf).catch((e) => console.warn('[project folder] earlier outputs', e.message))
+  let { folder, v } = await ensureProjectVariation(user, thread, link)
+  // (its own folder: the room works on what the project has now — forks merged meanwhile included)
+  if (own) v = await PF.followMain(folder, v)
   const dir = S.runCheckoutDir(conv, folder)
   // the turn's run takes the project variation's working copy (folders/seats.js): from the person's own server workroom (saved as it is
   // first); never from a computer that has it (a 「내 PC」 run) — that refusal (409, e.seat) goes back to the turn (seatHint)
@@ -338,6 +361,7 @@ export async function prepareProjectWork({ user, thread }) {
   // (the folder's reference slots, as this person sees them — read with the folder tools: folders/refs.js)
   const slots = await refsHint({ mode: 'project', folder_id: folder.id, slug: folder.slug }, user).catch(() => '')
   if (TPL.isWorkspace(v)) return { user, thread, conv, folder, v, dir, container, seeded, before, note: workspaceNote(folder, v, container, files) + slots, run }
+  if (own) return { user, thread, conv, folder, v, dir, container, seeded, before, note: ownNote(container, files) + slots, run, own: true }
   const note = L(`\n\n(이 프로젝트는 공유 폴더 '${folder.name}' 에서 작업해요. 이 프로젝트의 변형 '${v.branch}' 이 작업 폴더에 열려 있어요: ${container}
 이 폴더의 파일:
 ${listing(files) || '(아직 파일 없음)'}
@@ -348,6 +372,41 @@ ${listing(files) || '(no files yet)'}
 Read and change the folder's files in this working folder. ${rules()} What you change here goes into the project's variation, not the original (main); a person merges it with 「반영」 above the project. So do not say "I updated it" as if the original changed — say "I put it in the project's variation".)`) + slots
   return { user, thread, conv, folder, v, dir, container, seeded, before, note, run }
 }
+
+// a fork's turn: its variation checked out in the fork's own conversation folder, with the fork's seat (folders/seats.js) — the fork's
+// person only (lib/projectForks.js decides who before the turn goes)
+async function prepareForkWork({ user, thread, fork, conv, link }) {
+  const folder = await S.folderById(link.folder_id)
+  const v = folder ? await S.variationById(fork.variation_id) : null
+  if (!folder || !v || String(v.folder_id) !== String(folder.id) || !LIVE.includes(v.status)) return null
+  const dir = S.runCheckoutDir(conv, folder)
+  const container = S.runCheckoutContainer(conv, folder)
+  let seeded = null
+  const run = await SE.withRun(folder, v, { user, work: 'turn', ref: conv, dir }, async () => {
+    await clearRoomDir(container)
+    seeded = await pushRoomDir(dir, container)
+  })
+  await q(`update pro_folder_variations set status='open', updated_at=now() where id=$1 and status='ready'`, [v.id])
+  const before = run.base || await G.head(folder.repo_path, `refs/heads/${v.branch}`)
+  const files = (await G.lsTree(folder.repo_path, v.branch)).filter((f) => f.path !== '.gitattributes').map((f) => ({ path: f.path }))
+  return { user, thread, conv, folder, v, dir, container, seeded, before, note: forkNote(container, files, fork), run, fork }
+}
+const ownNote = (container, files) => L(`\n\n(이 프로젝트의 파일은 프로젝트 폴더에 있어요. 작업 폴더: ${container}
+이 폴더의 파일:
+${listing(files) || '(아직 파일 없음)'}
+파일은 이 작업 폴더에서 읽고 고치고 만드세요. ${rules()} 이번 턴이 끝나면 바뀐 파일이 프로젝트 폴더에 바로 들어가요.)`,
+`\n\n(This project's files are in the project folder. Working folder: ${container}
+Files in this folder:
+${listing(files) || '(no files yet)'}
+Read, change and create files in this working folder. ${rules()} When this turn ends, the changed files go into the project folder at once.)`)
+const forkNote = (container, files, fork) => L(`\n\n(이 대화는 프로젝트에서 포크한 작업본「${fork.title || ''}」에서 일해요. 작업 폴더: ${container}
+작업본의 파일(포크할 때의 프로젝트 폴더 + 이 작업본에서 바꾼 것):
+${listing(files) || '(아직 파일 없음)'}
+파일은 이 작업 폴더에서 읽고 고치고 만드세요. ${rules()} 여기서 바꾼 것은 프로젝트 폴더가 아니라 이 작업본에만 쌓이고, 「병합 요청」 → 검토 → 「병합」으로 프로젝트에 들어가요. 그래서 '프로젝트에 넣었어요'처럼 말하지 말고 '작업본에 담았어요'처럼 말해 주세요.)`,
+`\n\n(This conversation works in "${fork.title || ''}", a working copy forked from the project. Working folder: ${container}
+Files in the working copy (the project folder as it was at the fork, plus what was changed here):
+${listing(files) || '(no files yet)'}
+Read, change and create files in this working folder. ${rules()} What you change here goes into this working copy only, not the project folder; it reaches the project by "merge request" → review → "merge". So do not say "I put it in the project" — say "I put it in the working copy".)`)
 
 // What the agent is told when the project's working copy is elsewhere this turn (prepareProjectWork refused with the seat): it may not
 // change the folder's files now, and says so to the person with where the working copy is
@@ -376,12 +435,20 @@ What you change here stays in this project; the template's original (main) does 
 
 // After the turn: the agent's changes committed to the project's variation (it stays — no card each
 // turn), a chip when files changed, and the header refreshed
-export async function finishProjectWork(work, { stopped = false } = {}) {
+// gone: the turn's person is out of the project meanwhile — the run ends, nothing of it goes into the variation (its files are kept with it
+// as any run's whose result was not taken: folders/seats.js)
+export async function finishProjectWork(work, { stopped = false, gone = false } = {}) {
   const { user, thread, folder, v, container, seeded, before } = work
+  if (gone) {
+    await SE.endRun(folder, await S.variationById(v.id), work.run).catch((e) => console.warn('[folders] end a gone person\'s run', e.message))
+    return { changed: [], variation: await S.variationById(v.id), gone: true }
+  }
   // (only while this turn still holds the variation's seat; when it moved meanwhile, what the turn made becomes a variation of its own)
   const end = await SE.finishRun(folder, await S.variationById(v.id), work.run, {
     fill: seeded ? (dir) => pullRoomChanges(container, seeded, dir, { wait: !stopped }) : null,
-    commit: (cur) => S.commitVariation(folder, cur, { name: user.name, email: user.email }, L(`프로젝트 「${thread.title || ''}」 작업`, `Project "${thread.title || ''}" work`), { strict: true }),
+    commit: (cur) => S.commitVariation(folder, cur, { name: user.name, email: user.email }, work.fork
+      ? L(`작업본 「${work.fork.title || ''}」 작업`, `Working copy "${work.fork.title || ''}" work`)
+      : L(`프로젝트 「${thread.title || ''}」 작업`, `Project "${thread.title || ''}" work`), { strict: true }),
     user: user.id, where: L('서버 에이전트 턴', 'a server agent turn'),
   })
   if (!end.held) {
@@ -398,11 +465,35 @@ export async function finishProjectWork(work, { stopped = false } = {}) {
   }
   const after = await S.variationById(v.id)
   const changed = before && after.head_commit && after.head_commit !== before ? await G.changes(folder.repo_path, before, after.branch).catch(() => []) : []
+  const names = changed.map((c) => c.path.split('/').pop()).slice(0, 4).join(', ')
+  // a fork's turn: in its working copy only (lib/projectForks.js — merged into the project by a merge request)
+  if (work.fork && changed.length) {
+    await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'check', fork: String(work.fork.id), conv: work.conv,
+      text: L(`작업본에 담았어요 · ${names} · 병합하기 전까지 프로젝트 폴더는 그대로예요`, `Put in the working copy · ${names} · the project folder stays as it is until it is merged`) })
+    emit(user.id, 'project.forks', { thread: String(thread.id), fork: String(work.fork.id) })
+  }
+  if (work.fork) { await announce(user.id, thread.id); return { changed, variation: after } }
+  // the project's own folder: the room's turn lands in it now (folders/projectFolder.js landMain); a change that could not land stays on the
+  // variation and the room says so, with where it is resolved
+  if (work.own && changed.length) {
+    const r = await PF.landMain({ user, thread, folder, v: after })
+    const tag = work.conv ? { conv: work.conv } : {}
+    const text = r.landed
+      ? L(`프로젝트 폴더에 넣었어요 · ${names}`, `Put in the project folder · ${names}`)
+      : r.why === 'conflict'
+        ? L(`프로젝트 폴더에 넣지 못한 변경이 있어요 — 같은 파일이 달라졌어요 · ${(r.files || []).slice(0, 4).join(', ')}`, `Some changes could not go into the project folder — the same file changed · ${(r.files || []).slice(0, 4).join(', ')}`)
+        : L(`프로젝트 폴더에 넣을 차례를 기다려요 · ${names} · 진행 중인 병합이 끝나면 들어가요`, `Waiting to go into the project folder · ${names} · it goes in once the merge in progress ends`)
+    await addMessage(user.id, thread.id, 'agent', 'chip', { icon: r.landed ? 'check' : 'warn', ...tag, text,
+      ...(r.landed ? {} : { folderVariation: after.id, landing: { why: r.why, files: r.files || [], url: `/folders/${folder.slug}/v/${after.id}` } }) })
+    if (!r.landed) console.warn(`[project folder] a turn did not land thread=${String(thread.id).slice(0, 8)} why=${r.why} ${r.error || ''}`)
+    emit(user.id, 'folders', { slug: folder.slug, variation: after.id })
+    await announce(user.id, thread.id)
+    return { changed, variation: await S.variationById(v.id), landed: r }
+  }
   if (changed.length) {
     // (a template's workspace is never merged: its card's 「반영하면 …」 would mislead — templates.js)
     if (!TPL.isWorkspace(after)) changeCard(folder, after).catch(() => {})
     // (conv: the turn's conversation — a project's sub-topic, lib/projectTopics.js — this chip belongs with)
-    const names = changed.map((c) => c.path.split('/').pop()).slice(0, 4).join(', ')
     await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'check', folderVariation: after.id, ...(work.conv ? { conv: work.conv } : {}),
       text: TPL.isWorkspace(after)
         ? L(`이 프로젝트 작업 공간에 담았어요 · ${names} · 템플릿 「${folder.name}」 원본은 그대로예요`, `Put in this project's workspace · ${names} · the template "${folder.name}" stays as it is`)
@@ -411,6 +502,20 @@ export async function finishProjectWork(work, { stopped = false } = {}) {
   }
   await announce(user.id, thread.id)
   return { changed, variation: after }
+}
+
+// A file card of a project's turn names where the file is in the project's folder (spec chat-artifacts 「프로젝트의 산출물은 프로젝트 폴더의
+// 파일이다」): opened, the card reads that path on its line — main for the project's own folder, the fork's branch for a fork's room, the project's
+// variation for a chosen shared folder (lib/fileCards.js). p: the card's path in the agent's workspace → {folder, slug, path, line, variation,
+// fork?} | null (a file outside the checkout)
+export function projectFileOf(work, p) {
+  if (!work?.container || !work.folder || !p) return null
+  const pre = `${work.container}/`
+  if (!String(p).startsWith(pre)) return null
+  let rel
+  try { rel = S.safeRel(String(p).slice(pre.length)) } catch { return null }
+  return { folder: String(work.folder.id), slug: work.folder.slug, path: rel, line: work.fork ? 'fork' : work.own ? 'main' : 'variation',
+    variation: String(work.v.id), ...(work.fork ? { fork: String(work.fork.id) } : {}) }
 }
 
 // ---------- process instances started in a project ----------

@@ -54,8 +54,19 @@ export async function folderById(id) {
   const [f] = await q('select * from pro_folders where id=$1', [id])
   return usable(f)
 }
+// A project's own folder (settings.project — folders/projectFolder.js): it has no members of its own; the project's people are its people
+// (lib/projectMembers.js projectFor) — its owner owns it, an accepted member runs in it (a fork, a turn of the room — the project's own rules
+// decide the rest: lib/projectForks.js), anyone else has nothing there. A project in the trash takes its folder with it: nobody's meanwhile.
+export const projectOf = (f) => (f?.settings?.project ? String(f.settings.project) : null)
+async function projectRole(folder, user) {
+  const PM = await import('../projectMembers.js')
+  const t = await PM.projectFor(String(user.id), projectOf(folder)).catch(() => null)
+  if (!t || t.kind !== 'project' || String(t.id) !== projectOf(folder)) return null
+  return t.member ? 'runner' : 'owner'
+}
 export async function roleOf(folder, user) {
   if (!folder || !user) return null
+  if (projectOf(folder)) return user.id ? projectRole(folder, user) : null
   const [m] = await q(`select role from pro_folder_members where folder_id=$1 and principal_type='user' and principal_id=$2`, [folder.id, String(user.id)])
   if (folder.kind !== 'skill') return m?.role || null
   // a skill: its author owns it, the boss of an agent using it may merge (editor), and a shared
@@ -74,6 +85,8 @@ export async function access(slug, user, need = 'viewer') {
   const folder = await folderBySlug(slug)
   if (!folder) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
   const role = await roleOf(folder, user)
+  // (a project's own folder is there only for the project's people: for anyone else it is no folder at all)
+  if (!role && projectOf(folder)) throw err(404, L('폴더를 찾지 못했어요.', "I couldn't find that folder."))
   if (!role) throw err(403, L('이 폴더의 구성원이 아니에요.', "You aren't a member of this folder."))
   if (RANK[role] < RANK[need]) throw err(403, L(`이 작업에는 '${need}' 권한이 필요해요.`, `This needs the '${need}' role.`))
   return { folder, role }
@@ -139,11 +152,13 @@ export const ownAttributes = (f) => !!(f?.settings?.champion || f?.settings?.ori
 // attributes go to the repository's own info/attributes), so the first snapshot from that computer, made on top of it, deletes nothing
 // origin: a folder taken from a GitHub repository (folders/gitImport.js) — made the same way (its files come on top of that first
 // commit once they are fetched), the repository it comes from in settings.origin
-export async function createFolder(user, { name, description = '', slug, champion = false, origin = null }) {
+// project: a project's own folder (folders/projectFolder.js) — no member row (it is in no list, search or picker: those read membership), its
+// name never taken from anyone (it is shown in its project only), settings.project the project's id
+export async function createFolder(user, { name, description = '', slug, champion = false, origin = null, project = null }) {
   name = String(name || '').trim()
   if (!name) throw err(400, L('폴더 이름을 적어 주세요.', 'Please enter a folder name.'))
   // (a folder in the trash does not keep its name: restoring it takes 「(되살림)」 when the name is taken meanwhile — folders/trash.js)
-  if ((await q(`select 1 from pro_folders f where tenant_id=$1 and name=$2 and ${notTrashed('f')}`, [T(), name])).length) throw err(409, L('같은 이름의 폴더가 이미 있어요.', 'A folder with that name already exists.'))
+  if (!project && (await q(`select 1 from pro_folders f where tenant_id=$1 and name=$2 and ${notTrashed('f')} and not (coalesce(f.settings, '{}'::jsonb) ? 'project')`, [T(), name])).length) throw err(409, L('같은 이름의 폴더가 이미 있어요.', 'A folder with that name already exists.'))
   slug = await freeSlug(slugify(slug) || slugify(name))
   const dir = path.join(foldersRoot(), slug)
   await fs.mkdir(dir, { recursive: true })
@@ -157,11 +172,11 @@ export async function createFolder(user, { name, description = '', slug, champio
     await fs.writeFile(path.join(dir, '.gitattributes'), GITATTRIBUTES)
     await G.commitAll(dir, L('폴더 만들기', 'Create folder'), { name: user.name, email: user.email })
   }
-  const settings = champion ? { champion: { by: String(user.id), at: new Date().toISOString() } }
+  const settings = project ? { project: String(project) } : champion ? { champion: { by: String(user.id), at: new Date().toISOString() } }
     : origin ? { origin: { ...origin, local: await G.head(dir, 'refs/heads/main') } } : {}
   const [f] = await q(`insert into pro_folders (tenant_id, slug, name, description, kind, repo_path, created_by, settings)
                        values ($1,$2,$3,$4,'managed',$5,$6,$7) returning *`, [T(), slug, name, description, dir, user.id, settings])
-  await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'owner',$3)`, [f.id, String(user.id), user.id])
+  if (!project) await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,'user',$2,'owner',$3)`, [f.id, String(user.id), user.id])
   return f
 }
 // A champion folder whose upload never happened (the person said no on their computer, or it failed): it goes away again — only while
@@ -233,7 +248,8 @@ export async function listFolders(user) {
       (select count(*) from pro_folder_variations v where v.folder_id=f.id and v.status='open' and ${UNLISTED})::int as open,
       (select count(*) from pro_folder_variations v where v.folder_id=f.id and v.status='ready' and ${UNLISTED})::int as ready
     from pro_folders f join pro_folder_members m on m.folder_id=f.id and m.principal_type='user' and m.principal_id=$2
-    where f.tenant_id=$1 and f.kind <> 'skill' and (f.kind <> 'linked' or $3) and ${notTrashed('f')} order by f.updated_at desc`, [T(), String(user.id), linkingOn()])
+    where f.tenant_id=$1 and f.kind <> 'skill' and (f.kind <> 'linked' or $3) and ${notTrashed('f')} and not (coalesce(f.settings, '{}'::jsonb) ? 'project')
+    order by f.updated_at desc`, [T(), String(user.id), linkingOn()])
   // (everyone's members at once: one lookup of names for the whole list, not one per folder)
   const all = await membersOfFolders(rows.map((f) => f.id))
   // (the agent assets found in each, by type — a card's 「스킬 6 · 명령 4」: kit.js)
@@ -257,6 +273,15 @@ export async function members(folderId) {
 }
 // folder id → its members, for many folders in one query and one lookup of names: a person by the name every screen shows
 // (lib/people.js), an agent by its own. resolve: the lookup (tests count its calls)
+// who a project's own folder is for (its project's owner and accepted members) — to tell them what changed there; [] for any other folder
+export async function projectPeople(folder) {
+  const tid = projectOf(folder)
+  if (!tid) return []
+  const [t] = await q(`select user_id::text as id from pro_threads where id=$1 and kind='project'`, [tid])
+  if (!t) return []
+  const ms = await q(`select user_id::text as id from pro_project_members where thread_id=$1 and tenant_id=$2 and state='accepted'`, [tid, T()]).catch(() => [])
+  return [t.id, ...ms.map((m) => m.id)]
+}
 export async function membersOfFolders(folderIds, { resolve = people } = {}) {
   const ids = [...new Set((folderIds || []).map(String))]
   const out = new Map(ids.map((id) => [id, []]))
@@ -296,6 +321,8 @@ export async function patchFolder(folder, { name = null, description = null, set
 }
 export async function setMember(folder, me, { type = 'user', id, role }) {
   if (!RANK[role]) throw err(400, L('권한은 owner·editor·runner·viewer 중 하나예요.', 'The role is one of owner, editor, runner, viewer.'))
+  // (a project's own folder has no members of its own: who is in it is who is in the project — never shared from the folder's side)
+  if (projectOf(folder)) throw err(409, L('프로젝트의 폴더는 프로젝트에 초대한 사람만 함께 써요.', "A project's folder is shared only with the people invited to the project."), 'project_folder')
   await q(`insert into pro_folder_members (folder_id, principal_type, principal_id, role, added_by) values ($1,$2,$3,$4,$5)
            on conflict (folder_id, principal_type, principal_id) do update set role=$4`, [folder.id, type, String(id), role, me.id])
 }

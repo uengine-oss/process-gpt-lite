@@ -533,6 +533,8 @@ async function grantFolders(tq, thread, userId) {
   const S = await import('./folders/service.js')
   const folder = await S.folderById(link.folder_id)
   if (!folder || String(folder.tenant_id) !== String(T())) return []
+  // (the project's own folder has no members of its own — the project's people are its people: folders/service.js roleOf)
+  if (S.projectOf(folder)) return []
   const g = grantFor(await directRole(tq, folder.id, userId), await S.roleOf(folder, { id: thread.user_id }))
   if (!g.grant) return []
   // (the same row folders/service.js setMember writes, here in the accept's transaction)

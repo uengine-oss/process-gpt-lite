@@ -59,6 +59,7 @@ import { ssoInfo, refreshSso } from './lib/sso.js'
 import * as webpush from './lib/webpush.js'
 import * as alarms from './lib/alarms.js'
 import * as TF from './lib/folders/threadFolders.js'
+import * as PF from './lib/folders/projectFolder.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
 import { sheetPanelRoutes } from './routes/sheetPanels.js'
@@ -698,6 +699,8 @@ app.post('/api/threads', auth, async (req, res) => {
   const draft = projectDraftTitle(text)
   const [row] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project',$2) returning *`, [req.user.id, draft])
   if (folder) row.folder = await TF.linkProject(req.user, row, folder).catch((e) => { console.warn('[folders] project link', e.message); return null })
+  // no folder chosen: the project's own folder (folders/projectFolder.js — in no folder list, its people the project's)
+  else row.folder = await PF.createFor(req.user, row).then((f) => (f ? TF.folderPayload(row.id) : null)).catch((e) => { console.warn('[project folder] new', e.message); return null })
   emit(req.user.id, 'thread', row)
   res.json(row)
   chat({ messages: [{ role: 'system', content: L('요청을 5~12자 한국어 프로젝트 제목으로. 제목만.', 'Turn the request into a 2-5 word English project title. Only the title.') }, { role: 'user', content: text }], temperature: 0.2 })

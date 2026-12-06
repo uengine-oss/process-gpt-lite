@@ -2351,7 +2351,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   } finally {
     clearTimeout(idleTimer)
     // what the agent changed goes into the project's variation (commit; no merge card — the header's 반영 merges)
-    if (projectWork) await TF.finishProjectWork(projectWork, { stopped: failed || turn.stopped || turn.abort.signal.aborted }).catch((e) => console.warn('[folders] project commit', e.message))
+    // (its person out of the room meanwhile — on this server or another: what the turn made is not put into the project — lib/projectMembers.js)
+    if (projectWork) {
+      const gone = !!thread?.member && (await goneNow().catch(() => false))
+      await TF.finishProjectWork(projectWork, { stopped: failed || turn.stopped || turn.abort.signal.aborted, gone }).catch((e) => console.warn('[folders] project commit', e.message))
+    }
   }
 
   async function streamTurn() {
@@ -2873,7 +2877,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     if (!f.url && f.path && editable(f.name)) Object.assign(f, await publish(user.id, f.path, f.src).catch((e) => { console.warn('[office publish]', e.message); return {} }))
     delete f.src
     // fileTag: what the card belongs to, e.g. the mail whose draft it is (lib/mining/recorder.js)
-    posted.push(await addMessage(user.id, threadId, 'agent', 'file', { ...f, ...(fileTag || {}), ...convTag() }))
+    // (a project's file names its place in the project's folder — opened, the card reads it there: lib/fileCards.js)
+    const pf = TF.projectFileOf(projectWork, f.path)
+    posted.push(await addMessage(user.id, threadId, 'agent', 'file', { ...f, ...(fileTag || {}), ...convTag(), ...(pf ? { projectFile: pf } : {}), ...(projectWork?.fork ? { fork: String(projectWork.fork.id) } : {}) }))
   }
   // 「○○님께 메신저로 물어볼까요?」 for each teammate the agent would ask (lib/askTeammate.js — nothing is sent until the person presses
   // 물어보기); not for a stopped answer or a scheduled run's (its result goes to the task's own conversation)
