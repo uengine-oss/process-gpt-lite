@@ -4517,7 +4517,20 @@
   "GitHub 에 남는 이름 · 메일": "Names and emails GitHub will keep",
   "비밀로 보이는 파일이 있어 올릴 수 없어요": "Can't push — some files look like secrets",
   "그 파일을 지우는 커밋을 더해도 이력에 남아요 — 그 커밋을 빼고 다시 만들어 주세요.": "A commit deleting the file still leaves it in the history — make the commits again without it.",
-  "강제로 올리지 않아요 — GitHub 이 받아 주지 않으면 까닭을 알려 드려요.": "Never forced — if GitHub refuses, you'll see why."
+  "강제로 올리지 않아요 — GitHub 이 받아 주지 않으면 까닭을 알려 드려요.": "Never forced — if GitHub refuses, you'll see why.",
+  "마일스톤": "Milestones",
+  "무엇의 날짜인가요": "What is the date for?",
+  "마감": "Due",
+  "마일스톤 보기": "Show milestones",
+  "받은 메일에서": "From a received mail",
+  "대화에서": "From the conversation",
+  "직접 넣은 날짜": "Added by hand",
+  "넣지 못했어요": "Couldn't add it",
+  "빼지 못했어요": "Couldn't remove it",
+  "마일스톤에서 뺐어요": "Removed from the milestones",
+  "이 프로젝트의 마일스톤": "This project's milestones",
+  "대화와 메일에서 날짜를 찾고 있어요…": "Looking for dates in the conversation and mail…",
+  "대화나 메일에 날짜가 나오면 여기에 모여요.": "Dates named in the conversation or mail gather here."
  },
  "patterns": [
   [
@@ -4555,6 +4568,10 @@
   [
    "「{0}」 대화를 되돌렸어요",
    "Restored the conversation 「{0}」"
+  ],
+  [
+   "지난 일정 {0}개 보기",
+   "Show {0} past"
   ],
   [
    "「{0}」 메뉴",
@@ -6083,6 +6100,10 @@
   [
    "올릴 것 {0}",
    "To push {0}"
+  ],
+  [
+   "「{0}」 빼기",
+   "Remove \"{0}\""
   ],
   [
    "{0}(소유)",
@@ -10567,6 +10588,11 @@
    ".ptag",
    "프로젝트",
    "Project"
+  ],
+  [
+   ".pms",
+   "넣기",
+   "Add"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

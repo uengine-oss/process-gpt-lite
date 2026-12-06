@@ -153,8 +153,8 @@ const RULE = { id: 'm1', said: '…', action: '이 링크나 파일로 노트 �
 const PLAN = N.normalize({ intent: '링크 · 파일을 노트 사이트의 요약 카드와 오디오로', constraints: ['A 사이트의 글은 내 계정으로 인쇄해 PDF 로 넣는다'], decisions: ['오디오는 한국어'] })
 
 test('PP-U-06 방 판정: 보기에 「계획에 넣기」, 상태에 계획의 목적 · 지킬 것과 지금 규칙 — plan 은 0.7 에서 따른다', async () => {
-  assert.deepEqual(R.roomOptions(RULE, { plan: true }).map((o) => o.key), ['set_rule', 'plan', 'run_rule', 'other'])
-  assert.deepEqual(R.roomOptions(null, { plan: true, tasks: true }).map((o) => o.key), ['set_rule', 'plan', 'steer', 'other'])
+  assert.deepEqual(R.roomOptions(RULE, { plan: true }).map((o) => o.key), ['set_rule', 'plan', 'milestone', 'run_rule', 'other'])
+  assert.deepEqual(R.roomOptions(null, { plan: true, tasks: true }).map((o) => o.key), ['set_rule', 'plan', 'milestone', 'steer', 'other'])
   assert.deepEqual(R.roomOptions(RULE).map((o) => o.key), ['set_rule', 'run_rule', 'other'], '계획 없이 읽으면 예전 보기')
   const labels = Object.fromEntries(R.roomOptions(RULE, { plan: true }).map((o) => [o.key, o.label]))
   // (2026-12-06 rules-only-when-meant: the option says what the person sees — 「원칙에 넣기」, said to put it in or a standing rule)
@@ -179,7 +179,7 @@ test('PP-U-06 방 판정: 보기에 「계획에 넣기」, 상태에 계획의 
   assert.equal(judgeCalls.length, n + 1, '판정은 한 번')
   assert.equal(r.pick, 'plan')
   const call = judgeCalls.at(-1)
-  assert.deepEqual(call.options.map((o) => o.key), ['set_rule', 'plan', 'run_rule', 'other'])
+  assert.deepEqual(call.options.map((o) => o.key), ['set_rule', 'plan', 'milestone', 'run_rule', 'other'])
   assert.ok(call.state.includes(PLAN.intent) && call.state.includes(RULE.action))
   assert.equal(call.question, R.ROOM_QUESTION())
 })
@@ -234,7 +234,7 @@ test('PP-U-10 판단 코드에 사이트 이름 · 낱말 목록이 없고, 질�
   assert.equal(sk.name, 'project-plan')
   for (const p of ['update', 'update-en', 'backfill', 'backfill-en', 'add', 'add-en']) assert.ok(sk.prompts[p]?.length > 100, p)
   for (const lang of ['ko', 'en']) {
-    for (const k of ['set_rule', 'plan', 'run_rule', 'steer', 'other']) assert.ok(sk.rules.room.options[lang][k], `${lang}.${k}`)
+    for (const k of ['set_rule', 'plan', 'milestone', 'run_rule', 'steer', 'other']) assert.ok(sk.rules.room.options[lang][k], `${lang}.${k}`)
     assert.ok(sk.rules.room.question[lang])
   }
   // (the bundled labels of the options that were in the code before are kept word for word)

@@ -624,7 +624,7 @@ test('F-AB-19 PC: 프로젝트 방에서 승인한 지우기 → 「프로젝트
   await expect(chip.getByTestId('plan-change-text')).toContainText(`프로젝트 원칙에 습관으로 남겼어요: ${LAN} — ${HABIT_LINE}`, { timeout: 30_000 })
   await expect(chip.getByTestId('plan-change-undo')).toBeVisible()
   expect(judged.filter((j) => j.kind === 'habit').map((j) => [j.model, j.approved])).toEqual([['front-fake', true]])
-  const [note] = await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' order by created_at desc limit 1`, [room])
+  const [note] = await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' and content ? 'projectNote' order by created_at desc limit 1`, [room])
   expect(note.n.habits).toEqual([expect.objectContaining({ text: HABIT_LINE, site: LAN, how: 'approved', by: A.id })])
   expect(note.n.change.kind).toBe('habit')
   await shot(p, 'f-ab-19-pc-habit-chip')
@@ -654,7 +654,7 @@ test('F-AB-19 PC: 프로젝트 방에서 승인한 지우기 → 「프로젝트
   // 되돌리기 on the chip: the habit is out, and the next run asks again
   await chip.getByTestId('plan-change-undo').click()
   await expect(chip.getByTestId('plan-change-undone')).toHaveText('되돌렸어요', { timeout: 15_000 })
-  const [after] = await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' order by created_at desc limit 1`, [room])
+  const [after] = await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' and content ? 'projectNote' order by created_at desc limit 1`, [room])
   expect(after.n.habits).toEqual([])
   // (taken back: kept so the same line on that site is not learned again — lib/projectNote.js habitsOff)
   expect(after.n.habitsOff).toEqual([{ text: HABIT_LINE, site: LAN }])

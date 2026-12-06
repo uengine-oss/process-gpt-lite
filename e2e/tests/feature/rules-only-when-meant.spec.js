@@ -147,7 +147,7 @@ async function room(title, { outputs = false } = {}) {
     [id, { name: '신입_안전교육.pptx', url: 'https://files.example/%EC%8B%A0%EC%9E%85_%EC%95%88%EC%A0%84%EA%B5%90%EC%9C%A1.pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }])
   return id
 }
-const noteOf = async (id) => (await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' order by created_at desc limit 1`, [id]))[0]?.n || null
+const noteOf = async (id) => (await S.q(`select content->'projectNote' as n from pro_messages where thread_id=$1 and kind='note' and content ? 'projectNote' order by created_at desc limit 1`, [id]))[0]?.n || null
 async function open(browser, opts, { theme = 'light' } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
   await ctx.addInitScript(([s, th]) => {
@@ -199,7 +199,7 @@ test('F-RW-01 (PC · 밝은) 녹화의 꼴 — 메일 속 자료로 만들라는
   await expect(p.getByTestId('plan-change'), '「원칙에 넣었어요」 칩이 없다').toHaveCount(0)
   expect(agentCalls.length, '「진행해」를 다시 말하지 않아도 한 번에').toBe(a0 + 1)
   expect(String(agentCalls.at(-1).message).startsWith(SHOT_SAID)).toBe(true)
-  expect(judge.calls.filter((c) => c.room).at(-1).options.map((o) => o.key)).toEqual(['set_rule', 'plan', 'other'])
+  expect(judge.calls.filter((c) => c.room).at(-1).options.map((o) => o.key)).toEqual(['set_rule', 'plan', 'milestone', 'other'])
   expect(judge.calls.filter((c) => c.now).length, '두 번째 판정은 없다').toBe(w0)
   const n = await noteOf(id)
   expect([n.constraints, n.decisions]).toEqual([[], []])
