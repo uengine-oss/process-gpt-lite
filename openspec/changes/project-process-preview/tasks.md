@@ -1,33 +1,43 @@
 # 작업 — project-process-preview
 
-바로 구현하는 change다(계획 검토 아님). 스펙 델타와 design.md는 구현 후 실제 내용에 맞춰 작성했다. 같은 날 피드백(「거의 추가될게 없어야 맞음」)을 받아 범위를 줄여 다시 구현했다. 완료한 항목은 체크한다.
+바로 구현하는 change다(계획 검토 아님). 스펙 델타와 design.md는 구현한 뒤 실제 내용에 맞춰 썼다. 같은 날 피드백을 두 번 받았다. 06:49에는 「거의 추가될게 없어야 맞음」에 따라 범위를 줄였고, 08:20에는 「여기서 만든 기능은 모두 불필요하니 버리고 … 기존 프로세스 탭에서 … 마이닝 할 대상으로」에 따라 만든 것을 모두 버리고 기존 마이닝에 잇는 일만 했다. 끝낸 항목은 체크한다.
 
-## 1. 첫 버전(피드백 이전)
+## 1. 첫 판 · 둘째 판(08:20 피드백 이전, 모두 버림)
 
-- [x] 1.1 새 사건 수집 · 모델로 단계 묶기(스킬 `project-flow`) · 흐름 저장 · 알림 칩 · 「틀로 저장」 구현, 시험 · 독립 검토(9건 수정) · 회귀
-- [x] 1.2 피드백 이후 중복 코드 삭제(design.md 「지운 코드」)
+- [x] 1.1 첫 판: 프로젝트 카드의 「찾아낸 흐름」(모델로 단계 묶기 · 흐름 저장 · 알림 칩 · 「틀로 저장」)
+- [x] 1.2 둘째 판(06:49 피드백): 어댑터 `lib/projectFlow.js` · 경로 · `ProjectFlow.vue` 칸 · 보내기 연결만 남김
+- [x] 1.3 08:20 피드백: 되돌리는 커밋 `5db371cc`로 이 change의 제품 코드를 main과 같게(force-push · rebase 없음), 옛 시험 · 결과 사진도 지움
 
-## 2. 조사 · 문서(피드백 이후)
+## 2. 조사(08:20 이후)
 
-- [x] 2.1 기존 마이닝 기능 조사 — design.md 「기존 마이닝 기능 · 이번에 더하는 것」 표
-- [x] 2.2 proposal 「피드백(12-07)」 원문 · What Changes 축소, 스펙 델타는 연결만(`openspec validate project-process-preview --strict`)
-- [x] 2.3 design.md(ADR · Mermaid 클래스 · 시퀀스 2, `check_mermaid.mjs`) · CHANGELOG · 결정 기록 D-1207-23 · D-1207-24 수정
+- [x] 2.1 프로젝트 안의 일이 기존 마이닝 입력(`handover_events`)에 들어가는지 확인 — 에이전트 단계(`recordTurn`)는 이미 들어가고, 포크한 사람의 하위 방 턴도 그 사람의 에이전트 단계로 들어간다. 위임 · 자발적 포크 · 병합 요청 · 병합과 그 사람은 빠져 있음
+- [x] 2.2 「프로세스」 탭의 셈(`build.js` `loadEvents` → `rebuild` → `writeState`) · 「새로 발견」(`fresh.js`)이 사람 단계를 회사 역할로 읽는지 확인 — 그대로 읽는다
+- [x] 2.3 design.md 「기존 마이닝 기능 · 이번에 더한 것」 표를 다시 씀(그대로 씀 · 넓힘 · 연결만 · 새로 만듦 · 쓰지 않음)
 
-## 3. 구현(피드백 이후)
+## 3. 최소 연결
 
-- [x] 3.1 어댑터 `lib/projectFlow.js`: 프로젝트 마이닝의 건(`project:<방>`) · 마일스톤 기록 · 사람 구분선 · 작업본 · 폴더 인계 → 마이닝 입력 형식, `registerSource('folder', …)`
-- [x] 3.2 집계 · 그림은 `toCases` · `graphOf` · `caseBpmn` 그대로 사용, 일 이름은 `pro_onto_labels` 그대로 사용(모델 · 저장 없음)
-- [x] 3.3 `GET /threads/:id/flow[?bpmn=1]` · `POST /threads/:id/flow/send`(→ `sendByWords`)
-- [x] 3.4 `ProjectFlow.vue`(오른쪽 목록 · 산출물 상자), 영어 사전
+- [x] 3.1 `projectMining.writeEvents` · `rowOf`가 사람 단계를 받게 넓힘(`personOf`, 사건마다 `ev.who`)
+- [x] 3.2 `forkEvents`(순수) · `askedOf`(맡긴 말과 그 사람) · `recordFork` · `recordForkSoon`(뒤에서, 실패하면 한 번 더)
+- [x] 3.3 `projectForks` `create` · `request` · `afterMerge` 끝에 `recordForkSoon(...)` 한 줄씩
+- [x] 3.4 원천 구분: 표시 `kind: 'fork'`(포크 id · 한 사람) — 턴의 에이전트 단계 `step`과 가름, 트리거 `fork:<포크 id>:…`. 폴더 맡기기가 붙을 자리는 design.md에 적음
 
 ## 4. 시험 · 검토 · 회귀
 
-- [x] 4.1 단위 PF-U-01~06, 통합 PF-I-01~05, 화면 F-PFV-01~08(PC 1280 · 휴대폰 390 · 밤)
-- [x] 4.2 독립 검토(피드백 이후 버전) — 7건 수정(design.md 「검토」)
-- [x] 4.3 카탈로그 §138 · 관련 화면 시험 · 서버 전체 회귀(기존 실패와 구분)
+- [x] 4.1 단위 MN-U-39 · 40(`projectMining.test.js`)
+- [x] 4.2 통합 PFM-I-01~05(`projectForkMining.integration.test.js`) — 세 프로젝트에서 맡김 → 포크 → 작업 → 병합 요청 → 병합, `rebuild` → 「제안」 · 「새로 발견」, 단계 · 담당 · 수행자 확인
+- [x] 4.3 시험 대역: `fakeGraph.mjs`가 지도 셈의 문장을 받게, `graphBoot.mjs`는 `PRO_FAKE_GRAPH_VALID_READS=1`로 유효 시각 읽기
+- [x] 4.4 Playwright F-PFV-01~03(PC 1280 관리자 · 휴대폰 390 밤 참여자)
+- [ ] 4.5 독립 검토 · 고친 것(record)
+- [ ] 4.6 카탈로그 §138 · 관련 화면 시험 · 서버 전체 회귀(기존 실패와 구분)
 
-## 5. 영상 · 홈페이지 · PR
+## 5. 문서 · 결정
 
-- [x] 5.1 데모 영상 · 구현 설명 영상(일부 공개)
-- [x] 5.2 홈페이지 작업 트리: 튜토리얼 장 · 제품 페이지 원고(push하지 않음)
-- [x] 5.3 기능 브랜치 push · 초안 PR
+- [x] 5.1 proposal 「피드백(12-07 08:20)」 원문 · What Changes, 스펙 델타(요구사항 첫 줄 SHALL, `openspec validate project-process-preview --strict`)
+- [x] 5.2 design.md(ADR · Mermaid 클래스 · 시퀀스, `check_mermaid.mjs`) · CHANGELOG
+- [ ] 5.3 결정 D-1207-23 · 24를 새 방향으로 다시 쓰고 process-gpt PR #42 갱신
+
+## 6. 영상 · 홈페이지 · PR
+
+- [ ] 6.1 이 시나리오를 그대로 녹화한 데모 영상 · 구현 설명 영상(일부 공개 · 알림 끔), 예전 두 편은 그대로 둠
+- [ ] 6.2 홈페이지 튜토리얼 20장 「따라 하기 6」을 새 흐름(프로젝트에서 한 일 → 「프로세스」 탭 「새로 발견」)으로(push하지 않음)
+- [ ] 6.3 기능 브랜치 push(force 없음) · PR #233 본문 갱신(초안 아님) · `deploy.json` 확인
