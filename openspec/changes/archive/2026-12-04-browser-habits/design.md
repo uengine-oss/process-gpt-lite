@@ -2,7 +2,7 @@
 
 - 상태: 채택 · 2026-12-04
 - 결정 기록: 작업 보드 M-1204-12 위임 판단(아래 결정 1~7), 같은 날 독립 검토 반영(결정 8~12) · 확인 검토 반영(결정 13)
-- 스펙: `openspec/specs/agent-browser` 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」 · 「사람이 한 번 보여 준 브라우저 단계는 프로젝트 원칙의 「브라우저 습관」으로 남는다」 · 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」(근거 다섯 가지 · `covered_by: habit`), `openspec/specs/project-room` 「프로젝트 계획」(PP-U-17 · PP-U-18)
+- 스펙: `openspec/specs/agent-browser` 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」 · 「사람이 한 번 보여 준 브라우저 단계는 프로젝트 원칙의 「브라우저 습관」으로 남는다」 · 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」(근거 다섯 가지 · `covered_by: habit`), `openspec/specs/project-room` 「프로젝트 계획」(PP-U-22 · PP-U-23)
 - 설계 노트: `docs/agent-browser/design.md` (2026-12-04 저녁 절)
 - PR: uengine-oss/process-gpt-lite#221
 - 작업 보드: M-1204-12 · M-1203-12(같은 문제의 근본 대책)
@@ -282,5 +282,5 @@ sequenceDiagram
 - 실제 모델(운영 모델 서비스, 지어낸 화면): 보통 70/72, 첫 판정 없음 47/48 — `openspec/specs/agent-browser/e2e/results/notebooklm-gate-live-1204-after.txt`
 - 독립 검토 반영 뒤: 보통 66/72, 첫 판정 없음 41/48(첫 판정 없음은 실제 모델로만 잼, 잘못 진행 0) — `openspec/specs/agent-browser/e2e/results/notebooklm-gate-live-1204-after-review.txt`
 - 기록한 실제 답으로 다시 읽기: NB-R-01 · 02(`server/test/notebooklm-gate.test.js`)
-- 단위: BI-U-35~42 · BH-U-01~09 · PP-U-17 · 18, 실제 Chromium으로 `pressedAt`(browserDriver 「누르기 전에 읽기」)
-- 통합 PP-I-27 · Playwright F-AB-18 · 19 — 로컬 DB에서 통과: 통합 27/27, F-AB-13~19 13/13. F-AB-19의 사이트는 이 컴퓨터의 네트워크 주소에서 실행(루프백은 이 앱의 로그인 자리)
+- 단위: BI-U-35~42 · BH-U-01~09 · PP-U-22 · 23, 실제 Chromium으로 `pressedAt`(browserDriver 「누르기 전에 읽기」)
+- 통합 PP-I-32 · Playwright F-AB-18 · 19 — 로컬 DB에서 통과: 통합 27/27, F-AB-13~19 13/13. F-AB-19의 사이트는 이 컴퓨터의 네트워크 주소에서 실행(루프백은 이 앱의 로그인 자리)

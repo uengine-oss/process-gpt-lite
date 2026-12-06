@@ -10,9 +10,9 @@
 //   PP-U-08 규칙 실행의 할 일에 계획이 붙는다
 //   PP-U-09 앞단 계획: 프로젝트 방이면 계획을 배경으로 받고 memory 를 답한다, 아니면 예전 그대로
 //   PP-U-10 판단 코드에 사이트 이름 · 낱말 목록이 없고, 질문 · 보기 · 프롬프트는 스킬 파일에 한국어 · 영어로 있다
-//   PP-U-17 브라우저 습관(habits, M-1204-12): 모양(사이트 · 어떻게 · 누가 · 언제), 계획을 고치는 모델은 쓰지도 지우지도 읽지도 않음, 계획의 글
+//   PP-U-22 브라우저 습관(habits, M-1204-12): 모양(사이트 · 어떻게 · 누가 · 언제), 계획을 고치는 모델은 쓰지도 지우지도 읽지도 않음, 계획의 글
 //           (noteText — 모든 프롬프트가 읽는 것)에는 없음(독립 검토), 작업에는 사이트와 함께(habitList), 사람이 고치면 고정
-//   PP-U-18 (독립 검토) 습관은 글과 사이트로 하나(바뀐 것 · 되돌리기 · 얹기), 어디서 왔는지는 서버의 것, 되돌리거나 뺀 습관은 남아 다시 배우지 않는다 —
+//   PP-U-23 (독립 검토) 습관은 글과 사이트로 하나(바뀐 것 · 되돌리기 · 얹기), 어디서 왔는지는 서버의 것, 되돌리거나 뺀 습관은 남아 다시 배우지 않는다 —
 //           (확인 검토) 되돌린 습관 100개, 새 줄은 남아 있는 습관의 출처를 빌리지 못함, 시트의 사이트는 스킬의 주소(로그인 사이트 제외)
 //   cd server && node --test test/projectNote.test.js
 import test, { after } from 'node:test'
@@ -356,7 +356,7 @@ test('PP-U-16 사람에게는 「프로젝트 원칙」: 칩 · 기록의 글은
   for (const t of [N.changeText(d), N.changeText(N.diff(note, N.normalize({ intent: note.intent })))]) assert.ok(t.startsWith('원칙'), t)
 })
 
-test('PP-U-17 브라우저 습관: 모양 · 모델은 손대지도 읽지도 않음 · 계획의 글에는 없음 · 사람이 고치면 고정(어디서 왔는지는 서버의 것)', () => {
+test('PP-U-22 브라우저 습관: 모양 · 모델은 손대지도 읽지도 않음 · 계획의 글에는 없음 · 사람이 고치면 고정(어디서 왔는지는 서버의 것)', () => {
   const at = '2026-12-04T02:10:00.000Z'
   const h = { text: '보관함이 가득 차면 열어 본 적 없는 빈 묶음을 지우고 새로 만든다', site: 'Fake Notes', how: 'approved', by: 'u-1', at, task: 't-1' }
   const note = N.normalize({ intent: '받은 자료로 요약 카드를 만든다', habits: [h, { text: h.text, site: 'Fake Notes' }, { text: '내려받기는 ⋮ 메뉴에서', how: 'guess', at: 'not a date', site: 'x'.repeat(130) }] })
@@ -394,7 +394,7 @@ test('PP-U-17 브라우저 습관: 모양 · 모델은 손대지도 읽지도 �
   assert.deepEqual(N.MODEL_LISTS, ['deliverables', 'constraints', 'decisions'])
 })
 
-test('PP-U-18 (독립 검토) 습관은 글과 사이트로 하나 · 어디서 왔는지는 서버의 것 · 되돌린 습관은 남아 다시 배우지 않는다', () => {
+test('PP-U-23 (독립 검토) 습관은 글과 사이트로 하나 · 어디서 왔는지는 서버의 것 · 되돌린 습관은 남아 다시 배우지 않는다', () => {
   const line = '목록이 가득 차면 빈 것을 지운다'
   // the same words for another site: another habit — kept, added, and undone one by one
   const a = N.normalize({ habits: [{ text: line, site: 'Fake Notes' }] })
