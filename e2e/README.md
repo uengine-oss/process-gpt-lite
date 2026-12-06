@@ -3629,6 +3629,41 @@ cd e2e && RT_OFFICE_HOST_DIR=../../process-gpt-office-host RT_WORKERS=1 npx play
 
 12-05 밤 결과: office-host 단위 22/22(`page-live.test.mjs` · `page-live-markdown.test.mjs`), 서버 단위 OA-U 7/7, Playwright `open-doc-live-edit.spec.js` 8/8(F-OA-11~19, 1.0분). 이 변경이 닿는 서버 단위 묶음은 76개 중 75개 통과했고, 실패 1개는 `review.test.js` 의 「Cannot access 'liveEvents' before initialization」로 바탕(44f20c92)에서도 같다. 서버 단위 전체(`node --test --test-force-exit`)는 2942개 중 통과 2841 · 실패 21 · 취소 5 · 건너뜀 75였다. 실패가 난 15개 파일을 이 브랜치와 바탕에서 따로 돌리면 둘 다 94개 중 10개가 실패하고 목록이 같다(만료된 모델 키 401 · `mock.module` 플래그 필요 · `review.test.js` 등 이 변경 전부터 있던 실패). 전체 실행에서만 실패한 browser-* · answerShareProject 는 따로 돌리면 둘 다 통과한다(전체 실행의 시간 초과). F-OA-13 은 빌드 직후 엑셀 편집기를 처음 띄울 때 페이지가 3분 넘게 멈춰(「正在打开工作簿…」) 시간 초과로 실패한 적이 두 번 있다. 같은 빌드와 main 빌드를 시험 밖에서 따로 띄우면 둘 다 1초 안에 열렸고, 시험을 다시 돌리면 통과했다. 원인은 확인하지 못했다. 마크다운 · 엑셀 편집기의 메뉴가 중국어로 보이는 것은 포크 빌드(f56f06f)의 기본 언어 때문이며 main 빌드도 같다. 화면: `openspec/specs/office-live-edit/e2e/results/oa11-*` ~ `oa18-*`(1440 PC, 390 휴대폰 밝은 · 밤).
 
+### 129. 설치 앱 창도 배경이 창 맨 위까지 — 제목 줄을 숨기면 위 메뉴 줄이 Chrome 단추를 비켜 같은 줄에(좁으면 단추 아래로), 창의 색은 화면 맨 위의 색 (스펙 `installed-app-window`, 변경 `openspec/changes/app-window-full-background`(ADR `design.md`))
+
+사용자(12-05 23:03, 화면 사진): 「일렉트론 버전에서 저 타이틀바가 붙는것은 언제부터인가? 전체 배경으로 깔렸던 원래대로 원복하라.」 사진은 Chrome 설치 앱 창(열쇠 · 돋보기 · 퍼즐 · ⋮)이었다. 일렉트론은 첫 커밋(0f3204be)부터 제목 줄이 없었고, 설치 앱 창은 매니페스트가 생긴 0443401c 부터 Chrome 제목 줄(theme_color #0a0f24)이 있었다. 시험 브라우저는 설치 앱 창이 아니다. 그래서 `navigator.windowControlsOverlay` 는 대역(맥 Chrome 과 같은 자리: 신호등 86 · 오른쪽 117 · 높이 40, 초기화 스크립트)으로 주고, 남겨 두는 화면 사진의 Chrome 단추는 개발 도구가 그린다(CDP `Overlay.setShowWindowControlsOverlay`, 그 순간의 theme-color). 모델 없음.
+
+```bash
+cd server && node --test test/appWindow.test.js                                             # U-AW-01~13
+cd e2e && npx playwright test --project=feature tests/feature/app-window.spec.js            # F-AW-01~10 (RT_SHOT_DIR=<폴더> 로 화면 사진 위치)
+cd e2e && npx playwright test --project=desktop tests/desktop/desktop.spec.js -g "D-0[1-4]|D-11"   # 일렉트론 회귀
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 매니페스트 `display_override: ["window-controls-overlay"]`, 기본 `display: standalone` | 사용자 12-05 | F-AW-09 | feature | ✅ |
+| 제목 줄을 숨긴 1280 창(밝음 · 밤): `html.pgl-wco pgl-wco-l pgl-wco-r`, `--pgl-tb-left 86px · --pgl-tb-right 117px · --pgl-tb-h 40px`, 위 메뉴 줄 여백 98 · 129px(같은 줄, 위에서 10px), 끄는 띠 68px(`app-region: drag`), 단추 · 탭은 no-drag 이고 눌림, 하늘 캔버스가 y 0 부터 | 사용자 12-05 | F-AW-01 · U-AW-01 · U-AW-11 | 단위 · feature | ✅ |
+| 창의 색 = 화면 맨 위의 색: 단색 세이지면 `#b7c6b2`(단추 밑 바탕과 옆 화면 차이 3 이하), 하늘이면 캔버스 맨 위 띠의 표본(차이 40 이하 — 밝은 하늘은 두 모서리가 달라 한 색으로 같게 못 맞춤), 사진은 대표 색에 맨 위 막 | 위임 판단(ADR 결정 4) | F-AW-02 · U-AW-04~09 | 단위 · feature | ✅ |
+| 제목 줄을 다시 보이면 표시 · 자리 값이 모두 빠지고 여백 16px · 끄는 띠 없음, 그 제목 줄의 색도 화면 맨 위의 색 | 같은 요구 | F-AW-03 · U-AW-02 · U-AW-11 | 단위 · feature | ✅ |
+| 좁은 창(390): 빈 곳 187px < 300 → `pgl-wco-stack`, 위 메뉴 줄은 위에서 50px · 여백 16px, 하늘은 단추 밑까지, 단추 띠 40px 가 창을 끔 | 위임 판단(ADR 결정 3) | F-AW-04 · U-AW-03 | 단위 · feature | ✅ |
+| 넓어도 겹치면(900 · 오른쪽 200): 알약과 오른쪽 묶음이 8px 안 → 단추 아래로, 1280 으로 넓히면 같은 줄로(0.8초마다 다시 잼) | 화면 확인(900 에서 「메시지」와 겹침) | F-AW-05 · U-AW-13 | 단위 · feature | ✅ |
+| 보통 브라우저 탭 · 휴대폰(1280 · 390): 표시 없음 · 여백 16px · 끄는 띠 없음 | 회귀 방지 | F-AW-06 · U-AW-12 | 단위 · feature | ✅ |
+| 데스크톱 앱(일렉트론)은 그대로: 오버레이가 보인다고 해도 preload 의 표시 · 자리(왼쪽 80, Home 92) 그대로 · 실제 일렉트론의 신호등 (20, 27) · 끄는 띠 68px | 사용자 12-05(「원래대로」) | F-AW-07 · U-AW-12 · D-01~04 · D-11 | 단위 · feature · desktop | ✅ |
+| 다음에 열 때는 지난 색부터(`localStorage['pgl-window-color']`) — 화면을 그리기 전에 theme-color | 위임 판단(ADR 결정 5) | F-AW-08 · U-AW-10 | 단위 · feature | ✅ |
+| 로그인 화면 · 설정: 그림은 신호등 아래(위에서 52px), 언어 바꾸기와 설정의 ✕ 는 ⋮ 왼쪽 | 데스크톱 앱과 같은 자리 | F-AW-10 | feature | ✅ |
+
+12-06 새벽 결과(이 브랜치, 자기 스택 8970 · 5370 · 가짜 사이트 8971): 서버 단위 U-AW 13/13, Playwright `app-window.spec.js` 10/10(F-AW-01~10, 1.1분, 공유 DB 가 멈추지 않은 실행), 일렉트론 회귀 `desktop.spec.js` D-01~04 · D-11 5/5(12-05). 시험하며 고친 것: F-AW-03 이 theme-color 를 한 번만 읽어, 고른 색이 프로필과 함께 오기 전이면 하늘 색(#0c1127)을 읽었다 → `bg-solid` 를 기다린 뒤 다시 읽는다(poll).
+
+이 변경이 닿는 화면의 회귀(실패는 그대로 적는다):
+- `daily-background.spec.js` 15개 중 12개 통과(F-BG-01 · 02 · 04~10 · 12 · 14 · 15). 순서대로 묶은 시험이라 한 번에 다 돌지 못하고 나눠 돌렸다.
+  - F-BG-03 실패 — origin/main 화면에서도 같은 자리에서 실패한다(가짜 시계로 다음 날 → `wx-term` 「대설」을 찾지 못함, 12-06 01시). 이 변경과 무관.
+  - F-BG-13 실패 — origin/main 화면에서도 세 번 모두 같은 자리에서 실패한다(세 번째 색 `#808080` 「자동」에서 `/chat` 의 Home 패널 `bg-picker` 가 20초 안에 안 뜸; 그때 `/api/me` 5초 · `/api/agenda` 13초). 이 변경과 무관.
+  - F-BG-11 확인 못 함 — 네 번 모두 그 시험 도중 공유 DB 가 복구 모드에 들어갔다(BFF 의 첫 오류 `[agenda] GET /agenda Connection terminated unexpectedly`). 이 변경은 화면 쪽만 바꾸고 서버 요청을 더하지 않는다. origin/main 에서는 일부러 돌리지 않았다(공유 DB 를 또 멈출 수 있어서).
+  - 한 번씩 실패했다가 다시 돌려 통과: F-BG-12(사진 → 세이지 → 하늘 뒤 새로 고침에 세이지가 남음, 이어진 두 번은 통과), F-BG-05(스위치를 다시 켜는 누름 뒤 스위치가 꺼진 채 잠김, 앞선 실행에서는 통과).
+- `share-target.spec.js` 14/15: F-ST-15(묻는 창이 뜬 직후의 누름이 「넣기」가 됨) 실패. origin/main 화면에서는 F-ST-01 이 같은 모양(묻는 창 없이 넣음)으로 실패한다. 이 변경과 무관.
+- 공유 DB(supabase-db)는 12-06 00:55 · 01:08 · 01:24~29 · 01:37 · 01:52 · 02:05 · 02:17 · 02:20 · 02:23 · 02:4x~02:5x 에 복구 모드에 들어갔다(로그에 까닭 없음). 그 사이 실행(로그인 500, `db` 픽스처 「데이터베이스에 닿지 않음」 건너뜀)은 버리고 다시 돌렸다.
+- 시험 순서 함정: app-window 를 먼저 돌린 같은 BFF 에서 daily-background 를 돌리면, 가짜 사이트가 없던 때의 빈 사진 후보가 10분 동안 캐시(`negTtlMs`)에 남아 F-BG-01 이 실패한다. BFF 를 새로 띄워 돌렸다.
+
 ### 130. GitHub 주소만으로 폴더 만들기 — 붙여 넣으면 저장소 카드와 이름 · 설명, 「가져오기」는 폴더를 바로 만들고 그 브랜치의 지금 판을 뒤에서 받는다 (스펙 `folder-from-github`, 변경 `openspec/changes/folder-add-from-github-url`(ADR `design.md`))
 
 사용자(12-05 채팅): 「폴더 등록시에 그냥 github 주소만으로 폴더 추가할 수 있는 기능도 만들어라.」 서버가 사람이 준 주소로 바깥에 나가 받으므로 받는 곳 · 방식 · 크기 · 시간을 묶었다. 시험은 github.com 에 기대지 않는다: 대역 `server/test/fixtures/fakeGithub.mjs`(git smart HTTP 를 `git http-backend` 로, 저장소 API 를 같은 루프백 포트에서)를 띄우고 서버에 `PRO_FOLDERS_GITHUB_STANDIN=<대역 주소>`를 준다. 사람이 붙여 넣는 주소는 그대로 `https://github.com/…` 이다. 비공개 저장소의 토큰은 실제 「연결」 경로(`POST /api/connectors/github/token` → 보관함)로 넣는다. 모델은 부르지 않는다.
@@ -3660,6 +3695,21 @@ node server/test/fixtures/fakeGithub.mjs --port 8977 --seed demo                
 
 화면 증거: `openspec/specs/folder-from-github/e2e/results/gh01-*` ~ `gh08-*`. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 9개).
 
+### 132. 변형 「버리기」는 그 변형만 버린다 — 화면의 API 객체에 같은 이름 두 번 금지 (스펙 `variation-seats` 「변형의 「버리기」는 그 변형만 버린다」, 변경 `openspec/changes/variation-discard-fix`)
+
+오케스트레이터가 찾은 결함(12-06, PR #226 작업 중): `src/foldersApi.js` 에 `discard` 가 두 번 — 11-26(28d540d3)부터 변형 화면 · 일괄 반영 시트의 「버리기」가 `DELETE /folders/:slug`(빈 챔피언 폴더 지우기)를 불러 변형이 버려지지 않음. 이 단추를 누르는 화면 시험이 없어 열흘 동안 드러나지 않음.
+
+```bash
+cd server && node --test test/apiClientKeys.test.js                                                     # AK-U-01~03
+cd e2e && ~/.claude/tools/lite/reclock.sh run variation-discard -- npx playwright test --project=feature tests/feature/variation-discard.spec.js   # F-VD-01 · 02 (자기 스택 8985 · 5385)
+### 131. 템플릿 폴더 표시 — 레인이 읽는 폴더는 「레인 템플릿」, 소유자가 그 자리에서 「템플릿으로 지정」, 지정은 소유자가 풀 때까지 남는다 (스펙 `template-folders` 「프로세스 레인이 템플릿 폴더로 읽는 폴더는 지정 전이어도 「레인 템플릿」으로 보인다」 · 「지정한 「템플릿」 표시는 소유자가 풀 때까지 남는다」, 변경 `openspec/changes/template-folder-mark-missing`(ADR `design.md`))
+
+사용자(12-05 23:04, 「폴더」 목록 사진 — 「작업 폴더」 표시 하나뿐, 「템플릿」 표시 없음): 「그리고 템플릿폴더 구분은 왜 없어졌느냐?」. 지운 것이 아니라 처음부터 지정되지 않았다: 12-01 세 프로세스의 레인을 위해 만든 폴더 다섯 개는 설정 스크립트가 `POST /folders` · 파일 올리기 · `PUT /ontology/processes/:proc/lanes` 만 불렀고 `PATCH /folders/:slug {template: true}` 는 부르지 않았다. 표시 조건(11-27 템플릿 v0)은 그대로이고, 레인 API 는 지정하지 않은 관리형 폴더도 받는다(11-29 계약). 이제 목록 · 폴더 화면이 레인의 지금 설정을 함께 읽어 「레인 템플릿」을 보여 주고, 소유자가 띠에서 지정한다(저절로 지정하지 않음).
+
+```bash
+cd server && node --test --test-concurrency=1 test/templateMark.test.js     # TM-U-01 · 02 · TM-I-01…03 (개발 DB, 모델 없음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run template-mark -- npx playwright test --project=feature tests/feature/template-mark.spec.js   # F-TM-01…03
+#   자기 스택: RT_TM_API_PORT · RT_TM_WEB_PORT · RT_TM_GRAPH_PORT (기본 8980 · 5380 · 8981, 회사 지도는 메모리 대역)
 ### 134. 일을 시키면 일부터 — 프로젝트 방에서 시킨 일은 「원칙에 넣었어요」에서 멈추지 않고, 원칙에 넣을지는 일하는 에이전트가 그 턴에서 도구로 (스펙 `room-rules` 「원칙에 넣을지는 일하는 에이전트가 그 턴에서 판단한다」 · 「프로젝트 방의 말은 먼저 방 판정을 받는다」 · 「계획에 넣는 말은 규칙을 덮어쓰지 않는다」 · 「원칙에만 넣은 칩에서 바로 일을 시킨다」, `turn-plan` 「에이전트의 질문에 답하면 멈춘 자리부터 일을 이어 간다」, `project-room` 「대화가 이어지며 계획이 고쳐진다」, 변경 `openspec/changes/rules-only-when-meant`(ADR `design.md`), 설계 노트 `docs/room-rules/design.md` 2026-12-06, 스킬 `skills/project-plan` `prompts/tool.md`)
 
 사용자(12-06 09:56 휴대폰): 프로젝트 방에서 「내 메일 중 …에게 보낸 메일에 있는 … 영상과 설명서를 기반으로 가르치려면 반영하려고 그래」 → 「원칙에 넣었어요」 칩만 남고 멈춤, 「진행해」라고 다시 말해야 일을 했다. 「원칙에 반영하는 작업과 실제 그 업무를 수행하는 거는 또 다른 거지 … 원턴 한 번 턴에서 AI가 에이전트가 일을 하면서 판단하면 될 거야」. 고치기 전에는 방 판정이 「계획에 넣기」를 고르면 두 번째 판정(`room.now`)이 「지금 할 일」로 읽어야만 일이 됐고, 열린 문서도 결과물도 없는 휴대폰에서는 keep 으로 읽혀 칩에서 끝났다(12-05 §127 은 열린 문서가 있을 때만 고쳤다). 이제 「계획에 넣기」는 턴을 끝내지 않고(브라우저 작업 · 규칙 실행으로 가는 말만 앞단이 원칙에 넣음), 에이전트가 `project_principle_add`(pgpt-team)를 넣으라고 했거나 · 앞으로 늘 지킬 것이거나 · 되풀이할 뜻일 때만 부른다. 도구는 서명한 제안만 돌려주고 그 턴이 자기 방에 넣는다.
@@ -3674,6 +3724,21 @@ cd server && node test/rules-only-when-meant.live.mjs 3                         
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
+| 화면의 API 객체(`src/api.js` · `src/foldersApi.js`)에 같은 이름이 두 번 없음 — 읽개 자체도 시험(11-26 모양을 찾아냄) | 결함 원인 | AK-U-01 · 02 | 단위 | ✅ |
+| 변형 화면 · 일괄 반영 시트는 `discard(slug, vid)`, 챔피언 시트의 빈 폴더 치우기는 `removeEmpty(slug)` | 결함 원인 | AK-U-03 | 단위 | ✅ |
+| 1280: 「버리기」 → 확인 → 변형 「버림」 · 단추 사라짐, 폴더 그대로, 보낸 요청에 `DELETE /folders/:slug` 없음 · `POST …/variations/:vid/discard` 있음 | 스펙 | F-VD-01 | feature | ✅ |
+| 390: 같은 흐름, 옆으로 넘치지 않음 | 스펙 | F-VD-02 | feature | ✅ |
+
+12-06 결과: 단위 AK-U-01~03 3/3(고치기 전 코드에서는 AK-U-02 · 03 실패 — 결함을 잡는지 확인), Playwright `variation-discard.spec.js` 2/2(F-VD-01 · 02, 1.3분). 사진 `openspec/specs/variation-seats/e2e/results/vd-{1280,390}-{before,after}.png`.
+| 「폴더」 목록: 지정함 → 「템플릿」, 레인의 템플릿 폴더로만 붙음 → 「레인 템플릿」(테두리만), 둘 다 아님 → 표시 없음, 풍선 글에 읽는 레인의 역할(「프로세스 전체」) | 사용자 12-05 | F-TM-01 · TM-U-02 | 단위 · feature | ✅ |
+| 「레인 템플릿」 폴더 화면: 띠 「프로세스 레인이 이 폴더를 템플릿 폴더로 읽어요 — 「<프로세스>」 <역할>」(이름은 회사 지도에서 1.5초 안, 아니면 역할만), 소유자 「템플릿으로 지정」 → 「템플릿」 띠 + 「프로세스 레인도 …」 줄 + 「템플릿으로 시작」 → 목록 「템플릿」 | 사용자 12-05 | F-TM-01 | feature | ✅ |
+| 소유자 아닌 구성원: 같은 띠에 「지정은 폴더 소유자가 해요」, 단추 없음, `PATCH {template}` 403 | 지정은 소유자(11-27) | F-TM-02 | feature | ✅ |
+| 휴대폰 390 밝은 · 밤: 표시 · 띠 · 단추가 화면 안, 옆으로 넘치지 않음 | 휴대폰 화면 규칙 | F-TM-03 | feature | ✅ |
+| 12-01 의 길(폴더 만들기 + 레인 붙이기)은 지정하지 않음 → 「레인 템플릿」, 소유자 지정 뒤 「템플릿」 | 원인 재현 | TM-I-02 | 단위(개발 DB) | ✅ |
+| 레인의 지금 설정만: 뺀 폴더 · 비운 레인은 표시 없음, 회사 기본 · 프로세스 전체 레인도 셈, 다른 회사 레인은 셈하지 않음, 지도 없으면 이름 없이 | 이력 표(sql/069) | TM-I-03 · TM-U-01 | 단위(개발 DB) | ✅ |
+| 지정은 소유자의 「지정 풀기」로만 없어짐: 이름 · 설명 · 본문 색인 · 다시 색인 · git 정리 · 변형 반영 · 휴지통 · 되살리기 · 레인 붙이기를 거쳐도 같은 기록(누가 · 언제) | 「없어졌느냐」 확인 | TM-I-01 | 단위(개발 DB) | ✅ |
+
+12-06 결과: 서버 단위 `templateMark.test.js` 5/5, i18n 사전 3/3, Playwright `template-mark.spec.js` 3/3(1.9분, PC 1280 · 휴대폰 390 밝은 · 밤). 이 변경이 닿는 서버 단위 묶음(`templateMark` · `templateFolders` · `ontology-lanes` · `championFolders` · `folderFindOpen` · `i18n-dictionary`)은 75개 중 74개 통과 — 실패 1개 FFO-L3 은 `Cannot find package 'cfb'` 로, 공용 모듈 폴더(`server/node_modules` 링크)에 그 패키지가 없어서다(ESM import 는 NODE_PATH 를 보지 않음, 이 변경과 무관). 회귀로 함께 돌린 Playwright `folder-trash.spec.js` 는 3/3 통과, `template-folders.spec.js` 는 F-TF-01 · 02 통과 · F-TF-03 실패(작업 공간의 초안에 새 주소가 없음 — 프로젝트 턴의 작업실 파일 반영) · 04~07 실행 안 됨(직렬)이고, F-TF-03 은 바탕(4b2b54db)에서 이 변경 없이 돌려도 실패한다(두 번째 턴의 답 「양식의 회사 주소를 새 주소로 고쳤어요」가 오지 않음 — 이 변경 전부터). 화면: `openspec/specs/template-folders/e2e/results/tm01-*` · `tm02-*` · `tm03-*`(1280 PC, 390 휴대폰 밝은 · 밤). 기능 시험 수는 이 절로 +3(F-TM-01…03).
 | 녹화의 꼴(열린 문서 · 결과물 없음): 방 판정이 「계획에 넣기」여도 턴이 칩에서 끝나지 않고 에이전트가 그 턴에서 일, 원칙 칩 없음, 두 번째 판정 없음 | 사용자 12-06 | RW-I-01 · F-RW-01 · F-RW-04 | 통합 · feature | ✅ |
 | 「원칙에 넣어」 + 지금 할 일: 칩(되돌리기 · 원칙 보기)이 답보다 먼저, 일도 함, 「지금 반영하기」 없음 | 사용자 12-06 | RW-I-02 · PP-I-29 · F-RW-02 · F-RW-05 | 통합 · feature | ✅ |
 | 「앞으로는 …」 원칙만: 에이전트가 도구만 부르고 짧게 답함, 대상이 없으면 칩만 · 있으면 「지금 반영하기」, 습관 판정 없음 | 사용자 12-06 | RW-I-03 · PP-I-30 · F-RW-03 · F-PP-12 | 통합 · feature | ✅ |

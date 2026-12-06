@@ -4,6 +4,7 @@ import { useSky } from '../stores/sky.js'
 import { VERT, FRAG } from './shader.js'
 import { sunPosition } from './solar.js'
 import { computePalette } from './palette.js'
+import { averageColumns } from '../appWindow.js'
 
 const props = defineProps({ hour: { type: Number, default: null } })
 const sky = useSky()
@@ -72,7 +73,26 @@ function frame(ts) {
   gl.uniform1f(u.uFog, cur.fog)
   gl.uniform1f(u.uWind, Math.min(1, (sky.wx?.wind ?? 8) / 25))
   gl.drawArrays(gl.TRIANGLES, 0, 6)
+  sampleTop(ts)
   raf = requestAnimationFrame(frame)
+}
+
+// The window's colour (src/appWindow.js theme-color): the sky's top edge as it shows, about once a second — read right after drawing
+// (the canvas keeps no copy of what it drew). The canvas is shown 1.08× about its middle (style below), so its top 3.7% is off screen;
+// the band read is the top 40 CSS px the window's buttons sit on, at both ends (where they are), not the middle (the sun · moon).
+let sampled = 0
+function sampleTop(ts) {
+  if (props.hour != null || ts - sampled < 1000) return
+  sampled = ts
+  const c = canvas.value
+  const W = c.width, H = c.height
+  const off = Math.floor(H * (0.5 - 0.5 / 1.08))
+  const band = Math.max(1, Math.round(((H * 40) / Math.max(1, c.clientHeight)) / 1.08))
+  const side = Math.floor(W * (0.5 - 0.5 / 1.08))
+  const end = Math.max(1, Math.round(W * 0.12))
+  const px = new Uint8Array(W * band * 4)
+  try { gl.readPixels(0, Math.max(0, H - off - band), W, band, gl.RGBA, gl.UNSIGNED_BYTE, px) } catch { return }
+  sky.setTop(averageColumns(px, W, [[side, side + end], [W - side - end, W - side]]))
 }
 
 onMounted(() => {

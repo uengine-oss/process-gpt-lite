@@ -231,7 +231,7 @@ const badgeOf = (l) => laneBadge(l, catalog.value)
         </div>
       </div>
       <div v-if="picking" class="picker" data-testid="onto-lane-folder-picker">
-        <p v-if="templates && !templates.length" class="muted sm">템플릿으로 표시한 폴더가 없어요. 폴더 화면에서 「템플릿으로 쓰기」를 켜면 여기 나와요.</p>
+        <p v-if="templates && !templates.length" class="muted sm">템플릿으로 지정한 폴더가 없어요. 폴더 화면에서 「템플릿으로 지정」을 누르면 여기 나와요.</p>
         <button v-for="x in templates || []" :key="x.id" class="opt press" :class="{ on: chosenIds.has(x.id) }" data-testid="onto-lane-folder-opt" :data-folder="x.id" @click="pickFolder(x)">
           <span class="ck"><Icon v-if="chosenIds.has(x.id)" name="check" :size="12" /></span><b>{{ x.name }}</b><small>{{ x.description }}</small>
         </button>
