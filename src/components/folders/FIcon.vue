@@ -28,6 +28,8 @@ const P = {
   more: 'M6 12h.01M12 12h.01M18 12h.01',
   // a folder taken from a GitHub repository (a cloud, an arrow down into it)
   fetch: 'M7 17.5a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 8.5a3.5 3.5 0 0 1 1 6.85M12 11v9M9 17l3 3 3-3',
+  // a folder synced with GitHub (two arrows round: 받기 · 올리기)
+  sync: 'M19 12a7 7 0 0 1-12.2 4.7M5 12a7 7 0 0 1 12.2-4.7M17.5 3.5v4h-4M6.5 20.5v-4h4',
 }
 </script>
 <template>

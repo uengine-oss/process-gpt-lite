@@ -10,7 +10,6 @@
     "judgeChars": 800,
     "mentionChars": 4000,
     "knownMails": 8,
-    "knownFiles": 5,
     "knownCases": 5,
     "personalDomains": [
       "gmail.com",
@@ -29,6 +28,47 @@
       "proton.me",
       "protonmail.com"
     ],
+    "tools": {
+      "keep": {
+        "research": [
+          "pgpt-browser"
+        ],
+        "meeting": [],
+        "proposal": [],
+        "quote": [],
+        "review": []
+      },
+      "allowTools": {
+        "research": ["fetch_webpage", "write_todos"],
+        "meeting": ["write_todos"],
+        "proposal": ["write_todos", "ls", "read_file", "glob", "grep", "write_file", "edit_file", "execute"],
+        "quote": ["write_todos", "ls", "read_file", "glob", "grep", "write_file", "edit_file", "execute"],
+        "review": ["write_todos"]
+      },
+      "hide": [
+        "process-gpt-mcp"
+      ],
+      "hideTools": [
+        "send_mail_as_me",
+        "ask_teammate",
+        "folder_create",
+        "folder_put",
+        "panel_app_create",
+        "panel_app_add_row",
+        "panel_app_append_event",
+        "panel_app_update_row",
+        "calendar_create_event",
+        "calendar_update_event",
+        "gmail_draft",
+        "gmail_attachment_save",
+        "drive_upload",
+        "drive_create_folder",
+        "slack_post_message",
+        "github_create_issue",
+        "notion_create_page",
+        "notion_append_to_page"
+      ]
+    },
     "actions": [
       {
         "key": "research",
@@ -42,8 +82,8 @@
         "goEn": "Start",
         "done": "회사 알아본 결과",
         "doneEn": "Company research",
-        "says": "보낸 분의 회사({company})를 웹과 Lite 가 이미 아는 것(그 도메인의 이전 메일 · 공유 폴더 · 회사 프로세스 지도)으로 알아봐요. 결과는 {where}에 남아요. 메일을 보내거나 일정을 만들지는 않아요.",
-        "saysEn": "Looks up the sender's company ({company}) on the web and in what Lite already knows (earlier mails from that domain, shared folders, the company process map). The result is kept in {where}. No mail is sent and no event is made."
+        "says": "보낸 분의 회사({company})를 웹과 Lite 가 이미 아는 것(그 도메인의 이전 메일 · 회사 프로세스 지도)으로 알아봐요. 결과는 {where}에 남아요. 메일을 보내거나 일정을 만들지는 않아요.",
+        "saysEn": "Looks up the sender's company ({company}) on the web and in what Lite already knows (earlier mails from that domain, the company process map). The result is kept in {where}. No mail is sent and no event is made."
       },
       {
         "key": "meeting",

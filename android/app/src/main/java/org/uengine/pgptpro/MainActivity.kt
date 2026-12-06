@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.webkit.CookieManager
@@ -29,12 +30,14 @@ import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
 /**
- * pgpt pro's mobile web, full screen, from the server the user chose. The app adds what a browser
- * tab lacks: file upload, mic/camera for voice input, the back button walking the web history,
- * pull to refresh, the server's basic-auth gate answered from settings, and window.AndroidBridge
- * (process-gpt's frontend already asks it for a push token).
+ * Process GPT Lite's mobile web, full screen, from the server the user chose (SetupActivity — the desktop app's way of choosing).
+ * The app adds what a browser tab lacks: file upload, mic/camera for voice input, the back button walking the web history,
+ * pull to refresh, the server's basic-auth gate answered from settings, and window.AndroidBridge — among others the strong
+ * alarm (강력 알람): the page hands over a routine's `alarm_strong` notice (src/androidAlarm.js) and the phone rings until
+ * 「받음」 (AlarmService · AlarmActivity); the answered ids go back to the page (takeAcked), which tells the server.
  */
 class MainActivity : AppCompatActivity() {
+    companion object { const val EXTRA_OPEN = "open" }
     private lateinit var web: WebView
     private lateinit var swipe: SwipeRefreshLayout
     private lateinit var prefs: Prefs
@@ -76,7 +79,7 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = false
             loadWithOverviewMode = true
             useWideViewPort = true
-            userAgentString = "$userAgentString pgpt-pro-android/${BuildConfigLite.VERSION}"
+            userAgentString = "$userAgentString pgpt-pro-android/${BuildConfigLite.VERSION} pgpt-lite-android/${BuildConfigLite.VERSION}"
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
@@ -95,7 +98,32 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else finish() }
         })
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(prefs.serverUrl + "/chat")
+        val open = intent.getStringExtra(EXTRA_OPEN).orEmpty()
+        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(prefs.serverUrl + (inApp(open) ?: "/chat"))
+        askNotifications()
+    }
+
+    // a path inside the web app (an alarm's place), never another site
+    private fun inApp(path: String) = if (path.startsWith("/") && !path.startsWith("//")) path else null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        inApp(intent.getStringExtra(EXTRA_OPEN).orEmpty())?.let { if (::web.isInitialized) web.loadUrl(prefs.serverUrl + it) }
+    }
+
+    // answered on the alarm screen while the page was behind it: the page sends them to the server now
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('pgl:alarm-acked'))", null)
+    }
+
+    private val askPost = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // Android 13+: notifications are off until allowed — a strong alarm needs its notification (the full-screen one)
+    private fun askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS) && !prefs.askedNotifications) {
+            prefs.askedNotifications = true
+            askPost.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); if (::web.isInitialized) web.saveState(outState) }
@@ -148,7 +176,25 @@ class MainActivity : AppCompatActivity() {
         /** process-gpt's frontend asks for a push token; empty until FCM is wired in. */
         @JavascriptInterface fun getFcmToken(): String = ""
         @JavascriptInterface fun openSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) } }
+
+        /** A strong alarm (one `alarm_strong` notice as JSON {id, title, text, url, level}) → "ring" | "ringing" | "answered" | "bad". */
+        @JavascriptInterface fun raiseAlarm(json: String?): String {
+            val alarm = Alarm.parse(json) ?: return "bad"
+            val d = AlarmService.raise(applicationContext, alarm)
+            // the page is in front: the alarm screen opens at once (from the background the full-screen notification opens it)
+            if (d == "ring" && isFront) runOnUiThread { startActivity(AlarmActivity.intent(this@MainActivity, alarm.id)) }
+            return d
+        }
+        /** The alarm ids answered here that the page has not sent to the server yet, as a JSON array — each handed over once. */
+        @JavascriptInterface fun takeAcked(): String = org.json.JSONArray(AlarmStore(applicationContext).takeUnsent()).toString()
+        /** What this phone allows for a strong alarm (the page's settings show it). */
+        @JavascriptInterface fun alarmSupport(): String = AlarmSetup.support(applicationContext).toString()
+        @JavascriptInterface fun openAlarmSettings() { runOnUiThread { startActivity(Intent(this@MainActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_ALARM, true)) } }
     }
+
+    @Volatile private var isFront = false
+    override fun onStart() { super.onStart(); isFront = true }
+    override fun onStop() { super.onStop(); isFront = false }
 
     private fun showError(text: String) {
         val dp = resources.displayMetrics.density
@@ -165,4 +211,4 @@ class MainActivity : AppCompatActivity() {
 }
 
 /** Version string without enabling the BuildConfig feature. */
-object BuildConfigLite { const val VERSION = "0.1.0" }
+object BuildConfigLite { const val VERSION = "0.2.0" }

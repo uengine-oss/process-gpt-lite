@@ -16,6 +16,9 @@
 // done | failed) in its row, which every server reads, with a heartbeat so a job a restart cut off shows as stopped.
 // A private repository is fetched with the person's own GitHub connection (the 「연결」 GitHub token in their vault — mcp/connectors/
 // saas.js), sent as a header only to that GitHub host, never written anywhere.
+// 「GitHub 와 동기화」 (origin.mode 'sync' — folders/gitSync.js, change openspec/changes/folder-github-source) starts here too: the same
+// address, the same job and state, but the branch's commit comes into the folder's own repository as it is (its real id, one deep) and
+// becomes main once looked at (and, when it carries what a snapshot would leave out, once the owner agreed).
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -31,8 +34,9 @@ import { L } from '../lang.js'
 import { getSecret } from '../vault.js'
 import { emit } from '../bus.js'
 import { reindex } from './indexer.js'
+import * as SYNC from './gitSync.js'
 
-const err = (status, message, code, extra = {}) => Object.assign(new Error(message), { status, ...(code ? { code } : {}), ...extra })
+export const err = (status, message, code, extra = {}) => Object.assign(new Error(message), { status, ...(code ? { code } : {}), ...extra })
 const MB = 1024 * 1024
 const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d)
 
@@ -68,7 +72,7 @@ export function standIn() {
   try { const u = new URL(v); return u.protocol === 'http:' && LOOPBACK.has(u.hostname) ? u.origin : null } catch { return null }
 }
 // where the git data and the API of a parsed address really are
-function transport(spec) {
+export function transport(spec) {
   const si = spec.host === GITHUB ? standIn() : null
   if (si) return { git: `${si}/${spec.owner}/${spec.repo}.git`, api: `${si}/api`, http: true }
   return { git: `https://${spec.host}/${spec.owner}/${spec.repo}.git`, api: spec.host === GITHUB ? 'https://api.github.com' : `https://${spec.host}/api/v3`, http: false }
@@ -134,7 +138,7 @@ export function parseRepoUrl(input, { hosts = allowedHosts() } = {}) {
 }
 
 // ---------- talking to GitHub ----------
-async function tokenOf(user, spec) {
+export async function tokenOf(user, spec) {
   if (spec.host !== GITHUB || !user?.id) return null
   if (TEST.tokenOf) return TEST.tokenOf(user)
   try {
@@ -143,9 +147,10 @@ async function tokenOf(user, spec) {
   } catch { return null }
 }
 
-// the repository API (optional: the description, the default branch, private or not, a size, the name after a rename). Missing (404/401)
-// → {missing}, anything else that is not an answer (rate limit, network) → {down} — the git side then says what is so.
-async function apiInfo(spec, t, token) {
+// the repository API (optional: the description, the default branch, private or not, a size, the name after a rename — and, asked with a
+// token, whether that token may push: canPush). Missing (404/401) → {missing}, anything else that is not an answer (rate limit, network)
+// → {down} — the git side then says what is so.
+export async function apiInfo(spec, t, token) {
   const url = `${t.api}/repos/${spec.owner}/${spec.repo}`
   const opts = { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'process-gpt-lite-folders', 'X-GitHub-Api-Version': '2022-11-28', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, redirect: 'manual' }
   let r
@@ -164,23 +169,23 @@ async function apiInfo(spec, t, token) {
   const [owner, repo] = String(j?.full_name || '').split('/')
   if (!OWNER.test(owner || '') || !REPO.test(repo || '')) return { down: true }
   return { owner, repo, description: String(j.description || '').replace(/\s+/g, ' ').trim().slice(0, 300), defaultBranch: typeof j.default_branch === 'string' ? j.default_branch : null,
-    private: !!j.private, sizeKb: Number(j.size) || 0, archived: !!j.archived }
+    private: !!j.private, sizeKb: Number(j.size) || 0, archived: !!j.archived, canPush: token && j.permissions ? !!j.permissions.push : null }
 }
 
 // git with none of the host's configuration (no credential helper, no URL rewriting, no proxy command), no prompt, and the person's
 // token — when there is one — as a header that git sends to this URL only (never in the URL, never in a file)
-function remoteEnv(token) {
+export function remoteEnv(token) {
   const env = { ...G.gitEnv(), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' }
   for (const k of ['GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH', 'GIT_SSH_COMMAND', 'GIT_PROXY_COMMAND', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT', 'GIT_EXEC_PATH']) delete env[k]
   if (token) Object.assign(env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}` })
   return env
 }
-const remoteArgs = (t) => ['-c', 'protocol.allow=never', '-c', `protocol.${t.http ? 'http' : 'https'}.allow=always`, '-c', 'http.followRedirects=false',
+export const remoteArgs = (t) => ['-c', 'protocol.allow=never', '-c', `protocol.${t.http ? 'http' : 'https'}.allow=always`, '-c', 'http.followRedirects=false',
   '-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', '-c', 'fetch.recurseSubmodules=false',
   '-c', 'submodule.recurse=false', '-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=60']
 
 // git, its stderr streamed (a fetch's progress), stopped at a time limit or when ctl.stop(why) is called
-function runGit(cwd, args, { env, timeoutMs, onErr, ctl = {} } = {}) {
+export function runGit(cwd, args, { env, timeoutMs, onErr, ctl = {} } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn('git', [...G.baseArgs(), ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = '', errText = '', stopped = null
@@ -192,15 +197,15 @@ function runGit(cwd, args, { env, timeoutMs, onErr, ctl = {} } = {}) {
     child.on('error', (e) => { clearTimeout(timer); reject(e) })
     child.on('close', (code) => {
       clearTimeout(timer)
-      if (stopped) return reject(Object.assign(new Error(`git ${args.find((a) => !a.startsWith('-') && !a.includes('='))} stopped: ${stopped}`), { stopped, stderr: errText }))
-      if (code) return reject(Object.assign(new Error(`git failed: ${errText.trim().slice(-300)}`), { exit: code, stderr: errText }))
+      if (stopped) return reject(Object.assign(new Error(`git ${args.find((a) => !a.startsWith('-') && !a.includes('='))} stopped: ${stopped}`), { stopped, stderr: errText, stdout: out }))
+      if (code) return reject(Object.assign(new Error(`git failed: ${errText.trim().slice(-300)}`), { exit: code, stderr: errText, stdout: out }))
       resolve(out)
     })
   })
 }
 
 // what a failed talk with the remote means for the person (git's own words go to the log only)
-function remoteFailure(e, token, what = 'probe') {
+export function remoteFailure(e, token, what = 'probe') {
   const s = String(e?.stderr || e?.message || '')
   if (e?.stopped === 'size') return err(413, L(`저장소가 너무 커요 — 받은 크기가 ${fmtBytes(LIMITS.maxBytes)}를 넘어 그만뒀어요.`, `The repository is too big — stopped after receiving more than ${fmtBytes(LIMITS.maxBytes)}.`), 'gh_too_big')
   if (e?.stopped === 'timeout') {
@@ -220,7 +225,7 @@ function remoteFailure(e, token, what = 'probe') {
 }
 
 // the branches and the default one: {branches: Map name → sha, head}
-async function lsRemote(t, token) {
+export async function lsRemote(t, token) {
   const out = await runGit(os.tmpdir(), [...remoteArgs(t), 'ls-remote', '--symref', t.git, 'HEAD', 'refs/heads/*'], { env: remoteEnv(token), timeoutMs: LIMITS.probeMs })
   const branches = new Map()
   let head = null
@@ -267,7 +272,9 @@ export async function probe(input, user) {
   }
   const { ref, ...rest } = spec
   return { ...rest, branch, defaultBranch: heads.head || meta.defaultBranch || branch, fromUrl: !!ref, sha: heads.branches.get(branch),
-    description: meta.description || '', private: meta.missing ? true : meta.down ? null : !!meta.private, sizeKb: meta.sizeKb || null, archived: !!meta.archived, auth: token ? 'user' : 'none' }
+    description: meta.description || '', private: meta.missing ? true : meta.down ? null : !!meta.private, sizeKb: meta.sizeKb || null, archived: !!meta.archived, auth: token ? 'user' : 'none',
+    // (whether this person's own connection may push to it — what 「새 폴더」 offers first: 「GitHub 와 동기화」 when it may)
+    canPush: meta.canPush ?? null, syncable: spec.host === GITHUB && SYNC.syncOn() }
 }
 
 // a folder name not taken yet: the repository's, then 「repo (owner)」, then 「repo 2」…
@@ -284,9 +291,9 @@ export async function peek(url, user) {
 }
 
 // ---------- the job ----------
-const RUNNING = new Set(['queued', 'fetching', 'checking', 'saving'])
-const now = () => new Date().toISOString()
-const newRun = () => crypto.randomBytes(6).toString('hex')
+export const RUNNING = new Set(['queued', 'fetching', 'checking', 'saving'])
+export const now = () => new Date().toISOString()
+export const newRun = () => crypto.randomBytes(6).toString('hex')
 // the import as a page shows it: a job without a heartbeat for a while (a restart cut it off) shows as failed, and may be run again
 export function originView(o, at = Date.now()) {
   if (!o) return null
@@ -298,10 +305,13 @@ export function originView(o, at = Date.now()) {
     error: stalled ? L('가져오다 멈췄어요(서버가 다시 시작됐을 수 있어요). 다시 해 주세요.', 'The import stopped (the server may have restarted). Please run it again.') : state === 'failed' ? o.error || null : null,
     needsToken: state === 'failed' && !stalled && !!o.needsToken, left: o.left || null, files: o.files ?? null, bytes: o.bytes ?? null, lfs: o.lfs || 0, unchanged: !!o.unchanged, imports: o.imports || 0,
     commitUrl: o.commit && o.web ? `${o.web}/commit/${o.commit}` : null, branchUrl: o.web && o.branch ? `${o.web}/tree/${o.branch.split('/').map(encodeURIComponent).join('/')}` : null,
+    // 「GitHub 와 동기화」 (folders/gitSync.js): the mode, who registered it (whose GitHub connection it uses), what was found before it
+    // went in and who agreed, the last pull and push — the counts (올릴 것 · 받을 것) are added by gitSync.statusOf
+    mode: o.mode === 'sync' ? 'sync' : 'snapshot', ...(o.mode === 'sync' ? SYNC.viewOf(o, at) : {}),
   }
 }
 // one write of the import's state, only while this run is the folder's run (a newer run, or the folder in the trash, ends this one)
-async function setOrigin(folderId, run, patch) {
+export async function setOrigin(folderId, run, patch) {
   const [row] = await q(`update pro_folders set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{origin}', coalesce(settings->'origin', '{}'::jsonb) || $3::jsonb)
                          where id=$1 and settings->'origin'->>'run' = $2 and ${S.notTrashed('pro_folders')} returning settings->'origin' as origin`,
   [folderId, run, JSON.stringify({ ...patch, beat: now() })])
@@ -311,16 +321,16 @@ async function setOrigin(folderId, run, patch) {
 // at most LIMITS.parallel fetches at a time on this server: the others wait their turn (queued, with a heartbeat)
 let active = 0
 const waiting = []
-async function slot(beat) {
+export async function slot(beat) {
   if (active < LIMITS.parallel) { active++; return }
   const t = setInterval(() => { beat().catch(() => {}) }, 15000)
   try { await new Promise((res) => waiting.push(res)) } finally { clearInterval(t) }
 }
-function release() { const next = waiting.shift(); if (next) next(); else active = Math.max(0, active - 1) }
+export function release() { const next = waiting.shift(); if (next) next(); else active = Math.max(0, active - 1) }
 
 const UNIT = { bytes: 1, KiB: 1024, MiB: MB, GiB: 1024 * MB }
 // the bytes under a folder (the staging repository's objects)
-async function dirBytes(dir) {
+export async function dirBytes(dir) {
   let n = 0
   for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
     const p = path.join(dir, e.name)
@@ -458,7 +468,7 @@ const jobs = new Map()   // run → promise (tests wait on it)
 export const settled = (run) => jobs.get(run) || Promise.resolve()
 
 // one run: wait for a turn, fetch, look, land, index. Every step writes the state; a newer run or the trash ends this one quietly.
-function launch(folderId, user, run) {
+export function launch(folderId, user, run) {
   const p = job(folderId, user, run).catch((e) => console.warn('[folders/github] job', e.message)).finally(() => jobs.delete(run))
   jobs.set(run, p)
   return p
@@ -474,6 +484,8 @@ async function job(folderId, user, run) {
     const o = folder?.settings?.origin
     if (!o || o.run !== run) return
     const spec = { host: o.host, owner: o.owner, repo: o.repo, full: o.full, web: o.web }
+    // 「GitHub 와 동기화」: the commit as it is, into the folder's own repository (folders/gitSync.js) — with the registrant's connection
+    if (o.mode === 'sync') return await SYNC.registerJob(folder, o, set)
     const token = await tokenOf(user, spec)
     await set({ state: 'fetching', progress: { phase: 'remote', pct: 0, bytes: 0 } })
     sweep().catch(() => {})
@@ -513,13 +525,17 @@ async function job(folderId, user, run) {
 
 // 「가져오기」: the address probed again (nothing the page said is trusted), the folder made at once — empty, its state queued — and the
 // fetch started behind it. → the folder row (its settings.origin)
-export async function startImport(user, { url, name, description } = {}) {
+export async function startImport(user, { url, name, description, mode } = {}) {
+  const sync = mode === 'sync'
+  if (sync && !SYNC.syncOn()) throw err(403, L('이 서버에서는 GitHub 와 동기화하는 폴더를 만들 수 없어요. 「한 번 가져오기」로 만들어 주세요.', "Folders synced with GitHub can't be made on this server. Use “Import once”."), 'gh_sync_off')
   const info = await probe(String(url ?? ''), user)
+  if (sync && info.host !== GITHUB) throw err(400, L('GitHub(github.com) 저장소만 동기화할 수 있어요. 이 저장소는 「한 번 가져오기」로 만들어 주세요.', 'Only GitHub (github.com) repositories can be synced. Use “Import once” for this one.'), 'gh_sync_host')
   const nm = String(name || '').trim() || await freeName(info)
   const desc = String(description ?? '').trim() ? String(description).trim().slice(0, 300) : info.description
   const run = newRun()
   const origin = { kind: 'github', host: info.host, owner: info.owner, repo: info.repo, full: info.full, web: info.web, branch: info.branch, default_branch: info.defaultBranch,
-    private: info.private, by: String(user.id), by_name: user.name || null, created_at: now(), state: 'queued', run, beat: now(), progress: null, commit: null, error: null }
+    private: info.private, by: String(user.id), by_name: user.name || null, created_at: now(), state: 'queued', run, beat: now(), progress: null, commit: null, error: null,
+    ...(sync ? { mode: 'sync' } : {}) }
   const folder = await S.createFolder(user, { name: nm, description: desc, origin })
   launch(folder.id, user, run)
   return folder
@@ -531,11 +547,18 @@ export async function pull(folder, user) {
   const o = folder.settings?.origin
   if (!o) throw err(400, L('GitHub 에서 가져온 폴더가 아니에요.', "This folder wasn't taken from GitHub."), 'gh_not_imported')
   if (originView(o).running) throw err(409, L('지금 가져오는 중이에요. 끝나면 다시 해 주세요.', "It's being taken now. Please try again once it's done."), 'gh_busy')
+  // 「GitHub 와 동기화」: 「GitHub 에서 받기」 (fast-forward only — folders/gitSync.js); a registration that failed before anything went in
+  // runs again below like a failed import
+  if (o.mode === 'sync') {
+    if (o.state === 'review') throw err(409, L('소유자가 등록을 확인하기를 기다리고 있어요.', 'Waiting for the owner to confirm the registration.'), 'gh_review')
+    if (o.commit) return SYNC.pull(folder, user)
+  }
   const head = await G.head(folder.repo_path, 'refs/heads/main')
   if (head !== o.local) {
     throw err(409, L('이 폴더에서 바뀐 것이 있어 GitHub 의 새 판을 바로 받을 수 없어요 — 「다시 받기」는 가져온 뒤 이 폴더를 고치지 않았을 때만 해요.', "This folder has changed, so GitHub's newer version can't be taken as is — taking it again only works while the folder is unchanged since the import."), 'gh_diverged')
   }
-  const info = await probe({ host: o.host, owner: o.owner, repo: o.repo, full: o.full, web: o.web, ref: o.branch }, user)
+  // (a sync folder's registration, run again: with the registrant's connection, as it always fetches)
+  const info = await probe({ host: o.host, owner: o.owner, repo: o.repo, full: o.full, web: o.web, ref: o.branch }, o.mode === 'sync' ? { id: o.by } : user)
   if (info.branch !== o.branch) throw err(400, L(`브랜치 ‘${o.branch}’가 GitHub 에 없어요.`, `The branch ‘${o.branch}’ is no longer on GitHub.`), 'gh_no_branch')
   if (o.state === 'done' && o.commit && info.sha === o.commit) return { upToDate: true, commit: o.commit }
   const run = newRun()

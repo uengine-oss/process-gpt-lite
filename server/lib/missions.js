@@ -25,6 +25,7 @@ import { L, isEn, locale, asUser, langInstruction } from './lang.js'
 import { withTenant } from './tenant.js'
 import { sendsToTelegram } from './scheduleIntent.js'
 import { marketHint } from './marketHint.js'
+import { alarmOf, NOTICE_TYPE } from './alarms.js'
 import { scheduleConversation, scheduleAgentConversation, aside, pinOf, listOwn } from './ownConversations.js'
 
 const PGPT = PGPT_ROOT
@@ -258,9 +259,13 @@ async function runPromptSchedule(s, run, { threadId: asked, manual = false } = {
     ...(own ? { pin: { ...pinOf(own), agent: agentConv }, background: true } : {}) })
   // listed in the chat's 대화 once it has something to show (a run that found nothing new posts nothing and does not move it up)
   if (own && msg) await listOwn(s.user_id, own, s.prompt, msg.content?.text).catch((e) => console.warn('[mission] list', e.message))
-  if (reminder && msg && !manual) await notifyUser(s.user_id, { type: 'mission', title: s.name, text: String(msg.content?.text || '').slice(0, 300), url: own ? chatUrl(own) : `/pro/threads/${threadId}` })
   const body = String(msg?.content?.text || '')
   const out = msg ? outcomeOf(body) : { ok: true, summary: L('변동 없음', 'No change') }
+  const url = own ? chatUrl(own) : `/pro/threads/${threadId}`
+  // a strong alarm (lib/alarms.js): a run that has something to say — a reminder or a watch that found a change — rings until it is
+  // received (its notice is 'alarm_strong' instead of the plain one); a test run from the page never rings
+  if (alarmOf(s) === 'strong' && msg && out.ok && !manual) await notifyUser(s.user_id, { type: NOTICE_TYPE, title: s.name, text: body.slice(0, 300), url })
+  else if (reminder && msg && !manual) await notifyUser(s.user_id, { type: 'mission', title: s.name, text: body.slice(0, 300), url })
   // the answer is already in the chat: a failure is announced by the caller, not repeated here
   // the same answer to Telegram when the task is marked for it (only a run that had something to say)
   const telegram = msg && out.ok ? await deliverTelegram(s, body, threadId, aside(own)) : null

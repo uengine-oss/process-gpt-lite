@@ -1,0 +1,6 @@
+{
+  "strongMin": 0.7,
+  "askMin": 0.6,
+  "timeoutMs": 8000,
+  "textChars": 600
+}

@@ -22,6 +22,7 @@ import * as PM from './lib/projectMembers.js'
 import { answerRoutes } from './routes/answers.js'
 // 대화를 프로젝트로 옮기기(lib/conversationMove.js): GET · POST /conversations/:cid/move, …/move/undo, …/move/offer, …/place
 import { conversationMoveRoutes } from './routes/conversationMove.js'
+import { roomTrashRoutes } from './routes/roomTrash.js'
 import { placeOf as movedPlaceOf } from './lib/conversationMove.js'
 import { searchMessages } from './lib/search.js'
 import { ruleOf, removeRule, settleRuleConfirm } from './lib/roomRules.js'
@@ -56,6 +57,7 @@ import { gitAccess } from './lib/localAgents/devices.js'
 import { threadFolderRoutes } from './routes/threadFolders.js'
 import { ssoInfo, refreshSso } from './lib/sso.js'
 import * as webpush from './lib/webpush.js'
+import * as alarms from './lib/alarms.js'
 import * as TF from './lib/folders/threadFolders.js'
 import * as PT from './lib/projectTopics.js'
 import { panelAppRoutes } from './routes/panelApps.js'
@@ -489,6 +491,12 @@ app.post('/api/push/test', auth, async (req, res) => {
     title: L('시험 알림이에요', 'This is a test notification'), body: L('이 알림이 보이면 휴대폰 알림이 켜진 거예요', 'If you can see this, notifications are on.') })
   res.json({ devices })
 })
+// 「강력 알람 시험」 (설정, in the Android app): one strong alarm for me now — the app raises it when Home's notices are loaded and its
+// 「받음」 dismisses it (src/androidAlarm.js). Three a minute for one person, like 「시험 알림 보내기」
+app.post('/api/alarms/test', auth, async (req, res) => {
+  if (!(await alarms.testSlot(req.user.id))) return res.status(429).json({ error: L('강력 알람 시험은 1분에 세 번까지 할 수 있어요. 잠시 뒤에 다시 눌러 주세요.', 'Up to three strong alarm tests a minute. Try again in a moment.') })
+  res.json({ ok: true, id: await alarms.sendTest(req.user.id) })
+})
 // A button on a phone's notification of the AI waiting on the person (public/sw.js → lib/askPerson.js act). No sign-in: the push carried
 // a token for this one notice, signed by this server, bound to the person, the card and the answers it may give, used once, 24 hours.
 // The card must still wait (a browser task's pick-one card: lib/browser.js answerCard). A chat question is never answered here: its options
@@ -727,6 +735,8 @@ app.use('/api', projectMemberRoutes(auth))
 // 답을 공유 · 대화를 프로젝트로(lib/answerShare.js · lib/chatProject.js): GET · POST /messages/:id/share/…, POST /messages/:id/project-offer, POST /project-offers/:id/make · decline
 app.use('/api', answerRoutes(auth))
 app.use('/api', conversationMoveRoutes(auth))
+// 프로젝트 · 대화 지우기 — 휴지통(lib/roomTrash.js): POST /threads/:id/trash · restore, DELETE /threads/:id, POST /conversations/:cid/trash · restore, DELETE /conversations/:cid, GET /trash
+app.use('/api', roomTrashRoutes(auth))
 app.delete('/api/threads/:id/rule', auth, async (req, res) => res.json(await removeRule(req.user.id, req.params.id)))
 // 「규칙을 바꿀까요?」 card (a room that has a rule, words judged to set a new one): 「바꾸기」 (choice replace) makes that card hold the new
 // rule; 「이번 작업에만 적용」 (once) keeps the rule and gives the words to the browser task here (lib/agent.js onceTurn)
@@ -761,7 +771,10 @@ app.post('/api/threads/:id/note/apply', auth, async (req, res) => {
   // (the document open in the page's editor now, else the one open when the words were said — both read as the page's: lib/craftLive.js)
   const now = openDocOf(req.body?.openDoc)
   const openDoc = now ? req.body.openDoc : got.doc ? { app: 'ieumoffice', ...got.doc } : null
-  runTurn({ user: req.user, session: req.session, threadId, text: got.said, again: true, fresh: true, ...(openDoc ? { openDoc } : {}) })
+  // (the press, said to the agent as a fact with the words: the principle is in — apply it now, do not add it again; 2026-12-06 — the agent
+  // judges principles itself now, lib/projectPrinciple.js)
+  const { applyNote } = await import('./lib/projectPrinciple.js')
+  runTurn({ user: req.user, session: req.session, threadId, text: got.said, again: true, fresh: true, applying: chipId, context: applyNote(), ...(openDoc ? { openDoc } : {}) })
     .catch((e) => { console.warn('[project-plan] apply turn', e.message); PN.releaseApply(req.user.id, threadId, chipId).catch(() => {}) })
   res.json({ ok: true, chip: got.chip })
 })
@@ -811,6 +824,8 @@ app.post('/api/threads/:id/messages', auth, async (req, res) => {
   try { return await postMessage(req, res, t, clientId) } finally { if (clientId) SO.release(t.id, clientId) }
 })
 async function postMessage(req, res, t, clientId) {
+  // a project in the trash (lib/roomTrash.js): nothing more is asked in it until it is brought back
+  if (t.kind === 'project_trash') return res.status(409).json({ error: L('휴지통에 있는 프로젝트예요. 되돌린 뒤에 이어서 질문해 주세요.', 'This project is in the trash. Restore it to go on.'), code: 'trashed' })
   // a page still open on a conversation of the chat that has since moved into a project (lib/conversationMove.js): not answered here —
   // the chat would have it again; the page goes there (409 moved, with where)
   if (t.kind === 'chat' && req.body?.conversation?.id) {
@@ -1199,6 +1214,16 @@ app.post('/api/missions/:id/pause', auth, async (req, res) => {
   const [s] = await q('update pro_schedules set paused=$2 where id=$1 returning paused', [req.params.id, !!req.body.paused])
   ontoTimer(req.params.id)
   res.json(s)
+})
+// a routine's alarm level (lib/alarms.js): 'strong' rings on the Android app until 「받음」, 'normal' is the usual notice — the chat's
+// 「강력 알람으로」 · 「보통 알림으로」 (components/Message.vue); nothing is posted to the chat
+app.post('/api/schedules/:id/alarm', auth, async (req, res) => {
+  const level = req.body?.level
+  if (!alarms.LEVELS.includes(level)) return res.status(400).json({ error: 'level must be strong or normal' })
+  if (!(await ownSchedule(req))) return res.status(404).end()
+  const set = await alarms.setAlarm(req.user.id, req.params.id, level)
+  if (!set) return res.status(404).end()
+  res.json({ ok: true, level: set })
 })
 
 // whether this company's process steps name the run in their output's media (run_id compared as text, whatever its JSON

@@ -5,6 +5,8 @@
 //   ① 녹화 문장: 사실(열린 문서 · 결과물) 없이 / 있을 때 — 방 판정
 //   ② 녹화 문장(문서 열림 · 닫힘), 앞으로 지킬 것만인 문장 셋 — 지금 할 일 판정
 //   ③ 11-25 세부 지시: 결과물이 있어도 계획에 넣기 그대로인가
+// (2026-12-06 rules-only-when-meant: 지금 할 일 판정(readNow)은 없어졌다 — ② 는 건너뛴다. 원칙에 넣을지는 일하는 에이전트가 도구로 판단하고,
+//  그 실제 모델 확인은 rules-only-when-meant.live.mjs)
 const R = await import('../lib/roomRules.js')
 const N = Math.max(1, Number(process.argv[2]) || 3)
 const NOW = Date.now()
@@ -36,7 +38,7 @@ for (const [name, a] of room) {
   for (let i = 0; i < N; i++) { const r = await R.readRoom(a); lines.push(`room ${r.pick} ${JSON.stringify(r2(r.probabilities))} via ${r.via} ${r.ms}ms${r.error ? ` (${r.error})` : ''}`) }
   console.log(`${name}\n  ${lines.join('\n  ')}`)
 }
-for (const [name, a] of now) {
+for (const [name, a] of R.readNow ? now : []) {
   const lines = []
   for (let i = 0; i < N; i++) { const r = await R.readNow(a); lines.push(`now ${r.pick} ${JSON.stringify(r2(r.probabilities))} via ${r.via} ${r.ms}ms${r.error ? ` (${r.error})` : ''}`) }
   console.log(`${name}\n  ${lines.join('\n  ')}`)
