@@ -125,7 +125,7 @@ export const PENDING_MS = () => Math.max(60_000, Number(process.env.PRO_BROWSER_
 // knows of. 2026-11-29 production: Lite runs as one pod that is replaced on every image update (strategy Recreate: 14:17 · 14:18 · 14:22
 // KST that afternoon), and the agent service goes on with a run after Lite's stream is gone (its run outlives the request), so a browser
 // task the run asked for after a restart found no turn here and only read — in a room where the person had just asked for it in words.
-// Only a thread of this person's, and the newest message of theirs there that is tagged with that conversation (a project's sub-topic —
+// Only a message this person wrote (in a project shared with others the line's writer — content.by — else the room's owner), the newest of theirs there that is tagged with that conversation (a project's sub-topic —
 // lib/projectTopics.js tagMessage — or a message sent inside one) and that reached the agent — one still waiting its place (queued) or
 // dropped when Lite started again never did, so a run left over from an earlier request is never taken to answer it. That message counts
 // only when Lite marked it as the person's own typed words (content.typed — lib/agent.js: not one Lite composed — a teammate's words, a
@@ -138,7 +138,7 @@ export async function pendingRequest(userId, threadId, conv, { within = PENDING_
   if (!userId || !threadId || !conv) return { why: 'no conversation' }
   const [m] = await q(`select m.id, m.content, m.created_at > now() - ($3::float8 * interval '1 millisecond') as recent from pro_messages m
                         join pro_threads t on t.id=m.thread_id
-                        where m.thread_id=$1 and t.user_id::text=$4 and m.role='user' and m.kind='text'
+                        where m.thread_id=$1 and coalesce(m.content->'by'->>'id', t.user_id::text)=$4 and m.role='user' and m.kind='text'
                           and (m.content->>'conv'=$2 or m.content->'context'->>'conversationId'=$2)
                           and not (m.content ? 'queued') and not (m.content ? 'dropped')
                         order by m.created_at desc limit 1`, [threadId, String(conv), within, String(userId)])
@@ -666,10 +666,11 @@ export async function apiToolsFor(userId, { sk = null, startUrl = '' } = {}, { s
 
 // Whether the person gave this file in their own chat: a message of theirs in this thread holds its id (what they typed, a file they attached),
 // or one of their messages there carries material they pointed at (a mail chip, a dragged file — its links are theirs too). → boolean
+// (a message of theirs: in a project shared with others, the line's writer — content.by — else the room's owner, as lib/followups.js reads it)
 export async function personGave(userId, threadId, file, { query = q } = {}) {
   if (!threadId || !file) return false
   const [r] = await query(`select 1 from pro_messages m join pro_threads t on t.id=m.thread_id
-                            where m.thread_id=$1 and t.user_id::text=$2 and m.role='user'
+                            where m.thread_id=$1 and coalesce(m.content->'by'->>'id', t.user_id::text)=$2 and m.role='user'
                               and (position($3 in m.content::text) > 0 or jsonb_array_length(coalesce(m.content->'refs', '[]'::jsonb)) > 0)
                             limit 1`, [threadId, String(userId), String(file)])
   return !!r

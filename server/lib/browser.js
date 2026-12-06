@@ -16,7 +16,7 @@ import crypto from 'node:crypto'
 import { chat } from './llm.js'
 import { emit } from './bus.js'
 import { candidates, useItem, putItem, setStatus, audit, normSite, ownerDomain } from './vault.js'
-import { addMessage as addRow, updateMessage as updateRow, setThreadStatus as setThreadRow } from './store.js'
+import { addMessage as addRow, updateMessage as updateRow, setThreadStatus as setThreadRow, privateRoomOf } from './store.js'
 import { q, qQuick, admin } from './supa.js'
 import { decide, sure } from './decide.js'
 import { config } from '../config.js'
@@ -114,15 +114,106 @@ export const _dropLane = (ln) => releaseLane(ln.session, ln)
 // (tests: the card's picture of a lane — server/test/browserTabShot.test.js)
 export const _pushFrame = (userId, ln) => pushFrame(userId, ln)
 export const _frameHook = (userId, d, data, url) => hooksFor(userId, sessionRec(userId)).frame(d, data, url)
-const addMessage = (userId, threadId, role, kind, content) => (threadId ? addRow(userId, threadId, role, kind, content) : Promise.resolve(null))
+// ---- a room the person can no longer reach (a project shared with them that they left or were taken out of, on this server or another —
+// lib/projectMembers.js): their task writes nothing more there — no new line, no change to its cards — and its tasks there stop. What is
+// known is used at once (so the writes go out in the order they were made) and read again behind it every REACH_MS; the first time, the
+// writes wait for it in order. A read that fails keeps what was known (nothing known: not reached) and stops nothing.
+const REACH_MS = 5000
+const reachSeen = new Map() // `${userId} ${threadId}` → {ok, at} | {pending}
+async function readReach(userId, threadId, k, was = null) {
+  const started = Date.now()
+  let ok
+  try { ok = !!(await (await import('./projectMembers.js')).projectFor(userId, threadId)) } catch (e) {
+    console.warn('[browser] room not read', e.message)
+    reachSeen.set(k, { ok: !!was?.ok, at: Date.now() })
+    return !!was?.ok
+  }
+  // (a read begun before this server took the person out — leftRoomNow — does not open the room again)
+  const now = reachSeen.get(k)
+  if (now?.gone && now.gone >= started) return false
+  reachSeen.set(k, { ok, at: Date.now() })
+  while (reachSeen.size > 2000) reachSeen.delete(reachSeen.keys().next().value)
+  if (!ok) leftRoom(userId, threadId)
+  return ok
+}
+// → true | false | a promise of one (the first time)
+function reachNow(userId, threadId) {
+  const k = `${userId} ${threadId}`
+  const r = reachSeen.get(k)
+  if (r?.pending) return r.pending
+  if (r) {
+    if (Date.now() - r.at >= REACH_MS && !r.again) { r.again = true; readReach(userId, threadId, k, r).catch(() => {}) }
+    return r.ok
+  }
+  const pending = readReach(userId, threadId, k)
+  reachSeen.set(k, { pending })
+  return pending
+}
+const whenReached = (userId, threadId, go) => {
+  const ok = reachNow(userId, threadId)
+  return ok instanceof Promise ? ok.then((y) => (y ? go() : null)) : ok ? go() : Promise.resolve(null)
+}
+// (once per while: the person's tasks in that room stop — cancelIn, whose own writes are refused here too)
+const leaving = new Map()
+function leftRoom(userId, threadId) {
+  const k = `${userId} ${threadId}`
+  if (Date.now() - (leaving.get(k) || 0) < REACH_MS) return
+  leaving.set(k, Date.now())
+  while (leaving.size > 500) leaving.delete(leaving.keys().next().value)
+  console.warn(`[browser] out of the room: nothing more written there, its tasks stop thread=${String(threadId).slice(0, 8)} user=${String(userId).slice(0, 8)}`)
+  try { cancelIn(userId, threadId) } catch (e) { console.warn('[browser] stop in a room left', e.message) }
+}
+// The person is out of that room now — they left or were taken out, on this server (lib/projectMembers.js): from this moment nothing of
+// theirs is written there (not even the cancelled tasks' last change to their cards), and their tasks there stop → how many stopped
+export function leftRoomNow(userId, threadId) {
+  if (!userId || !threadId) return 0
+  const at = Date.now()
+  reachSeen.set(`${userId} ${threadId}`, { ok: false, at, gone: at })
+  leaving.set(`${userId} ${threadId}`, at)
+  return cancelIn(userId, threadId)
+}
+// the room of a card this server wrote (or read once — a resumed task's) → its id | null | a promise of one (being read)
+const cardRooms = new Map()
+function keepRoom(id, threadId) {
+  if (!id) return
+  cardRooms.set(String(id), threadId ? String(threadId) : null)
+  while (cardRooms.size > 5000) cardRooms.delete(cardRooms.keys().next().value)
+}
+function roomNow(id) {
+  const key = String(id || '')
+  if (cardRooms.has(key)) return cardRooms.get(key)
+  const p = (/^[0-9a-f-]{36}$/i.test(key) ? q('select thread_id::text as t from pro_messages where id=$1::uuid', [key]) : Promise.resolve([]))
+    .then(([r] = []) => r?.t || null, () => null)
+    .then((t) => { keepRoom(key, t); return t })
+  cardRooms.set(key, p)
+  return p
+}
+const addMessage = (userId, threadId, role, kind, content) => (!threadId ? Promise.resolve(null)
+  : whenReached(userId, threadId, async () => { const m = await addRow(userId, threadId, role, kind, content); if (m?.id) keepRoom(m.id, threadId); return m }))
+// a card of the person's own that is theirs alone — a login or card the vault kept, a file a site gave, a question for a sign-in, a saved
+// login, a payment or a file of theirs: in a room someone else owns (a project shared with them) it goes to their own chat instead, never
+// where the others are (lib/store.js privateRoomOf — as a page their task printed, pagePdf)
+const addOwn = (userId, threadId, role, kind, content) => (!threadId ? Promise.resolve(null)
+  : whenReached(userId, threadId, async () => {
+    const into = await privateRoomOf(userId, threadId)
+    const m = into ? await addRow(userId, into, role, kind, content) : null
+    if (m?.id) keepRoom(m.id, into)
+    return m
+  }))
+// (tests: the writes a task makes, and what this server knows of rooms forgotten — server/test/projectMembers.integration.test.js)
+export const _writes = { addMessage: (...a) => addMessage(...a), addOwn: (...a) => addOwn(...a), updateMessage: (...a) => updateMessage(...a),
+  forget: () => { reachSeen.clear(); cardRooms.clear(); leaving.clear() } }
 function updateMessage(userId, id, content) {
   const c = loose.get(String(id || ''))
   if (!c) {
     const key = String(id || '')
     // (a card this server no longer holds — cut off, or taken by another server's 「다시 하기」: its task here writes nothing more to it)
     if (lost.has(key)) return Promise.resolve(null)
-    if (holding.has(key)) return updateHeld(userId, key, content)
-    return updateRow(userId, id, content)
+    const write = () => (lost.has(key) ? Promise.resolve(null) : holding.has(key) ? updateHeld(userId, key, content) : updateRow(userId, id, content))
+    // (nor to a card in a room the person can no longer reach)
+    const go = (room) => (room ? whenReached(userId, room, write) : write())
+    const room = roomNow(key)
+    return room instanceof Promise ? room.then(go) : go(room)
   }
   Object.assign(c.content, noShot(content))
   if (OVER.has(c.content.state) && !c.endedAt) c.endedAt = Date.now()
@@ -165,7 +256,9 @@ function lose(id, why = '') {
     cancel(s.userId, key)
   }
 }
-const setThreadStatus = (userId, threadId, status) => (threadId ? setThreadRow(userId, threadId, status) : Promise.resolve())
+// (a room the person can no longer reach is not told it works — reachNow; clearing it always goes)
+const setThreadStatus = (userId, threadId, status) => (!threadId ? Promise.resolve() : status == null ? setThreadRow(userId, threadId, status)
+  : whenReached(userId, threadId, () => setThreadRow(userId, threadId, status)))
 
 // The newest picture of each task's screen, by its card id (the last few dozen tasks, this server's memory only): what the task's own
 // address shows (routes/agentBrowser.js). The person's Lite screens get it live only for a task that has a chat there.
@@ -300,7 +393,8 @@ async function keepDownloadFor(userId, task, file) {
     const saved = await saveAttachment({ id: userId }, name, type, data)
     // (which task brought it back, and how — a file that turns up late under a wrong answer is otherwise a stranger: 「이건 아마 다른 걸 거야」)
     const fromTask = { title: String(task.title || '').slice(0, 80), by: byPerson ? 'person' : 'agent' }
-    await postFor(task, 'file', { name: saved.name, url: saved.url, size: saved.size, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}), taskId: task.id, fromTask })
+    // (the person's own: in a project someone else owns, their own chat — addOwn)
+    await postFor(task, 'file', { name: saved.name, url: saved.url, size: saved.size, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}), taskId: task.id, fromTask }, addOwn)
     ;(task.downloads ||= []).push(saved.name)
     // (every file the task kept, for its result: an agent that asked for the task reads it from there — mcp/connectors/browser.js)
     ;(task.kept ||= []).push({ name: saved.name, url: saved.url, ...(type ? { type } : {}), ...(saved.path ? { path: saved.path } : {}) })
@@ -618,7 +712,11 @@ async function onCapture(userId, s, ln, p) {
   const content = { kind: p.kind, site, mode: 'capture', itemId: item.id, label: item.label, taskId: ln?.task?.id, state: 'pending' }
   const prev = s.captures.get(item.id)
   if (prev) await updateMessage(userId, prev, content)
-  else s.captures.set(item.id, (await addMessage(userId, threadId, 'agent', 'vault', ln?.task?.context ? { ...content, context: ln.task.context } : content)).id)
+  else {
+    // (what the vault kept — a site's login, a card's last digits — is the person's alone: never in a room someone else owns — addOwn)
+    const m = await addOwn(userId, threadId, 'agent', 'vault', ln?.task?.context ? { ...content, context: ln.task.context } : content)
+    if (m) s.captures.set(item.id, m.id)
+  }
 }
 
 // Who never opens the network of the PC the task runs on (localhost, 10/8, 192.168/16, intranet names): a task nobody watches, one that
@@ -1628,6 +1726,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     ...(byAgent ? { byAgent: true, sites, ...((ownWords) => (Array.isArray(ownWords) ? { said: ownWords.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}))(Array.isArray(saidOwn) ? saidOwn : said), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && !unattended ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}), ...(unattended ? { readOnly: true, ...(readOnlyWhy ? { readOnlyWhy: String(readOnlyWhy).slice(0, 200) } : {}) } : {}) } : {}) }
   // (held: this server holds it — lib/browserLease.js; written again at once on the database's clock, and every beat while it is under way)
   const card = resume ? { id: resume } : noChat ? looseCardFor({ ...content, noChat: true }) : await addMessage(userId, threadId, 'agent', 'task', { ...content, held: heldNow() })
+  // (no card: a room the person can no longer reach — whenReached — so no task there either)
+  if (!card) throw new Error('the task card was not written: not a room of this person\'s')
   // (this run holds the card: its writes are made only while the card is still this server's — updateMessage)
   const holder = {}
   // (its old last screen goes — the live view shows this run's — and what a restart cut it off at is told to the agent once: earlierNote)
@@ -4052,7 +4152,10 @@ export async function uploadAllowed(s, task, f, signal, { ask = judge, wait = wa
 // It is kept private (2026-11-25 review): in the private bucket (lib/privateStore.js), its card has no address — opening it signs one
 // for a moment (lib/fileCards.js openFileCard) — and it goes to another site only as uploadAllowed says.
 export const pdfKey = (userId, id = crypto.randomUUID()) => `browser/${P.seg(config.tenantId)}/${String(userId).toLowerCase()}/${id}/page.pdf`
-export async function pagePdf(d, task, name, { keep = (key, buf) => P.put(key, buf, 'application/pdf'), post = addMessage } = {}) {
+// (the card is the person's own — a private copy: in a room someone else owns, a project shared with them, it goes to their own main chat —
+// lib/store.js privateRoomOf)
+const postPrivate = (userId, threadId, ...rest) => addOwn(userId, threadId, ...rest)
+export async function pagePdf(d, task, name, { keep = (key, buf) => P.put(key, buf, 'application/pdf'), post = postPrivate } = {}) {
   if (typeof d?.pdf !== 'function') return "error: this browser (the one on the person's PC) cannot save a page as PDF; use another way, or ask the person"
   const data = await d.pdf()
   if (!data?.length) return 'error: the page could not be printed as PDF within the time; look at the page again'
@@ -4223,7 +4326,10 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   // the card asks the person: not a stall the watchdog should report
   task.dog?.hold()
   // the card goes up first, so whoever sees "needs input" also finds what to answer
-  const posted = message ? await postFor(task, message[0], { ...message[1], taskId: task.id, state: 'pending' }) : null
+  // (a question about the person's own — a sign-in, a saved login, card or code, a payment or another approval, their files: their own chat
+  // when the room is someone else's, a project shared with them — addOwn; any other question stays with the task)
+  const own = !!task.asking?.locked || !!task.asking?.files
+  const posted = message ? await postFor(task, message[0], { ...message[1], taskId: task.id, state: 'pending' }, own ? addOwn : addMessage) : null
   if (posted && task.asking) task.asking.card = posted.id
   const askedAt = Date.now()
   const locked = !!task.asking?.locked
@@ -4783,6 +4889,7 @@ export async function connectGoogle({ userId, threadId, url, cookie, ours = () =
     // (held by this server like a task's — lib/browserLease.js: said every beat, cut off when this server is gone)
     card = await addMessage(userId, threadId, 'agent', 'task', { title, goal: title, steps: steps.map((t) => ({ text: t, done: false })), state: 'running', url, connect: 'google', held: heldNow() })
   } catch (e) { releaseLane(s, ln); throw e }
+  if (!card) { releaseLane(s, ln); throw new Error('the task card was not written: not a room of this person\'s') }
   const holder = {}
   holdCard(card.id, holder)
   await hold(card.id).catch(() => {})

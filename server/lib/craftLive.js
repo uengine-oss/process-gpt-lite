@@ -61,7 +61,32 @@ export function openDocOf(x) {
   // apart from another of the same name — lib/routeContexts.js docLinkOf)
   const msgId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(x.msgId || '')) ? String(x.msgId) : null
   const url = /^https?:\/\//.test(String(x.url || '')) ? String(x.url).split(/[?#]/)[0].slice(0, 500) : null
-  return file ? { app: 'ieumoffice', title: LIVE_APPS.ieumoffice.title, file, editor: OFFICE_KIND[x.editor] ? x.editor : null, fromPage: true, ...(msgId ? { msgId } : {}), ...(url ? { url } : {}) } : null
+  // (which opening of it the page has — the office host lists it with the live session: the same file open on a PC and a phone is two)
+  const opening = /^[\w-]{1,80}$/.test(String(x.opening || '')) ? String(x.opening) : null
+  return file ? { app: 'ieumoffice', title: LIVE_APPS.ieumoffice.title, file, editor: OFFICE_KIND[x.editor] ? x.editor : null, fromPage: true, ...(msgId ? { msgId } : {}), ...(url ? { url } : {}), ...(opening ? { opening } : {}) } : null
+}
+
+// The editors the agent edits in place, in front of the person (office-host's live sessions — office_live_*): 워드, 엑셀, 한글 and, since
+// 2026-12-05, 마크다운 (a .md in the rich view; a .txt opens as plain text there, with no live session). Kept the same as the page's
+// (src/editorKinds.js LIVE_EDIT — server/test/openDocLive.test.js checks both). The others get a new version of the file instead.
+export const LIVE_EDIT = new Set(['docs', 'sheets', 'hwp', 'markdown'])
+/** whether the agent edits this open document in place */
+export function liveEditable(open) {
+  if (!open || open.app !== 'ieumoffice' || !LIVE_EDIT.has(open.editor)) return false
+  return !(open.editor === 'markdown' && /\.txt$/i.test(String(open.file || '')))
+}
+
+/** the same document by its file name (a card's or a workroom file's vs. the open one's; folders and case aside) */
+export function sameDocName(a, b) {
+  const base = (x) => String(x || '').split(/[\\/]/).pop().normalize('NFC').trim().toLowerCase()
+  return !!base(a) && base(a) === base(b)
+}
+
+/** The message's own open document first (the page it was sent from — its opening), else what the person has open right now (the newest
+ *  live link): a person with the same file open on a PC and a phone gets the edit in the editor they asked from. */
+export function openForTurn(fromMessage, liveNow) {
+  if (fromMessage && liveNow && liveNow.app === fromMessage.app && liveNow.file === fromMessage.file) return { ...liveNow, ...fromMessage, fromPage: false }
+  return fromMessage || liveNow || null
 }
 
 // ---- tickets (spent on use, a minute to live) ----
@@ -282,16 +307,28 @@ export function liveHint(open) {
   if (!open) return ''
   if (open.app === 'ieumoffice') {
     const kind = OFFICE_KIND[open.editor] || '문서'
-    const editable = open.editor === 'docs' || open.editor === 'sheets' || open.editor === 'hwp'
+    const editable = liveEditable(open)
     const mention = '사용자가 문서에서 가리킨 대상(@표 N, @이미지 N, @문단, @범위)이 메시지 끝에 붙어 오면 바로 그 대상만 고치세요(표 번호·행·열·범위가 적혀 있어요). ' +
-      '사용자가 문서에서 골라 둔 부분(선택)이 붙어 오면 요청은 그 부분에 대한 것이에요: 골라 둔 글(text)과 그 자리(blockIndex, 표면 range)만 고치세요. '
+      '사용자가 문서에서 골라 둔 부분(선택)이 붙어 오면 요청은 그 부분에 대한 것이에요: 골라 둔 글(text)과 그 자리(blockIndex~blockEnd, 표면 range, 엑셀은 cells)만 고치세요 — "이 부분" · "여기" 는 앞 턴의 결과물이 아니라 그 골라 둔 부분이에요. '
     const done = '도구 결과가 오류이거나 바뀐 곳이 없다고 하면 고쳤다고 말하지 말고, 다른 대상으로 다시 해 보거나 고치지 못했다고 그대로 알리세요. '
+    // (the same file open in two places — a PC and a phone, two tabs: the session of the page this message came from)
+    const which = open.opening ? `같은 파일이 여러 곳에 열려 있으면 office_live_documents 목록에서 opening 이 '${open.opening}' 인 세션이 이 메시지를 보낸 화면이에요 — 그 세션만 고치세요. ` : ''
+    // (the turn's own workroom may hold a copy of the same file — an earlier turn wrote it: never that copy, the editor is the document)
+    const notCopy = `작업실(작업 폴더)에 같은 이름의 파일이 있어도 그 사본을 고치거나 새로 쓰지 마세요 — 열린 편집기가 그 문서예요(사본을 고치면 열린 화면은 그대로이고 새 판 카드만 생겨요). `
     return `\n\n(사용자가 지금 이음오피스 ${kind} 편집기에서 '${open.file || '문서'}' 을 열어 두었어요. 이 메시지는 그 열린 문서에 대한 것이에요. ` +
       (editable
-        ? `office_live_documents 로 그 문서의 session_id 를 찾고 office_live_read 로 지금 내용을 읽은 뒤, 사람이 보는 화면에서 바로 고치세요: ` +
+        ? `office_live_documents 로 그 문서의 session_id 를 찾고 office_live_read 로 지금 내용을 읽은 뒤, 사람이 보는 화면에서 바로 고치세요: ` + which + notCopy +
           // (the page said what is open, but the editor may not be reachable: no new file in its place)
           `office_live_documents 도구가 없거나 그 목록에 이 문서가 없으면 편집기와 연결되지 않은 것이에요 — 새 문서를 만들지 말고(파일·다운로드 링크도 금지), "편집기와 연결되지 않아 열린 문서를 바로 고치지 못했어요" 라고 먼저 알린 뒤 넣을 내용을 답 안에 글로만 보여 주세요. ` +
-          mention + done + (open.editor === 'hwp'
+          mention + done + (open.editor === 'markdown'
+            ? `마크다운은 office_live_read 가 블록 번호 목차("번호 | 종류 | 앞부분")와 편집 연산 설명서를 줘요(from_block~to_block 을 주면 그 블록의 마크다운 원문도). ` +
+              `고칠 때는 office_live_apply_ops 에 그 설명서의 연산을 보내세요: 글 일부는 replaceText {"op":"replaceText","target":{"start":N,"end":M},"find":"…","replace":"…"}, ` +
+              `링크는 setLink {"op":"setLink","target":{"start":N,"end":M},"find":"링크를 걸 글","href":"https://…"}(골라 둔 목록 항목마다 find 로 하나씩), 굵게 등은 setStyle, ` +
+              `블록 통째는 replaceBlocks {"target":{"start":N,"end":M},"markdown":"…"}, 새 블록은 insertContent {"after":N,"markdown":"…"}, 표 구조는 editTable. ` +
+              `target 은 번호로만 주세요("selection" 은 사람이 지금 고른 곳이라 쓰지 마세요). 골라 둔 부분이 있으면 그 blockIndex~blockEnd 가 target 이에요. ` +
+              `번호로 고치기 전에는 꼭 office_live_read 로 읽으세요: 그 사이 사람이 그 블록을 고쳤으면 편집기가 고치지 않고 알려 주니, 다시 읽고 지금 번호로 고치세요. ` +
+              `고친 곳은 사람 화면에서 잠깐 노랗게 보이고, 사람은 되돌리기(⌘Z)로 되돌릴 수 있어요. `
+            : open.editor === 'hwp'
             ? `한글은 표를 office_live_hwp_table(action read·fill·add_rows·remove_rows, 표·행·열 번호는 1부터, add_rows 뒤에는 새 줄을 fill 로 채우기), 글은 office_live_hwp_text(replace·insert)로 고치세요. 합계·소계 칸이 있으면 숫자를 다시 계산해 함께 고치세요. 그림은 이 도구로 고치지 않아요(그림 편집은 포토크래프트가 맡아요). `
             : open.editor === 'docs'
             ? `골라 둔 부분이 표 칸이면(선택의 kind 가 table) 칸 서식은 office_live_apply_ops 의 setTableCellFormat 으로 그 칸만 고치세요: ` +
@@ -304,8 +341,14 @@ export function liveHint(open) {
               `문단 하나를 통째로 바꿀 때만 office_live_replace 에 match_text(바꿀 블록에 든 글)를 주세요(블록 번호는 앞 변경에 밀려요, 표 블록은 통째로 바꾸지 마세요). ` +
               `새 문단은 office_live_write(after_block_index 로 위치 지정), 그 밖의 서식은 office_live_apply_ops(연산은 office_guide). `
             : `셀 값은 office_live_apply_ops 의 set_cell, 수식은 set_formula(수식을 type:"text" 로 쓰지 마세요), 행을 더할 때는 insert_rows 로 끼운 뒤(뒤 주소가 밀려요) 값·수식을 넣고 합계 범위를 넓히세요. 이미 있는 표 서식은 바꾸지 마세요(연산은 office_guide xlsx 참고). `)
-        : `이 형식은 열린 화면을 직접 고치는 도구가 없어요: 내용을 읽어(office_read_document) 답하고, 고쳐야 하면 무엇을 바꿀지 알려 주세요. `) +
-      `새 문서를 만들거나 파일로 내려받지 말고, 저장은 사용자가 해요(office_live_save 를 부르지 마세요). 다 고치면 무엇을 바꿨는지 짧게 답하세요.)`
+        // (2026-12-05: 「읽고 답하라」 here and the work folder's 「그 자리에서 고치라」 together — the agent edited its workroom copy, a new card
+        // came, and it made up 「열려 있는 편집 화면에는 바로 반영되지 않을 수 있어요」. Now it is said what happens: a new version of the same
+        // file, which the person can switch the open editor to)
+        : `이 형식은 열린 화면을 바로 고치는 도구가 없어요. 고쳐 달라고 하면 같은 이름의 파일을 새 판으로 고쳐 두세요(작업실의 그 파일을 고치고, 다른 이름의 사본은 만들지 마세요): ` +
+          `그 판은 대화에 파일 카드로 오고, 열린 편집기 위에 「AI가 이 문서의 새 판을 만들었어요 · 이 판으로 바꾸기」가 떠요. 답에서는 새 판을 만들었고 열린 편집기에서 「이 판으로 바꾸기」로 볼 수 있다고 그대로 알리세요. ` +
+          `묻기만 하면 내용을 읽어(office_read_document) 답하세요. `) +
+      (editable ? `새 문서를 만들거나 파일로 내려받지 말고, 저장은 사용자가 해요(office_live_save 를 부르지 마세요). 다 고치면 무엇을 바꿨는지 짧게 답하세요.)`
+        : `저장은 사용자가 해요(office_live_save 를 부르지 마세요). 다 고치면 무엇을 바꿨는지 짧게 답하세요.)`)
   }
   return `\n\n(사용자가 지금 ${open.title} 에서 '${open.file || '문서'}' 을 열어 두었어요. ${open.app}_ 도구는 그 화면에 바로 적용돼요. ` +
     `새 문서를 만들거나 다른 파일을 열지 말고 열린 문서를 그대로 고치세요: ${LIVE_TOOLS[open.app]}. 저장은 사용자가 해요(doc_save·save_file·export 를 부르지 마세요). 다 고치면 무엇을 바꿨는지 짧게 답하세요.)`

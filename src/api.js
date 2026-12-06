@@ -224,7 +224,9 @@ const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'p
   // a project's plan changed (server lib/projectNote.js — an automatic update, 계획에 넣기, an undo): its chip and sheet load it again
   'projectNote',
   // a conversation of the chat moved into a project, or back (server lib/conversationMove.js): every screen of the person follows
-  'conversation.moved', 'conversation.unmoved']
+  'conversation.moved', 'conversation.unmoved',
+  // a project's people changed — invited, joined, left, taken out (server lib/projectMembers.js): its faces load again; gone: out of my list
+  'project.members']
 // Live events over SSE; if the stream never says hello (a proxy in front holding it back, as
 // Cloudflare quick tunnels do), the same events come by long polling instead.
 // One stream per page, however many ask for it: the chat (app.js boot) and the team messenger (stores/team.js boot — a messenger

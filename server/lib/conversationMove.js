@@ -129,6 +129,7 @@ async function projectsOf(user, ids = null) {
   const privateWs = new Set(vids.length ? (await q(`select id::text as id from pro_folder_variations where id = any($1::uuid[]) and coalesce(source, '{}'::jsonb) ? 'template'`, [vids])).map((r) => r.id) : [])
   const S = folderIds.length ? await import('./folders/service.js') : null
   const members = folderIds.length ? await S.membersOfFolders(folderIds) : new Map()
+  const room = rows.length ? await (await import('./projectMembers.js')).roomPeople(rows.map((r) => r.id)) : new Map()
   return rows.map((r) => {
     const inFolder = r.mode === 'project' && !!r.folder_id
     const role = inFolder ? roles.get(String(r.folder_id)) || null : null
@@ -138,11 +139,13 @@ async function projectsOf(user, ids = null) {
     const others = inFolder && role && !privateWs.has(String(r.variation_id || ''))
       ? (members.get(String(r.folder_id)) || []).filter((m) => m.type === 'user' && !m.is_agent && String(m.id) !== String(user.id)).map((m) => ({ id: String(m.id), name: m.name || m.email || '' }))
       : []
+    // (and the people the project is shared with — lib/projectMembers.js: they read the room, its sub-topics included, folder or not)
+    const inRoom = (room.get(String(r.id)) || []).filter((m) => String(m.id) !== String(user.id) && !others.some((o) => o.id === String(m.id)))
     return {
       id: r.id, title: r.title, updated_at: r.updated_at,
       folder: inFolder ? { slug: r.slug, name: r.folder_name, workspace: privateWs.has(String(r.variation_id || '')) } : null,
       writable, why: writable ? '' : L(`이 프로젝트의 폴더 「${clip(r.folder_name, 40)}」에 쓸 권한이 없어요.`, `You can't write in this project's folder "${clip(r.folder_name, 40)}".`),
-      members: others,
+      members: [...others, ...inRoom.map((m) => ({ id: String(m.id), name: m.name }))], shared: inRoom.length > 0,
     }
   })
 }
@@ -213,7 +216,8 @@ returning m.id`
 //   404  not a conversation of this person's chat (or a project not theirs)
 //   403  a project they may no longer write in (its folder below runner)
 //   409  standing (a scheduled task's · the briefs'), busy (an answer being written), moved (already in another project — where),
-//        confirm_members (the project's folder has other members and the move did not say it saw them)
+//        confirm_members (the project's folder has other members, or the project is shared with others — lib/projectMembers.js — and the
+//        move did not say it saw them)
 export async function move(user, cid, { project, membersOk = false } = {}) {
   const conv = validConv(cid)
   if (!conv) throw fail(404, L('대화를 찾지 못했어요.', "I couldn't find that conversation."))
@@ -234,8 +238,12 @@ export async function move(user, cid, { project, membersOk = false } = {}) {
   if (!p) throw fail(404, L('프로젝트를 찾지 못했어요.', "I couldn't find that project."))
   if (!p.writable) throw fail(403, p.why, 'readonly')
   if (p.members.length && !membersOk) {
-    throw fail(409, L(`프로젝트 「${clip(p.title, 40)}」의 구성원도 이 대화에서 계속 만드는 것을 볼 수 있어요. 확인하고 다시 옮겨 주세요.`,
-      `Members of the project "${clip(p.title, 40)}" will see what this conversation makes from now on. Confirm and move it again.`), 'confirm_members', { members: p.members })
+    // (people the project is shared with read the room: the conversation's earlier lines too, not only what it makes from now on)
+    throw fail(409, p.shared
+      ? L(`프로젝트 「${clip(p.title, 40)}」를 함께 쓰는 사람도 이 대화의 지난 내용과 앞으로 만드는 것을 볼 수 있어요. 확인하고 다시 옮겨 주세요.`,
+        `People the project "${clip(p.title, 40)}" is shared with will see this conversation's earlier messages and what it makes from now on. Confirm and move it again.`)
+      : L(`프로젝트 「${clip(p.title, 40)}」의 구성원도 이 대화에서 계속 만드는 것을 볼 수 있어요. 확인하고 다시 옮겨 주세요.`,
+        `Members of the project "${clip(p.title, 40)}" will see what this conversation makes from now on. Confirm and move it again.`), 'confirm_members', { members: p.members })
   }
   const scope = PT.scopeKey(user.id, p.id)
   const chipOf = (count) => ({ icon: 'chat', conv, text: L(`채팅에서 옮겨 온 대화예요 · 메시지 ${count}개`, `A conversation moved from the chat · ${count} messages`),
@@ -321,8 +329,9 @@ export async function undo(user, cid, { project } = {}) {
     throw fail(409, L('이 프로젝트에서 시작한 주제라 채팅으로 되돌릴 수 없어요.', 'This topic started in the project, so it cannot go back to the chat.'), 'not_moved')
   }
   if (!(notes.length ? notes : moved).some((n) => String(n.content.moved.by) === String(user.id))) throw fail(403, L('대화를 옮긴 사람만 되돌릴 수 있어요.', 'Only the person who moved it can move it back.'), 'not_mover')
-  // (a turn of the project not finished — on this sub-topic, or not yet told which one: PT.routeProject may still pick it — PR #125 review 1)
-  const live = turns.unsettled({ userId: user.id, threadId: p.id })
+  // (a turn of the project not finished — on this sub-topic, or not yet told which one: PT.routeProject may still pick it — PR #125 review 1;
+  // anyone's in a project shared with others: a member's turn there files its answer under the project's sub-topic too)
+  const live = turns.unsettled({ threadId: p.id })
   if (busyTurn(live, conv)) {
     throw fail(409, live.some((x) => !x.finished && String(x.conv) === String(conv))
       ? L('이 대화에서 아직 답을 쓰고 있어요. 답이 끝난 뒤에 되돌려 주세요.', 'An answer is still being written here. Move it back once it is done.')

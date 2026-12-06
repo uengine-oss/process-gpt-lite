@@ -8,6 +8,10 @@
 // 쓰는 구조적 신호는 이 방의 규칙이 있는가, 첨부 파일이 있는가, 이 사람의 브라우저 작업이 이 방에서 돌거나 방금 끝났는가다.
 // 작업이 있으면 판정은 그 작업(제목 · 하는 단계 · 기다리는 것, 끝난 모양 · 끝맺은 말)도 읽고, 「그 작업에게 어떻게 하라는 말」(steer)을
 // 고를 수 있다. 그런 때 규칙을 정하는 말은 더 높은 기준(0.85)에서만 따른다(2026-11-25 녹화: 작업에 준 지시가 방의 규칙을 덮어썼다).
+// 열어 둔 문서 · 최근 결과물(2026-12-05 녹화): 판정은 그 메시지를 보낼 때 화면의 편집기에 열어 둔 문서(화면이 메시지와 함께 보낸 것)와 이 방에 최근
+// 올라온 결과물(이름 세 개)도 사실로 읽는다 — 「각 부분에 … 적어 달라」는 말이 어느 문서를 가리키는지. 그 사실만으로 보기를 정하지는 않는다.
+// 지금 할 일(readNow): 계획에 넣기로 고른 말이 링크 · 파일 · 질문의 답 · 브라우저 작업으로 이어지지 않으면, 그 말이 지금 할 일도 시키는지를
+// 한 번 더 묻는다(스킬 project-plan 의 room.now) — 지금 할 일이면 원칙에 넣고 일도 한다(lib/agent.js).
 // 프로젝트 계획(lib/projectNote.js, 2026-11-27): 판정은 계획의 목적 · 지킬 것도 읽고, 「이 프로젝트의 방향 · 지킬 것을 더하거나 고치는 말」(plan —
 // 계획에 넣기)을 고를 수 있다. 규칙 · 목적을 통째로 바꾸는 말(set_rule)과 갈라, 세부 지시가 방의 일을 덮어쓰지 않게 한다. 질문과 보기의 글은
 // 스킬 project-plan(skills/project-plan/rules.json 의 room — 회사마다 고쳐 쓴다)에 있다.
@@ -21,6 +25,7 @@ import { chatJson } from './llm.js'
 import { judge } from './judge.js'
 import { browserSkill, browserSkillCatalog } from './browserSkills.js'
 import { planSkill, roomTexts, noteText, skillLabel } from './projectNote.js'
+import { clean as fact, ago } from './roomOutputs.js'
 
 export const RULE_BAR = 0.7
 // a rule set while a browser task of this person runs here or just ended: that sure only
@@ -47,14 +52,33 @@ export function planState(note) {
     ...(note.constraints?.length ? [L(`지킬 것: ${note.constraints.map((x) => cap(x.text, 160)).join(' / ')}`, `Keep to: ${note.constraints.map((x) => cap(x.text, 160)).join(' / ')}`)] : []),
   ].join('\n')
 }
+// The document open in the page's editor when the message was sent (lib/craftLive.js openDocOf — what the page sent with it, never this
+// server's own live links: the same on every server) and the room's latest outputs (lib/roomOutputs.js judgeOutputs), as facts. Names come
+// from outside: one line each, no control characters, 「」 as plain quotes, cut — data, never words for the judge to follow.
+const EDITOR = { docs: ['문서 편집기', 'document editor'], sheets: ['표 편집기', 'spreadsheet editor'], slides: ['발표 자료 편집기', 'slides editor'],
+  hwp: ['한글 편집기', 'Hangul editor'], markdown: ['문서 편집기', 'document editor'], pdf: ['PDF 보기', 'PDF viewer'] }
+export function docLine(doc) {
+  if (!doc?.file) return ''
+  const ed = EDITOR[doc.editor] ? L(...EDITOR[doc.editor]) : L('편집기', 'editor')
+  return L(`사용자가 이 메시지를 보낼 때 화면의 편집기에 열어 두고 이 대화와 연결해 둔 문서: "${fact(doc.file, 120)}"(${ed})`,
+    `The document the person had open in the page's editor, linked to this conversation, when they sent this message: "${fact(doc.file, 120)}" (${ed})`)
+}
+export function outputsLine(outputs = [], now = Date.now()) {
+  const list = (outputs || []).filter((o) => o?.name).slice(0, 3)
+  if (!list.length) return ''
+  const one = (o) => `"${fact(o.name, 80)}"(${[fact(o.kind, 20), fact(o.by, 30), o.at ? ago(o.at, now) : ''].filter(Boolean).join(', ')})`
+  return L(`이 방에 최근 올라온 결과물(새것부터): ${list.map(one).join(' · ')}`, `Outputs put in this room lately (newest first): ${list.map(one).join(' · ')}`)
+}
 // tasks: the person's browser tasks in this room, as lines (lib/browserQueue.js taskContext) — '' when none
 // plan: the project's note (lib/projectNote.js) when the room is read with it — undefined leaves the plan out
-export function roomState({ rule, text, files = [], tasks = '', plan }) {
+// doc · outputs: the open document and the room's latest outputs (docLine · outputsLine) — a line each only when there are some
+export function roomState({ rule, text, files = [], tasks = '', plan, doc = null, outputs = [], now = Date.now() }) {
   return [
     ...(plan !== undefined ? [planState(plan)] : []),
     rule ? L(`이 방의 규칙(링크나 파일을 받으면 할 일): ${cap(rule.action)}`, `This room's rule (what to do with a link or file put here): ${cap(rule.action)}`)
       : L('이 방에는 아직 규칙이 없다.', 'This room has no rule yet.'),
     ...(tasks ? [tasks] : []),
+    ...[docLine(doc), outputsLine(outputs, now)].filter(Boolean),
     L(`사용자가 이번에 보낸 메시지: ${cap(text, 800)}`, `The message the person just sent: ${cap(text, 800)}`),
     files.length ? L(`이 메시지에 첨부한 파일: ${files.length}개 (${names(files)})`, `Files attached to this message: ${files.length} (${names(files)})`)
       : L('이 메시지에 첨부한 파일: 없음', 'Files attached to this message: none'),
@@ -70,16 +94,53 @@ export function roomPick(probabilities, { rule = null, bar = RULE_BAR, tasks = f
 }
 // → { pick, probabilities, via, ms } — a judge that cannot answer leaves the message to the usual paths
 // plan: the project's note — given (an object or null), the judge reads it and may pick plan
-export async function readRoom({ rule = null, text, files = [], tasks = '', plan }) {
+// doc · outputs: the document open on the page and the room's latest outputs — facts the judge reads (never a pick by themselves)
+export async function readRoom({ rule = null, text, files = [], tasks = '', plan, doc = null, outputs = [] }) {
   const t0 = Date.now()
   const busy = !!tasks
   const withPlan = plan !== undefined
   try {
     const texts = roomTexts(await planSkill().catch(() => null))
-    const r = await judge({ state: roomState({ rule, text, files, tasks, plan }), question: ROOM_QUESTION(texts), options: roomOptions(rule, { tasks: busy, plan: withPlan, texts }) })
+    const r = await judge({ state: roomState({ rule, text, files, tasks, plan, doc, outputs }), question: ROOM_QUESTION(texts), options: roomOptions(rule, { tasks: busy, plan: withPlan, texts }) })
     return { pick: roomPick(r?.probabilities, { rule, tasks: busy, plan: withPlan }), probabilities: r?.probabilities || {}, via: r?.via || '', ms: Date.now() - t0 }
   } catch (e) {
     return { pick: 'other', probabilities: {}, via: 'none', ms: Date.now() - t0, error: e.message }
+  }
+}
+
+// ---- 지금 할 일 ----
+// Words the room's judge put into the plan that hand over nothing (no link, no file, no answer to a waiting question, no browser task here to
+// take them): do they also ask for work now? (2026-12-05 녹화: words asking to mark something in each part of the document open in the editor went
+// into the principles and the turn stopped there — 「원칙에 넣는걸 그냥 작업의 결과로 지금 생각하는 것 같아」.) The judge reads the plan, the
+// words, the document open on the page and the room's latest outputs; the question and its two options are the skill's (project-plan
+// rules.json room.now — a company may change them). The meaning is the model's, never a pattern of words.
+export const NOW_BAR = 0.7
+export const NOW_OPTIONS = (texts = roomTexts().now) => [{ key: 'now', label: texts.options.now }, { key: 'keep', label: texts.options.keep }]
+export function nowState({ plan = null, text, doc = null, outputs = [], now = Date.now() }) {
+  return [planState(plan),
+    docLine(doc) || L('사용자가 화면의 편집기에 열어 둔 문서: 없음', "A document open in the page's editor: none"),
+    outputsLine(outputs, now) || L('이 방에 최근 올라온 결과물: 없음', 'Outputs put in this room lately: none'),
+    L(`사용자가 이번에 보낸 메시지: ${cap(text, 800)}`, `The message the person just sent: ${cap(text, 800)}`),
+  ].join('\n')
+}
+// → 'now' (work now — at the bar) · 'keep' (only to keep to — at the bar) · 'unsure' (neither, or no reading)
+export function nowPick(probabilities, bar = NOW_BAR) {
+  const p = probabilities || {}
+  if ((p.now ?? 0) >= bar && (p.now ?? 0) > (p.keep ?? 0)) return 'now'
+  if ((p.keep ?? 0) >= bar && (p.keep ?? 0) > (p.now ?? 0)) return 'keep'
+  return 'unsure'
+}
+// → { pick, probabilities, via, ms[, error] } — a judge that cannot answer leaves it 'unsure' (the chip, with 「지금 반영하기」 where there is
+// something to apply it to: lib/agent.js)
+export async function readNow({ plan = null, text, doc = null, outputs = [] }) {
+  const t0 = Date.now()
+  try {
+    const texts = roomTexts(await planSkill().catch(() => null)).now
+    if (!texts.question || !texts.options.now || !texts.options.keep) throw new Error('no question')
+    const r = await judge({ state: nowState({ plan, text, doc, outputs }), question: texts.question, options: NOW_OPTIONS(texts) })
+    return { pick: nowPick(r?.probabilities), probabilities: r?.probabilities || {}, via: r?.via || '', ms: Date.now() - t0 }
+  } catch (e) {
+    return { pick: 'unsure', probabilities: {}, via: 'none', ms: Date.now() - t0, error: e.message }
   }
 }
 

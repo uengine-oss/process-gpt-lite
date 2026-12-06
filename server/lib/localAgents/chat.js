@@ -158,6 +158,11 @@ export async function folderFor(user, thread) {
       const folder = await S.folderById(link.folder_id)
       if (!folder) throw err(404, L('이 프로젝트의 폴더를 찾지 못했어요.', "I couldn't find this project's folder."))
       if (folder.kind === 'linked') throw err(409, L('연결형 폴더에서 일하는 프로젝트는 내 PC 에이전트로 보낼 수 없어요 — 기본으로 보내 주세요.', 'A project in a linked folder cannot go to an agent on your PC — send it to Default.'))
+      // (someone else's project — an accepted member, lib/projectMembers.js: only with their own role in its folder, and never its owner's
+      // workspace from a template — the same rule as a server turn, threadFolders.js folderOpenTo)
+      if (String(thread.user_id) !== String(user.id) && !(await TF.folderOpenTo(user, thread, link))) {
+        throw err(403, L(`이 프로젝트의 폴더 「${folder.name}」는 내 폴더 권한으로 쓸 수 없어서 내 PC 에이전트로 보낼 수 없어요 — 폴더 관리자에게 권한을 받아 주세요.`, `This project's folder "${folder.name}" is not open to you with your own folder role, so it cannot go to an agent on your PC — ask the folder's administrator for access.`))
+      }
       const TPL = await import('../folders/templates.js')
       const cur = link.variation_id ? await S.variationById(link.variation_id) : null
       // (the same choice ensureProjectVariation makes: the project's workspace, or a new one from the template's main)

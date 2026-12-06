@@ -17,6 +17,8 @@ import { rawUrl } from '../foldersApi.js'
 import { useTeam } from '../stores/team.js'
 import { isEnglish } from '../i18n/lang.js'
 import { SAVE_WAIT_MS, saveAsName, saveAsSuggestion } from '../officeSave.js'
+import { versionIds, newVersionOf } from '../openDocVersion.js'
+import { liveEditable } from '../editorKinds.js'
 
 const app = useApp()
 const team = useTeam()
@@ -79,6 +81,25 @@ function assistant({ prompt, selection }) {
 // (src/docSelection.js) — the editor's own 「AI 수정 요청」 is hidden in this page, the chat is where the request is made
 const selection = (s) => app.setDocSel(s, app.officeDoc?.name)
 onBeforeUnmount(() => app.setDocSel(null))
+// A new version of the open document that the agent posted as a card of the same name (a format it does not edit in place, or the
+// editor not reachable — src/openDocVersion.js): the editor still shows the version it opened, so the sheet says so and offers to switch
+// (switching asks first when there are edits not saved — leave(), in switching words). Cards of that name already there when the
+// document was opened are not new.
+const knownVersions = ref(new Set())
+const versionOff = ref('')
+watch(() => app.officeDoc?.opening, () => { knownVersions.value = versionIds(app.messages[app.activeId], app.officeDoc?.name); versionOff.value = '' }, { immediate: true })
+const newVersion = computed(() => {
+  if (!office.value) return null
+  const m = newVersionOf(app.messages[app.activeId], app.officeDoc, knownVersions.value)
+  return m && m.id !== versionOff.value ? m : null
+})
+let switching = false
+async function useVersion() {
+  const m = newVersion.value
+  if (!m) return
+  switching = true
+  try { await app.setOfficeDoc(officeDocOf(m.id, m.content)) } finally { switching = false }
+}
 // Click to mention: the editor tells what was pointed at; it waits in the input as a chip
 function mention(m) {
   app.addMention(m)
@@ -318,12 +339,20 @@ async function postSave(job) {
 async function leaveUnsaved(f) {
   const lost = !!f.gone
   const name = app.officeDoc?.name || '문서'
-  const a = await f.ask({
-    title: '저장하지 않은 내용이 있어요',
-    text: lost ? `편집기와 연결이 끊겨 「${name}」의 고친 내용을 지금은 저장할 수 없어요. 닫으면 저장하지 않은 내용이 사라져요 — 필요한 부분은 먼저 복사해 두세요.` : `닫기 전에 「${name}」의 고친 내용을 저장할까요? 저장하지 않고 닫으면 고친 내용이 사라져요.`,
-    buttons: [...(lost ? [] : [{ id: 'save', label: '저장하고 닫기', kind: 'primary' }]), { id: 'discard', label: '저장하지 않고 닫기', kind: 'danger' }, { id: 'cancel', label: '취소' }],
-    cancel: 'cancel',
-  })
+  // (switching to the agent's new version of it — useVersion — rather than closing)
+  const a = switching
+    ? await f.ask({
+      title: '저장하지 않은 내용이 있어요',
+      text: lost ? `편집기와 연결이 끊겨 「${name}」의 고친 내용을 지금은 저장할 수 없어요. 새 판으로 바꾸면 저장하지 않은 내용이 사라져요 — 필요한 부분은 먼저 복사해 두세요.` : `새 판으로 바꾸기 전에 「${name}」의 고친 내용을 저장할까요? 저장하지 않고 바꾸면 고친 내용이 사라져요(저장하면 지금 카드에 남아요).`,
+      buttons: [...(lost ? [] : [{ id: 'save', label: '저장하고 바꾸기', kind: 'primary' }]), { id: 'discard', label: '내 고침 버리고 바꾸기', kind: 'danger' }, { id: 'cancel', label: '취소' }],
+      cancel: 'cancel',
+    })
+    : await f.ask({
+      title: '저장하지 않은 내용이 있어요',
+      text: lost ? `편집기와 연결이 끊겨 「${name}」의 고친 내용을 지금은 저장할 수 없어요. 닫으면 저장하지 않은 내용이 사라져요 — 필요한 부분은 먼저 복사해 두세요.` : `닫기 전에 「${name}」의 고친 내용을 저장할까요? 저장하지 않고 닫으면 고친 내용이 사라져요.`,
+      buttons: [...(lost ? [] : [{ id: 'save', label: '저장하고 닫기', kind: 'primary' }]), { id: 'discard', label: '저장하지 않고 닫기', kind: 'danger' }, { id: 'cancel', label: '취소' }],
+      cancel: 'cancel',
+    })
   if (a.id === 'discard') return true
   if (a.id !== 'save') return false
   const r = await f.saveNow(SAVE_WAIT_MS, { any: true })
@@ -484,7 +513,7 @@ onBeforeUnmount(() => onOfficeLeave(null))
       <CraftEditorFrame v-if="CRAFT_APPS.has(officeEditorFor(app.officeDoc.name || app.officeDoc.url))" :file-url="app.officeDoc.url" :name="app.officeDoc.name"
         v-model:maximized="maximized" @saved="saved" @close="app.officeDoc = null" @live="(v) => (live = v)" />
       <OfficeEditorFrame v-else ref="officeFrame" :file-url="app.officeDoc.url" :name="app.officeDoc.name" :context="app.officeDoc.context" :read-only="!!app.officeDoc.readOnly"
-        :assistant="office" :auto-save="autoSave" :quiet-save="quietSave" :download="docDownload" :save-check="saveLanded" :save-as="canSaveAs ? saveAs : null" v-model:maximized="maximized"
+        :assistant="office" :auto-save="autoSave" :quiet-save="quietSave" :download="docDownload" :save-check="saveLanded" :save-as="canSaveAs ? saveAs : null" :opening="office ? app.officeDoc.opening || '' : ''" v-model:maximized="maximized"
         @saved="saved" @close="closeDoc" @live="(v) => (live = v)" @linkfail="(w) => (linkFail = w)" @assistant="assistant" @mention="mention" @selection="selection" />
       <!-- a picture of the document, out for editing in PhotoCraft (over the document, which stays open below) -->
       <Transition name="pic">
@@ -495,8 +524,16 @@ onBeforeUnmount(() => onOfficeLeave(null))
         </div>
       </Transition>
       <CraftLiveOverlay v-if="dial" ref="overlay" :title="pic ? 'PhotoCraft' : craftTitle" :live="pic ? picLive : live"
-        :doc="office && !pic" :link-fail="linkFail" @reconnect="officeFrame?.reconnect()" />
+        :doc="office && !pic" :later="office && !pic && !liveEditable(app.officeDoc.name || app.officeDoc.url)" :link-fail="linkFail" @reconnect="officeFrame?.reconnect()" />
       <Transition name="fade"><div v-if="note" class="pnote" :class="note.kind">{{ note.text }}</div></Transition>
+      <!-- the agent's new version of this document came as a card of its own: switch to it here -->
+      <Transition name="fade">
+        <div v-if="newVersion && !pic" class="vnote" data-test="doc-new-version" role="status">
+          <span class="vt">AI가 이 문서의 새 판을 만들었어요</span>
+          <button class="vb press" data-test="doc-new-version-use" @click="useVersion">이 판으로 바꾸기</button>
+          <button class="vx press" data-test="doc-new-version-close" title="닫기" aria-label="닫기" @click="versionOff = newVersion.id">닫기</button>
+        </div>
+      </Transition>
     </div>
   </div>
 </template>
@@ -513,6 +550,15 @@ onBeforeUnmount(() => onOfficeLeave(null))
 .pnote.warn { background: #a86400; white-space: normal; max-width: 86%; }
 .pnote.info { background: #455a64; }
 .pnote { z-index: 6; }
+/* the agent's new version of the open document: low over the page, clear of the editor's bar (its buttons stay reachable) */
+.vnote { position: absolute; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 6px 10px; max-width: calc(100% - 24px); padding: 8px 10px 8px 14px; border-radius: 12px; font-size: 13px; color: #1d1d1f; background: #fff8e1; border: 1px solid #f2d27a; box-shadow: 0 6px 20px rgba(0, 0, 0, .14); }
+.vnote .vt { white-space: nowrap; }
+.vnote button { border: 0; border-radius: 8px; padding: 5px 10px; font-size: 13px; cursor: pointer; }
+.vnote .vb { background: #1d1d1f; color: #fff; }
+.vnote .vx { background: transparent; color: #6b5a1e; }
+:root[data-theme="dark"] .vnote { color: #f4ecd2; background: #3a3220; border-color: #6b5a1e; }
+:root[data-theme="dark"] .vnote .vb { background: #f4ecd2; color: #1d1d1f; }
+:root[data-theme="dark"] .vnote .vx { color: #e8d79a; }
 /* PhotoCraft over the 한글/Word document: the document's left edge stays in sight, dimmed */
 .pic { position: absolute; inset: 44px 0 0 16%; z-index: 4; display: flex; border-radius: 16px 0 0 0; overflow: hidden; box-shadow: -18px 0 50px rgba(0, 0, 0, .35); }
 .pic::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; }

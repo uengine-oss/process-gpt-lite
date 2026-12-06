@@ -403,7 +403,8 @@ export async function savePrivateCard(user, m, { url, session } = {}) {
   if (c.folder || !P.editedIn(dir, obj.key) || !obj.key.startsWith(own) || !String(c.private.key).startsWith(own)) {
     throw fail(400, L('이 파일의 편집본이 아니에요.', "That isn't a copy of this file."))
   }
-  const [u] = await q(`update pro_messages set content = (content - 'url') || $2::jsonb where id=$1 returning *`, [m.id, JSON.stringify({ private: { key: obj.key }, edited: true, savedAt: new Date().toISOString() })])
+  // (the card keeps whose it is — private.owner: lib/privateStore.js privateOwnerOf)
+  const [u] = await q(`update pro_messages set content = (content - 'url') || $2::jsonb where id=$1 returning *`, [m.id, JSON.stringify({ private: { ...c.private, key: obj.key }, edited: true, savedAt: new Date().toISOString() })])
   return u
 }
 // a private card opened (lib/fileCards.js openFileCard): its content with a signed address for this opening — never stored
