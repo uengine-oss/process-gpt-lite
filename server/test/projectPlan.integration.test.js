@@ -30,6 +30,8 @@
 //           멈춘 첫 턴 뒤에는 계획 전체
 //   PP-I-11 ~ PP-I-20: 독립 검토(PR #105)가 찾은 것 — 구매 가드 · 저장은 다듬지 않음 · 빠뜨린 칸 · 시트의 늦은 저장 · 가득 찬 목록 · 계획에 넣은 말도 일을
 //           한다 · 실패 · 줄 · 기다림 · 페이지 글은 자료로만 · 지름길 · 에이전트에게 계획은 한 번씩
+//   PP-I-32 (2026-12-04 M-1204-12) 브라우저 습관 넣기(addHabit): 주인의 프로젝트에만, 칩 「프로젝트 원칙에 습관으로 남겼어요」 · 되돌리기, 같은 줄은
+//           한 번, 다 고정이면 넣지 않음, 넘치면 가장 오래된 것, 시트 저장이 습관을 보내지 않으면 그대로 · 고치면 고정(어디서 왔는지는 그대로)
 //   cd server && node --test --test-concurrency=1 test/projectPlan.integration.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -1114,6 +1116,50 @@ test('PP-I-26 (11-29 07:47) 에이전트가 물은 것에 답한 말이 계획�
   assert.ok(String(h4.body.message).startsWith(SAID))
   assert.equal(m4.kind, 'text')
   assert.ok(!(await msgs(quiet)).some((m) => m.kind === 'chip' && m.content.planChange && !m.content.planChange.backfill), '칩에서 끝나지 않고, 넣지 않았으면 칩도 없다')
+})
+
+test('PP-I-32 브라우저 습관 넣기: 주인의 프로젝트에만 · 칩과 되돌리기(되돌린 줄은 다시 넣지 않음) · 같은 줄은 사이트마다 한 번 · 다 고정이면 넣지 않음 · 시트 저장(어디서 왔는지는 서버의 것)', { skip: !up }, async () => {
+  const tid = await room('습관 방')
+  await planned(tid, { intent: '받은 자료로 요약 카드를 만든다' })
+  const LINE = '보관함이 가득 차면 소스가 0개인 빈 묶음을 지우고 새로 만든다'
+  const got = await N.addHabit({ userId: user.id, threadId: tid, text: LINE, site: 'Fake Notes', how: 'approved', by: user.id, taskId: 't-27' })
+  assert.ok(got.saved)
+  assert.deepEqual(got.saved.note.habits.map((h) => [h.text, h.site, h.how, h.by, h.task]), [[LINE, 'Fake Notes', 'approved', user.id, 't-27']])
+  assert.equal(got.chip.content.text, `프로젝트 원칙에 습관으로 남겼어요: Fake Notes — ${LINE}`)
+  assert.equal(got.chip.content.planChange.habit, true)
+  assert.equal((await N.historyOf(tid))[0].kind, 'habit')
+  // a browser task's end reads them with the lines taken back; the plan's text other prompts read never has them
+  assert.deepEqual(await N.habitsFor(user.id, tid), { habits: [`Fake Notes — ${LINE}`], off: [] })
+  assert.equal(await N.habitsFor(other.id, tid), null, '남의 방은 프로젝트가 아니다')
+  assert.ok(!N.noteText((await N.noteRow(user.id, tid)).note).includes(LINE))
+  // the same line on the same site: once; someone else's thread: nothing
+  assert.deepEqual(Object.keys(await N.addHabit({ userId: user.id, threadId: tid, text: LINE, site: 'Fake Notes' })), ['already', 'item'])
+  assert.equal(await N.addHabit({ userId: other.id, threadId: tid, text: '남의 습관', site: 'Fake Notes' }), null)
+  // 되돌리기 on the chip: out again, kept as taken back — the same line on that site is not put in again
+  const back = await N.undoChange(user.id, tid, got.chip.id)
+  assert.deepEqual(back.note.habits, [])
+  assert.deepEqual(back.note.habitsOff, [{ text: LINE, site: 'Fake Notes' }])
+  assert.ok((await N.addHabit({ userId: user.id, threadId: tid, text: LINE, site: 'Fake Notes', how: 'approved' })).undone)
+  assert.deepEqual(await N.habitsFor(user.id, tid), { habits: [], off: [`Fake Notes — ${LINE}`] })
+  // the same words for another site: another habit
+  assert.ok((await N.addHabit({ userId: user.id, threadId: tid, text: LINE, site: 'Fake Drive', how: 'shown', by: user.id, taskId: 't-28' })).saved)
+  // the sheet: an older screen that sends no habits leaves them
+  const cur = await N.getNote(user.id, tid)
+  await N.editNote(user.id, tid, { note: { intent: '받은 자료로 요약 카드를 만든다 — 매주', deliverables: [], tools: [], constraints: [], decisions: [] }, baseId: cur.id })
+  assert.equal((await N.noteRow(user.id, tid)).note.habits.length, 1, '습관을 보내지 않으면 그대로')
+  // one that changes a line's words keeps where it came from; a line the person writes is theirs whatever the sheet says of it; the line they
+  // took back, put back in the sheet, is no longer taken back
+  const cur2 = await N.getNote(user.id, tid)
+  const edited = await N.editNote(user.id, tid, { note: { ...cur2.note, habitsOff: [{ text: '시트가 보낸 줄', site: 'Fake Notes' }], habits: [{ ...cur2.note.habits[0], text: '보관함이 가득 차면 빈 묶음부터 지운다' },
+    { text: '내려받기는 ⋮ 메뉴에서', site: 'Fake Notes', how: 'approved', by: other.id, task: 't-x' }, { text: LINE, site: 'Fake Notes' }] }, baseId: cur2.id })
+  assert.deepEqual(edited.note.habits.map((h) => [h.text, h.site || '', h.how || '', !!h.pinned, h.by, h.task || '']),
+    [['보관함이 가득 차면 빈 묶음부터 지운다', 'Fake Drive', 'shown', true, user.id, 't-28'], ['내려받기는 ⋮ 메뉴에서', 'Fake Notes', '', true, user.id, ''], [LINE, 'Fake Notes', '', true, user.id, '']])
+  // (the words changed: the old words on Fake Drive are taken back; what the sheet sent as taken back is not taken)
+  assert.deepEqual(edited.note.habitsOff, [{ text: LINE, site: 'Fake Drive' }])
+  // every habit pinned and the list at its count: a new one is not put in
+  const full = await N.getNote(user.id, tid)
+  await N.editNote(user.id, tid, { note: { ...full.note, habits: Array.from({ length: 6 }, (_, i) => ({ text: `고정 습관 ${i}`, site: 'Fake Notes' })) }, baseId: full.id })
+  assert.ok((await N.addHabit({ userId: user.id, threadId: tid, text: '새 습관', site: 'Fake Notes' })).full)
 })
 
 // ---- 12-05 녹화(open-doc-request-is-task): 문서를 띄워 둔 채 시킨 말 ----
