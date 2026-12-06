@@ -19,7 +19,10 @@
 //   · 화면에서 더하기 · 빼기(addItem · removeItem): 두 번째 길. 더한 것은 고정.
 // 바뀐 것은 방에 칩으로 — 「마일스톤에 넣었어요: 12. 18.(금) … · 되돌리기 · 마일스톤 보기」, 되돌리기는 그 앞의 행으로(뒤에 다른 변경이 있으면 그
 // 변경만). 모델 호출은 방의 줄(lane) 밖에서, 줄 안에서는 그사이 바뀌었는지 보고 모델이 바꾼 것만 얹는다(lib/projectNote.js 와 같은 단일 복제본 가정).
-// 읽기는 방의 주인과 함께하는 사람(lib/projectMembers.js), 고치기는 주인만 — 프로젝트 원칙과 같다.
+// 읽기는 방의 주인과 함께하는 사람(lib/projectMembers.js). 화면에서 바꾸기(2026-12-07 change milestone-end-date-edit — 「일정 바꿀 수 있나 … 변경은
+// 없구나 … 아무나 막 변경하면 안되기 때문에」 · 「완료 날짜를 입력을 할 수가 없고」): 주인은 모든 항목을, 함께하는 사람(수락한 사람)은 더하고 자기가 넣은
+// 항목(createdBy)만 고치고(제목 · 시작 · 끝) 뺀다 — 그 밖의 항목은 「고쳐 달라고 말하기」(방에 말로). 화면에서 바꾼 것도 방에 칩(되돌리기)으로 남고,
+// 되돌리기는 주인이나 그 변경을 한 사람(change.who)만. 말로 고치기(say)는 그대로 주인의 말만(방 판정은 함께하는 사람의 말을 읽지 않는다).
 import crypto from 'node:crypto'
 import { config } from '../config.js'
 import { q } from './supa.js'
@@ -38,7 +41,7 @@ export const DEFAULTS = { model: '', timeoutMs: 30000, maxTokens: 2000, first: 6
 // the days are the company's: Lite's people read dates in this zone (as lib/agent.js writes 「지금」 for the router)
 export const TZ = process.env.PRO_TZ || 'Asia/Seoul'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const fail = (status, message) => Object.assign(new Error(message), { status })
+const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
 const clean = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 
 // ---------- the skill (prompts, limits — a company may change them) ----------
@@ -59,7 +62,9 @@ export function promptOf(sk, name) {
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 // a calendar day written YYYY-MM-DD that exists (2026-02-30 does not), within 2000–2100
 export function isDay(s) {
-  const m = DAY.exec(String(s ?? ''))
+  // (a string only — an array of one day would read as that day)
+  if (typeof s !== 'string') return false
+  const m = DAY.exec(s)
   if (!m) return false
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
   if (y < 2000 || y > 2100) return false
@@ -121,8 +126,12 @@ export function normItem(x, { titleMax = DEFAULTS.titleMax } = {}) {
   const from = fromOf(x.from)
   return { id: /^[0-9a-f]{8}$/.test(String(x.id || '')) ? String(x.id) : newId(), title, date: x.date, ...(end ? { end } : {}), kind: KINDS.includes(x.kind) ? x.kind : 'event',
     ...(Number.isFinite(c) ? { confidence: Math.max(0, Math.min(1, Math.round(c * 100) / 100)) } : {}), ...(from ? { from } : {}),
-    by: x.by === 'person' ? 'person' : 'assistant', ...(x.pinned ? { pinned: true } : {}), ...(x.at && !Number.isNaN(Date.parse(x.at)) ? { at: new Date(x.at).toISOString() } : {}) }
+    by: x.by === 'person' ? 'person' : 'assistant', ...(x.pinned ? { pinned: true } : {}), ...(x.at && !Number.isNaN(Date.parse(x.at)) ? { at: new Date(x.at).toISOString() } : {}),
+    ...(UUID.test(String(x.createdBy || '')) ? { createdBy: String(x.createdBy) } : {}) }
 }
+// Who may change or take out an item on the panel (2026-12-07 change milestone-end-date-edit): the project's owner — any item; anyone else in
+// the project — an item they added themselves (createdBy). The AI's items and the owner's are the owner's to change; the others ask in the room.
+export const mayChange = (it, { userId, isOwner = false } = {}) => !!isOwner || (!!it?.createdBy && !!userId && String(it.createdBy) === String(userId))
 // any JSON → the list in shape: items valid, one per id and per (day, name), date order, at most max (the earliest past unpinned go first)
 export function normalize(raw, { max = DEFAULTS.max } = {}) {
   const j = raw && typeof raw === 'object' ? raw : {}
@@ -239,6 +248,15 @@ const more = (n) => (n > 1 ? L(` 외 ${n - 1}개`, ` and ${n - 1} more`) : '')
 // the chip's words: what the change did (fill: what was found)
 export function changeText(d, { kind = 'update', now = today() } = {}) {
   const o = { now }
+  // (a row changed on the panel — its name, its days or both: 「마일스톤을 고쳤어요: 2차 12. 21.(월) → 12. 21.(월) ~ 12. 23.(수)」)
+  if (kind === 'edit' && d.changed.length && !d.added.length && !d.removed.length) {
+    const { before: b, after: a } = d.changed[0]
+    const days = b.date !== a.date || (b.end || '') !== (a.end || '')
+    const named = !sameTitle(b.title, a.title)
+    const what = named && days ? `${clean(b.title, 40)} ${spanLabel(b, o)} → ${clean(a.title, 40)} ${spanLabel(a, o)}`
+      : named ? `${clean(b.title, 40)} → ${clean(a.title, 40)} (${spanLabel(a, o)})` : `${clean(a.title, 60)} ${spanLabel(b, o)} → ${spanLabel(a, o)}`
+    return L(`마일스톤을 고쳤어요: ${what}`, `Changed a milestone: ${what}`)
+  }
   if (kind === 'fill') return d.added.length ? L(`마일스톤을 채웠어요: ${clean(one(sortItems(d.added)[0], o), 90)}${more(d.added.length)}`, `Filled in the milestones: ${clean(one(sortItems(d.added)[0], o), 90)}${more(d.added.length)}`) : ''
   if (d.changed.length && !d.added.length && !d.removed.length) {
     const c = d.changed[0]
@@ -294,16 +312,21 @@ export async function save(userId, threadId, list, { editedBy = 'assistant', upT
 }
 const touchUpTo = (id, upTo) => (upTo ? q(`update pro_messages set content = jsonb_set(content, '{projectMilestones,upTo}', to_jsonb($2::text)) where id=$1`, [id, upTo]) : null)
 // the change a row records (its history entry)
-export function changeOf(d, { kind, by, from = null, prevId = null, of = null, text = null }) {
-  return { kind, by, at: new Date().toISOString(), text: text || changeText(d, { kind }), prevId: prevId || null,
+// who: the person whose hands or words made it (a panel change, words — the one who may take it back besides the owner)
+export function changeOf(d, { kind, by, from = null, prevId = null, of = null, text = null, who = null }) {
+  return { kind, by, at: new Date().toISOString(), text: text || changeText(d, { kind }), prevId: prevId || null, ...(UUID.test(String(who || '')) ? { who: String(who) } : {}),
     ...(from?.messageId ? { from: { messageId: from.messageId, text: clean(from.text, 160) } } : {}), ...(of ? { of } : {}),
     added: d.added, removed: d.removed, changed: d.changed }
 }
-// the chip in the room: what changed, 「되돌리기」 · 「마일스톤 보기」 (Message.vue milestoneChange)
-async function postChange(userId, threadId, saved, prevId, d, { kind = 'update' } = {}) {
-  const text = changeText(d, { kind })
-  if (!text) return null
+// the chip in the room: what changed, 「되돌리기」 · 「마일스톤 보기」 (Message.vue milestoneChange). who: the person who made it on the panel
+// (or by words) — their name leads the words when they are not the room's owner (「서하린 님이 마일스톤을 고쳤어요: …」), and the chip's
+// 「되돌리기」 is the owner's and theirs (Message.vue)
+async function postChange(userId, threadId, saved, prevId, d, { kind = 'update', who = null, name = '' } = {}) {
+  const said = changeText(d, { kind })
+  if (!said) return null
+  const text = name ? L(`${clean(name, 30)} 님이 ${said}`, `${clean(name, 30)}: ${said}`) : said
   return addMessage(userId, threadId, 'agent', 'chip', { icon: 'calendar', text, milestoneChange: { rowId: saved.id, prevId: prevId || null, kind,
+    ...(UUID.test(String(who || '')) ? { who: String(who) } : {}),
     added: d.added.map((x) => x.id), removed: d.removed.map((x) => x.id), changed: d.changed.map((c) => c.after.id) } })
 }
 
@@ -531,7 +554,7 @@ export async function say({ user, threadId, text, fromId = null, at = null, call
   const cur0 = (await rowOf(user.id, threadId)) || null
   const d = await draft({ user, threadId, mode: 'say', cur: cur0?.list || emptyList(), text, fromId, at, call }).catch((e) => { console.warn('[milestones] say', e.message); return null })
   if (!d || d.ops.none) return { none: true }
-  const ops = { ...d.ops, add: d.ops.add.map((x) => ({ ...x, from: x.from || (fromId ? { messageId: fromId, text: clean(text, 120) } : undefined) })) }
+  const ops = { ...d.ops, add: d.ops.add.map((x) => ({ ...x, createdBy: user.id, from: x.from || (fromId ? { messageId: fromId, text: clean(text, 120) } : undefined) })) }
   // (an item the model moved or renamed keeps where it came from; the words are the person's — the change's source is their message)
   return serial(threadId, async () => {
     const now = await rowOf(user.id, threadId)
@@ -541,8 +564,8 @@ export async function say({ user, threadId, text, fromId = null, at = null, call
     const change = diff(base, next)
     if (!changed(change)) return { none: !ops.add.length && !ops.change.length && !ops.remove.length, already: true, work: d.ops.work, saved: now }
     const saved = await save(user.id, threadId, next, { editedBy: 'person', upTo: now?.list.upTo || await lastMessageId(threadId),
-      change: changeOf(change, { kind: 'say', by: 'person', from: fromId ? { messageId: fromId, text } : null, prevId: now?.id || null }) })
-    const chip = await postChange(user.id, threadId, saved, now?.id || null, change, { kind: 'say' })
+      change: changeOf(change, { kind: 'say', by: 'person', who: user.id, from: fromId ? { messageId: fromId, text } : null, prevId: now?.id || null }) })
+    const chip = await postChange(user.id, threadId, saved, now?.id || null, change, { kind: 'say', who: user.id })
     console.log(`[milestones] say thread=${String(threadId).slice(0, 8)} +${change.added.length} ~${change.changed.length} -${change.removed.length}${d.ops.work ? ' (and work)' : ''}`)
     return { saved, chip, work: d.ops.work }
   })
@@ -558,86 +581,157 @@ export async function historyOf(threadId, limit = DEFAULTS.keepRows) {
       from: c?.from || null, reverted: !!c?.reverted, current: i === 0, revertable: !!c && c.kind !== 'revert' && !c.reverted }
   })
 }
-// GET — the list as people read it: the owner (and, read only, someone in the project). A project with no list yet is filled once now, in the
-// background (its owner opening it — 「기존 프로젝트는 처음 열 때 한 번」): filling says so, and the room hears projectMilestones when it is there.
-export async function readFor(userId, threadId, { call, deps } = {}) {
-  let owner = userId
-  let readOnly = false
-  if (!(await ownedProject(userId, threadId))) {
-    const t = await import('./projectMembers.js').then((PM) => PM.projectFor(userId, threadId)).catch(() => null)
-    if (!t?.member || t.kind !== 'project') throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
-    owner = String(t.user_id)
-    readOnly = true
-  }
-  const row = await rowOf(owner, threadId)
-  let isFilling = false
-  if (!row && !readOnly && !failing('fill', threadId)) { fillOnce({ user: { id: userId }, threadId, call, deps }); isFilling = true }
-  const sk = await milestoneSkill()
-  return { items: row?.list.items || [], id: row?.id || null, at: row?.at || null, today: today(), soonDays: sk.rules.soonDays,
-    ...(isFilling || (!row && filling.has(threadId)) ? { filling: true } : {}), ...(readOnly ? { readOnly: true } : {}), history: readOnly ? [] : await historyOf(threadId) }
+// The room a panel request is for: its owner, or someone in the project (an accepted member — lib/projectMembers.js projectFor). Anyone else:
+// 404, the same words as a project that is not there. → { ownerId, isOwner }
+async function roomFor(userId, threadId) {
+  const notFound = () => fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
+  if (!UUID.test(String(threadId || ''))) throw notFound()
+  if (await ownedProject(userId, threadId)) return { ownerId: String(userId), isOwner: true }
+  const t = await import('./projectMembers.js').then((PM) => PM.projectFor(userId, threadId)).catch(() => null)
+  if (!t?.member || t.kind !== 'project') throw notFound()
+  return { ownerId: String(t.user_id), isOwner: false }
 }
-// 「+ 더하기」 on the panel: one item the person wrote (pinned). → {items, id, item} · 400 (no name, not a day) · 409 (the same one is there)
+// a change someone in the project makes touches only what is theirs: nothing that is not theirs taken out or changed (the owner: anything)
+const othersKept = (d, userId, r) => r.isOwner || (d.removed.every((x) => mayChange(x, { userId })) && d.changed.every((c) => mayChange(c.before, { userId })))
+const notYours = () => fail(403, L('이 마일스톤은 주인이나 넣은 사람만 고칠 수 있어요. 고쳐 달라고 말해 주세요.', 'Only the owner or whoever added this milestone can change it. Ask them in the room.', 'not_yours'), 'not_yours')
+// the panel's answer after a change: the list (each item with whether this person may change it), the history (the owner's only)
+async function panelAnswer(userId, threadId, saved, r) {
+  return { items: await withMakers(saved.list.items, userId, r.isOwner), id: saved.id, history: r.isOwner ? await historyOf(threadId) : [] }
+}
+// each item as this person sees it: editable (mayChange) and, for an item someone added on the panel, who (maker: {id, name})
+async function withMakers(items, userId, isOwner) {
+  const ids = [...new Set(items.map((x) => x.createdBy).filter(Boolean))]
+  const by = ids.length ? await import('./people.js').then((P) => P.people(ids)).catch(() => new Map()) : new Map()
+  return items.map((x) => ({ ...x, editable: mayChange(x, { userId, isOwner }), ...(x.createdBy ? { maker: { id: x.createdBy, name: by.get(String(x.createdBy))?.name || '' } } : {}) }))
+}
+// the name a chip leads with: the one who changed it, when that is not the room's owner
+const nameFor = async (userId, r) => (r.isOwner ? '' : (await import('./people.js').then((P) => P.person(userId)).catch(() => null))?.name || L('함께하는 사람', 'Someone in the project'))
+
+// GET — the list as people read it: the owner and the people in the project. A project with no list yet is filled once now, in the
+// background (its owner opening it — 「기존 프로젝트는 처음 열 때 한 번」): filling says so, and the room hears projectMilestones when it is there.
+// → { items (each: editable — may this person change it; maker), mine (the owner), canAdd, owner {id, name}, today, soonDays, history (the owner's) }
+export async function readFor(userId, threadId, { call, deps } = {}) {
+  const r = await roomFor(userId, threadId)
+  const row = await rowOf(r.ownerId, threadId)
+  let isFilling = false
+  if (!row && r.isOwner && !failing('fill', threadId)) { fillOnce({ user: { id: userId }, threadId, call, deps }); isFilling = true }
+  const sk = await milestoneSkill()
+  const owner = r.isOwner ? { id: r.ownerId, name: '' } : { id: r.ownerId, name: (await import('./people.js').then((P) => P.person(r.ownerId)).catch(() => null))?.name || '' }
+  return { items: await withMakers(row?.list.items || [], userId, r.isOwner), id: row?.id || null, at: row?.at || null, today: today(), soonDays: sk.rules.soonDays,
+    mine: r.isOwner, canAdd: true, owner, ...(isFilling || (!row && filling.has(threadId)) ? { filling: true } : {}), history: r.isOwner ? await historyOf(threadId) : [] }
+}
+// a day pair from the panel: date (a day), end (none, or a day not before it) — 400 otherwise
+function daysOf(body, { date = null, needDate = true } = {}) {
+  const d = body.date !== undefined ? body.date : date
+  if ((needDate || body.date !== undefined) && !isDay(d)) throw fail(400, L('날짜를 골라 주세요.', 'Pick a date.'))
+  if (body.end && (!isDay(body.end) || body.end < d)) throw fail(400, L('끝나는 날은 시작하는 날 뒤여야 해요.', 'The last day must come after the first.'))
+  return d
+}
+// 「+ 더하기」 on the panel: one item the person wrote (pinned) — the owner, or someone in the project (it is theirs to change: createdBy).
+// {title, date, end?, kind?} → {items, id, item, chip} · 400 (no name, not a day, the last day before the first) · 409 (the same one is there)
 export async function addItem(userId, threadId, body = {}) {
-  if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
+  const r = await roomFor(userId, threadId)
   const sk = await milestoneSkill()
   const title = clean(body.title, sk.rules.titleMax)
   if (!title) throw fail(400, L('무엇의 날짜인지 적어 주세요.', 'Say what the date is for.'))
-  if (!isDay(body.date)) throw fail(400, L('날짜를 골라 주세요.', 'Pick a date.'))
-  if (body.end && (!isDay(body.end) || body.end < body.date)) throw fail(400, L('끝나는 날은 시작하는 날 뒤여야 해요.', 'The last day must come after the first.'))
+  daysOf(body)
+  const name = await nameFor(userId, r)
+  // (someone in the project adding to a project whose list was never filled: the owner's one fill first — the start mail's and the
+  // conversation's dates — so their item does not stand in for the list and stop it)
+  if (!r.isOwner && !(await rowOf(r.ownerId, threadId))) await fillOnce({ user: { id: r.ownerId }, threadId })
   return serial(threadId, async () => {
-    const cur = await rowOf(userId, threadId)
+    const cur = await rowOf(r.ownerId, threadId)
     const base = cur?.list || emptyList()
-    const item = { title, date: body.date, end: body.end || null, kind: KINDS.includes(body.kind) ? body.kind : 'event' }
+    const item = { title, date: body.date, end: body.end || null, kind: KINDS.includes(body.kind) ? body.kind : 'event', createdBy: userId }
     if (base.items.some((x) => sameItem(x, item))) throw fail(409, L('같은 마일스톤이 이미 있어요.', 'That milestone is there already.'))
     const next = applyOps(base, { add: [item] }, { person: true, max: sk.rules.max })
     const change = diff(base, next)
-    if (!change.added.length) throw fail(409, L(`마일스톤이 가득 찼어요(${sk.rules.max}개). 지난 것을 빼고 다시 넣어 주세요.`, `The milestones are full (${sk.rules.max}). Take out a past one and add it again.`))
-    const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur?.list.upTo || await lastMessageId(threadId), change: changeOf(change, { kind: 'add', by: 'person', prevId: cur?.id || null }) })
-    return { items: saved.list.items, id: saved.id, item: change.added[0], history: await historyOf(threadId) }
+    // (a full list: the owner's add pushes the earliest out, as before; someone else's never takes out what is not theirs)
+    if (!change.added.length || !othersKept(change, userId, r)) throw fail(409, L(`마일스톤이 가득 찼어요(${sk.rules.max}개). 지난 것을 빼고 다시 넣어 주세요.`, `The milestones are full (${sk.rules.max}). Take out a past one and add it again.`), 'full')
+    const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur?.list.upTo || await lastMessageId(threadId), change: changeOf(change, { kind: 'add', by: 'person', who: userId, prevId: cur?.id || null }) })
+    const chip = await postChange(userId, threadId, saved, cur?.id || null, change, { kind: 'add', who: userId, name })
+    return { ...(await panelAnswer(userId, threadId, saved, r)), item: change.added[0], chip }
   })
 }
-// ✕ on a row: that item out (the person's — pinned ones too). → {items, id, rowId (to take it back)}
-export async function removeItem(userId, threadId, itemId) {
-  if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
+// 고치기 on a row (2026-12-07): its name, its first day, its last day ({title?, date?, end? — null or '' for a single day}) — the owner, or
+// whoever added it. Pinned (the person's). → {items, id, item, chip} · {same: true} (nothing changed) · 400 · 403 not_yours · 404 · 409
+export async function editItem(userId, threadId, itemId, body = {}) {
+  const r = await roomFor(userId, threadId)
+  const sk = await milestoneSkill()
+  const has = (k) => Object.prototype.hasOwnProperty.call(body, k)
+  const title = has('title') ? clean(body.title, sk.rules.titleMax) : null
+  if (has('title') && !title) throw fail(400, L('무엇의 날짜인지 적어 주세요.', 'Say what the date is for.'))
+  const name = await nameFor(userId, r)
   return serial(threadId, async () => {
-    const cur = await rowOf(userId, threadId)
-    if (!cur?.list.items.some((x) => x.id === String(itemId))) throw fail(404, L('그 마일스톤은 이미 없어요.', 'That milestone is not there any more.'))
+    const cur = await rowOf(r.ownerId, threadId)
+    const it = cur?.list.items.find((x) => x.id === String(itemId))
+    if (!it) throw fail(404, L('그 마일스톤은 이미 없어요.', 'That milestone is not there any more.'))
+    if (!mayChange(it, { userId, isOwner: r.isOwner })) throw notYours()
+    const date = daysOf(body, { date: it.date, needDate: false })
+    // (the same day and name as another item: refused — the list keeps one of each, the other would be lost)
+    if (cur.list.items.some((x) => x.id !== it.id && sameItem(x, { title: title || it.title, date }))) throw fail(409, L('같은 마일스톤이 이미 있어요.', 'That milestone is there already.'), 'same')
+    const c = { id: it.id, ...(title ? { title } : {}), ...(has('date') ? { date } : {}), ...(has('end') ? { end: body.end || null } : {}) }
+    const next = applyOps(cur.list, { change: [c] }, { person: true, max: sk.rules.max })
+    const change = diff(cur.list, next)
+    if (!change.changed.length) return { ...(await panelAnswer(userId, threadId, cur, r)), item: it, same: true }
+    if (!othersKept(change, userId, r)) throw notYours()
+    const after = change.changed[0].after
+    const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur.list.upTo, change: changeOf(change, { kind: 'edit', by: 'person', who: userId, prevId: cur.id }) })
+    const chip = await postChange(userId, threadId, saved, cur.id, change, { kind: 'edit', who: userId, name })
+    return { ...(await panelAnswer(userId, threadId, saved, r)), item: after, chip }
+  })
+}
+// ✕ on a row: that item out — the owner (pinned ones too), or whoever added it. → {items, id, rowId (to take it back), chip}
+export async function removeItem(userId, threadId, itemId) {
+  const r = await roomFor(userId, threadId)
+  const name = await nameFor(userId, r)
+  return serial(threadId, async () => {
+    const cur = await rowOf(r.ownerId, threadId)
+    const it = cur?.list.items.find((x) => x.id === String(itemId))
+    if (!it) throw fail(404, L('그 마일스톤은 이미 없어요.', 'That milestone is not there any more.'))
+    if (!mayChange(it, { userId, isOwner: r.isOwner })) throw notYours()
     const next = applyOps(cur.list, { remove: [{ id: String(itemId) }] }, { person: true })
     const change = diff(cur.list, next)
-    const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur.list.upTo, change: changeOf(change, { kind: 'remove', by: 'person', prevId: cur.id }) })
-    return { items: saved.list.items, id: saved.id, rowId: saved.id, history: await historyOf(threadId) }
+    const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur.list.upTo, change: changeOf(change, { kind: 'remove', by: 'person', who: userId, prevId: cur.id }) })
+    const chip = await postChange(userId, threadId, saved, cur.id, change, { kind: 'remove', who: userId, name })
+    return { ...(await panelAnswer(userId, threadId, saved, r)), rowId: saved.id, chip }
   })
 }
 // 「되돌리기」 on one change (a chip's, the panel's): back to the row before it when it is the newest; else only what it did is taken back.
-// The revert is a change of its own; the entry and its chips say it was reverted.
+// The revert is a change of its own; the entry and its chips say it was reverted. The owner takes back any change; someone in the project
+// only one they made themselves (change.who) — 403 otherwise.
 export async function revert(userId, threadId, rowId) {
-  if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
+  const r = await roomFor(userId, threadId)
   if (!UUID.test(String(rowId || ''))) throw fail(404, L('바뀐 기록을 찾지 못했어요.', "This change couldn't be found."))
   return serial(threadId, async () => {
     const [row] = await q(`select id, content from pro_messages where id=$1 and thread_id=$2 and kind='note' and jsonb_typeof(content->'projectMilestones') = 'object'`, [rowId, threadId])
     if (!row) throw fail(404, L('바뀐 기록을 찾지 못했어요.', "This change couldn't be found."))
     const ch = row.content.projectMilestones.change
     if (!ch || ch.kind === 'revert') throw fail(400, L('되돌릴 수 없는 기록이에요.', "This entry can't be reverted."))
+    if (!r.isOwner && String(ch.who || '') !== String(userId)) throw fail(403, L('주인이나 바꾼 사람만 되돌릴 수 있어요.', 'Only the owner or whoever made this change can undo it.'), 'not_yours')
     if (ch.reverted) throw fail(409, L('이미 되돌렸어요.', 'Already undone.'))
-    const cur = await rowOf(userId, threadId)
+    const cur = await rowOf(r.ownerId, threadId)
     let next
     if (cur?.id === row.id) {
       const [prev] = ch.prevId ? await q(`select content from pro_messages where id=$1 and thread_id=$2 and kind='note'`, [ch.prevId, threadId]) : []
       next = prev?.content?.projectMilestones ? normalize(prev.content.projectMilestones) : undoOn(cur.list, ch)
     } else next = undoOn(cur?.list || emptyList(), ch)
     const d = diff(cur?.list, next)
+    // (someone in the project taking back their own change: never at the cost of an item that is not theirs — a full list, the same day
+    // and name as the owner's since)
+    if (!othersKept(d, userId, r)) throw fail(409, L('되돌리면 다른 사람이 넣은 마일스톤이 바뀌어요. 주인에게 부탁해 주세요.', "Undoing this would change someone else's milestone. Ask the owner."), 'not_yours')
     const saved = await save(userId, threadId, next, { editedBy: 'person', upTo: cur?.list.upTo,
-      change: changeOf(d, { kind: 'revert', by: 'person', prevId: cur?.id || null, of: row.id, text: L(`되돌렸어요: ${clean(ch.text, 100)}`, `Undid: ${clean(ch.text, 100)}`) }) })
+      change: changeOf(d, { kind: 'revert', by: 'person', who: userId, prevId: cur?.id || null, of: row.id, text: L(`되돌렸어요: ${clean(ch.text, 100)}`, `Undid: ${clean(ch.text, 100)}`) }) })
     await q(`update pro_messages set content = jsonb_set(content, '{projectMilestones,change,reverted}', 'true'::jsonb) where id=$1`, [row.id])
     const chips = await q(`update pro_messages set content = jsonb_set(content, '{milestoneChange,undone}', 'true'::jsonb) where thread_id=$1 and kind='chip'
       and content->'milestoneChange'->>'rowId' = $2 returning *`, [threadId, row.id])
     for (const c of chips) await toRoom(userId, threadId, 'message', c)
-    return { items: saved.list.items, id: saved.id, chip: chips[0] || null, history: await historyOf(threadId) }
+    return { ...(await panelAnswer(userId, threadId, saved, r)), chip: chips[0] || null }
   })
 }
 // 「되돌리기」 on a chip: the change that chip announced
 export async function undoChip(userId, threadId, chipId) {
-  if (!(await ownedProject(userId, threadId))) throw fail(404, L('프로젝트를 찾지 못했어요.', "This project couldn't be found."))
+  await roomFor(userId, threadId)
   if (!UUID.test(String(chipId || ''))) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))
   const [chip] = await q(`select * from pro_messages where id=$1 and thread_id=$2 and kind='chip' and jsonb_typeof(content->'milestoneChange') = 'object'`, [chipId, threadId])
   if (!chip) throw fail(404, L('칩을 찾지 못했어요.', "This chip couldn't be found."))

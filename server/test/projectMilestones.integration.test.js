@@ -5,7 +5,7 @@
 //   PMS-I-01 메일에서 시작한 프로젝트: 「만들기」 뒤 한 번 채움 — 모델이 카드(이름 · 목적)와 받은 메일 본문(자료로만)을 읽고, 확신이 낮은 것은 넣지 않고,
 //           메일에서 온 항목은 그 메일을 가리킴 · 「마일스톤을 채웠어요」 칩 · 방에 projectMilestones 소식 · 열어 봐도 다시 채우지 않음
 //   PMS-I-02 목록이 없는 기존 프로젝트: 주인이 처음 열 때 한 번(동시에 둘이 열어도 모델 한 번) · 줄마다 누가 언제 · 근거 메시지 ·
-//           함께하는 사람은 읽기만(바꾸기 404) · 모르는 사람 404
+//           함께하는 사람은 읽되 남(AI · 주인)의 항목은 못 고침(403 — 2026-12-07 바뀜) · 모르는 사람 404
 //   PMS-I-03 턴 뒤 고치기: 앞단 계획이 dates 라고 하면 그 뒤의 메시지만 읽고 고침(칩) · dates 가 아니고 턴이 몇 번 안 됐으면 부르지 않음
 //   PMS-I-04 말로 고치기: 방 판정의 보기에 milestone · 고른 말은 에이전트 없이 칩으로 끝 · 사람이 넣은 항목은 고정 · 「하루 미뤄」는 그 항목을 옮김 ·
 //           그 턴 뒤에 다시 읽지 않음
@@ -13,6 +13,11 @@
 //   PMS-I-06 되돌리기 · 패널: 칩의 되돌리기(맨 위면 앞 행으로, 아니면 그 변경만) · 두 번 409 · 더하기(400 · 409) · 빼기 · 기록 되돌리기 · 바뀐 기록
 //   PMS-I-07 실패: 모델 답이 JSON 이 아니면 쉬었다가(그동안 열어도 다시 묻지 않음) · 목록은 빈 채
 //   PMS-I-08 원칙(계획) 행과 섞이지 않음: 같은 note 행이어도 서로의 최신 행 · 기록 · 지우기에 들지 않고, 채팅 목록에도 보이지 않음
+//   PMS-I-09 (2026-12-07 milestone-end-date-edit) 끝 날짜 · 고치기 · 누가: 주인이 끝 날짜를 넣어 더함 · 줄을 고침(이름 · 시작 · 끝, 끝 비우기) → 방에 칩
+//           「마일스톤을 고쳤어요: …」 · 칩의 되돌리기 · 같은 값은 그대로(same) · 400 · 409 · 함께하는 사람은 더하고 자기 것만 고치고 빼고 되돌림 — 남의 것은 403
+//           not_yours(주인의 것 · AI 의 것 · 주인의 칩) · 칩 글에 그 사람 이름 · 모르는 사람 404 · 기록은 주인만 · 말로 고치는 길은 주인만(D-1207-22)
+//   PMS-I-10 (독립 검토) 함께하는 사람의 변경은 남의 것을 밀어내지 않음: 가득 찬 목록에 더하기 409(목록 그대로) · 남의 것을 바꾸게 되는 되돌리기 409 ·
+//           채운 적 없는 프로젝트에 먼저 더하면 주인의 채우기가 먼저 · 날짜가 글이 아니면 400 · 403 에 code not_yours
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=180000 test/projectMilestones.integration.test.js  (needs the local Supabase)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -302,7 +307,7 @@ test('PMS-I-01 메일에서 시작한 프로젝트: 만들면 한 번 채움 —
 // ---------- PMS-I-02 ----------
 let tid = null
 let resultMsg = null
-test('PMS-I-02 목록이 없는 기존 프로젝트: 주인이 처음 열 때 한 번(둘이 동시에 열어도) · 줄마다 누가 언제 · 근거 메시지 · 함께하는 사람은 읽기만 · 모르는 사람 404', { skip: !db && 'no database' }, async () => {
+test('PMS-I-02 목록이 없는 기존 프로젝트: 주인이 처음 열 때 한 번(둘이 동시에 열어도) · 줄마다 누가 언제 · 근거 메시지 · 함께하는 사람은 남의 것을 못 고침 · 모르는 사람 404', { skip: !db && 'no database' }, async () => {
   const { me, other, stranger } = await setup()
   tid = await room(me, '하반기 교육 결과 보고')
   resultMsg = await say(tid, 'user', `${ko(D(5))} 오후 3시에 결과 보고가 있어요.`)
@@ -324,15 +329,15 @@ test('PMS-I-02 목록이 없는 기존 프로젝트: 주인이 처음 열 때 �
   const [it] = await items(me, tid)
   assert.equal(it.title, '결과 보고')
   assert.equal(it.from.messageId, resultMsg, '근거 = 그 메시지')
-  // someone in the project: reads it, cannot change it
+  // someone in the project: reads it, cannot change the AI's item (2026-12-07: they add and change their own — PMS-I-09)
   await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [tid, other.id, me.id, TENANT])
   const theirs = await call(other, 'GET', `/threads/${tid}/milestones`)
   assert.equal(theirs.status, 200, theirs.text)
-  assert.equal(theirs.body.readOnly, true)
-  assert.deepEqual(theirs.body.items.map((x) => x.title), ['결과 보고'])
+  assert.deepEqual([theirs.body.mine, theirs.body.canAdd, theirs.body.owner.id, theirs.body.owner.name], [false, true, me.id, '정하윤'])
+  assert.deepEqual(theirs.body.items.map((x) => [x.title, x.editable]), [['결과 보고', false]])
   assert.deepEqual(theirs.body.history, [])
-  assert.equal((await call(other, 'POST', `/threads/${tid}/milestones`, { title: '남의 것', date: D(9) })).status, 404)
-  assert.equal((await call(other, 'DELETE', `/threads/${tid}/milestones/${it.id}`)).status, 404)
+  assert.equal((await call(other, 'DELETE', `/threads/${tid}/milestones/${it.id}`)).status, 403)
+  assert.equal((await call(other, 'PATCH', `/threads/${tid}/milestones/${it.id}`, { date: D(6) })).status, 403)
   // someone else: not found
   const s = await call(stranger, 'GET', `/threads/${tid}/milestones`)
   assert.equal(s.status, 404)
@@ -546,4 +551,130 @@ test('PMS-I-08 원칙(계획) 행과 섞이지 않음: 서로의 최신 행 · �
   assert.deepEqual((await PMS.historyOf(t3)).map((x) => x.id), [a.body.id], '마일스톤의 기록에는 마일스톤 행만')
   // not chat messages
   assert.ok(!(await history(t3)).some((m) => m.kind === 'note'), '채팅에 보이지 않는다')
+})
+
+// ---------- PMS-I-09 ----------
+test('PMS-I-09 끝 날짜 · 고치기 · 누가 고치나: 주인 · 넣은 사람만, 고친 것은 방에 칩(되돌리기), 남의 것은 403', { skip: !db && 'no database' }, async () => {
+  const { me, other, stranger } = await setup()
+  const t9 = await room(me, '교육 2차 준비')
+  await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [t9, other.id, me.id, TENANT])
+  // 주인: 끝 날짜를 넣어 더함(「21일에서 23일까지」)
+  const a = await call(me, 'POST', `/threads/${t9}/milestones`, { title: '2차', date: D(14), end: D(16) })
+  assert.equal(a.status, 200, a.text)
+  assert.deepEqual([a.body.item.date, a.body.item.end, a.body.item.createdBy, a.body.item.pinned], [D(14), D(16), me.id, true])
+  assert.ok(a.body.chip?.content.milestoneChange, '더한 것도 방에 칩')
+  assert.equal(a.body.chip.content.milestoneChange.who, me.id)
+  assert.ok(a.body.chip.content.text.startsWith('마일스톤에 넣었어요: '), a.body.chip.content.text)
+  // 주인: 그 줄을 고침 — 시작을 하루 늦추고 끝은 그대로
+  const e1 = await call(me, 'PATCH', `/threads/${t9}/milestones/${a.body.item.id}`, { title: '2차', date: D(15), end: D(16) })
+  assert.equal(e1.status, 200, e1.text)
+  assert.deepEqual([e1.body.item.date, e1.body.item.end], [D(15), D(16)])
+  const span = (x, y) => `${PMS.dayLabel(x)} ~ ${PMS.dayLabel(y)}`
+  assert.equal(e1.body.chip.content.text, `마일스톤을 고쳤어요: 2차 ${span(D(14), D(16))} → ${span(D(15), D(16))}`)
+  assert.equal(e1.body.chip.content.milestoneChange.kind, 'edit')
+  assert.equal(e1.body.history[0].kind, 'edit')
+  // 같은 값: 그대로(새 행 · 칩 없음)
+  const n0 = (await chips(t9)).length
+  const same = await call(me, 'PATCH', `/threads/${t9}/milestones/${a.body.item.id}`, { title: '2차', date: D(15), end: D(16) })
+  assert.equal(same.body.same, true)
+  assert.equal((await chips(t9)).length, n0)
+  // 끝을 비우면 하루짜리
+  const e2 = await call(me, 'PATCH', `/threads/${t9}/milestones/${a.body.item.id}`, { title: '2차 실습', date: D(15), end: null })
+  assert.equal(e2.status, 200, e2.text)
+  assert.equal(e2.body.item.end, undefined)
+  assert.equal(e2.body.item.title, '2차 실습')
+  // 칩의 되돌리기: 앞의 모양으로
+  const u = await call(me, 'POST', `/threads/${t9}/milestones/revert`, { chipId: e2.body.chip.id })
+  assert.equal(u.status, 200, u.text)
+  assert.deepEqual(u.body.items.filter((x) => x.id === a.body.item.id).map((x) => [x.title, x.date, x.end]), [['2차', D(15), D(16)]])
+  // 잘못된 값
+  const bad = async (body) => (await call(me, 'PATCH', `/threads/${t9}/milestones/${a.body.item.id}`, body))
+  assert.equal((await bad({ date: '2026-02-30' })).body.error, '날짜를 골라 주세요.')
+  assert.equal((await bad({ title: ' ' })).body.error, '무엇의 날짜인지 적어 주세요.')
+  assert.equal((await bad({ date: D(15), end: D(13) })).body.error, '끝나는 날은 시작하는 날 뒤여야 해요.')
+  assert.equal((await call(me, 'PATCH', `/threads/${t9}/milestones/ffffffff`, { title: 'x' })).status, 404)
+  const b = await call(me, 'POST', `/threads/${t9}/milestones`, { title: '1차', date: D(5) })
+  assert.equal((await bad({ title: '1차', date: D(5), end: null })).status, 409, '다른 항목과 같아지면 409')
+  // 함께하는 사람: 더함(자기 것) · 자기 것은 고치고 · 남의 것(주인의 것)은 403
+  const m1 = await call(other, 'POST', `/threads/${t9}/milestones`, { title: '실습 자료 마감', date: D(10), kind: 'due' })
+  assert.equal(m1.status, 200, m1.text)
+  assert.equal(m1.body.item.createdBy, other.id)
+  assert.equal(m1.body.chip.content.text, `서하린 님이 마일스톤에 넣었어요: ${PMS.dayLabel(D(10))} 실습 자료 마감`)
+  assert.deepEqual(m1.body.history, [], '기록은 주인만')
+  const view = await call(other, 'GET', `/threads/${t9}/milestones`)
+  assert.deepEqual(view.body.items.map((x) => [x.title, x.editable]), [['1차', false], ['실습 자료 마감', true], ['2차', false]])
+  assert.equal(view.body.items.find((x) => x.title === '실습 자료 마감').maker.name, '서하린')
+  const m2 = await call(other, 'PATCH', `/threads/${t9}/milestones/${m1.body.item.id}`, { title: '실습 자료 마감', date: D(11), end: null })
+  assert.equal(m2.status, 200, m2.text)
+  assert.ok(m2.body.chip.content.text.startsWith('서하린 님이 마일스톤을 고쳤어요: '), m2.body.chip.content.text)
+  const no = await call(other, 'PATCH', `/threads/${t9}/milestones/${a.body.item.id}`, { title: '2차', date: D(20) })
+  assert.equal(no.status, 403)
+  assert.equal(no.body.error, '이 마일스톤은 주인이나 넣은 사람만 고칠 수 있어요. 고쳐 달라고 말해 주세요.')
+  assert.equal((await call(other, 'DELETE', `/threads/${t9}/milestones/${b.body.item.id}`)).status, 403)
+  // 되돌리기: 자기 칩은 되고, 주인의 칩은 403
+  assert.equal((await call(other, 'POST', `/threads/${t9}/milestones/revert`, { chipId: e1.body.chip.id })).status, 403)
+  const mu = await call(other, 'POST', `/threads/${t9}/milestones/revert`, { chipId: m2.body.chip.id })
+  assert.equal(mu.status, 200, mu.text)
+  assert.equal(mu.body.items.find((x) => x.id === m1.body.item.id).date, D(10))
+  // 주인은 함께하는 사람의 것도 고치고 뺀다
+  const od = await call(me, 'DELETE', `/threads/${t9}/milestones/${m1.body.item.id}`)
+  assert.equal(od.status, 200, od.text)
+  assert.ok(od.body.chip.content.text.startsWith('마일스톤에서 뺐어요: '), od.body.chip.content.text)
+  // 함께하는 사람의 것이 빠진 뒤: 그 사람은 다시 넣고 뺄 수 있다
+  const m3 = await call(other, 'POST', `/threads/${t9}/milestones`, { title: '후기 정리', date: D(18) })
+  assert.equal((await call(other, 'DELETE', `/threads/${t9}/milestones/${m3.body.item.id}`)).status, 200)
+  // 모르는 사람: 무엇이든 404
+  assert.equal((await call(stranger, 'PATCH', `/threads/${t9}/milestones/${a.body.item.id}`, { title: 'x' })).status, 404)
+  assert.equal((await call(stranger, 'POST', `/threads/${t9}/milestones/revert`, { chipId: e1.body.chip.id })).status, 404)
+  // 기록: 주인에게는 edit · add · remove 가 누구의 것인지와 함께
+  const h = (await call(me, 'GET', `/threads/${t9}/milestones`)).body.history
+  for (const k of ['add', 'edit', 'remove', 'revert']) assert.ok(h.some((x) => x.kind === k), `기록에 ${k}`)
+  const rows = await q(`select content->'projectMilestones'->'change'->>'who' as who, content->'projectMilestones'->'change'->>'kind' as kind from pro_messages where thread_id=$1 and kind='note' order by created_at`, [t9])
+  assert.ok(rows.some((r) => r.who === other.id && r.kind === 'add'), '함께하는 사람이 한 변경은 그 사람으로 남는다')
+  // 말로 고치는 길은 주인만(D-1207-22): 함께하는 사람의 말은 모델을 부르지 않고 보통 흐름으로(null)
+  const said = await PMS.say({ user: { id: other.id }, threadId: t9, text: '2차를 25일로 미뤄 줘', call: async () => { throw new Error('모델을 부르면 안 된다') } })
+  assert.equal(said, null, '함께하는 사람의 말은 마일스톤을 바꾸지 않는다')
+})
+
+// ---------- PMS-I-10 ----------
+test('PMS-I-10 함께하는 사람의 변경은 남의 것을 밀어내지 않음 · 채우기가 먼저 · 날짜 꼴 · code', { skip: !db && 'no database' }, async () => {
+  const { me, other } = await setup()
+  const t10 = await room(me, '가득 찬 일정')
+  await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [t10, other.id, me.id, TENANT])
+  // 주인이 고정한 30개(가득)
+  const full = Array.from({ length: 30 }, (_, i) => ({ id: (0xb0000000 + i).toString(16), title: `주인 ${i}`, date: D(i + 1), kind: 'event', by: 'person', pinned: true, createdBy: me.id }))
+  await PMS.save(me.id, t10, { v: 1, items: full }, { editedBy: 'person' })
+  const add = await call(other, 'POST', `/threads/${t10}/milestones`, { title: '끼어들기', date: D(40) })
+  assert.equal(add.status, 409, add.text)
+  assert.equal(add.body.code, 'full')
+  assert.equal((await items(me, t10)).length, 30)
+  assert.ok((await items(me, t10)).every((x) => x.title.startsWith('주인 ')), '주인의 것은 그대로')
+  // 남의 것을 바꾸게 되는 되돌리기: 자기 것을 뺀 뒤(29 → 주인이 하나 더해 30) 되돌리면 넘침 → 409
+  const mine = await call(me, 'DELETE', `/threads/${t10}/milestones/${full[29].id}`)
+  assert.equal(mine.status, 200, mine.text)
+  const theirs = await call(other, 'POST', `/threads/${t10}/milestones`, { title: '서하린 것', date: D(50) })
+  assert.equal(theirs.status, 200, theirs.text)
+  const out = await call(other, 'DELETE', `/threads/${t10}/milestones/${theirs.body.item.id}`)
+  assert.equal(out.status, 200, out.text)
+  assert.equal((await call(me, 'POST', `/threads/${t10}/milestones`, { title: '주인 30', date: D(31) })).status, 200)
+  const back = await call(other, 'POST', `/threads/${t10}/milestones/revert`, { rowId: out.body.rowId })
+  assert.equal(back.status, 409, back.text)
+  assert.equal(back.body.code, 'not_yours')
+  assert.ok((await items(me, t10)).some((x) => x.title === '주인 0'), '주인의 것이 밀려나지 않는다')
+  // 403 의 code
+  const no = await call(other, 'PATCH', `/threads/${t10}/milestones/${full[0].id}`, { title: 'x' })
+  assert.deepEqual([no.status, no.body.code], [403, 'not_yours'])
+  // 날짜가 글이 아니면 400(500 아님)
+  assert.equal((await call(other, 'POST', `/threads/${t10}/milestones`, { title: '배열', date: [D(3)] })).status, 400)
+  assert.equal((await call(me, 'PATCH', `/threads/${t10}/milestones/${full[0].id}`, { date: [D(3)] })).status, 400)
+  // 채운 적 없는 프로젝트: 함께하는 사람이 먼저 더해도 주인의 채우기가 먼저 돈다
+  const t11 = await room(me, '새 교육')
+  await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [t11, other.id, me.id, TENANT])
+  await say(t11, 'user', `오리엔테이션은 ${ko(D(7))}이에요.`)
+  script.fill.push({ milestones: [{ title: '오리엔테이션', date: D(7), kind: 'event', from: 'm1', confidence: 0.9 }] })
+  const f0 = llm.fill.length
+  const first = await call(other, 'POST', `/threads/${t11}/milestones`, { title: '사전 과제', date: D(5) })
+  assert.equal(first.status, 200, first.text)
+  assert.equal(llm.fill.length, f0 + 1, '주인의 채우기 한 번')
+  assert.deepEqual((await items(me, t11)).map((x) => x.title).sort(), ['사전 과제', '오리엔테이션'])
 })

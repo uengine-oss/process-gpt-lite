@@ -4019,29 +4019,29 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 
 12-07 결과: 단위 13/13 · 통합 16/16 · 화면 F-PF-E01~E05 5/5. 서버 전체 회귀는 3,136 통과 · 새 실패 0(기존 실패 8개는 main에서도 동일하게 실패한다).
 
-### 138. 프로젝트에서 찾아낸 흐름 — 기존 프로젝트 마이닝의 건과 마일스톤 · 참여 · 포크 · 인계를 어댑터로 마이닝 입력 형식으로 변환해 회사 지도의 집계 · 그림 기능으로 마일스톤 아래에 미리 표시하고, 주인은 기존 「프로세스 지도로 보내기」로 전달 (스펙 `project-room` 「프로젝트에서 찾아낸 흐름 — 이미 있는 프로젝트 마이닝과 프로젝트 사건을 패널에 미리 보여 준다」 · 「찾아낸 흐름을 이미 있는 「프로세스 지도로 보내기」로 넘긴다 — 주인만」, 변경 `openspec/changes/project-process-preview`(ADR `design.md` — 「기존 마이닝 기능 · 이번에 더하는 것」 표), 결정 D-1207-23 · D-1207-24)
+### 137. 마일스톤 끝 날짜 · 고치기 — 더하기에 끝 날짜(선택) 추가, 줄을 누르면 고치기(이름 · 시작 · 끝 · 지우기), 고칠 수 있는 사람은 주인과 넣은 사람, 다른 참여자는 「고쳐 달라고 말하기」 (스펙 `project-room` 「프로젝트 마일스톤 — 패널에 주요 날짜와 마감을 날짜순으로 보여 준다」 · 「사람은 방에서 말로, 패널에서 직접 마일스톤을 고친다」, 변경 `openspec/changes/milestone-end-date-edit`(ADR `design.md`), 결정 D-1207-21 · D-1207-22)
 
-사용자(12-07 휴대폰 녹화): 「여기서 식별된 프로세스를 미리 좀 볼 수 있어도 좋고」 · 「이 프로젝트를 관리하는 어떤 하나의 틀처럼 프로세스로 잡힐 수 있다」. 같은 날 피드백: 「기존에 존재하던 마이닝 기능과 추가될 부분을 명확히 해야함. 거의 추가될게 없어야 맞음」. 프로젝트 마이닝은 이미 있다(change `project-to-map` — 에이전트가 완료한 단계가 `handover_events`의 건 `project:<방>`으로 쌓이고, 말로 지도에 보낸다). 따라서 새로 만든 것은 어댑터(`server/lib/projectFlow.js` — 해당 건의 행 · 마일스톤 기록 · 사람 구분선 · 작업본 · 폴더 인계 → `{ case, task, at, role, source }`)와 카드의 칸(`ProjectFlow.vue`)뿐이다. 집계는 `toCases` · `graphOf`, 그림은 지도 건의 `caseBpmn`, 일 이름은 회사 지도가 맞춘 `pro_onto_labels`를 그대로 사용한다. 모델 · 저장 · SQL은 없다. 칸의 「프로세스 지도로 보내기」는 기존 `sendByWords`를 호출한다. 폴더 맡기기는 `registerSource('folder', …)`로 상태 이름 「맡김 · 받음 · 돌려줌 · 반영 · 되돌림」만 받는 자리만 있다. 첫 버전(모델로 단계를 묶는 스킬 · 흐름 저장 · 알림 칩 · 「틀로 저장」)은 피드백 이후 삭제했다.
+사용자(12-07 휴대폰 녹화): 「일정 바꿀 수 있나 … 더하고 삭제는 되는데 변경은 없구나」 · 「아무나 막 변경하면 안되기 때문에」 · 「21일에서 23일까지 또 있거든 … 완료 날짜를 입력을 할 수가 없고」. 변경 전에는 패널에서 날짜 하나만 넣을 수 있었고, 수정은 말로만 가능했으며, 함께하는 사람은 읽기만 할 수 있었다. 이제 패널 「+ 더하기」에 「끝 · 선택」 칸이 있고, 줄을 누르면 고치기 화면이 열린다(말한 곳으로 가려면 「말한 곳 보기」). 고칠 수 있는 사람은 프로젝트 주인과 그 날짜를 넣은 사람이다(D-1207-21). 함께하는 사람도 날짜를 넣을 수 있고, 자기가 넣은 것만 고치거나 지울 수 있다. 다른 사람의 날짜에서 「고쳐 달라고 말하기」를 누르면 입력창에 주인에게 요청하는 말이 채워진다. 말로 고치는 기능은 지금처럼 주인만 쓸 수 있다(D-1207-22). 패널에서 넣기 · 고치기 · 지우기를 할 때마다 방에 「누가 · 무엇을」 칩이 남고, 칩의 「되돌리기」는 주인과 해당 변경을 한 사람에게만 보인다. 저장은 지금처럼 방 메시지 행에 하므로 SQL은 없다.
 
 ```bash
-cd server && NODE_PATH=<…> node --test test/projectFlow.test.js                                                                    # PF-U-01~06 (모델 · DB 없음)
-cd server && NODE_PATH=<…> node --test --test-concurrency=1 --test-timeout=180000 test/projectFlow.integration.test.js           # PF-I-01~05 (개발 DB, 모델 호출 없음)
-cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-flow.spec.js                     # F-PFV-01~08 (자기 스택 8790~ · 5190~, 테넌트 flow-ui)
+cd server && node --test test/projectMilestones.test.js                                                                                     # PMS-U-01~10 (모델 · DB 없음)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 --test-timeout=180000 test/projectMilestones.integration.test.js               # PMS-I-01~10 (개발 DB, 가짜 판정 · 모델 · 에이전트)
+cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/milestone-edit.spec.js tests/feature/project-milestones.spec.js   # F-PME-01~07 · F-PMS-01~10 (자기 스택 8790~ · 5190~, 테넌트 milestone-edit-ui · milestones-ui)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| 어댑터: 원천별로 같은 마이닝 입력 형식(건 · 일 · 시각 · 역할 · 원천) 사용, 알 수 없는 원천 · 상태 · 시각이 없는 항목 · 끝 표시와 같은 이름 · 목록이 아닌 원천은 제외, 최근 120개 | 설계 1 · 독립 검토 | PF-U-01 · 05 · PF-I-01 | 단위 · 통합 | ✅ |
-| 에이전트가 한 일은 기존 프로젝트 마이닝의 건(`project:<방>`)에서 읽기만 함, 일 이름은 회사 지도가 맞춘 이름 사용(없으면 기록된 이름), 다른 회사의 행은 읽지 않음, 모델 호출 없음 | 설계 1 · 피드백 | PF-U-06 · PF-I-01 · 02 · F-PFV-02 | 단위 · 통합 · feature | ✅ |
-| 폴더 맡기기는 연결할 자리(`registerSource`)만 마련 — 상태 이름 다섯 개만 받음, 연결되지 않아도 동작, 원천 하나가 실패해도 나머지로 동작 | 조정자 12-07 | PF-U-02 · PF-I-04 | 단위 · 통합 | ✅ |
-| 역할: 에이전트의 일 · 사람이 없는 경우는 AI, 지난 날짜는 일정, 내보냄은 주인, 팀에서 빠짐 · 나감은 해당 사람, 나가도 참여 기록은 유지(방의 사람 구분선) | 설계 1 · 독립 검토 | PF-U-03 · PF-I-05 | 단위 · 통합 | ✅ |
-| 사건 6개 이상 · 원천 2가지 이상이면 표시(부족하면 「N개 더 쌓이면」, 원천이 하나면 다른 종류가 필요하다고 안내) | 결정 D-1207-23 | PF-U-04 · PF-I-01 · F-PFV-01 | 단위 · 통합 · feature | ✅ |
-| 집계는 `toCases` · `graphOf` 그대로 사용(처음 나타난 순서, 연속된 같은 일은 한 단계), 그림은 `caseBpmn` 그대로 사용(역할별 레인 · 반복은 갈림길 · 「프로젝트 시작」), 그림은 펼칠 때만 수신(`?bpmn=1`) | 설계 3 · 독립 검토 | PF-U-05 · PF-I-01 · F-PFV-03 | 단위 · 통합 · feature | ✅ |
-| 저장 없음(방에 흐름 행 · 칩이 생기지 않음), 열어 둔 상태에서 프로젝트가 변경되면 다시 집계 | 설계 2 · 4 | PF-U-06 · PF-I-01 · F-PFV-02 · 05 | 단위 · 통합 · feature | ✅ |
-| 패널의 「마일스톤」 아래 · 「사람」 위(넓은 화면은 오른쪽 목록, 좁은 화면은 산출물 상자), 단계(이름 · 역할) · 「사건 N개에서 찾았어요」 | 결정 D-1207-23 | F-PFV-01 · 02 · 07 | feature | ✅ |
-| 주인과 함께하는 사람만 읽기 가능, 프로젝트에 속하지 않은 사람 · 잘못된 번호는 404 | 설계 | PF-I-03 · F-PFV-06 | 통합 · feature | ✅ |
-| 「프로세스 지도로 보내기」는 기존 `sendByWords`에 연결 — 주인만 가능(403 `not_owner`), 에이전트가 한 일이 있을 때만 단추 표시, 결과는 해당 기능의 카드 · 응답 | 결정 D-1207-24 · 독립 검토 | PF-I-03 · 05 · F-PFV-04 · 06 | 통합 · feature | ✅ |
-| 휴대폰 390(밝은 · 밤) · PC 1280 밤: 단계가 줄바꿈되어 화면 안에 표시, 옆으로 밀리지 않음, 단계 이름 명암비 4.5:1 이상 | 스펙 | F-PFV-07 · 08 | feature | ✅ |
-| 폴더 맡기기 원천 연결 | `project-folder-view-handover`(재설계 중) | — | — | ✗ |
+| 「+ 더하기」에 시작 · 끝(선택) 두 칸, 끝이 시작보다 앞이면 「끝나는 날은 시작하는 날 뒤여야 해요」 표시 · 입력 차단, 끝을 넣으면 「12. 21.(월) ~ 12. 23.(수)」 형식 | 사용자 12-07 | F-PME-01 · F-PME-05 · PMS-I-09 | 통합 · feature | ✅ |
+| 줄을 누르면 고치기(이름 · 시작 · 끝 · 「지우기」 · 「말한 곳 보기」), 끝을 비우면 하루짜리, 변경 사항이 없으면 그대로 유지(칩 없음), 같은 날 · 같은 이름이 이미 있으면 409 | 사용자 12-07 | F-PME-02 · PMS-I-09 · PMS-U-10 | 단위 · 통합 · feature | ✅ |
+| 고칠 수 있는 사람 = 주인 + 넣은 사람(`createdBy`), AI가 넣은 날짜는 주인만, 다른 사람의 날짜는 PATCH · DELETE 403(`code: not_yours`) | 결정 D-1207-21 | F-PME-03 · 04 · PMS-I-02 · PMS-I-09 · PMS-U-10 | 단위 · 통합 · feature | ✅ |
+| 함께하는 사람도 넣기 · 자기 것 고치기 · 지우기 가능, 다른 사람의 항목에는 「○○ 님이 넣은 날짜예요」 · 「고칠 수 있는 사람은 주인과 넣은 사람이에요.」 · 「고쳐 달라고 말하기」 → 입력창에 주인에게 요청하는 말 입력 | 결정 D-1207-21 | F-PME-03 · 04 · 06 · PMS-I-09 | 통합 · feature | ✅ |
+| 말로 고치는 기능(방 판정 `milestone`)은 주인만 사용, 함께하는 사람의 말은 모델을 호출하지 않고 일반 흐름으로 처리 | 결정 D-1207-22 | PMS-I-09 | 통합 | ✅ |
+| 넣기 · 고치기 · 지우기마다 방에 칩(「정하윤 님이 마일스톤을 고쳤어요: 2차 · 12. 21.(월) → 12. 21.(월) ~ 12. 23.(수)」 형식) 표시 · 「되돌리기」는 주인과 해당 변경을 한 사람에게만, 변경 기록은 주인에게만 표시 | 사용자 12-07 「사건 카드 · 되돌리기」 | F-PME-02 · 03 · PMS-I-09 · PMS-U-10 | 단위 · 통합 · feature | ✅ |
+| 목록이 가득 찼을 때 함께하는 사람의 추가로 다른 사람의 날짜가 밀려나면 409(`full`), 되돌리기로 다른 사람의 날짜가 지워지면 409(`not_yours`), 날짜 칸에 배열 · 객체가 들어오면 400 | 독립 검토 | PMS-I-10 | 통합 | ✅ |
+| 목록이 없는 프로젝트에서 함께하는 사람이 먼저 넣어도 주인의 첫 채우기가 막히지 않음(넣기 전에 한 번 채움) | 독립 검토 | PMS-I-10 | 통합 | ✅ |
+| 휴대폰 390(밝은 · 밤) · PC 1280 밤: 고치기 · 묻기 화면을 산출물 상자 안에 표시, 휴대폰에서는 자판이 자동으로 뜨지 않음 | 스펙 | F-PME-05 · 06 · 07 | feature | ✅ |
+| 기존 마일스톤 흐름 유지 — 줄을 누르면 말한 곳으로 이동하는 대신 고치기 화면이 열리므로 F-PMS-02 · 05 · 07은 「말한 곳 보기」를 한 번 더 누름 | 회귀 | F-PMS-01~10 · PMS-I-01~08 · PMS-U-01~09 | 단위 · 통합 · feature | ✅ |
+| 이름의 대소문자만 바꾸면 같은 항목으로 판단해 그대로 유지(「same」) | ADR 위험 | — | — | ◐ |
+| 마감 전 알림 · 완료 표시 | proposal 「범위 밖」 | — | — | ✗ |
 
-12-07 실행 결과(피드백 반영판): 단위 PF-U-01~06 6/6. 통합 PF-I-01~05 5/5(개발 DB, 모델 호출 없음). Playwright `project-flow.spec.js` F-PFV-01~08 8/8(화면 `openspec/specs/project-room/e2e/results/f-pfv-*.png`). 관련 화면 시험 `project-milestones` 10/10 · `project-members` 9/9 · `project-plan` 14/14 · `project-fork-thread` 5/5 · `project-mining` 2/2. 서버 전체 회귀 343개 파일 3163/3172 — 실패한 9개 파일(`agentTurn.integration` · `folderFindOpen` · `legacyOffice` · `mailAttachments.integration` · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` · `review` · `scheduleTenant.integration`)은 이 변경 전 기준 회귀에서도 동일하게 실패했다.
+12-07 실행 결과: 단위 PMS-U-01~10 10/10 · 통합 PMS-I-01~10 10/10. Playwright `milestone-edit.spec.js` F-PME-01~07 7/7 · `project-milestones.spec.js` F-PMS-01~10 10/10(화면 `openspec/specs/project-room/e2e/results/f-pme-*.png`). 관련 화면 시험 7개 파일 49/51 — 실패 2개(`message-sender` F-MS-01 · 02)는 로그인 단계에서 발생한 `TypeError: fetch failed` 때문이며, 자체 스택 없이 공용 API 주소에 연결하는 시험이므로 이 변경과 무관하다. 서버 전체 회귀 341개 파일 3155/3164. 실패한 9개는 모두 main(24e6405c)에서도 동일하게 실패한다: `agentTurn.integration`(실제 모델 키 401) · `folderFindOpen` · `legacyOffice`(공용 설치에 `cfb` 없음) · `mailAttachments.integration`(main에서는 2개 실패) · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` PM-I-23(안내 문구) · `review`(모듈 초기화 순서) · `scheduleTenant.integration`.
