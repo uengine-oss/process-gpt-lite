@@ -228,11 +228,12 @@ async function runFront(v, text, files) {
   return v.plan
 }
 // a project room's message: its plan as text (lib/projectNote.js — the one there is now; a plan filled in on this turn is read from the next)
+// (a member of a project others share reads its owner's plan — lib/projectMembers.js)
 async function projectPlanOf(v) {
-  const t = await getThread(v.userId, v.threadId).catch(() => null)
+  const t = await import('./projectMembers.js').then((PM) => PM.projectFor(v.userId, v.threadId)).catch(() => null)
   if (t?.kind !== 'project') return { project: false }
   const PN = await import('./projectNote.js')
-  return { project: true, note: PN.noteText((await PN.noteRow(v.userId, v.threadId).catch(() => null))?.note) }
+  return { project: true, note: PN.noteText((await PN.noteRow(t.user_id, v.threadId).catch(() => null))?.note) }
 }
 function sendPlan(v) {
   if (!v.plan) return

@@ -7,7 +7,9 @@
 // (their Google connection, lib/google.js gmailAttachmentBytes) and are never put at a public address:
 //   · a PRIVATE copy (lib/privateStore.js: gmail/<tenant>/<person>/<message>-<hash>/attachment.<ext>) and, in the chat of the turn that
 //     called, a private file card of it (content.private — opened by a signed address, lib/fileCards.js; the editor's saves go beside it,
-//     lib/mailAttachments.js savePrivateCard) — only this person sees it. The same file asked for again is the same card.
+//     lib/mailAttachments.js savePrivateCard) — only this person sees it. The same file asked for again is the same card. The card names its
+//     person (private.owner). A turn in a room someone else owns (a project this person is a member of — lib/projectMembers.js) never puts
+//     it there, where the others are: it goes to the person's own main chat, and the agent says so.
 //   · to the agent: its workspace when this server has it (/workspace/uploads/<person>/mail/<random>/<name> — what was handed over, never a
 //     turn's output), else a signed address of the private copy for AGENT_TTL_S.
 //   · the live turn of that chat (lib/agent.js turn.handed) learns the file's hash and path: however the agent saves or renames it, the
@@ -52,8 +54,10 @@ const real = {
     const [m] = await q(`select * from pro_messages where thread_id=$1 and kind='file' and content->'private'->>'key'=$2 order by created_at desc limit 1`, [threadId, key])
     return m || null
   },
-  thread: async (userId, id) => (await import('./store.js')).getThread(userId, id),
+  // (the person's own room, or a project they are a member of — lib/projectMembers.js turnThread)
+  thread: async (userId, id) => (await import('./projectMembers.js')).turnThread(userId, id),
   post: async (userId, threadId, content) => (await import('./store.js')).addMessage(userId, threadId, 'agent', 'file', content),
+  main: async (userId) => (await import('./store.js')).mainThread(userId),
   exists: (key) => P.exists(key),
   put: (key, buf, type) => P.put(key, buf, type),
   signed: (key, s) => P.signedUrl(key, s),
@@ -77,14 +81,19 @@ export async function saveAttachment(user, { messageId, attachmentId } = {}, ctx
   // the chat of the turn that called: a private card there (one per file), filed with the conversation the turn is in
   const at = await chatOf(user, ctx, d)
   let card = null
+  // (a room someone else owns — a project shared with this person: the card goes to their own main chat instead, never where the others are)
+  let aside = false
   if (at.threadId) {
     try {
-      card = await d.had(at.threadId, key)
-      if (!card) {
-        const where = at.turn?.conv && !String(at.turn.conv).startsWith('none:') ? String(at.turn.conv) : null
-        const thread = where ? await d.thread(user.id, at.threadId) : null
+      const thread = await d.thread(user.id, at.threadId)
+      // (a room that is not this person's own — or could not be read just now, they may have just left it: their own main chat, never there)
+      aside = !thread || !!thread.member || String(thread.user_id) !== String(user.id)
+      const into = aside ? (await d.main(user.id))?.id : at.threadId
+      card = into ? await d.had(into, key) : null
+      if (into && !card) {
+        const where = !aside && at.turn?.conv && !String(at.turn.conv).startsWith('none:') ? String(at.turn.conv) : null
         const tag = where ? (thread?.kind === 'chat' ? { context: { conversationId: where, action: 'aside' }, conv: where } : { conv: where }) : {}
-        card = await d.post(user.id, at.threadId, { name, ext: P.extOf(name), size: buf.length, type, private: { key },
+        card = await d.post(user.id, into, { name, ext: P.extOf(name), size: buf.length, type, private: { key, owner: String(user.id) },
           gmailAtt: { messageId: message.messageId, name, mimeType: cut(mailType, 120), subject: cut(message.subject, 300), from: cut(message.from, 200) }, ...tag })
       }
     } catch (e) { console.warn('[gmail-att] card', e.code || e.name || 'error'); card = null }
@@ -97,7 +106,10 @@ export async function saveAttachment(user, { messageId, attachmentId } = {}, ctx
   const where = rel
     ? L(`작업 폴더의 ${rel} 에 두었어요 — 그 파일을 열어 쓰세요.`, `It is in your workspace at ${rel}: open that file.`)
     : L(`비공개 주소예요(${TTL_S / 60}분) — 작업 폴더로 내려받아 쓰세요.`, `A private address (${TTL_S / 60} minutes): download it into your workspace.`)
-  const shown = card
+  const shown = card && aside
+    ? L(`이 프로젝트는 여러 사람이 함께 보는 방이라, 「${name}」 파일 카드는 이 사람의 채팅에만 올려 두었어요(이 사람만 볼 수 있어요). 이 방에 내용을 옮기면 방 사람 모두가 보게 되니, 옮기기 전에 이 사람에게 물어보세요.`,
+      `This project is a room several people share, so the file card "${name}" is in this person's own chat only (only they see it). Whatever you bring into this room everyone in it sees: ask this person before you put its content here.`)
+    : card
     ? L(`이 대화에 「${name}」 파일 카드로 올려 두었어요(이 사람만 볼 수 있어요). drive_upload · folder_put · browser_task 에는 file(s) 로 이 이름을 주세요.`,
       `It is in this conversation as the file card "${name}" (only this person sees it). Give this name as the file for drive_upload, folder_put or browser_task.`)
     : L('이 대화에 파일 카드를 올릴 곳이 없어 나에게만 건넸어요.', 'There is no chat of this conversation to put a file card in: it was handed to you only.')

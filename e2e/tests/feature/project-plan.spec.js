@@ -14,6 +14,12 @@
 //           언제 · 누가 · 무엇이 · 보낸 메시지와 함께, 기록에서 되돌리면 그 변경만 빠지고 되돌린 것도 기록 · 채팅의 칩도 「되돌렸어요」
 //   F-PP-09 (검토 #4) 시트에서 고치는 동안 방에서 계획에 넣은 것이 와도, 저장하면 내가 고친 것만 더해진다(그사이 넣은 것은 남는다)
 //   F-PP-10 (검토 #5) 고정한 항목으로 가득 찬 목록 — 「가득 찼어요」와 바꿀 항목 단추, 고르면 그 항목 자리에
+// 2026-12-05 녹화(open-doc-request-is-task — 문서를 띄워 둔 채 시킨 말이 「원칙에 넣었어요」에서 멈췄다):
+//   F-PP-11 열어 둔 문서와 함께 보낸 말(화면이 보내는 그대로의 요청)을 방 판정이 계획에 넣기로, 지금 할 일 판정이 「지금」으로 → 원칙 칩과 에이전트의 답이
+//           함께, 에이전트에는 그 문서가 이번 말의 대상이라는 안내 · 방 판정이 받은 상태에 열어 둔 문서와 최근 결과물 (PC · 밝은)
+//   F-PP-12 앞으로 지킬 것만으로 읽힌 말 → 칩에 「지금 반영하기」, 누르면 「반영을 시작했어요」 · 사람의 메시지는 다시 생기지 않고 에이전트가 그 말과
+//           그때 열려 있던 문서로 일함 · 다시 누르면 409 · 다른 사람 404 · 방 판정은 다시 묻지 않음
+//   F-PP-13 · 14 휴대폰 390(밝은 · 밤): 「되돌리기 · 원칙 보기 · 지금 반영하기」가 화면 안, 옆으로 밀리지 않음, 단추 글이 배경보다 또렷함
 // 자기 스택(lib/localStack.js: 회사 projplan-ui 의 BFF + Vite, 8987 · 5387)을 띄우고 지운다. 가짜 판정 서버 · 모델 · deepagents 는 이 파일이 빈 포트에
 // 띄운다 — 실제 모델 · 에이전트 · 공용 판정 서버는 부르지 않는다. 지어낸 사람: 정하윤 · 김서연.
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-plan.spec.js
@@ -37,7 +43,9 @@ const AGAIN = '내가 입력한 url 의 내용은 항상 노트북 lm 으로 팟
 const MISSION = '이 방에서 내가 주는 url이 있으면 그거를 받아다가 노트북엘엠으로 슬라이드를 만들고 그 팟캐스트를 하나 만들어 주면 돼'
 
 // ---- the fake judge (PRO_JUDGE_URL): scripted probabilities for the room's question, otherwise the last option ----
-const judge = { room: [], calls: [] }
+const judge = { room: [], now: [], calls: [] }
+// ---- the fake deepagents: what each agent turn was sent (open-doc-request-is-task: the words, the open document's line) ----
+const agentCalls = []
 // ---- the fake model: the plan's prompts (skills/project-plan) and the rule's write-down by what they ask, the rest as the app expects ----
 const llm = { add: [], backfill: [], update: [], action: [] }
 const script = { add: [], backfill: [], update: [], action: [] }
@@ -69,9 +77,11 @@ test.beforeAll(async () => {
     if (!req.url.startsWith('/judge')) { res.writeHead(404); return res.end() }
     const keys = (b.options || []).map((o) => o.key)
     const room = keys.includes('set_rule')
-    judge.calls.push({ ...b, room })
+    // (the second question for words picked as the plan's — do they ask for work now: lib/roomRules.js readNow; default: kept only)
+    const now = keys.includes('now')
+    judge.calls.push({ ...b, room, now })
     res.writeHead(200, { 'content-type': 'application/json' })
-    res.end(JSON.stringify({ probabilities: (room && judge.room.shift()) || { [keys.at(-1) || 'other']: 1 }, model: 'fake' }))
+    res.end(JSON.stringify({ probabilities: (room && judge.room.shift()) || (now && judge.now.shift()) || { [keys.at(-1) || 'other']: 1 }, model: 'fake' }))
   }))
   const llmPort = await listen(http.createServer(async (req, res) => {
     const b = await bodyOf(req)
@@ -82,6 +92,7 @@ test.beforeAll(async () => {
   const agentPort = await listen(http.createServer(async (req, res) => {
     const b = await bodyOf(req)
     if (!req.url.startsWith('/chat/stream')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(req.url.startsWith('/chat/stop') ? '{"stopped":false}' : '[]') }
+    agentCalls.push(b)
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     if (b.conversation_id) res.write(`event: metadata\ndata: ${JSON.stringify({ conversation_id: b.conversation_id })}\n\n`)
     await sleep(200)
@@ -393,3 +404,128 @@ test('F-PP-10 (검토 #5) 고정한 항목으로 가득 찬 목록 — 「가득
   expect(p.errors).toEqual([])
 })
 
+
+// ---- 2026-12-05 녹화(open-doc-request-is-task): 문서를 띄워 둔 채 시킨 말 ----
+const SYL = '커리큘럼_실라버스.md'
+const CMP = '유사강의_비교표.md'
+const SYL_SAID = '각 실라버스에서 장비 없이 소프트웨어 만으로 (시뮬레이터) 할 수 있는 부분과 장비가 필수인 영역을 표시해줘'
+const SYL_ITEM = '실라버스의 각 항목마다 장비 없이(시뮬레이터) 할 수 있는 부분과 장비가 필수인 부분을 구분해 표시한다'
+const SYL_PLAN = { v: 1, intent: '실습 강의의 커리큘럼과 실라버스를 만든다', deliverables: [{ text: '커리큘럼' }, { text: '실라버스' }], tools: [], constraints: [], decisions: [] }
+// a room with the two documents this room's AI just made (file cards, minutes ago)
+async function sylRoom(title) {
+  const id = await room(title, { plan: SYL_PLAN, said: [['user', '실습 강의 커리큘럼과 실라버스를 만들어 줘']] })
+  // (the request came before the cards it made)
+  await S.q(`update pro_messages set created_at = now() - interval '20 minutes' where thread_id=$1 and role='user'`, [id])
+  const card = async (name, mins) => (await S.q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'agent','file',$2, now() - make_interval(mins => $3)) returning id`,
+    [id, { name, url: `https://files.example/${encodeURIComponent(name)}`, type: 'text/markdown' }, mins]))[0].id
+  await card(CMP, 14)
+  const syl = await card(SYL, 10)
+  return { id, syl }
+}
+// the message as the page sends it while that document is open in the editor and linked to the chat (src/stores/app.js send — its openDoc)
+const sayWithDoc = (tid, text, syl) => fetch(`http://127.0.0.1:${S.apiPort}/api/threads/${tid}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${HY.token}` },
+  body: JSON.stringify({ text, openDoc: { app: 'ieumoffice', file: SYL, name: SYL, editor: 'markdown', msgId: syl, url: `https://files.example/${encodeURIComponent(SYL)}?token=SIGNED` } }) }).then((r) => r.text())
+const apply = (token, tid, chipId) => fetch(`http://127.0.0.1:${S.apiPort}/api/threads/${tid}/note/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ chipId }) })
+// WCAG contrast of an element's words against its own background
+const contrast = (loc) => loc.evaluate((el) => {
+  const rgb = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number)
+  const lin = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+  const L = (c) => { const [r, g, b] = rgb(c).map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const cs = getComputedStyle(el)
+  const [a, b] = [L(cs.color), L(cs.backgroundColor)].sort((x, y) => y - x)
+  return (a + 0.05) / (b + 0.05)
+})
+
+test('F-PP-11 (12-05 녹화) 문서를 띄워 둔 채 시킨 말 — 계획에 넣기여도 지금 할 일이면 원칙 칩과 에이전트의 답이 함께, 에이전트는 그 문서를 대상으로', async ({ browser }) => {
+  const { id, syl } = await sylRoom('실습 강의 설계')
+  const p = await open(browser, DESK)
+  await p.goto(`/projects/${id}`)
+  await expect(p.getByTestId('project-plan-chip')).toBeVisible({ timeout: 20000 })
+  judge.room.push({ set_rule: 0.03, plan: 0.86, other: 0.11 })
+  judge.now.push({ now: 0.88, keep: 0.12 })
+  script.add.push({ to: 'constraints', text: SYL_ITEM, replaces: '' })
+  const a0 = agentCalls.length
+  await sayWithDoc(id, SYL_SAID, syl)
+  const chg = p.getByTestId('plan-change').last()
+  await expect(chg.getByTestId('plan-change-text')).toHaveText(`원칙에 넣었어요: ${SYL_ITEM}`, { timeout: 20000 })
+  await expect(chg.getByTestId('plan-change-apply'), '일을 했으니 「지금 반영하기」는 없다').toHaveCount(0)
+  await expect(p.locator('.row.r-agent').filter({ hasText: '확인했어요.' }).last()).toBeVisible({ timeout: 20000 })
+  // the agent was called once, with the words and the open document as what they are about (no 「작업해」 needed)
+  expect(agentCalls.length).toBe(a0 + 1)
+  const sent = String(agentCalls.at(-1).message)
+  expect(sent.startsWith(SYL_SAID)).toBe(true)
+  expect(sent).toContain(`'${SYL}' 을 열어 두었어요. 이 메시지는 그 열린 문서에 대한 것이에요.`)
+  expect(sent).toContain(SYL_ITEM)
+  // the judges read the open document and the room's outputs as facts — never the signed address
+  const rc = judge.calls.filter((c) => c.room).at(-1)
+  expect(rc.state).toContain(`열어 두고 이 대화와 연결해 둔 문서: "${SYL}"`)
+  expect(rc.state).toContain(`"${CMP}"`)
+  expect(rc.state).not.toContain('SIGNED')
+  expect(judge.calls.filter((c) => c.now).at(-1).options.map((o) => o.key)).toEqual(['now', 'keep'])
+  await shot(p, 'f-pp-11-doc-request-works')
+  expect((await noteOf(id)).constraints.map((x) => x.text)).toEqual([SYL_ITEM])
+  expect(p.errors).toEqual([])
+})
+
+test('F-PP-12 앞으로 지킬 것만으로 읽힌 말 → 칩의 「지금 반영하기」 — 누르면 그 말과 그때 열려 있던 문서로 일, 한 번만 · 주인만', async ({ browser }) => {
+  const { id, syl } = await sylRoom('실습 강의 설계 2')
+  const p = await open(browser, DESK)
+  await p.goto(`/projects/${id}`)
+  await expect(p.getByTestId('project-plan-chip')).toBeVisible({ timeout: 20000 })
+  judge.room.push({ set_rule: 0.04, plan: 0.9, other: 0.06 })
+  judge.now.push({ now: 0.2, keep: 0.8 })
+  script.add.push({ to: 'constraints', text: SYL_ITEM, replaces: '' })
+  const a0 = agentCalls.length
+  await sayWithDoc(id, SYL_SAID, syl)
+  const chg = p.getByTestId('plan-change').last()
+  await expect(chg.getByTestId('plan-change-text')).toHaveText(`원칙에 넣었어요: ${SYL_ITEM}`, { timeout: 20000 })
+  for (const t of ['plan-change-undo', 'plan-change-open', 'plan-change-apply']) await expect(chg.getByTestId(t)).toBeVisible()
+  await expect(chg.getByTestId('plan-change-apply')).toHaveText('지금 반영하기')
+  expect(agentCalls.length, '에이전트는 부르지 않는다').toBe(a0)
+  await shot(p, 'f-pp-12-apply-offered')
+  // someone else's press: 404, nothing starts
+  const chipId = (await S.q(`select id from pro_messages where thread_id=$1 and kind='chip' and content->'planChange' ? 'apply'`, [id]))[0].id
+  expect((await apply(SY.token, id, chipId)).status).toBe(404)
+  const r0 = judge.calls.filter((c) => c.room).length
+  await chg.getByTestId('plan-change-apply').click()
+  await expect(chg.getByTestId('plan-change-applied')).toHaveText('반영을 시작했어요')
+  await expect(chg.getByTestId('plan-change-apply')).toHaveCount(0)
+  await expect(chg.getByTestId('plan-change-undo')).toBeVisible()
+  await expect(p.locator('.row.r-agent').filter({ hasText: '확인했어요.' }).last()).toBeVisible({ timeout: 20000 })
+  expect(agentCalls.length).toBe(a0 + 1)
+  const sent = String(agentCalls.at(-1).message)
+  expect(sent.startsWith(SYL_SAID)).toBe(true)
+  expect(sent, '그 말을 보낼 때 열려 있던 문서').toContain(`'${SYL}' 을 열어 두었어요.`)
+  expect(judge.calls.filter((c) => c.room).length, '방 판정은 다시 묻지 않는다').toBe(r0)
+  expect((await S.q(`select count(*)::int as n from pro_messages where thread_id=$1 and role='user' and content->>'text'=$2`, [id, SYL_SAID]))[0].n, '메시지를 다시 올리지 않는다').toBe(1)
+  // pressed again (another screen): 409
+  expect((await apply(HY.token, id, chipId)).status).toBe(409)
+  await shot(p, 'f-pp-12-apply-started')
+  // reopened: the chip as it is in the database
+  await p.reload()
+  await expect(p.getByTestId('plan-change').last().getByTestId('plan-change-applied')).toHaveText('반영을 시작했어요', { timeout: 20000 })
+  expect(p.errors).toEqual([])
+})
+
+for (const theme of ['light', 'dark']) {
+  test(`F-PP-1${theme === 'light' ? 3 : 4} 휴대폰 390(${theme === 'light' ? '밝은' : '밤'} 테마) — 「되돌리기 · 원칙 보기 · 지금 반영하기」가 화면 안, 옆으로 밀리지 않음, 단추 글이 또렷함`, async ({ browser }) => {
+    const { id } = await sylRoom(`실습 강의 휴대폰 ${theme}`)
+    const p = await open(browser, PHONE, { theme })
+    await p.goto(`/projects/${id}`)
+    await expect(p.getByTestId('project-plan-chip')).toBeVisible({ timeout: 20000 })
+    judge.room.push({ set_rule: 0.04, plan: 0.9, other: 0.06 })
+    judge.now.push({ now: 0.15, keep: 0.85 })
+    script.add.push({ to: 'constraints', text: '차시마다 실습 장비 목록을 적는다', replaces: '' })
+    // (sent from the phone's composer: no editor open — the room's outputs are what the button would apply it to)
+    await send(p, '앞으로 차시마다 실습 장비 목록을 적자')
+    const chg = p.getByTestId('plan-change').last()
+    await expect(chg.getByTestId('plan-change-apply')).toBeVisible({ timeout: 20000 })
+    await chg.scrollIntoViewIfNeeded()
+    await calm(p)
+    for (const t of ['plan-change-undo', 'plan-change-open', 'plan-change-apply']) await inView(chg.getByTestId(t), p)
+    expect(await noOverflow(p)).toBe(true)
+    expect(await contrast(chg.getByTestId('plan-change-apply')), '단추 글이 배경보다 또렷하다').toBeGreaterThanOrEqual(4.5)
+    await shot(p, `f-pp-1${theme === 'light' ? 3 : 4}-phone-apply${theme === 'dark' ? '-dark' : ''}`)
+    expect(p.errors).toEqual([])
+  })
+}

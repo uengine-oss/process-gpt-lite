@@ -1,0 +1,37 @@
+# open-doc-request.live.mjs — 2026-12-05 21:13 KST, 개발 게이트웨이의 빠른 모델(판정 서버 없이 LLM logprob), 회수 3
+① 녹화 문장 · 사실 없음
+  room other {"set_rule":0,"plan":0,"other":0.72} via llm 5202ms
+  room other {"set_rule":0,"plan":0,"other":0.72} via llm 4658ms
+  room other {"set_rule":0,"plan":0,"other":0.72} via llm 4680ms
+① 녹화 문장 · 열린 문서 + 결과물
+  room other {"set_rule":0,"plan":0,"other":0.95} via llm 1670ms
+  room other {"set_rule":0,"plan":0,"other":0.95} via llm 1650ms
+  room other {"set_rule":0,"plan":0,"other":0.95} via llm 1650ms
+③ 11-25 문장 · 사실 없음
+  room plan {"set_rule":0,"plan":0.82,"run_rule":0,"other":0} via llm 2709ms
+  room plan {"set_rule":0,"plan":0.82,"run_rule":0,"other":0} via llm 2719ms
+  room plan {"set_rule":0,"plan":0.82,"run_rule":0,"other":0} via llm 2711ms
+③ 11-25 문장 · 결과물 있음
+  room plan {"set_rule":0,"plan":0.82,"run_rule":0,"other":0} via llm 3139ms
+  room plan {"set_rule":0,"plan":0.82,"run_rule":0,"other":0} via llm 3822ms
+  room plan {"set_rule":0,"plan":0.82,"run_rule":0,"other":0} via llm 3752ms
+② 녹화 문장 · 문서 열림
+  now now {"now":0.92,"keep":0} via llm 2516ms
+  now now {"now":0.95,"keep":0} via llm 2460ms
+  now now {"now":0.95,"keep":0} via llm 2471ms
+② 녹화 문장 · 문서 닫힘(결과물만)
+  now now {"now":0.95,"keep":0} via llm 2349ms
+  now now {"now":0.92,"keep":0} via llm 2510ms
+  now now {"now":0.92,"keep":0} via llm 2514ms
+② 지킬 것만 · 「앞으로 차시마다 실습 장비 목록을 적자」 · 문서 열림
+  now keep {"now":0,"keep":0.82} via llm 2316ms
+  now keep {"now":0,"keep":0.82} via llm 2610ms
+  now keep {"now":0,"keep":0.82} via llm 2610ms
+② 지킬 것만 · 11-25 문장 · 결과물 있음
+  now keep {"now":0,"keep":0.82} via llm 3108ms
+  now keep {"now":0,"keep":0.85} via llm 2022ms
+  now keep {"now":0,"keep":0.85} via llm 1951ms
+② 지킬 것만 · 「앞으로 답은 짧게 해 줘」 · 문서 열림
+  now keep {"now":0,"keep":0.95} via llm 1020ms
+  now keep {"now":0,"keep":0.95} via llm 989ms
+  now keep {"now":0,"keep":0.95} via llm 980ms
