@@ -628,7 +628,7 @@ export function folderRoutes(auth) {
   r.post('/folders/:slug/variations/:vid/seat/release', auth, h(async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
-    S.projectVariationRule(folder, v, req.user, role, 'seat')
+    S.projectVariationRule(folder, v, req.user, role, 'free')
     const out = await SE.closeServer(folder, v, { by: req.user.id, me: req.user, epoch: req.body?.epoch ?? null })
     const now = await S.variationById(v.id)
     changeCard(folder, now).catch(() => {})
@@ -655,7 +655,7 @@ export function folderRoutes(auth) {
   r.post('/folders/:slug/variations/:vid/seat/take', auth, h(async (req) => {
     const { folder, role } = await S.access(req.params.slug, req.user, 'runner')
     const v = await S.variationFor(folder, req.params.vid, req.user)
-    S.projectVariationRule(folder, v, req.user, role, 'seat')
+    S.projectVariationRule(folder, v, req.user, role, 'free')
     // my own computer's working copy while that computer is on: it gives the seat back itself — what is there is committed as it is and
     // pushed first (seat:recall auto → its 「돌려놓기」); the page sees the seat become 보관 중
     const cur = await SE.seatOf(v.id, { v })

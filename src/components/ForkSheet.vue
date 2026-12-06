@@ -22,7 +22,8 @@ const err = ref('')
 // (the same press, sent again after a failure of the line: the same key — the server gives back the one it made)
 const key = newKey()
 const quote = computed(() => {
-  const t = String(from?.text || '').replace(/[#*_`>|]/g, '').replace(/\s+/g, ' ').trim()
+  // (markdown's marks out of the one-line quote — not `_`: file names keep theirs, 제안서_목차.md)
+  const t = String(from?.text || '').replace(/[#*`>|]/g, '').replace(/\s+/g, ' ').trim()
   return t.length > 90 ? `${t.slice(0, 89)}…` : t
 })
 const sheet = ref(null)

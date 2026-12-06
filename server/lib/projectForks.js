@@ -345,7 +345,7 @@ export async function discard(user, threadId, fid) {
     const f = await forkRow(thread.id, fid)
     if (!f || !nextOf('discard', f.status)) throw moved(f || asked, 'discard')
     // (a conflict's merge record is put away first: left there, the folder would take no other merge and the room's turns would not land)
-    if (folder && v && f.status === 'conflicted') await putAway(folder, v)
+    if (folder && v && f.status === 'conflicted') await putAway(folder, v, { strict: true })
     // (where the working copy is: someone's server workroom of their own is put away; a computer's or a running turn's is refused)
     if (folder && v && !['merged', 'discarded'].includes(v.status)) await SE.forMove(folder, await S.variationById(v.id), { id: String(user.id), name: user.name }, { role: 'owner' })
     const out = await move(f, 'discard', { integration_id: null })
@@ -447,9 +447,22 @@ async function stillFree(v) {
 async function openRecords(folder, v) {
   return q(`select * from pro_folder_integrations where folder_id=$1 and status in ('running','conflicted','resolving') and $2::text = any(variation_ids::text[])`, [folder.id, String(v.id)])
 }
-async function putAway(folder, v) {
+// strict: a record that could not be put away stops what was asked (a discard · 「그만두기」 — left there, nothing could put it away later: the
+// folder screen does not stop a working copy's merge); else it is only said in the log (a merge that failed — its own error is what is said)
+async function putAway(folder, v, { strict = false } = {}) {
   const M = await import('./folders/merge.js')
-  for (const row of await openRecords(folder, v).catch(() => [])) await M.abort(folder, row).catch((e) => console.warn('[forks] put away a merge', e.message))
+  const rows = strict ? await openRecords(folder, v) : await openRecords(folder, v).catch(() => [])
+  for (const row of rows) {
+    try { await M.abort(folder, row) } catch (e) {
+      console.warn('[forks] put away a merge', e.message)
+      if (strict) throw fail(409, L('병합 기록을 치우지 못했어요 — 잠시 뒤에 다시 해 주세요.', "Couldn't put the merge record away — please try again in a moment."), 'record')
+    }
+  }
+}
+// the folder's last merge record of this working copy (a merge whose server stopped before the fork heard how it ended)
+async function lastRecord(folder, v) {
+  const [row] = await q(`select * from pro_folder_integrations where folder_id=$1 and $2::text = any(variation_ids::text[]) order by created_at desc limit 1`, [folder.id, String(v.id)])
+  return row || null
 }
 // the room's change that waited while the folder was merging goes in (folders/projectFolder.js landNow — called under the project's lock)
 async function landRoom(user, thread, folder, except = null) {
@@ -576,13 +589,20 @@ export async function merge(user, threadId, fid) {
     return afterMerge(user, thread, folder, v, r, out, changes)
   }, { wait: PF.LOCK_WAIT_MS })
 }
+// the fork as it is now, when a merge's end could not move it (it moved meanwhile): nothing is said in the rooms
+async function asNow(thread, f, what) {
+  const now = await forkRow(thread.id, f.id) || f
+  console.warn(`[forks] ${what}: the fork is ${now.status} now thread=${String(thread.id).slice(0, 8)} fork=${String(f.id).slice(0, 8)}`)
+  return viewOf(thread, now, { names: await people([String(now.user_id)]).catch(() => null) })
+}
 // what a merge (or a conflict's resolution) came to: done → merged with its cards; conflicted → the fork waits on the owner's choice
 async function afterMerge(user, thread, folder, v, f, out, changes) {
   const name = await nameOf(user.id) || user.name || ''
   const maker = await nameOf(f.user_id)
   if (out.status === 'conflicted') {
     const files = (out.conflicts || []).map((c) => c.path)
-    const r = await move(f, 'conflict', { integration_id: out.id }) || f
+    const r = await move(f, 'conflict', { integration_id: out.id })
+    if (!r) return asNow(thread, f, 'conflict')
     const text = L(`같은 파일을 서로 다르게 고쳤어요 — ${files.slice(0, 4).join(', ')}`, `The same file was changed differently — ${files.slice(0, 4).join(', ')}`)
     await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'warn', forkConflict: { id: r.id, conv: r.conv, title: r.title, files }, text: `${r.title} · ${text}` }).catch(() => {})
     await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'warn', conv: r.conv, fork: r.id, forkConflict: { id: r.id, files }, text }).catch(() => {})
@@ -594,8 +614,10 @@ async function afterMerge(user, thread, folder, v, f, out, changes) {
   if (out.status !== 'done') throw fail(409, L('병합하지 못했어요. 다시 해 주세요.', "Couldn't merge. Please try again."), 'state')
   // (what went in is all the working copy has — else it moved past it meanwhile: merged up to there, and it stays open for the rest)
   const whole = (await S.variationById(v.id).catch(() => null))?.status === 'merged'
-  const r = (whole ? await move(f, 'done', { merged_by: user.id, merged_at: new Date(), integration_id: out.id })
-    : await move(f, 'partial', { integration_id: null, requested_commit: null })) || f
+  const r = whole ? await move(f, 'done', { merged_by: user.id, merged_at: new Date(), integration_id: out.id })
+    : await move(f, 'partial', { integration_id: null, requested_commit: null })
+  // (the fork moved meanwhile — no cards for a merge it is no longer in)
+  if (!r) return asNow(thread, f, 'merged')
   // the room: who merged whose, and a card for each file it brought (opened, it shows the project folder's file — fileCards.js projectFileNow)
   await addMessage(user.id, thread.id, 'agent', 'chip', { icon: 'check', forkMerged: { id: r.id, conv: r.conv, title: r.title, by: { id: String(user.id), name }, files: changes.length },
     text: String(r.user_id) === String(user.id) ? L(`작업본 「${r.title}」을 병합했어요 · ${name}`, `Merged the working copy "${r.title}" · ${name}`)
@@ -655,11 +677,16 @@ export async function resolve(user, threadId, fid, { choices = null, agent = fal
       return afterMerge(user, thread, folder, v, r, out, changes)
     })
   }
-  // the AI's combination: minutes, not under the project's lock (a fork made, a room's turn landing meanwhile are not kept waiting)
+  // the AI's combination: minutes, not under the project's lock (a fork made, a room's turn landing meanwhile are not kept waiting). What it
+  // made goes in under the lock, with what follows, and only while the fork is still this merge's (「병합 그만두기」 meanwhile: nothing goes in)
   const { r, row, changes } = await lock(begin)
-  let out
-  try { out = await M.resolveWithAgent(folder, row, user, jwt) } catch (e) { await lock(() => failed(r)).catch(() => {}); throw e }
-  return lock(() => afterMerge(user, thread, folder, v, r, out, changes))
+  try {
+    return await M.resolveWithAgent(folder, row, user, jwt, { conclude: (fn) => lock(async () => {
+      const now = await forkRow(thread.id, fid)
+      if (!now || now.status !== 'merging' || String(now.integration_id || '') !== String(r.integration_id || '')) throw moved(now || r, 'resolve')
+      return afterMerge(user, thread, folder, v, now, await fn(), changes)
+    }) })
+  } catch (e) { await lock(() => failed(r)).catch(() => {}); throw e }
 }
 // 「그만두기」 (a conflict) · 「병합 그만두기」 (a merge still 「병합 중」 long after — its server stopped midway): the project's owner. Under the
 // project's lock, so a merge still running ends first; what the fork is then decides. Its merge records are put away (also one a stopped
@@ -671,7 +698,15 @@ export async function stopMerge(user, threadId, fid) {
   return SE.onDisk(String(thread.id), async () => {
     const f = await forkRow(thread.id, fid)
     if (!f || !['conflicted', 'merging'].includes(f.status)) throw moved(f || asked, 'abort')
-    await putAway(folder, v)
+    // (the merge went in before its server stopped — its record is done, or the working copy merged: finished as merged, never back to
+    // 「병합 요청」 with the project folder already holding it)
+    const M = await import('./folders/merge.js')
+    const rec = f.integration_id ? await M.get(folder, f.integration_id).catch(() => null) : await lastRecord(folder, v).catch(() => null)
+    const vNow = await S.variationById(v.id).catch(() => null)
+    if (f.status === 'merging' && (vNow?.status === 'merged' || (rec?.status === 'done' && new Date(rec.updated_at || 0) >= new Date(f.updated_at || 0)))) {
+      return afterMerge(user, thread, folder, v, f, { ...(rec || {}), id: rec?.id || f.integration_id, status: 'done' }, [])
+    }
+    await putAway(folder, v, { strict: true })
     const r = await move(f, 'abort', { integration_id: null })
     if (!r) throw moved(await forkRow(thread.id, fid) || f, 'abort')
     await landRoom(user, thread, folder, v.id)

@@ -194,6 +194,7 @@ test('F-PF-E01 PC: 답의 메뉴 「여기서 포크하기」 → 하위 방 →
   const sheet = p.locator('[data-test="fork-sheet"]')
   await expect(sheet).toBeVisible()
   await expect(sheet.locator('[data-test="fork-from"]')).toContainText('제안서 목차를')
+  await expect(sheet.locator('[data-test="fork-from"]')).toContainText('제안서_목차.md', { message: '파일 이름의 _ 는 그대로' })
   await sheet.locator('[data-test="fork-title"]').fill('견적 작업')
   await shot(p, 'f-pf-e01-sheet-1280')
   await sheet.locator('[data-test="fork-make"]').click()

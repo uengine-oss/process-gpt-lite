@@ -2058,7 +2058,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     forkRule.fork = await PK.backToWork(user, thread, forkRule.fork).catch(() => null)
     if (forkRule.fork?.status !== 'working') {
       noAgentTurn({ kind: 'action', label: L('작업본', 'Working copy') })
-      return addMessage(user.id, threadId, 'agent', 'text', { text: L('이 작업본은 지금 병합 중이에요 — 끝나면 다시 보내 주세요.', 'This working copy is being merged — send it again once that is done.'), conv: String(pin.conversationId), forkNotTaken: true, silent })
+      const closed = ['merged', 'discarded'].includes(forkRule.fork?.status)
+      return addMessage(user.id, threadId, 'agent', 'text', { text: closed ? PK.closedText({ fork: forkRule.fork })
+        : L('이 작업본은 지금 병합 중이에요 — 끝나면 다시 보내 주세요.', 'This working copy is being merged — send it again once that is done.'), conv: String(pin.conversationId), forkNotTaken: true, silent })
     }
   }
   const store = turnCtx.getStore()
@@ -2644,10 +2646,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         } })
         // the thread follows the context the user is in now, so an unsure next message stays there (never into a project's conversation —
         // the router lists only the person's own, so this is only a guard)
-        if (!(await closedToChat(user.id, j.conversation_id))) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
+        if (!forkRule && !(await closedToChat(user.id, j.conversation_id))) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
       } else if (event === 'metadata' && j.conversation_id) {
         turn.setConv(j.conversation_id)
-        if (!thread?.conversation_id && !pin?.folder && !background && !narrow) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
+        // (never a fork's conversation: the project's room stays in its own — lib/projectForks.js)
+        if (!thread?.conversation_id && !pin?.folder && !background && !narrow && !forkRule) await q('update pro_threads set conversation_id=$2 where id=$1', [threadId, j.conversation_id])
       }
       if (j.type === 'token' && j.content) { all += j.content; segs.token(j.content); partial = segs.answer() }
       // a tool is being called: the text before it was on the way, not the answer — unless the call is bookkeeping (the to-do

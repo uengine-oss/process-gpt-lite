@@ -172,6 +172,17 @@ async function turn(user, thread, write, { fork = null } = {}) {
   const r = await TF.finishProjectWork(w, { stopped: true })
   return { w, r }
 }
+// the AI's combination in its own room (folders/merge.js resolveWithAgent): each conflicted file there with the working copy's side kept —
+// what deepagents would write and upload
+async function combineInRoom(conv) {
+  const rows = await q("select name from storage.objects where bucket_id='files' and starts_with(name, $1)", [`skills/${T}/${conv}/`])
+  for (const { name } of rows) {
+    const { data } = await admin.storage.from('files').download(name)
+    const text = Buffer.from(await data.arrayBuffer()).toString('utf8')
+    const kept = text.replace(/^<<<<<<<[^\n]*\n[\s\S]*?^=======\n([\s\S]*?)^>>>>>>>[^\n]*\n/gm, '$1')
+    await admin.storage.from('files').upload(name, Buffer.from(kept), { upsert: true, contentType: 'application/octet-stream' })
+  }
+}
 const msgs = (tid) => q('select id, role, kind, content, created_at from pro_messages where thread_id=$1 order by created_at', [tid])
 // A project with its own folder, a first file in it, the owner's words to fork from, and 문태오's fork from them
 async function scene(title, { members = null } = {}) {
@@ -636,6 +647,77 @@ test('F-PF-21 · 28 반영 기록이 남지 않는다: 충돌한 작업본을 �
   const m = await call(SEO, 'POST', `/threads/${t.id}/forks/${row2.id}/merge`)
   assert.equal(m.status, 200, JSON.stringify(m.body))
   assert.equal(m.body.status, 'merged')
+  assert.equal(String(await S.readBlob(folder, 'main', '메모.md')), '하람의 메모\n')
+})
+
+test('F-PF-12 처음 쓰는 프로젝트 · 작업본이 PC 에 있을 때도 본 방은 하위 방의 대화로 옮겨 가지 않는다', { skip: !db, ...LIMIT }, async () => {
+  const { t, folder, row } = await scene('본 방 대화 시험 2')
+  const { runTurn } = await import('../lib/agent.js')
+  await q('update pro_threads set conversation_id=null where id=$1', [t.id])
+  await q(`insert into pro_variation_seats (variation_id, tenant_id, folder_id, place, state, user_id, device_id, epoch) values ($1,$2,$3,'device','held',$4,$5,1)`,
+    [row.variation_id, T, folder.id, TAEO.id, crypto.randomUUID()])
+  try {
+    const n0 = streams.length
+    const pF = runTurn({ user: me(TAEO), session: { access_token: 'test' }, threadId: t.id, text: '견적서 문서 만들어 줘', fresh: true, conversation: { id: row.conv, title: row.title } })
+    const hF = await nth(n0 + 1)
+    assert.equal(hF.body.conversation_id, row.conv, '하위 방의 대화에서(작업본은 PC 에 — 읽기만)')
+    hF.push('message', { type: 'token', content: '읽기만 했어요.' }); hF.end()
+    await pF
+    const [room] = await q('select conversation_id from pro_threads where id=$1', [t.id])
+    assert.notEqual(room.conversation_id, row.conv, '본 방이 하위 방의 대화로 옮겨 가지 않는다')
+  } finally { await q('delete from pro_variation_seats where variation_id=$1', [row.variation_id]) }
+})
+
+test('F-PF-22 · 28 AI에게 맡긴 충돌을 도중에 그만두면 AI가 만든 것은 들어가지 않는다 · 들어간 뒤 멈춘 병합은 「병합됨」으로 마무리', { skip: !db, ...LIMIT }, async () => {
+  const { t, folder, row } = await scene('AI 충돌 시험')
+  const PK = await import('../lib/projectForks.js')
+  const M = await import('../lib/folders/merge.js')
+  const S = await import('../lib/folders/service.js')
+  const G = await import('../lib/folders/git.js')
+  const base = `/threads/${t.id}/forks/${row.id}`
+  const open = async () => (await q(`select count(*)::int as n from pro_folder_integrations where folder_id=$1 and status in ('running','conflicted','resolving')`, [folder.id]))[0].n
+  await turn(TAEO, t, { '제안서_목차.md': '# 목차\n1. 개요 — 태오\n' }, { fork: row })
+  await turn(SEO, t, { '제안서_목차.md': '# 목차\n1. 개요 — 서윤\n' })
+  assert.equal((await call(TAEO, 'POST', `${base}/request`, {})).status, 200)
+  assert.equal((await call(SEO, 'POST', `${base}/merge`)).body.status, 'conflicted')
+  const mainBefore = await G.head(folder.repo_path, 'main')
+  // AI에게 맡김 → AI가 일하는 동안(프로젝트 잠금 밖) 주인이 「병합 그만두기」
+  const n0 = streams.length
+  const pR = PK.resolve(me(SEO), t.id, row.id, { agent: true, jwt: 'test' })
+  const h = await nth(n0 + 1)
+  assert.match(h.body.conversation_id, /^fold-merge-/)
+  const stop = await call(SEO, 'POST', `${base}/abort`)
+  assert.equal(stop.status, 200, JSON.stringify(stop.body))
+  assert.equal(stop.body.status, 'requested')
+  // AI가 끝내고 합친 것을 올려도 들어가지 않는다
+  await combineInRoom(h.body.conversation_id)
+  h.push('message', { type: 'token', content: '두 쪽을 합쳤어요.' }); h.end()
+  await assert.rejects(pR, (e) => e.status === 409)
+  assert.equal((await PK.forkRow(t.id, row.id)).status, 'requested')
+  assert.equal(await G.head(folder.repo_path, 'main'), mainBefore, '프로젝트 폴더는 그대로')
+  assert.equal(await open(), 0, '반영 기록이 남지 않는다')
+  assert.ok(!(await msgs(t.id)).some((m) => String(m.content?.forkMerged?.id || '') === String(row.id)), '병합 카드 없음')
+  // 그만두지 않으면: AI가 합친 것이 들어가고 병합됨
+  assert.equal((await call(SEO, 'POST', `${base}/merge`)).body.status, 'conflicted')
+  const n1 = streams.length
+  const pR2 = PK.resolve(me(SEO), t.id, row.id, { agent: true, jwt: 'test' })
+  const h2 = await nth(n1 + 1)
+  await combineInRoom(h2.body.conversation_id)
+  h2.push('message', { type: 'token', content: '두 쪽을 합쳤어요.' }); h2.end()
+  const done = await pR2
+  assert.equal(done.status, 'merged')
+  assert.equal(String(await S.readBlob(folder, 'main', '제안서_목차.md')), '# 목차\n1. 개요 — 태오\n')
+  // 병합이 프로젝트 폴더에 들어간 뒤 서버가 멈춘 꼴: 작업본은 「병합 중」, 기록은 done → 「병합 그만두기」는 병합됨으로 마무리
+  const k2 = await call(HARAM, 'POST', `/threads/${t.id}/forks`, { title: '메모 작업' })
+  made.rooms.push(k2.body.conv)
+  const row2 = await PK.forkRow(t.id, k2.body.id)
+  await turn(HARAM, t, { '메모.md': '하람의 메모\n' }, { fork: row2 })
+  assert.equal((await call(HARAM, 'POST', `/threads/${t.id}/forks/${row2.id}/request`, {})).status, 200)
+  await q(`update pro_project_forks set status='merging', integration_id=null, updated_at=now() - interval '2 seconds' where id=$1`, [row2.id])
+  assert.equal((await M.start(folder, me(SEO), [row2.variation_id], 'stop', { role: 'owner', fork: true })).status, 'done')
+  const fin = await call(SEO, 'POST', `/threads/${t.id}/forks/${row2.id}/abort`)
+  assert.equal(fin.status, 200, JSON.stringify(fin.body))
+  assert.equal(fin.body.status, 'merged', '이미 들어간 병합은 병합됨으로')
   assert.equal(String(await S.readBlob(folder, 'main', '메모.md')), '하람의 메모\n')
 })
 

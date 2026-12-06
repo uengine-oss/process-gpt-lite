@@ -142,7 +142,9 @@ async function concludeConflict(folder, row, user, resolution) {
 
 // a resolving agent gets copies of the conflicted text files (with the conflict markers) in its
 // own run folder, edits them, and the result goes back into the integration checkout
-export async function resolveWithAgent(folder, row, user, jwt) {
+// conclude: how the concluding step runs (a project's fork: under the project's lock, with what follows it — lib/projectForks.js resolve). The
+// agent itself runs outside it; what it made goes in only while the record is still being resolved (「그만두기」 meanwhile → 409, nothing in)
+export async function resolveWithAgent(folder, row, user, jwt, { conclude = (fn) => fn() } = {}) {
   if (row.conflicts.some((c) => c.binary)) throw err(400, L('문서·미디어 파일 충돌은 한쪽을 골라 주세요.', 'For a document or media file conflict, please choose one side.'))
   jwt = jwt || pendingJwt.get(user.id)
   if (!jwt) throw err(400, L('해결 에이전트를 부를 수 없어요(로그인 정보 없음).', "I can't call the resolving agent (no sign-in)."))
@@ -169,22 +171,31 @@ When you are done, say in one or two sentences what you combined and how.`)
   try {
     note = await runAgent({ jwt, user, conversationId: room, message: msg })
   } catch (e) {
-    await q(`update pro_folder_integrations set status='conflicted', updated_at=now() where id=$1`, [row.id])
+    // (back to choosing — not a record put away meanwhile: 「그만두기」 ended it)
+    await q(`update pro_folder_integrations set status='conflicted', updated_at=now() where id=$1 and status='resolving'`, [row.id])
     throw e
   }
   if (seeded) await pullRoomChanges(container, seeded, dir).catch((e) => console.warn('[folders] resolve pull', e.message))
+  const texts = []
   for (const c of row.conflicts) {
     const text = await fs.readFile(path.join(dir, c.path), 'utf8')
     if (/^(<<<<<<<|>>>>>>>)/m.test(text)) {
-      await q(`update pro_folder_integrations set status='conflicted', updated_at=now() where id=$1`, [row.id])
+      await q(`update pro_folder_integrations set status='conflicted', updated_at=now() where id=$1 and status='resolving'`, [row.id])
       throw err(422, L(`해결 에이전트가 '${c.path}' 의 충돌을 다 풀지 못했어요. 직접 골라 주세요.`, `The resolving agent couldn't resolve every conflict in '${c.path}'. Please choose yourself.`))
     }
-    await assertNoLink(row.worktree_path, c.path)
-    await fs.writeFile(path.join(row.worktree_path, c.path), text)
-    await G.git(row.worktree_path, ['add', '--', c.path])
+    texts.push([c.path, text])
   }
   await fs.rm(dir, { recursive: true, force: true }).catch(() => {})
-  return concludeConflict(folder, await get(folder, row.id), user, { agent: note.slice(0, 600) })
+  return conclude(async () => {
+    const cur = await get(folder, row.id)
+    if (cur?.status !== 'resolving') throw err(409, L('그 사이에 병합을 그만두었어요.', 'The merge was stopped meanwhile.'))
+    for (const [rel, text] of texts) {
+      await assertNoLink(row.worktree_path, rel)
+      await fs.writeFile(path.join(row.worktree_path, rel), text)
+      await G.git(row.worktree_path, ['add', '--', rel])
+    }
+    return concludeConflict(folder, cur, user, { agent: note.slice(0, 600) })
+  })
 }
 // the merge screen calls start() with the user's token; an agent-policy merge needs it later
 export const pendingJwt = new Map()
