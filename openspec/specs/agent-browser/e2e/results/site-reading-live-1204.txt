@@ -1,0 +1,42 @@
+◇ injected env (16) from .env
+[workroom] no terminals: node-pty did not load: Cannot find module 'node-pty'
+Require stack:
+- /Users/uengine/uengine-platform/process-gpt-lite-sitedecide/server/lib/workroom.js
+✔   905ms ["youtube.com","studio.youtube.com","youtu.be"]  이 영상을 내 유튭 계정에 올려줘
+✔   855ms ["youtube.com","studio.youtube.com","youtu.be"]  이 영상을 내 유튭 계정에 올려줘
+✔   851ms ["youtube.com","studio.youtube.com","youtu.be"]  이 영상을 내 유튭 계정에 올려줘
+✔   609ms ["studio.youtube.com","youtube.com","youtu.be"]  유튜브에 일부 공개로 올려 줘
+✔   610ms ["studio.youtube.com","youtube.com","youtu.be"]  유튜브에 일부 공개로 올려 줘
+✔   610ms ["studio.youtube.com","youtube.com","youtu.be"]  유튜브에 일부 공개로 올려 줘
+✔   910ms ["studio.youtube.com","youtube.com","youtu.be"]  내 유튜브 채널에서 지난주에 올린 영상 조회수 알려줘
+✔   910ms ["studio.youtube.com","youtube.com","youtu.be"]  내 유튜브 채널에서 지난주에 올린 영상 조회수 알려줘
+✔   910ms ["studio.youtube.com","youtube.com","youtu.be"]  내 유튜브 채널에서 지난주에 올린 영상 조회수 알려줘
+✔   631ms ["drive.google.com","docs.google.com"]  이 보고서를 구글 드라이브에 넣어줘
+✔   669ms ["drive.google.com","docs.google.com"]  이 보고서를 구글 드라이브에 넣어줘
+✔   650ms ["drive.google.com","docs.google.com"]  이 보고서를 구글 드라이브에 넣어줘
+✔  1070ms ["drive.google.com","docs.google.com"]  드라이브에 있는 분기 보고서 문서 열어서 표 숫자 고쳐줘
+✔  1070ms ["drive.google.com","docs.google.com"]  드라이브에 있는 분기 보고서 문서 열어서 표 숫자 고쳐줘
+✔  1060ms ["drive.google.com","docs.google.com"]  드라이브에 있는 분기 보고서 문서 열어서 표 숫자 고쳐줘
+✔  1080ms ["mail.google.com"]  지메일에서 어제 온 견적 메일 찾아줘
+✔  1080ms ["mail.google.com"]  지메일에서 어제 온 견적 메일 찾아줘
+✔  1090ms ["mail.google.com"]  지메일에서 어제 온 견적 메일 찾아줘
+✔  1860ms ["gemini.google.com","notebooklm.google.com","notebook.google.com"]  재미나이 구글 닷컴에 들어가면 최근에 내가 데이터브릭스에 관련돼서 조사한
+✔  1870ms ["gemini.google.com","notebooklm.google.com","notebook.google.com"]  재미나이 구글 닷컴에 들어가면 최근에 내가 데이터브릭스에 관련돼서 조사한
+✔  1870ms ["gemini.google.com","notebooklm.google.com","notebook.google.com"]  재미나이 구글 닷컴에 들어가면 최근에 내가 데이터브릭스에 관련돼서 조사한
+✔  1040ms ["calendar.google.com"]  구글 캘린더에 내일 3시 회의 잡아줘
+✔  1039ms ["calendar.google.com"]  구글 캘린더에 내일 3시 회의 잡아줘
+✔  1050ms ["calendar.google.com"]  구글 캘린더에 내일 3시 회의 잡아줘
+✔  1070ms ["blog.naver.com"]  네이버 블로그에 이 글 올려줘
+✔  1060ms ["blog.naver.com"]  네이버 블로그에 이 글 올려줘
+✔  1070ms ["blog.naver.com"]  네이버 블로그에 이 글 올려줘
+✔   990ms ["github.com"]  깃허브에 이슈 하나 만들어줘
+✔   990ms ["github.com"]  깃허브에 이슈 하나 만들어줘
+✔   980ms ["github.com"]  깃허브에 이슈 하나 만들어줘
+✔   921ms ["youtube.com","studio.youtube.com","youtu.be"]  이 영상 올려줘
+✔   928ms ["youtube.com","studio.youtube.com","youtu.be"]  이 영상 올려줘
+✔   968ms ["youtube.com","studio.youtube.com","youtu.be"]  이 영상 올려줘
+✔   812ms []  이거 좀 알아봐 줘
+✔   790ms []  이거 좀 알아봐 줘
+✔   790ms []  이거 좀 알아봐 줘
+
+36/36 맞음(결정 대기 0개는 세지 않음) — 모델 frentis-ai-model
