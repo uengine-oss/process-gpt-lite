@@ -62,9 +62,10 @@ export async function openFileCard(user, msgId) {
   if (c.projectFile?.slug) {
     const now = await projectFileNow(user, m, c)
     if (now) return now
-    if (c.url) return { ...c, opened: true, projectGone: true }
+    // (the card's own copy only: not the folder it kept from an earlier opening — that line is gone, or no longer this person's to edit)
+    if (c.url) return { ...c, folder: undefined, opened: true, projectGone: true }
     const old = await workspaceOpen(user, m, c).catch(() => null)
-    if (old) return { ...old, opened: true, projectGone: true }
+    if (old) return { ...old, folder: undefined, opened: true, projectGone: true }
     throw err(410, L('이 파일은 프로젝트 폴더에서 지워졌어요(또는 옮겨졌어요).', 'This file was deleted from the project folder (or moved).'))
   }
   if (c.url) return c

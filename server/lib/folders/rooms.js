@@ -46,6 +46,10 @@ export async function folderRoomAccess(user, room) {
   room.role = role
   // (a project's workspace from a template: only its person — read only or not, the room is no one else's: folders/templates.js)
   if (room.variationRow && !S.visibleTo(room.variationRow, user)) return false
+  // (a project's own folder: writing in a workroom of its variation is the project's owner's, or a fork's person's in their working copy)
+  if (room.writable && room.variationRow && S.projectOf(f)) {
+    try { S.projectVariationRule(f, room.variationRow, user, role, 'commit') } catch { return false }
+  }
   return !!role && S.RANK[role] >= S.RANK[room.need]
 }
 
