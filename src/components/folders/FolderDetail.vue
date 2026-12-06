@@ -28,6 +28,8 @@ import { inbox } from '../../shareInbox.js'
 import { useApp } from '../../stores/app.js'
 // a folder of the computer dropped here or picked with 「폴더 올리기」: walked, previewed, then up once (src/folderDrop.js)
 import FolderDropSheet from './FolderDropSheet.vue'
+// 「GitHub 와 동기화」 폴더의 띠 — 받기 · 올리기 · 등록 확인 (server lib/folders/gitSync.js)
+import GithubSyncBand from './GithubSyncBand.vue'
 import { compileRules, entriesOf, walk, fromPicked } from '../../folderDrop.js'
 // 휴지통 (server lib/folders/trash.js): a file or a sub-folder goes to this folder's trash (editors), the whole folder to the trash (its
 // owner) — asked first in the page (ConfirmSheet), 「되살리기」 right after, and 「휴지통」 opens this folder's trash
@@ -538,7 +540,8 @@ const ix = computed(() => folder.value?.index_state || {})
         <button v-else-if="can('runner')" class="dark-btn sm2" data-test="folder-template-start" @click="askName">템플릿으로 시작</button>
       </div>
       <!-- a folder taken from GitHub: repository · branch · commit, the files coming, 「다시 받기」 -->
-      <div v-if="origin" class="banner ghbar glass" data-test="folder-origin" :data-state="origin.state">
+      <GithubSyncBand v-if="origin?.mode === 'sync'" :folder="folder" :slug="slug" @reload="load" @say="say" @removed="router.push('/folders')" />
+      <div v-else-if="origin" class="banner ghbar glass" data-test="folder-origin" :data-state="origin.state">
         <span class="ghic" :class="origin.state"><FIcon :name="origin.state === 'failed' ? 'warn' : 'fetch'" :size="17" /></span>
         <span class="tt">
           <span class="l1"><b>GitHub</b><span class="dot"> · </span><a :href="origin.web" target="_blank" rel="noopener noreferrer" data-no-i18n data-test="folder-origin-repo">{{ origin.full }}</a><span class="dot"> · </span><a v-if="origin.branchUrl" :href="origin.branchUrl" target="_blank" rel="noopener noreferrer" data-test="folder-origin-branch">브랜치 <span data-no-i18n>{{ origin.branch }}</span></a><template v-if="origin.commit"><span class="dot"> · </span><a :href="origin.commitUrl" target="_blank" rel="noopener noreferrer" data-test="folder-origin-commit" :title="origin.commit"><code>{{ origin.commit.slice(0, 7) }}</code></a></template><span v-if="origin.private" class="dot"> · </span><span v-if="origin.private">비공개</span></span>

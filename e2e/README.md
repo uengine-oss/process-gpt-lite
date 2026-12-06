@@ -3596,3 +3596,37 @@ node server/test/fixtures/fakeGithub.mjs --port 8977 --seed demo                
 | 진짜 github.com 의 비공개 저장소 · GitHub Enterprise | — | — (사람의 토큰 필요) | — | ✗ |
 
 화면 증거: `openspec/specs/folder-from-github/e2e/results/gh01-*` ~ `gh08-*`. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 9개).
+
+### 133. GitHub 와 동기화하는 폴더 — 같은 커밋 번호로 받고, 등록한 소유자가 확인 창을 본 뒤 올린다 (스펙 `folder-github-sync` · `folder-from-github`(고침), 변경 `openspec/changes/folder-github-source`(ADR `design.md`))
+
+사용자(12-06 채팅): 「GitHub이 중심이 되는 폴더도 동기화되는 폴더도 만들어줘. 얘는 GitHub 주소가 곧 원천이야. 그래서 푸시가 가능하지. 그리고 동기화해서 가져올 수도 있고.」 · 결정 「폴더 등록하는 사람의 계정으로 … 소유자가 올리는 거고」. #130 의 대역(`server/test/fixtures/fakeGithub.mjs`)에 올리기(receive-pack, 쓰기 토큰만) · 저장소 API 의 `permissions` · compare · 보호된 브랜치(GH006) · 저장소 규칙(GH013) · 이력 다시 쓰기를 더했다. 사람이 붙여 넣는 주소는 그대로 `https://github.com/…` 이고, 토큰은 실제 「연결」 경로(`POST /api/connectors/github/token`)로 넣는다(대역의 가짜 값). 모델은 부르지 않는다.
+
+```bash
+cd server && node --test test/folderGithubSync.test.js                                                 # GS-U-01~04 · GS-I-01~13
+cd e2e && npx playwright test --project=feature tests/feature/folder-github-sync.spec.js                # F-GS-01~08
+#   RT_GS_PORTS=<BFF>,<Vite>,<대역> (기본 8990,5390,8992)
+node server/test/fixtures/fakeGithub.mjs --port 8992 --seed sync                                       # 손으로 볼 때의 대역(시연 · 녹화)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 주소를 붙여 넣으면 「GitHub 와 동기화」 · 「한 번 가져오기」 고르기, 쓸 수 있는 연결(`permissions.push`)이면 동기화가 골라져 있음, 단추 「동기화 폴더 만들기」 · 안내 「토큰은 폴더에 남지 않아요」, 한 번 가져오기를 고르면 「가져오기」 | 사용자 12-06 · 계획 1-8 | F-GS-01 | feature | ✅ |
+| 등록: 폴더 main = GitHub 의 커밋(같은 번호, `.git/shallow`), 띠 「GitHub 과 같아요」 · 「올릴 것 0」 · 「받을 것 0」 · 「정하윤 님의 GitHub 연결」, 목록 「GitHub 동기화」, 행 · `.git/config` 에 토큰 없음 | 사용자 12-06 | F-GS-01 · GS-I-01 | 단위 · feature | ✅ |
+| 「한 번 가져오기」라면 뺐을 것(비밀 파일 · 링크 · 하위 저장소)은 main 에 넣기 전에 수 · 경로, 편집자는 기다림, 소유자 「그래도 동기화」 → 같은 커밋 · 「등록 때 확인한 것 3개」, 「한 번 가져오기로 바꾸기」 | 계획 1-3 | F-GS-02 · GS-I-02 | 단위 · feature | ✅ |
+| 열 때 GitHub 끝을 5분에 한 번(조건부 갱신), 「받을 것 1」(compare), 편집자에게 올리기 단추 없음 | 계획 1-4 · 사용자 결정 2 | F-GS-03 · GS-I-03 · GS-U-04 | 단위 · feature | ✅ |
+| 받기: 연결 없는 편집자도 등록한 사람의 연결로, 앞으로 감기(같은 번호 · 파일), 다시 누르면 「이미 GitHub 의 최신 판이에요」 | 사용자 결정 1 | F-GS-03 · GS-I-03 · GS-I-12 | 단위 · feature | ✅ |
+| 변형 반영 · 파일 올리기 → 「올릴 것 N」 → 확인 창(「커밋 N개 · 파일 2개를 … 의 main 브랜치로 올려요.」 · 커밋 제목 · 이름 <메일> · 공개 저장소 알림 · 「강제로 올리지 않아요」) → 「올리기」 → 대역에 같은 커밋들 | 사용자 12-06 · 계획 1-5 | F-GS-04 · GS-I-04 | 단위 · feature | ✅ |
+| 올리기 명령은 `<커밋>:refs/heads/<브랜치>` 하나, 강제 없음(코드 읽기) | 계획 1-5 | GS-U-01 | 단위 | ✅ |
+| 두 쪽이 다 바뀜: 띠 「따로 바뀌었어요」 · 받기는 받지 않고 409, 올리기는 「먼저 받기」(확인 창 없이), 두 쪽 그대로 | 계획 1-4 | F-GS-05 · GS-I-05 | 단위 · feature | ✅ |
+| 거절의 말: 보호된 브랜치(GitHub 의 말) · 저장소 규칙(GH013) · 읽기만 되는 연결 · 연결 없음(「GitHub 연결하기」), 되돌리면 올라감 · SSO · workflow · 네트워크 | 계획 1-5 | F-GS-06 · GS-U-02 · GS-I-06 | 단위 · feature | ✅ |
+| 등록한 소유자만 올림(편집자 403 · 다른 소유자 「내 GitHub 연결로 바꾸기」), 등록한 사람이 떠나면 멈춤 → 넘겨받기 | 사용자 결정 1 · 2 | GS-I-06 · GS-I-12 | 단위 | ✅ |
+| 토큰은 어디에도 없음(행 · `.git` 아래 모든 파일 · git 명령줄 · 서버 기록 · 응답) | 계획 1-7 | GS-I-07 | 단위 | ✅ |
+| 에이전트: 얕은 폴더를 `/api/git` 로 clone · `pgpt-agent/` 가지 올림 · 반영 → GitHub 로, `main` · `refs/pgl-upstream` 숨김 | 계획 1-2 · 1-6 | GS-I-08 · GS-U-03 | 단위 | ✅ |
+| 내 PC 자리 올리기 검사는 바뀐 것만(원래 있던 링크 · 하위 저장소 · `.env` 때문에 거절 안 함) | 계획 1-3 | GS-I-09 | 단위 | ✅ |
+| 나갈 커밋에 비밀 모양(지운 뒤에도)이면 422 · 확인 창에서 막음 | 계획 1-5 | GS-I-10 | 단위 | ✅ |
+| 한 번에 하나 · GitHub 이력이 다시 쓰이면 받지 않음 · 휴지통의 폴더 | 계획 1-4 | GS-I-11 | 단위 | ✅ |
+| github.com 만 · `PRO_FOLDERS_SYNC=0` 이면 403(한 번 가져오기는 그대로) | 계획 1-7 | GS-I-13 | 단위 | ✅ |
+| 어두운 테마 1280 · 휴대폰 390(밝은 · 어두운): 고르기 · 띠 · 확인 창이 화면 안, 가로로 넘치지 않음 | 조정자 지시(1280 · 390) | F-GS-07 · F-GS-08 | feature | ✅ |
+| 진짜 github.com 의 비공개 저장소 — 보호된 브랜치 · push protection · 조직 SSO 의 실제 문구, 세분화 토큰의 `permissions.push` | 사용자 몫 | — (버려도 되는 비공개 저장소와 그 저장소 전용 토큰으로 손 점검) | — | ✗ |
+
+화면 증거: `openspec/specs/folder-github-sync/e2e/results/gs01-*` ~ `gs08-*`. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 9개).

@@ -405,12 +405,16 @@ export async function seatWorkspace(folder, claims) {
                          and v.status not in ('merged','discarded')`, [String(claims.seat), String(claims.device), folder.id, String(claims.tenant || folder.tenant_id)]).catch(() => [])
   return v && S.isWorkspaceBranch(v.branch) ? v.branch : null
 }
+// What the server keeps for itself in a folder's repository, never served to any token: a folder synced with GitHub's last GitHub commit
+// and what a pull is fetching (refs/pgl-upstream/… — folders/gitSync.js), and an import's snapshot on its way in (refs/pgl-import/… —
+// folders/gitImport.js). Agents see main and their own branches; GitHub's side is a person's (「GitHub 에서 받기」 · 「GitHub 로 올리기」).
+export const SERVER_REFS = ['refs/pgl-upstream', 'refs/pgl-import']
 // everything this token may not see: other desktops' sync branches, other people's runs, workspaces not its person's (a working copy's
 // token: all but its own variation's — seatWorkspace — git reads the entries in order, the last `!ref` shows that one branch)
 export async function hiddenFor(folder, claims) {
   const who = await personOf(folder, claims)
   const own = await seatWorkspace(folder, claims)
-  return [...await syncHidden(folder, claims), ...await runHidden(folder, claims, who), ...await workspaceHidden(folder, claims, who), ...(own ? [`!refs/heads/${own}`] : [])]
+  return [...SERVER_REFS, ...await syncHidden(folder, claims), ...await runHidden(folder, claims, who), ...await workspaceHidden(folder, claims, who), ...(own ? [`!refs/heads/${own}`] : [])]
 }
 
 // ---------- the pre-receive check (pushCheck.js) ----------
