@@ -47,6 +47,8 @@ const P = {
   folder: 'M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l2 2H19a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z',
   // a folder with an arrow going in (a conversation of the chat into a project — components/ConversationBar.vue)
   'folder-move': 'M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l2 2H19a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17zM8.5 13.25h7M13 10.75l2.5 2.5-2.5 2.5',
+  // a door with an arrow going out (프로젝트에서 나가기 — a project someone else owns, components/RoomTrash.vue's row menu)
+  leave: 'M10 4.5H6A1.5 1.5 0 0 0 4.5 6v12A1.5 1.5 0 0 0 6 19.5h4M14.5 8l4 4-4 4M18.5 12h-9',
   // where the team messenger sits (components/team/DockMenu.vue): floating, a column at the right or left, in the document panel
   float: 'M3.5 5h17v14h-17zM10 9h8v7h-8z',
   dockr: 'M3.5 5h17v14h-17zM14.5 5v14',

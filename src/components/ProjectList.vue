@@ -6,6 +6,7 @@ import PersonAvatar from './PersonAvatar.vue'
 import { useApp } from '../stores/app.js'
 import { whenText } from '../threadList.js'
 import { topicPath, topicsShown } from '../projectTopics.js'
+import { hold as vHold } from './holdMenu.js'
 
 // projects only: a process instance is a 루틴 of its own (components/RoutineList.vue, /routines)
 // The open project's sub-topics sit under it, a level down (2026-11-25: 「하나의 프로젝트 내에서도 서브 레벨로 주제들이 자동 분류」 —
@@ -14,6 +15,17 @@ const app = useApp()
 const router = useRouter()
 const route = useRoute()
 const topics = computed(() => (topicsShown(app.topicList, app.topicFilter) ? app.topicList : []))
+// 지우기 (2026-12-05 사용자 「프로젝트나 채팅 쓰레드를 삭제할 방법?」 — spec project-thread-delete, components/RoomTrash.vue): a row's 「…」 (a pointer
+// on it), a right-click or a long press (a phone) opens its menu — 「삭제」 → confirm → the trash, with 「되돌리기」; 「휴지통」 under the list
+const rectOf = (el) => { const r = el?.getBoundingClientRect?.(); return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null }
+// Only a project's owner deletes it (the server deletes only one's own — lib/roomTrash.js): a project someone else owns and invited me
+// into (p.member — server lib/projectMembers.js, the 「…님의 프로젝트」 badge) has 「프로젝트에서 나가기」 in the same menu instead of 「삭제」
+const sharedWithMe = (p) => !!p.member
+function openMenu(p, el, at) {
+  const shared = sharedWithMe(p)
+  app.trashMenu = { item: { type: 'project', id: p.id, title: p.title || '제목 없는 프로젝트', ...(shared ? { owner: p.owner?.name || '' } : {}) }, leave: shared,
+    touch: !!at?.touch, at: at && Number.isFinite(at.x) ? { x: at.x, y: at.y } : null, rect: !at || at.key ? rectOf(el) : null }
+}
 </script>
 
 <template>
@@ -21,13 +33,19 @@ const topics = computed(() => (topicsShown(app.topicList, app.topicFilter) ? app
     <button class="item new" :class="{ on: !route.params.id }" @click="router.push('/projects')">새 프로젝트</button>
     <TransitionGroup name="arc" tag="div" class="items">
       <div v-for="p in app.projects" :key="p.id" class="group">
-        <button class="item" :class="{ on: app.activeId === p.id }" :data-project="p.id" @click="router.push(`/projects/${p.id}`)">
-          {{ p.title }}
-          <!-- a project someone invited me into (server lib/projectMembers.js): whose it is -->
-          <span v-if="p.member && p.owner" class="badge shared" data-test="project-shared-badge" :data-owner="p.owner.id"><PersonAvatar :id="p.owner.id" :name="p.owner.name" size="xs" /><span>{{ p.owner.name }}님의 프로젝트</span></span>
-          <span v-if="p.status === 'needs_input'" class="badge attn"><Icon name="alert" :size="14" /> 입력 필요</span>
-          <span v-else-if="p.status === 'working'" class="badge"><span class="spin" /> 작업 중</span>
-        </button>
+        <div class="rowwrap">
+          <!-- (held · right-clicked: the row's menu — 「삭제」, or 「프로젝트에서 나가기」 on someone else's project; a tap still opens the project) -->
+          <button v-hold="(el, at) => openMenu(p, el, at)" data-hold-tap class="item" :class="{ on: app.activeId === p.id }" :data-project="p.id" @click="router.push(`/projects/${p.id}`)">
+            {{ p.title }}
+            <!-- a project someone invited me into (server lib/projectMembers.js): whose it is -->
+            <span v-if="p.member && p.owner" class="badge shared" data-test="project-shared-badge" :data-owner="p.owner.id"><PersonAvatar :id="p.owner.id" :name="p.owner.name" size="xs" /><span>{{ p.owner.name }}님의 프로젝트</span></span>
+            <span v-if="p.status === 'needs_input'" class="badge attn"><Icon name="alert" :size="14" /> 입력 필요</span>
+            <span v-else-if="p.status === 'working'" class="badge"><span class="spin" /> 작업 중</span>
+          </button>
+          <button class="more press" data-testid="project-more" :aria-label="`「${p.title || '제목 없는 프로젝트'}」 메뉴`" title="메뉴" aria-haspopup="menu" @click="openMenu(p, $event.currentTarget, null)">
+            <Icon name="more" :size="18" />
+          </button>
+        </div>
         <div v-if="app.activeId === p.id && topics.length" class="topics" data-testid="project-topics" aria-label="이 프로젝트의 주제">
           <button v-for="t in topics" :key="t.id" class="topic press" :class="{ on: app.topicFilter === t.id }" :aria-current="app.topicFilter === t.id ? 'true' : undefined"
             data-testid="project-topic" :data-conv="t.id" @click="router.push(topicPath(p.id, t.id))">
@@ -37,6 +55,7 @@ const topics = computed(() => (topicsShown(app.topicList, app.topicFilter) ? app
         </div>
       </div>
     </TransitionGroup>
+    <button class="trashbtn press" data-testid="project-trash-open" @click="app.trashOpen = true"><Icon name="trash" :size="16" /> 휴지통</button>
   </aside>
 </template>
 
@@ -50,6 +69,22 @@ const topics = computed(() => (topicsShown(app.topicList, app.topicFilter) ? app
 .item:hover { color: var(--text-primary); }
 .item.on { color: var(--text-primary); font-weight: 500; }
 .new { margin-bottom: 14px; }
+.rowwrap { position: relative; display: flex; flex-direction: column; }
+/* 「…」 beside a row: shown when a pointer is on the row or the button has the keyboard's focus; a phone holds the row instead (the button stays
+   for a screen reader and a keyboard, but takes no room and no touch — the thread list's 「프로젝트로 옮기기」 does the same, ThreadList.vue) */
+.more { position: absolute; top: 12px; right: -6px; width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; color: var(--text-primary);
+  background: var(--regular-solid-bg, var(--button-bg)); box-shadow: var(--shadow-card, 0 2px 10px rgba(0, 0, 0, .12)); opacity: 0; transition: opacity .2s; }
+.more:focus-visible { opacity: 1; }
+@media (hover: hover) {
+  .rowwrap:hover .more { opacity: 1; }
+  .rowwrap .item { padding-right: 34px; }
+}
+@media (hover: none) {
+  .more:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
+}
+@media (pointer: coarse) { .rowwrap .item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+.trashbtn { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; color: var(--text-secondary); background: var(--field-bg); }
+.trashbtn:hover { color: var(--text-primary); }
 .badge { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 9999px; font-size: 13px; font-weight: 500; letter-spacing: 0; background: var(--bubble-user-bg); color: var(--text-primary); }
 .badge.attn { background: #e0613f; color: #fff; }
 .badge.shared { gap: 5px; padding: 0 10px 0 4px; font-weight: 400; color: var(--text-secondary); }
