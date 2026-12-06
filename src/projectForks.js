@@ -31,6 +31,7 @@ export const mayDiscard = (fork, thread, meId) => {
 
 // the sub-room bar's buttons (server lib/projectForks.js may · MOVES): each {key, text, main} — main: the one thing to do next, drawn dark.
 //   pull 「최신 내용 받기」 · request 「병합 요청」 · withdraw 「요청 거두기」 — its maker (still in the project)
+//   revert 「범위 밖 변경 되돌리기」 — its maker, a handed folder's copy with changes outside that folder (the next thing to do then)
 //   merge 「병합」 (the owner's own copy, or one whose maker left — from 「작업 중」) · review 「검토」 (a request) · resolve 「충돌 풀기」 — the owner
 //   changes 「바뀐 것 보기」 — anyone of the project, when there is nothing else for them
 //   abort 「병합 그만두기」 — the owner, on a merge still 「병합 중」 after STUCK_MS (its server stopped midway: back to the request, the
@@ -42,14 +43,17 @@ export function forkActions(fork, thread, meId, now = Date.now()) {
   if (fork.status === 'merging') return r.owner && now - t(fork.updatedAt) > STUCK_MS ? [{ key: 'abort', text: '병합 그만두기', main: true }] : []
   const mine = r.creator && !r.left
   const out = []
+  // (a handed folder's copy that changed files outside its folder: those keep it from a merge — putting them back comes first)
+  const stray = mine && !!fork.scope && fork.outside > 0 && ['working', 'requested'].includes(fork.status)
+  if (stray) out.push({ key: 'revert', text: '범위 밖 변경 되돌리기', main: true })
   if (fork.status === 'working') {
     if (mine) out.push({ key: 'pull', text: '최신 내용 받기' })
-    if (r.owner && (r.creator || r.left)) out.push({ key: 'merge', text: '병합', main: true })
-    else if (mine) out.push({ key: 'request', text: '병합 요청', main: true })
+    if (r.owner && (r.creator || r.left)) out.push({ key: 'merge', text: '병합', main: !stray })
+    else if (mine) out.push({ key: 'request', text: '병합 요청', main: !stray })
   }
   if (fork.status === 'requested') {
     if (mine) out.push({ key: 'withdraw', text: '요청 거두기' })
-    if (r.owner) out.push({ key: 'review', text: '검토', main: true })
+    if (r.owner) out.push({ key: 'review', text: '검토', main: !stray })
   }
   if (fork.status === 'conflicted' && r.owner) out.push({ key: 'resolve', text: '충돌 풀기', main: true })
   if (!out.some((a) => a.main)) out.push({ key: 'changes', text: '바뀐 것 보기' })

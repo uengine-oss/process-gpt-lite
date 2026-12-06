@@ -6,6 +6,8 @@
 //   copy changed after it was asked is said so (the merge is refused then too).
 // - a conflict (the owner, 「충돌」): each file's side — 「프로젝트 것」 · 「작업본 것」 (both shown) — then 「이어서 병합」, or 「AI에게 맡기기」, or
 //   「그만두기」 (back to the request; the project folder was never changed).
+// - a handed folder's copy (openspec/changes/project-folder-view-handover): the files it changed outside its folder, said first — they keep
+//   it from a request · a merge; its maker gets 「범위 밖 변경 되돌리기」 here (server lib/projectForks.js revertOutside).
 import { ref, computed, onMounted, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import PersonAvatar from './PersonAvatar.vue'
@@ -33,6 +35,8 @@ const who = computed(() => roleIn(fork.value, thread.value, meId.value))
 const conflicted = computed(() => fork.value?.status === 'conflicted' && who.value.owner && !!data.value?.conflicts?.length)
 const canMerge = computed(() => who.value.owner && (fork.value?.status === 'requested' || (fork.value?.status === 'working' && (who.value.creator || fork.value?.user?.left))))
 const canReturn = computed(() => who.value.owner && fork.value?.status === 'requested' && !who.value.creator)
+// 「범위 밖 변경 되돌리기」: the copy's maker (server may 'revert'), while it works or waits for its merge
+const canRevert = computed(() => !!data.value?.outside?.length && who.value.creator && !fork.value?.user?.left && ['working', 'requested'].includes(fork.value?.status))
 const allChosen = computed(() => (data.value?.conflicts || []).every((c) => choices.value[c.path]))
 const CHANGE = { A: '새 파일', M: '고침', D: '지움' }
 const sheet = ref(null)
@@ -68,6 +72,7 @@ const doReturn = () => (back.value ? act('return', { note: note.value.trim() }) 
 const doChoose = () => act('choose', { choices: choices.value })
 const doAgent = () => act('agent')
 const doAbort = () => act('abort')
+const doRevert = () => act('revert-outside')
 const head = computed(() => (mode.value === 'request' ? '병합 요청' : conflicted.value ? '충돌 풀기' : '작업본 검토'))
 </script>
 
@@ -91,6 +96,12 @@ const head = computed(() => (mode.value === 'request' ? '병합 요청' : confli
           <p v-if="fork?.returned && fork.status === 'working'" class="quote" data-test="fork-review-returned"><small>돌려보낸 까닭</small><span data-no-i18n>「{{ fork.returned }}」</span></p>
           <p v-if="data.stale" class="warn" data-test="fork-review-stale">요청 뒤에 작업본이 바뀌었어요 · 다시 요청하면 병합할 수 있어요</p>
           <p v-if="fork?.status === 'conflicted' && !who.owner" class="warn" data-test="fork-review-conflict-wait">같은 파일을 서로 다르게 고쳐서 프로젝트 주인이 남길 쪽을 고르고 있어요</p>
+          <!-- a handed folder's copy that changed files outside its folder: those are not merged — its maker puts them back first -->
+          <div v-if="data.outside?.length" class="warn outside" data-test="fork-review-outside">
+            <p>맡은 폴더 밖에서 바꾼 파일 {{ data.outside.length }}개가 있어 병합할 수 없어요<template v-if="!canRevert"> · 작업본을 만든 사람이 되돌리면 병합할 수 있어요</template></p>
+            <ul><li v-for="o in data.outside" :key="o" data-no-i18n>{{ o }}</li></ul>
+            <button v-if="canRevert" class="no press" :disabled="!!busy" data-test="fork-revert-outside" @click="doRevert"><Icon name="undo" :size="14" /> {{ busy === 'revert-outside' ? '되돌리는 중…' : '범위 밖 변경 되돌리기' }}</button>
+          </div>
           <p v-if="conflicted" class="warn" data-test="fork-review-conflict">같은 파일을 서로 다르게 고쳤어요 — 파일마다 남길 쪽을 골라 주세요 · 프로젝트 폴더는 아직 그대로예요</p>
 
           <p class="cap">{{ conflicted ? `충돌 파일 ${data.conflicts.length}개` : `바뀐 파일 ${data.changes.length}개` }}<template v-if="!conflicted && data.behind"> · 프로젝트는 그 뒤로 {{ data.behind }}번 바뀌었어요</template></p>
@@ -132,7 +143,7 @@ const head = computed(() => (mode.value === 'request' ? '병합 요청' : confli
         <footer v-if="data">
           <template v-if="mode === 'request'">
             <button class="no press" @click="close">취소</button>
-            <button class="go press" :disabled="!!busy || !data.changes.length" data-test="fork-request-send" @click="sendRequest"><Icon name="up" :size="15" /> {{ busy ? '보내는 중…' : '병합 요청 보내기' }}</button>
+            <button class="go press" :disabled="!!busy || !data.changes.length || !!data.outside?.length" data-test="fork-request-send" @click="sendRequest"><Icon name="up" :size="15" /> {{ busy ? '보내는 중…' : '병합 요청 보내기' }}</button>
           </template>
           <!-- a conflict: the owner may always stop it (back to the request) — the choices only while there is something to choose -->
           <template v-else-if="fork?.status === 'conflicted' && who.owner">
@@ -144,7 +155,7 @@ const head = computed(() => (mode.value === 'request' ? '병합 요청' : confli
           </template>
           <template v-else-if="canMerge || canReturn">
             <button v-if="canReturn" class="no press" :disabled="!!busy" data-test="fork-return" @click="doReturn">{{ back ? '돌려보내기' : '돌려보내기…' }}</button>
-            <button v-if="canMerge" class="go press" :disabled="!!busy || data.stale || !data.changes.length" data-test="fork-merge" @click="doMerge"><Icon name="check" :size="15" /> {{ busy === 'merge' ? '병합하는 중…' : '병합' }}</button>
+            <button v-if="canMerge" class="go press" :disabled="!!busy || data.stale || !data.changes.length || !!data.outside?.length" data-test="fork-merge" @click="doMerge"><Icon name="check" :size="15" /> {{ busy === 'merge' ? '병합하는 중…' : '병합' }}</button>
           </template>
           <button v-else class="no press" @click="close">닫기</button>
         </footer>
@@ -169,6 +180,10 @@ h2 { margin: 2px 0 0; font-size: 17px; font-weight: 600; }
 .quote { margin: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: var(--field-bg); font-size: 13.5px; }
 .quote small { font-size: 11.5px; color: var(--text-secondary); }
 .warn { margin: 0; padding: 8px 12px; border-radius: 12px; background: rgba(224, 97, 63, .14); font-size: 13px; line-height: 1.45; }
+.warn.outside { display: flex; flex-direction: column; gap: 6px; }
+.warn.outside p { margin: 0; }
+.warn.outside ul { margin: 0; padding-left: 18px; font-size: 12.5px; overflow-wrap: anywhere; max-height: 110px; overflow: auto; }
+.warn.outside .no { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 34px; font-size: 13px; }
 .cap { margin: 2px 2px 0; font-size: 12.5px; color: var(--text-secondary); }
 .empty { margin: 4px 2px; font-size: 13px; color: var(--text-secondary); }
 .files { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }

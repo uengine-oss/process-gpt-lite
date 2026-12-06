@@ -65,24 +65,24 @@ async function answer(action) {
             <span class="ic"><Icon name="folder" :size="18" /></span><span class="mt"><b>열기</b><small>이 폴더의 파일을 봐요</small></span>
           </button>
           <button v-if="canHand" class="mi press" role="menuitem" data-test="folder-menu-hand" @click="emit('hand')">
-            <span class="ic"><Icon name="hand" :size="18" /></span><span class="mt"><b>이 폴더 맡기기</b><small>참여자를 골라 이 폴더만 맡겨요 · 받은 사람은 이 폴더만 담은 하위 방에서 일해요</small></span><Icon name="chevron" :size="14" />
+            <span class="ic"><Icon name="hand" :size="18" /></span><span class="mt"><b>이 폴더 맡기기</b><small>참여자를 골라 이 폴더를 맡겨요 · 받은 사람은 하위 방에서 이 폴더만 고쳐요</small></span><Icon name="chevron" :size="14" />
           </button>
           <template v-if="h">
             <div class="grp" role="group" aria-label="맡은 사람" data-test="folder-menu-handed" :data-stage="h.stage">
               <p class="sec" aria-hidden="true">맡은 사람</p>
               <div class="who">
                 <span class="ic"><Icon name="hand" :size="18" /></span>
-                <span class="mt"><b><span data-no-i18n>{{ h.to?.name }}</span> 님<template v-if="h.status === 'offered'">에게 맡겼어요</template><template v-else>이 맡았어요</template> · {{ h.stageText }}</b>
-                  <small v-if="h.note">부탁: 「<span data-no-i18n>{{ h.note }}</span>」</small><small v-else><span data-no-i18n>{{ h.from?.name }}</span> 님이 맡겼어요</small></span>
+                <span class="mt"><b><span data-no-i18n>{{ h.to?.name }}</span> <template v-if="h.status === 'offered'">님에게 맡겼어요</template><template v-else>님이 맡았어요</template> · {{ h.stageText }}</b>
+                  <small v-if="h.note">부탁 · <span data-no-i18n>「{{ h.note }}」</span></small><small v-else><span data-no-i18n>{{ h.from?.name }}</span> 님이 맡겼어요</small></span>
               </div>
               <button v-if="mineToTake" class="mi press" role="menuitem" data-test="folder-menu-accept" :aria-disabled="busy ? 'true' : null" @click="answer('accept')">
-                <span class="ic ok"><Icon name="check" :size="18" /></span><span class="mt"><b>{{ busy ? '받는 중…' : '받기' }}</b><small>이 폴더만 담은 하위 방이 열려요</small></span>
+                <span class="ic ok"><Icon name="check" :size="18" /></span><span class="mt"><b>{{ busy ? '받는 중…' : '받기' }}</b><small>이 폴더를 맡은 하위 방이 열려요</small></span>
               </button>
               <button v-if="mineToCancel" class="mi press" role="menuitem" data-test="folder-menu-cancel" :aria-disabled="busy ? 'true' : null" @click="answer('cancel')">
                 <span class="ic"><Icon name="undo" :size="18" /></span><span class="mt"><b>{{ busy ? '거두는 중…' : '맡기기 거두기' }}</b><small>아직 받기 전이에요 · 다시 아무도 맡지 않은 폴더가 돼요</small></span>
               </button>
               <button v-if="h.fork?.conv" class="mi press" role="menuitem" data-test="folder-menu-room" @click="emit('room', h.fork.conv)">
-                <span class="ic"><Icon name="branch" :size="18" /></span><span class="mt"><b>하위 방 열기</b><small>이 폴더만 담은 작업본의 방이에요</small></span><Icon name="chevron" :size="14" />
+                <span class="ic"><Icon name="branch" :size="18" /></span><span class="mt"><b>하위 방 열기</b><small>이 폴더를 맡은 작업본의 방이에요</small></span><Icon name="chevron" :size="14" />
               </button>
             </div>
           </template>

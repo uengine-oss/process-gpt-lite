@@ -14,7 +14,7 @@ import { artifactScope, artifactItems, readFolded, saveFolded } from '../artifac
 import { topicOf, topicList } from '../projectTopics.js'
 import { forkConvs, forkOfConv } from '../projectForks.js'
 // 산출물을 폴더로 보기 · 하위 폴더 맡기기(src/folderView.js — server lib/projectHandovers.js)
-import { readView, saveView } from '../folderView.js'
+import { readView, saveView, scopedItems } from '../folderView.js'
 import { applyTurnEvent, fromSnapshot } from '../turnState.js'
 import { docSelectionOf, docSelectionKey, selectionMention, mentionContext, docConversation } from '../docSelection.js'
 import { convOf as convsOf, convRows, asideOf } from '../convOf.js'
@@ -240,7 +240,15 @@ export const useApp = defineStore('app', {
       // one sub-topic of a project: its files only — a sub-room's (a fork's) are its working copy's
       if (scope === 'topic') {
         const titles = Object.fromEntries(this.topicList.map((c) => [c.id, c.title]))
-        return { scope, ...(this.forkNow ? { fork: true } : {}), items: artifactItems({ scope, messages: s.messages[s.activeId] || [], convOf: this.topicOf, convFilter: s.topicFilter, titles }) }
+        const own = artifactItems({ scope, messages: s.messages[s.activeId] || [], convOf: this.topicOf, convFilter: s.topicFilter, titles })
+        // (a handed folder's sub-room: the project's files in that folder too — it would be empty when just taken; src/folderView.js scopedItems)
+        const f = this.forkNow
+        if (f?.scope) {
+          const of = this.topicOf
+          const room = (s.messages[s.activeId] || []).filter((m) => !this.forkSet.has(of[m.id]))
+          return { scope, fork: true, items: scopedItems(artifactItems({ scope: 'project', messages: room }), own, f.scope) }
+        }
+        return { scope, ...(f ? { fork: true } : {}), items: own }
       }
       const main = scope !== 'project'
       const titles = main ? Object.fromEntries(this.convList.map((c) => [c.id, c.title])) : {}
@@ -430,6 +438,10 @@ export const useApp = defineStore('app', {
     },
     async withdrawFork(threadId, forkId) {
       return this.forkUpdated(threadId, await api(`/threads/${threadId}/forks/${forkId}/withdraw`, { method: 'POST' }))
+    },
+    // 「범위 밖 변경 되돌리기」: a handed folder's copy — what it changed outside its folder, put back as the project has it → {…fork, reverted, files}
+    async revertOutside(threadId, forkId) {
+      return this.forkUpdated(threadId, await api(`/threads/${threadId}/forks/${forkId}/revert-outside`, { method: 'POST' }))
     },
     // a project's sub-topics (server lib/projectTopics.js) — kept as they were when the server does not answer
     async loadTopics(id) {

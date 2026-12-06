@@ -132,6 +132,23 @@ const chipIcon = { clock: 'clock', panel: 'panel', check: 'check', bell: 'bell',
 const sheetChip = computed(() => (props.msg.kind === 'chip' ? googleSheetUrl(c.value.source) : null))
 // a 병합 요청 card that is over: withdrawn · sent back · merged (server lib/projectForks.js rewrites the card)
 const forkReqDone = computed(() => { const r = c.value.forkRequest; return !!r && !!(r.withdrawn || r.returned || r.merged) })
+// 하위 폴더 맡기기(server lib/projectHandovers.js — change project-folder-view-handover): the handover's card in the project's room. While it waits:
+// 받기 · 거절 for the one it was handed to, 거두기 for the one who handed it or the project's owner (the server decides again); taken: the way to
+// its sub-room (the one who took it goes there at once)
+const ho = computed(() => (props.msg.kind === 'chip' && c.value.handover?.id ? c.value.handover : null))
+const meId = computed(() => app.me?.user?.id || null)
+const hoTo = computed(() => !!ho.value && !!meId.value && String(ho.value.to?.id) === String(meId.value))
+const hoFrom = computed(() => !!ho.value && !!meId.value && (String(ho.value.from?.id) === String(meId.value) || !!app.handoverCan?.owner))
+const hoBusy = ref(false)
+const hoErr = ref('')
+async function answerHo(action) {
+  if (hoBusy.value || !ho.value) return
+  hoBusy.value = true; hoErr.value = ''
+  try {
+    const r = await app.answerHandover(props.msg.thread_id, ho.value.id, action)
+    if (action === 'accept' && r?.fork?.conv) router.push(topicPath(props.msg.thread_id, r.fork.conv))
+  } catch (e) { hoErr.value = e?.message || '처리하지 못했어요. 잠시 뒤 다시 해 주세요.' } finally { hoBusy.value = false }
+}
 // 「Google 연결(로그인한 계정으로)」 · 「로그인 계정으로 다시 연결」 chip: this browser goes to Google's consent screen
 // (「Drive 에 올리기 허용」 — the chip of a Drive upload the connection may not make yet, server lib/driveWrite.js: scopes ['drive_upload'],
 // the connected account offered and only that permission added)
@@ -619,6 +636,20 @@ onMounted(async () => {
     <button v-else-if="msg.kind === 'chip' && c.forkMade?.conv" class="chip link press" data-test="fork-made-chip" :data-conv="c.forkMade.conv" @click="router.push(topicPath(msg.thread_id, c.forkMade.conv))">
       <Icon name="branch" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span> <span class="cgo">열기</span> <Icon name="chevron" :size="14" />
     </button>
+    <!-- 이 폴더 맡기기(server lib/projectHandovers.js): who handed which folder to whom, the one line asked; 받기 · 거절 · 거두기 while it waits,
+         「하위 방」 once taken -->
+    <div v-else-if="ho" class="forkreq hoc" data-test="handover-card" :data-handover="ho.id" :data-status="ho.status">
+      <p class="fr-h"><Icon name="hand" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span></p>
+      <p v-if="ho.note" class="fr-t" data-test="handover-card-note">부탁 · <span data-no-i18n>「{{ ho.note }}」</span></p>
+      <p v-if="ho.answer" class="fr-t" data-no-i18n>「{{ ho.answer }}」</p>
+      <div v-if="(ho.status === 'offered' && (hoTo || hoFrom)) || ho.conv" class="fr-b">
+        <button v-if="ho.status === 'offered' && hoTo" class="fr-go press" data-test="handover-accept" :disabled="hoBusy" @click="answerHo('accept')"><Icon name="check" :size="14" /> {{ hoBusy ? '받는 중…' : '받기' }}</button>
+        <button v-if="ho.status === 'offered' && hoTo" class="fr-no press" data-test="handover-decline" :disabled="hoBusy" @click="answerHo('decline')">거절</button>
+        <button v-if="ho.status === 'offered' && hoFrom && !hoTo" class="fr-no press" data-test="handover-cancel" :disabled="hoBusy" @click="answerHo('cancel')">거두기</button>
+        <button v-if="ho.conv" class="fr-no press" data-test="handover-room" @click="router.push(topicPath(msg.thread_id, ho.conv))">하위 방 <Icon name="chevron" :size="13" /></button>
+      </div>
+      <small v-if="hoErr" class="hoerr" role="alert">{{ hoErr }}</small>
+    </div>
     <!-- 병합 요청(server lib/projectForks.js request): in the project's room, the working copy's name · whose · its changed files · the line its
          maker left; 「검토」 opens the review (components/ForkReviewSheet.vue — the owner merges or sends it back there), 「하위 방」 its
          sub-room. Withdrawn · sent back · merged: the card says so (the server rewrites its words) and keeps only the way to the sub-room -->
@@ -785,6 +816,8 @@ button.uref { text-align: left; }
 .forkreq .fr-b { display: flex; gap: 6px; padding-left: 24px; flex-wrap: wrap; }
 .forkreq .fr-go { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 13px; border-radius: 15px; background: #1d1d1f; color: #fff; font-size: 13px; font-weight: 600; }
 :root:not([data-theme="light"]) .forkreq .fr-go { background: rgb(245 245 247); color: #1d1d1f; }
+.forkreq .hoerr { padding-left: 24px; font-size: 12.5px; color: var(--color-error, #c62828); overflow-wrap: anywhere; }
+.forkreq button:disabled { opacity: .6; }
 .forkreq .fr-no { display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--cell-bg); color: var(--text-primary); font-size: 13px; }
 .forkreq[data-done] { opacity: .8; }
 .chip.alarm > :deep(svg), .chip.alarmask > :deep(svg) { color: var(--color-error); }

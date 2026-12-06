@@ -8,6 +8,7 @@
 //   handedAt      the open handover of a folder (who has it, its stage) — a folder tile's mark
 //   mayHandHere   whether 「이 폴더 맡기기」 shows on a folder: the project's owner, or the person holding a folder it is in
 //   readView · saveView   폴더 · 최근 — the box's way of showing a project's files, remembered in this browser
+//   scopedItems   a handed folder's sub-room: the project's files inside its folder, and the sub-room's own (its own first on the same path)
 // Nothing here reads what a file says — only paths, names and times.
 import { relPath } from './fileGroups.js'
 
@@ -88,3 +89,16 @@ export function saveView(view, storage) {
 // are not in one folder) · where it opens: a sub-room of a handed folder at that folder (its working copy holds nothing else)
 export const foldersFor = (scope) => scope === 'project' || scope === 'topic'
 export const startOf = (fork) => (fork?.scope ? segs(fork.scope).join('/') : '')
+
+// A handed folder's sub-room (spec chat-artifacts 「맡은 하위 방의 산출물은 맡은 폴더에서 열린다」, design Q11): what the project's room shows
+// inside that folder, and what the sub-room made — the sub-room's own card on the same path (its working copy's version) instead of the
+// project's. Nothing of the project's outside the folder. No folder: the sub-room's own only (as before). Newest first.
+// project, own: rows as app.artifacts gives them ({msg, conv, …}); the project's come back marked {fromProject: true}
+export function scopedItems(project = [], own = [], scope = '') {
+  const s = segs(scope).join('/')
+  if (!s) return [...(own || [])]
+  const mine = new Set((own || []).map((x) => pathIn(x?.msg?.content)))
+  const inside = (project || []).filter((x) => { const p = pathIn(x?.msg?.content); return (p === s || p.startsWith(`${s}/`)) && !mine.has(p) })
+  const t = (x) => { const v = Date.parse(x?.msg?.created_at || ''); return Number.isFinite(v) ? v : -Infinity }
+  return [...(own || []), ...inside.map((x) => ({ ...x, fromProject: true }))].sort((a, b) => t(b) - t(a))
+}

@@ -54,7 +54,7 @@ async function send() {
           <button class="x press" aria-label="닫기" data-test="handover-close" @click="close"><Icon name="close" :size="17" /></button>
         </header>
         <ul class="says">
-          <li>받은 사람에게는 이 폴더만 담은 하위 방이 열려요 · 그 방에서는 이 폴더만 보이고 이 폴더만 바뀌어요.</li>
+          <li>받은 사람에게 하위 방이 열려요 · 그 방의 AI는 프로젝트 전체를 참고로 읽고 이 폴더만 고쳐요.</li>
           <li>돌려받을 때 이 폴더 밖이 바뀌어 있으면 병합되지 않아요.</li>
         </ul>
         <div class="pick" role="radiogroup" aria-label="맡을 사람" data-test="handover-people">

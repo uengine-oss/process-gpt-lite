@@ -8,6 +8,8 @@
 //   review and a conflict in components/ForkReviewSheet.vue), and 「버리기」 (its maker or the project's owner). It stands where the
 //   sub-topics' bar does (that bar is not shown in a sub-room). On a phone the bar is one line — ‹ · its name and state · the one thing
 //   to do next · ⋯ (the rest, 「버리기」 among them).
+// - a handed folder's copy (openspec/changes/project-folder-view-handover): 「맡은 폴더 · <its folder>/」 under its name, and while it changed
+//   files outside that folder, 「범위 밖 변경 되돌리기」 is its maker's next step (a request · a merge of those is refused).
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -49,7 +51,7 @@ const actions = computed(() => forkActions(fork.value, props.thread, meId.value)
 const more = ref(false)
 const mainAct = computed(() => actions.value.find((a) => a.main) || null)
 const restActs = computed(() => actions.value.filter((a) => !a.main))
-const ICON = { pull: 'down', request: 'up', withdraw: 'undo', merge: 'check', review: 'eye', resolve: 'alert', changes: 'doc', abort: 'close' }
+const ICON = { pull: 'down', request: 'up', withdraw: 'undo', revert: 'undo', merge: 'check', review: 'eye', resolve: 'alert', changes: 'doc', abort: 'close' }
 async function act(a) {
   if (busy.value) return
   err.value = ''; said.value = ''; asking.value = false; more.value = false
@@ -60,6 +62,10 @@ async function act(a) {
   try {
     if (a.key === 'pull') said.value = (await app.pullFork(...ids)).already ? '이미 프로젝트의 최신 내용이에요' : '프로젝트의 최신 내용을 받았어요'
     if (a.key === 'withdraw') { await app.withdrawFork(...ids); said.value = '병합 요청을 거두었어요 · 이어서 작업할 수 있어요' }
+    if (a.key === 'revert') {
+      const n = (await app.revertOutside(...ids)).reverted || 0
+      said.value = n ? `맡은 폴더 밖의 변경 ${n}개를 되돌렸어요 · 이제 병합 요청을 보낼 수 있어요` : '맡은 폴더 밖에 되돌릴 변경이 없어요'
+    }
     if (a.key === 'abort') { app.forkUpdated(ids[0], await api(`/threads/${ids[0]}/forks/${ids[1]}/abort`, { method: 'POST' })); said.value = '병합을 그만두었어요 · 프로젝트 폴더는 그대로예요' }
   } catch (e) { err.value = e.message || '하지 못했어요. 다시 눌러 주세요.' } finally { busy.value = false }
 }
@@ -73,6 +79,9 @@ async function act(a) {
       <b data-no-i18n><Icon name="branch" :size="14" /> {{ fork.title }}</b>
       <small><PersonAvatar :id="fork.user?.id" :name="fork.user?.name" size="xs" /> <span data-no-i18n>{{ whose(fork) }}</span> · <i class="st" :class="stateTone(fork.status)" data-testid="fork-state">{{ stateText(fork.status) }}</i>
         <template v-if="fork.changed != null"> · 바뀐 파일 {{ fork.changed }}개</template></small>
+      <!-- a handed folder's copy: the folder it holds (and how many changes lie outside it) -->
+      <small v-if="fork.scope" class="scope" data-testid="fork-scope" :data-scope="fork.scope"><Icon name="folder" :size="13" /> 맡은 폴더 · <span data-no-i18n>{{ fork.scope }}/</span>
+        <em v-if="fork.outside > 0" data-testid="fork-outside">· 밖에서 바꾼 파일 {{ fork.outside }}개</em></small>
     </div>
     <div v-if="!narrow && (actions.length || canDiscard)" class="acts" data-testid="fork-actions">
       <button v-for="a in actions" :key="a.key" class="act press" :class="{ main: a.main }" :disabled="busy" :data-testid="`fork-act-${a.key}`" @click="act(a)">
@@ -142,6 +151,7 @@ async function act(a) {
 .cur { display: flex; flex-direction: column; min-width: 0; flex: 1; padding: 2px 6px; }
 .cur b { display: inline-flex; align-items: center; gap: 5px; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cur small { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cur small.scope em { font-style: normal; color: var(--color-error, #c62828); }
 .act { display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13px; color: var(--text-primary); background: rgba(127, 127, 127, .16); flex: none; }
 .act.ask { background: var(--color-error, #c62828); color: #fff; }
 .act.main { background: #1d1d1f; color: #fff; font-weight: 600; }

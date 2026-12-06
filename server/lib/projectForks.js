@@ -217,10 +217,11 @@ const who = (thread, fork, user, inProject) => ({ owner: !thread.member && Strin
 export async function viewOf(thread, f, { names = null, inProject = null, folder = null } = {}) {
   const p = names?.get(String(f.user_id)) || null
   const ins = inProject || await peopleOf(thread)
-  let changed = null
+  let changed = null, outside = null
   if (folder && f.variation_id && OPEN.includes(f.status)) {
     const v = await S.variationById(f.variation_id).catch(() => null)
-    if (v) changed = (await G.changes(folder.repo_path, folder.default_branch, v.branch).catch(() => [])).length
+    const all = v ? await G.changes(folder.repo_path, folder.default_branch, v.branch).catch(() => []) : null
+    if (all) { changed = all.length; if (f.scope) outside = outsideOf(all, f.scope).length }
   }
   return {
     id: f.id, conv: f.conv, title: f.title, status: f.status, state: stateText(f.status), user: { id: String(f.user_id), name: p?.name || '', picture: p?.picture || null, left: !ins.has(String(f.user_id)) },
@@ -228,7 +229,8 @@ export async function viewOf(thread, f, { names = null, inProject = null, folder
     requestedAt: f.requested_at || null, note: f.request_note || null, returned: f.returned_note || null, mergedAt: f.merged_at || null, mergedBy: f.merged_by || null,
     ...(changed != null ? { changed } : {}),
     // (a folder handed over: the one folder it holds, and the handover — lib/projectHandovers.js)
-    ...(f.scope ? { scope: f.scope } : {}), ...(f.handover_id ? { handover: f.handover_id } : {}),
+    // (outside: how many of its changes lie outside that folder — they keep it from a merge until put back)
+    ...(f.scope ? { scope: f.scope } : {}), ...(outside != null ? { outside } : {}), ...(f.handover_id ? { handover: f.handover_id } : {}),
   }
 }
 

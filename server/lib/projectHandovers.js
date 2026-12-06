@@ -252,7 +252,7 @@ const cardOf = (h, { from, to, conv = null, fork = null }) => ({
 })
 const cardText = (h, from, to) => ({
   offered: L(`${from} 님이 「${h.path}/」 폴더를 ${to} 님에게 맡겼어요`, `${from} handed the folder "${h.path}/" to ${to}`),
-  accepted: L(`${to} 님이 「${h.path}/」 폴더를 맡았어요 · 이 폴더만 담은 작업본에서 일해요`, `${to} took the folder "${h.path}/" · working in a copy of just this folder`),
+  accepted: L(`${to} 님이 「${h.path}/」 폴더를 맡았어요 · 하위 방에서 이 폴더만 고쳐요`, `${to} took the folder "${h.path}/" · changing only this folder, in a sub-room`),
   declined: L(`${to} 님이 「${h.path}/」 폴더 맡기를 거절했어요`, `${to} declined the folder "${h.path}/"`),
   cancelled: L(`${from} 님이 「${h.path}/」 폴더 맡기기를 거두었어요`, `${from} took back the folder "${h.path}/"`),
 })[h.status]
