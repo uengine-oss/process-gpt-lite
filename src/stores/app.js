@@ -484,10 +484,6 @@ export const useApp = defineStore('app', {
     revertMilestone(threadId, body) { return api(`/threads/${threadId}/milestones/revert`, { method: 'POST', body }) },
     // 「마일스톤 보기」: the panel (the right column, or the pile's box) shows them
     showMilestones(threadId) { this.milestonesFocus = { threadId, at: Date.now() } },
-    // 프로젝트에서 찾아낸 흐름(server lib/projectFlow.js): read (worked out each time — nothing stored), and 「프로세스 지도로 보내기」 (the owner's:
-    // server lib/projectMining.js sendByWords — its card in the room says how it went)
-    projectFlow(threadId, { bpmn = false } = {}) { return api(`/threads/${threadId}/flow${bpmn ? '?bpmn=1' : ''}`) },
-    sendFlowToMap(threadId) { return api(`/threads/${threadId}/flow/send`, { method: 'POST', body: {} }) },
     async inviteToProject(threadId, userIds) {
       const r = await api(`/threads/${threadId}/members`, { method: 'POST', body: { userIds } })
       this.membersTick = { ...this.membersTick, [threadId]: (this.membersTick[threadId] || 0) + 1 }

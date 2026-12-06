@@ -25,7 +25,6 @@ import ProjectPlanView from './ProjectPlanView.vue'
 import ProjectMembers from './ProjectMembers.vue'
 // the project's milestones, between the principles and the people (2026-12-06 change project-milestones)
 import ProjectMilestones from './ProjectMilestones.vue'
-import ProjectFlow from './ProjectFlow.vue'
 import FileItemMenu from './FileItemMenu.vue'
 import { hold as vHold } from './holdMenu.js'
 import { closeHint, touchOnly } from '../holdHint.js'
@@ -148,8 +147,6 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
           </button>
           <!-- the project's milestones (a row pressed puts the box away: the room or the mail comes up) -->
           <ProjectMilestones v-if="project" :thread="project" place="pile" @go="open = false" />
-          <!-- the steps this project went through, found from its events -->
-          <ProjectFlow v-if="project" :thread="project" place="pile" />
           <!-- the project's people: faces · 초대 · 대화방 (「대화방」 puts the box away: the messenger comes up) -->
           <ProjectMembers v-if="project" :thread="project" place="pile" @room="open = false" />
           <p v-if="items.length" class="cap" :class="{ outs: !!plan || !!project }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button></p>
