@@ -23,6 +23,8 @@ import * as KIT from '../lib/folders/kit.js'
 import * as SRC from '../lib/folders/sources.js'
 // template folders (lib/folders/templates.js): a project's own workspace from a template, and 「원본에 반영 요청」
 import * as TPL from '../lib/folders/templates.js'
+// which process lanes read the folder as their 템플릿 폴더 (shown beside its own 「템플릿」 mark — openspec/changes/template-folder-mark-missing)
+import * as LU from '../lib/folders/laneUses.js'
 import * as SECRETS from '../lib/folders/secrets.js'
 import { readBatch } from '../lib/folders/batchBody.js'
 import * as SE from '../lib/folders/seats.js'
@@ -164,8 +166,10 @@ export function folderRoutes(auth) {
     const trash = { days: TR.TRASH().days, ...(role === 'owner' ? { why: await TR.whyNotTrash(folder, role).catch(() => null) } : {}) }
     // (a folder synced with GitHub: the counts — 올릴 것 · 받을 것 — and what this person may press)
     const origin = folder.settings?.origin ? await SYNC.statusOf(folder, IMP.originView(folder.settings.origin), { user: req.user, role }).catch((e) => { console.warn('[folders/github] status', e.message); return IMP.originView(folder.settings.origin) }) : null
+    // (the lanes that read it as their 템플릿 폴더, with the processes' names when the map answers quickly — [{proc, name, role}])
+    const lanes = await LU.laneUses([folder.id]).then((m) => LU.withProcessNames(m.get(String(folder.id)) || [])).catch(() => [])
     return { ...S.publicFolder(folder), origin, role, members, variations: variations.map(({ worktree_path, ...v }) => ({ ...v, worktree_path: worktree_path ? true : null, seat: seats.get(String(v.id)) || null })), history, integration: integration || null,
-      template: await TPL.infoOf(folder).catch(() => null), trash }
+      template: await TPL.infoOf(folder).catch(() => null), trash, lanes }
   }))
   // 「GitHub 에서 다시 받기」 · 「다시 시도」 (editors and up): the branch's newest, only while the folder holds what the last import left
   r.post('/folders/:slug/github/pull', auth, h(async (req) => {
