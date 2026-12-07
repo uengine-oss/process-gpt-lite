@@ -295,7 +295,7 @@ test('CF-06 도구 · 맥락 · 브라우저 설명 · 링크 받기 스킬', as
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) })
   const listed = (await res.json()).result?.tools?.map((t) => t.name) || []
   srv.close()
-  for (const t of ['folder_catalog', 'folder_files', 'folder_read', 'folder_open', 'folder_create', 'folder_put']) assert.ok(listed.includes(t), `${t} in ${listed}`)
+  for (const t of ['folder_catalog', 'folder_files', 'folder_read', 'folder_open', 'folder_create', 'folder_put', 'chat_file_read']) assert.ok(listed.includes(t), `${t} in ${listed}`)
   const MM = await import('../lib/mailMention.js')
   const line = MM.mailContextText({ from: 'biz@hanbit.example', subject: '[업무자료]', text: '링크: https://bigfile.example/abc', attachments: [] }, { intro: false, id: '11111111-2222-3333-4444-555555555555' })
   assert.match(line, /- 메일 id: 11111111-2222-3333-4444-555555555555/)
