@@ -4082,6 +4082,7 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 cd server && node --test test/officeOpen.test.js                                                     # OAP-U-01~08 · OAP-H-01 (가짜 office-host · 가짜 모델, DB · 모델 없음)
 cd server && node --test test/openDocLive.test.js                                                    # OA-U-10~16 (열린 문서 안내 — 기존, 그대로 통과)
 RT_OFFICE_HOST_DIR=<office-host> cd e2e && npx playwright test --project=feature tests/feature/open-doc-apply-in-office.spec.js   # F-OAP-01 · 02 (자기 스택 8975~ · 5375~, 테넌트 open-doc-apply)
+# (12-08: 서버 node_modules 에 word-extractor 가 없으면 NODE_PATH=<그 패키지가 있는 node_modules>, 포트는 RT_OAP_PORTS=9141,5541,5545,9146)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -4090,10 +4091,10 @@ RT_OFFICE_HOST_DIR=<office-host> cd e2e && npx playwright test --project=feature
 | 대화의 파일을 이름 · card id로만 찾는다(대화 = `X-Conversation-Id`). 메시지를 보낸 화면에서만 카드처럼 연다. 결과에 `file_url` · `file_name`을 넣지 않는다(카드를 만들지 않는다) | 녹화 1 | OAP-U-01 · OAP-H-01 · F-OAP-01 | 단위 · HTTP · feature | ✅ |
 | 워드 등은 편집기 세션을 기다려 `session_id`를 받는다(읽기 전용 세션 제외). 화면에 해당 대화가 없으면 「열리지 않았어요」와 새 판으로 고치는 방법을 안내한다 | 덧붙인 말 「순간 열어서」 | OAP-U-02 · OAP-H-01 | 단위 · HTTP | ✅ |
 | 여럿 · 없음 · 공유 폴더(`folder_open`) · 동료 공유 · 이번 턴 파일 · 그림 · 남의 대화 · Process GPT 방은 이유와 함께 거절한다. 화면에는 아무것도 보내지 않는다 | 독립 판단 | OAP-U-03 | 단위 | ✅ |
-| PDF: 주소 → 작업실 → PyMuPDF(지우고 쓰기 · 표 · 그림 · 쪽 · 주석) → 같은 이름의 새 판 → 띠, 브라우저 금지 | 녹화 2 · 덧붙인 말 「서버 사이드에서」 | OAP-U-01 · OAP-U-07 · F-OAP-02 | 단위 · feature | ✅(단위) |
+| PDF: 주소 → 작업실 → PyMuPDF(지우고 쓰기 · 표 · 그림 · 쪽 · 주석) → 같은 이름의 새 판 → 띠, 브라우저 금지 | 녹화 2 · 덧붙인 말 「서버 사이드에서」 | OAP-U-01 · OAP-U-07 · F-OAP-02 | 단위 · feature | ✅ |
 | 앞단 계획이 열린 문서 정보를 받아 해당 문서의 작업을 계획한다. 대화의 파일에는 브라우저 단계를 두지 않는다(가짜 모델) | 녹화 1 계획 「PDF 편집 기능 확인」 | OAP-U-06 | 단위 | ✅ |
-| 첨부한 그림은 `[InputData]` `images`로 보낸다(경로 없는 png · jpeg · gif · webp, 여섯 장까지, 메시지 끝) | 녹화 2 「브라우저 · 링…」 | OAP-U-08 · F-OAP-02 | 단위 · feature | ✅(단위) |
-| 방에 이음오피스 문서 카드 · 첨부가 있으면 턴 처음부터 이음오피스 도구를 활성화한다 | ADR 결정 4 | OAP-U-05 · F-OAP-01 | 단위 · feature | ✅(단위) |
+| 첨부한 그림은 `[InputData]` `images`로 보낸다(경로 없는 png · jpeg · gif · webp, 여섯 장까지, 메시지 끝) | 녹화 2 「브라우저 · 링…」 | OAP-U-08 · F-OAP-02 | 단위 · feature | ✅ |
+| 방에 이음오피스 문서 카드 · 첨부가 있으면 턴 처음부터 이음오피스 도구를 활성화한다 | ADR 결정 4 | OAP-U-05 · F-OAP-01 | 단위 · feature | ✅ |
 | `browser_task` 설명: 이 대화의 파일을 읽거나 고치는 데 쓰지 않도록 안내한다 | 녹화 2 | OAP-U-04 | 단위 | ✅ |
-| 화면 F-OAP-01(휴대폰 390) · F-OAP-02(PC) | 스펙 | F-OAP-01 · 02 | feature | ◐ 이 기계에서 실행하지 못함(Docker · 로컬 DB가 멈춰 있음) |
+| 화면 F-OAP-01(휴대폰 390) · F-OAP-02(PC 1280, 밤 테마 한 장) — 12-08 2/2 통과(17.9초), 사진 `openspec/specs/office-live-edit/e2e/results/oap01-*` · `oap02-*` | 스펙 | F-OAP-01 · 02 | feature | ✅ |
 | 이음오피스 PDF 엔진의 편집 기능을 MCP로 제공(편집기 안에서 PDF 고치기) | 사람이 정할 것 | — | — | ✗ |

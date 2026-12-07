@@ -25,7 +25,7 @@ test.describe.configure({ mode: 'serial' })
 const TENANT = 'open-doc-apply'
 const SHOTS = path.join(REPO, 'openspec/specs/office-live-edit/e2e/results')
 const [API_FROM, WEB_FROM, HOST_FROM, FAKE_FROM] = (process.env.RT_OAP_PORTS || '8975,5375,5415,8980').split(',').map(Number)
-const DESK = { viewport: { width: 1440, height: 900 }, locale: 'ko-KR' }
+const DESK = { viewport: { width: 1280, height: 800 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const NAME = '공문.pdf'
 let S, host, fake, DO
@@ -96,6 +96,8 @@ async function agentTurn(body, res) {
     // the file, read where the card's address says (the conversation's own file — never a browser)
     const bytes = Buffer.from(await (await fetch(out.address)).arrayBuffer())
     agent.read = bytes.subarray(0, 8).toString('latin1')
+    // (a test may hold the agent here — the editor the agent opened, photographed before its new version comes)
+    if (agent.gate) await agent.gate
     workroomFile(res, conv, NAME, AFTER)
     say(`'${NAME}' 의 단가를 1,200 으로 고친 새 판을 만들었어요. 열린 편집기에서 「이 판으로 바꾸기」로 볼 수 있어요.`)
   } catch (e) {
@@ -182,7 +184,7 @@ test.afterAll(async () => {
   await host?.stop()
   fs.rmSync(workspace(), { recursive: true, force: true })
 })
-const fresh = (mode) => { agent.mode = mode; agent.bodies.length = 0; agent.calls.length = 0; agent.lists.length = 0; agent.read = null }
+const fresh = (mode) => { agent.mode = mode; agent.bodies.length = 0; agent.calls.length = 0; agent.lists.length = 0; agent.read = null; agent.gate = null }
 
 test('F-OAP-01 휴대폰: 「이음 오피스로 열어서」 → 에이전트가 그 PDF 를 보낸 화면의 편집기에 직접 열고, 서버에서 고친 같은 이름의 새 판이 띠로', async ({ browser }) => {
   fresh('open')
@@ -191,6 +193,8 @@ test('F-OAP-01 휴대폰: 「이음 오피스로 열어서」 → 에이전트�
   await p.goto('/chat')
   await p.locator('header.top .seg button', { hasText: '채팅' }).click()
   await expect(p.locator('.oef iframe.frm')).toHaveCount(0)
+  let release
+  agent.gate = new Promise((r) => { release = r })
   const ta = composer(p).locator('textarea')
   await ta.fill('이음 오피스로 열어서 단가를 1,200 으로 고쳐 줘')
   await ta.press('Enter')
@@ -200,14 +204,19 @@ test('F-OAP-01 휴대폰: 「이음 오피스로 열어서」 → 에이전트�
   expect(agent.lists[0]).toEqual(expect.arrayContaining(['office_open', 'office_live_documents', 'office_read_document']))
   // the agent opened it: the screen that asked shows that PDF in the editor — nobody was asked to open it
   await expect(p.locator('.oef iframe.frm')).toHaveAttribute('src', /\/office\/pdf\/\?src=/, { timeout: 30_000 })
+  // (the editor opens while office_open still waits for the screen to show it: its answer comes a moment later)
+  await expect.poll(() => agent.calls.find((c) => c.name === 'office_open'), { timeout: 30_000 }).toBeTruthy()
   const opened = agent.calls.find((c) => c.name === 'office_open')
   expect(opened.result.isError, textOf(opened.result)).toBeFalsy()
   const out = JSON.parse(textOf(opened.result))
   expect(out).toMatchObject({ opened: true, file: NAME, editor: 'pdf', edit: 'new_version', address: url })
   expect(out.next).toContain('서버(작업실)에서 고쳐 같은 이름의 새 판으로 두세요')
   expect(out.next).toContain('PyMuPDF')
-  expect(agent.read).toBe('%PDF-1.4')
+  await expect.poll(() => agent.read, { timeout: 15_000 }).toBe('%PDF-1.4')
+  // (the editor's page drawn — the shot before the agent's new version comes)
+  await p.waitForTimeout(2500)
   await shot(p, 'oap01-1-phone-agent-opened-pdf')
+  release()
   // the new version of the same file, and the band on the open editor
   await expect(cards(p, NAME)).toHaveCount(1, { timeout: 30_000 })
   await expect(band(p)).toBeVisible({ timeout: 15_000 })
@@ -251,10 +260,18 @@ test('F-OAP-02 PC: PDF 를 열어 둔 채 단가표 그림을 붙이고 「여�
   await expect(band(p)).toBeVisible({ timeout: 30_000 })
   expect(await p.locator('.oef iframe.frm').getAttribute('src')).toBe(src)
   await shot(p, 'oap02-1-pc-open-pdf-new-version')
+  // the same screen in the night theme (the app's own theme switch — the store's setTheme), then back
+  const theme = (t) => p.evaluate((t) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('sky').setTheme(t), t)
+  await theme('dark')
+  await expect(p.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await shot(p, 'oap02-2-pc-dark-new-version')
+  await theme('light')
   // switching to it: the edited PDF in the editor
   await p.locator('[data-test=doc-new-version-use]').click()
   await expect(band(p)).toHaveCount(0, { timeout: 30_000 })
   expect(await p.locator('.oef iframe.frm').getAttribute('src')).not.toBe(src)
+  await p.waitForTimeout(2500)
+  await shot(p, 'oap02-3-pc-switched-to-new-version')
   expect(await tasksOf(main.id)).toHaveLength(0)
   expect(p.errors).toEqual([])
   await p.context().close()
