@@ -47,7 +47,8 @@ import { activateOffice } from '../mcp/office.js'
 import { liveOpen, liveHint, openDocOf, openForTurn, liveEditable, sameDocName } from './craftLive.js'
 import { capture, reviewTurn } from './review.js'
 import { editsSince, editVerdict, notAppliedAnswer } from './officeEdits.js'
-import { attachmentHint, speechHint, speechFiles, indexForRoom, chatFiles } from './attachments.js'
+import { attachmentHint, speechHint, speechFiles, indexForRoom, chatFiles, inputImages } from './attachments.js'
+import { roomHasOfficeDoc } from './officeOpen.js'
 import { toolState } from './agentTools.js'
 import { mainLangOf } from './mainLang.js'
 import { objectOfUrl } from './privateStore.js'
@@ -717,6 +718,9 @@ export function storageNamer(files = []) {
 // handback: a browser task the agent asked for ended after the agent's turn (lib/agentBrowser.js) — composed, its conversation is the one
 // that agent turn was in (known here, not from the page)
 // applying: the principle chip whose 「지금 반영하기」 started this turn (POST /api/threads/:id/note/apply) — its chip is not offered again
+// the open document as the front plan reads it (lib/turnPlan.js openOf): an ArtCraft app is edited where it is open, an office document when
+// its editor has the tools (lib/craftLive.js liveEditable)
+const planOpen = (o) => TP.openOf(o, !!o && (o.app !== 'ieumoffice' || liveEditable(o)))
 async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null }) {
   const userId = user.id
   // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
@@ -795,15 +799,17 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   if (store) { store.userMsgId = said.id; store.fresh = !!fresh; store.said = text; store.typed = again ? String(text || '').trim() : typed; store.habitId = habitId || null; store.project = project; store.composed = !!composed; store.applying = applying || null
     // (what may make it an answer to the agent's question — lib/hitlResume.js eligible: a message run again, or one with dragged files, is not)
     store.again = !!again; store.refs = pointed?.shown?.length || 0; store.pageCtx = fromPage }
-  // the plan card (lib/turnPlan.js): turn.start now, what was understood and the steps within a few seconds, beside this path
-  TP.begin({ turn: store?.turn, userId, threadId, msgId: said.id, text, files: [...files, ...(pointed?.shown || [])] })
-  // 작업 폴더 · 버전(lib/workFolder.js): read from here, beside the plan, the router and the turn's preparation — delegate tells it where the
-  // turn works and takes the note with the plan block (a turn that never reaches the agent leaves it)
-  if (store?.turn) store.folderRead = WF.startNote({ threadId, request: text, plan: WF.planOf(TP.viewOf(store.turn)), signal: store.turn.abort.signal })
   // the document open in the page's editor (src/stores/app.js send): this turn's delegate treats it
   // as the open document even when the live link (lib/craftLive.js) is down
   const doc = openDocOf(openDoc)
   if (store && doc) store.openDoc = doc
+  // the plan card (lib/turnPlan.js): turn.start now, what was understood and the steps within a few seconds, beside this path
+  // (with the document open beside the chat — 2026-12-07 the plan never knew a PDF was open, planned to check the editor's PDF features
+  // and the agent, told to follow it, went to a browser)
+  TP.begin({ turn: store?.turn, userId, threadId, msgId: said.id, text, files: [...files, ...(pointed?.shown || [])], open: planOpen(openForTurn(doc, liveOpen(userId))) })
+  // 작업 폴더 · 버전(lib/workFolder.js): read from here, beside the plan, the router and the turn's preparation — delegate tells it where the
+  // turn works and takes the note with the plan block (a turn that never reaches the agent leaves it)
+  if (store?.turn) store.folderRead = WF.startNote({ threadId, request: text, plan: WF.planOf(TP.viewOf(store.turn)), signal: store.turn.abort.signal })
   // a handback goes to the agent's own conversation and nowhere else: no habit, room judge, browser task or router reads it (it is not the
   // person's words, and a router that picked a browser task for it could hand back again)
   // (nor the same-request check: two handbacks of tasks with the same name are not one request asked twice)
@@ -2287,6 +2293,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   if (live?.fromPage) console.log(`[delegate] open document from the page: '${live.file}' (${live.editor || '?'}) user=${user.id.slice(0, 8)} — no live link of it here`)
   activateCraft(user.id, narrow ? [] : [...craftAppsFor(text), ...(live ? [live.app] : [])])
   if (live?.app === 'ieumoffice') activateOffice(user.id)
+  // (a room with a document of an office format — a card, or one attached now: the office tools from the start, so the agent that opens it
+  // with office_open edits it in this turn — lib/officeOpen.js; a turn keeps the tools it started with)
+  else if (!silent && !divider && !narrow && !background && await roomHasOfficeDoc(threadId, uploads).catch(() => false)) activateOffice(user.id)
   // a stalled agent (no byte for STREAM_IDLE_MS) is cut off, so the chat never sits on "생각하는 중" for good
   const idle = new AbortController()
   let idleTimer = setTimeout(() => idle.abort(), STREAM_IDLE_MS)
@@ -2538,7 +2547,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // English mode: the language instruction goes last, after what the person said and the hints
         // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words and name tools
         // the turn may not have)
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,

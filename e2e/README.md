@@ -4073,3 +4073,27 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 | 관리자용 「마이닝」 화면(`/mining`)에 프로젝트 건 추가 | 사람이 결정할 사항(proposal) | — | — | ✗ |
 
 12-07 실행 결과(독립 검토 반영 후): 단위 `projectMining.test.js` 41/41(MN-U-39~41) · 통합 PFM-I-01~06 6/6 · 기존 `projectMining.integration` 15/15 · `projectForks.integration` 16/16 · `ontology-editmap` 16/16. Playwright `project-process-preview.spec.js` F-PFV-01~03 3/3(화면 `openspec/specs/project-room/e2e/results/f-pfv-*.png`). 관련 화면 시험 `project-fork-thread` 5/5 · `project-mining` 2/2 · `process-formal` 19/19 — `process-formal`의 F-PO-32는 데스크톱 실행기가 공용 설치에 없는 `js-yaml`을 찾다가 멈춰(`Cannot find module 'js-yaml'`, 환경 문제) 이번에는 제외하고 실행했다. 검토 반영 전에는 `template-mark` 3/3 · `project-milestones` 10/10 · `project-members` 9/9. 서버 전체 회귀 342개 파일 3161/3173 — 실패한 9개 파일(`agentTurn.integration` · `folderFindOpen` · `legacyOffice` · `mailAttachments.integration` · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` · `review` · `scheduleTenant.integration`)은 기준 회귀와 같고, `browser-parallel-tabs`의 3개는 회귀가 다른 작업(영상 렌더링)과 겹치는 동안 시간 판정이 어긋난 것으로, 별도로 다시 실행하면 17/17이다.
+
+### 139. 열어 둔 PDF에 반영 · 에이전트가 이음오피스로 직접 열기 — 대화의 파일은 `office_open`으로, PDF는 서버(작업실)에서 고친 같은 이름의 새 판, 대화의 파일에는 브라우저를 사용하지 않음 (스펙 `office-live-edit` 「에이전트가 대화의 파일을 이음오피스 편집기에 직접 연다」 · 「열린 PDF 에 반영해 달라고 하면 서버에서 고쳐 같은 이름의 새 판으로 둔다」 · 「대화의 파일과 첨부는 브라우저로 열지 않고, 계획은 열린 문서를 안다」, 변경 `openspec/changes/open-doc-apply-in-office`(ADR `design.md`))
+
+사용자(12-07 휴대폰 녹화 두 편): 「이음 오피스를 열어서 사용하는게 맞지 않나」 · 「여기에 그냥 반영하면 되는데 되는게 없다」, 덧붙인 말 「서버 사이드에서 그냥 알아서 PDF 수정이 벌어지거나 그게 여의치 않다면 그 이음 오피스를 순간 열어서 알아서 편집을 해줘도 되지」. 변경 전에는 열린 문서가 없을 때 중계의 빈 도구가 「채팅 카드에서 열어 달라고 하세요」라고 했고, 대화의 파일을 편집기에 여는 도구가 없었다. 열린 PDF 안내에서는 작업실에 없는 파일을 「작업실의 그 파일」이라고 했다. 앞단 계획에는 열린 문서 정보가 없었다. 첨부한 그림은 주소 텍스트로만 전달됐고, `browser_task` 설명은 링크 뒤의 파일을 브라우저로 열라고 했다. 이제 `office_open`(늘 목록에 있음)이 대화의 파일을 메시지를 보낸 화면의 편집기에 연다. 워드 · 엑셀 · 한글 · 마크다운은 세션(`session_id`)으로 그 자리에서 고치고, PDF 등은 주소(`address`)를 받아 작업실에서 고친 같은 이름의 새 판으로 둔다. 계획에 열린 문서 정보를 전달하고, 그림은 모델 입력(`[InputData]` `images`)으로 보낸다. 방에 문서가 있으면 턴 처음부터 이음오피스 도구가 활성화된다.
+
+```bash
+cd server && node --test test/officeOpen.test.js                                                     # OAP-U-01~08 · OAP-H-01 (가짜 office-host · 가짜 모델, DB · 모델 없음)
+cd server && node --test test/openDocLive.test.js                                                    # OA-U-10~16 (열린 문서 안내 — 기존, 그대로 통과)
+RT_OFFICE_HOST_DIR=<office-host> cd e2e && npx playwright test --project=feature tests/feature/open-doc-apply-in-office.spec.js   # F-OAP-01 · 02 (자기 스택 8975~ · 5375~, 테넌트 open-doc-apply)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| `office_open`은 열린 문서가 없을 때도 목록에 있고, 빈 도구 설명은 「열어 달라고 하세요」 대신 `office_open`으로 직접 열도록 안내한다 | 녹화 1 · 덧붙인 말 | OAP-U-04 · OAP-H-01 · F-ED-01(기대값) | 단위 · HTTP · feature | ✅ |
+| 대화의 파일을 이름 · card id로만 찾는다(대화 = `X-Conversation-Id`). 메시지를 보낸 화면에서만 카드처럼 연다. 결과에 `file_url` · `file_name`을 넣지 않는다(카드를 만들지 않는다) | 녹화 1 | OAP-U-01 · OAP-H-01 · F-OAP-01 | 단위 · HTTP · feature | ✅ |
+| 워드 등은 편집기 세션을 기다려 `session_id`를 받는다(읽기 전용 세션 제외). 화면에 해당 대화가 없으면 「열리지 않았어요」와 새 판으로 고치는 방법을 안내한다 | 덧붙인 말 「순간 열어서」 | OAP-U-02 · OAP-H-01 | 단위 · HTTP | ✅ |
+| 여럿 · 없음 · 공유 폴더(`folder_open`) · 동료 공유 · 이번 턴 파일 · 그림 · 남의 대화 · Process GPT 방은 이유와 함께 거절한다. 화면에는 아무것도 보내지 않는다 | 독립 판단 | OAP-U-03 | 단위 | ✅ |
+| PDF: 주소 → 작업실 → PyMuPDF(지우고 쓰기 · 표 · 그림 · 쪽 · 주석) → 같은 이름의 새 판 → 띠, 브라우저 금지 | 녹화 2 · 덧붙인 말 「서버 사이드에서」 | OAP-U-01 · OAP-U-07 · F-OAP-02 | 단위 · feature | ✅(단위) |
+| 앞단 계획이 열린 문서 정보를 받아 해당 문서의 작업을 계획한다. 대화의 파일에는 브라우저 단계를 두지 않는다(가짜 모델) | 녹화 1 계획 「PDF 편집 기능 확인」 | OAP-U-06 | 단위 | ✅ |
+| 첨부한 그림은 `[InputData]` `images`로 보낸다(경로 없는 png · jpeg · gif · webp, 여섯 장까지, 메시지 끝) | 녹화 2 「브라우저 · 링…」 | OAP-U-08 · F-OAP-02 | 단위 · feature | ✅(단위) |
+| 방에 이음오피스 문서 카드 · 첨부가 있으면 턴 처음부터 이음오피스 도구를 활성화한다 | ADR 결정 4 | OAP-U-05 · F-OAP-01 | 단위 · feature | ✅(단위) |
+| `browser_task` 설명: 이 대화의 파일을 읽거나 고치는 데 쓰지 않도록 안내한다 | 녹화 2 | OAP-U-04 | 단위 | ✅ |
+| 화면 F-OAP-01(휴대폰 390) · F-OAP-02(PC) | 스펙 | F-OAP-01 · 02 | feature | ◐ 이 기계에서 실행하지 못함(Docker · 로컬 DB가 멈춰 있음) |
+| 이음오피스 PDF 엔진의 편집 기능을 MCP로 제공(편집기 안에서 PDF 고치기) | 사람이 정할 것 | — | — | ✗ |

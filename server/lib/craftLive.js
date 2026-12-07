@@ -290,6 +290,25 @@ export function attachCraftLive(server) {
   })
 }
 
+// A document the agent cannot edit where it is open (PDF, 파워포인트, HTML, 마인드맵, a .txt): it is changed on the server — in the agent's
+// workroom — and kept as a new version of the same file (its card; the open editor offers 「이 판으로 바꾸기」). 2026-12-07 recording: a PDF
+// open beside the chat with a rate table attached got a browser task instead, and the hint said 「작업실의 그 파일을 고치고」 for a file
+// that was never in the workroom (an upload is in storage only, where the agent runs on other machines). The way there: its address from
+// office_open (lib/officeOpen.js — the conversation's own file, never a web page), the edit in the workroom, saved under the same name.
+// For a PDF the ways PyMuPDF has for each kind of edit (checked 2026-12-07 with PyMuPDF 1.26: Korean text by insert_htmlbox, a table with
+// css borders) — the agent's own tools, not a rule here.
+export function newVersionWay(file, editor) {
+  const name = String(file || '').split(/[\\/]/).pop() || '문서'
+  return `작업실에 '${name}' 이 없으면 office_open 에 '${name}' 을 주어 읽을 주소(address)를 받고, 그 주소에서 작업실로 내려받아(예: curl -sSL -o '${name}' '<address>') 고치세요. ` +
+    (editor === 'pdf'
+      ? 'PDF 는 PyMuPDF(import pymupdf — 없으면 pip install pymupdf)로 고쳐요: 글 바꾸기는 page.search_for 로 자리를 찾아 add_redact_annot 뒤 apply_redactions 로 지우고 그 자리에 insert_htmlbox 로 새 글을, ' +
+        '표(단가표 등)는 insert_htmlbox 에 <table> 과 css(th,td{border:1px solid #000})를 주어 그 자리나 새 쪽(new_page)에, 그림은 insert_image, ' +
+        '쪽 더하기 · 지우기 · 돌리기 · 순서는 insert_pdf · delete_page · set_rotation · select, 강조 · 메모는 add_highlight_annot · add_text_annot 로 하세요. ' +
+        '고친 쪽은 그림으로 떠서(get_pixmap) 글자가 깨지지 않았는지 직접 보세요. '
+      : '') +
+    `다 고치면 작업실에 같은 이름('${name}')으로 저장하세요(다른 이름의 사본은 만들지 마세요). `
+}
+
 // what the agent is told while an app is open in the page (lib/agent.js delegate)
 const LIVE_TOOLS = {
   photocraft: 'photocraft_doc_inspect 로 레이어를 확인하고, photocraft_command_run(예: 글자 레이어 색·내용 바꾸기, 새 글자 레이어)으로 고치세요. ' +
@@ -346,7 +365,11 @@ export function liveHint(open) {
         // file, which the person can switch the open editor to)
         : `이 형식은 열린 화면을 바로 고치는 도구가 없어요. 고쳐 달라고 하면 같은 이름의 파일을 새 판으로 고쳐 두세요(작업실의 그 파일을 고치고, 다른 이름의 사본은 만들지 마세요): ` +
           `그 판은 대화에 파일 카드로 오고, 열린 편집기 위에 「AI가 이 문서의 새 판을 만들었어요 · 이 판으로 바꾸기」가 떠요. 답에서는 새 판을 만들었고 열린 편집기에서 「이 판으로 바꾸기」로 볼 수 있다고 그대로 알리세요. ` +
-          `묻기만 하면 내용을 읽어(office_read_document) 답하세요. `) +
+          // (2026-12-07: the file was never in the workroom, and the agent went to a browser — the way to the file and how to edit it)
+          newVersionWay(open.file, open.editor) +
+          `묻기만 하면 내용을 읽어(office_read_document — file_url 은 office_open 의 address) 답하세요. `) +
+      // (2026-12-07: a browser task read pages instead of editing the open PDF — this document and this chat's files are not web pages)
+      `이 문서와 이 대화의 파일 · 첨부는 브라우저(browser_task)로 열지 마세요 — 첨부는 이 메시지에 적힌 경로나 함께 실린 이미지로 직접 읽으세요. ` +
       (editable ? `새 문서를 만들거나 파일로 내려받지 말고, 저장은 사용자가 해요(office_live_save 를 부르지 마세요). 다 고치면 무엇을 바꿨는지 짧게 답하세요.)`
         : `저장은 사용자가 해요(office_live_save 를 부르지 마세요). 다 고치면 무엇을 바꿨는지 짧게 답하세요.)`)
   }
