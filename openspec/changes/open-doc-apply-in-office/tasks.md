@@ -26,7 +26,7 @@
 - [x] 3.1 단위 OAP-U-01~08 · HTTP OAP-H-01(`server/test/officeOpen.test.js`, 가짜 office-host · 가짜 모델)
 - [x] 3.2 기존 단위(`openDocLive` · `agentBrowser` · `projectNote` 등)와 서버 전체 회귀 시험 — 기존 실패와 구분
 - [x] 3.3 화면 F-OAP-01 · 02(`e2e/tests/feature/open-doc-apply-in-office.spec.js`), F-ED-01 기대값 — 이 기계에서는 Docker · 로컬 DB가 멈춰 있어 실행하지 못함
-- [x] 3.4 카탈로그 `e2e/README.md` §140(main 의 #235 가 §139 를 먼저 써서 12-08 병합 때 번호를 옮김)
+- [x] 3.4 카탈로그 `e2e/README.md` §142(main 의 #235 가 §139, #234 가 §140, #236 이 §141 을 써서 12-08 번호를 옮김)
 
 ## 4. 문서
 
@@ -44,4 +44,4 @@
 - [x] 6.1 같은 이름의 판이 여러 개면 사용자가 열어 둔 판을 연다(`agent.js` `turn.openDoc` · `officeOpen.findRoomFile`). 그래도 모호하면 판 목록(card id · 원본/새 판 N · 만든 시각 · 출처)을 보여 주고 거절한다. 열린 PDF 안내에 열린 판의 card id를 표시한다(`craftLive.newVersionWay`). `namedFiles`에 `card` · `at` · `cards`를 포함한다.
 - [x] 6.2 휴대폰 띠와 답변 말풍선이 겹치지 않게 한다(`OfficeSheet` 띠 높이 → `CraftLiveOverlay` `lift`, 띠는 입력 단추 왼쪽 공간에 배치한다).
 - [x] 6.3 단위 OAP-U-09 · 10, 기대값 BQ-F-06 · agentBrowser, 화면 F-OAP-03(휴대폰 390 밝은 테마 · 밤 테마), F-OAP-02 안내 기대값, OAP · OA 회귀
-- [x] 6.4 스펙 델타(새 요구사항 · F-OAP-02 기대값) · design.md 12-08(결정 8~10) · record.md · e2e/README §140
+- [x] 6.4 스펙 델타(새 요구사항 · F-OAP-02 기대값) · design.md 12-08(결정 8~10) · record.md · e2e/README §142
