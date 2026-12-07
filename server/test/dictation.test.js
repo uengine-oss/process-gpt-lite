@@ -5,7 +5,7 @@
 //   cd server && node --test test/dictation.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDictation, joinSpeech, pressOutcome, recognizerOf, MESSAGES, HOLD_MS, DESKTOP_START_MS, ERROR_SHOW_MS, STOP_GRACE_MS } from '../../src/useDictation.js'
+import { createDictation, joinSpeech, pressOutcome, recognizerOf, readResults, overtakable, MESSAGES, HOLD_MS, DESKTOP_START_MS, ERROR_SHOW_MS, STOP_GRACE_MS } from '../../src/useDictation.js'
 import { serverRecognition, canRecord, postPiece, SERVER_GRACE_MS } from '../../src/serverDictation.js'
 
 // timers that move only when told to
@@ -38,12 +38,18 @@ function fakeRecognition() {
     stop() { this.calls.push('stop') }
     abort() { this.calls.push('abort') }
     begin() { this.onstart?.({}) }
-    say(transcript, final = false) {
-      const r = Object.assign([{ transcript }], { isFinal: final })
+    say(transcript, final = false, confidence) {
+      const r = Object.assign([{ transcript, ...(confidence === undefined ? {} : { confidence }) }], { isFinal: final })
       const last = this.results.length - 1
       if (last >= 0 && !this.results[last].isFinal) this.results[last] = r
       else this.results.push(r)
       this.onresult?.({ results: this.results, resultIndex: Math.max(0, last) })
+    }
+    // Chrome on Android in continuous mode before Chromium becd144e: each partial hypothesis of Android's recognizer comes as one
+    // more *final* result (confidence 0 — no scores), holding all the stable words of the utterance so far; nothing is replaced
+    android(transcript, confidence = 0) {
+      this.results.push(Object.assign([{ transcript, confidence }], { isFinal: true }))
+      this.onresult?.({ results: this.results, resultIndex: this.results.length - 1 })
     }
     error(code) { this.onerror?.({ error: code }) }
     end() { this.onend?.({}) }
@@ -326,6 +332,118 @@ test('DV-U-10 받아쓰기는 보내지 않는다: 켜기 · 말 · 끊김 · �
   assert.equal(box.v, '메모: 내일 회의 열 시에 시작 장소는 3층')
   assert.deepEqual(sent, [])
   assert.deepEqual([...used].sort(), ['onChange', 'read', 'write'])
+})
+
+// ---- Chrome on Android: the same words many times (2026-12-07 phone recording — 「지금 글들이 막 중복해서 막 들어가지. 이음 이음 이음
+// 막 이래가지고」). What Chrome handed over, one final result (confidence 0) each — read off the message that was then sent:
+const RECORDED = [
+  '이응', '이응', '이응 오피스를', '이응 오피스를 열어서',
+  '사용하는게', '사용하는게 맞지', '사용하는게 맞지 않나', '사용하는게 맞지 않나', '사용하는게 맞지 않나', '사용하는게 맞지 않나',
+  '사용하는게 맞지 않나 이거', '사용하는게 맞지 않나 이거', '사용하는게 맞지 않나 이거 봐', '사용하는게 맞지 않나 이거 봐 봐',
+  '사용하는게 맞지 않나 이거 봐 봐 지금',
+]
+const RECORDED_SENT = '이응 이응 이응 오피스를 이응 오피스를 열어서 사용하는게 사용하는게 맞지 사용하는게 맞지 않나 사용하는게 맞지 않나 ' +
+  '사용하는게 맞지 않나 사용하는게 맞지 않나 사용하는게 맞지 않나 이거 사용하는게 맞지 않나 이거 사용하는게 맞지 않나 이거 봐 ' +
+  '사용하는게 맞지 않나 이거 봐 봐 사용하는게 맞지 않나 이거 봐 봐 지금'
+
+test('DV-U-15 안드로이드 Chrome: 이어지는 말이 확정 결과(신뢰도 0)로 하나씩 더 와도 말한 만큼 한 번씩 — 녹화의 순서 그대로', () => {
+  // (appending every final, as before, gives exactly what was sent in the recording)
+  assert.equal(RECORDED.join(' '), RECORDED_SENT)
+  const { d, sr, box, clock, sent } = setup()
+  d.start(); const r = sr.last; r.begin()
+  const shown = []
+  for (const t of RECORDED) { r.android(t); shown.push(box.v) }
+  // while one utterance grows, the box shows it once, growing
+  assert.deepEqual(shown.slice(0, 4), ['이응', '이응', '이응 오피스를', '이응 오피스를 열어서'])
+  // the next utterance goes after it, once
+  assert.equal(shown[4], '이응 오피스를 열어서 사용하는게')
+  assert.equal(shown[9], '이응 오피스를 열어서 사용하는게 맞지 않나')
+  assert.equal(box.v, '이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금')
+  // the session's last result with a confidence (Android's onResults): the same words — nothing more
+  r.android('사용하는게 맞지 않나 이거 봐 봐 지금', 0.82)
+  assert.equal(box.v, '이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금')
+  // the session ends and the next one starts by itself: what is there stays once, the new session's words go after it
+  r.end(); clock.advance(0)
+  assert.equal(sr.made.length, 2)
+  const r2 = sr.last; r2.begin()
+  r2.android('이거'); r2.android('이거 봐'); r2.android('이거 봐 줘')
+  assert.equal(box.v, '이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금 이거 봐 줘')
+  // a late event of the ended session is not this session's
+  r.onresult?.({ results: r.results, resultIndex: 0 })
+  assert.equal(box.v, '이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금 이거 봐 줘')
+  // stop: the last words still come and are kept once
+  d.stop()
+  r2.android('이거 봐 줘 지금'); r2.end()
+  assert.equal(box.v, '이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금 이거 봐 줘 지금')
+  assert.deepEqual(sent, [])
+})
+
+test('DV-U-16 안드로이드 Chrome: 듣는 동안 사람이 고치면 고친 글은 남고, 이어지던 말은 새로 들린 부분만 붙는다 · 같은 말로 시작하는 다음 말은 따로', () => {
+  {
+    const { d, sr, box } = setup({ text: '메모:' })
+    d.start(); const r = sr.last; r.begin()
+    r.android('회의록'); r.android('회의록 정리')
+    assert.equal(box.v, '메모: 회의록 정리')
+    box.v = '메모: 회의록 정리!'      // typed while the utterance is still growing
+    r.android('회의록 정리해 줘')
+    assert.equal(box.v, '메모: 회의록 정리! 해 줘')
+    r.android('회의록 정리해 줘 오늘')
+    assert.equal(box.v, '메모: 회의록 정리! 해 줘 오늘')
+    // a new utterance that does not continue it
+    r.android('고마워')
+    assert.equal(box.v, '메모: 회의록 정리! 해 줘 오늘 고마워')
+  }
+  {
+    // a new utterance that starts with words of the last one (but not all of them) is a new phrase
+    const { d, sr, box } = setup()
+    d.start(); const r = sr.last; r.begin()
+    r.android('이거'); r.android('이거 봐 봐')
+    r.android('이거'); r.android('이거 지금')
+    assert.equal(box.v, '이거 봐 봐 이거 지금')
+  }
+})
+
+test('DV-U-17 데스크톱 Chrome · 수정된 버전의 안드로이드 Chrome · 서버 받아쓰기는 그대로: 신뢰도가 있는 확정 결과는 앞선 말로 시작해도 따로 붙는다', () => {
+  {
+    // desktop Chrome: interim results replaced, finals with a confidence appended — a phrase that repeats the last one is said twice
+    const { d, sr, box } = setup()
+    d.start(); const r = sr.last; r.begin()
+    r.say('네', false, 0.01); r.say('네', true, 0.93)
+    r.say(' 네 알겠', false, 0.01); r.say(' 네 알겠습니다', true, 0.91)
+    assert.equal(box.v, '네 네 알겠습니다')
+    // two interim parts (stable · unstable), as desktop Chrome sometimes gives: shown together, replaced when final
+    r.results.push(Object.assign([{ transcript: ' 내일', confidence: 0.9 }], { isFinal: false }), Object.assign([{ transcript: ' 오전', confidence: 0.01 }], { isFinal: false }))
+    r.onresult({ results: r.results, resultIndex: 2 })
+    assert.equal(box.v, '네 네 알겠습니다 내일 오전')
+    r.results.splice(2, 2, Object.assign([{ transcript: ' 내일 오전에', confidence: 0.88 }], { isFinal: true }))
+    r.onresult({ results: r.results, resultIndex: 2 })
+    assert.equal(box.v, '네 네 알겠습니다 내일 오전에')
+  }
+  {
+    // Chrome on Android after Chromium becd144e: interim results, then each utterance once as a final with confidence 1
+    const { d, sr, box } = setup()
+    d.start(); const r = sr.last; r.begin()
+    for (const t of ['이음', '이음 오피스를', '이음 오피스를 열어서']) r.say(t, false, 1)
+    r.say('이음 오피스를 열어서', true, 1)
+    r.say('이음 오피스를', false, 1); r.say('이음 오피스를 열어 줘', true, 1)
+    assert.equal(box.v, '이음 오피스를 열어서 이음 오피스를 열어 줘')
+  }
+  // the reader alone
+  const fin = (t, c) => Object.assign([{ transcript: t, confidence: c }], { isFinal: true })
+  const mid = (t) => Object.assign([{ transcript: t, confidence: 0 }], { isFinal: false })
+  assert.deepEqual(readResults([fin('가', 0.9), fin(' 가 나', 0.9), mid(' 다')]), { said: '가 가 나', hearing: ' 다', settled: 2 })
+  assert.deepEqual(readResults([fin('가', 0), fin('가 나', 0)]), { said: '', hearing: '가 나', settled: 0 })
+  assert.deepEqual(readResults([fin('가', 0), fin('가 나', 0), fin('다', 0)]), { said: '가 나', hearing: '다', settled: 2 })
+  assert.deepEqual(readResults([fin('가', 0), fin('가 나', 0), fin('가 나', 1)]), { said: '가 나', hearing: '', settled: 3 })
+  // from a result already in the box: only what comes after its words
+  assert.deepEqual(readResults([fin('가', 0), fin('가 나', 0), fin('가 나 다', 0)], 2), { said: '', hearing: ' 다', settled: 2 })
+  // a final after an open one waits for it (order kept)
+  assert.deepEqual(readResults([mid('가'), fin(' 나', 0.9)]), { said: '', hearing: '가 나', settled: 0 })
+  assert.equal(overtakable(fin('가', 0)), true)
+  assert.equal(overtakable(fin('가', 0.5)), false)
+  assert.equal(overtakable(mid('가')), false)
+  assert.equal(overtakable(Object.assign([{ transcript: '가' }], { isFinal: true })), false)
+  assert.deepEqual(readResults(undefined), { said: '', hearing: '', settled: 0 })
 })
 
 // ---- the server's transcription as the recognizer (src/serverDictation.js — the desktop app, Firefox; 2026-11-25 사용자:

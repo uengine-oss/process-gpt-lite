@@ -1,0 +1,40 @@
+# F-VD-01~09 — 2026-12-08, change dictation-no-repeat (작업 트리 HEAD ee1fa22e + F-VD-09 태블릿 1280 밤 추가)
+# 스택: 이 작업 트리의 BFF(:9101, 테넌트 dictation-rt, 모델 · deepagents 없음) + 빌드본 vite preview(:5501), 개발 DB :54322
+# cd e2e && PGPT_URL=http://127.0.0.1:5501 API_URL=http://127.0.0.1:9101 PGPT_TENANT=dictation-rt RT_WORKERS=1 npx playwright test --project=feature tests/feature/voice-dictation.spec.js
+
+
+Running 9 tests using 1 worker
+
+  ✓  1 [feature] › tests/feature/voice-dictation.spec.js:140:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-01 누르면 켜짐: 「듣는 중…」, 말이 들어와도 마이크는 그 자리 그대로(보내기는 옆에), 「받아쓰기 멈추기」 (2.9s)
+  ✓  2 [feature] › tests/feature/voice-dictation.spec.js:180:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-02 말이 끊겨도(쉼 · 세션 끝) 꺼지지 않고 보내지 않는다 — 다음 세션이 이어서 받아 적는다 (1.9s)
+  ✓  3 [feature] › tests/feature/voice-dictation.spec.js:208:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-03 마이크를 다시 누르면 멈춤, 다시 켜지지 않음 — 보내기 단추를 눌러야 그때 한 번 보낸다 (2.9s)
+  ✓  4 [feature] › tests/feature/voice-dictation.spec.js:249:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-04 듣는 중에 Enter: 받아쓰기를 먼저 끄고 보낸다 — 그 뒤에 들린 말은 비운 입력창에 돌아오지 않는다 (1.5s)
+  ✓  5 [feature] › tests/feature/voice-dictation.spec.js:269:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-05 길게 누르면 누르는 동안만 듣고 떼면 멈춤 · 짧게 누르면 켜진 채 · 키보드(Enter · Space)로 켜고 끄기 — 어느 것도 보내지 않음 (2.9s)
+  ✓  6 [feature] › tests/feature/voice-dictation.spec.js:307:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-06 휴대폰 390px(밝게 · 어둡게): 듣는 중 · 긴 글에도 클립 · 보내기 · 마이크 · 상태가 겹치지 않고 화면 안, 손가락으로 길게 누르면 떼는 순간 멈춤 (6.3s)
+  ✓  7 [feature] › tests/feature/voice-dictation.spec.js:380:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-07 오류: 마이크 권한 · 데스크톱 앱에서 브라우저 인식기가 들어도 서버로 — 꺼지고 까닭을 보여 줌, 마이크도 인식도 없는 브라우저는 예전 안내 (4.0s)
+  ✓  8 [feature] › tests/feature/voice-dictation.spec.js:424:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-08 서버 받아쓰기(데스크톱 앱 · 음성 인식 없는 브라우저): 말한 조각마다 /api/dictation, 말한 차례대로 붙고, 끄면 말하던 조각까지, 서버 실패는 까닭 — 보내지 않음 (19.8s)
+  ✓  9 [feature] › tests/feature/voice-dictation.spec.js:478:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-09 안드로이드 Chrome(휴대폰 390 · 태블릿 1280 밤): 같은 말이 겹쳐 들어가지 않는다 — 이어지는 말은 한 번, 다음 말은 그 뒤에, 쉼 뒤 새 세션도 다시 붙이지 않음, 보내면 해당 글이 그대로 전송됨 (3.6s)
+
+  9 passed (46.9s)
+
+# 고치기 전(base 4aac5120 의 src/useDictation.js 로 빌드한 화면, :5502 — 같은 BFF) F-VD-09 만:
+
+Running 1 test using 1 worker
+
+  ✘  1 [feature] › tests/feature/voice-dictation.spec.js:476:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-09 안드로이드 Chrome(휴대폰): 같은 말이 겹쳐 들어가지 않는다 — 이어지는 말은 한 번, 다음 말은 그 뒤에, 쉼 뒤 새 세션도 다시 붙이지 않음, 보내면 해당 글이 그대로 전송됨 (7.0s)
+
+
+  1) [feature] › tests/feature/voice-dictation.spec.js:476:3 › 채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고, 저절로 보내지 않는다 › F-VD-09 안드로이드 Chrome(휴대폰): 같은 말이 겹쳐 들어가지 않는다 — 이어지는 말은 한 번, 다음 말은 그 뒤에, 쉼 뒤 새 세션도 다시 붙이지 않음, 보내면 해당 글이 그대로 전송됨 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  locator('.col .foot .composer').first().locator('textarea')
+    Expected: "이응 오피스를 열어서"
+    Received: "이응 이응 이응 오피스를 이응 오피스를 열어서"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveValue" locator('.col .foot .composer').first().locator('textarea') with timeout 5000ms
+      - waiting for locator('.col .foot .composer').first().locator('textarea')
+        14 × locator resolved to <textarea rows="1" data-v-d4151897="" placeholder="듣는 중… 말하면 여기에 적혀요" value="이응 이응 이응 오피스를 이응 오피스를 열어서"></textarea>
+           - unexpected value "이응 이응 이응 오피스를 이응 오피스를 열어서"
