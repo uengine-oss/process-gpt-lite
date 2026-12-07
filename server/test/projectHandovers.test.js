@@ -3,9 +3,10 @@
 //   F-PFH-01 맡길 폴더의 경로: 한 가지 꼴, 프로젝트 폴더 밖 · .git · 맨 위는 안 됨
 //   F-PFH-02 누가 맡기나: 주인은 아무 폴더, 맡은 사람은 맡은 폴더 안만 · 누가 답하나: 받기 · 거절은 받은 사람, 거두기는 맡긴 사람이나 주인
 //   F-PFH-03 단계: 맡김 → 받음 → 진행 → 돌려줌 → 반영 · 되돌림
-//   F-PFH-04 맡은 폴더 밖을 바꾼 작업본은 병합 요청 · 병합을 받지 않는다(바뀐 파일 이름을 말한다)
+//   F-PFH-04 맡은 폴더 밖을 바꾼 작업본은 기본으로 병합하지 않는다(바뀐 파일 이름 · 「범위 밖까지 병합」을 말한다)
 //   F-PFH-05 사건 꼴: 누가 · 누구에게서 · 누구에게 · 어느 폴더 · 무엇 — 부탁 글과 파일 이름은 넣지 않는다
 //   F-PFH-06 맡은 작업본의 작업 폴더: 프로젝트 전체가 보이고(스킬 · 참고 문서), 커밋은 맡은 폴더 안만 — 밖에서 바꾼 것은 이름이 남는다
+//   F-PFH-08 병합하는 사람(주인)이 고르면 밖의 변경도 함께 병합한다 · 폴더의 속성 파일은 그 길로도 들지 않는다 · 고르는 것은 주인만(12-08)
 //   F-PFH-07 지도 셈의 원천(lib/ontology/handoverSource.js): 맡기기 하나 = 건 하나, 사건 = 일반적인 단계 이름 · 한 사람 · 역할, 흐름이 아닌 사건은 빠짐,
 //            출처 셈은 맡기기 수(build.js sourceCounts) — 경로 · 부탁 글은 읽지 않으므로 넣을 수도 없다
 // Run: NODE_PATH=… node --test test/projectHandovers.test.js
@@ -85,7 +86,7 @@ test('F-PFH-03 단계: 맡김 → 받음 → 진행 → 돌려줌 → 반영 · 
   assert.deepEqual([v.from.name, v.to.name, v.fork.conv, v.open], ['한서윤', '문태오', 'c1', true])
 })
 
-test('F-PFH-04 맡은 폴더 밖을 바꾼 작업본은 병합 요청 · 병합을 받지 않는다', () => {
+test('F-PFH-04 맡은 폴더 밖을 바꾼 작업본은 기본으로 병합하지 않는다', () => {
   const ch = [{ path: 'starter/a.java', change: 'M' }, { path: '.gitattributes', change: 'M' }, { path: 'README.md', change: 'A' }, { path: 'starter2/x', change: 'D' }]
   assert.deepEqual(PK.outsideOf(ch, 'starter').map((c) => c.path), ['.gitattributes', 'README.md', 'starter2/x'], '맨 위의 속성 파일도 밖이다(병합 방식이 바뀐다)')
   // (a Mac may write the folder's name decomposed: it is the same folder)
@@ -98,10 +99,31 @@ test('F-PFH-04 맡은 폴더 밖을 바꾼 작업본은 병합 요청 · 병합�
   assert.equal(e.status, 409)
   assert.equal(e.code, 'scope')
   assert.match(e.message, /starter\/.*README\.md, starter2\/x/)
-  // 「범위 밖 변경 되돌리기」 is the working copy's person's, as its other work (spec 「맡은 폴더 밖의 변경은 병합하지 않는다」)
+  assert.match(e.message, /범위 밖까지 병합/, '함께 병합하는 길을 말한다')
+  // 「범위 밖 변경 되돌리기」 is the working copy's person's, as its other work (spec 「맡은 폴더 밖의 변경은 기본으로 병합하지 않고 …」)
   assert.equal(PK.may('revert', { creator: true }), null)
   assert.equal(PK.may('revert', { owner: true }), 'creator_only')
   assert.equal(PK.may('revert', { creator: true, left: true }), 'creator_only')
+})
+
+test('F-PFH-08 병합하는 사람(프로젝트 주인)이 고르면 맡은 폴더 밖의 변경도 함께 병합한다 — 폴더의 속성 파일은 빼고', () => {
+  const ch = [{ path: 'starter/a.java', change: 'M' }, { path: 'README.md', change: 'A' }, { path: 'starter2/x', change: 'D' }]
+  // (the owner's choice: the outside goes in too — nothing refused)
+  assert.equal(PK.scopeRefusal({ scope: 'starter' }, ch, { include: true }), null)
+  assert.equal(PK.scopeRefusal({ scope: 'starter' }, [{ path: 'starter/a.java' }], { include: true }), null)
+  // (the folder's attributes file at the top never goes in that way: put back first)
+  const withAttrs = [...ch, { path: '.gitattributes', change: 'M' }]
+  assert.deepEqual(PK.neverOf(withAttrs, 'starter').map((c) => c.path), ['.gitattributes'])
+  assert.deepEqual(PK.neverOf(withAttrs, null), [])
+  const e = PK.scopeRefusal({ scope: 'starter' }, withAttrs, { include: true })
+  assert.deepEqual([e.status, e.code], [409, 'scope_never'])
+  assert.match(e.message, /\.gitattributes/)
+  assert.match(e.message, /범위 밖 변경 되돌리기/)
+  // (who may choose it: the project's owner — the one who merges; its maker, anyone else, one who left: no)
+  assert.equal(PK.may('mergeOutside', { owner: true }), null)
+  assert.equal(PK.may('mergeOutside', { owner: true, creator: true }), null)
+  assert.equal(PK.may('mergeOutside', { creator: true }), 'owner_only')
+  assert.equal(PK.may('mergeOutside', {}), 'owner_only')
 })
 
 test('F-PFH-05 사건 꼴: 누가 · 누구에게서 · 누구에게 · 어느 폴더 · 무엇 — 부탁 글과 파일 이름은 넣지 않는다', () => {

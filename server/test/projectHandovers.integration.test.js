@@ -8,14 +8,18 @@
 //   F-PFH-I03 하위 방의 턴: 작업 폴더엔 프로젝트 전체(스킬 · CLAUDE.md · 참고 문서) · 안내엔 맡은 폴더와 부탁 · 밖에서 바꾼 것은 작업본에
 //             들지 않고 방에 알림 · 처음 담기면 「진행」
 //   F-PFH-I04 돌려줌(병합 요청) → 반영(병합): 프로젝트 폴더에 그 폴더의 변경만 · 사건이 차례로 남는다
-//   F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서)은 병합 요청 · 병합을 받지 않는다(409 scope) → 「범위 밖 변경 되돌리기」
-//             (만든 사람만 · 병합 요청 중이면 먼저 거둔다) → 다시 요청 · 병합
+//   F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서): 병합 요청은 목록을 붙여 만들어지고, 기본 병합은 받지 않는다(409 scope) →
+//             「범위 밖 변경 되돌리기」(만든 사람만 · 병합 요청 중이면 먼저 거둔다) → 다시 요청 · 병합
 //   F-PFH-I06 맡은 사람은 맡은 폴더 안만 다시 나눠 맡긴다(부모 맡기기) · 밖은 403
 //   F-PFH-I07 거절 · 거두기: 받은 사람만 거절 · 맡긴 사람(이나 주인)만 거둠 · 끝나면 그 폴더를 다시 맡길 수 있다 · 사건 목록
 //   F-PFH-I08 작업본 상한에 막힌 받기는 맡김으로 돌아간다
 //   F-PFH-I09 프로젝트의 작업본(맡은 폴더 · 포크)은 공유 폴더의 「인계하기」로 넘기지 않는다(409)
 //   F-PFH-I10 템플릿 · 고른 공유 폴더에서 일하는 프로젝트는 맡기기가 없다(목록 can.hand false · 맡기기 409)
-//   F-PFH-I11 맡기기의 키는 그 맡기기의 것(「포크하기」가 쓰면 400) · 맨 위 .gitattributes 를 바꾼 작업본도 범위 밖 → 되돌리기
+//   F-PFH-I11 맡기기의 키는 그 맡기기의 것(「포크하기」가 쓰면 400) · 맨 위 .gitattributes 를 바꾼 작업본도 범위 밖 — 「범위 밖까지 병합」으로도
+//             들지 않는다(409 scope_never) → 되돌리기
+//   F-PFH-I13 범위 밖까지 병합(12-08 피드백 「범위밖의 수정도 원하는 경우 병합할 수 있어야」): 요청에 밖의 경로 · 수 · 사건 · 플래그 없으면 409 ·
+//             플래그가 참 그대로가 아니면 409 · 만든 사람 · 다른 참여자가 보내면 403 · 주인이 보내면 함께 병합 · 방 메시지와 사건에 누가 · 몇 개 ·
+//             맡은 폴더가 없는 포크는 플래그가 있어도 예전과 같다
 // Run: NODE_PATH=… node --test --test-concurrency=1 test/projectHandovers.integration.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -281,7 +285,7 @@ test('F-PFH-I02 · I03 · I04 받기 → 프로젝트 전체를 읽고 그 폴�
   assert.equal((await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'starter', to: HARAM.id })).status, 200)
 })
 
-test('F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서 바꾼 것)은 병합 요청 · 병합을 받지 않고, 만든 사람이 밖을 되돌리면 받는다', { skip: !db, ...LIMIT }, async () => {
+test('F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서 바꾼 것): 요청은 목록을 붙여 만들어지고 기본 병합은 받지 않는다 · 만든 사람이 밖을 되돌리면 맡은 폴더만 병합', { skip: !db, ...LIMIT }, async () => {
   const { t, folder } = await scene('바이브 코딩 실습 3')
   const S = await import('../lib/folders/service.js')
   const h = (await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'docs', to: HARAM.id })).body
@@ -299,18 +303,19 @@ test('F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서 바
     await fs.writeFile(path.join(tmp, 'README.md'), '# 바깥\n')
     git(tmp, 'add', '-A'); git(tmp, 'commit', '-qm', 'outside')
   } finally { git(folder.repo_path, 'worktree', 'remove', '--force', tmp) }
+  // (12-08: the request goes all the same — with the outside named; the merge keeps to the folder)
   const req = await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/request`)
-  assert.deepEqual([req.status, req.body.code], [409, 'scope'])
-  assert.match(req.body.error, /맡은 폴더\(「docs\/」\) 밖의 파일이 바뀌어 있어서 받을 수 없어요 — README\.md/)
-  // 주인의 검토에도 보인다 · 주인도 병합하지 못한다(요청 없이 병합할 수 있는 나간 사람의 작업본이어도)
+  assert.equal(req.status, 200, JSON.stringify(req.body))
+  assert.deepEqual([req.body.status, req.body.outside], ['requested', 1])
+  // 주인의 검토에도 보인다 · 주인의 기본 병합은 받지 않는다
   const rev = await call(SEO, 'GET', `/threads/${t.id}/forks/${f.id}/review`)
-  assert.deepEqual([rev.body.scope, rev.body.outside], ['docs', ['README.md']])
+  assert.deepEqual([rev.body.scope, rev.body.outside, rev.body.outsideNever], ['docs', ['README.md'], []])
   // 하위 방 막대가 읽는 목록에도 범위 밖 변경 수가 있다(「범위 밖 변경 되돌리기」를 먼저 보인다)
   const listed = (await call(HARAM, 'GET', `/threads/${t.id}/forks`)).body.forks.find((x) => x.id === f.id)
   assert.deepEqual([listed.scope, listed.outside, listed.changed], ['docs', 1, 2])
-  await q(`update pro_project_forks set status='requested', requested_commit=$2 where id=$1`, [f.id, (await import('../lib/folders/git.js')).head ? await (await import('../lib/folders/git.js')).head(folder.repo_path, `refs/heads/${v.branch}`) : null])
   const m = await call(SEO, 'POST', `/threads/${t.id}/forks/${f.id}/merge`)
   assert.deepEqual([m.status, m.body.code], [409, 'scope'])
+  assert.match(m.body.error, /맡은 폴더\(「docs\/」\) 밖의 파일이 바뀌어 있어서 이대로는 병합하지 않아요 — README\.md/)
   assert.equal(String(await (await import('../lib/folders/git.js')).show(folder.repo_path, 'main', 'README.md')), '# 교육 과정\n')
   // 「범위 밖 변경 되돌리기」: 작업본을 만든 사람만 — 병합 요청 중이면 먼저 거두고, 밖의 변경만 프로젝트 폴더의 내용으로
   const notMine = await call(SEO, 'POST', `/threads/${t.id}/forks/${f.id}/revert-outside`)
@@ -331,7 +336,10 @@ test('F-PFH-I05 범위 밖 파일이 바뀐 작업본(작업실 · PC 에서 바
   assert.equal(m2.status, 200, JSON.stringify(m2.body))
   assert.equal(String(await G.show(folder.repo_path, 'main', 'docs/01-curriculum.md')), '# 커리큘럼 v2\n')
   assert.equal(String(await G.show(folder.repo_path, 'main', 'README.md')), '# 교육 과정\n')
-  assert.deepEqual((await eventsOf(t.id)).map((e) => e.kind), ['handed', 'accepted', 'withdrawn', 'requested', 'merged'])
+  assert.deepEqual((await eventsOf(t.id)).map((e) => e.kind), ['handed', 'accepted', 'requested', 'withdrawn', 'requested', 'merged'])
+  const ev = await eventsOf(t.id)
+  assert.deepEqual(ev.filter((e) => e.kind === 'requested').map((e) => e.data.outside ?? 0), [1, 0], '처음 요청엔 밖의 변경 수가 남는다')
+  assert.equal(ev.find((e) => e.kind === 'merged').data.outside, undefined, '맡은 폴더만 병합했다')
 })
 
 test('F-PFH-I06 맡은 사람은 맡은 폴더 안만 다시 나눠 맡긴다 · 밖은 403 · 나눠 준 맡기기가 부모', { skip: !db, ...LIMIT }, async () => {
@@ -431,7 +439,7 @@ test('F-PFH-I10 템플릿 · 고른 공유 폴더에서 일하는 프로젝트�
   }
 })
 
-test('F-PFH-I11 맡기기의 키는 그 맡기기의 것 · 맨 위 속성 파일을 바꾼 작업본도 범위 밖(거절 → 되돌리기)', { skip: !db, ...LIMIT }, async () => {
+test('F-PFH-I11 맡기기의 키는 그 맡기기의 것 · 맨 위 속성 파일을 바꾼 작업본도 범위 밖(「범위 밖까지 병합」으로도 들지 않음 → 되돌리기)', { skip: !db, ...LIMIT }, async () => {
   const { t, folder } = await scene('바이브 코딩 실습 9')
   const S = await import('../lib/folders/service.js')
   const G = await import('../lib/folders/git.js')
@@ -458,13 +466,113 @@ test('F-PFH-I11 맡기기의 키는 그 맡기기의 것 · 맨 위 속성 파�
   const listed = (await call(HARAM, 'GET', `/threads/${t.id}/forks`)).body.forks.find((x) => x.id === f.id)
   assert.equal(listed.outside, 1)
   const req = await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/request`)
-  assert.deepEqual([req.status, req.body.code], [409, 'scope'])
-  assert.match(req.body.error, /\.gitattributes/)
+  assert.equal(req.status, 200, JSON.stringify(req.body))
   const rev = await call(SEO, 'GET', `/threads/${t.id}/forks/${f.id}/review`)
-  assert.deepEqual(rev.body.outside, ['.gitattributes'])
+  assert.deepEqual([rev.body.outside, rev.body.outsideNever], [['.gitattributes'], ['.gitattributes']])
+  // 기본 병합도, 「범위 밖까지 병합」도 속성 파일은 받지 않는다
+  assert.deepEqual([(await call(SEO, 'POST', `/threads/${t.id}/forks/${f.id}/merge`)).body.code], ['scope'])
+  const wide = await call(SEO, 'POST', `/threads/${t.id}/forks/${f.id}/merge`, { includeOutOfScope: true })
+  assert.deepEqual([wide.status, wide.body.code], [409, 'scope_never'])
+  assert.match(wide.body.error, /\.gitattributes/)
+  assert.equal(String(await G.show(folder.repo_path, 'main', '.gitattributes')), attrs)
   const rv = await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/revert-outside`)
   assert.deepEqual([rv.status, rv.body.reverted, rv.body.files], [200, 1, ['.gitattributes']])
   assert.equal(String(await G.show(folder.repo_path, v.branch, '.gitattributes')), attrs, '속성 파일은 프로젝트 폴더의 것으로')
   assert.equal(String(await G.show(folder.repo_path, v.branch, 'docs/01-curriculum.md')), '# 커리큘럼 v3\n', '맡은 폴더 안은 그대로')
   assert.equal((await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/request`)).status, 200)
+})
+
+test('F-PFH-I13 범위 밖까지 병합: 요청엔 밖의 경로 · 플래그 없으면 409 · 만든 사람 · 참여자는 403 · 주인이 고르면 함께 병합 · 방과 사건에 누가 · 몇 개', { skip: !db, ...LIMIT }, async () => {
+  const { t, folder } = await scene('바이브 코딩 실습 10')
+  const S = await import('../lib/folders/service.js')
+  const G = await import('../lib/folders/git.js')
+  const h = (await call(SEO, 'POST', `/threads/${t.id}/handovers`, { path: 'docs', to: HARAM.id })).body
+  const acc = await call(HARAM, 'POST', `/threads/${t.id}/handovers/${h.id}/accept`)
+  assert.equal(acc.status, 200, JSON.stringify(acc.body))
+  made.rooms.push(acc.body.fork.conv)
+  const [f] = await q('select * from pro_project_forks where id=$1', [acc.body.fork.id])
+  const v = await S.variationById(f.variation_id)
+  // (PC 에서 맡은 폴더 안 하나와 밖 둘 — 고친 README.md · 새로 만든 notes/회의록.md — 을 올렸다)
+  const tmp = path.join(path.dirname(folder.repo_path), `.pfh-wide-${stamp}`)
+  const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' })
+  git(folder.repo_path, 'worktree', 'add', '-q', tmp, v.branch)
+  try {
+    await fs.writeFile(path.join(tmp, 'docs/01-curriculum.md'), '# 커리큘럼 v4\n')
+    await fs.writeFile(path.join(tmp, 'README.md'), '# 교육 과정 (안내 고침)\n')
+    await fs.mkdir(path.join(tmp, 'notes'), { recursive: true })
+    await fs.writeFile(path.join(tmp, 'notes/회의록.md'), '# 회의록\n')
+    git(tmp, 'add', '-A'); git(tmp, 'commit', '-qm', 'inside and outside')
+  } finally { git(folder.repo_path, 'worktree', 'remove', '--force', tmp) }
+  // (a commit that came in, as the workroom's save or a computer's push leaves the working copy: ready to be merged — folders/service.js)
+  const ready = async (vid, branch) => q(`update pro_folder_variations set head_commit=$2, status=case when status in ('open','conflicted') then 'ready' else status end where id=$1`, [vid, await G.head(folder.repo_path, `refs/heads/${branch}`)])
+  await ready(v.id, v.branch)
+
+  // 요청: 범위 밖이 있어도 만들어지고, 방 카드 · 하위 방 줄 · 알림 · 사건에 밖의 수가 붙는다
+  const req = await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/request`, { note: '목차를 고치면서 안내 문서도 손봤어요' })
+  assert.equal(req.status, 200, JSON.stringify(req.body))
+  assert.deepEqual([req.body.status, req.body.outside, req.body.changed], ['requested', 2, 3])
+  const all = await msgs(t.id)
+  const card = all.find((m) => m.content.forkRequest?.id === f.id)
+  assert.deepEqual([card.content.forkRequest.scope, card.content.forkRequest.outsideN, [...card.content.forkRequest.outside].sort()], ['docs', 2, ['README.md', 'notes/회의록.md']])
+  assert.match(card.content.text, /윤하람 님이 병합을 요청했어요 · 바뀐 파일 3 · 맡은 폴더 밖 변경 2개/)
+  assert.ok(all.some((m) => m.content.conv === f.conv && /병합을 요청했어요 .*맡은 폴더 밖 변경 2개/.test(m.content.text || '')), '하위 방 줄')
+  assert.ok((await q(`select 1 from notifications where user_id=$1 and type='project_fork' and description like '%맡은 폴더 밖 변경 2개%'`, [SEO.id])).length, '주인에게 가는 알림')
+  const asked = (await eventsOf(t.id)).find((e) => e.kind === 'requested')
+  assert.deepEqual([asked.data.files, asked.data.outside], [3, 2])
+
+  // 검토: 밖의 경로 · 막는 파일 없음
+  const rev = await call(SEO, 'GET', `/threads/${t.id}/forks/${f.id}/review`)
+  assert.deepEqual([[...rev.body.outside].sort(), rev.body.outsideNever], [['README.md', 'notes/회의록.md'], []])
+  // 기본 병합(플래그 없음 · 거짓 · 참이 아닌 값)은 지금처럼 범위를 지킨다
+  for (const body of [undefined, { includeOutOfScope: false }, { includeOutOfScope: 'true' }, { includeOutOfScope: 1 }]) {
+    const m = await call(SEO, 'POST', `/threads/${t.id}/forks/${f.id}/merge`, body)
+    assert.deepEqual([m.status, m.body.code], [409, 'scope'], JSON.stringify(body))
+  }
+  // 권한 없는 사람의 플래그: 만든 사람 · 다른 참여자 403, 프로젝트 밖 404
+  const maker = await call(HARAM, 'POST', `/threads/${t.id}/forks/${f.id}/merge`, { includeOutOfScope: true })
+  assert.deepEqual([maker.status, maker.body.code], [403, 'owner_only'])
+  const other = await call(TAEO, 'POST', `/threads/${t.id}/forks/${f.id}/merge`, { includeOutOfScope: true })
+  assert.deepEqual([other.status, other.body.code], [403, 'owner_only'])
+  assert.equal((await call(OUT, 'POST', `/threads/${t.id}/forks/${f.id}/merge`, { includeOutOfScope: true })).status, 404)
+  assert.equal(String(await G.show(folder.repo_path, 'main', 'README.md')), '# 교육 과정\n', '아직 아무것도 들지 않았다')
+  assert.equal((await q('select status from pro_project_forks where id=$1', [f.id]))[0].status, 'requested')
+
+  // 주인이 고르면: 맡은 폴더와 밖의 변경이 함께 프로젝트 폴더에
+  const m = await call(SEO, 'POST', `/threads/${t.id}/forks/${f.id}/merge`, { includeOutOfScope: true })
+  assert.equal(m.status, 200, JSON.stringify(m.body))
+  assert.equal(m.body.status, 'merged')
+  assert.equal(String(await G.show(folder.repo_path, 'main', 'docs/01-curriculum.md')), '# 커리큘럼 v4\n')
+  assert.equal(String(await G.show(folder.repo_path, 'main', 'README.md')), '# 교육 과정 (안내 고침)\n')
+  assert.equal(String(await G.show(folder.repo_path, 'main', 'notes/회의록.md')), '# 회의록\n')
+  // 방: 누가 · 몇 개 — 방의 카드와 하위 방의 줄, 만든 사람에게 가는 알림
+  const after = await msgs(t.id)
+  const merged = after.find((m2) => m2.content.forkMerged?.id === f.id)
+  assert.deepEqual([merged.content.forkMerged.by.id, merged.content.forkMerged.outsideN, merged.content.forkMerged.scope], [SEO.id, 2, 'docs'])
+  assert.match(merged.content.text, /윤하람 님의 작업본을 병합했어요 · 한서윤 · 맡은 폴더 밖 변경 2개까지 병합/)
+  assert.ok(after.some((m2) => m2.content.conv === f.conv && /병합됐어요 · 한서윤 · 맡은 폴더 밖 변경 2개까지 병합/.test(m2.content.text || '')))
+  assert.ok((await q(`select 1 from notifications where user_id=$1 and type='project_fork' and description like '%맡은 폴더 밖 변경 2개까지 병합%'`, [HARAM.id])).length)
+  // 사건: 반영 — 한 사람(주인) · 밖의 변경 수(부탁 글 · 파일 이름은 없다)
+  const ev = await eventsOf(t.id)
+  assert.deepEqual(ev.map((e) => e.kind), ['handed', 'accepted', 'requested', 'merged'])
+  const done = ev.find((e) => e.kind === 'merged')
+  assert.deepEqual([done.actor, done.data.files, done.data.outside], [SEO.id, 3, 2])
+  assert.ok(!JSON.stringify(ev).includes('회의록') && !JSON.stringify(ev).includes('README'), '사건에 파일 이름은 없다')
+  assert.equal((await call(SEO, 'GET', `/threads/${t.id}/handovers`)).body.handovers.find((x) => x.id === h.id).stage, 'merged')
+
+  // 맡은 폴더가 없는 포크(「포크하기」): 플래그가 있어도 예전과 같다 — 밖이라는 것이 없고, 남는 것도 없다
+  const own = await call(TAEO, 'POST', `/threads/${t.id}/forks`, { title: '문태오의 전체 작업', key: `k-${stamp}-wide-plain` })
+  assert.equal(own.status, 200, JSON.stringify(own.body))
+  made.rooms.push(own.body.conv)
+  const [pf] = await q('select * from pro_project_forks where id=$1', [own.body.id])
+  const pv = await S.variationById(pf.variation_id)
+  const tmp2 = path.join(path.dirname(folder.repo_path), `.pfh-wide2-${stamp}`)
+  git(folder.repo_path, 'worktree', 'add', '-q', tmp2, pv.branch)
+  try { await fs.writeFile(path.join(tmp2, 'README.md'), '# 교육 과정 (전체 포크)\n'); git(tmp2, 'add', '-A'); git(tmp2, 'commit', '-qm', 'plain') } finally { git(folder.repo_path, 'worktree', 'remove', '--force', tmp2) }
+  await ready(pv.id, pv.branch)
+  assert.equal((await call(TAEO, 'POST', `/threads/${t.id}/forks/${pf.id}/request`)).status, 200)
+  const pm = await call(SEO, 'POST', `/threads/${t.id}/forks/${pf.id}/merge`, { includeOutOfScope: true })
+  assert.equal(pm.status, 200, JSON.stringify(pm.body))
+  const plainCard = (await msgs(t.id)).find((m2) => m2.content.forkMerged?.id === pf.id)
+  assert.equal(plainCard.content.forkMerged.outsideN, undefined)
+  assert.doesNotMatch(plainCard.content.text, /맡은 폴더 밖/)
 })

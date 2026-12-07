@@ -43,7 +43,8 @@ export function forkActions(fork, thread, meId, now = Date.now()) {
   if (fork.status === 'merging') return r.owner && now - t(fork.updatedAt) > STUCK_MS ? [{ key: 'abort', text: '병합 그만두기', main: true }] : []
   const mine = r.creator && !r.left
   const out = []
-  // (a handed folder's copy that changed files outside its folder: those keep it from a merge — putting them back comes first)
+  // (a handed folder's copy that changed files outside its folder: a merge keeps to the folder — putting them back comes first; a request
+  // goes all the same, with them named, and the owner may choose to merge them too)
   const stray = mine && !!fork.scope && fork.outside > 0 && ['working', 'requested'].includes(fork.status)
   if (stray) out.push({ key: 'revert', text: '범위 밖 변경 되돌리기', main: true })
   if (fork.status === 'working') {

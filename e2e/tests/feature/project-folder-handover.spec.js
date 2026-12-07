@@ -6,7 +6,7 @@
 //   F-PFH-E02 휴대폰 390: 문태오가 카드의 「받기」 → 하위 방(막대에 「맡은 폴더 · 교육자료/starter/」) · 산출물 더미는 그 폴더에서 열리고
 //             프로젝트의 README.md 가 보인다 → 「README 고쳐 줘」: 작업 폴더엔 프로젝트 전체(CLAUDE.md 도) · 밖에서 바꾼 CLAUDE.md 는 담지 않음
 //   F-PFH-E03 PC 1280 밤: 작업본 밖이 바뀌어 있으면(작업실 · PC 에서) 막대의 다음 일은 「범위 밖 변경 되돌리기」 · 병합 요청 창에 밖의 파일과
-//             되돌리기 → 되돌린 뒤 병합 요청
+//             되돌리기(보내기도 켜져 있음 — 12-08) → 되돌린 뒤 병합 요청
 //   F-PFH-E04 휴대폰 390 밤: 한서윤이 요청 카드의 「검토」 → 「병합」 → 프로젝트 폴더엔 맡은 폴더의 변경만 · 맡김 표시가 사라진다
 //   F-PFH-E05 넓은 PC 1680: 오른쪽 목록도 폴더로 · 「최근 순으로 보기」는 다시 열어도 그대로 · 「폴더로 보기」로 돌아온다
 //   F-PFH-E06 PC 1280 밤: 「교육자료/docs」 폴더 타일을 끌어 입력창에 놓으면 폴더 칩 → @윤하람 · 부탁 한 줄 → 보내면 「이 폴더 맡기기」가 윤하람 ·
@@ -19,6 +19,10 @@
 //             「이 폴더 맡기기」 한 번 → 방 카드 · 타일에 「문태오 · 맡김」 · 수락 전인 서미나에게는 맡기지 못한다(시트가 까닭을 말함) · 이미 맡겨진
 //             「교육자료/docs」는 칩이 까닭을 말하고 보내지 않는다
 //   F-PFH-E10 휴대폰 390(밝은 · 어두운): 「사람」 줄이 화면 안 · 길게 누르면 사람 메뉴 → 「언급하기」 → 상자가 닫히고 입력창에 @윤하람 칩
+//   F-PFH-E11 PC 1280(12-08 피드백 「범위밖의 수정도 원하는 경우 병합할 수 있어야」): 윤하람이 「교육자료/docs」를 받아 PC 에서 밖의 견적서.md 도
+//             고쳤다 → 병합 요청 창은 밖의 파일을 보여 주고 보내기가 켜져 있다 → 보내면 방의 요청 카드에 「맡은 폴더 「교육자료/docs/」 밖 변경 1개」
+//   F-PFH-E12 휴대폰 390 밤: 한서윤이 검토 — 「병합」은 꺼져 있고(맡은 폴더만 받음) 「범위 밖까지 병합…」 → 확인 창에 밖의 경로 → 「범위 밖까지
+//             병합」 → 프로젝트 폴더에 견적서.md 도 · 방에 「맡은 폴더 밖 변경 1개까지 병합」 · 사건 merged 에 outside 1(플래그 없으면 409 · 참여자 403)
 // 자기 스택(lib/localStack.js: 회사 project-folder-ui 의 BFF + Vite — 8790~8799 · 5190~5199 의 빈 곳)을 띄우고 지운다. 가짜 모델 · 가짜 deepagents 는
 // 이 파일이 빈 포트에 띄운다(project-fork-thread.spec.js 와 같은 방법). 사람 · 회사는 지어낸 것이다(한서윤 · 문태오 · 윤하람, 가람컨설팅).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-folder-handover.spec.js
@@ -350,11 +354,13 @@ test('F-PFH-E03 PC 밤: 범위 밖 변경이 있으면 되돌리기가 먼저 ·
   await expect(bar.locator('[data-testid="fork-act-revert"]')).toHaveClass(/main/)
   await expect(bar.locator('[data-testid="fork-act-request"]')).not.toHaveClass(/main/)
   await shot(p, 'f-pfh-e03-outside-dark-1280')
-  // 병합 요청 창: 밖의 파일 · 되돌리기 — 보내기는 꺼져 있다
+  // 병합 요청 창: 밖의 파일 · 되돌리기 — 보내기도 켜져 있다(12-08: 밖의 목록이 요청에 함께 붙고, 병합하는 사람이 고른다)
   await bar.locator('[data-testid="fork-act-request"]').click()
   const req = p.locator('[data-test="fork-review"][data-mode="request"]')
   await expect(req.locator('[data-test="fork-review-outside"]')).toContainText('견적서.md')
-  await expect(req.locator('[data-test="fork-request-send"]')).toBeDisabled()
+  await expect(req.locator('[data-test="fork-review-outside"]')).toHaveAttribute('data-who', 'maker')
+  await expect(req.locator('[data-test="fork-review-outside"]')).toContainText('병합 요청에 이 목록도 함께 보여요')
+  await expect(req.locator('[data-test="fork-request-send"]')).toBeEnabled()
   await shot(p, 'f-pfh-e03-request-outside-dark-1280')
   await req.locator('[data-test="fork-revert-outside"]').click()
   await expect(req.locator('[data-test="fork-review-outside"]')).toHaveCount(0, { timeout: 30_000 })
@@ -713,3 +719,124 @@ for (const theme of ['light', 'dark']) {
     await p.context().close()
   })
 }
+
+// ---- 12-08 피드백: 범위 밖의 변경도, 병합하는 사람이 고르면 함께 병합한다 ----
+// 윤하람이 「교육자료/docs」(E06 에서 맡김)를 받고, PC 에서 맡은 폴더 안(목차.md)과 밖(견적서.md)을 고쳐 올린 셈 — 그 커밋을 작업본 가지에 직접 넣는다(E03 과
+// 같은 방법), 올린 작업본은 병합할 수 있는 상태로(작업실 저장 · PC 올리기가 남기는 상태)
+const DOCS_TOC = '# 목차\n\n1. 소개\n2. 실습\n3. 실습 정리\n'
+const QUOTE_V2 = '# 견적서\n\n| 항목 | 금액 |\n|---|---|\n| 교육 2일 | 800만 원 |\n| 실습 정리 자료 | 50만 원 |\n'
+test('F-PFH-E11 PC: 밖의 파일도 고친 작업본 — 병합 요청은 보내지고, 방의 요청 카드에 「맡은 폴더 밖 변경 1개」', async ({ browser }) => {
+  const h = (await handed()).find((x) => x.path === '교육자료/docs' && x.status === 'offered')
+  expect(h?.to?.id).toBe(HARAM.id)
+  const acc = await call(HARAM, 'POST', `/threads/${PRJ.id}/handovers/${h.id}/accept`)
+  expect(acc.status, JSON.stringify(acc.body)).toBe(200)
+  const fork = (await forksOf()).find((f) => f.scope === '교육자료/docs' && ['working', 'requested'].includes(f.status))
+  const [{ branch }] = await S.q('select branch from pro_folder_variations where id=$1', [fork.variation])
+  const tmp = path.join(path.dirname(REPO_DIR), `.pfh-e11-${Date.now().toString(36)}`)
+  git('-C', REPO_DIR, 'worktree', 'add', '-q', tmp, branch)
+  try {
+    fs.writeFileSync(path.join(tmp, '교육자료/docs/목차.md'), DOCS_TOC)
+    fs.writeFileSync(path.join(tmp, '견적서.md'), QUOTE_V2)
+    git('-C', tmp, 'add', '-A'); git('-C', tmp, 'commit', '-qm', 'docs and the quote')
+  } finally { git('-C', REPO_DIR, 'worktree', 'remove', '--force', tmp) }
+  await S.q(`update pro_folder_variations set head_commit=$2, status=case when status in ('open','conflicted') then 'ready' else status end where id=$1`, [fork.variation, git('-C', REPO_DIR, 'rev-parse', branch).trim()])
+
+  const p = await open(browser, HARAM, DESK)
+  await p.goto(subRoom(fork))
+  const bar = p.locator('[data-testid="fork-room-bar"]')
+  await expect(bar.locator('[data-testid="fork-scope"]')).toContainText('맡은 폴더 · 교육자료/docs/', { timeout: 60_000 })
+  await expect(bar.locator('[data-testid="fork-outside"]')).toContainText('밖에서 바꾼 파일 1개', { timeout: 60_000 })
+  // (putting it back stays her first step — but asking is there too)
+  await expect(bar.locator('[data-testid="fork-act-revert"]')).toHaveClass(/main/)
+  await bar.locator('[data-testid="fork-act-request"]').click()
+  const req = p.locator('[data-test="fork-review"][data-mode="request"]')
+  const box = req.locator('[data-test="fork-review-outside"]')
+  await expect(box).toHaveAttribute('data-who', 'maker')
+  await expect(box.locator('li')).toHaveText(['견적서.md'])
+  await expect(box.locator('[data-test="fork-revert-outside"]')).toBeVisible()
+  await expect(req.locator('[data-test="fork-review-file"]')).toHaveCount(2)
+  await req.locator('[data-test="fork-review-input"]').fill('목차에 3장을 더하면서 견적서에 자료비도 넣었어요')
+  await expect(req.locator('[data-test="fork-request-send"]')).toBeEnabled()
+  await shot(p, 'f-pfh-e11-request-outside-1280')
+  await req.locator('[data-test="fork-request-send"]').click()
+  await expect(req).toHaveCount(0, { timeout: 30_000 })
+  await expect(bar.locator('[data-testid="fork-state"]')).toHaveText('병합 요청')
+  await expect(p.getByText(/병합을 요청했어요 .*맡은 폴더 밖 변경 1개/).first()).toBeVisible({ timeout: 30_000 })
+  await shot(p, 'f-pfh-e11-requested-1280')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+  // 한서윤의 방: 요청 카드에 밖의 변경 수와 경로
+  const o = await open(browser, SEO, DESK)
+  await o.goto(`/projects/${PRJ.id}`)
+  const card = o.locator(`[data-test="fork-request-card"][data-fork="${fork.id}"]`)
+  await expect(card).toBeVisible({ timeout: 60_000 })
+  await expect(card.locator('[data-test="fork-request-outside"]')).toHaveText('맡은 폴더 「교육자료/docs/」 밖 변경 1개')
+  await expect(card.locator('.fr-outl li')).toHaveText(['견적서.md'])
+  await card.scrollIntoViewIfNeeded()
+  await shot(o, 'f-pfh-e11-card-1280')
+  const ev = (await call(SEO, 'GET', `/threads/${PRJ.id}/handovers/events`)).body.events.filter((e) => e.handover === h.id)
+  expect(ev.map((e) => [e.kind, e.data?.outside ?? null])).toEqual([['handed', null], ['accepted', null], ['requested', 1]])
+  expect(o.errors).toEqual([])
+  await o.context().close()
+})
+
+test('F-PFH-E12 휴대폰 밤: 주인이 「범위 밖까지 병합…」을 고르고 확인 창에서 한 번 더 — 밖의 변경까지 프로젝트 폴더에, 방에 누가 · 몇 개', async ({ browser }) => {
+  const fork = (await forksOf()).find((f) => f.scope === '교육자료/docs' && f.status === 'requested')
+  expect(fork, '요청된 「교육자료/docs」 작업본').toBeTruthy()
+  // (the server's rule, before the screen: no flag → 409 scope · someone else's flag → 403)
+  expect((await call(SEO, 'POST', `/threads/${PRJ.id}/forks/${fork.id}/merge`)).body.code).toBe('scope')
+  expect((await call(TAEO, 'POST', `/threads/${PRJ.id}/forks/${fork.id}/merge`, { includeOutOfScope: true })).status).toBe(403)
+  expect((await call(HARAM, 'POST', `/threads/${PRJ.id}/forks/${fork.id}/merge`, { includeOutOfScope: true })).status).toBe(403)
+  expect(onMain('견적서.md')).not.toContain('실습 정리 자료')
+  const p = await open(browser, SEO, PHONE, { theme: 'dark' })
+  await p.goto(`/projects/${PRJ.id}`)
+  const card = p.locator(`[data-test="fork-request-card"][data-fork="${fork.id}"]`)
+  await expect(card.locator('[data-test="fork-request-outside"]')).toBeVisible({ timeout: 60_000 })
+  await card.locator('[data-test="fork-request-review"]').click()
+  const sheet = p.locator('[data-test="fork-review"][data-mode="review"]')
+  const box = sheet.locator('[data-test="fork-review-outside"]')
+  await expect(box).toHaveAttribute('data-who', 'owner')
+  await expect(box).toContainText('「병합」은 맡은 폴더만 받아서')
+  await expect(box.locator('li')).toHaveText(['견적서.md'])
+  await expect(sheet.locator('[data-test="fork-merge"]')).toBeDisabled()
+  await expect(sheet.locator('[data-test="fork-merge-outside"]')).toBeEnabled()
+  for (const b of ['fork-return', 'fork-merge-outside', 'fork-merge']) expect(await sheet.locator(`[data-test="${b}"]`).evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getClientRects().length === 1 && parseFloat(getComputedStyle(el).height) <= 44), `${b} 한 줄`).toBe(true)
+  await inside(p, sheet)
+  await noSideScroll(p)
+  await shot(p, 'f-pfh-e12-review-dark-390')
+  // 「범위 밖까지 병합…」 → 확인 창: 밖의 경로를 한 번 더 — 취소하면 그대로
+  await sheet.locator('[data-test="fork-merge-outside"]').click()
+  const confirm = sheet.locator('[data-test="fork-merge-outside-confirm"]')
+  await expect(confirm).toContainText('맡은 폴더(「교육자료/docs/」) 밖의 변경 1개도 프로젝트 폴더에 들어가요')
+  await expect(confirm.locator('li')).toHaveText(['견적서.md'])
+  await sheet.locator('[data-test="fork-merge-outside-cancel"]').click()
+  await expect(confirm).toHaveCount(0)
+  await expect(sheet.locator('[data-test="fork-merge"]')).toBeDisabled()
+  await sheet.locator('[data-test="fork-merge-outside"]').click()
+  await expect(confirm).toBeVisible()
+  await inside(p, confirm)
+  await inside(p, sheet.locator('[data-test="fork-merge-outside-go"]'))
+  await shot(p, 'f-pfh-e12-confirm-dark-390')
+  await sheet.locator('[data-test="fork-merge-outside-go"]').click()
+  await expect(sheet).toHaveCount(0, { timeout: 60_000 })
+  // 프로젝트 폴더: 맡은 폴더의 목차와 밖의 견적서가 함께
+  await expect.poll(() => onMain('교육자료/docs/목차.md'), { timeout: 30_000 }).toBe(DOCS_TOC)
+  expect(onMain('견적서.md')).toBe(QUOTE_V2)
+  // 방: 누가 · 몇 개
+  const merged = p.locator(`[data-test="fork-merged-chip"][data-fork="${fork.id}"]`)
+  await expect(merged).toContainText('맡은 폴더 밖 변경 1개까지 병합', { timeout: 30_000 })
+  await expect(merged).toContainText('한서윤')
+  // (the room's end, where a new line lands: the chip above the composer, not under it)
+  await merged.evaluate((el) => { let s = el.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement; (s || document.scrollingElement).scrollTop = 1e9 })
+  await p.waitForTimeout(400)
+  { const c = await merged.boundingBox(); const t = await p.locator('[data-test="chat-composer"]').last().boundingBox(); expect(c.y + c.height, '병합 줄이 입력창 위에').toBeLessThanOrEqual(t.y + 1) }
+  await noSideScroll(p)
+  await shot(p, 'f-pfh-e12-merged-dark-390')
+  // 사건: 반영(한서윤) · 밖의 변경 1개 — 맡기기는 「반영」으로 끝
+  const h = (await handed()).find((x) => x.path === '교육자료/docs' && x.fork?.id === fork.id) || (await handed()).find((x) => x.path === '교육자료/docs' && x.stage === 'merged')
+  expect([h.stage, h.open]).toEqual(['merged', false])
+  const done = (await call(SEO, 'GET', `/threads/${PRJ.id}/handovers/events`)).body.events.filter((e) => e.fork === fork.id && e.kind === 'merged')
+  expect(done.map((e) => [e.actor, e.data.outside])).toEqual([[SEO.id, 1]])
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})

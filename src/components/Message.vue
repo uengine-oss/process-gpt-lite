@@ -669,6 +669,11 @@ onMounted(async () => {
       <p class="fr-h"><Icon name="branch" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span></p>
       <p class="fr-t" data-no-i18n>{{ c.forkRequest.title }}<template v-if="c.forkRequest.note"> · 「{{ c.forkRequest.note }}」</template></p>
       <ul v-if="!forkReqDone && c.forkRequest.files?.length" class="fr-f"><li v-for="f in c.forkRequest.files.slice(0, 4)" :key="f" data-no-i18n>{{ f }}</li><li v-if="c.forkRequest.changed > 4" class="more">그 밖에 {{ c.forkRequest.changed - 4 }}개</li></ul>
+      <!-- a handed folder's copy asked with files changed outside its folder (12-08): how many, and which — the owner chooses in the review -->
+      <template v-if="!forkReqDone && c.forkRequest.outsideN">
+        <p class="fr-t fr-out" data-test="fork-request-outside" :data-n="c.forkRequest.outsideN">맡은 폴더 <span v-if="c.forkRequest.scope" data-no-i18n>「{{ c.forkRequest.scope }}/」</span> 밖 변경 {{ c.forkRequest.outsideN }}개</p>
+        <ul class="fr-f fr-outl"><li v-for="f in (c.forkRequest.outside || []).slice(0, 4)" :key="f" data-no-i18n>{{ f }}</li><li v-if="c.forkRequest.outsideN > 4" class="more">그 밖에 {{ c.forkRequest.outsideN - 4 }}개</li></ul>
+      </template>
       <div class="fr-b">
         <button v-if="!forkReqDone" class="fr-go press" data-test="fork-request-review" @click="app.forkReview = { threadId: msg.thread_id, forkId: c.forkRequest.id, mode: 'review' }"><Icon name="eye" :size="14" /> 검토</button>
         <button class="fr-no press" data-test="fork-request-room" @click="router.push(topicPath(msg.thread_id, c.forkRequest.conv))">하위 방 <Icon name="chevron" :size="13" /></button>
@@ -831,6 +836,8 @@ button.uref { text-align: left; }
 .forkreq .fr-go { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 13px; border-radius: 15px; background: #1d1d1f; color: #fff; font-size: 13px; font-weight: 600; }
 :root:not([data-theme="light"]) .forkreq .fr-go { background: rgb(245 245 247); color: #1d1d1f; }
 .forkreq .fr-stage { font-weight: 600; color: var(--color-info, #2a78d6); }
+.forkreq .fr-out { font-weight: 600; color: var(--color-warning, #b4541a); }
+:root:not([data-theme="light"]) .forkreq .fr-out { color: #f0a070; }
 .forkreq .hoerr { padding-left: 24px; font-size: 12.5px; color: var(--color-error, #c62828); overflow-wrap: anywhere; }
 .forkreq button:disabled { opacity: .6; }
 .forkreq .fr-no { display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--cell-bg); color: var(--text-primary); font-size: 13px; }

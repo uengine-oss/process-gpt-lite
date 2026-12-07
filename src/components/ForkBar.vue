@@ -9,7 +9,8 @@
 //   sub-topics' bar does (that bar is not shown in a sub-room). On a phone the bar is one line — ‹ · its name and state · the one thing
 //   to do next · ⋯ (the rest, 「버리기」 among them).
 // - a handed folder's copy (openspec/changes/project-folder-view-handover): 「맡은 폴더 · <its folder>/」 under its name, and while it changed
-//   files outside that folder, 「범위 밖 변경 되돌리기」 is its maker's next step (a request · a merge of those is refused).
+//   files outside that folder, 「범위 밖 변경 되돌리기」 is its maker's next step (a merge keeps to the folder unless the owner chooses the
+//   outside too — a request goes with them named).
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -64,7 +65,7 @@ async function act(a) {
     if (a.key === 'withdraw') { await app.withdrawFork(...ids); said.value = '병합 요청을 거두었어요 · 이어서 작업할 수 있어요' }
     if (a.key === 'revert') {
       const n = (await app.revertOutside(...ids)).reverted || 0
-      said.value = n ? `맡은 폴더 밖의 변경 ${n}개를 되돌렸어요 · 이제 병합 요청을 보낼 수 있어요` : '맡은 폴더 밖에 되돌릴 변경이 없어요'
+      said.value = n ? `맡은 폴더 밖의 변경 ${n}개를 되돌렸어요 · 이제 맡은 폴더만 병합돼요` : '맡은 폴더 밖에 되돌릴 변경이 없어요'
     }
     if (a.key === 'abort') { app.forkUpdated(ids[0], await api(`/threads/${ids[0]}/forks/${ids[1]}/abort`, { method: 'POST' })); said.value = '병합을 그만두었어요 · 프로젝트 폴더는 그대로예요' }
   } catch (e) { err.value = e.message || '하지 못했어요. 다시 눌러 주세요.' } finally { busy.value = false }
