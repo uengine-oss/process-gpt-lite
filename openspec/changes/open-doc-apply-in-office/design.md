@@ -1,8 +1,8 @@
 # ADR: 열어 둔 문서에 반영 · 에이전트가 이음오피스로 직접 열기 — PDF는 서버(작업실)에서 고친 새 판, 그 자리 편집은 지원 형식에서
 
 - 상태: 제안 · 2026-12-07
-- 결정 기록: 위임한 판단 네 가지(아래 「결정」 2~5). 사람이 결정해야 할 사항은 「사람이 정할 것」에 적었다.
-- 스펙: `openspec/specs/office-live-edit`에 ADDED 델타 세 가지 — 「에이전트가 대화의 파일을 이음오피스 편집기에 직접 연다」 · 「열린 PDF 에 반영해 달라고 하면 서버에서 고쳐 같은 이름의 새 판으로 둔다」 · 「대화의 파일과 첨부는 브라우저로 열지 않고, 계획은 열린 문서를 안다」
+- 결정 기록: 위임한 판단 네 가지(아래 「결정」 2~5)와 12-08에 더한 두 가지(「2026-12-08」 절의 결정 8 · 9). 사람이 결정해야 할 사항은 「사람이 정할 것」에 적었다.
+- 스펙: `openspec/specs/office-live-edit`에 ADDED 델타 네 가지 — 「에이전트가 대화의 파일을 이음오피스 편집기에 직접 연다」 · 「열린 PDF 에 반영해 달라고 하면 서버에서 고쳐 같은 이름의 새 판으로 둔다」 · 「대화의 파일과 첨부는 브라우저로 열지 않고, 계획은 열린 문서를 안다」 · 「같은 이름의 판이 여럿이면 사람이 열어 둔 판을 수정한다」(12-08)
 - 설계 노트: 이 문서(별도 `docs/` 노트 없음)
 - PR: uengine-oss/process-gpt-lite(브랜치 `feat/open-doc-apply-in-office`)
 - 작업 보드: change `open-doc-apply-in-office`
@@ -179,3 +179,45 @@ sequenceDiagram
 - 조사: 원인 R1~R4, 이음오피스 PDF의 프로그램 편집 범위(엔진 · MCP), PyMuPDF 시험.
 - 구현: `office_open`(`lib/officeOpen.js` · `mcp/office.js`), 빈 도구 설명, 화면 이벤트 `office.open`(`src/api.js` · `src/stores/app.js openAsked`), PDF 안내(`craftLive.newVersionWay`), 계획에 전달할 열린 문서 정보(`turnPlan.openOf` · `frontMessages`), 방에 문서가 있으면 도구 활성화, 그림 입력(`attachments.inputImages`), 브라우저 작업 설명.
 - 시험: 단위 OAP-U-01~08 · HTTP OAP-H-01(`server/test/officeOpen.test.js`), 화면 F-OAP-01 · 02(`e2e/tests/feature/open-doc-apply-in-office.spec.js` — 이 기계에서는 Docker · DB가 멈춰 있어 실행하지 못함), F-ED-01 기대값(빈 목록에 `office_open`).
+
+## 2026-12-08 — 같은 문서에 두 번째 반영 · 휴대폰의 띠와 말풍선
+
+이 change의 데모를 녹화하면서 발견한 결함 두 가지를 같은 PR에서 고쳤다. 영상은 수정 전에 찍었다(데모는 첫 반영과 그림 반영 장면이므로 그대로 유효하다).
+
+1. 같은 문서에 두 번째로 반영하면 사용자의 PDF와 첫 새 판의 이름이 같아 `office_open`이 「여럿 있어요 … card id 로」라며 거절했다. 해당 턴의 메시지에는 card id 목록이 없어 에이전트가 다시 호출할 수 없었다. 사용자 녹화(「이대로 반영해 줘」를 반복)에서도 그대로 나타나는 결함이다.
+2. 휴대폰 390에서 새 판 띠가 답 미리 보기 말풍선과 살짝 겹쳤다(`oap01-2-phone-new-version-band.png`, 수정 전).
+
+### 바뀐 결정
+
+8. **(위임 판단) 같은 이름의 파일이 여럿이면 사용자가 지금 열어 둔 판을 기본 대상으로 삼는다.** `delegate`는 화면이 메시지와 함께 보내는 열린 문서의 카드(`openDoc.msgId`)를 턴에 저장한다(`turn.openDoc`). `findRoomFile`은 이름만으로 파일을 구분하기 어려울 때 그 카드로 다시 찾고, 이름이 같으면 그 판을 연다(최근 다섯 개에 포함되지 않은 판도 찾는다). 「이대로 반영해 줘」의 「이대로」는 화면에 보이는 판을 가리킨다. 따라서 말의 뜻을 해석하지 않고 구조 정보(카드 id)만으로 고른다. 결과(`card` · `version`)와 `next`에 어느 판을 열었는지 적는다.
+   - 그래도 구분하기 어려우면(열린 문서 없음 · 다른 이름) 거절한다. 다만 판마다 card id · 원본/새 판 N · 만든 시각(서울 시각) · 출처를 적어, 해당 턴에 [이 방의 최근 결과물]이 없어도 에이전트가 바로 다시 호출할 수 있게 한다. 번호는 같은 이름의 전체 카드 수(`namedFiles`의 `cards`)를 기준으로 매긴다.
+   - 열린 PDF의 안내(`newVersionWay`)에도 열린 판의 card id를 제공한다. 작업실에 있는 같은 이름의 파일은 다른 판일 수 있기 때문이다. 데모 대역은 이 사본을 사용해 결함을 피했지만, 실제 에이전트는 다른 판을 고칠 수 있다.
+9. **(위임 판단) 새 판의 이름은 바꾸지 않는다(`… (새 판 2).pdf`로 하지 않는다).** 이름 변경도 대안으로 검토했다. 이름을 바꾸면 구분하기는 쉬워지지만, 열린 편집기의 띠(`src/openDocVersion.js` `newVersionOf`)가 같은 이름으로 새 판을 알아보므로 「이 판으로 바꾸기」가 사라진다. 사용자의 파일 목록에서도 같은 문서가 다른 문서처럼 늘어난다. 기존 요구사항(같은 이름의 새 판, 다른 이름의 사본은 만들지 않음)과도 어긋난다. 판은 카드 id와 만든 시각으로 구분한다.
+10. **휴대폰(760px 이하)에서는 새 판 띠를 입력 단추 왼쪽 공간에 두고, 답 말풍선을 띠 높이만큼 올린다.** `OfficeSheet`가 띠의 높이를 재어 `CraftLiveOverlay`의 `lift`로 넘긴다(말풍선과 작업 표시는 `bottom: max(기본값, lift)`). 띠는 `left: 12px` · `right: 88px` 사이의 가운데에 배치해 한 줄로 보이게 하고, 긴 글(영문)은 낱말 사이에서 줄을 바꾼다. PC는 그대로다.
+
+### 그림 — 두 번째 반영
+
+```mermaid
+sequenceDiagram
+  participant P as 화면(휴대폰)
+  participant L as Lite 서버
+  participant A as 에이전트
+  P->>L: 「이대로 반영해 줘」 + openDoc(file, msgId = 새 판 1)
+  L->>L: delegate — turn.openDoc = (file, msgId)
+  L->>A: 메시지 + 안내 「사람이 지금 열어 둔 판은 card:새 판 1」
+  A->>L: office_open(file = 공문.pdf)
+  L->>L: namedFiles — 같은 이름 둘(원본 · 새 판 1)
+  alt 열린 판의 카드가 같은 이름
+    L-->>A: address · card · version 새 판 1 · next 「같은 이름의 판이 2개라 …」
+  else 열린 문서 없음 · 다른 이름
+    L-->>A: 거절 — 판마다 card id · 원본/새 판 N · 만든 때 · 출처
+    A->>L: office_open(file = card:…)
+  end
+  A->>A: 주소에서 내려받아 고침 → 같은 이름으로 저장
+  L-->>P: 새 판 2 카드 → 띠(말풍선은 띠 위)
+```
+
+### 시험
+
+- 단위: OAP-U-09(열어 둔 판 선택 · 일곱 판) · OAP-U-10(판 목록을 포함한 거절 · 번호), 기대값을 바꾼 BQ-F-06 · agentBrowser(`card` · `at` · `cards`).
+- 화면: F-OAP-03(휴대폰 390, 밝은 테마 · 밤 테마 한 장씩). 수정 전 코드로 실행하면 F-OAP-03이 두 곳에서 실패한다(거절 문구가 그대로 표시됨 · 띠와 말풍선이 겹침). 시험이 결함을 잡아내는 것을 확인했다.

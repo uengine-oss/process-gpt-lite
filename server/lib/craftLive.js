@@ -297,9 +297,15 @@ export function attachCraftLive(server) {
 // office_open (lib/officeOpen.js — the conversation's own file, never a web page), the edit in the workroom, saved under the same name.
 // For a PDF the ways PyMuPDF has for each kind of edit (checked 2026-12-07 with PyMuPDF 1.26: Korean text by insert_htmlbox, a table with
 // css borders) — the agent's own tools, not a rule here.
-export function newVersionWay(file, editor) {
+// card: the card the open document was opened from (its msgId — the version on the person's screen). 2026-12-08: a second 「이대로 반영해
+// 줘」 on the same PDF — the person's file and the first new version share the name, so office_open by name is ambiguous, and a workroom
+// copy of that name may be another version than the one on the screen. With the card, the version on the screen is the one fetched.
+export function newVersionWay(file, editor, { card = null } = {}) {
   const name = String(file || '').split(/[\\/]/).pop() || '문서'
-  return `작업실에 '${name}' 이 없으면 office_open 에 '${name}' 을 주어 읽을 주소(address)를 받고, 그 주소에서 작업실로 내려받아(예: curl -sSL -o '${name}' '<address>') 고치세요. ` +
+  const handle = /^[0-9a-f-]{36}$/i.test(String(card || '')) ? `card:${card}` : null
+  return (handle
+    ? `사람이 지금 열어 둔 판은 ${handle} 예요 — 같은 이름의 판이 여럿일 수 있으니 작업실의 '${name}' 대신 office_open 에 '${handle}' 를 주어 그 판의 읽을 주소(address)를 받고, 그 주소에서 작업실로 내려받아(예: curl -sSL -o '${name}' '<address>') 고치세요. `
+    : `작업실에 '${name}' 이 없으면 office_open 에 '${name}' 을 주어 읽을 주소(address)를 받고, 그 주소에서 작업실로 내려받아(예: curl -sSL -o '${name}' '<address>') 고치세요. `) +
     (editor === 'pdf'
       ? 'PDF 는 PyMuPDF(import pymupdf — 없으면 pip install pymupdf)로 고쳐요: 글 바꾸기는 page.search_for 로 자리를 찾아 add_redact_annot 뒤 apply_redactions 로 지우고 그 자리에 insert_htmlbox 로 새 글을, ' +
         '표(단가표 등)는 insert_htmlbox 에 <table> 과 css(th,td{border:1px solid #000})를 주어 그 자리나 새 쪽(new_page)에, 그림은 insert_image, ' +
@@ -366,7 +372,7 @@ export function liveHint(open) {
         : `이 형식은 열린 화면을 바로 고치는 도구가 없어요. 고쳐 달라고 하면 같은 이름의 파일을 새 판으로 고쳐 두세요(작업실의 그 파일을 고치고, 다른 이름의 사본은 만들지 마세요): ` +
           `그 판은 대화에 파일 카드로 오고, 열린 편집기 위에 「AI가 이 문서의 새 판을 만들었어요 · 이 판으로 바꾸기」가 떠요. 답에서는 새 판을 만들었고 열린 편집기에서 「이 판으로 바꾸기」로 볼 수 있다고 그대로 알리세요. ` +
           // (2026-12-07: the file was never in the workroom, and the agent went to a browser — the way to the file and how to edit it)
-          newVersionWay(open.file, open.editor) +
+          newVersionWay(open.file, open.editor, { card: open.msgId || null }) +
           `묻기만 하면 내용을 읽어(office_read_document — file_url 은 office_open 의 address) 답하세요. `) +
       // (2026-12-07: a browser task read pages instead of editing the open PDF — this document and this chat's files are not web pages)
       `이 문서와 이 대화의 파일 · 첨부는 브라우저(browser_task)로 열지 마세요 — 첨부는 이 메시지에 적힌 경로나 함께 실린 이미지로 직접 읽으세요. ` +

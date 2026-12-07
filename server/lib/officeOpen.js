@@ -36,6 +36,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 class OpenError extends Error {}
 const refuse = (msg) => { throw new OpenError(msg) }
 
+// Files of one name in a conversation are versions of one document: the person's file and the AI's new versions of it, kept under the same
+// name (lib/craftLive.js newVersionWay — the open editor's 「이 판으로 바꾸기」 finds them by it). 2026-12-08 (the demo of this change, a
+// second 「이대로 반영해 줘」 on the same PDF): office_open refused 「여럿 있어요 … card id 로」, and that turn's message carried no card ids to
+// give. Oldest first: 원본, 새 판 1, 새 판 2 … — with each card's id and when it came, so the agent can name one again.
+// options: lib/browserFiles.js namedFiles' ambiguous options ({name, from, card?, at?, path?}, the newest few); cards: how many cards of that
+// name the conversation has (the ambiguous entry's cards — past the few listed, the older ones: the numbers stay those of the whole row)
+const SEOUL = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+export const whenText = (at) => {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return ''
+  const p = Object.fromEntries(SEOUL.formatToParts(d).map((x) => [x.type, x.value]))
+  return `${p.month}-${p.day} ${p.hour}:${p.minute}`
+}
+export function versionsOf(options = [], cards = null) {
+  const dated = options.filter((o) => o?.at).sort((a, b) => String(a.at).localeCompare(String(b.at)))
+  const before = Math.max(0, (Number.isInteger(cards) ? cards : dated.length) - dated.length)
+  return [...dated.map((o, i) => ({ ...o, version: i + before === 0 ? L('원본', 'original') : L(`새 판 ${i + before}`, `new version ${i + before}`) })),
+    ...options.filter((o) => !o?.at).map((o) => ({ ...o, version: null }))]
+}
+const versionLine = (o) => [o.card || o.path || o.name, o.version, o.at ? whenText(o.at) : '', o.from].filter(Boolean).join(' · ')
+
 // The conversation's file → {file, editor, msgId, threadId, address}. deps (tests): resolveCaller, namedFiles, openCard
 export async function findRoomFile({ user, conv, file }, deps = {}) {
   const name = String(file || '').trim()
@@ -45,10 +66,25 @@ export async function findRoomFile({ user, conv, file }, deps = {}) {
   if (caller?.refused) refuse(L('이 대화는 이 사람의 대화가 아니에요.', "This conversation is not this person's."))
   if (!caller?.threadId) refuse(L('이 대화에는 이음오피스 편집기 패널이 없어요(Process GPT 채팅방). 파일은 office_read_document 로 읽으세요.', 'This conversation has no office panel (a Process GPT chat room). Read the file with office_read_document.'))
   const namedFiles = deps.namedFiles || (await import('./browserFiles.js')).namedFiles
-  const got = await namedFiles(user, caller.threadId, [name], { turn: caller.turn || null })
+  let got = await namedFiles(user, caller.threadId, [name], { turn: caller.turn || null })
+  let picked = null
   if (got.ambiguous?.length) {
-    const opts = got.ambiguous[0].options.map((o) => `${o.name} (${o.from}${o.path ? ` · ${o.path}` : ''})`).join(', ')
-    refuse(L(`이 대화에 '${name}' 파일이 여럿 있어요: ${opts}. [이 방의 최근 결과물]의 card id(card:…)로 하나를 주세요.`, `This conversation has several files named '${name}': ${opts}. Give one by its card id (card:…) from [This room's latest outputs].`))
+    const { options, cards } = got.ambiguous[0]
+    const versions = versionsOf(options, cards)
+    // the version the person has open beside the chat (the page said which card it opened with the message — lib/agent.js delegate keeps it
+    // on the turn as openDoc): 「이대로 반영해 줘」 is about the version on their screen, whichever of the same name it is — looked up by its
+    // card, so one older than the few listed is found too
+    const open = caller.turn?.openDoc
+    const mine = open?.msgId ? await namedFiles(user, caller.threadId, [`card:${open.msgId}`], { turn: caller.turn || null }) : null
+    const one = mine?.found?.length === 1 && sameDocName(mine.found[0].name, name) ? mine.found[0] : null
+    if (one) {
+      got = mine
+      const card = `card:${one.src.card}`
+      picked = { card, version: versions.find((o) => o.card === card)?.version || null, of: Number.isInteger(cards) ? cards : versions.length }
+    } else {
+      refuse(L(`이 대화에 '${name}' 파일이 여럿 있어요(같은 이름의 판): ${versions.map(versionLine).join('; ')}. 고칠 판의 card id(card:…)를 file 로 주어 다시 부르세요 — 사람이 다른 판을 말하지 않았으면 가장 최근 판이에요.`,
+        `This conversation has several files named '${name}' (versions of one document): ${versions.map(versionLine).join('; ')}. Call again with the card id (card:…) of the version to change as file — the newest one unless the person said otherwise.`))
+    }
   }
   const c = got.found?.[0]
   if (!c) refuse(L(`이 대화에서 '${name}' 파일을 찾지 못했어요. 카드에 보이는 파일 이름 그대로(또는 [이 방의 최근 결과물]의 card id) 주세요.`, `No file '${name}' in this conversation. Give the file name as its card shows it (or its card id from [This room's latest outputs]).`))
@@ -64,7 +100,7 @@ export async function findRoomFile({ user, conv, file }, deps = {}) {
   const card = await openCard(user, c.src.card).catch((e) => refuse(L(`'${c.name}' 을 열지 못했어요: ${e.message}`, `'${c.name}' could not be opened: ${e.message}`)))
   const address = /^https?:\/\//i.test(String(card?.url || '')) ? String(card.url) : ''
   if (!address) refuse(L(`'${c.name}' 을 읽을 주소가 없어요.`, `'${c.name}' has no address to read it from.`))
-  return { file: c.name, editor, msgId: c.src.card, threadId: caller.threadId, address }
+  return { file: c.name, editor, msgId: c.src.card, threadId: caller.threadId, address, ...(picked ? { picked } : {}) }
 }
 
 // What the page shows and whether its live session is up. deps: presence(userId) → {file} | null (lib/craftLive.js liveFor), sessions() →
@@ -95,7 +131,11 @@ export async function openRoomFile({ user, conv, file }, deps = {}) {
   const { shown, session } = await waitShown(user.id, f, { presence: deps.presence || ((id) => liveFor(id, 'ieumoffice')), sessions: deps.sessions || null,
     waitMs: deps.waitMs ?? (live ? OPEN_WAIT_MS : SHOWN_WAIT_MS), live })
   const kind = KIND[f.editor] || '문서'
-  const out = { opened: shown, file: f.file, editor: f.editor, edit: live ? 'live' : 'new_version', address: f.address, ...(session ? { session_id: session.session_id } : {}) }
+  const out = { opened: shown, file: f.file, editor: f.editor, edit: live ? 'live' : 'new_version', address: f.address, ...(session ? { session_id: session.session_id } : {}),
+    ...(f.picked ? { card: f.picked.card, ...(f.picked.version ? { version: f.picked.version } : {}) } : {}) }
+  // (several versions of that name: the one the person has open was taken — said so, so the agent edits that one and not a workroom copy)
+  const which = f.picked ? L(`같은 이름의 판이 ${f.picked.of}개라 사람이 지금 열어 둔 판(${[f.picked.version, f.picked.card].filter(Boolean).join(' · ')})을 열었어요 — 이 판의 address 로 고치세요(작업실의 같은 이름 파일은 이 판이 아닐 수 있어요). `,
+    `There are ${f.picked.of} versions of that name; the one the person has open (${[f.picked.version, f.picked.card].filter(Boolean).join(', ')}) was opened — change this one, from its address (a workroom file of the same name may be another version). `) : ''
   const notShown = L('사람의 화면이 지금 이 대화를 보고 있지 않아 편집기에 열리지 않았어요. ', "The person's screen is not on this conversation now, so the editor did not open there. ")
   if (live && session) {
     out.next = L(`'${f.file}' 을 사람이 보는 이음오피스 ${kind} 편집기에 열었어요. 이 session_id 로 office_live_read 로 읽고 office_live_* 로 그 화면에서 바로 고치세요(저장은 사람이 해요 — office_live_save 를 부르지 마세요).`,
@@ -110,6 +150,7 @@ export async function openRoomFile({ user, conv, file }, deps = {}) {
         `This format has no tools to edit it in the editor — change it on the server (your workroom) and keep it as a new version of the same file: download it from address into your workroom, edit it there and save it under the same name '${f.file}'. ` +
         'The version comes to the chat as a file card and the open editor offers to switch to it. To only read it, give address as file_url to office_read_document.')
   }
+  if (which) out.next = which + out.next
   return out
 }
 export { OpenError }

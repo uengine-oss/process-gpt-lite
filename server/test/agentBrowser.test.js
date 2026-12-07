@@ -1392,9 +1392,10 @@ test('같은 턴에 쓴 파일(카드는 답 뒤에) · 여럿에 맞는 이름 
   assert.deepEqual(runs[0].files.map((x) => [x.name, x.origin, x.cid, x.path]), [['같은 턴의 글.pdf', 'agent', 'turn:/workspace/.bpmn/ab-u2/same-turn.pdf', '/workspace/.bpmn/ab-u2/same-turn.pdf']])
   const shape = AB.givenShape(rec)
   assert.deepEqual(shape.files_given, ['같은 턴의 글.pdf'])
-  assert.deepEqual(shape.files_ambiguous, [{ name: '보고서.pdf', options: [
-    { name: '보고서.pdf', from: 'made by the AI in this room', size: 1000, path: '/workspace/.bpmn/ab-u2/b/보고서.pdf' },
-    { name: '보고서.pdf', from: 'made by the AI in this room', size: 1000, path: '/workspace/.bpmn/ab-u2/a/보고서.pdf' }] }])
+  // (each with its card id and when it came — 12-08, change open-doc-apply-in-office: what the agent gives to pick one of them again)
+  assert.deepEqual(shape.files_ambiguous.map((a) => ({ ...a, options: a.options.map(({ card, at, ...o }) => ({ ...o, card: /^card:[0-9a-f-]{36}$/.test(card), at: !Number.isNaN(Date.parse(at)) })) })), [{ name: '보고서.pdf', options: [
+    { name: '보고서.pdf', from: 'made by the AI in this room', size: 1000, path: '/workspace/.bpmn/ab-u2/b/보고서.pdf', card: true, at: true },
+    { name: '보고서.pdf', from: 'made by the AI in this room', size: 1000, path: '/workspace/.bpmn/ab-u2/a/보고서.pdf', card: true, at: true }], cards: 2 }])
   assert.match(shape.files_given_note, /fits more than one file .* so none of them was given\. The task is already running: do not start another browser task/)
   // the lookup fails (the database): nothing starts, and the agent hears to make the same call again — not that the files are not there
   const n = runs.length

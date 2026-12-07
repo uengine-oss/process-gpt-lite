@@ -15,6 +15,11 @@
 //   OAP-U-06 앞단 계획(가짜 모델)이 열린 문서를 받는다 — 그 문서에 대한 일로, 브라우저 단계 없이
 //   OAP-U-07 열린 PDF 안내: office_open 으로 주소를 받아 작업실에서 고치는 길 · PyMuPDF 방법 · 브라우저 금지(파워포인트에는 PDF 방법 없음)
 //   OAP-U-08 첨부 그림은 모델이 보는 그림으로([InputData] images — deepagents 가 읽는 모양), 경로가 있는 것 · 모델이 못 읽는 형식은 빼고
+//   OAP-U-09 같은 문서에 두 번째 반영(12-08 데모에서 찾음): 사람의 PDF 와 첫 새 판이 같은 이름이어도, 사람이 지금 열어 둔 판(턴의 openDoc
+//            msgId)을 고른다 — 그 판의 주소 · 카드로 열고, 답에 어느 판인지 · 작업실 사본이 아닐 수 있다고 말한다. 열린 PDF 안내도 그 판의
+//            card id 로 office_open 을 부르게 한다
+//   OAP-U-10 그래도 모호하면(열린 문서 없음 · 다른 이름이 열림) 거절 글에 판마다 card id · 원본/새 판 N · 만든 때(서울) · 어디서 — 그 card id
+//            로 다시 부르면 바로 열린다. 브라우저 작업의 「여럿」 목록에도 card id 와 때가 실린다
 //   OAP-H-01 /mcp/office HTTP: 빈 목록은 office_live_status · office_open, office_open 은 X-Conversation-Id 의 대화로 열고(가짜 office-host 의
 //            세션), 그 뒤 목록은 office-host 의 편집 도구 + office_open, 못 찾으면 오류, 토큰 없이는 unauthorized
 // 데이터베이스 · 모델 · 브라우저 없이. 사람 · 회사 이름은 지어낸 것.
@@ -140,7 +145,7 @@ test('OAP-U-03 이 대화의 파일 카드만 — 여럿 · 없음 · 공유 폴
   const share = { id: 'share:s1', name: '견적.xlsx', size: 1, from: 'share', src: { share: 's1' }, kind: 'xlsx' }
   const cases = [
     ['', deps([PDF]), /열 파일의 이름\(file\)을 주세요/],
-    ['공문.pdf', deps([PDF, twin]), /'공문\.pdf' 파일이 여럿 있어요: .*card id\(card:…\)로 하나를 주세요/],
+    ['공문.pdf', deps([PDF, twin]), /'공문\.pdf' 파일이 여럿 있어요\(같은 이름의 판\): .*고칠 판의 card id\(card:…\)를 file 로 주어 다시 부르세요/],
     ['없는파일.pdf', deps([PDF]), /'없는파일\.pdf' 파일을 찾지 못했어요/],
     ['계약서.docx', deps([folder]), /공유 폴더의 파일이에요 — folder_open 에 그 폴더와 경로\(공유\/계약서\.docx\)/],
     ['견적.xlsx', deps([share]), /동료가 공유한 파일이라 여기서 열지 못해요/],
@@ -251,6 +256,90 @@ test('OAP-U-08 첨부 그림은 모델이 보는 그림으로([InputData] images
   assert.equal(inputImages([{ name: '공문.pdf', type: 'application/pdf', url: url('c.pdf') }]), '')
   const many = Array.from({ length: IMAGES_MAX + 3 }, (_, i) => ({ name: `${i}.png`, type: 'image/png', url: url(`${i}.png`) }))
   assert.equal(JSON.parse(/\n(\{.*\})$/.exec(inputImages(many))[1]).images.length, IMAGES_MAX)
+})
+
+// ---- 12-08: the same document applied a second time — the person's PDF and the AI's new versions share the name ----
+const versionsList = () => {
+  const ORIG = { ...card('납품 확인서.pdf'), at: '2026-12-08T03:20:00.000Z' }
+  const V1 = { ...card('납품 확인서.pdf'), from: 'artifact', at: '2026-12-08T03:21:30.000Z' }
+  const V2 = { ...card('납품 확인서.pdf'), from: 'artifact', at: '2026-12-08T03:24:05.000Z' }
+  // (newest first, as lib/browserFiles.js fileCandidates reads the cards)
+  return { ORIG, V1, V2, list: [V2, V1, ORIG, DOCX] }
+}
+
+test('OAP-U-09 같은 문서에 두 번째 반영: 같은 이름이 여럿이어도 사람이 지금 열어 둔 판을 연다 — 어느 판인지 말하고, 안내도 그 판의 card id 로', async () => {
+  const { ORIG, V1, V2, list } = versionsList()
+  // the person switched the editor to the first new version (「이 판으로 바꾸기」 — its card is the open document's msgId) and said 「이대로 반영해 줘」
+  const turn = { openDoc: { file: '납품 확인서.pdf', msgId: V1.src.card } }
+  const d = deps(list, { resolveCaller: async () => ({ threadId: THREAD, turn, how: 'turn' }), presence: () => ({ file: '납품 확인서.pdf' }) })
+  const out = await O.openRoomFile({ user: me, conv: 'conv-2', file: '납품 확인서.pdf' }, d)
+  assert.equal(out.address, V1.src.url)
+  assert.equal(out.card, V1.id)
+  assert.equal(out.version, '새 판 1')
+  assert.deepEqual(d.sent, [{ userId: me.id, type: 'office.open', data: { threadId: THREAD, msgId: V1.src.card, name: '납품 확인서.pdf' } }])
+  assert.match(out.next, new RegExp(`^같은 이름의 판이 3개라 사람이 지금 열어 둔 판\\(새 판 1 · ${V1.id}\\)을 열었어요 — 이 판의 address 로 고치세요\\(작업실의 같은 이름 파일은 이 판이 아닐 수 있어요\\)`))
+  assert.match(out.next, /서버\(작업실\)에서 고쳐 같은 이름의 새 판으로 두세요/)
+  // the original still open: that one (「이대로」 is about what is on the screen)
+  const onOrig = await O.openRoomFile({ user: me, conv: 'conv-2', file: '납품 확인서.pdf' }, deps(list, { resolveCaller: async () => ({ threadId: THREAD, turn: { openDoc: { file: '납품 확인서.pdf', msgId: ORIG.src.card } }, how: 'turn' }) }))
+  assert.deepEqual([onOrig.address, onOrig.version], [ORIG.src.url, '원본'])
+  // by its card id the version is found directly — no choosing, no version words
+  const byCard = await O.openRoomFile({ user: me, conv: 'conv-2', file: V2.id }, deps(list))
+  assert.deepEqual([byCard.address, byCard.version, byCard.card], [V2.src.url, undefined, undefined])
+  assert.doesNotMatch(byCard.next, /같은 이름의 판이/)
+  // the open-PDF hint: the version on the screen by its card id, not the workroom copy of that name
+  const hint = liveHint(openDocOf({ app: 'ieumoffice', file: '납품 확인서.pdf', editor: 'pdf', msgId: V1.src.card }))
+  assert.match(hint, new RegExp(`사람이 지금 열어 둔 판은 ${V1.id} 예요 — 같은 이름의 판이 여럿일 수 있으니 작업실의 '납품 확인서\\.pdf' 대신 office_open 에 '${V1.id}' 를 주어 그 판의 읽을 주소\\(address\\)를 받고`))
+  assert.doesNotMatch(hint, /작업실에 '납품 확인서\.pdf' 이 없으면/)
+  assert.match(hint, /PyMuPDF/)
+  // 「이대로 반영해 줘」 again and again: seven versions (the lookup lists the newest five) — the open one, older than those five, still found
+  // by its card, and its number is that of the whole row
+  const many = Array.from({ length: 7 }, (_, i) => ({ ...card('납품 확인서.pdf'), ...(i ? { from: 'artifact' } : {}), at: `2026-12-08T04:0${i}:00.000Z` }))
+  const manyList = [...many].reverse()
+  const old = await O.openRoomFile({ user: me, conv: 'conv-2', file: '납품 확인서.pdf' },
+    deps(manyList, { resolveCaller: async () => ({ threadId: THREAD, turn: { openDoc: { file: '납품 확인서.pdf', msgId: many[1].src.card } }, how: 'turn' }) }))
+  assert.deepEqual([old.address, old.card, old.version], [many[1].src.url, many[1].id, undefined])
+  assert.match(old.next, new RegExp(`^같은 이름의 판이 7개라 사람이 지금 열어 둔 판\\(${many[1].id}\\)을 열었어요`))
+  const newest = await O.openRoomFile({ user: me, conv: 'conv-2', file: '납품 확인서.pdf' },
+    deps(manyList, { resolveCaller: async () => ({ threadId: THREAD, turn: { openDoc: { file: '납품 확인서.pdf', msgId: many[6].src.card } }, how: 'turn' }) }))
+  assert.deepEqual([newest.address, newest.version], [many[6].src.url, '새 판 6'])
+})
+
+test('OAP-U-10 그래도 모호하면 판마다 card id · 원본/새 판 N · 만든 때 · 어디서 — 그 card id 로 다시 부르면 열린다', async () => {
+  const { ORIG, V1, V2, list } = versionsList()
+  // no open document on the turn (a scheduled run, or the editor closed) — and an open document of another name: neither picks
+  for (const turn of [null, { openDoc: { file: '회의록.docx', msgId: DOCX.src.card } }]) {
+    const d = deps(list, { resolveCaller: async () => ({ threadId: THREAD, turn, how: 'turn' }) })
+    let msg = ''
+    await assert.rejects(O.openRoomFile({ user: me, conv: 'conv-2', file: '납품 확인서.pdf' }, d), (e) => { msg = e.message; return e instanceof O.OpenError })
+    assert.deepEqual(d.sent, [], 'nothing goes to the screen')
+    // oldest first, each with its card id, its version, when it came (Seoul) and where from
+    assert.match(msg, /^이 대화에 '납품 확인서\.pdf' 파일이 여럿 있어요\(같은 이름의 판\): /)
+    const at = (c) => msg.indexOf(c.id)
+    assert.ok(at(ORIG) > 0 && at(ORIG) < at(V1) && at(V1) < at(V2), msg)
+    assert.ok(msg.includes(`${ORIG.id} · 원본 · 12-08 12:20 · posted in the chat`), msg)
+    assert.ok(msg.includes(`${V1.id} · 새 판 1 · 12-08 12:21 · made by the AI in this room`), msg)
+    assert.ok(msg.includes(`${V2.id} · 새 판 2 · 12-08 12:24 · made by the AI in this room`), msg)
+    assert.match(msg, /고칠 판의 card id\(card:…\)를 file 로 주어 다시 부르세요 — 사람이 다른 판을 말하지 않았으면 가장 최근 판이에요/)
+    // the agent calls again with one of them: it opens
+    const again = await O.openRoomFile({ user: me, conv: 'conv-2', file: V2.id }, deps(list, { resolveCaller: async () => ({ threadId: THREAD, turn, how: 'turn' }) }))
+    assert.equal(again.address, V2.src.url)
+  }
+  // the helpers: versions oldest first (no time → last, no version word), Seoul time
+  assert.deepEqual(O.versionsOf([{ card: 'b', at: '2026-12-08T03:21:30Z' }, { path: '/workspace/x.pdf' }, { card: 'a', at: '2026-12-08T03:20:00Z' }]).map((o) => [o.card || o.path, o.version]),
+    [['a', '원본'], ['b', '새 판 1'], ['/workspace/x.pdf', null]])
+  assert.equal(O.whenText('2026-12-07T15:05:00Z'), '12-08 00:05')
+  assert.equal(O.whenText('not a time'), '')
+  // the browser task's 「several files」 list carries each card's id and time too (lib/browserFiles.js namedFiles)
+  const named = await BF.namedFiles(me, THREAD, ['납품 확인서.pdf'], { list })
+  assert.deepEqual(named.ambiguous[0].options.map((o) => [o.card, o.at]), [[V2.id, V2.at], [V1.id, V1.at], [ORIG.id, ORIG.at]])
+  assert.equal(named.ambiguous[0].cards, 3)
+  // past the five listed (the newest), the numbers stay those of the whole row: seven cards → 새 판 2 … 새 판 6, no 원본 among them
+  const seven = Array.from({ length: 7 }, (_, i) => ({ ...card('납품 확인서.pdf'), at: `2026-12-08T04:0${i}:00.000Z` })).reverse()
+  const many = await BF.namedFiles(me, THREAD, ['납품 확인서.pdf'], { list: seven })
+  assert.deepEqual(O.versionsOf(many.ambiguous[0].options, many.ambiguous[0].cards).map((o) => o.version), ['새 판 2', '새 판 3', '새 판 4', '새 판 5', '새 판 6'])
+  let msg = ''
+  await assert.rejects(O.openRoomFile({ user: me, conv: 'conv-2', file: '납품 확인서.pdf' }, deps(seven)), (e) => { msg = e.message; return true })
+  assert.ok(msg.includes(`${seven[4].id} · 새 판 2 · `) && !msg.includes('원본'), msg)
 })
 
 // ---- the relay over HTTP, as deepagents calls it (the person's token, the agent's conversation) ----

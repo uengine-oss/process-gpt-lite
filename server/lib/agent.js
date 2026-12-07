@@ -2291,6 +2291,9 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // and a phone is edited where it was asked — else what the person has open right now, the newest live link)
   const live = !silent && !divider && !background && !narrow ? openForTurn(adopted ? store.openDoc : null, liveOpen(user.id)) : null
   if (live?.fromPage) console.log(`[delegate] open document from the page: '${live.file}' (${live.editor || '?'}) user=${user.id.slice(0, 8)} — no live link of it here`)
+  // (which card the open document was opened from — the version on the person's screen: office_open takes it when the conversation has
+  // several files of that name, the person's and the AI's new versions — lib/officeOpen.js findRoomFile; 2026-12-08)
+  turn.openDoc = live?.app === 'ieumoffice' && live.msgId ? { file: String(live.file || ''), msgId: live.msgId } : null
   activateCraft(user.id, narrow ? [] : [...craftAppsFor(text), ...(live ? [live.app] : [])])
   if (live?.app === 'ieumoffice') activateOffice(user.id)
   // (a room with a document of an office format — a card, or one attached now: the office tools from the start, so the agent that opens it

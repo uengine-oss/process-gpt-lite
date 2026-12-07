@@ -4101,9 +4101,9 @@ cd e2e && npx playwright test --project=feature tests/feature/voice-dictation.sp
 사용자(12-07 휴대폰 녹화 두 편): 「이음 오피스를 열어서 사용하는게 맞지 않나」 · 「여기에 그냥 반영하면 되는데 되는게 없다」, 덧붙인 말 「서버 사이드에서 그냥 알아서 PDF 수정이 벌어지거나 그게 여의치 않다면 그 이음 오피스를 순간 열어서 알아서 편집을 해줘도 되지」. 변경 전에는 열린 문서가 없을 때 중계의 빈 도구가 「채팅 카드에서 열어 달라고 하세요」라고 했고, 대화의 파일을 편집기에 여는 도구가 없었다. 열린 PDF 안내에서는 작업실에 없는 파일을 「작업실의 그 파일」이라고 했다. 앞단 계획에는 열린 문서 정보가 없었다. 첨부한 그림은 주소 텍스트로만 전달됐고, `browser_task` 설명은 링크 뒤의 파일을 브라우저로 열라고 했다. 이제 `office_open`(늘 목록에 있음)이 대화의 파일을 메시지를 보낸 화면의 편집기에 연다. 워드 · 엑셀 · 한글 · 마크다운은 세션(`session_id`)으로 그 자리에서 고치고, PDF 등은 주소(`address`)를 받아 작업실에서 고친 같은 이름의 새 판으로 둔다. 계획에 열린 문서 정보를 전달하고, 그림은 모델 입력(`[InputData]` `images`)으로 보낸다. 방에 문서가 있으면 턴 처음부터 이음오피스 도구가 활성화된다.
 
 ```bash
-cd server && node --test test/officeOpen.test.js                                                     # OAP-U-01~08 · OAP-H-01 (가짜 office-host · 가짜 모델, DB · 모델 없음)
+cd server && node --test test/officeOpen.test.js                                                     # OAP-U-01~10 · OAP-H-01 (가짜 office-host · 가짜 모델, DB · 모델 없음)
 cd server && node --test test/openDocLive.test.js                                                    # OA-U-10~16 (열린 문서 안내 — 기존, 그대로 통과)
-RT_OFFICE_HOST_DIR=<office-host> cd e2e && npx playwright test --project=feature tests/feature/open-doc-apply-in-office.spec.js   # F-OAP-01 · 02 (자기 스택 8975~ · 5375~, 테넌트 open-doc-apply)
+RT_OFFICE_HOST_DIR=<office-host> cd e2e && npx playwright test --project=feature tests/feature/open-doc-apply-in-office.spec.js   # F-OAP-01 · 02 · 03 (자기 스택 8975~ · 5375~, 테넌트 open-doc-apply)
 # (12-08: 서버 node_modules 에 word-extractor 가 없으면 NODE_PATH=<그 패키지가 있는 node_modules>, 포트는 RT_OAP_PORTS=9141,5541,5545,9146)
 ```
 
@@ -4112,11 +4112,14 @@ RT_OFFICE_HOST_DIR=<office-host> cd e2e && npx playwright test --project=feature
 | `office_open`은 열린 문서가 없을 때도 목록에 있고, 빈 도구 설명은 「열어 달라고 하세요」 대신 `office_open`으로 직접 열도록 안내한다 | 녹화 1 · 덧붙인 말 | OAP-U-04 · OAP-H-01 · F-ED-01(기대값) | 단위 · HTTP · feature | ✅ |
 | 대화의 파일을 이름 · card id로만 찾는다(대화 = `X-Conversation-Id`). 메시지를 보낸 화면에서만 카드처럼 연다. 결과에 `file_url` · `file_name`을 넣지 않는다(카드를 만들지 않는다) | 녹화 1 | OAP-U-01 · OAP-H-01 · F-OAP-01 | 단위 · HTTP · feature | ✅ |
 | 워드 등은 편집기 세션을 기다려 `session_id`를 받는다(읽기 전용 세션 제외). 화면에 해당 대화가 없으면 「열리지 않았어요」와 새 판으로 고치는 방법을 안내한다 | 덧붙인 말 「순간 열어서」 | OAP-U-02 · OAP-H-01 | 단위 · HTTP | ✅ |
-| 여럿 · 없음 · 공유 폴더(`folder_open`) · 동료 공유 · 이번 턴 파일 · 그림 · 남의 대화 · Process GPT 방은 이유와 함께 거절한다. 화면에는 아무것도 보내지 않는다 | 독립 판단 | OAP-U-03 | 단위 | ✅ |
+| 여럿(열어 둔 판이 없을 때 — 아래 12-08 행) · 없음 · 공유 폴더(`folder_open`) · 동료 공유 · 이번 턴 파일 · 그림 · 남의 대화 · Process GPT 방은 이유와 함께 거절한다. 화면에는 아무것도 보내지 않는다 | 독립 판단 | OAP-U-03 | 단위 | ✅ |
 | PDF: 주소 → 작업실 → PyMuPDF(지우고 쓰기 · 표 · 그림 · 쪽 · 주석) → 같은 이름의 새 판 → 띠, 브라우저 금지 | 녹화 2 · 덧붙인 말 「서버 사이드에서」 | OAP-U-01 · OAP-U-07 · F-OAP-02 | 단위 · feature | ✅ |
 | 앞단 계획이 열린 문서 정보를 받아 해당 문서의 작업을 계획한다. 대화의 파일에는 브라우저 단계를 두지 않는다(가짜 모델) | 녹화 1 계획 「PDF 편집 기능 확인」 | OAP-U-06 | 단위 | ✅ |
 | 첨부한 그림은 `[InputData]` `images`로 보낸다(경로 없는 png · jpeg · gif · webp, 여섯 장까지, 메시지 끝) | 녹화 2 「브라우저 · 링…」 | OAP-U-08 · F-OAP-02 | 단위 · feature | ✅ |
 | 방에 이음오피스 문서 카드 · 첨부가 있으면 턴 처음부터 이음오피스 도구를 활성화한다 | ADR 결정 4 | OAP-U-05 · F-OAP-01 | 단위 · feature | ✅ |
 | `browser_task` 설명: 이 대화의 파일을 읽거나 고치는 데 쓰지 않도록 안내한다 | 녹화 2 | OAP-U-04 | 단위 | ✅ |
 | 화면 F-OAP-01(휴대폰 390) · F-OAP-02(PC 1280, 밤 테마 한 장) — 12-08 2/2 통과(17.9초), 사진 `openspec/specs/office-live-edit/e2e/results/oap01-*` · `oap02-*` | 스펙 | F-OAP-01 · 02 | feature | ✅ |
+| 같은 이름의 판이 여럿이면(사람의 파일 · AI의 새 판들) 사람이 지금 열어 둔 판(메시지와 함께 온 열린 문서 카드 `turn.openDoc`)을 연다. 결과에 `card` · `version`(원본 · 새 판 N)을 포함하고, 그래도 어느 판인지 모호하면 각 판의 card id · 원본/새 판 N · 만든 때 · 출처를 적고 요청을 거절한다. 새 판의 이름은 원본과 같게 유지한다 | 12-08 데모 녹화(두 번째 「이대로 반영해 줘」 요청이 거절됨) | OAP-U-09 · OAP-U-10 · F-OAP-03 | 단위 · feature | ✅ |
+| 휴대폰 390: 새 판 띠는 입력 단추 왼쪽 공간에 한 줄로 표시되고, 답 미리 보기 말풍선은 띠 위에 표시된다(밝은 테마 · 밤 테마에서 겹치지 않음) | 12-08 F-OAP-01 사진(띠와 말풍선이 겹침) | F-OAP-03 | feature | ✅ |
+| 화면 F-OAP-01 · 02 · 03 — 12-08 수정 후 3/3 통과(30.2초), 사진 `oap03-*` 추가 · `oap01-*` · `oap02-*` 다시 촬영 | 스펙 | F-OAP-01~03 | feature | ✅ |
 | 이음오피스 PDF 엔진의 편집 기능을 MCP로 제공(편집기 안에서 PDF 고치기) | 사람이 정할 것 | — | — | ✗ |

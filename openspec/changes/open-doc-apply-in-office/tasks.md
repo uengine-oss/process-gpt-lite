@@ -38,3 +38,10 @@
 
 - [ ] 5.1 office-host PDF 엔진 편집을 MCP 도구로 제공할지 결정(후속 — office-host 저장소)
 - [ ] 5.2 실제 휴대폰으로 확인(편집기 시트 · 띠), 운영 deepagents 이미지가 `[InputData]` `images`를 읽는 버전인지 확인
+
+## 6. 함께 수정한 결함(12-08)
+
+- [x] 6.1 같은 이름의 판이 여러 개면 사용자가 열어 둔 판을 연다(`agent.js` `turn.openDoc` · `officeOpen.findRoomFile`). 그래도 모호하면 판 목록(card id · 원본/새 판 N · 만든 시각 · 출처)을 보여 주고 거절한다. 열린 PDF 안내에 열린 판의 card id를 표시한다(`craftLive.newVersionWay`). `namedFiles`에 `card` · `at` · `cards`를 포함한다.
+- [x] 6.2 휴대폰 띠와 답변 말풍선이 겹치지 않게 한다(`OfficeSheet` 띠 높이 → `CraftLiveOverlay` `lift`, 띠는 입력 단추 왼쪽 공간에 배치한다).
+- [x] 6.3 단위 OAP-U-09 · 10, 기대값 BQ-F-06 · agentBrowser, 화면 F-OAP-03(휴대폰 390 밝은 테마 · 밤 테마), F-OAP-02 안내 기대값, OAP · OA 회귀
+- [x] 6.4 스펙 델타(새 요구사항 · F-OAP-02 기대값) · design.md 12-08(결정 8~10) · record.md · e2e/README §140
