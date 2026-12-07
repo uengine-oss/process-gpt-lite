@@ -1819,7 +1819,7 @@ const PHASES = [
   [/hwpx|docx|pptx|xlsx|office|document|render_hwp/i, '문서 만드는 중'], [/panel/i, '패널 만드는 중'],
   [/^send_mail_as_me$/, '보낼 메일 준비하는 중'], [/gmail|mail/i, '메일 확인하는 중'], [/calendar/i, '일정 확인하는 중'], [/youtube/i, '영상 정보 찾는 중'],
   [/slack|notion|github|drive/i, '연결된 서비스 확인하는 중'], [/^browser_task/, '브라우저에서 하는 중'], [/search|web|fetch|browse|tavily/i, '찾아보는 중'],
-  [/^(ls|glob|grep|read_file|read)$/i, '파일 살펴보는 중'], [/^(write_file|edit_file|write|edit)$/i, '파일 쓰는 중'],
+  [/^(ls|glob|grep|read_file|read|chat_file_read)$/i, '파일 살펴보는 중'], [/^(write_file|edit_file|write|edit)$/i, '파일 쓰는 중'],
   [/execute|shell|bash|python|run_code/i, '실행하는 중'], [/^task$|subagent/i, '나눠서 일하는 중'], [/todo/i, '할 일 정리하는 중'],
   [/process|bpmn|instance|workitem/i, '프로세스 확인하는 중'], [/skill/i, '스킬 쓰는 중'],
   // (the agent's own judgment that the person meant a principle — lib/projectPrinciple.js, 2026-12-06)

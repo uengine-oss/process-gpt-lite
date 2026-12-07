@@ -9,11 +9,12 @@
 // card id the note gives, a path) — the person's own uploads, what the agent made, a browser task's download, a teammate's share, a file
 // of the room's folder. Its bytes are read where they are kept (browser.js localCopy: the storage key, the private bucket, the folder as
 // the person) — never by fetching a public address, never through a browser task. What comes back is text:
-//   documents (PDF · Office · 한글 · old Office)  the extracted text (folders/indexer.js extract — the same as drive_read · folder_read)
+//   documents (PDF · Office · 한글 · old Office · .txt · .md · .csv — google.js fileKind's readable kinds)
+//                                                   the extracted text, kind document (folders/indexer.js extract — as drive_read · folder_read)
 //   pictures (png · jpeg · gif · webp)              what the picture shows, written out by the company's model (llm.js chat — it reads
 //                                                   images, as review.js does): text-only, so it works whatever model the agent runs on
 //   recordings · videos                             not read here: the value to give transcribe_audio (its storage address, read there by key)
-//   plain text                                      as it is
+//   other text (no NUL byte in its first 8,000)     as it is, kind text
 // At most READ_LIMITS: a file over `bytes` is not read; a picture over `imageBytes` is not sent to the model. The conversation must be this
 // person's (chatFolders.js caller — X-Conversation-Id, else their one live answer); a routine's run may read its own room's files too.
 import fs from 'node:fs'

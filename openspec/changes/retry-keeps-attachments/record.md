@@ -23,3 +23,8 @@
   - 첫 실행에서 시험 코드의 잘못된 기대값 두 곳을 고쳤다(.txt 는 kind document, 답은 content 에서 읽기) — e2e/README.md §139
   - 데모 장면 retry-keeps-attachments-demo-ko-frame-01~06.webp
 - 녹화에서 확인한 사항(고치지 않음): 이 도구에 단계 이름이 없어 진행 카드와 「어떻게 했나요」에 「작업하는 중」으로 표시된다 · chatFileRead.js 주석은 .txt 를 「그대로」 반환한다고 하지만 실제로는 document 로 읽는다 · 작업 트리의 server/node_modules 에 word-extractor · utif · cfb · @xterm/headless 가 없어 BFF 가 실행되지 않는다(NODE_PATH 로 우회).
+
+## 함께 고친 결함
+
+- 2026-12-08 — chat_file_read 를 부르는 동안 진행 카드와 「어떻게 했나요」에 「작업하는 중」 대신 「파일 살펴보는 중」이 보이게 했다(agent.js 단계 이름, TA-U-12 에 시험 추가). chatFileRead.js 주석도 실제 동작(.txt · .md · .csv 는 kind document)에 맞게 고쳤다. 단위 · 통합 39/39(CR-U 8 · 라우터 9 · CR-I 2 · TA-U 20).
+- 데모 영상(F-cxxDupPEQ)의 나레이션이 「작업하는 중」이라고 말하는 것은 이 수정 전에 녹화했기 때문이다.
