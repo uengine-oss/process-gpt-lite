@@ -4082,21 +4082,23 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 cd server && NODE_PATH=<…> node --test --experimental-test-module-mocks test/chatFileRead.test.js                                     # CR-U-01~08 (모델 · DB 없음)
 cd server && PRO_CONTEXT_ROUTER_URL= node --test test/routerFallback.test.js                                                             # RF-U-08 · 09 (모델 · DB 없음)
 cd server && NODE_PATH=<…> node --test --test-timeout=180000 test/chatFileRead.integration.test.js                                    # CR-I-01~04 (로컬 Supabase — CR-I-04는 DB 없이)
-cd e2e && ~/.claude/tools/lite/reclock.sh run file-read -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/chat-file-read.spec.js   # F-CFR-01 · 02 (자기 스택 8884 · 5284, 가짜 모델 59986 · 가짜 에이전트 59987, 테넌트 chat-file-read-web)
+cd e2e && ~/.claude/tools/lite/reclock.sh run file-read -- env NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/chat-file-read.spec.js   # F-CFR-01 · 02 (자기 스택 8884 · 5284, 가짜 모델 59986 · 가짜 에이전트 59987, 테넌트 chat-file-read-web)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| 실패한 턴의 첨부(그림 · 글)를 다른 대화(새 주제)로 넘어간 재시도에서 이름으로 읽음 — 보관된 사본을 저장 키로 읽고, 사람이 지켜보는 답인지는 묻지 않음 | 운영 기록 12-07 | CR-U-01 · CR-I-01 · F-CFR-01 | 단위 · 통합 · feature | ◐ (통합 · feature는 작성만) |
-| 「[이 방의 최근 결과물]」의 card로 읽음 | 스펙 | CR-U-02 · CR-I-01 | 단위 · 통합 | ✅ / 작성 |
-| 없는 이름은 `found: false`(다시 올려 달라고 요청), 같은 이름이 둘이면 아무것도 읽지 않고 card가 붙은 후보 반환 → card로 하나를 읽음 | 스펙(휴대폰은 그림마다 image.png) | CR-U-03 · CR-I-02 | 단위 · 통합 | ✅ / 작성 |
-| 다른 사람의 대화 id로는 읽지 않음, 루틴 실행은 자기 방의 파일을 읽음(폴더에 넣기는 그대로 거절) | 스펙 | CR-U-04 · CR-I-03 | 단위 · 통합 | ✅ / 작성 |
+| 실패한 턴의 첨부(그림 · 글)를 다른 대화(새 주제)로 넘어간 재시도에서 이름으로 읽음 — 보관된 사본을 저장 키로 읽고, 사람이 지켜보는 답인지는 묻지 않음 | 운영 기록 12-07 | CR-U-01 · CR-I-01 · F-CFR-01 | 단위 · 통합 · feature | ✅ |
+| 「[이 방의 최근 결과물]」의 card로 읽음 | 스펙 | CR-U-02 · CR-I-01 | 단위 · 통합 | ✅ |
+| 없는 이름은 `found: false`(다시 올려 달라고 요청), 같은 이름이 둘이면 아무것도 읽지 않고 card가 붙은 후보 반환 → card로 하나를 읽음 | 스펙(휴대폰은 그림마다 image.png) | CR-U-03 · CR-I-02 | 단위 · 통합 | ✅ |
+| 다른 사람의 대화 id로는 읽지 않음, 루틴 실행은 자기 방의 파일을 읽음(폴더에 넣기는 그대로 거절) | 스펙 | CR-U-04 · CR-I-03 | 단위 · 통합 | ✅ |
 | 녹음은 `transcribe_audio` 값만 반환, 5MB가 넘는 그림은 모델에 보내지 않음, 사본이 없거나 모델이 답하지 않으면 해당 사실을 알림 | 스펙 | CR-U-05 | 단위 | ✅ |
 | 다른 방의 작업 폴더 경로는 이 대화의 파일이 아님 | 스펙 | CR-U-06 | 단위 | ✅ |
-| 파일 위치 규칙: 운영은 `/workspace/uploads/<사람>/` 대신 `chat_file_read`, 로컬은 둘 다 안내, 도구에 연결할 수 없으면 이름을 언급하지 않음 | 운영 기록 12-07 | CR-U-07 · F-CFR-01 | 단위 · feature | ◐ (feature는 작성만) |
+| 파일 위치 규칙: 운영은 `/workspace/uploads/<사람>/` 대신 `chat_file_read`, 로컬은 둘 다 안내, 도구에 연결할 수 없으면 이름을 언급하지 않음 | 운영 기록 12-07 | CR-U-07 · F-CFR-01 | 단위 · feature | ✅ |
 | 도구 목록에 `chat_file_read`(필수 `name`) 포함, 이름 없이 호출하면 `chat_file_bad_call` 반환 | 스펙 | CR-U-08 · CR-I-04 · CF-06 | 단위 · 통합 | ✅ |
 | 라우터가 답하지 못해 바로 넘어간 턴의 대화를 후보로 남김(라우터가 받은 턴 · 후속 대화 · 백그라운드 · 프로젝트는 제외), 기존 행의 제목은 유지 | 운영 기록 12-07 「↳ 새 주제 · logprob 0.89」 | RF-U-08 · RF-U-09 | 단위 | ✅ |
-| 휴대폰 390 · 밤 테마에서도 같은 흐름, 답이 화면 안에 표시되고 가로 넘침 없음 | 스펙 | F-CFR-02 | feature | ◐ (작성만) |
+| 휴대폰 390 · 밤 테마에서도 같은 흐름, 답이 화면 안에 표시되고 가로 넘침 없음 | 스펙 | F-CFR-02 | feature | ✅ |
 | 이번 턴 첨부의 `attachmentHint`도 card로 바꾸기 · 스캔한 PDF를 그림으로 읽기 | design.md 남은 일 | — | — | ✗ |
 
 12-07 실행 결과: 단위 `chatFileRead.test.js` 8/8 · `routerFallback.test.js` 9/9 · `chatFileRead.integration.test.js` CR-I-04 1/1(CR-I-01~03은 로컬 Supabase가 꺼져 있어 건너뜀). 관련 회귀 단위 시험 39개 파일 571건 중 실패한 6건(`browser-restart` BR-I-01~04 — 로컬 DB 필요, `process-run-fixes` 「에이전트 연결 …」 — `res.text is not a function`)은 변경 전 main에서도 동일하게 실패한다. F-CFR-01 · 02와 CR-I-01~03은 로컬 Supabase(Docker)를 켠 뒤 실행해야 한다.
+
+12-08 실행 결과(로컬 Supabase 켬): 단위 · 통합 `chatFileRead.test.js` · `routerFallback.test.js` · `chatFileRead.integration.test.js` · `chatFolders.integration.test.js` 26/26(CR-I-01~03 포함), 화면 F-CFR-01 · 02 2/2 — 출력 `openspec/specs/chat-file-read/e2e/results/units-1208.txt` · `f-cfr-1208.txt`, 사진 `f-cfr-01-retry-reads-light.png` · `f-cfr-02-retry-reads-phone-dark.png`. 처음 실행에서 시험 코드의 기대 두 곳을 고쳤다: `.txt` 첨부는 읽을 수 있는 문서(`google.js` `fileKind`, `drive_read`와 같음)라 `kind`가 `text`가 아니라 `document`로 온다(F-CFR-01 · CR-I-01), F-CFR-01의 `lastAgent`는 행을 돌려주므로 답 내용은 `.content`에서 읽는다. 이 작업 트리는 공용 `server/node_modules`에 `word-extractor` · `utif` · `cfb` · `@xterm/headless`가 없어 BFF가 뜨지 않는다 — 따로 설치한 폴더를 `NODE_PATH`로 준다(위 명령의 `NODE_PATH=<…>`).

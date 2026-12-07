@@ -63,7 +63,8 @@ test('CR-I-01 · 02 · 03 앞 턴의 첨부를 같은 방의 다른 대화에서
   const looked = []
   const deps = { look: async (buf, type) => { looked.push({ type, n: buf.length }); return '| 등급 | 일 단가 |\n|---|---|\n| 특급 | 000,000 |' } }
   const r = await CR.readChatFile(me, { name: '단가 메모.txt' }, { conv: topic }, deps)
-  assert.equal(r.kind, 'text')
+  // (a .txt is one of the readable documents — google.js fileKind, as drive_read — so its text comes back through the document reader)
+  assert.equal(r.kind, 'document')
   assert.match(r.text, /IT 컨설턴트 특급/)
   const byCard = await CR.readChatFile(me, { name: String(memoCard.id) }, { conv: topic }, deps)
   assert.equal(byCard.name, '단가 메모.txt')

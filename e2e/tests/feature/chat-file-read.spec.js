@@ -180,7 +180,7 @@ async function retryTurn(browser, opts, theme) {
   expect(done, `the retry read the files: ${JSON.stringify(agent.results.slice(r0)).slice(0, 600)}`).toBeTruthy()
   const answer = p.locator('.row.r-agent.k-text').last()
   await expect(answer).toContainText('IT 컨설턴트 특급', { timeout: 20_000 })
-  return { p, answer, content: done, body: agent.bodies.slice(n).at(-1), results: agent.results.slice(r0), looks: looked.slice(l0) }
+  return { p, answer, content: done.content, body: agent.bodies.slice(n).at(-1), results: agent.results.slice(r0), looks: looked.slice(l0) }
 }
 
 test('F-CFR-01 PC: 실패한 턴의 첨부를, 다른 대화로 간 재시도가 chat_file_read 로 읽어 답한다 — 다시 올려 달라고 하지 않는다', async ({ browser }) => {
@@ -193,7 +193,8 @@ test('F-CFR-01 PC: 실패한 턴의 첨부를, 다른 대화로 간 재시도가
   expect(msg).toContain('chat_file_read')
   // the tool read both, by name, in the conversation the retry went to: the memo as text, the picture through the model (its bytes)
   const [memo, table] = results.map((r) => JSON.parse(r.text))
-  expect(memo).toMatchObject({ name: '단가 메모.txt', kind: 'text', from: 'chat' })
+  // (a .txt is one of the readable documents — google.js fileKind, as drive_read — so its text comes back through the document reader)
+  expect(memo).toMatchObject({ name: '단가 메모.txt', kind: 'document', from: 'chat' })
   expect(memo.text).toContain('IT 컨설턴트 특급')
   expect(table).toMatchObject({ name: '단가표.png', kind: 'image', from: 'chat', read_by: 'model' })
   expect(table.text).toContain('| 특급 | 000,000 |')
