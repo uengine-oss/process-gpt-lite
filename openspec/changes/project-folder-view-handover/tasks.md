@@ -13,6 +13,6 @@
 - [x] 2.4 화면: 요청 창 보내기를 켠 채 범위 밖 목록 안내 · 검토 창 「병합」 비활성 + 「범위 밖까지 병합…」 → 확인 상자(경로 전부 · 취소) → 「범위 밖까지 병합」 · 방 요청 카드에 「맡은 폴더 「<경로>/」 밖 변경 N개」(`src/components/ForkReviewSheet.vue` · `Message.vue` · `ForkBar.vue`)
 - [x] 2.5 단위 F-PFH-04 · F-PFH-08, 통합 I05 · I11 · I13, 기존 I01~I12 · F-PF 통합 회귀(`server/test/projectHandovers*.test.js` · `projectForks.integration.test.js`)
 - [x] 2.6 Playwright F-PFH-E03(보내기 켜짐) · E11(PC 1280) · E12(휴대폰 390 밤), 기존 E01~E10 회귀(`e2e/tests/feature/project-folder-handover.spec.js`)
-- [x] 2.7 스펙 델타(project-room 「맡은 폴더 밖의 변경은 기본으로 병합하지 않고, 병합하는 사람이 고르면 함께 병합한다」 · F-PFH-30~33 · 사건 · 지도 원천 문장) · design 「2026-12-08」 절(바뀐 Q2 · 그림) · e2e/README §139 · record.md
+- [x] 2.7 스펙 델타(project-room 「맡은 폴더 밖의 변경은 기본으로 병합하지 않고, 병합하는 사람이 고르면 함께 병합한다」 · F-PFH-30~33 · 사건 · 지도 원천 문장) · design 「2026-12-08」 절(바뀐 Q2 · 그림) · e2e/README §140 · record.md
 - [ ] 2.8 데모 · 구현 설명 영상에 「범위 밖까지 병합」 장면을 더해 다시 만들기 · 유튜브 일부 공개 · record.md 「영상」
 - [ ] 2.9 (후보 — 이번에 넣지 않음) 「범위 안만 병합(범위 밖 제외)」

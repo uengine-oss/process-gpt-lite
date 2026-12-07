@@ -986,6 +986,7 @@ cd e2e && PGPT_URL=http://localhost:5283 API_URL=http://127.0.0.1:8883 RT_WORKER
 | 휴대폰 390px 밝게 · 어둡게: 클립 · 보내기 · 마이크 · 「듣는 중…」 · 에이전트 칩이 겹치지 않고 화면 안, 긴 오류 문구는 따로 한 줄 | — | F-VD-06 | feature | ✅ |
 | 받아쓰기는 보내지 않음(켜기 · 쉼 · 끄기 · 길게 누르기 · 오류를 거쳐도 보낸 요청 0) | 사용자 11-24 | F-VD-01~07 · DV-U-10 | feature · 단위 | ✅ |
 | 오류: 마이크 권한은 끄고 까닭을 보여 줌, `aborted` · `no-speech` 는 이어 들음, 데스크톱 앱은 브라우저 인식기 대신 서버 받아쓰기(53절), 음성 인식도 마이크 API 도 없는 브라우저는 예전 안내 | — · 사용자 11-25 | F-VD-07 · DV-U-09 | feature · 단위 | ✅ |
+| 한 번 말한 말은 한 번만: 안드로이드 Chrome이 이어지는 말을 확정 결과(신뢰도 0)로 하나씩 더 넘겨도 겹치지 않음(139절) | 사용자 12-07 | F-VD-09 · DV-U-15~17 | feature · 단위 | ✅ |
 | 실제 Chrome 음성 인식 · 실제 데스크톱 앱(Electron)에서의 받아쓰기 | — | — (가짜 인식기로만, 데스크톱은 `pgl-desktop` 를 붙여 흉내) | — | ◐ |
 
 ### 43. 서버 브라우저가 멈춘 것처럼 보이지 않는다 — 걸음마다 한도 · 「기다리는 중 …」 · 다시 시도 · 그만두기 (스펙 `browser-handoff` 「걸음마다 한도가 있고, 멈춘 것처럼 보이지 않는다」)
@@ -4074,7 +4075,28 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 
 12-07 실행 결과(독립 검토 반영 후): 단위 `projectMining.test.js` 41/41(MN-U-39~41) · 통합 PFM-I-01~06 6/6 · 기존 `projectMining.integration` 15/15 · `projectForks.integration` 16/16 · `ontology-editmap` 16/16. Playwright `project-process-preview.spec.js` F-PFV-01~03 3/3(화면 `openspec/specs/project-room/e2e/results/f-pfv-*.png`). 관련 화면 시험 `project-fork-thread` 5/5 · `project-mining` 2/2 · `process-formal` 19/19 — `process-formal`의 F-PO-32는 데스크톱 실행기가 공용 설치에 없는 `js-yaml`을 찾다가 멈춰(`Cannot find module 'js-yaml'`, 환경 문제) 이번에는 제외하고 실행했다. 검토 반영 전에는 `template-mark` 3/3 · `project-milestones` 10/10 · `project-members` 9/9. 서버 전체 회귀 342개 파일 3161/3173 — 실패한 9개 파일(`agentTurn.integration` · `folderFindOpen` · `legacyOffice` · `mailAttachments.integration` · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` · `review` · `scheduleTenant.integration`)은 기준 회귀와 같고, `browser-parallel-tabs`의 3개는 회귀가 다른 작업(영상 렌더링)과 겹치는 동안 시간 판정이 어긋난 것으로, 별도로 다시 실행하면 17/17이다.
 
-### 139. 산출물을 폴더로 보고 하위 폴더를 맡기기 — 폴더로 들어가고 · 폴더 하나를 참여자에게 맡기고 · 받은 사람은 프로젝트 전체를 참고로 읽으며 그 폴더만 고쳐 돌려준다. 범위 밖 변경은 기본으로 병합하지 않고, 병합하는 사람이 고르면 함께 병합한다 (스펙 `chat-artifacts` 「프로젝트의 산출물은 폴더로 본다」 · 「맡은 하위 방의 산출물은 맡은 폴더에서 열린다」, `project-room` 「프로젝트 폴더 안의 폴더 하나를 참여자에게 맡긴다」 · 「맡은 작업본에서는 프로젝트 전체를 읽고 맡은 폴더만 담는다」 · 「맡은 폴더 밖의 변경은 기본으로 병합하지 않고, 병합하는 사람이 고르면 함께 병합한다」 · 「맡기기의 단계와 사건이 프로젝트 안에 남는다」, 변경 `openspec/changes/project-folder-view-handover`(ADR `design.md`), 결정 D-1207-25 · 12-08 피드백(design 「2026-12-08」), SQL `server/sql/079_project_handovers.sql`)
+### 139. 안드로이드 Chrome 받아쓰기 — 같은 말이 겹쳐 들어가지 않는다 (스펙 `speech-to-text` 「채팅 입력창의 받아쓰기는 한 번 말한 말을 한 번만 넣는다」, 변경 `openspec/changes/dictation-no-repeat`(ADR `design.md`))
+
+근거: 2026-12-07 휴대폰(안드로이드 태블릿 Chrome) 녹화 「지금 글들이 막 중복해서 막 들어가지」. 예전 안드로이드 Chrome(연속 모드, Chromium becd144e 이전)은 말이 이어지는 동안 그 말의 앞부분 전체를 담은 결과를 신뢰도 0인 확정 결과로 하나씩 더 넘긴다. 입력창은 그 결과를 모두 이어 붙였다. 가짜 인식기(`__sr.android`)로 녹화 끝에 보낸 메시지에서 읽은 결과 15개를 같은 순서로 입력한다. 모델 · 마이크는 쓰지 않는다. 화면 캡처는 `e2e/reports/voice-dictation/vd09-android-once.png` · `vd09-android-tablet-dark.png`(`RT_SHOTS`로 변경 가능). 12-08부터 같은 순서를 안드로이드 태블릿처럼 데스크톱 사이트(1280, 밤 테마)에서도 한 번 더 입력한다.
+
+```bash
+cd server && node --test test/dictation.test.js                                                     # DV-U-01~17 (모델 · DB 없음, 이번에 DV-U-15~17)
+cd e2e && npx playwright test --project=feature tests/feature/voice-dictation.spec.js -g F-VD-09     # 휴대폰 390 · 태블릿 1280 밤, 가짜 인식기
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 이어지는 말은 중복 없이 늘어나고, 다음 말은 그 뒤에 한 번만 추가(녹화 순서 그대로), 보내면 해당 글이 그대로 전송됨 | 사용자 12-07 | F-VD-09 · DV-U-15 | feature · 단위 | ✅ |
+| 쉼(세션 끝) 뒤 새 세션에서도 이미 넣은 말을 다시 붙이지 않음, 끝난 세션의 늦은 결과는 무시, 끈 뒤에 온 마지막 말도 한 번 | 사용자 12-07 | F-VD-09 · DV-U-15 | feature · 단위 | ✅ |
+| 듣는 동안 입력한 글은 남고 이어지던 말은 새로 들린 부분만 추가, 앞선 말 일부로 시작하는 새 말은 따로 | — | DV-U-16 | 단위 | ✅ |
+| 데스크톱 Chrome · 수정된 버전 이후의 안드로이드 Chrome · 서버 받아쓰기는 그대로(신뢰도 있는 확정 결과는 앞선 말로 시작해도 따로 붙음) | 회귀 방지 | DV-U-17 · DV-U-03~14 · F-VD-01~08 | 단위 · feature | ✅ |
+| 실제 안드로이드 기기(예전 Chrome · 수정된 Chrome)에서의 받아쓰기 | — | — (가짜 인식기로만) | — | ◐ |
+
+12-07 실행 결과: 단위 `dictation.test.js` 17/17(고치기 전 코드에서는 DV-U-15 · 16이 녹화와 같은 글로 실패). F-VD-09는 이 PC에 개발 DB가 없어(Docker 꺼짐) 목록 확인(9개)까지만 했다. 같은 모듈을 실제 Chromium의 `<textarea>`에 연결해 녹화 순서 · 다시 시작 · 키보드 입력을 따로 확인했다.
+
+12-08 실행 결과(이 작업 트리의 BFF :9101 + 빌드본 :5501, 개발 DB): F-VD-01~09 9/9(F-VD-09는 휴대폰 390 · 태블릿 1280 밤). base(4aac5120)의 `src/useDictation.js`로 빌드한 화면에서 F-VD-09를 실행하면 4번째 결과에서 「이응 이응 이응 오피스를 이응 오피스를 열어서」로 실패한다. 증거: `openspec/specs/speech-to-text/e2e/results/f-vd-09-*.png` · `f-vd-1208-dictation-no-repeat.txt`, 데모 영상 · 구현 설명 영상은 변경 `record.md`의 「영상」 절.
+
+### 140. 산출물을 폴더로 보고 하위 폴더를 맡기기 — 폴더로 들어가고 · 폴더 하나를 참여자에게 맡기고 · 받은 사람은 프로젝트 전체를 참고로 읽으며 그 폴더만 고쳐 돌려준다. 범위 밖 변경은 기본으로 병합하지 않고, 병합하는 사람이 고르면 함께 병합한다 (스펙 `chat-artifacts` 「프로젝트의 산출물은 폴더로 본다」 · 「맡은 하위 방의 산출물은 맡은 폴더에서 열린다」, `project-room` 「프로젝트 폴더 안의 폴더 하나를 참여자에게 맡긴다」 · 「맡은 작업본에서는 프로젝트 전체를 읽고 맡은 폴더만 담는다」 · 「맡은 폴더 밖의 변경은 기본으로 병합하지 않고, 병합하는 사람이 고르면 함께 병합한다」 · 「맡기기의 단계와 사건이 프로젝트 안에 남는다」, 변경 `openspec/changes/project-folder-view-handover`(ADR `design.md`), 결정 D-1207-25 · 12-08 피드백(design 「2026-12-08」), SQL `server/sql/079_project_handovers.sql`)
 
 사용자(12-07 휴대폰 녹화): 「이 뷰를 폴더 뷰로 볼 수 있는 게 있으면 좋을 것 같기도 하고 … 그냥 폴더처럼 떼 있었다면 그걸 눌러서 드릴다운 하면 되거나 그 폴더 자체를 내가 이렇게 위임을 할 수 있어야겠지 이렇게 팀원에게」. 피드백(12-07): 「에이전트에 해당 폴더만 제공되면 스킬이라던가, 참고문서들이 누락된다」. 수정 전에는 프로젝트 산출물이 최근 순 목록으로만 보였고, 작업을 나누는 방법은 프로젝트 전체를 포크하는 것뿐이었다. 이제 산출물은 처음부터 폴더(경로 막대 · 폴더 타일 · 파일)로 보이고, 폴더 메뉴의 「이 폴더 맡기기」로 참여자에게 폴더 하나를 맡긴다. 받으면 그 폴더를 맡은 작업본과 하위 방이 생긴다. 하위 방의 턴에서는 프로젝트 전체를 꺼내 읽고, 맡은 폴더 안의 변경만 담는다. 웹 작업실 · PC에서 범위 밖을 고친 작업본은 병합 요청 · 병합을 409로 거절하고, 만든 사람이 「범위 밖 변경 되돌리기」로 해결한다. 피드백(12-08): 「범위밖의 수정도 원하는 경우 병합할 수 있어야」 — 이제 병합 요청은 범위 밖 목록을 붙여 받고, 기본 병합은 그대로 거절하며, 주인이 「범위 밖까지 병합…」을 고르고 확인 상자에서 경로를 본 뒤 한 번 더 누르면 함께 병합한다(`includeOutOfScope: true`, 주인이 아니면 403, 폴더 속성 파일은 409 `scope_never`). 모델은 호출하지 않는다(가짜 에이전트 · 가짜 LLM).
 
