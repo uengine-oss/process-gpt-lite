@@ -5,12 +5,16 @@
 //   F-PFH-52 받자마자 보이는 파일 — 맡은 하위 방: 맡은 폴더 안의 프로젝트 산출물 + 하위 방의 것(같은 경로는 하위 방 것)
 //   F-PFH-10 · 13 맡긴 표시 · 「이 폴더 맡기기」가 보이는 곳 — 주인, 또는 맡은 폴더 안
 //   F-PFH-30 하위 방 막대 — 범위 밖 변경이 있으면 「범위 밖 변경 되돌리기」가 먼저(만든 사람)
+//   F-PFH-53 폴더를 끌어다 멘션해서 맡긴다 — 끌기 항목(src/fileDrag.js pfolder) · 칩으로만 읽는 보내기(folderSend) · 사람 없으면 폴더의 파일로 AI에게
+//   F-PFH-55 사람을 끌어다 놓아 폴더와 함께 맡긴다 — 사람 끌기 항목(src/fileDrag.js person) · 파일이면 그 파일이 든 폴더(fileFolder) · 맡길 수 없는 까닭(handBlock)
+//            · 폴더 링크의 건너뛰기는 그 방에서 잠깐만(freshJump)
 // Run: node --test test/folderView.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as F from '../../src/folderView.js'
 import { forkActions } from '../../src/projectForks.js'
 import { artifactItems } from '../../src/artifactScope.js'
+import * as D from '../../src/fileDrag.js'
 
 const card = (id, path, at = '2026-12-07T09:00:00Z', extra = {}) => ({ msg: { id, kind: 'file', created_at: at, content: { name: path.split('/').pop(), projectFile: { path }, ...extra } } })
 
@@ -114,4 +118,88 @@ test('F-PFH-30 하위 방 막대 — 범위 밖 변경이 있으면 되돌리기
   assert.deepEqual(keys({ ...base, outside: 2, status: 'requested' }, 'owner'), ['review*'])
   // (no folder: as before)
   assert.deepEqual(keys({ ...base, scope: undefined, outside: undefined }, 'mem'), ['pull', 'request*'])
+})
+
+test('F-PFH-53 폴더를 끌어다 멘션해서 맡긴다 — 끌기 항목과 칩으로만 읽는 보내기', () => {
+  const pid = '11111111-2222-3333-4444-555555555555'
+  // the drag's item: the project and the folder, nothing else (a hand-made payload with .. or no project is not one)
+  assert.deepEqual(D.projectFolderItem(pid, '교육자료/starter/'), { src: 'pfolder', thread: pid, path: '교육자료/starter', name: 'starter' })
+  assert.equal(D.validFolderItem({ src: 'pfolder', thread: pid, path: '교육자료/../비밀' }), null)
+  assert.equal(D.validFolderItem({ src: 'pfolder', thread: 'not-a-project', path: 'a' }), null)
+  assert.equal(D.validFolderItem({ src: 'folder', thread: pid, path: 'a' }), null)
+  assert.equal(D.validFolderItem({ src: 'pfolder', thread: pid, path: '' }), null)
+  // only the chat composer takes it: its own type, not the files' (a messenger conversation · a folder never see it)
+  assert.equal(D.folderDrag([D.PFOLDER_TYPE]), true)
+  assert.equal(D.dragKind([D.PFOLDER_TYPE]), null)
+  assert.equal(D.folderOf({ dataTransfer: { getData: (t) => (t === D.PFOLDER_TYPE ? JSON.stringify({ src: 'pfolder', thread: pid, path: '교육자료/starter' }) : '') } }).path, '교육자료/starter')
+  assert.equal(D.folderOf({ dataTransfer: { getData: () => 'not json' } }), null)
+  const it = D.projectFolderItem(pid, '교육자료/starter')
+  assert.equal(D.zoneWords('chat', [it]), '놓고 @로 사람을 고르면 이 폴더를 맡겨요')
+
+  const items = [card('a', '교육자료/starter/README.md', '2026-12-07T09:00:00Z'), card('b', '교육자료/starter/src/Main.java', '2026-12-07T10:00:00Z'), card('c', '교육자료/docs/목차.md'), card('d', '견적서.md')]
+  const folder = { thread: pid, path: '교육자료/starter' }
+  // a person chipped by @ → 「이 폴더 맡기기」 filled in: the first person, the words as what is asked (cut to 200) — never read from the words
+  const person = F.folderSend({ folder, chips: [{ type: 'user', id: 'u-taeo', label: '문태오' }, { type: 'user', id: 'u-harang', label: '윤하람' }], text: '  견적 근거를 이번 주에 채워 주세요  ', items })
+  assert.deepEqual(person, { handover: { threadId: pid, path: '교육자료/starter', to: 'u-taeo', note: '견적 근거를 이번 주에 채워 주세요' } })
+  assert.equal(F.folderSend({ folder, chips: [{ type: 'user', id: 'u1' }], text: 'x'.repeat(300), items }).handover.note.length, F.NOTE_MAX)
+  // the words alone say nothing: 「@문태오」 typed, no chip → the AI is asked
+  assert.ok(F.folderSend({ folder, chips: [], text: '@문태오 이거 맡아 줘', items }).ask)
+  // only a role → the same sheet, the person picked there
+  assert.equal(F.folderSend({ folder, chips: [{ type: 'role', role: '강사' }], text: '', items }).handover.to, null)
+  // nobody → the folder's files, all the way down, newest first (one per path), as what the AI reads
+  assert.deepEqual(F.folderSend({ folder, chips: [], text: '정리해 줘', items }).ask.map((m) => m.id), ['b', 'a'])
+  assert.deepEqual(F.filesUnder(items, '교육자료', 2).map((m) => m.id), ['b', 'a'])
+  assert.deepEqual(F.filesUnder(items, '없는/폴더'), [])
+  assert.equal(F.folderSend({ folder: null, chips: [], items }), null)
+})
+
+test('F-PFH-55 사람을 끌어다 놓아 폴더와 함께 맡긴다 — 사람 끌기 항목 · 파일이면 그 파일이 든 폴더 · 맡길 수 없는 까닭', () => {
+  const pid = '11111111-2222-3333-4444-555555555555'
+  const uid = 'aaaaaaaa-0000-0000-0000-000000000002'
+  // the drag's item: who and which project — nothing hand-made (no id, a bad id, no name, another kind)
+  assert.deepEqual(D.validPersonItem({ src: 'person', id: uid, name: '윤하람', thread: pid }), { src: 'person', id: uid, name: '윤하람', thread: pid })
+  assert.equal(D.validPersonItem({ src: 'person', id: 'x', name: '윤하람' }), null)
+  assert.equal(D.validPersonItem({ src: 'person', id: uid, name: '  ' }), null)
+  assert.equal(D.validPersonItem({ src: 'pfolder', id: uid, name: '윤하람' }), null)
+  assert.deepEqual(D.validPersonItem({ src: 'person', id: uid, name: '윤하람', thread: 'nope' }), { src: 'person', id: uid, name: '윤하람' })
+  // only the chat composer takes it: its own type — not the files' (a messenger conversation · a folder never see it)
+  assert.equal(D.personDrag([D.PERSON_TYPE]), true)
+  assert.equal(D.dragKind([D.PERSON_TYPE]), null)
+  assert.equal(D.folderDrag([D.PERSON_TYPE]), false)
+  assert.equal(D.personOf({ dataTransfer: { getData: (t) => (t === D.PERSON_TYPE ? JSON.stringify({ src: 'person', id: uid, name: '윤하람', thread: pid }) : '') } }).id, uid)
+  assert.equal(D.personOf({ dataTransfer: { getData: () => '{' } }), null)
+  assert.equal(D.zoneWords('chat', [{ src: 'person', id: uid, name: '윤하람' }]), '놓으면 @윤하람 — 폴더와 함께 보내면 맡겨요')
+  assert.equal(D.zoneWords('folder', [{ src: 'person', id: uid, name: '윤하람' }]), '사람은 대화 입력창에 놓아요')
+
+  // a person with a file of the project chipped: the folder the file is in — a file at the top has none (the top is the project)
+  const items = [card('a', '교육자료/docs/목차.md'), card('b', '견적서.md'), card('c', '교육자료/starter/src/Main.java')]
+  assert.deepEqual(F.fileFolder(items, ['a']), { path: '교육자료/docs', file: '목차.md' })
+  assert.deepEqual(F.fileFolder(items, ['c']), { path: '교육자료/starter/src', file: 'Main.java' })
+  assert.equal(F.fileFolder(items, ['b']), null)
+  assert.deepEqual(F.fileFolder(items, ['b', 'a']), { path: '교육자료/docs', file: '목차.md' }, '맨 위 파일 다음의 폴더 안 파일')
+  assert.equal(F.fileFolder(items, ['zzz']), null, '이 방이 보여 주지 않는 카드는 이 프로젝트의 것이 아니다')
+  assert.equal(F.fileFolder(items, []), null)
+  // …and then the same as a folder: a person chipped hands it, with the words as what is asked
+  const ff = F.fileFolder(items, ['a'])
+  assert.deepEqual(F.folderSend({ folder: { thread: pid, path: ff.path }, chips: [{ type: 'user', id: uid, label: '윤하람' }], text: ' 목차 손봐 주세요 ', items }).handover,
+    { threadId: pid, path: '교육자료/docs', to: uid, note: '목차 손봐 주세요' })
+
+  // why this person cannot hand it, as the room's list says (the server decides again)
+  const owner = { hand: true, owner: true, holds: [] }
+  const holder = { hand: true, owner: false, holds: ['교육자료/starter'] }
+  const member = { hand: true, owner: false, holds: [] }
+  const open = [{ path: '교육자료/docs', open: true }]
+  assert.equal(F.handBlock(owner, [], '교육자료/docs'), null)
+  assert.equal(F.handBlock(owner, open, '교육자료/docs'), 'taken')
+  assert.equal(F.handBlock(holder, [], '교육자료/starter/src'), null)
+  assert.equal(F.handBlock(holder, [], '교육자료/docs'), 'owner_or_holder')
+  assert.equal(F.handBlock(member, [], '교육자료/docs'), 'owner_or_holder')
+  assert.equal(F.handBlock(null, [], '교육자료/docs'), null, '목록이 아직 없으면 서버가 정한다')
+
+  // a folder link's jump: the room on screen, and only for a while
+  const j = { threadId: pid, path: '교육자료/docs', at: 1_000_000 }
+  assert.equal(F.freshJump(j, pid, 1_000_000 + 1000), true)
+  assert.equal(F.freshJump(j, pid, 1_000_000 + F.JUMP_MS + 1), false)
+  assert.equal(F.freshJump(j, 'another', 1_000_000), false)
+  assert.equal(F.freshJump(null, pid), false)
 })

@@ -9,6 +9,16 @@
 //             되돌리기 → 되돌린 뒤 병합 요청
 //   F-PFH-E04 휴대폰 390 밤: 한서윤이 요청 카드의 「검토」 → 「병합」 → 프로젝트 폴더엔 맡은 폴더의 변경만 · 맡김 표시가 사라진다
 //   F-PFH-E05 넓은 PC 1680: 오른쪽 목록도 폴더로 · 「최근 순으로 보기」는 다시 열어도 그대로 · 「폴더로 보기」로 돌아온다
+//   F-PFH-E06 PC 1280 밤: 「교육자료/docs」 폴더 타일을 끌어 입력창에 놓으면 폴더 칩 → @윤하람 · 부탁 한 줄 → 보내면 「이 폴더 맡기기」가 윤하람 ·
+//             그 말로 채워져 열린다(닫으면 입력창은 그대로) → 맡기기 한 번 → 방 카드 · 타일에 「윤하람 · 맡김」, 팀원 멘션은 가지 않는다
+//   F-PFH-E07 PC 1280: 폴더 메뉴의 「팀원에게 공유」 → 문태오에게 폴더 링크 → 문태오의 메신저에 「폴더 링크」 카드 → 누르면 그 프로젝트가
+//             그 폴더에서 열린다
+//   F-PFH-E08 PC 1280: 파일 칩(「교육자료/starter/실습안내.md」) + 「사람」에서 윤하람을 끌어다 놓기 → 보내면 그 파일이 든 「교육자료/starter」를 맡기는
+//             창이 윤하람으로 채워져 열린다(「끌어 온 파일이 든 폴더」) · 맨 위 파일(견적서.md)은 맡길 폴더가 없어 전처럼 사람에게 가는 말
+//   F-PFH-E09 PC 1280 밤: 「사람」은 한 줄에 한 사람(얼굴 · 이름 · 주인/참여/수락 전) → 「교육자료/starter」 폴더 칩 + 문태오를 끌어다 놓기 → 채워진
+//             「이 폴더 맡기기」 한 번 → 방 카드 · 타일에 「문태오 · 맡김」 · 수락 전인 서미나에게는 맡기지 못한다(시트가 까닭을 말함) · 이미 맡겨진
+//             「교육자료/docs」는 칩이 까닭을 말하고 보내지 않는다
+//   F-PFH-E10 휴대폰 390(밝은 · 어두운): 「사람」 줄이 화면 안 · 길게 누르면 사람 메뉴 → 「언급하기」 → 상자가 닫히고 입력창에 @윤하람 칩
 // 자기 스택(lib/localStack.js: 회사 project-folder-ui 의 BFF + Vite — 8790~8799 · 5190~5199 의 빈 곳)을 띄우고 지운다. 가짜 모델 · 가짜 deepagents 는
 // 이 파일이 빈 포트에 띄운다(project-fork-thread.spec.js 와 같은 방법). 사람 · 회사는 지어낸 것이다(한서윤 · 문태오 · 윤하람, 가람컨설팅).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-folder-handover.spec.js
@@ -109,7 +119,7 @@ async function runAgent(body, res) {
 let servers = []
 const listen = (srv) => new Promise((ok, no) => srv.once('error', no).listen(0, '127.0.0.1', () => { servers.push(srv); ok(srv.address().port) }))
 const bodyOf = (req) => new Promise((ok) => { let raw = ''; req.on('data', (c) => { raw += c }); req.on('end', () => { try { ok(JSON.parse(raw)) } catch { ok({}) } }) })
-let S, SEO, TAEO, HARAM, PRJ, REPO_DIR
+let S, SEO, TAEO, HARAM, MINA, PRJ, REPO_DIR
 const enc = encodeURIComponent
 async function call(who, method, p, body) {
   const r = await fetch(`http://127.0.0.1:${S.apiPort}/api${p}`, { method, headers: { Authorization: `Bearer ${who.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
@@ -171,7 +181,7 @@ test.afterAll(async () => {
   const keys = (await S.q(`select name from storage.objects where bucket_id='files' and starts_with(name, $1)`, [`skills/${TENANT}/`]).catch(() => [])).map((r) => r.name)
   if (keys.length) { admin ||= (await import(path.join(REPO, 'server/lib/supa.js'))).admin; await admin.storage.from('files').remove(keys).catch(() => {}) }
   fs.rmSync(WORKSPACE, { recursive: true, force: true })
-  for (const p of [SEO, TAEO, HARAM].filter(Boolean)) {
+  for (const p of [SEO, TAEO, HARAM, MINA].filter(Boolean)) {
     await S.q('delete from pro_threads where user_id=$1', [p.id]).catch(() => {})
     await S.q(`delete from context_threads where tenant_id=$1 and (user_id=$2 or user_id like $3)`, [TENANT, p.id, `${p.id}/project/%`]).catch(() => {})
     await S.q('delete from pro_profile where user_id=$1', [p.id]).catch(() => {})
@@ -215,6 +225,7 @@ const inFlow = async (box) => {
 }
 // the pile's folder view, opened (again) if it closed, at a folder of the top (it opens at the top)
 async function pileAt(p, folder = '') {
+  await calm(p)
   const box = p.locator('[data-test="pile-box"]')
   if (!(await box.isVisible())) await p.locator('[data-test="pile"]').click({ force: true })
   const view = box.locator('[data-test="folder-view"]')
@@ -424,3 +435,281 @@ test('F-PFH-E05 넓은 PC: 오른쪽 목록도 폴더 · 최근 순으로 바꾸
   expect(p.errors).toEqual([])
   await p.context().close()
 })
+
+// a drag with the mouse, as a person does it: pressed on the tile, moved a little (the drag starts — the open box's veil lets the drop
+// through), then over the target and let go (a locator's dragTo looks at the target before the drag has started: the veil was there)
+async function dragOnto(p, from, to) {
+  // (where the tile is once the box has settled — a folder just opened slides its tiles in)
+  await from.scrollIntoViewIfNeeded()
+  await calm(p)
+  const a = await from.boundingBox()
+  const b = await to.boundingBox()
+  await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await p.mouse.down()
+  await p.mouse.move(a.x + a.width / 2 + 14, a.y + a.height / 2 + 8, { steps: 4 })
+  await p.mouse.move(b.x + b.width / 3, b.y + b.height / 2, { steps: 14 })
+  await p.mouse.up()
+}
+
+test('F-PFH-E06 PC 밤: 폴더를 끌어다 입력창에 놓고 @윤하람 — 채워진 「이 폴더 맡기기」를 한 번 눌러 맡긴다', async ({ browser }) => {
+  const p = await open(browser, SEO, DESK, { theme: 'dark', view: 'folders' })
+  await p.goto(`/projects/${PRJ.id}`)
+  const view = await pileAt(p, '교육자료')
+  const box = p.locator('[data-test="chat-composer"]').last()
+  // the folder's tile, dragged (a computer) onto the composer: a folder chip — 「@로 사람을 고르면 맡겨요」
+  await dragOnto(p, tile(view, '교육자료/docs').locator('.cell'), box.locator('textarea'))
+  const chip = p.locator('[data-test="chat-ref-chip"][data-kind="folder"]')
+  await expect(chip).toHaveAttribute('data-file', '교육자료/docs')
+  await expect(chip.locator('[data-test="chat-folder-hint"]')).toHaveText('@로 사람을 고르면 맡겨요')
+  // @윤 → the list → 윤하람: a person chip (the mention is the chip, not the words)
+  const input = composer(p)
+  await input.click()
+  await input.pressSequentially('@윤')
+  await p.locator(`[data-test="mention-option"][data-user="${HARAM.id}"]`).first().click()
+  await expect(p.locator('[data-test="composer-people-hint"]')).toContainText('docs/')
+  await expect(chip.locator('[data-test="chat-folder-hint"]')).toHaveText('보내면 윤하람님에게 맡겨요')
+  await input.pressSequentially('목차에 3장 실습 정리를 더해 주세요')
+  await shot(p, 'f-pfh-e06-chip-dark-1280')
+  await input.press('Enter')
+  // 「이 폴더 맡기기」, filled in: 윤하람 picked, the words as what is asked
+  const sheet = p.locator('[data-test="handover-sheet"]')
+  await expect(sheet).toHaveAttribute('data-path', '교육자료/docs')
+  await expect(sheet.locator(`[data-test="handover-person"][data-user="${HARAM.id}"]`)).toHaveAttribute('aria-checked', 'true')
+  await expect(sheet.locator('[data-test="handover-note"]')).toHaveValue('목차에 3장 실습 정리를 더해 주세요')
+  await shot(p, 'f-pfh-e06-sheet-dark-1280')
+  // closed: nothing sent, the composer as it was
+  await sheet.locator('[data-test="handover-cancel"]').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(chip).toHaveCount(1)
+  await expect(input).toHaveValue('목차에 3장 실습 정리를 더해 주세요')
+  await expect(p.locator('[data-test="composer-people"]')).toContainText('윤하람')
+  // sent again → one press of 맡기기 hands it; the composer lets go of the words and the chips
+  await input.press('Enter')
+  await expect(sheet.locator(`[data-test="handover-person"][data-user="${HARAM.id}"]`)).toHaveAttribute('aria-checked', 'true')
+  await sheet.locator('[data-test="handover-send"]').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(chip).toHaveCount(0)
+  await expect(p.locator('[data-test="composer-people"]')).toHaveCount(0)
+  await expect(input).toHaveValue('')
+  const card = p.locator('[data-test="handover-card"]').last()
+  await expect(card).toHaveAttribute('data-status', 'offered', { timeout: 30_000 })
+  await expect(card).toContainText('윤하람')
+  await expect(card).toContainText('목차에 3장 실습 정리를 더해 주세요')
+  const again = await pileAt(p, '교육자료')
+  await expect(tile(again, '교육자료/docs').locator('[data-test="folder-handed"]')).toContainText('윤하람 · 맡김')
+  await shot(p, 'f-pfh-e06-handed-dark-1280')
+  expect((await handed()).filter((h) => h.path === '교육자료/docs').map((h) => [h.status, h.to?.id])).toEqual([['offered', HARAM.id]])
+  // (it was a handover, not a message to 윤하람: no teammate mention went)
+  expect((await S.q(`select count(*)::int n from chats c join chat_rooms r on r.id=c.id where r.tenant_id=$1 and c.messages->'pgpt'->>'kind'='mention'`, [TENANT]))[0].n).toBe(0)
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+test('F-PFH-E07 PC: 폴더 메뉴의 「팀원에게 공유」 — 폴더 링크를 받은 참여자는 그 폴더에서 연다', async ({ browser }) => {
+  const p = await open(browser, SEO, DESK, { view: 'folders' })
+  await p.goto(`/projects/${PRJ.id}`)
+  const view = await pileAt(p)
+  await tile(view, '교육자료').hover()
+  await tile(view, '교육자료').locator('[data-test="folder-more"]').click()
+  const menu = p.locator('[data-test="folder-menu"]')
+  // the file's menu's shape: 열기 · 이 폴더 맡기기 · 팀원에게 공유 · (맡은 사람)
+  await expect(menu.locator('[role="menuitem"]')).toHaveText([/열기/, /이 폴더 맡기기/, /팀원에게 공유/])
+  await menu.locator('[data-test="folder-menu-share"]').click()
+  const picker = p.locator('.sp[aria-label="팀원에게 공유"]')
+  await expect(picker.locator('[data-test="share-folder-path"]')).toHaveText('교육자료/')
+  await expect(picker.locator('[data-test="share-folder-note"]')).toContainText('프로젝트 참여자만 열 수 있어요')
+  await picker.locator('.row').filter({ hasText: '문태오' }).first().click()
+  await picker.locator('textarea.note').fill('교육자료 폴더 한번 봐 주세요')
+  await shot(p, 'f-pfh-e07-share-1280')
+  await picker.locator('button.send').click()
+  await expect(picker).toHaveCount(0)
+  await p.context().close()
+  // 문태오: the messenger's 1:1 — a 「폴더 링크」 card; pressed, the project opens at that folder
+  const t = await open(browser, TAEO, DESK, { view: 'folders' })
+  await t.goto('/chat')
+  await t.locator('[data-test="chat-composer"]').first().waitFor({ timeout: 60_000 })
+  await t.locator('button.msg-btn').click()
+  await t.locator('.ms').waitFor()
+  await t.locator('[data-test="msg-chip-all"]').click()
+  await t.locator('.ms .th').filter({ hasText: '한서윤' }).first().click()
+  const ref = t.locator('.ms .msg [data-test="folder-ref"]').last()
+  await expect(ref).toHaveAttribute('data-state', 'open', { timeout: 30_000 })
+  await expect(ref).toContainText('교육자료/')
+  await expect(ref).toContainText(TITLE)
+  await shot(t, 'f-pfh-e07-card-1280')
+  await ref.locator('[data-test="folder-ref-open"]').click()
+  await expect(t).toHaveURL(new RegExp(`/projects/${PRJ.id}\\?folder=`))
+  const opened = t.locator('[data-test="pile-box"] [data-test="folder-view"]')
+  await expect(opened).toHaveAttribute('data-path', '교육자료', { timeout: 30_000 })
+  await expect(opened.locator('[data-test="folder-crumb-now"]')).toHaveText('교육자료')
+  await shot(t, 'f-pfh-e07-opened-1280')
+  expect(t.errors).toEqual([])
+  await t.context().close()
+})
+
+// 「사람」 in the pile's box (one row a person — ProjectMembers.vue)
+async function peopleIn(p) {
+  // (a box closing after a drop is still on the page while it fades: settled first)
+  await calm(p)
+  const box = p.locator('[data-test="pile-box"]')
+  if (!(await box.isVisible())) await p.locator('[data-test="pile"]').click({ force: true })
+  const g = box.locator('[data-test="project-members"]')
+  await expect(g).toBeVisible()
+  return g
+}
+const personRow = (g, who) => g.locator(`[data-test="project-member-face"][data-person="${who.id}"]`)
+// a long press with a finger (a phone): touch held past the menu's time, then let go
+async function longPress(p, el, ms = 700) {
+  const b = await el.boundingBox()
+  const x = b.x + Math.min(b.width / 2, 60), y = b.y + b.height / 2
+  const cdp = await p.context().newCDPSession(p)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  await p.waitForTimeout(ms)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach().catch(() => {})
+}
+
+test('F-PFH-E08 PC: 파일과 사람을 끌어다 놓으면 그 파일이 든 폴더를 맡기는 창 — 맨 위 파일은 전처럼 사람에게', async ({ browser }) => {
+  const p = await open(browser, SEO, DESK, { view: 'folders' })
+  await p.goto(`/projects/${PRJ.id}`)
+  const view = await pileAt(p, '교육자료')
+  const input = composer(p)
+  // a file of 「교육자료/starter」 dragged onto the composer: a file chip
+  await tile(view, '교육자료/starter').locator('.cell').click()
+  await dragOnto(p, view.locator('[data-test="folder-file"][data-file="실습안내.md"]'), input)
+  const fileChip = p.locator('[data-test="chat-ref-chip"][data-kind="file"][data-file="실습안내.md"]')
+  await expect(fileChip).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+  // 윤하람's row of 「사람」 dragged onto the composer: the same @ chip as picking her after "@"
+  const g = await peopleIn(p)
+  await dragOnto(p, personRow(g, HARAM), input)
+  await expect(p.locator(`[data-test="composer-person"][data-user="${HARAM.id}"]`)).toHaveCount(1)
+  await expect(p.locator('[data-test="composer-people-hint"]')).toHaveText('보내면 「실습안내.md」가 든 「starter/」 폴더를 맡기는 창이 이 사람으로 채워져 열려요')
+  await input.click()
+  await input.pressSequentially('실습 안내에 2일차를 더해 주세요')
+  await shot(p, 'f-pfh-e08-file-person-1280')
+  await input.press('Enter')
+  // 「이 폴더 맡기기」: the folder the file is in, 윤하람 picked, the words as what is asked — and which file it came from
+  const sheet = p.locator('[data-test="handover-sheet"]')
+  await expect(sheet).toHaveAttribute('data-path', '교육자료/starter')
+  await expect(sheet.locator('[data-test="handover-from-file"]')).toHaveText('끌어 온 「실습안내.md」가 든 폴더예요')
+  await expect(sheet.locator(`[data-test="handover-person"][data-user="${HARAM.id}"]`)).toHaveAttribute('aria-checked', 'true')
+  await expect(sheet.locator('[data-test="handover-note"]')).toHaveValue('실습 안내에 2일차를 더해 주세요')
+  await shot(p, 'f-pfh-e08-sheet-1280')
+  // closed: nothing handed, the composer as it was
+  await sheet.locator('[data-test="handover-cancel"]').click()
+  await expect(fileChip).toHaveCount(1)
+  await expect(input).toHaveValue('실습 안내에 2일차를 더해 주세요')
+  expect((await handed()).filter((h) => h.path === '교육자료/starter' && h.open)).toEqual([])
+  // a file at the top of the project's folder has no folder to hand: the message goes to her as before (no 「맡기는 창」 hint)
+  await fileChip.locator('button.x').click()
+  const top = await pileAt(p)
+  if ((await top.getAttribute('data-path')) !== '') await top.locator('[data-test="folder-crumb-top"]').click()
+  await dragOnto(p, top.locator('[data-test="folder-file"][data-file="견적서.md"]'), input)
+  await expect(p.locator('[data-test="chat-ref-chip"][data-kind="file"][data-file="견적서.md"]')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+  await expect(p.locator('[data-test="composer-people-hint"]')).toHaveCount(0)
+  await expect(p.locator('[data-test="composer-people"]')).toContainText('보내면 에이전트가 아니라 이분께 가요')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+test('F-PFH-E09 PC 밤: 「사람」 줄의 문태오를 끌어다 폴더 칩과 함께 — 채워진 「이 폴더 맡기기」 한 번 · 수락 전 · 이미 맡긴 폴더', async ({ browser }) => {
+  // (one more person, invited and not answering yet)
+  MINA = await S.person(`pro-pfh-${TENANT}-mina@uengine.org`, '서미나')
+  await S.join(MINA)
+  await S.q(`insert into pro_project_members (thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'invited',$3,$4) on conflict do nothing`, [PRJ.id, MINA.id, SEO.id, TENANT])
+  const p = await open(browser, SEO, DESK, { theme: 'dark', view: 'folders' })
+  await p.goto(`/projects/${PRJ.id}`)
+  // 「사람」: one row a person — face · name · where they are (mine: 「나」, not dragged)
+  const g = await peopleIn(p)
+  await expect(g.locator('[data-test="project-member-face"]')).toHaveCount(4)
+  await expect(personRow(g, SEO).locator('[data-test="project-member-state"]')).toHaveText('주인')
+  await expect(personRow(g, SEO)).toHaveAttribute('draggable', 'false')
+  await expect(personRow(g, TAEO).locator('[data-test="project-member-state"]')).toHaveText('참여')
+  await expect(personRow(g, MINA).locator('[data-test="project-member-state"]')).toHaveText('수락 전')
+  await expect(personRow(g, TAEO)).toHaveAttribute('draggable', 'true')
+  await expect(g.locator('[data-test="project-members-tip"]')).toHaveText('입력창으로 끌어다 놓으면 @언급 · 폴더와 함께 보내면 그 폴더를 맡겨요')
+  await shot(p, 'f-pfh-e09-people-dark-1280')
+  // the folder 「교육자료/starter」, then 문태오's row — dragged onto the composer
+  const input = composer(p)
+  const view = await pileAt(p, '교육자료')
+  await dragOnto(p, tile(view, '교육자료/starter').locator('.cell'), input)
+  const chip = p.locator('[data-test="chat-ref-chip"][data-kind="folder"]')
+  await expect(chip).toHaveAttribute('data-file', '교육자료/starter')
+  await dragOnto(p, personRow(await peopleIn(p), TAEO), input)
+  await expect(p.locator(`[data-test="composer-person"][data-user="${TAEO.id}"]`)).toHaveCount(1)
+  await expect(chip.locator('[data-test="chat-folder-hint"]')).toHaveText('보내면 문태오님에게 맡겨요')
+  await input.click()
+  await input.pressSequentially('실습 안내를 2일 과정으로 다시 짜 주세요')
+  await shot(p, 'f-pfh-e09-chips-dark-1280')
+  await input.press('Enter')
+  const sheet = p.locator('[data-test="handover-sheet"]')
+  await expect(sheet).toHaveAttribute('data-path', '교육자료/starter')
+  await expect(sheet.locator(`[data-test="handover-person"][data-user="${TAEO.id}"]`)).toHaveAttribute('aria-checked', 'true')
+  await expect(sheet.locator('[data-test="handover-note"]')).toHaveValue('실습 안내를 2일 과정으로 다시 짜 주세요')
+  await sheet.locator('[data-test="handover-send"]').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(chip).toHaveCount(0)
+  await expect(input).toHaveValue('')
+  // the same as 「이 폴더 맡기기」 from the folder's menu: the room's card, the tile's mark, one handover
+  const card = p.locator('[data-test="handover-card"]').last()
+  await expect(card).toHaveAttribute('data-status', 'offered', { timeout: 30_000 })
+  await expect(card).toContainText('문태오')
+  await expect(card).toContainText('실습 안내를 2일 과정으로 다시 짜 주세요')
+  const again = await pileAt(p, '교육자료')
+  await expect(tile(again, '교육자료/starter').locator('[data-test="folder-handed"]')).toContainText('문태오 · 맡김')
+  await shot(p, 'f-pfh-e09-handed-dark-1280')
+  expect((await handed()).filter((h) => h.path === '교육자료/starter' && h.open).map((h) => [h.status, h.to?.id])).toEqual([['offered', TAEO.id]])
+  // invited, not accepted yet: the sheet says so and picks nobody — nothing is handed
+  await dragOnto(p, tile(again, '교육자료/docs').locator('.cell'), input)
+  await dragOnto(p, personRow(await peopleIn(p), MINA), input)
+  // (「교육자료/docs」 is 윤하람's already — the chip says so, and sending it does not open the sheet)
+  await expect(chip.locator('[data-test="chat-folder-hint"]')).toHaveAttribute('data-block', 'taken')
+  await expect(chip.locator('[data-test="chat-folder-hint"]')).toHaveText('이미 다른 사람이 맡고 있어요')
+  await input.click()
+  await input.press('Enter')
+  await expect(p.locator('[data-test="handover-sheet"]')).toHaveCount(0)
+  await expect(chip).toHaveCount(1)
+  await chip.locator('[data-test="chat-folder-remove"]').click()
+  const top = await pileAt(p)
+  if ((await top.getAttribute('data-path')) !== '') await top.locator('[data-test="folder-crumb-top"]').click()
+  await dragOnto(p, tile(top, '교육자료').locator('.cell'), input)
+  await input.click()
+  await input.press('Enter')
+  await expect(sheet.locator('[data-test="handover-missed"]')).toHaveAttribute('data-why', 'invited')
+  await expect(sheet.locator('[data-test="handover-missed"]')).toHaveText('서미나님은 아직 초대를 수락하지 않았어요. 수락하면 맡길 수 있어요.')
+  await expect(sheet.locator('[data-test="handover-person"][aria-checked="true"]')).toHaveCount(0)
+  await shot(p, 'f-pfh-e09-invited-dark-1280')
+  await sheet.locator('[data-test="handover-cancel"]').click()
+  expect((await handed()).filter((h) => h.path === '교육자료' && h.open)).toEqual([])
+  expect(p.errors).toEqual([])
+  await p.context().close()
+})
+
+for (const theme of ['light', 'dark']) {
+  test(`F-PFH-E10 휴대폰 390(${theme === 'light' ? '밝은' : '어두운'}): 「사람」 줄이 화면 안 · 길게 누르면 「언급하기」 → 입력창에 @윤하람`, async ({ browser }) => {
+    const p = await open(browser, SEO, PHONE, { theme, view: 'folders' })
+    await p.goto(`/projects/${PRJ.id}`)
+    const g = await peopleIn(p)
+    await expect(g.locator('[data-test="project-member-face"]')).toHaveCount(4)
+    for (const row of await g.locator('[data-test="project-member-face"]').all()) await inside(p, row)
+    // (no drag on a phone: the rows are held)
+    await expect(personRow(g, HARAM)).toHaveAttribute('draggable', 'false')
+    await expect(g.locator('[data-test="project-members-tip"]')).toHaveText('길게 누르면 @언급해요 · 폴더와 함께 보내면 그 폴더를 맡겨요')
+    await noSideScroll(p)
+    await shot(p, `f-pfh-e10-people-390-${theme}`)
+    await longPress(p, personRow(g, HARAM).locator('[data-test="project-member-row-btn"]'))
+    const menu = p.locator('[data-test="person-menu"]')
+    await expect(menu).toHaveAttribute('data-person', HARAM.id)
+    await expect(menu.locator('[role="menuitem"]')).toHaveText([/언급하기/, /사람 목록/])
+    await inside(p, menu)
+    await shot(p, `f-pfh-e10-menu-390-${theme}`)
+    await menu.locator('[data-test="person-menu-mention"]').click()
+    await expect(menu).toHaveCount(0)
+    await expect(p.locator('[data-test="pile-box"]')).toHaveCount(0)
+    await expect(p.locator(`[data-test="composer-person"][data-user="${HARAM.id}"]`)).toHaveCount(1)
+    await noSideScroll(p)
+    await shot(p, `f-pfh-e10-chip-390-${theme}`)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  })
+}

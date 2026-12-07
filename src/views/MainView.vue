@@ -188,8 +188,19 @@ async function syncRoute() {
     // definition's, InstanceHeader; the map is a link from there — 2026-11-24, the map's own drawing does not read as a flowchart)
     // agents advance instances in the background; keep the timeline fresh while it runs
     poll = setInterval(() => app.instance?.inst.status === 'RUNNING' && app.refreshInstance(), 5000)
-  } else if (route.params.id) await app.open(route.params.id)
-  else app.activeId = null
+  } else if (route.params.id) {
+    // (a folder link of another room not taken there: it is not this room's)
+    if (app.folderJump && app.folderJump.threadId !== String(route.params.id)) app.folderJump = null
+    await app.open(route.params.id)
+    // a folder link (a messenger's folder card — components/team/FolderRefCard.vue, server lib/projectFolderRef.js): the project's files as
+    // folders, opened at that folder (FolderView.vue takes it once; the pile opens for it — ArtifactStack.vue)
+    if (seq === routeSeq && route.query.folder && !route.params.tid && app.activeId === String(route.params.id)) {
+      app.artifactView = 'folders'
+      // (the right list folded: no folder view to take it — the list comes back for it)
+      if (app.artifactsFolded) app.foldArtifacts(false)
+      app.folderJump = { threadId: app.activeId, path: String(route.query.folder), at: Date.now() }
+    }
+  } else app.activeId = null
 }
 // (asked once per link; the person may have gone elsewhere meanwhile)
 async function followMoved(conv, seq) {

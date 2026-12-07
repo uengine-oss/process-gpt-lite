@@ -4051,9 +4051,11 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 사용자(12-07 휴대폰 녹화): 「이 뷰를 폴더 뷰로 볼 수 있는 게 있으면 좋을 것 같기도 하고 … 그냥 폴더처럼 떼 있었다면 그걸 눌러서 드릴다운 하면 되거나 그 폴더 자체를 내가 이렇게 위임을 할 수 있어야겠지 이렇게 팀원에게」. 피드백(12-07): 「에이전트에 해당 폴더만 제공되면 스킬이라던가, 참고문서들이 누락된다」. 수정 전에는 프로젝트 산출물이 최근 순 목록으로만 보였고, 작업을 나누는 방법은 프로젝트 전체를 포크하는 것뿐이었다. 이제 산출물은 처음부터 폴더(경로 막대 · 폴더 타일 · 파일)로 보이고, 폴더 메뉴의 「이 폴더 맡기기」로 참여자에게 폴더 하나를 맡긴다. 받으면 그 폴더를 맡은 작업본과 하위 방이 생긴다. 하위 방의 턴에서는 프로젝트 전체를 꺼내 읽고, 맡은 폴더 안의 변경만 담는다. 웹 작업실 · PC에서 범위 밖을 고친 작업본은 병합 요청 · 병합을 409로 거절하고, 만든 사람이 「범위 밖 변경 되돌리기」로 해결한다. 모델은 호출하지 않는다(가짜 에이전트 · 가짜 LLM).
 
 ```bash
-cd server && node --test test/folderView.test.js                                                                                                                                 # F-PFH-10 · 13 · 30 · 50 · 51 · 52 (화면 규칙, 모델 · DB 없음)
-cd server && NODE_PATH=<…> node --test --test-concurrency=1 --experimental-test-module-mocks test/projectHandovers.test.js test/projectHandovers.integration.test.js                  # F-PFH-01~06 · I01~I11 (개발 DB)
-cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-folder-handover.spec.js                                                                         # F-PFH-E01~E05 (자기 스택 8790~8799 · 5190~5199)
+cd server && node --test test/folderView.test.js test/projectFolderRef.test.js                                                                                                   # F-PFH-10 · 13 · 30 · 50~55 (화면 규칙 · 끌기 · 폴더 링크, 모델 · DB 없음)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 --experimental-test-module-mocks test/projectHandovers.test.js test/projectHandovers.integration.test.js                  # F-PFH-01~07 · I01~I11 (개발 DB)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 test/projectHandoverMining.integration.test.js                                                                           # F-PFH-I12 지도 셈의 원천 project_handover (개발 DB · 가짜 그래프)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-folder-handover.spec.js                                                                         # F-PFH-E01~E10 (자기 스택 8790~8799 · 5190~5199)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-members.spec.js                                                                                 # F-PM-01~09 (「사람」이 한 줄씩으로 바뀐 뒤의 회귀)
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -4074,3 +4076,12 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 | 휴대폰 390 · 밤: 카드 · 하위 방 막대 · 산출물 더미 · 검토 시트가 화면 안에 표시 | 스펙 | F-PFH-E02 · E04 | feature | ✅ |
 | 폴더 보기는 더미 상자의 흐름 안에 배치(마일스톤 · 사람 아래), 같은 프로젝트 파일(방의 카드 · 병합 카드)은 폴더 보기 · 최근 순 · 산출물 수에서 하나로 계산, 방의 맡기기 카드에 「<받은 사람> · <단계>」 표시, 맡은 폴더 막대(PC)는 줄이 잘리기 전에 단추를 아래로 이동 | 화면 시험 · 데모 녹화 12-07 | F-PFH-50 · 51 · E01~E05 | 단위 · feature | ✅ |
 | 프로젝트 폴더의 실제 트리(카드가 없는 파일까지) | 결정(Q9) | — | — | ✗ |
+| 폴더 타일 · 파일 줄을 입력창으로 끌어다 놓으면 폴더 칩이 붙음, @사람과 함께 보내면 받을 사람 · 폴더 · 부탁 한 줄이 채워진 맡기기 창이 열림(한 번 눌러 맡김), 사람 없이 보내면 그 폴더의 파일로 AI에게 질문, 이 끌기는 대화 입력창에서만 받음 | 녹화 12-07 08:36 · 결정 D-1207-26 | F-PFH-53 · E06 | 단위 · feature | ✅ |
+| 폴더 메뉴 「팀원에게 공유」 → 폴더 링크 카드, 받은 참여자는 해당 폴더를 열고 참여자가 아니면 제목 · 경로를 받지 않음, 링크에는 제목을 싣지 않고 볼 때 참여자에게만 붙임 | 녹화 12-07 08:36 · 결정 D-1207-27 | F-PFH-54 · E07 | 단위 · feature | ✅ |
+| 맡기기 사건이 회사 프로세스 지도의 원천 `project_handover`가 됨(맡기기 하나를 한 건으로 셈, 일반적인 단계 이름 · 한 사람 · 역할만 포함), 되풀이되면 「새로 발견」으로 표시, 경로 · 부탁 글 · 방은 지도에 넣지 않음 | 피드백 12-07(「그것도 되게 작업해」) · 결정 D-1207-28 | F-PFH-07 · I12 | 단위 · 통합 | ✅ |
+| 「사람」은 한 줄에 한 사람씩 표시(얼굴 · 이름 · 주인 · 참여 · 수락 전), 다섯 줄을 넘으면 「N명 더 보기」, PC에서는 사람 줄을 입력창으로 끌어 @칩 추가, 휴대폰에서는 길게 눌러 「언급하기」 선택 | 녹화 12-07 09:09 · 결정 D-1207-29 | F-PFH-55 · E09 · E10 · F-PM-01~09 | 단위 · feature | ✅ |
+| 파일 칩과 사람을 함께 보내면 그 파일이 든 폴더를 맡기는 창이 열림(「끌어 온 「…」가 든 폴더예요」), 최상위 파일은 이전처럼 사람에게 보내는 말로 처리 | 결정 D-1207-29 | F-PFH-55 · E08 | 단위 · feature | ✅ |
+| 수락 전인 사람에게는 맡기지 않음(이유 안내 · 아무도 선택하지 않은 상태), 맡길 수 없는 폴더 칩은 이유(주인이나 맡은 사람만 가능 · 이미 다른 사람이 맡음)를 표시하고 창을 열지 않음 | 결정 D-1207-29 | F-PFH-55 · E09 | 단위 · feature | ✅ |
+| 휴대폰 390(밝은 · 밤): 사람 줄 · 사람 메뉴가 화면 안에 표시, 사람 줄은 끌리지 않음 · PC 1280 밤: 사람 줄 · 칩 · 채워진 창 표시 | 스펙 | F-PFH-E09 · E10 | feature | ✅ |
+
+12-07 실행 결과: 단위 `folderView` · `projectFolderRef` 9/9, 통합 `projectHandovers` · `projectHandoverMining` I01~I12, Playwright `project-folder-handover.spec.js` F-PFH-E01~E10 11/11(화면 `openspec/specs/project-room/e2e/results/f-pfh-*.png`) · `project-members.spec.js` F-PM 9/9. 관련 화면 시험(`stack-plan-share-menu` · `folder-drop` · `project-milestones` · `milestone-edit` · `chat-artifacts` · `messenger-file-mention`)에서 새로 실패한 시험은 없다. F-SPL-04와 F-PS-01(이에 의존하는 F-PS-02~08은 건너뜀)은 main에서도 똑같이 실패한다.

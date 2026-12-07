@@ -96,6 +96,21 @@ export function teamRoutes(auth) {
     import('../lib/mining/recorder.js').then((m) => m.recordShare(req.user, files, recipients, note, forked)).catch((e) => console.warn('[mining] share', e.message))
     return { sent, batch: forked ? { id: forked.batchId, baseCommitId: forked.baseCommitId } : null }
   }))
+  // a folder of a project's files, as a link (폴더 메뉴의 「팀원에게 공유」 — lib/projectFolderRef.js): {to, threadId, path, note} → each in our 1:1
+  // thread, a file mention of that folder (kind fileref) — the project's people open it at that folder, anyone else sees its name only
+  r.post('/team/share-folder', auth, h(async (req) => {
+    const recipients = await resolveRecipients(req.user, req.body.to)
+    const refs = await FR.forSend(req.user, [{ type: 'pfolder', threadId: req.body.threadId, path: req.body.path }]).catch((e) => { throw new TeamError(e.status || 400, e.message) })
+    rateLimit(req.user.id, recipients.length)
+    const note = text(req.body.note, 1000)
+    const sent = []
+    for (const p of recipients) {
+      const t = await M.directThread(req.user, p.id)
+      const m = await M.post(req.user, t.id, { kind: 'fileref', body: note, refs })
+      sent.push({ to: { id: p.id, name: p.name, via: p.via }, threadId: t.id, messageId: m.id })
+    }
+    return { sent }
+  }))
   r.get('/team/shares/:id/raw', async (req, res, next) => {
     // the messenger's previews and its viewer: a signed address (GET …/link, the room's messages) names the person instead of a
     // token. A valid signature only says who asks — the same access check as a signed-in call follows (S.stream → objectFor:

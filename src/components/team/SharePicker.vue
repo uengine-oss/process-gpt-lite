@@ -54,7 +54,7 @@ async function send(choices) {
         <b>팀원에게 공유</b>
         <button class="x press" aria-label="닫기" @click="team.sharing = null">×</button>
       </header>
-      <p class="files">{{ team.sharing.names.join(', ') }}</p>
+      <p class="files" :data-test="team.sharing.folder ? 'share-folder-path' : null">{{ team.sharing.names.join(', ') }}</p>
       <input v-model="find" class="find" placeholder="이름·이메일·역할로 찾기" />
       <div class="list">
         <template v-for="s in rows" :key="s.key">
@@ -72,7 +72,8 @@ async function send(choices) {
       <ConflictChoice v-if="conflicts" :conflicts="conflicts" :busy="busy" @pick="send" @cancel="conflicts = null" />
       <p v-if="err" class="err">{{ err }}</p>
       <footer>
-        <small>받는 분만 열 수 있어요 · 받는 분의 작업 대화로 가요</small>
+        <small v-if="team.sharing.folder" data-test="share-folder-note">폴더 링크를 보내요 · 프로젝트 참여자만 열 수 있어요</small>
+        <small v-else>받는 분만 열 수 있어요 · 받는 분의 작업 대화로 가요</small>
         <button class="send press" :disabled="!picked.length || busy || !!conflicts" @click="send()">{{ busy ? '보내는 중…' : picked.length ? `${picked.length}명에게 보내기` : '받을 사람 고르기' }}</button>
       </footer>
     </div>

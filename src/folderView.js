@@ -111,3 +111,61 @@ export function scopedItems(project = [], own = [], scope = '') {
   const t = (x) => { const v = Date.parse(x?.msg?.created_at || ''); return Number.isFinite(v) ? v : -Infinity }
   return [...(own || []), ...inside.map((x) => ({ ...x, fromProject: true }))].sort((a, b) => t(b) - t(a))
 }
+
+// A project's folder dragged onto the chat composer (2026-12-07 08:36 녹화 — 「요 폴더를 드래그해서 멘션해 가지고 줄 수 있잖아」; spec chat-artifacts
+// 「폴더를 끌어다 멘션해서 맡긴다」, src/fileDrag.js pfolder). What the message does, from the chips alone (never from the words):
+//   a person chipped by @   → {handover: {threadId, path, to, note}} — 「이 폴더 맡기기」 opens filled in (HandoverSheet.vue): the first person
+//                             chipped, the words as what is asked; one press of 맡기기 hands it (the person is checked there: someone of the project)
+//   only a role chipped     → {handover: {…, to: null}} — the same sheet, the person picked there
+//   nobody                  → {ask: [items]} — the AI is asked with the folder's files (its newest MAX, as file chips — server lib/fileRefs.js)
+// folder: {thread, path} · chips: the composer's @ chips ([{type:'user', id} | {type:'role', role}]) · items: the view's files (folderTree's input)
+export const NOTE_MAX = 200
+export function folderSend({ folder, chips = [], text = '', items = [], max = 10 } = {}) {
+  if (!folder?.thread || !folder?.path) return null
+  const people = (chips || []).filter((c) => c?.type === 'user' && c.id)
+  if ((chips || []).length) {
+    return { handover: { threadId: folder.thread, path: folder.path, to: people.length ? String(people[0].id) : null, note: String(text || '').trim().slice(0, NOTE_MAX) } }
+  }
+  return { ask: filesUnder(items, folder.path, max) }
+}
+// the files in a folder, all the way down (one per path, the newest), newest first — at most max
+export function filesUnder(items = [], path = '', max = 10) {
+  const s = segs(path).join('/')
+  const tree = folderTree(items)
+  const n = folderAt(tree, s)
+  if (n.moved || n.path !== s) return []
+  const all = []
+  const walk = (node) => { all.push(...node.files); for (const f of node.folders.values()) walk(f) }
+  let node = tree
+  for (const d of segs(s)) node = node.folders.get(d)
+  walk(node)
+  const t = (x) => Date.parse(x?.msg?.created_at || '') || 0
+  return all.sort((a, b) => t(b) - t(a)).slice(0, max).map((x) => x.msg)
+}
+
+// A person dragged in from 「사람」 (or picked after "@") with a file of this project chipped instead of a folder (2026-12-07 09:09 녹화 — 「폴더를
+// 끌거나 파일을 끌고 그 다음에 이 사람 … 사람과 폴더 이렇게 줘서」; spec chat-artifacts 「사람을 끌어다 놓아 폴더와 함께 맡긴다」): what is handed is the
+// folder the file is in (a handover is of a folder — server lib/projectHandovers.js). cardIds: the file chips' cards, in order → the first one
+// in a folder {path (its folder), file (its name)}, or null — a file at the top of the project's folder has no folder to hand (the top is the
+// project), and a card the view does not show is not this project's
+export function fileFolder(items = [], cardIds = []) {
+  for (const id of cardIds || []) {
+    const x = (items || []).find((it) => it?.msg?.id != null && String(it.msg.id) === String(id))
+    if (!x) continue
+    const parts = segs(pathIn(x.msg.content))
+    if (parts.length > 1) return { path: parts.slice(0, -1).join('/'), file: parts[parts.length - 1] }
+  }
+  return null
+}
+// Why this person cannot hand that folder now, as the room's list says (the server decides again): 'owner_or_holder' (not the project's owner,
+// nor holding a folder it is in) · 'taken' (it is someone's already) · null (they can, or the list is not there yet — then the server says)
+export function handBlock(can, handovers = [], path = '') {
+  if (!can || !path) return null
+  if (!mayHandHere(can, path)) return 'owner_or_holder'
+  return handedAt(handovers, path) ? 'taken' : null
+}
+
+// A folder link opened (app.folderJump — MainView.vue, components/team/FolderRefCard.vue): for the room on screen, and only for a while — a jump
+// nobody could take then (the right list folded, a document open, no files yet) does not open the box later by itself (PR #234 review)
+export const JUMP_MS = 15000
+export const freshJump = (j, activeId, now = Date.now()) => !!j && !!activeId && j.threadId === activeId && now - (Number(j.at) || 0) < JUMP_MS

@@ -19,6 +19,7 @@ import PersonAvatar from '../PersonAvatar.vue'
 import { tagsFor, labelOf } from '../../people.js'
 import LinkPreviews from '../LinkPreviews.vue'
 import FileRefCard from './FileRefCard.vue'
+import FolderRefCard from './FolderRefCard.vue'
 import MailRefCard from './MailRefCard.vue'
 import AnswerRefCard from './AnswerRefCard.vue'
 import MailAttRefCard from './MailAttRefCard.vue'
@@ -73,7 +74,7 @@ const grownHere = () => { if (!props.forme) x.grown() }
       <p v-if="m.kind === 'text' && !m.mine && room?.kind === 'group'" class="kind">{{ senderLabel(m) }}</p>
       <p v-if="m.kind === 'agent'" class="kind">✦ {{ m.sender.name }}<template v-if="m.context?.title"> · {{ m.context.title }}</template></p>
       <!-- (a mail its owner's rule posted as it arrived — server lib/mailRooms.js: said as such) -->
-      <p v-else-if="m.kind !== 'text'" class="kind">{{ m.mine ? '보냄' : senderLabel(m) }} · <span :data-test="m.auto ? 'msg-auto' : null">{{ m.auto ? '메일 자동 공유' : kindWord[m.kind] }}</span><template v-if="m.context?.title"> · {{ m.context.title }}</template></p>
+      <p v-else-if="m.kind !== 'text'" class="kind">{{ m.mine ? '보냄' : senderLabel(m) }} · <span :data-test="m.auto ? 'msg-auto' : null">{{ m.auto ? '메일 자동 공유' : m.kind === 'fileref' && m.refs?.length && m.refs.every((r) => r.type === 'pfolder') ? '폴더 링크' : kindWord[m.kind] }}</span><template v-if="m.context?.title"> · {{ m.context.title }}</template></p>
       <p v-if="m.body" class="txt" :data-no-i18n="team.tr[m.id]?.body ? '' : null" data-test="msg-text">{{ hidePaths(team.trBody(m) || m.body) }}</p>
       <!-- auto-translation (another language than mine): AI 번역 · 원문 보기 / Show original -->
       <p v-if="team.tr[m.id]?.body" class="trl" data-test="msg-tr"><span>AI 번역<template v-if="team.tr[m.id].from"> · <b data-no-i18n>{{ langLabel(team.tr[m.id].from) }}</b></template></span><button class="press" data-test="show-original" @click="team.toggleOriginal(m.id)">{{ team.original[m.id] ? '번역 보기' : '원문 보기' }}</button></p>
@@ -98,6 +99,8 @@ const grownHere = () => { if (!props.forme) x.grown() }
       <template v-for="(r, i) in m.refs || []" :key="'r' + i + (r.path || r.actionId)">
         <MailRefCard v-if="r.type === 'mail'" :m="m" :r="r" :i="i" />
         <MailAttRefCard v-else-if="r.type === 'mailatt'" :m="m" :r="r" :i="i" />
+        <!-- a folder of a project's files (폴더 메뉴의 「팀원에게 공유」 — server lib/projectFolderRef.js) -->
+        <FolderRefCard v-else-if="r.type === 'pfolder'" :r="r" />
         <FileRefCard v-else :m="m" :r="r" :i="i" />
       </template>
       <!-- an AI answer shared from someone's chat (server lib/answerShare.js) -->

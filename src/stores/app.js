@@ -147,6 +147,12 @@ export const useApp = defineStore('app', {
     // files of the app dragged onto the composer (src/fileDrag.js — a shared folder's file, an artifact, a file a teammate sent): the
     // next message is about them, the agent reads each with my access (server lib/fileRefs.js turnRefs): {key, item, name, folder, as, wait, error}
     fileRefs: [],
+    // a folder of a project's files dragged onto the composer (src/fileDrag.js pfolder — 2026-12-07 08:36 녹화): one at a time, {key, thread, path,
+    // name}. With a person chipped by @ the message opens 「이 폴더 맡기기」 for them; without, the AI is asked with its files (src/folderView.js folderSend)
+    folderRefs: [],
+    // a folder link opened (a messenger's folder card — /projects/:id?folder=<path>): the folder view opens at it ({threadId, path, at}), or null
+    folderJump: null,
+    mentionPerson: null,       // 「언급하기」 on a person of 「사람」 (ProjectMembers.vue): {id, name, thread} — the chat composer takes it as their @ chip
     attachments: [],           // files waiting in the composer: {id, name, size, state, result, error}
     newProjectFolder: null,    // 새 프로젝트: the folder it will work in — {id, slug, name} or {newName}
     folderPicker: false,       // the composer's folder list is open (📎 폴더 붙이기, 새 프로젝트's chip)
@@ -780,6 +786,12 @@ export const useApp = defineStore('app', {
       })
     },
     removeFileRef(key) { this.fileRefs = this.fileRefs.filter((r) => r.key !== key) },
+    // a project's folder dropped on the composer (src/fileDrag.js validFolderItem): its chip — a second one takes the first one's place
+    addFolderRef(item) {
+      if (!item?.thread || !item?.path) return
+      this.folderRefs = [{ key: crypto.randomUUID(), thread: item.thread, path: item.path, name: item.name || item.path.split('/').pop() }]
+    },
+    removeFolderRef(key) { this.folderRefs = this.folderRefs.filter((r) => r.key !== key) },
     addMention(m) {
       if (!m?.label) return
       this.mentions = [...this.mentions.filter((x) => !(x.label === m.label && x.file === m.file)), m].slice(-4)

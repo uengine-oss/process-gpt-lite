@@ -134,6 +134,31 @@
 ### 4. 사건은 프로젝트 전용 테이블에
 - 경로와 사람이 담기므로 회사 누구나 읽는 `handover_events`에는 기록하지 않는다(Q12). 부탁 글 · 파일 이름은 사건에 넣지 않는다.
 
+### 5. 폴더를 끌어다 멘션하면 「채워진 맡기기 창」(12-07 08:36 녹화, 위임 판단)
+- 폴더 타일은 자체 끌기 형식(`application/x-pgl-pfolder`, `src/fileDrag.js` pfolder)으로 끈다. 파일 끌기 형식이 아니므로 메신저 대화 · 공유 폴더는 이 끌기에 반응하지 않는다. 대화 입력창만 이 끌기를 받아 폴더 칩(`app.folderRefs`, 하나)을 붙인다.
+- 보낼 때는 칩으로만 판단한다(`src/folderView.js` folderSend). @사람 칩이 있으면 팀원 멘션 대신 `app.handoverSheet = {threadId, path, to, note}`로 「이 폴더 맡기기」 창을 채워 연다. 칩이 없으면 그 폴더의 파일(최근 10개)을 파일 칩으로 바꿔 AI에게 묻는다. 메시지 내용에서 이름을 찾지 않는다.
+- 바로 맡기지 않고 창을 거치는 이유: 맡기면 상대에게 작업본 · 하위 방 · 알림이 생긴다. 받을 사람 · 범위 안내 · 부탁 한 줄을 한 번 확인하고 누르게 하며, 맡기기 요청은 기존 창 한 곳(`offerHandover`, 같은 key)으로만 보낸다. 창을 닫으면 입력창은 그대로 두고, 맡긴 뒤에야 비운다.
+
+### 6. 폴더 메뉴의 「팀원에게 공유」는 폴더 링크
+- 메신저의 파일 멘션(`chats.messages.pgpt.refs`)에 새 종류 `{type:'pfolder', threadId, path, name}`을 추가한다(프로젝트 이름은 남기지 않는다 — 결정 9)(`server/lib/projectFolderRef.js`). 보낼 때(`POST /team/share-folder`, `lib/fileRefs.js` forSend) 보내는 사람이 그 프로젝트를 볼 수 있는지 확인한다.
+- 볼 때(`decorate`) 보는 사람마다 다시 판단한다. 참여자는 `/projects/<id>?folder=<경로>`로 열고(`MainView.vue` → `app.folderJump` → `FolderView.vue`), 참여자가 아니면 이름 · 경로만 받는다. 사본이나 권한은 주지 않는다.
+
+### 7. 마이닝 원천 하나 — `project_handover`(12-07 「그것도 되게 작업해」)
+- 기존 지도 계산(`server/lib/ontology/build.js` loadEvents)에 원천 하나(`server/lib/ontology/handoverSource.js` loadHandoverEvents)를 추가한다. 새 화면 · 새 엔진은 없다. 아래 「마이닝 원천」 참고.
+
+### 8. 「사람」을 한 줄에 한 사람씩 — 끌어다 놓으면 @사람(12-07 09:09 녹화, 위임 판단)
+- `ProjectMembers.vue`의 한 줄로 묶인 얼굴을 사람마다 한 줄씩 표시하도록 바꾼다(얼굴 · 이름 · 「주인」 · 「참여」 · 「수락 전」, 내 줄에는 「나」). 다섯 줄까지 보여 주고 나머지는 「N명 더 보기」(펼치면 「접기」)로 펼친다. 다섯은 이전에 표시하던 얼굴 수와 같으며, 다섯 줄은 390 휴대폰의 상자에서 원칙 · 마일스톤 · 파일이 함께 보이는 높이다. 줄을 누르면 이전처럼 사람 시트가 열린다.
+- 컴퓨터에서는 다른 사람의 줄을 자체 끌기 형식(`application/x-pgl-person`, `src/fileDrag.js` person)으로 끈다. 대화 입력창만 이 끌기를 받아 `useTeammateMention`의 사람 칩(`{type:'user', id, label}` — @로 고른 칩과 같다)을 붙인다. 메신저 대화 · 공유 폴더는 이 끌기에 반응하지 않는다. 휴대폰에서는 끌지 않고 길게 누르면(컴퓨터에서는 오른쪽 클릭 · Shift+F10) 사람 메뉴(`PersonMenu.vue`)가 열린다. 「언급하기」는 `app.mentionPerson`으로 같은 칩을 붙이고 상자를 닫는다.
+- 보낼 때의 동작은 결정 5와 같다. 폴더 칩이 있으면 그 폴더를 대상으로 한다. 폴더 칩 없이 사람 칩과 이 프로젝트의 파일 칩이 있으면 그 파일이 든 폴더를 대상으로 한다(`src/folderView.js` fileFolder). 맡기기는 폴더 단위이므로 파일 하나만 맡기지 않는다. 창에 「끌어 온 「<파일>」가 든 폴더예요」를 보여 주어 누르기 전에 넓어진 범위를 확인하게 한다. 최상위 파일은 맡길 폴더가 없다(최상위는 프로젝트다). 이 경우와 이 사람이 맡길 수 없는 폴더의 파일은 이전처럼 팀원 멘션으로 보낸다.
+- 이 사람이 맡길 수 없는 폴더 칩(주인도 아니고 그 폴더를 맡지도 않음 · 이미 다른 사람이 맡음)은 칩에 이유를 표시하고, 보내도 창을 열지 않는다(`handBlock`, 서버가 다시 판단한다). 사람 없이 보내면 기존처럼 그 폴더의 파일로 AI에게 묻는다.
+- **수락 전인 사람**: 맡기지 않는다. 받는 사람은 프로젝트를 볼 수 있어야 하위 방을 열 수 있는데, 수락 전에는 프로젝트를 열지 못한다. 「수락하면 받게」 하려면 대기 중인 맡기기와 수락 순서를 새로 처리해야 하는데, 이는 이번 범위를 넘는다. 창은 「<사람>님은 아직 초대를 수락하지 않았어요. 수락하면 맡길 수 있어요.」라고 알리고 아무도 선택하지 않은 상태로 둔다. 서버의 `offer`도 수락한 사람만 받는다(바뀌지 않음).
+
+### 9. 검토에서 고친 내용(PR #234 독립 검토)
+- 폴더 링크의 메시지 행에 프로젝트 이름을 남기지 않는다. 행은 다른 화면에서도 그대로 읽히므로, 참여자가 아닌 사람이 이름을 보지 못하게 한다. 이름은 보는 사람이 참여자일 때 `decorate`가 다시 읽는다.
+- 폴더 링크의 바로 이동(`app.folderJump`)은 그 방에서 15초 동안만 사용한다(`freshJump`). 다른 방으로 가면 버리고, 오른쪽 목록이 접혀 있으면 펼친다. 같은 링크를 다시 눌러도 그 폴더로 이동한다.
+- 폴더 칩으로 AI에게 물을 때는 입력창의 내용을 먼저 비워 두 번 보내지 않게 한다. 폴더의 파일을 하나도 쓸 수 없으면 폴더 칩과 입력 내용을 복원하고 이유를 알린다.
+- 폴더 · 사람 끌기에는 `text/plain`을 싣지 않는다. 다른 입력칸에 경로나 이름이 글자로 들어가지 않게 한다. 상자 밖이나 놓을 수 없는 곳에 놓아도 상자가 닫힌다.
+
 ## 사건 형식
 `project-process-preview`가 읽을 형식이다. 추천안을 고르든 A를 유지하든 같다.
 
@@ -156,6 +181,24 @@
 - `kind`: `handed`(맡김) · `accepted`(받음) · `declined`(거절) · `cancelled`(거둠) · `started`(첫 변경이 작업본에 담김, 맡기기마다 한 번) · `requested`(돌려줌 = 병합 요청) · `withdrawn`(요청 거둠 · 작업으로 돌림) · `returned`(주인이 돌려보냄) · `conflicted`(충돌) · `merged`(반영) · `discarded`(버림).
 - 사례 · 활동 · 수행자: 사례 = `handover_id`, 활동 = `kind`, 수행자 = `actor_id`, 시각 = `at`. 프로젝트 단위로 보려면 `thread_id`로 묶는다. 다시 맡긴 흐름은 `data.parent`로 연결한다.
 - API 응답: `{ready, events: [{id, handover, fork, kind, actor, from, to, path, at, data}]}`(오래된 것부터).
+
+## 마이닝 원천
+「사건 형식」은 그대로 두고, 지도 계산에서 그 사건을 읽는 방식만 정한다.
+
+| 사건 `kind` | 지도의 단계 이름 |
+|---|---|
+| `handed` | 폴더 맡기기 |
+| `accepted` | 맡은 폴더 받기 |
+| `started` | 맡은 폴더 작업 |
+| `requested` | 맡은 폴더 돌려주기 |
+| `returned` | 맡은 폴더 돌려보내기 |
+| `merged` | 맡은 폴더 반영 |
+| `declined` | 맡기기 거절 |
+| `cancelled` | 맡기기 거두기 |
+
+- 건 = `handover:<handover_id>`, 시각 = `at`, 수행자 = `actor_id`에 해당하는 사람(회사 역할, 없으면 이름). 원천 이름은 `project_handover`(지도 머리말 「폴더 맡기기」). `withdrawn` · `conflicted` · `discarded`는 흐름의 단계로 세지 않는다.
+- 서버가 서비스 역할로 `pro_project_handover_events`를 읽되 `path` · `data` · `thread_id`는 선택하지 않는다. 회사 지도 · 판단 모델 입력에는 단계 이름 · 시각 · 수행자만 전달한다. 원시 사건 API는 계속 프로젝트 구성원 전용으로 유지한다.
+- 형제 change `project-process-preview`의 원천(포크 · 위임 · 병합)과 이름이 다르다. 두 원천이 같은 일을 중복해서 세지 않도록 맡기기 사건은 이 원천에서만 센다.
 
 ## 그림
 
@@ -277,6 +320,35 @@ sequenceDiagram
   F->>DB: merged + 사건 merged
 ```
 
+### 끌어다 멘션해서 맡기기 · 사람 끌기 · 폴더 링크
+```mermaid
+sequenceDiagram
+  actor O as 주인(컴퓨터)
+  actor M as 참여자
+  participant FV as FolderView
+  participant C as Composer
+  participant HS as HandoverSheet
+  participant H as projectHandovers
+  participant T as team · fileRefs · projectFolderRef
+  participant PM as ProjectMembers(사람)
+  O->>FV: 폴더 타일 끌기(pfolder) — 또는 파일 타일
+  FV->>C: 입력창에 놓기 → 폴더 칩(파일 칩)
+  O->>PM: 사람 줄 끌기(person) — 휴대폰은 길게 눌러 「언급하기」
+  PM->>C: 입력창에 놓기 → @참여자 칩(@로 고른 칩과 같음)
+  O->>C: 부탁 한 줄 · 보내기
+  C->>C: folderSend · fileFolder · handBlock — 칩으로만 판단(말에서 이름을 찾지 않음)
+  C->>HS: 채워진 창 {path, to, note, file}
+  HS->>HS: 수락 전인 사람이면 골라 두지 않고 까닭을 알림
+  O->>HS: 맡기기 한 번
+  HS->>H: POST /handovers {path, to, note, key}
+  HS-->>C: 맡긴 뒤 입력창 비우기
+  O->>FV: 폴더 메뉴 「팀원에게 공유」
+  FV->>T: POST /team/share-folder {to, threadId, path, note}
+  T->>T: 보내는 사람이 프로젝트를 보는지 확인 → refs pfolder
+  T-->>M: 1:1 대화 「폴더 링크」 카드(보는 사람마다 다시 판단)
+  M->>FV: 카드 누르기 → /projects/:id?folder=경로 → 그 폴더에서 열림
+```
+
 ### 단계
 ```mermaid
 stateDiagram-v2
@@ -302,4 +374,4 @@ stateDiagram-v2
 - **Q11**: 맡은 하위 방의 산출물은 `scopedItems`(맡은 폴더 안의 프로젝트 산출물 + 하위 방의 산출물, 같은 경로는 하위 방의 산출물 우선)로 보여 주고, 폴더 보기는 맡은 폴더에서 열린다.
 - **Q14**: 공유 폴더의 인계 API(`folders/handover.js`)는 프로젝트 폴더의 `var/f/` 가지를 409로 거절한다.
 - **화면 시험 · 데모 녹화에서 수정한 사항**: 폴더 보기의 바탕 요소 클래스(`grid` · `rows`)에 부모(`ArtifactStack.vue` · `ArtifactList.vue`)의 scoped 스타일이 적용되어, 더미 상자 안에서 폴더 보기가 마일스톤 · 사람 위에 겹쳐 보였다. 그래서 `fv-grid` · `fv-rows`로 이름을 바꿨다(E01 · E02에서 상자 흐름 안에 있는지 확인한다). 프로젝트 폴더의 같은 파일은 방의 카드와 병합 카드처럼 샌드박스 경로가 달라도 하나로 본다. 폴더 보기(`folderTree`)와 「최근 순」 목록(`artifactItems`의 `projectFile` 키) 모두 같은 방식을 적용한다. 방의 맡기기 카드에는 「<받은 사람> · <단계>」를 보여 준다. 맡은 폴더가 있는 하위 방의 PC 막대는 이름 · 상태 · 폴더 줄이 잘리기 전에 단추를 아랫줄로 보낸다. 홈 알림에서는 맡기기 알림을 「폴더 맡기기」로 표시한다.
-- **시험**: 단위 `folderView.test.js` · `projectHandovers.test.js`, 통합 `projectHandovers.integration.test.js`(I01~I11), Playwright `project-folder-handover.spec.js`(F-PFH-E01~E05, 1280 · 390 · 밤).
+- **시험**: 단위 `folderView.test.js`(F-PFH-53 끌어다 맡기기 · F-PFH-55 사람 끌기 포함) · `projectFolderRef.test.js`(F-PFH-54 폴더 링크) · `projectHandovers.test.js`(F-PFH-07 마이닝 원천 포함), 통합 `projectHandovers.integration.test.js`(I01~I11) · `projectHandoverMining.integration.test.js`(I12), Playwright `project-folder-handover.spec.js`(F-PFH-E01~E10, 1280 · 390 · 밤) · `project-members.spec.js`(F-PM, 「사람」 줄 회귀).

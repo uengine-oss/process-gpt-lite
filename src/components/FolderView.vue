@@ -3,7 +3,8 @@
 // 그걸 눌러서 드릴다운 하면 되거나 그 폴더 자체를 내가 이렇게 위임을 할 수 있어야겠지 이렇게 팀원에게」; spec openspec/changes/
 // project-folder-view-handover specs/chat-artifacts 「프로젝트의 산출물은 폴더로 본다」): the way back (산출물 › starter › src), the folder's
 // folders as tiles (or rows — the right column's list), then its files. A folder pressed opens it; held (a phone), right-clicked or its ⋯ (a
-// computer): its menu — 열기 · 이 폴더 맡기기 (the project's owner, or the person holding a folder it is in — HandoverSheet.vue) · who has it.
+// computer): its menu — 열기 · 이 폴더 맡기기 (the project's owner, or the person holding a folder it is in — HandoverSheet.vue) · 팀원에게 공유
+// (a link to the folder) · who has it. Dragged (a computer), it goes onto the chat composer as a folder chip.
 // A folder someone has is marked with their name and its stage (맡김 · 받음 · 진행 · 돌려줌 · 반영). A file is what it was in the box and the
 // list: pressed it opens, held · right-clicked its menu — the parent's (ArtifactStack.vue · ArtifactList.vue give their handlers).
 import { ref, computed, watch, markRaw } from 'vue'
@@ -12,9 +13,11 @@ import Icon from './Icon.vue'
 import FolderMenu from './FolderMenu.vue'
 import { hold as vHold } from './holdMenu.js'
 import { closeHint, touchOnly } from '../holdHint.js'
+import { startFolderDrag } from '../fileDrag.js'
 import { useApp } from '../stores/app.js'
+import { useTeam } from '../stores/team.js'
 import { kindOf, kindLabel } from '../artifacts.js'
-import { folderTree, folderAt, handedAt, handedOver, mayHandHere } from '../folderView.js'
+import { folderTree, folderAt, handedAt, handedOver, mayHandHere, freshJump } from '../folderView.js'
 import { whenText } from '../threadList.js'
 import { topicPath } from '../projectTopics.js'
 
@@ -32,9 +35,18 @@ const props = defineProps({
 // leave: a folder's way to its sub-room was taken — the box puts itself away
 const emit = defineEmits(['leave'])
 const app = useApp()
+const team = useTeam()
 const router = useRouter()
-const at = ref(props.start || '')
+// (a folder link opened — app.folderJump, MainView.vue: taken once, by the folder view of that project's room on screen)
+const jump = () => {
+  const j = app.folderJump
+  if (!freshJump(j, app.activeId) || app.topicFilter) return null
+  app.folderJump = null
+  return j.path
+}
+const at = ref(jump() ?? (props.start || ''))
 watch(() => props.start, (s) => { at.value = s || '' })
+watch(() => app.folderJump, () => { const p = jump(); if (p != null) at.value = p })
 const tree = computed(() => folderTree(props.items))
 const here = computed(() => folderAt(tree.value, at.value))
 // (the folder shown is gone — its files moved: the nearest one there is where it stays)
@@ -57,6 +69,14 @@ const canHand = (p) => mayHandHere(can.value, p) && !handed(p)
 function hand(f) {
   menu.value = null
   app.handoverSheet = { threadId: app.activeId, path: f.path }
+}
+// a folder dragged (a computer — a phone's long press is its menu): onto the chat composer it is a chip, and with a person @ the message
+// hands it to them (2026-12-07 08:36 녹화 — 「요 폴더를 드래그해서 멘션해 가지고 줄 수 있잖아」; Composer.vue, src/fileDrag.js pfolder)
+const dragFolder = (e, f) => startFolderDrag(e, { src: 'pfolder', thread: app.activeId, path: f.path })
+// 팀원에게 공유: a link to the folder (only the project's people open it — server lib/projectFolderRef.js)
+function share(f) {
+  menu.value = null
+  team.startFolderShare({ threadId: app.activeId, path: f.path, title: app.active?.title || '' })
 }
 function room(conv) {
   menu.value = null
@@ -83,7 +103,8 @@ function room(conv) {
 
     <div class="cells" data-test="folder-cells">
       <!-- the folder's folders -->
-      <div v-for="f in here.folders" :key="`d:${f.path}`" class="cellw folder" data-test="folder-tile" :data-path="f.path" :data-handed="handed(f.path) ? handed(f.path).stage : null">
+      <div v-for="f in here.folders" :key="`d:${f.path}`" class="cellw folder" :draggable="!touch" data-test="folder-tile" :data-path="f.path" :data-handed="handed(f.path) ? handed(f.path).stage : null"
+        @dragstart="dragFolder($event, f)">
         <button v-hold="onHold(f)" data-hold-tap class="cell press" :title="f.path" aria-keyshortcuts="Shift+F10" :aria-label="`${f.name} 폴더 · 파일 ${f.count}개${handed(f.path) ? ` · ${mark(handed(f.path))}` : ''}`" @click="go(f.path)">
           <span class="tile dir"><Icon name="folder" :size="layout === 'rows' ? 17 : 20" /></span>
           <span class="meta">
@@ -104,7 +125,7 @@ function room(conv) {
       </div>
     </div>
     <FolderMenu v-if="menu" :folder="menu.folder" :from="menu.from" :handed="handed(menu.folder.path)" :can-hand="canHand(menu.folder.path)"
-      @close="menu = null" @open="go(menu.folder.path); menu = null" @hand="hand(menu.folder)" @room="room" />
+      @close="menu = null" @open="go(menu.folder.path); menu = null" @hand="hand(menu.folder)" @share="share(menu.folder)" @room="room" />
   </div>
 </template>
 

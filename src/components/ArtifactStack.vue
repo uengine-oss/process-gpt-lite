@@ -28,7 +28,7 @@ import ProjectMilestones from './ProjectMilestones.vue'
 import FileItemMenu from './FileItemMenu.vue'
 // a project's files as folders — drill down, hand a folder to someone of the project (2026-12-07 change project-folder-view-handover)
 import FolderView from './FolderView.vue'
-import { foldersFor, startOf } from '../folderView.js'
+import { foldersFor, startOf, freshJump } from '../folderView.js'
 import { hold as vHold } from './holdMenu.js'
 import { closeHint, touchOnly } from '../holdHint.js'
 import { useTeam } from '../stores/team.js'
@@ -102,6 +102,22 @@ const onMore = (m, e) => { closeHint(); menu.value = { msg: m, from: markRaw(e.c
 const touch = touchOnly()
 // 팀원에게 공유 from a tile's menu: the share picker comes up over the page — the box goes, as 「모두 공유」 does
 watch(() => team.sharing, (x) => { if (x) open.value = false })
+// a tile or a folder dragged out of the open box: the page under the box's veil takes the drop (the composer beside it — a file's chip, a
+// folder's chip), not the veil; dropped outside the box, the box puts itself away — the composer is free to type in (2026-12-07 08:36 녹화 —
+// a folder dragged onto the composer)
+const dragging = ref(false)
+const stackEl = ref(null)
+const dragOver = (e) => { if (dragging.value && stackEl.value && !stackEl.value.contains(e.target)) open.value = false; dragging.value = false }
+// (let go where nothing takes a drop: no drop comes, only the drag's end — outside the box it is put away all the same)
+const dragEnd = (e) => {
+  const r = dragging.value && (e.clientX || e.clientY) ? stackEl.value?.querySelector('[data-test="pile-box"]')?.getBoundingClientRect?.() : null
+  if (r && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) open.value = false
+  dragging.value = false
+}
+window.addEventListener('drop', dragOver, true)
+onBeforeUnmount(() => window.removeEventListener('drop', dragOver, true))
+// a folder link opened (MainView.vue app.folderJump): the box opens, its folder view at that folder (FolderView.vue takes the jump)
+watch(() => app.folderJump, (j) => { if (freshJump(j, app.activeId)) nextTick(() => { open.value = true }) })
 // Esc: from the plan back to the files, from the files the box closes
 const onKey = (e) => { if (e.key !== 'Escape') return; if (view.value === 'plan') showFiles(); else open.value = false }
 watch(open, (v) => {
@@ -110,12 +126,13 @@ watch(open, (v) => {
   view.value = 'files'
 })
 // (closed when the view changes — compared as one key: a new array each time a message changed, e.g. a card's folder suggestion came, closed it)
-watch(() => [app.artifacts.scope, app.activeId, app.convFilter, app.topicFilter].join('\u0000'), () => { open.value = false })
+watch(() => [app.artifacts.scope, app.activeId, app.convFilter, app.topicFilter].join('\u0000'), () => { open.value = freshJump(app.folderJump, app.activeId) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.removeEventListener('resize', fit) })
 </script>
 
 <template>
-  <div v-if="items.length || project" class="astack" :class="{ open, small, above: place.mode === 'above' }" :data-place="place.mode"
+  <div v-if="items.length || project" ref="stackEl" class="astack" :class="{ open, small, above: place.mode === 'above', dragging }" :data-place="place.mode"
+    @dragstart="dragging = true" @dragend="dragEnd"
     :style="{ right: `${place.right}px`, bottom: `${place.bottom}px`, '--pile-bottom': `${place.bottom}px` }">
     <div v-if="open" class="scrim" @click="open = false" />
 
@@ -154,8 +171,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
           </button>
           <!-- the project's milestones (a row pressed puts the box away: the room or the mail comes up) -->
           <ProjectMilestones v-if="project" :thread="project" place="pile" @go="open = false" />
-          <!-- the project's people: faces · 초대 · 대화방 (「대화방」 puts the box away: the messenger comes up) -->
-          <ProjectMembers v-if="project" :thread="project" place="pile" @room="open = false" />
+          <!-- the project's people: one row each · 초대 · 대화방 (「대화방」 puts the box away: the messenger comes up; 「언급하기」 too: the composer) -->
+          <ProjectMembers v-if="project" :thread="project" place="pile" @room="open = false" @mention="open = false" />
           <p v-if="items.length" class="cap" :class="{ outs: !!plan || !!project }" data-test="pile-outputs">{{ caption }} {{ items.length }}개<button class="allshare press" data-test="pile-share-all" @click="open = false; team.startShare(items)">모두 공유</button>
             <!-- 폴더로 · 최근 순으로: a project's files as folders (drill down, hand a folder) or newest first -->
             <button v-if="foldersOk" class="vt press" data-test="artifact-view-toggle" :data-view="app.artifactView" :aria-pressed="asFolders" :title="asFolders ? '최근 순으로 보기' : '폴더로 보기'"
@@ -201,6 +218,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
 .astack.small .tile.layer { width: 32px; height: 32px; border-radius: 9px; font-size: 9.5px; }
 .astack.small .name { font-size: 11px; }
 .scrim { position: fixed; inset: 0; z-index: -1; }
+.astack.dragging .scrim { pointer-events: none; }
 .pile { position: relative; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center;
   background: var(--composer-bg); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); box-shadow: 0 8px 28px rgba(0, 0, 0, .16);
   animation: bob 3.4s ease-in-out infinite alternate; }

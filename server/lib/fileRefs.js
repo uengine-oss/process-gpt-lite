@@ -32,6 +32,8 @@ import * as G from './folders/git.js'
 import { editable } from './office.js'
 import * as MM from './mailMention.js'
 import * as MA from './mailAttachments.js'
+// a folder of a project's files (폴더 메뉴의 「팀원에게 공유」 — lib/projectFolderRef.js): a link the project's people open
+import * as PFR from './projectFolderRef.js'
 
 const T = () => config.tenantId
 export const MAX = 10
@@ -228,6 +230,11 @@ export async function forSend(user, refs, { roomId = null, mail = null } = {}) {
       if (!out.some((y) => y.type === 'mailatt' && y.actionId === r.actionId && y.i === r.i)) out.push(r)
       continue
     }
+    if (x?.type === PFR.TYPE) {
+      const r = await PFR.forSend(user, x)
+      if (!out.some((y) => y.type === PFR.TYPE && y.threadId === r.threadId && y.path === r.path)) out.push(r)
+      continue
+    }
     const it = normItem({ ...x, src: 'folder' })
     if (!it) throw fail(400, L('멘션할 파일이 올바르지 않아요.', 'A mentioned file is not valid.'))
     const r = await folderRef(user, it)
@@ -278,6 +285,8 @@ export async function decorate(viewer, m) {
       const st = await MA.stateOf(viewer, r, m).catch(() => ({ card: 'summary', share: null }))
       return { ...r, share: st.share, state: { card: st.card } }
     }
+    // a project's folder: the way in for the project's people, its name and path for anyone else
+    if (r.type === PFR.TYPE) return PFR.decorate(viewer, r).catch(() => ({ type: PFR.TYPE, path: r.path, name: r.name, state: { card: 'noaccess' } }))
     const state = await stateOf(viewer, r, cache).catch(() => ({ access: 'none', card: 'noaccess' }))
     // (not there for this viewer: its name and path only — no folder id, commit, blob or variation)
     if (state.hidden) return { name: r.name, path: r.path, state: { card: state.card, gone: true } }
