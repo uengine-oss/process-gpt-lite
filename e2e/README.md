@@ -4045,3 +4045,31 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 | 마감 전 알림 · 완료 표시 | proposal 「범위 밖」 | — | — | ✗ |
 
 12-07 실행 결과: 단위 PMS-U-01~10 10/10 · 통합 PMS-I-01~10 10/10. Playwright `milestone-edit.spec.js` F-PME-01~07 7/7 · `project-milestones.spec.js` F-PMS-01~10 10/10(화면 `openspec/specs/project-room/e2e/results/f-pme-*.png`). 관련 화면 시험 7개 파일 49/51 — 실패 2개(`message-sender` F-MS-01 · 02)는 로그인 단계에서 발생한 `TypeError: fetch failed` 때문이며, 자체 스택 없이 공용 API 주소에 연결하는 시험이므로 이 변경과 무관하다. 서버 전체 회귀 341개 파일 3155/3164. 실패한 9개는 모두 main(24e6405c)에서도 동일하게 실패한다: `agentTurn.integration`(실제 모델 키 401) · `folderFindOpen` · `legacyOffice`(공용 설치에 `cfb` 없음) · `mailAttachments.integration`(main에서는 2개 실패) · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` PM-I-23(안내 문구) · `review`(모듈 초기화 순서) · `scheduleTenant.integration`.
+
+### 138. 프로젝트의 위임 · 자발적 포크 · 병합 → 「프로세스」 탭의 「새로 발견」 — 포크의 전체 과정을 수행자의 단계로 기존 마이닝 재료(`handover_events`)에 남기고, 반복되면 기존 「다시 셈하기」가 제안 프로세스로 전환 (스펙 `project-room` 「프로젝트의 위임 · 자발적 포크 · 병합은 그 일을 한 사람의 단계로 마이닝 재료에 남는다」 · 「되풀이된 포크 흐름은 기존 「프로세스」 탭의 「새로 발견」 제안이 된다」, 변경 `openspec/changes/project-process-preview`(ADR `design.md`), 결정 D-1207-23 · D-1207-24)
+
+사용자(12-07 08:20 피드백): 「프로젝트에서의 위임행위나 자발적으로 가져가서 처리하는 흐름이 그냥 기존 프로세스 탭에서 그냥 마이닝 할 대상으로 주어져서 새롭게 식별된 푸로세스로 제안되는 방법이 좋겠음」. 변경 전에는 프로젝트에서 에이전트가 완료한 단계만 마이닝 재료였고, 누가 맡겼는지, 누가 포크로 가져갔는지, 누가 병합을 요청하고 병합했는지는 어디에도 기록되지 않았다. 이제 포크를 만들 때는 「작업 맡기기」(다른 사람이 해 달라고 한 말을 포크했을 때만, 그 말을 한 사람) · 「작업 가져가기」(포크한 사람)가, 병합을 요청하거나 병합할 때는 「병합 요청」 · 「병합」이 해당 프로젝트의 건(`project:<방>`)에 사람 단계로 기록된다(`projectMining.recordFork` · `recordForkSoon`, 표시 `kind: 'fork'`). 작업본의 하위 방에서 AI가 한 일은 기존처럼 그 사람의 에이전트 단계(`kind: 'step'`)다. 지도 계산 · 이름 짓기 · 「새로 발견」 · 채택에는 기존 기능을 그대로 사용한다. 같은 날 첫 버전의 「찾아낸 흐름」 칸 · 경로 · 어댑터와 관련 시험(옛 F-PFV-01~08 · PF-U · PF-I)은 피드백에 따라 삭제했다.
+
+```bash
+cd server && node --test test/projectMining.test.js                                                                                     # MN-U-01~41 (모델 · DB 없음, 이번에 MN-U-39~41)
+cd server && NODE_PATH=<…> node --test --test-concurrency=1 --test-timeout=180000 test/projectForkMining.integration.test.js           # PFM-I-01~06 (개발 DB, 가짜 모델 · 가짜 그래프, 자기 테넌트)
+cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-process-preview.spec.js               # F-PFV-01~03 (자기 스택 8790~ · 5190~ · 그래프 대역 9146, 테넌트 pfv-ui, PRO_FAKE_GRAPH_VALID_READS=1)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 다른 사람이 해 달라고 한 말을 포크 → 「작업 맡기기」(그 말을 한 사람 · 그 말의 시각) → 「작업 가져가기」(포크한 사람), AI 답변을 포크하면 그 답변의 대상이 된 말(해당 턴의 근거 → 같은 대화의 앞선 말)을 한 사람이 맡긴 사람이며, 칩 · 파일 카드에서는 맡김 없음 | 사용자 12-07 08:20 「위임」 · 독립 검토 M3 · L4 | MN-U-39 · MN-U-41 · PFM-I-01 · PFM-I-04 · F-PFV-01 | 단위 · 통합 · feature | ✅ |
+| 자기 말을 포크하거나 메시지 없이 자발적으로 포크하면 「작업 가져가기」만 기록 | 사용자 12-07 08:20 「자발적으로 가져가서」 | MN-U-39 · PFM-I-04 | 단위 · 통합 | ✅ |
+| 병합 요청 · 병합(충돌 해결 후 · 일부 병합 포함) → 「병합 요청」 · 「병합」, 철회 후 다시 요청하면 한 번 더 기록하고, 같은 요청 · 병합은 한 번만 기록 | 사용자 12-07 08:20 「머지」 | MN-U-39 · PFM-I-01 · PFM-I-05 · PFM-I-06(충돌 해결 후) | 단위 · 통합 | ✅ |
+| 사람 단계는 양쪽 모두 해당 사람(에이전트 아님) · 역할 칸은 비움 · 표시는 `fork`(포크 id · 수행한 사람), 에이전트 단계는 `step` | 결정 D-1207-23 | MN-U-40 · PFM-I-01 | 단위 · 통합 | ✅ |
+| 공용 테이블에는 단계 이름 네 개 · 사람 · 시각 · id만 기록 — 제목 · 맡긴 말 · 작업본 이름 · 파일 내용은 제외하고, 마이닝이 모델에 보내는 질문에서도 제외 | 공개 저장소 · 결정 D-1207-23 | PFM-I-01 · PFM-I-03 | 통합 | ✅ |
+| 지도의 사건 읽기: 단계마다 실제 수행자(수행자 id 하나)와 그 사람의 회사 역할(주인으로 속한 역할, 없으면 구성원으로 속한 역할), AI 단계는 「에이전트」 | 사용자 12-07 08:20 「그 수행자가 누군지」 · 독립 검토 M1 · M2 | PFM-I-02 · PFM-I-06 | 통합 | ✅ |
+| 정해 둔 단계 이름 네 개는 지도의 이름 맞추기 표에 그대로 기록 — 모델이 합치거나 바꾸지 않음 | 독립 검토 L1 | MN-U-41 · PFM-I-06 | 단위 · 통합 | ✅ |
+| 세 프로젝트에서 반복 → 관리자의 「다시 셈하기」 → 「제안」 프로세스 하나 · 「새로 발견 1 ›」 · 출처 「프로젝트 3건」, 「작업 가져가기」의 수행 관계에 견적 담당(2) · 설계 담당(1) 기록 | 사용자 12-07 08:20 「알아서 마이닝에 추천되는지」 | PFM-I-03 · F-PFV-02 | 통합 · feature | ✅ |
+| 참여자(관리자 아님) · 휴대폰 390 · 밤 테마에서도 같은 「새로 발견」 표시, 가로 넘침 없음 | 스펙 | F-PFV-03 | feature | ✅ |
+| 포크 · 요청 · 병합 응답은 기록을 기다리지 않으며, 맡긴 말 · 이름을 읽지 못하면 기록하지 않고 한 번 더 시도 | ADR 결정 3 · 독립 검토 L2 | MN-U-39 · MN-U-41 | 단위 | ✅ |
+| 기존 포크 · 프로젝트 마이닝 흐름 유지 | 회귀 | F-PF-E01~05 · F-PJM · PF-I(포크) | 통합 · feature | ✅ |
+| 폴더 맡기기 사건 연결 | 다른 change `project-folder-view-handover` | — | — | ✗ |
+| 관리자용 「마이닝」 화면(`/mining`)에 프로젝트 건 추가 | 사람이 결정할 사항(proposal) | — | — | ✗ |
+
+12-07 실행 결과(독립 검토 반영 후): 단위 `projectMining.test.js` 41/41(MN-U-39~41) · 통합 PFM-I-01~06 6/6 · 기존 `projectMining.integration` 15/15 · `projectForks.integration` 16/16 · `ontology-editmap` 16/16. Playwright `project-process-preview.spec.js` F-PFV-01~03 3/3(화면 `openspec/specs/project-room/e2e/results/f-pfv-*.png`). 관련 화면 시험 `project-fork-thread` 5/5 · `project-mining` 2/2 · `process-formal` 19/19 — `process-formal`의 F-PO-32는 데스크톱 실행기가 공용 설치에 없는 `js-yaml`을 찾다가 멈춰(`Cannot find module 'js-yaml'`, 환경 문제) 이번에는 제외하고 실행했다. 검토 반영 전에는 `template-mark` 3/3 · `project-milestones` 10/10 · `project-members` 9/9. 서버 전체 회귀 342개 파일 3161/3173 — 실패한 9개 파일(`agentTurn.integration` · `folderFindOpen` · `legacyOffice` · `mailAttachments.integration` · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` · `review` · `scheduleTenant.integration`)은 기준 회귀와 같고, `browser-parallel-tabs`의 3개는 회귀가 다른 작업(영상 렌더링)과 겹치는 동안 시간 판정이 어긋난 것으로, 별도로 다시 실행하면 17/17이다.

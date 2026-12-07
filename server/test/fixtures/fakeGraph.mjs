@@ -10,19 +10,23 @@
 // Like the engine, it keeps the valid time (검토 N9): a write's meta.validFrom (else now) is when a node or relationship it made begins and when
 // the values a SET replaced end — readGraph({validAt}) answers with the graph as it was then (a case pinned to its start, a past view).
 // Nodes · relationships seeded or written by hand into G.graph() have always been there.
+// It also takes the statements the map's count writes with (lib/ontology/build.js rebuild — writeState · upsertNodes · upsertEdges · upsertRel ·
+// the Meta node): UNWIND $rows AS r with r.x read from each row (in a key, a CREATE's or a SET's values), a path's end without a label, two
+// nodes matched side by side to join, WHERE x.p [NOT] IN $list, and MERGE (v:Label {key:…}) SET … — so a test can run a real count on it
+// (2026-12-07 change project-process-preview: a project's forks found as a process).
 // Needs: node --test --experimental-test-module-mocks
 const J = (s, d) => { try { return s ? JSON.parse(s) : d } catch { return d } }
 const clone = (x) => JSON.parse(JSON.stringify(x))
 
-// {a:$x, b:'lit', c:0, d:false} → object (params from p)
-function props(src, p) {
+// {a:$x, b:'lit', c:0, d:false, e:r.e} → object (params from p, r.e from the row's r — an UNWIND variable)
+function props(src, p, row = null) {
   const out = {}
   const body = src.trim().replace(/^\{|\}$/g, '')
   if (!body.trim()) return out
   for (const part of splitTop(body)) {
     const m = /^\s*([A-Za-z_]\w*)\s*:\s*([\s\S]+?)\s*$/.exec(part)
     if (!m) throw new Error(`fake graph: cannot read property ${part}`)
-    out[m[1]] = value(m[2], p)
+    out[m[1]] = value(m[2], p, row)
   }
   return out
 }
@@ -40,9 +44,11 @@ function splitTop(s) {
   if (cur.trim()) out.push(cur)
   return out
 }
-function value(v, p) {
+function value(v, p, row = null) {
   const s = v.trim()
   if (s.startsWith('$')) return clone(p[s.slice(1)] ?? null)
+  const ref = /^(\w+)\.(\w+)$/.exec(s)
+  if (ref && row && Object.prototype.hasOwnProperty.call(row, ref[1])) return clone(row[ref[1]]?.[ref[2]] ?? null)
   if (/^'.*'$|^".*"$/.test(s)) return s.slice(1, -1)
   if (s === 'true' || s === 'false') return s === 'true'
   if (s === 'null') return null
@@ -70,14 +76,17 @@ export async function fakeGraph(mock, { validReads = false } = {}) {
   }
   const nodes = (g, label) => (g.nodes[label] ||= new Map())
   const bump = (t) => writes.set(t, (writes.get(t) || 0) + 1)
-  // MATCH patterns: (v:Label) or (v:Label {key:$x}) or (v:Label {key:k}) with k an UNWIND variable
-  const PAT = /\((\w+):(\w+)(?:\s*\{\s*key\s*:\s*(\$?\w+|'[^']*')\s*\})?\)/g
+  // MATCH patterns: (v:Label) or (v:Label {key:$x}) or (v:Label {key:k}) with k an UNWIND variable, or {key:r.key} — a property of one
+  const PAT = /\((\w+):(\w+)(?:\s*\{\s*key\s*:\s*(\$?\w+(?:\.\w+)?|'[^']*')\s*\})?\)/g
+  const keyIn = (k, p, scope) => (k === undefined ? undefined : k.startsWith('$') ? p[k.slice(1)] : /^'/.test(k) ? k.slice(1, -1)
+    : k.includes('.') ? scope[k.split('.')[0]]?.[k.split('.')[1]] : scope[k])
   const bindings = (g, patternSrc, p, scope = {}) => {
     const pats = [...patternSrc.matchAll(PAT)].map((m) => ({ v: m[1], label: m[2], key: m[3] }))
-    let rows = [{}]
+    // (the UNWIND variable stays on each row: r.x in a SET's or a CREATE's values)
+    let rows = [{ ...scope }]
     for (const x of pats) {
       const all = [...nodes(g, x.label).values()]
-      const keyOf = x.key === undefined ? undefined : x.key.startsWith('$') ? p[x.key.slice(1)] : /^'/.test(x.key) ? x.key.slice(1, -1) : scope[x.key]
+      const keyOf = keyIn(x.key, p, scope)
       const pick = keyOf === undefined ? all : all.filter((n) => n.key === keyOf)
       rows = rows.flatMap((r) => pick.map((n) => ({ ...r, [x.v]: n, [`${x.v}:label`]: x.label })))
     }
@@ -93,11 +102,13 @@ export async function fakeGraph(mock, { validReads = false } = {}) {
     for (const part of splitTop(set)) {
       const m = /^\s*(\w+)\.(\w+)\s*=\s*([\s\S]+?)\s*$/.exec(part)
       if (!m) throw new Error(`fake graph: cannot set ${part}`)
-      row[m[1]][m[2]] = value(m[3], p)
+      row[m[1]][m[2]] = value(m[3], p, row)
     }
   }
-  // WHERE v.p = $x | v.p <> 'lit' [AND …] (the simple filters the server's statements use)
+  // WHERE v.p = $x | v.p <> 'lit' | [NOT] v.p IN $list [AND …] (the simple filters the server's statements use)
   const whereOk = (row, where, p) => !where || where.split(/ AND /i).every((c) => {
+    const inList = /^\s*(NOT\s+)?(\w+)\.(\w+)\s+IN\s+(.+?)\s*$/i.exec(c)
+    if (inList) { const has = (value(inList[4], p) || []).includes(row[inList[2]]?.[inList[3]]); return inList[1] ? !has : has }
     const w = /^\s*(\w+)\.(\w+)\s*(=|<>)\s*(.+?)\s*$/.exec(c)
     if (!w) throw new Error(`fake graph: cannot read where ${c}`)
     const v = row[w[1]]?.[w[2]], x = value(w[4], p)
@@ -118,21 +129,44 @@ export async function fakeGraph(mock, { validReads = false } = {}) {
       bump(tenant)
       return m[4] ? [project({ [m[1]]: n }, m[4])] : []
     }
+    // MERGE (v:Label {key:…}) SET … — the node made when it is not there
+    if ((m = /^MERGE \((\w+):(\w+) (\{.*?\})\) SET (.*)$/.exec(qy))) {
+      const want = props(m[3], p)
+      let n = nodes(g, m[2]).get(want.key)
+      if (!n) { n = want; nodes(g, m[2]).set(n.key, n); per(born, tenant).set(`${m[2]}\u0000${n.key}`, at) }
+      else { const k = `${m[2]}\u0000${n.key}`, list = per(hist, tenant).get(k) || []; list.push({ until: at, props: clone(n) }); per(hist, tenant).set(k, list) }
+      assign({ [m[1]]: n }, m[4], p)
+      bump(tenant)
+      return []
+    }
     let scope = [{}]
     let rest = qy
     if ((m = /^UNWIND \$(\w+) AS (\w+) (.*)$/.exec(rest))) { scope = (p[m[1]] || []).map((k) => ({ [m[2]]: k })); rest = m[3] }
+    // UNWIND … CREATE (v:Label {key:r.key, …}) — a node for each row
+    if (rest !== qy && (m = /^CREATE \((\w+):(\w+) (\{.*\})\)$/.exec(rest))) {
+      for (const s of scope) {
+        const n = props(m[3], p, s)
+        if (nodes(g, m[2]).has(n.key)) throw new Error(`fake graph: ${m[2]} ${n.key} exists`)
+        nodes(g, m[2]).set(n.key, n)
+        per(born, tenant).set(`${m[2]}\u0000${n.key}`, at)
+      }
+      if (scope.length) bump(tenant)
+      return []
+    }
     // MATCH <pattern> [WHERE …] [SET … [RETURN …] | CREATE (a)-[r:TYPE {…}]->(b) [RETURN …] | RETURN …]
     if ((m = /^MATCH (.+?) (SET|CREATE|RETURN) (.*)$/.exec(rest))) {
       let [, pattern, verb, tail] = m
       let where = ''
       const wm = /^(.*?) WHERE (.*)$/.exec(pattern)
       if (wm) { pattern = wm[1]; where = wm[2] }
-      const rel = /^\((\w+):(\w+)(?:\s*\{\s*key\s*:\s*(\$\w+)\s*\})?\)-\[(\w+)?:(\w+)\]->\((\w+):(\w+)(?:\s*\{\s*key\s*:\s*(\$\w+)\s*\})?\)$/.exec(pattern)
+      // (an end may have no label — any node; its key a parameter, a literal or the UNWIND row's)
+      const END = `\\((\\w+)(?::(\\w+))?(?:\\s*\\{\\s*key\\s*:\\s*(\\$\\w+|\\w+\\.\\w+|'[^']*')\\s*\\})?\\)`
+      const rel = new RegExp(`^${END}-\\[(\\w+)?:(\\w+)\\]->${END}$`).exec(pattern)
       let rows
       if (rel) {
         const [, a, la, ka, rv, type, b, lb, kb] = rel
-        rows = g.rels.filter((r) => r.type === type && r.fromLabel === la && r.toLabel === lb && (!ka || r.from === p[ka.slice(1)]) && (!kb || r.to === p[kb.slice(1)]))
-          .map((r) => ({ [a]: nodes(g, la).get(r.from), [b]: nodes(g, lb).get(r.to), ...(rv ? { [rv]: (r.props ||= {}) } : {}) })).filter((r) => r[a] && r[b])
+        rows = scope.flatMap((s) => g.rels.filter((r) => r.type === type && (!la || r.fromLabel === la) && (!lb || r.toLabel === lb) && (!ka || r.from === keyIn(ka, p, s)) && (!kb || r.to === keyIn(kb, p, s)))
+          .map((r) => ({ ...s, [a]: nodes(g, r.fromLabel).get(r.from), [b]: nodes(g, r.toLabel).get(r.to), ...(rv ? { [rv]: (r.props ||= {}) } : {}) })).filter((r) => r[a] && r[b]))
       } else if (/-\[/.test(pattern)) throw new Error(`fake graph: cannot follow the path ${pattern}`) // (a longer path — not read as nodes side by side)
       else rows = scope.flatMap((s) => bindings(g, pattern, p, s))
       rows = rows.filter((r) => whereOk(r, where, p))
@@ -160,7 +194,7 @@ export async function fakeGraph(mock, { validReads = false } = {}) {
       const c = /^\((\w+)\)-\[(\w+)?:(\w+)(?: (\{.*\}))?\]->\((\w+)\)(?: RETURN (.*))?$/.exec(tail)
       if (!c) throw new Error(`fake graph: cannot create ${tail}`)
       const [, from, , type, pr, to, ret] = c
-      for (const r of rows) { const rel = { type, fromLabel: r[`${from}:label`], from: r[from].key, toLabel: r[`${to}:label`], to: r[to].key, props: pr ? props(pr, p) : {} }; g.rels.push(rel); relBorn.set(rel, at) }
+      for (const r of rows) { const rel = { type, fromLabel: r[`${from}:label`], from: r[from].key, toLabel: r[`${to}:label`], to: r[to].key, props: pr ? props(pr, p, r) : {} }; g.rels.push(rel); relBorn.set(rel, at) }
       if (rows.length) bump(tenant)
       return ret ? rows.map((r) => project(r, ret)) : []
     }
@@ -201,9 +235,14 @@ export async function fakeGraph(mock, { validReads = false } = {}) {
       t.procs = mine.map((p) => p.key)
       t.proc = mine[0]?.key || ''
     }
-    return { tasks, edges, processes, events: [], triggers: [], raises: [], startsOn: [], hasTask: rel('HAS_TASK').filter((x) => live.has(x.from) && !gone.has(x.to)),
+    // (what a count wrote — lib/ontology/build.js writeStructure · the Meta node — read as the real one reads it; a seeded graph has none)
+    const meta = nodes(g, 'Meta').get('meta')
+    return { tasks, edges, processes, events: [...nodes(g, 'Event').values()].map(clone).filter((e) => e.status !== 'gone'),
+      triggers: rel('TRIGGERS').filter((x) => x.status !== 'gone' && !gone.has(x.to)), raises: rel('RAISES').filter((x) => !gone.has(x.from)),
+      startsOn: rel('STARTS_ON').filter((x) => live.has(x.from)), hasTask: rel('HAS_TASK').filter((x) => live.has(x.from) && !gone.has(x.to)),
       roles: [...nodes(g, 'Role').values()].map((r) => ({ ...clone(r), competencies: J(r.competencies, []), tasks: r.tasks || [], artifacts: r.artifacts || [], single_tasks: r.single_tasks || [] })),
-      performedBy: [], performers: [], plays: [], ofRole: [], ways: [], meta: null }
+      performedBy: rel('PERFORMED_BY').filter((x) => !gone.has(x.from)), performers: [...nodes(g, 'Performer').values()].map(clone), plays: rel('PLAYS'),
+      ofRole: rel('OF_ROLE').filter((x) => live.has(x.from)), ways: [], meta: meta ? { ...clone(meta), values: J(meta.values, {}), sources: J(meta.sources, {}) } : null }
   }
   mock.module(storeUrl, { namedExports: { ...real, cypher, readGraph, ensureGraph: async (t = config.tenantId) => real.graphName(t), ontologyEnabled: () => true,
     closeOntology: async () => {}, dropGraph: async (t = config.tenantId) => graphs.delete(t) } })

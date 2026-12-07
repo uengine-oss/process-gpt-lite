@@ -9,7 +9,8 @@ import { mock } from 'node:test'
 import http from 'node:http'
 
 const { fakeGraph } = await import('./fakeGraph.mjs')
-const G = await fakeGraph(mock)
+// PRO_FAKE_GRAPH_VALID_READS=1: reads at a valid time read the graph as it was then (fakeGraph validReads — the map's 「새로 발견」 window)
+const G = await fakeGraph(mock, { validReads: process.env.PRO_FAKE_GRAPH_VALID_READS === '1' })
 
 const port = Number(process.env.PRO_FAKE_GRAPH_PORT || 0)
 if (port) {
