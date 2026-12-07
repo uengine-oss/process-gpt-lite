@@ -44,7 +44,8 @@
 - `1e10dcd0` 폴더 보기 기본 설정에 맞춘 기존 화면 시험 수정
 - `4134e9e5` 기록 · 영상 증거 프레임 · 한국어 다듬기
 - `6655a878` 맡기기 사건을 지도 계산의 원천 하나로 추가(F-PFH-07 · I12)
-- 끌어다 맡기기 · 폴더 링크 · 사람 줄 · 사람 끌기 · 독립 검토 반영, 이 기록 갱신(같은 가지의 다음 커밋)
+- `8604bc9b` 끌어다 맡기기 · 폴더 링크 · 사람 줄 · 사람 끌기 · 독립 검토 반영
+- 다음 커밋: 영상 · 증거 프레임 · 이 기록의 영상 항목
 
 ## 시험
 
@@ -58,15 +59,15 @@
 
 ## 영상
 
-- 데모(대역 — 모델과 deepagents는 모의 구현, 화면 · 서버 · 개발 DB · git은 실제): https://youtu.be/Bdk9wu0ADT8 (3:05, 일부 공개)
-- 구현 설명: https://youtu.be/DpYgt_C4HBI (3:36, 일부 공개)
+- 데모(대역 — 모델과 deepagents는 모의 구현, 화면 · 서버 · 개발 DB · git은 실제): https://youtu.be/zQyz8Sv2NTo (4:12, 일부 공개). 폴더와 사람 줄을 입력창에 끌어다 놓아 맡기는 장면과 폴더 링크 장면을 추가해 다시 촬영했다. 이전 버전은 https://youtu.be/Bdk9wu0ADT8 (3:05)이다.
+- 구현 설명: https://youtu.be/m6k9Xtaub8g (4:59, 일부 공개). 추가된 범위(끌어다 맡기기 · 「사람」 줄 · 수락 전 · 휴대폰 「언급하기」 · 폴더 링크 · 지도 원천)를 반영했다. 이전 버전은 https://youtu.be/DpYgt_C4HBI (3:36)이다.
 - 원본 폴더: `pgpt-pro/demo/product/project-folder-handover-demo-ko/` · `pgpt-pro/demo/explain/` (slug `project-folder-handover-ko`) · `pgpt-pro/demo/product/project-folder-handover-explain-ko/`
-- 스펙 증거: `openspec/specs/project-room/e2e/results/project-folder-handover-demo-ko-frame-01~06.webp`, 화면 시험 사진 `f-pfh-*.png`
+- 스펙 증거: `openspec/specs/project-room/e2e/results/project-folder-handover-demo-ko-frame-01~08.webp`(07 · 08은 사람 줄을 끌어다 놓은 뒤의 모습과 내용이 채워진 맡기기 창), 화면 시험 사진 `f-pfh-*.png`
 
 ## 튜토리얼 · 제품 페이지
 
 - 홈페이지 브랜치 `feat/project-folder-view-handover`(push하지 않음)
-  - 튜토리얼 13장 「따라 하기 8 — 산출물을 폴더로 보고, 폴더 하나를 팀원에게 맡기기」(사진 6장, 데모 영상), 상황 표, 확인 문제 6개
+  - 튜토리얼 13장 「따라 하기 8 — 산출물을 폴더로 보고, 폴더 하나를 팀원에게 맡기기」(사진 7장, 데모 영상), 상황 표, 확인 문제 6개. 끌어다 맡기기 단계(사진 `folders-handover-drag.webp`)와 표의 「초대를 아직 수락하지 않은 사람」 · 「폴더를 보여 주기만 하려면」 행을 추가했다
   - 제품 소개 페이지: 팀 협업 기능 카드 · 주제 목록 · 영상 링크 · 튜토리얼 링크 · 갤러리 카드
 - 영문판(튜토리얼 · 제품 페이지)은 만들지 않았다.
 
