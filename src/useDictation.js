@@ -7,8 +7,10 @@
 //     minute, or on a network hiccup; while on, the next session starts by itself. Only the person turns it off — the mic again,
 //     letting go of a held mic, sending, leaving the page — or an error that will not go away (no microphone permission, no speech
 //     service: the desktop app's Chromium has none).
-//   - Text: what was in the box when it started, then each final phrase appended (a space between them), then the phrase still being
-//     heard. What the person types meanwhile is kept, and the next phrase goes after it.
+//   - Text: what was in the box when it started, then each final phrase appended once (a space between them), then the phrase still
+//     being heard. What the person types meanwhile is kept, and the next phrase goes after it.
+//     2026-12-07 (phone recording, Android Chrome): 「이음 오피스를 이음 오피스를 이음 오피스를 열어서 …」 — Chrome on Android sent each
+//     growing hypothesis as one more final result, and each was appended. readResults reads such a row as one phrase.
 //   - It never sends. Sending is the send button or Enter, and that cancels dictation first (nothing heard later comes back).
 // Where the browser has no speech service (the desktop app, Firefox) the recognizer is the server's transcription
 // (src/serverDictation.js, 2026-11-25): same events, final results only, and a longer wait after stop (its graceMs).
@@ -49,6 +51,48 @@ export function joinSpeech(a, b) {
   const x = a || '', y = b || ''
   if (!x || !y) return x + y
   return /\s$/.test(x) || /^\s/.test(y) ? x + y : `${x} ${y}`
+}
+
+// A result's words, without the spaces around them — how two results of one list are compared
+const wordsOf = (r) => String(r?.[0]?.transcript ?? '').trim()
+
+// Chrome on Android, continuous mode (2026-12-07 recording: 「이음 오피스를 이음 오피스를 이음 오피스를 열어서 …」). Before Chromium
+// becd144e (2026-10-12, 「Fix Android Web Speech API continuous mode, partials, and confidence」) its SpeechRecognitionImpl.java turned
+// every partial result of Android's recognizer into a final one (`if (mContinuous && provisional) provisional = false`), with no
+// confidence scores (the native side fills 0), and Blink appends each final result to the list. So one utterance comes as a row of
+// finals, each holding all of its stable words so far: "이음", "이음", "이음 오피스를", "이음 오피스를 열어서", then the next utterance
+// "사용하는게", "사용하는게 맞지", … — appending every final wrote each word many times. Such a result (final, confidence exactly 0) is
+// overtaken by the next result of the list when that one begins with all of its words (a plain prefix of the recognizer's own text; no
+// reading of what was meant). Finals with a confidence — desktop Chrome, Chrome on Android after that fix (1.0), the server's
+// transcription (1) — are never overtaken: phrases are appended exactly as before.
+export const overtakable = (r) => !!r?.isFinal && r?.[0]?.confidence === 0
+
+/**
+ * What a session's result list says from result `from` on (the results before it are already in the box).
+ * Results are read in runs: a run is a result and the results that overtake it (above); its words are the last one's.
+ * A run is settled when it ends in a final result that nothing can overtake any more (it has a confidence, or a later result
+ * did not continue it); settled runs are read in order, up to the first run still open.
+ * The run at `from` may continue the result just before it (one already in the box — the person typed meanwhile): then only the
+ * words after that result's words are new.
+ * @returns {{said: string, hearing: string, settled: number}}  said — the words of the settled runs (they go in for good);
+ *   hearing — the words still open (shown after them, replaced at the next event); settled — the results now in the box for good
+ */
+export function readResults(results, from = 0) {
+  const list = results || []
+  const n = list.length
+  let said = '', hearing = '', settled = from, open = false
+  const before = from > 0 && overtakable(list[from - 1]) ? wordsOf(list[from - 1]) : null
+  for (let i = from; i < n;) {
+    let j = i
+    while (j + 1 < n && overtakable(list[j]) && wordsOf(list[j + 1]).startsWith(wordsOf(list[j]))) j++
+    let text = list[j]?.[0]?.transcript || ''
+    if (i === from && before !== null && wordsOf(list[i]).startsWith(before)) text = wordsOf(list[j]).slice(before.length)
+    const done = !!list[j]?.isFinal && (!overtakable(list[j]) || j + 1 < n)
+    if (done && !open) { said = joinSpeech(said, text); settled = j + 1 }
+    else { open = true; hearing = joinSpeech(hearing, text) }
+    i = j + 1
+  }
+  return { said, hearing, settled }
 }
 
 // letting go of the mic: wasOn — it was listening before this press; heldMs — how long it was down.
@@ -126,9 +170,10 @@ export function createDictation({ Recognition, read, write, onChange = () => {},
     // the person typed since this last wrote: keep their text, with what was shown of this session in it
     const inBox = read()
     if (inBox !== written) { committed = inBox; used = Math.max(used, seen) }
-    while (used < results.length && results[used]?.isFinal) { committed = joinSpeech(committed, results[used][0]?.transcript || ''); used++ }
-    let hearing = ''
-    for (let i = used; i < results.length; i++) hearing = joinSpeech(hearing, results[i]?.[0]?.transcript || '')
+    // each phrase once: settled phrases go in for good, the rest is shown after them (Android's row of growing finals is one phrase)
+    const { said, hearing, settled } = readResults(results, used)
+    committed = joinSpeech(committed, said)
+    used = settled
     seen = results.length
     if (results.length) { heard = true; net = 0; quick = 0 }
     put(joinSpeech(committed, hearing))

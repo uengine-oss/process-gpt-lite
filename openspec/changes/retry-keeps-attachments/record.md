@@ -20,7 +20,7 @@
 - 시험 사진 · 결과(2026-12-08, openspec/specs/chat-file-read/e2e/results/)
   - 단위 · 통합 26/26 — units-1208.txt
   - 화면 F-CFR-01 · 02 2/2 — f-cfr-1208.txt, f-cfr-01-retry-reads-light.png(PC 1280 밝은 테마), f-cfr-02-retry-reads-phone-dark.png(휴대폰 390 밤 테마)
-  - 첫 실행에서 시험 코드의 잘못된 기대값 두 곳을 고쳤다(.txt 는 kind document, 답은 content 에서 읽기) — e2e/README.md §139
+  - 첫 실행에서 시험 코드의 잘못된 기대값 두 곳을 고쳤다(.txt 는 kind document, 답은 content 에서 읽기) — e2e/README.md §141
   - 데모 장면 retry-keeps-attachments-demo-ko-frame-01~06.webp
 - 녹화에서 확인한 사항(고치지 않음): 이 도구에 단계 이름이 없어 진행 카드와 「어떻게 했나요」에 「작업하는 중」으로 표시된다 · chatFileRead.js 주석은 .txt 를 「그대로」 반환한다고 하지만 실제로는 document 로 읽는다 · 작업 트리의 server/node_modules 에 word-extractor · utif · cfb · @xterm/headless 가 없어 BFF 가 실행되지 않는다(NODE_PATH 로 우회).
 

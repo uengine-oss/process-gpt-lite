@@ -31,5 +31,5 @@
 - [x] 4.2 통합 CR-I-01~04 작성(CR-I-04 실행 — CR-I-01~03은 로컬 Supabase가 꺼져 있어 실행하지 않음)
 - [x] 4.3 Playwright F-CFR-01 · 02 작성(자체 스택 — 로컬 Supabase가 꺼져 있어 실행하지 않음)
 - [x] 4.4 관련 회귀 단위 시험(39개 파일) — 실패 6건은 변경 전 main과 같음
-- [x] 4.5 스펙 델타 `chat-file-read`(새 기능) · `chat-thread-list`, design.md(그림 두 개, `check_mermaid` 통과), 카탈로그 §139, CHANGELOG
-- [x] 4.6 로컬 Supabase를 켠 뒤 CR-I-01~03 · F-CFR-01 · 02 실행 — 12-08: 단위 · 통합 26/26, 화면 2/2(시험 코드의 기대 두 곳을 고침 — e2e/README.md §139)
+- [x] 4.5 스펙 델타 `chat-file-read`(새 기능) · `chat-thread-list`, design.md(그림 두 개, `check_mermaid` 통과), 카탈로그 §141, CHANGELOG
+- [x] 4.6 로컬 Supabase를 켠 뒤 CR-I-01~03 · F-CFR-01 · 02 실행 — 12-08: 단위 · 통합 26/26, 화면 2/2(시험 코드의 기대 두 곳을 고침 — e2e/README.md §141)

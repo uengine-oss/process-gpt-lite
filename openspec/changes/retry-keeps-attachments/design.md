@@ -4,7 +4,7 @@
 - 스펙: `openspec/specs/chat-file-read`(새 기능 — 「이 대화방에 올라온 파일은 다시 첨부하지 않아도 에이전트가 읽는다」 · 「파일 위치 규칙은 첨부가 실제로 있는 곳을 가리킨다」), `openspec/specs/chat-thread-list` 「라우터가 답하지 못해 바로 간 턴의 대화도 라우터의 후보로 남는다」(이 변경의 ADDED 델타)
 - 변경: `openspec/changes/retry-keeps-attachments`(브랜치 `feat/retry-keeps-attachments`)
 - PR: uengine-oss/process-gpt-lite #236
-- 카탈로그: `e2e/README.md` §139
+- 카탈로그: `e2e/README.md` §141
 
 ## 2026-12-07
 

@@ -29,14 +29,21 @@ cd server && node --test test/transcribeSelfTest.test.js test/dictation.test.js 
 | 회의 중 받아쓰기 모델이 없다(사람의 말로) | STT-U-08 |
 | `POST /api/dictation`(400 · 401 · 지어낸 말 · 503 · 429) | STT-U-09 · 10 |
 | 데스크톱 앱에서 말한다 · 끄면 말하던 조각까지 · 서버가 받아쓰지 못한다 | DV-U-11~14 |
+| 채팅 입력창의 받아쓰기는 한 번 말한 말을 한 번만 넣는다(안드로이드 Chrome의 확정 결과 줄 · 쉰 뒤 다시 시작 · 듣는 동안 입력한 글 · 데스크톱 그대로) | DV-U-15~17 |
 
 2026-11-25: `results/unit.txt` — STT-U 11개 · DV-U 14개 통과. 관련 서버 시험(회의 · 통역 · 회의록 포함) 49개 통과.
+
+2026-12-07(change `dictation-no-repeat`): `results/unit-1207-dictation-no-repeat.txt` — DV-U 17개 통과. 고치기 전 코드에서는 DV-U-15 · 16이 실패하고, DV-U-15의 녹화 순서는 보낸 메시지와 글자 하나까지 일치하는 글을 만든다.
 
 ## 화면 (Playwright, 가짜 마이크 · 가로챈 `/api/dictation`)
 
 ```bash
 cd e2e && npx playwright test --project=feature tests/feature/voice-dictation.spec.js
 ```
+
+2026-12-07: F-VD-09(휴대폰 390, 가짜 인식기 `__sr.android`로 녹화의 결과 15개를 순서대로 입력)를 추가했다. 이 PC에 개발 DB가 없어 목록 확인까지만 했다(카탈로그 139절).
+
+2026-12-08: F-VD-01~09 9/9(이 작업 트리의 BFF + 빌드본, 개발 DB) — `results/f-vd-1208-dictation-no-repeat.txt`. F-VD-09는 휴대폰 390(밝게)과 안드로이드 태블릿처럼 데스크톱 사이트 1280(밤)에서 같은 순서를 입력한다: `results/f-vd-09-phone-light.png` · `results/f-vd-09-tablet-1280-dark.png`. 고치기 전 코드(base 4aac5120의 `src/useDictation.js`로 빌드한 화면)에서는 4번째 결과에서 실패한다: `results/f-vd-09-before-fix-phone.png`. 데모 영상의 장면: `results/dictation-no-repeat-demo-ko-frame-*.webp`.
 
 2026-11-25(BFF :8970 · Vite :5370): F-VD-01~08 통과. F-VD-07 은 데스크톱 앱에서 브라우저 인식기를 만들지 않고 서버 쪽으로 가는지(마이크 거절 → 권한 안내)를, F-VD-08 은 데스크톱 앱 · 음성 인식 없는 브라우저에서 조각마다 `POST /api/dictation`(WAV · 토큰), 늦게 온 첫 답도 차례대로, 끄면 말하던 조각까지, 503 이면 그 까닭을 본다.
 
