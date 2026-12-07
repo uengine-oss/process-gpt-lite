@@ -10,7 +10,7 @@
 - SQL 번호: 079(main의 마지막 번호는 078). 파일 `server/sql/079_project_handovers.sql` — 두 번 실행해도 안전하다. 확인용 DO 블록은 `deploy.json`에 있다.
 - 스펙의 「확정 전」 표시는 계획 승인 후 지웠다.
 - 추가 범위의 결정: D-1207-26(폴더를 끌어다 @사람 → 채워진 맡기기 창) · D-1207-27(폴더 링크) · D-1207-28(마이닝 원천 `project_handover`) · D-1207-29(「사람」 줄 · 사람 끌기 · 파일이면 그 파일이 든 폴더 · 수락 전인 사람에게는 맡기지 않음). 같은 결정 기록 PR에 있다.
-- 12-08 피드백의 결정(위임 판단): Q2가 바뀌었다. 범위 밖 변경은 병합 요청에 목록으로 붙여 받고, 기본 병합은 지금처럼 거절하며, 병합하는 사람(주인)이 고르면 함께 병합한다. 결정 기록에 옮길 문장은 design 「2026-12-08 — 범위 밖까지 병합」의 「결정 기록에 옮길 문장」에 있다(D-1208-NN — 번호는 결정 기록 PR에서 정한다).
+- 12-08 피드백에 따른 결정(위임 판단): Q2가 바뀌었다. 범위 밖 변경은 병합 요청에 목록을 붙여 받고, 기본 병합은 지금처럼 거절하며, 병합하는 사람(주인)이 선택하면 함께 병합한다. 결정 기록에 옮길 문장은 design 「2026-12-08 — 범위 밖까지 병합」의 「결정 기록에 옮길 문장」에 있다(D-1208-NN — 번호는 결정 기록 PR에서 정한다).
 
 ## 추가 범위(피드백)
 
@@ -25,7 +25,7 @@
 - **이 폴더 맡기기.** 폴더 메뉴(길게 누르기 · 오른쪽 클릭 · ⋯)에서 받을 사람을 고르고 부탁 한 줄을 적는다. 방에 카드가 올라오고, 홈 · 휴대폰에 알림이 간다. 폴더 타일과 방 카드에는 「<받은 사람> · <단계>」가 보인다. 받는 쪽은 받기 · 거절을, 맡긴 쪽은 거두기를 할 수 있다.
 - **받으면.** 그 폴더를 맡은 작업본(#230 포크 기계 기반)과 하위 방이 생긴다. 하위 방의 턴에서는 작업본 전체를 꺼내고, 턴 자료에 범위 안내를 넣는다. 턴이 끝나면 맡은 폴더 안의 변경만 담고, 밖에서 바꾼 파일은 「밖에서 바꾼 파일 N개는 작업본에 담지 않았어요」로 알린다. 범위 밖에 쓴 파일에는 카드를 만들지 않는다.
 - **범위 밖 변경.** 웹 작업실이나 PC에서 범위 밖을 고친 작업본은 기본 병합을 409로 거절한다(12-07에는 병합 요청도 거절했으나 12-08에 바뀜). 하위 방 막대와 요청 · 검토 창에 범위 밖 파일 목록이 보이고, 만든 사람은 「범위 밖 변경 되돌리기」로 변경을 되돌린다.
-- **범위 밖까지 병합(12-08 피드백).** 받은 사람은 범위 밖 변경이 있어도 병합 요청을 보낸다. 요청 창에는 밖의 목록과 「병합 요청에 이 목록도 함께 보여요」가 보이고, 방의 요청 카드 · 하위 방 줄 · 주인 알림에는 「맡은 폴더 밖 변경 N개」와 경로가 붙는다. 주인의 검토 창에서는 「병합」이 꺼지고, 「범위 밖까지 병합…」을 누르면 확인 상자가 밖의 경로를 모두 보여 준다. 「범위 밖까지 병합」을 한 번 더 누르면 함께 병합한다. API는 `includeOutOfScope: true`(불리언 참 그대로)일 때만 범위 검사를 넘긴다. 권한 `mergeOutside`는 주인만 가지므로 다른 사람이 보내면 403이다. 맨 위 `.gitattributes`는 이 길로도 넣지 않는다(409 `scope_never`). 병합하면 방 병합 줄 · 하위 방 줄 · 만든 사람 알림에 「<병합한 사람> · 맡은 폴더 밖 변경 N개까지 병합」이 남고, 사건 `requested` · `merged`의 `data.outside`에 수가 남는다(수행자 = 병합한 사람). 새 열 · SQL은 없고, 일반 포크는 그대로다. 휴대폰 검토 창의 단추 셋은 글자를 자르지 않고 두 줄로 놓인다.
+- **범위 밖까지 병합(12-08 피드백).** 받은 사람은 범위 밖 변경이 있어도 병합 요청을 보낸다. 요청 창에는 범위 밖 파일 목록과 「병합 요청에 이 목록도 함께 보여요」가 보이고, 방의 요청 카드 · 하위 방 줄 · 주인 알림에는 「맡은 폴더 밖 변경 N개」와 경로가 붙는다. 주인의 검토 창에서는 「병합」이 꺼지고, 「범위 밖까지 병합…」을 누르면 확인 상자에 범위 밖 경로가 모두 보인다. 「범위 밖까지 병합」을 한 번 더 누르면 함께 병합한다. API는 `includeOutOfScope: true`(불리언 참 그대로)일 때만 범위 검사를 건너뛴다. 권한 `mergeOutside`는 주인만 가지므로 다른 사람이 보내면 403이다. 맨 위 `.gitattributes`는 이 방법으로도 넣지 않는다(409 `scope_never`). 병합하면 방 병합 줄 · 하위 방 줄 · 만든 사람 알림에 「<병합한 사람> · 맡은 폴더 밖 변경 N개까지 병합」이 남고, 사건 `requested` · `merged`의 `data.outside`에 개수가 남는다(수행자 = 병합한 사람). 새 열 · SQL은 없고, 일반 포크는 그대로다. 휴대폰 검토 창의 단추 셋은 글자가 잘리지 않도록 두 줄로 배치된다.
 - **단계와 사건.** 맡김 → 받음 → 진행 → 돌려줌 → 반영 · 되돌림, 거절 · 거둠을 프로젝트 전용 사건 테이블(`pro_project_handover_events`)에 남긴다. 부탁 글과 파일 이름은 넣지 않는다.
 - **맡기기가 없는 곳.** 템플릿 프로젝트와 선택한 공유 폴더 프로젝트에서는 맡기기를 409로 거절한다. 프로젝트 작업본은 공유 폴더의 「인계하기」로 넘기지 않는다(409).
 - **끌어다 맡기기.** 폴더 타일 · 파일 줄을 입력창으로 끌어다 놓으면 칩이 된다. @사람과 함께 보내면 받을 사람 · 폴더 · 부탁 한 줄이 채워진 「이 폴더 맡기기」 창이 열리고, 한 번 누르면 맡긴다. 사람 없이 보내면 그 폴더의 파일로 AI에게 묻는다. 이 끌기는 대화 입력창만 받는다(자체 끌기 형식).
@@ -50,7 +50,9 @@
 - `8604bc9b` 끌어다 맡기기 · 폴더 링크 · 사람 줄 · 사람 끌기 · 독립 검토 반영
 - `3a5c24da` 다시 찍은 데모 · 구현 설명 영상 · 증거 프레임 07 · 08
 - `abf3875e` origin/main 병합(#233 project-process-preview 뒤) · 맡긴 폴더의 작업본은 포크 원천에서 빼기(MN-U-42)
-- 12-08: COMMITS_1208
+- `c033c106` 12-08 피드백 반영 — 범위 밖까지 병합(서버 · 화면 · 시험 · 스펙 델타 · design 「2026-12-08」 · tasks)
+- `d552d929` origin/main 병합(#235 dictation-no-repeat 뒤 — e2e/README의 두 절을 모두 남김, 이 change의 절은 §140)
+- 다음 커밋: 다시 찍은 데모 · 구현 설명 영상, 증거 프레임 09~11, 이 기록의 영상 항목
 
 ## 시험
 
@@ -62,16 +64,17 @@
 - 관련 화면 시험(범위 추가 후): `stack-plan-share-menu` · `folder-drop` · `project-milestones` · `milestone-edit` · `chat-artifacts` · `messenger-file-mention`에서 새로 실패한 시험은 없다. F-PMS-03은 여러 파일을 함께 실행할 때 한 번 시간 초과가 발생했지만, 따로 실행하면 10/10 통과했다.
 - `openspec validate project-folder-view-handover --strict` 통과, Mermaid 그림 3/3, 보관 미리 보기(임시 사본) 통과.
 
-- 12-08 피드백 반영 — 단위 27/27(`projectHandovers` F-PFH-01~08 · `projectForks` · `projectForksView` · `folderView` · `projectFolderRef`), 통합 27/27(`projectHandovers.integration` I01~I11 · I13, `projectHandoverMining` I12, `projectForks.integration` F-PF 전부). I13에서 확인한 것: 목록이 붙은 요청 · 사건 `requested {files 3, outside 2}` · 플래그 없음 / 거짓 / 문자열 `'true'` / `1` → 409 `scope` · 만든 사람 · 참여자 403 · 바깥 404 · 주인이 고르면 병합(main에 셋 다) · 방 줄 · 사건 `merged {outside 2}`(수행자 주인) · 사건에 파일 이름 없음 · 일반 포크는 플래그를 보내도 그대로.
-- 12-08 Playwright `project-folder-handover.spec.js` F-PFH-E01~E12 13/13(E10은 밝은 · 어두운 두 번)을 세 번째 실행에서 통과했다. 첫 실행에서는 E11 한 곳이 실패했다. 요청 카드의 「맡은 폴더 「…/」」 사이 띄어쓰기가 Vue 템플릿에서 사라졌기 때문이다(`Message.vue` 수정). 두 번째 실행 뒤 E12 사진을 보고 두 가지를 더 고쳤다. 휴대폰 검토 창의 「범위 밖까지 병합…」이 두 줄로 깨지던 것(`ForkReviewSheet.vue` — 글자를 자르지 않고 단추를 다음 줄로 넘김, 시험에 단추 한 줄 단언 추가), 병합 줄이 입력창 아래에 가려 사진에 보이지 않던 것(시험이 방 끝까지 내려 입력창 위에 있는지 단언)이다. 포크 화면 회귀 `project-fork-thread.spec.js` F-PF-E01~E05 5/5(검토 창 단추 배치를 바꾼 뒤).
+- 12-08 피드백 반영 — 단위 27/27(`projectHandovers` F-PFH-01~08 · `projectForks` · `projectForksView` · `folderView` · `projectFolderRef`), 통합 27/27(`projectHandovers.integration` I01~I11 · I13, `projectHandoverMining` I12, `projectForks.integration` F-PF 전부). I13에서 확인한 것: 목록이 붙은 요청 · 사건 `requested {files 3, outside 2}` · 플래그 없음 / 거짓 / 문자열 `'true'` / `1` → 409 `scope` · 만든 사람 · 참여자 403 · 바깥 404 · 주인이 선택하면 병합(main에 셋 다) · 방 줄 · 사건 `merged {outside 2}`(수행자 주인) · 사건에 파일 이름 없음 · 일반 포크는 플래그를 보내도 그대로.
+- 12-08 Playwright `project-folder-handover.spec.js` F-PFH-E01~E12 13/13(E10은 밝은 · 어두운 두 번)을 세 번째 실행에서 통과했다. 첫 실행에서는 E11 한 곳이 실패했다. 요청 카드의 「맡은 폴더 「…/」」 사이 띄어쓰기가 Vue 템플릿에서 사라졌기 때문이다(`Message.vue` 수정). 두 번째 실행 뒤 E12 사진을 보고 두 가지를 더 고쳤다. 휴대폰 검토 창의 「범위 밖까지 병합…」이 두 줄로 나뉘던 문제(`ForkReviewSheet.vue` — 글자를 자르지 않고 단추를 다음 줄로 넘김, 시험에 단추 한 줄 단언 추가)와 병합 줄이 입력창 아래에 가려 사진에 보이지 않던 문제(시험에서 방 끝까지 내려 입력창 위에 있는지 단언)다. 포크 화면 회귀 `project-fork-thread.spec.js` F-PF-E01~E05 5/5(검토 창 단추 배치를 바꾼 뒤).
 - 12-08 사진(`openspec/specs/project-room/e2e/results/`): `f-pfh-e11-request-outside-1280.png`(윤하람의 요청 창 — 보내기 켜짐) · `f-pfh-e11-requested-1280.png` · `f-pfh-e11-card-1280.png`(주인의 방 — 「맡은 폴더 「교육자료/docs/」 밖 변경 1개」) · `f-pfh-e12-review-dark-390.png`(「병합」 꺼짐 · 「범위 밖까지 병합…」) · `f-pfh-e12-confirm-dark-390.png`(확인 상자) · `f-pfh-e12-merged-dark-390.png`(「… · 한서윤 · 맡은 폴더 밖 변경 1개까지 병합」). E03 사진은 보내기가 켜진 모습으로 바뀌었다.
 
 ## 영상
 
-- 데모(대역 — 모델과 deepagents는 모의 구현, 화면 · 서버 · 개발 DB · git은 실제): https://youtu.be/zQyz8Sv2NTo (4:12, 일부 공개). 폴더와 사람 줄을 입력창에 끌어다 놓아 맡기는 장면과 폴더 링크 장면을 추가해 다시 촬영했다. 이전 버전은 https://youtu.be/Bdk9wu0ADT8 (3:05)이다.
-- 구현 설명: https://youtu.be/m6k9Xtaub8g (4:59, 일부 공개). 추가된 범위(끌어다 맡기기 · 「사람」 줄 · 수락 전 · 휴대폰 「언급하기」 · 폴더 링크 · 지도 원천)를 반영했다. 이전 버전은 https://youtu.be/DpYgt_C4HBI (3:36)이다.
+- 데모(대역 — 모델과 deepagents는 모의 구현, 화면 · 서버 · 개발 DB · git은 실제): https://youtu.be/0bA7xVlCNso (5:13, 일부 공개). 12-08 피드백에 맞춰 다시 촬영했다. 윤하람이 맡은 폴더 밖의 견적서까지 고쳐 병합을 요청하고(요청 창의 보내기 켜짐 · 범위 밖 목록), 한서윤이 「범위 밖까지 병합…」 → 확인 상자 → 병합하는 장면(방 「한서윤 · 맡은 폴더 밖 변경 1개까지 병합」 · 카드 「윤하람 · 반영」)을 더했다. 문태오의 요청 창도 보내기가 켜진 모습으로 바뀌었다. 이전 버전: https://youtu.be/zQyz8Sv2NTo (4:12, 끌어다 맡기기 · 폴더 링크) · https://youtu.be/Bdk9wu0ADT8 (3:05).
+- 구현 설명: https://youtu.be/ou5E7ukX4BQ (6:40, 일부 공개). 12-08 피드백 슬라이드, 범위 밖까지 병합 그림(`diagrams/project-folder-handover-ko-7-wide.html`), 바뀐 흐름 그림 · Q2, 시험 화면(F-PFH-E11 · E12), D-1208 결정 표, 시험 · 남은 것을 더했다. 이전 버전: https://youtu.be/m6k9Xtaub8g (4:59, 끌어다 맡기기 · 지도 원천) · https://youtu.be/DpYgt_C4HBI (3:36).
 - 원본 폴더: `pgpt-pro/demo/product/project-folder-handover-demo-ko/` · `pgpt-pro/demo/explain/` (slug `project-folder-handover-ko`) · `pgpt-pro/demo/product/project-folder-handover-explain-ko/`
-- 스펙 증거: `openspec/specs/project-room/e2e/results/project-folder-handover-demo-ko-frame-01~08.webp`(07 · 08은 사람 줄을 끌어다 놓은 뒤의 모습과 내용이 채워진 맡기기 창), 화면 시험 사진 `f-pfh-*.png`
+- 스펙 증거: `openspec/specs/project-room/e2e/results/project-folder-handover-demo-ko-frame-01~11.webp`(07 · 08은 사람 줄을 끌어다 놓은 뒤의 모습과 내용이 채워진 맡기기 창, 09~11은 12-08 — 범위 밖 목록이 붙은 요청 창 · 「범위 밖까지 병합」 확인 상자 · 방의 「한서윤 · 맡은 폴더 밖 변경 1개까지 병합」), 화면 시험 사진 `f-pfh-*.png`
+- 데모 판 6(rec/run.json): Lite `c033c106` · 포트 9161/5561 · 대역 9166 · 사건(docs 맡기기) handed → accepted → requested(outside 1, 윤하람) → merged(outside 1, 한서윤) · main에 목차 · 견적서 둘 다 · 페이지 오류 0 · 지운 뒤 남은 행 0
 
 ## 튜토리얼 · 제품 페이지
 
@@ -94,7 +97,7 @@
 - 서버의 카드 참조(`fileRefs.js`의 `myCard`)는 다른 사람의 프로젝트 파일 카드를 받지 않는다. 이전부터 있던 한계이며, 이제는 화면에서 조용히 버리지 않고 거절을 알린다.
 - 운영 SQL 079 적용(채팅 승인), 홈페이지 push, 영문판.
 - (12-08) 「범위 안만 병합(범위 밖 제외)」은 후보로만 두었다(design 「2026-12-08」의 「남은 것」). 지금은 만든 사람의 「범위 밖 변경 되돌리기」로 같은 결과를 얻는다.
-- (12-08) 서버가 멈춘 뒤 「병합 그만두기」로 마무리한 병합은 변경 목록이 없어 범위 밖 수가 방 · 사건에 남지 않는다. 드문 경우라 받아들였다.
+- (12-08) 서버가 멈춘 뒤 「병합 그만두기」로 마무리한 병합은 변경 목록이 없어 범위 밖 변경 개수가 방 · 사건에 남지 않는다. 드문 경우라 받아들였다.
 - (12-08) 실제 웹 작업실 · PC 올리기에서 범위 밖까지 병합하는 흐름은 시험 · 데모에서 작업본 가지에 커밋을 직접 넣는 것으로 대신했다.
 
 ## 검수 요청
@@ -106,11 +109,15 @@
 - 위임 판단: 맡긴 폴더의 작업본(`fork.handover_id`)은 포크 원천(`project:<방>` 건 · kind fork)에 쓰지 않는다. 맡기기 원천(`handover:<id>` 건 · project_handover)이 맡김 → 받음 → 작업 → 돌려주기 → 반영을 이미 센다. 두 원천에 다 쓰면 같은 일이 두 건으로 세어진다. 그래서 `projectMining.recordFork` 첫머리에서 건너뛴다. 이를 지키는 시험이 MN-U-42 다.
 - 시험: 단위 58/58(projectMining 42 · projectHandovers · folderView · projectFolderRef), 통합 32/32(PFM-I-01~06 · projectHandoverMining · projectHandovers.integration · projectForks.integration).
 
+## main 합치기(12-08 · #235 dictation-no-repeat 병합 뒤)
+- 12-08 04:03 대시보드 Accept가 「병합 실패 — 충돌」로 거절됐다. 충돌은 e2e/README.md 한 곳이었다(두 change가 모두 §139를 썼다). 두 절을 모두 남기고, main의 절(안드로이드 받아쓰기)을 §139로, 이 change의 절을 §140으로 두었다(tasks.md 참조도 바꿈). 나머지는 자동으로 병합됐다.
+- 합친 뒤 시험: 단위 44/44(`projectHandovers` · `projectForks` · `projectForksView` · `folderView` · `projectFolderRef` · main에서 온 `dictation` 17), 통합 27/27(`projectHandovers.integration` · `projectHandoverMining` · `projectForks.integration`), Playwright `project-folder-handover.spec.js` F-PFH-E01~E12 13/13.
+
 ## 승인 요청
 
 - 2026-12-07T17:18:05+09:00 · A-1207-09 · 승인 · PO · 검토자 · 결정 PR process-gpt #43 병합 — 폴더 사람 끌어다 맡기기(D-1207-26~29)
 
 ## 피드백
 
-- 2026-12-08T03:27:52+09:00 — 범위밖의 수정도 원하는 경우 병합할 수 있어야
+- 2026-12-08T03:27:52+09:00 — 범위 밖의 수정도 원하는 경우 병합할 수 있어야
   - 반영(12-08): 위 「한 일」의 「범위 밖까지 병합」, 「시험」의 12-08 줄, 「영상」. 「범위 안만 병합」은 후보로만 남겼다.
