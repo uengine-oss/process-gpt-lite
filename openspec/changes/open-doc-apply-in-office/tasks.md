@@ -26,7 +26,7 @@
 - [x] 3.1 단위 OAP-U-01~08 · HTTP OAP-H-01(`server/test/officeOpen.test.js`, 가짜 office-host · 가짜 모델)
 - [x] 3.2 기존 단위(`openDocLive` · `agentBrowser` · `projectNote` 등)와 서버 전체 회귀 시험 — 기존 실패와 구분
 - [x] 3.3 화면 F-OAP-01 · 02(`e2e/tests/feature/open-doc-apply-in-office.spec.js`), F-ED-01 기대값 — 이 기계에서는 Docker · 로컬 DB가 멈춰 있어 실행하지 못함
-- [x] 3.4 카탈로그 `e2e/README.md` §139
+- [x] 3.4 카탈로그 `e2e/README.md` §140(main 의 #235 가 §139 를 먼저 써서 12-08 병합 때 번호를 옮김)
 
 ## 4. 문서
 

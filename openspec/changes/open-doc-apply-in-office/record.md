@@ -28,7 +28,7 @@
   - 사진: `oap01-1-phone-agent-opened-pdf.png` · `oap01-2-phone-new-version-band.png` · `oap02-1-pc-open-pdf-new-version.png` · `oap02-2-pc-dark-new-version.png` · `oap02-3-pc-switched-to-new-version.png`
   - F-OAP-01 은 첫 실행에서 실패했다(`Cannot read properties of undefined (reading 'result')`). 편집기가 office_open 의 응답보다 먼저 열리는데, 시험은 응답을 바로 읽으려 했다. 응답이 올 때까지 기다렸다가 읽도록 시험만 수정했다. 휴대폰 두 사진이 같지 않도록 에이전트가 새 판을 내기 전에 잠깐 멈추게 했다.
 - 단위 · HTTP OAP-U-01~08 · OAP-H-01 은 9/9, 기존 열린 문서 OA-U-10~16 은 7/7 통과했다(`oap-unit-1208.txt`).
-- 실행할 때: 서버 node_modules 에 word-extractor 가 없으면 `NODE_PATH=<그 패키지가 있는 node_modules>`로 설정하고, 포트는 `RT_OAP_PORTS=9141,5541,5545,9146`으로 설정한다(e2e/README §139).
+- 실행할 때: 서버 node_modules 에 word-extractor 가 없으면 `NODE_PATH=<그 패키지가 있는 node_modules>`로 설정하고, 포트는 `RT_OAP_PORTS=9141,5541,5545,9146`으로 설정한다(e2e/README §140).
 - 로컬 샌드박스 이미지(python:3.13-slim)에는 PyMuPDF 가 없다(에이전트 서버 이미지에는 있다). 운영 샌드박스에서 `pip install pymupdf` 가 실행되는지는 아직 확인하지 않았다(D-1207-33).
 
 ## 시험 · 시연에서 찾은 것(고치지 않음)

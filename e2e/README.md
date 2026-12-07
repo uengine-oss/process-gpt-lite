@@ -986,6 +986,7 @@ cd e2e && PGPT_URL=http://localhost:5283 API_URL=http://127.0.0.1:8883 RT_WORKER
 | 휴대폰 390px 밝게 · 어둡게: 클립 · 보내기 · 마이크 · 「듣는 중…」 · 에이전트 칩이 겹치지 않고 화면 안, 긴 오류 문구는 따로 한 줄 | — | F-VD-06 | feature | ✅ |
 | 받아쓰기는 보내지 않음(켜기 · 쉼 · 끄기 · 길게 누르기 · 오류를 거쳐도 보낸 요청 0) | 사용자 11-24 | F-VD-01~07 · DV-U-10 | feature · 단위 | ✅ |
 | 오류: 마이크 권한은 끄고 까닭을 보여 줌, `aborted` · `no-speech` 는 이어 들음, 데스크톱 앱은 브라우저 인식기 대신 서버 받아쓰기(53절), 음성 인식도 마이크 API 도 없는 브라우저는 예전 안내 | — · 사용자 11-25 | F-VD-07 · DV-U-09 | feature · 단위 | ✅ |
+| 한 번 말한 말은 한 번만: 안드로이드 Chrome이 이어지는 말을 확정 결과(신뢰도 0)로 하나씩 더 넘겨도 겹치지 않음(139절) | 사용자 12-07 | F-VD-09 · DV-U-15~17 | feature · 단위 | ✅ |
 | 실제 Chrome 음성 인식 · 실제 데스크톱 앱(Electron)에서의 받아쓰기 | — | — (가짜 인식기로만, 데스크톱은 `pgl-desktop` 를 붙여 흉내) | — | ◐ |
 
 ### 43. 서버 브라우저가 멈춘 것처럼 보이지 않는다 — 걸음마다 한도 · 「기다리는 중 …」 · 다시 시도 · 그만두기 (스펙 `browser-handoff` 「걸음마다 한도가 있고, 멈춘 것처럼 보이지 않는다」)
@@ -4074,7 +4075,28 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 
 12-07 실행 결과(독립 검토 반영 후): 단위 `projectMining.test.js` 41/41(MN-U-39~41) · 통합 PFM-I-01~06 6/6 · 기존 `projectMining.integration` 15/15 · `projectForks.integration` 16/16 · `ontology-editmap` 16/16. Playwright `project-process-preview.spec.js` F-PFV-01~03 3/3(화면 `openspec/specs/project-room/e2e/results/f-pfv-*.png`). 관련 화면 시험 `project-fork-thread` 5/5 · `project-mining` 2/2 · `process-formal` 19/19 — `process-formal`의 F-PO-32는 데스크톱 실행기가 공용 설치에 없는 `js-yaml`을 찾다가 멈춰(`Cannot find module 'js-yaml'`, 환경 문제) 이번에는 제외하고 실행했다. 검토 반영 전에는 `template-mark` 3/3 · `project-milestones` 10/10 · `project-members` 9/9. 서버 전체 회귀 342개 파일 3161/3173 — 실패한 9개 파일(`agentTurn.integration` · `folderFindOpen` · `legacyOffice` · `mailAttachments.integration` · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` · `review` · `scheduleTenant.integration`)은 기준 회귀와 같고, `browser-parallel-tabs`의 3개는 회귀가 다른 작업(영상 렌더링)과 겹치는 동안 시간 판정이 어긋난 것으로, 별도로 다시 실행하면 17/17이다.
 
-### 139. 열어 둔 PDF에 반영 · 에이전트가 이음오피스로 직접 열기 — 대화의 파일은 `office_open`으로, PDF는 서버(작업실)에서 고친 같은 이름의 새 판, 대화의 파일에는 브라우저를 사용하지 않음 (스펙 `office-live-edit` 「에이전트가 대화의 파일을 이음오피스 편집기에 직접 연다」 · 「열린 PDF 에 반영해 달라고 하면 서버에서 고쳐 같은 이름의 새 판으로 둔다」 · 「대화의 파일과 첨부는 브라우저로 열지 않고, 계획은 열린 문서를 안다」, 변경 `openspec/changes/open-doc-apply-in-office`(ADR `design.md`))
+### 139. 안드로이드 Chrome 받아쓰기 — 같은 말이 겹쳐 들어가지 않는다 (스펙 `speech-to-text` 「채팅 입력창의 받아쓰기는 한 번 말한 말을 한 번만 넣는다」, 변경 `openspec/changes/dictation-no-repeat`(ADR `design.md`))
+
+근거: 2026-12-07 휴대폰(안드로이드 태블릿 Chrome) 녹화 「지금 글들이 막 중복해서 막 들어가지」. 예전 안드로이드 Chrome(연속 모드, Chromium becd144e 이전)은 말이 이어지는 동안 그 말의 앞부분 전체를 담은 결과를 신뢰도 0인 확정 결과로 하나씩 더 넘긴다. 입력창은 그 결과를 모두 이어 붙였다. 가짜 인식기(`__sr.android`)로 녹화 끝에 보낸 메시지에서 읽은 결과 15개를 같은 순서로 입력한다. 모델 · 마이크는 쓰지 않는다. 화면 캡처는 `e2e/reports/voice-dictation/vd09-android-once.png` · `vd09-android-tablet-dark.png`(`RT_SHOTS`로 변경 가능). 12-08부터 같은 순서를 안드로이드 태블릿처럼 데스크톱 사이트(1280, 밤 테마)에서도 한 번 더 입력한다.
+
+```bash
+cd server && node --test test/dictation.test.js                                                     # DV-U-01~17 (모델 · DB 없음, 이번에 DV-U-15~17)
+cd e2e && npx playwright test --project=feature tests/feature/voice-dictation.spec.js -g F-VD-09     # 휴대폰 390 · 태블릿 1280 밤, 가짜 인식기
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 이어지는 말은 중복 없이 늘어나고, 다음 말은 그 뒤에 한 번만 추가(녹화 순서 그대로), 보내면 해당 글이 그대로 전송됨 | 사용자 12-07 | F-VD-09 · DV-U-15 | feature · 단위 | ✅ |
+| 쉼(세션 끝) 뒤 새 세션에서도 이미 넣은 말을 다시 붙이지 않음, 끝난 세션의 늦은 결과는 무시, 끈 뒤에 온 마지막 말도 한 번 | 사용자 12-07 | F-VD-09 · DV-U-15 | feature · 단위 | ✅ |
+| 듣는 동안 입력한 글은 남고 이어지던 말은 새로 들린 부분만 추가, 앞선 말 일부로 시작하는 새 말은 따로 | — | DV-U-16 | 단위 | ✅ |
+| 데스크톱 Chrome · 수정된 버전 이후의 안드로이드 Chrome · 서버 받아쓰기는 그대로(신뢰도 있는 확정 결과는 앞선 말로 시작해도 따로 붙음) | 회귀 방지 | DV-U-17 · DV-U-03~14 · F-VD-01~08 | 단위 · feature | ✅ |
+| 실제 안드로이드 기기(예전 Chrome · 수정된 Chrome)에서의 받아쓰기 | — | — (가짜 인식기로만) | — | ◐ |
+
+12-07 실행 결과: 단위 `dictation.test.js` 17/17(고치기 전 코드에서는 DV-U-15 · 16이 녹화와 같은 글로 실패). F-VD-09는 이 PC에 개발 DB가 없어(Docker 꺼짐) 목록 확인(9개)까지만 했다. 같은 모듈을 실제 Chromium의 `<textarea>`에 연결해 녹화 순서 · 다시 시작 · 키보드 입력을 따로 확인했다.
+
+12-08 실행 결과(이 작업 트리의 BFF :9101 + 빌드본 :5501, 개발 DB): F-VD-01~09 9/9(F-VD-09는 휴대폰 390 · 태블릿 1280 밤). base(4aac5120)의 `src/useDictation.js`로 빌드한 화면에서 F-VD-09를 실행하면 4번째 결과에서 「이응 이응 이응 오피스를 이응 오피스를 열어서」로 실패한다. 증거: `openspec/specs/speech-to-text/e2e/results/f-vd-09-*.png` · `f-vd-1208-dictation-no-repeat.txt`, 데모 영상 · 구현 설명 영상은 변경 `record.md`의 「영상」 절.
+
+### 140. 열어 둔 PDF에 반영 · 에이전트가 이음오피스로 직접 열기 — 대화의 파일은 `office_open`으로, PDF는 서버(작업실)에서 고친 같은 이름의 새 판, 대화의 파일에는 브라우저를 사용하지 않음 (스펙 `office-live-edit` 「에이전트가 대화의 파일을 이음오피스 편집기에 직접 연다」 · 「열린 PDF 에 반영해 달라고 하면 서버에서 고쳐 같은 이름의 새 판으로 둔다」 · 「대화의 파일과 첨부는 브라우저로 열지 않고, 계획은 열린 문서를 안다」, 변경 `openspec/changes/open-doc-apply-in-office`(ADR `design.md`))
 
 사용자(12-07 휴대폰 녹화 두 편): 「이음 오피스를 열어서 사용하는게 맞지 않나」 · 「여기에 그냥 반영하면 되는데 되는게 없다」, 덧붙인 말 「서버 사이드에서 그냥 알아서 PDF 수정이 벌어지거나 그게 여의치 않다면 그 이음 오피스를 순간 열어서 알아서 편집을 해줘도 되지」. 변경 전에는 열린 문서가 없을 때 중계의 빈 도구가 「채팅 카드에서 열어 달라고 하세요」라고 했고, 대화의 파일을 편집기에 여는 도구가 없었다. 열린 PDF 안내에서는 작업실에 없는 파일을 「작업실의 그 파일」이라고 했다. 앞단 계획에는 열린 문서 정보가 없었다. 첨부한 그림은 주소 텍스트로만 전달됐고, `browser_task` 설명은 링크 뒤의 파일을 브라우저로 열라고 했다. 이제 `office_open`(늘 목록에 있음)이 대화의 파일을 메시지를 보낸 화면의 편집기에 연다. 워드 · 엑셀 · 한글 · 마크다운은 세션(`session_id`)으로 그 자리에서 고치고, PDF 등은 주소(`address`)를 받아 작업실에서 고친 같은 이름의 새 판으로 둔다. 계획에 열린 문서 정보를 전달하고, 그림은 모델 입력(`[InputData]` `images`)으로 보낸다. 방에 문서가 있으면 턴 처음부터 이음오피스 도구가 활성화된다.
 
