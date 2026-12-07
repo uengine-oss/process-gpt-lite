@@ -11,7 +11,9 @@
 //            단계에 위임 · 가져가기 · 작업 · 병합 요청 · 병합이 차례로, 단계의 역할은 그 단계를 한 사람들의 역할, 수행자는 실제 사람
 //   PFM-I-04 자발적 포크(메시지 없이, 또는 자기 말에서)는 「작업 맡기기」 없이 「작업 가져가기」만, AI 답에서 포크하면 맡긴 사람은 그 답이 답한 말을 한 사람
 //   PFM-I-05 요청을 거두고 다시 요청하면 「병합 요청」이 한 번 더(되풀이도 흐름), 같은 포크를 다시 기록해도 한 벌
-// 사람 · 회사는 지어낸 것이다(한서윤 — 주인 · 영업 팀장, 문태오 — 견적 담당, 윤하람 — 설계 담당, 바다상사).
+//   PFM-I-06 (독립 검토 12-07) 역할의 주인이 아니라 구성원인 사람도 그 역할로 읽힌다(이름이 역할 자리에 서지 않는다), 사람 수행자는 그 사람 하나
+//            (`<id>:<id>`로 갈리지 않는다), 충돌을 풀고 이어서 병합해도 「병합」이 남는다, 정해 둔 단계 이름은 모델에 묻지 않는다
+// 사람 · 회사는 지어낸 것이다(한서윤 — 주인 · 영업 팀장, 문태오 — 견적 담당, 윤하람 — 설계 담당, 강민수 — 견적 담당의 구성원, 바다상사).
 // Run: NODE_PATH=… node --test --test-concurrency=1 --experimental-test-module-mocks test/projectForkMining.integration.test.js  (needs the local Supabase)
 import test, { after, mock } from 'node:test'
 import assert from 'node:assert/strict'
@@ -48,7 +50,7 @@ const { readGraph } = await import('../lib/ontology/store.js')
 
 // the fake model: the reading of names (askNames) — the made-up people and company are names, the rest is work; name-labels → each text is
 // its own name; the process's name (name-process) → 「견적 작업 맡기기 · 병합」; anything else → nothing
-const NAMED = /한서윤|문태오|윤하람|바다상사/
+const NAMED = /한서윤|문태오|윤하람|강민수|바다상사/
 const llm = { mining: [] }
 const real = globalThis.fetch
 globalThis.fetch = async (url, init = {}) => {
@@ -84,7 +86,7 @@ async function person(name, key, role) {
   made.users.push(id)
   return { id, email, name, role }
 }
-let SEO, TAEO, HARAM
+let SEO, TAEO, HARAM, MINSU
 async function people() {
   if (SEO) return
   SEO = await person('한서윤', 'owner', '영업 팀장')
@@ -117,7 +119,7 @@ after(async () => {
       await q('delete from notifications where url like $1', [`%${t}%`]).catch(() => {})
     }
     if (made.threads.length) await q('delete from pro_threads where id = any($1)', [made.threads]).catch(() => {})
-    for (const tbl of ['handover_events', 'pro_onto_labels', 'pro_corrections', 'pro_onto_jobs', 'pro_role_assignments', 'pro_team_members', 'context_threads']) {
+    for (const tbl of ['handover_events', 'pro_onto_labels', 'pro_corrections', 'pro_onto_jobs', 'pro_role_assignments', 'pro_role_members', 'pro_team_members', 'context_threads']) {
       await q(`delete from ${tbl} where tenant_id=$1`, [TENANT]).catch(() => {})
     }
     for (const id of made.users) {
@@ -141,7 +143,7 @@ async function call(u, method, p, body) {
     const app = express()
     app.use(express.json())
     const auth = (req, res, next) => {
-      const who = [SEO, TAEO, HARAM].find((x) => x.id === req.headers['x-test-user'])
+      const who = [SEO, TAEO, HARAM, MINSU].filter(Boolean).find((x) => x.id === req.headers['x-test-user'])
       if (!who) return res.status(401).json({ error: 'unauthorized' })
       req.user = me(who); req.session = { access_token: 'test' }; next()
     }
@@ -247,7 +249,7 @@ test('PFM-I-02 지도의 사건 읽기 — 단계마다 실제로 한 사람과 
     ['단가표 확인', '에이전트', '문태오님의 에이전트', true], ['견적서 초안 작성', '에이전트', '문태오님의 에이전트', true],
     ['병합 요청', '견적 담당', '문태오', false], ['병합', '영업 팀장', '한서윤', false]])
   assert.ok(evs.every((e) => e.source === 'project'))
-  assert.equal(evs[0].who, `${SEO.id}:${SEO.id}`, '사람 수행자는 그 사람')
+  assert.equal(evs[0].who, SEO.id, '사람 수행자는 그 사람(회사의 다른 기록과 같은 id — `<id>:<id>`로 갈리지 않는다)')
   assert.equal(evs[2].who, `deepagents:${TAEO.id}`, '에이전트 수행자는 그 사람의 에이전트')
 })
 
@@ -331,4 +333,34 @@ test('PFM-I-05 요청을 거두고 다시 요청하면 「병합 요청」이 �
   assert.deepEqual(rows.map((r) => r.activity_label), ['작업 가져가기', '병합 요청', '병합 요청'])
   const again = await PK.forkRow(t.id, row.id)
   assert.equal(await PM.recordFork('request', { thread: { id: t.id, user_id: SEO.id }, fork: again, user: me(TAEO), at: again.requested_at }), 0, '같은 요청은 한 번')
+})
+
+test('PFM-I-06 역할의 구성원도 그 역할로 · 사람 수행자는 한 사람 · 충돌을 풀고 병합해도 「병합」 · 정해 둔 이름은 모델에 묻지 않는다', { skip: !db, ...LIMIT }, async () => {
+  const PF = await import('../lib/folders/projectFolder.js')
+  // 강민수: 견적 담당의 주인(문태오)이 아니라 구성원(설정 › 팀 · 역할의 「구성원」)
+  MINSU = await person('강민수', 'minsu', null)
+  await q('insert into pro_role_members (tenant_id, role, user_id, added_by) values ($1,$2,$3,$4)', [TENANT, '견적 담당', MINSU.id, SEO.id])
+  const t = await project(SEO, '바다상사 충돌', [MINSU])
+  await PF.createFor(SEO, t)
+  await work(SEO, t, { '견적서.md': '초안\n' })
+  const f = await call(MINSU, 'POST', `/threads/${t.id}/forks`, { title: '견적 작업', key: `k-${crypto.randomUUID()}` })
+  assert.equal(f.status, 200, JSON.stringify(f.body))
+  made.rooms.push(f.body.conv)
+  const row = await PK.forkRow(t.id, f.body.id)
+  await work(MINSU, t, { '견적서.md': '총액 — 민수\n' }, { fork: row })
+  await work(SEO, t, { '견적서.md': '총액 — 서윤\n' })
+  assert.equal((await call(MINSU, 'POST', `/threads/${t.id}/forks/${row.id}/request`, {})).status, 200)
+  assert.equal((await call(SEO, 'POST', `/threads/${t.id}/forks/${row.id}/merge`)).body.status, 'conflicted')
+  const before = llm.mining.length
+  const done = await call(SEO, 'POST', `/threads/${t.id}/forks/${row.id}/choose`, { choices: { '견적서.md': 'fork' } })
+  assert.equal(done.body.status, 'merged', JSON.stringify(done.body))
+  const rows = await rowsWhen(t.id, 3)
+  assert.deepEqual(rows.map((r) => [r.activity_label, r.from_user_id]), [['작업 가져가기', MINSU.id], ['병합 요청', MINSU.id], ['병합', SEO.id]], '충돌을 풀고 이어서 병합해도 「병합」')
+  const evs = (await B.loadEvents()).filter((e) => e.case === PM.caseOfProject(t.id))
+  assert.deepEqual(evs.map((e) => [e.task, e.role, e.who]), [['작업 가져가기', '견적 담당', MINSU.id], ['병합 요청', '견적 담당', MINSU.id], ['병합', '영업 팀장', SEO.id]],
+    '구성원은 그 역할로(이름이 역할이 되지 않는다), 수행자는 그 사람 하나')
+  // 정해 둔 넷은 이름 맞추기 표에 그 이름 그대로(how same) — 지도가 모델에 묻지 않는다
+  const fixed = await q(`select raw, task, how from pro_onto_labels where tenant_id=$1 and raw = any($2)`, [TENANT, ['작업 맡기기', '작업 가져가기', '병합 요청', '병합']])
+  assert.deepEqual(fixed.map((r) => [r.raw, r.task, r.how]).sort(), ['병합', '병합 요청', '작업 가져가기', '작업 맡기기'].map((x) => [x, x, 'same']).sort())
+  assert.ok(!llm.mining.slice(before).some((s) => /작업 가져가기|병합 요청/.test(s)), '정해 둔 이름은 모델에 묻지 않는다')
 })

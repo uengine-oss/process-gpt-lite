@@ -161,6 +161,8 @@ test.afterAll(async () => {
   await S.q('delete from chats where id in (select id from chat_rooms where tenant_id=$1)', [TENANT]).catch(() => {})
   await S.q('delete from chat_rooms where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from notifications where tenant_id=$1', [TENANT]).catch(() => {})
+  // (a fork's steps go to the project's mining case — lib/projectMining.js recordFork — and the fixed step names to the naming table)
+  for (const t of ['handover_events', 'pro_onto_labels']) await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
   await S.q('delete from pro_team_members where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from users where tenant_id=$1', [TENANT]).catch(() => {})
   await S.stop()

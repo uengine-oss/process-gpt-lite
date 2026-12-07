@@ -59,6 +59,9 @@
 //           단계 이름은 정해 둔 넷뿐
 //   MN-U-40 사람 단계의 행(rowOf · personOf): 양쪽 다 그 사람(에이전트 아님), 역할 · agent_orch 는 비움(지도가 회사 역할을 읽는다), 표시에 포크 id —
 //           writeEvents 는 사건마다 제 사람(ev.who)으로 쓴다
+//   MN-U-41 맡긴 말 찾기(askedOf, 독립 검토 12-07): 사람의 말(글 · 문서)은 그 말, AI 답은 그 턴이 남긴 표시의 `said` → 없으면 그 답의 대화(conv)
+//           안에서 앞선 사람의 말(다른 대화에서 끼어든 말은 아님), 칩 · 파일 카드에서 포크하면 맡김 없음. 읽기가 실패하면 기록하지 않고 던진다
+//           (다시 시도 — 맡김이 사라지지 않게), 정해 둔 단계 이름은 지도의 이름 맞추기 표에 그대로 넣는다(fixLabels — 실패해도 기록은 한다)
 // 사람 · 회사는 지어낸 것이다(한서윤, 문태오, 가람컨설팅, 온새미로 베이커리).
 //   node --test test/projectMining.test.js
 import test from 'node:test'
@@ -1034,4 +1037,45 @@ test('MN-U-40 사람 단계의 행 — 양쪽 다 그 사람, 역할 · 에이�
   const w = fakeRun()
   assert.equal(await PM.writeEvents('t1', [hand, take], {}, { run: w.run, ok: false, lock: async (k, fn) => fn() }), 2)
   assert.deepEqual(w.ins.map((x) => [x[4], x[6], x[12], x[18]]), [['u-owner', false, '작업 맡기기', 'fork:f-1:1'], ['u-taeo', false, '작업 가져가기', 'fork:f-1:2']])
+})
+
+test('MN-U-41 맡긴 말 찾기 — 사람의 말 · AI 답(그 턴의 표시 → 같은 대화) · 칩은 맡김 없음, 읽기 실패는 던진다, 정해 둔 이름은 이름 표에', async () => {
+  const at = (m) => `2026-12-07T01:${String(m).padStart(2, '0')}:00.000Z`
+  const msgs = {
+    ask: { id: 'm-ask', role: 'user', kind: 'text', content: { by: { id: 'u-owner' }, conv: 'c1' }, created_at: at(1) },
+    cut: { id: 'm-cut', role: 'user', kind: 'text', content: { by: { id: 'u-haram' }, conv: 'c2' }, created_at: at(2) },
+    ans: { id: 'm-ans', role: 'agent', kind: 'text', content: { conv: 'c1' }, created_at: at(3) },
+    chip: { id: 'm-chip', role: 'agent', kind: 'chip', content: {}, created_at: at(4) },
+  }
+  const thread = { id: 't1', user_id: 'u-owner' }
+  // a stand-in for the database: the message by id; the recorded turn's mark; the latest person's line of the answer's conversation
+  const reader = ({ recorded = null, fail = false } = {}) => async (sql, args) => {
+    if (fail) throw new Error('database away')
+    if (/from handover_events/.test(sql)) return recorded ? [{ artifact_refs: [{ type: 'origin', origin: 'project', msg: 'm-ans', said: recorded }] }] : []
+    if (/where id=\$1 and thread_id=\$2/.test(sql)) return msgs[Object.keys(msgs).find((k) => msgs[k].id === args[0])] ? [msgs[Object.keys(msgs).find((k) => msgs[k].id === args[0])]] : []
+    if (/order by created_at desc/.test(sql)) return Object.values(msgs).filter((m) => m.role === 'user' && (m.content.conv || '') === args[2] && m.created_at <= args[1]).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 1)
+    return []
+  }
+  assert.deepEqual(await PM.askedOf(thread, 'm-ask', reader()), { id: 'm-ask', at: at(1), by: 'u-owner', from: { id: 'm-ask' } }, '사람의 말: 그 말')
+  // AI 답: 그 턴이 남긴 표시의 said
+  assert.equal((await PM.askedOf(thread, 'm-ans', reader({ recorded: 'm-ask' }))).by, 'u-owner')
+  // 남긴 표시가 없으면 그 답의 대화(c1) 안에서 앞선 사람의 말 — 그사이 다른 대화(c2)에 끼어든 윤하람의 말이 아니다
+  const fall = await PM.askedOf(thread, 'm-ans', reader())
+  assert.deepEqual([fall.id, fall.by, fall.from.id], ['m-ask', 'u-owner', 'm-ans'])
+  assert.equal(await PM.askedOf(thread, 'm-chip', reader()), null, '칩 · 파일 카드에서 포크: 맡김 없음')
+  await assert.rejects(PM.askedOf(thread, 'm-ask', reader({ fail: true })), /database away/, '읽기 실패는 던진다')
+  // recordFork: 읽기가 실패하면 아무것도 쓰지 않고 던진다(recordForkSoon 이 다시 시도), 정해 둔 이름은 이름 표에
+  const wrote = []
+  const named = []
+  const fork = { id: 'f-1', user_id: 'u-taeo', from_message_id: 'm-ask', created_at: at(5) }
+  await assert.rejects(PM.recordFork('take', { thread, fork, user: { id: 'u-taeo' } }, { write: async (t, ev) => wrote.push(ev), read: reader({ fail: true }), labels: async (ev) => named.push(ev) }))
+  assert.deepEqual([wrote.length, named.length], [0, 0])
+  const read = async (sql, args) => (/coalesce\(nullif\(pr\.name/.test(sql) ? [{ name: args[0] === 'u-owner' ? '한서윤' : '문태오' }] : reader()(sql, args))
+  assert.equal(await PM.recordFork('take', { thread, fork, user: { id: 'u-taeo' } }, { write: async (t, ev) => { wrote.push(...ev); return ev.length }, read, labels: async () => { throw new Error('labels away') } }), 2, '이름 표에 못 넣어도 기록은 한다')
+  assert.deepEqual(wrote.map((e) => [e.label, e.who.by]), [['작업 맡기기', 'u-owner'], ['작업 가져가기', 'u-taeo']])
+  // fixLabels: 이름마다 한 줄, 이미 있는 이름은 그대로(do nothing), 일은 그 이름 자체
+  const sqls = []
+  await PM.fixLabels(wrote, async (sql, args) => { sqls.push([sql, args]); return [] })
+  assert.deepEqual(sqls.map(([, a]) => [a[2]]), [['작업 맡기기'], ['작업 가져가기']])
+  assert.ok(sqls.every(([sql]) => /on conflict \(tenant_id, raw_hash\) do nothing/.test(sql) && /\$3,\$3,'deliver','same'/.test(sql)))
 })

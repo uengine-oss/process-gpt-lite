@@ -103,6 +103,8 @@ async function forget(users, threads) {
   for (const id of all) await q('delete from notifications where url like $1', [`%${id}%`]).catch(() => {})
   // (a fork's steps go to the project's mining case — lib/projectMining.js recordFork)
   if (all.length) await q('delete from handover_events where case_id = any($1)', [all.map((id) => `project:${id}`)]).catch(() => {})
+  // (and its fixed step names into the map's naming table — recordFork fixLabels)
+  await q(`delete from pro_onto_labels where tenant_id=$1 and how='same' and raw = any($2)`, [T, ['작업 맡기기', '작업 가져가기', '병합 요청', '병합']]).catch(() => {})
   if (all.length) await q('delete from pro_threads where id = any($1)', [all]).catch(() => {})
   for (const id of users) {
     await q('delete from notifications where user_id=$1', [id]).catch(() => {})

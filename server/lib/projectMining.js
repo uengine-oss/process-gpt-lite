@@ -430,9 +430,10 @@ export async function writeEvents(threadId, events, { agent = null, by = null } 
 
 // who did the steps: the person's agent (the name meetings give it — meetings/service.js), named after the person (Process GPT's name for
 // them is what its handover rows hold — mining/recorder.js)
-const nameOf = async (id, also = '') => {
-  const [p] = await q(`select coalesce(nullif(pr.name, ''), u.username, u.email, $2) as name from (select $1::text as id) x
-                         left join pro_profile pr on pr.user_id::text = x.id left join users u on u.id::text = x.id limit 1`, [String(id), also]).catch(() => [])
+// (strict — read: a failed read throws instead of giving no name)
+const nameOf = async (id, also = '', read = null) => {
+  const [p] = await (read || q)(`select coalesce(nullif(pr.name, ''), u.username, u.email, $2) as name from (select $1::text as id) x
+                         left join pro_profile pr on pr.user_id::text = x.id left join users u on u.id::text = x.id limit 1`, [String(id), also]).catch((e) => { if (read) throw e; return [] })
   return clean(p?.name || also || '')
 }
 export async function agentOf(user) {
@@ -440,8 +441,9 @@ export async function agentOf(user) {
   return { agent: { id: 'deepagents', name: L(`${name}님의 에이전트`, `${name}'s agent`), role: L('에이전트', 'Agent') }, by: String(user.id) }
 }
 // a person who did a fork's step themselves (recordFork): their id and name (as Process GPT's handover rows hold them), no role
-export async function personOf(id, also = '') {
-  return { agent: { id: String(id), name: (await nameOf(id, also)) || null, role: null, person: true }, by: String(id) }
+// (a name that could not be read throws — the step is tried again, not written nameless for good)
+export async function personOf(id, also = '', read = null) {
+  return { agent: { id: String(id), name: (await nameOf(id, also, read)) || null, role: null, person: true }, by: String(id) }
 }
 
 // Whether a finished turn is recorded (pure — who and what started the turn and how it ended, never its words): the person's own request in
@@ -523,34 +525,55 @@ export function forkEvents(what, { fork, from = null, asked = null, handBy = nul
   if (what === 'request' || what === 'merge') return [ev(what, at || Date.now(), by)]
   return []
 }
-// the message that asked for the work a fork took from (its fork point): the point itself when a person said it, else (an AI answer) the
-// person's message it answered — the latest one of the project's own conversation before it (not a fork's sub-room). → {id, at, by} or null
+// the message that asked for the work a fork took from (its fork point): the point itself when a person said it (a text · a doc), else — an
+// AI answer — the person's message it answered: the one its recorded turn names (recordTurn's mark `said`), else the latest person's line of
+// the answer's own conversation before it (not a fork's sub-room). Any other point (a chip, a file card): nobody asked. → {id, at, by} or null.
+// A read that fails throws (recordFork is tried again — a hand-over is not lost to a moment's error)
+const SAYS = ['text', 'doc']
 export async function askedOf(thread, fromId, read = q) {
   if (!fromId) return null
-  const [m] = await read('select id::text as id, role, content, created_at from pro_messages where id=$1 and thread_id=$2', [fromId, thread.id])
-  if (!m) return null
-  const [said] = m.role === 'user' ? [m] : await read(`select id::text as id, role, content, created_at from pro_messages
-      where thread_id=$1 and role='user' and kind in ('text','doc') and created_at <= $2
+  const [m] = await read('select id::text as id, role, kind, content, created_at from pro_messages where id=$1 and thread_id=$2', [fromId, thread.id])
+  if (!m || !SAYS.includes(m.kind) || !['user', 'agent'].includes(m.role)) return null
+  let said = m.role === 'user' ? m : null
+  if (!said) {
+    const [rec] = await read(`select artifact_refs from handover_events where tenant_id=$1 and case_id=$2 and artifact_refs @> $3::jsonb limit 1`,
+      [T(), caseOfProject(thread.id), JSON.stringify([{ type: 'origin', origin: ORIGIN, msg: String(m.id) }])])
+    const named = (rec?.artifact_refs || []).find((x) => x?.type === 'origin')?.said
+    if (named) [said] = await read(`select id::text as id, role, kind, content, created_at from pro_messages where id=$1 and thread_id=$2 and role='user'`, [named, thread.id])
+  }
+  if (!said) [said] = await read(`select id::text as id, role, kind, content, created_at from pro_messages
+      where thread_id=$1 and role='user' and kind in ('text','doc') and created_at <= $2 and coalesce(content->>'conv','') = $3
         and coalesce(content->>'conv','') not in (select conv::text from pro_project_forks where thread_id=$1)
-      order by created_at desc limit 1`, [thread.id, m.created_at])
+      order by created_at desc limit 1`, [thread.id, m.created_at, String(m.content?.conv || '')])
   if (!said) return null
   // (a project room's messages say who wrote them — lib/store.js byOf; the owner's own room alone: the owner)
   return { id: said.id, at: said.created_at, by: String(said.content?.by?.id || thread.user_id), from: { id: m.id } }
 }
+// the four steps' names are fixed: the company map's naming (ontology/names.js resolveLabels — its cache pro_onto_labels) takes each as
+// itself, never asks the model (which could fold 「작업 맡기기」 into 「작업 가져가기」); a name a person already set stays (do nothing)
+export async function fixLabels(events, write = q) {
+  const { hashOf } = await import('./ontology/names.js')
+  for (const raw of new Set(events.map((e) => clean(e.label)).filter(Boolean))) {
+    await write(`insert into pro_onto_labels (tenant_id, raw_hash, raw, task, act, how) values ($1,$2,$3,$3,'deliver','same') on conflict (tenant_id, raw_hash) do nothing`,
+      [T(), hashOf(raw), raw])
+  }
+}
 // After a fork moved (lib/projectForks.js — made · asked to merge · merged): its steps into the project's case. user: who moved it. Never holds
 // the fork's answer up (recordForkSoon). deps (tests): write — writeEvents' stand-in · read
-export async function recordFork(what, { thread, fork, user, at = null }, { write = writeEvents, read = q } = {}) {
+export async function recordFork(what, { thread, fork, user, at = null }, { write = writeEvents, read = q, labels = fixLabels } = {}) {
   if (!thread?.id || !fork?.id) return 0
   let events = []
   if (what === 'take') {
-    const asked = await askedOf(thread, fork.from_message_id, read).catch(() => null)
-    const takeBy = await personOf(fork.user_id)
-    const handBy = asked && String(asked.by) !== String(fork.user_id) ? await personOf(asked.by) : null
+    const asked = await askedOf(thread, fork.from_message_id, read)
+    const takeBy = await personOf(fork.user_id, '', read)
+    const handBy = asked && String(asked.by) !== String(fork.user_id) ? await personOf(asked.by, '', read) : null
     events = forkEvents('take', { fork, from: asked?.from || null, asked, handBy, takeBy })
   } else if (what === 'request' || what === 'merge') {
-    events = forkEvents(what, { fork, by: await personOf(user.id, user.email || ''), at })
+    events = forkEvents(what, { fork, by: await personOf(user.id, user.email || '', read), at })
   }
-  return events.length ? write(thread.id, events, {}) : 0
+  if (!events.length) return 0
+  await labels(events).catch((e) => console.warn('[project-mining] fixed names', e.message))
+  return write(thread.id, events, {})
 }
 export function recordForkSoon(what, args, { record = recordFork, retryMs = RETRY_MS, tries = 2 } = {}) {
   return recordTurnSoon(args, { record: (a) => record(what, a), retryMs, tries })
