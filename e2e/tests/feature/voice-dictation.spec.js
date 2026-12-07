@@ -473,37 +473,41 @@ test.describe('채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고,
 
   // 2026-12-07 휴대폰(안드로이드 Chrome) 녹화: 「이음 오피스를 이음 오피스를 이음 오피스를 열어서 …」 — 이어지는 말이 확정 결과(신뢰도 0)로
   // 하나씩 더 전달되어 모두 붙었다. 그 순서(녹화 끝에 보낸 메시지에서 읽음)를 가짜 인식기로 그대로 재현한다. 순수 함수의 규칙은 DV-U-15~17.
-  test('F-VD-09 안드로이드 Chrome(휴대폰): 같은 말이 겹쳐 들어가지 않는다 — 이어지는 말은 한 번, 다음 말은 그 뒤에, 쉼 뒤 새 세션도 다시 붙이지 않음, 보내면 해당 글이 그대로 전송됨', async ({ pageAs }) => {
-    const page = await pageAs('vd-phone', { viewport: PHONE, dpr: 2, touch: true })
-    const { sent, ta, mic, send, status } = await open(page, { theme: 'light', phone: true })
-    await mic.tap()
-    await expect(status).toHaveText('듣는 중…')
-    const recorded = [
-      '이응', '이응', '이응 오피스를', '이응 오피스를 열어서',
-      '사용하는게', '사용하는게 맞지', '사용하는게 맞지 않나', '사용하는게 맞지 않나', '사용하는게 맞지 않나', '사용하는게 맞지 않나',
-      '사용하는게 맞지 않나 이거', '사용하는게 맞지 않나 이거', '사용하는게 맞지 않나 이거 봐', '사용하는게 맞지 않나 이거 봐 봐',
-      '사용하는게 맞지 않나 이거 봐 봐 지금',
-    ]
-    for (const [i, t] of recorded.entries()) {
-      expect(await page.evaluate((t) => window.__sr.android(t), t)).toBe(true)
-      if (i === 3) await expect(ta).toHaveValue('이응 오피스를 열어서')
+  // (two screens: a phone 390 in the light theme, and an Android tablet's Chrome, which asks for the desktop site — 1280 wide, as in the
+  // recording — in the night theme)
+  test('F-VD-09 안드로이드 Chrome(휴대폰 390 · 태블릿 1280 밤): 같은 말이 겹쳐 들어가지 않는다 — 이어지는 말은 한 번, 다음 말은 그 뒤에, 쉼 뒤 새 세션도 다시 붙이지 않음, 보내면 해당 글이 그대로 전송됨', async ({ pageAs }) => {
+    for (const how of [{ phone: true, theme: 'light', name: 'vd09-android-once.png' }, { phone: false, theme: 'dark', name: 'vd09-android-tablet-dark.png' }]) {
+      const page = how.phone ? await pageAs('vd-phone', { viewport: PHONE, dpr: 2, touch: true }) : await pageAs('vd-tablet', { touch: true })
+      const { sent, ta, mic, send, status } = await open(page, { theme: how.theme, phone: how.phone })
+      await mic.tap()
+      await expect(status).toHaveText('듣는 중…')
+      const recorded = [
+        '이응', '이응', '이응 오피스를', '이응 오피스를 열어서',
+        '사용하는게', '사용하는게 맞지', '사용하는게 맞지 않나', '사용하는게 맞지 않나', '사용하는게 맞지 않나', '사용하는게 맞지 않나',
+        '사용하는게 맞지 않나 이거', '사용하는게 맞지 않나 이거', '사용하는게 맞지 않나 이거 봐', '사용하는게 맞지 않나 이거 봐 봐',
+        '사용하는게 맞지 않나 이거 봐 봐 지금',
+      ]
+      for (const [i, t] of recorded.entries()) {
+        expect(await page.evaluate((t) => window.__sr.android(t), t)).toBe(true)
+        if (i === 3) await expect(ta).toHaveValue('이응 오피스를 열어서')
+      }
+      await expect(ta).toHaveValue('이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금')
+      await shot(page, how.name)
+      // a pause: the session ends and the next starts by itself — the words stay once, the new session's go after them
+      await page.evaluate(() => window.__sr.pause())
+      await expect.poll(() => page.evaluate(() => window.__sr.starts)).toBe(2)
+      await expect.poll(() => page.evaluate(() => window.__sr.listening())).toBe(true)
+      await expect(ta).toHaveValue('이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금')
+      for (const t of ['확인해', '확인해 줘', '확인해 줘']) await page.evaluate((t) => window.__sr.android(t), t)
+      await expect(ta).toHaveValue('이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금 확인해 줘')
+      expect(sent).toEqual([])
+      // the send button: the words as shown, once
+      await send.tap()
+      await expect.poll(() => sent.length).toBe(1)
+      expect(sent[0].text).toBe('이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금 확인해 줘')
+      await expect(mic).toHaveAttribute('aria-pressed', 'false')
+      await expect(ta).toHaveValue('')
+      expect(page.errors).toEqual([])
     }
-    await expect(ta).toHaveValue('이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금')
-    await shot(page, 'vd09-android-once.png')
-    // a pause: the session ends and the next starts by itself — the words stay once, the new session's go after them
-    await page.evaluate(() => window.__sr.pause())
-    await expect.poll(() => page.evaluate(() => window.__sr.starts)).toBe(2)
-    await expect.poll(() => page.evaluate(() => window.__sr.listening())).toBe(true)
-    await expect(ta).toHaveValue('이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금')
-    for (const t of ['확인해', '확인해 줘', '확인해 줘']) await page.evaluate((t) => window.__sr.android(t), t)
-    await expect(ta).toHaveValue('이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금 확인해 줘')
-    expect(sent).toEqual([])
-    // the send button: the words as shown, once
-    await send.tap()
-    await expect.poll(() => sent.length).toBe(1)
-    expect(sent[0].text).toBe('이응 오피스를 열어서 사용하는게 맞지 않나 이거 봐 봐 지금 확인해 줘')
-    await expect(mic).toHaveAttribute('aria-pressed', 'false')
-    await expect(ta).toHaveValue('')
-    expect(page.errors).toEqual([])
   })
 })

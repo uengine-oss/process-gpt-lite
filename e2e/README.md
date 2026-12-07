@@ -4077,11 +4077,11 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 
 ### 139. 안드로이드 Chrome 받아쓰기 — 같은 말이 겹쳐 들어가지 않는다 (스펙 `speech-to-text` 「채팅 입력창의 받아쓰기는 한 번 말한 말을 한 번만 넣는다」, 변경 `openspec/changes/dictation-no-repeat`(ADR `design.md`))
 
-근거: 2026-12-07 휴대폰(안드로이드 태블릿 Chrome) 녹화 「지금 글들이 막 중복해서 막 들어가지」. 예전 안드로이드 Chrome(연속 모드, Chromium becd144e 이전)은 말이 이어지는 동안 그 말의 앞부분 전체를 담은 결과를 신뢰도 0인 확정 결과로 하나씩 더 넘긴다. 입력창은 그 결과를 모두 이어 붙였다. 가짜 인식기(`__sr.android`)로 녹화 끝에 보낸 메시지에서 읽은 결과 15개를 같은 순서로 입력한다. 모델 · 마이크는 쓰지 않는다. 화면 캡처는 `e2e/reports/voice-dictation/vd09-android-once.png`(`RT_SHOTS`로 변경 가능).
+근거: 2026-12-07 휴대폰(안드로이드 태블릿 Chrome) 녹화 「지금 글들이 막 중복해서 막 들어가지」. 예전 안드로이드 Chrome(연속 모드, Chromium becd144e 이전)은 말이 이어지는 동안 그 말의 앞부분 전체를 담은 결과를 신뢰도 0인 확정 결과로 하나씩 더 넘긴다. 입력창은 그 결과를 모두 이어 붙였다. 가짜 인식기(`__sr.android`)로 녹화 끝에 보낸 메시지에서 읽은 결과 15개를 같은 순서로 입력한다. 모델 · 마이크는 쓰지 않는다. 화면 캡처는 `e2e/reports/voice-dictation/vd09-android-once.png` · `vd09-android-tablet-dark.png`(`RT_SHOTS`로 변경 가능). 12-08부터 같은 순서를 안드로이드 태블릿처럼 데스크톱 사이트(1280, 밤 테마)에서도 한 번 더 입력한다.
 
 ```bash
 cd server && node --test test/dictation.test.js                                                     # DV-U-01~17 (모델 · DB 없음, 이번에 DV-U-15~17)
-cd e2e && npx playwright test --project=feature tests/feature/voice-dictation.spec.js -g F-VD-09     # 휴대폰 390, 가짜 인식기
+cd e2e && npx playwright test --project=feature tests/feature/voice-dictation.spec.js -g F-VD-09     # 휴대폰 390 · 태블릿 1280 밤, 가짜 인식기
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
@@ -4093,3 +4093,5 @@ cd e2e && npx playwright test --project=feature tests/feature/voice-dictation.sp
 | 실제 안드로이드 기기(예전 Chrome · 수정된 Chrome)에서의 받아쓰기 | — | — (가짜 인식기로만) | — | ◐ |
 
 12-07 실행 결과: 단위 `dictation.test.js` 17/17(고치기 전 코드에서는 DV-U-15 · 16이 녹화와 같은 글로 실패). F-VD-09는 이 PC에 개발 DB가 없어(Docker 꺼짐) 목록 확인(9개)까지만 했다. 같은 모듈을 실제 Chromium의 `<textarea>`에 연결해 녹화 순서 · 다시 시작 · 키보드 입력을 따로 확인했다.
+
+12-08 실행 결과(이 작업 트리의 BFF :9101 + 빌드본 :5501, 개발 DB): F-VD-01~09 9/9(F-VD-09는 휴대폰 390 · 태블릿 1280 밤). base(4aac5120)의 `src/useDictation.js`로 빌드한 화면에서 F-VD-09를 실행하면 4번째 결과에서 「이응 이응 이응 오피스를 이응 오피스를 열어서」로 실패한다. 증거: `openspec/specs/speech-to-text/e2e/results/f-vd-09-*.png` · `f-vd-1208-dictation-no-repeat.txt`, 데모 영상 · 구현 설명 영상은 변경 `record.md`의 「영상」 절.
