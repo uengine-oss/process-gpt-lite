@@ -4073,3 +4073,30 @@ cd e2e && NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tes
 | 관리자용 「마이닝」 화면(`/mining`)에 프로젝트 건 추가 | 사람이 결정할 사항(proposal) | — | — | ✗ |
 
 12-07 실행 결과(독립 검토 반영 후): 단위 `projectMining.test.js` 41/41(MN-U-39~41) · 통합 PFM-I-01~06 6/6 · 기존 `projectMining.integration` 15/15 · `projectForks.integration` 16/16 · `ontology-editmap` 16/16. Playwright `project-process-preview.spec.js` F-PFV-01~03 3/3(화면 `openspec/specs/project-room/e2e/results/f-pfv-*.png`). 관련 화면 시험 `project-fork-thread` 5/5 · `project-mining` 2/2 · `process-formal` 19/19 — `process-formal`의 F-PO-32는 데스크톱 실행기가 공용 설치에 없는 `js-yaml`을 찾다가 멈춰(`Cannot find module 'js-yaml'`, 환경 문제) 이번에는 제외하고 실행했다. 검토 반영 전에는 `template-mark` 3/3 · `project-milestones` 10/10 · `project-members` 9/9. 서버 전체 회귀 342개 파일 3161/3173 — 실패한 9개 파일(`agentTurn.integration` · `folderFindOpen` · `legacyOffice` · `mailAttachments.integration` · `ontology-evidence` · `process-run-fixes` · `projectRoom.integration` · `review` · `scheduleTenant.integration`)은 기준 회귀와 같고, `browser-parallel-tabs`의 3개는 회귀가 다른 작업(영상 렌더링)과 겹치는 동안 시간 판정이 어긋난 것으로, 별도로 다시 실행하면 17/17이다.
+
+### 139. 앞서 올린 첨부는 다시 시켜도 읽힌다 — 방의 파일은 서버가 읽어 주고(`chat_file_read`), 파일 위치 규칙은 첨부가 실제로 있는 곳만 가리키며, 라우터가 답하지 못한 턴의 대화도 후보로 남는다 (스펙 `chat-file-read` 「이 대화방에 올라온 파일은 다시 첨부하지 않아도 에이전트가 읽는다」 · 「파일 위치 규칙은 첨부가 실제로 있는 곳을 가리킨다」, `chat-thread-list` 「라우터가 답하지 못해 바로 간 턴의 대화도 라우터의 후보로 남는다」, 변경 `openspec/changes/retry-keeps-attachments`(ADR `design.md`))
+
+운영 기록(12-07, 휴대폰): 공문 PDF와 단가표 그림을 올려 맡긴 턴이 모델 오류로 끝났다. 같은 말로 다시 맡기자 「↳ 새 주제」로 나뉘었고, 에이전트는 「image.png와 PDF 카드가 보이지만, 지정된 업로드 경로에서 파일 내용이 열리지 않습니다」라고 답했다. 사람은 「뭐 찾고 있어 이 파일을」이라고 되물었다. 원인은 세 가지였다. 에이전트가 별도로 실행되는 환경(운영)에서는 첨부가 에이전트 작업 공간(`/workspace/uploads`)에 놓이지 않는다. 그런데 파일 위치 규칙은 그곳을 가리켰고, 다른 대화로 넘어간 턴에서는 앞선 첨부를 읽을 방법이 없었다. 또 판단 모델이 실패하는 동안 바로 넘어간 턴의 대화는 라우터의 후보로 남지 않았다. 이제 에이전트는 `pgpt-folders`의 `chat_file_read`로 방에 올라온 파일을 이름 · card로 읽는다. 서버가 보관된 사본을 읽어 문서는 본문으로, 그림은 회사 모델이 옮긴 글로 돌려준다. 파일 위치 규칙은 운영에서 `/workspace/uploads`를 가리키지 않는다. 라우터 없이 바로 넘어간 턴의 대화도 제목을 유지한 채 후보로 남는다.
+
+```bash
+cd server && NODE_PATH=<…> node --test --experimental-test-module-mocks test/chatFileRead.test.js                                     # CR-U-01~08 (모델 · DB 없음)
+cd server && PRO_CONTEXT_ROUTER_URL= node --test test/routerFallback.test.js                                                             # RF-U-08 · 09 (모델 · DB 없음)
+cd server && NODE_PATH=<…> node --test --test-timeout=180000 test/chatFileRead.integration.test.js                                    # CR-I-01~04 (로컬 Supabase — CR-I-04는 DB 없이)
+cd e2e && ~/.claude/tools/lite/reclock.sh run file-read -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/chat-file-read.spec.js   # F-CFR-01 · 02 (자기 스택 8884 · 5284, 가짜 모델 59986 · 가짜 에이전트 59987, 테넌트 chat-file-read-web)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 실패한 턴의 첨부(그림 · 글)를 다른 대화(새 주제)로 넘어간 재시도에서 이름으로 읽음 — 보관된 사본을 저장 키로 읽고, 사람이 지켜보는 답인지는 묻지 않음 | 운영 기록 12-07 | CR-U-01 · CR-I-01 · F-CFR-01 | 단위 · 통합 · feature | ◐ (통합 · feature는 작성만) |
+| 「[이 방의 최근 결과물]」의 card로 읽음 | 스펙 | CR-U-02 · CR-I-01 | 단위 · 통합 | ✅ / 작성 |
+| 없는 이름은 `found: false`(다시 올려 달라고 요청), 같은 이름이 둘이면 아무것도 읽지 않고 card가 붙은 후보 반환 → card로 하나를 읽음 | 스펙(휴대폰은 그림마다 image.png) | CR-U-03 · CR-I-02 | 단위 · 통합 | ✅ / 작성 |
+| 다른 사람의 대화 id로는 읽지 않음, 루틴 실행은 자기 방의 파일을 읽음(폴더에 넣기는 그대로 거절) | 스펙 | CR-U-04 · CR-I-03 | 단위 · 통합 | ✅ / 작성 |
+| 녹음은 `transcribe_audio` 값만 반환, 5MB가 넘는 그림은 모델에 보내지 않음, 사본이 없거나 모델이 답하지 않으면 해당 사실을 알림 | 스펙 | CR-U-05 | 단위 | ✅ |
+| 다른 방의 작업 폴더 경로는 이 대화의 파일이 아님 | 스펙 | CR-U-06 | 단위 | ✅ |
+| 파일 위치 규칙: 운영은 `/workspace/uploads/<사람>/` 대신 `chat_file_read`, 로컬은 둘 다 안내, 도구에 연결할 수 없으면 이름을 언급하지 않음 | 운영 기록 12-07 | CR-U-07 · F-CFR-01 | 단위 · feature | ◐ (feature는 작성만) |
+| 도구 목록에 `chat_file_read`(필수 `name`) 포함, 이름 없이 호출하면 `chat_file_bad_call` 반환 | 스펙 | CR-U-08 · CR-I-04 · CF-06 | 단위 · 통합 | ✅ |
+| 라우터가 답하지 못해 바로 넘어간 턴의 대화를 후보로 남김(라우터가 받은 턴 · 후속 대화 · 백그라운드 · 프로젝트는 제외), 기존 행의 제목은 유지 | 운영 기록 12-07 「↳ 새 주제 · logprob 0.89」 | RF-U-08 · RF-U-09 | 단위 | ✅ |
+| 휴대폰 390 · 밤 테마에서도 같은 흐름, 답이 화면 안에 표시되고 가로 넘침 없음 | 스펙 | F-CFR-02 | feature | ◐ (작성만) |
+| 이번 턴 첨부의 `attachmentHint`도 card로 바꾸기 · 스캔한 PDF를 그림으로 읽기 | design.md 남은 일 | — | — | ✗ |
+
+12-07 실행 결과: 단위 `chatFileRead.test.js` 8/8 · `routerFallback.test.js` 9/9 · `chatFileRead.integration.test.js` CR-I-04 1/1(CR-I-01~03은 로컬 Supabase가 꺼져 있어 건너뜀). 관련 회귀 단위 시험 39개 파일 571건 중 실패한 6건(`browser-restart` BR-I-01~04 — 로컬 DB 필요, `process-run-fixes` 「에이전트 연결 …」 — `res.text is not a function`)은 변경 전 main에서도 동일하게 실패한다. F-CFR-01 · 02와 CR-I-01~03은 로컬 Supabase(Docker)를 켠 뒤 실행해야 한다.
