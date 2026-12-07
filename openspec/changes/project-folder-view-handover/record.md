@@ -88,3 +88,8 @@
 ## 검수 요청
 
 - 검수 요청 · 2026-12-07 11:10
+
+## main 합치기(12-07 · #233 project-process-preview 병합 뒤)
+- 충돌 세 곳: CHANGELOG(둘 다 남김) · e2e/README §138 · §139(두 절을 원래대로 차례로) · server/lib/projectForks.js(import 두 줄 다).
+- 위임 판단: 맡긴 폴더의 작업본(`fork.handover_id`)은 포크 원천(`project:<방>` 건 · kind fork)에 쓰지 않는다. 맡기기 원천(`handover:<id>` 건 · project_handover)이 맡김 → 받음 → 작업 → 돌려주기 → 반영을 이미 센다. 두 원천에 다 쓰면 같은 일이 두 건으로 세어진다. 그래서 `projectMining.recordFork` 첫머리에서 건너뛴다. 이를 지키는 시험이 MN-U-42 다.
+- 시험: 단위 58/58(projectMining 42 · projectHandovers · folderView · projectFolderRef), 통합 32/32(PFM-I-01~06 · projectHandoverMining · projectHandovers.integration · projectForks.integration).

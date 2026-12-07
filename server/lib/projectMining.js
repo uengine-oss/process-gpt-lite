@@ -16,6 +16,10 @@
 //     프로세스 이름은 모델이 짓는다(프로젝트 제목은 주지 않는다). 이름 · 설명 · 단계 · 역할 · 조건의 글에 이 건만의 낱말이 있으면 보내지 않는다. 사람이 직접 적은
 //     말일 때만, 프로젝트 하나에 프로세스 하나(다시 보내면 같은 프로세스를 새 흐름으로). 보낸 프로세스는 관리자가 채택하기 전까지 아무것도 하지 않는다
 //     (ontology/events.js inertProcess — 동료의 시작 카드 · 짝짓기 후보가 아니다).
+//   3 포크의 일생(recordFork, 2026-12-07 change project-process-preview): 위임(누가 해 달라고 한 일을 다른 사람이 포크로 가져감)과 자발적 포크,
+//     병합 요청, 병합을 같은 건의 사건으로 — 그 일을 한 사람이 한 단계(에이전트가 아니라 사람: 역할은 쓰지 않고 지도 셈이 그 사람의 회사 역할을
+//     읽는다, pro_role_assignments). 포크한 사람이 작업본에서 시킨 일은 1 그대로 그 사람의 에이전트 단계다. 단계 이름은 정해 둔 네 가지라 이
+//     건만의 낱말이 들 자리가 없다. 새 화면 · 경로 · 테이블 없이 기존 마이닝(지도 셈의 「새로 발견」)이 그대로 읽는다.
 import crypto from 'node:crypto'
 import pg from 'pg'
 import { config } from '../config.js'
@@ -35,6 +39,8 @@ export const isProjectRow = (r) => r?.source === ORIGIN || (Array.isArray(r?.art
 // the same test in SQL, on handover_events aliased `h` (ontology/evidence.js · history.js · streams.js)
 export const PROJECT_ROW_SQL = (h = 'h') => `(${h}.source = '${ORIGIN}' or ${h}.artifact_refs @> '[{"origin":"${ORIGIN}"}]'::jsonb)`
 // a project row's mark: {type:'origin', origin:'project', thread, msg (the answer), said (the person's message), kind:'step', step}
+// — kind tells where the step came from: 'step' an agent's step of a turn (recordTurn), 'fork' a fork's step (recordFork — fork: its id, by:
+// the person who did it). Another source of a project's steps takes a kind of its own
 export const originOf = (r) => (Array.isArray(r?.artifact_refs) ? r.artifact_refs.find((a) => a?.type === 'origin' && a?.origin === ORIGIN) || null : null)
 
 // ---------- 1 a turn → its steps (pure) ----------
@@ -285,14 +291,18 @@ const uniqueViolation = (e) => e?.code === '23505'
 // person's agent is 'deepagents'); prev: the case's row before it ({occurred_at}) · ok: the table takes source 'project'.
 // What the row says: the step's name (model-written, short, holding no private form) as activity · next · norm; no instruction (the person's
 // request stays in the project); a neutral reason (no project title); the mark (ids only) and each file's kind.
+// A person's step (agent.person — a fork's hand-over, taking-on, merge request, merge: recordFork): both sides the person, no role written (the
+// map gives the step the person's role in the company — build.js loadEvents) and no agent; the mark names the fork.
 export function rowOf(ev, { caseId, threadId, agent, by = null, prev = null, ok = false }) {
   const source = sourceFor(ok)
+  const human = !!agent.person
   const latency = prev?.occurred_at ? Math.max(0, Math.round((new Date(ev.at) - new Date(prev.occurred_at)) / 1000)) : null
-  const mark = { type: 'origin', origin: ORIGIN, thread: threadId, msg: ev.msg, ...(ev.said ? { said: ev.said } : {}), kind: 'step', step: ev.step, ...(by ? { by: String(by) } : {}) }
+  const mark = { type: 'origin', origin: ORIGIN, thread: threadId, msg: ev.msg ?? null, ...(ev.said ? { said: ev.said } : {}), kind: ev.kind || 'step', step: ev.step,
+    ...(by ? { by: String(by) } : {}), ...(ev.fork ? { fork: String(ev.fork) } : {}) }
   return {
     tenant_id: T(), case_id: caseId, source, is_explicit: false,
-    from_user_id: String(agent.id), from_user_name: agent.name || null, from_is_agent: true,
-    to_user_id: String(agent.id), to_user_name: agent.name || null, to_role: agent.role || null, to_is_agent: true, agent_orch: 'deepagents',
+    from_user_id: String(agent.id), from_user_name: agent.name || null, from_is_agent: !human,
+    to_user_id: String(agent.id), to_user_name: agent.name || null, to_role: (!human && agent.role) || null, to_is_agent: !human, agent_orch: human ? null : 'deepagents',
     activity_label: ev.label, next_activity_label: ev.label, norm_activity_label: ev.label, instruction: null,
     reason: L('프로젝트에서 한 일', 'Work done in a project'),
     artifact_refs: [mark, ...(ev.files || []).filter((f) => f?.kind).map((f) => ({ type: 'file', origin: ORIGIN, kind: f.kind }))],
@@ -384,9 +394,10 @@ async function guarded(run, text, params) {
 
 // The turn's steps into its project's case — once per turn (a row of this answer already there: nothing), under the case's lock and in its
 // transaction: what is there is read and written by one writer at a time, and a turn's rows are written together or not at all.
-// events: as retime left them; who: {agent, by} (agentOf). → number of rows written
+// events: as retime left them; who: {agent, by} (agentOf) — an event's own `who` (personOf: a fork's steps, each its person's) before it.
+// → number of rows written
 // deps (tests): run — the query function instead of the lock's, ok — whether the table takes source 'project', lock — inLock's stand-in
-export async function writeEvents(threadId, events, { agent, by = null }, { run: given = null, ok = null, lock = inLock } = {}) {
+export async function writeEvents(threadId, events, { agent = null, by = null } = {}, { run: given = null, ok = null, lock = inLock } = {}) {
   if (!events.length) return 0
   const caseId = caseOfProject(threadId)
   return lock(`project-mining:${T()}:${caseId}`, async (locked) => {
@@ -398,7 +409,8 @@ export async function writeEvents(threadId, events, { agent, by = null }, { run:
     let [prev] = await run('select occurred_at from handover_events where tenant_id=$1 and case_id=$2 and occurred_at < $3 order by occurred_at desc limit 1', [T(), caseId, events[0].at])
     let n = 0
     for (const ev of events) {
-      let row = rowOf(ev, { caseId, threadId, agent, by, prev, ok: take })
+      const who = ev.who || { agent, by }
+      let row = rowOf(ev, { caseId, threadId, agent: who.agent, by: who.by, prev, ok: take })
       try { await guarded(run, INSERT, argsOf(row)) } catch (e) {
         // the same turn written meanwhile (a second end of the same answer): it is there — nothing more
         if (uniqueViolation(e)) return n
@@ -406,7 +418,7 @@ export async function writeEvents(threadId, events, { agent, by = null }, { run:
         if (!take || !checkViolation(e)) throw e
         take = false
         allowed = false
-        row = rowOf(ev, { caseId, threadId, agent, by, prev, ok: false })
+        row = rowOf(ev, { caseId, threadId, agent: who.agent, by: who.by, prev, ok: false })
         await guarded(run, INSERT, argsOf(row))
       }
       prev = { occurred_at: row.occurred_at }
@@ -418,11 +430,20 @@ export async function writeEvents(threadId, events, { agent, by = null }, { run:
 
 // who did the steps: the person's agent (the name meetings give it — meetings/service.js), named after the person (Process GPT's name for
 // them is what its handover rows hold — mining/recorder.js)
+// (strict — read: a failed read throws instead of giving no name)
+const nameOf = async (id, also = '', read = null) => {
+  const [p] = await (read || q)(`select coalesce(nullif(pr.name, ''), u.username, u.email, $2) as name from (select $1::text as id) x
+                         left join pro_profile pr on pr.user_id::text = x.id left join users u on u.id::text = x.id limit 1`, [String(id), also]).catch((e) => { if (read) throw e; return [] })
+  return clean(p?.name || also || '')
+}
 export async function agentOf(user) {
-  const [p] = await q(`select coalesce(nullif(pr.name, ''), u.username, u.email, $2) as name from (select $1::text as id) x
-                         left join pro_profile pr on pr.user_id::text = x.id left join users u on u.id::text = x.id limit 1`, [String(user.id), user.email || '']).catch(() => [])
-  const name = clean(p?.name || user.name || user.email || '')
+  const name = clean((await nameOf(user.id, user.email || '')) || user.name || user.email || '')
   return { agent: { id: 'deepagents', name: L(`${name}님의 에이전트`, `${name}'s agent`), role: L('에이전트', 'Agent') }, by: String(user.id) }
+}
+// a person who did a fork's step themselves (recordFork): their id and name (as Process GPT's handover rows hold them), no role
+// (a name that could not be read throws — the step is tried again, not written nameless for good)
+export async function personOf(id, also = '', read = null) {
+  return { agent: { id: String(id), name: (await nameOf(id, also, read)) || null, role: null, person: true }, by: String(id) }
 }
 
 // Whether a finished turn is recorded (pure — who and what started the turn and how it ended, never its words): the person's own request in
@@ -476,6 +497,89 @@ export function recordTurnSoon(args, { record = recordTurn, retryMs = RETRY_MS, 
     t.unref?.()
   })
   return go(tries)
+}
+
+// ---------- 3 a fork's life (2026-12-07 change project-process-preview) ----------
+// A fork's steps as the project's case's events (pure): what — 'take' (the fork made: 「작업 맡기기」 by the one who asked for the work, when
+// that is someone else, then 「작업 가져가기」 by the fork's person) · 'request' (「병합 요청」) · 'merge' (「병합」). The names are fixed (no
+// word of the project goes in). Each a step of its own trigger: the fork's hand-over and taking-on once, a request · a merge once at its time
+// (a fork asked again after 「요청 거두기」, merged again after a partial merge: one more step). fork: the pro_project_forks row; asked: the
+// message that asked for the work ({id, at}) and who said it; at: when the request · merge was (else now) → events for writeEvents
+export const FORK_STEP = { hand: 1, take: 2, request: 3, merge: 4 }
+export const forkLabel = (k) => ({ hand: L('작업 맡기기', 'Hand over work'), take: L('작업 가져가기', 'Take on work'),
+  request: L('병합 요청', 'Ask to merge'), merge: L('병합', 'Merge') })[k]
+export function forkEvents(what, { fork, from = null, asked = null, handBy = null, takeBy = null, by = null, at = null }) {
+  const id = String(fork.id)
+  const ms = (x) => new Date(x).getTime()
+  const ev = (k, t, who, extra = {}) => ({ turn: k === 'request' || k === 'merge' ? `fork:${id}:${ms(t)}` : `fork:${id}`, step: FORK_STEP[k], label: forkLabel(k),
+    at: new Date(t).toISOString(), msg: from?.id || null, fork: id, kind: 'fork', who, ...extra })
+  if (what === 'take') {
+    const out = []
+    // (the hand-over is the asking person's, at their message — only when they are not the one who took it on)
+    if (asked?.at && handBy && String(handBy.by) !== String(takeBy?.by)) out.push(ev('hand', asked.at, handBy, { said: asked.id || null }))
+    // (its time after the hand-over's even when the clocks say otherwise)
+    const t = Math.max(ms(fork.created_at || Date.now()), out.length ? ms(asked.at) + 1 : -Infinity)
+    out.push(ev('take', t, takeBy))
+    return out
+  }
+  if (what === 'request' || what === 'merge') return [ev(what, at || Date.now(), by)]
+  return []
+}
+// the message that asked for the work a fork took from (its fork point): the point itself when a person said it (a text · a doc), else — an
+// AI answer — the person's message it answered: the one its recorded turn names (recordTurn's mark `said`), else the latest person's line of
+// the answer's own conversation before it (not a fork's sub-room). Any other point (a chip, a file card): nobody asked. → {id, at, by} or null.
+// A read that fails throws (recordFork is tried again — a hand-over is not lost to a moment's error)
+const SAYS = ['text', 'doc']
+export async function askedOf(thread, fromId, read = q) {
+  if (!fromId) return null
+  const [m] = await read('select id::text as id, role, kind, content, created_at from pro_messages where id=$1 and thread_id=$2', [fromId, thread.id])
+  if (!m || !SAYS.includes(m.kind) || !['user', 'agent'].includes(m.role)) return null
+  let said = m.role === 'user' ? m : null
+  if (!said) {
+    const [rec] = await read(`select artifact_refs from handover_events where tenant_id=$1 and case_id=$2 and artifact_refs @> $3::jsonb limit 1`,
+      [T(), caseOfProject(thread.id), JSON.stringify([{ type: 'origin', origin: ORIGIN, msg: String(m.id) }])])
+    const named = (rec?.artifact_refs || []).find((x) => x?.type === 'origin')?.said
+    if (named) [said] = await read(`select id::text as id, role, kind, content, created_at from pro_messages where id=$1 and thread_id=$2 and role='user'`, [named, thread.id])
+  }
+  if (!said) [said] = await read(`select id::text as id, role, kind, content, created_at from pro_messages
+      where thread_id=$1 and role='user' and kind in ('text','doc') and created_at <= $2 and coalesce(content->>'conv','') = $3
+        and coalesce(content->>'conv','') not in (select conv::text from pro_project_forks where thread_id=$1)
+      order by created_at desc limit 1`, [thread.id, m.created_at, String(m.content?.conv || '')])
+  if (!said) return null
+  // (a project room's messages say who wrote them — lib/store.js byOf; the owner's own room alone: the owner)
+  return { id: said.id, at: said.created_at, by: String(said.content?.by?.id || thread.user_id), from: { id: m.id } }
+}
+// the four steps' names are fixed: the company map's naming (ontology/names.js resolveLabels — its cache pro_onto_labels) takes each as
+// itself, never asks the model (which could fold 「작업 맡기기」 into 「작업 가져가기」); a name a person already set stays (do nothing)
+export async function fixLabels(events, write = q) {
+  const { hashOf } = await import('./ontology/names.js')
+  for (const raw of new Set(events.map((e) => clean(e.label)).filter(Boolean))) {
+    await write(`insert into pro_onto_labels (tenant_id, raw_hash, raw, task, act, how) values ($1,$2,$3,$3,'deliver','same') on conflict (tenant_id, raw_hash) do nothing`,
+      [T(), hashOf(raw), raw])
+  }
+}
+// After a fork moved (lib/projectForks.js — made · asked to merge · merged): its steps into the project's case. user: who moved it. Never holds
+// the fork's answer up (recordForkSoon). deps (tests): write — writeEvents' stand-in · read
+export async function recordFork(what, { thread, fork, user, at = null }, { write = writeEvents, read = q, labels = fixLabels } = {}) {
+  if (!thread?.id || !fork?.id) return 0
+  // a handed folder's working copy (lib/projectHandovers.js — fork.handover_id): the handover is its own source (ontology/handoverSource.js,
+  // handed → accepted → started → requested → merged), so it is not counted here too — the same work would be two cases
+  if (fork.handover_id) return 0
+  let events = []
+  if (what === 'take') {
+    const asked = await askedOf(thread, fork.from_message_id, read)
+    const takeBy = await personOf(fork.user_id, '', read)
+    const handBy = asked && String(asked.by) !== String(fork.user_id) ? await personOf(asked.by, '', read) : null
+    events = forkEvents('take', { fork, from: asked?.from || null, asked, handBy, takeBy })
+  } else if (what === 'request' || what === 'merge') {
+    events = forkEvents(what, { fork, by: await personOf(user.id, user.email || '', read), at })
+  }
+  if (!events.length) return 0
+  await labels(events).catch((e) => console.warn('[project-mining] fixed names', e.message))
+  return write(thread.id, events, {})
+}
+export function recordForkSoon(what, args, { record = recordFork, retryMs = RETRY_MS, tries = 2 } = {}) {
+  return recordTurnSoon(args, { record: (a) => record(what, a), retryMs, tries })
 }
 
 // ---------- 2 by words ----------

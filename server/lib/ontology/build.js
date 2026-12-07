@@ -39,11 +39,13 @@ const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim()
 const iso = (t) => new Date(t).toISOString()
 const day = (t) => iso(t).slice(0, 10)
 
-// the role each person holds in this company (Settings › 팀·역할, every process)
+// the role each person holds in this company (Settings › 팀·역할, every process): the role they own, else one they are a member of (as
+// membersOf reads them — a member who is not the role's owner is not read as their own name)
 async function rolesOfPeople() {
   const rows = await q(`select user_id::text as id, role from pro_role_assignments where tenant_id=$1 and proc_def_id='*'`, [T()])
+  const members = await q(`select user_id::text as id, role from pro_role_members where tenant_id=$1 order by role`, [T()]).catch(() => [])
   const m = new Map()
-  for (const r of rows) if (!m.has(r.id)) m.set(r.id, r.role)
+  for (const r of [...rows, ...members]) if (!m.has(r.id)) m.set(r.id, r.role)
   return m
 }
 
@@ -107,8 +109,8 @@ export async function loadEvents({ until } = {}) {
     const role = (said && known.has(said) ? said : roles.get(String(id)) || said) || (isAgent ? '에이전트' : (toSide ? r.to_user_name : r.from_user_name)) || '담당자'
     const name = toSide ? r.to_user_name : r.from_user_name
     // (every person's agent is 'deepagents': a project's step is done by that person's agent — told apart by the person, the mark's `by`, or
-    // the project for a row written before it was kept)
-    const mark = proj ? originOf(r) : null
+    // the project for a row written before it was kept; a step a person did themselves — a fork's, lib/projectMining.js recordFork — is theirs)
+    const mark = proj && isAgent ? originOf(r) : null
     const doer = id ? (mark ? `${id}:${mark.by || mark.thread}` : String(id)) : null
     events.push({ case: r.case_id, task: l.task, at: r.occurred_at, who: doer, role, source: proj ? 'project' : r.source, person: String(r.from_user_id || r.to_user_id || ''),
       arts: l.act === 'request' ? [] : kinds(r.artifact_refs), actor: doer ? { id: doer, name: name || doer, agent: !!isAgent } : null,

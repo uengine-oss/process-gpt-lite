@@ -54,6 +54,14 @@
 //   MN-U-36 장부 줄은 id 를 돌려준다(returning id) — 다시 보내기가 내린 단계는 그 id 로 고친다(MN-I-14)
 //   MN-U-37 말로 보내기는 재료에 들어갈 최근 줄만 읽는다(latestTurns — 60줄): 오래된 일이 많아도 최근 단계가 읽혀 재료에 든다
 //   MN-U-38 이름 읽기의 기억은 작다 — 글이 아니라 해시, 0 · 1 · 이름만, 프로젝트마다 300조각 · 500 프로젝트, 가장 오래 안 쓴 것부터
+//   MN-U-39 포크의 일생 → 사건(forkEvents, 2026-12-07 change project-process-preview): 다른 사람이 해 달라고 한 말에서 포크하면 「작업 맡기기」(그 말을 한
+//           사람 · 그 말의 시각) 뒤 「작업 가져가기」(포크한 사람), 자기 말 · 메시지 없이는 가져가기만, 병합 요청 · 병합은 그 때마다 한 단계(트리거에 시각) —
+//           단계 이름은 정해 둔 넷뿐
+//   MN-U-40 사람 단계의 행(rowOf · personOf): 양쪽 다 그 사람(에이전트 아님), 역할 · agent_orch 는 비움(지도가 회사 역할을 읽는다), 표시에 포크 id —
+//           writeEvents 는 사건마다 제 사람(ev.who)으로 쓴다
+//   MN-U-41 맡긴 말 찾기(askedOf, 독립 검토 12-07): 사람의 말(글 · 문서)은 그 말, AI 답은 그 턴이 남긴 표시의 `said` → 없으면 그 답의 대화(conv)
+//           안에서 앞선 사람의 말(다른 대화에서 끼어든 말은 아님), 칩 · 파일 카드에서 포크하면 맡김 없음. 읽기가 실패하면 기록하지 않고 던진다
+//           (다시 시도 — 맡김이 사라지지 않게), 정해 둔 단계 이름은 지도의 이름 맞추기 표에 그대로 넣는다(fixLabels — 실패해도 기록은 한다)
 // 사람 · 회사는 지어낸 것이다(한서윤, 문태오, 가람컨설팅, 온새미로 베이커리).
 //   node --test test/projectMining.test.js
 import test from 'node:test'
@@ -985,4 +993,102 @@ test('MN-U-38 이름 읽기의 기억은 작다 — 글이 아니라 해시, 0 �
   const { CUSTOMER_STAND_IN } = await import('../lib/mining/recorder.js')
   assert.ok(Object.values(CUSTOMER_STAND_IN).every((c) => PM.isStandIn(c)))
   PM._readings.clear()
+})
+
+test('MN-U-39 포크의 일생 → 사건: 맡김(남이 한 말에서만) · 가져감 · 병합 요청 · 병합, 트리거는 포크 · 단계(요청 · 병합은 시각까지)', () => {
+  const fork = { id: 'f-1', created_at: '2026-12-07T01:00:00.000Z' }
+  const owner = { agent: { id: 'u-owner', name: '한서윤', role: null, person: true }, by: 'u-owner' }
+  const taker = { agent: { id: 'u-taeo', name: '문태오', role: null, person: true }, by: 'u-taeo' }
+  const asked = { id: 'm-ask', at: '2026-12-07T00:58:00.000Z' }
+  const take = PM.forkEvents('take', { fork, from: { id: 'm-ask' }, asked, handBy: owner, takeBy: taker })
+  assert.deepEqual(take.map((e) => [e.label, e.step, PM.triggerOf(e), e.at, e.who.by, e.msg, e.said ?? null]), [
+    ['작업 맡기기', 1, 'fork:f-1:1', asked.at, 'u-owner', 'm-ask', 'm-ask'], ['작업 가져가기', 2, 'fork:f-1:2', fork.created_at, 'u-taeo', 'm-ask', null]])
+  assert.ok(take.every((e) => e.fork === 'f-1'))
+  // 자기 말에서 · 메시지 없이: 가져가기만
+  assert.deepEqual(PM.forkEvents('take', { fork, from: { id: 'm-ask' }, asked, handBy: taker, takeBy: taker }).map((e) => e.label), ['작업 가져가기'])
+  assert.deepEqual(PM.forkEvents('take', { fork, takeBy: taker }).map((e) => [e.label, e.msg]), [['작업 가져가기', null]])
+  // 시계가 어긋나도 가져가기는 맡김 뒤
+  const early = PM.forkEvents('take', { fork: { id: 'f-1', created_at: '2026-12-07T00:50:00.000Z' }, from: { id: 'm-ask' }, asked, handBy: owner, takeBy: taker })
+  assert.ok(new Date(early[1].at) > new Date(early[0].at))
+  const at1 = '2026-12-07T02:00:00.000Z', at2 = '2026-12-07T03:00:00.000Z'
+  const r1 = PM.forkEvents('request', { fork, by: taker, at: at1 })[0], r2 = PM.forkEvents('request', { fork, by: taker, at: at2 })[0]
+  assert.deepEqual([r1.label, r1.step, r1.at], ['병합 요청', 3, at1])
+  assert.notEqual(PM.triggerOf(r1), PM.triggerOf(r2), '거두고 다시 요청하면 한 단계 더')
+  assert.equal(PM.triggerOf(r1), PM.triggerOf(PM.forkEvents('request', { fork, by: taker, at: at1 })[0]), '같은 요청은 같은 트리거')
+  const m = PM.forkEvents('merge', { fork, by: owner, at: at2 })[0]
+  assert.deepEqual([m.label, m.step, m.who.by], ['병합', 4, 'u-owner'])
+  assert.deepEqual(PM.forkEvents('discard', { fork }), [], '버림 · 그 밖의 것은 단계가 아니다')
+})
+
+test('MN-U-40 사람 단계의 행 — 양쪽 다 그 사람, 역할 · 에이전트 칸은 비움, 표시에 포크 id, 사건마다 제 사람으로', async () => {
+  const fork = { id: 'f-1', created_at: '2026-12-07T01:00:00.000Z' }
+  const owner = { agent: { id: 'u-owner', name: '한서윤', role: null, person: true }, by: 'u-owner' }
+  const taker = { agent: { id: 'u-taeo', name: '문태오', role: null, person: true }, by: 'u-taeo' }
+  const [hand, take] = PM.forkEvents('take', { fork, from: { id: 'm-ask' }, asked: { id: 'm-ask', at: '2026-12-07T00:58:00.000Z' }, handBy: owner, takeBy: taker })
+  const r = PM.rowOf(hand, { caseId: 'project:t1', threadId: 't1', agent: hand.who.agent, by: hand.who.by, ok: false })
+  assert.deepEqual([r.from_user_id, r.from_user_name, r.from_is_agent, r.to_user_id, r.to_is_agent, r.to_role, r.agent_orch], ['u-owner', '한서윤', false, 'u-owner', false, null, null])
+  assert.deepEqual([r.activity_label, r.instruction, r.reason], ['작업 맡기기', null, '프로젝트에서 한 일'])
+  assert.deepEqual(PM.originOf(r), { type: 'origin', origin: 'project', thread: 't1', msg: 'm-ask', said: 'm-ask', kind: 'fork', step: 1, by: 'u-owner', fork: 'f-1' })
+  assert.ok(PM.isProjectRow(r))
+  // 에이전트 단계는 그대로(에이전트 · 역할 「에이전트」)
+  const a = PM.rowOf(PM.turnEvents({ said, answer: answer() })[0], { caseId: 'project:t1', threadId: 't1', agent, by: 'u-han', ok: false })
+  assert.deepEqual([a.from_is_agent, a.to_role, a.agent_orch], [true, '에이전트', 'deepagents'])
+  // writeEvents: each event its own person
+  const w = fakeRun()
+  assert.equal(await PM.writeEvents('t1', [hand, take], {}, { run: w.run, ok: false, lock: async (k, fn) => fn() }), 2)
+  assert.deepEqual(w.ins.map((x) => [x[4], x[6], x[12], x[18]]), [['u-owner', false, '작업 맡기기', 'fork:f-1:1'], ['u-taeo', false, '작업 가져가기', 'fork:f-1:2']])
+})
+
+test('MN-U-41 맡긴 말 찾기 — 사람의 말 · AI 답(그 턴의 표시 → 같은 대화) · 칩은 맡김 없음, 읽기 실패는 던진다, 정해 둔 이름은 이름 표에', async () => {
+  const at = (m) => `2026-12-07T01:${String(m).padStart(2, '0')}:00.000Z`
+  const msgs = {
+    ask: { id: 'm-ask', role: 'user', kind: 'text', content: { by: { id: 'u-owner' }, conv: 'c1' }, created_at: at(1) },
+    cut: { id: 'm-cut', role: 'user', kind: 'text', content: { by: { id: 'u-haram' }, conv: 'c2' }, created_at: at(2) },
+    ans: { id: 'm-ans', role: 'agent', kind: 'text', content: { conv: 'c1' }, created_at: at(3) },
+    chip: { id: 'm-chip', role: 'agent', kind: 'chip', content: {}, created_at: at(4) },
+  }
+  const thread = { id: 't1', user_id: 'u-owner' }
+  // a stand-in for the database: the message by id; the recorded turn's mark; the latest person's line of the answer's conversation
+  const reader = ({ recorded = null, fail = false } = {}) => async (sql, args) => {
+    if (fail) throw new Error('database away')
+    if (/from handover_events/.test(sql)) return recorded ? [{ artifact_refs: [{ type: 'origin', origin: 'project', msg: 'm-ans', said: recorded }] }] : []
+    if (/where id=\$1 and thread_id=\$2/.test(sql)) return msgs[Object.keys(msgs).find((k) => msgs[k].id === args[0])] ? [msgs[Object.keys(msgs).find((k) => msgs[k].id === args[0])]] : []
+    if (/order by created_at desc/.test(sql)) return Object.values(msgs).filter((m) => m.role === 'user' && (m.content.conv || '') === args[2] && m.created_at <= args[1]).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 1)
+    return []
+  }
+  assert.deepEqual(await PM.askedOf(thread, 'm-ask', reader()), { id: 'm-ask', at: at(1), by: 'u-owner', from: { id: 'm-ask' } }, '사람의 말: 그 말')
+  // AI 답: 그 턴이 남긴 표시의 said
+  assert.equal((await PM.askedOf(thread, 'm-ans', reader({ recorded: 'm-ask' }))).by, 'u-owner')
+  // 남긴 표시가 없으면 그 답의 대화(c1) 안에서 앞선 사람의 말 — 그사이 다른 대화(c2)에 끼어든 윤하람의 말이 아니다
+  const fall = await PM.askedOf(thread, 'm-ans', reader())
+  assert.deepEqual([fall.id, fall.by, fall.from.id], ['m-ask', 'u-owner', 'm-ans'])
+  assert.equal(await PM.askedOf(thread, 'm-chip', reader()), null, '칩 · 파일 카드에서 포크: 맡김 없음')
+  await assert.rejects(PM.askedOf(thread, 'm-ask', reader({ fail: true })), /database away/, '읽기 실패는 던진다')
+  // recordFork: 읽기가 실패하면 아무것도 쓰지 않고 던진다(recordForkSoon 이 다시 시도), 정해 둔 이름은 이름 표에
+  const wrote = []
+  const named = []
+  const fork = { id: 'f-1', user_id: 'u-taeo', from_message_id: 'm-ask', created_at: at(5) }
+  await assert.rejects(PM.recordFork('take', { thread, fork, user: { id: 'u-taeo' } }, { write: async (t, ev) => wrote.push(ev), read: reader({ fail: true }), labels: async (ev) => named.push(ev) }))
+  assert.deepEqual([wrote.length, named.length], [0, 0])
+  const read = async (sql, args) => (/coalesce\(nullif\(pr\.name/.test(sql) ? [{ name: args[0] === 'u-owner' ? '한서윤' : '문태오' }] : reader()(sql, args))
+  assert.equal(await PM.recordFork('take', { thread, fork, user: { id: 'u-taeo' } }, { write: async (t, ev) => { wrote.push(...ev); return ev.length }, read, labels: async () => { throw new Error('labels away') } }), 2, '이름 표에 못 넣어도 기록은 한다')
+  assert.deepEqual(wrote.map((e) => [e.label, e.who.by]), [['작업 맡기기', 'u-owner'], ['작업 가져가기', 'u-taeo']])
+  // fixLabels: 이름마다 한 줄, 이미 있는 이름은 그대로(do nothing), 일은 그 이름 자체
+  const sqls = []
+  await PM.fixLabels(wrote, async (sql, args) => { sqls.push([sql, args]); return [] })
+  assert.deepEqual(sqls.map(([, a]) => [a[2]]), [['작업 맡기기'], ['작업 가져가기']])
+  assert.ok(sqls.every(([sql]) => /on conflict \(tenant_id, raw_hash\) do nothing/.test(sql) && /\$3,\$3,'deliver','same'/.test(sql)))
+})
+
+// 맡긴 폴더의 작업본(fork.handover_id)은 맡기기 원천(ontology/handoverSource.js, project_handover)이 셈한다 — 포크 원천에서 또 세면 같은 일이 두 건이 된다
+test('MN-U-42 맡긴 폴더의 작업본은 포크 원천에 쓰지 않는다(맡기기 원천이 셈함)', async () => {
+  const thread = { id: 't-h', user_id: 'u-owner' }
+  const fork = { id: 'f-h', user_id: 'u-taker', handover_id: 'h-1', from_message_id: 'm-1' }
+  let wrote = 0, read = 0
+  const deps = { write: async () => { wrote++; return 1 }, read: async () => { read++; return { rows: [] } }, labels: async () => {} }
+  for (const what of ['take', 'request', 'merge']) {
+    assert.equal(await PM.recordFork(what, { thread, fork, user: { id: 'u-taker' } }, deps), 0)
+  }
+  assert.equal(wrote, 0)
+  assert.equal(read, 0)
 })
