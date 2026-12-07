@@ -4,7 +4,7 @@
 - 결정 기록: 따로 없음. 오케스트레이터가 맡긴 판단은 아래 결정 1~3이다.
 - 스펙: `openspec/specs/speech-to-text` 「채팅 입력창의 받아쓰기는 한 번 말한 말을 한 번만 넣는다」
 - 설계 노트: 이 문서(2026-12-07 절)
-- PR: uengine-oss/process-gpt-lite (PR을 연 뒤 record.md에 적음)
+- PR: uengine-oss/process-gpt-lite#235
 - 작업 보드: change `dictation-no-repeat`
 
 ## Context
