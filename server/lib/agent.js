@@ -1825,7 +1825,7 @@ const PHASES = [
   [/hwpx|docx|pptx|xlsx|office|document|render_hwp/i, '문서 만드는 중'], [/panel/i, '패널 만드는 중'],
   [/^send_mail_as_me$/, '보낼 메일 준비하는 중'], [/gmail|mail/i, '메일 확인하는 중'], [/calendar/i, '일정 확인하는 중'], [/youtube/i, '영상 정보 찾는 중'],
   [/slack|notion|github|drive/i, '연결된 서비스 확인하는 중'], [/^browser_task/, '브라우저에서 하는 중'], [/search|web|fetch|browse|tavily/i, '찾아보는 중'],
-  [/^(ls|glob|grep|read_file|read)$/i, '파일 살펴보는 중'], [/^(write_file|edit_file|write|edit)$/i, '파일 쓰는 중'],
+  [/^(ls|glob|grep|read_file|read|chat_file_read)$/i, '파일 살펴보는 중'], [/^(write_file|edit_file|write|edit)$/i, '파일 쓰는 중'],
   [/execute|shell|bash|python|run_code/i, '실행하는 중'], [/^task$|subagent/i, '나눠서 일하는 중'], [/todo/i, '할 일 정리하는 중'],
   [/process|bpmn|instance|workitem/i, '프로세스 확인하는 중'], [/skill/i, '스킬 쓰는 중'],
   // (the agent's own judgment that the person meant a principle — lib/projectPrinciple.js, 2026-12-06)
@@ -1891,19 +1891,35 @@ async function routeFirst({ user, thread, text, ahead = [], known = [] }) {
 // (a conversation started outside the composer — a mail's follow-up action, lib/mailFollow.js — is filed the same way: it is listed in
 // the chat's 대화 and the router can route later messages into it)
 export const fileConversation = (user, { conversationId, title, kind = 'conversation' }, text, answer = '') => touchContext(user, { conversation_id: conversationId, context: { title, kind } }, text, answer)
-async function touchContext(user, routing, text, answer) {
+// keepTitle: a row that is there keeps its title — only what was last asked and answered changes (a turn the router could not take:
+// straightConv below)
+export const contextUpsert = ({ keepTitle = false } = {}) => `insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at)
+           select $1,$2,$3,$4,$5,$6,$7,1,now()
+            where not exists (select 1 from context_threads where tenant_id=$1 and user_id like $8 and conversation_id=$3)
+           on conflict (tenant_id,user_id,conversation_id) do update set ${keepTitle ? '' : 'title=excluded.title, '}summary=excluded.summary, updated_at=now()`
+async function touchContext(user, routing, text, answer, { keepTitle = false } = {}) {
   const prev = routing.context || {}
   // (a mail follow-up's conversation keeps no answer in its row — lib/mailFollow.js)
   if (FC.followKeyOf(routing.conversation_id)) answer = ''
   const title = prev.title || text.trim().split('\n')[0].slice(0, 60)
   // (not for a conversation that has since moved into one of this person's projects — lib/conversationMove.js: its row lives under the
   // project's key now, and a row here would list it in the chat again — PR #125 review 1)
-  await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at)
-           select $1,$2,$3,$4,$5,$6,$7,1,now()
-            where not exists (select 1 from context_threads where tenant_id=$1 and user_id like $8 and conversation_id=$3)
-           on conflict (tenant_id,user_id,conversation_id) do update set title=excluded.title, summary=excluded.summary, updated_at=now()`,
+  await q(contextUpsert({ keepTitle }),
   [config.tenantId, user.id, routing.conversation_id, title.slice(0, 120), L(`최근 요청: ${text.trim().slice(0, 200)}\n최근 답: ${String(answer || '').trim().slice(0, 300)}`, `Latest request: ${text.trim().slice(0, 200)}\nLatest answer: ${String(answer || '').trim().slice(0, 300)}`).slice(0, 600), String(prev.gist || '').slice(0, 200), prev.kind || 'conversation', PT.scopePattern(user.id)])
     .catch((e) => console.warn('[delegate] context', e.message))
+}
+
+// A main-chat turn that was to go through the router but went straight to the agent because the router gave no answer (openTurn — its
+// decision model failing, 2026-12-07: the Claude credit ran out and every decision failed): the conversation it went to, to be filed as the
+// router files those it routes. Else the next message — a retry of that very request above all — has neither that conversation's latest
+// request nor its files among the router's candidates, and is split off as a new topic (2026-12-07: 「↳ 새 주제 · logprob 0.89」).
+// Not a turn the router answered, a follow-up's conversation (lib/mailFollow.js files its own), a background run, nor one with no
+// conversation. → the conversation id, or null
+export function straightConv({ askedRouter, routedNow, conv, sentConv = null, kind, background = false, follow = () => false }) {
+  if (!askedRouter || routedNow || background || kind !== 'chat') return null
+  const c = conv || sentConv
+  if (!c || String(c).startsWith('none:') || follow(c)) return null
+  return String(c)
 }
 
 // After a turn's answer is out: how each step of its plan went and whether the work went off on the way (lib/planGuard.js final). The saved
@@ -2502,6 +2518,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // so instead of naming a tool the agent does not have; not known (no answer in time, the list unreadable): the tool if the agent has it
   // (lib/attachments.js speechHint)
   const speechState = speechFiles(uploads).length ? await toolState('models', config.tenantId) : 'wired'
+  // where the person's attachments are for the agent (lib/provenance.js workspaceHint): in its workspace only when that is on this server's
+  // disk (lib/attachments.js saveAttachment — local · Docker); on the agent's own pods the room's files are read with chat_file_read (the
+  // folders tool server — named only when it reaches this company's agent, or when that cannot be told in time)
+  const uploadsHere = !!(await workspaceHostPath('/workspace').catch(() => null))
+  const readTool = (await toolState('folders', config.tenantId)) !== 'not_wired'
   // A mail follow-up's conversation (lib/mailFollow.js convTools — its agent history holds a received mail): every turn sent there gets that
   // action's lists besides its own — a later message, an answer that resumes a question asked there. Lists that cannot be settled, or that
   // are longer than the agent reads: the turn is not sent. (A turn through the router's own stream knows its conversation only as the answer
@@ -2527,7 +2548,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     await setThreadStatus(user.id, threadId, idleStatus())
     return addMessage(user.id, threadId, 'agent', 'text', { text: FOLLOW_OVER_TEXT(), failed: true, silent, ...convTag() })
   }
-  // the request, through the context router (viaRouter) or straight to the agent
+  // the request, through the context router (viaRouter) or straight to the agent (sentConv: the conversation a straight one went to)
+  let sentConv = null
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
     // conversation gets its id here — the SDK keeps a conversation_id it is given. The router's
@@ -2536,6 +2558,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // (a scheduled run too: deepagents keeps the history of a chat sent without one under one shared key,
     // so every such first turn would carry all the earlier ones — 270k tokens and other people's runs)
     if (!conv && !viaRouter && (uploads.length || divider)) conv = crypto.randomUUID().replace(/-/g, '')
+    if (!viaRouter) sentConv = conv
     const sent = conv && !viaRouter ? await indexForRoom(uploads, conv) : uploads
     // the answer to the agent's question resumes its run (lib/hitlResume.js): run_state and the person's own words, to the conversation that
     // asked — only when this request goes there
@@ -2550,7 +2573,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // English mode: the language instruction goes last, after what the person said and the hints
         // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words and name tools
         // the turn may not have)
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv, { uploadsHere, readTool }) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
@@ -2565,6 +2588,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     })
   }
   // (the router has read its rows once it answers, or the turn went straight to the agent: the lease goes back either way)
+  const askedRouter = routed
   const opened = await FC.throughRouter(lease, () => openTurn({ routed, request, stopped: () => idle.signal.aborted || turn.abort.signal.aborted }))
   routed = opened.routed
   const res = opened.res
@@ -2893,7 +2917,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   if (!body && !files.length && !workDir) body = emptyText()
   // conv: 이 턴이 실제로 간 맥락(라우터가 「그대로」라고 한 턴은 context 에 맥락 id 가 없다) — 맥락의 턴을 찾는 표지(lib/context/items.js)
   // (a scheduled run: the task's listed conversation, not the agent's history of the moment — pin.agent)
-  const convNow = pin?.agent ? pin.conversationId : turn.conv || routing?.conversation_id || null
+  // (a turn the router could not take went straight to the conversation its request named — sentConv — when the agent's stream named none)
+  const convNow = pin?.agent ? pin.conversationId : turn.conv || routing?.conversation_id || sentConv || null
   const work = trail.list()
   // openDoc: the document this turn edited — the conversation worked on it (lib/routeContexts.js); only when an edit of it went through
   // (review 11-25 #4), with the page's card and address of it when the page sent them
@@ -2932,6 +2957,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // is filed by lib/mailFollow.js runFollow; an instance's is not listed in the main chat)
   else if (!routing && !background && thread?.kind === 'chat' && FC.followKeyOf(turn.conv || toConv)) {
     MFol.touchFollowConv(user, turn.conv || toConv).catch((e) => console.warn('[mail follow] touch', e.message))
+  } else {
+    // (a turn the router could not take: its conversation's row says what was asked there, keeping its title — straightConv)
+    const straight = !routing && straightConv({ askedRouter, routedNow: routed, conv: convNow, kind: thread?.kind, background, follow: (c) => !!FC.followKeyOf(c) })
+    if (straight) touchContext(user, { conversation_id: straight, context: {} }, text, body, { keepTitle: true })
   }
   if (asks && msg) ASK.ask(user.id, { via: 'chat', threadId, cardId: msg.id, kind: 'question', text: asks.question }).catch((e) => console.warn('[ask] notice', e.message))
   if (convNow && userMsgId) await q(`update pro_messages set content = content || jsonb_build_object('conv', $2::text) where id=$1`, [userMsgId, convNow]).catch(() => {})

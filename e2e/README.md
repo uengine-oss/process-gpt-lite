@@ -4096,6 +4096,35 @@ cd e2e && npx playwright test --project=feature tests/feature/voice-dictation.sp
 
 12-08 실행 결과(이 작업 트리의 BFF :9101 + 빌드본 :5501, 개발 DB): F-VD-01~09 9/9(F-VD-09는 휴대폰 390 · 태블릿 1280 밤). base(4aac5120)의 `src/useDictation.js`로 빌드한 화면에서 F-VD-09를 실행하면 4번째 결과에서 「이응 이응 이응 오피스를 이응 오피스를 열어서」로 실패한다. 증거: `openspec/specs/speech-to-text/e2e/results/f-vd-09-*.png` · `f-vd-1208-dictation-no-repeat.txt`, 데모 영상 · 구현 설명 영상은 변경 `record.md`의 「영상」 절.
 
+### 141. 앞서 올린 첨부는 다시 시켜도 읽힌다 — 방의 파일은 서버가 읽어 주고(`chat_file_read`), 파일 위치 규칙은 첨부가 실제로 있는 곳만 가리키며, 라우터가 답하지 못한 턴의 대화도 후보로 남는다 (스펙 `chat-file-read` 「이 대화방에 올라온 파일은 다시 첨부하지 않아도 에이전트가 읽는다」 · 「파일 위치 규칙은 첨부가 실제로 있는 곳을 가리킨다」, `chat-thread-list` 「라우터가 답하지 못해 바로 간 턴의 대화도 라우터의 후보로 남는다」, 변경 `openspec/changes/retry-keeps-attachments`(ADR `design.md`))
+
+운영 기록(12-07, 휴대폰): 공문 PDF와 단가표 그림을 올려 맡긴 턴이 모델 오류로 끝났다. 같은 말로 다시 맡기자 「↳ 새 주제」로 나뉘었고, 에이전트는 「image.png와 PDF 카드가 보이지만, 지정된 업로드 경로에서 파일 내용이 열리지 않습니다」라고 답했다. 사람은 「뭐 찾고 있어 이 파일을」이라고 되물었다. 원인은 세 가지였다. 에이전트가 별도로 실행되는 환경(운영)에서는 첨부가 에이전트 작업 공간(`/workspace/uploads`)에 놓이지 않는다. 그런데 파일 위치 규칙은 그곳을 가리켰고, 다른 대화로 넘어간 턴에서는 앞선 첨부를 읽을 방법이 없었다. 또 판단 모델이 실패하는 동안 바로 넘어간 턴의 대화는 라우터의 후보로 남지 않았다. 이제 에이전트는 `pgpt-folders`의 `chat_file_read`로 방에 올라온 파일을 이름 · card로 읽는다. 서버가 보관된 사본을 읽어 문서는 본문으로, 그림은 회사 모델이 옮긴 글로 돌려준다. 파일 위치 규칙은 운영에서 `/workspace/uploads`를 가리키지 않는다. 라우터 없이 바로 넘어간 턴의 대화도 제목을 유지한 채 후보로 남는다.
+
+```bash
+cd server && NODE_PATH=<…> node --test --experimental-test-module-mocks test/chatFileRead.test.js                                     # CR-U-01~08 (모델 · DB 없음)
+cd server && PRO_CONTEXT_ROUTER_URL= node --test test/routerFallback.test.js                                                             # RF-U-08 · 09 (모델 · DB 없음)
+cd server && NODE_PATH=<…> node --test --test-timeout=180000 test/chatFileRead.integration.test.js                                    # CR-I-01~04 (로컬 Supabase — CR-I-04는 DB 없이)
+cd e2e && ~/.claude/tools/lite/reclock.sh run file-read -- env NODE_PATH=<…> RT_WORKERS=1 npx playwright test --project=feature tests/feature/chat-file-read.spec.js   # F-CFR-01 · 02 (자기 스택 8884 · 5284, 가짜 모델 59986 · 가짜 에이전트 59987, 테넌트 chat-file-read-web)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 실패한 턴의 첨부(그림 · 글)를 다른 대화(새 주제)로 넘어간 재시도에서 이름으로 읽음 — 보관된 사본을 저장 키로 읽고, 사람이 지켜보는 답인지는 묻지 않음 | 운영 기록 12-07 | CR-U-01 · CR-I-01 · F-CFR-01 | 단위 · 통합 · feature | ✅ |
+| 「[이 방의 최근 결과물]」의 card로 읽음 | 스펙 | CR-U-02 · CR-I-01 | 단위 · 통합 | ✅ |
+| 없는 이름은 `found: false`(다시 올려 달라고 요청), 같은 이름이 둘이면 아무것도 읽지 않고 card가 붙은 후보 반환 → card로 하나를 읽음 | 스펙(휴대폰은 그림마다 image.png) | CR-U-03 · CR-I-02 | 단위 · 통합 | ✅ |
+| 다른 사람의 대화 id로는 읽지 않음, 루틴 실행은 자기 방의 파일을 읽음(폴더에 넣기는 그대로 거절) | 스펙 | CR-U-04 · CR-I-03 | 단위 · 통합 | ✅ |
+| 녹음은 `transcribe_audio` 값만 반환, 5MB가 넘는 그림은 모델에 보내지 않음, 사본이 없거나 모델이 답하지 않으면 해당 사실을 알림 | 스펙 | CR-U-05 | 단위 | ✅ |
+| 다른 방의 작업 폴더 경로는 이 대화의 파일이 아님 | 스펙 | CR-U-06 | 단위 | ✅ |
+| 파일 위치 규칙: 운영은 `/workspace/uploads/<사람>/` 대신 `chat_file_read`, 로컬은 둘 다 안내, 도구에 연결할 수 없으면 이름을 언급하지 않음 | 운영 기록 12-07 | CR-U-07 · F-CFR-01 | 단위 · feature | ✅ |
+| 도구 목록에 `chat_file_read`(필수 `name`) 포함, 이름 없이 호출하면 `chat_file_bad_call` 반환 | 스펙 | CR-U-08 · CR-I-04 · CF-06 | 단위 · 통합 | ✅ |
+| 라우터가 답하지 못해 바로 넘어간 턴의 대화를 후보로 남김(라우터가 받은 턴 · 후속 대화 · 백그라운드 · 프로젝트는 제외), 기존 행의 제목은 유지 | 운영 기록 12-07 「↳ 새 주제 · logprob 0.89」 | RF-U-08 · RF-U-09 | 단위 | ✅ |
+| 휴대폰 390 · 밤 테마에서도 같은 흐름, 답이 화면 안에 표시되고 가로 넘침 없음 | 스펙 | F-CFR-02 | feature | ✅ |
+| 이번 턴 첨부의 `attachmentHint`도 card로 바꾸기 · 스캔한 PDF를 그림으로 읽기 | design.md 남은 일 | — | — | ✗ |
+
+12-07 실행 결과: 단위 `chatFileRead.test.js` 8/8 · `routerFallback.test.js` 9/9 · `chatFileRead.integration.test.js` CR-I-04 1/1(CR-I-01~03은 로컬 Supabase가 꺼져 있어 건너뜀). 관련 회귀 단위 시험 39개 파일 571건 중 실패한 6건(`browser-restart` BR-I-01~04 — 로컬 DB 필요, `process-run-fixes` 「에이전트 연결 …」 — `res.text is not a function`)은 변경 전 main에서도 동일하게 실패한다. F-CFR-01 · 02와 CR-I-01~03은 로컬 Supabase(Docker)를 켠 뒤 실행해야 한다.
+
+12-08 실행 결과(로컬 Supabase 켬): 단위 · 통합 `chatFileRead.test.js` · `routerFallback.test.js` · `chatFileRead.integration.test.js` · `chatFolders.integration.test.js` 26/26(CR-I-01~03 포함), 화면 F-CFR-01 · 02 2/2 — 출력 `openspec/specs/chat-file-read/e2e/results/units-1208.txt` · `f-cfr-1208.txt`, 사진 `f-cfr-01-retry-reads-light.png` · `f-cfr-02-retry-reads-phone-dark.png`. 처음 실행에서 시험 코드의 기대 두 곳을 고쳤다: `.txt` 첨부는 읽을 수 있는 문서(`google.js` `fileKind`, `drive_read`와 같음)라 `kind`가 `text`가 아니라 `document`로 온다(F-CFR-01 · CR-I-01), F-CFR-01의 `lastAgent`는 행을 돌려주므로 답 내용은 `.content`에서 읽는다. 이 작업 트리는 공용 `server/node_modules`에 `word-extractor` · `utif` · `cfb` · `@xterm/headless`가 없어 BFF가 뜨지 않는다 — 따로 설치한 폴더를 `NODE_PATH`로 준다(위 명령의 `NODE_PATH=<…>`).
+
 ### 142. 열어 둔 PDF에 반영 · 에이전트가 이음오피스로 직접 열기 — 대화의 파일은 `office_open`으로, PDF는 서버(작업실)에서 고친 같은 이름의 새 판, 대화의 파일에는 브라우저를 사용하지 않음 (스펙 `office-live-edit` 「에이전트가 대화의 파일을 이음오피스 편집기에 직접 연다」 · 「열린 PDF 에 반영해 달라고 하면 서버에서 고쳐 같은 이름의 새 판으로 둔다」 · 「대화의 파일과 첨부는 브라우저로 열지 않고, 계획은 열린 문서를 안다」, 변경 `openspec/changes/open-doc-apply-in-office`(ADR `design.md`))
 
 사용자(12-07 휴대폰 녹화 두 편): 「이음 오피스를 열어서 사용하는게 맞지 않나」 · 「여기에 그냥 반영하면 되는데 되는게 없다」, 덧붙인 말 「서버 사이드에서 그냥 알아서 PDF 수정이 벌어지거나 그게 여의치 않다면 그 이음 오피스를 순간 열어서 알아서 편집을 해줘도 되지」. 변경 전에는 열린 문서가 없을 때 중계의 빈 도구가 「채팅 카드에서 열어 달라고 하세요」라고 했고, 대화의 파일을 편집기에 여는 도구가 없었다. 열린 PDF 안내에서는 작업실에 없는 파일을 「작업실의 그 파일」이라고 했다. 앞단 계획에는 열린 문서 정보가 없었다. 첨부한 그림은 주소 텍스트로만 전달됐고, `browser_task` 설명은 링크 뒤의 파일을 브라우저로 열라고 했다. 이제 `office_open`(늘 목록에 있음)이 대화의 파일을 메시지를 보낸 화면의 편집기에 연다. 워드 · 엑셀 · 한글 · 마크다운은 세션(`session_id`)으로 그 자리에서 고치고, PDF 등은 주소(`address`)를 받아 작업실에서 고친 같은 이름의 새 판으로 둔다. 계획에 열린 문서 정보를 전달하고, 그림은 모델 입력(`[InputData]` `images`)으로 보낸다. 방에 문서가 있으면 턴 처음부터 이음오피스 도구가 활성화된다.
