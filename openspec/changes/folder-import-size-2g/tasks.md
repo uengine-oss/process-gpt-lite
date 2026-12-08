@@ -45,8 +45,8 @@
 
 ## 6. 영상 · 마무리
 
-- [ ] 6.1 데모 영상(가나정밀 · 윤가람, 고치기 전 거절 장면과 견줌)
-- [ ] 6.2 구현 설명 영상(세 질문 → 측정 표 → 설정 표 → 시험)
+- [x] 6.1 데모 영상 https://youtu.be/ISSWiIFueOo (1:25, 일부 공개) — 실제 github.com 저장소, 고치기 전 거절 장면과 견줌
+- [x] 6.2 구현 설명 영상 https://youtu.be/eJ7AFEzH1SY (2:47, 일부 공개)
 - [ ] 6.3 record.md 「## 영상」, PR ready → review-request.sh
 
 ## 7. 결정 대기(운영)
