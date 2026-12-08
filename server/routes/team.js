@@ -27,6 +27,7 @@ import * as AI from '../lib/team/aiHelp.js'
 import { named } from '../lib/people.js'
 // a request the AI sent for someone (팀원에게 물어 채우기): the asked teammate's reply in words is read as its answer (lib/askTeammate.js)
 import * as AT from '../lib/askTeammate.js'
+import { contentDisposition } from '../lib/fileNames.js'
 
 // does the deepagents this server talks to unfold a room's branch and commit its turns? (/health worktree)
 // (asked again after a minute: deepagents restarts and upgrades without this server)
@@ -132,7 +133,7 @@ export function teamRoutes(auth) {
     res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'")
     // inline=1: a picture · sound · video shown in its own tab (the viewer's 「새 창에서 열기」); anything else is a download
     const inline = !!req.query.inline && /^(image|audio|video)\//i.test(f.type)
-    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`)
+    res.setHeader('Content-Disposition', contentDisposition(f.name, { inline }))
     res.setHeader('Cache-Control', 'private, max-age=60')
     if (!f.res.body) return void res.end()
     const { Readable } = await import('node:stream')

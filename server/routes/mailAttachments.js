@@ -11,6 +11,7 @@ import * as MA from '../lib/mailAttachments.js'
 import * as P from '../lib/privateStore.js'
 import { asTenantOf } from '../lib/tenant.js'
 import { L } from '../lib/lang.js'
+import { contentDisposition } from '../lib/fileNames.js'
 
 const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
   // (no message: it may name the attachment — only what kind of failure it was)
@@ -53,7 +54,7 @@ export function mailAttachmentRoutes(auth) {
       res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'")
       // inline=1: a picture · sound · video shown in place; anything else is a download
       const inline = req.query.inline === '1' && /^(image|audio|video)\//i.test(f.type)
-      res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`)
+      res.setHeader('Content-Disposition', contentDisposition(f.name, { inline }))
       res.setHeader('Cache-Control', 'private, max-age=60')
       res.setHeader('Referrer-Policy', 'no-referrer')
       if (!s.body) return void res.end()

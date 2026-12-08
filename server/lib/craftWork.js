@@ -9,14 +9,16 @@
 //     a tool naming it finds nothing there. The chat card reads the person's stand-in (lib/office.js). Files
 //     here are kept for a day.
 // Either way, the person's own attachment or file card may be named by its storage URL: it is fetched into
-// /workspace/uploads/<person>/files/ and the tool gets that path (the agent is told attachments by URL when
-// the workspace is not shared — lib/attachments.js).
+// /workspace/uploads/<person>/<its storage id>/<the card's name> — the name the person sees, not the key's (2026-12-08: a PDF edited from
+// there came back named 1896fd42-….pdf — openspec/changes/keep-file-name-on-edit) — and the tool gets that path (the agent is told
+// attachments by URL when the workspace is not shared — lib/attachments.js). A URL no card names: /workspace/uploads/<person>/files/<key>.
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { config } from '../config.js'
 import { workspaceHostPath } from './missions.js'
 import { admin } from './supa.js'
 import { fetchRoomFile, roomPrefix } from './roomStore.js'
+import { storageIdOf, uploadPath } from './fileNames.js'
 
 const NAME = /^[A-Za-z0-9_-]{1,64}$/
 const KEEP_MS = 24 * 60 * 60 * 1000
@@ -145,7 +147,23 @@ export function ownFileKey(url, userId) {
   return key.startsWith(`pgpt-pro/${userId}/`) && !key.split('/').includes('..') ? key : null
 }
 
+// the name of the person's card a storage URL is the file of (their attachment, a file card) — by the URL itself, never by what it is
+// called; '' when no card has it. A name is kept for an hour (cards are not renamed; a craft call may name the same file many times).
+const NAMES_TTL_MS = 60 * 60 * 1000
+const names = new Map() // url → { name, at }
+async function cardNameOf(url) {
+  const had = names.get(url)
+  if (had && Date.now() - had.at < NAMES_TTL_MS) return had.name
+  const { q } = await import('./supa.js')
+  const [r] = await q(`select content->>'name' as name from pro_messages where kind='file' and content->>'url' = $1 order by created_at limit 1`, [url])
+  const name = String(r?.name || '')
+  if (names.size > 2000) names.clear()
+  if (name) names.set(url, { name, at: Date.now() })
+  return name
+}
+
 const storageIo = {
+  nameOf: (key) => cardNameOf(`${String(config.supabaseUrl || '').replace(/\/+$/, '')}/storage/v1/object/public/files/${key}`),
   async download(key) {
     const { data, error } = await admin.storage.from('files').download(key)
     if (error) throw error
@@ -159,7 +177,8 @@ const storageIo = {
 }
 
 // The arguments as the CLI should get them, and the files they name in place: the person's own storage
-// URLs become /workspace/uploads/<person>/files/<name>; in the stand-in, a file of a conversation folder the
+// URLs become /workspace/uploads/<person>/<storage id>/<card name> (io.nameOf — none known: /workspace/uploads/<person>/files/<key name>);
+// in the stand-in, a file of a conversation folder the
 // person may use (gate) that is not here yet is fetched from that folder's storage copy (a file the agent
 // itself is still writing on its pod this turn is not there yet: the tool says it is missing). A folder the
 // person may not use is not fetched: the tool finds nothing there.
@@ -167,8 +186,11 @@ export async function prepareArgs(args, { root, standIn, userId, gate = null, io
   return mapStrings(args, async (s) => {
     const key = ownFileKey(s, userId)
     if (key) {
-      const p = `/workspace/uploads/${userId}/files/${path.basename(key)}`
+      const id = storageIdOf(key)
+      const name = id && io.nameOf ? await io.nameOf(key).catch(() => '') : ''
+      const p = name ? uploadPath(userId, id, name) : `/workspace/uploads/${userId}/files/${path.basename(key)}`
       const host = inRoot(root, p)
+      if (!host) return s
       if (!(await fs.stat(host).catch(() => null))) {
         const buf = await io.download(key)
         if (buf.length > MAX_FETCH) throw new Error(`file too large to open here: ${path.basename(key)}`)

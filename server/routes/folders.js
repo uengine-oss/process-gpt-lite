@@ -27,6 +27,7 @@ import * as TPL from '../lib/folders/templates.js'
 import * as LU from '../lib/folders/laneUses.js'
 import * as SECRETS from '../lib/folders/secrets.js'
 import { readBatch } from '../lib/folders/batchBody.js'
+import { contentDisposition } from '../lib/fileNames.js'
 import * as SE from '../lib/folders/seats.js'
 import * as SL from '../lib/folders/seatLink.js'
 // 휴지통 (lib/folders/trash.js): a whole folder (its owner), a file or a sub-folder inside one (its editors)
@@ -148,7 +149,7 @@ export function folderRoutes(auth) {
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     if (/^(html?|svg|xml)$/.test(ext)) res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'")
-    if (req.query.download) res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(p))}`)
+    if (req.query.download) res.setHeader('Content-Disposition', contentDisposition(path.basename(p)))
     res.setHeader('Cache-Control', 'private, no-store')
     res.end(await G.git(folder.repo_path, ['cat-file', 'blob', sha], { buffer: true }))
   }))
@@ -371,7 +372,7 @@ export function folderRoutes(auth) {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     // a file an agent wrote must not run script on this origin
     if (/^(html?|svg|xml)$/.test(ext)) res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'")
-    if (req.query.download) res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(saveAs)}`)
+    if (req.query.download) res.setHeader('Content-Disposition', contentDisposition(saveAs))
     // a commit's file never changes: kept a minute. A branch (main, a variation) or a slot (it follows its original's main) moves: the
     // browser asks again each time and gets 304 while the file is the same — a file changed a moment ago is never shown stale
     // (11-27: a slot's file reopened within a minute of its original changing showed the old text)
@@ -690,7 +691,7 @@ export function folderRoutes(auth) {
     if (req.query.check) return SE.keptZip(folder, v, req.params.id, { me: req.user, role, check: true })
     const z = await SE.keptZip(folder, v, req.params.id, { me: req.user, role })
     res.setHeader('Content-Type', 'application/zip')
-    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(z.name)}`)
+    res.setHeader('Content-Disposition', contentDisposition(z.name))
     res.setHeader('Cache-Control', 'private, no-store')
     // (one who stops reading for two minutes gives the zip up; a zip that fails — a file changed — or is given up closes its files)
     res.setTimeout(120_000, () => res.destroy())
