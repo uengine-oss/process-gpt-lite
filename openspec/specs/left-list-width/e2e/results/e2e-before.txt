@@ -1,0 +1,74 @@
+Running 1 test using 1 worker
+◇ injected env (0) from ../server/.env
+[left-list] stack on BFF 8951 · web 5351
+  ✘  1 [feature] › tests/feature/left-list-width.spec.js:198:1 › F-LLT-01 사용자 상황 그대로 — 가로 태블릿 1000 · 터치: 「프로젝트」 → 왼쪽에 300px 기둥, 안내 · 입력창은 오른쪽, 누르면 열림 · Home 과 겹치지 않음 (16.6s)
+  1) [feature] › tests/feature/left-list-width.spec.js:198:1 › F-LLT-01 사용자 상황 그대로 — 가로 태블릿 1000 · 터치: 「프로젝트」 → 왼쪽에 300px 기둥, 안내 · 입력창은 오른쪽, 누르면 열림 · Home 과 겹치지 않음 
+    Error: 1000px: projects 목록이 그려진다
+    expect(locator).toHaveCount(expected) failed
+    Locator:  locator('aside.plist')
+    Expected: 1
+    Received: 0
+    Timeout:  15000ms
+    Call log:
+      - 1000px: projects 목록이 그려진다 locator('aside.plist') with timeout 15000ms
+      - waiting for locator('aside.plist')
+        34 × locator resolved to 0 elements
+           - unexpected value "0"
+      150 | async function seen(p, kind, w, h, place) {
+      151 |   const l = list(p, kind)
+    > 152 |   await expect(l, `${w}px: ${kind} 목록이 그려진다`).toHaveCount(1, { timeout: 15_000 })
+          |                                               ^
+      153 |   await expect(l).toBeVisible()
+      154 |   await calm(p)
+      155 |   const b = await l.boundingBox()
+    reports/all/artifacts/left-list-width-F-LLT-01-사-6f3b8--오른쪽-누르면-열림-·-Home-과-겹치지-않음-feature/test-failed-1.png
+    Error Context: reports/all/artifacts/left-list-width-F-LLT-01-사-6f3b8--오른쪽-누르면-열림-·-Home-과-겹치지-않음-feature/error-context.md
+    Error Context: reports/all/artifacts/left-list-width-F-LLT-01-사-6f3b8--오른쪽-누르면-열림-·-Home-과-겹치지-않음-feature/error-context.md
+    reports/all/artifacts/left-list-width-F-LLT-01-사-6f3b8--오른쪽-누르면-열림-·-Home-과-겹치지-않음-feature/trace.zip
+  1 failed
+    [feature] › tests/feature/left-list-width.spec.js:198:1 › F-LLT-01 사용자 상황 그대로 — 가로 태블릿 1000 · 터치: 「프로젝트」 → 왼쪽에 300px 기둥, 안내 · 입력창은 오른쪽, 누르면 열림 · Home 과 겹치지 않음 
+=== F-LLT-02
+  ✘  1 [feature] › tests/feature/left-list-width.spec.js:240:1 › F-LLT-02 「프로세스」(지도 없는 회사) — 가로 태블릿 1000: 진행 목록이 같은 기둥에, 고르면 그 프로세스 화면이 오른쪽에 (16.5s)
+    Error: 1000px: routines 목록이 그려진다
+    expect(locator).toHaveCount(expected) failed
+    Expected: 1
+    Received: 0
+    reports/all/artifacts/left-list-width-F-LLT-02-「-bd7b7--같은-기둥에-고르면-그-프로세스-화면이-오른쪽에-feature/test-failed-1.png
+=== F-LLT-03
+  ✘  1 [feature] › tests/feature/left-list-width.spec.js:260:1 › F-LLT-03 폭마다 — 1024 · 1000 · 900 · 800 가로, 768 세로 × 프로젝트 · 프로세스: 목록이 화면 안에 보이고 고르면 열린다 (20.2s)
+    Error: 1000px: projects 목록이 그려진다
+    expect(locator).toHaveCount(expected) failed
+    Expected: 1
+    Received: 0
+    reports/all/artifacts/left-list-width-F-LLT-03-폭-f387c--프로세스-목록이-화면-안에-보이고-고르면-열린다-feature/test-failed-1.png
+=== F-LLT-04
+  ✘  1 [feature] › tests/feature/left-list-width.spec.js:283:1 › F-LLT-04 돌리기 — 1000 → 768 → 1000 → 390 → 1000: 고른 프로젝트는 그대로, 자리만 다시 정한다 (15.6s)
+    Error: 1000px: projects 목록이 그려진다
+    expect(locator).toHaveCount(expected) failed
+    Expected: 1
+    Received: 0
+    reports/all/artifacts/left-list-width-F-LLT-04-돌-02442-000-고른-프로젝트는-그대로-자리만-다시-정한다-feature/test-failed-1.png
+=== F-LLT-05
+  ✘  1 [feature] › tests/feature/left-list-width.spec.js:309:1 › F-LLT-05 너무 좁으면 — 가로 태블릿 1000 에 문서를 옆에 열면 목록은 접히고, 머리줄의 「프로젝트」 단추로 채팅 위에 펼쳐 고르면 열린다 (17.1s)
+    Error: 1000px: projects 목록이 그려진다
+    expect(locator).toHaveCount(expected) failed
+    Expected: 1
+    Received: 0
+    reports/all/artifacts/left-list-width-F-LLT-05-너-45556-「프로젝트」-단추로-채팅-위에-펼쳐-고르면-열린다-feature/test-failed-1.png
+=== F-LLT-06
+  ✘  1 [feature] › tests/feature/left-list-width.spec.js:343:1 › F-LLT-06 PC 1280 에 메신저를 붙여 둠(페이지 868) — 프로젝트 목록은 좁은 기둥, 메신저와 겹치지 않음 (16.7s)
+    Error: 1280px: projects 목록이 그려진다
+    expect(locator).toHaveCount(expected) failed
+    Expected: 1
+    Received: 0
+    reports/all/artifacts/left-list-width-F-LLT-06-P-9b119--프로젝트-목록은-좁은-기둥-메신저와-겹치지-않음-feature/test-failed-1.png
+=== F-LLT-07
+  ✓  1 [feature] › tests/feature/left-list-width.spec.js:361:1 › F-LLT-07 회귀 — PC 1280 은 옆 칸 420px, 휴대폰 390 은 목록 페이지 그대로 (6.6s)
+  1 passed (9.1s)
+=== F-LLT-08
+  ✘  1 [feature] › tests/feature/left-list-width.spec.js:386:1 › F-LLT-08 밤 테마 — 가로 태블릿 1000: 기둥의 글이 밝게 읽힌다 (17.1s)
+    Error: 1000px: projects 목록이 그려진다
+    expect(locator).toHaveCount(expected) failed
+    Expected: 1
+    Received: 0
+    reports/all/artifacts/left-list-width-F-LLT-08-밤-테마-—-가로-태블릿-1000-기둥의-글이-밝게-읽힌다-feature/test-failed-1.png

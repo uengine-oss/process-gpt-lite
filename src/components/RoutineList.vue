@@ -80,6 +80,8 @@ const go = (i) => router.push(routineTarget(i))
 <style scoped>
 .rlist { position: absolute; z-index: 5; top: 0; bottom: 0; left: 0; width: 420px; padding: 100px 40px 60px; }
 .rlist.mobile { width: auto; right: 0; padding: 88px 24px 48px; }
+/* between a phone and a wide page (a tablet): a slimmer column beside the chat (views/MainView.vue · src/leftColumn.js SLIM_W) */
+.rlist.slim { width: var(--slim-w, 300px); padding: 96px 24px 48px; }
 .head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 6px; }
 .title { font-size: 26px; line-height: 1.3; letter-spacing: -0.02em; font-weight: 500; color: var(--text-primary); }
 .imp { font-size: 14px; color: var(--text-secondary); white-space: nowrap; }
@@ -95,10 +97,10 @@ const go = (i) => router.push(routineTarget(i))
 .sec.attn { color: #e0613f; }
 .items { display: flex; flex-direction: column; }
 .item { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; font-size: 20px; line-height: 1.3; letter-spacing: -0.02em; color: var(--text-secondary); padding: 12px 0; transition: color .3s; }
-.rlist.mobile .item { font-size: 19px; padding: 11px 0; }
+.rlist.mobile .item, .rlist.slim .item { font-size: 19px; padding: 11px 0; }
 .item:hover { color: var(--text-primary); }
 .item.on { color: var(--text-primary); font-weight: 500; }
-.item.ended, .rlist.mobile .item.ended { opacity: .6; font-size: 17px; }
+.item.ended, .rlist.mobile .item.ended, .rlist.slim .item.ended { opacity: .6; font-size: 17px; }
 .by { font-size: 13px; letter-spacing: 0; color: var(--text-tertiary); font-weight: 400; }
 .by .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 9999px; font-size: 11px; font-weight: 500; }
 .by .tag.lite { background: color-mix(in srgb, var(--color-info) 16%, transparent); color: var(--text-primary); }

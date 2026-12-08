@@ -1,0 +1,28 @@
+1000 /projects /projects cls=  list= None center= 0 fold= None
+1000 /projects/p1 /projects/p1 cls=  list= None center= 0 fold= None
+1000 /routines /routines cls=  list= None center= 0 fold= None
+1000 /routines/def.i1 /routines/def.i1 cls=  list= None center= 0 fold= None
+1000 /chat#threads /chat cls= tlist scroll mobile list= (0, 1000, 750) center= 0 fold= None
+1000 /folders /folders cls=  list= (0, 1000, 666) center= None fold= None
+1000 /team-activity /team-activity cls=  list= (0, 1000, 666) center= None fold= None
+900 /projects /projects cls=  list= None center= 0 fold= None
+900 /projects/p1 /projects/p1 cls=  list= None center= 0 fold= None
+900 /routines /routines cls=  list= None center= 0 fold= None
+900 /routines/def.i1 /routines/def.i1 cls=  list= None center= 0 fold= None
+900 /chat#threads /chat cls= tlist scroll mobile list= (0, 900, 600) center= 0 fold= None
+900 /folders /folders cls=  list= (0, 900, 516) center= None fold= None
+900 /team-activity /team-activity cls=  list= (0, 900, 516) center= None fold= None
+800 /projects /projects cls=  list= None center= 0 fold= None
+800 /projects/p1 /projects/p1 cls=  list= None center= 0 fold= None
+800 /routines /routines cls=  list= None center= 0 fold= None
+800 /routines/def.i1 /routines/def.i1 cls=  list= None center= 0 fold= None
+800 /chat#threads /chat cls= tlist scroll mobile list= (0, 800, 500) center= 0 fold= None
+800 /folders /folders cls=  list= (0, 800, 475) center= None fold= None
+800 /team-activity /team-activity cls=  list= (0, 800, 416) center= None fold= None
+768 /projects /projects cls=  list= None center= 0 fold= None
+768 /projects/p1 /projects/p1 cls=  list= None center= 0 fold= None
+768 /routines /routines cls=  list= None center= 0 fold= None
+768 /routines/def.i1 /routines/def.i1 cls=  list= None center= 0 fold= None
+768 /chat#threads /chat cls= tlist scroll mobile list= (0, 768, 1024) center= 0 fold= None
+768 /folders /folders cls=  list= (0, 768, 940) center= None fold= None
+768 /team-activity /team-activity cls=  list= (0, 768, 940) center= None fold= None

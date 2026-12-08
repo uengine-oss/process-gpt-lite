@@ -27,7 +27,7 @@ import ArtifactList from '../components/ArtifactList.vue'
 import Composer from '../components/Composer.vue'
 import Icon from '../components/Icon.vue'
 import { narrow, pageW, wideLayout, keyboardUp } from '../viewport.js'
-import { leftColumnPlace, fitsBeside, leftEdge, overWidth, OVER_X, LEFT_LABEL, LEFT_SHORT } from '../leftColumn.js'
+import { leftColumnPlace, fitsBeside, leftEdge, overWidth, OVER_X, SLIM_W, LEFT_LABEL, LEFT_SHORT } from '../leftColumn.js'
 import { instanceContext } from '../components/ontology/caseView.js'
 import { artifactLayout, sideWidth, pilePlace, pileRoom } from '../artifactScope.js'
 import { api } from '../api.js'
@@ -50,7 +50,8 @@ const settings = computed(() => !!route.meta.settings)
 const listMode = computed(() => app.mode === 'project' || app.mode === 'routine')
 // 채팅: Home's dock or the chat's thread list (double-click 「채팅」 — components/ThreadList.vue); the two share the column. A phone has no
 // column (Home is a tab, the lists pages of their own); between a phone and a wide page Home lies over the chat (src/leftColumn.js — before,
-// nothing drew it there: 2026-12-08 「이 사이즈에서는 홈 버튼의 콘텐츠가 안나온다」, a tablet held sideways)
+// nothing drew it there: 2026-12-08 「이 사이즈에서는 홈 버튼의 콘텐츠가 안나온다」, a tablet held sideways) and the project · routine list
+// is a slimmer column beside it
 const leftKind = computed(() => (narrow.value ? null : app.mode === 'project' ? 'projects' : app.mode === 'routine' ? 'routines'
   : app.dockOpen ? 'home' : app.threadListShown ? 'threads' : null))
 // A document open beside the page (OfficeSheet: app.docSide) takes the page's right part, --craft-side-w wide — measured here off a
@@ -65,11 +66,16 @@ const sideDocW = computed(() => (app.docSide ? docW.value : 0))
 const peek = ref(false)
 const leftPlace = computed(() => leftColumnPlace({ kind: leftKind.value, pageW: pageW.value, docW: sideDocW.value, peek: peek.value, phone: narrow.value }))
 const leftOpen = computed(() => leftPlace.value === 'column')
-const leftShown = computed(() => leftPlace.value === 'column' || leftPlace.value === 'over')
+// between a phone and a wide page (a tablet) the project · routine list stands beside the chat as a slimmer column (src/leftColumn.js —
+// before, nothing drew it there: 2026-12-08 「와이드 모드 태블릿 모드 사이즈에서 … 왼쪽에 프로젝트 목록이 아예 나오지 않는」)
+const leftSlim = computed(() => leftPlace.value === 'slim')
+const leftShown = computed(() => leftOpen.value || leftSlim.value || leftPlace.value === 'over')
+// how much of the page's left the column beside the chat takes (420, the slim 300, else 0)
+const leftW = computed(() => leftEdge(leftPlace.value))
 const leftOver = computed(() => leftPlace.value === 'over')
 // the top bar's button for a folded list (Home has its own round button)
 const foldBtn = computed(() => (leftPlace.value === 'folded' || leftPlace.value === 'over') && leftKind.value !== 'home')
-const leftVars = computed(() => ({ '--left-edge': `${leftEdge(leftPlace.value)}px`, '--over-x': `${OVER_X}px`, '--over-w': `${overWidth({ pageW: pageW.value, docW: sideDocW.value })}px` }))
+const leftVars = computed(() => ({ '--left-edge': `${leftW.value}px`, '--slim-w': `${SLIM_W}px`, '--over-x': `${OVER_X}px`, '--over-w': `${overWidth({ pageW: pageW.value, docW: sideDocW.value })}px` }))
 const fits = computed(() => fitsBeside({ pageW: pageW.value, docW: sideDocW.value }))
 // the thread list asked for (double-click 「채팅」) while there is no room beside: shown at once, over the chat
 watch(() => app.threadList, (open) => { if (open && !fits.value) peek.value = true })
@@ -107,7 +113,7 @@ const threadSheet = computed(() => threadsShown.value && !wide.value)
 // (a project's room has it before any file: its principles and its people are in it — components/ProjectMembers.vue)
 const projectRoom = computed(() => app.mode === 'project' && app.projectOpen && ['project', 'topic'].includes(app.artifacts.scope))
 const artLayout = computed(() => (!ready.value || mobileHome.value || threadSheet.value || settings.value ? 'none'
-  : artifactLayout({ pageW: pageW.value, leftW: leftOpen.value ? 420 : 0, wide: wide.value, docOpen: !!app.officeDoc, folded: app.artifactsFolded, count: app.artifacts.items.length, room: projectRoom.value })))
+  : artifactLayout({ pageW: pageW.value, leftW: leftW.value, wide: wide.value, docOpen: !!app.officeDoc, folded: app.artifactsFolded, count: app.artifacts.items.length, room: projectRoom.value })))
 const artW = computed(() => sideWidth(artLayout.value))
 const pileAt = (foot) => pilePlace({ gutter: foot.gutter, footTop: foot.top, boxTop: foot.box, noticeH: foot.notice, small: narrow.value })
 // the room the chat leaves under its last message for the pile when it floats over the chat (0 beside the composer)
@@ -117,8 +123,8 @@ const clockFits = computed(() => (pageW.value - artW.value - 512) / 2 >= 240)
 // the bar's tabs over the chat column: between the left column and the files' column when they leave the tabs room beside the bar's
 // buttons (a window under ~1360px with only the left column: they overlapped)
 const chatCenter = computed(() => {
-  const L = leftOpen.value ? 420 : 0
-  if (!artW.value) return L && pageW.value >= 1360 ? 'calc(420px + (100% - 420px) / 2)' : '50%'
+  const L = leftW.value
+  if (!artW.value) return L && pageW.value >= 1360 ? `calc(${L}px + (100% - ${L}px) / 2)` : '50%'
   const c = L + (pageW.value - L - artW.value) / 2
   return c - 200 >= 72 && c + 200 <= pageW.value - 300 ? `${Math.round(c)}px` : '50%'
 })
@@ -338,14 +344,15 @@ function onConnect() {
          button that lays it over the chat (the phone's ≡ is the same list) -->
     <Transition name="fade">
       <button v-if="ready && !settings && foldBtn" class="lbtn press" :class="{ on: leftOver }" :aria-label="`${LEFT_LABEL[leftKind]} ${leftOver ? '접기' : '펼치기'}`"
-        :aria-expanded="leftOver ? 'true' : 'false'" :title="leftOver ? `${LEFT_LABEL[leftKind]} 접기` : `${LEFT_LABEL[leftKind]} 펼치기 · 문서를 보는 동안 접어 두었어요`"
+        :aria-expanded="leftOver ? 'true' : 'false'" :title="leftOver ? `${LEFT_LABEL[leftKind]} 접기` : `${LEFT_LABEL[leftKind]} 펼치기 · ${app.docSide ? '문서를 보는 동안' : '화면이 좁아'} 접어 두었어요`"
         data-testid="left-fold" @click="peek = !peek">
         <Icon name="list" :size="18" /><span>{{ LEFT_SHORT[leftKind] }}</span>
       </button>
     </Transition>
 
     <div class="content" :class="{ away: settings }">
-      <!-- the left column (.over: laid over the chat while a document leaves it no room beside — src/leftColumn.js) -->
+      <!-- the left column (.over: laid over the chat while a document leaves it no room beside; .slim: the project · routine list's
+           slimmer column between a phone and a wide page — src/leftColumn.js) -->
       <Transition name="fade">
         <HomeDock v-if="ready && (dockShown || mobileHome)" :class="{ mobile: narrow, over: leftOver && !narrow }" />
       </Transition>
@@ -353,10 +360,10 @@ function onConnect() {
         <ThreadList v-if="threadsShown && (threadSheet || leftShown)" :sheet="threadSheet" :class="{ over: leftOver && !threadSheet }" />
       </Transition>
       <Transition name="fade">
-        <ProjectList v-if="ready && app.mode === 'project' && ((wide && leftShown) || mobileList)" :class="{ mobile: narrow, over: leftOver && !narrow }" />
+        <ProjectList v-if="ready && app.mode === 'project' && (leftShown || mobileList)" :class="{ mobile: narrow, over: leftOver && !narrow, slim: leftSlim }" />
       </Transition>
       <Transition name="fade">
-        <RoutineList v-if="ready && app.mode === 'routine' && ((wide && leftShown) || mobileList)" :class="{ mobile: narrow, over: leftOver && !narrow }" />
+        <RoutineList v-if="ready && app.mode === 'routine' && (leftShown || mobileList)" :class="{ mobile: narrow, over: leftOver && !narrow, slim: leftSlim }" />
       </Transition>
       <Transition name="fade">
         <div v-if="app.mode === 'chat' && !app.dockOpen && !threadsShown && !narrow && !app.docSide && clockFits" class="clock">

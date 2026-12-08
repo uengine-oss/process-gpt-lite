@@ -1,0 +1,78 @@
+### dev-like stack (BFF 8971 · web 5371 · tenant left-list-dev): doc-layout · chat-thread-list · conversations · home-dismiss · smoke screens
+  ✓   1 [feature] › tests/feature/chat-thread-list.spec.js:75:1 › F-CT-01 「채팅」을 두 번 누르면 Home 자리에 대화 목록: 최근 순, 제목 · 한 줄 · 시각 · 메시지 수, 맨 위 「전체 대화」 (2.5s)
+  ✓   2 [feature] › tests/feature/chat-thread-list.spec.js:110:1 › F-CT-02 행을 고르면 채팅이 그 대화만(/chat/c/:cid, 대화 막대와 같음), 목록은 열린 채로 옮겨 다니고, 「전체 대화」는 전체로 (2.3s)
+  ✓   3 [feature] › tests/feature/chat-thread-list.spec.js:149:1 › F-CT-03 찾기: 제목 · 요약에서 글자로, 낱말마다, 없으면 한 줄, 지우면 모두 (1.5s)
+  ✓   4 [feature] › tests/feature/chat-thread-list.spec.js:178:1 › F-CT-04 닫기: 「채팅」 두 번 · 머리의 ✕ · Home 단추(Home 이 같은 칸을 차지), 다시 두 번이면 목록이 Home 을 밀어냄 (4.8s)
+  ✓   5 [feature] › tests/feature/chat-thread-list.spec.js:222:1 › F-CT-05 한 번 누르기는 그대로: 바로 이동(기다리지 않음), 목록은 열지 않음 — 두 번 누르기는 한 번만 이동 (4.3s)
+  ✓   6 [feature] › tests/feature/chat-thread-list.spec.js:265:1 › F-CT-06 새로 고쳐도 열린 채 · 닫힌 채(이 브라우저에 기억) (3.9s)
+  ✓   7 [feature] › tests/feature/chat-thread-list.spec.js:299:1 › F-CT-07 휴대폰 390px: 「채팅」 두 번 탭이면 전체 화면 시트, 고르면 시트가 닫히고 그 대화, 옆으로 밀리지 않음 (8.9s)
+  ✓   8 [feature] › tests/feature/chat-thread-list.spec.js:368:1 › F-CT-08 밤 테마: 목록 · 고른 행 · 찾기 칸이 읽힘(넓은 화면 · 휴대폰) (3.0s)
+  ✓   9 [feature] › tests/feature/chat-thread-list.spec.js:395:1 › F-CT-09 새 턴이 오면(실시간 이벤트) 열린 목록이 따라온다 — 새 대화가 맨 위, 라우터가 쓴 요약은 곧이어 (3.6s)
+  ✓  10 [feature] › tests/feature/chat-thread-list.spec.js:417:1 › F-CT-10 대화가 없으면 목록은 안내 한 줄과 「전체 대화」만 (1.2s)
+  ✘  11 [feature] › tests/feature/chat-thread-list.spec.js:512:3 › 예약 작업과 브리프는 자기 대화에 › F-CT-11 대화 A 를 보는 중 예약 실행과 브리프가 도착: A 에는 없고, 목록에 「⏰ 작업 이름」 · 「브리프」, 열면 그 메시지, 「전체 대화」는 시간 순 (33.1s)
+  ✓  14 [feature] › tests/feature/doc-layout.spec.js:147:1 › F-DL-01 프로젝트: 산출물을 열면 2000px 은 목록 · 채팅 · 문서가 나란히, 그보다 좁으면 목록을 접고 위쪽 막대에 「≡ 프로젝트」 — 어느 폭에서도 겹치지 않음 (12.9s)
+  ✓  15 [feature] › tests/feature/doc-layout.spec.js:171:1 › F-DL-02 접힌 목록: 위쪽 막대의 「≡ 프로젝트」로 채팅 위에 펼치고(문서와 겹치지 않음) 다른 프로젝트를 고르거나 Esc · 바깥을 누르면 다시 접힘 (6.9s)
+  ✓  16 [feature] › tests/feature/doc-layout.spec.js:230:1 › F-DL-03 루틴: 루틴 화면에 문서를 열어도 루틴 목록 · 채팅 · 문서가 겹치지 않음 (9.7s)
+  ✓  17 [feature] › tests/feature/doc-layout.spec.js:253:1 › F-DL-04 채팅 · Home: 문서를 열면 Home 은 비켜 있고, 다시 Home 을 열면 자리가 있으면 나란히 · 없으면 채팅 위에(Esc · 바깥 · Home 단추로 닫힘) (17.2s)
+  ✓  18 [feature] › tests/feature/doc-layout.spec.js:295:1 › F-DL-05 채팅 · 대화 목록: 문서를 열어도 대화 목록은 같은 규칙(나란히 · 접고 「≡ 대화」) — 겹치지 않음, 닫으면 목록 그대로 (13.1s)
+  ✓  19 [feature] › tests/feature/doc-layout.spec.js:323:1 › F-DL-06 붙여 둔 메신저: 오른쪽 · 왼쪽 열, 문서 패널 안 — 왼쪽 칸 · 채팅 · 문서 · 메신저가 서로 겹치지 않음 (22.1s)
+  ✓  20 [feature] › tests/feature/conversations.spec.js:9:1 › F-CV-01 /api/conversations: 내 대화만, 최근 순 (741ms)
+  ✓  21 [feature] › tests/feature/conversations.spec.js:18:1 › F-CV-02 ConversationBar: 대화 2개 → 하나를 고르면 /chat/c/:cid, 그 대화의 메시지만 (1.3s)
+  ✓  22 [feature] › tests/feature/conversations.spec.js:37:1 › F-CV-03 산출물 스택: 3개는 부채꼴로 펼치고, 10개는 격자 (4.4s)
+  ✓  23 [feature] › tests/feature/conversations.spec.js:61:1 › F-CV-04 스택에서 엑셀을 누르면 이음오피스 편집기, SVG 는 보기 화면의 「VectorCraft 로 편집」으로 VectorCraft 가 열린다 (2.1s)
+  ✓  24 [feature] › tests/feature/conversations.spec.js:91:1 › F-CV-05 대화 안에서 보낸 메시지는 그 대화로 이어진다(요청에 conversation id) (1.2s)
+  ✓  25 [feature] › tests/feature/home-dismiss.spec.js:60:3 › Home 은 알림 — 메일 카드 · 업무 카드도 닫는다 › F-HD-01 메일 카드: 휴대폰에서 ✕ 가 보이고, 밀어서 닫으면 Home 에서 사라지고 대화 › 메일에 남아 다시 연다 (3.0s)
+  ✓  26 [feature] › tests/feature/home-dismiss.spec.js:94:3 › Home 은 알림 — 메일 카드 · 업무 카드도 닫는다 › F-HD-02 업무 카드: ✕ 가 있고, 닫으면 다시 열어도 Home 에 없으며 루틴 「내 입력이 필요해요」에는 남는다 (3.0s)
+  ✓  27 [feature] › tests/feature/home-dismiss.spec.js:119:3 › Home 은 알림 — 메일 카드 · 업무 카드도 닫는다 › F-HD-03 워크아이템 알림을 닫으면 같은 업무가 「Submit」 카드로 다시 나오지 않는다 (2.5s)
+    Error: expect(received).toBeGreaterThan(expected)
+    Expected: > 0
+    Received:   0
+    reports/all/artifacts/chat-thread-list-예약-작업과-브리-f69ac-브리프」-열면-그-메시지-「전체-대화」는-시간-순-feature/test-failed-1.png
+  1 failed
+  2 did not run
+  24 passed (2.9m)
+  ✓   1 [smoke] › tests/smoke/screens.spec.js:9:3 › 화면 › S-10 채팅 화면: 상단 바·입력창·홈(Dock) (972ms)
+  ✓   2 [smoke] › tests/smoke/screens.spec.js:18:3 › 화면 › S-11 홈 버튼: 원형 집 아이콘, 누르면 Home 이 접힌다 (877ms)
+  ✓   3 [smoke] › tests/smoke/screens.spec.js:34:3 › 화면 › S-12 프로젝트 화면 (1.2s)
+  ✓   4 [smoke] › tests/smoke/screens.spec.js:41:3 › 화면 › S-13 폴더 화면 (651ms)
+  ✓   5 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 예약된 작업 (/settings/schedules) (990ms)
+  ✓   6 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 팀·역할 (/settings/team) (939ms)
+  ✓   7 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 스킬 (/settings/skills) (923ms)
+  ✓   8 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 계정 (/settings/accounts) (917ms)
+  ✓   9 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 지갑 (/settings/wallet) (922ms)
+  ✓  10 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 시스템 설정 (/settings/system) (933ms)
+  ✓  11 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 보안 (/settings/security) (909ms)
+  ✓  12 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 프로필 (/settings/profile) (976ms)
+  ✓  13 [smoke] › tests/smoke/screens.spec.js:57:3 › 화면 › S-15 작업실(공유 폴더 main) 화면 (885ms)
+  ✓  14 [smoke] › tests/smoke/screens.spec.js:68:3 › 화면 › S-16 로그인 화면 (로그아웃 상태는 /login 으로) (981ms)
+  ✓  15 [smoke] › tests/smoke/screens.spec.js:77:3 › 화면 › S-17 모바일 폭: 홈·채팅·프로젝트 탭 (900ms)
+  15 passed (14.7s)
+### own stacks: home-dock-width · project-topics · project-thread-delete
+  ✓   1 [feature] › tests/feature/home-dock-width.spec.js:221:1 › F-HW-01 사용자 상황 그대로 — 태블릿 가로 1000 · 문서 없음 · 대화 열림: Home 단추로 Home 카드가 머리줄 아래 화면 안에, 다시 누르기 · 바깥 · Esc 로 닫힘 (7.2s)
+  ✓   2 [feature] › tests/feature/home-dock-width.spec.js:262:1 › F-HW-02 폭마다(문서 없음) — 360 · 390 휴대폰 「홈」 탭, 768 · 1000 채팅 위, 1280 · 1600 채팅 옆 칸: 열면 화면 안에 보이고 닫힌다 (22.4s)
+  ✓   3 [feature] › tests/feature/home-dock-width.spec.js:306:1 › F-HW-03 문서를 옆에 연 채 — 768 · 1000 · 1280 · 1600: Home 은 채팅 위(문서와 겹치지 않음), 다시 누르기 · 바깥 · Esc 로 닫힘, 문서는 그대로 (19.5s)
+  ✓   4 [feature] › tests/feature/home-dock-width.spec.js:335:1 › F-HW-04 열어 둔 채 폭이 바뀌면 자리를 다시 정한다 — 1280 옆 칸 → 1000 채팅 위 → 390 「홈」 탭 → 768 채팅 위 → 1600 옆 칸 (7.5s)
+  ✓   5 [feature] › tests/feature/home-dock-width.spec.js:352:1 › F-HW-05 밤 테마 — 태블릿 1000: 채팅 위 Home 의 바탕이 불투명하고 카드 글이 읽힌다 (2.2s)
+  ✓   6 [feature] › tests/feature/home-dock-width.spec.js:374:1 › F-HW-06 PC 1280 에 메신저를 붙여 둠(페이지 868): Home 은 채팅 위, 메신저와 겹치지 않음 (3.8s)
+  ✘   7 [feature] › tests/feature/project-topics.spec.js:198:1 › F-PS-01 프로젝트의 메시지는 그 프로젝트의 주제 가운데서만 나뉜다 — 새 주제는 새 대화, 이어지는 말은 그 주제로 (33.2s)
+  ✓  15 [feature] › tests/feature/project-thread-delete.spec.js:142:1 › F-PD-01 1280: 프로젝트 줄의 「…」 → 「삭제」 → 확인 → 목록에서 빠짐 → 「되돌리기」 (6.2s)
+  ✓  16 [feature] › tests/feature/project-thread-delete.spec.js:188:1 › F-PD-02 1280: 열어 둔 프로젝트를 지우면 첫 화면으로 · 휴지통에서 되돌리기 · 영구 삭제 (5.5s)
+  ✓  17 [feature] › tests/feature/project-thread-delete.spec.js:238:1 › F-PD-03 휴대폰 390: 대화 목록에서 길게 누르기 → 「삭제」 → 채팅에서 빠짐 → 「되돌리기」 (4.2s)
+  ✓  18 [feature] › tests/feature/project-thread-delete.spec.js:279:1 › F-PD-04 1280(어두운): 예약 작업이 결과를 쓰는 프로젝트는 거절 · 예약 작업 대화에는 메뉴가 없음 (3.5s)
+  ✓  19 [feature] › tests/feature/project-thread-delete.spec.js:307:1 › F-PD-05 휴대폰 390(어두운): 프로젝트 줄을 길게 눌러 지우고 「휴지통」에서 최근 것부터 봄 (3.9s)
+  ✓  20 [feature] › tests/feature/project-thread-delete.spec.js:341:1 › F-PD-06 390 · 1280: 남이 주인인 프로젝트에는 「삭제」가 없고 「프로젝트에서 나가기」 → 목록에서 빠짐 · 프로젝트는 주인에게 (7.8s)
+    Error: expect(locator).toBeVisible() failed
+    Expected: visible
+    Error: element(s) not found
+    reports/all/artifacts/project-topics-F-PS-01-프로젝-6e4a8--—-새-주제는-새-대화-이어지는-말은-그-주제로-feature/test-failed-1.png
+  1 failed
+  7 did not run
+  12 passed (2.2m)
+### base 09ad5da1 (고치기 전 코드) project-topics — 같은 지점에서 실패
+  ✘  1 [feature] › tests/feature/project-topics.spec.js:198:1 › F-PS-01 프로젝트의 메시지는 그 프로젝트의 주제 가운데서만 나뉜다 — 새 주제는 새 대화, 이어지는 말은 그 주제로 (33.4s)
+    Error: expect(locator).toBeVisible() failed
+    Locator: locator('.row.r-agent.k-text').filter({ hasText: '「견적」 주제로 답했어요 · 견적서 내용을 검토해 줘' })
+    Error: element(s) not found
+    reports/all/artifacts/project-topics-F-PS-01-프로젝-6e4a8--—-새-주제는-새-대화-이어지는-말은-그-주제로-feature/test-failed-1.png
+  1 failed
+  7 did not run

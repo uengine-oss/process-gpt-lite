@@ -60,11 +60,13 @@ test('HW-U-06 경계 — 휴대폰은 창 760 이하, 옆 칸은 페이지 1000 
   assert.equal(leftColumnPlace({ kind: 'home', pageW: 390, phone: true }), 'none')
 })
 
-test('HW-U-07 목록(프로젝트 · 프로세스 · 대화)은 그 사이 폭에서 전과 같다 — 왼쪽 칸 없음(대화 목록은 채팅 위 시트)', () => {
+// (the project · routine lists there: no place before — a slim column beside the chat since change left-list-tablet-width,
+// server/test/leftListPlace.test.js)
+test('HW-U-07 그 사이 폭의 목록 — 대화 목록은 왼쪽 칸 없음(채팅 위 시트), 프로젝트 · 프로세스 목록은 좁은 기둥(left-list-tablet-width)', () => {
   for (const kind of ['projects', 'routines', 'threads']) {
     for (const w of [768, 1000]) {
-      assert.equal(leftColumnPlace({ kind, pageW: w }), 'none', `${kind} ${w}px`)
-      assert.equal(leftColumnPlace({ kind, pageW: w, docW: docOf(w), peek: true }), 'none', `${kind} ${w}px · 문서`)
+      assert.equal(leftColumnPlace({ kind, pageW: w }), kind === 'threads' ? 'none' : 'slim', `${kind} ${w}px`)
+      assert.equal(leftColumnPlace({ kind, pageW: w, docW: docOf(w), peek: true }), kind === 'threads' ? 'none' : 'over', `${kind} ${w}px · 문서`)
     }
     // wide: as before (beside, or folded beside a document)
     assert.equal(leftColumnPlace({ kind, pageW: 1280 }), 'column')
