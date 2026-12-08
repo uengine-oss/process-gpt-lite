@@ -1,0 +1,309 @@
+# 이웃 시험 (2026-12-09, header-tabs-no-overlap 작업 트리)
+
+## 1. 각자 자체 스택: left-list-width · top-tabs · home-dock-width · project-thread-delete · office-close-always-visible · compact-composer · stack-plan-share-menu
+
+Running 55 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[F-CC-01] light: the bottom part while a turn runs 116px (before 166px) — its top: div.composer.tight
+[F-CC-01] dark: the bottom part while a turn runs 116px (before 166px) — its top: div.composer.tight
+  ✓   1 [feature] › tests/feature/compact-composer.spec.js:200:1 › F-CC-01 390px · 처리 중 진행 알약과 「기본」 칩은 입력창 위 한 줄, 「멈추기」는 입력창 안의 ■ — 아래 영역 축소 (5.2s)
+[F-CC-02] light: the bottom part while typing 80px (before 166px) — its top: div.composer.tight
+[F-CC-02] dark: the bottom part while typing 80px (before 166px) — its top: div.composer.tight
+  ✓   2 [feature] › tests/feature/compact-composer.spec.js:239:1 › F-CC-02 390px · 글을 쓰는 동안 위 줄을 접고 입력창만 표시 — ■ 위치 유지, 자판을 내리면 포커스가 남아 있어도 위 줄 다시 표시 (5.5s)
+  ✓   3 [feature] › tests/feature/compact-composer.spec.js:287:1 › F-CC-03 390px · 기능 접근: 알약 → 진행 상황, 칩 → 에이전트, 📎 → 첨부 · 폴더, 🎤, 키보드로 ■ → 멈춤 (5.6s)
+  ✓   4 [feature] › tests/feature/compact-composer.spec.js:345:1 › F-CC-04 1280px · 알약만 입력창 위, 칩 · ■는 입력창 안, 패널은 그 줄 위 — 마우스를 사용하는 화면에서는 포커스가 있어도 위 줄 유지 (6.6s)
+  ✘   5 [feature] › tests/feature/compact-composer.spec.js:409:1 › F-CC-05 390px · 프로젝트 방과 휴대폰 홈 입력창도 같은 모양, 마지막 계획 카드가 입력창에 가려지지 않음 (1.7s)
+  -   6 [feature] › tests/feature/compact-composer.spec.js:462:1 › F-CC-06 자판이 올라올 때만 접기 — 터치 태블릿 820px에서는 포커스만으로 접지 않음, 가로로 든 휴대폰 844×390에서는 자판이 올라오면 접음
+  -   7 [feature] › tests/feature/compact-composer.spec.js:501:1 › F-CC-07 360px · 브라우저 작업 독이 떠 있고 턴이 처리되는 동안 글 입력 — 독 · 입력창 · 단추가 겹치지 않고 화면 안에 표시
+  -   8 [feature] › tests/feature/compact-composer.spec.js:539:1 › F-CC-08 위로 올려 읽는 중 위 줄이 접히고 펼쳐져도 스크롤 위치 유지
+  -   9 [feature] › tests/feature/compact-composer.spec.js:572:1 › F-CC-09 받아쓰기가 없는 브라우저 — 글을 입력해도 ■ 위치 유지, 보내기는 ■ 오른쪽에 표시
+  -  10 [feature] › tests/feature/compact-composer.spec.js:597:1 › F-CC-10 화면 분할 — 입력 중이 아닐 때 줄어든 화면 높이는 자판이 올라온 것으로 판단하지 않음: 입력창에 포커스만 두면 접히지 않고, 그 뒤 자판으로 높이가 더 줄어들면 접힘
+  -  11 [feature] › tests/feature/compact-composer.spec.js:640:1 › F-CC-11 390px · 한글 낱말을 조합하는 동안에도 보내기 단추가 보이고, 조합 중에 보내면 자판이 확정해 넣는 그 낱말은 입력창에 다시 들어오지 않는다
+◇ injected env (0) from ../server/.env
+[thread-delete] stack on BFF 8871 · web 5271
+  ✓  12 [feature] › tests/feature/project-thread-delete.spec.js:142:1 › F-PD-01 1280: 프로젝트 줄의 「…」 → 「삭제」 → 확인 → 목록에서 빠짐 → 「되돌리기」 (5.9s)
+  ✓  13 [feature] › tests/feature/project-thread-delete.spec.js:188:1 › F-PD-02 1280: 열어 둔 프로젝트를 지우면 첫 화면으로 · 휴지통에서 되돌리기 · 영구 삭제 (5.4s)
+  ✓  14 [feature] › tests/feature/project-thread-delete.spec.js:238:1 › F-PD-03 휴대폰 390: 대화 목록에서 길게 누르기 → 「삭제」 → 채팅에서 빠짐 → 「되돌리기」 (4.5s)
+  ✓  15 [feature] › tests/feature/project-thread-delete.spec.js:279:1 › F-PD-04 1280(어두운): 예약 작업이 결과를 쓰는 프로젝트는 거절 · 예약 작업 대화에는 메뉴가 없음 (4.0s)
+  ✓  16 [feature] › tests/feature/project-thread-delete.spec.js:307:1 › F-PD-05 휴대폰 390(어두운): 프로젝트 줄을 길게 눌러 지우고 「휴지통」에서 최근 것부터 봄 (4.0s)
+  ✓  17 [feature] › tests/feature/project-thread-delete.spec.js:341:1 › F-PD-06 390 · 1280: 남이 주인인 프로젝트에는 「삭제」가 없고 「프로젝트에서 나가기」 → 목록에서 빠짐 · 프로젝트는 주인에게 (8.1s)
+[stack-plan] stack on BFF 9101 · web 5501
+  ✓  18 [feature] › tests/feature/stack-plan-share-menu.spec.js:205:3 › F-SPL-01 휴대폰 390(밝은): 「산출물 · 원칙」 → 원칙 카드 → 상자 안의 계획 → 돌아오기 → 「고치기 · 바뀐 기록」은 계획 시트 (5.2s)
+  ✓  19 [feature] › tests/feature/stack-plan-share-menu.spec.js:205:3 › F-SPL-01 휴대폰 390(어두운): 「산출물 · 원칙」 → 원칙 카드 → 상자 안의 계획 → 돌아오기 → 「고치기 · 바뀐 기록」은 계획 시트 (4.3s)
+  ✓  20 [feature] › tests/feature/stack-plan-share-menu.spec.js:276:3 › F-SPL-02 PC 1280(밝은): 입력창 옆 더미도 「산출물 · 원칙」 · 원칙 보기 · 키보드 · 1600 의 오른쪽 목록 맨 위 「프로젝트 원칙」 (6.0s)
+  ✓  21 [feature] › tests/feature/stack-plan-share-menu.spec.js:276:3 › F-SPL-02 PC 1280(어두운): 입력창 옆 더미도 「산출물 · 원칙」 · 원칙 보기 · 키보드 · 1600 의 오른쪽 목록 맨 위 「프로젝트 원칙」 (5.8s)
+  ✓  22 [feature] › tests/feature/stack-plan-share-menu.spec.js:327:1 › F-SPL-03 채팅 화면은 그대로 — 더미 이름 「산출물」, 파일 몇 개는 부채꼴, 계획 카드 없음 (4.1s)
+  ✘  23 [feature] › tests/feature/stack-plan-share-menu.spec.js:344:1 › F-SPL-04 영어 화면 — 「Outputs · Principles」 · 「Project principles」 · 칸 이름 · 「Edit · History」, 이 기능의 말이 한국어로 남지 않음 (1.9s)
+  -  24 [feature] › tests/feature/stack-plan-share-menu.spec.js:366:1 › F-SPL-05 PC 1280: 사람 아이콘 없음 · 「모두 공유」 그대로 · 더미의 파일 · 채팅 카드 · 목록의 행을 오른쪽 클릭 → 「팀원에게 공유」 창 · Shift+F10
+  -  25 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(어두운): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창
+  -  26 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(밝은): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창
+  -  27 [feature] › tests/feature/stack-plan-share-menu.spec.js:554:1 › F-SPL-07 휴대폰을 옆으로(844×390): 펼친 상자 · 읽는 계획의 「‹ 산출물」 · 「고치기 · 바뀐 기록」이 화면 안
+  -  28 [feature] › tests/feature/stack-plan-share-menu.spec.js:579:1 › F-SPL-08 프로젝트 원칙은 산출물이 아니다 — 1600: 「프로젝트 원칙」 무리 아래 줄을 긋고 「산출물 19」(파일만) · 390: 더미 19 · 「산출물 · 원칙」 · 원칙 카드 아래 「이 프로젝트의 산출물 19개」
+◇ injected env (0) from ../server/.env
+[home-dock] stack on BFF 8871 · web 5271
+  ✓  29 [feature] › tests/feature/home-dock-width.spec.js:221:1 › F-HW-01 사용자 상황 그대로 — 태블릿 가로 1000 · 문서 없음 · 대화 열림: Home 단추로 Home 카드가 머리줄 아래 화면 안에, 다시 누르기 · 바깥 · Esc 로 닫힘 (7.4s)
+  ✓  30 [feature] › tests/feature/home-dock-width.spec.js:262:1 › F-HW-02 폭마다(문서 없음) — 360 · 390 휴대폰 「홈」 탭, 768 · 1000 채팅 위, 1280 · 1600 채팅 옆 칸: 열면 화면 안에 보이고 닫힌다 (27.4s)
+  ✓  31 [feature] › tests/feature/home-dock-width.spec.js:306:1 › F-HW-03 문서를 옆에 연 채 — 768 · 1000 · 1280 · 1600: Home 은 채팅 위(문서와 겹치지 않음), 다시 누르기 · 바깥 · Esc 로 닫힘, 문서는 그대로 (22.5s)
+  ✓  32 [feature] › tests/feature/home-dock-width.spec.js:335:1 › F-HW-04 열어 둔 채 폭이 바뀌면 자리를 다시 정한다 — 1280 옆 칸 → 1000 채팅 위 → 390 「홈」 탭 → 768 채팅 위 → 1600 옆 칸 (8.5s)
+  ✓  33 [feature] › tests/feature/home-dock-width.spec.js:352:1 › F-HW-05 밤 테마 — 태블릿 1000: 채팅 위 Home 의 바탕이 불투명하고 카드 글이 읽힌다 (2.3s)
+  ✓  34 [feature] › tests/feature/home-dock-width.spec.js:374:1 › F-HW-06 PC 1280 에 메신저를 붙여 둠(페이지 868): Home 은 채팅 위, 메신저와 겹치지 않음 (4.1s)
+[left-list] stack on BFF 8951 · web 5351
+  ✓  35 [feature] › tests/feature/left-list-width.spec.js:198:1 › F-LLT-01 사용자 상황 그대로 — 가로 태블릿 1000 · 터치: 「프로젝트」 → 왼쪽에 300px 기둥, 안내 · 입력창은 오른쪽, 누르면 열림 · Home 과 겹치지 않음 (5.3s)
+  ✓  36 [feature] › tests/feature/left-list-width.spec.js:240:1 › F-LLT-02 「프로세스」(지도 없는 회사) — 가로 태블릿 1000: 진행 목록이 같은 기둥에, 고르면 그 프로세스 화면이 오른쪽에 (3.0s)
+  ✓  37 [feature] › tests/feature/left-list-width.spec.js:260:1 › F-LLT-03 폭마다 — 1024 · 1000 · 900 · 800 가로, 768 세로 × 프로젝트 · 프로세스: 목록이 화면 안에 보이고 고르면 열린다 (20.3s)
+  ✓  38 [feature] › tests/feature/left-list-width.spec.js:283:1 › F-LLT-04 돌리기 — 1000 → 768 → 1000 → 390 → 1000: 고른 프로젝트는 그대로, 자리만 다시 정한다 (4.6s)
+  ✓  39 [feature] › tests/feature/left-list-width.spec.js:309:1 › F-LLT-05 너무 좁으면 — 가로 태블릿 1000 에 문서를 옆에 열면 목록은 접히고, 머리줄의 「프로젝트」 단추로 채팅 위에 펼쳐 고르면 열린다 (5.4s)
+  ✓  40 [feature] › tests/feature/left-list-width.spec.js:343:1 › F-LLT-06 PC 1280 에 메신저를 붙여 둠(페이지 868) — 프로젝트 목록은 좁은 기둥, 메신저와 겹치지 않음 (3.1s)
+  ✓  41 [feature] › tests/feature/left-list-width.spec.js:361:1 › F-LLT-07 회귀 — PC 1280 은 옆 칸 420px, 휴대폰 390 은 목록 페이지 그대로 (6.2s)
+  ✓  42 [feature] › tests/feature/left-list-width.spec.js:386:1 › F-LLT-08 밤 테마 — 가로 태블릿 1000: 기둥의 글이 밝게 읽힌다 (1.8s)
+  ✓  43 [feature] › tests/feature/office-close-always-visible.spec.js:295:1 › F-OC-01 사용자 상황 그대로: 태블릿 1000 · 채팅 옆 PDF(실제 편집기) · 연결 끊김 · 새 판으로 고쳐요 → 닫기 · 이름이 보이고 닫힌다 (6.3s)
+  ✓  44 [feature] › tests/feature/office-close-always-visible.spec.js:324:1 › F-OC-02 PDF · 연결 끊김 · 새 판으로 고쳐요: 폭 360~1600 마다 닫기 · 이름이 보이고, 눌러서 닫힌다 (17.9s)
+  ✓  45 [feature] › tests/feature/office-close-always-visible.spec.js:342:1 › F-OC-03 워드(가리키기 · 대화와 연결됨) × 저장 상태 6가지 × 폭: 닫기 · 이름이 보인다 (28.9s)
+  ✓  46 [feature] › tests/feature/office-close-always-visible.spec.js:374:1 › F-OC-04 연결 배지(AI가 고치는 중 · 다시 연결하는 중… · 연결 안 됨) × 폭: 닫기 · 이름이 보인다 (26.5s)
+  ✓  47 [feature] › tests/feature/office-close-always-visible.spec.js:411:1 › F-OC-05 보기 전용 · 자동 저장 × 폭: 닫기 · 이름이 보인다 (7.8s)
+  ✓  48 [feature] › tests/feature/office-close-always-visible.spec.js:433:1 › F-OC-06 슬라이드(터치 — 슬라이드 목록 · 리본) × 폭: 닫기 · 이름이 보인다 (5.8s)
+  ✓  49 [feature] › tests/feature/office-close-always-visible.spec.js:447:1 › F-OC-07 「더 보기(⋯)」: 접힌 단추가 손가락 크기의 줄로 — 고르면 그 일, Esc · 바깥 누르기로 닫힘 (4.2s)
+  ✓  50 [feature] › tests/feature/office-close-always-visible.spec.js:506:1 › F-OC-08 밤 테마 · 태블릿 1000 · 휴대폰 390: 머리줄은 밝은 그대로, 닫기 · 이름이 보인다 (4.6s)
+  ✓  51 [feature] › tests/feature/office-close-always-visible.spec.js:523:1 › F-OC-09 ArtCraft(CADCraft) 머리줄: 대화와 연결됨 · 저장 안 됨 × 폭, 닫기로 닫힌다 (5.9s)
+[top-tabs] stack on BFF 8861 · web 5261
+  ✓  52 [feature] › tests/feature/top-tabs.spec.js:77:1 › F-NAV-01 PC 1280(밝은): 채팅 · 프로젝트 · 팀 · 폴더 · 프로세스 — 「프로세스」는 회사 프로세스(지도 · 진행 중인 일)를 열고 켜진다 (4.8s)
+  ✓  53 [feature] › tests/feature/top-tabs.spec.js:105:1 › F-NAV-02 휴대폰 390(어두운): 홈 · 채팅 · 프로젝트 · 팀 · 폴더 · 프로세스 — 「프로세스」를 누르면 알약 안으로 들어와 켜진다 (2.7s)
+  ✓  54 [feature] › tests/feature/top-tabs.spec.js:132:1 › F-NAV-03 영어 화면: Chat · Projects · Team · Folders · Processes(「팀」도 영어로) (1.7s)
+  ✓  55 [feature] › tests/feature/top-tabs.spec.js:148:1 › F-NAV-04 「프로세스」가 여는 화면의 제목도 「프로세스」 — 목록의 제목 · 안내에 「루틴」이 없다 (PC 1280 · 휴대폰 390) (4.3s)
+
+
+  1) [feature] › tests/feature/compact-composer.spec.js:409:1 › F-CC-05 390px · 프로젝트 방과 휴대폰 홈 입력창도 같은 모양, 마지막 계획 카드가 입력창에 가려지지 않음 
+
+    Error: expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 728.5
+    Received:    730.9375
+
+      422 |   await calm(p)
+      423 |   const mb = await bb(more), rb = await bb(row(p))
+    > 424 |   expect(mb.y + mb.height).toBeLessThanOrEqual(rb.y + 0.5)
+          |                            ^
+      425 |   console.log(`[F-CC-05] project: the bottom part ${(await bottomArea(p)).area}px`)
+      426 |   await shot(p, 'cc-work-project-phone-light')
+      427 |   // typing folds here too
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/compact-composer.spec.js:424:28
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/compact-composer-F-CC-05-3-ffd9c--모양-마지막-계획-카드가-입력창에-가려지지-않음-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/compact-composer-F-CC-05-3-ffd9c--모양-마지막-계획-카드가-입력창에-가려지지-않음-feature/error-context.md
+
+    Error Context: reports/all/artifacts/compact-composer-F-CC-05-3-ffd9c--모양-마지막-계획-카드가-입력창에-가려지지-않음-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/compact-composer-F-CC-05-3-ffd9c--모양-마지막-계획-카드가-입력창에-가려지지-않음-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/compact-composer-F-CC-05-3-ffd9c--모양-마지막-계획-카드가-입력창에-가려지지-않음-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [feature] › tests/feature/stack-plan-share-menu.spec.js:344:1 › F-SPL-04 영어 화면 — 「Outputs · Principles」 · 「Project principles」 · 칸 이름 · 「Edit · History」, 이 기능의 말이 한국어로 남지 않음 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "19 outputs of this project · project principles Collapse"
+    Received: "19 outputs of this project · project principles · Collapse people"
+
+      359 |     '아직 비어 있어요. 대화가 이어지면 AI가 채우고, 직접 적을 수도 있어요.', '서버 브라우저:']
+      360 |   expect(await p.evaluate((o) => (window.osI18n?.missing?.() || []).filter((s) => o.includes(s.trim()) || /^산출물 \d+$/.test(s.trim()) || /프로젝트 원칙 (펼치기|접기)$/.test(s.trim())), ours)).toEqual([])
+    > 361 |   expect(await pile(p).getAttribute('aria-label')).toBe(`${NAMES.length} outputs of this project · project principles Collapse`)
+          |                                                    ^
+      362 |   expect(p.errors).toEqual([])
+      363 |   await p.context().close()
+      364 | })
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/stack-plan-share-menu.spec.js:361:52
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/error-context.md
+
+    Error Context: reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [feature] › tests/feature/compact-composer.spec.js:409:1 › F-CC-05 390px · 프로젝트 방과 휴대폰 홈 입력창도 같은 모양, 마지막 계획 카드가 입력창에 가려지지 않음 
+    [feature] › tests/feature/stack-plan-share-menu.spec.js:344:1 › F-SPL-04 영어 화면 — 「Outputs · Principles」 · 「Project principles」 · 칸 이름 · 「Edit · History」, 이 기능의 말이 한국어로 남지 않음 
+  11 did not run
+  42 passed (8.9m)
+
+## 2. 1에서 앞 실패 때문에 실행되지 않은 것(직렬 묶음) 다시: F-CC-06~11 · F-SPL-05~08
+
+Running 11 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+  ✓   1 [feature] › tests/feature/compact-composer.spec.js:462:1 › F-CC-06 자판이 올라올 때만 접기 — 터치 태블릿 820px에서는 포커스만으로 접지 않음, 가로로 든 휴대폰 844×390에서는 자판이 올라오면 접음 (5.1s)
+  ✓   2 [feature] › tests/feature/compact-composer.spec.js:501:1 › F-CC-07 360px · 브라우저 작업 독이 떠 있고 턴이 처리되는 동안 글 입력 — 독 · 입력창 · 단추가 겹치지 않고 화면 안에 표시 (2.4s)
+  ✓   3 [feature] › tests/feature/compact-composer.spec.js:539:1 › F-CC-08 위로 올려 읽는 중 위 줄이 접히고 펼쳐져도 스크롤 위치 유지 (3.3s)
+  ✓   4 [feature] › tests/feature/compact-composer.spec.js:572:1 › F-CC-09 받아쓰기가 없는 브라우저 — 글을 입력해도 ■ 위치 유지, 보내기는 ■ 오른쪽에 표시 (2.4s)
+  ✓   5 [feature] › tests/feature/compact-composer.spec.js:597:1 › F-CC-10 화면 분할 — 입력 중이 아닐 때 줄어든 화면 높이는 자판이 올라온 것으로 판단하지 않음: 입력창에 포커스만 두면 접히지 않고, 그 뒤 자판으로 높이가 더 줄어들면 접힘 (2.6s)
+  ✓   6 [feature] › tests/feature/compact-composer.spec.js:640:1 › F-CC-11 390px · 한글 낱말을 조합하는 동안에도 보내기 단추가 보이고, 조합 중에 보내면 자판이 확정해 넣는 그 낱말은 입력창에 다시 들어오지 않는다 (2.2s)
+[stack-plan] stack on BFF 9101 · web 5501
+  ✓   7 [feature] › tests/feature/stack-plan-share-menu.spec.js:366:1 › F-SPL-05 PC 1280: 사람 아이콘 없음 · 「모두 공유」 그대로 · 더미의 파일 · 채팅 카드 · 목록의 행을 오른쪽 클릭 → 「팀원에게 공유」 창 · Shift+F10 (11.9s)
+  ✓   8 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(어두운): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창 (4.6s)
+  ✓   9 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(밝은): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창 (8.9s)
+  ✓  10 [feature] › tests/feature/stack-plan-share-menu.spec.js:554:1 › F-SPL-07 휴대폰을 옆으로(844×390): 펼친 상자 · 읽는 계획의 「‹ 산출물」 · 「고치기 · 바뀐 기록」이 화면 안 (2.6s)
+  ✘  11 [feature] › tests/feature/stack-plan-share-menu.spec.js:579:1 › F-SPL-08 프로젝트 원칙은 산출물이 아니다 — 1600: 「프로젝트 원칙」 무리 아래 줄을 긋고 「산출물 19」(파일만) · 390: 더미 19 · 「산출물 · 원칙」 · 원칙 카드 아래 「이 프로젝트의 산출물 19개」 (8.6s)
+
+
+  1) [feature] › tests/feature/stack-plan-share-menu.spec.js:579:1 › F-SPL-08 프로젝트 원칙은 산출물이 아니다 — 1600: 「프로젝트 원칙」 무리 아래 줄을 긋고 「산출물 19」(파일만) · 390: 더미 19 · 「산출물 · 원칙」 · 원칙 카드 아래 「이 프로젝트의 산출물 19개」 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  locator('.astack [data-test="pile"]')
+    Expected: "이 프로젝트의 산출물 19개 · 프로젝트 원칙 펼치기"
+    Received: "이 프로젝트의 산출물 19개 · 프로젝트 원칙 · 사람 펼치기"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" locator('.astack [data-test="pile"]') with timeout 5000ms
+      - waiting for locator('.astack [data-test="pile"]')
+        14 × locator resolved to <button draggable="true" data-test="pile" data-v-6a69e324="" class="pile press" aria-expanded="false" aria-label="이 프로젝트의 산출물 19개 · 프로젝트 원칙 · 사람 펼치기">…</button>
+           - unexpected value "이 프로젝트의 산출물 19개 · 프로젝트 원칙 · 사람 펼치기"
+
+
+      618 |     const p = await open(browser, HY, PHONE, { theme })
+      619 |     await toRoom(p)
+    > 620 |     await expect(pile(p)).toHaveAttribute('aria-label', `이 프로젝트의 산출물 ${NAMES.length}개 · 프로젝트 원칙 펼치기`)
+          |                           ^
+      621 |     await shot(p, `f-spl-08-phone-pile-${theme}`)
+      622 |     await openPile(p)
+      623 |     const b = box(p)
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/stack-plan-share-menu.spec.js:620:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/error-context.md
+
+    Error Context: reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [feature] › tests/feature/stack-plan-share-menu.spec.js:579:1 › F-SPL-08 프로젝트 원칙은 산출물이 아니다 — 1600: 「프로젝트 원칙」 무리 아래 줄을 긋고 「산출물 19」(파일만) · 390: 더미 19 · 「산출물 · 원칙」 · 원칙 카드 아래 「이 프로젝트의 산출물 19개」 
+  10 passed (4.1m)
+
+## 3. 개발용과 같은 자체 스택(회사 header-tabs-dev): app-window · doc-layout · home-dismiss · chat-thread-list · 스모크 screens
+stack api 8991 web 5391
+
+Running 47 tests using 1 worker
+
+  ✓   1 [smoke] › tests/smoke/screens.spec.js:9:3 › 화면 › S-10 채팅 화면: 상단 바·입력창·홈(Dock) (1.9s)
+  ✓   2 [smoke] › tests/smoke/screens.spec.js:18:3 › 화면 › S-11 홈 버튼: 원형 집 아이콘, 누르면 Home 이 접힌다 (1.7s)
+  ✓   3 [smoke] › tests/smoke/screens.spec.js:34:3 › 화면 › S-12 프로젝트 화면 (1.6s)
+  ✓   4 [smoke] › tests/smoke/screens.spec.js:41:3 › 화면 › S-13 폴더 화면 (906ms)
+  ✓   5 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 예약된 작업 (/settings/schedules) (1.6s)
+  ✓   6 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 팀·역할 (/settings/team) (1.9s)
+  ✓   7 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 스킬 (/settings/skills) (2.0s)
+  ✓   8 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 계정 (/settings/accounts) (1.5s)
+  ✓   9 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 지갑 (/settings/wallet) (1.1s)
+  ✓  10 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 시스템 설정 (/settings/system) (1.6s)
+  ✓  11 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 보안 (/settings/security) (1.2s)
+  ✓  12 [smoke] › tests/smoke/screens.spec.js:49:5 › 화면 › S-14 설정 > 프로필 (/settings/profile) (1.1s)
+  ✓  13 [smoke] › tests/smoke/screens.spec.js:57:3 › 화면 › S-15 작업실(공유 폴더 main) 화면 (1.0s)
+  ✓  14 [smoke] › tests/smoke/screens.spec.js:68:3 › 화면 › S-16 로그인 화면 (로그아웃 상태는 /login 으로) (1.5s)
+  ✓  15 [smoke] › tests/smoke/screens.spec.js:77:3 › 화면 › S-17 모바일 폭: 홈·채팅·프로젝트 탭 (1.0s)
+  ✓  16 [feature] › tests/feature/app-window.spec.js:136:1 › F-AW-01 제목 줄을 숨긴 설치 앱 창(맥): 배경이 창 맨 위까지, 위 메뉴 줄은 신호등과 ⋮ 를 비켜 같은 줄에, 빈 곳은 창을 끈다 — 밝음 · 어두움 (13.1s)
+[F-AW-02] sky dark: theme-color #212743, largest step at the buttons' edges 7
+[F-AW-02] sky light: theme-color #919db0, largest step at the buttons' edges 12
+  ✓  17 [feature] › tests/feature/app-window.spec.js:167:1 › F-AW-02 창의 색은 화면 맨 위의 색: 단색 배경(세이지)이면 그 색, 하늘이면 그려진 하늘 맨 위 — 단추 밑 바탕과 그 옆 화면 사이에 이음매가 없다 (17.1s)
+  ✓  18 [feature] › tests/feature/app-window.spec.js:195:1 › F-AW-03 제목 줄을 다시 보이면(˄): 표시가 모두 빠지고 위 메뉴 줄은 원래 여백 — 그 제목 줄의 색도 화면 맨 위의 색 (1.1s)
+  ✓  19 [feature] › tests/feature/app-window.spec.js:216:1 › F-AW-04 좁은 창(390)에서 제목 줄을 숨기면: 위 메뉴 줄을 단추 아래로 내리고(하늘은 단추 밑까지), 단추 띠가 창을 끈다 (6.2s)
+  ✓  20 [feature] › tests/feature/app-window.spec.js:233:1 › F-AW-05 넓은 창이어도 가운데 알약이 오른쪽 묶음과 겹치면(900, 오른쪽 아이콘 많음) 내리고, 넓히면 다시 같은 줄로 (1.7s)
+  ✓  21 [feature] › tests/feature/app-window.spec.js:252:1 › F-AW-06 보통 브라우저 탭과 휴대폰은 그대로: 표시 없음 · 여백 16px · 끄는 띠 없음 (1280 · 390) (3.8s)
+  ✓  22 [feature] › tests/feature/app-window.spec.js:269:1 › F-AW-07 데스크톱 앱(일렉트론)은 손대지 않는다: 오버레이가 보인다고 해도 preload 의 표시와 자리 그대로 (2.0s)
+  ✓  23 [feature] › tests/feature/app-window.spec.js:282:1 › F-AW-08 다음에 열 때는 지난 색부터: 앱이 그려지기 전에 theme-color 가 기억한 색으로(남색 띠가 번쩍이지 않게) (1.5s)
+  ✓  24 [feature] › tests/feature/app-window.spec.js:308:1 › F-AW-09 매니페스트: 제목 줄을 숨길 수 있게(display_override window-controls-overlay), 못 하는 브라우저는 standalone (32ms)
+  ✓  25 [feature] › tests/feature/app-window.spec.js:316:1 › F-AW-10 로그인 화면 · 설정: 그림은 신호등 아래에서 시작하고, 언어 바꾸기와 설정의 ✕ 는 ⋮ 왼쪽에 (9.5s)
+  ✓  26 [feature] › tests/feature/home-dismiss.spec.js:60:3 › Home 은 알림 — 메일 카드 · 업무 카드도 닫는다 › F-HD-01 메일 카드: 휴대폰에서 ✕ 가 보이고, 밀어서 닫으면 Home 에서 사라지고 대화 › 메일에 남아 다시 연다 (3.0s)
+  ✓  27 [feature] › tests/feature/home-dismiss.spec.js:94:3 › Home 은 알림 — 메일 카드 · 업무 카드도 닫는다 › F-HD-02 업무 카드: ✕ 가 있고, 닫으면 다시 열어도 Home 에 없으며 루틴 「내 입력이 필요해요」에는 남는다 (3.2s)
+  ✓  28 [feature] › tests/feature/home-dismiss.spec.js:119:3 › Home 은 알림 — 메일 카드 · 업무 카드도 닫는다 › F-HD-03 워크아이템 알림을 닫으면 같은 업무가 「Submit」 카드로 다시 나오지 않는다 (2.8s)
+  ✓  29 [feature] › tests/feature/chat-thread-list.spec.js:75:1 › F-CT-01 「채팅」을 두 번 누르면 Home 자리에 대화 목록: 최근 순, 제목 · 한 줄 · 시각 · 메시지 수, 맨 위 「전체 대화」 (2.3s)
+  ✓  30 [feature] › tests/feature/chat-thread-list.spec.js:110:1 › F-CT-02 행을 고르면 채팅이 그 대화만(/chat/c/:cid, 대화 막대와 같음), 목록은 열린 채로 옮겨 다니고, 「전체 대화」는 전체로 (2.6s)
+  ✓  31 [feature] › tests/feature/chat-thread-list.spec.js:149:1 › F-CT-03 찾기: 제목 · 요약에서 글자로, 낱말마다, 없으면 한 줄, 지우면 모두 (1.6s)
+  ✓  32 [feature] › tests/feature/chat-thread-list.spec.js:178:1 › F-CT-04 닫기: 「채팅」 두 번 · 머리의 ✕ · Home 단추(Home 이 같은 칸을 차지), 다시 두 번이면 목록이 Home 을 밀어냄 (4.9s)
+  ✓  33 [feature] › tests/feature/chat-thread-list.spec.js:222:1 › F-CT-05 한 번 누르기는 그대로: 바로 이동(기다리지 않음), 목록은 열지 않음 — 두 번 누르기는 한 번만 이동 (4.8s)
+  ✓  34 [feature] › tests/feature/chat-thread-list.spec.js:265:1 › F-CT-06 새로 고쳐도 열린 채 · 닫힌 채(이 브라우저에 기억) (3.9s)
+  ✓  35 [feature] › tests/feature/chat-thread-list.spec.js:299:1 › F-CT-07 휴대폰 390px: 「채팅」 두 번 탭이면 전체 화면 시트, 고르면 시트가 닫히고 그 대화, 옆으로 밀리지 않음 (9.3s)
+  ✓  36 [feature] › tests/feature/chat-thread-list.spec.js:368:1 › F-CT-08 밤 테마: 목록 · 고른 행 · 찾기 칸이 읽힘(넓은 화면 · 휴대폰) (3.3s)
+  ✓  37 [feature] › tests/feature/chat-thread-list.spec.js:395:1 › F-CT-09 새 턴이 오면(실시간 이벤트) 열린 목록이 따라온다 — 새 대화가 맨 위, 라우터가 쓴 요약은 곧이어 (3.7s)
+  ✓  38 [feature] › tests/feature/chat-thread-list.spec.js:417:1 › F-CT-10 대화가 없으면 목록은 안내 한 줄과 「전체 대화」만 (1.2s)
+  ✘  39 [feature] › tests/feature/chat-thread-list.spec.js:512:3 › 예약 작업과 브리프는 자기 대화에 › F-CT-11 대화 A 를 보는 중 예약 실행과 브리프가 도착: A 에는 없고, 목록에 「⏰ 작업 이름」 · 「브리프」, 열면 그 메시지, 「전체 대화」는 시간 순 (31.6s)
+  -  40 [feature] › tests/feature/chat-thread-list.spec.js:569:3 › 예약 작업과 브리프는 자기 대화에 › F-CT-12 휴대폰 390px: 시트 목록에 시계 · 해 아이콘, 작업 대화를 고르면 그 결과만
+  -  41 [feature] › tests/feature/chat-thread-list.spec.js:594:3 › 예약 작업과 브리프는 자기 대화에 › F-CT-13 답을 쓰는 중에 예약 실행 결과가 도착해도 쓰던 답(초안)은 지워지지 않는다 — 사람의 답이 오면 그때 (검토 11-25 #6)
+  ✓  42 [feature] › tests/feature/doc-layout.spec.js:147:1 › F-DL-01 프로젝트: 산출물을 열면 2000px 은 목록 · 채팅 · 문서가 나란히, 그보다 좁으면 목록을 접고 위쪽 막대에 「≡ 프로젝트」 — 어느 폭에서도 겹치지 않음 (13.6s)
+  ✓  43 [feature] › tests/feature/doc-layout.spec.js:171:1 › F-DL-02 접힌 목록: 위쪽 막대의 「≡ 프로젝트」로 채팅 위에 펼치고(문서와 겹치지 않음) 다른 프로젝트를 고르거나 Esc · 바깥을 누르면 다시 접힘 (5.7s)
+  ✓  44 [feature] › tests/feature/doc-layout.spec.js:230:1 › F-DL-03 루틴: 루틴 화면에 문서를 열어도 루틴 목록 · 채팅 · 문서가 겹치지 않음 (10.2s)
+  ✓  45 [feature] › tests/feature/doc-layout.spec.js:253:1 › F-DL-04 채팅 · Home: 문서를 열면 Home 은 비켜 있고, 다시 Home 을 열면 자리가 있으면 나란히 · 없으면 채팅 위에(Esc · 바깥 · Home 단추로 닫힘) (17.4s)
+  ✓  46 [feature] › tests/feature/doc-layout.spec.js:295:1 › F-DL-05 채팅 · 대화 목록: 문서를 열어도 대화 목록은 같은 규칙(나란히 · 접고 「≡ 대화」) — 겹치지 않음, 닫으면 목록 그대로 (12.7s)
+  ✓  47 [feature] › tests/feature/doc-layout.spec.js:323:1 › F-DL-06 붙여 둔 메신저: 오른쪽 · 왼쪽 열, 문서 패널 안 — 왼쪽 칸 · 채팅 · 문서 · 메신저가 서로 겹치지 않음 (22.4s)
+
+
+  1) [feature] › tests/feature/chat-thread-list.spec.js:512:3 › 예약 작업과 브리프는 자기 대화에 › F-CT-11 대화 A 를 보는 중 예약 실행과 브리프가 도착: A 에는 없고, 목록에 「⏰ 작업 이름」 · 「브리프」, 열면 그 메시지, 「전체 대화」는 시간 순 
+
+    Error: expect(received).toBeGreaterThan(expected)
+
+    Expected: > 0
+    Received:   0
+
+    Call Log:
+    - Timeout 30000ms exceeded while waiting on the predicate
+
+      499 |     const run = await page.user.post(`/missions/${s.schedule}/run`)
+      500 |     expect(run.status, JSON.stringify(run.body)).toBe(200)
+    > 501 |     await expect.poll(() => fake.agent.slice(n0).filter((b) => String(b.conversation_id || '').startsWith('sched-')).length, { timeout: 30_000 }).toBeGreaterThan(0)
+          |                                                                                                                                                   ^
+      502 |     await expect.poll(() => convOfStored(db, s.th, `content->>'scheduleId' = $2`, [s.schedule]), { timeout: 30_000 }).toBeTruthy()
+      503 |     s.sched = await convOfStored(db, s.th, `content->>'scheduleId' = $2`, [s.schedule])
+      504 |     const poll = await page.user.post('/mail/poll')
+        at arrive (/Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/chat-thread-list.spec.js:501:147)
+        at /Users/uengine/uengine-platform/process-gpt-lite-header-tabs-no-overlap/e2e/tests/feature/chat-thread-list.spec.js:522:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/chat-thread-list-예약-작업과-브리-f69ac-브리프」-열면-그-메시지-「전체-대화」는-시간-순-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/chat-thread-list-예약-작업과-브리-f69ac-브리프」-열면-그-메시지-「전체-대화」는-시간-순-feature/error-context.md
+
+    Error Context: reports/all/artifacts/chat-thread-list-예약-작업과-브리-f69ac-브리프」-열면-그-메시지-「전체-대화」는-시간-순-feature/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/chat-thread-list-예약-작업과-브리-f69ac-브리프」-열면-그-메시지-「전체-대화」는-시간-순-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/chat-thread-list-예약-작업과-브리-f69ac-브리프」-열면-그-메시지-「전체-대화」는-시간-순-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [feature] › tests/feature/chat-thread-list.spec.js:512:3 › 예약 작업과 브리프는 자기 대화에 › F-CT-11 대화 A 를 보는 중 예약 실행과 브리프가 도착: A 에는 없고, 목록에 「⏰ 작업 이름」 · 「브리프」, 열면 그 메시지, 「전체 대화」는 시간 순 
+  2 did not run
+  44 passed (4.0m)

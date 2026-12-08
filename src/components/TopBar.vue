@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, inject } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, inject } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Icon from './Icon.vue'
 import TeamLayer from './team/TeamLayer.vue'
@@ -8,6 +8,7 @@ import { useTeam } from '../stores/team.js'
 import { useApp } from '../stores/app.js'
 import { narrow, wideLayout } from '../viewport.js'
 import { chatTaps } from '../chatTabTaps.js'
+import { segBounds, segRoom } from '../topBarFit.js'
 
 const app = useApp()
 const team = useTeam()
@@ -59,10 +60,35 @@ function tabDblclick(t, e) {
   if (t.id === 'chat') chatTaps.dblclick(e, chatTab)
 }
 
+const bar = ref(null)
 const seg = ref(null)
+const right = ref(null)
 const thumb = ref({})
-// phone: the pill scrolls sideways when its tabs do not fit (2026-11-18 design rule: a full pill nav
-// scrolls, the last tab half shown, rather than squeezing the labels); the chosen tab is brought to the middle
+// Wider than a phone the pill keeps clear of the bar's buttons (src/topBarFit.js — 2026-12-09: on a tablet 768 · 800 「프로세스」 lay half
+// under 「메시지」, whose button took the finger): the room between Home (and a folded list's 「≡ 프로젝트」 — MainView's, provided as
+// topBarAside) and 메시지 · 검색 · 프로필 is measured here, the pill's own width too; the CSS (.seg.fit) puts its middle on the chat's
+// middle, kept inside that room, and when its tabs are wider than the room it is the room's width and scrolls like the phone's.
+// fit: {from, to, w, scroll} in the bar's coordinates — null on a phone (its pill has its own place, 72px in from each side)
+const aside = inject('topBarAside', null)
+const fit = ref(null)
+function measure() {
+  const h = bar.value
+  const n = seg.value
+  const hb = h?.getBoundingClientRect()
+  if (!n || narrow.value || !(hb?.width > 0)) { fit.value = null; return }
+  const box = (el) => el?.getBoundingClientRect?.() || null
+  const { from, to } = segBounds({ bar: hb, lefts: [box(h.querySelector(':scope > .home')), box(aside?.value)], right: box(right.value) })
+  const cs = getComputedStyle(n)
+  const want = [...n.querySelectorAll(':scope > button')].reduce((a, b) => a + b.getBoundingClientRect().width, 0) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
+  const f = segRoom({ from, to, want })
+  const was = fit.value
+  if (!was || ['from', 'to', 'w', 'scroll'].some((k) => Math.abs((was[k] ?? 0) - (f[k] ?? 0)) > 0.25)) fit.value = f
+}
+// the pill slides sideways: always on a phone, wider only when its tabs do not fit the room
+const slides = computed(() => narrow.value || !!fit.value?.scroll)
+const fitStyle = computed(() => (fit.value ? { '--seg-from': `${fit.value.from}px`, '--seg-to': `${fit.value.to}px`, '--seg-w': `${fit.value.w}px` } : null))
+// a sliding pill (2026-11-18 design rule: a full pill nav scrolls, the last tab half shown, rather than squeezing the labels): the side
+// with more is faded, and the chosen tab is brought to the middle
 const more = ref({ left: false, right: false })
 function edges() {
   const el = seg.value
@@ -73,15 +99,28 @@ async function place() {
   await nextTick()
   const el = seg.value?.querySelector(`[data-tab="${tab.value}"]`)
   if (el) thumb.value = { left: `${el.offsetLeft}px`, width: `${el.offsetWidth}px` }
-  if (el && narrow.value && seg.value) seg.value.scrollTo({ left: Math.max(0, el.offsetLeft - (seg.value.clientWidth - el.offsetWidth) / 2), behavior: 'smooth' })
+  if (el && slides.value && seg.value) seg.value.scrollTo({ left: Math.max(0, el.offsetLeft - (seg.value.clientWidth - el.offsetWidth) / 2), behavior: 'smooth' })
   edges()
 }
-onMounted(place)
+// what the room and the pill's width hang on: the bar (the window's width, the installed app's title-bar buttons — its padding), the
+// right group (its words: the screen's language), Home, a folded list's button coming and going, and each tab (its words, the fonts)
+let ro = null
+function watchSizes() {
+  ro?.disconnect()
+  if (typeof ResizeObserver === 'undefined') return
+  ro = new ResizeObserver(() => measure())
+  for (const el of [bar.value, right.value, bar.value?.querySelector(':scope > .home'), aside?.value, ...(seg.value?.querySelectorAll(':scope > button') || [])]) if (el) ro.observe(el)
+}
+onMounted(() => { measure(); watchSizes(); place() })
+onBeforeUnmount(() => ro?.disconnect())
 watch([tab, narrow], place)
+watch(() => fit.value?.scroll, place)
+// a phone's bar and a wider one have different tabs (홈) and buttons; a folded list's button comes and goes
+watch([narrow, () => aside?.value], async () => { await nextTick(); measure(); watchSizes() })
 </script>
 
 <template>
-  <header class="top" :class="{ narrow }">
+  <header ref="bar" class="top" :class="{ narrow }">
     <!-- phone: inside a project (a routine) the left button is hark's ≡ back to the project (routine) list -->
     <button v-if="narrow && app.mode === 'project' && route.params.id" class="home press" aria-label="프로젝트 목록" @click="router.push('/projects')">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h11M4 17h7" /></svg>
@@ -99,13 +138,13 @@ watch([tab, narrow], place)
       <Icon name="home" :size="22" />
     </button>
 
-    <nav ref="seg" class="seg glass-thin" :class="{ 'more-l': narrow && more.left, 'more-r': narrow && more.right }" @scroll.passive="edges">
+    <nav ref="seg" class="seg glass-thin" :class="{ fit: !!fit, scroll: !!fit?.scroll, 'more-l': slides && more.left, 'more-r': slides && more.right }" :style="fitStyle" @scroll.passive="edges">
       <span class="thumb" :style="thumb" />
       <button v-for="t in tabs" :key="t.id" :data-tab="t.id" :class="{ on: tab === t.id }" :title="t.id === 'chat' ? '두 번 누르면 대화 목록' : undefined"
         :aria-expanded="t.id === 'chat' ? app.threadListShown : undefined" @click="tabClick(t, $event)" @dblclick="tabDblclick(t, $event)">{{ t.label }}<i v-if="t.id === 'home' && team.unread.total" class="tdot" /></button>
     </nav>
 
-    <div class="right">
+    <div ref="right" class="right">
       <!-- team messenger: unread badge, inbox, shares (components/team) -->
       <TeamLayer :narrow="narrow" :button="!narrow" />
       <button v-if="!narrow" class="pill-btn" aria-label="페이지와 메일 검색" @click="app.searchOpen = true">검색</button>
@@ -132,9 +171,17 @@ watch([tab, narrow], place)
   overscroll-behavior-x: contain; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
 .narrow .seg::-webkit-scrollbar { display: none; }
 .narrow .seg button { flex: none; padding: 0 16px; scroll-snap-align: center; }
-.narrow .seg.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
-.narrow .seg.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent); }
-.narrow .seg.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 30px, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to right, transparent, #000 30px, #000 calc(100% - 30px), transparent); }
+/* wider than a phone: the pill between the bar's buttons (src/topBarFit.js, measured in the script — --seg-from · --seg-to: the room,
+   --seg-w: the pill's width): its middle on the chat's middle where it fits there, else as near it as the room lets it; tabs wider than
+   the room (English 761~828px) — the room's width, scrolling sideways like the phone's, the labels at their size */
+.seg.fit { left: clamp(calc(var(--seg-from) + var(--seg-w) / 2), var(--chat-center, 50%), calc(var(--seg-to) - var(--seg-w) / 2)); width: max-content; }
+.seg.fit.scroll { width: var(--seg-w); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+.seg.fit.scroll::-webkit-scrollbar { display: none; }
+.seg.fit.scroll button { flex: none; scroll-snap-align: center; }
+.seg.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
+.seg.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent); }
+.seg.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 30px, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to right, transparent, #000 30px, #000 calc(100% - 30px), transparent); }
 .seg button.on { color: var(--text-primary-on); }
 .tdot { position: absolute; top: 8px; right: 7px; width: 8px; height: 8px; border-radius: 4px; background: #e5484d; }
 .thumb { position: absolute; top: 2px; bottom: 2px; border-radius: 9999px; background: var(--ink); transition: left .45s var(--spring), width .45s var(--spring); }
