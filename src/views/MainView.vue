@@ -48,8 +48,10 @@ const wide = wideLayout
 const settings = computed(() => !!route.meta.settings)
 // 프로젝트 and 루틴 (process instances, /routines) each keep their list in the left column
 const listMode = computed(() => app.mode === 'project' || app.mode === 'routine')
-// 채팅: Home's dock or the chat's thread list (double-click 「채팅」 — components/ThreadList.vue); the two share the column
-const leftKind = computed(() => (!wide.value ? null : app.mode === 'project' ? 'projects' : app.mode === 'routine' ? 'routines'
+// 채팅: Home's dock or the chat's thread list (double-click 「채팅」 — components/ThreadList.vue); the two share the column. A phone has no
+// column (Home is a tab, the lists pages of their own); between a phone and a wide page Home lies over the chat (src/leftColumn.js — before,
+// nothing drew it there: 2026-12-08 「이 사이즈에서는 홈 버튼의 콘텐츠가 안나온다」, a tablet held sideways)
+const leftKind = computed(() => (narrow.value ? null : app.mode === 'project' ? 'projects' : app.mode === 'routine' ? 'routines'
   : app.dockOpen ? 'home' : app.threadListShown ? 'threads' : null))
 // A document open beside the page (OfficeSheet: app.docSide) takes the page's right part, --craft-side-w wide — measured here off a
 // hidden box of that width, so the width is the one CSS draws (it follows the window, a docked messenger's column, the panel dock).
@@ -61,7 +63,7 @@ const probe = ref(null)
 const docW = ref(0)
 const sideDocW = computed(() => (app.docSide ? docW.value : 0))
 const peek = ref(false)
-const leftPlace = computed(() => leftColumnPlace({ kind: leftKind.value, pageW: pageW.value, docW: sideDocW.value, peek: peek.value }))
+const leftPlace = computed(() => leftColumnPlace({ kind: leftKind.value, pageW: pageW.value, docW: sideDocW.value, peek: peek.value, phone: narrow.value }))
 const leftOpen = computed(() => leftPlace.value === 'column')
 const leftShown = computed(() => leftPlace.value === 'column' || leftPlace.value === 'over')
 const leftOver = computed(() => leftPlace.value === 'over')
@@ -94,7 +96,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', peekKey)
   window.removeEventListener('pointerdown', peekOutside, true)
 })
-const dockShown = computed(() => app.mode === 'chat' && app.dockOpen && wide.value && leftShown.value)
+// Home beside the chat or over it (a phone's Home tab: mobileHome) — wherever its round button is on, it is on the screen
+const dockShown = computed(() => app.mode === 'chat' && app.dockOpen && leftShown.value)
 // the thread list: the column beside the chat, or narrower (a phone) a page of its own over the chat, like the project list
 const threadsShown = computed(() => ready.value && app.threadListShown)
 const threadSheet = computed(() => threadsShown.value && !wide.value)

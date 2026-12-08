@@ -10,6 +10,7 @@ import { announce } from '../browserNotify.js'
 import { inAndroidApp, raisePending, syncAcked, watchAcks } from '../androidAlarm.js'
 import { keyOf as chatKeyOf } from '../chatAgent.js'
 import { readListOpen, saveListOpen } from '../threadList.js'
+import { homeAtStart } from '../leftColumn.js'
 import { artifactScope, artifactItems, readFolded, saveFolded } from '../artifactScope.js'
 import { topicOf, topicList } from '../projectTopics.js'
 import { forkConvs, forkOfConv } from '../projectForks.js'
@@ -130,8 +131,9 @@ export const useApp = defineStore('app', {
     trashGone: null,           // the project or conversation on screen went to the trash (here or on another screen): {type, id, at} — MainView leaves it
     followPlace: null,         // a message sent to a conversation that moved into a project meanwhile: {place, text, chips, refs, at} — MainView goes there
     refill: null,              // …its words and files, waiting for that conversation's view to be on screen: {pid, topic, text, chips, refs, title}
-    // Home's dock (the left column on a wide screen, the 홈 tab on a phone) — closed at start when the chat's thread list was left open
-    dockOpen: !readListOpen(),
+    // Home's dock (the left column on a wide screen, the 홈 tab on a phone, a panel over the chat between them — src/leftColumn.js) —
+    // closed at start when the chat's thread list was left open, and between a phone and a wide page (a tablet: it waits for its button)
+    dockOpen: homeAtStart({ viewW: window.innerWidth, listOpen: readListOpen() }),
     // the chat's thread list (components/ThreadList.vue): the left column in place of Home on a wide screen, a sheet on a phone; opened
     // by double-clicking 「채팅」 (TopBar), remembered in this browser (src/threadList.js)
     threadList: readListOpen(),

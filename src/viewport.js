@@ -1,7 +1,9 @@
 // Phone-width layout (hark's mobile app): one column, 홈 / 채팅 / 프로젝트 as tabs.
 import { ref, computed } from 'vue'
+// the two widths (a phone's window, a page wide enough for a left column beside the chat) and what lies between: src/leftColumn.js
+import { isPhone, isWide } from './leftColumn.js'
 
-const check = () => window.innerWidth <= 760
+const check = () => isPhone(window.innerWidth)
 export const narrow = ref(check())
 // the window's width, and what a docked messenger takes from the page beside it (components/team/Messenger.vue, src/messengerDock.js)
 export const viewW = ref(window.innerWidth)
@@ -48,5 +50,5 @@ vv?.addEventListener('resize', onViewport)
 window.addEventListener('resize', () => { onViewport(); narrow.value = check(); viewW.value = window.innerWidth; readMq() })
 document.addEventListener('focusout', () => setTimeout(onViewport, 0))
 // a page wide enough for a left column beside the chat (Home's dock, the project · routine · thread lists); narrower, a list is a page
-// of its own over the chat
-export const wideLayout = computed(() => pageW.value > 1000)
+// of its own over the chat, and Home a panel over the chat (between a phone and this — a tablet: src/leftColumn.js)
+export const wideLayout = computed(() => isWide(pageW.value))
