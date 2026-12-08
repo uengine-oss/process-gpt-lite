@@ -13,7 +13,13 @@
 // 좋겠고」): their faces, 「초대」, 「대화방」. A project's room has the list before any file (src/artifactScope.js artifactLayout room).
 // Between the principles and the people, the project's milestones (ProjectMilestones.vue — 2026-12-06 change project-milestones: 「프로젝트 원칙,
 // 사람, 산출물 이렇게 나오는 그쪽 패널에」): its key dates in date order; a chip's 「마일스톤 보기」 unfolds a folded list to show them.
-import { ref, computed, watch, markRaw } from 'vue'
+// The three groups fold (2026-12-08 녹화 — 「이 산출물 패널 보면 이게 너무 좁아, 이거 너무 작아 … 이런 걸 좀 접을 수 있게 하면 좋을까? … 이
+// 산출물 폴더를 좀 크게」 — change project-panel-files-room, src/panelFolds.js): each head folds its group to one row with what it holds
+// (the plan's purpose · the next date · the first faces) and opens it again, remembered in this browser; before the person chooses, the
+// principles and the milestones are open and the people folded. The files take what height is left, and when that is less than a few rows
+// on a short page, the groups fold for them — the people, then the milestones, then the principles — never one the person opened.
+// 「크게 보기」 on the files' head folds the three at once; pressed again, they are as they were.
+import { ref, computed, watch, markRaw, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import FileItemMenu from './FileItemMenu.vue'
@@ -31,6 +37,7 @@ import { CAPTION, filterArtifacts, pilePlan } from '../artifactScope.js'
 // 버전으로 묶고 같은 이름은 폴더로 가른다」 — src/fileGroups.js)
 import { artifactSections } from '../fileGroups.js'
 import { whenText } from '../threadList.js'
+import { foldedOf, autoFolds, isBig, MIN_FILE_ROWS } from '../panelFolds.js'
 // a row is dragged like any file of the app (src/fileDrag.js): a messenger conversation (a link or a share), a folder, the composer
 import { startDrag, cardItem } from '../fileDrag.js'
 
@@ -75,13 +82,84 @@ const startAt = computed(() => startOf(app.forkNow))
 const viewToggle = () => app.setArtifactView(app.artifactView === 'folders' ? 'recent' : 'folders')
 // 「마일스톤 보기」 on a change chip (app.showMilestones): a folded list unfolds (the section then brings itself into view)
 watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId === project.value.id && props.rail) app.foldArtifacts(false) })
+
+// The groups over the files fold (src/panelFolds.js): the principles' here, the milestones' and the people's in their own heads
+const planFolded = computed(() => foldedOf('plan', { chosen: app.panelFolds.chosen, auto: app.panelAuto }))
+const grouped = computed(() => principles.value || room.value)
+const big = computed(() => isBig(app.panelFolds))
+const bigToggle = () => app.toggleBigFiles()
+// The files' room on a short page: the panel's height (top 84 · 28 under it — the CSS below), what the groups take open and folded, the files'
+// rows wanted (up to MIN_FILE_ROWS) → which groups fold for them (people → milestones → principles; never the person's, never one being used)
+const BOTTOM = 28
+const asideEl = ref(null)
+const rowsEl = ref(null)
+const planEl = ref(null)
+const msRef = ref(null)
+const memRef = ref(null)
+let seen = {}
+const elOf = (c) => { const e = c?.$el || c; return e && e.nodeType === 1 ? e : null }
+function measure() {
+  const aside = asideEl.value
+  const rows = rowsEl.value
+  if (!grouped.value || !aside || !rows || !aside.offsetParent) { if (app.panelAuto.length) app.panelAuto = []; return }
+  const max = aside.offsetParent.clientHeight - aside.offsetTop - BOTTOM
+  const keep = []
+  const sections = []
+  let now = 0
+  for (const [key, el] of [['plan', planEl.value], ['milestones', elOf(msRef.value)], ['members', elOf(memRef.value)]]) {
+    if (!el) continue
+    // (the plan's row is folded away whole — its head is the panel's; a group's head stays)
+    const body = key === 'plan' ? el : el.querySelector(`[data-test="${key === 'milestones' ? 'milestones-body' : 'project-members-body'}"]`)
+    const h = el.getBoundingClientRect().height
+    const open = !body || getComputedStyle(body).display !== 'none'
+    seen[key] = { ...(seen[key] || {}), [open ? 'open' : 'folded']: h }
+    now += h
+    if (el.contains(document.activeElement)) keep.push(key)
+    sections.push({ key, open: seen[key].open ?? h, folded: seen[key].folded ?? (key === 'plan' ? 0 : 40) })
+  }
+  const fixed = aside.offsetHeight - rows.offsetHeight - now
+  const first = rows.querySelector('.roww, [data-test="folder-tile"], [data-test="pile-item"]')
+  let need = 0
+  if (first) {
+    const r = first.getBoundingClientRect()
+    const top = r.top - rows.getBoundingClientRect().top + rows.scrollTop
+    const after = first.nextElementSibling?.getBoundingClientRect()
+    const step = after && after.top > r.top ? after.top - r.top : r.height + 2
+    need = Math.min(rows.scrollHeight, Math.ceil(top + MIN_FILE_ROWS * step))
+  }
+  const chosen = { ...app.panelFolds.chosen }
+  for (const k of keep) chosen[k] ||= foldedOf(k, { chosen: app.panelFolds.chosen, auto: app.panelAuto }) ? 'folded' : 'open'
+  const auto = autoFolds({ room: max - fixed, need, sections, chosen })
+  if (auto.join() !== app.panelAuto.join()) app.panelAuto = auto
+}
+let frame = 0
+const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => nextTick(measure)) }
+let ro = null
+onMounted(() => {
+  ro = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
+  if (ro && rowsEl.value) ro.observe(rowsEl.value)
+  if (ro && asideEl.value?.offsetParent) ro.observe(asideEl.value.offsetParent)
+  window.addEventListener('resize', schedule)
+  schedule()
+})
+onBeforeUnmount(() => { ro?.disconnect(); window.removeEventListener('resize', schedule); cancelAnimationFrame(frame); app.panelAuto = [] })
+// another room (or the groups come and go): measured afresh — what was folded for the last room's files is not this one's
+watch(() => [project.value?.id || '', scope.value, principles.value, room.value].join('|'), () => { seen = {}; app.panelAuto = []; schedule() })
+watch(() => [app.panelFolds, items.value.length, app.artifactView], schedule, { deep: true })
 </script>
 
 <template>
-  <aside class="alist" :class="{ rail }" data-testid="artifact-list" :data-scope="scope" :aria-label="`${caption} ${items.length}개`">
+  <aside ref="asideEl" class="alist" :class="{ rail }" data-testid="artifact-list" :data-scope="scope" :aria-label="`${caption} ${items.length}개`">
     <div class="head">
       <!-- a project's room: its principles first, a group of their own (not one of the outputs) — then 「산출물 N」, the files alone -->
-      <span v-if="principles || room" class="title" data-testid="principles-head">{{ principles ? '프로젝트 원칙' : '프로젝트' }}</span>
+      <!-- (pressed: the principles' row folds away — folded, their purpose beside the title — and comes back) -->
+      <button v-if="principles" class="stog press" data-testid="principles-toggle" :aria-expanded="!planFolded" aria-controls="alist-plan" @click="app.setPanelFold('plan', !planFolded)">
+        <Icon name="chevron" :size="13" class="schev" :class="{ open: !planFolded }" />
+        <span class="title" data-testid="principles-head">프로젝트 원칙</span>
+        <small v-if="planFolded && planIntent" class="ssum" data-no-i18n data-testid="principles-summary">{{ planIntent }}</small>
+        <small v-else-if="planFolded" class="ssum" data-testid="principles-summary">아직 비어 있어요</small>
+      </button>
+      <span v-else-if="room" class="title" data-testid="principles-head">프로젝트</span>
       <template v-else-if="!rail"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small></template>
       <button class="fold press" :aria-label="rail ? '산출물 목록 펼치기' : '산출물 목록 접기'" :title="rail ? '산출물 목록 펼치기' : '산출물 목록 접기'"
         :aria-expanded="!rail" data-testid="artifact-fold" @click="app.foldArtifacts(!rail)">
@@ -91,20 +169,27 @@ watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId =
     </div>
     <template v-if="principles || room">
       <!-- the principles' one row (its purpose): pressed, the plan sheet -->
-      <button v-if="principles" class="planrow press" data-testid="artifact-plan" aria-haspopup="dialog" title="프로젝트 원칙 열기" @click="app.planOpen = app.activeId">
-        <span class="pic"><Icon name="plan" :size="16" /></span>
-        <span class="meta"><span v-if="planIntent" class="pt" data-testid="artifact-plan-intent" data-no-i18n>{{ planIntent }}</span><small v-else>아직 비어 있어요</small></span>
-        <Icon name="chevron" :size="13" class="pgo" />
-      </button>
+      <div v-if="principles" v-show="!planFolded" id="alist-plan" ref="planEl" class="planbox" data-testid="principles-body">
+        <button class="planrow press" data-testid="artifact-plan" aria-haspopup="dialog" title="프로젝트 원칙 열기" @click="app.planOpen = app.activeId">
+          <span class="pic"><Icon name="plan" :size="16" /></span>
+          <span class="meta"><span v-if="planIntent" class="pt" data-testid="artifact-plan-intent" data-no-i18n>{{ planIntent }}</span><small v-else>아직 비어 있어요</small></span>
+          <Icon name="chevron" :size="13" class="pgo" />
+        </button>
+      </div>
       <!-- the project's milestones: its key dates in date order (pressed: where it was said) -->
-      <ProjectMilestones v-if="room" :thread="project" place="list" />
+      <ProjectMilestones v-if="room" ref="msRef" :thread="project" place="list" />
       <!-- the project's people: faces · 초대 · 대화방 (with what sharing the room means) -->
-      <ProjectMembers v-if="room" :thread="project" place="list" />
+      <ProjectMembers v-if="room" ref="memRef" :thread="project" place="list" />
       <div class="head outs" data-testid="outputs-head"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small>
+        <span class="hsp" />
         <!-- 폴더로 · 최근 순으로 -->
         <button v-if="foldersOk && items.length" class="vt press" data-testid="artifact-view-toggle" :data-view="app.artifactView" :aria-pressed="app.artifactView === 'folders'"
           :title="app.artifactView === 'folders' ? '최근 순으로 보기' : '폴더로 보기'" :aria-label="app.artifactView === 'folders' ? '최근 순으로 보기' : '폴더로 보기'" @click="viewToggle">
-          <Icon :name="app.artifactView === 'folders' ? 'list' : 'folder'" :size="14" /><span>{{ app.artifactView === 'folders' ? '최근 순' : '폴더' }}</span></button></div>
+          <Icon :name="app.artifactView === 'folders' ? 'list' : 'folder'" :size="14" /><span>{{ app.artifactView === 'folders' ? '최근 순' : '폴더' }}</span></button>
+        <!-- 크게 보기: the three groups over the files folded at once — pressed again, as they were -->
+        <button v-if="items.length" class="vt big press" :class="{ on: big }" data-testid="artifact-big" :aria-pressed="big"
+          :title="big ? '원칙 · 마일스톤 · 사람을 접기 전으로 되돌려요' : '원칙 · 마일스톤 · 사람을 한꺼번에 접어 산출물을 크게 봐요'" @click="bigToggle">
+          <Icon :name="big ? 'shrink' : 'expand'" :size="13" /><span>크게 보기</span></button></div>
     </template>
     <p v-if="!rail && items.length" class="cap">{{ caption }} · 누르면 그 자리에서 열려요</p>
     <p v-else-if="!rail" class="cap" data-testid="artifact-empty">아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.</p>
@@ -112,7 +197,7 @@ watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId =
       <Icon name="search" :size="15" />
       <input v-model="query" type="search" placeholder="산출물 찾기" aria-label="산출물 찾기" data-testid="artifact-search" @keydown.esc="query = ''" />
     </label>
-    <div class="rows scroll">
+    <div ref="rowsEl" class="rows scroll">
       <!-- a project's files as folders: the way back, the folders, the files (components/FolderView.vue) -->
       <FolderView v-if="asFolders && items.length" layout="rows" :items="items" :start="startAt" :on-pick="open" :on-hold-file="onHold" :on-more-file="onMore" :on-drag-file="touch ? null : dragOne" />
       <!-- (folded to its rail: every file's tile, no folders) -->
@@ -149,8 +234,20 @@ watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId =
 .head { display: flex; align-items: center; gap: 8px; padding: 0 6px; }
 .title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--text-primary); }
 .n { font-size: 13px; color: var(--text-tertiary); }
-.vt { margin-left: auto; height: 26px; padding: 0 9px 0 7px; border-radius: 13px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); background: var(--button-bg); }
+.hsp { flex: 1; }
+.vt { height: 26px; padding: 0 9px 0 7px; border-radius: 13px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); background: var(--button-bg); }
 .vt:hover { color: var(--text-primary); }
+/* 크게 보기 (lit while the three are folded for it) */
+.vt.big { gap: 3px; padding: 0 9px 0 7px; }
+.vt.big.on { color: var(--ink-inverse, #fff); background: var(--text-primary); }
+/* a group's head pressed folds it — the principles' here (folded: their purpose beside the title, cut to one line) */
+.stog { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; height: 30px; margin-left: -6px; padding: 0 8px 0 4px; border-radius: 15px; text-align: left; }
+.stog:hover { background: var(--field-bg); }
+.schev { flex: none; color: var(--text-tertiary); transition: rotate .2s; }
+.schev.open { rotate: 90deg; }
+.stog .title { flex: none; }
+.ssum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-secondary); }
+.planbox { flex: none; display: flex; flex-direction: column; min-width: 0; }
 .fold { margin-left: auto; height: 30px; min-width: 30px; padding: 0 6px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 2px;
   color: var(--text-secondary); background: var(--button-bg); }
 .fold:hover { color: var(--text-primary); }
