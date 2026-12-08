@@ -556,9 +556,9 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
-| feature | `tests/feature/*.spec.js` (146개) | 1047 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 프로젝트 패널 접기 F-PPF-01~09의 9개 · 목록 폭 F-LLT-01~08의 8개 포함. 이전 1039: 2026-12-09 F-PPF 병합 뒤)
+| feature | `tests/feature/*.spec.js` (147개) | 1051 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — GitHub 가져오기 한도 F-FIS-01~03의 4개 포함. 이전 1047: 2026-12-09 F-PPF · F-LLT 병합 뒤)
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
-| 합계 | | 1154 (2026-12-09 재집계: smoke 74 · feature 1047 · agent 33 — F-PPF-01~09 · F-LLT-01~08 포함. 이전 1146: 2026-12-09 F-PPF 병합 뒤)
+| 합계 | | 1158 (2026-12-09 재집계: smoke 74 · feature 1051 · agent 33 — F-FIS-01~03 포함. 이전 1154: 2026-12-09 F-PPF · F-LLT 병합 뒤)
 | feature | `tests/feature/*.spec.js` (120개) | 865 (2026-12-04 등고선 같은 색 띠 F-PO-38의 1개를 더함. 그 앞 864는 2026-12-03 `npx playwright test --list`로 다시 집계. 사람이 시킨 일에 포함된 동작은 승인 생략 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서 F-AB-13 · 14 · 15 PC · 휴대폰, 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 F-RA-01 · 02, 배포 재시작으로 끊긴 브라우저 작업의 「끊김 · 다시 하기」 F-BK-01…04, 메일 첨부 읽기 · 받기와 옛 Word(.doc) F-GA-01…03, 채팅에 붙인 녹음의 받아쓰기 — LiteLLM 모델 도구 서버 F-TA-01 · 02, 가로로 돌린 휴대폰의 BPMN 설정 F-PO-37 · 회전 · 화면 키보드 · 마우스로 쓰는 높이가 낮은 창 F-PO-37b, 오늘의 배경 단색 F-BG-12…15, 포털 앱 창 안의 Lite — Lite 앱 별도 설치 안내 F-IN-11…16, 기다림 판정 시 여러 칸으로 된 페이지 끝의 진행 표시 확인 F-AB-12 PC · 휴대폰, 프로젝트 계획의 도구 · 읽기만 하던 작업을 「다시해봐」로 이어 가기 F-AB-10 · 11 PC · 휴대폰, 같은 서비스의 범위 — 스킬의 두 호스트 F-AB-09 PC · 휴대폰, 사이트 읽기 결과가 오지 않을 때 앞단 모델 · 시작 전 카드 F-AB-08 PC 승인 · 휴대폰 취소, 메일 칩만 넣어도 첨부가 파일로 표시됨 F-MA-11, 서버 브라우저 선택 F-BW-01…05, 브라우저 에이전트 가드레일 F-GR-01…04, 산출물 더미의 계획 · 공유 메뉴 F-SPL-01…07의 10개, 브라우저 작업 카드의 「PC 화면을 받지 못하고 있어요」 F-LB-05, 방 규칙이 있는 방에 링크만 입력 F-AB-07 PC · 휴대폰, 「이 영상」 서버 시험 F-UT-09, 실행 카드 「전체 화면」 · 오래된 PC 앱 안내 F-CA-14 · 15, 채팅의 프로세스 시작 F-CPM-01 · 02, 내 PC CLI 「멈추기」 F-LV-11, 작업 기록 F-RJ-01…07, 정식 프로세스 F-PO-24…36과 검토 반영 F-PO-25b · 26b · 28a · 30b 17개, 내 PC CLI 시작 대기 F-LA-01…05, 「프로세스」 화면 제목 F-NAV-04 포함 · 프로세스 지도 F-PO-01…23, 방 규칙 F-RR-01…04, 후행 습관 F-FU-01…10, 서버 단위 시험 4묶음, 회의 F-MT-01…08, 팀 맥락 공유 F-TC-01…10, 포털에서 넘어온 휴대폰 F-PT-01…03, 대화 속 그림 · 소리 · 영상 F-MP-01…08, … 에이전트가 호출하는 내장 브라우저 F-AB-01…06의 8개 포함) |
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
 | 합계 | | 972 (2026-12-04 F-PO-38의 1개를 더함: smoke 74 · feature 865 · agent 33. 그 앞 971은 2026-12-03에 `npx playwright test --list`로 다시 집계한 값: smoke 74 · feature 864 · agent 33. 같은 날 앞서 집계한 965에 F-AB-13…15(PC · 휴대폰)의 6개가 더해졌다. 그 965는 smoke 74 · feature 858 · agent 33이었고, 그보다 앞서 집계한 963에 F-RA-01 · 02의 2개가 더해졌다. 그 963은 smoke 74 · feature 856 · agent 33이었고, 같은 날 앞서 집계한 959에 F-BK-01…04의 4개가 더해졌다. 그 959는 smoke 74 · feature 852 · agent 33이었고, 그보다 앞서 집계한 956에 F-GA-01…03의 3개가 더해진 값이다. 그 956은 smoke 74 · feature 849 · agent 33이었다. 앞의 표 값 933에 F-TA-01 · 02의 2개를 더하면 935이지만, 목록에는 표에 아직 넣지 않은 시험 21개가 더 있었다. 이전 집계: 2026-11-28에 `npx playwright test --list`로 집계한 846에 2026-11-29 F-AB-06의 2개, F-PO-24…32 · 25b · 26b · 28a · 30b의 13개, F-LA-01…05의 5개, 2026-11-30 F-NAV-04의 1개 · F-PO-33 · 34 · 35의 3개, 2026-12-01 F-CA-13의 1개 · F-RS-05의 2개 · F-RS-06의 1개 · F-PO-36의 1개 · F-RJ-01…07의 7개 · F-LV-11의 1개 · F-CPM-01 · 02의 2개, 2026-12-02 F-CA-14 · 15의 2개 · F-AB-07의 2개 · F-UT-09의 1개 · F-LB-05의 1개 · F-SPL-01…07의 10개 · F-GR-01…04의 4개 · F-BW-01…05의 5개 · F-MA-11의 1개 · F-AB-08의 2개 · F-AB-09의 2개, 2026-12-03 F-AB-10의 2개 · F-AB-11의 2개 · F-AB-12의 2개 · F-IN-11…16의 6개 · F-BG-12…15의 4개 · F-PO-37 · 37b의 2개 · F-TA-01 · 02의 2개를 더한 값 — 데스크톱 단계의 LB-04는 이 표에서 세지 않음) |
@@ -4294,6 +4294,34 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folde
 | 입력창이 없는 화면(읽기만 하는 작업본의 방)에서 파일 메뉴에 「언급하기」 없음 · 실제 태블릿 기기 | — | — (입력창 수 규칙만 · Chromium 터치 에뮬레이션) | — | ◐ |
 
 12-08 실행 결과(이 작업 트리, 자체 스택): 단위 `folderView.test.js` 12/12 · F-FMM-01~08 8/8 · F-PFH-E01~E12 13/13 · F-CM-01~04 6/6 · F-SPL-01~03 · 05~07 통과 · `npx vite build` 통과. F-SPL-04 · 08은 이 변경 전부터 실패한다(더미 단추 aria-label 끝의 「 · 사람」이 main에 있는데 기대값은 이전 상태를 기준으로 함). 고치기 전 코드(origin/main 86563107)에서는 F-FMM-01이 메뉴 항목 「열기 · 이 폴더 맡기기 · 팀원에게 공유」로 실패한다. 화면 사진과 결과는 `openspec/specs/chat-artifacts/e2e/results/`의 `f-fmm-*.png` · `folder-menu-mention-*.txt`. BFF는 작업 트리의 `server/node_modules`에 `word-extractor`가 없어 `NODE_PATH`로 띄웠다.
+
+### 147. GitHub 주소로 새 폴더 — 한도 2GB(환경 변수) · 이력 크기로 미리 거절하지 않음 · 큰 파일은 받지 않음 (스펙 `folder-from-github` 「한도를 넘거나 실패하면 …」 · 「가져오기는 …」 · 「새 폴더에 GitHub 주소를 …」 · 「받는 임시 저장소는 폴더 디스크에 …」, `folder-github-sync` 「동기화 폴더도 … 같은 한도」, 변경 `openspec/changes/folder-import-size-2g`(ADR `design.md`))
+
+근거: 2026-12-08 사용자 「입력 사이즈가 너무 작다 … 200MB 보다는 훨씬 크게 … 2G … env 설정에 두도록 하고 기본값은 2G」(「새 폴더」에 `https://github.com/uengine-oss/uengine-new.github.io` → 「저장소가 너무 커요(약 1.7GB) — 이 서버는 한 번에 200MB까지 가져와요.」).
+
+```bash
+cd server && node --test test/folderImportSize.test.js test/folderGithub.test.js test/folderGithubSync.test.js   # FIS-U · FIS-I · GH · GS (로컬 DB, 대역 GitHub)
+cd server && FIS_GITHUB=1 node --test --test-name-pattern FIS-R-01 test/folderImportSize.test.js             # github.com 실제 저장소(네트워크, 약 1분)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-import-size.spec.js         # F-FIS-01~03 (자체 스택 둘, 대역 GitHub)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 한도는 가져오기 자신의 값: 기본 2048MB · 20000개 · 900초 · 1024MB 남김 · 0%, env 로 바뀜, 숫자가 아니면 기본값, 「2GB」로 말함 | 사용자 12-08 | FIS-U-01 | 단위 | ✅ |
+| 이력만 큰 저장소(API 6.2GB · 1.7GB)는 붙여 넣을 때 거절하지 않고 끝까지 가져옴, peek 이 `maxBytes` 를 알림 | 사용자 사진 | FIS-I-01 · GH-I-05 | 단위 | ✅ |
+| 사용자와 같은 상황(PC 1280): 이력 1.7GB 저장소 → 카드 「이력 포함 약 1.7GB」 · 「한 번에 2GB까지 받아요.」 → 가져오기 → 받는 띠 → 파일 5개 · 「가져오지 않은 것 1개」(51MB 영상 = 큰 파일), 대역이 보낸 바이트 < 1MB | 사용자 사진 | F-FIS-01 | feature | ✅ |
+| 받은 크기 · 남길 파일 합이 한도를 넘으면 멈추고 까닭에 그 한도 | 설계 | FIS-I-02 | 단위 | ✅ |
+| 한도를 바꾼 서버(`PRO_FOLDERS_IMPORT_MAX_MB=1`): 시트 「한 번에 1MB까지 받아요.」, 실패 띠 「… 한 번에 1MB까지 가져와요.」 | 사용자 「env 설정에」 | F-FIS-02 | feature | ✅ |
+| 50MB 넘는 파일은 받지 않음(부분 받기) · 「뺀 것」에 큰 파일 · 받기 요청 한 번(뒤에 다시 받으러 나가지 않음) · 폴더 git 자료에도 없음 | 사용자 「빠른 방법」 | FIS-I-03 | 단위 | ✅ |
+| 부분 받기를 모르는 곳 · 서버에서 끈 때도 결과 같음 | 설계 | FIS-I-04 · GH-I-03 | 단위 | ✅ |
+| 디스크: 붙여 넣을 때 모자라면 git 없이 507 · 받는 중 모자라지면 멈춤 · 넣기 전 자리 없으면 안 넣음 · 다른 가져오기 몫 · 남은 공간은 말하지 않음 | 위임 판단 · 운영 볼륨 | FIS-U-02 · FIS-I-05 | 단위 | ✅ |
+| 멈춘 실행의 받기 자리는 치우고, 이 서버 · 다른 서버의 살아 있는 실행 것은 둠 | 운영 볼륨 | FIS-I-06 | 단위 | ✅ |
+| 「GitHub 와 동기화」도 같은 한도 · 디스크, 큰 파일은 받되 확인 대기 | 설계 | FIS-I-07 | 단위 | ✅ |
+| 휴대폰 390 · 밤 1280: 카드 · 한도 · 「가져오지 않은 것」이 넘치지 않음 | 설계 | F-FIS-03 | feature | ✅ |
+| github.com 실제 저장소(이력 1.7GB)를 끝까지 | 사용자 사진 | FIS-R-01 | 선택(네트워크) | ✅ |
+| 운영 이미지의 git 2.39 에서도 부분 받기 설정을 지우면 다시 받으러 나가지 않음 | 보안 | git239 확인(`folder-import-size-git239.txt`) | 수동 | ✅ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택 · 로컬 DB): 단위 FIS · GH · GS 40/40 · FIS-R-01(github.com `uengine-new.github.io` — 46.2초 · 4,615개 · 690MB · 큰 파일 1 · 링크 1) · F-FIS-01~03 4/4 · F-GH-01 · 02 · 04~08 8/8 · 이웃 묶음 folderGc 6/6 · templateMark 5/5 · templateFolders 27/27 · seatsPc 16/16(origin/main 과 같음) · `npx vite build` 통과. F-GH-03 · F-GS-01 은 origin/main 에서도 같은 까닭(이 맥의 보관함 열쇠 — `vault KEK … is not in the keyring`)으로 실패한다. 고치기 전 코드(origin/main 09ad5da1)에서는 F-FIS-01 이 카드 대신 「저장소가 너무 커요(약 1.7GB) — 이 서버는 한 번에 200MB까지 가져와요.」로 실패한다. 사진과 결과는 `openspec/specs/folder-from-github/e2e/results/` 의 `fis*.png` · `folder-import-size-*.txt`.
 
 ### 148. 휴대폰과 넓은 화면 사이 폭(761~1000px)에서도 프로젝트 · 프로세스 목록이 왼쪽에 — 300px 열에 표시하고, 자리가 모자라면 머리줄 단추로 채팅 위에 펼치며, 폭이 바뀌어도 선택한 항목은 유지 (스펙 `left-list-width` 「휴대폰과 넓은 화면 사이 폭에서도 프로젝트 · 프로세스 목록이 왼쪽에 보인다」 · 「목록을 세울 자리가 없으면 접고 머리줄 단추로 채팅 위에 펼친다」 · 「폭이 바뀌면 고른 항목은 그대로 두고 목록의 배치만 다시 정한다」 · 「넓은 화면 · 휴대폰의 목록 배치와 Home은 그대로다」, 변경 `openspec/changes/left-list-tablet-width`(ADR `design.md`))
 

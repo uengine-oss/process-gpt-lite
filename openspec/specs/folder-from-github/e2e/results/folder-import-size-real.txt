@@ -1,0 +1,4 @@
+FIS-R-01 {"url":"https://github.com/uengine-oss/uengine-new.github.io","apiSizeKb":1692667,"state":"done","error":null,"files":4615,"bytes":689824223,"left":{"large":1,"symlink":1},"seconds":46.2,"folderDiskBytes":1295351808}
+✔ FIS-R-01 github.com 의 실제 공개 저장소(이력 1.7GB · 최신 판 0.75GB · 88MB 파일 하나)를 끝까지 가져온다 (46230.508875ms)
+ℹ pass 1
+ℹ fail 0

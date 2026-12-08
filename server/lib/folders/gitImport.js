@@ -39,23 +39,32 @@ import * as SYNC from './gitSync.js'
 export const err = (status, message, code, extra = {}) => Object.assign(new Error(message), { status, ...(code ? { code } : {}), ...extra })
 const MB = 1024 * 1024
 const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d)
+// (0 is a value here: keep nothing free past the other one)
+const zeroOk = (v, d) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d)
 
-// what one import may take (tests change them here): the bytes received and the files' bytes together (an upload's limit — 200MB),
-// the files kept (a champion folder's — 20,000), the time of the fetch, how long a probe of the address may take, and how long a job
-// may go without a heartbeat before it shows as stopped
+// what one import may take (tests change them here) — its own limits, not an upload's (change openspec/changes/folder-import-size-2g):
+// the bytes received and the kept files' bytes together (PRO_FOLDERS_IMPORT_MAX_MB, 2048 — 2GB), the files kept (20,000), the time of
+// the fetch (15 min: 2GB at 2.3MB/s — measured from github.com 16–25MB/s), how long a probe of the address may take, and how long a job
+// may go without a heartbeat before it shows as stopped.
+// filter: the blobs over largeFileBytes are not fetched at all (git's partial fetch, --filter=blob:limit) — they would be left out anyway.
+// keepFree*: what the folders' disk keeps free after an import (the folders of every company share it) — the larger of a size (1GB) and a
+// share of the disk (none unless set: on a large disk shared with other things a share is too much)
 export const LIMITS = {
-  maxBytes: num(process.env.PRO_FOLDERS_IMPORT_MAX_MB, 0) * MB || SECRETS.BATCH.uploadBytes,
-  maxFiles: num(process.env.PRO_FOLDERS_IMPORT_MAX_FILES, SECRETS.BATCH.uploadFiles),
+  maxBytes: num(process.env.PRO_FOLDERS_IMPORT_MAX_MB, 2048) * MB,
+  maxFiles: num(process.env.PRO_FOLDERS_IMPORT_MAX_FILES, 20000),
   largeFileBytes: SECRETS.LIMITS.largeFileBytes,
-  timeoutMs: num(process.env.PRO_FOLDERS_IMPORT_TIMEOUT_S, 300) * 1000,
+  timeoutMs: num(process.env.PRO_FOLDERS_IMPORT_TIMEOUT_S, 900) * 1000,
   probeMs: 20000,
   apiMs: 8000,
   stallMs: 90000,
   parallel: num(process.env.PRO_FOLDERS_IMPORT_PARALLEL, 2),
+  filter: true,
+  keepFreeBytes: zeroOk(process.env.PRO_FOLDERS_IMPORT_KEEP_FREE_MB, 1024) * MB,
+  keepFreePct: Math.min(90, zeroOk(process.env.PRO_FOLDERS_IMPORT_KEEP_FREE_PCT, 0)),
 }
 // for tests in this process: a stand-in for github.com (a loopback http server — git smart HTTP and the repository API) and the
 // person's GitHub token without a vault. A BFF the tests start reads the stand-in from PRO_FOLDERS_GITHUB_STANDIN.
-export const TEST = { standIn: null, tokenOf: null, awaitIndex: false }
+export const TEST = { standIn: null, tokenOf: null, awaitIndex: false, disk: null }
 
 export const importOn = () => process.env.PRO_FOLDERS_IMPORT !== '0'
 const GITHUB = 'github.com'
@@ -207,6 +216,7 @@ export function runGit(cwd, args, { env, timeoutMs, onErr, ctl = {} } = {}) {
 // what a failed talk with the remote means for the person (git's own words go to the log only)
 export function remoteFailure(e, token, what = 'probe') {
   const s = String(e?.stderr || e?.message || '')
+  if (e?.stopped === 'disk') return noSpace(null)
   if (e?.stopped === 'size') return err(413, L(`저장소가 너무 커요 — 받은 크기가 ${fmtBytes(LIMITS.maxBytes)}를 넘어 그만뒀어요.`, `The repository is too big — stopped after receiving more than ${fmtBytes(LIMITS.maxBytes)}.`), 'gh_too_big')
   if (e?.stopped === 'timeout') {
     return what === 'fetch'
@@ -244,7 +254,48 @@ export function branchOf(ref, branches) {
   return null
 }
 
-export const fmtBytes = (n) => (n >= 1024 * MB ? `${(n / 1024 / MB).toFixed(1)}GB` : n >= MB ? `${Math.round(n / MB)}MB` : n >= 1024 ? `${Math.round(n / 1024)}KB` : `${n}B`)
+export const fmtBytes = (n) => (n >= 1024 * MB ? `${(n / 1024 / MB).toFixed(1).replace(/\.0$/, '')}GB` : n >= MB ? `${Math.round(n / MB)}MB` : n >= 1024 ? `${Math.round(n / 1024)}KB` : `${n}B`)
+
+// ---------- the folders' disk ----------
+// An import writes where the folders are (PRO_FOLDERS_ROOT — its staging repository too, never the pod's /tmp): the staging's pack, the
+// folder's own copy and the folder's files on disk — measured with a 0.7GB snapshot, about three times it at the peak, twice it after.
+// Every company's folders share that disk, so an import leaves keepFree of it free (PRO_FOLDERS_IMPORT_KEEP_FREE_MB · _PCT).
+// {free, total} of that disk (TEST.disk: what the tests make it say — {free, total} or a function giving it)
+export async function diskOf(dir = S.foldersRoot()) {
+  if (TEST.disk) return typeof TEST.disk === 'function' ? TEST.disk() : TEST.disk
+  // (the folder may not be there yet: its nearest parent that is)
+  for (let at = dir; ;) {
+    try { const st = await fs.statfs(at); return { free: Number(st.bavail) * Number(st.bsize), total: Number(st.blocks) * Number(st.bsize) } } catch {
+      const up = path.dirname(at)
+      if (up === at) return null
+      at = up
+    }
+  }
+}
+// what an import leaves free: the larger of the two
+export const keepFree = (total) => Math.max(LIMITS.keepFreeBytes, Math.floor((Number(total) || 0) * LIMITS.keepFreePct / 100))
+// the bytes the imports running on this server have set aside (each its own until it ends) — two at once may not both count the same room
+let reserved = 0
+export const asideNow = () => reserved
+export function setAside(n) { reserved += n; let done = false; return () => { if (!done) { done = true; reserved = Math.max(0, reserved - n) } } }
+export const noSpace = (need) => err(507, need
+  ? L(`서버에 남은 저장 공간이 모자라 가져오지 않았어요 — 이 저장소에는 약 ${fmtBytes(need)}의 공간이 필요해요. 관리자에게 알려 주세요.`, `There isn't enough storage left on the server, so nothing was taken — this repository needs about ${fmtBytes(need)}. Please tell your administrator.`)
+  : L('서버에 남은 저장 공간이 모자라 받기를 그만뒀어요. 관리자에게 알려 주세요.', "The server ran short of storage, so receiving stopped. Please tell your administrator."), 'gh_no_space')
+// room for `need` more bytes after keepFree and what the other running imports set aside (own: what the asker set aside itself) —
+// else 507 gh_no_space. A disk that cannot be read refuses nothing.
+export async function room(need, own = 0) {
+  const d = await diskOf().catch(() => null)
+  if (!d) return
+  if (d.free - Math.max(0, reserved - own) - keepFree(d.total) < need) throw noSpace(need)
+}
+// while git writes: the disk below what must stay free (the fetch stops — 'disk')
+export async function diskLow() {
+  const d = await diskOf().catch(() => null)
+  return !!d && d.free < keepFree(d.total)
+}
+// what a fetch may write before anything is known: the API's size (the whole history — more than the one commit fetched) up to the limit,
+// or the limit when the API did not say
+export const estimate = (sizeKb) => Math.min(LIMITS.maxBytes, Number(sizeKb) > 0 ? Number(sizeKb) * 1024 : LIMITS.maxBytes)
 
 // What an address is, before anything is fetched: {host, owner, repo, full, web, branch, defaultBranch, fromUrl, sha, description, private,
 // sizeKb, archived, auth} — the repository found (the API when it answers, git's own list of branches always), its branch resolved
@@ -256,10 +307,10 @@ export async function probe(input, user) {
   if (meta.owner && (meta.owner !== spec.owner || meta.repo !== spec.repo)) {
     spec = { ...spec, owner: meta.owner, repo: meta.repo, full: `${meta.owner}/${meta.repo}`, web: `https://${spec.host}/${meta.owner}/${meta.repo}` }
   }
-  // a repository far past the limit is refused on the API's word, before git is asked anything (its list of branches alone can be slow)
-  if (meta.sizeKb && meta.sizeKb * 1024 > LIMITS.maxBytes * 5) {
-    throw err(413, L(`저장소가 너무 커요(약 ${fmtBytes(meta.sizeKb * 1024)}) — 이 서버는 한 번에 ${fmtBytes(LIMITS.maxBytes)}까지 가져와요.`, `The repository is too big (about ${fmtBytes(meta.sizeKb * 1024)}) — this server takes up to ${fmtBytes(LIMITS.maxBytes)} at a time.`), 'gh_too_big')
-  }
+  // (the API's size is the whole history of every branch — 1.7GB for a branch whose newest commit is 0.75GB, 0.65GB fetched: it refuses
+  // nothing. What one fetch receives and what is kept are what the limit is held to, while it comes. The disk only: room for about twice
+  // what it may write — the staging repository and the folder's copy)
+  await room(2 * estimate(meta.sizeKb))
   let heads
   try { heads = await lsRemote(transport(spec), token) } catch (e) { throw remoteFailure(e, token) }
   if (!heads.branches.size) throw err(400, L('빈 저장소예요 — 가져올 파일이 없어요.', 'The repository is empty — there are no files to take.'), 'gh_empty_repo')
@@ -274,7 +325,9 @@ export async function probe(input, user) {
   return { ...rest, branch, defaultBranch: heads.head || meta.defaultBranch || branch, fromUrl: !!ref, sha: heads.branches.get(branch),
     description: meta.description || '', private: meta.missing ? true : meta.down ? null : !!meta.private, sizeKb: meta.sizeKb || null, archived: !!meta.archived, auth: token ? 'user' : 'none',
     // (whether this person's own connection may push to it — what 「새 폴더」 offers first: 「GitHub 와 동기화」 when it may)
-    canPush: meta.canPush ?? null, syncable: spec.host === GITHUB && SYNC.syncOn() }
+    canPush: meta.canPush ?? null, syncable: spec.host === GITHUB && SYNC.syncOn(),
+    // (what one import may take on this server — 「새 폴더」 says it)
+    maxBytes: LIMITS.maxBytes }
 }
 
 // a folder name not taken yet: the repository's, then 「repo (owner)」, then 「repo 2」…
@@ -341,6 +394,8 @@ export async function dirBytes(dir) {
 }
 
 // the branch's newest commit, one deep, into the staging repository (refs/heads/src), stopped past the size or the time
+// — the blobs over largeFileBytes not fetched at all (left out anyway: 'large'), when the host does partial fetches (github.com does; one
+// that does not sends them, and they are left out as before)
 async function fetchSnapshot(staging, t, branch, token, onProgress) {
   const ctl = {}
   let got = 0, pct = 0, phase = 'remote'
@@ -348,6 +403,7 @@ async function fetchSnapshot(staging, t, branch, token, onProgress) {
     const n = await dirBytes(path.join(staging, '.git', 'objects'))
     got = Math.max(got, n)
     if (n > LIMITS.maxBytes) ctl.stop?.('size')
+    if (await diskLow()) ctl.stop?.('disk')
   }, 1000)
   const onErr = (s) => {
     for (const piece of s.split(/[\r\n]+/)) {
@@ -359,9 +415,19 @@ async function fetchSnapshot(staging, t, branch, token, onProgress) {
     if (got > LIMITS.maxBytes) ctl.stop?.('size')
     onProgress({ phase, pct, bytes: got })
   }
+  const cfg = path.join(staging, '.git', 'config')
+  const own = await fs.readFile(cfg)
+  const filter = LIMITS.filter ? [`--filter=blob:limit=${LIMITS.largeFileBytes + 1}`] : []
   try {
-    await runGit(staging, [...remoteArgs(t), 'fetch', '--progress', '--no-tags', '--depth=1', t.git, `+refs/heads/${branch}:refs/heads/src`], { env: remoteEnv(token), timeoutMs: LIMITS.timeoutMs, onErr, ctl })
-  } catch (e) { throw remoteFailure(e, token, 'fetch') } finally { clearInterval(watch) }
+    await runGit(staging, [...remoteArgs(t), 'fetch', '--progress', '--no-tags', '--depth=1', ...filter, t.git, `+refs/heads/${branch}:refs/heads/src`], { env: remoteEnv(token), timeoutMs: LIMITS.timeoutMs, onErr, ctl })
+  } catch (e) { throw remoteFailure(e, token, 'fetch') } finally {
+    clearInterval(watch)
+    // A partial fetch writes the address into the repository as the place to fetch what it left out from (remote.<url>.promisor): git
+    // would go and fetch each such blob the moment anything asks for it — ls-tree -l asks every blob's size — with none of the settings
+    // above. The staging repository's own config as git init wrote it comes back, so what was left out stays out (ls-tree: BAD,
+    // cat-file: missing) and nothing else is ever fetched.
+    await fs.writeFile(cfg, own)
+  }
   return got
 }
 
@@ -376,9 +442,11 @@ async function look(staging) {
     const tab = line.indexOf('\t')
     const [mode, type, sha, size] = line.slice(0, tab).split(/\s+/)
     const p = line.slice(tab + 1)
-    const e = { path: p, mode, type, sha, size: Number(size) || 0 }
+    // (a blob the partial fetch did not bring — over largeFileBytes: its size is not known here, ls-tree says BAD)
+    const absent = type === 'blob' && !/^\d+$/.test(size)
+    const e = { path: p, mode, type, sha, size: absent ? 0 : Number(size) || 0 }
     const reason = type === 'commit' ? 'submodule' : SECRETS.structureOf(e) || (gitPart(p) ? 'path' : null) || (SECRETS.groupOf(p) === 'secret' ? 'name' : null)
-      || (e.size > LIMITS.largeFileBytes ? 'large' : null)
+      || (absent || e.size > LIMITS.largeFileBytes ? 'large' : null)
     if (reason) left.push({ path: p, reason })
     else keep.push(e)
   }
@@ -455,16 +523,29 @@ async function land(folder, user, o, staging, tree, sha) {
 
 const STOP = Symbol('superseded')
 const importsRoot = () => path.join(S.foldersRoot(), '.imports')
-// staging folders an earlier server left behind (cut off by a restart)
-async function sweep() {
+const jobs = new Map()   // run → promise (tests wait on it)
+// Staging repositories no run uses any more — a restart cut their run off (up to the import limit each, on the folders' shared disk):
+// gone at every run's start, once when the server starts and every night (folders/gc.js). Each is <folder id>-<run>: kept while that run
+// is this server's or still the folder's own run with a heartbeat (another server's); without a database answer, only an old one goes.
+export async function sweep() {
   const root = importsRoot()
+  let gone = 0
   for (const n of await fs.readdir(root).catch(() => [])) {
     const p = path.join(root, n)
+    const cut = n.lastIndexOf('-')
+    const folderId = n.slice(0, cut), run = n.slice(cut + 1)
+    if (jobs.has(run)) continue
     const st = await fs.stat(p).catch(() => null)
-    if (st && Date.now() - st.mtimeMs > 6 * 3600 * 1000) await fs.rm(p, { recursive: true, force: true }).catch(() => {})
+    if (!st) continue
+    let live
+    try {
+      const o = cut > 0 ? (await S.folderById(folderId))?.settings?.origin : null
+      live = !!o && o.run === run && originView(o).running
+    } catch { live = Date.now() - st.mtimeMs < 6 * 3600 * 1000 }
+    if (!live) { await fs.rm(p, { recursive: true, force: true }).catch(() => {}); gone++ }
   }
+  return gone
 }
-const jobs = new Map()   // run → promise (tests wait on it)
 export const settled = (run) => jobs.get(run) || Promise.resolve()
 
 // one run: wait for a turn, fetch, look, land, index. Every step writes the state; a newer run or the trash ends this one quietly.
@@ -477,6 +558,7 @@ async function job(folderId, user, run) {
   const set = async (patch) => { const o = await setOrigin(folderId, run, patch); if (!o) throw STOP; return o }
   let staging = null
   let held = false
+  let unset = null
   try {
     await slot(() => set({}))
     held = true
@@ -484,8 +566,12 @@ async function job(folderId, user, run) {
     const o = folder?.settings?.origin
     if (!o || o.run !== run) return
     const spec = { host: o.host, owner: o.owner, repo: o.repo, full: o.full, web: o.web }
+    // the disk, now that it is this run's turn: room for twice what the fetch may write, set aside until the run ends
+    let aside = 2 * estimate(o.size_kb)
+    await room(aside)
+    unset = setAside(aside)
     // 「GitHub 와 동기화」: the commit as it is, into the folder's own repository (folders/gitSync.js) — with the registrant's connection
-    if (o.mode === 'sync') return await SYNC.registerJob(folder, o, set)
+    if (o.mode === 'sync') return await SYNC.registerJob(folder, o, set, { aside })
     const token = await tokenOf(user, spec)
     await set({ state: 'fetching', progress: { phase: 'remote', pct: 0, bytes: 0 } })
     sweep().catch(() => {})
@@ -502,6 +588,10 @@ async function job(folderId, user, run) {
     const sha = (await G.git(staging, ['rev-parse', '--verify', 'refs/heads/src^{commit}'])).trim()
     await set({ state: 'checking', progress: null })
     const seen = await look(staging)
+    // what the folder takes is known now: its own copy (packed — at most that size) and its files on disk
+    unset(); aside = 2 * seen.bytes
+    await room(aside)
+    unset = setAside(aside)
     const tree = await snapshot(staging, seen.left)
     await set({ state: 'saving' })
     const out = await S.serial(folderId, () => land(folder, user, o, staging, tree, sha))
@@ -518,6 +608,7 @@ async function job(folderId, user, run) {
     const message = e.status ? e.message : L('가져오지 못했어요. 잠시 뒤 다시 해 주세요.', "Couldn't take it. Please try again in a moment.")
     await setOrigin(folderId, run, { state: 'failed', error: message, code: e.code || null, needsToken: !!e.needsToken, progress: null }).catch(() => {})
   } finally {
+    unset?.()
     if (held) release()
     if (staging) await fs.rm(staging, { recursive: true, force: true }).catch(() => {})
   }
@@ -535,7 +626,7 @@ export async function startImport(user, { url, name, description, mode } = {}) {
   const run = newRun()
   const origin = { kind: 'github', host: info.host, owner: info.owner, repo: info.repo, full: info.full, web: info.web, branch: info.branch, default_branch: info.defaultBranch,
     private: info.private, by: String(user.id), by_name: user.name || null, created_at: now(), state: 'queued', run, beat: now(), progress: null, commit: null, error: null,
-    ...(sync ? { mode: 'sync' } : {}) }
+    size_kb: info.sizeKb || null, ...(sync ? { mode: 'sync' } : {}) }
   const folder = await S.createFolder(user, { name: nm, description: desc, origin })
   launch(folder.id, user, run)
   return folder
@@ -564,7 +655,7 @@ export async function pull(folder, user) {
   const run = newRun()
   const [row] = await q(`update pro_folders set settings = jsonb_set(settings, '{origin}', (settings->'origin') || $3::jsonb)
                          where id=$1 and settings->'origin'->>'run' is not distinct from $2 and ${S.notTrashed('pro_folders')} returning id`,
-  [folder.id, o.run || null, JSON.stringify({ run, state: 'queued', beat: now(), error: null, code: null, needsToken: false, progress: null, by_pull: String(user.id) })])
+  [folder.id, o.run || null, JSON.stringify({ run, state: 'queued', beat: now(), error: null, code: null, needsToken: false, progress: null, by_pull: String(user.id), size_kb: info.sizeKb || null })])
   if (!row) throw err(409, L('지금 가져오는 중이에요. 끝나면 다시 해 주세요.', "It's being taken now. Please try again once it's done."), 'gh_busy')
   launch(folder.id, user, run)
   return { started: true, run }

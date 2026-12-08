@@ -123,14 +123,17 @@ async function peekGithub() {
     return null
   }
 }
-const fmtKb = (kb) => (kb >= 1024 * 1024 ? `${(kb / 1024 / 1024).toFixed(1)}GB` : kb >= 1024 ? `${Math.round(kb / 1024)}MB` : `${kb}KB`)
-// the repository's facts, one per piece (each its own text — English mode translates them one by one)
+const fmtKb = (kb) => (kb >= 1024 * 1024 ? `${(kb / 1024 / 1024).toFixed(1).replace(/\.0$/, '')}GB` : kb >= 1024 ? `${Math.round(kb / 1024)}MB` : `${kb}KB`)
+// the repository's facts, one per piece (each its own text — English mode translates them one by one). Its size is GitHub's: the whole
+// history of every branch — what comes is the one commit (change folder-import-size-2g), so it says so
 const ghFacts = computed(() => {
   const i = gh.value.info
   if (!i) return []
   return [i.private === true ? '비공개' : i.private === false ? '공개' : '', i.fromUrl ? `브랜치 ${i.branch} (주소의 브랜치)` : `브랜치 ${i.branch} (기본)`,
-    i.sizeKb ? `크기 약 ${fmtKb(i.sizeKb)}` : '', i.archived ? '보관된 저장소' : ''].filter(Boolean)
+    i.sizeKb ? `이력 포함 약 ${fmtKb(i.sizeKb)}` : '', i.archived ? '보관된 저장소' : ''].filter(Boolean)
 })
+// what one import may take on this server (PRO_FOLDERS_IMPORT_MAX_MB — the probe says it)
+const ghLimit = computed(() => (gh.value.info?.maxBytes ? fmtKb(Math.round(gh.value.info.maxBytes / 1024)) : ''))
 const fromGithub = computed(() => sheet.value === 'new' && canGithub.value && !!form.value.github.trim())
 // 「GitHub 와 동기화」 (server lib/folders/gitSync.js) or 「한 번 가져오기」: sync first when my own connection may push to it
 const ghMode = ref('snapshot')
@@ -422,7 +425,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
           <label class="lbl">설명</label>
           <input v-model="form.description" class="fld" placeholder="예: 고객경험팀 · 안내문·발표·예산" />
           <p v-if="syncing" class="fine" data-test="folder-gh-sync-note">내 GitHub 연결로 받고 올려요(토큰은 폴더에 남지 않아요). 지난 이력 없이 지금 커밋부터 받아요. 비밀 파일 · 링크 · 하위 저장소처럼 「한 번 가져오기」라면 뺐을 것이 있으면 폴더에 넣기 전에 보여 드리고 확인을 받아요.</p>
-          <p v-else-if="fromGithub" class="fine" data-test="folder-gh-note">지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 폴더 화면에서 알려 드려요.</p>
+          <p v-else-if="fromGithub" class="fine" data-test="folder-gh-note">지난 이력 없이 지금 판의 파일만 받아요. 링크 · 하위 저장소 · 비밀 파일 · 50MB 넘는 파일은 빼고, 뺀 것은 폴더 화면에서 알려 드려요.<template v-if="ghLimit">{{ ' ' }}<span data-test="folder-gh-limit">한 번에 {{ ghLimit }}까지 받아요.</span></template></p>
           <p v-else-if="sheet === 'new'" class="fine" data-test="folder-new-drop-hint">내 컴퓨터의 폴더를 이 창으로 끌어다 놓으면 같은 이름과 내용으로 새 폴더를 만들어요.</p>
           <p v-if="formErr" class="bad">{{ formErr }}</p>
         </div>

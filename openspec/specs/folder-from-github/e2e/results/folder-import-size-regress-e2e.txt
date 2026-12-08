@@ -1,0 +1,63 @@
+◇ injected env (0) from ../server/.env
+
+Running 17 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+  ✓   1 [feature] › tests/feature/folder-from-github.spec.js:99:1 › F-GH-01 주소를 붙여 넣으면 저장소 카드와 이름 · 설명 → 「가져오기」 → 받는 띠 → 저장소 · 브랜치 · 커밋 · 파일 · 뺀 것 (12.5s)
+  ✓   2 [feature] › tests/feature/folder-from-github.spec.js:151:1 › F-GH-02 브랜치 주소는 그 브랜치 · 겹치는 이름은 「저장소 (소유자)」 · 이름 칸에 붙여 넣은 주소는 주소 칸으로 (4.0s)
+  ✓   3 [feature] › tests/feature/folder-from-github.spec.js:210:1 › F-GH-04 「GitHub 에서 다시 받기」 — 그대로면 최신, 새 커밋은 받고, 이 폴더를 고친 뒤에는 받지 않는다 (7.7s)
+  ✓   4 [feature] › tests/feature/folder-from-github.spec.js:245:1 › F-GH-05 한도를 넘으면 실패 띠에 까닭 · 「다시 시도」 · 「폴더 지우기」 (4.3s)
+  ✓   5 [feature] › tests/feature/folder-from-github.spec.js:264:1 › F-GH-06 어두운 테마 1280 — 주소 카드와 폴더 띠 (3.3s)
+  ✓   6 [feature] › tests/feature/folder-from-github.spec.js:277:3 › F-GH-07 휴대폰 390 (light) — 시트와 띠가 넘치지 않는다 (3.4s)
+  ✓   7 [feature] › tests/feature/folder-from-github.spec.js:277:3 › F-GH-07 휴대폰 390 (dark) — 시트와 띠가 넘치지 않는다 (3.4s)
+  ✓   8 [feature] › tests/feature/folder-from-github.spec.js:322:1 › F-GH-08 놓은 폴더가 GitHub 저장소의 사본이면 「GitHub 주소로 가져오기」 → 「새 폴더」에 그 주소 (2.9s)
+  ✘   9 [feature] › tests/feature/folder-github-sync.spec.js:143:1 › F-GS-01 「GitHub 와 동기화」를 골라 등록 — 커밋 번호 그대로, 띠에 저장소 · 브랜치 · 커밋 · 「같아요」 · 올릴 것 0 · 받을 것 0 (0ms)
+  -  10 [feature] › tests/feature/folder-github-sync.spec.js:196:1 › F-GS-02 한 번 가져오기라면 뺐을 것 — 넣기 전에 수와 경로, 편집자는 기다리고 소유자의 「그래도 동기화」 뒤에 들어온다
+  -  11 [feature] › tests/feature/folder-github-sync.spec.js:239:1 › F-GS-03 GitHub 의 새 커밋 → 「받을 것 1」 → 연결 없는 편집자가 「GitHub 에서 받기」 → 같은 번호, 다시 누르면 「이미 최신」
+  -  12 [feature] › tests/feature/folder-github-sync.spec.js:267:1 › F-GS-04 변형 반영 · 파일 올리기 → 「올릴 것」 → 확인 창(커밋 · 파일 · 이름과 메일) → 「올리기」 → GitHub 에 같은 커밋
+  -  13 [feature] › tests/feature/folder-github-sync.spec.js:313:1 › F-GS-05 두 쪽이 다 바뀜 — 띠는 「따로 바뀌었어요」, 받기는 받지 않고 말하며, 올리기는 「먼저 받기」
+  -  14 [feature] › tests/feature/folder-github-sync.spec.js:338:1 › F-GS-06 올리기 실패를 말로 — 보호된 브랜치 · 저장소 규칙(GitHub 의 말) · 쓰기 권한 없음 · 연결 없음
+  -  15 [feature] › tests/feature/folder-github-sync.spec.js:392:1 › F-GS-07 어두운 테마 1280 — 등록 시트의 고르기 · 띠 · 올리기 확인 창
+  -  16 [feature] › tests/feature/folder-github-sync.spec.js:411:3 › F-GS-08 휴대폰 390 (light) — 시트 · 띠 · 확인 창이 넘치지 않는다
+  -  17 [feature] › tests/feature/folder-github-sync.spec.js:411:3 › F-GS-08 휴대폰 390 (dark) — 시트 · 띠 · 확인 창이 넘치지 않는다
+
+
+  1) [feature] › tests/feature/folder-github-sync.spec.js:143:1 › F-GS-01 「GitHub 와 동기화」를 골라 등록 — 커밋 번호 그대로, 띠에 저장소 · 브랜치 · 커밋 · 「같아요」 · 올릴 것 0 · 받을 것 0 
+
+    Error: POST /connectors/github/token → 500 <!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta charset="utf-8">
+    <title>Error</title>
+    </head>
+    <body>
+    <pre>Error: vault KEK 983068f46556 is not in the keyring<br> &nbsp; &nbsp;at dekFor (file:///Users/ue
+
+       at ../lib/localStack.js:48
+
+      46 |     const r = await fetch(`http://127.0.0.1:${apiPort}/api${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined })
+      47 |     const t = await r.text()
+    > 48 |     if (!r.ok) throw Object.assign(new Error(`${method} ${p} → ${r.status} ${t.slice(0, 200)}`), { status: r.status })
+         |                                    ^
+      49 |     return JSON.parse(t)
+      50 |   }
+      51 |   // (a busy Mac — Docker's VM and indexing busy — can take longer to bring the BFF up: PGL_STACK_BOOT_MS waits longer, 60 s by default)
+        at Object.api (/Users/uengine/uengine-platform/process-gpt-lite-folder-import-size-2g/e2e/lib/localStack.js:48:36)
+        at /Users/uengine/uengine-platform/process-gpt-lite-folder-import-size-2g/e2e/tests/feature/folder-github-sync.spec.js:57:3
+
+    Error Context: reports/fis-gh/artifacts/folder-github-sync-F-GS-01-b8969-밋-·-「같아요」-·-올릴-것-0-·-받을-것-0-feature/error-context.md
+
+    Error Context: reports/fis-gh/artifacts/folder-github-sync-F-GS-01-b8969-밋-·-「같아요」-·-올릴-것-0-·-받을-것-0-feature/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/fis-gh/artifacts/folder-github-sync-F-GS-01-b8969-밋-·-「같아요」-·-올릴-것-0-·-받을-것-0-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/fis-gh/artifacts/folder-github-sync-F-GS-01-b8969-밋-·-「같아요」-·-올릴-것-0-·-받을-것-0-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [feature] › tests/feature/folder-github-sync.spec.js:143:1 › F-GS-01 「GitHub 와 동기화」를 골라 등록 — 커밋 번호 그대로, 띠에 저장소 · 브랜치 · 커밋 · 「같아요」 · 올릴 것 0 · 받을 것 0 
+  8 did not run
+  8 passed (47.0s)

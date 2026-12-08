@@ -1,0 +1,29 @@
+# folder-import-size-2g — 운영 이미지와 같은 debian bookworm 의 git 2.39.5 (colima 컨테이너, 2026-12-09)
+# 부분 받기 뒤 설정이 남아 있으면 ls-tree -l 이 빠진 blob 을 다시 받는다(사본에서 확인: 크기 300000 이 보임). 설정을 되돌리면 BAD, 다시 받기 0, 옮기기 · fsck 정상.
+
+git version 2.39.5
+From file:///w/remote
+ * [new branch]      main       -> src
+fetch rc=0
+-- config the fetch wrote:
+remote.file:///w/remote.git.promisor=true
+remote.file:///w/remote.git.partialclonefilter=blob:limit=262145
+-- WITH that config, on a copy: ls-tree -l (trace for a lazy fetch):
+1
+100644 blob 6d1916d3dd6475e884051c5f66643b22dd596192  300000	big.bin
+-- config put back; ls-tree -l:
+100644 blob 45b983be36b73c0788dc9cbcb76cbb80fc7bb057       3	README.md
+100644 blob 6d1916d3dd6475e884051c5f66643b22dd596192     BAD	big.bin
+100644 blob 587be6b4c3f93f93c489c0111bba5596147a26cb       2	d/a.txt
+rc=0 lazy-fetch-lines=0
+read-tree rc=0
+update-index rc=0
+write-tree rc=0 c806db0a3c318a335a67040e5edce9de1068180b
+folder fetch rc=0 lazy-fetch-lines=0
+merge rc=0
+/w/folder:
+README.md
+d
+/w/folder/d:
+a.txt
+fsck rc=0

@@ -3,7 +3,8 @@
 // x-access-token, API: Bearer) — git gets 401, the API 404, as on GitHub; a moved one answers 301 (git) and its new name (API), as after a
 // rename. Pushes (receive-pack — folders synced with GitHub, lib/folders/gitSync.js): only with a writer's token (`writers`) — none → 401,
 // another token → 403 「Permission to o/r.git denied」 as GitHub says it; a protected branch (protect()) and a repository rule (rule()) are
-// refused by a pre-receive hook in GitHub's own words (GH006 · GH013).
+// refused by a pre-receive hook in GitHub's own words (GH006 · GH013). Partial fetches (--filter=blob:limit=…) are answered as GitHub
+// answers them (uploadpack.allowFilter) — filter: false makes a repository's host one that does not, and the client gets every blob.
 // The Lite server is pointed at it with PRO_FOLDERS_GITHUB_STANDIN=<url> (or gitImport.js TEST.standIn in the same process): the
 // addresses people paste stay https://github.com/….
 //   import { startFakeGithub } from './fixtures/fakeGithub.mjs'
@@ -41,7 +42,8 @@ export async function startFakeGithub({ port = 0, root = fs.mkdtempSync(path.joi
     // a repository: files on its default branch, more branches ({name: files} — each from the default branch), a submodule entry
     // (gitlinks {path: sha}), private (its token), its description
     // writers: the tokens that may push (a private repository's token reads; give it here too to let it write)
-    repo(full, { files = { 'README.md': `# ${full}\n` }, branches = {}, defaultBranch = 'main', description = '', private: priv = false, token = null, gitlinks = {}, writers = [], history = 1 } = {}) {
+    // filter: whether its host answers partial fetches (GitHub does)
+    repo(full, { files = { 'README.md': `# ${full}\n` }, branches = {}, defaultBranch = 'main', description = '', private: priv = false, token = null, gitlinks = {}, writers = [], history = 1, filter = true } = {}) {
       const work = path.join(root, '_work', full)
       const bare = path.join(root, `${full}.git`)
       fs.rmSync(work, { recursive: true, force: true }); fs.rmSync(bare, { recursive: true, force: true })
@@ -61,6 +63,7 @@ export async function startFakeGithub({ port = 0, root = fs.mkdtempSync(path.joi
       fs.mkdirSync(path.dirname(bare), { recursive: true })
       gitIn(root, 'clone', '-q', '--bare', work, bare)
       gitIn(bare, 'config', 'http.receivepack', 'true')
+      gitIn(bare, 'config', 'uploadpack.allowFilter', filter ? 'true' : 'false')
       // (its own hooks only — protect() · rule() — whatever the machine's git configuration says)
       gitIn(bare, 'config', 'core.hooksPath', path.join(bare, 'hooks'))
       fs.rmSync(path.join(bare, 'hooks'), { recursive: true, force: true }); fs.mkdirSync(path.join(bare, 'hooks'))
@@ -125,7 +128,9 @@ export async function startFakeGithub({ port = 0, root = fs.mkdtempSync(path.joi
   const mayWrite = (r, h) => { const t = tokenIn(h); return !!t && r.writers.includes(t) }
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x')
-    requests.push({ method: req.method, path: u.pathname, auth: req.headers.authorization || null })
+    // (bytes: what it answered with — a fetch's pack; command: a POST's protocol v2 command)
+    const rec = { method: req.method, path: u.pathname, auth: req.headers.authorization || null, bytes: 0, command: null }
+    requests.push(rec)
     const cmp = /^\/api\/repos\/([^/]+)\/([^/]+)\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(u.pathname)
     if (cmp) {
       const r = repos.get(`${cmp[1]}/${cmp[2]}`.toLowerCase())
@@ -165,9 +170,12 @@ export async function startFakeGithub({ port = 0, root = fs.mkdtempSync(path.joi
         ...(pushing ? { REMOTE_USER: 'writer' } : {}) },
       stdio: ['pipe', 'pipe', 'ignore'],
     })
+    // (which protocol v2 command a POST is — ls-refs or fetch)
+    req.once('data', (d) => { rec.command = /command=([a-z-]+)/.exec(d.subarray(0, 64).toString('latin1'))?.[1] || null })
     req.pipe(cgi.stdin)
     let head = Buffer.alloc(0), sent = false
     cgi.stdout.on('data', (d) => {
+      rec.bytes += d.length
       if (sent) return res.write(d)
       head = Buffer.concat([head, d])
       const at = head.indexOf('\r\n\r\n')

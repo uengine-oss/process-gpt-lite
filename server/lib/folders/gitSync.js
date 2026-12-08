@@ -116,7 +116,10 @@ async function incomingBytes(repo) {
 }
 const UNIT = { bytes: 1, KiB: 1024, MiB: 1024 * 1024, GiB: 1024 ** 3 }
 // one branch of GitHub into one hidden ref of the folder's repository (depth 1 at registration, whole afterwards), stopped past the size
-// or the time — objects checked as they arrive, nothing of the host's git configuration, the token as a header only (gitImport.js)
+// (the import's limit — PRO_FOLDERS_IMPORT_MAX_MB), the time, or the folders' disk going below what an import leaves free — objects
+// checked as they arrive, nothing of the host's git configuration, the token as a header only (gitImport.js). Every blob comes: a synced
+// folder's commits are GitHub's own and keep what a snapshot would leave out once its owner agreed — a partial fetch (gitImport.js
+// fetchSnapshot) would leave the folder's own repository without the blobs its files are.
 async function fetchInto(repo, t, branch, dest, token, { depth = 0, onProgress = () => {} } = {}) {
   const ctl = {}
   let got = 0, pct = 0, phase = 'remote'
@@ -124,6 +127,7 @@ async function fetchInto(repo, t, branch, dest, token, { depth = 0, onProgress =
     const n = await incomingBytes(repo)
     got = Math.max(got, n)
     if (n > IMP.LIMITS.maxBytes) ctl.stop?.('size')
+    if (await IMP.diskLow()) ctl.stop?.('disk')
   }, 1000)
   const onErr = (s) => {
     for (const piece of s.split(/[\r\n]+/)) {
@@ -216,8 +220,9 @@ async function afterLand(folder, slug) {
 }
 
 // the registration job (gitImport.js job, in its slot and run): fetch one deep → look → wait for the owner when something was found,
-// else main := that commit. set: gitImport's state writer (a newer run or the trash ends this one)
-export async function registerJob(folder, o, set) {
+// else main := that commit. set: gitImport's state writer (a newer run or the trash ends this one); aside: what the job set aside of the
+// folders' disk (gitImport.js room)
+export async function registerJob(folder, o, set, { aside = 0 } = {}) {
   const spec = specOf(o)
   const reg = { id: String(o.by), name: o.by_name || null }
   const token = await IMP.tokenOf(reg, spec)
@@ -240,6 +245,8 @@ export async function registerJob(folder, o, set) {
     for (const m of await S.members(folder.id).catch(() => [])) if (m.type === 'user') emit(m.id, 'folders', { slug: folder.slug })
     return
   }
+  // (the files on disk: room for them, now that their size is known — the commit is already in the folder's repository)
+  await IMP.room(seen.bytes, aside)
   await set({ state: 'saving', ...facts })
   await S.serial(folder.id, () => landRegistered(folder, o, sha))
   // (the index before 「done」: a screen that reloads when it sees 「done」 lists every file)
