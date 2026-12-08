@@ -29,11 +29,11 @@
 ## 4. 시험
 
 - [x] 4.1 대역 `fakeGithub.mjs` — 부분 받기를 GitHub 처럼(`filter:false` 로 끔), 요청마다 보낸 바이트 · v2 명령
-- [x] 4.2 단위 `folderImportSize.test.js` FIS-U-01~02 · FIS-I-01~07 9/9, 기존 `folderGithub` 14/14 · `folderGithubSync` 17/17(GH-I-05 의 API 크기 거절 기대를 「거절하지 않음」으로)
-- [ ] 4.3 FIS-R-01 — github.com 실제 저장소를 로컬 자기 스택에서 끝까지(`FIS_GITHUB=1`)
-- [ ] 4.4 Playwright F-FIS-01~03(`e2e/tests/feature/folder-import-size.spec.js`) — PC 1280 · 휴대폰 390 · 밤 1280, 사진 직접 확인
-- [ ] 4.5 고치기 전 코드(origin/main)에서 F-FIS-01 실패 기록
-- [ ] 4.6 이웃 묶음 회귀(`templateFolders` · `templateMark` · `folderGc` · `seatsPc`, F-GH · F-GS)를 하나씩 — origin/main 과 견줌
+- [x] 4.2 단위(DB 없이 12-09 다시: FIS-U-01~02 · GH-U-01~04 · GS-U-01~04 10/10, DB 시험 31개 건너뜀 — `folder-import-size-unit-nodb.txt`) `folderImportSize.test.js` FIS-U-01~02 · FIS-I-01~07 9/9, 기존 `folderGithub` 14/14 · `folderGithubSync` 17/17(GH-I-05 의 API 크기 거절 기대를 「거절하지 않음」으로)
+- [ ] 4.3 FIS-R-01 — github.com 실제 저장소를 로컬 자기 스택에서 끝까지(`FIS_GITHUB=1`) — 맥 디스크가 모자라 보류(오케스트레이터 12-09), DB 도 필요
+- [ ] 4.4 Playwright F-FIS-01~03(`e2e/tests/feature/folder-import-size.spec.js`, 작성함) — PC 1280 · 휴대폰 390 · 밤 1280, 사진 직접 확인 — 로컬 Docker(Supabase) 멈춤으로 대기
+- [ ] 4.5 고치기 전 코드(origin/main)에서 F-FIS-01 실패 기록 — Docker 대기
+- [ ] 4.6 이웃 묶음 회귀(`templateFolders` · `templateMark` · `folderGc` · `seatsPc`, F-GH · F-GS)를 하나씩 — origin/main 과 견줌. 가려냄: 12-08 함께 돌린 실행(18:58:14 시작)의 실패 30개는 로컬 Docker 가 멈춘 시각(18:58~18:59)과 겹치고 대부분 5ms 안에 실패(DB 없음). `folderGc` 의 DB 없는 3개는 이 가지에서 통과, gc.js 변경은 실패한 시험이 거르는 로그 줄(`[folders gc] <회사>/<폴더>:`)과 모양이 달라 영향 없음 — DB 시험 다시 돌리기는 Docker 복구 뒤
 
 ## 5. 스펙 · 문서
 

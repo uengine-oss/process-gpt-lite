@@ -24,7 +24,9 @@
 
 - 단위(로컬 DB · 대역 GitHub): `folderImportSize.test.js` FIS-U-01~02 · FIS-I-01~07 9/9, `folderGithub.test.js` 14/14, `folderGithubSync.test.js` 17/17(12-08 실행). GH-I-05 의 「API 크기 6.2GB 는 받기 전에 거절」 기대를 「거절하지 않음」으로 바꿨다.
 - `i18n-dictionary` 3/3, `npx vite build` 통과, `openspec validate --strict` 통과, `check_mermaid` 2/2.
-- 남은 것: Playwright F-FIS-01~03, 고치기 전 코드의 실패 기록, FIS-R-01(github.com 실제 저장소), 이웃 묶음 회귀를 하나씩 — 12-09 새벽 로컬 Docker(Supabase)가 응답하지 않아 기다리는 중.
+- 12-09 DB 없이 다시: FIS-U-01~02 · GH-U-01~04 · GS-U-01~04 10/10(DB 시험 31개는 건너뜀) — `folder-import-size-unit-nodb.txt`.
+- 이웃 묶음 가려내기: 12-08 18:58:14 에 `templateFolders` · `templateMark` · `folderGc` · `seatsPc` 를 한 명령으로 돌린 실행의 실패 30개는, 로컬 Docker(Supabase)가 멈춘 시각(18:58~18:59)과 겹치고 대부분 5ms 안에 끝났다(DB 연결 없음). `folderGc` 의 DB 없는 시험 3개는 이 가지에서 통과했다. gc.js 의 새 로그 줄은 실패한 시험이 세는 줄(`[folders gc] <회사>/<폴더>:`)과 모양이 달라 그 시험에 걸리지 않는다. DB 가 돌아오면 하나씩 다시 돌려 origin/main 과 견준다.
+- 남은 것(로컬 Docker 가 12-08 18:58께부터 멈춤 — 맥 디스크 부족, 사람이 처리): Playwright F-FIS-01~03 과 사진, 고치기 전 코드의 실패 기록, DB 단위 시험 다시, FIS-R-01(github.com 실제 저장소 — 디스크가 모자라 보류), 데모 · 구현 설명 영상.
 
 ## 운영(결정 대기)
 
