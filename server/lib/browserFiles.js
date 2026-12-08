@@ -45,7 +45,7 @@ export async function fileCandidates(user, threadId, { deps = {}, all = false } 
   const seen = new Set()
   const add = (c) => { const k = all ? placeOf(c) : `${c.from}:${c.name}`; if (seen.has(k) || (!all && out.length >= MAX_CANDIDATES)) return; seen.add(k); out.push({ ...c, kind: kindOf(c.name) }) }
   // the room's file cards — only in the person's own room
-  const cards = await q(`select m.id, m.role, m.content from pro_messages m join pro_threads t on t.id=m.thread_id
+  const cards = await q(`select m.id, m.role, m.content, m.created_at from pro_messages m join pro_threads t on t.id=m.thread_id
     where m.thread_id=$1 and t.user_id=$2 and m.kind='file' order by m.created_at desc limit ${all ? 2000 : 80}`, [threadId, user.id])
   for (const m of cards) {
     const c = m.content || {}
@@ -57,7 +57,9 @@ export async function fileCandidates(user, threadId, { deps = {}, all = false } 
     // (an edited copy of a mail's attachment is the person's mail, not something the AI made — lib/mailAttachments.js; so is a Gmail
     // attachment the agent took into the chat — lib/gmailFiles.js)
     // (a 「내 PC」 run's card — lib/localAgents/chat.js fileCards: its published copy, by its address or private key)
-    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, from: m.role === 'user' ? 'chat' : c.mailAtt || c.gmailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
+    // (at: when the card came — two files of one name in a conversation, a person's upload and the AI's new versions of it, are told apart
+    // by it: lib/officeOpen.js versions)
+    add({ id: `card:${m.id}`, name, size: Number(c.size) || 0, ...(m.created_at ? { at: new Date(m.created_at).toISOString() } : {}), from: m.role === 'user' ? 'chat' : c.mailAtt || c.gmailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
       ...(c.localRun?.path ? { local: { folder: String(c.localRun.folder || ''), path: String(c.localRun.path) } } : {}) } })
   }
   // the folder the room works in (its main), as a member
@@ -96,7 +98,8 @@ export function turnFiles(turn) {
 // them (ambiguous: where each is from, its size and path). → { found: [candidate], missing: [name], ambiguous: [{name, options}],
 // dropped: [name] (past the MAX_NAMED a task takes) } — nothing is looked up without a thread (nobody to give files for)
 export const MAX_NAMED = 10
-const described = (c) => ({ name: c.name, from: FROM[c.from]?.[1] || c.from, ...(c.size ? { size: c.size } : {}), ...(c.src?.path ? { path: c.src.path } : {}),
+// (a card's id and when it came too — what the agent gives to pick one of them again: [이 방의 최근 결과물] names cards the same way)
+const described = (c) => ({ name: c.name, from: FROM[c.from]?.[1] || c.from, ...(c.src?.card ? { card: `card:${c.src.card}` } : {}), ...(c.at ? { at: c.at } : {}), ...(c.size ? { size: c.size } : {}), ...(c.src?.path ? { path: c.src.path } : {}),
   ...(c.src?.local?.path && !c.src?.path ? { path: c.src.local.path, ...(c.src.local.folder ? { folder: c.src.local.folder } : {}) } : {}) })
 // a 「내 PC」 card by the path it has in its run's folder (as 「이 방의 최근 결과물」 gives it), with or without the folder's name before it
 const localPath = (c, n) => !!c.src?.local?.path && [c.src.local.path, `${c.src.local.folder}/${c.src.local.path}`, shown(c.src.local.path, PATH_MAX).trim(),
@@ -121,7 +124,8 @@ export async function namedFiles(user, threadId, names, { list = null, turn = nu
     const hits = [all.filter((c) => sameName(c.src?.path, n) || localPath(c, n) || cardHandle(c, n)), all.filter((c) => shownName(c, n)),
       all.filter((c) => sameName(c.name, base) || sameName(c.src?.path && path.posix.basename(c.src.path), base))].find((t) => t.length) || []
     if (!hits.length) missing.push(n)
-    else if (hits.length > 1) ambiguous.push({ name: n, options: hits.slice(0, 5).map(described) })
+    // (cards: how many of them are the room's cards — one name's cards are versions of one document: lib/officeOpen.js numbers them)
+    else if (hits.length > 1) ambiguous.push({ name: n, options: hits.slice(0, 5).map(described), cards: hits.filter((c) => c.src?.card).length })
     else if (!found.includes(hits[0])) found.push(hits[0])
   }
   return { found, missing, ambiguous, dropped }

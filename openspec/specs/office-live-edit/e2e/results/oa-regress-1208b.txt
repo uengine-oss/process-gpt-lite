@@ -1,0 +1,92 @@
+# 12-08 고친 뒤 — 기존 OA 회귀(Playwright, RT_ODL_PORTS/RT_OA_PORTS=9141,5541,5545,9146)
+## 고친 코드: office-ask · open-doc-live-edit 한 번에(직렬 — 실패 뒤는 실행 안 됨)
+  ✓   1 [feature] › tests/feature/office-ask.spec.js:287:1 › F-OA-01 표 칸을 고르면 입력창에 그 칩 → 보내면 에이전트가 라이브 MCP 로 그 칸만 세로 가운데로, 열린 편집기에 바로 · 답은 문서의 대화에 (5.4s)
+  ✓   2 [feature] › tests/feature/office-ask.spec.js:344:1 › F-OA-02 칩은 고른 것을 따라간다 — 다른 칸, 선택 풀기, ✕ (같은 선택에는 다시 뜨지 않음) (6.5s)
+  ✓   3 [feature] › tests/feature/office-ask.spec.js:373:1 › F-OA-03 Lite 안의 편집기에는 「AI 수정 요청」이 없다 — 편집기를 따로 열면 그대로 (4.2s)
+  ✓   4 [feature] › tests/feature/office-ask.spec.js:393:1 › F-OA-04 편집기가 「바뀐 곳 없음」이라고 한 편집은 했다고 하지 않는다 (3.8s)
+  ✓   5 [feature] › tests/feature/office-ask.spec.js:419:1 › F-OA-05 대화가 없는 카드의 문서: 첫 요청은 라우터가 고른 대화로, 그다음부터는 그 대화로(새 주제로 다시 가지 않음) (4.2s)
+  ✓   6 [feature] › tests/feature/office-ask.spec.js:445:1 › F-OA-06 턴 도중 서버가 잠깐 사라져도 「다시 연결하는 중…」, 돌아오면 저절로 「대화와 연결됨」 — 편집은 그대로 적용 (34.0s)
+  ✓   7 [feature] › tests/feature/office-ask.spec.js:476:1 › F-OA-07 390px 휴대폰(밝은 · 밤): 문서 위 다이얼을 열면 고른 부분의 칩, 화면 밖으로 넘치지 않음 (7.5s)
+  ✘   8 [feature] › tests/feature/office-ask.spec.js:500:1 › F-OA-08 이웃한 길 「@ 가리키기」: 표를 누르면 칩, 보내면 메시지 앞에 붙고 에이전트 맥락에 가리킨 대상 (33.4s)
+  ✘  11 [feature] › tests/feature/open-doc-live-edit.spec.js:291:1 › F-OA-11 · F-OA-19 마크다운을 열어 둔 채 시키면 열린 편집기 안에서 바로 고친다 — 같은 이름의 작업실 파일은 새 카드가 되지 않는다 (33.6s)
+    Error: expect(locator).toBeVisible() failed
+    reports/feature/artifacts/office-ask-F-OA-08-이웃한-길-「-080e1-면-메시지-앞에-붙고-에이전트-맥락에-가리킨-대상-feature/test-failed-1.png
+    reports/feature/artifacts/open-doc-live-edit-F-OA-11-cfe2c-같은-이름의-작업실-파일은-새-카드가-되지-않는다-feature/test-failed-1.png
+  2 failed
+  9 did not run
+  7 passed (2.5m)
+## 고친 코드: 나머지
+  ✓  1 [feature] › tests/feature/office-ask.spec.js:524:1 › F-OA-09 칸이 문단 아래 간격으로만 높은 회의록 표: 1~3행 1~4열 「중앙정렬」 → 칸 높이는 그대로 글씨가 가운데로, 문서에서 확인 · 저장하고 다시 열어도 (8.8s)
+  ✓  2 [feature] › tests/feature/office-ask.spec.js:591:1 › F-OA-10 세로 가운데가 문서에 나타나지 않는 편집(칸 안 글 아래 빈 문단): 에이전트에는 오류, 답은 「반영되지 않았어요」와 문서가 보여 준 이유 (3.6s)
+  ✘  3 [feature] › tests/feature/open-doc-live-edit.spec.js:338:1 › F-OA-12 목록 두 항목을 고르면 칩, 「이 부분도 링크를 걸어줘」 → 턴에 그 블록 · 고른 글 → 두 항목에만 링크 (12.7s)
+    Error: expect(locator).toBeVisible() failed
+    reports/feature/artifacts/open-doc-live-edit-F-OA-12-ae948--턴에-그-블록-·-고른-글-→-두-항목에만-링크-feature/test-failed-1.png
+  1 failed
+  6 did not run
+  2 passed (30.9s)
+=== F-OA-14 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:373:1 › F-OA-14 AI 가 읽은 뒤 사람이 그 목록을 고치면 그 고침은 들어가지 않고, 다시 읽고 고치면 들어간다 — 다른 문단을 쓰는 동안에는 바로 들어간다 (4.0m)
+  1 failed
+=== F-OA-15 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:413:1 › F-OA-15 AI 의 고침은 편집기의 되돌리기 한 번에 그것만 되돌아가고(사람의 글은 남음), 저장하면 카드가 그 판을 가리킨다 (33.9s)
+    Error: expect(locator).toBeVisible() failed
+    Locator: locator('.oef iframe.frm').contentFrame().locator('.ProseMirror').first().locator('li').filter({ hasText: '6주차: 회고' }).first()
+    Error: element(s) not found
+  1 failed
+=== F-OA-16 
+  ✓  1 [feature] › tests/feature/open-doc-live-edit.spec.js:448:1 › F-OA-16 · F-OA-19 바로 고칠 수 없는 형식(.txt): 머리줄이 그대로 말하고, 턴의 새 판은 띠로 — 저장 안 한 고침이 있으면 물은 뒤 바꾼다 (6.2s)
+  1 passed (8.9s)
+=== F-OA-13 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:487:1 › F-OA-13 · F-OA-19 엑셀에서 범위를 고르면 칩(시트 · 범위 · 값), 보내면 턴에 cells · sheet — 머리줄은 「대화와 연결됨」 (1.0m)
+    Error: timed out: workbook
+  1 failed
+=== F-OA-18 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:513:1 › F-OA-18 같은 문서를 두 탭에 열고 한 탭에서 보내면 그 탭의 편집기만 고친다 (34.9s)
+    Error: expect(locator).toBeVisible() failed
+    Locator: locator('.oef iframe.frm').contentFrame().locator('.ProseMirror').first().locator('li').filter({ hasText: '6주차: 회고' }).first()
+    Error: element(s) not found
+  1 failed
+=== F-OA-17 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:538:1 › F-OA-17 · F-OA-19 390px 휴대폰(밝은 · 밤): 마크다운에서 고르면 문서 위 다이얼에 같은 칩, 화면 밖으로 넘치지 않음 — 다이얼 안내도 형식대로 (13.3s)
+    Error: expect(locator).toContainText(expected) failed
+    Locator: locator('.clo .band [data-test=doc-selection-chip]')
+    Error: element(s) not found
+  1 failed
+=== F-OA-12 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:338:1 › F-OA-12 목록 두 항목을 고르면 칩, 「이 부분도 링크를 걸어줘」 → 턴에 그 블록 · 고른 글 → 두 항목에만 링크 (12.8s)
+    Error: expect(locator).toBeVisible() failed
+    Locator: locator('[data-test=doc-selection-chip]').first()
+    Error: element(s) not found
+  1 failed
+## 고치기 전 코드(HEAD 9b6d9289 — 바꾼 서버 · 화면 파일 여섯 개를 되돌려서): 같은 시험
+  ✘  1 [feature] › tests/feature/office-ask.spec.js:500:1 › F-OA-08 이웃한 길 「@ 가리키기」: 표를 누르면 칩, 보내면 메시지 앞에 붙고 에이전트 맥락에 가리킨 대상 (34.1s)
+  ✘  2 [feature] › tests/feature/open-doc-live-edit.spec.js:291:1 › F-OA-11 · F-OA-19 마크다운을 열어 둔 채 시키면 열린 편집기 안에서 바로 고친다 — 같은 이름의 작업실 파일은 새 카드가 되지 않는다 (33.3s)
+    Error: expect(locator).toBeVisible() failed
+    reports/feature/artifacts/office-ask-F-OA-08-이웃한-길-「-080e1-면-메시지-앞에-붙고-에이전트-맥락에-가리킨-대상-feature/test-failed-1.png
+    reports/feature/artifacts/open-doc-live-edit-F-OA-11-cfe2c-같은-이름의-작업실-파일은-새-카드가-되지-않는다-feature/test-failed-1.png
+  2 failed
+baseline = HEAD 9b6d9289
+=== F-OA-12 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:338:1 › F-OA-12 목록 두 항목을 고르면 칩, 「이 부분도 링크를 걸어줘」 → 턴에 그 블록 · 고른 글 → 두 항목에만 링크 (12.7s)
+    Error: expect(locator).toBeVisible() failed
+    Error: element(s) not found
+  1 failed
+=== F-OA-13 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:487:1 › F-OA-13 · F-OA-19 엑셀에서 범위를 고르면 칩(시트 · 범위 · 값), 보내면 턴에 cells · sheet — 머리줄은 「대화와 연결됨」 (1.0m)
+    Error: timed out: workbook
+  1 failed
+=== F-OA-15 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:413:1 › F-OA-15 AI 의 고침은 편집기의 되돌리기 한 번에 그것만 되돌아가고(사람의 글은 남음), 저장하면 카드가 그 판을 가리킨다 (33.9s)
+    Error: expect(locator).toBeVisible() failed
+    Error: element(s) not found
+  1 failed
+=== F-OA-17 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:538:1 › F-OA-17 · F-OA-19 390px 휴대폰(밝은 · 밤): 마크다운에서 고르면 문서 위 다이얼에 같은 칩, 화면 밖으로 넘치지 않음 — 다이얼 안내도 형식대로 (13.3s)
+    Error: expect(locator).toContainText(expected) failed
+    Error: element(s) not found
+  1 failed
+=== F-OA-18 
+  ✘  1 [feature] › tests/feature/open-doc-live-edit.spec.js:513:1 › F-OA-18 같은 문서를 두 탭에 열고 한 탭에서 보내면 그 탭의 편집기만 고친다 (34.6s)
+    Error: expect(locator).toBeVisible() failed
+    Error: element(s) not found
+  1 failed

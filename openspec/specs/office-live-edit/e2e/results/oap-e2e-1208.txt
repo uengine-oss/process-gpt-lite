@@ -1,0 +1,5 @@
+Running 2 tests using 1 worker
+◇ injected env (0) from ../server/.env
+  ✓  1 [feature] › tests/feature/open-doc-apply-in-office.spec.js:189:1 › F-OAP-01 휴대폰: 「이음 오피스로 열어서」 → 에이전트가 그 PDF 를 보낸 화면의 편집기에 직접 열고, 서버에서 고친 같은 이름의 새 판이 띠로 (7.1s)
+  ✓  2 [feature] › tests/feature/open-doc-apply-in-office.spec.js:233:1 › F-OAP-02 PC: PDF 를 열어 둔 채 단가표 그림을 붙이고 「여기에 반영해 줘」 → 열린 PDF 를 서버에서 고친 새 판, 브라우저 없이 (8.1s)
+  2 passed (17.9s)

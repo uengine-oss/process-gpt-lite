@@ -13,7 +13,8 @@ import { useApp } from '../stores/app.js'
 // message says which document is open: stores/app.js send); the band then says so and offers 다시 연결
 // later: linked, but the agent cannot edit this format in the open editor — its edit comes as a new version (2026-12-05: the
 // hint must not promise 「바로 적용돼요」 there either)
-const props = defineProps({ title: { type: String, default: '' }, live: Boolean, doc: Boolean, later: Boolean, linkFail: { type: String, default: '' } })
+// lift: px from the bottom the answer bubble keeps clear of — the open document's new-version band under it (OfficeSheet .vnote; 0: none)
+const props = defineProps({ title: { type: String, default: '' }, live: Boolean, doc: Boolean, later: Boolean, linkFail: { type: String, default: '' }, lift: { type: Number, default: 0 } })
 const emit = defineEmits(['reconnect'])
 const app = useApp()
 const open = ref(false)
@@ -55,7 +56,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
 </script>
 
 <template>
-  <div class="clo">
+  <div class="clo" :style="lift ? { '--lift': `${lift}px` } : null">
     <Transition name="band">
       <div v-if="open" class="band" @click.self="open = false">
         <div class="col">
@@ -106,8 +107,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearTimeo
   --text-primary: rgb(245 245 247); --text-tertiary: rgba(245 245 247 / .45);
   border: 1px solid rgba(255, 255, 255, .14); background: rgba(34, 38, 48, .82); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
 .col > .working { position: absolute; left: 4px; bottom: calc(100% + 12px); }
-.mini { position: absolute; right: 90px; bottom: 105px; }
-.reply { position: absolute; right: 90px; bottom: 96px; max-width: 420px; padding: 12px 16px; border-radius: 20px; font-size: 14px; line-height: 1.55; color: #f5f5f7; cursor: pointer;
+.mini { position: absolute; right: 90px; bottom: max(105px, var(--lift, 0px)); }
+.reply { position: absolute; right: 90px; bottom: max(96px, var(--lift, 0px)); max-width: 420px; padding: 12px 16px; border-radius: 20px; font-size: 14px; line-height: 1.55; color: #f5f5f7; cursor: pointer;
   background: rgba(34, 38, 48, .9); border: 1px solid rgba(255, 255, 255, .12); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
 .reply :deep(p) { margin: 0 0 .5em; } .reply :deep(p:last-child) { margin: 0; }
 .reply :deep(ul) { margin: 0 0 .5em; padding-left: 18px; }
