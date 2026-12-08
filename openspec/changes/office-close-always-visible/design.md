@@ -81,7 +81,8 @@
 
 ### 5. 꼴은 CSS 클래스 하나로
 
-- 배지: `.t-long`(긴 글) · `.t-short`(짧은 글) · `i`(점). `fit-short`이면 짧은 글, `fit-dot`이면 22px 원 안의 점만 보인다. 배지의 `title`에는 전체 뜻이 남는다.
+- 배지: `.t-long`(긴 글) · 짧은 글 · `i`(점). `fit-short`이면 짧은 글, `fit-dot`이면 22px 원 안의 점만 보인다. 배지의 `title`에는 전체 뜻이 남는다.
+- 짧은 글의 자리: 저장 배지는 예전처럼 `.t-short` 칸이다. 이번에 짧은 글을 새로 단 배지(대화 연결 · 다시 연결 · 연결 안 됨 · ArtCraft 대화 연결 · 「저장 안 됨」)는 `data-short` 속성에 두고 `::after { content: attr(data-short) }`로 그린다. 그래서 페이지의 글(textContent)은 예전과 같은 긴 글이다. 배지 글을 그대로 견주는 기존 시험(open-doc-live-edit · open-doc-apply-in-office의 `toHaveText`)이 그대로 통과하고, 영문 화면은 `src/i18n/translate.js`가 번역하는 속성에 `data-short`를 더해 짧은 글도 번역한다. 처음에는 짧은 글도 `.t-short` 칸으로 달았는데, main(#237)을 합친 뒤 F-OAP-02가 「대화와 연결됨 · 새 판으로 고쳐요새 판으로」를 받아 실패해 이렇게 바꿨다.
 - 단추: `fit-icon`이면 글자(`.lb`, 내려받기 · 공유의 글 span)를 숨기고 30px 원형으로 그린다. 최대화 · 전체 화면에는 `title`과 아이콘을 붙였다(전체 화면에는 원래 아이콘이 없어 네 모서리 아이콘 `fullscreen` · `fullscreen-exit`를 더했다).
 - 내려받기 단추의 「≤640px 컨테이너면 글자 숨김」 규칙은 머리줄 안에서 `fit-full`일 때 덮어쓴다. 표시 여부는 머리줄에서 판단한다.
 - 예전 `@container` 640 · 800 · 960 · 1000 규칙과 `@media 700` 로고 규칙은 지웠다. `@container 520`(ArtCraft는 `@media 520`)은 간격 · 여백만 좁힌다.
@@ -171,4 +172,4 @@ sequenceDiagram
 - **[측정 비용]** 측정할 때는 칸 수 × 표시 형태 수(문서 창 약 25번)만큼 레이아웃을 읽는다. `.oef`는 `container-type: inline-size`(레이아웃 범위 제한)라 재계산 범위가 창 안으로 제한된다. 창 너비가 바뀌는 0.25초 동안 프레임마다 한 번씩 잰다.
 - **[같은 너비]** 표시 형태별 너비가 같으면 그 단계는 적용하지만 너비는 줄지 않으므로 다음 단계로 간다. 예를 들어 「저장 안 됨」은 짧은 글(같은 글)로 바뀐 뒤 필요하면 점이 된다.
 - **[점만 남은 저장 배지]** 모든 단추를 접고도 모자라는 아주 좁은 폭(측정한 배지 조합에서는 없음)에서만 저장 배지가 점만 남는다. 터치 화면에는 `title`이 보이지 않으므로, 눌렀을 때 실행하는 기능(다시 열기)은 그대로 두고 색으로 상태를 알린다. 폭별로 어떻게 줄었는지는 `openspec/specs/office-live-edit/e2e/results/oc-forms.json`에 있다.
-- **[다른 가지와 겹침]** 열린 PR #237(open-doc-apply-in-office)은 `OfficeEditorFrame.vue`를 바꾸지 않는다(`OfficeSheet.vue` · `CraftLiveOverlay.vue`만). 머리줄에 새 단추를 더하지 않으므로 줄이는 순서에 넣을 것도 없다. 진행 중인 keep-file-name-on-edit은 내려받기 이름을 다룬다. 머리줄의 `DownloadButton` 줄(`data-fit` · `:class`)에서 겹칠 수 있다.
+- **[다른 가지와 겹침]** PR #237(open-doc-apply-in-office, 12-08 병합 — main 003ea2b7을 이 가지에 합침)은 `OfficeEditorFrame.vue`를 바꾸지 않는다(`OfficeSheet.vue` · `CraftLiveOverlay.vue`만). 머리줄에 새 단추를 더하지 않으므로 줄이는 순서에 넣을 것도 없다. 다만 그 시험 F-OAP-02가 대화 배지의 글을 그대로 견주어, 짧은 글을 `data-short`로 옮겼다(결정 5). 진행 중인 keep-file-name-on-edit은 내려받기 이름을 다룬다. 머리줄의 `DownloadButton` 줄(`data-fit` · `:class`)에서 겹칠 수 있다.

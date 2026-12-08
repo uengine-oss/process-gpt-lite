@@ -312,6 +312,9 @@ test('F-OC-01 사용자 상황 그대로: 태블릿 1000 · 채팅 옆 PDF(실�
   // the state the person acts on is still in words: 「연결 끊김」 (the chat link is its dot, the ribbon its icon)
   await expect(p.locator('.oef [data-testid="oef-save"] .t-short')).toBeVisible()
   await expect(p.locator('.oef [data-testid="oef-save"] .t-short')).toHaveText('연결 끊김')
+  // the chat badge drawn as its dot (or short words) keeps its words in the page — what other tests and readers of the text see
+  expect(['dot', 'short']).toContain(s.forms.live)
+  await expect(liveBadge(p)).toHaveText('대화와 연결됨 · 새 판으로 고쳐요')
   await shot(p, 'oc01-tablet-1000-pdf-gone-later')
   await pressClose(p)
   expect(p.errors).toEqual([])
@@ -525,6 +528,9 @@ test('F-OC-09 ArtCraft(CADCraft) 머리줄: 대화와 연결됨 · 저장 안 �
   await cad.evaluate(() => window.__dirty(true))
   await expect(p.locator('.cef .badge.warn')).toContainText('저장 안 됨')
   await sweep(p, 'F-OC-09 CADCraft', { sel: '.cef' })
+  // short words come from data-short: the badges' text in the page stays the long words
+  await expect(p.locator('.cef .badge.live')).toHaveText('대화와 연결됨')
+  await expect(p.locator('.cef .badge.warn')).toHaveText(/^저장 안 됨 · /)
   await resize(p, 768)
   await shot(p, 'oc09-craft-768-live-unsaved')
   await pressClose(p, '.cef')

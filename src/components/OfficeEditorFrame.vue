@@ -847,9 +847,9 @@ onBeforeUnmount(() => {
       <button v-else-if="badge" class="badge sv press" :class="[badge.kind, fit('save')]" data-fit="save" data-testid="oef-save" :data-state="badge.kind" :title="badge.title" :aria-label="badge.title"
         :aria-disabled="badge.action ? 'false' : 'true'" aria-live="polite" @click="badgeAction"><i /><span class="t-long">{{ badge.text }}</span><span class="t-short">{{ badge.short }}</span></button>
       <span v-else-if="autoSave" class="badge auto" :class="[{ on: saving || edited }, fit('auto')]" data-fit="auto" :title="saving ? '저장하는 중' : edited ? '잠시 뒤 저장해요' : '고친 내용은 저절로 저장돼요'"><i /><span class="t-long">{{ saving ? '저장하는 중…' : edited ? '고치는 중' : '자동 저장' }}</span></span>
-      <span v-if="live" class="badge live" :class="[{ busy, later: !inPlace }, fit('live')]" data-fit="live" data-testid="oef-live" :data-inplace="inPlace ? '1' : '0'" :title="inPlace ? '대화창에 적은 수정안이 이 문서에 바로 적용돼요' : '이 형식은 AI가 열린 화면을 바로 고치지 못해요 — 고친 내용은 새 판(파일 카드)으로 오고, 여기서 그 판으로 바꿀 수 있어요'"><i /><span class="t-long">{{ liveWords.long }}</span><span class="t-short">{{ liveWords.short }}</span></span>
-      <button v-else-if="relinking" class="badge relink press" :class="fit('link')" data-fit="link" data-testid="oef-relinking" title="대화와의 연결이 잠깐 끊겨 다시 잇는 중이에요 — 저절로 이어져요 · 눌러서 지금 다시 연결" @click="reconnect"><i /><span class="t-long">다시 연결하는 중…</span><span class="t-short">다시 연결 중</span></button>
-      <button v-else-if="linkFail" class="badge off press" :class="fit('link')" data-fit="link" data-testid="oef-linkfail" :title="`대화와 연결되지 않았어요 — ${linkFail} · 눌러서 다시 연결`" @click="reconnect"><i /><span class="t-long">연결 안 됨 · 다시 연결</span><span class="t-short">연결 안 됨</span></button>
+      <span v-if="live" class="badge live" :class="[{ busy, later: !inPlace }, fit('live')]" data-fit="live" data-testid="oef-live" :data-inplace="inPlace ? '1' : '0'" :data-short="liveWords.short" :title="inPlace ? '대화창에 적은 수정안이 이 문서에 바로 적용돼요' : '이 형식은 AI가 열린 화면을 바로 고치지 못해요 — 고친 내용은 새 판(파일 카드)으로 오고, 여기서 그 판으로 바꿀 수 있어요'"><i /><span class="t-long">{{ liveWords.long }}</span></span>
+      <button v-else-if="relinking" class="badge relink press" :class="fit('link')" data-fit="link" data-testid="oef-relinking" data-short="다시 연결 중" title="대화와의 연결이 잠깐 끊겨 다시 잇는 중이에요 — 저절로 이어져요 · 눌러서 지금 다시 연결" @click="reconnect"><i /><span class="t-long">다시 연결하는 중…</span></button>
+      <button v-else-if="linkFail" class="badge off press" :class="fit('link')" data-fit="link" data-testid="oef-linkfail" data-short="연결 안 됨" :title="`대화와 연결되지 않았어요 — ${linkFail} · 눌러서 다시 연결`" @click="reconnect"><i /><span class="t-long">연결 안 됨 · 다시 연결</span></button>
       <span class="sp" />
       <!-- the editor is IeumOffice (Apache-2.0); its lockup marks whose editor this is -->
       <img class="ieum" :class="fit('logo')" data-fit="logo" :src="`${BASE}/brand/ieumoffice-logo.svg`" alt="IeumOffice" title="이음오피스 편집기" width="66" height="15" />
@@ -928,6 +928,8 @@ onBeforeUnmount(() => {
 .badge .t-short { display: none; }
 .badge.fit-short .t-long { display: none; }
 .badge.fit-short .t-short { display: inline; }
+/* badges whose short words live in data-short (the text in the page stays the long words — what tests · readers of textContent see) */
+.badge.fit-short[data-short]::after { content: attr(data-short); }
 .bar .badge.fit-dot { width: 22px; height: 22px; padding: 0; justify-content: center; }
 .bar .badge.fit-dot .t-long, .bar .badge.fit-dot .t-short { display: none; }
 .bar .tb.fit-icon { width: 30px; padding: 0; justify-content: center; }

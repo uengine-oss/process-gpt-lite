@@ -24,6 +24,7 @@
 - [x] 3.3 관련 기존 시험 다시 실행 — chat-doc-save F-CS-01 · 02 · 05 · 06 · 07 · 08, file-download F-FD 전체
 - [x] 3.4 `vite build` · 사전 단위 시험(i18n-dictionary)
 - [x] 3.5 화면 사진(PC 1280 · 태블릿 1000 · 휴대폰 390 · 밤 테마 · 메뉴 · CADCraft)을 직접 열어 확인
+- [x] 3.6 main(003ea2b7, #237) 합친 뒤 다시 실행 — F-OAP-02 실패(대화 배지 글에 짧은 글이 섞임)로 새 짧은 글을 `data-short` + `::after`로 옮기고(`translate.js` 속성 목록에 더함) F-OC · F-OAP · F-FD · F-CS 다시 통과
 
 ## 4. 문서
 

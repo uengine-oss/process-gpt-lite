@@ -3,6 +3,7 @@
 태블릿에서 채팅 옆에 연 문서 창의 머리줄에 닫기(×) 단추와 파일 이름이 보이지 않던 결함.
 
 - PR: PR_URL (feat/office-close-always-visible, 병합 전)
+- main 합침: 2026-12-08 origin/main 003ea2b7(#237 open-doc-apply-in-office 병합)을 이 가지에 merge(a325d4e6). 충돌은 `e2e/README.md` 끝(§142 · §144)뿐이었다. #237은 머리줄에 단추 · 배지를 더하지 않아 줄이는 순서는 그대로이고, 합친 뒤 F-OAP-02가 대화 배지의 글을 그대로 견주다 실패해(아래 「합친 뒤」) 짧은 글을 `data-short`로 옮겼다.
 - 요청: 2026-12-08 10:40 채팅 「닫기 버튼이 없다.」(태블릿 화면 사진). 자세한 내용은 `proposal.md`.
 - 원인: 머리줄(`.bar`)의 단추와 배지가 모두 `flex: none`이고 문서 창(`.oef`)은 `overflow: hidden`이었다. 폭이 줄어드는 칸은 이름(`min-width: 0`)뿐이었고, 폭 규칙은 고정된 `@container` 구간(520 · 640 · 800 · 960 · 1000)뿐이었다. 칸의 너비 합이 창보다 커지면 이름 폭이 0이 되고 맨 끝의 닫기가 창 밖으로 밀려 잘렸다. 사용자 화면의 조합(PDF · 「연결 끊김」 · 「대화와 연결됨 · 새 판으로 고쳐요」 · 글자가 붙은 최대화 · 전체 화면)이 640~960 구간에서 함께 나오면 넘친다. ArtCraft 창(`CraftEditorFrame.vue`)에도 같은 결함이 있었다. 자세한 내용은 `design.md` Context.
 - 고침: 각 칸의 표시 형태별 너비를 재고(`src/useBarFit.js`), 순수 함수 `fitBar`(`src/barFit.js`)가 덜 중요한 것부터 줄인다. 줄이는 순서: 장식 숨김 → 배지 짧은 글 → 대화 배지 점 → 단추 글자 떼기 → 「더 보기(⋯)」로 접기 → 저장 배지 점. 닫기와 ⋯는 머리줄 끝에 붙는다(sticky). 브리프의 차례와 다른 점(저장 배지 점을 맨 뒤로)은 `design.md` 결정 2에 있다.
@@ -16,6 +17,8 @@
 | 관련 기존 시험 | `file-download.spec.js` F-FD-01~11 11/11 · `chat-doc-save.spec.js` F-CS-01 · 02 · 05~08 6/6(휴대폰 390에서 「저장 안 됨」 글 포함). 처음에는 닫기에 붙인 `data-testid` 때문에 F-FD-01(머리줄 단추 순서)이 실패해, 닫기는 `data-fit-close`로만 찾게 고쳤다 |
 | `npx vite build` · 사전 단위 시험(`i18n-dictionary`) 3/3 | 통과 |
 | `openspec validate office-close-always-visible` · Mermaid(`check_mermaid.mjs`) 2/2 | 통과 |
+| 합친 뒤(main 003ea2b7) | 처음 실행: F-OC 9/9 · F-FD 11/11 통과, F-OAP-02가 `toHaveText('대화와 연결됨 · 새 판으로 고쳐요')`에 「대화와 연결됨 · 새 판으로 고쳐요새 판으로」를 받아 실패(대화 배지에 새로 단 `.t-short` 칸의 글이 textContent에 섞임), F-CS-01은 TXT 편집기가 90초 안에 뜨지 않아 실패. 고침: 새로 단 짧은 글(대화 연결 · 다시 연결 · 연결 안 됨 · ArtCraft 두 배지)을 `data-short` 속성 + `::after`로 옮기고, `src/i18n/translate.js`가 번역하는 속성에 `data-short`를 더함 · F-OC-01 · 09에 「배지 글은 긴 글 그대로」 검사 추가. 다시 실행: F-OC-01~09 9/9 · F-OAP-01~03 3/3 · F-FD-01~11 11/11 · F-CS-01 · 02 · 05~08 6/6 · BF-U 9/9 · 사전 3/3 · `vite build` 통과 |
+| 배지 글을 그대로 견주는 다른 시험(`open-doc-live-edit.spec.js`) | 배지 검사 세 곳(F-OA-11 「대화와 연결됨」 · F-OA-16 「대화와 연결됨 · 새 판으로 고쳐요」 · F-OA-13 「대화와 연결됨」)은 모두 통과(F-OA-16 전체 통과). F-OA-11은 그 뒤 에이전트의 `office_live_read` 결과를 30초 안에 받지 못해, F-OA-13은 엑셀 편집기의 통합 문서가 열리지 않아(`timed out: workbook`) 실패했다 — 둘 다 머리줄 검사 다음, 편집기 · 오피스 호스트 쪽 단계다. main에서 같은 시험을 돌려 비교하지는 않았다 |
 | 고치기 전 코드(base 426d0eb1로 빌드한 화면, 태블릿 1000 · 같은 배지) | 닫기 상자 976~1006이 창 316~984 밖, 이름 폭 0(데모 녹화 `before` 측정). 고친 뒤: 닫기 946~976 · 이름 100px · 넘침 없음 |
 
 화면 사진(직접 열어 확인): `openspec/specs/office-live-edit/e2e/results/`

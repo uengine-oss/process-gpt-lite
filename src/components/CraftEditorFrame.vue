@@ -260,8 +260,8 @@ onBeforeUnmount(() => {
       <Icon name="doc" :size="16" />
       <span class="name" data-fit="name" data-testid="cef-name" :title="name || '파일'">{{ name || '파일' }}</span>
       <span v-if="app" class="badge" :class="fit('app')" data-fit="app">{{ app.title }}</span>
-      <span v-if="live" class="badge live" :class="[{ busy }, fit('live')]" data-fit="live" title="대화창에 적은 수정안이 이 화면에 바로 적용돼요"><i /><span class="t-long">{{ busy ? 'AI가 고치는 중' : '대화와 연결됨' }}</span><span class="t-short">{{ busy ? 'AI 수정 중' : '연결됨' }}</span></span>
-      <span v-if="dirty" class="badge warn" :class="fit('warn')" data-fit="warn" :title="`앱에서 고친 내용이 아직 저장되지 않았어요 — ${app?.save || 'SAVE 로 저장'}`"><i /><span class="t-long">저장 안 됨 · {{ app?.save || 'SAVE 로 저장' }}</span><span class="t-short">저장 안 됨</span></span>
+      <span v-if="live" class="badge live" :class="[{ busy }, fit('live')]" data-fit="live" :data-short="busy ? 'AI 수정 중' : '연결됨'" title="대화창에 적은 수정안이 이 화면에 바로 적용돼요"><i /><span class="t-long">{{ busy ? 'AI가 고치는 중' : '대화와 연결됨' }}</span></span>
+      <span v-if="dirty" class="badge warn" :class="fit('warn')" data-fit="warn" data-short="저장 안 됨" :title="`앱에서 고친 내용이 아직 저장되지 않았어요 — ${app?.save || 'SAVE 로 저장'}`"><i /><span class="t-long">저장 안 됨 · {{ app?.save || 'SAVE 로 저장' }}</span></span>
       <span class="sp" />
       <DownloadButton v-if="download && !returnLabel" class="tb" :class="fit('download')" data-fit="download" data-testid="cef-download" :source="downloadSource" :prepare="prepareDownload" />
       <ShareButton v-if="!returnLabel" :for-name="name" plain class="tb" :class="fit('share')" data-fit="share" />
@@ -317,6 +317,8 @@ onBeforeUnmount(() => {
 .badge .t-short { display: none; }
 .badge.fit-short .t-long { display: none; }
 .badge.fit-short .t-short { display: inline; }
+/* short words in data-short: the page's text stays the long words (what tests · readers of textContent see) */
+.badge.fit-short[data-short]::after { content: attr(data-short); }
 .bar .badge.fit-dot { width: 22px; height: 22px; padding: 0; justify-content: center; }
 .bar .badge.fit-dot .t-long, .bar .badge.fit-dot .t-short { display: none; }
 .bar .tb.fit-icon { width: 30px; padding: 0; justify-content: center; }
