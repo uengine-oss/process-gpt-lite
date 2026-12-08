@@ -11,8 +11,19 @@
 //   over   — that button pressed (or the thread list asked for meanwhile), and Home whenever it is open there (its own round button
 //            is its toggle): the column over the chat on a panel of its own, from the left edge to the document's room, until a row is
 //            picked, Esc, or a click elsewhere
-//   none   — no column wanted here (a narrow page: the lists are pages of their own, components/*List.vue `mobile`)
+//   none   — no column wanted here (a phone: Home and the lists are pages of their own, components/*List.vue `mobile`)
+// Between a phone (a window at most PHONE_W wide — src/viewport.js narrow) and a page wide enough for the column (over WIDE_W —
+// viewport.js wideLayout) — a tablet held either way (768 · 1000), a PC with the team messenger docked beside the page — Home lies over
+// the chat when its round button is on (2026-12-08 사용자, a tablet held sideways, about 1000px: 「이 사이즈에서는 홈 버튼의 콘텐츠가
+// 안나온다.」 — there was no rule for that band: the button turned on and nothing came, spec openspec/specs/home-dock). The lists keep
+// what they had there (the thread list a sheet over the chat — MainView threadSheet; the project · routine lists none).
 import { CHAT_MIN } from './artifactScope.js'
+
+// a window at most this wide is a phone's; a page wider than this holds the column beside the chat
+export const PHONE_W = 760
+export const WIDE_W = 1000
+export const isPhone = (viewW) => Number(viewW) <= PHONE_W
+export const isWide = (pageW) => Number(pageW) > WIDE_W
 
 export const LEFT_W = 420
 // the column laid over the chat: this far from the page's left edge
@@ -24,12 +35,22 @@ export const LEFT_SHORT = { home: 'Home', threads: '대화', projects: '프로�
 // docW: the document panel's width while it is open beside the page (0: none)
 export const fitsBeside = ({ pageW, docW = 0 }) => !docW || Number(pageW) - Number(docW) - LEFT_W >= CHAT_MIN
 
-// kind: 'home' | 'threads' | 'projects' | 'routines' (null: none wanted); peek: the folded list's button is pressed
-export function leftColumnPlace({ kind = null, pageW = 0, docW = 0, peek = false } = {}) {
-  if (!kind) return 'none'
-  if (fitsBeside({ pageW, docW })) return 'column'
-  return kind === 'home' || peek ? 'over' : 'folded'
+// kind: 'home' | 'threads' | 'projects' | 'routines' (null: none wanted); peek: the folded list's button is pressed; phone: the window is
+// a phone's (Home a tab, the lists pages of their own — not this column's)
+export function leftColumnPlace({ kind = null, pageW = 0, docW = 0, peek = false, phone = false } = {}) {
+  if (!kind || phone) return 'none'
+  const wide = isWide(pageW)
+  if (wide && fitsBeside({ pageW, docW })) return 'column'
+  // Home, wherever it is not beside the chat: over it (its round button, Esc or a press elsewhere puts it away)
+  if (kind === 'home') return 'over'
+  if (!wide) return 'none'
+  return peek ? 'over' : 'folded'
 }
+
+// Home open when the app starts (src/stores/app.js dockOpen): a phone's Home tab and a wide page's column, as before — unless the chat's
+// thread list was left open (the two share the place). Between them Home would lie over the chat: a panel that comes when its round button
+// is pressed (or a notice opens Home), not on its own over the chat a tablet opened. listOpen: the thread list left open in this browser
+export const homeAtStart = ({ viewW, pageW = viewW, listOpen = false } = {}) => !listOpen && (isPhone(viewW) || isWide(pageW))
 
 // how far from the page's left edge the chat column starts
 export const leftEdge = (place) => (place === 'column' ? LEFT_W : 0)

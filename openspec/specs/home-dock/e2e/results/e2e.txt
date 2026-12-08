@@ -1,0 +1,47 @@
+# F-HW-01~06 — 고친 뒤(이 가지), 2026-12-08
+# cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/home-dock-width.spec.js
+Running 6 tests using 1 worker
+[1/6] [feature] › tests/feature/home-dock-width.spec.js:221:1 › F-HW-01 사용자 상황 그대로 — 태블릿 가로 1000 · 문서 없음 · 대화 열림: Home 단추로 Home 카드가 머리줄 아래 화면 안에, 다시 누르기 · 바깥 · Esc 로 닫힘
+[feature] › tests/feature/home-dock-width.spec.js:221:1 › F-HW-01 사용자 상황 그대로 — 태블릿 가로 1000 · 문서 없음 · 대화 열림: Home 단추로 Home 카드가 머리줄 아래 화면 안에, 다시 누르기 · 바깥 · Esc 로 닫힘
+◇ injected env (0) from ../server/.env
+[home-dock] stack on BFF 8871 · web 5271
+[2/6] [feature] › tests/feature/home-dock-width.spec.js:262:1 › F-HW-02 폭마다(문서 없음) — 360 · 390 휴대폰 「홈」 탭, 768 · 1000 채팅 위, 1280 · 1600 채팅 옆 칸: 열면 화면 안에 보이고 닫힌다
+[3/6] [feature] › tests/feature/home-dock-width.spec.js:306:1 › F-HW-03 문서를 옆에 연 채 — 768 · 1000 · 1280 · 1600: Home 은 채팅 위(문서와 겹치지 않음), 다시 누르기 · 바깥 · Esc 로 닫힘, 문서는 그대로
+[4/6] [feature] › tests/feature/home-dock-width.spec.js:335:1 › F-HW-04 열어 둔 채 폭이 바뀌면 자리를 다시 정한다 — 1280 옆 칸 → 1000 채팅 위 → 390 「홈」 탭 → 768 채팅 위 → 1600 옆 칸
+[5/6] [feature] › tests/feature/home-dock-width.spec.js:352:1 › F-HW-05 밤 테마 — 태블릿 1000: 채팅 위 Home 의 바탕이 불투명하고 카드 글이 읽힌다
+[6/6] [feature] › tests/feature/home-dock-width.spec.js:374:1 › F-HW-06 PC 1280 에 메신저를 붙여 둠(페이지 868): Home 은 채팅 위, 메신저와 겹치지 않음
+  6 passed (1.1m)
+
+# 단위: cd server && node --test test/homeDockPlace.test.js test/docLayout.test.js → tests 13 · pass 13 · fail 0
+
+# 고치기 전 코드(origin/main 38b2f37b 의 src) — 같은 시험(당시 ID F-HD-01~06, 뒤에 F-HW 로 바꿈 — F-HD 는 home-dismiss.spec.js 가 이미 씀)
+  1) [feature] › tests/feature/home-dock-width.spec.js:213:1 › F-HD-01 사용자 상황 그대로 — 태블릿 가로 1000 · 문서 없음 · 대화 열림: Home 단추로 Home 카드가 머리줄 아래 화면 안에, 다시 누르기 · 바깥 · Esc 로 닫힘 
+    Error: 단추가 켜져 있으면 Home 이 보인다
+    Expected: 1
+    Received: 0
+  1 failed
+  1) [feature] › tests/feature/home-dock-width.spec.js:251:1 › F-HD-02 폭마다(문서 없음) — 360 · 390 휴대폰 「홈」 탭, 768 · 1000 채팅 위, 1280 · 1600 채팅 옆 칸: 열면 화면 안에 보이고 닫힌다 
+    Error: 768px: Home 이 그려진다
+    Expected: 1
+    Received: 0
+  1 failed
+  1) [feature] › tests/feature/home-dock-width.spec.js:290:1 › F-HD-03 문서를 옆에 연 채 — 768 · 1000 · 1280 · 1600: Home 은 채팅 위(문서와 겹치지 않음), 다시 누르기 · 바깥 · Esc 로 닫힘, 문서는 그대로 
+    Error: 768px: Home 이 그려진다
+    Expected: 1
+    Received: 0
+  1 failed
+  1) [feature] › tests/feature/home-dock-width.spec.js:319:1 › F-HD-04 열어 둔 채 폭이 바뀌면 자리를 다시 정한다 — 1280 옆 칸 → 1000 채팅 위 → 390 「홈」 탭 → 768 채팅 위 → 1600 옆 칸 
+    Error: expect(locator).toHaveClass(expected) failed
+    Expected pattern: /\bover\b/
+    Error: element(s) not found
+  1 failed
+  1) [feature] › tests/feature/home-dock-width.spec.js:336:1 › F-HD-05 밤 테마 — 태블릿 1000: 채팅 위 Home 의 바탕이 불투명하고 카드 글이 읽힌다 
+    Error: 1000px: Home 이 그려진다
+    Expected: 1
+    Received: 0
+  1 failed
+  1) [feature] › tests/feature/home-dock-width.spec.js:358:1 › F-HD-06 PC 1280 에 메신저를 붙여 둠(페이지 868): Home 은 채팅 위, 메신저와 겹치지 않음 
+    Error: 1280px: Home 이 그려진다
+    Expected: 1
+    Received: 0
+  1 failed

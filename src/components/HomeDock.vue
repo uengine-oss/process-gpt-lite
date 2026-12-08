@@ -107,6 +107,9 @@ async function openTodo(t) {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 76px, #000 calc(100% - 60px), transparent);
   mask-image: linear-gradient(to bottom, transparent 0, #000 76px, #000 calc(100% - 60px), transparent); }
 .dock.mobile { width: auto; right: 0; padding: 84px 16px 112px; }
+/* over the chat (a tablet, a document beside the page — views/MainView.vue .content > .over: a panel under the top bar with 18px inside):
+   the pull's indicator at the panel's own top, not 84px down among the cards */
+.dock.over .ptr { top: 18px; }
 /* the pull belongs to this list: a drag past its top does not reach the page (a browser tab's own
    pull-to-refresh would reload everything) */
 .dock { overscroll-behavior-y: contain; }
