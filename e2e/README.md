@@ -1525,6 +1525,7 @@ cd e2e && RT_WORKERS=1 RT_API_FROM=8967 RT_WEB_FROM=5367 RT_OFFICE_FROM=5402 npx
 | **#10** 파일 칩 · 그릴 수 없는 팩스의 「내려받기」도 같은 단추: 서버가 거절하면 그 까닭을 알리고 새 탭은 열지 않으며, 브라우저가 새 탭을 막으면 누를 수 있는 「열기」를 보여 준다 | 검토 11-26 | F-FD-11 · F-MP-09 · F-MA-09 | feature | ✅ |
 | **#11** 리본의 단추만 눌러 바꾼 서식은 아직 알아보지 못한다(스펙의 알려진 한계) | 검토 11-26 | — | — | ✗ |
 | 작업실 파일 · 프로세스 지도 문서 · 회의 무대의 단추, 실제 iOS Safari · Android Chrome · Electron에서의 저장 위치, 영어 화면 | — | — (코드 · 사전만) | — | ◐ |
+| AI가 첨부를 수정한 결과와 새 판의 카드 및 내려받은 파일은 원래 이름 유지(저장소 키의 UUID 이름이 아님), 이 서버의 `Content-Disposition`은 ASCII `filename` + RFC 5987 `filename*` 사용(143절) | 사용자 12-08 | F-KN-01~05 · KN-U-05 · KN-I-01~05 | feature · 단위 · 통합 | ✅ |
 
 ### 62. 작업본은 한 곳에 — 변형의 자리 0단계: 서버 · 웹 (스펙 `variation-seats` · `local-agents` 「프로젝트 변형에서 도는 「내 PC」 실행은 그 변형의 자리를 가진다」 · `project-room`)
 
@@ -4095,3 +4096,28 @@ cd e2e && npx playwright test --project=feature tests/feature/voice-dictation.sp
 12-07 실행 결과: 단위 `dictation.test.js` 17/17(고치기 전 코드에서는 DV-U-15 · 16이 녹화와 같은 글로 실패). F-VD-09는 이 PC에 개발 DB가 없어(Docker 꺼짐) 목록 확인(9개)까지만 했다. 같은 모듈을 실제 Chromium의 `<textarea>`에 연결해 녹화 순서 · 다시 시작 · 키보드 입력을 따로 확인했다.
 
 12-08 실행 결과(이 작업 트리의 BFF :9101 + 빌드본 :5501, 개발 DB): F-VD-01~09 9/9(F-VD-09는 휴대폰 390 · 태블릿 1280 밤). base(4aac5120)의 `src/useDictation.js`로 빌드한 화면에서 F-VD-09를 실행하면 4번째 결과에서 「이응 이응 이응 오피스를 이응 오피스를 열어서」로 실패한다. 증거: `openspec/specs/speech-to-text/e2e/results/f-vd-09-*.png` · `f-vd-1208-dictation-no-repeat.txt`, 데모 영상 · 구현 설명 영상은 변경 `record.md`의 「영상」 절.
+
+### 143. 고친 파일과 새 판은 원래 파일 이름으로 — 결과 카드와 내려받은 파일에 저장소 키의 UUID 이름을 쓰지 않는다 (스펙 `chat-artifacts` 「첨부를 주소로 건넬 때 이름 · 주소 · 받을 자리를 짝으로 알린다」 · 「첨부를 고친 결과 · 새 판의 카드는 원래 파일 이름이다」, `file-download` 「서버가 붙이는 Content-Disposition 은 ASCII 이름과 RFC 5987 이름을 함께 싣는다」, 변경 `openspec/changes/keep-file-name-on-edit`(ADR `design.md`))
+
+근거: 2026-12-08 사용자 화면(운영 환경, 휴대폰). PDF 공문을 첨부해 고쳐 달라고 하자 결과 카드에 「1896fd42-2365-4… 눌러서 바로 편집」이 표시되었고, 내려받은 파일도 `1896fd42-….pdf`였다. 운영 환경처럼 에이전트의 작업 공간이 이 서버에 없어 첨부를 주소로 전달하는 상황을 시험에서 강제한다: `PGPT_ROOT`를 `services/`가 없는 시험 폴더(같은 `.env`)로 설정한다. 맥락 라우터와 deepagents는 대역을 쓴다(주소 끝의 이름으로 받아 고치는 에이전트 = 12-08 운영에서 본 동작, 저장 위치 안내를 따르는 에이전트). 모델은 쓰지 않는다. 회사와 사람 이름은 가명이다(가나정밀 · 윤가람).
+
+```bash
+cd server && node --test test/keepFileName.test.js                                         # KN-U-01~06 (DB · 모델 없음)
+cd server && node --test test/keepFileName.integration.test.js                             # KN-I-01~05 (개발 DB · 저장소, 라우터 · deepagents 대역)
+cd e2e && npx playwright test --project=feature tests/feature/keep-file-name.spec.js        # F-KN-01~05 (이음오피스 office-host — RT_OFFICE_HOST_DIR)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 첨부를 주소로 전달할 때 이름, 주소, 저장 위치(`/workspace/uploads/<사람>/<업로드 id>/<원래 이름>`)를 짝지어 안내하고 이름 규칙 단락 제공(한국어 · 영어) | 사용자 12-08 | F-KN-01 · KN-U-02 · KN-I-02 | feature · 단위 · 통합 | ✅ |
+| 끝의 이름이 원래 이름인 주소나 경로로 전달한 첨부와 지식 문서는 현재 형식 유지 | 회귀 방지 | KN-U-02 | 단위 | ✅ |
+| 에이전트가 주소 끝의 이름(`<uuid>.pdf`)으로 받아 고쳐도 결과 카드와 내려받은 파일의 이름은 「가나정밀 납품 공문.pdf」, 바이트는 수정본 | 사용자 12-08 | F-KN-01 · KN-I-01 · KN-U-04 | feature · 통합 · 단위 | ✅ |
+| 다음 턴(첨부 없이)에 다시 고치면 같은 이름의 새 카드(새 판), `<uuid>_반영.pdf` → 「가나정밀 납품 공문_반영.pdf」 | 사용자 12-08 | F-KN-02 · KN-I-03 | feature · 통합 | ✅ |
+| 저장 위치 안내를 따르는 에이전트: 카드 이름 유지, 사용자 쪽 첨부 카드는 하나 | — | F-KN-03 · KN-I-02 | feature · 통합 | ✅ |
+| 이 대화에 없는 UUID(다른 방의 첨부 또는 임의의 UUID)는 바꾸지 않음 | 회귀 방지 | KN-I-04 · KN-U-04 | 통합 · 단위 | ✅ |
+| ArtCraft 도구에 전달한 저장소 주소는 카드 이름으로 `/workspace/uploads/<사람>/<id>/`에 저장(카드가 없으면 `files/<키 이름>`, 다른 사람의 주소는 그대로) | 추정 확인 | KN-I-05 · KN-U-01 · KN-U-03 | 통합 · 단위 | ✅ |
+| 휴대폰 390px 밝은 테마와 밤 테마: 카드와 내려받은 파일의 이름이 원래 이름이며, 가로로 넘치지 않음 | — | F-KN-04 | feature | ✅ |
+| `Content-Disposition`: ASCII `filename` + RFC 5987 `filename*`(`' ( ) *`도 이스케이프), 브라우저가 받는 파일 이름도 동일 | — | F-KN-05 · KN-U-05 | feature · 단위 | ✅ |
+| 운영의 실제 에이전트가 저장 위치 안내를 따르는지 | — | — (대역으로만) | — | ◐ |
+
+12-08 실행 결과: 단위 6/6, 통합 5/5, Playwright 6/6(F-KN-04는 밝은 테마와 밤 테마로 두 번). 수정 전 코드(origin/main 426d0eb1)에서는 통합 KN-I-01 · 02 · 03 · 05가 실패하고(카드 `01606b41-….pdf`, `[<uuid>.pdf, <uuid>_반영.pdf, <uuid>.pdf]`, ArtCraft `…/files/<uuid>.pdf`), Playwright F-KN-01은 턴 본문의 저장 위치 확인에서 실패한다. 화면 캡처는 `openspec/specs/chat-artifacts/e2e/results/kn01-*` · `kn02-*` · `kn04-phone-{light,dark}-*`.

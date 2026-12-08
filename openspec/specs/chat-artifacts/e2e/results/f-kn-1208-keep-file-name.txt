@@ -1,0 +1,53 @@
+# keep-file-name-on-edit — 2026-12-08 실행 기록 (이 작업 트리, 개발 DB :54322 · 저장소 :54321, 라우터 · deepagents 대역)
+
+## 단위 server/test/keepFileName.test.js
+✔ KN-U-01 저장소 키 · 주소의 꼴: 어느 업로드인지, 키의 uuid, 받을 자리는 원래 이름 (1.486ms)
+✔ KN-U-02 첨부를 주소로 건넬 때: 이름 · 주소 · 받을 자리 짝, 고친 결과도 원래 이름 — 다른 첨부는 그대로 (0.425083ms)
+✔ KN-U-03 ArtCraft 도구가 내 저장소 주소를 받으면 카드 이름으로 받을 자리에 — 같은 이름 둘은 id 폴더로, 카드가 없으면 예전 자리 (5.669416ms)
+✔ KN-U-04 마지막 그물: 결과 이름이 이 대화 파일의 저장소 키이면 그 파일의 이름 — 뜻은 읽지 않는다 (0.4585ms)
+✔ KN-U-05 Content-Disposition: 한글 · 띄어쓰기 · 괄호 · 따옴표가 깨지지 않게(RFC 5987) + ASCII 이름 (0.283208ms)
+✔ KN-U-06 대화의 파일 이름: 그 방의 파일 카드(오래된 것 먼저) · 이번 턴의 첨부 (0.208ms)
+ℹ tests 6
+ℹ pass 6
+ℹ fail 0
+
+## 통합 server/test/keepFileName.integration.test.js
+✔ KN-I-01 운영에서 본 에이전트(주소 끝 이름으로 받고 고침 — 대역): 결과 카드는 원래 이름, 바이트는 고친 판 (776.520292ms)
+✔ KN-I-02 안내를 따르는 에이전트(받을 자리에 받아 같은 이름으로 고침 — 대역): 턴 글의 이름 · 주소 · 받을 자리 짝, 결과 카드는 원래 이름 (266.802083ms)
+✔ KN-I-03 다음 턴(첨부 없이): 앞 턴의 주소로 다시 받아 키 이름_반영 · 키 이름으로 → 원래 이름_반영 · 원래 이름(같은 이름 = 새 판) (238.77325ms)
+✔ KN-I-04 이 대화에 없는 키 이름은 바꾸지 않음(다른 방의 첨부 · 아무 uuid) (232.998291ms)
+✔ KN-I-05 ArtCraft 도구에 그 주소를 주면: 카드 이름으로 /workspace/uploads/<사람>/<id>/ 에 받음(실제 DB · Storage) (32.350792ms)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+
+## Playwright e2e/tests/feature/keep-file-name.spec.js
+Running 6 tests using 1 worker
+[1/6] [feature] › tests/feature/keep-file-name.spec.js:214:1 › F-KN-01 PC: 붙인 PDF 를 고쳐 달라고 하면 결과 카드 · 내려받은 파일 이름이 원래 이름(에이전트가 주소 끝 이름으로 받아 고쳐도)
+[2/6] [feature] › tests/feature/keep-file-name.spec.js:258:1 › F-KN-02 다음 턴(첨부 없이)에 또 고치면 같은 이름의 새 카드(새 판) — 내려받으면 새 판
+[3/6] [feature] › tests/feature/keep-file-name.spec.js:287:1 › F-KN-03 안내를 따르는 에이전트(받을 자리에 받아 같은 이름으로 저장) — 카드 이름 그대로
+[4/6] [feature] › tests/feature/keep-file-name.spec.js:305:3 › F-KN-04 휴대폰 390px (밝은): 카드 이름 · 내려받은 이름이 원래 이름, 옆으로 넘치지 않음
+[5/6] [feature] › tests/feature/keep-file-name.spec.js:305:3 › F-KN-04 휴대폰 390px (밤): 카드 이름 · 내려받은 이름이 원래 이름, 옆으로 넘치지 않음
+[6/6] [feature] › tests/feature/keep-file-name.spec.js:338:1 › F-KN-05 공유 폴더에서 받는 파일: ASCII filename 과 RFC 5987 filename* 둘 다, 브라우저가 받는 이름은 그 이름
+  6 passed (26.8s)
+
+## 고치기 전 코드(origin/main 426d0eb1) — 통합
+not ok 1 - KN-I-01 운영에서 본 에이전트(주소 끝 이름으로 받고 고침 — 대역): 결과 카드는 원래 이름, 바이트는 고친 판
+not ok 2 - KN-I-02 안내를 따르는 에이전트(받을 자리에 받아 같은 이름으로 고침 — 대역): 턴 글의 이름 · 주소 · 받을 자리 짝, 결과 카드는 원래 이름
+not ok 3 - KN-I-03 다음 턴(첨부 없이): 앞 턴의 주소로 다시 받아 키 이름_반영 · 키 이름으로 → 원래 이름_반영 · 원래 이름(같은 이름 = 새 판)
+ok 4 - KN-I-04 이 대화에 없는 키 이름은 바꾸지 않음(다른 방의 첨부 · 아무 uuid)
+not ok 5 - KN-I-05 ArtCraft 도구에 그 주소를 주면: 카드 이름으로 /workspace/uploads/<사람>/<id>/ 에 받음(실제 DB · Storage)
+# tests 5
+# pass 1
+# fail 4
+(무엇이 나왔나)
+KN-I-01: + '01606b41-f118-4662-8b13-5216bf0dead1.pdf' / - '가나정밀 납품 공문.pdf'
+KN-I-02: 턴 글에 받을 자리가 없음 — (첨부 파일: 가나정밀 납품 공문.pdf — http://127.0.0.1:54321/storage/v1/object/public/files/pgpt-pro/<시험 사용자>/att/<uuid>.pdf)
+KN-I-03: +   '01606b41-f118-4662-8b13-5216bf0dead1.pdf', / +   '01606b41-f118-4662-8b13-5216bf0dead1_반영.pdf', / +   '01606b41-f118-4662-8b13-5216bf0dead1.pdf' / -   '가나정밀 납품 공문.pdf',
+KN-I-05: + '/workspace/uploads/3eaf51d2-4469-4dac-a96a-b622725302ff/files/01606b41-f118-4662-8b13-5216bf0dead1.pdf' / - '/workspace/uploads/3eaf51d2-4469-4dac-a96a-b622725302ff/01606b41-f118-4662-8b13-5216bf0dead1/가나정밀 납품 공문.pdf'
+
+## 고치기 전 코드 — Playwright F-KN-01
+    Error: expect(received).toContain(expected) // indexOf
+    Expected substring: "가나정밀 납품 공문.pdf — 주소 http://127.0.0.1:54321/storage/v1/object/public/files/pgpt-pro/<사람>/att/01b9ca06-90ae-4d2b-a607-ac6511534a33.pdf → 받을 자리 \"/workspace/uploads/<사람>/01b9ca06-90ae-4d2b-a607-ac6511534a33/가나정밀 납품 공문.pdf\""
+    reports/all/artifacts/keep-file-name-F-KN-01-PC--d757f--이름-에이전트가-주소-끝-이름으로-받아-고쳐도--feature/test-failed-1.png
+  1 failed
