@@ -1,0 +1,53 @@
+# folder-import-size-2g 측정 — github.com uengine-oss/uengine-new.github.io main, 개발 맥 git 2.50 (2026-12-08)
+# 1회차(measure.sh): 고치기 전 받기 명령 · filter 받기, 2회차(measure2.sh): 둘을 두 번씩 번갈아 + 폴더로 옮기기 · 디스크 · 부분 받기 설정 확인
+# (1회차의 depth1-land 줄은 스크립트 결함 — 얕은 src 를 옮기려 해 실패. 2회차에서 스냅숏 커밋으로 고쳐 다시 잼)
+
+== Tue Dec  8 18:42:14 KST 2026 git git version 2.50.1 (Apple Git-155)
+depth1 rc=0 secs=47.7 objects_bytes=688406528 files=4617 | Receiving objects: 100% (4728/4728), 643.33 MiB | 16.04 MiB/s, done.
+warning: rejected refs/heads/main because shallow roots are not allowed to be updated
+error: pathspec 'main' did not match any file(s) known to git
+/private/tmp/claude-501/s/590119941416/scratchpad/import2g-measure/measure.sh: line 30: t1: unbound variable
+depth1-land secs=0.0 folder_git=688934912 worktree_total=688934912 staging=688513024
+filter rc=0 secs=26.7 objects_bytes=587542528 files=4617 | Receiving objects: 100% (4727/4727), 555.50 MiB | 25.50 MiB/s, done.
+-- config after filtered fetch:
+core.repositoryformatversion=1
+core.filemode=true
+core.bare=false
+core.logallrefupdates=true
+core.ignorecase=true
+core.precomposeunicode=true
+remote.https://github.com/uengine-oss/uengine-new.github.io.git.promisor=true
+remote.https://github.com/uengine-oss/uengine-new.github.io.git.partialclonefilter=blob:limit=52428801
+-- missing objects (rev-list --missing=print):
+?8f051545ce0e298c1f14bf0e0ce73843f2e4954d
+-- ls-tree -l with GIT_NO_LAZY_FETCH=1 (large rows):
+100644 blob 8f051545ce0e298c1f14bf0e0ce73843f2e4954d     BAD	golf-d50bfi/Build/WebGL.data.unityweb
+-- ls-tree -l with lazy fetch allowed but no network creds (trace):
+bytes after ls-tree: 587542528
+== done Tue Dec  8 18:43:41 KST 2026
+
+== Tue Dec  8 18:45:11 KST 2026 git version 2.50.1 (Apple Git-155)
+FETCH depth1  round=1 rc=0 secs=33.3 objects_on_disk=688914432 files=4617 recv=[646.09 MiB | 24.94 MiB/s, done.]
+
+LAND  depth1  round=1 ls-tree-BAD=0 left=1 look+snap_secs=0.2 land_secs=10.2 fetch_rc=0 merge_rc=0 staging=689541120 folder_git=592424960 folder_worktree=699408384 peak_total=1981403136
+FETCH filter  round=1 rc=0 secs=27.1 objects_on_disk=587722752 files=4617 recv=[558.27 MiB | 24.89 MiB/s, done.]
+-- lazy fetch probe WITH promisor config (ls-tree -l, network blocked by protocol.allow=never, trace):
+   rc=128 fetch-subprocess-lines=4
+18:46:23.302538 run-command.c:673       trace: run_command: git -c fetch.negotiationAlgorithm=noop fetch https://github.com/uengine-oss/uengine-new.github.io.git --no-tags --no-write-fetch-head --recurse-submodules=no --
+18:46:23.302596 run-command.c:765       trace: start_command: /Applications/Xcode.app/Contents/Developer/usr/libexec/git-core/git -c fetch.negotiationAlgorithm=noop fetch https://github.com/uengine-oss/uengine-new.github
+18:46:23.308467 git.c:476               trace: built-in: git fetch https://github.com/uengine-oss/uengine-new.github.io.git --no-tags --no-write-fetch-head --recurse-submodules=no --filter=blob:none --stdin
+
+LAND  filter  round=1 ls-tree-BAD=1 left=1 look+snap_secs=0.2 land_secs=8.3 fetch_rc=0 merge_rc=0 staging=588349440 folder_git=598761472 folder_worktree=699408384 peak_total=1886552064
+-- after stripping: cat-file --batch-check of the missing blob, then of a present one:
+8f051545ce0e298c1f14bf0e0ce73843f2e4954d missing
+   trace fetch lines: 0
+-- fsck --connectivity-only of snap (should be whole):
+   rc=0
+FETCH depth1  round=2 rc=0 secs=32.3 objects_on_disk=688119808 files=4617 recv=[646.09 MiB | 23.90 MiB/s, done.]
+
+LAND  depth1  round=2 ls-tree-BAD=0 left=1 look+snap_secs=0.2 land_secs=9.1 fetch_rc=0 merge_rc=0 staging=688746496 folder_git=594182144 folder_worktree=699408384 peak_total=1982365696
+FETCH filter  round=2 rc=0 secs=29.6 objects_on_disk=587730944 files=4617 recv=[555.48 MiB | 25.08 MiB/s, done.]
+
+LAND  filter  round=2 ls-tree-BAD=1 left=1 look+snap_secs=0.2 land_secs=10.5 fetch_rc=0 merge_rc=0 staging=588357632 folder_git=592228352 folder_worktree=699408384 peak_total=1880023040
+== done Tue Dec  8 18:48:00 KST 2026
+

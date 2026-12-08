@@ -1,0 +1,40 @@
+#!/bin/bash
+# measure: depth-1 fetch of a public repo, with and without --filter=blob:limit
+set -u
+URL=${URL:-https://github.com/uengine-oss/uengine-new.github.io.git}
+BR=${BR:-main}
+ROOT=/private/tmp/claude-501/s/590119941416/scratchpad/import2g-measure/run
+LIMIT=$((50*1024*1024+1))
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 LC_ALL=C
+unset GIT_ASKPASS SSH_ASKPASS GIT_SSH GIT_SSH_COMMAND GIT_PROXY_COMMAND GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+BASE=(-c core.quotepath=false -c core.pager=cat -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.symlinks=false -c gc.auto=0)
+REMOTE=(-c protocol.allow=never -c protocol.https.allow=always -c http.followRedirects=false -c credential.helper= -c core.askPass= -c transfer.fsckObjects=true -c fetch.fsckObjects=true -c fetch.recurseSubmodules=false -c submodule.recurse=false -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60)
+bytes() { du -sk "$1" | awk '{print $1*1024}'; }
+one() { # $1 name, rest: extra fetch args
+  local name=$1; shift
+  rm -rf "$ROOT/$name"; mkdir -p "$ROOT/$name/staging"; cd "$ROOT/$name/staging"; git init -q
+  local t0=$(python3 -c 'import time;print(time.time())')
+  git "${BASE[@]}" "${REMOTE[@]}" fetch --progress --no-tags --depth=1 "$@" "$URL" "+refs/heads/$BR:refs/heads/src" 2> "$ROOT/$name/fetch.err"
+  local rc=$?
+  local t1=$(python3 -c 'import time;print(time.time())')
+  local ob=$(bytes .git/objects)
+  local files=$(GIT_NO_LAZY_FETCH=1 git "${BASE[@]}" ls-tree -r --full-tree refs/heads/src | wc -l | tr -d ' ')
+  local recv=$(tr '\r' '\n' < "$ROOT/$name/fetch.err" | grep 'Receiving objects: 100%' | tail -1)
+  printf '%s rc=%s secs=%.1f objects_bytes=%s files=%s | %s\n' "$name" "$rc" "$(echo "$t1-$t0"|bc)" "$ob" "$files" "$recv"
+}
+echo "== $(date) git $(git --version)"
+one depth1
+# a folder repo landing the staging's tree (land simulation): peak disk = staging + folder .git + work tree
+( cd "$ROOT/depth1/staging" && git "${BASE[@]}" update-ref refs/heads/snap refs/heads/src
+  mkdir -p "$ROOT/depth1/folder" && cd "$ROOT/depth1/folder" && git init -q && t0=$(python3 -c 'import time;print(time.time())') && git "${BASE[@]}" fetch -q --no-tags "$ROOT/depth1/staging" +refs/heads/snap:refs/heads/main && git "${BASE[@]}" -c advice.detachedHead=false checkout -q main && t1=$(python3 -c 'import time;print(time.time())')
+  printf 'depth1-land secs=%.1f folder_git=%s worktree_total=%s staging=%s\n' "$(echo "$t1-$t0"|bc)" "$(bytes .git)" "$(bytes .)" "$(bytes "$ROOT/depth1/staging")" )
+rm -rf "$ROOT/depth1"
+one filter --filter=blob:limit=$LIMIT
+cd "$ROOT/filter/staging"
+echo "-- config after filtered fetch:"; git config --local --list
+echo "-- missing objects (rev-list --missing=print):"; GIT_NO_LAZY_FETCH=1 git rev-list --objects --missing=print refs/heads/src | grep '^?' | head
+echo "-- ls-tree -l with GIT_NO_LAZY_FETCH=1 (large rows):"; GIT_NO_LAZY_FETCH=1 git "${BASE[@]}" ls-tree -r -l --full-tree refs/heads/src 2>&1 | awk '$4=="-" || $4=="BAD" || $4+0>52428800' | head
+echo "-- ls-tree -l with lazy fetch allowed but no network creds (trace):"; ( GIT_TRACE=1 timeout 60 git "${BASE[@]}" -c protocol.allow=never ls-tree -r -l --full-tree refs/heads/src 2>&1 | grep -E 'fetch|BAD|run_command|promisor' | head -5 )
+echo "bytes after ls-tree: $(bytes .git/objects)"
+rm -rf "$ROOT/filter"
+echo "== done $(date)"

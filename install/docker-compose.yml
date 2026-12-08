@@ -394,6 +394,12 @@ services:
       # a project's working copies (포크하기) open at once — one person's, the whole project's (README 「프로젝트 작업본(포크) 상한」)
       PRO_FORKS_PER_PERSON: ${FORKS_PER_PERSON:-3}
       PRO_FORKS_PER_PROJECT: ${FORKS_PER_PROJECT:-20}
+      # 「새 폴더」 from a GitHub address — one import's size · files · time, and what the folders' disk keeps free (README 「GitHub 주소로 새 폴더 — 가져오기 한도」)
+      PRO_FOLDERS_IMPORT_MAX_MB: ${FOLDERS_IMPORT_MAX_MB:-2048}
+      PRO_FOLDERS_IMPORT_MAX_FILES: ${FOLDERS_IMPORT_MAX_FILES:-20000}
+      PRO_FOLDERS_IMPORT_TIMEOUT_S: ${FOLDERS_IMPORT_TIMEOUT_S:-900}
+      PRO_FOLDERS_IMPORT_KEEP_FREE_MB: ${FOLDERS_IMPORT_KEEP_FREE_MB:-1024}
+      PRO_FOLDERS_IMPORT_KEEP_FREE_PCT: ${FOLDERS_IMPORT_KEEP_FREE_PCT:-0}
       PRO_MCP_HUB_URL: http://mcp-hub:8500
       PRO_MCP_VALIDATE_BASE: http://server:8787
       PRO_MCP_RUNTIME_BASE: http://server:8787

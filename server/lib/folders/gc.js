@@ -78,8 +78,15 @@ export async function dropQuarantines(repo) {
   return n
 }
 
+// the staging repositories of GitHub imports a restart cut off (folders/gitImport.js sweep — each up to the import limit on this disk)
+async function sweepImports() {
+  const gone = await (await import('./gitImport.js')).sweep()
+  if (gone) console.log(`[folders gc] ${config.tenantId}: ${gone} import staging folder(s) left by a stopped run removed`)
+}
+
 // every folder of the current tenant, one at a time, one log line each
 export async function gcTenant(opts = {}) {
+  await sweepImports().catch((e) => console.warn(`[folders gc] ${config.tenantId}: import staging: ${e.message}`))
   // (a folder in the trash is packed no more — it goes for good after its days: folders/trash.js)
   const rows = await q(`select * from pro_folders where tenant_id=$1 and kind <> 'linked' and not (coalesce(settings, '{}'::jsonb) ? 'trash') order by created_at`, [config.tenantId])
   const done = []
@@ -100,7 +107,10 @@ let timer = null
 let running = false
 // the nightly pass (PRO_BACKGROUND=0 never starts it: index.js). PRO_FOLDER_GC_CRON=off turns it off.
 export function startFolderGc(cron = config.folderGcCron) {
-  if (timer || !cron || cron === 'off') return
+  if (timer) return
+  // (once at start, whatever the cron: what a restart cut off goes now, not at night)
+  setTimeout(() => forEachTenant(() => sweepImports(), 'folders import sweep').catch(() => {}), 15_000).unref?.()
+  if (!cron || cron === 'off') return
   const plan = () => {
     const at = nextRun(cron)
     if (!at) return console.warn(`[folders gc] no next run for '${cron}'`)

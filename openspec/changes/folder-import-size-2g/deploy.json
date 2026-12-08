@@ -1,0 +1,10 @@
+{
+  "homepage": [
+    {
+      "branch": "publish/folder-import-size-2g"
+    }
+  ],
+  "deploy_check": {
+    "workflow": "process-gpt-lite-build-and-deploy"
+  }
+}

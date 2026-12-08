@@ -30,6 +30,8 @@ const { startFakeGithub, DEMO_TOKEN } = await import('./fixtures/fakeGithub.mjs'
 const gh = await startFakeGithub()
 IMP.TEST.standIn = gh.url
 IMP.TEST.awaitIndex = true
+// (the folders' disk as a roomy one: what an import checks of the disk is test/folderImportSize.test.js's — this machine's free space is not)
+IMP.TEST.disk = { free: 64 * 1024 ** 3, total: 128 * 1024 ** 3 }
 let tokens = new Map()
 IMP.TEST.tokenOf = (u) => tokens.get(String(u.id)) || null
 const skip = !db && 'no database'
@@ -240,14 +242,12 @@ test('GH-I-05 한도 — 파일 수 · 크기 · 시간을 넘으면 실패로 �
     assert.equal(f.settings.origin.code, 'gh_too_big', f.settings.origin.error)
     IMP.LIMITS.maxBytes = saved.maxBytes
 
-    // far past the limit by the API's size: refused at once, before git is asked (its git answers would take a minute here)
+    // the API's size (the whole history of every branch) refuses nothing any more — what comes is held to the limit as it comes
+    // (change folder-import-size-2g: test/folderImportSize.test.js FIS-I-01)
     const huge = `huge-${tag()}`
     gh.repo(`gana-lab/${huge}`, {})
-    gh.set(`gana-lab/${huge}`, { sizeKb: 6_500_000, slowMs: 60_000 })
-    const t0 = Date.now()
-    await assert.rejects(IMP.peek(`https://github.com/gana-lab/${huge}`, owner), (e) => e.code === 'gh_too_big' && /저장소가 너무 커요\(약 6\.2GB\)/.test(e.message))
-    assert.ok(Date.now() - t0 < 5000, `refused without git (${Date.now() - t0} ms)`)
-    gh.set(`gana-lab/${huge}`, { slowMs: 0 })
+    gh.set(`gana-lab/${huge}`, { sizeKb: 6_500_000 })
+    assert.equal((await IMP.peek(`https://github.com/gana-lab/${huge}`, owner)).sizeKb, 6_500_000)
 
     const slow = `slow-${tag()}`
     gh.repo(`gana-lab/${slow}`, {})

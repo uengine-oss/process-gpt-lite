@@ -4294,3 +4294,29 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folde
 | 입력창이 없는 화면(읽기만 하는 작업본의 방)에서 파일 메뉴에 「언급하기」 없음 · 실제 태블릿 기기 | — | — (입력창 수 규칙만 · Chromium 터치 에뮬레이션) | — | ◐ |
 
 12-08 실행 결과(이 작업 트리, 자체 스택): 단위 `folderView.test.js` 12/12 · F-FMM-01~08 8/8 · F-PFH-E01~E12 13/13 · F-CM-01~04 6/6 · F-SPL-01~03 · 05~07 통과 · `npx vite build` 통과. F-SPL-04 · 08은 이 변경 전부터 실패한다(더미 단추 aria-label 끝의 「 · 사람」이 main에 있는데 기대값은 이전 상태를 기준으로 함). 고치기 전 코드(origin/main 86563107)에서는 F-FMM-01이 메뉴 항목 「열기 · 이 폴더 맡기기 · 팀원에게 공유」로 실패한다. 화면 사진과 결과는 `openspec/specs/chat-artifacts/e2e/results/`의 `f-fmm-*.png` · `folder-menu-mention-*.txt`. BFF는 작업 트리의 `server/node_modules`에 `word-extractor`가 없어 `NODE_PATH`로 띄웠다.
+
+### 147. GitHub 주소로 새 폴더 — 한도 2GB(환경 변수) · 이력 크기로 미리 거절하지 않음 · 큰 파일은 받지 않음 (스펙 `folder-from-github` 「한도를 넘거나 실패하면 …」 · 「가져오기는 …」 · 「새 폴더에 GitHub 주소를 …」 · 「받는 임시 저장소는 폴더 디스크에 …」, `folder-github-sync` 「동기화 폴더도 … 같은 한도」, 변경 `openspec/changes/folder-import-size-2g`(ADR `design.md`))
+
+근거: 2026-12-08 사용자 「입력 사이즈가 너무 작다 … 200MB 보다는 훨씬 크게 … 2G … env 설정에 두도록 하고 기본값은 2G」(「새 폴더」에 `https://github.com/uengine-oss/uengine-new.github.io` → 「저장소가 너무 커요(약 1.7GB) — 이 서버는 한 번에 200MB까지 가져와요.」).
+
+```bash
+cd server && node --test test/folderImportSize.test.js test/folderGithub.test.js test/folderGithubSync.test.js   # FIS-U · FIS-I · GH · GS (로컬 DB, 대역 GitHub)
+cd server && FIS_GITHUB=1 node --test --test-name-pattern FIS-R-01 test/folderImportSize.test.js             # github.com 실제 저장소(네트워크, 약 1분)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-import-size.spec.js         # F-FIS-01~03 (자체 스택 둘, 대역 GitHub)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 한도는 가져오기 자신의 값: 기본 2048MB · 20000개 · 900초 · 1024MB 남김 · 0%, env 로 바뀜, 숫자가 아니면 기본값, 「2GB」로 말함 | 사용자 12-08 | FIS-U-01 | 단위 | ✅ |
+| 이력만 큰 저장소(API 6.2GB · 1.7GB)는 붙여 넣을 때 거절하지 않고 끝까지 가져옴, peek 이 `maxBytes` 를 알림 | 사용자 사진 | FIS-I-01 · GH-I-05 | 단위 | ✅ |
+| 사용자와 같은 상황(PC 1280): 이력 1.7GB 저장소 → 카드 「이력 포함 약 1.7GB」 · 「한 번에 2GB까지 받아요.」 → 가져오기 → 받는 띠 → 파일 5개 · 「가져오지 않은 것 1개」(51MB 영상 = 큰 파일), 대역이 보낸 바이트 < 1MB | 사용자 사진 | F-FIS-01 | feature | |
+| 받은 크기 · 남길 파일 합이 한도를 넘으면 멈추고 까닭에 그 한도 | 설계 | FIS-I-02 | 단위 | ✅ |
+| 한도를 바꾼 서버(`PRO_FOLDERS_IMPORT_MAX_MB=1`): 시트 「한 번에 1MB까지 받아요.」, 실패 띠 「… 한 번에 1MB까지 가져와요.」 | 사용자 「env 설정에」 | F-FIS-02 | feature | |
+| 50MB 넘는 파일은 받지 않음(부분 받기) · 「뺀 것」에 큰 파일 · 받기 요청 한 번(뒤에 다시 받으러 나가지 않음) · 폴더 git 자료에도 없음 | 사용자 「빠른 방법」 | FIS-I-03 | 단위 | ✅ |
+| 부분 받기를 모르는 곳 · 서버에서 끈 때도 결과 같음 | 설계 | FIS-I-04 · GH-I-03 | 단위 | ✅ |
+| 디스크: 붙여 넣을 때 모자라면 git 없이 507 · 받는 중 모자라지면 멈춤 · 넣기 전 자리 없으면 안 넣음 · 다른 가져오기 몫 · 남은 공간은 말하지 않음 | 위임 판단 · 운영 볼륨 | FIS-U-02 · FIS-I-05 | 단위 | ✅ |
+| 멈춘 실행의 받기 자리는 치우고, 이 서버 · 다른 서버의 살아 있는 실행 것은 둠 | 운영 볼륨 | FIS-I-06 | 단위 | ✅ |
+| 「GitHub 와 동기화」도 같은 한도 · 디스크, 큰 파일은 받되 확인 대기 | 설계 | FIS-I-07 | 단위 | ✅ |
+| 휴대폰 390 · 밤 1280: 카드 · 한도 · 「가져오지 않은 것」이 넘치지 않음 | 설계 | F-FIS-03 | feature | |
+| github.com 실제 저장소(이력 1.7GB)를 끝까지 | 사용자 사진 | FIS-R-01 | 선택(네트워크) | |
+| 운영 이미지의 git 2.39 에서도 부분 받기 설정을 지우면 다시 받으러 나가지 않음 | 보안 | git239 확인(`folder-import-size-git239.txt`) | 수동 | ✅ |

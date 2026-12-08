@@ -1,0 +1,27 @@
+#!/bin/bash
+# git as the server image has it (debian bookworm): a partial fetch into a staging repository named by its URL only, the config put back,
+# then what gitImport.js runs on it — no lazy fetch, the missing blob BAD, the snapshot landed in another repository
+set -u
+git --version
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+B=(-c core.hooksPath=/dev/null -c gc.auto=0)
+W=/w; rm -rf $W; mkdir -p $W/src && cd $W/src && git init -q -b main
+head -c 300000 /dev/urandom > big.bin; echo hi > README.md; mkdir d; echo x > d/a.txt
+git -c user.name=a -c user.email=a@a add -A && git -c user.name=a -c user.email=a@a commit -q -m one
+git clone -q --bare $W/src $W/remote.git && git -C $W/remote.git config uploadpack.allowFilter true
+mkdir $W/staging && cd $W/staging && git init -q && cp .git/config /w/config.pre
+git "${B[@]}" -c protocol.allow=never -c protocol.file.allow=always -c transfer.fsckObjects=true -c fetch.fsckObjects=true \
+  fetch --no-tags --depth=1 --filter=blob:limit=262145 file://$W/remote.git +refs/heads/main:refs/heads/src; echo "fetch rc=$?"
+echo "-- config the fetch wrote:"; git config --local --list | grep -i -E 'promisor|partial|extensions' || echo '(none)'
+echo "-- WITH that config, on a copy: ls-tree -l (trace for a lazy fetch):"; cp -a $W/staging $W/staging-copy; ( cd $W/staging-copy && GIT_TRACE=1 git "${B[@]}" ls-tree -r -l refs/heads/src 2>&1 | grep -c 'run_command: git.*fetch'; git ls-tree -r -l refs/heads/src | grep big.bin )
+cp /w/config.pre .git/config
+echo "-- config put back; ls-tree -l:"; GIT_TRACE=1 git "${B[@]}" ls-tree -r -l -z --full-tree refs/heads/src 2>/w/trace | tr '\0' '\n'; echo "rc=$? lazy-fetch-lines=$(grep -c 'run_command: git.*fetch' /w/trace)"
+export GIT_INDEX_FILE=$W/staging/.git/pgl-index
+git "${B[@]}" read-tree refs/heads/src; echo "read-tree rc=$?"
+printf 'big.bin\0' | git "${B[@]}" update-index --force-remove -z --stdin; echo "update-index rc=$?"
+T=$(git "${B[@]}" write-tree); echo "write-tree rc=$? $T"
+unset GIT_INDEX_FILE
+S=$(git -c user.name=a -c user.email=a@a "${B[@]}" commit-tree $T -m snapshot); git update-ref refs/heads/snap $S
+mkdir $W/folder && cd $W/folder && git init -q -b main && git -c user.name=a -c user.email=a@a commit -q --allow-empty -m first
+GIT_TRACE=1 git "${B[@]}" -c transfer.fsckObjects=true fetch -q --no-tags $W/staging +refs/heads/snap:refs/pgl-import/snap 2>/w/trace2; echo "folder fetch rc=$? lazy-fetch-lines=$(grep -c 'run_command: git.*fetch' /w/trace2)"
+C=$(git -c user.name=a -c user.email=a@a commit-tree $T -p HEAD -m imported) && git merge --ff-only -q $C; echo "merge rc=$?"; ls -R $W/folder | grep -v '^$' | head; git -C $W/folder fsck --no-dangling 2>&1 | tail -2; echo "fsck rc=$?"

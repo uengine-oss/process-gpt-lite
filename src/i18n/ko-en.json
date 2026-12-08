@@ -6167,6 +6167,14 @@
    "about {0}"
   ],
   [
+   "이력 포함 약 {0}",
+   "about {0} with history"
+  ],
+  [
+   "한 번에 {0}까지 받아요.",
+   "Takes up to {0} at a time."
+  ],
+  [
    "받을 것 {0}",
    "To pull {0}"
   ],

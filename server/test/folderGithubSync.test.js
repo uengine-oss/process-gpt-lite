@@ -49,6 +49,8 @@ const { startFakeGithub } = await import('./fixtures/fakeGithub.mjs')
 const gh = await startFakeGithub()
 IMP.TEST.standIn = gh.url
 IMP.TEST.awaitIndex = true
+// (the folders' disk as a roomy one: what an import checks of the disk is test/folderImportSize.test.js's — this machine's free space is not)
+IMP.TEST.disk = { free: 64 * 1024 ** 3, total: 128 * 1024 ** 3 }
 const tokens = new Map()
 IMP.TEST.tokenOf = (u) => tokens.get(String(u.id)) || null
 const skip = !db && 'no database'
