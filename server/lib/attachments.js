@@ -15,6 +15,7 @@ import { L } from './lang.js'
 import * as P from './privateStore.js'
 import { isTiffBytes, tiffToPngs, pageName, reasonOf, AGENT_PAGES } from './tiff.js'
 import { speechFormat } from './fileSniff.js'
+import { lastPart, uploadOf, uploadPath, plainName } from './fileNames.js'
 
 const MAX = 50 * 1024 * 1024
 // memento's chat attachment policy (ingest.py save_to_storage, room_id set): other types are kept
@@ -138,7 +139,8 @@ export async function indexForRoom(files, roomId) {
       const r = await fetch(`${config.mementoUrl}/save-to-storage`, { method: 'POST', body: form, signal: AbortSignal.timeout(180_000) })
       const j = await r.json().catch(() => ({}))
       if (!r.ok || !j.file_path) throw new Error(j.detail || `memento ${r.status}`)
-      return { ...f, fileId: j.file_path, url: j.file_url || f.url }
+      // (keyUrl: the person's own address of it — memento keeps a copy under a key of its own; the agent is given this one with its name)
+      return { ...f, fileId: j.file_path, keyUrl: f.url, url: j.file_url || f.url }
     } catch (e) {
       console.warn('[attachments] memento', f.name, e.message)
       return f
@@ -153,11 +155,28 @@ export const chatFiles = (files) => files.map((f) => ({
 }))
 
 // What the agent is told about the attachments: where each can be read.
+// By address (the agent's workspace is not on this server — production): the address ends with the storage key (…/att/<uuid>.pdf), not the
+// file's name, and an agent that saved it by that part made its edit under the key's name (2026-12-08: 「1896fd42-….pdf」 came back for a
+// person's 공문). So each address goes with the name to save it under — the person's upload folder in the workspace, the place
+// saveAttachment uses where the workspace is shared (lib/fileNames.js uploadPath) — and the agent is told that what it changes or makes a
+// new version of keeps that name. (A knowledge document — memento indexed it for the conversation — also gets the person's own address, for
+// when the file itself is needed.)
 export function attachmentHint(files) {
   if (!files?.length) return ''
+  const named = []
+  const at = (f) => {
+    const url = f.keyUrl || f.url
+    if (!url || lastPart(url) === f.name) return url ? ` — ${url}` : ''
+    named.push(f)
+    const up = uploadOf(url)
+    const to = up ? uploadPath(up.person, up.upload, f.name) : null
+    return to ? L(` — 주소 ${url} → 받을 자리 "${to}"`, ` — address ${url} → save it as "${to}"`) : L(` — 주소 ${url} → 받을 때 이름 "${plainName(f.name) || f.name}"`, ` — address ${url} → save it under the name "${plainName(f.name) || f.name}"`)
+  }
   const list = files.map((f) => (f.path ? `${f.path} (${f.name})`
-    : f.fileId ? L(`${f.name} — 이 대화의 지식 문서(문서 검색·읽기 도구)`, `${f.name} — a knowledge document of this conversation (document search/read tools)`)
-      : `${f.name} — ${f.url}`) + pagesHint(f)).join(', ')
+    : f.fileId ? L(`${f.name} — 이 대화의 지식 문서(문서 검색·읽기 도구)`, `${f.name} — a knowledge document of this conversation (document search/read tools)`) + (f.keyUrl ? at(f).replace(/^ — /, ' · ') : '')
+      : `${f.name}${at(f)}`) + pagesHint(f)).join(', ') + (named.length ? L(
+    `\n첨부 파일 이름: 주소 끝의 이름(<uuid>.<확장자>)은 저장소 키라서 파일 이름이 아니에요. 주소의 파일을 작업 공간에 받을 때는 위 「받을 자리」에 원래 이름 그대로 받으세요(주소 끝 이름으로 받지 마세요). 첨부를 고치거나 그 파일로 새 판을 만들면 결과 파일도 원래 이름 그대로(형식을 바꾸면 확장자만 바꿔서) 이 대화 산출물 폴더에 저장하세요.`,
+    `\nAttachment names: the last part of each address (<uuid>.<ext>) is a storage key, not the file's name. When you download an address into the workspace, save it where it says above, under its own name (never under the address's last part). When you change an attachment or make a new version of it, save the result under the same original name too (only the extension changes if you change its format), in this conversation's output folder.`) : '')
   return L(`\n\n(첨부 파일: ${list})`, `\n\n(Attached files: ${list})`)
 }
 

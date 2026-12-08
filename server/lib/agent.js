@@ -30,6 +30,7 @@ import { systemGuide } from './systems.js'
 import { listTeam, listAssignments, findMembers, candidateList } from './team.js'
 import { notifyMember } from './notify.js'
 import { craftAppsFor, displayName, documentFrom, documentsOfRun, editable, officeHint, parseToolOutput, publish } from './office.js'
+import { UUID, keepName, roomFileNames } from './fileNames.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import * as llmKeys from './llmKeys.js'
 import * as turns from './turns.js'
@@ -3001,11 +3002,19 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
       if (at && at !== scope && !at.startsWith(`${scope}/`)) { console.log(`[delegate] not attached (outside the handed folder): ${logPath(f.path, handedOver)}`); files.splice(files.indexOf(f), 1) }
     }
   }
+  // a result named after a storage key of this conversation's files — the agent saved an attachment it got by address under the address's
+  // last part and made its edit from there (2026-12-08: 「1896fd42-….pdf」 for a person's 공문) — is carded under the name of that file
+  // (lib/fileNames.js keepName: by the key and the card that has it, never by what anything says)
+  const keyNames = files.some((f) => UUID.test(String(f.name || ''))) ? await roomFileNames(threadId, uploads).catch((e) => { console.warn('[delegate] file names', e.message); return null }) : null
   const posted = []
   for (const f of files) {
     // a document the agent wrote in its sandbox is published so the editor can load it
     if (!f.url && f.path && editable(f.name)) Object.assign(f, await publish(user.id, f.path, f.src).catch((e) => { console.warn('[office publish]', e.message); return {} }))
     delete f.src
+    if (keyNames && f.name) {
+      const kept = keepName(f.name, keyNames)
+      if (kept !== f.name) { console.log('[delegate] a card named after a storage key: given the name of its file in this conversation'); f.name = kept }
+    }
     // fileTag: what the card belongs to, e.g. the mail whose draft it is (lib/mining/recorder.js)
     // (a project's file names its place in the project's folder — opened, the card reads it there: lib/fileCards.js)
     const pf = TF.projectFileOf(projectWork, f.path)

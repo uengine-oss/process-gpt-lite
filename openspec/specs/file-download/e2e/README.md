@@ -37,6 +37,7 @@ cd e2e && RT_WORKERS=1 RT_API_FROM=8967 RT_WEB_FROM=5367 RT_OFFICE_FROM=5402 npx
 | F-FD-10 (검토 11-26) | 문서 패널을 전체 화면으로 하면 알림과 「마지막 저장본 받기」 질문이 전체 화면 요소 안에 그려지고(그 자리의 `elementFromPoint`가 말풍선), 질문의 단추로 받을 수 있다. |
 | F-FD-11 (검토 11-26) | 채팅의 그릴 수 없는 팩스 줄의 「내려받기」로 이름 그대로 받는다. 저장소가 404를 주면 「내려받지 못했어요 · 파일을 찾지 못했어요.」라고 알리고 새 탭은 열지 않는다. 가져오지 못하고 새 탭도 막히면 `?download=<이름>`이 붙은 「열기」 링크를 보여 준다. |
 | F-FD-12 (`mail-attachments.spec.js`, 검토 11-26) | 메일 첨부 docx에 글을 쓰고 누를 때 내 채팅의 비공개 카드 저장(`…/saved`)이 실패하면 「마지막 저장본 받기」를 묻고, 누르면 메일의 첨부 바이트를 그대로 받는다. 비공개 카드는 생기지 않고 공개 주소도 없다. |
+| F-KN-05 (`keep-file-name.spec.js`, 12-08) | 공유 폴더의 「가나정밀 납품 공문(최종) '24.pdf」를 `download=1`로 받으면 헤더는 `attachment; filename="<ASCII>"; filename*=UTF-8''…`이고, `filename*`에는 `( ) '`와 공백이 인코딩되지 않은 채로 남지 않는다. 디코딩하면 원래 이름이 되며, 브라우저가 해당 헤더로 저장한 이름도 같다. 단위 KN-U-05(`server/test/keepFileName.test.js`)는 `inline`, 한글만 있는 이름의 `download.<확장자>`, 긴 이름의 확장자를 확인한다. 첨부 수정 결과의 다운로드 이름은 `openspec/specs/chat-artifacts/e2e/README.md`의 F-KN-01 · 02 · 04에서 확인한다. |
 
 화면 캡처는 `results/`에 있다. `fd01-*`(문서 도구 모음), `fd02-*`(저장 후 내려받기 · 확인 대화 상자 · 마지막 저장본), `fd03-*`(보기 화면), `fd04-*`(폴더), `fd05-*`(CADCraft 확인 대화 상자), `fd06-<테마>-*`(휴대폰)이다. 메일 첨부 화면 캡처는 `openspec/specs/mail-attachments/e2e/results/fd07-*`에 있다.
 
