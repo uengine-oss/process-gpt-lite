@@ -4,7 +4,7 @@
 // itself (a pause in editing, the page going to the background, closing — OfficeEditorFrame autoSave),
 // so an edit made on a phone is not lost; a shared folder's file opened from the chat (folder_open)
 // is saved back into the folder too (server: POST /api/messages/:id/file).
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import OfficeEditorFrame from './OfficeEditorFrame.vue'
 import CraftEditorFrame from './CraftEditorFrame.vue'
@@ -93,6 +93,15 @@ const newVersion = computed(() => {
   const m = newVersionOf(app.messages[app.activeId], app.officeDoc, knownVersions.value)
   return m && m.id !== versionOff.value ? m : null
 })
+// (the band sits over the editor's bottom, where the chat dial's answer bubble also shows on a phone — 2026-12-08 F-OAP-01 photo: the two
+// overlapped at 390. The overlay lifts its bubble above the band by the band's own height — CraftLiveOverlay lift)
+const VNOTE_BOTTOM = 48 // .vnote bottom (px)
+const vnoteEl = ref(null)
+const vnoteLift = ref(0)
+watch(newVersion, async (m) => {
+  await nextTick()
+  vnoteLift.value = m && vnoteEl.value ? vnoteEl.value.offsetHeight + VNOTE_BOTTOM + 10 : 0
+}, { immediate: true })
 let switching = false
 async function useVersion() {
   const m = newVersion.value
@@ -524,11 +533,11 @@ onBeforeUnmount(() => onOfficeLeave(null))
         </div>
       </Transition>
       <CraftLiveOverlay v-if="dial" ref="overlay" :title="pic ? 'PhotoCraft' : craftTitle" :live="pic ? picLive : live"
-        :doc="office && !pic" :later="office && !pic && !liveEditable(app.officeDoc.name || app.officeDoc.url)" :link-fail="linkFail" @reconnect="officeFrame?.reconnect()" />
+        :doc="office && !pic" :later="office && !pic && !liveEditable(app.officeDoc.name || app.officeDoc.url)" :link-fail="linkFail" :lift="pic ? 0 : vnoteLift" @reconnect="officeFrame?.reconnect()" />
       <Transition name="fade"><div v-if="note" class="pnote" :class="note.kind">{{ note.text }}</div></Transition>
       <!-- the agent's new version of this document came as a card of its own: switch to it here -->
       <Transition name="fade">
-        <div v-if="newVersion && !pic" class="vnote" data-test="doc-new-version" role="status">
+        <div v-if="newVersion && !pic" ref="vnoteEl" class="vnote" data-test="doc-new-version" role="status">
           <span class="vt">AI가 이 문서의 새 판을 만들었어요</span>
           <button class="vb press" data-test="doc-new-version-use" @click="useVersion">이 판으로 바꾸기</button>
           <button class="vx press" data-test="doc-new-version-close" title="닫기" aria-label="닫기" @click="versionOff = newVersion.id">닫기</button>
@@ -553,6 +562,12 @@ onBeforeUnmount(() => onOfficeLeave(null))
 /* the agent's new version of the open document: low over the page, clear of the editor's bar (its buttons stay reachable) */
 .vnote { position: absolute; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 6px 10px; max-width: calc(100% - 24px); padding: 8px 10px 8px 14px; border-radius: 12px; font-size: 13px; color: #1d1d1f; background: #fff8e1; border: 1px solid #f2d27a; box-shadow: 0 6px 20px rgba(0, 0, 0, .14); }
 .vnote .vt { white-space: nowrap; }
+/* a phone: the chat's dial sits at the bottom right (CraftLiveOverlay .dial: right 22px, 56px wide) — the band takes the width left of it,
+   centred there, so its words stay on one line at 390 and a longer one (English) wraps between words, never under the dial */
+@media (max-width: 760px) {
+  .vnote { left: 12px; right: 88px; width: fit-content; max-width: none; margin: 0 auto; transform: none; }
+  .vnote .vt { white-space: normal; word-break: keep-all; text-align: center; }
+}
 .vnote button { border: 0; border-radius: 8px; padding: 5px 10px; font-size: 13px; cursor: pointer; }
 .vnote .vb { background: #1d1d1f; color: #fff; }
 .vnote .vx { background: transparent; color: #6b5a1e; }

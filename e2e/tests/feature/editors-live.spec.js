@@ -36,9 +36,10 @@ test.describe('이음오피스 편집기 (spec office-editor)', () => {
     const tok = page.user.token()
     await seedFiles(db, page.user)
     await page.goto('/chat')
-    // before anything is open: one small idle tool
+    // before anything is open: the small status tool, and office_open — the agent opens a file of its conversation itself
+    // (change open-doc-apply-in-office: never 「ask the person to open it」)
     const idle = (await api.mcp('/mcp/office', 'tools/list', {}, tok)).body.result.tools.map((t) => t.name)
-    expect(idle).toEqual(['office_live_status'])
+    expect(idle).toEqual(['office_live_status', 'office_open'])
     await openCard(page, '예산표.xlsx')
     await expect(page.locator('.oef iframe.frm')).toHaveAttribute('src', /^\/office\/sheets\/\?src=/)
     await expect(page.locator('.oef .badge.live')).toContainText('대화와 연결됨', { timeout: 30_000 })

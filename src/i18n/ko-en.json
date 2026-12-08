@@ -4576,7 +4576,9 @@
   "님이 맡은 폴더": "holds this folder",
   "이제 병합 요청을 보낼 수 있어요": "You can ask to merge now",
   "맡긴 사람에게 알려요 · 다시 아무도 맡지 않은 폴더가 돼요": "The person who handed it is told · the folder goes back to no one",
-  "폴더 맡기기": "Folder handover"
+  "폴더 맡기기": "Folder handover",
+  "새 판으로": "New version",
+  "AI 수정 중": "AI editing"
  },
  "patterns": [
   [
@@ -4606,6 +4608,10 @@
   [
    "맡은 폴더 밖의 변경 {0}개를 되돌렸어요",
    "Put back {0} change(s) outside the handed folder"
+  ],
+  [
+   "앱에서 고친 내용이 아직 저장되지 않았어요 — {0}",
+   "Changes in the app are not saved yet — {0}"
   ],
   [
    "「{0}」 프로젝트를 지웠어요",

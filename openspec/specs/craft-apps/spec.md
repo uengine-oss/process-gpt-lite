@@ -11,9 +11,7 @@
 - Docker 설치: `install/docker-compose.yml`의 `craft` 프로필(`./install.sh --with-craft`)이 파일을 `/data/craft` · `/data/craft-bin`에 복사한다.
 - 운영: process-gpt-k8s의 `deployments/process-gpt-lite.yaml`에 정의된 서버 Deployment에서 craft initContainer가 같은 위치(PVC `/data`)에 파일을 복사한다. 이미지 내용이 바뀔 때만 다시 복사하고, wasm·js의 `.gz` 파일을 만든다.
 - 서버: `server/mcp/craft.js`는 `craftStatus`와 `/mcp/<앱>`을, `server/lib/craftWork.js`는 작업 폴더를 대신할 폴더를, `server/lib/office.js`는 카드를, `server/index.js`는 `/craft` 정적 파일과 `.gz` 제공을 담당한다.
-
 ## Requirements
-
 ### Requirement: ArtCraft를 포함한 설치는 다섯 앱을 모두 제공한다
 시스템은 ArtCraft를 포함한 설치(Docker `--with-craft`, 운영 환경의 craft initContainer)에 다섯 앱(CADCraft · VectorCraft · PhotoCraft · SoundCraft · FilmCraft)의 웹 편집기와 CLI를 모두 갖추어야 한다(SHALL). 설치할 때 `PRO_CRAFT_WEB_ROOT/<앱>/index.html`과 `PRO_<앱>_CLI` 실행 파일을 배치한다. `/api/config`의 `craft`에는 각 앱이 `{web: true, cli: true}`로 표시된다. `/craft/<앱>/`은 해당 앱의 페이지를 제공한다. 페이지가 불러오는 wasm은 `application/wasm`으로 제공하며, 요청에서 gzip을 허용하면 gzip으로 제공한다(VectorCraft의 wasm은 74MB, gzip으로 압축하면 25MB). 앱 하나가 빠지면 해당 앱만 없는 것으로 표시한다.
 
@@ -107,3 +105,12 @@
 - **WHEN** 운영 환경(게이트웨이 뒤)에 있는 회사의 `tenants.mcp.mcpServers`에 `pgpt-photocraft`가 `http://localhost:8787/mcp/photocraft`로 남아 있다
 - **THEN** 에이전트는 그 주소를 받아 PhotoCraft 도구에 연결하지 못한다
 - **AND** `agentToolsVia.craft.photocraft`는 `["tenant-overrides-common-with-other-url"]`이고, D-AT-photocraft가 「stale tenant MCP registration」으로 실패한다
+
+### Requirement: ArtCraft 창의 머리줄도 어떤 폭에서도 닫기와 이름을 보여 준다
+시스템은 ArtCraft 앱 창(CADCraft · VectorCraft · PhotoCraft · SoundCraft · FilmCraft) 머리줄의 닫기(×) 단추와 파일 이름을 문서 창과 같은 규칙으로 폭 360~1600px의 어느 화면에서나 머리줄 안에 표시해야 한다(SHALL). 칸의 실제 너비를 재서 덜 중요한 것부터 줄인다. 줄이는 순서는 앱 이름 배지 숨기기 → 배지를 짧은 글로(대화 연결 → 「저장 안 됨」) → 대화 연결 배지를 점만 → 단추 글자를 떼고 아이콘만(전체 화면 → 최대화 → 공유 → 내려받기) → 「더 보기(⋯)」로 접기(전체 화면 → 최대화) → 마지막으로 「저장 안 됨」을 점만으로 표시하기다. 「문서에 넣기」 같은 돌아가기 단추는 줄이지 않는다. 「더 보기」 메뉴는 머리줄처럼 어두운 색이고, 문서 창의 메뉴와 같이 동작한다.
+
+#### Scenario: F-OC-09 CADCraft 창 — 대화와 연결됨 · 저장 안 됨
+- **WHEN** 채팅의 「가나정밀 브래킷 도면.dxf」를 CADCraft로 열어 「대화와 연결됨」 배지가 뜨고, 앱에서 수정해 「저장 안 됨 · ⌘S 로 저장」 배지가 뜬 뒤 폭 360 · 390 · 520 · 650 · 768 · 1000 · 1280 · 1600에서 차례로 본다
+- **THEN** 모든 폭에서 닫기가 머리줄 안에 보이고 누를 수 있으며, 이름이 몇 글자 이상 보이고, 머리줄은 넘치지 않는다
+- **AND** 닫기를 누르면 창이 닫힌다
+
