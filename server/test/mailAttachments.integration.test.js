@@ -292,7 +292,7 @@ test('그림 · zip: 이 서버 경로의 서명 주소(로그인 토큰 없음)
   assert.equal(img.status, 200)
   assert.ok(img.buf.equals(PNG))
   assert.equal(img.headers.get('content-type'), 'image/png')
-  assert.match(img.headers.get('content-disposition'), /^inline; filename\*=UTF-8''/)
+  assert.match(img.headers.get('content-disposition'), /^inline; filename="[^"]*"; filename\*=UTF-8''/)
   assert.equal(img.headers.get('x-content-type-options'), 'nosniff')
   assert.match(img.headers.get('content-security-policy'), /sandbox/)
   // altered: 403; expired: 401

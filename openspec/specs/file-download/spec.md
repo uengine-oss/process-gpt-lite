@@ -6,9 +6,7 @@
 당시에는 파일을 누르면 앱 안의 편집기나 보기 화면이 바로 열렸다. 그러나 이음오피스 문서 패널, ArtCraft 앱, 그림 · 소리 · 영상 보기 화면에는 파일을 내려받는 단추가 없었다. 공유 폴더 미리보기의 「원본 받기」와 작업실의 「원본」은 새 탭을 여는 링크였다. 팩스(TIFF) 보기 화면의 「내려받기」는 하단에 따로 있었지만, 저장소 주소의 출처가 달라 브라우저가 `download` 속성을 무시했다. 그 결과 파일은 저장소 키 이름(`…/att/<uuid>.tif`)으로 저장되거나 현재 화면에서 열렸다.
 
 이 명세는 파일이 열리는 모든 곳의 헤더에 동일한 모양의 「내려받기」 단추(`src/components/DownloadButton.vue`)를 동일한 위치에 배치하고, 해당 단추로 무엇을 어떤 이름으로 내려받는지 정의한다. 이름과 주소에 관한 판단은 `src/downloadPlan.js`가, 브라우저에서 파일을 내려받는 작업은 `src/download.js`가 담당한다. 데스크톱 앱의 파일 저장 위치는 `desktop/src/downloads.js`가 결정한다.
-
 ## Requirements
-
 ### Requirement: 파일이 열리는 모든 곳의 헤더에 동일한 「내려받기」가 있다
 시스템은 파일이 열리는 모든 곳의 헤더에 동일한 「내려받기」 단추를 표시해야 한다(SHALL). 단추는 아래쪽 화살표 아이콘과 「내려받기」라는 글자로 구성하며, 인접한 단추와 동일한 모양을 사용한다.
 - 대상: 이음오피스 문서 패널(채팅 · 메신저 · 회의 · 단계 산출물 · Drive 산출물 · 메일 첨부 · 패널 앱의 시트), ArtCraft 앱(CADCraft · VectorCraft · PhotoCraft · SoundCraft · FilmCraft), 그림 · 소리 · 영상 · 팩스 보기 화면, 공유 폴더 파일 미리보기, 작업실에서 연 파일, 프로세스 지도에서 연 문서, 회의 무대의 폴더 문서와 편집기가 없는 파일.
@@ -142,6 +140,22 @@
 #### Scenario: 같은 이름이 이미 있을 때
 - **WHEN** 「다운로드」에 「급여대장.xlsx」 · 「급여대장 (1).xlsx」가 있는 상태에서 「급여대장.xlsx」를 내려받는다
 - **THEN** 「급여대장 (2).xlsx」로 저장된다
+
+### Requirement: 서버가 붙이는 Content-Disposition 은 ASCII 이름과 RFC 5987 이름을 함께 싣는다
+이 서버가 파일을 전송할 때(공유 폴더 raw의 `download=1`, 작업본 묶음 zip, 메신저 공유 raw, 메일 첨부의 서명 경로) 붙이는 `Content-Disposition`은 화면에 표시된 이름이 깨지지 않도록 해야 한다(SHALL).
+- 형식: `attachment; filename="<ASCII 대체 이름>"; filename*=UTF-8''<RFC 5987 이스케이프한 이름>`. 그림, 소리, 영상을 바로 표시하거나 재생할 때는 `inline`.
+- `filename*`는 RFC 5987 attr-char에 속하지 않는 글자를 모두 %-이스케이프한다(`encodeURIComponent`가 남기는 `' ( ) *`도 이스케이프). 디코딩하면 원래 이름(NFC)이 된다.
+- ASCII 대체 이름은 `filename*`를 지원하지 않는 오래된 클라이언트를 위한 것이다: ASCII에 속하지 않는 글자는 제거하고(NFKD로 분해해 악센트만 제거한 글자는 남김), 따옴표, 역슬래시, `%`, `;`는 `_`로 바꾼다. 확장자를 제외한 부분에 영문자나 숫자가 하나도 없으면 `download.<확장자>`.
+- 이름에서 경로 부분을 제거하고 제어 문자와 파일 이름에 쓸 수 없는 문자는 `_`로 바꾸며(NFC), 255자가 넘으면 확장자를 유지한 채 줄인다.
+
+#### Scenario: F-KN-05 · KN-U-05 괄호 · 작은따옴표가 든 한글 이름
+- **WHEN** 윤가람이 공유 폴더의 「가나정밀 납품 공문(최종) '24.pdf」를 `download=1`로 받는다
+- **THEN** 응답 헤더는 `attachment; filename="<ASCII>"; filename*=UTF-8''…`이고, `filename*`에는 `( ) '`와 공백이 이스케이프되지 않은 채 남지 않으며, 디코딩하면 「가나정밀 납품 공문(최종) '24.pdf」이다
+- **AND** 브라우저가 해당 헤더에 따라 저장한 파일 이름도 「가나정밀 납품 공문(최종) '24.pdf」이고 바이트는 폴더의 파일과 같다
+
+#### Scenario: KN-U-05 그 자리에서 보이는 그림
+- **WHEN** 메일에 첨부된 그림을 `inline=1`로 연다
+- **THEN** 헤더는 `inline; filename="…"; filename*=UTF-8''…`이다
 
 ## 시험
 단위: `server/test/download.test.js`(FD-U-01~17) · `desktop/test/downloads.test.js`(FD-D-01~04). 화면: `e2e/tests/feature/file-download.spec.js`(F-FD-01~06 · 08~11) · `e2e/tests/feature/mail-attachments.spec.js`(F-FD-07 · 12). 명령과 증거는 `e2e/README.md`에 있다.

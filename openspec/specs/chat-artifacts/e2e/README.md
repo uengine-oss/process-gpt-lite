@@ -220,3 +220,32 @@ cd e2e && npx playwright test --project=feature tests/feature/stack-plan-share-m
 - 프로젝트 안의 주제 화면(/projects/:id/t/:주제) — 같은 계획을 쓰는 것은 AS-U-07 로만 확인.
 - 윈도의 실제 메뉴 키 · Shift+F10. 맥에서 브라우저가 보낼 contextmenu 를 흉내 내어(메뉴 키는 그 파일에, Shift+F10 뒤에는 메뉴 안의 초점에) 확인했고, 윈도에서는 돌리지 않았다.
 - 읽던 계획이 사라지는 경우(파일로 돌아감)와 계획 시트의 되돌리기 중에 방을 옮기는 경우 — 화면에서 만들 길이 없어 코드 검토로만 확인했다.
+
+## 고친 파일과 새 판은 원래 파일 이름으로 (2026-12-08, 변경 `keep-file-name-on-edit`)
+
+```bash
+cd server && node --test test/keepFileName.test.js                                     # KN-U-01~06 (DB · 모델 없음)
+cd server && node --test test/keepFileName.integration.test.js                         # KN-I-01~05 (개발 DB · 저장소, 라우터 · deepagents 대역)
+cd e2e && npx playwright test --project=feature tests/feature/keep-file-name.spec.js    # F-KN-01~05 (RT_OFFICE_HOST_DIR)
+```
+
+`PGPT_ROOT`를 `services/`가 없는 시험 폴더로 설정해, 운영 환경처럼 에이전트의 작업 공간이 이 서버에 없어 첨부를 주소로 전달하는 상황을 강제한다. 맥락 라우터와 deepagents는 대역을 쓴다. 「naive」 대역은 12-08 운영에서 본 동작 그대로 주소 끝의 이름(`<uuid>.pdf`)으로 받아 그 이름으로 수정본을 저장하고, 「follow」 대역은 턴 본문에 안내된 저장 위치에 원래 이름으로 받는다.
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 공문을 첨부해 고쳐 달라고 한다(턴 본문에 이름, 주소, 저장 위치를 짝지어 안내하고 이름 규칙 제공) | F-KN-01 · KN-U-02 · KN-I-02 |
+| 끝의 이름이 원래 이름인 주소, 작업 공간 경로, 지식 문서 | KN-U-02 |
+| ArtCraft 도구에 저장소 주소를 전달한다 | KN-U-01 · KN-U-03 · KN-I-05 |
+| 에이전트가 주소 끝의 이름으로 받아 고친 경우에도 확인(카드와 내려받은 파일의 이름, 바이트) | F-KN-01 · KN-I-01 |
+| 다음 턴에 다시 고친다(같은 이름의 새 카드, `<uuid>_반영.pdf`) | F-KN-02 · KN-I-03 |
+| 안내를 따르는 에이전트 | F-KN-03 · KN-I-02 |
+| 이 대화에 없는 UUID | KN-I-04 · KN-U-04 |
+| 휴대폰 390px 밝은 테마와 밤 테마 | F-KN-04 |
+
+화면 캡처(`results/`): `kn01-1-card-original-name.png`(PC 1280, 결과 카드), `kn01-2-downloaded-original-name.png`(열고 「내려받기」 — 「내려받았어요 · 가나정밀 납품 공문.pdf」), `kn02-1-new-version-same-name.png`(다음 턴에 생성된 같은 이름의 새 카드), `kn04-phone-light-card.png` · `kn04-phone-light-downloaded.png` · `kn04-phone-dark-card.png` · `kn04-phone-dark-downloaded.png`(390px).
+
+수정 전 코드(origin/main 426d0eb1)에서는 KN-I-01 · 02 · 03 · 05와 F-KN-01이 실패한다(카드 `01606b41-….pdf`, 턴 본문에 저장 위치 없음, ArtCraft `…/files/<uuid>.pdf`).
+
+시험하지 않은 사항:
+- 운영의 실제 에이전트(deepagents · 모델)가 저장 위치 안내를 따르는지 — 대역으로만 확인했다. 따르지 않아도 최종 보정 단계에서 카드 이름을 맞춘다(F-KN-01).
+- 에이전트가 이름에서 키 UUID를 완전히 지우고 다른 이름을 붙인 경우 — 보정 대상에 포함하지 않는다(스펙 범위 밖, 에이전트가 정한 이름).
