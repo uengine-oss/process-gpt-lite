@@ -4,7 +4,7 @@
 - 결정 기록: 별도 기록 없음. 오케스트레이터가 맡긴 판단은 아래 결정 1~4다.
 - 스펙: `openspec/specs/chat-artifacts` 「첨부를 주소로 건넬 때 이름 · 주소 · 받을 자리를 짝으로 알린다」 · 「첨부를 고친 결과 · 새 판의 카드는 원래 파일 이름이다」, `openspec/specs/file-download` 「서버가 붙이는 Content-Disposition 은 ASCII 이름과 RFC 5987 이름을 함께 싣는다」
 - 설계 노트: 이 문서(2026-12-08 절)
-- PR: (생성 후 기재)
+- PR: uengine-oss/process-gpt-lite#238
 - 작업 보드: change `keep-file-name-on-edit`
 
 ## Context
