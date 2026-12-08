@@ -6,27 +6,31 @@ import { computed } from 'vue'
 import PersonAvatar from '../PersonAvatar.vue'
 // two of the same name in the list (or among the chips) are told apart by their address (src/sameNames.js)
 import { tagsFor, labelOf } from '../../people.js'
-const props = defineProps({ tm: Object })
+// folder: what the message hands (Composer.vue — a project's folder chip, or the folder of a file of the project chipped: file) — it then
+// hands that folder, it does not go to them as words
+const props = defineProps({ tm: Object, folder: { type: String, default: '' }, file: { type: String, default: '' } })
 const listTags = computed(() => tagsFor((props.tm?.sections?.value || []).flatMap((s) => s.items).filter((it) => it.type !== 'role')))
 const chipTags = computed(() => tagsFor((props.tm?.chips?.value || []).filter((c) => c.type !== 'role').map((c) => ({ id: c.id, name: c.label }))))
 </script>
 
 <template>
   <div class="ct">
-    <div v-if="tm.chips.value.length" class="people">
-      <span class="to">받는 사람</span>
-      <span v-for="(c, i) in tm.chips.value" :key="i + c.label" class="person" :class="c.type" :title="c.type === 'role' ? `${c.role} 담당 ${c.holder || ''}` : ''">
+    <div v-if="tm.chips.value.length" class="people" data-test="composer-people">
+      <span class="to">{{ folder ? '맡을 사람' : '받는 사람' }}</span>
+      <span v-for="(c, i) in tm.chips.value" :key="i + c.label" class="person" :class="c.type" data-test="composer-person" :data-user="c.id || null" :title="c.type === 'role' ? `${c.role} 담당 ${c.holder || ''}` : ''">
         <PersonAvatar :kind="c.type === 'role' ? 'role' : 'person'" :id="c.id" :name="c.label" :size="22" />{{ c.type === 'role' ? c.label : labelOf(chipTags, { id: c.id }, c.label) }}<small v-if="c.type === 'role' && c.holder"> · {{ c.holder }}</small>
         <button class="x" aria-label="빼기" @click="tm.remove(i)">×</button>
       </span>
-      <span class="hint">보내면 에이전트가 아니라 이분께 가요 · 이 대화 요지와 최근 산출물이 함께 가요</span>
+      <span v-if="folder && file" class="hint" data-test="composer-people-hint">보내면 「{{ file }}」가 든 「{{ folder }}/」 폴더를 맡기는 창이 이 사람으로 채워져 열려요</span>
+      <span v-else-if="folder" class="hint" data-test="composer-people-hint">보내면 「{{ folder }}/」를 맡기는 창이 이 사람으로 채워져 열려요</span>
+      <span v-else class="hint">보내면 에이전트가 아니라 이분께 가요 · 이 대화 요지와 최근 산출물이 함께 가요</span>
     </div>
     <Transition name="rise">
       <div v-if="tm.open.value" class="sug glass" role="listbox" :style="{ left: `${tm.x.value}px` }" @mousedown.prevent>
         <template v-for="s in tm.sections.value" :key="s.key">
           <p class="sec" :class="s.key">{{ s.label }}</p>
           <p v-if="s.pending && !s.items.length" class="wait"><span class="shimmer-text">판단 모델이 이 일과 관계된 팀원을 고르는 중…</span></p>
-          <button v-for="it in s.items" :key="s.key + (it.id || it.role)" class="it press" role="option"
+          <button v-for="it in s.items" :key="s.key + (it.id || it.role)" class="it press" role="option" data-test="mention-option" :data-user="it.id || null"
             :class="{ on: tm.flat.value[tm.active.value] === it }" @click="tm.pick(it)" @mouseenter="tm.active.value = tm.flat.value.indexOf(it)">
             <PersonAvatar :kind="it.type === 'role' ? 'role' : 'person'" :id="it.id" :name="it.name" :size="30" />
             <span class="nm">

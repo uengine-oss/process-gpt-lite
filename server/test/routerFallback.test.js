@@ -1,11 +1,13 @@
 // 메인 채팅의 턴은 대화 맥락 라우터를 거친다. 라우터가 없거나(연결 거절) 답을 시작하기 전에 실패하면(5xx)
 // 그 턴은 에이전트로 바로 간다 — 라우터 때문에 채팅이 멈추지 않는다. 에이전트가 거절한 것(4xx)은 다시 보내지 않는다.
 // (lib/agent.js openTurn; 모델 · DB 없이)
+// 2026-12-07: 그렇게 바로 간 턴의 대화는 라우터의 후보 목록(context_threads)에 남지 않아, 같은 요청을 다시 보내자 「↳ 새 주제」로 갈라졌다 —
+// 바로 간 턴의 대화도 라우터가 하듯 남긴다(제목은 그대로, 최근 요청 · 답만) (straightConv · contextUpsert)
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
 process.env.PRO_CONTEXT_ROUTER_URL = 'http://router.test'
-const { openTurn } = await import('../lib/agent.js')
+const { openTurn, straightConv, contextUpsert } = await import('../lib/agent.js')
 
 const ok = (body = 'data: {}\n\n') => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
 const status = (n, body = '') => new Response(body, { status: n })
@@ -71,4 +73,24 @@ test('라우터도 에이전트도 연결되지 않으면 에이전트의 연결
   const a = agents({ router: async () => { throw refused() }, direct: async () => { throw refused() } })
   await assert.rejects(openTurn({ routed: true, request: a.request, waits: [0] }), /fetch failed/)
   assert.deepEqual(a.calls, ['router', 'direct', 'direct'])
+})
+
+test('RF-U-08 라우터가 답하지 못해 바로 간 턴의 대화는 라우터가 하듯 남긴다 — 라우터가 받은 턴 · 후속 대화 · 백그라운드는 아니다', () => {
+  const base = { askedRouter: true, routedNow: false, conv: null, sentConv: 'conv-main', kind: 'chat' }
+  assert.equal(straightConv(base), 'conv-main', '에이전트로 보낸 대화')
+  assert.equal(straightConv({ ...base, conv: 'conv-from-agent' }), 'conv-from-agent', '에이전트가 알려 준 대화가 먼저')
+  assert.equal(straightConv({ ...base, routedNow: true }), null, '라우터가 받은 턴은 라우터가 남긴다')
+  assert.equal(straightConv({ ...base, askedRouter: false }), null, '처음부터 라우팅하지 않는 턴(고정 · 프로젝트)')
+  assert.equal(straightConv({ ...base, background: true }), null)
+  assert.equal(straightConv({ ...base, kind: 'project' }), null)
+  assert.equal(straightConv({ ...base, sentConv: null }), null)
+  assert.equal(straightConv({ ...base, conv: 'none:turn-1' }), null)
+  assert.equal(straightConv({ ...base, follow: (c) => c === 'conv-main' }), null, '메일 후속 대화는 그쪽이 남긴다')
+})
+
+test('RF-U-09 바로 간 턴의 줄은 제목을 덮지 않는다 — 라우터가 받은 턴은 예전 그대로', () => {
+  assert.match(contextUpsert(), /do update set title=excluded\.title, summary=excluded\.summary/)
+  const keep = contextUpsert({ keepTitle: true })
+  assert.doesNotMatch(keep, /title=excluded/)
+  assert.match(keep, /do update set summary=excluded\.summary, updated_at=now\(\)/)
 })

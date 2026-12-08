@@ -13,7 +13,9 @@ import { narrow, coarse, keyboardUp } from '../viewport.js'
 import { createDictation, MESSAGES } from '../useDictation.js'
 import { dictationRecognition } from '../dictationRecognition.js'
 // a file of the app dragged onto the composer (src/fileDrag.js): a chip, and the turn reads that file (server lib/fileRefs.js turnRefs)
-import { dragKind, itemsOf, zoneWords, dragging as draggedItems } from '../fileDrag.js'
+import { dragKind, itemsOf, zoneWords, dragging as draggedItems, folderDrag, folderOf, personDrag, personOf, cardItem } from '../fileDrag.js'
+// a project's folder dropped here: a folder chip — with a person @, 「이 폴더 맡기기」 for them (src/folderView.js folderSend)
+import { folderSend, fileFolder, handBlock } from '../folderView.js'
 import { kindOf, kindLabel } from '../artifacts.js'
 // words another app shared, put here and then taken to another place (「다른 곳에」 — components/ShareArrival.vue)
 import { inbox } from '../shareInbox.js'
@@ -80,7 +82,40 @@ const folded = computed(() => focused.value && coarse.value && keyboardUp.value)
 
 const ph = computed(() => (dict.on ? '듣는 중… 말하면 여기에 적혀요' : app.panelMode ? suggestions[si.value].t : props.placeholder))
 // something to send: the send button (beside the mic, never in its place — see the template)
-const sendable = computed(() => !!(text.value || app.panelMode || app.attachments.length || app.fileRefs.length))
+const sendable = computed(() => !!(text.value || app.panelMode || app.attachments.length || app.fileRefs.length || folderChips.value.length))
+// the folder chip of this room's project (a chip left from another room is not this message's — it goes when the room changes)
+const folderChips = computed(() => (props.overlay ? [] : app.folderRefs.filter((r) => r.thread === app.activeId)))
+watch(() => app.activeId, () => { if (app.folderRefs.some((r) => r.thread !== app.activeId)) app.folderRefs = app.folderRefs.filter((r) => r.thread === app.activeId) })
+// What the message would hand (spec chat-artifacts 「폴더를 끌어다 멘션해서 맡긴다」 · 「사람을 끌어다 놓아 폴더와 함께 맡긴다」): the folder chip's
+// folder; else — someone chipped (by "@", or dragged in from 「사람」) with files of this project chipped — the folder the first of them is in
+// (src/folderView.js fileFolder: a file at the top has none, and the message goes to them as before). block: why this person cannot hand
+// it, from the room's list (src/folderView.js handBlock — the server decides again): a folder chip then stays and says so; a file's folder
+// is then not handed (the message goes to them as before).
+const someone = computed(() => tm.chips.value.find((c) => c.type === 'user') || null)
+const handFolder = computed(() => {
+  if (props.overlay) return null
+  const f = folderChips.value[0]
+  if (f) return { thread: f.thread, path: f.path, name: f.name, file: '', block: handBlock(app.handoverCan, app.handoverList, f.path) }
+  if (!someone.value || !app.handoverCan) return null
+  const ff = fileFolder(app.artifacts?.items || [], app.fileRefs.filter((r) => r.item?.src === 'card' && !r.error && !r.wait).map((r) => r.item.id))
+  if (!ff || handBlock(app.handoverCan, app.handoverList, ff.path)) return null
+  return { thread: app.activeId, path: ff.path, name: ff.path.split('/').pop(), file: ff.file, block: null }
+})
+const BLOCKED = { owner_or_holder: '프로젝트 주인이나 이 폴더를 맡은 사람만 맡길 수 있어요', taken: '이미 다른 사람이 맡고 있어요' }
+// what the folder chip says: who it will be handed to (the first person chipped), else how to hand it — or why it cannot be
+const folderHint = computed(() => {
+  if (handFolder.value?.block) return tm.chips.value.length ? BLOCKED[handFolder.value.block] : '보내면 AI에게 이 폴더의 파일로 물어요'
+  const p = someone.value
+  return p ? `보내면 ${p.label}님에게 맡겨요` : tm.chips.value.length ? '보내면 맡길 사람을 골라요' : '@로 사람을 고르면 맡겨요'
+})
+// 「언급하기」 on a person of 「사람」 (ProjectMembers.vue — a phone's long press): their @ chip here, as a drop of the row does on a computer
+watch(() => app.mentionPerson, (p) => {
+  if (!p || props.overlay) return
+  app.mentionPerson = null
+  if (p.thread && p.thread !== app.activeId) return
+  tm.addUser(p)
+  nextTick(() => { if (!coarse.value) ta.value?.focus() })
+})
 // who answers (ComposerAgent): the main chat, one of its conversations, a project — not 새 프로젝트 (no room yet), an instance's page or a
 // panel being made; the chat's key is what the choice is kept under (src/chatAgent.js)
 const agentKey = computed(() => {
@@ -167,7 +202,7 @@ function picked(e) { if (e.target.files.length) app.addAttachments(e.target.file
 const pglArmed = ref(false)   // a file of the app is being dragged somewhere on the page
 const pglOver = ref(false)    // …over this composer
 let pglDepth = 0
-const isPgl = (e) => dragKind(e.dataTransfer?.types) === 'pgl'
+const isPgl = (e) => dragKind(e.dataTransfer?.types) === 'pgl' || folderDrag(e.dataTransfer?.types) || personDrag(e.dataTransfer?.types)
 // (what the drop will be about: 「AI에게 이 파일로 묻기」, or 「… 이 메일로 묻기」 for a mail — src/fileDrag.js)
 const pglWords = ref(zoneWords('chat'))
 const arm = (e) => { if (!props.overlay && isPgl(e)) { pglWords.value = zoneWords('chat', draggedItems()); pglArmed.value = true } }
@@ -179,6 +214,22 @@ async function pglDrop(e) {
   if (props.overlay || !isPgl(e)) return
   e.preventDefault(); e.stopPropagation()
   disarm()
+  // a project's folder: its chip (this room's project only — the folder view on screen is this room's)
+  const f = folderOf(e)
+  if (f) {
+    if (f.thread === app.activeId) app.addFolderRef(f)
+    else app.notice = { text: '그 프로젝트 방의 입력창에 놓아 주세요' }
+    ta.value?.focus()
+    return
+  }
+  // a person of the project (「사람」's row): their @ chip — the same as picking them after "@"
+  const who = personOf(e)
+  if (who) {
+    if (!who.thread || who.thread === app.activeId) tm.addUser(who)
+    else app.notice = { text: '그 프로젝트 방의 입력창에 놓아 주세요' }
+    ta.value?.focus()
+    return
+  }
   await app.addFileRefs(itemsOf(e))
   ta.value?.focus()
 }
@@ -209,13 +260,54 @@ watch(() => `${lines.value.filter((u) => u.state === 'failed').map((u) => u.id).
   intoBox(u.id)
 }, { immediate: true })
 const clipText = clip
+// a folder chip's files as the AI is asked with them (src/folderView.js folderSend · filesUnder — nobody chipped)
+const filesOfFolder = (f) => folderSend({ folder: f, chips: [], items: app.artifacts?.items || [] })?.ask || []
 
 async function submit() {
   backNote.value = ''
   const v = text.value.trim() || (app.panelMode ? suggestions[si.value].t : '')
-  if (!v && !app.attachments.length && !app.fileRefs.some((r) => !r.error)) return
+  const fchip = folderChips.value[0]
+  if (!v && !app.attachments.length && !app.fileRefs.some((r) => !r.error) && !fchip) return
   // sending ends dictation first: nothing heard afterwards comes back into the emptied box
   dictation?.cancel()
+  // a folder chip (spec chat-artifacts 「폴더를 끌어다 멘션해서 맡긴다」), or someone chipped with a file of this project (「사람을 끌어다 놓아 폴더와
+  // 함께 맡긴다」 — its folder): with someone chipped by @, 「이 폴더 맡기기」 opens filled in — the person, the words as what is asked — and nothing
+  // is sent until its 맡기기 is pressed; the words, the @ chips and the folder (or file) chips stay until then (closed: all still here). A folder
+  // this person cannot hand stays, and says why. With nobody chipped the AI is asked with the folder's files, as file chips.
+  const hand = handFolder.value
+  if (hand?.block && tm.chips.value.length) { app.notice = { text: `「${hand.name}/」는 ${BLOCKED[hand.block]}` }; return }
+  if (hand && (fchip || someone.value)) {
+    const r = folderSend({ folder: { thread: hand.thread, path: hand.path }, chips: tm.chips.value, text: v, items: app.artifacts?.items || [] })
+    if (r?.handover) {
+      const files = fchip ? [] : app.fileRefs.map((x) => x.key)
+      app.handoverSheet = { ...r.handover, toName: someone.value?.label || '', file: hand.file,
+        sent: () => { if (fchip) app.removeFolderRef(fchip.key); for (const k of files) app.removeFileRef(k); tm.chips.value = []; if (text.value.trim() === v) text.value = '' } }
+      return
+    }
+  }
+  if (fchip) {
+    // (asking the AI with the folder's files: the words leave the box at once — a second Enter while the files are checked sends nothing
+    // twice — and come back with the folder chip when none of its files can be used)
+    const items = filesOfFolder(fchip)
+    if (!items.length && !v) return
+    ime.sent(v); text.value = ''
+    app.removeFolderRef(fchip.key)
+    const before = new Set(app.fileRefs.map((x) => x.key))
+    if (items.length) await app.addFileRefs(items.map(cardItem))
+    const added = app.fileRefs.filter((x) => !before.has(x.key))
+    if (items.length && !added.some((x) => !x.error)) {
+      for (const x of added) app.removeFileRef(x.key)
+      app.addFolderRef({ thread: fchip.thread, path: fchip.path, name: fchip.name })
+      if (!text.value.trim()) text.value = v
+      app.notice = { text: added.find((x) => x.error)?.error || `「${fchip.name}/」의 파일을 읽지 못했어요` }
+      return
+    }
+    const refs = await app.takeFileRefs()
+    if (!v && !refs.length) return
+    app.nextAgent = agentKey.value ? { key: agentKey.value, agent: agentFor(agentKey.value) } : null
+    emit('send', v, refs.length ? { refs } : undefined)
+    return
+  }
   if (tm.chips.value.length) { if (v) { ime.sent(v); tm.send(v).then((ok) => { if (!ok) text.value = v }) } text.value = v ? '' : text.value; return }
   ime.sent(v)
   text.value = ''
@@ -278,7 +370,7 @@ defineExpose({ focus: () => ta.value?.focus() })
       <Icon name="alert" :size="14" /><span>{{ backNote }}</span>
       <span class="acts"><button class="press" data-test="send-back-close" @click="backNote = ''">닫기</button></span>
     </p>
-    <ComposerTeam v-if="!overlay" :tm="tm" />
+    <ComposerTeam v-if="!overlay" :tm="tm" :folder="handFolder && !handFolder.block ? handFolder.name : ''" :file="handFolder?.file || ''" />
     <div v-if="app.mentions.length || app.docSelChip" class="mentions">
       <!-- what is selected in the open document right now (src/docSelection.js): it goes with the next message -->
       <span v-if="app.docSelChip" class="mention sel" data-test="doc-selection-chip" :data-kind="app.docSelChip.where" :title="`${app.docSelChip.file} · ${app.docSelChip.text}`">
@@ -298,7 +390,13 @@ defineExpose({ focus: () => ta.value?.focus() })
       </span>
     </div>
     <!-- files dragged in: what the next message is about (refused ones say why) -->
-    <div v-if="!overlay && app.fileRefs.length" class="frefs">
+    <div v-if="!overlay && (app.fileRefs.length || folderChips.length)" class="frefs">
+      <!-- a project's folder dragged in (src/fileDrag.js pfolder): with a person @ the message hands it to them (HandoverSheet.vue) -->
+      <span v-for="r in folderChips" :key="r.key" class="fref glass-thin dir" data-test="chat-ref-chip" data-kind="folder" :data-file="r.path" data-state="ready" :title="`${r.path}/`">
+        <span class="fx dir"><Icon name="folder" :size="14" /></span><b data-no-i18n>{{ r.name }}/</b>
+        <small data-test="chat-folder-hint" :data-block="handFolder?.block || null">{{ folderHint }}</small>
+        <button class="x" aria-label="빼기" data-test="chat-folder-remove" @click="app.removeFolderRef(r.key)">×</button>
+      </span>
       <span v-for="r in app.fileRefs" :key="r.key" class="fref glass-thin" :class="{ error: !!r.error, wait: r.wait, mail: r.as === 'mail', matt: r.as === 'mailatt' }" data-test="chat-ref-chip" :data-file="r.name"
         :data-kind="r.as === 'mail' ? 'mail' : r.as === 'mailatt' ? 'mailatt' : 'file'" :data-state="r.error ? 'error' : r.wait ? 'wait' : 'ready'"
         :title="r.error || (r.as === 'mail' ? `${r.from} · ${r.name}` : r.as === 'mailatt' ? `메일 첨부 · ${r.subject || ''}` : '')">
@@ -427,6 +525,8 @@ textarea::placeholder { color: var(--text-secondary); transition: opacity .3s; }
 .fref small { color: var(--text-secondary); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fref.wait { opacity: .7; }
 .fref .fx.mail { background: #7a5af5; }
+.fref .fx.dir { background: #2f7fd8; }
+.fref.dir small { max-width: 220px; }
 /* a mail's attachment: the mail's colour on its edge */
 .fref.matt { box-shadow: inset 0 0 0 1px rgba(122, 90, 245, .45); }
 .fref.error { border-color: rgba(198, 40, 40, .5); } .fref.error small { color: #c62828; max-width: 260px; }

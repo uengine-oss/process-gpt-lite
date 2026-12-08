@@ -48,7 +48,8 @@ import { activateOffice } from '../mcp/office.js'
 import { liveOpen, liveHint, openDocOf, openForTurn, liveEditable, sameDocName } from './craftLive.js'
 import { capture, reviewTurn } from './review.js'
 import { editsSince, editVerdict, notAppliedAnswer } from './officeEdits.js'
-import { attachmentHint, speechHint, speechFiles, indexForRoom, chatFiles } from './attachments.js'
+import { attachmentHint, speechHint, speechFiles, indexForRoom, chatFiles, inputImages } from './attachments.js'
+import { roomHasOfficeDoc } from './officeOpen.js'
 import { toolState } from './agentTools.js'
 import { mainLangOf } from './mainLang.js'
 import { objectOfUrl } from './privateStore.js'
@@ -718,6 +719,9 @@ export function storageNamer(files = []) {
 // handback: a browser task the agent asked for ended after the agent's turn (lib/agentBrowser.js) — composed, its conversation is the one
 // that agent turn was in (known here, not from the page)
 // applying: the principle chip whose 「지금 반영하기」 started this turn (POST /api/threads/:id/note/apply) — its chip is not offered again
+// the open document as the front plan reads it (lib/turnPlan.js openOf): an ArtCraft app is edited where it is open, an office document when
+// its editor has the tools (lib/craftLive.js liveEditable)
+const planOpen = (o) => TP.openOf(o, !!o && (o.app !== 'ieumoffice' || liveEditable(o)))
 async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null }) {
   const userId = user.id
   // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
@@ -796,15 +800,17 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   if (store) { store.userMsgId = said.id; store.fresh = !!fresh; store.said = text; store.typed = again ? String(text || '').trim() : typed; store.habitId = habitId || null; store.project = project; store.composed = !!composed; store.applying = applying || null
     // (what may make it an answer to the agent's question — lib/hitlResume.js eligible: a message run again, or one with dragged files, is not)
     store.again = !!again; store.refs = pointed?.shown?.length || 0; store.pageCtx = fromPage }
-  // the plan card (lib/turnPlan.js): turn.start now, what was understood and the steps within a few seconds, beside this path
-  TP.begin({ turn: store?.turn, userId, threadId, msgId: said.id, text, files: [...files, ...(pointed?.shown || [])] })
-  // 작업 폴더 · 버전(lib/workFolder.js): read from here, beside the plan, the router and the turn's preparation — delegate tells it where the
-  // turn works and takes the note with the plan block (a turn that never reaches the agent leaves it)
-  if (store?.turn) store.folderRead = WF.startNote({ threadId, request: text, plan: WF.planOf(TP.viewOf(store.turn)), signal: store.turn.abort.signal })
   // the document open in the page's editor (src/stores/app.js send): this turn's delegate treats it
   // as the open document even when the live link (lib/craftLive.js) is down
   const doc = openDocOf(openDoc)
   if (store && doc) store.openDoc = doc
+  // the plan card (lib/turnPlan.js): turn.start now, what was understood and the steps within a few seconds, beside this path
+  // (with the document open beside the chat — 2026-12-07 the plan never knew a PDF was open, planned to check the editor's PDF features
+  // and the agent, told to follow it, went to a browser)
+  TP.begin({ turn: store?.turn, userId, threadId, msgId: said.id, text, files: [...files, ...(pointed?.shown || [])], open: planOpen(openForTurn(doc, liveOpen(userId))) })
+  // 작업 폴더 · 버전(lib/workFolder.js): read from here, beside the plan, the router and the turn's preparation — delegate tells it where the
+  // turn works and takes the note with the plan block (a turn that never reaches the agent leaves it)
+  if (store?.turn) store.folderRead = WF.startNote({ threadId, request: text, plan: WF.planOf(TP.viewOf(store.turn)), signal: store.turn.abort.signal })
   // a handback goes to the agent's own conversation and nowhere else: no habit, room judge, browser task or router reads it (it is not the
   // person's words, and a router that picked a browser task for it could hand back again)
   // (nor the same-request check: two handbacks of tasks with the same name are not one request asked twice)
@@ -1820,7 +1826,7 @@ const PHASES = [
   [/hwpx|docx|pptx|xlsx|office|document|render_hwp/i, '문서 만드는 중'], [/panel/i, '패널 만드는 중'],
   [/^send_mail_as_me$/, '보낼 메일 준비하는 중'], [/gmail|mail/i, '메일 확인하는 중'], [/calendar/i, '일정 확인하는 중'], [/youtube/i, '영상 정보 찾는 중'],
   [/slack|notion|github|drive/i, '연결된 서비스 확인하는 중'], [/^browser_task/, '브라우저에서 하는 중'], [/search|web|fetch|browse|tavily/i, '찾아보는 중'],
-  [/^(ls|glob|grep|read_file|read)$/i, '파일 살펴보는 중'], [/^(write_file|edit_file|write|edit)$/i, '파일 쓰는 중'],
+  [/^(ls|glob|grep|read_file|read|chat_file_read)$/i, '파일 살펴보는 중'], [/^(write_file|edit_file|write|edit)$/i, '파일 쓰는 중'],
   [/execute|shell|bash|python|run_code/i, '실행하는 중'], [/^task$|subagent/i, '나눠서 일하는 중'], [/todo/i, '할 일 정리하는 중'],
   [/process|bpmn|instance|workitem/i, '프로세스 확인하는 중'], [/skill/i, '스킬 쓰는 중'],
   // (the agent's own judgment that the person meant a principle — lib/projectPrinciple.js, 2026-12-06)
@@ -1886,19 +1892,35 @@ async function routeFirst({ user, thread, text, ahead = [], known = [] }) {
 // (a conversation started outside the composer — a mail's follow-up action, lib/mailFollow.js — is filed the same way: it is listed in
 // the chat's 대화 and the router can route later messages into it)
 export const fileConversation = (user, { conversationId, title, kind = 'conversation' }, text, answer = '') => touchContext(user, { conversation_id: conversationId, context: { title, kind } }, text, answer)
-async function touchContext(user, routing, text, answer) {
+// keepTitle: a row that is there keeps its title — only what was last asked and answered changes (a turn the router could not take:
+// straightConv below)
+export const contextUpsert = ({ keepTitle = false } = {}) => `insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at)
+           select $1,$2,$3,$4,$5,$6,$7,1,now()
+            where not exists (select 1 from context_threads where tenant_id=$1 and user_id like $8 and conversation_id=$3)
+           on conflict (tenant_id,user_id,conversation_id) do update set ${keepTitle ? '' : 'title=excluded.title, '}summary=excluded.summary, updated_at=now()`
+async function touchContext(user, routing, text, answer, { keepTitle = false } = {}) {
   const prev = routing.context || {}
   // (a mail follow-up's conversation keeps no answer in its row — lib/mailFollow.js)
   if (FC.followKeyOf(routing.conversation_id)) answer = ''
   const title = prev.title || text.trim().split('\n')[0].slice(0, 60)
   // (not for a conversation that has since moved into one of this person's projects — lib/conversationMove.js: its row lives under the
   // project's key now, and a row here would list it in the chat again — PR #125 review 1)
-  await q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns,updated_at)
-           select $1,$2,$3,$4,$5,$6,$7,1,now()
-            where not exists (select 1 from context_threads where tenant_id=$1 and user_id like $8 and conversation_id=$3)
-           on conflict (tenant_id,user_id,conversation_id) do update set title=excluded.title, summary=excluded.summary, updated_at=now()`,
+  await q(contextUpsert({ keepTitle }),
   [config.tenantId, user.id, routing.conversation_id, title.slice(0, 120), L(`최근 요청: ${text.trim().slice(0, 200)}\n최근 답: ${String(answer || '').trim().slice(0, 300)}`, `Latest request: ${text.trim().slice(0, 200)}\nLatest answer: ${String(answer || '').trim().slice(0, 300)}`).slice(0, 600), String(prev.gist || '').slice(0, 200), prev.kind || 'conversation', PT.scopePattern(user.id)])
     .catch((e) => console.warn('[delegate] context', e.message))
+}
+
+// A main-chat turn that was to go through the router but went straight to the agent because the router gave no answer (openTurn — its
+// decision model failing, 2026-12-07: the Claude credit ran out and every decision failed): the conversation it went to, to be filed as the
+// router files those it routes. Else the next message — a retry of that very request above all — has neither that conversation's latest
+// request nor its files among the router's candidates, and is split off as a new topic (2026-12-07: 「↳ 새 주제 · logprob 0.89」).
+// Not a turn the router answered, a follow-up's conversation (lib/mailFollow.js files its own), a background run, nor one with no
+// conversation. → the conversation id, or null
+export function straightConv({ askedRouter, routedNow, conv, sentConv = null, kind, background = false, follow = () => false }) {
+  if (!askedRouter || routedNow || background || kind !== 'chat') return null
+  const c = conv || sentConv
+  if (!c || String(c).startsWith('none:') || follow(c)) return null
+  return String(c)
 }
 
 // After a turn's answer is out: how each step of its plan went and whether the work went off on the way (lib/planGuard.js final). The saved
@@ -2286,8 +2308,14 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // and a phone is edited where it was asked — else what the person has open right now, the newest live link)
   const live = !silent && !divider && !background && !narrow ? openForTurn(adopted ? store.openDoc : null, liveOpen(user.id)) : null
   if (live?.fromPage) console.log(`[delegate] open document from the page: '${live.file}' (${live.editor || '?'}) user=${user.id.slice(0, 8)} — no live link of it here`)
+  // (which card the open document was opened from — the version on the person's screen: office_open takes it when the conversation has
+  // several files of that name, the person's and the AI's new versions — lib/officeOpen.js findRoomFile; 2026-12-08)
+  turn.openDoc = live?.app === 'ieumoffice' && live.msgId ? { file: String(live.file || ''), msgId: live.msgId } : null
   activateCraft(user.id, narrow ? [] : [...craftAppsFor(text), ...(live ? [live.app] : [])])
   if (live?.app === 'ieumoffice') activateOffice(user.id)
+  // (a room with a document of an office format — a card, or one attached now: the office tools from the start, so the agent that opens it
+  // with office_open edits it in this turn — lib/officeOpen.js; a turn keeps the tools it started with)
+  else if (!silent && !divider && !narrow && !background && await roomHasOfficeDoc(threadId, uploads).catch(() => false)) activateOffice(user.id)
   // a stalled agent (no byte for STREAM_IDLE_MS) is cut off, so the chat never sits on "생각하는 중" for good
   const idle = new AbortController()
   let idleTimer = setTimeout(() => idle.abort(), STREAM_IDLE_MS)
@@ -2491,6 +2519,11 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // so instead of naming a tool the agent does not have; not known (no answer in time, the list unreadable): the tool if the agent has it
   // (lib/attachments.js speechHint)
   const speechState = speechFiles(uploads).length ? await toolState('models', config.tenantId) : 'wired'
+  // where the person's attachments are for the agent (lib/provenance.js workspaceHint): in its workspace only when that is on this server's
+  // disk (lib/attachments.js saveAttachment — local · Docker); on the agent's own pods the room's files are read with chat_file_read (the
+  // folders tool server — named only when it reaches this company's agent, or when that cannot be told in time)
+  const uploadsHere = !!(await workspaceHostPath('/workspace').catch(() => null))
+  const readTool = (await toolState('folders', config.tenantId)) !== 'not_wired'
   // A mail follow-up's conversation (lib/mailFollow.js convTools — its agent history holds a received mail): every turn sent there gets that
   // action's lists besides its own — a later message, an answer that resumes a question asked there. Lists that cannot be settled, or that
   // are longer than the agent reads: the turn is not sent. (A turn through the router's own stream knows its conversation only as the answer
@@ -2516,7 +2549,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     await setThreadStatus(user.id, threadId, idleStatus())
     return addMessage(user.id, threadId, 'agent', 'text', { text: FOLLOW_OVER_TEXT(), failed: true, silent, ...convTag() })
   }
-  // the request, through the context router (viaRouter) or straight to the agent
+  // the request, through the context router (viaRouter) or straight to the agent (sentConv: the conversation a straight one went to)
+  let sentConv = null
   const request = async (viaRouter) => {
     // attachments are indexed for the conversation they go to (lib/attachments.js), so a new
     // conversation gets its id here — the SDK keeps a conversation_id it is given. The router's
@@ -2525,6 +2559,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // (a scheduled run too: deepagents keeps the history of a chat sent without one under one shared key,
     // so every such first turn would carry all the earlier ones — 270k tokens and other people's runs)
     if (!conv && !viaRouter && (uploads.length || divider)) conv = crypto.randomUUID().replace(/-/g, '')
+    if (!viaRouter) sentConv = conv
     const sent = conv && !viaRouter ? await indexForRoom(uploads, conv) : uploads
     // the answer to the agent's question resumes its run (lib/hitlResume.js): run_state and the person's own words, to the conversation that
     // asked — only when this request goes there
@@ -2539,7 +2574,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         // English mode: the language instruction goes last, after what the person said and the hints
         // (no connector or market hints for a narrowed turn, nor for one given its own tools: those read the request's words and name tools
         // the turn may not have)
-        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+        message: (refer?.context ? `${refer.context}\n\n[지금 메시지]\n` : '') + text + (narrow || sendHide ? '' : connectorHint(text) + marketHint(text)) + officeHint(text, hwpxTemplateUrl || config.hwpxTemplateUrl) + liveHint(live) + attachmentHint(sent) + speechHint(sent, { state: speechState }) + workspaceHint(user, turn.conv, { uploadsHere, readTool }) + (projectPlan ? `\n\n${projectPlan}` : '') + taskFacts + outputFacts + planText + folderNote + notesNote + langInstruction({ said: asked }) + inputImages(sent), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
         files: chatFiles(sent),
         user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token,
         conversation_id: conv, stream: true,
@@ -2554,6 +2589,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     })
   }
   // (the router has read its rows once it answers, or the turn went straight to the agent: the lease goes back either way)
+  const askedRouter = routed
   const opened = await FC.throughRouter(lease, () => openTurn({ routed, request, stopped: () => idle.signal.aborted || turn.abort.signal.aborted }))
   routed = opened.routed
   const res = opened.res
@@ -2882,7 +2918,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   if (!body && !files.length && !workDir) body = emptyText()
   // conv: 이 턴이 실제로 간 맥락(라우터가 「그대로」라고 한 턴은 context 에 맥락 id 가 없다) — 맥락의 턴을 찾는 표지(lib/context/items.js)
   // (a scheduled run: the task's listed conversation, not the agent's history of the moment — pin.agent)
-  const convNow = pin?.agent ? pin.conversationId : turn.conv || routing?.conversation_id || null
+  // (a turn the router could not take went straight to the conversation its request named — sentConv — when the agent's stream named none)
+  const convNow = pin?.agent ? pin.conversationId : turn.conv || routing?.conversation_id || sentConv || null
   const work = trail.list()
   // openDoc: the document this turn edited — the conversation worked on it (lib/routeContexts.js); only when an edit of it went through
   // (review 11-25 #4), with the page's card and address of it when the page sent them
@@ -2921,6 +2958,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // is filed by lib/mailFollow.js runFollow; an instance's is not listed in the main chat)
   else if (!routing && !background && thread?.kind === 'chat' && FC.followKeyOf(turn.conv || toConv)) {
     MFol.touchFollowConv(user, turn.conv || toConv).catch((e) => console.warn('[mail follow] touch', e.message))
+  } else {
+    // (a turn the router could not take: its conversation's row says what was asked there, keeping its title — straightConv)
+    const straight = !routing && straightConv({ askedRouter, routedNow: routed, conv: convNow, kind: thread?.kind, background, follow: (c) => !!FC.followKeyOf(c) })
+    if (straight) touchContext(user, { conversation_id: straight, context: {} }, text, body, { keepTitle: true })
   }
   if (asks && msg) ASK.ask(user.id, { via: 'chat', threadId, cardId: msg.id, kind: 'question', text: asks.question }).catch((e) => console.warn('[ask] notice', e.message))
   if (convNow && userMsgId) await q(`update pro_messages set content = content || jsonb_build_object('conv', $2::text) where id=$1`, [userMsgId, convNow]).catch(() => {})
@@ -2951,6 +2992,15 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // it (2026-12-05: the open editor stayed on the first version while the agent's copy came as a new card) — the editor holds the edit
   if (editedDoc && live?.app === 'ieumoffice') {
     for (const f of [...files]) if (sameDocName(f.name || f.path, live.file)) { console.log(`[delegate] not attached (the open document — edited in its editor): ${logPath(f.path || f.name, handedOver)}`); files.splice(files.indexOf(f), 1) }
+  }
+  // a handed folder's sub-room (openspec/changes/project-folder-view-handover): what was written outside that folder is not taken into its
+  // working copy (folders/threadFolders.js finishProjectWork — its chip names them), so it has no card either
+  const scope = projectWork?.fork?.scope
+  if (scope) {
+    for (const f of [...files]) {
+      const at = TF.projectFileOf(projectWork, f.path)?.path
+      if (at && at !== scope && !at.startsWith(`${scope}/`)) { console.log(`[delegate] not attached (outside the handed folder): ${logPath(f.path, handedOver)}`); files.splice(files.indexOf(f), 1) }
+    }
   }
   // a result named after a storage key of this conversation's files — the agent saved an attachment it got by address under the address's
   // last part and made its edit from there (2026-12-08: 「1896fd42-….pdf」 for a person's 공문) — is carded under the name of that file

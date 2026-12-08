@@ -1,0 +1,13 @@
+{
+  "prod_sql": [
+    {
+      "file": "server/sql/079_project_handovers.sql",
+      "verify": "server/sql/verify/079_project_handovers.sql"
+    }
+  ],
+  "homepage": [
+    {
+      "branch": "feat/project-folder-view-handover"
+    }
+  ]
+}

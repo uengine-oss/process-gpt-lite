@@ -4537,7 +4537,48 @@
   "마일스톤에서 뺐어요": "Removed from the milestones",
   "이 프로젝트의 마일스톤": "This project's milestones",
   "대화와 메일에서 날짜를 찾고 있어요…": "Looking for dates in the conversation and mail…",
-  "대화나 메일에 날짜가 나오면 여기에 모여요.": "Dates named in the conversation or mail gather here."
+  "대화나 메일에 날짜가 나오면 여기에 모여요.": "Dates named in the conversation or mail gather here.",
+  "최근 순으로 보기": "Show newest first",
+  "폴더로 보기": "Show as folders",
+  "최근 순": "Newest",
+  "폴더 메뉴": "Folder menu",
+  "이 폴더의 파일을 봐요": "See this folder's files",
+  "이 폴더 맡기기": "Hand this folder over",
+  "참여자를 골라 이 폴더를 맡겨요 · 받은 사람은 하위 방에서 이 폴더만 고쳐요": "Pick a member to hand this folder to · they change only this folder, in a sub-room",
+  "맡은 사람": "Holder",
+  "받기": "Take",
+  "이 폴더를 맡은 하위 방이 열려요": "A sub-room for this folder opens",
+  "거두는 중…": "Taking back…",
+  "맡기기 거두기": "Take back the handover",
+  "아직 받기 전이에요 · 다시 아무도 맡지 않은 폴더가 돼요": "Not taken yet · the folder goes back to no one",
+  "하위 방 열기": "Open the sub-room",
+  "이 폴더를 맡은 작업본의 방이에요": "The room of this folder's working copy",
+  "폴더 경로": "Folder path",
+  "맡은 폴더 밖에 되돌릴 변경이 없어요": "Nothing outside the handed folder to put back",
+  "맡은 폴더": "Handed folder",
+  "작업본을 만든 사람이 되돌리면 병합할 수 있어요": "it can be merged once its maker puts them back",
+  "범위 밖 변경 되돌리기": "Put back changes outside the folder",
+  "맡기지 못했어요. 다시 눌러 주세요.": "Couldn't hand it over. Press again.",
+  "받은 사람에게 하위 방이 열려요 · 그 방의 AI는 프로젝트 전체를 참고로 읽고 이 폴더만 고쳐요.": "A sub-room opens for the person you pick · its AI reads the whole project for reference and changes only this folder.",
+  "돌려받을 때 이 폴더 밖이 바뀌어 있으면 병합되지 않아요.": "If anything outside this folder changed when it comes back, it isn't merged.",
+  "참여자를 불러오는 중…": "Loading members…",
+  "맡길 사람이 없어요. 먼저 이 프로젝트에 사람을 초대해 주세요.": "No one to hand it to. Invite people to this project first.",
+  "부탁 한 줄": "One line to ask",
+  "예: 이 폴더의 견적 근거를 이번 주 안에 채워 주세요": "e.g. Fill in this folder's quote basis this week",
+  "맡기기": "Hand over",
+  "처리하지 못했어요. 잠시 뒤 다시 해 주세요.": "Couldn't do it. Try again shortly.",
+  "거두기": "Take back",
+  "하위 방": "Sub-room",
+  "부탁": "Asked",
+  "님이 맡겼어요": "handed it over",
+  "님에게 맡겼어요": "— handed over",
+  "님이 맡았어요": "took it",
+  "님이 맡은 폴더": "holds this folder",
+  "이제 병합 요청을 보낼 수 있어요": "You can ask to merge now",
+  "맡긴 사람에게 알려요 · 다시 아무도 맡지 않은 폴더가 돼요": "The person who handed it is told · the folder goes back to no one",
+  "폴더 맡기기": "Folder handover",
+  "새 판으로": "New version",
+  "AI 수정 중": "AI editing"
  },
  "patterns": [
   [
@@ -4561,6 +4602,18 @@
    "This deletes the conversation 「{0}」 and its messages. What is deleted for good can't be restored."
   ],
   [
+   "맡은 폴더 밖에서 바꾼 파일 {0}개가 있어 병합할 수 없어요",
+   "{0} file(s) changed outside the handed folder, so it can't be merged"
+  ],
+  [
+   "맡은 폴더 밖의 변경 {0}개를 되돌렸어요",
+   "Put back {0} change(s) outside the handed folder"
+  ],
+  [
+   "앱에서 고친 내용이 아직 저장되지 않았어요 — {0}",
+   "Changes in the app are not saved yet — {0}"
+  ],
+  [
    "「{0}」 프로젝트를 지웠어요",
    "Deleted the project 「{0}」"
   ],
@@ -4577,8 +4630,16 @@
    "Restored the conversation 「{0}」"
   ],
   [
+   "밖에서 바꾼 파일 {0}개",
+   "{0} file(s) changed outside"
+  ],
+  [
    "지난 일정 {0}개 보기",
    "Show {0} past"
+  ],
+  [
+   "{0} 폴더 메뉴 열기",
+   "Open the {0} folder menu"
   ],
   [
    "「{0}」 메뉴",
@@ -6335,6 +6396,10 @@
   [
    "{0} 지움",
    "deleted {0}"
+  ],
+  [
+   "{0} 폴더",
+   "{0} folder"
   ],
   [
    "시작{0}",

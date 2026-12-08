@@ -4,9 +4,12 @@
 //                                                503 not_ready without the table (sql/078)
 //   POST /threads/:id/forks/:fid/discard       → the fork, discarded — its person or the project's owner
 //   POST …/:fid/request {note} · withdraw · pull     its person: ask to merge (something changed) · take it back · the project's latest
+//   POST …/:fid/revert-outside                       its person (a handed folder's): put back what changed outside the folder
 //   GET  …/:fid/review · diff?path=                  anyone of the project: the changed files · one file's two sides
-//   POST …/:fid/merge · return {note} · choose {choices: {path: 'project'|'fork'}} · agent · abort; GET …/:fid/conflict?path=
+//   POST …/:fid/merge {includeOutOfScope?} · return {note} · choose {choices: {path: 'project'|'fork'}} · agent · abort; GET …/:fid/conflict?path=
 //                                                    the project's owner: merge · send back · a conflict's sides and its resolution
+//                                                    (includeOutOfScope: true — a handed folder's copy merged with what it changed outside
+//                                                    its folder too; anyone else 403, without it 409 scope)
 import express from 'express'
 import * as PK from '../lib/projectForks.js'
 
@@ -26,11 +29,13 @@ export function projectForkRoutes(auth) {
   r.post('/threads/:id/forks/:fid/return', auth, (req, res) => send(res, PK.sendBack(req.user, req.params.id, req.params.fid, { note: req.body?.note || '' })))
   r.get('/threads/:id/forks/:fid/review', auth, (req, res) => send(res, PK.review(req.user, req.params.id, req.params.fid)))
   r.get('/threads/:id/forks/:fid/diff', auth, (req, res) => send(res, PK.diff(req.user, req.params.id, req.params.fid, String(req.query.path || ''))))
-  r.post('/threads/:id/forks/:fid/merge', auth, (req, res) => send(res, PK.merge(req.user, req.params.id, req.params.fid)))
+  r.post('/threads/:id/forks/:fid/merge', auth, (req, res) => send(res, PK.merge(req.user, req.params.id, req.params.fid, { includeOutOfScope: req.body?.includeOutOfScope === true })))
   r.get('/threads/:id/forks/:fid/conflict', auth, (req, res) => send(res, PK.conflictSides(req.user, req.params.id, req.params.fid, String(req.query.path || ''))))
   r.post('/threads/:id/forks/:fid/choose', auth, (req, res) => send(res, PK.resolve(req.user, req.params.id, req.params.fid, { choices: req.body?.choices || {} })))
   r.post('/threads/:id/forks/:fid/agent', auth, (req, res) => send(res, PK.resolve(req.user, req.params.id, req.params.fid, { agent: true, jwt: req.session?.access_token || null })))
   r.post('/threads/:id/forks/:fid/abort', auth, (req, res) => send(res, PK.stopMerge(req.user, req.params.id, req.params.fid)))
   r.post('/threads/:id/forks/:fid/pull', auth, (req, res) => send(res, PK.pull(req.user, req.params.id, req.params.fid)))
+  // 「범위 밖 변경 되돌리기」: a handed folder's working copy — what it changed outside its folder goes back as the project's folder has it
+  r.post('/threads/:id/forks/:fid/revert-outside', auth, (req, res) => send(res, PK.revertOutside(req.user, req.params.id, req.params.fid)))
   return r
 }

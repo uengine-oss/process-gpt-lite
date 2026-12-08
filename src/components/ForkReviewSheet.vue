@@ -6,6 +6,10 @@
 //   copy changed after it was asked is said so (the merge is refused then too).
 // - a conflict (the owner, 「충돌」): each file's side — 「프로젝트 것」 · 「작업본 것」 (both shown) — then 「이어서 병합」, or 「AI에게 맡기기」, or
 //   「그만두기」 (back to the request; the project folder was never changed).
+// - a handed folder's copy (openspec/changes/project-folder-view-handover): the files it changed outside its folder, said first. Its maker gets
+//   「범위 밖 변경 되돌리기」 here (server lib/projectForks.js revertOutside) and may ask all the same — the request names them. The owner's
+//   「병합」 keeps to the folder (it is off while they are there); 「범위 밖까지 병합…」 asks once more with the paths, then merges them too
+//   (POST …/merge {includeOutOfScope: true} — 12-08 feedback). The folder's attributes file never goes in that way (outsideNever).
 import { ref, computed, onMounted, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import PersonAvatar from './PersonAvatar.vue'
@@ -25,6 +29,7 @@ const err = ref('')
 const busy = ref('')
 const note = ref('')
 const back = ref(false)        // 「돌려보내기」: its why asked first
+const wide = ref(false)        // 「범위 밖까지 병합…」: the paths shown once more, then 「범위 밖까지 병합」
 const open = ref(null)         // the file whose two sides are shown: {path, binary, base, head} | conflict {path, project, fork}
 const choices = ref({})        // conflict: path → 'project' | 'fork'
 const fork = computed(() => data.value?.fork || null)
@@ -33,6 +38,11 @@ const who = computed(() => roleIn(fork.value, thread.value, meId.value))
 const conflicted = computed(() => fork.value?.status === 'conflicted' && who.value.owner && !!data.value?.conflicts?.length)
 const canMerge = computed(() => who.value.owner && (fork.value?.status === 'requested' || (fork.value?.status === 'working' && (who.value.creator || fork.value?.user?.left))))
 const canReturn = computed(() => who.value.owner && fork.value?.status === 'requested' && !who.value.creator)
+// 「범위 밖 변경 되돌리기」: the copy's maker (server may 'revert'), while it works or waits for its merge
+const canRevert = computed(() => !!data.value?.outside?.length && who.value.creator && !fork.value?.user?.left && ['working', 'requested'].includes(fork.value?.status))
+// 「범위 밖까지 병합…」: the owner, who may merge it, while it changed files outside its folder — none of them one that never goes in
+const outsideN = computed(() => data.value?.outside?.length || 0)
+const canWiden = computed(() => canMerge.value && outsideN.value > 0 && !data.value?.outsideNever?.length)
 const allChosen = computed(() => (data.value?.conflicts || []).every((c) => choices.value[c.path]))
 const CHANGE = { A: '새 파일', M: '고침', D: '지움' }
 const sheet = ref(null)
@@ -57,17 +67,19 @@ async function act(name, body = undefined, { closeAfter = false } = {}) {
     const f = await api(path(`/${name}`), { method: 'POST', body })
     app.forkUpdated(threadId, f)
     if (closeAfter || ['merged', 'discarded'].includes(f.status)) { close(); return }
-    back.value = false
+    back.value = false; wide.value = false
     await load()
     if (name === 'request' || name === 'return' || name === 'withdraw') close()
   } catch (e) { err.value = e.message || '하지 못했어요. 다시 눌러 주세요.' } finally { busy.value = '' }
 }
 const sendRequest = () => act('request', { note: note.value.trim() })
 const doMerge = () => act('merge')
+const doMergeWide = () => (wide.value ? act('merge', { includeOutOfScope: true }) : (wide.value = true, back.value = false))
 const doReturn = () => (back.value ? act('return', { note: note.value.trim() }) : (back.value = true))
 const doChoose = () => act('choose', { choices: choices.value })
 const doAgent = () => act('agent')
 const doAbort = () => act('abort')
+const doRevert = () => act('revert-outside')
 const head = computed(() => (mode.value === 'request' ? '병합 요청' : conflicted.value ? '충돌 풀기' : '작업본 검토'))
 </script>
 
@@ -91,6 +103,22 @@ const head = computed(() => (mode.value === 'request' ? '병합 요청' : confli
           <p v-if="fork?.returned && fork.status === 'working'" class="quote" data-test="fork-review-returned"><small>돌려보낸 까닭</small><span data-no-i18n>「{{ fork.returned }}」</span></p>
           <p v-if="data.stale" class="warn" data-test="fork-review-stale">요청 뒤에 작업본이 바뀌었어요 · 다시 요청하면 병합할 수 있어요</p>
           <p v-if="fork?.status === 'conflicted' && !who.owner" class="warn" data-test="fork-review-conflict-wait">같은 파일을 서로 다르게 고쳐서 프로젝트 주인이 남길 쪽을 고르고 있어요</p>
+          <!-- a handed folder's copy that changed files outside its folder: a merge keeps to the folder — its maker may put them back, or ask
+               with them named; the owner may choose to merge them too (asked once more below) -->
+          <div v-if="outsideN && !wide" class="warn outside" data-test="fork-review-outside" :data-who="mode === 'request' ? 'maker' : canMerge ? 'owner' : 'other'">
+            <p v-if="mode === 'request'">맡은 폴더 밖에서 바꾼 파일이 {{ outsideN }}개 있어요. 병합 요청에 이 목록도 함께 보여요. 병합하는 사람이 고르면 함께 병합되고, 고르지 않으면 맡은 폴더만 병합돼요.</p>
+            <p v-else-if="canMerge">맡은 폴더 밖에서 바꾼 파일이 {{ outsideN }}개 있어요. 「병합」은 맡은 폴더만 받아서, 이대로는 할 수 없어요.<template v-if="canWiden"> 함께 병합하려면 「범위 밖까지 병합」을 고르세요.</template></p>
+            <p v-else>맡은 폴더 밖에서 바꾼 파일이 {{ outsideN }}개 있어요. 병합하는 사람이 고르면 함께 병합돼요.<template v-if="!canRevert"> 작업본을 만든 사람이 되돌릴 수도 있어요.</template></p>
+            <ul><li v-for="o in data.outside" :key="o" data-no-i18n>{{ o }}</li></ul>
+            <p v-if="data.outsideNever?.length" class="never" data-test="fork-review-outside-never">폴더의 속성 파일(<span data-no-i18n>{{ data.outsideNever.join(', ') }}</span>)은 함께 병합하지 않아요. 먼저 되돌려야 병합할 수 있어요.</p>
+            <button v-if="canRevert" class="no press" :disabled="!!busy" data-test="fork-revert-outside" @click="doRevert"><Icon name="undo" :size="14" /> {{ busy === 'revert-outside' ? '되돌리는 중…' : '범위 밖 변경 되돌리기' }}</button>
+          </div>
+          <!-- 「범위 밖까지 병합…」, asked once more: the paths that go into the project folder with the folder's changes -->
+          <div v-if="wide && canWiden" class="warn outside confirm" role="alertdialog" aria-label="범위 밖까지 병합" data-test="fork-merge-outside-confirm">
+            <p><b>맡은 폴더(<span data-no-i18n>「{{ data.scope }}/」</span>) 밖의 변경 {{ outsideN }}개도 프로젝트 폴더에 들어가요</b></p>
+            <ul><li v-for="o in data.outside" :key="o" data-no-i18n>{{ o }}</li></ul>
+            <p class="small">병합하면 누가 몇 개를 함께 병합했는지 방에 남아요.</p>
+          </div>
           <p v-if="conflicted" class="warn" data-test="fork-review-conflict">같은 파일을 서로 다르게 고쳤어요 — 파일마다 남길 쪽을 골라 주세요 · 프로젝트 폴더는 아직 그대로예요</p>
 
           <p class="cap">{{ conflicted ? `충돌 파일 ${data.conflicts.length}개` : `바뀐 파일 ${data.changes.length}개` }}<template v-if="!conflicted && data.behind"> · 프로젝트는 그 뒤로 {{ data.behind }}번 바뀌었어요</template></p>
@@ -142,9 +170,15 @@ const head = computed(() => (mode.value === 'request' ? '병합 요청' : confli
               <button class="go press" :disabled="!!busy || !allChosen" data-test="fork-choose" @click="doChoose"><Icon name="check" :size="15" /> 이어서 병합</button>
             </template>
           </template>
+          <!-- 「범위 밖까지 병합…」 asked: 취소 · 범위 밖까지 병합 -->
+          <template v-else-if="wide && canWiden">
+            <button class="no press" :disabled="!!busy" data-test="fork-merge-outside-cancel" @click="wide = false">취소</button>
+            <button class="go press" :disabled="!!busy || data.stale" data-test="fork-merge-outside-go" @click="doMergeWide"><Icon name="check" :size="15" /> {{ busy === 'merge' ? '병합하는 중…' : '범위 밖까지 병합' }}</button>
+          </template>
           <template v-else-if="canMerge || canReturn">
             <button v-if="canReturn" class="no press" :disabled="!!busy" data-test="fork-return" @click="doReturn">{{ back ? '돌려보내기' : '돌려보내기…' }}</button>
-            <button v-if="canMerge" class="go press" :disabled="!!busy || data.stale || !data.changes.length" data-test="fork-merge" @click="doMerge"><Icon name="check" :size="15" /> {{ busy === 'merge' ? '병합하는 중…' : '병합' }}</button>
+            <button v-if="canWiden && !back" class="no press" :disabled="!!busy || data.stale" data-test="fork-merge-outside" @click="doMergeWide">범위 밖까지 병합…</button>
+            <button v-if="canMerge" class="go press" :disabled="!!busy || data.stale || !data.changes.length || !!outsideN" data-test="fork-merge" @click="doMerge"><Icon name="check" :size="15" /> {{ busy === 'merge' ? '병합하는 중…' : '병합' }}</button>
           </template>
           <button v-else class="no press" @click="close">닫기</button>
         </footer>
@@ -169,6 +203,13 @@ h2 { margin: 2px 0 0; font-size: 17px; font-weight: 600; }
 .quote { margin: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: var(--field-bg); font-size: 13.5px; }
 .quote small { font-size: 11.5px; color: var(--text-secondary); }
 .warn { margin: 0; padding: 8px 12px; border-radius: 12px; background: rgba(224, 97, 63, .14); font-size: 13px; line-height: 1.45; }
+.warn.outside { display: flex; flex-direction: column; gap: 6px; }
+.warn.outside p { margin: 0; }
+.warn.outside ul { margin: 0; padding-left: 18px; font-size: 12.5px; overflow-wrap: anywhere; max-height: 110px; overflow: auto; }
+.warn.outside .no { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 34px; font-size: 13px; }
+.warn.outside .never, .warn.outside .small { font-size: 12.5px; color: var(--text-secondary); }
+.warn.outside.confirm { background: rgba(224, 97, 63, .2); box-shadow: inset 0 0 0 1px rgba(224, 97, 63, .45); }
+.warn.outside.confirm ul { max-height: 160px; }
 .cap { margin: 2px 2px 0; font-size: 12.5px; color: var(--text-secondary); }
 .empty { margin: 4px 2px; font-size: 13px; color: var(--text-secondary); }
 .files { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
@@ -198,6 +239,7 @@ footer { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   .veil { place-items: end stretch; padding: 0; }
   .sheet { width: 100%; max-height: 90vh; max-height: 90dvh; border-radius: 24px 24px 0 0; padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px)); }
   .sides { grid-template-columns: 1fr; }
-  footer button { flex: 1; justify-content: center; }
+  /* (12-08: three buttons on a phone — 「범위 밖까지 병합…」 — wrap to a second row instead of breaking a label) */
+  footer button { flex: 1 1 0; min-width: max-content; white-space: nowrap; justify-content: center; }
 }
 </style>

@@ -58,13 +58,26 @@ export async function taskCards(threadId, limit = 5) {
 // the block a prompt gets ('' when there are none)
 export const taskBlock = (lines = []) => (lines.length ? `${L('이 대화의 최근 작업 카드(오래된 것부터)', 'Recent task cards in this chat (oldest first)')}:\n${lines.map((l) => `- ${l}`).join('\n')}` : '')
 
+// ---------- the document open beside the chat ----------
+// 2026-12-07 recording: a PDF open in the editor beside the chat (「대화와 연결됨 · 새 판으로 고쳐요」), a rate table attached and 「반영해」 —
+// the front call saw the words and the picture's name only, planned 「이음 오피스 PDF 편집 기능 확인」, and the agent (told 「이 계획대로만
+// 하세요」) opened a browser. The front call now gets what is open: {file, kind, inPlace} (lib/craftLive.js liveOpen · openDocOf shape → this;
+// inPlace: whether the agent edits it where it is open — lib/craftLive.js liveEditable, an ArtCraft app always — said by the caller)
+const OPEN_KIND = { docs: 'Word', sheets: 'Excel', slides: 'PowerPoint', pdf: 'PDF', hwp: 'Hangul (HWP)', markdown: 'Markdown', html: 'HTML', mindmap: 'mind map' }
+export function openOf(open, inPlace = false) {
+  if (!open?.file) return null
+  const kind = open.app === 'ieumoffice' ? OPEN_KIND[open.editor] || 'document' : String(open.title || open.app || 'app')
+  return { file: String(open.file).split(/[\\/]/).pop().slice(0, 120), kind, inPlace: !!inPlace }
+}
+
 // ---------- the front call ----------
 
 // what the person's message is shown with: up to four earlier messages and the message itself
 // project: the message is a project room's — its plan (lib/projectNote.js noteText, '' when it has none) is background, and the answer says
 // whether the message is one the plan should keep (memory — design turnplan §4.2: the plan's purpose, deliverables and tools are rewritten after
 // such a turn; its principles — ways, conditions, decisions — are the working agent's to judge in the turn, lib/projectPrinciple.js, 2026-12-06)
-export function frontMessages({ text, files = [], hist = [], tasks = [], project = false, note = '' }) {
+// open: the document open beside the chat (openOf) — the message is about it, and its steps work on it
+export function frontMessages({ text, files = [], hist = [], tasks = [], project = false, note = '', open = null }) {
   const lang = isEn()
     ? 'Write "understood" and "steps" in English.'
     : 'Write "understood" and "steps" in the language of the person\'s message. When the message has no words of its own (only a link, a file or an attachment), write them in Korean, in polite 해요체.'
@@ -83,12 +96,19 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
       // (a project's done steps become the company's process-mining material — lib/projectMining.js: the names of the work, never of this case)
       '- In a project, name each step as the kind of work the company does again and again ("draft the quote", "review the contract"): no customer, company or person names, no project title, no dates or amounts — those belong in understood.',
     ] : []),
+    // (a chat's own files are no web pages: 2026-12-07 the agent opened a browser to see an attached picture)
+    // (uploading one to a site the person named stays browser work — mcp/connectors/browser.js)
+    '- Files of this chat (attached to the message, or on its file cards) are read where they are: never plan a browser or web step just to open or read them (uploading one to a site the person named is still work on that site).',
+    ...(open ? [
+      `- A document is open in the editor beside the chat: the message is about it unless it names something else. Plan the work on that document (read it, make the change${open.inPlace ? ' in the open editor' : ', keep the changed file as a new version of the same file'}) — not a check of what the editor can do, and no browser.`,
+    ] : []),
     `- Language: ${lang}`,
     '- The earlier messages are background; the message now decides.',
   ].join('\n')
   const earlier = hist.slice(-4).map((m) => `${m.role === 'user' ? 'Person' : 'Assistant'}: ${String(m.text || '').replace(/\s+/g, ' ').slice(0, 300)}`)
   const names = files.map((f) => f?.name).filter(Boolean).slice(0, 10)
   const user = [note ? `${note}\n` : '', earlier.length ? `Earlier messages:\n${earlier.join('\n')}\n` : '', tasks.length ? `Recent task cards in this chat (oldest first):\n${tasks.map((l) => `- ${l}`).join('\n')}\n` : '',
+    open ? `Open in the editor beside the chat: ${open.file} (${open.kind}${open.inPlace ? ', edited in place' : ', changed as a new version'})\n` : '',
     `The message now:\n${String(text || '').slice(0, 2000)}`,
     names.length ? `(attached: ${names.join(', ')})` : ''].filter(Boolean).join('\n')
   return [{ role: 'system', content: system }, { role: 'user', content: user }]
@@ -117,10 +137,10 @@ export function readPlan(content) {
 // The front call: the front model first; if it errors, or has not answered by hedgeMs, the same call on the fast model — the first
 // plan to come back within limitMs wins (the other is aborted). → {understood, steps, tier, certainty, model, ms, hedge} or null.
 // (with no front model of its own — the default — a slow call is not asked twice; an error is retried once)
-export function frontPlan({ text, files = [], hist = [], tasks = [], project = false, note = '', signal, front = config.llm.frontModel, fast = config.llm.fastModel,
+export function frontPlan({ text, files = [], hist = [], tasks = [], project = false, note = '', open = null, signal, front = config.llm.frontModel, fast = config.llm.fastModel,
   limitMs = FRONT_MS, hedgeMs = HEDGE_MS, call = chat } = {}) {
   const t0 = Date.now()
-  const messages = frontMessages({ text, files, hist, tasks, project, note })
+  const messages = frontMessages({ text, files, hist, tasks, project, note, open })
   const deadline = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(limitMs)])
   return new Promise((resolve) => {
     const runs = []
@@ -191,8 +211,8 @@ const STAGE = {
 export const nextStepText = () => L('다음 단계를 쓰는 중', 'Writing the next step')
 
 // The message is saved: the turn's view opens (turn.start) and the front call starts beside the existing path.
-// files: what the message carries (names only reach the model)
-export function begin({ turn, userId, threadId, msgId, text, files = [], plan = config.llm.frontPlan }) {
+// files: what the message carries (names only reach the model); open: the document open beside the chat (openOf)
+export function begin({ turn, userId, threadId, msgId, text, files = [], open = null, plan = config.llm.frontPlan }) {
   if (!turn) return null
   const v = {
     turn, turnId: turn.id, userId, threadId, msgId, startedAt: Date.now(), lastAt: Date.now(), plan: null, planState: 'reading',
@@ -205,18 +225,18 @@ export function begin({ turn, userId, threadId, msgId, text, files = [], plan = 
   views.set(turn.id, v)
   send(v, 'turn.start', { msgId, startedAt: v.startedAt, planState: v.planState })
   stage(turn, 'reading')
-  v.ready = plan ? runFront(v, text, files) : Promise.resolve(null)
+  v.ready = plan ? runFront(v, text, files, open) : Promise.resolve(null)
   return v
 }
 
-async function runFront(v, text, files) {
+async function runFront(v, text, files, open = null) {
   const [rows, tasks, room] = await Promise.all([history(v.threadId, 6).catch(() => []), taskCards(v.threadId), projectPlanOf(v)])
   // (the message itself is the last row: it is given as the message now; the rows written for a mail follow-up's turn stay that
   // conversation's own — lib/followConv.js withoutFollow)
   const hist = withoutFollow(rows).filter((r) => ['text', 'doc'].includes(r.kind) && r.content?.text).map((r) => ({ role: r.role, text: r.content.text }))
   if (hist.length && hist[hist.length - 1].role === 'user') hist.pop()
   const signal = AbortSignal.any([v.abort.signal, v.turn.abort.signal, v.front.signal])
-  const p = await frontPlan({ text, files, hist, tasks, ...room, signal }).catch(() => null)
+  const p = await frontPlan({ text, files, hist, tasks, ...room, open, signal }).catch(() => null)
   if (v.ended) return null
   // (the turn resumes an asked one meanwhile: its plan is that turn's — resume)
   if (v.resumed) return v.plan

@@ -303,7 +303,10 @@ export function view(viewerId, row, byEmail = {}) {
     artifacts: viewArtifacts(viewerId, agent ? g.by : senderId, g.artifacts), context: g.context || null,
     // file mentions (links to shared folders' files): their state for this viewer comes with decorate()
     // (a mail · a mail's attachment: what every viewer gets — never a body, a key or an address)
-    ...(Array.isArray(g.refs) && g.refs.length ? { refs: g.refs.map((r) => (r?.type === 'mail' ? publicMailRef(r) : r?.type === 'mailatt' ? publicAttRef(r) : { ...publicRef(r), folderId: r.folderId })) } : {}),
+    ...(Array.isArray(g.refs) && g.refs.length ? { refs: g.refs.map((r) => (r?.type === 'mail' ? publicMailRef(r) : r?.type === 'mailatt' ? publicAttRef(r)
+      // (a project's folder — lib/projectFolderRef.js: what each viewer gets comes with decorate())
+      : r?.type === 'pfolder' ? { type: 'pfolder', threadId: r.threadId, path: r.path, name: r.name }
+      : { ...publicRef(r), folderId: r.folderId })) } : {}),
     // a message addressed to the AI (「@AI …」) and the AI's own answer to it
     ...(g.ai && !agent ? { toAi: true } : {}),
     // a mail its owner's rule posted as it arrived (lib/mailRooms.js): the rule's words

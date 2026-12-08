@@ -20,6 +20,8 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import Icon from './Icon.vue'
 import ShareButton from './team/ShareButton.vue'
 import DownloadButton from './DownloadButton.vue'
+import BarMenu from './BarMenu.vue'
+import { useBarFit } from '../useBarFit.js'
 import { uploadAttachment } from '../api.js'
 import { openLiveLink } from '../liveLink.js'
 import { officeEditorFor } from '../officeEditor.js'
@@ -219,6 +221,18 @@ async function toggleFullscreen() {
   catch { show('error', '이 브라우저에서는 전체 화면을 쓸 수 없어요.') }
 }
 const onFs = () => { fullscreen.value = document.fullscreenElement === root.value }
+// the header: 닫기 and the name always in it, as in OfficeEditorFrame (src/barFit.js · src/useBarFit.js) — the app's name goes first, the
+// badges say it short and then as a dot, the buttons lose their words, then 전체 화면 · 최대화 go into 「더 보기(⋯)」
+const bar = ref(null)
+const moreBtn = ref(null)
+const { menu: folded, nameMin, fit } = useBarFit(bar)
+const moreOpen = ref(false)
+const FOLDED = {
+  maximize: () => ({ label: props.maximized ? '원래 크기' : '최대화', icon: props.maximized ? 'shrink' : 'expand', run: () => emit('update:maximized', !props.maximized) }),
+  fullscreen: () => ({ label: fullscreen.value ? '전체 화면 끝내기' : '전체 화면', icon: fullscreen.value ? 'fullscreen-exit' : 'fullscreen', run: toggleFullscreen }),
+}
+const moreItems = computed(() => folded.value.filter((id) => FOLDED[id]).map((id) => ({ id, ...FOLDED[id]() })))
+watch(moreItems, (m) => { if (!m.length) moreOpen.value = false })
 // 「내려받기」: the last saved file; unsaved changes in the app are said first
 const downloadSource = () => ({ url: lastSaved || props.fileUrl, name: props.name })
 const prepareDownload = async () => (dirty.value
@@ -241,22 +255,28 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="cef" :class="{ fs: fullscreen }">
-    <div class="bar">
+    <!-- the header (src/useBarFit.js): what can give way says how (data-fit) and is drawn in the form it has room for (fit-…); 닫기 is always there -->
+    <div ref="bar" class="bar" data-testid="cef-bar" :style="{ '--name-least': `${nameMin}px` }">
       <Icon name="doc" :size="16" />
-      <span class="name">{{ name || '파일' }}</span>
-      <span v-if="app" class="badge">{{ app.title }}</span>
-      <span v-if="live" class="badge live" :class="{ busy }" title="대화창에 적은 수정안이 이 화면에 바로 적용돼요"><i />{{ busy ? 'AI가 고치는 중' : '대화와 연결됨' }}</span>
-      <span v-if="dirty" class="badge warn">저장 안 됨 · {{ app?.save || 'SAVE 로 저장' }}</span>
+      <span class="name" data-fit="name" data-testid="cef-name" :title="name || '파일'">{{ name || '파일' }}</span>
+      <span v-if="app" class="badge" :class="fit('app')" data-fit="app">{{ app.title }}</span>
+      <span v-if="live" class="badge live" :class="[{ busy }, fit('live')]" data-fit="live" :data-short="busy ? 'AI 수정 중' : '연결됨'" title="대화창에 적은 수정안이 이 화면에 바로 적용돼요"><i /><span class="t-long">{{ busy ? 'AI가 고치는 중' : '대화와 연결됨' }}</span></span>
+      <span v-if="dirty" class="badge warn" :class="fit('warn')" data-fit="warn" data-short="저장 안 됨" :title="`앱에서 고친 내용이 아직 저장되지 않았어요 — ${app?.save || 'SAVE 로 저장'}`"><i /><span class="t-long">저장 안 됨 · {{ app?.save || 'SAVE 로 저장' }}</span></span>
       <span class="sp" />
-      <DownloadButton v-if="download && !returnLabel" class="tb" data-testid="cef-download" :source="downloadSource" :prepare="prepareDownload" />
-      <ShareButton v-if="!returnLabel" :for-name="name" plain class="tb" />
+      <DownloadButton v-if="download && !returnLabel" class="tb" :class="fit('download')" data-fit="download" data-testid="cef-download" :source="downloadSource" :prepare="prepareDownload" />
+      <ShareButton v-if="!returnLabel" :for-name="name" plain class="tb" :class="fit('share')" data-fit="share" />
       <button v-if="returnLabel" class="tb press primary" :disabled="!live" @click="emit('return')">{{ returnLabel }}</button>
-      <button v-if="!fullscreen && !returnLabel" class="tb opt press" @click="emit('update:maximized', !maximized)">
-        <Icon :name="maximized ? 'shrink' : 'expand'" :size="15" /> {{ maximized ? '원래 크기' : '최대화' }}
+      <button v-if="!fullscreen && !returnLabel" class="tb opt press" :class="fit('maximize')" data-fit="maximize" data-testid="cef-maximize" :title="maximized ? '원래 크기' : '최대화'" @click="emit('update:maximized', !maximized)">
+        <Icon :name="maximized ? 'shrink' : 'expand'" :size="15" /><span class="lb"> {{ maximized ? '원래 크기' : '최대화' }}</span>
       </button>
-      <button class="tb opt press" @click="toggleFullscreen">{{ fullscreen ? '전체 화면 끝내기' : '전체 화면' }}</button>
-      <button class="tb ic press" title="닫기" @click="emit('close')"><Icon name="close" :size="16" /></button>
+      <button class="tb opt press" :class="fit('fullscreen')" data-fit="fullscreen" data-testid="cef-fullscreen" :title="fullscreen ? '전체 화면 끝내기' : '전체 화면'" @click="toggleFullscreen">
+        <Icon :name="fullscreen ? 'fullscreen-exit' : 'fullscreen'" :size="15" /><span class="lb"> {{ fullscreen ? '전체 화면 끝내기' : '전체 화면' }}</span>
+      </button>
+      <button v-if="moreItems.length" ref="moreBtn" class="tb ic press more" :class="{ on: moreOpen }" data-fit-more data-testid="cef-more" title="더 보기" aria-label="더 보기" aria-haspopup="menu"
+        :aria-expanded="moreOpen ? 'true' : 'false'" @click="moreOpen = !moreOpen"><Icon name="more" :size="20" /></button>
+      <button class="tb ic press close" data-fit-close title="닫기" aria-label="닫기" @click="emit('close')"><Icon name="close" :size="16" /></button>
     </div>
+    <BarMenu v-if="moreOpen && moreItems.length" :items="moreItems" :anchor="moreBtn" dark testid="cef-more-menu" @close="moreOpen = false" />
     <div v-if="busy" class="glow" />
     <iframe v-if="frameSrc" ref="frame" :src="frameSrc" :title="name || '편집기'" class="frm" allow="clipboard-read; clipboard-write; fullscreen; autoplay" @load="onFrameLoad" />
     <div v-else class="empty">이 파일은 편집기로 열 수 없어요.</div>
@@ -272,12 +292,16 @@ onBeforeUnmount(() => {
 .cef { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; background: #22282f; border-radius: inherit; overflow: hidden; }
 .cef.fs { min-height: 100vh; border-radius: 0; }
 /* dark like the apps below it (the page's text colours follow the pgpt theme, not this strip) */
-.bar { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 44px; padding: 0 8px 0 14px; background: #2b323a; border-bottom: 1px solid rgba(255, 255, 255, .06); color: #e8eaed; }
-.name { overflow: hidden; font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.badge { padding: 1px 8px; border-radius: 10px; background: rgba(90, 170, 255, .16); color: #8cc4ff; font-size: 11px; white-space: nowrap; }
+.bar { --gap: 6px; display: flex; align-items: center; gap: var(--gap); flex: 0 0 auto; height: 44px; padding: 0 8px 0 14px; background: #2b323a; border-bottom: 1px solid rgba(255, 255, 255, .06); color: #e8eaed; overflow: hidden; }
+.bar > svg { flex: none; }
+/* the name keeps a few letters and … (--name-least: src/useBarFit.js) */
+.name { min-width: var(--name-least, 80px); flex: 0 1 auto; overflow: hidden; font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 10px; background: rgba(90, 170, 255, .16); color: #8cc4ff; font-size: 11px; white-space: nowrap; }
+.badge i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .badge.warn { background: rgba(240, 160, 40, .18); color: #ffc46b; }
-.badge.live { display: inline-flex; align-items: center; gap: 6px; background: rgba(80, 200, 120, .16); color: #8fe0a8; }
-.badge.live i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+/* (저장 안 됨 says it in words; its dot only when the header has no room for them) */
+.badge.warn:not(.fit-dot) i { display: none; }
+.badge.live { background: rgba(80, 200, 120, .16); color: #8fe0a8; }
 .badge.live.busy { background: rgba(140, 120, 255, .22); color: #c7bcff; }
 .badge.live.busy i { animation: livepulse 1s ease-in-out infinite; }
 @keyframes livepulse { 50% { opacity: .25; transform: scale(.7); } }
@@ -287,9 +311,25 @@ onBeforeUnmount(() => {
 .sp { flex: 1; }
 .tb { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 15px; font-size: 13px; color: #c3c8cf; white-space: nowrap; flex: 0 0 auto; }
 .badge { flex: 0 0 auto; }
-/* a phone-wide sheet: the close button stays in sight */
-@media (max-width: 520px) { .bar .opt, .bar .badge { display: none; } .bar { gap: 2px; padding: 0 4px 0 10px; } }
-.name { min-width: 40px; }
+/* a phone-wide sheet: the items closer together (what gives way is the header's measure — src/useBarFit.js) */
+@media (max-width: 520px) { .bar { --gap: 2px; padding: 0 4px 0 10px; } }
+/* the forms (src/useBarFit.js fit-…): a badge's short words · its dot alone · a button's icon alone · folded into 「더 보기」 or hidden */
+.badge .t-short { display: none; }
+.badge.fit-short .t-long { display: none; }
+.badge.fit-short .t-short { display: inline; }
+/* short words in data-short: the page's text stays the long words (what tests · readers of textContent see) */
+.badge.fit-short[data-short]::after { content: attr(data-short); }
+.bar .badge.fit-dot { width: 22px; height: 22px; padding: 0; justify-content: center; }
+.bar .badge.fit-dot .t-long, .bar .badge.fit-dot .t-short { display: none; }
+.bar .tb.fit-icon { width: 30px; padding: 0; justify-content: center; }
+.bar :deep(.fit-icon > span:not(.ic)) { display: none; }
+.bar .fit-menu, .bar .fit-hide { display: none; }
+.bar :deep(.dlb.fit-full .t) { display: inline; }
+/* 더 보기 · 닫기: over the end of a line that is still too wide */
+.bar .close { position: sticky; right: 0; background: #2b323a; }
+.bar .more { position: sticky; right: calc(30px + var(--gap)); background: #2b323a; }
+.bar .close:hover, .bar .more:hover { background: #3a424b; }
+.bar .more.on { background: rgba(140, 120, 255, .22); color: #c7bcff; }
 .tb:hover { background: rgba(255, 255, 255, .08); }
 .tb.ic { width: 30px; padding: 0; justify-content: center; }
 .tb.primary { background: #6e5ae6; color: #fff; font-weight: 600; }

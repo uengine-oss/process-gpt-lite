@@ -487,9 +487,16 @@ export const useTeam = defineStore('team', {
       if (!list.length) return this.say('이 파일은 아직 공유할 수 없어요(작업실 파일).')
       this.sharing = { messageIds: list.map((m) => m.id), names: list.map((m) => m.content.name) }
     },
+    // a folder of a project's files (폴더 메뉴의 「팀원에게 공유」 — FolderView.vue): a link to it, the same picker (server lib/projectFolderRef.js)
+    startFolderShare({ threadId, path, title = '' }) {
+      if (!threadId || !path) return
+      this.sharing = { folder: { threadId, path }, names: [`${path}/`], title }
+    },
     async share(to, note, choices) {
       const s = this.sharing
-      const r = await api('/team/share', { method: 'POST', body: { to, messageIds: s.messageIds, note, choices } })
+      const r = s.folder
+        ? await api('/team/share-folder', { method: 'POST', body: { to, threadId: s.folder.threadId, path: s.folder.path, note } })
+        : await api('/team/share', { method: 'POST', body: { to, messageIds: s.messageIds, note, choices } })
       this.sharing = null
       this.say(`${r.sent.map((x) => x.to.name).join(', ')}님께 공유했어요`, r.sent[0] && { threadId: r.sent[0].threadId })
       this.loadThreads()
