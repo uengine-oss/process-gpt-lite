@@ -12,12 +12,16 @@
 // change (✕ — 「되돌리기」 for a few seconds); every change on the panel also leaves its chip in the room (「되돌리기」 · 「마일스톤 보기」).
 // Where it is: between the principles and the people — the right column's list (ArtifactList.vue, place 'list') or the pile's box by the
 // composer (ArtifactStack.vue, place 'pile').
+// Its head folds it (2026-12-08 change project-panel-files-room — 「이 산출물 패널 보면 이게 너무 좁아 … 이런 걸 좀 접을 수 있게」): folded, one
+// row — 「마일스톤 2」 and the next date (「12. 18.(금) D-10」); pressed again, open. What the person chose is kept in this browser
+// (src/panelFolds.js); a short page folds it for the files' room in the list unless the person opened it.
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
 import { isEnglish } from '../i18n/lang.js'
 import { dayParts, dayLabel, endLabel, statusOf, badgeOf, shownRows, localDay } from '../milestones.js'
+import { foldedOf } from '../panelFolds.js'
 
 const props = defineProps({ thread: { type: Object, default: null }, place: { type: String, default: 'list' } })
 // go: a row was pressed (the pile's box puts itself away — the room or the mail comes up)
@@ -60,6 +64,12 @@ const view = computed(() => shownRows(items.value, { today: today.value, soonDay
 // (open, and there is something it would fold: 「접기」)
 const foldable = computed(() => { const f = shownRows(items.value, { today: today.value, soonDays: soon.value }); return f.past + f.more > 0 })
 const label = (it) => dayParts(it.date, { today: today.value, en })
+// folded to its head (the person's choice, else the files' room in the list, else open): the next date in the head
+const folded = computed(() => foldedOf('milestones', { chosen: app.panelFolds.chosen, auto: props.place === 'list' ? app.panelAuto : [] }))
+const toggleFold = () => app.setPanelFold('milestones', !folded.value)
+const bodyId = computed(() => `pms-body-${props.place}-${id.value || ''}`)
+const next = computed(() => shownRows(items.value, { today: today.value, soonDays: soon.value }).rows[0] || null)
+const summary = computed(() => (next.value ? `${dayLabel(next.value.date, { today: today.value, en })} ${badgeOf(next.value, today.value, soon.value, en)}` : ''))
 const endOf = (it) => endLabel(it, { today: today.value, en })
 const status = (it) => statusOf(it, today.value, soon.value).status
 const badge = (it) => badgeOf(it, today.value, soon.value, en)
@@ -193,6 +203,7 @@ const lit = ref(false)
 watch(() => app.milestonesFocus, async (f) => {
   if (!f || f.threadId !== id.value || Date.now() - (f.at || 0) > 3000) return
   open.value = true
+  if (folded.value) app.setPanelFold('milestones', false)
   await nextTick()
   setTimeout(() => {
     el.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -205,11 +216,17 @@ watch(() => app.milestonesFocus, async (f) => {
 <template>
   <section v-if="id && data" ref="el" class="pms" :class="[`at-${place}`, { lit }]" data-test="project-milestones" :data-count="items.length" :data-place="place" :data-mine="mine ? '1' : '0'" aria-label="이 프로젝트의 마일스톤">
     <div class="ph">
-      <Icon name="calendar" :size="15" class="hi" />
-      <span class="pt">마일스톤</span><small class="pn" data-test="milestones-count">{{ items.length }}</small>
+      <!-- the head folds the group (folded: the next date beside the count) -->
+      <button class="ftog press" data-test="milestones-toggle" :aria-expanded="!folded" :aria-controls="bodyId" @click="toggleFold">
+        <Icon name="chevron" :size="12" class="fchev" :class="{ open: !folded }" />
+        <Icon name="calendar" :size="15" class="hi" />
+        <span class="pt">마일스톤</span><small class="pn" data-test="milestones-count">{{ items.length }}</small>
+        <small v-if="folded && summary" class="fsum" data-no-i18n data-test="milestones-summary">{{ summary }}</small>
+      </button>
       <span class="sp" />
-      <button v-if="canAdd" class="pb press" :aria-expanded="adding" data-test="milestone-add-btn" @click="startAdd"><Icon name="plus" :size="14" /><span>더하기</span></button>
+      <button v-if="canAdd && !folded" class="pb press" :aria-expanded="adding" data-test="milestone-add-btn" @click="startAdd"><Icon name="plus" :size="14" /><span>더하기</span></button>
     </div>
+    <div v-show="!folded" :id="bodyId" class="pbody" data-test="milestones-body">
     <form v-if="adding" class="addf" data-test="milestone-add-form" @submit.prevent="add" @keydown.esc="adding = false">
       <!-- the first day, and the last one when it lasts several days (「21일에서 23일까지」) -->
       <span class="days">
@@ -268,6 +285,7 @@ watch(() => app.milestonesFocus, async (f) => {
     <p v-else-if="!items.length" class="empty" data-test="milestones-empty">대화나 메일에 날짜가 나오면 여기에 모여요.</p>
     <p v-if="undo" class="undo" role="status" data-test="milestone-undo-line"><span>마일스톤에서 뺐어요</span><button class="ub press" data-test="milestone-undo" @click="undoRemove">되돌리기</button></p>
     <small v-if="err" class="err" role="alert" data-test="milestone-error">{{ err }}</small>
+    </div>
   </section>
 </template>
 
@@ -279,6 +297,13 @@ watch(() => app.milestonesFocus, async (f) => {
 .pms:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .pms.lit { background: color-mix(in srgb, var(--color-info) 12%, transparent); }
 .ph { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 4px; }
+/* the head: pressed, the group folds to this row (the next date beside the count) and opens again */
+.ftog { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 28px; margin-left: -4px; padding: 0 8px 0 4px; border-radius: 14px; text-align: left; color: var(--text-primary); }
+.fchev { flex: none; color: var(--text-tertiary); transition: rotate .2s; }
+.ftog .pt, .ftog .pn { flex: none; white-space: nowrap; }
+.fchev.open { rotate: 90deg; }
+.fsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pbody { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hi { flex: none; color: var(--text-secondary); }
 .pt { font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .at-list .pt { font-size: 15px; }
@@ -291,7 +316,7 @@ watch(() => app.milestonesFocus, async (f) => {
 .mline { display: flex; align-items: center; min-width: 0; }
 .mrow.on { background: var(--field-bg); }
 .mgo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; text-align: left; color: var(--text-primary); }
-@media (hover: hover) { .mrow:hover { background: var(--field-bg); } .pb:hover, .fold:hover { background: rgba(127, 127, 127, .22); } }
+@media (hover: hover) { .mrow:hover { background: var(--field-bg); } .pb:hover, .fold:hover, .ftog:hover { background: rgba(127, 127, 127, .22); } }
 /* the day: its own column, so the names line up */
 .md { flex: none; width: 76px; display: flex; flex-direction: column; gap: 1px; }
 .md b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }

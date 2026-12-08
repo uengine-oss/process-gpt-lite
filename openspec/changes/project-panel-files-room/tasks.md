@@ -1,0 +1,33 @@
+# 작업 — project-panel-files-room
+
+바로 구현하는 change다(계획 검토 단계가 아니다). 스펙 델타와 design.md는 구현한 내용에 맞춰 썼다. 끝낸 항목은 체크한다.
+
+## 1. 확인
+
+- [x] 1.1 패널 구조 확인 — `ArtifactList.vue`는 세로 flex 상자이고 산출물 줄만 `flex: 1`, 세 칸은 `flex: none`. 묶음 상자(`ArtifactStack.vue`)는 상자 전체가 스크롤된다
+- [x] 1.2 접힘을 기억하는 기존 방식 확인 — `readFolded · saveFolded`(`pgl-artifact-list`), `readView · saveView`(`pgl-artifact-view`) → 같은 모양으로 `src/panelFolds.js`
+- [x] 1.3 목록이 나오는 폭 확인 — 왼쪽 칸 420 + 목록 300 + 채팅 592 = 1312px. 1280×800은 묶음 상자라서 높이는 1440 · 1728 폭에서 잰다(design 「짐작과 다른 점 1」)
+- [x] 1.4 「사람」 안내 중 하나는 `project-room` 스펙 문구임을 확인 → 문구는 그대로 두고 ⓘ로 접음, 스펙 수정(design 결정 5)
+- [x] 1.5 고치기 전 코드(origin/main `09ad5da1`)에서 같은 방을 쟀다 — 1440×800에서 0줄(화면 대역 BFF, `ppf-standin-before-1440x800.png`)
+- [ ] 1.6 고치기 전 코드에서 Playwright F-PPF-01 실패 기록 — 로컬 Supabase(Docker) 무응답으로 못 함. 고치기 전 작업 트리는 `/private/tmp/claude-501/s/590119941416/scratchpad/ppf-before`(시험 파일만 복사해 돌리면 됨)
+
+## 2. 구현
+
+- [x] 2.1 `src/panelFolds.js` — 기본값 · 저장 · 머리 누르기 · 「크게 보기」 · 높이 규칙(`autoFolds`)을 순수 함수로
+- [x] 2.2 `stores/app.js` — `panelFolds` · `panelAuto`, `setPanelFold` · `toggleBigFiles` · `setPanelNotes`
+- [x] 2.3 `ArtifactList.vue` — 원칙 머리(접으면 목적 한 줄), 「크게 보기」(`aria-pressed`), 높이 재기(`ResizeObserver` · 창 크기 · 방 바뀜)
+- [x] 2.4 `ProjectMilestones.vue` — 머리(접으면 다음 날짜), 「더하기」는 펼쳤을 때만, 「마일스톤 보기」는 접힌 칸을 펼침
+- [x] 2.5 `ProjectMembers.vue` — 머리(접으면 얼굴 요약, 「대화방」은 아이콘만, 「초대」 그대로), ⓘ로 안내 접기
+- [x] 2.6 `Icon.vue` `info`, 영문 사전 새 글귀 4개
+- [x] 2.7 화면 대역으로 확인 — 머리 두 겹 · 얼굴 반쪽 잘림을 찾아 고침(사람 머리가 「사\n람」으로 꺾이던 것, 셋째 얼굴이 반만 보이던 것)
+
+## 3. 시험 · 스펙 · 기록
+
+- [x] 3.1 단위 PPF-U-01~07(`server/test/panelFolds.test.js`, 7/7), `i18n-dictionary` · `chatArtifacts` 함께 20/20
+- [x] 3.2 Playwright F-PPF-01~09 작성(`e2e/tests/feature/project-panel-files-room.spec.js`)
+- [ ] 3.3 Playwright F-PPF-01~09 실행 · 사진(1440×800 · 1728×1117 · 밤 · 1280 · 휴대폰 390) — 로컬 Supabase 무응답으로 못 함
+- [ ] 3.4 이웃 묶음 회귀(F-PM · F-PFH · F-PMS · F-ME · F-SPL) — 같은 까닭으로 못 함. `project-members.spec.js` · `project-folder-handover.spec.js`는 사람 칸을 펼친 채 시작하게 고침
+- [x] 3.5 `npx vite build` 통과
+- [x] 3.6 스펙 델타 `chat-artifacts`(추가 1) · `project-room`(수정 1), `openspec validate --strict` 통과
+- [x] 3.7 design.md(높이별 줄 수 표, 고른 방식 · 고르지 않은 방식, 구조 · 흐름 그림 — `check_mermaid` 2/2), CHANGELOG, e2e/README §149
+- [ ] 3.8 데모 영상 · 구현 설명 영상 — 데모 녹화는 자체 스택(로컬 Supabase)이 있어야 해서 못 함
