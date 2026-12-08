@@ -15,8 +15,13 @@
 // Between a phone (a window at most PHONE_W wide — src/viewport.js narrow) and a page wide enough for the column (over WIDE_W —
 // viewport.js wideLayout) — a tablet held either way (768 · 1000), a PC with the team messenger docked beside the page — Home lies over
 // the chat when its round button is on (2026-12-08 사용자, a tablet held sideways, about 1000px: 「이 사이즈에서는 홈 버튼의 콘텐츠가
-// 안나온다.」 — there was no rule for that band: the button turned on and nothing came, spec openspec/specs/home-dock). The lists keep
-// what they had there (the thread list a sheet over the chat — MainView threadSheet; the project · routine lists none).
+// 안나온다.」 — there was no rule for that band: the button turned on and nothing came, spec openspec/specs/home-dock). The project and
+// routine lists there (2026-12-08 사용자, the same tablet: 「와이드 모드 태블릿 모드 사이즈에서 … 왼쪽에 프로젝트 목록이 아예 나오지 않는
+// 문제가 있어요」 — the same gap: none, nothing drew them; spec openspec/specs/left-list-width):
+//   slim   — a slimmer column (SLIM_W) beside the chat, the chat right of it, where the page holds both (the chat at least SLIM_CHAT_MIN)
+//   folded — less room (a document beside the page, a docked messenger): the same button in the top bar as beside a document, and over
+//            the chat when it is pressed
+// The thread list keeps its sheet over the chat there (MainView threadSheet).
 import { CHAT_MIN } from './artifactScope.js'
 
 // a window at most this wide is a phone's; a page wider than this holds the column beside the chat
@@ -26,6 +31,13 @@ export const isPhone = (viewW) => Number(viewW) <= PHONE_W
 export const isWide = (pageW) => Number(pageW) > WIDE_W
 
 export const LEFT_W = 420
+// Between a phone and a wide page: the project · routine list's slimmer column, and the least the chat keeps beside it (its 512px column
+// shrinks to the room less 16px each side — ChatColumn .inner — as on a phone, whose chat is 358px)
+export const SLIM_W = 300
+export const SLIM_CHAT_MIN = 440
+// the lists that take the slim column (Home lies over the chat there, the thread list is a sheet over it)
+const SLIM_KINDS = new Set(['projects', 'routines'])
+export const fitsSlim = ({ pageW, docW = 0 }) => Number(pageW) - Number(docW) - SLIM_W >= SLIM_CHAT_MIN
 // the column laid over the chat: this far from the page's left edge
 export const OVER_X = 12
 // the top bar's button for a folded list: its name (aria) and its short label
@@ -43,7 +55,12 @@ export function leftColumnPlace({ kind = null, pageW = 0, docW = 0, peek = false
   if (wide && fitsBeside({ pageW, docW })) return 'column'
   // Home, wherever it is not beside the chat: over it (its round button, Esc or a press elsewhere puts it away)
   if (kind === 'home') return 'over'
-  if (!wide) return 'none'
+  if (!wide) {
+    // the project · routine list between a phone and a wide page: the slim column where it and the chat fit, else folded like beside a
+    // document (before, none: 2026-12-08 「왼쪽에 프로젝트 목록이 아예 나오지 않는」); the thread list: its sheet (MainView threadSheet)
+    if (!SLIM_KINDS.has(kind)) return 'none'
+    if (fitsSlim({ pageW, docW })) return 'slim'
+  }
   return peek ? 'over' : 'folded'
 }
 
@@ -53,7 +70,7 @@ export function leftColumnPlace({ kind = null, pageW = 0, docW = 0, peek = false
 export const homeAtStart = ({ viewW, pageW = viewW, listOpen = false } = {}) => !listOpen && (isPhone(viewW) || isWide(pageW))
 
 // how far from the page's left edge the chat column starts
-export const leftEdge = (place) => (place === 'column' ? LEFT_W : 0)
+export const leftEdge = (place) => (place === 'column' ? LEFT_W : place === 'slim' ? SLIM_W : 0)
 
 // the column over the chat: from OVER_X to where the document panel's room starts (the panel keeps 16px inside it), at most the
 // column's own width less the margin

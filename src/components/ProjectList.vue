@@ -87,6 +87,9 @@ function openMenu(p, el, at) {
 .plist { position: absolute; z-index: 5; top: 0; bottom: 0; left: 0; width: 420px; padding: 100px 40px 114px; }
 .plist.mobile { width: auto; right: 0; padding: 88px 24px 112px; }
 .plist.mobile .item { font-size: 22px; padding: 11px 0; }
+/* between a phone and a wide page (a tablet): a slimmer column beside the chat (views/MainView.vue · src/leftColumn.js SLIM_W) */
+.plist.slim { width: var(--slim-w, 300px); padding: 96px 24px 104px; }
+.plist.slim .item { font-size: 21px; padding: 11px 0; }
 .items { display: flex; flex-direction: column; }
 .group { display: flex; flex-direction: column; }
 .item { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; font-size: 26px; line-height: 1.3; letter-spacing: -0.02em; color: var(--text-secondary); padding: 14px 0; transition: color .3s; }
