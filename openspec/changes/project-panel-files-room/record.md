@@ -22,3 +22,7 @@
 - 구현 설명: https://youtu.be/_E6y_vFTUuE (일부 공개, 2:54) — 문제(사용자 녹화를 바탕으로 그린 그림) · 흔한 방식 셋 비교(접는 칸 · 탭 · 크기 조절 손잡이) · 바뀐 파일과 흐름 · 판단 순서 · 높이별 줄 수 · 새로 정한 것 · 실제 화면(F-PPF 사진) · 시험 결과와 시험하지 않은 것. 대역 없음(그림 · 시험 사진만). 이전 버전: https://youtu.be/tAKqwDdQ8Nw (같은 자막 문제)
 - 데모 장면 사진: `openspec/specs/chat-artifacts/e2e/results/panel-files-demo-ko-frame-01~05.webp`(고치기 전 · 고친 뒤 · 사람 펼침과 ⓘ · 크게 보기 · 새로 고침 뒤)
 - 제작 파일(데모 폴더 · explain의 slug 파일 · scratchpad 사본 · 고치기 전 작업 트리)은 업로드한 뒤 지웠다(video-brief 8).
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-09 07:53
