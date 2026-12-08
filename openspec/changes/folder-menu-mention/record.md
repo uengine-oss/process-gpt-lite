@@ -19,3 +19,7 @@
   - 대역: 모델(앞단 계획 · 판정 · 계획 확인)과 에이전트(deepagents)는 시험용 대역(:9206)이고, AI 답변 문장과 파일 내용은 미리 정해 두었다. 실제로 동작한 것은 Lite 서버 · 화면 · 개발 DB · 저장소 · 프로젝트 폴더(git)다. 영상 설명에 이 점을 밝혔다. 데모 계정 `pro-rt-folder-mention-a@uengine.org` · `-b@`와 회사 `folder-mention-demo`의 행 · 저장소 · 작업 폴더는 녹화 후 삭제했다(남은 수 모두 0).
 - 구현 설명 https://youtu.be/276EpLqZ3mY (일부 공개, 2:27) — 문제(사용자 화면을 그림으로 다시 그린 점, 폴더 이름도 바꾼 점) · 사람 메뉴와 같은 처리 방식(메뉴는 신호만 전달, 칩은 입력창에서 추가, 버린 안) · 바뀐 파일 · 흐름(폴더 · 파일) · 결정한 사항과 예상에서 달라진 점 · 실제 화면(F-FMM 사진) · 시험 · 시험하지 않은 것. 원본은 pgpt-pro/demo/explain/scripts/folder-mention-ko.json과 diagrams/folder-mention-ko-*.html이며, 업로드한 폴더는 pgpt-pro/demo/product/folder-mention-explain-ko/이다. 대역은 없다(그림 · 시험 사진만 사용).
 - 데모 장면 사진: `openspec/specs/chat-artifacts/e2e/results/folder-mention-demo-ko-frame-01~05.webp`(폴더 메뉴의 「언급하기」 · 폴더 칩 · 채워진 「이 폴더 맡기기」 · 파일 메뉴 · 휴대폰 칩)
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-08 16:17
