@@ -221,7 +221,7 @@ function create(dict) {
 
 function install(win, t) {
   const doc = win.document
-  const ATTRS = ['placeholder', 'data-placeholder', 'title', 'aria-label', 'alt', 'label', 'data-tooltip']
+  const ATTRS = ['placeholder', 'data-placeholder', 'title', 'aria-label', 'alt', 'label', 'data-tooltip', 'data-short']
   const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'PRE', 'NOSCRIPT'])
   // user content: what the person typed in chat, terminal output, anything marked data-no-i18n
 const USER = 'pre, [data-no-i18n], .xterm, .bubble.user'

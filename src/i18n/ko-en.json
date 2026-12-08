@@ -4537,7 +4537,9 @@
   "마일스톤에서 뺐어요": "Removed from the milestones",
   "이 프로젝트의 마일스톤": "This project's milestones",
   "대화와 메일에서 날짜를 찾고 있어요…": "Looking for dates in the conversation and mail…",
-  "대화나 메일에 날짜가 나오면 여기에 모여요.": "Dates named in the conversation or mail gather here."
+  "대화나 메일에 날짜가 나오면 여기에 모여요.": "Dates named in the conversation or mail gather here.",
+  "새 판으로": "New version",
+  "AI 수정 중": "AI editing"
  },
  "patterns": [
   [
@@ -4559,6 +4561,10 @@
   [
    "「{0}」 대화와 그 메시지를 지워요. 영구 삭제한 것은 되돌릴 수 없어요.",
    "This deletes the conversation 「{0}」 and its messages. What is deleted for good can't be restored."
+  ],
+  [
+   "앱에서 고친 내용이 아직 저장되지 않았어요 — {0}",
+   "Changes in the app are not saved yet — {0}"
   ],
   [
    "「{0}」 프로젝트를 지웠어요",
