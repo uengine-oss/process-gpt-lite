@@ -1,0 +1,15 @@
+
+Running 8 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[left-list] stack on BFF 8951 · web 5351
+  ✓  1 [feature] › tests/feature/left-list-width.spec.js:198:1 › F-LLT-01 사용자 상황 그대로 — 가로 태블릿 1000 · 터치: 「프로젝트」 → 왼쪽에 300px 기둥, 안내 · 입력창은 오른쪽, 누르면 열림 · Home 과 겹치지 않음 (5.6s)
+  ✓  2 [feature] › tests/feature/left-list-width.spec.js:240:1 › F-LLT-02 「프로세스」(지도 없는 회사) — 가로 태블릿 1000: 진행 목록이 같은 기둥에, 고르면 그 프로세스 화면이 오른쪽에 (2.9s)
+  ✓  3 [feature] › tests/feature/left-list-width.spec.js:260:1 › F-LLT-03 폭마다 — 1024 · 1000 · 900 · 800 가로, 768 세로 × 프로젝트 · 프로세스: 목록이 화면 안에 보이고 고르면 열린다 (18.8s)
+  ✓  4 [feature] › tests/feature/left-list-width.spec.js:283:1 › F-LLT-04 돌리기 — 1000 → 768 → 1000 → 390 → 1000: 고른 프로젝트는 그대로, 자리만 다시 정한다 (4.4s)
+  ✓  5 [feature] › tests/feature/left-list-width.spec.js:309:1 › F-LLT-05 너무 좁으면 — 가로 태블릿 1000 에 문서를 옆에 열면 목록은 접히고, 머리줄의 「프로젝트」 단추로 채팅 위에 펼쳐 고르면 열린다 (5.5s)
+  ✓  6 [feature] › tests/feature/left-list-width.spec.js:343:1 › F-LLT-06 PC 1280 에 메신저를 붙여 둠(페이지 868) — 프로젝트 목록은 좁은 기둥, 메신저와 겹치지 않음 (2.3s)
+  ✓  7 [feature] › tests/feature/left-list-width.spec.js:361:1 › F-LLT-07 회귀 — PC 1280 은 옆 칸 420px, 휴대폰 390 은 목록 페이지 그대로 (5.5s)
+  ✓  8 [feature] › tests/feature/left-list-width.spec.js:386:1 › F-LLT-08 밤 테마 — 가로 태블릿 1000: 기둥의 글이 밝게 읽힌다 (1.9s)
+
+  8 passed (49.8s)

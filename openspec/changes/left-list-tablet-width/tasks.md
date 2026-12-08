@@ -18,10 +18,10 @@
 ## 3. 시험
 
 - [x] 3.1 단위 시험 `server/test/leftListPlace.test.js` LLT-U-01~07. #240의 HW-U-07을 새 규칙에 맞게 고쳤다. `docLayout.test.js` · `homeDockPlace.test.js`도 함께 실행했다.
-- [ ] 3.2 Playwright `e2e/tests/feature/left-list-width.spec.js` F-LLT-01~08(자기 스택). 고치기 전 코드에서 F-LLT-01이 실패하는 것도 확인한다. — 로컬 Supabase(Docker)가 응답하지 않아 아직 실행하지 못했다(`record.md`).
-- [ ] 3.3 관련 기존 시험을 다시 실행한다: doc-layout F-DL · home-dock-width F-HW · chat-thread-list · project-topics · project-thread-delete · 스모크 화면.
+- [x] 3.2 Playwright `e2e/tests/feature/left-list-width.spec.js` F-LLT-01~08(자기 스택). 고치기 전 코드에서 F-LLT-01이 실패하는 것도 확인한다. — 8/8. 고치기 전 코드에서는 7건이 실패했다(`record.md`).
+- [x] 3.3 관련 기존 시험을 다시 실행한다: doc-layout F-DL · home-dock-width F-HW · chat-thread-list · project-topics · project-thread-delete · 스모크 화면. — 51 통과, 실패 2건(F-CT-11 · F-PS-01)은 고치기 전 코드에서도 같다.
 - [x] 3.4 `vite build`
-- [ ] 3.5 화면 사진(태블릿 1000 · 900 · 800 · 768 세로 · 휴대폰 390 · PC 1280 · 밤 테마)을 e2e 실행에서 찍고 직접 열어 본다. 측정 사진(고정 데이터)은 찍어서 열어 보았다.
+- [x] 3.5 화면 사진(태블릿 1000 · 900 · 800 · 768 세로 · 휴대폰 390 · PC 1280 · 밤 테마)을 e2e 실행에서 찍고 직접 열어 본다. 측정 사진(고정 데이터)도 찍어서 열어 보았다.
 
 ## 4. 문서
 
@@ -32,8 +32,8 @@
 
 ## 5. 영상
 
-- [ ] 5.1 데모(가나정밀 · 윤가람, 이 작업 트리로 띄운 자기 스택): 가로 태블릿 1000 「프로젝트」 → 기둥 → 고르기, 「프로세스」도 같게, 돌리기, 고치기 전 빈 화면과 견주기.
-- [ ] 5.2 구현 설명: 문제(슬라이드로 다시 그림) → 원인(#240과 같은 빈틈) → 자리 규칙 → 시험 결과.
+- [x] 5.1 데모(가나정밀 · 윤가람, 이 작업 트리로 띄운 자기 스택): 가로 태블릿 1000 「프로젝트」 → 기둥 → 고르기, 「프로세스」도 같게, 돌리기, 고치기 전 빈 화면과 견주기.
+- [x] 5.2 구현 설명: 문제(슬라이드로 다시 그림) → 원인(#240과 같은 빈틈) → 자리 규칙 → 시험 결과.
 
 ## 6. 사람이 확인할 것
 

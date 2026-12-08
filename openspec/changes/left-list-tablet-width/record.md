@@ -2,14 +2,14 @@
 
 태블릿 가로 폭(761~1000px)에서 「프로젝트」 탭의 프로젝트 목록과 「프로세스」 목록이 전혀 표시되지 않던 결함.
 
-- PR: [#242](https://github.com/uengine-oss/process-gpt-lite/pull/242) (feat/left-list-tablet-width, 초안 — e2e · 영상 뒤에 검수 요청)
+- PR: [#242](https://github.com/uengine-oss/process-gpt-lite/pull/242) (feat/left-list-tablet-width)
 - 요청: 2026-12-08 20:03 대시보드 녹화(27초). 자세한 내용은 `proposal.md`에 있다.
 - 원인: #240(`home-dock-tablet-width`)이 찾은 것과 같은 빈틈이다. 배치를 나누는 기준은 휴대폰(창 760px 이하)과 넓은 페이지(1000px 초과) 둘뿐이었다. 그 사이 폭에서 `leftColumnPlace`는 프로젝트 · 프로세스 목록에 `none`을 반환했고, `MainView`는 넓은 페이지에서만 목록을 그렸다. 접힌 목록을 여는 머리줄 단추도 없었다. 이 빈틈은 첫 공개(`91186710`) 때부터 있었다.
 - 고침: `src/leftColumn.js`에 자리 `slim`을 더했다. 그 사이 폭에서는 왼쪽에 300px 칸으로 목록을 세우고, 내용(안내 · 입력창 · 고른 프로젝트의 대화 · 프로세스 화면)은 그 오른쪽에 둔다. 내용 영역이 440px 미만으로 남으면(문서 창을 연 태블릿, 메신저를 붙여 좁아진 페이지) 문서 옆에서 쓰던 접힘(머리줄 「≡ 프로젝트」 → 채팅 위 패널)을 쓴다. 칸 폭과 경계는 측정 사진으로 정했다(`design.md` 결정 2).
 
 ## 재현 표(고치기 전 코드 `09ad5da1`)
 
-로컬 Supabase가 응답하지 않아, 고치기 전 원본을 풀어 만든 사본을 Vite로 띄우고 API 응답에는 브라우저 안의 고정 데이터를 사용했다(화면 코드는 실제, 데이터만 대역). 터치 · 모바일 에뮬레이션 Chromium에서 측정했다. 출력은 `openspec/specs/left-list-width/e2e/results/measure/before.txt` · `after.txt`이다.
+처음에는 로컬 Supabase가 응답하지 않아, 고치기 전 원본을 풀어 만든 사본을 Vite로 띄우고 API 응답에는 브라우저 안의 고정 데이터를 사용했다(화면 코드는 실제, 데이터만 대역). 출력은 `openspec/specs/left-list-width/e2e/results/measure/before.txt` · `after.txt`이다. Docker가 돌아온 뒤 같은 사본으로 F-LLT를 실제 스택에서 돌려 같은 결과를 확인했다(아래 「시험」).
 
 | 화면 | 1000 | 900 | 800 | 768(세로) | 고친 뒤 |
 |---|---|---|---|---|---|
@@ -35,19 +35,36 @@
 | 시험 | 결과 |
 |---|---|
 | 단위 `server/test/leftListPlace.test.js` LLT-U-01~07 + `homeDockPlace.test.js` HW-U-01~08 + `docLayout.test.js` DL-U-01~05 | 20/20(2026-12-09). LLT-U-02는 320~2400의 모든 폭에서 목록이 보이거나 단추로 열 수 있는지 확인한다. 고치기 전 규칙으로 계산하면 761~1000의 240개 폭에 자리가 없다. HW-U-07(#240)은 「그 사이 폭의 목록은 전과 같다」였는데, 이번 규칙에 맞게 「대화 목록은 그대로, 프로젝트 · 프로세스 목록은 300px 기둥」으로 고쳤다. 출력: `openspec/specs/left-list-width/e2e/results/unit.txt` |
-| Playwright `e2e/tests/feature/left-list-width.spec.js` F-LLT-01~08 | **아직 실행하지 못함.** 로컬 Supabase(Docker Desktop)가 2026-12-08 18:58께부터 응답하지 않는다. `docker info`가 끝나지 않고, Postgres(:54322)는 TCP 연결은 받지만 「Connection terminated unexpectedly」로 끊긴다. Docker VM 기록에 「reboot: Power down」이 남아 있고, Docker Desktop은 같은 시각 오류 창을 띄웠다. 데이터 볼륨은 사용률 100%(남은 16Gi)다. 공용 Docker이므로 다시 켜지 않았다 |
-| 고치기 전 코드의 F-LLT-01 실패 | 같은 이유로 아직 실행하지 못함. 고정 데이터 측정에서는 고치기 전 코드의 `aside.plist`가 0개였다(재현 표) |
-| `npx vite build` | 통과(기존의 500kB를 넘는 조각에 대한 경고만) |
-| `openspec validate left-list-tablet-width --strict` · Mermaid(`check_mermaid.mjs`) | 아래 「검증」 |
+| Playwright `e2e/tests/feature/left-list-width.spec.js` F-LLT-01~08 (2026-12-09, 자체 스택 — 회사 `left-list-ui`, 로컬 Supabase) | **8/8 통과(49.8초).** 첫 실행에서는 시험 자체의 문제로 두 건이 실패해 시험을 수정했다. F-LLT-03: 800px에서 「프로세스」 탭 가운데를 누르면 「메시지」 단추가 클릭을 가로챘다(`msg-btn … intercepts pointer events` — 고치기 전부터 있는 머리줄 겹침, 아래 「범위 밖」). 사람이 누를 때처럼 탭에서 보이는 왼쪽 끝을 누르도록 했다. F-LLT-08: 주소 확인 정규식이 `?hour=22`를 허용하지 않았다. 출력: `openspec/specs/left-list-width/e2e/results/e2e.txt` |
+| 고치기 전 코드(origin/main `09ad5da1`의 사본, 같은 시험) | 8건 가운데 7건 실패: F-LLT-01 · 03 · 04 · 05 · 08 `1000px: projects 목록이 그려진다` — Expected 1 · Received 0, F-LLT-02 `1000px: routines 목록이 그려진다` 0, F-LLT-06 `1280px: projects 목록이 그려진다` 0(메신저를 붙인 페이지 868). F-LLT-07(넓은 화면 · 휴대폰 회귀)은 고치기 전에도 통과한다. 출력: `e2e-before.txt`, 사진 `llt-00-before-tablet-1000-projects.png`(사용자 화면과 같음) |
+| 관련 기존 시험(2026-12-09) | 개발용과 동일한 자체 스택(BFF · Vite, 회사 `left-list-dev`): doc-layout F-DL-01~06 6/6 · conversations F-CV 5/5 · home-dismiss F-HD 3/3 · chat-thread-list 10/13 · 스모크 `screens.spec.js` 15/15. F-CT-11은 #240 기록과 같은 지점에서 실패한다(예약 실행 뒤 시험용 가짜 에이전트가 요청을 받지 못함 — `Expected: > 0 · Received: 0`, 이 스택의 BFF는 에이전트 주소가 비어 있는 곳을 가리킴). 같은 묶음의 F-CT-12 · 13은 실행되지 않았다. 시험마다 자체 스택을 사용하는 경우: home-dock-width F-HW-01~06 6/6 · project-thread-delete F-PD-01~06 6/6 · project-topics F-PS-01 실패(`.row.r-agent.k-text` 「「견적」 주제로 답했어요 …」 not found — 1440px 화면에서 가짜 에이전트의 두 번째 답을 기다리다 30초 초과), 나머지 F-PS 7건은 실행되지 않음. **고치기 전 코드에서도 F-PS-01이 같은 지점에서 실패한다**(같은 날 사본으로 확인). 합계 51 통과 · 실패 2(둘 다 이번 변경 전부터) · 실행 안 됨 9. 출력: `regress.txt` |
+| `npx vite build` | 통과(500kB를 넘는 조각에 대한 기존 경고만) |
+| `openspec validate left-list-tablet-width --strict` · Mermaid(`check_mermaid.mjs`) 2/2 | 통과 |
+
+시험 사진(직접 열어 확인함): `openspec/specs/left-list-width/e2e/results/`
+
+- `llt-00-before-tablet-1000-projects.png` — 고치기 전 코드, 사용자와 같은 상황(안내와 입력창만)
+- `llt-01-tablet-1000-projects.png` · `llt-01-tablet-1000-picked.png` — 고친 뒤 같은 상황: 300px 기둥 → 「가나정밀 3분기 납품 일정」을 고름
+- `llt-02-tablet-1000-routines.png` · `llt-02-tablet-1000-routine-picked.png` — 「프로세스」(진행 목록)
+- `llt-03-{1024,1000,900,800,768}-{projects,project-picked,routine-picked}.png` — 폭마다(1024는 420px 칸)
+- `llt-04-turn-768.png` · `llt-04-turn-390.png` · `llt-04-turn-1000.png` — 돌리기
+- `llt-05-doc-1000-folded.png` · `llt-05-doc-1000-over.png` — 문서 옆: 접힘 → 단추 → 채팅 위
+- `llt-06-messenger-1280.png` — 메신저를 붙인 PC(페이지 868) · `llt-07-pc-1280.png` · `llt-07-phone-390.png` — 회귀 · `llt-08-dark-tablet-1000.png` — 밤 테마
+- 측정 사진(고정 데이터): `measure/` — 칸 폭 260 · 300 · 340, 내용 영역 360 · 400
 
 ## 영상
 
-- 아직 만들지 못했다. 데모는 이 작업 트리로 띄운 자기 스택(로컬 Supabase)에서 찍어야 하는데 DB가 응답하지 않는다.
+- 데모: https://youtu.be/PxQA4eRhpYc (일부 공개, 1:25) — 윤가람(가상)의 가로 태블릿(1000×750, 터치). 고치기 전 코드(base `09ad5da1`)에서 「프로젝트」 · 「프로세스」를 눌러도 목록이 나타나지 않는 화면을 먼저 보여 준다. 이어서 고친 코드에서 왼쪽 300px 기둥 → 「가나정밀 3분기 납품 일정」을 고르면 오른쪽에 열림 → 「프로세스」도 같은 기둥에서 「출하 검사 · 가나정밀 브래킷」이 오른쪽에 열림 → 세로(768)로 돌린 화면에서도 같은 프로젝트와 기둥 → 다시 가로로 돌려 문서를 옆에 열면 목록이 접히고, 「≡ 프로젝트」로 채팅 위에 펼쳐 다른 프로젝트를 고르는 장면을 보여 준다. 이 작업 트리 코드(커밋 `f5ee200f`)를 vite build로 빌드하고 자체 BFF(:9191)와 함께 띄운 스택에서 녹화했다. 세션마다 화면을 측정해(목록 class · 상자 · 채팅 왼쪽 · 선택 줄 · 접힌 단추) 기대한 결과와 다르면 해당 녹화를 버리도록 했다.
+  - 대역: 모델 · 에이전트 · 오피스 편집기는 호출하지 않았다(문서 창은 「문서를 여는 중」인 채 자리만 차지한다). 프로젝트 · 대화 · 프로세스 건은 DB에 직접 넣었다(F-LLT seed와 같다). 세로 · 가로 화면은 같은 주소를 열어 각각 녹화한 것이며, 실제로 폭을 바꾸는 동작은 시험 F-LLT-04에서 확인한다. 내레이션 첫 절과 영상 설명에 이 점을 밝혔다. 데모 계정 `pro-rt-left-list-a@uengine.org`와 회사 `left-list-demo`의 행은 녹화 뒤 지웠다(남은 사용자 0 · auth 0 · 프로젝트 0 · 프로세스 건 0).
+  - 장면 사진: `openspec/specs/left-list-width/e2e/results/left-list-demo-ko-frame-01~06.webp`
+- 구현 설명: https://youtu.be/iyQ6oWwknqI (일부 공개, 2:36) — 문제(사용자 녹화 대신 그림으로 재현) · 원인(#240과 같은 빈틈, 고치기 전 코드의 두 줄) · 구성(바뀐 파일) · 판단 순서와 폭별 자리 · 측정(칸 폭 · 내용 영역) · 새로 정한 내용을 정리한 표 · 실제 화면(F-LLT 사진) · 시험 결과와 시험하지 않은 것. 대역은 없다(그림 · 시험 사진만).
+- 제작 파일(데모 폴더 · 설명 그림 · 내레이션 · scratchpad 사본)은 업로드와 링크 확인 뒤 지웠다(영상 규칙 8).
 
 ## 무엇이 실제였나
 
-- 실제: 이 브랜치의 화면 코드(Vite), 고치기 전 원본의 화면 코드, Chromium(터치 · 모바일 에뮬레이션).
-- 대역: 측정 · 재현 사진의 API 응답(프로젝트 여섯 개 · 프로세스 네 건 · 대화)은 브라우저 안의 고정 데이터다. 사람 · 회사(윤가람 · 정하윤 · 가나정밀)는 가상으로 설정했다. 고정 데이터에 없는 응답(프로세스 하나의 화면 · 폴더 · 팀) 때문에 해당 화면에는 페이지 오류가 발생했고 내용이 비어 있다. 제품 결함은 아니며, e2e(실제 BFF · DB)로 다시 확인한다.
+- 실제: 이 브랜치의 화면 · BFF, 로컬 Supabase(:54322), Playwright Chromium(터치 · 모바일 에뮬레이션).
+- 대역: 모델 · 에이전트 · 오피스 호스트는 호출하지 않는다(주소는 비어 있는 곳을 가리킴). 문서 창은 편집기 없이 옆 자리만 차지한다. 프로젝트 · 대화 · 프로세스 건은 시험에서 DB에 직접 넣었다. 사람 · 회사(윤가람 · 정하윤 · 가나정밀)는 가상이다.
+- 측정 · 재현 사진(`measure/`)은 Docker가 멈춰 있던 동안 찍었다. 화면 코드는 실제이고, API 응답은 브라우저 안의 고정 데이터다. 고정 데이터에 해당 응답(프로세스 하나의 화면 · 폴더 · 팀)이 없어 해당 화면에서 페이지 오류가 발생했다. 같은 장면은 e2e(실제 BFF · DB)에서 다시 확인했다.
 
 ## 사람이 확인할 것
 
@@ -57,4 +74,5 @@
 
 ## 범위 밖에서 찾은 것
 
-- 세로 768 · 가로 800의 머리줄에서 「프로세스」 탭이 「메시지」 단추 밑으로 반쯤 들어간다(고치기 전과 같음, #240에서도 기록).
+- 세로 768 · 가로 800의 머리줄에서 「프로세스」 탭이 「메시지」 단추에 반쯤 가려진다(고치기 전과 같음, #240에서도 기록). 800에서는 탭 가운데를 누르면 「메시지」 단추가 클릭을 가로챈다(F-LLT-03 첫 실행). 보이는 왼쪽 부분은 누를 수 있다.
+- project-topics F-PS-01은 고치기 전 코드에서도 같은 지점에서 실패한다(1440px, 가짜 에이전트의 두 번째 답이 오지 않음). 이번 변경과 관계없다.

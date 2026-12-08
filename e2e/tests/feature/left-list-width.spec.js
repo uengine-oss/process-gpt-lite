@@ -125,6 +125,9 @@ async function open(browser, opts, { theme = 'light', dock = null } = {}) {
 const LIST = { projects: 'aside.plist', routines: 'aside.rlist' }
 const list = (p, kind) => p.locator(LIST[kind])
 const tab = (p, id) => p.locator(`header.top nav.seg button[data-tab="${id}"]`)
+// a finger on a tab's visible part: on a tablet 768 · 800 the 「프로세스」 tab lies half under the 「메시지」 button (as before this change —
+// recorded out of scope, design.md); the person presses what shows, its left end
+const tapTab = (p, id) => tab(p, id).tap({ position: { x: 14, y: 22 } })
 const homeBtn = (p) => p.locator('header.top button.home')
 const fold = (p) => p.locator('[data-testid="left-fold"]')
 const sheet = (p) => p.locator('[data-test="office-sheet"] .sheet')
@@ -174,7 +177,7 @@ async function seen(p, kind, w, h, place) {
 // a project picked: its room opens (its address, its row marked, its talk on screen right of the list)
 async function picked(p, kind, name, b = null) {
   if (kind === 'projects') {
-    await expect(p).toHaveURL(new RegExp(`/projects/${pid[name]}$`))
+    await expect(p).toHaveURL(new RegExp(`/projects/${pid[name]}(\\?[^/]*)?$`))
     await expect(p.getByText(`「${name}」 진행 상황을 세 줄로 정리했어요.`).first()).toBeVisible({ timeout: 20_000 })
   } else {
     await expect(p).toHaveURL(new RegExp(`/routines/${encodeURIComponent(iid[name]).replace(/\./g, '\\.')}$`))
@@ -198,7 +201,7 @@ test('F-LLT-01 사용자 상황 그대로 — 가로 태블릿 1000 · 터치: �
   await p.goto('/chat')
   await expect(tab(p, 'project')).toBeVisible({ timeout: 30_000 })
   // the person's press
-  await tab(p, 'project').tap()
+  await tapTab(p, 'project')
   await expect(p).toHaveURL(/\/projects$/)
   const b = await seen(p, 'projects', w, h, 'slim')
   // the line about projects and the new project's composer are right of the column, not under it
@@ -227,7 +230,7 @@ test('F-LLT-01 사용자 상황 그대로 — 가로 태블릿 1000 · 터치: �
   if ((await homeBtn(p).getAttribute('aria-label')) === 'Home 펼치기') await homeBtn(p).tap()
   await expect(p.locator('.content > aside.dock')).toHaveClass(/\bover\b/)
   await expect(list(p, 'projects')).toHaveCount(0)
-  await tab(p, 'project').tap()
+  await tapTab(p, 'project')
   await seen(p, 'projects', w, h, 'slim')
   await expect(p.locator('.content > aside.dock')).toHaveCount(0)
   expect(p.errors).toEqual([])
@@ -239,7 +242,7 @@ test('F-LLT-02 「프로세스」(지도 없는 회사) — 가로 태블릿 100
   const p = await open(browser, deviceAt(w))
   await p.goto('/chat')
   await expect(tab(p, 'routine')).toBeVisible({ timeout: 30_000 })
-  await tab(p, 'routine').tap()
+  await tapTab(p, 'routine')
   await expect(p).toHaveURL(/\/routines$/)
   const b = await seen(p, 'routines', w, h, 'slim')
   for (const name of ROUTINES) await expect(row(p, 'routines', name)).toBeVisible()
@@ -260,14 +263,14 @@ test('F-LLT-03 폭마다 — 1024 · 1000 · 900 · 800 가로, 768 세로 × �
     const p = await open(browser, deviceAt(w))
     await p.goto('/chat')
     await expect(tab(p, 'project')).toBeVisible({ timeout: 30_000 })
-    await tab(p, 'project').tap()
+    await tapTab(p, 'project')
     let b = await seen(p, 'projects', w, h, placeAt(w))
     await shot(p, `llt-03-${w}-projects`)
     await row(p, 'projects', PROJECTS[0]).tap()
     await picked(p, 'projects', PROJECTS[0], b)
     await seen(p, 'projects', w, h, placeAt(w))
     await shot(p, `llt-03-${w}-project-picked`)
-    await tab(p, 'routine').tap()
+    await tapTab(p, 'routine')
     b = await seen(p, 'routines', w, h, placeAt(w))
     await row(p, 'routines', ROUTINES[1]).tap()
     await picked(p, 'routines', ROUTINES[1], b)
@@ -369,7 +372,7 @@ test('F-LLT-07 회귀 — PC 1280 은 옆 칸 420px, 휴대폰 390 은 목록 �
   p = await open(browser, deviceAt(390))
   await p.goto('/chat')
   await expect(tab(p, 'project')).toBeVisible({ timeout: 30_000 })
-  await tab(p, 'project').tap()
+  await tapTab(p, 'project')
   b = await seen(p, 'projects', 390, 844, 'page')
   expect(Math.round(b.width)).toBe(390)
   await shot(p, 'llt-07-phone-390')

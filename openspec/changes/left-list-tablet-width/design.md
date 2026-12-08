@@ -193,7 +193,7 @@ sequenceDiagram
 ## 시험
 
 - 단위 시험 `server/test/leftListPlace.test.js` LLT-U-01~07: 폭별 자리, 320~2400의 모든 폭에서 보이거나 열 수 있는지(고치기 전 규칙으로는 761~1000의 240개 폭에 자리가 없음), 칸 폭 · 경계, 문서 · 메신저로 좁아질 때 접힘, 넓은 화면 · 휴대폰은 그대로, Home · 대화 목록은 그대로, 돌리기. #240의 HW-U-07은 새 규칙에 맞게 바꿨다(대화 목록은 그대로 `none`, 프로젝트 · 프로세스 목록은 `slim`, 문서 옆에서 단추를 누르면 `over`). `docLayout.test.js` DL-U-01~05는 그대로 통과한다.
-- Playwright `e2e/tests/feature/left-list-width.spec.js` F-LLT-01~08(자기 스택, 모델 없음). 결과는 `record.md`에 있다.
+- Playwright `e2e/tests/feature/left-list-width.spec.js` F-LLT-01~08(자기 스택, 모델 없음) 8/8. 고치기 전 코드에서는 F-LLT-07(넓은 화면 · 휴대폰 회귀)만 통과하고 나머지 7건은 「목록이 그려진다」(0개)에서 실패한다(`record.md`).
 
 ## Risks / Trade-offs
 
