@@ -2,6 +2,9 @@
 // A folder's menu in the folder view (FolderView.vue): held on a phone, right-clicked · Shift+F10 · its ⋯ on a computer — the same look as a
 // file's (FileCardMenu.vue). 2026-12-07 휴대폰 녹화: 「그 폴더 자체를 내가 이렇게 위임을 할 수 있어야겠지 이렇게 팀원에게」.
 //   열기            the folder's tiles
+//   언급하기         the folder's chip in this room's composer — what dragging its tile onto it does on a computer; a phone and a tablet have
+//                   no drag (2026-12-08 「여기도 사람처럼 언급하기 컨텍스트 메뉴를」 — the person's menu has it: PersonMenu.vue). With a person @ the
+//                   message hands the folder to them, with nobody the AI is asked with its files (Composer.vue — src/folderView.js folderSend)
 //   이 폴더 맡기기   the project's owner, or the person holding a folder it is in: someone of the project and a line of what is asked
 //                   (HandoverSheet.vue — server lib/projectHandovers.js offer)
 //   팀원에게 공유    a link to the folder in a 1:1 conversation (SharePicker.vue — server lib/projectFolderRef.js): the project's people open it
@@ -16,7 +19,7 @@ import { menuKeys } from '../menuKeys.js'
 // folder: {name, path, count} · from: where the focus goes back to (the tile, the ⋯ — none after a long press) · handed: the folder's open
 // handover (GET /threads/:id/handovers — viewOf) or null · canHand: 「이 폴더 맡기기」 shows
 const props = defineProps({ folder: Object, from: { type: Object, default: null }, handed: { type: Object, default: null }, canHand: Boolean })
-const emit = defineEmits(['close', 'open', 'hand', 'share', 'room'])
+const emit = defineEmits(['close', 'open', 'mention', 'hand', 'share', 'room'])
 const app = useApp()
 const sheet = ref(null)
 const me = computed(() => String(app.me?.user?.id || ''))
@@ -67,6 +70,11 @@ async function answer(action) {
         <div class="menu" role="menu" @keydown="menuKeys">
           <button class="mi press" role="menuitem" data-test="folder-menu-open" @click="emit('open')">
             <span class="ic"><Icon name="folder" :size="18" /></span><span class="mt"><b>열기</b><small>이 폴더의 파일을 봐요</small></span>
+          </button>
+          <!-- (what a send with the chip does: hands it with a person @ — when this person may hand it — else asks the AI with its files) -->
+          <button class="mi press" role="menuitem" data-test="folder-menu-mention" @click="emit('mention')">
+            <span class="ic"><Icon name="at" :size="18" /></span>
+            <span class="mt"><b>언급하기</b><small>{{ canHand ? '입력창에 이 폴더를 넣어요 · @사람과 함께 보내면 맡겨요' : '입력창에 이 폴더를 넣어요 · 보내면 AI에게 이 폴더의 파일로 물어요' }}</small></span>
           </button>
           <button v-if="canHand" class="mi press" role="menuitem" data-test="folder-menu-hand" @click="emit('hand')">
             <span class="ic"><Icon name="hand" :size="18" /></span><span class="mt"><b>이 폴더 맡기기</b><small>참여자를 골라 이 폴더를 맡겨요 · 받은 사람은 하위 방에서 이 폴더만 고쳐요</small></span><Icon name="chevron" :size="14" />

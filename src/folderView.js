@@ -9,6 +9,7 @@
 //   mayHandHere   whether 「이 폴더 맡기기」 shows on a folder: the project's owner, or the person holding a folder it is in
 //   readView · saveView   폴더 · 최근 — the box's way of showing a project's files, remembered in this browser
 //   scopedItems   a handed folder's sub-room: the project's files inside its folder, and the sub-room's own (its own first on the same path)
+//   withFolderRef · folderMention   the composer's folder chip: dropped (a computer) or 「언급하기」 on a folder's menu — one at a time, this room's
 // Nothing here reads what a file says — only paths, names and times.
 import { relPath } from './fileGroups.js'
 
@@ -169,3 +170,17 @@ export function handBlock(can, handovers = [], path = '') {
 // nobody could take then (the right list folded, a document open, no files yet) does not open the box later by itself (PR #234 review)
 export const JUMP_MS = 15000
 export const freshJump = (j, activeId, now = Date.now()) => !!j && !!activeId && j.threadId === activeId && now - (Number(j.at) || 0) < JUMP_MS
+
+// The composer's folder chip (app.folderRefs — dropped on a computer, or 「언급하기」 on a folder's menu: 2026-12-08 「여기도 사람처럼 언급하기 컨텍스트
+// 메뉴를」, spec chat-artifacts 「폴더 메뉴의 「언급하기」로 폴더 칩을 입력창에 넣는다」). One at a time: the same folder again keeps its chip as it is
+// (the same array back — no second chip, no new one in its place), another folder takes its place. item: {thread, path, name?} · key: the new
+// chip's key → the chips
+export function withFolderRef(refs = [], item, key) {
+  if (!item?.thread || !item?.path) return refs
+  if ((refs || []).some((r) => r.thread === item.thread && r.path === item.path)) return refs
+  return [{ key, thread: item.thread, path: item.path, name: item.name || segs(item.path).pop() || item.path }]
+}
+// 「언급하기」 on a folder's menu, as the composer of the room on screen takes it: 'chip' (a folder of this room's project — its chip, as a drop
+// does) · 'elsewhere' (the menu was opened in another room — the room changed while it was open: no chip, the composer says where it goes)
+// · null (not a folder)
+export const folderMention = (f, activeId) => (!f?.thread || !f?.path ? null : f.thread === activeId ? 'chip' : 'elsewhere')

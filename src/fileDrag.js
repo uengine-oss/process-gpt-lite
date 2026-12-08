@@ -74,6 +74,14 @@ export function parsePayload(text) {
 export const same = (a, b) => a.src === b.src && (a.src === 'folder' ? a.slug === b.slug && a.path === b.path && (a.variation || '') === (b.variation || '')
   : a.src === 'card' || a.src === 'mail' ? a.id === b.id : a.src === 'mailatt' ? a.id === b.id && a.i === b.i : a.src === 'share' ? a.shareId === b.shareId : a.messageId === b.messageId && a.index === b.index)
 export const payload = (items) => JSON.stringify({ v: 1, items: items.slice(0, MAX) })
+// 「언급하기」 on a file's menu (FileCardMenu.vue — 2026-12-08 「파일에도 있어야」 — a phone and a tablet have no drag): the item a drag of the card
+// drops (its payload read back — parsePayload), so the chat composer's chip is the same one either way
+export const mentionItem = (msg) => (msg?.id ? validItem(cardItem(msg)) : null)
+// the items the chat composer's chips do not have yet — the same file (dropped, or mentioned on its menu, again) is one chip (same()) — as
+// many as fit under max chips in all (stores/app.js addFileRefs). (an item with no src — none is made so, but a stored one may be: equal as written)
+const sameRef = (a, b) => (a?.src && b?.src ? same(a, b) : JSON.stringify(a) === JSON.stringify(b))
+export const freshItems = (refs = [], items = [], max = MAX) =>
+  (items || []).filter((it) => it && !(refs || []).some((r) => r?.item && sameRef(r.item, it))).slice(0, Math.max(0, max - (refs || []).length))
 
 // ---------- a project's folder ----------
 // A folder of a project's files (the folder view's tile — components/FolderView.vue) goes on a drag of its own (2026-12-07 08:36 녹화:

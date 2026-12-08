@@ -15,7 +15,7 @@ import { dictationRecognition } from '../dictationRecognition.js'
 // a file of the app dragged onto the composer (src/fileDrag.js): a chip, and the turn reads that file (server lib/fileRefs.js turnRefs)
 import { dragKind, itemsOf, zoneWords, dragging as draggedItems, folderDrag, folderOf, personDrag, personOf, cardItem } from '../fileDrag.js'
 // a project's folder dropped here: a folder chip — with a person @, 「이 폴더 맡기기」 for them (src/folderView.js folderSend)
-import { folderSend, fileFolder, handBlock } from '../folderView.js'
+import { folderSend, fileFolder, handBlock, folderMention } from '../folderView.js'
 import { kindOf, kindLabel } from '../artifacts.js'
 // words another app shared, put here and then taken to another place (「다른 곳에」 — components/ShareArrival.vue)
 import { inbox } from '../shareInbox.js'
@@ -114,6 +114,33 @@ watch(() => app.mentionPerson, (p) => {
   app.mentionPerson = null
   if (p.thread && p.thread !== app.activeId) return
   tm.addUser(p)
+  nextTick(() => { if (!coarse.value) ta.value?.focus() })
+})
+// 「언급하기」 on a folder's menu (FolderView.vue — a phone's or a tablet's long press, a computer's right-click · ⋯; 2026-12-08 「여기도 사람처럼
+// 언급하기 컨텍스트 메뉴를」): the folder's chip here, as a drop of its tile does on a computer — this room's project's folder only (src/folderView.js
+// folderMention); the keyboard stays down on a touch screen, as for a person
+watch(() => app.mentionFolder, (f) => {
+  if (!f || props.overlay) return
+  app.mentionFolder = null
+  const how = folderMention(f, app.activeId)
+  if (how === 'elsewhere') { app.notice = { text: '그 프로젝트 방의 입력창에만 넣을 수 있어요' }; return }
+  if (how !== 'chip') return
+  app.addFolderRef(f)
+  nextTick(() => { if (!coarse.value) ta.value?.focus() })
+})
+// 「언급하기」 on a file's menu (FileCardMenu.vue — a chat card, a tile of the pile or of a folder, a row of the list; 2026-12-08 「파일에도
+// 있어야」): the file's chip here, as a drop of the card does (src/fileDrag.js mentionItem — the same item: the same file again is one chip). A
+// file chip is not one room's (the server reads it with my access, as a dropped one), so there is no other room to turn away. Counted while
+// on the page: the menu shows 「언급하기」 only while some chat composer is here to take it (a merged working copy's room has none)
+if (!props.overlay) {
+  onMounted(() => { app.composers = (app.composers || 0) + 1 })
+  onBeforeUnmount(() => { app.composers = Math.max(0, (app.composers || 0) - 1) })
+}
+watch(() => app.mentionFile, (m) => {
+  if (!m || props.overlay) return
+  app.mentionFile = null
+  if (!m.item) return
+  app.addFileRefs([m.item])
   nextTick(() => { if (!coarse.value) ta.value?.focus() })
 })
 // who answers (ComposerAgent): the main chat, one of its conversations, a project — not 새 프로젝트 (no room yet), an instance's page or a

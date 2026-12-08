@@ -3,8 +3,9 @@
 // 그걸 눌러서 드릴다운 하면 되거나 그 폴더 자체를 내가 이렇게 위임을 할 수 있어야겠지 이렇게 팀원에게」; spec openspec/changes/
 // project-folder-view-handover specs/chat-artifacts 「프로젝트의 산출물은 폴더로 본다」): the way back (산출물 › starter › src), the folder's
 // folders as tiles (or rows — the right column's list), then its files. A folder pressed opens it; held (a phone), right-clicked or its ⋯ (a
-// computer): its menu — 열기 · 이 폴더 맡기기 (the project's owner, or the person holding a folder it is in — HandoverSheet.vue) · 팀원에게 공유
-// (a link to the folder) · who has it. Dragged (a computer), it goes onto the chat composer as a folder chip.
+// computer): its menu — 열기 · 언급하기 (its chip in the chat composer, as a drag does — 2026-12-08) · 이 폴더 맡기기 (the project's owner, or the
+// person holding a folder it is in — HandoverSheet.vue) · 팀원에게 공유 (a link to the folder) · who has it. Dragged (a computer), it goes onto
+// the chat composer as a folder chip.
 // A folder someone has is marked with their name and its stage (맡김 · 받음 · 진행 · 돌려줌 · 반영). A file is what it was in the box and the
 // list: pressed it opens, held · right-clicked its menu — the parent's (ArtifactStack.vue · ArtifactList.vue give their handlers).
 import { ref, computed, watch, markRaw } from 'vue'
@@ -32,8 +33,9 @@ const props = defineProps({
   onMoreFile: { type: Function, required: true },
   onDragFile: { type: Function, default: null },
 })
-// leave: a folder's way to its sub-room was taken — the box puts itself away
-const emit = defineEmits(['leave'])
+// leave: a folder's way to its sub-room was taken — the box puts itself away · mention: 「언급하기」 — the box puts itself away too (the composer
+// is under it), as for a person (ProjectMembers.vue)
+const emit = defineEmits(['leave', 'mention'])
 const app = useApp()
 const team = useTeam()
 const router = useRouter()
@@ -60,11 +62,12 @@ const label = (m) => kindLabel[kindOf(m.content.name)] || 'FILE'
 const touch = touchOnly()
 const mark = (h) => (h ? `${h.to?.name || ''} · ${h.stageText}` : '')
 
-// a folder's menu: held, right-clicked, Shift+F10 or its ⋯ — the focus goes back to the tile (none after a long press)
+// a folder's menu: held, right-clicked, Shift+F10 or its ⋯ — the focus goes back to the tile (none after a long press); thread: the room it
+// was opened in (its folder is that room's project's)
 const menu = ref(null)
 const focusBack = () => { const a = document.activeElement; return a && a !== document.body ? a : null }
-const onHold = (f) => (el, how) => { closeHint(); const from = how?.touch ? null : focusBack(); menu.value = { folder: f, from: from ? markRaw(from) : null } }
-const onMore = (f, e) => { closeHint(); menu.value = { folder: f, from: markRaw(e.currentTarget) } }
+const onHold = (f) => (el, how) => { closeHint(); const from = how?.touch ? null : focusBack(); menu.value = { folder: f, from: from ? markRaw(from) : null, thread: app.activeId } }
+const onMore = (f, e) => { closeHint(); menu.value = { folder: f, from: markRaw(e.currentTarget), thread: app.activeId } }
 const canHand = (p) => mayHandHere(can.value, p) && !handed(p)
 function hand(f) {
   menu.value = null
@@ -73,6 +76,15 @@ function hand(f) {
 // a folder dragged (a computer — a phone's long press is its menu): onto the chat composer it is a chip, and with a person @ the message
 // hands it to them (2026-12-07 08:36 녹화 — 「요 폴더를 드래그해서 멘션해 가지고 줄 수 있잖아」; Composer.vue, src/fileDrag.js pfolder)
 const dragFolder = (e, f) => startFolderDrag(e, { src: 'pfolder', thread: app.activeId, path: f.path })
+// 언급하기 (2026-12-08 「여기도 사람처럼 언급하기 컨텍스트 메뉴를」 — a phone and a tablet have no drag): the folder's chip in the composer of the room
+// the menu was opened in — the same chip a drop makes (Composer.vue takes app.mentionFolder, as app.mentionPerson for a person)
+function mention(f) {
+  const at = menu.value?.thread || app.activeId
+  menu.value = null
+  if (!at || !f?.path) return
+  emit('mention')
+  app.mentionFolder = { thread: at, path: f.path, name: f.name }
+}
 // 팀원에게 공유: a link to the folder (only the project's people open it — server lib/projectFolderRef.js)
 function share(f) {
   menu.value = null
@@ -125,7 +137,7 @@ function room(conv) {
       </div>
     </div>
     <FolderMenu v-if="menu" :folder="menu.folder" :from="menu.from" :handed="handed(menu.folder.path)" :can-hand="canHand(menu.folder.path)"
-      @close="menu = null" @open="go(menu.folder.path); menu = null" @hand="hand(menu.folder)" @share="share(menu.folder)" @room="room" />
+      @close="menu = null" @open="go(menu.folder.path); menu = null" @mention="mention(menu.folder)" @hand="hand(menu.folder)" @share="share(menu.folder)" @room="room" />
   </div>
 </template>
 

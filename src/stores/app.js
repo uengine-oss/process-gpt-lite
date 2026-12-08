@@ -14,7 +14,8 @@ import { artifactScope, artifactItems, readFolded, saveFolded } from '../artifac
 import { topicOf, topicList } from '../projectTopics.js'
 import { forkConvs, forkOfConv } from '../projectForks.js'
 // 산출물을 폴더로 보기 · 하위 폴더 맡기기(src/folderView.js — server lib/projectHandovers.js)
-import { readView, saveView, scopedItems } from '../folderView.js'
+import { readView, saveView, scopedItems, withFolderRef } from '../folderView.js'
+import { freshItems } from '../fileDrag.js'
 import { applyTurnEvent, fromSnapshot } from '../turnState.js'
 import { docSelectionOf, docSelectionKey, selectionMention, mentionContext, docConversation } from '../docSelection.js'
 import { convOf as convsOf, convRows, asideOf } from '../convOf.js'
@@ -153,6 +154,9 @@ export const useApp = defineStore('app', {
     // a folder link opened (a messenger's folder card — /projects/:id?folder=<path>): the folder view opens at it ({threadId, path, at}), or null
     folderJump: null,
     mentionPerson: null,       // 「언급하기」 on a person of 「사람」 (ProjectMembers.vue): {id, name, thread} — the chat composer takes it as their @ chip
+    mentionFolder: null,       // 「언급하기」 on a folder's menu (FolderView.vue): {thread, path, name} — the chat composer takes it as the folder's chip
+    mentionFile: null,         // 「언급하기」 on a file's menu (FileCardMenu.vue): {item} (src/fileDrag.js mentionItem) — the chat composer takes it as a file chip
+    composers: 0,              // chat composers on the page (Composer.vue, not an overlay's): none — a merged working copy's room — no 「언급하기」 on a file
     attachments: [],           // files waiting in the composer: {id, name, size, state, result, error}
     newProjectFolder: null,    // 새 프로젝트: the folder it will work in — {id, slug, name} or {newName}
     folderPicker: false,       // the composer's folder list is open (📎 폴더 붙이기, 새 프로젝트's chip)
@@ -785,7 +789,8 @@ export const useApp = defineStore('app', {
       return taken.filter((r) => !r.error).map((r) => r.item)
     },
     async _addFileRefs(items) {
-      const fresh = (items || []).filter((it) => !this.fileRefs.some((r) => JSON.stringify(r.item) === JSON.stringify(it))).slice(0, Math.max(0, 10 - this.fileRefs.length))
+      // (a file chipped already — dropped, or 「언급하기」 on its menu — is not a second chip: src/fileDrag.js freshItems)
+      const fresh = freshItems(this.fileRefs, items)
       if (!fresh.length) return
       const keys = fresh.map(() => crypto.randomUUID())
       this.fileRefs = [...this.fileRefs, ...fresh.map((it, i) => ({ key: keys[i], item: it, name: it.name || '파일', folder: it.folder || '', as: it.as || 'link', ...(it.src === 'mail' ? { from: it.from || '' } : {}),
@@ -805,10 +810,11 @@ export const useApp = defineStore('app', {
       })
     },
     removeFileRef(key) { this.fileRefs = this.fileRefs.filter((r) => r.key !== key) },
-    // a project's folder dropped on the composer (src/fileDrag.js validFolderItem): its chip — a second one takes the first one's place
+    // a project's folder dropped on the composer (src/fileDrag.js validFolderItem), or 「언급하기」 on its menu: its chip — the same folder again
+    // keeps its chip, another one takes its place (src/folderView.js withFolderRef)
     addFolderRef(item) {
-      if (!item?.thread || !item?.path) return
-      this.folderRefs = [{ key: crypto.randomUUID(), thread: item.thread, path: item.path, name: item.name || item.path.split('/').pop() }]
+      const next = withFolderRef(this.folderRefs, item, crypto.randomUUID())
+      if (next !== this.folderRefs) this.folderRefs = next
     },
     removeFolderRef(key) { this.folderRefs = this.folderRefs.filter((r) => r.key !== key) },
     addMention(m) {
