@@ -244,6 +244,23 @@ export const useApp = defineStore('app', {
   actions: {
     // Replacing or closing the open document: the sheet saves what is left in it first (OfficeSheet
     // registers onOfficeLeave; it answers false to stay open — a save that did not finish, said on the sheet).
+    // The agent opened a file of this conversation in the office panel (office_open — server lib/officeOpen.js; 2026-12-07 it told the
+    // person to open it themselves): the card opens as a tap on it would — on the screen that asked (not their other devices), in the
+    // conversation on screen, while its answer runs (askedAt), and not again when it is the document already open here.
+    async openAsked(d) {
+      if (!d?.msgId || d.threadId !== this.activeId || !this.askedAt[d.threadId] || this.officeDoc?.msgId === d.msgId) return false
+      let m = (this.messages[d.threadId] || []).find((x) => x.id === d.msgId)
+      // (a card older than what this page read: what it opens is asked of the server, as a private card's is)
+      if (!m) {
+        const c = await api(`/messages/${encodeURIComponent(d.msgId)}/open-file`, { method: 'POST' }).catch(() => null)
+        if (!c) return false
+        m = { id: d.msgId, content: c }
+      }
+      const ed = officeEditorFor(m.content?.name || '')
+      if (!ed || CRAFT_APPS.has(ed)) return false
+      const A = await import('../artifacts.js')
+      return (await A.openArtifact(this, null, m, { link: false }).catch(() => ({ opened: false }))).opened
+    },
     async setOfficeDoc(doc) {
       // the card of the document already open, pressed again: nothing to open — the same opening goes on (its saves, its 이력 line, what
       // 「다른 이름으로 저장」 keeps of it; review #107 — a new opening of the same frame forgot the copy the card stood on)
@@ -599,6 +616,8 @@ export const useApp = defineStore('app', {
             if (ed && !CRAFT_APPS.has(ed)) { this.setOfficeDoc(officeDocOf(d.id, d.content)); delete this.askedAt[d.thread_id] }
           }
         }
+      } else if (type === 'office.open') {
+        this.openAsked(d)
       } else if (type === 'conversation.moved' || type === 'conversation.unmoved') {
         this.onConversationMove(type, d)
       } else if (type === 'thread.trashed' || type === 'thread.restored' || type === 'conversation.trashed' || type === 'conversation.restored' || type === 'trash') {

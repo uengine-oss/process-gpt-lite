@@ -161,6 +161,19 @@ export function attachmentHint(files) {
   return L(`\n\n(첨부 파일: ${list})`, `\n\n(Attached files: ${list})`)
 }
 
+// The pictures attached to the message, for the model to look at (2026-12-07 recording: a rate table attached as image.png reached the agent
+// as 「image.png — <address>」 only, and it opened a browser to see it). deepagents' chat takes an [InputData] block with `images` at the end
+// of the message and gives each to the model as a picture (core/chat/input_images.py: downloaded on its side, a note tells the model how many).
+// Only where the agent has no copy of its own to open (no workspace path — the agent runs on other machines) and a model takes the format.
+const MODEL_IMAGE = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp'])
+export const IMAGES_MAX = 6
+export function inputImages(files) {
+  const urls = (files || []).filter((f) => f && !f.path && MODEL_IMAGE.has(String(f.type || '').split(';')[0].trim().toLowerCase()) && /^https?:\/\//i.test(String(f.url || '')))
+    .slice(0, IMAGES_MAX).map((f) => String(f.url))
+  // (last in the message: the block runs to the next line that starts with 「[」 or to the end)
+  return urls.length ? `\n\n[InputData]\n${JSON.stringify({ images: urls })}` : ''
+}
+
 // A recording or a video among the attachments (by its type — the browser's, or the one its bytes showed at upload, saveAttachment): the
 // agent is pointed at the server's transcription (transcribe_audio of the models' tool server pgpt-models, mcp/models.js) with the value to give it. 2026-12-03 production
 // (M-1203-05): a phone call attached for a transcript — the agent had no such tool, downloaded a speech model into its sandbox, the process

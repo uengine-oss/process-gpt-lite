@@ -163,9 +163,10 @@ test('BQ-F-06 한 이름이 여러 파일에 맞으면 어느 것도 주지 않�
   const r = await BF.namedFiles(me, 't1', ['보고서.pdf', '/workspace/.bpmn/r1/a/보고서.pdf', '표.xlsx'], { list })
   assert.deepEqual(r.found.map((c) => c.id), ['card:1', 'card:3'], '경로로 준 것은 그 파일 하나')
   assert.deepEqual(r.ambiguous, [{ name: '보고서.pdf', options: [
-    { name: '보고서.pdf', from: 'made by the AI in this room', size: 2048, path: '/workspace/.bpmn/r1/a/보고서.pdf' },
-    { name: '보고서.pdf', from: 'posted in the chat', size: 900, path: '/workspace/uploads/보고서.pdf' },
-    { name: '보고서.pdf', from: "in the room's folder", path: 'docs/보고서.pdf' }] }])
+    // (a card's id too — 12-08, change open-doc-apply-in-office: what the agent gives to pick one of them again)
+    { name: '보고서.pdf', from: 'made by the AI in this room', card: 'card:1', size: 2048, path: '/workspace/.bpmn/r1/a/보고서.pdf' },
+    { name: '보고서.pdf', from: 'posted in the chat', card: 'card:2', size: 900, path: '/workspace/uploads/보고서.pdf' },
+    { name: '보고서.pdf', from: "in the room's folder", path: 'docs/보고서.pdf' }], cards: 2 }])
   assert.deepEqual(r.missing, [])
   // (a basename that fits two files is just as unsure)
   assert.equal((await BF.namedFiles(me, 't1', ['/tmp/보고서.pdf'], { list })).ambiguous.length, 1)
