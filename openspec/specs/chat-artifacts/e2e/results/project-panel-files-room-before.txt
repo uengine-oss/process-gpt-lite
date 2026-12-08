@@ -1,0 +1,40 @@
+# F-PPF-01 on the code before this change (origin/main 09ad5da1, worktree /private/tmp/claude-501/s/590119941416/scratchpad/ppf-before/openspec/specs/chat-artifacts/e2e/results/../../../../..), 2026-12-09, own stack
+Running 1 test using 1 worker
+◇ injected env (0) from ../server/.env
+[panel-files-room] stack on BFF 8860 · web 5261
+[F-PPF-01] rows {"1440x800":{"rows":0,"open":{"plan":null,"milestones":null,"members":null}},"1440x900":{"rows":2,"open":{"plan":null,"milestones":null,"members":null}},"1728x1117":{"rows":6,"open":{"plan":null,"milestones":null,"members":null}},"1440x800-pinned":{"rows":0,"open":{"plan":null,"milestones":null,"members":null}}}
+  ✘  1 [feature] › tests/feature/project-panel-files-room.spec.js:158:1 › F-PPF-01 1440×800 프로젝트 방: 산출물이 6줄 이상 보인다(1440×900 · 1728×1117 도 잰다) (8.6s)
+  1) [feature] › tests/feature/project-panel-files-room.spec.js:158:1 › F-PPF-01 1440×800 프로젝트 방: 산출물이 6줄 이상 보인다(1440×900 · 1728×1117 도 잰다) 
+    Error: 1440x800: {"rows":0,"open":{"plan":null,"milestones":null,"members":null}}
+    expect(received).toBeGreaterThanOrEqual(expected)
+    Expected: >= 6
+    Received:    0
+      174 |   fs.writeFileSync(path.join(SHOTS, 'project-panel-files-room-rows.json'), `${JSON.stringify(ROWS, null, 2)}\n`)
+      175 |   console.log('[F-PPF-01] rows', JSON.stringify(ROWS))
+    > 176 |   for (const name of ['1440x800', '1440x900', '1728x1117']) expect(ROWS[name].rows, `${name}: ${JSON.stringify(ROWS[name])}`).toBeGreaterThanOrEqual(6)
+          |                                                                                                                               ^
+      177 |   // the defaults: the people folded; on 800 the milestones fold for the files (the person did not open them), the principles stay
+      178 |   expect(ROWS['1440x800'].open).toEqual({ plan: true, milestones: false, members: false })
+      179 | })
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/project-panel-files-room-F-24c36--1440×900-·-1728×1117-도-잰다--feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/project-panel-files-room-F-24c36--1440×900-·-1728×1117-도-잰다--feature/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/project-panel-files-room-F-24c36--1440×900-·-1728×1117-도-잰다--feature/test-failed-3.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    attachment #4: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/project-panel-files-room-F-24c36--1440×900-·-1728×1117-도-잰다--feature/test-failed-4.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    Error Context: reports/all/artifacts/project-panel-files-room-F-24c36--1440×900-·-1728×1117-도-잰다--feature/error-context.md
+    Error Context: reports/all/artifacts/project-panel-files-room-F-24c36--1440×900-·-1728×1117-도-잰다--feature/error-context.md
+    attachment #7: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/project-panel-files-room-F-24c36--1440×900-·-1728×1117-도-잰다--feature/trace.zip
+    Usage:
+        npx playwright show-trace reports/all/artifacts/project-panel-files-room-F-24c36--1440×900-·-1728×1117-도-잰다--feature/trace.zip
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+  1 failed
+    [feature] › tests/feature/project-panel-files-room.spec.js:158:1 › F-PPF-01 1440×800 프로젝트 방: 산출물이 6줄 이상 보인다(1440×900 · 1728×1117 도 잰다) 
+exit 1

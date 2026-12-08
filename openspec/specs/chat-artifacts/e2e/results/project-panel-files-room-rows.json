@@ -1,0 +1,34 @@
+{
+  "1440x800": {
+    "rows": 6,
+    "open": {
+      "plan": true,
+      "milestones": false,
+      "members": false
+    }
+  },
+  "1440x900": {
+    "rows": 6,
+    "open": {
+      "plan": true,
+      "milestones": true,
+      "members": false
+    }
+  },
+  "1728x1117": {
+    "rows": 10,
+    "open": {
+      "plan": true,
+      "milestones": true,
+      "members": false
+    }
+  },
+  "1440x800-pinned": {
+    "rows": 4,
+    "open": {
+      "plan": true,
+      "milestones": true,
+      "members": false
+    }
+  }
+}
