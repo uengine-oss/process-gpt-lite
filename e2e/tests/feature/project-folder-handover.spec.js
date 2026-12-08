@@ -206,6 +206,8 @@ async function open(browser, who, opts, { theme = 'light', view = null } = {}) {
     localStorage.setItem('pgpt-pro-theme', th)
     localStorage.setItem('pgl-lang', 'ko')
     localStorage.setItem('pgl-install', JSON.stringify({ never: true }))
+    // (the panel's 「사람」 opened as before — folded by default since change project-panel-files-room; these tests use its rows)
+    localStorage.setItem('pgl-panel-folds', JSON.stringify({ chosen: { members: 'open' }, big: null, notes: 'shown' }))
     if (v && !sessionStorage.getItem('pfh-view-set')) { localStorage.setItem('pgl-artifact-view', v); sessionStorage.setItem('pfh-view-set', '1') }
   }, [JSON.stringify(who.session), theme, view])
   const p = await ctx.newPage()

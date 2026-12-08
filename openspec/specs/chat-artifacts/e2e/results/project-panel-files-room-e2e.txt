@@ -1,0 +1,12 @@
+# F-PPF-01~09 on this branch (feat/project-panel-files-room), 2026-12-09, own stack (lib/localStack.js), NODE_PATH for word-extractor
+[F-PPF-01] rows {"1440x800":{"rows":6,"open":{"plan":true,"milestones":false,"members":false}},"1440x900":{"rows":6,"open":{"plan":true,"milestones":true,"members":false}},"1728x1117":{"rows":10,"open":{"plan":true,"milestones":true,"members":false}},"1440x800-pinned":{"rows":4,"open":{"plan":true,"milestones":true,"members":false}}}
+  ✓  1 [feature] › tests/feature/project-panel-files-room.spec.js:158:1 › F-PPF-01 1440×800 프로젝트 방: 산출물이 6줄 이상 보인다(1440×900 · 1728×1117 도 잰다) (8.1s)
+  ✓  2 [feature] › tests/feature/project-panel-files-room.spec.js:181:1 › F-PPF-02 사람 머리를 누르면 펼쳐지고 다시 누르면 「사람 3」과 얼굴로 접힌다 — 접힌 칸의 내용은 읽히지 않는다 (3.7s)
+  ✓  3 [feature] › tests/feature/project-panel-files-room.spec.js:219:1 › F-PPF-03 새로고침해도 사람이 고른 접힘이 그대로다 (4.3s)
+  ✓  4 [feature] › tests/feature/project-panel-files-room.spec.js:239:1 › F-PPF-04 「크게 보기」: 셋이 한꺼번에 접히고 산출물 줄이 는다 → 다시 누르면 누르기 전 그대로 (3.7s)
+  ✓  5 [feature] › tests/feature/project-panel-files-room.spec.js:264:1 › F-PPF-05 키보드: Tab 으로 머리 · ⓘ · 「크게 보기」에 가서 Enter 로 접고 편다 (2.8s)
+  ✓  6 [feature] › tests/feature/project-panel-files-room.spec.js:301:1 › F-PPF-06 1728×1117: 기본값 그대로, 저절로 접히는 것 없이 산출물이 넉넉히 보인다 (3.0s)
+  ✓  7 [feature] › tests/feature/project-panel-files-room.spec.js:314:1 › F-PPF-07 밤 테마 1440×800: 접힌 머리의 요약이 한 줄로 잘리고 패널 밖으로 넘치지 않는다 (4.2s)
+  ✓  8 [feature] › tests/feature/project-panel-files-room.spec.js:334:1 › F-PPF-08 PC 1280×800 · 휴대폰 390 묶음 상자: 같은 머리로 접고 편다 · 사람은 처음에 접힘 · 옆으로 넘치지 않음 · 원칙 카드 · 파일 그대로 (5.5s)
+  ✓  9 [feature] › tests/feature/project-panel-files-room.spec.js:373:1 › F-PPF-09 1440×800: 저절로 접힌 마일스톤을 사람이 펼치면 다시 접히지 않고, 대신 원칙이 접힌다 (3.6s)
+  9 passed (44.9s)

@@ -19,6 +19,8 @@ const P = {
   search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20',
   doc: 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5',
   alert: 'M12 4 2.8 19.5h18.4zM12 10v4.5M12 17v.01',
+  // ⓘ — a note put away and back (the project panel's people: ProjectMembers.vue)
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.6v.01',
   expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
   shrink: 'M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7',
   // 전체 화면 · 전체 화면 끝내기 (a document editor's header — its four corners)

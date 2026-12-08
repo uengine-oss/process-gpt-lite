@@ -1,0 +1,25 @@
+# project-panel-files-room — 화면 대역 BFF 측정 (2026-12-09, 로컬 Supabase/Docker 무응답으로 실제 스택 대신)
+# 같은 방(원칙 · 마일스톤 2 · 사람 3 · 산출물 36), 산출물 목록에 온전히 보이는 줄 · 머리의 aria-expanded(원칙, 마일스톤, 사람)
+## 고치기 전 코드 (origin/main 09ad5da1)
+1440x800 light default {"rows":0,"rowsH":41,"plan":null,"ms":null,"ppl":null} 
+1440x900 light default {"rows":2,"rowsH":141,"plan":null,"ms":null,"ppl":null} 
+1728x1117 light default {"rows":6,"rowsH":358,"plan":null,"ms":null,"ppl":null} 
+1440x800 light pinned {"rows":0,"rowsH":41,"plan":null,"ms":null,"ppl":null} 
+## 고친 뒤 (이 작업 트리)
+1440x800 light default {"rows":6,"rowsH":349,"plan":"true","ms":"false","ppl":"false"} 
+1440x900 light default {"rows":6,"rowsH":347,"plan":"true","ms":"true","ppl":"false"} 
+1728x1117 light default {"rows":10,"rowsH":564,"plan":"true","ms":"true","ppl":"false"} 
+1440x800 light pinned {"rows":4,"rowsH":247,"plan":"true","ms":"true","ppl":"false"} 
+## 고친 뒤 — 누르기 · 크게 보기 · 새로 고침 · Tab 순서 · 밤 · 묶음 상자
+start true,false,false rows 6
+people opened false,false,true rows 3
+notes hidden false false,false,true rows 5
+big true false,false,false rows 7
+reload in big true false,false,false rows 7
+big off false,false,true rows 5 kept {"chosen":{"members":"open"},"big":null,"notes":"hidden"}
+tab order artifact-fold → milestones-toggle → project-members-toggle → project-members-info → project-room-open → project-invite-btn → project-member-row-btn → project-member-row-btn → project-member-row-btn → artifact-view-toggle → artifact-big → artifact-search
+after reload false,false,true rows 5
+errors []
+dark false,false,false rows 7
+pile-1280 true,false,1280,1280 []
+pile-390 true,false,390,390 []

@@ -16,6 +16,8 @@ import { topicOf, topicList } from '../projectTopics.js'
 import { forkConvs, forkOfConv } from '../projectForks.js'
 // 산출물을 폴더로 보기 · 하위 폴더 맡기기(src/folderView.js — server lib/projectHandovers.js)
 import { readView, saveView, scopedItems, withFolderRef } from '../folderView.js'
+// a project room's panel: 원칙 · 마일스톤 · 사람 folded so the files get the room (src/panelFolds.js — change project-panel-files-room)
+import { readPanelFolds, savePanelFolds, choosePanelFold, toggleBigFiles } from '../panelFolds.js'
 import { freshItems } from '../fileDrag.js'
 import { applyTurnEvent, fromSnapshot } from '../turnState.js'
 import { docSelectionOf, docSelectionKey, selectionMention, mentionContext, docConversation } from '../docSelection.js'
@@ -141,6 +143,10 @@ export const useApp = defineStore('app', {
     artifactsFolded: readFolded(),
     // a project's files in the box and the list: 'folders' (folder tiles, drill-down — src/folderView.js) or 'recent' (newest first, as before)
     artifactView: readView(),
+    // a project room's panel: which of 원칙 · 마일스톤 · 사람 the person folded or opened, 「크게 보기」, the people's notes — remembered in this
+    // browser (src/panelFolds.js); panelAuto: the groups folded for the files' room on a short page (the right column's list measures it — not kept)
+    panelFolds: readPanelFolds(),
+    panelAuto: [],
     mode: 'chat',              // chat | project | routine (a process instance: /routines)
     panelMode: false,          // "새 패널 만들기" composer mode
     handoff: null,             // message id of a task shown full screen
@@ -444,6 +450,21 @@ export const useApp = defineStore('app', {
     setArtifactView(view) {
       this.artifactView = view === 'recent' ? 'recent' : 'folders'
       saveView(this.artifactView)
+    },
+    // a group's head pressed (원칙 · 마일스톤 · 사람): the person's choice from now on
+    setPanelFold(key, folded) {
+      this.panelFolds = choosePanelFold(this.panelFolds, key, folded)
+      savePanelFolds(this.panelFolds)
+    },
+    // 「크게 보기」: the groups on the panel folded at once — pressed again, as they were
+    toggleBigFiles(keys) {
+      this.panelFolds = toggleBigFiles(this.panelFolds, keys)
+      savePanelFolds(this.panelFolds)
+    },
+    // the people's notes (ⓘ): shown until the person puts them away
+    setPanelNotes(shown) {
+      this.panelFolds = { ...this.panelFolds, notes: shown ? 'shown' : 'hidden' }
+      savePanelFolds(this.panelFolds)
     },
     // 「포크하기」: a working copy and its sub-room (from a message of the room, or the room's menu) → the fork; its sub-room opens
     async makeFork(threadId, { from = null, title = '', key }) {
