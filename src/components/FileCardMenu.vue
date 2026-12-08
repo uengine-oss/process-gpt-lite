@@ -2,20 +2,25 @@
 // A chat file card's menu (2026-11-28 휴대폰 사진: under every file card 「‘…’에 정리할까요? (확신 65%) [정리] · 다른 폴더 고르기」 took most
 // of the screen — 「화면이 정신없으니 하단의 공유, 프로젝트로 등록, 폴더 정리 등 모든 것들 콘텍스트 메뉴로. 모바일에선 길게 누를때」). Opened by
 // holding the card (a phone), right-clicking it or its ⋯ (a computer — Message.vue); pressing the card still opens the file.
-//   menu   열기 (what pressing the card does) · 팀원에게 공유 (a card that can be shared) · 폴더에 정리: the judge's folder 「‘견적서’에 정리」
+//   menu   열기 (what pressing the card does) · 언급하기 (its chip in the chat composer, as a drag of the card does — 2026-12-08 「파일에도
+//          있어야」: a phone and a tablet have no drag) · 팀원에게 공유 (a card that can be shared) · 폴더에 정리: the judge's folder 「‘견적서’에 정리」
 //          (확신도 N%) or a new one 「새 폴더를 만들어 정리: <이름>」, 「다른 폴더 고르기」 — filed: 「‘…’에 정리했어요 · 폴더에서 열어요」
 //   pick   the folders that can take it (edit or more, server lib/folders/filing.js) and a new folder's name
 // The filing itself is the card's (useFiling.js — the card's dot shows while a suggestion waits).
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import { useTeam, shareable } from '../stores/team.js'
+import { useApp } from '../stores/app.js'
+import { mentionItem } from '../fileDrag.js'
 import { menuKeys } from '../menuKeys.js'
 
 // filing: the card's useFiling() (null: a card that is not filed — one opened from a folder, one with no file behind it)
 // hint: what pressing the card does (「눌러서 바로 편집」 …) · from: where the focus goes back to (the ⋯; none after a long press)
 const props = defineProps({ msg: Object, filing: { type: Object, default: null }, hint: { type: String, default: '' }, from: { type: Object, default: null } })
-const emit = defineEmits(['close', 'open'])
+// mention: 「언급하기」 was pressed — the pile puts its box away (the composer is under it), as for a folder and a person
+const emit = defineEmits(['close', 'open', 'mention'])
 const team = useTeam()
+const app = useApp()
 const step = ref('menu')
 const sheet = ref(null)
 const c = computed(() => props.msg?.content || {})
@@ -34,6 +39,11 @@ async function focusFirst() {
 onMounted(() => { f.value?.load?.(); focusFirst() })
 function open() { emit('open'); close() }
 function share() { const m = props.msg; close(); team.startShare([m]) }
+// 언급하기: the item a drag of this card drops, for the chat composer on the page (Composer.vue takes app.mentionFile) — shown only while one
+// is here to take it (a merged or discarded working copy's room shows no composer: there it is not offered, as a drop has nowhere to land)
+const item = computed(() => mentionItem(props.msg))
+const canMention = computed(() => !!item.value && (app.composers || 0) > 0)
+function mention() { const it = item.value; emit('mention'); close(); app.mentionFile = { item: it } }
 // (a menu closed meanwhile — Esc, the veil — takes no focus back later; busy: one filing at a time, the item keeps the focus — aria-disabled)
 let gone = false
 onBeforeUnmount(() => { gone = true })
@@ -72,6 +82,9 @@ const newName = computed({ get: () => f.value?.newName || '', set: (v) => { f.va
         <div v-if="step === 'menu'" class="menu" role="menu" @keydown="menuKeys">
           <button class="mi press" role="menuitem" data-test="file-menu-open" @click="open">
             <span class="ic"><Icon name="eye" :size="18" /></span><span class="mt"><b>열기</b><small v-if="hint">{{ hint }}</small></span>
+          </button>
+          <button v-if="canMention" class="mi press" role="menuitem" data-test="file-menu-mention" @click="mention">
+            <span class="ic"><Icon name="at" :size="18" /></span><span class="mt"><b>언급하기</b><small>입력창에 이 파일을 넣어요 · 보내면 AI에게 이 파일로 물어요</small></span>
           </button>
           <button v-if="canShare" class="mi press" role="menuitem" data-test="file-menu-share" @click="share">
             <span class="ic"><Icon name="team" :size="18" /></span><span class="mt"><b>팀원에게 공유</b><small>팀원을 골라 이 파일을 보내요</small></span><Icon name="chevron" :size="14" />

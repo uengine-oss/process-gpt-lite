@@ -8,6 +8,10 @@
 //   F-PFH-53 폴더를 끌어다 멘션해서 맡긴다 — 끌기 항목(src/fileDrag.js pfolder) · 칩으로만 읽는 보내기(folderSend) · 사람 없으면 폴더의 파일로 AI에게
 //   F-PFH-55 사람을 끌어다 놓아 폴더와 함께 맡긴다 — 사람 끌기 항목(src/fileDrag.js person) · 파일이면 그 파일이 든 폴더(fileFolder) · 맡길 수 없는 까닭(handBlock)
 //            · 폴더 링크의 건너뛰기는 그 방에서 잠깐만(freshJump)
+//   F-FMM-50 폴더 메뉴의 「언급하기」 · 끌어다 놓기 — 칩은 하나: 같은 폴더는 처음 칩 그대로, 다른 폴더는 그 자리를 바꾼다(withFolderRef)
+//   F-FMM-51 「언급하기」는 이 방의 프로젝트 폴더만 칩이 된다 — 메뉴를 연 방이 아니면 칩 없이 알린다(folderMention)
+//   F-FMM-52 파일 메뉴의 「언급하기」는 그 카드를 끌어다 놓은 것과 같은 항목이다(mentionItem — 끌기의 payload 를 다시 읽은 것)
+//   F-FMM-53 같은 파일은 칩 하나 — 끌어다 놓았든 「언급하기」였든(freshItems), 칩은 모두 10개까지
 // Run: node --test test/folderView.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -202,4 +206,56 @@ test('F-PFH-55 사람을 끌어다 놓아 폴더와 함께 맡긴다 — 사람 
   assert.equal(F.freshJump(j, pid, 1_000_000 + F.JUMP_MS + 1), false)
   assert.equal(F.freshJump(j, 'another', 1_000_000), false)
   assert.equal(F.freshJump(null, pid), false)
+})
+
+test('F-FMM-50 칩은 하나 — 같은 폴더는 처음 칩 그대로, 다른 폴더는 그 자리를 바꾼다', () => {
+  const one = F.withFolderRef([], { thread: 'p1', path: '설비점검/라인1' }, 'k1')
+  assert.deepEqual(one, [{ key: 'k1', thread: 'p1', path: '설비점검/라인1', name: '라인1' }])
+  // the same folder again (언급하기 twice, or dropped after it was mentioned): the very same chips — no second one, no new key
+  assert.equal(F.withFolderRef(one, { thread: 'p1', path: '설비점검/라인1', name: '라인1' }, 'k2'), one)
+  // another folder of the room: it takes the chip's place
+  assert.deepEqual(F.withFolderRef(one, { thread: 'p1', path: '납품', name: '납품' }, 'k3'), [{ key: 'k3', thread: 'p1', path: '납품', name: '납품' }])
+  // the same path in another room's project is another folder
+  assert.deepEqual(F.withFolderRef(one, { thread: 'p2', path: '설비점검/라인1' }, 'k4').map((r) => [r.key, r.thread]), [['k4', 'p2']])
+  // not a folder: nothing changes
+  assert.equal(F.withFolderRef(one, { thread: 'p1' }, 'k5'), one)
+  assert.equal(F.withFolderRef(one, null, 'k6'), one)
+})
+
+test('F-FMM-51 「언급하기」는 이 방의 프로젝트 폴더만 칩이 된다', () => {
+  assert.equal(F.folderMention({ thread: 'p1', path: '설비점검' }, 'p1'), 'chip')
+  // the room changed while the menu was open (Back, a notice opened): no chip in this room's composer — it says where the folder goes
+  assert.equal(F.folderMention({ thread: 'p1', path: '설비점검' }, 'p2'), 'elsewhere')
+  assert.equal(F.folderMention({ thread: 'p1', path: '설비점검' }, null), 'elsewhere')
+  assert.equal(F.folderMention({ thread: 'p1' }, 'p1'), null)
+  assert.equal(F.folderMention(null, 'p1'), null)
+})
+
+test('F-FMM-52 파일 메뉴의 「언급하기」는 그 카드를 끌어다 놓은 것과 같은 항목', () => {
+  const msg = { id: '0b5c3f7e-2d0a-4b6e-9a51-6c1d2e3f4a5b', kind: 'file', content: { name: '점검표.md', path: '/workspace/.bpmn/u1/folders/p1/설비점검/라인1/점검표.md' } }
+  const dropped = D.parsePayload(D.payload([D.cardItem(msg)]))
+  assert.equal(dropped.length, 1)
+  assert.deepEqual(D.mentionItem(msg), dropped[0])
+  assert.deepEqual(D.mentionItem(msg), { src: 'card', id: msg.id, name: '점검표.md', as: 'link' })
+  // (not a card of the app: nothing to mention)
+  assert.equal(D.mentionItem({ id: 'not-a-card', kind: 'file', content: { name: 'x.md' } }), null)
+  assert.equal(D.mentionItem(null), null)
+})
+
+test('F-FMM-53 같은 파일은 칩 하나 — 끌어다 놓았든 「언급하기」였든, 칩은 모두 10개까지', () => {
+  const a = { src: 'card', id: '0b5c3f7e-2d0a-4b6e-9a51-6c1d2e3f4a5b', name: '점검표.md', as: 'link' }
+  const b = { src: 'card', id: '1c6d4a8f-3e1b-4c7f-8b62-7d2e3f4a5b6c', name: '견적서.md', as: 'link' }
+  const chips = [{ key: 'k1', item: a }]
+  // the same card again — mentioned on its menu after it was dropped (its name since changed on the card): no second chip
+  assert.deepEqual(D.freshItems(chips, [{ ...a, name: '점검표 v2.md' }]), [])
+  assert.deepEqual(D.freshItems(chips, [a, b]), [b])
+  // a shared folder's file: the same file (slug · path) is one chip
+  const f = { src: 'folder', slug: 'ganap', folder: '가나정밀', path: '설비점검/점검표.md', name: '점검표.md', as: 'link' }
+  assert.deepEqual(D.freshItems([{ key: 'k2', item: f }], [{ ...f }]), [])
+  // ten chips at most
+  const nine = Array.from({ length: 9 }, (_, i) => ({ key: `n${i}`, item: { src: 'share', shareId: `00000000-0000-4000-8000-00000000000${i}`, name: `${i}.md`, as: 'share' } }))
+  assert.deepEqual(D.freshItems(nine, [a, b]), [a])
+  assert.deepEqual(D.freshItems([], null), [])
+  // (an item with no src — none is made so — two different ones are not taken for the same: equal only as written)
+  assert.deepEqual(D.freshItems([{ key: 'k3', item: { name: 'x.md' } }], [{ name: 'y.md' }, { name: 'x.md' }]), [{ name: 'y.md' }])
 })

@@ -1,0 +1,11 @@
+# folder-menu-mention 화면 시험 — 2026-12-08, 이 작업 트리(자체 스택 BFF 8840 · web 5240)
+# cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-menu-mention.spec.js
+  ✓  1 [feature] › tests/feature/folder-menu-mention.spec.js:239:1 › F-FMM-01 태블릿 가로 1000: 묶음의 폴더를 길게 눌러 「언급하기」 → 입력창에 폴더 칩 (4.4s)
+  ✓  2 [feature] › tests/feature/folder-menu-mention.spec.js:270:1 › F-FMM-02 휴대폰 390 · 참여자: 폴더 메뉴 시트의 「언급하기」 → 입력창에 폴더 칩 (3.8s)
+  ✓  3 [feature] › tests/feature/folder-menu-mention.spec.js:303:1 › F-FMM-03 PC 1280 밤: 오른쪽 클릭 · ⋯ 의 같은 메뉴 → 「언급하기」 → 칩 · 입력창에 초점 (4.3s)
+  ✓  4 [feature] › tests/feature/folder-menu-mention.spec.js:332:1 › F-FMM-04 태블릿 1000: 「언급하기」 칩 + @정하윤 보내기 → 채워진 「이 폴더 맡기기」 (4.9s)
+  ✓  5 [feature] › tests/feature/folder-menu-mention.spec.js:364:1 › F-FMM-05 PC 1280: 같은 폴더를 두 번 「언급하기」 → 칩 하나 · 다른 폴더는 바꾼다 (6.2s)
+  ✓  6 [feature] › tests/feature/folder-menu-mention.spec.js:391:1 › F-FMM-06 넓은 PC 1680: 오른쪽 목록의 폴더도 「언급하기」 → 입력창에 폴더 칩 (2.7s)
+  ✓  7 [feature] › tests/feature/folder-menu-mention.spec.js:412:1 › F-FMM-07 태블릿 가로 1000: 묶음의 파일을 길게 눌러 「언급하기」 → 파일 칩 · @사람과 보내면 든 폴더를 맡긴다 (5.6s)
+  ✓  8 [feature] › tests/feature/folder-menu-mention.spec.js:455:1 › F-FMM-08 PC 1280: 대화의 파일 카드 · 묶음의 같은 파일 · 끌어다 놓기 → 파일 칩은 하나 (5.3s)
+  8 passed (45.1s)

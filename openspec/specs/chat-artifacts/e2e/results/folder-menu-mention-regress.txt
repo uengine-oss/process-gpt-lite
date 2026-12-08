@@ -1,0 +1,56 @@
+# 이웃 묶음 회귀 — 2026-12-08, 이 작업 트리
+
+## project-folder-handover.spec.js (F-PFH-E01~E12 · 폴더 보기 · 폴더 메뉴)
+  ✓   1 [feature] › tests/feature/project-folder-handover.spec.js:241:1 › F-PFH-E01 PC: 폴더로 들어가고 · 「starter」를 문태오에게 맡긴다 (5.0s)
+  ✓   2 [feature] › tests/feature/project-folder-handover.spec.js:289:1 › F-PFH-E02 휴대폰: 받으면 그 폴더의 하위 방 · 프로젝트 전체를 읽고 그 폴더만 담는다 (7.2s)
+  ✓   3 [feature] › tests/feature/project-folder-handover.spec.js:340:1 › F-PFH-E03 PC 밤: 범위 밖 변경이 있으면 되돌리기가 먼저 · 되돌린 뒤 병합 요청 (4.4s)
+  ✓   4 [feature] › tests/feature/project-folder-handover.spec.js:383:1 › F-PFH-E04 휴대폰 밤: 주인이 검토 · 병합 — 프로젝트 폴더엔 맡은 폴더의 변경만 (4.7s)
+  ✓   5 [feature] › tests/feature/project-folder-handover.spec.js:417:1 › F-PFH-E05 넓은 PC: 오른쪽 목록도 폴더 · 최근 순으로 바꾸면 다시 열어도 그대로 (3.5s)
+  ✓   6 [feature] › tests/feature/project-folder-handover.spec.js:460:1 › F-PFH-E06 PC 밤: 폴더를 끌어다 입력창에 놓고 @윤하람 — 채워진 「이 폴더 맡기기」를 한 번 눌러 맡긴다 (6.2s)
+  ✓   7 [feature] › tests/feature/project-folder-handover.spec.js:514:1 › F-PFH-E07 PC: 폴더 메뉴의 「팀원에게 공유」 — 폴더 링크를 받은 참여자는 그 폴더에서 연다 (7.5s)
+  ✓   8 [feature] › tests/feature/project-folder-handover.spec.js:578:1 › F-PFH-E08 PC: 파일과 사람을 끌어다 놓으면 그 파일이 든 폴더를 맡기는 창 — 맨 위 파일은 전처럼 사람에게 (5.1s)
+  ✓   9 [feature] › tests/feature/project-folder-handover.spec.js:621:1 › F-PFH-E09 PC 밤: 「사람」 줄의 문태오를 끌어다 폴더 칩과 함께 — 채워진 「이 폴더 맡기기」 한 번 · 수락 전 · 이미 맡긴 폴더 (8.6s)
+  ✓  10 [feature] › tests/feature/project-folder-handover.spec.js:695:3 › F-PFH-E10 휴대폰 390(밝은): 「사람」 줄이 화면 안 · 길게 누르면 「언급하기」 → 입력창에 @윤하람 (4.0s)
+  ✓  11 [feature] › tests/feature/project-folder-handover.spec.js:695:3 › F-PFH-E10 휴대폰 390(어두운): 「사람」 줄이 화면 안 · 길게 누르면 「언급하기」 → 입력창에 @윤하람 (3.9s)
+  ✓  12 [feature] › tests/feature/project-folder-handover.spec.js:728:1 › F-PFH-E11 PC: 밖의 파일도 고친 작업본 — 병합 요청은 보내지고, 방의 요청 카드에 「맡은 폴더 밖 변경 1개」 (5.0s)
+  ✓  13 [feature] › tests/feature/project-folder-handover.spec.js:783:1 › F-PFH-E12 휴대폰 밤: 주인이 「범위 밖까지 병합…」을 고르고 확인 창에서 한 번 더 — 밖의 변경까지 프로젝트 폴더에, 방에 누가 · 몇 개 (4.4s)
+  13 passed (1.3m)
+
+## context-menu-actions.spec.js (파일 카드 메뉴 · 답의 메뉴)
+  ✓  1 [feature] › tests/feature/context-menu-actions.spec.js:255:3 › F-CM-01 휴대폰 390(밝은): 답 아래에 알약 없음 · 정보 줄은 그대로 · 처음 한 번 안내 · 길게 누르면 메뉴 → 보내기 · 프로젝트로 시작 (10.9s)
+  ✓  2 [feature] › tests/feature/context-menu-actions.spec.js:255:3 › F-CM-01 휴대폰 390(어두운): 답 아래에 알약 없음 · 정보 줄은 그대로 · 처음 한 번 안내 · 길게 누르면 메뉴 → 보내기 · 프로젝트로 시작 (7.9s)
+  ✓  3 [feature] › tests/feature/context-menu-actions.spec.js:362:3 › F-CM-02 휴대폰 390(어두운): 파일 카드 아래에 정리 줄 없음 · 제안이 있으면 점 · 길게 누르면 열기 · 공유 · 정리 · 다른 폴더 (3.8s)
+  ✓  4 [feature] › tests/feature/context-menu-actions.spec.js:362:3 › F-CM-02 휴대폰 390(밝은): 파일 카드 아래에 정리 줄 없음 · 제안이 있으면 점 · 길게 누르면 열기 · 공유 · 정리 · 다른 폴더 (11.4s)
+  ✓  5 [feature] › tests/feature/context-menu-actions.spec.js:468:1 › F-CM-03 PC 1280: 마우스를 올리면 「⋯」 · 오른쪽 클릭 · 「⋯」 · 키보드로 같은 메뉴, Esc 로 닫히고 초점이 돌아옴 — 답과 파일 카드, 안내 없음 (5.5s)
+  ✓  6 [feature] › tests/feature/context-menu-actions.spec.js:563:1 › F-CM-04 휴대폰 390: 「⋯」는 보이지 않아도 화면 낭독기 · 키보드로 닿음(Tab → 보임 → Enter → 메뉴 → Esc 로 돌아옴) · 안내는 온전히 1.5 초 보여야 기억 (10.1s)
+  6 passed (53.2s)
+
+## stack-plan-share-menu.spec.js (파일 메뉴 · 더미 · 목록)
+  ✓   1 [feature] › tests/feature/stack-plan-share-menu.spec.js:205:3 › F-SPL-01 휴대폰 390(밝은): 「산출물 · 원칙」 → 원칙 카드 → 상자 안의 계획 → 돌아오기 → 「고치기 · 바뀐 기록」은 계획 시트 (5.0s)
+  ✓   2 [feature] › tests/feature/stack-plan-share-menu.spec.js:205:3 › F-SPL-01 휴대폰 390(어두운): 「산출물 · 원칙」 → 원칙 카드 → 상자 안의 계획 → 돌아오기 → 「고치기 · 바뀐 기록」은 계획 시트 (4.4s)
+  ✓   3 [feature] › tests/feature/stack-plan-share-menu.spec.js:276:3 › F-SPL-02 PC 1280(밝은): 입력창 옆 더미도 「산출물 · 원칙」 · 원칙 보기 · 키보드 · 1600 의 오른쪽 목록 맨 위 「프로젝트 원칙」 (6.4s)
+  ✓   4 [feature] › tests/feature/stack-plan-share-menu.spec.js:276:3 › F-SPL-02 PC 1280(어두운): 입력창 옆 더미도 「산출물 · 원칙」 · 원칙 보기 · 키보드 · 1600 의 오른쪽 목록 맨 위 「프로젝트 원칙」 (5.7s)
+  ✓   5 [feature] › tests/feature/stack-plan-share-menu.spec.js:327:1 › F-SPL-03 채팅 화면은 그대로 — 더미 이름 「산출물」, 파일 몇 개는 부채꼴, 계획 카드 없음 (3.5s)
+  ✘   6 [feature] › tests/feature/stack-plan-share-menu.spec.js:344:1 › F-SPL-04 영어 화면 — 「Outputs · Principles」 · 「Project principles」 · 칸 이름 · 「Edit · History」, 이 기능의 말이 한국어로 남지 않음 (2.3s)
+    Expected: "19 outputs of this project · project principles Collapse"
+    Received: "19 outputs of this project · project principles · Collapse people"
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-1.png
+  1 failed
+  5 did not run
+  5 passed (31.2s)
+
+## stack-plan-share-menu.spec.js --grep F-SPL-0[5-8] (F-SPL-04 실패로 멈춘 나머지)
+  ✓  1 [feature] › tests/feature/stack-plan-share-menu.spec.js:366:1 › F-SPL-05 PC 1280: 사람 아이콘 없음 · 「모두 공유」 그대로 · 더미의 파일 · 채팅 카드 · 목록의 행을 오른쪽 클릭 → 「팀원에게 공유」 창 · Shift+F10 (11.5s)
+  ✓  2 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(어두운): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창 (4.4s)
+  ✓  3 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(밝은): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창 (8.9s)
+  ✓  4 [feature] › tests/feature/stack-plan-share-menu.spec.js:554:1 › F-SPL-07 휴대폰을 옆으로(844×390): 펼친 상자 · 읽는 계획의 「‹ 산출물」 · 「고치기 · 바뀐 기록」이 화면 안 (2.2s)
+  ✘  5 [feature] › tests/feature/stack-plan-share-menu.spec.js:579:1 › F-SPL-08 프로젝트 원칙은 산출물이 아니다 — 1600: 「프로젝트 원칙」 무리 아래 줄을 긋고 「산출물 19」(파일만) · 390: 더미 19 · 「산출물 · 원칙」 · 원칙 카드 아래 「이 프로젝트의 산출물 19개」 (8.0s)
+    Error: expect(locator).toHaveAttribute(expected) failed
+    Expected: "이 프로젝트의 산출물 19개 · 프로젝트 원칙 펼치기"
+    Received: "이 프로젝트의 산출물 19개 · 프로젝트 원칙 · 사람 펼치기"
+    reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/test-failed-1.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/test-failed-2.png
+  1 failed
+  4 passed (38.8s)
+
+# F-SPL-04 · F-SPL-08 실패는 이 변경과 무관: 더미 단추의 aria-label 끝의 「 · 사람」(ArtifactStack.vue, 77a7c11c project-members)이 origin/main 86563107 에 이미 있고, 두 시험의 기대값이 그 전 것이다. 이 변경은 그 줄을 건드리지 않는다.

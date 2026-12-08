@@ -4269,3 +4269,28 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/home-
 | 실제 태블릿 기기 · 영문 화면 | — | — (Chromium 터치 에뮬레이션만) | — | ◐ |
 
 12-08 실행 결과(이 작업 트리, 자체 스택): 단위 `homeDockPlace.test.js` · `docLayout.test.js` 13/13 · F-HW-01~06 6/6 · `npx vite build` 통과. 수정 전 코드(origin/main 38b2f37b의 `src`)에서는 F-HW-01~06이 모두 실패한다(F-HW-01: 단추는 「Home 접기」인데 `.content > aside.dock`은 0개). 관련 시험: F-DL-01~06 · F-CV-01~05 · home-dismiss F-HD-01~03 · chat-artifacts · 스모크 화면 · app-window · messenger-dock · F-OC-01~09 · F-CC-01~04 · 06~11 · F-SPL-01~03 · 05~07 통과. F-CC-05 · F-SPL-04 · F-SPL-08은 수정 전 코드에서도 같은 지점에서 실패하고, F-CT-11은 개발 스택의 BFF가 시험용 가짜 에이전트를 가리키지 않아 실패했다(변경 `record.md`). 증거: `openspec/specs/home-dock/e2e/results/hw-*.png` · `e2e.txt`. 데모 영상 · 구현 설명 영상은 변경 `record.md`의 「영상」 절에 있다.
+
+### 146. 폴더 · 파일 메뉴의 「언급하기」 — 휴대폰 · 태블릿에서도 폴더 칩 · 파일 칩을 입력창에 (스펙 `chat-artifacts` 「폴더 메뉴의 「언급하기」로 폴더 칩을 입력창에 넣는다」 · 「파일 메뉴의 「언급하기」로 파일 칩을 입력창에 넣는다」, `messenger-drop-folder` 메뉴 항목, 변경 `openspec/changes/folder-menu-mention`(ADR `design.md`))
+
+근거: 2026-12-08 사용자 「여기도 사람처럼 언급하기 컨텍스트 메뉴를」(태블릿 가로 사진, 폴더를 길게 눌러 연 메뉴에 「열기」 · 「팀원에게 공유」만 있음), 이어서 「파일에도 있어야」. 폴더 칩과 파일 칩은 컴퓨터에서 끌어다 놓아야만 붙었고, 끌어다 놓을 수 없는 휴대폰 · 태블릿에서는 넣을 방법이 없었다.
+
+```bash
+cd server && node --test test/folderView.test.js                                                            # F-FMM-50~53 (화면 · DB 없음)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-menu-mention.spec.js        # F-FMM-01~08 (자체 스택, 가짜 모델 · deepagents)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 사용자와 같은 상황(태블릿 1000 · 터치): 묶음의 폴더를 길게 누르면 「열기 · 언급하기 · 이 폴더 맡기기 · 팀원에게 공유」, 「언급하기」 → 메뉴 · 상자 닫힘 · 폴더 칩 · 입력창이 보이고 가려지지 않음 · 초점 없음 | 사용자 12-08 | F-FMM-01 | feature | ✅ |
+| 맡길 수 없는 참여자(휴대폰 390): 항목은 보이고 보조 글은 「보내면 AI에게 이 폴더의 파일로 물어요」, 아래에서 올라온 시트가 화면 안에 표시됨, 가로 넘침 없음 | 사용자 사진 | F-FMM-02 | feature | ✅ |
+| 컴퓨터(1280 밤 · 1680): 오른쪽 클릭 · ⋯ · 오른쪽 목록의 줄 모두 같은 메뉴, 「언급하기」 → 칩 · 입력창에 초점 | 설계 | F-FMM-03 · 06 | feature | ✅ |
+| 칩 + @정하윤 + 부탁 한 줄 보내기 → 채워진 「이 폴더 맡기기」, 닫으면 아무것도 맡기지 않음 | 기존 규칙 | F-FMM-04 | feature | ✅ |
+| 같은 폴더를 두 번 → 처음 칩 그대로, 다른 폴더 → 바뀜 | 설계 | F-FMM-05 · 50 | feature · 단위 | ✅ |
+| 메뉴가 열린 동안 방이 바뀌면 칩 없이 「그 프로젝트 방의 입력창에만 넣을 수 있어요」 | 위임 판단 | F-FMM-51 | 단위 | ✅ |
+| 파일(태블릿 1000): 길게 누르면 「열기」 다음 「언급하기」 → 파일 칩(초점 없음) → @정하윤과 보내면 그 파일이 든 폴더(`설비점검/라인1`)의 「이 폴더 맡기기」 | 사용자 12-08 | F-FMM-07 | feature | ✅ |
+| 파일(PC 1280): 대화의 묶은 카드 줄 · 묶음의 같은 파일 · 끌어다 놓기 → 칩 하나(처음 칩 그대로) | 설계 | F-FMM-08 · 53 | feature · 단위 | ✅ |
+| 「언급하기」의 파일 항목 = 그 카드를 끌어다 놓은 항목, 잘못된 카드는 항목 없음 | 설계 | F-FMM-52 | 단위 | ✅ |
+| 폴더 메뉴 · 파일 메뉴의 기존 시험 그대로(메뉴 목록 기대값에 「언급하기」 추가) | 회귀 방지 | F-PFH-E01~E12 · F-CM-01~04 · F-SPL-01~03 · 05~07 | feature | ✅ |
+| 입력창이 없는 화면(읽기만 하는 작업본의 방)에서 파일 메뉴에 「언급하기」 없음 · 실제 태블릿 기기 | — | — (입력창 수 규칙만 · Chromium 터치 에뮬레이션) | — | ◐ |
+
+12-08 실행 결과(이 작업 트리, 자체 스택): 단위 `folderView.test.js` 12/12 · F-FMM-01~08 8/8 · F-PFH-E01~E12 13/13 · F-CM-01~04 6/6 · F-SPL-01~03 · 05~07 통과 · `npx vite build` 통과. F-SPL-04 · 08은 이 변경 전부터 실패한다(더미 단추 aria-label 끝의 「 · 사람」이 main에 있는데 기대값은 이전 상태를 기준으로 함). 고치기 전 코드(origin/main 86563107)에서는 F-FMM-01이 메뉴 항목 「열기 · 이 폴더 맡기기 · 팀원에게 공유」로 실패한다. 화면 사진과 결과는 `openspec/specs/chat-artifacts/e2e/results/`의 `f-fmm-*.png` · `folder-menu-mention-*.txt`. BFF는 작업 트리의 `server/node_modules`에 `word-extractor`가 없어 `NODE_PATH`로 띄웠다.

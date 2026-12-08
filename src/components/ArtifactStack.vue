@@ -10,7 +10,7 @@
 // 식으로 아이콘 줄어들었을 때 그 조그만한 다이얼로그 부분에는 그렇게 표시해주면 좋겠네」). People see the plan as 「프로젝트 원칙」, and it is
 // not one of the outputs (2026-12-04 녹화: 「여기 산출물이라고 표현하기 보다는 프로젝트 원칙?」): its card is a group of its own over the files,
 // and the pile's count and 「이 프로젝트의 산출물 N개」 are the files alone. A tile has no share button: held (a phone) or
-// right-clicked (a computer) it opens the file's menu — 열기 · 팀원에게 공유 · 폴더에 정리 (FileItemMenu.vue, as a chat card's).
+// right-clicked (a computer) it opens the file's menu — 열기 · 언급하기 · 팀원에게 공유 · 폴더에 정리 (FileItemMenu.vue, as a chat card's).
 // The project's people are in the same box, under the principles (ProjectMembers.vue — 2026-12-05 장진영: 「참여자 목록은 산출물.원칙 아이콘
 // 내에 같이 보이는게 좋겠고」 — they were a row over the room): so a project's room has the pile before any file — 「원칙 · 사람」 then.
 import { computed, ref, watch, nextTick, onBeforeUnmount, markRaw } from 'vue'
@@ -92,7 +92,7 @@ const fanStyle = (i) => ({
 
 function pick(m) { open.value = false; openArtifact(app, router, m) }
 const drag = (e, list) => startDrag(e, list.slice(0, MAX).map(cardItem))
-// a file's menu (열기 · 팀원에게 공유 · 폴더에 정리): held, right-clicked, Shift+F10 — the focus goes back to the tile (none after a long press)
+// a file's menu (열기 · 언급하기 · 팀원에게 공유 · 폴더에 정리): held, right-clicked, Shift+F10 — the focus goes back to the tile (none after a long press)
 const menu = ref(null)
 const focusBack = () => { const a = document.activeElement; return a && a !== document.body ? a : null }
 const onHold = (m) => (el, at) => { closeHint(); const from = at?.touch ? null : focusBack(); menu.value = { msg: m, from: from ? markRaw(from) : null } }
@@ -178,7 +178,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
             <button v-if="foldersOk" class="vt press" data-test="artifact-view-toggle" :data-view="app.artifactView" :aria-pressed="asFolders" :title="asFolders ? '최근 순으로 보기' : '폴더로 보기'"
               :aria-label="asFolders ? '최근 순으로 보기' : '폴더로 보기'" @click="app.setArtifactView(asFolders ? 'recent' : 'folders')"><Icon :name="asFolders ? 'list' : 'folder'" :size="14" /></button></p>
           <p v-else class="cap outs" data-test="pile-outputs-empty">아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.</p>
-          <FolderView v-if="items.length && asFolders" layout="grid" :items="app.artifacts.items" :start="startAt" :on-pick="pick" :on-hold-file="onHold" :on-more-file="onMore" :on-drag-file="touch ? null : drag" @leave="open = false" />
+          <!-- (a folder's 「언급하기」 puts the box away, as a person's does: its chip is in the composer under it) -->
+          <FolderView v-if="items.length && asFolders" layout="grid" :items="app.artifacts.items" :start="startAt" :on-pick="pick" :on-hold-file="onHold" :on-more-file="onMore" :on-drag-file="touch ? null : drag" @leave="open = false" @mention="open = false" />
           <div v-else class="cells">
             <template v-for="sec in foldered ? sections : [{ key: 'all', folder: null, items: app.artifacts.items }]" :key="sec.key">
               <p v-if="sec.folder" class="gsec" data-test="pile-folder" data-no-i18n>{{ sec.folder }}<template v-if="sec.version != null"> · v{{ sec.version }}</template></p>
@@ -195,7 +196,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.rem
         </template>
       </div>
     </Transition>
-    <FileItemMenu v-if="menu" :msg="menu.msg" :from="menu.from" @close="menu = null" @open="pick(menu.msg)" />
+    <!-- (its 「언급하기」 puts the box away, as a folder's and a person's do: the chip is in the composer under it) -->
+    <FileItemMenu v-if="menu" :msg="menu.msg" :from="menu.from" @close="menu = null" @open="pick(menu.msg)" @mention="open = false" />
 
     <button class="pile press" :aria-label="`${caption} ${items.length}개${plan ? ' · 프로젝트 원칙' : ''}${project ? ' · 사람' : ''} ${open ? '접기' : '펼치기'}`" :aria-expanded="open" :draggable="items.length > 0" data-test="pile" @click="open = !open" @dragstart="items.length ? drag($event, items) : $event.preventDefault()">
       <span v-for="(m, i) in pile" :key="m.id" class="tile layer" :class="kindOf(m.content.name)"

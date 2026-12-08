@@ -249,3 +249,31 @@ cd e2e && npx playwright test --project=feature tests/feature/keep-file-name.spe
 시험하지 않은 사항:
 - 운영의 실제 에이전트(deepagents · 모델)가 저장 위치 안내를 따르는지 — 대역으로만 확인했다. 따르지 않아도 최종 보정 단계에서 카드 이름을 맞춘다(F-KN-01).
 - 에이전트가 이름에서 키 UUID를 완전히 지우고 다른 이름을 붙인 경우 — 보정 대상에 포함하지 않는다(스펙 범위 밖, 에이전트가 정한 이름).
+
+## 폴더 · 파일 메뉴의 「언급하기」 (2026-12-08, 변경 `folder-menu-mention`)
+
+```bash
+cd server && node --test test/folderView.test.js                                                        # F-FMM-50~53 (DB · 모델 없음)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-menu-mention.spec.js    # F-FMM-01~08 (자체 스택)
+```
+
+자체 스택(`e2e/lib/localStack.js`, 회사 `folder-menu-mention`)에 가짜 모델과 가짜 deepagents를 붙인다. 가짜 에이전트는 「가나정밀 점검 자료 만들어 줘」를 받으면 프로젝트 폴더에 `설비점검/라인1/점검표.md` 등 파일 다섯 개를 폴더로 나눠 만든다. 등장하는 사람과 회사는 가상이다(윤가람 · 정하윤, 가나정밀).
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 태블릿 가로에서 길게 눌러 「언급하기」 | F-FMM-01 |
+| 휴대폰에서 참여자가 「언급하기」 | F-FMM-02 |
+| 컴퓨터의 오른쪽 클릭 · ⋯ · 오른쪽 목록 | F-FMM-03 · F-FMM-06 |
+| 언급한 폴더 칩과 @사람을 함께 보낸다 | F-FMM-04 |
+| 같은 폴더를 두 번 언급한다 | F-FMM-05 · F-FMM-50 |
+| 메뉴가 열린 동안 방이 바뀌었다 | F-FMM-51 |
+| 태블릿 가로에서 파일을 길게 눌러 「언급하기」 | F-FMM-07 |
+| 컴퓨터에서 같은 파일을 여러 방법으로 넣어도 칩은 하나 | F-FMM-08 |
+| 끌기와 같은 항목, 같은 파일은 하나 | F-FMM-52 · F-FMM-53 |
+
+화면 사진(`results/`): `f-fmm-01-menu-tablet-1000.png` · `f-fmm-01-chip-tablet-1000.png`, `f-fmm-02-menu-phone-390.png` · `f-fmm-02-chip-phone-390.png`, `f-fmm-03-menu-dark-1280.png` · `f-fmm-03-chip-dark-1280.png`, `f-fmm-04-chip-person-tablet-1000.png` · `f-fmm-04-sheet-tablet-1000.png`, `f-fmm-05-one-chip-1280.png`, `f-fmm-06-list-chip-1680.png`, `f-fmm-07-file-menu-tablet-1000.png` · `f-fmm-07-file-chip-tablet-1000.png` · `f-fmm-07-file-sheet-tablet-1000.png`, `f-fmm-08-card-menu-1280.png` · `f-fmm-08-one-file-chip-1280.png`. 결과: `folder-menu-mention-unit.txt`(12/12) · `folder-menu-mention-e2e.txt`(8/8) · `folder-menu-mention-regress.txt`(이웃 묶음) · `folder-menu-mention-before.txt`(고치기 전 코드에서 F-FMM-01 실패).
+
+시험하지 않은 사항:
+- 실제 태블릿 기기(사파리 · 안드로이드 크롬)의 길게 누르기와 화면 자판 — Chromium 터치 에뮬레이션으로만 확인했다.
+- 메뉴가 열린 동안 방이 바뀌는 경우 — 화면에서 재현할 방법이 없어 단위 F-FMM-51로만 확인했다.
+- 읽기만 하는 작업본의 방에서 파일 메뉴에 「언급하기」가 표시되지 않는지 — 입력창 수(`app.composers`) 규칙만 있고 화면 시험은 없다.
