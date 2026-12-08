@@ -4306,15 +4306,15 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run panel-files -- env RT_WORKERS=1 np
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| 1440×800 · 1440×900 · 1728×1117에서 산출물이 6줄 이상(고치기 전 0 · 2 · 6줄), 800 높이에서는 마일스톤이 저절로 접힘 | 사용자 12-08 | F-PPF-01 · PPF-U-05 · 06 | 단위 · feature | ◐ |
-| 원칙 · 마일스톤 · 사람 머리(`button` + `aria-expanded`)로 접고 펴기, 접힌 줄의 요약(목적 · 다음 날짜 · 얼굴), 접힌 내용은 읽히지 않음 | 사용자 12-08 | F-PPF-02 · 07 | feature | ◐ |
-| 기본값 원칙 · 마일스톤 펼침, 사람 접힘 · 고른 상태는 새로 고쳐도 그대로(`pgl-panel-folds`) | 위임 판단 | F-PPF-03 · 06 · PPF-U-01 · 02 | 단위 · feature | ◐ |
-| 「크게 보기」(`aria-pressed`) → 셋 다 접힘 → 다시 누르면 누르기 전으로, 그 사이 머리를 누르면 풀림 | 위임 판단 | F-PPF-04 · PPF-U-04 · 07 | 단위 · feature | ◐ |
-| 높이가 모자라면 사람 → 마일스톤 → 원칙 순서로 필요한 만큼, 사람이 펼친 칸은 접지 않음 | 위임 판단 | F-PPF-09 · PPF-U-03 · 06 | 단위 · feature | ◐ |
-| 키보드: Tab으로 머리 · ⓘ · 「크게 보기」, Enter로 접고 펴기 | 브리프 | F-PPF-05 | feature | ◐ |
-| 사람 안내 두 단락은 ⓘ로 접고 다시 보기(문구 그대로) | 사용자 12-08 | F-PPF-02 · 05 | feature | ◐ |
-| 묶음 상자(PC 1280 · 휴대폰 390)도 같은 머리, 옆 넘침 없음, 원칙 카드 · 파일 그대로 | 회귀 방지 | F-PPF-08 | feature | ◐ |
-| 기존 사람 · 폴더 맡기기 · 마일스톤 시험(사람 칸을 펼친 채 시작) | 회귀 방지 | F-PM · F-PFH · F-PMS · F-ME · F-SPL | feature | ◐ |
+| 1440×800 · 1440×900 · 1728×1117에서 산출물이 6줄 이상(고치기 전 0 · 2 · 6줄), 800 높이에서는 마일스톤이 저절로 접힘 | 사용자 12-08 | F-PPF-01 · PPF-U-05 · 06 | 단위 · feature | ✅ |
+| 원칙 · 마일스톤 · 사람 머리(`button` + `aria-expanded`)로 접고 펴기, 접힌 줄의 요약(목적 · 다음 날짜 · 얼굴), 접힌 내용은 읽히지 않음 | 사용자 12-08 | F-PPF-02 · 07 | feature | ✅ |
+| 기본값 원칙 · 마일스톤 펼침, 사람 접힘 · 고른 상태는 새로 고쳐도 그대로(`pgl-panel-folds`) | 위임 판단 | F-PPF-03 · 06 · PPF-U-01 · 02 | 단위 · feature | ✅ |
+| 「크게 보기」(`aria-pressed`) → 셋 다 접힘 → 다시 누르면 누르기 전으로, 그 사이 머리를 누르면 풀림 | 위임 판단 | F-PPF-04 · PPF-U-04 · 07 | 단위 · feature | ✅ |
+| 높이가 모자라면 사람 → 마일스톤 → 원칙 순서로 필요한 만큼, 사람이 펼친 칸은 접지 않음 | 위임 판단 | F-PPF-09 · PPF-U-03 · 06 | 단위 · feature | ✅ |
+| 키보드: Tab으로 머리 · ⓘ · 「크게 보기」, Enter로 접고 펴기 | 브리프 | F-PPF-05 | feature | ✅ |
+| 사람 안내 두 단락은 ⓘ로 접고 다시 보기(문구 그대로) | 사용자 12-08 | F-PPF-02 · 05 | feature | ✅ |
+| 묶음 상자(PC 1280 · 휴대폰 390)도 같은 머리, 옆 넘침 없음, 원칙 카드 · 파일 그대로 | 회귀 방지 | F-PPF-08 | feature | ✅ |
+| 기존 사람 · 폴더 맡기기 · 마일스톤 시험(사람 칸을 펼친 채 시작) | 회귀 방지 | F-PM · F-PFH · F-PMS · F-ME · F-SPL | feature | ✅ |
 | 패널 폭을 끌어 바꾸는 손잡이 | proposal 「범위 밖」 | — (써 본 뒤 사용자에게 물음) | — | ✗ |
 
-12-09 실행 결과(이 작업 트리): 단위 `panelFolds.test.js` 7/7 · `i18n-dictionary` · `chatArtifacts`와 함께 20/20 · `npx vite build` 통과. **Playwright F-PPF-01~09와 이웃 묶음은 아직 돌리지 못했다** — 2026-12-08 18:58께부터(맥 디스크가 꽉 차서 — 사람이 처리할 일) 로컬 Supabase(Docker)가 응답하지 않아 자체 스택이 뜨지 않는다(◐는 그 때문). 그 대신 화면 대역 BFF에 이 작업 트리와 고치기 전 코드(origin/main 09ad5da1)를 붙여 같은 측정 함수로 쟀다. 산출물 줄 수는 1440×800 0 → 6, 1440×900 2 → 6, 1728×1117 6 → 10이다. 사진과 기록은 `openspec/specs/chat-artifacts/e2e/results/ppf-standin-*.png` · `project-panel-files-room-standin.txt`.
+12-09 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH`로 `word-extractor`): 단위 `panelFolds.test.js` 7/7 · `i18n-dictionary` · `chatArtifacts`와 함께 20/20 · F-PPF-01~09 9/9 · `npx vite build` 통과. 산출물 줄 수는 1440×800 0 → 6, 1440×900 2 → 6, 1728×1117 6 → 10이다. 고치기 전 코드(origin/main 09ad5da1)에서는 F-PPF-01이 `1440x800 … Received: 0`으로 실패한다. 이웃 묶음 F-PM 9/9 · F-PFH 13/13 · F-PMS 10/10 · F-ME 7/7 · F-SPL-01~03 · 05~07 9/9. F-SPL-04 · 08은 이 변경 전부터 실패한다(묶음 단추 aria-label 끝의 「 · 사람」). 처음 실행에서 F-PPF-09는 5줄로 실패했다 — 사람이 펼친 마일스톤이 원칙 카드보다 높아 원칙을 접어도 6줄이 되지 않는 것이 규칙대로의 결과라, 기대값(둘 다 펼쳐 둘 때 4줄보다 많음)과 스펙 시나리오를 고쳤다. 사진과 기록은 `openspec/specs/chat-artifacts/e2e/results/`의 `f-ppf-*.png` · `project-panel-files-room-*.txt` · `project-panel-files-room-rows.json`. 로컬 Supabase가 멈춰 있던 동안 화면 대역 BFF로 먼저 잰 값(`ppf-standin-*.png`)도 같았다. 영상(일부 공개): 데모 https://youtu.be/JSyFOBvIj4E (1:04 — 서버 · 화면 · 개발 DB 는 실제, 모델 · 에이전트는 부르지 않고 방 · 파일은 미리 넣음) · 구현 설명 https://youtu.be/_E6y_vFTUuE (2:54). 데모 장면 `openspec/specs/chat-artifacts/e2e/results/panel-files-demo-ko-frame-01~05.webp`.

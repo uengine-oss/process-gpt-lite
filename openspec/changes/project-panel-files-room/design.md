@@ -60,13 +60,14 @@
 
 기본값만으로는 1440×800에서 4줄이라 목표(6줄)에 모자란다. 기본값을 「마일스톤도 접힘」으로 바꾸면 높은 화면에서도 마일스톤이 늘 접힌다. 그래서 기본값은 그대로 두고, 높이가 모자랄 때만 접는 규칙(결정 3)을 더했다.
 
-이 표는 **화면 대역 BFF**로 쟀다. 2026-12-08 18:58께부터(맥 디스크가 꽉 차서 — 사람이 처리할 일) 로컬 Supabase(Docker)가 응답하지 않았다(`docker info` 30초 넘게 응답 없음, 54321 · 54322 연결 시간 초과). 그래서 실제 스택 대신 고정 데이터를 돌려주는 작은 대역 서버에 이 작업 트리와 고치기 전 코드의 Vite를 붙여, 같은 측정 함수로 쟀다. 화면 코드는 실제 코드 그대로다. Playwright F-PPF-01(실제 스택)을 돌리면 같은 값이 `openspec/specs/chat-artifacts/e2e/results/project-panel-files-room-rows.json`에 남는다.
+이 표는 Playwright F-PPF-01이 자체 스택(개발 DB)에서 잰 값이다(2026-12-09, `openspec/specs/chat-artifacts/e2e/results/project-panel-files-room-rows.json`, 고치기 전 값은 origin/main `09ad5da1` 작업 트리에서 같은 시험을 돌려 얻었다 — `project-panel-files-room-before.txt`). 로컬 Supabase(Docker)가 멈춰 있던 동안(12-08 18:58께부터, 맥 디스크 부족) 화면 대역 BFF로 먼저 잰 값(`project-panel-files-room-standin.txt`)과 같다.
 
 ### 3. 높이 규칙: 사람이 고르지 않은 칸만, 사람 → 마일스톤 → 원칙 순서로, 필요한 만큼
 
 - 패널에서 높이를 잰다(`ArtifactList.vue measure`). 패널이 쓸 수 있는 높이(`offsetParent` 높이 − 위 84 − 아래 28), 각 칸의 펼친 높이 · 접은 높이(마지막으로 본 값), 산출물에 필요한 높이(첫 줄 위치 + 6줄, 파일이 적으면 그만큼)를 구한다.
 - 접을 칸을 고른다(`src/panelFolds.js autoFolds`, 순수 함수). 기본값 상태에서 시작해, 남는 높이가 필요한 높이보다 적으면 사람 → 마일스톤 → 원칙 순서로 하나씩 접는다. 사람이 펼치거나 접은 칸(`chosen`)은 건너뛴다. 지금 초점이 들어 있는 칸(더하기 · 고치기 중인 마일스톤)도 사람이 고른 것처럼 본다.
 - 다음 경우에 높이를 다시 잰다: 산출물 상자(`.rows`)와 패널이 놓인 자리(`offsetParent`)의 크기가 바뀔 때(`ResizeObserver`), 창 크기가 바뀔 때, 고른 것 · 파일 수 · 보기 방식이 바뀔 때, 다른 방으로 갈 때. 접을 칸은 「지금 화면」이 아니라 「기본값 + 기억한 높이」를 기준으로 고른다. 그래서 접은 뒤 다시 재도 결과가 같다(흔들리지 않음). 창이 높아지면 접었던 칸이 다시 펼쳐진다.
+- 사람의 선택이 6줄보다 먼저다. 1440×800에서 마일스톤이 저절로 접힌 뒤 사람이 마일스톤을 펼치면, 원칙이 대신 접혀도 5줄이다(마일스톤 두 줄이 원칙 카드보다 높다 — F-PPF-09). 사람이 펼친 칸을 다시 접지는 않는다.
 - 이 규칙은 오른쪽 목록에만 쓴다(`app.panelAuto`, 저장하지 않음). 묶음 상자는 상자 전체가 스크롤되므로 쓰지 않는다.
 
 ### 4. 기억: 사람마다(브라우저마다) 한 벌, 방마다 따로 두지 않는다
@@ -205,5 +206,5 @@ sequenceDiagram
 ## 결과
 
 - **고친 코드.** `src/panelFolds.js`(새 파일, 순수 규칙), `stores/app.js`(`panelFolds` · `panelAuto` · `setPanelFold` · `toggleBigFiles` · `setPanelNotes`), `ArtifactList.vue`(원칙 머리 · 「크게 보기」 · 높이 재기), `ProjectMilestones.vue` · `ProjectMembers.vue`(머리 · 요약 · ⓘ), `Icon.vue`(`info`), `src/i18n/ko-en.json`(새 문구 4개). `MainView.vue` · `leftColumn.js`는 건드리지 않았다.
-- **시험.** 단위 PPF-U-01~07(`server/test/panelFolds.test.js`). Playwright F-PPF-01~09(`e2e/tests/feature/project-panel-files-room.spec.js`). 기존 시험 `project-members.spec.js` · `project-folder-handover.spec.js`는 사람 칸의 줄을 확인하므로 시작할 때 사람 칸을 펼친 채로 둔다. 실행 결과는 `record.md`.
+- **시험.** 단위 PPF-U-01~07 7/7(`server/test/panelFolds.test.js`). Playwright F-PPF-01~09 9/9(`e2e/tests/feature/project-panel-files-room.spec.js`, 고치기 전 코드에서 F-PPF-01 실패 — 0줄). 이웃 묶음 F-PM · F-PFH · F-PMS · F-ME 39/39, F-SPL 9/11(04 · 08은 main 에서도 실패). 기존 시험 `project-members.spec.js` · `project-folder-handover.spec.js`는 사람 칸의 줄을 쓰므로 시작할 때 사람 칸을 펼친 채로 둔다. 자세한 것은 `record.md`.
 - **관찰할 것.** 사람들이 사람 칸을 얼마나 펼치는지, 「크게 보기」를 쓰는지. 패널 폭 조절이 필요한지는 이 change를 써 본 뒤 사용자에게 묻는다(proposal).

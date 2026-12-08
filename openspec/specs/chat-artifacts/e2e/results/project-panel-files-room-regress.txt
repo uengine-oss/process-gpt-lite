@@ -1,0 +1,92 @@
+# neighbouring suites on this branch, 2026-12-09, own stacks (RT_WORKERS=1, NODE_PATH for word-extractor)
+## project-members · project-folder-handover · project-milestones · milestone-edit · stack-plan-share-menu
+  ✓   1 [feature] › tests/feature/milestone-edit.spec.js:182:1 › F-PME-01 「+ 더하기」에 끝 날짜: 시작 ~ 끝 → 줄에 끝날 · 방에 칩 (1.7s)
+  ✓   2 [feature] › tests/feature/milestone-edit.spec.js:205:1 › F-PME-02 줄을 누르면 고치기: 이름 · 시작 · 끝 → 저장 → 칩 「마일스톤을 고쳤어요」 → 되돌리기 (3.1s)
+  ✓   3 [feature] › tests/feature/milestone-edit.spec.js:240:1 › F-PME-03 끝이 시작보다 앞이면 저장이 꺼짐 · 고치기 안의 지우기 → 되돌리기 (1.6s)
+  ✓   4 [feature] › tests/feature/milestone-edit.spec.js:262:1 › F-PME-04 함께하는 사람: 자기 것은 넣고 고치고, 남의 것은 「고쳐 달라고 말하기」 · 주인의 칩에는 되돌리기 없음 (3.2s)
+  ✓   5 [feature] › tests/feature/milestone-edit.spec.js:308:1 › F-PME-05 휴대폰 390(밝은): 상자 안 더하기 — 시작 · 끝 두 칸이 옆으로 밀리지 않음 · 줄을 눌러 끝 날짜를 넣음 (3.1s)
+  ✓   6 [feature] › tests/feature/milestone-edit.spec.js:341:1 › F-PME-06 휴대폰 390(밤 테마): 함께하는 사람이 주인의 줄을 누른 모습 — 또렷함 (3.0s)
+  ✓   7 [feature] › tests/feature/milestone-edit.spec.js:354:1 › F-PME-07 PC 밤 테마: 주인의 고치기 칸 — 또렷함 (3.2s)
+  ✓   8 [feature] › tests/feature/project-folder-handover.spec.js:243:1 › F-PFH-E01 PC: 폴더로 들어가고 · 「starter」를 문태오에게 맡긴다 (5.9s)
+  ✓   9 [feature] › tests/feature/project-folder-handover.spec.js:291:1 › F-PFH-E02 휴대폰: 받으면 그 폴더의 하위 방 · 프로젝트 전체를 읽고 그 폴더만 담는다 (8.6s)
+  ✓  10 [feature] › tests/feature/project-folder-handover.spec.js:342:1 › F-PFH-E03 PC 밤: 범위 밖 변경이 있으면 되돌리기가 먼저 · 되돌린 뒤 병합 요청 (5.6s)
+  ✓  11 [feature] › tests/feature/project-folder-handover.spec.js:385:1 › F-PFH-E04 휴대폰 밤: 주인이 검토 · 병합 — 프로젝트 폴더엔 맡은 폴더의 변경만 (5.0s)
+  ✓  12 [feature] › tests/feature/project-folder-handover.spec.js:419:1 › F-PFH-E05 넓은 PC: 오른쪽 목록도 폴더 · 최근 순으로 바꾸면 다시 열어도 그대로 (4.9s)
+  ✓  13 [feature] › tests/feature/project-folder-handover.spec.js:462:1 › F-PFH-E06 PC 밤: 폴더를 끌어다 입력창에 놓고 @윤하람 — 채워진 「이 폴더 맡기기」를 한 번 눌러 맡긴다 (8.8s)
+  ✓  14 [feature] › tests/feature/project-folder-handover.spec.js:516:1 › F-PFH-E07 PC: 폴더 메뉴의 「팀원에게 공유」 — 폴더 링크를 받은 참여자는 그 폴더에서 연다 (12.0s)
+  ✓  15 [feature] › tests/feature/project-folder-handover.spec.js:580:1 › F-PFH-E08 PC: 파일과 사람을 끌어다 놓으면 그 파일이 든 폴더를 맡기는 창 — 맨 위 파일은 전처럼 사람에게 (8.3s)
+  ✓  16 [feature] › tests/feature/project-folder-handover.spec.js:623:1 › F-PFH-E09 PC 밤: 「사람」 줄의 문태오를 끌어다 폴더 칩과 함께 — 채워진 「이 폴더 맡기기」 한 번 · 수락 전 · 이미 맡긴 폴더 (11.6s)
+  ✓  17 [feature] › tests/feature/project-folder-handover.spec.js:697:3 › F-PFH-E10 휴대폰 390(밝은): 「사람」 줄이 화면 안 · 길게 누르면 「언급하기」 → 입력창에 @윤하람 (5.9s)
+  ✓  18 [feature] › tests/feature/project-folder-handover.spec.js:697:3 › F-PFH-E10 휴대폰 390(어두운): 「사람」 줄이 화면 안 · 길게 누르면 「언급하기」 → 입력창에 @윤하람 (5.2s)
+  ✓  19 [feature] › tests/feature/project-folder-handover.spec.js:730:1 › F-PFH-E11 PC: 밖의 파일도 고친 작업본 — 병합 요청은 보내지고, 방의 요청 카드에 「맡은 폴더 밖 변경 1개」 (9.4s)
+  ✓  20 [feature] › tests/feature/project-folder-handover.spec.js:785:1 › F-PFH-E12 휴대폰 밤: 주인이 「범위 밖까지 병합…」을 고르고 확인 창에서 한 번 더 — 밖의 변경까지 프로젝트 폴더에, 방에 누가 · 몇 개 (4.8s)
+  ✓  21 [feature] › tests/feature/project-members.spec.js:161:1 › F-PM-01 PC: 주인이 「산출물 · 원칙」 › 「사람」의 「초대」 → 사람 고르기 → 문태오 → 초대를 보냈어요 → 흐린 얼굴 (5.7s)
+  ✓  22 [feature] › tests/feature/project-members.spec.js:199:1 › F-PM-02 휴대폰 390: 홈 카드 「수락」 → 그 프로젝트가 열리고 참여 줄 · 목록에 주인 이름 → 보낸 말에 AI 가 답한다 (6.6s)
+  ✓  23 [feature] › tests/feature/project-members.spec.js:246:1 › F-PM-03 PC: 주인의 방에 문태오의 말이 그의 얼굴 · 이름과 함께 왼쪽에, AI 답은 그대로 (2.7s)
+  ✓  24 [feature] › tests/feature/project-members.spec.js:269:1 › F-PM-04 휴대폰 390: 다섯 사람 — 상자 안에 얼굴 다섯과 「초대」 · 「대화방」이 화면 안, 얼굴을 누르면 사람 시트 (6.0s)
+  ✓  25 [feature] › tests/feature/project-members.spec.js:304:1 › F-PM-05 PC: AI 답의 메뉴 「이 프로젝트에 사람 초대」 → 같은 사람 고르기 (4.1s)
+  ✓  26 [feature] › tests/feature/project-members.spec.js:331:1 › F-PM-08 PC: 프로젝트에서 「메시지」 → 「프로젝트 대화방」 탭에 그 방 — 보낸 말을 다른 참여자가 받는다 · 채팅에서는 탭이 없다 (6.1s)
+  ✓  27 [feature] › tests/feature/project-members.spec.js:378:1 › F-PM-09 휴대폰 390: 「사람」의 「대화방」 → 메신저가 그 프로젝트 대화방으로 · ‹ 를 누르면 탭에 그 방 하나 (3.3s)
+  ✓  28 [feature] › tests/feature/project-members.spec.js:403:1 › F-PM-06 휴대폰 390: 「나가기」 두 번 → 프로젝트 목록으로, 그 프로젝트가 빠진다 (3.1s)
+  ✓  29 [feature] › tests/feature/project-members.spec.js:425:1 › F-PM-07 PC 1280 · 휴대폰 390, 낮 · 밤: 초대 카드와 방의 사람들 밑에 — AI 가 가져온 내용은 방 사람 모두가 본다 (20.1s)
+  ✓  30 [feature] › tests/feature/project-milestones.spec.js:214:1 › F-PMS-01 메일에서 시작한 프로젝트: 패널의 원칙 아래 · 사람 위에 「마일스톤 3」 — 날짜순 · 「12. 18.(금)」 · 기간 · 마감 · D-N, 방에는 「마일스톤을 채웠어요」 칩 (2.5s)
+  ✓  31 [feature] › tests/feature/project-milestones.spec.js:257:1 › F-PMS-02 근거로 가기: 메일에서 온 날짜를 누르면 그 메일이 열린다 (3.1s)
+  ✓  32 [feature] › tests/feature/project-milestones.spec.js:274:1 › F-PMS-03 「+ 더하기」: 날짜와 무엇의 날짜 → 넣기 → 날짜순 자리에, 사람이 넣은 것은 고정 (2.8s)
+  ✓  33 [feature] › tests/feature/project-milestones.spec.js:297:1 › F-PMS-04 ✕ 빼기 → 「마일스톤에서 뺐어요 · 되돌리기」 → 되돌리면 돌아온다 (3.5s)
+  ✓  34 [feature] › tests/feature/project-milestones.spec.js:314:1 › F-PMS-05 말로 더하기: 방 판정 「마일스톤」 → 에이전트 없이 칩 → 패널에 생김 · 「마일스톤 보기」 · 그 날짜를 누르면 말한 메시지로 · 칩 되돌리기 (5.7s)
+  ✓  35 [feature] › tests/feature/project-milestones.spec.js:368:1 › F-PMS-06 지난 일정은 접혀 「지난 일정 2개 보기」, 앞으로의 것은 4개와 「2개 더 보기」 · 진행 중 · 오늘 · 내일 · D-5 · 지남 · 접기 (3.8s)
+  ✓  36 [feature] › tests/feature/project-milestones.spec.js:393:3 › F-PMS-07 휴대폰 390(밝은 테마): 산출물 상자 안 원칙 아래에 마일스톤 · 옆으로 밀리지 않음 · 누르면 상자가 닫히고 그 메시지로 (4.2s)
+  ✓  37 [feature] › tests/feature/project-milestones.spec.js:393:3 › F-PMS-08 휴대폰 390(밤 테마): 산출물 상자 안 원칙 아래에 마일스톤 · 옆으로 밀리지 않음 · 글이 또렷함 (3.6s)
+  ✓  38 [feature] › tests/feature/project-milestones.spec.js:418:1 › F-PMS-09 PC 밤 테마: 패널의 마일스톤 — 글이 배경보다 또렷함 (3.7s)
+  ✓  39 [feature] › tests/feature/project-milestones.spec.js:430:1 › F-PMS-10 목록이 없는 기존 프로젝트: 처음 열면 「날짜를 찾고 있어요…」 → 채워지면 그대로 나타남 (6.2s)
+  ✓  40 [feature] › tests/feature/stack-plan-share-menu.spec.js:205:3 › F-SPL-01 휴대폰 390(밝은): 「산출물 · 원칙」 → 원칙 카드 → 상자 안의 계획 → 돌아오기 → 「고치기 · 바뀐 기록」은 계획 시트 (8.8s)
+  ✓  41 [feature] › tests/feature/stack-plan-share-menu.spec.js:205:3 › F-SPL-01 휴대폰 390(어두운): 「산출물 · 원칙」 → 원칙 카드 → 상자 안의 계획 → 돌아오기 → 「고치기 · 바뀐 기록」은 계획 시트 (8.6s)
+  ✓  42 [feature] › tests/feature/stack-plan-share-menu.spec.js:276:3 › F-SPL-02 PC 1280(밝은): 입력창 옆 더미도 「산출물 · 원칙」 · 원칙 보기 · 키보드 · 1600 의 오른쪽 목록 맨 위 「프로젝트 원칙」 (11.9s)
+  ✓  43 [feature] › tests/feature/stack-plan-share-menu.spec.js:276:3 › F-SPL-02 PC 1280(어두운): 입력창 옆 더미도 「산출물 · 원칙」 · 원칙 보기 · 키보드 · 1600 의 오른쪽 목록 맨 위 「프로젝트 원칙」 (11.8s)
+  ✓  44 [feature] › tests/feature/stack-plan-share-menu.spec.js:327:1 › F-SPL-03 채팅 화면은 그대로 — 더미 이름 「산출물」, 파일 몇 개는 부채꼴, 계획 카드 없음 (8.0s)
+  ✘  45 [feature] › tests/feature/stack-plan-share-menu.spec.js:344:1 › F-SPL-04 영어 화면 — 「Outputs · Principles」 · 「Project principles」 · 칸 이름 · 「Edit · History」, 이 기능의 말이 한국어로 남지 않음 (4.2s)
+  -  46 [feature] › tests/feature/stack-plan-share-menu.spec.js:366:1 › F-SPL-05 PC 1280: 사람 아이콘 없음 · 「모두 공유」 그대로 · 더미의 파일 · 채팅 카드 · 목록의 행을 오른쪽 클릭 → 「팀원에게 공유」 창 · Shift+F10
+  -  47 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(어두운): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창
+  -  48 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(밝은): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창
+  -  49 [feature] › tests/feature/stack-plan-share-menu.spec.js:554:1 › F-SPL-07 휴대폰을 옆으로(844×390): 펼친 상자 · 읽는 계획의 「‹ 산출물」 · 「고치기 · 바뀐 기록」이 화면 안
+  -  50 [feature] › tests/feature/stack-plan-share-menu.spec.js:579:1 › F-SPL-08 프로젝트 원칙은 산출물이 아니다 — 1600: 「프로젝트 원칙」 무리 아래 줄을 긋고 「산출물 19」(파일만) · 390: 더미 19 · 「산출물 · 원칙」 · 원칙 카드 아래 「이 프로젝트의 산출물 19개」
+    Expected: "19 outputs of this project · project principles Collapse"
+    Received: "19 outputs of this project · project principles · Collapse people"
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-4.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-6.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-7.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-5.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-3.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-18.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-2.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-8.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-17.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-16.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-15.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-9.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-12.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-11.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-1.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-10.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-14.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-b008d-istory」-이-기능의-말이-한국어로-남지-않음-feature/test-failed-13.png
+  1 failed
+  5 did not run
+  44 passed (5.1m)
+## stack-plan-share-menu -g F-SPL-0[5-8] (they did not run above: the file is serial and F-SPL-04 failed first)
+  ✓  1 [feature] › tests/feature/stack-plan-share-menu.spec.js:366:1 › F-SPL-05 PC 1280: 사람 아이콘 없음 · 「모두 공유」 그대로 · 더미의 파일 · 채팅 카드 · 목록의 행을 오른쪽 클릭 → 「팀원에게 공유」 창 · Shift+F10 (13.7s)
+  ✓  2 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(어두운): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창 (4.6s)
+  ✓  3 [feature] › tests/feature/stack-plan-share-menu.spec.js:503:3 › F-SPL-06 휴대폰 390(밝은): 사람 아이콘 없음 · 더미의 파일 · 채팅 카드를 길게 누르면 파일 메뉴 → 「팀원에게 공유」 창 (8.9s)
+  ✓  4 [feature] › tests/feature/stack-plan-share-menu.spec.js:554:1 › F-SPL-07 휴대폰을 옆으로(844×390): 펼친 상자 · 읽는 계획의 「‹ 산출물」 · 「고치기 · 바뀐 기록」이 화면 안 (2.2s)
+  ✘  5 [feature] › tests/feature/stack-plan-share-menu.spec.js:579:1 › F-SPL-08 프로젝트 원칙은 산출물이 아니다 — 1600: 「프로젝트 원칙」 무리 아래 줄을 긋고 「산출물 19」(파일만) · 390: 더미 19 · 「산출물 · 원칙」 · 원칙 카드 아래 「이 프로젝트의 산출물 19개」 (7.9s)
+    Error: expect(locator).toHaveAttribute(expected) failed
+    Expected: "이 프로젝트의 산출물 19개 · 프로젝트 원칙 펼치기"
+    Received: "이 프로젝트의 산출물 19개 · 프로젝트 원칙 · 사람 펼치기"
+      - Expect "toHaveAttribute" locator('.astack [data-test="pile"]') with timeout 5000ms
+      - waiting for locator('.astack [data-test="pile"]')
+           - unexpected value "이 프로젝트의 산출물 19개 · 프로젝트 원칙 · 사람 펼치기"
+    reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/test-failed-1.png
+    reports/all/artifacts/stack-plan-share-menu-F-SP-ba8d9--원칙-카드-아래-「이-프로젝트의-산출물-19개」-feature/test-failed-2.png
+  1 failed
+  4 passed (41.6s)
+## F-SPL-04 · F-SPL-08 fail on origin/main too (the pile's aria-label ends in 「 · 사람」 / 「 · people」 since 77a7c11c; the tests expect the older label) — this change does not touch that label

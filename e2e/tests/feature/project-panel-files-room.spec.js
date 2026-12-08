@@ -13,7 +13,7 @@
 //   F-PPF-07 밤 테마 1440×800: 접힌 머리의 요약이 한 줄로 잘리고 패널 밖으로 넘치지 않는다
 //   F-PPF-08 PC 1280×800 · 휴대폰 390 묶음 상자: 같은 머리로 접히고 펼쳐진다(사람은 처음에 접힘, 「초대」는 그대로) · 옆으로 넘치지 않는다 · 상자의
 //            원칙 카드 · 파일 그대로
-//   F-PPF-09 1440×800: 저절로 접힌 마일스톤을 사람이 펼치면 다시 접히지 않고, 대신 원칙이 접힌다
+//   F-PPF-09 1440×800: 저절로 접힌 마일스톤을 사람이 펼치면 다시 접히지 않고, 대신 원칙이 접힌다(산출물은 둘 다 펼쳐 둘 때보다 많이 보인다)
 // 자기 스택(lib/localStack.js — 회사 panel-files-room 의 BFF + Vite, 8860~ · 5260~ 의 빈 곳)을 띄우고 지운다. 모델 · 에이전트는 부르지 않는다
 // (방 · 원칙 · 마일스톤 · 사람 · 파일 카드를 DB 에 바로 넣는다). 사람 · 회사는 지어낸 것이다(윤가람 · 정하윤 · 백도현, 가나정밀).
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run panel-files -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-panel-files-room.spec.js
@@ -378,7 +378,11 @@ test('F-PPF-09 1440×800: 저절로 접힌 마일스톤을 사람이 펼치면 �
   await settle(p)
   await settle(p)
   expect(await state(p)).toEqual({ plan: false, milestones: true, members: false })
-  expect(await visibleRows(p)).toBeGreaterThanOrEqual(6)
+  // (the milestones the person opened are taller than the principles' row: the files get what folding the principles gives — more than with
+  //  both pinned open, F-PPF-01's 1440x800-pinned — and nothing else is folded behind the person's back)
+  const n = await visibleRows(p)
+  expect(n).toBeGreaterThan(ROWS['1440x800-pinned']?.rows ?? 4)
+  ROWS.milestonesOpened = n
   await shot(p, 'f-ppf-09-milestones-opened-1440x800')
   expect(p.errors).toEqual([])
   await p.context().close()
