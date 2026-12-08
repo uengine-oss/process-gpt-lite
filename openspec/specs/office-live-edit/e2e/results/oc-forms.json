@@ -1,0 +1,10282 @@
+[
+ {
+  "test": "F-OC-01",
+  "width": 1000,
+  "sheet": 668,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-02",
+  "width": 360,
+  "sheet": 360,
+  "state": "gone",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 19
+  }
+ },
+ {
+  "test": "F-OC-02",
+  "width": 390,
+  "sheet": 390,
+  "state": "gone",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 17
+  }
+ },
+ {
+  "test": "F-OC-02",
+  "width": 520,
+  "sheet": 520,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 13
+  }
+ },
+ {
+  "test": "F-OC-02",
+  "width": 650,
+  "sheet": 650,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-02",
+  "width": 768,
+  "sheet": 506,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 13
+  }
+ },
+ {
+  "test": "F-OC-02",
+  "width": 1000,
+  "sheet": 668,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-02",
+  "width": 1280,
+  "sheet": 864,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "short",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 3
+  }
+ },
+ {
+  "test": "F-OC-02",
+  "width": 1600,
+  "sheet": 928,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "full",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 1
+  }
+ },
+ {
+  "test": "F-OC-03 없음",
+  "width": 360,
+  "sheet": 360,
+  "state": "",
+  "more": true,
+  "forms": {
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 17
+  }
+ },
+ {
+  "test": "F-OC-03 없음",
+  "width": 390,
+  "sheet": 390,
+  "state": "",
+  "more": false,
+  "forms": {
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 15
+  }
+ },
+ {
+  "test": "F-OC-03 없음",
+  "width": 520,
+  "sheet": 520,
+  "state": "",
+  "more": false,
+  "forms": {
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 없음",
+  "width": 650,
+  "sheet": 650,
+  "state": "",
+  "more": false,
+  "forms": {
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 10
+  }
+ },
+ {
+  "test": "F-OC-03 없음",
+  "width": 768,
+  "sheet": 506,
+  "state": "",
+  "more": false,
+  "forms": {
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 없음",
+  "width": 1000,
+  "sheet": 668,
+  "state": "",
+  "more": false,
+  "forms": {
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-03 없음",
+  "width": 1280,
+  "sheet": 864,
+  "state": "",
+  "more": false,
+  "forms": {
+   "live": "full",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-03 없음",
+  "width": 1600,
+  "sheet": 928,
+  "state": "",
+  "more": false,
+  "forms": {
+   "live": "full",
+   "logo": "full",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-03 저장 안 됨",
+  "width": 360,
+  "sheet": 360,
+  "state": "edited",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 19
+  }
+ },
+ {
+  "test": "F-OC-03 저장 안 됨",
+  "width": 390,
+  "sheet": 390,
+  "state": "edited",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 18
+  }
+ },
+ {
+  "test": "F-OC-03 저장 안 됨",
+  "width": 520,
+  "sheet": 520,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-03 저장 안 됨",
+  "width": 650,
+  "sheet": 650,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 저장 안 됨",
+  "width": 768,
+  "sheet": 506,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-03 저장 안 됨",
+  "width": 1000,
+  "sheet": 668,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 저장 안 됨",
+  "width": 1280,
+  "sheet": 864,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "full",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 1
+  }
+ },
+ {
+  "test": "F-OC-03 저장 안 됨",
+  "width": 1600,
+  "sheet": 928,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "full",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 1
+  }
+ },
+ {
+  "test": "F-OC-03 저장하는 중",
+  "width": 360,
+  "sheet": 360,
+  "state": "saving",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 86.6875,
+      "short": 67.671875,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 19
+  }
+ },
+ {
+  "test": "F-OC-03 저장하는 중",
+  "width": 390,
+  "sheet": 390,
+  "state": "saving",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 86.6875,
+      "short": 67.671875,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 18
+  }
+ },
+ {
+  "test": "F-OC-03 저장하는 중",
+  "width": 520,
+  "sheet": 520,
+  "state": "saving",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 86.6875,
+      "short": 67.671875,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-03 저장하는 중",
+  "width": 650,
+  "sheet": 650,
+  "state": "saving",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 86.6875,
+      "short": 67.671875,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 저장하는 중",
+  "width": 768,
+  "sheet": 506,
+  "state": "saving",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 86.6875,
+      "short": 67.671875,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-03 저장하는 중",
+  "width": 1000,
+  "sheet": 668,
+  "state": "saving",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 86.6875,
+      "short": 67.671875,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 저장하는 중",
+  "width": 1280,
+  "sheet": 864,
+  "state": "saving",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "short",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 86.6875,
+      "short": 67.671875,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 3
+  }
+ },
+ {
+  "test": "F-OC-03 저장하는 중",
+  "width": 1600,
+  "sheet": 928,
+  "state": "saving",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "full",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 86.6875,
+      "short": 67.671875,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 1
+  }
+ },
+ {
+  "test": "F-OC-03 저장했어요",
+  "width": 360,
+  "sheet": 360,
+  "state": "saved",
+  "more": true,
+  "forms": {
+   "save": "dot",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 109.875,
+      "short": 85.3125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 23
+  }
+ },
+ {
+  "test": "F-OC-03 저장했어요",
+  "width": 390,
+  "sheet": 390,
+  "state": "saved",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 109.875,
+      "short": 85.3125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 19
+  }
+ },
+ {
+  "test": "F-OC-03 저장했어요",
+  "width": 520,
+  "sheet": 520,
+  "state": "saved",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 109.875,
+      "short": 85.3125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-03 저장했어요",
+  "width": 650,
+  "sheet": 650,
+  "state": "saved",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 109.875,
+      "short": 85.3125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 저장했어요",
+  "width": 768,
+  "sheet": 506,
+  "state": "saved",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 109.875,
+      "short": 85.3125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 15
+  }
+ },
+ {
+  "test": "F-OC-03 저장했어요",
+  "width": 1000,
+  "sheet": 668,
+  "state": "saved",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 109.875,
+      "short": 85.3125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 저장했어요",
+  "width": 1280,
+  "sheet": 864,
+  "state": "saved",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "short",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 109.875,
+      "short": 85.3125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 6
+  }
+ },
+ {
+  "test": "F-OC-03 저장했어요",
+  "width": 1600,
+  "sheet": 928,
+  "state": "saved",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "full",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 109.875,
+      "short": 85.3125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 1
+  }
+ },
+ {
+  "test": "F-OC-03 저장하지 못했어요",
+  "width": 360,
+  "sheet": 360,
+  "state": "failed",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 19
+  }
+ },
+ {
+  "test": "F-OC-03 저장하지 못했어요",
+  "width": 390,
+  "sheet": 390,
+  "state": "failed",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 18
+  }
+ },
+ {
+  "test": "F-OC-03 저장하지 못했어요",
+  "width": 520,
+  "sheet": 520,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-03 저장하지 못했어요",
+  "width": 650,
+  "sheet": 650,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 저장하지 못했어요",
+  "width": 768,
+  "sheet": 506,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-03 저장하지 못했어요",
+  "width": 1000,
+  "sheet": 668,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 저장하지 못했어요",
+  "width": 1280,
+  "sheet": 864,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "short",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 6
+  }
+ },
+ {
+  "test": "F-OC-03 저장하지 못했어요",
+  "width": 1600,
+  "sheet": 928,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "short",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 3
+  }
+ },
+ {
+  "test": "F-OC-03 연결 끊김",
+  "width": 360,
+  "sheet": 360,
+  "state": "gone",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 19
+  }
+ },
+ {
+  "test": "F-OC-03 연결 끊김",
+  "width": 390,
+  "sheet": 390,
+  "state": "gone",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 18
+  }
+ },
+ {
+  "test": "F-OC-03 연결 끊김",
+  "width": 520,
+  "sheet": 520,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-03 연결 끊김",
+  "width": 650,
+  "sheet": 650,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 연결 끊김",
+  "width": 768,
+  "sheet": 506,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-03 연결 끊김",
+  "width": 1000,
+  "sheet": 668,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-03 연결 끊김",
+  "width": 1280,
+  "sheet": 864,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "short",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 6
+  }
+ },
+ {
+  "test": "F-OC-03 연결 끊김",
+  "width": 1600,
+  "sheet": 928,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "full",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 1
+  }
+ },
+ {
+  "test": "F-OC-04 AI가 고치는 중",
+  "width": 360,
+  "sheet": 360,
+  "state": "edited",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 91.125,
+      "short": 72.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 19
+  }
+ },
+ {
+  "test": "F-OC-04 AI가 고치는 중",
+  "width": 390,
+  "sheet": 390,
+  "state": "edited",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 91.125,
+      "short": 72.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 17
+  }
+ },
+ {
+  "test": "F-OC-04 AI가 고치는 중",
+  "width": 520,
+  "sheet": 520,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 91.125,
+      "short": 72.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 13
+  }
+ },
+ {
+  "test": "F-OC-04 AI가 고치는 중",
+  "width": 650,
+  "sheet": 650,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 91.125,
+      "short": 72.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-04 AI가 고치는 중",
+  "width": 768,
+  "sheet": 506,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 91.125,
+      "short": 72.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 13
+  }
+ },
+ {
+  "test": "F-OC-04 AI가 고치는 중",
+  "width": 1000,
+  "sheet": 668,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 91.125,
+      "short": 72.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-04 AI가 고치는 중",
+  "width": 1280,
+  "sheet": 864,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "full",
+   "logo": "full",
+   "download": "full",
+   "share": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 91.125,
+      "short": 72.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-04 AI가 고치는 중",
+  "width": 1600,
+  "sheet": 928,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "full",
+   "logo": "full",
+   "download": "full",
+   "share": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 91.125,
+      "short": 72.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-04 다시 연결하는 중",
+  "width": 360,
+  "sheet": 360,
+  "state": "",
+  "more": true,
+  "forms": {
+   "link": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "link",
+     "w": {
+      "full": 109.453125,
+      "short": 82.0625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 17
+  }
+ },
+ {
+  "test": "F-OC-04 다시 연결하는 중",
+  "width": 390,
+  "sheet": 390,
+  "state": "",
+  "more": false,
+  "forms": {
+   "link": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "link",
+     "w": {
+      "full": 109.453125,
+      "short": 82.0625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 15
+  }
+ },
+ {
+  "test": "F-OC-04 다시 연결하는 중",
+  "width": 520,
+  "sheet": 520,
+  "state": "",
+  "more": false,
+  "forms": {
+   "link": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "link",
+     "w": {
+      "full": 109.453125,
+      "short": 82.0625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-04 다시 연결하는 중",
+  "width": 650,
+  "sheet": 650,
+  "state": "",
+  "more": false,
+  "forms": {
+   "link": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "link",
+     "w": {
+      "full": 109.453125,
+      "short": 82.0625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 10
+  }
+ },
+ {
+  "test": "F-OC-04 다시 연결하는 중",
+  "width": 768,
+  "sheet": 506,
+  "state": "",
+  "more": false,
+  "forms": {
+   "link": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "link",
+     "w": {
+      "full": 109.453125,
+      "short": 82.0625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-04 다시 연결하는 중",
+  "width": 1000,
+  "sheet": 668,
+  "state": "",
+  "more": false,
+  "forms": {
+   "link": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "link",
+     "w": {
+      "full": 109.453125,
+      "short": 82.0625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-04 다시 연결하는 중",
+  "width": 1280,
+  "sheet": 864,
+  "state": "",
+  "more": false,
+  "forms": {
+   "link": "full",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "link",
+     "w": {
+      "full": 109.453125,
+      "short": 82.0625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 1
+  }
+ },
+ {
+  "test": "F-OC-04 다시 연결하는 중",
+  "width": 1600,
+  "sheet": 928,
+  "state": "",
+  "more": false,
+  "forms": {
+   "link": "full",
+   "logo": "full",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "link",
+     "w": {
+      "full": 109.453125,
+      "short": 82.0625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-04 연결 안 됨 + 저장하지 못했어요",
+  "width": 360,
+  "sheet": 360,
+  "state": "failed",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "link": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "link",
+     "w": {
+      "full": 121.65625,
+      "short": 72.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 19
+  }
+ },
+ {
+  "test": "F-OC-04 연결 안 됨 + 저장하지 못했어요",
+  "width": 390,
+  "sheet": 390,
+  "state": "failed",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "link": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "mention": "menu",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "link",
+     "w": {
+      "full": 121.65625,
+      "short": 72.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 18
+  }
+ },
+ {
+  "test": "F-OC-04 연결 안 됨 + 저장하지 못했어요",
+  "width": 520,
+  "sheet": 520,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "link": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "link",
+     "w": {
+      "full": 121.65625,
+      "short": 72.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-04 연결 안 됨 + 저장하지 못했어요",
+  "width": 650,
+  "sheet": 650,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "link": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "link",
+     "w": {
+      "full": 121.65625,
+      "short": 72.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-04 연결 안 됨 + 저장하지 못했어요",
+  "width": 768,
+  "sheet": 506,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "link": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "link",
+     "w": {
+      "full": 121.65625,
+      "short": 72.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-04 연결 안 됨 + 저장하지 못했어요",
+  "width": 1000,
+  "sheet": 668,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "link": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "link",
+     "w": {
+      "full": 121.65625,
+      "short": 72.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-04 연결 안 됨 + 저장하지 못했어요",
+  "width": 1280,
+  "sheet": 864,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "link": "short",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "link",
+     "w": {
+      "full": 121.65625,
+      "short": 72.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 6
+  }
+ },
+ {
+  "test": "F-OC-04 연결 안 됨 + 저장하지 못했어요",
+  "width": 1600,
+  "sheet": 928,
+  "state": "failed",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "link": "short",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 155.546875,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "link",
+     "w": {
+      "full": 121.65625,
+      "short": 72.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 6
+  }
+ },
+ {
+  "test": "F-OC-05 보기 전용",
+  "width": 360,
+  "sheet": 360,
+  "state": "",
+  "more": false,
+  "forms": {
+   "logo": "hide",
+   "download": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    56.25,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 15
+  }
+ },
+ {
+  "test": "F-OC-05 보기 전용",
+  "width": 390,
+  "sheet": 390,
+  "state": "",
+  "more": false,
+  "forms": {
+   "logo": "hide",
+   "download": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    56.25,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 15
+  }
+ },
+ {
+  "test": "F-OC-05 보기 전용",
+  "width": 520,
+  "sheet": 520,
+  "state": "",
+  "more": false,
+  "forms": {
+   "logo": "hide",
+   "download": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    56.25,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-05 보기 전용",
+  "width": 650,
+  "sheet": 650,
+  "state": "",
+  "more": false,
+  "forms": {
+   "logo": "hide",
+   "download": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    56.25,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 1
+  }
+ },
+ {
+  "test": "F-OC-05 보기 전용",
+  "width": 768,
+  "sheet": 553,
+  "state": "",
+  "more": false,
+  "forms": {
+   "logo": "hide",
+   "download": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 531,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    56.25,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-05 보기 전용",
+  "width": 1000,
+  "sheet": 720,
+  "state": "",
+  "more": false,
+  "forms": {
+   "logo": "full",
+   "download": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 698,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    56.25,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-05 보기 전용",
+  "width": 1280,
+  "sheet": 922,
+  "state": "",
+  "more": false,
+  "forms": {
+   "logo": "full",
+   "download": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 900,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    56.25,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-05 보기 전용",
+  "width": 1600,
+  "sheet": 1080,
+  "state": "",
+  "more": false,
+  "forms": {
+   "logo": "full",
+   "download": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 1058,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    56.25,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-05 자동 저장",
+  "width": 360,
+  "sheet": 360,
+  "state": "",
+  "more": true,
+  "forms": {
+   "auto": "full",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "mention": "menu",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "auto",
+     "w": {
+      "full": 56.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 18
+  }
+ },
+ {
+  "test": "F-OC-05 자동 저장",
+  "width": 390,
+  "sheet": 390,
+  "state": "",
+  "more": true,
+  "forms": {
+   "auto": "full",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "auto",
+     "w": {
+      "full": 56.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 17
+  }
+ },
+ {
+  "test": "F-OC-05 자동 저장",
+  "width": 520,
+  "sheet": 520,
+  "state": "",
+  "more": false,
+  "forms": {
+   "auto": "full",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "auto",
+     "w": {
+      "full": 56.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-05 자동 저장",
+  "width": 650,
+  "sheet": 650,
+  "state": "",
+  "more": false,
+  "forms": {
+   "auto": "full",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "auto",
+     "w": {
+      "full": 56.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 10
+  }
+ },
+ {
+  "test": "F-OC-05 자동 저장",
+  "width": 768,
+  "sheet": 506,
+  "state": "",
+  "more": false,
+  "forms": {
+   "auto": "full",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "mention": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "auto",
+     "w": {
+      "full": 56.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 76.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-05 자동 저장",
+  "width": 1000,
+  "sheet": 668,
+  "state": "",
+  "more": false,
+  "forms": {
+   "auto": "full",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "mention": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "auto",
+     "w": {
+      "full": 56.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-05 자동 저장",
+  "width": 1280,
+  "sheet": 864,
+  "state": "",
+  "more": false,
+  "forms": {
+   "auto": "full",
+   "live": "full",
+   "logo": "full",
+   "download": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "auto",
+     "w": {
+      "full": 56.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-05 자동 저장",
+  "width": 1600,
+  "sheet": 928,
+  "state": "",
+  "more": false,
+  "forms": {
+   "auto": "full",
+   "live": "full",
+   "logo": "full",
+   "download": "full",
+   "mention": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    31.546875,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "auto",
+     "w": {
+      "full": 56.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "mention",
+     "w": {
+      "full": 80.40625,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ },
+ {
+  "test": "F-OC-06 슬라이드",
+  "width": 360,
+  "sheet": 360,
+  "state": "edited",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "thumbs": "menu",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    28.65625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "thumbs",
+     "w": {
+      "full": 105.6875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 20
+  }
+ },
+ {
+  "test": "F-OC-06 슬라이드",
+  "width": 390,
+  "sheet": 390,
+  "state": "edited",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "thumbs": "icon",
+   "ribbon": "menu",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    28.65625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "thumbs",
+     "w": {
+      "full": 105.6875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 19
+  }
+ },
+ {
+  "test": "F-OC-06 슬라이드",
+  "width": 520,
+  "sheet": 520,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "thumbs": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    28.65625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "thumbs",
+     "w": {
+      "full": 105.6875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-06 슬라이드",
+  "width": 650,
+  "sheet": 650,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "thumbs": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    28.65625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "thumbs",
+     "w": {
+      "full": 109.6875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-06 슬라이드",
+  "width": 768,
+  "sheet": 506,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "icon",
+   "thumbs": "icon",
+   "ribbon": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 492,
+   "gap": 2,
+   "fixed": [
+    28.65625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "thumbs",
+     "w": {
+      "full": 105.6875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-06 슬라이드",
+  "width": 1000,
+  "sheet": 668,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "thumbs": "icon",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    28.65625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "thumbs",
+     "w": {
+      "full": 109.6875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-06 슬라이드",
+  "width": 1280,
+  "sheet": 864,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "thumbs": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 842,
+   "gap": 6,
+   "fixed": [
+    28.65625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "thumbs",
+     "w": {
+      "full": 109.6875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 7
+  }
+ },
+ {
+  "test": "F-OC-06 슬라이드",
+  "width": 1600,
+  "sheet": 928,
+  "state": "edited",
+  "more": false,
+  "forms": {
+   "save": "full",
+   "live": "short",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "thumbs": "full",
+   "ribbon": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 906,
+   "gap": 6,
+   "fixed": [
+    28.65625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 71.5625,
+      "short": 71.5625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "thumbs",
+     "w": {
+      "full": 109.6875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 3
+  }
+ },
+ {
+  "test": "F-OC-08 밤",
+  "width": 1000,
+  "sheet": 668,
+  "state": "gone",
+  "more": false,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "full",
+   "share": "full",
+   "ribbon": "icon",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 646,
+   "gap": 6,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 86.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 9
+  }
+ },
+ {
+  "test": "F-OC-08 밤",
+  "width": 390,
+  "sheet": 390,
+  "state": "gone",
+  "more": true,
+  "forms": {
+   "save": "short",
+   "live": "dot",
+   "logo": "hide",
+   "download": "icon",
+   "share": "icon",
+   "ribbon": "icon",
+   "maximize": "menu",
+   "fullscreen": "menu"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    28.640625,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "save",
+     "w": {
+      "full": 117.515625,
+      "short": 68.65625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 167.671875,
+      "short": 69.390625,
+      "dot": 22
+     }
+    },
+    {
+     "id": "logo",
+     "w": {
+      "full": 68.1875
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 79.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 58.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "ribbon",
+     "w": {
+      "full": 82.21875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 68.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 83.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 17
+  }
+ },
+ {
+  "test": "F-OC-09 CADCraft",
+  "width": 360,
+  "sheet": 360,
+  "state": "",
+  "more": false,
+  "forms": {
+   "app": "hide",
+   "live": "dot",
+   "warn": "short",
+   "download": "icon",
+   "share": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 346,
+   "gap": 2,
+   "fixed": [
+    16,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "app",
+     "w": {
+      "full": 62.421875
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "warn",
+     "w": {
+      "full": 126.84375,
+      "short": 59.078125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 15
+  }
+ },
+ {
+  "test": "F-OC-09 CADCraft",
+  "width": 390,
+  "sheet": 390,
+  "state": "",
+  "more": false,
+  "forms": {
+   "app": "hide",
+   "live": "dot",
+   "warn": "short",
+   "download": "icon",
+   "share": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 376,
+   "gap": 2,
+   "fixed": [
+    16,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "app",
+     "w": {
+      "full": 62.421875
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "warn",
+     "w": {
+      "full": 126.84375,
+      "short": 59.078125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 15
+  }
+ },
+ {
+  "test": "F-OC-09 CADCraft",
+  "width": 520,
+  "sheet": 520,
+  "state": "",
+  "more": false,
+  "forms": {
+   "app": "hide",
+   "live": "dot",
+   "warn": "short",
+   "download": "full",
+   "share": "full",
+   "maximize": "full",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 506,
+   "gap": 2,
+   "fixed": [
+    16,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "app",
+     "w": {
+      "full": 62.421875
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "warn",
+     "w": {
+      "full": 126.84375,
+      "short": 59.078125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 12
+  }
+ },
+ {
+  "test": "F-OC-09 CADCraft",
+  "width": 650,
+  "sheet": 650,
+  "state": "",
+  "more": false,
+  "forms": {
+   "app": "hide",
+   "live": "short",
+   "warn": "short",
+   "download": "full",
+   "share": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 628,
+   "gap": 6,
+   "fixed": [
+    16,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "app",
+     "w": {
+      "full": 62.421875
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "warn",
+     "w": {
+      "full": 126.84375,
+      "short": 59.078125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 5
+  }
+ },
+ {
+  "test": "F-OC-09 CADCraft",
+  "width": 768,
+  "sheet": 460,
+  "state": "",
+  "more": false,
+  "forms": {
+   "app": "hide",
+   "live": "dot",
+   "warn": "short",
+   "download": "full",
+   "share": "icon",
+   "maximize": "icon",
+   "fullscreen": "icon"
+  },
+  "measured": {
+   "width": 438,
+   "gap": 6,
+   "fixed": [
+    16,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "app",
+     "w": {
+      "full": 62.421875
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "warn",
+     "w": {
+      "full": 126.84375,
+      "short": 59.078125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 14
+  }
+ },
+ {
+  "test": "F-OC-09 CADCraft",
+  "width": 1000,
+  "sheet": 608,
+  "state": "",
+  "more": false,
+  "forms": {
+   "app": "hide",
+   "live": "dot",
+   "warn": "short",
+   "download": "full",
+   "share": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 586,
+   "gap": 6,
+   "fixed": [
+    16,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "app",
+     "w": {
+      "full": 62.421875
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "warn",
+     "w": {
+      "full": 126.84375,
+      "short": 59.078125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 7
+  }
+ },
+ {
+  "test": "F-OC-09 CADCraft",
+  "width": 1280,
+  "sheet": 787,
+  "state": "",
+  "more": false,
+  "forms": {
+   "app": "hide",
+   "live": "full",
+   "warn": "full",
+   "download": "full",
+   "share": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 765,
+   "gap": 6,
+   "fixed": [
+    16,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "app",
+     "w": {
+      "full": 62.421875
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "warn",
+     "w": {
+      "full": 126.84375,
+      "short": 59.078125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 2
+  }
+ },
+ {
+  "test": "F-OC-09 CADCraft",
+  "width": 1600,
+  "sheet": 808,
+  "state": "",
+  "more": false,
+  "forms": {
+   "app": "full",
+   "live": "full",
+   "warn": "full",
+   "download": "full",
+   "share": "full",
+   "maximize": "full",
+   "fullscreen": "full"
+  },
+  "measured": {
+   "width": 786,
+   "gap": 6,
+   "fixed": [
+    16,
+    80,
+    0,
+    30
+   ],
+   "more": 30,
+   "items": [
+    {
+     "id": "app",
+     "w": {
+      "full": 62.421875
+     }
+    },
+    {
+     "id": "live",
+     "w": {
+      "full": 88.25,
+      "short": 57.28125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "warn",
+     "w": {
+      "full": 126.84375,
+      "short": 59.078125,
+      "dot": 22
+     }
+    },
+    {
+     "id": "download",
+     "w": {
+      "full": 83.953125,
+      "icon": 30
+     }
+    },
+    {
+     "id": "share",
+     "w": {
+      "full": 62.484375,
+      "icon": 30
+     }
+    },
+    {
+     "id": "maximize",
+     "w": {
+      "full": 72.71875,
+      "icon": 30
+     }
+    },
+    {
+     "id": "fullscreen",
+     "w": {
+      "full": 87.21875,
+      "icon": 30
+     }
+    }
+   ],
+   "step": 0
+  }
+ }
+]

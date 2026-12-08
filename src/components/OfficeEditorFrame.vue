@@ -35,6 +35,8 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Icon from './Icon.vue'
 import ShareButton from './team/ShareButton.vue'
 import DownloadButton from './DownloadButton.vue'
+import BarMenu from './BarMenu.vue'
+import { useBarFit } from '../useBarFit.js'
 import { isOfficeEditorMessage, officeEditorUrl, liveEditable } from '../officeEditor.js'
 import { freshToken } from '../api.js'
 import { BASE } from '../base.js'
@@ -794,6 +796,27 @@ async function toggleFullscreen() {
 }
 const onFs = () => { fullscreen.value = document.fullscreenElement === root.value }
 
+// ---- the header: 닫기 and the name always in it (2026-12-08 사용자: 「닫기 버튼이 없다.」 — a tablet, a PDF beside the chat) ----
+// What does not fit gives way in order — the badges say it short, then as a dot; the buttons lose their words; then 전체 화면 · 최대화 ·
+// 가리키기 · 리본 · 슬라이드 목록 go into 「더 보기(⋯)」 (src/barFit.js decides, src/useBarFit.js measures the header as it is now)
+const bar = ref(null)
+const moreBtn = ref(null)
+const { menu: folded, nameMin, fit } = useBarFit(bar)
+const moreOpen = ref(false)
+// the live badge's words, long and short (its title says all of it)
+const liveWords = computed(() => busy.value ? { long: 'AI가 고치는 중', short: 'AI 수정 중' }
+  : inPlace.value ? { long: '대화와 연결됨', short: '연결됨' } : { long: '대화와 연결됨 · 새 판으로 고쳐요', short: '새 판으로' })
+// a folded button as a row of 「더 보기」: what it says and does there (the same as in the header)
+const FOLDED = {
+  mention: () => ({ label: mentionMode.value ? '가리키는 중' : '가리키기', glyph: '@', on: mentionMode.value, run: () => { mentionMode.value = !mentionMode.value } }),
+  thumbs: () => ({ label: '슬라이드 목록', icon: 'plan', on: thumbsOpen.value, run: () => { thumbsOpen.value = !thumbsOpen.value } }),
+  ribbon: () => ({ label: ribbonOpen.value ? '리본 접기' : '리본 펴기', icon: ribbonOpen.value ? 'up' : 'chevron', run: toggleRibbon }),
+  maximize: () => ({ label: props.maximized ? '원래 크기' : '최대화', icon: props.maximized ? 'shrink' : 'expand', run: () => emit('update:maximized', !props.maximized) }),
+  fullscreen: () => ({ label: fullscreen.value ? '전체 화면 끝내기' : '전체 화면', icon: fullscreen.value ? 'fullscreen-exit' : 'fullscreen', run: toggleFullscreen }),
+}
+const moreItems = computed(() => folded.value.filter((id) => FOLDED[id]).map((id) => ({ id, ...FOLDED[id]() })))
+watch(moreItems, (m) => { if (!m.length) moreOpen.value = false })
+
 watch(() => props.fileUrl, (u) => { if (u && !savedUrls.has(u)) load() })
 watch(() => props.readOnly, load)
 watch(() => props.context, sendContext, { deep: true })
@@ -814,37 +837,46 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="oef" :class="{ fs: fullscreen }">
-    <div class="bar">
+    <!-- the header (src/useBarFit.js): each item that can give way says how (data-fit) and is drawn in the form it has room for (fit-…);
+         닫기 is always there, at the end -->
+    <div ref="bar" class="bar" data-testid="oef-bar" :style="{ '--name-least': `${nameMin}px` }">
       <span class="fmt" :class="kindOf(name)">{{ kindLabel[kindOf(name)] || 'DOC' }}</span>
-      <span class="name">{{ name || '문서' }}</span>
+      <span class="name" data-fit="name" data-testid="oef-name" :title="name || '문서'">{{ name || '문서' }}</span>
       <span v-if="readOnly" class="badge ro">보기 전용</span>
       <!-- how the person's save went (src/officeSave.js saveBadge): 저장 안 됨 · 저장하는 중… · 저장했어요 · 10:42 · 저장하지 못했어요 · 다시 시도 · 연결 끊김 -->
-      <button v-else-if="badge" class="badge sv press" :class="badge.kind" data-testid="oef-save" :data-state="badge.kind" :title="badge.title" :aria-label="badge.title"
+      <button v-else-if="badge" class="badge sv press" :class="[badge.kind, fit('save')]" data-fit="save" data-testid="oef-save" :data-state="badge.kind" :title="badge.title" :aria-label="badge.title"
         :aria-disabled="badge.action ? 'false' : 'true'" aria-live="polite" @click="badgeAction"><i /><span class="t-long">{{ badge.text }}</span><span class="t-short">{{ badge.short }}</span></button>
-      <span v-else-if="autoSave" class="badge auto" :class="{ on: saving || edited }" :title="saving ? '저장하는 중' : edited ? '잠시 뒤 저장해요' : '고친 내용은 저절로 저장돼요'">{{ saving ? '저장하는 중…' : edited ? '고치는 중' : '자동 저장' }}</span>
-      <span v-if="live" class="badge live" :class="{ busy, later: !inPlace }" data-testid="oef-live" :data-inplace="inPlace ? '1' : '0'" :title="inPlace ? '대화창에 적은 수정안이 이 문서에 바로 적용돼요' : '이 형식은 AI가 열린 화면을 바로 고치지 못해요 — 고친 내용은 새 판(파일 카드)으로 오고, 여기서 그 판으로 바꿀 수 있어요'"><i /><span class="t">{{ busy ? 'AI가 고치는 중' : inPlace ? '대화와 연결됨' : '대화와 연결됨 · 새 판으로 고쳐요' }}</span></span>
-      <button v-else-if="relinking" class="badge relink press" data-testid="oef-relinking" title="대화와의 연결이 잠깐 끊겨 다시 잇는 중이에요 — 저절로 이어져요 · 눌러서 지금 다시 연결" @click="reconnect"><i /><span class="t">다시 연결하는 중…</span></button>
-      <button v-else-if="linkFail" class="badge off press" :title="`대화와 연결되지 않았어요 — ${linkFail} · 눌러서 다시 연결`" @click="reconnect"><i /><span class="t">연결 안 됨 · 다시 연결</span></button>
+      <span v-else-if="autoSave" class="badge auto" :class="[{ on: saving || edited }, fit('auto')]" data-fit="auto" :title="saving ? '저장하는 중' : edited ? '잠시 뒤 저장해요' : '고친 내용은 저절로 저장돼요'"><i /><span class="t-long">{{ saving ? '저장하는 중…' : edited ? '고치는 중' : '자동 저장' }}</span></span>
+      <span v-if="live" class="badge live" :class="[{ busy, later: !inPlace }, fit('live')]" data-fit="live" data-testid="oef-live" :data-inplace="inPlace ? '1' : '0'" :title="inPlace ? '대화창에 적은 수정안이 이 문서에 바로 적용돼요' : '이 형식은 AI가 열린 화면을 바로 고치지 못해요 — 고친 내용은 새 판(파일 카드)으로 오고, 여기서 그 판으로 바꿀 수 있어요'"><i /><span class="t-long">{{ liveWords.long }}</span><span class="t-short">{{ liveWords.short }}</span></span>
+      <button v-else-if="relinking" class="badge relink press" :class="fit('link')" data-fit="link" data-testid="oef-relinking" title="대화와의 연결이 잠깐 끊겨 다시 잇는 중이에요 — 저절로 이어져요 · 눌러서 지금 다시 연결" @click="reconnect"><i /><span class="t-long">다시 연결하는 중…</span><span class="t-short">다시 연결 중</span></button>
+      <button v-else-if="linkFail" class="badge off press" :class="fit('link')" data-fit="link" data-testid="oef-linkfail" :title="`대화와 연결되지 않았어요 — ${linkFail} · 눌러서 다시 연결`" @click="reconnect"><i /><span class="t-long">연결 안 됨 · 다시 연결</span><span class="t-short">연결 안 됨</span></button>
       <span class="sp" />
       <!-- the editor is IeumOffice (Apache-2.0); its lockup marks whose editor this is -->
-      <img class="ieum" :src="`${BASE}/brand/ieumoffice-logo.svg`" alt="IeumOffice" title="이음오피스 편집기" width="66" height="15" />
-      <DownloadButton v-if="download !== false" class="tb" data-testid="oef-download" :source="downloadSource" :prepare="readOnly ? null : prepareDownload" />
-      <ShareButton v-if="!readOnly" :for-name="name" plain class="tb" />
-      <button v-if="canMention" class="tb press" :class="{ on: mentionMode }" title="켜고 문서의 표·그림·문단(엑셀은 셀 범위)을 누르면 대화 입력창에 @멘션으로 들어가요 (⌥ 누른 채 클릭도 돼요)" @click="mentionMode = !mentionMode">
+      <img class="ieum" :class="fit('logo')" data-fit="logo" :src="`${BASE}/brand/ieumoffice-logo.svg`" alt="IeumOffice" title="이음오피스 편집기" width="66" height="15" />
+      <DownloadButton v-if="download !== false" class="tb" :class="fit('download')" data-fit="download" data-testid="oef-download" :source="downloadSource" :prepare="readOnly ? null : prepareDownload" />
+      <ShareButton v-if="!readOnly" :for-name="name" plain class="tb" :class="fit('share')" data-fit="share" />
+      <button v-if="canMention" class="tb press" :class="[{ on: mentionMode }, fit('mention')]" data-fit="mention" data-testid="oef-mention" :aria-label="mentionMode ? '가리키는 중' : '가리키기'"
+        title="켜고 문서의 표·그림·문단(엑셀은 셀 범위)을 누르면 대화 입력창에 @멘션으로 들어가요 (⌥ 누른 채 클릭도 돼요)" @click="mentionMode = !mentionMode">
         @<span class="lb"> {{ mentionMode ? '가리키는 중' : '가리키기' }}</span>
       </button>
-      <button v-if="compact && deck" class="tb press" :class="{ on: thumbsOpen }" data-testid="oef-thumbs" :title="thumbsOpen ? '슬라이드 목록 닫기' : '슬라이드 목록 열기'" @click="thumbsOpen = !thumbsOpen">
+      <button v-if="compact && deck" class="tb press" :class="[{ on: thumbsOpen }, fit('thumbs')]" data-fit="thumbs" data-testid="oef-thumbs" :title="thumbsOpen ? '슬라이드 목록 닫기' : '슬라이드 목록 열기'" @click="thumbsOpen = !thumbsOpen">
         <Icon name="plan" :size="15" /><span class="lb"> 슬라이드 목록</span>
       </button>
-      <button class="tb press" data-testid="oef-ribbon" :title="ribbonOpen ? '리본 접기 (Ctrl+F1)' : '리본 펴기 (Ctrl+F1)'" @click="toggleRibbon">
+      <button class="tb press" :class="fit('ribbon')" data-fit="ribbon" data-testid="oef-ribbon" :title="ribbonOpen ? '리본 접기 (Ctrl+F1)' : '리본 펴기 (Ctrl+F1)'" @click="toggleRibbon">
         <Icon :name="ribbonOpen ? 'up' : 'chevron'" :size="14" /><span class="lb"> {{ ribbonOpen ? '리본 접기' : '리본 펴기' }}</span>
       </button>
-      <button v-if="!fullscreen" class="tb opt press" @click="emit('update:maximized', !maximized)">
-        <Icon :name="maximized ? 'shrink' : 'expand'" :size="15" /> {{ maximized ? '원래 크기' : '최대화' }}
+      <button v-if="!fullscreen" class="tb opt press" :class="fit('maximize')" data-fit="maximize" data-testid="oef-maximize" :title="maximized ? '원래 크기' : '최대화'" @click="emit('update:maximized', !maximized)">
+        <Icon :name="maximized ? 'shrink' : 'expand'" :size="15" /><span class="lb"> {{ maximized ? '원래 크기' : '최대화' }}</span>
       </button>
-      <button class="tb opt press" @click="toggleFullscreen">{{ fullscreen ? '전체 화면 끝내기' : '전체 화면' }}</button>
-      <button class="tb ic press" title="닫기" @click="emit('close')"><Icon name="close" :size="16" /></button>
+      <button class="tb opt press" :class="fit('fullscreen')" data-fit="fullscreen" data-testid="oef-fullscreen" :title="fullscreen ? '전체 화면 끝내기' : '전체 화면'" @click="toggleFullscreen">
+        <Icon :name="fullscreen ? 'fullscreen-exit' : 'fullscreen'" :size="15" /><span class="lb"> {{ fullscreen ? '전체 화면 끝내기' : '전체 화면' }}</span>
+      </button>
+      <!-- what had no room: 「더 보기」 -->
+      <button v-if="moreItems.length" ref="moreBtn" class="tb ic press more" :class="{ on: moreOpen }" data-fit-more data-testid="oef-more" title="더 보기" aria-label="더 보기" aria-haspopup="menu"
+        :aria-expanded="moreOpen ? 'true' : 'false'" @click="moreOpen = !moreOpen"><Icon name="more" :size="20" /></button>
+      <button class="tb ic press close" data-fit-close title="닫기" aria-label="닫기" @click="emit('close')"><Icon name="close" :size="16" /></button>
     </div>
+    <BarMenu v-if="moreOpen && moreItems.length" :items="moreItems" :anchor="moreBtn" testid="oef-more-menu" @close="moreOpen = false" />
     <div v-if="busy" class="glow" />
     <iframe v-if="frameSrc" ref="frame" :src="frameSrc" :title="name || '문서 편집기'" class="frm" allow="clipboard-read; clipboard-write; fullscreen" @load="dressEditor" />
     <div v-else class="empty">{{ emptyText }}</div>
@@ -881,32 +913,44 @@ onBeforeUnmount(() => {
    parent height is not definite) */
 .oef { container-type: inline-size; position: relative; display: flex; flex-direction: column; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; background: #fff; border-radius: inherit; overflow: hidden; }
 .oef.fs { min-height: 100vh; border-radius: 0; }
-.bar { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 44px; padding: 0 8px 0 14px; border-bottom: 1px solid rgba(0, 0, 0, .08); color: #1d1d1f; }
-.name { min-width: 0; flex: 0 1 auto; overflow: hidden; font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+/* the header: one line, never wider than the panel — what has no room gives way (src/barFit.js: badges short → dots → icons → 「더 보기」);
+   닫기 is drawn over the end if anything is still too wide (sticky), so it is never cut off */
+.bar { --gap: 6px; display: flex; align-items: center; gap: var(--gap); flex: 0 0 auto; height: 44px; padding: 0 8px 0 14px; border-bottom: 1px solid rgba(0, 0, 0, .08); color: #1d1d1f; background: #fff; overflow: hidden; }
+/* the name keeps a few letters and … (--name-least: src/useBarFit.js) */
+.name { min-width: var(--name-least, 80px); flex: 0 1 auto; overflow: hidden; font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 /* the file's format tile (same colours as the chat card) and the IeumOffice lockup */
 .fmt { flex: none; min-width: 26px; height: 22px; padding: 0 5px; border-radius: 6px; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; background: #6b6b66; }
 .fmt.hwp { background: #1f6fd1; } .fmt.doc { background: #2b579a; } .fmt.xls { background: #217346; } .fmt.ppt { background: #c43e1c; } .fmt.pdf { background: #d93025; }
 .ieum { flex: none; height: 15px; width: auto; margin: 0 6px; opacity: .72; }
-/* a narrow side sheet keeps the buttons on one line; the logo goes first */
-@container (max-width: 640px) { .ieum { display: none; } }
-/* a phone on its side (the sheet beside the chat): button labels fold to icons so 닫기 stays in sight */
-@container (max-width: 640px) { .bar .lb { display: none; } }
-@media (max-width: 700px) { .ieum { display: none; } }
-/* a phone-wide sheet: the close button must stay in sight — size buttons go (the sheet is already the whole width), labels fold to icons */
-/* (the live state stays, as its dot alone) */
-@container (max-width: 520px) { .bar .opt, .bar .lb, .bar .badge:not(.live):not(.off):not(.relink):not(.ro):not(.auto):not(.sv), .bar .badge .t { display: none; } .bar .badge.live, .bar .badge.off, .bar .badge.relink { padding: 0; width: 22px; height: 22px; justify-content: center; } .bar { gap: 2px; padding: 0 4px 0 10px; } .bar .tb { padding: 0 8px; } .bar .tb.ic { padding: 0; } }
-.badge { padding: 1px 8px; border-radius: 10px; background: rgba(42, 120, 214, .12); color: #2a78d6; font-size: 11px; white-space: nowrap; flex: 0 0 auto; }
-.badge.live { display: inline-flex; align-items: center; gap: 6px; background: rgba(40, 160, 90, .12); color: #1e8a4c; }
-.badge.live i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+/* a phone-wide sheet: the items closer together */
+@container (max-width: 520px) { .bar { --gap: 2px; padding: 0 4px 0 10px; } .bar .tb { padding: 0 8px; } .bar .tb.ic { padding: 0; } }
+/* the forms (src/useBarFit.js fit-…): a badge's short words · its dot alone · a button's icon alone · folded into 「더 보기」 or hidden */
+.badge .t-short { display: none; }
+.badge.fit-short .t-long { display: none; }
+.badge.fit-short .t-short { display: inline; }
+.bar .badge.fit-dot { width: 22px; height: 22px; padding: 0; justify-content: center; }
+.bar .badge.fit-dot .t-long, .bar .badge.fit-dot .t-short { display: none; }
+.bar .tb.fit-icon { width: 30px; padding: 0; justify-content: center; }
+.bar :deep(.fit-icon > span:not(.ic)) { display: none; }
+.bar .fit-menu, .bar .fit-hide { display: none; }
+/* 「내려받기」 says its word whenever the header has room for it (the header decides, not the button's own narrow-panel rule) */
+.bar :deep(.dlb.fit-full .t) { display: inline; }
+/* 더 보기 · 닫기: over the end of a line that is still too wide (fixed light colours, as the bar) */
+.bar .close { position: sticky; right: 0; background: #fff; }
+.bar .more { position: sticky; right: calc(30px + var(--gap)); background: #fff; }
+.bar .close:hover, .bar .more:hover { background: #f2f2f2; }
+.bar .more.on { background: rgba(110, 90, 230, .14); color: #5b47d6; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 10px; background: rgba(42, 120, 214, .12); color: #2a78d6; font-size: 11px; white-space: nowrap; flex: 0 0 auto; }
+.badge i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.badge.live { background: rgba(40, 160, 90, .12); color: #1e8a4c; }
 /* a format the agent cannot edit in place (its edits come as a new version): the same green, the dot hollow */
 .badge.live.later i { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .badge.live.busy { background: rgba(110, 90, 230, .13); color: #5b47d6; }
 .badge.live.busy i { animation: livepulse 1s ease-in-out infinite; }
-.badge.off { display: inline-flex; align-items: center; gap: 6px; background: rgba(200, 60, 50, .1); color: #b3261e; cursor: pointer; }
-.badge.off i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.badge.off { background: rgba(200, 60, 50, .1); color: #b3261e; cursor: pointer; }
 /* joining again by itself after a drop (a server restart): amber, its dot breathing — not the red of a link that never joined */
-.badge.relink { display: inline-flex; align-items: center; gap: 6px; background: rgba(230, 150, 20, .14); color: #8a5300; cursor: pointer; }
-.badge.relink i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: livepulse 1.2s ease-in-out infinite; }
+.badge.relink { background: rgba(230, 150, 20, .14); color: #8a5300; cursor: pointer; }
+.badge.relink i { animation: livepulse 1.2s ease-in-out infinite; }
 @keyframes livepulse { 50% { opacity: .25; transform: scale(.7); } }
 /* while the agent's edits land: a soft rim around the document */
 .glow { position: absolute; inset: 44px 0 0; z-index: 2; pointer-events: none; box-shadow: inset 0 0 0 2px rgba(120, 100, 240, .7), inset 0 0 26px rgba(120, 100, 240, .28); animation: glowin .3s ease both; }
@@ -936,21 +980,16 @@ onBeforeUnmount(() => {
 .badge.ro { background: #eceff1; color: #455a64; font-weight: 600; }
 .badge.auto { background: rgba(40, 160, 90, .1); color: #1e8a4c; }
 .badge.auto.on { background: rgba(230, 150, 20, .14); color: #a86400; }
+/* (자동 저장 says it in words; its dot only when the header has no room for them) */
+.badge.auto:not(.fit-dot) i { display: none; }
 /* the person's save (src/officeSave.js): its dot and words; a failure and a lost connection are buttons */
-.badge.sv { display: inline-flex; align-items: center; gap: 5px; height: 20px; border: 0; font: inherit; font-size: 11px; line-height: 1; cursor: default; }
-.badge.sv i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
-.badge.sv .t-short { display: none; }
+.badge.sv { gap: 5px; height: 20px; border: 0; font: inherit; font-size: 11px; line-height: 1; cursor: default; }
 .badge.sv.edited { background: rgba(230, 150, 20, .14); color: #8a5300; }
 .badge.sv.saving { background: rgba(42, 120, 214, .12); color: #1f63b5; }
 .badge.sv.saving i { animation: livepulse 1s ease-in-out infinite; }
 .badge.sv.saved { background: rgba(40, 160, 90, .12); color: #1e7a45; }
 .badge.sv.failed, .badge.sv.gone { background: rgba(200, 60, 50, .12); color: #b3261e; cursor: pointer; font-weight: 600; }
 .badge.sv[aria-disabled="true"] { cursor: default; }
-/* the bar beside the chat (~860–960px on a laptop) holds the name, the badges and eight buttons: there the badge says it short, and the
-   pointing · ribbon buttons keep their icons only, so the name keeps its room and 닫기 stays in sight (their titles say what they are) */
-@container (max-width: 1000px) { .badge.sv .t-long { display: none; } .badge.sv .t-short { display: inline; } }
-@container (max-width: 960px) { .bar:has(.badge.sv) .lb { display: none; } }
-@container (max-width: 800px) { .bar:has(.badge.sv) .ieum { display: none; } }
 /* the frame's question: over the document, the bar stays (fixed light colours, as the bar) */
 .ask-veil { position: absolute; left: 0; right: 0; top: 44px; bottom: 0; z-index: 7; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 24, 32, .3); }
 .ask { width: min(440px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 18px 18px 14px; border-radius: 16px; background: #fff; color: #1d1d1f; box-shadow: 0 18px 50px rgba(0, 0, 0, .3); }
