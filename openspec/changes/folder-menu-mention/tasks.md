@@ -36,4 +36,4 @@
 - [x] 4.4 `npx vite build` 통과, 영문 사전 새 글귀 5개, `i18n-dictionary` · `fileMention` · `chatArtifacts` 단위 24/24
 - [x] 4.5 스펙 델타 `chat-artifacts`(추가 2 · 수정 5) · `messenger-drop-folder`(수정 1), `openspec validate --strict` 통과
 - [x] 4.6 design.md(구조 · 흐름 그림 셋, `check_mermaid` 3/3), CHANGELOG, e2e/README §146, `openspec/specs/chat-artifacts/e2e/README.md`
-- [ ] 4.7 데모 영상 · 설명 영상(일부 공개) → record.md 「## 영상」
+- [x] 4.7 데모 영상 https://youtu.be/ITWPbPZYS1s (1:17) · 설명 영상 https://youtu.be/276EpLqZ3mY (2:27), 일부 공개 → record.md 「## 영상」

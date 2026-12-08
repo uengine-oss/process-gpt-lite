@@ -253,5 +253,5 @@ sequenceDiagram
 ## 결과
 
 - **고친 코드.** `FolderMenu.vue`(항목 · `mention` 내보내기), `FolderView.vue`(메뉴를 연 방 기억 · `mention(f)` · `mention` 올리기), `ArtifactStack.vue`(상자 닫기), `Composer.vue`(`mentionFolder` 감시자), `stores/app.js`(`mentionFolder` · `addFolderRef`가 `withFolderRef` 사용), `src/folderView.js`(`withFolderRef` · `folderMention`), `FileCardMenu.vue`(항목 · `canMention` · `mention()`), `FileItemMenu.vue`(`mention` 넘기기), `Composer.vue`(`mentionFile` 감시자 · `app.composers`), `stores/app.js`(`mentionFile` · `composers` · `_addFileRefs`가 `freshItems` 사용), `src/fileDrag.js`(`mentionItem` · `freshItems`), `src/i18n/ko-en.json`(새 글귀 5개).
-- **시험.** 단위 F-FMM-50 · 51(`server/test/folderView.test.js`, 10/10), Playwright F-FMM-01~06(6/6, 고치기 전 코드에서 F-FMM-01 실패), 이웃 묶음 F-PFH-E01~E12(13/13, E07의 메뉴 목록 기대값에 「언급하기」 추가).
+- **시험.** 단위 F-FMM-50~53(`server/test/folderView.test.js`, 12/12), Playwright F-FMM-01~08(8/8, 고치기 전 코드에서 F-FMM-01 실패), 이웃 묶음 F-PFH-E01~E12(13/13, E07의 메뉴 목록 기대값에 「언급하기」 추가) · F-CM-01~04(6/6). 자세한 것은 `record.md`.
 - **관찰할 것.** 실제 태블릿 기기(사파리 · 안드로이드 크롬)에서 길게 누르기 → 「언급하기」 → 자판이 올라오지 않는지 확인한다(시험은 Chromium 터치 에뮬레이션).
