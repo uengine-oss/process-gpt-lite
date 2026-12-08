@@ -31,7 +31,11 @@
 
 ## 영상
 
-(데모와 구현 설명 영상 링크를 여기에 기록한다)
+- 데모(대역 — 맥락 라우터 겸 에이전트 서비스(deepagents)는 시험 F-KN의 「naive」 대역이고 고친 PDF는 미리 만든 파일, 화면 · Lite 서버 두 벌 · 개발 DB · 저장소 · 이음오피스 편집기 · 브라우저 내려받기는 실제): https://youtu.be/BT2IQOyIzZk (2:16, 일부 공개). 같은 장면을 고치기 전 코드(origin/main 426d0eb1 서버)와 고친 코드로 각각 찍었다. 고치기 전에는 카드 이름과 받은 이름이 모두 저장소 키(`a000e39b-….pdf`)였고, 고친 뒤에는 대역이 키 이름으로 저장해도 둘 다 「가나정밀 납품 공문.pdf」였다. 첨부 없이 보낸 다음 턴에서 만든 새 판도 이름이 같았고, 편집기 위에는 「AI가 이 문서의 새 판을 만들었어요」 띠가 떴다. 휴대폰 390(밤 화면)에서도 결과가 같았다.
+- 구현 설명: https://youtu.be/ag6TxEUJJPI (3:22, 일부 공개). 운영 휴대폰 화면에서 나타난 문제, 원인 여섯 단계, 구성(`lib/fileNames.js`와 이를 쓰는 네 곳), 받을 자리 안내와 마지막 그물의 흐름, 정한 사항과 짐작과 달랐던 점, 시험 사진, 고치기 전 · 고친 뒤 데모, 시험 표, 아직 확인하지 않은 사항을 담았다.
+- 원본 폴더: `pgpt-pro/demo/product/keep-file-name-demo-ko/` · `pgpt-pro/demo/explain/` (slug `keep-file-name-ko`, 그림 `diagrams/keep-file-name-ko-*.html`) · `pgpt-pro/demo/product/keep-file-name-explain-ko/`
+- 스펙 증거: `openspec/specs/chat-artifacts/e2e/results/keep-file-name-demo-ko-frame-01~06.webp`(01 · 02는 고치기 전 카드 이름과 받은 이름이 키였던 모습, 03 · 04는 고친 뒤 원래 이름으로 표시된 모습, 05는 새 판 띠, 06은 휴대폰 밤 화면에서 받은 이름), 화면 시험 사진 `kn01-*.png` · `kn02-*.png` · `kn04-*.png`
+- 데모 판(rec/run.json): Lite `11d8f4db` · 고치기 전 `426d0eb1` · 포트 9201/5601 · 9202/5602 · 대역 9206 · 편집기 5430 · 받은 이름 네 번 모두 확인 · 페이지 오류 0 · 지운 뒤 남은 행 0
 
 ## #236 · #237과 겹치는 곳
 
