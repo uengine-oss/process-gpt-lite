@@ -1,0 +1,59 @@
+
+Running 1 test using 1 worker
+
+◇ injected env (0) from ../server/.env
+[folder-menu-mention] stack on BFF 8840 · web 5241
+  ✘  1 [feature] › tests/feature/folder-menu-mention.spec.js:219:1 › F-FMM-01 태블릿 가로 1000: 묶음의 폴더를 길게 눌러 「언급하기」 → 입력창에 폴더 칩 (32.5s)
+
+
+  1) [feature] › tests/feature/folder-menu-mention.spec.js:219:1 › F-FMM-01 태블릿 가로 1000: 묶음의 폴더를 길게 눌러 「언급하기」 → 입력창에 폴더 칩 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: locator('[data-test="folder-menu"]').locator('[role="menuitem"]')
+    Timeout: 30000ms
+    - Expected  - 3
+    + Received  + 2
+
+      Array [
+        "열기이 폴더의 파일을 봐요",
+    -   /언급하기/,
+    -   /이 폴더 맡기기/,
+    -   /팀원에게 공유/,
+    +   "이 폴더 맡기기참여자를 골라 이 폴더를 맡겨요 · 받은 사람은 하위 방에서 이 폴더만 고쳐요",
+    +   "팀원에게 공유팀원을 골라 이 폴더의 링크를 보내요 · 프로젝트 참여자만 열 수 있어요",
+      ]
+
+    Call log:
+      - Expect "toHaveText" locator('[data-test="folder-menu"]').locator('[role="menuitem"]') with timeout 30000ms
+      - waiting for locator('[data-test="folder-menu"]').locator('[role="menuitem"]')
+        64 × locator resolved to 3 elements
+
+
+      228 |   await expect(menu).toHaveAttribute('data-path', '설비점검')
+      229 |   // 「열기」 바로 아래 「언급하기」 — 사람 메뉴와 같은 말 · 같은 아이콘(@)
+    > 230 |   await expect(menu.locator('[role="menuitem"]')).toHaveText(MENU)
+          |                                                   ^
+      231 |   const item = menu.locator('[data-test="folder-menu-mention"]')
+      232 |   await expect(item).toContainText('입력창에 이 폴더를 넣어요')
+      233 |   await inside(p, menu)
+        at e2e/tests/feature/folder-menu-mention.spec.js:230:51
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/folder-menu-mention-F-FMM--5ef6d-더를-길게-눌러-「언급하기」-→-입력창에-폴더-칩-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/folder-menu-mention-F-FMM--5ef6d-더를-길게-눌러-「언급하기」-→-입력창에-폴더-칩-feature/error-context.md
+
+    Error Context: reports/all/artifacts/folder-menu-mention-F-FMM--5ef6d-더를-길게-눌러-「언급하기」-→-입력창에-폴더-칩-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/folder-menu-mention-F-FMM--5ef6d-더를-길게-눌러-「언급하기」-→-입력창에-폴더-칩-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/folder-menu-mention-F-FMM--5ef6d-더를-길게-눌러-「언급하기」-→-입력창에-폴더-칩-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [feature] › tests/feature/folder-menu-mention.spec.js:219:1 › F-FMM-01 태블릿 가로 1000: 묶음의 폴더를 길게 눌러 「언급하기」 → 입력창에 폴더 칩 
