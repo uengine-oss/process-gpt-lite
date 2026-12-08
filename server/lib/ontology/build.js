@@ -13,18 +13,23 @@ import { sayer } from './feed.js'
 import { toCases, graphOf, clusterCases, autoValues, bandOf, summaryTheta, staleness, outTimesOf, pickHalfLife, learnThreshold, END, DAY } from './stats.js'
 import { structureOf, clsOf, routinesOf, artifactEvent, CLS_KO } from './structure.js'
 import { isProjectRow, originOf } from '../projectMining.js'
+import { loadHandoverEvents, HANDOVER_SOURCE } from './handoverSource.js'
 
 // the map's sources (Meta.sources — the header's 「메일 N건 · … · 프로젝트 N건」): events by source, except 'project' — the projects, one case
-// each (lib/projectMining.js caseOfProject), not their rows; a project's own case even when its case is counted as a chunk (thread — streams.js)
+// each (lib/projectMining.js caseOfProject), not their rows; a project's own case even when its case is counted as a chunk (thread — streams.js) —
+// and a folder handover's (handoverSource.js): the handovers, one case each
 // (pure)
 export function sourceCounts(events = []) {
   const out = {}
   const projects = new Set()
+  const handovers = new Set()
   for (const e of events) {
     if (e.source === 'project') projects.add(e.thread || e.case)
+    else if (e.source === HANDOVER_SOURCE) handovers.add(e.thread || e.case)
     else out[e.source] = (out[e.source] || 0) + 1
   }
   if (projects.size) out.project = projects.size
+  if (handovers.size) out[HANDOVER_SOURCE] = handovers.size
   return out
 }
 import crypto from 'node:crypto'
@@ -126,6 +131,9 @@ export async function loadEvents({ until } = {}) {
       // which record it was (the evidence of a step: lib/ontology/conditions.js reads the branch examples by it)
       ref: r.mail_id, owner: r.owner, said: r.activity_label })
   }
+  // a project's folder handovers (handoverSource.js — its own source, project_handover): handed → taken → returned → merged and who did each,
+  // read here on the server; the folder's path and what was asked stay in the project
+  events.push(...await loadHandoverEvents({ until, roles }))
   // a case joined to a chunk of the same work (streams.js) is counted as that chunk
   const links = await (await import('./streams.js')).caseLinks()
   if (links.size) for (const e of events) { const to = links.get(e.case); if (to) { e.thread = e.case; e.case = to } }

@@ -87,6 +87,8 @@ async function page(browser, opts, { theme = null } = {}) {
     if (window.top !== window) return
     localStorage.setItem('pgpt-pro-session', s)
     if (th) localStorage.setItem('pgpt-pro-theme', th)
+    // (a project's files newest first, as this test reads them — folders from the start now: change project-folder-view-handover)
+    localStorage.setItem('pgl-artifact-view', 'recent')
   }, [JSON.stringify(SY.session), theme])
   const p = await ctx.newPage()
   p.errors = []

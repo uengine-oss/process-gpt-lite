@@ -13,6 +13,8 @@ import { readListOpen, saveListOpen } from '../threadList.js'
 import { artifactScope, artifactItems, readFolded, saveFolded } from '../artifactScope.js'
 import { topicOf, topicList } from '../projectTopics.js'
 import { forkConvs, forkOfConv } from '../projectForks.js'
+// 산출물을 폴더로 보기 · 하위 폴더 맡기기(src/folderView.js — server lib/projectHandovers.js)
+import { readView, saveView, scopedItems } from '../folderView.js'
 import { applyTurnEvent, fromSnapshot } from '../turnState.js'
 import { docSelectionOf, docSelectionKey, selectionMention, mentionContext, docConversation } from '../docSelection.js'
 import { convOf as convsOf, convRows, asideOf } from '../convOf.js'
@@ -134,6 +136,8 @@ export const useApp = defineStore('app', {
     threadList: readListOpen(),
     // the files list in the right column folded to its rail of icons (components/ArtifactList.vue), remembered in this browser
     artifactsFolded: readFolded(),
+    // a project's files in the box and the list: 'folders' (folder tiles, drill-down — src/folderView.js) or 'recent' (newest first, as before)
+    artifactView: readView(),
     mode: 'chat',              // chat | project | routine (a process instance: /routines)
     panelMode: false,          // "새 패널 만들기" composer mode
     handoff: null,             // message id of a task shown full screen
@@ -143,6 +147,12 @@ export const useApp = defineStore('app', {
     // files of the app dragged onto the composer (src/fileDrag.js — a shared folder's file, an artifact, a file a teammate sent): the
     // next message is about them, the agent reads each with my access (server lib/fileRefs.js turnRefs): {key, item, name, folder, as, wait, error}
     fileRefs: [],
+    // a folder of a project's files dragged onto the composer (src/fileDrag.js pfolder — 2026-12-07 08:36 녹화): one at a time, {key, thread, path,
+    // name}. With a person chipped by @ the message opens 「이 폴더 맡기기」 for them; without, the AI is asked with its files (src/folderView.js folderSend)
+    folderRefs: [],
+    // a folder link opened (a messenger's folder card — /projects/:id?folder=<path>): the folder view opens at it ({threadId, path, at}), or null
+    folderJump: null,
+    mentionPerson: null,       // 「언급하기」 on a person of 「사람」 (ProjectMembers.vue): {id, name, thread} — the chat composer takes it as their @ chip
     attachments: [],           // files waiting in the composer: {id, name, size, state, result, error}
     newProjectFolder: null,    // 새 프로젝트: the folder it will work in — {id, slug, name} or {newName}
     folderPicker: false,       // the composer's folder list is open (📎 폴더 붙이기, 새 프로젝트's chip)
@@ -154,6 +164,10 @@ export const useApp = defineStore('app', {
     // it — a fork's sub-room is /projects/:id/t/<its conv>; the sheet that makes one ({threadId, from: message | null}), or null
     forks: {},
     forkSheet: null,
+    // 하위 폴더 맡기기(server lib/projectHandovers.js): projectId -> {ready, handovers, can: {hand, owner, holds, why?}} as GET /threads/:id/handovers
+    // gave it (read with the forks — the same event tells both changed); the sheet that hands a folder ({threadId, path}), or null
+    handovers: {},
+    handoverSheet: null,
     // a working copy's changes in one sheet (components/ForkReviewSheet.vue): {threadId, forkId, mode: 'request' | 'review'}, or null
     forkReview: null,
     searchOpen: false,
@@ -218,6 +232,9 @@ export const useApp = defineStore('app', {
     forkList(s) { return this.projectOpen ? s.forks[s.activeId]?.forks || [] : [] },
     forkSet() { return forkConvs(this.forkList) },
     forkNow(s) { return s.mode === 'project' && s.topicFilter ? forkOfConv(this.forkList, s.topicFilter) : null },
+    // the open project's handovers and what this person may hand (src/folderView.js mayHandHere)
+    handoverList(s) { return this.projectOpen ? s.handovers[s.activeId]?.handovers || [] : [] },
+    handoverCan(s) { return this.projectOpen ? s.handovers[s.activeId]?.can || null : null },
     // Which conversation each main-chat message belongs to (src/convOf.js): the router's call on an answer, and what arrives without
     // the person typing it — a scheduled run, a brief — in its own conversation, aside from the one the chat is in
     convOf(s) { return convsOf(s.messages[s.mainThread?.id] || [], { briefId: s.conversations.find((c) => c.kind === 'brief')?.id }) },
@@ -229,7 +246,15 @@ export const useApp = defineStore('app', {
       // one sub-topic of a project: its files only — a sub-room's (a fork's) are its working copy's
       if (scope === 'topic') {
         const titles = Object.fromEntries(this.topicList.map((c) => [c.id, c.title]))
-        return { scope, ...(this.forkNow ? { fork: true } : {}), items: artifactItems({ scope, messages: s.messages[s.activeId] || [], convOf: this.topicOf, convFilter: s.topicFilter, titles }) }
+        const own = artifactItems({ scope, messages: s.messages[s.activeId] || [], convOf: this.topicOf, convFilter: s.topicFilter, titles })
+        // (a handed folder's sub-room: the project's files in that folder too — it would be empty when just taken; src/folderView.js scopedItems)
+        const f = this.forkNow
+        if (f?.scope) {
+          const of = this.topicOf
+          const room = (s.messages[s.activeId] || []).filter((m) => !this.forkSet.has(of[m.id]))
+          return { scope, fork: true, items: scopedItems(artifactItems({ scope: 'project', messages: room }), own, f.scope) }
+        }
+        return { scope, ...(f ? { fork: true } : {}), items: own }
       }
       const main = scope !== 'project'
       const titles = main ? Object.fromEntries(this.convList.map((c) => [c.id, c.title])) : {}
@@ -389,8 +414,30 @@ export const useApp = defineStore('app', {
     // a project's working copies (server lib/projectForks.js) — kept as they were when the server does not answer
     async loadForks(id) {
       if (!id) return
-      const r = await api(`/threads/${id}/forks`).catch(() => null)
+      const [r] = await Promise.all([api(`/threads/${id}/forks`).catch(() => null), this.loadHandovers(id)])
       if (r) this.forks = { ...this.forks, [id]: { ready: !!r.ready, forks: Array.isArray(r.forks) ? r.forks : [], can: r.can || { fork: false }, limits: r.limits || null } }
+    },
+    // a project's handovers (server lib/projectHandovers.js) — kept as they were when the server does not answer
+    async loadHandovers(id) {
+      if (!id) return
+      const r = await api(`/threads/${id}/handovers`).catch(() => null)
+      if (r) this.handovers = { ...this.handovers, [id]: { ready: !!r.ready, handovers: Array.isArray(r.handovers) ? r.handovers : [], can: r.can || { hand: false } } }
+    },
+    // 「맡기기」: a folder of the project to someone of it, with a line of what is asked → the handover
+    async offerHandover(threadId, { path, to, note = '', key }) {
+      const h = await api(`/threads/${threadId}/handovers`, { method: 'POST', body: { path, to, note, key } })
+      this.loadHandovers(threadId)
+      return h
+    },
+    // 「받기」 → {handover, fork} (its sub-room opens) · 「거절」 {note} · 「거두기」
+    async answerHandover(threadId, hid, action, body = {}) {
+      const r = await api(`/threads/${threadId}/handovers/${hid}/${action}`, { method: 'POST', body })
+      this.loadForks(threadId)
+      return r
+    },
+    setArtifactView(view) {
+      this.artifactView = view === 'recent' ? 'recent' : 'folders'
+      saveView(this.artifactView)
     },
     // 「포크하기」: a working copy and its sub-room (from a message of the room, or the room's menu) → the fork; its sub-room opens
     async makeFork(threadId, { from = null, title = '', key }) {
@@ -414,6 +461,10 @@ export const useApp = defineStore('app', {
     },
     async withdrawFork(threadId, forkId) {
       return this.forkUpdated(threadId, await api(`/threads/${threadId}/forks/${forkId}/withdraw`, { method: 'POST' }))
+    },
+    // 「범위 밖 변경 되돌리기」: a handed folder's copy — what it changed outside its folder, put back as the project has it → {…fork, reverted, files}
+    async revertOutside(threadId, forkId) {
+      return this.forkUpdated(threadId, await api(`/threads/${threadId}/forks/${forkId}/revert-outside`, { method: 'POST' }))
     },
     // a project's sub-topics (server lib/projectTopics.js) — kept as they were when the server does not answer
     async loadTopics(id) {
@@ -754,6 +805,12 @@ export const useApp = defineStore('app', {
       })
     },
     removeFileRef(key) { this.fileRefs = this.fileRefs.filter((r) => r.key !== key) },
+    // a project's folder dropped on the composer (src/fileDrag.js validFolderItem): its chip — a second one takes the first one's place
+    addFolderRef(item) {
+      if (!item?.thread || !item?.path) return
+      this.folderRefs = [{ key: crypto.randomUUID(), thread: item.thread, path: item.path, name: item.name || item.path.split('/').pop() }]
+    },
+    removeFolderRef(key) { this.folderRefs = this.folderRefs.filter((r) => r.key !== key) },
     addMention(m) {
       if (!m?.label) return
       this.mentions = [...this.mentions.filter((x) => !(x.label === m.label && x.file === m.file)), m].slice(-4)

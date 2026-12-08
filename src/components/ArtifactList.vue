@@ -19,6 +19,9 @@ import Icon from './Icon.vue'
 import FileItemMenu from './FileItemMenu.vue'
 import ProjectMembers from './ProjectMembers.vue'
 import ProjectMilestones from './ProjectMilestones.vue'
+// a project's files as folders — drill down, hand a folder to someone of the project (2026-12-07 change project-folder-view-handover)
+import FolderView from './FolderView.vue'
+import { foldersFor, startOf } from '../folderView.js'
 import { hold as vHold } from './holdMenu.js'
 import { touchOnly } from '../holdHint.js'
 import { useApp } from '../stores/app.js'
@@ -57,6 +60,7 @@ const onHold = (m) => (el, at) => { const from = at?.touch ? null : focusBack();
 // its ⋯ (with the pointer or the keyboard's focus, as a chat card's): the same menu, the focus back on the ⋯
 const onMore = (m, e) => { menu.value = { msg: m, from: markRaw(e.currentTarget) } }
 const touch = touchOnly()
+const dragOne = (e, list) => startDrag(e, list.map(cardItem))
 // the project's plan (its owner's — ProjectNote.vue loads it), in a project's room and its sub-topics: the group 「프로젝트 원칙」 over the files
 const plan = computed(() => pilePlan({ scope: scope.value, activeId: app.activeId, plans: app.plans }))
 const planIntent = computed(() => String(plan.value?.note?.intent || '').trim())
@@ -64,6 +68,11 @@ const principles = computed(() => !!plan.value && !props.rail)
 // the project's room on screen (its sub-topics too): its people are in this list (ProjectMembers.vue)
 const project = computed(() => (app.mode === 'project' && app.projectOpen && app.active?.kind === 'project' && ['project', 'topic'].includes(scope.value) ? app.active : null))
 const room = computed(() => !!project.value && !props.rail)
+// a project's room (its sub-rooms too): its files as folders (the default) or newest first; a search lists the matches (no folders)
+const foldersOk = computed(() => foldersFor(scope.value) && !props.rail)
+const asFolders = computed(() => foldersOk.value && app.artifactView === 'folders' && !query.value.trim())
+const startAt = computed(() => startOf(app.forkNow))
+const viewToggle = () => app.setArtifactView(app.artifactView === 'folders' ? 'recent' : 'folders')
 // 「마일스톤 보기」 on a change chip (app.showMilestones): a folded list unfolds (the section then brings itself into view)
 watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId === project.value.id && props.rail) app.foldArtifacts(false) })
 </script>
@@ -91,7 +100,11 @@ watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId =
       <ProjectMilestones v-if="room" :thread="project" place="list" />
       <!-- the project's people: faces · 초대 · 대화방 (with what sharing the room means) -->
       <ProjectMembers v-if="room" :thread="project" place="list" />
-      <div class="head outs" data-testid="outputs-head"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small></div>
+      <div class="head outs" data-testid="outputs-head"><span class="title">산출물</span><small class="n" data-testid="artifact-count">{{ items.length }}</small>
+        <!-- 폴더로 · 최근 순으로 -->
+        <button v-if="foldersOk && items.length" class="vt press" data-testid="artifact-view-toggle" :data-view="app.artifactView" :aria-pressed="app.artifactView === 'folders'"
+          :title="app.artifactView === 'folders' ? '최근 순으로 보기' : '폴더로 보기'" :aria-label="app.artifactView === 'folders' ? '최근 순으로 보기' : '폴더로 보기'" @click="viewToggle">
+          <Icon :name="app.artifactView === 'folders' ? 'list' : 'folder'" :size="14" /><span>{{ app.artifactView === 'folders' ? '최근 순' : '폴더' }}</span></button></div>
     </template>
     <p v-if="!rail && items.length" class="cap">{{ caption }} · 누르면 그 자리에서 열려요</p>
     <p v-else-if="!rail" class="cap" data-testid="artifact-empty">아직 산출물이 없어요. AI가 만든 파일이 여기에 모여요.</p>
@@ -100,8 +113,10 @@ watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId =
       <input v-model="query" type="search" placeholder="산출물 찾기" aria-label="산출물 찾기" data-testid="artifact-search" @keydown.esc="query = ''" />
     </label>
     <div class="rows scroll">
+      <!-- a project's files as folders: the way back, the folders, the files (components/FolderView.vue) -->
+      <FolderView v-if="asFolders && items.length" layout="rows" :items="items" :start="startAt" :on-pick="open" :on-hold-file="onHold" :on-more-file="onMore" :on-drag-file="touch ? null : dragOne" />
       <!-- (folded to its rail: every file's tile, no folders) -->
-      <template v-for="s in rail ? [{ key: 'all', folder: null, items: shown }] : sections" :key="s.key">
+      <template v-for="s in asFolders ? [] : rail ? [{ key: 'all', folder: null, items: shown }] : sections" :key="s.key">
         <button v-if="s.folder" class="sech press" data-testid="artifact-folder" :data-folder="s.folder" :data-version="s.version ?? ''" :aria-expanded="!folded(s)" @click="toggle(s)">
           <Icon name="chevron" :size="12" class="chev" :class="{ open: !folded(s) }" /><Icon name="folder" :size="15" class="fi" />
           <b data-no-i18n>{{ s.folder }}</b><small v-if="s.version != null" class="ver" data-no-i18n>v{{ s.version }}</small><i class="sn">{{ s.items.length }}</i>
@@ -134,6 +149,8 @@ watch(() => app.milestonesFocus, (f) => { if (f && project.value && f.threadId =
 .head { display: flex; align-items: center; gap: 8px; padding: 0 6px; }
 .title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--text-primary); }
 .n { font-size: 13px; color: var(--text-tertiary); }
+.vt { margin-left: auto; height: 26px; padding: 0 9px 0 7px; border-radius: 13px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); background: var(--button-bg); }
+.vt:hover { color: var(--text-primary); }
 .fold { margin-left: auto; height: 30px; min-width: 30px; padding: 0 6px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 2px;
   color: var(--text-secondary); background: var(--button-bg); }
 .fold:hover { color: var(--text-primary); }

@@ -119,6 +119,11 @@ export function useTeammateMention(text, ta, enabled = true) {
     ta.value?.setSelectionRange(pos, pos)
   }
   const remove = (i) => { chips.value = chips.value.filter((_, k) => k !== i) }
+  // a person put here without the list — dragged in from a project's 「사람」, or its 「언급하기」 (Composer.vue): the same chip as picking them
+  function addUser(p) {
+    if (!p?.id || !p?.name || chips.value.some((c) => c.type === 'user' && c.id === p.id)) return
+    chips.value = [...chips.value, { type: 'user', id: String(p.id), label: String(p.name) }]
+  }
 
   // true when the key was the list's
   function onKey(e) {
@@ -172,5 +177,5 @@ export function useTeammateMention(text, ta, enabled = true) {
   })
   watch(text, () => nextTick(update))
 
-  return { open, query, x, active, chips, sections, flat, judging, pick, remove, onKey, send, sending, close }
+  return { open, query, x, active, chips, sections, flat, judging, pick, remove, addUser, onKey, send, sending, close }
 }

@@ -147,11 +147,30 @@ export async function show(cwd, ref, path) {
 // them). A step that fails stops the commit.
 const beforeCommit = []
 export const onBeforeCommit = (fn) => { beforeCommit.push(fn) }
-// stage everything (but what a step leaves out) and commit; returns the new head or null when nothing changed
-export async function commitAll(cwd, message, author = {}) {
+// What a work tree holds changed or new outside one folder of the repository (a project's folder handed over to someone — lib/projectHandovers.js,
+// spec project-room 「맡은 작업본에서는 프로젝트 전체를 읽고 맡은 폴더만 담는다」): the turn's checkout is whole, its commit takes only that folder
+// (commitAll scope) — these are what it leaves out (the checkout's retire keeps them aside, folders/service.js retire)
+export async function strayPaths(cwd, scope) {
+  const out = await git(cwd, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'], { check: false })
+  const inside = (p) => p === scope || p.startsWith(`${scope}/`)
+  return out.split('\0').filter(Boolean).map((e) => e.slice(3)).filter((p) => p && !inside(p))
+}
+// stage everything (but what a step leaves out) and commit; returns the new head or null when nothing changed. scope: one folder of the
+// repository (no leading or trailing /) — only what is inside it is staged: what was written outside stays out of the commit (and of the
+// branch; strayPaths names it)
+export async function commitAll(cwd, message, author = {}, { scope = null } = {}) {
   const leave = []
   for (const fn of beforeCommit) leave.push(...((await fn(cwd)) || []))
-  await git(cwd, ['add', '-A'])
+  if (!scope) await git(cwd, ['add', '-A'])
+  else {
+    // (the folder's name as written, and decomposed — a Mac may write a Korean name that way: both are the folder)
+    for (const form of new Set([scope, scope.normalize('NFC'), scope.normalize('NFD')])) {
+      try { await git(cwd, ['add', '-A', '--', `:(literal)${form}`]) } catch (e) {
+        // (the folder has nothing in it at all — not on disk, not in the index: nothing to stage there)
+        if (!/did not match any files/.test(e.stderr || '')) throw e
+      }
+    }
+  }
   if (leave.length) {
     // (those paths back to the last commit's state in the index only — the files stay as they are; when that fails nothing is committed)
     try { await git(cwd, ['reset', '-q', '--', ...leave.map((p) => `:(literal)${p}`)]) } catch (e) {

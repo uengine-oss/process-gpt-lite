@@ -1310,10 +1310,11 @@ export async function retire(repo, dir, { mode = 'person', vid = null } = {}) {
 // commit what changed in the checkout; the variation becomes ready for review
 // strict: a commit git refuses throws (a run's end — folders/seats.js finishRun — keeps everything then) instead of being logged
 // (a stale git lock is looked for only when git refuses: cleared when it surely is one, then the commit is tried once more)
-export async function commitVariation(folder, v, author, message, { strict = false } = {}) {
+// scope: a handed folder's working copy commits only inside that folder (git.js commitAll — lib/projectHandovers.js)
+export async function commitVariation(folder, v, author, message, { strict = false, scope = null } = {}) {
   if (!v.worktree_path) return null
   await stillHeld('commit')
-  const commit = () => G.commitAll(v.worktree_path, message || `${v.title}`, author)
+  const commit = () => G.commitAll(v.worktree_path, message || `${v.title}`, author, { scope })
   const sha = await commit()
     .catch(async (e) => { if (e.code !== 'ref_unchecked' && await clearStaleLocks(v.worktree_path, v.branch).catch(() => 0)) return commit(); throw e })
     .catch((e) => { if (strict || e.code === 'ref_unchecked') throw e; console.warn('[folders] commit', e.message); return null })

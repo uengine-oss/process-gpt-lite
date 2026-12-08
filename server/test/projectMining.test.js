@@ -1079,3 +1079,16 @@ test('MN-U-41 맡긴 말 찾기 — 사람의 말 · AI 답(그 턴의 표시 �
   assert.deepEqual(sqls.map(([, a]) => [a[2]]), [['작업 맡기기'], ['작업 가져가기']])
   assert.ok(sqls.every(([sql]) => /on conflict \(tenant_id, raw_hash\) do nothing/.test(sql) && /\$3,\$3,'deliver','same'/.test(sql)))
 })
+
+// 맡긴 폴더의 작업본(fork.handover_id)은 맡기기 원천(ontology/handoverSource.js, project_handover)이 셈한다 — 포크 원천에서 또 세면 같은 일이 두 건이 된다
+test('MN-U-42 맡긴 폴더의 작업본은 포크 원천에 쓰지 않는다(맡기기 원천이 셈함)', async () => {
+  const thread = { id: 't-h', user_id: 'u-owner' }
+  const fork = { id: 'f-h', user_id: 'u-taker', handover_id: 'h-1', from_message_id: 'm-1' }
+  let wrote = 0, read = 0
+  const deps = { write: async () => { wrote++; return 1 }, read: async () => { read++; return { rows: [] } }, labels: async () => {} }
+  for (const what of ['take', 'request', 'merge']) {
+    assert.equal(await PM.recordFork(what, { thread, fork, user: { id: 'u-taker' } }, deps), 0)
+  }
+  assert.equal(wrote, 0)
+  assert.equal(read, 0)
+})

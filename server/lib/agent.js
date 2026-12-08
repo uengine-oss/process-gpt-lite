@@ -2992,6 +2992,15 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   if (editedDoc && live?.app === 'ieumoffice') {
     for (const f of [...files]) if (sameDocName(f.name || f.path, live.file)) { console.log(`[delegate] not attached (the open document — edited in its editor): ${logPath(f.path || f.name, handedOver)}`); files.splice(files.indexOf(f), 1) }
   }
+  // a handed folder's sub-room (openspec/changes/project-folder-view-handover): what was written outside that folder is not taken into its
+  // working copy (folders/threadFolders.js finishProjectWork — its chip names them), so it has no card either
+  const scope = projectWork?.fork?.scope
+  if (scope) {
+    for (const f of [...files]) {
+      const at = TF.projectFileOf(projectWork, f.path)?.path
+      if (at && at !== scope && !at.startsWith(`${scope}/`)) { console.log(`[delegate] not attached (outside the handed folder): ${logPath(f.path, handedOver)}`); files.splice(files.indexOf(f), 1) }
+    }
+  }
   const posted = []
   for (const f of files) {
     // a document the agent wrote in its sandbox is published so the editor can load it

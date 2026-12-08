@@ -562,6 +562,9 @@ export async function fixLabels(events, write = q) {
 // the fork's answer up (recordForkSoon). deps (tests): write — writeEvents' stand-in · read
 export async function recordFork(what, { thread, fork, user, at = null }, { write = writeEvents, read = q, labels = fixLabels } = {}) {
   if (!thread?.id || !fork?.id) return 0
+  // a handed folder's working copy (lib/projectHandovers.js — fork.handover_id): the handover is its own source (ontology/handoverSource.js,
+  // handed → accepted → started → requested → merged), so it is not counted here too — the same work would be two cases
+  if (fork.handover_id) return 0
   let events = []
   if (what === 'take') {
     const asked = await askedOf(thread, fork.from_message_id, read)

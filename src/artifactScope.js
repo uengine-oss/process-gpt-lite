@@ -28,7 +28,16 @@ export function pathOf(m) {
 // One file of one conversation: the same top-level path (/workspace/평면도.dxf — lib/floorPlan.js saves there, agents do too) in two
 // conversations of the chat is two files, each its conversation's card. The conversation: the one the list gave it (convOf), else the one
 // its card carries, within its thread
-const fileKey = (x) => { const p = pathOf(x.msg); return p ? `${x.msg?.thread_id || ''}\u0000${x.conv || x.msg?.content?.conv || ''}\u0000${p}` : '' }
+// A file of the project's folder (its card carries projectFile — lib/agent.js, and the card a merge posts — lib/projectForks.js) is that
+// folder's file, wherever the sandbox put it: the room's card and the merge's card of one file are one row (2026-12-07 — 「산출물 6」 for 5 files)
+const projectKey = (m) => { const f = m?.content?.projectFile; const p = String(f?.path || '').replace(/\\/g, '/').normalize('NFC').split('/').filter((s) => s && s !== '.').join('/'); return p ? `pf:${f.folder || ''}:${p}` : '' }
+const fileKey = (x) => {
+  const k = projectKey(x.msg)
+  // (in whichever of the room's conversations its card came: a file of the folder is one)
+  if (k) return `${x.msg?.thread_id || ''}\u0000${k}`
+  const p = pathOf(x.msg)
+  return p ? `${x.msg?.thread_id || ''}\u0000${x.conv || x.msg?.content?.conv || ''}\u0000${p}` : ''
+}
 // The view's files, newest first: file messages with a name; in the main chat each knows its conversation (convOf: message id →
 // conversation id, titles: conversation id → title); one conversation's view keeps only its own — and so does one sub-topic's view of
 // a project (convOf: message id → sub-topic, convFilter: the sub-topic). One file of one conversation is one row: a later turn that changed a file where it is
