@@ -4,7 +4,7 @@
 - 결정 기록: 따로 없음. 오케스트레이터가 맡긴 판단은 아래 결정 1~5에 정리했다.
 - 스펙: `openspec/specs/office-live-edit` 「문서 창 머리줄은 어떤 폭에서도 닫기와 이름을 보여 준다」 · `openspec/specs/craft-apps` 「ArtCraft 창의 머리줄도 어떤 폭에서도 닫기와 이름을 보여 준다」
 - 설계 노트: 이 문서(2026-12-08 절)
-- PR: (올린 뒤 적음)
+- PR: https://github.com/uengine-oss/process-gpt-lite/pull/239
 - 작업 보드: change `office-close-always-visible`
 
 ## Context
