@@ -75,7 +75,9 @@ async function findFolder(user, key) {
 
 // The conversation the call is for, with the person there: → {threadId, turn, conv}. Refused (thrown) when it is not this person's, when
 // nobody's own words are being answered, or when two of their answers run at once with no conversation named.
-async function caller(user, ctx, d) {
+// read: only reading a file of the conversation (chat_file_read — lib/chatFileRead.js): the conversation must still be this person's, but
+// a run nobody is watching (a routine, a schedule) may read its own room's files too — nothing is made or moved
+async function caller(user, ctx, d, { read = false } = {}) {
   let who
   if (ctx.conv) who = await d.who(user.id, ctx.conv, user.email || '')
   else {
@@ -86,13 +88,16 @@ async function caller(user, ctx, d) {
     who = turn?.agent && turn.threadId ? { threadId: turn.threadId, turn, how: 'turn' } : { threadId: null, turn: null }
   }
   if (who?.refused || !who?.threadId) throw fail(L('이 대화의 파일을 찾을 수 없어요(Process GPT Lite 의 채팅이 아니에요).', "This conversation's files can't be looked up (it is not a chat in Process GPT Lite)."), 'folder_no_chat')
-  const there = who.turn ? await d.attended(who.turn) : !!who.request
+  const there = read || (who.turn ? await d.attended(who.turn) : !!who.request)
   if (!there) throw fail(L('공유 폴더에는 사람이 이 대화에서 직접 요청한 답에서만 만들고 넣어요(예약 · 루틴 실행에서는 하지 않아요).', 'Shared folders are made and filled only in an answer to what the person asked in this conversation (not from a schedule or a routine).'), 'folder_not_asked')
   // (the room is the conversation's own: the one the call named, else the turn's, else the thread's)
   const raw = ctx.conv || who.turn?.conv || (await d.thread(user.id, who.threadId))?.conversation_id || null
   const conv = raw && !/^[.]*$/.test(slug(raw)) ? String(raw) : null
   return { threadId: who.threadId, turn: who.turn || null, conv, room: conv ? roomOf(conv) : null }
 }
+
+// the conversation a call is for, with the real lookups unless a test gives its own (lib/chatFileRead.js)
+export const callerOf = (user, ctx = {}, deps = {}, o = {}) => caller(user, ctx, { ...real, ...deps }, o)
 
 // folder_create → {folder: {name, slug}, made} — a folder of that name I already edit is given back as it is (made: false)
 // github: a GitHub address — the folder is made from that repository (its name and description from it unless given), its files coming

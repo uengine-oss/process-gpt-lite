@@ -14,6 +14,7 @@ import { editable } from '../lib/office.js'
 // reference slots: read through the one resolver, with the caller's role in the source (lib/folders/refs.js)
 import * as REFS from '../lib/folders/refs.js'
 import * as CF from '../lib/chatFolders.js'
+import * as CR from '../lib/chatFileRead.js'
 import { conversationOf } from './mail.js'
 
 const TOOLS = [
@@ -65,6 +66,17 @@ const TOOLS = [
         into: { type: 'string', description: '폴더 안의 하위 경로(선택)' },
       },
     },
+  },
+  {
+    name: 'chat_file_read',
+    description: '[이 대화방의 파일] 이 대화방에 파일 카드로 올라온 파일 하나의 내용을 읽습니다(읽기 전용). 사용자가 올린 첨부(이번 메시지의 것, 앞선 메시지의 것, 다른 주제로 나뉜 대화의 것 모두), 에이전트가 만든 파일, 브라우저 작업이 받아 온 파일, 동료가 공유한 파일을 읽을 수 있어요. '
+      + '사용자가 올린 파일이나 메시지 아래 「[이 방의 최근 결과물]」에 보이는 파일은 사람에게 다시 올려 달라고 하기 전에 먼저 이 도구로 읽으세요. 파일 주소를 브라우저 작업(browser_task)이나 직접 내려받기로 열지 마세요 — 이 도구가 서버에 보관된 사본을 읽습니다. '
+      + '문서(PDF · 워드 · 한글 · 엑셀 · 파워포인트)는 추출한 본문을, 그림은 그림에 보이는 글 · 숫자 · 표를 글로 옮긴 것을 돌려줍니다. 녹음 · 영상은 transcribe_audio 에 줄 file 값을 돌려줍니다. '
+      + '찾지 못했다고 하면(found: false) 그때 사람에게 그 파일을 다시 올려 달라고 하세요.',
+    inputSchema: { type: 'object', properties: {
+      name: { type: 'string', description: '파일 이름이나 card(「[이 방의 최근 결과물]」에 나온 그대로, 또는 첨부의 이름)' },
+      why: { type: 'string', description: '무엇을 찾으려고 읽는지 한 줄(선택 — 그림을 읽을 때 참고)' },
+    }, required: ['name'] },
   },
 ]
 const BINARY = /\.(docx?|xlsx?|pptx?|hwpx?|pdf|png|jpe?g|gif|webp|psd|mp4|mov|webm|wav|mp3|zip|dxf)$/i
@@ -130,6 +142,8 @@ export async function callTool(user, name, args = {}, ctx = {}) {
   // creating a folder and putting this conversation's files in (lib/chatFolders.js)
   if (name === 'folder_create') return text(await CF.createFolder(user, args, ctx))
   if (name === 'folder_put') return text(await CF.putFiles(user, args, ctx))
+  // a file of this conversation's room, read on the server (lib/chatFileRead.js)
+  if (name === 'chat_file_read') return text(await CR.readChatFile(user, args, ctx))
   if (name === 'folder_catalog') {
     const query = args.query ? String(args.query) : ''
     // (this catalog says each folder's reference slots — names and states, the original's name only to its readers)
@@ -225,7 +239,7 @@ export function mountFolders(app) {
     if (/^\{\{\s*user_jwt\s*\}\}$/.test(jwt)) jwt = ''
     const user = jwt ? await mcpUser(jwt, { conv: req.headers['x-conversation-id'] || null, path: req.path }) : null
     if (jwt && !user) return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized: invalid or expired user JWT' }, id: null })
-    // (the agent's conversation, as pgpt-mail and pgpt-browser read it: which chat's files folder_put means)
+    // (the agent's conversation, as pgpt-mail and pgpt-browser read it: which chat's files folder_put and chat_file_read mean)
     const server = buildServer(user, { conv: conversationOf(req.headers['x-conversation-id']) })
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => { transport.close(); server.close() })
