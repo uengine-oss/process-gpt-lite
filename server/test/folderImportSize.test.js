@@ -319,9 +319,11 @@ test('FIS-R-01 github.com 의 실제 공개 저장소(이력 1.7GB · 최신 판
   IMP.TEST.standIn = null
   try {
     const url = process.env.FIS_GITHUB_URL || 'https://github.com/uengine-oss/uengine-new.github.io'
+    // (someone with no GitHub connection: the stand-in's tokens would be sent to github.com otherwise)
+    const nobody = { id: crypto.randomUUID(), name: '윤가람', email: 'fis-real@example.test' }
     const t0 = Date.now()
-    const peek = await IMP.peek(url, owner)
-    const f = await imported(url)
+    const peek = await IMP.peek(url, nobody)
+    const f = await imported(url, {}, nobody)
     const ms = Date.now() - t0
     const o = f.settings.origin
     const disk = Number(execFileSync('du', ['-sk', f.repo_path]).toString().split(/\s+/)[0]) * 1024

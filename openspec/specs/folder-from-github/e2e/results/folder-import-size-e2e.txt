@@ -1,0 +1,64 @@
+◇ injected env (0) from ../server/.env
+
+Running 13 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+  ✓   1 [feature] › tests/feature/folder-from-github.spec.js:99:1 › F-GH-01 주소를 붙여 넣으면 저장소 카드와 이름 · 설명 → 「가져오기」 → 받는 띠 → 저장소 · 브랜치 · 커밋 · 파일 · 뺀 것 (13.5s)
+  ✓   2 [feature] › tests/feature/folder-from-github.spec.js:151:1 › F-GH-02 브랜치 주소는 그 브랜치 · 겹치는 이름은 「저장소 (소유자)」 · 이름 칸에 붙여 넣은 주소는 주소 칸으로 (4.5s)
+  ✘   3 [feature] › tests/feature/folder-from-github.spec.js:173:1 › F-GH-03 다른 곳 · 경로 · 비밀번호가 든 주소는 말로 거절, 비공개 저장소는 「GitHub 연결하기」 → 연결 뒤 가져온다 (4.5s)
+  -   4 [feature] › tests/feature/folder-from-github.spec.js:210:1 › F-GH-04 「GitHub 에서 다시 받기」 — 그대로면 최신, 새 커밋은 받고, 이 폴더를 고친 뒤에는 받지 않는다
+  -   5 [feature] › tests/feature/folder-from-github.spec.js:245:1 › F-GH-05 한도를 넘으면 실패 띠에 까닭 · 「다시 시도」 · 「폴더 지우기」
+  -   6 [feature] › tests/feature/folder-from-github.spec.js:264:1 › F-GH-06 어두운 테마 1280 — 주소 카드와 폴더 띠
+  -   7 [feature] › tests/feature/folder-from-github.spec.js:277:3 › F-GH-07 휴대폰 390 (light) — 시트와 띠가 넘치지 않는다
+  -   8 [feature] › tests/feature/folder-from-github.spec.js:277:3 › F-GH-07 휴대폰 390 (dark) — 시트와 띠가 넘치지 않는다
+  -   9 [feature] › tests/feature/folder-from-github.spec.js:322:1 › F-GH-08 놓은 폴더가 GitHub 저장소의 사본이면 「GitHub 주소로 가져오기」 → 「새 폴더」에 그 주소
+◇ injected env (0) from ../server/.env
+  ✓  10 [feature] › tests/feature/folder-import-size.spec.js:104:1 › F-FIS-01 이력만 큰 저장소(1.7GB)를 거절 없이 — 카드 · 「한 번에 2GB까지」 → 가져오기 → 받는 띠 → 파일 · 큰 파일은 받지도 않고 「가져오지 않은 것」 (12.0s)
+  ✓  11 [feature] › tests/feature/folder-import-size.spec.js:142:1 › F-FIS-02 한도를 넘는 저장소 — 한도를 바꾼 서버(PRO_FOLDERS_IMPORT_MAX_MB=1)는 시트 · 실패 띠에 그 한도를 말한다 (5.6s)
+  ✓  12 [feature] › tests/feature/folder-import-size.spec.js:165:3 › F-FIS-03 390-light — 카드 · 한도 · 「가져오지 않은 것」이 넘치지 않는다 (3.3s)
+  ✓  13 [feature] › tests/feature/folder-import-size.spec.js:165:3 › F-FIS-03 1280-dark — 카드 · 한도 · 「가져오지 않은 것」이 넘치지 않는다 (3.3s)
+
+
+  1) [feature] › tests/feature/folder-from-github.spec.js:173:1 › F-GH-03 다른 곳 · 경로 · 비밀번호가 든 주소는 말로 거절, 비공개 저장소는 「GitHub 연결하기」 → 연결 뒤 가져온다 
+
+    Error: POST /connectors/github/token → 500 <!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta charset="utf-8">
+    <title>Error</title>
+    </head>
+    <body>
+    <pre>Error: vault KEK 06736a6f5194 is not in the keyring<br> &nbsp; &nbsp;at dekFor (file:///Users/ue
+
+       at ../lib/localStack.js:48
+
+      46 |     const r = await fetch(`http://127.0.0.1:${apiPort}/api${p}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined })
+      47 |     const t = await r.text()
+    > 48 |     if (!r.ok) throw Object.assign(new Error(`${method} ${p} → ${r.status} ${t.slice(0, 200)}`), { status: r.status })
+         |                                    ^
+      49 |     return JSON.parse(t)
+      50 |   }
+      51 |   // (a busy Mac — Docker's VM and indexing busy — can take longer to bring the BFF up: PGL_STACK_BOOT_MS waits longer, 60 s by default)
+        at Object.api (/Users/uengine/uengine-platform/process-gpt-lite-folder-import-size-2g/e2e/lib/localStack.js:48:36)
+        at /Users/uengine/uengine-platform/process-gpt-lite-folder-import-size-2g/e2e/tests/feature/folder-from-github.spec.js:193:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/fis/artifacts/folder-from-github-F-GH-03-6e588-는-「GitHub-연결하기」-→-연결-뒤-가져온다-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/fis/artifacts/folder-from-github-F-GH-03-6e588-는-「GitHub-연결하기」-→-연결-뒤-가져온다-feature/error-context.md
+
+    Error Context: reports/fis/artifacts/folder-from-github-F-GH-03-6e588-는-「GitHub-연결하기」-→-연결-뒤-가져온다-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/fis/artifacts/folder-from-github-F-GH-03-6e588-는-「GitHub-연결하기」-→-연결-뒤-가져온다-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/fis/artifacts/folder-from-github-F-GH-03-6e588-는-「GitHub-연결하기」-→-연결-뒤-가져온다-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [feature] › tests/feature/folder-from-github.spec.js:173:1 › F-GH-03 다른 곳 · 경로 · 비밀번호가 든 주소는 말로 거절, 비공개 저장소는 「GitHub 연결하기」 → 연결 뒤 가져온다 
+  6 did not run
+  6 passed (53.0s)

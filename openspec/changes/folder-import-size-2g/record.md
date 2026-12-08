@@ -22,11 +22,14 @@
 
 2026-12-08~09, 이 작업 트리. 결과 파일과 사진은 `openspec/specs/folder-from-github/e2e/results/` 에 있다.
 
-- 단위(로컬 DB · 대역 GitHub): `folderImportSize.test.js` FIS-U-01~02 · FIS-I-01~07 9/9, `folderGithub.test.js` 14/14, `folderGithubSync.test.js` 17/17(12-08 실행). GH-I-05 의 「API 크기 6.2GB 는 받기 전에 거절」 기대를 「거절하지 않음」으로 바꿨다.
-- `i18n-dictionary` 3/3, `npx vite build` 통과, `openspec validate --strict` 통과, `check_mermaid` 2/2.
-- 12-09 DB 없이 다시: FIS-U-01~02 · GH-U-01~04 · GS-U-01~04 10/10(DB 시험 31개는 건너뜀) — `folder-import-size-unit-nodb.txt`.
-- 이웃 묶음 가려내기: 12-08 18:58:14 에 `templateFolders` · `templateMark` · `folderGc` · `seatsPc` 를 한 명령으로 돌린 실행의 실패 30개는, 로컬 Docker(Supabase)가 멈춘 시각(18:58~18:59)과 겹치고 대부분 5ms 안에 끝났다(DB 연결 없음). `folderGc` 의 DB 없는 시험 3개는 이 가지에서 통과했다. gc.js 의 새 로그 줄은 실패한 시험이 세는 줄(`[folders gc] <회사>/<폴더>:`)과 모양이 달라 그 시험에 걸리지 않는다. DB 가 돌아오면 하나씩 다시 돌려 origin/main 과 견준다.
-- 남은 것(로컬 Docker 가 12-08 18:58께부터 멈춤 — 맥 디스크 부족, 사람이 처리): Playwright F-FIS-01~03 과 사진, 고치기 전 코드의 실패 기록, DB 단위 시험 다시, FIS-R-01(github.com 실제 저장소 — 디스크가 모자라 보류), 데모 · 구현 설명 영상.
+- 단위(로컬 DB · 대역 GitHub, 12-09): `folderImportSize.test.js` FIS-U-01~02 · FIS-I-01~07, `folderGithub.test.js` GH 14개, `folderGithubSync.test.js` GS 17개 — 40/40(FIS-R-01 은 따로) · `folder-import-size-unit.txt`. GH-I-05 의 「API 크기 6.2GB 는 받기 전에 거절」 기대를 「거절하지 않음」으로 바꿨다.
+- 실제 github.com(FIS-R-01, `FIS_GITHUB=1`): `uengine-new.github.io` main 을 끝까지 — 46.2초 · 파일 4,615개 · 690MB, 「가져오지 않은 것」 큰 파일 1(87.8MB) · 링크 1, 폴더 디스크 1.30GB. 시험이 끝나며 폴더 · 행을 지웠다(`folder-import-size-real.json`).
+- 화면 F-FIS-01~03 4/4(`folder-import-size-e2e.txt`): `fis01-sheet-1280-light.png`(카드 「이력 포함 약 1.7GB」 · 「한 번에 2GB까지 받아요.」) · `fis01-coming-1280-light.png` · `fis01-folder-1280-light.png`(파일 5개 · 「가져오지 않은 것 1개 — 큰 파일」), `fis02-too-big-1280-light.png`(한도 1MB 서버 — 「… 한 번에 1MB까지 가져와요.」), `fis03-sheet-390-light.png` · `fis03-folder-390-light.png` · `fis03-sheet-1280-dark.png` · `fis03-folder-1280-dark.png`. 사진을 직접 열어 보다가 안내 글 두 문장 사이 띄어쓰기가 빠진 것을 찾아 고쳤다.
+- 고치기 전 코드(origin/main 09ad5da1)에서 F-FIS-01 실패: 카드 대신 「저장소가 너무 커요(약 1.7GB) — 이 서버는 한 번에 200MB까지 가져와요.」 — 사용자 화면 그대로(`folder-import-size-before.txt` · `fis01-before-main-1280.png`).
+- 이웃 묶음 회귀를 하나씩(`folder-import-size-regress-unit.txt`): 가지 · main 모두 folderGc 6/6 · templateMark 5/5 · templateFolders 27/27 · seatsPc 16/16. 12-08 18:58 에 한 명령으로 돌린 실행의 실패 30개는 그 실행 중 로컬 Docker(Supabase)가 멈춘 탓이었다(그 실행이 남긴 `seats-pc-test` 행을 지우고 다시 돌림).
+- 화면 회귀(`folder-import-size-regress-e2e.txt`): F-GH-01 · 02 · 04~08 8/8. F-GH-03 과 F-GS-01 은 연결 토큰을 보관함에 넣는 단계에서 `vault KEK … is not in the keyring`(500)으로 실패한다 — origin/main 에서도 같다(`folder-import-size-regress-main-gh03.txt` · `-main-gs01.txt`, 이 맥의 보관함 열쇠 문제). 동기화는 단위 GS 17/17 로 확인했다.
+- 운영 이미지와 같은 git 2.39.5 확인(`folder-import-size-git239.txt`), `i18n-dictionary` 3/3, `npx vite build` 통과, `openspec validate --strict` 통과, `check_mermaid` 2/2.
+- 시험하지 않은 것: 운영 서버(k3s)의 바깥 대역폭으로 2GB 를 받는 시간(개발 맥은 약 25MiB/s), 회사 GitHub Enterprise 의 부분 받기(대역에서 「지원하지 않는 곳」으로만 확인), 여러 서버가 같은 폴더 디스크를 쓰는 경우(운영은 한 대).
 
 ## 운영(결정 대기)
 

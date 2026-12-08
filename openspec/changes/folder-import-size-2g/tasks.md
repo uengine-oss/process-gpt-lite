@@ -30,10 +30,10 @@
 
 - [x] 4.1 대역 `fakeGithub.mjs` — 부분 받기를 GitHub 처럼(`filter:false` 로 끔), 요청마다 보낸 바이트 · v2 명령
 - [x] 4.2 단위(DB 없이 12-09 다시: FIS-U-01~02 · GH-U-01~04 · GS-U-01~04 10/10, DB 시험 31개 건너뜀 — `folder-import-size-unit-nodb.txt`) `folderImportSize.test.js` FIS-U-01~02 · FIS-I-01~07 9/9, 기존 `folderGithub` 14/14 · `folderGithubSync` 17/17(GH-I-05 의 API 크기 거절 기대를 「거절하지 않음」으로)
-- [ ] 4.3 FIS-R-01 — github.com 실제 저장소를 로컬 자기 스택에서 끝까지(`FIS_GITHUB=1`) — 맥 디스크가 모자라 보류(오케스트레이터 12-09), DB 도 필요
-- [ ] 4.4 Playwright F-FIS-01~03(`e2e/tests/feature/folder-import-size.spec.js`, 작성함) — PC 1280 · 휴대폰 390 · 밤 1280, 사진 직접 확인 — 로컬 Docker(Supabase) 멈춤으로 대기
-- [ ] 4.5 고치기 전 코드(origin/main)에서 F-FIS-01 실패 기록 — Docker 대기
-- [ ] 4.6 이웃 묶음 회귀(`templateFolders` · `templateMark` · `folderGc` · `seatsPc`, F-GH · F-GS)를 하나씩 — origin/main 과 견줌. 가려냄: 12-08 함께 돌린 실행(18:58:14 시작)의 실패 30개는 로컬 Docker 가 멈춘 시각(18:58~18:59)과 겹치고 대부분 5ms 안에 실패(DB 없음). `folderGc` 의 DB 없는 3개는 이 가지에서 통과, gc.js 변경은 실패한 시험이 거르는 로그 줄(`[folders gc] <회사>/<폴더>:`)과 모양이 달라 영향 없음 — DB 시험 다시 돌리기는 Docker 복구 뒤
+- [x] 4.3 FIS-R-01 — github.com 실제 저장소(uengine-new.github.io)를 로컬 DB 에서 끝까지: 46.2초 · 4,615개 · 690MB · 큰 파일 1 · 링크 1, 폴더 디스크 1.30GB, 끝나며 폴더 · 행 지움(`folder-import-size-real.json`)
+- [x] 4.4 Playwright F-FIS-01~03 4/4(`folder-import-size-e2e.txt`) — PC 1280 · 휴대폰 390 · 밤 1280 사진 직접 확인. 안내 글 두 문장 사이 띄어쓰기가 빠진 것을 사진에서 찾아 고침(`{{ ' ' }}`)
+- [x] 4.5 고치기 전 코드(origin/main 09ad5da1)에서 F-FIS-01 실패 — 카드 대신 「저장소가 너무 커요(약 1.7GB) — 이 서버는 한 번에 200MB까지 가져와요.」(`folder-import-size-before.txt` · `fis01-before-main-1280.png`)
+- [x] 4.6 이웃 묶음 회귀 하나씩 — 가지 · main 모두 folderGc 6/6 · templateMark 5/5 · templateFolders 27/27 · seatsPc 16/16(`folder-import-size-regress-unit.txt`). 12-08 함께 돌린 실행의 실패 30개는 그 실행 중 Docker 가 멈춘 탓(그 실행이 남긴 seats-pc-test 행을 지우고 다시 돌림). F-GH-01 · 02 · 04~08 8/8 통과. F-GH-03 · F-GS-01 은 origin/main 에서도 같은 까닭(`vault KEK … is not in the keyring` — 이 맥의 보관함 열쇠)으로 실패(`folder-import-size-regress-*.txt`)
 
 ## 5. 스펙 · 문서
 

@@ -240,4 +240,5 @@ sequenceDiagram
 
 ## 결과
 
-(record.md 의 「시험 · 결과」 참고)
+- 실제 github.com 가져오기(FIS-R-01, 12-09, 개발 맥 · 로컬 DB, 이 가지의 `gitImport.js` 그대로): `uengine-new.github.io` main 을 끝까지 가져왔다. 붙여 넣기부터 색인 직전까지 **46.2초**, 파일 **4,615개 · 690MB**(남긴 크기), 「가져오지 않은 것」 큰 파일 1(87.8MB Unity 자료) · 링크 1, 폴더 디스크 1.30GB(폴더 git + 파일). 그때 API 크기는 1,692,667KB. 시험이 끝나며 폴더 · 행을 지웠다(`folder-import-size-real.json`).
+- 시험 · 화면 사진은 record.md 「시험 · 결과」.

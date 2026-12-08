@@ -1,0 +1,53 @@
+◇ injected env (0) from ../server/.env
+
+Running 4 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+  ✘  1 [feature] › tests/feature/folder-import-size.spec.js:104:1 › F-FIS-01 이력만 큰 저장소(1.7GB)를 거절 없이 — 카드 · 「한 번에 2GB까지」 → 가져오기 → 받는 띠 → 파일 · 큰 파일은 받지도 않고 「가져오지 않은 것」 (20.9s)
+  -  2 [feature] › tests/feature/folder-import-size.spec.js:142:1 › F-FIS-02 한도를 넘는 저장소 — 한도를 바꾼 서버(PRO_FOLDERS_IMPORT_MAX_MB=1)는 시트 · 실패 띠에 그 한도를 말한다
+  -  3 [feature] › tests/feature/folder-import-size.spec.js:165:3 › F-FIS-03 390-light — 카드 · 한도 · 「가져오지 않은 것」이 넘치지 않는다
+  -  4 [feature] › tests/feature/folder-import-size.spec.js:165:3 › F-FIS-03 1280-dark — 카드 · 한도 · 「가져오지 않은 것」이 넘치지 않는다
+
+
+  1) [feature] › tests/feature/folder-import-size.spec.js:104:1 › F-FIS-01 이력만 큰 저장소(1.7GB)를 거절 없이 — 카드 · 「한 번에 2GB까지」 → 가져오기 → 받는 띠 → 파일 · 큰 파일은 받지도 않고 「가져오지 않은 것」 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('[data-test="folder-gh-card"]')
+    Expected substring: "gana-precision/homepage"
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" locator('[data-test="folder-gh-card"]') with timeout 20000ms
+      - waiting for locator('[data-test="folder-gh-card"]')
+
+
+      108 |   await p.locator('[data-test="folder-new-github"]').fill(SITE)
+      109 |   const card = p.locator('[data-test="folder-gh-card"]')
+    > 110 |   await expect(card).toContainText('gana-precision/homepage', { timeout: 20_000 })
+          |                      ^
+      111 |   await expect(card).toContainText('이력 포함 약 1.7GB')
+      112 |   await expect(p.locator('[data-test="folder-gh-error"]')).toHaveCount(0)
+      113 |   await expect(p.locator('[data-test="folder-gh-limit"]')).toHaveText('한 번에 2GB까지 받아요.')
+        at /private/tmp/claude-501/s/590119941416/scratchpad/lite-main/e2e/tests/feature/folder-import-size.spec.js:110:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/fis-before/artifacts/folder-import-size-F-FIS-0-62626--·-큰-파일은-받지도-않고-「가져오지-않은-것」-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/fis-before/artifacts/folder-import-size-F-FIS-0-62626--·-큰-파일은-받지도-않고-「가져오지-않은-것」-feature/error-context.md
+
+    Error Context: reports/fis-before/artifacts/folder-import-size-F-FIS-0-62626--·-큰-파일은-받지도-않고-「가져오지-않은-것」-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/fis-before/artifacts/folder-import-size-F-FIS-0-62626--·-큰-파일은-받지도-않고-「가져오지-않은-것」-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/fis-before/artifacts/folder-import-size-F-FIS-0-62626--·-큰-파일은-받지도-않고-「가져오지-않은-것」-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [feature] › tests/feature/folder-import-size.spec.js:104:1 › F-FIS-01 이력만 큰 저장소(1.7GB)를 거절 없이 — 카드 · 「한 번에 2GB까지」 → 가져오기 → 받는 띠 → 파일 · 큰 파일은 받지도 않고 「가져오지 않은 것」 
+  3 did not run
