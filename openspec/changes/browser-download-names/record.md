@@ -68,7 +68,7 @@ Playwright(Chromium)로 브라우저 자체 재생기의 ⋮ › 「다운로드
 - 구현 설명: https://youtu.be/boxN25BWtIU (2:58, 일부 공개). 휴대폰 녹화에 나타난 문제(그림으로 재구성), 원인 세 가지, 구성(`lib/downloadNames.js`와 이를 사용하는 곳), 이름을 정하는 순서(이름은 에이전트가 짓고 모델이 선택), 결정한 사항과 예상과 달랐던 점, 재생기 「다운로드」 측정표, 시험 사진, 시험 표, 확인하지 않은 사항을 담았다.
 - 스펙 증거: `openspec/specs/browser-handoff/e2e/results/download-names-demo-ko-frame-01~06.webp`(01 · 02는 고치기 전 카드와 UUID 저장 이름, 03 · 04는 고친 뒤 카드와 카드 이름으로 저장한 결과, 05 · 06은 휴대폰 밤 화면의 「 (2)」와 저장 이름)
 - 데모 버전(rec/run.json): Lite 1b3efff1 · 고치기 전 a8b9f232 · 포트 9261/5661 · 9262/5662 · 대역 9266~9268 · 실제 판정 9269 · 실제 모델 판정 4번 모두 에이전트 이름 선택(0.98, 약 1초) · 저장된 이름 세 번 확인 · 페이지 오류 0 · 삭제 후 남은 행 0
-- 제작 파일: 두 편 모두 업로드하고 링크를 확인한 뒤 삭제한다(video-brief 8번 — 드라이브로 옮기지 않음).
+- 제작 파일: 두 편 모두 업로드하고 링크(oEmbed 200)를 확인한 뒤 지웠다(video-brief 8번 — 드라이브로 옮기지 않음). `pgpt-pro/demo/product/download-names-demo-ko/` · `pgpt-pro/demo/product/download-names-explain-ko/` · `pgpt-pro/demo/explain/`의 `diagrams/download-names-ko-*.html` · `extra/download-names-ko-*.png` · `narration/download-names-ko/` · `preview/download-names-ko/` · `out/00-download-names-ko.*` · `scripts/download-names-ko.json` 합계 118MB, 녹화용 빌드 · 사본(scratchpad 17MB, vite build 6MB)과 고치기 전 코드의 작업 트리(431MB, `git worktree remove`). git이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
 
 ## 사람이 확인할 것
 
