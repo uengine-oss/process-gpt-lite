@@ -4,7 +4,7 @@
 - 근거: 사용자가 붙여 넣은 Lite 답(2026-12-09)과 「내 pc 시리얼 넘버 확인했나?」(2026-12-10) — proposal.md 「요청」. 위임 판단: 「읽기 전용은 자동, PC 를 바꾸는 일은 카드」(proposal 「확인할 것 · 위임 판단」)
 - 스펙: `local-agents` ADDED 「내 PC 에서만 알 수 있는 일은 기본 에이전트가 그 사람의 PC 의 CLI 에 넘겨 답한다」
 - 겹치는 change: `delete-intent-approve-once`(작업 트리 process-gpt-lite-delete-intent-approve-once, main 에 아직 없음) — 아래 결정 4 · record.md 「겹침」
-- 결정 기록: 사용자 결정 없음(위임 판단만 — proposal). 검증에서 사람에게 물을 것이 나오면 그 답을 여기에 적는다
+- 결정 기록: 검증(08:37 · 08:44)의 「사람에게 물을 것」 둘에 사용자가 추천안을 골랐다 — 사용자가 고른 안(오케스트레이터 설명), 2026-12-10: (1) 회사 가드레일은 내 PC 에 쓰지 않고 카드와 CLI 의 「권한 확인」 설정만 쓴다(안 다 — 관리자 통제가 필요해지면 「내 PC 에서 하는 일」 항목을 따로), (2) 묻지 않는 읽기는 장치 정보와 사람이 말한 경로만, 비밀 파일은 읽지 않고 필요하면 멈추고 말하거나 카드로 묻는다, 비밀값은 서버 대화에 올리지 않는다(안 나). 그 밖은 위임 판단(proposal)
 - PR: (초안 PR 을 열면 적는다) · 작업 보드: change my-pc-handoff
 
 ## Context — 원인
@@ -39,6 +39,7 @@
 `lib/agent.js` ROUTER_TOOLS 에 도구 하나를 더한다. 인자는 넷이다.
 - `goal`: CLI 에게 넘길 일. 앞말을 몰라도 알 수 있게 쓴다.
 - `effect`: `read` · `change` · `delete` 중 하나. 읽기만, PC 를 바꿈(설치 · 설정 · 파일 쓰기 · 옮기기), 지움.
+- `private_files`: 일에 비밀 파일(키 · 인증서 · 토큰 · `.env` · 비밀번호 저장소 · 브라우저 데이터 · 홈의 숨김 폴더)이 필요한지.
 - `asked`: 지우기일 때만 쓴다. 사람이 이번 말로 바로 그 지우기를 시켰는지.
 - `ack`: 다른 도구와 같은 짧은 응답. 쓰지 않는다 — 결정 5.
 
@@ -93,9 +94,8 @@ flowchart TD
   GO -->|아니오| RUN[바로 넘김]
   GO -->|예| CARD
   E -->|change · 모름| CARD[카드로 한 번 묻기]
-  E -->|delete| B{"회사 「지우기 · 되돌릴 수 없는 일」<br/>사이트 구분 없이 「차단」?"}
-  B -->|예| NO[넘기지 않고 까닭을 말함]
-  B -->|아니오| A{"사람이 이번에 직접 친 말이<br/>바로 그 지우기를 시켰나? (asked)"}
+  E -->|read · 비밀 파일 필요| CARD
+  E -->|delete| A{"사람이 이번에 직접 친 말이<br/>바로 그 지우기를 시켰나? (asked)"}
   A -->|예| GO
   A -->|아니오| CARD
   CARD -->|「내 PC 에서 하기」| GO2[허락받은 일로 넘김]
@@ -104,11 +104,14 @@ flowchart TD
 
 - **읽기**: 묻지 않는다(위임 판단). 단, 그 사람의 데스크톱이 「실행 전에 묻기」(`prefs.ask`)를 켜 두었으면 읽기도 카드로 한 번 묻는다(결정 4-1).
 - **바꾸기**(설치 · 설정 · 파일 쓰기 · 옮기기, 효과를 모를 때 포함): 넘기기 전에 카드로 한 번 묻는다(위임 판단). 설치 · 설정은 새 프로그램과 권한을 PC 에 남긴다. 그 효과를 사람이 미리 다 보기 어려워서, 사람이 시킨 말이어도 한 번 묻는다.
-- **지우기**: delete-intent-approve-once 의 차례(차단 → 의도 → 승인 기억 → 묻기) 가운데 지금 main 에 있는 것을 따른다.
-  - ① 차단: 회사 가드레일 「지우기 · 되돌릴 수 없는 일」(`lib/policy/guardrails.js` guardrailsOf, item `irreversible`)이 사이트 구분 없이 「차단」이면 넘기지 않는다. 사이트를 정한 차단은 웹 사이트의 일이라 PC 에는 쓰지 않는다. 「차단」 밖의 결정(허용 · 기록 · 묻기)은 이 차례를 바꾸지 않는다. 회사가 지우기를 막았다는 뜻만 PC 에도 쓴다 — 더 엄격한 쪽으로만 쓴다.
-  - ② 의도: 사람이 이번에 직접 친 말이 바로 그 지우기를 시켰으면(라우터 모델의 `asked`, 그리고 턴이 그 사람이 직접 친 말일 때) 묻지 않는다. 사용자 원칙(D-1210-01, 12-10 07:41)이다: 「작업 자체가 분명하게 사용자 의도가 삭제를 유도하고 있다면 그거는 가드레일이 무시돼야 돼」.
-  - ③ 승인 기억: main 에 없다. delete-intent-approve-once 가 들어오면 같은 기억을 쓰도록 맞춘다(record.md 「겹침」).
-  - ④ 그 밖: 카드로 한 번 묻는다. 「처음 하는 작업에서는 당연히 가드레일이 삭제에 대해서 멈추는 건 필요하지」.
+- **읽기 · 비밀 파일**(`private_files`): 카드로 한 번 묻는다(사용자 선택 (2) — 결정 11).
+- **지우기**: delete-intent-approve-once 의 차례(차단 → 의도 → 승인 기억 → 묻기) 가운데 이 기능에 맞는 것을 따른다.
+  - 차단: 쓰지 않는다. 회사 가드레일은 브라우저 에이전트의 것이고, 내 PC 는 그 사람의 기기다(사용자 선택 (1)). `guardrails` 스펙과 설정 화면은 그대로다. 관리자 통제가 필요해지면 「내 PC 에서 하는 일」 항목을 따로 만든다(안 나 — 범위 밖).
+  - ① 의도: 사람이 이번에 직접 친 말이 바로 그 지우기를 시켰으면(라우터 모델의 `asked`, 그리고 턴이 그 사람이 직접 친 말일 때) 묻지 않는다. 사용자 원칙(D-1210-01, 12-10 07:41)이다: 「작업 자체가 분명하게 사용자 의도가 삭제를 유도하고 있다면 그거는 가드레일이 무시돼야 돼」.
+  - 승인 기억: main 에 없다. delete-intent-approve-once 가 들어오면 같은 기억을 쓰도록 맞춘다(record.md 「겹침」).
+  - ② 그 밖: 카드로 한 번 묻는다. 「처음 하는 작업에서는 당연히 가드레일이 삭제에 대해서 멈추는 건 필요하지」.
+- 카드에서 허락한 뒤 그 실행 안에서 Lite 는 다시 묻지 않는다. CLI 가 스스로 묻는 것은 그 사람의 「권한 확인」 설정(desktop 0.2.12 — auto · edits · ask)대로 실행 카드에서 묻는다. 지금 그대로다.
+
 #### 4-1. 데스크톱의 「실행 전에 묻기」
 
 데스크톱 러너는 kind `chat` 실행에는 「실행 전에 묻기」를 묻지 않는다(`desktop/src/runner/runner.js` 348 — `job.kind !== 'chat'`). 사람이 고른 「내 PC」 메시지는 「그 사람이 방금 자기 채팅에서 보낸 것」이기 때문이다(스펙 「채팅에서 고르는 에이전트」). 넘긴 일은 사람이 고른 실행이 아니다. 그래서 그 면제를 쓰지 않는다. 데스크톱을 바꾸지 않고(새 판 없이) 서버가 지킨다:
@@ -117,7 +120,6 @@ flowchart TD
 - 시스템 창 대신 채팅 카드로 묻는다. 휴대폰에서도 답할 수 있고, PC 가 꺼져 있어도 물을 수 있다.
 - 카드에서 허락한 실행은 데스크톱이 다시 묻지 않는다(kind chat). 한 번만 묻는다.
 
-- 카드에서 허락한 뒤 그 실행 안에서 Lite 는 다시 묻지 않는다. CLI 가 스스로 묻는 것은 그 사람의 「권한 확인」 설정(desktop 0.2.12 — auto · edits · ask)대로 실행 카드에서 묻는다. 지금 그대로다.
 
 ### 5. 말하는 글은 서버가 쓴다
 
@@ -125,11 +127,10 @@ flowchart TD
 - 켜짐 · 넘김: 「내 PC(<PC>)의 <CLI>에게 알아봐 달라고 했어요 — 답이 오면 여기에 올려요」(바꾸기 · 지우기는 「맡겼어요」)
 - 꺼짐 · 넘김: 「내 PC(<PC>)가 꺼져 있어요 — 켜지면 <CLI>에게 맡겨 이어서 답할게요」
 - 카드: 카드 자체가 답이다(「내 PC 에서 할까요?」)
-- 차단: 「회사 가드레일이 지우기를 막아 두어서 내 PC 에서도 지우지 않았어요 …」
 
 ### 6. 카드 「내 PC 에서 할까요?」 — 메시지 kind `pc_handoff`
 
-내용은 `{ state: 'pending' | 'started' | 'declined' | 'gone', effect, goal, said, agent, label, device, online, conv?, jobId? }` 이다.
+내용은 `{ state: 'pending' | 'starting' | 'started' | 'declined' | 'expired' | 'gone', effect, private, goal, said, agent, label, device, online, conv?, jobId? }` 이다.
 - 답하는 주소: `POST /api/local-agents/handoffs/:msgId { choice: 'go' | 'no' }` (`server/routes/localAgents.js`).
 - 카드를 받은 사람만 답한다. 그 방이 그 사람의 것이 아니거나 카드의 사람이 아니면 404 다.
 - 한 번만 답한다. `update pro_messages … where content->>'state'='pending' returning` 으로 잡는다. 여러 서버 · 두 기기에서 동시에 눌러도 하나만 통과하고, 나머지는 409 다.
@@ -156,6 +157,16 @@ flowchart TD
 
 바꾸지 않는다. 「내 PC」로 고른 메시지는 지금처럼 `chat.js` send 로 가고, 라우터는 읽지 않는다. 시험으로 지킨다(MPH-U-12 · MPH-I-02).
 
+### 11. 묻지 않는 읽기의 범위 · 비밀값 (사용자 선택 (2))
+
+- **묻지 않는 읽기**: 장치 정보(시리얼 넘버 · 모델 · OS 버전 · 디스크 · 배터리 · 네트워크 · 설치된 앱)와 사람이 말한 경로(그 아래 포함)만. CLI 에게 넘기는 규칙(프롬프트 `local-handoff`)에 적는다: 홈의 숨김 폴더 · 키 · 인증서 · 토큰 · `.env` · 비밀번호 저장소 · 브라우저 데이터는 읽지 않는다. 일하다 필요해지면 읽지 않고 멈추고, 무엇이 왜 필요한지 말한다 — 사람이 다시 말하면 라우터가 `private_files` 로 카드를 띄운다.
+- **넘기기 전에 아는 경우**: 라우터 모델이 `private_files` 로 고르면 읽기여도 카드로 한 번 묻는다. 카드는 비밀 파일을 읽는 일임을 밝힌다. 허락받은 실행의 규칙은 「허락받은 그 파일만 읽고, 값은 답에 쓰지 않는다」다.
+- **비밀값은 대화에 올리지 않는다**: 모든 넘기기의 규칙에 「비밀값(키 · 토큰 · 비밀번호 · `.env` 의 값)은 답에 쓰지 않는다 — 있는지 · 어느 파일인지만」을 적는다. 서버는 넘긴 실행의 답을 대화에 올리기 전에 `lib/folders/secrets.js` 의 SHAPES(폴더 올리기가 쓰는 키 · 토큰의 형식 — PEM 개인 키 머리, 공급자 토큰의 앞머리와 길이) 전부(block · check)에 맞는 글을 「[가림: <모양 id>]」로 바꾼다. 형식만 보는 것이라 낱말 규칙 원칙에 걸리지 않는다(헌법 「구조로 알 수 있는 것은 규칙으로 봐도 된다」). 모양에 없는 비밀(평범한 비밀번호)은 CLI 의 규칙에 기댄다 — 「한계」.
+- 가리는 곳(넘긴 실행만): 답 메시지(`chat.js` answer), 실행 카드 「대화」로 중계되는 항목(`relay.js` — 종류의 `open` 이 `{ mask: true }` 를 돌려주면 그 세션의 tx 항목 글을 가려서 받는다), 실행이 끝날 때 남기는 화면 · 대화(`chat.js` wireChat exit — screen · transcript). 함수는 하나다: `lib/folders/secrets.js` maskShapes.
+- 가리지 않는 곳: 실시간 터미널 바이트(그 사람의 PC 화면을 그 사람에게만 그대로 보여 준다 — 조각마다 끊겨 와서 형식이 둘로 나뉠 수 있고, 남지 않는다), CLI 가 첫 메시지 전에 기다리는 화면을 판정 모델에 보내는 줄(`startWait.js` — CLI 가 아무것도 읽기 전이다).
+- 사람이 고른 「내 PC」 대화의 답 · 대화는 바꾸지 않는다(그 사람이 고른 CLI 와의 대화다).
+- 넘긴 실행의 카드 · 터미널 · 대화는 그 사람만 본다. 넘긴 실행은 늘 「내 PC 에이전트 작업」 폴더(mode personal)에서 돌아 `chat.canSee` 가 보낸 사람만 허락한다 — 프로젝트 방의 다른 사람에게도 보이지 않는다.
+
 ## 고르지 않은 안
 
 - **서버 에이전트(deepagents)에게 PC 도구를 MCP 로 주기**: 공통 MCP 목록(process-gpt-k8s COMMON_MCP_SERVERS)을 바꾸는 운영 설정이 필요하다. 그 에이전트가 쓰다 만 턴이 PC 결과를 기다리는 동안 턴을 쥐고 있어야 한다. 라우터 한 곳이면 PC 가 꺼졌을 때도 지금의 대기로 이어진다.
@@ -167,7 +178,7 @@ flowchart TD
 
 ## 다시 쓰는 것
 
-`chat.js`(availability · personalFolder · cardOf · reply/answer · fallback · note · 큐), `jobs.js`(route · steer · 꺼짐 대기), `relay.js`(터미널), `LocalRunCard.vue`(실행 카드), `lib/policy/guardrails.js`(회사 지우기 결정), `lib/agent.js` routeTurn · ROUTER_TOOLS · routerToolOffered · TOOL_OPTIONS, 번들 프롬프트(`skills/process-discovery/prompts/*` — `discovery.prompt`), i18n 사전(`src/i18n/ko-en.json`).
+`chat.js`(availability · personalFolder · cardOf · reply/answer · fallback · note · 큐), `jobs.js`(route · steer · 꺼짐 대기), `relay.js`(터미널), `LocalRunCard.vue`(실행 카드), `lib/folders/secrets.js` SHAPES(키 · 토큰의 형식 — 폴더 올리기와 같은 목록, 답 가리기), `lib/agent.js` routeTurn · ROUTER_TOOLS · routerToolOffered · TOOL_OPTIONS, 번들 프롬프트(`skills/process-discovery/prompts/*` — `discovery.prompt`), i18n 사전(`src/i18n/ko-en.json`).
 
 ## 여러 사람 · 여러 대
 
@@ -178,6 +189,7 @@ flowchart TD
 
 ## 한계 · 위험
 
+- 모양 목록에 없는 비밀값(평범한 비밀번호 · 사내 토큰)은 서버가 가리지 못한다. CLI 의 규칙(값을 쓰지 않음)에 기댄다.
 - 효과(읽기 · 바꾸기)는 모델의 판단이다. 「읽기」로 넘긴 일이라도 CLI 가 무언가 바꾸려 할 수 있다. 그것은 두 가지가 막는다. 하나는 CLI 에게 준 규칙(아무것도 바꾸지 마세요)이다. 다른 하나는 그 사람의 「권한 확인」 설정(auto 면 CLI 의 분류기, ask 면 모든 동작)이다. Lite 는 PC 의 동작을 하나하나 보지 않는다.
 - 라우터가 답하지 못하면(6초 · 다시 20초) 그 턴은 서버 에이전트에게 간다. 그러면 지금 같은 답이 나올 수 있다.
 - CLI 의 답 끝 「확인한 곳」 한 줄은 모델이 빠뜨릴 수 있다. PC 이름은 표시에 늘 남는다.
@@ -195,7 +207,7 @@ classDiagram
   class handoff_js {
     pcFor(user, threadId)
     routerHint(user, threadId)
-    decide(effect, asked, own, blocked, ask)
+    decide(effect, private, asked, own, ask)
     handOff(user, thread, said, args)
     confirm(user, msgId, choice)
   }
@@ -212,8 +224,8 @@ classDiagram
     steer(job)
     onOnline(link)
   }
-  class guardrails_js {
-    guardrailsOf() irreversible
+  class secrets_js {
+    SHAPES 키 · 토큰 형식
   }
   class pro_local_jobs {
     kind chat
@@ -231,7 +243,7 @@ classDiagram
   }
   agent_js --> handoff_js : my_pc
   handoff_js --> chat_js : send(handoff)
-  handoff_js --> guardrails_js : 지우기 차단
+  handoff_js --> secrets_js : 답의 비밀값 가리기
   chat_js --> jobs_js : route · steer
   jobs_js --> pro_local_jobs
   handoff_js --> pro_messages : 카드
@@ -274,5 +286,8 @@ sequenceDiagram
     Q->>D: offer → run
   end
   D-->>Q: reply {text: 「… C02ZK0FAKE9X … 확인한 곳: …」}
+  Q->>Q: 키 · 토큰 형식 가리기 (maskShapes)
   Q-->>P: 답 메시지 (Claude Code · 내 PC(…) · Lite 가 넘김)
+  Note over H,P: 카드 길: 바꾸기 · 비밀 파일 · 「실행 전에 묻기」 · 시키지 않은 지우기.<br/>「그만두기」 → declined, 24시간 지남 → expired, 맡길 PC 없음 → gone
+  Note over S,R: 라우터가 6초 · 다시 20초 안에 답하지 않으면 서버 에이전트로(지금 그대로)
 ```
