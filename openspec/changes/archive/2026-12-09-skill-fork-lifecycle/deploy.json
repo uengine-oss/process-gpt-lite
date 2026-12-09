@@ -1,0 +1,8 @@
+{
+  "prod_sql": [
+    {
+      "file": "server/sql/080_skill_forks.sql",
+      "verify": "server/sql/verify/080_skill_forks.sql"
+    }
+  ]
+}

@@ -58,6 +58,9 @@ export async function handover(folder, v, from, { to: asked, mode = 'continue', 
   // (a project's working copy — a fork's sub-room, a handed folder's: lib/projectForks.js branchOf — is its person's; it goes on by its own
   // ways, a handed folder by handing it on in the project (lib/projectHandovers.js), never by 인계 — design project-folder-view-handover Q14)
   if (S.projectOf(folder) && String(v.branch || '').startsWith('var/f/')) throw err(409, L('프로젝트의 작업본은 인계하지 않아요. 프로젝트 방에서 폴더를 맡겨 주세요.', "A project's working copy isn't handed over here. Hand a folder over in the project's room."))
+  // (a skill's fork is its person's own — their runs follow it; never handed over: the receiver gets a fork of their own when they refine the
+  // skill — change skill-fork-lifecycle)
+  ;(await import('./skillForks.js')).handoverRule(v)
   if (v.status === 'open' && v.worktree_path && v.kind !== 'person') throw err(409, L('아직 실행 중인 변형이에요. 끝난 뒤 넘겨 주세요.', 'This variation is still running. Hand it over when it is done.'))
   // where its working copy is (folders/seats.js): handing it on (이어받기) is refused while someone else, a computer or a running agent
   // has it (checked before anything changes); my own server workroom is put away below — saved as it is, so the receiver gets

@@ -58,7 +58,11 @@ import { objectOfUrl } from './privateStore.js'
 import { urlName } from './hidePaths.js'
 import { ensureHubBinding } from '../mcp/connectors.js'
 import { folderFor, isFolderRoom, startChatWork, finishChatWork } from './folders/work.js'
-import { privateSkillFor, askShareAfterUse } from './folders/skills.js'
+import { privateSkillFor, askShareAfterUse, ensureSkillFolder } from './folders/skills.js'
+// 스킬의 「내 fork」(change skill-fork-lifecycle): the reading of 「다듬어」 words, a person's forks in their turns
+import * as SM from './skillMention.js'
+import * as SF from './folders/skillForks.js'
+import { roleOf as folderRole, RANK as FOLDER_RANK } from './folders/service.js'
 import * as TF from './folders/threadFolders.js'
 import * as PT from './projectTopics.js'
 // a fork's sub-room (프로젝트 방에서 포크하기): its person's turns work in their working copy, nobody else's go to the agent
@@ -726,7 +730,8 @@ export function storageNamer(files = []) {
 // the open document as the front plan reads it (lib/turnPlan.js openOf): an ArtCraft app is edited where it is open, an office document when
 // its editor has the tools (lib/craftLive.js liveEditable)
 const planOpen = (o) => TP.openOf(o, !!o && (o.app !== 'ieumoffice' || liveEditable(o)))
-async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null }) {
+// skillFork: {skill} — 「내 fork 에 담을까요?」 answered 「담기」 (routes/folders.js): the words go to that skill's fork, no reading of them
+async function handleTurn({ user, session, threadId, text, context, onDelta, files, conversation, noFolder, fresh, habitId, openDoc, refs, again = false, composed = false, clientId = null, handback = null, answers = null, applying = null, skillFork = null }) {
   const userId = user.id
   // a room this person can no longer reach (a shared project they left or were taken out of, or whose owner is off the team) gets nothing of
   // theirs — not their line, not a router's reading: a server-started turn (a handback, a queued follow-up, a habit's routine) reaches here
@@ -1112,6 +1117,30 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // delegate's tools and hints read the same one (change craft-intent-by-judge)
   const craftOpen = liveOpen(userId) || doc
   const craft = CI.begin(store, { text, open: openForTurn(doc, liveOpen(userId)), files, recent: CI.recentLines(rows.slice(0, -1)) })
+  // Is it about refining one of the person's skills (lib/skillMention.js — the model reads it, never a list of words)? Read beside the craft
+  // reading; settled just below, before the skill-authoring shortcut. Not for a message with files, a Home card's, one a habit or the server
+  // composed, or while a skill is being made (lib/skillMention.js begin also stays off where the fork feature is off)
+  const skillRead = !skillFork && !files.length && !noFolder && !composed && !habitId && !generationPending(threadId) ? SM.begin(store, { user, text }) : null
+
+  // an app's folder is named after the app: "휴가 일수 관리에 … 추가해줘" is a record, not a folder change
+  const namedApp = await PanelApps.appNamed(user, text).catch(() => null)
+  // 스킬 다듬기 (change skill-fork-lifecycle): the reading settles here, before the skill-authoring shortcut — 「… 스킬 작성 규칙을 다듬어」 is
+  // a refinement of that skill, not a new one. refine → the person's fork of it (folderTurn); mention → the words go on as any other, with
+  // 「'<스킬>' 스킬의 내 fork 에 담을까요?」 beside them; nothing, late, under a bar → as any other, nothing asked
+  const refine = skillFork?.skill ? { kind: 'refine', skill: String(skillFork.skill), by: 'card' }
+    : skillRead && !namedApp ? await SM.settle(skillRead, (await SM.rulesOf()).rules.waitMs).catch(() => null) : null
+  if (skillRead && refine) console.log(`[skill-refine] ${SM.logLine(refine)} thread=${String(threadId).slice(0, 8)}`)
+  if (refine?.skill && refine.kind !== 'none') {
+    // (the skill the judgment named, run by this person — the run role or more in its folder: a private skill of someone else's is never in
+    // the list it read)
+    const sf = await ensureSkillFolder(refine.skill).catch(() => null)
+    const role = sf ? await folderRole(sf, user).catch(() => null) : null
+    if (sf && role && FOLDER_RANK[role] >= FOLDER_RANK.runner) {
+      if (refine.kind === 'refine') return folderTurn({ user, session, threadId, text, onDelta, folder: sf })
+      await addMessage(userId, threadId, 'agent', 'skill_fork_ask', { skill: refine.skill, folder: sf.slug, said: said.id, by: String(userId), forkAsk: { state: 'pending' } })
+        .catch((e) => console.warn('[skill-refine] ask', e.message))
+    }
+  }
 
   // Skill authoring belongs to deepagents' own skill-creator (its root prompt routes '스킬 만들어줘'
   // there); pass such requests through untouched instead of classifying them here.
@@ -1134,8 +1163,6 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
     await makePanel({ user: { ...user, jwt: session?.access_token }, threadId, description })
     return ack
   }
-  // an app's folder is named after the app: "휴가 일수 관리에 … 추가해줘" is a record, not a folder change
-  const namedApp = await PanelApps.appNamed(user, text).catch(() => null)
   // (a Home card that answers a mail — noFolder — is never a folder edit)
   const folderBlocked = noFolder || !!namedApp || generationPending(threadId) || !!files.length
   // (a folder attached in chat is the one a change request means when it names none; a project's own
@@ -1144,7 +1171,8 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (an instance's work folder is attached to its conversation to be read — lib/mailWork.js; what is asked there is not taken as an edit
   // of that folder unless it names it)
   const changeLink = folderLink && (await getThread(userId, threadId).catch(() => null))?.kind === 'process' ? null : folderLink
-  const named = !folderBlocked ? await folderFor(user, text).catch(() => null) : null
+  // (a skill named in the words is the model's reading above where the fork feature is on — folderFor reads only managed folders then)
+  const named = !folderBlocked ? await folderFor(user, text, { skills: !(await SF.ready()) }).catch(() => null) : null
   let sharedFolder = await TF.chatFolderTarget({ user, link: changeLink, named, text, blocked: folderBlocked }).catch(() => named)
   // (the words could be a change to the folder; the judge says whether they are — a pasted mail draft with 「…넣어서 보내」 is not, and
   // run as the folder's variation work in a room of its own it left the next message without it: 2026-11-27 production recording)
@@ -1161,7 +1189,10 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
   // (attached files go along: the skill's run reads them like any other turn's attachments)
   const ownSkill = !generationPending(threadId) ? await privateSkillFor(user, text).catch(() => null) : null
   if (ownSkill) {
-    const msg = await delegate({ user, session, threadId, onDelta, text: `${text.replace(`/${ownSkill.name}`, '').trim() || text}\n\n${L(`(내 스킬 '${ownSkill.name}' 로 처리하세요. 아직 공유하지 않은 개인 스킬이라 설치 목록에는 없어요 — 이 문서를 읽고 그 절차대로 하세요: ${ownSkill.path}, 같은 폴더의 파일도 참고)`, `(Handle this with my skill '${ownSkill.name}'. It is a personal skill not shared yet, so it is not in the installed list — read this document and follow its procedure: ${ownSkill.path}, and see the files in the same folder)`)}` })
+    // (the author's own fork of it, in use: the fork is what they follow — read through folder_read, wherever the agent runs)
+    const ownFork = (await SF.inUse(user, { max: 50 }).catch(() => [])).find((f) => f.skill === ownSkill.name)
+    const where = ownFork ? L(`folder_read 도구로 내 fork 를 읽으세요 — folder "${ownFork.slug}", line "${SF.LINE}", path "SKILL.md"`, `read my fork with the folder_read tool — folder "${ownFork.slug}", line "${SF.LINE}", path "SKILL.md"`) : ownSkill.path
+    const msg = await delegate({ user, session, threadId, onDelta, text: `${text.replace(`/${ownSkill.name}`, '').trim() || text}\n\n${L(`(내 스킬 '${ownSkill.name}' 로 처리하세요. 아직 공유하지 않은 개인 스킬이라 설치 목록에는 없어요 — 이 문서를 읽고 그 절차대로 하세요: ${where}, 같은 폴더의 파일도 참고)`, `(Handle this with my skill '${ownSkill.name}'. It is a personal skill not shared yet, so it is not in the installed list — read this document and follow its procedure: ${where}, and see the files in the same folder)`)}` })
     if (msg && !msg.content?.stopped && msg.content?.text !== EMPTY_TEXT && msg.content?.text !== EMPTY_TEXT_EN && !/오류|실패|\(error:/i.test(msg.content?.text || '')) await askShareAfterUse(user, threadId, ownSkill.name).catch(() => {})
     return msg
   }
@@ -2451,6 +2482,14 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     }
   }
   folderRead?.at({ conv: turn.conv || thread?.conversation_id, projectWork })
+  // 내 fork (change skill-fork-lifecycle — design 결정 2): a turn of the person's own words, or of a prompt schedule of theirs, follows their
+  // forks in use (a note per fork; the agent reads it with folder_read line 'my-fork'). Not a run the server starts quietly (silent — a
+  // process step's agent run, the mining worker), nor a shared folder's run room (folderTurn works on the fork itself)
+  const forkNote = SF.noteApplies({ silent, narrow, folderPin: !!pin?.folder, personTurn: !!(adopted && store?.userMsgId), scheduleId: divider?.scheduleId || null })
+    ? await SF.turnNote(user).catch((e) => { console.warn('[skill-forks] note', e.message); return null }) : null
+  if (forkNote?.text) { text += forkNote.text; console.log(`[skill-forks] turn follows ${forkNote.forks.length} fork(s) thread=${String(threadId).slice(0, 8)}`) }
+  // (the forks this turn read — folder_read with line 'my-fork' among its tool calls: a structural signal, never the words)
+  const forkRead = new Set()
   // the person asking inside a conversation of its own (a scheduled task's, the briefs', a mail's): what came into it that the agent never
   // saw goes before what they said (lib/ownConversations.js ownExcerpt — review 11-25 #8)
   if (pin && !background && !pin.folder && ['schedule', 'brief', 'mail'].includes(pin.kind)) {
@@ -2852,6 +2891,10 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         const entry = trail.add(tool, j.input, toolPhase(tool))
         if (!TP.bookkeeping(tool)) guard?.tool(entry || { tool, phase: toolPhase(tool) })
         for (const p of workspacePaths(j.input)) seen.add(p)
+        if (forkNote?.forks?.length && /(^|[_.:-])folder_read$/.test(String(tool)) && j.input?.line === SF.LINE) {
+          const f = forkNote.forks.find((x) => x.slug === String(j.input?.folder || '').trim())
+          if (f) forkRead.add(f.id)
+        }
         steps += 1
         const said = mode === 'skill' ? skillStatus(tool, steps) : toolPhase(tool)
         emit(user.id, 'status', { threadId, text: said, turnId: turn.id, conversationId: turn.conv && !String(turn.conv).startsWith('none:') ? turn.conv : null })
@@ -3066,6 +3109,12 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     // (a project's file names its place in the project's folder — opened, the card reads it there: lib/fileCards.js)
     const pf = TF.projectFileOf(projectWork, f.path)
     posted.push(await addMessage(user.id, threadId, 'agent', 'file', { ...f, ...(fileTag || {}), ...convTag(), ...(pf ? { projectFile: pf } : {}), ...(projectWork?.fork ? { fork: String(projectWork.fork.id) } : {}) }))
+  }
+  // a turn that read the person's fork: a fork run, its answer and file cards as pointers (the outputs its reviewers see only when allowed)
+  if (forkRead.size) {
+    await SF.recordRun({ forkIds: [...forkRead], user, threadId, conv: convNow || null, msgId: msg?.id || null, fileIds: posted.map((m) => m?.id).filter(Boolean),
+      status: ended ? 'stopped' : errors ? 'failed' : 'done' }).then((n) => n && console.log(`[skill-forks] run recorded (${n}) thread=${String(threadId).slice(0, 8)}`))
+      .catch((e) => console.warn('[skill-forks] run', e.message))
   }
   // 「○○님께 메신저로 물어볼까요?」 for each teammate the agent would ask (lib/askTeammate.js — nothing is sent until the person presses
   // 물어보기); not for a stopped answer or a scheduled run's (its result goes to the task's own conversation)
