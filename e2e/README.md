@@ -4581,3 +4581,32 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pile-lower -- env RT_WORKERS=1 npx
 | 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 자판 · 받아쓰기 | — | — | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 15/15(AS-U-05 · 05b 새 값, PLR-U-01~05) · F-PLR-01~07 7/7 · `vite build` 통과. 고치기 전 코드(origin/main 5804c1e)에서는 F-PLR-01~07이 모두 실패한다 — 01~04 · 06은 「묶음과 상자 사이 60px(≤ 14)」, 05는 「멈춘 까닭이 두 줄이 되자 묶음이 2px 올라감」, 07은 새 `--pile-clear`가 없음(입력창 옆 자리 · 여백 0은 같음). 관련 시험: composer-plus-menu F-CPL-01~07 7/7, chat-artifacts F-AS-01~08 8/8(F-AS-06은 새 자리에 맞게 수정 — 「상자 위 40px 넘게 떨어짐」 → 「상자 바로 위 4~14px · 진행 알약과 겹치지 않음 · 줄이 와도 그대로」), answer-share-project 13/13(F-CP-04 밝은 · 어두운 포함), compact-composer F-CC-01~04 · 06~11 10/10, stack-plan-share-menu F-SPL-01~03 · 05~07 9/9. 기존 실패: F-CC-05 「마지막 계획 카드가 입력창 위 줄에 가려지지 않음」(기댓값 ≤ 728.5, 이번 737.9, 고치기 전 코드 730.9 — 목록이 맨 아래에 있지 않을 때 측정하는 문제로 #249에도 있음, 이 줄만 soft로 바꾼 사본에서는 나머지 통과), F-SPL-04 · 08(영문 · 더미 이름표의 「· 사람」 — 기존). 사진: `openspec/specs/chat-artifacts/e2e/results/plr-*`(휴대폰 390 · 360 · 밤, 답 쓰는 중 · 알림 · 받아쓰기 · 자판, PC 1280 · 1600 · 1100, 비교한 안 `plr-01-alt-beside-box-light.png`, 고치기 전 `plr-00-before-*`), 높이 `plr-00-before-0{1,2}-heights.json` · `plr-0{1,2}-heights.json`, 출력 `plr-e2e.txt` · `plr-00-before-e2e.txt`.
+
+### 161. 스킬의 「내 fork」 — 일하면서 다듬으면 그 사람의 fork 에 쌓이고, 다음 실행은 fork 를 쓰고, 메인에는 개선 후보로 모여 파일 단위로 반영, 결과물은 허락할 때만 (스펙 `skill-lifecycle`, 변경 `openspec/changes/skill-fork-lifecycle`(ADR `design.md`))
+
+근거: 2026-12-09 사용자 요청(change 보드 folder-as-skill 피드백) 「작업자가 작업중에 스킬에 대하여 언급하면서 다듬는 작업을 시켰다면 해당스킬은 해당작업자 전용의 Fork 가 되고, 그것이 메인 스킬에서는 일종의 개선 후보로 (PR) 자동 수집되며, 그 후보들을 취사선택하여 개선해나갈 수 있다 … 허락하는 경우에 공유되어야 할것」. 그 전에는 채팅의 스킬 고치기가 실행마다 새 변형을 만들고 그 사람의 다음 실행은 메인을 썼으며(SFL-U-13 이 지금도 그 길 — fork 기능이 꺼진 서버), 다듬으라는 말을 낱말 목록으로 먼저 걸렀다. 가짜 모델 · 가짜 deepagents 는 이 시험 파일의 것이고, 가짜 deepagents 는 BFF 의 폴더 도구(/mcp/folders · `folder_read` 의 `line: my-fork`)를 실제로 부른다. 사람 · 회사는 지어낸 가나정밀의 윤가람(작업자) · 한도윤(작성자) · 정하윤.
+
+```bash
+cd server && node --test --test-concurrency=1 test/skillForks.test.js            # SFL-U-01~09 · 11~19, F-SFL-01 · 04 · 05 의 서버 부분(개발 DB · git)
+cd server && node --test test/skillMention.test.js                                # SFL-U-10 (가짜 판정)
+cd server && node --test --test-concurrency=1 test/skillForks.integration.test.js # SFL-I-01 (개발 DB · git · 대역 deepagents)
+cd e2e && ~/.claude/tools/lite/reclock.sh run skill-fork -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/skill-fork.spec.js   # F-SFL-01~07
+cd server && SFL_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillRefine/measure.mjs   # SFL-E-01 (실제 모델 — 측정 결과는 record.md)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 처음 다듬으면 내 fork(사람마다 스킬마다 하나)가 생기고 「내 fork 에 담았어요」 카드 · 메인 그대로 · 스킬 폴더 띠 「내 fork 사용 중」 | 사용자 12-09 | F-SFL-01 · SFL-U-01 | feature · 단위 | ✅ |
+| 다시 다듬으면 같은 fork 에 이어서 쌓이고, 바뀐 것이 없으면 그대로 · 동시에 만들어도 하나 · 앞 다듬기가 도는 동안은 409 fork_busy · 멈춰도 그때까지의 변경은 fork 에 | 사용자 12-09 · 검증 | SFL-U-01 · 02 · 03 · 11 | 단위 | ✅ |
+| 다음 견적에서 내 fork 가 쓰인다(작성자도 구성원도 아닌 runner 가 folder_read · line my-fork 로 읽음) · fork 실행(끝남 · 실패) 기록 · 정하윤의 턴은 메인 | 사용자 12-09 · 검증 B1-1 | F-SFL-02 · SFL-I-01 | feature · 통합 | ✅ |
+| 메인으로 돌아가기 · 내 fork 다시 쓰기 · 남의 fork 에는 403 | proposal | SFL-U-04 | 단위 | ✅ |
+| 프로세스 단계 · 마이닝(silent) · 폴더 실행 대화방에는 fork 안내가 가지 않는다 · 스킬을 지정한 예약 작업은 메인(위임 판단) | 검증 B2-3 · B4-1 | SFL-U-18 · 19 · SFL-I-01 | 단위 · 통합 | ✅ |
+| 메인이 바뀌면 fork 가 따라가고, 겹치면 같은 메인 판에 한 번 알리고 후보에 「메인과 겹침」 | proposal | SFL-U-05 | 단위 | ✅ |
+| 개선 후보: 윤가람 · 내 fork · 바뀐 파일 · 실행 2 · 끝남 1 · 실패 1, 작성자 알림은 한 번 · 옛 후보 · 원래 폴더에서(#256) 도 같은 목록 · 작성자 본인 요청은 검토자 없음 | 사용자 12-09 | F-SFL-03 · SFL-U-06 | feature · 단위 | ✅ |
+| 파일 하나만 골라 반영 → 메인에 그 파일만 · 나머지는 후보 · 「반영됐어요(파일 1개) · 나머지 1개는 후보로 남아요」 · 모두 반영되면 fork 정리 · 권한 없음 403 · 후보에 없는 파일 400 | 사용자 12-09 | F-SFL-05 · SFL-U-07 · 08 | feature · 단위 | ✅ |
+| 결과물: 요청 → 함께 보이기 → 보임 → 거두면 403 · 검토자 아님 · 실행에 없는 카드 · 비공개 카드 403 · 폴더에 든 파일은 검토자의 폴더 권한으로만(없으면 이름만) · 「지금은 안 함」 뒤 다시 요청(같은 날 두 번째 알림 없음) | 사용자 12-09 · 사용자 결정 (b) | F-SFL-04 · SFL-U-09 · 14 · 15 | feature · 단위 | ✅ |
+| 지나가며 한 언급에는 묻는 카드 → 「담기」 → 내 fork 에 담김 · 카드는 한 번만(409) · 다른 사람 404 · 쓸 수 없게 된 스킬 409 | 사용자 12-09 | F-SFL-06 · SFL-U-16 | feature · 단위 | ✅ |
+| 판정 결과에 따라 갈린다(다듬기 · 언급 · 관계없음 · 문턱 아래 · 시간 초과 · 목록 밖 · 꺼짐) | 원칙(낱말 금지) | SFL-U-10 | 단위 | ✅ |
+| 내 fork 는 인계하지 않는다(409) · 남의 fork 는 버릴 수 없다(403) · fork 기능이 꺼진 서버(git 공급자 · SQL 없음)는 지금 길 | 검증 | SFL-U-12 · 17 · 13 | 단위 | ✅ |
+| 휴대폰 390 · 밤: 개선 후보 · 내 fork 띠 · 묻는 카드가 넘치지 않는다 | brief | F-SFL-07 | feature | ✅ |
+| 실제 모델 판정의 정확도 · 지연(평가 세트 47건) | 사용자 12-09 | SFL-E-01 | 측정 | 권한 결정 대기 |

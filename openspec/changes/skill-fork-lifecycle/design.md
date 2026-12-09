@@ -1,10 +1,10 @@
 # ADR: 스킬 다듬기는 「사람마다 스킬마다 하나인 fork(스킬 폴더의 변형)」에 쌓고, 그 사람의 턴은 서버가 fork 가지에서 읽어 주며, 메인에는 반영 요청 행을 다시 쓴 개선 후보로 모아 파일 단위로 반영한다
 
-- 상태: 제안 · 2026-12-09 (구현 전 초안 — 독립 검증 `verify.md` 를 받은 뒤 구현한다). 1차 검증(고칠 것 1 · 물을 것 1)을 반영한 2차 초안이다. 「물을 것」(결과물 파일의 권한 경계)은 사용자가 (b)로 답했다(12-09).
+- 상태: 채택 · 2026-12-10 — 계획 승인(record.md 「승인」) 뒤 구현했다. 구현 전 독립 검증 5회차에 통과했고, 「물을 것」(결과물 파일의 권한 경계)은 사용자가 (b)로 답했다(12-09). 아래는 구현한 그대로다.
 - 결정 기록: D-1209-NN (위임 판단 — proposal 「확인할 것 · 위임 판단」, 아래 「위임 판단」 표)
 - 스펙: `openspec/specs/skill-lifecycle` (새 능력 — 이 변경의 `specs/skill-lifecycle/spec.md`)
 - 설계 노트: 이 문서
-- PR: uengine-oss/process-gpt-lite#(초안 PR 번호는 열 때 적는다)
+- PR: uengine-oss/process-gpt-lite (가지 `feat/skill-fork-lifecycle`, 초안 PR)
 - 작업 보드: change `skill-fork-lifecycle`
 
 ## Context
@@ -56,10 +56,11 @@
 ### 1. fork 는 스킬 폴더의 변형 하나다 — 사람마다 스킬마다 하나를 데이터베이스가 지킨다
 
 fork 는 `kind 'person'` 인 변형이고, `source` 에 `{skill_fork: true, use: true|false, outputs: {...}, behind: {...}}` 를 둔다. 같은 스킬 폴더에서 같은 사람(`holder_id`)의 살아 있는 fork(상태 open · ready · conflicted)는 부분 유일 색인(SQL 080)으로 하나만 허락한다. 동시에 만들면 한쪽 insert 가 유일 위반으로 실패하고, 그쪽은 이미 있는 fork 를 다시 읽어 쓴다(만들다 남은 가지는 지운다).
-- **다듬기 턴**: 지금처럼 그 실행만의 대화방에서 돈다. 작업본은 `seats.js` 의 「한 번에 한 곳」을 그대로 따른다. 앞의 다듬기가 자리를 가진 동안의 두 번째 다듬기는 자리 거절(`held` · `agent`)을 받아 카드로 알린다.
+- **다듬기 턴**: 지금처럼 그 실행만의 대화방에서 돈다. 작업본은 `seats.js` 의 「한 번에 한 곳」을 그대로 따른다. 다만 자리 규칙은 같은 사람의 새 서버 실행이 앞 실행의 작업본을 넘겨받게 한다(프로젝트 턴에 맞는 규칙). 그래서 fork 는 시작 전에 자리를 보고, 서버 에이전트 실행이 쥐고 있으면 409 `fork_busy` 로 거절해 채팅에 알린다. fork 를 처음 만든 실행이 자리를 얻지 못하면 그 fork 를 버린다. 다듬기 실행은 실행마다 그 대화방 id 를 `source.room_id` 에 두고, 앞선 방들은 `source.rooms`(최근 20개)에 남긴다. 그래서 「공유 폴더 실행 대화방인가」(work.js folderOfRoom)를 예전 방으로도 알아본다. 서버가 다시 시작되면 지금의 `recoverChatRuns` 가 열린 fork 실행도 마무리한다(fork 는 마지막 실행 시작 시각 `updated_at` 으로 본다).
 - **바뀐 것이 없을 때 · 실패 · 멈춤**: `finishChatWork` 는 지금처럼 멈춘 실행도 작업본에 남은 것을 커밋한다(커밋하지 못하면 「따로 남긴 파일」). 실행 전후 fork 머리 커밋을 견주어, 이번에 바뀐 것이 없으면 「이번에는 바뀐 파일이 없어요」라고 알린다. 메인과 견준 차이가 하나도 없는 처음 fork 는 지금처럼 버린다(`S.discard`). 이미 있던 fork 는 버리지 않는다.
 - **버리기**: fork 는 그 주인(`holder_id`)만 버린다. 버리기 경로(`POST /api/folders/:slug/variations/:vid/discard`)가 프로젝트 작업본 규칙(`S.projectVariationRule(…, 'discard')`)을 부르는 바로 그 자리에서, `source.skill_fork` 인 변형이고 부른 사람이 주인이 아니면 403 으로 막는다. 지금 그 경로는 runner 면 누구나 남의 변형을 버릴 수 있고, 회사 공유 스킬은 회사 전체가 runner 다. 그래서 막지 않으면 동료가 남의 「내 fork 사용」 · 실행 기록 · 후보를 지울 수 있다. 검토자도 버리지 못한다. 반영하지 않을 후보는 그대로 두면 된다. 주인이 버리면 반영 요청을 `CLOSED` 로 닫고 실행 기록을 지운다.
 - **인계**: `folders/handover.js` 는 fork 변형을 409 로 거절한다. 프로젝트 작업본을 거절하는 것(Q14)과 같은 자리에서 한다. 받는 사람에게 이미 fork 가 있으면 유일 색인이 깨지기 때문이고, fork 는 그 사람의 실행에 붙은 것이라 넘길 뜻이 없다.
+- **채팅 카드**: `folder_variation` 카드에 `fork: {use, total, created}` 를 붙인다. 화면은 이 카드를 「내 fork 에 담았어요」 카드로 그린다(이번에 바뀐 파일 · fork 전체 파일 수 · 「메인으로 돌아가기」 · 「개선 후보 보기」). 반영 요청은 그 fork 에 하나만 만들고, 다시 바뀌면 제목 · 요약만 고친다(`requestMerge(…, {refresh: true})`).
 - **켜고 끄기**: fork 기능은 두 조건이 모두 맞을 때만 켠다. 하나는 SQL 080(`pro_skill_fork_runs` 테이블과 부분 유일 색인)이 있는 것이고, 다른 하나는 회사가 git 공급자 모드(`tenant_git_config`, `skills.js` providerConfigured)가 아닌 것이다. 있는지는 1분 동안 기억하고 다시 본다(`projectForks.js` 의 「테이블이 없으면 예전처럼」과 같은 꼴). 꺼져 있으면 다듬기는 지금 길(실행마다 변형 + 작성자가 아니면 반영 요청)로 가고, fork 안내 · 실행 기록 · 메인 합치기를 하지 않는다. 공급자 모드에서는 process-gpt 의 스킬 저장소와 병합 경로가 가지를 다루므로, Lite 폴더 git 에만 있는 fork 를 그쪽 화면이 통째로 병합해 「고른 파일 반영」을 건너뛰는 일이 없게 한다.
 
 **선택하지 않은 안:** (a) 새 테이블 `pro_skill_forks` — 변형 · 가지 · 자리 · 반영과 상태를 두 곳에서 맞춰야 한다. (b) 실행마다 짧은 변형(지금) — 사람의 다음 실행이 그 변경을 쓰지 못하고, 후보가 실행 수만큼 흩어진다. (c) 프로젝트 포크 재사용 — 위 「재사용」 절. (d) SQL 이 없을 때 앱의 「먼저 찾고 없으면 만든다」만으로 fork 를 지키기 — 서버 여러 대에서 하나를 보장하지 못하고 실행 기록을 남길 곳도 없다(1차 검증 A1-1).
@@ -93,7 +94,8 @@ fork 는 `kind 'person'` 인 변형이고, `source` 에 `{skill_fork: true, use:
 후보는 스킬 폴더의 변형 가운데 상태가 open · ready · conflicted 이고, fork 이거나 반영 요청(`source.pr_id`)이 있는 것이다. 종류는 fork · 옛 후보 · 내 PC 노하우(`source.local_job`)다. fork 가 처음 바뀌면 `requestMerge` 가 반영 요청 행을 만들고 한 번 알린다. 받는 사람은 작성자 · 담당자이고 본인은 빠진다. 이미 열린 요청이 있으면 그 행의 제목 · 요약만 고치고 알리지 않는다. 작성자 본인의 fork 도 같은 길이다. 목록의 실행 수는 `pro_skill_fork_runs` 를 변형별로 센다. 바뀐 파일은 「후보가 갈라진 뒤 바꾼 파일(세 점 차이) 가운데 지금 메인의 내용과 다른 것」이다. 일부 반영 뒤 메인 합치기가 그 fork 의 다듬기 실행이 끝나기를 기다리는 동안에도, 이미 메인에 들어간 파일은 목록에서 바로 빠진다(1차 검증 B2-4).
 - **작성자 본인 fork 의 반영 요청**은 `reviewer_id` 를 비운다. process-gpt 의 알림 트리거(`feedback_merge_request_notification_trigger`)가 검토자에게 알리므로, 비워 두면 작성자가 자기 요청 알림을 받지 않는다. 담당자에게는 지금처럼 Lite 가 알린다.
 - **다른 기능이 만든 반영 요청**: 후보 목록은 스킬 폴더의 살아 있는 변형 가운데 `source.pr_id` 가 있는 것을 만든 길과 상관없이 받는다. 「옛 후보」(실행마다 변형), 「내 PC 노하우」(`source.local_job`), 「원래 폴더에서」(folder-as-skill #256 이 원래 폴더의 `SKILL.md` 변화로 만드는 변형 + 반영 요청 — 그 변경이 정하는 출처 표시)가 여기에 든다.
-- **사용 표시 API**: `POST /api/folders/:slug/skill/fork/use {use: bool}` 다. fork 의 `holder_id` 가 부른 사람일 때만 받는다(아니면 403). 한 문장 갱신이다. 경로 `GET /api/folders/:slug/skill/candidates`(지금의 `/candidates` 는 연결형 폴더의 가지 후보라 겹치지 않게 다른 경로를 쓴다). fork 를 「버리기」하면 그 반영 요청을 `CLOSED` 로 닫는다.
+- **사용 표시 API**: `POST /api/folders/:slug/skill/fork/use {use: bool, variation?}` 다. `variation` 이 없으면 부른 사람 자신의 fork 를 바꾼다. 있으면 그 변형이 fork 이고 `holder_id` 가 부른 사람일 때만 받는다(아니면 403 `fork_not_yours`, fork 가 없으면 404). 한 문장 갱신이다.
+- **목록에서 빠지는 것**: 바뀐 파일이 하나도 남지 않은 fork 는 후보로 보이지 않는다. 반영으로 비면 그 자리에서 「반영됨」으로 닫힌다(결정 6). 경로 `GET /api/folders/:slug/skill/candidates`(지금의 `/candidates` 는 연결형 폴더의 가지 후보라 겹치지 않게 다른 경로를 쓴다). fork 를 「버리기」하면 그 반영 요청을 `CLOSED` 로 닫는다.
 
 **선택하지 않은 안:** 후보만의 새 테이블 — 반영 요청 · 알림 · 기여 · process-gpt 쪽 화면이 이미 이 행을 읽는다.
 
@@ -128,7 +130,8 @@ fork 는 `kind 'person'` 인 변형이고, `source` 에 `{skill_fork: true, use:
 - 다듬기면 fork 다듬기(folderTurn)로 간다.
 - 언급이면 평소 처리를 그대로 하고, 그 턴의 맨 앞에 `skill_fork_ask` 카드를 남긴다. 「담기」는 `POST /api/skills/fork-ask/:messageId` 로 같은 말을 그 스킬의 fork 다듬기 턴으로 다시 돌린다. `handleTurn` 의 `skillFork` 인자는 판정 없이 그 스킬로 간다.
 - 일반 폴더 쪽(folderMatch → readFolderEdit)은 판정이 스킬을 고르지 않았을 때 지금 그대로 돈다.
-- 묻는 카드의 답은 카드 메시지의 `content.forkAsk.state` 를 `pending` 에서 바꾸는 조건부 갱신 한 문장으로 받는다. 바꾼 줄이 없으면 409 「이미 답한 카드예요」다. 대화의 사람이 아니면 404 다. 「담기」 때 그 스킬을 다시 찾아 그 사람의 역할(`S.roleOf` 실행 이상)을 확인한다. 없으면 409 「이 스킬은 지금 쓸 수 없어요」다.
+- 묻는 카드(`skill_fork_ask` — `{skill, folder, said: 사람 메시지 id, by, forkAsk: {state}}`)의 답은 `POST /api/folders/skills/fork-ask/:messageId {answer: 'yes'|'no'}` 로 받는다. 카드 메시지의 `content.forkAsk.state` 를 `pending` 에서 바꾸는 조건부 갱신 한 문장이다. 「담기」는 그 사람의 메시지 그대로 `runTurn({again: true, skillFork: {skill}})` 을 다시 돌린다. 바꾼 줄이 없으면 409 「이미 답한 카드예요」(`answered`)다. 카드의 `by` 가 부른 사람이 아니면 404 다. 「담기」 때 그 스킬을 다시 찾아 그 사람의 역할(`S.roleOf` 실행 이상)을 확인한다. 없으면(또는 fork 기능이 꺼졌으면) 409 「이 스킬은 지금 쓸 수 없어요」(`skill_gone`)이고 카드는 그대로 둔다.
+- 서버의 오류 응답은 이 기능의 코드(`fork_*` · `skill_*` · `pick_*` · `outputs_*` · `answered` · `folder_locked`)를 `code` 로 함께 돌려준다. 화면은 이 코드로 답을 고른다.
 - 스킬 팩 `enabled: false` 면 판정을 띄우지 않는다. 채팅의 말로는 다듬기가 시작되지 않고, 묻는 카드도 없다. 이미 있는 fork 는 그대로 쓴다(스펙에 적음). 지금 스킬 폴더의 변형은 작업실 · PC 에서 열리지 않으므로(`routes/folders.js` 작업실 열기는 `managed` 폴더만), 판정을 끈 회사에서 fork 를 더 다듬는 길은 없다. 이것은 회사가 고른 동작이다. fork 기능이 꺼진 서버(결정 1)에서는 판정 대신 지금 길(folderFor)을 그대로 탄다.
 
 **선택하지 않은 안:** (a) 보기를 「스킬마다 다듬기 · 언급」으로 한 번에 묻기(2N+1 보기) — 판정 서버의 글자 보기 수(26)를 넘기 쉽다. (b) 지금 정규식 뒤에 판정을 붙이기 — 원칙 위반이고, 지나가며 한 말을 놓친다. (c) 결정 엔진 `decide.js` choose(첫 글자 확률) — 이웃 판정 `craftIntent`(#248)와 같은 `judge.js` 를 써서 판정 서버 · LLM 대체 · 실행 기록 꼴을 맞춘다.
@@ -168,7 +171,9 @@ classDiagram
   }
   class Mention["lib/skillMention.js (새)"] {
     <<module>>
-    readSkillMention(user, text) kind·skill·p
+    begin(store, user, text)
+    settle(started, waitMs)
+    readSkillMention(text, skills) kind·skill·p
   }
   class Judge["lib/judge.js"] {
     <<module>>
@@ -181,13 +186,16 @@ classDiagram
   }
   class Forks["lib/folders/skillForks.js (새)"] {
     <<module>>
-    forkFor(folder, user)
-    forksInUse(user)
-    turnNote(user)
-    recordRun(fork, turn)
-    syncMain(folder)
-    candidates(folder, viewer)
-    setUse() · shareOutputs() · askOutputs() · outputs()
+    ready()
+    forkFor(folder, user) · forkOf()
+    setUse() · discardRule() · handoverRule() · closed()
+    noteApplies() · turnNote(user) · readForkFile()
+    recordRun(forkIds, turn)
+    syncMain(folder, v) · syncAll(folder)
+    candidateFiles() · candidates(folder, viewer)
+    shareOutputs() · askOutputs() · declineOutputs()
+    outputs() · openOutput()
+    checkPicks() · pickCommit() · afterMerge()
   }
   class Work["lib/folders/work.js"] {
     <<module>>
@@ -204,7 +212,13 @@ classDiagram
   }
   class Pick["lib/folders/pickCommit.js (새, templates.js 에서 뺌)"] {
     <<module>>
+    commitEntries(repo, parent, entries)
     commitWithFiles(repo, parent, from, paths)
+    entryOf() · PLAIN
+  }
+  class Tpl["lib/folders/templates.js"] {
+    <<module>>
+    propose()
   }
   class McpFolders["mcp/folders.js"] {
     <<module>>
@@ -250,7 +264,8 @@ classDiagram
   Forks --> Runs
   Forks --> Skills : 후보 = 반영 요청
   Skills --> PR
-  Merge --> Pick : 고른 파일 커밋
+  Merge --> Pick : 고른 파일 커밋(refs/picks)
+  Tpl --> Pick : 원본에 반영 요청
   Merge --> Skills : afterMerge
   Skills --> Forks : syncMain · 정리 · 알림
 ```

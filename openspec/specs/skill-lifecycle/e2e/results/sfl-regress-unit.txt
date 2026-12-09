@@ -1,0 +1,39 @@
+templateFolders pass=27 fail=0
+templateMark pass=5 fail=0
+variationSeats pass=17 fail=0
+variationSeats.review pass=16 fail=0
+variationSeats.review2 pass=6 fail=0
+variationSeats.review3 pass=9 fail=0
+variationSeats.review4 pass=12 fail=0
+variationSeats.review5 pass=1 fail=0
+variationSeats.review6 pass=9 fail=0
+variationSeats.review7 pass=6 fail=0
+variationSeats.review8 pass=4 fail=0
+pcProposals pass=13 fail=0
+seatsPc pass=16 fail=0
+folderEditSave pass=5 fail=0
+folderFindOpen pass=8 fail=1
+    ✖ FFO-L3 시간이 넘은 옛 형식 파일은 표시하지 않고 다음 색인 때 다시 읽고, 암호가 걸린 파일은 「꺼낼 수 없는 파일 (encrypted)」로 끝낸다 (1.798708ms)
+    ✖ failing tests:
+    ✖ FFO-L3 시간이 넘은 옛 형식 파일은 표시하지 않고 다음 색인 때 다시 읽고, 암호가 걸린 파일은 「꺼낼 수 없는 파일 (encrypted)」로 끝낸다 (1.798708ms)
+folderRefs pass=37 fail=0
+folderTrash pass=28 fail=0
+folderGitRemote pass=13 fail=0
+folderEditRead pass=6 fail=0
+threadFolders pass=7 fail=0
+workFolder pass=16 fail=0
+projectFolder pass=7 fail=0
+chatFolders.integration pass=7 fail=0
+projectForks.integration pass=16 fail=0
+projectHandovers.integration pass=10 fail=0
+mailWork.integration pass=10 fail=0
+craftWork pass=8 fail=0
+chatAgents pass=18 fail=0
+capture-fixes pass=9 fail=0
+bodyAfterAuth pass=1 fail=0
+chatFileRead pass=8 fail=0
+people.integration pass=6 fail=0
+answerShareProject.integration pass=24 fail=0
+folderGithubSync pass=17 fail=0
+threadFolders.e2e pass=0 fail=0
+DONE
