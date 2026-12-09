@@ -1,0 +1,86 @@
+# mining-admin-project-cases — 단위 · 통합 (12-09, ea974ab8)
+$ node --test test/miningProjectFlows.test.js
+[mining] project flows fresh valid time read failed
+✔ MAP-U-01 지도의 사건 → 프로젝트 건: 프로젝트 원천만 · 시간 순 · 같은 사람의 같은 일은 한 단계 · 사람과 그 사람의 에이전트 · 폴더 맡기기 (2.136417ms)
+✔ MAP-U-02 건이 어느 프로세스인가: 단계 대부분이 그 프로세스의 일(60% · 두 단계 이상), 더 많이 겹치는 쪽, 같으면 건이 많은 쪽 (0.177583ms)
+✔ MAP-U-03 지도의 프로세스 + 프로젝트 건 → 프로젝트 흐름: 프로젝트 건이 있는 것만 · 지도의 이름 · 상태 · 「새로 발견」 그대로 · 숫자 (0.394834ms)
+✔ MAP-U-04 단계 카드: 사람 · 에이전트, 지도가 읽은 역할, 그 일을 한 사람들, 몇 건에서 (0.224541ms)
+✔ MAP-U-05 원천 필터: 처음엔 둘 다 · 사람마다 따로 · 망가진 값 · 빈 값은 둘 다 · 마지막 하나는 끌 수 없음 · 다시 읽어도 그대로 (0.2305ms)
+✔ MAP-U-06 한 목록과 숫자: 최신 순 · 켠 원천만 · 숫자도 켠 원천만 · 프로젝트를 끄면 예전 화면(메일 추천 목록)과 같다 (0.271458ms)
+✔ MAP-U-07 읽는 길: 지도의 프로세스와 지도 셈의 사건을 모델에 묻지 않고 · 「새로 발견」은 fresh.js 그대로 · 목록엔 건 없이 · 하나를 열면 건과 단계 (47.731542ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 173.484208
+
+$ node --test --test-concurrency=1 --experimental-test-module-mocks test/miningProjectFlows.integration.test.js
+✔ MAP-I-01 세 프로젝트의 위임 · 포크 · 병합 → 「다시 셈하기」 → 관리자 마이닝 화면의 프로젝트 목록과 한 흐름(건 · 단계 · 한 사람) (1095.771917ms)
+✔ MAP-I-02 권한: 관리자가 아니면 목록 · 하나 모두 403, 없는 열쇠는 404 (38.271ms)
+✔ MAP-I-03 회사 범위: 다른 회사의 같은 모양 프로젝트 건은 목록 · 건에 없다 (39.625917ms)
+✔ MAP-I-04 메일 쪽은 그대로: 메일 추천 목록은 프로젝트 건을 사례로 넣지 않는다 (15.603041ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1654.560333
+
+# 이웃 회귀
+== test/lang-mining-improve.test.js
+ℹ tests 6
+ℹ pass 6
+ℹ fail 0
+== test/mining-admin.test.js
+ℹ tests 11
+ℹ pass 11
+ℹ fail 0
+== test/mining-branch.test.js
+ℹ tests 20
+ℹ pass 20
+ℹ fail 0
+== test/mining-category-miner.test.js
+ℹ tests 6
+ℹ pass 6
+ℹ fail 0
+== test/mining-intent.test.js
+ℹ tests 6
+ℹ pass 6
+ℹ fail 0
+== test/mining-shape.test.js
+ℹ tests 18
+ℹ pass 18
+ℹ fail 0
+== test/ontology-refine.test.js
+ℹ tests 16
+ℹ pass 16
+ℹ fail 0
+== test/projectHandovers.test.js
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+== test/projectMining.integration.test.js
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+ℹ skipped 0
+== test/projectForkMining.integration.test.js
+ℹ tests 6
+ℹ pass 6
+ℹ fail 0
+ℹ skipped 0
+== test/projectHandoverMining.integration.test.js
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+== test/miningProjectFlows.integration.test.js
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0
+ℹ skipped 0

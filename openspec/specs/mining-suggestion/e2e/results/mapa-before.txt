@@ -1,0 +1,52 @@
+# F-MAP-01 on origin/main af18f11c (고치기 전 코드, MAPA_BEFORE=1) — 12-09
+
+Running 1 test using 1 worker
+
+◇ injected env (0) from ../server/.env
+[mining-admin-project-cases] stack on BFF 9261 · web 5661
+  ✘  1 [feature] › tests/feature/mining-admin-project-cases.spec.js:200:1 › F-MAP-01 PC: 관리자 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로 (11.7s)
+
+
+  1) [feature] › tests/feature/mining-admin-project-cases.spec.js:200:1 › F-MAP-01 PC: 관리자 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로 
+
+    Error: 프로젝트 흐름 줄이 메일 추천과 한 목록에
+
+    expect(locator).toBeVisible() failed
+
+    Locator: locator('.mv button.row').filter({ hasText: '견적 작업 맡기기 · 병합' })
+    Expected: visible
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - 프로젝트 흐름 줄이 메일 추천과 한 목록에 locator('.mv button.row').filter({ hasText: '견적 작업 맡기기 · 병합' }) with timeout 10000ms
+      - waiting for locator('.mv button.row').filter({ hasText: '견적 작업 맡기기 · 병합' })
+
+
+      206 |   // the project flow among the mail recommendations (the code before this change: mail only — this fails), both sources on at first
+      207 |   const pr = rowOf(p, NAME)
+    > 208 |   await expect(pr, '프로젝트 흐름 줄이 메일 추천과 한 목록에').toBeVisible({ timeout: 10_000 })
+          |                                               ^
+      209 |   await expect(chip(p, 'mail')).toHaveAttribute('aria-pressed', 'true')
+      210 |   await expect(chip(p, 'project')).toHaveAttribute('aria-pressed', 'true')
+      211 |   await expect(pr).toHaveAttribute('data-source', 'project')
+        at /private/tmp/claude-501/s/590119941416/scratchpad/mapa-main/e2e/tests/feature/mining-admin-project-cases.spec.js:208:47
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/error-context.md
+
+    Error Context: reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [feature] › tests/feature/mining-admin-project-cases.spec.js:200:1 › F-MAP-01 PC: 관리자 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로 
