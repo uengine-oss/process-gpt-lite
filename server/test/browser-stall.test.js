@@ -4,6 +4,7 @@
 //   - 칸에 쓴 값·자리 표시 글자를 기다리면 바로 끝나고, 스스로 하는 일이 없는 페이지에서는 기다리지 않는다
 //   - 모델이 답하지 않으면 카드가 「기다리는 중 · AI 모델의 답」 → 「다시 시도」로 그 걸음만 다시
 //   - 멈춘 채 「그만두기」: 바로 끝나고, 브라우저는 다음 작업으로 넘어간다
+//   - 기다리기 한도가 기준보다 짧아 같은 말을 거듭 기다리면 처음 기다린 때부터 센다, 다른 동작이 끼면 처음부터(SC10-I-01 · 02, 2026-12-09)
 //   - 페이지의 스크립트가 끝나지 않아 렌더러가 답하지 않아도, 다음 작업은 새 탭(또는 새 브라우저)에서 한다
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -228,6 +229,46 @@ test('멈춘 채 그만두기: 2초 안에 끝나고, 브라우저는 바로 다
   assert.equal(browser.browserBusy(user), '', '브라우저가 비었다')
   const next = await run('그만둔 뒤 다음 작업', [['note', { text: '다음 작업' }], ['finish', { summary: '이어서 했어요.' }]])
   assert.equal(next.state, 'done')
+})
+
+test('SC10-I-01 같은 말을 거듭 기다리면(한도 2.4초 < 기준 4초): 처음 기다리기 시작한 때부터 세어 카드에 「(2초 더)」, 거듭하는 사이에도 카드는 그대로', async () => {
+  Object.assign(browser.STEP, { stallMs: 4000 })
+  const goal = '같은 말 거듭 기다리기'
+  // (the picker page's heading stays: each wait runs out its 0.04 minutes)
+  const wait = ['wait_for_page', { minutes: 0.04, gone_text: '가상 날짜 고르기' }]
+  let ended = false
+  const running = run(goal, [wait, wait, wait, wait, wait, ['finish', { summary: '끝내 사라지지 않았어요.' }]], `${site.url}/picker`).finally(() => { ended = true })
+  const stalled = await until(async () => (await card(goal))?.content.stall, 20_000)
+  assert.ok(stalled, '거듭 기다리는 동안 카드가 오지 않았다')
+  assert.equal(stalled.what, '「가상 날짜 고르기」 사라지기 (2초 더)')
+  assert.equal(stalled.after, 4)
+  // it came in a later wait (the model was asked again), counted from when the first of them began: since is the bar or more ago
+  assert.ok(scripts[goal].i >= 2, `모델에게 ${scripts[goal].i}번 물었다`)
+  assert.ok(Date.now() - Date.parse(stalled.since) >= 3900, `since ${stalled.since}`)
+  // the waits after it (and the turns between them) keep the card up: it does not go and come back
+  const seen = []
+  while (!ended) { seen.push((await card(goal))?.content.stall?.since || null); await sleep(150) }
+  const r = await running
+  Object.assign(browser.STEP, { stallMs: keep.stallMs })
+  assert.equal(r.state, 'done', r.summary)
+  assert.ok(scripts[goal].i >= 5, `기다리기를 ${scripts[goal].i}번까지`)
+  assert.equal(r.stats.stalls, 1, '카드는 한 번 떴다')
+  // the same card until the task's last step, then none: never gone and back between the waits
+  const gone = seen.indexOf(null) < 0 ? seen.length : seen.indexOf(null)
+  assert.ok(gone >= 10, `카드가 ${gone}번 본 뒤 사라졌다`)
+  assert.deepEqual([...new Set(seen.slice(0, gone))], [stalled.since], '끝나기 전까지 같은 카드')
+  assert.ok(seen.slice(gone).every((x) => x === null), '사라진 카드가 다시 떴다')
+  assert.equal((await card(goal)).content.stall, null, '작업이 끝나면 거둔다')
+})
+
+test('SC10-I-02 기다리기 사이에 다른 동작(스크롤)이 끼면 처음부터 센다 — 2.4초 기다리기 둘(기준 4초)은 카드를 띄우지 않는다', async () => {
+  Object.assign(browser.STEP, { stallMs: 4000 })
+  const goal = '스크롤 낀 기다리기'
+  const wait = ['wait_for_page', { minutes: 0.04, gone_text: '가상 날짜 고르기' }]
+  const r = await run(goal, [wait, ['scroll', { dy: 200 }], wait, ['finish', { summary: '두 번 기다렸어요.' }]], `${site.url}/picker`)
+  Object.assign(browser.STEP, { stallMs: keep.stallMs })
+  assert.equal(r.state, 'done', r.summary)
+  assert.equal(r.stats.stalls, 0, '스크롤이 낀 두 기다림을 이어 셌다')
 })
 
 test('렌더러가 답하지 않는 페이지(끝나지 않는 스크립트): 읽기는 한도에서 끝나고, 그만둔 뒤 다음 작업은 새 탭이나 새 브라우저에서 한다', async () => {
