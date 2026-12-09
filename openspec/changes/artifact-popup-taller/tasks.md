@@ -26,15 +26,15 @@
 
 - [x] 3.1 단위 시험 APT-U-01~04(화면 크기 · 산출물 수 · 넘칠 때 · 폴더 이름 줄 · 창 단추 영역 · 휴대폰) — `chatArtifacts.test.js` 19/19.
 - [x] 3.2 Playwright F-APT-01~10 · 04b(자체 스택) 10/10. 고치기 전 코드(origin/main dc8e519e, `APT_BEFORE=1`)에서는 F-APT-01이 실패한다(920×610에서 12개 — 세 줄만 보이고 스크롤).
-- [ ] 3.3 이웃 시험 F-AS · F-PLR · F-CPL, `vite build`.
+- [x] 3.3 이웃 시험 F-AS 8/8 · F-PLR 7/7 · F-CPL 7/7 · F-PPF 9/9 · F-SPL-01~03, `vite build` 통과. F-SPL-04 · 05 · 08 은 고치기 전 코드에서도 실패(record.md 「이웃 시험」).
 - [x] 3.4 화면 사진을 직접 열어 확인한다.
 
 ## 4. 문서
 
 - [x] 4.1 (잰 값이 어림셈과 달라 시나리오가 맞지 않으면 시나리오의 기기 크기나 기대를 고친다 — 920×610에서 6열 441px로 들어가 그대로였다. F-APT-05의 내용 변화 단계는 1024×768이 Home 없이는 오른쪽 목록이라 1200×900으로 옮겼다.) 스펙 델타와 design.md를 구현에 맞춘 뒤 `openspec validate artifact-popup-taller --strict`를 돌리고, spec-check를 다시 돌린다.
 - [x] 4.2 카탈로그 e2e/README §163 · 스펙 증거 `openspec/specs/chat-artifacts/e2e/README.md` 절 · CHANGELOG 한 줄 · record.md
-- [ ] 4.3 한국어 문장 윤문(codex astra)
+- [x] 4.3 한국어 문장 윤문(codex astra) — 스펙 새 항목 · CHANGELOG · 영상 나레이션
 
 ## 5. 영상
 
-- [ ] 5.1 데모(고치기 전 · 후 나란히) · 구현 설명 — 일부 공개
+- [x] 5.1 데모(고치기 전 · 후 나란히) https://youtu.be/I_70_0kUYP0 (0:56) · 구현 설명 https://youtu.be/u53mWoi1hfQ (1:34) — 일부 공개

@@ -5,7 +5,7 @@
 - 스펙: `openspec/specs/chat-artifacts` 「좁으면 입력창을 가리지 않는 더미」 · `openspec/specs/top-tabs` 「머리줄의 탭과 단추는 어느 폭에서도 겹치지 않는다」
 - 설계 노트: 없음(이 design.md 가 설계 기록이다)
 - 작업 보드: 없음(change 보드에서 `artifact-popup-taller` 로 추적)
-- PR: (초안을 연 뒤에 적는다)
+- PR: uengine-oss/process-gpt-lite#259
 
 ## Context
 
