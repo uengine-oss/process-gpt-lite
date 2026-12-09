@@ -4656,6 +4656,27 @@
   "이 폴더의 SKILL.md 를 찾아 스킬로 등록해요": "Finds this folder's SKILL.md files and registers them as skills",
   "나중에 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "Later — register any time from ⋯ › \"Register as skill\"",
   "이 폴더는 등록할지 다시 묻지 않아요 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "This folder won't be asked about again — register any time from ⋯ › \"Register as skill\"",
+  "원천": "Source",
+  "켠 원천에는 아직 반복되는 흐름이 없어요. 위에서 다른 원천도 켜 보세요.": "No recurring flows in the sources that are on yet. Turn on another source above.",
+  "프로젝트 건은 「프로세스」 탭의 회사 프로세스 지도가 찾은 흐름이에요. 프로젝트에서 맡기고(위임) · 가져가 하고(포크) · 병합한 일과 폴더 맡기기가 여러 프로젝트에서 되풀이되면 지도가 한 흐름으로 묶어요. 프로젝트 하나(또는 폴더 맡기기 하나)가 사례 하나이고, 채택은 「프로세스」 탭에서 해요.": "Project cases are flows the company process map on the Processes tab found. When work handed over (delegated), taken on (forked) and merged in projects, or folder handovers, repeat across several projects, the map groups them into one flow. One project (or one folder handover) is one case, and you adopt the flow on the Processes tab.",
+  "프로젝트에서 찾은 반복 흐름": "Recurring flow found in projects",
+  "개 단계 기록": "step records",
+  "단계마다 맡은 역할, 그 일을 한 사람, 몇 건에서 나왔는지": "Each step's role, who did it, and in how many cases it appeared",
+  "프로젝트 하나(또는 폴더 맡기기 하나)가 한 사례예요": "One project (or one folder handover) is one case",
+  "채택과 단계(관찰 · 제안 · 자동)는 「프로세스」 탭에서 정해요. 프로젝트 이름과 맡긴 말은 지도에 남지 않아 여기에도 보이지 않아요.": "Adoption and the stage (Watch · Proposal · Auto) are set on the Processes tab. Project names and the words of a request are not kept on the map, so they do not show here either.",
+  "프로세스 탭에서 보기": "Open on the Processes tab",
+  "프로세스 마이닝 ›": "Process mining ›",
+  "프로세스 마이닝 →": "Process mining →",
+  "사람과 에이전트가 주고받은 인계 기록에서 반복되는 흐름을 저절로 찾아 정식 프로세스로 추천해요.": "Recurring flows are found on their own in the handovers between people and agents, and suggested as formal processes.",
+  "다른 사람의 메일 건": "Another person's mail case",
+  "고객 · 제목은 그 메일함 주인과 관리자에게만 보여요": "The customer and subject are shown only to the mailbox's owner and admins",
+  "이 흐름을 정식 프로세스로 등록할지는 관리자가 정해요.": "An admin decides whether to register this flow as a formal process.",
+  "마이닝은 저절로 돌아요. 누구나 찾은 흐름과 근거를 볼 수 있고, 정식 등록 · 보류 · 확인 필요는 관리자가 정해요.": "Mining runs on its own. Everyone can see the flows it found and their evidence; admins decide on registering, holding and the cases to check.",
+  "원천 필터": "Source filter",
+  "메일에서 나온 흐름을 빼고 봐요": "Hide the flows that came from mail",
+  "메일에서 나온 흐름도 봐요": "Also show the flows that came from mail",
+  "프로젝트에서 나온 흐름을 빼고 봐요": "Hide the flows that came from projects",
+  "프로젝트에서 나온 흐름도 봐요": "Also show the flows that came from projects",
   "압축 파일 안을 살펴보는 중…": "Looking inside the archive…",
   "암호가 걸린 압축 파일이에요. 암호가 걸린 파일은 앱에서 열 수 없어요 — 내려받아 암호를 넣고 풀어 주세요.": "This archive is password-protected. Protected files can't be opened in the app — download it and unpack it with the password.",
   "비어 있는 압축 파일이에요.": "The archive is empty.",
@@ -4670,9 +4691,14 @@
   "이 앱이 풀지 못하는 압축 방식이에요": "It is packed in a way this app can't unpack",
   "너무 커서 열지 않아요": "Too large to open",
   "풀면 지나치게 커지는 파일이라 열지 않아요": "It grows too much when unpacked, so it is not opened",
-  "깨진 파일이라 열 수 없어요": "It is damaged and can't be opened"
+  "깨진 파일이라 열 수 없어요": "It is damaged and can't be opened",
+  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you."
  },
  "patterns": [
+  [
+   "단계 {0}개 · 단계와 사람은 그 프로젝트 주인에게만 보여요",
+   "{0} steps · the steps and people are shown only to the project's owner"
+  ],
   [
    "추가 메뉴 · 에이전트 {0} — {1}",
    "More · agent {0} — {1}"
@@ -4706,6 +4732,10 @@
    "{0} file(s) changed outside the handed folder, so it can't be merged"
   ],
   [
+   "회사 프로세스 지도의 「{0}」 프로세스예요.",
+   "A 「{0}」 process on the company process map."
+  ],
+  [
    "풀면 {0}MB 를 넘는 파일이라 열지 않아요",
    "Unpacked it is over {0} MB, so it is not opened"
   ],
@@ -4716,6 +4746,10 @@
   [
    "앱에서 고친 내용이 아직 저장되지 않았어요 — {0}",
    "Changes in the app are not saved yet — {0}"
+  ],
+  [
+   "보이는 흐름 {0}개 · 사례 {1}건",
+   "Showing {0} flows · {1} cases"
   ],
   [
    "맥이 넣은 숨은 파일 {0}개는 뺐어요",
@@ -4760,6 +4794,10 @@
   [
    "{0} 폴더 메뉴 열기",
    "Open the {0} folder menu"
+  ],
+  [
+   "흐름 {0} · {1}건",
+   "{0} flows · {1} cases"
   ],
   [
    "「{0}」 메뉴",
@@ -10837,6 +10875,21 @@
    ".pms",
    "넣기",
    "Add"
+  ],
+  [
+   ".mining .src",
+   "프로젝트",
+   "Project"
+  ],
+  [
+   ".mining .srcchip",
+   "프로젝트",
+   "Project"
+  ],
+  [
+   ".mining .case .ch",
+   "프로젝트",
+   "Project"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

@@ -83,8 +83,9 @@ async function act(choice) {
   if (!choice && room) { app.dismissNotification(props.n); return team.openMessenger(room[1]) }
   // a shared-folder notice (반영 요청, 인계) opens the variation to review
   if (!choice && String(props.n.url || '').startsWith('/folders/')) { app.dismissNotification(props.n); return router.push(props.n.url) }
-  // a process-mining recommendation opens the mined flow (views/MiningView.vue); it stays until decided
-  if (!choice && String(props.n.url || '').startsWith('/mining/')) return router.push(props.n.url)
+  // a process-mining recommendation opens the company map's 「새 프로세스」 with it as material (the 「마이닝」 screen is absorbed into the map —
+  // change mining-admin-project-cases · D-1209-03; an older notice's /mining/<id> is sent there too, main.js)
+  if (!choice && /^\/(mining\/|process-map\?suggestion=)/.test(String(props.n.url || ''))) { app.dismissNotification(props.n); return router.push(props.n.url) }
   // a new constraint in a process (lib/improve/service.js checkConstraint) opens its 개선 view
   if (!choice && String(props.n.url || '').startsWith('/improve/')) return router.push(props.n.url)
   // a failed agent step (lib/stepRetry.js) opens its instance, where 「다시 시도」 is; a failed scheduled

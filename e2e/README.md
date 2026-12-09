@@ -303,16 +303,11 @@ PGPT_URL=http://localhost:18080 MAILPIT_URL=http://localhost:18025 npm run test:
 | 고객 메일이 문서를 요청하면 묻지 않고 초안(홈 "초안 검토" 카드 + 파일 카드), 메일 한 통이 마이닝 케이스로 | A-12 | agent | ✅ (평면도·한글 제안서까지 가는 설계 요청은 ✗ — 수십 분) |
 | 데모 메일함에서만 도착(`/api/mail/demo-arrive`, 아니면 400) | A-12 | agent | ✅ |
 | CADCraft 가 없는 설치는 평면도 없이 나머지 초안만 | — | — | ✗ (Docker lite 에서 수동 확인) |
-| 추천·등록·보류는 관리자만 | F-MN-01 | feature | ✅ |
+| 추천 목록(지도 「새 프로세스」의 「마이닝 추천」 재료)은 관리자만 · 따로 된 「마이닝」 화면만 부르던 경로(/mining/me · scan · unclassified · 하나 · 대화 · 등록 · 보류 · project-flows)는 없음(404) · 옛 /mining 주소는 지도로 | F-MN-01 · 01b | feature | ✅ (2026-12-09 지도에 흡수 — §155) |
 | 인계 기록 → process-miner 가 패턴으로 묶고 순서대로 도출 → 정식 등록 계약(단계·폼·시작/끝) | F-MN-02 | feature | ✅ (miner :8014 없으면 건너뜀) |
 | 다음 메일 라우팅 기준(형식 2개·낱말 2개) | F-MN-03 | feature | ✅ |
 | 등록된 프로세스와 맞는 메일 → 그 프로세스로 시작(프로세스 카드·`pro_mining_runs`) | A-13 | agent | ✅ (등록된 추천이 없으면 건너뜀) |
-| 관리자 화면(MiningView)에서 흐름 보기·정식 등록 | — | — | ✗ (관리자 계정이 필요 — 시험 계정은 관리자가 아님) |
-| 관리자가 추천 화면의 대화로 근거를 묻고, 단계를 옵션으로 정하면 언제 건너뛰는지 되묻고 조건을 들으면 정식 등록 정의에 배타 게이트웨이와 두 흐름의 조건(관리자 조건과 그 반대)을 넣어 새 버전으로 저장 · ProcessGPT 엔진이 그 조건대로 분기 · 다시 찾아도 그대로 · 새 사례는 제안으로 · 사례 옮기기 · 관리자가 정한 범주가 다음 판단에 이어짐 (단계 구성이 다른 정식 등록 프로세스 두 개) | A-MN-10 (`mining-admin-talk.spec.js`) | agent | 8088/lite 에서 (시험 계정 `pro-rt-mining-admin` 을 관리자로 바꿈, 테넌트의 기존 추천 세 개를 씀. 엔진 분기는 `process-gpt-completion/polling_service` 가 옆에 있을 때) |
-| 관리자가 대화로 택일 갈래(견적서 작성)의 조건을 고치면 새 버전으로 저장 · 모든 분기 흐름에 조건, 기본 흐름 없음 · 데모 메일이 업무 범주로 정식 등록 프로세스를 시작 · 폴링 서비스가 저장된 조건대로 갈래를 골라 인스턴스를 진행 (고객 회신 제외) | A-MN-11 (`mining-branch-run.spec.js`) | agent | 8088/lite + 폴링 서비스 |
-| 구성이 다른 두 정식 등록 프로세스(행사 견적·고객 회신: 계약서 요청 여부 / 설계 제안·견적 대응: 견적 합계 5천만 원)에서 갈래마다 데모 메일 한 통 · 업무 범주로 그 프로세스가 시작 · 에이전트 단계 뒤 엔진이 저장된 조건대로 참인 흐름 하나로 감 (합계 갈래는 그 인스턴스의 견적 합계로 판정) | A-MN-12 (`mining-branch-run-others.spec.js`) | agent | 8088/lite + 폴링 서비스 + deepagents·office-mcp |
-| 관리자가 대화로 행사 견적(계약 검토)·설계 제안(재무 검토)의 옵션 조건을 같은 뜻의 다른 말로 고치면 새 버전 하나로 저장(`by:'admin'`, 반대 조건은 업무 말) · 다음 메일이 그 새 버전으로 시작되고 엔진이 그 문장으로 판정 | A-MN-13 (`mining-branch-admin-others.spec.js`) | agent | 8088/lite + 폴링 서비스 + deepagents·office-mcp·cadcraft-cli |
-| 연습 메일로 새 업무 사례를 쌓아(일부만 검토 공유) 마이닝이 만든 추천에서, 업무 흐름이 정하지 못한 분기가 확인 필요로 남음(초안과 맞은 건수 또는 "초안 없음", 정식 등록 막힘) · 확정 전 미리보기 BPMN 에 조건 없음 · "초안대로" 또는 대화로 확정하면 `by:'admin'`, 반대쪽도 업무 말 조건 · 이미 닫힌 같은 사례는 이어 씀 | A-MN-14 (`mining-undecided-admin.spec.js`) | agent | 8088/lite + deepagents (시험 계정 `pro-rt-mining-finance` 를 검토자로) |
+| (걷어 냄) 따로 된 「마이닝」 화면(MiningView)의 흐름 보기 · 대화로 고치기 · 갈래 조건 · 확인 필요 · 미리보기 BPMN · 정식 등록 — A-MN-10~14 · 20~22(`tests/agent/mining-*.spec.js` 6개) | — | — | 2026-12-09 PO 「마이닝은 기존 프로세스 지도 내에 있는 기능에 중복 … 거기에 흡수」(D-1209-03)로 화면과 그 경로를 없애며 시험도 걷어 냄. 같은 일은 지도에서: 말로 고치기 · 갈래 조건(OntoEdgeRule) · 채택 · BPMN 탭 — 지도 쪽 시험이 본다. 이미 정식 등록된 흐름의 메일 받기(routeMail)는 그대로(A-13) |
 | 정의에서 필수·옵션 읽기·게이트웨이 넣고 빼기·저장 전 이벤트 정리 / 경계·제안 계산·말에서 단계·사례 가리기 | `server/test/mining-shape.test.js` · `server/test/mining-admin.test.js` · process-miner `tests/test_lite_admin_boundary.py` | unit | ✅ |
 
 ### 13d. 프로세스 개선 — 병목·가치 흐름·제약 이론·크리티컬 패스·개선 실행 (`lib/improve/*`, 설계 `process-gpt/openspec/changes/pgpt-pro-process-improvement`)
@@ -4500,6 +4495,33 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run cij -- npx playwright test --proje
 | 실제 NotebookLM · 운영 판정 서버(선택지 softmax)로 판정 | — | — (대역 사이트 · 빠른 모델로만) | — | ◐ |
 
 12-09 실행 결과(이 작업 트리, 자기 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 CIJ-U 8/8 · 통합 CIJ-I 6/6 · F-CIJ-01~03 3/3 · 실제 모델 78/78(중앙값 0.97초, 최대 2.2초 — `openspec/specs/craft-apps/e2e/results/cij-judge-1209.json`) · 이웃 회귀(`lib/agent.js` 를 부르는 시험 46개 — 새 판정 질문을 세던 판정 대역 4곳을 고침, 남은 실패는 origin/main 과 같음: `cij-regress.txt`) · `vite build` 통과. 고치기 전 코드에서 F-CIJ-01 은 「브라우저 작업 카드가 뜬다 … element(s) not found」로 실패했다(이 말이 SoundCraft 안내와 함께 대역 에이전트로 감). 영상(일부 공개): 데모 https://youtu.be/Y23P5sMp0go (1:03 — 고치기 전 서버는 SoundCraft 쪽 에이전트로, 고친 서버는 실제 모델이 web 0.95 로 판정해 브라우저 작업 카드, 배경음은 soundcraft 0.85 로 SoundCraft. 판정만 실제 모델, 라우터 · 에이전트 · 사이트는 대역) · 구현 설명 https://youtu.be/AmMFjdtAtSw (2:37). 데모 장면 `openspec/specs/craft-apps/e2e/results/craft-intent-demo-ko-frame-01~04.webp`. 사진(직접 열어 봄): `openspec/specs/craft-apps/e2e/results/cij-01-web-task-1280.png` · `cij-01-web-done-1280.png` · `cij-02-craft-390.png` · `cij-03-named-390-dark.png` · `cij-01-before-main-1280.png`.
+
+### 155. 「마이닝」을 회사 프로세스 지도에 흡수 — 따로 된 화면 · 메뉴 없음, 원천 필터(메일 · 프로젝트)는 지도로, 옛 주소는 지도의 알맞은 자리로 (스펙 `mining-suggestion` 「「마이닝」은 따로 된 화면 없이 회사 프로세스 지도에 들어 있다」, 변경 `openspec/changes/mining-admin-project-cases`)
+
+근거: change 보드 승인 요청 A-1207-08 — 2026-12-09 PO 「승인」(B. 마이닝 화면에도 프로젝트 건을 원천별로). 첫 검수 피드백 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다」(D-1209-02 — 구성원 누구나 보고 정하는 것만 관리자), 둘째 검수 피드백 「보니까... 마이닝은 기존 프로세스 지도 내에 있는 기능에 중복인거 같다 … 거기에 흡수되어야지 별도 메뉴로 존재할 필요가 뭐가 있는지??」(D-1209-03)로 따로 된 「마이닝」 화면을 지도에 흡수했다. 겹침 표와 없앤 것 · 옮긴 것은 변경의 design.md 「결정 9」.
+
+```bash
+cd server && node --test test/mapSources.test.js                                                                      # MAP-U-01~10 (모델 · DB · 그래프 없음)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSources.integration.test.js    # MAP-I-01~04 (로컬 DB · 그래프 대역 · 실제 지도 셈 · 실제 경로)
+cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~05 (자기 스택 9261~ · 5661~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 지도 머리 출처 줄 아래 원천 필터 「메일」 · 「프로젝트」: 처음 둘 다, 단추마다 그 원천의 흐름 · 건 수(서버가 지도의 셈에서 센 것과 같음) | A-1207-08 · D-1209-03 | F-MAP-01 · MAP-U-04 · MAP-I-01 | feature · 단위 · 통합 | ✅ |
+| 끄면 그 원천의 건만 있는 흐름이 칩 줄 · 「새로 발견」에서 빠짐(보던 흐름이면 전체 지도로, 링크로 연 흐름은 칩만 숨긴 채 보임), 그 밖의 원천이 있거나 건이 없는 흐름은 늘 보임 · 새로 고쳐도 그대로(사람마다 기기에 `map.sources.<id>`) · 마지막 하나는 끌 수 없음 | proposal | F-MAP-02 · MAP-U-05 · 06 | feature · 단위 | ✅ |
+| 원천: 메일(지난 메일 읽기 · 메일 업무의 인계 기록 `mail:<…>`) · 프로젝트(project · project_handover) · 그 밖, 건이 어느 프로세스인지는 「바로잡기」 규칙(60% · 두 단계), 사라진 것 · 루틴은 빼고 | design | MAP-U-01~04 | 단위 | ✅ |
+| 숫자를 읽어도 모델에 묻지 않고(`loadEvents({ ask: false })`) 그래프에 쓰지 않음 · 숫자뿐(건 id · 사람 · 제목 없음) · 회사 그래프가 없으면 0 | design | MAP-I-01 · 02 · MAP-U-07 | 통합 · 단위 | ✅ |
+| 구성원도 같은 필터 · 숫자, 정하는 것(단계 바꾸기 · 다시 셈하기)은 관리자만, 프로젝트 근거는 그 프로젝트 주인에게만 · 메일 근거에 남의 고객 · 제목 없음(지도 근거 규칙) | D-1209-02 · 지도 근거 | F-MAP-04 · MAP-I-02 | feature · 통합 | ✅ |
+| 다른 회사의 같은 모양 건은 세지 않음 | 지금 규칙 | MAP-I-03 | 통합 | ✅ |
+| 휴대폰 390 · 밤 테마에서 필터 · 칩 줄이 넘치지 않음 | 화면 규칙 | F-MAP-03 · 04 | feature | ✅ |
+| 「프로세스 마이닝」 문이 어디에도 없음(지도 머리 · 프로세스 목록 머리, 관리자 · 구성원, PC · 휴대폰) | D-1209-03 | F-MAP-05 · F-MN-01b | feature | ✅ |
+| 옛 주소: /mining → 지도, /mining/project/<키> → 지도의 그 프로세스, /mining/<추천> → 관리자는 「새 프로세스」 패널에 그 추천을 재료로 — 지도가 비었거나 셈하는 중이어도(「셈하는 중…」), 없어진 추천이면 빈 패널, 구성원은 지도, 위 탭 「프로세스」 켜짐 · 새 추천 알림도 /process-map?suggestion=<id> | D-1209-03 | F-MAP-05 · MAP-U-08 · F-MN-01b | feature · 단위 | ✅ |
+| 「마이닝」 화면만 부르던 경로 없음(404), 지도가 쓰는 추천 목록은 관리자만 | D-1209-03 | MAP-I-04 · F-MN-01 | 통합 · feature | ✅ |
+| 지도(Ontological)가 없는 설치: 주기 찾기 · 추천 알림 끔(마이닝 서비스에 묻지 않음), 「프로세스」 탭 목록에 「회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요」 한 줄(알림 아님) — Lite 는 지도가 기본 필수 | 사용자 12-09 | MAP-U-10 · F-MAP-05 | 단위 · feature | ✅ |
+| 숫자는 「바로잡기」의 단계 읽기 · 건 고르기를 함께 쓰고 문턱은 설정(`rules.refine.minInside`), 회사마다 마지막 셈 동안 잠깐 둠 — 같은 셈이면 한 번 읽음(동시에 와도), 셈이 바뀌거나 10분이 지나면 다시, 실패는 두지 않음 · 못 읽으면 필터만 감춤 | verify.md · design 「여러 사용자 · 여러 대」 | MAP-U-02 · 03 · 07 · 09 | 단위 | ✅ |
+| 운영 규모(기록이 많은 회사)에서 숫자를 읽는 시간 | design 「위험」 | — | — | ✗ |
+| 마이닝 엔진(process-miner)과 지도 셈을 하나로 합치기 | design 「남은 질문」 | — | — | ✗(범위 밖) |
 
 ### 156. BPMN 그림을 손가락으로 끌어 옮긴다 — 보통 보기는 옆으로(위아래는 페이지 스크롤), 전체 화면은 모든 방향 + 두 손가락 확대 · 축소 (스펙 `process-map-formal` 「BPMN 그림은 손가락으로 끌어 옮기고, 전체 화면에서는 두 손가락으로 확대 · 축소한다」, 변경 `openspec/changes/bpmn-touch-pan`(ADR `design.md`))
 
