@@ -108,3 +108,7 @@
 - 데모 기록(rec/run.json): Lite `a1641768` + 이 작업 트리의 영어 사전 변경 · 포트 9221(BFF) · 5621(빌드본 vite preview) · 대역 9226 · 실제 모델 판정 2번(1.7초 — 단가표-찾기 · 견적-PDF, 0.9초 — 없음) · 대역 실행이 읽은 것: 견적서-쓰기 설치본(견적 번호 규칙 · 단가 1,200,000) · 페이지 오류 0 · 지운 뒤 남은 행 0(사용자 · auth · 폴더 · 스킬 · 설치본).
 - 제작 파일: 두 편 모두 업로드하고 링크(oEmbed 200)를 확인한 뒤 지웠다(video-brief 8번 — 드라이브로 옮기지 않음). `pgpt-pro/demo/product/folder-skill-demo-ko/` · `pgpt-pro/demo/product/folder-skill-explain-ko/` · `pgpt-pro/demo/explain/`의 `narration/folder-skill-ko/` · `preview/folder-skill-ko/` · `out/00-folder-skill-ko.*` · `diagrams/folder-skill-ko-*.html` · `extra/folder-skill-ko-*.png` · `scripts/folder-skill-ko.json`, 녹화 · 렌더용 빌드와 사본(scratchpad `fsk-video` · `fsk-build` · `mmd` · `fsk-ex-frames`). 고치기 전 코드의 작업 트리는 시험 뒤 `git worktree remove`로 지웠다. git이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
 - 제작 파일 삭제 · 2026-12-09 20:27 · 12곳 · 107MB
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-09 20:28
