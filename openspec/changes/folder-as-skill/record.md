@@ -59,7 +59,7 @@
 |---|---|
 | 단위 `server/test/folderSkill.test.js` FSK-U-01~08 | 8/8 — SKILL.md 찾기(최상위 · 하위 여러 개 · 없음 · front matter 형식 오류) · 서버 = 화면 · 판단 결과 처리(같은 폴더 · 이미 있음 · 없음) · 판단 실패 → 「확인 못 함」 · 모델 입력 · ZIP 풀기(경로 탈출 · 크기 · 폭탄 · 잠김 · cp949) · 호출 상한 · 같은 규칙은 한 곳에 통합 |
 | 통합 `server/test/folderSkill.integration.test.js` FSK-I-01~13 | 12/12 — 개발 DB · 실제 git · 대역 deepagents: 비공개 · 공유(확인 없으면 409 `company_confirm` · `runs_confirm`) · 같은 이름(409/403/변형) · 감지 후 질문 · 둘을 선택해 등록 · 묻지 않기 · 동기화로 다시 묻기 · 사전 선택 · 서버 재검사 · 공유 실패 → 내 스킬 · 카드 넘김 · 개선 후보(갱신 · 반영 뒤 새로 생성 · 위치 밖 변경 무시 · SKILL.md 삭제) · 질문 중이던 SKILL.md 삭제 → 「빠짐」 · 각각 다른 연결의 동시 요청 → 카드 하나 |
-| Playwright `e2e/tests/feature/folder-skill.spec.js` F-FSK-01~12 (2026-12-09 21:31) | 12/12(1.2분, 자체 스택 — 회사 `folder-skill`, 개발 DB, 대역 모델 · deepagents). 출력: `fsk-e2e.txt` |
+| Playwright `e2e/tests/feature/folder-skill.spec.js` F-FSK-01~13 (2026-12-10 00:2x, 승인 뒤) | 13/13(1.2분, 자체 스택 — 회사 `folder-skill`, 개발 DB, 대역 모델 · deepagents). F-FSK-13은 데모 녹화 중 발견한, 높이가 낮은 화면에서의 띠 결함을 수정한 뒤 추가했다. 출력: `fsk-e2e.txt` |
 | 수정 전 코드(origin/main 5ed2b6eb를 체크아웃한 작업 트리, `FSK_BEFORE=1`) | F-FSK-00 1/1: 「테넌트 스킬 0개 · 채팅에서 "○○ 스킬 만들어줘"로 추가돼요.」 한 줄뿐이고 「스킬 추가」 단추가 없다(`fsk-00-before-settings-skills-1280.png`, `fsk-00-before-e2e.txt`) |
 | 관련 시험(서버) | `pcProposals` · `championFolders` · `folderDrop` · `folderDropUpload` · `folderTrash` · `folderFindOpen` · `templateFolders` · `i18n-dictionary` + 위 두 시험 = 137/138. 실패 1: `folderFindOpen` FFO-L3 — 공용 node_modules에 개발 의존성 `cfb`가 없어 import 단계에서 중단(`ERR_MODULE_NOT_FOUND: cfb`). 이번 변경과 무관하다. 독립 검증 반영 뒤(21:33) 145/146, 같은 FFO-L3만 실패. 출력: `fsk-unit.txt` |
 | 관련 시험(Playwright) | 독립 검증 반영 뒤(21:35) 29/29. folder-drop F-DR 10/10 · champion-folders F-CH 7/7 · pc-proposals F-PCP 5/5(첫 실행은 이 작업 트리에 `desktop/node_modules`가 없어 실패 → 다른 작업 트리의 해당 디렉터리를 링크한 뒤 통과) · template-folders F-TF 7/7. 출력: `fsk-regress.txt` |
@@ -80,6 +80,7 @@
 - `fsk-10-band-company-ok-1280.png` · `fsk-10-sheet-company-ok-1280.png` — 「회사에 공유」를 켜면 한 번 더 확인(띠 · 미리 보기), 확인 전에는 등록 단추 비활성화
 - `fsk-11-card-handed-1280.png` · `fsk-11-card-new-person-1280.png` — 기존 카드의 「다른 사람에게 넘겼어요」 표시, 새로 올린 사람의 카드(두 스킬)
 - `fsk-12-candidate-in-skill-1280.png` · `fsk-12-candidate-variation-1280.png` — 원래 폴더의 SKILL.md를 수정하자 스킬의 변형 목록에 「원본 폴더 「…」의 새 내용」(반영 요청됨) 표시, 열면 추가한 한 줄 확인
+- `fsk-13-band-low-screen-1280x720.png` — 1280×720에서 스킬이 셋인 띠: 띠 내부를 스크롤하면 한 번 더 확인하는 항목과 「3개 등록」이 보임
 
 ## 실제로 사용한 항목
 
@@ -111,17 +112,20 @@
 
 ## 영상
 
-- 아래 두 편은 독립 검증 **전**의 화면이다. 「회사에 공유」의 두 번째 확인 · 카드 넘김 · 개선 후보는 영상에 없고, 화면 시험 사진(`fsk-10~12-*.png`)에만 있다. 계획 승인 뒤 다시 촬영한다.
+- 데모(새 버전 12-10, 대역 — 채팅 앞단의 모델과 에이전트 서비스(deepagents)는 시험용 대역이다. 대역 에이전트는 서버가 설치한 스킬 파일을 실제로 읽고 그 절차대로 답한다. 「다른 스킬을 부르는지」는 회사 게이트웨이의 실제 모델이 판단했다. Lite 서버 · 화면 · 개발 DB · 폴더 · 스킬 폴더 · 변형(git)은 실제): https://youtu.be/DDNwe6OMd-I (1:50, 일부 공개). 가나정밀 윤가람이 공유 폴더 「가나정밀 영업 자료」에 내 PC의 「영업 키트」(skills/견적서-쓰기 · 단가표-찾기 · 회의록-정리)를 그대로 끌어다 놓는다. 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 띠에서 견적서-쓰기가 부르는 스킬(단가표-찾기는 같은 폴더에 있음 · 견적-PDF는 없음 — 가져오는 방법 셋)을 확인하고, 회의록-정리는 나중에 등록하도록 체크를 해제한다. 「회사에 공유」를 켜면 「회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요」가 나오고, 체크하기 전에는 「2개 등록」이 비활성화되어 있다. 확인하고 등록하면 둘 다 「등록 · 회사에 공유함」으로 표시된다. 채팅에서 그 스킬로 견적서를 만든다. 같은 폴더의 편집자 정하윤이 skills/주간-보고 를 올리자 윤가람의 카드는 「다른 사람에게 넘겼어요 — 이 폴더에 새로 올린 정하윤 님에게 물었어요」라는 표시와 함께 닫히고, 정하윤의 창에는 카드 하나에 회의록-정리 · 주간-보고가 보인다. 정하윤이 원본 폴더의 견적서-쓰기 SKILL.md에 「6. 납기는 견적일로부터 14일로 적어요.」를 추가하자 윤가람에게 「[스킬] 반영 요청 — 견적서-쓰기」 알림이 오고, 「검토하기」를 누르면 변형 「원본 폴더 「가나정밀 영업 자료」의 새 내용」(반영 대기 · 반영 요청됨)과 추가한 한 줄이 보인다. 마지막으로 설정 › 스킬 › ＋ 스킬 추가 메뉴.
+- 구현 설명(새 버전 12-10): https://youtu.be/6UwS4V7kgg8 (2:51, 일부 공개). 문제 → 구성도(skillOffer · skillDeps, 그대로 사용한 검사 · 저장 · 공유) → 판단 순서 → 사용자 결정 세 가지 · 선택하지 않은 안을 정리한 표(회사 공유 한 번 더 확인 · 카드 넘김 · 개선 후보 · 폴더 행 잠금 · 호출 상한 · 같은 이름) → 실제 화면(띠 · 한 번 더 확인 · 넘김 카드 · 새로 올린 사람의 카드 · 개선 후보 변형 · 같은 이름 → 변형 · 높이가 낮은 화면의 띠) → 시험 · 평가 → 확인하지 않은 것 → 맺음.
+- 원본 폴더: `pgpt-pro/demo/product/folder-skill-demo-ko/` · `pgpt-pro/demo/explain/`(slug `folder-skill-ko`) · `pgpt-pro/demo/product/folder-skill-explain-ko/` — 업로드한 뒤 삭제한다(아래).
+- 스펙 증거: `openspec/specs/folder-skills/e2e/results/folder-skill-demo-ko-frame-01~09.webp`(01 미리 보기 「스킬 3개」, 02 띠 · 부르는 스킬, 03 견적-PDF 없음 · 회의록-정리 체크 해제, 04 회사에 공유 → 한 번 더 확인 → 등록, 05 채팅에서 스킬에 따라 만든 견적서, 06 윤가람의 카드 「다른 사람에게 넘겼어요」, 07 정하윤의 카드 하나 · 두 스킬, 08 개선 후보 변형과 추가한 한 줄, 09 설정 › 스킬 ＋ 스킬 추가 메뉴), 화면 시험 사진 `fsk-*.png`.
+- 데모 기록(rec/run.json): Lite `139d94f6` + 이 작업 트리의 띠 높이 수정(`FolderDetail.vue`, 녹화 중 발견 — 아래) · 포트 9221(BFF) · 5621(빌드본 vite preview) · 대역 9226 · 실제 모델 판정 6번(0.7~1.6초 — 견적서-쓰기: 단가표-찾기 · 견적-PDF, 나머지: 없음) · 대역 실행 시 읽은 내용: 견적서-쓰기 설치본(견적 번호 규칙 · 단가 1,200,000) · 등록 전 「2개 등록」 비활성화 확인 · 페이지 오류 0 · 삭제 후 남은 행 0(사용자 · auth · 폴더 · 스킬 · 설치본).
+- 녹화 중 발견한 결함(수정): 1280×720 화면에서 스킬이 셋인 띠의 「회사에 공유」를 한 번 더 확인하는 항목과 「등록」이 화면 밖으로 밀려 누를 수 없었다(띠 높이에 제한이 없고 폴더 화면은 스크롤되지 않음). 띠 높이를 화면 높이에 맞춰 제한하고 띠 내부를 스크롤할 수 있게 했다 — F-FSK-13(`fsk-13-band-low-screen-1280x720.png`).
 
-- 데모(대역 — 채팅 앞단의 모델과 에이전트 서비스(deepagents)는 시험용 대역이다. 대역 에이전트는 서버가 설치한 스킬 파일을 실제로 읽고 그 절차대로 답한다. 「다른 스킬을 부르는지」는 회사 게이트웨이의 실제 모델이 판단했다. Lite 서버 · 화면 · 개발 DB · 폴더 · 스킬 폴더(git)는 실제): https://youtu.be/_bXoFOniQro (1:24, 일부 공개). 가나정밀 윤가람이 공유 폴더 「가나정밀 영업 자료」에 내 PC의 「영업 키트」 폴더(skills/견적서-쓰기 · skills/단가표-찾기)를 그냥 끌어다 놓는다. 미리 보기가 「스킬 2개 — 올린 뒤 물어볼게요」라고 알린다. 올리면 띠 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」가 뜨고, 견적서-쓰기가 부르는 스킬이 단가표-찾기(같은 폴더 — 함께 등록) · 견적-PDF(없음 — 가져오는 길 셋)로 표시된다. 「회사에 공유」 → 등록하면 둘 다 「등록 · 회사에 공유함」이 된다. 채팅 「견적서-쓰기 스킬로 가나정밀 시제품 가공 2건 견적서 만들어줘」에는 스킬의 견적 번호 규칙 · 단가표 단가대로 답한다. 설정 › 스킬에는 「필요한 스킬 1개 없음」과 「＋ 스킬 추가」 메뉴(폴더 고르기 · ZIP 고르기 · 채팅으로 만들기)가 보인다.
-- 구현 설명: https://youtu.be/AGYmS6ZIBYg (1:53, 일부 공개). 문제(사용자 말 · 고치기 전 화면을 그림으로 재구성) → 구성도(새로 만든 skillOffer · skillDeps, 그대로 쓴 검사 · saveDraftPrivate · share) → 판단 순서(처음 보는 SKILL.md → 이름 · 머리말 → 띠 · 카드 → 등록, 부르는 스킬 — 모델 · here/have/missing/확인 못 함, 같은 이름 · 실행) → 새로 정한 것 · 고르지 않은 안 표 → 실제 화면(고치기 전 · 띠 · 부르는 스킬 · 같은 이름 → 변형 · 휴대폰 ZIP · 채팅 실행) → 시험 · 평가 → 확인하지 않은 것 → 맺음.
-- 원본 폴더: `pgpt-pro/demo/product/folder-skill-demo-ko/` · `pgpt-pro/demo/explain/`(slug `folder-skill-ko`) · `pgpt-pro/demo/product/folder-skill-explain-ko/` — 올린 뒤 지웠다(아래).
-- 스펙 증거: `openspec/specs/folder-skills/e2e/results/folder-skill-demo-ko-frame-01~06.webp`(01 미리 보기 「스킬 2개」, 02 띠, 03 부르는 스킬 — 같은 폴더 · 없음 + 길 셋, 04 「등록 · 회사에 공유함」, 05 채팅에서 스킬대로 만든 견적서, 06 설정 › 스킬 「필요한 스킬 1개 없음」 · ＋ 스킬 추가 메뉴), 화면 시험 사진 `fsk-*.png`.
-- 데모 기록(rec/run.json): Lite `a1641768` + 이 작업 트리의 영어 사전 변경 · 포트 9221(BFF) · 5621(빌드본 vite preview) · 대역 9226 · 실제 모델 판정 2번(1.7초 — 단가표-찾기 · 견적-PDF, 0.9초 — 없음) · 대역 실행이 읽은 것: 견적서-쓰기 설치본(견적 번호 규칙 · 단가 1,200,000) · 페이지 오류 0 · 지운 뒤 남은 행 0(사용자 · auth · 폴더 · 스킬 · 설치본).
-- 제작 파일: 두 편 모두 업로드하고 링크(oEmbed 200)를 확인한 뒤 지웠다(video-brief 8번 — 드라이브로 옮기지 않음). `pgpt-pro/demo/product/folder-skill-demo-ko/` · `pgpt-pro/demo/product/folder-skill-explain-ko/` · `pgpt-pro/demo/explain/`의 `narration/folder-skill-ko/` · `preview/folder-skill-ko/` · `out/00-folder-skill-ko.*` · `diagrams/folder-skill-ko-*.html` · `extra/folder-skill-ko-*.png` · `scripts/folder-skill-ko.json`, 녹화 · 렌더용 빌드와 사본(scratchpad `fsk-video` · `fsk-build` · `mmd` · `fsk-ex-frames`). 고치기 전 코드의 작업 트리는 시험 뒤 `git worktree remove`로 지웠다. git이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
-- 제작 파일 삭제 · 2026-12-09 20:27 · 12곳 · 107MB
+### 이전 버전 — 구버전(12-09, 독립 검증 전: 한 번 더 확인 · 카드 넘김 · 개선 후보 없음)
 
-
+- 구버전 데모(대역 — 채팅 앞단의 모델과 에이전트 서비스(deepagents)는 시험용 대역이다. 대역 에이전트는 서버가 설치한 스킬 파일을 실제로 읽고 그 절차대로 답한다. 「다른 스킬을 부르는지」는 회사 게이트웨이의 실제 모델이 판단했다. Lite 서버 · 화면 · 개발 DB · 폴더 · 스킬 폴더(git)는 실제): https://youtu.be/_bXoFOniQro (1:24, 일부 공개). 가나정밀 윤가람이 공유 폴더 「가나정밀 영업 자료」에 내 PC의 「영업 키트」 폴더(skills/견적서-쓰기 · skills/단가표-찾기)를 그대로 끌어다 놓는다. 미리 보기에 「스킬 2개 — 올린 뒤 물어볼게요」라는 안내가 나온다. 올리면 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 띠가 뜨고, 견적서-쓰기가 부르는 스킬이 단가표-찾기(같은 폴더 — 함께 등록) · 견적-PDF(없음 — 가져오는 방법 셋)로 표시된다. 「회사에 공유」 → 등록하면 둘 다 「등록 · 회사에 공유함」으로 표시된다. 채팅 「견적서-쓰기 스킬로 가나정밀 시제품 가공 2건 견적서 만들어줘」에는 스킬의 견적 번호 규칙과 단가표의 단가에 따라 답한다. 설정 › 스킬에는 「필요한 스킬 1개 없음」과 「＋ 스킬 추가」 메뉴(폴더 고르기 · ZIP 고르기 · 채팅으로 만들기)가 보인다.
+- 구버전 구현 설명: https://youtu.be/AGYmS6ZIBYg (1:53, 일부 공개). 문제(사용자 말 · 수정 전 화면을 그림으로 재구성) → 구성도(새로 만든 skillOffer · skillDeps, 그대로 사용한 검사 · saveDraftPrivate · share) → 판단 순서(처음 보는 SKILL.md → 이름 · 머리말 → 띠 · 카드 → 등록, 부르는 스킬 — 모델 · here/have/missing/확인 못 함, 같은 이름 · 실행) → 새로 정한 것 · 선택하지 않은 안을 정리한 표 → 실제 화면(수정 전 · 띠 · 부르는 스킬 · 같은 이름 → 변형 · 휴대폰 ZIP · 채팅 실행) → 시험 · 평가 → 확인하지 않은 것 → 맺음.
+- 구버전 데모 기록(rec/run.json): Lite `a1641768` + 이 작업 트리의 영어 사전 변경 · 포트 9221(BFF) · 5621(빌드본 vite preview) · 대역 9226 · 실제 모델 판정 2번(1.7초 — 단가표-찾기 · 견적-PDF, 0.9초 — 없음) · 대역 실행 시 읽은 내용: 견적서-쓰기 설치본(견적 번호 규칙 · 단가 1,200,000) · 페이지 오류 0 · 삭제 후 남은 행 0(사용자 · auth · 폴더 · 스킬 · 설치본).
+- 구버전 제작 파일: 두 편 모두 업로드하고 링크(oEmbed 200)를 확인한 뒤 삭제했다(video-brief 8번 — 드라이브로 옮기지 않음). `pgpt-pro/demo/product/folder-skill-demo-ko/` · `pgpt-pro/demo/product/folder-skill-explain-ko/` · `pgpt-pro/demo/explain/`의 `narration/folder-skill-ko/` · `preview/folder-skill-ko/` · `out/00-folder-skill-ko.*` · `diagrams/folder-skill-ko-*.html` · `extra/folder-skill-ko-*.png` · `scripts/folder-skill-ko.json`, 녹화 · 렌더용 빌드와 사본(scratchpad `fsk-video` · `fsk-build` · `mmd` · `fsk-ex-frames`). 수정 전 코드의 작업 트리는 시험 후 `git worktree remove`로 삭제했다. git이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
+- 구버전 제작 파일 삭제 · 2026-12-09 20:27 · 12곳 · 107MB
 
 ## 피드백
 
@@ -140,3 +144,4 @@
 - 2026-12-10T00:05:22+09:00 · design · 아키텍트 · 검토자
 - 검증 · 2026-12-10 00:14 · 단계 A+B · 통과 (verify.md)
 - 검증 · 2026-12-10 00:19 · 단계 A+B · 통과 (verify.md)
+- 검증 · 2026-12-10 00:41 · 단계 A+B · 통과 (verify.md)

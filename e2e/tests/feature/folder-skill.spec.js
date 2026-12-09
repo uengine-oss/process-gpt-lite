@@ -20,6 +20,7 @@
 //   F-FSK-10 「회사에 공유」는 한 번 더 확인해야 등록됨(띠 · 미리 보기 모두, 서버도 확인 없는 요청은 409)
 //   F-FSK-11 같은 폴더에 다른 사람이 새 SKILL.md 를 올림 → 처음 사람의 카드는 「다른 사람에게 넘김」, 새로 올린 사람에게 카드 하나
 //   F-FSK-12 등록한 뒤 원래 폴더의 SKILL.md 가 바뀜 → 그 스킬에 「원본 폴더의 새 내용」 후보(변형 + 반영 요청)와 작성자의 알림
+//   F-FSK-13 낮은 화면(1280×720)에서 스킬이 여럿인 띠 — 띠 안에서 스크롤해 「회사에 공유」의 한 번 더 확인과 「등록」에 닿는다
 // 자기 스택(lib/localStack.js: 회사 folder-skill 의 BFF 8988 + Vite 5388 — 쓰이고 있으면 멈춘다; RT_FSK_API_PORT · RT_FSK_WEB_PORT). 가짜 모델과
 // 가짜 deepagents 는 이 파일이 59988 한 곳에 띄운다 — 모델은 「다른 스킬을 부르는지」 판정(정해 둔 답)과 채팅의 앞단을, deepagents 는 스킬 설치
 // (/skills/upload) · 설치 목록과, 채팅 실행에서 그 스킬 문서를 실제로 읽고(내 사본 /workspace/.pro-skills/… 또는 회사 설치본) 그 안의 견적 번호
@@ -740,4 +741,29 @@ test('F-FSK-12 등록한 뒤 원래 폴더의 SKILL.md 가 바뀌면 그 스킬�
   await upload(A, kit.slug, '영업 자료/.claude/skills/견적서-정리/SKILL.md', `${md}6. 결제 조건은 월말 정산이에요.\n`)
   const open2 = await S.q(`select id from pro_folder_variations where folder_id=(select id from pro_folders where tenant_id=$1 and slug=$2) and source->>'candidate'='source' and status in ('open','ready')`, [TENANT, skill.slug])
   expect(open2.map((x) => x.id)).toEqual([v.id])
+})
+
+test('F-FSK-13 낮은 화면 1280×720 — 스킬이 여럿인 띠는 그 안에서 스크롤해 한 번 더 확인 · 「등록」에 닿는다', async ({ browser }) => {
+  test.skip(BEFORE)
+  const f = (await call(A, 'POST', '/folders', { name: '낮은 화면 키트' })).body
+  for (const [d, n] of [['견적', '낮은-견적'], ['단가', '낮은-단가'], ['회의록', '낮은-회의록']]) await upload(A, f.slug, `skills/${d}/SKILL.md`, MD.memo.replace('회의록-정리', n))
+  const p = await open(browser, A, { viewport: { width: 1280, height: 720 }, locale: 'ko-KR' })
+  await p.goto(`/folders/${f.slug}`)
+  const band = p.locator('[data-test="folder-skill-offer"]')
+  await expect(band.locator('[data-test="skill-offer-item"]')).toHaveCount(3, { timeout: 20_000 })
+  // the band stays inside the screen
+  const box = await band.boundingBox()
+  expect(box.y + box.height).toBeLessThanOrEqual(720)
+  await band.locator('[data-test="skill-offer-share"] input').check()
+  const ok = band.locator('[data-test="skill-offer-company-ok"]')
+  await ok.scrollIntoViewIfNeeded()
+  await expect(ok).toBeInViewport()
+  await ok.locator('input').click()
+  const go = band.locator('[data-test="skill-offer-register"]')
+  await go.scrollIntoViewIfNeeded()
+  await expect(go).toBeInViewport()
+  await expect(go).toBeEnabled()
+  await shot(p, 'fsk-13-band-low-screen-1280x720')
+  expect(p.errors).toEqual([])
+  await p.context().close()
 })

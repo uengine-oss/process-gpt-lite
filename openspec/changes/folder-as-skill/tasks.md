@@ -30,7 +30,7 @@
 
 - [x] 4.1 단위 `server/test/folderSkill.test.js` FSK-U-01~08 8/8
 - [x] 4.2 통합 `server/test/folderSkill.integration.test.js` FSK-I-01~14 13/13(개발 DB · git · 대역 deepagents, FSK-I-04 · 05는 하나의 시험으로 진행)
-- [x] 4.3 Playwright `e2e/tests/feature/folder-skill.spec.js` F-FSK-01~12 12/12 · F-FSK-00(수정 전) 1/1
+- [x] 4.3 Playwright `e2e/tests/feature/folder-skill.spec.js` F-FSK-01~13 13/13 · F-FSK-00(수정 전) 1/1
 - [x] 4.4 관련 시험: 서버 145/146(FFO-L3은 `cfb` 개발 의존성 누락 — 이번 변경과 무관) · folder-drop 10/10 · champion-folders 7/7 · pc-proposals 5/5 · template-folders 7/7 · `npx vite build`
 - [x] 4.5 판단 평가 `server/eval/skillDeps`(16가지 × 3, 실제 모델) 44/48
 - [x] 4.6 화면 사진을 직접 열어 확인했다(PC 1280 · 휴대폰 390 · 밤 테마)
@@ -82,4 +82,5 @@
 - [x] 9.5 (A1-3) proposal의 「폴더를 열 때 한 번 묻기」를 후속 작업 7.1로 확정
 - [x] 9.6 (A3-1 · B2-3) 모델 호출 상한의 서버별 집계와 후보 알림이 두 번 갈 가능성을 design Risks · record에 기록
 - [x] 9.7 (다시 검증 ⚠️ A1-2 · A1-3 · A2-2 · B3-3 · B4-2) 폴더를 만든 사람도 편집자일 때만 카드를 보내고, 해당하는 사람이 아무도 없으면 띠만 표시 · `SKILL.md` 판단 문구를 design과 맞춤 · 후보를 만들지 못하면 알리지 않음(위임 판단) · 스펙의 파일 이름 · 「origin/main」 문구 · tasks 시험 수
-- [ ] 9.8 영상 두 편 새로 찍기(두 번 확인 · 넘겨주기 · 자동 개선 후보), 이전 버전 표시
+- [x] 9.8 영상 두 편 새로 촬영(두 번 확인 · 넘겨주기 · 자동 개선 후보), 이전 버전 표시 — 데모 DDNwe6OMd-I · 구현 설명 6UwS4V7kgg8
+- [x] 9.9 (녹화 중 발견) 1280×720에서 스킬이 여러 개인 띠의 「등록」이 화면 밖으로 밀림 → 띠 높이 제한 · 띠 내부 스크롤 — F-FSK-13

@@ -1001,7 +1001,9 @@ section.pane { position: relative; }
 .slot.dangling .by.meta, .slot.trashed .by.meta { color: #b06a0c; }
 /* the folder's 「⋯」 menu: 폴더 지우기 that can't go now says why, muted */
 .more-pop { width: 240px; }
-.banner.offerbar { display: block; padding: 14px 16px; box-shadow: inset 0 0 0 1px rgba(42 120 214 / .35); }
+.banner.offerbar { display: block; padding: 14px 16px; box-shadow: inset 0 0 0 1px rgba(42 120 214 / .35);
+  /* a band of several skills on a low screen (1280×720): it scrolls inside, so 「등록」 · the one more check stay reachable (F-FSK-13) */
+  flex: none; max-height: calc(100dvh - 200px); overflow-y: auto; overscroll-behavior: contain; }
 .mi.off { opacity: .6; }
 .morebtn { padding: 0 12px; }
 .morebtn .mtx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

@@ -4589,7 +4589,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pile-lower -- env RT_WORKERS=1 npx
 ```bash
 cd server && node --test test/folderSkill.test.js                                                     # FSK-U-01~08 (찾기 · 서버=화면 · 판단 결과 · 확인 못 함 · 모델 입력 · ZIP · 호출 상한 · 같은 규칙 한 곳)
 cd server && node --test --test-concurrency=1 test/folderSkill.integration.test.js                    # FSK-I-01~13 (개발 DB · git · 대역 deepagents)
-cd e2e && ~/.claude/tools/lite/reclock.sh run folder-skill -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-skill.spec.js   # F-FSK-01~12 (8988 · 5388 · 대역 59988)
+cd e2e && ~/.claude/tools/lite/reclock.sh run folder-skill -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-skill.spec.js   # F-FSK-01~13 (8988 · 5388 · 대역 59988)
 # 고치기 전 코드: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 FSK_BEFORE=1 — F-FSK-00 · 사진 fsk-00-before-*
 cd server && FSK_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillDeps/measure.mjs --n 3     # 「다른 스킬을 부르는지」 실제 모델 평가(16가지 × 3)
 ```
@@ -4617,9 +4617,13 @@ cd server && FSK_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillDeps/measure.m
 | 각각 다른 연결의 동시 요청(사전 선택 12 · 두 사람의 알림) → 유실 없음 · 열린 카드 하나 | 검증 B2-1 | FSK-I-13 | 통합 | ✅ |
 | 호출하는 스킬 판단의 호출 상한(한 사람 1분 20번 · 한 회사 200번) → 초과 시 모델을 호출하지 않고 「확인 못 함」 처리 | 검증 A3-1 | FSK-U-07 | 단위 | ✅ |
 | 스킬 이름 · 이름 대조 · SKILL.md 판단은 한 곳에 통합(내 PC 에이전트와 같은 함수) | 검증 B1-2 | FSK-U-08 | 단위 | ✅ |
+| 보기 권한만 있으면 묻지 않음(ask:false) · 카드를 받을 편집자가 없으면 카드 없이 띠만 표시 · 띠의 「같은 이름」에는 내가 볼 수 있는 이름만 표시 · 카드 닫기도 잠금 안에서 처리 | 승인 뒤 검증 B4-2 · A1-2 · A3-2 · B2-2 | F-FSK-04 · FSK-I-07 · 13 · 14 | feature · 통합 | ✅ |
+| 높이가 낮은 화면 1280×720 — 스킬이 여러 개인 띠 내부를 스크롤해 한 번 더 확인하는 항목 · 「등록」에 접근 가능(녹화 중 발견) | 데모 녹화 12-10 | F-FSK-13 | feature | ✅ |
 | 서버와 화면의 스킬 판단 일치(이름 · front matter 형식 · 문제 · 스크립트 · 실행 설정) | 설계 결정 6 | FSK-U-01 · 02 | 단위 | ✅ |
 | 실제 모델의 판단 품질(부름 · 안 부름 · 이름만 비슷함 · 영어 · 한국어 혼용) | 브리프 | `eval/skillDeps` | 평가 | ✅ 44/48 |
 | 실제 deepagents · 실제 휴대폰의 ZIP 고르기 창 | — | — | — | ✗ |
+
+12-10 승인 뒤: 단위 8/8 · 통합 FSK-I-01~14 13/13 · F-FSK-01~13 13/13 · 이웃 서버 164/165(같은 FFO-L3) · 이웃 Playwright 36/36(zip-folder 포함).
 
 12-09 21:3x 독립 검증 반영 뒤: 단위 FSK-U-01~08 8/8 · 통합 FSK-I-01~13 12/12 · F-FSK-01~12 12/12(1.2분) · 관련 서버 시험 145/146(같은 FFO-L3) · 관련 Playwright 시험 29/29.
 
