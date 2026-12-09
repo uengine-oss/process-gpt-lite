@@ -1,0 +1,21 @@
+
+Running 14 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+  -   1 [feature] › tests/feature/folder-skill.spec.js:268:1 › F-FSK-00 고치기 전 — 「설정 › 스킬」에 추가 단추가 없다
+  ✓   2 [feature] › tests/feature/folder-skill.spec.js:279:1 › F-FSK-01 PC — 스킬 폴더를 끌어다 놓으면 「스킬로 등록」이 켜져 있고, 등록하면 내 스킬 · 채팅에서 쓰임 (6.6s)
+  ✓   3 [feature] › tests/feature/folder-skill.spec.js:329:1 › F-FSK-02 일반 폴더로 올림 → 「스킬이 포함된 폴더입니다」 띠 · 카드 → 둘 골라 등록 (9.4s)
+  ✓   4 [feature] › tests/feature/folder-skill.spec.js:394:1 › F-FSK-03 부르는 스킬 — 같은 폴더면 함께 체크 · 회사에 있으면 「이미 있음」 · 없으면 가져오는 길 셋 (15.3s)
+  ✓   5 [feature] › tests/feature/folder-skill.spec.js:476:1 › F-FSK-04 「이 폴더는 묻지 않기」 · 새로 올린 SKILL.md 는 다시 묻기 (4.1s)
+  ✓   6 [feature] › tests/feature/folder-skill.spec.js:516:1 › F-FSK-05 같은 이름 — 덮어쓰지 않음: 다른 이름 · 작성자의 「새 내용으로 바꾸기」(변형) · 남은 403 (5.3s)
+  ✓   7 [feature] › tests/feature/folder-skill.spec.js:559:1 › F-FSK-06 휴대폰 390 — 「＋ 스킬 추가 › ZIP 고르기」로 이 화면에서 풀어 등록 (3.5s)
+  ✓   8 [feature] › tests/feature/folder-skill.spec.js:590:1 › F-FSK-07 SKILL.md 가 없으면 — 「SKILL.md 가 있어야 스킬이 돼요 — 채팅으로 만들기」 (2.8s)
+  ✓   9 [feature] › tests/feature/folder-skill.spec.js:613:1 › F-FSK-08 밤 화면 — 미리 보기 · 띠 · 카드 · 스킬 목록 (9.4s)
+  ✓  10 [feature] › tests/feature/folder-skill.spec.js:644:1 › F-FSK-09 회사에 공유한 스킬은 다른 사람의 실행에서 쓰임 (2.6s)
+  ✓  11 [feature] › tests/feature/folder-skill.spec.js:663:1 › F-FSK-10 「회사에 공유」는 한 번 더 확인 — 서버도 확인 없는 요청은 409 (847ms)
+  ✓  12 [feature] › tests/feature/folder-skill.spec.js:686:1 › F-FSK-11 다른 사람이 새로 올리면 처음 카드는 「다른 사람에게 넘김」, 새로 올린 사람에게 카드 하나 (3.9s)
+  ✓  13 [feature] › tests/feature/folder-skill.spec.js:715:1 › F-FSK-12 등록한 뒤 원래 폴더의 SKILL.md 가 바뀌면 그 스킬에 개선 후보 (3.9s)
+  ✓  14 [feature] › tests/feature/folder-skill.spec.js:746:1 › F-FSK-13 낮은 화면 1280×720 — 스킬이 여럿인 띠는 그 안에서 스크롤해 한 번 더 확인 · 「등록」에 닿는다 (2.3s)
+
+  1 skipped
+  13 passed (1.2m)
