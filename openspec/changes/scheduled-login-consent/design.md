@@ -4,7 +4,7 @@
 - 결정 기록: 사용자 결정 2026-12-09 「예약마다 동의(추천)」(proposal 「요청」), 사용자 결정 2026-12-09 「묻기 가드레일에서는 동의가 그 답 — 카드에 정책 · 원장 한 줄」(검증 물을 것 1의 (다)), 오케스트레이터 위임 판단 2026-12-09(검증 B3-3 — 모델이 고른 지금 실행만). 그 밖은 위임 판단(proposal 「확인할 것 · 위임 판단」, 아래 결정마다)
 - 스펙: `openspec/specs/scheduled-login-consent`(새 능력), `agent-browser` 「사람이 있을 때만 그 사람의 작업으로 실행한다」 · 「에이전트가 시작한 작업은 결제 · 보내기 · 게시 · 되돌릴 수 없는 일만 사람의 승인 카드를 거친다」, `browser-handoff` 「PC 마다 동의한 작업만 그 PC 로 간다」 · 「보관함의 로그인으로 로그인 벽을 넘는다」, `scheduled-task-run-and-telegram` 「이미 있는 예약 작업을 지금 한 번 실행한다」, `guardrails` 「브라우저 에이전트의 가드레일은 정책 엔진의 항목이다」
 - 설계 노트: 이 문서
-- PR: uengine-oss/process-gpt-lite#(초안 PR 번호는 열 때 적는다)
+- PR: uengine-oss/process-gpt-lite#257
 - 작업 보드: change `scheduled-login-consent`
 
 ## Context

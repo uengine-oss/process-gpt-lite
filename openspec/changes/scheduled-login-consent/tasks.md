@@ -41,6 +41,6 @@
 - [x] 5.2 통합 SLC-I-01~03(`server/test/scheduleLogins.browser.e2e.mjs`): 개발 DB · 실제 Chromium · 대역 「노트 서비스」(로그인 필요)에서 예약 → 동의 → 예약 실행이 보관함 로그인으로 들어가고, 삭제는 승인을 기다린다
 - [x] 5.3 Playwright F-SLC-01~06(가나정밀 윤가람 · 대역 노트 서비스, 390 · 1280 · 밤 · 영어 화면), 이웃 시험(agent-browser · browser-intent · vault-wall · guardrails · 예약/루틴 · agenda)
 - [x] 5.4 `.env.example` · `install/README.md` 표 · `install/docker-compose.yml`
-- [ ] 5.5 design.md 를 구현에 맞추고 「결과」, record.md, CHANGELOG 한 줄, `e2e/README.md` §162, `openspec validate --strict`, 다시 `spec-check.sh`
-- [ ] 5.6 설명 · 데모 영상(대역 사이트임을 밝힘), 데모 계정 행 정리
-- [ ] 5.7 후속 후보: 낱말 규칙 `wantsRunNow` 지름길을 걷어 내고 라우터 판단으로 맞추기(2026-11-21 회귀 시험 · 라우터 평가와 함께)
+- [x] 5.5 design.md 를 구현에 맞추고 「결과」, record.md, CHANGELOG 한 줄, `e2e/README.md` §162, `openspec validate --strict`, 다시 `spec-check.sh`
+- [x] 5.6 설명 · 데모 영상(대역 사이트임을 밝힘), 데모 계정 행 정리
+- 후속 후보(이 변경 밖 — 체크하지 않음): 낱말 규칙 `wantsRunNow` 지름길을 걷어 내고 라우터 판단으로 맞추기(2026-11-21 회귀 시험 · 라우터 평가와 함께)

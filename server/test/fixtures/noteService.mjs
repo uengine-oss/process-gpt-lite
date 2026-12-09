@@ -54,7 +54,8 @@ document.addEventListener('click', async (e) => {
 const CODE = (err = '') => page(NS_TITLES.code, `<h1>인증 코드</h1><p>메일로 보낸 6자리 코드를 넣어 주세요.</p>${err ? `<p class="err">${err}</p>` : ''}
 <form method="post" action="/code"><label>인증 코드<input name="code" autocomplete="one-time-code" aria-label="인증 코드"></label><button type="submit">확인</button></form>`)
 
-export async function startNoteService({ notes = null, now = null, password = NS.password, after = 'ok', code = '583201' } = {}) {
+// zoom: the pages drawn larger (a demo's live view, small on the task card — the tests keep 1)
+export async function startNoteService({ notes = null, now = null, password = NS.password, after = 'ok', code = '583201', zoom = 1 } = {}) {
   const clock = () => now ?? Date.now()
   const state = { notes: notes || defaultNotes(clock()), deleted: [], downloads: [], logins: [], password, sessions: new Set(), after, code, pending: new Set() }
   const signedIn = (req) => /(?:^|;\s*)ns=([a-z0-9]+)/.exec(req.headers.cookie || '')?.[1]
@@ -62,7 +63,7 @@ export async function startNoteService({ notes = null, now = null, password = NS
     const u = new URL(req.url, 'http://x')
     const sid = signedIn(req)
     const ok = sid && state.sessions.has(sid)
-    const html = (code, body, headers = {}) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', ...headers }); res.end(body) }
+    const html = (code, body, headers = {}) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', ...headers }); res.end(zoom !== 1 ? String(body).replace('<style>', `<style>html{zoom:${zoom}}`) : body) }
     if (req.method === 'POST' && u.pathname === '/login') {
       let raw = ''
       req.on('data', (c) => { raw += c })
