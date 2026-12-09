@@ -113,6 +113,29 @@ export function storageDownloadUrl(url, name) {
   } catch { return url }
 }
 
+// The address a sound or a video plays from, saved under its card's name by the browser's own player (its ⋮ › 다운로드 — 2026-12-09 phone
+// recording: an audio overview a browser task brought back downloaded as its storage key, a UUID): storage answers it with
+// Content-Disposition naming the file (?download=<name>), which the player's download follows — playing in place does not read that header.
+// Any other address is kept as it is (this server's routes name the file themselves — lib/fileNames.js contentDisposition).
+export function mediaAddress(url, name = '', type = '') {
+  const s = String(url || '')
+  if (!s || !isStorage(s) || !String(name || '').trim()) return s
+  try { if (new URL(s).searchParams.has('download')) return s } catch { return s }
+  return storageDownloadUrl(s, downloadName(name, s, type))
+}
+
+// A file card's name in two parts, so a long one cut on a narrow screen still shows the 「 (2)」 that tells two files of one name apart, with
+// its extension (2026-12-09, change browser-download-names: on a phone 「… 슬라이드 자…」 read the same for both). By the name's form only:
+// → [head, tail], tail '' when the name has no 「 (n)」 before its extension (the card's badge says the kind)
+export function nameParts(name) {
+  const s = String(name || '')
+  const e = nameExt(s)
+  const stem = e ? s.slice(0, s.length - e.length - 1) : s
+  const n = / \(\d{1,3}\)$/.exec(stem)
+  const cut = n ? stem.length - n[0].length : 0
+  return cut > 0 ? [s.slice(0, cut), s.slice(cut)] : [s, '']
+}
+
 // How a press saves the file at url, from a page at origin:
 //   {how: 'fetch', url, credentials, same, fallback} — fetched by the page (blob → <a download>); fallback: what opens in a new tab instead
 //   {how: 'none'} — nothing to save from (no address, another scheme)

@@ -556,9 +556,9 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
-| feature | `tests/feature/*.spec.js` (147개) | 1051 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — GitHub 가져오기 한도 F-FIS-01~03의 4개 포함. 이전 1047: 2026-12-09 F-PPF · F-LLT 병합 뒤)
+| feature | `tests/feature/*.spec.js` (148개) | 1056 (2026-12-09 브라우저 작업이 받은 파일 이름 F-BDN-01~05의 5개를 더함. 그 앞 1051은 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — GitHub 가져오기 한도 F-FIS-01~03의 4개 포함. 이전 1047: 2026-12-09 F-PPF · F-LLT 병합 뒤)
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
-| 합계 | | 1158 (2026-12-09 재집계: smoke 74 · feature 1051 · agent 33 — F-FIS-01~03 포함. 이전 1154: 2026-12-09 F-PPF · F-LLT 병합 뒤)
+| 합계 | | 1163 (2026-12-09 F-BDN-01~05의 5개를 더함: smoke 74 · feature 1056 · agent 33. 그 앞 1158은 2026-12-09 재집계: smoke 74 · feature 1051 · agent 33 — F-FIS-01~03 포함. 이전 1154: 2026-12-09 F-PPF · F-LLT 병합 뒤)
 | feature | `tests/feature/*.spec.js` (120개) | 865 (2026-12-04 등고선 같은 색 띠 F-PO-38의 1개를 더함. 그 앞 864는 2026-12-03 `npx playwright test --list`로 다시 집계. 사람이 시킨 일에 포함된 동작은 승인 생략 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서 F-AB-13 · 14 · 15 PC · 휴대폰, 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 F-RA-01 · 02, 배포 재시작으로 끊긴 브라우저 작업의 「끊김 · 다시 하기」 F-BK-01…04, 메일 첨부 읽기 · 받기와 옛 Word(.doc) F-GA-01…03, 채팅에 붙인 녹음의 받아쓰기 — LiteLLM 모델 도구 서버 F-TA-01 · 02, 가로로 돌린 휴대폰의 BPMN 설정 F-PO-37 · 회전 · 화면 키보드 · 마우스로 쓰는 높이가 낮은 창 F-PO-37b, 오늘의 배경 단색 F-BG-12…15, 포털 앱 창 안의 Lite — Lite 앱 별도 설치 안내 F-IN-11…16, 기다림 판정 시 여러 칸으로 된 페이지 끝의 진행 표시 확인 F-AB-12 PC · 휴대폰, 프로젝트 계획의 도구 · 읽기만 하던 작업을 「다시해봐」로 이어 가기 F-AB-10 · 11 PC · 휴대폰, 같은 서비스의 범위 — 스킬의 두 호스트 F-AB-09 PC · 휴대폰, 사이트 읽기 결과가 오지 않을 때 앞단 모델 · 시작 전 카드 F-AB-08 PC 승인 · 휴대폰 취소, 메일 칩만 넣어도 첨부가 파일로 표시됨 F-MA-11, 서버 브라우저 선택 F-BW-01…05, 브라우저 에이전트 가드레일 F-GR-01…04, 산출물 더미의 계획 · 공유 메뉴 F-SPL-01…07의 10개, 브라우저 작업 카드의 「PC 화면을 받지 못하고 있어요」 F-LB-05, 방 규칙이 있는 방에 링크만 입력 F-AB-07 PC · 휴대폰, 「이 영상」 서버 시험 F-UT-09, 실행 카드 「전체 화면」 · 오래된 PC 앱 안내 F-CA-14 · 15, 채팅의 프로세스 시작 F-CPM-01 · 02, 내 PC CLI 「멈추기」 F-LV-11, 작업 기록 F-RJ-01…07, 정식 프로세스 F-PO-24…36과 검토 반영 F-PO-25b · 26b · 28a · 30b 17개, 내 PC CLI 시작 대기 F-LA-01…05, 「프로세스」 화면 제목 F-NAV-04 포함 · 프로세스 지도 F-PO-01…23, 방 규칙 F-RR-01…04, 후행 습관 F-FU-01…10, 서버 단위 시험 4묶음, 회의 F-MT-01…08, 팀 맥락 공유 F-TC-01…10, 포털에서 넘어온 휴대폰 F-PT-01…03, 대화 속 그림 · 소리 · 영상 F-MP-01…08, … 에이전트가 호출하는 내장 브라우저 F-AB-01…06의 8개 포함) |
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
 | 합계 | | 972 (2026-12-04 F-PO-38의 1개를 더함: smoke 74 · feature 865 · agent 33. 그 앞 971은 2026-12-03에 `npx playwright test --list`로 다시 집계한 값: smoke 74 · feature 864 · agent 33. 같은 날 앞서 집계한 965에 F-AB-13…15(PC · 휴대폰)의 6개가 더해졌다. 그 965는 smoke 74 · feature 858 · agent 33이었고, 그보다 앞서 집계한 963에 F-RA-01 · 02의 2개가 더해졌다. 그 963은 smoke 74 · feature 856 · agent 33이었고, 같은 날 앞서 집계한 959에 F-BK-01…04의 4개가 더해졌다. 그 959는 smoke 74 · feature 852 · agent 33이었고, 그보다 앞서 집계한 956에 F-GA-01…03의 3개가 더해진 값이다. 그 956은 smoke 74 · feature 849 · agent 33이었다. 앞의 표 값 933에 F-TA-01 · 02의 2개를 더하면 935이지만, 목록에는 표에 아직 넣지 않은 시험 21개가 더 있었다. 이전 집계: 2026-11-28에 `npx playwright test --list`로 집계한 846에 2026-11-29 F-AB-06의 2개, F-PO-24…32 · 25b · 26b · 28a · 30b의 13개, F-LA-01…05의 5개, 2026-11-30 F-NAV-04의 1개 · F-PO-33 · 34 · 35의 3개, 2026-12-01 F-CA-13의 1개 · F-RS-05의 2개 · F-RS-06의 1개 · F-PO-36의 1개 · F-RJ-01…07의 7개 · F-LV-11의 1개 · F-CPM-01 · 02의 2개, 2026-12-02 F-CA-14 · 15의 2개 · F-AB-07의 2개 · F-UT-09의 1개 · F-LB-05의 1개 · F-SPL-01…07의 10개 · F-GR-01…04의 4개 · F-BW-01…05의 5개 · F-MA-11의 1개 · F-AB-08의 2개 · F-AB-09의 2개, 2026-12-03 F-AB-10의 2개 · F-AB-11의 2개 · F-AB-12의 2개 · F-IN-11…16의 6개 · F-BG-12…15의 4개 · F-PO-37 · 37b의 2개 · F-TA-01 · 02의 2개를 더한 값 — 데스크톱 단계의 LB-04는 이 표에서 세지 않음) |
@@ -4370,3 +4370,30 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run panel-files -- env RT_WORKERS=1 np
 | 패널 폭을 끌어 바꾸는 손잡이 | proposal 「범위 밖」 | — (써 본 뒤 사용자에게 물음) | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH`로 `word-extractor`): 단위 `panelFolds.test.js` 7/7 · `i18n-dictionary` · `chatArtifacts`와 함께 20/20 · F-PPF-01~09 9/9 · `npx vite build` 통과. 산출물 줄 수는 1440×800 0 → 6, 1440×900 2 → 6, 1728×1117 6 → 10이다. 고치기 전 코드(origin/main 09ad5da1)에서는 F-PPF-01이 `1440x800 … Received: 0`으로 실패한다. 이웃 묶음 F-PM 9/9 · F-PFH 13/13 · F-PMS 10/10 · F-ME 7/7 · F-SPL-01~03 · 05~07 9/9. F-SPL-04 · 08은 이 변경 전부터 실패한다(묶음 단추 aria-label 끝의 「 · 사람」). 처음 실행에서 F-PPF-09는 5줄로 실패했다 — 사람이 펼친 마일스톤이 원칙 카드보다 높아 원칙을 접어도 6줄이 되지 않는 것이 규칙대로의 결과라, 기대값(둘 다 펼쳐 둘 때 4줄보다 많음)과 스펙 시나리오를 고쳤다. 사진과 기록은 `openspec/specs/chat-artifacts/e2e/results/`의 `f-ppf-*.png` · `project-panel-files-room-*.txt` · `project-panel-files-room-rows.json`. 로컬 Supabase가 멈춰 있던 동안 화면 대역 BFF로 먼저 잰 값(`ppf-standin-*.png`)도 같았다. 영상(일부 공개): 데모 https://youtu.be/JSyFOBvIj4E (1:04 — 서버 · 화면 · 개발 DB 는 실제, 모델 · 에이전트는 부르지 않고 방 · 파일은 미리 넣음) · 구현 설명 https://youtu.be/_E6y_vFTUuE (2:54). 데모 장면 `openspec/specs/chat-artifacts/e2e/results/panel-files-demo-ko-frame-01~05.webp`.
+
+### 152. 브라우저 작업이 받은 파일은 그 파일을 말해 주는 이름으로 — 사이트가 「download.pdf」로 넘겨도, 재생기의 「다운로드」도 카드 이름으로 (스펙 `browser-handoff` 「작업이 받은 파일은 그 파일을 말해 주는 이름으로 올린다」, `file-download` 「소리 · 영상 재생기의 「다운로드」도 카드에 보이는 이름으로 받는다」, 변경 `openspec/changes/browser-download-names`(ADR `design.md`))
+
+근거: 2026-12-09 사용자 휴대폰 녹화(37초). 「NotebookLM 슬라이드·팟캐스트 만들기」 작업에서 받은 PDF 카드 이름은 브라우저가 붙인 「download.pdf」였고, 오디오 카드는 페이지 제목 이름이었다. 재생기의 ⋮ › 「다운로드」로 받은 오디오 파일 이름은 저장소 키(UUID)였다. 시험은 실제 NotebookLM 대신 지어낸 노트 스튜디오(`server/test/fixtures/noteStudio.mjs` — 슬라이드는 `download.pdf`, 오디오는 이름 없이 넘김)를 쓴다. 이 작업 트리의 BFF와 Vite, 진짜 Chromium(서버 브라우저), 이음오피스 office-host를 쓰고, 모델 · 판정 · deepagents는 대역이다. 이름 판정은 실제 모델로도 따로 잰다(J-01~10). 회사와 사람 이름은 지어낸 것이다(가나정밀 · 윤가람).
+
+```bash
+cd server && node --test test/downloadNames.test.js                                                     # BDN-U-01~10 (모델 · DB · 브라우저 없음)
+cd server && DN_EVAL_ENV=<.env> node eval/downloadNames/measure.mjs --n 3                                # J-01~10 실제 모델 판정(키는 PRO_LLM_*만 읽고 출력하지 않음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run bdn -- npx playwright test --project=feature tests/feature/browser-download-names.spec.js --workers=1   # F-BDN-01~05 (자체 스택 9241~ · 5641~, office-host — RT_OFFICE_HOST_DIR)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 내려받는 누름(`click`)에 에이전트가 화면에서 읽은 이름(`file_name`) — 선택 인자, 그 뒤 처음 오는 파일 하나에만 · 2분 안 · 이름을 준 다음 누름이 바꿈 | 사용자 12-09 | BDN-U-07 · 08 | 단위 | ✅ |
+| 사이트가 「download.pdf」 · 「download」로 넘기면 판정(모델)이 사이트 이름은 그 파일을 말해 주지 못한다고 보고 카드는 「가나정밀 공정 개선 노트 - 슬라이드 자료.pdf」 · 「… - 오디오 오버뷰.m4a」(확장자는 바이트로) | 사용자 12-09 | F-BDN-01 · 02 · BDN-U-01 · 04 | feature · 단위 | ✅ |
+| 사이트가 그 파일만의 이름(「가나정밀_공정개선_슬라이드_v3.pdf」)을 주면 판정이 사이트 이름을 골라 그대로 | proposal | F-BDN-04 · BDN-U-02 · J-07~10 | feature · 단위 · 실제 모델 | ✅ |
+| 판정이 오지 않으면 에이전트의 이름 · 이름을 주지 않은 누름은 예전대로(확장자 없는 이름은 페이지 제목) · 같은 이름은 묻지 않음 | 회귀 방지 | BDN-U-03 · BD-U-01 · 02 | 단위 | ✅ |
+| 판정이 읽는 것: 작업 · 페이지 제목 · 누른 것 · 형식 · 크기 · 두 이름(영어 화면은 영어) | 설계 | BDN-U-05 | 단위 | ✅ |
+| 실제 모델(회사 게이트웨이의 빠른 모델) — 일반 이름 6 · 그 파일만의 이름 4, 사례마다 세 번 | 설계 | J-01~10 | 실제 모델 | ✅ 30/30 |
+| 같은 방에서 또 받으면 「… (2).pdf」 · 「… (2).m4a」, 앞서 받은 카드는 그대로 · 휴대폰에서도 카드에 「 (2).pdf」가 보임(이름의 앞부분이 잘림) | proposal | F-BDN-03 · BDN-U-06 · 10 | feature · 단위 | ✅ |
+| 재생기 ⋮ › 「다운로드」(PC 마우스 · 휴대폰 390 터치)와 PDF 「내려받기」가 카드 이름으로 받음, 바이트는 사이트가 준 그대로 | 사용자 12-09 | F-BDN-01 · 02 · BDN-U-09 | feature · 단위 | ✅ |
+| 고치기 전에 올라온 카드는 이름 그대로 · 그 오디오 카드의 재생기 「다운로드」도 카드 이름 | proposal | F-BDN-05 | feature | ✅ |
+| 실제 NotebookLM · 운영의 실제 브라우저 에이전트가 `file_name`을 주는지 | — | — (대역 사이트 · 대역 모델로만) | — | ◐ |
+| 내 PC 브라우저(데스크톱 앱)에서 큰 파일이 늦게 도착할 때의 이름 짝 | 설계 Risks | — | — | ✗ |
+| iOS Safari 실기기에서 `download=` 주소의 재생 · 「다운로드」 | — | — (Chromium 모바일 흉내만) | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택): 단위 BDN-U 11/11 · J-01~10 실제 모델 30/30(중앙값 1.2초, 최대 2.7초 — `openspec/specs/browser-handoff/e2e/results/bdn-judge-1209.json`) · F-BDN-01~05 5/5 · `vite build` 통과. 고치기 전 코드(origin/main a8b9f232)에서는 5개 모두 실패했다. F-BDN-01 · 02 카드는 `["download.pdf", "가나정밀 공정 개선 노트 - 노트 스튜디오.m4a"]`, F-BDN-05 재생기 「다운로드」는 `9555bc68-….m4a`, F-BDN-04는 판정 없음이었다(F-BDN-03은 01 · 02의 카드에 기대므로 혼자 돌리면 앞 카드가 없음 — `results/bdn-before-1209.txt`). 화면 증거: `openspec/specs/browser-handoff/e2e/results/bdn00-before-*` · `bdn01-*` · `bdn02-*` · `bdn03-*` · `bdn04-*`, `openspec/specs/file-download/e2e/results/bdn01-2-*` · `bdn01-3-*` · `bdn02-2-*` · `bdn05-*`.

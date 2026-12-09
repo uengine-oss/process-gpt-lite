@@ -15,11 +15,14 @@ import DownloadButton from './DownloadButton.vue'
 import { useApp } from '../stores/app.js'
 import { CRAFT_NAMES } from '../editorKinds.js'
 import { isTiff } from '../mediaKind.js'
+import { mediaAddress } from '../downloadPlan.js'
 const TiffView = defineAsyncComponent(() => import('./TiffView.vue'))
 
 const app = useApp()
 const v = computed(() => app.media)
 const tiff = computed(() => v.value?.kind === 'image' && isTiff({ name: v.value.name, url: v.value.url, type: v.value.type }))
+// a sound or a video: its player's own 「다운로드」 saves it under its name (src/downloadPlan.js mediaAddress)
+const playSrc = computed(() => (v.value ? mediaAddress(v.value.url, v.value.name, v.value.type) : ''))
 const zoom = ref(false)
 const busy = ref(false)
 const note = ref('')
@@ -54,8 +57,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true); if (
       <TiffView v-if="tiff" :key="v.url" mode="viewer" :src="v.url" :name="v.name" @dismiss="close" />
       <div v-else class="stage" :class="{ zoom }" @click.self="close">
         <img v-if="v.kind === 'image'" :src="v.url" :alt="v.name" class="full" data-test="media-full" @click="zoom = !zoom" />
-        <video v-else-if="v.kind === 'video'" :src="v.url" class="full" controls playsinline preload="metadata" data-test="media-full" />
-        <audio v-else :src="v.url" class="aud" controls preload="metadata" data-test="media-full" />
+        <video v-else-if="v.kind === 'video'" :src="playSrc" class="full" controls playsinline preload="metadata" data-test="media-full" />
+        <audio v-else :src="playSrc" class="aud" controls preload="metadata" data-test="media-full" />
       </div>
       <footer class="mvf" @click.self="close">
         <p v-if="note" class="note" role="status" data-test="media-note">{{ note }}</p>

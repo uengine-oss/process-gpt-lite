@@ -1,0 +1,12 @@
+[
+  {"id": "J-01", "site": "download.pdf", "agent": "가나정밀 공정 개선 노트 - 슬라이드 자료", "data": "pdf", "what": "다운로드", "expect": "agent"},
+  {"id": "J-02", "site": "download", "agent": "가나정밀 공정 개선 노트 - 오디오 오버뷰", "data": "m4a", "what": "다운로드", "expect": "agent"},
+  {"id": "J-03", "site": "file (1).pdf", "agent": "3분기 용접 라인 품질 보고서", "data": "pdf", "what": "PDF로 내보내기", "expect": "agent"},
+  {"id": "J-04", "site": "export.xlsx", "agent": "라인별 불량률 표", "data": "xlsx", "what": "엑셀로 받기", "expect": "agent"},
+  {"id": "J-05", "site": "untitled.png", "agent": "공정 흐름도", "data": "png", "what": "이미지 저장", "expect": "agent"},
+  {"id": "J-06", "site": "audio.m4a", "agent": "가나정밀 주간 회의 요약 - 팟캐스트", "data": "m4a", "what": "Download", "expect": "agent"},
+  {"id": "J-07", "site": "가나정밀_공정개선_슬라이드_v3.pdf", "agent": "가나정밀 공정 개선 노트 - 슬라이드 자료", "data": "pdf", "what": "다운로드", "expect": "site"},
+  {"id": "J-08", "site": "Invoice_2026-11_GN-0412.pdf", "agent": "11월 청구서", "data": "pdf", "what": "청구서 받기", "expect": "site"},
+  {"id": "J-09", "site": "Q3_Line_Inspection_Report_Gana_Precision.pdf", "agent": "3분기 라인 점검 보고서", "data": "pdf", "what": "Download", "expect": "site"},
+  {"id": "J-10", "site": "윤가람_출장비_정산서_2026-12.xlsx", "agent": "출장비 정산서", "data": "xlsx", "what": "내려받기", "expect": "site"}
+]

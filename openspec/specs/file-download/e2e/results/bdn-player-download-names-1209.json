@@ -1,0 +1,42 @@
+[
+ {
+  "device": "desktop-1280",
+  "variant": "plain",
+  "suggested": "0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d.m4a"
+ },
+ {
+  "device": "desktop-1280",
+  "variant": "title",
+  "suggested": "0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d.m4a"
+ },
+ {
+  "device": "desktop-1280",
+  "variant": "download",
+  "suggested": "가나정밀 공정 개선 노트 - 오디오 오버뷰.m4a"
+ },
+ {
+  "device": "desktop-1280",
+  "variant": "both",
+  "suggested": "가나정밀 공정 개선 노트 - 오디오 오버뷰.m4a"
+ },
+ {
+  "device": "phone-390-touch",
+  "variant": "plain",
+  "suggested": "0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d.m4a"
+ },
+ {
+  "device": "phone-390-touch",
+  "variant": "title",
+  "suggested": "0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d.m4a"
+ },
+ {
+  "device": "phone-390-touch",
+  "variant": "download",
+  "suggested": "가나정밀 공정 개선 노트 - 오디오 오버뷰.m4a"
+ },
+ {
+  "device": "phone-390-touch",
+  "variant": "both",
+  "suggested": "가나정밀 공정 개선 노트 - 오디오 오버뷰.m4a"
+ }
+]

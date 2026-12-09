@@ -88,6 +88,22 @@ export function keepName(name, names) {
   return n
 }
 
+// A new file's name among the names a conversation already has (2026-12-09, change browser-download-names: two files a browser task brought
+// back under one name would read as one): the name as it is when no file has it, else 「<name> (2).<ext>」, 「(3)」 … — the same text however
+// its Hangul is composed. The files there keep their names. max: the longest a name may be (saveAttachment keeps 160)
+export function distinctName(name, taken = [], max = 160) {
+  const n = plainName(name, max) || 'file'
+  const has = new Set([...(taken || [])].map((t) => String(t ?? '').normalize('NFC').trim()).filter(Boolean))
+  if (!has.has(n)) return n
+  const [stem, ext] = splitExt(n)
+  for (let i = 2; i < 1000; i++) {
+    const tail = ` (${i})${ext ? `.${ext}` : ''}`
+    const next = `${stem.slice(0, Math.max(1, max - tail.length)).trimEnd()}${tail}`
+    if (!has.has(next)) return next
+  }
+  return n
+}
+
 // Content-Disposition for a file name in any language: an ASCII filename= for clients that read only that (RFC 6266 Appendix D: first) and
 // filename* with the name in UTF-8 (RFC 5987 — every byte that is not an attr-char %-escaped; encodeURIComponent leaves ' ( ) * as they are)
 const ATTR = (s) => encodeURIComponent(s).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
