@@ -53,8 +53,8 @@
 - [x] 7.4 화면: `MiningView.vue` · `FlowStep.vue` · `mining/sources.js` 지움, 원천 필터를 지도 머리로(`ontology/sourceFilter.js` · `ProcessMapView.vue`), 「프로세스 마이닝」 문 없앰(`ProcessMapView` · `RoutineList` · `TopBar` 되돌림), 옛 주소 옮김(`main.js`) · 「새 프로세스」 패널이 추천을 재료로 열림(`OntoCreatePanel` `initial`) · 알림 카드
 - [x] 7.5 시험: 단위 MAP-U-01~08 · 통합 MAP-I-01~04(`mapSources*.test.js`) · Playwright F-MAP-01~05(지도 안 · 옛 주소 · 문 없음), 흡수 전 코드에서 F-MAP-01 실패 기록, F-MN-01 · 01b 고침(돌리지 않음 — 공용 개발 서버), 그 화면을 몰던 agent 시험 6개 걷어 냄 · 카탈로그 §13c · §155
 - [x] 7.6 스펙 델타 · proposal · CHANGELOG
-- [ ] 7.6b 결정 기록 D-1209-03 · 튜토리얼 20장(한 · 영) — 계획 승인(plan-approved) 뒤
-- [ ] 7.7 데모 · 구현 설명 영상 다시(일부 공개) · 제작 파일 삭제 · record.md(옛판) — 계획 승인 뒤
+- [x] 7.6b 결정 기록 D-1209-03 · 튜토리얼 20장(한 · 영) — 계획 승인(plan-approved) 뒤
+- [x] 7.7 데모 · 구현 설명 영상 다시(일부 공개) · 제작 파일 삭제 · record.md(옛판) — 계획 승인 뒤
 - [ ] 7.8 PR ready · 검수 요청 — 계획 승인 뒤
 
 ## 8. 독립 검증(verify.md 21:00 — 고칠 것 5 · 물을 것 1) 반영
