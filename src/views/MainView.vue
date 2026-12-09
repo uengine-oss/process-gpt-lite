@@ -75,6 +75,9 @@ const leftW = computed(() => leftEdge(leftPlace.value))
 const leftOver = computed(() => leftPlace.value === 'over')
 // the top bar's button for a folded list (Home has its own round button)
 const foldBtn = computed(() => (leftPlace.value === 'folded' || leftPlace.value === 'over') && leftKind.value !== 'home')
+// that button lies on the top bar's row, left of its tabs: the bar keeps its tab pill clear of it (components/TopBar.vue, src/topBarFit.js)
+const foldEl = ref(null)
+provide('topBarAside', foldEl)
 const leftVars = computed(() => ({ '--left-edge': `${leftW.value}px`, '--slim-w': `${SLIM_W}px`, '--over-x': `${OVER_X}px`, '--over-w': `${overWidth({ pageW: pageW.value, docW: sideDocW.value })}px` }))
 const fits = computed(() => fitsBeside({ pageW: pageW.value, docW: sideDocW.value }))
 // the thread list asked for (double-click 「채팅」) while there is no room beside: shown at once, over the chat
@@ -343,7 +346,7 @@ function onConnect() {
     <!-- a list put away beside a document (no room for it, the chat and the document side by side): in the top bar beside Home, the
          button that lays it over the chat (the phone's ≡ is the same list) -->
     <Transition name="fade">
-      <button v-if="ready && !settings && foldBtn" class="lbtn press" :class="{ on: leftOver }" :aria-label="`${LEFT_LABEL[leftKind]} ${leftOver ? '접기' : '펼치기'}`"
+      <button v-if="ready && !settings && foldBtn" ref="foldEl" class="lbtn press" :class="{ on: leftOver }" :aria-label="`${LEFT_LABEL[leftKind]} ${leftOver ? '접기' : '펼치기'}`"
         :aria-expanded="leftOver ? 'true' : 'false'" :title="leftOver ? `${LEFT_LABEL[leftKind]} 접기` : `${LEFT_LABEL[leftKind]} 펼치기 · ${app.docSide ? '문서를 보는 동안' : '화면이 좁아'} 접어 두었어요`"
         data-testid="left-fold" @click="peek = !peek">
         <Icon name="list" :size="18" /><span>{{ LEFT_SHORT[leftKind] }}</span>

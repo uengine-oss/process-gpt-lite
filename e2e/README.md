@@ -556,9 +556,9 @@ ProcessGPT 포털의 설정 › 테마 설정 「휴대폰 화면」에서 「�
 | 단계 | 파일 | 시험 수 |
 |---|---|---|
 | smoke | `tests/smoke/*.spec.js` (6개) | 74 |
-| feature | `tests/feature/*.spec.js` (148개) | 1056 (2026-12-09 브라우저 작업이 받은 파일 이름 F-BDN-01~05의 5개를 더함. 그 앞 1051은 2026-12-09 `npx playwright test --list --project=feature`로 재집계 — GitHub 가져오기 한도 F-FIS-01~03의 4개 포함. 이전 1047: 2026-12-09 F-PPF · F-LLT 병합 뒤)
+| feature | `tests/feature/*.spec.js` (148개) | 1059 (2026-12-09 `npx playwright test --list --project=feature`로 재집계 — 머리줄 탭 F-HTO-00~07의 8개 포함. 이전 1051: GitHub 가져오기 한도 F-FIS-01~03 병합 뒤)
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
-| 합계 | | 1163 (2026-12-09 F-BDN-01~05의 5개를 더함: smoke 74 · feature 1056 · agent 33. 그 앞 1158은 2026-12-09 재집계: smoke 74 · feature 1051 · agent 33 — F-FIS-01~03 포함. 이전 1154: 2026-12-09 F-PPF · F-LLT 병합 뒤)
+| 합계 | | 1166 (2026-12-09 재집계: smoke 74 · feature 1059 · agent 33 — F-HTO-00~07 포함. 이전 1158: F-FIS-01~03 병합 뒤)
 | feature | `tests/feature/*.spec.js` (120개) | 865 (2026-12-04 등고선 같은 색 띠 F-PO-38의 1개를 더함. 그 앞 864는 2026-12-03 `npx playwright test --list`로 다시 집계. 사람이 시킨 일에 포함된 동작은 승인 생략 · 판정 결과가 오지 않은 동작 · 승인은 작업 카드 한 곳에서 F-AB-13 · 14 · 15 PC · 휴대폰, 에이전트가 시작한 작업의 「다시시도」는 에이전트에게 F-RA-01 · 02, 배포 재시작으로 끊긴 브라우저 작업의 「끊김 · 다시 하기」 F-BK-01…04, 메일 첨부 읽기 · 받기와 옛 Word(.doc) F-GA-01…03, 채팅에 붙인 녹음의 받아쓰기 — LiteLLM 모델 도구 서버 F-TA-01 · 02, 가로로 돌린 휴대폰의 BPMN 설정 F-PO-37 · 회전 · 화면 키보드 · 마우스로 쓰는 높이가 낮은 창 F-PO-37b, 오늘의 배경 단색 F-BG-12…15, 포털 앱 창 안의 Lite — Lite 앱 별도 설치 안내 F-IN-11…16, 기다림 판정 시 여러 칸으로 된 페이지 끝의 진행 표시 확인 F-AB-12 PC · 휴대폰, 프로젝트 계획의 도구 · 읽기만 하던 작업을 「다시해봐」로 이어 가기 F-AB-10 · 11 PC · 휴대폰, 같은 서비스의 범위 — 스킬의 두 호스트 F-AB-09 PC · 휴대폰, 사이트 읽기 결과가 오지 않을 때 앞단 모델 · 시작 전 카드 F-AB-08 PC 승인 · 휴대폰 취소, 메일 칩만 넣어도 첨부가 파일로 표시됨 F-MA-11, 서버 브라우저 선택 F-BW-01…05, 브라우저 에이전트 가드레일 F-GR-01…04, 산출물 더미의 계획 · 공유 메뉴 F-SPL-01…07의 10개, 브라우저 작업 카드의 「PC 화면을 받지 못하고 있어요」 F-LB-05, 방 규칙이 있는 방에 링크만 입력 F-AB-07 PC · 휴대폰, 「이 영상」 서버 시험 F-UT-09, 실행 카드 「전체 화면」 · 오래된 PC 앱 안내 F-CA-14 · 15, 채팅의 프로세스 시작 F-CPM-01 · 02, 내 PC CLI 「멈추기」 F-LV-11, 작업 기록 F-RJ-01…07, 정식 프로세스 F-PO-24…36과 검토 반영 F-PO-25b · 26b · 28a · 30b 17개, 내 PC CLI 시작 대기 F-LA-01…05, 「프로세스」 화면 제목 F-NAV-04 포함 · 프로세스 지도 F-PO-01…23, 방 규칙 F-RR-01…04, 후행 습관 F-FU-01…10, 서버 단위 시험 4묶음, 회의 F-MT-01…08, 팀 맥락 공유 F-TC-01…10, 포털에서 넘어온 휴대폰 F-PT-01…03, 대화 속 그림 · 소리 · 영상 F-MP-01…08, … 에이전트가 호출하는 내장 브라우저 F-AB-01…06의 8개 포함) |
 | agent | `tests/agent/*.spec.js` (14개) | 33 (회의 A-14, 후행 습관 A-FU-01) |
 | 합계 | | 972 (2026-12-04 F-PO-38의 1개를 더함: smoke 74 · feature 865 · agent 33. 그 앞 971은 2026-12-03에 `npx playwright test --list`로 다시 집계한 값: smoke 74 · feature 864 · agent 33. 같은 날 앞서 집계한 965에 F-AB-13…15(PC · 휴대폰)의 6개가 더해졌다. 그 965는 smoke 74 · feature 858 · agent 33이었고, 그보다 앞서 집계한 963에 F-RA-01 · 02의 2개가 더해졌다. 그 963은 smoke 74 · feature 856 · agent 33이었고, 같은 날 앞서 집계한 959에 F-BK-01…04의 4개가 더해졌다. 그 959는 smoke 74 · feature 852 · agent 33이었고, 그보다 앞서 집계한 956에 F-GA-01…03의 3개가 더해진 값이다. 그 956은 smoke 74 · feature 849 · agent 33이었다. 앞의 표 값 933에 F-TA-01 · 02의 2개를 더하면 935이지만, 목록에는 표에 아직 넣지 않은 시험 21개가 더 있었다. 이전 집계: 2026-11-28에 `npx playwright test --list`로 집계한 846에 2026-11-29 F-AB-06의 2개, F-PO-24…32 · 25b · 26b · 28a · 30b의 13개, F-LA-01…05의 5개, 2026-11-30 F-NAV-04의 1개 · F-PO-33 · 34 · 35의 3개, 2026-12-01 F-CA-13의 1개 · F-RS-05의 2개 · F-RS-06의 1개 · F-PO-36의 1개 · F-RJ-01…07의 7개 · F-LV-11의 1개 · F-CPM-01 · 02의 2개, 2026-12-02 F-CA-14 · 15의 2개 · F-AB-07의 2개 · F-UT-09의 1개 · F-LB-05의 1개 · F-SPL-01…07의 10개 · F-GR-01…04의 4개 · F-BW-01…05의 5개 · F-MA-11의 1개 · F-AB-08의 2개 · F-AB-09의 2개, 2026-12-03 F-AB-10의 2개 · F-AB-11의 2개 · F-AB-12의 2개 · F-IN-11…16의 6개 · F-BG-12…15의 4개 · F-PO-37 · 37b의 2개 · F-TA-01 · 02의 2개를 더한 값 — 데스크톱 단계의 LB-04는 이 표에서 세지 않음) |
@@ -4370,6 +4370,55 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run panel-files -- env RT_WORKERS=1 np
 | 패널 폭을 끌어 바꾸는 손잡이 | proposal 「범위 밖」 | — (써 본 뒤 사용자에게 물음) | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH`로 `word-extractor`): 단위 `panelFolds.test.js` 7/7 · `i18n-dictionary` · `chatArtifacts`와 함께 20/20 · F-PPF-01~09 9/9 · `npx vite build` 통과. 산출물 줄 수는 1440×800 0 → 6, 1440×900 2 → 6, 1728×1117 6 → 10이다. 고치기 전 코드(origin/main 09ad5da1)에서는 F-PPF-01이 `1440x800 … Received: 0`으로 실패한다. 이웃 묶음 F-PM 9/9 · F-PFH 13/13 · F-PMS 10/10 · F-ME 7/7 · F-SPL-01~03 · 05~07 9/9. F-SPL-04 · 08은 이 변경 전부터 실패한다(묶음 단추 aria-label 끝의 「 · 사람」). 처음 실행에서 F-PPF-09는 5줄로 실패했다 — 사람이 펼친 마일스톤이 원칙 카드보다 높아 원칙을 접어도 6줄이 되지 않는 것이 규칙대로의 결과라, 기대값(둘 다 펼쳐 둘 때 4줄보다 많음)과 스펙 시나리오를 고쳤다. 사진과 기록은 `openspec/specs/chat-artifacts/e2e/results/`의 `f-ppf-*.png` · `project-panel-files-room-*.txt` · `project-panel-files-room-rows.json`. 로컬 Supabase가 멈춰 있던 동안 화면 대역 BFF로 먼저 잰 값(`ppf-standin-*.png`)도 같았다. 영상(일부 공개): 데모 https://youtu.be/JSyFOBvIj4E (1:04 — 서버 · 화면 · 개발 DB 는 실제, 모델 · 에이전트는 부르지 않고 방 · 파일은 미리 넣음) · 구현 설명 https://youtu.be/_E6y_vFTUuE (2:54). 데모 장면 `openspec/specs/chat-artifacts/e2e/results/panel-files-demo-ko-frame-01~05.webp`.
+
+### 150. 머리줄의 탭과 단추는 어느 폭에서도 겹치지 않는다 — 태블릿 768 · 800에서 「프로세스」를 눌러도 메신저가 열리지 않음, 공간이 부족하면 글자를 줄이지 않고 가로 스크롤 (스펙 `top-tabs` 「머리줄의 탭과 단추는 어느 폭에서도 겹치지 않는다」, 변경 `openspec/changes/header-tabs-no-overlap`(ADR `design.md`))
+
+근거: 2026-12-09 오케스트레이터 「태블릿 세로(768)와 가로 800 폭에서 머리줄의 「프로세스」 탭이 「메시지」 단추 밑으로 반쯤 들어갑니다. 800 폭에서는 탭 가운데를 누르면 「메시지」가 눌려서, 탭의 왼쪽 끝을 눌러야 열립니다.」 → 사용자 「모두 승인합니다.」 §148의 F-LLT-03에서 발견한 문제로, 당시 시험은 탭의 보이는 왼쪽 끝을 누르도록 바뀌어 있었다. 탭 알약(`TopBar.vue` `.seg`)은 채팅 칸 가운데에 절대 위치로 배치되어 양옆 단추의 위치를 고려하지 않았다. 「메시지」 단추(`TeamLayer.vue` `.msg-btn`)가 그 위에 표시되어 겹친 부분을 누르면 이 단추가 눌렸다. 수정 전 코드에서 측정한 겹침: 한국어 761~864px(768에서 「프로세스」 46px — 가운데를 눌러도 메신저가 열림), 영어 761~1046px(「Processes」 최대 111px). 이제 `src/topBarFit.js`가 단추 사이의 공간(8px 간격)을 정하고, 가운데 배치 → 옆으로 이동 → 스크롤의 세 단계로 배치한다(CSS `clamp()`). 오른쪽 단추에 아이콘만 남기는 방법은 측정 후 채택하지 않았다(design.md 결정 2). 시험은 자체 스택(`lib/localStack.js` — 회사 `header-tabs-ui`, 8981 · 5381부터 빈 포트)에서 실행한다. 모델 · 에이전트 · 오피스 호스트 · 회사 지도는 호출하지 않는다(「프로세스」는 진행 목록 `/routines`). 사람 · 회사(윤가람 · 가나정밀)는 가상의 이름이다. 화면 사진: `openspec/specs/top-tabs/e2e/results/hto-*.png`, 측정 표: `…/hto-measure-before.txt` · `hto-measure-after.txt`.
+
+```bash
+cd server && node --test test/topBarFit.test.js test/appWindow.test.js                                    # HTO-U-01~07 (화면 · DB 없음)
+cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/header-tabs.spec.js            # F-HTO-00~07 (폭 760~1100 · 768 · 800 · 900 · 1000 · 1280 · 1440 · 390, 한 · 영)
+cd e2e && HTO_LABEL=before RT_WORKERS=1 npx playwright test --project=feature tests/feature/header-tabs.spec.js -g F-HTO-00   # 고치기 전 코드에서 측정 표만
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 폭 760~1100(20px 간격) · 768 × 한 · 영: 알약 · 탭의 보이는 부분이 Home · 메시지 · 검색 · 프로필과 겹치지 않고, 보이는 탭의 왼쪽 끝 · 가운데 · 오른쪽 끝을 누르면 모두 해당 탭이 눌림(측정 표를 남김) | 오케스트레이터 12-09 | F-HTO-00 | feature | ✅ |
+| 761~2400의 모든 폭 × 한 · 영 계산: 알약은 단추 사이 공간 안에 배치되고, 한국어는 스크롤 없음, 영어는 761~828에서만 스크롤 · 수정 전 규칙은 한국어 761~864 · 영어 761~1046에서 겹침 | 설계 | HTO-U-01 · 02 | 단위 | ✅ |
+| 세로 768 · 가로 800(사용자 상황) · 터치: 다섯 탭이 모두 보이고 글자는 15px, 각 탭의 가운데를 누르면 해당 화면이 열림(「프로세스」 → 프로세스), 메신저는 열리지 않음 · 「메시지」 → 메신저 | 오케스트레이터 12-09 | F-HTO-01 · 02 · HTO-U-03 | feature · 단위 | ✅ |
+| 가로 900 · 1000: 동일 | 회귀 방지 | F-HTO-03 | feature | ✅ |
+| 영어 768 · 800 · 900 · 1000: 겹치지 않음 · 글자는 그대로 유지, 768 · 800은 알약이 가로로 스크롤되고 「Processes」가 살짝 잘려 보임, 각 탭의 가운데를 누르면 해당 화면이 열림 | 사용자 규칙 11-18 | F-HTO-04 | feature | ✅ |
+| 접힌 목록 단추(가로 1000 · 문서 옆, 한 · 영): 「≡ 프로젝트」 · 알약 · 오른쪽 단추가 겹치지 않고 단추를 누르면 목록이 펼쳐짐 | 설계 | F-HTO-05 · HTO-U-05 | feature · 단위 | ✅ |
+| 회귀: PC 1280은 알약이 화면 가운데에 배치됨 · 스크롤 없음, 1440 + Home 칸은 채팅 칸 가운데에 배치됨, 휴대폰 390은 「홈」부터 표시 · 양쪽 72px 안쪽에 배치 · 가로 스크롤 | 회귀 방지 | F-HTO-06 · HTO-U-04 | feature · 단위 | ✅ |
+| 밤 테마(가로 800): 겹치지 않음 · 「프로세스」가 열림 | 회귀 방지 | F-HTO-07 | feature | ✅ |
+| 설치한 앱(제목 줄 숨김): 스크롤되는 알약은 전체 폭을 측정해 창 단추 사이에 모두 들어가지 않으면 이전처럼 다음 줄로 내린다 | 설계 | HTO-U-07 · F-AW-05 | 단위 · feature | ✅ |
+| F-LLT-03이 다시 탭 가운데를 누르도록 변경(우회 조치를 되돌림) | 오케스트레이터 12-09 | F-LLT-03 | feature | ✅ |
+| 실제 태블릿 기기 · 영어 768 · 800에서 아이콘 단추가 더 나은지 확인 | — | — (Chromium 터치 모사만 수행 · 사람이 확인할 것) | — | ◐ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `topBarFit.test.js` 7/7(`appWindow` · `leftListPlace` · `homeDockPlace` · `docLayout`과 함께 40/40) · F-HTO-00~07 8/8 · `npx vite build` 통과. 수정 전 코드(origin/main `a8b9f232`)에서는 F-HTO-00 · 01 · 02 · 04 · 05 · 07이 실패한다(F-HTO-02: `알약이 msg 과 32px 겹침 · 프로세스 이 msg 밑에 30px · 프로세스 오른쪽을 누르면 msg`, F-HTO-01: `프로세스 가운데을 누르면 msg`). F-HTO-03 · 06은 수정 전에도 통과한다(900 · 1000 한국어는 겹치지 않음, 1280 · 390 회귀). 관련 시험: F-LLT-01~08(되돌린 F-LLT-03 포함) · F-NAV-01~04 · F-HW-01~06 · F-PD-01~06 · F-OC-01~09 · F-CC-01~04 · 06~11 · F-SPL-01~03 · 05~07(각각 자체 스택), F-AW-01~10 · F-DL-01~06 · F-HD-01~03 · F-CT-01~10 · 스모크 화면 15(개발용과 같은 자체 스택 — 회사 `header-tabs-dev`) — 96 통과. F-CC-05 · F-SPL-04 · F-SPL-08 · F-CT-11은 이 변경 전부터 같은 지점에서 실패했으며(§145 · §146 · §148 기록), F-CT-12 · 13은 순차 실행 묶음에서 F-CT-11 뒤에 있어 실행되지 않았다. 사진과 결과는 `openspec/specs/top-tabs/e2e/results/`의 `hto-*.png` · `hto-measure-*.txt` · `hto-e2e-before.txt` · `hto-e2e-after.txt` · `hto-regress.txt` · `hto-unit.txt`에 있다. 데모 · 구현 설명 영상은 변경 `record.md`의 「영상」 절에 있다.
+
+### 151. 「다시 시도 · 그만두기」 카드는 움직임 없는 시간이 10분(환경 변수)이 되어야 뜨고, 같은 것을 거듭 기다리면 처음부터 센다 (스펙 `browser-handoff` 「걸음마다 한도가 있고, 멈춘 것처럼 보이지 않는다」, 변경 `openspec/changes/stall-card-after-10min`(ADR `design.md`))
+
+근거: 2026-12-09 사용자(채팅 · 휴대폰 사진) 「…오래 걸릴 때 나오는 요 팝업은 한 5분 이상 걸렸을 때만 보이면 좋겠어 … 10분 이상 걸릴 때 그때 트리거 되도록 해주자」. 사진에서는 NotebookLM 오디오 오버뷰를 기다리는 작업에 「기다리는 중 · 「생성 중」 사라지기 (5분까지) 1분 14초」 카드가 이미 떠 있었다(기준 20초). 기준만 10분으로 바꾸면, 5분짜리 기다리기를 거듭하는 작업에는 걸음마다 시계가 처음부터 돌아 카드가 끝내 뜨지 않는다 — 같은 말을 바로 다시 기다리면 처음 기다리기 시작한 때부터 이어 센다(design 「확인」 · 결정 2).
+
+```bash
+cd server && node --test test/browserSteps.test.js                         # SC10-U-01~03 (기본 10분 · 환경 변수 · 가짜 시계 9분 59초/10분 · 이어 세기)
+cd server && node --test test/browser-stall.test.js                        # SC10-I-01~03 (진짜 Chromium · 대본 모델 · DB — 같은 말 거듭 기다리기 「(2초 더)」 · 사이에 누른 다시 시도 · 스크롤이 끼면 처음부터)
+cd e2e && ~/.claude/tools/lite/reclock.sh run stall10 -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/stall-card-after-10min.spec.js   # F-SC10-01~03 (자체 스택 8975~ · 5375~, BFF PRO_BROWSER_STALL_MS=30000)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 기준은 `PRO_BROWSER_STALL_MS`, 기본 600000(10분) · 비었거나 숫자가 아니거나 1000 미만은 기본값 · 카드의 `after`(초)는 서버 값 · 화면 기본값도 600 | 사용자 12-09 | SC10-U-01 · F-SC10-01 | 단위 · feature | ✅ |
+| 기준 전에는 카드 · 독의 호박색 테두리 없이 진행 알약만(「「…」 사라지기를 기다리는 중 · 0:2x」) — 9분 59초에는 알리지 않고 10분에 한 번(가짜 시계) | 사용자 12-09 | SC10-U-02 · F-SC10-01 | 단위 · feature | ✅ |
+| 기준이 지나면 카드(무엇 · 몇 초째 · 「다시 시도」 · 「그만두기」), 알약은 계속, 「그만두기」 → `cancelled` · 「취소함 · <제목>」(PC 1280) | 회귀 방지 | F-SC10-01 | feature | ✅ |
+| 카드의 「다시 시도」 → 카드가 사라지고 같은 것을 0:0x 부터 다시 기다림, 곧바로 다시 뜨지 않음 · 생성이 끝나면 작업 끝(휴대폰 390, 카드와 단추가 화면 안) | 회귀 방지 | F-SC10-02 · SC10-I-03 | 통합 · feature | ✅ |
+| 기다리기 한도(12초 · 운영 5분)가 기준보다 짧아 같은 말을 거듭 기다림 → 처음부터 이어 세어 기준에 카드 「(12초 더)」, 거듭하는 사이에도 카드는 그대로(사라졌다 다시 뜨지 않음, 멈춤 1번)(휴대폰 390 · 밤 테마) | design 「확인」 | F-SC10-03 · SC10-U-03 · SC10-I-01 | 단위 · 통합 · feature | ✅ |
+| 기다리기 사이에 페이지를 움직이는 동작(스크롤)이 끼면 처음부터 셈 | design 결정 2 | SC10-I-02 | 통합 | ✅ |
+| 고치기 전 코드(origin/main a8b9f232)에서 F-SC10-01 「21초에 카드가 떴다」 · F-SC10-03 카드가 끝내 안 뜸 | 브리프 | `stall10-before.txt` · `stall10-03-before-main-390-dark.png` | feature | ✅ |
+| 기다리기 한도 자신(5분 등)을 늘리기 | proposal 「범위 밖」 | — (측정 뒤 따로 물음) | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, BFF 는 `NODE_PATH`로 `word-extractor`): 단위 `browserSteps.test.js` 16/16 · 통합 `browser-stall.test.js` 16/16 · F-SC10-01~03 3/3 · 이웃 회귀 F-BW-01~04 4/4(자체 스택) · `browser-long-work` 17/17 · `browser-wait-busy` 8/8(`browser-local` 23개는 이 작업 트리에 Electron 이 없어 건너뜀) · `npx vite build` 통과. 결과 파일 `stall10-unit.txt` · `stall10-e2e.txt` · `stall10-regress.txt` · `stall10-before.txt`. 영상(일부 공개): 데모 https://youtu.be/xwW1n_izFdo (1:13 — 고치기 전 코드는 20초에 카드, 고친 코드는 기본값 10분 그대로 5분 기다리기를 거듭해 10분에 「(5분 더)」 카드. 서버 · 화면 · Chromium · DB 는 실제, 모델 · 판정 · 사이트는 대역) · 구현 설명 https://youtu.be/rWjtu9o7fM8 (3:17). 데모 장면 `openspec/specs/browser-handoff/e2e/results/stall-10min-demo-ko-frame-01~04.webp`. 사진(직접 열어 봄): `openspec/specs/browser-handoff/e2e/results/stall10-01-before-1280.png`(25초 전 — 알약만) · `stall10-01-card-1280.png`(31초 — 카드 · 독 호박색) · `stall10-02-card-390.png` · `stall10-02-retried-390.png` · `stall10-02-done-390.png` · `stall10-03-chain-390-dark.png`(「(12초 더)」 31초).
 
 ### 152. 브라우저 작업이 받은 파일은 그 파일을 말해 주는 이름으로 — 사이트가 「download.pdf」로 넘겨도, 재생기의 「다운로드」도 카드 이름으로 (스펙 `browser-handoff` 「작업이 받은 파일은 그 파일을 말해 주는 이름으로 올린다」, `file-download` 「소리 · 영상 재생기의 「다운로드」도 카드에 보이는 이름으로 받는다」, 변경 `openspec/changes/browser-download-names`(ADR `design.md`))
 

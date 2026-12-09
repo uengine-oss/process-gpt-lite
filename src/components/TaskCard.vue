@@ -244,6 +244,7 @@ const heard = computed(() => (running.value || needs.value ? (c.value.steered?.t
 
 // Nothing has moved for a while (server lib/browser.js guard → content.stall { what, since, after }): instead of a screen
 // that looks frozen, what it is waiting on, for how long, and 다시 시도 (that step again) · 그만두기 (stop the task).
+// (after: the server's bar in seconds — PRO_BROWSER_STALL_MS, ten minutes since 2026-12-09; before it the pill alone says what it waits for)
 const stall = computed(() => (running.value && c.value.stall?.what ? c.value.stall : null))
 const now = ref(Date.now())
 let seenAt = 0, tick = null
@@ -259,7 +260,7 @@ onBeforeUnmount(() => clearInterval(tick))
 // the server's clock when it is plausible, else counted on from when this card first saw the stall (a phone's clock may be off)
 const stallSecs = computed(() => {
   if (!stall.value) return 0
-  const after = Number(stall.value.after) || 20
+  const after = Number(stall.value.after) || 600
   const d = now.value - Date.parse(stall.value.since)
   return Math.floor(d >= (after - 5) * 1000 && d < 3600e3 ? d / 1000 : after + (now.value - seenAt) / 1000)
 })

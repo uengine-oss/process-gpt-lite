@@ -3,7 +3,8 @@
 //   - 조용해지지 않는 페이지(networkidle·load 가 오지 않음)를 기다리지 않는다 — 문서까지 + 짧게
 //   - 아주 큰 페이지도 정해진 시간·크기 안에서 읽는다, 화면에 있는 것과 입력 칸 먼저, 지난 번호는 남지 않는다
 //   - 실시간 화면은 초당 장수가 정해져 있고, 느린 연결에는 쌓지 않는다
-//   - 아무것도 움직이지 않으면 감시가 한 번 알리고, 움직이면 거둔다
+//   - 아무것도 움직이지 않으면 감시가 한 번 알리고, 움직이면 거둔다 — 기준은 PRO_BROWSER_STALL_MS(기본 10분, 2026-12-09 「10분 이상 걸릴 때」),
+//     같은 것을 거듭 기다리면 처음 기다리기 시작한 때부터 센다(SC10-U-01~03)
 //   - 멈춘 Chromium 이 남긴 프로필 잠금은 이 서버의 것일 때만 풀어 준다
 // 진짜 Chromium(Playwright)과 이 폴더의 시험 사이트(fixtures/heavy.mjs)만 쓴다. 인터넷·모델·데이터베이스 없음.
 import test, { before, after } from 'node:test'
@@ -15,7 +16,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { startHeavy, CAFES } from './fixtures/heavy.mjs'
-import { STEP, StepError, bounded, pause, navigate, SNAPSHOT_JS, lookAll, watchdog, throttledScreencast, releaseProfile, lockHolder, browserPidFor } from '../lib/browserSteps.js'
+import { STEP, StepError, bounded, pause, navigate, SNAPSHOT_JS, lookAll, watchdog, stallMsOf, STALL_DEFAULT_MS, throttledScreencast, releaseProfile, lockHolder, browserPidFor } from '../lib/browserSteps.js'
 import * as bus from '../lib/bus.js'
 
 let site, browser, page
@@ -146,6 +147,58 @@ test('감시: 아무것도 움직이지 않으면 한 번 알리고, 다음 걸�
   dog.stop()
 })
 
+test('SC10-U-01 감시 기준: 기본 10분, PRO_BROWSER_STALL_MS 로 바꾼다 — 비었거나 숫자가 아니거나 1초보다 작으면 기본값', () => {
+  assert.equal(STALL_DEFAULT_MS, 600_000)
+  assert.equal(stallMsOf({}), 600_000)
+  assert.equal(stallMsOf({ PRO_BROWSER_STALL_MS: '30000' }), 30_000)
+  assert.equal(stallMsOf({ PRO_BROWSER_STALL_MS: '900000' }), 900_000)
+  for (const bad of ['', ' ', 'abc', '0', '-5', '999', 'NaN']) assert.equal(stallMsOf({ PRO_BROWSER_STALL_MS: bad }), 600_000, JSON.stringify(bad))
+  // the server reads it once, when it starts (this test process runs without it)
+  assert.equal(STEP.stallMs, stallMsOf(process.env))
+  if (process.env.PRO_BROWSER_STALL_MS === undefined) assert.equal(STEP.stallMs, 600_000)
+})
+
+test('SC10-U-02 감시: 기본 기준(10분) 전에는 알리지 않고, 10분이 되면 한 번 알린다', () => {
+  let now = 0
+  const seen = []
+  const dog = watchdog({ stallMs: stallMsOf({}), every: 0, now: () => now, onStall: (x) => seen.push(x), onResume: () => seen.push('resume') })
+  dog.beat('wait', '「생성 중」 사라지기 (30분까지)')
+  for (const at of [20_000, 74_000, 5 * 60_000, 9 * 60_000 + 59_999]) { now = at; assert.equal(dog.check(), false, `${at}ms`) }
+  assert.deepEqual(seen, [], '20초 · 1분 14초 · 5분 · 9분 59초에는 알리지 않는다')
+  now = 10 * 60_000
+  assert.equal(dog.check(), true)
+  now = 11 * 60_000; dog.check()
+  assert.equal(seen.length, 1, '한 번만')
+  assert.deepEqual(seen[0], { kind: 'wait', what: '「생성 중」 사라지기 (30분까지)', since: 0 })
+  dog.stop()
+})
+
+test('SC10-U-03 감시: 기다리기 한도(5분)가 먼저 끝나 같은 것을 다시 기다리면 처음 기다리기 시작한 때부터 센다 — 다른 걸음은 새로', () => {
+  let now = 0
+  const seen = []
+  const dog = watchdog({ stallMs: 10 * 60_000, every: 0, now: () => now, onStall: (x) => seen.push(x), onResume: () => seen.push('resume') })
+  dog.beat('wait', '「생성 중」 사라지기 (5분까지)')
+  now = 5 * 60_000; dog.check()
+  // the wait ran out: a fresh look, the model's turn, the action — each a step of its own
+  dog.beat('read', '페이지 읽기'); now += 1500; dog.beat('model', 'AI 모델의 답'); now += 2500; dog.beat('act', '동작')
+  // the same words again: the clock goes on from when the first wait began
+  dog.beat('wait', '「생성 중」 사라지기 (5분 더)', 0)
+  now = 9 * 60_000 + 59_000; dog.check()
+  assert.deepEqual(seen, [], '9분 59초에는 아직')
+  now = 10 * 60_000; dog.check()
+  assert.deepEqual(seen, [{ kind: 'wait', what: '「생성 중」 사라지기 (5분 더)', since: 0 }])
+  // one more of the same wait after it: the card stays (no resume, no second stall)
+  now = 15 * 60_000; dog.beat('wait', '「생성 중」 사라지기 (5분 더)', 0); dog.check()
+  assert.deepEqual(seen, [{ kind: 'wait', what: '「생성 중」 사라지기 (5분 더)', since: 0 }], '이어지는 기다리기에도 같은 카드')
+  // 다시 시도 (or anything else): a new step, a new clock
+  dog.beat('read', '페이지 읽기')
+  assert.equal(seen.at(-1), 'resume')
+  dog.beat('wait', '「생성 중」 사라지기 (5분까지)')
+  now += 9 * 60_000; dog.check()
+  assert.equal(seen.filter((x) => x !== 'resume').length, 1, '다시 시도 뒤의 기다리기는 처음부터 센다')
+  dog.stop()
+})
+
 test('실시간 화면: 초당 장수에 한도가 있고, 확인(ack)을 늦춰 Chromium 이 더 만들지 않게 한다', async () => {
   const cdp = new EventEmitter()
   const acks = []
@@ -229,5 +282,7 @@ test('잠금 링크가 없는 프로필(headless shell): 세션이 띄운 브라
 })
 
 test('기본 한도', () => {
-  assert.ok(STEP.navMs <= 30000 && STEP.settleMs <= 3000 && STEP.stallMs <= 30000 && STEP.modelMs <= 120000)
+  assert.ok(STEP.navMs <= 30000 && STEP.settleMs <= 3000 && STEP.modelMs <= 120000)
+  // (the stall bar is minutes, not seconds: SC10-U-01)
+  assert.ok(STEP.stallMs >= 1000)
 })

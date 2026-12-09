@@ -100,11 +100,15 @@ export const RECHECK_MS = 800
 export function rowOf(d) {
   const h = d?.querySelector?.('header.top')
   if (!h || h.classList.contains('narrow')) return null
-  const seg = h.querySelector('.seg')?.getBoundingClientRect?.()
+  const pill = h.querySelector('.seg')
+  const seg = pill?.getBoundingClientRect?.()
   const group = h.querySelector('.right')?.getBoundingClientRect?.()
   const home = h.querySelector(':scope > .home')?.getBoundingClientRect?.()
   if (!seg || !group || !(seg.width > 0)) return null
-  return { seg: [seg.left, seg.right], home: home?.width || 48, group: group.width }
+  // a pill whose tabs are wider than the room left it scrolls (TopBar .seg.fit.scroll, src/topBarFit.js): it is as wide as its tabs here,
+  // so a row that only holds it scrolling still moves below the window's buttons, as before
+  const hidden = Math.max(0, (Number(pill.scrollWidth) || 0) - (Number(pill.clientWidth) || 0))
+  return { seg: [seg.left, seg.right + hidden], home: home?.width || 48, group: group.width }
 }
 
 // Window Controls Overlay: marks <html> while the installed app's title bar is hidden. Returns stop().

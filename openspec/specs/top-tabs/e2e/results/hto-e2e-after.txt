@@ -1,0 +1,15 @@
+
+Running 8 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[header-tabs] stack on BFF 8981 · web 5381
+  ✓  1 [feature] › tests/feature/header-tabs.spec.js:212:1 › F-HTO-00 측정 — 폭 760~1100(20px 간격) × 한 · 영: 알약 · 탭이 단추 밑에 들어가지 않고, 보이는 탭은 어디를 눌러도 그 탭 (17.1s)
+  ✓  2 [feature] › tests/feature/header-tabs.spec.js:251:3 › F-HTO-01 태블릿 세로 768 · 터치: 탭과 단추가 겹치지 않고, 탭마다 가운데를 누르면 그 화면(「프로세스」 → 프로세스), 「메시지」 → 메신저 (7.7s)
+  ✓  3 [feature] › tests/feature/header-tabs.spec.js:251:3 › F-HTO-02 가로 800(사용자 상황) · 터치: 탭과 단추가 겹치지 않고, 탭마다 가운데를 누르면 그 화면(「프로세스」 → 프로세스), 「메시지」 → 메신저 (7.3s)
+  ✓  4 [feature] › tests/feature/header-tabs.spec.js:271:1 › F-HTO-03 가로 900 · 1000 · 터치: 겹치지 않음 · 탭마다 가운데를 누르면 그 화면 · 「메시지」 → 메신저 (11.4s)
+  ✓  5 [feature] › tests/feature/header-tabs.spec.js:285:1 › F-HTO-04 영문 768 · 800 · 900 · 1000: 겹치지 않음 · 글자 크기는 그대로, 모자라면 알약이 옆으로 밀림 · 탭마다 가운데를 누르면 그 화면 (24.0s)
+  ✓  6 [feature] › tests/feature/header-tabs.spec.js:307:1 › F-HTO-05 접힌 목록 단추(가로 1000 · 문서를 옆에 연 프로젝트, 한 · 영): 「≡ 프로젝트」 · 탭 알약 · 오른쪽 단추가 겹치지 않음 (4.9s)
+  ✓  7 [feature] › tests/feature/header-tabs.spec.js:327:1 › F-HTO-06 회귀 — PC 1280: 알약은 전과 같은 가운데 · 밀리지 않음, 휴대폰 390: 홈부터 · 72px 안쪽 · 옆으로 밀리는 알약 그대로 (4.6s)
+  ✓  8 [feature] › tests/feature/header-tabs.spec.js:367:1 › F-HTO-07 밤 테마(가로 800): 겹치지 않음 · 켜진 탭의 글자가 밝은 바탕 위 어두운 글자로 읽힘 (2.4s)
+
+  8 passed (1.4m)
