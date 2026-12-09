@@ -75,3 +75,7 @@ Playwright(Chromium)로 브라우저 자체 재생기의 ⋮ › 「다운로드
 
 - 운영 환경의 실제 NotebookLM 작업: 브라우저 에이전트가 「다운로드」를 누를 때 `file_name`을 전달하는지(작업 기록 `download_name` 줄의 `by` · `judged`), 카드 이름이 무엇인지 확인한다.
 - 실기기 휴대폰(Android Chrome · iOS Safari)에서 오디오 카드 재생기의 「다운로드」로 저장되는 이름과 재생 여부를 확인한다.
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-09 11:36
