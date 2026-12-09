@@ -80,6 +80,8 @@
 - 구현 설명: https://youtu.be/3V-cKB6atEg (2:49, 일부 공개). 문제(사용자의 말을 그림으로 표현) · 원인(알림 한 줄 자리를 늘 비워 두는 규칙, 칩 줄이 사라진 뒤 남은 50px) · 구성(변경한 다섯 파일과 흐름) · 새 배치 규칙 · 새로 정한 사항과 비교한 안(상자 옆에 두는 안) · 실제 화면(수정 전 · 후, 답을 쓰는 중 · 알림 · 받아쓰기 · 360) · 시험 · 시험하지 않은 사항을 설명한다.
 - 스펙 증거: `openspec/specs/chat-artifacts/e2e/results/pile-lower-demo-ko-frame-01~04.webp`(01 수정 전 — 대화 끝 232px, 02 수정 후 — 182px, 03 답을 쓰는 동안 — 진행 표시줄 · ■ · 묶음 위치 유지, 04 알림이 떠 있는 동안 — 묶음이 알림 위에 위치)
 - 데모 기록(rec/run.json): Lite 2b618a70 · 수정 전 5804c1e · 포트 9191(BFF) · 5595(수정 후 화면) · 5600(수정 전 화면) · 대역 9196 · 9200 · 확인 사항 — 수정 전 묶음과 상자 사이 60px · 대화 516px, 수정 후 10px · 566px, 답을 쓰는 중 · 멈춘 뒤 · 알림이 사라진 뒤 묶음 위치 동일(687), 알림이 떠 있는 동안 묶음 하단 681 · 알림 윗변 691, 페이지 오류 0 · 삭제 후 남은 계정 0
+- 제작 파일: 두 편 모두 업로드하고 링크(oEmbed 200)를 확인한 뒤 지웠다(video-brief 8번 — 드라이브로 옮기지 않음). `pgpt-pro/demo/product/pile-lower-demo-ko/` · `pgpt-pro/demo/product/pile-lower-explain-ko/` · `pgpt-pro/demo/explain/` 의 `narration/pile-lower-ko/` · `preview/pile-lower-ko/` · `diagrams/pile-lower-ko-*.html` · `extra/pile-lower-ko-*.png` · `out/00-pile-lower-ko.*` · `scripts/pile-lower-ko.json`(합계 56MB), 녹화 · 렌더용 빌드와 사진 사본(scratchpad `plr-build` · `plr-rec-after` · `plr-rec-before` · `plr-view`, 24MB), 고치기 전 코드의 작업 트리(606MB, `git worktree remove`). git 이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
+- 제작 파일 삭제 · 2026-12-09 18:28 · 13곳 · 686MB
 
 ## 영상 요청
 
