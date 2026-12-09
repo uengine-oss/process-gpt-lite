@@ -4,7 +4,7 @@
 - 결정 기록: 사용자 결정 D-1210-01(process-gpt `docs/decisions` 결정 기록 가지 — 아래 「결정 기록」), 앞선 결정 D-1129-08 · D-1203-15 · M-1204-12. 그 밖은 위임 판단(proposal 「확인할 것 · 위임 판단」, 아래 결정마다)
 - 스펙: `agent-browser` 「사람이 있을 때만 그 사람의 작업으로 실행한다」 · 「에이전트가 시작한 작업은 결제 · 보내기 · 게시 · 되돌릴 수 없는 일만 사람의 승인 카드를 거친다」 · 「사람이 시킨 일에 포함된 동작은 승인을 묻지 않는다」 · 「카드에서 승인한 동작의 바로 다음 확인은 다시 묻지 않는다」 (MODIFIED), 새 요구 「되돌릴 수 없는 일은 처음 한 번만 묻는다」 · 「브라우저 모델이 스스로 승인 카드를 띄우지 않는다」(ADDED). `scheduled-login-consent` 요구 여섯 개 MODIFIED(하나는 이름 바꿈) · 하나 ADDED. `guardrails` 「브라우저 에이전트의 가드레일은 정책 엔진의 항목이다」, `scheduled-task-run-and-telegram` 「이미 있는 예약 작업을 지금 한 번 실행한다」 (MODIFIED)
 - 설계 노트: 이 문서 · 조사 요약 `record.md` 「조사」
-- PR: (초안 PR 을 열면 적는다)
+- PR: uengine-oss/process-gpt-lite#261 · 결정 기록 uengine-oss/process-gpt#46
 
 ## Context
 
