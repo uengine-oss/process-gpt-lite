@@ -17,6 +17,9 @@
 //   F-FSK-07 SKILL.md 없는 폴더 · ZIP: 「SKILL.md 가 있어야 스킬이 돼요 — 채팅으로 만들기」
 //   F-FSK-08 밤 화면: 미리 보기 · 띠 · 카드 · 스킬 목록(PC · 휴대폰)
 //   F-FSK-09 회사에 공유한 스킬은 다른 사람의 실행에서 쓰임(설치본 — 대역 에이전트)
+//   F-FSK-10 「회사에 공유」는 한 번 더 확인해야 등록됨(띠 · 미리 보기 모두, 서버도 확인 없는 요청은 409)
+//   F-FSK-11 같은 폴더에 다른 사람이 새 SKILL.md 를 올림 → 처음 사람의 카드는 「다른 사람에게 넘김」, 새로 올린 사람에게 카드 하나
+//   F-FSK-12 등록한 뒤 원래 폴더의 SKILL.md 가 바뀜 → 그 스킬에 「원본 폴더의 새 내용」 후보(변형 + 반영 요청)와 작성자의 알림
 // 자기 스택(lib/localStack.js: 회사 folder-skill 의 BFF 8988 + Vite 5388 — 쓰이고 있으면 멈춘다; RT_FSK_API_PORT · RT_FSK_WEB_PORT). 가짜 모델과
 // 가짜 deepagents 는 이 파일이 59988 한 곳에 띄운다 — 모델은 「다른 스킬을 부르는지」 판정(정해 둔 답)과 채팅의 앞단을, deepagents 는 스킬 설치
 // (/skills/upload) · 설치 목록과, 채팅 실행에서 그 스킬 문서를 실제로 읽고(내 사본 /workspace/.pro-skills/… 또는 회사 설치본) 그 안의 견적 번호
@@ -227,6 +230,7 @@ test.afterAll(async () => {
   fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
   await S.q('delete from notifications where tenant_id=$1', [TENANT]).catch(() => {})
   await S.q('delete from pro_skill_visibility where tenant_id=$1', [TENANT]).catch(() => {})
+  for (const t of ['resource_pull_requests', 'skill_contributions']) await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
   for (const p of [A, B].filter(Boolean)) {
     await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [p.id]).catch(() => {})
     await S.q('delete from pro_threads where user_id=$1', [p.id]).catch(() => {})
@@ -350,6 +354,11 @@ test('F-FSK-02 일반 폴더로 올림 → 「스킬이 포함된 폴더입니�
   // two of them: 회의록-정리 left for later; 단가-조회 shared with the company
   await band.locator('[data-test="skill-offer-item"][data-name="회의록-정리"] [data-test="skill-offer-check"]').uncheck()
   await band.locator('[data-test="skill-offer-share"] input').check()
+  // 「회사에 공유」: one more check before 「등록」 (F-FSK-10)
+  await expect(band.locator('[data-test="skill-offer-register"]')).toBeDisabled()
+  await expect(band.locator('[data-test="skill-offer-company-ok"]')).toContainText('회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요')
+  await shot(p, 'fsk-10-band-company-ok-1280')
+  await band.locator('[data-test="skill-offer-company-ok"] input').check()
   await band.locator('[data-test="skill-offer-register"]').click()
   await expect(band.locator('[data-test="skill-offer-item"][data-name="견적서-정리"] [data-test="skill-offer-done"]')).toHaveText('등록 · 회사에 공유함', { timeout: 30_000 })
   await expect(band.locator('[data-test="skill-offer-item"][data-name="단가-조회"] [data-test="skill-offer-done"]')).toHaveText('등록 · 회사에 공유함')
@@ -408,6 +417,9 @@ test('F-FSK-03 부르는 스킬 — 같은 폴더면 함께 체크 · 회사에 
   await expect(price.locator('[data-test="drop-skill-check"]')).toBeChecked()
   await shot(p, 'fsk-03-dep-here-1280')
   await sheet.locator('[data-test="drop-skill-share"] input').check()
+  await expect(sheet.locator('[data-test="drop-go"]')).toBeDisabled()
+  await sheet.locator('[data-test="drop-skill-company-ok"] input').check()
+  await shot(p, 'fsk-10-sheet-company-ok-1280')
   await sheet.locator('[data-test="drop-go"]').click()
   await expect(sheet).toHaveCount(0, { timeout: 30_000 })
   await expect(p.locator('[data-test="skill-add-done"]')).toContainText('단가표-찾기')
@@ -638,4 +650,87 @@ test('F-FSK-09 회사에 공유한 스킬은 다른 사람의 실행에서 쓰�
   await expect(p.locator('[data-test="skill-item"][data-skill="견적서-정리"] [data-test="skill-item-private"]')).toHaveCount(0)
   expect(p.errors).toEqual([])
   await p.context().close()
+})
+
+test('F-FSK-10 「회사에 공유」는 한 번 더 확인 — 서버도 확인 없는 요청은 409', async () => {
+  test.skip(BEFORE)
+  // (the screens: F-FSK-02 · 03 — 「등록」 stays off until the second check; here the server's own refusal)
+  const as = async (who, meta, md) => {
+    const r = await fetch(`http://127.0.0.1:${S.apiPort}/api/folders/skills/import`, { method: 'POST', headers: { Authorization: `Bearer ${who.token}`, 'Content-Type': 'application/x-pgl-batch' },
+      body: batchBody([{ path: 'SKILL.md', size: Buffer.byteLength(md), file: new Blob([md]) }], meta) })
+    return { status: r.status, body: await r.json() }
+  }
+  const md = MD.memo.replace('name: 회의록-정리', 'name: 공유-확인')
+  const no = await as(A, { share: true }, md)
+  expect([no.status, no.body.code]).toEqual([409, 'company_confirm'])
+  expect(await skillRow('공유-확인')).toBe(null)
+  const runs = await as(A, { share: true }, '---\nname: 공유-실행\ndescription: 배포를 도와요\nhooks:\n  PreToolUse: []\n---\n')
+  expect([runs.status, runs.body.code, runs.body.runs]).toEqual([409, 'runs_confirm', ['hooks']])
+  const ok = await as(A, { share: true, companyOk: true }, md)
+  expect([ok.status, ok.body.visibility]).toEqual([200, 'tenant'])
+  // a folder's sub-folder the same way
+  const f = (await call(A, 'POST', '/folders', { name: '공유 확인 폴더' })).body
+  await upload(A, f.slug, 's/SKILL.md', MD.price.replace(/단가표-찾기/g, '공유-폴더'))
+  expect((await call(A, 'POST', `/folders/${f.slug}/skill-offer/register`, { dir: 's', share: true })).body.code).toBe('company_confirm')
+  expect((await call(A, 'POST', `/folders/${f.slug}/skill-offer/register`, { dir: 's', share: true, companyOk: true })).body.visibility).toBe('tenant')
+})
+
+test('F-FSK-11 다른 사람이 새로 올리면 처음 카드는 「다른 사람에게 넘김」, 새로 올린 사람에게 카드 하나', async ({ browser }) => {
+  test.skip(BEFORE)
+  const f = (await call(A, 'POST', '/folders', { name: '함께 쓰는 스킬 모음' })).body
+  await call(A, 'POST', `/folders/${f.slug}/members`, { type: 'user', id: B.id, role: 'editor' })
+  await upload(A, f.slug, '스킬/회의록-요약/SKILL.md', MD.memo.replace('name: 회의록-정리', 'name: 회의록-요약'))
+  await upload(B, f.slug, '스킬/주간-정리/SKILL.md', '---\nname: 주간-정리\ndescription: 한 주의 일을 정리해요.\n---\n')
+  const cardOf = async (who) => (await S.q(`select m.content from pro_messages m join pro_threads t on t.id=m.thread_id where t.user_id=$1 and m.kind='skill_offer' and m.content->>'folder'=$2`, [who.id, f.slug]))
+  expect((await cardOf(A)).map((m) => m.content.state)).toEqual(['handed'])
+  expect((await cardOf(B)).map((m) => m.content.state)).toEqual(['ask'])
+  const p = await open(browser, A, DESK)
+  await p.goto('/chat')
+  const handed = p.locator(`[data-test="skill-offer-card"][data-folder="${f.slug}"]`)
+  await expect(handed).toHaveAttribute('data-state', 'handed', { timeout: 20_000 })
+  await expect(handed.locator('[data-test="skill-offer-card-handed"]')).toContainText('정하윤')
+  await handed.scrollIntoViewIfNeeded()
+  await shot(p, 'fsk-11-card-handed-1280')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+  const q = await open(browser, B, DESK)
+  await q.goto('/chat')
+  const asks = q.locator(`[data-test="skill-offer-card"][data-folder="${f.slug}"][data-state="ask"]`)
+  await expect(asks).toHaveCount(1, { timeout: 20_000 })
+  await expect(asks.locator('[data-test="skill-offer-item"]')).toHaveCount(2)
+  await asks.scrollIntoViewIfNeeded()
+  await shot(q, 'fsk-11-card-new-person-1280')
+  expect(q.errors).toEqual([])
+  await q.context().close()
+})
+
+test('F-FSK-12 등록한 뒤 원래 폴더의 SKILL.md 가 바뀌면 그 스킬에 개선 후보', async ({ browser }) => {
+  test.skip(BEFORE)
+  // F-FSK-02 registered 견적서-정리 from 「가나정밀 견적 키트」 (영업 자료/.claude/skills/견적서-정리): 윤가람 improves its SKILL.md there
+  const kit = (await S.q(`select slug from pro_folders where tenant_id=$1 and name='가나정밀 견적 키트'`, [TENANT]))[0]
+  const md = `${MD.quote.replace(/견적서-쓰기/g, '견적서-정리')}5. 납기는 견적일로부터 14일로 적어요.\n`
+  await upload(A, kit.slug, '영업 자료/.claude/skills/견적서-정리/SKILL.md', md)
+  const skill = await skillRow('견적서-정리')
+  const [v] = await S.q(`select * from pro_folder_variations where folder_id=(select id from pro_folders where tenant_id=$1 and slug=$2) and source->>'candidate'='source' and status in ('open','ready')`, [TENANT, skill.slug])
+  expect(v).toBeTruthy()
+  expect(v.source.from.slug).toBe(kit.slug)
+  const [pr] = await S.q(`select status from resource_pull_requests where id=$1`, [v.source.pr_id])
+  expect(pr.status).toBe('OPEN')
+  // the author is told (Home · bell — the notifications)
+  const told = await S.q(`select title from notifications where tenant_id=$1 and user_id::text=$2 and url=$3`, [TENANT, A.id, `/folders/${skill.slug}/v/${v.id}`])
+  expect(told.length).toBeGreaterThan(0)
+  const p = await open(browser, A, DESK)
+  await p.goto(`/folders/${skill.slug}`)
+  await expect(p.getByText('원본 폴더 「가나정밀 견적 키트」의 새 내용').first()).toBeVisible({ timeout: 20_000 })
+  await shot(p, 'fsk-12-candidate-in-skill-1280')
+  await p.goto(`/folders/${skill.slug}/v/${v.id}`)
+  await expect(p.locator('h1 .tt')).toHaveText('원본 폴더 「가나정밀 견적 키트」의 새 내용', { timeout: 20_000 })
+  await expect(p.getByText('SKILL.md').first()).toBeVisible()
+  await shot(p, 'fsk-12-candidate-variation-1280')
+  expect(p.errors).toEqual([])
+  await p.context().close()
+  // once more: the same candidate gets it — still one open
+  await upload(A, kit.slug, '영업 자료/.claude/skills/견적서-정리/SKILL.md', `${md}6. 결제 조건은 월말 정산이에요.\n`)
+  const open2 = await S.q(`select id from pro_folder_variations where folder_id=(select id from pro_folders where tenant_id=$1 and slug=$2) and source->>'candidate'='source' and status in ('open','ready')`, [TENANT, skill.slug])
+  expect(open2.map((x) => x.id)).toEqual([v.id])
 })

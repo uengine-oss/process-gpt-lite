@@ -8,6 +8,8 @@
 //   FSK-U-05 모델에게 주는 것: SKILL.md 본문과 후보 이름(자기 자신 빼고), 답의 이름 · 까닭을 다듬음
 //   FSK-U-06 ZIP 풀기: 경로 탈출(.. · 절대 경로 · 드라이브)은 풀지 않음, 한 폴더로 묶인 ZIP 은 그 폴더, 아니면 ZIP 이름, 항목 크기 · 전체 크기 ·
 //            지나친 압축률(ZIP 폭탄) · 잠긴 항목 · __MACOSX, cp949 이름
+//   FSK-U-07 모델 호출 상한: 한 사람 · 한 회사의 1분 호출 수를 넘으면 모델을 부르지 않고 「확인 못 함」(구조로 찾은 링크는 그대로)
+//   FSK-U-08 같은 함수 하나: 스킬 이름 규칙 · 이름 맞추기 · SKILL.md 판단은 서버의 한 곳(pcTools · skills · kit)을 함께 쓴다
 //   node --test test/folderSkill.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -176,4 +178,37 @@ test('FSK-U-06 ZIP 풀기 — 경로 탈출 · 크기 · 압축률 · 잠김 · 
   const g = await Z.readZip(zipFile([{ name: Buffer.concat([cp949, Buffer.from('/SKILL.md')]), data: MD.quote, utf8: false }]))
   assert.deepEqual(g.files.map((x) => x.rel), ['견적서/SKILL.md'])
   await assert.rejects(Z.readZip(new File([Buffer.from('not a zip at all')], 'x.zip')), /ZIP 파일이 아니거나/)
+})
+
+test('FSK-U-07 모델 호출 상한 — 넘으면 부르지 않고 「확인 못 함」', async () => {
+  const t0 = 1_000_000
+  for (let i = 0; i < D.PER_PERSON; i++) assert.equal(D.allow(['u:x:a', 't:x'], t0 + i), true)
+  assert.equal(D.allow(['u:x:a', 't:x'], t0 + 100), false, 'the 21st call in a minute')
+  assert.equal(D.allow(['u:x:b', 't:x'], t0 + 100), true, 'someone else in the company still may')
+  assert.equal(D.allow(['u:x:a', 't:x'], t0 + 61_000), true, 'a minute later')
+  // a company's own limit
+  for (let i = 0; i < 5; i++) assert.equal(D.allow([`u:y:${i}`, 't:y'], t0, [20, 5]), true)
+  assert.equal(D.allow(['u:y:9', 't:y'], t0, [20, 5]), false)
+  // over the limit: no model call, 「확인 못 함」, the link still found
+  let asked = 0
+  const who = { user: 'limited', tenant: 'lim' }
+  for (let i = 0; i < D.PER_PERSON; i++) D.allow([`u:${who.tenant}:${who.user}`, `t:${who.tenant}`])
+  const r = await D.depsOf({ md: `${MD.quote}\n../단가표-찾기/SKILL.md\n`, self: '견적서-쓰기', here: ['단가표-찾기'], have: [] }, { who, ask: async () => { asked++; return { calls: [] } } })
+  assert.equal(asked, 0)
+  assert.equal(r.state, 'unknown')
+  assert.equal(r.error, 'limit')
+  assert.deepEqual(r.calls.map((c) => c.state), ['here'])
+})
+
+test('FSK-U-08 같은 규칙은 한 곳 — 스킬 이름 · 이름 맞추기 · SKILL.md', async () => {
+  const P = await import('../lib/localAgents/pcTools.js')
+  const SKL = await import('../lib/skills.js')
+  const SKF = await import('../lib/folders/skills.js')
+  const KIT = await import('../lib/folders/kit.js')
+  assert.equal(O.skillName, P.skillName)
+  assert.equal(O.skillName, SKL.skillName)
+  assert.equal(O.isSkillMd, KIT.isSkillMd)
+  assert.equal(SKF.nameKey('PDF 만들기'), SKF.nameKey('pdf_만들기'))
+  assert.equal(O.skillName('견적서 쓰기'), '견적서-쓰기')
+  assert.equal(O.skillName('보고서 / 월간!'), null)
 })

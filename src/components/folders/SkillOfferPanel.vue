@@ -26,6 +26,10 @@ const err = ref('')
 const checked = ref(new Set())
 const names = ref({})          // dir → another name (a taken one, or one the front matter could not give)
 const share = ref(false)
+// 「회사에 공유」 needs one more check — the run's proposal card's rule (local-agents); the server refuses a share without it (409)
+const companyOk = ref(false)
+watch(share, (on) => { if (!on) companyOk.value = false })
+const runsChecked = computed(() => (view.value?.skills || []).some((s) => checked.value.has(s.dir) && (s.runs?.length || 0) > 0))
 const deps = ref({})           // dir → the skillDeps answer
 const results = ref({})        // dir → {ok, out} | {error, code, canReplace}
 const busy = ref('')
@@ -37,7 +41,11 @@ const where = (s) => (s.dir ? `${s.dir}/` : '폴더 맨 위')
 async function load() {
   err.value = ''
   try {
-    const v = await F.skillOffer(props.slug, props.all)
+    const v = await F.skillOffer(props.slug, props.all).catch((e) => {
+      // (the folder went to the trash, or this person is no longer in it: the card says so instead of failing)
+      if (e.status === 404 || e.status === 403) throw Object.assign(new Error('이 폴더를 열 수 없어요 — 휴지통에 있거나 권한이 없어요.'), { gone: true })
+      throw e
+    })
     view.value = v
     // (the ones that can go as they are, checked at first — a name already taken waits for the person's choice)
     checked.value = new Set(v.skills.filter((s) => can(s) && !s.taken && s.name).map((s) => s.dir))
@@ -69,7 +77,7 @@ async function register(replaceDir = null) {
   const out = { ...results.value }
   for (const s of list) {
     try {
-      const r = await F.skillOfferRegister(props.slug, { dir: s.dir, name: names.value[s.dir] ?? null, share: share.value, replace: replaceDir === s.dir, needs: missingOf(s.dir) })
+      const r = await F.skillOfferRegister(props.slug, { dir: s.dir, name: names.value[s.dir] ?? null, share: share.value, companyOk: share.value && companyOk.value, replace: replaceDir === s.dir, needs: missingOf(s.dir) })
       out[s.dir] = { ok: true, out: r }
     } catch (e) { out[s.dir] = { error: e.message, code: e.code, canReplace: !!e.canReplace } }
     results.value = { ...out }
@@ -127,13 +135,14 @@ defineExpose({ load })
       </div>
       <div v-if="view.canRegister && left.length" class="ft">
         <label class="share" data-test="skill-offer-share"><input v-model="share" type="checkbox" :disabled="!!busy" /> <span><b>회사에 공유</b><small>체크하면 회사의 모든 에이전트가 이 스킬을 써요 · 변경 사항은 작성자와 담당자만 반영해요</small></span></label>
+        <label v-if="share" class="again" data-test="skill-offer-company-ok" :data-runs="runsChecked ? 'yes' : 'no'"><input v-model="companyOk" type="checkbox" :disabled="!!busy" /> {{ runsChecked ? '실행 설정이 회사 사람들의 PC에 적용된다는 점을 이해하고 등록해요' : '회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요' }}</label>
         <span class="sp" />
         <template v-if="!all">
           <button type="button" class="pill-btn" data-test="skill-offer-never" :disabled="!!busy" @click="dismiss(true)">이 폴더는 묻지 않기</button>
           <button type="button" class="pill-btn" data-test="skill-offer-later" :disabled="!!busy" @click="dismiss(false)">나중에</button>
         </template>
         <button v-else type="button" class="pill-btn" data-test="skill-offer-close" :disabled="!!busy" @click="emit('closed', 'close')">닫기</button>
-        <button type="button" class="dark-btn" data-test="skill-offer-register" :disabled="!!busy || !checked.size" @click="register()">{{ busy === 'register' ? '등록하는 중…' : checked.size > 1 ? `${checked.size}개 등록` : '등록' }}</button>
+        <button type="button" class="dark-btn" data-test="skill-offer-register" :disabled="!!busy || !checked.size || (share && !companyOk)" @click="register()">{{ busy === 'register' ? '등록하는 중…' : checked.size > 1 ? `${checked.size}개 등록` : '등록' }}</button>
       </div>
       <div v-else-if="!left.length && view.skills.length" class="ft">
         <small class="fine">모두 등록했어요</small><span class="sp" />
@@ -174,6 +183,9 @@ defineExpose({ load })
 .ft > button { height: 38px; padding: 0 14px; white-space: nowrap; }
 /* (a chat card is narrower: 「회사에 공유」 on its own line, the buttons together under it) */
 .sop.card .share { flex-basis: 100%; }
+.again { flex-basis: 100%; display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #c2410c; line-height: 1.5; cursor: pointer; }
+.again input { margin-top: 3px; }
+:root[data-theme="dark"] .again { color: #ffb870; }
 .dark-btn { background: var(--ink); color: var(--ink-inverse); }
 .dark-btn:disabled { opacity: .45; }
 :root[data-theme="dark"] .warn, :root[data-theme="dark"] .taken small { color: #ffb870; }

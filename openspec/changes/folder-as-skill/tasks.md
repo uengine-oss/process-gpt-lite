@@ -1,6 +1,6 @@
 # 작업 — folder-as-skill
 
-바로 구현하는 change다(계획 검토용이 아님). 스펙 델타와 design.md는 구현을 마친 뒤 실제 구현에 맞춰 작성했다. 완료한 항목은 표시했다.
+처음에는 바로 구현했고, 스펙 델타와 design.md는 구현을 마친 뒤 실제 구현에 맞춰 작성했다. 독립 검증(verify.md, 수정 사항 6 · 질문 사항 2) 뒤 계획 검토 단계로 되돌렸고, 수정 사항과 사용자 결정 3개를 8절에 반영했다. 완료한 항목은 표시했다.
 
 ## 1. 현재 상태 확인
 
@@ -28,10 +28,10 @@
 
 ## 4. 시험
 
-- [x] 4.1 단위 `server/test/folderSkill.test.js` FSK-U-01~06 6/6
-- [x] 4.2 통합 `server/test/folderSkill.integration.test.js` FSK-I-01~07 7/7(개발 DB · git · 대역 deepagents)
-- [x] 4.3 Playwright `e2e/tests/feature/folder-skill.spec.js` F-FSK-01~09 9/9 · F-FSK-00(수정 전) 1/1
-- [x] 4.4 관련 시험: 서버 137/138(FFO-L3은 `cfb` 개발 의존성 누락 — 무관) · folder-drop 10/10 · champion-folders 7/7 · pc-proposals 5/5 · template-folders 7/7 · `npx vite build`
+- [x] 4.1 단위 `server/test/folderSkill.test.js` FSK-U-01~08 8/8
+- [x] 4.2 통합 `server/test/folderSkill.integration.test.js` FSK-I-01~13 12/12(개발 DB · git · 대역 deepagents, FSK-I-04 · 05는 한 시험으로 진행)
+- [x] 4.3 Playwright `e2e/tests/feature/folder-skill.spec.js` F-FSK-01~12 12/12 · F-FSK-00(수정 전) 1/1
+- [x] 4.4 관련 시험: 서버 145/146(FFO-L3은 `cfb` 개발 의존성 누락 — 이번 변경과 무관) · folder-drop 10/10 · champion-folders 7/7 · pc-proposals 5/5 · template-folders 7/7 · `npx vite build`
 - [x] 4.5 판단 평가 `server/eval/skillDeps`(16가지 × 3, 실제 모델) 44/48
 - [x] 4.6 화면 사진을 직접 열어 확인했다(PC 1280 · 휴대폰 390 · 밤 테마)
 - [x] 4.7 에이전트 확인: 비공개 → 내 채팅 실행이 내 사본을 읽음(F-FSK-01), 공유 → 다른 사람의 실행이 설치본을 읽음(F-FSK-09). 대역 에이전트임을 record.md에 명시했다
@@ -39,7 +39,7 @@
 ## 5. 문서
 
 - [x] 5.1 스펙 델타 `folder-skills`(새 capability) — `openspec validate folder-as-skill --strict`
-- [x] 5.2 design.md(ADR · 구조 · API · 흐름, Mermaid 클래스 · 시퀀스 — `check_mermaid.mjs` 2/2)
+- [x] 5.2 design.md(ADR · 구조 · API · 흐름 · 실패와 대체 경로 · 여러 사용자 · 여러 서버 환경 · 배포 변경 없음 · 결과, Mermaid 클래스 1 · 시퀀스 3 — `check_mermaid.mjs` 4/4)
 - [x] 5.3 카탈로그 §160 · CHANGELOG · `server/.env.example` · `install/README.md` · `install/docker-compose.yml`(`SKILL_DEPS_TIMEOUT_MS`)
 - [x] 5.4 한국어 문장 윤문(codex astra)
 
@@ -52,4 +52,23 @@
 
 - [ ] 7.1 이 기능 전에 올린 폴더를 처음 열 때 한 번 살펴보고 묻기(현재는 폴더 메뉴 ⋯ › 「스킬로 등록」)
 - [ ] 7.2 실행 중 빠진 스킬 때문에 막혔을 때 그 자리에서 가져오기
-- [ ] 7.3 서버의 ZIP 보기(zip-as-folder #252)가 병합되면 폴더 안의 ZIP 파일에도 「스킬로 등록」
+- [ ] 7.3 서버의 ZIP 보기(zip-as-folder #252)가 병합되면 폴더 안의 ZIP 파일에도 「스킬로 등록」 제공, 브라우저 ZIP 풀기의 경로 검사 · 폭탄 한도를 서버 측과 같은 값으로 맞추기
+- [ ] 7.4 호출하는 스킬 판단의 호출 횟수를 앱 서버별 집계에서 공유 저장소 집계로 전환(앱 서버를 늘릴 때)
+- [ ] 7.5 여러 개선 후보를 모아 보는 목록(skill-fork-lifecycle change)
+
+## 8. 독립 검증 반영(verify.md 12-09 20:58)과 사용자 결정
+
+- [x] 8.1 (A1-1 · 사용자 결정 3) 열린 카드는 폴더마다 하나. 다른 사람이 새로 올리면 기존 카드는 「다른 사람에게 넘김」으로 닫고, 새로 올린 사람에게 카드 하나 전달 — FSK-I-10 · F-FSK-11
+- [x] 8.2 (B1-2) 스킬 이름 · 이름 대조 · `SKILL.md` 판단을 서버 한 곳으로 통합 — 사본 셋 삭제, FSK-U-08
+- [x] 8.3 (B2-1) 질문 상태를 폴더 행 잠금(`for update`) 트랜잭션 안에서 변경, 카드 생성 · 넘기기도 그 안에서 처리 — FSK-I-13(각각 다른 연결의 동시 요청)
+- [x] 8.4 (B3-1) 오류 문구 정규식을 삭제하고 상태 · 코드(409 · 유일성 위반)로만 판단
+- [x] 8.5 (B3-3) 스펙 델타에서 함수 이름 · 내부 경로 · 설정 필드 · 평가 파일 경로를 동작을 설명하는 표현으로 변경
+- [x] 8.6 (B3-4) design.md에 ADR 머리말(D-1209-NN · PR) · 결정별로 선택하지 않은 안 · 여러 사용자 · 여러 서버 환경 · 배포 변경 없음 · 결과 · 실패와 대체 경로 시퀀스 추가
+- [x] 8.7 (A4-1 · 사용자 결정 1) 「회사에 공유」는 한 번 더 확인(내 PC 에이전트 카드와 같은 문구), 서버는 확인 표시가 없으면 409 `company_confirm` · `runs_confirm` 반환 — FSK-I-02 · F-FSK-02 · 03 · 10
+- [x] 8.8 (B2-2 · 사용자 결정 2) 원래 폴더에서 등록한 위치가 바뀌면 해당 스킬에 개선 후보(변형 + 반영 요청 + 반영 권한자 알림) 생성, 원본마다 열린 후보 하나를 갱신하고 반영 뒤에는 새로 생성 — FSK-I-11 · F-FSK-12
+- [x] 8.9 (⚠️ A1-3) 시나리오 ID 중복 정리(FSK-I-07 · FSK-I-08 분리)
+- [x] 8.10 (⚠️ A2-2) 공유 실패 → 내 스킬로 유지하고 이유 · 다시 공유하는 방법 안내 — FSK-I-09
+- [x] 8.11 (⚠️ A2-3) 질문 중 `SKILL.md` 삭제 → 목록에서 제외하고, 모두 제외되면 카드 「빠짐」 표시 — FSK-I-12. 폴더가 휴지통에 있거나 권한이 없으면 띠 · 카드에 「이 폴더를 열 수 없어요」 표시
+- [x] 8.12 (⚠️ A3-1) 호출하는 스킬 판단의 모델 호출 상한(한 사람 1분 20번 · 한 회사 1분 200번, 앱 서버마다) — FSK-U-07
+- [x] 8.13 (⚠️ A3-2) 질문 대상은 업로드 요청자를 우선하고, 커밋 작성자 이메일은 해당 사용자가 편집자일 때만 사용
+- [x] 8.14 (⚠️ A1-2 · B1-3 · B1-4 · B4-1) proposal의 ZIP 범위 축소, #252 뒤 ZIP 한도 조정은 후속 작업(7.3)으로 분류, kit 발견과의 관계와 10분간 질문 보류 시간을 design · 스펙에 기록

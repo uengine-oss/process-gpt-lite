@@ -8,9 +8,20 @@
 import { config } from '../../config.js'
 import { chatJson } from '../llm.js'
 import { tokensFor } from '../judge.js'
-import { norm } from './skillOffer.js'
+import { nameKey as norm } from './skills.js'
 
 const WAIT_MS = () => Number(process.env.PRO_SKILL_DEPS_TIMEOUT_MS || 20000)
+// How often one person · one company may have it read (calls of the model a minute, on this app server): over it, 「확인 못 함」 and no call —
+// registering never waits for it. (A person reads one skill at a time; a bundle of skills is a few calls.)
+export const PER_PERSON = 20
+export const PER_COMPANY = 200
+const windows = new Map() // key → [call times in the last minute]
+export function allow(keys, now = Date.now(), limits = [PER_PERSON, PER_COMPANY]) {
+  const lists = keys.map((k) => (windows.get(k) || []).filter((t) => now - t < 60_000))
+  if (lists.some((l, i) => l.length >= limits[i])) { keys.forEach((k, i) => windows.set(k, lists[i])); return false }
+  keys.forEach((k, i) => windows.set(k, [...lists[i], now]))
+  return true
+}
 const MD_MAX = 12000
 const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t }
 
@@ -63,9 +74,11 @@ export function classify(calls, { self = '', here = [], have = [] } = {}) {
 
 // The calls of one SKILL.md, looked up: {state: 'ok' | 'unknown', calls: [{name, why, state, where?}], ms, model, error?}
 // here: the names beside it · have: the skills this person can use ([{name, visibility, folder:{description}}] — skills.js listSkills)
-export async function depsOf({ md, self, here = [], have = [] }, { ask = null } = {}) {
+// who: {user, tenant} — the call counts against their limits (allow); none (tests, the evaluation) — no limit
+export async function depsOf({ md, self, here = [], have = [] }, { ask = null, who = null } = {}) {
   const candidates = [...here.map((n) => ({ name: n })), ...have.map((h) => ({ name: h.name, description: h.folder?.description || h.description || '' }))]
   const linked = linkedSkills(md).map((name) => ({ name, why: `../${name}/SKILL.md` }))
+  if (who && !allow([`u:${who.tenant}:${who.user}`, `t:${who.tenant}`])) return { state: 'unknown', calls: classify(linked, { self, here, have }), error: 'limit' }
   try {
     const r = await askModel({ md, self, candidates }, { ask })
     return { state: 'ok', calls: classify([...linked, ...r.calls], { self, here, have }), ms: r.ms, model: r.model }

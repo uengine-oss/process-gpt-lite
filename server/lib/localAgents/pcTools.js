@@ -24,6 +24,7 @@ import { q } from '../supa.js'
 import { emit } from '../bus.js'
 import { L, withLang, langOf } from '../lang.js'
 import * as H from './hub.js'
+import { skillName } from '../skills.js'
 // (a failure says what failed, never where on the server — the folder screen's own rule: the folders' roots, then any path, by its name)
 const hidePaths = async (m) => (await import('../../routes/folders.js')).hidePaths(m)
 
@@ -91,11 +92,9 @@ export async function myFolders(ctx) {
 }
 
 // ---------- what a proposal carries ----------
-// a skill's name: letters, digits, '-' and '_' (a space becomes '-'), 64 at most — the folder name runs read it by
-export function skillName(v) {
-  const n = String(v ?? '').normalize('NFC').trim().replace(/\s+/g, '-').slice(0, 64)
-  return /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(n) ? n : null
-}
+// a skill's name: letters, digits, '-' and '_' (a space becomes '-'), 64 at most — the folder name runs read it by (lib/skills.js — one
+// rule for every way a skill comes in: a run's proposal here, a folder or a ZIP of the page, folders/skillOffer.js)
+export { skillName }
 // a path inside the proposal: '/' between names, none empty, '.', '..' or .git, no backslash or NUL, 512 bytes at most
 export function safeRel(rel) {
   const r = String(rel ?? '').normalize('NFC')

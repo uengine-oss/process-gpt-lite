@@ -1,149 +1,446 @@
-# 단위 · 통합(서버) — 2026-12-09
-✔ CH-U-01 경로 무늬: ** 는 마디 0개 이상, * 는 마디 안, 앞에 **/ 가 없으면 폴더 맨 위부터 (1.790625ms)
-✔ CH-U-02 자산 자리: 플랫폼마다 정해진 자리의 파일만, 이름은 자리에서 (0.5555ms)
-✔ CH-U-03 이름 · 설명은 머리말(YAML)에서 — 한 줄 · 따옴표 · 여러 줄(>) · CRLF, 머리말이 없으면 지침의 첫 제목 (0.988959ms)
-✔ CH-U-04 실행되는 설정: 훅 · 허용 목록 · MCP 서버가 들었을 때만 (0.2395ms)
-✔ CH-U-05 빼는 이름: 비밀 · 개인 설정 · 다시 만들 수 있는 것 (예외: .env.example · 공개 키 · 발표 파일 .key) — 대소문자 없이 (0.2725ms)
-✔ CH-U-06 확실한 열쇠의 생김새(block)만 서버가 본다 — 줄 번호와 이름만, 값은 돌려주지 않는다 (2.024542ms)
-✔ CH-U-07 서버가 거절하는 것: 비밀 이름의 파일, 확실한 생김새가 든 파일 — 경로 · 줄 · 까닭만 (0.553916ms)
-✔ CH-U-08 데이터 파일 두 개는 고쳐 쓸 수 있는 JSON 이고, 데스크톱에도 같은 사본(있을 때) (5.083375ms)
-✔ CH-U-20 자산의 「실행」 표시: 스킬 · 명령 · 에이전트의 머리말에 실행 키(훅 · 허용 도구 · 셸 · MCP · LSP 서버 · 권한 모드)가 있으면 (0.67475ms)
-✔ CH-U-09 챔피언 폴더는 첫 커밋에 파일이 없고(속성은 저장소 안쪽에), 표시가 남으며, 비어 있을 때만 다시 지울 수 있다 (251.617125ms)
-✔ CH-U-10 자산 찾기: main 이 움직이면 표가 따라온다(바뀐 것만 다시 읽고, 없어진 것은 빠진다) (879.362333ms)
-✔ CH-U-11 동기화 토큰은 요청마다: 기기 · 원본 · 역할을 지금 본다 (115.328166ms)
-✔ CH-U-12 원본의 한 바퀴: 묶기 → 토큰 → 올린 머리가 main 으로(자산 표까지) → 열쇠가 든 올리기는 가지를 되돌리고 main 은 그대로 → 멈춤 · 끊기 (3937.368917ms)
-✔ CH-U-13 구조: 링크 · 다른 저장소(gitlink) · .gitmodules · .lfsconfig 가 든 올리기는 「structure」로 거절, 가지는 되돌아가고 main 그대로 (1604.658792ms)
-✔ CH-U-14 한도: 새 커밋이 너무 많으면(그 안에 열쇠가 묻혀 있어도) · 큰 파일 · 전체 파일 수 · 전체 크기를 넘으면 「too_big」 (2878.750541ms)
-✔ CH-U-15 확인하지 못하면 거절(fail closed): 없는 개체 · 잘린 답 · 알 수 없는 머리 — 「unchecked」 (815.317292ms)
-✔ CH-U-16 폴더 자신의 .gitattributes 는 서버의 체크아웃 · 병합을 바꾸지 못한다(줄 끝 · 필터 · union 병합) (1544.68175ms)
-✔ CH-U-17 다음 단계 전까지: 파일이 있는 챔피언 폴더는 처음 올린 PC 만 묶는다(다른 PC · 동료는 「not_empty」) · 같은 머리를 또 알리면 바로 · 너무 잦으면 「rate_limited」 · 다른 회사 링크의 풀기는 닿지 않는다 (668.81025ms)
-✔ CH-U-18 다른 토큰에는 동기화 가지가 보이지 않고 닿지 않는다 · 클러스터 경로는 데스크톱 토큰을 받지 않는다 (931.08675ms)
-✔ CH-U-19a git 의 확인 요청: 빈 flush 하나만 — 그 밖의 몸통은 아니다 (0.133833ms)
-✔ CH-U-19 1 MB 넘는 올리기: git 이 먼저 보내는 확인 요청(빈 flush 하나)은 밀어 넣을 수 있는 토큰에만 통과시키고, 이어지는 실제 올리기가 들어간다 (1354.811542ms)
-✔ the page reads the files with the same groups as the server (and the desktop) (1.161833ms)
-✔ folders the walk never goes into: git data, and the rules' folders (0.162333ms)
-✔ a dropped folder is followed down with its name first; .git and node_modules are not walked into (32.371875ms)
-✔ what stays here and why; what goes up keeps its path from the drop (30.362917ms)
-✔ a key of a sure shape stays here: its line and the shape, not the value (29.271542ms)
-✔ a new folder from the dropped one holds its contents (its name is the folder's); unticked tops stay here (29.393208ms)
-✔ over one upload's limits: it says which limit and the biggest parts (14.535291ms)
-✔ several things dropped at once keep their own names; plain files of a browser without entries too (9.849083ms)
-✔ 「폴더 올리기」 (webkitdirectory): the same plan from the browser's whole list (0.393792ms)
-✔ a remote's address: origin first, no name · password · token (0.2475ms)
-✔ a large folder goes in several requests (files · bytes), all of one upload (27.4855ms)
-✔ the folder's own .gitignore: what it leaves out stays here, a left-out folder is not walked, a deeper file and a later line win (10.229417ms)
-✔ paths go in one Unicode form; a path longer than one request carries stays here; .gitattributes stays here (4.101958ms)
-✔ one request's body is read as it comes and within its limits (156.846667ms)
-✔ the server looks again at each uploaded file: a secret's name, git's control files, a large file, a key of a sure shape (0.936833ms)
-✔ a folder that leads back into itself ends: at a depth no real folder has (said as not read) (107.846541ms)
-✔ DR-U-01 한 요청은 한 커밋 — 경로 그대로, 올린 사람 이름 · 「폴더 올리기: 이름 · 파일 N개」 (248.303625ms)
-✔ DR-U-02 파일마다 다시 본다 — 비밀 이름 · 제어 파일 · 속성 파일 · 열쇠 모양 · 문서 경로가 아님(git 제어 경로의 여러 철자) · 대소문자만 다른 두 번째 (188.381125ms)
-✔ DR-U-03 폴더의 .gitignore 가 빼는 이름은 쓰지 않고 「ignored」로, 한 파일 올리기는 까닭과 함께 거절 — .gitignore 자체는 올리지 않는다 (275.148584ms)
-✔ DR-U-07 이미 있는 파일 · 폴더와 대소문자만 다른 이름은 쓰지 않는다(어느 서버에서나) — 있던 파일은 그대로, 맥의 이름 형식도 하나로 (546.717125ms)
-✔ DR-U-09 이미 대소문자만 다른 두 이름(「Docs/」 · 「docs/」)을 가진 폴더도 각자의 이름으로는 쓸 수 있다 (62.884167ms)
-✔ DR-U-04 커밋이 실패하면 쓴 경로를 되돌린다 — 새 파일은 지우고, 있던 파일은 마지막 커밋대로 (251.4865ms)
-✔ DR-U-05 참조 자리 · 연결형 · 스킬 폴더 — 자리는 그 파일만, 관리형이 아니면 요청째 400 (425.127666ms)
-✔ DR-U-06 한 번의 올리기(묶음 표시)는 여러 요청을 합쳐 파일 수 · 크기 한도를 넘지 못한다, 묶음 표시가 없으면 400 (288.506709ms)
-✔ DR-U-08 작업실에 쓰기도 git 제어 경로의 여러 철자는 쓰기 전에 거절 — 아무것도 생기지 않는다 (464.694625ms)
-✔ 검색 낱말: 띄어 쓴 낱말마다 따로, 한 글자는 더 긴 낱말이 없을 때만 (2.205875ms)
-✔ 문서 본문: docx · pptx · hwpx · xlsx 를 unzip 없이 읽는다 (494.473083ms)
-✔ folder_open 의 결과는 파일 카드가 되고 open 을 가진다 · 다른 도구의 결과는 그대로 (0.370208ms)
-✔ 붙이지 않아도 찾고, 읽고, 연다 (이력서 폴더의 장진영_프로필.docx) (1056.465834ms)
-✔ 예전 이미지가 읽지 못한 문서는 시작할 때 카드를 다시 만든다 (777.280667ms)
-✔ deepagents 가 흘려보내는 도구 결과(파이썬 str, 줄바꿈이 \n 글자)에서도 folder_open 카드를 읽는다 (1.252542ms)
-✔ FFO-L1 옛 Office 문서(.doc · .xls · .ppt)도 folder_read 가 글로 읽는다 — 「binary」가 아니다 (608.185833ms)
-✔ FFO-L2 거절된 옛 형식 파일은 오류와 함께 끝나고, 시작할 때 다시 읽지 않는다 (616.785167ms)
-✖ FFO-L3 시간이 넘은 옛 형식 파일은 표시하지 않고 다음 색인 때 다시 읽고, 암호가 걸린 파일은 「꺼낼 수 없는 파일 (encrypted)」로 끝낸다 (1.980125ms)
-✔ FSK-I-01 비공개 스킬 — 내 스킬, 내 실행이 읽는 사본 (525.138084ms)
-✔ FSK-I-02 회사에 공유 — 설치되고 누구의 목록에도 (266.049125ms)
-✔ FSK-I-03 같은 이름 — 409 · 403 · 작성자는 변형으로 (544.048917ms)
-✔ FSK-I-04 · 05 일반 폴더로 올림 → 알아차리고 묻기 → 둘 골라 등록 (1133.549083ms)
-✔ FSK-I-06 「이 폴더는 묻지 않기」 · 동기화로 새 SKILL.md 가 오면 다시 묻기 (819.865709ms)
-✔ FSK-I-07 미리 보기에서 고른 것 · 권한 · 서버가 다시 보는 것 (288.879125ms)
-✔ FSK-U-01 SKILL.md 찾기 — 맨 위 · 하위 여럿 · 없음 · 깨진 front matter (4.73975ms)
-✔ FSK-U-02 서버와 화면이 같은 것을 찾는다 (1.691208ms)
-✔ FSK-U-03 부르는 스킬 — 같은 폴더 · 이미 있음 · 없음 (0.290834ms)
-✔ FSK-U-04 판정 실패면 「확인 못 함」 — 등록은 막지 않는다 (0.594292ms)
-✔ FSK-U-05 모델에게 주는 것 · 받은 답 (0.170583ms)
-✔ FSK-U-06 ZIP 풀기 — 경로 탈출 · 크기 · 압축률 · 잠김 · 이름 (9.423542ms)
-✔ TR-I-01 폴더 전체 → 휴지통: 소유자만, 모든 사람의 목록 · 검색 · 에이전트 도구 · 대화 · git 에서 사라진다 (1139.568583ms)
-✔ TR-I-02 휴지통 목록: 소유자에게만 — 누가 · 언제 · 남은 날, 이름으로 찾기 (304.862209ms)
-✔ TR-I-03 되살리기: 구성원 · 권한 · 설정 · 이력 그대로, 그사이 같은 이름이 생겼으면 「(되살림)」 (424.431791ms)
-✔ TR-I-04 영구 삭제: 날이 지나면 쓸기가 행과 저장소를 지운다 — 되살린 것 · 0일은 그대로, 지금 영구 삭제는 확인 뒤, 잠금 (2504.716375ms)
-✔ TR-I-05 연결형 폴더: 이 Lite 의 연결만 지우고 저장소는 그대로 (203.370625ms)
-✔ TR-I-06 지우지 않는 폴더와 까닭 (513.165375ms)
-✔ TR-I-07 참조: 원본 폴더가 휴지통에 있으면 「휴지통에 있음」, 되살리면 다시 읽힌다 (509.912667ms)
-✔ TR-I-08 하위 폴더 지우기 → 휴지통 → 미리 보기 → 되살리기 (1256.711583ms)
-✔ TR-I-09 되살릴 자리가 차 있으면 옆에 「(되살림)」 — 파일 · 하위 폴더 (1509.175375ms)
-✔ TR-I-10 날이 지나면 목록에서만 빠진다 — 되살리기 410, 폴더 이력에는 그대로 (1787.346542ms)
-✔ TR-I-11 권한: 보기 권한은 지우기 · 되살리기 · 휴지통 보기 403, 편집자는 파일만, 둘러보기는 편집할 수 있는 폴더만 (692.863708ms)
-✔ TR-I-12 HTTP: 지우기 → 휴지통에서 찾기 → 미리 보기 바이트 → 되살리기, 휴지통의 폴더는 소유자만 둘러봄 (3094.258708ms)
-✔ TR-I-13 휴지통에 있는 동안 git HTTP 404 · 패널 앱은 목록에서 빠지고 열면 404 · PC 동기화 거절, 되살리면 돌아옴 (406.9765ms)
-✔ TR-I-14 채팅 파일 카드의 사본은 휴지통에 갈 때 · 영구 삭제 전에 되살리고, 영구 삭제는 저장소의 사본(공개 · 수정본 · 비공개)까지 지운다 (16906.066167ms)
-✔ TR-I-21 영구 삭제는 다른 곳이 아직 가리키는 사본은 남긴다 — 「내 PC」 실행의 파일 카드(공개 · 비공개)와 메신저 공유는 계속 열린다 (6433.509917ms)
-✔ TR-I-22 묘비: 이름의 시각으로 나이를 재고, 행이 남아 있으면 지우지 않고 제자리로 돌려놓는다 · 영구 삭제는 휴지통 잠금 안에서 (1209.507875ms)
-✔ TR-I-23 되살리기가 먼저 잡으면 영구 삭제는 아무것도 지우지 않는다(카드 · 저장소 사본 그대로) (860.832875ms)
-✔ TR-I-15 영구 삭제는 저장소를 묘비 자리로 먼저 옮긴다 — 지우기가 실패해도 같은 slug 의 새 폴더는 깨끗하다 (616.085875ms)
-✔ TR-I-16 스킬 폴더를 만들 때 휴지통에 있는 폴더의 slug · 저장소는 건드리지 않는다 (395.232834ms)
-✔ TR-I-17 설정 바꾸기는 지금의 설정에 더하고, 그사이 휴지통에 간 폴더는 404 (164.830584ms)
-✔ TR-I-18 되살리기가 중간에 실패하면 반쯤 남는 것이 없다, 디스크의 파일이 막은 자리는 옆에 (2405.608917ms)
-✔ TR-I-19 휴지통 표시는 서버의 휴지통 이름으로 만든 커밋의 마지막 문단만 — 꾸민 커밋 · 줄바꿈 이름으로 끼운 표시는 무시 (656.834667ms)
-✔ TR-I-20 프로젝트의 폴더가 휴지통에 있는 동안 그 연결은 그대로(다른 폴더로 덮어쓰지 않음), 남의 진행 중인 변형은 미리 경고 (440.5965ms)
-✔ TR-I-24 git 으로 올린 커밋이 서버의 휴지통 이름으로 만든 것이라고 하면 올리기를 거절한다 (1153.412334ms)
-✔ TR-I-25 영구 삭제 중(표시)에는 되살리기가 기다리지 않고 거절되고, 오래된 표시는 무시 · 저장소가 없으면 묘비에서 되찾거나 거절 (2327.811667ms)
-✔ TR-I-26 일괄 반영은 서버의 휴지통 이름으로 만든 커밋이 든 변형을 받지 않는다 (669.949542ms)
-✔ TR-I-27 저장소가 묘비에 있고 행이 남은 폴더: 영구 삭제는 저장소를 먼저 되찾아 카드 사본을 살린 뒤 지우고, 저장소가 아예 없으면 지우지 않는다 (1355.550917ms)
-✔ TR-I-28 휴지통에 넣을 때 git 읽기가 잠깐 실패해도 카드는 「사라짐」이 되지 않고, git 이 개체가 없다고 답할 때만 그렇다 (601.529042ms)
-✔ exact: 한국어 → 영어 글자 (3.49375ms)
-✔ patterns: 모두 [한국어, 영어] 한 쌍이고, 영어는 한국어에 없는 자리표시를 쓰지 않는다 (2.744625ms)
-✔ context: [선택자, 한국어, 영어] 세 개씩 (0.12725ms)
-✔ PT-01 실행의 도구 토큰: 서명 · 범위(사람 · 기기 · 일) · 만료 — 위조 · 다른 종류 · 지난 것은 없는 것 (1.78025ms)
-✔ PT-02 도구가 있는 데스크톱(0.2.8)의 채팅 실행에만 토큰 — 옛 앱은 프롬프트에 안내, 고르기에 「올리면」 (447.983667ms)
-✔ PT-03 토큰은 그 사람 · 그 기기 · 켜져 있는 그 채팅 실행에만 — 연결 끊은 기기 · 끝난 실행은 403 (174.400125ms)
-✔ PT-04 스킬의 파일은 서버가 다시 본다 — 경로 · 비밀 이름 · 확실한 열쇠 · git 제어 파일 · SKILL.md · 크기 · 같은 이름, 실행 설정은 서버가 읽는다 (234.371958ms)
-✔ PT-05 카드: 그 사람만 본다 · 보인 그대로의 확인 · 「등록」 → 그 사람의 스킬(목록에), 기다리던 파일은 지움 · 두 번 누르면 409 (285.124792ms)
-✔ PT-06 「회사 스킬」은 스킬 폴더의 「전사에 공유」와 같은 규칙(작성자 — 관리자가 아니어도) · 실행 설정이 있으면 한 번 더 확인 → 회사에 설치 (643.335708ms)
-✔ PT-07 한 시간이 지나면 끝 — 「등록」은 409 expired, 기다리던 파일은 지움 (110.010292ms)
-✔ PT-08 폴더: 미리 보기만 오고(경로 없음) 「올리기」 → 챔피언 폴더 · 그 PC 가 자기 pick 으로 올림 → 끝 · 아무것도 안 올라가면 폴더는 지우고 다시 누를 수 있게 (735.817042ms)
-✔ PT-09 읽기만 하는 목록 · 기다리는 제안은 한 번에 10개까지(429) (448.670709ms)
-✔ PT-10 청소: 한 시간 지난 제안 · 두 시간 넘게 끝나지 않은 누름 · 더는 기다리지 않는 제안의 파일 · 제안이 없는 파일 (203.866417ms)
-✔ PT-11 누른 뒤 PC 가 새 연결로 돌아오면 그 누름은 끝(다시 누를 수 있음) · PC 가 「그사이 바뀌었다」고 하면 실패로 끝 (394.071ms)
-✔ PT-12 청소가 쓰고 있는 제안의 파일을 지우지 않는다 — 쉬지 않고 도는 청소 곁에서 아홉 제안이 모두 파일과 함께 (273.573875ms)
-✔ PT-13 「올리기」에서 공유 폴더를 만들지 못하면 카드에는 까닭의 코드만(서버의 경로 없음) — 다시 누를 수 있다 (190.587834ms)
-✔ TF-U-01 TEMPLATE.md: 머리말의 description · outputs, 없으면 본문 첫 줄과 「산출물」, 바깥으로 나가는 경로는 기본값 (1.68575ms)
-✔ TF-U-02 작업 공간은 그 프로젝트의 사람만 본다 · 일반 변형은 누구나 (0.9355ms)
-✔ TF-U-03 준비: 원본 두 폴더 · 템플릿(양식 · 스킬 · TEMPLATE.md · 참조 자리 둘) · 구성원 (1215.501291ms)
-✔ TF-U-04 템플릿 지정: 소유자의 설정 · TEMPLATE.md 의 설명과 결과물 자리 · 일반 폴더는 null (30.644083ms)
-✔ TF-U-05 템플릿으로 시작: 프로젝트 + 전용 작업 공간(지금 main 에서) — 폴더 목록 · 변형 목록 · 다른 사람에게 없음 (299.9575ms)
-✔ TF-U-06 프로젝트 턴: 에이전트에게 작업 공간 · 결과물 자리 · 참조 자리를 알리고, 결과물과 양식 고침은 작업 공간에만 (755.602917ms)
-✔ TF-U-07 작업 공간은 통째로 반영되지 않는다(일괄 반영 거절 · 템플릿 주인이라도) (23.806291ms)
-✔ TF-U-08 원본에 반영 요청: 템플릿에서 온 파일만 고를 수 있고, 지금 main 위의 새 변형에는 그 파일만 (607.926709ms)
-✔ TF-U-09 같은 줄을 템플릿도 고쳤으면 보내지 않고 알린다 (706.464708ms)
-✔ TF-U-10 템플릿 주인이 반영 → main 이 바뀜 · 다음 프로젝트(박도윤)는 고친 main 에서, 앞 프로젝트는 보이지 않음 (494.388625ms)
-✔ TF-U-11 모델이 프로젝트 이름을 지으면 작업 공간도 그 이름 · 사람이 바꾼 이름은 그대로 · 작업 공간에는 「반영하면」 카드를 만들지 않음 (952.157542ms)
-✔ TF-U-12 새 변형의 기준: main · 볼 수 있는 변형 · 읽을 수 있는 판만 — 작업 공간 · 가지 이름 · git 표현은 거절 (131.128542ms)
-✔ TF-U-13 판(커밋)으로 읽기: 작업 공간에만 있는 판은 그 사람만 · 어느 가지에도 없는 판은 아무도 (225.191708ms)
-✔ TF-U-14 파일 멘션: 남의 작업 공간 · 그 판 · 그 블롭은 이름으로 받지 않고, 멘션 카드도 「없음」 (342.470625ms)
-✔ TF-U-15 git 으로: 어느 토큰에도 작업 공간 가지(var/t/…)가 보이지 않고, 그 사람의 데스크톱 일에만 그 가지 하나 (125.198709ms)
-✔ TF-U-16 템플릿 프로젝트에서 시작한 프로세스의 단계는 작업 공간을 받지 않는다(실행 변형 · 인스턴스 라인 · cli-agent 클론 없음) (73.50925ms)
-✔ TF-U-17 보내는 파일은 보통 파일만 · 줄바꿈이 든 이름도 한 항목 · merge-file 은 종료 상태로 (1052.676959ms)
-✔ TF-U-18 작업 공간 가지는 프로젝트 id 전체로 — 앞 8자가 같은 프로젝트 · 남아 있던 가지를 넘겨받지 않음 (490.409209ms)
-✔ TF-U-19 템플릿 지정은 관리형 폴더만 — 작업 폴더 · 연결형은 거절 · 참조 자리 검사는 남의 작업 공간을 들여다보거나 이름을 대지 않음 (159.064791ms)
-✔ TF-U-20 내 PC 실행 가지(pgpt-agent/local-…)에만 있는 판은 행이 없으니 아무도 못 읽는다 — REST · 기준 · 멘션 블롭 (허용 목록) (520.591666ms)
-✔ TF-U-21 작업 공간 · 공유되지 않은 판의 사본은 비공개 저장소의 서명 주소로만(공개 주소 아님) (301.115416ms)
-✔ TF-U-22 git: 다른 토큰에는 실행 가지가 보이지 않고 판으로도 받지 못함 · 읽을 수 없는 것을 쓰는 밀어 넣기는 가지가 바뀌기 전에 거절 · 한 번에 20개까지 (4080.60325ms)
-✔ TF-U-27 내 PC 실행 가지: 새 이름은 pgpt-agent/local/<사람>/<일>-… — 숨김은 사람마다 한 줄 · 그 사람의 일 토큰에는 그 사람의 실행 가지 · 작업 공간 · 남은 변경이 모두 보임 · 예전 이름도 받음 (1073.689166ms)
-✔ TF-U-23 내 PC 에이전트의 일이 작업 공간에 들어오면 그 실행 가지는 지우고, 「반영하면」 카드 없이 파일 카드는 비공개 주소로 (676.480208ms)
-✔ TF-U-24 가져오기는 연결형 폴더의 pgpt-agent/ 가지만, 정확한 이름으로 · 라벨 없는 작업 공간의 이름 바꾸기는 출처를 지우지 않음 · 작업실의 관리자 예외 없음 (416.0825ms)
-✔ TF-U-25 보내는 파일: 이름에 pathspec 기호가 있어도 그 파일 · 작업 공간이 바꾼 실행 권한은 합친 결과에도 · PATCH 와 같은 지정 규칙 (975.613709ms)
-✔ TF-U-26 작업본 자리: 작업 공간은 그 사람의 작업실 · 에이전트 · PC 에만 — 폴더 주인도 돌려 달라고 하거나 가져가지 못하고, 작업실 목록 · 남은 변경도 그 사람에게만 (641.996625ms)
-ℹ tests 138
+◇ injected env (0) from .env
+✔ CH-U-01 경로 무늬: ** 는 마디 0개 이상, * 는 마디 안, 앞에 **/ 가 없으면 폴더 맨 위부터 (1.838ms)
+✔ CH-U-02 자산 자리: 플랫폼마다 정해진 자리의 파일만, 이름은 자리에서 (0.575958ms)
+✔ CH-U-03 이름 · 설명은 머리말(YAML)에서 — 한 줄 · 따옴표 · 여러 줄(>) · CRLF, 머리말이 없으면 지침의 첫 제목 (0.945208ms)
+✔ CH-U-04 실행되는 설정: 훅 · 허용 목록 · MCP 서버가 들었을 때만 (0.197667ms)
+✔ CH-U-05 빼는 이름: 비밀 · 개인 설정 · 다시 만들 수 있는 것 (예외: .env.example · 공개 키 · 발표 파일 .key) — 대소문자 없이 (0.2565ms)
+✔ CH-U-06 확실한 열쇠의 생김새(block)만 서버가 본다 — 줄 번호와 이름만, 값은 돌려주지 않는다 (1.919542ms)
+✔ CH-U-07 서버가 거절하는 것: 비밀 이름의 파일, 확실한 생김새가 든 파일 — 경로 · 줄 · 까닭만 (0.545375ms)
+✔ CH-U-08 데이터 파일 두 개는 고쳐 쓸 수 있는 JSON 이고, 데스크톱에도 같은 사본(있을 때) (5.718792ms)
+✔ CH-U-20 자산의 「실행」 표시: 스킬 · 명령 · 에이전트의 머리말에 실행 키(훅 · 허용 도구 · 셸 · MCP · LSP 서버 · 권한 모드)가 있으면 (0.72725ms)
+✔ CH-U-09 챔피언 폴더는 첫 커밋에 파일이 없고(속성은 저장소 안쪽에), 표시가 남으며, 비어 있을 때만 다시 지울 수 있다 (236.397042ms)
+[skill-offer] '9af8' — 1 skill(s) to ask about
+✔ CH-U-10 자산 찾기: main 이 움직이면 표가 따라온다(바뀐 것만 다시 읽고, 없어진 것은 빠진다) (1219.447625ms)
+✔ CH-U-11 동기화 토큰은 요청마다: 기기 · 원본 · 역할을 지금 본다 (107.398666ms)
+[skill-offer] '83e7' — 1 skill(s) to ask about
+[champion] 83e7: a push from a28aa434 was refused (secret, 1 file(s)) — its branch is put back
+[champion] 83e7: a push from a28aa434 was refused (secret, 1 file(s)) — its branch is put back
+[champion] 83e7: a push from a28aa434 was refused (secret, 1 file(s)) — its branch is put back
+[champion] 83e7: a push from a28aa434 was refused (secret, 1 file(s)) — its branch is put back
+✔ CH-U-12 원본의 한 바퀴: 묶기 → 토큰 → 올린 머리가 main 으로(자산 표까지) → 열쇠가 든 올리기는 가지를 되돌리고 main 은 그대로 → 멈춤 · 끊기 (3813.458959ms)
+[champion] e53b: a push from f44b9e3a was refused (structure, 1 file(s)) — its branch is put back
+[champion] e53b: a push from f44b9e3a was refused (structure, 1 file(s)) — its branch is put back
+[champion] e53b: a push from f44b9e3a was refused (structure, 1 file(s)) — its branch is put back
+[champion] e53b: a push from f44b9e3a was refused (structure, 1 file(s)) — its branch is put back
+✔ CH-U-13 구조: 링크 · 다른 저장소(gitlink) · .gitmodules · .lfsconfig 가 든 올리기는 「structure」로 거절, 가지는 되돌아가고 main 그대로 (1666.887333ms)
+[champion] 0b33: a push from 30d6e1be was refused (too_big) — its branch is put back
+[champion] 0b33: a push from 30d6e1be was refused (too_big, 1 file(s)) — its branch is put back
+[champion] 0b33: a push from 30d6e1be was refused (too_big) — its branch is put back
+[champion] 0b33: a push from 30d6e1be was refused (too_big) — its branch is put back
+✔ CH-U-14 한도: 새 커밋이 너무 많으면(그 안에 열쇠가 묻혀 있어도) · 큰 파일 · 전체 파일 수 · 전체 크기를 넘으면 「too_big」 (2721.074708ms)
+[champion] 2568: what a push brought in could not be looked at — refused (git rev-list --count ffffffffffffffffffffffffffffffffffffffff failed: fatal: bad object ffffffffffffffffffffffffffffffffffffffff)
+[champion] 2568: what a push brought in could not be looked at — refused (git cat-file: 04e53bb054022f43b4fbddb0587987054bb0745a is missing)
+✔ CH-U-15 확인하지 못하면 거절(fail closed): 없는 개체 · 잘린 답 · 알 수 없는 머리 — 「unchecked」 (772.983833ms)
+✔ CH-U-16 폴더 자신의 .gitattributes 는 서버의 체크아웃 · 병합을 바꾸지 못한다(줄 끝 · 필터 · union 병합) (1560.32075ms)
+✔ CH-U-17 다음 단계 전까지: 파일이 있는 챔피언 폴더는 처음 올린 PC 만 묶는다(다른 PC · 동료는 「not_empty」) · 같은 머리를 또 알리면 바로 · 너무 잦으면 「rate_limited」 · 다른 회사 링크의 풀기는 닿지 않는다 (646.511042ms)
+[folders git] 9985 push refused: refs/heads/pgpt-agent/sync-6b7ec791/x (a desktop's sync branch may be pushed only by that desktop)
+✔ CH-U-18 다른 토큰에는 동기화 가지가 보이지 않고 닿지 않는다 · 클러스터 경로는 데스크톱 토큰을 받지 않는다 (892.613667ms)
+✔ CH-U-19a git 의 확인 요청: 빈 flush 하나만 — 그 밖의 몸통은 아니다 (0.130333ms)
+[folders git] c382 pushed pgpt-agent/sync-29a30f73/main
+✔ CH-U-19 1 MB 넘는 올리기: git 이 먼저 보내는 확인 요청(빈 flush 하나)은 밀어 넣을 수 있는 토큰에만 통과시키고, 이어지는 실제 올리기가 들어간다 (1486.61225ms)
+[folders] index Cannot use a pool after calling end on the pool
+✔ the page reads the files with the same groups as the server (and the desktop) (1.143833ms)
+✔ folders the walk never goes into: git data, and the rules' folders (0.169958ms)
+✔ a dropped folder is followed down with its name first; .git and node_modules are not walked into (33.908292ms)
+✔ what stays here and why; what goes up keeps its path from the drop (30.4205ms)
+✔ a key of a sure shape stays here: its line and the shape, not the value (27.817709ms)
+✔ a new folder from the dropped one holds its contents (its name is the folder's); unticked tops stay here (26.288542ms)
+✔ over one upload's limits: it says which limit and the biggest parts (13.645208ms)
+✔ several things dropped at once keep their own names; plain files of a browser without entries too (8.654709ms)
+✔ 「폴더 올리기」 (webkitdirectory): the same plan from the browser's whole list (0.350583ms)
+✔ a remote's address: origin first, no name · password · token (0.182834ms)
+✔ a large folder goes in several requests (files · bytes), all of one upload (23.511041ms)
+✔ the folder's own .gitignore: what it leaves out stays here, a left-out folder is not walked, a deeper file and a later line win (8.187416ms)
+✔ paths go in one Unicode form; a path longer than one request carries stays here; .gitattributes stays here (3.866125ms)
+✔ one request's body is read as it comes and within its limits (154.558333ms)
+✔ the server looks again at each uploaded file: a secret's name, git's control files, a large file, a key of a sure shape (0.423458ms)
+✔ a folder that leads back into itself ends: at a depth no real folder has (said as not read) (99.518ms)
+◇ injected env (0) from .env
+✔ DR-U-01 한 요청은 한 커밋 — 경로 그대로, 올린 사람 이름 · 「폴더 올리기: 이름 · 파일 N개」 (255.749792ms)
+✔ DR-U-02 파일마다 다시 본다 — 비밀 이름 · 제어 파일 · 속성 파일 · 열쇠 모양 · 문서 경로가 아님(git 제어 경로의 여러 철자) · 대소문자만 다른 두 번째 (187.294792ms)
+✔ DR-U-03 폴더의 .gitignore 가 빼는 이름은 쓰지 않고 「ignored」로, 한 파일 올리기는 까닭과 함께 거절 — .gitignore 자체는 올리지 않는다 (269.283291ms)
+✔ DR-U-07 이미 있는 파일 · 폴더와 대소문자만 다른 이름은 쓰지 않는다(어느 서버에서나) — 있던 파일은 그대로, 맥의 이름 형식도 하나로 (473.210625ms)
+✔ DR-U-09 이미 대소문자만 다른 두 이름(「Docs/」 · 「docs/」)을 가진 폴더도 각자의 이름으로는 쓸 수 있다 (61.958541ms)
+✔ DR-U-04 커밋이 실패하면 쓴 경로를 되돌린다 — 새 파일은 지우고, 있던 파일은 마지막 커밋대로 (230.211375ms)
+✔ DR-U-05 참조 자리 · 연결형 · 스킬 폴더 — 자리는 그 파일만, 관리형이 아니면 요청째 400 (441.954167ms)
+✔ DR-U-06 한 번의 올리기(묶음 표시)는 여러 요청을 합쳐 파일 수 · 크기 한도를 넘지 못한다, 묶음 표시가 없으면 400 (275.743834ms)
+✔ DR-U-08 작업실에 쓰기도 git 제어 경로의 여러 철자는 쓰기 전에 거절 — 아무것도 생기지 않는다 (478.497ms)
+◇ injected env (0) from .env
+✔ 검색 낱말: 띄어 쓴 낱말마다 따로, 한 글자는 더 긴 낱말이 없을 때만 (2.329917ms)
+✔ 문서 본문: docx · pptx · hwpx · xlsx 를 unzip 없이 읽는다 (486.278ms)
+✔ folder_open 의 결과는 파일 카드가 되고 open 을 가진다 · 다른 도구의 결과는 그대로 (0.373125ms)
+✔ 붙이지 않아도 찾고, 읽고, 연다 (이력서 폴더의 장진영_프로필.docx) (1402.753209ms)
+✔ 예전 이미지가 읽지 못한 문서는 시작할 때 카드를 다시 만든다 (1283.39625ms)
+✔ deepagents 가 흘려보내는 도구 결과(파이썬 str, 줄바꿈이 \n 글자)에서도 folder_open 카드를 읽는다 (0.517791ms)
+✔ FFO-L1 옛 Office 문서(.doc · .xls · .ppt)도 folder_read 가 글로 읽는다 — 「binary」가 아니다 (515.794667ms)
+✔ FFO-L2 거절된 옛 형식 파일은 오류와 함께 끝나고, 시작할 때 다시 읽지 않는다 (596.110375ms)
+✖ FFO-L3 시간이 넘은 옛 형식 파일은 표시하지 않고 다음 색인 때 다시 읽고, 암호가 걸린 파일은 「꺼낼 수 없는 파일 (encrypted)」로 끝낸다 (2.793917ms)
+◇ injected env (0) from .env
+[skill-offer] skill '회의록-정리' registered (private) user=6c7da183 files=2
+[skill-offer] skill 'PDF-만들기' registered (private) user=6c7da183 files=1
+✔ FSK-I-01 비공개 스킬 — 내 스킬, 내 실행이 읽는 사본 (498.69775ms)
+[skill-offer] skill '단가표-찾기' registered (tenant) user=d1befd29 files=2
+✔ FSK-I-02 회사에 공유 — 설치되고 누구의 목록에도 (255.017083ms)
+[skill-offer] skill '견적-요약' registered (private) user=30a2d89a files=2
+[skill-offer] skill '견적-요약-2' registered (private) user=38e00444 files=3
+✔ FSK-I-03 같은 이름 — 409 · 403 · 작성자는 변형으로 (573.780125ms)
+[skill-offer] 'folder-6474f5' — 3 skill(s) to ask about
+[skill-offer] skill '견적서-쓰기' registered (private) user=6917f1b2 files=2
+[skill-offer] skill '단가-찾기' registered (tenant) user=6917f1b2 files=2
+✔ FSK-I-04 · 05 일반 폴더로 올림 → 알아차리고 묻기 → 둘 골라 등록 (1189.028708ms)
+[skill-offer] 'folder-075dbe' — 1 skill(s) to ask about
+[skill-offer] 'folder-075dbe' — 1 skill(s) to ask about
+✔ FSK-I-06 「이 폴더는 묻지 않기」 · 동기화로 새 SKILL.md 가 오면 다시 묻기 (816.528583ms)
+[skill-offer] 'folder-7d918e' — 1 skill(s) to ask about
+✔ FSK-I-07 미리 보기에서 고른 것 · 권한 (221.427958ms)
+✔ FSK-I-08 서버가 다시 보는 것 — 비밀 · 열쇠 · 경로 · SKILL.md · description (5.779375ms)
+[skill-offer] share '공유-실패': skill store unavailable
+[skill-offer] skill '공유-실패' registered (private) user=5af28f97 files=1
+✔ FSK-I-09 회사에 공유가 실패하면 내 스킬로 남고 까닭을 돌려준다 (171.313333ms)
+[skill-offer] 'folder-9594af' — 1 skill(s) to ask about
+[skill-offer] 'folder-9594af' — 1 skill(s) to ask about
+[skill-offer] 'folder-9594af' — 1 skill(s) to ask about
+✔ FSK-I-10 다른 사람이 새로 올리면 처음 카드는 넘기고, 새로 올린 사람에게 카드 하나 (531.056208ms)
+[skill-offer] 'folder-c72942' — 1 skill(s) to ask about
+[skill-offer] skill '견적-원본' registered (private) user=b6e6a3d5 files=2
+[skill-offer] candidate for '견적-원본' from 'folder-c72942/skills/견적-원본' (new)
+[skill-offer] candidate for '견적-원본' from 'folder-c72942/skills/견적-원본' (updated)
+[skill-offer] candidate for '견적-원본' from 'folder-c72942/skills/견적-원본' (new)
+✔ FSK-I-11 원래 폴더의 SKILL.md 가 바뀌면 그 스킬에 개선 후보 — 하나를 갱신, 반영 뒤엔 새로 (1743.726834ms)
+[skill-offer] 'folder-f5e25e' — 2 skill(s) to ask about
+✔ FSK-I-12 묻는 중에 SKILL.md 가 지워지면 묻는 목록에서 빠지고, 모두 빠지면 카드는 「빠짐」 (430.543208ms)
+[skill-offer] 'folder-f6d2b1' — 1 skill(s) to ask about
+[skill-offer] 'folder-f6d2b1' — 1 skill(s) to ask about
+✔ FSK-I-13 여러 요청이 한꺼번에 바꿔도 묻는 상태를 잃지 않는다 (447.624792ms)
+◇ injected env (0) from .env
+[skill-deps] the model timed out
+[skill-deps] the model did not answer with calls
+✔ FSK-U-01 SKILL.md 찾기 — 맨 위 · 하위 여럿 · 없음 · 깨진 front matter (4.821834ms)
+✔ FSK-U-02 서버와 화면이 같은 것을 찾는다 (1.69475ms)
+✔ FSK-U-03 부르는 스킬 — 같은 폴더 · 이미 있음 · 없음 (0.276583ms)
+✔ FSK-U-04 판정 실패면 「확인 못 함」 — 등록은 막지 않는다 (0.517917ms)
+✔ FSK-U-05 모델에게 주는 것 · 받은 답 (0.144916ms)
+✔ FSK-U-06 ZIP 풀기 — 경로 탈출 · 크기 · 압축률 · 잠김 · 이름 (9.101958ms)
+✔ FSK-U-07 모델 호출 상한 — 넘으면 부르지 않고 「확인 못 함」 (0.388416ms)
+✔ FSK-U-08 같은 규칙은 한 곳 — 스킬 이름 · 이름 맞추기 · SKILL.md (1.397625ms)
+◇ injected env (0) from .env
+[folders trash] folder-trash-test/c6bb: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/c6bb: restored by 033409dd
+✔ TR-I-01 폴더 전체 → 휴지통: 소유자만, 모든 사람의 목록 · 검색 · 에이전트 도구 · 대화 · git 에서 사라진다 (1084.515459ms)
+[folders trash] folder-trash-test/9914: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/9914: restored by 033409dd
+✔ TR-I-02 휴지통 목록: 소유자에게만 — 누가 · 언제 · 남은 날, 이름으로 찾기 (299.565625ms)
+[folders trash] folder-trash-test/a961: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/a961: restored by 033409dd
+✔ TR-I-03 되살리기: 구성원 · 권한 · 설정 · 이력 그대로, 그사이 같은 이름이 생겼으면 「(되살림)」 (415.983458ms)
+[folders trash] folder-trash-test/9fff: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/c830: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/c830: restored by 033409dd
+[folders trash] folder-trash-test/9fff: removed for good
+[folders trash] folder-trash-test/7d5d: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/7d5d: removed for good
+[folders trash] folder-trash-test/fb27: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/fb27: removed for good
+✔ TR-I-04 영구 삭제: 날이 지나면 쓸기가 행과 저장소를 지운다 — 되살린 것 · 0일은 그대로, 지금 영구 삭제는 확인 뒤, 잠금 (2452.693792ms)
+[folders trash] folder-trash-test/4a85: to the trash by 033409dd (1 member(s), 0 card copies back)
+[folders trash] folder-trash-test/4a85: removed for good (the link only — the repository stays)
+✔ TR-I-05 연결형 폴더: 이 Lite 의 연결만 지우고 저장소는 그대로 (187.59925ms)
+✔ TR-I-06 지우지 않는 폴더와 까닭 (503.329958ms)
+[folders trash] folder-trash-test/4506: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/4506: restored by 033409dd
+✔ TR-I-07 참조: 원본 폴더가 휴지통에 있으면 「휴지통에 있음」, 되살리면 다시 읽힌다 (624.538ms)
+✔ TR-I-08 하위 폴더 지우기 → 휴지통 → 미리 보기 → 되살리기 (1477.712083ms)
+✔ TR-I-09 되살릴 자리가 차 있으면 옆에 「(되살림)」 — 파일 · 하위 폴더 (1611.160875ms)
+✔ TR-I-10 날이 지나면 목록에서만 빠진다 — 되살리기 410, 폴더 이력에는 그대로 (1790.951125ms)
+✔ TR-I-11 권한: 보기 권한은 지우기 · 되살리기 · 휴지통 보기 403, 편집자는 파일만, 둘러보기는 편집할 수 있는 폴더만 (654.57675ms)
+[folders trash] folder-trash-test/41f0: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/41f0: restored by 033409dd
+[folders trash] folder-trash-test/41f0: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/41f0: removed for good
+✔ TR-I-12 HTTP: 지우기 → 휴지통에서 찾기 → 미리 보기 바이트 → 되살리기, 휴지통의 폴더는 소유자만 둘러봄 (3073.388209ms)
+[folders trash] folder-trash-test/ef49: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/ef49: restored by 033409dd
+✔ TR-I-13 휴지통에 있는 동안 git HTTP 404 · 패널 앱은 목록에서 빠지고 열면 404 · PC 동기화 거절, 되살리면 돌아옴 (375.638041ms)
+[folders trash] folder-trash-test/f706: to the trash by 033409dd (3 member(s), 1 card copies back)
+[folders trash] folder-trash-test/f706: removed for good
+[folders trash] folder-trash-test/fc1a: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] purge storage files: storage is down
+[folders trash] purge storage files: storage is down
+[folders trash] purge storage files: storage is down
+[folders trash] purge storage files: storage is down
+[folders trash] sweep — tried again next time: storage files: storage is down
+[folders trash] sweep — tried again next time: storage files: storage is down
+[folders trash] sweep — tried again next time: storage files: storage is down
+[folders trash] folder-trash-test/fc1a: left 1 copy(ies) in files (storage is down): pgpt-pro/folders/7afc84c5-36e2-451b-b30c-d425348734cc/3a56eebacee09e5094c2d465a84cd9a872a9c9f4.md
+[folders trash] folder-trash-test/fc1a: removed for good — 1 of its own storage copies could not be cleared and were left (see above)
+[folders trash] cards 1 chat file card(s) could not get their own copy back: b0dc01db-b7fd-4431-ac8f-88cfd5bafb43 (storage is down)
+[folders trash] folder-trash-test/165c: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] purge 1 chat file card(s) could not get their own copy back: b0dc01db-b7fd-4431-ac8f-88cfd5bafb43 (storage is down)
+[folders trash] sweep — tried again next time: 1 chat file card(s) could not get their own copy back: b0dc01db-b7fd-4431-ac8f-88cfd5bafb43 (storage is down)
+[folders trash] sweep — tried again next time: 1 chat file card(s) could not get their own copy back: b0dc01db-b7fd-4431-ac8f-88cfd5bafb43 (storage is down)
+[folders trash] sweep — tried again next time: 1 chat file card(s) could not get their own copy back: b0dc01db-b7fd-4431-ac8f-88cfd5bafb43 (storage is down)
+[folders trash] sweep — tried again next time: 1 chat file card(s) could not get their own copy back: b0dc01db-b7fd-4431-ac8f-88cfd5bafb43 (storage is down)
+[folders trash] sweep — tried again next time: 1 chat file card(s) could not get their own copy back: b0dc01db-b7fd-4431-ac8f-88cfd5bafb43 (storage is down)
+[folders trash] purge 1 chat file card(s) could not get their own copy back: b0dc01db-b7fd-4431-ac8f-88cfd5bafb43 (storage is down)
+[folders trash] folder-trash-test/165c: removed for good
+✔ TR-I-14 채팅 파일 카드의 사본은 휴지통에 갈 때 · 영구 삭제 전에 되살리고, 영구 삭제는 저장소의 사본(공개 · 수정본 · 비공개)까지 지운다 (15899.481375ms)
+[folders trash] folder-trash-test/pc-7705: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/pc-7705: 1 copy(ies) in files kept — something still names them
+[folders trash] folder-trash-test/pc-7705: 2 copy(ies) in lite-private kept — something still names them
+[folders trash] folder-trash-test/pc-7705: removed for good
+✔ TR-I-21 영구 삭제는 다른 곳이 아직 가리키는 사본은 남긴다 — 「내 PC」 실행의 파일 카드(공개 · 비공개)와 메신저 공유는 계속 열린다 (6169.142208ms)
+[folders trash] folder-trash-test/b11b: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] tombstone left for the next sweep (b11b--3b82c7f7-c2d5-436d-b755-0b5fea9c7287--1796819561234): rm failed (test)
+[folders trash] folder-trash-test/b11b: removed for good
+[folders trash] folder-trash-test/9ecc: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/9ecc: a removal that did not finish — its repository is back in place
+[folders trash] folder-trash-test/9ecc: restored by 033409dd
+[folders trash] folder-trash-test/6f45: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/6f45: removed for good
+✔ TR-I-22 묘비: 이름의 시각으로 나이를 재고, 행이 남아 있으면 지우지 않고 제자리로 돌려놓는다 · 영구 삭제는 휴지통 잠금 안에서 (1254.302458ms)
+[folders trash] folder-trash-test/29f4: to the trash by 033409dd (3 member(s), 0 card copies back)
+✔ TR-I-23 되살리기가 먼저 잡으면 영구 삭제는 아무것도 지우지 않는다(카드 · 저장소 사본 그대로) (807.929333ms)
+[folders trash] folder-trash-test/trash-reuse-3bc0: to the trash by 033409dd (1 member(s), 0 card copies back)
+[folders trash] tombstone left for the next sweep (trash-reuse-3bc0--145a0689-6539-45bb-819f-3188cb1ac499--1796819563326): rm failed (test)
+[folders trash] folder-trash-test/trash-reuse-3bc0: removed for good
+[folders trash] folder-trash-test/bcf4: to the trash by 033409dd (1 member(s), 0 card copies back)
+[folders trash] purge rename failed (test)
+✔ TR-I-15 영구 삭제는 저장소를 묘비 자리로 먼저 옮긴다 — 지우기가 실패해도 같은 slug 의 새 폴더는 깨끗하다 (617.010292ms)
+[folders trash] folder-trash-test/skill-trash-skill-e2ac: to the trash by 033409dd (1 member(s), 0 card copies back)
+✔ TR-I-16 스킬 폴더를 만들 때 휴지통에 있는 폴더의 slug · 저장소는 건드리지 않는다 (357.563625ms)
+[folders trash] folder-trash-test/2502: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/2502: restored by 033409dd
+✔ TR-I-17 설정 바꾸기는 지금의 설정에 더하고, 그사이 휴지통에 간 폴더는 404 (129.206959ms)
+✔ TR-I-18 되살리기가 중간에 실패하면 반쯤 남는 것이 없다, 디스크의 파일이 막은 자리는 옆에 (2357.947958ms)
+✔ TR-I-19 휴지통 표시는 서버의 휴지통 이름으로 만든 커밋의 마지막 문단만 — 꾸민 커밋 · 줄바꿈 이름으로 끼운 표시는 무시 (623.467666ms)
+[folders trash] folder-trash-test/9b24: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/9b24: restored by 033409dd
+✔ TR-I-20 프로젝트의 폴더가 휴지통에 있는 동안 그 연결은 그대로(다른 폴더로 덮어쓰지 않음), 남의 진행 중인 변형은 미리 경고 (539.524ms)
+[folders git] git-54a4 push refused: it carries a commit made in the name of this server's folder trash
+[folders git] git-54a4 pushed pgpt-agent/mine
+✔ TR-I-24 git 으로 올린 커밋이 서버의 휴지통 이름으로 만든 것이라고 하면 올리기를 거절한다 (1210.817917ms)
+[folders trash] folder-trash-test/0c35: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/0c35: removed for good
+[folders trash] folder-trash-test/9151: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/9151: restored by 033409dd
+[folders trash] folder-trash-test/da0f: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/da0f: its repository came back from a tombstone
+[folders trash] folder-trash-test/da0f: restored by 033409dd
+[folders trash] folder-trash-test/ca69: to the trash by 033409dd (3 member(s), 0 card copies back)
+✔ TR-I-25 영구 삭제 중(표시)에는 되살리기가 기다리지 않고 거절되고, 오래된 표시는 무시 · 저장소가 없으면 묘비에서 되찾거나 거절 (2240.90875ms)
+✔ TR-I-26 일괄 반영은 서버의 휴지통 이름으로 만든 커밋이 든 변형을 받지 않는다 (654.936458ms)
+[folders trash] folder-trash-test/a-28d8: to the trash by 033409dd (3 member(s), 1 card copies back)
+[folders trash] folder-trash-test/a-28d8: its repository came back from a tombstone
+[folders trash] folder-trash-test/a-28d8: removed for good
+[folders trash] folder-trash-test/b-eaf1: to the trash by 033409dd (3 member(s), 1 card copies back)
+[folders trash] folder-trash-test/bcf4: removed for good
+[folders trash] folder-trash-test/skill-trash-skill-e2ac: removed for good
+[folders trash] sweep — tried again next time: 이 폴더의 저장소를 찾지 못해 영구 삭제하지 않았어요 — 폴더는 휴지통에 그대로예요.
+[folders trash] folder-trash-test/b-eaf1: its repository came back from a tombstone
+[folders trash] folder-trash-test/b-eaf1: removed for good
+[folders trash] folder-trash-test/k-0cab: to the trash by 033409dd (3 member(s), 1 card copies back)
+[folders trash] sweep — tried again next time: 이 폴더의 저장소를 찾지 못해 영구 삭제하지 않았어요 — 폴더는 휴지통에 그대로예요.
+[folders trash] sweep — tried again next time: 이 폴더의 저장소를 찾지 못해 영구 삭제하지 않았어요 — 폴더는 휴지통에 그대로예요.
+✔ TR-I-27 저장소가 묘비에 있고 행이 남은 폴더: 영구 삭제는 저장소를 먼저 되찾아 카드 사본을 살린 뒤 지우고, 저장소가 아예 없으면 지우지 않는다 (1263.384916ms)
+[folders trash] cards 1 chat file card(s) could not get their own copy back: 31e42ffc-e067-442f-aae8-1e99e7d1e904 (its content could not be re
+[folders trash] folder-trash-test/git-a3ea: to the trash by 033409dd (3 member(s), 0 card copies back)
+[folders trash] folder-trash-test/git-a3ea: removed for good
+[folders trash] folder-trash-test/5268: to the trash by 033409dd (3 member(s), 0 card copies back)
+✔ TR-I-28 휴지통에 넣을 때 git 읽기가 잠깐 실패해도 카드는 「사라짐」이 되지 않고, git 이 개체가 없다고 답할 때만 그렇다 (598.882666ms)
+✔ exact: 한국어 → 영어 글자 (2.975958ms)
+✔ patterns: 모두 [한국어, 영어] 한 쌍이고, 영어는 한국어에 없는 자리표시를 쓰지 않는다 (2.559667ms)
+✔ context: [선택자, 한국어, 영어] 세 개씩 (0.097708ms)
+◇ injected env (0) from .env
+✔ PT-01 실행의 도구 토큰: 서명 · 범위(사람 · 기기 · 일) · 만료 — 위조 · 다른 종류 · 지난 것은 없는 것 (1.751959ms)
+[local-agents] 윤태호의 맥 (12618063) online · claude-code 2.1.331
+[local-agents] chat 259385f2 → claude-code
+[local-agents] 채팅 → 윤태호의 맥 (claude-code)
+[local-agents] 윤태호의 맥 (12618063) offline
+[local-agents] 서하린의 맥 (0d0e2425) online · claude-code 2.1.331
+[local-agents] chat 5cc0d91b → claude-code
+[local-agents] 채팅 → 서하린의 맥 (claude-code)
+[local-agents] 서하린의 맥 (0d0e2425) offline
+✔ PT-02 도구가 있는 데스크톱(0.2.8)의 채팅 실행에만 토큰 — 옛 앱은 프롬프트에 안내, 고르기에 「올리면」 (441.834041ms)
+[local-agents] 김서연의 맥 (2af1d93b) online · claude-code 2.1.331
+[local-agents] chat a6380d9f → claude-code
+[local-agents] 채팅 → 김서연의 맥 (claude-code)
+[local-agents] 김서연의 맥 (2af1d93b) offline
+✔ PT-03 토큰은 그 사람 · 그 기기 · 켜져 있는 그 채팅 실행에만 — 연결 끊은 기기 · 끝난 실행은 403 (197.299333ms)
+[local-agents] 정하윤의 맥 (ecfa8c48) online · claude-code 2.1.331
+[local-agents] chat c0f9be73 → claude-code
+[local-agents] 채팅 → 정하윤의 맥 (claude-code)
+[pc-tools] skill proposal 1fad0d1a '견적-규칙' user=ecfa8c48 files=2 runs
+✔ PT-04 스킬의 파일은 서버가 다시 본다 — 경로 · 비밀 이름 · 확실한 열쇠 · git 제어 파일 · SKILL.md · 크기 · 같은 이름, 실행 설정은 서버가 읽는다 (285.707417ms)
+[pc-tools] skill '견적-규칙' registered (private) user=ecfa8c48
+✔ PT-05 카드: 그 사람만 본다 · 보인 그대로의 확인 · 「등록」 → 그 사람의 스킬(목록에), 기다리던 파일은 지움 · 두 번 누르면 409 (305.451083ms)
+[local-agents] 한서윤의 맥 (796a395f) online · claude-code 2.1.331
+[local-agents] chat 81fbf3d3 → claude-code
+[local-agents] 채팅 → 한서윤의 맥 (claude-code)
+[pc-tools] skill proposal 41cd4a1d '회의록-정리' user=796a395f files=2 runs
+[pc-tools] skill '회의록-정리' registered (tenant) user=796a395f
+[pc-tools] skill proposal 6676fea4 '주간-보고' user=796a395f files=2
+[pc-tools] skill '주간-보고' registered (tenant) user=796a395f
+[local-agents] 한서윤의 맥 (796a395f) offline
+✔ PT-06 「회사 스킬」은 스킬 폴더의 「전사에 공유」와 같은 규칙(작성자 — 관리자가 아니어도) · 실행 설정이 있으면 한 번 더 확인 → 회사에 설치 (691.631625ms)
+[pc-tools] skill proposal 6520932c '지난-스킬' user=ecfa8c48 files=2
+[pc-tools] skill proposal cf37602b '그만둔-스킬' user=ecfa8c48 files=2
+[pc-tools] skill proposal 60858a31 '깨진-스킬' user=ecfa8c48 files=2
+[pc-tools] register 60858a31: Cannot overwrite directory with non-directory: cp returned ENOTDIR (cannot overwrite directory /var/folders/k3/h8kj6dc91354mkr_hntl5k6r0000gn/T/pgl-pctools-WiDXAU/folders/pctools-test/skill-c020db3c with non-directory /var/folders/k3/h8kj6dc91354mkr_hntl5k6r0000gn/T/pgl-pctools-WiDXAU/folders/pctools-test/.pc-proposals/60858a31-5f6a-46d5-a145-f4df150bb1a7) /var/folders/k3/h8kj6dc91354mkr_hntl5k6r0000gn/T/pgl-pctools-WiDXAU/folders/pctools-test/skill-c020db3c
+✔ PT-07 한 시간이 지나면 끝 — 「등록」은 409 expired, 기다리던 파일은 지움 (107.594291ms)
+[local-agents] 오지민의 맥 (3f28b0e0) online · claude-code 2.1.331
+[local-agents] chat 9af8adca → claude-code
+[local-agents] 채팅 → 오지민의 맥 (claude-code)
+[local-agents] 오지민의 맥 (3f28b0e0) offline
+[local-agents] 오지민의 맥 (3f28b0e0) online · claude-code 2.1.331
+[local-agents] 채팅 → 오지민의 맥 (claude-code)
+[local-agents] chat c4bd90a6 → claude-code
+[local-agents] 채팅 → 오지민의 맥 (claude-code)
+[pc-tools] folder proposal e85414fa '영업 키트' user=3f28b0e0 files=3
+[pc-tools] folder '영업 키트' → 오지민의 맥 (e85414fa)
+[pc-tools] folder upload e85414fa: pending (offline)
+[pc-tools] folder '영업 키트 2026' → 오지민의 맥 (e85414fa)
+[local-agents] 남궁민의 맥 (52e4cabb) online · claude-code 2.1.331
+[pc-tools] folder upload e85414fa: done
+[pc-tools] folder proposal da1893fe '견적 양식' user=3f28b0e0 files=3
+[pc-tools] folder '견적 양식' → 오지민의 맥 (da1893fe)
+[pc-tools] folder upload da1893fe: failed (no_pick)
+[pc-tools] folder proposal e07234e0 '회의 자료' user=3f28b0e0 files=3
+[local-agents] 오지민의 맥 (3f28b0e0) offline
+[local-agents] 남궁민의 맥 (52e4cabb) offline
+✔ PT-08 폴더: 미리 보기만 오고(경로 없음) 「올리기」 → 챔피언 폴더 · 그 PC 가 자기 pick 으로 올림 → 끝 · 아무것도 안 올라가면 폴더는 지우고 다시 누를 수 있게 (654.913792ms)
+[local-agents] 윤가온의 맥 (25f81956) online · claude-code 2.1.331
+[local-agents] chat c4b0840c → claude-code
+[local-agents] 채팅 → 윤가온의 맥 (claude-code)
+[pc-tools] skill proposal f14ec73b '많은-스킬-0' user=25f81956 files=2
+[pc-tools] skill proposal 723ed645 '많은-스킬-1' user=25f81956 files=2
+[pc-tools] skill proposal b19ef6ab '많은-스킬-2' user=25f81956 files=2
+[pc-tools] skill proposal 1616703e '많은-스킬-3' user=25f81956 files=2
+[pc-tools] skill proposal 3bf5f481 '많은-스킬-4' user=25f81956 files=2
+[pc-tools] skill proposal c636a339 '많은-스킬-5' user=25f81956 files=2
+[pc-tools] skill proposal fae0b064 '많은-스킬-6' user=25f81956 files=2
+[pc-tools] skill proposal 9bcd575a '많은-스킬-7' user=25f81956 files=2
+[pc-tools] skill proposal d5d43a2b '많은-스킬-8' user=25f81956 files=2
+[pc-tools] skill proposal aa7e1c74 '많은-스킬-9' user=25f81956 files=2
+[local-agents] 윤가온의 맥 (25f81956) offline
+✔ PT-09 읽기만 하는 목록 · 기다리는 제안은 한 번에 10개까지(429) (479.533583ms)
+[local-agents] 류하은의 맥 (940747f9) online · claude-code 2.1.331
+[local-agents] chat bfc4761b → claude-code
+[local-agents] 채팅 → 류하은의 맥 (claude-code)
+[pc-tools] skill proposal 16ab1099 '살아-있는-스킬' user=940747f9 files=2
+[pc-tools] skill proposal 3d08afba '지난-제안' user=940747f9 files=2
+[pc-tools] skill proposal ae30e0e0 '멈춘-누름' user=940747f9 files=2
+[local-agents] 류하은의 맥 (940747f9) offline
+✔ PT-10 청소: 한 시간 지난 제안 · 두 시간 넘게 끝나지 않은 누름 · 더는 기다리지 않는 제안의 파일 · 제안이 없는 파일 (217.397916ms)
+[local-agents] 문서준의 맥 (3a9f9dd4) online · claude-code 2.1.331
+[local-agents] chat fd18ec22 → claude-code
+[local-agents] 채팅 → 문서준의 맥 (claude-code)
+[pc-tools] folder proposal 61f86059 '자료' user=3a9f9dd4 files=1
+[pc-tools] folder '자료' → 문서준의 맥 (61f86059)
+[local-agents] 문서준의 맥 (3a9f9dd4) online · claude-code
+[local-agents] 채팅 → 문서준의 맥 (claude-code)
+[pc-tools] folder '자료' → 문서준의 맥 (61f86059)
+[pc-tools] folder upload 61f86059: failed (changed)
+[local-agents] 문서준의 맥 (3a9f9dd4) offline
+✔ PT-11 누른 뒤 PC 가 새 연결로 돌아오면 그 누름은 끝(다시 누를 수 있음) · PC 가 「그사이 바뀌었다」고 하면 실패로 끝 (410.349958ms)
+[local-agents] 백도하의 맥 (58322337) online · claude-code 2.1.331
+[local-agents] chat 203e9381 → claude-code
+[local-agents] 채팅 → 백도하의 맥 (claude-code)
+[pc-tools] skill proposal 8a7a46ff '청소-곁-0' user=58322337 files=8
+[pc-tools] skill proposal 464fb642 '청소-곁-1' user=58322337 files=8
+[pc-tools] skill proposal 5aaa0b53 '청소-곁-2' user=58322337 files=8
+[pc-tools] skill proposal c898a8a4 '청소-곁-3' user=58322337 files=8
+[pc-tools] skill proposal d343e118 '청소-곁-4' user=58322337 files=8
+[pc-tools] skill proposal 15719e63 '청소-곁-5' user=58322337 files=8
+[pc-tools] skill proposal 10f430fe '청소-곁-6' user=58322337 files=8
+[pc-tools] skill proposal 4612f4e2 '청소-곁-7' user=58322337 files=8
+[pc-tools] skill proposal ad4058b5 '청소-곁-8' user=58322337 files=8
+[local-agents] 백도하의 맥 (58322337) offline
+✔ PT-12 청소가 쓰고 있는 제안의 파일을 지우지 않는다 — 쉬지 않고 도는 청소 곁에서 아홉 제안이 모두 파일과 함께 (316.639584ms)
+[local-agents] 서예린의 맥 (a7d8b7e3) online · claude-code 2.1.331
+[local-agents] chat 788af89c → claude-code
+[local-agents] 채팅 → 서예린의 맥 (claude-code)
+[pc-tools] folder proposal 6463757b '만들지 못할 폴더' user=a7d8b7e3 files=1
+[pc-tools] upload 6463757b: ENOTDIR: not a directory, mkdir '/var/folders/k3/h8kj6dc91354mkr_hntl5k6r0000gn/T/pgl-pctools-WiDXAU/folders/pctools-test/folder-bc6a34'
+[local-agents] 서예린의 맥 (a7d8b7e3) offline
+✔ PT-13 「올리기」에서 공유 폴더를 만들지 못하면 카드에는 까닭의 코드만(서버의 경로 없음) — 다시 누를 수 있다 (223.094042ms)
+◇ injected env (0) from .env
+✔ TF-U-01 TEMPLATE.md: 머리말의 description · outputs, 없으면 본문 첫 줄과 「산출물」, 바깥으로 나가는 경로는 기본값 (1.541833ms)
+✔ TF-U-02 작업 공간은 그 프로젝트의 사람만 본다 · 일반 변형은 누구나 (0.9ms)
+[skill-offer] 'folder-423bd6' — 1 skill(s) to ask about
+✔ TF-U-03 준비: 원본 두 폴더 · 템플릿(양식 · 스킬 · TEMPLATE.md · 참조 자리 둘) · 구성원 (1293.493708ms)
+✔ TF-U-04 템플릿 지정: 소유자의 설정 · TEMPLATE.md 의 설명과 결과물 자리 · 일반 폴더는 null (32.92425ms)
+✔ TF-U-05 템플릿으로 시작: 프로젝트 + 전용 작업 공간(지금 main 에서) — 폴더 목록 · 변형 목록 · 다른 사람에게 없음 (356.209125ms)
+✔ TF-U-06 프로젝트 턴: 에이전트에게 작업 공간 · 결과물 자리 · 참조 자리를 알리고, 결과물과 양식 고침은 작업 공간에만 (744.608625ms)
+✔ TF-U-07 작업 공간은 통째로 반영되지 않는다(일괄 반영 거절 · 템플릿 주인이라도) (14.855375ms)
+✔ TF-U-08 원본에 반영 요청: 템플릿에서 온 파일만 고를 수 있고, 지금 main 위의 새 변형에는 그 파일만 (620.534791ms)
+✔ TF-U-09 같은 줄을 템플릿도 고쳤으면 보내지 않고 알린다 (749.579667ms)
+✔ TF-U-10 템플릿 주인이 반영 → main 이 바뀜 · 다음 프로젝트(박도윤)는 고친 main 에서, 앞 프로젝트는 보이지 않음 (499.538417ms)
+✔ TF-U-11 모델이 프로젝트 이름을 지으면 작업 공간도 그 이름 · 사람이 바꾼 이름은 그대로 · 작업 공간에는 「반영하면」 카드를 만들지 않음 (964.327125ms)
+✔ TF-U-12 새 변형의 기준: main · 볼 수 있는 변형 · 읽을 수 있는 판만 — 작업 공간 · 가지 이름 · git 표현은 거절 (124.653167ms)
+✔ TF-U-13 판(커밋)으로 읽기: 작업 공간에만 있는 판은 그 사람만 · 어느 가지에도 없는 판은 아무도 (229.628792ms)
+✔ TF-U-14 파일 멘션: 남의 작업 공간 · 그 판 · 그 블롭은 이름으로 받지 않고, 멘션 카드도 「없음」 (369.932375ms)
+✔ TF-U-15 git 으로: 어느 토큰에도 작업 공간 가지(var/t/…)가 보이지 않고, 그 사람의 데스크톱 일에만 그 가지 하나 (134.260917ms)
+[folders] step 26f320a3-e05e-4306-b31e-7df429fad5a0: its base is not a branch a step may start from (a project's workspace, or none) — no folder for it
+[folders] step e445b2ed-3c3f-40d2-9e5e-4de9cda66522: its base is not a branch a step may start from (a project's workspace, or none) — no folder for it
+✔ TF-U-16 템플릿 프로젝트에서 시작한 프로세스의 단계는 작업 공간을 받지 않는다(실행 변형 · 인스턴스 라인 · cli-agent 클론 없음) (86.698917ms)
+✔ TF-U-17 보내는 파일은 보통 파일만 · 줄바꿈이 든 이름도 한 항목 · merge-file 은 종료 상태로 (1080.250208ms)
+✔ TF-U-18 작업 공간 가지는 프로젝트 id 전체로 — 앞 8자가 같은 프로젝트 · 남아 있던 가지를 넘겨받지 않음 (542.814708ms)
+✔ TF-U-19 템플릿 지정은 관리형 폴더만 — 작업 폴더 · 연결형은 거절 · 참조 자리 검사는 남의 작업 공간을 들여다보거나 이름을 대지 않음 (152.903083ms)
+✔ TF-U-20 내 PC 실행 가지(pgpt-agent/local-…)에만 있는 판은 행이 없으니 아무도 못 읽는다 — REST · 기준 · 멘션 블롭 (허용 목록) (515.282792ms)
+✔ TF-U-21 작업 공간 · 공유되지 않은 판의 사본은 비공개 저장소의 서명 주소로만(공개 주소 아님) (264.758792ms)
+[folders git] folder-423bd6 push refused: it names 5 object(s) that did not come with it and that this token cannot read
+[folders git] folder-423bd6 push refused: it names 8 object(s) that did not come with it and that this token cannot read
+[folders git] folder-423bd6 push refused: it names 4 object(s) that did not come with it and that this token cannot read
+[folders git] folder-423bd6 push refused: it names 1 object(s) that did not come with it and that this token cannot read
+[folders git] folder-423bd6 push refused: it is built on 1 object(s) this token cannot read
+[folders git] folder-423bd6 push refused: it is built on 1 object(s) this token cannot read
+[folders git] folder-423bd6 push refused: it carries commits none of its refs reach
+[folders git] folder-423bd6 pushed pgpt-agent/fine-1
+[folders git] folder-423bd6 pushed pgpt-agent/fine-2
+[folders git] folder-423bd6 pushed pgpt-agent/fine-3
+[folders git] folder-423bd6 push refused: it is built on 1 object(s) this token cannot read
+[folders git] folder-423bd6 push refused: it names 8 object(s) that did not come with it and that this token cannot read
+[folders git] folder-423bd6 push refused: the push could not be checked in time
+[folders git] folder-423bd6 pushed pgpt-agent/many-0, pgpt-agent/many-1, pgpt-agent/many-2, pgpt-agent/many-3, pgpt-agent/many-4, pgpt-agent/many-5, pgpt-agent/many-6, pgpt-agent/many-7, pgpt-agent/many-8, pgpt-agent/many-9, pgpt-agent/many-10, pgpt-agent/many-11, pgpt-agent/many-12, pgpt-agent/many-13, pgpt-agent/many-14, pgpt-agent/many-15, pgpt-agent/many-16, pgpt-agent/many-17, pgpt-agent/many-18, pgpt-agent/many-19
+[folders git] folder-423bd6 push refused: it names 3 object(s) that did not come with it and that this token cannot read
+✔ TF-U-22 git: 다른 토큰에는 실행 가지가 보이지 않고 판으로도 받지 못함 · 읽을 수 없는 것을 쓰는 밀어 넣기는 가지가 바뀌기 전에 거절 · 한 번에 20개까지 (4072.595459ms)
+[folders git] folder-423bd6 pushed pgpt-agent/local/dbf6f04a-7de9-40a1-86ca-c75f7566514c/ad57af56-mxg3zrca
+[folders git] folder-423bd6 push refused: it names 1 object(s) that did not come with it and that this token cannot read
+✔ TF-U-27 내 PC 실행 가지: 새 이름은 pgpt-agent/local/<사람>/<일>-… — 숨김은 사람마다 한 줄 · 그 사람의 일 토큰에는 그 사람의 실행 가지 · 작업 공간 · 남은 변경이 모두 보임 · 예전 이름도 받음 (1055.898833ms)
+✔ TF-U-23 내 PC 에이전트의 일이 작업 공간에 들어오면 그 실행 가지는 지우고, 「반영하면」 카드 없이 파일 카드는 비공개 주소로 (675.740708ms)
+✔ TF-U-24 가져오기는 연결형 폴더의 pgpt-agent/ 가지만, 정확한 이름으로 · 라벨 없는 작업 공간의 이름 바꾸기는 출처를 지우지 않음 · 작업실의 관리자 예외 없음 (383.996ms)
+✔ TF-U-25 보내는 파일: 이름에 pathspec 기호가 있어도 그 파일 · 작업 공간이 바꾼 실행 권한은 합친 결과에도 · PATCH 와 같은 지정 규칙 (979.456875ms)
+✔ TF-U-26 작업본 자리: 작업 공간은 그 사람의 작업실 · 에이전트 · PC 에만 — 폴더 주인도 돌려 달라고 하거나 가져가지 못하고, 작업실 목록 · 남은 변경도 그 사람에게만 (682.713708ms)
+ℹ tests 146
 ℹ suites 0
-ℹ pass 137
+ℹ pass 145
 ℹ fail 1
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 101701.913125
+ℹ duration_ms 105240.356958
+
 ✖ failing tests:
-✖ FFO-L3 시간이 넘은 옛 형식 파일은 표시하지 않고 다음 색인 때 다시 읽고, 암호가 걸린 파일은 「꺼낼 수 없는 파일 (encrypted)」로 끝낸다 (1.980125ms)
+
+test at test/folderFindOpen.test.js:239:1
+✖ FFO-L3 시간이 넘은 옛 형식 파일은 표시하지 않고 다음 색인 때 다시 읽고, 암호가 걸린 파일은 「꺼낼 수 없는 파일 (encrypted)」로 끝낸다 (2.793917ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'cfb' imported from /Users/uengine/uengine-platform/process-gpt-lite-folder-as-skill/server/test/folderFindOpen.test.js
+  Did you mean to import "cfb/cfb.js"?
+      at Object.getPackageJSONURL (node:internal/modules/package_json_reader:316:9)
+      at packageResolve (node:internal/modules/esm/resolve:768:81)
+      at moduleResolve (node:internal/modules/esm/resolve:858:18)
+      at defaultResolve (node:internal/modules/esm/resolve:990:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:712:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:729:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:758:52)
+      at #resolve (node:internal/modules/esm/loader:694:17)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:614:35)
+      at onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:643:32)
+      at TracingChannel.tracePromise (node:diagnostics_channel:350:14)
+      at ModuleLoader.import (node:internal/modules/esm/loader:639:21)
+      at defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:212:31)
+      at importModuleDynamicallyCallback (node:internal/modules/esm/utils:254:12)
+      at TestContext.<anonymous> (file:///Users/uengine/uengine-platform/process-gpt-lite-folder-as-skill/server/test/folderFindOpen.test.js:243:15)
+      at async Test.run (node:internal/test_runner/test:1113:7) {
+    code: 'ERR_MODULE_NOT_FOUND'
+  }

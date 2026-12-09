@@ -1,12 +1,19 @@
 // 스킬이 든 폴더 — with the database, real git and a stand-in deepagents (its skill upload: 「회사에 공유」) (openspec/changes/folder-as-skill,
 // server lib/folders/skillOffer.js). 사람 · 회사는 지어낸 것이다(가나정밀 · 윤가람 · 정하윤).
 //   FSK-I-01 스킬 폴더 만들기 — 비공개: 내 스킬(kind skill · private), 내 실행이 읽는 사본(.pro-skills/<나>/<이름>/SKILL.md), 남의 목록에는 없음
-//   FSK-I-02 스킬 폴더 만들기 — 회사에 공유: deepagents 설치(upload) · tenant · 설치 자리(skills/<회사>/local/<이름>), 누구의 목록에도
+//   FSK-I-02 스킬 폴더 만들기 — 회사에 공유: 한 번 더 확인이 없으면 409(아무것도 만들지 않음) · 확인하면 deepagents 설치(upload) · tenant · 설치 자리, 누구의 목록에도
 //   FSK-I-03 같은 이름: 409 name_taken(반영 권한 있으면 canReplace) · 권한 없는 사람의 「새 내용으로 바꾸기」 403 · 작성자는 변형(새 내용만, main 그대로)
 //   FSK-I-04 일반 폴더로 올림 → SKILL.md 둘을 알아차림: 묻는 상태 · 올린 사람의 채팅에 「스킬이 포함된 폴더입니다」 카드 · 목록
 //   FSK-I-05 둘 골라 등록 → 각자 스킬 폴더, 원래 폴더는 그대로 · 묻는 것이 끝나면 카드는 「등록함」, 필요한 스킬은 스킬 목록에 「없음」으로
 //   FSK-I-06 「이 폴더는 묻지 않기」 → 새 SKILL.md 가 와도 묻지 않음 · 「나중에」는 그때뿐 — 동기화로 새 SKILL.md 가 오면 그것만 다시 물음
-//   FSK-I-07 미리 보기에서 고른 것(expect)은 묻지 않음 · 권한: 보기 권한자는 등록 못 함(403) · 비밀 · 열쇠 · 경로는 서버가 다시 봄
+//   FSK-I-07 미리 보기에서 고른 것(expect)은 묻지 않음 · 권한: 보기 권한자는 등록 못 함(403)
+//   FSK-I-08 서버가 다시 봄: 비밀 이름 · 열쇠 모양 · 폴더 밖 경로 · SKILL.md 없음 · description 없음 — 거절된 이름은 비어 있음
+//   FSK-I-09 회사에 공유가 실패함(설치가 거절됨) → 내 스킬(비공개)로 남고 까닭을 돌려줌 — 스킬 폴더에서 다시 공유할 수 있음
+//   FSK-I-10 같은 폴더에 다른 사람이 새로 올림 → 처음 카드는 「다른 사람에게 넘김」으로 닫히고 새로 올린 사람에게 카드 하나(열린 카드는 폴더마다 하나)
+//   FSK-I-11 등록한 뒤 원래 폴더의 SKILL.md 가 바뀜 → 그 스킬에 「새 내용으로 바꾸기」 후보(변형 + 반영 요청) · 반영 권한자에게 알림, 다시 바뀌면 같은
+//            후보를 갱신(열린 후보는 하나), 반영된 뒤 바뀌면 새 후보 · 같은 내용 · 원본 SKILL.md 가 지워지면 후보 없음
+//   FSK-I-12 묻는 중에 SKILL.md 가 지워짐 → 그 스킬은 묻는 목록에서 빠지고, 모두 빠지면 카드는 「빠짐」으로 닫힘
+//   FSK-I-13 여러 요청이 한꺼번에 묻는 상태를 바꿔도 하나도 잃지 않음(폴더 행을 잡고 바꿈)
 // Run: node --test --test-concurrency=1 test/folderSkill.integration.test.js  (the local database; tenant "fsk-test")
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -21,10 +28,17 @@ const TENANT = 'fsk-test'
 const ROOT = await fsp.mkdtemp(path.join(os.tmpdir(), 'pgl-fsk-'))
 // a stand-in deepagents: the skill upload 「회사에 공유」 sends (folders/skills.js share)
 const uploads = []
+// (refuse: the next uploads fail — a share that does not get through)
+const stand = { refuse: false }
 const dagents = http.createServer((req, res) => {
   const chunks = []
   req.on('data', (c) => chunks.push(c))
-  req.on('end', () => { uploads.push({ url: req.url, bytes: Buffer.concat(chunks).length }); res.setHeader('content-type', 'application/json'); res.end('{}') })
+  req.on('end', () => {
+    uploads.push({ url: req.url, bytes: Buffer.concat(chunks).length })
+    res.setHeader('content-type', 'application/json')
+    if (stand.refuse) { res.statusCode = 503; return res.end('{"error":"skill store unavailable"}') }
+    res.end('{}')
+  })
 })
 await new Promise((r) => dagents.listen(0, '127.0.0.1', r))
 {
@@ -56,7 +70,7 @@ async function person(name) {
 }
 after(async () => {
   if (db) {
-    for (const t of ['pro_folders', 'pro_skill_visibility']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
+    for (const t of ['pro_folders', 'pro_skill_visibility', 'resource_pull_requests', 'notifications', 'skill_contributions']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
     for (const u of users) {
       await q(`delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)`, [u]).catch(() => {})
       await q(`delete from pro_threads where user_id=$1`, [u]).catch(() => {})
@@ -90,7 +104,7 @@ async function folderWith(owner, name, content, { editor = null, viewer = null }
 async function put(f, who, content) {
   const out = await S.uploadMany(f, who, files(content), { label: '견적 키트', session: crypto.randomBytes(8).toString('hex') })
   assert.ok(out.commit, JSON.stringify(out.refused))
-  await reindex(await S.folderBySlug(f.slug), { cards: false })
+  await reindex(await S.folderBySlug(f.slug), { cards: false, by: who.id })
 }
 
 test('FSK-I-01 비공개 스킬 — 내 스킬, 내 실행이 읽는 사본', { skip: !db }, async () => ko(async () => {
@@ -118,7 +132,17 @@ test('FSK-I-02 회사에 공유 — 설치되고 누구의 목록에도', { skip
   const yoon = await person('윤가람')
   const jung = await person('정하윤')
   const before = uploads.length
-  const r = await O.importSkill(yoon, { files: files({ 'SKILL.md': MD.price, '단가표.csv': '품목,단가\n도면 검토,300000\n' }), share: true, jwt: 'jwt' })
+  const pack = { files: files({ 'SKILL.md': MD.price, '단가표.csv': '품목,단가\n도면 검토,300000\n' }), share: true, jwt: 'jwt' }
+  // 「회사에 공유」 without the one more confirmation: refused, nothing made
+  assert.equal(await status(O.importSkill(yoon, pack)), '409 company_confirm')
+  assert.equal(await SK.visibility('단가표-찾기'), null)
+  assert.equal(uploads.length, before)
+  // with run settings in its front matter the refusal says so
+  const runsMd = '---\nname: 배포-돕기\ndescription: 배포를 도와요\nhooks:\n  PreToolUse: []\n---\n'
+  const e = await O.importSkill(yoon, { files: files({ 'SKILL.md': runsMd }), share: true }).catch((x) => x)
+  assert.equal(`${e.status} ${e.code}`, '409 runs_confirm')
+  assert.deepEqual(e.runs, ['hooks'])
+  const r = await O.importSkill(yoon, { ...pack, companyOk: true })
   assert.equal(r.visibility, 'tenant')
   assert.equal(uploads.length, before + 1)
   assert.match(uploads.at(-1).url, /\/skills\/upload/)
@@ -172,7 +196,8 @@ test('FSK-I-04 · 05 일반 폴더로 올림 → 알아차리고 묻기 → 둘 
   assert.equal(await status(O.registerFrom(kit, yoon, { dir: '.claude/skills/고장' })), '400 no_front')
   // two of them; the first calls one that is nowhere
   const a = await O.registerFrom(kit, yoon, { dir: '.claude/skills/견적서-쓰기', needs: [{ name: '견적-PDF', why: 'PDF 로 바꿔요' }] })
-  const b = await O.registerFrom(kit, yoon, { dir: '.claude/skills/단가표-찾기', share: true, jwt: 'jwt' })
+  assert.equal(await status(O.registerFrom(kit, yoon, { dir: '.claude/skills/단가표-찾기', share: true, jwt: 'jwt' })), '409 company_confirm')
+  const b = await O.registerFrom(kit, yoon, { dir: '.claude/skills/단가표-찾기', share: true, companyOk: true, jwt: 'jwt' })
   assert.equal(a.visibility, 'private')
   assert.equal(b.visibility, 'tenant')
   const sa = await S.folderBySlug(a.slug)
@@ -222,7 +247,7 @@ test('FSK-I-06 「이 폴더는 묻지 않기」 · 동기화로 새 SKILL.md �
   assert.equal((await O.offerView(a, jung, 'editor')).ask, false)
 }))
 
-test('FSK-I-07 미리 보기에서 고른 것 · 권한 · 서버가 다시 보는 것', { skip: !db }, async () => ko(async () => {
+test('FSK-I-07 미리 보기에서 고른 것 · 권한', { skip: !db }, async () => ko(async () => {
   const yoon = await person('윤가람')
   const kim = await person('김서연')
   const f = await S.createFolder(yoon, { name: '고른 스킬' })
@@ -232,6 +257,10 @@ test('FSK-I-07 미리 보기에서 고른 것 · 권한 · 서버가 다시 보�
   assert.deepEqual((await offerOf(f)).pending, ['다른'], 'the one chosen in the preview is not asked about')
   // a viewer cannot register (the route asks for 'editor')
   assert.equal(await status(S.access(f.slug, kim, 'editor')), '403')
+}))
+
+test('FSK-I-08 서버가 다시 보는 것 — 비밀 · 열쇠 · 경로 · SKILL.md · description', { skip: !db }, async () => ko(async () => {
+  const yoon = await person('윤가람')
   // the files are looked at again here: a secret's name, a key of a sure shape, a path out of the skill
   const key = `${'gh'}${'p_'}${'Kd83'.repeat(9)}`
   assert.equal(await status(O.importSkill(yoon, { files: files({ 'SKILL.md': MD.pdf.replace('PDF-만들기', '비밀1'), '.env': 'TOKEN=1\n' }) })), '422 refused')
@@ -241,4 +270,131 @@ test('FSK-I-07 미리 보기에서 고른 것 · 권한 · 서버가 다시 보�
   assert.equal(await status(O.importSkill(yoon, { files: files({ 'SKILL.md': '---\nname: 설명없음\n---\n' }) })), '400 no_description')
   // nothing of a refused one stays: its name is free
   assert.equal(await SK.visibility('비밀1'), null)
+}))
+
+test('FSK-I-09 회사에 공유가 실패하면 내 스킬로 남고 까닭을 돌려준다', { skip: !db }, async () => ko(async () => {
+  const yoon = await person('윤가람')
+  stand.refuse = true
+  try {
+    const r = await O.importSkill(yoon, { files: files({ 'SKILL.md': MD.memo.replace('회의록-정리', '공유-실패') }), share: true, companyOk: true, jwt: 'jwt' })
+    assert.equal(r.visibility, 'private')
+    assert.match(r.shareError, /503|skill store unavailable/)
+    assert.equal((await SK.visibility('공유-실패')).visibility, 'private')
+    assert.ok(fs.existsSync(path.join(SK.privateDir(yoon.id, '공유-실패'), 'SKILL.md')), 'his own runs read it')
+    assert.ok(!fs.existsSync(SK.installedDir('공유-실패')))
+  } finally { stand.refuse = false }
+}))
+
+test('FSK-I-10 다른 사람이 새로 올리면 처음 카드는 넘기고, 새로 올린 사람에게 카드 하나', { skip: !db }, async () => ko(async () => {
+  const yoon = await person('윤가람')
+  const jung = await person('정하윤')
+  const f = await folderWith(yoon, '함께 쓰는 키트', { 'README.md': '# 키트\n', 'a/SKILL.md': MD.memo.replace('회의록-정리', '넘김-하나') }, { editor: jung })
+  const mine = (u) => cards(u).then((l) => l.filter((c) => c.content.folder === f.slug))
+  assert.equal((await mine(yoon)).length, 1)
+  assert.equal((await mine(yoon))[0].content.state, 'ask')
+  // 정하윤 puts another one there while it still asks: 윤가람's card is handed over, she gets the one card
+  await put(f, jung, { 'b/SKILL.md': MD.pdf.replace('PDF-만들기', '넘김-둘') })
+  const [y] = await mine(yoon)
+  assert.equal(y.content.state, 'handed')
+  assert.equal(y.content.to, '정하윤')
+  const j = await mine(jung)
+  assert.equal(j.length, 1)
+  assert.equal(j[0].content.state, 'ask')
+  assert.deepEqual(j[0].content.dirs.sort(), ['a', 'b'])
+  const st = await offerOf(f)
+  assert.equal(st.card, j[0].id)
+  assert.equal(st.by, jung.id)
+  // she puts one more: her own card is brought up to date — still one open card for the folder
+  await put(f, jung, { 'c/SKILL.md': MD.pdf.replace('PDF-만들기', '넘김-셋') })
+  assert.equal((await mine(jung)).length, 1)
+  assert.deepEqual((await mine(jung))[0].content.dirs.sort(), ['a', 'b', 'c'])
+  const open = [...await mine(yoon), ...await mine(jung)].filter((c) => c.content.state === 'ask')
+  assert.equal(open.length, 1)
+}))
+
+test('FSK-I-11 원래 폴더의 SKILL.md 가 바뀌면 그 스킬에 개선 후보 — 하나를 갱신, 반영 뒤엔 새로', { skip: !db }, async () => ko(async () => {
+  const yoon = await person('윤가람')
+  const jung = await person('정하윤')
+  const f = await folderWith(yoon, '견적 원본', { 'skills/견적-원본/SKILL.md': MD.quote.replace('견적서-쓰기', '견적-원본'), 'skills/견적-원본/양식.md': 'v1\n' }, { editor: jung })
+  const reg = await O.registerFrom(f, yoon, { dir: 'skills/견적-원본' })
+  const skill = await S.folderBySlug(reg.slug)
+  const open = () => q(`select * from pro_folder_variations where folder_id=$1 and source->>'origin'=$2 and status in ('open','ready','conflicted')`, [skill.id, `${f.id}:skills/견적-원본`])
+  // registering made nothing to propose (the skill is the source as it was)
+  assert.equal((await open()).length, 0)
+  // 정하윤 changes the source's form: one candidate, with its merge request, and 윤가람 (the author) is told
+  await put(f, jung, { 'skills/견적-원본/양식.md': 'v2\n' })
+  let [v] = await open()
+  assert.ok(v, 'a candidate')
+  assert.equal(v.status, 'ready')
+  assert.deepEqual(v.source.from, { slug: f.slug, name: '견적 원본', dir: 'skills/견적-원본' })
+  assert.equal((await G.show(skill.repo_path, v.branch, '양식.md')).toString(), 'v2\n')
+  assert.equal((await G.show(skill.repo_path, 'main', '양식.md')).toString(), 'v1\n', 'main is not written over')
+  const [pr] = await q(`select * from resource_pull_requests where id=$1`, [v.source.pr_id])
+  assert.equal(pr?.status, 'OPEN')
+  assert.equal(pr.resource_id, '견적-원본')
+  const told = await q(`select * from notifications where tenant_id=$1 and user_id::text=$2 and url=$3`, [TENANT, yoon.id, `/folders/${skill.slug}/v/${v.id}`])
+  assert.equal(told.length, 1)
+  // another change: the same candidate gets it (one more commit), still one open candidate, one notice
+  await put(f, jung, { 'skills/견적-원본/양식.md': 'v3\n', 'skills/견적-원본/새 양식.md': '추가\n' })
+  const now = await open()
+  assert.equal(now.length, 1)
+  assert.equal(now[0].id, v.id)
+  assert.equal((await G.show(skill.repo_path, now[0].branch, '양식.md')).toString(), 'v3\n')
+  assert.equal(Number((await G.git(skill.repo_path, ['rev-list', '--count', `main..${now[0].branch}`])).trim()), 2)
+  assert.equal((await q(`select count(*)::int n from notifications where tenant_id=$1 and url=$2`, [TENANT, `/folders/${skill.slug}/v/${v.id}`]))[0].n >= 1, true)
+  // a change outside the registered sub-folder: nothing
+  await put(f, jung, { 'README.md': '# 원본\n' })
+  assert.equal((await open())[0].head_commit, now[0].head_commit)
+  // merged (or closed): the next change makes a new candidate
+  await q(`update pro_folder_variations set status='merged' where id=$1`, [v.id])
+  await put(f, jung, { 'skills/견적-원본/양식.md': 'v4\n' })
+  ;[v] = await open()
+  assert.ok(v && v.id !== now[0].id, 'a new candidate')
+  // the source's SKILL.md deleted: nothing proposed
+  await q(`update pro_folder_variations set status='discarded' where id=$1`, [v.id])
+  await fsp.rm(path.join(f.repo_path, 'skills/견적-원본/SKILL.md'))
+  await G.commitAll(f.repo_path, 'SKILL.md 지움', { name: jung.name, email: jung.email })
+  await reindex(await S.folderBySlug(f.slug), { cards: false, by: jung.id })
+  assert.equal((await open()).length, 0)
+}))
+
+test('FSK-I-12 묻는 중에 SKILL.md 가 지워지면 묻는 목록에서 빠지고, 모두 빠지면 카드는 「빠짐」', { skip: !db }, async () => ko(async () => {
+  const yoon = await person('윤가람')
+  const f = await folderWith(yoon, '지울 스킬', { 'x/SKILL.md': MD.memo.replace('회의록-정리', '지울-하나'), 'y/SKILL.md': MD.pdf.replace('PDF-만들기', '지울-둘') })
+  assert.deepEqual((await offerOf(f)).pending.sort(), ['x', 'y'])
+  const gone = async (rel) => {
+    await fsp.rm(path.join(f.repo_path, rel))
+    await G.commitAll(f.repo_path, `${rel} 지움`, { name: yoon.name, email: yoon.email })
+    await reindex(await S.folderBySlug(f.slug), { cards: false, by: yoon.id })
+  }
+  await gone('x/SKILL.md')
+  assert.deepEqual((await offerOf(f)).pending, ['y'])
+  assert.equal((await cards(yoon)).find((c) => c.content.folder === f.slug).content.state, 'ask')
+  await gone('y/SKILL.md')
+  assert.deepEqual((await offerOf(f)).pending, [])
+  assert.equal((await cards(yoon)).find((c) => c.content.folder === f.slug).content.state, 'gone')
+  assert.equal((await O.offerView(f, yoon, 'owner')).ask, false)
+}))
+
+test('FSK-I-13 여러 요청이 한꺼번에 바꿔도 묻는 상태를 잃지 않는다', { skip: !db }, async () => ko(async () => {
+  const yoon = await person('윤가람')
+  const f = await S.createFolder(yoon, { name: '한꺼번에' })
+  const dirs = Array.from({ length: 12 }, (_, i) => `d${i}`)
+  // (each on its own connection — as two app servers would: the folder's row is the one place they meet)
+  await Promise.all(dirs.map((d) => O.expect(f, [d])))
+  const st = await offerOf(f)
+  assert.deepEqual(Object.keys(st.quiet).sort(), [...dirs].sort())
+  // two notices at once for different people: one open card
+  const jung = await person('정하윤')
+  await S.setMember(f, yoon, { type: 'user', id: jung.id, role: 'editor' })
+  await fsp.mkdir(path.join(f.repo_path, 'p'), { recursive: true })
+  await fsp.writeFile(path.join(f.repo_path, 'p/SKILL.md'), MD.memo.replace('회의록-정리', '동시-하나'))
+  await fsp.mkdir(path.join(f.repo_path, 'q'), { recursive: true })
+  await fsp.writeFile(path.join(f.repo_path, 'q/SKILL.md'), MD.memo.replace('회의록-정리', '동시-둘'))
+  await G.commitAll(f.repo_path, '둘', { name: yoon.name, email: yoon.email })
+  const g = await S.folderBySlug(f.slug)
+  await Promise.all([O.noticeAdded(g, ['p/SKILL.md'], { by: yoon.id }), O.noticeAdded(g, ['q/SKILL.md'], { by: jung.id })])
+  const all = [...await cards(yoon), ...await cards(jung)].filter((c) => c.content.folder === f.slug)
+  assert.equal(all.filter((c) => c.content.state === 'ask').length, 1)
+  assert.deepEqual((await offerOf(f)).pending.sort(), ['p', 'q'])
 }))

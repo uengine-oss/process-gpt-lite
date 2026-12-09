@@ -138,7 +138,7 @@ export function folderRoutes(auth) {
       // (a refusal before the whole body came — over a limit: the rest is not read, the connection ends)
       if (!res.headersSent && !req.complete) { res.set('Connection', 'close'); res.on('finish', () => req.destroy()) }
       if (!res.headersSent) res.status(status).json({ error: status >= 500 ? hidePaths(e.message) : e.message, ...(e.code && status < 500 ? { code: e.code } : {}),
-        ...(typeof e.canReplace === 'boolean' ? { canReplace: e.canReplace } : {}), ...(Array.isArray(e.paths) ? { paths: e.paths } : {}) })
+        ...(typeof e.canReplace === 'boolean' ? { canReplace: e.canReplace } : {}), ...(Array.isArray(e.paths) ? { paths: e.paths } : {}), ...(Array.isArray(e.runs) ? { runs: e.runs } : {}) })
     }
   }
   // a skill's files from the page (설정 › 스킬 › ＋ 스킬 추가 — a folder or a ZIP of this computer; the preview of a dropped folder): one
@@ -147,14 +147,14 @@ export function folderRoutes(auth) {
   r.post('/folders/skills/import', auth, hs(async (req) => {
     const P = await import('../lib/localAgents/pcTools.js')
     const { meta, items } = await readBatch(req, { ...SECRETS.BATCH, files: P.SKILL_MAX_FILES, bytes: P.SKILL_MAX_BYTES, largeFileBytes: P.SKILL_MAX_BYTES })
-    return OFFER.importSkill(user(req), { files: items, name: typeof meta.name === 'string' ? meta.name : null, share: meta.share === true, replace: meta.replace === true,
+    return OFFER.importSkill(user(req), { files: items, name: typeof meta.name === 'string' ? meta.name : null, share: meta.share === true, companyOk: meta.companyOk === true, replace: meta.replace === true,
       needs: Array.isArray(meta.needs) ? meta.needs : null, jwt: req.session?.access_token || null })
   }))
   // which other skills a SKILL.md calls (the model's reading) and where each one is — before 「등록」 ({md, name, here: the names beside it})
   r.post('/folders/skills/deps', auth, hs(async (req) => {
     const b = req.body || {}
     const here = (Array.isArray(b.here) ? b.here : []).map((x) => String(x || '').slice(0, 64)).filter(Boolean).slice(0, 100)
-    return DEPS.depsOf({ md: String(b.md || '').slice(0, 64 * 1024), self: String(b.name || '').slice(0, 64), here, have: await SK.listSkills(req.user) })
+    return DEPS.depsOf({ md: String(b.md || '').slice(0, 64 * 1024), self: String(b.name || '').slice(0, 64), here, have: await SK.listSkills(req.user) }, { who: { user: req.user.id, tenant: config.tenantId } })
   }))
   // a plain folder's skills: the ones being asked about (all=1: every SKILL.md in main — the folder menu's 「스킬로 등록」)
   r.get('/folders/:slug/skill-offer', auth, hs(async (req) => {
@@ -166,12 +166,12 @@ export function folderRoutes(auth) {
     const view = await OFFER.offerView(folder, req.user, role, { all: true })
     const s = view.skills.find((x) => x.dir === String(req.body?.dir ?? ''))
     if (!s) throw Object.assign(new Error(L('그 자리에서 SKILL.md 를 찾지 못했어요.', "I couldn't find a SKILL.md there.")), { status: 404, code: 'no_skill' })
-    return { dir: s.dir, ...(await DEPS.depsOf({ md: await OFFER.mdAt(folder, s.path), self: s.name, here: view.here, have: await SK.listSkills(req.user) })) }
+    return { dir: s.dir, ...(await DEPS.depsOf({ md: await OFFER.mdAt(folder, s.path), self: s.name, here: view.here, have: await SK.listSkills(req.user) }, { who: { user: req.user.id, tenant: config.tenantId } })) }
   }))
   r.post('/folders/:slug/skill-offer/register', auth, hs(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
     const b = req.body || {}
-    return OFFER.registerFrom(folder, user(req), { dir: String(b.dir ?? ''), name: typeof b.name === 'string' ? b.name : null, share: b.share === true, replace: b.replace === true,
+    return OFFER.registerFrom(folder, user(req), { dir: String(b.dir ?? ''), name: typeof b.name === 'string' ? b.name : null, share: b.share === true, companyOk: b.companyOk === true, replace: b.replace === true,
       needs: Array.isArray(b.needs) ? b.needs : null, jwt: req.session?.access_token || null })
   }))
   // 「나중에」 · 「이 폴더는 묻지 않기」(never)
@@ -472,7 +472,7 @@ export function folderRoutes(auth) {
   r.post('/folders/:slug/files', auth, express.raw({ type: () => true, limit: '200mb' }), h(async (req) => {
     const { folder } = await S.access(req.params.slug, req.user, 'editor')
     const sha = await S.upload(folder, user(req), decodeURIComponent(String(req.query.path || req.headers['x-file-name'] || '')), req.body)
-    await reindex(folder)
+    await reindex(folder, { by: req.user.id })
     return { ok: true, commit: sha }
   }))
   // a folder from the person's computer (dropped on the page, or 「폴더 올리기」 — src/folderDrop.js): its files a request at a time, each one
@@ -496,7 +496,8 @@ export function folderRoutes(auth) {
       sending.add(key); sendingOf.set(who, (sendingOf.get(who) || 0) + 1)
       const { meta, items } = await readBatch(req, SECRETS.BATCH)
       const out = await S.uploadMany(folder, user(req), items, { label: meta.label, part: meta.part, parts: meta.parts, session: meta.session })
-      if (out.commit) reindexSoon(folder)
+      // (by: the person uploading — a SKILL.md in it is asked about to them first: lib/folders/skillOffer.js)
+      if (out.commit) reindexSoon(folder, undefined, req.user.id)
       res.json({ ok: true, ...out })
     } catch (e) {
       const status = e.status || 500

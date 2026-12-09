@@ -97,7 +97,7 @@ export async function ensureSkillFolder(name, { fromDir, author } = {}) {
 }
 
 // a skill's name as its folder name is matched (case, '-' '_' and spaces aside)
-const nameKey = (n) => String(n || '').normalize('NFC').toLowerCase().replace(/[\s_-]+/g, '-')
+export const nameKey = (n) => String(n || '').normalize('NFC').toLowerCase().replace(/[\s_-]+/g, '-')
 // the skills a person can see in the folder screen: shared ones, and their own private ones
 export async function listSkills(user) {
   const names = new Set((await fs.readdir(path.dirname(installedDir('x'))).catch(() => [])).filter((n) => !n.startsWith('.')))

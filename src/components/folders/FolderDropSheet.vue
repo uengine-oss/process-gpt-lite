@@ -93,13 +93,16 @@ const overLines = computed(() => over.value.map((o) => (o.kind === 'files'
   ? `파일이 ${o.value.toLocaleString()}개${o.more ? '가 넘어요' : '예요'} — 한 번에 ${o.max.toLocaleString()}개까지 올릴 수 있어요`
   : `한 번에 올릴 수 있는 크기(${fmtBytes(o.max)})를 넘어요 — ${fmtBytes(o.value)}`)))
 const dest = computed(() => (isNew.value ? '' : `‘${props.folder?.name || ''}’ main 에 ${base.value ? `${base.value}/ ` : ''}그대로 올라가요 · 올린 사람과 시각이 이력에 남아요`))
-const canGo = computed(() => !busy.value && !checking.value && (props.skill || skillOnly.value ? !!pick.value.size && !over.value.length
+const canGo = computed(() => !busy.value && !checking.value && !(shareSkill.value && pick.value.size && !companyOk.value) && (props.skill || skillOnly.value ? !!pick.value.size && !over.value.length
   : way.value === 'pc' || (plan.value.files > 0 && !over.value.length && (!isNew.value || fname.value.trim()))))
 
 // ---------- 스킬 ----------
 const found = ref([])               // the skills in what goes up (skillFind.js skillsIn) — dir in the folder's terms
 const pick = ref(new Set())         // the dirs checked 「스킬로 등록」
 const shareSkill = ref(false)       // 「회사에 공유」 for the ones checked
+const companyOk = ref(false)        // …and its one more check (the server refuses a share without it — 409)
+watch(shareSkill, (on) => { if (!on) companyOk.value = false })
+const runsPicked = computed(() => found.value.some((s) => pick.value.has(s.dir) && s.runs.length > 0))
 const skillNames = ref({})          // dir → another name (a taken one)
 const deps = ref({})                // dir → which other skills it calls (server skillDeps.js)
 const results = ref({})             // dir → {ok, out} | {error, code, canReplace}
@@ -150,7 +153,7 @@ async function registerPicked(only = null, replace = false) {
   for (const s of found.value.filter((x) => (only !== null ? x.dir === only : pick.value.has(x.dir)) && canSkill(x))) {
     const files = filesOf(plan.value.up, s.dir)
     try {
-      const r = await F.skillImport(files, { name: skillNames.value[s.dir] ?? null, share: shareSkill.value, replace, needs: missingOf(s.dir) })
+      const r = await F.skillImport(files, { name: skillNames.value[s.dir] ?? null, share: shareSkill.value, companyOk: shareSkill.value && companyOk.value, replace, needs: missingOf(s.dir) })
       out[s.dir] = { ok: true, out: r }
     } catch (e) { out[s.dir] = { error: e.message, code: e.code, canReplace: !!e.canReplace } }
     results.value = { ...out }
@@ -162,7 +165,7 @@ async function registerPicked(only = null, replace = false) {
 async function registerFrom(slug) {
   const out = { ...results.value }
   for (const s of found.value.filter((x) => pick.value.has(x.dir) && canSkill(x))) {
-    try { out[s.dir] = { ok: true, out: await F.skillOfferRegister(slug, { dir: s.dir, name: skillNames.value[s.dir] ?? null, share: shareSkill.value, needs: missingOf(s.dir) }) } } catch (e) {
+    try { out[s.dir] = { ok: true, out: await F.skillOfferRegister(slug, { dir: s.dir, name: skillNames.value[s.dir] ?? null, share: shareSkill.value, companyOk: shareSkill.value && companyOk.value, needs: missingOf(s.dir) }) } } catch (e) {
       out[s.dir] = { error: e.message, code: e.code, canReplace: !!e.canReplace }
     }
   }
@@ -287,6 +290,7 @@ function close() { if (busy.value) return stop(); emit('close') }
             <input v-model="shareSkill" type="checkbox" :disabled="!!busy" />
             <span><b>회사에 공유</b><small>체크하지 않으면 「내 스킬」(나와 내 에이전트만)로 등록해요. 체크하면 회사 모든 사람의 에이전트가 써요 — 변경 사항은 작성자와 담당자만 반영해요.</small></span>
           </label>
+          <label v-if="found.length && pick.size && shareSkill" class="again" data-test="drop-skill-company-ok" :data-runs="runsPicked ? 'yes' : 'no'"><input v-model="companyOk" type="checkbox" :disabled="!!busy" /> {{ runsPicked ? '실행 설정이 회사 사람들의 PC에 적용된다는 점을 이해하고 등록해요' : '회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요' }}</label>
         </template>
 
         <div class="sec">올릴 것</div>
@@ -418,6 +422,9 @@ function close() { if (busy.value) return stop(); emit('close') }
 .noskill p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
 .noskill b { color: var(--text-primary); }
 .way.share { margin-top: 2px; }
+.again { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #c2410c; line-height: 1.5; margin: 6px 2px 0; cursor: pointer; }
+.again input { margin-top: 3px; }
+:root[data-theme="dark"] .again { color: #ffb870; }
 .ft { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--hairline); flex: none; }
 .ft small { color: var(--text-secondary); font-size: 12.5px; min-width: 0; }
 .ft > button { height: 42px; padding: 0 18px; white-space: nowrap; }
