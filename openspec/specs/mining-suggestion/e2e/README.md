@@ -22,29 +22,22 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 
 프로젝트에서 한 일을 단계로 기록하는 부분(스펙 `handover-recording`)의 시험은 MN-U-01~06 · MN-U-14~17 · MN-U-20 · MN-I-01 · 02다.
 
-## 「마이닝」 화면의 프로젝트 건 · 원천 필터 · 보는 사람(2026-12-09 change `mining-admin-project-cases`, 승인 요청 A-1207-08 · PO 검수 피드백)
+## 「마이닝」을 회사 프로세스 지도에 흡수 · 원천 필터(2026-12-09 change `mining-admin-project-cases`, 승인 요청 A-1207-08 · PO 검수 피드백 두 번 — D-1209-03)
 
 ```bash
-cd server && node --test test/miningProjectFlows.test.js                                                                    # MAP-U-01~08(모델 · DB · 그래프 없음)
-cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/miningProjectFlows.integration.test.js  # MAP-I-01~05(로컬 DB · 그래프 대역 · 실제 지도 셈)
+cd server && node --test test/mapSources.test.js                                                                    # MAP-U-01~08(모델 · DB · 그래프 없음)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSources.integration.test.js  # MAP-I-01~04(로컬 DB · 그래프 대역 · 실제 지도 셈 · 실제 경로)
 cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~05
 ```
 
 | 스펙 시나리오 | 시험 |
 |---|---|
-| 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께 보인다 | F-MAP-01(results/f-map-01-list-1280.png) · MAP-U-01~03 · 06 · MAP-I-01 |
-| 프로젝트 흐름을 열면 단계와 프로젝트 건이 보이고, 채택은 「프로세스」 탭으로 잇는다 | F-MAP-01(results/f-map-01-flow-1280.png · f-map-01-map-1280.png) · MAP-U-04 · MAP-I-01 |
-| 「프로젝트」를 끄면 예전 화면과 같다 | F-MAP-02(results/f-map-02-mail-only-1280.png) · MAP-U-06 |
-| 새로 고쳐도 필터가 그대로이고, 마지막 하나는 끌 수 없다 | F-MAP-02(results/f-map-02-reloaded-1280.png) · MAP-U-05 |
-| 「프로젝트」만 켜면 메일 쪽 「확인 필요」는 숨는다 | F-MAP-02(results/f-map-02-project-only-1280.png) · MAP-U-06 |
-| 화면을 열어도 새로 세지 않는다 | MAP-I-01 · MAP-U-07 |
-| 「프로세스」 탭에서 들어간다 | F-MAP-05(results/f-map-05-entry-1280.png · f-map-05-entered-1280.png · f-map-05-entry-390.png) |
-| 구성원에게도 같은 문이 있다 | F-MAP-05(results/f-map-05-member-1280.png) |
-| 구성원(관리자 아님)이 본다 — 정하는 단추는 없다 | F-MAP-04(results/f-map-04-member-list-1280.png · f-map-04-member-list-390-dark.png) · MAP-I-05 |
-| 남의 메일 건은 가려진다 | F-MAP-04(results/f-map-04-member-mail-1280.png) · MAP-I-05 · MAP-U-08 |
-| 프로젝트 건의 단계와 사람은 그 프로젝트 주인에게만 보인다 | F-MAP-04(results/f-map-04-member-flow-1280.png) · F-MAP-01 · MAP-I-02 · MAP-U-08 |
-| 다른 회사의 프로젝트 건은 보이지 않는다 | MAP-I-03 |
-| 휴대폰에서 본다 | F-MAP-03(results/f-map-03-list-390-dark.png · f-map-03-flow-390-dark.png · f-map-03-cases-390-dark.png) |
-| 회사 그래프가 없다 | MAP-U-07 |
+| 지도 머리의 원천 필터가 서버가 센 숫자를 보인다 | F-MAP-01(results/f-map-01-map-1280.png · f-map-01-flow-1280.png) · MAP-U-01~04 · MAP-I-01 |
+| 「프로젝트」를 끄면 프로젝트에서만 나온 흐름이 빠진다 | F-MAP-02(results/f-map-02-project-off-1280.png · f-map-02-project-only-1280.png) · MAP-U-05 · 06 |
+| 숫자를 읽어도 새로 세지 않고, 숫자만 보낸다 | MAP-I-01~03 · MAP-U-07 |
+| 구성원은 같은 필터를 보고, 정하는 것과 남의 근거는 없다 | F-MAP-03(results/f-map-03-map-390-dark.png) · F-MAP-04(results/f-map-04-member-run-1280.png · f-map-04-member-project-1280.png · f-map-04-member-mail-1280.png · f-map-04-member-390-dark.png) · MAP-I-02 |
+| 「프로세스 마이닝」 문이 어디에도 없다 | F-MAP-05(results/f-map-05-no-entry-1280.png · f-map-05-no-entry-390.png) · F-MN-01b |
+| 옛 주소는 지도의 알맞은 자리로 간다 | F-MAP-05(results/f-map-05-old-link-1280.png) · MAP-U-08 · F-MN-01b |
+| 따로 된 화면만 부르던 경로는 없다 | MAP-I-04 · F-MN-01 |
 
-고치기 전 코드(origin/main)에서 F-MAP-01은 프로젝트 흐름 줄이 없어 실패한다(results/f-map-00-before-main-1280.png · mapa-before.txt).
+첫 판 · 둘째 판(따로 된 「마이닝」 화면)의 사진과 결과(`f-map-01-list-1280.png` 등)는 이 판에서 지웠다 — git 기록에 남아 있다.

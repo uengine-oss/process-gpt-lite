@@ -77,7 +77,7 @@ export function taskOf(task, act, { fromRole, toRole, fromAgent = false, toAgent
 
 // the event log: one event per handover and per mail that is work, each as {case, task, at, who, role, source, person}
 // ask: false — only the names the count has already settled (pro_onto_labels), no model asked: a screen that reads what the map counted
-// (the admin's 「마이닝」 — lib/mining/projectFlows.js) never names a text itself
+// (the map's source filter — procSources.js) never names a text itself
 export async function loadEvents({ until, ask = true } = {}) {
   const ho = await q(`select id::text as hid, case_id, source, occurred_at, from_user_id, from_user_name, from_role, from_is_agent, to_user_id, to_user_name, to_role, to_is_agent,
                              activity_label, next_activity_label, instruction, artifact_refs

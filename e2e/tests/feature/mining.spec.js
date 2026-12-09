@@ -1,7 +1,7 @@
 // 프로세스 마이닝 → 정식 등록 → 메일 라우팅, 그리고 검토 카드의 앞 단계 산출물 칩.
 // 반복된 메일 업무의 인계 기록(handover_events)을 process-miner 가 패턴으로 묶고(관리자 추천), 정식 등록하면
 // process-gpt 정의(save_contract)가 되고 다음 비슷한 메일이 그 프로세스로 간다. 검토자는 앞 단계 산출물을 연다.
-// (server/lib/mining/*, routes/mining.js, MiningView.vue, StepOutputs.vue · process-miner :8015 필요한 시험은 없으면 건너뜀)
+// (server/lib/mining/*, routes/mining.js, StepOutputs.vue · process-miner :8015 필요한 시험은 없으면 건너뜀 — 따로 된 「마이닝」 화면은 2026-12-09 지도에 흡수)
 import { test, expect, api, RUN } from '../../lib/fixtures.js'
 import { lock as lockDb } from '../../lib/db.js'
 import { retireInstance, XLSX, MIME } from '../../lib/seed.js'
@@ -12,40 +12,34 @@ const MINER = (process.env.MINER_URL || (LOCAL_API ? 'http://127.0.0.1:8015' : '
 const minerUp = async () => !!MINER && fetch(`${MINER}/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false)
 
 test.describe('프로세스 마이닝 (lib/mining)', () => {
-  // (2026-12-09 PO 검수 피드백 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다」 — change mining-admin-project-cases: 보기는 구성원 누구나,
-  // 정하는 것은 관리자만. 남의 메일 건이 가려지는 것은 server/test/miningProjectFlows.integration.test.js MAP-I-05 · e2e F-MAP-04)
-  test('F-MN-01 보기는 구성원 누구나, 찾기 · 확인 필요 · 등록 · 보류 · 대화는 관리자만(일반 사용자 403), /mining/me 는 관리자 여부만', async ({ as }) => {
+  // (2026-12-09 PO 2차 검수 「마이닝은 기존 프로세스 지도 내에 있는 기능에 중복 … 거기에 흡수」 — change mining-admin-project-cases, D-1209-03: 따로 된
+  // 「마이닝」 화면은 회사 프로세스 지도에 흡수됐고, 그 화면만 부르던 경로는 없다. 지도가 쓰는 추천 목록(「새 프로세스」의 「마이닝 추천」 재료)은 관리자만.
+  // 지도 안의 원천 필터 · 옛 주소 · 들어가는 곳 없음은 e2e F-MAP-01~05, 서버는 server/test/mapSources*.test.js)
+  test('F-MN-01 추천 목록은 관리자만(일반 사용자 403) — 「마이닝」 화면만 부르던 경로(/mining/me · scan · unclassified · 하나 · 대화 · 등록 · 보류 · project-flows)는 없다(404)', async ({ as }) => {
     const u = await as('mn-user')
-    expect((await u.get('/mining/me')).body).toEqual({ admin: false })
-    expect((await u.get('/mining/suggestions')).status).toBe(200)
-    expect((await u.get('/mining/project-flows')).status).toBe(200)
-    expect((await u.post('/mining/scan')).status).toBe(403)
-    expect((await u.get('/mining/unclassified')).status).toBe(403)
+    expect((await u.get('/mining/suggestions')).status).toBe(403)
     const id = '00000000-0000-4000-8000-000000000000'
-    expect((await u.get(`/mining/suggestions/${id}`)).status).toBe(404)
-    expect((await u.get(`/mining/suggestions/${id}/talk`)).status).toBe(403)
-    expect((await u.post(`/mining/suggestions/${id}/register`)).status).toBe(403)
-    expect((await u.post(`/mining/suggestions/${id}/hold`)).status).toBe(403)
+    for (const [m, p] of [['get', '/mining/me'], ['post', '/mining/scan'], ['get', '/mining/unclassified'], ['get', `/mining/suggestions/${id}`], ['get', `/mining/suggestions/${id}/talk`],
+      ['post', `/mining/suggestions/${id}/register`], ['post', `/mining/suggestions/${id}/hold`], ['get', '/mining/project-flows']]) {
+      expect((await u[m](p)).status, `${m} ${p}`).toBe(404)
+    }
   })
 
-  test('F-MN-01b 관리자가 아니어도 화면을 본다(「지금 다시 찾기」는 없음) — 영어에서도, 정하는 것의 거절 글은 그 사람의 언어로', async ({ browser }) => {
+  test('F-MN-01b 옛 「마이닝」 주소는 회사 프로세스 지도로 — 영어에서도(화면 이름 「Company process map」)', async ({ browser }) => {
     // (the English demo tenant: English only; an English account is pro-en-fix-*, a Korean one pro-rt-fix-*)
     for (const lang of TENANT === 'en-demo' ? ['en'] : ['ko', 'en']) {
       const u = api.client(await api.login(lang === 'en' ? `pro-en-fix-mining-${TENANT === 'en-demo' ? 'en' : 'local'}@uengine.org` : 'pro-rt-fix-mining-viewer@uengine.org'))
       await u.post('/profile', { name: lang === 'en' ? 'Alex Kim' : '김알렉스', birth: '1990-01-01', onboarded: true })
       expect((await u.put('/me/lang', { lang })).status).toBe(200)
-      // a decision's refusal is in the account's language: no "관리자" in the English one
-      const r = await u.post('/mining/scan')
-      expect(r.status).toBe(403)
-      if (lang === 'en') expect(r.body.error).not.toMatch(/관리자/)
       const ctx = await browser.newContext({ locale: lang === 'en' ? 'en-US' : 'ko-KR', baseURL: PGPT_URL })
       await ctx.addInitScript(([s, l]) => { if (window.top === window) { localStorage.setItem('pgpt-pro-session', s); localStorage.setItem('pgl-lang', l) } }, [JSON.stringify(u.s), lang])
       const page = await ctx.newPage()
       try {
         await page.goto('/mining')
-        await expect(page.locator('.mv h1')).toHaveText(lang === 'en' ? 'Process mining' : '프로세스 마이닝', { timeout: 30_000 })
-        await expect(page.locator('[data-testid=mining-sources]')).toBeVisible()
-        await expect(page.getByTestId('mining-rescan')).toHaveCount(0)
+        // (a company without the map: the 「프로세스」 tab's list — /routines)
+        await expect(page).toHaveURL(/\/(process-map|routines)/, { timeout: 30_000 })
+        await expect(page.getByTestId('onto-mining-link')).toHaveCount(0)
+        await expect(page.getByTestId('routine-mining-link')).toHaveCount(0)
       } finally { await ctx.close() }
     }
   })

@@ -1,52 +1,35 @@
-# F-MAP-01 on origin/main af18f11c (고치기 전 코드, MAPA_BEFORE=1) — 12-09
+# F-MAP-01 on the code before the absorption (feat/mining-admin-project-cases e65ce697 — the separate 「마이닝」 screen), 2026-12-09, MAPA_BEFORE=1
 
 Running 1 test using 1 worker
-
+[1/1] [feature] › tests/feature/mining-admin-project-cases.spec.js:229:1 › F-MAP-01 PC · 관리자: 지도 머리의 원천 필터(둘 다 켬 · 서버가 센 숫자), 프로젝트 흐름은 「새로 발견」 칩 — 고르면 지도에 그 흐름, 주인은 근거에 사람까지
+[feature] › tests/feature/mining-admin-project-cases.spec.js:229:1 › F-MAP-01 PC · 관리자: 지도 머리의 원천 필터(둘 다 켬 · 서버가 센 숫자), 프로젝트 흐름은 「새로 발견」 칩 — 고르면 지도에 그 흐름, 주인은 근거에 사람까지
 ◇ injected env (0) from ../server/.env
 [mining-admin-project-cases] stack on BFF 9261 · web 5661
-  ✘  1 [feature] › tests/feature/mining-admin-project-cases.spec.js:200:1 › F-MAP-01 PC: 관리자 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로 (11.7s)
-
-
-  1) [feature] › tests/feature/mining-admin-project-cases.spec.js:200:1 › F-MAP-01 PC: 관리자 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로 
-
-    Error: 프로젝트 흐름 줄이 메일 추천과 한 목록에
-
-    expect(locator).toBeVisible() failed
-
-    Locator: locator('.mv button.row').filter({ hasText: '견적 작업 맡기기 · 병합' })
+  1) [feature] › tests/feature/mining-admin-project-cases.spec.js:229:1 › F-MAP-01 PC · 관리자: 지도 머리의 원천 필터(둘 다 켬 · 서버가 센 숫자), 프로젝트 흐름은 「새로 발견」 칩 — 고르면 지도에 그 흐름, 주인은 근거에 사람까지 
+    Error: expect(locator).toBeVisible() failed
+    Locator: getByTestId('onto-source-filter')
     Expected: visible
-    Timeout: 10000ms
+    Timeout: 60000ms
     Error: element(s) not found
-
     Call log:
-      - 프로젝트 흐름 줄이 메일 추천과 한 목록에 locator('.mv button.row').filter({ hasText: '견적 작업 맡기기 · 병합' }) with timeout 10000ms
-      - waiting for locator('.mv button.row').filter({ hasText: '견적 작업 맡기기 · 병합' })
-
-
-      206 |   // the project flow among the mail recommendations (the code before this change: mail only — this fails), both sources on at first
-      207 |   const pr = rowOf(p, NAME)
-    > 208 |   await expect(pr, '프로젝트 흐름 줄이 메일 추천과 한 목록에').toBeVisible({ timeout: 10_000 })
-          |                                               ^
-      209 |   await expect(chip(p, 'mail')).toHaveAttribute('aria-pressed', 'true')
-      210 |   await expect(chip(p, 'project')).toHaveAttribute('aria-pressed', 'true')
-      211 |   await expect(pr).toHaveAttribute('data-source', 'project')
-        at /private/tmp/claude-501/s/590119941416/scratchpad/mapa-main/e2e/tests/feature/mining-admin-project-cases.spec.js:208:47
-
+      - Expect "toBeVisible" getByTestId('onto-source-filter') with timeout 60000ms
+      - waiting for getByTestId('onto-source-filter')
+      233 |   // (the code before the absorption: the map has no source filter — its picture is kept as the before)
+      234 |   if (BEFORE) { await p.waitForTimeout(3000); await shot(p, 'f-map-00-before-map-1280') }
+    > 235 |   await expect(filter(p)).toBeVisible({ timeout: 60_000 })
+          |                           ^
+      236 |   await counted()
+      237 |   expect(SRC.totals.project).toEqual({ flows: 1, cases: 3 })
+      238 |   expect(SRC.totals.mail.flows).toBeGreaterThanOrEqual(1)
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/test-failed-1.png
+    reports/all/artifacts/mining-admin-project-cases-aeeca-—-고르면-지도에-그-흐름-주인은-근거에-사람까지-feature/test-failed-1.png
     ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/error-context.md
-
-    Error Context: reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/error-context.md
-
+    Error Context: reports/all/artifacts/mining-admin-project-cases-aeeca-—-고르면-지도에-그-흐름-주인은-근거에-사람까지-feature/error-context.md
+    Error Context: reports/all/artifacts/mining-admin-project-cases-aeeca-—-고르면-지도에-그-흐름-주인은-근거에-사람까지-feature/error-context.md
     attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
-    reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/trace.zip
+    reports/all/artifacts/mining-admin-project-cases-aeeca-—-고르면-지도에-그-흐름-주인은-근거에-사람까지-feature/trace.zip
     Usage:
-
-        npx playwright show-trace reports/mapa-before/artifacts/mining-admin-project-cases-5ed48--함께-열면-단계-·-프로젝트-건-프로세스-탭으로-feature/trace.zip
-
+        npx playwright show-trace reports/all/artifacts/mining-admin-project-cases-aeeca-—-고르면-지도에-그-흐름-주인은-근거에-사람까지-feature/trace.zip
     ────────────────────────────────────────────────────────────────────────────────────────────────
-
   1 failed
-    [feature] › tests/feature/mining-admin-project-cases.spec.js:200:1 › F-MAP-01 PC: 관리자 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로 
+    [feature] › tests/feature/mining-admin-project-cases.spec.js:229:1 › F-MAP-01 PC · 관리자: 지도 머리의 원천 필터(둘 다 켬 · 서버가 센 숫자), 프로젝트 흐름은 「새로 발견」 칩 — 고르면 지도에 그 흐름, 주인은 근거에 사람까지 

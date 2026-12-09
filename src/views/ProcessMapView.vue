@@ -54,6 +54,7 @@ import { visibleGraph, eventGraph, flowView, edgeId, procsOf, inProc, isSimple, 
 import { BAND, dateKo, dateTimeKo, ymd, taskName } from '../components/ontology/fmt.js'
 import { materialRequest, classicNote } from '../components/ontology/formal.js'
 import { readSeen, markSeen, isNew as isNewProc } from '../components/ontology/fresh.js'
+import { SOURCES, readSources, saveSources, toggleSource, shownBy, filterTotals } from '../components/ontology/sourceFilter.js'
 import { useApp } from '../stores/app.js'
 import { api } from '../api.js'
 import { narrow } from '../viewport.js'
@@ -121,6 +122,45 @@ function readSeenOf(uid) {
 }
 const newAtLoad = (b) => (!at.value && isNewProc(b, seenAtLoad.value) ? 1 : 0)
 const isNewP = (b) => !at.value && isNewProc(b, seen.value)
+// 원천 필터(메일 · 프로젝트): 따로 있던 「마이닝」 화면에서 옮겨 온 것(change mining-admin-project-cases — 2026-12-09 PO 「마이닝은 기존 프로세스 지도 내에
+// 있는 기능에 중복 … 거기에 흡수」, D-1209-03). 숫자는 지도의 셈에서(GET /ontology/process-sources — 프로세스마다 메일 · 프로젝트 · 그 밖 건 수,
+// 숫자뿐이라 구성원 누구나). 끄면 그 원천의 건만 있는 흐름이 칩 줄 · 「새로 발견」에서 빠진다. 고른 것은 사람마다 이 기기에(sourceFilter.js)
+const srcBy = ref({})
+const srcTotals = ref({})
+const srcOn = ref(new Set(SOURCES))
+let srcFor = null
+function readSourcesOf(uid) {
+  if (!uid || srcFor === String(uid)) return
+  srcFor = String(uid)
+  srcOn.value = readSources(seenStore(), uid)
+  if (map.value) keepShown()
+}
+const shownP = (b) => at.value || shownBy(b, srcBy.value, srcOn.value)
+const srcNums = computed(() => filterTotals(srcTotals.value, srcBy.value, srcOn.value))
+const srcShown = computed(() => !at.value && SOURCES.some((k) => (srcTotals.value?.[k]?.flows || 0) > 0))
+const SRC_KO = { mail: '메일', project: '프로젝트' }
+async function loadSources() {
+  if (at.value) return
+  try {
+    const r = await call('/ontology/process-sources')
+    srcBy.value = r?.processes || {}
+    srcTotals.value = r?.totals || {}
+  } catch { srcBy.value = {}; srcTotals.value = {} }
+  keepShown()
+}
+// the process the map opened with went out with a source this person turned off (the numbers or their choice came after it was picked):
+// the first shown one instead — a process asked for by a link (?proc=…) stays
+let procLinked = false // the map opened on the process a link asked for (?proc=…)
+function keepShown() {
+  if (proc.value && !shownP(proc.value) && !procLinked) procKey.value = (flowProcs.value[0] || simpleProcs.value[0])?.key || ''
+}
+function flipSource(k) {
+  procLinked = false
+  srcOn.value = toggleSource(srcOn.value, k)
+  if (srcFor) saveSources(seenStore(), srcFor, srcOn.value)
+  // the process on the map went out with its source: the whole map
+  if (proc.value && !shownP(proc.value)) pickProc('')
+}
 // (processes made by words come first among the flows — they have no cases yet, and they are what a person just drew)
 // (the 「새로 발견」 ones — new to this person when the map opened — come first of all the flows; pressing one does not move it)
 const processes = computed(() => [...(map.value?.processes || [])].sort((a, b) => routineOf(a) - routineOf(b) || (newAtLoad(b) - newAtLoad(a)) || (!!b.said - !!a.said) || b.cases - a.cases || String(a.name || '').localeCompare(String(b.name || ''))))
@@ -129,8 +169,8 @@ const isRoutine = computed(() => routineOf(proc.value))
 // 루틴에는 다음 일(NEXT)이 없고 사건 → 일뿐이라 늘 사건으로 본다
 const eventsShown = computed(() => eventsOn.value || isRoutine.value)
 // 단순 프로세스(일 하나짜리 흐름): 목록에서는 따로 모으고, 전체 지도에서는 빼고 본다(기본 · 이 기기에 기억)
-const flowProcs = computed(() => processes.value.filter((b) => !isSimple(b)))
-const simpleProcs = computed(() => processes.value.filter(isSimple))
+const flowProcs = computed(() => processes.value.filter((b) => !isSimple(b) && shownP(b)))
+const simpleProcs = computed(() => processes.value.filter((b) => isSimple(b) && shownP(b)))
 const simpleOpen = ref(false)
 const readHide = () => { try { return localStorage.getItem('onto.hideSimple') !== '0' } catch { return true } }
 const hideSimple = ref(readHide())
@@ -141,7 +181,7 @@ const flowMode = ref('refined') // 'refined' | 'found'
 const canFlow = computed(() => !!(procKey.value && map.value?.refined?.[procKey.value] && !isSaid(proc.value)))
 const view = computed(() => (eventsShown.value ? eventGraph : visibleGraph)(shownMap.value, { proc: procKey.value, mode: mode.value, flow: flowMode.value }))
 const bandName = (b) => (b?.band === 'said' ? '말로 정함' : BAND[b?.band] || b?.bandName)
-const newList = computed(() => processes.value.filter(isNewP))
+const newList = computed(() => processes.value.filter((b) => isNewP(b) && shownP(b)))
 // 「새로 발견 N」: the first new one (pressing marks it opened, so the next press goes to the next)
 function openNew() { const b = newList.value[0]; if (b) pickProc(b.key) }
 // 회사 전체 건 수: 지금은 meta 의 건 수(어느 흐름에도 들지 않은 건까지), 지난 시점에는 흐름들의 합(루틴은 건이 아니다)
@@ -211,17 +251,22 @@ function poll(fn, ms = 1000) {
   go()
 }
 async function loadMap() {
+  // (the source filter's numbers come on their own — the map is drawn first, the filter shows when they arrive)
+  readSourcesOf(app.me?.user?.id)
+  loadSources()
   const m = await call(`/ontology/map${at.value ? `?at=${at.value}` : ''}`)
   map.value = m
   if (!m.tasks.length && !at.value) { phase.value = 'empty'; return }
   phase.value = 'map'
   readSeenOf(app.me?.user?.id)
+  readSourcesOf(app.me?.user?.id)
   if (procKey.value && !m.processes.some((b) => b.key === procKey.value)) procKey.value = ''
   // the summary card links a proc (?proc=…, older links ?bundle=…); otherwise the one with the most cases
   if (!picked && m.processes.length) {
     picked = true
     const want = String(route.query.proc || route.query.bundle || '')
-    procKey.value = m.processes.some((b) => b.key === want) ? want : processes.value[0].key
+    procLinked = m.processes.some((b) => b.key === want)
+    procKey.value = procLinked ? want : (processes.value.find(shownP) || processes.value[0]).key
   }
   if (sel.value?.kind === 'task' && !m.tasks.some((t) => t.key === sel.value.id)) sel.value = null
   if (sel.value?.kind === 'edge' && !m.edges.some((e) => edgeId(e) === sel.value.id)) sel.value = null
@@ -236,6 +281,10 @@ async function init() {
   if (status.value.build?.status === 'running') return followJob(status.value.build.id)
   try { await loadMap() } catch (e) { err.value = e.message; phase.value = 'error' }
   if (status.value.admin) loadEngine()
+  // an old 「마이닝」 link or a miner's notice (/mining/<id> → ?suggestion=<id>, main.js): the recommendation is material for a new process —
+  // the 「새 프로세스」 panel opens with it chosen (an administrator's, as the panel's 「마이닝 추천」 tab); anyone else just sees the map
+  const sug = String(route.query.suggestion || '')
+  if (sug && phase.value === 'map' && status.value.admin && !at.value) { createInitial.value = { kind: 'suggestion', id: sug }; startNew() }
 }
 async function retry() {
   busy.value = 'retry'
@@ -349,7 +398,7 @@ watch([procKey, map], ([k]) => {
   markSeen(seenStore(), uid, [k])
 })
 // the account became known (or changed) after the map opened: its own list
-watch(() => app.me?.user?.id, (uid) => { if (map.value) readSeenOf(uid) })
+watch(() => app.me?.user?.id, (uid) => { if (map.value) { readSeenOf(uid); readSourcesOf(uid) } })
 // 일 패널의 「프로세스」에서: 그 프로세스로 옮기고 그 일은 계속 고른 채로
 function openProc(k) { const id = sel.value?.kind === 'task' ? sel.value.id : null; pickProc(k); if (id) sel.value = { kind: 'task', id } }
 const closeSide = () => {
@@ -367,6 +416,7 @@ const chosenN = computed(() => chosen.value.tasks.length + chosen.value.ways.len
 const clearChosen = () => { chosen.value = { tasks: [], ways: [] } }
 function onPick(x) { chosen.value = { tasks: [...(x?.tasks || [])], ways: [...(x?.ways || [])] }; if (chosenN.value) newMode.value = false }
 const newMode = ref(false) // 「＋ 새 프로세스」: no process, the box draws a new one
+const createInitial = ref(null) // the material the 「새 프로세스」 panel opens with (?suggestion=<id> — an old 「마이닝」 link)
 const editWords = ref('')
 const editBusy = ref('') // '' | 'plan' | 'apply' | 'voice'
 const editErr = ref('')
@@ -405,7 +455,7 @@ async function submitCreate({ words, materials }) {
   const { path, body } = materialRequest(words, materials)
   await askPlan(body, path)
 }
-function closeCreate() { newMode.value = false; editErr.value = ''; classicPv.value = null }
+function closeCreate() { createInitial.value = null; newMode.value = false; editErr.value = ''; classicPv.value = null }
 // Classic 옮기기 미리 보기의 그림(plan.after): 지도가 그 흐름을 그린다(아직 지도는 그대로)
 const classicPv = ref(null)
 // Classic 정의를 지도로 옮겼다(OntoClassicImport — 작업의 정의마다 결과): 지도를 다시 읽고 옮긴 프로세스로. 실제로 옮긴 것만 센다
@@ -859,12 +909,15 @@ onBeforeUnmount(() => {
             <button v-if="phase === 'map' && newList.length" class="newfound press" title="최근 2주 안에 새로 찾은 프로세스 — 눌러서 하나씩 열어 봐요" data-testid="onto-new-found" :data-count="newList.length" @click="openNew">
               <b class="newdot" aria-hidden="true" />새로 발견 {{ newList.length }} ›
             </button>
-            <!-- 메일 추천과 이 지도가 찾은 프로젝트 흐름을 원천별로 보는 「마이닝」 화면(change mining-admin-project-cases — 12-09 피드백
-                 「이 마이닝 기능이 어디서 지금 볼 수 있는 거야」: 알림을 받거나 주소를 쳐야만 열리던 화면의 늘 보이는 문, PC · 휴대폰 같은 자리.
-                 마이닝은 저절로 돌므로 구성원 누구나 — PO 검수 피드백 「관리자만 나오는건 아니다」; 정하는 단추만 관리자) -->
-            <router-link class="rtn press" to="/mining" data-testid="onto-mining-link">프로세스 마이닝 ›</router-link>
           </div>
           <span v-if="phase === 'map'" class="src"><template v-for="(x, i) in sourceParts" :key="i"><i v-if="i"> · </i><span>{{ x }}</span></template></span>
+          <!-- 원천 필터(옮겨 온 것 — 따로 있던 「마이닝」 화면의 것): 메일 · 프로젝트, 단추마다 그 원천의 흐름 · 건 수, 마지막 하나는 켜 둠 -->
+          <div v-if="phase === 'map' && srcShown" class="srcf" role="group" aria-label="원천 필터" data-testid="onto-source-filter">
+            <button v-for="k in SOURCES" :key="k" class="sbtn press" :class="{ on: srcOn.has(k) }" :aria-pressed="srcOn.has(k)" :data-source="k" :data-testid="`onto-source-${k}`"
+              :title="srcOn.has(k) ? `${SRC_KO[k]}에서 나온 흐름을 빼고 봐요` : `${SRC_KO[k]}에서 나온 흐름도 봐요`" @click="flipSource(k)">
+              <Icon v-if="srcOn.has(k)" name="check" :size="12" />{{ SRC_KO[k] }} <small>흐름 {{ srcNums[k].flows }} · {{ srcNums[k].cases }}건</small>
+            </button>
+          </div>
         </div>
         <span class="sp" />
         <!-- 보기 탭: 같은 모델을 지도로 · BPMN 으로 -->
@@ -1018,7 +1071,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <div class="card glass" :class="{ creating: createOn && !narrow, bp: bpmnOn }" @pointerdown="full && (menuOpen = false)">
           <!-- 새 프로세스: 왼쪽의 넓은 패널(휴대폰은 화면 전체 시트), 지도는 오른쪽으로 -->
-          <OntoCreatePanel v-if="createOn" ref="createEl" v-model="editWords" :pending="editBusy === 'plan'" :error="plan ? '' : editErr" :admin="!!status?.admin" :call="childCall"
+          <OntoCreatePanel v-if="createOn" ref="createEl" v-model="editWords" :pending="editBusy === 'plan'" :error="plan ? '' : editErr" :admin="!!status?.admin" :call="childCall" :initial="createInitial"
             @submit="submitCreate" @close="closeCreate" @classic="onClassicApplied" @preview="(x) => (classicPv = x)" />
           <div v-if="!bpmnOn" class="ctl">
             <ThetaControl v-if="!isRoutine" v-model:mode="mode" :proc="proc" />
@@ -1257,6 +1310,12 @@ h1 { margin: 0; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
 .loading { color: var(--text-secondary); text-align: center; margin-top: 60px; }
 
 .bar { display: flex; align-items: center; gap: 12px; }
+/* 원천 필터(옮겨 온 것): 머리의 출처 줄 아래 작은 단추 둘 */
+.srcf { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.sbtn { height: 28px; padding: 0 11px; border-radius: 14px; display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; border: 1px solid var(--hairline); background: transparent; color: var(--text-secondary); white-space: nowrap; }
+.sbtn small { font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.sbtn.on { background: var(--ink); color: var(--text-primary-on); border-color: transparent; }
+.sbtn.on small { color: color-mix(in srgb, var(--text-primary-on) 65%, transparent); }
 .chips { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 2px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
 .chips::after { content: ''; flex: none; width: 24px; }
 .bchip { flex: none; height: 38px; padding: 0 14px; border-radius: 19px; display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 500; background: var(--thin-bg); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--text-secondary); white-space: nowrap; }

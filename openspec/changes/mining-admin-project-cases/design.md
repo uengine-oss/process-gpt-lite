@@ -1,113 +1,106 @@
-# ADR: 「마이닝」 화면에 프로젝트 건을 원천 필터(메일 · 프로젝트)와 함께 보인다 — 지도가 이미 센 것을 그대로 읽고, 구성원 누구나 본다
+# ADR: 「마이닝」을 회사 프로세스 지도에 흡수한다 — 따로 된 화면 · 메뉴를 없애고, 지도에 없던 원천 필터(메일 · 프로젝트)만 지도로 옮긴다
 
-- 상태: 구현 완료(검수 대기)
+- 상태: 구현 완료(검수 대기) — 세 번째 판
 - 날짜: 2026-12-09
-- 근거: change 보드 승인 요청 A-1207-08 — 2026-12-09 14:23 PO · 검토자가 「승인」(B. 관리자 마이닝 화면에도 프로젝트 건을 원천별로 함께 보입니다)
-- 결정 기록: D-1209-01(process-gpt `docs/decisions/2026-12.md`) — D-1207-24의 「관리자용 「마이닝」 화면은 메일 건만」을 넓힌다. D-1209-02 — 「마이닝」 화면은 구성원 누구나 보고 정하는 것만 관리자(PO 검수 피드백)
-- 스펙: `openspec/specs/mining-suggestion` 「「마이닝」 화면은 프로젝트 건도 원천 표시와 함께 보이고, 원천 필터로 나눠 본다」(이 change의 ADDED 델타)
+- 근거: change 보드 승인 요청 A-1207-08 — 2026-12-09 14:23 PO · 검토자가 「승인」(B. 마이닝 화면에도 프로젝트 건을 원천별로 함께 보입니다). 같은 날 PO 검수 피드백 두 번(결정 7 · 결정 9)
+- 결정 기록(process-gpt `docs/decisions/2026-12.md`, PR uengine-oss/process-gpt#45): D-1209-01 — D-1207-24의 「관리자용 「마이닝」 화면은 메일 건만」을 넓힌다. D-1209-02 — 마이닝은 구성원 누구나 보고 정하는 것만 관리자. D-1209-03 — 따로 된 「마이닝」 화면 · 메뉴를 없애고 「프로세스」 탭의 회사 프로세스 지도에 흡수한다
+- 스펙: `openspec/specs/mining-suggestion` 「「마이닝」은 따로 된 화면 없이 회사 프로세스 지도에 들어 있다」(이 change의 ADDED 델타)
 
 ## Context
 
-- 관리자용 「마이닝」 화면(`/mining`, 튜토리얼 20장 「따라 하기 3」)은 마이닝 서비스(process-miner)가 메일 건에서 찾은 추천만 보였다. 프로젝트에서 한 일은 12-04(`project-to-map`)부터 이 화면에서 빠졌다(`lib/mining/service.js` `scanPatterns`의 `isProjectCase` 거르기).
-- 12-07 `project-process-preview`(#233)는 프로젝트의 위임 · 자발적 포크 · 병합을 그 일을 한 사람의 단계로 남겼다. 같은 날 `project-folder-view-handover`(#234)는 폴더 맡기기를 지도의 원천(`project_handover`)으로 더했다. 두 흐름은 「프로세스」 탭의 「다시 셈하기」 → 「새로 발견」에만 나온다(D-1207-24). 관리자 화면에 넣을지는 승인 요청 A-1207-08로 물었고, PO가 B를 골랐다.
-- 이번 change가 할 일: 그 「새로 발견」의 데이터를 「마이닝」 화면에서도 원천별로 보이게 하는 것. 검수 때 PO 피드백(「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다」)으로 화면 자체를 구성원 누구나 보게 했다(결정 7). 마이닝 알고리즘 · 묶음 규칙 · 「프로세스」 탭은 바꾸지 않는다(proposal 「범위 밖」).
+- 이 change는 세 번 모양이 바뀌었다.
+  1. 첫 판(14시 승인 뒤): 관리자용 「마이닝」 화면(`/mining`)에 메일 추천과 함께 프로젝트 건(위임 · 포크 · 병합 · 폴더 맡기기)을 원천 필터로 보였다. 들어가는 곳은 「프로세스」 탭 지도 제목 아래 「프로세스 마이닝 ›」(12-09 피드백 「이 마이닝 기능이 어디서 지금 볼 수 있는 거야」).
+  2. 둘째 판(PO 첫 검수 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다....」 — D-1209-02): 같은 화면을 구성원 누구나 보게 하고, 정하는 것만 관리자에게 남겼다. 남의 메일 건 · 프로젝트 건은 지도 근거의 규칙으로 가렸다.
+  3. **이 판**(PO 둘째 검수 「보니까... 마이닝은 기존 프로세스 지도 내에 있는 기능에 중복인거 같다. 이미 프로세스 지도가 주기적으로 프로젝트나 습관, 메일 등의 활동의 흐름에서 수집을 하고 있지 않느냐? 거기에 흡수되어야지 별도 메뉴로 존재할 필요가 뭐가 있는지??」 — D-1209-03): 「마이닝」 화면과 메뉴를 없애고 지도에 흡수했다. 겹치는 것은 지도 쪽 것을 쓰고, 지도에 없던 원천 필터만 옮겼다(결정 9).
+- 첫 판 · 둘째 판의 결정(1~8)은 아래에 기록으로 남긴다. 그중 지금도 살아 있는 것은 1 · 2 · 3 · 4(지도로 옮긴 필터에 그대로) · 7의 「보는 사람」 규칙(지도 근거가 이미 지키는 것)이다.
 
-## 기존 기능 · 이번에 더한 것
+## 결정 9 — 「마이닝」을 지도에 흡수(12-09 PO 둘째 검수 · D-1209-03)
 
-| 항목 | 기존 위치 | 이번 change |
+### 엔진: 둘은 같은 엔진인가
+
+조사한 사실(코드 기준, 2026-12-09):
+
+| | 「마이닝」(server `lib/mining`) | 회사 프로세스 지도(server `lib/ontology`) |
 |---|---|---|
-| 메일 추천 목록 · 한 추천 · 확인 필요 · 대화 · 정식 등록 | `lib/mining/service.js` `list` · `get` · `unclassified`, `routes/mining.js`, `views/MiningView.vue` | **그대로 씀**(응답 · 동작 같음). 화면에서 원천 「메일」 표시만 더함 |
-| 프로젝트 건의 기록 | `lib/projectMining.js`(`recordTurn` · `recordFork` → `handover_events`, 건 `project:<방>`) · `ontology/handoverSource.js`(`pro_project_handover_events` → 건 `handover:<id>`) | **그대로 씀** |
-| 지도 셈이 읽는 사건 | `ontology/build.js` `loadEvents` | **넓힘** — `ask: false` 선택지: 이미 맞춘 이름(`pro_onto_labels`)만 읽고 모델에 묻지 않는다(`resolveLabels(…, { tries: 0 })`). 기본값은 그대로 |
-| 지도의 프로세스 · 「새로 발견」 | 그래프의 `Process`(`build.js` `writeState`) · `ontology/fresh.js` `markFresh` | **그대로 씀** |
-| 프로세스의 실제 건 고르기 | `ontology/refine.js` `caseSequences`(단계의 60% 이상이 그 프로세스의 일, 두 단계 이상) | **같은 규칙**을 프로젝트 건에 씀(`placeOf`) |
-| 프로젝트 흐름 읽기 | 없음 | **새로 만듦(작게)** — `lib/mining/projectFlows.js`: 순수 함수 `projectCases` · `placeOf` · `mainVariant` · `stepCards` · `flowsOf` + 읽기 `projectFlows` · `projectFlow`. 저장 없음 |
-| 경로 | `routes/mining.js`(모두 관리자 `admin(req)`) | **넓힘 · 엶** — `GET /mining/project-flows` · `/:key`(새), `GET /mining/suggestions` · `/:id`는 구성원에게 엶(결정 7). 정하는 경로는 그대로 관리자 |
-| 원천 필터 · 한 목록 · 숫자 | 없음 | **새로 만듦(작게)** — `src/components/mining/sources.js`(순수), `MiningView.vue`의 필터 줄 · 원천 표시 · 프로젝트 흐름 화면, 길 `/mining/project/:key` |
-| 단계 카드 | `components/mining/FlowStep.vue` | **그대로 씀**(프로젝트 카드도 같은 모양 — 도구 · 스킬은 비어 있음) |
-| 채택 · 단계(관찰 · 제안 · 자동) | 「프로세스」 탭 `ProcessMapView.vue`(`?proc=<키>`로 그 프로세스를 골라 엶) | **그대로 씀** — 이 화면은 「프로세스 탭에서 보기」로 잇기만 |
-| 「마이닝」 화면으로 들어가는 곳 | 마이닝 알림 카드의 「검토하기」(`NotificationCard.vue`)와 주소 `/mining`뿐 — 메뉴에는 없음 | **넓힘(12-09 피드백)** — 「프로세스」 탭 맨 위 줄: 지도 제목 아래 「프로세스 마이닝 ›」(`ProcessMapView.vue`), 지도가 없는 회사는 프로세스 목록 머리 「프로세스 마이닝 →」(`RoutineList.vue`), 구성원 누구나. `/mining`에서는 위 탭의 「프로세스」가 켜짐(`TopBar.vue`) |
+| 찾는 엔진 | 바깥 서비스 process-miner(`PRO_MINER_URL`, 기본 :8014) — `service.js` `scan`이 회사마다 사례를 보내 묶음을 받는다 | 서버 안의 셈 `build.js` `rebuild` — 사건 → 일 이름 → 건 → 프로세스 · 「새로 발견」(`fresh.js`), Ontological 그래프에 씀 |
+| 읽는 사실 | `pro_mining_cases`(메일 한 통 = 한 건, `recorder.js`) + 그 건의 `handover_events` | `handover_events` 전부(메일 업무의 건 `mail:<…>`도, 채팅 인계 · 에이전트 위임 · 프로젝트 · 폴더 맡기기) + `pro_mail_history`(지난 메일 읽기 · 대화 기록) |
+| 언제 도는가 | 서버가 60초마다 회사마다(`routes/mining.js` `startMiningScan`) | 관리자의 「다시 셈하기」, 「지난 메일 읽기」 · 「대화 기록 읽기」 뒤(`service.js` `startBuild`) — 코드에 정해진 주기 타이머는 없다 |
+| 결과 | `pro_mining_suggestions`(추천) + 관리자 알림 | 그래프의 `Process`(이름 · 단계 · 건 수 · 제안 상태) |
+| 다음 메일 받기 | 정식 등록된 추천의 process-gpt 정의(`routeMail`) | 채택(자동 · 제안)된 지도 프로세스(`ontology/run.js` `routeMail`) — `lib/mail.js`는 **지도가 먼저** 받고, 못 받은 메일만 마이닝의 등록 흐름이 받는다 |
 
-새 테이블 · SQL · 저장 · 배경 작업은 없다.
+- 결론: **따로 도는 두 엔진이 같은 사실(`handover_events`의 메일 업무 건)을 읽는다.** 메일 업무의 흐름은 두 곳에서 따로 찾아지고(예: 마이닝의 「설비 부품 견적」 추천과 지도의 「견적 요청 메일 접수 흐름」), 다음 메일은 지도가 먼저 받는다. PO의 말대로 화면은 겹친다. 다만 「주기적으로 수집」은 지도 쪽이 아니라 마이닝 쪽이 하고 있다(지도는 위 세 때에 셈한다).
+- 이 change는 **화면을 하나로** 한다(PO 피드백의 「별도 메뉴」). 엔진을 하나로 합치는 것(process-miner를 끄고 지도 셈을 주기적으로 돌리기)은 저장 · 알림 · 튜토리얼 흐름이 바뀌는 별도 결정이라 「남은 질문」에 둔다.
 
-## 데이터 길
+### 겹침 — 「마이닝」 화면 대 「프로세스」 탭(지도)
 
-1. 회사 구성원이 「마이닝」을 연다 → 화면이 `GET /mining/me`(관리자인지) · `GET /mining/suggestions`, 관리자이면 `GET /mining/unclassified`를 부르고, 이어서 `GET /mining/project-flows`를 부른다(실패하면 프로젝트 쪽만 비움 — 403은 그대로 「관리자만 볼 수 있어요.」).
-2. 서버(`projectFlows`):
-   - 그래프에서 `MATCH (b:Process) RETURN b` → `parseProcess` → `markFresh`(지도의 「새로 발견」 그대로). 회사 그래프가 없으면(`ontologyEnabled()` 거짓) 빈 목록.
-   - `loadEvents({ ask: false })` — 지도 셈이 읽는 바로 그 사건(메일 · 인계 · 프로젝트 · 폴더 맡기기, 덩어리로 이은 건은 덩어리로). 이름은 셈이 이미 맞춘 것만 읽는다.
-   - `projectCases`: 원천이 `project` · `project_handover`인 사건만 건별로 시간 순서대로 묶는다. 같은 사람이 같은 일을 잇달아 하면 한 단계(기록 수만 늘림)로 친다. 단계마다 한 사람(사람 또는 그 사람의 에이전트) · 지도가 읽은 역할을 담는다.
-   - `placeOf`: 건의 단계 가운데 60% 이상, 그리고 두 단계 이상이 한 프로세스의 일이면 그 프로세스에 둔다. 여러 프로세스가 맞으면 더 많이 겹치는 쪽, 겹침이 같으면 건이 많은 쪽(지도가 단계를 칠하는 쪽)에 둔다.
-   - `flowsOf`: 사라진 것(`gone`) · 루틴을 빼고, 프로젝트 건이 하나라도 있는 프로세스만 흐름으로 만든다. 숫자는 프로젝트 건만 센다(같은 프로세스의 메일 건은 메일 쪽 — 마이닝 서비스의 추천 — 것이다).
-3. 목록에는 흐름마다 키 · 이름 · 설명 · 단계(지도) · 「새로 발견」 · 가장 많은 순서 · 건 수 · 단계 기록 수 · 에이전트 몫 · 처음 · 마지막 시각만 보낸다. 하나를 열면(`projectFlow`) 건마다의 단계와 단계 카드(`stepCards`)를 더한다.
+| 항목 | 「마이닝」 화면(/mining) | 「프로세스」 탭(지도 · 「새로 발견」 · 근거 · 지도 건 · BPMN) | 판단 |
+|---|---|---|---|
+| 목록 | 메일 추천(process-miner) + 프로젝트 흐름(지도의 프로세스를 다시 읽음) | 흐름 칩 줄(건이 많은 순 · 「새로 발견」 먼저) · 단순 프로세스 모음 | **지도 것** — 없앰. 프로젝트 흐름은 원래 지도의 프로세스였다 |
+| 원천 필터(메일 · 프로젝트) | 있음(첫 판에서 만듦) | **없음** — 머리에 원천별 건 수 한 줄만(「메일 이력 N건 · 채팅 핸드오버 N건 · 프로젝트 N건」) | **옮김** — 지도 머리 출처 줄 아래 「메일」 · 「프로젝트」 단추(아래 「옮긴 것」) |
+| 건수 | 흐름마다 사례 수, 「보이는 흐름 N개 · 사례 M건」 | 칩마다 「건 N」, 「전체 건 N」, 머리의 원천별 수 | **지도 것** + 필터 단추의 원천별 「흐름 N · M건」만 옮김 |
+| 찾은 흐름 | 단계 카드(사람 · 에이전트, 역할, 한 사람들, 몇 건) | 지도 그래프(일 · 관계 · 역할 · 건 수, 시작 비율), 일 패널 | **지도 것** |
+| 근거 | 사례 목록(고객 · 제목은 그 메일함 주인 · 관리자에게만 — 둘째 판) | 일마다 근거(`evidence.js` — 메일 제목 · 원문은 메일함 주인에게만, 프로젝트는 그 주인에게만, 관리자 예외 없음) | **지도 것** — 규칙이 이미 같다. 지도에는 마이닝 사례의 고객 · 제목이 아예 없다 |
+| 프로젝트 흐름 | `/mining/project/<키>`(지도의 그 프로세스를 다시 그림) | 지도의 그 프로세스(키가 같다) | **지도 것** — 옛 주소는 `/process-map?proc=<키>`로 |
+| 정식 등록 · 보류 | 추천 → process-gpt 정의 저장 + 다음 메일 받기 / 보류 | 단계 「관찰 · 제안 · 자동」(관리자, 채택 전 점검) — 채택한 프로세스가 다음 메일을 받는다(지도가 먼저) | **지도 것** — 같은 일(다음 메일을 프로세스로)을 지도가 이미 한다. 추천은 「＋ 새 프로세스」의 「마이닝 추천」 재료로 지도에 넣을 수 있다(이미 있던 기능) |
+| 「지금 다시 찾기」 | process-miner 즉시 찾기(관리자) | 「운영 › 다시 셈하기」(관리자) | **지도 것** |
+| 「확인 필요」 분류 | process-miner가 묶지 못한 메일 건의 업무 범주를 관리자가 정함 | 지도는 범주 없이 일 이름 · 건으로 묶고, 잘못 놓인 건은 「바로잡기」 · 「다듬기」로 고친다 | **옮기지 않음** — process-miner 고유의 묶는 방식이라 지도에는 필요 없다 |
+| 채팅으로 고치기 | 추천마다 대화(`talk.js` — 필수 · 옵션, 갈래 조건, 사례 옮기기) | 「말로 고쳐 보세요」(`editmap.js`), 갈래 조건(`OntoEdgeRule`), 의견 · 해소 | **지도 것** |
+| 단계 편집 | 필수 · 옵션 · 갈래 조건 정하기 | 「고치기 ▾」(흐름 · 단계 · 레인), 일 패널의 체크포인트 · 일하는 방법 | **지도 것** |
+| BPMN | 정식 등록 전 미리 보기 | 「BPMN」 탭(레인 · 시뮬레이션 · 채택 전 점검) | **지도 것** |
 
-## 필터 · 숫자
+### 없앤 것
 
-- `sources.js`: `SOURCES = ['mail', 'project']`. `readSources(localStorage, 사람 id)`는 기기에 남은 고른 값을 읽는다. 남은 값이 없거나 망가졌거나 비었으면 둘 다 켠 것으로 읽는다. `toggleSource`는 마지막 하나를 끄지 않는다. `saveSources`는 `mining.sources.<사람 id>`에 저장한다. 계정을 알기 전에는 읽지 않는다(이름 없는 목록을 만들지 않음 — 「새로 발견」의 `onto.seen.<사람 id>`와 같은 방식).
-- `rowsOf(메일 추천, 프로젝트 흐름)`은 한 목록을 만든다. 메일 줄은 추천이 만들어진 때, 프로젝트 줄은 마지막 건의 때 기준으로 최신 순으로 놓는다. 같은 때면 각 원천이 준 순서를 지킨다. 그래서 프로젝트를 끄면 메일 줄의 순서는 API 순서(만들어진 때 내림차순)와 같다.
-- `totals`: 원천마다의 흐름 · 사례 수(필터 단추에 늘 보임)와 켠 원천만 센 「보이는 흐름 N개 · 사례 M건」을 낸다. 「확인 필요」(메일 건)와 프로젝트 건 설명 문단은 그 원천이 켜져 있을 때만 보인다.
+- 화면: `src/views/MiningView.vue`, `src/components/mining/FlowStep.vue`(그 화면만 썼다), `src/components/mining/sources.js`(지도로 옮김), 길 `/mining/:id?` · `/mining/project/:key`(→ 옮겨 가는 길로 바뀜).
+- 들어가는 곳: 지도 제목 아래 「프로세스 마이닝 ›」(`ProcessMapView.vue`), 프로세스 목록 머리 「프로세스 마이닝 →」(`RoutineList.vue`), 위 탭이 `/mining`에서 켜지던 것(`TopBar.vue`) — 둘 다 이 change 전 모양으로 되돌렸다.
+- 서버 경로(그 화면만 불렀다): `GET /mining/me` · `POST /mining/scan` · `GET /mining/unclassified` · `POST /mining/cases/category` · `GET /mining/suggestions/:id` · `GET|POST …/talk` · `POST …/steps` · `GET …/bpmn` · `POST …/register` · `POST …/hold` · `GET /mining/project-flows` · `GET /mining/project-flows/:key`. `lib/mining/projectFlows.js`(첫 판에서 만든 것)도 지웠다. 둘째 판에서 더한 `service.js` `caseFor` · `runFor`(가린 사례)도 지웠다 — 사례를 보이는 화면이 없다.
+- 시험: 그 화면 · 경로를 몰던 시험 — e2e `tests/agent/mining-*.spec.js` 6개(A-MN-10~14 · 20~22), `server/test/miningProjectFlows*.test.js`. 같은 일은 지도 쪽 시험이 본다(e2e/README §13c).
+- 남긴 것(쓰는 곳이 있다): `GET /mining/suggestions`(지도 「＋ 새 프로세스」의 「마이닝 추천」 재료 — 관리자, 이 change 전과 같음), `GET /todos/:id/outputs` · `/outputs/drive`(검토 카드), process-miner의 주기 찾기(`startMiningScan`) · `recorder.js`(지도도 읽는 인계 기록을 쓴다) · `routeMail`(이미 정식 등록된 흐름의 메일 받기). `lib/mining`의 등록 · 보류 · 대화 함수는 경로가 없어 부르는 곳이 없다 — 단위 시험이 있고 등록 흐름이 같은 파일이라 이번에는 남기고, 엔진을 합칠 때 함께 정리한다(남은 질문).
 
-## Decisions
+### 옮긴 것
 
-### 1. 프로젝트 흐름은 지도의 프로세스 — 이 화면을 위해 새로 세지 않는다
+- **원천 필터와 켠 원천만 센 숫자**(지도에 없던 것):
+  - 서버 `server/lib/ontology/procSources.js` — `GET /ontology/process-sources`(구성원 누구나). 지도의 `Process`와 지도 셈의 사건(`loadEvents({ ask: false })` — 모델에 묻지 않음)을 읽고, 건마다 원천(메일: `pro_mail_history`의 사건 또는 메일 업무의 건 `mail:<…>` / 프로젝트: `project` · `project_handover` / 그 밖)과 프로세스(「바로잡기」 규칙 — 결정 2)를 정해 프로세스마다 원천별 건 수와 합을 돌려준다. **숫자뿐**이다(건 id · 단계 · 사람 · 제목 없음).
+  - 화면 `src/components/ontology/sourceFilter.js` + `ProcessMapView.vue` — 지도 머리의 출처 줄 아래 작은 단추 「메일 흐름 N · M건」 · 「프로젝트 흐름 N · M건」. 처음엔 둘 다, 사람마다 기기에(`map.sources.<id>`), 마지막 하나는 끌 수 없음(결정 4 그대로). 끄면 **그 원천의 건만 있는 흐름**이 칩 줄 · 단순 프로세스 모음 · 「새로 발견 N」에서 빠진다(보던 흐름이 빠지면 전체 지도로). 그 밖의 원천(채팅 인계 · 대화 기록)이 있는 흐름, 건이 없는 흐름(말로 그린 것), 원천을 모르는 흐름은 늘 보인다. 지난 시점(「12월 2일 기준」)을 볼 때는 필터를 감춘다(숫자는 오늘의 셈).
+- **옛 주소 · 알림**(깨지지 않게): `/mining` → `/process-map`, `/mining/project/<키>` → `/process-map?proc=<키>`, `/mining/<추천>` → `/process-map?suggestion=<추천>` — 관리자에게는 「＋ 새 프로세스」 패널이 「마이닝 추천」 탭에서 그 추천을 재료로 고른 채 열리고(`OntoCreatePanel` `initial`), 구성원에게는 지도만. 새 추천 알림도 이 주소로 가고 글은 「회사 프로세스 지도에서 프로세스로 만들지 정해 주세요」로 바꿨다. 「새 사례 N건이 같은 업무로 보여요」 알림(추천에 넣을지 화면에서 정하던 것)은 더 보내지 않는다. 알림 카드는 누르면 닫히고 지도로 간다(`NotificationCard.vue`). 지도가 없는 회사에서는 `/process-map`이 프로세스 목록(`/routines`)으로 간다(이 change 전과 같음).
 
-- PO가 고른 B의 「영향」은 「원천 필터와 프로젝트 건 목록을 더한다」였다. 프로젝트 건을 메일 추천처럼 마이닝 서비스에 넣어 추천을 새로 만들면, 같은 프로젝트 흐름이 「프로세스」 탭의 제안과 관리자 화면의 추천으로 두 번 생긴다. 두 쪽에서 따로 채택 · 정식 등록할 수도 있게 된다.
-- 그래서 묶음은 지도의 프로세스, 이름 · 단계 · 「새로 발견」은 지도의 값, 건은 지도 셈이 읽은 사건을 쓴다. 채택은 「프로세스」 탭 한 곳에서만 한다.
-- 화면을 열 때 셈(`rebuild`)을 돌리지 않는다. 지도가 아직 세지 않은 프로젝트 건은 보이지 않는다. 「다시 셈하기」는 지금처럼 관리자가 「프로세스」 탭에서 한다.
+### 지키는 규칙(이 change에서 만든 것)
 
-### 2. 건이 어느 프로세스인가는 「바로잡기」의 규칙을 그대로
+| 규칙 | 지도에서 |
+|---|---|
+| 프로젝트 건(위임 · 포크 · 병합 · 폴더 맡기기)이 원천으로 보임 | 지도가 원래 그 흐름을 「새로 발견」으로 찾는다(#233 · #234). 원천 필터의 「프로젝트」가 그 건을 센다 |
+| 원천 필터 · 켠 원천만 센 숫자 | 지도로 옮김(위) |
+| 구성원 누구나 본다 | 지도는 원래 구성원 누구나 본다. `GET /ontology/process-sources`도 구성원 누구나(숫자뿐) |
+| 남의 비공개 메일 건은 숨김 | 지도 근거(`evidence.js`) — 메일 제목 · 원문은 그 메일함 주인에게만, 프로젝트의 단계 · 사람은 그 프로젝트 주인에게만. 마이닝 사례의 고객 · 제목(`pro_mining_cases`)은 지도에 없다. 숫자 경로는 내용을 보내지 않는다 |
+| 정하는 것은 관리자 | 지도의 단계 바꾸기(채택) · 다시 셈하기 · 엔진 · 타이머는 원래 관리자만(`routes/ontology.js` `admin`) — 구성원에게는 「관리자가 바꿔요」 · 단추 없음 |
 
-- 지도는 프로세스마다 건 id를 저장하지 않는다(그래프의 `Process`에는 단계 · 건 수만 있다). 셈을 다시 돌려 건을 얻으면 키가 지도와 어긋날 수 있다(`rebuild`의 `stable()`은 셈 안에서만 키를 맞춘다).
-- 그래서 「바로잡기」(`refine.js` `caseSequences`)가 이미 쓰는 규칙(60% · 두 단계 이상)으로 건을 프로세스에 둔다. 지도와 같은 사건 · 같은 이름이므로 대부분 지도의 묶음과 같다. 드물게 다를 수 있는 경우는 「위험」에 적었다.
+## 이전 판의 결정(기록)
+
+### 1. 프로젝트 흐름은 지도의 프로세스 — 새로 세지 않는다
+
+- 프로젝트 건을 process-miner에 넣어 추천을 새로 만들면 같은 흐름이 지도의 제안과 추천으로 두 번 생긴다. 그래서 지도의 프로세스 · 이름 · 「새로 발견」 · 셈이 읽은 사건을 그대로 썼다. 이 생각이 결정 9로 이어졌다 — 화면도 지도 하나로.
+
+### 2. 건이 어느 프로세스인가는 「바로잡기」의 규칙 그대로
+
+- 지도는 프로세스마다 건 id를 저장하지 않는다. 그래서 「바로잡기」(`refine.js` `caseSequences`)의 규칙(단계의 60% 이상 · 두 단계 이상)으로 건을 프로세스에 둔다. 여럿이 맞으면 더 많이 겹치는 쪽, 같으면 건이 많은 쪽. 원천 필터의 숫자(`procSources.js` `placeOf`)가 이 규칙을 쓴다.
 
 ### 3. 모델에 묻지 않는다(`loadEvents({ ask: false })`)
 
-- 지도 셈의 `resolveLabels`는 처음 보는 글이 있으면 모델에 이름을 묻고 저장한다. 누가 화면을 열 때마다 그 일이 일어나면 안 된다. 그래서 이미 맞춘 이름만 읽는 선택지를 더했다. 아직 이름이 없는 글의 사건은 지도에도 없으므로 여기서도 빠진다.
+- 지도 셈의 `resolveLabels`는 처음 보는 글이면 모델에 이름을 묻는다. 누가 지도를 열 때마다 그러면 안 된다. 이미 맞춘 이름만 읽는 선택지를 더했다(`build.js`, 기본값은 그대로).
 
 ### 4. 필터는 사람마다 기기에 — 기본 둘 다(위임 판단)
 
-- proposal의 위임 판단: 처음 볼 때 전체가 보이도록 둘 다 켠다. 고른 것은 사람마다 기억한다.
-- 서버에 저장하지 않고 기기에 둔다. 「새로 발견」을 열어 본 기록(`onto.seen.<사람 id>`)과 같은 자리다. 화면 상태라서 다른 기기와 맞출 까닭이 작다. 다른 기기에서는 둘 다 켠 것으로 시작한다.
-- 마지막 하나는 끌 수 없다. 둘 다 끈 빈 화면은 「아직 반복되는 흐름이 없어요」와 구분되지 않기 때문이다.
+- 처음엔 둘 다 켠다. 고른 것은 기기에(「새로 발견」을 연 기록 `onto.seen.<id>`과 같은 자리). 마지막 하나는 끌 수 없다(둘 다 끈 빈 화면은 「흐름이 없어요」와 구분되지 않는다). 지도로 옮기며 키만 `mining.sources.<id>` → `map.sources.<id>`로 바꿨다.
 
-### 5. 프로젝트 흐름 화면에는 정식 등록이 없다
+### 5 · 6 · 8(첫 판, 지금은 없음)
 
-- 메일 추천의 「정식 등록」은 마이닝 서비스의 정의(BPMN)를 process-gpt에 저장하고, 다음 메일을 그 프로세스로 보낸다. 프로젝트 흐름은 지도의 프로세스이므로 채택 · 단계는 「프로세스」 탭이 정한다. 이 화면은 「프로세스 탭에서 보기」(`/process-map?proc=<키>`)로 잇기만 한다.
-- 프로젝트 제목 · 맡긴 말은 공용 기록에 없다(D-1207-23). 그래서 건은 「프로젝트」/「폴더 맡기기」 · 날짜 · 걸린 시간 · 단계 · 그 일을 한 사람으로만 보인다. 건 하나의 단계와 사람은 그 프로젝트 주인에게만 보인다(결정 7).
+- 5: 프로젝트 흐름 화면에는 정식 등록이 없고 「프로세스 탭에서 보기」로 이었다 — 이제 그 흐름은 지도에서 바로 본다.
+- 6: 들어가는 곳은 「프로세스」 탭 맨 위 줄(「프로세스 마이닝 ›」) — 결정 9로 없앴다(화면이 없다).
+- 8: 같은 일을 가리키는 메일 건 · 프로젝트 건은 묶지 않았다 — 지도에서는 같은 프로세스에 들면 한 흐름이고, 원천 필터는 그 흐름을 두 원천 모두에 센다.
 
-### 6. 들어가는 곳은 「프로세스」 탭 맨 위 줄(12-09 피드백 · 위임 판단)
+### 7. 구성원 누구나 본다 — 정하는 것만 관리자(둘째 판 · D-1209-02)
 
-- 피드백(검수 요청 뒤, change 보드): 「근데 이 마이닝 기능이 어디서 지금 볼 수 있는 거야」. 그때까지 `/mining`으로 가는 길은 마이닝 알림 카드의 「검토하기」와 주소를 직접 치는 것뿐이었다. 메뉴에는 들어가는 곳이 없었다.
-- 후보: ① 「프로세스」 탭 지도의 「운영 ▾」 › 관리자 칸(「타이머」 · 「다시 셈하기」 옆) ② 설정 › 시스템의 관리자 칸 ③ 「프로세스」 탭 맨 위 줄 — 지도 제목 아래 「진행 중인 프로세스 N ›」 · 「새로 발견 N ›」 옆.
-- **③을 골랐다.** 메뉴를 열지 않아도 늘 보이고, PC와 휴대폰에서 같은 자리라 한 번 누르면 된다. 바로 옆의 「새로 발견」과 같은 데이터(지도가 찾은 흐름)를 메일 추천과 함께 보는 화면이라, 사람이 「새로 발견」을 보다가 「프로세스 마이닝 ›」을 만나는 순서가 자연스럽다. ①은 「운영」을 열어야 보이고 휴대폰에서는 한 단계가 더 있다. ②는 일하는 화면에서 멀다.
-- 회사 지도(Ontological)가 없는 회사는 「프로세스」 탭이 프로세스 목록(`/routines`)이다. 그 머리 「프로세스 지도 →」 · 「개선 분석 →」 줄에 같은 문 「프로세스 마이닝 →」을 둔다. 메일 추천은 지도 없이도 생기기 때문이다. 두 곳은 「「프로세스」 탭 맨 위 줄」이라는 한 자리다.
-- 처음 판은 관리자에게만 문을 보였다. PO 검수 피드백(결정 7) 뒤 구성원 누구나 본다. `/mining`에 있는 동안 위 탭은 「프로세스」가 켜진다.
-
-### 7. 「마이닝」 화면은 구성원 누구나 본다 — 정하는 것만 관리자(12-09 PO 검수 피드백 · D-1209-02)
-
-- 피드백(검수, #250): 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다....」. 마이닝은 사람이 돌리는 관리 기능이 아니라 일하는 동안 저절로 쌓인다. 그래서 「프로세스」 탭의 지도 · 「새로 발견」처럼 회사 구성원 누구나 본다.
-- 무엇을 열고 무엇을 남겼나:
-
-| 동작 | 경로 | 이 change 전 | 지금 |
-|---|---|---|---|
-| 추천 목록 · 프로젝트 흐름 목록 · 원천 필터 · 숫자 | `GET /mining/suggestions` · `GET /mining/project-flows` | 관리자 | **구성원 누구나** |
-| 추천 하나 · 프로젝트 흐름 하나 | `GET /mining/suggestions/:id` · `GET /mining/project-flows/:key` | 관리자 | **구성원 누구나** — 건 하나는 아래 규칙으로 가림 |
-| 「프로세스 마이닝 ›」 문 | 지도 제목 아래 · 프로세스 목록 머리 | (결정 6 첫 판: 관리자) | **구성원 누구나** |
-| 지금 다시 찾기 | `POST /mining/scan` | 관리자 | 관리자(구성원 화면에는 단추 없음) |
-| 확인 필요(업무 범주 정하기) | `GET /mining/unclassified` · `POST /mining/cases/category` | 관리자 | 관리자(구성원 화면에는 칸 없음 — 메일 제목이 담긴 목록) |
-| 단계 정하기 · 제안 반영 · 대화 | `POST …/steps` · `…/talk` | 관리자 | 관리자(단추 · 대화 단추 없음) |
-| 정식 등록 · 보류 · BPMN 미리 보기 | `POST …/register` · `…/hold` · `GET …/bpmn` | 관리자 | 관리자(결정 줄 대신 「등록할지는 관리자가 정해요」) |
-| 마이닝 알림 | `notifyAdmins` | 관리자 | 관리자(정할 사람에게 가는 알림) |
-
-- 건 하나를 가리는 규칙은 「프로세스」 탭 지도의 근거(`ontology/evidence.js`)가 이미 쓰는 것이다. 「메일 제목과 원문은 그 메일함 주인에게만, 다른 사람에게는 날짜 · 출처 · 역할만」, 「프로젝트에서 한 일은 그 프로젝트 주인에게만, 다른 사람에게는 날짜와 출처만」.
-  - 메일 건(`service.js` `caseFor`): 관리자와 그 메일함 주인(`pro_mining_cases.user_id`)에게는 지금처럼 고객 · 제목 · 파일 · 단계의 사람. 다른 구성원에게는 「다른 사람의 메일 건」 — 날짜 · 걸린 시간 · 업무 범주 · 단계 이름만, 건 id · 메일 id · 파일도 보내지 않는다. 관리자에게 모두 보이는 것은 이 change 전과 같다(결정 · 사례 옮기기에 필요). 등록된 프로세스의 실행(`runFor`)도 같은 규칙이다. 어디에도 묶이지 않은 사례(`unplaced`)는 관리자에게만.
-  - 프로젝트 건(`projectFlows.js` `caseView` · `ownersOf`): 그 프로젝트 주인(`pro_threads.user_id`, 폴더 맡기기는 그 프로젝트의 주인)에게만 단계와 그 일을 한 사람. 다른 사람에게는 관리자라도 날짜 · 걸린 시간 · 단계 수만. 지도의 근거에도 관리자 예외가 없다. 단계 카드(역할 · 그 일을 한 사람들 · 건 수)는 지도의 역할 · 수행자처럼 모두에게 같다.
-- 화면(`MiningView.vue`)은 `GET /mining/me`의 `admin`으로 단추를 감춘다. 서버도 정하는 경로마다 관리자를 확인한다(`isAdmin` — 이 change 전과 같음). 단추를 감춘 것만으로 막지 않는다.
-- 운영 확인 참고: 회사마다 관리자 여부가 다르다(같은 사람이 어떤 테넌트에서는 관리자, 다른 테넌트에서는 아님). 관리자가 아닌 테넌트에서도 이제 화면이 보이고, 결정 단추만 없다.
-
-### 8. 같은 일을 가리키는 메일 건 · 프로젝트 건은 묶지 않는다(기록만)
-
-- proposal 「확인할 것」: 같은 거래처 · 같은 일의 메일 건과 프로젝트 건을 한 흐름으로 보일지는 이번에 하지 않는다. 지금은 메일 줄과 프로젝트 줄이 따로 보인다. 같은 지도의 프로세스에 메일 건과 프로젝트 건이 섞여 있으면, 프로젝트 줄은 프로젝트 건만 센다.
+- 둘째 판은 「마이닝」 화면을 구성원에게 열고 정하는 경로를 관리자에게 남겼다. 사례는 지도 근거와 같은 규칙으로 가렸다. 결정 9로 화면이 없어지며 이 규칙은 지도 자신의 것(위 「지키는 규칙」)으로 이어진다.
+- 운영 참고: 회사마다 관리자 여부가 다르다(같은 사람이 어떤 회사에서는 관리자, 다른 회사에서는 아님). 관리자가 아닌 회사에서는 지도와 원천 필터가 보이고 정하는 단추만 없다.
 
 ## 그림
 
@@ -115,117 +108,112 @@
 
 ```mermaid
 classDiagram
-  class MiningView {
-    목록: 원천 필터 · 원천 표시 · 숫자
-    /mining/project/:key 프로젝트 흐름
-    /mining/:id 메일 추천 (그대로)
+  class ProcessMapView {
+    머리 출처 줄 아래 원천 필터(옮김)
+    흐름 칩 줄 · 새로 발견 · 단순 프로세스(필터 반영)
+    ?proc=키 · ?suggestion=추천(옛 주소)
   }
-  class sources_js {
+  class sourceFilter_js {
     +readSources(storage, userId) Set
     +saveSources(storage, userId, on)
     +toggleSource(on, source) Set
-    +rowsOf(mail, project) rows
-    +shownRows(rows, on) rows
-    +totals(rows, on) numbers
+    +shownBy(process, by, on) bool
+    +shownProcs(processes, by, on) processes
+    +filterTotals(totals, by, on) numbers
+  }
+  class OntoCreatePanel {
+    +initial: suggestion 재료
+    마이닝 추천 탭(관리자)
+  }
+  class routes_ontology {
+    GET /ontology/process-sources (새, 구성원)
+    POST /ontology/build (관리자, 그대로)
+  }
+  class procSources_js {
+    +sourceOf(event) mail|project|other
+    +casesOf(events) cases
+    +placeOf(steps, processes) key
+    +sourcesOf(processes, cases) numbers
+    +processSources() numbers
   }
   class routes_mining {
-    GET /mining/suggestions (그대로)
-    GET /mining/unclassified (그대로)
-    GET /mining/project-flows (새)
-    GET /mining/project-flows/:key (새)
-    보기는 구성원, 정하기는 admin(req)
+    GET /mining/suggestions (관리자, 남김)
+    GET /todos/:id/outputs (남김)
+    화면만 쓰던 경로(지움)
   }
-  class projectFlows {
-    +projectCases(events) cases
-    +placeOf(case, processes) key
-    +mainVariant(cases) steps
-    +stepCards(cases, order) cards
-    +flowsOf(processes, cases) flows
-    +projectFlows() flows
-    +projectFlow(key) flow
+  class main_js {
+    /mining → /process-map
+    /mining/project/:key → ?proc
+    /mining/:id → ?suggestion
   }
   class build {
     +loadEvents(until, ask) events
   }
-  class fresh {
-    +markFresh(processes) processes
-  }
   class graph {
     Process: key name status tasks cases
   }
-  class handover_events {
-    project:방 · fork 와 step
+  class mining_service {
+    scan(60초) · 추천 알림 → 지도 주소
+    routeMail(등록된 흐름, 그대로)
   }
-  class pro_project_handover_events {
-    handover:맡기기
-  }
-  class ProcessMapView {
-    지도 제목 아래 프로세스 마이닝 링크 (구성원 누구나)
-  }
-  class RoutineList {
-    목록 머리 프로세스 마이닝 링크 (지도 없는 회사)
-  }
-  ProcessMapView ..> MiningView : /mining
-  RoutineList ..> MiningView : /mining
-  MiningView ..> sources_js
-  MiningView ..> routes_mining : api
-  routes_mining ..> projectFlows : 새
-  projectFlows ..> graph : MATCH Process
-  projectFlows ..> fresh
-  projectFlows ..> build : loadEvents ask false
-  build --> handover_events
-  build --> pro_project_handover_events
+  main_js ..> ProcessMapView : 옛 주소
+  ProcessMapView ..> sourceFilter_js
+  ProcessMapView ..> routes_ontology : api
+  ProcessMapView ..> OntoCreatePanel : 새 프로세스
+  OntoCreatePanel ..> routes_mining : 추천 목록
+  routes_ontology ..> procSources_js : 새
+  procSources_js ..> graph : MATCH Process
+  procSources_js ..> build : loadEvents ask false
+  routes_mining ..> mining_service
 ```
 
-### 시퀀스 — 구성원이 「마이닝」을 열고 프로젝트를 끄기까지
+### 시퀀스 — 구성원이 지도에서 「프로젝트」를 끄기까지, 옛 「마이닝」 링크
 
 ```mermaid
 sequenceDiagram
-  actor Admin as 구성원(정하윤 · 관리자 아님)
-  participant View as MiningView
-  participant Src as sources.js
-  participant API as routes/mining.js
-  participant PF as projectFlows.js
+  actor M as 구성원(정하윤 · 관리자 아님)
+  actor A as 관리자(윤가람)
+  participant R as main.js(라우터)
+  participant V as ProcessMapView
+  participant F as sourceFilter.js
+  participant API as routes/ontology.js
+  participant S as procSources.js
   participant G as 회사 그래프
   participant B as build.js loadEvents
-  Admin->>View: 「프로세스」 탭 → 지도 제목 아래 「프로세스 마이닝 ›」 → /mining
-  View->>Src: readSources(localStorage, 사람 id)
-  Src-->>View: 메일 · 프로젝트(처음엔 둘 다)
-  View->>API: GET /mining/me(관리자인지) · /mining/suggestions
-  API-->>View: 메일 추천(확인 필요는 관리자에게만)
-  View->>API: GET /mining/project-flows
-  API->>API: 보기는 구성원 누구나(정하는 경로만 admin)
-  API->>PF: projectFlows()
-  PF->>G: MATCH (b:Process) RETURN b
-  PF->>G: markFresh(유효 시각 읽기)
-  PF->>B: loadEvents({ ask: false })
-  B-->>PF: 지도 셈의 사건(이미 맞춘 이름만)
-  PF->>PF: projectCases → placeOf → flowsOf
-  PF-->>View: 프로젝트 흐름(건 수 · 「새로 발견」)
-  View->>Src: rowsOf · shownRows · totals
-  View-->>Admin: 한 목록(원천 표시) · 「보이는 흐름 3개 · 사례 12건」
-  Admin->>View: 「프로젝트」 끄기
-  View->>Src: toggleSource → saveSources(mining.sources.<id>)
-  View-->>Admin: 메일 추천만(예전 화면) · 「보이는 흐름 2개 · 사례 9건」
-  Admin->>View: 프로젝트 흐름 열기
-  View->>API: GET /mining/project-flows/:key
-  API->>PF: projectFlow(key)
-  PF-->>View: 단계 카드 · 건(단계와 한 사람은 그 프로젝트 주인에게만)
-  Admin->>View: 「프로세스 탭에서 보기」
-  View-->>Admin: /process-map?proc=<키>(채택은 그곳에서)
+  M->>V: 위 탭 「프로세스」 → /process-map
+  V->>API: GET /ontology/map · GET /ontology/process-sources
+  API->>S: processSources()
+  S->>G: MATCH (b:Process) RETURN b
+  S->>B: loadEvents({ ask: false })
+  B-->>S: 지도 셈의 사건(이미 맞춘 이름만)
+  S->>S: casesOf → placeOf → sourcesOf
+  S-->>V: 프로세스마다 메일 · 프로젝트 · 그 밖 건 수(숫자뿐)
+  V->>F: readSources(localStorage, 사람 id)
+  F-->>V: 메일 · 프로젝트(처음엔 둘 다)
+  V-->>M: 흐름 칩 줄 · 「메일 흐름 N · M건」 · 「프로젝트 흐름 1 · 3건」
+  M->>V: 「프로젝트」 끄기
+  V->>F: toggleSource → saveSources(map.sources.<id>)
+  V-->>M: 프로젝트에서만 나온 흐름이 칩 줄 · 「새로 발견」에서 빠짐
+  A->>R: 옛 알림 /mining/<추천>
+  R->>V: /process-map?suggestion=<추천>
+  V-->>A: 「＋ 새 프로세스」 패널 · 「마이닝 추천」 탭에 그 추천이 재료로
 ```
 
 ## 위험 · 결과
 
-- **묶음이 지도와 다를 수 있다**: 지도의 묶기(`clusterCases`)와 이 화면의 배치(`placeOf`)는 규칙이 다르다. 단계가 두 프로세스에 반씩 걸친 건은 지도에서는 한쪽에 있어도 여기서는 빠질 수 있다(60% 미만). 그런 건은 목록 숫자에 들지 않는다. 지도가 건 id를 저장하게 되면 그것을 읽도록 바꾼다(지금은 범위 밖).
-- **읽는 양**: `loadEvents`는 회사의 메일 기록 · 인계 기록을 모두 읽는다(지도의 흐름 패널 · 「바로잡기」와 같다). 「마이닝」 화면을 열 때마다 한 번 읽는다. 메일이 아주 많은 회사에서는 목록이 늦게 뜰 수 있다. 화면은 메일 쪽을 먼저 그리고, 프로젝트 쪽은 응답이 오면 더한다.
-- **필터는 기기마다**: 다른 기기에서는 둘 다 켠 것으로 시작한다(위임 판단 4).
-- **이름**: 지도가 아직 이름을 맞추지 않은 글의 사건은 빠진다. 「다시 셈하기」 뒤에는 들어온다.
-- **단계 이름 대 메일 추천 이름**: 프로젝트 줄의 상태는 지도의 단계 이름(제안 · 자동 · 관찰)이고, 메일 줄은 추천 상태(추천 · 정식 등록됨 · 보류)다. 색은 「제안 ≈ 추천 · 자동 ≈ 정식 등록됨 · 관찰 ≈ 보류」로 맞췄고, 원천 표시로 구분한다.
+- **묶음이 지도와 다를 수 있다**: 원천 숫자는 「바로잡기」 규칙으로 건을 놓는다. 지도의 묶기(`clusterCases`)와 드물게 다를 수 있어, 필터 단추의 건 수와 칩의 「건 N」이 어긋날 수 있다. 지도가 건 id를 저장하게 되면 그것을 읽도록 바꾼다.
+- **읽는 양**: `loadEvents`는 회사의 메일 · 인계 기록을 모두 읽는다(지도의 흐름 패널 · 「바로잡기」와 같다). 지도를 열 때마다 한 번 읽는다. 기록이 아주 많은 회사에서는 필터가 늦게 뜰 수 있다 — 지도는 먼저 그리고 필터는 숫자가 오면 보인다(실패하면 필터만 감춘다).
+- **두 엔진**: process-miner의 추천은 지도와 따로 쌓인다. 화면은 지도 하나지만, 같은 메일 흐름이 「마이닝 추천」 재료와 지도의 「새로 발견」 프로세스로 둘 다 있을 수 있다. 남은 질문으로 둔다.
+- **이미 정식 등록된 마이닝 흐름**: 다음 메일 받기는 그대로다(지도가 못 받은 메일). 그 흐름을 고치거나 보류하던 화면은 없어졌다 — 바꾸려면 「＋ 새 프로세스」로 지도에 옮겨 채택한다.
+
+## 남은 질문
+
+- 엔진을 하나로: process-miner의 주기 찾기를 끄고 지도 셈을 주기적으로 돌릴지(PO가 말한 「주기적으로 수집」을 지도 쪽에). 저장(`pro_mining_suggestions`) · 알림 · 튜토리얼 20장의 「정식 등록」 흐름 · 이미 등록된 흐름의 메일 받기가 함께 바뀌므로 따로 정한다.
+- `lib/mining`의 등록 · 보류 · 대화 함수와 그 단위 시험 정리 — 위와 함께.
 
 ## 확인
 
-- 단위 `server/test/miningProjectFlows.test.js` MAP-U-01~07(모델 · DB · 그래프 없음).
-- 통합 `server/test/miningProjectFlows.integration.test.js` MAP-I-01~04: 실제 DB · 실제 지도 셈(`rebuild`, 그래프 대역) · 실제 경로 — 목록 · 하나 · 권한 · 회사 범위 · 메일 쪽 그대로, 화면을 열어도 모델 호출 · 그래프 쓰기 없음.
-- Playwright `e2e/tests/feature/mining-admin-project-cases.spec.js` F-MAP-01~05(PC 1280 · 휴대폰 390 밤 · 구성원 화면 — 정하는 단추 없음 · 남의 메일 건 · 프로젝트 건 가림 · 「프로세스」 탭에서 들어가기). 고치기 전 코드에서는 F-MAP-01이 프로젝트 흐름 줄이 없어 실패한다.
-- 이웃: `projectMining` · `projectForkMining` · `mining` · F-PFV · F-PJM · F-MN.
+- 단위 `server/test/mapSources.test.js` MAP-U-01~08(모델 · DB · 그래프 없음).
+- 통합 `server/test/mapSources.integration.test.js` MAP-I-01~04: 실제 DB · 실제 지도 셈(`rebuild`, 그래프 대역) · 실제 경로 — 원천 숫자 · 구성원 · 회사 범위 · 지운 경로 404 · 추천 목록은 관리자만, 숫자를 읽어도 모델 호출 · 그래프 쓰기 없음.
+- Playwright `e2e/tests/feature/mining-admin-project-cases.spec.js` F-MAP-01~05(PC 1280 · 휴대폰 390 밤 · 구성원 — 원천 필터 · 끄기 · 기억 · 근거 가림 · 정하는 것은 관리자 · 「프로세스 마이닝」 문 없음 · 옛 주소). `e2e/tests/feature/mining.spec.js` F-MN-01 · 01b(공용 개발 서버 — 이번에는 돌리지 않음).
+- 이웃: `projectMining` · `projectForkMining` · `mining-*` · `ontology-refine` · F-PJM.

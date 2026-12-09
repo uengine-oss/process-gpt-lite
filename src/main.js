@@ -44,10 +44,11 @@ const routes = [
   { path: '/folders', component: () => import('./views/FoldersView.vue') },
   { path: '/folders/:slug', component: () => import('./views/FoldersView.vue') },
   { path: '/folders/:slug/v/:variation', component: () => import('./views/FoldersView.vue') },
-  // 프로세스 마이닝 추천 (관리자): 반복되는 흐름 → 정식 등록
-  { path: '/mining/:id?', component: () => import('./views/MiningView.vue') },
-  // 프로젝트에서 찾은 흐름(회사 프로세스 지도의 프로세스 — 위임 · 포크 · 병합 · 폴더 맡기기): 같은 화면의 프로젝트 원천
-  { path: '/mining/project/:key', component: () => import('./views/MiningView.vue') },
+  // 옛 「마이닝」 화면(/mining): 「프로세스」 탭의 회사 프로세스 지도에 흡수됐다(change mining-admin-project-cases — 2026-12-09 PO 「마이닝은 기존
+  // 프로세스 지도 내에 있는 기능에 중복 … 거기에 흡수」, D-1209-03). 옛 링크 · 이미 보낸 알림은 지도의 알맞은 자리로: 프로젝트 흐름은 지도의 그
+  // 프로세스(키가 같다), 메일 추천은 「새 프로세스」의 재료로(관리자 — ProcessMapView ?suggestion), 나머지는 지도
+  { path: '/mining/project/:key', redirect: (to) => ({ path: '/process-map', query: { proc: to.params.key } }) },
+  { path: '/mining/:id?', redirect: (to) => ({ path: '/process-map', query: to.params.id ? { suggestion: to.params.id } : {} }) },
   // 프로세스 개선: 병목 · 가치 흐름 · 제약 · 크리티컬 패스 · 개선 실행(what-if → 새 버전) — 지도에 없는 정의 프로세스만(아래 넘기기)
   { path: '/improve/:defId?', component: () => import('./views/ImproveView.vue') },
   { path: '/process-map', component: () => import('./views/ProcessMapView.vue') },

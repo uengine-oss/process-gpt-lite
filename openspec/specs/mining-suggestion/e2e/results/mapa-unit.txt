@@ -1,15 +1,14 @@
-# mining-admin-project-cases — 단위 · 통합 (12-09, 355ea9f7 + 구성원 공개 작업)
-$ node --test test/miningProjectFlows.test.js
+# mining-admin-project-cases — 단위 · 통합 (12-09, 2316435f + 지도에 흡수 작업)
+$ node --test test/mapSources.test.js
 ◇ injected env (0) from .env
-[mining] project flows fresh valid time read failed
-✔ MAP-U-01 지도의 사건 → 프로젝트 건: 프로젝트 원천만 · 시간 순 · 같은 사람의 같은 일은 한 단계 · 사람과 그 사람의 에이전트 · 폴더 맡기기 (2.524875ms)
-✔ MAP-U-02 건이 어느 프로세스인가: 단계 대부분이 그 프로세스의 일(60% · 두 단계 이상), 더 많이 겹치는 쪽, 같으면 건이 많은 쪽 (0.212625ms)
-✔ MAP-U-03 지도의 프로세스 + 프로젝트 건 → 프로젝트 흐름: 프로젝트 건이 있는 것만 · 지도의 이름 · 상태 · 「새로 발견」 그대로 · 숫자 (0.438958ms)
-✔ MAP-U-04 단계 카드: 사람 · 에이전트, 지도가 읽은 역할, 그 일을 한 사람들, 몇 건에서 (0.295667ms)
-✔ MAP-U-05 원천 필터: 처음엔 둘 다 · 사람마다 따로 · 망가진 값 · 빈 값은 둘 다 · 마지막 하나는 끌 수 없음 · 다시 읽어도 그대로 (0.27025ms)
-✔ MAP-U-06 한 목록과 숫자: 최신 순 · 켠 원천만 · 숫자도 켠 원천만 · 프로젝트를 끄면 예전 화면(메일 추천 목록)과 같다 (0.324292ms)
-✔ MAP-U-07 읽는 길: 지도의 프로세스와 지도 셈의 사건을 모델에 묻지 않고 · 「새로 발견」은 fresh.js 그대로 · 목록엔 건 없이 · 하나를 열면 건과 단계 (106.355125ms)
-✔ MAP-U-08 보는 사람: 메일 건은 관리자 · 그 메일함 주인에게 모두, 다른 구성원에게 날짜 · 단계 이름만 / 프로젝트 건은 그 프로젝트 주인에게만 단계와 사람 (901.57475ms)
+✔ MAP-U-01 사건의 원천: 프로젝트 · 메일(지난 메일 · 메일 업무의 인계 기록) · 그 밖 (1.685709ms)
+✔ MAP-U-02 지도의 사건 → 건: 시간 순 · 잇단 같은 일은 한 단계 · 원천은 프로젝트 > 메일 > 그 밖 (1.0585ms)
+✔ MAP-U-03 건이 어느 프로세스인가: 60% 이상 · 두 단계 이상, 더 많이 겹치는 쪽, 같으면 건이 많은 쪽 (0.142083ms)
+✔ MAP-U-04 프로세스마다 원천별 건 수와 합: 사라진 것 · 루틴은 빼고, 들지 않는 건은 세지 않음 (0.191167ms)
+✔ MAP-U-05 원천 필터의 기억: 둘 다 · 사람마다 · 망가진 값은 둘 다 · 마지막 하나는 켜 둠 · 다시 읽어도 그대로 (0.263083ms)
+✔ MAP-U-06 보이는 흐름: 끈 원천의 건만 있는 흐름은 빠지고, 그 밖 · 건 없음 · 모르는 흐름은 늘 보임 · 숫자는 켠 원천만 (0.237167ms)
+✔ MAP-U-07 읽는 길: 지도의 프로세스와 지도 셈의 사건을 모델에 묻지 않고 읽고, 숫자만 내보낸다 (50.700958ms)
+✔ MAP-U-08 옛 「마이닝」 알림 · 링크는 지도로: 새 추천의 알림 주소 (497.9175ms)
 ℹ tests 8
 ℹ suites 0
 ℹ pass 8
@@ -17,25 +16,22 @@ $ node --test test/miningProjectFlows.test.js
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 1179.215042
+ℹ duration_ms 694.031208
 
-$ node --test --test-concurrency=1 --experimental-test-module-mocks test/miningProjectFlows.integration.test.js
+$ node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSources.integration.test.js
 ◇ injected env (0) from .env
-(node:18762) ExperimentalWarning: Module mocking is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-✔ MAP-I-01 세 프로젝트의 위임 · 포크 · 병합 → 「다시 셈하기」 → 「마이닝」 화면의 프로젝트 목록과 한 흐름(건 · 단계 · 한 사람) (1048.086167ms)
-✔ MAP-I-02 구성원도 본다: 목록 · 하나 200, 단계 카드는 같고 건의 단계 · 사람은 그 프로젝트 주인에게만, 없는 열쇠는 404 (104.169958ms)
-✔ MAP-I-03 회사 범위: 다른 회사의 같은 모양 프로젝트 건은 목록 · 건에 없다 (47.234167ms)
-✔ MAP-I-04 메일 쪽은 그대로: 메일 추천 목록은 프로젝트 건을 사례로 넣지 않는다 (12.726667ms)
-✔ MAP-I-05 메일 추천도 구성원이 본다 — 자기 메일 건은 모두, 남의 메일 건은 날짜 · 단계 이름만, 정하는 것은 관리자만 (102.771583ms)
-ℹ tests 5
+✔ MAP-I-01 위임 · 포크 · 병합 세 건과 메일 업무 네 건 → 「다시 셈하기」 → 지도의 원천 필터 숫자(프로젝트 흐름 1 · 3건, 메일 흐름 1 · 4건) (1529.6955ms)
+✔ MAP-I-02 구성원도 같은 숫자를 본다 — 숫자뿐, 건 id · 사람 · 제목 없음 (23.797459ms)
+✔ MAP-I-03 회사 범위: 다른 회사의 같은 모양 프로젝트 건은 세지 않는다 (24.722542ms)
+✔ MAP-I-04 「마이닝」 화면만 부르던 경로는 없다(404) · 지도가 쓰는 추천 목록은 관리자만(이 change 전과 같음) (20.215542ms)
+ℹ tests 4
 ℹ suites 0
-ℹ pass 5
+ℹ pass 4
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 2029.637208
+ℹ duration_ms 2180.3375
 
 # 이웃 회귀
 == test/lang-mining-improve.test.js
@@ -78,6 +74,11 @@ $ node --test --test-concurrency=1 --experimental-test-module-mocks test/miningP
 ℹ pass 8
 ℹ fail 0
 ℹ skipped 0
+== test/projectMining.test.js
+ℹ tests 42
+ℹ pass 42
+ℹ fail 0
+ℹ skipped 0
 == test/projectMining.integration.test.js
 ℹ tests 15
 ℹ pass 15
@@ -93,3 +94,33 @@ $ node --test --test-concurrency=1 --experimental-test-module-mocks test/miningP
 ℹ pass 1
 ℹ fail 0
 ℹ skipped 0
+== test/i18n-dictionary.test.js
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0
+ℹ skipped 0
+== test/process-run-fixes.test.js
+✖ 에이전트 연결: 일시 실패는 다시 시도하고, 다른 응답은 그대로, 원인은 안내에 붙는다 (0.366208ms)
+ℹ tests 5
+ℹ pass 4
+ℹ fail 1
+ℹ skipped 0
+✖ failing tests:
+✖ 에이전트 연결: 일시 실패는 다시 시도하고, 다른 응답은 그대로, 원인은 안내에 붙는다 (0.366208ms)
+== test/capture-fixes.test.js
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+ℹ skipped 0
+== test/instanceContext.test.js
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0
+ℹ skipped 0
+== test/ontology-formfill.test.js
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+
+# 참고: test/process-run-fixes.test.js 의 「에이전트 연결 …」 1건 실패(TypeError: res.text is not a function)는 이 change 가 건드리지 않은 server/lib/agent.js · 그 시험 파일의 것이다(병합 355ea9f7 뒤 두 파일 모두 바뀌지 않음) — 이 change 와 무관

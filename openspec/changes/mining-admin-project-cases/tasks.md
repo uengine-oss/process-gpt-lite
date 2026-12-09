@@ -42,3 +42,14 @@
 - [x] 6.1 커밋 · push · 초안 PR
 - [x] 6.2 데모 · 구현 설명 영상(일부 공개) · record.md 「## 영상」 · 제작 파일 삭제
 - [x] 6.3 PR ready · 검수 요청
+
+## 7. 지도에 흡수(12-09 저녁 PO 둘째 검수 「마이닝은 기존 프로세스 지도 내에 있는 기능에 중복 … 거기에 흡수」 — D-1209-03)
+
+- [x] 7.1 검수 요청 거둠 · PR 초안으로
+- [x] 7.2 겹침 조사 — 「마이닝」 화면 대 「프로세스」 탭 12항목 표, 엔진(process-miner 따로 돎 · 지도 셈) 사실 — design.md 결정 9
+- [x] 7.3 서버: `lib/ontology/procSources.js` · `GET /ontology/process-sources`(원천별 숫자 — 숫자뿐 · 구성원), 화면만 쓰던 `/mining/*` 경로 · `projectFlows.js` · `caseFor` · `runFor` 지움, `GET /mining/suggestions`는 관리자만(이 change 전과 같음), 새 추천 알림은 지도로 · 「새 사례」 알림은 보내지 않음
+- [x] 7.4 화면: `MiningView.vue` · `FlowStep.vue` · `mining/sources.js` 지움, 원천 필터를 지도 머리로(`ontology/sourceFilter.js` · `ProcessMapView.vue`), 「프로세스 마이닝」 문 없앰(`ProcessMapView` · `RoutineList` · `TopBar` 되돌림), 옛 주소 옮김(`main.js`) · 「새 프로세스」 패널이 추천을 재료로 열림(`OntoCreatePanel` `initial`) · 알림 카드
+- [x] 7.5 시험: 단위 MAP-U-01~08 · 통합 MAP-I-01~04(`mapSources*.test.js`) · Playwright F-MAP-01~05(지도 안 · 옛 주소 · 문 없음), F-MN-01 · 01b 고침(돌리지 않음 — 공용 개발 서버), 그 화면을 몰던 agent 시험 6개 걷어 냄 · 카탈로그 §13c · §155
+- [x] 7.6 스펙 델타 · proposal · CHANGELOG · 결정 기록 D-1209-03 · 튜토리얼 20장(한 · 영)
+- [x] 7.7 데모 · 구현 설명 영상 다시(일부 공개) · 제작 파일 삭제 · record.md(옛판)
+- [x] 7.8 PR ready · 검수 요청
