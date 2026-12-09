@@ -4474,6 +4474,33 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run plus-menu -- env RT_WORKERS=1 npx 
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 CPL-U-01~06 6/6(인접 시험인 `chatAgentPick` · `i18n-dictionary` · `imeModel` · `homeDockPlace`와 함께 23/23) · F-CPL-01~07 7/7 · `npx vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 F-CPL-01이 `locator('.agentrow') Expected: 0 Received: 1`로 실패한다. 수정한 기존 시험: compact-composer F-CC-01~04 · 06~11 10/10, F-CC-05는 앞부분의 실패(origin/main에서도 실패 — 「마지막 계획 카드가 입력창에 가려지지 않음」 기댓값 ≤ 728.5, 이번 실제 730.9, main 823.9)로 멈추며 이후의 휴대폰 홈 입력창 확인은 해당 줄만 soft로 바꾼 사본에서 통과, chat-agent-picker F-CA-01~09 · 13~15 11/11, chat-agent-desktop F-CA-09~12 4/4, pc-proposals F-PCP-01~05 5/5, voice-dictation F-VD-01 · 06과 messenger-file-mention F-FM-10 3/3(이 작업 트리의 스택에 `PGPT_URL` · `API_URL` 설정). 사진: `openspec/specs/chat-composer/e2e/results/cpl-*`(휴대폰 390 메뉴 열림 · 닫힘 · 목록 · 점, PC 1280, 밤 테마, 수정 전 `cpl-00-before-*`).
 
+### 154. 웹 서비스에 시키는 말은 브라우저 작업으로, ArtCraft 일은 ArtCraft 로 — 낱말이 아니라 모델 판정이 정하고, 앱 이름을 부른 말만 판정 없이 (스펙 `craft-apps` 「ArtCraft 로 보낼지는 모델 판정이 정하고, 앱 이름을 부른 말만 판정 없이 그 앱으로 간다」, 변경 `openspec/changes/craft-intent-by-judge`(ADR `design.md`))
+
+근거: 2026-12-09 오케스트레이터 보고(stall-card-after-10min 시험 중 발견)에 대한 사용자 승인 「모두 승인합니다」. 「NotebookLM 에서 이 노트북으로 오디오 오버뷰 만들어 줘」가 `server/lib/office.js` `craftAppsFor` 의 낱말 표(「오디오」 + 「만들어」) 때문에 SoundCraft 쪽 에이전트로 바로 넘어가 브라우저 작업이 시작되지 않았다. 시험에는 실제 NotebookLM 대신 지어낸 「노트 스튜디오」(이 시험 파일의 작은 서버)를 쓴다. 이 작업 트리의 BFF · Vite 와 서버의 진짜 Chromium(브라우저 작업)을 쓰고, 판정 · 모델 · deepagents 는 대역이다. 실제 모델의 판정은 평가 묶음(`server/eval/craftIntent`)으로 따로 잰다. 회사 · 사람은 지어낸 것이다(가나정밀 · 윤가람).
+
+```bash
+cd server && node --test test/craftIntent.test.js                                        # CIJ-U-01~08 (판정 대역, DB · 모델 없음)
+cd server && node --test test/craftIntent.integration.test.js                            # CIJ-I-01~06 (실제 DB 위 runTurn — 판정 · 라우터 모델 · deepagents 대역)
+cd server && CI_EVAL_ENV=<.env> node eval/craftIntent/measure.mjs --n 3                   # 실제 모델 26 사례 × 3 (키는 PRO_LLM_* 만 읽고 출력하지 않음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cij -- npx playwright test --project=feature tests/feature/craft-intent-by-judge.spec.js --workers=1   # F-CIJ-01~03 (자기 스택 9341~ · 5741~, 대역 9346~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 웹 서비스에 시키는 말(「NotebookLM 에서 … 오디오 오버뷰 만들어 줘」) → 판정 web → 라우터 → 브라우저 작업 카드, 노트 스튜디오에서 생성이 끝나면 작업 끝 · 에이전트 · SoundCraft 안내 없음(PC 1280) | 사용자 12-09 | F-CIJ-01 · CIJ-I-01 · CIJ-U-03 | 단위 · 통합 · feature | ✅ |
+| ArtCraft 일(「분기 보고 발표에 깔 배경음 만들어 줘」) → 판정 soundcraft ≥ 0.7 → 에이전트에 SoundCraft 도구 · 안내, 브라우저 작업 없음 · 함께 묻던 라우터가 늦게 낸 브라우저 작업은 쓰지 않음(휴대폰 390) | proposal | F-CIJ-02 · CIJ-I-02 · CIJ-U-02 | 단위 · 통합 · feature | ✅ |
+| 앱 이름을 부른 말(「SoundCraft 로 …」 · 「포토크래프트로 …」) → 판정 · 라우터 없이 그 앱(휴대폰 390 · 밤) | proposal | F-CIJ-03 · CIJ-I-03 · CIJ-U-01 | 단위 · 통합 · feature | ✅ |
+| 판정이 늦거나 실패 · 문턱 미만 → 라우터(ArtCraft 도구 · 안내 없음), 열어 둔 것이 있으면 지금처럼 에이전트 | proposal | CIJ-I-06 · CIJ-U-04 | 단위 · 통합 | ✅ |
+| 반복(「매주 월요일 …」) → 라우터, 열어 둔 것이 있어도 · 예약이 실행될 때는 `schedule` 보기 없이 다시 판정 | 브리프 | CIJ-I-04 · CIJ-U-05 | 단위 · 통합 | ✅ |
+| 문서를 열어 둔 채 한 말 → 지금처럼 에이전트, 같은 문서를 두고 웹 서비스에 시키면 라우터 | design 결정 4 | CIJ-I-05 | 통합 | ✅ |
+| 판정이 읽는 것(말 · 열린 앱/문서 · 첨부 이름 · 최근 대화 4줄, 영어 화면은 영어) · 한 턴에 한 번 · `officeHint` 는 받은 앱으로만 | 브리프 | CIJ-U-06 · 07 · 08 | 단위 | ✅ |
+| 실제 모델(회사 게이트웨이 빠른 모델) 26 사례 × 3 — ArtCraft 12 · 웹 8 · 반복 3 · 그 밖 3 | 브리프 | 평가 C · W · S · O | 실제 모델 | ✅ 78/78 |
+| 기존 시험의 `craftAppsFor` 기대값 → 이름 · 판정 대역 | 브리프 | `en-fix.test.js` · `lang.test.js` | 단위 | ✅ |
+| 고치기 전 코드(origin/main af18f11c)에서 F-CIJ-01 실패 | 브리프 | `cij-before-1209.txt` · `cij-01-before-main-1280.png` | feature | ✅ |
+| 실제 NotebookLM · 운영 판정 서버(선택지 softmax)로 판정 | — | — (대역 사이트 · 빠른 모델로만) | — | ◐ |
+
+12-09 실행 결과(이 작업 트리, 자기 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 CIJ-U 8/8 · 통합 CIJ-I 6/6 · F-CIJ-01~03 3/3 · 실제 모델 78/78(중앙값 0.97초, 최대 2.2초 — `openspec/specs/craft-apps/e2e/results/cij-judge-1209.json`) · 이웃 회귀(`lib/agent.js` 를 부르는 시험 46개 — 새 판정 질문을 세던 판정 대역 4곳을 고침, 남은 실패는 origin/main 과 같음: `cij-regress.txt`) · `vite build` 통과. 고치기 전 코드에서 F-CIJ-01 은 「브라우저 작업 카드가 뜬다 … element(s) not found」로 실패했다(이 말이 SoundCraft 안내와 함께 대역 에이전트로 감). 영상(일부 공개): 데모 https://youtu.be/Y23P5sMp0go (1:03 — 고치기 전 서버는 SoundCraft 쪽 에이전트로, 고친 서버는 실제 모델이 web 0.95 로 판정해 브라우저 작업 카드, 배경음은 soundcraft 0.85 로 SoundCraft. 판정만 실제 모델, 라우터 · 에이전트 · 사이트는 대역) · 구현 설명 https://youtu.be/AmMFjdtAtSw (2:37). 데모 장면 `openspec/specs/craft-apps/e2e/results/craft-intent-demo-ko-frame-01~04.webp`. 사진(직접 열어 봄): `openspec/specs/craft-apps/e2e/results/cij-01-web-task-1280.png` · `cij-01-web-done-1280.png` · `cij-02-craft-390.png` · `cij-03-named-390-dark.png` · `cij-01-before-main-1280.png`.
+
 ### 156. BPMN 그림을 손가락으로 끌어 옮긴다 — 보통 보기는 옆으로(위아래는 페이지 스크롤), 전체 화면은 모든 방향 + 두 손가락 확대 · 축소 (스펙 `process-map-formal` 「BPMN 그림은 손가락으로 끌어 옮기고, 전체 화면에서는 두 손가락으로 확대 · 축소한다」, 변경 `openspec/changes/bpmn-touch-pan`(ADR `design.md`))
 
 근거: 2026-12-09 태블릿 녹화(25초). 「여기에 이렇게 드래그를 해도 아래 위로는 스크롤이 되는데 여기 안쪽 내용이 왼쪽으로 안가는 문제가 있고, 확대를 해서 봐도 마찬가지 이쪽으로 지금 이동이 안됩니다.」 bpmn-js는 마우스 끌기 · 휠로만 캔버스를 옮겨, 손가락으로는 「프로세스」 탭 BPMN의 잘린 오른쪽 단계를 볼 수 없었다(「전체 화면」에서도). 손가락은 Chromium 터치 흉내(CDP `Input.dispatchTouchEvent` — 브라우저의 touch-action · 스크롤 판단을 그대로 거침)다. 이 작업 트리의 BFF · Vite를 자체 스택으로 띄우며(회사 `btp-e2e`, BFF 9161~ · 웹 5561~), 회사 그래프 · 모델은 대역이다. 회사 · 사람은 지어낸 것이다(가나정밀 「설계 변경 요청 처리」 — 레인 2 · 단계 9, 윤가람 · 정하윤).

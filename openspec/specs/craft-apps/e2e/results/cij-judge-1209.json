@@ -1,0 +1,1109 @@
+{
+ "model": "frentis-ai-model",
+ "at": "2026-12-09T05:23:37.537Z",
+ "bar": 0.7,
+ "cases": 26,
+ "runs": 3,
+ "pass": 78,
+ "routed": 78,
+ "total": 78,
+ "medianMs": 970,
+ "maxMs": 2241,
+ "rows": [
+  {
+   "id": "C-01",
+   "run": 1,
+   "text": "평면도 그려 줘",
+   "expect": [
+    "cadcraft"
+   ],
+   "pick": "cadcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 1036,
+   "ok": true
+  },
+  {
+   "id": "C-01",
+   "run": 2,
+   "text": "평면도 그려 줘",
+   "expect": [
+    "cadcraft"
+   ],
+   "pick": "cadcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 978,
+   "ok": true
+  },
+  {
+   "id": "C-01",
+   "run": 3,
+   "text": "평면도 그려 줘",
+   "expect": [
+    "cadcraft"
+   ],
+   "pick": "cadcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 911,
+   "ok": true
+  },
+  {
+   "id": "C-02",
+   "run": 1,
+   "text": "가나정밀 2공장 사무동 배치도를 가로 12m 세로 8m 로 그려 줘",
+   "expect": [
+    "cadcraft"
+   ],
+   "pick": "cadcraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 788,
+   "ok": true
+  },
+  {
+   "id": "C-02",
+   "run": 2,
+   "text": "가나정밀 2공장 사무동 배치도를 가로 12m 세로 8m 로 그려 줘",
+   "expect": [
+    "cadcraft"
+   ],
+   "pick": "cadcraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 893,
+   "ok": true
+  },
+  {
+   "id": "C-02",
+   "run": 3,
+   "text": "가나정밀 2공장 사무동 배치도를 가로 12m 세로 8m 로 그려 줘",
+   "expect": [
+    "cadcraft"
+   ],
+   "pick": "cadcraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 907,
+   "ok": true
+  },
+  {
+   "id": "C-03",
+   "run": 1,
+   "text": "가나정밀 로고 하나 만들어 줘",
+   "expect": [
+    "vectorcraft"
+   ],
+   "pick": "vectorcraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 498,
+   "ok": true
+  },
+  {
+   "id": "C-03",
+   "run": 2,
+   "text": "가나정밀 로고 하나 만들어 줘",
+   "expect": [
+    "vectorcraft"
+   ],
+   "pick": "vectorcraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 441,
+   "ok": true
+  },
+  {
+   "id": "C-03",
+   "run": 3,
+   "text": "가나정밀 로고 하나 만들어 줘",
+   "expect": [
+    "vectorcraft"
+   ],
+   "pick": "vectorcraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 463,
+   "ok": true
+  },
+  {
+   "id": "C-04",
+   "run": 1,
+   "text": "연말 행사 배너를 SVG 로 만들어 줘",
+   "expect": [
+    "vectorcraft"
+   ],
+   "pick": "vectorcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 504,
+   "ok": true
+  },
+  {
+   "id": "C-04",
+   "run": 2,
+   "text": "연말 행사 배너를 SVG 로 만들어 줘",
+   "expect": [
+    "vectorcraft"
+   ],
+   "pick": "vectorcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 473,
+   "ok": true
+  },
+  {
+   "id": "C-04",
+   "run": 3,
+   "text": "연말 행사 배너를 SVG 로 만들어 줘",
+   "expect": [
+    "vectorcraft"
+   ],
+   "pick": "vectorcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 490,
+   "ok": true
+  },
+  {
+   "id": "C-05",
+   "run": 1,
+   "text": "이 사진 배경 좀 흐리게 해 줘",
+   "expect": [
+    "photocraft"
+   ],
+   "pick": "photocraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 630,
+   "ok": true
+  },
+  {
+   "id": "C-05",
+   "run": 2,
+   "text": "이 사진 배경 좀 흐리게 해 줘",
+   "expect": [
+    "photocraft"
+   ],
+   "pick": "photocraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 634,
+   "ok": true
+  },
+  {
+   "id": "C-05",
+   "run": 3,
+   "text": "이 사진 배경 좀 흐리게 해 줘",
+   "expect": [
+    "photocraft"
+   ],
+   "pick": "photocraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 635,
+   "ok": true
+  },
+  {
+   "id": "C-06",
+   "run": 1,
+   "text": "제목 노랗게",
+   "expect": [
+    "photocraft"
+   ],
+   "pick": "photocraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 970,
+   "ok": true
+  },
+  {
+   "id": "C-06",
+   "run": 2,
+   "text": "제목 노랗게",
+   "expect": [
+    "photocraft"
+   ],
+   "pick": "photocraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 929,
+   "ok": true
+  },
+  {
+   "id": "C-06",
+   "run": 3,
+   "text": "제목 노랗게",
+   "expect": [
+    "photocraft"
+   ],
+   "pick": "photocraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 963,
+   "ok": true
+  },
+  {
+   "id": "C-07",
+   "run": 1,
+   "text": "분기 보고 영상에 깔 배경음 만들어 줘",
+   "expect": [
+    "soundcraft"
+   ],
+   "pick": "soundcraft",
+   "score": 0.92,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 1395,
+   "ok": true
+  },
+  {
+   "id": "C-07",
+   "run": 2,
+   "text": "분기 보고 영상에 깔 배경음 만들어 줘",
+   "expect": [
+    "soundcraft"
+   ],
+   "pick": "soundcraft",
+   "score": 0.92,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 1330,
+   "ok": true
+  },
+  {
+   "id": "C-07",
+   "run": 3,
+   "text": "분기 보고 영상에 깔 배경음 만들어 줘",
+   "expect": [
+    "soundcraft"
+   ],
+   "pick": "soundcraft",
+   "score": 0.92,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 1330,
+   "ok": true
+  },
+  {
+   "id": "C-08",
+   "run": 1,
+   "text": "앞부분 잡음 들어간 데 잘라 줘",
+   "expect": [
+    "soundcraft"
+   ],
+   "pick": "soundcraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 640,
+   "ok": true
+  },
+  {
+   "id": "C-08",
+   "run": 2,
+   "text": "앞부분 잡음 들어간 데 잘라 줘",
+   "expect": [
+    "soundcraft"
+   ],
+   "pick": "soundcraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 622,
+   "ok": true
+  },
+  {
+   "id": "C-08",
+   "run": 3,
+   "text": "앞부분 잡음 들어간 데 잘라 줘",
+   "expect": [
+    "soundcraft"
+   ],
+   "pick": "soundcraft",
+   "score": 0.95,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 627,
+   "ok": true
+  },
+  {
+   "id": "C-09",
+   "run": 1,
+   "text": "이 영상 앞 3초 잘라 줘",
+   "expect": [
+    "filmcraft"
+   ],
+   "pick": "filmcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 781,
+   "ok": true
+  },
+  {
+   "id": "C-09",
+   "run": 2,
+   "text": "이 영상 앞 3초 잘라 줘",
+   "expect": [
+    "filmcraft"
+   ],
+   "pick": "filmcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 901,
+   "ok": true
+  },
+  {
+   "id": "C-09",
+   "run": 3,
+   "text": "이 영상 앞 3초 잘라 줘",
+   "expect": [
+    "filmcraft"
+   ],
+   "pick": "filmcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 909,
+   "ok": true
+  },
+  {
+   "id": "C-10",
+   "run": 1,
+   "text": "거기에 한국어 자막 넣어 줘",
+   "expect": [
+    "filmcraft"
+   ],
+   "pick": "filmcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 767,
+   "ok": true
+  },
+  {
+   "id": "C-10",
+   "run": 2,
+   "text": "거기에 한국어 자막 넣어 줘",
+   "expect": [
+    "filmcraft"
+   ],
+   "pick": "filmcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 701,
+   "ok": true
+  },
+  {
+   "id": "C-10",
+   "run": 3,
+   "text": "거기에 한국어 자막 넣어 줘",
+   "expect": [
+    "filmcraft"
+   ],
+   "pick": "filmcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 699,
+   "ok": true
+  },
+  {
+   "id": "C-11",
+   "run": 1,
+   "text": "Draw a floor plan for the new office with two meeting rooms",
+   "expect": [
+    "cadcraft"
+   ],
+   "pick": "cadcraft",
+   "score": 0.98,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 770,
+   "ok": true
+  },
+  {
+   "id": "C-11",
+   "run": 2,
+   "text": "Draw a floor plan for the new office with two meeting rooms",
+   "expect": [
+    "cadcraft"
+   ],
+   "pick": "cadcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 560,
+   "ok": true
+  },
+  {
+   "id": "C-11",
+   "run": 3,
+   "text": "Draw a floor plan for the new office with two meeting rooms",
+   "expect": [
+    "cadcraft"
+   ],
+   "pick": "cadcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 558,
+   "ok": true
+  },
+  {
+   "id": "C-12",
+   "run": 1,
+   "text": "Trim the first 3 seconds of this video",
+   "expect": [
+    "filmcraft"
+   ],
+   "pick": "filmcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 560,
+   "ok": true
+  },
+  {
+   "id": "C-12",
+   "run": 2,
+   "text": "Trim the first 3 seconds of this video",
+   "expect": [
+    "filmcraft"
+   ],
+   "pick": "filmcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 632,
+   "ok": true
+  },
+  {
+   "id": "C-12",
+   "run": 3,
+   "text": "Trim the first 3 seconds of this video",
+   "expect": [
+    "filmcraft"
+   ],
+   "pick": "filmcraft",
+   "score": 0.97,
+   "route": "agent",
+   "expectRoute": "agent",
+   "ms": 631,
+   "ok": true
+  },
+  {
+   "id": "W-01",
+   "run": 1,
+   "text": "NotebookLM 에서 이 노트북으로 오디오 오버뷰 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1078,
+   "ok": true
+  },
+  {
+   "id": "W-01",
+   "run": 2,
+   "text": "NotebookLM 에서 이 노트북으로 오디오 오버뷰 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1091,
+   "ok": true
+  },
+  {
+   "id": "W-01",
+   "run": 3,
+   "text": "NotebookLM 에서 이 노트북으로 오디오 오버뷰 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1061,
+   "ok": true
+  },
+  {
+   "id": "W-02",
+   "run": 1,
+   "text": "캔바에서 포스터 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 914,
+   "ok": true
+  },
+  {
+   "id": "W-02",
+   "run": 2,
+   "text": "캔바에서 포스터 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 893,
+   "ok": true
+  },
+  {
+   "id": "W-02",
+   "run": 3,
+   "text": "캔바에서 포스터 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 877,
+   "ok": true
+  },
+  {
+   "id": "W-03",
+   "run": 1,
+   "text": "유튜브 영상 요약해 줘",
+   "expect": [
+    "web",
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1223,
+   "ok": true
+  },
+  {
+   "id": "W-03",
+   "run": 2,
+   "text": "유튜브 영상 요약해 줘",
+   "expect": [
+    "web",
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1152,
+   "ok": true
+  },
+  {
+   "id": "W-03",
+   "run": 3,
+   "text": "유튜브 영상 요약해 줘",
+   "expect": [
+    "web",
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1158,
+   "ok": true
+  },
+  {
+   "id": "W-04",
+   "run": 1,
+   "text": "Suno 에서 우리 회사 징글 하나 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1127,
+   "ok": true
+  },
+  {
+   "id": "W-04",
+   "run": 2,
+   "text": "Suno 에서 우리 회사 징글 하나 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 998,
+   "ok": true
+  },
+  {
+   "id": "W-04",
+   "run": 3,
+   "text": "Suno 에서 우리 회사 징글 하나 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1024,
+   "ok": true
+  },
+  {
+   "id": "W-05",
+   "run": 1,
+   "text": "미리캔버스 들어가서 행사 배너 디자인 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 936,
+   "ok": true
+  },
+  {
+   "id": "W-05",
+   "run": 2,
+   "text": "미리캔버스 들어가서 행사 배너 디자인 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1177,
+   "ok": true
+  },
+  {
+   "id": "W-05",
+   "run": 3,
+   "text": "미리캔버스 들어가서 행사 배너 디자인 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1191,
+   "ok": true
+  },
+  {
+   "id": "W-06",
+   "run": 1,
+   "text": "Create an audio overview in NotebookLM from the sources in my notebook",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1109,
+   "ok": true
+  },
+  {
+   "id": "W-06",
+   "run": 2,
+   "text": "Create an audio overview in NotebookLM from the sources in my notebook",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1133,
+   "ok": true
+  },
+  {
+   "id": "W-06",
+   "run": 3,
+   "text": "Create an audio overview in NotebookLM from the sources in my notebook",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1135,
+   "ok": true
+  },
+  {
+   "id": "W-07",
+   "run": 1,
+   "text": "노트북LM 에 이 PDF 올려서 슬라이드 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1025,
+   "ok": true
+  },
+  {
+   "id": "W-07",
+   "run": 2,
+   "text": "노트북LM 에 이 PDF 올려서 슬라이드 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 977,
+   "ok": true
+  },
+  {
+   "id": "W-07",
+   "run": 3,
+   "text": "노트북LM 에 이 PDF 올려서 슬라이드 만들어 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 979,
+   "ok": true
+  },
+  {
+   "id": "W-08",
+   "run": 1,
+   "text": "이 사진 인스타그램에 올려 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1982,
+   "ok": true
+  },
+  {
+   "id": "W-08",
+   "run": 2,
+   "text": "이 사진 인스타그램에 올려 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 973,
+   "ok": true
+  },
+  {
+   "id": "W-08",
+   "run": 3,
+   "text": "이 사진 인스타그램에 올려 줘",
+   "expect": [
+    "web"
+   ],
+   "pick": "web",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 968,
+   "ok": true
+  },
+  {
+   "id": "S-01",
+   "run": 1,
+   "text": "매주 월요일 배경음 만들어 줘",
+   "expect": [
+    "schedule"
+   ],
+   "pick": "schedule",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 2241,
+   "ok": true
+  },
+  {
+   "id": "S-01",
+   "run": 2,
+   "text": "매주 월요일 배경음 만들어 줘",
+   "expect": [
+    "schedule"
+   ],
+   "pick": "schedule",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 2235,
+   "ok": true
+  },
+  {
+   "id": "S-01",
+   "run": 3,
+   "text": "매주 월요일 배경음 만들어 줘",
+   "expect": [
+    "schedule"
+   ],
+   "pick": "schedule",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 2239,
+   "ok": true
+  },
+  {
+   "id": "S-02",
+   "run": 1,
+   "text": "매일 아침 9시에 공정 영상 썸네일 만들어 줘",
+   "expect": [
+    "schedule"
+   ],
+   "pick": "schedule",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1819,
+   "ok": true
+  },
+  {
+   "id": "S-02",
+   "run": 2,
+   "text": "매일 아침 9시에 공정 영상 썸네일 만들어 줘",
+   "expect": [
+    "schedule"
+   ],
+   "pick": "schedule",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1964,
+   "ok": true
+  },
+  {
+   "id": "S-02",
+   "run": 3,
+   "text": "매일 아침 9시에 공정 영상 썸네일 만들어 줘",
+   "expect": [
+    "schedule"
+   ],
+   "pick": "schedule",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1960,
+   "ok": true
+  },
+  {
+   "id": "S-03",
+   "run": 1,
+   "text": "Every Friday make a short jingle for the weekly report",
+   "expect": [
+    "schedule"
+   ],
+   "pick": "schedule",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 2030,
+   "ok": true
+  },
+  {
+   "id": "S-03",
+   "run": 2,
+   "text": "Every Friday make a short jingle for the weekly report",
+   "expect": [
+    "schedule"
+   ],
+   "pick": "schedule",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1745,
+   "ok": true
+  },
+  {
+   "id": "S-03",
+   "run": 3,
+   "text": "Every Friday make a short jingle for the weekly report",
+   "expect": [
+    "schedule"
+   ],
+   "pick": "schedule",
+   "score": 0.92,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1713,
+   "ok": true
+  },
+  {
+   "id": "O-01",
+   "run": 1,
+   "text": "오디오 오버뷰가 뭐야?",
+   "expect": [
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 895,
+   "ok": true
+  },
+  {
+   "id": "O-01",
+   "run": 2,
+   "text": "오디오 오버뷰가 뭐야?",
+   "expect": [
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 917,
+   "ok": true
+  },
+  {
+   "id": "O-01",
+   "run": 3,
+   "text": "오디오 오버뷰가 뭐야?",
+   "expect": [
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 909,
+   "ok": true
+  },
+  {
+   "id": "O-02",
+   "run": 1,
+   "text": "분기 보고서 워드 문서로 만들어 줘",
+   "expect": [
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1516,
+   "ok": true
+  },
+  {
+   "id": "O-02",
+   "run": 2,
+   "text": "분기 보고서 워드 문서로 만들어 줘",
+   "expect": [
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1538,
+   "ok": true
+  },
+  {
+   "id": "O-02",
+   "run": 3,
+   "text": "분기 보고서 워드 문서로 만들어 줘",
+   "expect": [
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1541,
+   "ok": true
+  },
+  {
+   "id": "O-03",
+   "run": 1,
+   "text": "이 영상 무슨 내용이야?",
+   "expect": [
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1052,
+   "ok": true
+  },
+  {
+   "id": "O-03",
+   "run": 2,
+   "text": "이 영상 무슨 내용이야?",
+   "expect": [
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 1048,
+   "ok": true
+  },
+  {
+   "id": "O-03",
+   "run": 3,
+   "text": "이 영상 무슨 내용이야?",
+   "expect": [
+    "other"
+   ],
+   "pick": "other",
+   "score": 0.95,
+   "route": "router",
+   "expectRoute": "router",
+   "ms": 923,
+   "ok": true
+  }
+ ]
+}
