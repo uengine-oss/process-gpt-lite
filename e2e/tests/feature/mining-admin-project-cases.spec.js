@@ -12,7 +12,7 @@
 //            「프로젝트 주인만 볼 수 있어요」, 메일 흐름의 근거에 남의 메일의 고객 · 제목이 없다(지도 근거의 규칙 그대로)
 //   F-MAP-05 「마이닝」은 따로 없다: 지도 머리 · 프로세스 목록 머리 어디에도 「프로세스 마이닝」 문이 없다(관리자 · 구성원, PC · 휴대폰). 옛 주소 /mining ·
 //            /mining/project/<키> · /mining/<추천>은 지도의 알맞은 자리로 가고(위 탭 「프로세스」 켜짐), 관리자의 /mining/<추천>은 「새 프로세스」 패널에
-//            그 추천을 재료로 고른 채 열린다(구성원은 지도만). 지도가 없는 설치에서는 「프로세스」 탭이 목록이고 「회사 프로세스 지도를 연결하면
+//            그 추천을 재료로 고른 채 열린다(구성원은 지도만) — 지도가 비었거나 셈하는 중이어도. 지도가 없는 설치에서는 「프로세스」 탭이 목록이고 「회사 프로세스 지도를 연결하면
 //            반복 업무를 찾아 드려요」 한 줄만 있다(알림 아님 — 주기 찾기 · 추천 알림은 꺼짐)
 // 자기 스택(lib/localStack.js: 회사 mapa-ui 의 BFF + Vite — 9261~ · 5661~ 의 빈 곳, 회사 그래프는 메모리 대역 graph: true)을 띄우고 지운다. 모델은 이 파일이
 // 빈 포트에 띄우는 대역(일 이름은 글 그대로, 프로세스 이름은 정해 둔 것), 마이닝 서비스는 없음 — 메일 추천 · 사례는 DB 에 심는다(메일 업무의 건은
@@ -401,6 +401,27 @@ test('F-MAP-05 「마이닝」은 따로 없다: 어디에도 「프로세스 �
   await shot(a, 'f-map-05-old-link-1280')
   expect(a.errors).toEqual([])
   await a.context().close()
+  // the same link on an empty map (nothing counted yet) and while the map is being counted: the panel still opens with the recommendation
+  // chosen (design 결정 3 — 위임 판단), the counting shown above as 「셈하는 중…」
+  const e = await open(browser, GARAM, DESK)
+  await e.route('**/api/ontology/map*', async (r) => { const res = await r.fetch(); r.fulfill({ response: res, json: { ...(await res.json()), tasks: [], edges: [], processes: [], events: [] } }) })
+  await e.goto(`/mining/${sg.id}`)
+  await expect(e.getByTestId('onto-create-panel')).toBeVisible({ timeout: 60_000 })
+  await expect(e.getByTestId('onto-create-materials')).toContainText(MAIL[0].name, { timeout: 30_000 })
+  await expect(e.getByTestId('onto-proc-chip')).toHaveCount(0)
+  await shot(e, 'f-map-05-old-link-empty-1280')
+  expect(e.errors).toEqual([])
+  await e.context().close()
+  const c = await open(browser, GARAM, DESK)
+  await c.route('**/api/ontology/status', async (r) => { const res = await r.fetch(); r.fulfill({ response: res, json: { ...(await res.json()), build: { id: 'mapa-counting', kind: 'build', status: 'running' } } }) })
+  await c.route('**/api/ontology/jobs/mapa-counting', (r) => r.fulfill({ json: { id: 'mapa-counting', kind: 'build', status: 'running' } }))
+  await c.goto(`/mining/${sg.id}`)
+  await expect(c.getByTestId('onto-create-panel')).toBeVisible({ timeout: 60_000 })
+  await expect(c.getByTestId('onto-create-materials')).toContainText(MAIL[0].name, { timeout: 30_000 })
+  await expect(c.locator('.busyl')).toContainText('셈하는 중')
+  await shot(c, 'f-map-05-old-link-counting-1280')
+  expect(c.errors).toEqual([])
+  await c.context().close()
   // a member: the map, without the panel (the recommendations are an administrator's material)
   const h = await open(browser, HAYUN, DESK)
   await h.goto(`/mining/${sg.id}`)

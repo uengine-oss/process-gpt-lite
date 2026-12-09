@@ -40,6 +40,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --proj
 | 구성원은 같은 필터를 보고, 정하는 것과 남의 근거는 없다 | F-MAP-03(results/f-map-03-map-390-dark.png) · F-MAP-04(results/f-map-04-member-run-1280.png · f-map-04-member-project-1280.png · f-map-04-member-mail-1280.png · f-map-04-member-390-dark.png) · MAP-I-02 |
 | 「프로세스 마이닝」 문이 어디에도 없다 | F-MAP-05(results/f-map-05-no-entry-1280.png · f-map-05-no-entry-390.png) · F-MN-01b |
 | 옛 주소는 지도의 알맞은 자리로 간다 | F-MAP-05(results/f-map-05-old-link-1280.png) · MAP-U-08 · F-MN-01b |
+| 지도가 비었거나 셈하는 중이어도 추천 링크는 「＋ 새 프로세스」를 연다 | F-MAP-05(results/f-map-05-old-link-empty-1280.png · f-map-05-old-link-counting-1280.png) |
 | 지도가 없는 설치에서는 반복 업무 찾기가 꺼져 있다 | MAP-U-10 · F-MAP-05(results/f-map-05-map-off-1280.png) |
 | 따로 된 화면만 부르던 경로는 없다 | MAP-I-04 · F-MN-01 |
 

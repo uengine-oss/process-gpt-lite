@@ -256,7 +256,7 @@ async function loadMap() {
   loadSources()
   const m = await call(`/ontology/map${at.value ? `?at=${at.value}` : ''}`)
   map.value = m
-  if (!m.tasks.length && !at.value) { phase.value = 'empty'; return }
+  if (!m.tasks.length && !at.value && !keepMap) { phase.value = 'empty'; return }
   phase.value = 'map'
   readSeenOf(app.me?.user?.id)
   readSourcesOf(app.me?.user?.id)
@@ -272,19 +272,31 @@ async function loadMap() {
   if (sel.value?.kind === 'edge' && !m.edges.some((e) => edgeId(e) === sel.value.id)) sel.value = null
   if (sel.value?.kind === 'event' && !(m.events || []).some((e) => e.key === sel.value.id)) sel.value = null
 }
+// an old 「마이닝」 link or a miner's notice (/mining/<id> → ?suggestion=<id>, main.js): the recommendation is material for a new process —
+// the 「새 프로세스」 panel opens with it chosen (an administrator's, as the panel's 「마이닝 추천」 tab); anyone else just sees the map.
+// It opens also on an empty map and while the map is being counted (mail read · 다시 셈하기 — design 결정 3, 위임 판단: the smallest change,
+// and when notices go out stays as it is): the map is shown as it is (empty, or the last count) with 「셈하는 중…」 above, the panel on it
+let keepMap = false // show the map even when it has nothing yet (the panel lives on the map's card)
 async function init() {
   await ready
   try { status.value = await call('/ontology/status') } catch (e) { err.value = e.message; phase.value = 'error'; return }
   // no map in this company (no Ontological DB): the 「프로세스」 tab's list instead (the routine list) — its classic routines and 개선 분석
   if (!status.value.enabled) { phase.value = 'off'; if (app.me) app.me.ontology = false; router.replace('/routines'); return }
-  if (status.value.mail?.status === 'running') return followMail(status.value.mail.id)
-  if (status.value.build?.status === 'running') return followJob(status.value.build.id)
+  const sug = String(route.query.suggestion || '')
+  const forSug = !!sug && !!status.value.admin && !at.value
+  const mailRun = status.value.mail?.status === 'running'
+  const buildRun = status.value.build?.status === 'running'
+  if (forSug) keepMap = true
+  else if (mailRun) return followMail(status.value.mail.id)
+  else if (buildRun) return followJob(status.value.build.id)
   try { await loadMap() } catch (e) { err.value = e.message; phase.value = 'error' }
   if (status.value.admin) loadEngine()
-  // an old 「마이닝」 link or a miner's notice (/mining/<id> → ?suggestion=<id>, main.js): the recommendation is material for a new process —
-  // the 「새 프로세스」 panel opens with it chosen (an administrator's, as the panel's 「마이닝 추천」 tab); anyone else just sees the map
-  const sug = String(route.query.suggestion || '')
-  if (sug && phase.value === 'map' && status.value.admin && !at.value) { createInitial.value = { kind: 'suggestion', id: sug }; startNew() }
+  if (!forSug || phase.value !== 'map') return
+  createInitial.value = { kind: 'suggestion', id: sug }
+  startNew()
+  // (the counting goes on above the map — 「셈하는 중…」 — and the map is read again when it ends)
+  if (mailRun) followMail(status.value.mail.id)
+  else if (buildRun) followJob(status.value.build.id)
 }
 async function retry() {
   busy.value = 'retry'
@@ -293,7 +305,8 @@ async function retry() {
   try { await init() } finally { busy.value = '' }
 }
 function followMail(id) {
-  phase.value = 'mail'
+  if (phase.value === 'map') rebuilding.value = true
+  else phase.value = 'mail'
   const before = status.value?.build?.id || null
   poll(async () => {
     const j = await call(`/ontology/jobs/${id}`)
@@ -302,12 +315,13 @@ function followMail(id) {
     if (j.status === 'failed') {
       err.value = j.error || '메일을 읽지 못했어요.'
       job.value = null
-      phase.value = map.value?.tasks?.length ? 'map' : 'empty'
+      rebuilding.value = false
+      phase.value = map.value?.tasks?.length || keepMap ? 'map' : 'empty'
       return false
     }
     // 다 읽으면 서버가 스스로 지도를 다시 그린다(status.build)
     job.value = null
-    phase.value = 'build'
+    if (phase.value !== 'map') phase.value = 'build'
     waitBuild(before)
     return false
   })
@@ -318,7 +332,7 @@ function waitBuild(before) {
     status.value = await call('/ontology/status')
     const b = status.value.build
     if (b && b.id !== before) { followJob(b.id); return false }
-    if (Date.now() - since > 20000) { await loadMap(); return false }
+    if (Date.now() - since > 20000) { rebuilding.value = false; await loadMap(); return false }
     return true
   })
 }
