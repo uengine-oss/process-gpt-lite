@@ -93,17 +93,21 @@ const withSet = (modes, keys) => Object.defineProperty(modes, 'explicit', { valu
 // What a guardrail set to 「기록」 (allow_audit) leaves: one line in the decision ledger (pro_policy_decisions) for an action of a task the
 // agent started that went on under it — the class, the site, what it was (a control's name, an address's host; never what was typed).
 // Never stands in the way: a line that cannot be written is only logged. → the ledger row's id, or null
-export async function recordAudit({ userId = null, cls, host = '', what = '', taskId = null, kind = null }, { query = q, tenant = config.tenantId } = {}) {
+// decision · status · approvedBy (a schedule's sign-in permission under a 「묻기」 guardrail — lib/scheduleLogins.js): the person answered the
+// company's question on the card, so the line reads require_approval · approved, by them, then — not an ordinary 「기록」 line
+export async function recordAudit({ userId = null, cls, host = '', what = '', taskId = null, kind = null, decision = 'allow_audit', status = 'executed', approvedBy = null }, { query = q, tenant = config.tenantId } = {}) {
   const id = POLICY_ID[cls]
   if (!id) return null
   const spec = CATALOG.find((s) => s.id === id)
   const subject = L(`${host || '사이트'}: ${String(what || G.labelOf(cls)).slice(0, 120)}`, `${host || 'a site'}: ${String(what || G.labelOf(cls)).slice(0, 120)}`)
+  const dec = ['allow_audit', 'require_approval'].includes(decision) ? decision : 'allow_audit'
+  const st = ['executed', 'approved'].includes(status) ? status : 'executed'
   try {
-    const [r] = await query(`insert into pro_policy_decisions(tenant_id, user_id, action_kind, subject, facts, decision, matched, status, ref)
-      values ($1,$2,'browser.approval',$3,$4,'allow_audit',$5,'executed',$6) returning id`,
+    const [r] = await query(`insert into pro_policy_decisions(tenant_id, user_id, action_kind, subject, facts, decision, matched, status, ref, approved_by, approved_at)
+      values ($1,$2,'browser.approval',$3,$4,$7,$5,$8,$6,$9::uuid,case when $9::uuid is null then null else now() end) returning id`,
     [String(tenant), userId, subject, { class: cls, host: host || null, ...(kind ? { action: kind } : {}) },
-      JSON.stringify([{ id, category: spec?.category || 'audit', decision: 'allow_audit', title: spec?.title || null, explain: spec?.explain || null, sources: spec?.sources || [], approver: null, notes: [] }]),
-      taskId ? `task:${taskId}` : null])
+      JSON.stringify([{ id, category: spec?.category || 'audit', decision: dec, title: spec?.title || null, explain: spec?.explain || null, sources: spec?.sources || [], approver: null, notes: [] }]),
+      taskId ? `task:${taskId}` : null, dec, st, approvedBy ? String(approvedBy) : null])
     return r?.id || null
   } catch (e) {
     console.warn('[browser-approvals] audit line', String(e.message || e).slice(0, 80))

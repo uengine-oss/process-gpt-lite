@@ -212,6 +212,21 @@ async function moveBack() {
 }
 // 강력 알람 question (server lib/alarms.js afterSchedule): the person's pick, kept on the routine (POST /schedules/<id>/alarm); the chip then says
 // what was chosen
+// 예약마다 로그인 동의 (server lib/scheduleLogins.js — spec scheduled-login-consent): the card's 「허락」 · 「안 함」. What became of it comes
+// back on the card itself (its loginAsk.state, written by the server and sent to every device) — loginNow is this page's answer until then
+const loginNow = ref('')
+const loginBusy = ref(false)
+const loginErr = ref('')
+const loginState = computed(() => loginNow.value || c.value?.loginAsk?.state || 'pending')
+const dayText = (iso) => (iso ? new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' }) : '')
+async function answerLogin(answer) {
+  loginBusy.value = true
+  loginErr.value = ''
+  try {
+    const r = await api(`/schedules/${encodeURIComponent(c.value.scheduleId)}/login`, { method: 'POST', body: { consentId: c.value.loginAsk.id, answer } })
+    loginNow.value = r?.status === 'granted' ? 'granted' : r?.status === 'declined' ? 'declined' : ''
+  } catch (e) { loginErr.value = e.message } finally { loginBusy.value = false }
+}
 const alarmPicked = ref('')
 const alarmBusy = ref(false)
 const alarmErr = ref('')
@@ -622,6 +637,28 @@ onMounted(async () => {
       </span>
       <small v-if="planErr" class="aerr">{{ planErr }}</small>
     </div>
+    <!-- 예약마다 로그인 동의 (server lib/scheduleLogins.js): may this schedule's runs sign in as me on these sites — 「허락」 · 「안 함」; the
+         company policy line when the 「내 계정으로 하는 작업」 guardrail asks first -->
+    <div v-else-if="msg.kind === 'chip' && c.loginAsk && c.scheduleId" class="chip planchg loginask" data-test="login-ask" :data-schedule="c.scheduleId" :data-state="loginState">
+      <Icon name="key" :size="16" /> <span class="ct" data-test="login-ask-text" data-no-i18n>{{ c.text }}</span>
+      <span class="lmeta" data-test="login-ask-scope" data-no-i18n>{{ c.loginAsk.scope }}</span>
+      <span v-if="c.loginAsk.policy" class="lmeta lpol" data-test="login-ask-policy" data-no-i18n>{{ c.loginAsk.policy }}</span>
+      <span class="pacts">
+        <small v-if="loginState === 'granted'" class="pdone" data-test="login-ask-done">{{ c.loginAsk.until ? `허락했어요 · ${dayText(c.loginAsk.until)}까지` : '허락했어요' }}</small>
+        <small v-else-if="loginState === 'declined'" class="pdone" data-test="login-ask-done">허락하지 않았어요 — 예약 실행은 공개 페이지만 읽어요</small>
+        <small v-else-if="loginState === 'revoked'" class="pdone" data-test="login-ask-done">허락을 거뒀어요</small>
+        <template v-else>
+          <small class="pdone" data-test="login-ask-until">{{ `허락하면 ${c.loginAsk.days}일 동안` }}</small>
+          <button class="pbtn pgo press" :disabled="loginBusy" data-test="login-ask-grant" @click="answerLogin('grant')">허락</button>
+          <button class="pbtn press" :disabled="loginBusy" data-test="login-ask-decline" @click="answerLogin('decline')">안 함</button>
+        </template>
+      </span>
+      <small v-if="loginErr" class="aerr" role="alert">{{ loginErr }}</small>
+    </div>
+    <!-- …or why it is not asked: this server's switch or the company's guardrail keeps scheduled runs from signing in -->
+    <div v-else-if="msg.kind === 'chip' && c.loginCapped" class="chip planchg loginask" data-test="login-capped" :data-capped="c.loginCapped">
+      <Icon name="lock" :size="16" /> <span class="ct" data-no-i18n>{{ c.text }}</span>
+    </div>
     <!-- a routine that would be costly to miss (server lib/alarms.js): 「강력 알람으로」 (rings on the Android app until 「받음」) or 「보통 알림으로」 -->
     <div v-else-if="msg.kind === 'chip' && c.alarmAsk && c.scheduleId" class="chip planchg alarmask" data-test="alarm-ask" :data-schedule="c.scheduleId">
       <Icon name="bell" :size="16" /> <span class="ct" data-test="alarm-ask-text">{{ c.text }}</span>
@@ -830,6 +867,8 @@ button.uref { text-align: left; }
 .chip.planchg .pbtn.pgo { background: var(--ink); color: var(--ink-inverse); font-weight: 600; }
 .chip.planchg .pdone { align-self: center; color: var(--text-tertiary); font-size: 12.5px; }
 .chip.planchg .aerr { flex-basis: 100%; margin: 0; font-size: 12.5px; color: var(--color-error); }
+.chip.loginask .lmeta { flex-basis: 100%; padding-left: 24px; font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
+.chip.loginask .lpol { color: var(--text-primary); font-weight: 600; }
 /* 병합 요청 card (server lib/projectForks.js request): a rounded card under the room's chips, its files listed, 「검토」 dark */
 .forkreq { display: flex; flex-direction: column; gap: 6px; max-width: min(460px, 100%); padding: 10px 12px; border-radius: 18px; background: var(--bubble-user-bg); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); color: var(--text-primary); }
 .forkreq p { margin: 0; }

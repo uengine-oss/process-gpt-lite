@@ -4581,3 +4581,29 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pile-lower -- env RT_WORKERS=1 npx
 | 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 자판 · 받아쓰기 | — | — | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 15/15(AS-U-05 · 05b 새 값, PLR-U-01~05) · F-PLR-01~07 7/7 · `vite build` 통과. 고치기 전 코드(origin/main 5804c1e)에서는 F-PLR-01~07이 모두 실패한다 — 01~04 · 06은 「묶음과 상자 사이 60px(≤ 14)」, 05는 「멈춘 까닭이 두 줄이 되자 묶음이 2px 올라감」, 07은 새 `--pile-clear`가 없음(입력창 옆 자리 · 여백 0은 같음). 관련 시험: composer-plus-menu F-CPL-01~07 7/7, chat-artifacts F-AS-01~08 8/8(F-AS-06은 새 자리에 맞게 수정 — 「상자 위 40px 넘게 떨어짐」 → 「상자 바로 위 4~14px · 진행 알약과 겹치지 않음 · 줄이 와도 그대로」), answer-share-project 13/13(F-CP-04 밝은 · 어두운 포함), compact-composer F-CC-01~04 · 06~11 10/10, stack-plan-share-menu F-SPL-01~03 · 05~07 9/9. 기존 실패: F-CC-05 「마지막 계획 카드가 입력창 위 줄에 가려지지 않음」(기댓값 ≤ 728.5, 이번 737.9, 고치기 전 코드 730.9 — 목록이 맨 아래에 있지 않을 때 측정하는 문제로 #249에도 있음, 이 줄만 soft로 바꾼 사본에서는 나머지 통과), F-SPL-04 · 08(영문 · 더미 이름표의 「· 사람」 — 기존). 사진: `openspec/specs/chat-artifacts/e2e/results/plr-*`(휴대폰 390 · 360 · 밤, 답 쓰는 중 · 알림 · 받아쓰기 · 자판, PC 1280 · 1600 · 1100, 비교한 안 `plr-01-alt-beside-box-light.png`, 고치기 전 `plr-00-before-*`), 높이 `plr-00-before-0{1,2}-heights.json` · `plr-0{1,2}-heights.json`, 출력 `plr-e2e.txt` · `plr-00-before-e2e.txt`.
+
+### 162. 예약 실행도 내 계정으로 — 예약마다 로그인 동의, 되돌릴 수 없는 일은 기한 있는 승인 카드, 채팅에서 시킨 「지금 실행」은 사람이 있는 실행 (스펙 `scheduled-login-consent` · `agent-browser` · `browser-handoff` 델타, 변경 `openspec/changes/scheduled-login-consent`(ADR `design.md`))
+
+근거: 2026-12-09 휴대폰 — 「매월 1일 … NotebookLM 에서 2개월 넘은 노트를 … 백업한 뒤 삭제」 예약을 「일단 지금 바로 한번 해봐」로 돌렸더니 로그인 전 소개 화면만 보고 「공개 페이지를 읽기만 해요」, 사용자 「왜 로그인이 자동으로 안되나. 나의 vault 에 이미 로그인 정보가 다 들어있을텐데」 → 「예약마다 동의(추천)」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 모델 · 판정 · deepagents 는 이 파일이 띄우는 대역이고, 사이트는 지어낸 대역 「노트 서비스」(`server/test/fixtures/noteService.mjs`), 사람은 지어낸 가나정밀 윤가람이다.
+
+```bash
+cd server && node --test test/scheduleLogins.test.js test/scheduleLogins.integration.test.js      # SLC-U-01~33 (모델 없음 · 개발 DB)
+cd server && node --test test/scheduleLogins.browser.e2e.mjs                                         # SLC-I-01~03 (실제 Chromium · 보관함)
+cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --project=feature tests/feature/scheduled-login-consent.spec.js --workers=1   # F-SLC-01~06 (자체 스택 9091~ · 5491~)
+# 고치기 전 코드와 비교: origin/main 코드에서 SLC_BEFORE=1 — F-SLC-00, 사진 slc-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 내 계정 사이트가 필요한 예약을 만들면 동의 카드(사이트 · 할 수 있는 일 · 「허락하면 90일 동안」) — 「허락」 · 「안 함」, 다른 기기 화면도 같이 바뀜, 1280 · 390 밤 · 영어 | 사용자 12-09 | F-SLC-01 · SLC-U-01 · 02 · 03 | feature · 단위 | ✅ |
+| 동의는 예약 하나에 하나(DB) — 만료 · 거두기 · 예약을 지우면 · 할 일이 바뀌면 다시 묻기, 남의 예약 · 다른 회사 404, 두 번 답하면 409 answered | 스펙 | SLC-U-04~09 · 29 | 단위(DB) | ✅ |
+| 채팅에서 시킨 「지금 실행」(라우터 모델이 고른 것)은 사람이 있는 실행 — 로그인한 채로 내려받고, 삭제는 승인 카드(고치기 전 코드에서는 읽기만) | 사용자 12-09 · 위임 판단 B3-3 | F-SLC-02 · SLC-U-22 · 23 · 28 · F-SLC-00 | feature · 단위 | ✅ |
+| 예약 시각의 실행 — 허락한 사이트에서만 서버 프로필 · 보관함 로그인(사람을 부르지 않음), 「예약 허락으로 내 계정 사용」 · 「서버 브라우저 · 예약 허락」, 동의 밖 사이트 · 다른 호스트는 열지 않음, PC 가 「모두」여도 서버 | 스펙 | F-SLC-03 · SLC-I-01 · SLC-U-10~13 · 24 | feature · 통합 · 단위 | ✅ |
+| 되돌릴 수 없는 일은 회사가 「허용」이어도 기한 있는 승인 카드(Home · 휴대폰 알림) — 승인하면 그 단계에서, 취소 · 기한 지남(건너뛰고 알림) · 거두면 멈춤 | 사용자 12-09 | F-SLC-03 · SLC-I-01 · 02 · SLC-U-14 · 15 · 16 · 32 | feature · 통합 · 단위 | ✅ |
+| 로그인을 끝내지 못하면 멈추고 한 번 알림 — 계정 둘 · 틀린 비밀번호 · 코드가 메일에 없음, 고르기 · 고침 · 코드 카드 없음, 안내는 「채팅에서 맡겨 로그인한 뒤 보관함에 저장」 | 스펙 | SLC-I-03 · SLC-U-17 · 18 · 27 · 30 | 통합 | ✅ |
+| 설치 설정 off · 회사 가드레일 차단이면 카드 없이 안내 칩, 설정에 「허락하기」 없음 · 409 capped | 스펙 | F-SLC-05 · SLC-U-19 · 20 | feature · 단위 | ✅ |
+| 「묻기」 회사 — 카드 · 설정에 정책 줄, 허락마다 결정 원장 한 줄(require_approval · approved), 나중에 「묻기」로 바뀌면 다시 묻기, 「기록」은 실행마다 한 줄 | 사용자 12-09 (다) | F-SLC-06 · SLC-U-21 · 25 · 26 · 33 | feature · 단위(DB) | ✅ |
+| 설정 › 예약된 작업의 「내 계정 로그인」 칸 · 거두기 뒤에는 읽기만, 1280 · 390 밤 | 스펙 | F-SLC-04 · SLC-U-05 | feature · 단위 | ✅ |
+| 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).

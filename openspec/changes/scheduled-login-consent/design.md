@@ -1,6 +1,6 @@
 # ADR: 예약 실행의 로그인은 예약마다 받은 동의로만 하고(동의한 사이트 · 서버 브라우저 · 만료), 되돌릴 수 없는 일은 기한 있는 승인 카드를 기다리며, 채팅에서 시킨 「지금 실행」은 사람이 있는 실행으로 본다
 
-- 상태: 제안 · 2026-12-09 (구현 전 2차 초안 — 1차 검증의 고칠 것 2 · 물을 것 1(사용자 (다)) · ⚠️ 를 반영했다. 계획 승인 뒤 구현한다)
+- 상태: 채택 · 2026-12-10 (구현함 — 2026-12-09 계획 승인(proposal · spec · design) 뒤 구현하고, 스펙 · 설계를 구현에 맞췄다. 아래 「결과」)
 - 결정 기록: 사용자 결정 2026-12-09 「예약마다 동의(추천)」(proposal 「요청」), 사용자 결정 2026-12-09 「묻기 가드레일에서는 동의가 그 답 — 카드에 정책 · 원장 한 줄」(검증 물을 것 1의 (다)), 오케스트레이터 위임 판단 2026-12-09(검증 B3-3 — 모델이 고른 지금 실행만). 그 밖은 위임 판단(proposal 「확인할 것 · 위임 판단」, 아래 결정마다)
 - 스펙: `openspec/specs/scheduled-login-consent`(새 능력), `agent-browser` 「사람이 있을 때만 그 사람의 작업으로 실행한다」 · 「에이전트가 시작한 작업은 결제 · 보내기 · 게시 · 되돌릴 수 없는 일만 사람의 승인 카드를 거친다」, `browser-handoff` 「PC 마다 동의한 작업만 그 PC 로 간다」 · 「보관함의 로그인으로 로그인 벽을 넘는다」, `scheduled-task-run-and-telegram` 「이미 있는 예약 작업을 지금 한 번 실행한다」, `guardrails` 「브라우저 에이전트의 가드레일은 정책 엔진의 항목이다」
 - 설계 노트: 이 문서
@@ -50,7 +50,9 @@
 | 사이트에 머물기 | 규칙 · 승인으로 정한 사이트에 머무는 문(`leaveGate` · 페이지가 저절로 간 호스트 되돌리기) | 동의받은 작업은 묻지 않고 막기 |
 | 되돌릴 수 없는 일 | 동작 판정 · 회사 가드레일 항목(`effectGate`, `browserApprovals.js`) · 승인 카드(`waitForUser`) | 동의받은 작업의 항목 바닥(묻기), 카드 기한 |
 | 알림 | Home 카드 · 휴대폰 알림(`askPerson.js`, `notify.js`) | 동의받은 작업의 승인 · 건너뜀 · 로그인 실패 알림 |
-| 회사 상한 | 가드레일 「내 계정으로 하는 작업」(`asPersonMode`), 결정 원장(`recordAudit`) | 설치 스위치 `PRO_SCHEDULE_LOGINS` |
+| 회사 상한 | 가드레일 「내 계정으로 하는 작업」(`asPersonMode`), 결정 원장(`recordAudit`) | 설치 스위치 `PRO_SCHEDULE_LOGINS`, `recordAudit` 에 결정 · 상태 · 승인한 사람 인자(넓히기 — 새 함수 아님) |
+| 기다림의 기한 | 사람을 기다리는 카드(`waitForUser`) | 인자 `until`(그때 답이 없으면 `EXPIRED`) |
+| 주소 | 라우트 모듈 꼴(`routes/*.js`) | `routes/scheduleLogins.js` 세 주소 |
 | 재시작 | 작업 카드의 임대와 「끊김 · 다시 하기」(`browserLease.js`) | 없음(그대로) |
 
 **선택하지 않은 재사용:** 회사 스위치 `PRO_BROWSER_TOOL_LOGINS=unattended`를 예약마다로 쪼개는 안 — 그 스위치는 사람이 없는 모든 실행(루틴 · 서버가 만든 턴 포함)에 걸리고, 사이트 · 만료 · 거두기가 없다. 사용자가 고른 「예약마다 동의」와 단위가 다르다.
@@ -68,10 +70,10 @@
 ### 2. 묻는 때와 판정 — 사이트는 지금의 사이트 읽기로, 「계정이 필요한가」는 판정 서버로
 
 예약이 만들어진 직후(`schedule_task` — 프롬프트 예약과 스킬 예약, 프로세스 예약은 빼고), 강력 알람의 판정처럼 기다리지 않고 뒤에서 이렇게 한다.
-1. 바깥 상한(결정 6)이 막으면 안내 칩 하나만 붙이고 끝낸다.
-2. 예약의 말(사람이 이번에 쓴 말 · 예약 이름 · 할 일)을 지금의 사이트 읽기에 넣어 사이트와 브라우저 스킬을 받는다. 없으면 끝낸다.
-3. 판정 서버에 「이 일이 그 사람의 계정 안의 것을 다루는가, 공개 페이지만 읽으면 되는가」를 묻는다(스킬 팩 `schedule-login`: 기준 `prompts/judge.md`, 질문 · 보기, `rules.json` 의 `accountMin` 0.6 · 8초). `account` 가 기준 이상이면 동의를 `asked`로 쓰고 칩 카드를 붙인다. 판정이 오지 않거나 기준 아래면 묻지 않는다(서버 기록에 까닭).
-4. 사이트의 로그인 호스트는 그 사이트 스킬의 `metadata.sign_in`에서 가져온다(서버의 데이터).
+1. 예약의 말(사람이 이번에 쓴 말 · 예약 이름 · 할 일)을 지금의 사이트 읽기에 넣어 사이트와 브라우저 스킬을 받는다. 없으면 끝낸다.
+2. 판정 서버에 「이 일이 그 사람의 계정 안의 것을 다루는가, 공개 페이지만 읽으면 되는가」를 묻는다(스킬 팩 `schedule-login`: 기준 `prompts/judge.md`, 질문 · 보기, `rules.json` 의 `accountMin` 0.6 · 8초). 판정이 오지 않거나 기준 아래면 묻지 않는다(서버 기록에 까닭).
+3. 바깥 상한(결정 6)이 그 사이트들에서 막으면 카드 대신 안내 칩 하나만 붙이고 끝낸다. 그래서 공개 페이지만 읽는 예약에는 안내 칩도 붙지 않는다(구현하며 순서를 바꿈 — 초안은 상한을 먼저 보아 모든 예약에 칩이 붙을 수 있었다).
+4. 막지 않으면 동의를 `asked`로 쓰고 칩 카드를 붙인다. 사이트의 로그인 호스트는 그 사이트 스킬의 `metadata.sign_in`에서 가져온다(서버의 데이터).
 5. 그 사이트들의 「내 계정으로 하는 작업」이 「묻기」이면 카드에 그 정책 한 줄을 넣고, 동의에 `guard: 'ask'`(카드가 보인 정책)를 적는다(결정 6).
 
 설정의 「내 계정 로그인 허락하기」는 2번만 하고(판정 없이) 바로 `granted`로 쓴다 — 사람이 직접 누른 것이 동의다. 5번도 카드와 같다: 「묻기」 회사이면 단추 곁에 정책 줄을 보이고, 허락할 때 서버가 그 회사의 정책을 다시 읽어 `guard: 'ask'` 를 저장하고 결정 원장에 한 줄을 남긴다(결정 6). 그래서 설정으로 준 허락도 다시 묻기 고리에 빠지지 않고, 정책을 밝히지 않은 허락이 되지도 않는다.
@@ -108,14 +110,17 @@
 
 동의받은 작업의 동작 판정은 사람이 있는 작업과 같은 판정을 쓰되 세 가지를 바꾼다.
 - 회사 항목을 읽되, 결제 · 장보기 · 보내기 · 게시 · 되돌릴 수 없는 일 · 확실하지 않은 동작은 항목이 「허용」 · 「기록」이어도 「묻기」로 본다(「차단」은 그대로). 동의는 되돌릴 수 없는 일을 허락하지 않았다.
-- 판정에 사람의 말을 넣지 않고, 의도 판정과 둘째 질문을 하지 않는다. 이 실행에 사람의 말이 없다.
-- 「묻기」면 승인 카드를 띄워 그 단계에서 기다리되 기한(`PRO_SCHEDULE_APPROVAL_HOURS`, 기본 12)을 둔다. 지금의 승인 카드와 같은 카드이며, Home 카드와 휴대폰 알림이 간다(지금은 사람이 없는 작업이면 알림을 보내지 않는다 — 동의받은 작업은 보낸다). 승인 → 그 단계에서 그 동작을 하고 이어 간다. 취소 → 하지 않는다. 기한 → 카드를 「기한이 지나 건너뛰었어요」로 닫고, 그 동작은 하지 않았다고 모델에 알리며, 그 사람에게 건너뜀 알림을 보낸다.
+- 판정에 사람의 말을 넣지 않고, 의도 판정과 둘째 질문을 하지 않는다. 이 실행에 사람의 말이 없다. 다만 카드에서 승인한 바로 그 동작의 다음 누름(그 동작 자신의 확인 창)은 지금처럼 의도 판정의 「확인」으로 읽는다(`approvedOnCard` — 그 한 번, 같은 사이트, 같은 항목). 이것이 없으면 지우기 하나에 카드가 둘 뜬다(구현하며 더함).
+- 판정에서 「사람이 시킨 동작」(`asked`)은 이 실행에서 묻는 갈래로 본다(`keyModes` 의 `noAsked`) — 말이 없으니 그 판정은 맞을 수 없다.
+- 「묻기」면 승인 카드를 띄워 그 단계에서 기다리되 기한(`PRO_SCHEDULE_APPROVAL_HOURS`, 기본 12)을 둔다. 기한은 카드에 `until` 로 남고, 작업 카드는 「<시각>까지 답하지 않으면 이 단계는 건너뛰어요」 한 줄을 보인다. 지금의 승인 카드와 같은 카드이며, Home 카드와 휴대폰 알림이 간다(지금은 사람이 없는 작업이면 알림을 보내지 않는다 — 동의받은 작업은 보낸다). 승인 → 그 단계에서 그 동작을 하고 이어 간다. 취소 → 하지 않는다. 기한 → 카드를 「기한이 지나 건너뛰었어요」로 닫고, 그 동작은 하지 않았다고 모델에 알리며, 그 사람에게 건너뜀 알림을 보낸다.
 
 **고르지 않은 안:** (가) 승인 카드를 띄운 뒤 작업을 끝내고, 승인하면 작업을 새로 이어 가기(다시 하기와 같은 길) — 브라우저를 오래 잡지 않지만, 이어 간 작업이 「승인한 그 동작」을 알아보려면 화면이 바뀐 뒤 다시 판정해야 한다(의도 판정이 모델에 달림). 지금의 「그 단계에서 기다림」은 승인 한 번으로 바로 그 동작을 한다. 기다리는 동안 자리는 이미 놓는다. (나) 동의 범위에 「지우기까지」를 두기 — 사용자 결정(「되돌릴 수 없는 일은 그때마다 승인 카드」)과 다르다.
 
 ### 5. 로그인이 풀렸거나 2단계 인증이면 멈추고 알린다
 
 로그인 벽: 보관함의 로그인을 먼저 넣는다(지금과 같다). 넣을 로그인이 없거나, 그 사이트 로그인이 여럿이라 고를 수 없거나(지금의 사람이 없는 작업은 첫 번째를 말없이 고른다 — 동의받은 작업은 그 사람의 계정을 짐작하지 않는다), 지난번에 거부된 로그인뿐이거나, 사이트가 받지 않거나, 사람 확인이 나오면 동의받은 작업은 기다리지 않고 `failed · need: login`(또는 `captcha`)으로 끝낸다. 일회용 코드: 메일함에서 2분 찾고(지금과 같다), 없으면 같은 방식으로 끝낸다. 끝날 때 그 사람에게 「<예약>: <사이트>에 로그인하지 못해 멈췄어요 …」 알림을 한 번 보낸다(같은 작업에서 두 번 보내지 않는다). 알림은 「채팅에서 그 사이트의 일을 한 번 직접 맡겨 로그인한 뒤, 그 로그인을 보관함에 저장하면 다음 예약 실행이 써요」라고 안내한다 — 「지금 실행」을 안내하지 않고, 그 작업이 서버에서 돌든 PC 에서 돌든 맞는 말(보관함)로 쓴다(4차 검증 A1-3: 사람의 작업은 PC 앱이 켜져 있으면 PC 에서 돌 수 있어, 서버 프로필에 로그인이 남는다고 약속할 수 없다). 낱말 규칙으로 고른 지금 실행은 사람이 없는 실행이라(결정 3), 안내를 따라 써도 같은 실패가 되풀이될 수 있기 때문이다(2차 검증 A1-2).
+
+로그인을 다른 호스트에서 받는 사이트는 그 사이트의 브라우저 스킬이 `sign_in` 으로 그 호스트를 적어야 동의의 로그인 호스트가 된다. 적지 않은 사이트가 로그인을 다른 호스트로 보내면 그 호스트는 허락하지 않은 사이트라 열지 않고(결정 4), 작업은 로그인하지 못한 채 메모와 결과에 그 까닭을 남기고 끝난다 — 쿠키가 있는 프로필에서 허락하지 않은 곳을 열지 않는 쪽을 골랐다.
 
 이 동작은 `browser-handoff` 「보관함의 로그인으로 로그인 벽을 넘는다」에 MODIFIED 로 적는다(그 요구의 고르기 · 고침 · 직접 로그인 카드를 동의받은 작업은 띄우지 않는다).
 
@@ -143,7 +148,7 @@
 
 ### 구조
 
-(새)는 이번에 더하는 것이다. 나머지는 지금 코드에 있다.
+구현한 뒤의 모양이다. (새)는 이 변경으로 생긴 것이다.
 
 ```mermaid
 classDiagram
@@ -160,14 +165,24 @@ classDiagram
   class scheduleLogins {
     <<module 새>>
     afterSchedule(userId, threadId, s, text)
-    answer(userId, scheduleId, consentId, yes)
-    grant(userId, scheduleId)
-    revoke(userId, scheduleId)
-    list(userId)
-    consentFor(userId, scheduleId, sk, startUrl)
-    reask(s, why)
+    readSites(s, text)
+    decideNeed(text, name, prompt, sites)
     capOf(sites)
+    answer(user, scheduleId, consentId, answer)
+    grant(user, scheduleId)
+    revoke(user, scheduleId)
+    list(user)
+    consentFor(userId, scheduleId, sk, startUrl)
+    planOf(userId, scheduleId)
+    reask(s, why)
     fingerprint(s)
+    swap(userId, scheduleId, next, from)
+  }
+  class scheduleLoginRoutes {
+    <<route 새>>
+    getLogins()
+    postLogin()
+    postRevoke()
   }
   class alarms {
     <<module>>
@@ -188,9 +203,14 @@ classDiagram
     <<module>>
     runBrowserTaskNow(consent 새)
     effectGate()
+    consentFloor(modes) 새
+    consentApproval() 새
+    consentStop() 새
+    stopConsented(userId, scheduleId) 새
     leaveGate()
     waitForUser(until 새)
     atWall()
+    pickItem()
   }
   class agent {
     <<module>>
@@ -205,7 +225,7 @@ classDiagram
     runMissionAs()
   }
   class mailOut { <<module>> asAgentRun(schedule 새) callingTurn() }
-  class browserApprovals { <<module>> approvalPolicy() recordAudit() }
+  class browserApprovals { <<module>> approvalPolicy() recordAudit(decision, status, approvedBy 새) }
   class MissionList { <<vue>> 내 계정 로그인 칸 (새) }
   class Message { <<vue>> loginAsk 칩 (새) }
   agent --> scheduleLogins : 예약을 만든 뒤
@@ -220,8 +240,10 @@ classDiagram
   agentBrowser --> scheduleLogins : consentFor
   agentBrowser --> browser : runBrowserTask(consent)
   browser --> browserApprovals : 회사 항목 · 원장
-  MissionList --> scheduleLogins : /api/schedule-logins
-  Message --> scheduleLogins : /api/schedules/:id/login
+  MissionList --> scheduleLoginRoutes : 목록 · 허락 · 거두기
+  scheduleLoginRoutes --> scheduleLogins
+  scheduleLogins ..> browser : revoke → stopConsented
+  Message --> scheduleLoginRoutes : POST login
   alarms ..> judge : 같은 판정 틀
 ```
 
@@ -239,16 +261,16 @@ sequenceDiagram
   A->>DB: 예약 만들기
   A-->>P: 「예약됨 · 노트 정리」 칩
   A-)SL: afterSchedule (기다리지 않음)
-  SL->>SL: capOf (PRO_SCHEDULE_LOGINS · 가드레일)
-  alt 막힘
-    SL-->>P: 안내 칩 「예약 실행은 로그인하지 않아요」
-  else 열림
-    SL->>AB: 예약의 말 → 사이트 · 스킬
-    alt 사이트 없음
-      SL-->>SL: 끝 (기록)
-    else 사이트 있음
-      SL->>J: 계정이 필요한가
-      alt account ≥ 0.6
+  SL->>AB: 예약의 말 → 사이트 · 스킬
+  alt 사이트 없음
+    SL-->>SL: 끝 (기록)
+  else 사이트 있음
+    SL->>J: 계정이 필요한가
+    alt account ≥ 0.6
+      SL->>SL: capOf (PRO_SCHEDULE_LOGINS · 가드레일)
+      alt 막힘
+        SL-->>P: 안내 칩 「예약 실행은 로그인하지 않아요」
+      else 열림
         SL->>DB: state.login = asked (guard)
         SL-->>P: loginAsk 칩 「허락」 · 「안 함」 (묻기면 회사 정책 줄)
         P->>SL: POST /api/schedules/:id/login {grant}
@@ -259,9 +281,9 @@ sequenceDiagram
         alt 이미 답함
           SL-->>P: 409 answered (남은 답 표시)
         end
-      else 판정 없음 · 기준 아래
-        SL-->>SL: 묻지 않음 (기록)
       end
+    else 판정 없음 · 기준 아래
+      SL-->>SL: 묻지 않음 (기록)
     end
   end
 ```
@@ -353,7 +375,7 @@ sequenceDiagram
 - **예약 실행**: 예약 시계는 지금처럼 한 곳에서 돈다(pg_cron 또는 `PRO_CRON_MODE=server`의 한 대). 실행 하나는 그 실행을 받은 서버가 끝까지 돈다(지금과 같다).
 - **브라우저 · 상한 · 줄**: 동의받은 작업도 지금의 상한을 그대로 쓴다. 에이전트 작업의 사람마다 상한(`PRO_BROWSER_AGENT_TASKS`, 기본 2)에 걸리면 거절(까닭은 에이전트에게), 브라우저 자리(사람별 `PRO_BROWSER_PARALLEL` · 서버 전체 `PRO_BROWSER_PARALLEL_ALL` · 열린 작업 `PRO_BROWSER_OPEN_ALL`)에 걸리면 줄(카드에 까닭). 승인을 기다리는 동의 작업은 지금의 기다리는 작업처럼 사람별 두 상한에 들고 서버 전체 자리에는 들지 않으며, 그 사람의 다른 작업은 같은 브라우저의 다른 탭에서 돈다. 다음 예약 시각에 앞 실행의 카드가 열려 있으면 그 카드는 기한까지 두고 새 실행은 같은 상한을 따른다. 예약 실행은 자리를 미리 잡지 않는다.
 - **소유(임대)**: 기다리는 승인 카드는 그 작업을 연 서버가 쥔다(작업 카드의 `held` 임대, 30초마다). 카드의 기다리는 상태 · 기한은 카드에 있다. 그 서버가 죽거나 다시 시작되면 다음 서버가 카드를 「끊김 · 다시 하기」로 바꾸고, 사람이 「다시 하기」를 누르면 그 사람이 있는 작업으로 이어 간다. 기한 타이머는 그 서버의 메모리에 있어, 끊긴 카드는 기한 알림을 보내지 않는다(끊김 알림이 대신 간다).
-- **지금 한 대인 부분**: 승인 카드의 답은 그 작업을 쥔 서버에서만 작업에 닿는다. 운영은 지금 Lite 파드 하나라 문제가 없다. 앱 서버를 늘리면 브라우저를 작업 파드로 옮기는 단계(작업 카드 임대 ADR 의 다음 단계)에서 답을 주인 서버로 넘기는 길을 함께 둔다. 이 변경은 그 길에 새 상태를 더하지 않는다.
+- **지금 한 대인 부분**: 승인 카드의 답과 거두기(그 예약의 동의받은 작업 멈추기)는 그 작업을 쥔 서버에서만 작업에 닿는다(거두기 자체 — 동의의 상태 — 는 데이터베이스라 어느 서버에서든 된다). 운영은 지금 Lite 파드 하나라 문제가 없다. 앱 서버를 늘리면 브라우저를 작업 파드로 옮기는 단계(작업 카드 임대 ADR 의 다음 단계)에서 답을 주인 서버로 넘기는 길을 함께 둔다. 이 변경은 그 길에 새 상태를 더하지 않는다. 그 단계에서는 기다리는 카드의 기한 타이머를 카드에 남은 `until` 로 다시 건다(지금은 그 서버의 메모리).
 - **「준비 중」**: 브라우저가 앱 서버 안에서 돌아 작업 파드를 띄우는 시간이 없다. 작업 파드로 옮기면 동의받은 작업도 다른 작업과 같은 「준비 중」을 보인다.
 - **여러 회사**: 동의는 그 예약의 회사에서만 쓰인다(예약 실행은 그 예약의 회사 안에서 돈다). 가드레일도 그 회사의 것을 읽는다.
 
@@ -364,6 +386,7 @@ sequenceDiagram
 - [승인 카드를 기다리며 브라우저 탭을 오래 쥔다] → 자리는 놓는다. 기한 기본 12시간(최대 72). 재시작이면 끊김으로 정직하게 보인다.
 - [예약의 말이 바뀌어도 사이트가 같으면 지문 때문에 다시 묻는다] → 지금은 예약의 말을 고치는 길이 없어 드물다. 다시 묻는 것은 안전한 쪽이다.
 - [「지금 실행」이 예약의 사이트에 묶인다] → 이번 메시지가 다른 사이트를 말하면 그 사이트도 지금처럼 그 사람의 사이트가 된다(사이트 읽기는 이번 메시지도 읽는다 — `agent-browser` 델타에 적었다).
+- [승인을 기다리는 동의 작업 둘이 그 사람의 에이전트 작업 상한(2)을 기한까지 채운다] → 그동안 그 사람이 채팅에서 맡기는 에이전트의 브라우저 작업은 거절되고, 거절 문구가 「사람의 승인을 기다리는 작업도 셉니다」라고 말한다. 승인 · 취소하면 바로 풀린다. 지켜보다 잦으면 동의 작업을 따로 세는 상한을 둔다(후속 후보).
 - [같은 「지금 실행」이 말에 따라 사람 있음 · 없음으로 갈린다(낱말 규칙의 지름길)] → 낱말 규칙의 판단에 로그인을 걸지 않는 쪽을 골랐다. 지름길을 걷어 내는 후속에서 하나로 맞춘다.
 - [「묻기」 회사에서 한 번의 허락이 오래 간다] → 카드가 정책을 밝히고, 허락마다 관리자의 결정 원장에 남으며, 만료(기본 90일)가 있다.
 - [같은 시각의 예약들이 승인을 기다리며 서버의 열린 작업 자리(`PRO_BROWSER_OPEN_ALL`, 기본 12)를 기한까지 차지한다] → 지금의 기다리는 작업과 같은 규칙이며, 그동안 새 작업은 까닭과 함께 줄을 선다. 기한(기본 12시간)이 상한이다. 운영에서 자리가 모자라면 기한을 줄이거나 열린 작업 상한을 늘린다(실행 기록 `consent` · `ask` 행으로 지켜본다).
@@ -372,4 +395,19 @@ sequenceDiagram
 
 ## 결과
 
-(구현 뒤에 쓴다 — 바꾼 것, 시험 ID · 통과 수, 지켜볼 기록.)
+구현(2026-12-10)에서 바꾼 것 — 검토 대상:
+- 서버: 새 `server/lib/scheduleLogins.js`(동의의 묻기 · 답 · 허락하기 · 거두기 · 목록 · 다시 묻기 · 쓸 수 있는지 · 예약의 사이트), `server/routes/scheduleLogins.js`(주소 셋), 스킬 팩 `skills/schedule-login`. `server/lib/agentBrowser.js`(예약 실행을 찾고 · `by` → 사람의 요청 갈래 · 동의받은 실행의 인자 · 읽기만의 까닭 · 에이전트 안내 · 「기록」 줄), `server/lib/browser.js`(`consent` 인자 — 서버 프로필 · 보관함 · 서버만 · 머물기, 동작 판정의 바닥 `consentFloor` · `noAsked`, 기한 있는 승인 `consentApproval` · `waitForUser until`, 로그인 멈춤 `consentStop` · `endWith`, 거두기 `stopConsented`, 올리기는 허락한 사이트로만), `server/lib/agent.js`(예약을 만든 뒤 묻기, `run_schedule_now` 의 `by`, `delegate` 의 `schedule`), `server/lib/missions.js` · `server/lib/mailOut.js`(실행에 예약 · `by` · 대화를 싣기), `server/lib/browserApprovals.js`(`recordAudit` 결정 · 상태 · 승인한 사람).
+- 화면: `Message.vue` 동의 칩 · 막힘 칩, `TaskCard.vue` 「예약 허락으로 내 계정 사용」 · 「서버 브라우저 · 예약 허락」 · 기한 줄, `MissionList.vue` 「내 계정 로그인」 칸 · 목록 표시, 한영 사전.
+- 설정 · 문서: `server/.env.example` · `install/.env.example` · `install/docker-compose.yml` · `install/README.md` 「예약 실행의 내 계정 로그인」.
+- 데이터: SQL 없음. 동의는 `pro_schedules.state.login`.
+
+시험(2026-12-10, 이 작업 트리 · 개발 DB · 실제 Chromium, BFF 는 `NODE_PATH` 로 `word-extractor`):
+- 단위 `server/test/scheduleLogins.test.js` 16/16 — SLC-U-01 · 02 · 04 · 07 · 10~14 · 19~24 · 26 · 28 · 31
+- DB `server/test/scheduleLogins.integration.test.js` 6/6 — SLC-U-03 · 05~09 · 21 · 25 · 29 · 33 · 다시 묻기
+- 통합 `server/test/scheduleLogins.browser.e2e.mjs` 3/3 — SLC-I-01 · 02(SLC-U-15 · 16 · 32) · 03(SLC-U-17 · 18 · 27 · 30)
+- 화면 `e2e/tests/feature/scheduled-login-consent.spec.js` F-SLC-01~06 6/6(1280 · 390 · 밤 · 영어), 고치기 전 기록 F-SLC-00(origin/main 코드: `readOnlyWhy: not the person's message`, 로그인 화면에서 멈춤)
+- 이웃: 단위 `agentBrowser` 46 · `agentBrowser-room-rule` 21 · `browserIntent` 42 · `guardrails` 25 · `alarms` · `browser-vault` · `vault` · `agentBrowserGuard` · `scheduleTicker` 모두 통과(`scheduleTenant.integration` 은 개발 DB 에 회사 `ohsy` 가 없어 시작 전에 실패 — 이 변경과 무관). 화면 `agent-browser` 20/20 · `browser-intent` 13/13 · `guardrails` 4/4 · `agenda-reminders` 10/10 · `browser-vault-wall` 4/4 · `schedules` 2/2(F-SC-01 은 회사 스킬이 없어 건너뜀). `vault-connectors` 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패 — 보관함 주소 · 로그인은 이 변경이 고치지 않았다. `vite build` 통과.
+
+지켜볼 기록: 실행 기록 `browser_task` 의 `consent`(`used` · `none` · `expired` · `changed` · `policy` · `offSite` · `off` · `guarded`) · `run_now`, `consent_stop` · `consent_skip` 행, 서버 기록 `[schedule-login]` · `[agent-browser] start … by the schedule's permission`, 결정 원장의 「예약 「…」의 내 계정 로그인 허락」 줄.
+
+후속 후보: 낱말 규칙 「지금 실행」 지름길 걷어 내기(라우터 판단으로), 동의 작업을 따로 세는 상한(기다리는 카드가 에이전트 작업 상한을 채울 때), 작업 파드로 옮길 때 기한 타이머를 카드의 `until` 로 다시 걸기, PC 브라우저로 예약 실행(범위 밖).

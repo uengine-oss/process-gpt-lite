@@ -1302,6 +1302,10 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
         // stays in the log
         if (!useSkill && !proc) import('./alarms.js').then((A) => A.afterSchedule({ userId, threadId, s, text, lang: isEn() ? 'en' : 'ko' }))
           .catch((e) => console.warn('[alarm] after schedule', e.message))
+        // 예약마다 로그인 동의 (lib/scheduleLogins.js — spec scheduled-login-consent): a schedule whose work is the person's own account's on a
+        // site asks once on a card whether its runs may sign in there. Not awaited — the chip goes up now, the card follows; a process never asks
+        if (!proc) import('./scheduleLogins.js').then((SL) => SL.afterSchedule({ userId, threadId, s, text }))
+          .catch((e) => console.warn('[schedule-login] after schedule', e.message))
       } catch (e) {
         console.warn('[schedule]', e.message)
         await addMessage(userId, threadId, 'agent', 'text', { text: L('예약을 걸지 못했어요. 시각을 다시 알려 주세요.', "I couldn't set that schedule. Please tell me the time again.") })
@@ -1313,7 +1317,9 @@ async function handleTurn({ user, session, threadId, text, context, onDelta, fil
       const s = list.find((x) => x.id === args.schedule || x.id.startsWith(String(args.schedule || '')) && String(args.schedule || '').length >= 8)
         || pickSchedule(list, `${args.schedule || ''} ${text}`, recentScheduleIds(await history(threadId, 16)))
       if (!s) { await addMessage(userId, threadId, 'agent', 'text', { text: L('어느 예약 작업인지 찾지 못했어요. 작업 이름을 알려 주세요.', "I couldn't tell which scheduled task you mean. Tell me its name.") }); break }
-      await runScheduleNowTurn({ userId, threadId, s, acked: true })
+      // (the router model read the person's typed words as 「run that one now」: that run is the person's own — spec agent-browser 「사람이 있을
+      // 때만 …」. The word-rule shortcut above — wantsRunNow — never carries them: no sign-in rests on a regular expression's reading)
+      await runScheduleNowTurn({ userId, threadId, s, acked: true, by: typedBy(turnCtx.getStore()) })
       break
     }
     case 'create_panel':
@@ -1560,9 +1566,17 @@ async function scheduleCatalogHint(userId) {
   return L(`\n내 예약 작업(지금 한 번 실행은 run_schedule_now, 새 예약이 아님): ${items}`, `\nMy scheduled tasks (run one now with run_schedule_now, not a new schedule): ${items}`)
 }
 
+// The person's own typed message of this turn ({msgId, said}) — not words Lite composed, a habit's, a handback's, a routine done without
+// asking, a message run again or one of files only (store.typed: their words as typed). null otherwise
+export function typedBy(st) {
+  const said = typeof st?.typed === 'string' ? st.typed.trim() : ''
+  if (!said || st.composed || st.auto || st.handback || st.habitId || st.accepted || st.again) return null
+  return { msgId: st.userMsgId || null, said: said.slice(0, 2000) }
+}
 // A scheduled task, run once now (lib/missions.js runMission 'manual'): its result comes like a scheduled run's, under its divider —
 // even when nothing crossed its condition — in the main chat into the task's own conversation (lib/ownConversations.js)
-async function runScheduleNowTurn({ userId, threadId, s, onDelta, acked = false }) {
+// by: the person's typed message the router model read as 「run it now」 (typedBy) — the run is then the person's own (lib/agentBrowser.js)
+async function runScheduleNowTurn({ userId, threadId, s, onDelta, acked = false, by = null }) {
   let msg = null
   if (!acked) {
     // (a process task's run lives with its instance, not in a conversation of the task's: lib/missions.js runProcessSchedule — review #9)
@@ -1576,7 +1590,7 @@ async function runScheduleNowTurn({ userId, threadId, s, onDelta, acked = false 
   }
   await addMessage(userId, threadId, 'agent', 'chip', { icon: 'clock', text: L(`지금 실행 · ${s.name}`, `Running now · ${s.name}`), scheduleId: s.id })
   // the run is its own agent turn, outside this message's place in line (lib/turns.js)
-  turnCtx.exit(() => runMission(s.id, 'manual', { threadId, test: true })).catch((e) => console.warn('[schedule] run now', e.message))
+  turnCtx.exit(() => runMission(s.id, 'manual', { threadId, test: true, ...(by ? { by } : {}) })).catch((e) => console.warn('[schedule] run now', e.message))
   return msg
 }
 
@@ -2037,7 +2051,9 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // it gets (allow: {servers, tools} — the request's allow-list). A turn sent to a mail follow-up's conversation gets that action's lists too,
 // whoever sends it (lib/mailFollow.js convTools — streamTurn). A turn with lists of its own is not sent when a list is longer than the
 // agent reads, and stops if a tool they leave out starts anyway (a second check: the agent service applies the lists itself).
-export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null }) {
+// schedule: the scheduled task this turn runs ({id, trigger, by?} — lib/missions.js): a browser task its agent asks for finds the schedule's
+// sign-in permission by it, and by (the person's typed 「run it now」) makes that run theirs (lib/agentBrowser.js startTask)
+export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null, schedule = null }) {
   // (nothing is sent, and nothing written, with lists the agent would cut short)
   let ownHidden = hide ? hiddenLists(hide) : null
   if (ownHidden?.over) throw Object.assign(new Error(FOLLOW_OVER_TEXT()), { status: 503, code: 'tools_over' })
@@ -2196,6 +2212,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   // (said: the person's typed words — none for a message of files only; msgId: their message — what they write after it is newer)
   // (ruleRun: the room's rule this turn runs, when the room's judge took the message as the rule's — lib/roomRules.js)
   if (adopted) Object.assign(turn, { said: typeof store.typed === 'string' ? store.typed : asked, msgId: store.userMsgId || null, auto: !!store.auto, composed: !!store.composed, handback: store.handback || null, ruleRun: store.ruleRun || null })
+  // (a scheduled task's run: which one, and where its cards go — the schedule's own conversation in the main chat, asideTag)
+  if (schedule?.id) turn.schedule = { id: String(schedule.id), trigger: schedule.trigger || null, ...(schedule.by ? { by: schedule.by } : {}), ...(asideTag.context ? { aside: asideTag.context } : {}) }
   // whether this turn may take the person's message as the answer to a question of the agent's (lib/hitlResume.js — who and what sent it,
   // never its words); whether it is one is decided once the turn knows its conversation (runDelegated)
   const answerable = HR.eligible({ adopted, auto: store?.auto, habit: !!store?.habitId || !!store?.accepted, composed: store?.composed, again: store?.again,

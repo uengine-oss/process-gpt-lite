@@ -4606,7 +4606,20 @@
   "이 앱이 풀지 못하는 압축 방식이에요": "It is packed in a way this app can't unpack",
   "너무 커서 열지 않아요": "Too large to open",
   "풀면 지나치게 커지는 파일이라 열지 않아요": "It grows too much when unpacked, so it is not opened",
-  "깨진 파일이라 열 수 없어요": "It is damaged and can't be opened"
+  "깨진 파일이라 열 수 없어요": "It is damaged and can't be opened",
+  "허락": "Allow",
+  "안 함": "Not now",
+  "허락했어요": "Allowed",
+  "허락하지 않았어요 — 예약 실행은 공개 페이지만 읽어요": "Not allowed — scheduled runs only read public pages",
+  "허락을 거뒀어요": "Permission withdrawn",
+  "예약 허락으로 내 계정 사용": "Working as you by the schedule's permission",
+  "서버 브라우저 · 예약 허락": "Server browser · schedule permission",
+  "로그인 허락": "Sign-in allowed",
+  "내 계정 로그인": "Sign in as me",
+  "내 계정 로그인 허락하기": "Allow signing in as me",
+  "거둠": "Withdrawn",
+  "묻는 중": "Asking",
+  "무효": "No longer valid"
  },
  "patterns": [
   [
@@ -10472,6 +10485,18 @@
   [
    "편집기와 연결이 끊겨 「{0}」의 고친 내용을 지금은 저장할 수 없어요. 새 판으로 바꾸면 저장하지 않은 내용이 사라져요 — 필요한 부분은 먼저 복사해 두세요.",
    "The editor lost its connection, so your edits to \"{0}\" can't be saved right now. Switching to the new version loses what isn't saved — copy what you need first."
+  ],
+  [
+   "허락했어요 · {0}까지",
+   "Allowed · until {0}"
+  ],
+  [
+   "허락하면 {0}일 동안",
+   "Allowed for {0} days"
+  ],
+  [
+   "{0}까지 답하지 않으면 이 단계는 건너뛰어요",
+   "Not answered by {0}, this step is skipped"
   ]
  ],
  "context": [
