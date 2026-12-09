@@ -1,0 +1,25 @@
+{
+ "viewport": "360x780",
+ "project": {
+  "composer": 80,
+  "box": 80,
+  "pileTop": 165,
+  "pileBottom": 90,
+  "gap": 10,
+  "listEnd": 182,
+  "convo": 502
+ },
+ "chat": {
+  "composer": 80,
+  "box": 80,
+  "pileTop": 165,
+  "pileBottom": 90,
+  "gap": 10,
+  "listEnd": 182,
+  "convo": 502
+ },
+ "gain": {
+  "project": 50,
+  "chat": 50
+ }
+}
