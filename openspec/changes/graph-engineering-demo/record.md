@@ -70,3 +70,7 @@
 
 - 제작 파일 남김 · 2026-12-09 17:50 KST · 제품 데모(마케팅 후보) — `pgpt-pro/demo/product/graph-mailmap-demo-ko/`(rec · narration · out · frames · shots) · `graph-run-demo-ko/`(rec · rec-take2 · narration · out · frames · shots) · 무음 대체본 초안 `graph-run-demo-ko-t2/`, 사본 `pgpt-pro/docs/demo/pgpt-pro-graph-{mailmap,run}-demo-ko.mp4`
 - 녹화를 위해 작업 트리 루트에 `node_modules` 심볼릭 링크(gitignore)를 두었고, BFF 의 모자란 서버 모듈은 `NODE_PATH` 로 다른 트리의 것을 읽었다 — 어느 node_modules 도 고치지 않았다.
+
+## 검수 요청
+
+- 검수 요청 · 2026-12-09 17:52
