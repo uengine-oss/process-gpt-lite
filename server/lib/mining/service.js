@@ -463,7 +463,7 @@ export async function list() {
 // steps it went through, its category and who set it, and the required steps it skipped
 async function casesOf(ids, required = []) {
   if (!ids?.length) return []
-  const cases = await q(`select case_id, mail_id, files, customer, subject, demo, category, category_by, created_at from pro_mining_cases
+  const cases = await q(`select case_id, user_id::text as user_id, mail_id, files, customer, subject, demo, category, category_by, created_at from pro_mining_cases
                          where tenant_id=$1 and case_id = any($2) order by created_at`, [T(), ids])
   const evs = await q(`select case_id, norm_activity_label as activity, to_user_name as who, to_is_agent as agent, occurred_at, artifact_refs
                        from handover_events where tenant_id=$1 and case_id = any($2) order by occurred_at`, [T(), ids])
@@ -477,7 +477,24 @@ async function casesOf(ids, required = []) {
   return cases
 }
 
-export async function get(id) {
+// 보는 사람(2026-12-09 PO 검수 피드백 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다」 — change mining-admin-project-cases):
+// 「마이닝」 화면은 회사 구성원 누구나 본다. 정하는 것(정식 등록 · 보류 · 단계 · 대화 · 확인 필요 · 다시 찾기)은 지금처럼 관리자만.
+// 메일 건 하나는 「프로세스」 탭 지도의 근거(ontology/evidence.js — 메일 제목과 원문은 그 메일함 주인에게만, 다른 사람에게는 날짜 · 출처 ·
+// 역할만)와 같게 보인다: 관리자(결정에 필요 — 이 change 전과 같음)와 그 메일함 주인에게는 고객 · 제목 · 파일 · 단계의 사람, 다른 구성원에게는
+// 날짜 · 걸린 시간 · 업무 범주 · 단계 이름만(hidden). viewer: {id, admin} — 없으면(서버 안의 talk.js 등) 전부 (pure)
+export function caseFor(c, viewer = null) {
+  const { user_id: owner, ...rest } = c || {}
+  if (!viewer || viewer.admin || (owner && String(owner) === String(viewer.id))) return { ...rest, mine: !!viewer && String(owner) === String(viewer?.id) }
+  return { case_id: null, created_at: c.created_at, minutes: c.minutes, demo: !!c.demo, category: c.category || null, customer: null, subject: null, files: [],
+    steps: (c.steps || []).map((x) => ({ activity: x.activity, agent: !!x.agent, at: x.at, who: null, files: [] })), missing: c.missing || [], hidden: true, mine: false }
+}
+// a registered process's run: the mail it took, to its owner and the admin; to anyone else that it ran (pure)
+export const runFor = (r, viewer = null) => {
+  const { user_id: owner, ...rest } = r || {}
+  return !viewer || viewer.admin || String(owner) === String(viewer.id) ? rest : { ...rest, mail: null, hidden: true }
+}
+
+export async function get(id, viewer = null) {
   const [s] = await q('select * from pro_mining_suggestions where id=$1 and tenant_id=$2', [id, T()])
   if (!s) return null
   // 필수·옵션 per step: the draft from the counts, the admin's word over it (boundary.js)
@@ -497,11 +514,14 @@ export async function get(id) {
   // where a case can be moved to: the other recommendations; and cases in none of them
   const others = await q(`select id, name, status, pattern->>'category' as category from pro_mining_suggestions
                           where tenant_id=$1 and id<>$2 order by created_at`, [T(), id])
-  const unplaced = await unplacedCases()
+  // (the cases in no recommendation are the admin's to move — their subjects go to no one else)
+  const unplaced = !viewer || viewer.admin ? await unplacedCases() : []
   const pr = s.pr_id ? (await q('select id, title, status, branch_name, created_at, merged_at from resource_pull_requests where id=$1', [s.pr_id]))[0] : null
-  const runs = s.proc_def_id ? await q(`select r.proc_inst_id, r.mail, r.created_at, i.status, i.proc_inst_name from pro_mining_runs r
+  const runs = s.proc_def_id ? await q(`select r.proc_inst_id, r.user_id::text as user_id, r.mail, r.created_at, i.status, i.proc_inst_name from pro_mining_runs r
                                          left join bpm_proc_inst i on i.proc_inst_id=r.proc_inst_id where r.suggestion_id=$1 order by r.created_at desc`, [s.id]) : []
-  return { ...s, steps, flow, undecided: open, decided, required, cases, proposal, others, unplaced, pr, runs }
+  return { ...s, steps, flow, undecided: open, decided, required, others, unplaced, pr, admin: !viewer || !!viewer.admin,
+    cases: cases.map((c) => caseFor(c, viewer)), proposal: proposal ? { ...proposal, cases: proposal.cases.map((c) => caseFor(c, viewer)) } : null,
+    runs: runs.map((r) => runFor(r, viewer)) }
 }
 
 // A task card: the step as the cases recorded it (role, tools, skills, who did it), else — a task no case of

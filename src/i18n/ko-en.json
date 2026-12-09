@@ -4601,9 +4601,18 @@
   "채택과 단계(관찰 · 제안 · 자동)는 「프로세스」 탭에서 정해요. 프로젝트 이름과 맡긴 말은 지도에 남지 않아 여기에도 보이지 않아요.": "Adoption and the stage (Watch · Proposal · Auto) are set on the Processes tab. Project names and the words of a request are not kept on the map, so they do not show here either.",
   "프로세스 탭에서 보기": "Open on the Processes tab",
   "프로세스 마이닝 ›": "Process mining ›",
-  "프로세스 마이닝 →": "Process mining →"
+  "프로세스 마이닝 →": "Process mining →",
+  "사람과 에이전트가 주고받은 인계 기록에서 반복되는 흐름을 저절로 찾아 정식 프로세스로 추천해요.": "Recurring flows are found on their own in the handovers between people and agents, and suggested as formal processes.",
+  "다른 사람의 메일 건": "Another person's mail case",
+  "고객 · 제목은 그 메일함 주인과 관리자에게만 보여요": "The customer and subject are shown only to the mailbox's owner and admins",
+  "이 흐름을 정식 프로세스로 등록할지는 관리자가 정해요.": "An admin decides whether to register this flow as a formal process.",
+  "마이닝은 저절로 돌아요. 누구나 찾은 흐름과 근거를 볼 수 있고, 정식 등록 · 보류 · 확인 필요는 관리자가 정해요.": "Mining runs on its own. Everyone can see the flows it found and their evidence; admins decide on registering, holding and the cases to check."
  },
  "patterns": [
+  [
+   "단계 {0}개 · 단계와 사람은 그 프로젝트 주인에게만 보여요",
+   "{0} steps · the steps and people are shown only to the project's owner"
+  ],
   [
    "추가 메뉴 · 에이전트 {0} — {1}",
    "More · agent {0} — {1}"

@@ -11,6 +11,8 @@
 //   MAP-U-06 한 목록과 숫자: 최신 순, 켠 원천만 보이고 숫자도 켠 원천만 · 원천마다의 수는 늘 · 프로젝트를 끄면 예전 화면(메일 추천 목록 그대로)과 같다
 //   MAP-U-07 읽는 길: 지도의 프로세스(그래프)와 지도 셈의 사건을 모델에 묻지 않고(ask: false) 읽는다 · 「새로 발견」은 fresh.js 그대로 · 목록에는 건의
 //            단계가 없고 하나를 열면 있다 · 없는 열쇠는 null · 회사 그래프가 없으면 빈 목록
+//   MAP-U-08 보는 사람(12-09 PO 「관리자만 나오는건 아니다」): 메일 건은 관리자 · 그 메일함 주인에게 모두, 다른 구성원에게는 날짜 · 업무 범주 ·
+//            단계 이름만(지도의 근거와 같은 규칙) · 등록된 프로세스의 실행도 같음 · 프로젝트 건은 그 프로젝트 주인에게만 단계와 사람 · 주인 찾기
 // Run: cd server && node --test test/miningProjectFlows.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -198,4 +200,48 @@ test('MAP-U-07 읽는 길: 지도의 프로세스와 지도 셈의 사건을 모
     assert.deepEqual(await projectFlows({ load: deps.load }), [])
     assert.equal(await projectFlow('process:abc', { load: deps.load }), null)
   } finally { if (was === undefined) delete process.env.PRO_ONTOLOGY_BOLT_URL; else process.env.PRO_ONTOLOGY_BOLT_URL = was }
+})
+
+test('MAP-U-08 보는 사람: 메일 건은 관리자 · 그 메일함 주인에게 모두, 다른 구성원에게 날짜 · 단계 이름만 / 프로젝트 건은 그 프로젝트 주인에게만 단계와 사람', async () => {
+  const { caseFor, runFor } = await import('../lib/mining/service.js')
+  const { caseView, ownersOf, projectFlow: one } = await import('../lib/mining/projectFlows.js')
+  const mail = { case_id: 'm:1', user_id: 'u-seo', mail_id: 'mid', customer: '거래처', subject: '비공개 제목', files: ['견적.xlsx'], demo: false, category: '견적',
+    created_at: '2026-12-07T00:00:00Z', minutes: 30, missing: [], steps: [{ activity: '견적 요청 메일 접수', who: '한서윤', agent: false, at: 't', files: ['견적.xlsx'] }] }
+  // the admin and the mailbox's owner: everything (the owner's id is not sent)
+  for (const v of [{ id: 'u-admin', admin: true }, { id: 'u-seo', admin: false }, null]) {
+    const c = caseFor(mail, v)
+    assert.equal(c.subject, '비공개 제목')
+    assert.equal(c.user_id, undefined)
+    assert.ok(!c.hidden)
+  }
+  assert.equal(caseFor(mail, { id: 'u-seo', admin: false }).mine, true)
+  // another member: the date, how long, the category and the steps' names — no customer, subject, files, mail, people, case id
+  const h = caseFor(mail, { id: 'u-taeo', admin: false })
+  assert.deepEqual(h, { case_id: null, created_at: mail.created_at, minutes: 30, demo: false, category: '견적', customer: null, subject: null, files: [],
+    steps: [{ activity: '견적 요청 메일 접수', agent: false, at: 't', who: null, files: [] }], missing: [], hidden: true, mine: false })
+  // a registered process's runs: the mail to its owner and the admin
+  const run = { proc_inst_id: 'p1', user_id: 'u-seo', mail: { customer: '거래처', subject: '비공개' }, status: 'RUNNING' }
+  assert.deepEqual(runFor(run, { id: 'u-taeo', admin: false }), { proc_inst_id: 'p1', mail: null, status: 'RUNNING', hidden: true })
+  assert.equal(runFor(run, { id: 'u-seo', admin: false }).mail.subject, '비공개')
+  assert.equal(runFor(run, { id: 'u-x', admin: true }).mail.subject, '비공개')
+  // a project case: the owner sees it all, anyone else (an admin too — as the map's evidence) the date, how long and how many steps
+  const pc = { case_id: 'project:t1', kind: 'project', first: 'a', last: 'b', minutes: 35, events: 6, steps: [{ activity: '작업 맡기기', who: '한서윤' }, { activity: '병합', who: '한서윤' }] }
+  assert.deepEqual(caseView(pc, true), { ...pc, mine: true })
+  assert.deepEqual(caseView(pc, false), { case_id: null, kind: 'project', first: 'a', last: 'b', minutes: 35, events: 6, step_count: 2, steps: [], hidden: true, mine: false })
+  // the owners: a project's thread owner, a folder handover's project owner; ids that are not uuids are not looked up
+  const asked = []
+  const read = async (sql, params) => { asked.push(params[0]); return sql.includes('pro_project_handovers') ? [{ id: '22222222-2222-4222-8222-222222222222', owner: 'u-haram' }] : [{ id: '11111111-1111-4111-8111-111111111111', owner: 'u-seo' }] }
+  const own = await ownersOf(['project:11111111-1111-4111-8111-111111111111', 'handover:22222222-2222-4222-8222-222222222222', 'project:not-a-uuid'], read)
+  assert.deepEqual([...own], [['project:11111111-1111-4111-8111-111111111111', 'u-seo'], ['handover:22222222-2222-4222-8222-222222222222', 'u-haram']])
+  assert.deepEqual(asked, [['11111111-1111-4111-8111-111111111111'], ['22222222-2222-4222-8222-222222222222']])
+  // projectFlow with a viewer: the cases as that viewer sees them; without one (the server's own use) all of them
+  const deps = {
+    read: async () => [{ b: { ...PROC } }],
+    fresh: async (procs) => procs,
+    load: async () => [...round('project:p1', 0), ...round('project:p2', 60)],
+  }
+  const asOwner = await one('process:abc', { ...deps, viewer: { id: 'u-seo' }, owners: async () => new Map([['project:p1', 'u-seo'], ['project:p2', 'u-other']]) })
+  assert.deepEqual(asOwner.cases.map((c) => [c.case_id, c.hidden || false, c.steps.length]), [[null, true, 0], ['project:p1', false, 6]])
+  const all = await one('process:abc', deps)
+  assert.ok(all.cases.every((c) => !c.hidden && c.steps.length === 6))
 })

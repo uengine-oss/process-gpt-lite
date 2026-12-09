@@ -44,8 +44,8 @@ const go = (i) => router.push(routineTarget(i))
       <span class="title">프로세스</span>
       <router-link v-if="mapOn" class="imp" to="/process-map" data-testid="routine-map-link">프로세스 지도 →</router-link>
       <router-link class="imp sub" :to="{ path: '/improve', query: { classic: '1' } }" data-testid="routine-classic-improve">{{ mapOn ? '클래식 개선 분석' : '개선 분석 →' }}</router-link>
-      <!-- 관리자의 「마이닝」 화면: 회사 지도가 없는 회사는 「프로세스」 탭이 이 목록이라, 지도 제목 아래와 같은 문을 여기에도 -->
-      <router-link v-if="app.me?.admin" class="imp" to="/mining" data-testid="routine-mining-link">프로세스 마이닝 →</router-link>
+      <!-- 「마이닝」 화면(구성원 누구나): 회사 지도가 없는 회사는 「프로세스」 탭이 이 목록이라, 지도 제목 아래와 같은 문을 여기에도 -->
+      <router-link class="imp" to="/mining" data-testid="routine-mining-link">프로세스 마이닝 →</router-link>
     </div>
     <div v-if="kinds.lite && kinds.classic" class="kinds" role="group" aria-label="프로세스 종류" data-testid="routine-kinds">
       <button class="press" :class="{ on: kind === 'all' }" data-kind="all" @click="kind = 'all'">모두 <small>{{ kinds.lite + kinds.classic }}</small></button>

@@ -22,11 +22,11 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 
 프로젝트에서 한 일을 단계로 기록하는 부분(스펙 `handover-recording`)의 시험은 MN-U-01~06 · MN-U-14~17 · MN-U-20 · MN-I-01 · 02다.
 
-## 관리자 「마이닝」 화면의 프로젝트 건 · 원천 필터(2026-12-09 change `mining-admin-project-cases`, 승인 요청 A-1207-08)
+## 「마이닝」 화면의 프로젝트 건 · 원천 필터 · 보는 사람(2026-12-09 change `mining-admin-project-cases`, 승인 요청 A-1207-08 · PO 검수 피드백)
 
 ```bash
-cd server && node --test test/miningProjectFlows.test.js                                                                    # MAP-U-01~07(모델 · DB · 그래프 없음)
-cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/miningProjectFlows.integration.test.js  # MAP-I-01~04(로컬 DB · 그래프 대역 · 실제 지도 셈)
+cd server && node --test test/miningProjectFlows.test.js                                                                    # MAP-U-01~08(모델 · DB · 그래프 없음)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/miningProjectFlows.integration.test.js  # MAP-I-01~05(로컬 DB · 그래프 대역 · 실제 지도 셈)
 cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~05
 ```
 
@@ -39,8 +39,10 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --proj
 | 「프로젝트」만 켜면 메일 쪽 「확인 필요」는 숨는다 | F-MAP-02(results/f-map-02-project-only-1280.png) · MAP-U-06 |
 | 화면을 열어도 새로 세지 않는다 | MAP-I-01 · MAP-U-07 |
 | 「프로세스」 탭에서 들어간다 | F-MAP-05(results/f-map-05-entry-1280.png · f-map-05-entered-1280.png · f-map-05-entry-390.png) |
-| 관리자가 아니면 문이 없다 | F-MAP-05(results/f-map-05-member-1280.png) |
-| 관리자가 아니다 | F-MAP-04(results/f-map-04-denied-1280.png) · MAP-I-02 |
+| 구성원에게도 같은 문이 있다 | F-MAP-05(results/f-map-05-member-1280.png) |
+| 구성원(관리자 아님)이 본다 — 정하는 단추는 없다 | F-MAP-04(results/f-map-04-member-list-1280.png · f-map-04-member-list-390-dark.png) · MAP-I-05 |
+| 남의 메일 건은 가려진다 | F-MAP-04(results/f-map-04-member-mail-1280.png) · MAP-I-05 · MAP-U-08 |
+| 프로젝트 건의 단계와 사람은 그 프로젝트 주인에게만 보인다 | F-MAP-04(results/f-map-04-member-flow-1280.png) · F-MAP-01 · MAP-I-02 · MAP-U-08 |
 | 다른 회사의 프로젝트 건은 보이지 않는다 | MAP-I-03 |
 | 휴대폰에서 본다 | F-MAP-03(results/f-map-03-list-390-dark.png · f-map-03-flow-390-dark.png · f-map-03-cases-390-dark.png) |
 | 회사 그래프가 없다 | MAP-U-07 |

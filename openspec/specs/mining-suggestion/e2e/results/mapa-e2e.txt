@@ -1,14 +1,15 @@
-# F-MAP-01~05 on feat/mining-admin-project-cases fb4ed544 (12-09, 들어가는 곳 더한 뒤)
+# F-MAP-01~05 on feat/mining-admin-project-cases 355ea9f7 + 구성원 공개 작업(12-09, PO 피드백 「관리자만 나오는건 아니다」 반영 뒤)
+
 
 Running 5 tests using 1 worker
 
 ◇ injected env (0) from ../server/.env
 [mining-admin-project-cases] stack on BFF 9261 · web 5661
-  ✓  1 [feature] › tests/feature/mining-admin-project-cases.spec.js:208:1 › F-MAP-01 PC: 관리자 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로 (5.6s)
-  ✓  2 [feature] › tests/feature/mining-admin-project-cases.spec.js:267:1 › F-MAP-02 PC: 「프로젝트」를 끄면 예전 화면(메일만) · 새로 고쳐도 그대로 · 마지막 하나는 켜 둠 · 「프로젝트」만이면 확인 필요는 숨는다 (4.0s)
-  ✓  3 [feature] › tests/feature/mining-admin-project-cases.spec.js:309:1 › F-MAP-03 휴대폰 390 · 밤: 목록 · 필터 · 프로젝트 흐름이 옆으로 넘치지 않는다 (3.7s)
-  ✓  4 [feature] › tests/feature/mining-admin-project-cases.spec.js:336:1 › F-MAP-05 메뉴에서 들어가기: 관리자는 「프로세스」 탭 지도 제목 아래 「프로세스 마이닝 ›」(PC · 휴대폰)과 프로세스 목록 머리에서 — 관리자가 아니면 없다 (12.0s)
-  ✓  5 [feature] › tests/feature/mining-admin-project-cases.spec.js:386:1 › F-MAP-04 관리자가 아니면 목록도 프로젝트 흐름도 「관리자만 볼 수 있어요.」 (3.2s)
+  ✓  1 [feature] › tests/feature/mining-admin-project-cases.spec.js:215:1 › F-MAP-01 PC: 관리자(프로젝트 주인)의 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로 (5.1s)
+  ✓  2 [feature] › tests/feature/mining-admin-project-cases.spec.js:274:1 › F-MAP-02 PC: 「프로젝트」를 끄면 예전 화면(메일만) · 새로 고쳐도 그대로 · 마지막 하나는 켜 둠 · 「프로젝트」만이면 확인 필요는 숨는다 (6.7s)
+  ✓  3 [feature] › tests/feature/mining-admin-project-cases.spec.js:316:1 › F-MAP-03 휴대폰 390 · 밤: 목록 · 필터 · 프로젝트 흐름이 옆으로 넘치지 않는다 (6.4s)
+  ✓  4 [feature] › tests/feature/mining-admin-project-cases.spec.js:343:1 › F-MAP-05 메뉴에서 들어가기: 「프로세스」 탭 지도 제목 아래 「프로세스 마이닝 ›」(PC · 휴대폰)과 프로세스 목록 머리에서 — 구성원에게도 같은 문 (55.5s)
+  ✓  5 [feature] › tests/feature/mining-admin-project-cases.spec.js:395:1 › F-MAP-04 구성원(관리자 아님): 같은 목록 · 필터를 보고 정하는 단추는 없다 — 남의 메일 건 · 프로젝트 건은 날짜 · 단계 수만 (42.0s)
 
-  5 passed (33.9s)
-left [{"u":0,"a":0,"he":0,"sg":0}]
+  5 passed (2.0m)
+left [{"u":0,"a":0,"he":0,"sg":0,"th":0}]

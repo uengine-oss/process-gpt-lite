@@ -859,9 +859,10 @@ onBeforeUnmount(() => {
             <button v-if="phase === 'map' && newList.length" class="newfound press" title="최근 2주 안에 새로 찾은 프로세스 — 눌러서 하나씩 열어 봐요" data-testid="onto-new-found" :data-count="newList.length" @click="openNew">
               <b class="newdot" aria-hidden="true" />새로 발견 {{ newList.length }} ›
             </button>
-            <!-- 관리자: 메일 추천과 이 지도가 찾은 프로젝트 흐름을 원천별로 보는 「마이닝」 화면(change mining-admin-project-cases — 12-09 피드백
-                 「이 마이닝 기능이 어디서 지금 볼 수 있는 거야」: 알림을 받거나 주소를 쳐야만 열리던 화면의 늘 보이는 문, PC · 휴대폰 같은 자리) -->
-            <router-link v-if="status?.admin" class="rtn press" to="/mining" data-testid="onto-mining-link">프로세스 마이닝 ›</router-link>
+            <!-- 메일 추천과 이 지도가 찾은 프로젝트 흐름을 원천별로 보는 「마이닝」 화면(change mining-admin-project-cases — 12-09 피드백
+                 「이 마이닝 기능이 어디서 지금 볼 수 있는 거야」: 알림을 받거나 주소를 쳐야만 열리던 화면의 늘 보이는 문, PC · 휴대폰 같은 자리.
+                 마이닝은 저절로 돌므로 구성원 누구나 — PO 검수 피드백 「관리자만 나오는건 아니다」; 정하는 단추만 관리자) -->
+            <router-link class="rtn press" to="/mining" data-testid="onto-mining-link">프로세스 마이닝 ›</router-link>
           </div>
           <span v-if="phase === 'map'" class="src"><template v-for="(x, i) in sourceParts" :key="i"><i v-if="i"> · </i><span>{{ x }}</span></template></span>
         </div>

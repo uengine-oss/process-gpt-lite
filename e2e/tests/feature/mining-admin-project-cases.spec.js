@@ -1,20 +1,24 @@
-// 관리자 「마이닝」 화면에도 프로젝트 건(위임 · 포크 · 병합) — 원천 필터(메일 · 프로젝트)(change openspec/changes/mining-admin-project-cases, 승인 요청
-// A-1207-08 「B. 관리자 마이닝 화면에도 프로젝트 건을 원천별로 함께 보입니다」 — 2026-12-09 PO 승인). 서버 lib/mining/projectFlows.js(지도가 센 프로세스 +
-// 그 셈이 읽은 사건, 새 데이터 없음) · routes/mining.js GET /mining/project-flows(관리자) → 화면 views/MiningView.vue · components/mining/sources.js.
+// 「마이닝」 화면에도 프로젝트 건(위임 · 포크 · 병합) — 원천 필터(메일 · 프로젝트)(change openspec/changes/mining-admin-project-cases, 승인 요청
+// A-1207-08 「B. 관리자 마이닝 화면에도 프로젝트 건을 원천별로 함께 보입니다」 — 2026-12-09 PO 승인, 같은 날 PO 검수 피드백 「마이닝은 자동으로 되는
+// 것이며 관리자만 나오는건 아니다」로 구성원 누구나 보게). 서버 lib/mining/projectFlows.js(지도가 센 프로세스 + 그 셈이 읽은 사건, 새 데이터 없음) ·
+// routes/mining.js → 화면 views/MiningView.vue · components/mining/sources.js.
 //   F-MAP-01 PC 1280: 관리자가 「마이닝」을 열면 원천 필터가 둘 다 켜져 있고, 메일 추천 둘과 프로젝트 흐름 하나가 한 목록에 원천 표시와 함께(프로젝트 쪽은
 //            「새로 발견」 · 3건) — 숫자는 「보이는 흐름 3개 · 사례 12건」. 프로젝트 흐름을 열면 맡기기 → 가져가기 → 작업 → 병합 요청 → 병합의 단계 카드와
 //            프로젝트 세 건(건마다 단계 · 그 일을 한 사람), 「프로세스 탭에서 보기」는 지도의 그 프로세스를 연다
 //   F-MAP-02 PC 1280: 「프로젝트」를 끄면 예전 화면(메일 추천 목록 · 확인 필요 그대로, 숫자도 메일만) · 새로 고쳐도 꺼진 채 · 마지막 하나(메일)는 끌 수
 //            없음 · 「프로젝트」만 켜면 확인 필요(메일 건)는 숨고 숫자는 프로젝트만
 //   F-MAP-03 휴대폰 390 · 밤: 같은 목록 · 필터 · 흐름이 옆으로 넘치지 않는다
-//   F-MAP-04 관리자가 아니면 목록도 프로젝트 흐름도 「관리자만 볼 수 있어요.」(API 403)
-//   F-MAP-05 메뉴에서 들어가기(12-09 피드백 「이 마이닝 기능이 어디서 지금 볼 수 있는 거야」): 관리자는 「프로세스」 탭 → 지도 제목 아래
-//            「프로세스 마이닝 ›」 → 목록(「프로세스」 탭이 켜진 채), 휴대폰 390 에서도 같은 자리 · 한 번 눌러, 프로세스 목록 머리(지도가 없는
-//            회사의 「프로세스」 탭)에도 「프로세스 마이닝 →」. 관리자가 아니면 두 곳 모두 없다
+//   F-MAP-04 구성원(관리자 아님, PC 1280 · 휴대폰 390): 같은 목록 · 필터 · 숫자를 보고, 정하는 단추(지금 다시 찾기 · 확인 필요 · 정식 등록 · 보류 ·
+//            대화)는 없다. 메일 추천을 열면 자기 메일 건은 고객 · 제목까지, 남의 메일 건은 「다른 사람의 메일 건」(날짜 · 단계 이름만), 프로젝트 흐름을
+//            열면 단계 카드는 같고 건은 「단계와 사람은 그 프로젝트 주인에게만」. 정식 등록 · 보류 API 는 403
+//   F-MAP-05 메뉴에서 들어가기(12-09 피드백 「이 마이닝 기능이 어디서 지금 볼 수 있는 거야」): 「프로세스」 탭 → 지도 제목 아래 「프로세스 마이닝 ›」 →
+//            목록(「프로세스」 탭이 켜진 채), 휴대폰 390 에서도 같은 자리 · 한 번 눌러, 프로세스 목록 머리(지도가 없는 회사의 「프로세스」 탭)에도
+//            「프로세스 마이닝 →」. 구성원(관리자 아님)에게도 같은 문이 있다
 // 자기 스택(lib/localStack.js: 회사 mapa-ui 의 BFF + Vite — 9261~ · 5661~ 의 빈 곳, 회사 그래프는 메모리 대역 graph: true)을 띄우고 지운다. 모델은 이 파일이
 // 빈 포트에 띄우는 대역(일 이름은 글 그대로, 프로세스 이름은 정해 둔 것), 마이닝 서비스(메일 추천을 찾는 쪽)는 없음 — 메일 추천 · 사례는 DB 에 심는다.
 // 프로젝트 건의 기록은 서버가 쓰는 그대로(lib/projectMining.js rowOf — 포크 · 병합은 사람 단계, 작업본의 일은 그 사람의 에이전트 단계)를 심고, 지도는
-// 관리자의 「다시 셈하기」(POST /ontology/build — 실제 셈)로 센다. 사람 · 회사는 지어낸 것이다(가나정밀 · 윤가람 — 관리자 · 생산 팀장, 정하윤 — 견적 담당).
+// 관리자의 「다시 셈하기」(POST /ontology/build — 실제 셈)로 센다. 세 프로젝트의 주인은 윤가람(그 방 행 — 건의 단계 · 사람은 주인에게만), 「설비 부품
+// 견적」의 첫 메일 건은 정하윤의 메일함. 사람 · 회사는 지어낸 것이다(가나정밀 · 윤가람 — 관리자 · 생산 팀장, 정하윤 — 견적 담당).
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1
 // 고치기 전 코드에서 F-MAP-01 을 돌리면(MAPA_BEFORE=1 — 사진 이름만 바뀜) 프로젝트 흐름 줄이 없어 실패한다.
 import { test, expect as baseExpect } from '@playwright/test'
@@ -92,6 +96,8 @@ async function put(r) {
 // one project: the 팀장 hands the quote over, the 담당 takes it on (fork), their agent checks the drawing and drafts the quote, asks to merge, the 팀장 merges
 async function projectRound(hoursAgo) {
   const thread = crypto.randomUUID()
+  // (the project room — 윤가람's: the owner sees each case's steps and people)
+  await S.q(`insert into pro_threads (id, user_id, kind, title) values ($1,$2,'project',$3)`, [thread, GARAM.id, '가나정밀 견적'])
   const at = (m) => new Date(Date.now() - hoursAgo * 3_600_000 + m * 60_000).toISOString()
   const who = (p) => ({ id: p.id, name: p.name, person: true })
   const agent = (p) => ({ id: 'deepagents', name: `${p.name}님의 에이전트`, role: '에이전트' })
@@ -102,10 +108,10 @@ async function projectRound(hoursAgo) {
   }
 }
 // a mail case of a recommendation (as lib/mining/recorder.js keeps one: pro_mining_cases + its handover steps)
-async function mailCase(caseId, steps, daysAgo, { subject, customer, ask = null } = {}) {
+async function mailCase(caseId, steps, daysAgo, { subject, customer, ask = null, owner = null } = {}) {
   const t0 = Date.now() - daysAgo * 86_400_000
   await S.q(`insert into pro_mining_cases (case_id, tenant_id, user_id, customer, subject, category, category_by, category_ask, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [caseId, TENANT, GARAM.id, customer, subject, ask ? null : subject.split(' ')[0], ask ? null : 'ai', ask, new Date(t0).toISOString()])
+    [caseId, TENANT, (owner || GARAM).id, customer, subject, ask ? null : subject.split(' ')[0], ask ? null : 'ai', ask, new Date(t0).toISOString()])
   for (const [i, label] of steps.entries()) {
     await S.q(`insert into handover_events (tenant_id, case_id, origin_room_id, source, is_explicit, to_user_id, to_user_name, to_is_agent, to_role,
                  activity_label, next_activity_label, norm_activity_label, occurred_at) values ($1,$2,$2,'chat_handover',true,$3,$4,false,'생산 팀장',$5,$5,$5,$6)`,
@@ -140,7 +146,8 @@ test.beforeAll(async () => {
   // the mail side
   for (const m of MAIL) {
     const ids = Array.from({ length: m.cases }, (_, i) => `mapa:${m.key}:${i}`)
-    for (const [i, id] of ids.entries()) await mailCase(id, m.steps, m.ago + 1 + i * 0.5, { subject: `${m.name} 요청 ${i + 1}`, customer: `거래처 ${i + 1}` })
+    // (the first case of 「설비 부품 견적」 is in 정하윤's mailbox: she sees it whole, and only the date and steps of the others)
+    for (const [i, id] of ids.entries()) await mailCase(id, m.steps, m.ago + 1 + i * 0.5, { subject: `${m.name} 요청 ${i + 1}`, customer: `거래처 ${i + 1}`, owner: m === MAIL[0] && i === 0 ? HAYUN : null })
     await S.q(`insert into pro_mining_suggestions (tenant_id, pattern_key, process_id, name, summary, pattern, status, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
       [TENANT, m.key, `mined_${m.key.replace(/-/g, '_')}`, m.name, `${m.name} 요청을 처리하는 일이에요.`, {
         case_ids: ids, case_count: m.cases, event_count: m.cases * m.steps.length, main_variant: m.steps, category: m.name, automation_rate: 0,
@@ -205,7 +212,7 @@ const total = (p) => p.locator('[data-testid=mining-total]')
 const rowText = (p) => rows(p).evaluateAll((els) => els.map((e) => [e.querySelector('.st')?.textContent.trim(), e.querySelector('b')?.childNodes[0]?.textContent.trim(),
   e.querySelector('small')?.textContent.trim(), e.querySelector('.n')?.childNodes[0]?.textContent.trim(), e.dataset.source]))
 
-test('F-MAP-01 PC: 관리자 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로', async ({ browser }) => {
+test('F-MAP-01 PC: 관리자(프로젝트 주인)의 마이닝 화면 — 메일 추천과 프로젝트 흐름이 한 목록에 원천 표시와 함께, 열면 단계 · 프로젝트 건, 프로세스 탭으로', async ({ browser }) => {
   const p = await open(browser, GARAM, DESK)
   await p.goto('/mining')
   await expect(p.locator('.mv h1')).toHaveText('프로세스 마이닝')
@@ -333,7 +340,7 @@ test('F-MAP-03 휴대폰 390 · 밤: 목록 · 필터 · 프로젝트 흐름이 
   await p.context().close()
 })
 
-test('F-MAP-05 메뉴에서 들어가기: 관리자는 「프로세스」 탭 지도 제목 아래 「프로세스 마이닝 ›」(PC · 휴대폰)과 프로세스 목록 머리에서 — 관리자가 아니면 없다', async ({ browser }) => {
+test('F-MAP-05 메뉴에서 들어가기: 「프로세스」 탭 지도 제목 아래 「프로세스 마이닝 ›」(PC · 휴대폰)과 프로세스 목록 머리에서 — 구성원에게도 같은 문', async ({ browser }) => {
   // PC: the 「프로세스」 tab → the map → 「프로세스 마이닝 ›」 → the list, the tab stays lit
   const p = await open(browser, GARAM, DESK)
   await p.goto('/chat')
@@ -370,31 +377,65 @@ test('F-MAP-05 메뉴에서 들어가기: 관리자는 「프로세스」 탭 �
   await expect(rows(m)).toHaveCount(3, { timeout: 60_000 })
   expect(m.errors).toEqual([])
   await m.context().close()
-  // not an admin: neither door
+  // a member (not an admin): the same doors
   const h = await open(browser, HAYUN, DESK)
   await h.goto('/process-map')
-  await expect(h.locator('[data-testid=onto-proc-chip]').first()).toBeVisible({ timeout: 60_000 })
-  await expect(h.getByTestId('onto-mining-link')).toHaveCount(0)
+  const hl = h.getByTestId('onto-mining-link')
+  await expect(hl).toBeVisible({ timeout: 60_000 })
   await shot(h, 'f-map-05-member-1280')
+  await hl.click()
+  await expect(h).toHaveURL(/\/mining$/)
+  await expect(rows(h)).toHaveCount(3, { timeout: 60_000 })
   await h.goto('/routines')
-  await expect(h.getByTestId('routine-list')).toBeVisible({ timeout: 60_000 })
-  await expect(h.getByTestId('routine-mining-link')).toHaveCount(0)
+  await expect(h.getByTestId('routine-mining-link')).toBeVisible({ timeout: 60_000 })
   expect(h.errors).toEqual([])
   await h.context().close()
 })
 
-test('F-MAP-04 관리자가 아니면 목록도 프로젝트 흐름도 「관리자만 볼 수 있어요.」', async ({ browser }) => {
+test('F-MAP-04 구성원(관리자 아님): 같은 목록 · 필터를 보고 정하는 단추는 없다 — 남의 메일 건 · 프로젝트 건은 날짜 · 단계 수만', async ({ browser }) => {
   const [f] = (await call(GARAM, 'GET', '/mining/project-flows')).body
-  for (const u of ['/mining/project-flows', `/mining/project-flows/${encodeURIComponent(f.key)}`]) expect((await call(HAYUN, 'GET', u)).status).toBe(403)
+  const sg = (await call(GARAM, 'GET', '/mining/suggestions')).body.find((x) => x.name === MAIL[0].name)
+  // deciding stays the admin's
+  for (const u of [`/mining/suggestions/${sg.id}/register`, `/mining/suggestions/${sg.id}/hold`, '/mining/scan']) expect((await call(HAYUN, 'POST', u, {})).status).toBe(403)
+  expect((await call(HAYUN, 'GET', '/mining/unclassified')).status).toBe(403)
   const p = await open(browser, HAYUN, DESK)
   await p.goto('/mining')
-  await expect(p.locator('.mv .first')).toHaveText('관리자만 볼 수 있어요.', { timeout: 60_000 })
-  await expect(rows(p)).toHaveCount(0)
-  await expect(p.locator('[data-testid=mining-sources]')).toHaveCount(0)
+  await expect(rows(p)).toHaveCount(3, { timeout: 60_000 })
+  await expect(total(p)).toHaveText('보이는 흐름 3개 · 사례 12건')
+  await expect(p.getByTestId('mining-rescan')).toHaveCount(0)
+  await expect(p.locator('.askbox')).toHaveCount(0)
+  await expect(p.locator('.mv .first')).toHaveCount(0)
+  await shot(p, 'f-map-04-member-list-1280')
+  // a mail recommendation: her own case whole, another's the date and the steps' names
+  await rowOf(p, MAIL[0].name).click()
+  const mc = p.getByTestId('mining-mail-case')
+  await expect(mc).toHaveCount(MAIL[0].cases, { timeout: 60_000 })
+  await expect(mc.filter({ hasText: '거래처 1' })).toHaveCount(1)
+  await expect(mc.filter({ hasText: `${MAIL[0].name} 요청 1` })).toHaveCount(1)
+  await expect(p.locator('[data-testid=mining-mail-case][data-hidden="1"]')).toHaveCount(MAIL[0].cases - 1)
+  await expect(p.locator('[data-testid=mining-mail-case][data-hidden="1"] .ch b').first()).toHaveText('다른 사람의 메일 건')
+  expect(await p.locator('.mv').innerText()).not.toMatch(new RegExp(`거래처 [2-5]|${MAIL[0].name} 요청 [2-5]`))
+  await expect(p.getByTestId('mining-member-note')).toBeVisible()
+  await expect(p.getByTestId('mining-decide')).toHaveCount(0)
+  await expect(p.locator('.dial')).toHaveCount(0)
+  await shot(p, 'f-map-04-member-mail-1280', true)
+  // a project flow: the same step cards; each case's steps and people are its owner's (윤가람's)
   await p.goto(`/mining/project/${encodeURIComponent(f.key)}`)
-  await expect(p.locator('.mv .first')).toHaveText('관리자만 볼 수 있어요.')
-  await expect(p.locator('[data-testid=mining-project-case]')).toHaveCount(0)
-  await shot(p, 'f-map-04-denied-1280')
+  await expect(p.locator('[data-testid=mining-project-case]')).toHaveCount(3, { timeout: 60_000 })
+  await expect(p.locator('.flow .step .nm')).toHaveText(FLOW)
+  await expect(p.locator('[data-testid=mining-project-case][data-hidden="1"]')).toHaveCount(3)
+  await expect(p.locator('[data-testid=mining-project-case] .subj').first()).toHaveText('단계 6개 · 단계와 사람은 그 프로젝트 주인에게만 보여요')
+  await expect(p.locator('[data-testid=mining-project-case] .dot')).toHaveCount(0)
+  await shot(p, 'f-map-04-member-flow-1280', true)
   expect(p.errors).toEqual([])
   await p.context().close()
+  // a phone, at night: the same list for a member
+  const m = await open(browser, HAYUN, PHONE, { theme: 'dark' })
+  await m.goto('/mining')
+  await expect(rows(m)).toHaveCount(3, { timeout: 60_000 })
+  await expect(m.getByTestId('mining-rescan')).toHaveCount(0)
+  await noSideScroll(m)
+  await shot(m, 'f-map-04-member-list-390-dark')
+  expect(m.errors).toEqual([])
+  await m.context().close()
 })

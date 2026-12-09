@@ -21,6 +21,9 @@ const app = useApp()
 const route = useRoute()
 const router = useRouter()
 const id = computed(() => route.params.id || '')
+// 보기는 회사 구성원 누구나, 정하는 단추(다시 찾기 · 확인 필요 · 단계 · 제안 · 정식 등록 · 보류 · 대화)는 관리자에게만(2026-12-09 PO 검수 피드백
+// 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다」). 남의 메일 건 · 프로젝트 건은 서버가 가려서 보낸다(hidden)
+const isAdm = ref(false)
 // a project flow's page: its key on the company map (process:… · said:…)
 const pkey = computed(() => route.params.key || '')
 const list = ref([])
@@ -95,15 +98,16 @@ const auto = computed(() => s.value ? Math.round((s.value.pattern.automation_rat
 async function load() {
   err.value = ''
   try {
+    isAdm.value = !!(await api('/mining/me').catch(() => null))?.admin
     if (pkey.value) {
       pf.value = await api(`/mining/project-flows/${encodeURIComponent(pkey.value)}`)
     } else if (id.value) {
       s.value = await api(`/mining/suggestions/${id.value}`)
-      talk.value = await api(`/mining/suggestions/${id.value}/talk`).catch(() => [])
+      talk.value = isAdm.value ? await api(`/mining/suggestions/${id.value}/talk`).catch(() => []) : []
       def.value = s.value.proc_def_id ? await api(`/processes/${encodeURIComponent(s.value.proc_def_id)}`).catch(() => null) : null
     } else {
       list.value = await api('/mining/suggestions')
-      ask.value = await api('/mining/unclassified').catch(() => ({ cases: [], categories: [] }))
+      ask.value = isAdm.value ? await api('/mining/unclassified').catch(() => ({ cases: [], categories: [] })) : { cases: [], categories: [] }
       // (no company map — Ontological not connected — or it could not be read: the mail side alone, as before)
       pflows.value = await api('/mining/project-flows').catch((e) => { if (e.status === 403) throw e; return [] })
     }
@@ -234,9 +238,9 @@ onMounted(async () => {
         <template v-else-if="!id && !pkey">
           <div class="head">
             <h1>프로세스 마이닝</h1>
-            <span class="sub">사람과 에이전트가 주고받은 인계 기록에서 반복되는 흐름을 찾아 정식 프로세스로 추천해요.</span>
+            <span class="sub">사람과 에이전트가 주고받은 인계 기록에서 반복되는 흐름을 저절로 찾아 정식 프로세스로 추천해요.</span>
             <span class="sp" />
-            <button class="hbtn glass press" :disabled="busy === 'scan'" @click="rescan"><Icon name="refresh" :size="15" /> {{ busy === 'scan' ? '찾는 중…' : '지금 다시 찾기' }}</button>
+            <button v-if="isAdm" class="hbtn glass press" :disabled="busy === 'scan'" data-testid="mining-rescan" @click="rescan"><Icon name="refresh" :size="15" /> {{ busy === 'scan' ? '찾는 중…' : '지금 다시 찾기' }}</button>
           </div>
           <!-- 원천 필터: 메일 · 프로젝트(기본 둘 다), 단추마다 그 원천의 흐름 · 사례 수, 오른쪽은 켠 원천만 센 수 -->
           <div class="srcbar" role="group" aria-label="원천" data-testid="mining-sources">
@@ -254,7 +258,7 @@ onMounted(async () => {
             <small>{{ x.steps.join(' → ') }}</small>
             <span class="n">{{ x.case_count }}건<i v-if="x.proposal_count" class="newdot" :title="`새 사례 ${x.proposal_count}건이 제안으로 와 있어요`">+{{ x.proposal_count }}</i></span>
           </button>
-          <section v-if="on.has('mail') && ask.cases.length" class="askbox">
+          <section v-if="isAdm && on.has('mail') && ask.cases.length" class="askbox">
             <h2>확인 필요 <small>어떤 업무인지 알려 주시면 다음 찾기부터 그 업무로 묶여요</small></h2>
             <div v-for="c in ask.cases" :key="c.case_id" class="arow glass">
               <b>{{ c.subject || c.case_id }}</b>
@@ -310,12 +314,17 @@ onMounted(async () => {
           <section>
             <h2>실제 처리 사례 <small>프로젝트 하나(또는 폴더 맡기기 하나)가 한 사례예요</small></h2>
             <div class="cases">
-              <div v-for="c in pf.cases" :key="c.case_id" class="case glass" data-testid="mining-project-case">
+              <div v-for="(c, n) in pf.cases" :key="c.case_id || `case-${n}`" class="case glass" data-testid="mining-project-case" :data-hidden="c.hidden ? 1 : 0">
                 <div class="ch"><b>{{ c.kind === 'handover' ? '폴더 맡기기' : '프로젝트' }}</b><span class="when">{{ fmt(c.first) }} · {{ dur(c.minutes) }}</span></div>
-                <small class="subj">{{ peopleOf(c) }}</small>
-                <div class="trail">
-                  <span v-for="(e, k) in c.steps" :key="k" class="dot" :class="{ agent: e.agent }" :title="`${e.activity} · ${e.who}`">{{ e.activity }}</span>
-                </div>
+                <template v-if="c.hidden">
+                  <small class="subj hid">단계 {{ c.step_count }}개 · 단계와 사람은 그 프로젝트 주인에게만 보여요</small>
+                </template>
+                <template v-else>
+                  <small class="subj">{{ peopleOf(c) }}</small>
+                  <div class="trail">
+                    <span v-for="(e, k) in c.steps" :key="k" class="dot" :class="{ agent: e.agent }" :title="`${e.activity} · ${e.who}`">{{ e.activity }}</span>
+                  </div>
+                </template>
               </div>
             </div>
           </section>
@@ -353,7 +362,7 @@ onMounted(async () => {
                 <small>{{ x.need === 'when' ? `언제 이 갈래로 가나요? (${(x.alternatives || []).join('·')} 대신)` : x.need === 'redo' ? '언제 다시 하나요?' : '언제 건너뛰나요? 건너뛰지 않으면 필수' }}</small>
                 <small class="draft" :class="{ none: !x.draft }">{{ x.draft ? `초안: ${x.draft} · 사례 ${x.total}건 중 ${x.matched}건 맞음` : '초안 없음' }}</small>
               </div>
-              <div class="ub">
+              <div v-if="isAdm" class="ub">
                 <button v-if="x.draft" class="go press" :disabled="!!busy" @click="decideStep(x, 'draft')">초안대로</button>
                 <button v-if="x.need === 'skip'" class="hold press" :disabled="!!busy" @click="decideStep(x, 'required')">필수로</button>
                 <button class="hold press" :disabled="!!busy" title="대화로 조건 말하기" aria-label="대화로 조건 말하기" @click="sayStep(x)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 0 1-12.3 7.6L3 21l1.4-5.4A8.5 8.5 0 1 1 21 12z" /></svg></button>
@@ -388,13 +397,15 @@ onMounted(async () => {
             <div class="ph">
               <h2>제안 <small>같은 업무로 보이는 새 사례 {{ s.proposal.case_count }}건 · 정하기 전에는 프로세스가 바뀌지 않아요</small></h2>
               <span class="sp" />
-              <button class="hold press" :disabled="talking" @click="proposal(false)">넣지 않기</button>
-              <button class="go press" :disabled="talking" @click="proposal(true)">반영</button>
+              <template v-if="isAdm">
+                <button class="hold press" :disabled="talking" @click="proposal(false)">넣지 않기</button>
+                <button class="go press" :disabled="talking" @click="proposal(true)">반영</button>
+              </template>
             </div>
             <div class="cases">
-              <div v-for="c in s.proposal.cases" :key="c.case_id" class="case glass">
-                <div class="ch"><b>{{ c.customer || '고객' }}</b><span class="when">{{ fmt(c.created_at) }}</span></div>
-                <small class="subj">{{ c.subject }}</small>
+              <div v-for="(c, n) in s.proposal.cases" :key="c.case_id || `p-${n}`" class="case glass" :data-hidden="c.hidden ? 1 : 0">
+                <div class="ch"><b>{{ c.hidden ? '다른 사람의 메일 건' : c.customer || '고객' }}</b><span class="when">{{ fmt(c.created_at) }}</span></div>
+                <small class="subj" :class="{ hid: c.hidden }">{{ c.hidden ? '고객 · 제목은 그 메일함 주인과 관리자에게만 보여요' : c.subject }}</small>
                 <div class="trail">
                   <span v-for="(e, k) in c.steps" :key="k" class="dot" :class="{ agent: e.agent }" :title="`${e.activity} · ${e.who}`">{{ e.activity.split(' ')[0] }}</span>
                   <span v-for="m in c.missing" :key="m" class="dot miss" :title="`필수 단계 ${m} 를 거치지 않았어요`">{{ m }} ✕</span>
@@ -406,11 +417,11 @@ onMounted(async () => {
           <section>
             <h2>실제 처리 사례 <small>메일 한 통이 한 사례예요</small></h2>
             <div class="cases">
-              <div v-for="c in s.cases" :key="c.case_id" class="case glass">
-                <div class="ch"><b>{{ c.customer || '고객' }}</b><span class="when">{{ fmt(c.created_at) }} · {{ c.minutes >= 60 ? `${Math.round(c.minutes / 6) / 10}시간` : `${c.minutes}분` }}</span><span v-if="c.demo" class="demo">예시 데이터</span></div>
-                <small class="subj">{{ c.subject }}</small>
+              <div v-for="(c, n) in s.cases" :key="c.case_id || `c-${n}`" class="case glass" data-testid="mining-mail-case" :data-hidden="c.hidden ? 1 : 0">
+                <div class="ch"><b>{{ c.hidden ? '다른 사람의 메일 건' : c.customer || '고객' }}</b><span class="when">{{ fmt(c.created_at) }} · {{ c.minutes >= 60 ? `${Math.round(c.minutes / 6) / 10}시간` : `${c.minutes}분` }}</span><span v-if="c.demo" class="demo">예시 데이터</span></div>
+                <small class="subj" :class="{ hid: c.hidden }">{{ c.hidden ? '고객 · 제목은 그 메일함 주인과 관리자에게만 보여요' : c.subject }}</small>
                 <div class="trail">
-                  <span v-for="(e, k) in c.steps" :key="k" class="dot" :class="{ agent: e.agent }" :title="`${e.activity} · ${e.who}`">{{ e.activity.split(' ')[0] }}</span>
+                  <span v-for="(e, k) in c.steps" :key="k" class="dot" :class="{ agent: e.agent }" :title="e.who ? `${e.activity} · ${e.who}` : e.activity">{{ e.activity.split(' ')[0] }}</span>
                   <span v-for="m in c.missing" :key="m" class="dot miss" :title="`필수 단계 ${m} 를 거치지 않았어요`">{{ m }} ✕</span>
                 </div>
               </div>
@@ -428,7 +439,13 @@ onMounted(async () => {
             <BpmnView :src="previewSrc" :height="420" class="bpmn glass" @loaded="(x) => (previewToken = x.token)" />
           </section>
 
-          <div v-if="s.status === 'suggested'" class="decide glass">
+          <div v-if="s.status === 'suggested' && !isAdm" class="decide pnote glass" data-testid="mining-member-note">
+            <div class="dt">
+              <b>이 흐름을 정식 프로세스로 등록할지는 관리자가 정해요.</b>
+              <small>마이닝은 저절로 돌아요. 누구나 찾은 흐름과 근거를 볼 수 있고, 정식 등록 · 보류 · 확인 필요는 관리자가 정해요.</small>
+            </div>
+          </div>
+          <div v-if="s.status === 'suggested' && isAdm" class="decide glass" data-testid="mining-decide">
             <div class="dt">
               <b>{{ busy === 'register' ? '프로세스 정의를 만드는 중이에요…' : s.undecided?.length ? `확인 필요 ${s.undecided.length}개를 먼저 정해 주세요` : '이 흐름을 정식 프로세스로 등록할까요?' }}</b>
               <small>등록하면 BPMN·양식·역할·단계별 스킬이 담긴 프로세스 정의가 만들어지고, 다음 비슷한 메일부터 이 프로세스가 알아서 시작돼요.</small>
@@ -467,7 +484,7 @@ onMounted(async () => {
     </div>
 
     <!-- 이 추천과의 대화: 둥근 버튼(다른 화면의 대화 버튼과 같은 모양)으로 열고 닫는다 -->
-    <template v-if="id && s && !denied">
+    <template v-if="id && s && !denied && isAdm">
       <Transition name="drawer">
         <aside v-if="talkOpen" class="talk glass" aria-label="이 추천과 대화">
           <div class="th2"><b>{{ s.name }}</b><button class="x press" aria-label="대화 닫기" @click="talkOpen = false"><Icon name="close" :size="16" /></button></div>
@@ -522,6 +539,7 @@ h1 { margin: 0; font-size: 30px; font-weight: 500; letter-spacing: -0.02em; }
 .src { display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 12px; width: fit-content; border: 1px solid var(--hairline); color: var(--text-secondary); }
 .src.project { border-color: rgba(161 208 255 / .45); color: var(--color-info); }
 .newtag { font-style: normal; margin-left: 8px; font-size: 11.5px; padding: 1px 7px; border-radius: 8px; background: var(--color-attention); color: #fff; font-weight: 500; vertical-align: 2px; }
+.subj.hid, .case .hid { color: var(--text-tertiary); font-style: normal; }
 .srcbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 14px; }
 .srcchip { height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--hairline); background: transparent; color: var(--text-secondary); }
 .srcchip small { font-size: 12.5px; color: var(--text-tertiary); }

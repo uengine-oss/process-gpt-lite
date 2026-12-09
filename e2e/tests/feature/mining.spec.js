@@ -12,25 +12,30 @@ const MINER = (process.env.MINER_URL || (LOCAL_API ? 'http://127.0.0.1:8015' : '
 const minerUp = async () => !!MINER && fetch(`${MINER}/health`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false)
 
 test.describe('프로세스 마이닝 (lib/mining)', () => {
-  test('F-MN-01 추천·등록·보류는 관리자만 (일반 사용자 403), /mining/me 는 관리자 여부만', async ({ as }) => {
+  // (2026-12-09 PO 검수 피드백 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다」 — change mining-admin-project-cases: 보기는 구성원 누구나,
+  // 정하는 것은 관리자만. 남의 메일 건이 가려지는 것은 server/test/miningProjectFlows.integration.test.js MAP-I-05 · e2e F-MAP-04)
+  test('F-MN-01 보기는 구성원 누구나, 찾기 · 확인 필요 · 등록 · 보류 · 대화는 관리자만(일반 사용자 403), /mining/me 는 관리자 여부만', async ({ as }) => {
     const u = await as('mn-user')
     expect((await u.get('/mining/me')).body).toEqual({ admin: false })
-    expect((await u.get('/mining/suggestions')).status).toBe(403)
+    expect((await u.get('/mining/suggestions')).status).toBe(200)
+    expect((await u.get('/mining/project-flows')).status).toBe(200)
     expect((await u.post('/mining/scan')).status).toBe(403)
+    expect((await u.get('/mining/unclassified')).status).toBe(403)
     const id = '00000000-0000-4000-8000-000000000000'
-    expect((await u.get(`/mining/suggestions/${id}`)).status).toBe(403)
+    expect((await u.get(`/mining/suggestions/${id}`)).status).toBe(404)
+    expect((await u.get(`/mining/suggestions/${id}/talk`)).status).toBe(403)
     expect((await u.post(`/mining/suggestions/${id}/register`)).status).toBe(403)
     expect((await u.post(`/mining/suggestions/${id}/hold`)).status).toBe(403)
   })
 
-  test('F-MN-01b 관리자가 아니면 화면에 "관리자만 볼 수 있어요" — 영어에서도(거절은 메시지 글이 아니라 403 으로 알아봄)', async ({ browser }) => {
+  test('F-MN-01b 관리자가 아니어도 화면을 본다(「지금 다시 찾기」는 없음) — 영어에서도, 정하는 것의 거절 글은 그 사람의 언어로', async ({ browser }) => {
     // (the English demo tenant: English only; an English account is pro-en-fix-*, a Korean one pro-rt-fix-*)
     for (const lang of TENANT === 'en-demo' ? ['en'] : ['ko', 'en']) {
       const u = api.client(await api.login(lang === 'en' ? `pro-en-fix-mining-${TENANT === 'en-demo' ? 'en' : 'local'}@uengine.org` : 'pro-rt-fix-mining-viewer@uengine.org'))
       await u.post('/profile', { name: lang === 'en' ? 'Alex Kim' : '김알렉스', birth: '1990-01-01', onboarded: true })
       expect((await u.put('/me/lang', { lang })).status).toBe(200)
-      // the refusal the page reads is in the account's language: no "관리자" in the English one
-      const r = await u.get('/mining/suggestions')
+      // a decision's refusal is in the account's language: no "관리자" in the English one
+      const r = await u.post('/mining/scan')
       expect(r.status).toBe(403)
       if (lang === 'en') expect(r.body.error).not.toMatch(/관리자/)
       const ctx = await browser.newContext({ locale: lang === 'en' ? 'en-US' : 'ko-KR', baseURL: PGPT_URL })
@@ -38,9 +43,9 @@ test.describe('프로세스 마이닝 (lib/mining)', () => {
       const page = await ctx.newPage()
       try {
         await page.goto('/mining')
-        await expect(page.locator('.mv .first')).toHaveText(lang === 'en' ? 'Only admins can see this.' : '관리자만 볼 수 있어요.', { timeout: 30_000 })
-        // not the empty list a non-admin used to get in English
-        await expect(page.locator('.mv h1')).toHaveCount(0)
+        await expect(page.locator('.mv h1')).toHaveText(lang === 'en' ? 'Process mining' : '프로세스 마이닝', { timeout: 30_000 })
+        await expect(page.locator('[data-testid=mining-sources]')).toBeVisible()
+        await expect(page.getByTestId('mining-rescan')).toHaveCount(0)
       } finally { await ctx.close() }
     }
   })

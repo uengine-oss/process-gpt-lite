@@ -8,8 +8,11 @@
 //   - 건이 어느 묶음인가: 그 건의 단계 대부분(기본 60%)이 그 프로세스의 일이고 두 단계 이상이 그 안에 있으면 그 프로세스 — 「바로잡기」가 프로세스의
 //     실제 건을 고르는 규칙(refine.js caseSequences)과 같다. 여러 프로세스가 맞으면 더 많이 겹치는 쪽, 같으면 건이 많은 쪽(지도가 단계를 칠하는 쪽)
 // 채택 · 단계(제안 · 자동 · 관찰)는 지금처럼 「프로세스」 탭에서 정한다 — 이 화면은 보여 주고 그쪽으로 잇는다. 정식 등록(메일 추천의 BPMN 저장)은
-// 프로젝트 묶음에 없다. 권한은 관리자 화면 그대로(routes/mining.js admin), 회사 범위는 지도 그대로(회사마다 그래프 하나 · 사건은 그 회사의 행만).
-// 프로젝트 제목 · 맡긴 말은 지도에 없으므로 여기에도 없다: 건은 원천 · 날짜 · 단계 · 그 단계를 한 사람으로만 보인다.
+// 프로젝트 묶음에 없다. 회사 범위는 지도 그대로(회사마다 그래프 하나 · 사건은 그 회사의 행만).
+// 보는 사람(2026-12-09 PO 검수 피드백 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다」): 「프로세스」 탭 지도처럼 회사 구성원 누구나 본다.
+// 흐름(이름 · 단계 · 단계 카드의 역할 · 한 사람들 · 건 수)은 지도가 모두에게 보이는 만큼이고, 건 하나의 단계와 그 일을 한 사람은 지도의 근거
+// (ontology/evidence.js — 프로젝트에서 한 일은 그 프로젝트 주인에게만, 다른 사람에게는 날짜와 출처만)와 같게 그 프로젝트 주인에게만 보인다.
+// 프로젝트 제목 · 맡긴 말은 지도에 없으므로 여기에도 없다.
 import { HANDOVER_SOURCE } from '../ontology/handoverSource.js'
 
 // the sources a project's work comes from on the map (build.js loadEvents — 'project': a project's case, project:<thread>; project_handover:
@@ -129,6 +132,32 @@ async function mapAndEvents({ read, load, fresh } = {}) {
   return { processes: marked, events }
 }
 
+// a case as the viewer sees it (pure): the project's owner sees its steps and who did each; anyone else the date, how long it took and how many
+// steps (as the map's evidence shows another person's project work: the date and the source). mine: is the viewer that project's owner
+export function caseView(c, mine) {
+  if (mine) return { ...c, mine: true }
+  return { case_id: null, kind: c.kind, first: c.first, last: c.last, minutes: c.minutes, events: c.events, step_count: (c.steps || []).length, steps: [], hidden: true, mine: false }
+}
+
+// the owner of each project case: a project's case (project:<thread>) is its project thread's owner; a folder handover's (handover:<id>) the
+// owner of the project it was handed in (SQL 079). → Map(case id → user id). read (tests): q
+export async function ownersOf(caseIds = [], read = null) {
+  const q = read || (await import('../supa.js')).q
+  const out = new Map()
+  const threads = caseIds.filter((x) => String(x).startsWith('project:')).map((x) => String(x).slice(8))
+  const hands = caseIds.filter((x) => String(x).startsWith('handover:')).map((x) => String(x).slice(9))
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const t = threads.filter((x) => UUID.test(x))
+  if (t.length) for (const r of await q('select id::text as id, user_id::text as owner from pro_threads where id::text = any($1)', [t])) out.set(`project:${r.id}`, r.owner)
+  const h = hands.filter((x) => UUID.test(x))
+  if (h.length) {
+    const rows = await q(`select h.id::text as id, t.user_id::text as owner from pro_project_handovers h join pro_threads t on t.id = h.thread_id where h.id::text = any($1)`, [h])
+      .catch((e) => { if (e.code === '42P01') return []; throw e })
+    for (const r of rows) out.set(`handover:${r.id}`, r.owner)
+  }
+  return out
+}
+
 // the list (GET /mining/project-flows): each flow without its cases
 export async function projectFlows(deps = {}) {
   const m = await mapAndEvents(deps)
@@ -136,11 +165,14 @@ export async function projectFlows(deps = {}) {
   return flowsOf(m.processes, projectCases(m.events)).map(({ cases, ...f }) => f)
 }
 
-// one flow (GET /mining/project-flows/:key): its cases (each with its steps) and its step cards, or null
-export async function projectFlow(key, deps = {}) {
+// one flow (GET /mining/project-flows/:key): its step cards and its cases — each case's steps to its project's owner (viewer: {id}; none: all,
+// for the server's own use) — or null
+export async function projectFlow(key, { viewer = null, owners = ownersOf, ...deps } = {}) {
   const m = await mapAndEvents(deps)
   if (!m) return null
   const f = flowsOf(m.processes, projectCases(m.events)).find((x) => x.key === String(key || ''))
   if (!f) return null
-  return { ...f, cards: stepCards(f.cases, f.steps), cases: f.cases.map((c) => ({ ...c, minutes: Math.max(0, Math.round((time(c.last) - time(c.first)) / 60000)) })) }
+  const own = viewer ? await owners(f.cases.map((c) => c.case_id)) : null
+  const cases = f.cases.map((c) => ({ ...c, minutes: Math.max(0, Math.round((time(c.last) - time(c.first)) / 60000)) }))
+  return { ...f, cards: stepCards(f.cases, f.steps), cases: viewer ? cases.map((c) => caseView(c, own.get(c.case_id) === String(viewer.id))) : cases }
 }
