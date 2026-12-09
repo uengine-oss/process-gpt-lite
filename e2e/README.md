@@ -4377,7 +4377,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run panel-files -- env RT_WORKERS=1 np
 
 ```bash
 cd server && node --test test/browserSteps.test.js                         # SC10-U-01~03 (기본 10분 · 환경 변수 · 가짜 시계 9분 59초/10분 · 이어 세기)
-cd server && node --test test/browser-stall.test.js                        # SC10-I-01~02 (진짜 Chromium · 대본 모델 · DB — 같은 말 거듭 기다리기 「(2초 더)」 · 스크롤이 끼면 처음부터)
+cd server && node --test test/browser-stall.test.js                        # SC10-I-01~03 (진짜 Chromium · 대본 모델 · DB — 같은 말 거듭 기다리기 「(2초 더)」 · 사이에 누른 다시 시도 · 스크롤이 끼면 처음부터)
 cd e2e && ~/.claude/tools/lite/reclock.sh run stall10 -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/stall-card-after-10min.spec.js   # F-SC10-01~03 (자체 스택 8975~ · 5375~, BFF PRO_BROWSER_STALL_MS=30000)
 ```
 
@@ -4386,10 +4386,10 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run stall10 -- env RT_WORKERS=1 npx pl
 | 기준은 `PRO_BROWSER_STALL_MS`, 기본 600000(10분) · 비었거나 숫자가 아니거나 1000 미만은 기본값 · 카드의 `after`(초)는 서버 값 · 화면 기본값도 600 | 사용자 12-09 | SC10-U-01 · F-SC10-01 | 단위 · feature | ✅ |
 | 기준 전에는 카드 · 독의 호박색 테두리 없이 진행 알약만(「「…」 사라지기를 기다리는 중 · 0:2x」) — 9분 59초에는 알리지 않고 10분에 한 번(가짜 시계) | 사용자 12-09 | SC10-U-02 · F-SC10-01 | 단위 · feature | ✅ |
 | 기준이 지나면 카드(무엇 · 몇 초째 · 「다시 시도」 · 「그만두기」), 알약은 계속, 「그만두기」 → `cancelled` · 「취소함 · <제목>」(PC 1280) | 회귀 방지 | F-SC10-01 | feature | ✅ |
-| 카드의 「다시 시도」 → 카드가 사라지고 같은 것을 0:0x 부터 다시 기다림, 곧바로 다시 뜨지 않음 · 생성이 끝나면 작업 끝(휴대폰 390, 카드와 단추가 화면 안) | 회귀 방지 | F-SC10-02 | feature | ✅ |
+| 카드의 「다시 시도」 → 카드가 사라지고 같은 것을 0:0x 부터 다시 기다림, 곧바로 다시 뜨지 않음 · 생성이 끝나면 작업 끝(휴대폰 390, 카드와 단추가 화면 안) | 회귀 방지 | F-SC10-02 · SC10-I-03 | 통합 · feature | ✅ |
 | 기다리기 한도(12초 · 운영 5분)가 기준보다 짧아 같은 말을 거듭 기다림 → 처음부터 이어 세어 기준에 카드 「(12초 더)」, 거듭하는 사이에도 카드는 그대로(사라졌다 다시 뜨지 않음, 멈춤 1번)(휴대폰 390 · 밤 테마) | design 「확인」 | F-SC10-03 · SC10-U-03 · SC10-I-01 | 단위 · 통합 · feature | ✅ |
 | 기다리기 사이에 페이지를 움직이는 동작(스크롤)이 끼면 처음부터 셈 | design 결정 2 | SC10-I-02 | 통합 | ✅ |
 | 고치기 전 코드(origin/main a8b9f232)에서 F-SC10-01 「21초에 카드가 떴다」 · F-SC10-03 카드가 끝내 안 뜸 | 브리프 | `stall10-before.txt` · `stall10-03-before-main-390-dark.png` | feature | ✅ |
 | 기다리기 한도 자신(5분 등)을 늘리기 | proposal 「범위 밖」 | — (측정 뒤 따로 물음) | — | ✗ |
 
-12-09 실행 결과(이 작업 트리, BFF 는 `NODE_PATH`로 `word-extractor`): 단위 `browserSteps.test.js` 16/16 · 통합 `browser-stall.test.js` 15/15 · F-SC10-01~03 3/3 · 이웃 회귀 F-BW-01~04 4/4(자체 스택) · `browser-long-work` 17/17 · `browser-wait-busy` 8/8(`browser-local` 23개는 이 작업 트리에 Electron 이 없어 건너뜀) · `npx vite build` 통과. 결과 파일 `stall10-unit.txt` · `stall10-e2e.txt` · `stall10-regress.txt` · `stall10-before.txt`. 사진(직접 열어 봄): `openspec/specs/browser-handoff/e2e/results/stall10-01-before-1280.png`(25초 전 — 알약만) · `stall10-01-card-1280.png`(31초 — 카드 · 독 호박색) · `stall10-02-card-390.png` · `stall10-02-retried-390.png` · `stall10-02-done-390.png` · `stall10-03-chain-390-dark.png`(「(12초 더)」 30초).
+12-09 실행 결과(이 작업 트리, BFF 는 `NODE_PATH`로 `word-extractor`): 단위 `browserSteps.test.js` 16/16 · 통합 `browser-stall.test.js` 16/16 · F-SC10-01~03 3/3 · 이웃 회귀 F-BW-01~04 4/4(자체 스택) · `browser-long-work` 17/17 · `browser-wait-busy` 8/8(`browser-local` 23개는 이 작업 트리에 Electron 이 없어 건너뜀) · `npx vite build` 통과. 결과 파일 `stall10-unit.txt` · `stall10-e2e.txt` · `stall10-regress.txt` · `stall10-before.txt`. 영상(일부 공개): 데모 https://youtu.be/xwW1n_izFdo (1:13 — 고치기 전 코드는 20초에 카드, 고친 코드는 기본값 10분 그대로 5분 기다리기를 거듭해 10분에 「(5분 더)」 카드. 서버 · 화면 · Chromium · DB 는 실제, 모델 · 판정 · 사이트는 대역) · 구현 설명 https://youtu.be/rWjtu9o7fM8 (3:17). 데모 장면 `openspec/specs/browser-handoff/e2e/results/stall-10min-demo-ko-frame-01~04.webp`. 사진(직접 열어 봄): `openspec/specs/browser-handoff/e2e/results/stall10-01-before-1280.png`(25초 전 — 알약만) · `stall10-01-card-1280.png`(31초 — 카드 · 독 호박색) · `stall10-02-card-390.png` · `stall10-02-retried-390.png` · `stall10-02-done-390.png` · `stall10-03-chain-390-dark.png`(「(12초 더)」 31초).

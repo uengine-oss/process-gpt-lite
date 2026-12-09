@@ -4,7 +4,7 @@
 //   - 칸에 쓴 값·자리 표시 글자를 기다리면 바로 끝나고, 스스로 하는 일이 없는 페이지에서는 기다리지 않는다
 //   - 모델이 답하지 않으면 카드가 「기다리는 중 · AI 모델의 답」 → 「다시 시도」로 그 걸음만 다시
 //   - 멈춘 채 「그만두기」: 바로 끝나고, 브라우저는 다음 작업으로 넘어간다
-//   - 기다리기 한도가 기준보다 짧아 같은 말을 거듭 기다리면 처음 기다린 때부터 센다, 다른 동작이 끼면 처음부터(SC10-I-01 · 02, 2026-12-09)
+//   - 기다리기 한도가 기준보다 짧아 같은 말을 거듭 기다리면 처음 기다린 때부터 센다, 다시 시도 · 다른 동작이 끼면 처음부터(SC10-I-01~03, 2026-12-09)
 //   - 페이지의 스크립트가 끝나지 않아 렌더러가 답하지 않아도, 다음 작업은 새 탭(또는 새 브라우저)에서 한다
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -259,6 +259,29 @@ test('SC10-I-01 같은 말을 거듭 기다리면(한도 2.4초 < 기준 4초): 
   assert.deepEqual([...new Set(seen.slice(0, gone))], [stalled.since], '끝나기 전까지 같은 카드')
   assert.ok(seen.slice(gone).every((x) => x === null), '사라진 카드가 다시 떴다')
   assert.equal((await card(goal)).content.stall, null, '작업이 끝나면 거둔다')
+})
+
+test('SC10-I-03 거듭 기다리는 사이(모델 차례)에 뜬 카드의 「다시 시도」: 카드가 사라지고, 다음 기다리기는 처음부터 센다', async () => {
+  Object.assign(browser.STEP, { stallMs: 4000 })
+  const goal = '거듭 기다리는 사이 다시 시도'
+  const wait = (minutes) => ['wait_for_page', { minutes, gone_text: '가상 날짜 고르기' }]
+  // two waits of 2.4 s (the card at 4 s, in the second), then a model that does not answer — the card stays through it
+  const running = run(goal, [wait(0.04), wait(0.04), 'hang', wait(0.05), ['finish', { summary: '다시 기다렸어요.' }]], `${site.url}/picker`)
+  const stalled = await until(async () => (await card(goal))?.content.stall, 20_000)
+  assert.ok(stalled, '카드가 오지 않았다')
+  await until(async () => hung.includes(goal), 20_000)
+  await sleep(600)
+  assert.equal((await card(goal)).content.stall?.since, stalled.since, '모델 차례에도 같은 카드')
+  const { id } = await card(goal)
+  assert.equal(browser.retryStep(user, id), true)
+  const gone = await until(async () => (await card(goal))?.content.stall === null, 5000)
+  assert.ok(gone, '다시 시도 뒤에도 카드가 남았다')
+  const r = await running
+  Object.assign(browser.STEP, { stallMs: keep.stallMs })
+  assert.equal(r.state, 'done', r.summary)
+  assert.equal(r.stats.retries, 1)
+  // the wait after 다시 시도 (3 s) counted from its own start: no second card
+  assert.equal(r.stats.stalls, 1)
 })
 
 test('SC10-I-02 기다리기 사이에 다른 동작(스크롤)이 끼면 처음부터 센다 — 2.4초 기다리기 둘(기준 4초)은 카드를 띄우지 않는다', async () => {

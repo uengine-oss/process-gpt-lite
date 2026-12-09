@@ -2331,6 +2331,8 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       }
       if (e.kind === 'cancel' || task.cancelled) break
       task.prev = null
+      // (다시 시도 — or words that steer it — between two waits for the same words: the next wait counts from now, the card goes)
+      task.waitRun = null
       turn--
       // the PC went off part way (hooksFor lost): the next turn pauses the task
       if (task.lostTurn) { task.lostTurn = false; continue }
