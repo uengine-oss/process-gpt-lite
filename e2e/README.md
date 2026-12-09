@@ -4650,3 +4650,29 @@ cd server && FSK_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillDeps/measure.m
 12-09 21:3x 독립 검증 반영 뒤: 단위 FSK-U-01~08 8/8 · 통합 FSK-I-01~13 12/12 · F-FSK-01~12 12/12(1.2분) · 관련 서버 시험 145/146(같은 FFO-L3) · 관련 Playwright 시험 29/29.
 
 12-09 첫 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 FSK-U-01~06 6/6 · 통합 FSK-I-01~07 7/7 · F-FSK-01~09 9/9(1.1분) · F-FSK-00(수정 전 origin/main 5ed2b6eb) 1/1 · `npx vite build` 통과. 관련 시험: 서버 `pcProposals` · `championFolders` · `folderDrop` · `folderDropUpload` · `folderTrash` · `templateFolders` · `i18n-dictionary`와 함께 137/138(`folderFindOpen` FFO-L3은 공용 node_modules에 개발 의존성 `cfb`가 없어 시작 전에 실패 — 이번 변경과 무관), Playwright folder-drop F-DR 10/10 · champion-folders F-CH 7/7 · pc-proposals F-PCP 5/5 · template-folders F-TF 7/7. 실제 모델 평가: 16가지 × 3 = 44/48(정밀도 0.89 · 재현율 1.00 · 중앙값 981 ms · p90 2.9초). 사진 · 출력: `openspec/specs/folder-skills/e2e/results/fsk-*`.
+
+### 162. 예약 실행도 내 계정으로 — 예약마다 로그인 동의, 되돌릴 수 없는 일은 기한 있는 승인 카드, 채팅에서 시킨 「지금 실행」은 사람이 있는 실행 (스펙 `scheduled-login-consent` · `agent-browser` · `browser-handoff` 델타, 변경 `openspec/changes/scheduled-login-consent`(ADR `design.md`))
+
+근거: 2026-12-09 휴대폰 — 「매월 1일 … NotebookLM 에서 2개월 넘은 노트를 … 백업한 뒤 삭제」 예약을 「일단 지금 바로 한번 해봐」로 돌렸더니 로그인 전 소개 화면만 보고 「공개 페이지를 읽기만 해요」, 사용자 「왜 로그인이 자동으로 안되나. 나의 vault 에 이미 로그인 정보가 다 들어있을텐데」 → 「예약마다 동의(추천)」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 모델 · 판정 · deepagents 는 이 파일이 띄우는 대역이고, 사이트는 지어낸 대역 「노트 서비스」(`server/test/fixtures/noteService.mjs`), 사람은 지어낸 가나정밀 윤가람이다.
+
+```bash
+cd server && node --test test/scheduleLogins.test.js test/scheduleLogins.integration.test.js      # SLC-U-01~33 (모델 없음 · 개발 DB)
+cd server && node --test test/scheduleLogins.browser.e2e.mjs                                         # SLC-I-01~03 (실제 Chromium · 보관함)
+cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --project=feature tests/feature/scheduled-login-consent.spec.js --workers=1   # F-SLC-01~06 (자체 스택 9091~ · 5491~)
+# 고치기 전 코드와 비교: origin/main 코드에서 SLC_BEFORE=1 — F-SLC-00, 사진 slc-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 내 계정 사이트가 필요한 예약을 만들면 동의 카드(사이트 · 할 수 있는 일 · 「허락하면 90일 동안」) — 「허락」 · 「안 함」, 다른 기기 화면도 같이 바뀜, 1280 · 390 밤 · 영어 | 사용자 12-09 | F-SLC-01 · SLC-U-01 · 02 · 03 | feature · 단위 | ✅ |
+| 동의는 예약 하나에 하나(DB) — 만료 · 거두기 · 예약을 지우면 · 할 일이 바뀌면 다시 묻기, 남의 예약 · 다른 회사 404, 두 번 답하면 409 answered | 스펙 | SLC-U-04~09 · 29 | 단위(DB) | ✅ |
+| 채팅에서 시킨 「지금 실행」(라우터 모델이 고른 것)은 사람이 있는 실행 — 로그인한 채로 내려받고, 삭제는 승인 카드(고치기 전 코드에서는 읽기만) | 사용자 12-09 · 위임 판단 B3-3 | F-SLC-02 · SLC-U-22 · 23 · 28 · F-SLC-00 | feature · 단위 | ✅ |
+| 예약 시각의 실행 — 허락한 사이트에서만 서버 프로필 · 보관함 로그인(사람을 부르지 않음), 「예약 허락으로 내 계정 사용」 · 「서버 브라우저 · 예약 허락」, 동의 밖 사이트 · 다른 호스트는 열지 않음, PC 가 「모두」여도 서버 | 스펙 | F-SLC-03 · SLC-I-01 · SLC-U-10~13 · 24 | feature · 통합 · 단위 | ✅ |
+| 되돌릴 수 없는 일은 회사가 「허용」이어도 기한 있는 승인 카드(Home · 휴대폰 알림) — 승인하면 그 단계에서, 취소 · 기한 지남(건너뛰고 알림) · 거두면 멈춤 | 사용자 12-09 | F-SLC-03 · SLC-I-01 · 02 · SLC-U-14 · 15 · 16 · 32 | feature · 통합 · 단위 | ✅ |
+| 로그인을 끝내지 못하면 멈추고 한 번 알림 — 계정 둘 · 틀린 비밀번호 · 코드가 메일에 없음, 고르기 · 고침 · 코드 카드 없음, 안내는 「채팅에서 맡겨 로그인한 뒤 보관함에 저장」 | 스펙 | SLC-I-03 · SLC-U-17 · 18 · 27 · 30 | 통합 | ✅ |
+| 설치 설정 off · 회사 가드레일 차단이면 카드 없이 안내 칩, 설정에 「허락하기」 없음 · 409 capped | 스펙 | F-SLC-05 · SLC-U-19 · 20 | feature · 단위 | ✅ |
+| 「묻기」 회사 — 카드 · 설정에 정책 줄, 허락마다 결정 원장 한 줄(require_approval · approved), 나중에 「묻기」로 바뀌면 다시 묻기, 「기록」은 실행마다 한 줄 | 사용자 12-09 (다) | F-SLC-06 · SLC-U-21 · 25 · 26 · 33 | feature · 단위(DB) | ✅ |
+| 설정 › 예약된 작업의 「내 계정 로그인」 칸 · 거두기 뒤에는 읽기만, 1280 · 390 밤 | 스펙 | F-SLC-04 · SLC-U-05 | feature · 단위 | ✅ |
+| 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
