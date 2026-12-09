@@ -4557,3 +4557,27 @@ cd e2e && RT_ZIP_BEFORE=1 npx playwright test --project=feature tests/feature/zi
 | 운영 환경(여러 서버 파드 · emptyDir)에서 캐시 크기와 정리 | design | — | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택): 단위 ZIP-U-01~19 19/19 · 통합 MA-Z1 · MA-Z2 2/2(`mailAttachments.integration` 16/17 — 나머지 하나인 「정리된 메일: 폴더의 사본 …」은 개발 DB에 남은 같은 이름의 폴더 때문에 origin/main에서도 실패) · Playwright F-ZIP-01~07 7/7 · 수정 전 코드(origin/main af18f11c)의 F-ZIP-00 1/1(「앱 안에서 열지 않는 형식이에요」만 표시) · 관련 기능 `mail-attachments` 15/15(F-MA-02 · 08 기대값 변경) · `file-download` 11/11 · `chat-media-preview` 8/11(F-MP-04 기대값 변경, F-MP-09는 알려진 실패 — 10 · 11은 직렬 실행이라 실행되지 않음) · `folder-open` 3/4(F-FO-02는 수정 전 코드에서도 같은 실패) · `vite build` 통과. 화면 증거: `openspec/specs/zip-folder/e2e/results/zip00-*` ~ `zip07-*`, 출력 `zip-e2e-1209.txt`. 영상: 데모 https://youtu.be/hV50-ZpCY6w · 구현 설명 https://youtu.be/Ypoe-uIddSo. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음에서 feature 8개 · 통합 2개 · 단위 19개 신규 추가).
+
+### 158. 산출물 묶음은 입력 상자 바로 위 — 알림이 없으면 알림 공간을 남기지 않고, 진행 알약 · 받아쓰기 줄은 묶음 왼쪽에서 끝난다 (스펙 `chat-artifacts` 「좁으면 입력창을 가리지 않는 더미」, 변경 `openspec/changes/pile-lower-more-room`(ADR `design.md`))
+
+근거: 2026-12-09 #249 검수 피드백 「그래 그렇게 하고 산출물 다이얼도 좀 아래로 내려주면 산출물 보는 높이가 좀더 확보될거 같다.」 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 모델 · deepagents는 이 파일에서 띄우는 대역(앞 계획 · 길잡이에 고정 답을 하고, 할 일을 쓴 뒤 ■ 전까지 조용함)이며, 음성 인식은 가짜로 처리하고(F-PLR-05), 알림은 화면 상태(app.notice)로 띄운다(F-PLR-04). 방 · 메시지 · 파일 카드 · 확인 카드는 DB에 직접 넣는다. 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/chatArtifacts.test.js                                                                          # AS-U-05 · 05b · PLR-U-01~05 (화면 · DB 없음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run pile-lower -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/pile-lower-more-room.spec.js   # F-PLR-01~07 (자체 스택 8956~ · 5356~)
+# 고치기 전 코드와 비교: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 PLR_BEFORE=1 PLR_SHOTS=<이 저장소>/openspec/specs/chat-artifacts/e2e/results — 사진 plr-00-before-* · 높이 plr-00-before-0{1,2}-heights.json
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 휴대폰 390 프로젝트 방(산출물 3) · 채팅(산출물 2): 알림이 없으면 묶음은 입력 상자 바로 위(간격 10px) — 대화가 보이는 높이 516 → 566px(+50), 맨 아래 카드는 묶음 위에서 끝남, 입력 상자 · 「+」 · 🎤를 가리지 않음 · 밝은 · 밤(고치기 전 코드에서는 실패 — 간격 60px) | 사용자 12-09 | F-PLR-01 · PLR-U-01 | feature · 단위 | ✅ |
+| 휴대폰 360 프로젝트 방 · 채팅: 같은 자리(452 → 502px), 옆으로 밀리지 않음, 맨 아래 확인 카드의 「만들기」 · 「아니요」는 왼쪽 · 가운데 · 오른쪽 어디를 눌러도 해당 단추가 눌림 | 2026-11-28 사례 | F-PLR-02 · F-CP-04 · AS-U-05b | feature · 단위 | ✅ |
+| 답을 쓰는 동안(진짜 턴 · 대역 deepagents): 진행 알약 줄이 생기거나 없어져도 묶음은 1px도 움직이지 않음, 알약은 묶음 왼쪽에서 끝남, ■ · 🎤 · 「+」가 눌림 | PR #119 검토 | F-PLR-03 · PLR-U-02 | feature · 단위 | ✅ |
+| 알림이 떠 있는 동안만 알림 위로 이동(겹치지 않음 · 마지막 카드도 묶음 위), 사라지면 입력 상자 바로 위로 돌아옴 · 밝은 · 밤 | 위임 판단 | F-PLR-04 · PLR-U-03 | feature · 단위 | ✅ |
+| 받아쓰기 「듣는 중…」 · 멈춘 까닭(여러 줄)이 표시되어도 묶음은 그대로, 해당 줄은 묶음 왼쪽에서 줄바꿈됨(고치기 전 코드에서는 묶음이 2px 올라감) | PR #119 검토 | F-PLR-05 · PLR-U-02 | feature · 단위 | ✅ |
+| 자판이 올라왔을 때: 묶음은 입력 상자 바로 위, 목록에서 묶음을 위해 비우는 높이 0(PR #122) — 보내기 · 🎤 · 「+」를 가리지 않음, 자판이 내려가면 원래대로 돌아옴 | PR #122 검토 | F-PLR-06 · PLR-U-04 | feature · 단위 | ✅ |
+| 상자 위에 다른 요소(첨부 칩 등)가 있으면 그 위로 이동, 한 줄 높이(36px)까지 — 턴이 시작되거나 끝나도 그대로 | 위임 판단 | PLR-U-04 | 단위 | ✅ |
+| PC: 1280 프로젝트 방은 입력창 옆(아래 30px) · 목록 여백 0 · 줄 비움 0 그대로, 1600은 오른쪽 목록, 1100은 큰 묶음이 입력 상자 바로 위 · 밝은 · 밤 | 범위 밖(그대로) | F-PLR-07 · F-AS-06 · PLR-U-05 | feature · 단위 | ✅ |
+| 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 자판 · 받아쓰기 | — | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `chatArtifacts.test.js` 15/15(AS-U-05 · 05b 새 값, PLR-U-01~05) · F-PLR-01~07 7/7 · `vite build` 통과. 고치기 전 코드(origin/main 5804c1e)에서는 F-PLR-01~07이 모두 실패한다 — 01~04 · 06은 「묶음과 상자 사이 60px(≤ 14)」, 05는 「멈춘 까닭이 두 줄이 되자 묶음이 2px 올라감」, 07은 새 `--pile-clear`가 없음(입력창 옆 자리 · 여백 0은 같음). 관련 시험: composer-plus-menu F-CPL-01~07 7/7, chat-artifacts F-AS-01~08 8/8(F-AS-06은 새 자리에 맞게 수정 — 「상자 위 40px 넘게 떨어짐」 → 「상자 바로 위 4~14px · 진행 알약과 겹치지 않음 · 줄이 와도 그대로」), answer-share-project 13/13(F-CP-04 밝은 · 어두운 포함), compact-composer F-CC-01~04 · 06~11 10/10, stack-plan-share-menu F-SPL-01~03 · 05~07 9/9. 기존 실패: F-CC-05 「마지막 계획 카드가 입력창 위 줄에 가려지지 않음」(기댓값 ≤ 728.5, 이번 737.9, 고치기 전 코드 730.9 — 목록이 맨 아래에 있지 않을 때 측정하는 문제로 #249에도 있음, 이 줄만 soft로 바꾼 사본에서는 나머지 통과), F-SPL-04 · 08(영문 · 더미 이름표의 「· 사람」 — 기존). 사진: `openspec/specs/chat-artifacts/e2e/results/plr-*`(휴대폰 390 · 360 · 밤, 답 쓰는 중 · 알림 · 받아쓰기 · 자판, PC 1280 · 1600 · 1100, 비교한 안 `plr-01-alt-beside-box-light.png`, 고치기 전 `plr-00-before-*`), 높이 `plr-00-before-0{1,2}-heights.json` · `plr-0{1,2}-heights.json`, 출력 `plr-e2e.txt` · `plr-00-before-e2e.txt`.
