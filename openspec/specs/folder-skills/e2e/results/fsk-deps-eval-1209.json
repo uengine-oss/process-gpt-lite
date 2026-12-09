@@ -1,0 +1,929 @@
+{
+ "model": "frentis-ai-model",
+ "at": "2026-12-09T10:19:43.254Z",
+ "cases": 16,
+ "runs": 3,
+ "pass": 44,
+ "total": 48,
+ "precision": 0.8918918918918919,
+ "recall": 1,
+ "medianMs": 981,
+ "p90Ms": 2941,
+ "maxMs": 5682,
+ "rows": [
+  {
+   "id": "C-01",
+   "kind": "부름",
+   "run": 1,
+   "expect": [
+    "단가표-찾기"
+   ],
+   "got": [
+    "단가표-찾기"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1085,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-01",
+   "kind": "부름",
+   "run": 2,
+   "expect": [
+    "단가표-찾기"
+   ],
+   "got": [
+    "단가표-찾기"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1315,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-01",
+   "kind": "부름",
+   "run": 3,
+   "expect": [
+    "단가표-찾기"
+   ],
+   "got": [
+    "단가표-찾기"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1259,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-02",
+   "kind": "부름",
+   "run": 1,
+   "expect": [
+    "고객-찾기"
+   ],
+   "got": [
+    "고객-찾기"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 840,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-02",
+   "kind": "부름",
+   "run": 2,
+   "expect": [
+    "고객-찾기"
+   ],
+   "got": [
+    "고객-찾기"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 802,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-02",
+   "kind": "부름",
+   "run": 3,
+   "expect": [
+    "고객-찾기"
+   ],
+   "got": [
+    "고객-찾기"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 779,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-03",
+   "kind": "부름",
+   "run": 1,
+   "expect": [
+    "invoice-pdf"
+   ],
+   "got": [
+    "invoice-pdf"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 929,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-03",
+   "kind": "부름",
+   "run": 2,
+   "expect": [
+    "invoice-pdf"
+   ],
+   "got": [
+    "invoice-pdf"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 869,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-03",
+   "kind": "부름",
+   "run": 3,
+   "expect": [
+    "invoice-pdf"
+   ],
+   "got": [
+    "invoice-pdf"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 867,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-04",
+   "kind": "부름",
+   "run": 1,
+   "expect": [
+    "notify-team"
+   ],
+   "got": [
+    "notify-team"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 648,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-04",
+   "kind": "부름",
+   "run": 2,
+   "expect": [
+    "notify-team"
+   ],
+   "got": [
+    "notify-team"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 707,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-04",
+   "kind": "부름",
+   "run": 3,
+   "expect": [
+    "notify-team"
+   ],
+   "got": [
+    "notify-team"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 708,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-05",
+   "kind": "부름(여럿)",
+   "run": 1,
+   "expect": [
+    "고객-찾기",
+    "견적서-쓰기",
+    "notify-team"
+   ],
+   "got": [
+    "고객-찾기",
+    "견적서-쓰기",
+    "notify-team"
+   ],
+   "states": [
+    "have",
+    "have",
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1330,
+   "error": null,
+   "ok": true,
+   "tp": 3,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-05",
+   "kind": "부름(여럿)",
+   "run": 2,
+   "expect": [
+    "고객-찾기",
+    "견적서-쓰기",
+    "notify-team"
+   ],
+   "got": [
+    "고객-찾기",
+    "견적서-쓰기",
+    "notify-team"
+   ],
+   "states": [
+    "have",
+    "have",
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1324,
+   "error": null,
+   "ok": true,
+   "tp": 3,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-05",
+   "kind": "부름(여럿)",
+   "run": 3,
+   "expect": [
+    "고객-찾기",
+    "견적서-쓰기",
+    "notify-team"
+   ],
+   "got": [
+    "고객-찾기",
+    "견적서-쓰기",
+    "notify-team"
+   ],
+   "states": [
+    "have",
+    "have",
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1316,
+   "error": null,
+   "ok": true,
+   "tp": 3,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-06",
+   "kind": "부름(없는 스킬)",
+   "run": 1,
+   "expect": [
+    "견적-PDF"
+   ],
+   "got": [
+    "견적서-쓰기",
+    "견적-PDF"
+   ],
+   "states": [
+    "have",
+    "missing"
+   ],
+   "state": "ok",
+   "ms": 5682,
+   "error": null,
+   "ok": false,
+   "tp": 1,
+   "fp": 1,
+   "fn": 0
+  },
+  {
+   "id": "C-06",
+   "kind": "부름(없는 스킬)",
+   "run": 2,
+   "expect": [
+    "견적-PDF"
+   ],
+   "got": [
+    "견적-PDF"
+   ],
+   "states": [
+    "missing"
+   ],
+   "state": "ok",
+   "ms": 5068,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-06",
+   "kind": "부름(없는 스킬)",
+   "run": 3,
+   "expect": [
+    "견적-PDF"
+   ],
+   "got": [
+    "견적-PDF"
+   ],
+   "states": [
+    "missing"
+   ],
+   "state": "ok",
+   "ms": 5061,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-07",
+   "kind": "부름(영어 · 띄어 쓴 이름)",
+   "run": 1,
+   "expect": [
+    "price-lookup"
+   ],
+   "got": [
+    "price-lookup"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 797,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-07",
+   "kind": "부름(영어 · 띄어 쓴 이름)",
+   "run": 2,
+   "expect": [
+    "price-lookup"
+   ],
+   "got": [
+    "price-lookup"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 751,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-07",
+   "kind": "부름(영어 · 띄어 쓴 이름)",
+   "run": 3,
+   "expect": [
+    "price-lookup"
+   ],
+   "got": [
+    "price-lookup"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 750,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-08",
+   "kind": "부름(한국어 · 영어 섞임)",
+   "run": 1,
+   "expect": [
+    "meeting-notes"
+   ],
+   "got": [
+    "meeting-notes"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 830,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-08",
+   "kind": "부름(한국어 · 영어 섞임)",
+   "run": 2,
+   "expect": [
+    "meeting-notes"
+   ],
+   "got": [
+    "meeting-notes"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 871,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-08",
+   "kind": "부름(한국어 · 영어 섞임)",
+   "run": 3,
+   "expect": [
+    "meeting-notes"
+   ],
+   "got": [
+    "meeting-notes"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 869,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-09",
+   "kind": "부름(상대 경로 링크)",
+   "run": 1,
+   "expect": [
+    "price-lookup"
+   ],
+   "got": [
+    "price-lookup"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 730,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-09",
+   "kind": "부름(상대 경로 링크)",
+   "run": 2,
+   "expect": [
+    "price-lookup"
+   ],
+   "got": [
+    "price-lookup"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1001,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "C-09",
+   "kind": "부름(상대 경로 링크)",
+   "run": 3,
+   "expect": [
+    "price-lookup"
+   ],
+   "got": [
+    "price-lookup"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 998,
+   "error": null,
+   "ok": true,
+   "tp": 1,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-01",
+   "kind": "안 부름(비슷한 스킬 언급)",
+   "run": 1,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 821,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-01",
+   "kind": "안 부름(비슷한 스킬 언급)",
+   "run": 2,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 928,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-01",
+   "kind": "안 부름(비슷한 스킬 언급)",
+   "run": 3,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 934,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-02",
+   "kind": "안 부름(도구 이름)",
+   "run": 1,
+   "expect": [],
+   "got": [
+    "gmail-send"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1185,
+   "error": null,
+   "ok": false,
+   "tp": 0,
+   "fp": 1,
+   "fn": 0
+  },
+  {
+   "id": "N-02",
+   "kind": "안 부름(도구 이름)",
+   "run": 2,
+   "expect": [],
+   "got": [
+    "gmail-send"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1110,
+   "error": null,
+   "ok": false,
+   "tp": 0,
+   "fp": 1,
+   "fn": 0
+  },
+  {
+   "id": "N-02",
+   "kind": "안 부름(도구 이름)",
+   "run": 3,
+   "expect": [],
+   "got": [
+    "gmail-send"
+   ],
+   "states": [
+    "have"
+   ],
+   "state": "ok",
+   "ms": 1110,
+   "error": null,
+   "ok": false,
+   "tp": 0,
+   "fp": 1,
+   "fn": 0
+  },
+  {
+   "id": "N-03",
+   "kind": "이름만 비슷함(파일)",
+   "run": 1,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 1760,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-03",
+   "kind": "이름만 비슷함(파일)",
+   "run": 2,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 1769,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-03",
+   "kind": "이름만 비슷함(파일)",
+   "run": 3,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 1769,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-04",
+   "kind": "안 부름(영어 · 대비)",
+   "run": 1,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 981,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-04",
+   "kind": "안 부름(영어 · 대비)",
+   "run": 2,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 890,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-04",
+   "kind": "안 부름(영어 · 대비)",
+   "run": 3,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 902,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-05",
+   "kind": "안 부름(옛 판을 대신함)",
+   "run": 1,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 1287,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-05",
+   "kind": "안 부름(옛 판을 대신함)",
+   "run": 2,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 1125,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-05",
+   "kind": "안 부름(옛 판을 대신함)",
+   "run": 3,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 1125,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-06",
+   "kind": "안 부름(스킬이라는 말만)",
+   "run": 1,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 469,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-06",
+   "kind": "안 부름(스킬이라는 말만)",
+   "run": 2,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 452,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-06",
+   "kind": "안 부름(스킬이라는 말만)",
+   "run": 3,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 438,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-07",
+   "kind": "이름만 비슷함(낱말)",
+   "run": 1,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 3170,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-07",
+   "kind": "이름만 비슷함(낱말)",
+   "run": 2,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 2930,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  },
+  {
+   "id": "N-07",
+   "kind": "이름만 비슷함(낱말)",
+   "run": 3,
+   "expect": [],
+   "got": [],
+   "states": [],
+   "state": "ok",
+   "ms": 2941,
+   "error": null,
+   "ok": true,
+   "tp": 0,
+   "fp": 0,
+   "fn": 0
+  }
+ ]
+}

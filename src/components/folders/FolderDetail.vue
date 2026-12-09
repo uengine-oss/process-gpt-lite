@@ -30,6 +30,9 @@ import { inbox } from '../../shareInbox.js'
 import { useApp } from '../../stores/app.js'
 // a folder of the computer dropped here or picked with 「폴더 올리기」: walked, previewed, then up once (src/folderDrop.js)
 import FolderDropSheet from './FolderDropSheet.vue'
+// 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 — a new SKILL.md in this plain folder, or the menu's 「스킬로 등록」 (server
+// lib/folders/skillOffer.js)
+import SkillOfferPanel from './SkillOfferPanel.vue'
 // 「GitHub 와 동기화」 폴더의 띠 — 받기 · 올리기 · 등록 확인 (server lib/folders/gitSync.js)
 import GithubSyncBand from './GithubSyncBand.vue'
 import { compileRules, entriesOf, walk, fromPicked } from '../../folderDrop.js'
@@ -62,6 +65,7 @@ const uploading = ref('')
 const dragging = ref(false)
 const cand = ref(null)
 const skill = ref(null)        // skill folders: author, visibility, agents & bosses, contributions, merge right
+const offer = ref(null)        // a plain folder's skills being asked about ({ask, skills}) — or {all: true} from the menu's 「스킬로 등록」
 const sharing2 = ref(false)
 const fileInput = ref(null)
 const dirInput = ref(null)
@@ -150,6 +154,11 @@ async function load() {
     if (pcBridge()?.list) refreshPcFolders()
     if (seatBridge()?.kept) pcKept.value = await seatBridge().kept(f.id).catch(() => [])
     if (f.kind === 'skill') skill.value = await F.skillInfo(props.slug).catch(() => null)
+    // (asked once per new SKILL.md; a band already open stays as it is — what was registered in it is said there)
+    if (f.kind === 'managed' && !offer.value && can('editor')) {
+      const o = await F.skillOffer(props.slug).catch(() => null)
+      offer.value = o?.ask ? { all: false, n: o.skills.length, key: o.skills.map((x) => x.dir).join('|') } : null
+    }
     picked.value = picked.value.filter((id) => f.variations.some((v) => v.id === id && v.status === 'ready'))
     if (f.kind === 'linked' && !cand.value) cand.value = await F.candidates(props.slug).catch(() => null)
   } catch (e) { err.value = e.message }
@@ -161,7 +170,7 @@ onMounted(() => {
   if (note) { say(note); setTimeout(load, 1500); window.history.replaceState({ ...window.history.state, dropNote: null }, '') }
 })
 defineExpose({ load })
-watch(() => props.slug, () => { folder.value = null; cand.value = null; load() })
+watch(() => props.slug, () => { folder.value = null; cand.value = null; offer.value = null; load() })
 // agents finish runs and cards get made in the background: keep the view fresh meanwhile
 const busy = computed(() => folder.value && (folder.value.variations.some((v) => v.status === 'open') || folder.value.index_state?.state === 'indexing'))
 let poll = setInterval(() => { if (busy.value && !merging.value) load() }, 4000)
@@ -378,7 +387,7 @@ function dropDone(r) {
   const n = Number(r.written || 0).toLocaleString()
   if (r.stopped) return say(`그만뒀어요 — 파일 ${n}개는 올라갔어요`)
   if (r.partial) return say(`파일 ${n}개를 올린 뒤 멈췄어요 — ${r.partial}`)
-  say(`올렸어요 — 파일 ${n}개${bad.length ? ` · 서버가 받지 않은 것 ${bad.length}개(${bad.slice(0, 3).map((x) => `${x.path} ${reasonText(x.reason)}`).join(', ')})` : ''}`)
+  say(`올렸어요 — 파일 ${n}개${bad.length ? ` · 서버가 받지 않은 것 ${bad.length}개(${bad.slice(0, 3).map((x) => `${x.path} ${reasonText(x.reason)}`).join(', ')})` : ''}${r.skills?.length ? ` · 스킬로 등록: ${r.skills.join(', ')}` : ''}${r.skillErrors?.length ? ` · 등록하지 못한 스킬: ${r.skillErrors[0]}` : ''}`)
 }
 // 「파일 올리기」 · 「폴더 올리기」: the system's file window, opened from the click itself — the inputs stay in the page whatever the
 // menu or the tab row do (a menu item that closes does not take its input with it), out of sight rather than display:none
@@ -453,6 +462,14 @@ function openMore(e) {
   more.value = more.value ? null : { x: Math.max(12, Math.min(window.innerWidth - 252, b.right - 240)), y: b.bottom + 6 }
 }
 const openTrash = () => { more.value = null; router.push({ path: '/folders', query: { tab: 'trash', folder: props.slug } }) }
+// 「스킬로 등록」: every SKILL.md in main, whether it was asked about or not
+const registerSkills = () => { more.value = null; offer.value = { all: true, key: String(Date.now()) } }
+function offerClosed(how) {
+  offer.value = null
+  if (how === 'never') say('이 폴더는 등록할지 다시 묻지 않아요 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요')
+  else if (how === 'later') say('나중에 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요')
+  load()
+}
 async function newVariation() {
   const title = prompt('새 변형 이름', '내 수정안')
   if (!title) return
@@ -591,6 +608,10 @@ const ix = computed(() => folder.value?.index_state || {})
         <span class="sp" />
         <button class="dark-btn sm2" :disabled="sharing2" @click="shareSkill">{{ sharing2 ? '공유하는 중…' : '전사에 공유' }}</button>
         <button v-if="skill.askShare" class="tb press" @click="keepPrivate">나만 쓰기</button>
+      </div>
+      <!-- a plain folder with skills in it: 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 (or the menu's 「스킬로 등록」) -->
+      <div v-if="offer && folder.kind === 'managed'" class="banner offerbar glass" data-test="folder-skill-offer">
+        <SkillOfferPanel :key="`${offer.all ? 'all' : 'ask'}:${offer.key || ''}`" :slug="slug" :all="offer.all" place="band" @say="say" @changed="load" @closed="offerClosed" />
       </div>
       <div v-if="folder.kind === 'linked' && cand" class="banner glass">
         <FIcon name="branch" :size="18" />
@@ -780,6 +801,7 @@ const ix = computed(() => folder.value?.index_state || {})
       </div>
       <div v-if="more" class="mveil" @click.self="more = null">
         <div class="pop glass more-pop" role="menu" data-test="folder-more-menu" :style="{ left: `${more.x}px`, top: `${more.y}px` }">
+          <button v-if="can('editor') && folder.kind === 'managed'" class="mi press" role="menuitem" data-test="folder-skill-register" @click="registerSkills"><FIcon name="kit" :size="16" /> 스킬로 등록<small>이 폴더의 SKILL.md 를 찾아 스킬로 등록해요</small></button>
           <button v-if="can('editor')" class="mi press" role="menuitem" data-test="folder-open-trash" @click="openTrash"><Icon name="trash" :size="15" /> 이 폴더의 휴지통<small>지운 파일 · 하위 폴더 — 미리 보기 · 되살리기</small></button>
           <button v-if="can('owner')" class="mi press danger" role="menuitem" data-test="folder-delete" :aria-disabled="!!folder.trash?.why" :class="{ off: !!folder.trash?.why }" @click="removeFolder">
             <Icon name="trash" :size="15" /> 폴더 지우기<small>{{ folder.trash?.why || (trashDays > 0 ? `휴지통에 ${trashDays}일 · 되살릴 수 있어요` : '휴지통으로 · 되살릴 수 있어요') }}</small>
@@ -979,6 +1001,9 @@ section.pane { position: relative; }
 .slot.dangling .by.meta, .slot.trashed .by.meta { color: #b06a0c; }
 /* the folder's 「⋯」 menu: 폴더 지우기 that can't go now says why, muted */
 .more-pop { width: 240px; }
+.banner.offerbar { display: block; padding: 14px 16px; box-shadow: inset 0 0 0 1px rgba(42 120 214 / .35);
+  /* a band of several skills on a low screen (1280×720): it scrolls inside, so 「등록」 · the one more check stay reachable (F-FSK-13) */
+  flex: none; max-height: calc(100dvh - 200px); overflow-y: auto; overscroll-behavior: contain; }
 .mi.off { opacity: .6; }
 .morebtn { padding: 0 12px; }
 .morebtn .mtx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

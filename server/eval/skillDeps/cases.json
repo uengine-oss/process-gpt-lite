@@ -1,0 +1,34 @@
+{
+  "about": "「다른 스킬을 부르는지」 판정(lib/folders/skillDeps.js)의 평가 사례 — 부름 · 안 부름 · 이름만 비슷함 · 영어 · 한국어 섞임. 사례는 기능 명세(proposal)만 보고 썼다(판정의 프롬프트에는 넣지 않음). expect: 부르는 스킬 이름(없으면 빈 목록). 회사와 사람 이름은 지어낸 것이다(가나정밀).",
+  "candidates": [
+    { "name": "단가표-찾기", "description": "품목 이름으로 단가표.csv 에서 단가를 찾아요." },
+    { "name": "견적서-쓰기", "description": "가나정밀 견적서를 회사 양식으로 써요." },
+    { "name": "고객-찾기", "description": "고객 이름으로 거래처 정보를 찾아요." },
+    { "name": "주간보고", "description": "한 주의 일을 주간 보고로 정리해요." },
+    { "name": "meeting-notes", "description": "Turns meeting memos into minutes." },
+    { "name": "invoice-pdf", "description": "Renders an invoice as a PDF." },
+    { "name": "price-lookup", "description": "Looks up a unit price by item name." },
+    { "name": "report-writer", "description": "Writes a monthly report from the week's notes." },
+    { "name": "notify-team", "description": "Posts a short notice to the team room." },
+    { "name": "gmail-send", "description": "Sends a mail through Gmail." },
+    { "name": "단가표", "description": "단가표 양식을 만들어요." }
+  ],
+  "cases": [
+    { "id": "C-01", "kind": "부름", "self": "견적서-쓰기", "md": "---\nname: 견적서-쓰기\ndescription: 가나정밀 견적서를 써요\n---\n1. 고객 · 품목 · 수량을 확인해요.\n2. 품목마다 단가는 「단가표-찾기」 스킬로 찾아요.\n3. 양식.md 를 채워요.\n", "expect": ["단가표-찾기"] },
+    { "id": "C-02", "kind": "부름", "self": "월말-정산", "md": "---\nname: 월말-정산\ndescription: 월말 정산 메모를 써요\n---\n## 절차\n1. 이번 달 거래처를 고객-찾기 스킬로 불러와요.\n2. 거래처마다 미수금을 적어요.\n", "expect": ["고객-찾기"] },
+    { "id": "C-03", "kind": "부름", "self": "quote-to-pdf", "md": "---\nname: quote-to-pdf\ndescription: Make a quote and send it as a PDF\n---\n1. Draft the quote from the order.\n2. Then run the `invoice-pdf` skill to render the PDF.\n3. Attach it to the reply.\n", "expect": ["invoice-pdf"] },
+    { "id": "C-04", "kind": "부름", "self": "주문-처리", "md": "---\nname: 주문-처리\ndescription: 주문을 받아 처리해요\n---\n1. 주문서를 읽어요.\n2. 결과는 /notify-team 으로 팀 방에 알려요.\n", "expect": ["notify-team"] },
+    { "id": "C-05", "kind": "부름(여럿)", "self": "견적-한번에", "md": "---\nname: 견적-한번에\ndescription: 고객 확인부터 견적서까지\n---\n먼저 「고객-찾기」로 거래처를 확인하고, 그다음 「견적서-쓰기」 스킬로 견적서를 써요. 끝나면 /notify-team 으로 알려요.\n", "expect": ["고객-찾기", "견적서-쓰기", "notify-team"] },
+    { "id": "C-06", "kind": "부름(없는 스킬)", "self": "견적서-PDF판", "md": "---\nname: 견적서-PDF판\ndescription: 견적서를 PDF 로 보내요\n---\n1. 견적서를 써요.\n2. 다 쓴 견적서는 「견적-PDF」 스킬로 PDF 로 바꿔요.\n", "expect": ["견적-PDF"] },
+    { "id": "C-07", "kind": "부름(영어 · 띄어 쓴 이름)", "self": "order-summary", "md": "---\nname: order-summary\ndescription: Summarize an order with prices\n---\nFor each line item, use the Price Lookup skill to get the unit price, then total it.\n", "expect": ["price-lookup"] },
+    { "id": "C-08", "kind": "부름(한국어 · 영어 섞임)", "self": "회의-후속", "md": "---\nname: 회의-후속\ndescription: 회의가 끝나면 후속 일을 정리해요\n---\nStep 1. 「meeting-notes」 스킬을 써서 회의록을 정리해요.\nStep 2. 할 일마다 담당자를 적어요.\n", "expect": ["meeting-notes"] },
+    { "id": "C-09", "kind": "부름(상대 경로 링크)", "self": "견적-검토", "md": "---\nname: 견적-검토\ndescription: 견적서를 검토해요\n---\n단가가 맞는지는 [단가 찾기](../price-lookup/SKILL.md) 의 절차대로 확인해요.\n", "expect": ["price-lookup"] },
+    { "id": "N-01", "kind": "안 부름(비슷한 스킬 언급)", "self": "월간보고", "md": "---\nname: 월간보고\ndescription: 한 달의 일을 월간 보고로 정리해요\n---\n비슷한 스킬로 「주간보고」가 있지만, 이 스킬은 한 달치를 모아 월간 보고만 써요. 다른 스킬은 쓰지 않아요.\n", "expect": [] },
+    { "id": "N-02", "kind": "안 부름(도구 이름)", "self": "메일-회신", "md": "---\nname: 메일-회신\ndescription: 받은 메일에 회신해요\n---\n1. 받은 메일을 읽어요.\n2. 답장 초안을 써서 gmail_send 도구로 보내요.\n", "expect": [] },
+    { "id": "N-03", "kind": "이름만 비슷함(파일)", "self": "단가-갱신", "md": "---\nname: 단가-갱신\ndescription: 새 단가를 반영해요\n---\n1. 단가표.csv 파일을 열어요.\n2. 바뀐 단가를 고쳐 저장해요.\n", "expect": [] },
+    { "id": "N-04", "kind": "안 부름(영어 · 대비)", "self": "outline-drafter", "md": "---\nname: outline-drafter\ndescription: Drafts a report outline\n---\nUnlike the `report-writer` skill, this one only drafts the outline and never writes the report itself.\n", "expect": [] },
+    { "id": "N-05", "kind": "안 부름(옛 판을 대신함)", "self": "견적서-쓰기-v2", "md": "---\nname: 견적서-쓰기-v2\ndescription: 새 견적 양식으로 써요\n---\n이 스킬은 옛 「견적서-쓰기」 스킬을 대신해요. 단가는 표에 직접 적어요.\n", "expect": [] },
+    { "id": "N-06", "kind": "안 부름(스킬이라는 말만)", "self": "메모-정리", "md": "---\nname: 메모-정리\ndescription: 메모를 정리해요\n---\n이 스킬은 다른 스킬을 부르지 않아요. 메모를 날짜별로 묶어요.\n", "expect": [] },
+    { "id": "N-07", "kind": "이름만 비슷함(낱말)", "self": "회의-준비", "md": "---\nname: 회의-준비\ndescription: 회의 자료를 준비해요\n---\n회의 전에 meeting notes 를 열어 지난 결정을 확인해요(지난 회의록 파일).\n", "expect": [] }
+  ]
+}

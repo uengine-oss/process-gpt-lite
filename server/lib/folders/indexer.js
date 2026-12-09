@@ -15,7 +15,7 @@ import { L, isEn } from '../lang.js'
 import * as G from './git.js'
 import { readableFolderIds, ownAttributes } from './service.js'
 import { withTenant, tenants } from '../tenant.js'
-import { discover as discoverKit } from './kit.js'
+import { discover as discoverKit, isSkillMd } from './kit.js'
 import { summaries as refSummaries, slotsOf, underSlot } from './refs.js'
 import { readAs, extractLegacy } from '../legacyOffice.js'
 
@@ -113,16 +113,20 @@ export function cardsSoon(folder, ms = 60_000) {
 // A folder's index brought up to date a moment after a run of changes (a folder going up request by request — routes/folders.js
 // files/batch): one run at a time per folder; changes during a run make one more run after it, never more.
 const later = new Map() // folder id → {timer, running, again, folder}
-export function reindexSoon(folder, ms = 600) {
+// by: the person whose request changed it (a folder going up — skillOffer asks them first); kept until the run that reads it
+export function reindexSoon(folder, ms = 600, by = null) {
   let s = later.get(folder.id)
-  if (!s) later.set(folder.id, (s = { timer: null, running: false, again: false, folder }))
+  if (!s) later.set(folder.id, (s = { timer: null, running: false, again: false, folder, by: null }))
   s.folder = folder
+  if (by) s.by = String(by)
   if (s.running) { s.again = true; return }
   clearTimeout(s.timer)
   s.timer = setTimeout(async () => {
     s.timer = null
     s.running = true
-    try { await reindex(s.folder) } catch (e) { console.warn('[folders] index', s.folder.slug, e.message) }
+    const by = s.by
+    s.by = null
+    try { await reindex(s.folder, { by }) } catch (e) { console.warn('[folders] index', s.folder.slug, e.message) }
     s.running = false
     if (s.again) { s.again = false; reindexSoon(s.folder, ms) } else if (!s.timer) later.delete(folder.id)
   }, ms)
@@ -130,7 +134,7 @@ export function reindexSoon(folder, ms = 600) {
 }
 
 let kitMissing = 0
-export async function reindex(folder, { cards = true } = {}) {
+export async function reindex(folder, { cards = true, by = null } = {}) {
   const ref = folder.default_branch
   // (the .gitattributes this server writes is not a file of the folder — a champion folder's own one is: its attributes live elsewhere)
   const files = (await G.lsTree(folder.repo_path, ref)).filter((f) => f.path !== '.gitattributes' || ownAttributes(folder))
@@ -148,6 +152,20 @@ export async function reindex(folder, { cards = true } = {}) {
   // the agent platforms' files in main (skills, instructions, rules, specs — kit.js, by where they are)
   // (before sql/059 is applied the table is missing: said once)
   await discoverKit(folder, files).catch((e) => { if (e.code !== '42P01' || !kitMissing++) console.warn('[folders] kit', folder.slug, e.message) })
+  // skills in a plain folder (skillOffer.js): a SKILL.md that was not in main before (an upload, a computer's sync, GitHub) — its editors are
+  // asked whether to register it; a change under a sub-folder already registered as a skill — that skill gets its new content as a
+  // candidate to merge; a SKILL.md asked about that went away — no longer asked about. by: who put it there, when the caller knows
+  if (folder.kind === 'managed') {
+    const now = new Set(files.map((f) => f.path))
+    const added = files.filter((f) => !old.has(f.path)).map((f) => f.path)
+    const changed = [...added, ...files.filter((f) => old.has(f.path) && old.get(f.path).sha !== f.sha).map((f) => f.path), ...[...old.keys()].filter((p) => !now.has(p))]
+    if (changed.length) {
+      await import('./skillOffer.js').then(async (O) => {
+        if (added.some(isSkillMd)) await O.noticeAdded(folder, added.filter(isSkillMd), { by })
+        await O.noticeChanged(folder, changed, { by, present: now })
+      }).catch((e) => console.warn('[skill-offer]', folder.slug, e.message))
+    }
+  }
   await updateState(folder)
   if (cards && folder.kind !== 'linked') cardQueue(folder)
   else if (cards && folder.kind === 'linked') cardQueue(folder, { only: (p) => /(^|\/)(README|readme)\.md$|^docs\/[^/]+\.md$/.test(p) })

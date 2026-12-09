@@ -22,6 +22,8 @@ import SkillDraftCard from './SkillDraftCard.vue'
 import ChoiceCard from './ChoiceCard.vue'
 import MailOutCard from './MailOutCard.vue'
 import PcProposalCard from './PcProposalCard.vue'
+// 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 — a new SKILL.md in a plain shared folder (server lib/folders/skillOffer.js)
+import SkillOfferCard from './SkillOfferCard.vue'
 // 팀원에게 물어 채우기: 「○○님께 메신저로 물어볼까요?」 and what came back (server lib/askTeammate.js)
 import AskTeamCard from './AskTeamCard.vue'
 // 「가드레일 바꾸기: …」 — an administrator's words in the chat, confirmed on the card (server lib/guardrailChat.js)
@@ -574,6 +576,7 @@ onMounted(async () => {
     <!-- process improvement numbers the assistant explained (lib/agent.js improveTurn) -->
     <ImproveCard v-else-if="msg.kind === 'improve'" :c="c" />
     <SkillShareCard v-else-if="msg.kind === 'skill_share'" class="sharecard" :skill="c.skill" :folder="c.folder" :after="c.after" />
+    <SkillOfferCard v-else-if="msg.kind === 'skill_offer'" class="sharecard offercard" :msg="msg" />
 
     <button v-else-if="msg.kind === 'connect'" class="connect press" :class="{ done: c.state === 'done' }" :disabled="c.state === 'done'" @click="emit('connect')">
       <Icon v-if="c.state === 'done'" name="check" :size="16" />
@@ -840,6 +843,7 @@ button.uref { text-align: left; }
 .fvar b { font-size: 16px; font-weight: 500; line-height: 1.35; }
 .fvar small { font-size: 13.5px; color: var(--text-secondary); line-height: 1.5; }
 .sharecard { width: 424px; max-width: 100%; }
+.offercard { width: 520px; }
 .fvf { font-size: 12.5px; color: var(--text-tertiary); }
 .fvgo { margin-top: 6px; font-size: 13.5px; font-weight: 500; color: var(--color-info); }
 .fic { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; background: #6b6b66; }

@@ -10,7 +10,7 @@ async function call(path, opts) {
   let j = null
   try { j = text ? JSON.parse(text) : null } catch { /* not json */ }
   // (a refusal that carries a variation's seat — where its working copy is — keeps it: the screen offers 「돌려 달라고 하기」 from it)
-  if (!r.ok) throw Object.assign(new Error(j?.error || (htmlPage(r, text) ? `서버가 응답하지 못했어요 (${r.status}). 잠시 후 다시 시도해 주세요.` : text.slice(0, 200)) || `오류 ${r.status}`), { status: r.status, seat: j?.seat, why: j?.why, needsToken: !!j?.needsToken, code: j?.code, relink: !!j?.relink, paths: j?.paths, github: j?.github })
+  if (!r.ok) throw Object.assign(new Error(j?.error || (htmlPage(r, text) ? `서버가 응답하지 못했어요 (${r.status}). 잠시 후 다시 시도해 주세요.` : text.slice(0, 200)) || `오류 ${r.status}`), { status: r.status, seat: j?.seat, why: j?.why, needsToken: !!j?.needsToken, code: j?.code, relink: !!j?.relink, paths: j?.paths, github: j?.github, canReplace: j?.canReplace })
   return j
 }
 const enc = encodeURIComponent
@@ -105,6 +105,29 @@ export const folders = {
   skillInfo: (slug) => call(`/folders/${enc(slug)}/skill`),
   share: (slug) => call(`/folders/${enc(slug)}/share`, { method: 'POST' }),
   keepPrivate: (slug) => call(`/folders/${enc(slug)}/keep-private`, { method: 'POST' }),
+  // 스킬이 든 폴더 (server lib/folders/skillOffer.js · skillDeps.js): the skills being asked about (all: every SKILL.md in main), which
+  // other skills one calls, 「등록」 of one sub-folder ({dir, name, share, replace, needs}), 「나중에」 · 「이 폴더는 묻지 않기」, and the
+  // preview's own choice (those are registered by the page right after they go up — not asked about)
+  skillOffer: (slug, all = false) => call(`/folders/${enc(slug)}/skill-offer${all ? '?all=1' : ''}`),
+  skillOfferDeps: (slug, dir) => call(`/folders/${enc(slug)}/skill-offer/deps`, { method: 'POST', body: { dir } }),
+  skillOfferRegister: (slug, body) => call(`/folders/${enc(slug)}/skill-offer/register`, { method: 'POST', body }),
+  skillOfferDismiss: (slug, never = false) => call(`/folders/${enc(slug)}/skill-offer/dismiss`, { method: 'POST', body: { never } }),
+  skillOfferExpect: (slug, dirs) => call(`/folders/${enc(slug)}/skill-offer/expect`, { method: 'POST', body: { dirs } }),
+  // a skill's SKILL.md read before 「등록」: the other skills it calls ({md, name, here}) → {state, calls: [{name, why, state, where}]}
+  skillDeps: (body) => call('/folders/skills/deps', { method: 'POST', body }),
+  // a skill's files from this computer — a folder or a ZIP opened in the page — in one request (meta {name, share, replace, needs})
+  async skillImport(files, meta) {
+    let r
+    try {
+      r = await fetch(`${BASE}/api/folders/skills/import`, { method: 'POST', body: batchBody(files, meta),
+        headers: { 'Content-Type': 'application/x-pgl-batch', Authorization: `Bearer ${await freshToken()}` } })
+    } catch {
+      throw new Error('서버가 이 요청을 받지 않고 연결을 끊었어요 — 스킬은 파일 300개 · 8 MB 까지예요.')
+    }
+    const j = await r.json().catch(() => ({}))
+    if (!r.ok) throw Object.assign(new Error(j.error || '스킬을 등록하지 못했어요.'), { status: r.status, code: j.code, canReplace: j.canReplace, paths: j.paths })
+    return j
+  },
   setBoss: (agentId, owner) => call(`/folders/agents/${enc(agentId)}/boss`, { method: 'POST', body: owner ? { owner } : {} }),
   requestMerge: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/request`, { method: 'POST' }),
   review: (slug, vid) => call(`/folders/${enc(slug)}/variations/${vid}/review`),
