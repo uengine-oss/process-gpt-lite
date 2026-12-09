@@ -3,7 +3,7 @@
 스킬 등록 시 스킬에만 적용되던 300개 · 8 MB 한도를 걷어 내고, 폴더를 한 번 올릴 때의 한도만 남긴다. 「＋ 스킬 추가」를 폴더 탭(폴더 목록 · 폴더 화면 「올리기 ▾」)에도 둔다.
 
 - 요청: 2026-12-10 07:20 대시보드(검토자) 「스킬등록 사이즈 한도가 있나? 없어야 할거 같은데... 그리고 스킬등록하는 버튼은 아직 반영이 안됐나? …」 — `proposal.md`
-- 가지: `feat/skill-size-no-limit`(origin/main f9044ff6 기준)
+- 가지: `feat/skill-size-no-limit`(origin/main f9044ff6 기준) · PR [#260](https://github.com/uengine-oss/process-gpt-lite/pull/260)(초안 → 검수)
 - 검증 · 2026-12-10 07:33 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 계획 검토로 멈춤 (verify.md)
 
 ## 승인
@@ -72,3 +72,16 @@
 - 데스크톱 앱 새 판(묶음 · 한 번에 올리는 한도)은 다음 데스크톱 릴리스에 들어간다. 그 전에는 이전 앱이 8 MB로 제한한다.
 - 회사별 동시 등록 상한은 후속 「skill-upload-company-cap」(design 여러 사용자 절).
 - 검증 · 2026-12-10 08:25 · 단계 A+B · 통과 (verify.md)
+
+## 영상
+
+- 데모(대역 — 에이전트 서버는 python zipfile로 스킬 ZIP을 실제처럼 풀어 설치하는 대역이며, 모델은 사용하지 않는다. 화면 · 서버 · 개발 DB · git은 실제다): https://youtu.be/Rpzdl0XsxF0 (1:09, 일부 공개). 수정 전 코드(origin/main f9044ff6의 작업 트리)에서 14 MB 스킬이 안내 배너의 「…(300개 · 8 MB 까지)」 제한에 걸리는 장면과, 수정 후 같은 폴더에서 같은 파일을 선택하고 회사 공유를 설정한 뒤 두 번째 확인을 거쳐 등록 → 「등록 · 회사에 공유함」 → 폴더 › 스킬 탭의 「전사 공유」로 이어지는 과정을 담았다. 폴더 목록의 「＋ 스킬 추가」 메뉴와 폴더 화면의 「올리기 ▾ › 스킬 추가」까지 세 가지를 담았다.
+- 구현 설명: https://youtu.be/Vs3txwOft7w (1:49, 일부 공개). 요청 사항 · 수정 전 화면 · 원인, 구성도(`diagrams/skill-size-ko-arch.html`), 제거한 한도와 유지한 한도를 정리한 표(`diagrams/skill-size-ko-limits.html`), 구현 중 발견한 사항과 결정한 사항(UTF-8 ZIP · 에이전트 서버 100 MB · 무거운 요청의 처리 위치 · 폴더 화면에서 선택한 스킬), 수정 후 화면, 테스트한 사항과 테스트하지 않은 사항을 담았다.
+- 원본 폴더: `pgpt-pro/demo/product/skill-size-demo-ko/` · `pgpt-pro/demo/explain/`(slug `skill-size-ko`) · `pgpt-pro/demo/product/skill-size-explain-ko/`
+- 스펙 증거: `openspec/specs/folder-skills/e2e/results/skill-size-demo-ko-frame-01~05.webp`(수정 전 안내 배너 · 등록 후 안내 배너 · 스킬 탭 「전사 공유」 · 폴더 목록 메뉴 · 「올리기 ▾ › 스킬 추가」), 화면 테스트 캡처 `ssn-*.png`
+- 데모 판(rec/run.json): 대역 에이전트 서버가 받은 ZIP 14.0 MB · 압축을 푼 항목 30(폴더 포함) · 계정 pro-rt-skill-size-a@uengine.org · 회사 skill-size-demo — 녹화가 끝난 뒤 행 · 저장소 · 작업 폴더를 삭제했다
+
+## 영상 요청
+
+- 영상 · 2026-12-10 08:45 · 만드는 중 · 에이전트가 녹화
+- 검증 · 2026-12-10 08:57 · 단계 A+B · 통과 (verify.md)

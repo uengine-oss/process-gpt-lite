@@ -4,7 +4,7 @@
 - 결정 기록: D-1210-NN. 사용자 요청은 Context에 그대로 옮겼다. 결정 1 · 2 · 3 · 5 · 7은 위임받아 판단한 것이고, 결정 4 · 6은 조사로 정한 것이다. 결정 기록에 옮길 문장은 맨 아래에 있다.
 - 스펙: `folder-skills`(MODIFIED 1 · ADDED 2), `local-agents`(MODIFIED 1)
 - 설계 노트: 이 문서
-- PR: (초안 PR — record.md)
+- PR: #260
 - 작업 보드: change `skill-size-no-limit`(고치는 change: `folder-as-skill`, #256)
 
 ## Context

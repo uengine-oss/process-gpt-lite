@@ -47,5 +47,5 @@
 
 - [x] 6.1 스펙 델타 · design.md를 구현에 맞추고 spec-check를 다시 돌린다
 - [x] 6.2 record.md · CHANGELOG 한 줄 · e2e/README 절(빈 번호) · 설치 문서(nginx 경로 · 한도 설명)
-- [ ] 6.3 영상: 데모(1분 안팎) · 설명(1분 30초 안팎) — 일부 공개
+- [x] 6.3 영상: 데모(1분 안팎) · 설명(1분 30초 안팎) — 일부 공개
 - [ ] 6.4 초안 PR → 영상 · 기록까지 push → `gh pr ready` → `review-request.sh`
