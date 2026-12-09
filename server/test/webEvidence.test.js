@@ -157,6 +157,8 @@ test('WAE-U09 에이전트가 받는 결과에 근거(그림 없이) · 출처 �
     const ev = AB.evidenceOfTurn({ userId: 'u1', turn: { id: 'other' }, conv: 'c1', since: 0 })
     assert.equal(ev.items.length, 2)
     assert.ok(ev.items[0].pic, '답에는 그림까지')
+    assert.ok(!rec.result.evidence.some((x) => x.pic), '답에 붙인 뒤에는 서버 메모리에 그림을 두지 않는다')
+    assert.equal(rec.result.evidence.length, 2, '값 · 출처는 남는다(browser_task_wait)')
     assert.equal(AB.evidenceOfTurn({ userId: 'u1', turn, conv: 'c1', since: 0 }), null, '한 작업의 근거는 답 하나에만')
   } finally { AB._tasks.delete(rec.id) }
 })

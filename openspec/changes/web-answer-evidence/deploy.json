@@ -1,0 +1,10 @@
+{
+  "homepage": [
+    {
+      "branch": "publish/web-answer-evidence"
+    }
+  ],
+  "deploy_check": {
+    "workflow": "process-gpt-lite-build-and-deploy"
+  }
+}

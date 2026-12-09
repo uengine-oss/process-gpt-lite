@@ -2048,7 +2048,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     result.notes = task.notes
     // what it kept for the answer (pictures with it — they go under the answer only, never into the card or a file) and the pages it opened
     // (lib/webEvidence.js; the answer that reads this result carries them: lib/agent.js)
-    if (task.evidence?.length && !task.cancelled) { result.evidence = task.evidence; result.sources = WE.sourcesOf(task.pages, task.evidence) }
+    // (only a task that got to its end: a cancelled, failed or stopped one's answer is not about what it found)
+    if (task.evidence?.length && !task.cancelled && result.state === 'done') { result.evidence = task.evidence; result.sources = WE.sourcesOf(task.pages, task.evidence) }
     result.taskId = task.id
     result.files = task.kept || []
     result.stats = { ...task.stats, ms: Date.now() - t0, avg_ms: averages(task.stats.turn_ms) }

@@ -97,6 +97,16 @@
 - 원본 폴더: `pgpt-pro/demo/product/web-evidence-demo-ko/` · `pgpt-pro/demo/product/web-evidence-explain-ko/` · `pgpt-pro/demo/explain/`(slug `web-evidence-ko`)
 - 제작 파일 삭제 · 2026-12-09 21:04 · 지운 곳 6곳 · 약 550MB — 두 편 모두 올리고 oEmbed 200을 확인한 뒤(「## 영상」 커밋 4613a197 push 뒤) 삭제했다(드라이브로 옮기지 않음): `pgpt-pro/demo/product/web-evidence-demo-ko/` · `pgpt-pro/demo/product/web-evidence-explain-ko/` · `pgpt-pro/demo/explain/`의 `diagrams/web-evidence-ko-*.html` · `extra/web-evidence-ko-*.png` · `narration/web-evidence-ko/` · `preview/web-evidence-ko/` · `out/00-web-evidence-ko.*` · `out/segments/web-evidence-ko/` · `scripts/web-evidence-ko.json`(총 138MB), 녹화용 고정 빌드 · 자르기 시험 사본(scratchpad 26MB), 임시 브라우저 프로필(36MB), 고치기 전 코드의 작업 트리(352MB, `git worktree remove`). git이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
 
+
+## 검증 후 반영(2026-12-09)
+
+독립 검증(`verify.md`, 21:19)에서 나온 수정 사항 3개 · 질문 사항 1개를 반영했다.
+- 질문 사항 → 사용자 결정 (가): 근거 수집은 기본 켬, 회사가 `PRO_BROWSER_EVIDENCE=0`으로 끈다(design 결정 7).
+- 설정 문서: `server/.env.example` · `install/.env.example`(`BROWSER_EVIDENCE=1`) · `install/docker-compose.yml` · `install/README.md` 「브라우저 작업 — 조사한 답의 근거 카드」 표. 홈페이지 튜토리얼 설치 장의 표(한 · 영)는 별도 가지 `publish/web-answer-evidence`(uengine-new.github.io, 900d956 — main 아님)에 넣고 `deploy.json`에 적었다.
+- design.md 「여러 사용자 · 여러 대」 · 「배포 변화 없음」 · 「결과」: 근거를 답에 붙이기 전의 상태가 앱 서버 메모리(`tasks` Map)에만 있어 서버가 다시 시작되거나 여러 대이면 잃게 되는 한계와 확장할 때 바꿀 점(작업 카드 행 · 작업 기록에 근거와 「건넨 턴」을 두고 한 번만 가져옴)을 적었다.
+- 검증의 주의 사항(⚠️)도 함께 수정했다: 근거 그림은 답에 붙인 뒤나 작업 종료 15분 뒤 서버 메모리에서 지운다(`EVIDENCE_PIC_MS`, WAE-U09에 단언 추가) · 완료된 작업의 근거만 답에 붙는다 · 스펙에 90KB 초과 · 대체 글 · 본판 채팅 작업 제외 · 링크 미리보기 관련 줄을 추가하고, 스펙 델타의 파일 경로는 화면 이름으로 바꿨다.
+- origin/main(#248 · #252 · #253 · #255 등)을 이 가지에 병합했다(rebase 없이 병합 커밋). CHANGELOG · 영어 사전은 양쪽을 남기고, `e2e/README.md`는 main 판에 §159를 덧붙였다.
+
 ## 사람이 확인할 사항
 
 - 운영 환경의 실제 deepagents가 `evidence_note`에 따라 짧은 요약을 쓰는지, 실제 지도 사이트(카카오맵 등 — 지도가 그림인 곳)에서 카드가 어떻게 보이는지.
@@ -110,3 +120,4 @@
 - 2026-12-09T20:35:33+09:00 · spec · 비즈니스 · 검토자
 - 2026-12-09T20:35:33+09:00 · design · 아키텍트 · 검토자
 - 검증 · 2026-12-09 21:19 · 단계 A+B · 고칠 것 3 · 물을 것 1 → 계획 검토로 멈춤 (verify.md)
+- 검증 · 2026-12-09 21:38 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 계획 검토로 멈춤(표시 줄 이미 있음) (verify.md)

@@ -1,4 +1,4 @@
-# F-WAE-01~06 (2026-12-09, 이 가지)
+# F-WAE-01~06 (2026-12-09, origin/main 을 합친 뒤 · 이 가지)
 
 Running 6 tests using 1 worker
 
@@ -11,7 +11,7 @@ Running 6 tests using 1 worker
 [4/6] [feature] › tests/feature/web-answer-evidence.spec.js:341:1 › F-WAE-04 PC(어두운) · 휴대폰: 다른 갈래 — 두 제품 비교도 같은 모양(요약 · 제품 카드 · 사용기 · 참고 자료)
 [5/6] [feature] › tests/feature/web-answer-evidence.spec.js:371:1 › F-WAE-05 PC: 근거를 남기지 않은 조사 — 답은 지금처럼 글만
 [6/6] [feature] › tests/feature/web-answer-evidence.spec.js:385:1 › F-WAE-06 렌더러: 채팅 답 · 문서 미리 보기 · 맥락 화면 모두 「~」 하나는 글자, 「~~」 두 개만 취소선
-  6 passed (19.1s)
+  6 passed (22.0s)
 exit 0
 
 # 회귀 요약

@@ -244,9 +244,16 @@ async function backgroundOf(userId, threadId, view) {
 // ---------- the tasks the agent asked for ----------
 
 const tasks = new Map() // task (card) id → record
+// the pictures of a result's evidence stay in this memory only until an answer takes them (evidenceOfTurn) — or EVIDENCE_PIC_MS after the
+// task ended, whichever comes first (the values and sources stay, for browser_task_wait): a few hundred records of 500 KB each are not kept
+export const EVIDENCE_PIC_MS = 15 * 60_000
+const withoutPics = (r) => { if (r?.evidence?.some((x) => x.pic)) r.evidence = r.evidence.map(({ pic, w, h, ...x }) => x) }
 function keep(rec) {
   tasks.set(rec.id, rec)
-  for (const [id, r] of tasks) if (r.endedAt && Date.now() - r.endedAt > KEEP_MS) tasks.delete(id)
+  for (const [id, r] of tasks) {
+    if (r.endedAt && Date.now() - r.endedAt > KEEP_MS) tasks.delete(id)
+    else if (r.endedAt && Date.now() - r.endedAt > EVIDENCE_PIC_MS) withoutPics(r.result)
+  }
   if (tasks.size > 500) tasks.delete(tasks.keys().next().value)
 }
 export const _tasks = tasks
@@ -1009,7 +1016,10 @@ export function evidenceOfTurn({ userId, turn = null, conv = null, since = 0 }) 
     .sort((a, b) => (a.deliveredAt || 0) - (b.deliveredAt || 0))
   if (!recs.length) return null
   for (const r of recs) r.evidenceShown = true
-  return WE.forAnswer(recs.map((r) => r.result))
+  const ev = WE.forAnswer(recs.map((r) => r.result))
+  // (in the answer now: this memory keeps no copy of the pictures)
+  for (const r of recs) withoutPics(r.result)
+  return ev
 }
 // the agent has the result (the call that returned it was answered — mcp/connectors/browser.js): no handback for it
 export function markDelivered(rec, out) { if (isFinal(out)) { rec.delivered = true; rec.deliveredAt ||= Date.now() } }

@@ -20,7 +20,7 @@
 
 ## 3. 답 형식(화면)
 
-- [x] 3.1 `src/components/EvidenceCards.vue` — 「근거 · N개 · M곳에서」 · 카드(그림 → 사진 보기 · 이름 · 값 · 「출처에 없음」 · 근거 한 줄 · 출처 링크) · 참고 자료, PC에서 두 장씩 · 560px 미만에서 한 장씩, 밝은 · 밤 테마 변수
+- [x] 3.1 `src/components/EvidenceCards.vue` — 「근거 · N개 · M곳에서」 · 카드(그림 → 사진 보기 · 이름 · 값 · 「출처에 없음」 · 근거 한 줄 · 출처 링크) · 참고 자료, PC에서는 두 장씩 · 560px 이하에서는 한 장씩, 밝은 테마 · 밤 테마 변수
 - [x] 3.2 `Message.vue` — 글로 된 답 아래(링크 미리 보기 대신) · 문서 카드 아래
 
 ## 4. 범위 표시
@@ -45,8 +45,17 @@
 - [x] 6.5 한국어 문서 윤문(codex astra)
 - [x] 6.6 데모 · 구현 설명 영상(일부 공개) → record.md 「영상」
 
-## 7. 사람이 확인할 사항
+## 7. 독립 검증(spec-check) 이후
 
-- [ ] 7.1 운영의 실제 deepagents가 `evidence_note`에 따라 짧은 요약을 작성하는지, 실제 지도 사이트(카카오맵 등)에서 근거 카드가 어떻게 보이는지
-- [ ] 7.2 근거 수집으로 늘어난 조사 시간 · 비용이 적절한지(record.md 「시간 · 비용」) — 그렇지 않으면 운영에서 `PRO_BROWSER_EVIDENCE=0`
-- [ ] 7.3 #248(craft-intent-by-judge)과 겹치는 파일은 먼저 병합된 쪽에 맞춰 병합
+- [x] 7.1 사용자 결정 (가) — 기본 켬, 회사가 `PRO_BROWSER_EVIDENCE=0`으로 끔(design 결정 7)
+- [x] 7.2 `server/.env.example` · `install/.env.example` · `install/README.md` · `install/docker-compose.yml`에 기본값과 함께 기재
+- [x] 7.3 design.md 「여러 사용자 · 여러 대」 · 「배포 변화 없음」 · 「결과」, 그림은 답에 붙인 뒤 · 15분 뒤 메모리에서 삭제, 완료된 작업의 근거만 사용
+- [x] 7.4 스펙 델타의 파일 경로를 화면 이름으로 변경, 90KB · 대체 글 · 완료된 작업만 · 본판 채팅 · 링크 미리보기 관련 줄
+- [x] 7.5 origin/main 병합(CHANGELOG · 영어 사전은 양쪽 유지, e2e/README는 main 판에 §159 추가) · 단위 · F-WAE 재실행 · `vite build`
+- [x] 7.6 `spec-check.sh` 재실행
+
+## 8. 사람이 확인할 사항
+
+- [ ] 8.1 운영 환경의 실제 deepagents가 `evidence_note`에 따라 짧은 요약을 작성하는지, 실제 지도 사이트(카카오맵 등)에서 근거 카드가 어떻게 보이는지
+- [ ] 8.2 근거 수집으로 늘어난 조사 시간 · 비용이 적절한지(record.md 「시간 · 비용」) — 그렇지 않으면 운영에서 `PRO_BROWSER_EVIDENCE=0`으로 설정
+- [x] 8.3 #248(craft-intent-by-judge) · #252 · #253 · #255가 main에 먼저 병합됨 — origin/main을 이 가지에 병합(7.5)
