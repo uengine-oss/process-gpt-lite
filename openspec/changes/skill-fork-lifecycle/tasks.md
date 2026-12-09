@@ -25,7 +25,7 @@
 
 - [x] 3.1 단위 · 통합 통과, 이웃 시험(폴더 변형 · 일괄 반영 · 스킬 공유 · pc-proposals · 내 PC 노하우 · 템플릿 원본에 반영 요청) 회귀
 - [x] 3.2 Playwright F-SFL-01~06(가나정밀 윤가람 · 한도윤), 사진은 PC 1280 · 휴대폰 390 · 밤 — `openspec/specs/skill-lifecycle/e2e/results/`
-- [ ] 3.3 판정 평가를 실제 모델로 돌려 정확도 · 지연을 record.md 에 기록 — 권한 결정 대기(회사 게이트웨이 키 읽기가 거절됨)
+- [x] 3.3 판정 평가를 실제 모델로 돌려 정확도 · 지연을 record.md 에 기록 — 12-10 오케스트레이터 실행(사용자 허락) 46/47 · 가운데값 2,408 ms · 95번째 4,239 ms
 - [x] 3.4 `vite build` · `openspec validate skill-fork-lifecycle --strict` · `check_mermaid.mjs`
 
 ## 4. 문서 · 영상

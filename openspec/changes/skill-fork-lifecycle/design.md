@@ -385,6 +385,6 @@ sequenceDiagram
   - 이웃 Playwright: 23건 통과(template-folders · pc-proposals · variation-discard · work-folders).
   - 사진 · 출력은 `openspec/specs/skill-lifecycle/e2e/results/` 에 있다.
 - **고치기 전 길**: fork 기능이 꺼진 서버의 동작(SFL-U-13)이 「실행마다 새 변형 · 다음 실행은 메인」을 그대로 보여 준다.
-- **판정 실제 측정(SFL-E-01)**: 평가 세트 47건과 측정 스크립트(`server/eval/skillRefine`)를 두었다. 실제 모델로 재는 일은 권한 결정을 기다린다(record.md).
+- **판정 실제 측정(SFL-E-01)**: 평가 세트 47건(`server/eval/skillRefine`)을 12-10 실제 모델(frentis-ai-model)로 쟀다. 사용자가 허락했고 오케스트레이터가 실행했다. 결과는 46/47 이다. 다듬기를 놓친 것과 관계없는 말을 다듬기로 본 것은 0건이고, 지연은 가운데값 2,408 ms · 95번째 값 4,239 ms 다(두 단계 합, 턴 기다림 상한 6초 안). 틀린 1건은 불만만 말한 문장을 「관계없음」으로 본 것이다. 이때는 묻지 않을 뿐 일이 다른 길로 새지 않아, 기준은 고치지 않았다(record.md).
 - **지켜볼 것**: 판정이 말마다 부르는 빠른 모델의 지연(턴은 `waitMs` 까지만 기다림), 에이전트가 안내대로 fork 를 읽는 비율(fork 실행 수와 안내가 간 턴 수의 비), 메인과 겹친 fork 의 수.
 - **후속 후보**: record.md 「후속 후보」 — 스킬을 지정한 예약 작업 · 내 PC 실행에 fork, 일반 폴더 판정을 모델로 바꾸고 두 판정 스킬을 하나로.

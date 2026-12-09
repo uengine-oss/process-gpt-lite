@@ -1,53 +1,56 @@
-# 검증 — skill-fork-lifecycle (2026-12-10 00:53 · 단계 A+B)
+# 검증 — skill-fork-lifecycle (2026-12-10 01:15 · 단계 A+B)
 
 ## 요약
-proposal · 스펙 델타(skill-lifecycle, ADDED 7개 요구) · design · tasks를 읽고, 관련 기존 스펙(variation-seats · local-agents · template-folders)과 구현 코드(`skillForks.js` · `skillMention.js` · `work.js` · `agent.js` · `routes/folders.js` · `mcp/folders.js`)를 맞대 봤습니다. 요구 사이의 모순은 없고, 기존 모듈 재사용과 모델 판정 전환도 원칙에 맞습니다.
+proposal, 스펙 델타(skill-lifecycle, ADDED 요구 7개), design, tasks, record를 읽었습니다. 관련 기존 스펙(variation-seats · local-agents · template-folders · project-room)과 구현 코드도 맞대 봤습니다: `skillForks.js` · `skillMention.js` · `seats.js` · `agent.js` · `routes/folders.js`.
 
-가장 큰 지적은 메인을 fork에 합치는 코드(`syncMain`)입니다. 이 코드는 변형 작업본의 DB 임대를 잡지 않습니다. 기대는 것은 서버 메모리 잠금(`S.serial`)과, 미리 읽어 둔 변형 행의 작업본 자리 값뿐입니다. 그래서 서버가 여러 대일 때 다른 서버의 다듬기 실행이 같은 fork 가지를 펼친 사이에 그 가지를 옮길 수 있습니다. 이는 variation-seats 계약에 어긋납니다.
+- **지난 검증의 ❌ B2-1(메인 합치기가 DB 임대를 거치지 않음)은 고쳐졌습니다.** 지금은 `skillForks.js:182-187` 에서 변형의 DB 임대(`seats.js:416` onDisk → `pro_variation_locks`) 안에서 합칩니다. 자리와 작업본을 다시 확인하고, 조건부 `update-ref` 로 가지를 옮깁니다.
+- **새 ❌ 는 없습니다.** 남은 것은 문서 어긋남 ⚠️ 몇 개(묻는 카드의 답 경로 두 개, #248 상태)와 판정 실제 측정(SFL-E-01)입니다. 측정은 권한 · 비용 결정을 기다리고 있습니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1-1 | 요구끼리 모순 없음 | spec 「내 fork 에 이어서 담는다」(동시에 만들어도 하나 · 앞 실행이 도는 중이면 409 알림) ↔ 「메인이 바뀌면 합친다」(실행 중이면 끝난 뒤) ↔ 「파일 단위 반영」(작업본이 돌아온 뒤). 서로 맞음 | ✅ | — |
-| A1-2 | proposal ↔ 델타 일치 | proposal 「What Changes」 · 「위임 판단」(예약 작업 · 내 PC · 판정을 끈 회사)이 스펙의 SFL-U-18 · U-19 · 「모델이 판단한다」와 같은 말을 함 | ✅ | — |
-| A1-3 | 공급자 모드에서의 후보 · 고른 파일 반영 | spec 「fork 기능은 … 켜진다」: 꺼져도 「개선 후보 목록 · 파일 단위 반영 · 결과물 허락은 그대로」. design 결정 1: 공급자 모드에서는 process-gpt 쪽 병합 경로가 가지를 다룸 | ⚠️ | 공급자 모드에서도 `picks` 반영이 Lite 폴더 git으로 도는지, 아니면 막는지 스펙에 한 줄 적기 |
-| A2-1 | 시나리오 · 실패 흐름 | 실패 · 멈춤(U-11), 동시(U-02 · U-03), 두 번 답하기(U-16), 권한 없음(U-08 · U-09 · U-17), 빈 변경(U-01), SQL 없음(U-13)이 모두 있음 | ✅ | — |
-| A2-2 | 스킬이 사라지거나 권한을 잃은 뒤의 fork | spec에서 「스킬이 지금 쓸 수 없음」은 묻는 카드(409 `skill_gone`)에만 있음. 다음 경우의 동작이 없음: 스킬 폴더가 휴지통에 감, 스킬이 비공개로 바뀜, 주인이 실행 권한을 잃음(fork 사용 표시 · 후보 · 실행 기록은 어떻게 되나) | ⚠️ | 「스킬을 쓸 수 없게 되면 턴 안내를 멈추고, 후보는 …」 시나리오 한 줄 더하기 |
-| A3-1 | 판정 대기로 늦어지는 턴 | `skillMention.js` 기본값은 `waitMs` 6000, 단계마다 `timeoutMs` 4000 × 최대 2단계. 해당 조건의 채팅 말은 모두 최대 6초까지 라우팅 전에 기다림. 2단계가 대기 상한에 잘릴 수 있음 | ⚠️ | 스펙이나 design에 대기 상한의 기본값과 그 관계(2×timeout > waitMs일 때의 동작)를 적고, SFL-E-01 지연 결과로 기본값을 확인하기 |
-| A3-2 | 오래 버려진 fork 정리 | spec 「개선 후보」: 버리기는 주인만, 「반영하지 않을 후보는 그대로 두면 된다」. 실행 기록은 열린 fork 수에 따라 늘어나는데, 열린 fork에는 기한이나 상한이 없음 | ⚠️ | 오래 쓰지 않은 fork의 보관 기간이나 정리를 후속 후보로 적기 |
-| A3-3 | 권한 · 개인정보 · 휴대폰 | 결과물은 허락 + 검토자 + 서버 403(U-09), 폴더 권한은 넓히지 않음(U-14), 비공개 카드는 뺌, 390 · 밤 테마(F-SFL-07), ko/en 알림 문구(`skillForks.js:192`) | ✅ | — |
+| A1-1 | 요구끼리 모순 없음 | spec 「내 fork 에 이어서 담는다」(동시에 해도 하나 · 앞 다듬기가 도는 중이면 알림), 「메인이 바뀌면 합친다」(작업본이 펼쳐진 동안은 실행이 끝난 뒤), 「파일 단위 반영」(작업본이 돌아온 뒤)이 서로 맞음 | ✅ | — |
+| A1-2 | proposal ↔ 델타 일치 | proposal 「위임 판단」의 내용(예약 작업 · 내 PC · 프로세스 단계는 메인, 판정을 끈 회사, SQL 이 없을 때)이 스펙 SFL-U-18 · U-19 · U-13 · 「모델이 판단한다」와 같은 말을 함 | ✅ | — |
+| A1-3 | 공급자 모드에서 후보 · 고른 파일 반영이 어떻게 되는지 불분명 | spec 「fork 기능은 … 켜진다」는 꺼진 동안에도 「후보 목록 · 파일 단위 반영 · 결과물 허락은 그대로」라고 함. 그런데 design 결정 1의 공급자 모드는 「process-gpt 쪽 병합 경로가 가지를 다룬다」. `routes/folders.js:271` 후보 목록은 모드를 보지 않음 | ⚠️ | 공급자 모드에서 `picks` 반영을 Lite git 으로 돌리는지 막는지 스펙에 한 줄 적기 |
+| A2-1 | 실패 · 동시 · 두 번 · 권한 없음 · 빈 상태 | 실패 · 멈춤(U-11), 동시(U-02 · U-03), 카드 두 번 답하기(U-16), 403/400(U-08 · U-09 · U-12 · U-17), 바뀐 것 없음(U-01), SQL 없음(U-13)이 다 있음 | ✅ | — |
+| A2-2 | 스킬을 쓸 수 없게 된 뒤의 fork | 「쓸 수 없음」은 묻는 카드(409 `skill_gone`)에만 있음. 스킬 폴더가 휴지통에 가거나, 비공개로 바뀌거나, 주인이 실행 권한을 잃었을 때 턴 안내 · 띠 · 후보 · 실행 기록이 어떻게 되는지 없음 | ⚠️ | 「스킬을 쓸 수 없게 되면 턴 안내를 멈추고 후보는 …」 시나리오 하나 더하기 |
+| A3-1 | 판정 대기와 비용 | `rules.json`: `timeoutMs` 4000 × 최대 2단계 = 8000ms 인데 `waitMs` 는 6000. 그래서 2단계가 대기 상한에 잘릴 수 있음. 조건에 맞는 채팅 말은 모두 판정 모델을 한 번 부르는데, 사람별 · 회사별 상한은 없고 `enabled` 켜고 끄기만 있음 | ⚠️ | design 「상한」에 기본값의 관계와 「상한 없이 빠른 모델 한 번」이라는 판단 까닭을 적기. SFL-E-01 지연 결과로 기본값 확인 |
+| A3-2 | 오래 버려진 fork 정리 | spec 「개선 후보」: 버리기는 주인만 하고, 반영하지 않을 후보는 「그대로 두면 된다」. 열린 fork 와 실행 기록에 기한 · 상한이 없음 | ⚠️ | 보관 기간이나 정리를 「후속 후보」에 적기 |
+| A3-3 | 권한 · 개인정보 · 다국어 · 휴대폰 | 결과물은 허락 + 검토자 + 서버 403(U-09). 허락이 폴더 권한을 넓히지 않음(U-14, `skillForks.js:353,391`). 비공개 카드는 뺌(`:370,387`). 본문은 복사하지 않음. 알림은 ko/en. 390 · 밤 테마(F-SFL-07) | ✅ | — |
+| A3-4 | 운영 설정 · 문서 | 새 환경 변수 없음. SQL 080 은 `deploy.json` 과 verify SQL 로 반영. SQL 이 없으면 지금 길로 가고 1분마다 다시 봄 | ✅ | — |
 | A4-1 | variation-seats 「반영 · 버리기 · 인계는 작업본이 돌아온 뒤에 한다」 | 스펙 「파일 단위 반영」이 이 요구를 인용하고 따름 | ✅ | — |
-| A4-2 | variation-seats 「변형의 「버리기」는 그 변형만 버린다」 | 기존 요구는 누가 버릴 수 있는지를 정하지 않음. 이번 change가 같은 경로(`POST …/variations/:vid/discard`)에 「fork는 주인만, 아니면 403」을 더함. Modified 없이 ADDED로만 둠 | ⚠️ | proposal 「Modified Capabilities」에 「variation-seats의 버리기 경로에 fork 예외가 붙음」을 적거나, variation-seats에 MODIFIED 델타 두기 |
-| A4-3 | local-agents 「로컬 실행도 서버의 스킬과 프로세스 지도를 쓴다」 · template-folders 「원본에 반영 요청은 고른 템플릿 파일만 새 변형으로 보낸다」 | 둘 다 실제로 있는 요구. 이번 change는 내 PC를 메인 그대로 두고, 고른 파일 커밋을 공용 함수로 나눠 같이 씀. 계약 변화 없음 | ✅ | — |
-| A5-1 | 열린 change와 겹침 | edge-step-condition은 간선 조건 · 단계 분류 · `pro_edge_conditions`를 다룸. 스킬 · 폴더 · 채팅 판정과 겹치지 않음. 열린 PR #256 · #248과의 겹침은 proposal 「확인」에 적혀 있음 | ✅ | — |
+| A4-2 | variation-seats 「변형의 「버리기」는 그 변형만 버린다」에 제한이 더해짐 | 기존 요구는 누가 버릴 수 있는지 정하지 않음. 이 change 는 같은 경로 `POST …/variations/:vid/discard` 에 「fork 는 주인만 버림(아니면 403)」, 인계에 「fork 는 409」를 더함. 그런데 proposal 「Modified Capabilities: 없음」 | ⚠️ | proposal 에 「variation-seats 의 버리기 · 인계 경로에 fork 예외가 붙음」을 적거나 MODIFIED 델타 두기 |
+| A4-3 | local-agents 「로컬 실행에서 생긴 노하우는 … 스킬에 들어간다」와 반영 권한이 다름 | 그 요구는 「스킬의 작성자나 관리자가 반영」이라고 함. 새 스펙 「파일 단위로 골라 반영」은 「작성자 · 에이전트 담당자」(`skills.js:57` canMerge 에 관리자 없음). 「내 PC 노하우」 후보가 같은 목록에 들어오므로 두 스펙이 다른 사람 범위를 말하게 됨 | ⚠️ | 둘 중 하나로 맞추기. 지금 코드대로면 local-agents 문구를 고치는 MODIFIED 델타나 메모 |
+| A4-4 | local-agents 「로컬 실행도 서버의 스킬과 프로세스 지도를 쓴다」 · template-folders 「원본에 반영 요청은 고른 템플릿 파일만 …」 | 내 PC 실행은 지금처럼 메인을 받음. 고른 파일 커밋은 공용 함수(`pickCommit.js`)로 빼서 같이 씀. 계약 변화 없음 | ✅ | — |
+| A4-5 | project-room 「누가 무엇을 하나 — 포크 · 병합 요청 · 병합 · 버리기」 | 스킬 fork 는 다른 키(`source.skill_fork`)를 쓰고, 띠에 「프로젝트의 「포크하기」와 달라요」 설명을 둠 | ✅ | — |
+| A5-1 | 열린 change 와 겹침 | edge-step-condition 은 간선 조건 · 단계 분류를 다룸. 스킬 · 폴더 · `folder_read` · 채팅 판정과 겹치지 않음(Grep 결과 0건) | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1-1 | 새 저장소를 만들지 않고 다시 씀 | 변형(`pro_folder_variations`) · 자리(`seats.js`) · 반영 요청(`resource_pull_requests`) · 일괄 반영(`merge.js`) · `folder_read` · `judge.js` · 스킬 팩. 고른 파일 커밋은 `templates.js`에서 `pickCommit.js`로 빼서 같이 씀 | ✅ | — |
-| B1-2 | 비슷한 판정이 두 개 | 일반 폴더의 「고치는 일인가」(`threadFolders.js` readFolderEdit, 스킬 `folder-edit-request`)와 새 `skill-refine-request`. design Non-Goals에 「후속 change에서 한 스킬로 묶는다」고 위임 판단으로 적혀 있음 | ⚠️ | 후속 후보 목록(record.md)에 남아 있는지만 확인 |
-| B1-3 | #248 상태 설명이 실제 코드와 다름 | design Risks: 「PR #248의 판정 모듈은 아직 main에 없어 `judge.js`를 바로 쓴다」. 하지만 `agent.js:47`이 이미 `craftIntent.js`를 import하고 `agent.js:1114`에 「change craft-intent-by-judge」가 있음 | ⚠️ | design 문장을 지금 상태(같은 `judge.js`를 씀)로 고치기 |
-| B2-1 | 메인을 fork에 합칠 때 작업본 자리 · 임대를 거치지 않음 | `skillForks.js:169` `if (v.worktree_path)`는 미리 읽은 행 값만 봄. `:178` `S.serial`은 서버 메모리 잠금임. `:202` 조건부 `update-ref`는 「가지가 움직였나」만 막고, 다른 서버가 같은 머리로 작업본을 막 펼친 경우는 막지 못함. 이때 작업본 아래에서 가지가 옮겨져, 실행 끝의 커밋이 메인에서 합친 내용을 되돌릴 수 있음. variation-seats 「변형의 작업본은 한 번에 한 곳에만 있다」(디스크 작업은 여러 서버에 걸쳐서도 변형마다 하나씩, DB 임대)와 config 원칙(한 프로세스 메모리에 기대지 않음)에 어긋남 | ❌ | 합치기를 그 변형의 자리 임대 안에서 하기. 자리 행이 「보관 중」인지 임대를 쥔 채로 확인한 뒤 `update-ref`. 또는 자리 행에 조건을 건 DB 갱신으로 순서를 지킴. 이 경쟁을 재현하는 단위 시험 하나 더하기 |
-| B2-2 | 프로젝트 포크 표시와 겹치지 않음 | design 「선택하지 않은 재사용」: 스킬 fork는 `source.skill_fork`, 프로젝트 포크는 `source.fork`. 인계 거절은 `handover.js`의 Q14와 같은 자리 | ✅ | — |
-| B3-1 | 새 판정 코드에 낱말 · 정규식이 없음 | `skillMention.js` 전체: 뜻은 `judge.js` 확률과 스킬 팩 문턱으로만 정함. `agent.js:1120-1140`은 판정 결과로 갈림. fork가 켜지면 `folderFor(…, {skills:false})`(`agent.js:1172`)라 스킬 낱말 관문을 건너뜀 | ✅ | — |
-| B3-2 | 남은 정규식 관문 | 두 곳에 남아 있음. 모두 proposal · design에 범위와 까닭이 위임 판단으로 적혀 있음 | ⚠️ | 후속 change로 꼭 잡기 |
-| | | · `work.js:35-37,52-54` `EDIT`/`EDIT_EN` · `/스킬\|skill/` — fork가 꺼진 서버 · 일반 폴더 | | |
-| | | · `agent.js:1145` 스킬 만들기 정규식 — PR #6 | | |
-| B3-3 | design 형식 · 설정 · 권한 | classDiagram · sequenceDiagram(실패 · 다른 길 포함) · 「배포 변화 없음」 · 「여러 사용자 · 여러 대일 때」 절이 있음. 새 환경 변수 없음. 모든 경로가 서버에서 403/400을 확인함(`routes/folders.js:271-282`, `skillOf(req, 'runner')`) | ✅ | — |
-| B3-4 | ADR 머리말 빈칸 | design 머리말 「결정 기록: D-1209-NN」의 번호가 비어 있음 | ⚠️ | 아카이브할 때 번호 채우기 |
-| B4-1 | 묻는 카드 답 경로가 두 가지로 적힘 | design 결정 8에 `POST /api/skills/fork-ask/:messageId`와 `POST /api/folders/skills/fork-ask/:messageId`가 함께 나옴. 코드는 `routes/folders.js:130` `/folders/skills/fork-ask/:mid` | ⚠️ | design의 앞 경로를 뒤 경로로 고치기 |
-| B4-2 | 「모델이 판단한다」의 평가 측정이 아직 안 됨 | 스펙 SFL-E-01은 「정확도 · 지연을 변경 기록에 남긴다」(SHALL). tasks 3.3은 미완(「권한 결정 대기」), design 「결과」도 「실제 모델로 재는 일은 권한 결정을 기다린다」 | ⚠️ | 측정 뒤 record.md에 결과를 적고 3.3을 닫기(아래 「물을 것」) |
-| B4-3 | 요구 ↔ 설계 대응 | 7개 요구가 각각 결정 1~8과 대응함: fork 하나, 턴 안내 · `folder_read line my-fork`, 실행 기록, 메인 합치기, 후보, `picks`, 결과물 허락, 판정. 설계에만 있고 요구에 없는 일은 없음 | ✅ | — |
+| B1-1 | 기존 것을 다시 씀 | 변형(`pro_folder_variations`), 자리 · 임대(`seats.js`), 반영 요청(`resource_pull_requests`), 일괄 반영(`merge.js`), `folder_read`, `judge.js`, 스킬 팩, `openFileCard`. 고른 파일 커밋은 `templates.js` 에서 빼서 같이 씀 | ✅ | — |
+| B1-2 | 비슷한 판정이 두 개 | 폴더용 `folder-edit-request`(readFolderEdit)와 새 `skill-refine-request`. design Non-Goals 에 「후속 change 에서 한 스킬로 묶는다」고 위임 판단으로 적혀 있음 | ⚠️ | record 「후속 후보」에 남겨 두기 |
+| B1-3 | #248 상태 설명이 코드와 다름 | design Risks 는 「#248 판정 모듈은 아직 main 에 없다」고 함. 하지만 `agent.js:1114-1116` 이 이미 `CI.begin`(change craft-intent-by-judge)을 씀 | ⚠️ | design 문장을 지금 상태로 고치기 |
+| B2-1 | 메인 합치기 ↔ 작업본 자리(지난 ❌ 를 고쳤는지 확인) | `skillForks.js:182-187`: `SE.onDisk`(DB 임대, `seats.js:411` `pro_variation_locks`) 안에서 `seatOf` 와 `worktree_path` 를 다시 봄. `:219` 조건부 `update-ref`. `:204-205` 조건부 갱신으로 알림은 한 번. variation-seats 「작업본은 한 번에 한 곳」에 맞음 | ✅ | — |
+| B2-2 | 프로젝트 포크 · 인계와 책임이 겹치지 않음 | `source.skill_fork` 와 `source.fork` 는 다른 키. 인계 거절은 handover 의 같은 자리(Q14)에서 함 | ✅ | — |
+| B3-1 | 새 판정 코드에 낱말 · 정규식이 없음 | `skillMention.js` 전체에 `RegExp` · `.test` · `includes` 0건. 갈림은 확률과 문턱으로만 함. fork 기능이 켜지면 `folderFor(…, {skills:false})`(`agent.js:1172`) | ✅ | — |
+| B3-2 | 남은 정규식 관문 | `work.js` 의 `EDIT` · 스킬 낱말(fork 가 꺼진 서버 · 일반 폴더), `agent.js:1145` 스킬 만들기 정규식(PR #6), `privateSkillFor`. 모두 proposal · design 에 위임 판단과 까닭이 있음 | ⚠️ | 후속 change 로 꼭 잡기 |
+| B3-3 | 에이전트 답의 뜻을 정규식으로 읽는 줄 | `agent.js:1193` `/오류\|실패\|\(error:/i.test(msg.content?.text)` 가 이 change 가 고친 블록(`:1189-1192` 비공개 스킬 + 내 fork) 안에 있음. 이전부터 있던 줄인지는 확인 못 함(원 저장소는 읽기 범위 밖) | ⚠️ | 이전부터 있던 줄이면 후속 후보에 더하기. 새 줄이면 끝 상태(`stopped` · 오류 표시)로 바꾸기 |
+| B3-4 | design 형식 · 서버 권한 | classDiagram, sequenceDiagram(실패 · 다른 길 포함), 「배포 변화 없음」, 「여러 사용자 · 여러 대일 때」 절이 있음. 모든 경로가 서버에서 확인함(`routes/folders.js:130-145` 404/409, `:266-282` `skillOf`, `skillForks.js` 403) | ✅ | — |
+| B4-1 | 묻는 카드의 답 경로가 두 가지로 적힘 | design 결정 8 에 `POST /api/skills/fork-ask/:messageId` 와 `POST /api/folders/skills/fork-ask/:messageId` 가 함께 있음. 코드는 `routes/folders.js:130` `/folders/skills/fork-ask/:mid` | ⚠️ | design 의 앞 경로를 뒤 경로로 고치기 |
+| B4-2 | 판정 평가 측정이 안 됨 | 스펙 SFL-E-01 은 정확도 · 지연을 변경 기록에 남기라고 함(SHALL). tasks 3.3 미완, record 「권한 결정 대기」 | ⚠️ | 아래 「물을 것」 |
+| B4-3 | 요구 ↔ 설계 대응 | 7개 요구가 결정 1~8 과 하나씩 대응함(fork 하나 · 턴 안내와 `line my-fork` · 실행 기록 · 메인 합치기 · 후보 · `picks` · 결과물 허락 · 판정). 설계에만 있는 일은 없음 | ✅ | — |
 
 ## 고칠 것
-1. **B2-1** — `syncMain`이 fork 가지를 옮길 때 그 변형의 자리 임대를 거치지 않습니다. 기대는 것은 서버 메모리 잠금과 미리 읽은 작업본 자리 값뿐입니다. 그래서 서버 여러 대에서는 다른 서버의 다듬기 작업본 아래에서 가지가 바뀌어, 메인에서 합친 내용이 실행 끝의 커밋으로 되돌려질 수 있습니다. 이는 variation-seats 「변형의 작업본은 한 번에 한 곳에만 있다」와 어긋납니다. 고칠 방법: 합치기를 자리 임대 안에서 하거나 자리 행 조건으로 막고, 경쟁 시험을 더합니다.
+없음
 
 ## 사람에게 물을 것
-1. **판정 평가(SFL-E-01)를 실제 모델로 돌리는 권한 · 비용** — 스펙은 정확도 · 지연 측정을 요구합니다(SHALL). 하지만 회사 게이트웨이 키 읽기가 거절되어 tasks 3.3이 멈춰 있습니다. 고를 수 있는 안은 셋입니다.
-   - (가) 평가용 키 · 비용을 허락하고 병합 전에 측정합니다.
-   - (나) 측정 전에 병합하되, 스킬 팩 기본값을 `enabled: false`로 두고 측정한 뒤에 켭니다.
-   - (다) 측정은 병합 뒤 후속으로 미루고, 스펙의 SFL-E-01을 「병합 뒤 측정」으로 고칩니다.
+1. **판정 평가(SFL-E-01)를 실제 모델로 돌리는 권한과 비용**
+   - 사정: 스펙은 정확도와 지연 측정을 요구합니다(SHALL). 하지만 회사 게이트웨이 키 읽기가 거절되어 tasks 3.3 이 멈춰 있습니다(record.md 23행).
+   - (가) 평가용 키와 비용을 허락하고, 병합 전에 측정합니다.
+   - (나) 측정 전에 병합하되 스킬 팩 기본값을 `enabled: false` 로 둡니다. 측정한 뒤에 켭니다.
+   - (다) 측정을 병합 뒤 후속으로 미루고, 스펙 SFL-E-01 을 「병합 뒤 측정」으로 고칩니다.
 
-판정: 고칠 것 1 · 물을 것 1
+판정: 고칠 것 0 · 물을 것 1
 
-<!-- spec-check · 2026-12-10 00:53 · 단계 all · 모델 opus · 136초 · docs=8c14bd07cd745f8c · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-10 01:15 · 단계 all · 모델 opus · 145초 · docs=eb901d843e0848f6 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
