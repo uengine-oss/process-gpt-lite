@@ -46,7 +46,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true); if (
 <style scoped>
 .zveil { position: fixed; inset: 0; z-index: 250; background: rgba(0, 0, 0, .3); display: flex; justify-content: flex-end; align-items: stretch; padding: 16px; animation: fade-in .2s both; }
 .zsheet { width: min(980px, 94vw); min-width: 0; box-sizing: border-box; border-radius: 24px; padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 12px;
-  background: var(--regular-solid-bg); color: var(--text-primary); box-shadow: var(--shadow-card); overflow: hidden; }
+  /* (opaque: the mail sheet under it must not show through) */
+  background: var(--surface-secondary); color: var(--text-primary); box-shadow: var(--shadow-card); overflow: hidden; }
 .zhd { flex: none; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .zic { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: rgba(120, 120, 120, .22); }
 .zttl { flex: 1; min-width: 0; display: flex; flex-direction: column; }
