@@ -12,7 +12,7 @@ import { visibleHangul, dataOf, isData } from '../../lib/hangul.js'
 
 const EMAIL = `pro-en-ui-smoke-${RUN}@uengine.org`.toLowerCase()
 const SETTINGS = ['schedules', 'team', 'skills', 'accounts', 'wallet', 'system', 'security', 'profile']
-const SCREENS = ['/chat', '/projects', '/folders', '/settings', ...SETTINGS.map((k) => `/settings/${k}`), '/mining', '/improve']
+const SCREENS = ['/chat', '/projects', '/folders', '/settings', ...SETTINGS.map((k) => `/settings/${k}`), '/improve'] // (/mining: absorbed into the process map 2026-12-09 — D-1209-03)
 
 let user, data
 test.beforeAll(async () => {

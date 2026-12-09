@@ -20,6 +20,9 @@ const props = defineProps({
   error: { type: String, default: '' },
   admin: Boolean,
   call: { type: Function, default: null },
+  // a material to start with — the miner's recommendation an old 「마이닝」 link or its notice named (/mining/<id> → /process-map?suggestion=<id>:
+  // the 「마이닝」 screen is absorbed into the map, change mining-admin-project-cases · D-1209-03): {kind: 'suggestion', id}
+  initial: { type: Object, default: null },
 })
 const emit = defineEmits(['update:modelValue', 'submit', 'close', 'classic', 'preview'])
 const call = (...a) => (props.call || api)(...a)
@@ -106,7 +109,14 @@ function onKey(e) {
 }
 function onClassic(x) { tab.value = ''; emit('preview', null); emit('classic', x) }
 const onEsc = (e) => { if (e.key === 'Escape' && narrow.value) emit('close') }
-onMounted(() => { window.addEventListener('keydown', onEsc); nextTick(() => ta.value?.focus()) })
+onMounted(() => { window.addEventListener('keydown', onEsc); nextTick(() => ta.value?.focus()); startWith(props.initial) })
+// the recommendation an old 「마이닝」 link named: its tab open, it chosen (one the list does not have — decided or gone — is left out)
+async function startWith(m) {
+  if (m?.kind !== 'suggestion' || !m.id) return
+  await openTab('suggestion')
+  const hit = (lists.value.suggestion || []).find((x) => String(x.id) === String(m.id))
+  if (hit && !chosenKeys.value.has(materialKey(hit))) pick(hit)
+}
 onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
 defineExpose({ focus: () => nextTick(() => ta.value?.focus()) })
 const PH = '어떤 일인지 말로 써 주세요.\n예: 견적 요청 메일이 오면 영업이 견적서를 만들고, 1천만 원 이상이면 재무가 검토한 뒤 대표가 승인해요. 승인되면 영업이 고객에게 회신해요.'
