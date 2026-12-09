@@ -14,6 +14,8 @@ import { freshToken } from '../../api.js'
 import FIcon from './FIcon.vue'
 import Avatar from './Avatar.vue'
 import FileView from '../files/FileView.vue'
+import ZipBrowser from '../ZipBrowser.vue'
+import { zipOfFolder } from '../../zipView.js'
 import { folders as F, rawUrl, whoOf, ago } from '../../foldersApi.js'
 // a file in the trash (server lib/folders/trash.js): read only — from the version before it went (ref_ = that commit), or from a folder
 // that is itself in the trash (trash.folderId: its owner's own routes)
@@ -172,6 +174,8 @@ function ask() {
           </div>
           <p v-if="err" class="none">{{ err }}</p>
           <p v-else-if="isText && text === null" class="none">여는 중…</p>
+          <!-- a ZIP: its list as a folder, a file inside opened here read only (ZipBrowser.vue — the server reads it with my access to this file) -->
+          <ZipBrowser v-else-if="view === 'zip' && !trash" class="zipin" :from="zipOfFolder(folder.slug, file.path, ref_)" :name="baseName(file.path)" embedded />
           <FileView v-else ref="fv" :path="kindPath" :text="text" :url="url" :editor-url="editorUrl" mode="preview" @office-saved="officeSaved" @office-edited="onEdited" />
         </div>
       </section>
@@ -210,6 +214,7 @@ function ask() {
 </template>
 
 <style scoped>
+.zipin { padding: 14px 16px 16px; }
 .veil { position: fixed; inset: 0; z-index: 40; background: rgba(20, 24, 32, .22); display: flex; justify-content: flex-end; align-items: stretch; padding: 76px 16px 16px; animation: fade-in .2s both; }
 .veil.max { padding: 0; }
 .sheet { width: min(1180px, 92vw); border-radius: 22px; overflow: hidden; display: flex; box-shadow: 0 18px 60px rgba(0, 0, 0, .25); animation: blur-in .35s var(--spring) both; --regular-bg: var(--regular-solid-bg); }

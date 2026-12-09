@@ -41,3 +41,23 @@ cd e2e && PGPT_ROOT_URL=https://uengine.process-gpt.io npx playwright test --pro
 | 브라우저에서 다섯 앱이 뜬다 | C-IN-<앱>-boot |
 
 2026-11-25: 게이트웨이를 흉내 낸 nginx(`/lite/` 접두어를 떼고 넘김, `Via: 1.1 google`) → Lite 웹 이미지 c1d9f7b 의 nginx → 서버에 대고 10개 통과. 라이브 연결은 같은 길에서 표 없이 4401, 다른 Origin 은 4403 으로 닫혔다.
+
+## ArtCraft 로 보낼지는 모델 판정이 정한다 (변경 `craft-intent-by-judge`)
+
+```bash
+cd server && node --test test/craftIntent.test.js                    # CIJ-U-01~08 (판정 대역, DB · 모델 없음)
+cd server && node --test test/craftIntent.integration.test.js        # CIJ-I-01~06 (실제 DB 위 runTurn, 판정 · 라우터 · deepagents 대역)
+cd server && CI_EVAL_ENV=<.env> node eval/craftIntent/measure.mjs --n 3 --out <json>   # 실제 모델(키는 PRO_LLM_* 만 읽고 출력하지 않음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run cij -- npx playwright test --project=feature tests/feature/craft-intent-by-judge.spec.js --workers=1   # F-CIJ-01~03
+```
+
+| 스펙 시나리오 | 시험 |
+|---|---|
+| 웹 서비스에 시키는 말은 브라우저 작업으로 | F-CIJ-01 · CIJ-I-01 · CIJ-U-03 · 평가 W-01~08 |
+| ArtCraft 일은 그 앱의 도구 · 안내와 함께 에이전트로 | F-CIJ-02 · CIJ-I-02 · CIJ-U-02 · 평가 C-01~12 |
+| 앱 이름을 부른 말은 판정 없이 | F-CIJ-03 · CIJ-I-03 · CIJ-U-01 |
+| 판정이 늦거나 실패하면 라우터 | CIJ-I-06 · CIJ-U-04 |
+| 반복(예약)은 라우터 | CIJ-I-04 · CIJ-U-05 · 평가 S-01~03 |
+| 열어 둔 문서에 대한 말은 에이전트, 웹 서비스에 시키면 라우터 | CIJ-I-05 · 평가 C-06 · W-08 |
+| 한 턴에 한 번, 도구 · 안내도 같은 결과 | CIJ-U-07 · CIJ-U-08 |
+| 실제 모델 판정 | 평가 26 사례 × 3 — `results/cij-judge-1209.json` · `.txt` |

@@ -4,6 +4,7 @@
 //   a document (xlsx · docx · pptx · hwp · pdf · md …)  the IeumOffice panel — the folder's copy when the mail was filed (its saves go into
 //                                                        the folder), else the mail's private copy (a save becomes my own private file card)
 //   a picture · sound · video                            the app's viewer (MediaViewer.vue)
+//   a ZIP                                                its list as a folder, a file inside opened in place (ZipSheet.vue)
 //   anything else                                        a calm 「내려받기」
 // The server decides from the person's own access (server lib/mailAttachments.js); every address it hands out is signed and short-lived,
 // never a public storage address. 「이 첨부로 묻기」 puts the mail and the attachment in the AI chat's composer as chips.
@@ -38,6 +39,8 @@ export async function carryOut(app, plan, att = null) {
     return { how: 'office', opened: opened !== false, reason: opened === false ? '열린 문서를 아직 저장하지 못해 그대로 두었어요. 한 번 더 누르면 바꿔요.' : '' }
   }
   if (plan.how === 'view') return { how: 'view', opened: viewMedia(app, { kind: plan.media, url: pageUrl(plan.url), name: plan.name }) }
+  // a ZIP: opened as a folder over the sheet (ZipSheet.vue — the server reads it with this person's access to the attachment: change zip-as-folder)
+  if (plan.how === 'zip' && plan.from) { app.zipView = { from: plan.from, name: plan.name, size: plan.size || 0 }; return { how: 'zip', opened: true } }
   return { how: 'download', opened: false, url: pageUrl(plan.url), name: plan.name }
 }
 // the owner opens attachment i of their mail card → what happened ({how, opened, url?, reason?}); download: a 「내려받기」 address whatever it is

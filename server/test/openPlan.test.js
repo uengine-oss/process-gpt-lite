@@ -23,10 +23,11 @@ test('문서는 문서 패널에서: PDF · 워드 · 엑셀 · PPT · 한글 ·
 })
 
 test('앱 안에서 볼 수 없는 파일: 이유와 링크 — 편집기 앱이 없는 설치의 PSD · 도면도', () => {
-  const zip = openPlan({ name: '자료 묶음.zip', url: `${S}x.zip` })
-  assert.equal(zip.how, 'link')
-  assert.equal(zip.url, `${S}x.zip`)
-  assert.match(zip.reason, /앱 안에서 열 수 없는 형식/)
+  const rar = openPlan({ name: '자료 묶음.7z', url: `${S}x.7z` })
+  assert.equal(rar.how, 'link')
+  assert.equal(rar.url, `${S}x.7z`)
+  assert.match(rar.reason, /앱 안에서 열 수 없는 형식/)
+  // (a ZIP opens as a folder — change zip-as-folder: ZIP-U-15)
   // a format the browser cannot show (PSD) still needs its app; without it, the reason names the app
   const psd = { name: '포스터.psd', url: `${S}y.psd` }
   assert.deepEqual(openPlan(psd), { how: 'office', editor: 'photocraft' })
@@ -125,4 +126,11 @@ test('저장소 사본을 지운 카드: 폴더에 넣은 것은 서버가 폴�
   assert.equal(openPlan({ name: '오디오.m4a', copyGone: { why: 'old' } }).how, 'fetch')
   // a card that still has its copy opens as before
   assert.notEqual(openPlan({ name: '견적서.pdf', url: 'https://x.example/a.pdf', filing: { filed: { slug: 'quotes', path: '견적서.pdf' } } }).how, 'fetch')
+})
+
+test('ZIP-U-15 ZIP 은 폴더처럼 연다 — 공개 · 비공개 · 형식만 아는 카드도 (구글 · 드라이브 카드는 그대로)', () => {
+  assert.deepEqual(openPlan({ name: '가나정밀 자료 묶음.zip', url: `${S}x.zip` }), { how: 'zip' })
+  assert.deepEqual(openPlan({ name: '받은 자료.ZIP', private: { key: 'gmail/t/u/m-0123456789abcdef/attachment.zip' } }), { how: 'zip' })
+  assert.deepEqual(openPlan({ name: 'download', type: 'application/zip', url: `${S}y` }), { how: 'zip' })
+  assert.equal(openPlan({ name: '공유.zip', url: 'https://drive.google.com/file/d/1aQJl6Xq7mACqz1YDu_DALwBER1yWd_CMx/view' }).how, 'drive')
 })

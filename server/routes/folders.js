@@ -14,6 +14,7 @@ import * as S from '../lib/folders/service.js'
 import * as M from '../lib/folders/merge.js'
 // reference slots (참조 자리): every read under one goes through REFS.resolve — the reader's role in the source, now
 import * as REFS from '../lib/folders/refs.js'
+import * as RT from '../lib/folders/readThrough.js'
 import { reindex, reindexSoon, search, changeCard, cardsSoon } from '../lib/folders/indexer.js'
 import { handover } from '../lib/folders/handover.js'
 import { listTeam } from '../lib/team.js'
@@ -331,15 +332,8 @@ export function folderRoutes(auth) {
     return !req.query.ref || req.query.ref === 'main' || TPL.isWorkspace(v) ? [...(await REFS.ownRows(folder, own)), ...(await REFS.treeRows(folder, req.user))] : own
   }))
   // a file read through a slot answers from its source, for a reader of the source only; locked · dangling: nothing of it
-  const through = async (folder, rel, ref, user) => {
-    // (a workspace of a project started from a template is refused to anyone but its person; its slots are the template's)
-    const v = await S.assertRefVisible(folder, ref, user)
-    if (ref && ref !== 'main' && !TPL.isWorkspace(v)) return null
-    const res = await REFS.resolve(folder, rel, user)
-    const no = REFS.refusal(res)
-    if (no) throw no
-    return res?.state === 'ok' ? res : null
-  }
+  // (lib/folders/readThrough.js — a ZIP opened as a folder reads its folder file through the same)
+  const through = RT.through
   const refused = (res, e) => res.status(e.status).json({ error: e.message, code: e.code })
   r.get('/folders/:slug/file', auth, h(async (req, res) => {
     const { folder } = await S.access(req.params.slug, req.user)
