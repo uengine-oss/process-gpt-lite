@@ -109,6 +109,9 @@
 - 제작 파일: 두 편 모두 업로드하고 링크(oEmbed 200)를 확인한 뒤 지웠다(video-brief 8번 — 드라이브로 옮기지 않음). `pgpt-pro/demo/product/folder-skill-demo-ko/` · `pgpt-pro/demo/product/folder-skill-explain-ko/` · `pgpt-pro/demo/explain/`의 `narration/folder-skill-ko/` · `preview/folder-skill-ko/` · `out/00-folder-skill-ko.*` · `diagrams/folder-skill-ko-*.html` · `extra/folder-skill-ko-*.png` · `scripts/folder-skill-ko.json`, 녹화 · 렌더용 빌드와 사본(scratchpad `fsk-video` · `fsk-build` · `mmd` · `fsk-ex-frames`). 고치기 전 코드의 작업 트리는 시험 뒤 `git worktree remove`로 지웠다. git이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
 - 제작 파일 삭제 · 2026-12-09 20:27 · 12곳 · 107MB
 
-## 검수 요청
 
-- 검수 요청 · 2026-12-09 20:28
+
+## 피드백
+
+- 2026-12-09T20:46:25+09:00 — 스킬의 전체적인 라이프사이클 관리가 어떻게 되고 있나? 작업자가 작업중에 스킬에 대하여 언급하면서 다듬는 작업을 시켰다면 해당스킬은 해당작업자 전용의 Fork 가 되고, 그것이 메인 스킬에서는 일종의 개선 후보로 (PR) 자동 수집되며, 그 후보들을 취사선택하여 개선해나갈 수 있다. 이때 해당 작업자의 결과물을 참고할 수 있다면 좋다.  팀이니까 사실 다 볼 수 있지만 허락하는 경우에 공유되어야 할것. 이 관점이 지금 기존 구현체에 존재하는가?
+- 검증 · 2026-12-09 20:58 · 단계 A+B · 고칠 것 6 · 물을 것 2 → 계획 검토로 멈춤(검수 중이던 것을 되돌림 — 12-09 사용자 규칙) (verify.md)
