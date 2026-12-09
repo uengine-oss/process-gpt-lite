@@ -26,6 +26,10 @@
 - 데모 장면 사진: `openspec/specs/browser-handoff/e2e/results/stall-10min-demo-ko-frame-01~04.webp`(고치기 전 20초 카드 · 고친 뒤 알약만 · 10분 카드 「(5분 더)」 · 끝).
 - 제작 파일(데모 · 설명 폴더, explain 의 stall-10min-ko 파일, 녹화용 사본 · 빌드)은 업로드와 링크를 확인한 뒤 지웠다(video-brief 8번).
 
+## 검수 요청 전에 고친 것
+
+- archive 미리 보기(review-request.sh)가 본 스펙 `openspec/specs/browser-handoff/spec.md`의 기존 요구사항 「서버가 다시 시작돼도 기다리던 작업 카드는 정직하게 「끊김」으로 보이고 「다시 하기」로 이어진다」에서 멈췄다(`Requirement must contain SHALL or MUST keyword` — 첫 단락이 배경 설명이고 SHALL 은 둘째 단락에 있음, 이 change 밖의 기존 문제). 그 요구사항의 첫 단락 앞에 SHALL 문장 하나를 더했다(내용은 바꾸지 않음). `openspec validate browser-handoff --type spec --strict` 통과.
+
 ## 운영
 
 k8s 매니페스트는 바꾸지 않는다. 값을 설정하지 않으면 기본 10분이다. 변경하려면 서버 Deployment에 `PRO_BROWSER_STALL_MS`를 설정한다.
