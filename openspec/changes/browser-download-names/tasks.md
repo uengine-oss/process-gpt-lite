@@ -36,7 +36,7 @@
 - [x] 4.3 카탈로그 §152, `openspec/specs/file-download/e2e/README.md`
 - [x] 4.4 CHANGELOG
 - [x] 4.5 한국어 문서 윤문(codex astra)
-- [ ] 4.6 데모 · 구현 설명 영상(일부 공개) → record.md 「영상」
+- [x] 4.6 데모 · 구현 설명 영상(일부 공개) → record.md 「영상」
 
 ## 5. 사람이 확인할 것
 
