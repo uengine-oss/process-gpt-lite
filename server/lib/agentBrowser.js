@@ -44,6 +44,7 @@ import { config } from '../config.js'
 import * as J from './runJournal.js'
 import * as BA from './browserApprovals.js'
 import { strictestMode } from './policy/guardrails.js'
+import * as WE from './webEvidence.js'
 
 // the agent's MCP call waits at most a few minutes for the answer (deepagents' streamable-HTTP read timeout is 5)
 export const WAIT_MS = () => Math.min(Number(process.env.PRO_BROWSER_TOOL_MS) || 240000, 240000)
@@ -994,10 +995,24 @@ export function resultShape(rec) {
     ...(r.state !== 'done' && r.reason && r.reason !== r.summary ? { reason: String(r.reason) } : {}),
     notes: (r.notes || []).slice(-20).map((n) => String(n).slice(0, 400)), url: r.url || '', page_text: String(r.pageText || '').slice(0, 4000),
     ...(files.length ? { files, files_note: isClassic(rec) ? FILES_NOTE_CLASSIC : FILES_NOTE } : {}),
+    // what it kept for the answer (lib/webEvidence.js): the agent reads them without pictures — the person sees them as cards under its
+    // answer (evidenceOfTurn below · lib/agent.js). A task asked for from Process GPT's own chat has no Lite answer to show them under
+    ...(r.evidence?.length && !isClassic(rec) ? { evidence: WE.toAgent(r.evidence), sources: (r.sources || []).map((x) => ({ title: x.title, url: x.url })), evidence_note: WE.AGENT_NOTE() } : {}),
     ...(rec.attended || rec.fromCard ? {} : { note: isClassic(rec) ? GUIDE.classic() : readOnlyNote(rec) }), ...readOnlyOf(rec) }
 }
+// The evidence of the tasks whose result the agent got in this turn, for the answer it writes (lib/agent.js — the turn's own message): a
+// task this turn started, or one of this conversation whose result came back since the turn began (a handback, browser_task_wait in a
+// later turn). Each task's evidence goes under one answer only. → {items, sources} (lib/webEvidence.js forAnswer), or null
+export function evidenceOfTurn({ userId, turn = null, conv = null, since = 0 }) {
+  const recs = [...tasks.values()].filter((r) => r.userId === String(userId) && r.delivered && !r.evidenceShown && r.result?.evidence?.length
+    && (r.deliveredAt || 0) >= since && ((turn && r.turn === turn) || (conv && r.conv === conv)))
+    .sort((a, b) => (a.deliveredAt || 0) - (b.deliveredAt || 0))
+  if (!recs.length) return null
+  for (const r of recs) r.evidenceShown = true
+  return WE.forAnswer(recs.map((r) => r.result))
+}
 // the agent has the result (the call that returned it was answered — mcp/connectors/browser.js): no handback for it
-export function markDelivered(rec, out) { if (isFinal(out)) rec.delivered = true }
+export function markDelivered(rec, out) { if (isFinal(out)) { rec.delivered = true; rec.deliveredAt ||= Date.now() } }
 // what came of the files the agent named (browser_task files), on the call that started the task: the names the task has, the ones not
 // found, the ones that fit more than one file, and the ones not given (a task that only reads, past the ten a task takes). A name it did
 // not get is never a reason for a second task: this one is already running and finds a file it needs itself (pick_file)

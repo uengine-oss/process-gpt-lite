@@ -45,6 +45,8 @@ import OntoTimerAskCard from './ontology/OntoTimerAskCard.vue'
 import OntoEditCard from './ontology/OntoEditCard.vue'
 import MailChips from './MailChips.vue'
 import LinkPreviews from './LinkPreviews.vue'
+// the evidence under an answer a browser task researched — cards and references (server lib/webEvidence.js, change web-answer-evidence)
+import EvidenceCards from './EvidenceCards.vue'
 import LocalRunCard from './LocalRunCard.vue'
 import MediaPreview from './MediaPreview.vue'
 import { nameParts } from '../downloadPlan.js'
@@ -392,7 +394,9 @@ onMounted(async () => {
         <div ref="bubbleEl" v-hold="holdable ? onHold : null" class="bubble agent md" :class="{ holdable }" v-html="md(replies ? replies.body : c.text)" />
         <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, bubbleEl)"><Icon name="more" :size="16" /></button>
       </div>
-      <LinkPreviews :text="replies ? replies.body : c.text" />
+      <!-- the words above are the summary; what the browser kept for them, as cards with their sources, under it -->
+      <EvidenceCards v-if="c.evidence?.items?.length" :evidence="c.evidence" />
+      <LinkPreviews v-else :text="replies ? replies.body : c.text" />
       <MailChips v-if="mailRefs.length" :refs="mailRefs" :event="c.mailEvent || ''" />
       <!-- 회사 프로세스 지도의 업무 에이전트: 일 정의의 점검 항목마다 지켰는지(근거는 마우스를 올리면) -->
       <ul v-if="c.checks?.length" class="checks" data-testid="onto-checks">
@@ -443,7 +447,8 @@ onMounted(async () => {
         <button class="alink press" data-test="answer-shared-open" @click="openRoom(sharedTo.room)">방 열기</button></p>
     </template>
 
-    <div v-else-if="doc" class="hbox">
+    <template v-else-if="doc">
+    <div class="hbox">
       <div ref="docEl" v-hold="holdable ? onHold : null" class="doc" :class="{ open: expanded, holdable }">
         <h3 class="serif">{{ doc.title }}</h3>
         <div class="inner md" v-html="doc.body" />
@@ -453,6 +458,8 @@ onMounted(async () => {
       </div>
       <button v-if="holdable" class="mbtn press" data-test="msg-more" aria-haspopup="dialog" aria-label="이 답의 메뉴 열기" title="공유 · 프로젝트로 시작 · 복사" @click="onMore($event, docEl)"><Icon name="more" :size="16" /></button>
     </div>
+    <EvidenceCards v-if="c.evidence?.items?.length" class="evdoc" :evidence="c.evidence" />
+    </template>
 
     <!-- 대화를 프로젝트로: the confirm card (name · the template folders that fit · 만들기) -->
     <ProjectOfferCard v-else-if="msg.kind === 'project_offer'" :msg="msg" />
@@ -777,6 +784,8 @@ onMounted(async () => {
 .doc.open .inner { max-height: 4000px; -webkit-mask-image: none; mask-image: none; }
 .doc .more { position: absolute; left: 50%; bottom: -14px; translate: -50% 0; width: 32px; height: 32px; border-radius: 9999px; display: grid; place-items: center; background: var(--regular-solid-bg); box-shadow: 0 2px 10px rgba(0 0 0 / .1); }
 .doc .more svg { transition: rotate .3s; }
+/* (the evidence under a document answer: clear of its round ▾ button) */
+.evdoc { margin-top: 22px; }
 .file { display: inline-flex; align-items: center; gap: 12px; height: 64px; padding: 0 22px; border-radius: 22px; background: #1d1d1f; color: #f5f5f7; font-size: 16px; font-weight: 500; }
 .file { text-align: left; }
 .filerow { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }

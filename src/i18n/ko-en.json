@@ -4590,9 +4590,24 @@
   "맡긴 사람에게 알려요 · 다시 아무도 맡지 않은 폴더가 돼요": "The person who handed it is told · the folder goes back to no one",
   "폴더 맡기기": "Folder handover",
   "새 판으로": "New version",
-  "AI 수정 중": "AI editing"
+  "AI 수정 중": "AI editing",
+  "참고 자료": "References",
+  "출처에 없음": "Not on its page",
+  "이 값은 출처 페이지의 글에서 찾지 못했어요": "This value isn't in the text of the page it came from"
  },
  "patterns": [
+  [
+   "근거 · {0}개 · {1}곳에서",
+   "Evidence · {0} from {1} site(s)"
+  ],
+  [
+   "근거 · {0}개",
+   "Evidence · {0}"
+  ],
+  [
+   "{0} 사진 크게 보기",
+   "Enlarge the picture of {0}"
+  ],
   [
    "추가 메뉴 · 에이전트 {0} — {1}",
    "More · agent {0} — {1}"

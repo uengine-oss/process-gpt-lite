@@ -21,10 +21,23 @@ export const cjkStrong = {
   },
 }
 
+// GFM reads one tilde on each side as strikethrough too ("~지운 줄~"). Korean writes a range with a single tilde — 「11~20시」,
+// 「4~5분」, 「월~금」 — so two ranges in one line came out struck through, the words between them looking cancelled (2026-12-09
+// recording: 「평일 11~20시에만 열고, 걸어서 4~5분이에요」). Strikethrough is only the doubled form, ~~like this~~: a run that starts
+// with a single tilde is left to the text rule (the tilde stays on screen); the doubled form goes on to marked's own del tokenizer.
+export const doubleTildeOnly = {
+  tokenizer: {
+    del(src) {
+      // (undefined: not a strikethrough here — marked does not fall back to its own rule; false: marked's own rule reads it)
+      return src.startsWith('~~') ? false : undefined
+    },
+  },
+}
+
 let installed = false
 export function installCjkMarkdown(instance = marked) {
   if (installed && instance === marked) return instance
-  instance.use({ extensions: [cjkStrong] })
+  instance.use({ extensions: [cjkStrong] }, doubleTildeOnly)
   if (instance === marked) installed = true
   return instance
 }
