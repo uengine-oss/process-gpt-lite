@@ -1,0 +1,16 @@
+{
+  "before": {
+    "left": 0,
+    "top": 0,
+    "sw": 1372,
+    "cw": 952
+  },
+  "after": {
+    "left": 245,
+    "top": 0,
+    "sw": 1372,
+    "cw": 952
+  },
+  "wider": true,
+  "moved": 245
+}
