@@ -72,6 +72,7 @@
   - 대역: 손가락은 Chromium 터치 흉내(CDP `Input.dispatchTouchEvent`)이고, 주황 점은 녹화용으로 덧그린 손가락 표시다. 녹화에서는 브라우저 자체의 전체 화면을 껐다(헤드리스 Chromium이 화면을 800×600으로 바꿔 영상 한쪽에 작게 찍혔다). 그래서 앱의 「전체 화면」이 창을 채우는 방식으로 촬영했다. 회사 그래프 · 모델은 시험용 대역이다. 내레이션 · 영상 설명에 이를 밝혔다. 데모 계정 `pro-rt-bpmn-touch-a@uengine.org` · `-b@uengine.org`와 회사 `bpmn-touch-demo`의 행은 녹화 뒤 삭제했다(auth.users 잔여 행 0).
   - 장면 사진: `openspec/specs/process-map-formal/e2e/results/bpmn-touch-demo-ko-frame-01~05.webp`
 - 구현 설명: https://youtu.be/tAeGjXrGriQ (일부 공개, 2:41) — 문제(녹화 상황을 다시 그린 슬라이드) · 원인(bpmn-js는 마우스로만 이동) · 고치기 전 재현 표 · 구성(변경한 파일) · 판단 순서 · 보통 보기 / 전체 화면 규칙 표 · 새로 정한 사항 표 · 고친 뒤 실제 화면(F-BTP 사진) · 시험 결과와 시험하지 않은 항목 · 맺음. 대역 없음(그림 · 시험 사진만).
+- 제작 파일 삭제 · 2026-12-09 18:55 · 지운 곳 12곳 · 약 460MB — `pgpt-pro/demo/product/bpmn-touch-demo-ko/` · `bpmn-touch-explain-ko/`, `pgpt-pro/demo/explain/`의 `diagrams/bpmn-touch-ko-*.html` · `extra/bpmn-touch-ko-*.png` · `narration/bpmn-touch-ko/` · `preview/bpmn-touch-ko/` · `out/00-bpmn-touch-ko.*` · `scripts/bpmn-touch-ko.json`(약 80MB), scratchpad의 녹화용 빌드 두 벌 · 시험용 빌드 · 고치기 전 작업 트리 사본(`git worktree remove`, 약 380MB). 업로드 뒤 두 링크 모두 oEmbed 200을 확인했다.
 
 ## PR
 
