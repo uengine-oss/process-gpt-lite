@@ -71,6 +71,10 @@
 - 시험 사진: `openspec/specs/skill-lifecycle/e2e/results/f-sfl-*.png` 13장(설명 영상에 담긴 실제 화면). 이번에는 Playwright 를 다시 실행하지 않았다. 녹화 중 검증 항목은 첫 시도에서 3개가 통과했다(초기 견적 812원 · fork 생성과 메인 유지 · fork 를 따른 견적 1,000원 + folder_read my-fork + 실행 기록 done).
 - 데모 계정 `pro-rt-skill-fork-a|b@uengine.org` 과 회사 `skill-fork-demo` 의 행은 시도마다 삭제했다(남은 행 0).
 
+- 제작 파일 삭제 · 2026-12-10 03:59 · 지운 곳 10곳 · 약 68MB
+  - 지운 곳(구현 설명 `skill-fork`): `pgpt-pro/demo/explain/` 의 `diagrams/skill-fork-*.html` 4개 · `extra/skill-fork-*.png` 11개 · `narration/skill-fork/` · `preview/skill-fork/` · `out/00-skill-fork.*` 4개 · `scripts/skill-fork.json`, 업로드 폴더 `demo/product/skill-fork-explain-ko/`, `chapters/capture/yt/product-skill-fork-explain-ko-*.png` 3개(업로드 단계 사진), 데모 녹화 실패 판의 `demo/product/skill-fork-demo-ko/rec/`, scratchpad 의 실패 판 기록 · 확인용 프레임 · 나레이션 초안. 녹화용 빌드 `sfl-rec-dist` 와 폴더 사본 `sfl-rec-root-*` 는 녹화 스크립트가 판마다 지웠다. 설명 영상은 올린 뒤 oEmbed 200 으로 열리는 것을 확인했다.
+  - 남긴 것: 데모는 아직 올리지 못해, 녹화 스크립트(`demo/product/skill-fork-demo-ko/` 의 record.mjs · sections.json · cut.json · upload.json · cleanup.mjs · NOTES.md)를 다시 찍을 때 쓰도록 남겼다. git 이 추적하는 시험 사진과 공용 도구(explain.py · lib/)는 건드리지 않았다.
+
 ## 영상 요청
 
 - 영상 · 2026-12-10 03:57 · 못 만듦 · 데모만 못 만듦 — 녹화 5번 모두 공용 개발 DB(supabase-db)가 복구 모드에 들어가 끊김(원인 미확인, 부하 100~280 · 디스크 100%). 구현 설명은 올림(ir9hOdgQHuY). 데모 스크립트는 pgpt-pro/demo/product/skill-fork-demo-ko 에 남김
