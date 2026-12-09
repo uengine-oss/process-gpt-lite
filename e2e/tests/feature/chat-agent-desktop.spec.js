@@ -59,14 +59,16 @@ async function page(browser, opts, { desktop = null, theme = null, fails = 0 } =
 }
 const shot = async (p, name) => { await p.waitForTimeout(600); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }) }
 const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
-const chip = (p) => p.locator('[data-test=chat-agent-chip]').first()
+// who answers is picked from the composer's 「+」 › 에이전트 변경 (change composer-plus-menu)
+const plus = (p) => p.locator('[data-testid=composer-plus]').first()
 const option = (p, id) => p.locator(`[data-test=chat-agent-option][data-agent="${id}"]`)
 const why = (p, id) => option(p, id).locator('[data-test=chat-agent-why]')
 async function openPicker(p) {
   await p.goto('/chat')
-  await expect(chip(p)).toBeVisible({ timeout: 20000 })
+  await expect(plus(p)).toBeVisible({ timeout: 20000 })
   // (the newest release comes with the list: wait for the server's answer, not the page's first guess)
-  await chip(p).click()
+  await plus(p).click()
+  await p.locator('[data-testid=plus-agent]').first().click()
   await expect(option(p, 'claude-code')).toBeVisible()
 }
 const devices = () => S.q(`select id, revoked_at from pro_local_devices where tenant_id=$1 and user_id=$2`, [S.tenant, SY.id])

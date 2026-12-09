@@ -561,7 +561,8 @@ test.describe('파일 멘션 · 메신저의 @AI (spec messenger-file-mention)',
         return { chip: b('[data-test="chat-ref-chip"]'), row: b('.composer .agentrow'), box: b('.composer .box'), send: b('.composer .send'), mic: b('[data-testid="composer-mic"]'), sw: document.documentElement.scrollWidth, vw: innerWidth }
       })
       expect(r.sw).toBeLessThanOrEqual(r.vw)
-      for (const k of ['chip', 'row', 'box']) expect(r[k].r, k).toBeLessThanOrEqual(PHONE.width)
+      // (the row over the box is there only while a turn runs or dictation listens — composer-plus-menu: no who-answers chip on it)
+      for (const k of ['chip', 'row', 'box']) if (r[k]) expect(r[k].r, k).toBeLessThanOrEqual(PHONE.width)
       expect(r.chip.b).toBeLessThanOrEqual(r.row ? r.row.t : r.box.t)
       if (r.row) expect(r.row.b).toBeLessThanOrEqual(r.box.t)
       expect(r.send.r).toBeLessThanOrEqual(r.mic.l)

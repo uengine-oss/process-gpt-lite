@@ -186,6 +186,9 @@
   "올리는 중…": "Uploading…",
   "여기에 놓으면 첨부돼요": "Drop here to attach",
   "파일 첨부": "Attach file",
+  "추가 메뉴": "More",
+  "에이전트 변경": "Change agent",
+  "패널 등록": "Add a panel",
   "파일 첨부 (끌어다 놓기·붙여넣기도 돼요)": "Attach file (you can also drag and drop or paste)",
   "보내기": "Send",
   "받아쓰기 시작": "Start transcription",
@@ -4591,6 +4594,14 @@
   "AI 수정 중": "AI editing"
  },
  "patterns": [
+  [
+   "추가 메뉴 · 에이전트 {0} — {1}",
+   "More · agent {0} — {1}"
+  ],
+  [
+   "추가 메뉴 · 에이전트 {0}",
+   "More · agent {0}"
+  ],
   [
    "「{0}」 프로젝트와 그 안의 대화가 목록에서 빠지고 휴지통으로 가요. 휴지통에서 언제든 되돌릴 수 있어요. 프로젝트가 쓰던 공유 폴더는 그대로예요.",
    "The project 「{0}」 and its conversations leave the list and go to the trash. You can restore them from the trash at any time. The shared folder it worked in stays as it is."

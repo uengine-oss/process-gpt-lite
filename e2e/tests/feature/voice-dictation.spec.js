@@ -160,12 +160,12 @@ test.describe('채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고,
     const s = await box(send)
     expect(overlaps(s, await box(mic))).toBe(false)
     expect(s.x + s.w).toBeLessThanOrEqual(before.x)
-    // who answers (PR #41 — in the box on a wide screen) stays clear of both
-    const chip = c.locator('.box [data-test="chat-agent"]')
-    if (await chip.count()) {
-      const cb = await box(chip)
-      expect(overlaps(cb, s)).toBe(false)
-      expect(overlaps(cb, await box(mic))).toBe(false)
+    // the 「+」 (who answers, files, a panel — at the box's left since composer-plus-menu) stays clear of both
+    const plus = c.locator('.box [data-testid="composer-plus"]')
+    if (await plus.count()) {
+      const pb = await box(plus)
+      expect(overlaps(pb, s)).toBe(false)
+      expect(overlaps(pb, await box(mic))).toBe(false)
     }
     await say(page, '회의록 정리해 줘', true)
     await say(page, ' 그리고 메일로')
@@ -317,7 +317,7 @@ test.describe('채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고,
       await expect(send).toBeVisible()
       // two lines of words: the box grows upward, the mic stays at its bottom right
       expect(samePlace(await spot(mic), place)).toBe(true)
-      const parts = { clip: await box(c.locator('.box .clip').first()), send: await box(send), mic: await box(mic), ta: await box(ta) }
+      const parts = { plus: await box(c.locator('.box [data-testid="composer-plus"]').first()), send: await box(send), mic: await box(mic), ta: await box(ta) }
       const frame = await box(c.locator('.box'))
       const pill = await box(status)
       for (const [k, v] of Object.entries(parts)) {
@@ -326,11 +326,11 @@ test.describe('채팅 입력창 받아쓰기 — 누른 상태면 계속 듣고,
         expect(v.x + v.w, `${k} in the box`).toBeLessThanOrEqual(frame.x + frame.w + 1)
         expect(v.x + v.w, `${k} on screen`).toBeLessThanOrEqual(PHONE.width)
       }
-      expect(overlaps(parts.clip, parts.send)).toBe(false)
+      expect(overlaps(parts.plus, parts.send)).toBe(false)
       expect(overlaps(parts.send, parts.mic)).toBe(false)
-      expect(overlaps(parts.clip, parts.mic)).toBe(false)
-      expect(parts.ta.x + parts.ta.w).toBeLessThanOrEqual(parts.clip.x + 1)
-      // the status sits over the box, on screen — beside a phone's who-answers chip (PR #41), not on it
+      expect(overlaps(parts.plus, parts.mic)).toBe(false)
+      expect(parts.plus.x + parts.plus.w).toBeLessThanOrEqual(parts.ta.x + 1)
+      // the status sits over the box, on screen (a phone's who-answers chip that shared its row is gone — composer-plus-menu)
       expect(pill.y + pill.h).toBeLessThanOrEqual(frame.y)
       expect(pill.x).toBeGreaterThanOrEqual(0)
       expect(pill.x + pill.w).toBeLessThanOrEqual(PHONE.width)
