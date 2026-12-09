@@ -1,0 +1,11 @@
+# F-SC10-01~03 — 2026-12-09, 이 작업 트리(다시 시도 · 지시로 멈춘 턴에서 이어 세기 표시를 지운 뒤 다시), 자기 스택(PRO_BROWSER_STALL_MS=30000), BFF NODE_PATH=word-extractor
+
+
+Running 3 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+  ✓  1 [feature] › tests/feature/stall-card-after-10min.spec.js:177:1 › F-SC10-01 PC: 1분짜리 기다리기 — 기준(30초) 전에는 진행 알약만 보이고 카드가 없다, 기준이 지나면 카드가 뜨고 「그만두기」로 바로 끝난다 (33.2s)
+  ✓  2 [feature] › tests/feature/stall-card-after-10min.spec.js:210:1 › F-SC10-02 휴대폰: 기준이 지나 뜬 카드의 「다시 시도」 — 카드가 사라지고 같은 것을 처음부터 기다리며, 생성이 끝나면 작업이 끝난다 (41.9s)
+  ✓  3 [feature] › tests/feature/stall-card-after-10min.spec.js:241:1 › F-SC10-03 휴대폰 · 밤 테마: 기다리기 한도(12초)가 기준보다 짧아 같은 것을 거듭 기다려도 — 처음 기다리기 시작한 때부터 세어 기준에 카드가 뜬다 (33.1s)
+
+  3 passed (1.8m)

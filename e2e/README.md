@@ -4396,3 +4396,26 @@ cd e2e && HTO_LABEL=before RT_WORKERS=1 npx playwright test --project=feature te
 | 실제 태블릿 기기 · 영어 768 · 800에서 아이콘 단추가 더 나은지 확인 | — | — (Chromium 터치 모사만 수행 · 사람이 확인할 것) | — | ◐ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 `topBarFit.test.js` 7/7(`appWindow` · `leftListPlace` · `homeDockPlace` · `docLayout`과 함께 40/40) · F-HTO-00~07 8/8 · `npx vite build` 통과. 수정 전 코드(origin/main `a8b9f232`)에서는 F-HTO-00 · 01 · 02 · 04 · 05 · 07이 실패한다(F-HTO-02: `알약이 msg 과 32px 겹침 · 프로세스 이 msg 밑에 30px · 프로세스 오른쪽을 누르면 msg`, F-HTO-01: `프로세스 가운데을 누르면 msg`). F-HTO-03 · 06은 수정 전에도 통과한다(900 · 1000 한국어는 겹치지 않음, 1280 · 390 회귀). 관련 시험: F-LLT-01~08(되돌린 F-LLT-03 포함) · F-NAV-01~04 · F-HW-01~06 · F-PD-01~06 · F-OC-01~09 · F-CC-01~04 · 06~11 · F-SPL-01~03 · 05~07(각각 자체 스택), F-AW-01~10 · F-DL-01~06 · F-HD-01~03 · F-CT-01~10 · 스모크 화면 15(개발용과 같은 자체 스택 — 회사 `header-tabs-dev`) — 96 통과. F-CC-05 · F-SPL-04 · F-SPL-08 · F-CT-11은 이 변경 전부터 같은 지점에서 실패했으며(§145 · §146 · §148 기록), F-CT-12 · 13은 순차 실행 묶음에서 F-CT-11 뒤에 있어 실행되지 않았다. 사진과 결과는 `openspec/specs/top-tabs/e2e/results/`의 `hto-*.png` · `hto-measure-*.txt` · `hto-e2e-before.txt` · `hto-e2e-after.txt` · `hto-regress.txt` · `hto-unit.txt`에 있다. 데모 · 구현 설명 영상은 변경 `record.md`의 「영상」 절에 있다.
+
+### 151. 「다시 시도 · 그만두기」 카드는 움직임 없는 시간이 10분(환경 변수)이 되어야 뜨고, 같은 것을 거듭 기다리면 처음부터 센다 (스펙 `browser-handoff` 「걸음마다 한도가 있고, 멈춘 것처럼 보이지 않는다」, 변경 `openspec/changes/stall-card-after-10min`(ADR `design.md`))
+
+근거: 2026-12-09 사용자(채팅 · 휴대폰 사진) 「…오래 걸릴 때 나오는 요 팝업은 한 5분 이상 걸렸을 때만 보이면 좋겠어 … 10분 이상 걸릴 때 그때 트리거 되도록 해주자」. 사진에서는 NotebookLM 오디오 오버뷰를 기다리는 작업에 「기다리는 중 · 「생성 중」 사라지기 (5분까지) 1분 14초」 카드가 이미 떠 있었다(기준 20초). 기준만 10분으로 바꾸면, 5분짜리 기다리기를 거듭하는 작업에는 걸음마다 시계가 처음부터 돌아 카드가 끝내 뜨지 않는다 — 같은 말을 바로 다시 기다리면 처음 기다리기 시작한 때부터 이어 센다(design 「확인」 · 결정 2).
+
+```bash
+cd server && node --test test/browserSteps.test.js                         # SC10-U-01~03 (기본 10분 · 환경 변수 · 가짜 시계 9분 59초/10분 · 이어 세기)
+cd server && node --test test/browser-stall.test.js                        # SC10-I-01~03 (진짜 Chromium · 대본 모델 · DB — 같은 말 거듭 기다리기 「(2초 더)」 · 사이에 누른 다시 시도 · 스크롤이 끼면 처음부터)
+cd e2e && ~/.claude/tools/lite/reclock.sh run stall10 -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/stall-card-after-10min.spec.js   # F-SC10-01~03 (자체 스택 8975~ · 5375~, BFF PRO_BROWSER_STALL_MS=30000)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 기준은 `PRO_BROWSER_STALL_MS`, 기본 600000(10분) · 비었거나 숫자가 아니거나 1000 미만은 기본값 · 카드의 `after`(초)는 서버 값 · 화면 기본값도 600 | 사용자 12-09 | SC10-U-01 · F-SC10-01 | 단위 · feature | ✅ |
+| 기준 전에는 카드 · 독의 호박색 테두리 없이 진행 알약만(「「…」 사라지기를 기다리는 중 · 0:2x」) — 9분 59초에는 알리지 않고 10분에 한 번(가짜 시계) | 사용자 12-09 | SC10-U-02 · F-SC10-01 | 단위 · feature | ✅ |
+| 기준이 지나면 카드(무엇 · 몇 초째 · 「다시 시도」 · 「그만두기」), 알약은 계속, 「그만두기」 → `cancelled` · 「취소함 · <제목>」(PC 1280) | 회귀 방지 | F-SC10-01 | feature | ✅ |
+| 카드의 「다시 시도」 → 카드가 사라지고 같은 것을 0:0x 부터 다시 기다림, 곧바로 다시 뜨지 않음 · 생성이 끝나면 작업 끝(휴대폰 390, 카드와 단추가 화면 안) | 회귀 방지 | F-SC10-02 · SC10-I-03 | 통합 · feature | ✅ |
+| 기다리기 한도(12초 · 운영 5분)가 기준보다 짧아 같은 말을 거듭 기다림 → 처음부터 이어 세어 기준에 카드 「(12초 더)」, 거듭하는 사이에도 카드는 그대로(사라졌다 다시 뜨지 않음, 멈춤 1번)(휴대폰 390 · 밤 테마) | design 「확인」 | F-SC10-03 · SC10-U-03 · SC10-I-01 | 단위 · 통합 · feature | ✅ |
+| 기다리기 사이에 페이지를 움직이는 동작(스크롤)이 끼면 처음부터 셈 | design 결정 2 | SC10-I-02 | 통합 | ✅ |
+| 고치기 전 코드(origin/main a8b9f232)에서 F-SC10-01 「21초에 카드가 떴다」 · F-SC10-03 카드가 끝내 안 뜸 | 브리프 | `stall10-before.txt` · `stall10-03-before-main-390-dark.png` | feature | ✅ |
+| 기다리기 한도 자신(5분 등)을 늘리기 | proposal 「범위 밖」 | — (측정 뒤 따로 물음) | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, BFF 는 `NODE_PATH`로 `word-extractor`): 단위 `browserSteps.test.js` 16/16 · 통합 `browser-stall.test.js` 16/16 · F-SC10-01~03 3/3 · 이웃 회귀 F-BW-01~04 4/4(자체 스택) · `browser-long-work` 17/17 · `browser-wait-busy` 8/8(`browser-local` 23개는 이 작업 트리에 Electron 이 없어 건너뜀) · `npx vite build` 통과. 결과 파일 `stall10-unit.txt` · `stall10-e2e.txt` · `stall10-regress.txt` · `stall10-before.txt`. 영상(일부 공개): 데모 https://youtu.be/xwW1n_izFdo (1:13 — 고치기 전 코드는 20초에 카드, 고친 코드는 기본값 10분 그대로 5분 기다리기를 거듭해 10분에 「(5분 더)」 카드. 서버 · 화면 · Chromium · DB 는 실제, 모델 · 판정 · 사이트는 대역) · 구현 설명 https://youtu.be/rWjtu9o7fM8 (3:17). 데모 장면 `openspec/specs/browser-handoff/e2e/results/stall-10min-demo-ko-frame-01~04.webp`. 사진(직접 열어 봄): `openspec/specs/browser-handoff/e2e/results/stall10-01-before-1280.png`(25초 전 — 알약만) · `stall10-01-card-1280.png`(31초 — 카드 · 독 호박색) · `stall10-02-card-390.png` · `stall10-02-retried-390.png` · `stall10-02-done-390.png` · `stall10-03-chain-390-dark.png`(「(12초 더)」 31초).
