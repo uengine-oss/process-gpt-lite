@@ -10,6 +10,7 @@
 import { ref, computed, watch, defineAsyncComponent } from 'vue'
 import { isTiff } from '../mediaKind.js'
 import DownloadButton from './DownloadButton.vue'
+import { mediaAddress } from '../downloadPlan.js'
 const TiffView = defineAsyncComponent(() => import('./TiffView.vue'))
 
 const props = defineProps({
@@ -26,6 +27,9 @@ const emit = defineEmits(['open', 'failed', 'loaded', 'play'])
 const failed = ref(false)
 const tiff = computed(() => props.kind === 'image' && isTiff({ name: props.name, url: props.src, type: props.type }))
 const tiffBad = ref(false)
+// a sound or a video plays from an address its player's own 「다운로드」 saves under the card's name (2026-12-09: an audio overview a browser
+// task brought back downloaded as its storage key — src/downloadPlan.js mediaAddress)
+const playSrc = computed(() => mediaAddress(props.src, props.name, props.type))
 // a new address (a fresh sign-in token, the file published) tries again
 watch(() => props.src, () => { failed.value = false; tiffBad.value = false })
 function onError() { failed.value = true; emit('failed') }
@@ -44,8 +48,8 @@ function onTiffFail(e) { if (e?.fetch) onError(); else tiffBad.value = true }
       <img :src="src" :alt="name" loading="lazy" decoding="async" data-testid="file-image" @error="onError" @load="emit('loaded')" />
     </button>
     <!-- hark: a sound the work made plays right here, on the phone too (recording 2026-11-21) -->
-    <audio v-else-if="kind === 'audio'" class="player" controls preload="none" :src="src" data-testid="file-audio" @error="onError" @play="emit('play')" />
-    <video v-else class="vplayer" controls playsinline preload="metadata" :src="src" data-testid="file-video" @error="onError" @loadedmetadata="emit('loaded')" @play="emit('play')" />
+    <audio v-else-if="kind === 'audio'" class="player" controls preload="none" :src="playSrc" data-testid="file-audio" @error="onError" @play="emit('play')" />
+    <video v-else class="vplayer" controls playsinline preload="metadata" :src="playSrc" data-testid="file-video" @error="onError" @loadedmetadata="emit('loaded')" @play="emit('play')" />
   </div>
 </template>
 

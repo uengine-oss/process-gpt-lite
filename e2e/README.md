@@ -4419,3 +4419,30 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run stall10 -- env RT_WORKERS=1 npx pl
 | 기다리기 한도 자신(5분 등)을 늘리기 | proposal 「범위 밖」 | — (측정 뒤 따로 물음) | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, BFF 는 `NODE_PATH`로 `word-extractor`): 단위 `browserSteps.test.js` 16/16 · 통합 `browser-stall.test.js` 16/16 · F-SC10-01~03 3/3 · 이웃 회귀 F-BW-01~04 4/4(자체 스택) · `browser-long-work` 17/17 · `browser-wait-busy` 8/8(`browser-local` 23개는 이 작업 트리에 Electron 이 없어 건너뜀) · `npx vite build` 통과. 결과 파일 `stall10-unit.txt` · `stall10-e2e.txt` · `stall10-regress.txt` · `stall10-before.txt`. 영상(일부 공개): 데모 https://youtu.be/xwW1n_izFdo (1:13 — 고치기 전 코드는 20초에 카드, 고친 코드는 기본값 10분 그대로 5분 기다리기를 거듭해 10분에 「(5분 더)」 카드. 서버 · 화면 · Chromium · DB 는 실제, 모델 · 판정 · 사이트는 대역) · 구현 설명 https://youtu.be/rWjtu9o7fM8 (3:17). 데모 장면 `openspec/specs/browser-handoff/e2e/results/stall-10min-demo-ko-frame-01~04.webp`. 사진(직접 열어 봄): `openspec/specs/browser-handoff/e2e/results/stall10-01-before-1280.png`(25초 전 — 알약만) · `stall10-01-card-1280.png`(31초 — 카드 · 독 호박색) · `stall10-02-card-390.png` · `stall10-02-retried-390.png` · `stall10-02-done-390.png` · `stall10-03-chain-390-dark.png`(「(12초 더)」 31초).
+
+### 152. 브라우저 작업이 받은 파일은 그 파일을 말해 주는 이름으로 — 사이트가 「download.pdf」로 넘겨도, 재생기의 「다운로드」도 카드 이름으로 (스펙 `browser-handoff` 「작업이 받은 파일은 그 파일을 말해 주는 이름으로 올린다」, `file-download` 「소리 · 영상 재생기의 「다운로드」도 카드에 보이는 이름으로 받는다」, 변경 `openspec/changes/browser-download-names`(ADR `design.md`))
+
+근거: 2026-12-09 사용자의 휴대폰 녹화(37초). 「NotebookLM 슬라이드·팟캐스트 만들기」 작업에서 받은 PDF 카드의 이름은 브라우저가 붙인 「download.pdf」였고, 오디오 카드의 이름은 페이지 제목이었다. 재생기의 ⋮ › 「다운로드」로 받은 오디오 파일의 이름은 저장소 키(UUID)였다. 시험에는 실제 NotebookLM 대신 가상의 노트 스튜디오(`server/test/fixtures/noteStudio.mjs` — 슬라이드는 `download.pdf`라는 이름으로, 오디오는 이름 없이 전달)를 사용한다. 이 작업 트리의 BFF와 Vite, 실제 Chromium(서버 브라우저), 이음오피스 office-host를 사용하며, 모델 · 판정 · deepagents는 대역을 사용한다. 이름 판정은 실제 모델로도 별도 평가한다(J-01~10). 회사명과 사람 이름은 가상이다(가나정밀 · 윤가람).
+
+```bash
+cd server && node --test test/downloadNames.test.js                                                     # BDN-U-01~10 (모델 · DB · 브라우저 없음)
+cd server && DN_EVAL_ENV=<.env> node eval/downloadNames/measure.mjs --n 3                                # J-01~10 실제 모델 판정(키는 PRO_LLM_*만 읽고 출력하지 않음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run bdn -- npx playwright test --project=feature tests/feature/browser-download-names.spec.js --workers=1   # F-BDN-01~05 (자체 스택 9241~ · 5641~, office-host — RT_OFFICE_HOST_DIR)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 다운로드 클릭(`click`)에 에이전트가 화면에서 읽은 이름(`file_name`)을 선택 인자로 전달한다. 이 이름은 이후 2분 안에 처음 도착하는 파일 하나에만 적용되며, 다음 클릭에서 이름을 전달하면 새 이름으로 바뀐다. | 사용자 12-09 | BDN-U-07 · 08 | 단위 | ✅ |
+| 사이트가 「download.pdf」 · 「download」라는 이름으로 전달하면 판정 모델은 사이트가 준 이름이 파일을 설명하지 못한다고 판단한다. 카드 이름은 「가나정밀 공정 개선 노트 - 슬라이드 자료.pdf」 · 「… - 오디오 오버뷰.m4a」가 된다(확장자는 바이트를 기준으로 결정). | 사용자 12-09 | F-BDN-01 · 02 · BDN-U-01 · 04 | feature · 단위 | ✅ |
+| 사이트가 파일 고유의 이름(「가나정밀_공정개선_슬라이드_v3.pdf」)을 주면 판정 모델은 사이트가 준 이름을 선택해 그대로 사용한다. | proposal | F-BDN-04 · BDN-U-02 · J-07~10 | feature · 단위 · 실제 모델 | ✅ |
+| 판정 결과가 오지 않으면 에이전트가 준 이름을 사용한다. 이름을 전달하지 않은 클릭은 기존 방식대로 처리한다(확장자가 없는 이름은 페이지 제목 사용). 두 이름이 같으면 판정을 요청하지 않는다. | 회귀 방지 | BDN-U-03 · BD-U-01 · 02 | 단위 | ✅ |
+| 판정 모델은 작업 · 페이지 제목 · 클릭한 대상 · 형식 · 크기 · 두 이름을 읽는다(영어 화면에서는 영어 사용). | 설계 | BDN-U-05 | 단위 | ✅ |
+| 실제 모델(회사 게이트웨이의 빠른 모델)로 일반 이름 6개 · 파일 고유의 이름 4개를 사례마다 세 번 평가한다. | 설계 | J-01~10 | 실제 모델 | ✅ 30/30 |
+| 같은 방에서 다시 받으면 「… (2).pdf」 · 「… (2).m4a」라는 이름을 사용하고, 앞서 받은 카드는 그대로 유지한다. 휴대폰에서도 카드에 「 (2).pdf」가 보인다(이름의 앞부분이 잘림). | proposal | F-BDN-03 · BDN-U-06 · 10 | feature · 단위 | ✅ |
+| 재생기의 ⋮ › 「다운로드」(PC 마우스 · 휴대폰 390 터치)와 PDF의 「내려받기」로 받는 파일은 카드 이름을 사용하며, 바이트는 사이트가 준 그대로 유지한다. | 사용자 12-09 | F-BDN-01 · 02 · BDN-U-09 | feature · 단위 | ✅ |
+| 수정 전에 올라온 카드는 기존 이름을 유지하며, 해당 오디오 카드의 재생기 「다운로드」도 카드 이름을 사용한다. | proposal | F-BDN-05 | feature | ✅ |
+| 실제 NotebookLM과 운영 환경의 실제 브라우저 에이전트가 `file_name`을 전달하는지 확인한다. | — | — (대역 사이트 · 대역 모델로만) | — | ◐ |
+| 내 PC 브라우저(데스크톱 앱)에서 큰 파일이 늦게 도착할 때 파일과 이름이 올바르게 연결되는지 확인한다. | 설계 Risks | — | — | ✗ |
+| iOS Safari 실기기에서 `download=` 주소의 재생 · 「다운로드」를 확인한다. | — | — (Chromium 모바일 모사만) | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택): 단위 BDN-U 11/11 · J-01~10 실제 모델 30/30(중앙값 1.2초, 최대 2.7초 — `openspec/specs/browser-handoff/e2e/results/bdn-judge-1209.json`) · F-BDN-01~05 5/5 · `vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 5개 모두 실패했다. F-BDN-01 · 02의 카드 이름은 `["download.pdf", "가나정밀 공정 개선 노트 - 노트 스튜디오.m4a"]`였고, F-BDN-05의 재생기 「다운로드」로 받은 파일 이름은 `9555bc68-….m4a`였으며, F-BDN-04에서는 판정이 없었다(F-BDN-03은 01 · 02에서 생성한 카드에 의존하므로 단독 실행 시 앞선 카드가 없음 — `results/bdn-before-1209.txt`). 화면 증거: `openspec/specs/browser-handoff/e2e/results/bdn00-before-*` · `bdn01-*` · `bdn02-*` · `bdn03-*` · `bdn04-*`, `openspec/specs/file-download/e2e/results/bdn01-2-*` · `bdn01-3-*` · `bdn02-2-*` · `bdn05-*`.

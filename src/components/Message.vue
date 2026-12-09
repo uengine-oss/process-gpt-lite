@@ -47,6 +47,7 @@ import MailChips from './MailChips.vue'
 import LinkPreviews from './LinkPreviews.vue'
 import LocalRunCard from './LocalRunCard.vue'
 import MediaPreview from './MediaPreview.vue'
+import { nameParts } from '../downloadPlan.js'
 // 대화를 프로젝트로: 「프로젝트로 시작할까요?」 (server lib/chatProject.js)
 import ProjectOfferCard from './ProjectOfferCard.vue'
 import ConvMoveCard from './ConvMoveCard.vue'
@@ -267,6 +268,8 @@ const resolved = ref('')
 const mediaErr = ref('')
 const mediaUrl = computed(() => c.value.url || resolved.value)
 const fk = computed(() => cardKind(c.value))
+// the card's name: its head is cut on a narrow screen, never a 「 (2)」 with the extension after it
+const cardName = computed(() => nameParts(c.value.name))
 // what pressing the card does
 const hint = computed(() => {
   if (media.value && mediaUrl.value) return viewHint(media.value, c.value)
@@ -523,7 +526,7 @@ onMounted(async () => {
         <!-- pressed: opens the file; held · right-clicked: its menu (data-hold-tap — components/holdMenu.js) -->
         <button v-hold="onFileHold" data-hold-tap class="file press" @click="openFile">
           <span class="fic" :class="fk">{{ kindLabel[fk] || 'FILE' }}</span>
-          <span class="fmeta"><b>{{ c.name }}</b><small><span v-if="c.review" class="reviewed" :class="{ warn: !c.review.ok }" :title="c.review.summary">{{ c.review.ok ? '검수됨' : '검수 확인 필요' }}</span><template v-if="c.shared">{{ c.shared.by }}님이 공유 · </template>{{ hint }}</small></span>
+          <span class="fmeta"><b :title="c.name"><span class="fhead">{{ cardName[0] }}</span><span v-if="cardName[1]" class="ftail">{{ cardName[1] }}</span></b><small><span v-if="c.review" class="reviewed" :class="{ warn: !c.review.ok }" :title="c.review.summary">{{ c.review.ok ? '검수됨' : '검수 확인 필요' }}</span><template v-if="c.shared">{{ c.shared.by }}님이 공유 · </template>{{ hint }}</small></span>
           <!-- a folder suggestion waits in the menu -->
           <span v-if="filing?.pending" class="fdot" data-test="filing-dot" role="img" aria-label="폴더 정리 제안이 있어요" title="폴더 정리 제안이 있어요" />
         </button>
@@ -805,7 +808,10 @@ button.uref { text-align: left; }
 .fic { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; background: #6b6b66; }
 .fic.hwp { background: #1f6fd1; } .fic.doc { background: #2b579a; } .fic.xls { background: #217346; } .fic.ppt { background: #c43e1c; } .fic.pdf { background: #d93025; } .fic.md { background: #3d4451; } .fic.txt { background: #5f6670; } .fic.web { background: #e44d26; } .fic.map { background: #b8860b; } .fic.cad { background: #0b6f88; } .fic.vec { background: #c2570c; } .fic.img { background: #7b3fbf; } .fic.snd { background: #0f8a5f; } .fic.vid { background: #b0223c; }
 .fmeta { display: flex; flex-direction: column; min-width: 0; }
-.fmeta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fmeta b { display: flex; min-width: 0; font-weight: 500; white-space: nowrap; }
+/* a long name is cut before its 「 (2).pdf」: two files of one name stay apart (src/downloadPlan.js nameParts) */
+.fmeta .fhead { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fmeta .ftail { flex: none; white-space: pre; }
 .fmeta small { color: rgba(245, 245, 247, .62); font-size: 12.5px; }
 .connect { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 9999px; background: var(--regular-solid-bg); font-size: 14px; font-weight: 500; box-shadow: 0 2px 12px rgba(0 0 0 / .06); }
 .connect.done { background: var(--bubble-user-bg); color: var(--text-primary); }

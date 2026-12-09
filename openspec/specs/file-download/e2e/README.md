@@ -38,8 +38,11 @@ cd e2e && RT_WORKERS=1 RT_API_FROM=8967 RT_WEB_FROM=5367 RT_OFFICE_FROM=5402 npx
 | F-FD-11 (검토 11-26) | 채팅의 그릴 수 없는 팩스 줄의 「내려받기」로 이름 그대로 받는다. 저장소가 404를 주면 「내려받지 못했어요 · 파일을 찾지 못했어요.」라고 알리고 새 탭은 열지 않는다. 가져오지 못하고 새 탭도 막히면 `?download=<이름>`이 붙은 「열기」 링크를 보여 준다. |
 | F-FD-12 (`mail-attachments.spec.js`, 검토 11-26) | 메일 첨부 docx에 글을 쓰고 누를 때 내 채팅의 비공개 카드 저장(`…/saved`)이 실패하면 「마지막 저장본 받기」를 묻고, 누르면 메일의 첨부 바이트를 그대로 받는다. 비공개 카드는 생기지 않고 공개 주소도 없다. |
 | F-KN-05 (`keep-file-name.spec.js`, 12-08) | 공유 폴더의 「가나정밀 납품 공문(최종) '24.pdf」를 `download=1`로 받으면 헤더는 `attachment; filename="<ASCII>"; filename*=UTF-8''…`이고, `filename*`에는 `( ) '`와 공백이 인코딩되지 않은 채로 남지 않는다. 디코딩하면 원래 이름이 되며, 브라우저가 해당 헤더로 저장한 이름도 같다. 단위 KN-U-05(`server/test/keepFileName.test.js`)는 `inline`, 한글만 있는 이름의 `download.<확장자>`, 긴 이름의 확장자를 확인한다. 첨부 수정 결과의 다운로드 이름은 `openspec/specs/chat-artifacts/e2e/README.md`의 F-KN-01 · 02 · 04에서 확인한다. |
+| F-BDN-01 (`browser-download-names.spec.js`, 12-09) | 브라우저 작업이 받은 「가나정밀 공정 개선 노트 - 오디오 오버뷰.m4a」 카드의 재생기에서 ⋮ › 「다운로드」를 누르면(PC 1280, 마우스) 브라우저가 카드 이름으로 저장하고, 바이트는 사이트가 준 그대로다. 재생 주소는 저장소 주소에 `download=<카드 이름>`을 더한 것이다. 같은 작업의 PDF 카드를 열어 편집기 머리줄의 「내려받기」를 눌러도 카드 이름으로 받는다. |
+| F-BDN-02 (12-09) | 휴대폰 390(터치 흉내)에서 같은 재생기의 ⋮ › 「다운로드」를 탭하면 카드 이름으로 저장된다. |
+| F-BDN-05 (12-09) | 이 변경 전에 저장소 키 주소(`…/att/<uuid>.m4a`)로 올라온 오디오 카드의 재생기 「다운로드」도 카드 이름으로 받는다. 고치기 전 코드(origin/main a8b9f232)에서는 `<uuid>.m4a`였다. 브라우저가 무엇을 따르는지 따로 잰 결과는 `results/bdn-player-download-names-1209.json`(그대로의 주소와 `title`만 붙인 주소는 UUID 이름, `download=`가 있는 주소는 카드 이름 — PC 1280 · 휴대폰 390 터치)이다. 단위 BDN-U-09(`server/test/downloadNames.test.js`)는 어떤 주소에 `download`를 더하는지 확인한다. |
 
-화면 캡처는 `results/`에 있다. `fd01-*`(문서 도구 모음), `fd02-*`(저장 후 내려받기 · 확인 대화 상자 · 마지막 저장본), `fd03-*`(보기 화면), `fd04-*`(폴더), `fd05-*`(CADCraft 확인 대화 상자), `fd06-<테마>-*`(휴대폰)이다. 메일 첨부 화면 캡처는 `openspec/specs/mail-attachments/e2e/results/fd07-*`에 있다.
+화면 캡처는 `results/`에 있다. `fd01-*`(문서 도구 모음), `fd02-*`(저장 후 내려받기 · 확인 대화 상자 · 마지막 저장본), `fd03-*`(보기 화면), `fd04-*`(폴더), `fd05-*`(CADCraft 확인 대화 상자), `fd06-<테마>-*`(휴대폰)이다. 메일 첨부 화면 캡처는 `openspec/specs/mail-attachments/e2e/results/fd07-*`에 있다. 재생기 「다운로드」 캡처는 `bdn01-2-player-menu-1280`, `bdn02-2-player-menu-390`, `bdn01-3-pdf-downloaded-1280`, `bdn05-earlier-cards-1280`이다.
 
 ## 확인하지 못한 것
 - 실제 엑셀 편집기에서의 내려받기: 이 개발 PC의 office-host(ieumoffice-web 11-26 빌드와 11-25 빌드 모두)에서는 엑셀 편집기 페이지가 열리는 동안 멈춘다(페이지 스크립트가 답하지 않음. origin/main 화면과 편집기 페이지를 따로 열어도 같다). 그래서 F-FD-01의 xlsx는 시험용 편집기 껍데기(`ready`를 보내고 `#root`를 채움)로 열어 단추와 받는 길(편집기 밖의 문서 패널)만 확인한다. `RT_REAL_SHEETS=1`이면 실제 편집기로 연다.
