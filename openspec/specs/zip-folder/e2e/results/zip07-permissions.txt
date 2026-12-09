@@ -1,0 +1,5 @@
+F-ZIP-07 권한 (HTTP, 자체 스택)
+mail  : 주인 200 · 다른 사람 list/link/editor 404
+card  : 방 주인 200 · 다른 사람 404
+folder: 구성원 아님 403 → viewer 로 넣으면 200 · raw 200 → 빼면 list 403 · 받아 둔 raw 403
+raw   : 사람(u)을 바꾼 주소 403 · 항목(e)을 바꾼 주소 403

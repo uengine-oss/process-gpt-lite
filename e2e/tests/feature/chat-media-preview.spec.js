@@ -6,7 +6,7 @@
 //   F-MP-01 메신저: 그림 미리보기가 불러와지고(naturalWidth), 소리 · 영상 플레이어가 길이를 읽고, 칩은 IMG · AUD · VID, 경고 상자 없음, 구간 요청 206
 //   F-MP-02 미리보기를 누르면 앱의 보기 화면(편집기 · 문서 패널이 아님) — Esc · 바깥 누르기로 닫히고 메신저는 그대로
 //   F-MP-03 「PhotoCraft 로 편집」(이 설치에 PhotoCraft 가 있을 때만) → 문서 패널에 PhotoCraft, 받은 그림이 그 안으로
-//   F-MP-04 PhotoCraft 가 없는 설치(/api/config): 보기 화면에 편집 단추 · 경고가 없음 · 소리와 영상도 편집 단추 없음, 볼 수 없는 zip 은 차분한 안내
+//   F-MP-04 PhotoCraft 가 없는 설치(/api/config): 보기 화면에 편집 단추 · 경고가 없음 · 소리와 영상도 편집 단추 없음, zip 은 폴더처럼(zip-as-folder) · 볼 수 없는 7z 는 차분한 안내
 //   F-MP-05 AI 채팅의 파일 카드: 미리보기 · 플레이어 · 「눌러서 크게 보기」 → 보기 화면 → 「PhotoCraft 로 편집」 → PhotoCraft
 //   F-MP-06 미디어 주소: 받은 사람 · 보낸 사람만(대화방 밖 404 · 로그인 없이 401), 그림 · 소리 · 영상은 새 창에서 그 자리에서(inline), zip 은 내려받기;
 //           화면이 쓰는 주소는 15분짜리 서명 주소(로그인 토큰 없음) — 200 · 206, 바꾼 주소 403, 만료 401, 남의 사람으로 서명해도 404
@@ -60,6 +60,8 @@ const IMG = { name: 'image.png', type: 'image/png' }
 const M4A = { name: 'download.m4a', type: '' }
 const MP4 = { name: '영상 개요.mp4', type: 'video/mp4' }
 const ZIP = { name: '현장사진_묶음.zip', type: 'application/zip', buf: Buffer.from('PK\u0005\u0006' + '\u0000'.repeat(18), 'latin1') }
+// (a ZIP opens as a folder — change zip-as-folder; a 7z is still a format with no viewer here)
+const SEVENZ = { name: '현장사진_원본.7z', type: 'application/x-7z-compressed', buf: Buffer.from('377abcaf271c0004', 'hex') }
 
 // the stand-in PhotoCraft: a canvas that keeps the name of the file dropped on it (CraftEditorFrame drops the file there)
 const CRAFT_STUB = `<!doctype html><html><head><meta charset="utf-8"><title>PhotoCraft (시험용)</title></head>
@@ -158,7 +160,7 @@ test.beforeAll(async () => {
   const ids = []
   for (const f of [IMG, M4A, MP4]) ids.push(await up(f))
   await S.api(TH.token, `/team/threads/${room}/messages`, { method: 'POST', body: { text: '현장 사진 · 녹음 · 영상이에요', artifactIds: ids } })
-  await S.api(TH.token, `/team/threads/${room}/messages`, { method: 'POST', body: { text: '나머지는 묶어서 보내요', artifactIds: [await up(ZIP)] } })
+  await S.api(TH.token, `/team/threads/${room}/messages`, { method: 'POST', body: { text: '나머지는 묶어서 보내요', artifactIds: [await up(ZIP), await up(SEVENZ)] } })
   // 한지민's own AI chat: the same three as file cards (what an agent or an attachment leaves there)
   const [main] = await S.api(JM.token, '/threads')
   for (const f of [IMG, M4A, MP4]) {
@@ -309,7 +311,7 @@ test('F-MP-03 PhotoCraft 가 있는 설치: 보기 화면의 「PhotoCraft 로 �
   await desk.context().close()
 })
 
-test('F-MP-04 PhotoCraft 가 없는 설치: 그림은 그대로 보이고 「편집」 단추 · 경고가 없다, 볼 수 없는 zip 은 차분한 안내와 링크', async ({ browser }) => {
+test('F-MP-04 PhotoCraft 가 없는 설치: 그림은 그대로 보이고 「편집」 단추 · 경고가 없다, zip 은 폴더처럼 · 볼 수 없는 7z 는 차분한 안내와 링크', async ({ browser }) => {
   const p = await page(browser, JM, DESK, { noCraft: true })
   await p.goto('/chat')
   await openThread(p, '윤태호')
@@ -328,9 +330,15 @@ test('F-MP-04 PhotoCraft 가 없는 설치: 그림은 그대로 보이고 「편
     await p.keyboard.press('Escape')
   }
   await expect(p.locator('.ms [data-test="open-note"]')).toHaveCount(0)
-  // a format with no viewer: a calm line with its link under the chip — no warning colour, no alert mark
+  // a ZIP opens as a folder over the messenger (change zip-as-folder — this one is empty); Esc back to the messenger
   await chip(p, ZIP).click()
-  const note = p.locator(`.ms [data-test="open-note"][data-file="${ZIP.name}"]`)
+  await expect(p.locator('[data-test="zip-sheet"] [data-test="zip-empty"]')).toHaveText('비어 있는 압축 파일이에요.', { timeout: 30_000 })
+  await expect(p.locator(`.ms [data-test="open-note"][data-file="${ZIP.name}"]`)).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await expect(p.locator('[data-test="zip-sheet"]')).toHaveCount(0)
+  // a format with no viewer (a 7z): a calm line with its link under the chip — no warning colour, no alert mark
+  await chip(p, SEVENZ).click()
+  const note = p.locator(`.ms [data-test="open-note"][data-file="${SEVENZ.name}"]`)
   await expect(note).toContainText('앱 안에서 열 수 없는 형식이에요.')
   await expect(note).toHaveClass(/calm/)
   await expect(note.locator('svg')).toHaveCount(0)

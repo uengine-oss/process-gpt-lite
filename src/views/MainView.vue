@@ -118,9 +118,13 @@ const projectRoom = computed(() => app.mode === 'project' && app.projectOpen && 
 const artLayout = computed(() => (!ready.value || mobileHome.value || threadSheet.value || settings.value ? 'none'
   : artifactLayout({ pageW: pageW.value, leftW: leftW.value, wide: wide.value, docOpen: !!app.officeDoc, folded: app.artifactsFolded, count: app.artifacts.items.length, room: projectRoom.value })))
 const artW = computed(() => sideWidth(artLayout.value))
-const pileAt = (foot) => pilePlace({ gutter: foot.gutter, footTop: foot.top, boxTop: foot.box, noticeH: foot.notice, small: narrow.value })
+// (how wide the pile stands — its name under it may be wider than the pile: ArtifactStack tells)
+const pileW = ref(0)
+const pileAt = (foot) => pilePlace({ gutter: foot.gutter, footTop: foot.top, boxTop: foot.box, rowH: foot.row, noticeH: foot.notice, small: narrow.value, width: pileW.value })
 // the room the chat leaves under its last message for the pile when it floats over the chat (0 beside the composer)
 const pileRoomAt = (foot) => pileRoom(pileAt(foot), { keyboard: keyboardUp.value })
+// how far left of the composer's right edge the row over its box (dictation · the progress pill) ends — past the pile right over the box
+const pileClearAt = (foot) => pileAt(foot).clear
 // the clock in the bottom-left corner (Home closed): only where the chat, moved over for the files' column, leaves it room
 const clockFits = computed(() => (pageW.value - artW.value - 512) / 2 >= 240)
 // the bar's tabs over the chat column: between the left column and the files' column when they leave the tabs room beside the bar's
@@ -382,7 +386,7 @@ function onConnect() {
         <ChatColumn v-if="ready && !mobileHome && !threadSheet && (app.activeId || newProject)" :key="colKey"
           :placeholder="newProject && !app.activeId ? '새 프로젝트에서 할 일을 적어 주세요' : instMode ? '이 프로세스에 대해 물어보기' : app.convFilter ? '이 대화에 이어서 묻기' : forkComposer ? forkComposer.text : app.topicFilter ? '이 주제에 이어서 묻기' : 'process gpt에 메시지 보내기'"
           :read-only="!!forkComposer?.readOnly"
-          :empty-text="newProject ? '' : ''" :keep-top="instMode" :aside-room="artLayout === 'pile' ? pileRoomAt : null" @send="onSend" @connect="onConnect">
+          :empty-text="newProject ? '' : ''" :keep-top="instMode" :aside-room="artLayout === 'pile' ? pileRoomAt : null" :aside-clear="artLayout === 'pile' ? pileClearAt : null" @send="onSend" @connect="onConnect">
           <template v-if="instMode && app.instance" #header><InstanceHeader :data="app.instance" @refresh="app.refreshInstance()" /></template>
           <template v-else-if="app.mode === 'chat' && app.activeId === app.mainThread?.id" #header><ConversationBar /></template>
           <!-- a project: its folder (when it works in one) and its sub-topics (the same bar as the main chat's conversations — src/projectTopics.js) -->
@@ -397,7 +401,7 @@ function onConnect() {
             </template>
           </template>
           <!-- the files this view made, in a Dock-style pile beside (or above) the composer where there is no room for the list -->
-          <template v-if="artLayout === 'pile'" #aside="{ foot }"><ArtifactStack :place="pileAt(foot)" /></template>
+          <template v-if="artLayout === 'pile'" #aside="{ foot }"><ArtifactStack :place="pileAt(foot)" @width="pileW = $event" /></template>
         </ChatColumn>
         <div v-if="newProject && !app.activeId && !narrow" class="np serif">
           <Typewriter text="프로젝트는 장기적인 작업과 경험을 정리하기 위한 공간입니다." :cps="18" />

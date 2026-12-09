@@ -61,6 +61,8 @@ const judgeServer = await new Promise((r) => {
       if (!req.url.startsWith('/judge')) { res.writeHead(404); return res.end() }
       const b = JSON.parse(raw)
       const keys = (b.options || []).map((o) => o.key)
+      // (the ArtCraft question every turn asks once — lib/craftIntent.js: not this test's — something else, not counted)
+      if (keys.includes('soundcraft')) return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ probabilities: { other: 1 }, model: 'scripted' }))
       effects.push({ state: String(b.state || '') })
       // the effect gate (lib/browser.js EFFECT_OPTIONS): removing cannot be undone, sharing or sending reaches other people, generating is in
       // the person's own workspace, the rest only looks

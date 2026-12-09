@@ -11,6 +11,7 @@
 //              names the ArtCraft app this install has for it — opened only when the person asks to edit (`edit`)
 //   office   — the panel, with `editor`
 //   workroom — a file in a conversation's work folder: that workroom with the file open
+//   zip      — a ZIP: opened as a folder (ZipSheet.vue) — the server reads it with this person's access to the card (change zip-as-folder)
 //   link     — no viewer here (or its ArtCraft app is not installed): the URL, with `reason`
 //   none     — nothing to open (`reason`)
 // Opening is not editing (2026-11-25 「포토크래프트등의 편집기는 편집의 의도가 있을따만 시도하는 것이고」): a picture never opens
@@ -18,6 +19,7 @@
 import { officeEditorFor, CRAFT_APPS, CRAFT_NAMES } from './editorKinds.js'
 import { mediaKindOf } from './mediaKind.js'
 import { googleSheetUrl } from './sheetLink.js'
+import { isZipFile } from './zipView.js'
 
 export const isDrive = (url) => /^https:\/\/(docs|drive)\.google\.com\/.*(\/d\/|[?&]id=)[A-Za-z0-9_-]{20,}/.test(String(url || ''))
 // a file the agent left in its conversation folder opens in that folder's workroom
@@ -32,6 +34,8 @@ export function openPlan(c, { craftMissing = () => false, edit = false } = {}) {
   const sheet = googleSheetUrl(f.source)
   if (sheet) return { how: 'google', url: sheet }
   if (isDrive(f.url)) return { how: 'drive' }
+  // (a ZIP — public, private or the agent's: its list and the files inside, read by the server as this person — never downloaded to open it)
+  if (isZipFile(f.name || f.url, f.type)) return { how: 'zip' }
   // (a private card — a mail's attachment, its edit — is opened by a short-lived signed address the server makes: fetch it first)
   // (…and a card whose own copy was removed: the server opens the same content from the shared folder that holds it, or says why not —
   // lib/storageCopies.js)

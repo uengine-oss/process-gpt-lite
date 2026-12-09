@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount, useId } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, useId } from 'vue'
 import NavigatedViewer from 'bpmn-js/lib/NavigatedViewer'
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
@@ -7,6 +7,8 @@ import { api } from '../api.js'
 import { laidOutBpmn } from '../lib/bpmnLayout.js'
 import { bpmnInk } from '../lib/bpmnInk.js'
 import { paintHeatSvg } from '../lib/heatGlow.js'
+import { touchPan } from '../lib/bpmnTouch.js'
+import { coarse } from '../viewport.js'
 
 // Renders the process-gpt designer's stored BPMN, painting each node by its live state.
 // The stored layout is redone with Process GPT's automatic layout first (src/lib/bpmn-auto-layout): lanes per role,
@@ -41,6 +43,11 @@ import { paintHeatSvg } from '../lib/heatGlow.js'
 //   minZoom: a long flow fitted to the box shrinks its labels past reading (rec-1815 at 1280: 12 steps → 0.45, step names ~5px): below this
 //     scale it is drawn at this scale from its start instead, the rest a drag or a scroll away (「맞춤」 still shows it whole), and a step the
 //     markers say is running · waiting is scrolled into view. labelSize: the label font size in diagram units (bpmn-js's own is 12)
+// A finger (2026-12-09 tablet recording 「여기에 이렇게 드래그를 해도 아래 위로는 스크롤이 되는데 여기 안쪽 내용이 왼쪽으로 안가는 문제가 있고, 확대를
+// 해서 봐도 마찬가지 이쪽으로 지금 이동이 안됩니다.」 — bpmn-js moves its canvas with a mouse only): lib/bpmnTouch.js judges the touch pointers. In the
+// page a sideways drag moves the diagram and a drag up or down scrolls the page (touch-action: pan-y — the diagram never traps the page);
+// full (the page shows it full screen — the process map's 전체 화면) or 크게 보기: a drag moves it every way and two fingers zoom it round the point
+// between them (touch-action: none). A press still picks; the click that may follow a drag does not. The mouse is as it was.
 const props = defineProps({
   defId: String, src: String, steps: { type: Array, default: () => [] }, height: { type: Number, default: 360 },
   xml: { type: String, default: null }, bigXml: { type: String, default: null }, markers: { type: Object, default: null }, attrs: { type: Object, default: null },
@@ -48,6 +55,7 @@ const props = defineProps({
   pickable: Boolean, badges: { type: Object, default: null }, fill: Boolean,
   minZoom: { type: Number, default: 0 }, labelSize: { type: Number, default: 0 },
   noBig: Boolean, // the page has its own full screen (the process map): no 「크게 보기」 of this view's own
+  full: Boolean, // the page shows this diagram full screen: a finger moves it every way and two fingers zoom it, as in 크게 보기
   heat: { type: Object, default: null },
 })
 const emit = defineEmits(['failed', 'ready', 'loaded', 'pick'])
@@ -251,10 +259,42 @@ async function load() {
   }
 }
 
+// ---------- a finger (lib/bpmnTouch.js): the diagram follows it; the mouse keeps bpmn-js's own drag and wheel ----------
+const roam = computed(() => big.value || props.full)
+const touch = touchPan({ roam: () => roam.value, zoom: () => viewer?.get('canvas').zoom() || 1 })
+// (where a finger is in the box — the canvas zooms round a point of its own box)
+const inBox = (e) => { const r = host.value.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+function follow(acts) {
+  if (!viewer || !acts.length) return
+  const canvas = viewer.get('canvas')
+  for (const a of acts) {
+    if (a.scroll) canvas.scroll(a.scroll)
+    if (a.zoom) canvas.zoom(a.zoom.scale, a.zoom.center)
+  }
+}
+let swallowTill = 0
+const finger = (e) => e.pointerType === 'touch'
+function onTouchDown(e) { if (finger(e)) follow(touch.down(e.pointerId, ...inBox(e))) }
+function onTouchMove(e) { if (finger(e)) follow(touch.move(e.pointerId, ...inBox(e))) }
+function onTouchUp(e) {
+  if (!finger(e)) return
+  const r = (e.type === 'pointercancel' ? touch.cancel : touch.up)(e.pointerId)
+  // a drag is not a press: the click the browser may still send after it picks nothing
+  if (r.done && r.dragged) swallowTill = Date.now() + 500
+}
+function onClickAfterDrag(e) { if (Date.now() < swallowTill) { swallowTill = 0; e.stopPropagation(); e.preventDefault() } }
+
 onMounted(() => {
   viewer = new NavigatedViewer({ container: host.value, zoomScroll: { enabled: props.wheel }, bpmnRenderer: bpmnInk,
     ...(props.labelSize ? { textRenderer: { defaultStyle: { fontSize: props.labelSize, lineHeight: 1.22 }, externalStyle: { fontSize: Math.max(11, props.labelSize - 2) } } } : {}) })
   viewer.get('eventBus').on('element.click', (e) => { if (!props.pickable) return; const p = pickOf(e.element); if (p) emit('pick', p) })
+  const el = host.value
+  el.addEventListener('pointerdown', onTouchDown)
+  el.addEventListener('pointermove', onTouchMove)
+  el.addEventListener('pointerup', onTouchUp)
+  el.addEventListener('pointercancel', onTouchUp)
+  // (before bpmn-js's own click on the drawing, and the badges')
+  el.addEventListener('click', onClickAfterDrag, true)
   load()
 })
 let gone = false
@@ -302,12 +342,12 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
   <div v-if="big" class="spacer" :style="{ height: h + 'px' }" />
   <Teleport to="body" :disabled="!big">
   <div v-if="big" class="scrim" @click="toggleBig" />
-  <div class="bpmn" :class="{ big, pickable }" :style="{ height: big ? null : h + 'px' }" :data-ready="fitted ? '1' : '0'">
+  <div class="bpmn" :class="{ big, pickable, roam }" :style="{ height: big ? null : h + 'px' }" :data-ready="fitted ? '1' : '0'" :data-roam="roam ? '1' : '0'">
     <div ref="host" class="host" />
     <p v-if="loading" class="none wait"><span class="shimmer-text">그리는 중</span></p>
     <p v-else-if="empty" class="none">{{ failed || emptyText || '이 프로세스에는 저장된 BPMN 다이어그램이 없어요.' }}</p>
     <div v-else class="tools">
-      <small v-if="clipped" class="drag" data-testid="bpmn-clipped">끌거나 스크롤해서 나머지를 봐요</small>
+      <small v-if="clipped" class="drag" data-testid="bpmn-clipped">{{ coarse ? '손가락으로 끌어 나머지를 봐요' : '끌거나 스크롤해서 나머지를 봐요' }}</small>
       <button class="press" aria-label="화면에 맞추기" data-testid="bpmn-fit" @click="fitAll">맞춤</button>
       <button v-if="!noBig" class="press" :aria-label="big ? '작게 보기' : '크게 보기'" data-testid="bpmn-big" @click="toggleBig">{{ big ? '닫기' : '크게 보기' }}</button>
     </div>
@@ -318,6 +358,10 @@ defineExpose({ fit, toggleBig, isBig: () => big.value })
 <style scoped>
 .bpmn { position: relative; border-radius: 18px; overflow: hidden; background: var(--field-bg); }
 .host { position: absolute; inset: 0; }
+/* a finger (lib/bpmnTouch.js touchAction): in the page the browser keeps scrolling up and down (and its own pinch-zoom of the page) — a
+   sideways drag is the diagram's; full screen · 크게 보기 every drag and pinch is the diagram's */
+.host { touch-action: pan-y pinch-zoom; }
+.bpmn.roam .host { touch-action: none; }
 .none { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--text-secondary); font-size: 14px; }
 /* drawing again: the old diagram is covered, not read as the new one */
 .none.wait { background: var(--field-bg); z-index: 1; }

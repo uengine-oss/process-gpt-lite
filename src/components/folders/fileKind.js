@@ -4,9 +4,9 @@ export const baseName = (p) => String(p || '').split('/').pop()
 export const dirName = (p) => (String(p).includes('/') ? String(p).slice(0, String(p).lastIndexOf('/')) : '')
 
 // 채팅 파일 카드(Message.vue)와 같은 색 구분
-const KIND = { hwp: 'hwp', hwpx: 'hwp', docx: 'doc', odt: 'doc', xlsx: 'xls', xls: 'xls', csv: 'xls', pptx: 'ppt', pdf: 'pdf', dxf: 'cad', dwg: 'cad', svg: 'vec', psd: 'img', png: 'img', jpg: 'img', jpeg: 'img', webp: 'img', gif: 'img', tif: 'img', tiff: 'img', wav: 'snd', mp3: 'snd', flac: 'snd', mp4: 'vid', mov: 'vid', webm: 'vid', md: 'md', markdown: 'md', py: 'code', js: 'code', ts: 'code', vue: 'code', json: 'code', sh: 'code', yaml: 'code', yml: 'code', txt: 'txt' }
+const KIND = { hwp: 'hwp', hwpx: 'hwp', docx: 'doc', odt: 'doc', xlsx: 'xls', xls: 'xls', csv: 'xls', pptx: 'ppt', pdf: 'pdf', dxf: 'cad', dwg: 'cad', svg: 'vec', psd: 'img', png: 'img', jpg: 'img', jpeg: 'img', webp: 'img', gif: 'img', tif: 'img', tiff: 'img', wav: 'snd', mp3: 'snd', flac: 'snd', mp4: 'vid', mov: 'vid', webm: 'vid', md: 'md', markdown: 'md', py: 'code', js: 'code', ts: 'code', vue: 'code', json: 'code', sh: 'code', yaml: 'code', yml: 'code', txt: 'txt', zip: 'zip' }
 export const kindOf = (p) => KIND[ext(p)] || 'etc'
-export const kindLabel = { hwp: '한글', doc: 'DOC', xls: 'XLS', ppt: 'PPT', pdf: 'PDF', cad: 'CAD', vec: 'SVG', img: 'IMG', snd: 'AUD', vid: 'VID', md: 'MD', code: '</>', txt: 'TXT', etc: 'FILE' }
+export const kindLabel = { hwp: '한글', doc: 'DOC', xls: 'XLS', ppt: 'PPT', pdf: 'PDF', cad: 'CAD', vec: 'SVG', img: 'IMG', snd: 'AUD', vid: 'VID', md: 'MD', code: '</>', txt: 'TXT', zip: 'ZIP', etc: 'FILE' }
 
 // 미리보기 방식
 export function viewOf(p) {
@@ -22,6 +22,8 @@ export function viewOf(p) {
   // PDF 도 이음오피스 PDF 편집기(읽기 전용)로 연다 — 브라우저 내장 뷰어보다 화면이 한결같다
   if (['docx', 'xlsx', 'pptx', 'hwp', 'hwpx', 'odt', 'xls', 'pdf'].includes(e)) return 'office'
   if (['dxf', 'dwg', 'psd', 'psb'].includes(e)) return 'craft'
+  // a ZIP opens as a folder (ZipBrowser.vue — change zip-as-folder) where its host knows where it is; elsewhere it is not shown
+  if (e === 'zip') return 'zip'
   return 'none'
 }
 // 미리보기 옆 "편집기로 열기" 가 여는 앱 이름

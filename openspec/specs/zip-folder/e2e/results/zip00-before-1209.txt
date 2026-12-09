@@ -1,0 +1,9 @@
+
+Running 1 test using 1 worker
+
+[1/1] [feature] › tests/feature/zip-folder.spec.js:196:1 › F-ZIP-00 (고치기 전 코드) 메일 ZIP 칩을 누르면 「앱 안에서 열지 않는 형식이에요 · 내려받기」뿐
+[feature] › tests/feature/zip-folder.spec.js:196:1 › F-ZIP-00 (고치기 전 코드) 메일 ZIP 칩을 누르면 「앱 안에서 열지 않는 형식이에요 · 내려받기」뿐
+◇ injected env (0) from ../server/.env
+
+  1 passed (11.8s)
+exit 0
