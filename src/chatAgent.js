@@ -5,6 +5,7 @@
 // A chat's key: its thread id, and ':<conversation>' for one conversation of the main chat (the server makes the same key).
 import { reactive } from 'vue'
 import { api } from './api.js'
+import { keyOf, isLocal } from './chatAgentKey.js'
 
 const CACHE = 'pgl.chatAgent'
 const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE) || '{}') || {} } catch { return {} } }
@@ -18,8 +19,8 @@ export const chatAgents = reactive({
   error: '',
   choices: readCache(), // key → agent
 })
-export const keyOf = (threadId, conv = null) => (threadId ? (conv ? `${threadId}:${conv}` : String(threadId)) : null)
-export const isLocal = (agent) => !!agent && agent !== 'default'
+// (the key and isLocal: src/chatAgentKey.js — pure, for src/composerPlus.js too)
+export { keyOf, isLocal }
 
 // what the picker offers now (and, for a chat, the choice the server keeps — it wins over this browser's)
 let loading = null

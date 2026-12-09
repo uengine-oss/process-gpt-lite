@@ -4447,6 +4447,33 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run bdn -- npx playwright test --proje
 
 12-09 실행 결과(이 작업 트리, 자체 스택): 단위 BDN-U 11/11 · J-01~10 실제 모델 30/30(중앙값 1.2초, 최대 2.7초 — `openspec/specs/browser-handoff/e2e/results/bdn-judge-1209.json`) · F-BDN-01~05 5/5 · `vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 5개 모두 실패했다. F-BDN-01 · 02의 카드 이름은 `["download.pdf", "가나정밀 공정 개선 노트 - 노트 스튜디오.m4a"]`였고, F-BDN-05의 재생기 「다운로드」로 받은 파일 이름은 `9555bc68-….m4a`였으며, F-BDN-04에서는 판정이 없었다(F-BDN-03은 01 · 02에서 생성한 카드에 의존하므로 단독 실행 시 앞선 카드가 없음 — `results/bdn-before-1209.txt`). 화면 증거: `openspec/specs/browser-handoff/e2e/results/bdn00-before-*` · `bdn01-*` · `bdn02-*` · `bdn03-*` · `bdn04-*`, `openspec/specs/file-download/e2e/results/bdn01-2-*` · `bdn01-3-*` · `bdn02-2-*` · `bdn05-*`.
 
+### 153. 입력창 「+」 하나로 에이전트 변경 · 파일 첨부 · 패널 등록 — 휴대폰의 에이전트 칩 줄을 없앤다 (스펙 `chat-composer` 「입력창의 「+」 하나로 에이전트 변경 · 파일 첨부 · 패널 등록을 연다」 · `turn-plan` 「채팅 아래는 입력창과 그 위 한 줄이다」 · `local-agents` 「채팅에서 고르는 에이전트」, 변경 `openspec/changes/composer-plus-menu`(ADR `design.md`))
+
+근거: 2026-12-09 사용자(휴대폰 프로젝트 방 사진) 「에이전트 선택 칩이 화면의 높이를 다 잡아먹고 있구나. 지금 입력창 부분의 첨부 클립 아이콘을 그냥 + 버튼으로 바꾸고 에이전트 변경, 파일첨부, 패널등록이 나오게 바꾸자」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행하며, 모델 · 에이전트는 호출하지 않는다(방 · 메시지 · 파일 카드는 DB에 바로 넣음). 내 PC는 데스크톱 앱의 실행기와 시험용 가짜 Claude Code · Codex(`S.pc`)다. 사람 · 회사는 가상이다(윤가람, 가나정밀).
+
+```bash
+cd server && node --test test/composerPlus.test.js                                                                          # CPL-U-01~06 (화면 · DB 없음)
+cd e2e && ~/.claude/tools/lite/reclock.sh run plus-menu -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/composer-plus-menu.spec.js   # F-CPL-01~07 (자체 스택 8936~ · 5336~)
+# 고치기 전 코드와 비교: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 CPL_BEFORE=1 — 사진 cpl-00-before-* · 높이 cpl-00-before-01-heights.json
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 휴대폰 프로젝트 방(산출물 더미): 입력창 위 칩 줄 · 클립 없음, 입력창 안 왼쪽에 「+」 하나 · 🎤는 맨 끝 — 입력창 영역 116 → 80px(수정 전 코드에서는 실패) | 사용자 12-09 | F-CPL-01 | feature | ✅ |
+| 「+」 → 입력창 위에 입력창 폭의 시트(에이전트 변경 · 기본 · 파일 첨부 · 폴더 붙이기, 프로젝트이므로 패널 등록 없음) — 「+」를 가리지 않음, 더미 위에 표시, 자판이 올라오지 않음, 다시 누르기 · 바깥 누르기 · Esc로 닫힘 | 사용자 12-09 · 브리프 | F-CPL-02 | feature | ✅ |
+| 에이전트 변경 → 목록 시트 → Claude Code · 내 PC → 「+」에 초록 점 · 이름 「추가 메뉴 · 에이전트 Claude Code · 내 PC」 표시, 새로 고쳐도 유지, 기본이면 점 없음 | 위임 판단 | F-CPL-03 · CPL-U-05 · 06 | feature · 단위 | ✅ |
+| 파일 첨부 → 파일 고르기 창(여러 개) → 첨부 칩, 폴더 붙이기 → 폴더 목록 | 사용자 12-09 | F-CPL-04 | feature | ✅ |
+| 채팅: 「+」에 패널 등록까지 네 항목 → 새 패널 만들기, 입력창의 「새 패널 만들기」 ＋ 단추는 따로 없음 | 사용자 12-09 | F-CPL-05 | feature | ✅ |
+| PC 1280 · 밤: 같은 「+」, 「+」 위에 260px 메뉴, 키보드(↓ ↑ End Enter Esc Tab), 채팅의 패널 등록(입력창으로 포커스 이동) | 위임 판단 · 브리프 | F-CPL-06 | feature | ✅ |
+| 「+」는 움직이지 않음 — 보내기는 글 칸과 🎤 사이, 🎤는 맨 끝(휴대폰 · PC) | 사용자 결정(■ · 🎤 · 보내기) | F-CPL-07 · F-CC-03 · 07 · 09 | feature | ✅ |
+| 위치별 항목 = 수정 전 단추(열한 곳: 채팅 · 대화 하나 · 프로젝트 둘 · 새 프로젝트 · 인스턴스 둘 · 새 패널 만들기 중 · overlay · ■ 중 둘) | 브리프 | CPL-U-01~04 | 단위 | ✅ |
+| 작업 중에는 입력창 위 한 줄에 알약만 표시(칩 없음), ■가 사라진 뒤 그 자리에 단추가 오지 않고 「+」 메뉴에 패널 등록이 돌아옴 | 스펙 turn-plan(수정) | F-CC-01~04 · 06~11 | feature | ✅ |
+| 에이전트 선택 · 키보드 · PC 켜짐/꺼짐 · 좁은 입력창 — 「+」 › 에이전트 변경으로 접근 | 스펙 local-agents(수정) | F-CA-01~15 · F-PCP-01~05 | feature | ✅ |
+| 받아쓰기 · 놓은 파일의 칩과 「+」 · 보내기 · 🎤가 겹치지 않음 | 회귀 방지 | F-VD-01 · 06 · F-FM-10 | feature | ✅ |
+| 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 파일 고르기 창 · 자판 | — | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 CPL-U-01~06 6/6(인접 시험인 `chatAgentPick` · `i18n-dictionary` · `imeModel` · `homeDockPlace`와 함께 23/23) · F-CPL-01~07 7/7 · `npx vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 F-CPL-01이 `locator('.agentrow') Expected: 0 Received: 1`로 실패한다. 수정한 기존 시험: compact-composer F-CC-01~04 · 06~11 10/10, F-CC-05는 앞부분의 실패(origin/main에서도 실패 — 「마지막 계획 카드가 입력창에 가려지지 않음」 기댓값 ≤ 728.5, 이번 실제 730.9, main 823.9)로 멈추며 이후의 휴대폰 홈 입력창 확인은 해당 줄만 soft로 바꾼 사본에서 통과, chat-agent-picker F-CA-01~09 · 13~15 11/11, chat-agent-desktop F-CA-09~12 4/4, pc-proposals F-PCP-01~05 5/5, voice-dictation F-VD-01 · 06과 messenger-file-mention F-FM-10 3/3(이 작업 트리의 스택에 `PGPT_URL` · `API_URL` 설정). 사진: `openspec/specs/chat-composer/e2e/results/cpl-*`(휴대폰 390 메뉴 열림 · 닫힘 · 목록 · 점, PC 1280, 밤 테마, 수정 전 `cpl-00-before-*`).
+
 ### 155. 관리자 「마이닝」 화면에도 프로젝트 건(위임 · 포크 · 병합) — 원천 필터(메일 · 프로젝트), 숫자는 켠 원천만, 프로젝트를 끄면 예전 화면 (스펙 `mining-suggestion` 「관리자 「마이닝」 화면은 프로젝트 건도 원천 표시와 함께 보이고, 원천 필터로 나눠 본다」, 변경 `openspec/changes/mining-admin-project-cases`(ADR `design.md`))
 
 근거: change 보드 승인 요청 A-1207-08 — 2026-12-09 PO 「승인」(B. 관리자 마이닝 화면에도 프로젝트 건을 원천별로 함께 보입니다). 12-07 결정 D-1207-24(관리자 화면은 메일 건만)를 넓힌다. 프로젝트 흐름은 「프로세스」 탭 지도가 이미 센 프로세스(「새로 발견」과 같은 데이터)이고, 건은 지도 셈이 읽은 사건 가운데 프로젝트 원천의 것이다. 이 화면은 새로 세거나 저장하지 않는다. 시험은 이 작업 트리의 BFF와 Vite(자기 스택, 회사 그래프는 메모리 대역), 실제 DB · 실제 지도 셈을 쓰고, 모델은 대역이다. 마이닝 서비스는 띄우지 않아 메일 추천 · 사례는 DB에 심는다. 프로젝트 기록은 서버의 `projectMining.rowOf` 그대로 심는다. 회사와 사람 이름은 가상이다(가나정밀 · 윤가람 · 정하윤).

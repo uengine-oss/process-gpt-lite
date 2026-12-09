@@ -1,0 +1,53 @@
+
+Running 1 test using 1 worker
+
+◇ injected env (0) from ../server/.env
+[plus-menu-ui] stack on BFF 8936 · web 5336 (before this change)
+[F-CPL-01] light BEFORE project room: {"composer":116,"pile":207,"listEnd":232,"convo":516,"chipRow":true}
+[F-CPL-01] light BEFORE chat: {"composer":116,"pile":null,"listEnd":134,"convo":614,"chipRow":true}
+  ✘  1 [feature] › tests/feature/composer-plus-menu.spec.js:149:1 › F-CPL-01 휴대폰 390 프로젝트 방: 입력창 위 에이전트 칩 줄과 클립이 없고 입력창 안 왼쪽에 「+」 하나 — 대화가 보이는 높이 (12.4s)
+
+
+  1) [feature] › tests/feature/composer-plus-menu.spec.js:149:1 › F-CPL-01 휴대폰 390 프로젝트 방: 입력창 위 에이전트 칩 줄과 클립이 없고 입력창 안 왼쪽에 「+」 하나 — 대화가 보이는 높이 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('.col > .foot [data-test="chat-composer"]').first().locator('.agentrow')
+    Expected: 0
+    Received: 1
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('.col > .foot [data-test="chat-composer"]').first().locator('.agentrow') with timeout 5000ms
+      - waiting for locator('.col > .foot [data-test="chat-composer"]').first().locator('.agentrow')
+        14 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      170 |     }
+      171 |     // no row over the box any more (no turn, no dictation): the box is the composer's top; no chip, no 📎
+    > 172 |     await expect(composer(p).locator('.agentrow')).toHaveCount(0)
+          |                                                    ^
+      173 |     await expect(p.locator('[data-test="chat-agent-chip"]')).toHaveCount(0)
+      174 |     await expect(composer(p).getByTestId('composer-clip')).toHaveCount(0)
+      175 |     // the +: inside the box at its left, the words right of it, the mic last
+        at /private/tmp/claude-501/s/590119941416/scratchpad/cpl-before/e2e/tests/feature/composer-plus-menu.spec.js:172:52
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/composer-plus-menu-F-CPL-0-7633c-창-안-왼쪽에-「-」-하나-—-대화가-보이는-높이-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/composer-plus-menu-F-CPL-0-7633c-창-안-왼쪽에-「-」-하나-—-대화가-보이는-높이-feature/error-context.md
+
+    Error Context: reports/all/artifacts/composer-plus-menu-F-CPL-0-7633c-창-안-왼쪽에-「-」-하나-—-대화가-보이는-높이-feature/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    reports/all/artifacts/composer-plus-menu-F-CPL-0-7633c-창-안-왼쪽에-「-」-하나-—-대화가-보이는-높이-feature/trace.zip
+    Usage:
+
+        npx playwright show-trace reports/all/artifacts/composer-plus-menu-F-CPL-0-7633c-창-안-왼쪽에-「-」-하나-—-대화가-보이는-높이-feature/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [feature] › tests/feature/composer-plus-menu.spec.js:149:1 › F-CPL-01 휴대폰 390 프로젝트 방: 입력창 위 에이전트 칩 줄과 클립이 없고 입력창 안 왼쪽에 「+」 하나 — 대화가 보이는 높이 

@@ -1,12 +1,13 @@
 // 채팅 아래를 한 줄로 — 일하는 동안의 진행 알약 · 「멈추기」 · 「기본」 칩 · 입력창이 휴대폰에서 세 줄을 차지하던 것을 입력창과 그 위 한 줄로
 // (스펙 openspec/specs/turn-plan 「채팅 아래는 입력창과 그 위 한 줄」, 화면 ChatColumn.vue · Composer.vue).
 // 사용자(2026-11-27 휴대폰 녹화): 「이 공간 지금 여기 너무 많이 잡아먹고 있어요 좀 줄일 방법이 없나 … 단순화 시키든 공간을 내가 타이핑하는
-// 동안에도 이게 그대로 있잖아」.
-//   F-CC-01 390px · 일하는 동안: 진행 알약과 「기본」 칩이 입력창 위 한 줄, 「멈추기」는 입력창 안 ■ — 아래 부분의 높이(전 166px)를 잰다
-//   F-CC-02 390px · 글을 치는 동안(포커스 + 화면 자판): 위 줄이 접혀 입력창만, ■ 는 그대로 — 자판을 내리면(포커스는 그대로) 다시 한 줄
-//   F-CC-03 390px · 손이 닿는 것: 알약 → 진행 상황 시트, 칩 → 에이전트 목록, 📎 → 파일 첨부 · 폴더 붙이기, 🎤, Tab 으로 ■(답 멈추기) → 멈춤 ·
-//           포커스는 입력창으로 · ＋ 는 잠시 뒤에 돌아옴
-//   F-CC-04 1280px: 알약만 입력창 위, 칩 · ■ 는 입력창 안, 패널은 그 줄 위에(알림이 오면 알림 위에) — 마우스 화면은 포커스가 있어도 접지 않음
+// 동안에도 이게 그대로 있잖아」. 2026-12-09(변경 composer-plus-menu): 「기본」 칩 · 📎 · 채팅의 ＋ 는 입력창 왼쪽 「+」 하나의 메뉴로 —
+// 휴대폰의 칩 줄은 없고, 위 줄은 일하는 동안(알약) · 받아쓰기 동안에만 있다.
+//   F-CC-01 390px · 일하는 동안: 진행 알약이 입력창 위 한 줄, 「멈추기」는 입력창 안 ■ — 아래 부분의 높이(전 166px)를 잰다
+//   F-CC-02 390px · 글을 치는 동안(포커스 + 화면 자판): 위 줄이 접혀 입력창만, ■ · 「+」 는 그대로 — 자판을 내리면(포커스는 그대로) 다시 한 줄
+//   F-CC-03 390px · 손이 닿는 것: 알약 → 진행 상황 시트, 「+」 → 에이전트 변경(목록) · 파일 첨부 · 폴더 붙이기(■ 동안 패널 등록 없음), 🎤,
+//           Tab 으로 ■(답 멈추기) → 멈춤 · ■ 자리에 다른 단추가 오지 않고, 「+」 메뉴에 패널 등록이 돌아옴
+//   F-CC-04 1280px: 알약만 입력창 위, ■ · 「+」 는 입력창 안, 패널은 그 줄 위에(알림이 오면 알림 위에) — 마우스 화면은 포커스가 있어도 접지 않음
 //   F-CC-05 390px 프로젝트 방 · 휴대폰 홈 입력창도 같은 모양, 마지막 메시지(계획 카드)가 입력창 아래에 가리지 않음
 //   F-CC-06 자판으로 접기: 터치 태블릿 820px 은 포커스만으로 접지 않음(하드웨어 키보드 · 자판 없음), 가로 휴대폰 844×390 은 자판이 오르면 접음
 //   F-CC-07 360px · 브라우저 작업 독이 있는 채로 일하는 동안 글을 친다 — 독 · 입력창 · 단추가 겹치지 않고 화면 안
@@ -164,7 +165,10 @@ const composer = (p) => p.locator('.col > .foot [data-test="chat-composer"]').fi
 const row = (p) => composer(p).locator('.agentrow')
 const pill = (p) => p.locator('[data-testid="chat-working"]')
 const stopBtn = (p) => composer(p).locator('.box button.stop')
-const chip = (p) => composer(p).locator('[data-test="chat-agent-chip"]')
+// the box's 「+」 (에이전트 변경 · 파일 첨부 · 폴더 · 패널 등록 — ComposerPlus.vue) and its menu
+const plusBtn = (p) => composer(p).getByTestId('composer-plus')
+const plusMenu = (p) => composer(p).getByTestId('composer-plus-menu')
+const noChip = (p) => expect(p.locator('[data-test="chat-agent-chip"]')).toHaveCount(0)
 const calm = (p) => p.evaluate(() => Promise.race([
   Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming?.().iterations !== Infinity).map((a) => a.finished.catch(() => {}))),
   new Promise((ok) => setTimeout(ok, 2000)),
@@ -194,10 +198,11 @@ async function keyboard(p, up) {
   if (up && !p.kbFrom) { p.kbFrom = v; await p.setViewportSize({ width: v.width, height: v.height - Math.min(324, Math.round(v.height / 2)) }) }
   if (!up && p.kbFrom) { await p.setViewportSize(p.kbFrom); p.kbFrom = null }
 }
-const plus = (p) => composer(p).getByRole('button', { name: '새 패널 만들기' })
+// what is under a point (the place ■ had — nothing pressable may come there when it goes)
+const under = (p, b) => p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e?.closest('button')?.getAttribute('aria-label') || e?.tagName }, [b.x + b.width / 2, b.y + b.height / 2])
 const NO_SPEECH = () => { for (const k of ['SpeechRecognition', 'webkitSpeechRecognition', 'AudioContext', 'webkitAudioContext']) try { delete window[k] } catch { /* */ } }
 
-test('F-CC-01 390px · 처리 중 진행 알약과 「기본」 칩은 입력창 위 한 줄, 「멈추기」는 입력창 안의 ■ — 아래 영역 축소', async ({ browser }) => {
+test('F-CC-01 390px · 처리 중 진행 알약은 입력창 위 한 줄, 「멈추기」는 입력창 안의 ■ — 아래 영역 축소', async ({ browser }) => {
   for (const theme of ['light', 'dark']) {
     await seed(await clearMain())
     const p = await open(browser, PHONE, { theme })
@@ -207,25 +212,26 @@ test('F-CC-01 390px · 처리 중 진행 알약과 「기본」 칩은 입력창
     await expect(composer(p)).toHaveAttribute('data-folded', 'no')
     await expect(pill(p)).toBeVisible()
     await expect(pill(p)).toHaveJSProperty('tagName', 'BUTTON')
-    await expect(chip(p)).toBeVisible()
+    // (who answers is the box's 「+」 now — no chip on the row)
+    await noChip(p)
+    await expect(plusBtn(p)).toBeVisible()
     // (the pill pops in: measured once it has settled)
     await calm(p)
-    // one row: the pill and the chip side by side over the box, nothing on another
-    const box = await bb(composer(p).locator('.box')), pb = await bb(pill(p)), cb = await bb(chip(p)), sb = await bb(stopBtn(p))
-    expect(Math.abs((pb.y + pb.height / 2) - (cb.y + cb.height / 2))).toBeLessThanOrEqual(1.5)
-    expect(pb.x + pb.width).toBeLessThanOrEqual(cb.x + 0.5)
+    // one row: the pill over the box
+    const box = await bb(composer(p).locator('.box')), pb = await bb(pill(p)), sb = await bb(stopBtn(p)), plb = await bb(plusBtn(p))
     expect(pb.y + pb.height).toBeLessThanOrEqual(box.y)
-    expect(overlaps(pb, cb)).toBe(false)
+    expect(plb.y).toBeGreaterThanOrEqual(box.y - 0.5)
+    expect(plb.x + plb.width).toBeLessThanOrEqual(sb.x)
     // 멈추기 is the box's own ■, beside the mic, with the stop's name
     expect(sb.y).toBeGreaterThanOrEqual(box.y - 0.5)
     expect(sb.y + sb.height).toBeLessThanOrEqual(box.y + box.height + 0.5)
     await expect(stopBtn(p)).toHaveAttribute('aria-label', '답 멈추기')
     const mic = await bb(composer(p).getByTestId('composer-mic'))
     expect(sb.x + sb.width).toBeLessThanOrEqual(mic.x + 0.5)
-    // no 멈추기 of its own over the composer any more, no 새 패널 ＋ while ■ has its place
+    // no 멈추기 of its own over the composer any more, no 새 패널 ＋ of its own in the box (패널 등록 is the 「+」's)
     await expect(p.locator('.foot > button.stop')).toHaveCount(0)
     await expect(composer(p).getByRole('button', { name: '새 패널 만들기' })).toHaveCount(0)
-    for (const b of [pb, cb, sb, box]) inScreen(b, p)
+    for (const b of [pb, sb, plb, box]) inScreen(b, p)
     await noSideScroll(p)
     const { area, top } = await bottomArea(p)
     console.log(`[F-CC-01] ${theme}: the bottom part while a turn runs ${area}px (before ${BEFORE_PX}px) — its top: ${top}`)
@@ -245,8 +251,8 @@ test('F-CC-02 390px · 글을 쓰는 동안 위 줄을 접고 입력창만 표�
     await ta.blur()
     await expect(pill(p)).toBeVisible()
     await calm(p)
-    // (the chip is the same element after a fold — v-show, not made again: it does not ask for the agents again)
-    await chip(p).evaluate((el) => { el.dataset.kept = 'yes' })
+    // (the 「+」 is in the box: it stays through a fold, the same element)
+    await plusBtn(p).evaluate((el) => { el.dataset.kept = 'yes' })
     // the box focused, the keyboard not up yet (a hardware keyboard): nothing folds
     await ta.tap()
     await ta.pressSequentially('3일 과정으로', { delay: 15 })
@@ -257,7 +263,7 @@ test('F-CC-02 390px · 글을 쓰는 동안 위 줄을 접고 입력창만 표�
     await expect(composer(p)).toHaveAttribute('data-folded', 'yes')
     await expect(row(p)).toBeHidden()
     await expect(pill(p)).toBeHidden()
-    await expect(chip(p)).toBeHidden()
+    await expect(plusBtn(p)).toBeVisible()
     await expect(stopBtn(p)).toBeVisible()
     await expect(stopBtn(p)).toHaveClass(/\bbusy\b/)
     // the send button comes in left of ■; ■ and the mic keep their places
@@ -275,8 +281,7 @@ test('F-CC-02 390px · 글을 쓰는 동안 위 줄을 접고 입력창만 표�
     await expect(ta).toBeFocused()
     await expect(composer(p)).toHaveAttribute('data-folded', 'no')
     await expect(pill(p)).toBeVisible()
-    await expect(chip(p)).toBeVisible()
-    await expect(chip(p)).toHaveAttribute('data-kept', 'yes')
+    await expect(plusBtn(p)).toHaveAttribute('data-kept', 'yes')
     await expect(ta).toHaveValue('3일 과정으로')
     await ta.fill('')
     expect(p.errors).toEqual([])
@@ -284,7 +289,7 @@ test('F-CC-02 390px · 글을 쓰는 동안 위 줄을 접고 입력창만 표�
   }
 })
 
-test('F-CC-03 390px · 기능 접근: 알약 → 진행 상황, 칩 → 에이전트, 📎 → 첨부 · 폴더, 🎤, 키보드로 ■ → 멈춤', async ({ browser }) => {
+test('F-CC-03 390px · 기능 접근: 알약 → 진행 상황, 「+」 → 에이전트 · 첨부 · 폴더, 🎤, 키보드로 ■ → 멈춤', async ({ browser }) => {
   const th = await clearMain()
   await seed(th)
   const p = await open(browser, PHONE)
@@ -298,20 +303,23 @@ test('F-CC-03 390px · 기능 접근: 알약 → 진행 상황, 칩 → 에이�
   await expect(panel.getByTestId('turn-panel-stop')).toBeVisible()
   await panel.getByTestId('turn-panel-close').tap()
   await expect(panel).toHaveCount(0)
-  // the chip: who answers (기본 · the PC ones), inside the screen
-  await chip(p).tap()
+  // the 「+」: 에이전트 변경 · 파일 첨부 · 폴더 붙이기 — 패널 등록 waits while ■ has the box
+  await plusBtn(p).tap()
+  await expect(plusMenu(p).getByRole('menuitem')).toHaveText([/^에이전트 변경/, '파일 첨부', '폴더 붙이기'])
+  inScreen(await bb(plusMenu(p)), p)
+  // 에이전트 변경: who answers (기본 · the PC ones), inside the screen
+  await plusMenu(p).getByTestId('plus-agent').tap()
   const menu = composer(p).locator('[data-test="chat-agent-menu"]')
   await expect(menu).toBeVisible()
   await expect(menu.locator('[data-test="chat-agent-option"]').first()).toHaveAttribute('data-agent', 'default')
   inScreen(await bb(menu), p)
   await p.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
-  // 📎: 파일 첨부 · 폴더 붙이기
-  await composer(p).getByTestId('composer-clip').tap()
-  await expect(composer(p).getByRole('menuitem', { name: '파일 첨부' })).toBeVisible()
-  await expect(composer(p).getByRole('menuitem', { name: '폴더 붙이기' })).toBeVisible()
+  // a tap on the chat puts the 「+」's menu away
+  await plusBtn(p).tap()
+  await expect(plusMenu(p)).toBeVisible()
   await p.locator('.msgs').tap({ position: { x: 20, y: 200 } })
-  await expect(composer(p).getByRole('menuitem', { name: '파일 첨부' })).toHaveCount(0)
+  await expect(plusMenu(p)).toHaveCount(0)
   // 🎤 is there, with its name
   await expect(composer(p).getByTestId('composer-mic')).toHaveAttribute('aria-label', '받아쓰기 시작')
   // ■ by the keyboard: Tab from the box reaches it by its name, Enter stops the turn
@@ -322,6 +330,8 @@ test('F-CC-03 390px · 기능 접근: 알약 → 진행 상황, 칩 → 에이�
     reached = await p.evaluate(() => document.activeElement?.getAttribute('aria-label') === '답 멈추기')
   }
   expect(reached, 'Tab reaches 답 멈추기').toBe(true)
+  // (where ■ and the + are now: nothing comes into ■'s place when it goes, the + does not move)
+  const stopAt = await bb(stopBtn(p)), plusAt = await bb(plusBtn(p))
   // (what ■ is called from here on: 「멈추는 중」 while it stops)
   await stopBtn(p).evaluate((el) => { window.__names = []; new MutationObserver(() => window.__names.push(el.getAttribute('aria-label'))).observe(el, { attributes: true, attributeFilter: ['aria-label'] }) })
   const [res] = await Promise.all([p.waitForResponse((r) => r.url().includes(`/api/threads/${th}/stop`)), p.keyboard.press('Enter')])
@@ -333,29 +343,31 @@ test('F-CC-03 390px · 기능 접근: 알약 → 진행 상황, 칩 → 에이�
   await expect(stopBtn(p)).toHaveCount(0, { timeout: 10_000 })
   expect(await p.evaluate(() => window.__names)).toContain('멈추는 중')
   await expect(pill(p)).toHaveCount(0)
-  // the turn over: ＋ (새 패널) does not come at once where ■ was — a while later
-  expect(await plus(p).count()).toBe(0)
-  await p.waitForTimeout(500)
-  expect(await plus(p).count()).toBe(0)
-  await expect(plus(p)).toBeVisible({ timeout: 4000 })
+  // the turn over: no button comes where ■ was (the words' box grows into it), the + stays put — and 패널 등록 is back in its menu
+  expect(await under(p, stopAt)).toBe('TEXTAREA')
+  const plusNow = await bb(plusBtn(p))
+  expect(Math.abs(plusNow.x - plusAt.x)).toBeLessThanOrEqual(0.5)
+  await plusBtn(p).tap()
+  await expect(plusMenu(p).getByTestId('plus-panel')).toBeVisible()
+  await p.keyboard.press('Escape')
   expect(p.errors).toEqual([])
   await p.context().close()
 })
 
-test('F-CC-04 1280px · 알약만 입력창 위, 칩 · ■는 입력창 안, 패널은 그 줄 위 — 마우스를 사용하는 화면에서는 포커스가 있어도 위 줄 유지', async ({ browser }) => {
+test('F-CC-04 1280px · 알약만 입력창 위, ■ · 「+」는 입력창 안, 패널은 그 줄 위 — 마우스를 사용하는 화면에서는 포커스가 있어도 위 줄 유지', async ({ browser }) => {
   for (const theme of ['light', 'dark']) {
     await seed(await clearMain())
     const p = await open(browser, DESK, { theme })
     await run(p)
     await calm(p)
     const box = await bb(composer(p).locator('.box'))
-    await expect(composer(p)).toHaveAttribute('data-tight', 'no')
     // (the message went by Enter: the box has the focus — a mouse screen keeps the row)
     await expect(composer(p).locator('textarea')).toBeFocused()
     await expect(composer(p)).toHaveAttribute('data-folded', 'no')
     const pb = await bb(pill(p))
     expect(pb.y + pb.height).toBeLessThanOrEqual(box.y)
-    await expect(composer(p).locator('.box [data-test="chat-agent"]')).toHaveCount(1)
+    await noChip(p)
+    await expect(composer(p).locator('.box [data-testid="composer-plus"]')).toBeVisible()
     await expect(composer(p).locator('.agentrow [data-test="chat-agent"]')).toHaveCount(0)
     const sb = await bb(stopBtn(p))
     expect(sb.y).toBeGreaterThanOrEqual(box.y - 0.5)
@@ -383,13 +395,13 @@ test('F-CC-04 1280px · 알약만 입력창 위, 칩 · ■는 입력창 안, �
     if (theme === 'light') await shot(p, 'cc-panel-notice-desktop-light')
     await p.evaluate(() => { document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('app').notice = null })
     await panel.getByTestId('turn-panel-close').click()
-    // a narrow box with a mouse (a docked messenger squeezes it — F-CA-09): the chip goes over the box, focus folds nothing
+    // a narrow box with a mouse (a docked messenger squeezes it — F-CA-09): still only the pill over the box, the 「+」 in it, focus folds nothing
     await p.addStyleTag({ content: '[data-test=chat-composer]{ width: 420px !important; }' })
     await composer(p).locator('textarea').focus()
-    await expect(composer(p)).toHaveAttribute('data-tight', 'yes')
     await expect(composer(p)).toHaveAttribute('data-folded', 'no')
     await expect(pill(p)).toBeVisible()
-    await expect(composer(p).locator('.agentrow [data-test="chat-agent"]')).toBeVisible()
+    await expect(composer(p).locator('.agentrow [data-test="chat-agent"]')).toHaveCount(0)
+    await expect(plusBtn(p)).toBeVisible()
     await noSideScroll(p)
     // ■ by the keyboard on a mouse screen: the focus goes back to the box, not lost with the button
     let reached = false
@@ -415,7 +427,8 @@ test('F-CC-05 390px · 프로젝트 방과 휴대폰 홈 입력창도 같은 모
   await composer(p).locator('textarea').blur()
   await expect(pill(p)).toBeVisible()
   await expect(stopBtn(p)).toBeVisible()
-  await expect(chip(p)).toBeVisible()
+  await noChip(p)
+  await expect(plusBtn(p)).toBeVisible()
   // the plan card's last line (자세히) stays above the row over the box when the chat is at its bottom
   const more = p.getByTestId('turn-details').last()
   await expect(more).toBeVisible()
@@ -438,7 +451,7 @@ test('F-CC-05 390px · 프로젝트 방과 휴대폰 홈 입력창도 같은 모
   expect(p.errors).toEqual([])
   await p.context().close()
 
-  // the phone's Home composer: only the chip over the box — folded while typing
+  // the phone's Home composer: nothing over the box (who answers is its 「+」) — the box alone, typing or not
   const h = await browser.newContext({ ...PHONE, baseURL: S.web })
   await h.addInitScript((s) => { if (window.top === window) localStorage.setItem('pgpt-pro-session', s) }, JSON.stringify(HY.session))
   const hp = await h.newPage()
@@ -447,14 +460,15 @@ test('F-CC-05 390px · 프로젝트 방과 휴대폰 홈 입력창도 같은 모
   await hp.goto('/chat')
   const home = hp.locator('.mfoot [data-test="chat-composer"]')
   await expect(home).toBeVisible({ timeout: 20_000 })
-  await expect(home.locator('.agentrow [data-test="chat-agent"]')).toBeVisible()
+  await expect(home.locator('.agentrow')).toHaveCount(0)
+  await expect(home.getByTestId('composer-plus')).toBeVisible()
   await home.locator('textarea').tap()
   await keyboard(hp, true)
   await expect(home).toHaveAttribute('data-folded', 'yes')
-  await expect(home.locator('.agentrow')).toBeHidden()
+  await expect(home.locator('.agentrow')).toHaveCount(0)
   await keyboard(hp, false)
   await expect(home).toHaveAttribute('data-folded', 'no')
-  await expect(home.locator('.agentrow [data-test="chat-agent"]')).toBeVisible()
+  await expect(home.getByTestId('composer-plus')).toBeVisible()
   expect(hp.errors).toEqual([])
   await h.close()
 })
@@ -514,7 +528,7 @@ test('F-CC-07 360px · 브라우저 작업 독이 떠 있고 턴이 처리되는
   await expect(composer(p)).toHaveAttribute('data-folded', 'yes')
   await calm(p)
   const dock = await bb(p.locator('.foot .dock')), box = await bb(composer(p).locator('.box'))
-  const parts = { clip: await bb(composer(p).getByTestId('composer-clip')), send: await bb(composer(p).getByRole('button', { name: '보내기' })),
+  const parts = { plus: await bb(plusBtn(p)), send: await bb(composer(p).getByRole('button', { name: '보내기' })),
     stop: await bb(stopBtn(p)), mic: await bb(composer(p).getByTestId('composer-mic')), ta: await bb(ta) }
   expect(overlaps(dock, box)).toBe(false)
   for (const [k, b] of Object.entries(parts)) {
@@ -522,7 +536,7 @@ test('F-CC-07 360px · 브라우저 작업 독이 떠 있고 턴이 처리되는
     expect(b.x, `${k} in the box`).toBeGreaterThanOrEqual(box.x - 1)
     expect(b.x + b.width, `${k} in the box`).toBeLessThanOrEqual(box.x + box.width + 1)
   }
-  for (const [a, b] of [['clip', 'send'], ['send', 'stop'], ['stop', 'mic']]) expect(overlaps(parts[a], parts[b]), `${a} · ${b}`).toBe(false)
+  for (const [a, b] of [['plus', 'ta'], ['ta', 'send'], ['send', 'stop'], ['stop', 'mic']]) expect(overlaps(parts[a], parts[b]), `${a} · ${b}`).toBe(false)
   expect(parts.ta.width).toBeGreaterThanOrEqual(90)
   inScreen(dock, p)
   await noSideScroll(p)
