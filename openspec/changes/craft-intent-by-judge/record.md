@@ -23,4 +23,8 @@
 
 ## 영상
 
+- 데모: https://youtu.be/Y23P5sMp0go (일부 공개, 1:03) — 가나정밀 윤가람(가상)이 채팅에서 「NotebookLM 에서 가나정밀 분기 보고 노트북으로 오디오 오버뷰 만들어 줘」라고 요청한다. 수정 전 서버(origin/main `af18f11c`)는 특정 낱말 때문에 이 요청을 SoundCraft 도구 안내와 함께 에이전트로 보내며, 브라우저 작업 카드는 뜨지 않는다. 수정한 서버(이 가지 `dc2aa4bf`)에서는 실제 모델(회사 게이트웨이 frentis-ai-model)이 같은 요청을 web 0.95(1.7초)로 판정한다. 요청이 라우터로 전달되면 브라우저 작업 카드(노트 스튜디오)가 뜨고, 생성이 끝나면 답이 온다. 「분기 보고 발표에 깔 배경음 만들어 줘」는 실제 모델이 soundcraft 0.85(1.5초)로 판정해 SoundCraft 도구 안내와 함께 에이전트로 전달된다. 서버 두 벌 · 화면(빌드본 vite preview) · 서버의 Chromium · 개발 DB · ArtCraft 판정은 실제다. 라우터 · 브라우저 에이전트 · 계획 카드의 모델, 에이전트(deepagents), 「노트 스튜디오」 사이트는 시연용 대역이며, 나레이션 첫 절과 영상 설명에 이를 밝혔다. 데모 계정 `pro-rt-craft-intent-a@uengine.org`과 회사 `craft-intent-demo`의 행은 녹화를 마친 뒤 삭제했다(남은 수 0).
+- 구현 설명: https://youtu.be/AmMFjdtAtSw (일부 공개, 2:37) — 문제(그림으로 다시 표현) · 원인(낱말 표 하나가 지름길 · 도구 · 안내를 함께 결정) · 구성(변경한 파일) · 판단 순서(`toAgent` 표) · 새로 정한 사항과 설계에서 달라진 사항 · 실제 모델 평가 · 실제 화면(F-CIJ 사진) · 시험 결과와 시험하지 않은 사항을 설명한다. 대역은 없다(그림 · 시험 사진만 사용했다).
+- 데모 장면 사진: `openspec/specs/craft-apps/e2e/results/craft-intent-demo-ko-frame-01~04.webp`(수정 전 SoundCraft 쪽 답 · 수정 후 판정 web 0.95 → 작업 카드 · 작업 완료 · 배경음 → SoundCraft).
+
 ## 검수 요청
