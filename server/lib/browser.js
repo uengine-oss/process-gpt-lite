@@ -4105,7 +4105,9 @@ async function keepEvidence(s, task, a) {
   calls.set(shown(url), n)
   // (the page's own words: what is on screen and below it as the model read it — its frames too —, and the whole page's text; never what
   // fields hold — WORDS_FIELDS)
-  const words = `${task.lastSnap?.text || ''}\n${String(await within(d.words(), STEP.snapMs + 1000, '') || '').split(WORDS_FIELDS)[0]}`
+  // (a page that did not answer the whole-text read: its visible text, as the live view reads it)
+  const whole = String(await within(d.words(), STEP.snapMs + 1000, '') || '').split(WORDS_FIELDS)[0] || String(await within(d.text(), STEP.snapMs + 1000, '') || '')
+  const words = `${task.lastSnap?.text || ''}\n${whole}`
   const room = WE.EVIDENCE.items - list.length
   const take = given.slice(0, room)
   // the pictures: the parts given as fractions of the screenshot first — a numbered element is scrolled into view, which would move them
@@ -4133,7 +4135,9 @@ async function keepEvidence(s, task, a) {
   }
   const left = given.length - Math.min(given.length, room)
   task.stats.evidence = list.length
-  jot(task, 'evidence', { n: lines.length, pictures: list.filter((x) => x.pic).length, kept: list.length, host: hostOf(url) })
+  // (how much of the page the values were checked against — a value marked not seen on a page that shows it is looked into from here)
+  jot(task, 'evidence', { n: lines.length, pictures: list.filter((x) => x.pic).length, kept: list.length, host: hostOf(url),
+    unseen: lines.filter((l) => l.includes('not found in')).length, page_chars: whole.length })
   return [`kept ${lines.length}: ${lines.join('; ')}`, left ? `${left} more not kept: ${WE.EVIDENCE.items} items is the most one answer shows` : '',
     lines.some((l) => l.includes('not found in')) ? "Values not found are kept, marked as not seen on the page — no need to keep the item again for them. Next time give each value as one piece of the page's text, exactly as shown" : '',
     lines.some((l) => l.includes('(no picture')) ? 'An item without a picture stands as kept — keeping it again does not add one. Go on' : ''].filter(Boolean).join('. ')

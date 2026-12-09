@@ -4474,9 +4474,9 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run plus-menu -- env RT_WORKERS=1 npx 
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 CPL-U-01~06 6/6(인접 시험인 `chatAgentPick` · `i18n-dictionary` · `imeModel` · `homeDockPlace`와 함께 23/23) · F-CPL-01~07 7/7 · `npx vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 F-CPL-01이 `locator('.agentrow') Expected: 0 Received: 1`로 실패한다. 수정한 기존 시험: compact-composer F-CC-01~04 · 06~11 10/10, F-CC-05는 앞부분의 실패(origin/main에서도 실패 — 「마지막 계획 카드가 입력창에 가려지지 않음」 기댓값 ≤ 728.5, 이번 실제 730.9, main 823.9)로 멈추며 이후의 휴대폰 홈 입력창 확인은 해당 줄만 soft로 바꾼 사본에서 통과, chat-agent-picker F-CA-01~09 · 13~15 11/11, chat-agent-desktop F-CA-09~12 4/4, pc-proposals F-PCP-01~05 5/5, voice-dictation F-VD-01 · 06과 messenger-file-mention F-FM-10 3/3(이 작업 트리의 스택에 `PGPT_URL` · `API_URL` 설정). 사진: `openspec/specs/chat-composer/e2e/results/cpl-*`(휴대폰 390 메뉴 열림 · 닫힘 · 목록 · 점, PC 1280, 밤 테마, 수정 전 `cpl-00-before-*`).
 
-### 159. 웹을 조사한 답에 근거 카드 — 한눈 요약(답 글) · 항목 카드(화면 일부 사진 · 값 · 근거 한 줄 · 출처 링크) · 참고 자료(실제로 연 페이지), 범위 「~」는 취소선이 아니다 (스펙 `web-answer-evidence` 「브라우저 작업은 조사하면서 답에 쓸 근거를 남긴다」 · 「조사형 답은 요약 · 항목 카드 · 참고 자료로 보인다」 · 「출처는 실제로 연 페이지만이다」, `markdown-rendering` 「물결표 하나는 범위 표시이고, 취소선은 물결표 두 개만이다」, 변경 `openspec/changes/web-answer-evidence`(ADR `design.md`))
+### 159. 웹 조사 답에 근거 카드 추가 — 한눈에 보는 요약(답 글) · 항목 카드(화면 일부 사진 · 값 · 근거 한 줄 · 출처 링크) · 참고 자료(실제로 연 페이지), 범위 표시 「~」에는 취소선을 적용하지 않는다 (스펙 `web-answer-evidence` 「브라우저 작업은 조사하면서 답에 쓸 근거를 남긴다」 · 「조사형 답은 요약 · 항목 카드 · 참고 자료로 보인다」 · 「출처는 실제로 연 페이지만이다」, `markdown-rendering` 「물결표 하나는 범위 표시이고, 취소선은 물결표 두 개만이다」, 변경 `openspec/changes/web-answer-evidence`(ADR `design.md`))
 
-근거: 2026-12-09 사용자 PC 녹화(39초) 「… 여기에서 스크랩한 이런 정보들, 메뉴들의 일부를 여기 좀 보여준다든지, 전체적으로 뭔가 요약을 하고 레퍼런스도 좀 있고 … 지금은 너무 평면적인 결과만 나왔거든.」 · 「일반화하여 작업해야함.」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 돌고, 모델 · 판정과 에이전트(deepagents)는 대역이다 — 대역 에이전트는 진짜 `/mcp/browser` 를 사람의 토큰과 대화 id 로 부르고, 브라우저 작업은 BFF 의 진짜 Chromium 이 지어낸 시험 사이트(`server/test/fixtures/places.mjs` — 가나지도 · 가나몰)에서 한다. 무엇을 근거로 남길지는 대역 모델이 정해 둔 순서대로 부른다(실제 모델로 한 번 돈 결과는 F-WAE-07). 사람 · 회사는 지어낸 것이다(윤가람, 가나정밀).
+근거: 2026-12-09 사용자 PC 녹화(39초) 「… 여기에서 스크랩한 이런 정보들, 메뉴들의 일부를 여기 좀 보여준다든지, 전체적으로 뭔가 요약을 하고 레퍼런스도 좀 있고 … 지금은 너무 평면적인 결과만 나왔거든.」 · 「일반화하여 작업해야함.」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행되며, 모델 · 판정과 에이전트(deepagents)는 대역이다 — 대역 에이전트는 실제 `/mcp/browser`를 사용자의 토큰과 대화 id로 호출하고, 브라우저 작업은 BFF의 실제 Chromium이 가상의 시험 사이트(`server/test/fixtures/places.mjs` — 가나지도 · 가나몰)에서 수행한다. 무엇을 근거로 남길지는 대역 모델이 미리 정한 순서대로 호출한다(실제 모델로 한 번 실행한 결과는 F-WAE-07). 사람 · 회사는 가상이다(윤가람, 가나정밀).
 
 ```bash
 cd server && node --test test/webEvidence.test.js                                                                                          # WAE-U01~11 (진짜 Chromium 으로 자르기 포함)
@@ -4486,16 +4486,18 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run wae-live -- env RT_REAL_LLM=1 [RT_
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| 점심 추천의 답: 요약 아래 카드 4장(식당 3 · 메뉴판 1, 사진 · 값 · 근거 한 줄 · 출처 링크 새 탭), 「근거 · 4개 · 1곳에서」, 참고 자료 2곳(근거가 나온 페이지 먼저) | 사용자 12-09 | F-WAE-01 | feature | ✅ |
-| 페이지 글에 없는 값은 남기되 「출처에 없음」 | 위임 판단(design 결정 3) | F-WAE-01 · WAE-U04 | feature · 단위 | ✅ |
-| 에이전트는 근거를 그림 없이 받고(쓰는 법 `evidence_note`), 그림은 답 메시지 안에만 — 대화의 파일 카드 없음 | 위임 판단 | F-WAE-01 · WAE-U07 · U09 | feature · 단위 | ✅ |
-| 답 글의 「11~20시」 · 「4~5분」 그대로(고치기 전 코드에서는 `<del>`) | 사용자 녹화 | F-WAE-01 · 03 · 06 · WAE-U10 | feature · 단위 | ✅ |
-| 카드 사진 → 앱의 사진 보기, Esc 로 닫힘 | 브리프 | F-WAE-02 | feature | ✅ |
-| 휴대폰 390(밤 · 밝은): 카드 한 줄에 하나 · 옆으로 넘치지 않음 | 브리프 | F-WAE-03 | feature | ✅ |
-| 다른 갈래(두 제품 비교)도 같은 모양 — 「일반화」 | 사용자 12-09 | F-WAE-04 | feature | ✅ |
-| 근거를 남기지 않은 조사는 지금처럼 글만 | proposal | F-WAE-05 | feature | ✅ |
-| 채팅 답 · 문서 미리 보기 · 맥락 화면의 렌더러 모두 `~~` 만 취소선 | 브리프 | F-WAE-06 | feature | ✅ |
-| 자를 영역(여백 · 화면 안 · 960×420 · 화면의 40%) · 진짜 Chromium 의 JPEG | 위임 판단 | WAE-U02 · 03 · 11 | 단위 | ✅ |
-| 연 페이지만 참고 자료 · 답 하나에 한 번 · 크기 상한 · 끄기 | 위임 판단 | WAE-U05 · 06 · 08 · 09 | 단위 | ✅ |
-| 실제 모델(회사 게이트웨이)이 공개 페이지(위키백과)에서 근거를 남긴다 · 켬/끔 시간 · 모델 호출 비교 | 브리프 | F-WAE-07 | feature(수동) | ✅ |
-| 운영 deepagents 의 답 모양 · 실제 지도 사이트(카카오맵 등) · PC 브라우저(데스크톱 앱)의 그림 | — | — | — | ✗ |
+| 점심 추천 답: 요약 아래 카드 4장(식당 3 · 메뉴판 1, 사진 · 값 · 근거 한 줄 · 새 탭으로 여는 출처 링크), 「근거 · 4개 · 1곳에서」, 참고 자료 2곳(근거가 나온 페이지 먼저) | 사용자 12-09 | F-WAE-01 | feature | ✅ |
+| 페이지 글에 없는 값은 남기되 「출처에 없음」으로 표시 | 위임 판단(design 결정 3) | F-WAE-01 · WAE-U04 | feature · 단위 | ✅ |
+| 에이전트는 근거를 그림 없이 받고(사용 방법 `evidence_note`), 그림은 답 메시지 안에만 포함 — 대화의 파일 카드 없음 | 위임 판단 | F-WAE-01 · WAE-U07 · U09 | feature · 단위 | ✅ |
+| 답 글의 「11~20시」 · 「4~5분」을 그대로 표시(수정 전 코드에서는 `<del>`) | 사용자 녹화 | F-WAE-01 · 03 · 06 · WAE-U10 | feature · 단위 | ✅ |
+| 카드 사진 → 앱의 사진 보기, Esc로 닫기 | 브리프 | F-WAE-02 | feature | ✅ |
+| 휴대폰 390(밤 · 밝은 테마): 카드 한 줄에 하나 · 옆으로 넘치지 않음 | 브리프 | F-WAE-03 | feature | ✅ |
+| 다른 유형(두 제품 비교)에도 같은 형식 적용 — 「일반화」 | 사용자 12-09 | F-WAE-04 | feature | ✅ |
+| 근거를 남기지 않은 조사는 지금처럼 글만 표시 | proposal | F-WAE-05 | feature | ✅ |
+| 채팅 답 · 문서 미리 보기 · 맥락 화면의 렌더러 모두 `~~`에만 취소선 적용 | 브리프 | F-WAE-06 | feature | ✅ |
+| 자를 영역(여백 · 화면 안 · 960×420 · 화면의 40%) · 실제 Chromium의 JPEG | 위임 판단 | WAE-U02 · 03 · 11 | 단위 | ✅ |
+| 연 페이지만 참고 자료로 표시 · 답 하나에 한 번 · 크기 상한 · 끄기 | 위임 판단 | WAE-U05 · 06 · 08 · 09 | 단위 | ✅ |
+| 실제 모델(회사 게이트웨이)이 공개 페이지(위키백과)에서 근거를 남긴다 · 켬/끔 상태의 시간 · 모델 호출 비교 | 브리프 | F-WAE-07 | feature(수동) | ✅ |
+| 운영 deepagents의 답 형식 · 실제 지도 사이트(카카오맵 등) · PC 브라우저(데스크톱 앱)의 그림 | — | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor` 사용): 단위 WAE-U01~12 12/12 · F-WAE-01~06 6/6 · 실제 모델 F-WAE-07 근거 켬 6번 · 끔 3번 모두 끝까지(평균 켬 75.9초 · 모델 호출 11번, 끔 55.0초 · 9.7번 — `openspec/specs/web-answer-evidence/e2e/results/f-wae-07-measure.json`) · `vite build` 통과. 고치기 전 코드(origin/main 5804c1ee)에서는 F-WAE-01(답 글의 「11~20시 … 4~5분」 사이가 `<del>`) · F-WAE-04(카드 0개) · F-WAE-06(`<del>`)이 실패한다(`wae-before-1209.txt`). 브라우저 이웃 회귀: agent-browser 20/20 · browser-intent 13/13 · browser-download-names 5/5 · browser-restart 4/4 · safe-html 7/7, 이 작업 트리의 BFF · Vite 를 따로 띄워(`PGPT_URL` · `API_URL` · `PGPT_TENANT`) browser-dock 3/3 · browser-stall 4/4 · browser-vault-wall 4/4 · browser-where 5/5. browser-queue-answers 는 F-BQ-02 가 고치기 전 코드에서도 같은 출력으로 실패한다(1/8, 뒤 6개는 직렬이라 돌지 않음). 사진: `openspec/specs/web-answer-evidence/e2e/results/f-wae-*` · `wae-00-before-*` · 데모 장면 `web-evidence-demo-ko-frame-01~07.webp`. 영상: 데모 https://youtu.be/uF8gdlolY-0 · 구현 설명 https://youtu.be/05NBfjevtVw. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 6개 · 단위 12개가 새로, F-WAE-07 은 수동).

@@ -1,0 +1,139 @@
+
+Running 6 tests using 1 worker
+
+[1/6] [feature] › tests/feature/web-answer-evidence.spec.js:246:1 › F-WAE-01 PC(밝은): 점심 추천의 답 — 요약 아래 사진 · 값 · 출처 링크 카드, 출처에 없는 값 표시, 참고 자료, 범위 「~」는 그대로
+[feature] › tests/feature/web-answer-evidence.spec.js:246:1 › F-WAE-01 PC(밝은): 점심 추천의 답 — 요약 아래 사진 · 값 · 출처 링크 카드, 출처에 없는 값 표시, 참고 자료, 범위 「~」는 그대로
+◇ injected env (0) from ../server/.env
+
+  1) [feature] › tests/feature/web-answer-evidence.spec.js:246:1 › F-WAE-01 PC(밝은): 점심 추천의 답 — 요약 아래 사진 · 값 · 출처 링크 카드, 출처에 없는 값 표시, 참고 자료, 범위 「~」는 그대로 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('.row.r-agent').filter({ has: locator('.bubble.agent, .doc') }).last().locator('.bubble.agent')
+    Timeout: 5000ms
+    - Expected substring  - 1
+    + Received string     + 2
+
+    - 평일 11~20시에만 열고 걸어서 4~5분이에요
+    + 가나정밀 근처 점심은 가나 수제버거를 먼저 추천해요. 별점 4.6으로 가장 높고, 평일 1120시에만 열고 걸어서 45분이에요. 빨리 먹으려면 다온 돈카츠(도보 3분), 가볍게는 라온 국수(잔치국수 7,000원)도 좋아요.
+    +
+
+    Call log:
+      - Expect "toContainText" locator('.row.r-agent').filter({ has: locator('.bubble.agent, .doc') }).last().locator('.bubble.agent') with timeout 5000ms
+      - waiting for locator('.row.r-agent').filter({ has: locator('.bubble.agent, .doc') }).last().locator('.bubble.agent')
+        14 × locator resolved to <div data-v-dd074dc4="" class="bubble agent md holdable">…</div>
+           - unexpected value "가나정밀 근처 점심은 가나 수제버거를 먼저 추천해요. 별점 4.6으로 가장 높고, 평일 1120시에만 열고 걸어서 45분이에요. 빨리 먹으려면 다온 돈카츠(도보 3분), 가볍게는 라온 국수(잔치국수 7,000원)도 좋아요.
+    "
+
+
+      253 |   // the summary: its ranges as written, never struck through
+      254 |   const bubble = ans.locator('.bubble.agent')
+    > 255 |   await expect(bubble).toContainText('평일 11~20시에만 열고 걸어서 4~5분이에요')
+          |                        ^
+      256 |   expect(await bubble.locator('del, s').count()).toBe(0)
+      257 |   // the cards under it: three places of the map page and the menu board of the place's own page
+      258 |   const ev = ans.locator('[data-test="evidence"]')
+        at <origin/main 5804c1ee 사본>/e2e/tests/feature/web-answer-evidence.spec.js:255:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/web-answer-evidence-F-WAE--5f742-에-없는-값-표시-참고-자료-범위-「-」는-그대로-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/web-answer-evidence-F-WAE--5f742-에-없는-값-표시-참고-자료-범위-「-」는-그대로-feature/error-context.md
+
+    Error Context: reports/all/artifacts/web-answer-evidence-F-WAE--5f742-에-없는-값-표시-참고-자료-범위-「-」는-그대로-feature/error-context.md
+
+
+[2/6] [feature] › tests/feature/web-answer-evidence.spec.js:302:1 › F-WAE-02 PC: 카드 사진을 누르면 크게 보이고, Esc 로 닫힌다
+[3/6] [feature] › tests/feature/web-answer-evidence.spec.js:319:1 › F-WAE-03 휴대폰 390(어두운 · 밝은): 같은 답이 화면 안에 — 카드는 한 줄에 하나, 옆으로 넘치지 않음
+[4/6] [feature] › tests/feature/web-answer-evidence.spec.js:341:1 › F-WAE-04 PC(어두운) · 휴대폰: 다른 갈래 — 두 제품 비교도 같은 모양(요약 · 제품 카드 · 사용기 · 참고 자료)
+[5/6] [feature] › tests/feature/web-answer-evidence.spec.js:371:1 › F-WAE-05 PC: 근거를 남기지 않은 조사 — 답은 지금처럼 글만
+[6/6] [feature] › tests/feature/web-answer-evidence.spec.js:385:1 › F-WAE-06 렌더러: 채팅 답 · 문서 미리 보기 · 맥락 화면 모두 「~」 하나는 글자, 「~~」 두 개만 취소선
+  1 failed
+    [feature] › tests/feature/web-answer-evidence.spec.js:246:1 › F-WAE-01 PC(밝은): 점심 추천의 답 — 요약 아래 사진 · 값 · 출처 링크 카드, 출처에 없는 값 표시, 참고 자료, 범위 「~」는 그대로 
+  5 did not run
+exit 1
+
+Running 2 tests using 1 worker
+
+[1/2] [feature] › tests/feature/web-answer-evidence.spec.js:341:1 › F-WAE-04 PC(어두운) · 휴대폰: 다른 갈래 — 두 제품 비교도 같은 모양(요약 · 제품 카드 · 사용기 · 참고 자료)
+[feature] › tests/feature/web-answer-evidence.spec.js:341:1 › F-WAE-04 PC(어두운) · 휴대폰: 다른 갈래 — 두 제품 비교도 같은 모양(요약 · 제품 카드 · 사용기 · 참고 자료)
+◇ injected env (0) from ../server/.env
+
+  1) [feature] › tests/feature/web-answer-evidence.spec.js:341:1 › F-WAE-04 PC(어두운) · 휴대폰: 다른 갈래 — 두 제품 비교도 같은 모양(요약 · 제품 카드 · 사용기 · 참고 자료) 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('.row.r-agent').filter({ has: locator('.bubble.agent, .doc') }).last().locator('[data-test="evidence"]').locator('[data-test="evidence-card"]')
+    Expected: 3
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('.row.r-agent').filter({ has: locator('.bubble.agent, .doc') }).last().locator('[data-test="evidence"]').locator('[data-test="evidence-card"]') with timeout 5000ms
+      - waiting for locator('.row.r-agent').filter({ has: locator('.bubble.agent, .doc') }).last().locator('[data-test="evidence"]').locator('[data-test="evidence-card"]')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      348 |   const ev = ans.locator('[data-test="evidence"]')
+      349 |   const cards = ev.locator('[data-test="evidence-card"]')
+    > 350 |   await expect(cards).toHaveCount(3)
+          |                       ^
+      351 |   await expect(cards.nth(0)).toContainText('89,000원')
+      352 |   await expect(cards.nth(1)).toContainText('±1.5mm')
+      353 |   await expect(cards.nth(2)).toContainText('한 번 충전으로 약 3,000회')
+        at <origin/main 5804c1ee 사본>/e2e/tests/feature/web-answer-evidence.spec.js:350:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/web-answer-evidence-F-WAE--4bec8-양-요약-·-제품-카드-·-사용기-·-참고-자료--feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/web-answer-evidence-F-WAE--4bec8-양-요약-·-제품-카드-·-사용기-·-참고-자료--feature/error-context.md
+
+    Error Context: reports/all/artifacts/web-answer-evidence-F-WAE--4bec8-양-요약-·-제품-카드-·-사용기-·-참고-자료--feature/error-context.md
+
+
+[2/2] [feature] › tests/feature/web-answer-evidence.spec.js:385:1 › F-WAE-06 렌더러: 채팅 답 · 문서 미리 보기 · 맥락 화면 모두 「~」 하나는 글자, 「~~」 두 개만 취소선
+  1 failed
+    [feature] › tests/feature/web-answer-evidence.spec.js:341:1 › F-WAE-04 PC(어두운) · 휴대폰: 다른 갈래 — 두 제품 비교도 같은 모양(요약 · 제품 카드 · 사용기 · 참고 자료) 
+  1 did not run
+exit 1
+
+Running 1 test using 1 worker
+
+[1/1] [feature] › tests/feature/web-answer-evidence.spec.js:385:1 › F-WAE-06 렌더러: 채팅 답 · 문서 미리 보기 · 맥락 화면 모두 「~」 하나는 글자, 「~~」 두 개만 취소선
+[feature] › tests/feature/web-answer-evidence.spec.js:385:1 › F-WAE-06 렌더러: 채팅 답 · 문서 미리 보기 · 맥락 화면 모두 「~」 하나는 글자, 「~~」 두 개만 취소선
+◇ injected env (0) from ../server/.env
+
+  1) [feature] › tests/feature/web-answer-evidence.spec.js:385:1 › F-WAE-06 렌더러: 채팅 답 · 문서 미리 보기 · 맥락 화면 모두 「~」 하나는 글자, 「~~」 두 개만 취소선 
+
+    Error: chat
+
+    expect(received).toContain(expected) // indexOf
+
+    Expected substring: "11~20시에만 열고, 걸어서 4~5분이에요. 월~금"
+    Received string:    "<p>평일 11<del>20시에만 열고, 걸어서 4</del>5분이에요. 월~금 · <del>지난 메뉴</del></p>
+    "
+
+      393 |   })
+      394 |   for (const [where, html] of Object.entries(out)) {
+    > 395 |     expect(html, where).toContain('11~20시에만 열고, 걸어서 4~5분이에요. 월~금')
+          |                         ^
+      396 |     expect((html.match(/<del>/g) || []).length, where).toBe(1)
+      397 |     expect(html, where).toContain('<del>지난 메뉴</del>')
+      398 |   }
+        at <origin/main 5804c1ee 사본>/e2e/tests/feature/web-answer-evidence.spec.js:395:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    reports/all/artifacts/web-answer-evidence-F-WAE--2fe8e--모두-「-」-하나는-글자-「-」-두-개만-취소선-feature/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: reports/all/artifacts/web-answer-evidence-F-WAE--2fe8e--모두-「-」-하나는-글자-「-」-두-개만-취소선-feature/error-context.md
+
+    Error Context: reports/all/artifacts/web-answer-evidence-F-WAE--2fe8e--모두-「-」-하나는-글자-「-」-두-개만-취소선-feature/error-context.md
+
+
+  1 failed
+    [feature] › tests/feature/web-answer-evidence.spec.js:385:1 › F-WAE-06 렌더러: 채팅 답 · 문서 미리 보기 · 맥락 화면 모두 「~」 하나는 글자, 「~~」 두 개만 취소선 
+exit 1
