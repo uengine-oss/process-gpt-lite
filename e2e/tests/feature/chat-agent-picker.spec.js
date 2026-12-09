@@ -8,9 +8,12 @@
 // F-CA-05 기본 again: the message goes to the server agent (no agent in the request, no run card)
 // F-CA-06 his PC off: the picker says so; the run's card says the link is gone and offers 「기본으로 다시 보내기」; a new message waits
 //         (「PC 앱이 꺼져 있어요」) with the same offer
-// F-CA-07 390px phone: the picker in the composer, its list inside the screen, no sideways scroll — light and dark
+// F-CA-07 390px phone: the picker in the composer's 「+」, its list inside the screen, no sideways scroll — light and dark
 // F-CA-08 dark theme: the list and the chat's run card on a desk
-// F-CA-09 a wide window, the composer itself narrow (docked messenger · side panel): the picker over the box, the words on one line
+// F-CA-09 a wide window, the composer itself narrow (docked messenger · side panel): no row over the box, the 「+」 in it, the words on one line
+// Who answers is picked from the composer's 「+」 › 에이전트 변경 (change composer-plus-menu, 2026-12-09 — the chip that stood next to send
+// or over a phone's box is gone): openAgents() opens the list that way; the + carries a dot and the agent's name once it is not 기본, and
+// the list's root ([data-test=chat-agent]) keeps data-agent · data-title.
 // F-CA-13 a project room with a plan and a rule (the 2026-12-01 recording: 「이 프로젝트 룸마다의 미션이 지금 전달이 되는지 확인해 줘」):
 //         a link alone to Claude Code · 내 PC — the CLI gets the room's plan and rule first; the card's 「대화」 shows his words, the rest
 //         folded (「방의 계획 · 규칙」); after the plan changes, his next message carries it once more after his words, folded under them;
@@ -49,7 +52,16 @@ async function page(browser, who, opts, { theme = null } = {}) {
 // (after the page's and the list's fade — .4s — so the picture shows what a person sees)
 const shot = async (p, name) => { await p.waitForTimeout(600); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }) }
 const noOverflow = (p) => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
-const chip = (p) => p.locator('[data-test=chat-agent-chip]').first()
+const plus = (p) => p.locator('[data-testid=composer-plus]').first()
+// who answers now, by name (the list's root: 「기본」 · 「Claude Code · 내 PC」 …)
+const agentOf = (p) => p.locator('[data-test=chat-agent]').first()
+// the list of agents: the 「+」 › 에이전트 변경 (already open: left as it is)
+async function openAgents(p) {
+  if (await p.locator('[data-test=chat-agent-menu]').isVisible()) return
+  await plus(p).click()
+  await p.locator('[data-testid=plus-agent]').first().click()
+  await expect(p.locator('[data-test=chat-agent-menu]')).toBeVisible()
+}
 const option = (p, id) => p.locator(`[data-test=chat-agent-option][data-agent="${id}"]`)
 const box = (p) => p.locator('.composer textarea').first()
 const runCard = (p, jobId) => p.locator(`[data-test=local-run][data-job="${jobId}"]`)
@@ -87,9 +99,9 @@ let desk
 test('F-CA-01 PC 앱이 없으면 「기본」과, 까닭과 함께 꺼진 「Claude Code · 내 PC」 · 「Codex · 내 PC」 — PC 를 이으면 새로 고침 없이 켜진다', async ({ browser }) => {
   desk = await page(browser, TH, DESK)
   await desk.goto('/chat')
-  await expect(chip(desk)).toBeVisible({ timeout: 20000 })
-  await expect(chip(desk)).toContainText('기본')
-  await chip(desk).click()
+  await expect(plus(desk)).toBeVisible({ timeout: 20000 })
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /기본/)
+  await openAgents(desk)
   for (const id of ['claude-code', 'codex']) {
     await expect(option(desk, id)).toHaveAttribute('aria-disabled', 'true')
     await expect(option(desk, id).locator('[data-test=chat-agent-why]')).toHaveText('PC 앱을 설치하고 로그인하면 쓸 수 있어요')
@@ -99,9 +111,9 @@ test('F-CA-01 PC 앱이 없으면 「기본」과, 까닭과 함께 꺼진 「Cl
   await shot(desk, 'ca01-no-desktop')
   // a disabled entry is not picked (aria-disabled: Playwright would not click it by itself)
   await option(desk, 'claude-code').click({ force: true })
-  await expect(chip(desk)).toContainText('기본')
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /기본/)
   // his PC comes on: the open list follows (the server's local_presence)
-  if (!(await desk.locator('[data-test=chat-agent-menu]').isVisible())) await chip(desk).click()
+  await openAgents(desk)
   pc = await S.pc(TH, { name: '윤태호의 맥', settleMs: 60_000 })
   await expect(option(desk, 'claude-code')).toHaveAttribute('aria-disabled', 'false', { timeout: 15000 })
   await expect(option(desk, 'codex')).toHaveAttribute('aria-disabled', 'false')
@@ -113,17 +125,23 @@ test('F-CA-01 PC 앱이 없으면 「기본」과, 까닭과 함께 꺼진 「Cl
 
 let job1
 test('F-CA-02 키보드로 「Claude Code · 내 PC」를 골라 보내면: 메시지 아래 「→ Claude Code · 내 PC」, 실행 카드, 답 메시지, 파일 카드', async () => {
-  await chip(desk).focus()
+  // (the 「+」 by the keyboard: ↓ opens its menu on 에이전트 변경, Enter opens the list on the agent chosen now)
+  await plus(desk).focus()
   await desk.keyboard.press('ArrowDown')
+  await expect(desk.locator('[data-testid=plus-agent]')).toBeFocused()
+  await desk.keyboard.press('Enter')
   await expect(desk.locator('[data-test=chat-agent-menu]')).toBeVisible()
   await expect(option(desk, 'default')).toBeFocused()
   await desk.keyboard.press('ArrowDown')
   await expect(option(desk, 'claude-code')).toBeFocused()
   await desk.keyboard.press('Enter')
   await expect(desk.locator('[data-test=chat-agent-menu]')).toBeHidden()
-  await expect(chip(desk)).toBeFocused()
-  await expect(chip(desk)).toContainText('Claude Code')
-  await expect(chip(desk)).toContainText('내 PC')
+  await expect(plus(desk)).toBeFocused()
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /Claude Code/)
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /내 PC/)
+  // the + says so: a dot, and the agent in its name
+  await expect(plus(desk)).toHaveAttribute('data-mark', 'on')
+  await expect(plus(desk)).toHaveAttribute('aria-label', '추가 메뉴 · 에이전트 Claude Code · 내 PC')
   await expect(desk.locator('[data-test=chat-agent]')).toHaveAttribute('data-agent', 'claude-code')
   await send(desk, '회의록을 만들어 줘\nWRITE 회의록.md :: 안건 1. 예산 2. 일정')
   await expect(desk.locator('[data-test=msg-agent-tag]').last()).toHaveText('→ Claude Code · 내 PC', { timeout: 15000 })
@@ -155,23 +173,23 @@ test('F-CA-03 이어서 보낸 메시지는 같은 세션에 들어간다 — �
 
 test('F-CA-04 고른 것은 대화마다 남는다 — 새로 고침 · 다른 브라우저에서도, 프로젝트는 따로(기본)', async ({ browser }) => {
   await desk.reload()
-  await expect(chip(desk)).toContainText('Claude Code', { timeout: 20000 })
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /Claude Code/, { timeout: 20000 })
   // another browser (nothing in its storage): the server keeps it
   const other = await page(browser, TH, DESK)
   await other.goto('/chat')
-  await expect(chip(other)).toContainText('Claude Code', { timeout: 20000 })
+  await expect(agentOf(other)).toHaveAttribute('data-title', /Claude Code/, { timeout: 20000 })
   await other.context().close()
   const proj = await S.api(TH.token, '/threads', { method: 'POST', body: { text: '세미나 준비' } })
   await desk.goto(`/projects/${proj.id}`)
-  await expect(chip(desk)).toContainText('기본', { timeout: 20000 })
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /기본/, { timeout: 20000 })
   await desk.goto('/chat')
-  await expect(chip(desk)).toContainText('Claude Code', { timeout: 20000 })
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /Claude Code/, { timeout: 20000 })
 })
 
 test('F-CA-05 다시 「기본」을 고르면 서버의 에이전트로 간다 — 요청에 agent 가 없고 실행 카드가 생기지 않는다', async () => {
-  await chip(desk).click()
+  await openAgents(desk)
   await option(desk, 'default').click()
-  await expect(chip(desk)).toContainText('기본')
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /기본/)
   const before = (await chatJobs()).length
   const req = desk.waitForRequest((r) => r.method() === 'POST' && /\/api\/threads\/[^/]+\/messages$/.test(r.url()))
   await send(desk, '오늘 할 일을 알려 줘')
@@ -185,12 +203,12 @@ test('F-CA-05 다시 「기본」을 고르면 서버의 에이전트로 간다 
 })
 
 test('F-CA-06 PC 가 꺼지면: 고르기에 「PC 앱이 꺼져 있어요」, 실행 카드가 까닭과 「기본으로 다시 보내기」를 — 새 메시지는 기다린다', async () => {
-  await chip(desk).click()
+  await openAgents(desk)
   await option(desk, 'claude-code').click()
   pc.stop()
   pc = null
   await expect(desk.locator('[data-test=chat-agent]')).toHaveAttribute('data-off', 'yes', { timeout: 15000 })
-  await chip(desk).click()
+  await openAgents(desk)
   await expect(option(desk, 'claude-code').locator('[data-test=chat-agent-why]')).toHaveText('PC 앱이 꺼져 있어요')
   await expect(desk.locator('[data-test=chat-agent-nopc]')).toContainText('PC 앱을 켜면')
   await shot(desk, 'ca06-picker-off')
@@ -223,10 +241,10 @@ test('F-CA-07 · 08 휴대폰(390px) 밝게 · 어둡게: 입력창의 고르기
   for (const theme of ['light', 'dark']) {
     const p = await page(browser, TH, PHONE, { theme })
     await p.goto('/chat')
-    await expect(chip(p)).toBeVisible({ timeout: 20000 })
-    await expect(chip(p)).toContainText('Claude Code')
+    await expect(plus(p)).toBeVisible({ timeout: 20000 })
+    await expect(agentOf(p)).toHaveAttribute('data-title', /Claude Code/)
     expect(await noOverflow(p)).toBe(true)
-    await chip(p).click()
+    await openAgents(p)
     const menu = p.locator('[data-test=chat-agent-menu]')
     await expect(menu).toBeVisible()
     const b = await menu.boundingBox()
@@ -239,46 +257,45 @@ test('F-CA-07 · 08 휴대폰(390px) 밝게 · 어둡게: 입력창의 고르기
   }
   const dark = await page(browser, TH, DESK, { theme: 'dark' })
   await dark.goto('/chat')
-  await expect(chip(dark)).toBeVisible({ timeout: 20000 })
+  await expect(plus(dark)).toBeVisible({ timeout: 20000 })
   await expect(dark.locator('[data-test=local-run]').first()).toBeVisible({ timeout: 20000 })
   await dark.locator('[data-test=local-run]').first().scrollIntoViewIfNeeded()
   await shot(dark, 'ca08-desk-dark-card')
-  await chip(dark).click()
+  await openAgents(dark)
   await shot(dark, 'ca08-desk-dark-menu')
   expect(dark.errors).toEqual([])
   await dark.context().close()
 })
 
 // F-CA-09 (2026-11-25 사용자: 「좁아질때 에이전트 설정 등 너무 많이 차지하는」 — a wide window, the composer narrowed by a docked
-// messenger or a side panel: 「● 기본」 · 📎 · ＋ · 🎤 left the words three lines). The box's own width decides: below 560px the
-// picker goes to the row over the box (below 460px; beside the home dock at 1280 the box is about 510), as on a phone, and the placeholder keeps one line.
-test('F-CA-09 넓은 창에서 입력창만 좁아져도 고르기는 입력창 위 줄로 — 글은 한 줄에 들어간다, 넓어지면 다시 입력창 안으로', async ({ browser }) => {
+// messenger or a side panel: 「● 기본」 · 📎 · ＋ · 🎤 left the words three lines; the chip then moved to a row over the box). Since
+// 2026-12-09 (composer-plus-menu) who answers is the 「+」's 에이전트 변경 at every width: no row over the box, the placeholder on one line.
+test('F-CA-09 넓은 창에서 입력창만 좁아져도 입력창 위 줄이 생기지 않고 「+」 안에서 고른다 — 글은 한 줄에 들어간다', async ({ browser }) => {
   const p = await page(browser, TH, DESK)
   await p.goto('/chat')
-  const composer = p.locator('[data-test=chat-composer]').first()
-  await expect(chip(p)).toBeVisible({ timeout: 20000 })
-  // (the widths are set here, not taken from the page around it: the window stays 1280 wide throughout)
-  const roomy = await p.addStyleTag({ content: '[data-test=chat-composer]{ width: 640px !important; }' })
-  await expect(composer).toHaveAttribute('data-tight', 'no')
-  await expect(p.locator('.composer .box [data-test=chat-agent]')).toHaveCount(1)
-  // squeezed the way a docked messenger or a side panel squeezes it
-  const squeeze = await p.addStyleTag({ content: '[data-test=chat-composer]{ width: 420px !important; }' })
-  await expect(composer).toHaveAttribute('data-tight', 'yes')
-  await expect(p.locator('.composer .agentrow [data-test=chat-agent]')).toBeVisible()
-  await expect(p.locator('.composer .box [data-test=chat-agent]')).toHaveCount(0)
-  const fits = await box(p).evaluate((t) => {
-    const cs = getComputedStyle(t)
-    const c = document.createElement('canvas').getContext('2d')
-    c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-    return c.measureText(t.placeholder).width <= t.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
-  })
-  expect(fits).toBe(true)
-  await shot(p, 'ca09-desk-tight')
-  // wide again: back inside the box
-  await squeeze.evaluate((el) => el.remove())
-  await expect(roomy).toBeTruthy()
-  await expect(composer).toHaveAttribute('data-tight', 'no')
-  await expect(p.locator('.composer .box [data-test=chat-agent]')).toHaveCount(1)
+  await expect(plus(p)).toBeVisible({ timeout: 20000 })
+  for (const w of [640, 420]) {
+    // (the widths are set here, not taken from the page around it: the window stays 1280 wide throughout)
+    const tag = await p.addStyleTag({ content: `[data-test=chat-composer]{ width: ${w}px !important; }` })
+    await expect(p.locator('.composer .agentrow')).toHaveCount(0)
+    await expect(p.locator('[data-test=chat-agent-chip]')).toHaveCount(0)
+    await expect(p.locator('.composer .box [data-testid=composer-plus]')).toBeVisible()
+    const fits = await box(p).evaluate((t) => {
+      const cs = getComputedStyle(t)
+      const c = document.createElement('canvas').getContext('2d')
+      c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+      return c.measureText(t.placeholder).width <= t.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+    })
+    expect(fits, `${w}px: the placeholder on one line`).toBe(true)
+    // the list still opens from the + and stays inside the window
+    await openAgents(p)
+    const b = await p.locator('[data-test=chat-agent-menu]').boundingBox()
+    expect(b.x).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.width).toBeLessThanOrEqual(1280)
+    if (w === 420) await shot(p, 'ca09-desk-tight')
+    await p.keyboard.press('Escape')
+    await tag.evaluate((el) => el.remove())
+  }
   expect(p.errors).toEqual([])
   await p.context().close()
 })
@@ -296,8 +313,8 @@ test('F-CA-13 프로젝트 방의 계획 · 규칙이 내 PC 의 Claude Code 에
   await S.q(`insert into pro_messages(thread_id, role, kind, content) values ($1, 'agent', 'text', $2)`, [room.id,
     { text: '이 방의 규칙으로 정했어요.', roomRule: { said: '앞으로 이 방에 올리는 링크는 NotebookLM 으로 슬라이드 만들어 줘', action: '링크를 NotebookLM 소스로 넣고 슬라이드를 만든다', skill: 'notebooklm', runs: 0 } }])
   await desk.goto(`/projects/${room.id}`)
-  await expect(chip(desk)).toContainText('기본', { timeout: 20000 })
-  await chip(desk).click()
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /기본/, { timeout: 20000 })
+  await openAgents(desk)
   await expect(option(desk, 'claude-code')).toHaveAttribute('aria-disabled', 'false', { timeout: 15000 })
   await option(desk, 'claude-code').click()
   const before = cliLog().length
@@ -382,8 +399,8 @@ test('F-CA-14 PC 앱이 0.2.12 보다 오래되면 내 실행 카드에 「업�
   pc = await S.pc(TH, { name: '윤태호의 맥', settleMs: 180_000, appVersion: '0.2.10' })
   ;[oldRoom] = await S.q(`insert into pro_threads (user_id, kind, title) values ($1, 'project', '견적 정리') returning *`, [TH.id])
   await desk.goto(`/projects/${oldRoom.id}`)
-  await expect(chip(desk)).toContainText('기본', { timeout: 20000 })
-  await chip(desk).click()
+  await expect(agentOf(desk)).toHaveAttribute('data-title', /기본/, { timeout: 20000 })
+  await openAgents(desk)
   await expect(option(desk, 'claude-code')).toHaveAttribute('aria-disabled', 'false', { timeout: 15000 })
   await option(desk, 'claude-code').click()
   await send(desk, '견적서를 정리해 줘\nSAY :: 정리했어요')

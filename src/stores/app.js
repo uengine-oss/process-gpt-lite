@@ -168,7 +168,7 @@ export const useApp = defineStore('app', {
     composers: 0,              // chat composers on the page (Composer.vue, not an overlay's): none — a merged working copy's room — no 「언급하기」 on a file
     attachments: [],           // files waiting in the composer: {id, name, size, state, result, error}
     newProjectFolder: null,    // 새 프로젝트: the folder it will work in — {id, slug, name} or {newName}
-    folderPicker: false,       // the composer's folder list is open (📎 폴더 붙이기, 새 프로젝트's chip)
+    folderPicker: false,       // the composer's folder list is open (「+」 › 폴더 붙이기, 새 프로젝트's chip)
     conversations: [],         // what the context router told apart in the main chat (context_threads)
     convFilter: null,          // conversation id the main chat is narrowed to (/chat/c/:cid)
     topics: {},                // projectId -> its sub-topics as the server lists them (GET /threads/:id/topics — server lib/projectTopics.js)
@@ -1129,7 +1129,7 @@ export const useApp = defineStore('app', {
       this.messages[d.tmp].push({ id: `${d.tmp}-${d.more.length + 1}`, thread_id: d.tmp, role: 'user', kind: 'text', content: { text, local: true }, created_at: new Date().toISOString() })
       return draftJob
     },
-    // 📎 폴더 붙이기: a folder for reference in this thread (the agent reads its main; a change goes to a variation)
+    // 「+」 › 폴더 붙이기: a folder for reference in this thread (the agent reads its main; a change goes to a variation)
     async attachFolder(folder, threadId = this.activeId) {
       const r = await api(`/threads/${threadId}/folder`, { method: 'POST', body: { folder: folder.id || folder.slug } })
       this.setThreadFolder(threadId, r.folder)

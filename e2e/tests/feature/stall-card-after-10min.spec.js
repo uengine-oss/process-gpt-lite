@@ -119,7 +119,8 @@ async function say(p, text) {
 const taskRow = async (tid) => (await S.q(`select id, content from pro_messages where thread_id=$1 and kind='task' order by created_at desc limit 1`, [tid]))[0]
 const waitTask = (tid, ok, ms = 60000) => expect.poll(async () => ok((await taskRow(tid))?.content || {}), { timeout: ms }).toBe(true)
 // the room, a task in it, and the moment the wait shows on the card's pill (Date.now())
-// (the person's words never say 「오디오 … 만들어」: that is an ArtCraft request — lib/office.js craftAppsFor — and goes to the agent, not the browser)
+// (the person's words never said 「오디오 … 만들어」 here: before change craft-intent-by-judge the words alone sent that to ArtCraft — now the model
+// reads it, lib/craftIntent.js — and this test's stand-in judge has no answer for that question)
 async function start(p, { roomTitle, goal, title, words, job, moves }) {
   const tid = await room(roomTitle)
   await p.goto(`/projects/${tid}`)
