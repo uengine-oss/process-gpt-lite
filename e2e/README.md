@@ -4528,3 +4528,32 @@ cd e2e && NODE_PATH=<word-extractor 가 든 node_modules> ~/.claude/tools/lite/r
 | 진행 중 건의 머리 · 프로세스 카드 · 지도의 건 흐름도 등 같은 그림 부품을 쓰는 다른 곳의 손가락 끌기 | design 결정 6 | — | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택): 단위 BTP-U 8/8 · F-BTP-01~09 9/9(45초) · 이웃 `process-formal.spec.js` F-PO-24~38 20/20(F-PO-37의 전체 화면 끌기를 그림 아래 레인 목록으로 — 스펙 문장대로) · `bpmn-arrowheads.spec.js` F-BA-01~04 4/4 · `vite build` 통과. 고치기 전 코드(origin/main af18f11c)에서는 F-BTP-01(태블릿 1000 — 320px 끈 뒤 viewbox −54 · −67 · 0.82 그대로) · F-BTP-03(휴대폰 390 — −30 · −512 · 0.177 그대로) · F-BTP-04(전체 화면 — −54 · −210 · 0.82 그대로)가 실패했다(`openspec/specs/process-map-formal/e2e/results/btp-e2e-before.txt`). 「지도」 탭(F-BTP-09)은 그림 칸이 브라우저 스크롤 상자라 이미 손가락으로 밀린다(260px 밀어 scrollLeft 0 → 245). 화면 증거: `openspec/specs/process-map-formal/e2e/results/btp-00-before-1000.png` · `btp-01-*` ~ `btp-09-*`.
+
+### 157. ZIP을 폴더처럼 — 메일 첨부 · 채팅에 올린 파일 · 공유 폴더의 ZIP 내부 목록을 보고, 안의 파일을 그 자리에서 연다 (스펙 `zip-folder`(신규), `mail-attachments` 「첨부를 누르면 알맞은 도구로 열린다」, `chat-media-preview` 「보여 줄 수 있는 파일에는 경고를 표시하지 않고 …」, 변경 `openspec/changes/zip-as-folder`(ADR `design.md`))
+
+근거: 2026-12-09 사용자의 휴대폰 화면 — Home 「검토」 카드의 메일 ZIP 첨부 아래에는 「앱 안에서 열지 않는 형식이에요 · 내려받기」만 표시되었다. 시험의 메일은 대역이다(가짜 Gmail이 반환하는 광고 알림 메일, 가상의 가나정밀 · 윤가람 · 정하윤). 이 작업 트리의 BFF와 Vite, 개발 DB · 저장소, 이음오피스 office-host를 사용하고, 모델 · deepagents는 호출하지 않는다. ZIP은 시험에서 바이트로 생성한다(`server/test/fixtures/zipMake.mjs` — CP949 이름 · 암호 플래그 · 경로 탈출 · 거짓 크기).
+
+```bash
+cd server && node --test test/zipRead.test.js test/zipFolder.test.js test/zipView.test.js test/openPlan.test.js   # ZIP-U-01~19 (DB · 브라우저 없음)
+cd server && node --test test/mailAttachments.integration.test.js                                                 # MA-Z1 · MA-Z2 (개발 DB · 저장소, 대역 Gmail)
+cd e2e && ~/.claude/tools/lite/reclock.sh run zip -- npx playwright test --project=feature tests/feature/zip-folder.spec.js --workers=1   # F-ZIP-01~07 (자체 스택 8960~ · 5360~, office-host — RT_OFFICE_HOST_DIR)
+cd e2e && RT_ZIP_BEFORE=1 npx playwright test --project=feature tests/feature/zip-folder.spec.js -g F-ZIP-00          # 고치기 전 코드의 작업 트리에서만
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 메일 시트의 ZIP 칩을 누르면 메일 시트 위에 폴더처럼 열린다 — 폴더 먼저(파일 수), 파일(종류 · 크기), 맥의 숨은 항목은 제외하고 수를 알림, 들어가기 · 경로로 나오기, Esc는 파일부터 닫기 · 닫으면 메일 시트로 복귀 | 사용자 12-09 | F-ZIP-01 · ZIP-U-16 | feature · 단위 | ✅ |
+| 휴대폰 390(밝은 · 밤 테마)에서는 화면 전체로 표시, 가로로 넘치지 않음 | 사용자 12-09 | F-ZIP-02 · 03 | feature | ✅ |
+| 안의 CSV는 표, 글은 코드 보기(UTF-8이 아니면 CP949), PDF는 이음오피스 읽기 전용(해당 사용자의 비공개 사본 서명 주소), 그 밖의 형식은 해당 파일만 내려받기(이름 그대로) | 사용자 12-09 | F-ZIP-01 · ZIP-U-18 · 19 | feature · 단위 | ✅ |
+| 채팅에 올린 ZIP 카드 · 메신저 공유에도 같은 보기 사용(안의 그림은 그 자리에서 표시, 토큰 없는 서명 주소) | 사용자 12-09 | F-ZIP-04 · ZIP-U-15 | feature · 단위 | ✅ |
+| 공유 폴더의 ZIP은 파일 미리보기 안에서 폴더처럼 표시 | 사용자 12-09 | F-ZIP-05 | feature | ✅ |
+| 목록은 중앙 디렉터리만 읽음(파일 데이터를 손상시켜도 목록 생성 가능), 파일은 연 것 하나만 풀고 다시 열면 캐시 사용, 20MB를 넘는 항목은 디스크에 두지 않음, 60분 · 1GB 기준으로 정리 | proposal · 위임 | ZIP-U-01 · 09 · 10 · 13 | 단위 | ✅ |
+| CP949 · 맥(표시 없는 UTF-8) · 유니코드 경로 필드의 이름 | proposal | ZIP-U-02 · F-ZIP-01 | 단위 · feature | ✅ |
+| 경로 탈출 · 절대 경로 · 제어 문자는 별도의 「열지 않는 항목」으로 표시, 링크 · 암호 · 지원하지 않는 방식 · 항목 크기 · 비율은 해당 항목만 차단하고 이유 안내, 항목 수 · 풀린 크기의 합 · 손상은 전체 거부, 압축을 풀 때 거짓 크기 · CRC 불일치가 확인되면 중단 | proposal | F-ZIP-06 · ZIP-U-03~08 · 10 | feature · 단위 | ✅ |
+| 볼 수 있는 사람은 원본과 같음: 메일 소유자 · 공유한 대화방 구성원(공유 철회 시 차단), 카드의 방 소유자, 폴더 구성원(제외되면 이미 받은 주소도 차단), 변경한 서명 주소는 403 | proposal | F-ZIP-07 · MA-Z1 · MA-Z2 · ZIP-U-11 · 12 | feature · 통합 · 단위 | ✅ |
+| 메일 시트의 ZIP ⋯ 「내려받기」는 「이 파일을 내려받아요」 표시(기존 F-MA-02 · 08 기대값 변경) | 회귀 | F-MA-02 · 08 | feature | ✅ |
+| 수정 전 코드에서는 「앱 안에서 열지 않는 형식이에요」만 표시 | 재현 | F-ZIP-00 | feature | ✅(기록) |
+| 실제 휴대폰 기기(Android Chrome · iOS Safari)에서 큰 ZIP · 영상 항목 구간 재생 | — | — | — | ✗ |
+| 운영 환경(여러 서버 파드 · emptyDir)에서 캐시 크기와 정리 | design | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택): 단위 ZIP-U-01~19 19/19 · 통합 MA-Z1 · MA-Z2 2/2(`mailAttachments.integration` 16/17 — 나머지 하나인 「정리된 메일: 폴더의 사본 …」은 개발 DB에 남은 같은 이름의 폴더 때문에 origin/main에서도 실패) · Playwright F-ZIP-01~07 7/7 · 수정 전 코드(origin/main af18f11c)의 F-ZIP-00 1/1(「앱 안에서 열지 않는 형식이에요」만 표시) · 관련 기능 `mail-attachments` 15/15(F-MA-02 · 08 기대값 변경) · `file-download` 11/11 · `chat-media-preview` 8/11(F-MP-04 기대값 변경, F-MP-09는 알려진 실패 — 10 · 11은 직렬 실행이라 실행되지 않음) · `folder-open` 3/4(F-FO-02는 수정 전 코드에서도 같은 실패) · `vite build` 통과. 화면 증거: `openspec/specs/zip-folder/e2e/results/zip00-*` ~ `zip07-*`, 출력 `zip-e2e-1209.txt`. 영상: 데모 https://youtu.be/hV50-ZpCY6w · 구현 설명 https://youtu.be/Ypoe-uIddSo. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음에서 feature 8개 · 통합 2개 · 단위 19개 신규 추가).
