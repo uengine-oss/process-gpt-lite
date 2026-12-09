@@ -48,6 +48,10 @@
 - 서버 단위 시험: 변경 사항과 관련된 파일(`zipRead` · `zipFolder` · `zipView` · `openPlan` · `mailAttachments` · `folderView` · `fileSniff` · `i18n-dictionary` · `tiff`) 72/72. 전체 묶음 결과는 아래 「서버 단위 시험 전체」.
 - 공유 폴더 원문 경로의 권한 확인을 한곳(`lib/folders/readThrough.js`)으로 분리했다(같은 코드 — 동작 변화 없음). `file-download`(폴더 미리보기 · 내려받기)와 F-ZIP-05 · 07이 해당 경로를 거친다.
 
+### 서버 단위 시험 전체
+
+`node --test --test-concurrency=1 --test-timeout=180000`(`NODE_PATH` 로 `word-extractor`), 서버 브라우저를 실제로 띄우는 `agentBrowser*` · `browser*` 파일은 뺐다(이번 변경과 닿지 않고, 다른 작업의 녹화 · 시험과 한 기계에서 겹치면 멈춰 섰다 — 첫 전체 실행이 `browser-queue-answers` 에서 한 시간 넘게 멈춤). 3035개 중 통과 2996 · 실패 18 · 취소 1 · 건너뜀 20. 실패는 모두 고치기 전 코드(origin/main af18f11c)에서도 같은 이름으로 실패한다: 불러올 때 실패하는 파일 10개(`backgroundColorStore` · `chatAgentPick` · `eventStream` · `legacyOffice` · `projectFolderRef` · `projectForkMining.integration` · `projectHandoverMining.integration` · `projectMining.integration` · `review` · `scheduleTenant.integration` — browser-download-names 기록과 같음), FFO-L3, PM-I-23, 「근거: 주인은 제목 · 원문을 …」, 「스킬 시험 단계(.skill-evals) …」, 「에이전트 연결: 일시 실패 …」, 「정리된 메일: 폴더의 사본 …」, 그리고 RV-I-11 · PS-U-04 · PP-I-30(세 파일을 고치기 전 코드에서 다시 돌려 같은 실패를 확인). 이번 변경으로 새로 생긴 실패는 없다.
+
 ## 에이전트가 ZIP을 읽는가
 
 변경하지 않았다. 「에이전트에게 맡기기」 · 「이 첨부로 묻기」는 지금도 ZIP 파일을 그대로 전달한다(작업 공간이 이 서버에 있으면 경로, 아니면 30분간 유효한 비공개 서명 주소 — 공개 사본 없음). 에이전트 샌드박스 이미지는 `python:3.13-slim`이므로 `zipfile`로 풀 수 있다. 다만 파이썬 `zipfile`은 UTF-8 표시가 없는 이름을 CP437로 읽어 CP949 한글 이름이 깨진다(`metadata_encoding='cp949'`로 열면 올바르게 읽힌다). 턴의 파일 줄에 올바르게 읽은 목록을 함께 제공하거나 목록 · 항목 읽기를 도구로 제공하는 일은 후속 후보로 남긴다(실제 에이전트로는 확인하지 않음 — 공용 deepagents를 호출하지 않음).
