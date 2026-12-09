@@ -62,3 +62,15 @@
 - 검증 · 2026-12-10 00:53 · 단계 A+B · 고칠 것 1 · 물을 것 1 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
 - 검증 · 2026-12-10 01:15 · 단계 A+B · 고칠 것 0 · 물을 것 1 → 채팅 요청이라 계획 검토 없이 — 구현자가 고치고, 물을 것은 채팅으로 (verify.md)
 - 검증 · 2026-12-10 01:18 · 단계 A+B · 통과 (verify.md)
+
+## 영상
+
+- 구현 설명: https://youtu.be/ir9hOdgQHuY (3:08, 일부 공개) — 요청(사용자 원문 슬라이드) → 변경 전후 흐름(실행마다 새 변형 · 다음 실행은 메인 · 변형은 통째로만 반영 · 낱말 목록 검사) → 구성도(새로 만든 skillMention.js · skillForks.js · pickCommit.js · 스킬 팩 skill-refine-request, 새 테이블은 SQL 080 의 실행 기록 하나) → MCP folder_read(line my-fork) → 판단 순서(두 단계) → 내 fork 의 생애주기 → 새로 정한 사항 · 설계와 달라진 점 표(fork_busy 를 자리 인계보다 먼저 · 메인 병합은 디스크 임대 안에서 · 폴더 안의 결과물은 검토자 자신의 폴더 권한 적용 · 예약 작업은 프롬프트 예약만 · SQL 080 이 없으면 기능 비활성화) → 실제 화면(F-SFL 사진) → 시험 · 실행하지 않은 항목 → 맺음. 대역 없이 그림과 시험 사진만 사용했다.
+- 데모: 제작하지 못했다 — 12-10 02:04~03:55 에 다섯 번 녹화했지만, 다섯 번 모두 공용 개발 DB(supabase-db :54322)가 복구 모드에 들어가 연결이 끊겼다(UTC 17:06 · 17:40 · 18:28 · 18:42 · 18:55). 첫 시도는 초기 견적(812원) → 다듬기 → 「내 fork 에 담았어요」 → 같은 견적이 fork 를 따라 1,000원(folder_read line my-fork · fork 실행 done)으로 바뀌는 단계까지 진행됐다. 2~5번째 시도는 다듬기 요청을 보낸 뒤 서버가 응답하지 못했다. 같은 코드의 Playwright F-SFL-01~07 은 00:40~01:15 에 통과했고, 첫 시도 전 6시간 동안 복구 모드는 없었다. 녹화 당시 이 맥은 부하 평균 100~280(Docker VM CPU 800% 이상), 데이터 디스크 사용률 100%(남은 공간 11.7 GiB)였다. DB 로그에 원인을 나타내는 항목이 없어 원인은 확인하지 못했다 — 제품 결함으로 단정하지 않는다. 데모에 쓰려던 대역은 모델 · deepagents(시험 F-SFL 과 같은 규칙)이고, 판정에 사용하는 실제 모델의 정확도는 SFL-E-01 46/47 이다.
+- 원본 폴더: `pgpt-pro/demo/explain/`(slug `skill-fork`, 업로드 폴더 `pgpt-pro/demo/product/skill-fork-explain-ko/`) · 데모 스크립트 `pgpt-pro/demo/product/skill-fork-demo-ko/`(record.mjs · sections.json · cut.json · upload.json · cleanup.mjs · NOTES.md — 다시 녹화할 때 사용한다)
+- 시험 사진: `openspec/specs/skill-lifecycle/e2e/results/f-sfl-*.png` 13장(설명 영상에 담긴 실제 화면). 이번에는 Playwright 를 다시 실행하지 않았다. 녹화 중 검증 항목은 첫 시도에서 3개가 통과했다(초기 견적 812원 · fork 생성과 메인 유지 · fork 를 따른 견적 1,000원 + folder_read my-fork + 실행 기록 done).
+- 데모 계정 `pro-rt-skill-fork-a|b@uengine.org` 과 회사 `skill-fork-demo` 의 행은 시도마다 삭제했다(남은 행 0).
+
+## 영상 요청
+
+- 영상 · 2026-12-10 03:57 · 못 만듦 · 데모만 못 만듦 — 녹화 5번 모두 공용 개발 DB(supabase-db)가 복구 모드에 들어가 끊김(원인 미확인, 부하 100~280 · 디스크 100%). 구현 설명은 올림(ir9hOdgQHuY). 데모 스크립트는 pgpt-pro/demo/product/skill-fork-demo-ko 에 남김
