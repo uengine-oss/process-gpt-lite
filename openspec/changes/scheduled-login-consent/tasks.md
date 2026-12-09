@@ -37,7 +37,7 @@
 
 ## 5. 시험 · 문서
 
-- [ ] 5.1 단위 SLC-U-01~32(`server/test/scheduleLogins.test.js` 외)
+- [ ] 5.1 단위 SLC-U-01~33(`server/test/scheduleLogins.test.js` 외)
 - [ ] 5.2 통합 SLC-I-01 · 02: 개발 DB · 실제 Chromium · 대역 「노트 서비스」(로그인 필요)에서 예약 → 동의 → 예약 실행이 보관함 로그인으로 들어가고, 삭제는 승인을 기다린다
 - [ ] 5.3 Playwright F-SLC-01~06(가나정밀 윤가람 · 대역 노트 서비스, 390 · 1280 · 밤 · 영어 화면), 이웃 시험(agent-browser · browser-intent · vault-wall · guardrails · 예약/루틴 · agenda)
 - [ ] 5.4 `.env.example` · `install/README.md` 표 · `install/docker-compose.yml`
