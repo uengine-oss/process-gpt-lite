@@ -4627,7 +4627,8 @@
   "이 앱이 풀지 못하는 압축 방식이에요": "It is packed in a way this app can't unpack",
   "너무 커서 열지 않아요": "Too large to open",
   "풀면 지나치게 커지는 파일이라 열지 않아요": "It grows too much when unpacked, so it is not opened",
-  "깨진 파일이라 열 수 없어요": "It is damaged and can't be opened"
+  "깨진 파일이라 열 수 없어요": "It is damaged and can't be opened",
+  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you."
  },
  "patterns": [
   [

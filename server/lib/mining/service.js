@@ -41,12 +41,18 @@ import { applyStepRules, clearMined, completeSplits, oppositesOf, flowOf, forSav
 import { branchCases, deriveSplit, materialsBefore, writeOpposite } from './branch.js'
 import { josa } from '../improve/focus.js'
 import { isProjectCase } from '../projectMining.js'
+import { ontologyEnabled } from '../ontology/store.js'
 
 const T = () => config.tenantId
 // unset: the local miner; set but empty (an install without the mining profile): no scans, no new
 // recommendations (registered processes still take matching mail)
 const MINER = (process.env.PRO_MINER_URL ?? 'http://127.0.0.1:8014').replace(/\/$/, '')
 export const minerEnabled = () => !!MINER
+// (2026-12-09 change mining-admin-project-cases · D-1209-03 — 사용자 「Lite 는 기본이 온톨로지칼 디비가 필수다. 물론, 이를 설정하지 않는 경우는
+// 어쩔 수 없이 Off」): the miner's recommendations are material of the company process map (its 「＋ 새 프로세스」) and its notices open the
+// map. An install without the map (no Ontological — PRO_ONTOLOGY_BOLT_URL unset) has nowhere to act on them, so the periodic search and
+// its notices are off there; flows registered before keep taking their mail (routeMail)
+export const scanOn = () => minerEnabled() && ontologyEnabled()
 const err = (status, message) => Object.assign(new Error(message), { status })
 
 // (errors from here carry .miner: the scan route tells the admin the search itself failed)
@@ -267,7 +273,7 @@ export async function scanNow() {
 }
 
 async function doScan() {
-  if (!MINER) return []
+  if (!scanOn()) return []
   await ensureCategories()
   const categories = Object.fromEntries((await q(
     'select case_id, category from pro_mining_cases where tenant_id=$1 and category is not null', [T()])).map((r) => [r.case_id, r.category]))

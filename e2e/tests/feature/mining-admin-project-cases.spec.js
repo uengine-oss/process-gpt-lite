@@ -12,7 +12,8 @@
 //            「프로젝트 주인만 볼 수 있어요」, 메일 흐름의 근거에 남의 메일의 고객 · 제목이 없다(지도 근거의 규칙 그대로)
 //   F-MAP-05 「마이닝」은 따로 없다: 지도 머리 · 프로세스 목록 머리 어디에도 「프로세스 마이닝」 문이 없다(관리자 · 구성원, PC · 휴대폰). 옛 주소 /mining ·
 //            /mining/project/<키> · /mining/<추천>은 지도의 알맞은 자리로 가고(위 탭 「프로세스」 켜짐), 관리자의 /mining/<추천>은 「새 프로세스」 패널에
-//            그 추천을 재료로 고른 채 열린다(구성원은 지도만)
+//            그 추천을 재료로 고른 채 열린다(구성원은 지도만). 지도가 없는 설치에서는 「프로세스」 탭이 목록이고 「회사 프로세스 지도를 연결하면
+//            반복 업무를 찾아 드려요」 한 줄만 있다(알림 아님 — 주기 찾기 · 추천 알림은 꺼짐)
 // 자기 스택(lib/localStack.js: 회사 mapa-ui 의 BFF + Vite — 9261~ · 5661~ 의 빈 곳, 회사 그래프는 메모리 대역 graph: true)을 띄우고 지운다. 모델은 이 파일이
 // 빈 포트에 띄우는 대역(일 이름은 글 그대로, 프로세스 이름은 정해 둔 것), 마이닝 서비스는 없음 — 메일 추천 · 사례는 DB 에 심는다(메일 업무의 건은
 // lib/mining/recorder.js 의 모양 mail:<…>). 프로젝트 건의 기록은 서버가 쓰는 그대로(lib/projectMining.js rowOf), 지도는 관리자의 「다시 셈하기」
@@ -407,4 +408,18 @@ test('F-MAP-05 「마이닝」은 따로 없다: 어디에도 「프로세스 �
   await expect(h.getByTestId('onto-create-panel')).toHaveCount(0)
   expect(h.errors).toEqual([])
   await h.context().close()
+  // an install without the map (no Ontological — 「설정하지 않는 경우는 어쩔 수 없이 Off」): the 「프로세스」 tab is the list, with one line
+  // that mining needs the map — a line, not a notice
+  const o = await open(browser, GARAM, DESK)
+  // (as the server says it there: /api/me ontology false · /api/ontology/status enabled false)
+  await o.route('**/api/me', async (r) => { const res = await r.fetch(); r.fulfill({ response: res, json: { ...(await res.json()), ontology: false } }) })
+  await o.route('**/api/ontology/status', (r) => r.fulfill({ json: { enabled: false, admin: true } }))
+  await o.goto('/mining')
+  await expect(o).toHaveURL(/\/routines/, { timeout: 60_000 })
+  await expect(o.getByTestId('routine-map-off')).toHaveText('회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.')
+  await expect(o.getByTestId('routine-map-link')).toHaveCount(0)
+  await expect(o.getByTestId('routine-mining-link')).toHaveCount(0)
+  await shot(o, 'f-map-05-map-off-1280')
+  expect(o.errors).toEqual([])
+  await o.context().close()
 })

@@ -4501,7 +4501,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run cij -- npx playwright test --proje
 근거: change 보드 승인 요청 A-1207-08 — 2026-12-09 PO 「승인」(B. 마이닝 화면에도 프로젝트 건을 원천별로). 첫 검수 피드백 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다」(D-1209-02 — 구성원 누구나 보고 정하는 것만 관리자), 둘째 검수 피드백 「보니까... 마이닝은 기존 프로세스 지도 내에 있는 기능에 중복인거 같다 … 거기에 흡수되어야지 별도 메뉴로 존재할 필요가 뭐가 있는지??」(D-1209-03)로 따로 된 「마이닝」 화면을 지도에 흡수했다. 겹침 표와 없앤 것 · 옮긴 것은 변경의 design.md 「결정 9」.
 
 ```bash
-cd server && node --test test/mapSources.test.js                                                                      # MAP-U-01~09 (모델 · DB · 그래프 없음)
+cd server && node --test test/mapSources.test.js                                                                      # MAP-U-01~10 (모델 · DB · 그래프 없음)
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSources.integration.test.js    # MAP-I-01~04 (로컬 DB · 그래프 대역 · 실제 지도 셈 · 실제 경로)
 cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~05 (자기 스택 9261~ · 5661~)
 ```
@@ -4518,6 +4518,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --proj
 | 「프로세스 마이닝」 문이 어디에도 없음(지도 머리 · 프로세스 목록 머리, 관리자 · 구성원, PC · 휴대폰) | D-1209-03 | F-MAP-05 · F-MN-01b | feature | ✅ |
 | 옛 주소: /mining → 지도, /mining/project/<키> → 지도의 그 프로세스, /mining/<추천> → 관리자는 「새 프로세스」 패널에 그 추천을 재료로(구성원은 지도), 위 탭 「프로세스」 켜짐 · 새 추천 알림도 /process-map?suggestion=<id> | D-1209-03 | F-MAP-05 · MAP-U-08 · F-MN-01b | feature · 단위 | ✅ |
 | 「마이닝」 화면만 부르던 경로 없음(404), 지도가 쓰는 추천 목록은 관리자만 | D-1209-03 | MAP-I-04 · F-MN-01 | 통합 · feature | ✅ |
+| 지도(Ontological)가 없는 설치: 주기 찾기 · 추천 알림 끔(마이닝 서비스에 묻지 않음), 「프로세스」 탭 목록에 「회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요」 한 줄(알림 아님) — Lite 는 지도가 기본 필수 | 사용자 12-09 | MAP-U-10 · F-MAP-05 | 단위 · feature | ✅ |
 | 숫자는 「바로잡기」의 단계 읽기 · 건 고르기를 함께 쓰고 문턱은 설정(`rules.refine.minInside`), 회사마다 마지막 셈 동안 잠깐 둠 — 같은 셈이면 한 번 읽음(동시에 와도), 셈이 바뀌거나 10분이 지나면 다시, 실패는 두지 않음 · 못 읽으면 필터만 감춤 | verify.md · design 「여러 사용자 · 여러 대」 | MAP-U-02 · 03 · 07 · 09 | 단위 | ✅ |
 | 운영 규모(기록이 많은 회사)에서 숫자를 읽는 시간 | design 「위험」 | — | — | ✗ |
 | 마이닝 엔진(process-miner)과 지도 셈을 하나로 합치기 | design 「남은 질문」 | — | — | ✗(범위 밖) |

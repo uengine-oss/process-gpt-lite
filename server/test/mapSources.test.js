@@ -14,6 +14,8 @@
 //   MAP-U-07 읽는 길: 지도의 프로세스(그래프)와 지도 셈의 사건을 모델에 묻지 않고(ask: false) 읽고, 숫자만 내보낸다(건 id · 단계 · 사람 없음) ·
 //            회사 그래프가 없으면 빈 숫자
 //   MAP-U-08 옛 「마이닝」 알림 · 링크는 지도로: 새 추천의 알림 주소는 /process-map?suggestion=<id>
+//   MAP-U-10 지도가 없는 설치(Ontological 없음 — 사용자 「설정하지 않는 경우는 어쩔 수 없이 Off」): 주기 찾기를 시작하지 않고, 찾기를 불러도 마이닝
+//            서비스에 묻지 않으며 추천 · 알림을 만들지 않는다
 //   MAP-U-09 읽는 양: 회사마다 마지막 셈을 열쇠로 잠깐 둔다 — 같은 셈이면 사건을 다시 읽지 않고(동시에 와도 한 번), 셈이 바뀌거나 시간이 지나면
 //            다시 읽는다, 실패는 두지 않는다
 // Run: cd server && node --test test/mapSources.test.js
@@ -197,4 +199,26 @@ test('MAP-U-09 읽는 양: 회사마다 마지막 셈을 열쇠로 잠깐 둔다
   await processSources(deps)
   assert.equal(loads, 5, '실패는 두지 않는다 — 다음에 다시 읽는다')
   assert.equal(store.size, 1, '회사마다 하나')
+})
+
+test('MAP-U-10 지도가 없는 설치: 주기 찾기를 시작하지 않고, 찾기를 불러도 마이닝 서비스에 묻지 않는다(추천 · 알림 없음)', async () => {
+  const was = process.env.PRO_ONTOLOGY_BOLT_URL
+  const realFetch = globalThis.fetch
+  let asked = 0
+  globalThis.fetch = async (...a) => { asked++; return realFetch(...a) }
+  try {
+    const M = await import('../lib/mining/service.js')
+    const R = await import('../routes/mining.js')
+    process.env.PRO_ONTOLOGY_BOLT_URL = ''
+    assert.equal(M.minerEnabled(), true, '마이닝 서비스는 설정돼 있다')
+    assert.equal(M.scanOn(), false, '지도가 없으면 꺼짐')
+    assert.deepEqual(await M.scan(), [], '찾기를 불러도 아무것도 만들지 않는다')
+    assert.equal(asked, 0, '마이닝 서비스에 묻지 않는다')
+    assert.equal(R.startMiningScan(), false, '주기 찾기를 시작하지 않는다')
+    process.env.PRO_ONTOLOGY_BOLT_URL = 'bolt://127.0.0.1:9'
+    assert.equal(M.scanOn(), true, '지도가 있으면 켜짐')
+  } finally {
+    globalThis.fetch = realFetch
+    if (was === undefined) delete process.env.PRO_ONTOLOGY_BOLT_URL; else process.env.PRO_ONTOLOGY_BOLT_URL = was
+  }
 })

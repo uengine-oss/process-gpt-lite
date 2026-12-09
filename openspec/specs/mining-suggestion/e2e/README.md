@@ -25,7 +25,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/proje
 ## 「마이닝」을 회사 프로세스 지도에 흡수 · 원천 필터(2026-12-09 change `mining-admin-project-cases`, 승인 요청 A-1207-08 · PO 검수 피드백 두 번 — D-1209-03)
 
 ```bash
-cd server && node --test test/mapSources.test.js                                                                    # MAP-U-01~09(모델 · DB · 그래프 없음)
+cd server && node --test test/mapSources.test.js                                                                    # MAP-U-01~10(모델 · DB · 그래프 없음)
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSources.integration.test.js  # MAP-I-01~04(로컬 DB · 그래프 대역 · 실제 지도 셈 · 실제 경로)
 cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~05
 ```
@@ -40,6 +40,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --proj
 | 구성원은 같은 필터를 보고, 정하는 것과 남의 근거는 없다 | F-MAP-03(results/f-map-03-map-390-dark.png) · F-MAP-04(results/f-map-04-member-run-1280.png · f-map-04-member-project-1280.png · f-map-04-member-mail-1280.png · f-map-04-member-390-dark.png) · MAP-I-02 |
 | 「프로세스 마이닝」 문이 어디에도 없다 | F-MAP-05(results/f-map-05-no-entry-1280.png · f-map-05-no-entry-390.png) · F-MN-01b |
 | 옛 주소는 지도의 알맞은 자리로 간다 | F-MAP-05(results/f-map-05-old-link-1280.png) · MAP-U-08 · F-MN-01b |
+| 지도가 없는 설치에서는 반복 업무 찾기가 꺼져 있다 | MAP-U-10 · F-MAP-05(results/f-map-05-map-off-1280.png) |
 | 따로 된 화면만 부르던 경로는 없다 | MAP-I-04 · F-MN-01 |
 
 첫 판 · 둘째 판(따로 된 「마이닝」 화면)의 사진과 결과(`f-map-01-list-1280.png` 등)는 이 판에서 지웠다 — git 기록에 남아 있다.

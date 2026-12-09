@@ -52,8 +52,15 @@ export function miningRoutes(auth) {
   return r
 }
 
-// the miner looks again now and then: a pattern appears once enough cases have piled up
+// the miner looks again now and then: a pattern appears once enough cases have piled up. Not on an install without the company process
+// map (no Ontological — M.scanOn): its recommendations and notices would have nowhere to go (D-1209-03); registered flows still take mail.
+// → whether it started
 export function startMiningScan() {
+  if (!M.scanOn()) {
+    console.log(`[mining] periodic search off — ${M.minerEnabled() ? 'no company process map (PRO_ONTOLOGY_BOLT_URL unset)' : 'no process-miner (PRO_MINER_URL empty)'}`)
+    return false
+  }
   setInterval(() => eachTenant(() => M.scan()).catch((e) => console.warn('[mining] scan', e.message)), 60_000)
   setTimeout(() => eachTenant(() => M.scan()).catch((e) => console.warn('[mining] scan', e.message)), 8000)
+  return true
 }
