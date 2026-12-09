@@ -76,7 +76,7 @@
 - Playwright(자체 스택): `agent-browser` 20/20 · `browser-intent` 13/13 · `browser-download-names` 5/5 · `browser-restart` 4/4 · `safe-html` 7/7. 개발 스택(:5180 · :8787)을 쓰는 `browser-dock` · `browser-stall` · `browser-vault-wall` · `browser-where`는 이 작업 트리의 BFF · Vite를 별도로 띄워 실행(9251 · 5651, `PGPT_URL` · `API_URL` · `PGPT_TENANT`): 3/3 · 4/4 · 4/4 · 5/5.
 - `browser-queue-answers` 1/8 — F-BQ-02가 「task-queue 카드가 안 보임」으로 실패했고, 뒤의 6개는 직렬 실행이라 실행되지 않았다. 수정 전 코드(origin/main 5804c1ee 사본)에서도 같은 지점에서 같은 출력으로 실패한다.
 - 이 회귀 시험들은 실제 모델 측정 후 `keep_evidence` 내부를 수정하기 전에 실행했다(같은 항목 교체 · 한 페이지당 세 번 · 8px · 보이는 글 한 번 더 읽기) — 해당 변경은 `keep_evidence`를 호출하지 않는 시험에 영향을 주지 않는다. F-WAE-01~06은 교체 · 세 번 · 8px 변경 후에, 데모 녹화는 마지막 변경(보이는 글 한 번 더 읽기)까지 반영한 뒤 다시 실행했다.
-- 서버 단위 시험 전체(`node --test --test-concurrency=1 test/*.test.js`): 재실행 중 — 결과는 이 줄에 덧붙인다.
+- 서버 단위 시험 전체(`node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/*.test.js`, `NODE_PATH`로 `word-extractor`): 3360개 중 통과 3234 · 실패 44 · 취소 6 · 건너뜀 76. 불러올 때 실패하는 파일 10개와 FFO-L3 · PM-I-23 · 「근거: 주인은 …」 · 「스킬 시험 단계 …」 · 「에이전트 연결 …」 · 「정리된 메일 …」은 앞선 기록(browser-download-names)에 적힌 기존 실패와 같다. `agentBrowser.integration`의 AB-I 25개 · `browser-queue-answers` BQ-R-14i~16i · `planSites` PS-U-04 · `agenda-review.integration` RV-I-11 · `projectPlan.integration` PP-I-30은 고치기 전 코드(origin/main 5804c1ee 사본)에서 같은 파일을 실행해도 같은 이름으로 실패한다 — 개발 DB에 회사 가드레일 「내 계정(로그인한 브라우저)으로 하는 작업」이 「묻기」로 남아 있어, 에이전트가 시작한 작업이 시작 전에 확인을 요청하는 카드에서 멈춘다(AB-I-01 · PS-U-04의 출력). PMS-I-07 · PP-I-01 · PP-I-08은 전체 실행에서만 180초 시간 초과가 발생했고, 따로 실행하면 통과한다(`projectMilestones` · `projectPlan` 47/48, 남은 하나는 위의 PP-I-30). 이 변경으로 새로 생긴 실패는 없다.
 
 ## 실제 사용한 것 · 대역
 
@@ -95,9 +95,17 @@
 - 스펙 증거: `openspec/specs/web-answer-evidence/e2e/results/web-evidence-demo-ko-frame-01~07.webp`(01 수정 전 취소선 · 02 카드 · 03 「출처에 없음」과 참고 자료 · 04 사진 크게 보기 · 05 두 제품 비교 · 06 휴대폰 밤 테마 · 07 실제 모델 결과)
 - 데모 버전(rec/run.json): Lite 수정 후 8a02a349(+ 작업 중 변경) · 수정 전 5804c1ee · 포트 9201/5611 · 9221/5631 · 대역 9206 · 9207 · 9227 · 사이트 9208 · 수정 전 답의 `<del>` 1 · 근거 0 / 수정 후 점심 근거 4 · 비교 3 · 휴대폰 화면 넘침 없음 · 페이지 오류 0 · 계정 `pro-rt-web-evidence-a@uengine.org`의 행과 auth 삭제(남은 항목 0)
 - 원본 폴더: `pgpt-pro/demo/product/web-evidence-demo-ko/` · `pgpt-pro/demo/product/web-evidence-explain-ko/` · `pgpt-pro/demo/explain/`(slug `web-evidence-ko`)
+- 제작 파일 삭제 · 2026-12-09 21:04 · 지운 곳 6곳 · 약 550MB — 두 편 모두 올리고 oEmbed 200을 확인한 뒤(「## 영상」 커밋 4613a197 push 뒤) 삭제했다(드라이브로 옮기지 않음): `pgpt-pro/demo/product/web-evidence-demo-ko/` · `pgpt-pro/demo/product/web-evidence-explain-ko/` · `pgpt-pro/demo/explain/`의 `diagrams/web-evidence-ko-*.html` · `extra/web-evidence-ko-*.png` · `narration/web-evidence-ko/` · `preview/web-evidence-ko/` · `out/00-web-evidence-ko.*` · `out/segments/web-evidence-ko/` · `scripts/web-evidence-ko.json`(총 138MB), 녹화용 고정 빌드 · 자르기 시험 사본(scratchpad 26MB), 임시 브라우저 프로필(36MB), 고치기 전 코드의 작업 트리(352MB, `git worktree remove`). git이 추적하는 시험 사진 · 장면 · 기록은 남겼다.
 
 ## 사람이 확인할 사항
 
 - 운영 환경의 실제 deepagents가 `evidence_note`에 따라 짧은 요약을 쓰는지, 실제 지도 사이트(카카오맵 등 — 지도가 그림인 곳)에서 카드가 어떻게 보이는지.
 - 늘어난 조사 시간 · 모델 호출이 허용할 만한지(위 「시간 · 비용」) — 그렇지 않으면 운영 환경에서 `PRO_BROWSER_EVIDENCE=0`.
 - 사용자 PC 브라우저(데스크톱 앱)에서 실행되는 작업의 그림(현재는 없음 — 데스크톱 연산 추가 필요).
+- 개발 DB 에 회사 가드레일 「내 계정(로그인한 브라우저)으로 하는 작업」이 「묻기」로 남아 있다(어느 시험이 남겼는지는 모름). 그 때문에 `agentBrowser.integration` · `planSites` 등 기존 시험이 origin/main 에서도 실패한다. 이 변경과는 무관하지만 정리가 필요하다.
+
+## 승인
+
+- 2026-12-09T20:35:33+09:00 · proposal · PO · 검토자
+- 2026-12-09T20:35:33+09:00 · spec · 비즈니스 · 검토자
+- 2026-12-09T20:35:33+09:00 · design · 아키텍트 · 검토자
