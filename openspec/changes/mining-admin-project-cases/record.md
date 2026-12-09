@@ -38,5 +38,7 @@
 - 데모 장면 사진: `openspec/specs/mining-suggestion/e2e/results/mining-admin-demo-ko-frame-01~05.webp`(통합 목록 · 「프로젝트」 끔 · 「프로젝트」만 · 프로젝트 흐름 · 「프로세스」 탭).
 - 녹화 중 발견한 것: 녹화 첫 몇 초가 영상에 덜 담겨 영상 시각이 마크보다 약 2초 앞섰다 — `rec/marks.json`의 `garam:open`을 2.0으로 맞춰 편집했다(제품 결함 아님). 시험 · 데모 계정의 데모 로그인 코드로 생성된 `users` 행은 이 회사가 아니라 로그인 기본 회사에 생겨 `tenant_id`로 지우면 남는다 — 이번 시험 · 데모가 남긴 네 계정을 지웠고, `mining-admin-project-cases.spec.js`의 정리 과정은 계정 id로 지우도록 고쳤다.
 - 첫 데모 업로드는 YouTube Studio가 「링크 생성 중」에서 30초 넘게 멈춰 실패했다(업로드 35%). Studio 목록에 남은 초안이 없음을 확인하고 다시 올렸다.
+- 제작 파일 삭제 · 2026-12-09 16:01 · 지운 곳 10곳 · 약 108MB
+  - 지운 곳: `pgpt-pro/demo/product/mining-admin-demo-ko/`(녹화 · 편집 · 나레이션 · 최종본, 71MB) · `product/mining-admin-explain-ko/`(6.7MB) · `demo/explain/` 의 `narration/mining-admin-ko/`(14MB) · `preview/mining-admin-ko/` · `diagrams/mining-admin-ko-*.html` 7 · `extra/mining-admin-ko-*.png` 13 · `out/00-mining-admin-ko.*` 4 · `scripts/mining-admin-ko.json` · `chapters/capture/yt/product-mining-admin-*.png` 6(업로드 단계 사진) · scratchpad 의 고치기 전 코드 작업 트리 `mapa-main`(git worktree remove) · 확인용 프레임. 녹화용 빌드 `mapa-rec-dist`는 녹화 스크립트가 지웠다. git이 추적하는 시험 사진 · 결과 · 장면 사진은 남겼다.
 
 ## 검수 요청
