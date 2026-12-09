@@ -3773,6 +3773,10 @@
   "폴더를 올리지 못했어요": "Couldn't upload the folder",
   "회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요": "I confirm that my colleagues' agents will use this skill",
   "실행 설정이 회사 사람들의 PC에 적용된다는 점을 이해하고 등록해요": "I understand its run settings will apply on my colleagues' PCs",
+  "다른 사람에게 넘겼어요 — 이 폴더에 새로 올린": "Handed over — now asking",
+  "님에게 물었어요": ", who uploaded new skills to this folder",
+  "물어보던 SKILL.md 가 폴더에서 빠졌어요": "The SKILL.md it asked about was removed from the folder",
+  "이 폴더를 열 수 없어요 — 휴지통에 있거나 권한이 없어요.": "Can't open this folder — it's in the trash or you no longer have access.",
   "이 스킬 파일은 지금 서버의 임시 공간에 있어요. 등록하지 않으면 한 시간이 지난 뒤 지워져요.": "This skill's files are in a temporary place on the server for now. If you don't register it, they are deleted after an hour.",
   "미리 보여 드린 뒤 폴더가 바뀌었어요(파일이 추가·삭제·수정되었거나 다른 파일로 바뀌었어요). 아무것도 올리지 않았어요. 채팅에서 다시 제안해 달라고 요청해 주세요.": "The folder changed after it was shown (files were added, removed or edited, or replaced by other files). Nothing was uploaded. Ask again in the chat for a new proposal.",
   "「올리기」에 동의한 뒤 폴더가 바뀌어서 아무것도 올리지 않았어요. 다시 올려 주세요.": "The folder changed after you agreed to upload it, so nothing was uploaded. Please upload it again.",
@@ -4595,6 +4599,87 @@
   "참고 자료": "References",
   "출처에 없음": "Not on its page",
   "이 값은 출처 페이지의 글에서 찾지 못했어요": "This value isn't in the text of the page it came from",
+  "스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?": "This folder holds skills. Register them?",
+  "이 폴더의 스킬을 등록할까요?": "Register this folder's skills?",
+  "이 폴더에는 SKILL.md 가 없어요 — SKILL.md 가 있어야 스킬이 돼요. 채팅에서 「○○ 스킬 만들어줘」라고 하면 만들 수 있어요.": "This folder has no SKILL.md — a skill needs one. You can make one in the chat by saying \"make a ○○ skill\".",
+  "고른 폴더만 스킬이 돼요 · 처음에는 나만 쓰는 「내 스킬」로 등록되고, 원래 폴더는 그대로예요": "Only the folders you pick become skills · they start as \"My skills\", used only by you, and the folder itself stays as it is",
+  "새 내용을 변형으로 만들었어요": "Made the new content a variation",
+  "등록 · 회사에 공유함": "Registered · shared with the company",
+  "등록 · 회사에 공유": "Registered · shared with the company",
+  "등록함": "Registered",
+  "변형으로 만듦": "Made a variation",
+  "폴더 맨 위": "top of the folder",
+  "자동으로 실행하는 설정(front matter) —": "Settings that run by themselves (front matter) —",
+  "· 이 스킬을 쓰는 에이전트가 실행할 수 있어요": "· agents using this skill can run them",
+  "SKILL.md 맨 위에 front matter(--- 로 둘러싼 name · description)가 없어요": "The SKILL.md has no front matter (name · description between --- lines) at its top",
+  "front matter 에 description 이 없어요 — 에이전트가 언제 쓸지 알 수 없어요": "The front matter has no description — an agent would not know when to use it",
+  "스킬 이름으로 쓸 수 없는 이름이에요 — 다른 이름을 적어 주세요": "That can't be a skill's name — enter another name",
+  "스킬로 등록하기에는 파일이 너무 많거나 커요(300개 · 8 MB 까지)": "Too many files or too big for a skill (300 files · 8 MB at most)",
+  "같은 이름의 스킬이 이미 있어요 — 덮어쓰지 않아요": "A skill with the same name already exists — it is not written over",
+  "새 내용으로 바꾸기(변형 → 반영)": "Replace with the new content (variation → merge)",
+  "변형에서 보고 반영하기 →": "Review and merge it in the variation →",
+  "회사에 공유": "Share with the company",
+  "체크하면 회사의 모든 에이전트가 이 스킬을 써요 · 변경 사항은 작성자와 담당자만 반영해요": "When checked, every agent of the company uses this skill · only the author and the agents' owners merge changes",
+  "이 폴더는 묻지 않기": "Don't ask for this folder",
+  "모두 등록했어요": "All registered",
+  "스킬로 등록하려면 이 폴더의 편집 권한이 필요해요": "Registering skills needs the edit role in this folder",
+  "다른 스킬을 부르는지 확인하고 있어요…": "Checking whether it calls other skills…",
+  "다른 스킬을 부르는지 확인하지 못했어요 — 등록은 할 수 있어요": "Couldn't check whether it calls other skills — you can still register it",
+  "다른 스킬을 부르지 않아요": "It calls no other skill",
+  "부르는 스킬": "Calls",
+  "같은 폴더에 있어요 — 함께 등록해요": "In the same folder — registered together",
+  "이미 있어요 · 내 스킬": "Already there · my skill",
+  "이미 있어요 · 회사 스킬": "Already there · company skill",
+  "」 스킬이 필요해요": "\" skill is needed",
+  "내 PC 에서 가져오기": "Bring it from my PC",
+  "폴더 · ZIP 올리기": "Upload a folder · ZIP",
+  "채팅으로 만들기": "Make it in the chat",
+  "스킬이 포함된 폴더였어요": "This folder held skills",
+  "스킬로 등록했어요": "Registered as skills",
+  "이 폴더는 등록할지 다시 묻지 않아요 — 폴더의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "This folder won't be asked about again — register any time from the folder's ⋯ › \"Register as skill\"",
+  "나중에 — 폴더의 ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "Later — register any time from the folder's ⋯ › \"Register as skill\"",
+  "폴더 열기 →": "Open the folder →",
+  "스킬 추가": "Add a skill",
+  "SKILL.md 가 있는 스킬 폴더(여러 스킬이 있는 .claude/skills 도)": "A skill folder with a SKILL.md (a .claude/skills with several skills too)",
+  "ZIP 고르기": "Pick a ZIP",
+  "스킬 폴더를 묶은 ZIP — 이 화면에서 풀어 확인해요": "A ZIP of a skill folder — opened and checked on this screen",
+  "\"○○ 스킬 만들어줘\"라고 하면 초안을 만들어 드려요": "Say \"make a ○○ skill\" and a draft is made",
+  "ZIP 을 여는 중…": "Opening the ZIP…",
+  "내 스킬 · 비공개": "My skill · private",
+  "아직 스킬이 없어요 — 「＋ 스킬 추가」로 스킬 폴더나 ZIP 을 올려 보세요.": "No skills yet — upload a skill folder or a ZIP with \"＋ Add a skill\".",
+  "스킬로 등록": "Register as skill",
+  "SKILL.md 가 있어야 스킬이 돼요": "A skill needs a SKILL.md",
+  "— 이 폴더에는 SKILL.md 가 없어요. 스킬 폴더의 맨 위(또는 하위 폴더마다)에 front matter(name · description)가 있는 SKILL.md 를 두세요.": "— this folder has no SKILL.md. Put a SKILL.md with front matter (name · description) at the top of the skill folder (or in each sub-folder).",
+  "이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬 폴더만 만들고, 일반 폴더는 따로 만들지 않아요": "This folder is a skill itself — \"Register as skill\" makes the skill folder only, no plain folder beside it",
+  "체크하지 않으면 「내 스킬」(나와 내 에이전트만)로 등록해요. 체크하면 회사 모든 사람의 에이전트가 써요 — 변경 사항은 작성자와 담당자만 반영해요.": "Unchecked, it is registered as \"My skill\" (you and your agents only). Checked, everyone's agents in the company use it — only the author and owners merge changes.",
+  "스킬을 등록하는 중…": "Registering the skills…",
+  "고른 스킬만 올라가요 — 내 PC의 폴더는 그대로예요": "Only the picked skills go up — the folder on your PC stays as it is",
+  "ZIP 밖을 가리키는 경로(.. · 절대 경로) — 풀지 않아요": "Paths that point outside the ZIP (.. · absolute) — not unpacked",
+  "풀면 지나치게 커지는 파일 — 풀지 않아요": "Files that would unpack far too big — not unpacked",
+  "이 폴더의 SKILL.md 를 찾아 스킬로 등록해요": "Finds this folder's SKILL.md files and registers them as skills",
+  "나중에 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "Later — register any time from ⋯ › \"Register as skill\"",
+  "이 폴더는 등록할지 다시 묻지 않아요 — ⋯ › 「스킬로 등록」으로 언제든 등록할 수 있어요": "This folder won't be asked about again — register any time from ⋯ › \"Register as skill\"",
+  "원천": "Source",
+  "켠 원천에는 아직 반복되는 흐름이 없어요. 위에서 다른 원천도 켜 보세요.": "No recurring flows in the sources that are on yet. Turn on another source above.",
+  "프로젝트 건은 「프로세스」 탭의 회사 프로세스 지도가 찾은 흐름이에요. 프로젝트에서 맡기고(위임) · 가져가 하고(포크) · 병합한 일과 폴더 맡기기가 여러 프로젝트에서 되풀이되면 지도가 한 흐름으로 묶어요. 프로젝트 하나(또는 폴더 맡기기 하나)가 사례 하나이고, 채택은 「프로세스」 탭에서 해요.": "Project cases are flows the company process map on the Processes tab found. When work handed over (delegated), taken on (forked) and merged in projects, or folder handovers, repeat across several projects, the map groups them into one flow. One project (or one folder handover) is one case, and you adopt the flow on the Processes tab.",
+  "프로젝트에서 찾은 반복 흐름": "Recurring flow found in projects",
+  "개 단계 기록": "step records",
+  "단계마다 맡은 역할, 그 일을 한 사람, 몇 건에서 나왔는지": "Each step's role, who did it, and in how many cases it appeared",
+  "프로젝트 하나(또는 폴더 맡기기 하나)가 한 사례예요": "One project (or one folder handover) is one case",
+  "채택과 단계(관찰 · 제안 · 자동)는 「프로세스」 탭에서 정해요. 프로젝트 이름과 맡긴 말은 지도에 남지 않아 여기에도 보이지 않아요.": "Adoption and the stage (Watch · Proposal · Auto) are set on the Processes tab. Project names and the words of a request are not kept on the map, so they do not show here either.",
+  "프로세스 탭에서 보기": "Open on the Processes tab",
+  "프로세스 마이닝 ›": "Process mining ›",
+  "프로세스 마이닝 →": "Process mining →",
+  "사람과 에이전트가 주고받은 인계 기록에서 반복되는 흐름을 저절로 찾아 정식 프로세스로 추천해요.": "Recurring flows are found on their own in the handovers between people and agents, and suggested as formal processes.",
+  "다른 사람의 메일 건": "Another person's mail case",
+  "고객 · 제목은 그 메일함 주인과 관리자에게만 보여요": "The customer and subject are shown only to the mailbox's owner and admins",
+  "이 흐름을 정식 프로세스로 등록할지는 관리자가 정해요.": "An admin decides whether to register this flow as a formal process.",
+  "마이닝은 저절로 돌아요. 누구나 찾은 흐름과 근거를 볼 수 있고, 정식 등록 · 보류 · 확인 필요는 관리자가 정해요.": "Mining runs on its own. Everyone can see the flows it found and their evidence; admins decide on registering, holding and the cases to check.",
+  "원천 필터": "Source filter",
+  "메일에서 나온 흐름을 빼고 봐요": "Hide the flows that came from mail",
+  "메일에서 나온 흐름도 봐요": "Also show the flows that came from mail",
+  "프로젝트에서 나온 흐름을 빼고 봐요": "Hide the flows that came from projects",
+  "프로젝트에서 나온 흐름도 봐요": "Also show the flows that came from projects",
   "압축 파일 안을 살펴보는 중…": "Looking inside the archive…",
   "암호가 걸린 압축 파일이에요. 암호가 걸린 파일은 앱에서 열 수 없어요 — 내려받아 암호를 넣고 풀어 주세요.": "This archive is password-protected. Protected files can't be opened in the app — download it and unpack it with the password.",
   "비어 있는 압축 파일이에요.": "The archive is empty.",
@@ -4609,7 +4694,21 @@
   "이 앱이 풀지 못하는 압축 방식이에요": "It is packed in a way this app can't unpack",
   "너무 커서 열지 않아요": "Too large to open",
   "풀면 지나치게 커지는 파일이라 열지 않아요": "It grows too much when unpacked, so it is not opened",
-  "깨진 파일이라 열 수 없어요": "It is damaged and can't be opened"
+  "깨진 파일이라 열 수 없어요": "It is damaged and can't be opened",
+  "허락": "Allow",
+  "안 함": "Not now",
+  "허락했어요": "Allowed",
+  "허락하지 않았어요 — 예약 실행은 공개 페이지만 읽어요": "Not allowed — scheduled runs only read public pages",
+  "허락을 거뒀어요": "Permission withdrawn",
+  "예약 허락으로 내 계정 사용": "Working as you by the schedule's permission",
+  "서버 브라우저 · 예약 허락": "Server browser · schedule permission",
+  "로그인 허락": "Sign-in allowed",
+  "내 계정 로그인": "Sign in as me",
+  "내 계정 로그인 허락하기": "Allow signing in as me",
+  "거둠": "Withdrawn",
+  "묻는 중": "Asking",
+  "무효": "No longer valid",
+  "회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요.": "Connect the company process map and recurring work will be found for you."
  },
  "patterns": [
   [
@@ -4623,6 +4722,10 @@
   [
    "{0} 사진 크게 보기",
    "Enlarge the picture of {0}"
+  ],
+  [
+   "단계 {0}개 · 단계와 사람은 그 프로젝트 주인에게만 보여요",
+   "{0} steps · the steps and people are shown only to the project's owner"
   ],
   [
    "추가 메뉴 · 에이전트 {0} — {1}",
@@ -4657,6 +4760,10 @@
    "{0} file(s) changed outside the handed folder, so it can't be merged"
   ],
   [
+   "회사 프로세스 지도의 「{0}」 프로세스예요.",
+   "A 「{0}」 process on the company process map."
+  ],
+  [
    "풀면 {0}MB 를 넘는 파일이라 열지 않아요",
    "Unpacked it is over {0} MB, so it is not opened"
   ],
@@ -4667,6 +4774,10 @@
   [
    "앱에서 고친 내용이 아직 저장되지 않았어요 — {0}",
    "Changes in the app are not saved yet — {0}"
+  ],
+  [
+   "보이는 흐름 {0}개 · 사례 {1}건",
+   "Showing {0} flows · {1} cases"
   ],
   [
    "맥이 넣은 숨은 파일 {0}개는 뺐어요",
@@ -4711,6 +4822,10 @@
   [
    "{0} 폴더 메뉴 열기",
    "Open the {0} folder menu"
+  ],
+  [
+   "흐름 {0} · {1}건",
+   "{0} flows · {1} cases"
   ],
   [
    "「{0}」 메뉴",
@@ -10487,6 +10602,62 @@
   [
    "편집기와 연결이 끊겨 「{0}」의 고친 내용을 지금은 저장할 수 없어요. 새 판으로 바꾸면 저장하지 않은 내용이 사라져요 — 필요한 부분은 먼저 복사해 두세요.",
    "The editor lost its connection, so your edits to \"{0}\" can't be saved right now. Switching to the new version loses what isn't saved — copy what you need first."
+  ],
+  [
+   "허락했어요 · {0}까지",
+   "Allowed · until {0}"
+  ],
+  [
+   "허락하면 {0}일 동안",
+   "Allowed for {0} days"
+  ],
+  [
+   "{0}까지 답하지 않으면 이 단계는 건너뛰어요",
+   "Not answered by {0}, this step is skipped"
+  ],
+  [
+   "{0}개 등록",
+   "Register {0}"
+  ],
+  [
+   "스킬 {0}개 등록",
+   "Register {0} skills"
+  ],
+  [
+   "스킬로 등록했어요 — {0}",
+   "Registered as skills — {0}"
+  ],
+  [
+   "회사에 공유하지 못했어요 — {0} · 스킬 폴더에서 다시 공유할 수 있어요",
+   "Couldn't share it with the company — {0} · you can share it again from the skill folder"
+  ],
+  [
+   "스크립트 · 실행 파일 {0}개 —",
+   "{0} scripts · programs —"
+  ],
+  [
+   "빠진 스킬이 있어도 등록할 수 있어요 — 스킬 목록에 「필요한 스킬 {0}개 없음」으로 표시돼요",
+   "It can be registered with skills missing — the skills list shows \"{0} needed skills missing\""
+  ],
+  [
+   "필요한 스킬 {0}개 없음",
+   "{0} needed skills missing"
+  ],
+  [
+   "스킬 {0}개 · 스킬 폴더나 ZIP 을 올리거나, 채팅에서 \"○○ 스킬 만들어줘\"라고 해서 추가해요.",
+   "{0} skills · add one by uploading a skill folder or a ZIP, or by saying \"make a ○○ skill\" in the chat."
+  ],
+  [
+   "이 폴더에 스킬 {0}개가 있어요 — 체크한 스킬은 올린 뒤 바로 등록해요",
+   "This folder holds {0} skills — the checked ones are registered right after they go up"
+  ],
+  [
+   "이 폴더에 스킬 {0}개가 있어요 — 체크한 스킬은 올린 뒤 바로 등록해요 · 체크하지 않은 {1}개는 올린 뒤 등록할지 물어볼게요",
+   "This folder holds {0} skills — the checked ones are registered right after they go up · you'll be asked about the other {1} after they go up"
+  ],
+  [
+   "스킬로 등록 · {0} · 파일 {1}개 · {2}",
+   "Register as skill · {0} · {1} files · {2}"
   ]
  ],
  "context": [
@@ -10744,6 +10915,21 @@
    ".pms",
    "넣기",
    "Add"
+  ],
+  [
+   ".mining .src",
+   "프로젝트",
+   "Project"
+  ],
+  [
+   ".mining .srcchip",
+   "프로젝트",
+   "Project"
+  ],
+  [
+   ".mining .case .ch",
+   "프로젝트",
+   "Project"
   ]
  ],
  "따로 관리되는 폴더 · 링크 · git 제어 파일": "Folders managed on their own · links · git control files",

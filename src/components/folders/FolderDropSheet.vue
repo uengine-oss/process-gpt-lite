@@ -8,12 +8,21 @@
 // In the desktop app with its folder bridge (0.2.5+), a new folder can instead be 「내 PC 폴더로 공유(계속 맞춤)」 — the champion folders'
 // own flow (emit 'champion': the app's system dialog picks the folder, SourceSheet previews it). An app without the bridge says in one
 // line that a newer one can.
+// 스킬 (openspec/changes/folder-as-skill): a SKILL.md in what goes up is a skill (src/skillFind.js — the file's name and its front matter's
+// shape). The sheet says so: the dropped folder's own one (a SKILL.md at its top) is checked 「스킬로 등록」 at first — a new folder made from
+// it is then that skill alone (no plain folder beside it), one dropped into a folder goes up and is registered from there; others below it are
+// asked about after they went up (server lib/folders/skillOffer.js), unless checked here. skill: the sheet of 설정 › 스킬 › ＋ 스킬 추가 —
+// a folder or a ZIP of this computer as skills only. Which other skills one calls is the model's reading (SkillDeps.vue).
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
 import Icon from '../Icon.vue'
 import FIcon from './FIcon.vue'
+import SkillDeps from '../SkillDeps.vue'
 import { folders as F } from '../../foldersApi.js'
 import { planOf, leftCount, shapesIn, sendPlan } from '../../folderDrop.js'
 import { GROUP, reasonText, fmtBytes } from '../../desktopFolders.js'
+import { skillsIn, filesOf, PROBLEM } from '../../skillFind.js'
+import { useApp } from '../../stores/app.js'
 
 const props = defineProps({
   scan: { type: Object, required: true },     // folderDrop.js walk() · fromPicked()
@@ -23,8 +32,11 @@ const props = defineProps({
   name: { type: String, default: '' },        // new: what the name starts as
   description: { type: String, default: '' }, // new: what the description starts as (typed in 「새 폴더」 before the drop)
   pc: { type: String, default: '' },          // new, in the desktop app: 'ready' (the bridge, paired) · 'unpaired' · 'old' (no bridge) · ''
+  skill: { type: Boolean, default: false },   // 설정 › 스킬 › ＋ 스킬 추가: the folder (or ZIP) as skills only — nothing else goes up
 })
-const emit = defineEmits(['close', 'done', 'champion', 'github'])
+const emit = defineEmits(['close', 'done', 'champion', 'github', 'skills'])
+const router = useRouter()
+const app = useApp()
 const isNew = computed(() => props.mode === 'new')
 const base = computed(() => (props.scan.roots.length === 1 && props.scan.roots[0].dir ? props.scan.roots[0].name : ''))
 const exclude = ref(new Set())
@@ -43,7 +55,7 @@ const open = ref(new Set())
 let stopper = new AbortController()
 onBeforeUnmount(() => stopper.abort())
 
-const plan = computed(() => planOf(props.scan, props.rules, { strip: isNew.value, exclude: exclude.value, shapes: hits.value }))
+const plan = computed(() => planOf(props.scan, props.rules, { strip: isNew.value || props.skill, exclude: exclude.value, shapes: hits.value }))
 const leftN = computed(() => leftCount(plan.value))
 const over = computed(() => plan.value.over)
 const shownTops = computed(() => plan.value.tops.slice(0, 200))
@@ -67,6 +79,9 @@ const WORDS = {
   large: `큰 파일 — ${fmtBytes(props.rules.limits.largeFileBytes)} 넘는 파일은 올리지 않아요`,
   shape: '열쇠 · 토큰처럼 생긴 글이 든 파일',
   long: '경로가 너무 긴 파일',
+  // (a ZIP opened in the page — src/skillZip.js)
+  unsafe: 'ZIP 밖을 가리키는 경로(.. · 절대 경로) — 풀지 않아요',
+  bomb: '풀면 지나치게 커지는 파일 — 풀지 않아요',
 }
 const groups = computed(() => Object.keys(WORDS).map((g) => {
   const files = plan.value.left[g] || []
@@ -78,7 +93,96 @@ const overLines = computed(() => over.value.map((o) => (o.kind === 'files'
   ? `파일이 ${o.value.toLocaleString()}개${o.more ? '가 넘어요' : '예요'} — 한 번에 ${o.max.toLocaleString()}개까지 올릴 수 있어요`
   : `한 번에 올릴 수 있는 크기(${fmtBytes(o.max)})를 넘어요 — ${fmtBytes(o.value)}`)))
 const dest = computed(() => (isNew.value ? '' : `‘${props.folder?.name || ''}’ main 에 ${base.value ? `${base.value}/ ` : ''}그대로 올라가요 · 올린 사람과 시각이 이력에 남아요`))
-const canGo = computed(() => !busy.value && !checking.value && (way.value === 'pc' || (plan.value.files > 0 && !over.value.length && (!isNew.value || fname.value.trim()))))
+const canGo = computed(() => !busy.value && !checking.value && !(shareSkill.value && pick.value.size && !companyOk.value) && (props.skill || skillOnly.value ? !!pick.value.size && !over.value.length
+  : way.value === 'pc' || (plan.value.files > 0 && !over.value.length && (!isNew.value || fname.value.trim()))))
+
+// ---------- 스킬 ----------
+const found = ref([])               // the skills in what goes up (skillFind.js skillsIn) — dir in the folder's terms
+const pick = ref(new Set())         // the dirs checked 「스킬로 등록」
+const shareSkill = ref(false)       // 「회사에 공유」 for the ones checked
+const companyOk = ref(false)        // …and its one more check (the server refuses a share without it — 409)
+watch(shareSkill, (on) => { if (!on) companyOk.value = false })
+const runsPicked = computed(() => found.value.some((s) => pick.value.has(s.dir) && s.runs.length > 0))
+const skillNames = ref({})          // dir → another name (a taken one)
+const deps = ref({})                // dir → which other skills it calls (server skillDeps.js)
+const results = ref({})             // dir → {ok, out} | {error, code, canReplace}
+const known = ref(new Set())        // the skills this person can see already (a name taken shows before 「등록」)
+// the dropped folder's own top (its SKILL.md is 「맨 위」): '' when its contents are what goes up (a new folder · the skill sheet)
+const topDir = computed(() => (isNew.value || props.skill ? '' : base.value))
+const topSkill = computed(() => found.value.find((s) => s.dir === topDir.value) || null)
+// a new folder whose own top is checked: that skill alone — no plain folder is made beside it
+const skillOnly = computed(() => !props.skill && isNew.value && !!topSkill.value && pick.value.has(topSkill.value.dir))
+const canSkill = (s) => !results.value[s.dir]?.ok && (!s.problem || (s.problem === 'bad_name' && String(skillNames.value[s.dir] || '').trim()))
+const skillName = (s) => String(skillNames.value[s.dir] ?? s.name ?? '').trim()
+const isTaken = (s) => known.value.has(skillName(s)) || results.value[s.dir]?.code === 'name_taken'
+let firstLook = true
+watch(() => plan.value.up, async (up) => {
+  const list = await skillsIn(up)
+  found.value = list
+  if (firstLook) {
+    firstLook = false
+    known.value = new Set((await F.skills().catch(() => [])).map((x) => x.name))
+    // (the skill sheet: every one that can go as it is · a dropped folder: its own top only — the rest are asked about after they went up)
+    pick.value = new Set(list.filter((s) => !s.problem && !known.value.has(s.name) && (props.skill || s.dir === topDir.value)).map((s) => s.dir))
+  } else pick.value = new Set([...pick.value].filter((d) => list.some((s) => s.dir === d)))
+}, { immediate: true })
+function togglePick(s, on) { const x = new Set(pick.value); on ? x.add(s.dir) : x.delete(s.dir); pick.value = x }
+const pickedNames = computed(() => new Set(found.value.filter((s) => pick.value.has(s.dir)).map((s) => skillName(s))))
+function pickByName(name, on) { const s = found.value.find((x) => skillName(x) === name); if (s) togglePick(s, on) }
+// the calls of each checked skill, read once (one beside it is checked to go along)
+watch(pick, async (set) => {
+  for (const dir of set) {
+    if (deps.value[dir] !== undefined) continue
+    const s = found.value.find((x) => x.dir === dir)
+    if (!s) continue
+    deps.value = { ...deps.value, [dir]: null }
+    const d = await F.skillDeps({ md: s.md, name: skillName(s), here: found.value.map((x) => x.name).filter(Boolean) }).catch(() => ({ state: 'unknown', calls: [] }))
+    deps.value = { ...deps.value, [dir]: d }
+    const more = d.calls.filter((c) => c.state === 'here').map((c) => found.value.find((x) => x.name === c.name)).filter((x) => x && !x.problem && !known.value.has(x.name))
+    if (more.length) pick.value = new Set([...pick.value, ...more.map((x) => x.dir)])
+  }
+}, { deep: true })
+const missingOf = (dir) => (deps.value[dir]?.calls || []).filter((c) => c.state === 'missing').map((c) => ({ name: c.name, why: c.why }))
+const otherSkills = computed(() => found.value.filter((s) => !pick.value.has(s.dir)).length)
+// 「채팅으로 만들기」 (no SKILL.md here)
+function toChat() { emit('close'); router.push('/chat').then(() => { app.prefill = '스킬 만들어줘 — 하는 일: ' }) }
+// the checked skills straight to the server (the skill sheet · a new folder that is the skill itself): one request each
+async function registerPicked(only = null, replace = false) {
+  const out = { ...results.value }
+  // (only: one skill's dir — '' is the top's, so it is told from null, never by truthiness)
+  for (const s of found.value.filter((x) => (only !== null ? x.dir === only : pick.value.has(x.dir)) && canSkill(x))) {
+    const files = filesOf(plan.value.up, s.dir)
+    try {
+      const r = await F.skillImport(files, { name: skillNames.value[s.dir] ?? null, share: shareSkill.value, companyOk: shareSkill.value && companyOk.value, replace, needs: missingOf(s.dir) })
+      out[s.dir] = { ok: true, out: r }
+    } catch (e) { out[s.dir] = { error: e.message, code: e.code, canReplace: !!e.canReplace } }
+    results.value = { ...out }
+  }
+  pick.value = new Set([...pick.value].filter((d) => !out[d]?.ok))
+  return out
+}
+// the checked ones of a folder that went up: registered from there (its sub-folders — server skillOffer.registerFrom)
+async function registerFrom(slug) {
+  const out = { ...results.value }
+  for (const s of found.value.filter((x) => pick.value.has(x.dir) && canSkill(x))) {
+    try { out[s.dir] = { ok: true, out: await F.skillOfferRegister(slug, { dir: s.dir, name: skillNames.value[s.dir] ?? null, share: shareSkill.value, companyOk: shareSkill.value && companyOk.value, needs: missingOf(s.dir) }) } } catch (e) {
+      out[s.dir] = { error: e.message, code: e.code, canReplace: !!e.canReplace }
+    }
+  }
+  results.value = out
+  return out
+}
+const skillWords = (out) => Object.values(out).filter((x) => x.ok).map((x) => (x.out.replaced ? `${x.out.name}(새 내용 → 변형)` : x.out.name))
+async function goSkills(replaceDir = null) {
+  err.value = ''
+  busy.value = 'skill'
+  try {
+    const out = await registerPicked(replaceDir, replaceDir !== null)
+    const failed = Object.values(out).filter((x) => !x.ok)
+    // (all registered: the sheet's work is done · a refusal, or new content made a variation to look at: it stays to say so)
+    if (!failed.length && !Object.values(out).some((x) => x.out?.replaced)) emit('skills', { results: out, names: skillWords(out) })
+  } finally { busy.value = '' }
+}
 
 function toggleTop(t) { const s = new Set(exclude.value); s.has(t) ? s.delete(t) : s.add(t); exclude.value = s }
 function toggleOpen(g) { const s = new Set(open.value); s.has(g) ? s.delete(g) : s.add(g); open.value = s }
@@ -102,6 +206,7 @@ watch(exclude, () => check())
 
 async function go() {
   if (!canGo.value) return
+  if (props.skill || skillOnly.value) return goSkills()
   if (way.value === 'pc') { emit('champion'); return }
   err.value = ''
   busy.value = 'upload'
@@ -112,10 +217,13 @@ async function go() {
   progress.value = { done: 0, total: plan.value.files }
   try {
     if (isNew.value) { made = await F.create({ name: fname.value.trim(), description: description.value.trim() }); slug = made.slug }
+    // (the ones checked here are registered right after they go up: not asked about)
+    if (pick.value.size) await F.skillOfferExpect(slug, [...pick.value]).catch(() => {})
     const label = isNew.value ? made.name : base.value || `${plan.value.files}개`
     const r = await sendPlan(plan.value, { label, signal: stopper.signal, stopAfter: () => stopping.value, limits: props.rules.limits,
       send: (batch, meta, signal) => F.uploadBatch(slug, batch, meta, signal), onProgress: (done, total) => { progress.value = { done, total } } })
-    emit('done', { slug, folder: made, written: r.written, refused: r.refused, left: leftN.value })
+    const skills = pick.value.size ? await registerFrom(slug) : null
+    emit('done', { slug, folder: made, written: r.written, refused: r.refused, left: leftN.value, ...(skills ? { skills: skillWords(skills), skillErrors: Object.values(skills).filter((x) => !x.ok).map((x) => x.error) } : {}) })
   } catch (e) {
     // stopped, or failed part way: what went up stays and is said; nothing went up yet — said here
     const stopped = e.name === 'AbortError'
@@ -131,10 +239,10 @@ function close() { if (busy.value) return stop(); emit('close') }
 
 <template>
   <div class="veil" data-test="drop-sheet" :data-mode="mode" @click.self="!busy && close()">
-    <div class="box glass" role="dialog" :aria-label="isNew ? '새 폴더로 올리기' : '폴더 올리기'">
+    <div class="box glass" role="dialog" :aria-label="skill ? '스킬로 등록' : isNew ? '새 폴더로 올리기' : '폴더 올리기'">
       <header class="hd">
-        <FIcon name="upload" :size="19" />
-        <b class="ttl">{{ isNew ? '새 폴더로 올리기' : '폴더 올리기' }}<template v-if="base"> — <span data-no-i18n>{{ base }}</span></template></b>
+        <FIcon :name="skill ? 'kit' : 'upload'" :size="19" />
+        <b class="ttl">{{ skill ? '스킬로 등록' : isNew ? '새 폴더로 올리기' : '폴더 올리기' }}<template v-if="base"> — <span data-no-i18n>{{ base }}</span></template></b>
         <span class="sp" />
         <button class="ic press" title="닫기" :disabled="!!busy" @click="close()"><Icon name="close" :size="16" /></button>
       </header>
@@ -148,7 +256,42 @@ function close() { if (busy.value) return stop(); emit('close') }
           <p v-for="l in overLines" :key="l"><Icon name="alert" :size="14" /> {{ l }}</p>
           <small v-if="plan.biggest.length">가장 큰 것: <template v-for="(t, i) in plan.biggest" :key="t.top">{{ i ? ', ' : '' }}<span data-no-i18n>{{ t.top }}</span> {{ fmtBytes(t.bytes) }} · 파일 {{ t.files.toLocaleString() }}개</template> — 아래 「올릴 것」에서 체크를 풀어 빼 주세요</small>
         </div>
-        <p v-if="dest" class="fine dest" data-test="drop-dest">{{ dest }}</p>
+        <p v-if="dest && !skill" class="fine dest" data-test="drop-dest">{{ dest }}</p>
+
+        <!-- 스킬: the SKILL.md files in what goes up -->
+        <template v-if="skill || found.length">
+          <div class="sec">스킬 <span v-if="found.length" class="cnt">{{ found.length }}</span></div>
+          <div v-if="skill && !found.length" class="noskill" data-test="drop-skill-none" role="status">
+            <p><b>SKILL.md 가 있어야 스킬이 돼요</b> — 이 폴더에는 SKILL.md 가 없어요. 스킬 폴더의 맨 위(또는 하위 폴더마다)에 front matter(name · description)가 있는 SKILL.md 를 두세요.</p>
+            <button type="button" class="tb press" data-test="drop-skill-chat" @click="toChat">채팅으로 만들기</button>
+          </div>
+          <p v-else-if="!skill && skillOnly" class="fine" data-test="drop-skill-note">이 폴더 자체가 스킬이에요 — 「스킬로 등록」하면 스킬 폴더만 만들고, 일반 폴더는 따로 만들지 않아요</p>
+          <p v-else-if="!skill" class="fine" data-test="drop-skill-note">이 폴더에 스킬 {{ found.length }}개가 있어요 — 체크한 스킬은 올린 뒤 바로 등록해요{{ otherSkills ? ` · 체크하지 않은 ${otherSkills}개는 올린 뒤 등록할지 물어볼게요` : '' }}</p>
+          <div v-for="s in found" :key="s.dir" class="skl" data-test="drop-skill" :data-dir="s.dir" :data-name="s.name">
+            <label class="skt">
+              <input type="checkbox" :checked="pick.has(s.dir)" :disabled="!!busy || !!results[s.dir]?.ok || (!!s.problem && s.problem !== 'bad_name')" data-test="drop-skill-check" @change="togglePick(s, $event.target.checked)" />
+              <span class="skn"><b data-no-i18n>{{ skillName(s) || s.dir || '—' }}</b><small>스킬로 등록 · <span data-no-i18n>{{ s.dir ? `${s.dir}/` : '맨 위' }}</span> · 파일 {{ s.files }}개 · {{ fmtBytes(s.bytes) }}</small></span>
+              <span v-if="results[s.dir]?.ok" class="skdone" data-test="drop-skill-done">{{ results[s.dir].out.replaced ? '변형으로 만듦' : results[s.dir].out.visibility === 'tenant' ? '등록 · 회사에 공유' : '등록함' }}</span>
+            </label>
+            <p v-if="s.description" class="skd" data-no-i18n>{{ s.description }}</p>
+            <small v-if="s.scripts.length" class="skw" data-test="drop-skill-scripts">스크립트 · 실행 파일 {{ s.scripts.length }}개 — <span data-no-i18n>{{ s.scripts.slice(0, 4).join(', ') }}</span>{{ s.scripts.length > 4 ? ' …' : '' }} · 이 스킬을 쓰는 에이전트가 실행할 수 있어요</small>
+            <small v-if="s.runs.length" class="skw" data-test="drop-skill-runs">자동으로 실행하는 설정(front matter) — <span data-no-i18n>{{ s.runs.join(', ') }}</span></small>
+            <small v-if="s.problem" class="skb" data-test="drop-skill-problem" :data-problem="s.problem">{{ PROBLEM[s.problem] }}</small>
+            <div v-if="!results[s.dir]?.ok && (isTaken(s) || s.problem === 'bad_name')" class="sktk" data-test="drop-skill-taken">
+              <small v-if="isTaken(s)">같은 이름의 스킬이 이미 있어요 — 덮어쓰지 않아요</small>
+              <input v-model="skillNames[s.dir]" class="fld sm" maxlength="64" :placeholder="'다른 이름 (예: ' + (s.name || 'my-skill') + '-2)'" data-test="drop-skill-rename" @input="togglePick(s, !!String(skillNames[s.dir] || '').trim())" />
+              <button v-if="results[s.dir]?.canReplace && (skill || skillOnly)" type="button" class="tb press" data-test="drop-skill-replace" :disabled="!!busy" @click="goSkills(s.dir)">새 내용으로 바꾸기(변형 → 반영)</button>
+            </div>
+            <small v-if="results[s.dir]?.error && results[s.dir]?.code !== 'name_taken'" class="skb" data-test="drop-skill-error">{{ results[s.dir].error }}</small>
+            <button v-if="results[s.dir]?.ok && results[s.dir].out.replaced" type="button" class="link" data-test="drop-skill-variation" @click="emit('close'); router.push(`/folders/${results[s.dir].out.slug}/v/${results[s.dir].out.variation}`)">변형에서 보고 반영하기 →</button>
+            <SkillDeps v-if="pick.has(s.dir) && !results[s.dir]?.ok" :deps="deps[s.dir] || null" :checked="pickedNames" @check="pickByName" @away="emit('close')" />
+          </div>
+          <label v-if="found.length && pick.size" class="way share" :class="{ on: shareSkill }" data-test="drop-skill-share">
+            <input v-model="shareSkill" type="checkbox" :disabled="!!busy" />
+            <span><b>회사에 공유</b><small>체크하지 않으면 「내 스킬」(나와 내 에이전트만)로 등록해요. 체크하면 회사 모든 사람의 에이전트가 써요 — 변경 사항은 작성자와 담당자만 반영해요.</small></span>
+          </label>
+          <label v-if="found.length && pick.size && shareSkill" class="again" data-test="drop-skill-company-ok" :data-runs="runsPicked ? 'yes' : 'no'"><input v-model="companyOk" type="checkbox" :disabled="!!busy" /> {{ runsPicked ? '실행 설정이 회사 사람들의 PC에 적용된다는 점을 이해하고 등록해요' : '회사 사람들의 에이전트가 이 스킬을 사용하게 된다는 점을 확인했어요' }}</label>
+        </template>
 
         <div class="sec">올릴 것</div>
         <div class="tops">
@@ -180,7 +323,7 @@ function close() { if (busy.value) return stop(); emit('close') }
         </template>
         <p v-if="scan.unreadable.length" class="fine warnc" data-test="drop-unreadable">읽지 못한 것 {{ scan.unreadable.length }}개 — 올리지 않아요</p>
 
-        <template v-if="isNew">
+        <template v-if="isNew && !skill && !skillOnly">
           <div class="sec">이름</div>
           <input v-model="fname" class="fld" maxlength="80" data-test="drop-name" placeholder="예: 11월 고객 세미나" :disabled="!!busy" />
           <input v-model="description" class="fld" maxlength="200" placeholder="설명(선택)" data-test="drop-description" :disabled="!!busy" />
@@ -201,12 +344,14 @@ function close() { if (busy.value) return stop(); emit('close') }
         <div v-if="err" class="bad" data-test="drop-error" role="alert">{{ err }}</div>
       </div>
       <footer class="ft">
-        <small v-if="busy" data-test="drop-progress">올리는 중… {{ progress.done.toLocaleString() }} / {{ progress.total.toLocaleString() }}</small>
+        <small v-if="busy === 'skill'" data-test="drop-progress">스킬을 등록하는 중…</small>
+        <small v-else-if="busy" data-test="drop-progress">올리는 중… {{ progress.done.toLocaleString() }} / {{ progress.total.toLocaleString() }}</small>
+        <small v-else-if="skill || skillOnly">고른 스킬만 올라가요 — 내 PC의 폴더는 그대로예요</small>
         <small v-else-if="way === 'pc'">이어서 「내 PC 폴더 올리기」와 같은 미리 보기를 확인해요</small>
         <small v-else>한 번 올리고 끝나요 — 내 PC 의 폴더는 그대로예요</small>
         <span class="sp" />
         <button class="pill-btn" data-test="drop-cancel" :disabled="stopping && !!busy" @click="close()">{{ busy ? (stopping ? '그만두는 중…' : '그만두기') : '취소' }}</button>
-        <button class="dark-btn" data-test="drop-go" :disabled="!canGo" @click="go">{{ busy ? '올리는 중…' : way === 'pc' ? '시스템 창에서 고르기' : isNew ? '만들고 올리기' : '올리기' }}</button>
+        <button class="dark-btn" data-test="drop-go" :disabled="!canGo" @click="go">{{ busy === 'skill' ? '등록하는 중…' : busy ? '올리는 중…' : skill || skillOnly ? (pick.size > 1 ? `스킬 ${pick.size}개 등록` : '스킬로 등록') : way === 'pc' ? '시스템 창에서 고르기' : isNew ? '만들고 올리기' : '올리기' }}</button>
       </footer>
     </div>
   </div>
@@ -259,6 +404,27 @@ function close() { if (busy.value) return stop(); emit('close') }
 .way span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .way b { font-size: 14px; font-weight: 600; } .way small { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; word-break: keep-all; }
 .bad { font-size: 13px; color: var(--color-error); margin: 10px 2px 0; overflow-wrap: anywhere; }
+.skl { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--hairline); margin-bottom: 6px; }
+.skt { display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
+.skn { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.skn b { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+.skn small { font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.skdone { font-size: 12px; padding: 2px 9px; border-radius: 9999px; background: rgba(40, 160, 90, .12); color: #1f8a4c; white-space: nowrap; }
+.skd { margin: 0; font-size: 13px; color: var(--text-secondary); line-height: 1.5; overflow-wrap: anywhere; }
+.skw { font-size: 12.5px; color: #b4530b; line-height: 1.5; overflow-wrap: anywhere; }
+.skb { font-size: 12.5px; color: var(--color-error); overflow-wrap: anywhere; }
+.sktk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sktk small { flex-basis: 100%; font-size: 12.5px; color: #b4530b; }
+.fld.sm { height: 34px; margin: 0; flex: 1; min-width: 160px; font-size: 13.5px; }
+.tb { height: 34px; padding: 0 12px; border-radius: 17px; background: var(--button-bg); font-size: 12.5px; white-space: nowrap; }
+.link { align-self: flex-start; font-size: 13px; color: var(--color-info); }
+.noskill { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: 14px; background: rgba(255 160 60 / .1); }
+.noskill p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
+.noskill b { color: var(--text-primary); }
+.way.share { margin-top: 2px; }
+.again { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #c2410c; line-height: 1.5; margin: 6px 2px 0; cursor: pointer; }
+.again input { margin-top: 3px; }
+:root[data-theme="dark"] .again { color: #ffb870; }
 .ft { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--hairline); flex: none; }
 .ft small { color: var(--text-secondary); font-size: 12.5px; min-width: 0; }
 .ft > button { height: 42px; padding: 0 18px; white-space: nowrap; }
@@ -268,6 +434,8 @@ function close() { if (busy.value) return stop(); emit('close') }
 :root[data-theme="dark"] .note.git { color: #8cc1ff; }
 :root[data-theme="dark"] .way.on { border-color: #8cc1ff; background: rgba(140, 193, 255, .1); }
 :root[data-theme="dark"] .fine.warnc { color: #ffb870; }
+:root[data-theme="dark"] .skw, :root[data-theme="dark"] .sktk small { color: #ffb870; }
+:root[data-theme="dark"] .skdone { color: #7fd8a3; }
 
 @media (max-width: 760px) {
   .veil { padding: 0; place-items: end stretch; }

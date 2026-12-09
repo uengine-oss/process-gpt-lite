@@ -266,7 +266,16 @@ function dropDone(r) {
   const note = r.stopped ? `‘${r.folder?.name}’ 폴더를 만들고 그만뒀어요 — 파일 ${n}개는 올라갔어요`
     : r.partial ? `‘${r.folder?.name}’ 폴더를 만들었지만 다 올리지 못했어요 — ${r.partial}`
       : r.refused?.length ? `올렸어요 — 파일 ${n}개 · 서버가 받지 않은 것 ${r.refused.length}개` : ''
-  router.push({ path: `/folders/${r.slug}`, state: note ? { dropNote: note } : {} })
+  const skills = r.skills?.length ? `스킬로 등록했어요 — ${r.skills.join(', ')}` : r.skillErrors?.length ? `스킬은 등록하지 못했어요 — ${r.skillErrors[0]}` : ''
+  const said = [note, skills].filter(Boolean).join(' · ')
+  router.push({ path: `/folders/${r.slug}`, state: said ? { dropNote: said } : {} })
+}
+// a dropped folder that is a skill itself (its SKILL.md at the top, 「스킬로 등록」 left checked): no plain folder — the skill's own folder opens
+function dropSkills(r) {
+  newDrop.value = null
+  const first = Object.values(r.results || {}).find((x) => x.ok)?.out
+  if (first?.replaced) return router.push(`/folders/${first.slug}/v/${first.variation}`)
+  if (first) router.push({ path: `/folders/${first.slug}`, state: { dropNote: `스킬로 등록했어요 — ${r.names.join(', ')}` } })
 }
 // 「내 PC 폴더로 공유(계속 맞춤)」: the champion folders' own flow — the app's system dialog picks the folder, its preview follows
 function dropToPc() { newDrop.value = null; pickPcFolder() }
@@ -383,7 +392,7 @@ function dropToPc() { newDrop.value = null; pickPcFolder() }
     </Transition>
 
     <SourceSheet v-if="picked" :pick="picked" @close="picked = null" @done="picked = null" />
-    <FolderDropSheet v-if="newDrop" :scan="newDrop.scan" :rules="newDrop.rules" mode="new" :name="newDrop.name" :description="newDrop.description" :pc="pcWay" @close="dropClosed" @done="dropDone" @champion="dropToPc" @github="dropToGithub" />
+    <FolderDropSheet v-if="newDrop" :scan="newDrop.scan" :rules="newDrop.rules" mode="new" :name="newDrop.name" :description="newDrop.description" :pc="pcWay" @close="dropClosed" @done="dropDone" @skills="dropSkills" @champion="dropToPc" @github="dropToGithub" />
     <!-- a computer's folder over the list: dropped, it becomes a new folder by its name -->
     <Transition name="fade">
       <div v-if="comp" class="compzone" data-test="folder-list-dropzone"><div><FIcon name="folder" :size="28" /><p>여기에 놓으면 같은 이름으로 새 폴더를 만들어요</p><small>올릴 내용을 먼저 확인해요</small></div></div>

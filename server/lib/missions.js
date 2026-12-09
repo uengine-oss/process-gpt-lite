@@ -216,7 +216,7 @@ export const chatUrl = (own) => `/chat/c/${encodeURIComponent(own.conversationId
 // keeps its results as before (its own conversation).
 // A room the task's person can no longer reach (a shared project they left or were taken out of — lib/projectMembers.js turnThread) is not
 // reported to: the results go to their own chat, in the task's own conversation there.
-async function reportTo(s, asked = null) {
+export async function reportTo(s, asked = null) {
   const main = (await mainThread(s.user_id)).id
   let threadId = asked || s.thread_id || main
   if (threadId !== main && !(await (await import('./projectMembers.js')).turnThread(s.user_id, threadId))) threadId = main
@@ -239,7 +239,9 @@ export async function lastShared(s, threadId, own) {
 // the run's number among this task's runs (this one included): which of its agent histories it continues
 const runNumber = async (s) => (await q('select count(*)::int as n from pro_mission_runs where schedule_id=$1', [s.id]))[0]?.n || 1
 
-async function runPromptSchedule(s, run, { threadId: asked, manual = false } = {}) {
+// trigger · by: which run this is (cron · retry · manual) and, for a 「지금 실행」 the person typed in chat that the router model read so, their
+// message ({msgId, said}) — the run is then theirs (lib/agentBrowser.js); the schedule's sign-in permission is found by its id
+async function runPromptSchedule(s, run, { threadId: asked, manual = false, trigger = 'cron', by = null } = {}) {
   const [p] = await q('select email, name from pro_profile where user_id=$1', [s.user_id])
   const { user, session } = await sessionFor(p.email, p.name)
   const { threadId, own } = await reportTo(s, asked)
@@ -256,6 +258,7 @@ async function runPromptSchedule(s, run, { threadId: asked, manual = false } = {
   // (in its own conversation; the agent's history of it starts afresh every few runs — ownConversations.scheduleAgentConversation)
   const agentConv = own ? scheduleAgentConversation(own.conversationId, await runNumber(s)) : null
   const msg = await delegate({ user, session, threadId, text, divider: { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) }, quietIfUnchanged: !reminder && !manual,
+    schedule: { id: s.id, trigger, ...(by ? { by } : {}) },
     ...(own ? { pin: { ...pinOf(own), agent: agentConv }, background: true } : {}) })
   // listed in the chat's 대화 once it has something to show (a run that found nothing new posts nothing and does not move it up)
   if (own && msg) await listOwn(s.user_id, own, s.prompt, msg.content?.text).catch((e) => console.warn('[mission] list', e.message))
@@ -361,7 +364,7 @@ async function runMissionAs(s, trigger, opts = {}) {
     if (s.params?.onto_event) return await runTimerSchedule(s, run)
     if (s.process_id) return await runProcessSchedule(s, run)
     // (test: "지금 한 번 실행해 봐" from chat — the page's 「지금 실행」 keeps the task's own rules)
-    if (!s.skill) return await runPromptSchedule(s, run, { ...opts, manual: trigger === 'manual' && !!opts.test })
+    if (!s.skill) return await runPromptSchedule(s, run, { ...opts, manual: trigger === 'manual' && !!opts.test, trigger, by: trigger === 'manual' && opts.test && opts.by ? opts.by : null })
     const [p] = await q('select email, name from pro_profile where user_id=$1', [s.user_id])
     const { user, session } = await sessionFor(p.email, p.name)
     const input = { ...s.params, seen: s.state?.seen || [], now: now() }
@@ -389,7 +392,9 @@ async function runMissionAs(s, trigger, opts = {}) {
     const at = await reportTo(s, opts.threadId).catch(() => null)
     const agentConv = crypto.randomUUID().replace(/-/g, '')
     const go = () => streamAgent({ user, session, message, agent: s.agent, gitSkills, agentConv })
-    const out = at?.threadId ? await asAgentRun({ userId: s.user_id, threadId: at.threadId, conv: at.own?.conversationId || null, agentConv }, go) : await go()
+    // (schedule: which schedule this run is, where its cards go, and — a 「지금 실행」 the person typed — their message: lib/agentBrowser.js)
+    const schedule = { id: String(s.id), trigger, ...(trigger === 'manual' && opts.test && opts.by ? { by: opts.by } : {}), ...(at?.own ? { aside: aside(at.own).context } : {}) }
+    const out = at?.threadId ? await asAgentRun({ userId: s.user_id, threadId: at.threadId, conv: at.own?.conversationId || null, agentConv, schedule }, go) : await go()
     const result = parseResult(out.text)
     // no result line: the run still finished (or not) — read the answer itself
     const plain = result ? null : outcomeOf(out.text)

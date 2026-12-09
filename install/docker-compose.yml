@@ -381,6 +381,11 @@ services:
       PRO_BROWSER_STALL_MS: ${BROWSER_STALL_MS:-600000}
       # a browser task that researched keeps evidence for its answer — cards with a picture, values and the page (README 「브라우저 작업 — 조사한 답의 근거 카드」); 0 = off
       PRO_BROWSER_EVIDENCE: ${BROWSER_EVIDENCE:-1}
+      # a schedule's sign-in permission (README 「예약 실행의 내 계정 로그인」): consent | off · how long it lasts (days) · its cap · how long an approval card of such a run waits (hours)
+      PRO_SCHEDULE_LOGINS: ${SCHEDULE_LOGINS:-consent}
+      PRO_SCHEDULE_LOGIN_DAYS: ${SCHEDULE_LOGIN_DAYS:-90}
+      PRO_SCHEDULE_LOGIN_MAX_DAYS: ${SCHEDULE_LOGIN_MAX_DAYS:-365}
+      PRO_SCHEDULE_APPROVAL_HOURS: ${SCHEDULE_APPROVAL_HOURS:-12}
       # what grows by itself — browser profiles, a file card's copy in storage, left temporary folders (README 「운영 설정」; 0 switches a rule off)
       PRO_BROWSER_PROFILE_MAX_MB: ${BROWSER_PROFILE_MAX_MB:-500}
       PRO_BROWSER_PROFILE_IDLE_DAYS: ${BROWSER_PROFILE_IDLE_DAYS:-30}
@@ -413,6 +418,8 @@ services:
       PRO_FOLDERS_IMPORT_TIMEOUT_S: ${FOLDERS_IMPORT_TIMEOUT_S:-900}
       PRO_FOLDERS_IMPORT_KEEP_FREE_MB: ${FOLDERS_IMPORT_KEEP_FREE_MB:-1024}
       PRO_FOLDERS_IMPORT_KEEP_FREE_PCT: ${FOLDERS_IMPORT_KEEP_FREE_PCT:-0}
+      # a skill being registered: how long the fast model may take to say which other skills it calls (README 「스킬이 든 폴더」)
+      PRO_SKILL_DEPS_TIMEOUT_MS: ${SKILL_DEPS_TIMEOUT_MS:-20000}
       PRO_MCP_HUB_URL: http://mcp-hub:8500
       PRO_MCP_VALIDATE_BASE: http://server:8787
       PRO_MCP_RUNTIME_BASE: http://server:8787

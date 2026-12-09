@@ -114,6 +114,9 @@ export function ontologyRoutes(auth) {
   r.post('/ontology/build', auth, h(async (req) => { await admin(req); return S.startBuild(req.user) }))
   r.get('/ontology/map', auth, h((req) => S.map({ validAt: req.query.at || undefined, systemAt: req.query.system || undefined })))
   r.get('/ontology/labels', auth, h(() => S.labels()))
+  // 원천 필터(procSources.js — 「마이닝」 화면을 지도에 흡수하며 옮긴 것, change mining-admin-project-cases · D-1209-03): 프로세스마다 메일 · 프로젝트
+  // 건 수와 켠 원천만 센 합 — 숫자뿐이라 구성원 누구나(건의 내용은 근거의 규칙으로만)
+  r.get('/ontology/process-sources', auth, h(async () => (await import('../lib/ontology/procSources.js')).processSources()))
   // 흐름 분석(flowload.js): 일마다 지금 쌓인 할 일(지도 엔진 · 스냅샷 건의 todolist 행) · 걸린 시간 · 병목 · 흔한 길 · 회사의 제약(역할) — 보기는 누구나,
   // 열린 할 일의 건 제목 · 맡은 사람은 관리자만
   r.get('/ontology/flow', auth, h(async (req) => (await import('../lib/ontology/flowload.js')).flowView(req.user, { proc: String(req.query.proc || ''), validAt: req.query.at || undefined })))

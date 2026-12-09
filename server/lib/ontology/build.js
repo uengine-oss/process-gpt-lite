@@ -76,13 +76,15 @@ export function taskOf(task, act, { fromRole, toRole, fromAgent = false, toAgent
 }
 
 // the event log: one event per handover and per mail that is work, each as {case, task, at, who, role, source, person}
-export async function loadEvents({ until } = {}) {
+// ask: false — only the names the count has already settled (pro_onto_labels), no model asked: a screen that reads what the map counted
+// (the map's source filter — procSources.js) never names a text itself
+export async function loadEvents({ until, ask = true } = {}) {
   const ho = await q(`select id::text as hid, case_id, source, occurred_at, from_user_id, from_user_name, from_role, from_is_agent, to_user_id, to_user_name, to_role, to_is_agent,
                              activity_label, next_activity_label, instruction, artifact_refs
                         from handover_events where tenant_id=$1 ${until ? 'and occurred_at <= $2' : ''} order by occurred_at`, until ? [T(), until] : [T()])
   const mh = await q(`select mail_id, case_id, occurred_at, owner_id::text as owner, from_addr, to_addrs, from_role, to_role, activity_label, act, attrs, artifacts
                         from pro_mail_history where tenant_id=$1 ${until ? 'and occurred_at <= $2' : ''} order by occurred_at`, until ? [T(), until] : [T()])
-  const labels = await resolveLabels([...ho.map((r) => ({ raw: rawOf(r) })), ...mh.map((r) => ({ raw: r.activity_label, hint: r.act }))])
+  const labels = await resolveLabels([...ho.map((r) => ({ raw: rawOf(r) })), ...mh.map((r) => ({ raw: r.activity_label, hint: r.act }))], ask ? {} : { tries: 0 })
   const roles = await rolesOfPeople()
   const known = new Set([...roles.values(), ...(await q(`select distinct role from pro_role_members where tenant_id=$1`, [T()]).catch(() => [])).map((r) => r.role)])
   // the company's people and agents by address (who did a mail step) — outside people are not performers

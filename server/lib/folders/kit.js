@@ -49,6 +49,10 @@ export function matchGlob(pattern, rel) {
   return go(0, 0)
 }
 
+// a skill's own file, wherever it is: named SKILL.md (any case — a Mac and Windows find skill.md as SKILL.md — without the dots and spaces
+// Windows drops from a name's end). The one test of it for the server (indexer.reindex · skillOffer)
+export const isSkillMd = (rel) => String(rel || '').split('/').pop().toLowerCase().replace(/[. ]+$/, '') === 'skill.md'
+
 // ---------- one file → one item ----------
 export const placeOf = (rel) => PLACES.places.find((pl) => matchGlob(pl.glob, rel)) || null
 const isText = (buf) => !buf.subarray(0, 8000).includes(0)

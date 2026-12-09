@@ -23,8 +23,26 @@ const md = (t) => safeMarkdown(t, { html: 'text' })
 const when = (d) => (d ? new Date(d).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
 const statusText = { running: '실행 중', done: '완료됨', failed: '실패' }
 
+// 내 계정 로그인 (server lib/scheduleLogins.js — spec scheduled-login-consent): each schedule's sign-in permission, what caps it now, the company
+// policy line a grant would show — from the server (GET /schedule-logins), never worked out here
+const logins = ref({})
+const loginOf = (s) => logins.value[s?.id] || null
+const loginBusy = ref(false)
+const loginErr = ref('')
+const loginStatus = { granted: '허락', expired: '만료', revoked: '거둠', declined: '안 함', asked: '묻는 중', void: '무효', none: '없음' }
+const dayText = (iso) => (iso ? new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' }) : '')
+async function loadLogins() {
+  const list = await api('/schedule-logins').catch(() => [])
+  logins.value = Object.fromEntries((Array.isArray(list) ? list : []).map((x) => [x.scheduleId, x]))
+}
+async function loginDo(path) {
+  loginBusy.value = true
+  loginErr.value = ''
+  try { await api(`/schedules/${open.value.id}/login${path}`, { method: 'POST', body: path ? {} : { answer: 'grant' } }); await loadLogins() } catch (e) { loginErr.value = e.message } finally { loginBusy.value = false }
+}
 async function load() {
   items.value = await api('/schedules')
+  await loadLogins()
   if (open.value) runs.value = await api(`/missions/${open.value.id}/runs`)
 }
 onMounted(async () => {
@@ -90,7 +108,7 @@ async function remove() {
     <div v-if="items.length" class="list glass">
       <button v-for="s in items" :key="s.id" class="li" @click="show(s)">
         <div class="main">
-          <b>{{ s.name }}<span v-if="s.paused" class="tag">일시정지</span></b>
+          <b>{{ s.name }}<span v-if="s.paused" class="tag">일시정지</span><span v-if="loginOf(s)?.status === 'granted' && !loginOf(s)?.capped" class="tag key" data-test="mission-login-tag"><Icon name="key" :size="11" /> 로그인 허락</span></b>
           <small>Custom schedule ({{ s.cron }}) · {{ kindOf(s) }}</small>
           <small v-if="s.last_run_info" class="last">{{ statusText[s.last_run_info.status] }} – {{ when(s.last_run_info.started_at) }}</small>
         </div>
@@ -123,6 +141,19 @@ async function remove() {
         <span class="seg"><button v-for="a in agents" :key="a.id" :class="{ on: agentOf(open) === a.id }" @click="setAgent(a.id)">{{ a.label }}</button></span>
       </div>
       <div v-if="open.skill" class="row"><span>알림</span><b>{{ { on_change: '바뀐 게 있을 때만', always: '매번', never: '보내지 않음' }[open.notify] }}</b></div>
+    </div>
+    <!-- 내 계정 로그인: may this schedule's runs sign in as me (its sites, until when, what they may do) — 거두기, or 허락하기 -->
+    <div v-if="loginOf(open)" class="list glass login" data-test="mission-login" :data-status="loginOf(open).status">
+      <div class="row"><span>내 계정 로그인</span><b data-test="mission-login-status">{{ loginStatus[loginOf(open).status] || loginOf(open).status }}<small v-if="loginOf(open).status === 'granted' && loginOf(open).until" class="next">{{ `${dayText(loginOf(open).until)}까지` }}</small></b></div>
+      <div v-if="loginOf(open).sites?.length" class="row"><span>사이트</span><b data-no-i18n data-test="mission-login-sites">{{ loginOf(open).sites.join(' · ') }}</b></div>
+      <p class="lnote" data-no-i18n>{{ loginOf(open).scope }}</p>
+      <p v-if="loginOf(open).capped" class="lnote lcap" data-test="mission-login-capped" data-no-i18n>{{ loginOf(open).cappedText }}</p>
+      <p v-else-if="loginOf(open).policy && loginOf(open).status !== 'granted'" class="lnote lpol" data-test="mission-login-policy" data-no-i18n>{{ loginOf(open).policy }}</p>
+      <div class="lacts">
+        <button v-if="loginOf(open).status === 'granted'" class="pill-btn" :disabled="loginBusy" data-test="mission-login-revoke" @click="loginDo('/revoke')">거두기</button>
+        <button v-else-if="!loginOf(open).capped" class="pill-btn" :disabled="loginBusy" data-test="mission-login-grant" @click="loginDo('')">내 계정 로그인 허락하기</button>
+      </div>
+      <p v-if="loginErr" class="lnote lerr" role="alert">{{ loginErr }}</p>
     </div>
     <div v-if="managed(open)" class="actions">
       <button class="dark-btn" @click="runNow">지금 실행</button>
@@ -189,4 +220,11 @@ h2 { font-size: 26px; font-weight: 500; margin: 0 0 16px; letter-spacing: -0.02e
 .inst { margin-top: 6px; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
 .created { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
 .created div { display: flex; align-items: center; gap: 6px; }
+.tag.key { display: inline-flex; align-items: center; gap: 3px; }
+.login .lnote { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-secondary); word-break: keep-all; overflow-wrap: anywhere; }
+.login .lpol { color: var(--text-primary); font-weight: 500; }
+.login .lcap { color: var(--text-primary); }
+.login .lerr { color: var(--color-error); }
+.login .lacts { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0 14px; flex-wrap: wrap; }
+.login .row b { min-width: 0; overflow-wrap: anywhere; }
 </style>

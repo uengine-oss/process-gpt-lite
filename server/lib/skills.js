@@ -22,6 +22,12 @@ function frontValue(head, key) {
   return block.join(' ').trim()
 }
 
+// a skill's name: letters, digits, '-' and '_' (a space becomes '-'), 64 at most — the folder name runs read it by
+export function skillName(v) {
+  const n = String(v ?? '').normalize('NFC').trim().replace(/\s+/g, '-').slice(0, 64)
+  return /^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(n) ? n : null
+}
+
 export function summarizeSkill(md = '') {
   const fm = /^---\n([\s\S]*?)\n---\n?/.exec(md)
   const head = fm ? fm[1] : ''

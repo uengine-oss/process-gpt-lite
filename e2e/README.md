@@ -303,16 +303,11 @@ PGPT_URL=http://localhost:18080 MAILPIT_URL=http://localhost:18025 npm run test:
 | 고객 메일이 문서를 요청하면 묻지 않고 초안(홈 "초안 검토" 카드 + 파일 카드), 메일 한 통이 마이닝 케이스로 | A-12 | agent | ✅ (평면도·한글 제안서까지 가는 설계 요청은 ✗ — 수십 분) |
 | 데모 메일함에서만 도착(`/api/mail/demo-arrive`, 아니면 400) | A-12 | agent | ✅ |
 | CADCraft 가 없는 설치는 평면도 없이 나머지 초안만 | — | — | ✗ (Docker lite 에서 수동 확인) |
-| 추천·등록·보류는 관리자만 | F-MN-01 | feature | ✅ |
+| 추천 목록(지도 「새 프로세스」의 「마이닝 추천」 재료)은 관리자만 · 따로 된 「마이닝」 화면만 부르던 경로(/mining/me · scan · unclassified · 하나 · 대화 · 등록 · 보류 · project-flows)는 없음(404) · 옛 /mining 주소는 지도로 | F-MN-01 · 01b | feature | ✅ (2026-12-09 지도에 흡수 — §155) |
 | 인계 기록 → process-miner 가 패턴으로 묶고 순서대로 도출 → 정식 등록 계약(단계·폼·시작/끝) | F-MN-02 | feature | ✅ (miner :8014 없으면 건너뜀) |
 | 다음 메일 라우팅 기준(형식 2개·낱말 2개) | F-MN-03 | feature | ✅ |
 | 등록된 프로세스와 맞는 메일 → 그 프로세스로 시작(프로세스 카드·`pro_mining_runs`) | A-13 | agent | ✅ (등록된 추천이 없으면 건너뜀) |
-| 관리자 화면(MiningView)에서 흐름 보기·정식 등록 | — | — | ✗ (관리자 계정이 필요 — 시험 계정은 관리자가 아님) |
-| 관리자가 추천 화면의 대화로 근거를 묻고, 단계를 옵션으로 정하면 언제 건너뛰는지 되묻고 조건을 들으면 정식 등록 정의에 배타 게이트웨이와 두 흐름의 조건(관리자 조건과 그 반대)을 넣어 새 버전으로 저장 · ProcessGPT 엔진이 그 조건대로 분기 · 다시 찾아도 그대로 · 새 사례는 제안으로 · 사례 옮기기 · 관리자가 정한 범주가 다음 판단에 이어짐 (단계 구성이 다른 정식 등록 프로세스 두 개) | A-MN-10 (`mining-admin-talk.spec.js`) | agent | 8088/lite 에서 (시험 계정 `pro-rt-mining-admin` 을 관리자로 바꿈, 테넌트의 기존 추천 세 개를 씀. 엔진 분기는 `process-gpt-completion/polling_service` 가 옆에 있을 때) |
-| 관리자가 대화로 택일 갈래(견적서 작성)의 조건을 고치면 새 버전으로 저장 · 모든 분기 흐름에 조건, 기본 흐름 없음 · 데모 메일이 업무 범주로 정식 등록 프로세스를 시작 · 폴링 서비스가 저장된 조건대로 갈래를 골라 인스턴스를 진행 (고객 회신 제외) | A-MN-11 (`mining-branch-run.spec.js`) | agent | 8088/lite + 폴링 서비스 |
-| 구성이 다른 두 정식 등록 프로세스(행사 견적·고객 회신: 계약서 요청 여부 / 설계 제안·견적 대응: 견적 합계 5천만 원)에서 갈래마다 데모 메일 한 통 · 업무 범주로 그 프로세스가 시작 · 에이전트 단계 뒤 엔진이 저장된 조건대로 참인 흐름 하나로 감 (합계 갈래는 그 인스턴스의 견적 합계로 판정) | A-MN-12 (`mining-branch-run-others.spec.js`) | agent | 8088/lite + 폴링 서비스 + deepagents·office-mcp |
-| 관리자가 대화로 행사 견적(계약 검토)·설계 제안(재무 검토)의 옵션 조건을 같은 뜻의 다른 말로 고치면 새 버전 하나로 저장(`by:'admin'`, 반대 조건은 업무 말) · 다음 메일이 그 새 버전으로 시작되고 엔진이 그 문장으로 판정 | A-MN-13 (`mining-branch-admin-others.spec.js`) | agent | 8088/lite + 폴링 서비스 + deepagents·office-mcp·cadcraft-cli |
-| 연습 메일로 새 업무 사례를 쌓아(일부만 검토 공유) 마이닝이 만든 추천에서, 업무 흐름이 정하지 못한 분기가 확인 필요로 남음(초안과 맞은 건수 또는 "초안 없음", 정식 등록 막힘) · 확정 전 미리보기 BPMN 에 조건 없음 · "초안대로" 또는 대화로 확정하면 `by:'admin'`, 반대쪽도 업무 말 조건 · 이미 닫힌 같은 사례는 이어 씀 | A-MN-14 (`mining-undecided-admin.spec.js`) | agent | 8088/lite + deepagents (시험 계정 `pro-rt-mining-finance` 를 검토자로) |
+| (걷어 냄) 따로 된 「마이닝」 화면(MiningView)의 흐름 보기 · 대화로 고치기 · 갈래 조건 · 확인 필요 · 미리보기 BPMN · 정식 등록 — A-MN-10~14 · 20~22(`tests/agent/mining-*.spec.js` 6개) | — | — | 2026-12-09 PO 「마이닝은 기존 프로세스 지도 내에 있는 기능에 중복 … 거기에 흡수」(D-1209-03)로 화면과 그 경로를 없애며 시험도 걷어 냄. 같은 일은 지도에서: 말로 고치기 · 갈래 조건(OntoEdgeRule) · 채택 · BPMN 탭 — 지도 쪽 시험이 본다. 이미 정식 등록된 흐름의 메일 받기(routeMail)는 그대로(A-13) |
 | 정의에서 필수·옵션 읽기·게이트웨이 넣고 빼기·저장 전 이벤트 정리 / 경계·제안 계산·말에서 단계·사례 가리기 | `server/test/mining-shape.test.js` · `server/test/mining-admin.test.js` · process-miner `tests/test_lite_admin_boundary.py` | unit | ✅ |
 
 ### 13d. 프로세스 개선 — 병목·가치 흐름·제약 이론·크리티컬 패스·개선 실행 (`lib/improve/*`, 설계 `process-gpt/openspec/changes/pgpt-pro-process-improvement`)
@@ -4501,6 +4496,33 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run cij -- npx playwright test --proje
 
 12-09 실행 결과(이 작업 트리, 자기 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 CIJ-U 8/8 · 통합 CIJ-I 6/6 · F-CIJ-01~03 3/3 · 실제 모델 78/78(중앙값 0.97초, 최대 2.2초 — `openspec/specs/craft-apps/e2e/results/cij-judge-1209.json`) · 이웃 회귀(`lib/agent.js` 를 부르는 시험 46개 — 새 판정 질문을 세던 판정 대역 4곳을 고침, 남은 실패는 origin/main 과 같음: `cij-regress.txt`) · `vite build` 통과. 고치기 전 코드에서 F-CIJ-01 은 「브라우저 작업 카드가 뜬다 … element(s) not found」로 실패했다(이 말이 SoundCraft 안내와 함께 대역 에이전트로 감). 영상(일부 공개): 데모 https://youtu.be/Y23P5sMp0go (1:03 — 고치기 전 서버는 SoundCraft 쪽 에이전트로, 고친 서버는 실제 모델이 web 0.95 로 판정해 브라우저 작업 카드, 배경음은 soundcraft 0.85 로 SoundCraft. 판정만 실제 모델, 라우터 · 에이전트 · 사이트는 대역) · 구현 설명 https://youtu.be/AmMFjdtAtSw (2:37). 데모 장면 `openspec/specs/craft-apps/e2e/results/craft-intent-demo-ko-frame-01~04.webp`. 사진(직접 열어 봄): `openspec/specs/craft-apps/e2e/results/cij-01-web-task-1280.png` · `cij-01-web-done-1280.png` · `cij-02-craft-390.png` · `cij-03-named-390-dark.png` · `cij-01-before-main-1280.png`.
 
+### 155. 「마이닝」을 회사 프로세스 지도에 흡수 — 따로 된 화면 · 메뉴 없음, 원천 필터(메일 · 프로젝트)는 지도로, 옛 주소는 지도의 알맞은 자리로 (스펙 `mining-suggestion` 「「마이닝」은 따로 된 화면 없이 회사 프로세스 지도에 들어 있다」, 변경 `openspec/changes/mining-admin-project-cases`)
+
+근거: change 보드 승인 요청 A-1207-08 — 2026-12-09 PO 「승인」(B. 마이닝 화면에도 프로젝트 건을 원천별로). 첫 검수 피드백 「마이닝은 자동으로 되는 것이며 관리자만 나오는건 아니다」(D-1209-02 — 구성원 누구나 보고 정하는 것만 관리자), 둘째 검수 피드백 「보니까... 마이닝은 기존 프로세스 지도 내에 있는 기능에 중복인거 같다 … 거기에 흡수되어야지 별도 메뉴로 존재할 필요가 뭐가 있는지??」(D-1209-03)로 따로 된 「마이닝」 화면을 지도에 흡수했다. 겹침 표와 없앤 것 · 옮긴 것은 변경의 design.md 「결정 9」.
+
+```bash
+cd server && node --test test/mapSources.test.js                                                                      # MAP-U-01~10 (모델 · DB · 그래프 없음)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/mapSources.integration.test.js    # MAP-I-01~04 (로컬 DB · 그래프 대역 · 실제 지도 셈 · 실제 경로)
+cd e2e && ~/.claude/tools/lite/reclock.sh run mapa -- npx playwright test --project=feature tests/feature/mining-admin-project-cases.spec.js --workers=1   # F-MAP-01~05 (자기 스택 9261~ · 5661~)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 지도 머리 출처 줄 아래 원천 필터 「메일」 · 「프로젝트」: 처음 둘 다, 단추마다 그 원천의 흐름 · 건 수(서버가 지도의 셈에서 센 것과 같음) | A-1207-08 · D-1209-03 | F-MAP-01 · MAP-U-04 · MAP-I-01 | feature · 단위 · 통합 | ✅ |
+| 끄면 그 원천의 건만 있는 흐름이 칩 줄 · 「새로 발견」에서 빠짐(보던 흐름이면 전체 지도로, 링크로 연 흐름은 칩만 숨긴 채 보임), 그 밖의 원천이 있거나 건이 없는 흐름은 늘 보임 · 새로 고쳐도 그대로(사람마다 기기에 `map.sources.<id>`) · 마지막 하나는 끌 수 없음 | proposal | F-MAP-02 · MAP-U-05 · 06 | feature · 단위 | ✅ |
+| 원천: 메일(지난 메일 읽기 · 메일 업무의 인계 기록 `mail:<…>`) · 프로젝트(project · project_handover) · 그 밖, 건이 어느 프로세스인지는 「바로잡기」 규칙(60% · 두 단계), 사라진 것 · 루틴은 빼고 | design | MAP-U-01~04 | 단위 | ✅ |
+| 숫자를 읽어도 모델에 묻지 않고(`loadEvents({ ask: false })`) 그래프에 쓰지 않음 · 숫자뿐(건 id · 사람 · 제목 없음) · 회사 그래프가 없으면 0 | design | MAP-I-01 · 02 · MAP-U-07 | 통합 · 단위 | ✅ |
+| 구성원도 같은 필터 · 숫자, 정하는 것(단계 바꾸기 · 다시 셈하기)은 관리자만, 프로젝트 근거는 그 프로젝트 주인에게만 · 메일 근거에 남의 고객 · 제목 없음(지도 근거 규칙) | D-1209-02 · 지도 근거 | F-MAP-04 · MAP-I-02 | feature · 통합 | ✅ |
+| 다른 회사의 같은 모양 건은 세지 않음 | 지금 규칙 | MAP-I-03 | 통합 | ✅ |
+| 휴대폰 390 · 밤 테마에서 필터 · 칩 줄이 넘치지 않음 | 화면 규칙 | F-MAP-03 · 04 | feature | ✅ |
+| 「프로세스 마이닝」 문이 어디에도 없음(지도 머리 · 프로세스 목록 머리, 관리자 · 구성원, PC · 휴대폰) | D-1209-03 | F-MAP-05 · F-MN-01b | feature | ✅ |
+| 옛 주소: /mining → 지도, /mining/project/<키> → 지도의 그 프로세스, /mining/<추천> → 관리자는 「새 프로세스」 패널에 그 추천을 재료로 — 지도가 비었거나 셈하는 중이어도(「셈하는 중…」), 없어진 추천이면 빈 패널, 구성원은 지도, 위 탭 「프로세스」 켜짐 · 새 추천 알림도 /process-map?suggestion=<id> | D-1209-03 | F-MAP-05 · MAP-U-08 · F-MN-01b | feature · 단위 | ✅ |
+| 「마이닝」 화면만 부르던 경로 없음(404), 지도가 쓰는 추천 목록은 관리자만 | D-1209-03 | MAP-I-04 · F-MN-01 | 통합 · feature | ✅ |
+| 지도(Ontological)가 없는 설치: 주기 찾기 · 추천 알림 끔(마이닝 서비스에 묻지 않음), 「프로세스」 탭 목록에 「회사 프로세스 지도를 연결하면 반복 업무를 찾아 드려요」 한 줄(알림 아님) — Lite 는 지도가 기본 필수 | 사용자 12-09 | MAP-U-10 · F-MAP-05 | 단위 · feature | ✅ |
+| 숫자는 「바로잡기」의 단계 읽기 · 건 고르기를 함께 쓰고 문턱은 설정(`rules.refine.minInside`), 회사마다 마지막 셈 동안 잠깐 둠 — 같은 셈이면 한 번 읽음(동시에 와도), 셈이 바뀌거나 10분이 지나면 다시, 실패는 두지 않음 · 못 읽으면 필터만 감춤 | verify.md · design 「여러 사용자 · 여러 대」 | MAP-U-02 · 03 · 07 · 09 | 단위 | ✅ |
+| 운영 규모(기록이 많은 회사)에서 숫자를 읽는 시간 | design 「위험」 | — | — | ✗ |
+| 마이닝 엔진(process-miner)과 지도 셈을 하나로 합치기 | design 「남은 질문」 | — | — | ✗(범위 밖) |
+
 ### 156. BPMN 그림을 손가락으로 끌어 옮긴다 — 보통 보기는 옆으로(위아래는 페이지 스크롤), 전체 화면은 모든 방향 + 두 손가락 확대 · 축소 (스펙 `process-map-formal` 「BPMN 그림은 손가락으로 끌어 옮기고, 전체 화면에서는 두 손가락으로 확대 · 축소한다」, 변경 `openspec/changes/bpmn-touch-pan`(ADR `design.md`))
 
 근거: 2026-12-09 태블릿 녹화(25초). 「여기에 이렇게 드래그를 해도 아래 위로는 스크롤이 되는데 여기 안쪽 내용이 왼쪽으로 안가는 문제가 있고, 확대를 해서 봐도 마찬가지 이쪽으로 지금 이동이 안됩니다.」 bpmn-js는 마우스 끌기 · 휠로만 캔버스를 옮겨, 손가락으로는 「프로세스」 탭 BPMN의 잘린 오른쪽 단계를 볼 수 없었다(「전체 화면」에서도). 손가락은 Chromium 터치 흉내(CDP `Input.dispatchTouchEvent` — 브라우저의 touch-action · 스크롤 판단을 그대로 거침)다. 이 작업 트리의 BFF · Vite를 자체 스택으로 띄우며(회사 `btp-e2e`, BFF 9161~ · 웹 5561~), 회사 그래프 · 모델은 대역이다. 회사 · 사람은 지어낸 것이다(가나정밀 「설계 변경 요청 처리」 — 레인 2 · 단계 9, 윤가람 · 정하윤).
@@ -4609,3 +4631,76 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run wae-live -- env RT_REAL_LLM=1 [RT_
 | 운영 deepagents의 답 형식 · 실제 지도 사이트(카카오맵 등) · PC 브라우저(데스크톱 앱)의 그림 | — | — | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor` 사용): 단위 WAE-U01~12 12/12 · F-WAE-01~06 6/6 · 실제 모델 F-WAE-07 근거 켬 6번 · 끔 3번 모두 끝까지(평균 켬 75.9초 · 모델 호출 11번, 끔 55.0초 · 9.7번 — `openspec/specs/web-answer-evidence/e2e/results/f-wae-07-measure.json`) · `vite build` 통과. 고치기 전 코드(origin/main 5804c1ee)에서는 F-WAE-01(답 글의 「11~20시 … 4~5분」 사이가 `<del>`) · F-WAE-04(카드 0개) · F-WAE-06(`<del>`)이 실패한다(`wae-before-1209.txt`). 브라우저 이웃 회귀: agent-browser 20/20 · browser-intent 13/13 · browser-download-names 5/5 · browser-restart 4/4 · safe-html 7/7, 이 작업 트리의 BFF · Vite 를 따로 띄워(`PGPT_URL` · `API_URL` · `PGPT_TENANT`) browser-dock 3/3 · browser-stall 4/4 · browser-vault-wall 4/4 · browser-where 5/5. browser-queue-answers 는 F-BQ-02 가 고치기 전 코드에서도 같은 출력으로 실패한다(1/8, 뒤 6개는 직렬이라 돌지 않음). 사진: `openspec/specs/web-answer-evidence/e2e/results/f-wae-*` · `wae-00-before-*` · 데모 장면 `web-evidence-demo-ko-frame-01~07.webp`. 영상: 데모 https://youtu.be/uF8gdlolY-0 · 구현 설명 https://youtu.be/05NBfjevtVw. 「단계별 시험 수」 표는 다음 집계 때 반영한다(이 묶음은 feature 6개 · 단위 12개가 새로, F-WAE-07 은 수동).
+
+### 160. 폴더를 그냥 올려도 스킬을 알아보고 묻는다 — 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 · 다른 스킬을 호출하면 해당 스킬도 확인하고, 「설정 › 스킬 › ＋ 스킬 추가」(폴더 · ZIP · 채팅) (스펙 `folder-skills`(새 capability) 「폴더를 그냥 올려도 스킬이 들어 있으면 알아차리고 묻는다」 · 「선택한 하위 폴더만 스킬 폴더가 되고 원래 폴더는 그대로 남는다」 · 「등록한 뒤 원래 폴더가 바뀌면 그 스킬에 개선 후보를 만든다」 · 「다른 스킬을 부르는 스킬은 해당 스킬도 가져오도록 안내한다」 · 「올리기 전 미리 보기에서 스킬을 선택할 수 있다」 · 「설정 › 스킬에 「＋ 스킬 추가」를 두고 폴더 · ZIP · 채팅으로 추가한다」 · 「같은 이름의 스킬은 덮어쓰지 않는다」 · 「올리는 스킬은 기존 검사를 그대로 거치고, 실행되는 항목을 알린다」 · 「SKILL.md가 없으면 …」 · 「등록한 스킬은 실행에서 쓰인다」 · 「밤 화면과 휴대폰에서도 동일하게 표시한다」, 변경 `openspec/changes/folder-as-skill`(ADR `design.md`))
+
+근거: 2026-12-09 사용자(채팅) 「스킬을 등록하는방법? 폴더 추가할때 스킬이라고명시해주면 스킬로 등록? 되면 되는거 아닐지.. 지금 어떻게 추가할 수 있는지.. UI 가 안보여...」 · 「폴더에 그냥 등록하면 분석해서 스킬이 포함된 경우 "스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요...?" 가 뜨면 어떨까나... ?? 그리고 스킬내에 다른 스킬을 언급한 스킬인 경우 해당 스킬을 가져오도록 유도해야 하지 않을까?」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `folder-skill`)에서 실행한다. 모델은 대역이다(「다른 스킬을 부르는지」는 정해 둔 답, 채팅 앞단은 template-folders와 같은 대역). deepagents도 대역이다(스킬 설치 · 목록, 채팅 실행은 지정한 스킬 문서 — 내 사본 `/workspace/.pro-skills/…` 또는 회사 설치본 — 를 실제로 읽고 문서의 견적 번호 규칙을 답에 사용한다). 판단 품질은 실제 모델로 따로 측정한다(`server/eval/skillDeps`). 사람 · 회사는 가상이다(윤가람 · 정하윤, 가나정밀).
+
+```bash
+cd server && node --test test/folderSkill.test.js                                                     # FSK-U-01~08 (찾기 · 서버=화면 · 판단 결과 · 확인 못 함 · 모델 입력 · ZIP · 호출 상한 · 같은 규칙 한 곳)
+cd server && node --test --test-concurrency=1 test/folderSkill.integration.test.js                    # FSK-I-01~13 (개발 DB · git · 대역 deepagents)
+cd e2e && ~/.claude/tools/lite/reclock.sh run folder-skill -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-skill.spec.js   # F-FSK-01~13 (8988 · 5388 · 대역 59988)
+# 고치기 전 코드: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 FSK_BEFORE=1 — F-FSK-00 · 사진 fsk-00-before-*
+cd server && FSK_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillDeps/measure.mjs --n 3     # 「다른 스킬을 부르는지」 실제 모델 평가(16가지 × 3)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 수정 전: 「설정 › 스킬」에 추가 단추가 없고 「채팅에서 "○○ 스킬 만들어줘"로 추가돼요」 한 줄뿐 | 사용자 12-09 | F-FSK-00 | feature(수정 전 코드) | ✅ |
+| 스킬 폴더를 폴더 목록에 끌어다 놓기 → 「스킬로 등록」이 켜져 있음(이름 · 설명 · 스크립트) → 스킬 폴더 하나만 생성(일반 폴더 없음, 비공개) → 설정 › 스킬에 「내 스킬 · 비공개」 · 「필요한 스킬 1개 없음」 → 채팅에서 해당 스킬 사용(내 사본) | 사용자 12-09 · 브리프 | F-FSK-01 · FSK-I-01 | feature · 통합 | ✅ |
+| 일반 폴더로 올림(.claude/skills 셋) → 띠 · 채팅 카드 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 → 둘을 선택해 등록(회사에 공유 + 한 번 더 확인) → 원래 폴더 유지, 남은 하나 「나중에」 → 카드 「나중에」 · 메뉴 ⋯ › 「스킬로 등록」에 셋 표시 | 사용자 12-09(추가 요청) | F-FSK-02 · FSK-I-04 · 05 | feature · 통합 | ✅ |
+| 부르는 스킬(모델 판단): 같은 폴더 → 「함께 등록해요」 미리 체크 · 회사에 있음 → 「이미 있어요 · 회사 스킬」 · 없음 → 「「○○」 스킬이 필요해요」 + 내 PC · 폴더 · ZIP · 채팅(입력창 · 설정 메뉴로 연결), 그대로 등록 가능하며 목록에 「필요한 스킬 N개 없음」 표시(해당 스킬이 생기면 사라짐) | 사용자 12-09(추가 요청) | F-FSK-03 · FSK-U-03 | feature · 단위 | ✅ |
+| 판단 실패 → 「확인 못 함」, 등록 가능 · 상대 경로 링크는 구조로 해석 | 브리프 | FSK-U-04 · 05 | 단위 | ✅ |
+| 「이 폴더는 묻지 않기」(폴더 설정에 저장) · 동기화로 새로 올린 SKILL.md만 다시 물음 · 수정한 SKILL.md는 묻지 않음 · 보기 권한만 있으면 403 | 위임 판단 · 브리프 | F-FSK-04 · FSK-I-06 | feature · 통합 | ✅ |
+| 같은 이름: 미리 알림 · 409 → 다른 이름 · 작성자 「새 내용으로 바꾸기」 → 변형(main 유지), 다른 사람 409(canReplace false) · 바꾸기 403 | 브리프 | F-FSK-05 · FSK-I-03 | feature · 통합 | ✅ |
+| 휴대폰 390: 「＋ 스킬 추가」(폴더 고르기 없음) › ZIP 고르기 → 이 화면에서 압축 해제(ZIP 밖 경로는 풀지 않고 「빠지는 것」에 표시) → 등록 | 브리프 | F-FSK-06 · FSK-U-06 | feature · 단위 | ✅ |
+| SKILL.md 없음 → 「SKILL.md 가 있어야 스킬이 돼요」 + 채팅으로 만들기(입력창), 서버도 400 no_skill_md 반환 | 위임 판단 | F-FSK-07 · FSK-I-08 | feature · 통합 | ✅ |
+| 밤 화면: 미리 보기 · 띠 · 카드 · 스킬 목록(PC · 휴대폰) | 브리프 | F-FSK-08 | feature | ✅ |
+| 회사에 공유한 스킬 → 다른 사람의 채팅 실행에서 사용(설치본) | 브리프 | F-FSK-09 · FSK-I-02 | feature · 통합 | ✅ |
+| 서버 재검사: 비밀 파일 이름 · 열쇠 형태 · 폴더 밖 경로 · SKILL.md 없음 · description 없음 | 브리프 | FSK-I-08 | 통합 | ✅ |
+| 미리 선택한 것은 올린 뒤 묻지 않음 · 보기 권한만 있으면 등록 시 403 반환 | 브리프 | FSK-I-07 | 통합 | ✅ |
+| 「회사에 공유」는 한 번 더 확인(실행 설정이 있으면 해당 문구 사용) — 확인 전에는 등록 단추 비활성화, 서버도 확인 표시가 없으면 409 `company_confirm` · `runs_confirm`(+runs) 반환 | 사용자 결정 12-09 | F-FSK-02 · 03 · 10 · FSK-I-02 | feature · 통합 | ✅ |
+| 공유 실패(설치 거절) → 내 스킬로 유지하고 이유 · 「스킬 폴더에서 다시 공유할 수 있어요」 안내 | 검증 A2-2 | FSK-I-09 | 통합 | ✅ |
+| 열린 카드는 폴더마다 하나 — 다른 사람이 새로 올리면 기존 카드 「다른 사람에게 넘김」 · 새로 올린 사람에게 카드 하나(질문 중인 스킬 전체) | 사용자 결정 12-09 | F-FSK-11 · FSK-I-10 | feature · 통합 | ✅ |
+| 등록 뒤 원래 폴더의 해당 위치 변경 → 스킬에 개선 후보(변형 「원본 폴더 「…」의 새 내용」 + 반영 요청 + 반영 권한자 알림) 생성, 열린 후보는 갱신 · 반영 뒤에는 새로 생성 · 위치 밖 변경 · SKILL.md 삭제 시 후보 없음 | 사용자 결정 12-09 | F-FSK-12 · FSK-I-11 | feature · 통합 | ✅ |
+| 질문 중이던 SKILL.md 삭제 → 목록에서 제외하고, 모두 제외되면 카드 「빠짐」 표시 | 검증 A2-3 | FSK-I-12 | 통합 | ✅ |
+| 각각 다른 연결의 동시 요청(사전 선택 12 · 두 사람의 알림) → 유실 없음 · 열린 카드 하나 | 검증 B2-1 | FSK-I-13 | 통합 | ✅ |
+| 호출하는 스킬 판단의 호출 상한(한 사람 1분 20번 · 한 회사 200번) → 초과 시 모델을 호출하지 않고 「확인 못 함」 처리 | 검증 A3-1 | FSK-U-07 | 단위 | ✅ |
+| 스킬 이름 · 이름 대조 · SKILL.md 판단은 한 곳에 통합(내 PC 에이전트와 같은 함수) | 검증 B1-2 | FSK-U-08 | 단위 | ✅ |
+| 보기 권한만 있으면 묻지 않음(ask:false) · 카드를 받을 편집자가 없으면 카드 없이 띠만 표시 · 띠의 「같은 이름」에는 내가 볼 수 있는 이름만 표시 · 카드 닫기도 잠금 안에서 처리 | 승인 뒤 검증 B4-2 · A1-2 · A3-2 · B2-2 | F-FSK-04 · FSK-I-07 · 13 · 14 | feature · 통합 | ✅ |
+| 높이가 낮은 화면 1280×720 — 스킬이 여러 개인 띠 내부를 스크롤해 한 번 더 확인하는 항목 · 「등록」에 접근 가능(녹화 중 발견) | 데모 녹화 12-10 | F-FSK-13 | feature | ✅ |
+| 서버와 화면의 스킬 판단 일치(이름 · front matter 형식 · 문제 · 스크립트 · 실행 설정) | 설계 결정 6 | FSK-U-01 · 02 | 단위 | ✅ |
+| 실제 모델의 판단 품질(부름 · 안 부름 · 이름만 비슷함 · 영어 · 한국어 혼용) | 브리프 | `eval/skillDeps` | 평가 | ✅ 44/48 |
+| 실제 deepagents · 실제 휴대폰의 ZIP 고르기 창 | — | — | — | ✗ |
+
+12-10 승인 뒤: 단위 8/8 · 통합 FSK-I-01~14 13/13 · F-FSK-01~13 13/13 · 이웃 서버 164/165(같은 FFO-L3) · 이웃 Playwright 36/36(zip-folder 포함).
+
+12-09 21:3x 독립 검증 반영 뒤: 단위 FSK-U-01~08 8/8 · 통합 FSK-I-01~13 12/12 · F-FSK-01~12 12/12(1.2분) · 관련 서버 시험 145/146(같은 FFO-L3) · 관련 Playwright 시험 29/29.
+
+12-09 첫 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 FSK-U-01~06 6/6 · 통합 FSK-I-01~07 7/7 · F-FSK-01~09 9/9(1.1분) · F-FSK-00(수정 전 origin/main 5ed2b6eb) 1/1 · `npx vite build` 통과. 관련 시험: 서버 `pcProposals` · `championFolders` · `folderDrop` · `folderDropUpload` · `folderTrash` · `templateFolders` · `i18n-dictionary`와 함께 137/138(`folderFindOpen` FFO-L3은 공용 node_modules에 개발 의존성 `cfb`가 없어 시작 전에 실패 — 이번 변경과 무관), Playwright folder-drop F-DR 10/10 · champion-folders F-CH 7/7 · pc-proposals F-PCP 5/5 · template-folders F-TF 7/7. 실제 모델 평가: 16가지 × 3 = 44/48(정밀도 0.89 · 재현율 1.00 · 중앙값 981 ms · p90 2.9초). 사진 · 출력: `openspec/specs/folder-skills/e2e/results/fsk-*`.
+
+### 162. 예약 실행도 내 계정으로 — 예약마다 로그인 동의, 되돌릴 수 없는 일은 기한 있는 승인 카드, 채팅에서 시킨 「지금 실행」은 사람이 있는 실행 (스펙 `scheduled-login-consent` · `agent-browser` · `browser-handoff` 델타, 변경 `openspec/changes/scheduled-login-consent`(ADR `design.md`))
+
+근거: 2026-12-09 휴대폰 — 「매월 1일 … NotebookLM 에서 2개월 넘은 노트를 … 백업한 뒤 삭제」 예약을 「일단 지금 바로 한번 해봐」로 돌렸더니 로그인 전 소개 화면만 보고 「공개 페이지를 읽기만 해요」, 사용자 「왜 로그인이 자동으로 안되나. 나의 vault 에 이미 로그인 정보가 다 들어있을텐데」 → 「예약마다 동의(추천)」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB)에서 실행한다. 모델 · 판정 · deepagents 는 이 파일이 띄우는 대역이고, 사이트는 지어낸 대역 「노트 서비스」(`server/test/fixtures/noteService.mjs`), 사람은 지어낸 가나정밀 윤가람이다.
+
+```bash
+cd server && node --test test/scheduleLogins.test.js test/scheduleLogins.integration.test.js      # SLC-U-01~33 (모델 없음 · 개발 DB)
+cd server && node --test test/scheduleLogins.browser.e2e.mjs                                         # SLC-I-01~03 (실제 Chromium · 보관함)
+cd e2e && ~/.claude/tools/lite/reclock.sh run slc -- npx playwright test --project=feature tests/feature/scheduled-login-consent.spec.js --workers=1   # F-SLC-01~06 (자체 스택 9091~ · 5491~)
+# 고치기 전 코드와 비교: origin/main 코드에서 SLC_BEFORE=1 — F-SLC-00, 사진 slc-00-before-*
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 내 계정 사이트가 필요한 예약을 만들면 동의 카드(사이트 · 할 수 있는 일 · 「허락하면 90일 동안」) — 「허락」 · 「안 함」, 다른 기기 화면도 같이 바뀜, 1280 · 390 밤 · 영어 | 사용자 12-09 | F-SLC-01 · SLC-U-01 · 02 · 03 | feature · 단위 | ✅ |
+| 동의는 예약 하나에 하나(DB) — 만료 · 거두기 · 예약을 지우면 · 할 일이 바뀌면 다시 묻기, 남의 예약 · 다른 회사 404, 두 번 답하면 409 answered | 스펙 | SLC-U-04~09 · 29 | 단위(DB) | ✅ |
+| 채팅에서 시킨 「지금 실행」(라우터 모델이 고른 것)은 사람이 있는 실행 — 로그인한 채로 내려받고, 삭제는 승인 카드(고치기 전 코드에서는 읽기만) | 사용자 12-09 · 위임 판단 B3-3 | F-SLC-02 · SLC-U-22 · 23 · 28 · F-SLC-00 | feature · 단위 | ✅ |
+| 예약 시각의 실행 — 허락한 사이트에서만 서버 프로필 · 보관함 로그인(사람을 부르지 않음), 「예약 허락으로 내 계정 사용」 · 「서버 브라우저 · 예약 허락」, 동의 밖 사이트 · 다른 호스트는 열지 않음, PC 가 「모두」여도 서버 | 스펙 | F-SLC-03 · SLC-I-01 · SLC-U-10~13 · 24 | feature · 통합 · 단위 | ✅ |
+| 되돌릴 수 없는 일은 회사가 「허용」이어도 기한 있는 승인 카드(Home · 휴대폰 알림) — 승인하면 그 단계에서, 취소 · 기한 지남(건너뛰고 알림) · 거두면 멈춤 | 사용자 12-09 | F-SLC-03 · SLC-I-01 · 02 · SLC-U-14 · 15 · 16 · 32 | feature · 통합 · 단위 | ✅ |
+| 로그인을 끝내지 못하면 멈추고 한 번 알림 — 계정 둘 · 틀린 비밀번호 · 코드가 메일에 없음, 고르기 · 고침 · 코드 카드 없음, 안내는 「채팅에서 맡겨 로그인한 뒤 보관함에 저장」 | 스펙 | SLC-I-03 · SLC-U-17 · 18 · 27 · 30 | 통합 | ✅ |
+| 설치 설정 off · 회사 가드레일 차단이면 카드 없이 안내 칩, 설정에 「허락하기」 없음 · 409 capped | 스펙 | F-SLC-05 · SLC-U-19 · 20 | feature · 단위 | ✅ |
+| 「묻기」 회사 — 카드 · 설정에 정책 줄, 허락마다 결정 원장 한 줄(require_approval · approved), 나중에 「묻기」로 바뀌면 다시 묻기, 「기록」은 실행마다 한 줄 | 사용자 12-09 (다) | F-SLC-06 · SLC-U-21 · 25 · 26 · 33 | feature · 단위(DB) | ✅ |
+| 설정 › 예약된 작업의 「내 계정 로그인」 칸 · 거두기 뒤에는 읽기만, 1280 · 390 밤 | 스펙 | F-SLC-04 · SLC-U-05 | feature · 단위 | ✅ |
+| 실제 사이트(NotebookLM)에서의 예약 실행 · 실제 2단계 인증 | — | — | — | ✗ |
+
+12-10 실행 결과(이 작업 트리, 자체 스택, BFF 는 `NODE_PATH` 로 `word-extractor`): 단위 16/16 · DB 6/6 · 통합 3/3 · F-SLC-01~06 6/6 · `vite build` 통과. 이웃 화면 시험 agent-browser 20/20 · browser-intent 13/13 · guardrails 4/4 · agenda-reminders 10/10 · browser-vault-wall 4/4 · schedules 2/2(1 건너뜀) 통과. vault-connectors 3개는 이 작업 트리로 띄운 BFF 에서 보관함 주소가 사람 id 를 받지 못해 실패한다(이 변경이 고치지 않은 곳).
