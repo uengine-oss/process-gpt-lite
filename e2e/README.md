@@ -4473,3 +4473,35 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run plus-menu -- env RT_WORKERS=1 npx 
 | 실제 휴대폰(안드로이드 Chrome · iOS Safari)의 파일 고르기 창 · 자판 | — | — | — | ✗ |
 
 12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 CPL-U-01~06 6/6(인접 시험인 `chatAgentPick` · `i18n-dictionary` · `imeModel` · `homeDockPlace`와 함께 23/23) · F-CPL-01~07 7/7 · `npx vite build` 통과. 수정 전 코드(origin/main a8b9f232)에서는 F-CPL-01이 `locator('.agentrow') Expected: 0 Received: 1`로 실패한다. 수정한 기존 시험: compact-composer F-CC-01~04 · 06~11 10/10, F-CC-05는 앞부분의 실패(origin/main에서도 실패 — 「마지막 계획 카드가 입력창에 가려지지 않음」 기댓값 ≤ 728.5, 이번 실제 730.9, main 823.9)로 멈추며 이후의 휴대폰 홈 입력창 확인은 해당 줄만 soft로 바꾼 사본에서 통과, chat-agent-picker F-CA-01~09 · 13~15 11/11, chat-agent-desktop F-CA-09~12 4/4, pc-proposals F-PCP-01~05 5/5, voice-dictation F-VD-01 · 06과 messenger-file-mention F-FM-10 3/3(이 작업 트리의 스택에 `PGPT_URL` · `API_URL` 설정). 사진: `openspec/specs/chat-composer/e2e/results/cpl-*`(휴대폰 390 메뉴 열림 · 닫힘 · 목록 · 점, PC 1280, 밤 테마, 수정 전 `cpl-00-before-*`).
+
+### 160. 폴더를 그냥 올려도 스킬을 알아보고 묻는다 — 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 · 다른 스킬을 부르면 그 스킬도 챙기고, 「설정 › 스킬 › ＋ 스킬 추가」(폴더 · ZIP · 채팅) (스펙 `folder-skills`(새 capability) 「폴더를 그냥 올려도 스킬이 들어 있으면 알아차리고 묻는다」 · 「고른 하위 폴더만 스킬 폴더가 되고 원래 폴더는 그대로 남는다」 · 「다른 스킬을 부르는 스킬은 그 스킬도 가져오도록 이끈다」 · 「올리기 전 미리 보기에서 스킬을 고를 수 있다」 · 「설정 › 스킬에 「＋ 스킬 추가」를 두고 폴더 · ZIP · 채팅으로 추가한다」 · 「같은 이름의 스킬은 덮어쓰지 않는다」 · 「올리는 스킬은 지금의 검사를 그대로 거치고, 실행하는 것을 알린다」 · 「SKILL.md가 없으면 …」 · 「등록한 스킬은 실행에서 쓰인다」 · 「밤 화면과 휴대폰에서도 같다」, 변경 `openspec/changes/folder-as-skill`(ADR `design.md`))
+
+근거: 2026-12-09 사용자(채팅) 「스킬을 등록하는방법? 폴더 추가할때 스킬이라고명시해주면 스킬로 등록? 되면 되는거 아닐지.. 지금 어떻게 추가할 수 있는지.. UI 가 안보여...」 · 「폴더에 그냥 등록하면 분석해서 스킬이 포함된 경우 "스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요...?" 가 뜨면 어떨까나... ?? 그리고 스킬내에 다른 스킬을 언급한 스킬인 경우 해당 스킬을 가져오도록 유도해야 하지 않을까?」. 자체 스택(이 작업 트리의 BFF · Vite, 개발 DB, 회사 `folder-skill`)에서 실행한다. 모델은 대역이다(「다른 스킬을 부르는지」는 정해 둔 답, 채팅 앞단은 template-folders와 같은 대역). deepagents도 대역이다(스킬 설치 · 목록, 채팅 실행은 지정한 스킬 문서 — 내 사본 `/workspace/.pro-skills/…` 또는 회사 설치본 — 를 실제로 읽고 문서의 견적 번호 규칙을 답에 사용한다). 판단 품질은 실제 모델로 따로 측정한다(`server/eval/skillDeps`). 사람 · 회사는 가상이다(윤가람 · 정하윤, 가나정밀).
+
+```bash
+cd server && node --test test/folderSkill.test.js                                                     # FSK-U-01~06 (찾기 · 서버=화면 · 판단 결과 · 확인 못 함 · 모델 입력 · ZIP)
+cd server && node --test --test-concurrency=1 test/folderSkill.integration.test.js                    # FSK-I-01~07 (개발 DB · git · 대역 deepagents)
+cd e2e && ~/.claude/tools/lite/reclock.sh run folder-skill -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/folder-skill.spec.js   # F-FSK-01~09 (8988 · 5388 · 대역 59988)
+# 고치기 전 코드: origin/main 을 꺼낸 작업 트리에 같은 파일을 두고 FSK_BEFORE=1 — F-FSK-00 · 사진 fsk-00-before-*
+cd server && FSK_EVAL_ENV=<PRO_LLM_* 가 든 .env> node eval/skillDeps/measure.mjs --n 3     # 「다른 스킬을 부르는지」 실제 모델 평가(16가지 × 3)
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 수정 전: 「설정 › 스킬」에 추가 단추가 없고 「채팅에서 "○○ 스킬 만들어줘"로 추가돼요」 한 줄뿐 | 사용자 12-09 | F-FSK-00 | feature(수정 전 코드) | ✅ |
+| 스킬 폴더를 폴더 목록에 끌어다 놓기 → 「스킬로 등록」이 켜져 있음(이름 · 설명 · 스크립트) → 스킬 폴더 하나만 생성(일반 폴더 없음, 비공개) → 설정 › 스킬에 「내 스킬 · 비공개」 · 「필요한 스킬 1개 없음」 → 채팅에서 해당 스킬 사용(내 사본) | 사용자 12-09 · 브리프 | F-FSK-01 · FSK-I-01 | feature · 통합 | ✅ |
+| 일반 폴더로 올림(.claude/skills 셋) → 띠 · 채팅 카드 「스킬이 포함된 폴더입니다. 해당 스킬을 등록할까요?」 → 둘을 선택해 등록(회사에 공유) → 원래 폴더 유지, 남은 하나 「나중에」 → 카드 「나중에」 · 메뉴 ⋯ › 「스킬로 등록」에 셋 표시 | 사용자 12-09(추가 요청) | F-FSK-02 · FSK-I-04 · 05 | feature · 통합 | ✅ |
+| 부르는 스킬(모델 판단): 같은 폴더 → 「함께 등록해요」 미리 체크 · 회사에 있음 → 「이미 있어요 · 회사 스킬」 · 없음 → 「「○○」 스킬이 필요해요」 + 내 PC · 폴더 · ZIP · 채팅(입력창 · 설정 메뉴로 연결), 그대로 등록 가능하며 목록에 「필요한 스킬 N개 없음」 표시(해당 스킬이 생기면 사라짐) | 사용자 12-09(추가 요청) | F-FSK-03 · FSK-U-03 | feature · 단위 | ✅ |
+| 판단 실패 → 「확인 못 함」, 등록 가능 · 상대 경로 링크는 구조로 해석 | 브리프 | FSK-U-04 · 05 | 단위 | ✅ |
+| 「이 폴더는 묻지 않기」(폴더 설정에 저장) · 동기화로 새로 올린 SKILL.md만 다시 물음 · 수정한 SKILL.md는 묻지 않음 · 보기 권한만 있으면 403 | 위임 판단 · 브리프 | F-FSK-04 · FSK-I-06 | feature · 통합 | ✅ |
+| 같은 이름: 미리 알림 · 409 → 다른 이름 · 작성자 「새 내용으로 바꾸기」 → 변형(main 유지), 다른 사람 409(canReplace false) · 바꾸기 403 | 브리프 | F-FSK-05 · FSK-I-03 | feature · 통합 | ✅ |
+| 휴대폰 390: 「＋ 스킬 추가」(폴더 고르기 없음) › ZIP 고르기 → 이 화면에서 압축 해제(ZIP 밖 경로는 풀지 않고 「빠지는 것」에 표시) → 등록 | 브리프 | F-FSK-06 · FSK-U-06 | feature · 단위 | ✅ |
+| SKILL.md 없음 → 「SKILL.md 가 있어야 스킬이 돼요」 + 채팅으로 만들기(입력창), 서버도 400 no_skill_md 반환 | 위임 판단 | F-FSK-07 · FSK-I-07 | feature · 통합 | ✅ |
+| 밤 화면: 미리 보기 · 띠 · 카드 · 스킬 목록(PC · 휴대폰) | 브리프 | F-FSK-08 | feature | ✅ |
+| 회사에 공유한 스킬 → 다른 사람의 채팅 실행에서 사용(설치본) | 브리프 | F-FSK-09 · FSK-I-02 | feature · 통합 | ✅ |
+| 서버 재검사: 비밀 이름 · 열쇠 모양 · 폴더 밖 경로 · SKILL.md 없음 · description 없음 · 미리 선택한 것은 묻지 않음 | 브리프 | FSK-I-07 | 통합 | ✅ |
+| 서버와 화면의 스킬 판단 일치(이름 · front matter 형식 · 문제 · 스크립트 · 실행 설정) | 설계 결정 6 | FSK-U-01 · 02 | 단위 | ✅ |
+| 실제 모델의 판단 품질(부름 · 안 부름 · 이름만 비슷함 · 영어 · 한국어 혼용) | 브리프 | `eval/skillDeps` | 평가 | ✅ 44/48 |
+| 실제 deepagents · 실제 휴대폰의 ZIP 고르기 창 | — | — | — | ✗ |
+
+12-09 실행 결과(이 작업 트리, 자체 스택, BFF는 `NODE_PATH`로 `word-extractor` 사용): 단위 FSK-U-01~06 6/6 · 통합 FSK-I-01~07 7/7 · F-FSK-01~09 9/9(1.1분) · F-FSK-00(수정 전 origin/main 5ed2b6eb) 1/1 · `npx vite build` 통과. 관련 시험: 서버 `pcProposals` · `championFolders` · `folderDrop` · `folderDropUpload` · `folderTrash` · `templateFolders` · `i18n-dictionary`와 함께 137/138(`folderFindOpen` FFO-L3은 공용 node_modules에 개발 의존성 `cfb`가 없어 시작 전에 실패 — 이번 변경과 무관), Playwright folder-drop F-DR 10/10 · champion-folders F-CH 7/7 · pc-proposals F-PCP 5/5 · template-folders F-TF 7/7. 실제 모델 평가: 16가지 × 3 = 44/48(정밀도 0.89 · 재현율 1.00 · 중앙값 981 ms · p90 2.9초). 사진 · 출력: `openspec/specs/folder-skills/e2e/results/fsk-*`.

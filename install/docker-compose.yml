@@ -402,6 +402,8 @@ services:
       PRO_FOLDERS_IMPORT_TIMEOUT_S: ${FOLDERS_IMPORT_TIMEOUT_S:-900}
       PRO_FOLDERS_IMPORT_KEEP_FREE_MB: ${FOLDERS_IMPORT_KEEP_FREE_MB:-1024}
       PRO_FOLDERS_IMPORT_KEEP_FREE_PCT: ${FOLDERS_IMPORT_KEEP_FREE_PCT:-0}
+      # a skill being registered: how long the fast model may take to say which other skills it calls (README 「스킬이 든 폴더」)
+      PRO_SKILL_DEPS_TIMEOUT_MS: ${SKILL_DEPS_TIMEOUT_MS:-20000}
       PRO_MCP_HUB_URL: http://mcp-hub:8500
       PRO_MCP_VALIDATE_BASE: http://server:8787
       PRO_MCP_RUNTIME_BASE: http://server:8787

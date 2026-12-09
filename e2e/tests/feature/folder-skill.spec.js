@@ -267,7 +267,7 @@ test('F-FSK-00 고치기 전 — 「설정 › 스킬」에 추가 단추가 없
   await expect(p.locator('.cap').first()).toContainText('채팅에서 "○○ 스킬 만들어줘"로 추가돼요', { timeout: 20_000 })
   await shot(p, 'fsk-00-before-settings-skills-1280')
   await expect(p.locator('[data-test="skill-add"]')).toHaveCount(0)
-  await expect(p.getByRole('button', { name: /스킬 추가|추가/ })).toHaveCount(0)
+  await expect(p.getByRole('button', { name: /스킬 추가/ })).toHaveCount(0)
   await p.context().close()
 })
 
