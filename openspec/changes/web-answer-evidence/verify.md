@@ -1,44 +1,50 @@
-# 검증 — web-answer-evidence (2026-12-09 21:38 · 단계 A+B)
+# 검증 — web-answer-evidence (2026-12-09 21:42 · 단계 A+B)
 
 ## 요약
-검토한 문서는 proposal, 스펙 델타 2개(web-answer-evidence 신규, markdown-rendering ADDED), design, tasks, 그리고 지난 검증(verify.md 21:19)입니다. 관련 기존 스펙(link-preview · markdown-rendering · agent-browser)과 바뀐 코드(`server/lib/webEvidence.js` · `agentBrowser.js` · `browser.js` · `src/components/Message.vue` · `EvidenceCards.vue`)도 맞춰 보았습니다. 지난 검증에서 「고칠 것」 3개와 「물을 것」 1개가 나왔는데, 넷 다 반영됐습니다(설명서에 환경 변수 추가, design에 「여러 사용자 · 여러 대」 · 「배포 변화 없음」 · 「결과」 절 추가, 스펙에서 파일 경로 제거, 기본 켬은 사용자 결정 (가)로 정함).
-새로 찾은 가장 중요한 지적은 하나입니다. 기존 스펙 link-preview의 「링크가 있는 메시지 아래에 미리보기 카드를 단다」(SHALL)와 새 스펙이 부딪칩니다. 새 스펙은 근거 카드가 붙은 답에서 링크 미리보기를 표시하지 않는다고 정했는데(코드 `Message.vue:398-399`도 그렇게 동작), link-preview 스펙을 MODIFIED로 고치지 않았습니다.
+proposal, 스펙 델타 3개(web-answer-evidence 신규, markdown-rendering 추가, link-preview 변경), design, tasks를 읽었습니다. 기존 스펙 agent-browser · link-preview · markdown-rendering과 비교했고, 열린 change edge-step-condition과 겹치는지도 봤습니다. 코드는 `server/lib/webEvidence.js` · `browser.js` · `agentBrowser.js` · `agent.js` · `Message.vue` · `EvidenceCards.vue`를 확인했습니다.
+
+꼭 고쳐야 할 모순이나 원칙 위반은 없습니다. 가장 큰 주의점은 두 가지입니다.
+- 근거 상태가 앱 서버 메모리에만 있어서 서버가 여러 대일 때 근거가 빠집니다. design에 한계와 넓힐 방법이 적혀 있으므로 ⚠️로 봤습니다.
+- 항목이 6개로 찬 뒤에는 「같은 이름이면 바꾼다」는 요구가 지켜지지 않는 경계 결함이 있습니다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1 | proposal과 스펙이 같은 말을 함: 근거는 모델이 고름, 실제로 연 페이지만 출처, 사진은 답 안에만, `~~`만 취소선. 메신저 · Home 알림은 Markdown을 렌더링하지 않는다고 스펙에서 분명히 함 | proposal 「What Changes」 ↔ 신규 스펙 3요구 · markdown-rendering ADDED | ✅ | — |
-| A1 | 사진 수: proposal은 「항목당 1~2장 · 카드 5~6개」, 스펙 · design은 「항목당 1장 · 작업당 6 · 답당 8」 | proposal 「위임 판단」 · design 결정 4 | ⚠️ | 위임 판단으로 적혀 있으니 그대로 둬도 됩니다. proposal 숫자만 스펙에 맞추면 좋습니다 |
-| A1 | WAE-U03은 화면 전체를 요청하면 「가운데 부분」만 남긴다고 하고, design 결정 2는 「넓으면 가운데, 길면 위쪽」 | 신규 스펙 시나리오 WAE-U03 · design 결정 2 | ⚠️ | 시나리오 문구를 「가로는 가운데, 세로는 위쪽」으로 맞춥니다 |
-| A2 | 흐름이 대부분 있음: 빈 상태(F-WAE-05), 같은 일을 두 번(WAE-U12), 한도(6 · 8 · 480KB · 세 번), 끄기(U08), 취소 · 실패 · 한도에 걸려 멈춘 작업은 근거 없음, 본판 채팅 작업은 근거 없음, 다른 사람 · 다른 대화에는 안 붙음(U09). 코드도 완료된 작업만 근거를 붙임 | 신규 스펙 「조사형 답은 …」 · `server/lib/browser.js:2052` | ✅ | — |
-| A2 | 요구 본문에만 있고 시나리오가 없는 다른 길: 사용자 PC 브라우저 작업(그림 없이 남김), 그림이 90KB를 넘을 때(그림 없이 남김), 화면과 겹치는 부분이 8px 미만일 때 | 신규 스펙 「브라우저 작업은 … 근거를 남긴다」 | ⚠️ | 「그림 없이 남는다」 시나리오 하나에 세 경우를 묶습니다 |
-| A3 | 새 환경 변수가 기본값과 함께 설명서에 있음 | `server/.env.example:78` · `install/.env.example:95` · `install/README.md:181,184` · `install/docker-compose.yml:383` | ✅ | — |
-| A3 | 권한 · 개인정보: 그림은 메시지 권한을 그대로 따르고 대화와 함께 지워짐. 대체 글 있음. 링크는 웹 주소만, `noopener noreferrer`. 토큰은 가림. 얼굴 · 연락처는 모델이 판단 | 신규 스펙 「조사형 답은 …」 · 「출처는 …」 · `EvidenceCards.vue:13,38-39` | ✅ | — |
-| A3 | 여러 대: 「답에 붙이기 전 상태는 앱 서버 메모리에만 있다(서버를 다시 시작하거나 서버가 여러 대이면 근거를 잃음)」는 한계가 design에만 있고 스펙에는 없음. config context는 스펙에도 지금 한 대로 운영한다는 사실과 늘릴 때 바뀌는 점을 적으라고 함 | design 「여러 사용자 · 여러 대」 · `openspec/config.yaml` context 「설계 원칙」 | ⚠️ | 스펙 「조사형 답은 …」에 「서버가 다시 시작되면 그 답에는 근거가 붙지 않고 글만 남는다(회사당 서버 한 대 전제)」 한 줄을 더합니다 |
-| A4 | **link-preview 「링크가 있는 메시지 아래에 미리보기 카드를 단다」(SHALL, 에이전트 답 포함)와 충돌.** 그 스펙의 예외 목록(「카드를 다는 링크는 … 뺀다」의 MUST NOT)에 「근거 카드가 붙은 답」이 없음. 새 스펙은 ADDED로만 「링크 미리보기를 따로 표시하지 않는다」를 정했고, 코드도 미리보기를 감춤 | `openspec/specs/link-preview/spec.md:8-15,37-41` · 신규 스펙 「조사형 답은 …」 마지막 항목 · `src/components/Message.vue:398-399` | ❌ | link-preview 「카드를 다는 링크는 …」 요구를 MODIFIED 델타로 옮기고(원문 전부), 예외에 「근거 카드가 붙은 답(출처와 겹침)」과 시나리오를 더합니다 |
-| A4 | markdown-rendering 「보통의 Markdown 은 전과 같이 보인다」의 「지운 줄」을 새 요구가 `~~`만으로 좁히는데, ADDED로만 냄 | `openspec/specs/markdown-rendering/spec.md:42` | ⚠️ | 충돌은 아닙니다. 그 요구를 MODIFIED로 옮겨 「지운 줄 = `~~`만」을 같은 곳에 적으면 좋습니다 |
-| A4 | agent-browser 「Process GPT 채팅방에서 호출한 브라우저 작업은 Lite에 아무것도 남기지 않고 …」와 맞음. 신규 스펙이 본판 채팅 작업에는 근거를 넣지 않는다고 명시함 | `openspec/specs/agent-browser/spec.md:96-97` · 신규 스펙 「조사형 답은 …」 | ✅ | — |
-| A5 | 열린 change edge-step-condition은 브라우저 · 대화 답 · Markdown · 링크 미리보기를 건드리지 않음 | `openspec/changes/edge-step-condition/**`를 Grep한 결과 없음 | ✅ | — |
+| A1 | proposal과 스펙 델타의 일치 | proposal「What Changes」의 근거 모으기 · 답의 모양 · 출처 원칙 · 물결표 · 사진/개인정보가 web-answer-evidence 세 요구와 markdown-rendering 「물결표 하나는 범위 표시…」에 하나씩 대응됨 | ✅ | — |
+| A1 | 요구 제목이 문서마다 다름 | design 머리말은 「…참고 자료로 보인다」 · 「출처는 실제로 연 페이지만이다」 · 「…물결표 두 개만이다」라고 쓰고, 델타는 「…로 표시한다」 · 「…로 한정한다」 · 「…두 개만 사용한다」라고 씀 | ⚠️ | design 머리말의 제목을 델타 제목과 똑같이 맞춤 |
+| A1 | 카드 상한 6개와 8개가 서로 부딪치는지 | 스펙 「…근거를 남긴다」(작업 하나당 6개)와 「조사형 답은…」(답 하나당 8개). 작업이 여러 개일 때의 상한이므로 모순 아님 | ✅ | — |
+| A2 | 실패 · 취소 · 빈 상태 · 같은 일 두 번 · 권한 | 완료된 작업만 붙임(「조사형 답은…」 본문), 근거 없음(F-WAE-05), 같은 항목을 다시 남김(WAE-U12), 다른 사람 · 다른 대화(WAE-U09), 끄기(WAE-U08) | ✅ | — |
+| A2 | 서버가 다시 시작돼 근거가 빠지는 흐름 | design 「여러 사용자 · 여러 대」에만 적혀 있고 스펙에는 이 경우의 시나리오가 없음(답 글은 남고 카드만 빠짐) | ⚠️ | 「작업이 끝난 뒤 답이 저장되기 전에 서버가 다시 시작되면 답은 글만 보인다」를 스펙 시나리오로 추가 |
+| A2 | 6개가 찬 뒤 같은 이름의 항목을 다시 남김 | 스펙은 「같은 페이지에서 같은 이름의 항목을 다시 남기면 기존 항목을 바꾼다」라고 함. 그런데 6개가 차면 바꾸지 못함(B4 참고). 이 경계를 다루는 시나리오도 없음 | ⚠️ | WAE-U12에 「6개가 찬 상태에서 바꾸기」 단언 추가 |
+| A3 | 메시지 크기와 대화 불러오기 성능 | 답 하나에 그림이 최대 약 480KB(base64)로 들어감(design 결정 4). 모델에 보낼 때는 글만 보낸다는 말은 있으나, 대화 기록을 화면에 불러올 때 받는 양에 대한 설명은 없음 | ⚠️ | 근거 답이 많은 대화를 열 때의 전송량을 재서 record에 적음. 늘어나면 그림을 따로 받아 오는 방식을 후속 과제로 적음 |
+| A3 | 여러 대 운영 | design 「현재의 한계」에 「회사당 Lite 서버 한 대」 전제, 한계, 넓힐 방법(DB 행 · `lite-private`)이 적혀 있음 | ⚠️ | 넓힐 때 이 절을 따름(위임 판단으로 기록됨) |
+| A3 | 설정 문서 · 개인정보 · 정리 · 휴대폰과 테마 | `PRO_BROWSER_EVIDENCE`가 `server/.env.example` · `install/.env.example` · `install/README.md`에 있음. 얼굴과 연락처는 모델에게 지시, 비밀번호 칸은 칠함, 그림은 15분 뒤 메모리에서 지움, 390px · 밝은/밤 테마 시나리오(F-WAE-03)와 대체 글 있음 | ✅ | — |
+| A4 | link-preview MODIFIED 델타를 빠짐없이 옮겼는지 | `openspec/specs/link-preview/spec.md`의 「링크가 있는 메시지 아래에 미리보기 카드를 단다」 · 「카드를 다는 링크는 메시지마다 처음 세 개…」 원문이 그대로 있고, 예외 한 줄과 시나리오 하나만 더해짐 | ✅ | — |
+| A4 | markdown-rendering과 충돌하는지 | 「보통의 Markdown 은 전과 같이 보인다」 · 「다른 사람이 쓸 수 있는 Markdown 은 문서 요소로만 그린다」가 말하는 「지운 줄」은 `~~`로 계속 남음. `~하나~`만 바뀌므로 충돌 아님 | ✅ | — |
+| A4 | agent-browser 결과 계약에 필드가 더해짐 | agent-browser 「오래 걸리는 작업의 진행 상황을 확인하고…」는 결과 필드(요약 · 메모 · 페이지 글 · 파일)를 나열함. 이번 change는 `evidence` · `sources` · `evidence_note`를 더하지만 agent-browser 델타가 없음. 더하기만 하므로 깨지지는 않음 | ⚠️ | 신규 스펙에 「agent-browser 결과에 더해지는 필드」라고 이어 주는 한 줄을 넣거나, agent-browser를 MODIFIED로 다룸 |
+| A4 | 이어 하기 턴과의 관계 | agent-browser 「에이전트의 턴이 먼저 끝나면…」은 웹 글을 이어 하기 메시지에 넣지 않는다고 정함. 근거는 에이전트의 답에 붙고 이어 하기 메시지에는 들어가지 않으므로 충돌 아님 | ✅ | — |
+| A5 | 열린 change와 겹치는지 | `openspec/changes/edge-step-condition`은 edge-condition-run · edge-step-condition 스펙만 다룸. Grep 결과 markdown · link-preview · 브라우저 · Message.vue를 건드리지 않음 | ✅ | — |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1 | 이미 있는 것을 다시 씀: `safeHref`, 앱의 사진 보기(MediaViewer), 토큰 가림(`shown`), 작업 메모(`task.notes`), 비밀번호 칸 칠하기 · `page.screenshot`, 작업 카드 `shot`과 같은 base64 방식, 기존 `AGENT_TASKS` 상한 | `EvidenceCards.vue:9` · `server/lib/browserServer.js:121,374` · design 결정 2 · 4 | ✅ | — |
-| B1 | 새 모듈 `webEvidence.js`와 `EvidenceCards.vue`가 하는 일(출처 · 참고 자료 카드)은 기존 구현에 없음 | `src` Grep 「citation · 참고 자료」 → `EvidenceCards.vue` · `Message.vue`만, `RefSheet.vue`는 폴더 참조(다른 일) | ✅ | — |
-| B2 | 같은 메시지에서 근거 카드와 링크 미리보기를 둘 중 하나만 표시: 기존 link-preview 계약을 바꾸는데 스펙에 반영되지 않음(A4 ❌와 같은 건) | `Message.vue:398-399` | ⚠️ | A4 조치로 해결됩니다 |
-| B2 | 근거 상태(`delivered` · `deliveredAt` · `evidenceShown`)는 기존 `tasks` Map 한 곳에서만 다룸. 두 번째 저장소가 없음. 그림은 답에 붙이거나 15분이 지나면 메모리에서 지움 | `server/lib/agentBrowser.js:247-255,1013-1025` | ✅ | — |
-| B3 | 사람 말이나 페이지 뜻을 코드로 읽지 않음. 값 대조는 글자가 들어 있는지만 봄(`includes`, NFKC · 소문자 · 공백 제거). `/^kept (\d+)/`는 자기 도구가 낸 출력 형식을 읽는 것이고, `/^https?:/`는 주소 형식. 무엇을 근거로 남길지는 모델이 고름 | `server/lib/webEvidence.js:96` · `browser.js:2595` · `EvidenceCards.vue:13` | ✅ | — |
-| B3 | 여러 사용자 · 여러 대: 상태가 앱 서버 메모리에만 있지만, design에 한계(회사당 한 대 전제)와 확장 방법(DB 행 · 갱신으로 한 번만 가져옴 · `lite-private`)이 적혀 있음. 사람별 · 답별 상한과 메모리 정리도 적혀 있음 | design 「여러 사용자 · 여러 대」 · config rules.design | ⚠️ | 한계를 문서에 적었으므로 ⚠️입니다. 서버를 여러 대로 늘릴 때 같이 옮겨야 합니다 |
-| B3 | 형식: classDiagram · sequenceDiagram · 「배포 변화 없음」 · Decisions마다 「채택하지 않은 안」이 있음. 다만 sequenceDiagram에 실패 · 다른 길(그림 없음 · `seen:false` · 끄기 · 답 저장 전 서버 재시작)이 없고, 머리말에 작업 보드 줄이 없음 | design 「흐름」 · 머리말 · config rules.design | ⚠️ | `alt` 갈래로 「clipShot 없음 · 90KB 초과 → 그림 없음」과 「질문하는 · 중단된 답 → evidence 없음」을 더합니다 |
-| B4 | 요구와 설계가 맞음: 6/8 상한 · 480KB · 페이지당 세 번 · 끄기를 작업마다 읽음(`evidenceOff`) · 완료된 작업만 · 본판 채팅 작업 제외 · 링크 미리보기 대체 · 문서 카드 아래 배치 | design 결정 1~7 ↔ 스펙 · `browser.js:1854,2052` · `Message.vue:461` | ✅ | — |
-| B4 | design 머리말의 요구 제목이 스펙 델타의 제목과 다름(「…로 보인다」 ↔ 「…로 표시한다」, 「실제로 연 페이지만이다」 ↔ 「…로 한정한다」, 「…물결표 두 개만이다」 ↔ 「…두 개만 사용한다」) | design 머리말 「스펙:」 · 스펙 델타 Requirement 제목 | ⚠️ | 머리말을 스펙 제목에 맞춥니다(아카이브 뒤 찾기 쉽게) |
+| B1 | 이미 있는 구현을 다시 썼는지 | 주소 가리기 `shown()`, 사진 보기 `MediaViewer`, 링크 확인 `safeHref`(`src/safeMarkdown.js`), 작업 메모 `task.notes`, Playwright `page.screenshot({clip})`, 동시 작업 상한 `AGENT_TASKS`, Markdown 설치 `installCjkMarkdown`을 다시 씀 | ✅ | — |
+| B1 | 같은 일을 하는 두 번째 구현이 있는지 | Grep 결과 `src/components`에 답 출처 · 인용을 보여 주는 화면이 없음(`RefSheet.vue`는 폴더 참조라 다른 일). Process GPT 본판 쪽은 확인 못 함 | ✅ | — |
+| B2 | 링크 미리보기와 책임이 겹치는지 | `Message.vue:398-399`에서 근거 카드가 있으면 `LinkPreviews`를 그리지 않음. link-preview 델타의 예외와 같음 | ✅ | — |
+| B2 | 같은 상태를 두 곳에서 다루는지 | 근거 그림은 `tasks` Map에 있다가 답 메시지로 옮겨지고 지워짐(`agentBrowser.js:1021`). 「이미 붙였다」 표시 `evidenceShown`은 메모리에만 있음. design에 한계로 적혀 있음 | ⚠️ | A3의 여러 대 항목과 같은 조치 |
+| B3 | 사람 말 · 페이지 뜻을 정규식으로 읽는지 | `webEvidence.js`의 정규식은 `^https?://`(주소 구조)뿐임. `seenOn`은 NFKC · 소문자 · 공백 제거 뒤 같은 글자인지만 봄. `browser.js:4141-4143`의 `includes('not found in')`은 서버가 직접 만든 문구를 보는 것임. 무엇을 근거로 남길지는 모델이 고름 | ✅ | — |
+| B3 | design 형식 | ADR 머리말, Context, Goals/Non-Goals, 결정마다 「채택하지 않은 안」, classDiagram, sequenceDiagram, 「배포 변화 없음」, 「여러 사용자 · 여러 대」, Risks, 결과가 모두 있음 | ✅ | — |
+| B3 | sequenceDiagram의 실패 · 다른 길 | 그림에는 주 흐름만 있음. 취소 · 실패(붙이지 않음), 사람 PC 브라우저(그림 없음), 페이지당 세 번 넘김(거절)의 갈래가 없음 | ⚠️ | `alt` 블록으로 실패 · 취소와 사람 PC 브라우저 갈래를 더함 |
+| B3 | 서버 권한 확인 | `evidenceOfTurn`이 `userId` · turn · conv · `deliveredAt >= since`로 걸러 냄(`agentBrowser.js:1013-1016`). 그림은 메시지 권한을 그대로 따름 | ✅ | — |
+| B4 | 6개가 찬 뒤 같은 이름 항목을 바꾸지 못함 | `browser.js:4097`은 모두 바꾸기 호출이면 통과시킴. 그러나 4112-4113에서 `room = 6 - list.length = 0`이라 `take`가 비어 「kept 0」만 돌려주고 아무것도 바뀌지 않음. 스펙 「…근거를 남긴다」의 바꾸기 요구와 어긋남. 4097은 제목을 그대로 비교하고 4128은 공백 · 대소문자를 무시하고 비교해서 기준도 다름 | ⚠️ | 바꾸기 항목은 `room`과 상관없이 처리하고, 비교 기준을 하나로 맞춘 뒤 단위 시험을 더함 |
+| B4 | 완료된 작업만 · 본판 채팅 제외 · 끄기를 작업마다 읽음 | `browser.js:2052`(`done`이고 취소가 아닐 때만), `agentBrowser.js:1007`(`!isClassic`), `browser.js:1854`(작업을 만들 때 `evidenceOn()`), `agent.js:502`, `agent.js:2971`(질문하는 답 · 끝난 답 제외) | ✅ | — |
 
 ## 고칠 것
-1. 기존 스펙 link-preview 「링크가 있는 메시지 아래에 미리보기 카드를 단다」 · 「카드를 다는 링크는 메시지마다 처음 세 개, 코드 안과 이 앱 자신의 링크는 뺀다」는 에이전트 답의 링크에 카드를 달라고 정합니다(SHALL). 그런데 이 change는 근거 카드가 붙은 답에서 링크 미리보기를 감추고, link-preview 스펙에는 아무 델타도 없습니다. `specs/link-preview/spec.md` MODIFIED 델타를 더해 주세요. 예외 목록에 「근거 카드가 붙은 답(출처 링크와 겹침)」을 넣고 시나리오를 하나 둡니다. 원래 요구 본문과 시나리오는 빠짐없이 옮깁니다.
+없음
 
 ## 사람에게 물을 것
 없음
 
-판정: 고칠 것 1 · 물을 것 0
+판정: 통과
 
-<!-- spec-check · 2026-12-09 21:38 · 단계 all · 모델 opus · 112초 · docs=1cfa1c691fbb290a · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-09 21:42 · 단계 all · 모델 opus · 118초 · docs=aa6044f3503bb124 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

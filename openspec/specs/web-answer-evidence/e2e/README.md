@@ -29,6 +29,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run wae-live -- env RT_REAL_LLM=1 RT_W
 | 참고 자료는 페이지를 연 순서대로 표시 | WAE-U05 | — |
 | 답에 범위가 두 번 나온다(markdown-rendering) | F-WAE-01 · F-WAE-06 · WAE-U10 | `results/f-wae-01-pc-light.png` |
 | 문서 미리 보기와 맥락 화면(markdown-rendering) | F-WAE-06 | — |
+| 근거 카드가 붙은 답의 링크(link-preview) | F-WAE-04 · F-WAE-05 | `results/f-wae-04-pc-dark.png` · `results/f-wae-05-pc-plain.png` |
 
 수정 전 코드(origin/main 5804c1ee 사본)에서 같은 시험을 실행한 출력: `results/wae-before-1209.txt`. 마지막 실행 출력: `results/e2e.txt`.
 

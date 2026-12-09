@@ -49,8 +49,8 @@ const GOAL = {
 // the agent's summary above the cards — its ranges written with one tilde, as Korean writes them
 const SUMMARY = {
   lunch: '가나정밀 근처 점심은 **가나 수제버거**를 먼저 추천해요. 별점 4.6으로 가장 높고, 평일 11~20시에만 열고 걸어서 4~5분이에요. 빨리 먹으려면 **다온 돈카츠**(도보 3분), 가볍게는 **라온 국수**(잔치국수 7,000원)도 좋아요.',
-  compare: '현장용이면 **다온 RM-80**이 나아요. 80m까지 재고 정확도 ±1.5mm, 충전식이에요. 값이 4만 원 싸고 가벼운 쪽은 **가나 LD-50**(89,000원, 120g)이에요.',
-  plain: '라온 국수는 10:30~15:00에 열고 주말은 쉬어요.',
+  compare: '현장용이면 **다온 RM-80**이 나아요. 80m까지 재고 정확도 ±1.5mm, 충전식이에요. 값이 4만 원 싸고 가벼운 쪽은 **가나 LD-50**(89,000원, 120g)이에요. 사용기 모음은 https://example.com/rangefinder-reviews 에도 있어요.',
+  plain: '라온 국수는 10:30~15:00에 열고 주말은 쉬어요. 가게 소식은 https://example.com/raon-noodle 에서 볼 수 있어요.',
 }
 const STEPS = ['지도에서 찾기', '근거 남기기', '추천 정리']
 
@@ -355,6 +355,9 @@ test('F-WAE-04 PC(어두운) · 휴대폰: 다른 갈래 — 두 제품 비교�
   await expect.poll(async () => (await imgsLoaded(ev.locator('[data-test="evidence-pic"] img'))).every((w) => w >= 100), { timeout: 10_000 }).toBe(true)
   await expect(ev.locator('[data-test="evidence-ref"]')).toHaveCount(2)
   await expect(ev.locator('[data-test="evidence-ref"]').nth(1)).toContainText('다온 RM-80 사용기 - 가나몰')
+  // (the summary's own link: no link-preview cards under an answer that has evidence cards — the sources are there — spec link-preview)
+  await expect(ans.locator('.bubble.agent a[href="https://example.com/rangefinder-reviews"]')).toHaveCount(1)
+  await expect(ans.locator('[data-test="link-previews"]')).toHaveCount(0)
   await ans.scrollIntoViewIfNeeded()
   await shot(p, 'f-wae-04-pc-dark')
   expect(p.errors).toEqual([])
@@ -377,6 +380,8 @@ test('F-WAE-05 PC: 근거를 남기지 않은 조사 — 답은 지금처럼 글
   await expect(ans.locator('.bubble.agent')).toContainText('10:30~15:00', { timeout: 120_000 })
   await expect(ans.locator('[data-test="evidence"]')).toHaveCount(0)
   expect(agent.results.at(-1).out.evidence).toBeUndefined()
+  // (no evidence cards: a link in the answer gets its link-preview cards, as before)
+  await expect(ans.locator('[data-test="link-previews"]')).toHaveCount(1)
   await ans.scrollIntoViewIfNeeded()
   await shot(p, 'f-wae-05-pc-plain')
   await p.context().close()
