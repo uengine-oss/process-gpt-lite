@@ -64,6 +64,7 @@
   - 대역: 없음. 이 화면에는 모델 · 에이전트가 필요 없어 부르지 않았다. 폭 768 장면은 머리줄이 폭만 보므로 768×432(16:9)로 녹화했고, 나레이션 · 영상 설명에 「세로 태블릿과 같은 폭」이라고 밝혔다. 손가락 표시는 녹화용으로 덧그렸다. 데모 계정 `pro-rt-header-tabs-a@uengine.org`와 회사 `header-tabs-demo`의 행은 녹화 뒤 지웠다(남은 사용자 0 · auth 0).
   - 장면 사진: `openspec/specs/top-tabs/e2e/results/header-tabs-demo-ko-frame-01~06.webp`
 - 구현 설명: https://youtu.be/t45W4gFvTWk (일부 공개, 2:51) — 문제(측정한 상자로 다시 그린 머리줄 그림) · 고치기 전 실제 화면 · 원인 · 폭별 측정 표(760~1100 × 한 · 영, 고치기 전 · 고친 뒤) · 구성(바뀐 파일) · 판단 순서(가운데 → 옮김 → 스크롤) · 새로 정한 것 표 · 고친 뒤 실제 화면(F-HTO 사진) · 시험 결과 · 아직 확인하지 않은 것. 대역 없음(그림 · 시험 사진만).
+- 제작 파일은 업로드와 링크 확인(oEmbed 2/2) 뒤 지웠다(영상 규칙 8): `pgpt-pro/demo/product/header-tabs-demo-ko/` · `header-tabs-explain-ko/`, `pgpt-pro/demo/explain/` 의 `diagrams/header-tabs-ko-*.html` · `extra/header-tabs-ko-*.png` · `narration/header-tabs-ko/` · `preview/header-tabs-ko/` · `out/00-header-tabs-ko.*` · `scripts/header-tabs-ko.json` — 약 90MB, 녹화용 빌드 · 고치기 전 사본(scratchpad) 약 36MB.
 
 ## PR
 
