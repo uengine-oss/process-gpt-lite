@@ -180,8 +180,8 @@ sequenceDiagram
   S->>F: 다시 잰 값으로 boxFit
   alt 손가락 · 마우스로 머리줄(또는 바깥) 누르기
     P->>S: 막(scrim)이 받음
-  else 키보드로 머리줄 탭을 고름(Enter)
-    P->>S: 탭의 화면으로 이동 → 보기가 바뀌어 닫힘
+  else 키보드로 머리줄의 탭 · 단추를 고름(Enter)
+    P->>S: click 이 탭 · 단추에 바로 옴 → barKey(잡는 단계)가 먼저 닫음 → 탭 · 단추의 일(그 화면 등)
   end
   S->>S: open = false → 상자가 사라진 뒤 층을 내림(8)
   Note over S: 휴대폰(작은 더미) · 낮은 화면(shortWindow)은 boxFit 을 부르지 않는다 — 지금 CSS 그대로
