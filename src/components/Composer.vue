@@ -5,11 +5,12 @@ import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
 import ComposerTeam from './team/ComposerTeam.vue'
 import { useTeammateMention } from './team/useTeammateMention.js'
-import ComposerClip from './ComposerClip.vue'
 import FolderAttach from './folders/FolderAttach.vue'
-import ComposerAgent from './ComposerAgent.vue'
-import { keyOf, agentFor } from '../chatAgent.js'
-import { narrow, coarse, keyboardUp } from '../viewport.js'
+// the box's 「+」: 에이전트 변경 · 파일 첨부 (· 폴더) · 패널 등록 — what shows where: src/composerPlus.js
+import ComposerPlus from './ComposerPlus.vue'
+import { agentFor } from '../chatAgent.js'
+import { agentKeyOf, folderOffer, plusItems } from '../composerPlus.js'
+import { coarse, keyboardUp } from '../viewport.js'
 import { createDictation, MESSAGES } from '../useDictation.js'
 import { dictationRecognition } from '../dictationRecognition.js'
 // a file of the app dragged onto the composer (src/fileDrag.js): a chip, and the turn reads that file (server lib/fileRefs.js turnRefs)
@@ -21,8 +22,8 @@ import { kindOf, kindLabel } from '../artifacts.js'
 import { inbox } from '../shareInbox.js'
 import { clip } from '../sendQueue.js'
 
-// overlay: a second composer over an open app (CraftLiveOverlay) — no page-wide drop target, no 새 패널 button
-// status: the chat's progress pill is given in the #status slot (ChatColumn) — it sits on the row over the box, left of a phone's agent chip
+// overlay: a second composer over an open app (CraftLiveOverlay) — no page-wide drop target, no 패널 등록 · 에이전트 변경 in its 「+」
+// status: the chat's progress pill is given in the #status slot (ChatColumn) — it sits on the row over the box
 // stoppable · stopping: an answer is being written here — ■ 멈추기 is a button of the box itself, beside the mic (emits stop)
 const props = defineProps({ placeholder: { type: String, default: 'process gpt에 메시지 보내기' }, overlay: Boolean, status: Boolean, stoppable: Boolean, stopping: Boolean })
 const emit = defineEmits(['send', 'escape', 'stop'])
@@ -58,25 +59,12 @@ let rot
 onMounted(() => { rot = setInterval(() => { si.value = (si.value + 1) % suggestions.length }, 3200) })
 onBeforeUnmount(() => { clearInterval(rot); dictation?.cancel() })
 
-// The box's own width decides where the agent picker goes, not the window's (2026-11-25: a wide window with the messenger docked
-// or a side panel open left the composer narrow — 「좁아질때 에이전트 설정 등 너무 많이 차지하는」 — and the words wrapped onto three
-// lines beside 「● 기본」, 📎, ＋ and 🎤). Below TIGHT_PX (the box beside the home dock at 1280 is about 510) the picker moves to the row over the box, as on a phone.
-const TIGHT_PX = 460
-const root = ref(null)
-const boxW = ref(Infinity)
-let sizer = null
-onMounted(() => {
-  if (typeof ResizeObserver === 'undefined' || !root.value) return
-  sizer = new ResizeObserver(([e]) => { boxW.value = e.contentRect.width })
-  sizer.observe(root.value)
-})
-onBeforeUnmount(() => sizer?.disconnect())
-const tight = computed(() => narrow.value || boxW.value < TIGHT_PX)
 // Typing on a phone (2026-11-27 recording: 「이 공간 지금 여기 너무 많이 잡아먹고 있어요 … 타이핑하는 동안에도 이게 그대로 있잖아」 — the progress
 // pill with 멈추기, the 「기본」 chip and the box stood in three rows over the keyboard): while the box has the focus on a touch screen and
 // the on-screen keyboard is up (src/viewport.js keyboardUp — a phone held either way, a tablet), the row over it folds away and only the
-// box stays. ■ stays in the box; the progress and the chip come back when the keyboard goes, even while the box keeps the focus (Android's
-// Back). A hardware keyboard folds nothing. The row's parts stay mounted (v-show): the chip does not ask for its agents again on each fold.
+// box stays. ■ stays in the box; the progress comes back when the keyboard goes, even while the box keeps the focus (Android's Back).
+// A hardware keyboard folds nothing. (Who answers had a chip on that row on a phone — and in the box on a wider one, moved over it when the
+// box grew narrow, 2026-11-25 「좁아질때 에이전트 설정 등 너무 많이 차지하는」; since 2026-12-09 it is the 「+」's 에이전트 변경 at every width.)
 const focused = ref(false)
 const folded = computed(() => focused.value && coarse.value && keyboardUp.value)
 
@@ -143,30 +131,27 @@ watch(() => app.mentionFile, (m) => {
   app.addFileRefs([m.item])
   nextTick(() => { if (!coarse.value) ta.value?.focus() })
 })
-// who answers (ComposerAgent): the main chat, one of its conversations, a project — not 새 프로젝트 (no room yet), an instance's page or a
-// panel being made; the chat's key is what the choice is kept under (src/chatAgent.js)
-const agentKey = computed(() => {
-  if (props.overlay || app.panelMode || !app.activeId) return null
-  if (app.mode === 'chat' && app.activeId === app.mainThread?.id) return keyOf(app.activeId, app.convFilter)
-  if (app.mode === 'project' && app.projects.some((p) => p.id === app.activeId)) return keyOf(app.activeId)
-  return null
-})
-// a narrow box's who-answers chip: on the row over the box, right of the progress (folded while typing on a phone)
-const chipRow = computed(() => !!agentKey.value && tight.value)
+// who answers (the 「+」's 에이전트 변경 — ComposerAgent): the main chat, one of its conversations, a project — not 새 프로젝트 (no room yet),
+// an instance's page or a panel being made; the chat's key is what the choice is kept under (src/chatAgent.js · src/composerPlus.js)
+const agentKey = computed(() => agentKeyOf({ overlay: props.overlay, panelMode: app.panelMode, mode: app.mode, activeId: app.activeId, mainId: app.mainThread?.id,
+  conv: app.convFilter, projectIds: app.projects.map((p) => p.id) }))
 const dictShown = computed(() => dict.on || !!dict.error)
-// ＋ (새 패널) comes back a while after ■ goes, not at once under the finger that just stopped (PR #119 review): hidden while stopping and
-// for PLUS_HOLD_MS after
-const PLUS_HOLD_MS = 1000
-const plusHeld = ref(false)
-let plusTimer = null
-watch(() => props.stoppable, (on, was) => {
-  clearTimeout(plusTimer)
-  if (on) { plusHeld.value = true; return }
-  if (was) plusTimer = setTimeout(() => { plusHeld.value = false }, PLUS_HOLD_MS)
-  else plusHeld.value = false
-})
-onBeforeUnmount(() => clearTimeout(plusTimer))
-const plusShown = computed(() => !props.stoppable && !props.stopping && !plusHeld.value)
+// The 「+」's menu here (src/composerPlus.js plusItems): 에이전트 변경 where who answers can be chosen, 파일 첨부 (with 폴더 붙이기 · 고르기
+// where a folder fits — the 📎's menu), 패널 등록 in 채팅 — not while an answer is written here (■ has the box then: the ＋ that stood by the
+// mic was hidden then too). The + itself is the box's first button and never moves, so nothing comes under a finger on the right.
+const newProject = computed(() => app.mode === 'project' && !app.activeId && !app.instance)
+const plusList = computed(() => plusItems({ agentKey: agentKey.value, overlay: props.overlay, panelMode: app.panelMode, mode: app.mode, busy: props.stoppable || props.stopping,
+  folder: folderOffer({ overlay: props.overlay, instance: !!app.instance, newProject: newProject.value, kind: app.active?.kind, folderMode: app.active?.folder?.mode }) }))
+function onPlus(id) {
+  // (파일 첨부: the file chooser opens from the same press)
+  if (id === 'files') picker.value?.click()
+  else if (id === 'folder') app.folderPicker = true
+  else if (id === 'panel') {
+    app.panelMode = true
+    // (a mouse screen: straight to the words; a touch screen keeps its keyboard down until the box is pressed)
+    nextTick(() => { if (!coarse.value) ta.value?.focus() })
+  }
+}
 // Without speech recognition the mic goes once there are words: the send button then comes in right of ■, so ■ keeps its place
 const sendLast = computed(() => props.stoppable && !dictation)
 // ■ by the keyboard (Enter · Space — a click without a pointer): the focus goes back to the box, not lost with the button
@@ -193,7 +178,7 @@ watch(text, async () => {
   ta.value.style.height = Math.min(ta.value.scrollHeight, 200) + 'px'
 })
 
-// files: the 📎 button, pasting, or dropping anywhere on the page while a composer is shown
+// files: the 「+」's 파일 첨부, pasting, or dropping anywhere on the page while a composer is shown
 const picker = ref(null)
 const dragging = ref(false)
 let depth = 0
@@ -369,7 +354,7 @@ defineExpose({ focus: () => ta.value?.focus() })
 </script>
 
 <template>
-  <div ref="root" class="composer" :class="{ panel: app.panelMode, pglarmed: pglArmed && !overlay, pglover: pglOver, tight }" :data-tight="tight ? 'yes' : 'no'" :data-folded="folded ? 'yes' : 'no'" data-test="chat-composer"
+  <div class="composer" :class="{ panel: app.panelMode, pglarmed: pglArmed && !overlay, pglover: pglOver }" :data-folded="folded ? 'yes' : 'no'" data-test="chat-composer"
     @dragenter="pglEnter" @dragover="pglMove" @dragleave="pglLeave" @drop="pglDrop">
     <Transition name="fade">
       <div v-if="pglArmed && !overlay" class="pglhint" data-test="chat-dropzone" aria-hidden="true"><span>✦</span>{{ pglWords }}</div>
@@ -439,10 +424,10 @@ defineExpose({ focus: () => ta.value?.focus() })
     <Teleport to="body">
       <Transition name="fade"><div v-if="dragging" class="dropzone"><div><Icon name="clip" :size="34" /><p>여기에 놓으면 첨부돼요</p></div></div></Transition>
     </Teleport>
-    <!-- one row over the box: dictation — listening (the mic again, or letting go of a held mic, stops it) or why it stopped — and the
-         chat's progress pill (#status) on the left; a narrow box's who-answers on the right (the box keeps its width for the words).
-         A long reason takes a line of its own. While typing on a phone only dictation stays (folded). -->
-    <div v-if="dictShown || status || chipRow" v-show="dictShown || !folded" class="agentrow">
+    <!-- one row over the box, only while there is something to say: dictation — listening (the mic again, or letting go of a held mic,
+         stops it) or why it stopped — and the chat's progress pill (#status). A long reason takes a line of its own. While typing on a
+         phone only dictation stays (folded). Who answers is no longer on it (2026-12-09: the 「+」's 에이전트 변경). -->
+    <div v-if="dictShown || status" v-show="dictShown || !folded" class="agentrow">
       <span v-if="dictShown || status" v-show="dictShown || !folded" class="lead">
         <span v-if="dictShown" class="dictbar" role="status" aria-live="polite" data-testid="dictation-status">
           <span v-if="dict.on" class="dpill glass-thin"><i class="dot" />{{ dict.phase === 'starting' ? '마이크 켜는 중…' : '듣는 중…' }}</span>
@@ -450,17 +435,14 @@ defineExpose({ focus: () => ta.value?.focus() })
         </span>
         <span v-if="status" v-show="!folded" class="status"><slot name="status" /></span>
       </span>
-      <ComposerAgent v-if="chipRow" v-show="!folded" :chat-key="agentKey" row />
     </div>
-    <div class="box glass-thin">
+    <div class="box glass-thin" :class="{ plussed: plusList.length }">
       <input ref="picker" type="file" multiple hidden @change="picked" />
       <span v-if="app.panelMode && !text" :key="si" class="icons blur-in"><i v-for="(ic, k) in suggestions[si].icons" :key="k">{{ ic }}</i></span>
+      <!-- 「+」: the box's first button — the 📎 it replaces stood right of the words, and its menus open over the box from here -->
+      <ComposerPlus v-if="plusList.length" :items="plusList" :agent-key="agentKey" @pick="onPlus" />
       <textarea ref="ta" :value="text" rows="1" :placeholder="ph" @input="ime.onInput" @compositionstart="ime.onStart" @compositionend="ime.onEnd" @keydown="onKey" @paste="onPaste" @focus="focused = true" @blur="focused = false" />
-      <ComposerClip v-if="!app.panelMode" :folders="!overlay" @files="picker.click()" />
-      <ComposerAgent v-if="agentKey && !tight" :chat-key="agentKey" />
       <button v-if="sendable" class="send press" :class="{ last: sendLast }" aria-label="보내기" @click="submit"><Icon name="up" :size="20" /></button>
-      <!-- panels are made from 채팅 only, not from a project, 새 프로젝트 or an instance page (while an answer is written, ■ has its place) -->
-      <button v-else-if="!overlay && app.mode === 'chat' && plusShown" class="ic press" aria-label="새 패널 만들기" @click="app.panelMode = true"><Icon name="plus" :size="22" /></button>
       <!-- 멈추기 (the answer being written here): in the box, as in other chat apps — so it stays in reach while the row over the box is
            folded for typing. It keeps its place next to the mic: the send button comes in left of it, never where a finger meant to stop. -->
       <button v-if="stoppable" class="ic stop press" :class="{ busy: !stopping }" :disabled="stopping" :aria-label="stopping ? '멈추는 중' : '답 멈추기'" :title="stopping ? '멈추는 중' : '답 멈추기'"
@@ -505,9 +487,11 @@ defineExpose({ focus: () => ta.value?.focus() })
 .lead:has(.dictbar) { flex-basis: auto; }
 /* (the progress pill's own box: the pill is the row's item as if this were not there) */
 .status { display: contents; }
-.box { display: flex; align-items: flex-end; min-height: 48px; border-radius: 24px; padding-right: 6px; --thin-bg: var(--composer-bg); transition: background-color 1s, margin .4s var(--spring); }
+.box { position: relative; display: flex; align-items: flex-end; min-height: 48px; border-radius: 24px; padding-right: 6px; --thin-bg: var(--composer-bg); transition: background-color 1s, margin .4s var(--spring); }
 .panel .box { margin-left: 60px; }
-textarea { flex: 1; resize: none; border: 0; outline: 0; background: transparent; height: 48px; padding: 14.5px 8px 14.5px 16px; font-size: 15px; line-height: 19px; color: var(--text-primary); }
+textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; height: 48px; padding: 14.5px 8px 14.5px 16px; font-size: 15px; line-height: 19px; color: var(--text-primary); }
+/* (the 「+」 left of the words) */
+.plussed textarea { padding-left: 6px; }
 textarea::placeholder { color: var(--text-secondary); transition: opacity .3s; }
 .ic { width: 36px; height: 36px; margin: 6px 2px; border-radius: 9999px; display: grid; place-items: center; color: var(--text-secondary); }
 .ic:hover { color: var(--text-primary); }

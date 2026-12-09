@@ -1,7 +1,7 @@
 <script setup>
 // The composer's folder: on 새 프로젝트 the folder the project will work in (its own variation of it),
-// in a chat the folder attached for reference (📎 폴더 붙이기) — 「참고」, or 「변형 작업 중」 while a change
-// asked of it waits in a variation. The list opens from the chip or from the 📎 menu (app.folderPicker).
+// in a chat the folder attached for reference (「+」 › 폴더 붙이기) — 「참고」, or 「변형 작업 중」 while a change
+// asked of it waits in a variation. The list opens from the chip or from the composer's 「+」 menu (app.folderPicker — ComposerPlus.vue).
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import FIcon from './FIcon.vue'

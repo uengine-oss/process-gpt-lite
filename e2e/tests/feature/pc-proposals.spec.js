@@ -112,7 +112,7 @@ let desk
 test('F-PCP-01 「내 PC 의 견적-규칙 스킬을 등록해 줘」 → 「스킬을 등록할까요?」(올릴 것 · 뺀 것 · 어디에) → 「등록」 → 「스킬을 등록했어요」 → 열기 · 스킬 목록에 내 것으로', async ({ browser }) => {
   desk = await page(browser, HY, DESK)
   await desk.goto('/chat')
-  await expect(desk.locator('[data-test=chat-agent-chip]').first()).toContainText('Claude Code', { timeout: 20000 })
+  await expect(desk.locator('[data-test=chat-agent]').first()).toHaveAttribute('data-title', /Claude Code/, { timeout: 20000 })
   await say('내 PC 의 견적-규칙 스킬을 등록해 줘', 'MCP process_gpt_lite.lite_propose_skill :: {"path": "~/.claude/skills/견적-규칙"}')
   const c = card(desk, 'skill', 'pending')
   await expect(c).toBeVisible({ timeout: 40000 })
@@ -157,7 +157,7 @@ test('F-PCP-02 실행 설정이 있는 스킬: 카드가 알리고, 「회사 �
   const dark = await page(browser, HY, DESK, { theme: 'dark' })
   await dark.goto('/chat')
   // (the page is up — its live events too — before her message: the card comes within a second of it)
-  await expect(dark.locator('[data-test=chat-agent-chip]').first()).toContainText('Claude Code', { timeout: 20000 })
+  await expect(dark.locator('[data-test=chat-agent]').first()).toHaveAttribute('data-title', /Claude Code/, { timeout: 20000 })
   await say('회의록-정리 스킬도 회사 스킬로 올려 줘', 'MCP process_gpt_lite.lite_propose_skill :: {"path": "~/.claude/skills/회의록-정리", "scope": "company"}')
   const c = card(dark, 'skill', 'pending')
   await expect(c).toContainText('회의록-정리', { timeout: 40000 })
@@ -186,7 +186,7 @@ test('F-PCP-02 실행 설정이 있는 스킬: 카드가 알리고, 「회사 �
 
 test('F-PCP-03 「~/영업 키트 올려 줘」 → 「폴더를 올릴까요?」(파일 · 뺀 것 · 에이전트 자산 · 이름) → 「올리기」 → 그 PC 가 올림 → 「폴더를 올렸어요」 → 열기', async () => {
   await desk.goto('/chat')
-  await expect(desk.locator('[data-test=chat-agent-chip]').first()).toContainText('Claude Code', { timeout: 20000 })
+  await expect(desk.locator('[data-test=chat-agent]').first()).toHaveAttribute('data-title', /Claude Code/, { timeout: 20000 })
   await say('~/영업 키트 폴더를 공유 폴더로 올려 줘', 'MCP process_gpt_lite.lite_propose_folder :: {"path": "~/영업 키트"}')
   const c = card(desk, 'folder', 'pending')
   await expect(c).toBeVisible({ timeout: 40000 })
@@ -245,7 +245,7 @@ test('F-PCP-04 휴대폰 390: 카드가 화면 안에, 옆으로 밀리지 않�
 
 test('F-PCP-05 카드를 본 뒤 PC 의 폴더가 바뀌면 「올리기」는 아무것도 보내지 않는다 — 「폴더를 올리지 못했어요」 · 「미리 보여 드린 뒤 폴더가 바뀌었어요 …」', async () => {
   await desk.goto('/chat')
-  await expect(desk.locator('[data-test=chat-agent-chip]').first()).toContainText('Claude Code', { timeout: 20000 })
+  await expect(desk.locator('[data-test=chat-agent]').first()).toHaveAttribute('data-title', /Claude Code/, { timeout: 20000 })
   await say('~/기술 자료 폴더도 올려 줘', 'MCP process_gpt_lite.lite_propose_folder :: {"path": "~/기술 자료"}')
   const c = card(desk, 'folder', 'pending')
   await expect(c).toContainText('기술 자료', { timeout: 40000 })

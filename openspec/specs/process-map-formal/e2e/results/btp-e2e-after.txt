@@ -1,0 +1,18 @@
+
+Running 9 tests using 1 worker
+
+◇ injected env (0) from ../server/.env
+[bpmn-touch] BFF 9161 · web 5561
+  ✓  1 [feature] › tests/feature/bpmn-touch.spec.js:225:1 › F-BTP-01 태블릿 1000 — 잘린 넓은 그림을 손가락으로 옆으로 끌면 그림이 따라 움직여 뒷부분이 보이고, 안내는 「손가락으로 끌어 나머지를 봐요」 (3.7s)
+  ✓  2 [feature] › tests/feature/bpmn-touch.spec.js:250:1 › F-BTP-02 태블릿 1000 — 그림 위에서 위아래로 끌면 그림은 그대로이고 화면이 스크롤된다(보통 보기) (3.0s)
+  ✓  3 [feature] › tests/feature/bpmn-touch.spec.js:266:1 › F-BTP-03 휴대폰 390 — 작은 그림도 옆으로 끌면 움직이고, 위아래로 밀면 레인 목록이 있는 탭이 스크롤된다 (4.1s)
+  ✓  4 [feature] › tests/feature/bpmn-touch.spec.js:287:1 › F-BTP-04 전체 화면(태블릿 1000) — 위아래 · 옆 모두 그림이 움직이고, 두 손가락으로 손가락 가운데를 중심으로 확대 · 축소, 「맞춤」은 전체 (6.2s)
+  ✓  5 [feature] › tests/feature/bpmn-touch.spec.js:327:1 › F-BTP-05 누르기는 그대로 — 단계를 누르면 단계 패널, 레인을 누르면 레인 시트(보통 보기 · 전체 화면), 단계에서 시작해 끈 것은 누른 것이 아님 (6.2s)
+  ✓  6 [feature] › tests/feature/bpmn-touch.spec.js:364:1 › F-BTP-06 휴대폰 390 전체 화면 — 두 손가락으로 확대한 뒤 위아래 · 옆으로 끌어 본다 (4.5s)
+  ✓  7 [feature] › tests/feature/bpmn-touch.spec.js:387:1 › F-BTP-07 마우스(1280)는 그대로 — 안내는 「끌거나 스크롤해서 나머지를 봐요」, 마우스로 끌면 지금처럼 움직인다 (2.1s)
+  ✓  8 [feature] › tests/feature/bpmn-touch.spec.js:406:1 › F-BTP-08 밤 테마(태블릿 1000) — 끈 뒤의 화면 (2.9s)
+[bpmn-touch] 지도 탭 옆으로 밀기: {"before":{"left":0,"top":0,"sw":1372,"cw":952},"after":{"left":245,"top":0,"sw":1372,"cw":952},"wider":true,"moved":245}
+  ✓  9 [feature] › tests/feature/bpmn-touch.spec.js:416:1 › F-BTP-09 (확인만) 「지도」 탭 그림을 손가락으로 옆으로 밀면 움직이는지 (4.3s)
+
+  9 passed (45.0s)
+after exit 0
